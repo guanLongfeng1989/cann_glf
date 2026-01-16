@@ -122,6 +122,7 @@ struct GraphNode {
 
     nodes.emplace_back(exe_node);
     graph_nodes_to_executor_node[node] = exe_node;
+    printf("node_mapping: id=%zu name=%s\n", exe_node->node_id, node->GetNamePtr());
     GELOGD("Execute kernel id %ld, name %s", exe_node->node_id, node->GetNamePtr());
     return exe_node;
   }
