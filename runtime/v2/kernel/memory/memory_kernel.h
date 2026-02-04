@@ -107,6 +107,10 @@ enum class FreeFixedFeatureMemoryInputs {
 ge::graphStatus FreeHbmMemHoldAddr(KernelContext *context);
 ge::graphStatus FreeBatchHbmHoldAddr(KernelContext *context);
 ge::graphStatus FreeMemoryHoldAddr(KernelContext *context);
+
+enum class FreeAicoreHandlesManagerMemoryInputs {
+  kAicoreKernelHandlesManager
+};
 } // kernel
 }
 #endif  // AIR_CXX_RUNTIME_V2_KERNEL_MEMORY_MEMORY_KERNEL_H_
