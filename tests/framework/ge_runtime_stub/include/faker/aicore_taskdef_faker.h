@@ -21,6 +21,8 @@ struct AiCoreTaskDefFaker : public TaskDefFaker {
   AiCoreTaskDefFaker &WithHandle();
   AiCoreTaskDefFaker &BinData(uint64_t data);
   AiCoreTaskDefFaker &ArgsFormat(const std::string &args_format);
+  bool NeedAtomic() const override { return need_atomic_; }
+  bool IsAiCore() const override { return true; }
 
  private:
   vector<domi::TaskDef> CreateTaskDef(uint64_t op_index = 0) override;

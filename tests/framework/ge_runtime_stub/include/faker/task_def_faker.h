@@ -54,6 +54,8 @@ class TaskDefFaker {
   virtual std::vector<domi::TaskDef> CreateTaskDef(uint64_t op_index = 0);
   virtual ~TaskDefFaker() = default;
   virtual std::unique_ptr<TaskDefFaker> Clone() const;
+  virtual bool NeedAtomic() const { return false; }
+  virtual bool IsAiCore() const { return false; }
 
  private:
   std::vector<TaskTypeInfo> task_infos;
