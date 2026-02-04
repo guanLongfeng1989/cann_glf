@@ -575,7 +575,19 @@ ge::GeFakeLaunchArgs *AclRuntimeStubImpl::PopLaunchArgsByStubFunc(const void *st
 
 ge::GeFakeLaunchArgs *AclRuntimeStubImpl::PopLaunchArgsByStubName(const std::string &stub_name) {
   auto handle = reinterpret_cast<void *>(&stub_names_to_handles_[stub_name]);
-  return PopLaunchArgsBy(handle);
+  auto ret = PopLaunchArgsBy(handle);
+  if (ret != nullptr) {
+    return ret;
+  }
+  // For atomic launch args stored in cpu_launch_args_ via aclrtLaunchKernelWithHostArgs
+  std::string kernel_bin_name = stub_name + "_AicoreKernel";
+  stub_names_to_handles_[kernel_bin_name];
+  auto atomic_handle = reinterpret_cast<void *>(&stub_names_to_handles_[kernel_bin_name]);
+  ret = PopLaunchArgsBy(atomic_handle);
+  if (ret != nullptr) {
+    return ret;
+  }
+  return PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
 }
 
 ge::GeFakeLaunchArgs *AclRuntimeStubImpl::PopLaunchArgsByBinary(const rtDevBinary_t *bin) {
@@ -788,6 +800,13 @@ aclError AclRuntimeStubImpl::aclrtRegisterCpuFunc(const aclrtBinHandle handle, c
 }
 
 aclError AclRuntimeStubImpl::aclrtBinaryGetFunction(const aclrtBinHandle binHandle, const char *kernelName,
+    aclrtFuncHandle *funcHandle) {
+  uint64_t stub_func_addr = 0x1600;
+  *funcHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_func_addr));
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStubImpl::aclrtBinaryGetFunctionByEntry(aclrtBinHandle binHandle, uint64_t funcEntry,
     aclrtFuncHandle *funcHandle) {
   uint64_t stub_func_addr = 0x1600;
   *funcHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_func_addr));
