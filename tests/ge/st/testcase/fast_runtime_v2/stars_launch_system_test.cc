@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "stub/gert_runtime_stub.h"
 #include "faker/kernel_run_context_facker.h"
 #include "register/kernel_registry.h"
@@ -17,7 +18,7 @@
 #include "core/debug/kernel_tracing.h"
 
 namespace gert {
-class StarsKernelLaunchST : public testing::Test {
+class StarsKernelLaunchST : public bg::BgTestAutoCreate3StageFrame {
  public:
   KernelRegistry &registry = KernelRegistry::GetInstance();
 };

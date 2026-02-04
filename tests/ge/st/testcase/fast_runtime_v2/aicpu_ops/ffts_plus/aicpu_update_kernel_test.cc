@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "faker/kernel_run_context_facker.h"
 #include "common/math/math_util.h"
 #include "faker/aicpu_ext_info_faker.h"
@@ -32,7 +33,7 @@ struct AicpuTaskStruct {
 }__attribute__((packed));
 } // namespace
 
-class AicpuFFTSUpdateKernelST : public testing::Test {
+class AicpuFFTSUpdateKernelST : public bg::BgTestAutoCreate3StageFrame {
  public:
   KernelRegistry &registry = KernelRegistry::GetInstance();
 };

@@ -52,13 +52,15 @@
 #include "macro_utils/dt_public_unscope.h"
 
 namespace gert {
-class CannProfilerST : public bg::BgTest {
+class CannProfilerST : public bg::BgTestAutoCreate3StageFrame {
   void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
   }
  public:
   static void BuildExecutorInner(std::unique_ptr<ModelV2Executor> &model_executor, const LoweringOption &option) {
     auto graph = ShareGraph::BuildSingleNodeGraph();
     graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     GeModelBuilder builder(graph);
     auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
     ModelConverter::Args args(option, nullptr, nullptr, nullptr, nullptr);
@@ -80,6 +82,7 @@ class CannProfilerST : public bg::BgTest {
   static void BuildExecutorInner2(std::unique_ptr<ModelV2Executor> &model_executor, const LoweringOption &option) {
     auto graph = ShareGraph::BuildTwoAddNodeGraph();
     graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     GeModelBuilder builder(graph);
     auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).
         AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
@@ -414,6 +417,7 @@ class CannProfilerST : public bg::BgTest {
     auto graph = root_model->GetRootGraph();
     ASSERT_NE(graph, nullptr);
     graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
     model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
     auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
@@ -508,6 +512,7 @@ class CannProfilerST : public bg::BgTest {
       (void)ge::AttrUtils::SetInt(op_desc, type_attr, cmo_context_type);
     }
     compute_graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     GeModelBuilder builder(compute_graph);
     auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
     ModelConverter::Args args(option, nullptr, nullptr, nullptr, nullptr);
@@ -532,6 +537,7 @@ class CannProfilerST : public bg::BgTest {
     auto op_desc = node->GetOpDesc();
     ge::AttrUtils::SetStr(op_desc, ge::ATTR_NAME_CUBE_VECTOR_CORE_TYPE, "MIX_VECTOR_CORE");
     compute_graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     GeModelBuilder builder(compute_graph);
     auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
 
@@ -680,6 +686,7 @@ class CannProfilerST : public bg::BgTest {
   static void TestMixL2SingleLowering(ge::ComputeGraphPtr &graph, LoweringGlobalData &global_data, bool expect) {
     ASSERT_NE(graph, nullptr);
     graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     auto root_model = GeModelBuilder(graph).BuildGeRootModel();
     ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
     model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
@@ -722,7 +729,8 @@ class CannProfilerST : public bg::BgTest {
   }
 
  protected:
-  void TearDown() {
+  void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
     ge::diagnoseSwitch::MutableProfiling().SetEnableFlag(0);
     ge::diagnoseSwitch::MutableDumper().SetEnableFlag(0);
   }
@@ -772,7 +780,7 @@ class CannProfilerST : public bg::BgTest {
     auto execution_data = reinterpret_cast<const ExecutionData *>(model_executor->GetExeGraphExecutor(kMainExeGraph)->GetExecutionData());
     for (size_t i = 0UL; i < execution_data->base_ed.node_num; ++i) {
       std::string kernel_type = reinterpret_cast<const KernelExtendInfo *>(execution_data->base_ed.nodes[i]->context.kernel_extend_info)->GetKernelType();
-      if (kernel_type == "LaunchKernelWithHandle") {
+      if (kernel_type == "LaunchKernelV2") {
         const_cast<KernelExtendInfo *>(reinterpret_cast<const KernelExtendInfo *>(execution_data->base_ed.nodes[i]->context.kernel_extend_info))->SetKernelType("AicpuHostCompute");
       }
     }
@@ -963,6 +971,7 @@ class CannProfilerST : public bg::BgTest {
   static void TestDavinciModelReport() {
     auto graph = ShareGraph::BuildWithKnownSubgraph();
     graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto faker = GlobalDataFaker(root_model);
     GertRuntimeStub fakeRuntime;
@@ -1071,6 +1080,7 @@ TEST_F(CannProfilerST, InitCannProfilingV1_Ok) {
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kTaskTime});
   auto compute_graph = ShareGraph::BuildSingleNodeGraph();
   compute_graph->TopologicalSorting();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto root_model = GeModelBuilder(compute_graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("Add", false).Build();
   auto model_desc_holder = ModelDescHolderFaker().Build();

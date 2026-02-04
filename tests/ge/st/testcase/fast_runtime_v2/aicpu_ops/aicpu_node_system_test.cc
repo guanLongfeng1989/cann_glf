@@ -40,15 +40,14 @@
 
 using namespace ge;
 namespace gert {
-class AicpuE2ESt : public bg::BgTest {
+class AicpuE2ESt : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
   void TearDown() override {
-    Test::TearDown();
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+    bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 };
 
@@ -58,7 +57,7 @@ void CheckAndExecute(ComputeGraphPtr &graph, TaskDefFaker &task_def) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Add", task_def).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -86,7 +85,7 @@ void CheckAndExecute3rdOp(ComputeGraphPtr &graph, TaskDefFaker &task_def) {
   auto ge_root_model = builder.AddTaskDef("Add", task_def)
                               .AddTaskDef("NonZero", task_def)
                               .BuildGeRootModel();
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -207,7 +206,7 @@ TEST_F(AicpuE2ESt, TensorListOp_ExecuteSuccess) {
                               .AddTaskDef("TensorListPushBack", task_def)
                               .AddTaskDef("TensorListPopBack", task_def)
                               .BuildGeRootModel();
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
