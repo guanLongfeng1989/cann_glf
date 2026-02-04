@@ -33,6 +33,7 @@ namespace gert {
 class GraphExecutorWithOverflowKernelUnitTest : public bg::BgTest {
  protected:
   void SetUp() override {
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     bg::BgTest::SetUp();
     rtSetDevice(0);
   }
