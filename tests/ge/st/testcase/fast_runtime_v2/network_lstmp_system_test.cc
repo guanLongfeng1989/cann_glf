@@ -31,7 +31,14 @@ const char *const DynamicRnnv3StubName = "DynamicRNNV3StubBin";
 const char *const AddStubName = "AddStubBin";
 const char *const MulStubName = "MulStubBin";
 }  // namespace
-class NetworkLstmpST : public testing::Test {
+class NetworkLstmpST : public bg::BgTest {
+ public:
+  void SetUp() override {
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+  }
+  void TearDown() override {
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+  }
  public:
   ge::ExecuteGraphPtr GenerateLstmpExeGraph() {
     auto graph = ShareGraph::LstmpGraph();

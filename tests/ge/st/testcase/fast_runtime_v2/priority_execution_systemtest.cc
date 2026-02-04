@@ -151,7 +151,15 @@ ge::graphStatus StubLaunch_UpdateOutputShape(KernelContext *context) {
   return ge::GRAPH_SUCCESS;
 }
 }  // namespace
-class PriorityExecutionST : public testing::Test {};
+class PriorityExecutionST : public bg::BgTest {
+ protected:
+  void SetUp() override {
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+  }
+  void TearDown() override {
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+  }
+};
 /**
  * 用例描述： 当需要做内存操作时，空闲内存的释放总是在内存申请之前进行
  *
