@@ -58,6 +58,7 @@ ValueHolderPtr AllocFixedFeatureMemory(const ValueHolderPtr &session_id_holder,
                                        const TensorPlacement placement,
                                        const ValueHolderPtr &size_holder,
                                        LoweringGlobalData &global_data);
+ValueHolderPtr AllocAicoreHandlesManagerMemory();
 // ffts memory
 ValueHolderPtr CreateFftsMemAllocator(const ValueHolderPtr &window_size, LoweringGlobalData &global_data);
 ValueHolderPtr RecycleFftsMems(const ValueHolderPtr &ffts_mem_allocator);
