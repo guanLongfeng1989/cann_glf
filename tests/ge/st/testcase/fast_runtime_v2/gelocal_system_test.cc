@@ -153,20 +153,19 @@ void TestFileConstantLoadStatus(const std::string &om_dir, const std::string &om
   rtStreamDestroy(stream);
 }
 }
-class GeLocalTest : public bg::BgTest {
+class GeLocalTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
   void TearDown() override {
-    Test::TearDown();
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {
-    }
+    bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 };
 
 TEST_F(GeLocalTest, MultiBatchShapesOK) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto compute_graph = ShareGraph::BuildMultiBatchShapesGraph();
   ASSERT_NE(compute_graph, nullptr);
   GertRuntimeStub rtstub;
@@ -206,6 +205,7 @@ TEST_F(GeLocalTest, MultiBatchShapesOK) {
 }
 
 TEST_F(GeLocalTest, GatherShapesOK) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildGatherShapesGraph();
   GertRuntimeStub runtime_stub;
   graph->TopologicalSorting();
@@ -245,6 +245,7 @@ TEST_F(GeLocalTest, GatherShapesOK) {
 }
 
 TEST_F(GeLocalTest, KnownSubgraphWithAllConstNoNeedToUseDavinciModel_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildWithAllConstKnownSubgraph();
   GertRuntimeStub fakeRuntime;
   graph->TopologicalSorting();
@@ -307,6 +308,7 @@ TEST_F(GeLocalTest, KnownSubgraphWithAllConstNoNeedToUseDavinciModel_ExecuteSucc
  * 2. 校验inner data的lower result和parent node的对应输入节点的lower result指针相同
  */
 TEST_F(GeLocalTest, PartitionedCallLowerInnerData_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildWithInnerDataSubgraph();
   GertRuntimeStub fakeRuntime;
   graph->TopologicalSorting();
@@ -369,6 +371,7 @@ TEST_F(GeLocalTest, PartitionedCallLowerInnerData_ExecuteSuccess) {
 }
 
 TEST_F(GeLocalTest, SizeOK) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSizeGraph();
   GertRuntimeStub runtime_stub;
   graph->TopologicalSorting();
@@ -406,6 +409,7 @@ TEST_F(GeLocalTest, SizeOK) {
 }
 
 TEST_F(GeLocalTest, RankOK) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildRankGraph();
   GertRuntimeStub runtime_stub;
   graph->TopologicalSorting();
@@ -448,6 +452,7 @@ TEST_F(GeLocalTest, RankOK) {
 }
 
 TEST_F(GeLocalTest, FileConstantOK) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   std::string file_name = "test_weight.bin";
   int32_t data[25];
   for (int32_t i = 0; i < 25; i++) {
@@ -521,6 +526,7 @@ TEST_F(GeLocalTest, FileConstantOK) {
  * 3. 执行器执行输出正确，即tensordata输出为权重文件内容
  */
 TEST_F(GeLocalTest, FileConstant_LoadWeightOkOffline_SetOMPath2ModelData) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   const std::string om_dir = "./xj_test_om_dir";
   const std::string om_path = om_dir + "/test_resnet50.om";
   const ge::graphStatus load_status = ge::GRAPH_SUCCESS;
@@ -549,6 +555,7 @@ TEST_F(GeLocalTest, FileConstant_LoadWeightOkOffline_SetOMPath2ModelData) {
  * 3. 执行器执行输出正确，即tensordata输出为权重文件内容
  */
 TEST_F(GeLocalTest, FileConstant_LoadWeightOkOffline_UserDeviceMem) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   const std::string om_dir = "./xj_test_om_dir";
   const std::string om_path = om_dir + "/test_resnet50.om";
   const ge::graphStatus load_status = ge::GRAPH_SUCCESS;
@@ -575,6 +582,7 @@ TEST_F(GeLocalTest, FileConstant_LoadWeightOkOffline_UserDeviceMem) {
  * 1. 执行器Load失败
  */
 TEST_F(GeLocalTest, FileConstant_LoadWeightOkOffline_UserDeviceMem_SizeInvalid) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   const std::string om_dir = "./xj_test_om_dir";
   const std::string om_path = om_dir + "/test_resnet50.om";
   const ge::graphStatus load_status = ge::GRAPH_FAILED;
@@ -603,6 +611,7 @@ TEST_F(GeLocalTest, FileConstant_LoadWeightOkOffline_UserDeviceMem_SizeInvalid) 
  * 3. 执行器执行失败
  */
 TEST_F(GeLocalTest, FileConstant_LoadWeightFailedOffline_NotSetOMPath2ModelData) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   const std::string om_dir = "./xj_test_om_dir";
   const std::string om_path;
   const ge::graphStatus load_status = ge::PARAM_INVALID;
@@ -631,6 +640,7 @@ TEST_F(GeLocalTest, FileConstant_LoadWeightFailedOffline_NotSetOMPath2ModelData)
  * 3. 执行器执行失败
  */
 TEST_F(GeLocalTest, FileConstant_LoadWeightFailedOffline_SetErrorOMPath2ModelData) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   const std::string om_dir = "./xj_test_om_dir";
   const std::string om_path = om_dir + "/weight/resnet50.om";
   const ge::graphStatus load_status = ge::PARAM_INVALID;
@@ -641,6 +651,7 @@ TEST_F(GeLocalTest, FileConstant_LoadWeightFailedOffline_SetErrorOMPath2ModelDat
 }
 
 TEST_F(GeLocalTest, FileConstant_ModelV2ExecutorLoadFailed_StreamIsNullptr) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   std::string file_name = "test_weight.bin";
   int32_t data[25];
   for (int32_t i = 0; i < 25; i++) {
@@ -676,6 +687,7 @@ TEST_F(GeLocalTest, FileConstant_ModelV2ExecutorLoadFailed_StreamIsNullptr) {
 
 // 用例描述: 在线场景，FileConstant走变量管理器，执行时直接从变量管理器中获取输出地址(且权重数据也ready)。
 TEST_F(GeLocalTest, FileConstantLoadSuccess_VarMgrIsExist) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   // fake var mgr
   UtestRt2VarManager var_mgr;
   string var_id("FileConstant");
@@ -729,6 +741,7 @@ TEST_F(GeLocalTest, FileConstantLoadSuccess_VarMgrIsExist) {
 
 // 用例描述：离线场景+静态子图+子图内FileConstant直连Netoutput场景，davinci model kernel执行成功，权重加载成功。
 TEST_F(GeLocalTest, StaticSubgraphWithFileConstantLinkNetoutput_FileConstantLoadSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   const std::string om_dir = "./xj_test_om_dir";
   const std::string om_path = om_dir + "/test_resnet50.om";
   const std::string weight_file_name = "test_weight_xxxxxx.bin";
@@ -799,6 +812,7 @@ TEST_F(GeLocalTest, StaticSubgraphWithFileConstantLinkNetoutput_FileConstantLoad
 }
 
 TEST_F(GeLocalTest, FileConstantLocationAttrOK) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   std::string file_name = "test_weight.bin";
   int32_t data[25];
   for (int32_t i = 0; i < 25; i++) {
@@ -850,6 +864,7 @@ TEST_F(GeLocalTest, FileConstantLocationAttrOK) {
 }
 
 TEST_F(GeLocalTest, FileConstantFileIdAttrOK) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   // user set option
   std::map<std::string, std::string> options;
   options["ge.exec.value_bins"] =
@@ -908,6 +923,7 @@ TEST_F(GeLocalTest, FileConstantFileIdAttrOK) {
 }
 
 TEST_F(GeLocalTest, FileConstantWithCtrlEdgeConvertOK) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   std::string file_name_0 = "test_weight_0.bin";
   std::string file_name_1 = "test_weight_1.bin";
   int32_t data[25];
@@ -977,6 +993,7 @@ TEST_F(GeLocalTest, FileConstantWithCtrlEdgeConvertOK) {
 
 // FileConstant的执行已挪到加载阶段
 TEST_F(GeLocalTest, FileConstantFailed) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   std::string file_name = "";
   auto graph = ShareGraph::BuildFileConstantGraph();
   auto FileConstant = graph->FindNode("FileConstant");

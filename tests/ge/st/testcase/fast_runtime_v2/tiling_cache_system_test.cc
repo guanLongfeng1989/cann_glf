@@ -30,13 +30,14 @@
 #include "kernel/tiling_cache.h"
 
 namespace gert {
-class TilingCacheSt : public testing::Test {
+class TilingCacheSt : public bg::BgTestAutoCreate3StageFrame {
  public:
-  void SetUp() override {}
+   void SetUp() override { bg::BgTestAutoCreate3StageFrame::SetUp(); }
 
-  void TearDown() override {
-    tiling_func_call_times.store(0UL);
-  }
+   void TearDown() override {
+     tiling_func_call_times.store(0UL);
+     bg::BgTestAutoCreate3StageFrame::TearDown();
+   }
 
  public:
   static std::atomic_size_t tiling_func_call_times;
@@ -63,6 +64,7 @@ ge::graphStatus FakeFindTilingFunc(KernelContext *context) {
 }  // namespace
 
 TEST_F(TilingCacheSt, MultiThreadExecutor_Ok_EnableTilingCache) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::LstmpGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -146,6 +148,7 @@ TEST_F(TilingCacheSt, MultiThreadExecutor_Ok_EnableTilingCache) {
 }
 
 TEST_F(TilingCacheSt, PriorityTopologicalExecute_Ok_EnableTilingCache) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto compute_graph = ShareGraph::IfGraph4();
   ASSERT_NE(compute_graph, nullptr);
   compute_graph->TopologicalSorting();
@@ -198,6 +201,7 @@ TEST_F(TilingCacheSt, PriorityTopologicalExecute_Ok_EnableTilingCache) {
 }
 
 TEST_F(TilingCacheSt, PriorityTopologicalExecute_Ok_SameStorageShapeMissCache) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto compute_graph = ShareGraph::IfGraph4();
   ASSERT_NE(compute_graph, nullptr);
   compute_graph->TopologicalSorting();
@@ -290,6 +294,7 @@ TEST_F(TilingCacheSt, PriorityTopologicalExecute_Ok_SameStorageShapeMissCache) {
 }
 
 TEST_F(TilingCacheSt, DataDependentNodes_Ok_EnableTilingCache) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   dlog_setlevel(GE_MODULE_NAME, DLOG_INFO, 0);
   auto graph = ShareGraph::AicoreWithRtsDebugOverflowGraph();
   graph->TopologicalSorting();
@@ -345,6 +350,7 @@ TEST_F(TilingCacheSt, DataDependentNodes_Ok_EnableTilingCache) {
 }
 
 TEST_F(TilingCacheSt, DataDependentNodes_Ok_EnableTilingCacheFail) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::AicoreWithRtsDebugOverflowGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);

@@ -28,12 +28,14 @@
 using namespace ge;
 namespace gert {
 namespace {}  // namespace
-class AippSystemTest : public bg::BgTest {
+class AippSystemTest : public bg::BgTestAutoCreate3StageFrame {
   void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     gert::CreateVersionInfo();
   }
 
   void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
     gert::DestroyVersionInfo();
   }
 };
@@ -88,6 +90,7 @@ TEST_F(AippSystemTest, TestAippShapeV2SetAndGetSuccess) {
   auto ge_root_model = builder.AddTaskDefForAll(AiCoreTaskDefFaker("stub_func")).AddWeight().BuildGeRootModel();
   auto model_data = ModelDataFaker().GeRootModel(ge_root_model).BuildUnknownShape();
   ge::graphStatus error_code;
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto stream_executor = gert::LoadExecutorFromModelData(model_data.Get(), error_code);
   ASSERT_EQ(error_code, ge::GRAPH_SUCCESS);
   ASSERT_NE(stream_executor, nullptr);
@@ -172,6 +175,7 @@ TEST_F(AippSystemTest, TestAippShapeV2SetAndGetFailed_When_Shape_And_Range_Not_M
   auto ge_root_model = builder.AddTaskDefForAll(AiCoreTaskDefFaker("stub_func")).AddWeight().BuildGeRootModel();
   auto model_data = ModelDataFaker().GeRootModel(ge_root_model).BuildUnknownShape();
   ge::graphStatus error_code;
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto stream_executor = gert::LoadExecutorFromModelData(model_data.Get(), error_code);
   ASSERT_EQ(error_code, ge::SUCCESS);
   ASSERT_NE(stream_executor, nullptr);

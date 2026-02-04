@@ -30,10 +30,10 @@
 
 using namespace ge;
 namespace gert {
-class GraphExecutorWithGracefulExitST : public bg::BgTest {
+class GraphExecutorWithGracefulExitST : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
 };
@@ -43,6 +43,8 @@ graphStatus LaunchKernelWithFlagFailedFake(gert::KernelContext *context) {
   return GRAPH_FAILED;
 }
 TEST_F(GraphExecutorWithGracefulExitST, SingleNodeAiCore_ExecuteFailed) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::BuildSingleNodeGraph();
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
@@ -62,7 +64,7 @@ TEST_F(GraphExecutorWithGracefulExitST, SingleNodeAiCore_ExecuteFailed) {
   ge::DumpGraph(exe_graph.get(), "E2EAddGraph");
 
   GertRuntimeStub runtime_stub;
-  runtime_stub.GetKernelStub().SetUp("LaunchKernelWithFlag", LaunchKernelWithFlagFailedFake);
+  runtime_stub.GetKernelStub().SetUp("LaunchKernelV2", LaunchKernelWithFlagFailedFake);
   auto model_executor = ModelV2Executor::Create(exe_graph, root_model);
   ASSERT_NE(model_executor, nullptr);
   EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);

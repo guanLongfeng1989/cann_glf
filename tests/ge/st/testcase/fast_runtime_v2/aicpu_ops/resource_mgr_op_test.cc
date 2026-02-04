@@ -9,13 +9,15 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "aicpu/converter/sequence/resource_mgr.h"
 
 using namespace std;
 using namespace gert;
-class TEST_RESOURCE_MGR_UT : public testing::Test {};
+class TEST_RESOURCE_MGR_UT : public bg::BgTestAutoCreate3StageFrame {};
 
 TEST_F(TEST_RESOURCE_MGR_UT, TestSession) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 10;
   uint64_t invalid_session_id = 1000;
   auto ret = SessionMgr::GetInstance()->CreateSession(session_id);
@@ -34,6 +36,7 @@ TEST_F(TEST_RESOURCE_MGR_UT, TestSession) {
 }
 
 TEST_F(TEST_RESOURCE_MGR_UT, TestClearStepResource) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 1;
   uint64_t container_id = 2;
   ResourceMgrPtr rm;
@@ -55,6 +58,7 @@ TEST_F(TEST_RESOURCE_MGR_UT, TestClearStepResource) {
 }
 
 TEST_F(TEST_RESOURCE_MGR_UT, TestClearAllResource) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 3;
   uint64_t container_id = 4;
   ResourceMgrPtr rm;
@@ -74,6 +78,7 @@ TEST_F(TEST_RESOURCE_MGR_UT, TestClearAllResource) {
 }
 
 TEST_F(TEST_RESOURCE_MGR_UT, TestClearSpecialStepResource) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 5;
   uint64_t container_id = 6;
   ResourceMgrPtr rm;
@@ -96,6 +101,7 @@ TEST_F(TEST_RESOURCE_MGR_UT, TestClearSpecialStepResource) {
 }
 
 TEST_F(TEST_RESOURCE_MGR_UT, TestRm1) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 10;
   SessionMgr::GetInstance()->CreateSession(session_id);
   SessionPtr sess;

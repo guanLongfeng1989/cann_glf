@@ -133,7 +133,7 @@ TEST_F(AutofuseNodeST, CheckAutofuseSoFromBuffer) {
 }
 
 TEST_F(AutofuseNodeST, CheckAutofuseSoNoBinFilePath) {
- auto graph = ShareGraph::AutoFuseNodeGraph();
+  auto graph = ShareGraph::AutoFuseNodeGraph();
  (void)ge::AttrUtils::SetInt(graph, "_all_symbol_num", 8);
  auto fused_graph_node = graph->FindNode("fused_graph");
  auto op_desc = fused_graph_node->GetOpDesc();
