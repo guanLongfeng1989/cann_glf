@@ -28,6 +28,7 @@
 #include "subscriber/profiler/cann_profiler_v2.h"
 #include "framework/runtime/model_rt_var_manager.h"
 #include "graph/manager/session_id_manager.h"
+#include "base/common/kernel_handles_manager/aicore_kernel_handles_manager.h"
 #include "acl/acl_rt.h"
 
 namespace gert {
@@ -130,6 +131,7 @@ ge::graphStatus ModelV2Executor::OccupyStreamResource(const ModelExecuteArg &arg
   GE_ASSERT_NOTNULL(notifies, "Failed to prepare reusable notifies, num %zu. Maybe notifies not enough on device",
                     model_desc_->GetReusableNotifyNum());
 
+  used_stream_allocator_ = stream_allocator;
   return ge::GRAPH_SUCCESS;
 }
 
@@ -201,6 +203,9 @@ ge::graphStatus ModelV2Executor::UnLoad() {
     GELOGE(ge::PARAM_INVALID, "Cannot unload now, the model state is not loaded(%d)", static_cast<int32_t>(state_));
     return ge::PARAM_INVALID;
   }
+  if (used_stream_allocator_ != nullptr) {
+    used_stream_allocator_->SynchronizeAll();
+  }
   if (default_stream_ != nullptr) {
     (void)aclrtDestroyStream(default_stream_);
     default_stream_ = nullptr;
@@ -217,6 +222,10 @@ ge::graphStatus ModelV2Executor::UnLoad() {
   GE_ASSERT_SUCCESS(ret, "Failed to execute de-init graph");
   ret = graphs_[kDeInitExeGraph].UnLoad();
   GE_ASSERT_SUCCESS(ret, "Failed to unload de-init graph");
+  if (aicore_manager_) {
+    GE_ASSERT_SUCCESS(aicore_manager_->ClearKernel());
+    aicore_manager_.reset();
+  }
   state_ = ExecutorState::kInit;
 
   // todo:OpImplRegistryHolderManager::GetInstance().UpdateOpImplRegistries();
@@ -310,6 +319,12 @@ ExecutorSubscribersScheduler &ModelV2Executor::GetSubscribers() {
 }
 ModelV2Executor::ModelV2Executor()
     : resource_guard_(), graphs_(), model_desc_(nullptr), default_stream_(nullptr), subscribers_() {}
+
+ModelV2Executor::~ModelV2Executor() {
+  if (aicore_manager_) {
+    (void)aicore_manager_->ClearKernel();
+  }
+}
 
 ge::graphStatus ExeGraphExecutor::Execute() const {
   auto ret = execute_func_(execution_data_);
