@@ -28,6 +28,8 @@ class VISIBILITY_EXPORT StreamAllocator {
 
   TypedContinuousVector<rtStream_t> *AcquireStreams(const size_t stream_num) const;
 
+  void SynchronizeAll() const;
+
  private:
   TypedContinuousVector<rtStream_t> *Streams() const;
 
