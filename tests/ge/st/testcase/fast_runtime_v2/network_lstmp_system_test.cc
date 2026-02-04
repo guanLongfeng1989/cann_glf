@@ -13,6 +13,7 @@
 #include "lowering/model_converter.h"
 #include <gtest/gtest.h>
 
+#include "common/bg_test.h"
 #include "common/share_graph.h"
 #include "stub/gert_runtime_stub.h"
 #include "faker/global_data_faker.h"
@@ -31,7 +32,14 @@ const char *const DynamicRnnv3StubName = "DynamicRNNV3StubBin";
 const char *const AddStubName = "AddStubBin";
 const char *const MulStubName = "MulStubBin";
 }  // namespace
-class NetworkLstmpST : public testing::Test {
+class NetworkLstmpST : public bg::BgTestAutoCreate3StageFrame {
+ public:
+  void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
+  }
+  void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
+  }
  public:
   ge::ExecuteGraphPtr GenerateLstmpExeGraph() {
     auto graph = ShareGraph::LstmpGraph();

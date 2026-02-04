@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "common/share_graph.h"
 #include "faker/ge_model_builder.h"
 #include "faker/aicore_taskdef_faker.h"
@@ -69,7 +70,15 @@ ge::graphStatus StubLaunch_UpdateOutputShape(KernelContext *context) {
   return ge::GRAPH_SUCCESS;
 }
 }  // namespace
-class TrustOutputTensorST : public testing::Test {};
+class TrustOutputTensorST : public bg::BgTestAutoCreate3StageFrame {
+ protected:
+  void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
+  }
+  void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
+  }
+};
 /**
  * 用例描述：打开trust_output_tensor开关时，输出节点的InferShape被消除
  * 补充：对应的Findnfershape节点也会被删除
@@ -312,7 +321,7 @@ TEST_F(TrustOutputTensorST, TrustOutputTensor_UpdateOutputShape_WhenType3Node) {
   ge::DumpGraph(exe_graph.get(), "E2EType3Graph");
 
   GertRuntimeStub runtime_stub;
-  runtime_stub.GetKernelStub().StubTiling().SetUp("LaunchKernelWithHandle", StubLaunch_UpdateOutputShape);
+  runtime_stub.GetKernelStub().StubTiling().SetUp("LaunchKernelV2", StubLaunch_UpdateOutputShape);
 
   auto model_executor = ModelV2Executor::Create(exe_graph, ge_root_model);
   ASSERT_NE(model_executor, nullptr);
@@ -597,7 +606,7 @@ TEST_F(TrustOutputTensorST, TrustOutputTensorAndAlwaysZeroCopy_UpdateOutputShape
   ge::DumpGraph(exe_graph.get(), "E2EType3Graph");
 
   GertRuntimeStub runtime_stub;
-  runtime_stub.GetKernelStub().StubTiling().SetUp("LaunchKernelWithHandle", StubLaunch_UpdateOutputShape);
+  runtime_stub.GetKernelStub().StubTiling().SetUp("LaunchKernelV2", StubLaunch_UpdateOutputShape);
 
   auto model_executor = ModelV2Executor::Create(exe_graph, ge_root_model);
   ASSERT_NE(model_executor, nullptr);

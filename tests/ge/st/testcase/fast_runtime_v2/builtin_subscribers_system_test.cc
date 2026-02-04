@@ -165,10 +165,16 @@ ge::graphStatus TilingAddSuccess(TilingContext *tiling_context) {
 }
 
 void TestFallibleTiling(bool rollback) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+  
   auto graph = BuildFallibleTilingNodeComputeGraph();
   auto ge_root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(ge_root_model).FakeWithoutHandleAiCore("Add", false, true).Build();
-  ASSERT_NE(graph, nullptr);
+  EXPECT_NE(graph, nullptr);
+  if (graph == nullptr) {
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+    return;
+  }
 
   GertRuntimeStub stub;
   // todo 当前没有Op的打桩方法，暂时强改注册中心里面的Tiling函数了
@@ -184,9 +190,19 @@ void TestFallibleTiling(bool rollback) {
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
-  ASSERT_NE(exe_graph, nullptr);
+  EXPECT_NE(exe_graph, nullptr);
+  if (exe_graph == nullptr) {
+    op_impl->tiling = tiling_fun;
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+    return;
+  }
   auto model_executor = ModelV2Executor::Create(exe_graph, ge_root_model);
-  ASSERT_NE(model_executor, nullptr);
+  EXPECT_NE(model_executor, nullptr);
+  if (model_executor == nullptr) {
+    op_impl->tiling = tiling_fun;
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+    return;
+  }
   auto ess = StartExecutorStatistician(model_executor);
   std::hash<std::string> hs;
   auto check_func = [&](uint32_t moduleId, uint32_t type, void *data, uint32_t len) -> int32_t {
@@ -244,9 +260,12 @@ void TestFallibleTiling(bool rollback) {
   auto registry = const_cast<std::unordered_map<std::string, optiling::OpTilingFuncInfo> *>(
       &optiling::OpTilingFuncRegistry::RegisteredOpFuncInfo());
   registry->erase("Add");
+  
   ge::diagnoseSwitch::DisableProfiling();
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   rtStreamDestroy(stream);
+  
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
 }
 
 void RunIfGraphWithDataDump(TensorHolder &pred_tensor, bool expect_branch) {
@@ -339,6 +358,7 @@ class ThirdAicpuLaunchStub : public ge::RuntimeStub {
 }  // namespace
 class BuiltinSubscribersST : public bg::BgTest {
   void SetUp() override {
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   }
  public:
   void BuildExecutorInner(std::unique_ptr<ModelV2Executor> &model_executor, const LoweringOption &option) {
