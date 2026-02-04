@@ -138,11 +138,15 @@ size_t GetArgsSizeNew(const NodePtr node, size_t l1_addr_num, size_t host_input_
   return host_input_data_offset + merged_copy_size;
 }
 }
-class GraphExecutorWithCopyFlowLaunchKernelUnitTest : public bg::BgTest {
+class GraphExecutorWithCopyFlowLaunchKernelUnitTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
+  }
+  
+  void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 };
 const std::string DynamicAtomicStubName = "DynamicAtomicBin";
@@ -173,7 +177,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   ASSERT_NE(model_executor, nullptr);
 
   auto kernel_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelV2");
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
   auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
@@ -1044,7 +1048,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   ASSERT_NE(model_executor, nullptr);
 
   auto kernel_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelV2");
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
   auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");

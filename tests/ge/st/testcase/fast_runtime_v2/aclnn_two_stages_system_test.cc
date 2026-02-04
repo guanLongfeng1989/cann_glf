@@ -109,10 +109,11 @@ static void DeleteCompileInfo(void *const obj) {
   delete reinterpret_cast<AddCompileInfo *>(obj);
 }
 }
-class AclnnTwoStagesSt : public testing::Test {
+class AclnnTwoStagesSt : public bg::BgTestAutoCreate3StageFrame {
  public:
-  void SetUp() override {
-    auto space_registry = std::make_shared<gert::OpImplSpaceRegistryV2>();
+   void SetUp() override {
+     bg::BgTestAutoCreate3StageFrame::SetUp();
+     auto space_registry = std::make_shared<gert::OpImplSpaceRegistryV2>();
     auto op_impl_func = space_registry->CreateOrGetOpImpl("Add");
     op_impl_func->infer_shape = InferShapeForAdd;
     op_impl_func->tiling = TilingForAdd;
@@ -135,11 +136,12 @@ class AclnnTwoStagesSt : public testing::Test {
     gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(space_registry);
   }
 
-  void TearDown() override {
-    execute_op_prepare_call_times.store(0UL);
-    execute_op_launch_call_times.store(0UL);
-    execute_op_func_call_times.store(0UL);
-    gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(default_space_registry);
+void TearDown() override {
+     execute_op_prepare_call_times.store(0UL);
+     execute_op_launch_call_times.store(0UL);
+     execute_op_func_call_times.store(0UL);
+     gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(default_space_registry);
+     bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 
  public:
@@ -324,7 +326,7 @@ TEST_F(AclnnTwoStagesSt, MultiThreadExecutor_Ok_OnlyTwoStagesAclnnOps) {
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
                            .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
                            .BuildGeRootModel();
-  bg::ValueHolder::PopGraphFrame();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model, {});
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -397,7 +399,7 @@ TEST_F(AclnnTwoStagesSt, PriorityTopologicalExecute_Ok_OnlyTwoStagesAclnnOps) {
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
                            .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
                            .BuildGeRootModel();
-  bg::ValueHolder::PopGraphFrame();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model, {});
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -442,7 +444,7 @@ TEST_F(AclnnTwoStagesSt, MultiThreadExecutor_Ok_HybridAclnnOps) {
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
                            .AddTaskDef("Mul", AiCoreTaskDefFaker("MulStubBin").WithHandle())
                            .BuildGeRootModel();
-  bg::ValueHolder::PopGraphFrame();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model, {});
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -491,7 +493,7 @@ TEST_F(AclnnTwoStagesSt, PriorityTopologicalExecute_Ok_HybridAclnnOps) {
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
       .AddTaskDef("Mul", AiCoreTaskDefFaker("MulStubBin").WithHandle())
       .BuildGeRootModel();
-  bg::ValueHolder::PopGraphFrame();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model, {});
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -539,7 +541,7 @@ TEST_F(AclnnTwoStagesSt, PriorityTopologicalExecute_Ok_OnlyTwoStagesAclnnOps_WsZ
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
                            .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
                            .BuildGeRootModel();
-  bg::ValueHolder::PopGraphFrame();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model, {});
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());

@@ -81,8 +81,9 @@ std::unique_ptr<gert::Allocators> CreateDefaultAllocators() {
   return allocators;
 }
 }
-class Runtime2AllocatorSystemTest : public bg::BgTest {
-  void SetUp() {
+class Runtime2AllocatorSystemTest : public bg::BgTestAutoCreate3StageFrame {
+  void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     memory::RtsCachingMemAllocator::GetAllocator(0, RT_MEMORY_HBM)->Recycle();
     memory::RtsCachingMemAllocator::device_id_to_allocators_.clear();
   }

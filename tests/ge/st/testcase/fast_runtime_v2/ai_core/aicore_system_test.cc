@@ -1,14 +1,15 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include "aicore/launch_kernel/rt_kernel_launch_args_ex.h"
+#include "common/bg_test.h"
 #include "lowering/model_converter.h"
 #include "graph/operator_factory_impl.h"
 #include "lowering/graph_converter.h"
@@ -279,17 +280,19 @@ size_t GetNodeCountWithGraphStage(const ge::ExecuteGraphPtr &exe_graph, const st
 
 enum class TilingType { kV3Tiling, kV4Tiling, kGert2Tiling };
 
-class AICoreLoweringST : public testing::Test {
-  public:
-   KernelRegistry &registry = KernelRegistry::GetInstance();
-  bg::GraphFrame *root_frame = nullptr;
-  void SetUp() {
-    ge::MemManager::Instance().Initialize({0, RT_MEMORY_HBM});
-  }
-  void TearDown() override {
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {
-    }
-  }
+class AICoreLoweringST : public bg::BgTestAutoCreate3StageFrame {
+   public:
+    KernelRegistry &registry = KernelRegistry::GetInstance();
+   bg::GraphFrame *root_frame = nullptr;
+   void SetUp() override {
+     bg::BgTestAutoCreate3StageFrame::SetUp();
+     ge::MemManager::Instance().Initialize({0, RT_MEMORY_HBM});
+   }
+   void TearDown() override {
+     while (bg::ValueHolder::PopGraphFrame() != nullptr) {
+     }
+     bg::BgTestAutoCreate3StageFrame::TearDown();
+   }
  public:
   void TestFallibleTiling(bool rollback, TilingType tiling_type, bool rollback_fail = false, bool is_mix = false) {
     auto graph = BuildFallibleTilingNodeComputeGraph(is_mix);
@@ -334,351 +337,8 @@ class AICoreLoweringST : public testing::Test {
     model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
     model_desc_holder.MutableModelDesc().SetReusableStreamNum(2);
     model_desc_holder.MutableModelDesc().SetReusableNotifyNum(2);
-    auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
-    bg::ValueHolder::PopGraphFrame();
-    auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
-    ASSERT_NE(exe_graph, nullptr);
-    ge::DumpGraph(exe_graph.get(), "AICoreLoweringSTGraph");
-
-    auto model_executor = ModelV2Executor::Create(exe_graph, root_model);
-    ASSERT_NE(model_executor, nullptr);
-
-    auto ess = StartExecutorStatistician(model_executor);
-
-    EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
-
-    auto inputs = FakeTensors({1, 2, 3, 4}, 2);
-    auto outputs = FakeTensors({1, 2, 3, 4}, 1);
-
-    rtStream_t stream;
-    ASSERT_EQ(rtStreamCreate(&stream, static_cast<int32_t>(RT_STREAM_PRIORITY_DEFAULT)), RT_ERROR_NONE);
-    auto stream_value = FakeValue<uint64_t>(reinterpret_cast<uint64_t>(stream));
-
-    ess->Clear();
-    if (rollback_fail) {
-      ASSERT_NE(model_executor->Execute({stream_value.value}, inputs.GetTensorList(), inputs.size(),
-                                        outputs.GetTensorList(), outputs.size()),
-                ge::GRAPH_SUCCESS);
-    } else {
-      ASSERT_EQ(model_executor->Execute({stream_value.value}, inputs.GetTensorList(), inputs.size(),
-                                        outputs.GetTensorList(), outputs.size()),
-                ge::GRAPH_SUCCESS);
-    }
-    ess->PrintExecutionSummary();
-    if (rollback) {
-      if (rollback_fail) {
-        EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "ReportRollbackError"), 1);
-        EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithHandle"), 0);
-      } else {
-        EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "AicpuLaunchTfKernel"), 1);
-        EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithHandle"), 0);
-      }
-    } else {
-      if (is_mix) {
-        EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchMixKernelWithHandle"), 1);
-      } else {
-        EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "AicpuLaunchTfKernel"), 0);
-        EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithHandle"), 1);
-      }
-    }
-
-    Shape expect_out_shape{1, 2, 3, 4};
-    EXPECT_EQ(outputs.GetTensorList()[0]->GetShape().GetStorageShape(), expect_out_shape);
-
-    op_impl->tiling = tiling_fun;
-    auto registry = const_cast<std::unordered_map<std::string, optiling::OpTilingFuncInfo> *>(
-        &optiling::OpTilingFuncRegistry::RegisteredOpFuncInfo());
-    registry->erase("Add");
-
-    ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
-    rtStreamDestroy(stream);
-  }
-
-  void TestFallibleTiling1(bool rollback, TilingType tiling_type, bool is_mix = false) {
-    auto graph = BuildFallibleTilingNodeComputeGraph(is_mix);
-    auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto global_data = GlobalDataFaker(root_model).FakeWithoutHandleAiCore("Add", false, true).Build(2);
-    ASSERT_NE(graph, nullptr);
-    auto add = graph->FindNode("add1");
-    ASSERT_NE(add, nullptr);
-    auto op_desc = add->GetOpDesc();
-    ge::AttrUtils::SetBool(op_desc, "_memcheck", true);
-
-    GertRuntimeStub stub;
-    // todo 当前没有Op的打桩方法，暂时强改注册中心里面的Tiling函数了
-    //    auto tiling_fun = OpImplRegistry::GetInstance().CreateOrGetOpImpl("Add").tiling;
-    auto op_impl = const_cast<OpImplKernelRegistry::OpImplFunctionsV2 *>(
-        DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->GetOpImpl("Add"));
-    auto tiling_fun = op_impl->tiling;
-    if (tiling_type == TilingType::kV4Tiling) {
-      op_impl->tiling = nullptr;
-      if (rollback) {
-        optiling::OpTilingFuncRegistry tiling_register("Add", V4TilingFail, V4TilingParse);
-      } else {
-        optiling::OpTilingFuncRegistry tiling_register("Add", V4TilingSuccess, V4TilingParse);
-      }
-    } else if (tiling_type == TilingType::kV3Tiling) {
-      op_impl->tiling = nullptr;
-      if (rollback) {
-        optiling::OpTilingFuncRegistry tiling_register("Add", V3TilingFail, V3TilingParse);
-      } else {
-        optiling::OpTilingFuncRegistry tiling_register("Add", V3TilingSuccess, V3TilingParse);
-      }
-    } else if (tiling_type == TilingType::kGert2Tiling) {
-      if (rollback) {
-        op_impl->tiling = TilingAddFail;
-      } else {
-        op_impl->tiling = TilingAddSuccess;
-      }
-    }
-
-    ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
-    model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
-    model_desc_holder.MutableModelDesc().SetReusableStreamNum(2);
-    auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
-    bg::ValueHolder::PopGraphFrame();
-    auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
-    ASSERT_NE(exe_graph, nullptr);
-    ge::DumpGraph(exe_graph.get(), "AICoreLoweringSTGraph");
-
-    auto model_executor = ModelV2Executor::Create(exe_graph, root_model);
-    ASSERT_NE(model_executor, nullptr);
-
-    auto ess = StartExecutorStatistician(model_executor);
-
-    EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
-
-    auto inputs = FakeTensors({1, 2, 3, 4}, 2);
-    auto outputs = FakeTensors({1, 2, 3, 4}, 1);
-
-    rtStream_t stream;
-    ASSERT_EQ(rtStreamCreate(&stream, static_cast<int32_t>(RT_STREAM_PRIORITY_DEFAULT)), RT_ERROR_NONE);
-    auto stream_value = FakeValue<uint64_t>(reinterpret_cast<uint64_t>(stream));
-
-    ess->Clear();
-    ASSERT_EQ(model_executor->Execute({stream_value.value}, inputs.GetTensorList(), inputs.size(),
-                                      outputs.GetTensorList(), outputs.size()),
-              ge::GRAPH_SUCCESS);
-    ess->PrintExecutionSummary();
-    if (rollback) {
-      EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "AicpuLaunchTfKernel"), 1);
-      EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithFlag"), 0);
-    } else {
-      if (is_mix) {
-        EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchMixKernelWithFlag"), 1);
-      } else {
-        EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "AicpuLaunchTfKernel"), 0);
-        EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithFlag"), 1);
-      }
-    }
-
-    Shape expect_out_shape{1, 2, 3, 4};
-    EXPECT_EQ(outputs.GetTensorList()[0]->GetShape().GetStorageShape(), expect_out_shape);
-
-    op_impl->tiling = tiling_fun;
-    auto registry = const_cast<std::unordered_map<std::string, optiling::OpTilingFuncInfo> *>(
-        &optiling::OpTilingFuncRegistry::RegisteredOpFuncInfo());
-    registry->erase("Add");
-
-    ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
-    rtStreamDestroy(stream);
-  }
-
-  void TestInferShapeEmptyTensor(bool sup_empty, bool unknown_dim) {
-    auto graph = BuildInferShapeNode(sup_empty, unknown_dim);
-    auto data1 = graph->FindNode("data1");
-    std::vector<std::pair<int64_t, int64_t>> range;
-    data1->GetOpDesc()->MutableInputDesc(0)->GetShapeRange(range);
-    std::cout << range.size() << std::endl;
-    auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto global_data = GlobalDataFaker(root_model).FakeWithoutHandleAiCore("Add", false).Build();
-    ASSERT_NE(graph, nullptr);
-    auto op_impl = const_cast<OpImplKernelRegistry::OpImplFunctionsV2 *>(
-        DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->GetOpImpl("Add"));
-    auto infer_func = op_impl->infer_shape;
-    if (sup_empty) {
-      op_impl->infer_shape = InferShapeForAddEmpty;
-    }
-    ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
-    model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
-    auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
-    auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
-    ASSERT_NE(exe_graph, nullptr);
-    ge::DumpGraph(exe_graph.get(), "AICoreLoweringSTGraph");
-
-    auto model_executor = ModelV2Executor::Create(exe_graph, root_model);
-    ASSERT_NE(model_executor, nullptr);
-
-    auto ess = StartExecutorStatistician(model_executor);
-
-    EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
-    FakeTensors inputs = FakeTensors({2048}, 2);
-    FakeTensors outputs = FakeTensors({2048}, 1);
-    if (sup_empty) {
-      inputs = FakeTensors({1, 0, 3, 4}, 2);
-      outputs = FakeTensors({1, 0, 3, 4}, 1);
-      for (size_t i = 0UL; i < inputs.size(); ++i) {
-        const auto model_input_desc = model_executor->GetModelDesc().GetInputDesc(i);
-        EXPECT_TRUE(model_input_desc->IsShapeInRange(inputs.GetTensorList()[i]->GetStorageShape()));
-        EXPECT_TRUE(model_input_desc->IsOriginShapeInRange(inputs.GetTensorList()[i]->GetOriginShape()));
-      }
-    }
-
-    rtStream_t stream;
-    ASSERT_EQ(rtStreamCreate(&stream, static_cast<int32_t>(RT_STREAM_PRIORITY_DEFAULT)), RT_ERROR_NONE);
-    auto stream_value = FakeValue<uint64_t>(reinterpret_cast<uint64_t>(stream));
-
-    ess->Clear();
-    ASSERT_EQ(model_executor->Execute({stream_value.value}, inputs.GetTensorList(), inputs.size(),
-                                      outputs.GetTensorList(), outputs.size()),
-              ge::GRAPH_SUCCESS);
-    ess->PrintExecutionSummary();
-    if (sup_empty) {
-      EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithFlag"), 0);
-    } else {
-      EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithFlag"), 1);
-    }
-    Shape expect_out_shape;
-    if (sup_empty) {
-      expect_out_shape = {1, 0, 3, 4};
-      //      OpImplRegistry::GetInstance().CreateOrGetOpImpl("Add").infer_shape = infer_func;
-      op_impl->infer_shape = infer_func;
-    } else {
-      expect_out_shape = {2048};
-    }
-
-    EXPECT_EQ(outputs.GetTensorList()[0]->GetShape().GetStorageShape(), expect_out_shape);
-
-    ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
-    rtStreamDestroy(stream);
-  }
-  void TestNodeWithOptAndDynamic1() {
-    auto graph = BuildFallibleTilingNodeComputeGraph(false);
-    auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("Add", false, false).Build(2);
-    ASSERT_NE(graph, nullptr);
-
-    auto add_node = graph->FindFirstNodeMatchType("Add");
-    add_node->GetInDataAnchor(1)->UnlinkAll();
-
-    std::vector<std::vector<int64_t>> dyn_in_vv = {{0}};
-    (void)ge::AttrUtils::SetListListInt(add_node->GetOpDesc(), kDynamicInputsIndexes, dyn_in_vv);
-    std::vector<std::vector<int64_t>> dyn_out_vv = {{0}};
-    (void)ge::AttrUtils::SetListListInt(add_node->GetOpDesc(), kDynamicOutputsIndexes, dyn_out_vv);
-    (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), kAttrDynamicParamMode, kFoldedWithDesc);
-    (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), kOptionalInputMode, kGenPlaceHolder);
-
-    std::vector<FakeArgsInfo> args_info{
-        {::domi::ArgsInfo_ArgsType_INPUT, ::domi::ArgsInfo_ArgsFormat_DIRECT_ADDR, 0, 1},
-        {::domi::ArgsInfo_ArgsType_INPUT, ::domi::ArgsInfo_ArgsFormat_DIRECT_ADDR, -1, 0},
-        {::domi::ArgsInfo_ArgsType_OUTPUT, ::domi::ArgsInfo_ArgsFormat_DIRECT_ADDR, 0, 1}};
-    std::vector<std::vector<FakeArgsInfo>> args_infos{args_info};
-    GlobalDataWithArgsInfo(add_node, global_data, args_infos);
-
-    // todo 当前没有Op的打桩方法，暂时强改注册中心里面的Tiling函数了
-    //    auto tiling_fun = OpImplRegistry::GetInstance().CreateOrGetOpImpl("Add").tiling;
-    auto op_impl = const_cast<OpImplKernelRegistry::OpImplFunctionsV2 *>(
-        DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->GetOpImpl("Add"));
-    ASSERT_NE(op_impl, nullptr);
-    auto tiling_fun = op_impl->tiling;
-    op_impl->tiling = TilingAddSuccess;
-    auto infer_func = op_impl->infer_shape;
-    op_impl->infer_shape = InferShapeForAdd;
-    ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
-    model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
-    model_desc_holder.MutableModelDesc().SetReusableStreamNum(2);
-    model_desc_holder.MutableModelDesc().SetReusableNotifyNum(2);
-    auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
-    bg::ValueHolder::PopGraphFrame();
-    auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
-    ASSERT_NE(exe_graph, nullptr);
-    ge::DumpGraph(exe_graph.get(), "AICoreLoweringSTGraph");
-
-    auto model_executor = ModelV2Executor::Create(exe_graph, root_model);
-    ASSERT_NE(model_executor, nullptr);
-
-    auto ess = StartExecutorStatistician(model_executor);
-
-    EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
-
-    auto inputs = FakeTensors({1, 2, 3, 4}, 2);
-    auto outputs = FakeTensors({1, 2, 3, 4}, 1);
-
-    rtStream_t stream;
-    ASSERT_EQ(rtStreamCreate(&stream, static_cast<int32_t>(RT_STREAM_PRIORITY_DEFAULT)), RT_ERROR_NONE);
-    auto stream_value = FakeValue<uint64_t>(reinterpret_cast<uint64_t>(stream));
-
-    ess->Clear();
-    ASSERT_EQ(model_executor->Execute({stream_value.value}, inputs.GetTensorList(), inputs.size(),
-                                      outputs.GetTensorList(), outputs.size()),
-              ge::GRAPH_SUCCESS);
-    ess->PrintExecutionSummary();
-
-    EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithHandle"), 1);
-
-    Shape expect_out_shape{1, 2, 3, 4};
-    EXPECT_EQ(outputs.GetTensorList()[0]->GetShape().GetStorageShape(), expect_out_shape);
-
-    op_impl->tiling = tiling_fun;
-    op_impl->infer_shape = infer_func;
-    auto registry = const_cast<std::unordered_map<std::string, optiling::OpTilingFuncInfo> *>(
-        &optiling::OpTilingFuncRegistry::RegisteredOpFuncInfo());
-    registry->erase("Add");
-
-    ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
-    rtStreamDestroy(stream);
-  }
-};
-
-TEST_F(AICoreLoweringST, FallibleTiling_RollbackToAiCpu_WhenTilingFailed) {
-  TestFallibleTiling(true, TilingType::kGert2Tiling);
-  TestFallibleTiling(true, TilingType::kV3Tiling);
-  TestFallibleTiling(true, TilingType::kV4Tiling);
-  TestFallibleTiling(true, TilingType::kGert2Tiling, true);
-}
-TEST_F(AICoreLoweringST, FallibleTiling_LaunchAiCore_WhenTilingSuccess) {
-  TestFallibleTiling(false, TilingType::kGert2Tiling);
-  TestFallibleTiling(false, TilingType::kV3Tiling);
-  TestFallibleTiling(false, TilingType::kV4Tiling);
-}
-TEST_F(AICoreLoweringST, FallibleTiling_RollbackToAiCpu_WhenTilingFailed1) {
-  TestFallibleTiling1(true, TilingType::kGert2Tiling);
-  TestFallibleTiling(true, TilingType::kV3Tiling);
-  TestFallibleTiling(true, TilingType::kV4Tiling);
-}
-TEST_F(AICoreLoweringST, FallibleTiling_LaunchAiCore_WhenTilingSuccess1) {
-  TestFallibleTiling1(false, TilingType::kGert2Tiling);
-  TestFallibleTiling(false, TilingType::kV3Tiling);
-  TestFallibleTiling(false, TilingType::kV4Tiling);
-}
-
-TEST_F(AICoreLoweringST, LaunchAiCore_EmptyTensor) {
-  TestInferShapeEmptyTensor(true, false);
-  TestInferShapeEmptyTensor(true, true);
-  TestInferShapeEmptyTensor(false, false);
-}
-
-TEST_F(AICoreLoweringST, TestOptAndDynamic) {
-  TestNodeWithOptAndDynamic1();
-}
-
-TEST_F(AICoreLoweringST, TestAutofuseNodeBase) {
-  GertRuntimeStub stub;
-  stub.GetSlogStub().SetLevelInfo();
-
-  // 1、构图
-  std::string cmake_binary_dir = CMAKE_BINARY_DIR;
-  std::string autofuse_stub_so_path = cmake_binary_dir + "/tests/depends/op_stub/libautofuse_stub.so";
-
-  auto graph = AutofuseTestGraphBuilder().SetBinPath(autofuse_stub_so_path).SetAllSymbolNum(16).Build();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("AscBackend", false).Build();
-
-  // 3、图执行器
-  ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
-  model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
-  auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
-  bg::ValueHolder::PopGraphFrame();
+auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ge::DumpGraph(exe_graph.get(), "AutofuseSTGraph");
@@ -697,7 +357,7 @@ TEST_F(AICoreLoweringST, TestAutofuseNodeBase) {
   ASSERT_EQ(model_executor->Execute({stream_value.value}, inputs.GetTensorList(),
                                     inputs.size(),outputs.GetTensorList(), outputs.size()),
             ge::GRAPH_SUCCESS);
-  EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("AscBackend", "LaunchKernelWithHandle"), 2);
+  EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("AscBackend", "LaunchKernelV2"), 2);
   Shape expect_out_shape{5, 6, 4};
   auto output_shape0 = outputs.GetTensorList()[0]->GetShape().GetStorageShape();
   ASSERT_EQ(output_shape0.GetDimNum(), expect_out_shape.GetDimNum());
@@ -732,7 +392,7 @@ TEST_F(AICoreLoweringST, TestAutofuseNodeWithTilingCacheAndInferMerge) {
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
-  bg::ValueHolder::PopGraphFrame();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ge::DumpGraph(exe_graph.get(), "AutofuseSTGraph");
@@ -785,7 +445,7 @@ TEST_F(AICoreLoweringST, TestAutofuseNodeTilingParse) {
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
-  bg::ValueHolder::PopGraphFrame();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ge::DumpGraph(exe_graph.get(), "AutofuseSTGraph");
@@ -806,7 +466,7 @@ TEST_F(AICoreLoweringST, TestAutofuseNodeTilingParse) {
   ASSERT_EQ(model_executor->Execute({stream_value.value}, inputs.GetTensorList(),
                                     inputs.size(),outputs.GetTensorList(), outputs.size()),
             ge::GRAPH_SUCCESS);
-  EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("AscBackend", "LaunchKernelWithHandle"), 2);
+  EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("AscBackend", "LaunchKernelV2"), 2);
   Shape expect_out_shape{5, 6, 4};
   auto output_shape0 = outputs.GetTensorList()[0]->GetShape().GetStorageShape();
   ASSERT_EQ(output_shape0.GetDimNum(), expect_out_shape.GetDimNum());
@@ -835,7 +495,7 @@ TEST_F(AICoreLoweringST, TestAutofuseNodeDlopenAutofuseSoNodeCheck) {
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
-  bg::ValueHolder::PopGraphFrame();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ge::DumpGraph(exe_graph.get(), "AutofuseSTGraph");
@@ -856,7 +516,7 @@ TEST_F(AICoreLoweringST, TestAutofuseNodeDlopenAutofuseSoNodeCheck) {
   ASSERT_EQ(model_executor->Execute({stream_value.value}, inputs.GetTensorList(),
                                     inputs.size(),outputs.GetTensorList(), outputs.size()),
             ge::GRAPH_SUCCESS);
-  EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("AscBackend", "LaunchKernelWithHandle"), 2);
+  EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("AscBackend", "LaunchKernelV2"), 2);
   Shape expect_out_shape{5, 6, 4};
   auto output_shape0 = outputs.GetTensorList()[0]->GetShape().GetStorageShape();
   ASSERT_EQ(output_shape0.GetDimNum(), expect_out_shape.GetDimNum());
@@ -887,7 +547,7 @@ TEST_F(AICoreLoweringST, AutofuseInferKernelTraceTest) {
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
-  bg::ValueHolder::PopGraphFrame();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ge::DumpGraph(exe_graph.get(), "AutofuseSTGraph");

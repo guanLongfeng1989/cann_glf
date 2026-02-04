@@ -83,15 +83,14 @@ ge::graphStatus CreateGetSessionIdTensorDataAtHost(const ge::FastNode *node, Ker
 }
 } // namespace
 
-class RtSessionSystemTest : public bg::BgTest {
+class RtSessionSystemTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
   void TearDown() override {
-    Test::TearDown();
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+    bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 };
 const std::string TransDataStubName = "TransDataStubBin";

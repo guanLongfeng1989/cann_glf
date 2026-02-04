@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include <kernel/memory/mem_block.h>
 #include "stub/gert_runtime_stub.h"
 #include "runtime/rt.h"
@@ -24,7 +25,7 @@
 
 namespace gert {
 namespace {
-class DsacoreKernelLaunchST : public testing::Test {
+class DsacoreKernelLaunchST : public bg::BgTestAutoCreate3StageFrame {
  public:
   KernelRegistry &registry = KernelRegistry::GetInstance();
 };

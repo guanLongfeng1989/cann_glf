@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 
 #include "macro_utils/dt_public_scope.h"
 #include "graph/node.h"
@@ -41,7 +42,7 @@ namespace kernel {
 using namespace kernel;
 using namespace ge;
 
-class FFTSAICoreKernelTestST : public testing::Test {
+class FFTSAICoreKernelTestST : public bg::BgTestAutoCreate3StageFrame {
  public:
   KernelRegistryImpl &registry = KernelRegistryImpl::GetInstance();
 };
@@ -588,7 +589,7 @@ TEST_F(FFTSAICoreKernelTestST, test_atomic_aicore_update_context) {
   run_context.value_holder[2].Set((void *)&blk, nullptr);
   ProfNodeAdditionInfo info;
   CannProfilingInfoWrapper prof_info(&info);
-  ASSERT_EQ(registry.FindKernelFuncs("AtomicLaunchKernelWithFlag")->profiling_info_filler(run_context, prof_info),
+  ASSERT_EQ(registry.FindKernelFuncs("AtomicLaunchKernelV2")->profiling_info_filler(run_context, prof_info),
             ge::GRAPH_SUCCESS);
 }
 

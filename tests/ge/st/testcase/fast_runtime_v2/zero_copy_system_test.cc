@@ -22,8 +22,9 @@
 #include "graph/utils/graph_dump_utils.h"
 #include "graph/utils/attr_utils.h"
 #include "lowering/model_converter.h"
+#include "common/bg_test.h"
 namespace gert {
-class ZeroCopyST : public testing::Test {};
+class ZeroCopyST : public bg::BgTestAutoCreate3StageFrame {};
 /**
  * 用例描述：用户提供输出，零拷贝使能
  *

@@ -32,10 +32,10 @@
 
 using namespace ge;
 namespace gert {
-class DvppGraphExecutorWithKernelUnitTest : public bg::BgTest {
+class DvppGraphExecutorWithKernelUnitTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
 };
