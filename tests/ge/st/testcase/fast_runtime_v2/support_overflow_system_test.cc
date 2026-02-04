@@ -30,10 +30,10 @@
 
 using namespace ge;
 namespace gert {
-class GraphExecutorWithOverflowKernelUnitTest : public bg::BgTest {
+class GraphExecutorWithOverflowKernelUnitTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
 };

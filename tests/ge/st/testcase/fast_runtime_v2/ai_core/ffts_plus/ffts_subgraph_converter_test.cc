@@ -45,11 +45,12 @@ LowerResult LoweringFFTSAiCoreNodeTest(const ge::NodePtr &node, const LowerInput
 }
 REGISTER_NODE_CONVERTER_PLACEMENT(kFFTSAiCoreLowerFuncTest.c_str(), kOnDeviceHbm, LoweringFFTSAiCoreNodeTest);
 
-class FFTSGraphLoweringST : public testing::Test {
+class FFTSGraphLoweringST : public bg::BgTestAutoCreate3StageFrame {
  public:
   void TearDown() override {
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {
-    }
+     while (bg::ValueHolder::PopGraphFrame() != nullptr) {
+     }
+     bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 };
 

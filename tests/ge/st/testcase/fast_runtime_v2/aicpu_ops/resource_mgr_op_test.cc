@@ -9,11 +9,12 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "aicpu/converter/sequence/resource_mgr.h"
 
 using namespace std;
 using namespace gert;
-class TEST_RESOURCE_MGR_UT : public testing::Test {};
+class TEST_RESOURCE_MGR_UT : public bg::BgTestAutoCreate3StageFrame {};
 
 TEST_F(TEST_RESOURCE_MGR_UT, TestSession) {
   uint64_t session_id = 10;

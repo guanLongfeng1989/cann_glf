@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "engine/custom/converter/custom_node_converter.h"
 #include "common/share_graph.h"
 #include "check/executor_statistician.h"
@@ -38,10 +39,10 @@ std::string MockCompile() {
 }  // namespace
 namespace gert {
 namespace kernel {
-class TestCustomNodeKernel : public testing::Test {
+class TestCustomNodeKernel : public bg::BgTestAutoCreate3StageFrame {
  protected:
-  void SetUp() override {}
-  void TearDown() override {}
+  void SetUp() override { bg::BgTestAutoCreate3StageFrame::SetUp(); }
+  void TearDown() override { bg::BgTestAutoCreate3StageFrame::TearDown(); }
 };
 
 void *output_addr = nullptr;
