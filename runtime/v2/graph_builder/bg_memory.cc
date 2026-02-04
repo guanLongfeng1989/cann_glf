@@ -12,6 +12,7 @@
 #include "bg_variable.h"
 #include "common/checker.h"
 #include "common/debug/ge_log.h"
+#include "common/util/mem_utils.h"
 #include "exe_graph/lowering/exe_graph_attrs.h"
 #include "exe_graph/lowering/frame_selector.h"
 #include "graph/debug/ge_attr_define.h"
@@ -277,6 +278,28 @@ ValueHolderPtr AllocFixedFeatureMemory(const ValueHolderPtr &session_id_holder, 
     return {ValueHolder::CreateVoidGuarder("FreeFixedFeatureMemory", out_addr, {})};
   });
   return out_addr;
+}
+
+ValueHolderPtr AllocAicoreHandlesManagerMemory() {
+  auto aicore_kernel_handles_manager_vec = FrameSelector::OnInitRoot(
+    []() -> std::vector<ValueHolderPtr> {
+      auto out_addr = ValueHolder::CreateSingleDataOutput("AllocAicoreKernelHandlesManagerMemory", {});
+      return {out_addr};
+    }
+  );
+  GE_ASSERT_TRUE(!aicore_kernel_handles_manager_vec.empty());
+  auto init_node_holder = aicore_kernel_handles_manager_vec.front();
+  GE_ASSERT_NOTNULL(init_node_holder);
+
+  FrameSelector::OnDeInitRoot(
+    [&init_node_holder]() -> std::vector<ValueHolderPtr> {
+      return {ValueHolder::CreateVoidGuarder("FreeAicoreHandlesManagerMemory", init_node_holder, {})};
+    }
+  );
+
+  return init_node_holder->CreateMateFromNode(init_node_holder->GetFastNode(),
+                                              init_node_holder->GetOutIndex(),
+                                              ValueHolder::ValueHolderType::kOutput);
 }
 
 DevMemValueHolderPtr AllocMemWithoutGuarder(TensorPlacement placement, const ValueHolderPtr &size_holder,
