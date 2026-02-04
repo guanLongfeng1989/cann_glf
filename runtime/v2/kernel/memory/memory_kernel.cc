@@ -385,6 +385,12 @@ ge::graphStatus AllocHbmMem(KernelContext *context) {
     KERNEL_CHECK((gert_mem_block != nullptr) && (gert_mem_block->GetAddr() != nullptr),
                  "malloc failed, stream %" PRId64 ", tensor size=%zu, index=%zu",
                  stream_id, tensor_size, i);
+    GELOGI("[TD_TRACE][Alloc] td_obj=%p, old_addr=%p, old_size=%zu, old_block=%p, "
+           "new_addr=%p, new_size=%zu, new_block=%p, tensor_size=%zu, index=%zu, stream=%" PRId64,
+           gert_tensor_data, gert_tensor_data->GetAddr(), gert_tensor_data->GetSize(),
+           gert_tensor_data->GetGertMemBlock(),
+           gert_mem_block->GetAddr(), gert_mem_block->GetSize(), gert_mem_block,
+           tensor_size, i, stream_id);
     *gert_tensor_data = TensorUtils::ToGertTensorData(gert_mem_block, placement, stream_id);
     KERNEL_TRACE(TRACE_STR_ALLOC_MEM ", tensor size %zu, index %zu", stream_id, gert_mem_block,
                  gert_mem_block->GetAddr(), gert_mem_block->GetSize(), tensor_size, i);
@@ -435,6 +441,9 @@ ge::graphStatus FreeMemory(KernelContext *context) {
     return ge::GRAPH_FAILED;
   }
   KERNEL_TRACE_FREE_MEM(gert_tensor_data->GetStreamId(), gert_tensor_data->GetAddr());
+  GELOGI("[TD_TRACE][Free] td_obj=%p, freed_addr=%p, freed_size=%zu, stream=%" PRId64,
+         gert_tensor_data, gert_tensor_data->GetAddr(), gert_tensor_data->GetSize(),
+         gert_tensor_data->GetStreamId());
   return gert_tensor_data->Free();
 }
 
@@ -499,6 +508,10 @@ ge::graphStatus AllocBatchHbm(KernelContext *context) {
     }
     KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu, index=%zu", sizes_data[i], i);
     *(addrs_data[i]) = TensorUtils::ToGertTensorData(mem_block, placement, stream_id);
+    GELOGI("[WS_TRACE][Alloc] ws_idx=%zu, td_obj=%p, addr=%p, size=%zu, "
+           "req_size=%zu, stream=%" PRId64,
+           i, addrs_data[i], addrs_data[i]->GetAddr(),
+           addrs_data[i]->GetSize(), sizes_data[i], stream_id);
     KERNEL_TRACE(TRACE_STR_ALLOC_MEM ", index %zu", gert_allocator->GetStreamId(), mem_block, addrs_data[i]->GetAddr(),
                  sizes_data[i], i);
   }
@@ -539,6 +552,8 @@ ge::graphStatus FreeBatchHbm(KernelContext *context) {
   auto addrs_data = addrs->MutableData();
   KERNEL_CHECK_NOTNULL(addrs_data);
   for (size_t i = 0U; i < addrs->GetSize(); ++i) {
+    GELOGI("[WS_TRACE][Free] ws_idx=%zu, td_obj=%p, addr=%p, size=%zu",
+           i, addrs_data[i], addrs_data[i]->GetAddr(), addrs_data[i]->GetSize());
     KERNEL_TRACE(TRACE_STR_FREE_MEM ", index %zu", addrs_data[i]->GetStreamId(), addrs_data[i]->GetAddr(), i);
     addrs_data[i]->Free();
   }
@@ -819,7 +834,6 @@ ge::graphStatus FreeFixedFeatureMemory(KernelContext *context) {
   (void)gert_tensor_data->Free();
   return ge::GRAPH_SUCCESS;
 }
-
 REGISTER_KERNEL(FreeFixedFeatureMemory)
     .RunFunc(FreeFixedFeatureMemory)
     .ConcurrentCriticalSectionKey(kKernelUseMemory);
