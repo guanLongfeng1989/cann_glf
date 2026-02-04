@@ -439,7 +439,7 @@ std::vector<std::string> PrintTilingData(const KernelContext *context) {
   }
   const auto tiling_key = context->GetOutputPointer<uint64_t>(TilingContext::kOutputTilingKey);
   const auto atomic_clean_flag = context->GetOutputPointer<bool>(TilingContext::kOutputAtomicCleanFlag);
-  const auto block_dim = context->GetOutputPointer<uint64_t>(TilingContext::kOutputBlockDim);
+  const auto block_dim = context->GetOutputPointer<uint32_t>(TilingContext::kOutputBlockDim);
   const auto tiling_cond = context->GetOutputPointer<int32_t>(TilingContext::kOutputTilingCond);
   const auto launch_args =
       context->GetOutputPointer<RtKernelLaunchArgsEx *>(static_cast<size_t>(TilingExOutputIndex::kRtArg));

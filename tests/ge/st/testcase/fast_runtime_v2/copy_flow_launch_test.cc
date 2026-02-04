@@ -152,6 +152,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
+  AttrUtils::SetInt(add_node->GetOpDesc(), "atomic_op_para_size", 32);
+  AttrUtils::SetStr(add_node->GetOpDesc(), "_atomic_compile_info_json", "{}");
   graph->TopologicalSorting();
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
@@ -173,7 +175,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   ASSERT_NE(model_executor, nullptr);
 
   auto kernel_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelV2");
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
   auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
@@ -193,7 +195,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetAclRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
   ASSERT_NE(add_launch_args, nullptr);
 
   EXPECT_EQ(add_launch_args->GetStream(), stream);
@@ -230,12 +232,16 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
+  AttrUtils::SetInt(add_node->GetOpDesc(), "atomic_op_para_size", 32);
+  AttrUtils::SetStr(add_node->GetOpDesc(), "_atomic_compile_info_json", "{}");
+  AttrUtils::SetStr(add_node->GetOpDesc(), ge::ATOMIC_ATTR_TVM_MAGIC, "RT_DEV_BINARY_MAGIC_ELF_AIVEC");
   graph->TopologicalSorting();
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model)
-                         .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
-                         .Build();
+                          .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
+                          .Build();
+  // auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("Add", false, true).Build();
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
@@ -302,11 +308,16 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
+  AttrUtils::SetInt(add_node->GetOpDesc(), "atomic_op_para_size", 32);
+  AttrUtils::SetStr(add_node->GetOpDesc(), "_atomic_compile_info_json", "{}");
+  AttrUtils::SetStr(add_node->GetOpDesc(), ge::ATOMIC_ATTR_TVM_MAGIC, "RT_DEV_BINARY_MAGIC_ELF_AIVEC");
   graph->TopologicalSorting();
+
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model)
-                         .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
-                         .Build();
+                          .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
+                          .Build();
+  // auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("Add", false, true).Build();
 
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
@@ -1017,6 +1028,9 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
+  AttrUtils::SetInt(add_node->GetOpDesc(), "atomic_op_para_size", 32);
+  AttrUtils::SetStr(add_node->GetOpDesc(), "_atomic_compile_info_json", "{}");
+  AttrUtils::SetStr(add_node->GetOpDesc(), ge::ATOMIC_ATTR_TVM_MAGIC, "RT_DEV_BINARY_MAGIC_ELF_AIVEC");
 
   auto relu_node = graph->FindNode("relu");
   AttrUtils::SetBool(relu_node->GetOpDesc(), "globalworkspace_type", true);
@@ -1024,6 +1038,9 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   graph->TopologicalSorting();
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("Add", false, true)
+      .AddTaskDef("Relu", AiCoreTaskDefFaker("ReluStubBin"))
+      .Build();
   auto global_data = GlobalDataFaker(root_model)
       .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
       .AddTaskDef("Relu", AiCoreTaskDefFaker("ReluStubBin"))
@@ -1044,7 +1061,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   ASSERT_NE(model_executor, nullptr);
 
   auto kernel_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelV2");
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
   auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
