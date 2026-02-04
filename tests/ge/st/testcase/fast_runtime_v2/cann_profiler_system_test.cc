@@ -52,8 +52,9 @@
 #include "macro_utils/dt_public_unscope.h"
 
 namespace gert {
-class CannProfilerST : public bg::BgTest {
+class CannProfilerST : public bg::BgTestAutoCreate3StageFrame {
   void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
   }
  public:
   static void BuildExecutorInner(std::unique_ptr<ModelV2Executor> &model_executor, const LoweringOption &option) {
@@ -722,7 +723,8 @@ class CannProfilerST : public bg::BgTest {
   }
 
  protected:
-  void TearDown() {
+  void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
     ge::diagnoseSwitch::MutableProfiling().SetEnableFlag(0);
     ge::diagnoseSwitch::MutableDumper().SetEnableFlag(0);
   }
@@ -772,7 +774,7 @@ class CannProfilerST : public bg::BgTest {
     auto execution_data = reinterpret_cast<const ExecutionData *>(model_executor->GetExeGraphExecutor(kMainExeGraph)->GetExecutionData());
     for (size_t i = 0UL; i < execution_data->base_ed.node_num; ++i) {
       std::string kernel_type = reinterpret_cast<const KernelExtendInfo *>(execution_data->base_ed.nodes[i]->context.kernel_extend_info)->GetKernelType();
-      if (kernel_type == "LaunchKernelWithHandle") {
+      if (kernel_type == "LaunchKernelV2") {
         const_cast<KernelExtendInfo *>(reinterpret_cast<const KernelExtendInfo *>(execution_data->base_ed.nodes[i]->context.kernel_extend_info))->SetKernelType("AicpuHostCompute");
       }
     }

@@ -10,6 +10,7 @@
 
 #include "runtime/gert_api.h"
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/operator_factory_impl.h"
@@ -25,14 +26,16 @@
 #include "faker/space_registry_faker.h"
 
 namespace gert {
-class StreamExecutorST : public testing::Test {
+class StreamExecutorST : public bg::BgTestAutoCreate3StageFrame {
   void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     CreateVersionInfo();
     SpaceRegistryFaker::CreateDefaultSpaceRegistryImpl2();
   }
 
   void TearDown() override {
     DestroyVersionInfo();
+    bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 };
 TEST_F(StreamExecutorST, OneStream_Success_ExecuteTwoTimes) {

@@ -37,9 +37,10 @@
 #include "macro_utils/dt_public_unscope.h"
 
 namespace gert {
-class ExecutorDumperST : public bg::BgTest {
+class ExecutorDumperST : public bg::BgTestAutoCreate3StageFrame {
  protected:
-  void TearDown() {
+  void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
     GlobalDumper::GetInstance()->SetEnableFlags(0UL);
   }
 };

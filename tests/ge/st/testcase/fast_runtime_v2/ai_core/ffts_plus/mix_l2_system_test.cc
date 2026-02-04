@@ -11,6 +11,7 @@
 #define private public
 #include "base/registry/op_impl_space_registry_v2.h"
 #undef private
+#include "common/bg_test.h"
 #include "runtime/model_v2_executor.h"
 #include "framework/common/ge_types.h"
 #include "engine/aicore/fe_rt2_common.h"
@@ -126,11 +127,12 @@ ge::graphStatus InferShapeTest2(InferShapeContext *context) {
 }
 }  // namespace
 
-class MixL2LoweringST : public testing::Test {
-  void SetUp() override {}
+class MixL2LoweringST : public bg::BgTestAutoCreate3StageFrame {
+  void SetUp() override { bg::BgTestAutoCreate3StageFrame::SetUp(); }
   void TearDown() override {
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {
-    }
+     while (bg::ValueHolder::PopGraphFrame() != nullptr) {
+     }
+     bg::BgTestAutoCreate3StageFrame::TearDown();
   }
  public:
   KernelRegistryImpl &registry = KernelRegistryImpl::GetInstance();
@@ -138,7 +140,7 @@ class MixL2LoweringST : public testing::Test {
   void TestMixL2Lowering(ComputeGraphPtr &graph, LoweringGlobalData &global_data, bool expect) {
     ASSERT_NE(graph, nullptr);
     graph->TopologicalSorting();
-    (void)bg::ValueHolder::PopGraphFrame();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
     model_desc_holder.SetSpaceRegistry(SpaceRegistryFaker().Build());
     auto exe_graph = GraphConverter()

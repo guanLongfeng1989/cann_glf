@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "faker/fake_value.h"
 #include "base/registry/opp_package_utils.h"
 #include "faker/space_registry_faker.h"
@@ -213,22 +214,24 @@ class MockMmpa : public MmpaStubApiGe {
 };
 }
 
-class SoInOmST : public testing::Test {
+class SoInOmST : public bg::BgTestAutoCreate3StageFrame {
  protected:
-  void SetUp() override {
-    rtSetDevice(0);
-    MmpaStub::GetInstance().Reset();
-    ge::GetThreadLocalContext().SetGlobalOption(options);
-    // creates a temporary opp directory
-    gert::CreateVersionInfo();
-    RmOmSoFilesNumFromDisk();
-  }
+   void SetUp() override {
+     bg::BgTestAutoCreate3StageFrame::SetUp();
+     rtSetDevice(0);
+     MmpaStub::GetInstance().Reset();
+     ge::GetThreadLocalContext().SetGlobalOption(options);
+     // creates a temporary opp directory
+     gert::CreateVersionInfo();
+     RmOmSoFilesNumFromDisk();
+   }
 
-  void TearDown() override {
-    gert::DestroyVersionInfo();
-    // remove the temporary opp directory
-    gert::DestroyTempOppPath();
-  }
+   void TearDown() override {
+     gert::DestroyVersionInfo();
+     // remove the temporary opp directory
+     gert::DestroyTempOppPath();
+     bg::BgTestAutoCreate3StageFrame::TearDown();
+   }
 };
 const std::string DynamicAtomicStubName = "DynamicAtomicBin";
 

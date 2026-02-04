@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include <memory>
 #include <nlohmann/json.hpp>
 
@@ -290,21 +291,23 @@ static void RegisterInferShapeKernels() {
 }
 }  // namespace
 
-class ShapeRuleOpST : public testing::Test {
+class ShapeRuleOpST : public bg::BgTestAutoCreate3StageFrame {
  public:
-  void SetUp() override {
-    const auto env_ptr = getenv("LD_PRELOAD");
-    if (env_ptr != nullptr) {
-      env = env_ptr;
-      unsetenv("LD_PRELOAD");
-    }
-  }
-  void TearDown() override {
-    if (!env.empty()) {
-      setenv("LD_PRELOAD", env.c_str(), 1);
-    }
-  }
-  std::string env;
+   void SetUp() override {
+     bg::BgTestAutoCreate3StageFrame::SetUp();
+     const auto env_ptr = getenv("LD_PRELOAD");
+     if (env_ptr != nullptr) {
+       env = env_ptr;
+       unsetenv("LD_PRELOAD");
+     }
+   }
+   void TearDown() override {
+     if (!env.empty()) {
+       setenv("LD_PRELOAD", env.c_str(), 1);
+     }
+     bg::BgTestAutoCreate3StageFrame::TearDown();
+   }
+   std::string env;
 };
 
 TEST_F(ShapeRuleOpST, ComplexRuleVertical) {
@@ -461,22 +464,24 @@ TEST_F(ShapeRuleOpST, ComplexRuleHorizontalJit) {
   rtStreamDestroy(stream);
 }
 
-class CustomOpWithInferRuleST : public testing::Test {
+class CustomOpWithInferRuleST : public bg::BgTestAutoCreate3StageFrame {
  public:
-  void SetUp() override {
-    const auto env_ptr = getenv("LD_PRELOAD");
-    if (env_ptr != nullptr) {
-      env = env_ptr;
-      unsetenv("LD_PRELOAD");
-    }
-    gert::SpaceRegistryFaker::CreateDefaultSpaceRegistryImpl2();
-  }
-  void TearDown() override {
-    if (!env.empty()) {
-      setenv("LD_PRELOAD", env.c_str(), 1);
-    }
-  }
-  std::string env;
+   void SetUp() override {
+     bg::BgTestAutoCreate3StageFrame::SetUp();
+     const auto env_ptr = getenv("LD_PRELOAD");
+     if (env_ptr != nullptr) {
+       env = env_ptr;
+       unsetenv("LD_PRELOAD");
+     }
+     gert::SpaceRegistryFaker::CreateDefaultSpaceRegistryImpl2();
+   }
+   void TearDown() override {
+     if (!env.empty()) {
+       setenv("LD_PRELOAD", env.c_str(), 1);
+     }
+     bg::BgTestAutoCreate3StageFrame::TearDown();
+   }
+   std::string env;
 };
 
 TEST_F(CustomOpWithInferRuleST, CustomOpShapeInferenceByRule) {
