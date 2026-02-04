@@ -138,7 +138,17 @@ TEST_F(NetworkLstmpST, Lstmp_LaunchArgCorrect) {
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto dynmic_automic_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName(DynamicAtomicStubName);// 不需要修改么？
+  auto &launch_args_map = runtime_stub.GetAclRuntimeStub().GetLaunchWithHandleArgs();
+  ASSERT_GE(launch_args_map.size(), 1U);
+  ge::GeFakeLaunchArgs *dynmic_automic_launch_args = nullptr;
+  for (auto &pair : launch_args_map) {
+    if (!pair.second.empty()) {
+      dynmic_automic_launch_args = pair.second.front();
+      pair.second.pop_front();
+      break;
+    }
+  }
+
   ASSERT_NE(dynmic_automic_launch_args, nullptr);
   ASSERT_EQ(dynmic_automic_launch_args->GetStream(), stream);
   ASSERT_EQ(dynmic_automic_launch_args->GetArgsEx()->argsSize, 88);
