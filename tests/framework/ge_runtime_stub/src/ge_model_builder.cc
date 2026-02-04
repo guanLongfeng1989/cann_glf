@@ -28,6 +28,19 @@ std::vector<char> CreateStubBin() {
   std::ifstream file(op_bin_path.c_str(), std::ios::binary | std::ios::in);
   if (!file.is_open()) {
     std::cout << "file:" << op_bin_path << "does not exist or is unaccessible." << std::endl;
+    buf.resize(128, 0);
+    buf[0] = 0x7f; buf[1] = 'E'; buf[2] = 'L'; buf[3] = 'F';
+    buf[4] = 2;
+    buf[5] = 1;
+    buf[6] = 1;
+    buf[16] = 1;
+    buf[40] = 64;
+    buf[46] = 1;
+    buf[58] = 64;
+    buf[64 + 4] = 1;
+    buf[64 + 8] = 2;
+    buf[64 + 16] = 64;
+    buf[64 + 32] = 1;
     return buf;
   }
   GE_MAKE_GUARD(file_guard, [&file]() {
@@ -40,7 +53,6 @@ std::vector<char> CreateStubBin() {
   buf.resize(buf_len + 1);
   (void)file.seekg(0, std::ios::beg);
   (void)file.read(const_cast<char *>(buf.data()), buf_len);
-  std::cout << std::string(buf.data()) << std::endl;
   return buf;
 }
 }
@@ -107,7 +119,15 @@ void GeModelBuilder::FakeTbeBinToNodes() {
   const char *compile_info_json =
       "{\"vars\": {\"srcFormat\": \"NCHW\", \"dstFormat\": \"NC1HWC0\", \"dType\": \"float16\", \"ub_size\": 126464, "
       "\"block_dim\": 32, \"input_size\": 0, \"hidden_size\": 0, \"group\": 1}}";
+  GELOGE(ge::FAILED, "FakeTbeBinToNodes: node_names_or_types_to_tbe_bin_fake_cfg_ size: %zu",
+         node_names_or_types_to_tbe_bin_fake_cfg_.size());
+  for (const auto &cfg_pair : node_names_or_types_to_tbe_bin_fake_cfg_) {
+    GELOGE(ge::FAILED, "FakeTbeBinToNodes: config key: [%s], need_atomic: %d",
+           cfg_pair.first.c_str(), cfg_pair.second.need_atomic);
+  }
   for (const auto &node : compute_graph_->GetDirectNode()) {
+    GELOGE(ge::FAILED, "FakeTbeBinToNodes: checking node [%s], type [%s]",
+           node->GetName().c_str(), node->GetType().c_str());
     auto iter = node_names_or_types_to_tbe_bin_fake_cfg_.find(node->GetName());
     if (iter == node_names_or_types_to_tbe_bin_fake_cfg_.end()) {
       iter = node_names_or_types_to_tbe_bin_fake_cfg_.find(node->GetType());
@@ -120,25 +140,28 @@ void GeModelBuilder::FakeTbeBinToNodes() {
     const auto &cfg = iter->second;
     ge::AttrUtils::SetStr(node->GetOpDesc(), "compile_info_json", compile_info_json);
     ge::AttrUtils::SetInt(node->GetOpDesc(), "op_para_size", 2048);
-    auto name = node->GetName() + "_faked_kernel";
+    std::string kernel_bin_id = "te_" + node->GetType() + "_12345_AicoreKernel";
+    auto name = kernel_bin_id;
     auto bin = std::make_shared<ge::OpKernelBin>(name, CreateStubBin());
     node->GetOpDesc()->SetExtAttr(ge::OP_EXTATTR_NAME_TBE_KERNEL, bin);
     ge::AttrUtils::SetStr(node->GetOpDesc(), ge::TVM_ATTR_NAME_MAGIC, "RT_DEV_BINARY_MAGIC_ELF_AIVEC");
     ge::AttrUtils::SetStr(node->GetOpDesc(), ge::TVM_ATTR_NAME_METADATA, "FakeMeta");
     ge::AttrUtils::SetStr(node->GetOpDesc(), node->GetName() + "_kernelname", name);
     ge::AttrUtils::SetStr(node->GetOpDesc(), "_kernelname", name);
+    ge::AttrUtils::SetStr(node->GetOpDesc(), "_kernel_bin_id", kernel_bin_id);
 
     if (cfg.need_atomic) {
       ge::AttrUtils::SetStr(node->GetOpDesc(), "_atomic_compile_info_json", "{}");
       ge::AttrUtils::SetInt(node->GetOpDesc(), "atomic_op_para_size", 2048);
+      std::string atomic_kernel_bin_id = "te_" + node->GetType() + "_12345_atomic_AicoreKernel";
+      ge::AttrUtils::SetStr(node->GetOpDesc(), "_memset_kernel_bin_id", atomic_kernel_bin_id);
 
-      name = node->GetName() + "_faked_atomic_kernel";
-      auto atomic_bin = std::make_shared<ge::OpKernelBin>(name, CreateStubBin());
+      auto atomic_bin = std::make_shared<ge::OpKernelBin>(atomic_kernel_bin_id, CreateStubBin());
       node->GetOpDesc()->SetExtAttr(ge::EXT_ATTR_ATOMIC_TBE_KERNEL, atomic_bin);
       ge::AttrUtils::SetStr(node->GetOpDesc(), ge::ATOMIC_ATTR_TVM_MAGIC, "RT_DEV_BINARY_MAGIC_ELF_AIVEC");
       ge::AttrUtils::SetStr(node->GetOpDesc(), ge::ATOMIC_ATTR_TVM_METADATA, "FakeAtomicMeta");
-      ge::AttrUtils::SetStr(node->GetOpDesc(), node->GetName() + "_atomic_kernelname", name);
-      ge::AttrUtils::SetStr(node->GetOpDesc(), ge::ATOMIC_ATTR_TBE_KERNEL_NAME, name);
+      ge::AttrUtils::SetStr(node->GetOpDesc(), node->GetName() + "_atomic_kernelname", atomic_kernel_bin_id);
+      ge::AttrUtils::SetStr(node->GetOpDesc(), ge::ATOMIC_ATTR_TBE_KERNEL_NAME, atomic_kernel_bin_id);
 
     }
   }

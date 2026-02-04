@@ -46,6 +46,19 @@ std::vector<char> CreateStubBin(bool isLittleEndian) {
   std::ifstream file(op_bin_path.c_str(), std::ios::binary | std::ios::in);
   if (!file.is_open()) {
     std::cout << "file:" << op_bin_path << "does not exist or is unaccessible." << std::endl;
+    buf.resize(128, 0);
+    buf[0] = 0x7f; buf[1] = 'E'; buf[2] = 'L'; buf[3] = 'F';
+    buf[4] = 2;
+    buf[5] = isLittleEndian ? 1 : 2;
+    buf[6] = 1;
+    buf[16] = 1;
+    buf[40] = 64;
+    buf[46] = 1;
+    buf[58] = 64;
+    buf[64 + 4] = 1;
+    buf[64 + 8] = 2;
+    buf[64 + 16] = 64;
+    buf[64 + 32] = 1;
     return buf;
   }
   GE_MAKE_GUARD(file_guard, [&file]() {
@@ -58,14 +71,7 @@ std::vector<char> CreateStubBin(bool isLittleEndian) {
   buf.resize(buf_len + 1);
   (void)file.seekg(0, std::ios::beg);
   (void)file.read(const_cast<char *>(buf.data()), buf_len);
-  std::cout << "[BEFORECHANGE]:" << buf[kElfDataIdx] << std::endl;
-  if (isLittleEndian) {
-    buf[kElfDataIdx] = 1;
-  } else {
-    buf[kElfDataIdx] = 2;
-  }
-  std::cout << "[AFTERCHANGE]:" << buf[kElfDataIdx] << std::endl;
-  std::cout << std::string(buf.data()) << std::endl;
+  buf[kElfDataIdx] = isLittleEndian ? 1 : 2;
   return buf;
 }
 

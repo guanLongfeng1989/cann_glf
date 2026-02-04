@@ -42,6 +42,19 @@ std::vector<char> CreateStubBin()
   std::ifstream file(op_bin_path.c_str(), std::ios::binary | std::ios::in);
   if (!file.is_open()) {
     GELOGW("file: %s does not exist or is unaccessible.", op_bin_path.c_str());
+    buf.resize(128, 0);
+    buf[0] = 0x7f; buf[1] = 'E'; buf[2] = 'L'; buf[3] = 'F';
+    buf[4] = 2;
+    buf[5] = 1;
+    buf[6] = 1;
+    buf[16] = 1;
+    buf[40] = 64;
+    buf[46] = 1;
+    buf[58] = 64;
+    buf[64 + 4] = 1;
+    buf[64 + 8] = 2;
+    buf[64 + 16] = 64;
+    buf[64 + 32] = 1;
     return buf;
   }
   GE_MAKE_GUARD(file_guard, [&file]() {

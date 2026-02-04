@@ -52,11 +52,24 @@ class ModelHelperTest : public testing::Test {
 
 std::vector<char> CreateStubBin() {
   auto ascend_install_path = ge::EnvPath().GetAscendInstallPath();
-  std::string op_bin_path = ascend_install_path + "/fwkacllib/lib64/switch_by_index.o";
+  std::string op_bin_path = ascend_install_path + "/fwkaclib/lib64/switch_by_index.o";
   std::vector<char> buf;
   std::ifstream file(op_bin_path.c_str(), std::ios::binary | std::ios::in);
   if (!file.is_open()) {
     std::cout << "file:" << op_bin_path << "does not exist or is unaccessible." << std::endl;
+    buf.resize(128, 0);
+    buf[0] = 0x7f; buf[1] = 'E'; buf[2] = 'L'; buf[3] = 'F';
+    buf[4] = 2;
+    buf[5] = 1;
+    buf[6] = 1;
+    buf[16] = 1;
+    buf[40] = 64;
+    buf[46] = 1;
+    buf[58] = 64;
+    buf[64 + 4] = 1;
+    buf[64 + 8] = 2;
+    buf[64 + 16] = 64;
+    buf[64 + 32] = 1;
     return buf;
   }
   GE_MAKE_GUARD(file_guard, [&file]() {
@@ -69,7 +82,6 @@ std::vector<char> CreateStubBin() {
   buf.resize(buf_len + 1);
   (void)file.seekg(0, std::ios::beg);
   (void)file.read(const_cast<char *>(buf.data()), buf_len);
-  std::cout << std::string(buf.data()) << std::endl;
   return buf;
 }
 
@@ -118,9 +130,9 @@ TEST_F(ModelHelperTest, SaveToOmRootModel_For_Nano) {
   auto ge_model_map = ge_root_model->GetSubgraphInstanceNameToModel();
   auto ge_model = ge_model_map[graph->GetName()];
   auto model_task_def = ge_model->GetModelTaskDefPtr();
-  model_task_def->mutable_task(0)->mutable_kernel()->set_kernel_name("add1_faked_kernel");
-  model_task_def->mutable_task(1)->mutable_kernel()->set_kernel_name("add2_faked_kernel");
-  model_task_def->mutable_task(2)->mutable_kernel()->set_kernel_name("add3_faked_kernel");
+  model_task_def->mutable_task(0)->mutable_kernel()->set_kernel_name("te_Add_12345_AicoreKernel");
+  model_task_def->mutable_task(1)->mutable_kernel()->set_kernel_name("te_Add_12345_AicoreKernel");
+  model_task_def->mutable_task(2)->mutable_kernel()->set_kernel_name("te_Add_12345_AicoreKernel");
 
   graph->FindNode("add1")->GetOpDesc()->SetInputOffset({0, 2048});
   graph->FindNode("add1")->GetOpDesc()->SetOutputOffset({0});
@@ -162,9 +174,9 @@ TEST_F(ModelHelperTest, SaveToOmRootModel_For_NanoHostFunc) {
   auto ge_model_map = ge_root_model->GetSubgraphInstanceNameToModel();
   auto model = ge_model_map[graph->GetName()];
   auto model_task_def = model->GetModelTaskDefPtr();
-  model_task_def->mutable_task(0)->mutable_kernel()->set_kernel_name("add1_faked_kernel");
-  model_task_def->mutable_task(1)->mutable_kernel()->set_kernel_name("add2_faked_kernel");
-  model_task_def->mutable_task(2)->mutable_kernel()->set_kernel_name("add3_faked_kernel");
+  model_task_def->mutable_task(0)->mutable_kernel()->set_kernel_name("te_Add_12345_AicoreKernel");
+  model_task_def->mutable_task(1)->mutable_kernel()->set_kernel_name("te_Add_12345_AicoreKernel");
+  model_task_def->mutable_task(2)->mutable_kernel()->set_kernel_name("te_Add_12345_AicoreKernel");
 
   graph->FindNode("add1")->GetOpDesc()->SetInputOffset({0, 2048});
   graph->FindNode("add1")->GetOpDesc()->SetOutputOffset({0});
@@ -261,6 +273,7 @@ TEST_F(ModelHelperTest, SaveToOmRootModel_For_NanoWHILESwitch) {
   (void)mmGetEnv("LD_LIBRARY_PATH", old_env, MMPA_MAX_PATH);
   setenv("LD_LIBRARY_PATH", (ascend_install_path + "/fwkacllib/lib64").c_str(), 1);
   auto graph = ShareGraph::WhileGraph3();
+  graph->SetName("aaa_main");
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.BuildGeRootModel();
@@ -466,6 +479,8 @@ TEST_F(ModelHelperTest, SaveToOmRootModel_For_NanoWHILESwitch) {
     context->set_args_offset(args_offset, 9 * sizeof(uint16_t));
   }
 
+  ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
+
   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
   Mkdir(om_path.c_str());
   om_path = PathJoin(om_path.c_str(), "pb_exeom_for_nano");
@@ -475,7 +490,7 @@ TEST_F(ModelHelperTest, SaveToOmRootModel_For_NanoWHILESwitch) {
   NanoModelSaveHelper helper;
   helper.SetSaveMode(true);
   dlog_setlevel(-1, 0, 1);
-  Status ret = helper.SaveToExeOmModel(ge_model, output, model_buff);
+  Status ret = helper.SaveToOmRootModel(ge_root_model, output, model_buff, false);
 
   EXPECT_EQ(ret, SUCCESS);
   EXPECT_EQ(IsFile((om_path + ".exeom").c_str()), true);
@@ -696,6 +711,8 @@ TEST_F(ModelHelperTest, SaveToOmRootModel_For_NanoIFSwitch) {
     context->set_args_offset(args_offset, 9 * sizeof(uint16_t));
   }
 
+  ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
+
   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
   Mkdir(om_path.c_str());
   om_path = PathJoin(om_path.c_str(), "pb_exeom_for_nano");
@@ -704,7 +721,7 @@ TEST_F(ModelHelperTest, SaveToOmRootModel_For_NanoIFSwitch) {
   ModelBufferData model_buff;
   NanoModelSaveHelper helper;
   helper.SetSaveMode(true);
-  Status ret = helper.SaveToExeOmModel(ge_model, output, model_buff);
+  Status ret = helper.SaveToOmRootModel(ge_root_model, output, model_buff, false);
 
   EXPECT_EQ(ret, SUCCESS);
   EXPECT_EQ(IsFile((om_path + ".exeom").c_str()), true);
