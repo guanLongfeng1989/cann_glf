@@ -51,7 +51,22 @@ class RuntimeStub {
                                              const rtTaskCfgInfo_t *cfgInfo) {
     return RT_ERROR_NONE;
   }
-
+  virtual rtError_t rtsFuncGetByEntry(const rtBinHandle binHandle, const uint64_t funcEntry, rtFuncHandle *funcHandle)
+  {
+    return RT_ERROR_NONE;
+  }
+  virtual rtError_t rtsLaunchKernelWithHostArgs(rtFuncHandle funcHandle, uint32_t blockDim, rtStream_t stm, rtKernelLaunchCfg_t *cfg,
+    void *hostArgs, uint32_t argsSize, rtPlaceHolderInfo_t *placeHolderArray, uint32_t placeHolderNum)
+  {
+    return RT_ERROR_NONE;
+  }
+  virtual rtError_t rtKernelGetAddrAndPrefCntV2(void *handle, const uint64_t tilingKey, const void *const stubFunc,
+                                                const uint32_t flag, rtKernelDetailInfo_t *kernelInfo) {
+    kernelInfo->functionInfoNum = 1;
+    kernelInfo->functionInfo[0].pcAddr = (void *)(0x1245);
+    kernelInfo->functionInfo[0].prefetchCnt = 1;
+    return RT_ERROR_NONE;
+  }
   virtual rtError_t rtCpuKernelLaunchWithFlag(const void *soName, const void *kernelName, uint32_t blockDim,
                                               const rtArgsEx_t *args, rtSmDesc_t *smDesc, rtStream_t stream,
                                               uint32_t flags) {
