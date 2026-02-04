@@ -12,6 +12,7 @@
 #include "runtime/exe_graph_executor.h"
 
 #include <utility>
+#include <sstream>
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/util.h"
 #include "builder/model_v2_executor_builder.h"
@@ -28,11 +29,33 @@
 #include "subscriber/profiler/cann_profiler_v2.h"
 #include "framework/runtime/model_rt_var_manager.h"
 #include "graph/manager/session_id_manager.h"
+#include "base/common/kernel_handles_manager/aicore_kernel_handles_manager.h"
 #include "acl/acl_rt.h"
 
 namespace gert {
 namespace {
 constexpr size_t kArgCount = static_cast<size_t>(ExecuteArgIndex::kNum);
+
+void DumpInputTensorMeta(const Tensor *tensor, size_t idx) {
+  if (tensor == nullptr) {
+    return;
+  }
+  auto addr = tensor->GetAddr();
+  auto size = tensor->GetSize();
+  auto placement = tensor->GetPlacement();
+  GELOGI("[INPUT_TRACE][Specify] idx=%zu, tensor_obj=%p, addr=%p, size=%zu, placement=%d",
+         idx, tensor, addr, size, static_cast<int>(placement));
+  if (placement == kOnHost && addr != nullptr && size > 0U) {
+    std::stringstream ss;
+    ss << "[INPUT_TRACE][Specify] idx=" << idx << " host_values: ";
+    size_t float_count = std::min(size / sizeof(float), static_cast<size_t>(16U));
+    auto float_ptr = static_cast<const float *>(addr);
+    for (size_t j = 0U; j < float_count; ++j) {
+      ss << float_ptr[j] << " ";
+    }
+    GELOGI("%s", ss.str().c_str());
+  }
+}
 
 ge::graphStatus CheckTensors(Tensor **const tensors, const size_t num, const char *const desc) {
   if (num > 0U) {
@@ -202,6 +225,7 @@ ge::graphStatus ModelV2Executor::UnLoad() {
     return ge::PARAM_INVALID;
   }
   if (default_stream_ != nullptr) {
+    GE_CHK_RT_RET(aclrtSynchronizeStream(default_stream_));
     (void)aclrtDestroyStream(default_stream_);
     default_stream_ = nullptr;
   }
@@ -217,6 +241,10 @@ ge::graphStatus ModelV2Executor::UnLoad() {
   GE_ASSERT_SUCCESS(ret, "Failed to execute de-init graph");
   ret = graphs_[kDeInitExeGraph].UnLoad();
   GE_ASSERT_SUCCESS(ret, "Failed to unload de-init graph");
+  if (aicore_manager_) {
+    GE_ASSERT_SUCCESS(aicore_manager_->ClearKernel());
+    aicore_manager_.reset();
+  }
   state_ = ExecutorState::kInit;
 
   // todo:OpImplRegistryHolderManager::GetInstance().UpdateOpImplRegistries();
@@ -233,6 +261,9 @@ ge::graphStatus ModelV2Executor::Execute(const ModelExecuteArg &arg, Tensor **in
   auto &graph_executor = graphs_[kMainExeGraph];
   GE_RETURN_IF_ERROR(CheckModelInputsNum(graph_executor.GetExecutionData(), input_num, kArgCount));
   GE_RETURN_IF_ERROR(CheckTensors(inputs, input_num, "inputs"));
+  for (size_t i = 0U; i < input_num; ++i) {
+    DumpInputTensorMeta(inputs[i], i);
+  }
   GE_RETURN_IF_ERROR(graph_executor.SpecifyInputs(reinterpret_cast<void *const *>(inputs), 0U, input_num));
   GE_RETURN_IF_ERROR(SpecifyArgsInputs(arg, input_num, graph_executor));
 

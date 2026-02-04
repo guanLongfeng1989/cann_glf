@@ -10,6 +10,7 @@
 
 #include "copy_flow_launch.h"
 #include "memory_copy.h"
+#include <sstream>
 #include "common/checker.h"
 #include "graph/ge_error_codes.h"
 #include "register/kernel_registry.h"
@@ -73,6 +74,10 @@ ge::graphStatus CopyTensorToDevice(KernelContext *context, const size_t copy_ind
   KERNEL_CHECK_NOTNULL(mem_block);
   KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu", tensor_size);
   KERNEL_TRACE_ALLOC_MEM(gert_allocator->GetStreamId(), mem_block, mem_block->GetAddr(), mem_block->GetSize());
+  GELOGI("[CFL_TRACE][H2D-Alloc] idx=%zu, dst_td=%p, dst_addr=%p, dst_size=%zu, "
+         "src_td=%p, src_addr=%p, src_size=%zu",
+         copy_index, out_tensor_data, mem_block->GetAddr(), mem_block->GetSize(),
+         tensor_data, tensor_data->GetAddr(), tensor_data->GetSize());
   *out_tensor_data = TensorUtils::ToGertTensorData(
       mem_block, gert_allocator->GetPlacement(), gert_allocator->GetStreamId());
 
@@ -123,10 +128,16 @@ ge::graphStatus CopyFlowLaunch(KernelContext *context) {
         context->GetOutputPointer<gert::GertTensorData>(i + static_cast<size_t>(CopyFlowLaunchOutputs::kAddress));
     GE_ASSERT_NOTNULL(tensor_data);
     GE_ASSERT_NOTNULL(out_tensor_data);
+    GELOGI("[CFL_TRACE] idx=%zu, src_td=%p, src_addr=%p, src_size=%zu, src_placement=%d, "
+           "out_td=%p",
+           i, tensor_data, tensor_data->GetAddr(), tensor_data->GetSize(),
+           static_cast<int>(tensor_data->GetPlacement()), out_tensor_data);
     if (TensorPlacementUtils::IsOnDevice(tensor_data->GetPlacement())) {
       GELOGD("The [%zu]th tensor data placement is %d, no need to optimize", i,
              static_cast<int32_t>(tensor_data->GetPlacement()));
       out_tensor_data->ShareFrom(*tensor_data);
+      GELOGI("[CFL_TRACE][Share] idx=%zu, out_td=%p, out_addr=%p, out_size=%zu",
+             i, out_tensor_data, out_tensor_data->GetAddr(), out_tensor_data->GetSize());
     } else if (TensorPlacementUtils::IsOnHost(tensor_data->GetPlacement())) {
       const auto host_tensor_size = ge::GetSizeInBytes(src_storage_shape->GetStorageShape().GetShapeSize(), data_type);
       if (host_tensor_size < 0) {
@@ -139,6 +150,19 @@ ge::graphStatus CopyFlowLaunch(KernelContext *context) {
       GELOGD("shape_size[%" PRId64 "], data_type[%s], host_tensor_size[%" PRId64 "], align_size[%zu]",
              src_storage_shape->GetStorageShape().GetShapeSize(),
              ge::TypeUtils::DataTypeToSerialString(data_type).c_str(), host_tensor_size, align_size);
+      if (tensor_data->GetAddr() != nullptr && host_tensor_size > 0) {
+        std::stringstream ss;
+        ss << "[CFL_TRACE][HostValues] idx=" << i << " (size=" << host_tensor_size << "): float[";
+        size_t float_count = std::min(static_cast<size_t>(host_tensor_size) / sizeof(float),
+                                      static_cast<size_t>(16U));
+        auto float_ptr = static_cast<const float *>(tensor_data->GetAddr());
+        for (size_t j = 0U; j < float_count; ++j) {
+          if (j > 0U) { ss << ", "; }
+          ss << float_ptr[j];
+        }
+        ss << "]";
+        GELOGI("%s", ss.str().c_str());
+      }
       auto host_input_data_size = args->GetHostInputDataSize();
       host_input_data_size += align_size;
       auto max_host_input_data_len = kMaxHostInputDataLen + args->GetMergedCopySize();
