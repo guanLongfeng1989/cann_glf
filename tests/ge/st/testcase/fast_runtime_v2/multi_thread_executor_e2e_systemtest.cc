@@ -48,6 +48,7 @@ graphStatus CalcTensorSizeFromStorageFailedFake(gert::KernelContext *context) {
 class MultiThreadExecutorE2ESystemTest : public bg::BgTest {
  protected:
   void SetUp() override {
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     bg::BgTest::SetUp();
     rtSetDevice(0);
     constexpr int32_t kEnvNoOverwrite = 0;
@@ -76,6 +77,9 @@ const size_t kThreadNum = kLeastThreadNumber + 1;
 
 void TaskParallelScheduleBy(const TaskProducerType &producer_type) {
   auto graph = ShareGraph::LstmpGraph();
+  auto transdata_node = graph->FindNode("transdata");
+  ASSERT_NE(transdata_node, nullptr);
+  AttrUtils::SetInt(transdata_node->GetOpDesc(), "atomic_op_para_size", 256);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
   auto ge_root_model =
@@ -337,14 +341,14 @@ void RunGraphFailThenSuccess(const TaskProducerType &producer_type) {
   ASSERT_NE(model_executor->Execute({i3.value}, inputs0.data(), inputs0.size(), outputs.data(), outputs.size()),
             ge::GRAPH_SUCCESS);
   // 执行失败，和失败结点关联的后续launch结点都不会执行
-  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add0", "LaunchKernelWithHandle"), 0);
+  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add0", "LaunchKernelV2"), 0);
 
   // 第二次执行成功
   ess->Clear();
   ASSERT_EQ(model_executor->Execute({i3.value}, inputs0.data(), inputs0.size(), outputs.data(), outputs.size()),
             ge::GRAPH_SUCCESS);
   // 执行成功，所有launch结点都正常执行
-  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add0", "LaunchKernelWithHandle"), 1);
+  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add0", "LaunchKernelV2"), 1);
 
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
 
@@ -421,6 +425,9 @@ TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_chain_in_whi
 
 TEST_F(MultiThreadExecutorE2ESystemTest, schedule_by_kernel_and_profiling_success) {
   auto graph = ShareGraph::LstmpGraph();
+  auto transdata_node = graph->FindNode("transdata");
+  ASSERT_NE(transdata_node, nullptr);
+  AttrUtils::SetInt(transdata_node->GetOpDesc(), "atomic_op_para_size", 256);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
   auto ge_root_model =
