@@ -35,9 +35,6 @@ add_library(lowering SHARED ${LOWERING_SRCS})
 
 target_include_directories(lowering PRIVATE
     ${METADEF_DIR}
-)
-
-target_include_directories(lowering PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos

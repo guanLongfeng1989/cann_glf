@@ -24,5 +24,11 @@ bg::ValueHolderPtr SinkBinForFFTSAicore(const ge::NodePtr &node, std::vector<bg:
 bg::ValueHolderPtr SinkBinForMixAiCore(const ge::NodePtr &node, std::vector<bg::ValueHolderPtr> &tiling_ret);
 
 bg::ValueHolderPtr SinkFFTSStaAutoNodeBin(const ge::NodePtr &node);
-}  // namespace gert
+
+ge::OpKernelBinPtr GetTbeKernelBin(const ge::OpDescPtr &op_desc, bool is_atomic_node);
+
+ge::Status GetBinaryMagic(const ge::OpDescPtr &op_desc, bool is_atomic_node, uint32_t &binary_magic);
+
+ge::Status GetTbeKernelId(const ge::OpDescPtr &op_desc, bool is_atomic_node, std::string &kernel_bin_id);
+}
 #endif  // AIR_CXX_RUNTIME_V2_NODE_CONVERTER_AICORE_COMPILE_RESULTS_H_
