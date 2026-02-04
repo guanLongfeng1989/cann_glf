@@ -142,8 +142,8 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case01_TwoStream_AccessMemCrossStream
   auto graph = ShareGraph::MultiStreamTwoNodeGraph(stream_num, event_num);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
-  auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker(AddStubName))
-      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName))
+  auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker(AddStubName).WithHandle())
+      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName).WithHandle())
       .SetRootModelStreamNum(stream_num)
       .SetRootModelEventNum(event_num)
       .BuildGeRootModel();
@@ -264,9 +264,9 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case02_TwoStream_ConsumersInAndCrossS
   auto graph = ShareGraph::MultiStreamGraphConsumersInAndCrossStream(stream_num, event_num);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
-  auto ge_root_model = builder.AddTaskDef("Cast", AiCoreTaskDefFaker(CastStubName))
-      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName).AtomicStubNum(DynamicAtomicStubName))
-      .AddTaskDef("TransData", AiCoreTaskDefFaker(TransDataStubName))
+  auto ge_root_model = builder.AddTaskDef("Cast", AiCoreTaskDefFaker(CastStubName).WithHandle())
+      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName).AtomicStubNum(DynamicAtomicStubName).WithHandle())
+      .AddTaskDef("TransData", AiCoreTaskDefFaker(TransDataStubName).WithHandle())
       .SetRootModelStreamNum(stream_num)
       .SetRootModelEventNum(event_num)
       .BuildGeRootModel();
@@ -381,7 +381,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case03_TwoStream_HostMemAccessCrossSt
   auto graph = ShareGraph::MultiStreamWithHostMemAccessCrossStream(stream_num, event_num);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
-  auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker(AddStubName))
+  auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker(AddStubName).WithHandle())
       .SetRootModelStreamNum(stream_num)
       .SetRootModelEventNum(event_num)
       .BuildGeRootModel();
@@ -491,9 +491,9 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case04_TwoStream_AccessRefMemCrossStr
   auto graph = ShareGraph::MultiStreamGraphAccessRefMemCrossStream(stream_num, event_num);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
-  auto ge_root_model = builder.AddTaskDef("Assign", AiCoreTaskDefFaker(AssignStubName))
-      .AddTaskDef("TransData", AiCoreTaskDefFaker(TransDataStubName))
-      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName))
+  auto ge_root_model = builder.AddTaskDef("Assign", AiCoreTaskDefFaker(AssignStubName).WithHandle())
+      .AddTaskDef("TransData", AiCoreTaskDefFaker(TransDataStubName).WithHandle())
+      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName).WithHandle())
       .SetRootModelStreamNum(stream_num)
       .SetRootModelEventNum(event_num)
       .BuildGeRootModel();
@@ -609,9 +609,9 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case05_TwoStream_RefMemAccessCrossStr
   auto graph = ShareGraph::MultiStreamGraphRefMemCrossStream(stream_num, event_num);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
-  auto ge_root_model = builder.AddTaskDef("Assign", AiCoreTaskDefFaker(AssignStubName))
-      .AddTaskDef("TransData", AiCoreTaskDefFaker(TransDataStubName))
-      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName))
+  auto ge_root_model = builder.AddTaskDef("Assign", AiCoreTaskDefFaker(AssignStubName).WithHandle())
+      .AddTaskDef("TransData", AiCoreTaskDefFaker(TransDataStubName).WithHandle())
+      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName).WithHandle())
       .SetRootModelStreamNum(stream_num)
       .SetRootModelEventNum(event_num)
       .BuildGeRootModel();
@@ -623,7 +623,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case05_TwoStream_RefMemAccessCrossStr
 
   // check the topo order is correct
   auto assign_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelV2");
   ASSERT_EQ(assign_launch_node.size(), 1U);
   EXPECT_EQ(FastNodeTopoChecker(assign_launch_node.at(0))
                 .StrictConnectFrom({{"SplitRtStreams",1},
@@ -633,13 +633,18 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case05_TwoStream_RefMemAccessCrossStr
                                     {"InnerData", 0},
                                     {"InnerData", 0},
                                     {"InnerData", 0},
+                                    {"InnerData", 0},
                                     {"CacheableTiling", 6},
                                     {"InnerData", 0},
                                     {"CacheableTiling", 11},
                                     {"CacheableTiling", 7},
-                                    {"AccessMemCrossStream", 0}, // input 0
-                                    {"AccessMemCrossStream", 0},  // input 1
-                                    {"AccessMemCrossStream", 0}, // output 0 ref input 0
+                                    {"InnerData", 0},
+                                    {"InnerData", 0},
+                                    {"InnerData", 0},
+                                    {"InnerData", 0},
+                                    {"AccessMemCrossStream", 0},
+                                    {"AccessMemCrossStream", 0},
+                                    {"AccessMemCrossStream", 0},
                                     {"SplitDataTensor", 0},
                                     {"SplitDataTensor", 0},
                                     {"InferShape", 0},
@@ -691,8 +696,8 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case06_TwoStream_WithStaticSubGraph_o
   auto graph = ShareGraph::MultiStreamGraphDynamicAndStaticGraph(stream_num, event_num);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
-  auto ge_root_model = builder.AddTaskDef("TransData", AiCoreTaskDefFaker(TransDataStubName))
-      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName))
+  auto ge_root_model = builder.AddTaskDef("TransData", AiCoreTaskDefFaker(TransDataStubName).WithHandle())
+      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName).WithHandle())
       .SetRootModelStreamNum(stream_num)
       .SetRootModelEventNum(event_num)
       .BuildGeRootModel();
@@ -798,7 +803,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case07_TwoStream_WithFileConstant_ok)
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
   auto ge_root_model = builder
-      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName))
+      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName).WithHandle())
       .SetRootModelStreamNum(stream_num)
       .SetRootModelEventNum(event_num)
       .BuildGeRootModel();
@@ -858,7 +863,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case07_TwoStream_WithFirstEventSync_o
   auto graph = ShareGraph::MultiStreamGraphWithFirstEventSyncGraph(stream_num, event_num);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
-  auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker(AddStubName))
+  auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker(AddStubName).WithHandle())
       .SetRootModelStreamNum(stream_num)
       .SetRootModelEventNum(event_num)
       .BuildGeRootModel();
@@ -1034,8 +1039,8 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case09_TwoStream_ExternalAllocator_Re
   auto graph = ShareGraph::MultiStreamTwoNodeGraph(stream_num, event_num);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
-  auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker(AddStubName))
-      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName))
+  auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker(AddStubName).WithHandle())
+      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName).WithHandle())
       .SetRootModelStreamNum(stream_num)
       .SetRootModelEventNum(event_num)
       .BuildGeRootModel();
@@ -1110,8 +1115,8 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case10_TwoStream_ExternalAllocator_In
   auto graph = ShareGraph::MultiStreamTwoNodeGraph(stream_num, event_num);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
-  auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker(AddStubName))
-      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName))
+  auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker(AddStubName).WithHandle())
+      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName).WithHandle())
       .SetRootModelStreamNum(stream_num)
       .SetRootModelEventNum(event_num)
       .BuildGeRootModel();
@@ -1162,14 +1167,14 @@ TEST_F(GraphExecutorMultiStreamSystemTest, MultiStreamL2Allocator_Constructor_Co
 TEST_F(GraphExecutorMultiStreamSystemTest, Case11_rtMalloc_Failed) {
   int64_t stream_num = 1;
   int64_t event_num = 0;
-  auto graph = ShareGraph::MultiStreamTwoNodeGraph(stream_num, event_num);
+auto graph = ShareGraph::MultiStreamTwoNodeGraph(stream_num, event_num);
   graph->TopologicalSorting();
-  GeModelBuilder builder(graph);
-  auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker(AddStubName))
-                           .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName))
-                           .SetRootModelStreamNum(stream_num)
-                           .SetRootModelEventNum(event_num)
-                           .BuildGeRootModel();
+GeModelBuilder builder(graph);
+  auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker(AddStubName).WithHandle())
+      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName).WithHandle())
+      .SetRootModelStreamNum(stream_num)
+      .SetRootModelEventNum(event_num)
+      .BuildGeRootModel();
 
   bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
