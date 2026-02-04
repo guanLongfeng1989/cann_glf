@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 
 #include "macro_utils/dt_public_scope.h"
 #include "graph/node.h"
@@ -41,12 +42,14 @@ namespace kernel {
 using namespace kernel;
 using namespace ge;
 
-class FFTSAICoreKernelTestST : public testing::Test {
+class FFTSAICoreKernelTestST : public bg::BgTestAutoCreate3StageFrame {
  public:
   KernelRegistryImpl &registry = KernelRegistryImpl::GetInstance();
 };
 
 TEST_F(FFTSAICoreKernelTestST, test_ffts_args_memory_success) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   NodeMemPara node_para;
   RtFFTSKernelLaunchArgs::ComputeNodeDesc node_desc;
   node_desc.max_tiling_data = 63;
@@ -68,6 +71,8 @@ TEST_F(FFTSAICoreKernelTestST, test_ffts_args_memory_success) {
 }
 
 TEST_F(FFTSAICoreKernelTestST, AllocateFftsMem) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   // fake allocator
   memory::CachingMemAllocator allocator(0, RT_MEMORY_HBM);
   memory::SingleStreamL2Allocator single_stream_l2_allocator(&allocator);
@@ -128,6 +133,8 @@ TEST_F(FFTSAICoreKernelTestST, AllocateFftsMem) {
 }
 
 TEST_F(FFTSAICoreKernelTestST, test_ffts_update_auto_args) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   // update args
   auto level_1_allocator = memory::CachingMemAllocator::GetAllocator();
   ASSERT_NE(level_1_allocator, nullptr);
@@ -259,6 +266,8 @@ TEST_F(FFTSAICoreKernelTestST, test_ffts_update_auto_args) {
 // }
 
 TEST_F(FFTSAICoreKernelTestST, test_auto_aicore_update_context) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   AICoreSubTaskFlush flush_data;
   flush_data.input_addr_vv[0][0] = 0x1000;
   flush_data.input_addr_vv[0][1] = 0x1001;
@@ -390,6 +399,8 @@ TEST_F(FFTSAICoreKernelTestST, test_auto_aicore_update_context) {
 }
 
 TEST_F(FFTSAICoreKernelTestST, test_StaticUpdateManualGeDataDumpInfo) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto context = BuildKernelRunContext(static_cast<size_t>(ManualDataDumpKey::RESERVED) + 3, 0);
   uint32_t thread_id = 2;
   uint32_t ctx_id = 2;
@@ -473,6 +484,8 @@ TEST_F(FFTSAICoreKernelTestST, test_StaticUpdateManualGeDataDumpInfo) {
 // }
 
 TEST_F(FFTSAICoreKernelTestST, test_StaticUpdateAutoDataDumpInfo) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto context = BuildKernelRunContext(static_cast<size_t>(AutoDataDumpKey::RESERVED) + 3, 0);
   uint32_t thread_dim = 2;
   uint32_t window_size = 2;
@@ -575,6 +588,8 @@ TEST_F(FFTSAICoreKernelTestST, test_StaticUpdateAutoDataDumpInfo) {
 // }
 
 TEST_F(FFTSAICoreKernelTestST, test_atomic_aicore_update_context) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto run_context = KernelRunContextFaker().KernelIONum(static_cast<size_t>(AutoUpdateKey::RESERVED), 0).
       NodeIoNum(2,2).IrInputNum(2)
       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NC1HWC0)
@@ -588,7 +603,7 @@ TEST_F(FFTSAICoreKernelTestST, test_atomic_aicore_update_context) {
   run_context.value_holder[2].Set((void *)&blk, nullptr);
   ProfNodeAdditionInfo info;
   CannProfilingInfoWrapper prof_info(&info);
-  ASSERT_EQ(registry.FindKernelFuncs("AtomicLaunchKernelWithFlag")->profiling_info_filler(run_context, prof_info),
+  ASSERT_EQ(registry.FindKernelFuncs("AtomicLaunchKernelV2")->profiling_info_filler(run_context, prof_info),
             ge::GRAPH_SUCCESS);
 }
 

@@ -43,15 +43,14 @@
 
 using namespace ge;
 namespace gert {
-class StaticCompiledGraphTest : public bg::BgTest {
+class StaticCompiledGraphTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
   void TearDown() override {
-    Test::TearDown();
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+    bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 
   GeTensor CreateVecTorGeTensor(std::vector<int64_t> shape, DataType type) {
@@ -121,7 +120,7 @@ class StaticCompiledGraphTest : public bg::BgTest {
     conv2d->SetInputOffset({0});
     conv2d->SetOutputOffset({16});
 
-    auto relu = OP_CFG("Relu").TensorDesc(FORMAT_NCHW, DT_FLOAT16, shape).InCnt(1).OutCnt(1).Build("relu");
+    auto relu = OP_CFG("Relu").TensorDesc(FORMAT_NCHW, DT_FLOAT16, shape).InCnt(1).OutCnt(1).Attr("_kernel_bin_id", "te_relu_12345").Build("relu");
     relu->SetInputOffset({16});
     relu->SetOutputOffset({48});
     TensorUtils::SetSize(*relu->MutableOutputDesc(0), shape_size);
@@ -163,6 +162,7 @@ class StaticCompiledGraphTest : public bg::BgTest {
                    .TensorDesc(FORMAT_NCHW, DT_FLOAT16, shape)
                    .InCnt(3)
                    .OutCnt(1)
+                   .Attr("_kernel_bin_id", "te_add_12345")
                    .Build("add");
     add->SetOpEngineName("AIcoreEngine");
     add->SetOpKernelLibName("AIcoreEngine");
@@ -213,6 +213,7 @@ ge::graphStatus FakeFindTilingFunc(KernelContext *context) {
 }
 
 TEST_F(StaticCompiledGraphTest, KnownSubgraph_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildWithKnownSubgraph();
   GertRuntimeStub stub;
   const auto back_options = ge::GetThreadLocalContext().GetAllGlobalOptions();
@@ -271,6 +272,7 @@ TEST_F(StaticCompiledGraphTest, KnownSubgraph_ExecuteSuccess) {
 }
 
 TEST_F(StaticCompiledGraphTest, KnownSubgraph_WithVariable_And_SubMemInfo_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildWithKnownSubgraph();
 
   auto parent_node = graph->FindNode(ge::PARTITIONEDCALL);
@@ -357,6 +359,7 @@ TEST_F(StaticCompiledGraphTest, KnownSubgraph_WithVariable_And_SubMemInfo_Execut
  * 2. 根据日志校验静态子图的输出内存复用情况
  */
 TEST_F(StaticCompiledGraphTest, KnownSubgraph_ExecuteSuccess_WithNestingSubGraph) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildWithNestingKnownSubgraph();
   GertRuntimeStub stub;
   graph->TopologicalSorting();
@@ -374,6 +377,7 @@ TEST_F(StaticCompiledGraphTest, KnownSubgraph_ExecuteSuccess_WithNestingSubGraph
 }
 
 TEST_F(StaticCompiledGraphTest, MultiKnownSubgraph_ReuseStream_LoadSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   g_runtime_stub_mock = "";
   auto graph = ShareGraph::BuildWithMulitKnownSubgraphs();
   GertRuntimeStub stub;
@@ -396,6 +400,7 @@ TEST_F(StaticCompiledGraphTest, MultiKnownSubgraph_ReuseStream_LoadSuccess) {
 }
 
 TEST_F(StaticCompiledGraphTest, KnownSubgraph_WithGlobalWorkspace_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   ge::GetThreadLocalContext().SetGraphOption({{"ge.exec.static_model_addr_fixed", "1"}});
   auto graph = ShareGraph::BuildWithKnownSubgraph();
   GertRuntimeStub stub;
@@ -448,6 +453,7 @@ TEST_F(StaticCompiledGraphTest, KnownSubgraph_WithGlobalWorkspace_ExecuteSuccess
 }
 
 TEST_F(StaticCompiledGraphTest, KnownSubgraphWithAddNode_FakeTiling_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = BuildWithKnownSubgraphWithAddNode();
   GertRuntimeStub stub;
   const auto back_options = ge::GetThreadLocalContext().GetAllGlobalOptions();

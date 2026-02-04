@@ -48,15 +48,16 @@
 
 using namespace ge;
 namespace gert {
-class AicpuExtInfoSt : public bg::BgTest {
+class AicpuExtInfoSt : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
 };
 
 TEST_F(AicpuExtInfoSt, test_get_workspace_info) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   const std::string node_name = "test";
   uint32_t input_num = 1U;
   uint32_t output_num = 1U;
@@ -87,7 +88,7 @@ TEST_F(AicpuExtInfoSt, Success) {
   AiCpuCCTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("Add", aicpu_task_def_faker).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());

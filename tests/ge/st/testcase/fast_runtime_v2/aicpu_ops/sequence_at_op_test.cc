@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "register/kernel_registry_impl.h"
 #include "faker/kernel_run_context_facker.h"
 #include <iostream>
@@ -16,7 +17,7 @@
 #include "aicpu/converter/sequence/resource_mgr.h"
 
 namespace gert {
-class SequenceAtComputeTest : public testing::Test {
+class SequenceAtComputeTest : public bg::BgTestAutoCreate3StageFrame {
 public:
   SequenceAtComputeTest() {
     SequenceAtCompute = KernelRegistry::GetInstance().FindKernelFuncs("SequenceAtCompute");
@@ -26,6 +27,7 @@ public:
 
 
 TEST_F(SequenceAtComputeTest, int32_success) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 1;
   uint64_t container_id = 1;
 
@@ -84,6 +86,7 @@ TEST_F(SequenceAtComputeTest, int32_success) {
 }
 
 TEST_F(SequenceAtComputeTest, int64_success) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 1;
   uint64_t container_id = 1;
 
@@ -143,6 +146,7 @@ TEST_F(SequenceAtComputeTest, int64_success) {
 
 
 TEST_F(SequenceAtComputeTest, uint64_fail) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 1;
   uint64_t container_id = 1;
 
@@ -201,6 +205,7 @@ TEST_F(SequenceAtComputeTest, uint64_fail) {
 }
 
 TEST_F(SequenceAtComputeTest, handle_fail) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 1;
   uint64_t container_id = 1;
 
@@ -259,6 +264,7 @@ TEST_F(SequenceAtComputeTest, handle_fail) {
 }
 
 TEST_F(SequenceAtComputeTest, handle_null) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 1;
   uint64_t container_id = 1;
 
@@ -317,6 +323,7 @@ TEST_F(SequenceAtComputeTest, handle_null) {
 }
 
 TEST_F(SequenceAtComputeTest, index_data_null) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 1;
   uint64_t container_id = 1;
 
@@ -375,6 +382,7 @@ TEST_F(SequenceAtComputeTest, index_data_null) {
 }
 
 TEST_F(SequenceAtComputeTest, tensor_ref_null) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 1;
   uint64_t container_id = 1;
 

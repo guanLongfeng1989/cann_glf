@@ -52,13 +52,15 @@
 #include "macro_utils/dt_public_unscope.h"
 
 namespace gert {
-class CannProfilerST : public bg::BgTest {
+class CannProfilerST : public bg::BgTestAutoCreate3StageFrame {
   void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
   }
  public:
   static void BuildExecutorInner(std::unique_ptr<ModelV2Executor> &model_executor, const LoweringOption &option) {
     auto graph = ShareGraph::BuildSingleNodeGraph();
     graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     GeModelBuilder builder(graph);
     auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
     ModelConverter::Args args(option, nullptr, nullptr, nullptr, nullptr);
@@ -80,6 +82,7 @@ class CannProfilerST : public bg::BgTest {
   static void BuildExecutorInner2(std::unique_ptr<ModelV2Executor> &model_executor, const LoweringOption &option) {
     auto graph = ShareGraph::BuildTwoAddNodeGraph();
     graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     GeModelBuilder builder(graph);
     auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).
         AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
@@ -414,6 +417,7 @@ class CannProfilerST : public bg::BgTest {
     auto graph = root_model->GetRootGraph();
     ASSERT_NE(graph, nullptr);
     graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
     model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
     auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
@@ -508,6 +512,7 @@ class CannProfilerST : public bg::BgTest {
       (void)ge::AttrUtils::SetInt(op_desc, type_attr, cmo_context_type);
     }
     compute_graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     GeModelBuilder builder(compute_graph);
     auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
     ModelConverter::Args args(option, nullptr, nullptr, nullptr, nullptr);
@@ -532,6 +537,7 @@ class CannProfilerST : public bg::BgTest {
     auto op_desc = node->GetOpDesc();
     ge::AttrUtils::SetStr(op_desc, ge::ATTR_NAME_CUBE_VECTOR_CORE_TYPE, "MIX_VECTOR_CORE");
     compute_graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     GeModelBuilder builder(compute_graph);
     auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
 
@@ -680,6 +686,7 @@ class CannProfilerST : public bg::BgTest {
   static void TestMixL2SingleLowering(ge::ComputeGraphPtr &graph, LoweringGlobalData &global_data, bool expect) {
     ASSERT_NE(graph, nullptr);
     graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     auto root_model = GeModelBuilder(graph).BuildGeRootModel();
     ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
     model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
@@ -722,7 +729,8 @@ class CannProfilerST : public bg::BgTest {
   }
 
  protected:
-  void TearDown() {
+  void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
     ge::diagnoseSwitch::MutableProfiling().SetEnableFlag(0);
     ge::diagnoseSwitch::MutableDumper().SetEnableFlag(0);
   }
@@ -772,7 +780,7 @@ class CannProfilerST : public bg::BgTest {
     auto execution_data = reinterpret_cast<const ExecutionData *>(model_executor->GetExeGraphExecutor(kMainExeGraph)->GetExecutionData());
     for (size_t i = 0UL; i < execution_data->base_ed.node_num; ++i) {
       std::string kernel_type = reinterpret_cast<const KernelExtendInfo *>(execution_data->base_ed.nodes[i]->context.kernel_extend_info)->GetKernelType();
-      if (kernel_type == "LaunchKernelWithHandle") {
+      if (kernel_type == "LaunchKernelV2") {
         const_cast<KernelExtendInfo *>(reinterpret_cast<const KernelExtendInfo *>(execution_data->base_ed.nodes[i]->context.kernel_extend_info))->SetKernelType("AicpuHostCompute");
       }
     }
@@ -963,6 +971,7 @@ class CannProfilerST : public bg::BgTest {
   static void TestDavinciModelReport() {
     auto graph = ShareGraph::BuildWithKnownSubgraph();
     graph->TopologicalSorting();
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
     auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto faker = GlobalDataFaker(root_model);
     GertRuntimeStub fakeRuntime;
@@ -1018,6 +1027,8 @@ class CannProfilerST : public bg::BgTest {
  * 2. 校验profiling上报的api、info、compact info数量符合预期
  */
 TEST_F(CannProfilerST, CannDeviceProfiling_ReportTaskAndTensorInfo_EnableAlwaysZeroCopy) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kTaskTime});
   ge::EXPECT_DefaultProfilingTestWithExpectedCallTimes(CannProfilerST::TestProfilingWhenZeroCpy1, 1, 0, 0, 0);
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kDevice});
@@ -1040,6 +1051,8 @@ TEST_F(CannProfilerST, CannDeviceProfiling_ReportTaskAndTensorInfo_EnableAlwaysZ
  * 2. 校验profiling上报的api、info、compact info数量符合预期
  */
 TEST_F(CannProfilerST, CannHostProfiling_ReportApi_EnableAlwaysZeroCopy) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kCannHost});
   ge::EXPECT_DefaultProfilingTestWithExpectedCallTimes(CannProfilerST::TestProfilingWhenZeroCpy1, 1, 0, 0, 0);
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kCannHostL1, ProfilingType::kCannHost});
@@ -1060,6 +1073,8 @@ TEST_F(CannProfilerST, CannHostProfiling_ReportApi_EnableAlwaysZeroCopy) {
 * 2. 校验profiling上报的api、info、compact info数量符合预期
 */
 TEST_F(CannProfilerST, CannProfiling_HostAndDevice_Normal) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kCannHost, ProfilingType::kTaskTime});
   ge::EXPECT_DefaultProfilingTestWithExpectedCallTimes(CannProfilerST::TestProfiling, 2, 0, 0, 0);
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kCannHost, ProfilingType::kDevice});
@@ -1071,6 +1086,7 @@ TEST_F(CannProfilerST, InitCannProfilingV1_Ok) {
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kTaskTime});
   auto compute_graph = ShareGraph::BuildSingleNodeGraph();
   compute_graph->TopologicalSorting();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto root_model = GeModelBuilder(compute_graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("Add", false).Build();
   auto model_desc_holder = ModelDescHolderFaker().Build();
@@ -1114,6 +1130,8 @@ TEST_F(CannProfilerST, InitCannProfilingV1_Ok) {
  * 2. 校验profiling上报的task_memory数量符合预期
  */
 TEST_F(CannProfilerST, CannHostProfiling_ReportMemory_EnableAlwaysZeroCopy) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   ge::EXPECT_DefaultProfilingTestWithExpectedCallTimes(CannProfilerST::TestMemoryProfiling, 0, 34, 0, 0);
 }
 
@@ -1133,10 +1151,14 @@ TEST_F(CannProfilerST, CannHostProfiling_ReportMemory_EnableAlwaysZeroCopy) {
  * 2. 校验profiling上报的task_memory数量符合预期
  */
 TEST_F(CannProfilerST, CannProfiling_ReportMemoryWithTwoNode_EnableAlwaysZeroCopy) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   ge::EXPECT_DefaultProfilingTestWithExpectedCallTimes(CannProfilerST::TestMemoryProfilingWithTwoNode, 0, 69, 0, 0);
 }
 
 TEST_F(CannProfilerST, CannProfiling_test_contextinfo) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kTaskTime});
   ge::EXPECT_DefaultProfilingTestWithExpectedCallTimes(CannProfilerST::TestContextInfoProfiling, 1, 3, 0, 0);
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kDevice});
@@ -1144,6 +1166,8 @@ TEST_F(CannProfilerST, CannProfiling_test_contextinfo) {
 }
 
 TEST_F(CannProfilerST, CannProfiling_test_mix_vectorcore) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kTaskTime});
   ge::EXPECT_DefaultProfilingTestWithExpectedCallTimes(CannProfilerST::TestMixVector, 1, 0, 0, 0);
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kDevice});
@@ -1151,6 +1175,8 @@ TEST_F(CannProfilerST, CannProfiling_test_mix_vectorcore) {
 }
 
 TEST_F(CannProfilerST, CannProfiling_test_l2mix_blockdim) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kTaskTime});
   ge::EXPECT_DefaultProfilingTestWithExpectedCallTimes(CannProfilerST::TestMixL2MemSetProfiling, 1, 2, 0, 0);
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kDevice});
@@ -1158,6 +1184,8 @@ TEST_F(CannProfilerST, CannProfiling_test_l2mix_blockdim) {
 }
 
 TEST_F(CannProfilerST, CannProfiling_HostAicpu_Normal) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kCannHost, ProfilingType::kTaskTime, ProfilingType::kDevice});
   ge::EXPECT_DefaultProfilingTestWithExpectedCallTimes(CannProfilerST::TestProfilingHost, 2, 1, 0, 1);
@@ -1167,6 +1195,8 @@ TEST_F(CannProfilerST, CannProfiling_HostAicpu_Normal) {
 }
 
 TEST_F(CannProfilerST, CannProfiling_davinci_model_report) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
   ge::EXPECT_DefaultProfilingTestWithExpectedCallTimes(CannProfilerST::TestDavinciModelReport, 2, 4, 4, 2);
 }

@@ -9,13 +9,15 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "aicpu/kernel/aicpu_bin_handler.h"
 
 using namespace std;
 using namespace gert;
-class BinHandlerUt : public testing::Test {};
+class BinHandlerUt : public bg::BgTestAutoCreate3StageFrame {};
 
 TEST_F(BinHandlerUt, LoadJsonBinarySuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   OpJsonBinHandler bin_handler;
   TfJsonBinHandler::Instance();
   AicpuJsonBinHandler::Instance();
@@ -26,12 +28,14 @@ TEST_F(BinHandlerUt, LoadJsonBinarySuccess) {
 }
 
 TEST_F(BinHandlerUt, LoadJsonBinaryFail) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   OpJsonBinHandler bin_handler;
   auto ret = bin_handler.LoadBinary("");
   EXPECT_EQ(ret, ge::FAILED);
 }
 
 TEST_F(BinHandlerUt, LoadDataBinarySuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   OpDataBinHandler bin_handler;
 
   vector<char> buffer(1, 'a');
@@ -43,12 +47,14 @@ TEST_F(BinHandlerUt, LoadDataBinarySuccess) {
 }
 
 TEST_F(BinHandlerUt, LoadDataBinaryFailByNullptr) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   OpDataBinHandler bin_handler;
   auto ret = bin_handler.LoadBinary("test.so", nullptr);
   EXPECT_EQ(ret, ge::FAILED);
 }
 
 TEST_F(BinHandlerUt, LoadDataBinaryFailByEmptySo) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   OpDataBinHandler bin_handler;
 
   vector<char> buffer(1, 'a');
@@ -58,6 +64,7 @@ TEST_F(BinHandlerUt, LoadDataBinaryFailByEmptySo) {
 }
 
 TEST_F(BinHandlerUt, LoadAndGetBinHandleSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   const std::string so_name = "test.so";
   vector<char> buffer(1, 'a');
   ge::OpKernelBinPtr bin = std::make_shared<ge::OpKernelBin>("op", std::move(buffer));
@@ -71,6 +78,7 @@ TEST_F(BinHandlerUt, LoadAndGetBinHandleSuccess) {
 }
 
 TEST_F(BinHandlerUt, LoadAndGetBinHandleFailed) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   const std::string so_name = "";
   vector<char> buffer(1, 'a');
   ge::OpKernelBinPtr bin = std::make_shared<ge::OpKernelBin>("op", std::move(buffer));
@@ -80,6 +88,7 @@ TEST_F(BinHandlerUt, LoadAndGetBinHandleFailed) {
 }
 
 TEST_F(BinHandlerUt, GetBinHandleSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   const std::string so_name = "test.so";
   rtBinHandle handle = nullptr;
   auto ret = CustBinHandlerManager::Instance().GetBinHandle(so_name, handle);
@@ -87,6 +96,7 @@ TEST_F(BinHandlerUt, GetBinHandleSuccess) {
 }
 
 TEST_F(BinHandlerUt, GetBinHandleFailByEmptySoName) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   const std::string so_name = "";
   rtBinHandle handle = nullptr;
   auto ret = CustBinHandlerManager::Instance().GetBinHandle(so_name, handle);

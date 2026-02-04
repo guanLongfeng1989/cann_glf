@@ -10,6 +10,7 @@
 
 #include "runtime/model_v2_executor.h"
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "lowering/model_converter.h"
 
 // stub and faker
@@ -35,7 +36,7 @@ REG_OP(If)
         .OP_END_FACTORY_REG(If)
 
 namespace gert {
-class CtrlOpST : public testing::Test {
+class CtrlOpST : public bg::BgTestAutoCreate3StageFrame {
  public:
   void RunGraph_ChainConflict(bool branch) {
     TensorHolder pred_holder;
@@ -254,6 +255,8 @@ class CtrlOpST : public testing::Test {
   }
 };
 TEST_F(CtrlOpST, IfOp_ExecuteCorrectBranch_WhenTrue) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({1}).Build();
   RunIfGraph2(pred_holder, true);
 
@@ -261,6 +264,8 @@ TEST_F(CtrlOpST, IfOp_ExecuteCorrectBranch_WhenTrue) {
   RunIfGraph2(pred_holder, true);
 }
 TEST_F(CtrlOpST, IfOp_ExecuteCorrectBranch_WhenFalse) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({0}).Build();
   RunIfGraph2(pred_holder, false);
   pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Shape({1, 0, 1}).Build();
@@ -268,6 +273,8 @@ TEST_F(CtrlOpST, IfOp_ExecuteCorrectBranch_WhenFalse) {
 }
 
 TEST_F(CtrlOpST, IfOp_CopyH2D_DifferentPlacemenetBranchs) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   // 只能加载libgert_op_impl.so而且在CreateDefaultSpaceRegistry里要先加载
   SpaceRegistryFaker::CreateDefaultSpaceRegistryImpl();
   auto pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({1}).Build();
@@ -275,12 +282,16 @@ TEST_F(CtrlOpST, IfOp_CopyH2D_DifferentPlacemenetBranchs) {
 }
 
 TEST_F(CtrlOpST, CaseOp_ExecuteCorrectBranch_DefaultBranch) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({-1}).Build();
   RunCaseGraph(pred_holder, 2);
   pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({3}).Build();
   RunCaseGraph(pred_holder, 2);
 }
 TEST_F(CtrlOpST, CaseOp_ExecuteCorrectBranch_Branch0) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({0}).Build();
   RunCaseGraph(pred_holder, 0);
 }
@@ -296,6 +307,8 @@ TEST_F(CtrlOpST, GraphWithUnsupportedV1CtrlOp) {
 }
 
 TEST_F(CtrlOpST, WhileOp) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   GertRuntimeStub stub;
   MagicOpFakerBuilder("LessThan_5")
       .OutputPlacement(kOnHost)
@@ -360,6 +373,8 @@ TEST_F(CtrlOpST, WhileOp) {
 }
 
 TEST_F(CtrlOpST, WhileOpWithXBody) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   GertRuntimeStub stub;
   MagicOpFakerBuilder("LessThan_5")
       .OutputPlacement(kOnHost)
@@ -429,6 +444,8 @@ TEST_F(CtrlOpST, WhileOpWithXBody) {
  * 2. 多次构造执行器，执行正常，结果正确
  */
 TEST_F(CtrlOpST, WhileOpCascadeExecuteMultiTimes) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   GertRuntimeStub stub;
   MagicOpFakerBuilder("LessThan_5")
       .OutputPlacement(kOnHost)

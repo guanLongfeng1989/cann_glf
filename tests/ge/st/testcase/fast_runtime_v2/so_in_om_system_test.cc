@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "faker/fake_value.h"
 #include "base/registry/opp_package_utils.h"
 #include "faker/space_registry_faker.h"
@@ -213,22 +214,24 @@ class MockMmpa : public MmpaStubApiGe {
 };
 }
 
-class SoInOmST : public testing::Test {
+class SoInOmST : public bg::BgTestAutoCreate3StageFrame {
  protected:
-  void SetUp() override {
-    rtSetDevice(0);
-    MmpaStub::GetInstance().Reset();
-    ge::GetThreadLocalContext().SetGlobalOption(options);
-    // creates a temporary opp directory
-    gert::CreateVersionInfo();
-    RmOmSoFilesNumFromDisk();
-  }
+   void SetUp() override {
+     bg::BgTestAutoCreate3StageFrame::SetUp();
+     rtSetDevice(0);
+     MmpaStub::GetInstance().Reset();
+     ge::GetThreadLocalContext().SetGlobalOption(options);
+     // creates a temporary opp directory
+     gert::CreateVersionInfo();
+     RmOmSoFilesNumFromDisk();
+   }
 
-  void TearDown() override {
-    gert::DestroyVersionInfo();
-    // remove the temporary opp directory
-    gert::DestroyTempOppPath();
-  }
+   void TearDown() override {
+     gert::DestroyVersionInfo();
+     // remove the temporary opp directory
+     gert::DestroyTempOppPath();
+     bg::BgTestAutoCreate3StageFrame::TearDown();
+   }
 };
 const std::string DynamicAtomicStubName = "DynamicAtomicBin";
 
@@ -250,6 +253,7 @@ const std::string DynamicAtomicStubName = "DynamicAtomicBin";
  */
 
 TEST_F(SoInOmST, RunPackageSoLoad_0001) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   {
     auto paths = gert::CreateSceneInfo();
     auto path = paths[0];
@@ -367,6 +371,7 @@ TEST_F(SoInOmST, RunPackageSoLoad_0002) {
  */
 
 TEST_F(SoInOmST, OmSoLoad_0001) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   UnLoadDefaultSpaceRegistry();
   auto paths = CreateSceneInfo();
   auto scene_info_path = paths[0];
@@ -439,6 +444,7 @@ TEST_F(SoInOmST, OmSoLoad_0001) {
  * 2. 模型加载失败
  */
 TEST_F(SoInOmST, OmSoLoad_0002) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   UnLoadDefaultSpaceRegistry();
   GertRuntimeStub stub;
   stub.GetSlogStub().SetLevel(DLOG_WARN);
@@ -504,6 +510,7 @@ TEST_F(SoInOmST, OmSoLoad_0002) {
  * 1. 模型加载失败， 打印os_type 校验失败
  */
 TEST_F(SoInOmST, OmSoLoad_0003) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   UnLoadDefaultSpaceRegistry();
   GertRuntimeStub stub;
   stub.GetSlogStub().Clear();
@@ -564,6 +571,7 @@ TEST_F(SoInOmST, OmSoLoad_0003) {
  * 1. 模型加载失败， 打印cpu_type 校验失败
  */
 TEST_F(SoInOmST, OmSoLoad_0004) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   gert::SpaceRegistryFaker::CreateDefaultSpaceRegistry();
   GertRuntimeStub stub;
   stub.GetSlogStub().Clear();
@@ -622,6 +630,7 @@ TEST_F(SoInOmST, OmSoLoad_0004) {
  * 1. 模型加载失败，打印获取registed op num functions failed
  */
 TEST_F(SoInOmST, OmSoLoad_0005) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   GertRuntimeStub stub;
   stub.GetSlogStub().SetLevel(DLOG_WARN);
   stub.GetSlogStub().Clear();
@@ -675,6 +684,7 @@ TEST_F(SoInOmST, OmSoLoad_0005) {
  * 3. ModelV2Executor 析构后，内存中只持有default so
  */
 TEST_F(SoInOmST, MultiSoLoad_0001) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   UnLoadDefaultSpaceRegistry();
   auto paths = CreateSceneInfo();
   auto scene_info_path = paths[0];
@@ -838,6 +848,7 @@ TEST_F(SoInOmST, MultiSoLoad_0002) {
  */
 
 TEST_F(SoInOmST, ParallelOmLoad_0001) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   UnLoadDefaultSpaceRegistry();
   ge::GetThreadLocalContext().SetGlobalOption(options);
   auto paths = CreateSceneInfo();
@@ -950,6 +961,7 @@ TEST_F(SoInOmST, ParallelOmLoad_0001) {
  */
 
 TEST_F(SoInOmST, ParallelOmLoad_0002) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   UnLoadDefaultSpaceRegistry();
   ge::GetThreadLocalContext().SetGlobalOption(options);
   auto paths = CreateSceneInfo();
@@ -1057,6 +1069,7 @@ TEST_F(SoInOmST, ParallelOmLoad_0002) {
  * 4. model_executor2 析构后内存中不再持有so
  */
 TEST_F(SoInOmST, ParallelOmLoad_0003) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   UnLoadDefaultSpaceRegistry();
   auto paths = CreateSceneInfo();
   auto scene_info_path = paths[0];
@@ -1285,6 +1298,7 @@ TEST_F(SoInOmST, ParallelOmLoad_0004) {
  * 4. model_executor1 析构后内存中仍持有一个so
  */
 TEST_F(SoInOmST, ParallelOmLoad_0005) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   UnLoadDefaultSpaceRegistry();
   auto paths = CreateSceneInfo();
   auto scene_info_path = paths[0];
@@ -1397,6 +1411,7 @@ TEST_F(SoInOmST, ParallelOmLoad_0005) {
  * 2. ModelV2Executor 析构后，内存中只持有default so
  */
 TEST_F(SoInOmST, BuiltInAndCustomizeSoLoad) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   UnLoadDefaultSpaceRegistry();
   auto paths = CreateSceneInfo();
   auto scene_info_path = paths[0];
@@ -1475,6 +1490,7 @@ TEST_F(SoInOmST, BuiltInAndCustomizeSoLoad) {
  * 2. ModelV2Executor 析构后，内存中只持有default so
  */
 TEST_F(SoInOmST, MultiCustomizeSoLoad) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   UnLoadDefaultSpaceRegistry();
   auto paths = CreateSceneInfo();
   auto scene_info_path = paths[0];

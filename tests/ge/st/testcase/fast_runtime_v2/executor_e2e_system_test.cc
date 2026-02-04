@@ -57,7 +57,7 @@ void CheckModelOutputManagerIsNull(ComputeGraphPtr graph, size_t input_num, bool
     ge_root_model = builder.BuildGeRootModel();
   }
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -97,10 +97,10 @@ void CheckModelOutputManagerIsNull(ComputeGraphPtr graph, size_t input_num, bool
   ASSERT_EQ(out2.GetAddr(), nullptr);
   rtStreamDestroy(stream);
 }
-class GraphExecutorWithKernelUnitTest : public bg::BgTest {
+class GraphExecutorWithKernelUnitTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
     std::string opp_path = "./";
     std::string opp_version = "version.info";
@@ -117,7 +117,6 @@ class GraphExecutorWithKernelUnitTest : public bg::BgTest {
     system("rm -f ./version.info");
     unsetenv("ASCEND_OPP_PATH");
     unsetenv("GE_USE_STATIC_MEMORY");
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   }
 };
 
@@ -185,7 +184,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, SingleNodeAiCore_LoadUnloadSuccess) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -212,7 +211,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, VirtualNodeAiCore_LoadUnloadSuccess) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -236,7 +235,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, ThirdClassNodeAiCore_LoadUnloadSuccess) 
                               .AddTaskDef("NonZero", AiCoreTaskDefFaker("NonZeroStubBin").WithHandle())
                               .BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -290,7 +289,7 @@ LowerResult LoweringAdd(const ge::NodePtr &node, const LowerInput &lower_input) 
   auto size_holder = bg::ValueHolder::CreateConst(&output_size, sizeof(output_size));
   auto output_addrs = bg::AllocOutputMemory(kOnDeviceHbm, node, {size_holder}, *(lower_input.global_data));
   auto compute_holder = bg::ValueHolder::CreateVoid<bg::ValueHolder>(
-      "LaunchKernelWithHandle", {lower_input.input_addrs[1], output_addrs[0], lower_input.global_data->GetStream()});
+      "LaunchKernelV2", {lower_input.input_addrs[1], output_addrs[0], lower_input.global_data->GetStream()});
 
   return {HyperStatus::Success(), {compute_holder}, {lower_input.input_shapes[0]}, output_addrs};
 }
@@ -394,7 +393,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, SingleNodeAiCore_ExecuteSuccess) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -441,7 +440,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, SingleNodeAiCore_with_frozen_input_Execu
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -480,7 +479,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, SingleNodeAiCore_GetOutNodeNameSuccess) 
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
   EXPECT_EQ(ge_root_model->GetSubgraphInstanceNameToModel().size(), 1);
   AttrUtils::SetListStr(ge_root_model->GetSubgraphInstanceNameToModel().begin()->second, ge::ATTR_MODEL_OUT_NODES_NAME, {"add"});
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -513,7 +512,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, ExecuteModel_HostInput) {
           .AddTaskDef("DynamicRNNV3", AiCoreTaskDefFaker(DynamicRnnv3StubName))
           .BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -587,7 +586,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, ExecuteModel_BinaryKernel) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -636,7 +635,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, Lowering_Execute_Model_On_UB_fusion_node
   GertRuntimeStub runtime_stub;
   runtime_stub.GetKernelStub().StubTiling();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
 
@@ -688,7 +687,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, StaticGraph_LoadUnloadSuccess) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -708,7 +707,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, StaticGraphWithAtomicClean_LoadUnloadSuc
                            .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin"))
                            .BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -761,7 +760,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, SingleNodeAiCpuTf_ExecuteSuccess) {
   AiCpuTfTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("Add", aicpu_task_def_faker.SetNeedMemcpy(true)).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -797,7 +796,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, SingleNodeAiCpuCC_ExecuteSuccess) {
   AiCpuCCTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("Add", aicpu_task_def_faker.SetNeedMemcpy(true)).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -833,7 +832,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, SingleNodeHostAiCpu_ExecuteSuccess) {
   AiCpuCCTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("Add", aicpu_task_def_faker).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -885,7 +884,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, SingleNodeHostKernel_ExecuteSuccess) {
   AiCpuCCTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("Add", aicpu_task_def_faker).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -953,7 +952,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, SingleStringNodeAiCpu_ExecuteSuccess) {
   AiCpuCCTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("Add", aicpu_task_def_faker).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -994,7 +993,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, StringNodeAiCore_LoadUnloadSuccess) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle()).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -1062,7 +1061,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, SingleNodeIdentityN_MixPlacement_Execute
   graph->TopologicalSorting();
 
   // convert to exe_graph
-  // bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  // while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model).Build();
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
@@ -1148,7 +1147,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, Test_Control_Edge_Execute_Order_Success)
   ASSERT_EQ(model_executor->Execute({i3.value}, inputs.GetTensorList(), inputs.size(),
                                     reinterpret_cast<Tensor **>(outputs.GetAddrList()), outputs.size()),
             ge::GRAPH_SUCCESS);
-  std::string kernel_type = "LaunchKernelWithHandle";
+  std::string kernel_type = "LaunchKernelV2";
   EXPECT_GT(ess->GetExecuteIndexByNodeNameAndKernelType("add1", kernel_type),
             ess->GetExecuteIndexByNodeNameAndKernelType("add2", kernel_type));
   ASSERT_EQ(model_executor->ExecuteSync(inputs.GetTensorList(), inputs.size(),
@@ -1173,7 +1172,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, ThirdAicpuOp_ExecuteSuccess) {
                            .AddTaskDef("NonZero", aicpu_task_def_faker.SetNeedMemcpy(true))
                            .BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -1231,7 +1230,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, DataFlowOnMainRootLast_ExecuteSuccess) {
                               .AddTaskDef("SequenceStub", aicpu_task_def_faker)
                               .BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -1305,7 +1304,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, ZeroTensorInput_ExecuteSuccess) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("ReduceSum", AiCoreTaskDefFaker("ReduceSumStubBin").WithHandle()).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
 
   ASSERT_NE(exe_graph, nullptr);
@@ -1340,7 +1339,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, RtsOverflowDetection_ExecuteSuccess) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("ReduceSum", AiCoreTaskDefFaker("ReduceSumStubBin").WithHandle()).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
 
   ASSERT_NE(exe_graph, nullptr);
@@ -1379,7 +1378,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, RtsDebugOverflowDetection_ExecuteSuccess
   auto ge_root_model =
       builder.AddTaskDef("ReduceSum", AiCoreTaskDefFaker("ReduceSumStubBin").WithHandle()).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
 
   ASSERT_NE(exe_graph, nullptr);
@@ -1418,7 +1417,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, Cmo_ExecuteSuccess) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("ReduceSum", AiCoreTaskDefFaker("ReduceSumStubBin").WithHandle())
                            .BuildGeRootModel();
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
 
   ASSERT_NE(exe_graph, nullptr);
@@ -1522,7 +1521,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, BlockAiCpuTf_ExecuteSuccess) {
   AiCpuTfTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("Add", aicpu_task_def_faker.SetNeedMemcpy(true)).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -1631,7 +1630,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, TopologicalExecuteFailThenSuccess) {
   ge::DumpGraph(exe_graph.get(), "IfCondByShapeGraph");
 
   GertRuntimeStub runtime_stub;
-  runtime_stub.GetKernelStub().SetUp("LaunchKernelWithHandle", LaunchKernelFailedByLaunchFlagFake);
+  runtime_stub.GetKernelStub().SetUp("LaunchKernelV2", LaunchKernelFailedByLaunchFlagFake);
 
   auto model_executor = ModelV2Executor::Create(exe_graph, ge_root_model);
   ASSERT_NE(model_executor, nullptr);
@@ -1658,16 +1657,16 @@ TEST_F(GraphExecutorWithKernelUnitTest, TopologicalExecuteFailThenSuccess) {
   ASSERT_NE(model_executor->Execute({i3.value}, inputs0.data(), inputs0.size(), outputs.data(), outputs.size()),
             ge::GRAPH_SUCCESS);
   // 执行失败，和失败结点关联的后续launch结点都不会执行
-  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add0", "LaunchKernelWithHandle"), 1);
-  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("cast0", "LaunchKernelWithFlag"), 0);
+  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add0", "LaunchKernelV2"), 1);
+  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("cast0", "LaunchKernelV2"), 0);
 
   // 第二次执行成功
   ess->Clear();
   ASSERT_EQ(model_executor->Execute({i3.value}, inputs0.data(), inputs0.size(), outputs.data(), outputs.size()),
             ge::GRAPH_SUCCESS);
   // 执行成功，所有launch结点都正常执行
-  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add0", "LaunchKernelWithHandle"), 1);
-  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("cast0", "LaunchKernelWithFlag"), 1);
+  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add0", "LaunchKernelV2"), 1);
+  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("cast0", "LaunchKernelV2"), 1);
 
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   rtStreamDestroy(stream);
@@ -1698,7 +1697,7 @@ TEST_F(GraphExecutorWithKernelUnitTest, PriorityTopologicalExecuteFailThenSucces
   GertRuntimeStub runtime_stub;
   runtime_stub.GetSlogStub().SetLevelInfo();
   g_launch_flag = 0U;
-  runtime_stub.GetKernelStub().SetUp("LaunchKernelWithFlag", LaunchKernelFailedByLaunchFlagFake);
+  runtime_stub.GetKernelStub().SetUp("LaunchKernelV2", LaunchKernelFailedByLaunchFlagFake);
 
   auto model_executor = ModelV2Executor::Create(exe_graph, ge_root_model);
   ASSERT_NE(model_executor, nullptr);
@@ -1724,13 +1723,13 @@ TEST_F(GraphExecutorWithKernelUnitTest, PriorityTopologicalExecuteFailThenSucces
       model_executor->Execute({stream_value.value}, inputs.data(), inputs.size(), outputs.data(), outputs.size()),
       ge::GRAPH_SUCCESS);
   // 执行失败，和失败结点关联的后续launch结点都不会执行
-  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add4", "LaunchKernelWithFlag"), 1);
-  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add2", "LaunchKernelWithHandle"), 0);
-  ASSERT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithHandle"), 2);
-  ASSERT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithFlag"), 1);
+  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add4", "LaunchKernelV2"), 1);
+  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add2", "LaunchKernelV2"), 0);
+  ASSERT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelV2"), 2);
+  ASSERT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelV2"), 1);
   ASSERT_TRUE(runtime_stub.GetSlogStub().FindLogRegex(DLOG_ERROR, "KernelTrace") >= 0);
   ASSERT_EQ(runtime_stub.GetSlogStub().FindLogRegex(DLOG_ERROR, "KernelTrace"),
-            runtime_stub.GetSlogStub().FindLogRegex(DLOG_ERROR, "LaunchKernelWithFlag"));
+            runtime_stub.GetSlogStub().FindLogRegex(DLOG_ERROR, "LaunchKernelV2"));
 
   // 第二次执行成功
   ess->Clear();
@@ -1738,10 +1737,10 @@ TEST_F(GraphExecutorWithKernelUnitTest, PriorityTopologicalExecuteFailThenSucces
       model_executor->Execute({stream_value.value}, inputs.data(), inputs.size(), outputs.data(), outputs.size()),
       ge::GRAPH_SUCCESS);
   // 执行成功，所有launch结点都正常执行
-  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add4", "LaunchKernelWithFlag"), 1);
-  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add2", "LaunchKernelWithHandle"), 1);
-  ASSERT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithHandle"), 3);
-  ASSERT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithFlag"), 1);
+  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add4", "LaunchKernelV2"), 1);
+  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add2", "LaunchKernelV2"), 1);
+  ASSERT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelV2"), 3);
+  ASSERT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelV2"), 1);
 
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   ASSERT_TRUE(runtime_stub.GetSlogStub().FindInfoLogRegex("TilingData: ") != -1);

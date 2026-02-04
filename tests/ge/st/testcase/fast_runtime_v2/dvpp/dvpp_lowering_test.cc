@@ -32,15 +32,16 @@
 
 using namespace ge;
 namespace gert {
-class DvppGraphExecutorWithKernelUnitTest : public bg::BgTest {
+class DvppGraphExecutorWithKernelUnitTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
 };
 
 TEST_F(DvppGraphExecutorWithKernelUnitTest, Dvpp_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   ASSERT_NE(graph, nullptr);
   auto add_op_desc = graph->FindNode("add1")->GetOpDesc();

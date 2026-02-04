@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include <kernel/memory/mem_block.h>
 #include "stub/gert_runtime_stub.h"
 #include "runtime/rt.h"
@@ -24,12 +25,14 @@
 
 namespace gert {
 namespace {
-class DsacoreKernelLaunchST : public testing::Test {
+class DsacoreKernelLaunchST : public bg::BgTestAutoCreate3StageFrame {
  public:
   KernelRegistry &registry = KernelRegistry::GetInstance();
 };
 
 TEST_F(DsacoreKernelLaunchST, test_run_launch_dsacore_kernel) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto run_context = BuildKernelRunContext(18, 0);
   rtStarsDsaSqe_t dsa_sqe;
   size_t workspace_size = 2;
@@ -101,6 +104,8 @@ TEST_F(DsacoreKernelLaunchST, test_run_launch_dsacore_kernel) {
 
 
 TEST_F(DsacoreKernelLaunchST, test_run_launch_dsacore_kernel_dsa_1) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto run_context = BuildKernelRunContext(18, 0);
   rtStarsDsaSqe_t dsa_sqe;
   size_t workspace_size = 1;
@@ -170,6 +175,8 @@ TEST_F(DsacoreKernelLaunchST, test_run_launch_dsacore_kernel_dsa_1) {
 }
 
 TEST_F(DsacoreKernelLaunchST, test_run_launch_dsacore_kernel_dsa_2) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto run_context = BuildKernelRunContext(18, 0);
   rtStarsDsaSqe_t dsa_sqe;
   size_t workspace_size = 1;
@@ -239,6 +246,8 @@ TEST_F(DsacoreKernelLaunchST, test_run_launch_dsacore_kernel_dsa_2) {
 }
 
 TEST_F(DsacoreKernelLaunchST, test_run_launch_dsacore_kernel_dsa_3) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto run_context = BuildKernelRunContext(18, 0);
   rtStarsDsaSqe_t dsa_sqe;
   size_t workspace_size = 1;

@@ -151,8 +151,9 @@ IMPL_OP(FakeShapeRangeNode).InferShape(InferShapeForFakeNode)
                            .InferShapeRange(InferShapeRangeForFakeNode);
 }
 
-class Runtime2GetTensorKernelSystemTest : public bg::BgTest {
-  void SetUp() {
+class Runtime2GetTensorKernelSystemTest : public bg::BgTestAutoCreate3StageFrame {
+  void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     SpaceRegistryFaker::CreateDefaultSpaceRegistryImpl2();
   }
 };
@@ -176,6 +177,8 @@ class Runtime2GetTensorKernelSystemTest : public bg::BgTest {
  * 3. 算子交付件中从GetInputTensor接口中获取到Tensor对象，且从Tensor对象中获取到的地址信息，Size信息为空
  */
 TEST_F(Runtime2GetTensorKernelSystemTest, GetTensorKernelSystemTest) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::BuildFakeGetTensorNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -230,6 +233,8 @@ TEST_F(Runtime2GetTensorKernelSystemTest, GetTensorKernelSystemTest) {
  * 2. 算子交付件中从GetDeterministic接口中获取到确定性计算信息且符合预期
  */
 TEST_F(Runtime2GetTensorKernelSystemTest, DeterministicSystemTest) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::BuildFakeDeterministicNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -287,6 +292,8 @@ TEST_F(Runtime2GetTensorKernelSystemTest, DeterministicSystemTest) {
  * 3. 算子交付件中从GetInputTensor接口中获取到Tensor对象，且从Tensor对象中获取到的地址信息，Size信息为空
  */
 TEST_F(Runtime2GetTensorKernelSystemTest, GetTensorKernelSystemTestAlwaysZeroCopy) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::BuildFakeGetTensorNodeZeroCopyGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
