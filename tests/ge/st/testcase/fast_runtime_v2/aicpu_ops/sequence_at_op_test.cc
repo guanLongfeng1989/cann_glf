@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "register/kernel_registry_impl.h"
 #include "faker/kernel_run_context_facker.h"
 #include <iostream>
@@ -16,7 +17,7 @@
 #include "aicpu/converter/sequence/resource_mgr.h"
 
 namespace gert {
-class SequenceAtComputeTest : public testing::Test {
+class SequenceAtComputeTest : public bg::BgTestAutoCreate3StageFrame {
 public:
   SequenceAtComputeTest() {
     SequenceAtCompute = KernelRegistry::GetInstance().FindKernelFuncs("SequenceAtCompute");

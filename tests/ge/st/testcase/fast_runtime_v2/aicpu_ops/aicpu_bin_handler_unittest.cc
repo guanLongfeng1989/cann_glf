@@ -9,11 +9,12 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "aicpu/kernel/aicpu_bin_handler.h"
 
 using namespace std;
 using namespace gert;
-class BinHandlerUt : public testing::Test {};
+class BinHandlerUt : public bg::BgTestAutoCreate3StageFrame {};
 
 TEST_F(BinHandlerUt, LoadJsonBinarySuccess) {
   OpJsonBinHandler bin_handler;

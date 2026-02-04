@@ -40,10 +40,10 @@
 using namespace ge;
 
 namespace gert {
-class LowerCompatibleUnitTest : public bg::BgTest {
+class LowerCompatibleUnitTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
 };

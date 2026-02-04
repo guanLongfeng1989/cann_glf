@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include <vector>
 #include <string>
 #include "register/op_def_registry.h"
@@ -17,10 +18,10 @@ namespace ops {
 
 namespace {
 
-class OpDefAICoreUT : public testing::Test {
+class OpDefAICoreUT : public gert::bg::BgTestAutoCreate3StageFrame {
  protected:
-  void SetUp() {}
-  void TearDown() {}
+  void SetUp() override { gert::bg::BgTestAutoCreate3StageFrame::SetUp(); }
+  void TearDown() override { gert::bg::BgTestAutoCreate3StageFrame::TearDown(); }
 };
 
 TEST_F(OpDefAICoreUT, AICoreTest) {
