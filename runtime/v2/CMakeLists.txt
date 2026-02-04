@@ -58,6 +58,7 @@ target_include_directories(gert_static PUBLIC
         ${CMAKE_BINARY_DIR}/proto/gert_proto
         ${METADEF_DIR}/pkg_inc
         ${AIR_CODE_DIR}/inc/graph_metadef
+        ${ASCEND_INSTALL_PATH}/pkg_inc
         )
 target_compile_definitions(gert_static PRIVATE ${GERT_COMPILE_DEF})
 target_link_libraries(gert_static PRIVATE
@@ -87,6 +88,7 @@ target_include_directories(gert PRIVATE
         ${METADEF_DIR}/pkg_inc
         ${AIR_CODE_DIR}/inc/graph_metadef
         ${TOP_DIR}/metadef/inc
+        ${ASCEND_INSTALL_PATH}/pkg_inc
 )
 target_compile_definitions(gert PRIVATE ${GERT_COMPILE_DEF})
 target_link_libraries(gert PRIVATE
