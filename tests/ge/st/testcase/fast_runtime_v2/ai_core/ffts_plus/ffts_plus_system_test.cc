@@ -9,6 +9,7 @@
  */
 
 #include "runtime/model_v2_executor.h"
+#include "common/bg_test.h"
 #include "framework/common/ge_types.h"
 #include "exe_graph/runtime/kernel_context.h"
 #include "engine/aicore/fe_rt2_common.h"
@@ -154,13 +155,13 @@ ge::graphStatus InferShapeTest2(InferShapeContext *context) {
 }
 
 // 本用例需要特殊适配，不是仅仅load default space registry就可以的
-class FFTSLoweringST : public testing::Test {
+class FFTSLoweringST : public bg::BgTestAutoCreate3StageFrame {
 
-  void SetUp() override {
-  }
+  void SetUp() override { bg::BgTestAutoCreate3StageFrame::SetUp(); }
   void TearDown() override {
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {
-    }
+     while (bg::ValueHolder::PopGraphFrame() != nullptr) {
+     }
+     bg::BgTestAutoCreate3StageFrame::TearDown();
   }
  public:
   void TestFFTSSingleLowering(GeRootModelPtr &root_model, LoweringGlobalData &global_data, bool expect,

@@ -45,10 +45,10 @@ graphStatus CalcTensorSizeFromStorageFailedFake(gert::KernelContext *context) {
   return GRAPH_SUCCESS;
 }
 }
-class MultiThreadExecutorE2ESystemTest : public bg::BgTest {
+class MultiThreadExecutorE2ESystemTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
     constexpr int32_t kEnvNoOverwrite = 0;
     int32_t mmRet = 0;
@@ -60,8 +60,6 @@ class MultiThreadExecutorE2ESystemTest : public bg::BgTest {
     int32_t mmRet = 0;
     MM_SYS_UNSET_ENV(MM_ENV_MAX_RUNTIME_CORE_NUMBER, mmRet);
     (void) mmRet;
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {
-    }
   }
 };
 
@@ -76,6 +74,9 @@ const size_t kThreadNum = kLeastThreadNumber + 1;
 
 void TaskParallelScheduleBy(const TaskProducerType &producer_type) {
   auto graph = ShareGraph::LstmpGraph();
+  auto transdata_node = graph->FindNode("transdata");
+  ASSERT_NE(transdata_node, nullptr);
+  AttrUtils::SetInt(transdata_node->GetOpDesc(), "atomic_op_para_size", 256);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
   auto ge_root_model =
@@ -337,14 +338,14 @@ void RunGraphFailThenSuccess(const TaskProducerType &producer_type) {
   ASSERT_NE(model_executor->Execute({i3.value}, inputs0.data(), inputs0.size(), outputs.data(), outputs.size()),
             ge::GRAPH_SUCCESS);
   // 执行失败，和失败结点关联的后续launch结点都不会执行
-  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add0", "LaunchKernelWithHandle"), 0);
+  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add0", "LaunchKernelV2"), 0);
 
   // 第二次执行成功
   ess->Clear();
   ASSERT_EQ(model_executor->Execute({i3.value}, inputs0.data(), inputs0.size(), outputs.data(), outputs.size()),
             ge::GRAPH_SUCCESS);
   // 执行成功，所有launch结点都正常执行
-  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add0", "LaunchKernelWithHandle"), 1);
+  ASSERT_EQ(ess->GetExecuteCountByNodeNameAndKernelType("add0", "LaunchKernelV2"), 1);
 
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
 
@@ -362,65 +363,82 @@ void RunGraphFailThenSuccess(const TaskProducerType &producer_type) {
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, fail_then_success_by_kernel) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   RunGraphFailThenSuccess(TaskProducerType::KERNEL);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_op) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   TaskParallelScheduleBy(TaskProducerType::OP);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_kernel) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   TaskParallelScheduleBy(TaskProducerType::KERNEL);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_chain) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   TaskParallelScheduleBy(TaskProducerType::CHAIN);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_single) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   TaskParallelScheduleBy(TaskProducerType::SINGLE);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_kernel_in_if_graph_true_branch) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({1}).Build();
   RunIfGraph(pred_holder, true, TaskProducerType::KERNEL);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_kernel_in_if_graph_false_branch) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({0}).Build();
   RunIfGraph(pred_holder, false, TaskProducerType::KERNEL);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_chain_in_if_graph_true_branch) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({1}).Build();
   RunIfGraph(pred_holder, true, TaskProducerType::CHAIN);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_chain_in_if_graph_false_branch) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({0}).Build();
   RunIfGraph(pred_holder, false, TaskProducerType::CHAIN);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_kernel_in_case_graph) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({-1}).Build();
   RunCaseGraph(pred_holder, TaskProducerType::KERNEL);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_chain_in_case_graph) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({-1}).Build();
   RunCaseGraph(pred_holder, TaskProducerType::CHAIN);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_kernel_in_while_graph) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   RunWhileGraph(TaskProducerType::KERNEL);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, parallel_schedule_split_by_chain_in_while_graph) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   RunWhileGraph(TaskProducerType::CHAIN);
 }
 
 TEST_F(MultiThreadExecutorE2ESystemTest, schedule_by_kernel_and_profiling_success) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::LstmpGraph();
+  auto transdata_node = graph->FindNode("transdata");
+  ASSERT_NE(transdata_node, nullptr);
+  AttrUtils::SetInt(transdata_node->GetOpDesc(), "atomic_op_para_size", 256);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
   auto ge_root_model =

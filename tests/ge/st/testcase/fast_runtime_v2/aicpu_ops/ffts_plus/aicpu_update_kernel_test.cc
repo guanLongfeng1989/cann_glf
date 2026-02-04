@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "faker/kernel_run_context_facker.h"
 #include "common/math/math_util.h"
 #include "faker/aicpu_ext_info_faker.h"
@@ -32,12 +33,13 @@ struct AicpuTaskStruct {
 }__attribute__((packed));
 } // namespace
 
-class AicpuFFTSUpdateKernelST : public testing::Test {
+class AicpuFFTSUpdateKernelST : public bg::BgTestAutoCreate3StageFrame {
  public:
   KernelRegistry &registry = KernelRegistry::GetInstance();
 };
 
 TEST_F(AicpuFFTSUpdateKernelST, test_ffts_aicpu_cal_thread_param) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint32_t thread_dim = 2;
   Shape shape({4, 2, 3});
 
@@ -92,6 +94,7 @@ TEST_F(AicpuFFTSUpdateKernelST, test_ffts_aicpu_cal_thread_param) {
 }
 
 TEST_F(AicpuFFTSUpdateKernelST, test_ffts_aicpu_update_context) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   AICpuSubTaskFlush flush_data;
   auto ctx_ids = ContinuousVector::Create<size_t>(65);
   auto ctx_ids_vec = reinterpret_cast<ContinuousVector *>(ctx_ids.get());
@@ -145,6 +148,7 @@ TEST_F(AicpuFFTSUpdateKernelST, test_ffts_aicpu_update_context) {
 }
 
 TEST_F(AicpuFFTSUpdateKernelST, test_aicpu_cal_output_max_threadSize) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   Shape shape({4, 2, 3});
   auto not_last_out_slice = ContinuousVector::Create<Shape>(65);
   auto not_last_out_slice_vec = reinterpret_cast<ContinuousVector *>(not_last_out_slice.get());

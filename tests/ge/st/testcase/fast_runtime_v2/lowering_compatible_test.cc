@@ -40,10 +40,10 @@
 using namespace ge;
 
 namespace gert {
-class LowerCompatibleUnitTest : public bg::BgTest {
+class LowerCompatibleUnitTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
 };
@@ -240,6 +240,7 @@ bool StubOpTilingFuncV3(const ge::Operator &op, const void *compile_info, optili
 } // namespace
 
 TEST_F(LowerCompatibleUnitTest, Lowering_Execute_Model_On_Compatible_InferShape_On_Input_Dependency) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   // mock infer_func
   auto expanddims_infer_func = [](ge::Operator &v) { return StubExpandDimsInferShapeV1(v);}; // simulate operator_reg
   ge::InferShapeFuncRegister(EXPANDDIMS, expanddims_infer_func);
@@ -290,6 +291,7 @@ TEST_F(LowerCompatibleUnitTest, Lowering_Execute_Model_On_Compatible_InferShape_
 
 
 TEST_F(LowerCompatibleUnitTest, Lowering_Execute_Model_On_Compatible_infer_tiling_v4) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   // mock infer_func & tiling _func for Add
   auto add_infer_func = [](ge::Operator &v) { return StubAddInferShapeV1(v);}; // simulate operator_reg
   auto node_type = "AddTestCompatibleV4";
@@ -342,6 +344,7 @@ TEST_F(LowerCompatibleUnitTest, Lowering_Execute_Model_On_Compatible_infer_tilin
 }
 
 TEST_F(LowerCompatibleUnitTest, Lowering_Execute_Model_On_Compatible_infer_tiling_v3) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   // mock infer_func & tiling _func for Add
   auto add_infer_func = [](ge::Operator &v) { return StubAddInferShapeV1(v);}; // simulate operator_reg
   auto node_type = "AddTestCompatibleV3";
@@ -397,6 +400,7 @@ TEST_F(LowerCompatibleUnitTest, Lowering_Execute_Model_On_Compatible_infer_tilin
 //}
 
 TEST_F(LowerCompatibleUnitTest, InferShapeRange_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildCompatibleInferShapeRangeGraph();
   graph->FindNode("test_no_infer")->GetOpDesc()->SetOpKernelLibName(ge::kEngineNameAiCpuTf.c_str());
   graph->TopologicalSorting();

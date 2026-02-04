@@ -73,6 +73,7 @@ class AclnnNodeConverterST : public bg::BgTestAutoCreate3StageFrame {
 };
 
 TEST_F(AclnnNodeConverterST, TestHgl) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::AicoreGraph();
   auto add_node = graph->FindNode("add1");
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
@@ -110,6 +111,7 @@ TEST_F(AclnnNodeConverterST, TestHgl) {
 }
 
 TEST_F(AclnnNodeConverterST, TestHgl2Stages) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::AicoreGraph();
   auto add_node = graph->FindNode("add1");
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();

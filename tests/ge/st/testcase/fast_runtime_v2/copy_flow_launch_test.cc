@@ -138,16 +138,22 @@ size_t GetArgsSizeNew(const NodePtr node, size_t l1_addr_num, size_t host_input_
   return host_input_data_offset + merged_copy_size;
 }
 }
-class GraphExecutorWithCopyFlowLaunchKernelUnitTest : public bg::BgTest {
+class GraphExecutorWithCopyFlowLaunchKernelUnitTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
+  }
+  
+  void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 };
 const std::string DynamicAtomicStubName = "DynamicAtomicBin";
 
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowLaunch_WithOneFlowLaunch) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::BuildSingleNodeGraph();
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
@@ -173,7 +179,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   ASSERT_NE(model_executor, nullptr);
 
   auto kernel_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelV2");
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
   auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
@@ -226,6 +232,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
 }
 
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowLaunch_WithTwoFlowLaunch) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::BuildSingleNodeGraph();
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
@@ -298,6 +306,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
 }
 
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowLaunch_NoFlowLaunch) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::BuildSingleNodeGraph();
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
@@ -353,6 +363,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
 }
 
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArgs_AllRequired) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
@@ -408,6 +420,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   rtStreamDestroy(stream);
 }
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArgs_OneEmptyOptionalInput) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
@@ -464,6 +478,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   rtStreamDestroy(stream);
 }
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArgs_DynamicInput) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   std::vector<std::vector<int64_t>> dyn_in_vv = {{1}};
@@ -523,6 +539,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   rtStreamDestroy(stream);
 }
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArgs_EmptyDynamicInput) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
@@ -577,6 +595,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   rtStreamDestroy(stream);
 }
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArgs_CopyFlowLaunch_MixScene1) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   std::vector<std::vector<int64_t>> dyn_in_vv = {{0, 1, 2}};
@@ -651,6 +671,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
  * 预期结果：随路拷贝能够只拷贝1次tensor，且记录2次HostInputInfo，其中dataOffset相同
  */
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, CopyFlowLaunch_SingleNodeAiCoreWithDuplicatedBinaryArgs) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
@@ -722,6 +744,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, CopyFlowLaunch_SingleNodeA
 }
 
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArgs_CopyFlowLaunch_MixScene2) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
@@ -790,6 +814,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
 }
 
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArgs_CopyFlowLaunch_MixScene3) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
@@ -858,6 +884,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
 }
 
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_OutOfOrderArgsInfo_MultiExcuteSUCCESS) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
@@ -951,6 +979,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_OutOfOrde
   rtStreamDestroy(stream);
 }
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArgs_AtomicClean) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
@@ -1013,6 +1043,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
 }
 
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreNode_CopyFlowLaunch) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::ShapeToMultiAiCoreGraph();
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
@@ -1044,7 +1076,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   ASSERT_NE(model_executor, nullptr);
 
   auto kernel_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelV2");
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
   auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");

@@ -133,6 +133,7 @@ static void BuildFftsPlusGraph(ComputeGraphPtr &root_graph, ComputeGraphPtr &fft
 }
 
 TEST_F(AicpuFFTSNodeConverterST, CalcAICpuCCArgsMemSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   auto add_op_desc = graph->FindNode("add1")->GetOpDesc();
   add_op_desc->SetOpKernelLibName(ge::kEngineNameAiCpu.c_str());
@@ -159,6 +160,7 @@ TEST_F(AicpuFFTSNodeConverterST, CalcAICpuCCArgsMemSuccess) {
 }
 
 TEST_F(AicpuFFTSNodeConverterST, CalcAICpuCCArgsMemAbnormal) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   auto add_op_desc = graph->FindNode("add1")->GetOpDesc();
   add_op_desc->SetOpKernelLibName(ge::kEngineNameAiCpu.c_str());
@@ -187,6 +189,7 @@ TEST_F(AicpuFFTSNodeConverterST, CalcAICpuCCArgsMemAbnormal) {
 }
 
 TEST_F(AicpuFFTSNodeConverterST, CalcAICpuTfArgsMemSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   auto add_op_desc = graph->FindNode("add1")->GetOpDesc();
   add_op_desc->SetOpKernelLibName(ge::kEngineNameAiCpu.c_str());
@@ -214,6 +217,7 @@ TEST_F(AicpuFFTSNodeConverterST, CalcAICpuTfArgsMemSuccess) {
 }
 
 TEST_F(AicpuFFTSNodeConverterST, CalcAICpuTfArgsMemAbnormal) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   auto add_op_desc = graph->FindNode("add1")->GetOpDesc();
   add_op_desc->SetOpKernelLibName(ge::kEngineNameAiCpu.c_str());
@@ -372,21 +376,25 @@ void TestAicpuFFTSConvertWithRefNode(std::string node_type, LowerResult &add_ret
 }
 
 TEST_F(AicpuFFTSNodeConverterST, ConvertAicpuCCFFTSNode_NoRefNode) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   LowerResult add_ret;
   TestAicpuFFTSConvertNoRefNode("cc", add_ret);
 }
 
 TEST_F(AicpuFFTSNodeConverterST, ConvertAicpuCCFFTSNode_WithRefNode) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   LowerResult add_ret;
   TestAicpuFFTSConvertWithRefNode("cc", add_ret);
 }
 
 TEST_F(AicpuFFTSNodeConverterST, ConvertAicpuTfFFTSNode_NoRefNode) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   LowerResult add_ret;
   TestAicpuFFTSConvertNoRefNode("tf", add_ret);
 }
 
 TEST_F(AicpuFFTSNodeConverterST, ConvertAicpuTfFFTSNode_WithRefNode) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   LowerResult add_ret;
   TestAicpuFFTSConvertWithRefNode("tf", add_ret);
 }

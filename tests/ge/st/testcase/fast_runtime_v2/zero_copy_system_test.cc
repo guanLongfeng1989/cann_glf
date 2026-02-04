@@ -22,8 +22,9 @@
 #include "graph/utils/graph_dump_utils.h"
 #include "graph/utils/attr_utils.h"
 #include "lowering/model_converter.h"
+#include "common/bg_test.h"
 namespace gert {
-class ZeroCopyST : public testing::Test {};
+class ZeroCopyST : public bg::BgTestAutoCreate3StageFrame {};
 /**
  * 用例描述：用户提供输出，零拷贝使能
  *
@@ -42,6 +43,7 @@ class ZeroCopyST : public testing::Test {};
  * 4. 通过launch参数检查，Launch的输出地址为传入的输出Tensor地址
  */
 TEST_F(ZeroCopyST, ZeroCopy_Enabled_WhenOuptutGiven) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -120,6 +122,7 @@ TEST_F(ZeroCopyST, ZeroCopy_Enabled_WhenOuptutGiven) {
  * 4. 通过launch参数检查，Launch的输出地址为传入的输出Tensor地址
  */
 TEST_F(ZeroCopyST, ZeroCopy_If) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::IfGraph5();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -198,6 +201,7 @@ TEST_F(ZeroCopyST, ZeroCopy_If) {
  * 4. 通过launch参数检查，Launch的输出地址不是传入的输出Tensor地址
  */
 TEST_F(ZeroCopyST, ZeroCopy_Disable_WhenOuptutGivenButPlacementNotMatch) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -275,6 +279,7 @@ TEST_F(ZeroCopyST, ZeroCopy_Disable_WhenOuptutGivenButPlacementNotMatch) {
  * 3. 输出Tensor shape为[8 * 3 * 224 * 224]
  */
 TEST_F(ZeroCopyST, ZeroCopy_Disable_WhenOuptutNotGiven) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -379,6 +384,7 @@ TEST_F(ZeroCopyST, ZeroCopy_Disable_WhenOuptutNotGiven) {
  * 4. 通过launch参数检查，Launch的输出地址为传入的输出Tensor地址
  */
 TEST_F(ZeroCopyST, AlwaysZeroCopy_Enabled_WhenOuptutGiven) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -455,6 +461,7 @@ TEST_F(ZeroCopyST, AlwaysZeroCopy_Enabled_WhenOuptutGiven) {
  * 4. 通过launch参数检查，Launch的输出地址为传入的输出Tensor地址
  */
 TEST_F(ZeroCopyST, AlwaysZeroCopy_Enabled_Unknown_Aicpu_WhenOuptutGiven) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   auto add_op = graph->FindNode("add1")->GetOpDesc();
   add_op->SetOpKernelLibName(ge::kEngineNameAiCpuTf.c_str());
@@ -512,6 +519,7 @@ TEST_F(ZeroCopyST, AlwaysZeroCopy_Enabled_Unknown_Aicpu_WhenOuptutGiven) {
  * 3. 输出Tensor shape正确
  */
 TEST_F(ZeroCopyST, AlwaysZeroCopy_Success_WhenAllocNodeNotFound) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildReshapeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -588,6 +596,7 @@ TEST_F(ZeroCopyST, AlwaysZeroCopy_Success_WhenAllocNodeNotFound) {
  * 2. 校验错误码为ge::PARAM_INVALID
  */
 TEST_F(ZeroCopyST, AlwaysZeroCopy_Failed_WhenOuptutNotGiven) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);

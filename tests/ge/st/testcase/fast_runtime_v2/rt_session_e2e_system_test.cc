@@ -83,15 +83,14 @@ ge::graphStatus CreateGetSessionIdTensorDataAtHost(const ge::FastNode *node, Ker
 }
 } // namespace
 
-class RtSessionSystemTest : public bg::BgTest {
+class RtSessionSystemTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
   void TearDown() override {
-    Test::TearDown();
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+    bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 };
 const std::string TransDataStubName = "TransDataStubBin";
@@ -109,6 +108,7 @@ const std::string MulStubName = "MulStubBin";
 *        InnerNetoutput           NetOutput
 */
 TEST_F(RtSessionSystemTest,  OneConstData_Load_Execute_Success) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   // 1.为Foo算子的converter和相关kernel打桩
   // 注册Foo算子的node converter
   // 注册GetSessionId kernel的实现

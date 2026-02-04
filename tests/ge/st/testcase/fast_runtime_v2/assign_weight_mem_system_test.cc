@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "common/share_graph.h"
 #include "runtime/gert_api.h"
 #include "runtime/model_v2_executor.h"
@@ -25,23 +26,27 @@
 #include "graph/utils/attr_utils.h"
 
 namespace gert {
-class AssignWeightMemST : public testing::Test {
+class AssignWeightMemST : public bg::BgTestAutoCreate3StageFrame {
  public:
-  void SetUp() {
-    std::string opp_path = "./";
-    std::string opp_version = "version.info";
-    setenv("ASCEND_OPP_PATH", opp_path.c_str(), 1);
-    system(("touch " + opp_version).c_str());
-    system(("echo 'Version=3.20.T100.0.B356' > " + opp_version).c_str());
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
-  }
+   void SetUp() override {
+     bg::BgTestAutoCreate3StageFrame::SetUp();
+     std::string opp_path = "./";
+     std::string opp_version = "version.info";
+     setenv("ASCEND_OPP_PATH", opp_path.c_str(), 1);
+     system(("touch " + opp_version).c_str());
+     system(("echo 'Version=3.20.T100.0.B356' > " + opp_version).c_str());
+     while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+   }
 
-  void TearDown() {
-    system("rm -f ./version.info");
-    unsetenv("ASCEND_OPP_PATH");
-  }
+   void TearDown() override {
+     system("rm -f ./version.info");
+     unsetenv("ASCEND_OPP_PATH");
+     bg::BgTestAutoCreate3StageFrame::TearDown();
+   }
 };
 TEST_F(AssignWeightMemST, BigMemSinkWeightSUCCESS) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::BuildDynamicAndStaticGraph();
   graph->TopologicalSorting();
   auto ge_model_builder = GeModelBuilder(graph);
@@ -81,6 +86,8 @@ TEST_F(AssignWeightMemST, BigMemSinkWeightSUCCESS) {
 }
 
 TEST_F(AssignWeightMemST, BigMemSinkWeightSUCCESS_bin_Reuse) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::BuildDynamicAndStaticGraph();
   graph->TopologicalSorting();
   for (auto node : graph->GetAllNodes()) {
@@ -132,6 +139,8 @@ TEST_F(AssignWeightMemST, BigMemSinkWeightSUCCESS_bin_Reuse) {
 }
 
 TEST_F(AssignWeightMemST, SmallMemSinkWeight_FreeBeforeRun_StillRunOK) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::BuildDynamicAndStaticGraph();
   graph->TopologicalSorting();
   auto ge_model_builder = GeModelBuilder(graph);
@@ -169,6 +178,8 @@ TEST_F(AssignWeightMemST, SmallMemSinkWeight_FreeBeforeRun_StillRunOK) {
 }
 
 TEST_F(AssignWeightMemST, MemSinkWeight_UserDefaultWeight) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::BuildDynamicAndStaticGraph();
   graph->TopologicalSorting();
   auto ge_model_builder = GeModelBuilder(graph);

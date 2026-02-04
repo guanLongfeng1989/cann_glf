@@ -40,15 +40,14 @@
 
 using namespace ge;
 namespace gert {
-class AicpuE2ESt : public bg::BgTest {
+class AicpuE2ESt : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
   void TearDown() override {
-    Test::TearDown();
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+    bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 };
 
@@ -58,7 +57,7 @@ void CheckAndExecute(ComputeGraphPtr &graph, TaskDefFaker &task_def) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Add", task_def).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -86,7 +85,7 @@ void CheckAndExecute3rdOp(ComputeGraphPtr &graph, TaskDefFaker &task_def) {
   auto ge_root_model = builder.AddTaskDef("Add", task_def)
                               .AddTaskDef("NonZero", task_def)
                               .BuildGeRootModel();
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -129,6 +128,7 @@ class AicpuTfLaunchStub : public RuntimeStub {
 };
 
 TEST_F(AicpuE2ESt, SingleNodeAiCpuTf_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
    auto aicpu_launch_stub = std::make_shared<AicpuTfLaunchStub>();
    RuntimeStub::Install(aicpu_launch_stub.get());
 
@@ -157,6 +157,7 @@ class AicpuCCLaunchStub : public RuntimeStub {
 };
 
 TEST_F(AicpuE2ESt, SingleNodeAiCpuCC_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto aicpu_launch_stub = std::make_shared<AicpuCCLaunchStub>();
   RuntimeStub::Install(aicpu_launch_stub.get());
 
@@ -207,7 +208,7 @@ TEST_F(AicpuE2ESt, TensorListOp_ExecuteSuccess) {
                               .AddTaskDef("TensorListPushBack", task_def)
                               .AddTaskDef("TensorListPopBack", task_def)
                               .BuildGeRootModel();
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -228,6 +229,7 @@ TEST_F(AicpuE2ESt, TensorListOp_ExecuteSuccess) {
 }
 
 TEST_F(AicpuE2ESt, ThirdAicpuOpHostCpuEngine_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   char_t opp_path[MMPA_MAX_PATH] = "./";
   mmSetEnv("ASCEND_OPP_PATH", &opp_path[0U], MMPA_MAX_PATH);
   ge::MmpaStub::GetInstance().SetImpl(std::make_shared<HostcpuMockMmpa>());
@@ -240,6 +242,7 @@ TEST_F(AicpuE2ESt, ThirdAicpuOpHostCpuEngine_ExecuteSuccess) {
 }
 
 TEST_F(AicpuE2ESt, AicpuOpHostCpuEngine_RefSmallShape_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   char_t opp_path[MMPA_MAX_PATH] = "./";
   mmSetEnv("ASCEND_OPP_PATH", &opp_path[0U], MMPA_MAX_PATH);
   ge::MmpaStub::GetInstance().SetImpl(std::make_shared<HostcpuMockMmpa>());
