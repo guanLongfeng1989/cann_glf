@@ -137,8 +137,18 @@ TEST_F(NetworkLstmpST, Lstmp_LaunchArgCorrect) {
             ge::GRAPH_SUCCESS);
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
 
-  // CheckRtsLaunchParas
-  auto dynmic_automic_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName(DynamicAtomicStubName);// 不需要修改么？
+  // CheckRtsLaunchParas - all args stored in launch_with_handle_args_, use GetRtsRuntimeStub()
+  auto &launch_args_map = runtime_stub.GetRtsRuntimeStub().GetLaunchWithHandleArgs();
+  ASSERT_GE(launch_args_map.size(), 4U);  // at least 4 atomic nodes + other kernels
+  
+  // Get atomic launch args (first non-empty entry)
+  ge::GeFakeLaunchArgs *dynmic_automic_launch_args = nullptr;
+  for (auto &pair : launch_args_map) {
+    if (!pair.second.empty()) {
+      dynmic_automic_launch_args = pair.second.front();
+      break;
+    }
+  }
   ASSERT_NE(dynmic_automic_launch_args, nullptr);
   ASSERT_EQ(dynmic_automic_launch_args->GetStream(), stream);
   ASSERT_EQ(dynmic_automic_launch_args->GetArgsEx()->argsSize, 88);
@@ -147,7 +157,18 @@ TEST_F(NetworkLstmpST, Lstmp_LaunchArgCorrect) {
   auto automic_tiling = dynmic_automic_launch_args->GetArgsTilingData<DynamicAtomicAddrCleanParam>();
   ASSERT_EQ(automic_tiling->need_core_num_input_scalar, 8);
 
-  auto transdata_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName(TransDataStubName);
+  // Get transdata launch args (next entry)
+  ge::GeFakeLaunchArgs *transdata_launch_args = nullptr;
+  size_t count = 0;
+  for (auto &pair : launch_args_map) {
+    if (!pair.second.empty()) {
+      if (count == 1) {
+        transdata_launch_args = pair.second.front();
+        break;
+      }
+      count++;
+    }
+  }
   ASSERT_NE(transdata_launch_args, nullptr);
   ASSERT_EQ(transdata_launch_args->GetStream(), stream);
   ASSERT_EQ(transdata_launch_args->GetArgsEx()->argsSize, 352);
@@ -156,16 +177,38 @@ TEST_F(NetworkLstmpST, Lstmp_LaunchArgCorrect) {
   auto transdata_tiling = transdata_launch_args->GetArgsTilingData<kernel::transdata::TransDataMode1010Param>();
   ASSERT_EQ(transdata_tiling->tiling_mode, 1010);
 
-  auto transdata13_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName(TransData13StubName);
+  // Get transdata13 launch args
+  ge::GeFakeLaunchArgs *transdata13_launch_args = nullptr;
+  count = 0;
+  for (auto &pair : launch_args_map) {
+    if (!pair.second.empty()) {
+      if (count == 2) {
+        transdata13_launch_args = pair.second.front();
+        break;
+      }
+      count++;
+    }
+  }
   ASSERT_NE(transdata13_launch_args, nullptr);
   ASSERT_EQ(transdata13_launch_args->GetStream(), stream);
   ASSERT_EQ(transdata13_launch_args->GetArgsEx()->argsSize, 408);
   ASSERT_EQ(transdata13_launch_args->GetArgsEx()->tilingAddrOffset, 24);
   ASSERT_EQ(transdata13_launch_args->GetArgsEx()->tilingDataOffset, 32);
-  auto transdata13_tiling = transdata_launch_args->GetArgsTilingData<kernel::transdata::TransDataMode1010Param>();
+  auto transdata13_tiling = transdata13_launch_args->GetArgsTilingData<kernel::transdata::TransDataMode1010Param>();
   ASSERT_EQ(transdata13_tiling->tiling_mode, 1010);
 
-  auto dynamic_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName(DynamicRnnv3StubName);
+  // Get dynamic launch args
+  ge::GeFakeLaunchArgs *dynamic_launch_args = nullptr;
+  count = 0;
+  for (auto &pair : launch_args_map) {
+    if (!pair.second.empty()) {
+      if (count == 3) {
+        dynamic_launch_args = pair.second.front();
+        break;
+      }
+      count++;
+    }
+  }
   ASSERT_NE(dynamic_launch_args, nullptr);
   EXPECT_EQ(dynamic_launch_args->GetStream(), stream);
   EXPECT_EQ(dynamic_launch_args->GetArgsEx()->argsSize, 268);

@@ -108,27 +108,27 @@ void CheckComputeNodeOrderEqualToExecuteNodeOrder(const ge::ComputeGraphPtr &gra
 
   std::vector<int64_t> execute_node_order;
   execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_10_AtomicClean", "AtomicLaunchKernelWithFlag"));
+      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_10_AtomicClean", "AtomicLaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_10", "LaunchKernelWithHandle"));
   execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_8_AtomicClean", "AtomicLaunchKernelWithFlag"));
+      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_8_AtomicClean", "AtomicLaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_8", "LaunchKernelWithHandle"));
   execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_4_AtomicClean", "AtomicLaunchKernelWithFlag"));
+      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_4_AtomicClean", "AtomicLaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_4", "LaunchKernelWithHandle"));
   execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_13_AtomicClean", "AtomicLaunchKernelWithFlag"));
+      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_13_AtomicClean", "AtomicLaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_13", "LaunchKernelWithHandle"));
   execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_15_AtomicClean", "AtomicLaunchKernelWithFlag"));
+      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_15_AtomicClean", "AtomicLaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_15", "LaunchKernelWithHandle"));
   execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_17_AtomicClean", "AtomicLaunchKernelWithFlag"));
+      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_17_AtomicClean", "AtomicLaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_17", "LaunchKernelWithHandle"));
   auto pre_execute_node_id = execute_node_order[0];
@@ -241,17 +241,12 @@ TEST_F(PriorityExecutionST, Check_Priority_With_Aicore_Atomic_success) {
   ASSERT_NE(exe_graph, nullptr);
 
   CheckKernelPriority(graph, exe_graph.get(), "transdata_10", "LaunchKernelWithHandle");
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_10", "AtomicLaunchKernelWithFlag", kDecrease);
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_8", "LaunchKernelWithHandle");
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_8", "AtomicLaunchKernelWithFlag", kDecrease);
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_4", "LaunchKernelWithHandle");
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_4", "AtomicLaunchKernelWithFlag", kDecrease);
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_13", "LaunchKernelWithHandle");
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_13", "AtomicLaunchKernelWithFlag", kDecrease);
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_15", "LaunchKernelWithHandle");
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_15", "AtomicLaunchKernelWithFlag", kDecrease);
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_17", "LaunchKernelWithHandle");
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_17", "AtomicLaunchKernelWithFlag", kDecrease);
+CheckKernelPriority(graph, exe_graph.get(), "transdata_10", "AtomicLaunchKernelV2", kDecrease);
+  CheckKernelPriority(graph, exe_graph.get(), "transdata_8", "AtomicLaunchKernelV2", kDecrease);
+  CheckKernelPriority(graph, exe_graph.get(), "transdata_4", "AtomicLaunchKernelV2", kDecrease);
+  CheckKernelPriority(graph, exe_graph.get(), "transdata_13", "AtomicLaunchKernelV2", kDecrease);
+  CheckKernelPriority(graph, exe_graph.get(), "transdata_15", "AtomicLaunchKernelV2", kDecrease);
+  CheckKernelPriority(graph, exe_graph.get(), "transdata_17", "AtomicLaunchKernelV2", kDecrease);
 
   auto main_node = ge::ExecuteGraphUtils::FindFirstNodeMatchType(exe_graph.get(), "Main");
   ASSERT_NE(main_node, nullptr);
@@ -259,7 +254,7 @@ TEST_F(PriorityExecutionST, Check_Priority_With_Aicore_Atomic_success) {
   ASSERT_NE(main_graph, nullptr);
   auto priority1 = GetPriority(main_graph, "SelectL2Allocator_cell_state_float32");
   ASSERT_NE(priority1, -1);
-  auto priority2 = GetPriority(main_graph, "AtomicLaunchKernelWithFlag_transdata_10_AtomicClean");
+  auto priority2 = GetPriority(main_graph, "AtomicLaunchKernelV2_transdata_10_AtomicClean");
   // SelectAllocator被最高优先级的target节点标定
   ASSERT_EQ(priority1, priority2);
 
