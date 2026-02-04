@@ -174,8 +174,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
 
   auto kernel_launch_node =
     ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+  ASSERT_TRUE(!kernel_launch_node.empty());
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
-  auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
+  auto extend_info = kernel_launch_node[0]->GetExtendInfo();
+  ASSERT_NE(extend_info, nullptr);
+  auto main_graph = extend_info->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
   EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
 
@@ -1045,8 +1048,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
 
   auto kernel_launch_node =
     ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+  ASSERT_TRUE(!kernel_launch_node.empty());
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
-  auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
+  auto extend_info = kernel_launch_node[0]->GetExtendInfo();
+  ASSERT_NE(extend_info, nullptr);
+  auto main_graph = extend_info->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
   EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
 

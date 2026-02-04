@@ -127,10 +127,12 @@ void GeModelBuilder::FakeTbeBinToNodes() {
     ge::AttrUtils::SetStr(node->GetOpDesc(), ge::TVM_ATTR_NAME_METADATA, "FakeMeta");
     ge::AttrUtils::SetStr(node->GetOpDesc(), node->GetName() + "_kernelname", name);
     ge::AttrUtils::SetStr(node->GetOpDesc(), "_kernelname", name);
+    ge::AttrUtils::SetStr(node->GetOpDesc(), "_kernel_bin_id", "te_" + node->GetType() + "_12345");
 
     if (cfg.need_atomic) {
       ge::AttrUtils::SetStr(node->GetOpDesc(), "_atomic_compile_info_json", "{}");
       ge::AttrUtils::SetInt(node->GetOpDesc(), "atomic_op_para_size", 2048);
+      ge::AttrUtils::SetStr(node->GetOpDesc(), "_memset_kernel_bin_id", "te_" + node->GetType() + "_12345");
 
       name = node->GetName() + "_faked_atomic_kernel";
       auto atomic_bin = std::make_shared<ge::OpKernelBin>(name, CreateStubBin());
