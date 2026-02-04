@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 #include "lowering/model_converter.h"
 
+#include "common/bg_test.h"
 #include "common/share_graph.h"
 #include "common/helper/model_helper.h"
 #include "common/helper/model_parser_base.h"
@@ -110,27 +111,27 @@ void CheckComputeNodeOrderEqualToExecuteNodeOrder(const ge::ComputeGraphPtr &gra
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_10_AtomicClean", "AtomicLaunchKernelWithFlag"));
   execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_10", "LaunchKernelWithHandle"));
+      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_10", "LaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_8_AtomicClean", "AtomicLaunchKernelWithFlag"));
   execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_8", "LaunchKernelWithHandle"));
+      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_8", "LaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_4_AtomicClean", "AtomicLaunchKernelWithFlag"));
   execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_4", "LaunchKernelWithHandle"));
+      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_4", "LaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_13_AtomicClean", "AtomicLaunchKernelWithFlag"));
   execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_13", "LaunchKernelWithHandle"));
+      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_13", "LaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_15_AtomicClean", "AtomicLaunchKernelWithFlag"));
   execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_15", "LaunchKernelWithHandle"));
+      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_15", "LaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_17_AtomicClean", "AtomicLaunchKernelWithFlag"));
   execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_17", "LaunchKernelWithHandle"));
+      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_17", "LaunchKernelV2"));
   auto pre_execute_node_id = execute_node_order[0];
   for (size_t i = 1; i < execute_node_order.size(); ++i) {
     ASSERT_TRUE(pre_execute_node_id < execute_node_order[i]);
@@ -151,7 +152,15 @@ ge::graphStatus StubLaunch_UpdateOutputShape(KernelContext *context) {
   return ge::GRAPH_SUCCESS;
 }
 }  // namespace
-class PriorityExecutionST : public testing::Test {};
+class PriorityExecutionST : public bg::BgTestAutoCreate3StageFrame {
+ protected:
+  void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
+  }
+  void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
+  }
+};
 /**
  * 用例描述： 当需要做内存操作时，空闲内存的释放总是在内存申请之前进行
  *
@@ -240,17 +249,17 @@ TEST_F(PriorityExecutionST, Check_Priority_With_Aicore_Atomic_success) {
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
 
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_10", "LaunchKernelWithHandle");
+  CheckKernelPriority(graph, exe_graph.get(), "transdata_10", "LaunchKernelV2");
   CheckKernelPriority(graph, exe_graph.get(), "transdata_10", "AtomicLaunchKernelWithFlag", kDecrease);
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_8", "LaunchKernelWithHandle");
+  CheckKernelPriority(graph, exe_graph.get(), "transdata_8", "LaunchKernelV2");
   CheckKernelPriority(graph, exe_graph.get(), "transdata_8", "AtomicLaunchKernelWithFlag", kDecrease);
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_4", "LaunchKernelWithHandle");
+  CheckKernelPriority(graph, exe_graph.get(), "transdata_4", "LaunchKernelV2");
   CheckKernelPriority(graph, exe_graph.get(), "transdata_4", "AtomicLaunchKernelWithFlag", kDecrease);
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_13", "LaunchKernelWithHandle");
+  CheckKernelPriority(graph, exe_graph.get(), "transdata_13", "LaunchKernelV2");
   CheckKernelPriority(graph, exe_graph.get(), "transdata_13", "AtomicLaunchKernelWithFlag", kDecrease);
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_15", "LaunchKernelWithHandle");
+  CheckKernelPriority(graph, exe_graph.get(), "transdata_15", "LaunchKernelV2");
   CheckKernelPriority(graph, exe_graph.get(), "transdata_15", "AtomicLaunchKernelWithFlag", kDecrease);
-  CheckKernelPriority(graph, exe_graph.get(), "transdata_17", "LaunchKernelWithHandle");
+  CheckKernelPriority(graph, exe_graph.get(), "transdata_17", "LaunchKernelV2");
   CheckKernelPriority(graph, exe_graph.get(), "transdata_17", "AtomicLaunchKernelWithFlag", kDecrease);
 
   auto main_node = ge::ExecuteGraphUtils::FindFirstNodeMatchType(exe_graph.get(), "Main");
@@ -417,13 +426,13 @@ TEST_F(PriorityExecutionST, Check_Priority_With_ThirdNode_success) {
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
 
-  CheckKernelPriority(graph, exe_graph.get(), "add1", "LaunchKernelWithHandle");
-  CheckKernelPriority(graph, exe_graph.get(), "nonzero", "LaunchKernelWithHandle");
+  CheckKernelPriority(graph, exe_graph.get(), "add1", "LaunchKernelV2");
+  CheckKernelPriority(graph, exe_graph.get(), "nonzero", "LaunchKernelV2");
   CheckKernelPriority(graph, exe_graph.get(), "nonzero", "SyncStream");
 
   GertRuntimeStub runtime_stub;
   runtime_stub.GetSlogStub().SetLevel(1);
-  runtime_stub.GetKernelStub().StubTiling().SetUp("LaunchKernelWithHandle", StubLaunch_UpdateOutputShape);
+  runtime_stub.GetKernelStub().StubTiling().SetUp("LaunchKernelV2", StubLaunch_UpdateOutputShape);
 
   auto model_executor = ModelV2Executor::Create(exe_graph, ge_root_model);
   ASSERT_NE(model_executor, nullptr);

@@ -30,13 +30,14 @@
 #include "kernel/tiling_cache.h"
 
 namespace gert {
-class TilingCacheSt : public testing::Test {
+class TilingCacheSt : public bg::BgTestAutoCreate3StageFrame {
  public:
-  void SetUp() override {}
+   void SetUp() override { bg::BgTestAutoCreate3StageFrame::SetUp(); }
 
-  void TearDown() override {
-    tiling_func_call_times.store(0UL);
-  }
+   void TearDown() override {
+     tiling_func_call_times.store(0UL);
+     bg::BgTestAutoCreate3StageFrame::TearDown();
+   }
 
  public:
   static std::atomic_size_t tiling_func_call_times;
