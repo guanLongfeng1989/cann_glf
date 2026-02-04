@@ -152,6 +152,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
+  AttrUtils::SetInt(add_node->GetOpDesc(), "atomic_op_para_size", 256);
   graph->TopologicalSorting();
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
@@ -174,8 +175,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
 
   auto kernel_launch_node =
     ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+  ASSERT_TRUE(kernel_launch_node.empty());
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
-  auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
+  auto extend_info = kernel_launch_node[0]->GetExtendInfo();
+  ASSERT_NE(extend_info, nullptr);
+  auto main_graph = extend_info->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
   EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
 
@@ -230,6 +234,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
+  AttrUtils::SetInt(add_node->GetOpDesc(), "atomic_op_para_size", 256);
   graph->TopologicalSorting();
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
@@ -302,6 +307,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
+  AttrUtils::SetInt(add_node->GetOpDesc(), "atomic_op_para_size", 256);
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model)
@@ -953,6 +959,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_OutOfOrde
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArgs_AtomicClean) {
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
+  AttrUtils::SetInt(add_node->GetOpDesc(), "atomic_op_para_size", 256);
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
 
@@ -1017,6 +1024,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
+  AttrUtils::SetInt(add_node->GetOpDesc(), "atomic_op_para_size", 256);
 
   auto relu_node = graph->FindNode("relu");
   AttrUtils::SetBool(relu_node->GetOpDesc(), "globalworkspace_type", true);
@@ -1045,8 +1053,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
 
   auto kernel_launch_node =
     ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+  ASSERT_TRUE(!kernel_launch_node.empty());
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
-  auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
+  auto extend_info = kernel_launch_node[0]->GetExtendInfo();
+  ASSERT_NE(extend_info, nullptr);
+  auto main_graph = extend_info->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
   EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
 
