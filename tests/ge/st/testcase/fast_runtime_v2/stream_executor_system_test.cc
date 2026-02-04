@@ -10,6 +10,7 @@
 
 #include "runtime/gert_api.h"
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/operator_factory_impl.h"
@@ -25,17 +26,20 @@
 #include "faker/space_registry_faker.h"
 
 namespace gert {
-class StreamExecutorST : public testing::Test {
+class StreamExecutorST : public bg::BgTestAutoCreate3StageFrame {
   void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     CreateVersionInfo();
     SpaceRegistryFaker::CreateDefaultSpaceRegistryImpl2();
   }
 
   void TearDown() override {
     DestroyVersionInfo();
+    bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 };
 TEST_F(StreamExecutorST, OneStream_Success_ExecuteTwoTimes) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   ge::AttrUtils::SetBool(graph, ge::ATTR_SINGLE_OP_SCENE, true);
   graph->TopologicalSorting();
@@ -74,6 +78,7 @@ TEST_F(StreamExecutorST, OneStream_Success_ExecuteTwoTimes) {
   rtStreamDestroy(stream);
 }
 TEST_F(StreamExecutorST, OneStream_ExecuteSuccess_GetTwoTimes) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   ge::AttrUtils::SetBool(graph, ge::ATTR_SINGLE_OP_SCENE, true);
   auto add = graph->FindNode("add1");
@@ -132,6 +137,7 @@ TEST_F(StreamExecutorST, OneStream_ExecuteSuccess_GetTwoTimes) {
 }
 
 TEST_F(StreamExecutorST, OneStream_ExecuteSuccess_Memcheck) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph("AddMemcheck", {{1, 2, 3, 4}, {1, 1, 3, 4}, {1}, {1, 1, 3, 4}},
                                                 {{1, 2, 3, 4}, {1, 1, 3, 4}, {1}, {1, 1, 3, 4}},
                                                 {{100, 2, 3, 4}, {1, 100, 3, 4}, {100}, {100, 100, 3, 4}});
@@ -191,6 +197,7 @@ TEST_F(StreamExecutorST, OneStream_ExecuteSuccess_Memcheck) {
 }
 
 TEST_F(StreamExecutorST, OneStream_ExecuteSuccess_Memcheck_instance) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph("AddMemcheck", {{1, 2, 3, 4}, {1, 1, 3, 4}, {1}, {1, 1, 3, 4}},
                                                 {{1, 2, 3, 4}, {1, 1, 3, 4}, {1}, {1, 1, 3, 4}},
                                                 {{100, 2, 3, 4}, {1, 100, 3, 4}, {100}, {100, 100, 3, 4}});
@@ -247,6 +254,7 @@ TEST_F(StreamExecutorST, OneStream_ExecuteSuccess_Memcheck_instance) {
 }
 
 TEST_F(StreamExecutorST, OneStream_ExecuteSuccess_AfterErase) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   ge::AttrUtils::SetBool(graph, ge::ATTR_SINGLE_OP_SCENE, true);
   graph->TopologicalSorting();
@@ -285,6 +293,7 @@ TEST_F(StreamExecutorST, OneStream_ExecuteSuccess_AfterErase) {
   rtStreamDestroy(stream);
 }
 TEST_F(StreamExecutorST, TwoStream_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   ge::AttrUtils::SetBool(graph, ge::ATTR_SINGLE_OP_SCENE, true);
   auto add = graph->FindNode("add1");
@@ -353,6 +362,7 @@ TEST_F(StreamExecutorST, TwoStream_ExecuteSuccess) {
  * 3. 通过ess观察，没有执行InferShape kernel
  */
 TEST_F(StreamExecutorST, LoweringOption_TakeEffect) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   ge::AttrUtils::SetBool(graph, ge::ATTR_SINGLE_OP_SCENE, true);
   graph->TopologicalSorting();

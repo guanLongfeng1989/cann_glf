@@ -30,16 +30,17 @@
 
 using namespace ge;
 namespace gert {
-class GraphExecutorWithOverflowKernelUnitTest : public bg::BgTest {
+class GraphExecutorWithOverflowKernelUnitTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
 };
 const std::string DynamicAtomicStubName = "DynamicAtomicBin";
 
 TEST_F(GraphExecutorWithOverflowKernelUnitTest, SingleNodeAiCore_SupportOverflow_WithSingleOpScene_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
@@ -104,6 +105,7 @@ TEST_F(GraphExecutorWithOverflowKernelUnitTest, SingleNodeAiCore_SupportOverflow
 }
 
 TEST_F(GraphExecutorWithOverflowKernelUnitTest, SingleNodeAiCore_SupportOverflow_ExecuteSuccess) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   auto add_node = graph->FindNode("add1");
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);

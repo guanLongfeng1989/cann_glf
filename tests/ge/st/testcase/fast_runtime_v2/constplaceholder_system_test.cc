@@ -10,6 +10,7 @@
 
 #include "runtime/gert_api.h"
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 
 #include "common/share_graph.h"
 #include "faker/ge_model_builder.h"
@@ -34,9 +35,11 @@ REG_OP(ConstPlaceHolder)
     .OP_END_FACTORY_REG(ConstPlaceHolder)
 }
 namespace gert {
-class ConstPlaceHolderST : public testing::Test {};
+class ConstPlaceHolderST : public bg::BgTestAutoCreate3StageFrame {};
 
 TEST_F(ConstPlaceHolderST, ConstPlaceHolderSTOK) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto ConstPlaceHolderData = FakeTensors({5, 5}, 1);
   auto const_place_holder_addr = ConstPlaceHolderData.GetTensorList()[0]->GetAddr();
   auto graph = ShareGraph::BuildSingleConstPlaceHolderGraph(const_place_holder_addr, 100L);

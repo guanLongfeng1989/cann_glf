@@ -42,10 +42,10 @@
 
 using namespace ge;
 namespace gert {
-class PlaceLoweringResultSystemTest : public bg::BgTest {
+class PlaceLoweringResultSystemTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
 };
@@ -113,6 +113,7 @@ REG_OP(Add)
 }  // namespace
 
 TEST_F(PlaceLoweringResultSystemTest, H2DRunAfterLaunch_PlacedLoweringResult) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   GertRuntimeStub runtime_stub;
   std::string host_kernel_lib_faker = "host_cpu_kernel_stub";
   std::string device_kernel_lib_faker = "device_cpu_kernel_stub";
@@ -182,6 +183,7 @@ TEST_F(PlaceLoweringResultSystemTest, H2DRunAfterLaunch_PlacedLoweringResult) {
   ASSERT_LT(index1, index3);
 }
 TEST_F(PlaceLoweringResultSystemTest, CtrlPassThrow_WhenConstHasCtrlInputs) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   GertRuntimeStub runtime_stub;
   runtime_stub.GetConverterStub().Register("converter_add", FakeConverterForAdd, kOnDeviceHbm);
   runtime_stub.GetConverterStub().Register("converter_cast", FakeConverterForCast, kOnDeviceHbm);
@@ -216,6 +218,7 @@ TEST_F(PlaceLoweringResultSystemTest, CtrlPassThrow_WhenConstHasCtrlInputs) {
   EXPECT_TRUE(launch_cast_nodes[1]->IsDirectlyControlledByNode(launch_add_nodes[0]));
 }
 TEST_F(PlaceLoweringResultSystemTest, GenerateCopyH2DOnInitGraph_WhenConstHasCtrlInputs) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   GertRuntimeStub runtime_stub;
   runtime_stub.GetConverterStub().Register("converter_add", FakeConverterForAdd, kOnDeviceHbm);
   runtime_stub.GetConverterStub().Register("converter_cast", FakeConverterForCast, kOnDeviceHbm);
@@ -251,6 +254,7 @@ TEST_F(PlaceLoweringResultSystemTest, GenerateCopyH2DOnInitGraph_WhenConstHasCtr
 }
 
 TEST_F(PlaceLoweringResultStringTest, ResultGet_StringDataHbmToHost) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto node = ComputeNodeFaker().IoNum(1, 1, ge::DT_STRING).Build();
   LoweringGlobalData global_data;
   auto streams = global_data.LoweringAndSplitRtStreams(1);
@@ -274,6 +278,7 @@ TEST_F(PlaceLoweringResultStringTest, ResultGet_StringDataHbmToHost) {
 }
 
 TEST_F(PlaceLoweringResultStringTest, ResultGet_StringDataHostToHbm) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto node = ComputeNodeFaker().IoNum(1, 1, ge::DT_STRING).Build();
   auto compute_graph = std::make_shared<ge::ComputeGraph>("tmp-graph");
   compute_graph->AddNode(node);
@@ -299,6 +304,7 @@ TEST_F(PlaceLoweringResultStringTest, ResultGet_StringDataHostToHbm) {
 }
 
 TEST_F(PlaceLoweringResultStringTest, ResultGet_AclnnHostToHbm) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto node = ComputeNodeFaker().IoNum(1, 1, ge::DT_STRING).Build();
   auto compute_graph = std::make_shared<ge::ComputeGraph>("tmp-graph");
   compute_graph->AddNode(node);
@@ -325,6 +331,7 @@ TEST_F(PlaceLoweringResultStringTest, ResultGet_AclnnHostToHbm) {
 }
 
 TEST_F(PlaceLoweringResultStringTest, ResultGet_AclnnHbmToHost) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto node = ComputeNodeFaker().IoNum(1, 1, ge::DT_STRING).Build();
   auto compute_graph = std::make_shared<ge::ComputeGraph>("tmp-graph");
   compute_graph->AddNode(node);

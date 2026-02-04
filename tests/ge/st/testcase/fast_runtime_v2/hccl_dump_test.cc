@@ -37,9 +37,10 @@
 #include "macro_utils/dt_public_unscope.h"
 
 namespace gert {
-class ExecutorDumperST : public bg::BgTest {
+class ExecutorDumperST : public bg::BgTestAutoCreate3StageFrame {
  protected:
-  void TearDown() {
+  void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
     GlobalDumper::GetInstance()->SetEnableFlags(0UL);
   }
 };
@@ -60,6 +61,8 @@ class ExecutorDumperST : public bg::BgTest {
 * 1. 执行成功
 */
 TEST_F(ExecutorDumperST, DoHcclDataDump_Ok) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   StorageShape storage_shape{{4}, {4, 1}};
   kernel::BuildTensorAttr attr{kOnDeviceHbm, ge::DT_FLOAT16, {ge::FORMAT_NCHW, ge::FORMAT_NC1HWC0, ExpandDimsType()}};
   Tensor tensor_holder{storage_shape, attr.storage_format, attr.placement, attr.data_type, nullptr};

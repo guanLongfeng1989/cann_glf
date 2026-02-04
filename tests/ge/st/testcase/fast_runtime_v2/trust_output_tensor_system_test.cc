@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "common/share_graph.h"
 #include "faker/ge_model_builder.h"
 #include "faker/aicore_taskdef_faker.h"
@@ -69,7 +70,15 @@ ge::graphStatus StubLaunch_UpdateOutputShape(KernelContext *context) {
   return ge::GRAPH_SUCCESS;
 }
 }  // namespace
-class TrustOutputTensorST : public testing::Test {};
+class TrustOutputTensorST : public bg::BgTestAutoCreate3StageFrame {
+ protected:
+  void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
+  }
+  void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
+  }
+};
 /**
  * 用例描述：打开trust_output_tensor开关时，输出节点的InferShape被消除
  * 补充：对应的Findnfershape节点也会被删除
@@ -90,6 +99,7 @@ class TrustOutputTensorST : public testing::Test {};
  * 3. 通过ess观察，没有执行InferShape kernel
  */
 TEST_F(TrustOutputTensorST, TrustOutputTensor_NoInferShape_WhenEnable) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -169,6 +179,7 @@ TEST_F(TrustOutputTensorST, TrustOutputTensor_NoInferShape_WhenEnable) {
  * 2. 校验失败日志
  */
 TEST_F(TrustOutputTensorST, TrustOutputTensor_Failed_WhenDisableZeroCopy) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -230,6 +241,7 @@ TEST_F(TrustOutputTensorST, TrustOutputTensor_Failed_WhenDisableZeroCopy) {
  * 2. 通过ess观察，执行了InferShape kernel
  */
 TEST_F(TrustOutputTensorST, TrustOutputTensor_InferShape_WhenDefault) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -297,6 +309,7 @@ TEST_F(TrustOutputTensorST, TrustOutputTensor_InferShape_WhenDefault) {
  * 2. 输出Tensor的shape被刷新为1,2,3,4
  */
 TEST_F(TrustOutputTensorST, TrustOutputTensor_UpdateOutputShape_WhenType3Node) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildAiCoreThirdClassNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -312,7 +325,7 @@ TEST_F(TrustOutputTensorST, TrustOutputTensor_UpdateOutputShape_WhenType3Node) {
   ge::DumpGraph(exe_graph.get(), "E2EType3Graph");
 
   GertRuntimeStub runtime_stub;
-  runtime_stub.GetKernelStub().StubTiling().SetUp("LaunchKernelWithHandle", StubLaunch_UpdateOutputShape);
+  runtime_stub.GetKernelStub().StubTiling().SetUp("LaunchKernelV2", StubLaunch_UpdateOutputShape);
 
   auto model_executor = ModelV2Executor::Create(exe_graph, ge_root_model);
   ASSERT_NE(model_executor, nullptr);
@@ -363,6 +376,7 @@ TEST_F(TrustOutputTensorST, TrustOutputTensor_UpdateOutputShape_WhenType3Node) {
  * 3. 输出1的shape与输入2的shape相同
  */
 TEST_F(TrustOutputTensorST, TrustOutputTensor_InferShape_WhenNodeHasMultipleOutputs) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildMinimumGradAndAddGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -432,6 +446,7 @@ TEST_F(TrustOutputTensorST, TrustOutputTensor_InferShape_WhenNodeHasMultipleOutp
  * 4. launch观察，输出地址被正确launch
  */
 TEST_F(TrustOutputTensorST, TrustOutputTensor_NoInferShapeAndAllocModelOut_WhenEnableNoInferShapeAndAlwaysZeroCopy) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -522,6 +537,7 @@ TEST_F(TrustOutputTensorST, TrustOutputTensor_NoInferShapeAndAllocModelOut_WhenE
  * 2. 校验失败日志
  */
 TEST_F(TrustOutputTensorST, TrustOutputTensorAndAlwaysZeroCopy_CheckOutTensorSizeFailed) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildSingleNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -583,6 +599,7 @@ TEST_F(TrustOutputTensorST, TrustOutputTensorAndAlwaysZeroCopy_CheckOutTensorSiz
  * 2. 输出Tensor的shape被刷新为1,2,3,4
  */
 TEST_F(TrustOutputTensorST, TrustOutputTensorAndAlwaysZeroCopy_UpdateOutputShape_WhenType3Node) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildAiCoreThirdClassNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -597,7 +614,7 @@ TEST_F(TrustOutputTensorST, TrustOutputTensorAndAlwaysZeroCopy_UpdateOutputShape
   ge::DumpGraph(exe_graph.get(), "E2EType3Graph");
 
   GertRuntimeStub runtime_stub;
-  runtime_stub.GetKernelStub().StubTiling().SetUp("LaunchKernelWithHandle", StubLaunch_UpdateOutputShape);
+  runtime_stub.GetKernelStub().StubTiling().SetUp("LaunchKernelV2", StubLaunch_UpdateOutputShape);
 
   auto model_executor = ModelV2Executor::Create(exe_graph, ge_root_model);
   ASSERT_NE(model_executor, nullptr);
@@ -679,6 +696,7 @@ TEST_F(TrustOutputTensorST, TrustOutputTensorAndAlwaysZeroCopy_UpdateOutputShape
  * 4. 输出shape正确
  */
 TEST_F(TrustOutputTensorST, TrustOutputTensor_NoInferShapeButHasFindInferShape_WhenEnableNoInferShapeAndAlwaysZeroCopy) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   auto graph = ShareGraph::BuildTwoAddNodeGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);

@@ -81,8 +81,9 @@ std::unique_ptr<gert::Allocators> CreateDefaultAllocators() {
   return allocators;
 }
 }
-class Runtime2AllocatorSystemTest : public bg::BgTest {
-  void SetUp() {
+class Runtime2AllocatorSystemTest : public bg::BgTestAutoCreate3StageFrame {
+  void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     memory::RtsCachingMemAllocator::GetAllocator(0, RT_MEMORY_HBM)->Recycle();
     memory::RtsCachingMemAllocator::device_id_to_allocators_.clear();
   }
@@ -97,7 +98,7 @@ TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_SingleNodeAiCpuTf_ExecuteS
   AiCpuTfTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("Add", aicpu_task_def_faker.SetNeedMemcpy(true)).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -133,6 +134,7 @@ TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_SingleNodeDataDependency_E
   GertRuntimeStub fakeRuntime;
 
   graph->TopologicalSorting();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   GeModelBuilder builder(graph);
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model).Build();
@@ -177,6 +179,7 @@ TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_SingleNodeDataDependency_E
 }
 
 TEST_F(Runtime2AllocatorSystemTest, test_allocate_mem_block_try_recycle_then_malloc_when_mem_cannot_alloc) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   static uint64_t total_size = 0;
   static uint8_t malloc_count = 0;
   struct FakeRuntime : RuntimeStubImpl {
@@ -228,6 +231,7 @@ TEST_F(Runtime2AllocatorSystemTest, test_allocate_mem_block_try_recycle_then_mal
 }
 
 TEST_F(Runtime2AllocatorSystemTest, test_alloc_total_exceed_thresold) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   gert::memory::RtsCachingMemAllocator allocator(0U, RT_MEMORY_HBM);
   auto span1 = allocator.Malloc(1024UL * 1024UL + 1024UL);
   ASSERT_TRUE(span1 != nullptr);
@@ -243,6 +247,7 @@ TEST_F(Runtime2AllocatorSystemTest, test_alloc_total_exceed_thresold) {
 }
 
 TEST_F(Runtime2AllocatorSystemTest, test_set_memory_pool_threshold) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   struct FakeRuntime : RuntimeStubImpl {
     rtError_t rtMemGetInfoEx(rtMemInfoType_t memInfoType, size_t *free, size_t *total) override {
       *free = 60UL * 1024UL * 1024UL * 1024UL;
@@ -281,6 +286,7 @@ TEST_F(Runtime2AllocatorSystemTest, test_set_memory_pool_threshold) {
 }
 
 TEST_F(Runtime2AllocatorSystemTest, expandable_memory_allocator_fail) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   struct FakeAclRuntime : AclRuntimeStubImpl {
    public:
     rtError_t aclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrtPhysicalMemProp *prop,
@@ -354,6 +360,7 @@ TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_NodeoutputAndWorkspaceUseS
   add1->GetOpDesc()->SetOpKernelLibName(ge::kEngineNameAiCore);
 
   graph1->TopologicalSorting();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   GeModelBuilder builder(graph1);
   auto root_model = GeModelBuilder(graph1).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("Add", false).Build();
@@ -394,6 +401,7 @@ TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_NodeoutputAndWorkspaceUseS
   mul_node->GetOpDesc()->SetOpKernelLibName(ge::kEngineNameAiCore);
 
   graph2->TopologicalSorting();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   GeModelBuilder builder2(graph2);
   auto root_model2 = GeModelBuilder(graph2).BuildGeRootModel();
   auto global_data2 = GlobalDataFaker(root_model2).FakeWithHandleAiCore("Mul", false).Build();
@@ -442,6 +450,7 @@ TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_NodeoutputAndWorkspaceUseS
 TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_AllwaysExternalAllocator) {
   auto graph = ShareGraph::BuildTwoAddNodeGraph();
   graph->TopologicalSorting();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
                            .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
@@ -482,6 +491,7 @@ TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_AllwaysExternalAllocator) 
 }
 
 TEST_F(Runtime2AllocatorSystemTest, expandable_memory_allocator_hole) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   std::map<std::string, std::string> graph_options;
   graph_options[ge::STATIC_MEMORY_POLICY] = "3";
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
@@ -532,6 +542,7 @@ TEST_F(Runtime2AllocatorSystemTest, expandable_memory_allocator_hole) {
 }
 
 TEST_F(Runtime2AllocatorSystemTest, expandable_memory_allocator_hole_12M) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   std::map<std::string, std::string> graph_options;
   graph_options[ge::STATIC_MEMORY_POLICY] = "3";
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
@@ -590,6 +601,7 @@ TEST_F(Runtime2AllocatorSystemTest, expandable_memory_allocator_hole_12M) {
 }
 
 TEST_F(Runtime2AllocatorSystemTest, expandable_memory_allocator_add_page_record_failed) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   dlog_setlevel(GE_MODULE_NAME, 1, 0); // 为了能走到pa va检查
   std::map<std::string, std::string> graph_options;
   graph_options[ge::STATIC_MEMORY_POLICY] = "3";
@@ -638,6 +650,7 @@ TEST_F(Runtime2AllocatorSystemTest, expandable_memory_allocator_add_page_record_
 }
 
 TEST_F(Runtime2AllocatorSystemTest, expandable_memory_allocator_ProcPageRecordByPaList_failed) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   dlog_setlevel(GE_MODULE_NAME, 1, 0); // 为了能走到pa va检查
   std::map<std::string, std::string> graph_options;
   graph_options[ge::STATIC_MEMORY_POLICY] = "3";

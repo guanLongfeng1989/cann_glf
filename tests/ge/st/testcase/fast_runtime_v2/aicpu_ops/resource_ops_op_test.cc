@@ -9,15 +9,17 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "register/kernel_registry_impl.h"
 #include "faker/kernel_run_context_facker.h"
 #include <iostream>
 #include "aicpu/converter/sequence/resource_mgr.h"
 
 namespace gert {
-class TEST_RESOURCE_OPS_UT : public testing::Test {};
+class TEST_RESOURCE_OPS_UT : public bg::BgTestAutoCreate3StageFrame {};
 
 TEST_F(TEST_RESOURCE_OPS_UT, TestCreateSession) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 31;
   uint64_t output_session_id = 0;
   auto kernelHolder = gert::KernelRunContextFaker()
@@ -31,6 +33,7 @@ TEST_F(TEST_RESOURCE_OPS_UT, TestCreateSession) {
 }
 
 TEST_F(TEST_RESOURCE_OPS_UT, TestClearStepContainer) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 31;
   uint64_t container_id = 32;
   auto kernelHolder = gert::KernelRunContextFaker()
@@ -43,6 +46,7 @@ TEST_F(TEST_RESOURCE_OPS_UT, TestClearStepContainer) {
 }
 
 TEST_F(TEST_RESOURCE_OPS_UT, TestDestroySession) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   uint64_t session_id = 31;
   auto kernelHolder = gert::KernelRunContextFaker()
                           .KernelIONum(1, 0)

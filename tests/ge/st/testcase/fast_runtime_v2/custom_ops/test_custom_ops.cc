@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "engine/custom/converter/custom_node_converter.h"
 #include "common/share_graph.h"
 #include "check/executor_statistician.h"
@@ -38,10 +39,10 @@ std::string MockCompile() {
 }  // namespace
 namespace gert {
 namespace kernel {
-class TestCustomNodeKernel : public testing::Test {
+class TestCustomNodeKernel : public bg::BgTestAutoCreate3StageFrame {
  protected:
-  void SetUp() override {}
-  void TearDown() override {}
+  void SetUp() override { bg::BgTestAutoCreate3StageFrame::SetUp(); }
+  void TearDown() override { bg::BgTestAutoCreate3StageFrame::TearDown(); }
 };
 
 void *output_addr = nullptr;
@@ -145,6 +146,8 @@ REG_OP(StCustomOpWithShapeInfer)
   .OP_END_FACTORY_REG(StCustomOpWithShapeInfer)
 
 TEST_F(TestCustomNodeKernel, custom_op_kernel_execute_test) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = ShareGraph::BuildCustomOpGraph();
   graph->TopologicalSorting();
   CustomOpFactory::RegisterCustomOpCreator("CustomOp", []()->std::unique_ptr<BaseCustomOp> {
@@ -192,6 +195,8 @@ TEST_F(TestCustomNodeKernel, custom_op_kernel_execute_test) {
 }
 
 TEST_F(TestCustomNodeKernel, custom_op_shape_infer_op_execute_test) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   const char *const op_type = "StCustomOpWithShapeInfer";
   auto graph = ShareGraph::BuildCustomOpGraph();
   auto custom_op = graph->FindNode("custom_op");

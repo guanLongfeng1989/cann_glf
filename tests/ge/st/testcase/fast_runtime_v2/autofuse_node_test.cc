@@ -69,6 +69,8 @@ class AutofuseNodeST : public bg::BgTestAutoCreate3StageFrame  {
 };
 
 TEST_F(AutofuseNodeST, CheckAutofuseSoFromBuffer) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   auto graph = BuildAutofuseGraph();
   auto fused_graph_node = graph->FindNode("fused_graph");
   auto op_desc = fused_graph_node->GetOpDesc();
@@ -133,7 +135,9 @@ TEST_F(AutofuseNodeST, CheckAutofuseSoFromBuffer) {
 }
 
 TEST_F(AutofuseNodeST, CheckAutofuseSoNoBinFilePath) {
- auto graph = ShareGraph::AutoFuseNodeGraph();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
+  auto graph = ShareGraph::AutoFuseNodeGraph();
  (void)ge::AttrUtils::SetInt(graph, "_all_symbol_num", 8);
  auto fused_graph_node = graph->FindNode("fused_graph");
  auto op_desc = fused_graph_node->GetOpDesc();
@@ -168,6 +172,8 @@ TEST_F(AutofuseNodeST, CheckAutofuseSoNoBinFilePath) {
 }
 
 TEST_F(AutofuseNodeST, CheckAutofuseSoNoBinFileBuffer) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr)
+    ;
   gert::SpaceRegistryFaker::CreateDefaultSpaceRegistry(true);
   auto graph = BuildAutofuseGraph();
   auto fused_graph_node = graph->FindNode("fused_graph");

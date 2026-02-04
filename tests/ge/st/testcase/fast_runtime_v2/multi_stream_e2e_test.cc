@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -80,11 +80,11 @@ ge::graphStatus InferShapeStub(InferShapeContext *context) { return SUCCESS;}
 IMPL_OP(Conv2d).InferShape(InferShapeStub);
 IMPL_OP(Relu).InferShape(InferShapeStub);
 } // namespace
-class GraphExecutorMultiStreamSystemTest : public bg::BgTest {
+class GraphExecutorMultiStreamSystemTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     setenv("ENABLE_TILING_CACHE", "0", 1);
-    bg::BgTest::SetUp();
     rtSetDevice(0);
     std::string opp_path = "./";
     std::string opp_version = "version.info";
@@ -100,7 +100,6 @@ class GraphExecutorMultiStreamSystemTest : public bg::BgTest {
     system("rm -f ./version.info");
     unsetenv("ASCEND_OPP_PATH");
     unsetenv("ENABLE_TILING_CACHE");
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   }
 };
 
@@ -137,6 +136,7 @@ const std::string ReduceSumStubName = "ReduceSumStubBin";
      （3）通过日志校验add的输出内存生命周期：申请、流转、本地回收、借用回收、出生地回收
  */
 TEST_F(GraphExecutorMultiStreamSystemTest, Case01_TwoStream_AccessMemCrossStream_ok) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamTwoNodeGraph(stream_num, event_num);
@@ -259,9 +259,12 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case01_TwoStream_AccessMemCrossStream
      （4）relu的atomic clean task也下发在辅流
  */
 TEST_F(GraphExecutorMultiStreamSystemTest, Case02_TwoStream_ConsumersInAndCrossStream_ok) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamGraphConsumersInAndCrossStream(stream_num, event_num);
+  auto relu_node = graph->FindNode("relu");
+  AttrUtils::SetInt(relu_node->GetOpDesc(), "atomic_op_para_size", 256);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Cast", AiCoreTaskDefFaker(CastStubName))
@@ -376,6 +379,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case02_TwoStream_ConsumersInAndCrossS
 2. placedLoweringResult的src和dst流
  */
 TEST_F(GraphExecutorMultiStreamSystemTest, Case03_TwoStream_HostMemAccessCrossStream_ok) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamWithHostMemAccessCrossStream(stream_num, event_num);
@@ -486,6 +490,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case03_TwoStream_HostMemAccessCrossSt
      （2）assign输入内存来自用户输入，在主流上引用+1，在流1上跨流访问，最后在流0上
  */
 TEST_F(GraphExecutorMultiStreamSystemTest, Case04_TwoStream_AccessRefMemCrossStream_ok) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamGraphAccessRefMemCrossStream(stream_num, event_num);
@@ -604,6 +609,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case04_TwoStream_AccessRefMemCrossStr
      （1) assign输入内存来自用户输入，输出引用了refdata，也引用了输入，最终使用了输入的value holder
  */
 TEST_F(GraphExecutorMultiStreamSystemTest, Case05_TwoStream_RefMemAccessCrossStream_ok) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamGraphRefMemCrossStream(stream_num, event_num);
@@ -623,7 +629,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case05_TwoStream_RefMemAccessCrossStr
 
   // check the topo order is correct
   auto assign_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelV2");
   ASSERT_EQ(assign_launch_node.size(), 1U);
   EXPECT_EQ(FastNodeTopoChecker(assign_launch_node.at(0))
                 .StrictConnectFrom({{"SplitRtStreams",1},
@@ -633,13 +639,18 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case05_TwoStream_RefMemAccessCrossStr
                                     {"InnerData", 0},
                                     {"InnerData", 0},
                                     {"InnerData", 0},
+                                    {"InnerData", 0},
                                     {"CacheableTiling", 6},
                                     {"InnerData", 0},
                                     {"CacheableTiling", 11},
                                     {"CacheableTiling", 7},
-                                    {"AccessMemCrossStream", 0}, // input 0
-                                    {"AccessMemCrossStream", 0},  // input 1
-                                    {"AccessMemCrossStream", 0}, // output 0 ref input 0
+                                    {"InnerData", 0},
+                                    {"InnerData", 0},
+                                    {"InnerData", 0},
+                                    {"InnerData", 0},
+                                    {"AccessMemCrossStream", 0},
+                                    {"AccessMemCrossStream", 0},
+                                    {"AccessMemCrossStream", 0},
                                     {"SplitDataTensor", 0},
                                     {"SplitDataTensor", 0},
                                     {"InferShape", 0},
@@ -686,6 +697,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case05_TwoStream_RefMemAccessCrossStr
      （2）与前序节点存在event等待
  */
 TEST_F(GraphExecutorMultiStreamSystemTest, Case06_TwoStream_WithStaticSubGraph_ok) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamGraphDynamicAndStaticGraph(stream_num, event_num);
@@ -792,6 +804,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case06_TwoStream_WithStaticSubGraph_o
      （1) graph converter success
  */
 TEST_F(GraphExecutorMultiStreamSystemTest, Case07_TwoStream_WithFileConstant_ok) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamGraphFileConstantGraph(stream_num, event_num);
@@ -853,6 +866,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case07_TwoStream_WithFileConstant_ok)
      （1) 有从主流到辅流的同步事件
  */
 TEST_F(GraphExecutorMultiStreamSystemTest, Case07_TwoStream_WithFirstEventSync_ok) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamGraphWithFirstEventSyncGraph(stream_num, event_num);
@@ -935,6 +949,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case07_TwoStream_WithFirstEventSync_o
      （1) 有从主流到辅流的同步事件
  */
 TEST_F(GraphExecutorMultiStreamSystemTest, Case08_TwoStream_WithLastEventSync_ok) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamGraphWithLastEventSyncGraph(stream_num, event_num);
@@ -1029,6 +1044,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case08_TwoStream_WithLastEventSync_ok
      （1) 每个step执行结束后，l1 allocator的内存占用大小与初始大小一样
  */
 TEST_F(GraphExecutorMultiStreamSystemTest, Case09_TwoStream_ExternalAllocator_RecycleToL1_ok) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamTwoNodeGraph(stream_num, event_num);
@@ -1105,6 +1121,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case09_TwoStream_ExternalAllocator_Re
      （1) 执行器析构后输出Tensor能够正常访问和释放
  */
 TEST_F(GraphExecutorMultiStreamSystemTest, Case10_TwoStream_ExternalAllocator_InnerAllocOutMem_ok) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamTwoNodeGraph(stream_num, event_num);
@@ -1160,6 +1177,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, MultiStreamL2Allocator_Constructor_Co
 }
 
 TEST_F(GraphExecutorMultiStreamSystemTest, Case11_rtMalloc_Failed) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamTwoNodeGraph(stream_num, event_num);
