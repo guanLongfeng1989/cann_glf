@@ -33,6 +33,7 @@
 #include "common/model/external_allocator_manager.h"
 #include "graph/manager/active_memory_allocator.h"
 #include "graph_metadef/common/ge_common/util.h"
+#include "common/kernel_handles_manager/aicore_kernel_handles_manager.h"
 
 namespace gert {
 namespace kernel {
@@ -819,9 +820,39 @@ ge::graphStatus FreeFixedFeatureMemory(KernelContext *context) {
   (void)gert_tensor_data->Free();
   return ge::GRAPH_SUCCESS;
 }
-
 REGISTER_KERNEL(FreeFixedFeatureMemory)
     .RunFunc(FreeFixedFeatureMemory)
     .ConcurrentCriticalSectionKey(kKernelUseMemory);
+
+ge::graphStatus AllocAicoreKernelHandlesManagerMemory(KernelContext *context) {
+  (void)context;
+  return ge::GRAPH_SUCCESS;
+}
+ge::graphStatus CreateOutputForAllocAicoreKernelHandlesManagerMemory(const ge::FastNode *node, KernelContext *context) {
+  (void)node;
+  auto output = context->GetOutput(0UL);
+  GE_ASSERT_NOTNULL(output);
+  auto aicore_kernel_handles_manager = std::make_unique<ge::AicoreKernelHandlesManager>();
+  output->SetWithDefaultDeleter(aicore_kernel_handles_manager.release());
+  return ge::GRAPH_SUCCESS;
+}
+REGISTER_KERNEL(AllocAicoreKernelHandlesManagerMemory)
+    .RunFunc(AllocAicoreKernelHandlesManagerMemory)
+    .OutputsCreator(CreateOutputForAllocAicoreKernelHandlesManagerMemory)
+    .ConcurrentCriticalSectionKey(kKernelUseMemory);
+
+ge::graphStatus FreeAicoreHandlesManagerMemory(KernelContext *context) {
+  auto aicore_kernel_handles_manager = context->GetInputValue<ge::AicoreKernelHandlesManager *>(
+    static_cast<int32_t>(FreeAicoreHandlesManagerMemoryInputs::kAicoreKernelHandlesManager));
+  GE_ASSERT_NOTNULL(aicore_kernel_handles_manager);
+  KERNEL_TRACE("[MEM] Clear Kernel for aicore_kernel_handles_manager.");
+  GE_ASSERT_SUCCESS(aicore_kernel_handles_manager->ClearKernel());
+  return ge::GRAPH_SUCCESS;
+}
+REGISTER_KERNEL(FreeAicoreHandlesManagerMemory)
+.RunFunc(FreeAicoreHandlesManagerMemory)
+.ConcurrentCriticalSectionKey(kKernelUseMemory);
+
+
 }  // namespace kernel
 }  // namespace gert
