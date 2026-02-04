@@ -122,7 +122,7 @@ GeFakeLaunchArgs::GeFakeLaunchArgs(const rtFuncHandle funcHandle, const uint32_t
                                    const rtKernelLaunchCfg_t *cfg, void *hostArgs, uint32_t argsSize,
                                    rtPlaceHolderInfo_t *placeHolderArray, uint32_t placeHolderNum,
                                    std::unique_ptr<std::string> tag)
-    : blockDim_(blockDim), stream_(stm), arg_size_(argsSize), tag_name_(std::move(tag)) {
+    : args_(hostArgs), blockDim_(blockDim), stream_(stm), arg_size_(argsSize), tag_name_(std::move(tag)) {
   (void)cfg;
   (void)funcHandle;
   args_addr_ = hostArgs;
@@ -142,7 +142,7 @@ GeFakeLaunchArgs::GeFakeLaunchArgs(const rtFuncHandle funcHandle, const uint32_t
 GeFakeLaunchArgs::GeFakeLaunchArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks,
     aclrtStream stream, aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
     aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum, std::unique_ptr<std::string> tag)
-    : blockDim_(numBlocks), stream_(stream), arg_size_(argsSize), tag_name_(std::move(tag)) {
+    : args_(hostArgs), blockDim_(numBlocks), stream_(stream), arg_size_(argsSize), tag_name_(std::move(tag)) {
   (void)cfg;
   (void)funcHandle;
   args_addr_ = hostArgs;
@@ -153,7 +153,7 @@ GeFakeLaunchArgs::GeFakeLaunchArgs(aclrtFuncHandle funcHandle, uint32_t numBlock
 GeFakeLaunchArgs::GeFakeLaunchArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks,
     const void *argsData, size_t argsSize, aclrtLaunchKernelCfg *cfg,
     aclrtStream stream, std::unique_ptr<std::string> tag)
-    : blockDim_(numBlocks), stream_(stream), arg_size_(argsSize), tag_name_(std::move(tag)) {
+    : args_(const_cast<void*>(argsData)), blockDim_(numBlocks), stream_(stream), arg_size_(argsSize), tag_name_(std::move(tag)) {
   (void)cfg;
   (void)funcHandle;
   args_addr_ = const_cast<void*>(argsData);
