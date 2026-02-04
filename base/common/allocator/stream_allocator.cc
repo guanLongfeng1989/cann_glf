@@ -10,6 +10,7 @@
 
 #include "framework/runtime/stream_allocator.h"
 
+#include "acl/acl_rt.h"
 #include "common/checker.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/ge_inner_error_codes.h"
@@ -28,7 +29,11 @@ StreamAllocator::StreamAllocator(int32_t priority, uint32_t flags)
 
 StreamAllocator::~StreamAllocator() {
   const auto streams = Streams();
-  for (size_t i = 1U; i < streams->GetSize(); ++i) {
+  if (streams == nullptr) {
+    return;
+  }
+  for (size_t i = 0U; i < streams->GetSize(); ++i) {
+    (void)aclrtSynchronizeStream(streams->MutableData()[i]);
     (void)rtStreamDestroy(streams->MutableData()[i]);
   }
   (void)streams->SetSize(0U);
@@ -49,5 +54,15 @@ TypedContinuousVector<rtStream_t> *StreamAllocator::AcquireStreams(const size_t 
 
 TypedContinuousVector<rtStream_t> *StreamAllocator::Streams() const {
   return reinterpret_cast<TypedContinuousVector<rtStream_t> *>(streams_holder_.get());
+}
+
+void StreamAllocator::SynchronizeAll() const {
+  const auto streams = Streams();
+  if (streams == nullptr) {
+    return;
+  }
+  for (size_t i = 0U; i < streams->GetSize(); ++i) {
+    (void)aclrtSynchronizeStream(streams->MutableData()[i]);
+  }
 }
 }  // namespace gert
