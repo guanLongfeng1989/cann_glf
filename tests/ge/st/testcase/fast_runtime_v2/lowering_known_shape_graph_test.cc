@@ -45,10 +45,10 @@
 
 using namespace ge;
 namespace gert {
-class KnownShapeGraphUnitTest : public bg::BgTest {
+class KnownShapeGraphUnitTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
 };

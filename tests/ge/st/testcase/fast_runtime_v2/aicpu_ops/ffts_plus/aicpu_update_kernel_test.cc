@@ -32,7 +32,7 @@ struct AicpuTaskStruct {
 }__attribute__((packed));
 } // namespace
 
-class AicpuFFTSUpdateKernelST : public testing::Test {
+class AicpuFFTSUpdateKernelST : public bg::BgTestAutoCreate3StageFrame {
  public:
   KernelRegistry &registry = KernelRegistry::GetInstance();
 };

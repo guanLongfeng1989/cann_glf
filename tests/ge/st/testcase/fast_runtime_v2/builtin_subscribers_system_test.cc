@@ -165,10 +165,16 @@ ge::graphStatus TilingAddSuccess(TilingContext *tiling_context) {
 }
 
 void TestFallibleTiling(bool rollback) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+  
   auto graph = BuildFallibleTilingNodeComputeGraph();
   auto ge_root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(ge_root_model).FakeWithoutHandleAiCore("Add", false, true).Build();
-  ASSERT_NE(graph, nullptr);
+  EXPECT_NE(graph, nullptr);
+  if (graph == nullptr) {
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+    return;
+  }
 
   GertRuntimeStub stub;
   // todo 当前没有Op的打桩方法，暂时强改注册中心里面的Tiling函数了
@@ -184,9 +190,19 @@ void TestFallibleTiling(bool rollback) {
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
-  ASSERT_NE(exe_graph, nullptr);
+  EXPECT_NE(exe_graph, nullptr);
+  if (exe_graph == nullptr) {
+    op_impl->tiling = tiling_fun;
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+    return;
+  }
   auto model_executor = ModelV2Executor::Create(exe_graph, ge_root_model);
-  ASSERT_NE(model_executor, nullptr);
+  EXPECT_NE(model_executor, nullptr);
+  if (model_executor == nullptr) {
+    op_impl->tiling = tiling_fun;
+    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+    return;
+  }
   auto ess = StartExecutorStatistician(model_executor);
   std::hash<std::string> hs;
   auto check_func = [&](uint32_t moduleId, uint32_t type, void *data, uint32_t len) -> int32_t {
@@ -230,11 +246,11 @@ void TestFallibleTiling(bool rollback) {
   ess->PrintExecutionSummary();
   if (rollback) {
     EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "AicpuLaunchTfKernel"), 1);
-    EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithFlag"), 0);
+    EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelV2"), 0);
 
   } else {
     EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "AicpuLaunchTfKernel"), 0);
-    EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelWithFlag"), 1);
+    EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelV2"), 1);
   }
   Shape expect_out_shape{1, 2, 3, 4};
   EXPECT_EQ(outputs.GetTensorList()[0]->GetShape().GetStorageShape(), expect_out_shape);
@@ -244,9 +260,12 @@ void TestFallibleTiling(bool rollback) {
   auto registry = const_cast<std::unordered_map<std::string, optiling::OpTilingFuncInfo> *>(
       &optiling::OpTilingFuncRegistry::RegisteredOpFuncInfo());
   registry->erase("Add");
+  
   ge::diagnoseSwitch::DisableProfiling();
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   rtStreamDestroy(stream);
+  
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
 }
 
 void RunIfGraphWithDataDump(TensorHolder &pred_tensor, bool expect_branch) {
@@ -337,8 +356,9 @@ class ThirdAicpuLaunchStub : public ge::RuntimeStub {
   }
 };
 }  // namespace
-class BuiltinSubscribersST : public bg::BgTest {
+class BuiltinSubscribersST : public bg::BgTestAutoCreate3StageFrame {
   void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
   }
  public:
   void BuildExecutorInner(std::unique_ptr<ModelV2Executor> &model_executor, const LoweringOption &option) {
@@ -552,12 +572,13 @@ class BuiltinSubscribersST : public bg::BgTest {
   memory::SingleStreamL2Allocator single_stream_l2_allocator_{&caching_mem_allocator_};
 
  protected:
-  void TearDown() {
+  void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
     ge::diagnoseSwitch::MutableProfiling().SetEnableFlag(0);
     ge::diagnoseSwitch::MutableDumper().SetEnableFlag(0);
     GlobalDumper::GetInstance()->ClearInnerExceptionDumpers();
     GlobalProfilingWrapper::GetInstance()->Free();
-    ge::DumpManager::GetInstance().RemoveDumpProperties(ge::kInferSessionId); // need clear otherwise cannot emplace
+    ge::DumpManager::GetInstance().RemoveDumpProperties(ge::kInferSessionId);
   }
 };
 

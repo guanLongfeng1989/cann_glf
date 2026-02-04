@@ -21,7 +21,7 @@
 
 using namespace ge;
 namespace gert {
-class DsaNodeConverterST : public bg::BgTestAutoCreateFrame {};
+class DsaNodeConverterST : public bg::BgTestAutoCreate3StageFrame {};
   TEST_F(DsaNodeConverterST, ConvertDsaNodeST) {
   Create3StageFrames();
   auto graph = ShareGraph::BuildDsaRandomNormalGraph();

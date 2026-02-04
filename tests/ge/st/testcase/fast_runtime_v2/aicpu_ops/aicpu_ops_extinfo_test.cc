@@ -48,10 +48,10 @@
 
 using namespace ge;
 namespace gert {
-class AicpuExtInfoSt : public bg::BgTest {
+class AicpuExtInfoSt : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
 };
