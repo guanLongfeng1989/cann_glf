@@ -23,6 +23,7 @@
 #include "exe_graph/runtime/tiling_context.h"
 #include "common/hyper_status.h"
 #include "runtime/rt_model.h"
+#include "runtime/rts/rts_kernel.h"
 #include "aicore/launch_kernel/rt_kernel_launch_args_ex.h"
 #include "exe_graph/runtime/gert_tensor_data.h"
 #include "graph/debug/ge_attr_define.h"
@@ -48,6 +49,7 @@
 
 namespace gert {
 namespace {
+constexpr const size_t max_launch_cfg_num = 4UL;
 struct ProcArgs {
   std::vector<bg::ValueHolderPtr> tiling_ret;
   std::vector<bg::ValueHolderPtr> launch_arg;
@@ -66,6 +68,8 @@ constexpr char const *kMemSetAttrKey = "tbe_op_atomic_dtypes";
 constexpr char const *kAtomicCoreTypeKey = "_atomic_cube_vector_core_type";
 constexpr char const *kTbeOpAtomicInt64Values = "tbe_op_atomic_int64_values";
 constexpr char const *kTbeOpAtomicFloatValues = "tbe_op_atomic_float_values";
+constexpr char const *kRawKernelNameKey = "_kernelname";
+constexpr char const *kRawAtomicKernelNameKey = "_atomic_kernelname";
 constexpr size_t const AtomicTaskdefMinNum = 2;
 
 ge::ComputeGraphPtr GetOriginGraphFromUbNode(const ge::NodePtr &node) {
@@ -266,12 +270,44 @@ std::vector<bg::ValueHolderPtr> SetOutputShape(const ge::NodePtr &node,
   return ref_output_shapes;
 }
 
-ge::Status GetQosInfo(bg::ValueHolderPtr &qos) {
-  rtTaskCfgInfo_t qos_info = {};
-  qos_info.qos = 0;
-  qos_info.partId = 0;
+ge::Status GetQosInfo(bg::ValueHolderPtr &qos, size_t actual_cfg_num) {
+  aclrtLaunchKernelCfg qos_info = {};
+  qos_info.numAttrs = actual_cfg_num;
   qos = bg::ValueHolder::CreateConst(&qos_info, sizeof(qos_info));
   return ge::SUCCESS;
+}
+
+bool IsVectorTask(const ge::NodePtr &node) {
+  std::string core_type;
+  (void)ge::AttrUtils::GetStr(node->GetOpDesc(), ge::ATTR_NAME_CUBE_VECTOR_CORE_TYPE, core_type);
+  if (core_type == kCoreTypeAIV) {
+    return true;
+  }
+  return false;
+}
+
+size_t GetLaunchKernelV2Attr(bg::ValueHolderPtr &cfg_attrs, const domi::TaskDef *task_def, const ge::NodePtr &node) {
+  aclrtLaunchKernelAttr attrs[max_launch_cfg_num];
+  size_t actual_cfg_num = 0UL;
+  attrs[actual_cfg_num].id = ACL_RT_LAUNCH_KERNEL_ATTR_SCHEM_MODE;
+  attrs[actual_cfg_num].value.schemMode = 0U;
+  actual_cfg_num++;
+  attrs[actual_cfg_num].id = ACL_RT_LAUNCH_KERNEL_ATTR_DYN_UBUF_SIZE;
+  attrs[actual_cfg_num].value.dynUBufSize = 0U;
+  actual_cfg_num++;
+  attrs[actual_cfg_num].id = ACL_RT_LAUNCH_KERNEL_ATTR_ENGINE_TYPE;
+  attrs[actual_cfg_num].value.engineType = IsVectorTask(node) ? ACL_RT_ENGINE_TYPE_AIV : ACL_RT_ENGINE_TYPE_AIC;
+  actual_cfg_num++;
+  attrs[actual_cfg_num].id = ACL_RT_LAUNCH_KERNEL_ATTR_BLOCKDIM_OFFSET;
+  if (static_cast<ge::ModelTaskType>(task_def->type()) == ge::ModelTaskType::MODEL_TASK_ALL_KERNEL ||
+      static_cast<ge::ModelTaskType>(task_def->type()) == ge::ModelTaskType::MODEL_TASK_VECTOR_ALL_KERNEL) {
+    attrs[actual_cfg_num].value.blockDimOffset = task_def->kernel_with_handle().block_dim_offset();
+  } else {
+    attrs[actual_cfg_num].value.blockDimOffset = task_def->kernel().block_dim_offset();
+  }
+  actual_cfg_num++;
+  cfg_attrs = bg::ValueHolder::CreateConst(&attrs, sizeof(attrs));
+  return actual_cfg_num;
 }
 
 std::vector<bg::ValueHolderPtr> InferAiCoreStorageShape(const ge::NodePtr &node,
@@ -489,6 +525,7 @@ ge::NodePtr BuildAtomicNode(const ge::NodePtr &origin_node, const bg::AtomicLowe
 
 static bg::ValueHolderPtr LaunchAtomic(const ge::NodePtr &node, const LowerInput &lower_input,
                                 const LoweringGlobalData::NodeCompileResult *compile_result,
+                                bg::ValueHolderPtr &aicore_kernel_handles_manager_holder,
                                 const bg::AtomicLoweringArg &atomic_lowering_arg) {
   if (compile_result == nullptr || compile_result->task_defs.size() < AtomicTaskdefMinNum) {
     return nullptr;
@@ -509,10 +546,12 @@ static bg::ValueHolderPtr LaunchAtomic(const ge::NodePtr &node, const LowerInput
     GELOGD("Atomic task definition not found, stopping atomic lowering process.");
     return nullptr;
   }
-
+  // withHandle flag
+  uint32_t with_handle_flag = 0U;
   std::vector<bg::ValueHolderPtr> rt_arg;
   if (static_cast<ge::ModelTaskType>(task_def->type()) == ge::ModelTaskType::MODEL_TASK_ALL_KERNEL) {
     GELOGD("Node %s executed AllocRtArg with all kernels.", node->GetName().c_str());
+    with_handle_flag = 1U;
     rt_arg = bg::AllocRtArg(node, task_def->kernel_with_handle(), bg::kMaxAtomicCleanTilingSize);
   } else {
     GELOGD("Node %s: AllocRtArg with single kernel.", node->GetNamePtr());
@@ -544,58 +583,58 @@ static bg::ValueHolderPtr LaunchAtomic(const ge::NodePtr &node, const LowerInput
   gert::GertTensorData *tensor_data = nullptr;
   auto shapebuffer_addr = bg::ValueHolder::CreateConst(&tensor_data, sizeof(gert::GertTensorData *));
 
-  // 3. sink bin
-  auto atomic_bin = SinkAtomicBin(node, compile_result);
-  FE_ASSERT_NOTNULL(atomic_bin);
+  // 3. register info
+  auto atomic_aicore_register_info = ConstructAicoreRegisterInfo(node, true);
+  FE_ASSERT_NOTNULL(atomic_aicore_register_info);
 
-  // 4. get qos info
+  // get qos attrs
+  bg::ValueHolderPtr cfg_attrs = nullptr;
+  size_t actual_cfg_num = GetLaunchKernelV2Attr(cfg_attrs, task_def, atomic_node);
+
+  // get qos info
   bg::ValueHolderPtr qos = nullptr;
-  if (GetQosInfo(qos) != ge::SUCCESS) {
+  if (GetQosInfo(qos, actual_cfg_num) != ge::SUCCESS) {
     return nullptr;
   }
 
+  // Kernel name
+  std::string kernel_name_str;
+  if (!ge::AttrUtils::GetStr(node->GetOpDesc(), node->GetName() + kRawAtomicKernelNameKey, kRawAtomicKernelNameKey, kernel_name_str)) {
+    GELOGD("Kernel name is empty for node: %s, unable to retrieve.", node->GetName().c_str());
+  }
+  auto kernel_name_holder = bg::ValueHolder::CreateConst(kernel_name_str.c_str(), kernel_name_str.size() + 1, true);
+
+  
+  auto with_handle_flag_holder = bg::ValueHolder::CreateConst(&with_handle_flag, sizeof(with_handle_flag), false);
+  
   // 5. launch
   std::vector<int64_t> workspace_indexes;
   ge::AttrUtils::GetListInt(atomic_op_desc, "WorkspaceIndexes", workspace_indexes);
   DfxExeArg dfx_exe_arg = GetOpDfxExeArg(atomic_node);
   auto dfx_holder = bg::ValueHolder::CreateConst(&dfx_exe_arg, sizeof(dfx_exe_arg));
-  bg::ValueHolderPtr launch_arg = nullptr;
-  if (static_cast<ge::ModelTaskType>(task_def->type()) == ge::ModelTaskType::MODEL_TASK_ALL_KERNEL) {
-    launch_arg = bg::AtomicLaunchKernelWithHandle(
-      {lower_input.global_data->GetStream(),
-      atomic_bin,
-      atomic_tiling_ret[TilingContext::kOutputBlockDim],
-      atomic_tiling_ret[TilingContext::kOutputScheduleMode],
-      atomic_tiling_ret[TilingContext::kOutputLocalMemorySize],
-      atomic_workspaces_addr,
-      shapebuffer_addr,
-      qos,
-      {},
-      {},
-      atomic_node,
-      lower_input.global_data,
-      dfx_holder,
-      atomic_tiling_ret[static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg)]},
-      atomic_tiling_ret[TilingContext::kOutputTilingKey],
+  auto launch_arg = bg::AtomicLaunchKernelV2(
+      {
+        lower_input.global_data->GetStream(),
+        atomic_aicore_register_info,
+        atomic_tiling_ret[TilingContext::kOutputBlockDim],
+        atomic_tiling_ret[TilingContext::kOutputScheduleMode],
+        atomic_tiling_ret[TilingContext::kOutputLocalMemorySize],
+        atomic_workspaces_addr,
+        shapebuffer_addr,
+        cfg_attrs,
+        qos,
+        {},
+        {},
+        atomic_node,
+        lower_input.global_data,
+        dfx_holder,
+        atomic_tiling_ret[static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg)],
+        atomic_tiling_ret[TilingContext::kOutputTilingKey],
+        kernel_name_holder,
+        with_handle_flag_holder,
+      },
+      aicore_kernel_handles_manager_holder,
       CreateVectorHolder(workspace_indexes), output_clean_addrs, atomic_lowering_arg.workspaces_addrs);
-  } else {
-    launch_arg = bg::AtomicLaunchKernelWithFlag(
-      {lower_input.global_data->GetStream(),
-       atomic_bin,
-       atomic_tiling_ret[TilingContext::kOutputBlockDim],
-       atomic_tiling_ret[TilingContext::kOutputScheduleMode],
-       atomic_tiling_ret[TilingContext::kOutputLocalMemorySize],
-       atomic_workspaces_addr,
-       shapebuffer_addr,
-       qos,
-       {},
-       {},
-       atomic_node,
-       lower_input.global_data,
-       dfx_holder,
-       atomic_tiling_ret[static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg)]},
-      CreateVectorHolder(workspace_indexes), output_clean_addrs, atomic_lowering_arg.workspaces_addrs);
-  }
   // 6. free memory, add dependency
   auto free_holder = bg::FreeWorkspaceMem(kOnDeviceHbm, atomic_workspaces_addr);
   bg::ValueHolder::AddDependency(launch_arg, free_holder);
@@ -605,6 +644,7 @@ static bg::ValueHolderPtr LaunchAtomic(const ge::NodePtr &node, const LowerInput
 
 static bg::ValueHolderPtr LaunchStaticAtomic(const ge::NodePtr &node, const LowerInput &lower_input,
                                       const LoweringGlobalData::NodeCompileResult *compile_result,
+                                      bg::ValueHolderPtr &aicore_kernel_handles_manager_holder,
                                       const bg::AtomicLoweringArg &atomic_lowering_arg) {
   if (compile_result == nullptr || compile_result->task_defs.size() < AtomicTaskdefMinNum) {
     return nullptr;
@@ -627,8 +667,8 @@ static bg::ValueHolderPtr LaunchStaticAtomic(const ge::NodePtr &node, const Lowe
   }
   auto rt_arg = bg::AllocRtArg(node, task_def->kernel(), bg::kMaxAtomicCleanTilingSize);
   CHECK_HOLDERS_ALL_OK_RET(rt_arg, static_cast<size_t>(AllocLaunchArgOutputs::kNum), return nullptr);
-  // 1. sink bin and get block dim
-  auto atomic_bin = SinkAtomicBin(node, compile_result);
+  // 1. register info
+  auto atomic_aicore_register_info = ConstructAicoreRegisterInfo(node, true);
   auto block_dim_value = task_def->kernel().block_dim();
   auto block_dim = bg::ValueHolder::CreateConst(&block_dim_value, sizeof(block_dim_value));
   auto schedule_mode_value = task_def->kernel().schedule_mode();
@@ -644,49 +684,78 @@ static bg::ValueHolderPtr LaunchStaticAtomic(const ge::NodePtr &node, const Lowe
   gert::GertTensorData *tensor_data = nullptr;
   auto shapebuffer_addr = bg::ValueHolder::CreateConst(&tensor_data, sizeof(gert::GertTensorData *));
 
-  // 3. get qos info
+  // get qos attrs
+  bg::ValueHolderPtr cfg_attrs = nullptr;
+  size_t actual_cfg_num = GetLaunchKernelV2Attr(cfg_attrs, task_def, atomic_node);
+
+  // get qos info
   bg::ValueHolderPtr qos = nullptr;
-  if (GetQosInfo(qos) != ge::SUCCESS) {
+  if (GetQosInfo(qos, actual_cfg_num) != ge::SUCCESS) {
     return nullptr;
   }
 
+  // tiling key
+  uint64_t value = 0UL;
+  auto tiling_key_holder = bg::ValueHolder::CreateConst(&value, sizeof(uint64_t *), false);
+
+  // Kernel name
+  std::string kernel_name_str;
+  if (!ge::AttrUtils::GetStr(node->GetOpDesc(), node->GetName() + kRawAtomicKernelNameKey, kRawAtomicKernelNameKey, kernel_name_str)) {
+    GELOGD("Kernel name is empty for node: %s, unable to retrieve.", node->GetName().c_str());
+  }
+  auto kernel_name_holder = bg::ValueHolder::CreateConst(kernel_name_str.c_str(), kernel_name_str.size() + 1, true);
+
+  // withHandle flag
+  uint32_t with_handle_flag = 0U;
+  auto with_handle_flag_holder = bg::ValueHolder::CreateConst(&with_handle_flag, sizeof(with_handle_flag), false);
+  
   // 4. launch
   std::vector<int64_t> workspace_indexes;
   ge::AttrUtils::GetListInt(atomic_node->GetOpDesc(), "WorkspaceIndexes", workspace_indexes);
   const bg::ValueHolderPtr &stream = lower_input.global_data->GetStream();
   DfxExeArg dfx_exe_arg = GetOpDfxExeArg(atomic_node);
   auto dfx_holder = bg::ValueHolder::CreateConst(&dfx_exe_arg, sizeof(dfx_exe_arg));
-  // todo 看着没有Tiling, 暂时先传rt_arg
-  auto launch_arg = bg::AtomicLaunchKernelWithFlag({stream,
-                                                    atomic_bin,
-                                                    block_dim,
-                                                    schedule_mode,
-                                                    local_mem_size,
-                                                    workspaces_addr,
-                                                    shapebuffer_addr,
-                                                    qos,
-                                                    {},
-                                                    {},
-                                                    atomic_node,
-                                                    lower_input.global_data,
-                                                    dfx_holder,
-                                                    rt_arg[static_cast<size_t>(AllocLaunchArgOutputs::kRtArg)]},
-                                                   CreateVectorHolder(workspace_indexes), output_clean_addrs,
-                                                   atomic_lowering_arg.workspaces_addrs);
+  auto launch_arg = bg::AtomicLaunchKernelV2(
+    {
+      stream,
+      atomic_aicore_register_info,
+      block_dim,
+      schedule_mode,
+      local_mem_size,
+      workspaces_addr,
+      shapebuffer_addr,
+      cfg_attrs,
+      qos,
+      {},
+      {},
+      atomic_node,
+      lower_input.global_data,
+      dfx_holder,
+      rt_arg[static_cast<size_t>(AllocLaunchArgOutputs::kRtArg)],
+      tiling_key_holder,
+      kernel_name_holder,
+      with_handle_flag_holder,
+    },
+    aicore_kernel_handles_manager_holder,
+    CreateVectorHolder(workspace_indexes), output_clean_addrs, atomic_lowering_arg.workspaces_addrs);
   return launch_arg;
 }
 
 bg::ValueHolderPtr LaunchAtomicByType(const ge::NodePtr &node, const LowerInput &lower_input,
-    const LoweringGlobalData::NodeCompileResult *compile_result, const bg::AtomicLoweringArg &atomic_lowering_arg) {
+                                      const LoweringGlobalData::NodeCompileResult *compile_result, 
+                                      bg::ValueHolderPtr &aicore_kernel_handles_manager_holder,
+                                      const bg::AtomicLoweringArg &atomic_lowering_arg) {
   bg::ValueHolderPtr atomic_launch_holder = nullptr;
   std::shared_ptr<optiling::utils::OpRunInfo> tiling_info = nullptr;
   tiling_info = node->GetOpDesc()->TryGetExtAttr(ge::ATTR_NAME_OP_RUN_INFO, tiling_info);
   if (!ge::AttrUtils::HasAttr(node->GetOpDesc(), optiling::ATOMIC_COMPILE_INFO_JSON) && tiling_info != nullptr) {
     GELOGD("Node %s has no ATOMIC_COMPILE_INFO_JSON.", node->GetName().c_str());
-    atomic_launch_holder = LaunchStaticAtomic(node, lower_input, compile_result, atomic_lowering_arg);
+    atomic_launch_holder = LaunchStaticAtomic(node, lower_input, compile_result, 
+                                              aicore_kernel_handles_manager_holder, atomic_lowering_arg);
   } else {
     GELOGD("Node %s has an ATOMIC_COMPILE_INFO_JSON.", node->GetNamePtr());
-    atomic_launch_holder = LaunchAtomic(node, lower_input, compile_result, atomic_lowering_arg);
+    atomic_launch_holder = LaunchAtomic(node, lower_input, compile_result, 
+                                        aicore_kernel_handles_manager_holder, atomic_lowering_arg);
   }
   return atomic_launch_holder;
 }
@@ -728,7 +797,8 @@ static std::vector<bg::DevMemValueHolderPtr> RollbackAiCpuProc(const ge::NodePtr
 
 static std::vector<bg::DevMemValueHolderPtr> AicoreProcWithHandle(const ge::NodePtr &node, const LowerInput &lower_input,
                                                            std::vector<bg::ValueHolderPtr> &output_shapes,
-                                                           ProcArgs &proc_arg) {
+                                                           ProcArgs &proc_arg,
+                                                           bg::ValueHolderPtr &aicore_kernel_handles_manager_holder) {
   auto compile_result = lower_input.global_data->FindCompiledResult(node);
   const domi::TaskDef *task_def = GetTaskDef(node, compile_result, TaskDefType::kAICore);
   if (task_def == nullptr) {
@@ -744,31 +814,48 @@ static std::vector<bg::DevMemValueHolderPtr> AicoreProcWithHandle(const ge::Node
 
   // 4. memset or atomic clean
   bg::ValueHolderPtr atomic_launch_holder = LaunchAtomicByType(node, lower_input, compile_result,
+                                                               aicore_kernel_handles_manager_holder,
                                                                {proc_arg.tiling_ret[TilingContext::kOutputWorkspace],
                                                                 workspaces_addr, output_sizes, output_addrs});
-  // 5. sink bin
-  auto node_bin = SinkBinForAicore(node, compile_result);
+  // 5. register info
+  auto aicore_register_info = ConstructAicoreRegisterInfo(node, false);
 
-  // 6. get qos info
+  // get qos info attrs
+  bg::ValueHolderPtr cfg_attrs = nullptr;
+  size_t actual_cfg_num = GetLaunchKernelV2Attr(cfg_attrs, task_def, node);
+
+  // get qos info
   bg::ValueHolderPtr qos = nullptr;
-  if (GetQosInfo(qos) != ge::SUCCESS) {
+  if (GetQosInfo(qos, actual_cfg_num) != ge::SUCCESS) {
     return {};
   }
+
+  // Kernel name
+  std::string kernel_name_str;
+  if (!ge::AttrUtils::GetStr(node->GetOpDesc(), node->GetName() + kRawKernelNameKey, kRawKernelNameKey, kernel_name_str)) {
+    GELOGD("Kernel name is empty for node: %s, unable to retrieve.", node->GetName().c_str());
+  }
+  auto kernel_name_holder = bg::ValueHolder::CreateConst(kernel_name_str.c_str(), kernel_name_str.size() + 1, true);
+
+  // withHandle flag
+  uint32_t with_handle_flag = 1U;
+  auto with_handle_flag_holder = bg::ValueHolder::CreateConst(&with_handle_flag, sizeof(with_handle_flag), false);
 
   // 7. launch
   auto node_info = task_def->kernel_with_handle().node_info() + "/";
   auto node_info_holder = bg::ValueHolder::CreateConst(node_info.c_str(), node_info.size() + 1, true);
   DfxExeArg dfx_exe_arg = GetOpDfxExeArg(node);
   auto dfx_holder = bg::ValueHolder::CreateConst(&dfx_exe_arg, sizeof(dfx_exe_arg));
-  auto launch_arg_ref = bg::LaunchKernelWithHandle(
+  auto launch_arg_ref = bg::LaunchKernelV2(
       {
           lower_input.global_data->GetStream(),
-          node_bin,
+          aicore_register_info,
           proc_arg.tiling_ret[TilingContext::kOutputBlockDim],
           proc_arg.tiling_ret[TilingContext::kOutputScheduleMode],
           proc_arg.tiling_ret[TilingContext::kOutputLocalMemorySize],
           workspaces_addr,
           shapebuffer_addr,
+          cfg_attrs,
           qos,
           lower_input.input_shapes,
           output_shapes,
@@ -776,8 +863,12 @@ static std::vector<bg::DevMemValueHolderPtr> AicoreProcWithHandle(const ge::Node
           lower_input.global_data,
           dfx_holder,
           proc_arg.tiling_ret[static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg)],
+          proc_arg.tiling_ret[TilingContext::kOutputTilingKey],
+          kernel_name_holder,
+          with_handle_flag_holder,
       },
-      proc_arg.tiling_ret[TilingContext::kOutputTilingKey], node_info_holder, lower_input.input_addrs, output_addrs);
+      aicore_kernel_handles_manager_holder,
+      lower_input.input_addrs, output_addrs);
   FE_ASSERT_NOTNULL(launch_arg_ref);
   proc_arg.ordered_holders.emplace_back(launch_arg_ref);
 
@@ -803,7 +894,8 @@ static std::vector<bg::DevMemValueHolderPtr> AicoreProcWithHandle(const ge::Node
 
 static std::vector<bg::DevMemValueHolderPtr> LoweringWithHandleProc(const ge::NodePtr &node, const LowerInput &lower_input,
                                                              ProcArgs &proc_arg,
-                                                             std::vector<bg::ValueHolderPtr> &output_shapes) {
+                                                             std::vector<bg::ValueHolderPtr> &output_shapes,
+                                                             bg::ValueHolderPtr &aicore_kernel_handles_manager_holder) {
   // 2. tiling
   std::vector<bg::DevMemValueHolderPtr> output_addrs;
   auto platform_info_vec = bg::AppendCoreTypeToPlatform(node, lower_input.global_data);
@@ -821,7 +913,7 @@ static std::vector<bg::DevMemValueHolderPtr> LoweringWithHandleProc(const ge::No
                                      {platform_info, *(lower_input.global_data),
                                       proc_arg.launch_arg[static_cast<size_t>(AllocLaunchArgOutputs::kRtArg)]});
     CHECK_HOLDERS_ALL_OK_RET(proc_arg.tiling_ret, static_cast<size_t>(kernel::TilingExOutputIndex::kNum), return {});
-    output_addrs = AicoreProcWithHandle(node, lower_input, output_shapes, proc_arg);
+    output_addrs = AicoreProcWithHandle(node, lower_input, output_shapes, proc_arg, aicore_kernel_handles_manager_holder);
   } else {
     GELOGD("Lowering with rollback of aicpu.");
     proc_arg.tiling_ret = bg::FallibleTiling(node, lower_input.input_shapes, output_shapes,
@@ -831,8 +923,8 @@ static std::vector<bg::DevMemValueHolderPtr> LoweringWithHandleProc(const ge::No
                              static_cast<size_t>(kernel::FallibleTilingExOutputIndex::kFallibleOutputNum), return {});
     output_addrs = bg::If<bg::DevMemValueHolder>(
         proc_arg.tiling_ret[static_cast<size_t>(kernel::FallibleTilingExOutputIndex::kTilingStatus)],
-        [&node, &lower_input, &output_shapes, &proc_arg]() -> std::vector<bg::ValueHolderPtr> {
-          auto result = AicoreProcWithHandle(node, lower_input, output_shapes, proc_arg);
+        [&node, &lower_input, &output_shapes, &proc_arg, &aicore_kernel_handles_manager_holder]() -> std::vector<bg::ValueHolderPtr> {
+          auto result = AicoreProcWithHandle(node, lower_input, output_shapes, proc_arg, aicore_kernel_handles_manager_holder);
           std::vector<bg::ValueHolderPtr> ret(result.begin(), result.end());
           return ret;
         },
@@ -855,7 +947,8 @@ static std::vector<bg::DevMemValueHolderPtr> LoweringWithHandleProc(const ge::No
   return output_addrs;
 }
 
-static LowerResult LoweringAiCoreNodeWithHandle(const ge::NodePtr &node, const LowerInput &lower_input) {
+static LowerResult LoweringAiCoreNodeWithHandle(const ge::NodePtr &node, const LowerInput &lower_input,
+                                                bg::ValueHolderPtr &aicore_kernel_handles_manager_holder) {
   GELOGD("Lowering node[%s] with handle begin.", node->GetNamePtr());
   auto compile_result = lower_input.global_data->FindCompiledResult(node);
   // 0. alloc rt arg
@@ -870,7 +963,7 @@ static LowerResult LoweringAiCoreNodeWithHandle(const ge::NodePtr &node, const L
   auto output_shapes = InferAiCoreStorageShape(node, lower_input.input_shapes, *(lower_input.global_data));
   if (!NeedCheckEmptyOutput(node)) {
     std::vector<bg::DevMemValueHolderPtr> output_addrs =
-        LoweringWithHandleProc(node, lower_input, proc_arg, output_shapes);
+        LoweringWithHandleProc(node, lower_input, proc_arg, output_shapes, aicore_kernel_handles_manager_holder);
     if (output_addrs.empty()) {
       if (node == nullptr || node->GetOpDesc() == nullptr || node->GetOpDesc()->GetOutputsSize() != 0) {
         return {HyperStatus::ErrorStatus(static_cast<const char*>("Lowering with handle failed")), {}, {}, {}};
@@ -894,8 +987,8 @@ static LowerResult LoweringAiCoreNodeWithHandle(const ge::NodePtr &node, const L
         std::vector<bg::ValueHolderPtr> ret(result.begin(), result.end());
         return ret;
       },
-      [&node, &lower_input, &proc_arg, &output_shapes]() -> std::vector<bg::ValueHolderPtr> {
-        auto result = LoweringWithHandleProc(node, lower_input, proc_arg, output_shapes);
+      [&node, &lower_input, &proc_arg, &output_shapes, &aicore_kernel_handles_manager_holder]() -> std::vector<bg::ValueHolderPtr> {
+        auto result = LoweringWithHandleProc(node, lower_input, proc_arg, output_shapes, aicore_kernel_handles_manager_holder);
         std::vector<bg::ValueHolderPtr> ret(result.begin(), result.end());
         return ret;
       },
@@ -908,8 +1001,10 @@ static LowerResult LoweringAiCoreNodeWithHandle(const ge::NodePtr &node, const L
 
 static std::vector<bg::DevMemValueHolderPtr> AicoreProcWithFlag(const ge::NodePtr &node, const LowerInput &lower_input,
                                                          std::vector<bg::ValueHolderPtr> &output_shapes,
-                                                         ProcArgs &proc_arg) {
+                                                         ProcArgs &proc_arg,
+                                                         bg::ValueHolderPtr &aicore_kernel_handles_manager_holder) {
   auto compile_result = lower_input.global_data->FindCompiledResult(node);
+  const domi::TaskDef *task_def = GetTaskDef(node, compile_result, TaskDefType::kAICore);
   // 3. alloc memory
   bg::DevMemValueHolderPtr workspaces_addr = bg::AllocAiCoreWorkspaceMem(node,
       kOnDeviceHbm, proc_arg.tiling_ret[TilingContext::kOutputWorkspace], *(lower_input.global_data));
@@ -920,25 +1015,62 @@ static std::vector<bg::DevMemValueHolderPtr> AicoreProcWithFlag(const ge::NodePt
 
   // 4. memset or atomic clean
   bg::ValueHolderPtr atomic_launch_holder = LaunchAtomicByType(node, lower_input, compile_result,
+                                                               aicore_kernel_handles_manager_holder,
                                                                {proc_arg.tiling_ret[TilingContext::kOutputWorkspace],
                                                                 workspaces_addr, output_sizes, output_addrs});
-  // 5. sink bin
-  auto bin = SinkBinForAicore(node, compile_result);
+  // 5. register info
+  auto aicore_register_info = ConstructAicoreRegisterInfo(node, false);
 
-  // 6. get qos info
+  // get qos info attrs
+  bg::ValueHolderPtr cfg_attrs = nullptr;
+  size_t actual_cfg_num = GetLaunchKernelV2Attr(cfg_attrs, task_def, node);
+
+  // get qos info
   bg::ValueHolderPtr qos = nullptr;
-  if (GetQosInfo(qos) != ge::SUCCESS) {
+  if (GetQosInfo(qos, actual_cfg_num) != ge::SUCCESS) {
     return {};
   }
   DfxExeArg dfx_exe_arg = GetOpDfxExeArg(node);
   auto dfx_holder = bg::ValueHolder::CreateConst(&dfx_exe_arg, sizeof(dfx_exe_arg));
+
+  // tiling key
+  uint64_t value = 0UL;
+  auto tiling_key_holder = bg::ValueHolder::CreateConst(&value, sizeof(uint64_t *), false);
+
+  // Kernel name
+  std::string kernel_name_str;
+  if (!ge::AttrUtils::GetStr(node->GetOpDesc(), node->GetName() + kRawKernelNameKey, kRawKernelNameKey, kernel_name_str)) {
+    GELOGD("Kernel name is empty for node: %s, unable to retrieve.", node->GetName().c_str());
+  }
+  auto kernel_name_holder = bg::ValueHolder::CreateConst(kernel_name_str.c_str(), kernel_name_str.size() + 1, true);
+
+  // withHandle flag
+  uint32_t with_handle_flag = 0U;
+  auto with_handle_flag_holder = bg::ValueHolder::CreateConst(&with_handle_flag, sizeof(with_handle_flag), false);
+
   // 7. launch
-  auto launch_holder = bg::LaunchKernelWithFlag(
-      {lower_input.global_data->GetStream(), bin, proc_arg.tiling_ret[TilingContext::kOutputBlockDim],
-       proc_arg.tiling_ret[TilingContext::kOutputScheduleMode],
-       proc_arg.tiling_ret[TilingContext::kOutputLocalMemorySize], workspaces_addr, shapebuffer_addr, qos,
-       lower_input.input_shapes, output_shapes, node, lower_input.global_data, dfx_holder,
-       proc_arg.tiling_ret[static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg)]},
+  auto launch_holder = bg::LaunchKernelV2(
+      {
+        lower_input.global_data->GetStream(),
+        aicore_register_info,
+        proc_arg.tiling_ret[TilingContext::kOutputBlockDim],
+        proc_arg.tiling_ret[TilingContext::kOutputScheduleMode],
+        proc_arg.tiling_ret[TilingContext::kOutputLocalMemorySize],
+        workspaces_addr,
+        shapebuffer_addr,
+        cfg_attrs,
+        qos,
+        lower_input.input_shapes,
+        output_shapes,
+        node,
+        lower_input.global_data,
+        dfx_holder,
+        proc_arg.tiling_ret[static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg)],
+        tiling_key_holder,
+        kernel_name_holder,
+        with_handle_flag_holder,
+      },
+      aicore_kernel_handles_manager_holder,
       lower_input.input_addrs, output_addrs);
   FE_ASSERT_NOTNULL(launch_holder);
   proc_arg.ordered_holders.emplace_back(launch_holder);
@@ -996,7 +1128,8 @@ static std::vector<bg::ValueHolderPtr> WithFlagTilingProc(const ge::NodePtr &nod
 
 static std::vector<bg::DevMemValueHolderPtr> LoweringWithFlagProc(const ge::NodePtr &node, const LowerInput &lower_input,
                                                            ProcArgs &proc_arg,
-                                                           std::vector<bg::ValueHolderPtr> &output_shapes) {
+                                                           std::vector<bg::ValueHolderPtr> &output_shapes,
+                                                           bg::ValueHolderPtr &aicore_kernel_handles_manager_holder) {
   // 2. tiling
   std::vector<bg::DevMemValueHolderPtr> output_addrs;
   auto platform_info_vec = bg::AppendCoreTypeToPlatform(node, lower_input.global_data);
@@ -1011,7 +1144,7 @@ static std::vector<bg::DevMemValueHolderPtr> LoweringWithFlagProc(const ge::Node
   }
   if (!NodeSupportRollback(node)) {
     proc_arg.tiling_ret = WithFlagTilingProc(node, lower_input, output_shapes, platform_info, proc_arg);
-    output_addrs = AicoreProcWithFlag(node, lower_input, output_shapes, proc_arg);
+    output_addrs = AicoreProcWithFlag(node, lower_input, output_shapes, proc_arg, aicore_kernel_handles_manager_holder);
   } else {
     GELOGD("Lowering with rollback of aicpu.");
     proc_arg.tiling_ret = bg::FallibleTiling(node, lower_input.input_shapes, output_shapes,
@@ -1021,8 +1154,8 @@ static std::vector<bg::DevMemValueHolderPtr> LoweringWithFlagProc(const ge::Node
                              static_cast<size_t>(kernel::FallibleTilingExOutputIndex::kFallibleOutputNum), return {});
     output_addrs = bg::If<bg::DevMemValueHolder>(
         proc_arg.tiling_ret[static_cast<size_t>(kernel::FallibleTilingExOutputIndex::kTilingStatus)],
-        [&node, &lower_input, &output_shapes, &proc_arg]() -> std::vector<bg::ValueHolderPtr> {
-          auto result = AicoreProcWithFlag(node, lower_input, output_shapes, proc_arg);
+        [&node, &lower_input, &output_shapes, &proc_arg, &aicore_kernel_handles_manager_holder]() -> std::vector<bg::ValueHolderPtr> {
+          auto result = AicoreProcWithFlag(node, lower_input, output_shapes, proc_arg, aicore_kernel_handles_manager_holder);
           std::vector<bg::ValueHolderPtr> ret(result.begin(), result.end());
           return ret;
         },
@@ -1048,7 +1181,8 @@ static std::vector<bg::DevMemValueHolderPtr> LoweringWithFlagProc(const ge::Node
   return output_addrs;
 }
 
-static LowerResult LoweringAiCoreNodeWithFlag(const ge::NodePtr &node, const LowerInput &lower_input) {
+static LowerResult LoweringAiCoreNodeWithFlag(const ge::NodePtr &node, const LowerInput &lower_input,
+                                              bg::ValueHolderPtr &aicore_kernel_handles_manager_holder) {
   GELOGD("Lowering node[%s] with flag begin.", node->GetNamePtr());
   auto compile_result = lower_input.global_data->FindCompiledResult(node);
   // 0. alloc rt arg
@@ -1063,7 +1197,7 @@ static LowerResult LoweringAiCoreNodeWithFlag(const ge::NodePtr &node, const Low
   auto output_shapes = InferAiCoreStorageShape(node, lower_input.input_shapes, *(lower_input.global_data));
   if (!NeedCheckEmptyOutput(node)) {
     std::vector<bg::DevMemValueHolderPtr> output_addrs =
-        LoweringWithFlagProc(node, lower_input, proc_arg, output_shapes);
+        LoweringWithFlagProc(node, lower_input, proc_arg, output_shapes, aicore_kernel_handles_manager_holder);
     if (output_addrs.empty()) {
       if (node == nullptr || node->GetOpDesc() == nullptr || node->GetOpDesc()->GetOutputsSize() != 0) {
         return {HyperStatus::ErrorStatus(static_cast<const char*>("Lowering with flag failed")), {}, {}, {}};
@@ -1086,8 +1220,8 @@ static LowerResult LoweringAiCoreNodeWithFlag(const ge::NodePtr &node, const Low
         std::vector<bg::ValueHolderPtr> ret(result.begin(), result.end());
         return ret;
       },
-      [&node, &lower_input, &proc_arg, &output_shapes]() -> std::vector<bg::ValueHolderPtr> {
-        auto result = LoweringWithFlagProc(node, lower_input, proc_arg, output_shapes);
+      [&node, &lower_input, &proc_arg, &output_shapes, &aicore_kernel_handles_manager_holder]() -> std::vector<bg::ValueHolderPtr> {
+        auto result = LoweringWithFlagProc(node, lower_input, proc_arg, output_shapes, aicore_kernel_handles_manager_holder);
         std::vector<bg::ValueHolderPtr> ret(result.begin(), result.end());
         return ret;
       },
@@ -1098,7 +1232,9 @@ static LowerResult LoweringAiCoreNodeWithFlag(const ge::NodePtr &node, const Low
   return {HyperStatus::Success(), {if_outputs[0]}, output_shapes, if_outputs};
 }
 
-LowerResult LoweringStaticAicoreNode(const ge::NodePtr &node, const LowerInput &lower_input) {
+LowerResult LoweringStaticAicoreNode(const ge::NodePtr &node, const LowerInput &lower_input,
+                                     bg::ValueHolderPtr &aicore_kernel_handles_manager_holder) {
+  GELOGD("Lowering node[%s] with static aicore begin.", node->GetNamePtr());
   auto compile_result = lower_input.global_data->FindCompiledResult(node);
   // 0. alloc rt arg
   const domi::TaskDef *task_def = GetTaskDef(node, compile_result, TaskDefType::kAICore);
@@ -1115,7 +1251,7 @@ LowerResult LoweringStaticAicoreNode(const ge::NodePtr &node, const LowerInput &
                                             lower_input.input_addrs, *(lower_input.global_data));
 
   // 2. init bin and block_dim
-  auto bin = SinkBinForAicore(node, compile_result);
+  auto aicore_register_info = ConstructAicoreRegisterInfo(node, false);
 
   // 3. get workspace
   gert::GertTensorData *tensor_data = nullptr;
@@ -1132,26 +1268,69 @@ LowerResult LoweringStaticAicoreNode(const ge::NodePtr &node, const LowerInput &
   // 4. memset or atomic clean
   bg::ValueHolderPtr atomic_launch_holder = nullptr;
   if (op_desc->HasAttr(optiling::ATOMIC_COMPILE_INFO_JSON)) {
+    GELOGD("Node %s has an ATOMIC_COMPILE_INFO_JSON.", op_desc->GetName().c_str());
     atomic_launch_holder = LaunchAtomic(node, lower_input, compile_result,
+                                        aicore_kernel_handles_manager_holder,
                                         {workspaces_size, workspaces_addr, output_sizes, output_addrs});
   } else {
     GELOGD("Node %s has no ATOMIC_COMPILE_INFO_JSON.", op_desc->GetName().c_str());
     atomic_launch_holder = LaunchStaticAtomic(node, lower_input, compile_result,
-                                              {workspaces_size, workspaces_addr, output_sizes, output_addrs});
+                                              aicore_kernel_handles_manager_holder,
+                                              {workspaces_size, workspaces_addr, 
+                                                output_sizes, output_addrs});
   }
 
-  // 5. get qos info
+  // get qos info attrs
+  bg::ValueHolderPtr cfg_attrs = nullptr;
+  size_t actual_cfg_num = GetLaunchKernelV2Attr(cfg_attrs, task_def, node);
+
+  // get qos info
   bg::ValueHolderPtr qos = nullptr;
-  if (GetQosInfo(qos) != ge::SUCCESS) {
+  if (GetQosInfo(qos, actual_cfg_num) != ge::SUCCESS) {
     return {HyperStatus::ErrorStatus(static_cast<const char *>("Get qos info failed.")), {}, {}, {}};
   }
   DfxExeArg dfx_exe_arg = GetOpDfxExeArg(node);
   auto dfx_holder = bg::ValueHolder::CreateConst(&dfx_exe_arg, sizeof(dfx_exe_arg));
+
+  // tiling key
+  uint64_t value = 0UL;
+  auto tiling_key_holder = bg::ValueHolder::CreateConst(&value, sizeof(uint64_t *), false);
+
+  // Kernel name
+  std::string kernel_name_str;
+  if (!ge::AttrUtils::GetStr(node->GetOpDesc(), node->GetName() + kRawKernelNameKey, kRawKernelNameKey, kernel_name_str)) {
+    GELOGD("Kernel name is empty for node: %s, unable to retrieve.", node->GetName().c_str());
+  }
+  auto kernel_name_holder = bg::ValueHolder::CreateConst(kernel_name_str.c_str(), kernel_name_str.size() + 1, true);
+
+  // withHandle flag
+  uint32_t with_handle_flag = 0U;
+  auto with_handle_flag_holder = bg::ValueHolder::CreateConst(&with_handle_flag, sizeof(with_handle_flag), false);
+
   // 6. launch
-  auto launch_holder = bg::LaunchKernelWithFlag({lower_input.global_data->GetStream(), bin, run_cfg.block_dim,
-       run_cfg.schedule_mode, run_cfg.local_mem_size, workspaces_addr, shapebuffer_addr, qos, lower_input.input_shapes,
-       output_shapes, node, lower_input.global_data, dfx_holder, run_cfg.tiling_input_launch_arg},
-       lower_input.input_addrs, output_addrs);
+  auto launch_holder = bg::LaunchKernelV2(
+    {
+      lower_input.global_data->GetStream(),
+      aicore_register_info,
+      run_cfg.block_dim,
+      run_cfg.schedule_mode,
+      run_cfg.local_mem_size,
+      workspaces_addr,
+      shapebuffer_addr,
+      cfg_attrs,
+      qos,
+      lower_input.input_shapes,
+      output_shapes,
+      node,
+      lower_input.global_data,
+      dfx_holder,
+      run_cfg.tiling_input_launch_arg,
+      tiling_key_holder,
+      kernel_name_holder,
+      with_handle_flag_holder,
+    },
+    aicore_kernel_handles_manager_holder,
+    lower_input.input_addrs, output_addrs);
   std::vector<bg::ValueHolderPtr> order_holders = {launch_holder};
   // 7. free memory, add dependency
   auto free_holder = bg::FreeWorkspaceMem(kOnDeviceHbm, workspaces_addr);
@@ -1197,16 +1376,16 @@ LowerResult LoweringAiCoreNode(const ge::NodePtr &node, const LowerInput &lower_
   std::shared_ptr<optiling::utils::OpRunInfo> tiling_info = nullptr;
   tiling_info = op_desc->TryGetExtAttr(ge::ATTR_NAME_OP_RUN_INFO, tiling_info);
   LowerResult lower_ret;
+  auto aicore_kernel_handles_manager_holder = bg::AllocAicoreHandlesManagerMemory();
   // todo max_size用在申请args内存
   if (static_cast<ge::ModelTaskType>(task_def->type()) == ge::ModelTaskType::MODEL_TASK_ALL_KERNEL ||
       static_cast<ge::ModelTaskType>(task_def->type()) == ge::ModelTaskType::MODEL_TASK_VECTOR_ALL_KERNEL) {
-    lower_ret = LoweringAiCoreNodeWithHandle(node, lower_input);
+    lower_ret = LoweringAiCoreNodeWithHandle(node, lower_input, aicore_kernel_handles_manager_holder);
   } else {
     if (bg::IsUnkownShape(op_desc) || tiling_info != nullptr) {
-      lower_ret = LoweringAiCoreNodeWithFlag(node, lower_input);
+      lower_ret = LoweringAiCoreNodeWithFlag(node, lower_input, aicore_kernel_handles_manager_holder);
     } else {
-      GELOGD("Lowering node[%s] with static aicore begin.", node->GetNamePtr());
-      lower_ret = LoweringStaticAicoreNode(node, lower_input);
+      lower_ret = LoweringStaticAicoreNode(node, lower_input, aicore_kernel_handles_manager_holder);
     }
   }
   if (!lower_ret.result.IsSuccess()) {
