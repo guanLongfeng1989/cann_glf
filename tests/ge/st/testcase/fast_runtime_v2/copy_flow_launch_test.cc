@@ -138,10 +138,10 @@ size_t GetArgsSizeNew(const NodePtr node, size_t l1_addr_num, size_t host_input_
   return host_input_data_offset + merged_copy_size;
 }
 }
-class GraphExecutorWithCopyFlowLaunchKernelUnitTest : public bg::BgTest {
+class GraphExecutorWithCopyFlowLaunchKernelUnitTest : public bg::BgTestAutoCreateFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreateFrame::SetUp();
     rtSetDevice(0);
   }
 };
@@ -154,13 +154,17 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
   graph->TopologicalSorting();
 
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle().AtomicStubNum(DynamicAtomicStubName))
+                           .FakeTbeBin({{"Add", true}})
+                           .BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model)
-                         .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
+                         .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle().AtomicStubNum(DynamicAtomicStubName))
                          .Build();
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -173,7 +177,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   ASSERT_NE(model_executor, nullptr);
 
   auto kernel_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+  ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "AtomicLaunchKernelV2");
+  ASSERT_FALSE(kernel_launch_node.empty());
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
   auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
@@ -193,7 +198,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
 
   EXPECT_EQ(add_launch_args->GetStream(), stream);
@@ -232,13 +237,17 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
   graph->TopologicalSorting();
 
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle().AtomicStubNum(DynamicAtomicStubName))
+                           .FakeTbeBin({{"Add", true}})
+                           .BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model)
-                         .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
+                         .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle().AtomicStubNum(DynamicAtomicStubName))
                          .Build();
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -265,7 +274,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
 
   EXPECT_EQ(add_launch_args->GetStream(), stream);
@@ -303,14 +312,18 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
   graph->TopologicalSorting();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle().AtomicStubNum(DynamicAtomicStubName))
+                           .FakeTbeBin({{"Add", true}})
+                           .BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model)
-                         .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
+                         .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle().AtomicStubNum(DynamicAtomicStubName))
                          .Build();
 
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -336,7 +349,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 184);
@@ -356,8 +369,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle())
+                           .FakeTbeBin({"Add"})
+                           .BuildGeRootModel();
+  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle()).Build();
 
   std::vector<FakeArgsInfo> args_info{
       {::domi::ArgsInfo_ArgsType_INPUT, ::domi::ArgsInfo_ArgsFormat_DIRECT_ADDR, 0, 1},
@@ -370,6 +386,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -397,7 +414,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 0);
@@ -411,8 +428,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle())
+                           .FakeTbeBin({"Add"})
+                           .BuildGeRootModel();
+  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle()).Build();
 
   std::vector<FakeArgsInfo> args_info{
       {::domi::ArgsInfo_ArgsType_INPUT, ::domi::ArgsInfo_ArgsFormat_DIRECT_ADDR, 0, 1},
@@ -426,6 +446,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -453,7 +474,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 0);
@@ -470,8 +491,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   (void)ge::AttrUtils::SetListListInt(add_node->GetOpDesc(), kDynamicInputsIndexes, dyn_in_vv);
   (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), kAttrDynamicParamMode, kFoldedWithDesc);
   graph->TopologicalSorting();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle())
+                           .FakeTbeBin({"Add"})
+                           .BuildGeRootModel();
+  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle()).Build();
 
   std::vector<FakeArgsInfo> args_info{
       {::domi::ArgsInfo_ArgsType_INPUT, ::domi::ArgsInfo_ArgsFormat_DIRECT_ADDR, 0, 1},
@@ -484,6 +508,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -511,7 +536,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 1);
@@ -526,8 +551,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle())
+                           .FakeTbeBin({"Add"})
+                           .BuildGeRootModel();
+  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle()).Build();
 
   std::vector<FakeArgsInfo> args_info{
       {::domi::ArgsInfo_ArgsType_INPUT, ::domi::ArgsInfo_ArgsFormat_DIRECT_ADDR, 0, 1},
@@ -540,6 +568,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -567,7 +596,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 0);
@@ -583,8 +612,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   (void)ge::AttrUtils::SetListListInt(add_node->GetOpDesc(), kDynamicInputsIndexes, dyn_in_vv);
   (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), kAttrDynamicParamMode, kFoldedWithDesc);
   graph->TopologicalSorting();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle())
+                           .FakeTbeBin({"Add"})
+                           .BuildGeRootModel();
+  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle()).Build();
 
   std::vector<FakeArgsInfo> args_info{
       {::domi::ArgsInfo_ArgsType_INPUT, ::domi::ArgsInfo_ArgsFormat_DIRECT_ADDR, 0, 1},
@@ -597,6 +629,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -624,7 +657,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 4);
@@ -654,8 +687,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, CopyFlowLaunch_SingleNodeA
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle())
+                           .FakeTbeBin({"Add"})
+                           .BuildGeRootModel();
+  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle()).Build();
   std::vector<std::vector<int64_t>> dyn_in_vv = {{0, 1, 2}};
   (void)ge::AttrUtils::SetListListInt(add_node->GetOpDesc(), kDynamicInputsIndexes, dyn_in_vv);
   (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), kAttrDynamicParamMode, kFoldedWithDesc);
@@ -671,6 +707,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, CopyFlowLaunch_SingleNodeA
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -698,7 +735,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, CopyFlowLaunch_SingleNodeA
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 5);
@@ -725,8 +762,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle())
+                           .FakeTbeBin({"Add"})
+                           .BuildGeRootModel();
+  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle()).Build();
   std::vector<std::vector<int64_t>> dyn_in_vv = {{2}, {3}};
   (void)ge::AttrUtils::SetListListInt(add_node->GetOpDesc(), kDynamicInputsIndexes, dyn_in_vv);
   (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), kAttrDynamicParamMode, kFoldedWithDesc);
@@ -741,6 +781,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -768,7 +809,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 5);
@@ -793,8 +834,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle())
+                           .FakeTbeBin({"Add"})
+                           .BuildGeRootModel();
+  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle()).Build();
   std::vector<std::vector<int64_t>> dyn_in_vv = {{0,1}, {3}};
   (void)ge::AttrUtils::SetListListInt(add_node->GetOpDesc(), kDynamicInputsIndexes, dyn_in_vv);
   (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), kAttrDynamicParamMode, kFoldedWithDesc);
@@ -809,6 +853,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -836,7 +881,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 5);
@@ -861,8 +906,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_OutOfOrde
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle())
+                           .FakeTbeBin({"Add"})
+                           .BuildGeRootModel();
+  auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle()).Build();
   std::vector<std::vector<int64_t>> dyn_in_vv = {{0,1}, {3}};
   (void)ge::AttrUtils::SetListListInt(add_node->GetOpDesc(), kDynamicInputsIndexes, dyn_in_vv);
   std::vector<std::vector<int64_t>> dyn_out_vv = {{0}};
@@ -879,6 +927,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_OutOfOrde
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -906,7 +955,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_OutOfOrde
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 5);
@@ -930,7 +979,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_OutOfOrde
   ASSERT_EQ(model_executor->Execute({i3.value}, inputs.data(), inputs.size(),
                                     reinterpret_cast<Tensor **>(outputs.GetAddrList()), outputs.size()),
             ge::GRAPH_SUCCESS);
-  add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 5);
   EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, GetArgsSizeNew(add_node, 4, 3));
@@ -954,11 +1003,14 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto graph = ShareGraph::AddWith4InputsAicoreGraph();
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle().AtomicStubNum(DynamicAtomicStubName))
+                           .FakeTbeBin({{"Add", true}})
+                           .BuildGeRootModel();
 
   auto origin_global_data =
       GlobalDataFaker(root_model)
-          .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
+          .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle().AtomicStubNum(DynamicAtomicStubName))
           .Build();
 
   std::vector<FakeArgsInfo> add_node_args_info{
@@ -973,6 +1025,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -1000,7 +1053,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 200);
@@ -1023,15 +1076,21 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   AttrUtils::SetInt(relu_node->GetOpDesc(), "globalworkspace_size", 32U);
   graph->TopologicalSorting();
 
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  auto root_model = GeModelBuilder(graph)
+                           .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle().AtomicStubNum(DynamicAtomicStubName))
+                           .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName))
+                           .FakeTbeBin({{"Add", true}})
+                           .FakeTbeBin({"Relu"})
+                           .BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model)
-      .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
-      .AddTaskDef("Relu", AiCoreTaskDefFaker("ReluStubBin"))
+      .AddTaskDef("Add", AiCoreTaskDefFaker().WithHandle().AtomicStubNum(DynamicAtomicStubName))
+      .AddTaskDef("Relu", AiCoreTaskDefFaker(ReluStubName))
       .Build();
   ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
   ASSERT_NE(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->GetOpImpl("Shape"), nullptr);
   model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
   auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  bg::ValueHolder::PopGraphFrame();
   auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -1044,7 +1103,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   ASSERT_NE(model_executor, nullptr);
 
   auto kernel_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+  ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "AtomicLaunchKernelV2");
+  ASSERT_FALSE(kernel_launch_node.empty());
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
   auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
@@ -1066,7 +1126,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Add_12345");
   ASSERT_NE(add_launch_args, nullptr);
 
   EXPECT_EQ(add_launch_args->GetStream(), stream);
@@ -1098,7 +1158,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   ASSERT_EQ(args_host_buffer[add_launch_args->GetArgsEx()->tilingAddrOffset / 8 + 2U], nullptr);*/
 
 
-  auto relu_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_relu_12345");
+  auto relu_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_Relu_12345");
   ASSERT_NE(relu_launch_args, nullptr);
   /*
    * before align:
