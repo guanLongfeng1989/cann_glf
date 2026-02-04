@@ -1879,6 +1879,7 @@ ge::graphStatus ModelV2Executor::UnLoad() {
 
 TopologicalResourceGuard::~TopologicalResourceGuard() {}
 ModelV2Executor::ModelV2Executor() {}
+ModelV2Executor::~ModelV2Executor() {}
 
 std::unique_ptr<ModelV2Executor> LoadExecutorFromModelData(const ge::ModelData &model_data,
                                                            ge::graphStatus &error_code) {
