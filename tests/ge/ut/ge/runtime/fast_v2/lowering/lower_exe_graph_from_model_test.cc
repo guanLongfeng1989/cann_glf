@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -127,10 +127,11 @@ TEST_F(LowerExeGraphFromModelUT, LowerFromGeModel) {
   auto de_init_graph = ge::FastNodeUtils::GetSubgraphFromNode(
       ge::ExecuteGraphUtils::FindFirstNodeMatchType(exe_graph.get(), "DeInit"), 0);
 
-  std::map<std::string, size_t> expect_init_graph_nodes{{"AllocLaunchArg", 7},
+  std::map<std::string, size_t> expect_init_graph_nodes{{"AllocAicoreKernelHandlesManagerMemory", 7},
+                                                        {"AllocLaunchArg", 7},
                                                         {"AssignWeightMemory", 3},
                                                         {"BuildTensor", 2},
-                                                        {"Const", 227},
+                                                        {"Const", 226},
                                                         {"ConstData", 3},
                                                         {"Data", 4},
                                                         {"CreateL1Allocator", 1},
@@ -142,7 +143,6 @@ TEST_F(LowerExeGraphFromModelUT, LowerFromGeModel) {
                                                         {"GetSpaceRegistry", 5},
                                                         {"InnerNetOutput", 1},
                                                         {"SelectL1Allocator", 1},
-                                                        {"SinkNodeBinWithoutHandle", 7},
                                                         {"SplitRtStreams", 1},
                                                         {"SplitConstTensor", 5},
                                                         {"AppendCoreTypeToPlatform", 1},
@@ -164,8 +164,8 @@ TEST_F(LowerExeGraphFromModelUT, LowerFromGeModel) {
                                                         {"FreeBatchHbm", 7},
                                                         {"FreeMemory", 17},
                                                         {"InferShape", 9},
-                                                        {"InnerData", 151},
-                                                        {"LaunchKernelWithFlag", 7},
+                                                        {"InnerData", 178},
+                                                        {"LaunchKernelV2", 7},
                                                         {"CopyFlowLaunch", 3},
                                                         {"OutputData", 1},
                                                         {"SplitRtStreams", 1},
@@ -179,7 +179,8 @@ TEST_F(LowerExeGraphFromModelUT, LowerFromGeModel) {
   EXPECT_EQ(GetNodeTypesToNum(main_graph), expect_main_graph_nodes)
             << PrintNodesDetail("Check main graph failed: ", GetNodeTypesToNum(main_graph), expect_main_graph_nodes);
 
-  std::map<std::string, size_t> expect_de_init_graph_nodes{};
+  std::map<std::string, size_t> expect_de_init_graph_nodes{{"FreeAicoreHandlesManagerMemory", 7}, 
+                                                           {"InnerData", 7}};
   EXPECT_EQ(GetNodeTypesToNum(de_init_graph), expect_de_init_graph_nodes)
             << PrintNodesDetail("Check de-init graph failed: ", GetNodeTypesToNum(de_init_graph), expect_de_init_graph_nodes);
 
@@ -224,7 +225,8 @@ TEST_F(LowerExeGraphFromModelUT, LowerStaticGeModel) {
   auto de_init_graph = ge::FastNodeUtils::GetSubgraphFromNode(
       ge::ExecuteGraphUtils::FindFirstNodeMatchType(exe_graph.get(), "DeInit"), 0);
 
-  std::map<std::string, size_t> expect_init_graph_nodes{{"AllocLaunchArg", 1},
+  std::map<std::string, size_t> expect_init_graph_nodes{{"AllocAicoreKernelHandlesManagerMemory", 1},
+                                                        {"AllocLaunchArg", 1},
                                                         {"CalcTensorSizeFromStorage", 2},
                                                         {"Const", 32},
                                                         {"ConstData", 3},
@@ -236,7 +238,6 @@ TEST_F(LowerExeGraphFromModelUT, LowerStaticGeModel) {
                                                         {"CreateL2Allocators", 1},
                                                         {"InnerNetOutput", 1},
                                                         {"SelectL1Allocator", 2},
-                                                        {"SinkNodeBinWithoutHandle", 1},
                                                         {"SplitRtStreams", 1},
                                                         {"NoOp", 1},
                                                         {"CreateHostL2Allocator", 1}};
@@ -255,9 +256,9 @@ TEST_F(LowerExeGraphFromModelUT, LowerStaticGeModel) {
                                                         {"FreeBatchHbm", 1},
                                                         {"FreeMemory", 4},
                                                         {"FreeTensorMemory", 1},
-                                                        {"InnerData", 28}, // LoweringStaticAicoreNode, args直连增加了InnerData
+                                                        {"InnerData", 32}, // LoweringStaticAicoreNode, args直连增加了InnerData
                                                         {"SplitRtStreams", 1},
-                                                        {"LaunchKernelWithFlag", 1},
+                                                        {"LaunchKernelV2", 1},
                                                         {"CopyFlowLaunch", 1},
                                                         {"SplitDataTensor", 2},
                                                         {"SelectL1Allocator", 2},
@@ -270,7 +271,8 @@ TEST_F(LowerExeGraphFromModelUT, LowerStaticGeModel) {
   EXPECT_EQ(GetNodeTypesToNum(main_graph), expect_main_graph_nodes)
             << PrintNodesDetail("Check main graph failed: ", GetNodeTypesToNum(main_graph), expect_main_graph_nodes);
 
-  std::map<std::string, size_t> expect_de_init_graph_nodes{};
+  std::map<std::string, size_t> expect_de_init_graph_nodes{{"FreeAicoreHandlesManagerMemory", 1},
+                                                           {"InnerData", 1}};
   EXPECT_EQ(GetNodeTypesToNum(de_init_graph), expect_de_init_graph_nodes)
             << PrintNodesDetail("Check de-init graph failed: ", GetNodeTypesToNum(de_init_graph), expect_de_init_graph_nodes);
 

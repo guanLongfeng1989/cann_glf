@@ -165,6 +165,9 @@ ge::graphStatus TilingAddSuccess(TilingContext *tiling_context) {
 }
 
 void TestFallibleTiling(bool rollback) {
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+  bg::ValueHolder::PushGraphFrame();
+  
   auto graph = BuildFallibleTilingNodeComputeGraph();
   auto ge_root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(ge_root_model).FakeWithoutHandleAiCore("Add", false, true).Build();
@@ -244,6 +247,9 @@ void TestFallibleTiling(bool rollback) {
   auto registry = const_cast<std::unordered_map<std::string, optiling::OpTilingFuncInfo> *>(
       &optiling::OpTilingFuncRegistry::RegisteredOpFuncInfo());
   registry->erase("Add");
+  
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+}
   ge::diagnoseSwitch::DisableProfiling();
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   rtStreamDestroy(stream);
