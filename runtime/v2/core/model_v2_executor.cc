@@ -28,6 +28,7 @@
 #include "subscriber/profiler/cann_profiler_v2.h"
 #include "framework/runtime/model_rt_var_manager.h"
 #include "graph/manager/session_id_manager.h"
+#include "base/common/kernel_handles_manager/aicore_kernel_handles_manager.h"
 #include "acl/acl_rt.h"
 
 namespace gert {
@@ -202,6 +203,7 @@ ge::graphStatus ModelV2Executor::UnLoad() {
     return ge::PARAM_INVALID;
   }
   if (default_stream_ != nullptr) {
+    GE_CHK_RT_RET(aclrtSynchronizeStream(default_stream_));
     (void)aclrtDestroyStream(default_stream_);
     default_stream_ = nullptr;
   }
@@ -217,6 +219,10 @@ ge::graphStatus ModelV2Executor::UnLoad() {
   GE_ASSERT_SUCCESS(ret, "Failed to execute de-init graph");
   ret = graphs_[kDeInitExeGraph].UnLoad();
   GE_ASSERT_SUCCESS(ret, "Failed to unload de-init graph");
+  if (aicore_manager_) {
+    GE_ASSERT_SUCCESS(aicore_manager_->ClearKernel());
+    aicore_manager_.reset();
+  }
   state_ = ExecutorState::kInit;
 
   // todo:OpImplRegistryHolderManager::GetInstance().UpdateOpImplRegistries();
