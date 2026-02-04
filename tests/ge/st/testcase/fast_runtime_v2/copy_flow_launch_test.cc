@@ -144,6 +144,18 @@ class GraphExecutorWithCopyFlowLaunchKernelUnitTest : public bg::BgTest {
     bg::BgTest::SetUp();
     rtSetDevice(0);
   }
+  void CreateGraphFrames() {
+    bg::ValueHolder::PushGraphFrame();
+    auto init_node = bg::ValueHolder::CreateVoid<bg::ValueHolder>("Init", {});
+    bg::ValueHolder::PushGraphFrame(init_node, "Init");
+    bg::ValueHolder::PopGraphFrame();
+    auto de_init_node = bg::ValueHolder::CreateVoid<bg::ValueHolder>("DeInit", {});
+    bg::ValueHolder::PushGraphFrame(de_init_node, "DeInit");
+    bg::ValueHolder::PopGraphFrame();
+    auto main_node = bg::ValueHolder::CreateVoid<bg::ValueHolder>(
+        GetExecuteGraphTypeStr(ExecuteGraphType::kMain), {});
+    bg::ValueHolder::PushGraphFrame(main_node, "Main");
+  }
 };
 const std::string DynamicAtomicStubName = "DynamicAtomicBin";
 
@@ -155,6 +167,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   graph->TopologicalSorting();
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto global_data = GlobalDataFaker(root_model)
                          .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
                          .Build();
@@ -173,7 +186,8 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   ASSERT_NE(model_executor, nullptr);
 
   auto kernel_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "AtomicLaunchKernelV2");
+  ASSERT_NE(kernel_launch_node.size(), 0);
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
   auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
@@ -233,6 +247,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   graph->TopologicalSorting();
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto global_data = GlobalDataFaker(root_model)
                          .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
                          .Build();
@@ -304,6 +319,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto global_data = GlobalDataFaker(root_model)
                          .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
                          .Build();
@@ -357,6 +373,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
 
   std::vector<FakeArgsInfo> args_info{
@@ -412,6 +429,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
 
   std::vector<FakeArgsInfo> args_info{
@@ -471,6 +489,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), kAttrDynamicParamMode, kFoldedWithDesc);
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
 
   std::vector<FakeArgsInfo> args_info{
@@ -527,6 +546,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
 
   std::vector<FakeArgsInfo> args_info{
@@ -584,6 +604,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), kAttrDynamicParamMode, kFoldedWithDesc);
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
 
   std::vector<FakeArgsInfo> args_info{
@@ -655,6 +676,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, CopyFlowLaunch_SingleNodeA
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
   std::vector<std::vector<int64_t>> dyn_in_vv = {{0, 1, 2}};
   (void)ge::AttrUtils::SetListListInt(add_node->GetOpDesc(), kDynamicInputsIndexes, dyn_in_vv);
@@ -726,6 +748,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
   std::vector<std::vector<int64_t>> dyn_in_vv = {{2}, {3}};
   (void)ge::AttrUtils::SetListListInt(add_node->GetOpDesc(), kDynamicInputsIndexes, dyn_in_vv);
@@ -794,6 +817,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
   std::vector<std::vector<int64_t>> dyn_in_vv = {{0,1}, {3}};
   (void)ge::AttrUtils::SetListListInt(add_node->GetOpDesc(), kDynamicInputsIndexes, dyn_in_vv);
@@ -862,6 +886,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_OutOfOrde
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto origin_global_data = GlobalDataFaker(root_model).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).Build();
   std::vector<std::vector<int64_t>> dyn_in_vv = {{0,1}, {3}};
   (void)ge::AttrUtils::SetListListInt(add_node->GetOpDesc(), kDynamicInputsIndexes, dyn_in_vv);
@@ -955,6 +980,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto add_node = graph->FindNode("add1");
   graph->TopologicalSorting();
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
 
   auto origin_global_data =
       GlobalDataFaker(root_model)
@@ -1024,6 +1050,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   graph->TopologicalSorting();
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  CreateGraphFrames();
   auto global_data = GlobalDataFaker(root_model)
       .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
       .AddTaskDef("Relu", AiCoreTaskDefFaker("ReluStubBin"))
@@ -1044,7 +1071,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   ASSERT_NE(model_executor, nullptr);
 
   auto kernel_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "AtomicLaunchKernelV2");
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
   auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
