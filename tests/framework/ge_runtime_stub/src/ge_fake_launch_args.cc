@@ -122,7 +122,7 @@ GeFakeLaunchArgs::GeFakeLaunchArgs(const rtFuncHandle funcHandle, const uint32_t
                                    const rtKernelLaunchCfg_t *cfg, void *hostArgs, uint32_t argsSize,
                                    rtPlaceHolderInfo_t *placeHolderArray, uint32_t placeHolderNum,
                                    std::unique_ptr<std::string> tag)
-    : blockDim_(blockDim), stream_(stm), arg_size_(argsSize), tag_name_(std::move(tag)) {
+    : args_(hostArgs), blockDim_(blockDim), stream_(stm), arg_size_(argsSize), tag_name_(std::move(tag)) {
   (void)cfg;
   (void)funcHandle;
   args_addr_ = hostArgs;
