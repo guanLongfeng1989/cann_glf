@@ -217,6 +217,10 @@ ge::graphStatus ModelV2Executor::UnLoad() {
   GE_ASSERT_SUCCESS(ret, "Failed to execute de-init graph");
   ret = graphs_[kDeInitExeGraph].UnLoad();
   GE_ASSERT_SUCCESS(ret, "Failed to unload de-init graph");
+  if (aicore_manager_) {
+    GE_ASSERT_SUCCESS(aicore_manager_->ClearKernel());
+    aicore_manager_.reset();
+  }
   state_ = ExecutorState::kInit;
 
   // todo:OpImplRegistryHolderManager::GetInstance().UpdateOpImplRegistries();

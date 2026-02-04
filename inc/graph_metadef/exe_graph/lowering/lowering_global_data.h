@@ -19,6 +19,11 @@
 #include "base/registry/op_impl_space_registry_v2.h"
 #include "exe_graph/lowering/lowering_opt.h"
 #include "common/ge_common/ge_types.h"
+#include "base/common/kernel_handles_manager/aicore_kernel_handles_manager.h"
+
+namespace ge {
+class AicoreKernelHandlesManager;
+}  // namespace ge
 
 namespace gert {
 constexpr int64_t kRtMemoryTypeHbm = 0x2;
@@ -170,6 +175,14 @@ class LoweringGlobalData {
     return host_resource_center_;
   }
 
+  void SetAicoreKernelHandlesManager(std::shared_ptr<ge::AicoreKernelHandlesManager> m) {
+    aicore_manager_ = std::move(m);
+  }
+  
+  std::shared_ptr<ge::AicoreKernelHandlesManager> GetAicoreKernelHandlesManager() const {
+    return aicore_manager_;
+  }
+
  private:
   struct HolderByGraphs {
     bg::ValueHolderPtr holders[static_cast<size_t>(ExecuteGraphType::kNum)];
@@ -199,6 +212,7 @@ class LoweringGlobalData {
   void *host_resource_center_{nullptr};
   // user set file constant device memory, key is file name
   std::map<std::string, ge::FileConstantMem> file_constant_mems_;
+  std::shared_ptr<ge::AicoreKernelHandlesManager> aicore_manager_;
 };
 }  // namespace gert
 #endif  // AIR_CXX_RUNTIME_V2_LOWERING_LOWERING_GLOBAL_DATA_H_

@@ -33,6 +33,7 @@
 #include "common/model/external_allocator_manager.h"
 #include "graph/manager/active_memory_allocator.h"
 #include "graph_metadef/common/ge_common/util.h"
+#include "common/kernel_handles_manager/aicore_kernel_handles_manager.h"
 
 namespace gert {
 namespace kernel {
@@ -819,9 +820,10 @@ ge::graphStatus FreeFixedFeatureMemory(KernelContext *context) {
   (void)gert_tensor_data->Free();
   return ge::GRAPH_SUCCESS;
 }
-
 REGISTER_KERNEL(FreeFixedFeatureMemory)
     .RunFunc(FreeFixedFeatureMemory)
     .ConcurrentCriticalSectionKey(kKernelUseMemory);
+
+
 }  // namespace kernel
 }  // namespace gert
