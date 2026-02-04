@@ -22,6 +22,8 @@ uint64_t last_stream_{0UL};
 std::list<ge::GeFakeLaunchArgs> all_launch_args_;
 std::map<const void *, HandleArgsPtrList> launch_with_handle_args_;
 std::map<uint64_t, uint32_t> stream_to_task_id_;
+thread_local std::string tl_last_kernel_bin_name;
+std::map<std::string, uint64_t> g_kernel_bin_name_to_counter;
 }
 void RuntimeStubImpl::Clear() {
   all_switch_args_.clear();
@@ -575,7 +577,27 @@ ge::GeFakeLaunchArgs *AclRuntimeStubImpl::PopLaunchArgsByStubFunc(const void *st
 
 ge::GeFakeLaunchArgs *AclRuntimeStubImpl::PopLaunchArgsByStubName(const std::string &stub_name) {
   auto handle = reinterpret_cast<void *>(&stub_names_to_handles_[stub_name]);
-  return PopLaunchArgsBy(handle);
+  auto ret = PopLaunchArgsBy(handle);
+  if (ret != nullptr) {
+    return ret;
+  }
+  std::string kernel_bin_name = stub_name + "_AicoreKernel";
+  auto iter = g_kernel_bin_name_to_counter.find(kernel_bin_name);
+  if (iter != g_kernel_bin_name_to_counter.end()) {
+    auto kernel_handle = reinterpret_cast<void *>(iter->second);
+    ret = PopLaunchArgsBy(kernel_handle);
+    if (ret != nullptr) {
+      return ret;
+    }
+  }
+  auto &args_list = cpu_launch_args_["cpu_new_args_launch_with_place_holder"];
+  if (!args_list.empty()) {
+    auto it = args_list.begin();
+    auto result = *it;
+    args_list.erase(it);
+    return result;
+  }
+  return nullptr;
 }
 
 ge::GeFakeLaunchArgs *AclRuntimeStubImpl::PopLaunchArgsByBinary(const rtDevBinary_t *bin) {
@@ -761,8 +783,20 @@ aclError AclRuntimeStubImpl::aclrtBinaryLoadFromFile(const char* binPath, aclrtB
 
 aclError AclRuntimeStubImpl::aclrtBinaryLoadFromData(const void *data, size_t length,
     const aclrtBinaryLoadOptions *options, aclrtBinHandle *binHandle) {
-  uint64_t stub_bin_addr = 0x1200;
-  *binHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_bin_addr));
+  static uint64_t bin_counter = 0x1200;
+  if (!tl_last_kernel_bin_name.empty()) {
+    auto iter = g_kernel_bin_name_to_counter.find(tl_last_kernel_bin_name);
+    if (iter != g_kernel_bin_name_to_counter.end()) {
+      *binHandle = reinterpret_cast<void *>(iter->second);
+    } else {
+      bin_counter += 0x100;
+      g_kernel_bin_name_to_counter[tl_last_kernel_bin_name] = bin_counter;
+      *binHandle = reinterpret_cast<void *>(bin_counter);
+    }
+  } else {
+    *binHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(0x1200));
+  }
+  tl_last_kernel_bin_name.clear();
   return ACL_SUCCESS;
 }
 
@@ -789,8 +823,17 @@ aclError AclRuntimeStubImpl::aclrtRegisterCpuFunc(const aclrtBinHandle handle, c
 
 aclError AclRuntimeStubImpl::aclrtBinaryGetFunction(const aclrtBinHandle binHandle, const char *kernelName,
     aclrtFuncHandle *funcHandle) {
-  uint64_t stub_func_addr = 0x1600;
-  *funcHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_func_addr));
+  static uint64_t func_counter = 0x1600;
+  func_counter += 0x10;
+  *funcHandle = reinterpret_cast<void *>(func_counter);
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStubImpl::aclrtBinaryGetFunctionByEntry(aclrtBinHandle binHandle, uint64_t funcEntry,
+    aclrtFuncHandle *funcHandle) {
+  static uint64_t func_counter = 0x2600;
+  func_counter += 0x10;
+  *funcHandle = reinterpret_cast<void *>(func_counter);
   return ACL_SUCCESS;
 }
 
@@ -800,6 +843,7 @@ aclError AclRuntimeStubImpl::aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcH
   const std::lock_guard<std::mutex> lk(global_mtx_);
   all_launch_args_.emplace_back(funcHandle, numBlocks, stream, cfg, hostArgs, argsSize,
                                 placeHolderArray, placeHolderNum, std::move(last_tag_));
+  launch_with_handle_args_[funcHandle].emplace_back(&all_launch_args_.back());
   cpu_launch_args_["cpu_new_args_launch_with_place_holder"].emplace_back(&all_launch_args_.back());
   last_stream_ = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(stream));
   if (stream_to_task_id_.find(last_stream_) != stream_to_task_id_.end()) {
