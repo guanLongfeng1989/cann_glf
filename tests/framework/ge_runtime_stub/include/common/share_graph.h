@@ -84,9 +84,9 @@ struct ShareGraph {
   static ge::ComputeGraphPtr CTCBeamSearchDecoderSingleGraph();
   static ge::ComputeGraphPtr BuildSingleNodeGraph(
       const std::string &node_type = "Add",
-      std::vector<std::initializer_list<int64_t>> shape = {{-1}, {-1}, {-1}, {-1}},
-      std::vector<std::initializer_list<int64_t>> min_shape = {{1}, {1}, {1}, {1}},
-      std::vector<std::initializer_list<int64_t>> max_shape = {{-1}, {-1}, {-1}, {-1}});
+      std::vector<std::vector<int64_t>> shape = {{-1}, {-1}, {-1}, {-1}},
+      std::vector<std::vector<int64_t>> min_shape = {{1}, {1}, {1}, {1}},
+      std::vector<std::vector<int64_t>> max_shape = {{128}, {128}, {128}, {128}});
   static ge::ComputeGraphPtr BuildAddUnSqueezeGraph(
       const std::string &node_type = "Add",
       std::vector<std::initializer_list<int64_t>> shape = {{-1}, {-1}, {-1}, {-1}},
