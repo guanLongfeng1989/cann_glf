@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -262,6 +262,8 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case02_TwoStream_ConsumersInAndCrossS
   int64_t stream_num = 1;
   int64_t event_num = 0;
   auto graph = ShareGraph::MultiStreamGraphConsumersInAndCrossStream(stream_num, event_num);
+  auto relu_node = graph->FindNode("relu");
+  AttrUtils::SetInt(relu_node->GetOpDesc(), "atomic_op_para_size", 256);
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Cast", AiCoreTaskDefFaker(CastStubName))
@@ -623,7 +625,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case05_TwoStream_RefMemAccessCrossStr
 
   // check the topo order is correct
   auto assign_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelV2");
   ASSERT_EQ(assign_launch_node.size(), 1U);
   EXPECT_EQ(FastNodeTopoChecker(assign_launch_node.at(0))
                 .StrictConnectFrom({{"SplitRtStreams",1},
@@ -633,13 +635,18 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case05_TwoStream_RefMemAccessCrossStr
                                     {"InnerData", 0},
                                     {"InnerData", 0},
                                     {"InnerData", 0},
+                                    {"InnerData", 0},
                                     {"CacheableTiling", 6},
                                     {"InnerData", 0},
                                     {"CacheableTiling", 11},
                                     {"CacheableTiling", 7},
-                                    {"AccessMemCrossStream", 0}, // input 0
-                                    {"AccessMemCrossStream", 0},  // input 1
-                                    {"AccessMemCrossStream", 0}, // output 0 ref input 0
+                                    {"InnerData", 0},
+                                    {"InnerData", 0},
+                                    {"InnerData", 0},
+                                    {"InnerData", 0},
+                                    {"AccessMemCrossStream", 0},
+                                    {"AccessMemCrossStream", 0},
+                                    {"AccessMemCrossStream", 0},
                                     {"SplitDataTensor", 0},
                                     {"SplitDataTensor", 0},
                                     {"InferShape", 0},
