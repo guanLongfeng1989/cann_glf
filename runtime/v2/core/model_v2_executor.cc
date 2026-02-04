@@ -28,6 +28,7 @@
 #include "subscriber/profiler/cann_profiler_v2.h"
 #include "framework/runtime/model_rt_var_manager.h"
 #include "graph/manager/session_id_manager.h"
+#include "base/common/kernel_handles_manager/aicore_kernel_handles_manager.h"
 #include "acl/acl_rt.h"
 #include "common/ge_rts_decl.h"
 
@@ -131,6 +132,7 @@ ge::graphStatus ModelV2Executor::OccupyStreamResource(const ModelExecuteArg &arg
   GE_ASSERT_NOTNULL(notifies, "Failed to prepare reusable notifies, num %zu. Maybe notifies not enough on device",
                     model_desc_->GetReusableNotifyNum());
 
+  used_stream_allocator_ = stream_allocator;
   return ge::GRAPH_SUCCESS;
 }
 
@@ -311,6 +313,16 @@ ExecutorSubscribersScheduler &ModelV2Executor::GetSubscribers() {
 }
 ModelV2Executor::ModelV2Executor()
     : resource_guard_(), graphs_(), model_desc_(nullptr), default_stream_(nullptr), subscribers_() {}
+
+ModelV2Executor::~ModelV2Executor() {
+  if (used_stream_allocator_ != nullptr) {
+    used_stream_allocator_->SynchronizeAll();
+  }
+  if (aicore_manager_) {
+    GE_ASSERT_SUCCESS(aicore_manager_->ClearKernel());
+    aicore_manager_.reset();
+  }
+}
 
 ge::graphStatus ExeGraphExecutor::Execute() const {
   auto ret = execute_func_(execution_data_);
