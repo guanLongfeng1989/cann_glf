@@ -623,7 +623,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case05_TwoStream_RefMemAccessCrossStr
 
   // check the topo order is correct
   auto assign_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelV2");
   ASSERT_EQ(assign_launch_node.size(), 1U);
   EXPECT_EQ(FastNodeTopoChecker(assign_launch_node.at(0))
                 .StrictConnectFrom({{"SplitRtStreams",1},
@@ -633,13 +633,18 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case05_TwoStream_RefMemAccessCrossStr
                                     {"InnerData", 0},
                                     {"InnerData", 0},
                                     {"InnerData", 0},
+                                    {"InnerData", 0},
                                     {"CacheableTiling", 6},
                                     {"InnerData", 0},
                                     {"CacheableTiling", 11},
                                     {"CacheableTiling", 7},
-                                    {"AccessMemCrossStream", 0}, // input 0
-                                    {"AccessMemCrossStream", 0},  // input 1
-                                    {"AccessMemCrossStream", 0}, // output 0 ref input 0
+                                    {"InnerData", 0},
+                                    {"InnerData", 0},
+                                    {"InnerData", 0},
+                                    {"InnerData", 0},
+                                    {"AccessMemCrossStream", 0},
+                                    {"AccessMemCrossStream", 0},
+                                    {"AccessMemCrossStream", 0},
                                     {"SplitDataTensor", 0},
                                     {"SplitDataTensor", 0},
                                     {"InferShape", 0},
