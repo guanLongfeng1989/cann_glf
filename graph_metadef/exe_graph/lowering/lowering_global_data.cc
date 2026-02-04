@@ -13,6 +13,7 @@
 #include "common/checker.h"
 #include "exe_graph/lowering/frame_selector.h"
 #include "graph/fast_graph/execute_graph.h"
+#include "base/common/kernel_handles_manager/aicore_kernel_handles_manager.h"
 
 namespace gert {
 namespace {
