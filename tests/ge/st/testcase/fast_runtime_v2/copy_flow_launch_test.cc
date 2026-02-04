@@ -154,7 +154,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
   graph->TopologicalSorting();
 
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  auto root_model = GeModelBuilder(graph).FakeTbeBin({"Add"}).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model)
                          .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
                          .Build();
@@ -172,12 +172,14 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
   auto model_executor = ModelV2Executor::Create(exe_graph, root_model);
   ASSERT_NE(model_executor, nullptr);
 
-  auto kernel_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
-  GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
-  auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
+  auto kernel_launch_nodes =
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "AtomicLaunchKernelV2");
+  ASSERT_FALSE(kernel_launch_nodes.empty()) << "AtomicLaunchKernelV2 node not found, lowering may have failed";
+  GELOGD("kernel_launch_node:%s", kernel_launch_nodes[0]->GetName().c_str());
+  auto main_graph = kernel_launch_nodes[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
+  ASSERT_NE(main_graph, nullptr);
   ge::DumpGraph(main_graph, "main_graph");
-  EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
+  ASSERT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
 
   auto outputs = FakeTensors({2048}, 1);
 
@@ -193,7 +195,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
             ge::GRAPH_SUCCESS);
 
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add1_12345");
   ASSERT_NE(add_launch_args, nullptr);
 
   EXPECT_EQ(add_launch_args->GetStream(), stream);
@@ -1044,7 +1046,7 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   ASSERT_NE(model_executor, nullptr);
 
   auto kernel_launch_node =
-    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "LaunchKernelWithFlag");
+    ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(exe_graph.get(), "AtomicLaunchKernelV2");
   GELOGD("kernel_launch_node:%s", kernel_launch_node[0]->GetName().c_str());
   auto main_graph = kernel_launch_node[0]->GetExtendInfo()->GetOwnerGraphBarePtr();
   ge::DumpGraph(main_graph, "main_graph");
