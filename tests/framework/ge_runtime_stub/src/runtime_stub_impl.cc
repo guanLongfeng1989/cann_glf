@@ -794,12 +794,20 @@ aclError AclRuntimeStubImpl::aclrtBinaryGetFunction(const aclrtBinHandle binHand
   return ACL_SUCCESS;
 }
 
+aclError AclRuntimeStubImpl::aclrtBinaryGetFunctionByEntry(aclrtBinHandle binHandle, uint64_t funcEntry,
+    aclrtFuncHandle *funcHandle) {
+  uint64_t stub_func_addr = 0x1600;
+  *funcHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_func_addr));
+  return ACL_SUCCESS;
+}
+
 aclError AclRuntimeStubImpl::aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks,
     aclrtStream stream, aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
     aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum) {
   const std::lock_guard<std::mutex> lk(global_mtx_);
   all_launch_args_.emplace_back(funcHandle, numBlocks, stream, cfg, hostArgs, argsSize,
                                 placeHolderArray, placeHolderNum, std::move(last_tag_));
+  launch_with_handle_args_[funcHandle].emplace_back(&all_launch_args_.back());
   cpu_launch_args_["cpu_new_args_launch_with_place_holder"].emplace_back(&all_launch_args_.back());
   last_stream_ = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(stream));
   if (stream_to_task_id_.find(last_stream_) != stream_to_task_id_.end()) {
