@@ -789,13 +789,9 @@ class CannProfilerST : public bg::BgTest {
     auto execution_data =
         reinterpret_cast<const ExecutionData *>(model_executor->GetExeGraphExecutor(kMainExeGraph)->GetExecutionData());
     for (size_t i = 0UL; i < execution_data->base_ed.node_num; ++i) {
-      std::string kernel_type =
-          reinterpret_cast<const KernelExtendInfo *>(execution_data->base_ed.nodes[i]->context.kernel_extend_info)
-              ->GetKernelType();
-      if (kernel_type == "LaunchKernelWithHandle") {
-        const_cast<KernelExtendInfo *>(
-            reinterpret_cast<const KernelExtendInfo *>(execution_data->base_ed.nodes[i]->context.kernel_extend_info))
-            ->SetKernelType("AicpuHostCompute");
+      std::string kernel_type = reinterpret_cast<const KernelExtendInfo *>(execution_data->base_ed.nodes[i]->context.kernel_extend_info)->GetKernelType();
+      if (kernel_type == "LaunchKernelV2") {
+        const_cast<KernelExtendInfo *>(reinterpret_cast<const KernelExtendInfo *>(execution_data->base_ed.nodes[i]->context.kernel_extend_info))->SetKernelType("AicpuHostCompute");
       }
     }
     EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
