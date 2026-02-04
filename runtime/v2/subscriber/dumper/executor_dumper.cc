@@ -50,8 +50,6 @@
 #include "kernel/known_subgraph/davinci_model_kernel.h"
 #include "graph/utils/attr_utils.h"
 #include "exe_graph/lowering/value_holder_utils.h"
-#include "runtime/rts/rts_stream.h"
-#include "runtime/rts/rts_kernel.h"
 #include "acl/acl_rt.h"
 #include "common/aclrt_malloc_helper.h"
 
@@ -1299,8 +1297,7 @@ ge::Status ExecutorDumper::FillExceptionDumpInfoByKernel(const Node &node) {
 }
 
 ge::Status ExecutorDumper::PrepareExceptionDump(const Node &node, const char *kernel_type, NodeDumpUnit &dump_unit) {
-  if (!IsLaunchWithHandleNode(kernel_type) && !IsLaunchWithFlagNode(kernel_type) &&
-      !IsAiCpuLaunchNode(kernel_type) && !IsUpdateContext(kernel_type)) {
+  if (!IsLaunchKernelV2Node(kernel_type) && !IsAiCpuLaunchNode(kernel_type) && !IsUpdateContext(kernel_type)) {
     return ge::SUCCESS;
   }
   auto compute_node = dump_unit.node;
