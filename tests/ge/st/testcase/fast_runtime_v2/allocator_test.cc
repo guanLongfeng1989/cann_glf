@@ -81,8 +81,9 @@ std::unique_ptr<gert::Allocators> CreateDefaultAllocators() {
   return allocators;
 }
 }
-class Runtime2AllocatorSystemTest : public bg::BgTest {
-  void SetUp() {
+class Runtime2AllocatorSystemTest : public bg::BgTestAutoCreate3StageFrame {
+  void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     memory::RtsCachingMemAllocator::GetAllocator(0, RT_MEMORY_HBM)->Recycle();
     memory::RtsCachingMemAllocator::device_id_to_allocators_.clear();
   }
@@ -97,7 +98,7 @@ TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_SingleNodeAiCpuTf_ExecuteS
   AiCpuTfTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("Add", aicpu_task_def_faker.SetNeedMemcpy(true)).BuildGeRootModel();
 
-  bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
@@ -133,6 +134,7 @@ TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_SingleNodeDataDependency_E
   GertRuntimeStub fakeRuntime;
 
   graph->TopologicalSorting();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   GeModelBuilder builder(graph);
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model).Build();
@@ -354,6 +356,7 @@ TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_NodeoutputAndWorkspaceUseS
   add1->GetOpDesc()->SetOpKernelLibName(ge::kEngineNameAiCore);
 
   graph1->TopologicalSorting();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   GeModelBuilder builder(graph1);
   auto root_model = GeModelBuilder(graph1).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("Add", false).Build();
@@ -394,6 +397,7 @@ TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_NodeoutputAndWorkspaceUseS
   mul_node->GetOpDesc()->SetOpKernelLibName(ge::kEngineNameAiCore);
 
   graph2->TopologicalSorting();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   GeModelBuilder builder2(graph2);
   auto root_model2 = GeModelBuilder(graph2).BuildGeRootModel();
   auto global_data2 = GlobalDataFaker(root_model2).FakeWithHandleAiCore("Mul", false).Build();
@@ -442,6 +446,7 @@ TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_NodeoutputAndWorkspaceUseS
 TEST_F(Runtime2AllocatorSystemTest, ExternalAllocator_AllwaysExternalAllocator) {
   auto graph = ShareGraph::BuildTwoAddNodeGraph();
   graph->TopologicalSorting();
+  while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
                            .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
