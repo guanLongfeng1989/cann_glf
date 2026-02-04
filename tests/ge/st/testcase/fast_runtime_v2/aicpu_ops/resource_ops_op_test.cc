@@ -9,13 +9,14 @@
  */
 
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "register/kernel_registry_impl.h"
 #include "faker/kernel_run_context_facker.h"
 #include <iostream>
 #include "aicpu/converter/sequence/resource_mgr.h"
 
 namespace gert {
-class TEST_RESOURCE_OPS_UT : public testing::Test {};
+class TEST_RESOURCE_OPS_UT : public bg::BgTestAutoCreate3StageFrame {};
 
 TEST_F(TEST_RESOURCE_OPS_UT, TestCreateSession) {
   uint64_t session_id = 31;

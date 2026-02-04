@@ -153,16 +153,14 @@ void TestFileConstantLoadStatus(const std::string &om_dir, const std::string &om
   rtStreamDestroy(stream);
 }
 }
-class GeLocalTest : public bg::BgTest {
+class GeLocalTest : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
   void TearDown() override {
-    Test::TearDown();
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {
-    }
+    bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 };
 

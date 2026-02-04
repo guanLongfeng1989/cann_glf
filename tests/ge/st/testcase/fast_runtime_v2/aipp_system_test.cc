@@ -28,12 +28,14 @@
 using namespace ge;
 namespace gert {
 namespace {}  // namespace
-class AippSystemTest : public bg::BgTest {
+class AippSystemTest : public bg::BgTestAutoCreate3StageFrame {
   void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     gert::CreateVersionInfo();
   }
 
   void TearDown() override {
+    bg::BgTestAutoCreate3StageFrame::TearDown();
     gert::DestroyVersionInfo();
   }
 };

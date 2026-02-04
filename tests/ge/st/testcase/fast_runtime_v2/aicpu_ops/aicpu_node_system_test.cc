@@ -40,15 +40,14 @@
 
 using namespace ge;
 namespace gert {
-class AicpuE2ESt : public bg::BgTest {
+class AicpuE2ESt : public bg::BgTestAutoCreate3StageFrame {
  protected:
   void SetUp() override {
-    bg::BgTest::SetUp();
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     rtSetDevice(0);
   }
   void TearDown() override {
-    Test::TearDown();
-    while (bg::ValueHolder::PopGraphFrame() != nullptr) {}
+    bg::BgTestAutoCreate3StageFrame::TearDown();
   }
 };
 

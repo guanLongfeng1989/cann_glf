@@ -10,6 +10,7 @@
 
 #include "runtime/model_v2_executor.h"
 #include <gtest/gtest.h>
+#include "common/bg_test.h"
 #include "lowering/model_converter.h"
 
 // stub and faker
@@ -35,7 +36,7 @@ REG_OP(If)
         .OP_END_FACTORY_REG(If)
 
 namespace gert {
-class CtrlOpST : public testing::Test {
+class CtrlOpST : public bg::BgTestAutoCreate3StageFrame {
  public:
   void RunGraph_ChainConflict(bool branch) {
     TensorHolder pred_holder;

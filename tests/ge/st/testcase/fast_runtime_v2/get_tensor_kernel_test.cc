@@ -151,8 +151,9 @@ IMPL_OP(FakeShapeRangeNode).InferShape(InferShapeForFakeNode)
                            .InferShapeRange(InferShapeRangeForFakeNode);
 }
 
-class Runtime2GetTensorKernelSystemTest : public bg::BgTest {
-  void SetUp() {
+class Runtime2GetTensorKernelSystemTest : public bg::BgTestAutoCreate3StageFrame {
+  void SetUp() override {
+    bg::BgTestAutoCreate3StageFrame::SetUp();
     SpaceRegistryFaker::CreateDefaultSpaceRegistryImpl2();
   }
 };
