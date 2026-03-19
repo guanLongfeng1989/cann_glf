@@ -117,7 +117,7 @@ constexpr const char *kModelProfStageStr[kMdlProfStageNameEnd + 1] = {
     "InitNodes",
     "DoTaskSink",
     "CopyModelData",
-    "rtModelExecute",
+    "aclmdlRIExecuteAsync",
     "CopyOutputData",
     "unknown"};
 
@@ -3488,6 +3488,7 @@ Status DavinciModel::LoadWithHardwareQueue() {
   GE_ASSERT_SUCCESS(LaunchOutputZeroCpyCfg());
 
   GE_ASSERT_RT_OK(rtModelExecute(rt_model_handle_, rt_entry_stream_, 0));
+  GE_ASSERT_RT_OK(LaunchDqsTask(RT_DQS_TASK_FREE));
   GE_ASSERT_RT_OK(LaunchDqsTask(RT_DQS_TASK_ENQUEUE));
   GE_ASSERT_RT_OK(LaunchDqsTask(RT_DQS_TASK_FREE));
   GE_ASSERT_RT_OK(LaunchDqsTask(RT_DQS_TASK_SCHED_END));
@@ -8164,7 +8165,7 @@ std::string DavinciModel::GetRootGraphName() const {
   while (graph != nullptr && graph->GetParentGraph() != nullptr) {
     graph = graph->GetParentGraph();
   }
-  
+
   if (graph != nullptr) {
     std::string root_name = graph->GetName();
     GELOGD("Found root graph, name[%s]", root_name.c_str());
@@ -8187,7 +8188,7 @@ Status DavinciModel::SetDataDumperArgs(const ComputeGraphPtr &graph,
   data_dumper_.SetOmName(om_name_);
   data_dumper_.SetComputeGraph(graph);
   data_dumper_.SetRefInfo(saved_task_addrs_);
-  
+
   int32_t tmp_device_id = -1;
   GE_CHK_RT_RET(aclrtGetDevice(&tmp_device_id));
   data_dumper_.SetDeviceId(static_cast<uint32_t>(tmp_device_id));
