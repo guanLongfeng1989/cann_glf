@@ -305,6 +305,7 @@ struct NodeCompareKey {
     if ((n0 == nullptr) || (n1 == nullptr)) {
       return false;
     }
+
     int32_t comp_res = strcmp(n0->GetNamePtr(), n1->GetNamePtr());
     if (comp_res == 0) {
       const auto graph0 = n0->GetOwnerComputeGraph();
@@ -317,6 +318,7 @@ struct NodeCompareKey {
     return (comp_res < 0);
   }
 };
+
 using OrderedNodeSet = std::set<NodePtr, NodeCompareKey>;
 }  // namespace ge
 /*lint +e148*/

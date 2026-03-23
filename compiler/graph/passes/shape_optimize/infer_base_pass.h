@@ -19,7 +19,6 @@ class InferBasePass : public BaseNodePass {
   Status Run(NodePtr &node) override;
   graphStatus InferAndUpdate(NodePtr &node, bool before_subgraph, OrderedNodeSet &changed_nodes);
 
- protected:
   virtual std::string SerialTensorInfo(const GeTensorDescPtr &tensor_desc) const = 0;
   virtual bool NeedInfer(const NodePtr &node) const;
   virtual graphStatus Infer(NodePtr &node) = 0;

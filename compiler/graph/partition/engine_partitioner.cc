@@ -162,7 +162,8 @@ void MarkCvParallelAivNodes(const ComputeGraphPtr &graph) {
   }
 }
 }  // namespace
-Status ge::EnginePartitioner::CheckValidIfEnd2PldEmpty(const GraphPartitionInfo &graph_info,
+
+Status EnginePartitioner::CheckValidIfEnd2PldEmpty(const GraphPartitionInfo &graph_info,
                                                        ge::ComputeGraphPtr &output_merged_compute_graph) const {
   // only one condition:no data node, one engine, there is only one graph + input graph
   if (graph_info.partitions_.size() == kOneGraph) {
@@ -184,7 +185,7 @@ Status ge::EnginePartitioner::CheckValidIfEnd2PldEmpty(const GraphPartitionInfo 
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::MergeAllSubGraph(ge::ComputeGraphPtr &output_merged_compute_graph,
+Status EnginePartitioner::MergeAllSubGraph(ge::ComputeGraphPtr &output_merged_compute_graph,
                                                const std::vector<SubGraphInfoPtr> &sub_graph_list,
                                                const GraphPartitionInfo &graph_info) const {
   for (size_t rank = 0UL; rank < graph_info.rank_2_partitions_.size(); rank++) {
@@ -214,7 +215,7 @@ Status ge::EnginePartitioner::MergeAllSubGraph(ge::ComputeGraphPtr &output_merge
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::SetMergedGraphId(const ge::ComputeGraphPtr &output_merged_compute_graph,
+Status EnginePartitioner::SetMergedGraphId(const ge::ComputeGraphPtr &output_merged_compute_graph,
                                                const GraphPartitionInfo &graph_info) const {
   std::string session_graph_id;
   // get session graph id from subgraph
@@ -233,7 +234,7 @@ Status ge::EnginePartitioner::SetMergedGraphId(const ge::ComputeGraphPtr &output
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::RemoveNodeAndEdgeBetweenEndPld(ge::ComputeGraphPtr &output_merged_compute_graph,
+Status EnginePartitioner::RemoveNodeAndEdgeBetweenEndPld(ge::ComputeGraphPtr &output_merged_compute_graph,
                                                              const std::vector<SubGraphInfoPtr> &sub_graph_list,
                                                              const GraphPartitionInfo &graph_info) {
   GE_ASSERT_NOTNULL(output_merged_compute_graph, "[Check][Input] failed, output_merged_compute_graph is null.");
@@ -281,7 +282,7 @@ Status ge::EnginePartitioner::RemoveNodeAndEdgeBetweenEndPld(ge::ComputeGraphPtr
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::MergeOverflowAttr(const ge::ComputeGraphPtr &sub_graph,
+Status EnginePartitioner::MergeOverflowAttr(const ge::ComputeGraphPtr &sub_graph,
                                                 ge::ComputeGraphPtr &root_graph) const {
   GE_CHECK_NOTNULL(sub_graph);
   GE_CHECK_NOTNULL(root_graph);
@@ -293,7 +294,7 @@ Status ge::EnginePartitioner::MergeOverflowAttr(const ge::ComputeGraphPtr &sub_g
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::MergeAfterSubGraphOptimization(ge::ComputeGraphPtr &output_merged_compute_graph,
+Status EnginePartitioner::MergeAfterSubGraphOptimization(ge::ComputeGraphPtr &output_merged_compute_graph,
                                                              const ge::ComputeGraphPtr &original_compute_graph,
                                                              EnginePartitioner::Mode mode) {
   current_mode_ = mode;
@@ -375,7 +376,7 @@ Status ge::EnginePartitioner::MergeAfterSubGraphOptimization(ge::ComputeGraphPtr
   return real_ret;
 }
 
-Status ge::EnginePartitioner::FindOverflowAttr(const ge::ComputeGraphPtr &sub_graph,
+Status EnginePartitioner::FindOverflowAttr(const ge::ComputeGraphPtr &sub_graph,
                                                ge::ComputeGraphPtr &original_graph) {
   GE_CHECK_NOTNULL(sub_graph);
   GE_CHECK_NOTNULL(original_graph);
@@ -397,7 +398,7 @@ Status ge::EnginePartitioner::FindOverflowAttr(const ge::ComputeGraphPtr &sub_gr
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::MergeSubGraph(ge::ComputeGraphPtr &output_merged_compute_graph,
+Status EnginePartitioner::MergeSubGraph(ge::ComputeGraphPtr &output_merged_compute_graph,
                                             const ge::ComputeGraphPtr &original_compute_graph) {
   GE_ASSERT_NOTNULL(original_compute_graph, "[Check][Param] original_compute_graph is nullptr.");
   if ((graph_2_graph_partition_info_.find(original_compute_graph) == graph_2_graph_partition_info_.end()) ||
@@ -439,8 +440,7 @@ Status ge::EnginePartitioner::MergeSubGraph(ge::ComputeGraphPtr &output_merged_c
   engine_placer_.SetComputeGraph(output_merged_compute_graph);
   GE_CHK_STATUS_RET(engine_placer_.Run(), "[Call][Run] engine_placer run failed, graph:%s",
                     output_merged_compute_graph->GetName().c_str());
-  GE_CHK_STATUS_RET(InheritOriginalAttr(original_compute_graph, output_merged_compute_graph),
-                    "[Inherit][OriginalAttr] failed, graph:%s", output_merged_compute_graph->GetName().c_str());
+  GE_CHK_STATUS_RET(InheritOriginalAttr(original_compute_graph, output_merged_compute_graph),"[Inherit][OriginalAttr] failed, graph:%s", output_merged_compute_graph->GetName().c_str());
   GE_COMPILE_TRACE_TIMESTAMP_END(MergeSubGraphEnginePlacerRun, "EnginePartitioner::MergeGraphEnginePlacerRun");
   return UpdateCorrespondNodeInPartitions(output_merged_compute_graph, graph_info);
 }
@@ -448,13 +448,13 @@ Status ge::EnginePartitioner::MergeSubGraph(ge::ComputeGraphPtr &output_merged_c
 Status EnginePartitioner::InheritOriginalAttr(const ComputeGraphPtr &original_compute_graph,
                                               ComputeGraphPtr &output_merged_compute_graph) const {
   if (original_compute_graph->GetGraphUnknownFlag()) {
-    output_merged_compute_graph->SetGraphUnknownFlag(true);
+    output_merged_compute_graph->SetGraphUnknownFlag(true); // 继承来的属性
     for (const auto &node : output_merged_compute_graph->GetDirectNode()) {
       ge::AttrUtils::SetBool(node->GetOpDesc(), "OwnerGraphIsUnknown", true);
-      GELOGD("Set OwnerGraphIsUnknow attr to node[%s], graph [%s]",
-             node->GetName().c_str(), output_merged_compute_graph->GetName().c_str());
+      GELOGD("Set OwnerGraphIsUnknow attr to node[%s], graph [%s]", node->GetName().c_str(), output_merged_compute_graph->GetName().c_str());
     }
   }
+
   const std::map<string, GeAttrValue> &original_attrs = AttrUtils::GetAllAttrs(original_compute_graph);
   for (auto const &attr_iter : original_attrs) {
     if (output_merged_compute_graph->TrySetAttr(attr_iter.first, attr_iter.second) != GRAPH_SUCCESS) {
@@ -478,7 +478,7 @@ Status EnginePartitioner::InheritOriginalAttr(const ComputeGraphPtr &original_co
   return SUCCESS;
 }
 
-graphStatus ge::EnginePartitioner::UpdatePldOpDesc(const NodePtr &dst_node, int32_t input_index,
+graphStatus EnginePartitioner::UpdatePldOpDesc(const NodePtr &dst_node, int32_t input_index,
                                                    const OpDescPtr &pld_op_desc) const {
   GE_ASSERT_NOTNULL(dst_node, "[Check][Param] parameter dst_node is null.");
   GE_ASSERT_NOTNULL(pld_op_desc, "[Check][Param] parameter pld_op_desc is null.");
@@ -493,7 +493,7 @@ graphStatus ge::EnginePartitioner::UpdatePldOpDesc(const NodePtr &dst_node, int3
   return GRAPH_SUCCESS;
 }
 
-graphStatus ge::EnginePartitioner::UpdateEndOpDesc(const NodePtr &src_node, int32_t output_index,
+graphStatus EnginePartitioner::UpdateEndOpDesc(const NodePtr &src_node, int32_t output_index,
                                                    const OpDescPtr &end_op_desc) const {
   GE_ASSERT_NOTNULL(src_node, "[Check][Param] src_node is null.");
   GE_ASSERT_NOTNULL(src_node->GetOpDesc(), "[Check][Param] src_op_desc is null.");
@@ -509,7 +509,7 @@ graphStatus ge::EnginePartitioner::UpdateEndOpDesc(const NodePtr &src_node, int3
   return GRAPH_SUCCESS;
 }
 
-graphStatus ge::EnginePartitioner::MakeEndOpNode(const AnchorPtr &out_anchor, const ge::ComputeGraphPtr &end_graph,
+graphStatus EnginePartitioner::MakeEndOpNode(const AnchorPtr &out_anchor, const ge::ComputeGraphPtr &end_graph,
                                                  NodePtr &new_end_node) {
   std::string end_name = kEndType + std::to_string(graph_info_.num_of_pld_end_);
   auto end_op_desc = MakeShared<OpDesc>(end_graph->GetName() + "_" + end_name, END);
@@ -531,7 +531,7 @@ graphStatus ge::EnginePartitioner::MakeEndOpNode(const AnchorPtr &out_anchor, co
   return GRAPH_SUCCESS;
 }
 
-graphStatus ge::EnginePartitioner::MakePldOpNode(const AnchorPtr &peer_in_anchor, const NodePtr &src_node,
+graphStatus EnginePartitioner::MakePldOpNode(const AnchorPtr &peer_in_anchor, const NodePtr &src_node,
                                                  const ge::ComputeGraphPtr &pld_graph, NodePtr &new_pld_node) {
   /// For fe, op id has been set in AddNode,
   /// we can take op id of srcNode as the mark of parentId now
@@ -558,7 +558,7 @@ graphStatus ge::EnginePartitioner::MakePldOpNode(const AnchorPtr &peer_in_anchor
   return GRAPH_SUCCESS;
 }
 
-graphStatus ge::EnginePartitioner::SetPldOpAttr(const NodePtr &src_node, const NodePtr &new_end_node,
+graphStatus EnginePartitioner::SetPldOpAttr(const NodePtr &src_node, const NodePtr &new_end_node,
                                                 const ge::ComputeGraphPtr &end_graph, const AnchorPtr &out_anchor,
                                                 const OpDescPtr &pld_op_desc) const {
   int64_t node_id = src_node->GetOpDesc()->GetId();
@@ -593,7 +593,7 @@ graphStatus ge::EnginePartitioner::SetPldOpAttr(const NodePtr &src_node, const N
   return GRAPH_SUCCESS;
 }
 
-graphStatus ge::EnginePartitioner::SetEndOpAttr(const NodePtr &dst_node, const OpDescPtr &end_op_desc) const {
+graphStatus EnginePartitioner::SetEndOpAttr(const NodePtr &dst_node, const OpDescPtr &end_op_desc) const {
   GE_ASSERT_TRUE(AttrUtils::SetInt(end_op_desc, kPeerIndex, graph_info_.num_of_pld_end_),
                  "SetInt peerIndex failed of op:%s.", end_op_desc->GetName().c_str());
   GE_ASSERT_TRUE(AttrUtils::SetStr(end_op_desc, kParentOpType, dst_node->GetType()),
@@ -608,7 +608,7 @@ graphStatus ge::EnginePartitioner::SetEndOpAttr(const NodePtr &dst_node, const O
   return GRAPH_SUCCESS;
 }
 
-graphStatus ge::EnginePartitioner::AddPlaceHolderEndInSrcDstGraph(const AnchorPtr &out_anchor,
+graphStatus EnginePartitioner::AddPlaceHolderEndInSrcDstGraph(const AnchorPtr &out_anchor,
                                                                   const AnchorPtr &peer_in_anchor,
                                                                   const ge::ComputeGraphPtr &pld_graph,
                                                                   const ge::ComputeGraphPtr &end_graph) {
@@ -656,7 +656,7 @@ graphStatus ge::EnginePartitioner::AddPlaceHolderEndInSrcDstGraph(const AnchorPt
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::LinkInput2EndRemoveOrginalLink(const ge::NodePtr &input_node,
+Status EnginePartitioner::LinkInput2EndRemoveOrginalLink(const ge::NodePtr &input_node,
                                                              const ge::ComputeGraphPtr &src_graph,
                                                              const ge::ComputeGraphPtr &dst_graph) {
   if ((input_node == nullptr) || (src_graph == nullptr) || (dst_graph == nullptr)) {
@@ -711,7 +711,7 @@ Status ge::EnginePartitioner::LinkInput2EndRemoveOrginalLink(const ge::NodePtr &
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::PutInputNodesInSubGraph(const ge::ComputeGraphPtr &src_graph,
+Status EnginePartitioner::PutInputNodesInSubGraph(const ge::ComputeGraphPtr &src_graph,
                                                       const ge::ComputeGraphPtr &dst_graph) {
   GE_CHECK_NOTNULL(src_graph);
   GE_CHECK_NOTNULL(dst_graph);
@@ -749,7 +749,7 @@ Status ge::EnginePartitioner::PutInputNodesInSubGraph(const ge::ComputeGraphPtr 
   return SUCCESS;
 }
 
-void ge::EnginePartitioner::AddNewGraphToPartition(const ge::ComputeGraphPtr &input_graph,
+void EnginePartitioner::AddNewGraphToPartition(const ge::ComputeGraphPtr &input_graph,
                                                    const std::string &engine_name) {
   if (input_graph == nullptr) {
     GELOGW("[EnginePartitioner]: input_graph is null, engine name is %s", engine_name.c_str());
@@ -758,13 +758,13 @@ void ge::EnginePartitioner::AddNewGraphToPartition(const ge::ComputeGraphPtr &in
   graph_info_.partitions_[input_graph] = engine_name;
 }
 
-bool ge::EnginePartitioner::IsDataLike(ge::NodePtr node) const {
+bool EnginePartitioner::IsDataLike(ge::NodePtr node) const {
   const auto &node_type = node->GetType();
   return (node_type == CONSTANT) || OpTypeUtils::IsDataNode(node_type) || (node_type == CONSTANTOP) ||
          OpTypeUtils::IsVarLikeNode(node_type);
 }
 
-bool ge::EnginePartitioner::HasNoInput(const ge::NodePtr &node) const {
+bool EnginePartitioner::HasNoInput(const ge::NodePtr &node) const {
   if (node == nullptr) {
     GELOGE(FAILED, "[Check][Param] node is nullptr.");
     return true;
@@ -772,7 +772,7 @@ bool ge::EnginePartitioner::HasNoInput(const ge::NodePtr &node) const {
   return node->GetInNodesSize() == 0UL;
 }
 
-Status ge::EnginePartitioner::InitializeInputClusters(const NodePtr &node, const ClusterPtr &cluster, size_t index) {
+Status EnginePartitioner::InitializeInputClusters(const NodePtr &node, const ClusterPtr &cluster, size_t index) {
   auto node_id = node->GetOpDesc()->GetId();
   for (const auto &parent : node->GetInAllNodes()) {
     GE_CHECK_NOTNULL(parent->GetOpDesc());
@@ -790,7 +790,7 @@ Status ge::EnginePartitioner::InitializeInputClusters(const NodePtr &node, const
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::Initialize(const ge::ComputeGraphPtr &compute_graph, Mode mode) {
+Status EnginePartitioner::Initialize(const ge::ComputeGraphPtr &compute_graph, Mode mode) {
   GELOGI("Initialize starts, Engine partition mode: %d.", static_cast<int32_t>(graph_info_.mode_));
   const auto &node_engine_map = GetNodeEngineMap();
   size_t temp_index = 0;
@@ -852,7 +852,7 @@ Status ge::EnginePartitioner::Initialize(const ge::ComputeGraphPtr &compute_grap
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::AddPartitionsToGraphNode(std::vector<ge::SubGraphInfoPtr> &output_subgraphs,
+Status EnginePartitioner::AddPartitionsToGraphNode(std::vector<ge::SubGraphInfoPtr> &output_subgraphs,
                                                        ge::ComputeGraphPtr compute_graph) {
   const std::string &input_subgraph_name = "inputNodesSubGraph";
   std::string session_graph_id;
@@ -863,26 +863,22 @@ Status ge::EnginePartitioner::AddPartitionsToGraphNode(std::vector<ge::SubGraphI
   // the output_subgraphs have topological order
   for (const auto &sub_graph : graph_info_.rank_2_partitions_) {
     if (graph_info_.partitions_.find(sub_graph) == graph_info_.partitions_.end()) {
-      REPORT_INNER_ERR_MSG("E19999", "partition is null, subgraph:%s", sub_graph->GetName().c_str());
       GELOGE(GE_GRAPH_EMPTY_PARTITION, "[Check][Param] partition is null, subgraph:%s", sub_graph->GetName().c_str());
       return FAILED;
     }
+
     auto &engine_name = graph_info_.partitions_.at(sub_graph);
     (void)AttrUtils::SetStr(sub_graph, ATTR_NAME_PARENT_GRAPH_NAME, compute_graph->GetName());
     (void)sub_graph->SetExtAttr("part_src_graph", compute_graph);
-    GELOGD("set attr success. subgraph(%s) with parent graph(%s)", sub_graph->GetName().c_str(),
-           compute_graph->GetName().c_str());
+    GELOGD("set attr success. subgraph(%s) with parent graph(%s)", sub_graph->GetName().c_str(),compute_graph->GetName().c_str());
     GE_DUMP(sub_graph, sub_graph->GetName()  + "_" + mode_2_str_[graph_info_.mode_]);
     if (!session_graph_id.empty()) {
-      GE_ASSERT_TRUE(AttrUtils::SetStr(sub_graph, ATTR_NAME_SESSION_GRAPH_ID, session_graph_id),
-                     "SetStr ATTR_NAME_SESSION_GRAPH_ID[%s] failed of subgraph:%s", session_graph_id.c_str(),
-                     sub_graph->GetName().c_str());
+      GE_ASSERT_TRUE(AttrUtils::SetStr(sub_graph, ATTR_NAME_SESSION_GRAPH_ID, session_graph_id),"SetStr ATTR_NAME_SESSION_GRAPH_ID[%s] failed of subgraph:%s", session_graph_id.c_str(),sub_graph->GetName().c_str());
     }
+
     // flush parent node of subgraph
     if (compute_graph->GetParentNode() == nullptr) {
-      GE_ASSERT_TRUE(AttrUtils::SetBool(sub_graph, ATTR_NAME_IS_ROOT_GRAPH, true),
-                     "Set attr ATTR_NAME_IS_ROOT_GRAPH[%s] failed of subgraph:%s", session_graph_id.c_str(),
-                     sub_graph->GetName().c_str());
+      GE_ASSERT_TRUE(AttrUtils::SetBool(sub_graph, ATTR_NAME_IS_ROOT_GRAPH, true),"Set attr ATTR_NAME_IS_ROOT_GRAPH[%s] failed of subgraph:%s", session_graph_id.c_str(),sub_graph->GetName().c_str());
     } else {
       sub_graph->SetParentNode(compute_graph->GetParentNode());
     }
@@ -890,30 +886,26 @@ Status ge::EnginePartitioner::AddPartitionsToGraphNode(std::vector<ge::SubGraphI
     sub_graph->SetGraphUnknownFlag(compute_graph->GetGraphUnknownFlag());
     auto sgi = MakeShared<SubGraphInfo>();
     if (SetMemberForSubGraphInfo(sgi, sub_graph, engine_name) != SUCCESS) {
-      REPORT_INNER_ERR_MSG("E19999", "set members for subgraph:%s info failed", sub_graph->GetName().c_str());
       GELOGE(FAILED, "set members for subgraph:%s info failed", sub_graph->GetName().c_str());
       return FAILED;
     }
 
     AddEndPldInformationToSubGraphInfo(sgi);
-    GELOGD("[EnginePartitioner]: subGraph engine name is %s, graph name is %s, stream label[%s], user stream label[%s]",
-           engine_name.c_str(), sub_graph->GetName().c_str(),
-           sgi->GetStreamLabel().empty() ? "null" : sgi->GetStreamLabel().c_str(),
-           sgi->GetUserStreamLabel().empty() ? "null" : sgi->GetUserStreamLabel().c_str());
+    GELOGD("[EnginePartitioner]: subGraph engine name is %s, graph name is %s, stream label[%s], user stream label[%s]",engine_name.c_str(), sub_graph->GetName().c_str(),sgi->GetStreamLabel().empty() ? "null" : sgi->GetStreamLabel().c_str(),sgi->GetUserStreamLabel().empty() ? "null" : sgi->GetUserStreamLabel().c_str());
     if (engine_name != input_subgraph_name) {  // do not add Data subGraph into SubGraphInfo
       output_subgraphs.push_back(sgi);
     } else {
       graph_2_input_subgraph_[compute_graph] = sgi;
     }
   }
+
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::SetMemberForSubGraphInfo(ge::SubGraphInfoPtr &sgi, const ComputeGraphPtr &sub_graph,
+Status EnginePartitioner::SetMemberForSubGraphInfo(ge::SubGraphInfoPtr &sgi, const ComputeGraphPtr &sub_graph,
                                                        const std::string &engine_name) {
   // The caller guarantee the sub_graph parm is not null
   if (sgi == nullptr) {
-    REPORT_INNER_ERR_MSG("E19999", "allocate memory for SubGraphInfo failed.");
     GELOGE(GE_GRAPH_PARAM_NULLPTR, "[Allocate][Memory] for SubGraphInfo failed.");
     return FAILED;
   }
@@ -921,16 +913,15 @@ Status ge::EnginePartitioner::SetMemberForSubGraphInfo(ge::SubGraphInfoPtr &sgi,
   sgi->SetEngineName(engine_name);
   // set stream label
   std::string sub_graph_stream;
-  GE_ASSERT_TRUE(sub_graph->GetDirectNodesSize() != 0, "[Check][Param]graph:%s has no node",
-                 sub_graph->GetName().c_str());
+  GE_ASSERT_TRUE(sub_graph->GetDirectNodesSize() != 0, "[Check][Param]graph:%s has no node",sub_graph->GetName().c_str());
   if (AttrUtils::GetStr(sub_graph->GetDirectNodePtr().at(0)->GetOpDesc(), ATTR_NAME_STREAM_LABEL, sub_graph_stream)) {
     sgi->SetStreamLabel(sub_graph_stream);
   }
   std::string sub_graph_user_stream;
-  if (AttrUtils::GetStr(sub_graph->GetDirectNodePtr().at(0)->GetOpDesc(), public_attr::USER_STREAM_LABEL,
-                        sub_graph_user_stream)) {
+  if (AttrUtils::GetStr(sub_graph->GetDirectNodePtr().at(0)->GetOpDesc(), public_attr::USER_STREAM_LABEL,sub_graph_user_stream)) {
     sgi->SetUserStreamLabel(sub_graph_user_stream);
   }
+  
   /// for now inputFlag is the same before and after partition. It should
   /// be changed according to the real partition
   std::vector<bool> sub_graph_input(graph_info_.input_size_, true);
@@ -943,7 +934,7 @@ Status ge::EnginePartitioner::SetMemberForSubGraphInfo(ge::SubGraphInfoPtr &sgi,
 }
 
 // check if two clusters can merge
-bool ge::EnginePartitioner::IsMergeable(size_t parent_cluster, size_t child_cluster, size_t upper_bound) {
+bool EnginePartitioner::IsMergeable(size_t parent_cluster, size_t child_cluster, size_t upper_bound) {
   if ((graph_info_.clusters_[parent_cluster] == nullptr) || (graph_info_.clusters_[parent_cluster]->nodes_.empty()) ||
       (graph_info_.clusters_[child_cluster] == nullptr) || (graph_info_.clusters_[child_cluster]->nodes_.empty())) {
     return false;
@@ -989,7 +980,7 @@ bool ge::EnginePartitioner::IsMergeable(size_t parent_cluster, size_t child_clus
   return true;
 }
 
-void ge::EnginePartitioner::MergeTwoClusters(size_t parent_cluster, size_t &child_cluster) {
+void EnginePartitioner::MergeTwoClusters(size_t parent_cluster, size_t &child_cluster) {
   // check which index is bigger
   size_t big_cluster, small_cluster;
   size_t child_cluster_original = child_cluster;
@@ -1032,12 +1023,12 @@ void ge::EnginePartitioner::MergeTwoClusters(size_t parent_cluster, size_t &chil
   graph_info_.clusters_[big_cluster] = graph_info_.clusters_[small_cluster];
 }
 
-void ge::EnginePartitioner::RemoveEdge(size_t parent_cluster, size_t child_cluster) {
+void EnginePartitioner::RemoveEdge(size_t parent_cluster, size_t child_cluster) {
   graph_info_.clusters_[child_cluster]->in_clu_.erase(parent_cluster);
   graph_info_.clusters_[parent_cluster]->out_clu_.erase(child_cluster);
 }
 
-void ge::EnginePartitioner::InsertEdge(size_t from, size_t to) {
+void EnginePartitioner::InsertEdge(size_t from, size_t to) {
   if (from == to) {
     return;
   }
@@ -1048,7 +1039,7 @@ void ge::EnginePartitioner::InsertEdge(size_t from, size_t to) {
   graph_info_.clusters_[to]->in_clu_.insert(from);
 }
 
-Status ge::EnginePartitioner::MarkClustersWithConsistantId() {
+Status EnginePartitioner::MarkClustersWithConsistantId() {
   GELOGI("MarkClustersWithConsistantId starts. cluster size is %zu",
       graph_info_.clusters_.size());
   size_t cluster_size = graph_info_.clusters_.size();
@@ -1076,7 +1067,7 @@ Status ge::EnginePartitioner::MarkClustersWithConsistantId() {
   return SUCCESS;
 }
 
-void ge::EnginePartitioner::MarkClusters() {
+void EnginePartitioner::MarkClusters() {
   GELOGI("MarkClusters starts. cluster size is %zu", graph_info_.clusters_.size());
   size_t cluster_size = graph_info_.clusters_.size();
   for (size_t child_cluster = 0; child_cluster < cluster_size; child_cluster++) {
@@ -1107,7 +1098,7 @@ void ge::EnginePartitioner::MarkClusters() {
   GELOGD("MarkClusters ends.");
 }
 
-Status ge::EnginePartitioner::SplitNodeInputs(const NodePtr &node,
+Status EnginePartitioner::SplitNodeInputs(const NodePtr &node,
                                               const NodePtr &corresponding_node,
                                               const ClusterPtr &child_cluster) {
   for (const auto &in_anchor : node->GetAllInAnchors()) {
@@ -1149,7 +1140,7 @@ Status ge::EnginePartitioner::SplitNodeInputs(const NodePtr &node,
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::SplitSubGraphs(const ge::ComputeGraphPtr &compute_graph) {
+Status EnginePartitioner::SplitSubGraphs(const ge::ComputeGraphPtr &compute_graph) {
   GELOGD("SplitSubGraphs starts.");
   // Create graphs for all clusters
   std::unordered_set<ClusterPtr> cluster_set;
@@ -1193,7 +1184,7 @@ Status ge::EnginePartitioner::SplitSubGraphs(const ge::ComputeGraphPtr &compute_
 
 /// before calling this function, the direct path between src and dst are already removed.
 /// return true if a second path is found
-bool ge::EnginePartitioner::HasSecondPath(size_t src, size_t dst, size_t upper_bound) {
+bool EnginePartitioner::HasSecondPath(size_t src, size_t dst, size_t upper_bound) {
   bool has_second = false;
   if (graph_info_.clusters_.at(src)->out_clu_.empty() || graph_info_.clusters_.at(dst)->in_clu_.empty()) {
     return has_second;
@@ -1234,16 +1225,14 @@ bool ge::EnginePartitioner::HasSecondPath(size_t src, size_t dst, size_t upper_b
   return has_second;
 }
 
-Status ge::EnginePartitioner::Partition(const ge::ComputeGraphPtr &compute_graph, Mode mode) {
+Status EnginePartitioner::Partition(const ge::ComputeGraphPtr &compute_graph, Mode mode) {
   current_mode_ = mode;
   GE_CHECK_NOTNULL(compute_graph);
-  GE_CHK_STATUS_RET(compute_graph->TopologicalSorting(), "TopologicalSorting for graph:%s failed",
-                    compute_graph->GetName().c_str());
-  if (mode == EnginePartitioner::Mode::kCompositeEnginePartitioning) {
-    GE_CHK_STATUS_RET(engine_placer_.AssignCompositeEngine(),
-                      "[Partition][SubGraph] Assign composite engine for graph %s failed",
-                      compute_graph->GetName().c_str());
+  GE_CHK_STATUS_RET(compute_graph->TopologicalSorting(), "TopologicalSorting for graph:%s failed",compute_graph->GetName().c_str());
+  if (mode == Mode::kCompositeEnginePartitioning) {
+    GE_CHK_STATUS_RET(engine_placer_.AssignCompositeEngine(),"[Partition][SubGraph] Assign composite engine for graph %s failed",compute_graph->GetName().c_str());
   }
+
   ge::GetContext().GetOption(ge::OPTION_TOPOSORTING_MODE, topo_sorting_mode_);
   ClearAllPartitionData();
   GELOGD("%s start part with mode %d", compute_graph->GetName().c_str(), mode);
@@ -1253,12 +1242,12 @@ Status ge::EnginePartitioner::Partition(const ge::ComputeGraphPtr &compute_graph
     GELOGE(ret, "[Partition][SubGraph] Failed, ret:%d", ret);
     real_ret = ret;
   }
+
   GE_CHECK_NOTNULL(compute_graph);
   // partition sub graph
   for (const auto &sub_graph : compute_graph->GetAllSubgraphs()) {
     GE_CHECK_NOTNULL(sub_graph);
-    GELOGD("%s start part for its subgraph %s with mode %d", compute_graph->GetName().c_str(),
-           sub_graph->GetName().c_str(), mode);
+    GELOGD("%s start part for its subgraph %s with mode %d", compute_graph->GetName().c_str(),sub_graph->GetName().c_str(), mode);
     bool no_need_partition_and_merge = false;
     bool no_need_partition = false;
     (void)ge::AttrUtils::GetBool(sub_graph, ATTR_NAME_NO_NEED_PARTITION, no_need_partition);
@@ -1276,13 +1265,12 @@ Status ge::EnginePartitioner::Partition(const ge::ComputeGraphPtr &compute_graph
   if (real_ret != SUCCESS) {
     auto root_graph = ge::GraphUtils::FindRootGraph(compute_graph);
     GE_CHECK_NOTNULL(root_graph);
-    (void)Analyzer::GetInstance()->SaveAnalyzerDataToFile(root_graph->GetSessionID(),
-                                                          root_graph->GetGraphID());
+    (void)Analyzer::GetInstance()->SaveAnalyzerDataToFile(root_graph->GetSessionID(), root_graph->GetGraphID());
   }
   return real_ret;
 }
 
-Status ge::EnginePartitioner::PartitionSubGraph(const ge::ComputeGraphPtr &compute_graph, Mode mode) {
+Status EnginePartitioner::PartitionSubGraph(const ge::ComputeGraphPtr &compute_graph, Mode mode) {
   GE_CHECK_NOTNULL(compute_graph);
   // clear graph_info
   GraphPartitionInfo graph_info(mode);
@@ -1324,7 +1312,7 @@ Status ge::EnginePartitioner::PartitionSubGraph(const ge::ComputeGraphPtr &compu
   GE_COMPILE_TRACE_TIMESTAMP_END(PartitionSubGraphAddPartitionsToGraphNode,
                          "EnginePartitioner::PartitionAddPartitionsToGraphNode");
   GELOGI("Graph Partition ends. Adding partitions to SubGraphInfo, got %zu sub graphs", output_subgraphs.size());
-  partition_times_++;  // do not care over flow
+  partition_times_++;  // do not care overflow
   graph_2_graph_partition_info_[compute_graph] = std::move(graph_info_);
   graph_2_graph_partition_info_[compute_graph].mode_ = Mode::kMerging;
   graph_2_subgraph_list_[compute_graph] = std::move(output_subgraphs);
@@ -1332,7 +1320,7 @@ Status ge::EnginePartitioner::PartitionSubGraph(const ge::ComputeGraphPtr &compu
 }
 
 // all the inputs are the nodes and anchors in the original graph
-Status ge::EnginePartitioner::AddPlaceHolderEnd(const AnchorPtr &out_anchor, const AnchorPtr &in_anchor) {
+Status EnginePartitioner::AddPlaceHolderEnd(const AnchorPtr &out_anchor, const AnchorPtr &in_anchor) {
   GE_CHECK_NOTNULL(out_anchor);
   GE_CHECK_NOTNULL(in_anchor);
   // nodes in original graph
@@ -1360,7 +1348,7 @@ Status ge::EnginePartitioner::AddPlaceHolderEnd(const AnchorPtr &out_anchor, con
   return SUCCESS;
 }
 
-Status ge::EnginePartitioner::SortSubGraphs(const ge::ComputeGraphPtr &compute_graph) {
+Status EnginePartitioner::SortSubGraphs(const ge::ComputeGraphPtr &compute_graph) {
   uint32_t rank = kRankOne;  // rank 0 for data graph
   ComputeGraphPtr new_input_nodes_sub_graph = MakeShared<ComputeGraph>("inputNodeGraph");
   GE_CHECK_NOTNULL(new_input_nodes_sub_graph);
@@ -1401,7 +1389,7 @@ Status ge::EnginePartitioner::SortSubGraphs(const ge::ComputeGraphPtr &compute_g
   return SUCCESS;
 }
 
-AnchorPtr ge::EnginePartitioner::GetEndInAnchor(const AnchorPtr &src_anchor, const NodePtr &end_node) const {
+AnchorPtr EnginePartitioner::GetEndInAnchor(const AnchorPtr &src_anchor, const NodePtr &end_node) const {
   if ((src_anchor == nullptr) || (end_node == nullptr)) {
     REPORT_INNER_ERR_MSG("E19999", "Param src_anchor or end_node is nullptr, check invalid.");
     GELOGE(FAILED, "[Check][Param] parameter src_anchor or end_node is nullptr.");
@@ -1416,7 +1404,7 @@ AnchorPtr ge::EnginePartitioner::GetEndInAnchor(const AnchorPtr &src_anchor, con
   return end_in_anchor;
 }
 
-AnchorPtr ge::EnginePartitioner::GetPldOutAnchor(const NodePtr &pld_node, const AnchorPtr &dst_anchor) const {
+AnchorPtr EnginePartitioner::GetPldOutAnchor(const NodePtr &pld_node, const AnchorPtr &dst_anchor) const {
   if ((pld_node == nullptr) || (dst_anchor == nullptr)) {
     REPORT_INNER_ERR_MSG("E19999", "Param pld_node or dst_anchor is nullptr, check invalid.");
     GELOGE(FAILED, "[Check][Param] parameter pld_node or dst_anchor is nullptr.");
@@ -1431,7 +1419,7 @@ AnchorPtr ge::EnginePartitioner::GetPldOutAnchor(const NodePtr &pld_node, const 
   return pld_out_anchor;
 }
 
-void ge::EnginePartitioner::AddEndPldInformationToSubGraphInfo(ge::SubGraphInfoPtr &subgraph_info) {
+void EnginePartitioner::AddEndPldInformationToSubGraphInfo(ge::SubGraphInfoPtr &subgraph_info) {
   if (subgraph_info == nullptr) {
     GELOGE(FAILED, "[Check][Param] parameter subgraph_info is nullptr.");
     return;
@@ -1452,9 +1440,9 @@ void ge::EnginePartitioner::AddEndPldInformationToSubGraphInfo(ge::SubGraphInfoP
   subgraph_info->SetPld2EndMap(pld_map);
 }
 
-const Graph2SubGraphInfoList &ge::EnginePartitioner::GetSubGraphMap() { return graph_2_subgraph_list_; }
+const Graph2SubGraphInfoList &EnginePartitioner::GetSubGraphMap() { return graph_2_subgraph_list_; }
 
-void ge::EnginePartitioner::ClearAllPartitionData() {
+void EnginePartitioner::ClearAllPartitionData() {
   graph_2_graph_partition_info_.clear();
   graph_2_subgraph_list_.clear();
   graph_2_input_subgraph_.clear();

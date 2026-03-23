@@ -122,7 +122,7 @@ Status DynamicDataFlowPartitionerPass::MarkDataFlowOpAttr(const ge::ComputeGraph
       if (unknown_data_flow_ops_.find(node) != unknown_data_flow_ops_.end()) {
         auto desc = node->GetOpDesc();
         GE_CHECK_NOTNULL(desc);
-        (void)AttrUtils::SetBool(desc, "_force_unknown_shape", true);
+        (void)AttrUtils::SetBool(desc, ATTR_NAME_FORCE_UNKNOWN_SHAPE, true);
       }
     }
   }

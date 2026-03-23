@@ -22,6 +22,7 @@ constexpr const ge::char_t* kUbGraph = "_original_fusion_graph";
 bool IsUbFusedNode(const ge::OpDesc *const op_desc) {
   return ge::AttrUtils::HasAttr(op_desc, kUbGraph);
 }
+
 ge::graphStatus IsDataDependentByAttr(const ge::OpDesc *op_desc, const int32_t input_index, bool &is_data_dependent) {
   GE_ASSERT_NOTNULL(op_desc);
   const auto &data_dependent_inputs = op_desc->GetOpInferDepends();
@@ -29,11 +30,12 @@ ge::graphStatus IsDataDependentByAttr(const ge::OpDesc *op_desc, const int32_t i
     is_data_dependent = false;
     return ge::GRAPH_SUCCESS;
   }
+
   const auto &input_name = op_desc->GetValidInputNameByIndex(static_cast<uint32_t>(input_index));
-  is_data_dependent = std::find(data_dependent_inputs.cbegin(), data_dependent_inputs.cend(), input_name) !=
-                      data_dependent_inputs.cend();
+  is_data_dependent = std::find(data_dependent_inputs.cbegin(), data_dependent_inputs.cend(), input_name) != data_dependent_inputs.cend();
   return ge::GRAPH_SUCCESS;
 }
+
 ge::NodePtr FindSubgraphDataNode(const ge::ComputeGraphPtr &graph, int32_t parent_node_index) {
   for (const auto &node : graph->GetDirectNode()) {
     if (node->GetType() != "Data") {
@@ -54,26 +56,26 @@ ge::NodePtr FindSubgraphDataNode(const ge::ComputeGraphPtr &graph, int32_t paren
   return nullptr;
 }
 
-ge::graphStatus GetInputIrIndexByInstanceIndex(const ge::OpDescPtr &op_desc, const size_t instance_index,
-                                               size_t &ir_index) {
+ge::graphStatus GetInputIrIndexByInstanceIndex(const ge::OpDescPtr &op_desc, const size_t instance_index, size_t &ir_index) {
   GE_ASSERT_NOTNULL(op_desc);
   std::map<size_t, std::pair<size_t, size_t>> ir_index_to_instance_index_pair_map;
   GE_ASSERT_GRAPH_SUCCESS(ge::GetIrInputInstanceDescRange(op_desc, ir_index_to_instance_index_pair_map));
   GE_ASSERT_TRUE(!ir_index_to_instance_index_pair_map.empty());
+
   ir_index = std::numeric_limits<size_t>::max();
   for (size_t i = 0U; i < op_desc->GetIrInputs().size(); ++i) {
     const auto &index_pair = ir_index_to_instance_index_pair_map[i];
     size_t ir_index_end = 0U;
     GE_ASSERT_TRUE(!ge::AddOverflow(index_pair.first, index_pair.second, ir_index_end));
+
     if ((instance_index >= index_pair.first) && (instance_index < ir_index_end)) {
       ir_index = i;
-      GELOGD("node [%s(%s)] get ir index [%zu] successfully!", op_desc->GetName().c_str(), op_desc->GetType().c_str(),
-             ir_index);
+      GELOGD("node [%s(%s)] get ir index [%zu] successfully!", op_desc->GetName().c_str(), op_desc->GetType().c_str(), ir_index);
       return ge::GRAPH_SUCCESS;
     }
   }
-  GELOGW("node [%s(%s)] failed to get ir index by instance index[%zu], set ir_index to %zu", op_desc->GetName().c_str(),
-         op_desc->GetType().c_str(), instance_index, ir_index);
+
+  GELOGW("node [%s(%s)] failed to get ir index by instance index[%zu], set ir_index to %zu", op_desc->GetName().c_str(), op_desc->GetType().c_str(), instance_index, ir_index);
   return ge::GRAPH_SUCCESS;
 }
 }  // namespace
@@ -97,13 +99,14 @@ ge::graphStatus DataDependentInterpreter::IsDataDependentByImplOp(const int32_t 
     is_data_dependent = false;
     return ge::GRAPH_SUCCESS;
   }
+
   size_t ir_index;
   const ge::graphStatus ret = GetInputIrIndexByInstanceIndex(op_desc_, static_cast<size_t>(input_index), ir_index);
   if (ret != ge::GRAPH_SUCCESS) {
-    GELOGE(ge::FAILED, "Failed to get ir index by input_index[%d] for node %s(%s).", input_index,
-           op_desc_->GetName().c_str(), op_desc_->GetType().c_str());
+    GELOGE(ge::FAILED, "Failed to get ir index by input_index[%d] for node %s(%s).", input_index, op_desc_->GetName().c_str(), op_desc_->GetType().c_str());
     return ge::FAILED;
   }
+
   is_data_dependent = op_impl->IsInputDataDependency(ir_index);
   return ge::GRAPH_SUCCESS;
 }
@@ -114,30 +117,31 @@ ge::graphStatus DataDependentInterpreter::IsDataDependentByImplOp(const int32_t 
 // false：其他情况
 ge::graphStatus DataDependentInterpreter::IsTilingInputDataDependent(const int32_t index,
                                                                      bool &is_tiling_dependent) const {
-  const auto op_impl = GetOpImplFunctionsV2();
-  if (op_impl == nullptr) {
+  const auto functions = GetOpImplFunctionsV2();
+  if (functions == nullptr) {
     GELOGW("The node %s type %s does not registered by `IMPL_OP`", op_desc_->GetNamePtr(), op_desc_->GetType().c_str());
     is_tiling_dependent = false;
     return ge::GRAPH_SUCCESS;
   }
-  if (!op_impl->HasTilingInputDataDependency()) {
+  if (!functions->HasTilingInputDataDependency()) {
     is_tiling_dependent = false;
     return ge::GRAPH_SUCCESS;
   }
 
+  /// 说明已经有 tiling input data dependency 了
+
   size_t ir_index = 0UL;
   const ge::graphStatus ret = GetInputIrIndexByInstanceIndex(op_desc_, static_cast<size_t>(index), ir_index);
   if (ret != ge::GRAPH_SUCCESS) {
-    GELOGE(ge::GRAPH_FAILED, "Failed to get ir index by input_index[%d] for node %s(%s).", index,
-           op_desc_->GetName().c_str(), op_desc_->GetType().c_str());
+    GELOGE(ge::GRAPH_FAILED, "Failed to get ir index by input_index[%d] for node %s(%s).", index, op_desc_->GetName().c_str(), op_desc_->GetType().c_str());
     return ge::GRAPH_FAILED;
   }
-  is_tiling_dependent = op_impl->IsTilingInputDataDependency(ir_index);
+
+  is_tiling_dependent = functions->IsTilingInputDataDependency(ir_index);
   return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DataDependentInterpreter::IsSupportTilingDependPlacement(const uint32_t placement,
-                                                                         bool &is_support) const {
+ge::graphStatus DataDependentInterpreter::IsSupportTilingDependPlacement(const uint32_t placement, bool &is_support) const {
   const auto op_impl = GetOpImplFunctionsV2();
   if (op_impl == nullptr) {
     GELOGW("The node %s type %s does not registered by `IMPL_OP`", op_desc_->GetNamePtr(), op_desc_->GetType().c_str());
@@ -184,21 +188,22 @@ bool DataDependentInterpreter::GetByIr(bool by_1_0, bool by_2_0, int32_t index_f
   }
   return true;
 }
+
 ge::graphStatus DataDependentInterpreter::IsDataDependentByUbGraph(int32_t index, bool &is_data_dependent) const {
   GE_ASSERT_NOTNULL(op_desc_);
   auto ub_graph = GetUbGraph();
   GE_ASSERT_NOTNULL(ub_graph);
 
   const auto data_node = FindSubgraphDataNode(ub_graph, index);
-  GE_ASSERT_NOTNULL(data_node, "Failed to find the data node from ub graph by index %d from node %s type %s.",
-                    index, op_desc_->GetNamePtr(), op_desc_->GetTypePtr());
+  GE_ASSERT_NOTNULL(data_node, "Failed to find the data node from ub graph by index %d from node %s type %s.",index, op_desc_->GetNamePtr(), op_desc_->GetTypePtr());
 
   is_data_dependent = false;
   for (const auto &node_and_anchor : data_node->GetOutDataNodesAndAnchors()) {
     bool node_data_dependent;
     GE_ASSERT_NOTNULL(node_and_anchor.first);
     GE_ASSERT_SUCCESS(DataDependentInterpreter(node_and_anchor.first->GetOpDesc(), space_registries_v2_)
-                          .IsDataDependentByIr(node_and_anchor.second->GetIdx(), node_data_dependent));
+      .IsDataDependentByIr(node_and_anchor.second->GetIdx(), node_data_dependent));
+
     if (node_data_dependent) {
       is_data_dependent = true;
       break;
@@ -207,6 +212,7 @@ ge::graphStatus DataDependentInterpreter::IsDataDependentByUbGraph(int32_t index
 
   return ge::GRAPH_SUCCESS;
 }
+
 bool DataDependentInterpreter::GetByIrAndUb(bool by_ir, bool by_ub, int32_t index_for_log) const {
   if (by_ir == by_ub) {
     return by_ir;
@@ -220,6 +226,7 @@ bool DataDependentInterpreter::GetByIrAndUb(bool by_ir, bool by_ub, int32_t inde
   }
   return true;
 }
+
 ge::ComputeGraphPtr DataDependentInterpreter::GetUbGraph() const {
   GE_ASSERT_NOTNULL(op_desc_);
   if (ub_graph_cache_ == nullptr) {

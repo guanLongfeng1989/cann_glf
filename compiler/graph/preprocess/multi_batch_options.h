@@ -19,8 +19,8 @@
 #include "graph/op_desc.h"
 #include "graph/node.h"
 
-namespace ge {
-namespace multibatch {
+
+namespace ge::multibatch {
 using DimsVector = std::vector<std::vector<std::string>>;
 /// @ingroup ge
 /// @brief Update Dynamic Param from Options.
@@ -43,7 +43,7 @@ Status CheckNegativeCountOfOptions(const std::vector<std::vector<int64_t>> &shap
 
 /// @ingroup ge
 /// @brief Init Dynamic Param from Options.
-/// @param [out] std::vector<std::vector<int64_t>> &shapes: Result for Params.
+/// @param [out] shapes: Result for Params.
 /// @return Status: Init Status.
 Status InitDynamicParams(std::vector<std::vector<int64_t>> &shapes);
 
@@ -135,6 +135,6 @@ Status ParseMaxShapeRange(const std::vector<std::pair<std::string, std::vector<i
                           const std::vector<std::vector<int64_t>> &dynamic_dims_digit_vec,
                           std::vector<std::pair<std::string, std::vector<int64_t>>> &max_shape_range_map);
 std::vector<int32_t> GetDataNodesUnknownDimIndex(const ge::NodePtr &data_nodes);
-}  // namespace multibatch
-}  // namespace ge
+} // namespace ge::multibatch
+
 #endif // GE_GRAPH_PREPROCESS_MULTI_BATCH_OPTIONS_H_

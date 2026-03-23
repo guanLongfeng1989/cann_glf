@@ -155,10 +155,8 @@ void GetDirectOutputShape(const ComputeGraphPtr &graph, const NodePtr &node,
 
 Status ProcessMultiBatch(const ComputeGraphPtr &graph, const uint64_t session_id) {
   PassManager pass_manager;
-  GE_CHK_STATUS_RET(pass_manager.AddPass("CreateSubGraphWithScopePass",
-                                         new (std::nothrow) CreateSubGraphWithScopePass));
-  GE_CHK_STATUS_RET(pass_manager.AddPass("SubgraphMultiDimsClonePass",
-                                         new (std::nothrow) SubgraphMultiDimsClonePass));
+  GE_CHK_STATUS_RET(pass_manager.AddPass("CreateSubGraphWithScopePass", new (std::nothrow) CreateSubGraphWithScopePass));
+  GE_CHK_STATUS_RET(pass_manager.AddPass("SubgraphMultiDimsClonePass", new (std::nothrow) SubgraphMultiDimsClonePass));
   GE_CHK_STATUS_RET(pass_manager.AddPass("MultiBatchClonePass", new (std::nothrow) MultiBatchClonePass(session_id)));
   const auto ret = pass_manager.Run(graph);
   return ret;

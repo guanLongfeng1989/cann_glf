@@ -338,12 +338,12 @@ OperatorKeeper &OperatorKeeper::GetInstance() {
 }
 
 GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY Operator OpDescUtils::CreateOperatorFromNode(ge::ConstNodePtr node_ptr) {
-  const ge::OperatorImplPtr operator_impl_ptr = ComGraphMakeShared<OperatorImpl>(node_ptr);
+  const OperatorImplPtr operator_impl_ptr = ComGraphMakeShared<OperatorImpl>(node_ptr);
   if (operator_impl_ptr == nullptr) {
-    REPORT_INNER_ERR_MSG("E18888", "OperatorImpl make shared failed");
     GELOGE(GRAPH_FAILED, "[Call][ComGraphMakeShared] OperatorImpl make shared failed");
     return Operator("default");
   }
+
   return operator_impl_ptr->ToOperator();
 }
 

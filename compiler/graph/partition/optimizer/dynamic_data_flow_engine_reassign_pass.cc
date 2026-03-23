@@ -14,10 +14,8 @@
 #include "graph/debug/ge_attr_define.h"
 #include "mmpa/mmpa_api.h"
 
+
 namespace ge {
-namespace {
-constexpr int32_t kIntBase = 10;
-}
 Status DynamicDataFlowEngineReassignPass::Run(const ComputeGraphPtr &graph,
                                               NodeEngineMap &node_atomic_engine_map,
                                               NodeEngineMap &node_composite_engine_map) {
@@ -27,27 +25,30 @@ Status DynamicDataFlowEngineReassignPass::Run(const ComputeGraphPtr &graph,
     GELOGD("ENABLE_RUNTIME_V2 is set, skip DynamicDataFlowEngineReassignPass");
     return SUCCESS;
   }
+
   GE_CHECK_NOTNULL(graph);
   (void)node_composite_engine_map;
   static const char_t *const kGeLocalEngineName = "DNN_VM_GE_LOCAL";
   static const char_t *const kGeLocalOpKernelLibName = "DNN_VM_GE_LOCAL_OP_STORE";
   static const std::unordered_set<std::string> kDataFlowOps = {STACK, STACKPUSH, STACKPOP, STACKCLOSE};
+
   for (const NodePtr &node : graph->GetAllNodes()) {
     const auto op_desc = node->GetOpDesc();
     GE_CHECK_NOTNULL(op_desc);
     if (kDataFlowOps.count(node->GetType()) == 0UL) {
       continue;
     }
+
     bool is_unknown = false;
     const bool ret = AttrUtils::GetBool(op_desc, ATTR_NAME_IS_UNKNOWN_SHAPE, is_unknown);
     if (ret && is_unknown) {
       op_desc->SetOpEngineName(kGeLocalEngineName);
       op_desc->SetOpKernelLibName(kGeLocalOpKernelLibName);
       node_atomic_engine_map[node] = kGeLocalEngineName;
-      GELOGD("ReAssigning DNNEngine %s to node %s, op type %s", kGeLocalEngineName, node->GetName().c_str(),
-             node->GetType().c_str());
+      GELOGD("ReAssigning DNNEngine %s to node %s, op type %s", kGeLocalEngineName, node->GetName().c_str(), node->GetType().c_str());
     }
   }
+
   return SUCCESS;
 }
 }  // namespace ge

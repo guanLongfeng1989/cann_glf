@@ -62,11 +62,9 @@ class DataDependentInterpreter {
 
   const OpImplKernelRegistry::OpImplFunctionsV2 *GetOpImplFunctionsV2() const;
 
- private:
   ge::NodePtr node_{nullptr};
   ge::OpDescPtr op_desc_{nullptr};
   mutable ge::ComputeGraphPtr ub_graph_cache_;
-  // 兼容上库处理，先合入v2，然后删除V1构造函数
   OpImplSpaceRegistryV2Array space_registries_v2_;
 };
 }

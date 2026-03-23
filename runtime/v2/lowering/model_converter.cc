@@ -183,8 +183,8 @@ ge::graphStatus ReadInCompileResults(const ge::ComputeGraphPtr &root_graph, cons
 
     // 对于const节点在子图中直连netoutput的场景，netoutput节点对placement没有要求，导致获取的是host的lowering result
     // 如果partitionedcall连接的对端节点是device placement，会导致额外的h2d拷贝。
-    // 临时方案：考虑到const大多存在于input图，input图虽然是静态子图，因为没有task，并不会走davincimodel的流程，而是走的
-    // lowering parititionedcall流程，此处修改让input图直接在merged graph中展开，规避const连接到netoutput节点的情况。
+    // 临时方案：考虑到const大多存在于input图，input图虽然是静态子图，因为没有task，并不会走davinci model的流程，而是走的
+    // lowering partitioned call流程，此处修改让input图直接在merged graph中展开，规避const连接到netoutput节点的情况。
     // 临时方案只能解决input图，无法解决控制节点的动态子图中存在const直连netoutput的场景。
     // 正式方案需要在lowering时按需构造需要placement的lowering result。
     if (IsGraphStaticCompiled(sub_graph) && IsStaticCompiledGraphHasTaskToLaunch(ge_model.get())) {

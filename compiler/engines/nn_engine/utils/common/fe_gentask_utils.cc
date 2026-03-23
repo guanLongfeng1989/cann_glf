@@ -398,6 +398,7 @@ bool CheckTilingSink(const ge::Node &node) {
     FE_LOGD("Node[%s, %s]: TILING_SINK_OP is false, skipping tiling sink.", node.GetNamePtr(), node.GetTypePtr());
     return false;
   }
+
   std::string compile_info_json;
   (void)ge::AttrUtils::GetStr(op_desc, COMPILE_INFO_JSON, compile_info_json);
   if (compile_info_json.empty()) {
@@ -409,8 +410,7 @@ bool CheckTilingSink(const ge::Node &node) {
 
 ge::Status CreateTilingTaskSuperKernel(const gert::ExeResGenerationContext* context,
     domi::TaskDef &aicpu_task, const ParamDef &param) {
-  FE_CHECK(CreateTilingTask(context, param, aicpu_task) != SUCCESS,
-           FE_LOGE("Creat tiling task failed."), return FAILED);
+  FE_CHECK(CreateTilingTask(context, param, aicpu_task) != SUCCESS, FE_LOGE("Creat tiling task failed."), return FAILED);
   std::vector<gert::SyncResInfo> sync_res_info_v = context->GetSyncResInfos();
   FE_CHECK(sync_res_info_v.size() != 1,
            FE_LOGE("stream_v size is not equal to 1"), return FAILED);

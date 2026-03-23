@@ -129,19 +129,18 @@ ge::Status GraphUnfolder::UnfoldPartitionedCallSubgraph(const ge::ComputeGraphPt
       }
     }
   }
-  GE_CHK_STATUS_RET(MergeInputNodes(*sub_graph),
-      "[Invoke][MergeInputNodes][%s] Failed to merge data nodes for subgraph",
-                    sub_graph->GetName().c_str());
-  GE_CHK_STATUS_RET(MergeNetOutputNode(*sub_graph),
-                    "[Invoke][MergeNetOutputNode][%s] Failed to merge net output nodes for subgraph",
-                    sub_graph->GetName().c_str());
+  
+  GE_CHK_STATUS_RET(MergeInputNodes(*sub_graph),"[Invoke][MergeInputNodes][%s] Failed to merge data nodes for subgraph",sub_graph->GetName().c_str());
+  GE_CHK_STATUS_RET(MergeNetOutputNode(*sub_graph),"[Invoke][MergeNetOutputNode][%s] Failed to merge net output nodes for subgraph",sub_graph->GetName().c_str());
   GELOGD("[%s] Done merging subgraph inputs and outputs successfully", sub_graph->GetName().c_str());
   GE_CHK_STATUS_RET_NOLOG(UnfoldSubgraph(root_graph, sub_graph, merged_graph, depth + 1U));
   GELOGD("[%s] Done merging subgraph. remove it from root graph", sub_graph->GetName().c_str());
   auto anchors = node->GetAllInDataAnchors();
+
   (void)std::for_each(anchors.begin(), anchors.end(), [](ge::InDataAnchorPtr &anchor)->void {
     return anchor->UnlinkAll();
   });
+
   root_graph->RemoveSubgraph(sub_graph->GetName());
   GELOGD("[%s] Done merging subgraph", sub_graph->GetName().c_str());
   return ge::SUCCESS;
@@ -209,8 +208,7 @@ ge::Status GraphUnfolder::UnfoldSubgraph(const ge::ComputeGraphPtr &root_graph, 
       continue;
     }
     GE_ASSERT_TRUE(!subgraphs.empty());
-    GE_ASSERT_SUCCESS(UnfoldPartitionedCallSubgraph(subgraphs[kHybridSubgraphIndex],
-        merged_graph, root_graph, node, depth));
+    GE_ASSERT_SUCCESS(UnfoldPartitionedCallSubgraph(subgraphs[kHybridSubgraphIndex],merged_graph, root_graph, node, depth));
   }
   return ge::SUCCESS;
 }
@@ -232,14 +230,14 @@ ge::Status GraphUnfolder::UnfoldSubgraphs(const ge::ComputeGraphPtr &root_graph,
   GE_CHECK_NOTNULL(merged_graph);
   GE_ASSERT_SUCCESS(UnfoldSubgraph(root_graph, root_graph, merged_graph));
   GE_ASSERT_SUCCESS(MarkGraphNodeIndex(merged_graph));
+
   for (auto &remained_subgraph : root_graph->GetAllSubgraphs()) {
     const auto &parent_node = remained_subgraph->GetParentNode();
     GE_CHECK_NOTNULL(parent_node);
-    remained_subgraph->SetParentGraph(parent_node->GetOwnerComputeGraph());
-    GE_CHK_GRAPH_STATUS_RET(merged_graph->AddSubgraph(remained_subgraph),
-                            "[Invoke][AddSubgraph]Failed to add subgraph [%s]", remained_subgraph->GetName().c_str());
-    GELOGD("Adding subgraph [%s], parent node: %s to merged-graph.", remained_subgraph->GetName().c_str(),
-           parent_node->GetName().c_str());
+    remained_subgraph->SetParentGraph(parent_node->GetOwnerComputeGraph()); /// 把子图全都与根图直连
+
+    GE_CHK_GRAPH_STATUS_RET(merged_graph->AddSubgraph(remained_subgraph), "[Invoke][AddSubgraph]Failed to add subgraph [%s]", remained_subgraph->GetName().c_str());
+    GELOGD("Adding subgraph [%s], parent node: %s to merged-graph.", remained_subgraph->GetName().c_str(),parent_node->GetName().c_str());
   }
   return ge::SUCCESS;
 }
@@ -502,6 +500,7 @@ bool GraphUnfolder::IsGraphDynamicCompiled(const ge::ComputeGraphPtr &graph) {
   if (graph->GetGraphUnknownFlag()) {  // We can believe non-default value 'true'
     return true;
   }
+
   const std::string kIsOwnerGraphKnown = "OwnerGraphIsUnknown";
   bool is_unknown = false;
   for (auto &node : graph->GetDirectNode()) {
@@ -509,6 +508,7 @@ bool GraphUnfolder::IsGraphDynamicCompiled(const ge::ComputeGraphPtr &graph) {
       return is_unknown;
     }
   }
+
   return ge::GraphUtils::IsUnknownShapeGraph(graph);
 }
 

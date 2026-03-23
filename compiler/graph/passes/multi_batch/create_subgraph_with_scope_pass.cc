@@ -157,7 +157,7 @@ Status CreateSubGraphWithScopePass::Run(ComputeGraphPtr graph) {
   GELOGD("CreateSubGraphWithScopePass start.");
 
   GE_CHECK_NOTNULL(graph);
-  if (graph->GetParentGraph() != nullptr) {
+  if (graph->GetParentGraph() != nullptr) { /// 必须是根图才可以
     return SUCCESS;
   }
 
@@ -170,28 +170,21 @@ Status CreateSubGraphWithScopePass::Run(ComputeGraphPtr graph) {
     const std::vector<NodePtr> &scope_nodes = it.second;
     ComputeGraphPtr subgraph;
 
-    GE_CHK_STATUS_RET(ParseMultiDimsAttr(scope_nodes),
-                      "Parse dynamic dims attribute failed for scope[%d].", scope_index);
-    GE_CHK_STATUS_RET(GetSubgraphFromScope(graph, it, subgraph),
-                      "Get subgraph From scope[%d] failed.", scope_index);
-    GE_CHK_STATUS_RET(CollectIoNodes(subgraph), "Collect Io nodes from subgraph[%s] failed.",
-                      subgraph->GetName().c_str());
-    GE_CHK_STATUS_RET(CreateNewPartitionedCall(graph, subgraph, scope_nodes),
-                      "Create new partitioned call failed.");
-    GE_CHK_STATUS_RET(MergeNodesToSubgraph(scope_nodes, subgraph), "Merge scope nodes to subgraph[%s] failed.",
-                      subgraph->GetName().c_str());
-    GE_CHK_STATUS_RET(SetParentIndexToData(subgraph), "Set parent index to data nodes for subgraph[%s] failed.",
-                      subgraph->GetName().c_str());
-    GE_CHK_STATUS_RET(SetParentIndexToNetOutput(subgraph), "Set parent index to net_output for subgraph[%s] failed.",
-                      subgraph->GetName().c_str());
-    GE_CHK_STATUS_RET(AddSubgraphToNewPartitionedCall(graph, subgraph),
-                      "Add subgraph to new partitioned_call failed.");
+    GE_CHK_STATUS_RET(ParseMultiDimsAttr(scope_nodes), "Parse dynamic dims attribute failed for scope[%d].", scope_index);
+    GE_CHK_STATUS_RET(GetSubgraphFromScope(graph, it, subgraph), "Get subgraph From scope[%d] failed.", scope_index);
+    GE_CHK_STATUS_RET(CollectIoNodes(subgraph), "Collect Io nodes from subgraph[%s] failed.",subgraph->GetName().c_str());
+    GE_CHK_STATUS_RET(CreateNewPartitionedCall(graph, subgraph, scope_nodes),"Create new partitioned call failed.");
+    GE_CHK_STATUS_RET(MergeNodesToSubgraph(scope_nodes, subgraph), "Merge scope nodes to subgraph[%s] failed.",subgraph->GetName().c_str());
+    GE_CHK_STATUS_RET(SetParentIndexToData(subgraph), "Set parent index to data nodes for subgraph[%s] failed.",subgraph->GetName().c_str());
+    GE_CHK_STATUS_RET(SetParentIndexToNetOutput(subgraph), "Set parent index to net_output for subgraph[%s] failed.",subgraph->GetName().c_str());
+    GE_CHK_STATUS_RET(AddSubgraphToNewPartitionedCall(graph, subgraph),"Add subgraph to new partitioned_call failed.");
     GE_CHK_STATUS_RET(UpdateTensorMaxShape(graph, subgraph), "Update tensor max shape failed");
+
     (void)AttrUtils::SetBool(subgraph, ATTR_NAME_SUBGRAPH_IS_MULTI_DIMS, true);
     (void)AttrUtils::SetBool(subgraph, ATTR_NAME_NO_NEED_DYNAMIC_SHAPE_PARTITION, true);
-    GELOGI("Create multi dims original subgraph[%s] with scope[%d] success.",
-           subgraph->GetName().c_str(), scope_index);
+    GELOGI("Create multi dims original subgraph[%s] with scope[%d] success.", subgraph->GetName().c_str(), scope_index);
   }
+
   GE_CHK_STATUS_RET(ParseMultiBatchParams(), "Parse multi-batch parameters failed.");
   GELOGD("CreateSubGraphWithScopePass end.");
   return SUCCESS;
@@ -204,25 +197,20 @@ bool CreateSubGraphWithScopePass::IsGraphMultiBatchCondition(const ComputeGraphP
   (void)GetContext().GetOption(kDynamicDims, dynamic_dims_optimize);
   std::string dynamic_node_type;
   (void)GetContext().GetOption(DYNAMIC_NODE_TYPE, dynamic_node_type);
-  is_set_dynamic_config_ =
-      (!input_shape_optimize.empty()) && (!dynamic_dims_optimize.empty()) && (!dynamic_node_type.empty());
+  is_set_dynamic_config_ = (!input_shape_optimize.empty()) && (!dynamic_dims_optimize.empty()) && (!dynamic_node_type.empty());
   const bool is_heterogeneous = ExecutionRuntimeUtils::IsHeterogeneous();
-  GELOGI(
-      "Graph[%s] input_shape_optimize[%s], dynamic_dims_optimize [%s], dynamic_node_type[%s], "
-      "is_set_dynamic_config[%d], is_heterogeneous[%d]",
-      graph->GetName().c_str(), input_shape_optimize.c_str(), dynamic_dims_optimize.c_str(), dynamic_node_type.c_str(),
-      is_set_dynamic_config_, static_cast<int32_t>(is_heterogeneous));
+  GELOGI("Graph[%s] input_shape_optimize[%s], dynamic_dims_optimize [%s], dynamic_node_type[%s], is_set_dynamic_config[%d], is_heterogeneous[%d]",
+      graph->GetName().c_str(), input_shape_optimize.c_str(), dynamic_dims_optimize.c_str(), dynamic_node_type.c_str(),is_set_dynamic_config_, static_cast<int32_t>(is_heterogeneous));
+
   if ((!is_set_dynamic_config_) || (!is_heterogeneous)) {
     GELOGI("No need to process graph multi batch.");
     return false;
   }
 
-  constexpr size_t kTotleNodes = 2U;
-  if (graph->GetDirectNode().size() == kTotleNodes) {
+  if (graph->GetDirectNode().size() == 2U) {
     for (const auto &node : graph->GetDirectNode()) {
       if (node->GetType() == NETOUTPUT) {
-        GELOGD("There are 2 nodes in graph [%s], one of the node[%s] is output", graph->GetName().c_str(),
-               node->GetName().c_str());
+        GELOGD("There are 2 nodes in graph [%s], one of the node[%s] is output", graph->GetName().c_str(), node->GetName().c_str());
         return false;
       }
     }
@@ -456,6 +444,7 @@ Status CreateSubGraphWithScopePass::CollectScopeNodesByIndex(const ComputeGraphP
       GELOGD("Get node[%s] scope index[%d].", node->GetName().c_str(), node_index);
     }
   }
+
   return SUCCESS;
 }
 
@@ -976,8 +965,7 @@ Status CreateSubGraphWithScopePass::MergeInputAnchors(const ComputeGraphPtr &sub
 
 Status CreateSubGraphWithScopePass::SetDataDynDimsInfo(const NodePtr &node, const NodePtr &data_node,
                                                        const int32_t input_index) {
-  const std::map<NodePtr, std::map<int64_t, std::vector<int64_t>>>::const_iterator &input_shape =
-    node_to_input_shape_.find(node);
+  const auto &input_shape = node_to_input_shape_.find(node);
   if (input_shape == node_to_input_shape_.cend()) {
     GELOGI("No node exist in node_to_input_shape_");
     return SUCCESS;
@@ -1002,10 +990,8 @@ Status CreateSubGraphWithScopePass::SetDataDynDimsInfo(const NodePtr &node, cons
   }
   const auto &dims = multi_dims->second.find(input_index);
   if (dims == multi_dims->second.end()) {
-    REPORT_INNER_ERR_MSG("E19999", "Node[%s] input[%d] has input_shape but no multi_dims.",
-                       node->GetName().c_str(), input_index);
-    GELOGE(FAILED, "Node[%s] input[%d] has input_shape but no multi_dims.",
-           node->GetName().c_str(), input_index);
+    REPORT_INNER_ERR_MSG("E19999", "Node[%s] input[%d] has input_shape but no multi_dims.",node->GetName().c_str(), input_index);
+    GELOGE(FAILED, "Node[%s] input[%d] has input_shape but no multi_dims.",node->GetName().c_str(), input_index);
     return FAILED;
   }
   std::vector<int64_t> merged_dims;
@@ -1445,6 +1431,7 @@ Status CreateSubGraphWithScopePass::ParseMultiBatchParams() const {
   if ((!is_set_dynamic_config_) || (scopes_.empty())) {
     return SUCCESS;
   }
+
   GetLocalOmgContext().is_subgraph_multi_batch = true;
   return SUCCESS;
 }

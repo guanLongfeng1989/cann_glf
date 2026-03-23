@@ -42,14 +42,14 @@ class DynamicShapePartitioner : public BasePartitioner {
   Status Partition() override;
 
  private:
-  // Collect nodes that satisfy the unknowshape rules:
+  // Collect nodes that satisfy the unknown shape rules:
   // 1) The Tensor shape of any input or output is unknow shape(dim_size = -1) or unknow rank(dim_size=-2)
   // 2) Subgraphs of the node has an operator that satisfies rule 1)
   Status MarkUnknownShapeNodes();
   // For each node a Cluster structure, and connected according to the connection relationship of the nodes
   // An cluster means set of nodes that can be merged in same partition,
   // Corresponding relationship between cluster type and node:
-  // DATA:DATA, UNKNOWN_SHAPE:unknowshape, KNOWN_SHAPE:knowshape, NETOUTPUT:NETOUTPUT
+  // DATA:DATA, UNKNOWN_SHAPE:unknown shape, KNOWN_SHAPE:known shape, NETOUTPUT:NETOUTPUT
   Status InitClusters() override;
   // Merge clusters according to the following rules:
   // 1) Iterate through the UNKNOWN_SHAPE clusters, if the input is UNKNOWN_SHAPE,
@@ -62,8 +62,7 @@ class DynamicShapePartitioner : public BasePartitioner {
   Status MergeClustersWithConsistantId();
   Status MergeIdConsistantCluster();
   Status MergeRefVariableCluster();
-  void MergeClusters(std::shared_ptr<BaseCluster> &merged_cluster,
-                     std::shared_ptr<BaseCluster> &cluster);
+  void MergeClusters(std::shared_ptr<BaseCluster> &merged_cluster, std::shared_ptr<BaseCluster> &cluster);
   Status MergeClusters() override;
   Status InitClusterType();
   Status MergeClustersUnknownShape();
@@ -103,21 +102,20 @@ class DynamicShapePartitioner : public BasePartitioner {
   bool IsSpecialNode(const OpDescPtr &op_desc) const;
   std::string GetPartitionName() const override;
   Status MarkSubgraphUnknownStatus(ComputeGraphPtr graph) const;
-  Status CheckIfSubgraphUnknown(const ComputeGraphPtr &graph,
-                                bool &is_unknown_shape) const;
+  Status CheckIfSubgraphUnknown(const ComputeGraphPtr &graph, bool &is_unknown_shape) const;
   Status BuildPartitionFrame() override;
   Status Initialize();
-  Status GetMultiBatchIndependCompileGraphs(const ComputeGraphPtr &compute_graph,
-      std::vector<ComputeGraphPtr> &independ_graphs);
+  Status GetMultiBatchIndependCompileGraphs(const ComputeGraphPtr &compute_graph, std::vector<ComputeGraphPtr> &independ_graphs);
   bool IsSubgraphMultiDims() const;
-  // Nodes of root_graph_ that satisfy the knowshape rules
+
+  // Nodes of root_graph_ that satisfy the known shape rules
   std::unordered_set<NodePtr> known_shape_nodes_;
-  // Nodes of root_graph_ that satisfy the unknowshape rules
+  // Nodes of root_graph_ that satisfy the unknown shape rules
   std::unordered_set<NodePtr> unknown_shape_nodes_;
-  // Nodes of root_graph_ that satisfy the unknowshape rules and support no tiling
+  // Nodes of root_graph_ that satisfy the unknown shape rules and support no tiling
   std::unordered_set<NodePtr> unknown_shape_no_tiling_nodes_;
   std::map<int64_t, std::vector<NodePtr>> control_nodes_;
-  int64_t static_model_ops_lower_limit_ = 4L;
+  int64_t static_model_ops_lower_limit_ = 4L;   /// tips 没找到能变成 -1 的逻辑
   bool merge_known_first_{false};
   bool has_special_node_{false};
   bool has_no_tiling_{false};

@@ -220,7 +220,11 @@ bool PassUtils::IsNeedTrainIteFlowCtrl(const ComputeGraphPtr &compute_graph) {
     GELOGI("Unknown shape graph %s no need flow ctrl.", compute_graph->GetName().c_str());
     return false;
   }
+
+  /// 到这里，是根图，是 known shape 图
+
   GE_ASSERT_NOTNULL(ge::VarManager::Instance(compute_graph->GetSessionID()));
+
   if (!ge::VarManager::Instance(compute_graph->GetSessionID())->IsVarExist(NODE_NAME_FLOWCTRL_LOOP_PER_ITER)) {
     return false;
   }
@@ -228,7 +232,7 @@ bool PassUtils::IsNeedTrainIteFlowCtrl(const ComputeGraphPtr &compute_graph) {
 }
 
 int32_t PassUtils::GetUniqueInDataAnchorIndex(const NodePtr &node_ptr) {
-  const int32_t invalid_index = -1;
+  constexpr int32_t invalid_index = -1;
   if (node_ptr == nullptr) {
     REPORT_INNER_ERR_MSG("E19999", "Param node_ptr is nullptr, check invalid");
     GELOGE(INTERNAL_ERROR, "[Check][Param] node is nullptr");
@@ -313,22 +317,29 @@ Status PassUtils::RemoveInactiveBranchToMerge(const OutDataAnchorPtr &inactive_o
   return SUCCESS;
 }
 
+/**
+ * 禁用的 Pass
+ *
+ * @return
+ */
 std::set<std::string> PassUtils::GetDisabledOptimizations() {
   static const std::set<std::string> kDisableOptimizationWhitelist{
       "RemoveSameConstPass",
       "ConstantFoldingPass",
       "TransOpWithoutReshapeFusionPass"
   };
+
   std::string option_value;
-  if ((GetContext().GetOption(OPTION_DISABLE_OPTIMIZATIONS, option_value) != GRAPH_SUCCESS) ||
-      option_value.empty()) {
+  if ((GetContext().GetOption(OPTION_DISABLE_OPTIMIZATIONS, option_value) != GRAPH_SUCCESS) || option_value.empty()) {
     GELOGD("Option [%s] is not set or is empty", OPTION_DISABLE_OPTIMIZATIONS);
     return {};
   }
   GELOGD("Option [%s] = [%s]", OPTION_DISABLE_OPTIMIZATIONS, option_value.c_str());
+
   std::set<std::string> disabled_optimizations;
+  (void) StringUtils::Trim(option_value);
   for (auto &optimization : StringUtils::Split(option_value, ',')) {
-    (void) StringUtils::Trim(option_value);
+    (void) StringUtils::Trim(optimization);
     if (!option_value.empty()) {
       if (kDisableOptimizationWhitelist.find(optimization) == kDisableOptimizationWhitelist.cend()) {
         GELOGW("Optimization [%s] is not allowed to disable", optimization.c_str());
@@ -337,6 +348,7 @@ std::set<std::string> PassUtils::GetDisabledOptimizations() {
       }
     }
   }
+
   return disabled_optimizations;
 }
 

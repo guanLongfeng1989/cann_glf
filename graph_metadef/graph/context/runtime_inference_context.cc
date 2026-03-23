@@ -8,21 +8,21 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <cstdint>
-#include <utility>
-
 #include "graph/utils/tensor_adapter.h"
 #include "framework/common/debug/ge_log.h"
 #include "graph/runtime_inference_context.h"
 
+#include <utility>
+
+
 namespace ge {
 void RuntimeInferenceContext::Release() {
-  const std::lock_guard<std::mutex> lk(mu_);
+  const std::lock_guard lk(mu_);
   ge_tensors_.clear();
 }
 
 graphStatus RuntimeInferenceContext::SetTensor(int64_t node_id, int32_t output_id, GeTensorPtr tensor) {
-  const std::lock_guard<std::mutex> lk(mu_);
+  const std::lock_guard lk(mu_);
   auto &output_ge_tensors = ge_tensors_[node_id];
   if (static_cast<size_t>(output_id) >= output_ge_tensors.size()) {
     const size_t output_tensor_size = static_cast<size_t>(output_id) + 1U;
@@ -42,7 +42,7 @@ graphStatus RuntimeInferenceContext::GetTensor(const int64_t node_id, int32_t ou
     return GRAPH_PARAM_INVALID;
   }
 
-  const std::lock_guard<std::mutex> lk(mu_);
+  const std::lock_guard lk(mu_);
   const auto iter = ge_tensors_.find(node_id);
   if (iter == ge_tensors_.end()) {
     GELOGW("Node not register. Id = %" PRId64, node_id);

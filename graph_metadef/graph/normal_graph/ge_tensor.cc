@@ -31,10 +31,10 @@
 
 namespace ge {
 namespace {
-static const size_t PAIR_ELEMENT_SIZE = 2UL;
-static const size_t PAIR_ELEMENT_KEY = 0UL;
-static const size_t PAIR_ELEMENT_VALUE = 1UL;
-static const size_t MEMORY_SIZE_CALC_TYPE__ALWAYS_EMPTY = 1UL;
+constexpr  size_t PAIR_ELEMENT_SIZE = 2UL;
+constexpr size_t PAIR_ELEMENT_KEY = 0UL;
+constexpr size_t PAIR_ELEMENT_VALUE = 1UL;
+constexpr size_t MEMORY_SIZE_CALC_TYPE_ALWAYS_EMPTY = 1UL;
 const char_t *const kKeyDataTypeSelfDefined = "__tensor_desc_data_type__";
 const std::map<DataType, ::ge::proto::DataType> kDataTypeMap = {
     {DT_UNDEFINED, proto::DT_UNDEFINED},
@@ -884,7 +884,7 @@ graphStatus GeTensorDesc::GetShapeRange(std::vector<std::pair<int64_t, int64_t>>
   (void)AttrUtils::GetListListInt(this, TENSOR_UTILS_SHAPE_RANGE, shape_range);
 
   for (const auto &ele : shape_range) {
-    // here must be only two elemenet because pair
+    // here must be only two element because pair
     if (ele.size() != PAIR_ELEMENT_SIZE) {
       REPORT_INNER_ERR_MSG("E18888", "shape_range must contain only 2 value but really is %zu", ele.size());
       GELOGE(GRAPH_FAILED, "[Check][Param] shape_range must contain only 2 value but really is %zu", ele.size());
@@ -1906,7 +1906,7 @@ bool TensorUtils::IsMemorySizeCalcTypeAlwaysEmpty(const GeTensorDesc &tensor_des
   bool is_null_output = false;
   (void)ge::AttrUtils::GetBool(tensor_desc, ATTR_NAME_IS_NULL_OUTPUT, is_null_output);
 
-  if ((calc_type == MEMORY_SIZE_CALC_TYPE__ALWAYS_EMPTY) || is_null_output) {
+  if ((calc_type == MEMORY_SIZE_CALC_TYPE_ALWAYS_EMPTY) || is_null_output) {
     GELOGI("Calc type: %d, output is null: %d", calc_type, static_cast<int32_t>(is_null_output));
     return true;
   }

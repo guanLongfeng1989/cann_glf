@@ -14,7 +14,6 @@
 #include "parser/common/acl_graph_parser_util.h"
 #include "common/util.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/omg/omg_inner_types.h"
 #include "framework/omg/parser/parser_types.h"
 #include "graph/utils/graph_utils.h"
 #include "parser/common/op_parser_factory.h"

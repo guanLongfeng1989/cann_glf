@@ -25,8 +25,7 @@
 #include "graph/utils/op_type_utils.h"
 #include "common/checker.h"
 
-namespace ge {
-namespace multibatch {
+namespace ge::multibatch {
 namespace {
 constexpr int32_t kDecimal = 10;
 constexpr uint8_t kMinShapesCount = 2;
@@ -930,5 +929,5 @@ Status ParseDynamicShapes(const std::string &input_shapes,
                          "input_shape input should be in alphabetical order.");
   return SUCCESS;
 }
-}  // namespace multibatch
-}  // namespace ge
+} // namespace ge::multibatch
+

@@ -396,21 +396,21 @@ void OpSetter::SetFallbackAttr(const ge::ComputeGraph &graph, const fe::Precisio
   }
 }
 
-bool OpSetter::SetAclnnAttr(const ge::NodePtr &node_ptr, const uint32_t &matched_index,
-                            const OpKernelInfoPtr &op_kernel_info_ptr, const fe::PrecisionMode &precision_mode) const {
-  FE_LOGD("[JudgeInsert][SetAclnnAttr] Ready to check fallback info for node[%s, %s].",
-          node_ptr->GetNamePtr(), node_ptr->GetTypePtr());
+bool OpSetter::SetAclnnAttr(const ge::NodePtr &node_ptr,
+                            const uint32_t &matched_index,
+                            const OpKernelInfoPtr &op_kernel_info_ptr,
+                            const fe::PrecisionMode &precision_mode) const {
+  FE_LOGD("[JudgeInsert][SetAclnnAttr] Ready to check fallback info for node[%s, %s].", node_ptr->GetNamePtr(), node_ptr->GetTypePtr());
   std::vector<bool> fallback_info;
   if (FallbackConfigured(node_ptr, op_kernel_info_ptr, fallback_info)) {
     PrintFallbackCfgInfo(node_ptr, fallback_info);
     if (fallback_info.size() <= matched_index) {
-      FE_LOGW("[JudgeInsert][SetAclnnAttr] Node[%s, %s] fallback size [%zu] should not be less than match index [%u].",
-              node_ptr->GetNamePtr(), node_ptr->GetTypePtr(), fallback_info.size(), matched_index);
+      FE_LOGW("[JudgeInsert][SetAclnnAttr] Node[%s, %s] fallback size [%zu] should not be less than match index [%u].", node_ptr->GetNamePtr(), node_ptr->GetTypePtr(), fallback_info.size(), matched_index);
       return false;
     }
+
     if (fallback_info[matched_index]) {
-      FE_LOGD("[JudgeInsert][SetAclnnAttr] Node[%s, %s] set fallback attr",
-              node_ptr->GetNamePtr(), node_ptr->GetTypePtr());
+      FE_LOGD("[JudgeInsert][SetAclnnAttr] Node[%s, %s] set fallback attr",node_ptr->GetNamePtr(), node_ptr->GetTypePtr());
       (void)ge::AttrUtils::SetBool(node_ptr->GetOpDesc(), ge::ATTR_NAME_FORCE_UNKNOWN_SHAPE, true);
       (void)ge::AttrUtils::SetBool(node_ptr->GetOpDesc(), ATTR_NAME_FALLBACK_ACLNN, true);
       (void)ge::AttrUtils::SetStr(node_ptr->GetOpDesc(), ge::kAttrLowingFunc, kAclnnLoweringFunc);
@@ -423,8 +423,7 @@ bool OpSetter::SetAclnnAttr(const ge::NodePtr &node_ptr, const uint32_t &matched
 
   AclnnSupportType aclnn_support_type = op_kernel_info_ptr->GetAclnnSupportType();
   if (aclnn_support_type == AclnnSupportType::ACLNN_ONLY) {
-    FE_LOGD("[JudgeInsert][SetAclnnAttr] Node [%s, %s] is an aclnn_only operation, setting fallback attribute",
-            node_ptr->GetNamePtr(), node_ptr->GetTypePtr());
+    FE_LOGD("[JudgeInsert][SetAclnnAttr] Node [%s, %s] is an aclnn_only operation, setting fallback attribute", node_ptr->GetNamePtr(), node_ptr->GetTypePtr());
     (void)ge::AttrUtils::SetBool(node_ptr->GetOpDesc(), ge::ATTR_NAME_FORCE_UNKNOWN_SHAPE, true);
     (void)ge::AttrUtils::SetBool(node_ptr->GetOpDesc(), ATTR_NAME_FALLBACK_ACLNN, true);
     (void)ge::AttrUtils::SetStr(node_ptr->GetOpDesc(), ge::kAttrLowingFunc, kAclnnLoweringFunc);

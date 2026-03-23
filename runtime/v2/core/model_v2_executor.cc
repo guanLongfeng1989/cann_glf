@@ -50,7 +50,7 @@ ge::graphStatus CheckTensors(Tensor **const tensors, const size_t num, const cha
   return ge::GRAPH_SUCCESS;
 }
 
-inline ge::graphStatus CheckModelOutputsNum(const void *void_ed, size_t num) {
+ge::graphStatus CheckModelOutputsNum(const void *void_ed, size_t num) {
   auto ed = static_cast<const SequentialExecutionData *>(void_ed);
   if (ed->output_num != num) {
     GELOGE(ge::PARAM_INVALID, "Failed to execute, outputs num %zu, expect num %zu", num, ed->output_num);
@@ -59,7 +59,7 @@ inline ge::graphStatus CheckModelOutputsNum(const void *void_ed, size_t num) {
   return ge::GRAPH_SUCCESS;
 }
 
-inline ge::graphStatus CheckModelInputsNum(const void *void_ed, size_t tensor_num, size_t append_num) {
+ge::graphStatus CheckModelInputsNum(const void *void_ed, size_t tensor_num, size_t append_num) {
   auto ed = static_cast<const SequentialExecutionData *>(void_ed);
   size_t total_num;
   GE_ASSERT_TRUE(!ge::AddOverflow(tensor_num, append_num, total_num),
@@ -244,10 +244,11 @@ ge::graphStatus ModelV2Executor::Execute(const ModelExecuteArg &arg, Tensor **in
 
   if (subscribers_.IsEnable()) {
     return graph_executor.Execute(kMainExeGraph, &subscribers_.GetSubscriber(kMainExeGraph));
-  } else {
-    return graph_executor.Execute();
   }
+
+  return graph_executor.Execute();
 }
+
 ge::graphStatus ModelV2Executor::ExecuteSync(Tensor **inputs, size_t input_num, Tensor **outputs, size_t output_num) {
   if (default_stream_ == nullptr) {
     GE_CHK_RT_RET(rtStreamCreateWithFlags(&default_stream_, static_cast<int32_t>(RT_STREAM_PRIORITY_DEFAULT),

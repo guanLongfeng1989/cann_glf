@@ -12,12 +12,11 @@
 #include "common/plugin/ge_make_unique_util.h"
 #include "base/err_msg.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/util.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/node_utils.h"
 #include "graph/utils/tensor_utils.h"
-#include "graph/utils/type_utils.h"
+
 
 namespace ge {
 namespace {
@@ -51,12 +50,6 @@ Status InferBasePass::Run(NodePtr &node) {
   GE_CHECK_NOTNULL(node);
   GE_CHECK_NOTNULL(node->GetOpDesc());
 
-  bool need_infer = NeedInfer(node);
-  if (!need_infer) {
-    GELOGD("Node %s does not need to infer.", node->GetName().c_str());
-    return SUCCESS;
-  }
-
   OrderedNodeSet changed_nodes;
   auto ret = InferAndUpdate(node, !OptionExists(kOptimizeAfterSubGraph), changed_nodes);
   if (ret != GRAPH_SUCCESS) {
@@ -72,6 +65,7 @@ bool InferBasePass::NeedInfer(const NodePtr &node) const {
   (void)node;
   return true;
 }
+
 void InferBasePass::AddChangedNodesImmediateRepass(const OrderedNodeSet &changed_nodes) {
 // need passed_nodes set to solve the problem that multi-input operators do repass in advance.
 // when there is passed_nodes set, wo should call AddImmediateRePassNode for all nodes in changed_nodes.
@@ -80,17 +74,18 @@ void InferBasePass::AddChangedNodesImmediateRepass(const OrderedNodeSet &changed
   }
 }
 
+///
 graphStatus InferBasePass::InferAndUpdate(NodePtr &node, bool before_subgraph, OrderedNodeSet &changed_nodes) {
   graphStatus ret;
   if (ContainsSubgraph(node)) {
-    if (before_subgraph) {
+    if (before_subgraph) { /// 在子图之前吗？
       ret = UpdateTensorDescToSubgraphData(node);
     } else {
       ret = UpdateTensorDescToParentNodeOutput(node);
     }
+
     if (ret != GRAPH_SUCCESS) {
-      GELOGE(ret, "[Update][TensorDesc] failed between parent node %s and subgraphs. ret: %u", node->GetName().c_str(),
-             ret);
+      GELOGE(ret, "[Update][TensorDesc] failed between parent node %s and subgraphs. ret: %u", node->GetName().c_str(), ret);
       return ret;
     }
   }
@@ -98,6 +93,7 @@ graphStatus InferBasePass::InferAndUpdate(NodePtr &node, bool before_subgraph, O
   PrintInOutTensors(node, "before_infer");
   ret = Infer(node);
   PrintInOutTensors(node, "after_infer");
+
   if (ret == GRAPH_NODE_NEED_REPASS) {
     // if a node need re_pass, it is not necessary to update peer node input.
     changed_nodes.insert(node);
@@ -180,10 +176,10 @@ bool InferBasePass::CheckSkipUpdateForMultiDims(const OpDescPtr &op_desc) const 
   if (!has_attr) {
     return false;
   }
-  for (const auto dim : ori_dims) {
+
+  for (const auto dim : ori_dims) { /// 跳过
     if (dim < 0) {
-      GELOGD("While updating subgraph data node, ignore multi-dims node %s which has dynamic original shape.",
-             op_desc->GetName().c_str());
+      GELOGD("While updating subgraph data node, ignore multi-dims node %s which has dynamic original shape.",op_desc->GetName().c_str());
       return true;
     }
   }
@@ -194,24 +190,18 @@ graphStatus InferBasePass::UpdateTensorDescToSubgraphData(const NodePtr &node) {
   auto op_desc = node->GetOpDesc();
   for (const auto &sub_graph : GetCurNodeSubgraphs(node)) {
     for (const auto &node_sub : sub_graph->GetDirectNode()) {
-      if (node_sub->GetType() != DATA) {
+      if (node_sub->GetType() != DATA) {  /// 子图的输入节点
         continue;
       }
 
       const auto &data_opdesc = node_sub->GetOpDesc();
       if (data_opdesc == nullptr) {
-        REPORT_INNER_ERR_MSG("E19999", "Invalid data node on the sub graph %s parent node %s, no OpDesc",
-                           sub_graph->GetName().c_str(), node->GetName().c_str());
-        GELOGE(GRAPH_FAILED, "[Get][OpDesc] Invalid data node on the sub graph %s parent node %s, no OpDesc",
-               sub_graph->GetName().c_str(), node->GetName().c_str());
+        GELOGE(GRAPH_FAILED, "[Get][OpDesc] Invalid data node on the sub graph %s parent node %s, no OpDesc",sub_graph->GetName().c_str(), node->GetName().c_str());
         return GRAPH_FAILED;
       }
       int32_t ref_i;
-      if (!AttrUtils::GetInt(data_opdesc, ATTR_NAME_PARENT_NODE_INDEX, ref_i)) {
-        REPORT_INNER_ERR_MSG("E19999", "Invalid data node on the sub graph %s parent node %s, no ref-index attribute",
-                           sub_graph->GetName().c_str(), node->GetName().c_str());
-        GELOGE(GRAPH_FAILED, "[Get][Int] Invalid data node on the sub graph %s parent node %s, no ref-index attribute",
-               sub_graph->GetName().c_str(), node->GetName().c_str());
+      if (!AttrUtils::GetInt(data_opdesc, ATTR_NAME_PARENT_NODE_INDEX, ref_i)) { /// tips 这里为什么能拿到父节点的输入节点索引呢？
+        GELOGE(GRAPH_FAILED, "[Get][Int] Invalid data node on the sub graph %s parent node %s, no ref-index attribute",sub_graph->GetName().c_str(), node->GetName().c_str());
         return GRAPH_FAILED;
       }
       GELOGD("Subgraph Data node ref_index is %d, parent node is %s.", ref_i, node->GetName().c_str());
@@ -220,43 +210,33 @@ graphStatus InferBasePass::UpdateTensorDescToSubgraphData(const NodePtr &node) {
       if (CheckSkipUpdateForMultiDims(data_opdesc)) {
         continue;
       }
+
       auto input_desc = op_desc->MutableInputDesc(ref_i);
       if (input_desc == nullptr) {
-        REPORT_INNER_ERR_MSG("E19999",
-                           "The ref index(%d) on the data %s on the sub graph %s "
-                           "parent node %s are incompatible, inputs num %u",
-                           ref_i, node_sub->GetName().c_str(), sub_graph->GetName().c_str(), node->GetName().c_str(),
-                           node->GetAllInDataAnchorsSize());
-        GELOGE(GRAPH_FAILED,
-               "[Call][MutableInputDesc] The ref index(%d) on the data %s on the sub graph %s "
-               "parent node %s are incompatible, inputs num %u",
-               ref_i, node_sub->GetName().c_str(), sub_graph->GetName().c_str(), node->GetName().c_str(),
-               node->GetAllInDataAnchorsSize());
+        GELOGE(GRAPH_FAILED,"[Call][MutableInputDesc] The ref index(%d) on the data %s on the sub graph %s parent node %s are incompatible, inputs num %u",
+               ref_i, node_sub->GetName().c_str(), sub_graph->GetName().c_str(), node->GetName().c_str(), node->GetAllInDataAnchorsSize());
         return GRAPH_FAILED;
       }
-      GELOGI("Ref index is %d, input_desc dtype is %d, node name is %s", ref_i, input_desc->GetDataType(),
-             node->GetName().c_str());
+      GELOGI("Ref index is %d, input_desc dtype is %d, node name is %s", ref_i, input_desc->GetDataType(),node->GetName().c_str());
 
       bool has_tensor_desc_changed = false;
       auto data_input_td = data_opdesc->MutableInputDesc(0);
       auto ret = UpdateTensorDesc(input_desc, data_input_td, has_tensor_desc_changed);
       if (ret != GRAPH_SUCCESS) {
-        GELOGE(GRAPH_FAILED, "[Update][InputDesc] of data %s on the sub graph %s parent node %s failed",
-               node_sub->GetName().c_str(), sub_graph->GetName().c_str(), node->GetName().c_str());
+        GELOGE(GRAPH_FAILED, "[Update][InputDesc] of data %s on the sub graph %s parent node %s failed",node_sub->GetName().c_str(), sub_graph->GetName().c_str(), node->GetName().c_str());
         return ret;
       }
 
       auto data_output_td = data_opdesc->MutableOutputDesc(0);
       ret = UpdateTensorDesc(input_desc, data_output_td, has_tensor_desc_changed);
       if (ret != GRAPH_SUCCESS) {
-        GELOGE(GRAPH_FAILED, "[Update][OutputDesc] of data %s on the sub graph %s parent node %s failed",
-               node_sub->GetName().c_str(), sub_graph->GetName().c_str(), node->GetName().c_str());
+        GELOGE(GRAPH_FAILED, "[Update][OutputDesc] of data %s on the sub graph %s parent node %s failed",node_sub->GetName().c_str(), sub_graph->GetName().c_str(), node->GetName().c_str());
         return ret;
       }
-      GELOGD("Parent node %s update subgraph data %s input and output succeed.", node->GetName().c_str(),
-             data_opdesc->GetName().c_str());
+      GELOGD("Parent node %s update subgraph data %s input and output succeed.", node->GetName().c_str(),data_opdesc->GetName().c_str());
     }
   }
+
   return GRAPH_SUCCESS;
 }
 

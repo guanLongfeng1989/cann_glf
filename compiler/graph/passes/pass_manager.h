@@ -15,8 +15,6 @@
 #include "graph/passes/graph_pass.h"
 
 namespace ge {
-/// @ingroup domi_omg
-/// @brief pass manager
 class PassManager {
  public:
   /// get graph passes
@@ -40,12 +38,12 @@ class PassManager {
   /// @return NOT_CHANGED not optimized
   /// @return others optimized failed
   static Status Run(const ge::ComputeGraphPtr &graph,
-                    std::vector<std::pair<std::string, GraphPass *>> &names_to_passes);
+                    const std::vector<std::pair<std::string, GraphPass *>> &names_to_passes);
 
   ~PassManager();
 
  private:
-  std::vector<std::pair<std::string, GraphPass *>> names_to_graph_passes_;
+  std::vector<std::pair<std::string, GraphPass *>> names_to_graph_passes_{};
 };
 }  // namespace ge
 #endif  // GE_INC_PASS_MANAGER_H_

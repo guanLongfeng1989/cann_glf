@@ -37,8 +37,9 @@ class ConstantFoldingPass : public PotentialFoldingPass {
                                   std::vector<GeTensorPtr> &outputs);
   void CollectCostTimeOfGeConstantFolding(const NodePtr &node, uint64_t start_time);
   void CollectCostTimeOfOpConstantFolding(const NodePtr &node, uint64_t start_time);
-  std::map<std::string, std::pair<std::uint64_t, uint64_t>> statistic_of_op_constant_folding_;
-  std::map<std::string, std::pair<std::uint64_t, uint64_t>> statistic_of_ge_constant_folding_;
+
+  std::map<std::string, std::pair<std::uint64_t, uint64_t>> statistic_of_op_constant_folding_{};
+  std::map<std::string, std::pair<std::uint64_t, uint64_t>> statistic_of_ge_constant_folding_{};
   bool need_fold_ = true;
 };
 }  // namespace ge

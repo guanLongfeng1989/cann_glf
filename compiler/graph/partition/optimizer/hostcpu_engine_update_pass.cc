@@ -120,7 +120,9 @@ bool IsSupportHostcpu(const OpDescPtr &op_desc) {
   if (kBlackList.count(op_desc->GetType()) > 0U) {
     return false;
   }
-  auto op_infos = OpsKernelManager::GetInstance().GetOpsKernelInfo(op_desc->GetType());
+
+  /// ops kernel 是算子定义信息吧
+  const auto op_infos = OpsKernelManager::GetInstance().GetOpsKernelInfo(op_desc->GetType());
   for (const auto &it : op_infos) {
     if ((it.engine == kHostCpuEngineName) && (it.opKernelLib == kHostCpuOpKernelLibName)) {
       return true;
@@ -232,6 +234,7 @@ bool HostcpuEngineUpdatePass::CheckAndMarkHostExec(const NodePtr &node, NodeEngi
     host_exe_ops_.insert(node);
     return true;
   }
+
   if (IsSupportHostcpu(op_desc) && IsExecOnDevice(op_desc)) {
     op_desc->SetOpEngineName(kHostCpuEngineName);
     op_desc->SetOpKernelLibName(kHostCpuOpKernelLibName);
@@ -240,8 +243,8 @@ bool HostcpuEngineUpdatePass::CheckAndMarkHostExec(const NodePtr &node, NodeEngi
     (void)AttrUtils::SetBool(op_desc, kSmallShapeHostcpu, true);
     node_atomic_engine_map[node] = kHostCpuEngineName;
     node_composite_engine_map[node] = kHostCpuEngineName;
-    GELOGI("[HostcpuEngineUpdatePass]: Set OpKernelLibName %s and OpEngineName %s to %s", kHostCpuOpKernelLibName,
-           kHostCpuEngineName, op_desc->GetName().c_str());
+    GELOGI("[HostcpuEngineUpdatePass]: Set OpKernelLibName %s and OpEngineName %s to %s",
+           kHostCpuOpKernelLibName.c_str(), kHostCpuEngineName.c_str(), op_desc->GetName().c_str());
     host_exe_ops_.insert(node);
     return true;
   }
@@ -336,7 +339,7 @@ Status HostcpuEngineUpdatePass::FindAndMarkHostCpuNode(std::deque<NodePtr> &q, N
       auto output_nodes = top->GetOutDataNodes();
       for (auto output_node : output_nodes) {
         GE_ASSERT_NOTNULL(output_node);
-        if (host_exe_ops_.count(output_node) == 0U) {
+        if (host_exe_ops_.count(output_node) == 0U) {  /// 判断是否已经存在的（host_exe_ops_当做首次的参考样本）
           GELOGD("[HostcpuEngineUpdatePass]: top_node[%s], output_node[%s], output_nodes size is %d",
                  top->GetName().c_str(), output_node->GetName().c_str(), output_nodes.size());
           q.emplace_back(output_node);
@@ -364,7 +367,7 @@ Status HostcpuEngineUpdatePass::UpdateHostcpuEngine(const ComputeGraphPtr &graph
     GE_ASSERT_NOTNULL(node);
     auto op_desc = node->GetOpDesc();
     GE_ASSERT_NOTNULL(op_desc);
-    if (strcmp(op_desc->GetTypePtr(), PARTITIONEDCALL) == 0) {
+    if (strcmp(op_desc->GetTypePtr(), PARTITIONEDCALL) == 0) { /// todo partitioncall 会连着一个子图
       const auto &sub_graph = NodeUtils::GetSubgraph(*node, kPartitionCallSubgraphIndex);
       GE_CHECK_NOTNULL(sub_graph);
       GE_ASSERT_SUCCESS(UpdateHostcpuEngine(sub_graph, node_atomic_engine_map, node_composite_engine_map, true));
@@ -372,8 +375,8 @@ Status HostcpuEngineUpdatePass::UpdateHostcpuEngine(const ComputeGraphPtr &graph
     if (IsAnchorOp(op_desc)) {
       GELOGD("[HostcpuEngineUpdatePass]: graph[%s] get anchor op %s", graph->GetName().c_str(),
              op_desc->GetName().c_str());
-      q.emplace_back(node);
-      host_exe_ops_.insert(node);
+      q.emplace_back(node);  /// todo 搜集 anchor op node
+      host_exe_ops_.insert(node); /// 这个是备份的吗？
     }
   }
   GE_ASSERT_SUCCESS(FindAndMarkHostCpuNode(q, node_atomic_engine_map, node_composite_engine_map));

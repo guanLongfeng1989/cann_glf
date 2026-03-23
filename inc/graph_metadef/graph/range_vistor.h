@@ -13,7 +13,6 @@
 
 #include <vector>
 #include <list>
-#include <memory>
 
 template <class E, class O>
 class RangeVistor {
@@ -26,7 +25,7 @@ class RangeVistor {
   RangeVistor(const O owner, const std::vector<E> &vs) : owner_(owner), elements_(vs) {}
   RangeVistor(const O owner, const std::list<E> &vs) : owner_(owner), elements_(vs.begin(), vs.end()) {}
 
-  ~RangeVistor() {}
+  ~RangeVistor() = default;
 
   Iterator begin() { return elements_.begin(); }
 
@@ -44,9 +43,9 @@ class RangeVistor {
 
   ConstReverseIterator rend() const { return elements_.rend(); }
 
-  std::size_t size() const { return elements_.size(); }
+  [[nodiscard]] std::size_t size() const { return elements_.size(); }
 
-  bool empty() const { return elements_.empty(); }
+  [[nodiscard]] bool empty() const { return elements_.empty(); }
 
   E &at(const std::size_t index) { return elements_.at(index); }
 

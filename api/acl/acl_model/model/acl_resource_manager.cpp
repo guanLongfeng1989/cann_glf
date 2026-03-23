@@ -121,7 +121,7 @@ aclError AclResourceManager::DeleteExecutor(const uint32_t modelId)
 void AclResourceManager::GetRuntimeV2Env()
 {
     const char_t *enableRuntimeV2Flag = nullptr;
-    MM_SYS_GET_ENV(MM_ENV_ENABLE_RUNTIME_V2, enableRuntimeV2Flag);
+    MM_SYS_GET_ENV(MM_ENV_ENABLE_RUNTIME_V2, enableRuntimeV2Flag);  /// 通过环境变量指定默认值
     if (enableRuntimeV2Flag != nullptr) {
         if (enableRuntimeV2Flag[0] == '0') { // 0 both model and singleOp disable
             enableRuntimeV2ForModel_ = false;
@@ -134,9 +134,8 @@ void AclResourceManager::GetRuntimeV2Env()
             enableRuntimeV2ForSingleOp_ = true;
         }
     }
-    ACL_LOG_EVENT("runtime v2 flag : model flag = %d, singleOp flag = %d",
-                  static_cast<int32_t>(enableRuntimeV2ForModel_),
-                  static_cast<int32_t>(enableRuntimeV2ForSingleOp_));
+
+    ACL_LOG_EVENT("runtime v2 flag : model flag = %d, singleOp flag = %d",static_cast<int32_t>(enableRuntimeV2ForModel_),static_cast<int32_t>(enableRuntimeV2ForSingleOp_));
 }
 
 std::shared_ptr<gert::ModelV2Executor> AclResourceManager::GetExecutor(const uint32_t modelId)

@@ -222,53 +222,56 @@ bool AicpuGraphOptimizer::IsSetMaxSize(const ge::NodePtr &node) const {
   return false;
 }
 
-ge::Status AicpuGraphOptimizer::AddDtStringUnknownAttr(ge::ComputeGraph &graph) const {
+ge::Status AicpuGraphOptimizer::AddDtStringUnknownAttr(const ge::ComputeGraph &graph) const {
   for (const NodePtr &curr_node : graph.GetDirectNode()) {
     AICPU_CHECK_NOTNULL(curr_node)
-    // set input dtstring node atrr
+    // set input dt string node attr
     if (curr_node->GetType() == AICPU_NODE_NAME_DATA) {
       OpDescPtr op_desc_ptr = curr_node->GetOpDesc();
       AICPU_CHECK_NOTNULL(op_desc_ptr)
       auto input_tensor_desc = op_desc_ptr->GetInputDesc(0);
       if (input_tensor_desc.GetDataType() == DT_STRING && !IsSetMaxSize(curr_node)) {
+
         (void)ge::AttrUtils::SetBool(op_desc_ptr, ge::ATTR_NAME_FORCE_UNKNOWN_SHAPE, true);
         (void)ge::AttrUtils::SetBool(op_desc_ptr, kAttrNameInputOutputDtString, true);
-        AICPUE_LOGI("Op [%s], data_type is DT_STRING, set attr[%s] and attr[%s] success.",
-                    op_desc_ptr->GetName().c_str(), ge::ATTR_NAME_FORCE_UNKNOWN_SHAPE.c_str(),
-                    kAttrNameInputOutputDtString.c_str());
-        SetInputDtStringNodeAttr(curr_node);
+        AICPUE_LOGI("Op [%s], data_type is DT_STRING, set attr[%s] and attr[%s] success.", op_desc_ptr->GetName().c_str(), ge::ATTR_NAME_FORCE_UNKNOWN_SHAPE.c_str(), kAttrNameInputOutputDtString.c_str());
+        (void)SetInputDtStringNodeAttr(curr_node);
       }
-    } else if (curr_node->GetType() == AICPU_NODE_NAME_NETOUTPUT) { // set output dtstring node atrr
+    }
+    else if (curr_node->GetType() == AICPU_NODE_NAME_NETOUTPUT) { // set output dt-string node attr
       OpDescPtr op_desc_ptr = curr_node->GetOpDesc();
       AICPU_CHECK_NOTNULL(op_desc_ptr)
       for (auto &tensor_desc : op_desc_ptr->GetAllInputsDesc()) {
         if (tensor_desc.GetDataType() == DT_STRING) {
+
           (void)ge::AttrUtils::SetBool(op_desc_ptr, ge::ATTR_NAME_FORCE_UNKNOWN_SHAPE, true);
+
           (void)ge::AttrUtils::SetBool(op_desc_ptr, kAttrNameInputOutputDtString, true);
-          AICPUE_LOGI("Op [%s], data_type is DT_STRING, set attr[%s] and attr[%s] success.",
-                      op_desc_ptr->GetName().c_str(), ge::ATTR_NAME_FORCE_UNKNOWN_SHAPE.c_str(),
-                      kAttrNameInputOutputDtString.c_str());
-          SetOutputDtStringNodeAttr(curr_node);
+          AICPUE_LOGI("Op [%s], data_type is DT_STRING, set attr[%s] and attr[%s] success.",op_desc_ptr->GetName().c_str(), ge::ATTR_NAME_FORCE_UNKNOWN_SHAPE.c_str(),kAttrNameInputOutputDtString.c_str());
+          (void)SetOutputDtStringNodeAttr(curr_node);
           break;
         }
       }
     }
   }
+
   return SUCCESS;
 }
 
 ge::Status AicpuGraphOptimizer::SetInputDtStringNodeAttr(const ge::NodePtr &node) const {
+  /// 拿到当前算子的所有输出锚点，在通过锚点拿到与之直连的算子锚点，进而拿到节点，在通过节点拿到算子，通过算子拿到输入
   for (const auto &out_data_anchor : node->GetAllOutDataAnchors()) {
     AICPU_CHECK_NOTNULL(out_data_anchor)
     for (auto &peer_in_anchor : out_data_anchor->GetPeerInDataAnchors()) {
       const auto &peer_node = peer_in_anchor->GetOwnerNode();
       OpDescPtr op_desc_ptr = peer_node->GetOpDesc();
+
       GeTensorDesc input_tensor_desc = op_desc_ptr->GetInputDesc(peer_in_anchor->GetIdx());
       if (input_tensor_desc.GetDataType() == DT_STRING) {
         (void)ge::AttrUtils::SetBool(op_desc_ptr, ge::ATTR_NAME_FORCE_UNKNOWN_SHAPE, true);
         if (NodeExistStringOutput(peer_node)) {
           (void)ge::AttrUtils::SetBool(op_desc_ptr, kAttrNameInputOutputDtString, true);
-          SetInputDtStringNodeAttr(peer_node);
+          (void)SetInputDtStringNodeAttr(peer_node);
         }
       }
     }

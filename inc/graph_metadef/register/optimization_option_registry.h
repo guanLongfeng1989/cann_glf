@@ -11,24 +11,28 @@
 #ifndef INC_REGISTER_OPTIMIZATION_OPTION_REGISTRY_H
 #define INC_REGISTER_OPTIMIZATION_OPTION_REGISTRY_H
 
-#include <memory>
-#include <array>
-#include <unordered_set>
-#include <unordered_map>
+//@clarify
+
 #include "graph/option/optimization_option_info.h"
 #include "graph/ge_error_codes.h"
+
+#include <memory>
+#include <array>
+#include <unordered_map>
 
 namespace ge {
 class OptionRegistry {
  public:
   static OptionRegistry &GetInstance();
   void Register(const OoInfo &option);
+
   const OoInfo *FindOptInfo(const std::string &opt_name) const;
   std::unordered_map<std::string, OoInfo> GetVisibleOptions(OoEntryPoint entry_point) const;
 
   const std::unordered_map<std::string, OoInfo> &GetRegisteredOptTable() const {
     return registered_opt_table_;
   }
+
   OptionRegistry(const OptionRegistry &) = delete;
   OptionRegistry &operator=(const OptionRegistry &) = delete;
 
@@ -36,14 +40,13 @@ class OptionRegistry {
   OptionRegistry() = default;
   ~OptionRegistry() = default;
 
- private:
   std::unordered_map<std::string, OoInfo> registered_opt_table_;
 };
 
 class PassOptionRegistry {
  public:
-  using OptNameTable =
-      std::unordered_map<std::string, std::array<std::string, static_cast<uint32_t>(OoHierarchy::kEnd)>>;
+  using OptNameTable = std::unordered_map<std::string, std::array<std::string, static_cast<uint32_t>(OoHierarchy::kEnd)>>;
+
   static PassOptionRegistry &GetInstance();
   void Register(const std::string &pass_name, const std::map<OoHierarchy, std::string> &option_names);
   graphStatus FindOptionNamesByPassName(const std::string &pass_name, std::vector<std::string> &option_names) const;
@@ -55,15 +58,14 @@ class PassOptionRegistry {
   PassOptionRegistry() = default;
   ~PassOptionRegistry() = default;
 
- private:
   OptNameTable pass_names_to_options_;
 };
 
 class OptionRegister {
  public:
-  explicit OptionRegister(std::string opt_name, OoHierarchy hierarchy = OoHierarchy::kH1)
-      : opt_reg_data_(new(std::nothrow) OoInfo(std::move(opt_name), hierarchy)) {}
+  explicit OptionRegister(std::string opt_name, OoHierarchy hierarchy = OoHierarchy::kH1) : opt_reg_data_(new(std::nothrow) OoInfo(std::move(opt_name), hierarchy)) {}
   OptionRegister(const OptionRegister &other);
+
   OptionRegister &SetDefaultValues(const std::map<OoLevel, std::string>& opt_values);
   OptionRegister &SetOptLevel(const std::vector<OoLevel> &levels);
   OptionRegister &SetVisibility(const std::vector<OoEntryPoint> &entry_points);
@@ -81,9 +83,9 @@ class OptionRegister {
 
 class PassOptionRegister {
  public:
-  explicit PassOptionRegister(std::string pass_name)
-      : pass_reg_data_(new(std::nothrow) PassOptRegData({std::move(pass_name), {}, {}})) {}
+  explicit PassOptionRegister(std::string pass_name) : pass_reg_data_(new(std::nothrow) PassOptRegData({std::move(pass_name), {}, {}})) {}
   PassOptionRegister(const PassOptionRegister &other);
+
   PassOptionRegister &SetOptLevel(const std::vector<OoLevel> &levels);
   PassOptionRegister &BindSwitchOption(const std::string &opt_name, OoHierarchy hierarchy = OoHierarchy::kH1);
 
@@ -103,9 +105,9 @@ class PassOptionRegister {
 
 #ifdef __GNUC__
 #define ATTR_USED __attribute__((used))
-#else
+#else  // __GNUC__
 #define ATTR_USED
-#endif
+#endif  // __GNUC__
 
 #define REG_OPTION(opt_name, ...) REG_UNIQUE_OPTION(__COUNTER__, opt_name, ##__VA_ARGS__)
 #define REG_UNIQUE_OPTION(counter, opt_name, ...) REG_UNIQUE_OPTION_WRAPPER(counter, opt_name, ##__VA_ARGS__)

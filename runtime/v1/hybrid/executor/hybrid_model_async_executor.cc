@@ -332,11 +332,9 @@ Status HybridModelAsyncExecutor::Execute(const std::vector<gert::Tensor> &inputs
   GE_CHECK_NOTNULL(executor_);
   std::vector<gert::Tensor> executor_outputs;
   HybridModelExecutor::CtrlArgs ctrl_args;
-  GE_CHK_STATUS_RET(executor_->Execute(inputs, executor_outputs, ctrl_args),
-    "[Invoke][Execute] Failed, model_id = %u.", model_id_);
+  GE_CHK_STATUS_RET(executor_->Execute(inputs, executor_outputs, ctrl_args), "[Invoke][Execute] Failed, model_id = %u.", model_id_);
 
-  GE_CHK_STATUS_RET(executor_->CopyOutputs(executor_outputs, outputs),
-      "[Invoke][CopyOutputs]Failed to copy outputs, model_id = %u.", model_id_);
+  GE_CHK_STATUS_RET(executor_->CopyOutputs(executor_outputs, outputs), "[Invoke][CopyOutputs]Failed to copy outputs, model_id = %u.", model_id_);
   GELOGD("Done copying output data successfully. output count = %zu", outputs.size());
   return SUCCESS;
 }

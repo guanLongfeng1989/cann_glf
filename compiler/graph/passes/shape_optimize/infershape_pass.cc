@@ -24,9 +24,10 @@
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/type_utils.h"
 #include "graph/utils/op_desc_utils_ex.h"
-
+#include "graph/utils/op_desc_utils.h"
 #include "graph/operator_factory.h"
 #include "graph_metadef/graph/ge_context.h"
+#include "register/optimization_option_registry.h"
 
 namespace ge {
 namespace {
@@ -87,6 +88,7 @@ Status InferShapePass::SuspendV1LoopExitNodes(const NodePtr &node) {
   if (node->GetType() != SWITCH) {
     return SUCCESS;
   }
+
   auto pred_node = NodeUtils::GetInDataNodeByIndex(*node, kSwitchPredAnchorIndex);
   GE_CHECK_NOTNULL(pred_node);
   if (pred_node->GetType() != LOOPCOND) {
@@ -94,56 +96,53 @@ Status InferShapePass::SuspendV1LoopExitNodes(const NodePtr &node) {
   }
 
   for (const auto &anchor_2_node : NodeUtils::GetOutDataNodesWithAnchorByIndex(*node, kSwitchExitAnchorIndex)) {
-    GELOGI("Found v1 loop when infershape, suspend Exit node %s, type %s.", anchor_2_node.second->GetName().c_str(),
-           anchor_2_node.second->GetType().c_str());
+    GELOGI("Found v1 loop when infershape, suspend Exit node %s, type %s.", anchor_2_node.second->GetName().c_str(),anchor_2_node.second->GetType().c_str());
     auto &suspend_nodes = graphs_2_suspend_nodes_[GetCurrentGraphName()];
     if (suspend_nodes.nodes_set.insert(anchor_2_node.second).second) {
       suspend_nodes.nodes.push(anchor_2_node.second);
       AddNodeSuspend(anchor_2_node.second);
     }
   }
+
   return SUCCESS;
 }
 
 Status InferShapePass::Infer(NodePtr &node) {
   auto ret = InferShapeAndType(node);
+
   if (ret != GRAPH_SUCCESS && ret != GRAPH_NODE_NEED_REPASS) {
     auto graph = node->GetOwnerComputeGraph();
     GE_CHECK_NOTNULL(graph);
     auto root_graph = ge::GraphUtils::FindRootGraph(graph);
     GE_CHECK_NOTNULL(root_graph);
-    analyzer::DataInfo analyze_info{root_graph->GetSessionID(), root_graph->GetGraphID(),
-                                    analyzer::INFER_SHAPE, node, "InferShapeFailed!"};
+    analyzer::DataInfo analyze_info{root_graph->GetSessionID(), root_graph->GetGraphID(), analyzer::INFER_SHAPE, node, "InferShapeFailed!"};
     (void)Analyzer::GetInstance()->DoAnalyze(analyze_info);
-    (void)Analyzer::GetInstance()->SaveAnalyzerDataToFile(root_graph->GetSessionID(),
-                                                          root_graph->GetGraphID());
-    REPORT_INNER_ERR_MSG("EZ9999", "Call InferShapeAndType for node:%s(%s) failed", node->GetName().c_str(),
-                      node->GetType().c_str());
-    GELOGE(GE_GRAPH_INFERSHAPE_FAILED, "[Call][InferShapeAndType] for node:%s(%s) failed", node->GetName().c_str(),
-           node->GetType().c_str());
+    (void)Analyzer::GetInstance()->SaveAnalyzerDataToFile(root_graph->GetSessionID(), root_graph->GetGraphID());
+    GELOGE(GE_GRAPH_INFERSHAPE_FAILED, "[Call][InferShapeAndType] for node:%s(%s) failed", node->GetName().c_str(), node->GetType().c_str());
     GE_DUMP(root_graph, "InferShapeBlackBox");
     return GE_GRAPH_INFERSHAPE_FAILED;
   }
+
   return ret;
 }
 
 graphStatus InferShapePass::InferShapeAndType(NodePtr &node) {
   GE_ASSERT_SUCCESS(SuspendV1LoopExitNodes(node), "[Call][SuspendV1LoopExitNodes] failed.");
   if (NodeUtilsEx::Verify(node) != GRAPH_SUCCESS) {
-    REPORT_INNER_ERR_MSG("E19999", "Verifying %s failed.", node->GetName().c_str());
     GELOGE(GRAPH_FAILED, "[Call][Verify] Verifying %s failed.", node->GetName().c_str());
     return GRAPH_FAILED;
   }
+
   Operator op = OpDescUtils::CreateOperatorFromNode(node);
 
   bool is_unknown_graph = node->GetOwnerComputeGraph()->GetGraphUnknownFlag();
   if (!is_unknown_graph) {
     InferenceContextPtr inference_context;
     if (ShapeRefiner::CreateInferenceContext(node, resource_context_mgr_, inference_context) != SUCCESS) {
-      REPORT_INNER_ERR_MSG("E19999", "CreateInferenceContext of %s failed.", node->GetName().c_str());
       GELOGE(GRAPH_FAILED, "[Create][Context] CreateInferenceContext of %s failed.", node->GetName().c_str());
       return GRAPH_FAILED;
     }
+
     GE_CHECK_NOTNULL(inference_context);
     std::vector<AscendString> marks;
     inference_context->GetMarks(marks);
@@ -156,6 +155,7 @@ graphStatus InferShapePass::InferShapeAndType(NodePtr &node) {
     // node like netoutput return param_invalid, but valid ?
     return GE_GRAPH_INFERSHAPE_FAILED;
   }
+
   GE_ASSERT_SUCCESS(UpdateNetOutputIODesc(node), "Update IO desc of %s failed.", node->GetName().c_str());
   UpdateCurNodeOutputDesc(node);
   if (!is_unknown_graph) {
@@ -188,14 +188,16 @@ Status InferShapePass::UpdateNetOutputIODesc(const NodePtr &node) const {
   }
   const auto &op_desc = node->GetOpDesc();
   GE_CHECK_NOTNULL(op_desc);
+
   const auto inputs_desc = op_desc->GetAllInputsDesc();
   if (inputs_desc.size() != op_desc->GetOutputsSize()) {
     return SUCCESS;
   }
+
   for (size_t i = 0U; i < inputs_desc.size(); ++i) {
-    GE_ASSERT_SUCCESS(op_desc->UpdateOutputDesc(i, inputs_desc.at(i)), "Node: %s update output desc %zu failed.",
-                      node->GetName().c_str(), i);
+    GE_ASSERT_SUCCESS(op_desc->UpdateOutputDesc(i, inputs_desc.at(i)), "Node: %s update output desc %zu failed.",node->GetName().c_str(), i);
   }
+
   return SUCCESS;
 }
 
@@ -204,11 +206,9 @@ void InferShapePass::UpdateCurNodeOutputDesc(const NodePtr &node) const {
   for (const auto &out_anchor : node->GetAllOutDataAnchors()) {
     auto output_tensor = op_desc->MutableOutputDesc(out_anchor->GetIdx());
     GE_IF_BOOL_EXEC(output_tensor == nullptr, continue);
-    GE_IF_BOOL_EXEC(output_tensor->MutableShape().GetDims().empty(),
-                    output_tensor->SetOriginShape(output_tensor->GetShape()));
+    GE_IF_BOOL_EXEC(output_tensor->MutableShape().GetDims().empty(), output_tensor->SetOriginShape(output_tensor->GetShape()));
 
-    ge::TensorUtils::SetRealDimCnt(*output_tensor, static_cast<uint32_t>(output_tensor->GetOriginShape().GetDims()
-      .size()));
+    ge::TensorUtils::SetRealDimCnt(*output_tensor, static_cast<uint32_t>(output_tensor->GetOriginShape().GetDims().size()));
     output_tensor->SetOriginDataType(output_tensor->GetDataType());
     // set output origin shape range
     std::vector<std::pair<int64_t, int64_t>> range;
@@ -219,6 +219,7 @@ void InferShapePass::UpdateCurNodeOutputDesc(const NodePtr &node) const {
            TypeUtils::FormatToSerialString(output_tensor->GetOriginFormat()).c_str(),
            TypeUtils::DataTypeToSerialString(output_tensor->GetOriginDataType()).c_str());
   }
+
   for (const auto &in_anchor : node->GetAllInDataAnchors()) {
     auto input_tensor = op_desc->MutableInputDesc(in_anchor->GetIdx());
     GE_IF_BOOL_EXEC(input_tensor == nullptr, continue);
@@ -449,6 +450,7 @@ Status InferShapePass::OnSuspendNodesLeaked() {
     GELOGI("Current graph %s no suspend node.", GetCurrentGraphName().c_str());
     return SUCCESS;
   }
+
   if (!iter->second.nodes.empty()) {
     AddNodeResume(iter->second.PopSuspendedNode());
   }

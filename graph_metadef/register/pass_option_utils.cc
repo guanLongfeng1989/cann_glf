@@ -14,19 +14,21 @@
 #include "common/checker.h"
 #include "graph/ge_local_context.h"
 
+
 namespace ge {
 graphStatus PassOptionUtils::CheckIsPassEnabled(const std::string &pass_name, bool &is_enabled) {
-  // 查看是否通过optimization_swtich配置过pass开关，配置过的话working_opt_names_to_value_中有pass_name这个option，且值为"on"或"off"
+  // 查看是否通过optimization_switch配置过pass开关，配置过的话working_opt_names_to_value_中有pass_name这个option，且值为"on"或"off"
   const auto res = CheckIsPassEnabledByOption(pass_name, is_enabled);
   if (res == GRAPH_SUCCESS) {
     return GRAPH_SUCCESS;
   }
+
   GELOGD("The pass [%s] is not enabled by graph options", pass_name.c_str());
   /**
    * 原有逻辑分几种情况：
-   * 1.PassOptionRegistry::pass_names_to_options_中没有pass关联的option，即pass未被注册，返回非零错误码
-   * 2.PassOptionRegistry::pass_names_to_options_中有pass关联的option，但是其关联的option都没有注册，返回非零错误码
-   * 3.PassOptionRegistry::pass_names_to_options_中有pass关联的option且有关联的option注册，根据passname到其关联的option中获取开关选项值，
+   * 1.PassOptionRegistry::pass_names_to_options_ 中没有pass关联的option，即pass未被注册，返回非零错误码
+   * 2.PassOptionRegistry::pass_names_to_options_ 中有pass关联的option，但是其关联的option都没有注册，返回非零错误码
+   * 3.PassOptionRegistry::pass_names_to_options_ 中有pass关联的option且有关联的option注册，根据passname到其关联的option中获取开关选项值，
    *  1) 若为空或者"true"，则is_enabled返回true（需要注册关联的option在注册时设置了该级别的默认值）
    *  2) 若为"false"，则is_enabled返回false
    */
@@ -48,6 +50,7 @@ graphStatus PassOptionUtils::CheckIsPassEnabled(const std::string &pass_name, bo
     }
     (void) opt_infos.emplace_back(info_ptr);
   }
+
   // Pass关联的选项均未注册,说明注册阶段遗漏了选项
   if (opt_infos.empty()) {
     GELOGW("the pass [%s] has no registered option", pass_name.c_str());
@@ -61,17 +64,16 @@ graphStatus PassOptionUtils::CheckIsPassEnabled(const std::string &pass_name, bo
     std::string opt_value;
     if (oo.GetValue(opt->name, opt_value) == GRAPH_SUCCESS) {
       if (opt_value.empty() || (opt_value == "true")) {
-        GELOGD("the pass [%s] is enabled, option [%s] is [%s]", pass_name.c_str(), opt->name.c_str(),
-               opt_value.c_str());
+        GELOGD("the pass [%s] is enabled, option [%s] is [%s]", pass_name.c_str(), opt->name.c_str(),opt_value.c_str());
         is_enabled = true;
         return GRAPH_SUCCESS;
-      } else {
-        GELOGD("the pass [%s] is disabled, option [%s] is [%s]", pass_name.c_str(), opt->name.c_str(),
-               opt_value.c_str());
-        return GRAPH_SUCCESS;
       }
+
+      GELOGD("the pass [%s] is disabled, option [%s] is [%s]", pass_name.c_str(), opt->name.c_str(),opt_value.c_str());
+      return GRAPH_SUCCESS;
     }
   }
+
   // OoTable中没有配置该Pass的开关选项，说明不使能
   GELOGD("the pass [%s] is disabled, option is not in working option table", pass_name.c_str());
   return GRAPH_SUCCESS;

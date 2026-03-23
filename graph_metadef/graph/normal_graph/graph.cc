@@ -53,11 +53,10 @@ class GraphImpl {
   }
 
   graphStatus SetInputs(const std::vector<Operator> &inputs) {
-    GE_ASSERT(!IsValid(),
-              "Inner graph has been inited, maybe you call `SetInputs` again or call `AddNodeByOp or SetValid` before `SetInputs`");
+    GE_ASSERT(!IsValid(), "Inner graph has been inited, maybe you call `SetInputs` again or call `AddNodeByOp or SetValid` before `SetInputs`");
     compute_graph_ = GraphUtilsEx::CreateGraphFromOperator(name_, inputs);
     GE_CHK_BOOL_RET_STATUS(compute_graph_ != nullptr, GRAPH_FAILED, "[Build][Graph] failed.");
-    GE_CHK_BOOL_RET_STATUS(inputs.size() != 0U, GRAPH_FAILED, "[Check][Param] set input NULL.");
+    GE_CHK_BOOL_RET_STATUS(!inputs.empty(), GRAPH_FAILED, "[Check][Param] set input NULL.");
     compute_graph_->SetInputSize(static_cast<uint32_t>(inputs.size()));
     return GRAPH_SUCCESS;
   }
@@ -1021,8 +1020,7 @@ graphStatus ConvertComputeGraphToProto(Graph::DumpFormat format, const ComputeGr
       model.SetName(compute_graph->GetName());
       auto *model_proto = reinterpret_cast<onnx::ModelProto *>(proto);
       GE_ASSERT_NOTNULL(model_proto);
-      GE_ASSERT_TRUE(OnnxUtils::ConvertGeModelToModelProto(model, *model_proto, DumpLevel::DUMP_WITH_OUT_DESC),
-                     "[Convert][GeModel] DumpGEGraphToOnnx failed.");
+      GE_ASSERT_TRUE(OnnxUtils::ConvertGeModelToModelProto(model, *model_proto, DumpLevel::DUMP_WITH_OUT_DESC),"[Convert][GeModel] DumpGEGraphToOnnx failed.");
       break;
     }
     case Graph::DumpFormat::kTxt: {
@@ -1215,14 +1213,14 @@ GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY graphStatus GraphUtilsEx::CreateG
   return SUCCESS;
 }
 
-GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY Graph
-GraphUtilsEx::CreateGraphFromComputeGraph(const ge::ComputeGraphPtr compute_graph) {
+GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY
+Graph GraphUtilsEx::CreateGraphFromComputeGraph(const ge::ComputeGraphPtr compute_graph) {
   if (compute_graph == nullptr) {
     return Graph("");
   }
 
   const auto name = compute_graph->GetName();
-  const auto graph = Graph(name.c_str());
+  const auto graph = Graph(name.c_str()); // GE图
   if (graph.impl_ == nullptr) {
     return graph;
   }

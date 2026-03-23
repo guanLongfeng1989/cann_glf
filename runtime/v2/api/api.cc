@@ -89,6 +89,7 @@ std::unique_ptr<ModelV2Executor> LoadExecutorFromFile(const ge::char_t *model_pa
       FreeModelData(model_data);
     }
   });
+
   error_code = LoadDataFromFile(model_path, model_data);
   if (error_code != ge::GRAPH_SUCCESS) {
     GELOGE(ge::FAILED, "Failed to load model data form model path");
@@ -180,12 +181,11 @@ ge::graphStatus IsDynamicModel(const void *const model, size_t model_size, bool 
   GE_ASSERT_NOTNULL(model, "[Check][Input] failed, model is null.");
   ge::ModelData model_data;
   if (model_size < sizeof(ge::ModelFileHeader)) {
-    GELOGE(ACL_ERROR_GE_EXEC_MODEL_DATA_SIZE_INVALID,
-           "[Check][Param] Invalid model size. Model data size %zu must be greater than or equal to %zu.", model_size,
-           sizeof(ge::ModelFileHeader));
+    GELOGE(ACL_ERROR_GE_EXEC_MODEL_DATA_SIZE_INVALID,"[Check][Param] Invalid model size. Model data size %zu must be greater than or equal to %zu.", model_size,sizeof(ge::ModelFileHeader));
     return ACL_ERROR_GE_EXEC_MODEL_DATA_SIZE_INVALID;
   }
-  const auto file_head = reinterpret_cast<const ge::ModelFileHeader *>(model);
+
+  const auto file_head = static_cast<const ge::ModelFileHeader *>(model);
   is_dynamic_model = ge::ModelParserBase::IsDynamicModel(*file_head);
   GELOGD("Parser model[%p], model size[%zu], is_dynamic_model[%d].", model, model_size, is_dynamic_model);
   return ge::GRAPH_SUCCESS;
@@ -199,11 +199,13 @@ ge::graphStatus IsDynamicModel(const ge::char_t *model_path, bool &is_dynamic_mo
       FreeModelData(model_data);
     }
   });
+
   ge::graphStatus error_code = ge::ModelParserBase::LoadFromFile(model_path, -1, model_data);
   if (error_code != ge::GRAPH_SUCCESS) {
     GELOGE(error_code, "Failed to load model data from model path[%s]", model_path);
     return error_code;
   }
+
   const ge::ModelFileHeader *file_head = nullptr;
   GE_CHK_STATUS_RET(ge::ModelHelper::GetModelFileHead(model_data, file_head), "[Get][ModelFileHead] failed.");
   GE_ASSERT_NOTNULL(file_head);

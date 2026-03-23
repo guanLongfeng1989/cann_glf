@@ -272,6 +272,7 @@ class GraphNode {
   }
 
   std::shared_ptr<GraphNode> Fork(uint32_t forked_graph_id);
+
  private:
   GraphId graph_id_;
   GraphId origin_graph_id_{INVALID_GRAPH_ID}; // 本graph是fork出来的，其原始id在此记录

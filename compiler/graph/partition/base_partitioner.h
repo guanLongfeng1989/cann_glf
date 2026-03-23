@@ -36,8 +36,7 @@ class BasePartitioner {
   friend class FlowCluster;
   friend class DynamicShapeCluster;
   using ClusterFilter = std::function<bool(const std::shared_ptr<BaseCluster> &cluster)>;
-  using ClusterCompareFunc =
-      std::function<bool(const std::shared_ptr<BaseCluster> &a, const std::shared_ptr<BaseCluster> &b)>;
+  using ClusterCompareFunc = std::function<bool(const std::shared_ptr<BaseCluster> &a, const std::shared_ptr<BaseCluster> &b)>;
   explicit BasePartitioner(ge::ComputeGraphPtr graph) : root_graph_(std::move(graph)) {}
   virtual ~BasePartitioner() = default;
   // Debug function

@@ -19,12 +19,16 @@ const char *const kOwnerGraphIsUnknown = "OwnerGraphIsUnknown";
 const char *const kHostCpuEngineName = "DNN_VM_HOST_CPU";
 }
 
+
+/// 这个
+
 Status MarkGraphUnknownStatusPass::Run(ComputeGraphPtr graph) {
   // todo 删除该pass，相关逻辑与图拆分逻辑归一，并移动到子图优化末尾
   GE_CHECK_NOTNULL(graph);
   bool is_unknown_shape = false;
   bool forced_unknown = false;
   bool is_graph_no_tiling = false;
+
   for (const auto &node : graph->GetDirectNode()) {
     auto desc = node->GetOpDesc();
     bool is_node_no_tiling = false;
@@ -34,15 +38,18 @@ Status MarkGraphUnknownStatusPass::Run(ComputeGraphPtr graph) {
       is_graph_no_tiling = is_graph_no_tiling || is_node_no_tiling;
       continue;
     }
-    GE_CHK_GRAPH_STATUS_RET(ge::NodeUtils::GetNodeUnknownShapeStatus(*node, is_unknown_shape),
-                            "[Get][ShapeStatus] of node[%s] failed!", node->GetName().c_str());
-    if (desc->GetOpEngineName() == kHostCpuEngineName) {
-      is_unknown_shape = true;
-      GELOGD("Mark host cpu node %s unknown.", node->GetName().c_str());
-    }
+
+    GE_CHK_GRAPH_STATUS_RET(ge::NodeUtils::GetNodeUnknownShapeStatus(*node, is_unknown_shape), "[Get][ShapeStatus] of node[%s] failed!", node->GetName().c_str());
     if (is_unknown_shape) {
       break;
     }
+
+    if (desc->GetOpEngineName() == kHostCpuEngineName) {
+      is_unknown_shape = true;
+      GELOGD("Mark host cpu node %s unknown.", node->GetName().c_str());
+      break;
+    }
+
     if (AttrUtils::GetBool(desc, ATTR_NAME_FORCE_UNKNOWN_SHAPE, forced_unknown) && forced_unknown) {
       GELOGD("node %s was marked as unknown shape.", node->GetName().c_str());
       is_unknown_shape = true;
@@ -50,20 +57,19 @@ Status MarkGraphUnknownStatusPass::Run(ComputeGraphPtr graph) {
     }
   }
 
-  GE_CHK_BOOL_RET_STATUS(!(is_graph_no_tiling && is_unknown_shape), PARAM_INVALID,
-                         "No tiling graph[%s] not support unknown shape node", graph->GetName().c_str());
+  GE_CHK_BOOL_RET_STATUS(!(is_graph_no_tiling && is_unknown_shape), PARAM_INVALID, "No tiling graph[%s] not support unknown shape node", graph->GetName().c_str());
 
   const auto &node = graph->GetParentNode();
   if (!is_unknown_shape && !is_graph_no_tiling && node != nullptr && node->GetType() == PARTITIONEDCALL) {
-    GE_CHK_GRAPH_STATUS_RET(NodeUtils::GetNodeUnknownShapeStatus(*node, is_unknown_shape),
-                            "[Get][ShapeStatus] of node[%s] failed!", node->GetName().c_str());
+    GE_CHK_GRAPH_STATUS_RET(NodeUtils::GetNodeUnknownShapeStatus(*node, is_unknown_shape),"[Get][ShapeStatus] of node[%s] failed!", node->GetName().c_str());
   }
 
   for (const auto &sub_node : graph->GetDirectNode()) {
     GELOGD("Set OwnerGraphIsUnknown attr to node[%s]", sub_node->GetName().c_str());
     (void)AttrUtils::SetBool(sub_node->GetOpDesc(), kOwnerGraphIsUnknown, is_unknown_shape);
   }
-  is_unknown_shape = is_unknown_shape || ge::GetContext().GetHostExecFlag();
+
+  is_unknown_shape = is_unknown_shape || GetContext().GetHostExecFlag();
   graph->SetGraphUnknownFlag(is_unknown_shape);
   GELOGD("mark graph [%s] unknown status success! value is %d", graph->GetName().c_str(), is_unknown_shape);
   return SUCCESS;

@@ -842,7 +842,7 @@ Status HybridModelRtV2Executor::InitIoDescriptors(const ge::ComputeGraphPtr &roo
   auto model_input_desc = executor_->GetAllInputsDesc(num_inputs_);
   auto model_output_desc = executor_->GetAllOutputsDesc(num_outputs_);
   bool enable_dynamic_batch = false;
-  (void)ge::AttrUtils::GetBool(root_graph, "_enable_dynamic_batch", enable_dynamic_batch);
+  (void)ge::AttrUtils::GetBool(root_graph, ATTR_NAME_ENABLE_DYNAMIC_BATCH, enable_dynamic_batch);
   if (enable_dynamic_batch) {
     GELOGI("Hybrid model of graph %s is multi batch, should exclude the last input", name_.c_str());
     num_inputs_--;

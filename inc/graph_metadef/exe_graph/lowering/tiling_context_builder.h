@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef GE_COMMMON_RUNTIME_TILING_KERNEL_CONTEXT_BUILDER_H_
-#define GE_COMMMON_RUNTIME_TILING_KERNEL_CONTEXT_BUILDER_H_
+#ifndef GE_COMMON_RUNTIME_TILING_KERNEL_CONTEXT_BUILDER_H_
+#define GE_COMMON_RUNTIME_TILING_KERNEL_CONTEXT_BUILDER_H_
 
 #include "graph/node.h"
 #include "exe_graph/runtime/compute_node_info.h"
@@ -42,14 +42,15 @@ class TilingContextBuilder {
 
   void *compile_info_{nullptr};
   void *platform_info_{nullptr};
-  int32_t deterministic_;
-  int32_t deterministic_level_;
+  int32_t deterministic_{0};
+  int32_t deterministic_level_{0};
   std::vector<std::unique_ptr<ge::Tensor>> depend_ge_tensor_holders_;
   std::vector<std::unique_ptr<uint8_t[]>> rt_tensor_holders_;
   std::vector<void *> outputs_ {TilingContext::kOutputNum};
   KernelRunContextBuilder base_builder_;
   OpImplSpaceRegistryV2Array space_registries_v2_;
 };
+
 
 class AtomicTilingContextBuilder {
  public:
@@ -63,10 +64,10 @@ class AtomicTilingContextBuilder {
 
  private:
   void *compile_info_{nullptr};
-  void *worksapce_sizes_{nullptr};
-  std::vector<int64_t> clean_output_sizes_;
+  void *workspace_sizes_{nullptr};
+  std::vector<int64_t> clean_output_sizes_{};
   std::vector<void *> outputs_ {TilingContext::kOutputNum};
-  KernelRunContextBuilder base_builder_;
+  KernelRunContextBuilder base_builder_{};
 };
 }  // namespace gert
-#endif // GE_COMMMON_RUNTIME_TILING_KERNEL_CONTEXT_BUILDER_H_
+#endif // GE_COMMON_RUNTIME_TILING_KERNEL_CONTEXT_BUILDER_H_

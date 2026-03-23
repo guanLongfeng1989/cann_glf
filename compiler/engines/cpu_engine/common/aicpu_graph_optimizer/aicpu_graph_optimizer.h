@@ -143,7 +143,7 @@ class AicpuGraphOptimizer : public ge::GraphOptimizer {
 
   bool IsSetMaxSize(const ge::NodePtr &node) const;
 
-  ge::Status AddDtStringUnknownAttr(ge::ComputeGraph &graph) const;
+  ge::Status AddDtStringUnknownAttr(const ge::ComputeGraph &graph) const;
 
   ge::Status SetInputDtStringNodeAttr(const ge::NodePtr &node) const;
 

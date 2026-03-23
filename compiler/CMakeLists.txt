@@ -8,16 +8,16 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-add_subdirectory(engines)
-add_subdirectory(graph/eager_style_graph_builder)
+#add_subdirectory(engines)
+#add_subdirectory(graph/eager_style_graph_builder)
 if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     add_subdirectory(graph/common/compress)
     add_subdirectory(opcompiler/op_compile_adapter/source)
 else()
 endif()
-if (BUILD_METADEF)
-    add_subdirectory(graph/optimize/autofuse)
-endif()
+#if (BUILD_METADEF)
+#    add_subdirectory(graph/optimize/autofuse)
+#endif()
 add_subdirectory(graphcompiler)
 
 set(GRAPHENGINE_PROTO_LIST
@@ -95,9 +95,7 @@ target_link_libraries(ge_proto_common PRIVATE
 endif ()
 
 ##################################################################
-file(GLOB_RECURSE SYMBOL_SHAPE_INFER_FUNCS_SRCS CONFIGURE_DEPENDS
-    "graph/optimize/symbolic/*.cc"
-)
+file(GLOB_RECURSE SYMBOL_SHAPE_INFER_FUNCS_SRCS CONFIGURE_DEPENDS "graph/optimize/symbolic/*.cc")
 file(GLOB_RECURSE MEM_CHECK_FUNCS_SRCS CONFIGURE_DEPENDS "graph/optimize/mem_layout_conflict_optimize/checker/funcs/*.cc" )
 set(COMPILER_SRC_LIST
     "analyzer/analyzer.cc"

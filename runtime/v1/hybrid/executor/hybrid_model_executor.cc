@@ -14,6 +14,8 @@
 #include "graph/utils/tensor_utils_ex.h"
 #include "graph/utils/type_utils.h"
 
+#include "runtime_v2/rt_v2_executor_factory.h"
+
 namespace ge {
 namespace hybrid {
 namespace {

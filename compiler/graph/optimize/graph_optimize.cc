@@ -206,9 +206,8 @@ Status GraphOptimize::OptimizeOriginalGraph(const ComputeGraphPtr &compute_graph
   return ret;
 }
 
-Status GraphOptimize::GetValidGraphOptimizer(
-    std::vector<std::pair<std::string, GraphOptimizerPtr>> &valid_optimizer) const {
-  std::shared_ptr<GELib> instance_ptr = ge::GELib::GetInstance();
+Status GraphOptimize::GetValidGraphOptimizer(std::vector<std::pair<std::string, GraphOptimizerPtr>> &valid_optimizer) const {
+  const std::shared_ptr<GELib> instance_ptr = ge::GELib::GetInstance();
   if (instance_ptr == nullptr || !instance_ptr->InitFlag()) {
     REPORT_INNER_ERR_MSG("E19999", "Gelib not init before, check invalid.");
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Get][GELib] Gelib not init before.");
@@ -225,6 +224,7 @@ Status GraphOptimize::GetValidGraphOptimizer(
     }
     valid_optimizer.emplace_back(iter);
   }
+
   return SUCCESS;
 }
 
@@ -241,10 +241,7 @@ Status GraphOptimize::OptimizeAfterGraphNormalization(const ComputeGraphPtr& com
     GELOGI("Begin to optimize whole graph by engine %s", iter->first.c_str());
     ret = (iter->second)->OptimizeAfterGraphNormalization(compute_graph);
     if (ret != SUCCESS) {
-      REPORT_INNER_ERR_MSG("E19999", "Call OptimizeAfterGraphNormalization failed, engine_name:%s, graph_name:%s",
-                         iter->first.c_str(), compute_graph->GetName().c_str());
-      GELOGE(ret, "[Call][OptimizeAfterGraphNormalization] failed, engine_name:%s, graph_name:%s",
-             iter->first.c_str(), compute_graph->GetName().c_str());
+      GELOGE(ret, "[Call][OptimizeAfterGraphNormalization] failed, engine_name:%s, graph_name:%s",iter->first.c_str(), compute_graph->GetName().c_str());
       return ret;
     }
   }
@@ -337,6 +334,7 @@ Status GraphOptimize::OptimizeGraphBeforeBuild(const ComputeGraphPtr &compute_gr
     GELOGE(ret, "[Assign][Engine] Assign atomic engine for graph %s failed", compute_graph->GetName().c_str());
     return ret;
   }
+
   ret = engine_place.AssignCompositeEngine();
   if (ret != SUCCESS) {
     REPORT_INNER_ERR_MSG("E19999", "Assign composite engine for graph %s failed", compute_graph->GetName().c_str());
@@ -350,11 +348,7 @@ Status GraphOptimize::OptimizeGraphBeforeBuild(const ComputeGraphPtr &compute_gr
     for (auto iter = graph_optimizer.begin(); iter != graph_optimizer.end(); ++iter) {
       ret = iter->second->OptimizeGraphBeforeBuild(*compute_graph);
       if (ret != SUCCESS) {
-        REPORT_INNER_ERR_MSG("E19999", "Call OptimizeGraphBeforeBuild failed, ret:%u, engine_name:%s, "
-                           "graph_name:%s", ret, iter->first.c_str(),
-                           compute_graph->GetName().c_str());
-        GELOGE(ret, "[Call][OptimizeGraphBeforeBuild] failed, ret:%u, engine_name:%s, graph_name:%s",
-               ret, iter->first.c_str(), compute_graph->GetName().c_str());
+        GELOGE(ret, "[Call][OptimizeGraphBeforeBuild] failed, ret:%u, engine_name:%s, graph_name:%s", ret, iter->first.c_str(), compute_graph->GetName().c_str());
         return ret;
       }
     }

@@ -39,7 +39,7 @@ struct Task {
 };
 
 struct OpInfo {
-  std::string engine;  // which engin
+  std::string engine;  // which engine
   /*lint -e148*/
   std::string opKernelLib;  // which opsKernelStore
   int32_t computeCost;     // compute cost

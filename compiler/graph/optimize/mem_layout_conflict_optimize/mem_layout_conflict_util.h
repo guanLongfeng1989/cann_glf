@@ -13,7 +13,6 @@
 
 #include <map>
 #include <vector>
-#include <bitset>
 #include "mem_layout_conflict_optimizer.h"
 #include "graph/graph.h"
 #include "graph/passes/graph_pass.h"

@@ -31,10 +31,7 @@ class GeRootModel;
 class GE_FUNC_VISIBILITY GeGenerator {
  public:
   using InOutTensorRef = std::pair<const std::vector<ge::GeTensor> &, const std::vector<ge::GeTensor> &>;
-  static GeGenerator &GetInstance() {
-    static GeGenerator Instance;
-    return Instance;
-  }
+  static GeGenerator &GetInstance();
   GeGenerator() = default;
 
   ~GeGenerator() { (void)Finalize(); }

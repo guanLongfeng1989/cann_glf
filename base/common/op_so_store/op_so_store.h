@@ -48,6 +48,7 @@ public:
   bool CalculateAndAllocMem();
   std::vector<OpSoBinPtr> GetSoBin() const;
   uint32_t GetKernelNum() const;
+
 private:
   std::vector<OpSoBinPtr> kernels_;
   std::shared_ptr<uint8_t> buffer_;

@@ -47,9 +47,10 @@ uint64_t OoInfoUtils::GenOptVisibilityBits(const std::vector<OoEntryPoint> &entr
   uint64_t vis_bits = 0;
   for (const auto entry : entries) {
     if (entry < OoEntryPoint::kEnd) {
-      vis_bits |= (1 << static_cast<uint64_t>(static_cast<uint64_t>(entry)));
+      vis_bits |= 1 << (static_cast<uint32_t>(entry)); /// bitmap
     }
   }
+
   return vis_bits;
 }
 

@@ -392,6 +392,11 @@ bool MemLayoutConflictUtil::IsSupportUserInputNopaddingContinuousOutput(const Co
   return !(is_build_graph_offline || is_single_op || is_hete);
 }
 
+/**
+ * 1、流切换控制算子，label通过index切换的控制算子
+ * 2、是hccl算子并且算子所属图不支持feature map刷新
+ * 3、自定义算子目前都不支持地址刷新
+ */
 bool MemLayoutConflictUtil::IsAddressRefreshable(const NodePtr &node) {
   GE_ASSERT_NOTNULL(node);
   const auto type = node->GetType();
@@ -400,10 +405,10 @@ bool MemLayoutConflictUtil::IsAddressRefreshable(const NodePtr &node) {
   }
 
   GE_ASSERT_NOTNULL(node->GetOpDesc());
-  if (ge::OpUtils::IsHcomNodeNotSupportAddrRefresh(node->GetOpDesc()) &&
-      !IsGraphFeatureMapRefreshable(node->GetOwnerComputeGraph())) {
+  if (OpUtils::IsHcomNodeNotSupportAddrRefresh(node->GetOpDesc()) && !IsGraphFeatureMapRefreshable(node->GetOwnerComputeGraph())) {
     return false;
   }
+
   // 后续支持地址刷新特性的时候需要调整判断逻辑
   if (node->GetOpDesc()->GetOpKernelLibName() == ge::kCustomOpKernelLibName) {
     AscendString op_type(node->GetOpDesc()->GetType().c_str());

@@ -21,9 +21,6 @@
 #include <vector>
 
 #include "common/blocking_queue.h"
-#include "framework/common/ge_inner_error_codes.h"
-#include "ge/ge_api_types.h"
-#include "base/err_msg.h"
 #include "base/err_mgr.h"
 #include "graph/build/graph_builder.h"
 #include "graph/ge_local_context.h"
@@ -38,6 +35,7 @@
 #include "graph/resource_context_mgr.h"
 #include "ge/ge_allocator.h"
 #include "exe_graph/runtime/tensor.h"
+
 
 namespace ge {
 class GraphManager {
@@ -428,7 +426,7 @@ class GraphManager {
 
   Status CheckRepeatAdd(uint32_t graph_id, bool &is_added);
 
-  Status NotifyWaittingGraph(uint32_t graph_id);
+  Status NotifyWaitingGraph(uint32_t graph_id);
 
   Status CreateGraphNode(uint32_t graph_id, const Graph &graph, const std::map<std::string, std::string> &options);
 

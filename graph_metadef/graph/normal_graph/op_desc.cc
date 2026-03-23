@@ -611,10 +611,12 @@ GeTensorDescPtr OpDescImpl::MutableInputDesc(const uint32_t index) const {
   if (inputs_desc_[static_cast<uint64_t>(index)] == nullptr) {
     return nullptr;
   }
+  /// input tensor 有些 dtype format invalid 是要排除在外的
   if (inputs_desc_[static_cast<uint64_t>(index)]->IsValid() != GRAPH_SUCCESS) {
     GELOGD("[Get][InputDesc] Input desc is invalid [%u]", index);
     return nullptr;
   }
+
   return inputs_desc_[static_cast<uint64_t>(index)];
 }
 
@@ -1106,12 +1108,13 @@ std::string OpDescImpl::GetValidInputNameByIndex(const uint32_t index) const {
   uint32_t j = 0U;
   for (size_t i = 0U; i < GetAllInputsSize(); i++) {
     if (MutableInputDesc(static_cast<uint32_t>(i)) != nullptr) {
-      const auto valid_name = GetInputNameByIndex(static_cast<uint32_t>(i));
+      const auto valid_name = GetInputNameByIndex(static_cast<uint32_t>(i)); /// 输入输入的tensor name
       GE_CHK_BOOL_RET_STATUS_NOLOG(!valid_name.empty(), "");
       (void)valid_input_name_idx.insert({valid_name, j});
       j++;
     }
   }
+
   auto it = valid_input_name_idx.begin();
   for (; it != valid_input_name_idx.end(); ++it) {
     if (it->second == index) {

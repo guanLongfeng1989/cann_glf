@@ -21,19 +21,20 @@ bool IsPassOptionValid(const std::string& pass_name, const std::map<ge::OoHierar
 
   for (const auto &opt : options) {
     if (opt.second.empty()) {
-      GELOGW("The pass [%s] has an empty option, pass option is not registered",
-             pass_name.c_str());
+      GELOGW("The pass [%s] has an empty option, pass option is not registered",pass_name.c_str());
       return false;
     }
+
     if (opt.first >= ge::OoHierarchy::kEnd) {
-      GELOGW("The hierarchy [%u] of option [%s] is InValid, pass name is [%s]", static_cast<uint32_t>(opt.first),
-             opt.second.c_str(), pass_name.c_str());
+      GELOGW("The hierarchy [%u] of option [%s] is InValid, pass name is [%s]", static_cast<uint32_t>(opt.first),opt.second.c_str(), pass_name.c_str());
       return false;
     }
   }
   return true;
 }
 }
+
+
 namespace ge {
 OptionRegistry &OptionRegistry::GetInstance() {
   static OptionRegistry instance;
@@ -41,13 +42,14 @@ OptionRegistry &OptionRegistry::GetInstance() {
 }
 
 void OptionRegistry::Register(const OoInfo &option) {
+  /// 宏注册的 Pass 最终都会走到这里，然后保存起来
   if (registered_opt_table_.count(option.name) > 0UL) {
     GELOGW("Repeatedly register option [%s]", option.name.c_str());
     return;
   }
+
   (void) registered_opt_table_.emplace(option.name, option);
-  GELOGD("Add optimization option [%s], OoLevel is [%s]", option.name.c_str(),
-         OoInfoUtils::GenOoLevelStr(option.levels).c_str());
+  GELOGD("Add optimization option [%s], OoLevel is [%s]", option.name.c_str(), OoInfoUtils::GenOoLevelStr(option.levels).c_str());
 }
 
 const OoInfo *OptionRegistry::FindOptInfo(const std::string &opt_name) const {
@@ -60,6 +62,7 @@ const OoInfo *OptionRegistry::FindOptInfo(const std::string &opt_name) const {
 
 std::unordered_map<std::string, OoInfo> OptionRegistry::GetVisibleOptions(OoEntryPoint entry_point) const {
   std::unordered_map<std::string, OoInfo> visible_options;
+
   for (const auto &opt : registered_opt_table_) {
     const auto &option_info = opt.second;
     if (OoInfoUtils::IsBitSet(option_info.visibility, static_cast<uint32_t>(entry_point))) {
@@ -69,6 +72,7 @@ std::unordered_map<std::string, OoInfo> OptionRegistry::GetVisibleOptions(OoEntr
       }
     }
   }
+
   return visible_options;
 }
 
@@ -110,17 +114,14 @@ OptionRegister::OptionRegister(const OptionRegister &other) : opt_reg_data_(null
     GELOGW("The opt_reg_data_ is null, failed to register optimization option");
     return;
   }
-
   if (reg_data_ptr->name.empty()) {
     GELOGW("The option name is empty, failed to register optimization option");
     return;
   }
-
   if (reg_data_ptr->levels == 0UL) {
     GELOGW("The option level is not set or invalid, failed to register optimization option");
     return;
   }
-
   if (reg_data_ptr->hierarchy >= OoHierarchy::kEnd) {
     GELOGW("The option hierarchy is not set or invalid, failed to register optimization option");
     return;
@@ -153,6 +154,7 @@ OptionRegister &OptionRegister::SetVisibility(const std::vector<OoEntryPoint> &e
       opt_reg_data_->visibility = OoInfoUtils::GenOptVisibilityBits(entry_points);
     }
   }
+
   return *this;
 }
 
@@ -195,19 +197,14 @@ PassOptionRegister::PassOptionRegister(const PassOptionRegister &other) : pass_r
   }
 
   if (pass_reg_data_ptr->options.empty()) {
-    for (const auto level : pass_reg_data_ptr->levels) {
-      if (level >= OoLevel::kEnd) {
-        GELOGW("The option level [%u] of pass [%s] is invalid", static_cast<uint32_t>(level),
-               pass_reg_data_ptr->pass_name.c_str());
-        return;
-      }
-    }
     // 功能性 Pass 没有对外开放的 Option, 所以使用 PassName 作为 OptionName
-    OoInfo default_option{pass_reg_data_ptr->pass_name, OoHierarchy::kH1,
-                          OoInfoUtils::GenOptLevelBits(pass_reg_data_ptr->levels)};
+    OoInfo default_option{pass_reg_data_ptr->pass_name, OoHierarchy::kH1, OoInfoUtils::GenOptLevelBits(pass_reg_data_ptr->levels)};
+
     OptionRegistry::GetInstance().Register(default_option);
+
     PassOptionRegistry::GetInstance().Register(pass_reg_data_ptr->pass_name, {{OoHierarchy::kH1, default_option.name}});
   } else {
+    /// tips options 要求这么严格
     if (IsPassOptionValid(pass_reg_data_ptr->pass_name, pass_reg_data_ptr->options)) {
       PassOptionRegistry::GetInstance().Register(pass_reg_data_ptr->pass_name, pass_reg_data_ptr->options);
     }

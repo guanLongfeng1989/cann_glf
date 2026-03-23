@@ -10,6 +10,12 @@
 
 #include "main_impl.h"
 
+/**
+ * ATC 入口
+ * @param argc
+ * @param argv
+ * @return
+ */
 int32_t main(int32_t argc, char* argv[]) {
   return ge::main_impl(argc, argv);
 }

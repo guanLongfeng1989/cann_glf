@@ -9,22 +9,20 @@
  */
 
 #include "host_kernels/kernel_utils.h"
-
-#include <vector>
-#include <memory>
-#include <climits>
-
-#include "framework/common/framework_types_internal.h"
+#include "framework/common/types.h"
 #include "graph/utils/op_desc_utils.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/type_utils.h"
 #include "graph/utils/node_utils.h"
 #include "kernel_factory.h"
+#include <vector>
+#include <memory>
+#include <climits>
 
 namespace {
-const uint32_t kDimensionShapeIndex = 0U;
-const size_t kDimensionDimsIndex = 1U;
-const size_t kDimensionNodeInputSize = 2UL;
+constexpr uint32_t kDimensionShapeIndex = 0U;
+constexpr size_t kDimensionDimsIndex = 1U;
+constexpr size_t kDimensionNodeInputSize = 2UL;
 }  // namespace
 
 namespace ge {
@@ -51,7 +49,7 @@ Status KernelUtils::ConstructTensorDescWithData(const GeTensorDesc &out_desc, co
     }
     ret = ConstructTensorDescWithData(out_desc, buf.data(), dim_size, v_output, scalar_output);
   } else {
-    REPORT_INNER_ERR_MSG("E19999", "Only DT_INT32 and DT_INT64 are supported. Input data_type:%s is not supported",
+    REPORT_INNER_ERR_MSG("E19999", "Only support DT_INT32 and DT_INT64. Input data_type:%s not support",
                       ToString(data).c_str());
     GELOGE(PARAM_INVALID, "[Check][Param] Only support DT_INT32 and DT_INT64. data_type:%s not support",
            TypeUtils::DataTypeToSerialString(data_type).c_str());
@@ -211,11 +209,9 @@ bool KernelUtils::CheckSizeForTransOp(const ge::ConstGeTensorPtr &const_weight_p
 
 bool KernelUtils::IsUnknownShape(const ge::GeShape &shape) {
   const std::vector<int64_t> dims = shape.GetDims();
-  for (const auto dim : dims) {
-    if (dim < 0) {
-      GELOGW("Shape kernel recognize unknown shape. Ignore shape kernel.");
-      return true;
-    }
+  if (any_of(dims.begin(), dims.end(), [&](const int64_t dim) { return dim < 0; })) {
+    GELOGW("Shape kernel recognize unknown shape. Ignore shape kernel.");
+    return true;
   }
   return false;
 }
@@ -226,6 +222,6 @@ KernelFactory &KernelFactory::Instance() {
 }
 
 KernelFactory::Registerar::Registerar(const std::string &type, const KERNEL_CREATOR_FUN &fun) noexcept {
-  KernelFactory::Instance().RegisterCreator(type, fun);
+  Instance().RegisterCreator(type, fun);
 }
 }  // namespace ge

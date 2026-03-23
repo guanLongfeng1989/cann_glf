@@ -14,15 +14,17 @@
 
 namespace ge {
 namespace {
-inline bool IsVariable(const std::string &node_type) {
+bool IsVariable(const std::string &node_type) {
   return node_type == ge::VARIABLE || node_type == ge::VARIABLEV2 || node_type == ge::VARHANDLEOP;
 }
 }
+
 void GraphRebuildStateCtrl::AddGraph(uint32_t graph_id, const ComputeGraphPtr &compute_graph) {
   if (compute_graph == nullptr) {
     GELOGE(PARAM_INVALID, "[Check][Param] Failed to add graph %u, the compute graph is null", graph_id);
     return;
   }
+
   // add variable in cur graph
   std::set<std::string> tmp_var_names;
   for (auto &node : compute_graph->GetAllNodes()) {

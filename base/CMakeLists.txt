@@ -272,6 +272,8 @@ target_compile_definitions(ge_common_base PRIVATE
 
 target_compile_options(ge_common_base PRIVATE ${AIR_COMMON_DYNAMIC_COMPILE_OPTION})
 
+
+message(WARNING ${CMAKE_BINARY_DIR})
 target_include_directories(ge_common_base PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${AIR_CODE_DIR}

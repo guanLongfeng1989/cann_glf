@@ -338,6 +338,8 @@ Status OpUtils::GetShapeDataFromConstTensor(const ConstGeTensorPtr &tensor, cons
 }
 bool OpUtils::IsHcomNodeNotSupportAddrRefresh(const OpDescPtr &op_desc) {
   return op_desc->GetOpKernelLibName() == ge::kEngineNameHccl;
+
+  // op_desc->GetOpEngineName()
 }
 
 Status OpUtils::GetConstantStrMemSize(const OpDescPtr &op_desc, int64_t &mem_size) {

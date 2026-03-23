@@ -111,7 +111,7 @@ ConstProtoAttrMap &GeModel::GetAttrMap() const {
 }
 
 Status GeModel::GetSessionId(const uint32_t model_id, uint64_t &session_id) const {
-  const auto it = model_id_to_session_id_map_.find(model_id);
+  const auto it = model_id_to_session_id_map_.find(model_id);  /// 草 没看到填值的地方，估计准备废弃了
   if (it != model_id_to_session_id_map_.end()) {
     session_id = it->second;
     return SUCCESS;

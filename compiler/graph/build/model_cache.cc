@@ -79,16 +79,14 @@ Status ModelCache::Init(const ComputeGraphPtr &root_graph, GraphRebuildStateCtrl
   GE_CHECK_NOTNULL(root_graph);
   cache_dir_ = NormalizeDirPath(GetCacheDirFromContext());
   cache_index_.graph_key = GetGraphKeyFromContext();
+
   var_accelerate_ctrl_ = ctrl;
   if (cache_dir_.empty() || cache_index_.graph_key.empty()) {
-    GELOGI("Cache is disable due to cache dir[%s] or graph key[%s] is empty. No need to load cache.",
-           cache_dir_.c_str(), cache_index_.graph_key.c_str());
+    GELOGI("Cache is disable due to cache dir[%s] or graph key[%s] is empty. No need to load cache.",cache_dir_.c_str(), cache_index_.graph_key.c_str());
     return SUCCESS;
   }
   GELOGI("Cache is enable, cache_dir=%s, graph_key=%s.", cache_dir_.c_str(), cache_index_.graph_key.c_str());
   if (!CheckFileExist(cache_dir_)) {
-    REPORT_PREDEFINED_ERR_MSG("E13026", std::vector<const char_t *>({"pathname", "reason"}),
-                       std::vector<const char_t *>({cache_dir_.c_str(), "The cache directory does not exist."}));
     GELOGE(PARAM_INVALID, "Init cache failed, as cache dir[%s] does not exist.", cache_dir_.c_str());
     return PARAM_INVALID;
   }
@@ -103,30 +101,27 @@ Status ModelCache::Init(const ComputeGraphPtr &root_graph, GraphRebuildStateCtrl
     index_file_ = cache_dir_ + cache_file_prefix_ + ".idx";
     cache_file_time_str_ = CurrentTimeInStr();
   } else {
-    GELOGE(PARAM_INVALID, "The graph_key[%s] can't be used as file name, should match pattern[%s].",
-           cache_index_.graph_key.c_str(), kFileNamePattern);
+    GELOGE(PARAM_INVALID, "The graph_key[%s] can't be used as file name, should match pattern[%s].",cache_index_.graph_key.c_str(), kFileNamePattern);
     return PARAM_INVALID;
   }
   const std::string lock_file = cache_dir_ + cache_index_.graph_key + kLockFileName;
   GE_CHK_STATUS_RET(TryLockFile(lock_file, lock_file_fd_), "Try lock cache dir by locking file failed.");
-  GE_WARN_ASSERT_GRAPH_SUCCESS(InitCacheFileInfo(), "Fail to init cache file info, cache_dir=%s, graph_key=%s.",
-      cache_dir_.c_str(), cache_index_.graph_key.c_str());
+  GE_WARN_ASSERT_GRAPH_SUCCESS(InitCacheFileInfo(), "Fail to init cache file info, cache_dir=%s, graph_key=%s.", cache_dir_.c_str(), cache_index_.graph_key.c_str());
+
   session_id_ = root_graph->GetSessionID();
   graph_id_ = root_graph->GetGraphID();
   cache_enable_ = true;
-  const auto &external_weight_manager =
-      ExternalWeightManagerPool::Instance().GetManager(GetContext().SessionId());
+  const auto &external_weight_manager = ExternalWeightManagerPool::Instance().GetManager(GetContext().SessionId());
   GE_CHECK_NOTNULL(external_weight_manager);
   std::string weight_dir = ExternalWeightManager::GetWeightPathFromOption();
   if(weight_dir.empty()){
     weight_dir = cache_dir_ + kFinalWeightDirName;
   }
   external_weight_manager->SetWeightPath(weight_dir);
-  GELOGI("Init end, cache_dir=%s, graph_key=%s, cache_file=%s, index_file=%s, cache manual check=%d, weight_dir=%s.",
-         cache_dir_.c_str(), cache_index_.graph_key.c_str(), cache_index_.cache_file_name.c_str(),
-         index_file_.c_str(), static_cast<int32_t>(cache_manual_check_), weight_dir.c_str());
+  GELOGI("Init end, cache_dir=%s, graph_key=%s, cache_file=%s, index_file=%s, cache manual check=%d, weight_dir=%s.",cache_dir_.c_str(), cache_index_.graph_key.c_str(), cache_index_.cache_file_name.c_str(),index_file_.c_str(), static_cast<int32_t>(cache_manual_check_), weight_dir.c_str());
   return SUCCESS;
 }
+
 
 std::string ModelCache::NormalizeDirPath(const std::string &dir_path) {
   std::string normalize_path = dir_path;
@@ -143,8 +138,7 @@ Status ModelCache::InitCacheFileInfo() {
     if (CheckFileExist(om_name)) {
       cache_index_.cache_file_name = om_name;
       matched_file_list_.emplace_back(cache_index_);
-      GELOGI("No index file[%s] found in cache dir[%s], matched om[%s] directly.",
-             index_file_.c_str(), cache_dir_.c_str(), om_name.c_str());
+      GELOGI("No index file[%s] found in cache dir[%s], matched om[%s] directly.", index_file_.c_str(), cache_dir_.c_str(), om_name.c_str());
       return SUCCESS;
     }
   }
@@ -409,21 +403,20 @@ Status ModelCache::TryLoadModelFromCache(const ComputeGraphPtr &root_graph, GeRo
     GELOGD("Cache not matched or submodel cache is udf.");
     return SUCCESS;
   }
+
   ge_root_model = nullptr;
   GE_TRACE_START(LoadModel);
-  GE_CHK_STATUS_RET(LoadToGeRootModel(cache_index_.cache_file_name, ge_root_model),
-                    "Failed to load model, cache_file:%s", cache_index_.cache_file_name.c_str());
+  GE_CHK_STATUS_RET(LoadToGeRootModel(cache_index_.cache_file_name, ge_root_model),"Failed to load model, cache_file:%s", cache_index_.cache_file_name.c_str());
+
   std::string option_external_weight_dir = ExternalWeightManager::GetWeightPathFromOption();
   if(option_external_weight_dir.empty()){
     option_external_weight_dir = cache_dir_ + "/weight/";
   }
-  GE_CHK_STATUS_RET(AssignConstantVarMem(ge_root_model, option_external_weight_dir, session_id_, graph_id_),
-      "Failed to assign constant mem for cache model, cache_file:%s", cache_index_.cache_file_name.c_str());
+  GE_CHK_STATUS_RET(AssignConstantVarMem(ge_root_model, option_external_weight_dir, session_id_, graph_id_),"Failed to assign constant mem for cache model, cache_file:%s", cache_index_.cache_file_name.c_str());
   GE_ASSERT_SUCCESS(UpdateGeModelSessionId(ge_root_model, session_id_), "Failed to update ge model session id");
   std::string session_graph_id;
   if (AttrUtils::GetStr(*root_graph, ATTR_NAME_SESSION_GRAPH_ID, session_graph_id)) {
-    GE_CHK_STATUS_RET(UpdateSessionGraphId(ge_root_model, session_graph_id),
-                      "Failed to update model session graph id, session_graph_id:%s", session_graph_id.c_str());
+    GE_CHK_STATUS_RET(UpdateSessionGraphId(ge_root_model, session_graph_id),"Failed to update model session graph id, session_graph_id:%s", session_graph_id.c_str());
   }
   const std::string trace_log = "loading model cache by key[" + cache_index_.graph_key + "]";
   GE_COMPILE_TRACE_TIMESTAMP_END(LoadModel, trace_log.c_str());
@@ -449,8 +442,7 @@ Status ModelCache::LoadToGeRootModel(const std::string &model_path, GeRootModelP
   ge_root_model = model_helper.GetGeRootModel();
   GE_CHECK_NOTNULL(ge_root_model);
   GE_CHECK_NOTNULL(ge_root_model->GetRootGraph());
-  GELOGD("load ge root model success, model_name=%s, graph=%s.", ge_root_model->GetModelName().c_str(),
-         ge_root_model->GetRootGraph()->GetName().c_str());
+  GELOGD("load ge root model success, model_name=%s, graph=%s.", ge_root_model->GetModelName().c_str(),ge_root_model->GetRootGraph()->GetName().c_str());
   // ge root model dynamic model name is empty, need set by graph name.
   if (ge_root_model->GetModelName().empty()) {
     ge_root_model->SetModelName(ge_root_model->GetRootGraph()->GetName());
@@ -530,15 +522,14 @@ Status ModelCache::TryCacheModel(GeRootModelPtr &ge_root_model) {
     GELOGD("cache is disable or in debug mode, no need cache.");
     return SUCCESS;
   }
+
   GenerateCacheFile();
   auto ret = SaveModelToGeRootModel(ge_root_model, cache_index_.cache_file_name);
-  GE_CHK_STATUS_RET(ret, "Failed to cache no model relation model, cache_file:%s",
-                    cache_index_.cache_file_name.c_str());
+  GE_CHK_STATUS_RET(ret, "Failed to cache no model relation model, cache_file:%s", cache_index_.cache_file_name.c_str());
   GELOGI("cache model success, cache file:%s", cache_index_.cache_file_name.c_str());
 
   GE_CHK_STATUS_RET(SaveVarDescToFile(), "Failed to save var desc to file");
-  GE_CHK_STATUS_RET(SaveCacheIndexFile(), "Failed to save cache file index, cache_file:%s, cache file index:%s",
-                    cache_index_.cache_file_name.c_str(), index_file_.c_str());
+  GE_CHK_STATUS_RET(SaveCacheIndexFile(), "Failed to save cache file index, cache_file:%s, cache file index:%s",cache_index_.cache_file_name.c_str(), index_file_.c_str());
   return SUCCESS;
 }
 
@@ -656,11 +647,8 @@ Status ModelCache::SaveModelToGeRootModel(GeRootModelPtr &ge_root_model, const s
   auto ret = SerializeModel(ge_root_model, model_buff);
   GE_CHK_STATUS_RET(ret, "Failed to serialize model, model_name=%s", ge_root_model->GetModelName().c_str());
   ret = FileSaver::SaveToFile(cache_file_name, model_buff.data.get(), model_buff.length);
-  GE_CHK_STATUS_RET(ret, "Failed to save model, model_name=%s, file_name=%s, length=%lu.",
-                    ge_root_model->GetModelName().c_str(), cache_file_name.c_str(),
-                    model_buff.length);
-  GELOGI("save to ge root model success, model_name=%s, file_name=%s.", ge_root_model->GetModelName().c_str(),
-         cache_file_name.c_str());
+  GE_CHK_STATUS_RET(ret, "Failed to save model, model_name=%s, file_name=%s, length=%lu.",ge_root_model->GetModelName().c_str(), cache_file_name.c_str(),model_buff.length);
+  GELOGI("save to ge root model success, model_name=%s, file_name=%s.", ge_root_model->GetModelName().c_str(),cache_file_name.c_str());
   return SUCCESS;
 }
 

@@ -44,8 +44,8 @@
 namespace gert {
 namespace {
 constexpr char const *kUbOriginGraphAttrKey = "_original_fusion_graph";
-constexpr const ge::char_t *kGlobalDataSplitRtStreams = "SplitRtStreams";
-constexpr const ge::char_t *kGlobalDataRtNotifies = "ExecuteArgRtNotifies";
+constexpr auto kGlobalDataSplitRtStreams = "SplitRtStreams";
+constexpr auto kGlobalDataRtNotifies = "ExecuteArgRtNotifies";
 
 HyperStatus CollectLowerResultOfInDataNodes(const ge::NodePtr &node, int32_t inputs_placement, LowerInput &lower_input,
                                             OrderInputs &order_inputs) {
@@ -68,47 +68,41 @@ HyperStatus CollectLowerResultOfInDataNodes(const ge::NodePtr &node, int32_t inp
     bool is_data_dependent = false;
     auto ret = ddi.IsDataDependent(static_cast<int32_t>(lower_input.input_shapes.size()), is_data_dependent);
     if (ret != ge::SUCCESS) {
-      return HyperStatus::ErrorStatus(
-          static_cast<const char *>("Failed to get data dependent flag for node %s, src node %s, input index %zu"),
-          node->GetName().c_str(), peer_node->GetName().c_str(), lower_input.input_shapes.size());
+      return HyperStatus::ErrorStatus("Failed to get data dependent flag for node %s, src node %s, input index %zu", node->GetName().c_str(), peer_node->GetName().c_str(), lower_input.input_shapes.size());
     }
+
     bool is_tiling_dependent = false;
     if (!is_data_dependent) {
-      auto tiling_ret = ddi.IsTilingInputDataDependent(static_cast<int32_t>(lower_input.input_shapes.size()),
-          is_tiling_dependent);
+      auto tiling_ret = ddi.IsTilingInputDataDependent(static_cast<int32_t>(lower_input.input_shapes.size()), is_tiling_dependent);
       if (tiling_ret != ge::SUCCESS) {
-        return HyperStatus::ErrorStatus(
-            static_cast<const char *>("Failed to get tiling dependent flag for node %s, src node %s, input index %zu"),
-            node->GetName().c_str(), peer_node->GetName().c_str(), lower_input.input_shapes.size());
+        return HyperStatus::ErrorStatus("Failed to get tiling dependent flag for node %s, src node %s, input index %zu",node->GetName().c_str(), peer_node->GetName().c_str(), lower_input.input_shapes.size());
       }
     }
-    GELOGD("Node: %s, type: %s input: %zu data/tiling depend flag: %d/%d, peer node: %s, type: %s.", node->GetNamePtr(),
-           node->GetTypePtr(), lower_input.input_shapes.size(), is_data_dependent, is_tiling_dependent,
-           peer_node->GetNamePtr(), peer_node->GetTypePtr());
+
+    GELOGD("Node: %s, type: %s input: %zu data/tiling depend flag: %d/%d, peer node: %s, type: %s.", node->GetNamePtr(),node->GetTypePtr(), lower_input.input_shapes.size(), is_data_dependent, is_tiling_dependent,peer_node->GetNamePtr(), peer_node->GetTypePtr());
+
     is_data_dependent = (is_data_dependent || is_tiling_dependent);
 
     auto holder = bg::ValueHolder::SetScopedCurrentComputeNode(peer_node);
-    const auto &result =
-        lower_result->GetOutputResult(*lower_input.global_data, out_index,
-                                      {inputs_placement, node->GetOpDescBarePtr()->GetStreamId()}, is_data_dependent);
+    const auto &result = lower_result->GetOutputResult(*lower_input.global_data, out_index,{inputs_placement, node->GetOpDescBarePtr()->GetStreamId()}, is_data_dependent);
     GE_ASSERT_NOTNULL(result);
     lower_input.input_shapes.emplace_back(result->shape);
     lower_input.input_addrs.emplace_back(result->address);
+
     for (const auto &ordered_input : result->order_holders) {
       if (order_inputs.ordered_inputs_set.insert(ordered_input).second) {
         order_inputs.ordered_inputs_list.emplace_back(ordered_input);
       }
     }
   }
+
   return HyperStatus::Success();
 }
+
 HyperStatus CollectOrderHoldersOfInControlNodes(const ge::NodePtr &node, OrderInputs &order_inputs) {
   const auto &in_control_anchor = node->GetInControlAnchor();
   if (in_control_anchor == nullptr) {
-    return HyperStatus::ErrorStatus(
-        static_cast<const char *>(
-            "Failed to get control anchor from node %s[%s], because in control anchor is nullptr"),
-        node->GetName().c_str(), node->GetType().c_str());
+    return HyperStatus::ErrorStatus("Failed to get control anchor from node %s[%s], because in control anchor is nullptr",node->GetName().c_str(), node->GetType().c_str());
   }
   for (const auto peer_out_control_anchor : in_control_anchor->GetPeerOutControlAnchorsPtr()) {
     const auto peer_control_node = peer_out_control_anchor->GetOwnerNodeBarePtr();

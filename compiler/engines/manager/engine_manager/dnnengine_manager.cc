@@ -614,15 +614,13 @@ std::string DNNEngineManager::GetHostCpuEngineName(const std::vector<OpInfo> &op
     if ((it.engine == kHostCpuEngineName) && (it.opKernelLib == kHostCpuOpKernelLibName)) {
       op_desc->SetOpEngineName(kHostCpuEngineName);
       matched_op_info.opKernelLib = kHostCpuOpKernelLibName;
-      GELOGI("DNNEngineManager: Set OpKernelLibName %s and OpEngineName %s to %s",
-             kHostCpuOpKernelLibName, kHostCpuEngineName, op_desc->GetName().c_str());
+      
+      GELOGI("DNNEngineManager: Set OpKernelLibName %s and OpEngineName %s to %s", kHostCpuOpKernelLibName, kHostCpuEngineName, op_desc->GetName().c_str());
       return kHostCpuEngineName;
     }
   }
-  GELOGE(FAILED, "[Get][HostCpuEngineName]Failed, HostCpuEngine not support [%s, %s]",
-         op_desc->GetName().c_str(), op_desc->GetType().c_str());
-  REPORT_INNER_ERR_MSG("E19999", "Get HostCpuEngineName failed, HostCpuEngine not support [%s, %s]",
-                     op_desc->GetName().c_str(), op_desc->GetType().c_str());
+
+  GELOGE(FAILED, "[Get][HostCpuEngineName]Failed, HostCpuEngine not support [%s, %s]", op_desc->GetName().c_str(), op_desc->GetType().c_str());
   return "";
 }
 

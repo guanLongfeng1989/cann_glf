@@ -126,7 +126,7 @@ Status MultiBatchClonePass::Run(ComputeGraphPtr graph) {
   graph->Swap(*branch);
   graph->SetNeedIteration(branch->GetNeedIteration());
   branch->SetNeedIteration(false);
-  (void)ge::AttrUtils::SetBool(graph, "_enable_dynamic_batch", true);
+  (void)ge::AttrUtils::SetBool(graph, ATTR_NAME_ENABLE_DYNAMIC_BATCH, true);
   GELOGI("Root graph get need_iteration: %s", (graph->GetNeedIteration() ? "true" : "false"));
   GE_CHK_STATUS_RET(CreateRootGraph(graph), "[Construct][RootGraph] for graph:%s failed.", graph->GetName().c_str());
   GE_CHK_STATUS_RET(CreateOriGraph(branch), "[Construct][OriGraph] for graph:%s failed.", graph->GetName().c_str());

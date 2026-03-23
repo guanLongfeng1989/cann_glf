@@ -62,7 +62,7 @@ class EnginePartitioner {
     kSecondPartitioning,
     kMerging
   };
-  EnginePartitioner() : partition_times_(0) {};
+  EnginePartitioner() : partition_times_(0), current_mode_(Mode::kMerging) {};
   ~EnginePartitioner() = default;
 
   // the main method that partitions the graph
@@ -72,7 +72,7 @@ class EnginePartitioner {
   // after partition, all SubGraph will be merged back based on end<->pld.
   Status MergeAfterSubGraphOptimization(ComputeGraphPtr &output_merged_compute_graph,
                                         const ComputeGraphPtr &original_compute_graph,
-                                        EnginePartitioner::Mode mode = EnginePartitioner::Mode::kAtomicEnginePartitioning);
+                                        Mode mode = Mode::kAtomicEnginePartitioning);
   // Return all subgraphs
   const Graph2SubGraphInfoList &GetSubGraphMap();
 
@@ -86,13 +86,13 @@ class EnginePartitioner {
     std::unordered_map<ComputeGraphPtr, size_t> partitions_2_rank_;  // <subGraph, rank>
     std::vector<ComputeGraphPtr> rank_2_partitions_;                 // <rank, subGraph>
     NodeNameToNodeMap corresponding_node_in_partitions_;             // mapping between a node in the original graph and
-    uint32_t num_of_pld_end_;                                        // a counter to track 'place holder' and 'end'
+    uint32_t num_of_pld_end_;                                        // a counter to track 'placeholder' and 'end'
     size_t input_size_;
     size_t output_size_;
     std::string output_name_;
     NodetoNodeMap end_2_pld_;                // mapping between each 'end; and 'placeHolder' node
     NodetoNodeMap pld_2_end_;                // mapping between each 'placeHolder' and 'end' node
-    std::map<size_t, NodePtr> index_2_end_;  // order mapping between peerindex and 'end' node
+    std::map<size_t, NodePtr> index_2_end_;  // order mapping between peer index and 'end' node
     Mode mode_;
     std::unordered_map<size_t, ClusterPtr> clusters_;                       // index to cluster ptr, contains all nodes
     std::unordered_map<NodePtr, std::shared_ptr<Cluster>> node_2_cluster_;  // node map to cluster
@@ -139,7 +139,7 @@ class EnginePartitioner {
                            const AnchorPtr &out_anchor,
                            const OpDescPtr &pld_op_desc) const;
   graphStatus SetEndOpAttr(const NodePtr &dst_node, const OpDescPtr &end_op_desc) const;
-  // add place holder and end node in src and dst graph
+  // add placeholder and end node in src and dst graph
   graphStatus AddPlaceHolderEndInSrcDstGraph(const AnchorPtr &out_anchor, const AnchorPtr &peer_in_anchor,
                                              const ComputeGraphPtr &pld_graph, const ComputeGraphPtr &end_graph);
   graphStatus MakePldOpNode(const AnchorPtr &peer_in_anchor,

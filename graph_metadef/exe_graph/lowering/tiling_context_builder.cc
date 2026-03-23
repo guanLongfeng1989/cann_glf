@@ -212,7 +212,7 @@ AtomicTilingContextBuilder &AtomicTilingContextBuilder::CompileInfo(void *compil
 }
 
 AtomicTilingContextBuilder &AtomicTilingContextBuilder::CleanWorkspaceSizes(ContinuousVector *workspace_sizes) {
-  worksapce_sizes_ = reinterpret_cast<void *>(workspace_sizes);
+  workspace_sizes_ = reinterpret_cast<void *>(workspace_sizes);
   return *this;
 }
 
@@ -237,7 +237,7 @@ KernelContextHolder AtomicTilingContextBuilder::Build(const ge::Operator &op, ge
     return holder;
   }
   std::vector<void *> context_inputs;
-  context_inputs.emplace_back(worksapce_sizes_);
+  context_inputs.emplace_back(workspace_sizes_);
   for (const int64_t out_size : clean_output_sizes_) {
     context_inputs.emplace_back(reinterpret_cast<void *>(out_size));
   }

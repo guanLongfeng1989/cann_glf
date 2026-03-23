@@ -108,10 +108,11 @@ Status OpsKernelManager::Initialize(const std::map<std::string, std::string> &in
   }
   GE_ASSERT_SUCCESS(InsertCustomOpsKernelInfoStores(ops_kernel_store_));
   GE_ASSERT_SUCCESS(InsertCustomGraphOptimizers(graph_optimizers_));
-  plugin_manager_.
-    OptionalInvokeAll<std::map<std::string, std::set<std::string>> &, std::map<std::string, std::string> &>(
-      kGetCompositeEngines, composite_engines_, composite_engine_kernel_lib_names_);
+
+  plugin_manager_.OptionalInvokeAll<map<string, std::set<string>> &, map<string, string> &>(kGetCompositeEngines, composite_engines_, composite_engine_kernel_lib_names_);
+
   plugin_manager_.OptionalInvokeAll<bool &>(kGetFftsEnableFlag, enable_ffts_flag_);
+
   GE_CHK_STATUS_RET_NOLOG(CheckPluginPtr());
   GE_CHK_STATUS_RET_NOLOG(InitOpKernelInfoStores(options));
   InitOpsKernelInfo();

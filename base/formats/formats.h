@@ -17,8 +17,8 @@
 #include "framework/common/ge_inner_error_codes.h"
 #include "graph/ge_tensor.h"
 
-namespace ge {
-namespace formats {
+
+namespace ge::formats {
 /**
  * Convert the data format, and put the converted format and length in the result
  * @param args
@@ -31,6 +31,6 @@ Status TransTensorShape(const Format src_format, const std::vector<int64_t> &src
                         const Format dst_format, std::vector<int64_t> &dst_shape);
 
 bool IsTransFormatSupport(const TransArgs &args);
-}  // namespace formats
-}  // namespace ge
+} // namespace ge::formats
+
 #endif  // GE_COMMON_FORMATS_FORMATS_H_

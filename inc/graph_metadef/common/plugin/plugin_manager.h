@@ -208,7 +208,7 @@ class PluginManager {
   template <typename... Args>
   void OptionalInvokeAll(const std::string &func_name, const Args... args) const {
     for (const auto &handle : handles_) {
-      // If the funcName is existed, signature of realFn can be casted to any type
+      // If the funcName is existed, signature of realFn can be cast to any type
       InvokeFuncPerfRecorder recorder(func_name, handle.first);
       const auto real_fn = reinterpret_cast<void (*)(Args...)>(mmDlsym(handle.second, func_name.c_str()));
       if (real_fn == nullptr) {

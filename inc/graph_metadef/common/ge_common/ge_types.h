@@ -566,7 +566,7 @@ const char_t *const OPTION_EXEC_GLOBAL_HCCL_COMM_CONFIG = "ge.exec.globalHcclCom
 
 const char_t *const OPTION_NUMA_CONFIG = "ge.numaConfig";
 
-// 7: config format mode(expirimental option)
+// 7: config format mode(experimental option)
 const char_t *const OPTION_EXEC_FORMAT_MODEL = "ge.exec.formatMode";
 
 // 8: config build graph mode(online or offline)

@@ -244,7 +244,7 @@ class ComputeGraphImpl {
 
  private:
   void inline AddInputDataNode(const NodePtr &node);
-  ge::NodePtr CreateNodeFromOpDesc(const OpDescPtr &op_desc,
+  NodePtr CreateNodeFromOpDesc(const OpDescPtr &op_desc,
                                    const ComputeGraphPtr &compute_graph,
                                    const int64_t topo_id);
   void inline GetAllNodesFromOpdesc(const OpDesc &op_desc, const GraphFilter &graph_filter,
@@ -255,7 +255,7 @@ class ComputeGraphImpl {
                                        std::deque<Node *>& candidates) const;
 
   template<typename AnchorPtr>
-  void inline GetOutNodesFromAnchor(const AnchorPtr &peer_in_anchor, std::map<NodePtr, uint32_t> &map_in_edge_num,
+  void GetOutNodesFromAnchor(const AnchorPtr &peer_in_anchor, std::map<NodePtr, uint32_t> &map_in_edge_num,
                                     std::vector<NodePtr> &out_nodes) const {
     const auto iter = map_in_edge_num.find(peer_in_anchor->GetOwnerNode());
     if (iter != map_in_edge_num.end()) {
@@ -299,10 +299,10 @@ class ComputeGraphImpl {
   std::set<NodePtr> targets_;
   std::set<NodePtr> old_targets_; // 在多次SetGraphTargetNodesInfo中保存上一次的信息，用于删除上一次的控制边
 
- private:
   friend class ModelSerializeImp;
   friend class GraphUtils;
   friend class ExecuteGraphAdapter;
+
   std::string name_;
   std::list<NodePtr> nodes_;
   uint32_t graph_id_ = 0U;

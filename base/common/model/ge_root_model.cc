@@ -185,7 +185,7 @@ Status GeRootModel::ModifyOwnerGraphForSubModels() {
   for (auto &iter : subgraph_instance_name_to_model_) {
     auto sub_graph = root_graph_->GetSubgraph(iter.first);
     if (sub_graph != nullptr) {
-      iter.second->SetGraph(sub_graph);
+      iter.second->SetGraph(sub_graph);  /// 把子图给到 GeModel 里吗？
     }
   }
   return SUCCESS;
@@ -199,13 +199,15 @@ void GeRootModel::RemoveInstanceSubgraphModel(const std::string &instance_name) 
   (void)subgraph_instance_name_to_model_.erase(instance_name);
 }
 
+/// tips 编译阶段 保存模型数据到 OM 的
+/// 就两个指标：图上是否有拆分标识；图上是否有unknown graph标识
 Status GeRootModel::CheckIsUnknownShape(bool &is_dynamic_shape) const {
   if (root_graph_ == nullptr) {
     return FAILED;
   }
   is_dynamic_shape = false;
   (void)AttrUtils::GetBool(root_graph_, ATTR_NAME_DYNAMIC_SHAPE_PARTITIONED, is_dynamic_shape);
-  is_dynamic_shape = (is_dynamic_shape || (root_graph_->GetGraphUnknownFlag()));
+  is_dynamic_shape |= root_graph_->GetGraphUnknownFlag();
   return SUCCESS;
 }
 
@@ -217,7 +219,7 @@ uint16_t GeRootModel::GetSoInOmFlag() const { return so_in_om_; }
 
 SoInOmInfo GeRootModel::GetSoInOmInfo() const { return so_info_; }
 
-bool GeRootModel::LoadSoBinData(const uint8_t *const data, const size_t len) {
+bool GeRootModel::LoadSoBinData(const uint8_t *data, const size_t len) {
   return op_so_store_.Load(data, len);
 }
 
@@ -227,7 +229,6 @@ std::vector<OpSoBinPtr> GeRootModel::GetAllSoBin() const {
 
 void GeRootModel::SetSoInOmInfo(const SoInOmInfo &so_info) {
   so_info_ = so_info;
-  return;
 }
 
 Status GeRootModel::CheckAndSetNeedSoInOM() {
@@ -433,6 +434,7 @@ Status GeRootModel::CheckAndSetOpMasterDevice() {
       GELOGI("Root model [%s][%d] has no task", ge_model->GetName().c_str(), ge_model->GetModelId());
       continue;
     }
+
     const auto &tasks = ge_model->GetModelTaskDefPtr()->task();
     for (int32_t i = 0; i < tasks.size(); ++i) {
       const domi::TaskDef &task_def = tasks[i];
@@ -440,12 +442,12 @@ Status GeRootModel::CheckAndSetOpMasterDevice() {
       if (static_cast<ModelTaskType>(task_def.type()) != ModelTaskType::MODEL_TASK_PREPROCESS_KERNEL) {
         continue;
       }
+
       const auto &so_name = task_def.kernel().so_name();
       GE_ASSERT_TRUE(!so_name.empty(), "task [%u] has not set so_name", task_def.type());
       auto result = op_master_device_so_set_.insert(so_name);
       if (result.second) {
-        GELOGI("[OpMasterDevice]Get so [%s] from model[%u] task[%u] kernel_type[%u].", so_name.c_str(),
-               ge_model->GetModelId(), task_def.type(), task_def.kernel().context().kernel_type());
+        GELOGI("[OpMasterDevice]Get so [%s] from model[%u] task[%u] kernel_type[%u].", so_name.c_str(),ge_model->GetModelId(), task_def.type(), task_def.kernel().context().kernel_type());
       }
     }
   }

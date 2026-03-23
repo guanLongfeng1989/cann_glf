@@ -11,20 +11,18 @@
 #ifndef GE_GRAPH_PASSES_BASE_PASS_H_
 #define GE_GRAPH_PASSES_BASE_PASS_H_
 
-#include <set>
-#include <string>
-#include <unordered_set>
-#include <utility>
-#include <vector>
 #include "framework/common/ge_types.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "framework/common/framework_types_internal.h"
 #include "framework/common/debug/log.h"
 #include "graph/compute_graph.h"
-#include "graph/utils/op_desc_utils.h"
 #include "graph/utils/node_utils.h"
-#include "register/optimization_option_registry.h"
-#include "base/err_msg.h"
+#include <set>
+#include <string>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
 
 namespace ge {
 enum NodePassOption {
@@ -38,7 +36,6 @@ enum NodePassOption {
 };
 
 class BaseNodePass {
-  // todo comments
  public:
   struct Perf {
     uint64_t time_cost_{0U};
@@ -91,9 +88,8 @@ class BaseNodePass {
   }
 
  protected:
-  const std::string &GetCurrentGraphName() const {
-    return current_graph_name_;
-  }
+  const std::string &GetCurrentGraphName() const { return current_graph_name_; }
+
   Status IsolateAndDeleteNode(NodePtr &node, const std::vector<int32_t> &io_map, bool is_repass_io_immediately = false);
 
   Status IsolateAndDeleteNode(NodePtr &node, const std::initializer_list<int32_t> &io_map,
@@ -123,7 +119,7 @@ class BaseNodePass {
     global_nodes_need_repass_immediately_.insert(node);
   }
 
-  /// Add a node and it's input/output data nodes to be optimized again.
+  /// Add a node, and it's input/output data nodes to be optimized again.
   /// @param node
   void AddRePassNodesWithInOut(const NodePtr &node) {
     auto in_nodes = node->GetInNodes();
@@ -137,7 +133,7 @@ class BaseNodePass {
     }
   }
 
-  /// Add a node and it's input/output data nodes to be optimized immediately again.
+  /// Add a node, and it's input/output data nodes to be optimized immediately again.
   /// @param node
   void AddImmediateRePassNodesWithInOut(const NodePtr &node) {
     auto in_nodes = node->GetInNodes();
@@ -169,7 +165,7 @@ class BaseNodePass {
 
   void AddNodeResume(const NodePtr &node) { nodes_resume_.insert(node); }
 
-  bool OptionExists(NodePassOption option) { return options_.count(option) > 0; }
+  bool OptionExists(const NodePassOption option) const { return options_.count(option) > 0; }
 
  private:
   std::vector<NodePtr> nodes_need_re_pass_;
@@ -183,13 +179,14 @@ class BaseNodePass {
   Perf perf_;
 };
 
-using NamesToPass = std::vector<std::pair<std::string, BaseNodePass *>>;
+/// 这里为什么用裸指针呢？用智能指针不是安全的多
+using BaseNodePassPtr = std::shared_ptr<BaseNodePass>;
+using NamesToPass = std::vector<std::pair<std::string, BaseNodePassPtr>>;
 
 class GEPass {
  public:
   explicit GEPass(const ComputeGraphPtr &graph) : depth_(1), graph_(graph), root_graph_(graph) {
-    GE_MAKE_SHARED(repass_nodes_on_root_graph_ = std::make_shared<RepassLevelState>(),
-                   repass_nodes_on_root_graph_ = nullptr);
+    GE_MAKE_SHARED(repass_nodes_on_root_graph_ = std::make_shared<RepassLevelState>(), repass_nodes_on_root_graph_ = nullptr);
   }
 
   Status Run(const NamesToPass &names_to_passes, bool with_filter = true);
@@ -226,23 +223,25 @@ class GEPass {
         nodes.emplace_back(std::move(node));
       }
     }
+
     NodePtr PopFront() {
       NodePtr node = nodes.front();
       nodes.pop_front();
       return node;
     }
   };
+
   struct RepassLevelState {
     std::vector<NodePtr> nodes_re_pass;
     std::unordered_set<NodePtr> nodes_re_pass_set;
-    bool AddNodeToRepass(NodePtr node) {
+    bool AddNodeToRepass(const NodePtr& node) {
       if (!nodes_re_pass_set.insert(node).second) {
         return false;
       }
       nodes_re_pass.emplace_back(node);
       return true;
     }
-    void EraseNodeFromRepass(NodePtr node) {
+    void EraseNodeFromRepass(const NodePtr& node) {
       nodes_re_pass_set.erase(node);
     }
     void ClearRepass() {
@@ -250,9 +249,11 @@ class GEPass {
       nodes_re_pass.clear();
     }
   };
+
   struct GraphOneTimeLevelState {
     std::unordered_set<NodePtr> nodes_last;
   };
+
   struct RootGraphLevelState {
     ComputeGraphPtr root_graph;
     RepassLevelState root_graph_immediate_repass_state;
@@ -260,16 +261,17 @@ class GEPass {
 
  private:
   using RepassNodesPtr = std::shared_ptr<RepassLevelState>;
+
+  /// 哇靠 怎么搞了个 私有 构造函数呢？
   GEPass(ComputeGraphPtr &graph, ComputeGraphPtr &root_graph, RepassNodesPtr &repass_on_root_graph, int32_t depth)
-      : depth_(depth), graph_(graph), root_graph_(root_graph), repass_nodes_on_root_graph_(repass_on_root_graph) {}
+      : graph_(graph), root_graph_(root_graph), repass_nodes_on_root_graph_(repass_on_root_graph), depth_(depth) {}
 
   Status RunPassesNodeOnce(NodePtr &node, const NamesToPass &names_to_passes,
                            GraphLevelState &graph_state, RepassLevelState &rp_state);
   Status RunPassesGraphRepass(const NamesToPass &names_to_passes, GraphLevelState &graph_state);
   Status RunPassesOneGraph(const NamesToPass &names_to_passes);
   Status RunPassesOnSubGraph(const NodePtr &node, const NamesToPass &names_to_passes, bool &has_sub_graph);
-  Status RunPassesOnNode(NodePtr &node, const NamesToPass &names_to_passes, GraphLevelState &graph_state,
-                         RepassLevelState &rp_state);
+  Status RunPassesOnNode(NodePtr &node, const NamesToPass &names_to_passes, GraphLevelState &graph_state, RepassLevelState &rp_state);
   Status HandleLeakedSuspendNodes(const NamesToPass &names_to_passes, GraphLevelState &graph_state) const;
   Status RunPassesAfterFinishGraph(GraphLevelState &graph_state);
   void AddGlobalImmediateRepassNodeToQueueIfSeen(GraphLevelState &graph_state) const;

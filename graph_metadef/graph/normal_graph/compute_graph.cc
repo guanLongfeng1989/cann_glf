@@ -2144,10 +2144,8 @@ graphStatus ComputeGraphImpl::TopologicalSorting(const ComputeGraphPtr &const_gr
     ret = sub_graph->TopologicalSortingGraph();
     if (ret != GRAPH_SUCCESS) {
       GE_DUMP(sub_graph, "black_box" + sub_graph->GetName());
-      REPORT_INNER_ERR_MSG("E18888", "Sub graph[%s] topological sort failed, saved to file black_box",
-                           sub_graph->GetName().c_str());
-      GELOGW("[Sort][Graph] Sub graph[%s] topological sort failed, saved to file black_box",
-             sub_graph->GetName().c_str());
+      REPORT_INNER_ERR_MSG("E18888", "Sub graph[%s] topological sort failed, saved to file black_box", sub_graph->GetName().c_str());
+      GELOGW("[Sort][Graph] Sub graph[%s] topological sort failed, saved to file black_box", sub_graph->GetName().c_str());
       return ret;
     }
   }
@@ -2155,12 +2153,11 @@ graphStatus ComputeGraphImpl::TopologicalSorting(const ComputeGraphPtr &const_gr
   std::vector<std::shared_ptr<ComputeGraph>> subgraphs;
   auto nodes = AllGraphNodes(subgraphs, const_compute_graph);
   for (size_t i = 0UL; i < nodes.size(); i++) {
-    const NodePtr node = nodes.at(i);   // [node: should not be null]
+    const NodePtr& node = nodes.at(i);   // [node: should not be null]
     node->GetOpDescBarePtr()->SetId(static_cast<int64_t>(i));  // [node->GetOpDescBarePtr(): should not be null]
   }
   if (sub_graph_.size() != subgraphs.size()) {  // Graph Partition use subgraph, Keep original
-    GELOGW("[TopoSort][CheckNodeSize] Keep original subgraph for graph size %zu not equal %zu.", sub_graph_.size(),
-           subgraphs.size());
+    GELOGW("[TopoSort][CheckNodeSize] Keep original subgraph for graph size %zu not equal %zu.", sub_graph_.size(), subgraphs.size());
     return GRAPH_SUCCESS;
   }
   sub_graph_.swap(subgraphs);
@@ -2170,8 +2167,7 @@ graphStatus ComputeGraphImpl::TopologicalSorting(const ComputeGraphPtr &const_gr
 graphStatus ComputeGraphImpl::DoTopologicalSorting(const ConstComputeGraphPtr &compute_graph,
                                                    TopoSortingMode sorting_mode,
                                                    bool dfs_reverse) {
-  using TopoSortingStrategy =
-  std::function<graphStatus(ComputeGraphImpl *, std::vector<NodePtr> &, const bool, const ConstComputeGraphPtr &)>;
+  using TopoSortingStrategy = std::function<graphStatus(ComputeGraphImpl *, std::vector<NodePtr> &, const bool, const ConstComputeGraphPtr &)>;
   static const std::map<TopoSortingMode, TopoSortingStrategy> topo_sorting_strategy{
       {TopoSortingMode::kBFS, &ComputeGraphImpl::BFSTopologicalSorting},
       {TopoSortingMode::kDFS, &ComputeGraphImpl::DFSTopologicalSorting},

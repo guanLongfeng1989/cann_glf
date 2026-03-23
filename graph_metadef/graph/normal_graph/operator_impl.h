@@ -81,7 +81,7 @@ class OperatorImpl : public std::enable_shared_from_this<OperatorImpl> {
   graphStatus GetFromPeerNode(NodePtr &peer_node, const OutDataAnchorPtr &out_data_anchor,
                               ConstGeTensorPtr &ge_tensor) const;
 
- private:
+
   OpDescPtr op_desc_ = nullptr;
   ge::ConstNodePtr node_{nullptr};
   ge::InferenceContextPtr inference_context_;

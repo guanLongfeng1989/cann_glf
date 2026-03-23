@@ -227,7 +227,7 @@ Status GetSupportSymbolizeInputDataNodes(const ComputeGraphPtr &compute_graph,
 Status SymbolizeMultiBatchSubGraph(const ComputeGraphPtr &graph) {
   // 1、判断是否是动态分档图
   bool enable_dynamic_batch = false;
-  (void)AttrUtils::GetBool(graph, "_enable_dynamic_batch", enable_dynamic_batch);
+  (void)AttrUtils::GetBool(graph, ATTR_NAME_ENABLE_DYNAMIC_BATCH, enable_dynamic_batch);
   if (!GetLocalOmgContext().need_multi_batch || !enable_dynamic_batch) {
     return SUCCESS;
   }

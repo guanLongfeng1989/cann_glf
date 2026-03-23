@@ -512,12 +512,8 @@ HcclResult HcomGraphOptimizer::SetUnknownShapeAttr(ge::ComputeGraph &graph, bool
         opDescPtr->GetType() == HCCL_KERNEL_OP_TYPE_ALLGATHERV ||
         opDescPtr->GetType() == HCCL_KERNEL_OP_TYPE_REDUCESCATTERV) {
       bRet = ge::AttrUtils::SetBool(opDescPtr, ge::ATTR_NAME_FORCE_UNKNOWN_SHAPE, true);
-      HCCL_DEBUG("graph[%s]: node [%s] op type [%s] unknown shape value is set", graph.GetName().c_str(),
-                 nodePtr->GetName().c_str(), opDescPtr->GetType().c_str());
-      CHK_PRT_RET(!bRet,
-                  HCCL_ERROR("[Set][UnknownShapeAttr]graph[%s]: node [%s] SetBool unknown shape failed, op type[%s]",
-                             graph.GetName().c_str(), nodePtr->GetName().c_str(), opDescPtr->GetType().c_str()),
-                  HCCL_E_PARA);
+      HCCL_DEBUG("graph[%s]: node [%s] op type [%s] unknown shape value is set", graph.GetName().c_str(), nodePtr->GetName().c_str(), opDescPtr->GetType().c_str());
+      CHK_PRT_RET(!bRet, HCCL_ERROR("[Set][UnknownShapeAttr]graph[%s]: node [%s] SetBool unknown shape failed, op type[%s]", graph.GetName().c_str(), nodePtr->GetName().c_str(), opDescPtr->GetType().c_str()),HCCL_E_PARA);
       continue;
     }
 

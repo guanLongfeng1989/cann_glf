@@ -29,13 +29,14 @@ Status MarkForceUnknownForCondPass::Run(ComputeGraphPtr graph) {
     if (kMergeOpTypes.count(NodeUtils::GetNodeType(node)) == 0UL) {
       continue;
     }
+    /// 说明是 merge 或 refmerge
 
     const auto &all_in_nodes = node->GetInDataNodes();
-    if (std::any_of(all_in_nodes.begin(), all_in_nodes.end(), IsMergeInLoop)) {
+    if (std::any_of(all_in_nodes.begin(), all_in_nodes.end(), IsMergeInLoop)) { /// 所有输入节点都是 enter、refenter、next iteration 或 ref next iteration
       continue;  // LoopCond marked in NextIterationPass.
     }
 
-    switch_groups[node->GetOpDesc()->GetId()].push_back(node);
+    switch_groups[node->GetOpDesc()->GetId()].push_back(node); // opdesc
     MarkUnknownForSwitch(node, switch_groups[node->GetOpDesc()->GetId()]);
     GELOGD("Init merge group with id [%ld] form node [%s].", node->GetOpDesc()->GetId(), node->GetName().c_str());
   }
@@ -122,14 +123,14 @@ void MarkForceUnknownForCondPass::MarkUnknownForSwitch(const NodePtr &node, std:
         }
 
         if (dst_span > 0) {
-          search_queue.push({in_node, dst_span - 1});
+          search_queue.emplace(in_node, dst_span - 1);
         } else {
           switch_group.emplace_back(in_node);
         }
       } else if (kMergeOpTypes.count(node_type) > 0) { // Merge input node.
-        search_queue.push({in_node, dst_span + 1});
+        search_queue.emplace(in_node, dst_span + 1);
       } else {
-        search_queue.push({in_node, dst_span});
+        search_queue.emplace(in_node, dst_span);
       }
     }
   }
@@ -137,11 +138,10 @@ void MarkForceUnknownForCondPass::MarkUnknownForSwitch(const NodePtr &node, std:
 
 ///
 /// @brief Mark force unknown shape for Switch node
-/// @param [in] switch groups
+/// @param [in] switch_groups
 /// @return
 ///
-void MarkForceUnknownForCondPass::MarkUnknownForSwitch(
-    const std::map<int64_t, std::vector<NodePtr>> &switch_groups) const {
+void MarkForceUnknownForCondPass::MarkUnknownForSwitch(const std::map<int64_t, std::vector<NodePtr>> &switch_groups) const {
   // Step 0: no group assigned. such as:
   // Merge1{id=0, group=} => {Switch1{id=1, group=}, Switch2{id=2, group=}}
   // Merge2{id=3, group=} => {Switch1{id=1, group=}, Switch3{id=4, group=}}

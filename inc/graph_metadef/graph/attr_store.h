@@ -10,6 +10,7 @@
 
 #ifndef EXECUTE_GRAPH_ATTR_STORE_H
 #define EXECUTE_GRAPH_ATTR_STORE_H
+
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -30,13 +31,14 @@ enum class AttrType : uint32_t {
   kAttrGeneral = 1U,         // 通用属性
   kAttrTypeEnd = 2U
 };
-constexpr inline uint32_t GetAttrType(const AttrId id) {
+
+constexpr uint32_t GetAttrType(const AttrId id) {
   return static_cast<uint32_t>(id >> 32U);
 }
-constexpr inline uint32_t GetSubAttrId(const AttrId id) {
+constexpr uint32_t GetSubAttrId(const AttrId id) {
   return static_cast<uint32_t>(id & 0xffffffffU);
 }
-constexpr inline AttrId GetAttrId(const uint32_t type, const uint32_t sub_id) {
+constexpr AttrId GetAttrId(const uint32_t type, const uint32_t sub_id) {
   return (static_cast<uint64_t>(type) << 32U) | static_cast<uint64_t>(sub_id);
 }
 
@@ -88,6 +90,7 @@ class AttrStore {
    private:
     std::unordered_map<std::string, AnyValue> attrs_;
   };
+
   static AttrStore Create(const size_t pre_defined_attr_count);
 
   AttrStore() = default;

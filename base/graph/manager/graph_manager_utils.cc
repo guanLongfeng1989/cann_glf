@@ -130,6 +130,7 @@ void GraphNode::SetLoaded() {
   ++load_record_;
   load_flag_ = true;
 }
+
 // 只fork编译时信息
 std::shared_ptr<GraphNode> GraphNode::Fork(uint32_t forked_graph_id) {
   GraphNodePtr graph_node = MakeShared<GraphNode>(forked_graph_id);

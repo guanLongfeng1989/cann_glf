@@ -144,7 +144,7 @@ class BaseCluster : public std::enable_shared_from_this<BaseCluster> {
     type_index_ = type_index;
   }
   void SetMergeInputs(bool merge_inputs);
-  std::string GetPartitionedCallName() {
+  std::string GetPartitionedCallName() const {
     if (partition_node_ != nullptr) {
       return partition_node_->GetName();
     }
@@ -190,6 +190,8 @@ class BaseCluster : public std::enable_shared_from_this<BaseCluster> {
   bool merge_inputs_{false};
 };
 }  // namespace ge
+
+
 #define REGISTER_PARTITION_ATTR_NAME(attr_name, is_support_tensor, is_need_copy, set_attr_fn, get_attr_fn)  \
   static ge::PartitionNodeAttrRegister g_##attr_name##_register(attr_name, is_support_tensor, is_need_copy, \
                                                                 set_attr_fn, get_attr_fn)

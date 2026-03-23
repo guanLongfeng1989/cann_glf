@@ -377,7 +377,7 @@ Status OmFileSaveHelper::SaveModel(const char_t *const output_file, ModelBufferD
     return FAILED;
   }
 
-  std::vector<ModelPartitionTable *> model_partition_tabels;
+  std::vector<ModelPartitionTable *> model_partition_tables;
   std::vector<std::vector<ModelPartition>> all_model_partitions;
   for (size_t ctx_index = 0U; ctx_index < model_contexts_.size(); ++ctx_index) {
     auto &cur_ctx = model_contexts_[ctx_index];
@@ -404,17 +404,16 @@ Status OmFileSaveHelper::SaveModel(const char_t *const output_file, ModelBufferD
     FMK_UINT64_ADDCHECK(size_of_table + cur_model_data_len, model_header_.model_length)
 
     model_header_.model_length += size_of_table + cur_model_data_len;
-    model_partition_tabels.push_back(tmp_table);
+    model_partition_tables.push_back(tmp_table);
     all_model_partitions.push_back(cur_ctx.partition_datas_);
-    GELOGD("sizeof(ModelPartitionTable):%lu, cur_model_data_len:%lu, cur_context_index:%zu", size_of_table,
-           cur_model_data_len, ctx_index);
+    GELOGD("sizeof(ModelPartitionTable):%lu, cur_model_data_len:%lu, cur_context_index:%zu", size_of_table,cur_model_data_len, ctx_index);
   }
+
   Status ret;
   if (save_to_file) {
-    ret = FileSaver::SaveToFile(
-        output_file, model_header_, model_partition_tabels, all_model_partitions, is_partition_align, align_bytes);
+    ret = FileSaver::SaveToFile(output_file, model_header_, model_partition_tables, all_model_partitions, is_partition_align, align_bytes);
   } else {
-    ret = FileSaver::SaveToBuffWithFileHeader(model_header_, model_partition_tabels, all_model_partitions, model);
+    ret = FileSaver::SaveToBuffWithFileHeader(model_header_, model_partition_tables, all_model_partitions, model);
   }
   if (ret == SUCCESS) {
     GELOGD("Save model success.");

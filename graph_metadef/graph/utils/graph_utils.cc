@@ -2567,6 +2567,7 @@ ComputeGraphPtr GraphUtils::FindRootGraph(ComputeGraphPtr graph) {
   }
   return result;
 }
+
 GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY graphStatus GraphUtils::CopyComputeGraph(
     const ComputeGraphPtr &src_compute_graph, const NodeFilter &node_filter, const GraphFilter &graph_filter,
     const AttrFilter &attr_filter, ComputeGraphPtr &dst_compute_graph) {
@@ -3073,17 +3074,15 @@ graphStatus GraphUtils::RelinkGraphEdges(const NodePtr &node, const std::string 
   return GRAPH_SUCCESS;
 }
 
-graphStatus GraphUtils::GetRefMapping(const ComputeGraphPtr &graph, SymbolToAnchors &symbol_to_anchors,
-                                      AnchorToSymbol &anchor_to_symbol) {
+graphStatus GraphUtils::GetRefMapping(const ComputeGraphPtr &graph, SymbolToAnchors &symbol_to_anchors, AnchorToSymbol &anchor_to_symbol) {
   GE_CHECK_NOTNULL(graph);
   for (const auto &node : graph->GetAllNodes()) {
     // in_data_anchor
-    GE_ASSERT_GRAPH_SUCCESS(HandleInAnchorMapping(graph, node, symbol_to_anchors, anchor_to_symbol),
-                            "Find ref_mapping for in_data_anchors of node %s failed.", node->GetName().c_str());
+    GE_ASSERT_GRAPH_SUCCESS(HandleInAnchorMapping(graph, node, symbol_to_anchors, anchor_to_symbol),"Find ref_mapping for in_data_anchors of node %s failed.", node->GetName().c_str());
     // out_data_anchor
-    GE_ASSERT_GRAPH_SUCCESS(HandleOutAnchorMapping(node, symbol_to_anchors, anchor_to_symbol),
-                            "Find ref_mapping for out_data_anchors of node %s failed.", node->GetName().c_str());
+    GE_ASSERT_GRAPH_SUCCESS(HandleOutAnchorMapping(node, symbol_to_anchors, anchor_to_symbol),"Find ref_mapping for out_data_anchors of node %s failed.", node->GetName().c_str());
   }
+
   return GRAPH_SUCCESS;
 }
 
@@ -3139,10 +3138,8 @@ graphStatus GraphUtils::HandleOutAnchorMapping(const NodePtr &node,
     GE_ASSERT_GRAPH_SUCCESS(CheckIsRefFromOther(out_data_anchor, refed_node, is_ref_from_other));
     NodeIndexIO exist_ref_data_info(refed_node, 0U, kOut);
     if (is_ref_from_other && (anchor_to_symbol.find(exist_ref_data_info.ToString()) != anchor_to_symbol.end())) {
-      GELOGD("Node %s output:%d is ref form node: %s.", node->GetName().c_str(), out_data_anchor->GetIdx(),
-             exist_ref_data_info.ToString().c_str());
-      GE_ASSERT_GRAPH_SUCCESS(
-          UpdateRefMapping(cur_node_info, exist_ref_data_info, symbol_to_anchors, anchor_to_symbol));
+      GELOGD("Node %s output:%d is ref form node: %s.", node->GetName().c_str(), out_data_anchor->GetIdx(),exist_ref_data_info.ToString().c_str());
+      GE_ASSERT_GRAPH_SUCCESS(UpdateRefMapping(cur_node_info, exist_ref_data_info, symbol_to_anchors, anchor_to_symbol));
     }
 
     // 这里ref from input和ref from refdata不冲突
@@ -3156,8 +3153,7 @@ graphStatus GraphUtils::HandleOutAnchorMapping(const NodePtr &node,
       }
     } else {
       if (reuse_input_flag) {
-        GELOGW("[GetRefMapping][Check] Invalid reuse_input attr on output %d of node %s, please check attr reuse_input "
-               "and reuse_input_index", out_data_anchor->GetIdx(), node->GetName().c_str());
+        GELOGW("[GetRefMapping][Check] Invalid reuse_input attr on output %d of node %s, please check attr reuse_input ""and reuse_input_index", out_data_anchor->GetIdx(), node->GetName().c_str());
       }
       const std::string &symbol = cur_node_info.ToString();
       GELOGD("Add anchor %s, symbol %s.", cur_node_info.ToString().c_str(), symbol.c_str());
@@ -3182,6 +3178,7 @@ graphStatus GraphUtils::HandleSubgraphInput(const NodePtr &node,
     GE_LOGE("[Get][Attr] ATTR_NAME_PARENT_NODE_INDEX failed, node:%s.", node->GetName().c_str());
     return GRAPH_FAILED;
   }
+
   const NodePtr parent_node = node->GetOwnerComputeGraph()->GetParentNode();
   GE_CHECK_NOTNULL(parent_node);
   const InDataAnchorPtr parent_in_anchor = parent_node->GetInDataAnchor(static_cast<int32_t>(index));
@@ -3200,9 +3197,7 @@ graphStatus GraphUtils::HandleSubgraphInput(const NodePtr &node,
   return GRAPH_SUCCESS;
 }
 
-graphStatus GraphUtils::HandleMergeInput(const NodePtr &node,
-                                         SymbolToAnchors &symbol_to_anchors,
-                                         AnchorToSymbol &anchor_to_symbol) {
+graphStatus GraphUtils::HandleMergeInput(const NodePtr &node,SymbolToAnchors &symbol_to_anchors,AnchorToSymbol &anchor_to_symbol) {
   GE_CHECK_NOTNULL(node);
   std::vector<NodeIndexIO> exist_node_infos;
   std::vector<NodeIndexIO> cur_node_infos;
@@ -3601,17 +3596,17 @@ bool GraphUtils::IsUnknownShapeGraph(const ComputeGraphPtr &graph) {
     GELOGW("[Check][Param] Input graph is nullptr.");
     return false;
   }
+
   for (const auto &node : graph->GetDirectNode()) {
     bool is_unknown = false;
+
     const auto ret = NodeUtils::GetNodeUnknownShapeStatus(*node, is_unknown);
     if (ret != GRAPH_SUCCESS) {
-      GELOGW("[Check][UnknownGraph] Get unknown status failed, node name:%s, type:%s", node->GetName().c_str(),
-             node->GetType().c_str());
+      GELOGW("[Check][UnknownGraph] Get unknown status failed, node name:%s, type:%s", node->GetName().c_str(),node->GetType().c_str());
       continue;
     }
     if (is_unknown) {
-      GELOGD("Node %s, type %s is unknown shape in graph %s.",
-             node->GetName().c_str(), node->GetType().c_str(), graph->GetName().c_str());
+      GELOGD("Node %s, type %s is unknown shape in graph %s.",node->GetName().c_str(), node->GetType().c_str(), graph->GetName().c_str());
       return true;
     }
   }
@@ -3619,10 +3614,10 @@ bool GraphUtils::IsUnknownShapeGraph(const ComputeGraphPtr &graph) {
   return false;
 }
 
-ComputeGraphPtr GraphUtils::BuildSubgraphWithNodes(const ComputeGraphPtr &graph, const std::set<NodePtr> &nodes,
+ComputeGraphPtr GraphUtils::BuildSubgraphWithNodes(const ComputeGraphPtr &graph,
+                                                   const std::set<NodePtr> &nodes,
                                                    const std::string &subgraph_name) {
   if (graph == nullptr) {
-    REPORT_INNER_ERR_MSG("E18888", "Graph is null");
     GELOGE(FAILED, "[Check][Param] graph is null");
     return nullptr;
   }
@@ -3641,17 +3636,16 @@ ComputeGraphPtr GraphUtils::BuildSubgraphWithNodes(ComputeGraph &graph, const st
 
   const NodePtr graph_node = BuildSubgraphNode(graph, subgraph_name, graph_info);
   if (graph_node == nullptr) {
-    REPORT_INNER_ERR_MSG("E18888", "Build SubgraphNode failed, subgraph_name:%s.", subgraph_name.c_str());
-    GELOGE(FAILED, "[Build][SubgraphNode] failed, subgraph_name:%s.", subgraph_name.c_str());
+   GELOGE(FAILED, "[Build][SubgraphNode] failed, subgraph_name:%s.", subgraph_name.c_str());
     return nullptr;
   }
 
   const ComputeGraphPtr subgraph = BuildSubgraph(graph_node, graph_info, subgraph_name);
   if (subgraph == nullptr) {
-    REPORT_INNER_ERR_MSG("E18888", "Build Subgraph %s failed", subgraph_name.c_str());
     GELOGE(FAILED, "[Build][Subgraph] %s failed", subgraph_name.c_str());
     return nullptr;
   }
+
   const auto &root_graph = GraphUtils::FindRootGraph(graph_node->GetOwnerComputeGraph());
   if (root_graph == nullptr) {
     REPORT_INNER_ERR_MSG("E18888", "Find root graph failed, graph:%s", graph.GetName().c_str());
@@ -3659,19 +3653,12 @@ ComputeGraphPtr GraphUtils::BuildSubgraphWithNodes(ComputeGraph &graph, const st
     return nullptr;
   }
   if (root_graph->AddSubgraph(subgraph) != GRAPH_SUCCESS) {
-    REPORT_INNER_ERR_MSG("E18888", "Add subgraph %s failed, root graph:%s", subgraph->GetName().c_str(),
-                         root_graph->GetName().c_str());
-    GELOGE(FAILED, "[Add][SubGraph] %s failed, root graph:%s", subgraph->GetName().c_str(),
-           root_graph->GetName().c_str());
+   GELOGE(FAILED, "[Add][SubGraph] %s failed, root graph:%s", subgraph->GetName().c_str(),root_graph->GetName().c_str());
     return nullptr;
   }
 
-  if ((RelinkDataEdges(graph_node, graph_info) != GRAPH_SUCCESS) ||
-      (RelinkCtrlEdges(graph_node, graph_info) != GRAPH_SUCCESS)) {
-    REPORT_INNER_ERR_MSG("E18888", "ReLink edges for graph %s failed, graph_node:%s", graph.GetName().c_str(),
-                         graph_node->GetName().c_str());
-    GELOGE(FAILED, "[ReLink][Edges] for graph %s failed, graph_node:%s", graph.GetName().c_str(),
-           graph_node->GetName().c_str());
+  if ((RelinkDataEdges(graph_node, graph_info) != GRAPH_SUCCESS) || (RelinkCtrlEdges(graph_node, graph_info) != GRAPH_SUCCESS)) {
+    GELOGE(FAILED, "[ReLink][Edges] for graph %s failed, graph_node:%s", graph.GetName().c_str(),graph_node->GetName().c_str());
     return nullptr;
   }
 
@@ -3688,6 +3675,7 @@ ComputeGraphPtr GraphUtils::BuildSubgraphWithNodes(ComputeGraph &graph, const st
 
   return subgraph;
 }
+
 template <typename Container>
 void GraphUtils::BuildGraphInfoFromNodes(const Container &nodes, GraphInfo &graph_info) {
   // 将 nodes 转换为有序容器（std::vector），并按节点的唯一标识符排序
@@ -4765,6 +4753,7 @@ void CompleteGraphBuilder::PostProcess(graphStatus &error_code, std::string &err
       return;
     }
     if (parent_graph->HasAttr(ATTR_NAME_DYNAMIC_SHAPE_PARTITIONED)) {
+      /// tips 继承父图的属性
       bool is_dynamic_shape = false;
       if ((!AttrUtils::GetBool(parent_graph, ATTR_NAME_DYNAMIC_SHAPE_PARTITIONED, is_dynamic_shape)) ||
           (!AttrUtils::SetBool(owner_graph_, ATTR_NAME_DYNAMIC_SHAPE_PARTITIONED, is_dynamic_shape))) {

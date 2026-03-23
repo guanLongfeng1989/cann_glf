@@ -10,15 +10,14 @@
 
 #ifndef INC_GRAPH_OPTION_OPTIMIZATION_OPTION_INFO_H
 #define INC_GRAPH_OPTION_OPTIMIZATION_OPTION_INFO_H
+
 #include <string>
 #include <vector>
 #include <map>
-#include <cassert>
-#include <functional>
 #include <cstdint>
 
 namespace ge {
-// pre-defined set of optimizaion templates
+// pre-defined set of optimization templates
 enum class OoLevel : uint32_t {
   kO0 = 0,
   kO1 = 1,
@@ -28,7 +27,7 @@ enum class OoLevel : uint32_t {
 };
 static_assert(static_cast<int32_t>(OoLevel::kEnd) < 64, "The number of OoLevels exceeds 64!");
 
-// the hierarchy of optimizaion options
+// the hierarchy of optimization options
 enum class OoHierarchy : uint32_t {
   kH1 = 0,  // Primary options
   kH2 = 1,  // Secondary options
@@ -56,7 +55,7 @@ enum class OoCategory : uint32_t {
 };
 
 struct OoShowInfo {
-  OoCategory catagory;
+  OoCategory category;
   std::string show_name;
 };
 
@@ -84,10 +83,10 @@ struct OoInfo {
 
 class OoInfoUtils {
  public:
-  static bool IsBitSet(const uint64_t bits, const uint32_t pos);
+  static bool IsBitSet(uint64_t bits, uint32_t pos);
   static uint64_t GenOptVisibilityBits(const std::vector<OoEntryPoint> &entries);
   static uint64_t GenOptLevelBits(const std::vector<OoLevel> &levels);
-  static std::string GenOoLevelStr(const uint64_t opt_level);
+  static std::string GenOoLevelStr(uint64_t opt_level);
   static std::string GetDefaultValue(const OoInfo &info, OoLevel target_level);
   static bool IsSwitchOptValueValid(const std::string &opt_value, std::string &reason);
 };

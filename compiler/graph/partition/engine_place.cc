@@ -219,12 +219,12 @@ Status EnginePlacer::RunSinglePass(const std::string &pass_name,
     std::lock_guard<std::mutex> lock(mutex_);
     ret = pass->Run(compute_graph_, node_atomic_engine_map_, node_composite_engine_map_);
   }
+
   if (ret == SUCCESS) {
     GELOGD("Engine reassign pass %s return SUCCESS.", pass_name.c_str());
   } else if (ret == NOT_CHANGED) {
     GELOGD("Engine reassign pass %s return NOT_CHANGED.", pass_name.c_str());
   } else {
-    REPORT_INNER_ERR_MSG("E19999", "Engine reassign pass %s run failed.", pass_name.c_str());
     GELOGE(ret, "[Call][Run] Engine reassign pass %s failed.", pass_name.c_str());
     return ret;
   }
@@ -238,9 +238,8 @@ Status EnginePlacer::RunHostcpuEngineUpdatePass() {
 
 Status EnginePlacer::ReAssignEngine() {
   std::vector<std::pair<std::string, std::shared_ptr<EngineReAssignPass>>> passes;
-  passes.emplace_back(
-      std::make_pair("DynamicDataFlowEngineReassignPass", MakeShared<DynamicDataFlowEngineReassignPass>()));
-  passes.emplace_back(std::make_pair("HostcpuEngineUpdatePass", MakeShared<HostcpuEngineUpdatePass>()));
+  passes.emplace_back("DynamicDataFlowEngineReassignPass", MakeShared<DynamicDataFlowEngineReassignPass>());
+  passes.emplace_back("HostcpuEngineUpdatePass", MakeShared<HostcpuEngineUpdatePass>());
 
   for (const auto &pass_item : passes) {
     Status ret = RunSinglePass(pass_item.first, pass_item.second);
@@ -248,6 +247,7 @@ Status EnginePlacer::ReAssignEngine() {
       return ret;
     }
   }
+
   return SUCCESS;
 }
 }  // namespace ge

@@ -9,18 +9,21 @@
  */
 
 #include "runtime_api_wrapper.h"
-#include <array>
 #include "graph/def_types.h"
+#include <array>
+
 
 namespace ge {
 rtError_t rtFftsPlusTaskLaunchWithFlag(const rtFftsPlusTaskInfo_t *const fftsPlusTaskInfo, const void *const stm,
                                        const uint32_t flag) {
-  constexpr size_t size = 3U;
-  std::array<uintptr_t, size> inputs = {
-      static_cast<uintptr_t>(PtrToValue(PtrToPtr<rtFftsPlusTaskInfo_t, void>(fftsPlusTaskInfo))),
-      static_cast<uintptr_t>(PtrToValue(stm)), static_cast<uintptr_t>(flag)};
-  return rtGeneralCtrl(&(inputs[0U]), static_cast<uint32_t>(size), RT_GNL_CTRL_TYPE_FFTS_PLUS_FLAG);
+  constexpr size_t SIZE = 3U;
+  std::array<uintptr_t, SIZE> inputs = {
+      (PtrToValue(PtrToPtr<rtFftsPlusTaskInfo_t, void>(fftsPlusTaskInfo))),
+      (PtrToValue(stm)), static_cast<uintptr_t>(flag)};
+
+  return rtGeneralCtrl(&(inputs[0U]), SIZE, RT_GNL_CTRL_TYPE_FFTS_PLUS_FLAG);
 }
+
 rtError_t rtFftsPlusTaskLaunch(const rtFftsPlusTaskInfo_t *const fftsPlusTaskInfo, const void *const stm) {
   constexpr size_t size = 2U;
   std::array<uintptr_t, size> inputs = {
@@ -28,6 +31,7 @@ rtError_t rtFftsPlusTaskLaunch(const rtFftsPlusTaskInfo_t *const fftsPlusTaskInf
       static_cast<uintptr_t>(PtrToValue(stm))};
   return rtGeneralCtrl(&(inputs[0U]), static_cast<uint32_t>(size), RT_GNL_CTRL_TYPE_FFTS_PLUS);
 }
+
 rtError_t rtNpuGetFloatStatus(const void *const outputAddr, const uint64_t outputSize, const uint32_t checkMode,
                               const void *const stm) {
   constexpr size_t size = 4U;

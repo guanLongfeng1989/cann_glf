@@ -56,6 +56,7 @@ const std::unordered_set<std::string> kMultiBranchControlFlowOps = [] {
   return s;
 }();
 
+/// 检查输入OpDesc是否是 unknown shape 的算子。看输入输出是否存在 -1/-2 的shape
 bool OpShapeIsUnknown(const OpDescPtr &desc) {
   for (const auto &ptr : desc->GetAllInputsDescPtr()) {
     const auto ge_shape = ptr->GetShape();
@@ -65,6 +66,7 @@ bool OpShapeIsUnknown(const OpDescPtr &desc) {
       return true;
     }
   }
+
   for (const auto &ptr : desc->GetAllOutputsDescPtr()) {
     const auto ge_shape = ptr->GetShape();
     auto dims = ge_shape.GetDims();
@@ -436,54 +438,60 @@ GeTensorDesc NodeUtils::GetOutputDesc(const Node &node, const uint32_t index) {
   return desc->GetOutputDesc(index);
 }
 
+/// 目的就是判断当前 node 是否是 unknown shape 的
 graphStatus NodeUtils::GetNodeUnknownShapeStatus(const Node &node, bool &is_unknow) {
   const auto desc = node.GetOpDesc();
   GE_CHECK_NOTNULL(desc);
   // check self
-  is_unknow = OpShapeIsUnknown(desc);
+  is_unknow = OpShapeIsUnknown(desc); /// 输入输出 无法判断
   if (is_unknow) {
     return GRAPH_SUCCESS;
   }
-  const auto sub_graph_names = desc->GetSubgraphInstanceNames();
-  if (sub_graph_names.empty()) {
+
+  const auto sub_graph_names = desc->GetSubgraphInstanceNames(); /// 又想获取子图
+  if (sub_graph_names.empty()) { // 发现没有子图
     return GRAPH_SUCCESS;
-  } else {
-    const auto owner_graph = node.GetOwnerComputeGraph();
-    GE_CHECK_NOTNULL(owner_graph);
-    // During graph splitting, get parent graph cannot be obtained in some scenarios,
-    // but the root graph can be set use the attribute.
-    ge::ComputeGraphPtr src_graph = owner_graph->TryGetExtAttr(kPartSrcGraph, ge::ComputeGraphPtr());
-    if (src_graph == nullptr) {
-      GELOGD("src graph is null, owner graph name is %s", owner_graph->GetName().c_str());
-      src_graph = owner_graph;
+  }
+
+  /// 到这里说明 存在 子图，希望迭代遍历子图，首先需要能拿到 子图，
+
+  const auto owner_graph = node.GetOwnerComputeGraph(); /// 拿到当前节点所属的计算图
+  GE_CHECK_NOTNULL(owner_graph);
+  // During graph splitting, get parent graph cannot be obtained in some scenarios,
+  // but the root graph can be set use the attribute.
+  ge::ComputeGraphPtr src_graph = owner_graph->TryGetExtAttr(kPartSrcGraph, ge::ComputeGraphPtr());
+  if (src_graph == nullptr) {
+    GELOGD("src graph is null, owner graph name is %s", owner_graph->GetName().c_str());
+    src_graph = owner_graph;
+  }
+  GELOGD("src graph is %s, owner graph name is %s", src_graph->GetName().c_str(), owner_graph->GetName().c_str());
+  const auto root_graph = GraphUtils::FindRootGraph(src_graph);
+  if (root_graph == nullptr) {
+    REPORT_INNER_ERR_MSG("E18888", "node:%s has no root graph.", node.GetName().c_str());
+    GE_LOGE("[Get][Graph] Node %s gets null root graph", node.GetName().c_str());
+    return GRAPH_PARAM_INVALID;
+  }
+
+  for (auto &sub_graph_name : sub_graph_names) {
+    const auto sub_graph = root_graph->GetSubgraph(sub_graph_name);
+    if (sub_graph == nullptr) {
+      GELOGD("sub graph %s is empty", sub_graph_name.c_str());
+      continue;
     }
-    GELOGD("src graph is %s, owner graph name is %s", src_graph->GetName().c_str(), owner_graph->GetName().c_str());
-    const auto root_graph = GraphUtils::FindRootGraph(src_graph);
-    if (root_graph == nullptr) {
-      REPORT_INNER_ERR_MSG("E18888", "node:%s has no root graph.", node.GetName().c_str());
-      GE_LOGE("[Get][Graph] Node %s gets null root graph", node.GetName().c_str());
-      return GRAPH_PARAM_INVALID;
-    }
-    for (auto &sub_graph_name : sub_graph_names) {
-      const auto sub_graph = root_graph->GetSubgraph(sub_graph_name);
-      if (sub_graph == nullptr) {
-        GELOGD("sub graph %s is empty", sub_graph_name.c_str());
-        continue;
+
+    for (const auto &node_ptr : sub_graph->GetDirectNode()) {
+      const auto status = GetNodeUnknownShapeStatus(*node_ptr, is_unknow);
+      if (status != GRAPH_SUCCESS) {
+        REPORT_INNER_ERR_MSG("E18888", "GetNodeUnknownShapeStatus failed, node:%s, status:%u", node_ptr->GetName().c_str(), status);
+        GE_LOGE("[Get][NodeUnknownShapeStatus] failed! node:%s, status:%u", node_ptr->GetName().c_str(), status);
+        return status;
       }
-      for (const auto &node_ptr : sub_graph->GetDirectNode()) {
-        const auto status = GetNodeUnknownShapeStatus(*node_ptr, is_unknow);
-        if (status != GRAPH_SUCCESS) {
-          REPORT_INNER_ERR_MSG("E18888", "GetNodeUnknownShapeStatus failed, node:%s, status:%u",
-                               node_ptr->GetName().c_str(), status);
-          GE_LOGE("[Get][NodeUnknownShapeStatus] failed! node:%s, status:%u", node_ptr->GetName().c_str(), status);
-          return status;
-        }
-        if (is_unknow) {
-          return GRAPH_SUCCESS;
-        }
+      if (is_unknow) {
+        return GRAPH_SUCCESS;
       }
     }
   }
+
   return GRAPH_SUCCESS;
 }
 
@@ -544,34 +552,38 @@ ComputeGraphPtr NodeUtils::GetSubgraph(const Node &node, const uint32_t index) {
 
 graphStatus NodeUtils::SetSubgraph(Node &node, const uint32_t index, const ComputeGraphPtr &subgraph) {
   if (subgraph == nullptr) {
-    REPORT_INNER_ERR_MSG("E18888", "Failed to set subgraph to node %s index %u, null subgraph", node.GetName().c_str(),
-                         index);
+    REPORT_INNER_ERR_MSG("E18888", "Failed to set subgraph to node %s index %u, null subgraph", node.GetName().c_str(), index);
     GE_LOGE("[Check][Param] Failed to set subgraph to node %s index %u, null subgraph", node.GetName().c_str(), index);
     return GRAPH_PARAM_INVALID;
   }
+
   const auto op_desc = node.GetOpDesc();
   if (op_desc == nullptr) {
     return GRAPH_PARAM_INVALID;
   }
+
   const auto root_graph = GraphUtils::FindRootGraph(node.GetOwnerComputeGraph());
   if (root_graph == nullptr) {
     REPORT_INNER_ERR_MSG("E18888", "Failed to add subgraph to node %s, null root graph", node.GetName().c_str());
     GE_LOGE("[Get][Graph] Failed to add subgraph to node %s, null root graph", node.GetName().c_str());
     return GRAPH_PARAM_INVALID;
   }
+
   const auto ret = op_desc->SetSubgraphInstanceName(index, subgraph->GetName());
   if (ret != GRAPH_SUCCESS) {
     REPORT_INNER_ERR_MSG("E18888", "Failed to set subgraph to node %s index %u", node.GetName().c_str(), index);
     GE_LOGE("[Set][Name] Failed to set subgraph to node %s index %u", node.GetName().c_str(), index);
     return ret;
   }
+
   subgraph->SetParentNode(node.shared_from_this());
   subgraph->SetParentGraph(node.GetOwnerComputeGraph());
   return root_graph->AddSubgraph(subgraph);
 }
+
 graphStatus NodeUtils::AddSubgraph(Node &node, const std::string &subgraph_ir_name, const ComputeGraphPtr &subgraph) {
   GE_ASSERT_NOTNULL(subgraph);
-  auto op_desc = node.GetOpDesc();
+  const auto op_desc = node.GetOpDesc();
   GE_ASSERT_NOTNULL(op_desc);
 
   // Will report inner warning if the Op is created using REG_OP format
@@ -583,6 +595,7 @@ graphStatus NodeUtils::AddSubgraph(Node &node, const std::string &subgraph_ir_na
 
   return SetSubgraph(node, iter->second, subgraph);
 }
+
 graphStatus NodeUtils::AddSubgraph(const NodePtr &node_ptr, const std::string &subgraph_ir_name,
                                    const ComputeGraphPtr &subgraph) {
   GE_ASSERT_NOTNULL(node_ptr);
@@ -597,6 +610,7 @@ graphStatus NodeUtils::AddSubgraph(const NodePtr &node_ptr, const std::string &s
   auto &node = *node_ptr.get();
   return AddSubgraph(node, subgraph_ir_name, subgraph);
 }
+
 graphStatus NodeUtils::AddSubgraphs(const NodePtr &node_ptr, const std::string &subgraph_ir_name,
                                     const std::vector<ComputeGraphPtr> &subgraphs) {
   GE_ASSERT_NOTNULL(node_ptr);
@@ -615,20 +629,17 @@ graphStatus NodeUtils::AddSubgraphs(const NodePtr &node_ptr, const std::string &
   }
   return GRAPH_SUCCESS;
 }
+
 std::string NodeUtils::GenDynamicSubgraphName(const std::string &subgraph_ir_name, int64_t index) {
   return subgraph_ir_name + std::to_string(index);
 }
 
-/// Check if node is input of subgraph
-/// @param [in] node
-/// @return bool
 bool NodeUtils::IsSubgraphInput(const NodePtr &node) {
   return IsSubgraphInput(node.get());
 }
 
 bool NodeUtils::IsSubgraphInput(const Node *const node) {
-  if ((node == nullptr) || (node->GetOpDescBarePtr() == nullptr) ||
-      (node->GetOwnerComputeGraphBarePtr()->GetParentNodeBarePtr() == nullptr)) {
+  if ((node == nullptr) || (node->GetOpDescBarePtr() == nullptr) || (node->GetOwnerComputeGraphBarePtr()->GetParentNodeBarePtr() == nullptr)) {
     return false;
   }
 
@@ -643,11 +654,9 @@ bool NodeUtils::IsSubgraphInput(const Node *const node) {
   if (AttrUtils::GetBool(parent_op_desc, ATTR_NAME_IS_UNKNOWN_SHAPE, is_forced_unknown) && is_forced_unknown) {
     if (node->GetOwnerComputeGraphBarePtr()->GetParentGraphBarePtr()->GetGraphUnknownFlag()) {
       return false;
-    } else {
-      if (node->GetOwnerComputeGraphBarePtr()->GetParentNodeBarePtr()->GetOwnerComputeGraphBarePtr()
-          ->GetParentNodeBarePtr() == nullptr) {
-        return false;
-      }
+    }
+    if (node->GetOwnerComputeGraphBarePtr()->GetParentNodeBarePtr()->GetOwnerComputeGraphBarePtr()->GetParentNodeBarePtr() == nullptr) {
+      return false;
     }
   }
 
@@ -1398,10 +1407,11 @@ std::vector<NodePtr> NodeUtils::GetInControlNodes(const Node &node, const NodeFi
 std::vector<NodePtr> NodeUtils::GetInDataNodes(const Node &node, const NodeFilter &node_filter) {
   std::vector<NodePtr> in_data_nodes;
   in_data_nodes.reserve(node.GetInDataNodesSize());
+
   for (const auto &in_anchor : node.impl_->in_data_anchors_) {
     GE_ASSERT_NOTNULL(in_anchor);
     const auto anchor_ptr = in_anchor->GetPeerOutAnchor();
-    if (anchor_ptr == nullptr) {
+    if (anchor_ptr == nullptr) { /// 没有给我的，那不就是模型输入了吗？
       continue;
     }
     const auto in_node = anchor_ptr->GetOwnerNode();
@@ -1409,6 +1419,7 @@ std::vector<NodePtr> NodeUtils::GetInDataNodes(const Node &node, const NodeFilte
       in_data_nodes.push_back(in_node);
     }
   }
+
   return in_data_nodes;
 }
 

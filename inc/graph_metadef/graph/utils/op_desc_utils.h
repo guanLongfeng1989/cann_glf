@@ -19,7 +19,6 @@
 #include "graph/operator.h"
 #include "graph/runtime_inference_context.h"
 
-/*lint -e148*/
 namespace ge {
 using ConstGeTensorBarePtr = const GeTensor *;
 class OpDescUtils {

@@ -1174,21 +1174,16 @@ Status ModelBuilder::BuildModelForGetTask(ge::Model &model) {
 }
 
 Status ModelBuilder::BuildModelDefForStream(ge::Model &model) {
-  GE_ASSERT_TRUE(ge::AttrUtils::SetInt(&model, ATTR_MODEL_STREAM_NUM, stream_num_), "[Set][Attr] %s in model failed",
-                 ATTR_MODEL_STREAM_NUM.c_str());
-  GE_ASSERT_TRUE(ge::AttrUtils::SetInt(&model, ATTR_MODEL_NOTIFY_NUM, notify_num_), "[Set][Attr] %s in model failed",
-                 ATTR_MODEL_NOTIFY_NUM.c_str());
+  GE_ASSERT_TRUE(ge::AttrUtils::SetInt(&model, ATTR_MODEL_STREAM_NUM, stream_num_), "[Set][Attr] %s in model failed",ATTR_MODEL_STREAM_NUM.c_str());
+  GE_ASSERT_TRUE(ge::AttrUtils::SetInt(&model, ATTR_MODEL_NOTIFY_NUM, notify_num_), "[Set][Attr] %s in model failed",ATTR_MODEL_NOTIFY_NUM.c_str());
   GE_ASSERT_TRUE(ge::AttrUtils::SetListInt(&model, ATTR_MODEL_NOTIFY_TYPES, notify_types_));
-  GE_ASSERT_TRUE(ge::AttrUtils::SetInt(&model, ATTR_MODEL_EVENT_NUM, event_num_), "[Set][Attr] %s in model failed",
-                 ATTR_MODEL_EVENT_NUM.c_str());
-  GE_ASSERT_TRUE(ge::AttrUtils::SetListInt(&model, ATTR_MODEL_HUGE_STREAM_LIST, huge_streams_),
-                 "[Set][Attr] %s in model failed", ATTR_MODEL_HUGE_STREAM_LIST.c_str());
+  GE_ASSERT_TRUE(ge::AttrUtils::SetInt(&model, ATTR_MODEL_EVENT_NUM, event_num_), "[Set][Attr] %s in model failed",ATTR_MODEL_EVENT_NUM.c_str());
+  GE_ASSERT_TRUE(ge::AttrUtils::SetListInt(&model, ATTR_MODEL_HUGE_STREAM_LIST, huge_streams_),"[Set][Attr] %s in model failed", ATTR_MODEL_HUGE_STREAM_LIST.c_str());
+
   const auto graph = model.GetGraph();
   GE_ASSERT_NOTNULL(graph);
-  GE_ASSERT_TRUE(ge::AttrUtils::SetStr(graph, "_split_logic_stream_2_origin_logic_stream",
-                                       StreamUtils::TransMapToStr(stream_allocator_.GetSplitStreamToLogicStream())));
-  GELOGI("build model def about stream, stream num: %ld, event_num: %ld, notify_num: %ld", stream_num_, event_num_,
-         notify_num_);
+  GE_ASSERT_TRUE(ge::AttrUtils::SetStr(graph, "_split_logic_stream_2_origin_logic_stream",StreamUtils::TransMapToStr(stream_allocator_.GetSplitStreamToLogicStream())));
+  GELOGI("build model def about stream, stream num: %ld, event_num: %ld, notify_num: %ld", stream_num_, event_num_,notify_num_);
   return SUCCESS;
 }
 
@@ -1246,21 +1241,16 @@ Status ModelBuilder::CompileSingleOp() const {
         (void)instance->DNNEngineManagerObj().GetDNNEngineName(node);
         kernel_lib_name = op_desc->GetOpKernelLibName();
         if (kernel_lib_name.empty()) {
-          REPORT_INNER_ERR_MSG("E19999", "Check kernel lib name empty of op:%s(%s)",
-                             node->GetName().c_str(), node->GetType().c_str());
-          GELOGE(ge::INTERNAL_ERROR, "[Get][Name] of node:%s(%s) kernel lib failed.", node->GetName().c_str(),
-                 node->GetType().c_str());
+          GELOGE(ge::INTERNAL_ERROR, "[Get][Name] of node:%s(%s) kernel lib failed.", node->GetName().c_str(),node->GetType().c_str());
           return ge::INTERNAL_ERROR;
         }
       }
-      GELOGI("Begin to compile single op, lib is %s, op name is %s, op type is %s.", kernel_lib_name.c_str(),
-             op_desc->GetName().c_str(), op_desc->GetType().c_str());
+
+      GELOGI("Begin to compile single op, lib is %s, op name is %s, op type is %s.", kernel_lib_name.c_str(),op_desc->GetName().c_str(), op_desc->GetType().c_str());
       OpsKernelInfoStorePtr kernel_info = instance->OpsKernelManagerObj().GetOpsKernelInfoStore(kernel_lib_name);
       if (kernel_info != nullptr) {
         node_vector_map[kernel_lib_name].emplace_back(node);
       } else {
-        REPORT_INNER_ERR_MSG("E19999", "Get ops kernel info store failed for op:%s(%s), op_kernel_name:%s,",
-                           node->GetName().c_str(), node->GetType().c_str(), kernel_lib_name.c_str());
         GELOGE(ge::GE_GRAPH_PARAM_NULLPTR, "[Get][OpsKernelInfoStore] for op %s failed", node->GetName().c_str());
         return ge::GE_GRAPH_PARAM_NULLPTR;
       }
@@ -1276,8 +1266,6 @@ Status ModelBuilder::CompileSingleOp() const {
     GELOGI("[GEPERFTRACE] The node size of compile op of %s is %zu", kernel_lib_name.c_str(), node_vector.size());
     GE_TIMESTAMP_ADD(BatchCompileOp);
     if (ret != ge::SUCCESS) {
-      REPORT_INNER_ERR_MSG("E19999", "Batch compile op failed, kernel lib name, node size:%zu,",
-                        node_vector.size());
       GELOGE(ret, "[Compile][Op] failed, kernel lib name is %s", kernel_lib_name.c_str());
       return ret;
     }
@@ -1299,8 +1287,6 @@ void ModelBuilder::CollectCheckAicpuAttr(const OpDescPtr &op_desc, std::set<std:
   if (has_attr_check_tf && !tf_optypes.empty()) {
     aicpu_tf_op_types.insert(tf_optypes.cbegin(), tf_optypes.cend());
   }
-
-  return;
 }
 
 void ModelBuilder::SetModelCheckAicpuAttr(ge::Model &model, std::set<std::string> &aicpu_op_types,
@@ -1320,15 +1306,11 @@ void ModelBuilder::SetModelCheckAicpuAttr(ge::Model &model, std::set<std::string
   // reset list with set
   aicpu_optype_list.assign(aicpu_op_types.begin(), aicpu_op_types.end());
   aicpu_tf_optype_list.assign(aicpu_tf_op_types.begin(), aicpu_tf_op_types.end());
-  GELOGI("Check Aicpu op types ComputeGraph: %s aicpu_op_types: %zu, aicpu_optype_list: %zu, aicpu_tf_op_types: %zu, "
-         "aicpu_tf_optype_list:%zu.",
-         compute_graph_->GetName().c_str(), aicpu_op_types.size(), aicpu_optype_list.size(), aicpu_tf_op_types.size(),
-         aicpu_tf_optype_list.size());
-  GE_CHK_BOOL_EXEC(ge::AttrUtils::SetListStr(&model, "needCheckCpu", aicpu_optype_list), return,
-                   "[Set][Attr] needCheckCpu fail.");
+  GELOGI("Check Aicpu op types ComputeGraph: %s aicpu_op_types: %zu, aicpu_optype_list: %zu, aicpu_tf_op_types: %zu, aicpu_tf_optype_list:%zu.",
+         compute_graph_->GetName().c_str(), aicpu_op_types.size(), aicpu_optype_list.size(), aicpu_tf_op_types.size(),aicpu_tf_optype_list.size());
+  GE_CHK_BOOL_EXEC(ge::AttrUtils::SetListStr(&model, "needCheckCpu", aicpu_optype_list), return, "[Set][Attr] needCheckCpu fail.");
 
-  GE_CHK_BOOL_EXEC(ge::AttrUtils::SetListStr(&model, "needCheckTf", aicpu_tf_optype_list), return,
-                   "[Set][Attr] needCheckTf fail.");
+  GE_CHK_BOOL_EXEC(ge::AttrUtils::SetListStr(&model, "needCheckTf", aicpu_tf_optype_list), return, "[Set][Attr] needCheckTf fail.");
   return;
 }
 

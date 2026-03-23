@@ -96,14 +96,13 @@ class ModelCache {
   Status RenewVarDesc(uint64_t session_id, const VarDescCache &update_var_desc) const;
   Status RenewVarDesc(uint64_t session_id, const std::string &var_name, const VarTransRoad &fusion_road) const;
   static std::string NormalizeDirPath(const std::string &dir_path);
-  static Status CreateDir(const std::string &dir_path);
   static Status LoadToGeRootModel(const std::string &model_path, GeRootModelPtr &ge_root_model);
-  static Status AssignConstantVarMem(const GeRootModelPtr &ge_root_model,
-      const std::string &model_path, const uint64_t session_id, const uint32_t graph_id);
-  static Status UpdateGeModelSessionId(const GeRootModelPtr &ge_root_model, const uint64_t session_id);
+  static Status AssignConstantVarMem(const GeRootModelPtr &ge_root_model, const std::string &model_path, uint64_t session_id, const uint32_t graph_id);
+  static Status UpdateGeModelSessionId(const GeRootModelPtr &ge_root_model, uint64_t session_id);
   static Status UpdateSessionGraphId(const GeRootModelPtr &ge_root_model, const std::string &session_graph_id);
   Status CheckCacheFile(const ComputeGraphPtr &root_graph, bool &need_load);
   static Status ReadCacheConfig(const std::string &config_file, CacheConfig &cache_config);
+
   bool cache_enable_ = false;
   std::string cache_dir_;
   CacheFileIdx cache_index_;
@@ -122,6 +121,7 @@ class ModelCache {
   bool cache_debug_mode_ = false;
   bool cache_manual_check_ = false;
 };
+
 void from_json(const nlohmann::json &json_obj, CacheFileIdx &cache_file_index);
 void to_json(nlohmann::json &json_obj, const CacheFileIdx &cache_file_index);
 }  // namespace ge

@@ -39,7 +39,6 @@ class AttrDef;
 class TensorDef;
 class TensorDescriptor;
 class ShapeDef;
-class NamedAttrs;
 class ModelDef;
 class OpDef;
 class GraphDef;
@@ -52,8 +51,8 @@ using ProtoMsgOwner = std::shared_ptr<::google::protobuf::Message>;
 template<class ProtoType>
 class GeIrProtoHelper {
  public:
-  GeIrProtoHelper(const ProtoMsgOwner &protoOwner, ProtoType *const protoMsg)
-      : protoOwner_(protoOwner), protoMsg_(protoMsg) {}
+  GeIrProtoHelper(ProtoMsgOwner protoOwner, ProtoType *const protoMsg)
+      : protoOwner_(std::move(protoOwner)), protoMsg_(protoMsg) {}
 
   GeIrProtoHelper() {
     protoOwner_ = std::shared_ptr<::google::protobuf::Message>(nullptr);
@@ -62,7 +61,7 @@ class GeIrProtoHelper {
   virtual ~GeIrProtoHelper() = default;
 
   template<typename T>
-  GeIrProtoHelper(const GeIrProtoHelper<T> &other) {
+  explicit GeIrProtoHelper(const GeIrProtoHelper<T> &other) {
     protoOwner_ = other.protoOwner_;
     protoMsg_ = other.protoMsg_;
   }
@@ -71,6 +70,7 @@ class GeIrProtoHelper {
     protoOwner_ = other.protoOwner_;
     protoMsg_ = other.protoMsg_;
   }
+
   template<typename T>
   GeIrProtoHelper &operator=(const GeIrProtoHelper<T> &other) {
     protoOwner_ = other.protoOnwer_;
@@ -85,16 +85,18 @@ class GeIrProtoHelper {
     }
     return *this;
   }
+
   void InitDefault();
   template<typename T>
   bool operator==(const GeIrProtoHelper<T> &other) const {
     return (protoOwner_ == other.protoOwner_) && (protoMsg_ == other.protoMsg_);
   }
 
-  inline const ProtoMsgOwner &GetProtoOwner() const {
+  const ProtoMsgOwner &GetProtoOwner() const {
     return protoOwner_;
   }
-  inline ProtoType *GetProtoMsg() const {
+
+  ProtoType *GetProtoMsg() const {
     return protoMsg_;
   }
   void CopyValueFrom(const GeIrProtoHelper<const ProtoType> &other) {

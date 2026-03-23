@@ -91,8 +91,7 @@ Status GraphExecutor::ExecuteGraph(const GraphId graph_id, const GeRootModelPtr 
   GE_CHECK_NOTNULL(ge_root_model);
   GE_CHK_STATUS_RET_NOLOG(ModelManager::GetInstance().ModelSubscribe(graph_id));
   Status ret = SUCCESS;
-  ret = SyncExecuteModel(ge_root_model->GetModelId(), input_tensor, output_tensor,
-                         error_message::GetErrMgrContext());
+  ret = SyncExecuteModel(ge_root_model->GetModelId(), input_tensor, output_tensor, error_message::GetErrMgrContext());
   if (ret != SUCCESS) {
     GELOGE(GE_GRAPH_SYNC_MODEL_FAILED, "[SyncExecute][Model] Error! graph id:%u", graph_id);
     return GE_GRAPH_SYNC_MODEL_FAILED;

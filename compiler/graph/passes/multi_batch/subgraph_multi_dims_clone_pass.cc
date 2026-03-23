@@ -131,22 +131,16 @@ Status SubgraphMultiDimsClonePass::MergeDataDynDims() {
 Status SubgraphMultiDimsClonePass::CreateOriGraph(const ComputeGraphPtr &subgraph) {
   GELOGD("CreateOriGraph start for subgraph[%s].", subgraph->GetName().c_str());
 
-  GE_CHK_STATUS_RET(CreateGetShapeNode(subgraph),
-                    "[Create][GetShapeNode] for graph:%s failed", subgraph->GetName().c_str());
-  GE_CHK_STATUS_RET(CreateConcatNode(subgraph),
-                    "[Create][ConcatNode] for graph:%s failed", subgraph->GetName().c_str());
-  GE_CHK_STATUS_RET(CreateIndexConstNode(subgraph),
-                    "[Create][IndexConstNode] failed, graph:%s", subgraph->GetName().c_str());
-  GE_CHK_STATUS_RET(CreateMapIndexNode(subgraph),
-                    "[Create][GetShapeNode] for graph:%s failed", subgraph->GetName().c_str());
-  GE_CHK_STATUS_RET(CreateCaseNode(subgraph),
-                    "[Create][CaseNode] for graph:%s failed", subgraph->GetName().c_str());
-  GE_CHK_STATUS_RET(CreateInputNode(subgraph),
-                    "[Create][InputNode] for graph:%s failed", subgraph->GetName().c_str());
-  GE_CHK_STATUS_RET(CreateConstNode(subgraph),
-                    "[Create][ConstNode] for graph:%s failed", subgraph->GetName().c_str());
-  GE_CHK_STATUS_RET(CreateOutputNode(subgraph),
-                    "[Create][OutputNode] for graph:%s failed", subgraph->GetName().c_str());
+  GE_CHK_STATUS_RET(CreateGetShapeNode(subgraph),"[Create][GetShapeNode] for graph:%s failed", subgraph->GetName().c_str());
+  GE_CHK_STATUS_RET(CreateConcatNode(subgraph),"[Create][ConcatNode] for graph:%s failed", subgraph->GetName().c_str());
+  GE_CHK_STATUS_RET(CreateIndexConstNode(subgraph),"[Create][IndexConstNode] failed, graph:%s", subgraph->GetName().c_str());
+  GE_CHK_STATUS_RET(CreateMapIndexNode(subgraph),"[Create][GetShapeNode] for graph:%s failed", subgraph->GetName().c_str());
+
+  GE_CHK_STATUS_RET(CreateCaseNode(subgraph), "[Create][CaseNode] for graph:%s failed", subgraph->GetName().c_str());
+
+  GE_CHK_STATUS_RET(CreateInputNode(subgraph),"[Create][InputNode] for graph:%s failed", subgraph->GetName().c_str());
+  GE_CHK_STATUS_RET(CreateConstNode(subgraph),"[Create][ConstNode] for graph:%s failed", subgraph->GetName().c_str());
+  GE_CHK_STATUS_RET(CreateOutputNode(subgraph),"[Create][OutputNode] for graph:%s failed", subgraph->GetName().c_str());
 
   GELOGD("CreateOriGraph end for subgraph[%s].", subgraph->GetName().c_str());
   return SUCCESS;
@@ -304,6 +298,9 @@ Status SubgraphMultiDimsClonePass::CreateCaseNode(const ComputeGraphPtr &subgrap
 
   const size_t input_num = all_data_nodes_.size() + all_const_nodes_.size();
   const size_t output_num = output_node_->GetAllInDataAnchorsSize();
+
+  /// 构造 Case 类型节点，这种类型节点也支持 no tiling
+  /// case节点 理解为 if while 节点即可
   OpDescBuilder op_builder(GetNodeName(subgraph, kSubgraphMultiDimsCaseNode), CASE);
   op_builder.AddInput("branch_index").AddDynamicInput("input", input_num).AddDynamicOutput("output", output_num);
   const OpDescPtr op_desc = op_builder.Build();
@@ -362,12 +359,9 @@ Status SubgraphMultiDimsClonePass::CreateSubgraphs(const ComputeGraphPtr &root_g
     (void)case_desc->AddSubgraphName(key_name);
     (void)case_desc->SetSubgraphInstanceName(i, new_subgraph->GetName());
 
-    GELOGD("The %s has %zu input, %zu output.",
-           new_subgraph->GetName().c_str(), input_nodes.size(), output_nodes.size());
+    GELOGD("The %s has %zu input, %zu output.", new_subgraph->GetName().c_str(), input_nodes.size(), output_nodes.size());
     for (const auto &data : input_nodes) {
-      GE_CHK_STATUS_RET(UpdateSubgraphData(data, i),
-                        "[Update][SubgraphData] in subgraph:%s failed, node:%s, index:%zu",
-                        new_subgraph->GetName().c_str(), data->GetName().c_str(), i);
+      GE_CHK_STATUS_RET(UpdateSubgraphData(data, i),"[Update][SubgraphData] in subgraph:%s failed, node:%s, index:%zu", new_subgraph->GetName().c_str(), data->GetName().c_str(), i);
     }
   }
 
