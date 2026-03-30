@@ -251,7 +251,7 @@ ge::graphStatus ModelV2Executor::Execute(const ModelExecuteArg &arg, Tensor **in
 ge::graphStatus ModelV2Executor::ExecuteSync(Tensor **inputs, size_t input_num, Tensor **outputs, size_t output_num) {
   if (default_stream_ == nullptr) {
     GE_CHK_RT_RET(rtStreamCreateWithFlags(&default_stream_, static_cast<int32_t>(RT_STREAM_PRIORITY_DEFAULT),
-                                          RT_STREAM_FAST_LAUNCH | RT_STREAM_FAST_SYNC));
+                                          ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC));
   }
 
   auto ret = Execute({default_stream_}, inputs, input_num, outputs, output_num);
