@@ -13,7 +13,7 @@
 
 #include <string>
 #include <vector>
-#include "runtime/rt.h"
+#include "runtime/rt_external.h"
 #include "ge/ge_api_error_codes.h"
 
 namespace ge {
