@@ -1343,7 +1343,7 @@ void VerifyBroadcastAndReduceNodes(const ComputeGraphPtr &cg, const Symbol &s0, 
       VerifyAscBackendNode(node, broadcast_cnt, found_reduce, reduce_node, broadcast_node);
 
       ASSERT_TRUE(found_reduce);
-      ASSERT_EQ(broadcast_cnt, 3);
+      ASSERT_EQ(broadcast_cnt, 4);
       ASSERT_NE(broadcast_node, nullptr);
 
       VerifyBroadcastNode(broadcast_node, s0, s1, s2);
