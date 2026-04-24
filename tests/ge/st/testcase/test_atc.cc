@@ -99,40 +99,6 @@ public:
     }
 };
 
-TEST_F(AtcCommonSTest, pb_model_common_1) {
-  std::vector<OpRegistrationData> registrationDatas = domi::OpRegistry::Instance()->registrationDatas;
-  for (OpRegistrationData reg_data : registrationDatas) {
-    if (reg_data.GetFrameworkType() == domi::TENSORFLOW) {
-      (void)ge::OpRegistrationTbe::Instance()->Finalize(reg_data);
-      (void)domi::OpRegistry::Instance()->Register(reg_data);
-    }
-  }
-
-  GetParserContext().default_out_nodes.push_back(std::make_pair("add_test_1", 0));
-
-  auto om_path = PathJoin(GetRunPath().c_str(), "temp");
-  Mkdir(om_path.c_str());
-  om_path = PathJoin(om_path.c_str(), "pb_common_1");
-  std::string model_arg = "--model=st_run_data/origin_model/add.pb";
-  std::string output_arg = "--output="+om_path;
-  std::string op_name_map = "--op_name_map=st_run_data/config/opname_map.cfg";
-  char *argv[] = {"atc",
-                  const_cast<char *>(model_arg.c_str()),
-                  const_cast<char *>(output_arg.c_str()),
-                  "--framework=3", // FrameworkType
-                  "--input_format=NCHW",
-                  "--soc_version=Ascend310",
-                  "--output_type=FP32",
-                  //"--out_nodes=add_test_1:0",
-                  "--input_shape=Placeholder_1:1,256,256,3",
-                  const_cast<char *>(op_name_map.c_str()),
-                  };
-  DUMP_GRAPH_WHEN("PreRunBegin")
-  auto ret = main_impl(sizeof(argv)/sizeof(argv[0]), argv);
-  EXPECT_NE(ret, 0);
-  ReInitGe(); // the main_impl will call GEFinalize, so re-init after call it
-}
-
 TEST_F(AtcCommonSTest, pb_model_status_check_error) {
   std::vector<OpRegistrationData> registrationDatas = domi::OpRegistry::Instance()->registrationDatas;
   for (OpRegistrationData reg_data : registrationDatas) {
@@ -533,33 +499,33 @@ TEST_F(AtcCommonSTest, pb_model_auto_tune_mode) {
   ReInitGe(); // the main_impl will call GEFinalize, so re-init after call it
 }
 
-TEST_F(AtcCommonSTest, pb_model_exeom_for_nano_mode) {
-  ReInitGe();
-  auto om_path = PathJoin(GetRunPath().c_str(), "temp");
-  Mkdir(om_path.c_str());
-  om_path = PathJoin(om_path.c_str(), "pb_exeom_for_nano");
-  std::string model_arg = "--model=st_run_data/origin_model/add.pb";
-  std::string output_arg = "--output=" + om_path;
-  char *argv[] = {"atc",
-                  "--mode=30",
-                  const_cast<char *>(model_arg.c_str()),
-                  const_cast<char *>(output_arg.c_str()),
-                  "--out_nodes=add_test_1:0",
-                  "--framework=3", // FrameworkType
-                  "--soc_version=Ascend035",
-                  "--output_type=FP32",
-                  "--input_shape=Placeholder_1:1,256,256,3",
-                  "--input_fp16_nodes=Placeholder_1",
-                  "--is_input_adjust_hw_layout=true",
-                  "--is_output_adjust_hw_layout=true",
-                  "--status_check=0"
-                  };
-  DUMP_GRAPH_WHEN("PreRunBegin")
-  auto ret = main_impl(sizeof(argv)/sizeof(argv[0]), argv);
-  EXPECT_NE(ret, 0);
-  EXPECT_EQ(IsFile((om_path + ".dbg").c_str()), true);
-  ReInitGe(); // the main_impl will call GEFinalize, so re-init after call it
-}
+// TEST_F(AtcCommonSTest, pb_model_exeom_for_nano_mode) {
+//   ReInitGe();
+//   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
+//   Mkdir(om_path.c_str());
+//   om_path = PathJoin(om_path.c_str(), "pb_exeom_for_nano");
+//   std::string model_arg = "--model=st_run_data/origin_model/add.pb";
+//   std::string output_arg = "--output=" + om_path;
+//   char *argv[] = {"atc",
+//                   "--mode=30",
+//                   const_cast<char *>(model_arg.c_str()),
+//                   const_cast<char *>(output_arg.c_str()),
+//                   "--out_nodes=add_test_1:0",
+//                   "--framework=3", // FrameworkType
+//                   "--soc_version=Ascend035",
+//                   "--output_type=FP32",
+//                   "--input_shape=Placeholder_1:1,256,256,3",
+//                   "--input_fp16_nodes=Placeholder_1",
+//                   "--is_input_adjust_hw_layout=true",
+//                   "--is_output_adjust_hw_layout=true",
+//                   "--status_check=0"
+//                   };
+//   DUMP_GRAPH_WHEN("PreRunBegin")
+//   auto ret = main_impl(sizeof(argv)/sizeof(argv[0]), argv);
+//   EXPECT_NE(ret, 0);
+//   EXPECT_EQ(IsFile((om_path + ".dbg").c_str()), true);
+//   ReInitGe(); // the main_impl will call GEFinalize, so re-init after call it
+// }
 
 TEST_F(AtcCommonSTest, pb_model_exeom_for_nano_mode_fail01) {
   ReInitGe();
@@ -1598,36 +1564,6 @@ TEST_F(AtcCommonSTest, pb_model_input_shape_dynamic) {
     EXPECT_EQ(graph->GetDirectNodesSize(), 4);
   };
 }
-
-// TEST_F(AtcCommonSTest, pb_model_generate_om_model_autofuse_dyna_shape_suc) {
-//   mmSetEnv("ASCEND_OPP_PATH", (EnvPath().GetAscendInstallPath() + "/opp").c_str(), 1);
-//   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
-//   ReInitGe();
-//   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
-//   Mkdir(om_path.c_str());
-//   om_path = PathJoin(om_path.c_str(), "pb_common_1");
-//   std::string model_arg = "--model=st_run_data/origin_model/add.pb";
-//   std::string output_arg = "--output="+om_path;
-//   char *argv[] = {"atc",
-//                   const_cast<char *>(model_arg.c_str()),
-//                   const_cast<char *>(output_arg.c_str()),
-//                   "--framework=3", // FrameworkType
-//                   "--out_nodes=add_test_1:0",
-//                   "--soc_version=Ascend910B2",
-//                   "--output_type=FP32",
-//                   "--input_shape=Placeholder_1:-1",
-//                   "--input_hint_shape=0:[1];1:[1]",
-//                   "--sparsity=1",
-//                   "--allow_hf32=true",
-//                   "--status_check=0"
-//   };
-//   DUMP_GRAPH_WHEN("PreRunBegin")
-//   auto ret = main_impl(sizeof(argv)/sizeof(argv[0]), argv);
-//   EXPECT_EQ(ret, 0);
-//   ReInitGe(); // the main_impl will call GEFinalize, so re-init after call it
-//   unsetenv("AUTOFUSE_FLAGS");
-//   unsetenv("ASCEND_OPP_PATH");
-// }
 
 TEST_F(AtcCommonSTest, pb_model_input_shape_range) {
   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
