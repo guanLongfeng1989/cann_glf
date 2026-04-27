@@ -29,6 +29,7 @@
 #include "register/op_ext_gentask_registry.h"
 #include "graph/utils/op_type_utils.h"
 #include "common/fe_gentask_utils.h"
+#include "register/op_tiling/op_tiling_constants.h"
 
 namespace fe {
 namespace {
@@ -1053,7 +1054,8 @@ Status TbeJsonFileParse::PackageTvmJsonInfo(const CompileResultInfo &compile_res
   }
   if (ge::OpTypeUtils::IsAutofuseNode(op_desc_)) {
     SetRelatedNodesStr("bin_file_path", compile_result.bin_file_path);
-    FE_LOGD("Set autofuse bin file path: %s.", compile_result.bin_file_path.c_str());
+    (void)SetRelatedNodesBool(optiling::kSkipAppendDfxInfo, true);
+    FE_LOGD("Set autofuse bin file path: %s, skip append dfx info.", compile_result.bin_file_path.c_str());
   }
   return SUCCESS;
 }

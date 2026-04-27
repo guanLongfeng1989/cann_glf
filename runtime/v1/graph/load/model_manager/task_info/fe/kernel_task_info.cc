@@ -1647,10 +1647,14 @@ Status KernelTaskInfo::CopyTilingDataIfNeeded() {
     has_tiling_ = true;
     std::string tiling_data = run_info->GetAllTilingData().str();
     if (!is_separately_clean_task_) {
-      std::string dfx_info;
-      GE_CHK_STATUS_RET(ConstructDfxInfo(op_desc_, *run_info, args_format_holder_.arg_descs, dfx_info),
-          "Append memcheck data for node: %s failed.", op_desc_->GetNamePtr());
-      tiling_data += dfx_info;
+      bool skip_append_dfx_info = false;
+      (void)ge::AttrUtils::GetBool(op_desc_, optiling::kSkipAppendDfxInfo, skip_append_dfx_info);
+      if (!skip_append_dfx_info) {
+        std::string dfx_info;
+        GE_CHK_STATUS_RET(ConstructDfxInfo(op_desc_, *run_info, args_format_holder_.arg_descs, dfx_info),
+            "Append memcheck data for node: %s failed.", op_desc_->GetNamePtr());
+        tiling_data += dfx_info;
+      }
     }
     tiling_data_size_ = tiling_data.size();
     tiling_data_addr_ = davinci_model_->MallocDynamicMemory(tiling_data_size_);
