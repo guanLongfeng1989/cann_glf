@@ -259,7 +259,7 @@ Status ModelHelper::SaveModelDef(std::shared_ptr<OmFileSaveHelper> &om_file_save
                            model_buffer.GetSize(), model_index) != SUCCESS) {
       GELOGE(PARAM_INVALID, "[Add][ModelPartition]Failed, model %s, model_def size %zu, model_index %zu",
              ge_model->GetName().c_str(), model_buffer.GetSize(), model_index);
-      REPORT_INNER_ERR_MSG("E19999", "Add model graph partititon failed, model %s, model_def %zu, "
+      REPORT_INNER_ERR_MSG("E19999", "Add model graph partition failed, model %s, model_def %zu, "
                         "model_index %zu", ge_model->GetName().c_str(), model_buffer.GetSize(), model_index);
       return PARAM_INVALID;
     }
@@ -339,7 +339,7 @@ Status ModelHelper::SaveModelTaskDef(std::shared_ptr<OmFileSaveHelper> &om_file_
   if (model_task_def == nullptr) {
     GELOGE(ACL_ERROR_GE_MEMORY_ALLOCATION, "[Creat][ModelTaskDef]Failed, it is nullptr, "
            "model %s", ge_model->GetName().c_str());
-    REPORT_INNER_ERR_MSG("E19999", "Creat model task def failed, it is nullptr, model %s",
+    REPORT_INNER_ERR_MSG("E19999", "Create model task def failed, it is nullptr, model %s",
                       ge_model->GetName().c_str());
     return ACL_ERROR_GE_MEMORY_ALLOCATION;
   }
