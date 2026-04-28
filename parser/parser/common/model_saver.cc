@@ -151,7 +151,7 @@ FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY int ModelSaver::CreateDirectory
             const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrStrLen);
             const std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
             REPORT_INNER_ERR_MSG("E19999",
-                                 "Cannot create directory %s. Make sure the directory exists and writable. reason:%s",
+                                 "Cannot create directory %s. Make sure the directory exists and is writable. Reason: %s",
                                  directory_path.c_str(), reason.c_str());
             GELOGW("Cannot create directory %s. Make sure the directory exists and writable. errmsg:%s",
                    directory_path.c_str(), err_msg);
@@ -168,7 +168,7 @@ FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY int ModelSaver::CreateDirectory
       const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrStrLen);
       const std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
       REPORT_INNER_ERR_MSG("E19999",
-                           "Cannot create directory %s. Make sure the directory exists and writable. reason:%s",
+                           "Cannot create directory %s. Make sure the directory exists and is writable. Reason: %s",
                            directory_path.c_str(), reason.c_str());
       GELOGW("Cannot create directory %s. Make sure the directory exists and writable. errmsg:%s",
              directory_path.c_str(), err_msg);

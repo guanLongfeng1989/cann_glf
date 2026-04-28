@@ -1346,7 +1346,7 @@ Status TensorFlowModelParser::ParseFromMemory(const char *data, uint32_t size, g
     const string &node_op = node_def->op();
     if (tensorflow_op_map.find(node_op) == tensorflow_op_map.cend()) {
       DeleteFuisonNodeDef();
-      REPORT_INNER_ERR_MSG("E19999", "Op type %s unsupport", node_op.c_str());
+      REPORT_INNER_ERR_MSG("E19999", "Op type %s is unsupported", node_op.c_str());
       GELOGE(FAILED, "Unsupport op type %s", node_op.c_str());
       return INTERNAL_ERROR;
     }
