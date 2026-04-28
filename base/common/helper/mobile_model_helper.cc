@@ -491,7 +491,7 @@ ge::Status ConvertTaskDef(const ge::GeModelPtr& ge_model,
         mobile_task->set_stream_id(task.stream_id());
         GELOGI("[Mobile] stream_id: %d", static_cast<int32_t>(task.stream_id()));
         mobile_task->set_event_id(task.event_id());
-        
+
         // KernelDef
         auto* mobile_kernel = mobile_task->mutable_kernel();
         bool is_flowtable = false;
