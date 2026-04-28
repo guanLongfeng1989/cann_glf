@@ -438,7 +438,7 @@ Status InnerSession::ExecuteGraphWithStreamAsync(uint32_t graph_id, const aclrtS
   if (res != SUCCESS) {
     GELOGE(res, "[Execute][GraphWithStreamAsync]failed,"
             "session id = %" PRIu64 ", graph id = %u, stream = %p.", session_id_, graph_id, stream);
-    REPORT_INNER_ERR_MSG("E19999", "GraphManager ExecuteGrapWithStreamhAsync failed,"
+    REPORT_INNER_ERR_MSG("E19999", "GraphManager ExecuteGraphWithStreamAsync failed,"
                       "session id = %" PRIu64 ", graph id = %u, stream = %p.", session_id_, graph_id, stream);
     return res;
   }
@@ -473,7 +473,7 @@ Status InnerSession::RunGraphWithStreamAsync(uint32_t graph_id, aclrtStream stre
   if (res != SUCCESS) {
     GELOGE(res, "[Run][GraphWithStreamAsync]failed,"
             "session id = %" PRIu64 ", graph id = %u, stream = %p.", session_id_, graph_id, stream);
-    REPORT_INNER_ERR_MSG("E19999", "GraphManager RunGrapWithStreamhAsync failed,"
+    REPORT_INNER_ERR_MSG("E19999", "GraphManager RunGraphWithStreamAsync failed,"
                       "session id = %" PRIu64 ", graph id = %u, stream = %p.", session_id_, graph_id, stream);
     return res;
   }
