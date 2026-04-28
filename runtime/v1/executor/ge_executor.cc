@@ -602,10 +602,10 @@ Status GeExecutor::GetCurDynamicDims(const uint32_t model_id, const std::vector<
     }
   }
   if (dynamic_dims.size() != all_data_dims.size()) {
-    REPORT_INNER_ERR_MSG("E19999", "Dynamic input size [%" PRIu64 "] is not equal with all data dims size [%" PRIu64 "]!",
+    REPORT_INNER_ERR_MSG("E19999", "Dynamic input size [%" PRIu64 "] is not equal to all data dims size [%" PRIu64 "]!",
                        static_cast<uint64_t>(dynamic_dims.size()), static_cast<uint64_t>(all_data_dims.size()));
     GELOGE(ACL_ERROR_GE_DYNAMIC_INPUT_LENGTH_INVALID,
-           "[Check][Param] Dynamic input size [%" PRIu64 "] is not equal with all data dims size [%" PRIu64 "]!",
+           "[Check][Param] Dynamic input size [%" PRIu64 "] is not equal to all data dims size [%" PRIu64 "]!",
            dynamic_dims.size(), all_data_dims.size());
     return ACL_ERROR_GE_DYNAMIC_INPUT_LENGTH_INVALID;
   }

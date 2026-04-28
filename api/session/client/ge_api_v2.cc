@@ -118,8 +118,8 @@ void ConstructSession(const std::map<std::string, std::string> &options, Session
   // check init status
   session_id = 0U;
   if (!g_ge_initialized) {
-    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "Construct session failed because lack GEInitializeV2 call before.");
-    REPORT_INNER_ERR_MSG("E19999", "Construct session failed because lack GEInitializeV2 call before.");
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "Construct session failed because GEInitializeV2 was not called before.");
+    REPORT_INNER_ERR_MSG("E19999", "Construct session failed because GEInitializeV2 was not called before.");
     return;
   }
   PrintOptionsWithLengthLimit(options, "GESession option");
@@ -475,8 +475,8 @@ Status GeSession::AddGraph(uint32_t graph_id, const Graph &graph) {
 // Add Graph
 Status GeSession::AddGraph(uint32_t graph_id, const Graph &graph, const std::map<AscendString, AscendString> &options) {
   if (!g_ge_initialized) {
-    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
-    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because lack GEInitializeV2 call before.");
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because GEInitializeV2 was not called before.");
     return FAILED;
   }
 
@@ -522,8 +522,8 @@ Status GeSession::AddGraphClone(uint32_t graph_id, const Graph &graph) {
 Status GeSession::AddGraphClone(uint32_t graph_id, const Graph &graph,
                                 const std::map<AscendString, AscendString> &options) {
   if (!g_ge_initialized) {
-    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
-    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because lack GEInitializeV2 call before.");
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because GEInitializeV2 was not called before.");
     return FAILED;
   }
 
@@ -555,8 +555,8 @@ Status GeSession::AddGraphClone(uint32_t graph_id, const Graph &graph,
 // Remove Graph
 Status GeSession::RemoveGraph(uint32_t graph_id) {
   if (!g_ge_initialized) {
-    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
-    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because lack GEInitializeV2 call before.");
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because GEInitializeV2 was not called before.");
     return FAILED;
   }
 
@@ -632,8 +632,8 @@ static void PrintOutputResult(std::vector<gert::Tensor> &outputs) {
 Status GeSession::RunGraph(uint32_t graph_id, const std::vector<gert::Tensor> &inputs,
                            std::vector<gert::Tensor> &outputs) {
   if (!g_ge_initialized) {
-    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
-    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because lack GEInitializeV2 call before.");
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because GEInitializeV2 was not called before.");
     return FAILED;
   }
 
@@ -679,8 +679,8 @@ Status GeSession::RunGraphWithStreamAsync(uint32_t graph_id, void *stream, const
                                           std::vector<gert::Tensor> &outputs) {
   RT2_PROFILING_SCOPE(gert::profiling::kUnknownName, gert::profiling::kStaticGraphExecute);
   if (!g_ge_initialized) {
-    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
-    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because lack GEInitializeV2 call before.");
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because GEInitializeV2 was not called before.");
     return FAILED;
   }
 
@@ -710,8 +710,8 @@ Status GeSession::RunGraphWithStreamAsync(uint32_t graph_id, void *stream, const
 
 Status GeSession::RegisterCallBackFunc(const char *key, const RunCallback &callback) {
   if (!g_ge_initialized) {
-    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
-    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because lack GEInitializeV2 call before.");
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because GEInitializeV2 was not called before.");
     return FAILED;
   }
 
@@ -728,8 +728,8 @@ Status GeSession::LoadGraph(const uint32_t graph_id, const std::map<AscendString
                             void *stream) const {
   GELOGD("Loading graph to session, graph_id: %u, session_id: %u, stream:%p .", graph_id, GetSessionId(), stream);
   if (!g_ge_initialized) {
-    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
-    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because lack GEInitializeV2 call before.");
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because GEInitializeV2 was not called before.");
     return FAILED;
   }
 
@@ -752,8 +752,8 @@ Status GeSession::LoadGraph(const uint32_t graph_id, const std::map<AscendString
 
 Status GeSession::GraphDebugJSONPrint(const uint32_t graph_id, uint32_t flags, AscendString &json_result) const {
   if (!g_ge_initialized) {
-    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
-    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because lack GEInitializeV2 call before.");
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because GEInitializeV2 was not called before.");
     return FAILED;
   }
 
@@ -769,8 +769,8 @@ Status GeSession::GraphDebugJSONPrint(const uint32_t graph_id, uint32_t flags, A
 Status GeSession::RunGraphAsync(uint32_t graph_id, const std::vector<gert::Tensor> &inputs,
                                 RunAsyncCallbackV2 callback) {
   if (!g_ge_initialized) {
-    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
-    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because lack GEInitializeV2 call before.");
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because GEInitializeV2 was not called before.");
     return FAILED;
   }
 
@@ -811,8 +811,8 @@ Status GeSession::RunGraphAsync(uint32_t graph_id, const std::vector<gert::Tenso
 bool GeSession::IsGraphNeedRebuild(uint32_t graph_id) {
   GRAPH_PROFILING_REG(gert::GeProfInfoType::kIsGraphNeedRebuild);
   if (!g_ge_initialized) {
-    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
-    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because lack GEInitializeV2 call before.");
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because GEInitializeV2 was not called before.");
     return false;
   }
 
@@ -833,7 +833,7 @@ Status GeSession::CompileGraph(uint32_t graph_id) {
 }
 
 Status GeSession::CompileGraph(uint32_t graph_id, const std::vector<ge::Tensor> &inputs) {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
+  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
 
   GELOGT(TRACE_INIT, "Start to compile graph, session_id:%lu, graph_id:%u, inputs size:%zu",
@@ -848,7 +848,7 @@ Status GeSession::CompileGraph(uint32_t graph_id, const std::vector<ge::Tensor> 
 }
 
 CompiledGraphSummaryPtr GeSession::GetCompiledGraphSummary(uint32_t graph_id) {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
+  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
   GE_ASSERT_NOTNULL(impl_, "GeSession construction incomplete (null impl pointer)");
 
   CompiledGraphSummaryPtr summary = nullptr;
@@ -859,16 +859,16 @@ CompiledGraphSummaryPtr GeSession::GetCompiledGraphSummary(uint32_t graph_id) {
 }
 
 Status GeSession::SetGraphConstMemoryBase(uint32_t graph_id, const void *const memory, size_t size) {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
+  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
   if (EnableSliceSchedule()) {
     GELOGE(UNSUPPORTED,
-           "[Construct][GeSession]SetGraphConstMemoryBase unsupport slice scheduler currently, session_id:%lu, "
+           "[Construct][GeSession]SetGraphConstMemoryBase does not support the slice scheduler currently, session_id:%lu, "
            "graph_id:%u, memory:%p, size:%zu",
            GetSessionId(), graph_id, memory, size);
     REPORT_INNER_ERR_MSG(
         "E19999",
-        "SetGraphConstMemoryBase unsupport slice scheduler currently, session_id:%lu, graph_id:%u, memory:%p, size:%zu",
+        "SetGraphConstMemoryBase does not support the slice scheduler currently, session_id:%lu, graph_id:%u, memory:%p, size:%zu",
         GetSessionId(), graph_id, memory, size);
     return UNSUPPORTED;
   }
@@ -880,15 +880,15 @@ Status GeSession::SetGraphConstMemoryBase(uint32_t graph_id, const void *const m
 }
 
 Status GeSession::UpdateGraphFeatureMemoryBase(uint32_t graph_id, const void *const memory, size_t size) {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
+  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
   if (EnableSliceSchedule()) {
     GELOGE(UNSUPPORTED,
-           "[Construct][GeSession]UpdateGraphFeatureMemoryBase unsupport slice scheduler currently, session_id:%lu, "
+           "[Construct][GeSession]UpdateGraphFeatureMemoryBase does not support the slice scheduler currently, session_id:%lu, "
            "graph_id:%u, memory:%p, size:%zu",
            GetSessionId(), graph_id, memory, size);
     REPORT_INNER_ERR_MSG("E19999",
-                         "UpdateGraphFeatureMemoryBase unsupport slice scheduler currently, session_id:%lu, "
+                         "UpdateGraphFeatureMemoryBase does not support the slice scheduler currently, session_id:%lu, "
                          "graph_id:%u, memory:%p, size:%zu",
                          GetSessionId(), graph_id, memory, size);
     return UNSUPPORTED;
@@ -902,15 +902,15 @@ Status GeSession::UpdateGraphFeatureMemoryBase(uint32_t graph_id, const void *co
 
 Status GeSession::SetGraphFixedFeatureMemoryBaseWithType(uint32_t graph_id, MemoryType type, const void *const memory,
                                                          size_t size) {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
+  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
   if (EnableSliceSchedule()) {
     GELOGE(UNSUPPORTED,
-           "[Construct][GeSession]SetGraphFixedFeatureMemoryBaseWithType unsupport slice scheduler currently, "
+           "[Construct][GeSession]SetGraphFixedFeatureMemoryBaseWithType does not support the slice scheduler currently, "
            "session_id:%lu, graph_id:%u, type:%d, memory:%p, size:%zu",
            GetSessionId(), graph_id, type, memory, size);
     REPORT_INNER_ERR_MSG("E19999",
-                         "SetGraphFixedFeatureMemoryBaseWithType unsupport slice scheduler currently, session_id:%lu, "
+                         "SetGraphFixedFeatureMemoryBaseWithType does not support the slice scheduler currently, session_id:%lu, "
                          "graph_id:%u, memory:%p, size:%zu",
                          GetSessionId(), graph_id, memory, size);
     return UNSUPPORTED;
@@ -925,15 +925,15 @@ Status GeSession::SetGraphFixedFeatureMemoryBaseWithType(uint32_t graph_id, Memo
 }
 
 Status GeSession::UpdateGraphRefreshableFeatureMemoryBase(uint32_t graph_id, const void *const memory, size_t size) {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
+  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
   if (EnableSliceSchedule()) {
     GELOGE(UNSUPPORTED,
-           "[Construct][GeSession]UpdateGraphRefreshableFeatureMemoryBase unsupport slice scheduler currently, "
+           "[Construct][GeSession]UpdateGraphRefreshableFeatureMemoryBase does not support the slice scheduler currently, "
            "session_id:%lu, graph_id:%u, memory:%p, size:%zu",
            GetSessionId(), graph_id, memory, size);
     REPORT_INNER_ERR_MSG("E19999",
-                         "UpdateGraphRefreshableFeatureMemoryBase unsupport slice scheduler currently, session_id:%lu, "
+                         "UpdateGraphRefreshableFeatureMemoryBase does not support the slice scheduler currently, session_id:%lu, "
                          "graph_id:%u, memory:%p, size:%zu",
                          GetSessionId(), graph_id, memory, size);
     return UNSUPPORTED;
@@ -946,7 +946,7 @@ Status GeSession::UpdateGraphRefreshableFeatureMemoryBase(uint32_t graph_id, con
 }
 
 Status GeSession::RegisterExternalAllocator(const void *const stream, AllocatorPtr allocator) const {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
+  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
 
   GE_CHK_STATUS_RET(impl_->RegisterExternalAllocator(stream, allocator), "register external allocator failed");
@@ -963,8 +963,8 @@ Status GeSession::UnregisterExternalAllocator(const void *const stream) const {
 
 Status GeSession::GetCompiledModel(uint32_t graph_id, ModelBufferData &model_buffer) {
   if (!g_ge_initialized) {
-    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "Construct session failed because lack GEInitializeV2 call before.");
-    REPORT_INNER_ERR_MSG("E19999", "Construct session failed because lack GEInitializeV2 call before.");
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "Construct session failed because GEInitializeV2 was not called before.");
+    REPORT_INNER_ERR_MSG("E19999", "Construct session failed because GEInitializeV2 was not called before.");
     return FAILED;
   }
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
