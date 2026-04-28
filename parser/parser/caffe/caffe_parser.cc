@@ -1495,8 +1495,8 @@ Status CaffeModelParser::Parse(const char *model_path, ge::ComputeGraphPtr &grap
   GE_RETURN_IF_ERROR(PreCheck(proto_message));
 
   if (PreChecker::Instance().HasError()) {
-    REPORT_INNER_ERR_MSG("E19999", "Precheck failed. a report of json format will be create, Please read it.");
-    GELOGE(INTERNAL_ERROR, "[Has][Error]Precheck failed. a report of json format will be create, Please read it.");
+    REPORT_INNER_ERR_MSG("E19999", "Precheck failed. A report in JSON format will be created. Please read it.");
+    GELOGE(INTERNAL_ERROR, "[Has][Error]Precheck failed. A report in JSON format will be created. Please read it.");
     return FAILED;
   }
 

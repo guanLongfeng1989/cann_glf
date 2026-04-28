@@ -228,7 +228,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument",
       "ErrCode": "E10021",
-      "ErrMessage": "Path for parameter --%s is too long. Keep the length within %s.",
+      "ErrMessage": "Path for parameter --%s is too long. Keep the length within %s characters.",
       "Arglist": "parameter,size",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -562,7 +562,7 @@ const std::string ge_error_code = R"(
       "Arglist": "parameter0, parameter1",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "If the value of --mode is 6, it only needs to be used with --om. Please check and try again."
+        "Solution": "If --mode is set to 6, use it together with --om. Please check and try again."
       }
     },
     {
@@ -624,7 +624,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Operator_Input_Buffer",
       "ErrCode": "E10402",
-      "ErrMessage": "Input indexed %s requires a %s buffer, but %s aligned buffer is allocated.",
+      "ErrMessage": "Input index %s requires a %s buffer, but a %s-aligned buffer is allocated.",
       "Arglist": "index, expect_size, input_size",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -646,7 +646,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Operator_Output_Buffer",
       "ErrCode": "E10404",
-      "ErrMessage": "Output indexed %s requires a %s buffer, but %s aligned buffer is allocated.",
+      "ErrMessage": "Output index %s requires a %s buffer, but a %s-aligned buffer is allocated.",
       "Arglist": "index, expect_size, input_size",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -683,7 +683,7 @@ const std::string ge_error_code = R"(
       "Arglist": "cfgpath",
       "suggestion": {
         "Possible Cause": "The file specified by the --keep_dtype or --compress_weight_conf argument does not exist.",
-        "Solution": "Try again with a valid file directory."
+        "Solution": "Specify a valid path to an existing file."
       }
     },
     {
@@ -833,7 +833,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Caffe_Model_Data",
       "ErrCode": "E11021",
-      "ErrMessage": "Model file %s contains \"layers\" structures, which have been deprecated in Caffe and unsupported by ATC.",
+      "ErrMessage": "Model file %s contains a deprecated Caffe layers structure, which is unsupported by ATC.",
       "Arglist": "realpath",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -855,7 +855,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Caffe_Model_Data",
       "ErrCode": "E11023",
-      "ErrMessage": "Weight file contains \"layers\" structures, which have been deprecated in Caffe and unsupported by ATC.",
+      "ErrMessage": "Weight file contains a deprecated Caffe layers structure, which is unsupported by ATC.",
       "Arglist": "",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -954,7 +954,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Operator_Input_Index",
       "ErrCode": "E12004",
-      "ErrMessage": "Failed to register the prototype of Op %s. If input index is less than 0, then input index -%s (absolute value) must be less than the input count %s.",
+      "ErrMessage": "Failed to register the prototype of Op %s. If input index is less than 0, the absolute value of input index %s must be less than the input count %s.",
       "Arglist": "opname,inputIdx,inputsize",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -1057,7 +1057,7 @@ const std::string ge_error_code = R"(
       "Arglist": "file",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "Check that a matched Protobuf version is installed and try again with a valid file. For details, see section \"--framework\" in ATC Instructions."
+        "Solution": "Check that a matching Protobuf version is installed and try again with a valid file. For details, see section \"--framework\" in ATC Instructions."
       }
     },
     {
@@ -1177,8 +1177,8 @@ const std::string ge_error_code = R"(
       "ErrMessage": "Failed to connect to the peer address %s.",
       "Arglist": "address",
       "suggestion": {
-        "Possible Cause": "The ipaddr, port or token is invalid.",
-        "Solution": "Check the ipaddr, port or token in the configuration file, and ensure that the configuration is correct."
+        "Possible Cause": "The IP address, port or token is invalid.",
+        "Solution": "Check the IP address, port or token in the configuration file, and ensure that the configuration is correct."
       }
     },
     {
@@ -1240,7 +1240,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Tensor_Attribute",
       "ErrCode": "E14002",
-      "ErrMessage": "In the current process, the attribute of %s must be obtained successfully. Reason: %s.",
+      "ErrMessage": "The attribute of %s is required. Reason: %s.",
       "Arglist": "attribute,reason",
       "suggestion": {
         "Possible Cause": "N/A",
