@@ -27,7 +27,6 @@ const std::string OP_TYPE_DYNAMIC_ATOMIC_ADDR_CLEAN = "DynamicAtomicAddrClean";
 const std::string OP_TYPE_AUTO_TILING = "AutoTiling";
 const std::string kMemoryCheck = "_memcheck";
 const std::string kOriOpParaSize = "ori_op_para_size";
-const std::string kSkipAppendDfxInfo = "_skip_append_dfx_info";
 const std::map<ge::DataType, std::string> DATATYPE_STRING_MAP {
     {ge::DT_FLOAT, "float32"},
     {ge::DT_FLOAT16, "float16"},
