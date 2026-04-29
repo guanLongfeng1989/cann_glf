@@ -11,6 +11,7 @@
 #include <iostream>
 #include <vector>
 #include <string>
+#include <cstdlib>
 #include "es_all_ops.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "ge/ge_utils.h"
@@ -54,6 +55,20 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
   }
 
   bool MeetRequirements(const std::unique_ptr<MatchResult> &match_result) override {
+    // 检查环境变量控制Pass开关
+    const char* env_enable = std::getenv("BATCH_MATMUL_FUSION_ENABLE");
+    if (env_enable != nullptr) {
+      std::string enable_str(env_enable);
+      if (enable_str == "0" || enable_str == "false" || enable_str == "disable") {
+        std::cout << "BATCH_MATMUL_FUSION_ENABLE=" << enable_str 
+                  << ", fusion DISABLED by environment variable" << std::endl;
+        return false;
+      } else if (enable_str == "1" || enable_str == "true" || enable_str == "enable") {
+        std::cout << "BATCH_MATMUL_FUSION_ENABLE=" << enable_str 
+                  << ", fusion ENABLED by environment variable" << std::endl;
+      }
+    }
+    
     NodeIo bmm_node_io;
     if (match_result->GetCapturedTensor(0, bmm_node_io) != SUCCESS) {
       std::cout << "GetCapturedTensor failed" << std::endl;
@@ -82,11 +97,16 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
     }
 
     bool transpose_a = false, transpose_b = false;
-    bmm_node.GetAttr("adj_x1", transpose_a);
-    bmm_node.GetAttr("adj_x2", transpose_b);
+    if (bmm_node.GetAttr("adj_x1", transpose_a) != SUCCESS) {
+      transpose_a = false;
+    }
+    if (bmm_node.GetAttr("adj_x2", transpose_b) != SUCCESS) {
+      transpose_b = false;
+    }
 
     if (transpose_a || transpose_b) {
-      std::cout << "Has transpose attribute, skip" << std::endl;
+      std::cout << "Has transpose attribute (adj_x1=" << transpose_a 
+                << ", adj_x2=" << transpose_b << "), skip" << std::endl;
       return false;
     }
 
@@ -95,32 +115,60 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
     int64_t k_size = shape0.GetDim(2);
     int64_t n_size = shape1.GetDim(1);
 
-    if (IsDynamicDim(k_size) || IsDynamicDim(shape1.GetDim(0))) {
-      std::cout << "K is dynamic, skip" << std::endl;
-      return false;
+    bool is_batch_dynamic = IsDynamicDim(batch_size);
+    bool is_m_dynamic = IsDynamicDim(m_size);
+    bool is_k_dynamic = IsDynamicDim(k_size);
+    bool is_n_dynamic = IsDynamicDim(n_size);
+
+    bool reshape1_static = !is_batch_dynamic && !is_m_dynamic && !is_k_dynamic;
+    bool reshape2_static = !is_batch_dynamic && !is_m_dynamic && !is_n_dynamic;
+
+    std::cout << "Dimension analysis:" << std::endl;
+    std::cout << "  batch: " << batch_size << " (dynamic=" << is_batch_dynamic << ")" << std::endl;
+    std::cout << "  m: " << m_size << " (dynamic=" << is_m_dynamic << ")" << std::endl;
+    std::cout << "  k: " << k_size << " (dynamic=" << is_k_dynamic << ")" << std::endl;
+    std::cout << "  n: " << n_size << " (dynamic=" << is_n_dynamic << ")" << std::endl;
+    std::cout << "  reshape1_static=" << reshape1_static 
+              << ", reshape2_static=" << reshape2_static << std::endl;
+
+    if (is_k_dynamic) {
+      std::cout << "Warning: k is dynamic, will verify at runtime" << std::endl;
     }
 
-    if (IsDynamicDim(m_size)) {
-      std::cout << "m is dynamic (" << m_size << "), skip" << std::endl;
-      std::cout << "Reason: Cannot compute b*m for Reshape" << std::endl;
-      return false;
+    int estimated_nodes = 0;
+
+    if (!reshape1_static) {
+      estimated_nodes += 1;  // Shape(input_a) if batch||m||k dynamic
+      if (is_batch_dynamic) estimated_nodes += 1;  // Slice(batch)
+      if (is_m_dynamic) estimated_nodes += 1;      // Slice(m)
+      if (is_k_dynamic) estimated_nodes += 1;      // Slice(k)
+      if (is_batch_dynamic || is_m_dynamic) estimated_nodes += 1;  // Mul(batch*m)
+      estimated_nodes += 1;  // Concat([batch_m, k])
     }
+    estimated_nodes += 1;  // Reshape(input_a -> [b*m, k])
 
-    if (IsDynamicDim(n_size)) {
-      std::cout << "n is dynamic (" << n_size << "), skip" << std::endl;
-      std::cout << "Reason: Cannot construct Reshape2 shape" << std::endl;
-      return false;
+    estimated_nodes += 1;  // MatMul([b*m, k] @ [k, n] -> [b*m, n])
+
+    if (!reshape2_static) {
+      if (reshape1_static) {
+        estimated_nodes += 1;  // Shape(input_a) if needed
+        if (is_batch_dynamic) estimated_nodes += 1;  // Slice(batch)
+        if (is_m_dynamic) estimated_nodes += 1;      // Slice(m)
+      }
+      if (is_n_dynamic) {
+        estimated_nodes += 1;  // Shape(input_b)
+        estimated_nodes += 1;  // Slice(n)
+      }
+      estimated_nodes += 1;  // Concat([b, m, n])
     }
+    estimated_nodes += 1;  // Reshape([b*m, n] -> [b, m, n])
 
-    bool is_dynamic_batch = IsDynamicDim(batch_size);
-    std::cout << "Conditions OK: batch=" << batch_size 
-              << " (dynamic=" << is_dynamic_batch << "), m=" << m_size 
-              << ", k=" << k_size << ", n=" << n_size << std::endl;
-
+    std::cout << "Estimated nodes: " << estimated_nodes << std::endl;
+    std::cout << "Conditions OK, allow fusion" << std::endl;
     return true;
   }
 
-  GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result) override {
+GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result) override {
     std::cout << "Define replacement for BatchMatmulFlattenPass" << std::endl;
 
     NodeIo bmm_node_io;
@@ -128,8 +176,11 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
     GNode bmm_node = bmm_node_io.node;
 
     TensorDesc input0_desc, input1_desc;
-    bmm_node.GetInputDesc(0, input0_desc);
-    bmm_node.GetInputDesc(1, input1_desc);
+    if (bmm_node.GetInputDesc(0, input0_desc) != SUCCESS ||
+        bmm_node.GetInputDesc(1, input1_desc) != SUCCESS) {
+      std::cout << "GetInputDesc failed in Replacement" << std::endl;
+      return nullptr;
+    }
 
     ge::Shape shape0 = input0_desc.GetShape();
     ge::Shape shape1 = input1_desc.GetShape();
@@ -139,102 +190,111 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
     int64_t k_size = shape0.GetDim(2);
     int64_t n_size = shape1.GetDim(1);
 
-    bool is_dynamic_batch = IsDynamicDim(batch_size);
-
     auto replace_graph_builder = es::EsGraphBuilder("replacement_flatten");
     auto [input_a, input_b] = replace_graph_builder.CreateInputs<2>();
 
-    if (is_dynamic_batch) {
-      return BuildDynamicReplacement(replace_graph_builder, input_a, input_b, 
-                                     m_size, k_size, n_size, bmm_node);
+    return BuildReplacement(replace_graph_builder, input_a, input_b,
+                            batch_size, m_size, k_size, n_size, bmm_node);
+  }
+
+/**
+   * @brief 获取维度值（动态时从shape tensor切片，静态时直接创建Const）
+   * @param builder ES图构建器
+   * @param input 输入tensor（用于获取shape）
+   * @param dim_index 维度索引（0=batch, 1=m/k, 2=k/n）
+   * @param static_value 静态维度值（动态时为-1）
+   * @param shape_tensor shape tensor（Shape算子的输出）
+   * @return 维度值tensor（动态时为Slice输出，静态时为Const）
+   */
+  es::EsTensorHolder GetDimValue(es::EsGraphBuilder &builder,
+                                  es::EsTensorHolder &input,
+                                  int dim_index,
+                                  int64_t static_value,
+                                  es::EsTensorHolder &shape_tensor) {
+    if (IsDynamicDim(static_value)) {
+      auto offset = builder.CreateConst(std::vector<int64_t>{dim_index}, std::vector<int64_t>{1});
+      auto size = builder.CreateConst(std::vector<int64_t>{1}, std::vector<int64_t>{1});
+      return es::Slice(shape_tensor, offset, size);
     } else {
-      return BuildStaticReplacement(replace_graph_builder, input_a, input_b, 
-                                   batch_size, m_size, k_size, n_size, bmm_node);
+      return builder.CreateConst(std::vector<int64_t>{static_value}, std::vector<int64_t>{1});
     }
   }
 
- private:
-  GraphUniqPtr BuildStaticReplacement(es::EsGraphBuilder &builder,
-                                       es::EsTensorHolder &input_a,
-                                       es::EsTensorHolder &input_b,
-                                       int64_t batch_size,
-                                       int64_t m_size,
-                                       int64_t k_size,
-                                       int64_t n_size,
-                                       const GNode &matched_node) {
-    std::cout << "BuildStaticReplacement: batch=" << batch_size << std::endl;
+/**
+   * @brief 构建替换图：BatchMatMul展平融合
+   * @details 融合原理：将[b, m, k] @ [k, n]转换为reshape([b*m, k]) @ [k, n]再reshape回[b, m, n]
+   * @param builder ES图构建器
+   * @param input_a 输入tensor A [batch, m, k]
+   * @param input_b 输入tensor B [k, n]
+   * @param batch_size batch维度（动态时为-1）
+   * @param m_size m维度（动态时为-1）
+   * @param k_size k维度（动态时为-1）
+   * @param n_size n维度（动态时为-1）
+   * @param matched_node 匹配的BatchMatMul节点
+   * @return 替换图（失败时返回nullptr）
+   */
+  GraphUniqPtr BuildReplacement(es::EsGraphBuilder &builder,
+                               es::EsTensorHolder &input_a,
+                               es::EsTensorHolder &input_b,
+                               int64_t batch_size, int64_t m_size,
+                               int64_t k_size, int64_t n_size,
+                               const GNode &matched_node) {
+    std::cout << "BuildReplacement: batch=" << batch_size 
+              << ", m=" << m_size 
+              << ", k=" << k_size 
+              << ", n=" << n_size << std::endl;
 
-    int64_t flatten_rows = batch_size * m_size;
+    bool b_static = !IsDynamicDim(batch_size);
+    bool m_static = !IsDynamicDim(m_size);
+    bool k_static = !IsDynamicDim(k_size);
+    bool n_static = !IsDynamicDim(n_size);
 
-    auto reshape1_shape = builder.CreateConst(
-        std::vector<int64_t>{flatten_rows, k_size},
-        std::vector<int64_t>{2}
-    );
-    auto reshape1 = es::Reshape(input_a, reshape1_shape);
+    bool reshape1_static = b_static && m_static && k_static;
+    bool reshape2_static = b_static && m_static && n_static;
 
-    auto matmul = es::MatMul(reshape1, input_b);
-
-    auto reshape2_shape = builder.CreateConst(
-        std::vector<int64_t>{batch_size, m_size, n_size},
-        std::vector<int64_t>{3}
-    );
-    auto reshape2 = es::Reshape(matmul, reshape2_shape);
-
-    auto replace_graph = builder.BuildAndReset({reshape2});
-
-    if (!InferShapeAndCheckSupport(matched_node, *replace_graph)) {
-      std::cout << "InferShapeAndCheckSupport failed" << std::endl;
-      return nullptr;
-    }
-
-    return replace_graph;
-  }
-
-  GraphUniqPtr BuildDynamicReplacement(es::EsGraphBuilder &builder,
-                                        es::EsTensorHolder &input_a,
-                                        es::EsTensorHolder &input_b,
-                                        int64_t m_size,
-                                        int64_t k_size,
-                                        int64_t n_size,
-                                        const GNode &matched_node) {
-    std::cout << "BuildDynamicReplacement: m=" << m_size << ", k=" << k_size << ", n=" << n_size << std::endl;
-
-    auto get_shape = es::Shape(input_a, ge::DT_INT64);
-
-    auto slice_offset = builder.CreateConst(
-        std::vector<int64_t>{0},
-        std::vector<int64_t>{1}
-    );
-    auto batch_value = es::Slice(get_shape, slice_offset, builder.CreateConst(
-        std::vector<int64_t>{1},
-        std::vector<int64_t>{1}
-    ));
-
-    auto m_const = builder.CreateConst(
-        std::vector<int64_t>{m_size},
-        std::vector<int64_t>{1}
-    );
-    auto k_const = builder.CreateConst(
-        std::vector<int64_t>{k_size},
-        std::vector<int64_t>{1}
-    );
-    auto n_const = builder.CreateConst(
-        std::vector<int64_t>{n_size},
-        std::vector<int64_t>{1}
-    );
-
-    auto batch_m = es::Mul(batch_value, m_const);
+    std::cout << "reshape1_static=" << reshape1_static 
+              << ", reshape2_static=" << reshape2_static << std::endl;
 
     auto concat_axis = builder.CreateScalar(0);
-    auto reshape1_shape = es::Concat(concat_axis, {batch_m, k_const}, 2);
+    es::EsTensorHolder reshape1_shape_tensor, reshape2_shape_tensor;
+    es::EsTensorHolder b_dim, m_dim, k_dim, n_dim;
 
-    auto reshape1 = es::Reshape(input_a, reshape1_shape);
+    if (reshape1_static) {
+      reshape1_shape_tensor = builder.CreateConst(
+          std::vector<int64_t>{batch_size * m_size, k_size},
+          std::vector<int64_t>{2}
+      );
+      std::cout << "reshape1_shape: Const([" << batch_size * m_size << ", " << k_size << "])" << std::endl;
+      
+      b_dim = builder.CreateConst(std::vector<int64_t>{batch_size}, std::vector<int64_t>{1});
+      m_dim = builder.CreateConst(std::vector<int64_t>{m_size}, std::vector<int64_t>{1});
+    } else {
+      auto shape_a = es::Shape(input_a, ge::DT_INT64);
+      b_dim = GetDimValue(builder, input_a, 0, batch_size, shape_a);
+      m_dim = GetDimValue(builder, input_a, 1, m_size, shape_a);
+      k_dim = GetDimValue(builder, input_a, 2, k_size, shape_a);
+      
+      auto batch_m = es::Mul(b_dim, m_dim);
+      reshape1_shape_tensor = es::Concat(concat_axis, {batch_m, k_dim}, 2);
+      std::cout << "reshape1_shape: Mul + Concat" << std::endl;
+    }
 
-    auto matmul = es::MatMul(reshape1, input_b);
+    if (reshape2_static) {
+      reshape2_shape_tensor = builder.CreateConst(
+          std::vector<int64_t>{batch_size, m_size, n_size},
+          std::vector<int64_t>{3}
+      );
+      std::cout << "reshape2_shape: Const([" << batch_size << ", " << m_size << ", " << n_size << "])" << std::endl;
+    } else {
+      auto shape_b = es::Shape(input_b, ge::DT_INT64);
+      n_dim = GetDimValue(builder, input_b, 1, n_size, shape_b);
+      reshape2_shape_tensor = es::Concat(concat_axis, {b_dim, m_dim, n_dim}, 3);
+      std::cout << "reshape2_shape: Concat" << std::endl;
+    }
 
-    auto reshape2_shape = es::Concat(concat_axis, {batch_value, m_const, n_const}, 3);
-
-    auto reshape2 = es::Reshape(matmul, reshape2_shape);
+    auto reshape1 = es::Reshape(input_a, reshape1_shape_tensor);
+    auto matmul = es::MatMulV2(reshape1, input_b);
+    auto reshape2 = es::Reshape(matmul, reshape2_shape_tensor);
 
     auto replace_graph = builder.BuildAndReset({reshape2});
 
