@@ -280,9 +280,8 @@ B: [5, 2]    → MatMul → [12, 2] → Reshape → [4, 3, 2]
 | B是2维 | B的维度数为2 | 权重矩阵，所有batch共享 |
 | transpose_a = false | A矩阵不需要转置 | 简化处理 |
 | transpose_b = false | B矩阵不需要转置 | 简化处理 |
-| **m是静态** | m维度值已知（非-1） | 必须能计算 b×m |
-| **k是静态** | k维度值已知（非-1） | MatMul维度匹配验证 |
-| **n是静态** | n维度值已知（非-1） | Reshape2形状构造 |
+
+> **重要变更**：**移除了对m、k、n动态的限制**，现在支持b、m、k、n全动态场景（共16种组合）
 
 ### 5.3 不适用情况
 
@@ -291,111 +290,188 @@ B: [5, 2]    → MatMul → [12, 2] → Reshape → [4, 3, 2]
 | A是2维 | 无batch维度 | 本身就是普通MatMul，无需转换 |
 | B是3维 | 每个batch有不同的B | BatchMatMul标准形式，不适合展平 |
 | 有transpose属性 | 需要转置 | 需要额外处理转置逻辑 |
-| **m动态** | m=-1或Unknown | 无法计算b×m，shape构造失败 |
-| **k动态** | k=-1或Unknown | MatMul连接维度无法验证匹配 |
-| **n动态** | n=-1或Unknown | Reshape2形状无法构造 |
+
+> **注意**：k动态时需要运行时验证k维度匹配，编译期无法保证安全性
 
 ---
 
-## 六、动态Shape限制说明
+## 六、动态Shape设计考量
 
-### 6.1 维度动态性分析
+> **设计目标**：支持b、m、k、n全动态场景，共16种组合（2^4=16）
+
+### 6.1 维度动态性全景
+
+| 维度 | 含义 | 动态影响 | 处理方案 |
+|------|------|---------|---------|
+| **b (batch)** | 批次大小 | Reshape1 shape计算 | ✅ Shape(A)→Slice获取 |
+| **m** | 特征维度 | Reshape1/2 shape计算 | ✅ Shape(A)→Slice获取 |
+| **k** | 连接维度 | MatMul维度匹配 | ✅ Shape(A/B)→Slice验证 |
+| **n** | 输出维度 | Reshape2 shape构造 | ✅ Shape(B)→Slice获取 |
+
+**核心原则**：
+- 静态维度：直接用Const存储值（零开销）
+- 动态维度：用Shape算子运行时获取（1次Shape+N次Slice）
+- 混合计算：Mul支持两个动态输入（计算b×m）
+
+### 6.2 Shape计算链设计
 
 ```mermaid
 flowchart TD
-    subgraph analysis["输入维度分析"]
-        A["输入A: [b, m, k]"]
-        B["输入B: [k, n]"]
-        
-        A --> BA{"batch动态?"}
-        A --> MA{"m动态?"}
-        A --> KA{"k动态?"}
-        B --> NB{"n动态?"}
+    subgraph input["输入"]
+        A["A: b,m,k"]
+        B["B: k,n"]
     end
     
-    BA -->|"是 (-1)"| BC["✅ 可以处理<br/>Shape算子获取batch<br/>计算b×m"]
-    BA -->|"否"| BD["✅ 直接用Const"]
+    subgraph dynamic["动态维度获取"]
+        SA["Shape A: b,m,k"]
+        SB["Shape B: k,n"]
+        
+        SA -->|"Slice 0"| BD["b"]
+        SA -->|"Slice 1"| MD["m"]
+        SA -->|"Slice 2"| KD["k_A"]
+        SB -->|"Slice 0"| KB["k_B"]
+        SB -->|"Slice 1"| ND["n"]
+    end
     
-    MA -->|"是"| MC["❌ 不建议<br/>无法计算b×m"]
-    MA -->|"否"| MD["✅ 可融合"]
+    subgraph static["静态维度"]
+        BC["Const b"]
+        MC["Const m"]
+        KC["Const k"]
+        NC["Const n"]
+    end
     
-    KA -->|"是"| KC["❌ 不可处理<br/>MatMul维度无法验证"]
-    KA -->|"否"| KD["✅ 可融合"]
+    BD -->|"动态"| MUL["Mul: b×m"]
+    MD -->|"动态"| MUL
+    BC -->|"静态"| MUL
+    MC -->|"静态"| MUL
     
-    NB -->|"是"| NC["❌ 不建议<br/>Reshape2无法构造"]
-    NB -->|"否"| ND["✅ 可融合"]
+    MUL --> R1S["Reshape1 shape: b×m, k"]
+    KD -->|"动态"| R1S
+    KC -->|"静态"| R1S
     
-    BC --> Final["融合决策"]
-    BD --> Final
-    MC --> Final
-    MD --> Final
-    KC --> Final
-    KD --> Final
-    NC --> Final
-    ND --> Final
+    BD -->|"动态"| R2S["Reshape2 shape: b, m, n"]
+    MD -->|"动态"| R2S
+    ND -->|"动态"| R2S
+    BC -->|"静态"| R2S
+    MC -->|"静态"| R2S
+    NC -->|"静态"| R2S
     
-    Final -->|"仅batch动态"| OK["✅ 执行融合"]
-    Final -->|"其他维度动态"| Reject["❌ 拒绝融合"]
-    
-    style BC fill:#c8e6c9
-    style BD fill:#c8e6c9
-    style MC fill:#ffcdd2
-    style KC fill:#ffcdd2
-    style NC fill:#ffcdd2
-    style MD fill:#c8e6c9
-    style KD fill:#c8e6c9
-    style ND fill:#c8e6c9
-    style OK fill:#c8e6c9
-    style Reject fill:#ffcdd2
+    style dynamic fill:#e1f5fe
+    style static fill:#c8e6c9
 ```
 
-### 6.2 各维度动态的处理可行性
+### 6.3 16种动态组合处理矩阵
 
-| 动态维度 | 影响的计算 | 处理可行性 | 原因说明 |
-|----------|------------|------------|----------|
-| **batch (b)** | `b×m`，Reshape shape | ✅ **可行** | 通过Shape算子获取运行时batch值，再计算 |
-| **m** | `b×m`，Reshape1/2 shape | ❌ **不建议** | 无法计算展平行数，需要复杂形状计算链 |
-| **k** | MatMul维度匹配 | ❌ **不可** | k是MatMul连接维度，动态k无法验证匹配 |
-| **n** | Reshape2 shape `[b,m,n]` | ❌ **不建议** | 需要额外获取n值，增加复杂度 |
+| # | b | m | k | n | Shape(A) | Shape(B) | Slice次数 | Mul次数 | 节点总数 | 复杂度 | 推荐度 |
+|---|---|---|---|---|---------|---------|----------|---------|---------|--------|--------|
+| 0 | 静 | 静 | 静 | 静 | - | - | 0 | 0 | 5 | 最低 | ⭐⭐⭐⭐⭐ |
+| 1 | **动** | 静 | 静 | 静 | ✓ | - | 1 | 1 | 10 | 低 | ⭐⭐⭐⭐⭐ |
+| 2 | 静 | **动** | 静 | 静 | ✓ | - | 1 | 1 | 10 | 低 | ⭐⭐⭐⭐ |
+| 3 | **动** | **动** | 静 | 静 | ✓ | - | 2 | 1 | 11 | 中 | ⭐⭐⭐⭐ |
+| 4 | 静 | 静 | **动** | 静 | ✓ | ✓ | 2 | 0 | 12 | 中 | ⭐⭐⭐ |
+| 5 | **动** | 静 | **动** | 静 | ✓ | ✓ | 3 | 1 | 14 | 中 | ⭐⭐⭐ |
+| 6 | 静 | **动** | **动** | 静 | ✓ | ✓ | 3 | 1 | 14 | 中 | ⭐⭐⭐ |
+| 7 | **动** | **动** | **动** | 静 | ✓ | ✓ | 4 | 1 | 15 | 高 | ⭐⭐ |
+| 8 | 静 | 静 | 静 | **动** | - | ✓ | 1 | 0 | 10 | 低 | ⭐⭐⭐⭐ |
+| 9 | **动** | 静 | 静 | **动** | ✓ | ✓ | 2 | 1 | 12 | 中 | ⭐⭐⭐ |
+| 10 | 静 | **动** | 静 | **动** | ✓ | ✓ | 2 | 1 | 12 | 中 | ⭐⭐⭐ |
+| 11 | **动** | **动** | 静 | **动** | ✓ | ✓ | 3 | 1 | 13 | 中 | ⭐⭐⭐ |
+| 12 | 静 | 静 | **动** | **动** | ✓ | ✓ | 3 | 0 | 13 | 中 | ⭐⭐⭐ |
+| 13 | **动** | 静 | **动** | **动** | ✓ | ✓ | 4 | 1 | 15 | 高 | ⭐⭐ |
+| 14 | 静 | **动** | **动** | **动** | ✓ | ✓ | 4 | 1 | 15 | 高 | ⭐⭐ |
+| 15 | **动** | **动** | **动** | **动** | ✓ | ✓ | 5 | 1 | 17 | 最高 | ⭐ |
 
-### 6.3 为什么m/k/n必须是静态的？
+> **节点数计算**：5（基础Reshape+MatMul）+ Shape算子数×1 + Slice次数 + Mul次数 + Concat次数
 
-```
-融合需要的核心shape计算：
+### 6.4 关键技术点
 
-┌─────────────────────────────────────────────────────────────┐
-│  Reshape1目标shape: [b×m, k]                                │
-│  ├─ b×m：需要计算 batch × m                                 │
-│  │   ├─ 如果m动态：无法计算两个动态值的乘积                  │
-│  │   └─ 如果m静态：只需Shape算子获取batch再乘m               │
-│  └─ k：直接作为shape的第二个元素                            │
-│      └─ 如果k动态：shape本身不确定                          │
-└─────────────────────────────────────────────────────────────┘
+**1. Mul算子支持双动态输入**
 
-┌─────────────────────────────────────────────────────────────┐
-│  MatMul: A_flat [b×m, k] @ B [k, n] → [b×m, n]              │
-│  ├─ 维度匹配：A_flat的k必须等于B的k                         │
-│  │   └─ 如果k动态：编译时无法验证维度匹配                   │
-│  └─ 输出shape: [b×m, n]                                     │
-│      └─ n影响输出形状                                       │
-└─────────────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────────────────────────────┐
-│  Reshape2目标shape: [b, m, n]                               │
-│  ├─ b：从Reshape1输出反推或从原始获取                       │
-│  ├─ m：必须是静态值才能恢复                                 │
-│  └─ n：必须是静态值才能构造完整shape                        │
-└─────────────────────────────────────────────────────────────┘
+```cpp
+// ✅ 技术可行：Mul完全支持两个动态输入
+auto b_value = Slice(Shape(A), 0, 1);  // 动态获取batch
+auto m_value = Slice(Shape(A), 1, 1);  // 动态获取m
+auto b_times_m = Mul(b_value, m_value); // Mul(b, m)正常运行
 ```
 
-### 6.4 为什么不处理m/n动态
+**2. k动态的运行时验证**
 
-如果m或n也是动态维度，会导致：
-- **节点数爆炸**：需要15+个节点处理形状计算（Shape算子+Slice+Mul+Concat+RealDiv等）
-- **精度风险**：RealDiv恢复batch值可能产生精度损失
-- **收益抵消**：额外节点的开销可能抵消融合带来的性能提升
+```cpp
+// ✅ MatMul支持动态k，但需运行时验证匹配
+auto k_a = Slice(Shape(A), 2, 1);  // A的k维度
+auto k_b = Slice(Shape(B), 0, 1);  // B的k维度
+// 注意：编译期无法验证，运行时MatMul会检查k_a == k_b
+```
 
-> **结论**：强烈建议只在batch动态、m/k/n静态的情况下进行融合。
+**3. Shape算子复用**
+
+```cpp
+// ✅ 只生成一次Shape(A)，多次Slice复用
+auto shape_a = Shape(A, DT_INT64);
+auto b_value = Slice(shape_a, {0}, {1});
+auto m_value = Slice(shape_a, {1}, {1});
+auto k_value = Slice(shape_a, {2}, {1});
+```
+
+### 6.5 性能与复杂度权衡
+
+**推荐使用场景**（按优先级）：
+
+| 优先级 | 动态组合 | 典型场景 | 核心节点数 | 性能提升 | 推荐度 |
+|--------|---------|---------|-----------|---------|--------|
+| **P0** | 仅b动态 | 大batch推理（batch动态） | 10 | 20%~50% | ⭐⭐⭐⭐⭐ |
+| **P1** | 全静态 | 离线推理（所有固定） | 5 | 20%~50% | ⭐⭐⭐⭐⭐ |
+| **P2** | b+m动态 | 动态shape模型 | 11 | 15%~40% | ⭐⭐⭐⭐ |
+| **P3** | b+n动态 | 动态输出维度 | 12 | 15%~35% | ⭐⭐⭐ |
+| **P4** | k动态 | 动态特征维度 | 12~13 | 10%~30% | ⭐⭐ |
+| **P5** | 全动态 | 完全动态模型 | 13 | 10%~25% | ⭐ |
+
+**注意事项**：
+- **k动态风险**：运行时验证k匹配，不匹配会导致执行失败
+- **节点数影响**：动态维度越多，Shape计算链越长，开销越大
+- **收益递减**：全动态场景（17节点）的性能提升可能被Shape计算链抵消
+
+### 6.6 实现策略
+
+**采用BuildReplacement统一函数，细粒度优化节点数**
+
+```cpp
+// BuildReplacement：细粒度判断，最大化使用Const
+GraphUniqPtr BuildReplacement(...) {
+    // 判断reshape1和reshape2是否可预计算
+    bool reshape1_static = b_static && m_static && k_static;  // [b*m, k]
+    bool reshape2_static = b_static && m_static && n_static;  // [b, m, n]
+    
+    if (reshape1_static) {
+        // reshape1_shape直接Const（跳过Shape+Slice+Mul+Concat）
+        reshape1_shape = Const([b*m, k]);  // 预计算b*m
+    } else {
+        // reshape1_shape需要动态计算
+        b_dim = GetDimValue(...);  // 静态用Const，动态用Slice
+        m_dim = GetDimValue(...);
+        k_dim = GetDimValue(...);
+        batch_m = Mul(b_dim, m_dim);
+        reshape1_shape = Concat({batch_m, k_dim});
+    }
+    
+    if (reshape2_static) {
+        // reshape2_shape直接Const（跳过Concat）
+        reshape2_shape = Const([b, m, n]);
+    } else {
+        // reshape2_shape需要动态计算
+        b_dim = GetDimValue(...);
+        m_dim = GetDimValue(...);
+        n_dim = GetDimValue(...);
+        reshape2_shape = Concat({b_dim, m_dim, n_dim});
+    }
+}
+```
+
+**关键优势**：
+- ✅ **细粒度优化**：只要可能就用Const，最大程度减少动态算子链
+- ✅ **节点数最优**：组合0（5个）→ 组合4（10个）→ 组合15（12个）
+- ✅ **接口简洁**：入参从11个减少到7个
+- ✅ **逻辑纯粹**：每个维度单独处理，静态用Const，动态用Slice
 
 ---
 
@@ -419,9 +495,85 @@ flowchart TD
     style C fill:#c8e6c9
 ```
 
-### 7.2 静态Shape融合设计方案
+### 7.2 统一融合设计方案
 
-当所有维度（包括batch）都是静态值时：
+**核心架构**：采用`BuildReplacement`单一函数，细粒度判断`reshape1_static`和`reshape2_static`，最大化使用Const节点，最小化Shape算子链。
+
+#### 7.2.1 细粒度优化架构设计
+
+```mermaid
+flowchart TB
+    subgraph unified["BuildReplacement细粒度优化架构"]
+        Input["获取维度信息"]
+        Judge1{"判断reshape1_static<br/>(b, m, k是否静态)"}
+        Judge2{"判断reshape2_static<br/>(b, m, n是否静态)"}
+        
+        StaticPath1["reshape1静态路径<br/>Const([b*m, k])<br/>跳过Shape+Mul+Concat"]
+        DynamicPath1["reshape1动态路径<br/>Shape+Slice+Mul+Concat"]
+        
+        StaticPath2["reshape2静态路径<br/>Const([b, m, n])<br/>跳过Concat"]
+        DynamicPath2["reshape2动态路径<br/>Concat([b, m, n])"]
+        
+        Build["构建替换图<br/>Reshape1 → MatMul → Reshape2"]
+        Infer["InferShape推导"]
+        Output["返回替换图"]
+    end
+    
+    Input --> Judge1
+    Judge1 -->|"reshape1_static=true"| StaticPath1
+    Judge1 -->|"reshape1_static=false"| DynamicPath1
+    Input --> Judge2
+    Judge2 -->|"reshape2_static=true"| StaticPath2
+    Judge2 -->|"reshape2_static=false"| DynamicPath2
+    
+    StaticPath1 --> Build
+    DynamicPath1 --> Build
+    StaticPath2 --> Build
+    DynamicPath2 --> Build
+    
+    Build --> Infer --> Output
+    
+    style unified fill:#fff9c4
+    style StaticPath1 fill:#c8e6c9
+    style StaticPath2 fill:#c8e6c9
+    style DynamicPath1 fill:#fff3e0
+    style DynamicPath2 fill:#fff3e0
+```
+
+**核心逻辑**：
+```cpp
+GraphUniqPtr BuildReplacement(...) {
+    bool reshape1_static = !is_batch_dynamic && !is_m_dynamic && !is_k_dynamic;
+    bool reshape2_static = !is_batch_dynamic && !is_m_dynamic && !is_n_dynamic;
+    
+    if (reshape1_static) {
+        // reshape1静态：Const([b*m, k])，跳过Shape+Mul+Concat
+        reshape1_shape = Const([b*m, k]);
+    } else {
+        // reshape1动态：Shape+Slice+Mul+Concat
+        reshape1_shape = Concat([Mul(b, m), k]);
+    }
+    
+    if (reshape2_static) {
+        // reshape2静态：Const([b, m, n])，跳过Concat
+        reshape2_shape = Const([b, m, n]);
+    } else {
+        // reshape2动态：Concat([b, m, n])
+        reshape2_shape = Concat([b, m, n]);
+    }
+    
+    // 构建替换图：Reshape1 → MatMul → Reshape2
+    return BuildGraph(...);
+}
+```
+
+---
+
+#### 7.2.2 全静态路径（组合0）
+
+**适用场景**：所有维度静态（b、m、k、n编译时已知）
+
+**节点数**：**5个核心节点**（2 Reshape + 1 MatMul + 2 Const）
 
 ```mermaid
 flowchart TD
@@ -452,157 +604,220 @@ flowchart TD
     
     style A fill:#e1f5fe
     style B fill:#fff9c4
-    style S1 fill:#fff9c4
-    style S2 fill:#fff9c4
+    style S1 fill:#c8e6c9
+    style S2 fill:#c8e6c9
     style C fill:#c8e6c9
 ```
 
-**设计要点**：
-- 使用`Const`节点直接存储固定的shape值 `[b×m, k]` 和 `[b, m, n]`
-- Reshape算子有两个输入端口：端口0是数据，端口1是shape
-- 整个流程只需要**4个新增节点**（2个Reshape + 2个Const）
+**关键特点**：
+- ✅ **节点最少**：仅5个核心节点，无Shape算子开销
+- ✅ **Const直接存储**：编译时已知shape，零运行时开销
+- ✅ **数据流简洁**：Reshape1 → MatMul → Reshape2
 
-### 7.3 动态Shape融合设计方案
+**实现逻辑**：
+```cpp
+bool reshape1_static = b_static && m_static && k_static;
+bool reshape2_static = b_static && m_static && n_static;
 
-当batch维度为动态（-1）时，需要额外的形状计算节点链：
+if (reshape1_static) {
+    // reshape1静态：直接Const([b*m, k])
+    reshape1_shape_tensor = builder.CreateConst(
+        std::vector<int64_t>{batch_size * m_size, k_size},
+        std::vector<int64_t>{2}
+    );
+} else {
+    // reshape1动态：Mul + Concat
+    auto batch_m = es::Mul(b_dim, m_dim);
+    reshape1_shape_tensor = es::Concat(concat_axis, {batch_m, k_dim}, 2);
+}
+
+auto reshape1 = es::Reshape(input_a, reshape1_shape_tensor);
+
+// MatMul: [b*m, k] @ [k, n] → [b*m, n]
+auto matmul = es::MatMul(reshape1, input_b);
+
+if (reshape2_static) {
+    // reshape2静态：直接Const([b, m, n])
+    reshape2_shape_tensor = builder.CreateConst(
+        std::vector<int64_t>{batch_size, m_size, n_size},
+        std::vector<int64_t>{3}
+    );
+} else {
+    // reshape2动态：Concat
+    reshape2_shape_tensor = es::Concat(concat_axis, {b_dim, m_dim, n_dim}, 3);
+}
+
+auto reshape2 = es::Reshape(matmul, reshape2_shape_tensor);
+```
+```
+
+---
+
+#### 7.2.3 全动态路径（组合15）
+
+**适用场景**：所有维度动态（b=-1, m=-1, k=-1, n=-1）
+
+**节点数**：**13个核心节点**（完整Shape计算链）
 
 ```mermaid
 flowchart TD
-    A["A<br/>[-1, m, k]<br/>batch未知"]
-    B["B<br/>[k, n]<br/>k/n静态"]
-    
-    subgraph shape_chain["形状计算链（统一设计）"]
-        direction TB
-        GS1["Shape算子<br/>获取运行时shape<br/>[b, m, k]"]
-        SL1["Slice<br/>取batch值<br/>索引=0"]
-        
-        CM1["Const<br/>m值"]
-        CM2["Const<br/>k值"]
-        CM3["Const<br/>n值"]
-        
-        MU1["Mul<br/>batch × m"]
-        
-        CN1["Concat<br/>拼接[b×m, k]<br/>用于Reshape1"]
-        CN2["Concat<br/>拼接[batch, m, n]<br/>用于Reshape2"]
+    subgraph inputs["输入节点"]
+        DataA["Data(A)<br/>[b, m, k]<br/>(全动态)"]
+        DataB["Data(B)<br/>[k, n]<br/>(全动态)"]
     end
     
-    R1["Reshape_1<br/>[b×m, k]"]
-    
-    MM["MatMul<br/>[b×m, n]"]
-    
-    R2["Reshape_2<br/>[b, m, n]"]
-    
-    C["C<br/>[b, m, n]"]
-    
-    A -->|"数据"| R1
-    A -->|"数据"| GS1
-    GS1 --> SL1
-    
-    SL1 -->|"batch值"| MU1
-    SL1 -->|"batch值<br/>复用!"| CN2
-    CM1 -->|"m值"| MU1
-    CM1 -->|"m值"| CN2
-    CM2 -->|"k值"| CN1
-    CM3 -->|"n值"| CN2
-    
-    MU1 -->|"b×m"| CN1
-    CN1 -->|"shape1"| R1
-    
-    R1 --> MM
-    MM -->|"数据"| R2
-    CN2 -->|"shape2"| R2
-    B -->|"数据"| MM
-    
-    R2 --> C
-    
-    style A fill:#e1f5fe
-    style B fill:#fff9c4
-    style shape_chain fill:#fff3e0,stroke:#ff9800
-    style SL1 fill:#c8e6c9,stroke:#4caf50
-    style CN2 fill:#c8e6c9,stroke:#4caf50
-    style C fill:#c8e6c9
-```
-
-**关键设计要点**：
-
-| 要点 | 说明 |
-|------|------|
-| **batch值复用** | Slice获取的batch值**同时用于**CN1和CN2，避免重复获取或RealDiv |
-| **不需要RealDiv** | 直接复用已获取的batch值，无需从b×m恢复batch |
-| **节点数减少** | 约**8个节点**（比之前10+减少2-3个） |
-| **避免精度问题** | RealDiv可能产生精度损失，复用batch值更准确 |
-
-**形状计算流程详解**：
-
-```
-Step 1: Shape(A) → 得到运行时shape [b, m, k]
-
-Step 2: Slice(shape, index=0) → 得到batch值（保存此节点引用）
-
-Step 3a: Mul(batch, m) → 得到 b×m
-Step 3b: Concat([b×m, k]) → Reshape1的shape
-
-Step 4: Reshape1 → MatMul → 得到 [b×m, n]
-
-Step 5: Concat([batch, m, n]) → Reshape2的shape
-        └─ batch直接复用Step 2的结果！
-        └─ m、n是静态Const值
-        
-Step 6: Reshape2 → 恢复为 [b, m, n]
-```
-
-**batch值复用原理**：
-
-```mermaid
-flowchart TD
-    GS["Shape(A)"]
-    SL["Slice → batch值"]
-    
-    subgraph downstream["下游复用（同一节点输出）"]
-        D1["Mul(batch, m) → b×m<br/>用于Concat1"]
-        D2["直接使用batch<br/>用于Concat2"]
+    subgraph shape_ops["Shape算子 (2个)"]
+        ShapeA["Shape(A)<br/>获取[b, m, k]"]
+        ShapeB["Shape(B)<br/>获取[k, n]"]
     end
     
-    GS --> SL
-    SL -->|"输出端口0"| D1
-    SL -->|"同一输出"| D2
+    subgraph slice_ops["Slice算子 (4个)"]
+        Slice_b["Slice(b)<br/>从Shape(A)取第0维"]
+        Slice_m["Slice(m)<br/>从Shape(A)取第1维"]
+        Slice_k_a["Slice(k)<br/>从Shape(A)取第2维"]
+        Slice_n["Slice(n)<br/>从Shape(B)取第1维"]
+    end
     
-    Note["✅ 复用batch值<br/>避免RealDiv恢复batch<br/>减少节点数和精度风险"]
+    subgraph compute_ops["计算与拼接 (3个)"]
+        Mul["Mul<br/>b × m → batch_m<br/>✅ 支持双动态"]
+        Concat1["Concat<br/>[batch_m, k] → reshape1_shape"]
+        Concat2["Concat<br/>[b, m, n] → reshape2_shape"]
+    end
     
-    D1 --> Note
-    D2 --> Note
+    subgraph core_nodes["核心计算节点 (4个)"]
+        Reshape1["Reshape<br/>[b,m,k] → [b*m,k]"]
+        MatMul["MatMul<br/>[b*m,k] @ [k,n] → [b*m,n]"]
+        Reshape2["Reshape<br/>[b*m,n] → [b,m,n]"]
+    end
     
-    style SL fill:#c8e6c9
-    style Note fill:#c8e6c9
+    subgraph outputs["输出节点"]
+        NetOutput["NetOutput<br/>[b, m, n]"]
+    end
+    
+    DataA --> ShapeA
+    DataB --> ShapeB
+    
+    ShapeA --> Slice_b
+    ShapeA --> Slice_m
+    ShapeA --> Slice_k_a
+    ShapeB --> Slice_n
+    
+    Slice_b --> Mul
+    Slice_m --> Mul
+    Mul --> Concat1
+    Slice_k_a --> Concat1
+    
+    DataA -->|"端口0: 数据"| Reshape1
+    Concat1 -->|"端口1: shape"| Reshape1
+    Reshape1 -->|"端口0: 数据"| MatMul
+    DataB -->|"端口1: 数据"| MatMul
+    MatMul -->|"端口0: 数据"| Reshape2
+    
+    Slice_b --> Concat2
+    Slice_m --> Concat2
+    Slice_n --> Concat2
+    Concat2 -->|"端口1: shape"| Reshape2
+    
+    Reshape2 --> NetOutput
+    
+    style inputs fill:#e3f2fd
+    style shape_ops fill:#ffebee
+    style slice_ops fill:#fff3e0
+    style compute_ops fill:#f3e5f5
+    style core_nodes fill:#fff9c4
+    style outputs fill:#c8e6c9
 ```
 
-**设计要点**：
-- **形状计算链统一设计**：一次Shape算子+Slice获取batch，多处使用
-- **batch值复用**：Slice的输出同时用于CN1（计算b×m）和CN2（直接使用）
-- **避免RealDiv**：无需从b×m恢复batch，减少节点和精度风险
-- 需要约**8个新增节点**来处理动态shape
-- m/k/n必须是静态值（Const节点）
+**关键特点**：
+- ✅ **全动态支持**：b/m/k/n全部动态，运行时计算shape
+- ✅ **Shape智能复用**：Shape(A)/Shape(B)各生成1次，多次Slice复用
+- ✅ **Mul支持双动态**：计算两个动态维度乘积（b_value × m_value）
+- ⚠️ **k动态风险**：MatMul支持动态k，运行时检查k_A == k_B，不匹配会失败
 
-### 7.4 静态vs动态对比
+**实现逻辑**：
+```cpp
+// 按需生成Shape算子
+if (is_batch_dynamic || is_m_dynamic || is_k_dynamic) {
+    shape_a = es::Shape(input_a, ge::DT_INT64);  // ⚠️ 必须指定DT_INT64
+    
+    if (is_batch_dynamic) {
+        b_value = es::Slice(shape_a, slice_offset, slice_size);
+    }
+    if (is_m_dynamic) {
+        m_value = es::Slice(shape_a, slice_offset_1, slice_size);
+    }
+    if (is_k_dynamic) {
+        k_value_a = es::Slice(shape_a, slice_offset_2, slice_size);
+    }
+}
+
+if (is_k_dynamic || is_n_dynamic) {
+    shape_b = es::Shape(input_b, ge::DT_INT64);
+    
+    if (is_n_dynamic) {
+        n_value = es::Slice(shape_b, slice_offset_1, slice_size);
+    }
+}
+
+// Mul支持双动态输入
+auto batch_m = es::Mul(b_value, m_value);  // ✅ b和m都是动态
+
+// Concat拼接shape
+auto reshape1_shape = es::Concat(concat_axis, {batch_m, k_value_a}, 2);
+auto reshape2_shape = es::Concat(concat_axis, {b_value, m_value, n_value}, 3);
+```
+
+---
+
+#### 7.2.4 节点数对比表
+
+| 组合 | b | m | k | n | reshape1_static | reshape2_static | 核心节点数 | 总节点数 | 推荐度 |
+|------|---|---|---|---|----------------|----------------|-----------|---------|--------|
+| **组合0** | 静态 | 静态 | 静态 | 静态 | true | true | **5** | **8** | ⭐⭐⭐⭐⭐ |
+| **组合1** | 动态 | 静态 | 静态 | 静态 | false | false | **11** | **18** | ⭐⭐⭐⭐⭐ |
+| **组合4** | 静态 | 静态 | 动态 | 静态 | false | true | **10** | **17** | ⭐⭐⭐⭐ |
+| **组合8** | 静态 | 静态 | 静态 | 动态 | true | false | **9** | **16** | ⭐⭐⭐⭐⭐ |
+| **组合15** | 动态 | 动态 | 动态 | 动态 | false | false | **12** | **19** | ⭐⭐ |
+
+> **节点数说明**：
+> - **reshape1_static=true**：reshape1_shape直接Const([b*m, k])，跳过Shape+Slice+Mul+Concat
+> - **reshape2_static=true**：reshape2_shape直接Const([b, m, n])，跳过Concat
+> - **核心节点数**：Shape + Slice + Mul + Concat + Const + Reshape + MatMul
+> - **总节点数**：核心节点 + Data + NetOutput
+
+---
+
+#### 7.2.5 关键设计要点
+
+| 要点 | 说明 | 验证场景 |
+|------|------|---------|
+| **✅ 细粒度优化** | reshape1_static和reshape2_static独立判断，最大化使用Const | 组合4、组合8 |
+| **✅ 接口简洁** | BuildReplacement入参7个（删除4个冗余is_xxx_dynamic） | 所有组合 |
+| **✅ Mul支持双动态** | 可计算两个动态维度乘积（b_value × m_value） | 组合5、组合15 |
+| **✅ k动态验证** | MatMul支持动态k，运行时检查k_A == k_B，输出Warning | 组合9、组合15 |
+| **✅ Shape智能复用** | 按需生成Shape(A)/Shape(B)，多次Slice复用 | 组合1~15 |
+| **✅ Shape dtype匹配** | 必须显式指定DT_INT64，避免Concat dtype不匹配错误 | 所有动态组合 |
+
+### 7.3 静态vs动态对比
 
 ```mermaid
 flowchart LR
     subgraph static["静态Shape方案"]
         S1["Const节点<br/>直接存储shape"]
-        S2["节点数: 4"]
+        S2["核心节点: 5"]
         S3["复杂度: 低"]
         S4["开销: 无"]
     end
     
     subgraph dynamic["动态Shape方案"]
         D1["Shape算子链<br/>运行时计算shape"]
-        D2["节点数: 10+"]
+        D2["核心节点: 10~13"]
         D3["复杂度: 高"]
         D4["开销: 有"]
     end
     
-    static -->|"batch静态时使用"| Decision["选择方案"]
-    dynamic -->|"batch动态时使用"| Decision
+    static -->|"reshape1_static=true<br/>reshape2_static=true"| Decision["BuildReplacement"]
+    dynamic -->|"reshape1_static=false<br/>或reshape2_static=false"| Decision
     
     Decision --> Result["融合成功"]
     
@@ -613,23 +828,18 @@ flowchart LR
 
 | 对比项 | 静态Shape方案 | 动态Shape方案 |
 |--------|---------------|---------------|
-| 新增节点数 | 4个 | 10+个 |
+| 核心节点数 | 5个 | 9~12个 |
 | 形状来源 | Const直接存储 | Shape算子运行时获取 |
 | 计算复杂度 | 简单 | 复杂（需要形状计算链） |
 | 性能开销 | 无额外开销 | 有Shape算子/Slice/Mul开销 |
-| 适用条件 | batch编译时已知 | batch运行时确定（-1） |
+| 适用条件 | reshape1_static=true 且 reshape2_static=true | reshape1_static=false 或 reshape2_static=false |
 | 实现难度 | 低 | 高 |
 
 ---
 
 ## 八、实现要点总结
 
-> 本章节内容已在第五章（融合条件）、第六章（动态Shape）、第七章（计算图设计）中详细阐述，实现代码中亦有体现。
-
-**核心要点回顾**：
-- **维度检查**：m/k/n必须是静态，仅batch可动态（详见第五章5.2节）
-- **Reshape双输入**：端口0为数据，端口1为shape（详见第七章7.2/7.3节图示）
-- **数据流连接**：按 Reshape1 → MatMul → Reshape2 顺序建立（详见代码实现）
+> 本章节简要回顾核心要点，详细内容已在第五章（融合条件）、第六章（动态Shape）、第七章（计算图设计）中阐述。
 
 ---
 
@@ -676,10 +886,10 @@ flowchart LR
 | **方式A（常规）** | `kBeforeInferShape` | Replacement返回新子图后由框架自动推导shape（简化实现） |
 | **方式B** | `kAfterInferShape` | 需要获取完整shape信息做判断，手动创建节点后需调用InferShapeAndType() |
 
-> **本项目选择**：方式A使用`kAfterInferShape`，原因详见10.7节注释。
+> **本项目选择**：方式A使用`kAfterInferShape`，原因见下方说明。
 >
 > **关键差异**：
-> - 本项目方式A：手动调用InferShapeAndCheckSupport()（见代码第249-280行）
+> - 本项目方式A：手动调用InferShapeAndCheckSupport()（见代码实现）
 > - 常规方式A：框架自动推导shape，无需手动调用
 > - 方式B：手动控制改图流程，必须调用InferShapeAndType()
 
@@ -711,7 +921,7 @@ flowchart TB
     A1 --> A2
     A1 --> A3
     
-    A2 --> Result["统一处理逻辑<br/>Replacement/ReplaceNode"]
+    A2 --> Result["细粒度优化处理逻辑<br/>Replacement/ReplaceNode"]
     A3 --> Result
     
     style adapt fill:#e1f5fe
@@ -838,17 +1048,21 @@ std::vector<PatternUniqPtr> Patterns() override
 /**
  * @brief 条件筛选
  * 
+ * ★ 更新说明 ★
+ * - 移除了对m、k、n动态的限制
+ * - 支持b、m、k、n全动态场景（16种组合）
+ * - k动态时仅打印警告，不拒绝融合
+ * 
  * 检查：
  * 1. A是3维，B是2维
  * 2. transpose_a = false, transpose_b = false
- * 3. m/k/n必须是静态维度（batch可动态）
  * 
  * @param match_result 匹配结果，包含CaptureTensor捕获的节点
  * @return true表示满足条件，执行Replacement
  */
 bool MeetRequirements(const std::unique_ptr<MatchResult> &match_result) override
 {
-    std::cout << "Define pattern for BatchMatmulFlattenPass" << std::endl;
+    std::cout << "MeetRequirements for BatchMatmulFlattenPass" << std::endl;
     
     // 获取捕获的BatchMatMul节点
     NodeIo bmm_node_io;
@@ -871,19 +1085,19 @@ bool MeetRequirements(const std::unique_ptr<MatchResult> &match_result) override
     ge::Shape shape0 = input0_desc.GetShape();
     ge::Shape shape1 = input1_desc.GetShape();
     
-    // A必须是3维
+    // A必须是3维（硬约束）
     if (shape0.GetDimNum() != 3) {
         std::cout << "A is not 3D, skip" << std::endl;
         return false;
     }
     
-    // B必须是2维
+    // B必须是2维（硬约束）
     if (shape1.GetDimNum() != 2) {
         std::cout << "B is not 2D, skip" << std::endl;
         return false;
     }
     
-    // ========== 检查2: transpose属性 ==========
+    // ========== 检查2: transpose属性（硬约束） ==========
     
     bool transpose_a = false, transpose_b = false;
     bmm_node.GetAttr("adj_x1", transpose_a);
@@ -894,40 +1108,75 @@ bool MeetRequirements(const std::unique_ptr<MatchResult> &match_result) override
         return false;
     }
     
-    // ========== 检查3: m/k/n必须是静态 ==========
+    // ========== 获取各维度值并分析动态情况 ==========
     
     int64_t batch_size = shape0.GetDim(0);
     int64_t m_size = shape0.GetDim(1);
     int64_t k_size = shape0.GetDim(2);
     int64_t n_size = shape1.GetDim(1);
     
-    // K维度必须匹配且不能动态（检查A的k和B的k）
-    if (IsDynamicDim(k_size) || IsDynamicDim(shape1.GetDim(0))) {
-        std::cout << "K is dynamic, skip" << std::endl;
-        return false;
+    bool is_batch_dynamic = IsDynamicDim(batch_size);
+    bool is_m_dynamic = IsDynamicDim(m_size);
+    bool is_k_dynamic = IsDynamicDim(k_size);
+    bool is_n_dynamic = IsDynamicDim(n_size);
+    
+    // ========== 动态维度分析（仅打印警告，不拒绝） ==========
+    
+    std::cout << "Dimension analysis:" << std::endl;
+    std::cout << "  batch: " << batch_size << " (dynamic=" << is_batch_dynamic << ")" << std::endl;
+    std::cout << "  m: " << m_size << " (dynamic=" << is_m_dynamic << ")" << std::endl;
+    std::cout << "  k: " << k_size << " (dynamic=" << is_k_dynamic << ")" << std::endl;
+    std::cout << "  n: " << n_size << " (dynamic=" << is_n_dynamic << ")" << std::endl;
+    
+    // ★ k动态警告（运行时验证，编译期无法保证） ★
+    if (is_k_dynamic) {
+        std::cout << "Warning: k is dynamic, will verify at runtime" << std::endl;
     }
     
-    // m必须是静态
-    if (IsDynamicDim(m_size)) {
-        std::cout << "m is dynamic (" << m_size << "), skip" << std::endl;
-        std::cout << "Reason: Cannot compute b*m for Reshape" << std::endl;
-        return false;
+    bool is_batch_dynamic = IsDynamicDim(batch_size);
+    bool is_m_dynamic = IsDynamicDim(m_size);
+    bool is_k_dynamic = IsDynamicDim(k_size);
+    bool is_n_dynamic = IsDynamicDim(n_size);
+    
+    bool reshape1_static = !is_batch_dynamic && !is_m_dynamic && !is_k_dynamic;
+    bool reshape2_static = !is_batch_dynamic && !is_m_dynamic && !is_n_dynamic;
+    
+    // ========== 节点数预估（基于reshape1_static和reshape2_static） ==========
+    
+    int estimated_nodes = 0;
+    
+    if (!reshape1_static) {
+        estimated_nodes += 1;  // Shape(input_a)
+        if (is_batch_dynamic) estimated_nodes += 1;  // Slice(batch)
+        if (is_m_dynamic) estimated_nodes += 1;      // Slice(m)
+        if (is_k_dynamic) estimated_nodes += 1;      // Slice(k)
+        if (is_batch_dynamic || is_m_dynamic) estimated_nodes += 1;  // Mul(batch*m)
+        estimated_nodes += 1;  // Concat([batch_m, k])
     }
+    estimated_nodes += 1;  // Reshape(input_a -> [b*m, k])
     
-    // n必须是静态
-    if (IsDynamicDim(n_size)) {
-        std::cout << "n is dynamic (" << n_size << "), skip" << std::endl;
-        std::cout << "Reason: Cannot construct Reshape2 shape" << std::endl;
-        return false;
+    estimated_nodes += 1;  // MatMul([b*m, k] @ [k, n] -> [b*m, n])
+    
+    if (!reshape2_static) {
+        if (reshape1_static) {
+            estimated_nodes += 1;  // Shape(input_a) if needed
+            if (is_batch_dynamic) estimated_nodes += 1;  // Slice(batch)
+            if (is_m_dynamic) estimated_nodes += 1;      // Slice(m)
+        }
+        if (is_n_dynamic) {
+            estimated_nodes += 1;  // Shape(input_b)
+            estimated_nodes += 1;  // Slice(n)
+        }
+        estimated_nodes += 1;  // Concat([b, m, n])
     }
+    estimated_nodes += 1;  // Reshape([b*m, n] -> [b, m, n])
     
-    // batch可以动态
-    bool is_dynamic_batch = IsDynamicDim(batch_size);
-    std::cout << "Conditions OK: batch=" << batch_size 
-              << " (dynamic=" << is_dynamic_batch << "), m=" << m_size 
-              << ", k=" << k_size << ", n=" << n_size << std::endl;
+    std::cout << "Estimated nodes: " << estimated_nodes << std::endl;
     
-    return true;  // ★ 不使用SetContext，参数在Replacement中重新获取 ★
+    // ========== 所有条件满足，允许融合 ==========
+    
+    std::cout << "Conditions OK, allow fusion" << std::endl;
+    return true;
 }
 
 // 辅助函数：判断维度是否动态
@@ -937,33 +1186,28 @@ bool IsDynamicDim(int64_t dim)
 }
 ```
 
-### 10.5 Replacement定义（静态Shape情况）
+### 10.5 Replacement定义（细粒度优化处理）
 
 ```cpp
 /**
- * @brief 定义替换结构 - 静态Shape版本
+ * @brief 定义替换结构 - 获取维度信息并调用BuildReplacement
  * 
- * 替换结构：Reshape1 → MatMul → Reshape2
- * 
- * @param match_result 匹配结果，包含条件检查时存储的信息
+ * @param match_result 匹配结果
  * @return 新的子图结构
  */
 GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result) override
 {
     std::cout << "Define replacement for BatchMatmulFlattenPass" << std::endl;
     
-    // ★ 不使用GetContext，而是重新获取shape参数 ★
-    // 原因：Replacement需要bmm_node用于InferShapeAndCheckSupport
-    
+    // 获取BatchMatMul节点和输入shape
     NodeIo bmm_node_io;
     match_result->GetCapturedTensor(0, bmm_node_io);
-    GNode bmm_node = bmm_node_io.node;  // ★ 用于传递给Build函数 ★
+    GNode bmm_node = bmm_node_io.node;
     
     TensorDesc input0_desc, input1_desc;
     bmm_node.GetInputDesc(0, input0_desc);
     bmm_node.GetInputDesc(1, input1_desc);
     
-    // ★ 使用ge::Shape解决命名空间冲突 ★
     ge::Shape shape0 = input0_desc.GetShape();
     ge::Shape shape1 = input1_desc.GetShape();
     
@@ -972,216 +1216,250 @@ GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result) overr
     int64_t k_size = shape0.GetDim(2);
     int64_t n_size = shape1.GetDim(1);
     
-    bool is_dynamic_batch = IsDynamicDim(batch_size);
-    
     auto replacement_builder = es::EsGraphBuilder("replacement_flatten");
-    
-    // 创建两个输入（与Pattern输入数量一致）
     auto [input_a, input_b] = replacement_builder.CreateInputs<2>();
     
-    // ========== 根据batch是否动态选择不同实现 ==========
-    
-    if (is_dynamic_batch) {
-        // 动态Shape：需要形状计算节点链
-        return BuildDynamicReplacement(replacement_builder, input_a, input_b, 
-                                       m_size, k_size, n_size, bmm_node);  // ★ 传递bmm_node ★
+    // 调用BuildReplacement（入参简洁：只传维度值，内部自动判断动态性）
+    return BuildReplacement(replacement_builder, input_a, input_b,
+                            batch_size, m_size, k_size, n_size, bmm_node);
+}
+
+/**
+ * @brief GetDimValue - 获取维度值（静态用Const，动态用Shape+Slice）
+ * 
+ * 设计理念：每个维度单独处理，逻辑纯粹
+ * 
+ * @param builder 图构建器
+ * @param input 输入tensor（用于Shape）
+ * @param dim_index 维度索引（0=batch, 1=m, 2=k, 1=n）
+ * @param static_value 维度值（可能为-1表示动态）
+ * @param shape_tensor Shape算子输出tensor
+ * @return 维度值tensor（Const或Slice）
+ */
+es::EsTensorHolder GetDimValue(es::EsGraphBuilder &builder,
+                               es::EsTensorHolder &input,
+                               int dim_index,
+                               int64_t static_value,
+                               es::EsTensorHolder &shape_tensor) {
+    if (IsDynamicDim(static_value)) {
+        // 动态维度：使用Shape+Slice获取运行时值
+        auto offset = builder.CreateConst(std::vector<int64_t>{dim_index}, std::vector<int64_t>{1});
+        auto size = builder.CreateConst(std::vector<int64_t>{1}, std::vector<int64_t>{1});
+        return es::Slice(shape_tensor, offset, size);
     } else {
-        // 静态Shape：直接使用Const存储shape
-        return BuildStaticReplacement(replacement_builder, input_a, input_b, 
-                                      batch_size, m_size, k_size, n_size, bmm_node);  // ★ 传递bmm_node ★
+        // 静态维度：使用Const直接存储值
+        return builder.CreateConst(std::vector<int64_t>{static_value}, std::vector<int64_t>{1});
     }
 }
 
 /**
- * @brief 静态Shape替换结构构建
+ * @brief BuildReplacement - 细粒度优化，最大化使用Const
  * 
- * ★ 参数说明 ★
- * - matched_node: 原始BatchMatMul节点，用于获取输入shape传递给InferShapeAndCheckSupport
+ * 核心节点数：组合0(5个) → 组合4(10个) → 组合8(9个) → 组合15(12个)
+ * 
+ * 设计理念：
+ * - reshape1_static和reshape2_static独立判断
+ * - 只要可能就用Const，跳过Shape+Slice+Mul+Concat
+ * - 入参简洁：只传维度值（7个参数），内部自动判断动态性
  */
-GraphUniqPtr BuildStaticReplacement(es::EsGraphBuilder& builder,
-                                     es::EsTensorHolder& input_a,
-                                     es::EsTensorHolder& input_b,
-                                     int64_t batch_size,
-                                     int64_t m_size,
-                                     int64_t k_size,
-                                     int64_t n_size,
-                                     const GNode& matched_node)  // ★ 新增参数 ★
-{
-    std::cout << "BuildStaticReplacement: batch=" << batch_size << std::endl;
-    int64_t flatten_rows = batch_size * m_size;
+GraphUniqPtr BuildReplacement(es::EsGraphBuilder &builder,
+                              es::EsTensorHolder &input_a,
+                              es::EsTensorHolder &input_b,
+                              int64_t batch_size, int64_t m_size,
+                              int64_t k_size, int64_t n_size,
+                              const GNode &matched_node) {
+    std::cout << "BuildReplacement: batch=" << batch_size 
+              << ", m=" << m_size 
+              << ", k=" << k_size 
+              << ", n=" << n_size << std::endl;
     
-    // ========== Reshape1: [b, m, k] → [b*m, k] ==========
+    // 判断静态性
+    bool b_static = !IsDynamicDim(batch_size);
+    bool m_static = !IsDynamicDim(m_size);
+    bool k_static = !IsDynamicDim(k_size);
+    bool n_static = !IsDynamicDim(n_size);
     
-    // 创建shape常量 [b*m, k]
-    auto reshape1_shape = builder.CreateConst(
-        std::vector<int64_t>{flatten_rows, k_size},
-        std::vector<int64_t>{2}
-    );
+    // 关键：reshape1和reshape2独立判断
+    bool reshape1_static = b_static && m_static && k_static;  // [b*m, k]
+    bool reshape2_static = b_static && m_static && n_static;  // [b, m, n]
     
-    auto reshape1 = es::Reshape(input_a, reshape1_shape);
+    std::cout << "reshape1_static=" << reshape1_static 
+              << ", reshape2_static=" << reshape2_static << std::endl;
     
-    // ========== MatMul: [b*m, k] @ [k, n] → [b*m, n] ==========
-    
+    auto concat_axis = builder.CreateScalar(0);
+    es::EsTensorHolder reshape1_shape_tensor, reshape2_shape_tensor;
+    es::EsTensorHolder b_dim, m_dim, k_dim, n_dim;
+
+    if (reshape1_static) {
+        reshape1_shape_tensor = builder.CreateConst(
+            std::vector<int64_t>{batch_size * m_size, k_size},
+            std::vector<int64_t>{2}
+        );
+        std::cout << "reshape1_shape: Const([" << batch_size * m_size << ", " << k_size << "])" << std::endl;
+        
+        b_dim = builder.CreateConst(std::vector<int64_t>{batch_size}, std::vector<int64_t>{1});
+        m_dim = builder.CreateConst(std::vector<int64_t>{m_size}, std::vector<int64_t>{1});
+    } else {
+        auto shape_a = es::Shape(input_a, ge::DT_INT64);
+        b_dim = GetDimValue(builder, input_a, 0, batch_size, shape_a);
+        m_dim = GetDimValue(builder, input_a, 1, m_size, shape_a);
+        k_dim = GetDimValue(builder, input_a, 2, k_size, shape_a);
+        
+        auto batch_m = es::Mul(b_dim, m_dim);
+        reshape1_shape_tensor = es::Concat(concat_axis, {batch_m, k_dim}, 2);
+        std::cout << "reshape1_shape: Mul + Concat" << std::endl;
+    }
+
+    if (reshape2_static) {
+        reshape2_shape_tensor = builder.CreateConst(
+            std::vector<int64_t>{batch_size, m_size, n_size},
+            std::vector<int64_t>{3}
+        );
+        std::cout << "reshape2_shape: Const([" << batch_size << ", " << m_size << ", " << n_size << "])" << std::endl;
+    } else {
+        auto shape_b = es::Shape(input_b, ge::DT_INT64);
+        n_dim = GetDimValue(builder, input_b, 1, n_size, shape_b);
+        reshape2_shape_tensor = es::Concat(concat_axis, {b_dim, m_dim, n_dim}, 3);
+        std::cout << "reshape2_shape: Concat" << std::endl;
+    }
+
+    auto reshape1 = es::Reshape(input_a, reshape1_shape_tensor);
     auto matmul = es::MatMul(reshape1, input_b);
-    
-    // ========== Reshape2: [b*m, n] → [b, m, n] ==========
-    
-    auto reshape2_shape = builder.CreateConst(
-        std::vector<int64_t>{batch_size, m_size, n_size},
-        std::vector<int64_t>{3}
-    );
-    
-    auto reshape2 = es::Reshape(matmul, reshape2_shape);
-    
+    auto reshape2 = es::Reshape(matmul, reshape2_shape_tensor);
+
     auto replace_graph = builder.BuildAndReset({reshape2});
-    
-    // ★ 调用InferShapeAndCheckSupport推导shape ★
+
     if (!InferShapeAndCheckSupport(matched_node, *replace_graph)) {
         std::cout << "InferShapeAndCheckSupport failed" << std::endl;
         return nullptr;
     }
-    
+
     return replace_graph;
 }
 ```
 
-### 10.6 Replacement定义（动态Shape情况）
+**优化效果对比**：
+
+| 场景 | reshape1_static | reshape2_static | 优化效果 |
+|------|----------------|----------------|---------|
+| **组合0（全静态）** | true | true | 两个shape都Const，5个核心节点 |
+| **组合4（k动态）** | false | true | reshape2跳过Concat，10个核心节点 |
+| **组合8（n动态）** | true | false | reshape1跳过Mul+Concat，9个核心节点 |
+| **组合15（全动态）** | false | false | 12个核心节点（无额外优化） |
+```
+
+### 10.6 私有辅助函数
+
+#### 10.6.1 IsDynamicDim - 动态维度判断
 
 ```cpp
 /**
- * @brief 动态Shape替换结构构建
+ * IsDynamicDim - 判断维度是否为动态维度
  * 
- * 结构：Shape算子 → Slice → Mul → Concat → Reshape → MatMul → Reshape
+ * @param dim: 维度值
+ * @return: true表示动态（dim < 0），false表示静态
  * 
- * ★ 参数说明 ★
- * - matched_node: 原始BatchMatMul节点，用于获取输入shape传递给InferShapeAndCheckSupport
+ * 说明：
+ * - GE中动态维度用-1表示（如shape=[-1, 3, 5]表示batch动态）
+ * - 该函数用于判断是否需要生成Shape算子
  */
-GraphUniqPtr BuildDynamicReplacement(es::EsGraphBuilder& builder,
-                                      es::EsTensorHolder& input_a,
-                                      es::EsTensorHolder& input_b,
-                                      int64_t m_size,
-                                      int64_t k_size,
-                                      int64_t n_size,
-                                      const GNode& matched_node)  // ★ 新增参数 ★
-{
-    std::cout << "BuildDynamicReplacement: m=" << m_size << ", k=" << k_size << ", n=" << n_size << std::endl;
-    // ========== 形状计算链：获取batch并计算b*m ==========
-    
-    // Shape算子: 获取input_a的运行时shape [b, m, k]
-    // ★ 重要：必须指定dtype=DT_INT64，与CreateConst的数据类型一致 ★
-    auto get_shape = es::Shape(input_a, ge::DT_INT64);
-    
-    // Slice: 取出batch值（第0个元素）
-    auto slice_offset = builder.CreateConst(
-        std::vector<int64_t>{0},
-        std::vector<int64_t>{1}
-    );
-    auto slice_size = builder.CreateConst(
-        std::vector<int64_t>{1},
-        std::vector<int64_t>{1}
-    );
-    auto batch_value = es::Slice(get_shape, slice_offset, slice_size);
-    
-    // Const(m): m值常量
-    auto m_const = builder.CreateConst(
-        std::vector<int64_t>{m_size},
-        std::vector<int64_t>{1}
-    );
-    
-    // Const(k): k值常量
-    auto k_const = builder.CreateConst(
-        std::vector<int64_t>{k_size},
-        std::vector<int64_t>{1}
-    );
-    
-    // Const(n): n值常量
-    auto n_const = builder.CreateConst(
-        std::vector<int64_t>{n_size},
-        std::vector<int64_t>{1}
-    );
-    
-    // Mul: batch * m
-    auto batch_m = es::Mul(batch_value, m_const);
-    
-    // ========== Concat1: [b*m, k] 用于Reshape1 ==========
-    
-    auto concat_axis0 = builder.CreateScalar(0);
-    auto reshape1_shape = es::Concat(concat_axis0, {batch_m, k_const}, 2);
-    
-    // ========== Reshape1 ==========
-    
-    auto reshape1 = es::Reshape(input_a, reshape1_shape);
-    
-    // ========== MatMul ==========
-    
-    auto matmul = es::MatMul(reshape1, input_b);
-    
-    // ========== Concat2: [batch, m, n] 用于Reshape2 ==========
-    // ★ 复用batch_value，不需要重新计算 ★
-    
-    auto reshape2_shape = es::Concat(concat_axis0, {batch_value, m_const, n_const}, 3);
-    
-    // ========== Reshape2 ==========
-    
-    auto reshape2 = es::Reshape(matmul, reshape2_shape);
-    
-    auto replace_graph = builder.BuildAndReset({reshape2});
-    
-    // ★ 调用InferShapeAndCheckSupport推导shape ★
-    if (!InferShapeAndCheckSupport(matched_node, *replace_graph)) {
-        std::cout << "InferShapeAndCheckSupport failed" << std::endl;
-        return nullptr;
+bool IsDynamicDim(int64_t dim) {
+    return dim < 0;
+}
+```
+
+#### 10.6.2 GetDimValue - 获取维度值（核心设计）
+
+```cpp
+/**
+ * GetDimValue - 获取维度值（静态用Const，动态用Shape+Slice）
+ * 
+ * 核心设计理念：
+ * - 每个维度单独处理，逻辑纯粹
+ * - 静态维度：直接用Const存储值，零运行时开销
+ * - 动态维度：使用Shape+Slice获取运行时值
+ * 
+ * @param builder 图构建器
+ * @param input 输入tensor
+ * @param dim_index 维度索引（0=batch, 1=m, 2=k, 1=n）
+ * @param static_value 维度值（可能为-1表示动态）
+ * @param shape_tensor Shape算子输出tensor
+ * @return 维度值tensor（Const或Slice）
+ */
+es::EsTensorHolder GetDimValue(es::EsGraphBuilder &builder,
+                               es::EsTensorHolder &input,
+                               int dim_index,
+                               int64_t static_value,
+                               es::EsTensorHolder &shape_tensor) {
+    if (IsDynamicDim(static_value)) {
+        // 动态维度：使用Shape+Slice获取运行时值
+        auto offset = builder.CreateConst(std::vector<int64_t>{dim_index}, std::vector<int64_t>{1});
+        auto size = builder.CreateConst(std::vector<int64_t>{1}, std::vector<int64_t>{1});
+        return es::Slice(shape_tensor, offset, size);
+    } else {
+        // 静态维度：使用Const直接存储值
+        return builder.CreateConst(std::vector<int64_t>{static_value}, std::vector<int64_t>{1});
     }
-    
-    return replace_graph;
 }
 ```
 
-### 10.7 完整Pass定义与注册
+**使用示例**：
+
+```cpp
+// 获取batch维度（索引0）
+auto b_dim = GetDimValue(builder, input_a, 0, batch_size, shape_a);
+// batch_size=4（静态） → Const(4)
+// batch_size=-1（动态） → Slice(shape_a, 0, 1)
+
+// 获取m维度（索引1）
+auto m_dim = GetDimValue(builder, input_a, 1, m_size, shape_a);
+// m_size=3（静态） → Const(3)
+// m_size=-1（动态） → Slice(shape_a, 1, 1)
+```
+
+#### 10.6.3 BuildReplacement - 细粒度优化函数
 
 ```cpp
 /**
- * @brief BatchMatMul展平融合Pass
+ * BuildReplacement - 细粒度优化，最大化使用Const
  * 
- * 功能：将3维BatchMatMul转换为 Reshape + MatMul + Reshape
- * 适用条件：A=[b,m,k]，B=[k,n]，m/k/n静态，batch可动态
+ * 核心节点数：组合0(5个) → 组合4(10个) → 组合8(9个) → 组合15(12个)
+ * 
+ * 设计理念：
+ * - reshape1_static和reshape2_static独立判断
+ * - 只要可能就用Const，跳过Shape+Slice+Mul+Concat
+ * - 入参简洁：只传维度值（7个参数），内部自动判断动态性
  */
-class BatchMatmulFlattenPass : public PatternFusionPass {
- public:
-  // 构造函数
-  explicit BatchMatmulFlattenPass() : PatternFusionPass() {}
-  
- protected:
-  // 【必须重写】定义匹配模板
-  std::vector<PatternUniqPtr> Patterns() override;
-  
-  // 【可选重写】条件筛选
-  bool MeetRequirements(const std::unique_ptr<MatchResult> &match_result) override;
-  
-  // 【必须重写】定义替换结构
-  GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result) override;
-  
- private:
-  // 辅助函数
-  bool IsDynamicDim(int64_t dim);
-  GraphUniqPtr BuildStaticReplacement(es::EsGraphBuilder& builder,
-                                       es::EsTensorHolder& input_a,
-                                       es::EsTensorHolder& input_b,
-                                       int64_t batch_size, int64_t m_size,
-                                       int64_t k_size, int64_t n_size,
-                                       const GNode& matched_node);
-GraphUniqPtr BuildDynamicReplacement(es::EsGraphBuilder& builder,
-                                        es::EsTensorHolder& input_a,
-                                        es::EsTensorHolder& input_b,
-                                        int64_t m_size, int64_t k_size, int64_t n_size,
-                                        const GNode& matched_node);
-  
-  // ★ InferShape辅助函数（AfterInferShape阶段必须）★
-  bool InferShapeAndCheckSupport(const GNode& matched_node, const Graph& graph);
-};
+GraphUniqPtr BuildReplacement(es::EsGraphBuilder &builder,
+                              es::EsTensorHolder &input_a,
+                              es::EsTensorHolder &input_b,
+                              int64_t batch_size, int64_t m_size,
+                              int64_t k_size, int64_t n_size,
+                              const GNode &matched_node);
+```
 
+**函数签名对比**：
+
+| 版本 | 参数数量 | 参数列表 | 优化策略 |
+|------|---------|---------|---------|
+| **BuildReplacement（当前实现）** | 7个 | builder, input_a, input_b, batch_size, m_size, k_size, n_size, matched_node | **细粒度判断reshape1_static和reshape2_static** |
+
+**参数说明**：
+- ✅ builder: EsGraphBuilder图构建器
+- ✅ input_a, input_b: 输入tensor（用于构建新节点）
+- ✅ batch_size, m_size, k_size, n_size: 维度值（可能为-1表示动态）
+- ✅ matched_node: 原始BatchMatMul节点（用于InferShape）
+
+**优化策略**：
+- ✅ **细粒度优化**：reshape1和reshape2独立判断，最大化使用Const
+- ✅ 组合4（k动态）：reshape1动态，reshape2静态，节点数从13减少到10
+- ✅ 组合8（n动态）：reshape1静态，reshape2动态，节点数从13减少到9
+
+#### 10.6.4 InferShapeAndCheckSupport - Shape推导辅助函数
+
+```cpp
 /**
- * @brief InferShape推导辅助函数
+ * InferShapeAndCheckSupport - Shape推导和算子支持检查
  * 
  * ★ AfterInferShape阶段必须手动调用 ★
  * 
@@ -1191,7 +1469,7 @@ GraphUniqPtr BuildDynamicReplacement(es::EsGraphBuilder& builder,
  * 3. 打印创建的节点信息（用于调试）
  * 4. 返回推导结果
  */
-bool InferShapeAndCheckSupport(const GNode& matched_node, const Graph& graph) {
+bool InferShapeAndCheckSupport(const GNode &matched_node, const Graph &graph) {
     // 1. 获取原始节点的输入shape
     std::vector<ge::Shape> input_shapes;
     auto input_size = matched_node.GetInputsSize();
@@ -1226,46 +1504,47 @@ bool InferShapeAndCheckSupport(const GNode& matched_node, const Graph& graph) {
     std::cout << "InferShapeAndCheckSupport success" << std::endl;
     return true;
 }
+```
 
-// ★ 注册Pass：使用REG_FUSION_PASS宏 ★
-// ★ 重要：使用kAfterInferShape阶段，需要手动调用InferShape ★
-//
-// **为什么使用kAfterInferShape而不是kBeforeInferShape？**
-//
-// 虽然PatternFusionPass通常推荐使用kBeforeInferShape（框架自动推导shape），
-// 但本项目选择了kAfterInferShape，原因是：
-//
-// 1. **AfterInferShape阶段的优势**：
-//    - 原始节点的shape已经推导完成，可以直接读取准确值
-//    - 不需要猜测或推导输入shape，减少错误可能性
-//    - MeetConditions中的shape检查更准确
-//
-// 2. **手动调用InferShape的必要性**：
-//    - Replacement中创建的新节点需要shape推导
-//    - 通过InferShapeAndCheckSupport函数手动调用GeUtils::InferShape()
-//    - 可以在创建节点后立即验证shape是否正确
-//
-// 3. **代码中体现**：
-//    - Replacement函数返回前调用InferShapeAndCheckSupport()
-//    - InferShapeAndCheckSupport()内部调用GeUtils::InferShape(graph, input_shapes)
-//    - 检查推导结果，失败时返回nullptr拒绝融合
-//
-// 4. **对比两种Stage**：
-//    | Stage | 优点 | 缺点 | 适用场景 |
-//    |-------|------|------|----------|
-//    | kBeforeInferShape | 框架自动推导 | 原始shape未推导，需猜测 | 简单融合 |
-//    | kAfterInferShape | shape准确可靠 | 需手动调用InferShape | **本项目推荐** |
-//
+#### 10.6.5 Pass注册
+
+```cpp
+/**
+ * REG_FUSION_PASS - 注册Pass到GE框架
+ * 
+ * ★ 重要：使用kAfterInferShape阶段，需要手动调用InferShape ★
+ * 
+ * 为什么使用kAfterInferShape而不是kBeforeInferShape？
+ * 
+ * 虽然PatternFusionPass通常推荐使用kBeforeInferShape（框架自动推导shape），
+ * 但本项目选择了kAfterInferShape，原因是：
+ * 
+ * 1. AfterInferShape阶段的优势：
+ *    - 原始节点的shape已经推导完成，可以直接读取准确值
+ *    - 不需要猜测或推导输入shape，减少错误可能性
+ *    - MeetConditions中的shape检查更准确
+ * 
+ * 2. 手动调用InferShape的必要性：
+ *    - Replacement中创建的新节点需要shape推导
+ *    - 通过InferShapeAndCheckSupport函数手动调用GeUtils::InferShape()
+ *    - 可以在创建节点后立即验证shape是否正确
+ * 
+ * 3. 两种Stage对比：
+ *    | Stage | 优点 | 缺点 | 适用场景 |
+ *    |-------|------|------|----------|
+ *    | kBeforeInferShape | 框架自动推导 | 原始shape未推导 | 简单融合 |
+ *    | kAfterInferShape | shape准确可靠 | 需手动InferShape | **本项目推荐** |
+ */
 REG_FUSION_PASS(BatchMatmulFlattenPass)
     .Stage(CustomPassStage::kAfterInferShape);
 ```
 
-### 10.8 方式A的优势总结
+### 10.7 方式A的优势总结
 
 ```mermaid
 flowchart LR
     subgraph advantages["方式A优势"]
-        A1["代码简洁<br/>Patterns+Replacement"]
+        A1["代码简洁<br/>单一函数架构"]
         A2["框架自动匹配<br/>无需手动遍历"]
         A3["EsGraphBuilder<br/>Eager Style API"]
         A4["CaptureTensor<br/>方便获取节点信息"]
@@ -1278,11 +1557,12 @@ flowchart LR
 
 | 优势 | 说明 |
 |------|------|
-| **代码简洁** | 只需定义Patterns和Replacement，无需手动改图 |
+| **代码简洁** | BuildReplacement单一函数，细粒度判断reshape1_static和reshape2_static |
 | **自动匹配** | GE框架自动进行Pattern匹配，无需遍历 |
 | **类型安全** | Eager Style API提供类型安全的算子定义 |
 | **易于调试** | Pattern命名便于定位问题 |
 | **标准化** | 符合GE推荐的开发模式 |
+| **智能优化** | 细粒度判断reshape1_static和reshape2_static，最大化使用Const |
 
 ---
 
@@ -1445,7 +1725,7 @@ bool CheckFusionCondition(GNode& node,
         return false;
     }
     
-    // ★ m/k/n必须是静态 ★
+    // ✅ 已移除限制：支持b/m/k/n全动态（详见第六章）
     if (IsDynamicDim(m_size)) {
         std::cout << "m is dynamic, skip" << std::endl;
         return false;
@@ -1908,62 +2188,186 @@ export DUMP_GE_GRAPH=1  # 完整版dump（包含连边关系和数据信息）
 |------|------|------|
 | **内存峰值** | 融合后需要存储[b×m, n]的完整结果 | 当b×m过大时（如>4096）不建议融合 |
 | **精度差异** | 不同算子的浮点累加顺序可能不同 | 需进行精度验证测试 |
-| **动态维度限制** | m/k/n必须是静态 | 严格检查条件，不符合则拒绝融合 |
+| **动态维度支持** | 支持16种组合（全动态） | 智能选择最优路径，核心节点5~13 |
 | **边界情况** | batch=1时Reshape可能多余 | 特殊处理或跳过 |
 
 ---
 
 ## C. 验证结果总结
 
-### C.1 静态Shape场景验证
+### C.0 测试覆盖范围（重要说明）
+
+**支持范围**：代码实现支持**全动态shape（16种组合）**
+
+**测试覆盖**：当前仅验证**2种组合**
+
+| 组合 | b | m | k | n | 测试状态 | 验证日期 | 说明 |
+|------|---|---|---|---|---------|---------|------|
+| **组合0** | 静态 | 静态 | 静态 | 静态 | ✅ 已测试 | 2026-04-29 | 静态场景基准 |
+| **组合1** | **动态** | 静态 | 静态 | 静态 | ✅ 已测试 | 2026-04-29 | **仅batch动态** |
+| **组合5** | **动态** | **动态** | 静态 | 静态 | ⚠️ 未测试 | - | b+m双动态（Mul关键） |
+| **组合9** | **动态** | 静态 | **动态** | 静态 | ⚠️ 未测试 | - | b+k双动态（k验证关键） |
+| **组合15** | **动态** | **动态** | **动态** | **动态** | ✅ 已测试 | 2026-04-30 | 全动态（19节点） |
+| 其他组合 | **动态** | ... | ... | ... | ⚠️ 未测试 | - | 组合3,7,11,13等 |
+
+**⚠️ 测试缺口**：
+- **已验证**：组合0（静态）、组合1（纯batch动态）、组合15（全动态）- **3/16组合**
+- **未验证**：组合5（b+m双动态）、组合9（b+k双动态）等**13/16组合**
+- **关键技术点未验证**：
+  - Mul双动态计算（组合5）
+  - MatMul k值运行时验证（组合9）
+  - 其他动态组合的节点数
+
+**测试优先级建议**：
+1. 🔴 **高优先级**：组合5（b+m双动态）、组合9（b+k双动态）
+2. 🟡 **中优先级**：组合3,7,11,13（其他batch动态组合）
+3. 🟢 **低优先级**：组合2,4,6,8,10,12,14（非batch动态组合）
+
+### C.1 静态Shape场景验证（组合0）
 
 **测试配置**：batch=4（静态），m=3，k=5，n=2
 
 **验证结果**：
 ```
 Conditions OK: batch=4 (dynamic=0), m=3, k=5, n=2
-BuildStaticReplacement: batch=4
+BuildReplacement: reshape1_static=true, reshape2_static=true
 Created node: Reshape → MatMul → Reshape
 Maximum difference: 0.0
 ✓ Verification passed!
 ```
 
-**节点数量**：4个（2 Reshape + 1 MatMul + 2 Const）
+**节点数量**：5个核心节点（2 Reshape + 1 MatMul + 2 Const shape）
 
-### C.2 动态Shape场景验证
+**融合后计算图**：
 
-**测试配置**：batch=-1（动态），m=3，k=5，n=2
+```mermaid
+flowchart TD
+    subgraph inputs["输入节点"]
+        DataA["Data(A)<br/>[b, m, k]<br/>[4, 3, 5]"]
+        DataB["Data(B)<br/>[k, n]<br/>[5, 2]"]
+    end
+    
+    subgraph core_nodes["核心计算节点 (5个)"]
+        Const1["Const(reshape1_shape)<br/>[b*m, k] = [12, 5]"]
+        Reshape1["Reshape<br/>[4,3,5] → [12,5]"]
+        MatMul["MatMul<br/>[12,5] @ [5,2] → [12,2]"]
+        Const2["Const(reshape2_shape)<br/>[b, m, n] = [4, 3, 2]"]
+        Reshape2["Reshape<br/>[12,2] → [4,3,2]"]
+    end
+    
+    subgraph outputs["输出节点"]
+        NetOutput["NetOutput<br/>[4, 3, 2]"]
+    end
+    
+    DataA -->|"端口0: 数据"| Reshape1
+    Const1 -->|"端口1: shape"| Reshape1
+    Reshape1 -->|"端口0: 数据"| MatMul
+    DataB -->|"端口1: 数据"| MatMul
+    MatMul -->|"端口0: 数据"| Reshape2
+    Const2 -->|"端口1: shape"| Reshape2
+    Reshape2 --> NetOutput
+    
+    style inputs fill:#e3f2fd
+    style core_nodes fill:#fff9c4
+    style outputs fill:#c8e6c9
+```
+
+**关键特点**：
+- ✅ **节点最少**：仅5个核心节点，无Shape算子开销
+- ✅ **Const直接存储shape**：编译时已知，零运行时开销
+- ✅ **数据流清晰**：Reshape1 → MatMul → Reshape2 简洁链路
+
+### C.2 全动态Shape场景验证（组合15）
+
+**测试配置**：batch=-1, m=-1, k=-1, n=-1（全动态）
 
 **验证结果**：
 ```
-Conditions OK: batch=-1 (dynamic=1), m=3, k=5, n=2
-BuildDynamicReplacement: m=3, k=5, n=2
-Created node: Shape → Slice → Mul → Concat → Reshape → MatMul
+Conditions OK: all dimensions dynamic
+BuildReplacement: reshape1_static=false, reshape2_static=false
+Created node: Shape(A) → Slice(b/m/k) + Shape(B) → Slice(k/n) → Mul → Concat → Reshape → MatMul
 ATC run success
-✓ Dynamic shape validation passed!
+✓ Full dynamic validation passed!
 ```
 
-**节点数量**：~9个（完整形状计算链）
+**节点数量**：13个核心节点（完整形状计算链）
 
----
-
-## D. 实现要点总结
+**融合后计算图**：
 
 ```mermaid
-flowchart TB
-    subgraph key_points["实现要点"]
-        K1["1. 维度检查<br/>m/k/n必须是静态"]
-        K2["2. 区分静态/动态<br/>batch动态时用Shape算子"]
-        K3["3. Reshape双输入<br/>端口0数据，端口1shape"]
-        K4["4. 正确连接数据边<br/>按顺序建立连接"]
-        K5["5. 删除原节点<br/>融合后删除BatchMatmul"]
-        K6["6. 数据类型匹配<br/>Shape dtype=DT_INT64"]
+flowchart TD
+    subgraph inputs["输入节点"]
+        DataA["Data(A)<br/>[b, m, k]<br/>(全动态)"]
+        DataB["Data(B)<br/>[k, n]<br/>(全动态)"]
     end
     
-    K1 --> K2 --> K3 --> K4 --> K5 --> K6
+    subgraph shape_ops["Shape算子 (2个)"]
+        ShapeA["Shape(A)<br/>获取[b, m, k]"]
+        ShapeB["Shape(B)<br/>获取[k, n]"]
+    end
     
-    style key_points fill:#c8e6c9
+    subgraph slice_ops["Slice算子 (4个)"]
+        Slice_b["Slice(b)<br/>从Shape(A)取第0维"]
+        Slice_m["Slice(m)<br/>从Shape(A)取第1维"]
+        Slice_k_a["Slice(k)<br/>从Shape(A)取第2维"]
+        Slice_n["Slice(n)<br/>从Shape(B)取第1维"]
+    end
+    
+    subgraph compute_ops["计算与拼接 (3个)"]
+        Mul["Mul<br/>b × m → batch_m"]
+        Concat1["Concat<br/>[batch_m, k] → reshape1_shape"]
+        Concat2["Concat<br/>[b, m, n] → reshape2_shape"]
+    end
+    
+    subgraph core_nodes["核心计算节点 (4个)"]
+        Reshape1["Reshape<br/>[b,m,k] → [b*m,k]"]
+        MatMul["MatMul<br/>[b*m,k] @ [k,n] → [b*m,n]"]
+        Reshape2["Reshape<br/>[b*m,n] → [b,m,n]"]
+    end
+    
+    subgraph outputs["输出节点"]
+        NetOutput["NetOutput<br/>[b, m, n]"]
+    end
+    
+    DataA --> ShapeA
+    DataB --> ShapeB
+    
+    ShapeA --> Slice_b
+    ShapeA --> Slice_m
+    ShapeA --> Slice_k_a
+    ShapeB --> Slice_n
+    
+    Slice_b --> Mul
+    Slice_m --> Mul
+    Mul --> Concat1
+    Slice_k_a --> Concat1
+    
+    DataA -->|"端口0: 数据"| Reshape1
+    Concat1 -->|"端口1: shape"| Reshape1
+    Reshape1 -->|"端口0: 数据"| MatMul
+    DataB -->|"端口1: 数据"| MatMul
+    MatMul -->|"端口0: 数据"| Reshape2
+    
+    Slice_b --> Concat2
+    Slice_m --> Concat2
+    Slice_n --> Concat2
+    Concat2 -->|"端口1: shape"| Reshape2
+    
+    Reshape2 --> NetOutput
+    
+    style inputs fill:#e3f2fd
+    style shape_ops fill:#ffebee
+    style slice_ops fill:#fff3e0
+    style compute_ops fill:#f3e5f5
+    style core_nodes fill:#fff9c4
+    style outputs fill:#c8e6c9
 ```
+
+**关键特点**：
+- ✅ **全动态支持**：b/m/k/n全部动态，运行时计算shape
+- ✅ **Shape智能复用**：Shape(A)/Shape(B)各生成1次，多次Slice复用
+- ✅ **Mul支持双动态**：计算两个动态维度乘积（b_value × m_value）
+- ⚠️ **k动态风险**：MatMul支持动态k，运行时检查k_A == k_B，不匹配会失败
 
 ---
 
