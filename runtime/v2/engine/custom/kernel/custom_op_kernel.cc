@@ -9,6 +9,8 @@
  */
 
 #include "custom_op_kernel.h"
+#include <memory>
+#include <type_traits>
 #include "register/kernel_registry.h"
 #include "common/checker.h"
 #include "graph/custom_op_factory.h"
@@ -16,17 +18,27 @@
 #include "kernel/memory/multi_stream_mem_block.h"
 #include "graph/def_types.h"
 #include "graph/utils/type_utils.h"
+#include "runtime/mem.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "runtime/kernel.h"
 
 namespace gert {
 namespace kernel {
 namespace {
+constexpr size_t kMaxDimNum = 8U;
+constexpr size_t kShapeBufferNum = kMaxDimNum + 1U;
+constexpr uint32_t kDataTypeFlagBit = 31U;
 enum class CustomOpInput {
   kAllocator = 0,
   kStream,
   kFunc,
+  kShapeBuffer,
   kEnd
+};
+
+enum class ShapeBufferDtype {
+  kUint32 = 0,
+  kUint64 = 1,
 };
 
 std::string PrintNodeType(const KernelContext *context) {
@@ -59,6 +71,95 @@ void PrintTensor(std::stringstream &ss, const gert::Tensor *tensor) {
   ss << "shape: ";
   ShapeToStringStream(ss, tensor->GetStorageShape());
   ss << ", addr: " << ge::PtrToValue(tensor->GetAddr());
+}
+
+ShapeBufferDtype GetShapeBufferDtype(const uint32_t value) {
+  return ((value & (1U << kDataTypeFlagBit)) != 0U) ? ShapeBufferDtype::kUint64 : ShapeBufferDtype::kUint32;
+}
+
+uint64_t ClearDtypeFlag(uint64_t value) {
+  return value & (~(1ULL << kDataTypeFlagBit));
+}
+
+ge::graphStatus CreateStorageShapeOutputs(const ge::FastNode *, KernelContext *context) {
+  for (size_t i = 0U; i < context->GetOutputNum(); ++i) {
+    auto chain = context->GetOutput(i);
+    GE_ASSERT_NOTNULL(chain);
+    chain->SetWithDefaultDeleter(new (std::nothrow) StorageShape);
+  }
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus CopyShapeBufferToHost(const GertTensorData &shape_buffer, size_t output_num,
+                                      std::unique_ptr<uint8_t[]> &host_shape_buffer) {
+  const size_t shape_buffer_size = output_num * sizeof(uint64_t) * kShapeBufferNum;
+  GE_ASSERT_TRUE(shape_buffer.GetSize() >= shape_buffer_size,
+      "Shape buffer size[%zu] is smaller than expected size[%zu].", shape_buffer.GetSize(), shape_buffer_size);
+  host_shape_buffer.reset(new (std::nothrow) uint8_t[shape_buffer_size]);
+  GE_ASSERT_NOTNULL(host_shape_buffer);
+  // Device kernel writes actual output shapes into shape_buffer. Read only this compact metadata back to host.
+  const auto ret = rtMemcpy(host_shape_buffer.get(), static_cast<uint64_t>(shape_buffer_size), shape_buffer.GetAddr(),
+                            static_cast<uint64_t>(shape_buffer_size), RT_MEMCPY_DEVICE_TO_HOST);
+  GE_ASSERT_RT_OK(ret);
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus CheckAndUpdateOutputTensorShape(size_t index, const StorageShape &actual_shape, Tensor *output_tensor) {
+  GE_ASSERT_NOTNULL(output_tensor);
+  const auto actual_size = ge::GetSizeInBytes(actual_shape.GetStorageShape().GetShapeSize(), output_tensor->GetDataType());
+  if (actual_size < 0) {
+    GELOGE(ge::GRAPH_FAILED, "Failed to calc custom op output[%zu] tensor size.", index);
+    return ge::GRAPH_FAILED;
+  }
+  if (static_cast<size_t>(actual_size) > output_tensor->GetTensorData().GetSize()) {
+    GELOGE(ge::GRAPH_FAILED,
+           "Custom op output[%zu] actual size[%ld] exceeds max output tensor size[%zu].", index, actual_size,
+           output_tensor->GetTensorData().GetSize());
+    return ge::GRAPH_FAILED;
+  }
+  // The tensor data buffer was allocated by max shape. Only its logical shape and valid size are narrowed here.
+  output_tensor->MutableStorageShape() = actual_shape.GetStorageShape();
+  output_tensor->MutableOriginShape() = actual_shape.GetOriginShape();
+  output_tensor->MutableTensorData().SetSize(static_cast<size_t>(actual_size));
+  return ge::GRAPH_SUCCESS;
+}
+
+template<typename T>
+ge::graphStatus UpdateOutputShapeByBuffer(KernelContext *context, const uint8_t *host_shape_buffer) {
+  const auto output_num = context->GetOutputNum();
+  for (size_t i = 0U; i < output_num; ++i) {
+    // host 侧 buffer 与 device 侧协议保持一致：每个输出对应 1 个固定宽度的
+    // 9 * sizeof(uint64_t) 的 segment。对于 uint32 场景，只改变 segment 内部元素的解释方式，
+    // 不改变 segment 到 segment 之间的步长。
+    const auto *output_shape_record =
+        reinterpret_cast<const T *>(host_shape_buffer + i * kShapeBufferNum * sizeof(uint64_t));
+    uint64_t dim_num = static_cast<uint64_t>(output_shape_record[0]);
+    if (std::is_same<T, uint64_t>::value) {
+      // uint64 shape buffer uses bit[31] of dim_num as the format flag; clear it before parsing dims.
+      dim_num = ClearDtypeFlag(dim_num);
+    }
+    if (dim_num > kMaxDimNum) {
+      GELOGE(ge::GRAPH_FAILED, "Custom op output[%zu] dim_num[%lu] is greater than max dim num[%zu].", i, dim_num,
+             kMaxDimNum);
+      return ge::GRAPH_FAILED;
+    }
+
+    auto output_shape = context->GetOutputPointer<StorageShape>(i);
+    GE_ASSERT_NOTNULL(output_shape);
+    Shape &origin_shape = output_shape->MutableOriginShape();
+    Shape &storage_shape = output_shape->MutableStorageShape();
+    origin_shape.SetDimNum(0);
+    storage_shape.SetDimNum(0);
+    for (size_t j = 1U; j <= dim_num; ++j) {
+      origin_shape.AppendDim(static_cast<int64_t>(output_shape_record[j]));
+      storage_shape.AppendDim(static_cast<int64_t>(output_shape_record[j]));
+    }
+
+    // Update shape of tensor in context from index 1 to end
+    auto output_tensor = context->MutableInputPointer<Tensor>(i + 1U);
+    GE_ASSERT_SUCCESS(CheckAndUpdateOutputTensorShape(i, *output_shape, output_tensor));
+  }
+  return ge::GRAPH_SUCCESS;
 }
 }
 
@@ -162,6 +263,27 @@ ge::graphStatus ExecuteCustomOpWithInferShapeFunc(KernelContext *context) {
   return ExecuteCustomOpImpl(context);
 }
 
+ge::graphStatus UpdateCustomOpOutputShapeFunc(KernelContext *context) {
+  // inputs[0] is the device shape buffer, inputs[1..M] are output tensors allocated by max shape.
+  auto shape_buffer = context->GetInputValue<GertTensorData *>(0U);
+  GE_ASSERT_NOTNULL(shape_buffer);
+  const auto output_num = context->GetOutputNum();
+  // inputs[0]       = shape_buffer
+  // inputs[1..M]    = output_tensor[0..M-1]
+  // outputs[0..M-1] = actual_shape[0..M-1]
+  // thus input num == 1 + output num
+  GE_ASSERT_TRUE(context->GetInputNum() == output_num + 1U);
+
+  std::unique_ptr<uint8_t[]> host_shape_buffer;
+  GE_ASSERT_SUCCESS(CopyShapeBufferToHost(*shape_buffer, output_num, host_shape_buffer));
+  // The first uint32 word carries the dtype flag. It is enough to decide how all output records are parsed.
+  const auto shape_buffer_check = reinterpret_cast<const uint32_t(*)[kShapeBufferNum]>(host_shape_buffer.get());
+  if (GetShapeBufferDtype(shape_buffer_check[0][0]) == ShapeBufferDtype::kUint64) {
+    return UpdateOutputShapeByBuffer<uint64_t>(context, host_shape_buffer.get());
+  }
+  return UpdateOutputShapeByBuffer<uint32_t>(context, host_shape_buffer.get());
+}
+
 ge::graphStatus FreeCustomOpWorkspacesFunc(KernelContext *context) {
   auto memory_vec =
       context->MutableInputPointer<std::vector<GertMemBlock *>>(0);
@@ -258,6 +380,7 @@ REGISTER_KERNEL(ExecuteCustomOp).OutputsCreator(CreateWorkspacesMemory)
 REGISTER_KERNEL(ExecuteCustomOpWithInferShape).OutputsCreator(CreateWorkspacesMemory)
     .RunFunc(ExecuteCustomOpWithInferShapeFunc).TracePrinter(CustomOpExecuteKernelTrace)
     .ProfilingInfoFiller(CustomOpProfilingDataFill);
+REGISTER_KERNEL(UpdateCustomOpOutputShape).OutputsCreator(CreateStorageShapeOutputs).RunFunc(UpdateCustomOpOutputShapeFunc);
 REGISTER_KERNEL(FreeCustomOpWorkspaces).RunFunc(FreeCustomOpWorkspacesFunc);
 }
 }

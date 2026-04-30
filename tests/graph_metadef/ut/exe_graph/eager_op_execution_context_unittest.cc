@@ -48,6 +48,7 @@ class EagerOpExecutionContextUT : public testing::Test {
     std::vector<gert::Tensor> input_tensors;
     std::vector<gert::Tensor> output_tensors;
     std::shared_ptr<std::vector<gert::GertMemBlock *>> workspace_mems;
+    gert::GertTensorData shape_buffer;
     int32_t stream_int;
     FakeKernelContextHolder context_holder;
     void Finalize() {
@@ -101,6 +102,7 @@ class EagerOpExecutionContextUT : public testing::Test {
                                           .OutputMem(in_2_out_2_case_.workspace_mems)
                                           .Allocator(&in_2_out_2_case_.gert_allocator)
                                           .Stream(static_cast<void *>(&in_2_out_2_case_.stream_int))
+                                          .ShapeBuffer(&in_2_out_2_case_.shape_buffer)
                                           .Build();
   }
   void BuildDynamicInputCase() {
@@ -143,6 +145,7 @@ class EagerOpExecutionContextUT : public testing::Test {
                                           .OutputMem(dynamic_input_case_.workspace_mems)
                                           .Allocator(&dynamic_input_case_.gert_allocator)
                                           .Stream(static_cast<void *>(&dynamic_input_case_.stream_int))
+                                          .ShapeBuffer(&dynamic_input_case_.shape_buffer)
                                           .Build();
   }
 };
@@ -263,6 +266,21 @@ TEST_F(EagerOpExecutionContextUT, MallocFreeWorkSpaceOk) {
   EXPECT_EQ(memory_vec->size(), 2UL);
 }
 
+/**
+ * 验证 EagerOpExecutionContext 能按固定 record 偏移返回每个输出的 shape 写回地址。
+ * 校验 output index 超过 shape buffer 容量时返回 nullptr。
+ */
+TEST_F(EagerOpExecutionContextUT, GetOutputShapeWriteBuffer) {
+  auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
+  ASSERT_NE(context, nullptr);
+  uint64_t shape_buffer_data[18] = {};
+  in_2_out_2_case_.shape_buffer = GertTensorData(shape_buffer_data, sizeof(shape_buffer_data), kOnDeviceHbm, -1);
+
+  EXPECT_EQ(context->GetOutputShapeWriteBuffer(0), &shape_buffer_data[0]);
+  EXPECT_EQ(context->GetOutputShapeWriteBuffer(1), &shape_buffer_data[9]);
+  EXPECT_EQ(context->GetOutputShapeWriteBuffer(2), nullptr);
+}
+
 TEST_F(EagerOpExecutionContextUT, MakeOutputRefInput) {
   auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
   ASSERT_NE(context, nullptr);
@@ -282,5 +300,3 @@ TEST_F(EagerOpExecutionContextUT, MakeOutputRefInputError) {
 
 
 }
-
-

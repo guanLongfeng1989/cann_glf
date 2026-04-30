@@ -458,13 +458,14 @@ class EagerOpExecutionContextFaker {
   EagerOpExecutionContextFaker &Stream(void *stream);
   EagerOpExecutionContextFaker &OpDesc(ge::OpDesc *op);
   EagerOpExecutionContextFaker &ExecuteFunc(void *execute_func);
+  EagerOpExecutionContextFaker &ShapeBuffer(gert::GertTensorData *shape_buffer);
   FakeKernelContextHolder Build();
 
  private:
   void UpdateInputs();
   void UpdateOutputs();
  private:
-  enum InputsAppend {kAllocator, kStream, kOpDesc, kExecuteFunc, kEnd};
+  enum InputsAppend {kAllocator, kStream, kExecuteFunc, kShapeBuffer, kEnd};
 
   KernelRunContextFaker base_faker_;
   std::vector<gert::Tensor *> input_tensor_;
@@ -474,6 +475,7 @@ class EagerOpExecutionContextFaker {
   ge::OpDesc *op_desc_ = nullptr;
   void *stream_ = nullptr;
   void *execute_func_ = nullptr;
+  gert::GertTensorData *shape_buffer_ = nullptr;
 };
 }  // namespace gert
 #endif  //AIR_CXX_TESTS_UT_GE_RUNTIME_V2_FAKER_KERNEL_RUN_CONTEXT_FACKER_H_

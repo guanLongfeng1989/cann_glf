@@ -77,6 +77,27 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
   Tensor *MallocOutputTensor(size_t index, const StorageShape &shape, const StorageFormat &format, ge::DataType dtype);
 
   /**
+   * 三类算子用, 基于最大shape为某个输出tensor预分配device内存，同时初始化输出tensor的基本信息。
+   * 该接口语义上表示shape是输出内存申请的上界，框架知道实际shape待后续更新，
+   * 不会将当前shape作为最终输出shape使用。
+   * @param index 输出索引
+   * @param shape 输出tensor的最大shape
+   * @param format 输出tensor的format
+   * @param dtype 输出tensor的data type
+   * @return Tensor指针，异常时返回空指针
+   * 生命周期: 该输出tensor的内存由context构造方管理。接口调用者不需要主动释放
+   */
+  Tensor *MallocOutputTensorByMaxShape(size_t index, const StorageShape &shape, const StorageFormat &format,
+                                       ge::DataType dtype);
+
+  /**
+   * 三类算子用, 获取三类算子输出shape写回buffer。
+   * @param index 输出索引
+   * @return shape buffer中该输出对应的写入地址，异常时返回空指针
+   */
+  void *GetOutputShapeWriteBuffer(size_t index) const;
+
+  /**
    * 指定某输出的内存地址引用自某个输入
    * @param output_index 输出索引
    * @param input_index 输入索引
@@ -105,6 +126,8 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,
     kStream,
+    kCustomOpFunc,
+    kShapeBuffer
   };
 
   enum class AdditionalOutputIndex : uint32_t {

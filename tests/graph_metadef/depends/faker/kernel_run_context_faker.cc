@@ -555,6 +555,11 @@ EagerOpExecutionContextFaker &EagerOpExecutionContextFaker::ExecuteFunc(void *ex
   return *this;
 }
 
+EagerOpExecutionContextFaker &EagerOpExecutionContextFaker::ShapeBuffer(gert::GertTensorData *shape_buffer) {
+  shape_buffer_ = shape_buffer;
+  return *this;
+}
+
 void EagerOpExecutionContextFaker::UpdateInputs() {
   std::vector<void *> inputs;
   for (const auto input_tensor : input_tensor_) {
@@ -562,8 +567,8 @@ void EagerOpExecutionContextFaker::UpdateInputs() {
   }
   inputs.push_back(allocator_);
   inputs.push_back(stream_);
-  inputs.push_back(op_desc_);
   inputs.push_back(execute_func_);
+  inputs.push_back(shape_buffer_);
   base_faker_.Inputs(std::move(inputs));
 }
 
