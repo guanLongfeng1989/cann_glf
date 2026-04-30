@@ -464,7 +464,7 @@ class EagerOpExecutionContextFaker {
   void UpdateInputs();
   void UpdateOutputs();
  private:
-  enum InputsAppend {kAllocator, kStream, kOpDesc, kExecuteFunc, kEnd};
+  enum InputsAppend {kAllocator, kStream, kExecuteFunc, kEnd};
 
   KernelRunContextFaker base_faker_;
   std::vector<gert::Tensor *> input_tensor_;

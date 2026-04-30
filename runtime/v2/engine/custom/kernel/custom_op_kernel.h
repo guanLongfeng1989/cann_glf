@@ -18,6 +18,8 @@ namespace gert {
 namespace kernel {
 ge::graphStatus FindCustomOpFunc(KernelContext *context);
 ge::graphStatus ExecuteCustomOpFunc(KernelContext *context);
+ge::graphStatus ExecuteCustomOpWithInferShapeFunc(KernelContext *context);
+ge::graphStatus UpdateCustomOpOutputShapeFunc(KernelContext *context);
 ge::graphStatus FreeCustomOpWorkspacesFunc(KernelContext *context);
 }
 }
