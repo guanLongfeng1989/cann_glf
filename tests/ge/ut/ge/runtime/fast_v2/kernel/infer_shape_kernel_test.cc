@@ -272,10 +272,19 @@ TEST_F(InferShapeKernelTest, test_set_output_shape_success_001) {
 }
 
 TEST_F(InferShapeKernelTest, test_set_output_shape_success_002) {
-  uint32_t shape_data[36] = {
-      4, 5,  6,  7,  8,  1,  1, 1, 1,
-      5, 11, 12, 13, 14, 15, 1, 1, 1
-  };
+  uint64_t shape_data[18] = {};
+  auto *shape_data_u32 = reinterpret_cast<uint32_t *>(shape_data);
+  shape_data_u32[0] = 4U;
+  shape_data_u32[1] = 5U;
+  shape_data_u32[2] = 6U;
+  shape_data_u32[3] = 7U;
+  shape_data_u32[4] = 8U;
+  shape_data_u32[18] = 5U;
+  shape_data_u32[19] = 11U;
+  shape_data_u32[20] = 12U;
+  shape_data_u32[21] = 13U;
+  shape_data_u32[22] = 14U;
+  shape_data_u32[23] = 15U;
   size_t shapebuffer_addr_size = 2 * sizeof(uint64_t) * 9;
   auto shape_tensor_data = std::make_unique<GertTensorData>(shape_data, shapebuffer_addr_size, kTensorPlacementEnd, -1);
   auto run_context = KernelRunContextFaker().KernelIONum(1, 2).NodeIoNum(1, 2).Build();
@@ -330,8 +339,19 @@ TEST_F(InferShapeKernelTest, test_set_output_shape_fail_001) {
 }
 
 TEST_F(InferShapeKernelTest, test_set_output_shape_fail_002) {
-  uint32_t shape_data[36] = {50, 5,  6,  7,  8,  1,  1, 1, 1,
-                             50, 11, 12, 13, 14, 15, 1, 1, 1};
+  uint64_t shape_data[18] = {};
+  auto *shape_data_u32 = reinterpret_cast<uint32_t *>(shape_data);
+  shape_data_u32[0] = 50U;
+  shape_data_u32[1] = 5U;
+  shape_data_u32[2] = 6U;
+  shape_data_u32[3] = 7U;
+  shape_data_u32[4] = 8U;
+  shape_data_u32[18] = 50U;
+  shape_data_u32[19] = 11U;
+  shape_data_u32[20] = 12U;
+  shape_data_u32[21] = 13U;
+  shape_data_u32[22] = 14U;
+  shape_data_u32[23] = 15U;
   size_t shapebuffer_addr_size = 2 * sizeof(uint64_t) * 9;
   auto shape_tensor_data = std::make_unique<GertTensorData>(shape_data, shapebuffer_addr_size, kTensorPlacementEnd, -1);
   auto run_context = KernelRunContextFaker().KernelIONum(1, 2).NodeIoNum(1, 2).Build();

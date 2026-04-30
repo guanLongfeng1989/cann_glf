@@ -67,6 +67,10 @@ class CustomShapeInferAddImpl : public ShapeInferOp {
   graphStatus InferDataType(gert::InferDataTypeContext *ctx) override {
     return ctx->SetOutputDataType(0U, DT_INT64);
   }
+
+  bool IsOutputShapeDependOnCompute(size_t index) const override {
+    return index == 0U;
+  }
 };
 static const CustomOpCreatorRegister g_custom_shape_infer_add_register(
     "CustomShapeInferAdd", []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<CustomShapeInferAddImpl>(); });
@@ -1503,6 +1507,9 @@ TEST_F(ShapeInferenceUT, CustomOpInferShapeOnCompile_Success) {
   ASSERT_EQ(status, GRAPH_SUCCESS);
   EXPECT_EQ(op_desc->GetOutputDesc(0U).GetShape().GetDims(), std::vector<int64_t>({2, 3, 16}));
   EXPECT_EQ(op_desc->GetOutputDesc(0U).GetOriginShape().GetDims(), std::vector<int64_t>({2, 3, 16}));
+  uint64_t unknown_shape_type = 0U;
+  ASSERT_TRUE(ge::AttrUtils::GetInt(op_desc, ge::ATTR_NAME_UNKNOWN_SHAPE_TYPE, unknown_shape_type));
+  EXPECT_EQ(unknown_shape_type, static_cast<uint64_t>(ge::DEPEND_SHAPE_RANGE));
 }
 
 TEST_F(ShapeInferenceUT, CustomOpInferDataTypeOnCompile_Success) {
