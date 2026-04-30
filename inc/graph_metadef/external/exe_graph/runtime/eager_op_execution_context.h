@@ -105,6 +105,7 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,
     kStream,
+    kCustomOpFunc
   };
 
   enum class AdditionalOutputIndex : uint32_t {
