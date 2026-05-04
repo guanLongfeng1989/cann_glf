@@ -20,6 +20,8 @@
 #include "minizip/zip.h"
 
 namespace ge {
+struct ModelBufferData;
+
 struct MemoryFile {
   uint8_t *buffer;          // Writable buffer.
   uint64_t length;          // Actual writable buffer content length.
@@ -44,6 +46,7 @@ class ZipArchiveWriter {
    * @return true on success, false if any error occurs.
    */
   bool WriteBytes(const std::string &entry_name, const void *data, const size_t data_size, const bool compress = true);
+  bool SaveModelData(ModelBufferData &model, bool save_to_file);
   bool SaveModelDataToFile();
   bool IsMemFileOpened() const {
     return (zip_handle_ != nullptr) && (mem_file_.buffer != nullptr);
@@ -52,6 +55,7 @@ class ZipArchiveWriter {
  private:
   bool InitArchive();
   bool WriteEndOfFile();
+  bool SaveModelDataToBuffer(ModelBufferData &model);
 
  private:
   std::string archive_path_;

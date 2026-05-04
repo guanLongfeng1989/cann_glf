@@ -20,6 +20,7 @@
 #include "common/debug/ge_log.h"
 #include "common/math/math_util.h"
 #include "common/scope_guard.h"
+#include "ge/ge_ir_build.h"
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "graph_metadef/graph/utils/math_util.h"
 #include "mmpa/mmpa_api.h"
@@ -376,9 +377,26 @@ bool ZipArchiveWriter::WriteEndOfFile() {
   return true;
 }
 
+bool ZipArchiveWriter::SaveModelData(ModelBufferData &model, const bool save_to_file) {
+  return save_to_file ? SaveModelDataToFile() : SaveModelDataToBuffer(model);
+}
+
 bool ZipArchiveWriter::SaveModelDataToFile() {
   GE_ASSERT_TRUE(WriteEndOfFile());
   GE_ASSERT_SUCCESS(SaveBinToFile(reinterpret_cast<const char *>(mem_file_.buffer), mem_file_.length, archive_path_));
+  return true;
+}
+
+bool ZipArchiveWriter::SaveModelDataToBuffer(ModelBufferData &model) {
+  GE_ASSERT_TRUE(WriteEndOfFile());
+  GE_ASSERT_NOTNULL(mem_file_.buffer);
+  GE_ASSERT_TRUE(mem_file_.length > 0U);
+  model.length = mem_file_.length;
+  model.data = std::shared_ptr<uint8_t>(mem_file_.buffer, [](uint8_t *ptr) { std::free(ptr); });
+  mem_file_.buffer = nullptr;
+  mem_file_.length = 0U;
+  mem_file_.capacity = 0U;
+  mem_file_.position = 0U;
   return true;
 }
 

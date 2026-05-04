@@ -367,6 +367,62 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
   EXPECT_EQ(consts.at("constant_1").at("size"), JsonFile::json(200704));
 }
 
+TEST_F(Om2PackageHelperUt, SaveToOmModel_SaveModeFalse_ReturnsModelBuffer) {
+  Om2PackageHelper om2_packager;
+  om2_packager.SetSaveMode(false);
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + "_buffer.om2"});
+  ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+  EXPECT_NE(mmAccess2(output_file.c_str(), M_F_OK), EOK);
+  ASSERT_NE(model_data.data, nullptr);
+  ASSERT_GT(model_data.length, 0U);
+
+  RAIIZipArchive archive(model_data.data.get(), model_data.length);
+  ASSERT_TRUE(archive.IsGood());
+  const auto file_names = archive.ListFiles();
+  const std::set<std::string> expect_files = {
+      "fake_test_buffer/data/model_0/runtime/g1_kernel_reg.cpp",
+      "fake_test_buffer/data/model_0/runtime/g1_resources.cpp",
+      "fake_test_buffer/data/model_0/runtime/g1_args_manager.cpp",
+      "fake_test_buffer/data/model_0/runtime/g1_load_and_run.cpp",
+      "fake_test_buffer/data/model_0/runtime/g1_interface.h",
+      "fake_test_buffer/data/model_0/runtime/Makefile",
+      "fake_test_buffer/data/model_0/runtime/libg1_om2.so",
+      "fake_test_buffer/data/constants/constant_0",
+      "fake_test_buffer/data/constants/model_0_constants_config.json",
+      "fake_test_buffer/data/kernels_npu_arch/add1_faked_kernel.o",
+      "fake_test_buffer/data/model_0/model_meta.json",
+      "fake_test_buffer/manifest.json",
+  };
+  EXPECT_EQ(file_names.size(), expect_files.size());
+  for (const auto &file_name : file_names) {
+    EXPECT_EQ(expect_files.count(file_name), 1);
+  }
+}
+
+TEST_F(Om2PackageHelperUt, SaveToOmModel_SaveModeTrue_WritesFile) {
+  Om2PackageHelper om2_packager;
+  om2_packager.SetSaveMode(true);
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + "_file.om2"});
+  ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+  ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
+  EXPECT_EQ(model_data.data, nullptr);
+
+  uint32_t model_buf_size = 0;
+  const auto model_buf = GetBinDataFromFile(output_file, model_buf_size);
+  RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
+  ASSERT_TRUE(archive.IsGood());
+  const auto file_names = archive.ListFiles();
+  EXPECT_NE(std::find(file_names.begin(), file_names.end(), "fake_test_file/manifest.json"), file_names.end());
+  EXPECT_NE(std::find(file_names.begin(), file_names.end(), "fake_test_file/data/model_0/model_meta.json"),
+            file_names.end());
+}
+
 TEST_F(Om2PackageHelperUt, SaveConstants_Ok_SkipEmptyFileName) {
   const std::string output_file = PathUtils::Join({test_work_dir, "fake_constants_only.om2"});
   auto zip_writer = std::make_shared<ZipArchiveWriter>(output_file);

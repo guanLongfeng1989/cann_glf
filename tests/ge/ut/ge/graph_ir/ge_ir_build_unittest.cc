@@ -1704,6 +1704,34 @@ TEST(UtestIrBuild, aclgrphSaveModelTest) {
   system("rm ./graph3.txt");
 }
 
+TEST(UtestIrBuild, aclgrphSaveModelOm2BufferTest) {
+  constexpr size_t kZipBufferLen = 8U;
+  auto buffer = std::unique_ptr<uint8_t[]>(new uint8_t[kZipBufferLen]{0x50, 0x4B, 0x03, 0x04, 0, 0, 0, 0});
+  ModelBufferData model;
+  model.length = kZipBufferLen;
+  model.data.reset(buffer.release(), std::default_delete<uint8_t[]>());
+
+  const std::string output_file = "./graph_om2_magic_test";
+  EXPECT_EQ(ge::aclgrphSaveModel(output_file, model), SUCCESS);
+  EXPECT_EQ(mmAccess2((output_file + ".om2").c_str(), M_F_OK), EN_OK);
+  EXPECT_NE(mmAccess2((output_file + ".om").c_str(), M_F_OK), EN_OK);
+  system("rm ./graph_om2_magic_test.om2");
+  system("rm ./graph_om2_magic_test.om");
+}
+
+TEST(UtestIrBuild, aclgrphBuildModelOfflineModeInvalidTest) {
+  Graph graph = BuildIrGraph1();
+  ModelBufferData model;
+  std::map<std::string, std::string> build_options = {{ge::ir_option::OFFLINE_MODE, "8"}};
+  EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), GRAPH_PARAM_INVALID);
+
+  build_options[ge::ir_option::OFFLINE_MODE] = "";
+  EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), GRAPH_PARAM_INVALID);
+
+  build_options[ge::ir_option::OFFLINE_MODE] = "abc";
+  EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), GRAPH_PARAM_INVALID);
+}
+
 TEST(UtestIrCommon, CheckDynamicBatchSizeInputShapeValidTest) {
   map<string, vector<int64_t>> shape_map;
   shape_map.insert(std::pair<string, vector<int64_t>>("data", {}));

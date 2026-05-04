@@ -10,6 +10,9 @@
 
 #include "ge/ge_ir_build.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cstring>
 #include <vector>
 #include "graph/utils/graph_utils_ex.h"
 #include "common/helper/file_saver.h"
@@ -55,6 +58,7 @@
 #include "graph/fusion/pass/pass_plugin_loader.h"
 #include "base/err_msg.h"
 #include "base/err_mgr.h"
+#include "graph_metadef/graph/utils/file_utils.h"
 
 namespace ge {
 namespace {
@@ -72,6 +76,11 @@ const std::string kInputFormat = "input_format";
 const std::string kShapeGeneralized = "shape_generalized";
 const std::string kShapePrecise = "shape_precise";
 const std::string kOffline = "offline";
+const std::string kOfflineModeOption = "ge.offlineMode";
+constexpr int32_t kOfflineModeOm = 0;
+constexpr int32_t kOfflineModeOm2 = 7;
+constexpr size_t kZipMagicSize = 4U;
+const uint8_t kZipLocalFileHeaderMagic[kZipMagicSize] = {0x50U, 0x4BU, 0x03U, 0x04U};
 /**
  * @name  SetOpAttrFun
  * @brief set attribute for operators in the configuration file
@@ -116,6 +125,56 @@ Status CheckInputHintShape(const std::map<std::string, std::string> &global_opti
     GELOGE(GRAPH_PARAM_INVALID, "[Check][Param] %s", reason.c_str());
     return GRAPH_PARAM_INVALID;
   }
+  return GRAPH_SUCCESS;
+}
+
+graphStatus ParseOfflineMode(const std::map<std::string, std::string> &options, int32_t &offline_mode) {
+  offline_mode = kOfflineModeOm;
+  const auto iter = options.find(kOfflineModeOption);
+  if (iter == options.end()) {
+    return GRAPH_SUCCESS;
+  }
+  if (iter->second.empty()) {
+    GELOGE(GRAPH_PARAM_INVALID, "[Check][Param]Option[%s] cannot be empty.", kOfflineModeOption.c_str());
+    return GRAPH_PARAM_INVALID;
+  }
+  const bool is_digit = std::all_of(iter->second.begin(), iter->second.end(), [](const char ch) {
+    return std::isdigit(static_cast<unsigned char>(ch)) != 0;
+  });
+  if (!is_digit) {
+    GELOGE(GRAPH_PARAM_INVALID, "[Check][Param]Option[%s] value[%s] is invalid.",
+           kOfflineModeOption.c_str(), iter->second.c_str());
+    return GRAPH_PARAM_INVALID;
+  }
+  try {
+    offline_mode = std::stoi(iter->second);
+  } catch (const std::exception &) {
+    GELOGE(GRAPH_PARAM_INVALID, "[Check][Param]Option[%s] value[%s] is out of range.",
+           kOfflineModeOption.c_str(), iter->second.c_str());
+    return GRAPH_PARAM_INVALID;
+  }
+  if ((offline_mode != kOfflineModeOm) && (offline_mode != kOfflineModeOm2)) {
+    GELOGE(GRAPH_PARAM_INVALID, "[Check][Param]Option[%s] value[%s] is not supported.",
+           kOfflineModeOption.c_str(), iter->second.c_str());
+    return GRAPH_PARAM_INVALID;
+  }
+  return GRAPH_SUCCESS;
+}
+
+bool IsOm2BuildMode(const int32_t offline_mode) {
+  return offline_mode == kOfflineModeOm2;
+}
+
+bool IsOm2ModelData(const void *data, const size_t size) {
+  if ((data == nullptr) || (size < kZipMagicSize)) {
+    return false;
+  }
+  return std::memcmp(data, kZipLocalFileHeaderMagic, kZipMagicSize) == 0;
+}
+
+graphStatus aclgrphSaveOm2ModelImpl(const std::string &output_file, const ModelBufferData &model) {
+  const std::string output_file_name = output_file + ".om2";
+  GE_ASSERT_SUCCESS(SaveBinToFile(reinterpret_cast<const char *>(model.data.get()), model.length, output_file_name));
   return GRAPH_SUCCESS;
 }
 }  // namespace
@@ -954,6 +1013,12 @@ graphStatus Impl::BuildModel(const Graph &graph, const std::map<std::string, std
     return ret;
   }
   GE_ASSERT_SUCCESS(CheckInputHintShape(options));
+  int32_t offline_mode = kOfflineModeOm;
+  ret = ParseOfflineMode(options, offline_mode);
+  if (ret != GRAPH_SUCCESS) {
+    GELOGE(ret, "[Init][GeGenerator]Parse model offline mode failed!");
+    return ret;
+  }
   ge::PrintOptionMap(options, "BuildModel option");
   ret = Init(graph, options);
   if (ret != GRAPH_SUCCESS) {
@@ -977,10 +1042,15 @@ graphStatus Impl::BuildModel(const Graph &graph, const std::map<std::string, std
   }
 
   // 3. build IR model
-  ret = generator_.GenerateOnlineModel(graph, inputs, model);
+  ret = IsOm2BuildMode(offline_mode) ? generator_.GenerateOnlineOm2Model(graph, inputs, model)
+                                     : generator_.GenerateOnlineModel(graph, inputs, model);
   if (ret != GRAPH_SUCCESS) {
     GELOGE(ret, "[Generate][OnlineModel] failed!");
     return ret;
+  }
+  if (IsOm2BuildMode(offline_mode) && ((model.data == nullptr) || (model.length == 0U))) {
+    GELOGE(GRAPH_FAILED, "[Check][ModelBufferData] OM2 model buffer is empty.");
+    return GRAPH_FAILED;
   }
   return GRAPH_SUCCESS;
 }
@@ -1499,13 +1569,20 @@ graphStatus aclgrphBundleSaveModelImpl(const std::string &output_file, const Mod
   return GRAPH_SUCCESS;
 }
 
-graphStatus aclgrphSaveModel(const std::string &output_file, const ModelBufferData &model) {
+static graphStatus aclgrphSaveModelInner(const std::string &output_file, const ModelBufferData &model) {
   GELOGD("Enter aclmdlSaveModel process!");
   if (model.data.get() == nullptr || model.length == 0) {
     GELOGE(GRAPH_PARAM_INVALID, "[Check][ModelBufferData] model is illegal");
     return GRAPH_PARAM_INVALID;
   }
+  if (IsOm2ModelData(model.data.get(), model.length)) {
+    return aclgrphSaveOm2ModelImpl(output_file, model);
+  }
   return aclgrphSaveModelImpl(output_file, model);
+}
+
+graphStatus aclgrphSaveModel(const std::string &output_file, const ModelBufferData &model) {
+  return aclgrphSaveModelInner(output_file, model);
 }
 
 graphStatus aclgrphSaveModel(const char_t *output_file, const ModelBufferData &model) {
@@ -1519,7 +1596,7 @@ graphStatus aclgrphSaveModel(const char_t *output_file, const ModelBufferData &m
     return GRAPH_PARAM_INVALID;
   }
   std::string str_output_file = output_file;
-  return aclgrphSaveModelImpl(output_file, model);
+  return aclgrphSaveModelInner(str_output_file, model);
 }
 
 graphStatus aclgrphBundleSaveModel(const char_t *output_file, const ModelBufferData &model) {

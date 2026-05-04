@@ -223,7 +223,6 @@ Status Om2PackageHelper::SaveToOmRootModel(const GeRootModelPtr &ge_root_model, 
 
 Status Om2PackageHelper::SaveToOmModel(const GeModelPtr &ge_model, const std::string &output_file,
                                        ModelBufferData &model, const GeRootModelPtr &ge_root_model) {
-  (void)model;
   GE_ASSERT_NOTNULL(ge_model, "ge_model is nullptr");
   GE_ASSERT_TRUE(!output_file.empty(), "[OM2] Empty path of the output file is invalid");
 
@@ -248,7 +247,7 @@ Status Om2PackageHelper::SaveToOmModel(const GeModelPtr &ge_model, const std::st
   GE_ASSERT_SUCCESS(SaveManifest(zip_writer, ge_root_model));
 
   // Complete packaging
-  GE_ASSERT_TRUE(zip_writer->SaveModelDataToFile());
+  GE_ASSERT_TRUE(zip_writer->SaveModelData(model, is_offline_));
   GELOGI("[OM2] Successfully created OM2 model");
 
   return SUCCESS;
