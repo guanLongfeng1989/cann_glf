@@ -85,6 +85,7 @@ Status Om2CodegenModelBuilder::CollectConstInputsFromOp(const OpDescPtr &op_desc
     const_metas.push_back(Om2ConstMeta{const_index,
                                        "INTERNAL",
                                        "",
+                                       "",
                                        data_offset,
                                        tensor_size,
                                        ""});
@@ -532,6 +533,7 @@ Status Om2CodegenModelBuilder::BuildFileConstInputs(const GeModelPtr &model, Om2
     const_metas.push_back(Om2ConstMeta{const_index,
                                        is_combined ? "COMBINED" : "INDIVIDUAL",
                                        StringUtils::GetFileName(file_path),
+                                       file_path,
                                        static_cast<int64_t>(offset),
                                        tensor_size,
                                        op_desc->GetName()});

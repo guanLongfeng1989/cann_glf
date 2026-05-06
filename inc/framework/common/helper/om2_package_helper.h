@@ -12,11 +12,12 @@
 #define INC_FRAMEWORK_COMMON_HELPER_OM2_PACKAGE_HELPER_H
 
 #include "framework/common/helper/model_save_helper.h"
-#include "common/helper/om2/zip_archive_writer.h"
 #include "common/om2/codegen/om2_codegen_types.h"
 #include <memory>
 
 namespace ge {
+class ZipArchiveWriter;
+
 class GE_FUNC_VISIBILITY Om2PackageHelper : public ModelSaveHelper {
  public:
   Om2PackageHelper() noexcept = default;
@@ -30,6 +31,9 @@ class GE_FUNC_VISIBILITY Om2PackageHelper : public ModelSaveHelper {
                        const GeRootModelPtr &ge_root_model = nullptr) override;
 
   void SetSaveMode(const bool val) override;
+
+  static Status RelocateExternalWeights(const std::string &output_file_name, const ModelBufferData &model,
+                                        ModelBufferData &relocated_model, bool &relocated);
 
  private:
   static Status SaveConstants(std::shared_ptr<ZipArchiveWriter> &zip_writer, const GeModelPtr &ge_model,

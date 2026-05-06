@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <map>
 #include <vector>
 #include "graph/utils/graph_utils_ex.h"
 #include "common/helper/file_saver.h"
@@ -41,15 +42,16 @@
 #include "graph/utils/type_utils.h"
 #include "graph/utils/type_utils_inner.h"
 #include "graph/utils/tensor_adapter.h"
+#include "graph_metadef/graph/utils/file_utils.h"
 #include "graph/passes/pass_manager.h"
 #include "api/gelib/gelib.h"
 #include "api/aclgrph/attr_options/attr_options.h"
 #include "api/aclgrph/option_utils.h"
 #include "common/single_op_parser.h"
 #include "framework/common/helper/model_helper.h"
+#include "framework/common/helper/om2_package_helper.h"
 #include "graph/utils/op_type_utils.h"
 #include "graph/manager/graph_var_manager.h"
-#include "common/file_constant_utils/file_constant_utils.h"
 #include "common/option_supportion_checker/option_supportion_checker.h"
 #include "graph/manager/session_id_manager.h"
 #include "graph/manager/util/rt_context_util.h"
@@ -58,7 +60,6 @@
 #include "graph/fusion/pass/pass_plugin_loader.h"
 #include "base/err_msg.h"
 #include "base/err_mgr.h"
-#include "graph_metadef/graph/utils/file_utils.h"
 
 namespace ge {
 namespace {
@@ -174,7 +175,12 @@ bool IsOm2ModelData(const void *data, const size_t size) {
 
 graphStatus aclgrphSaveOm2ModelImpl(const std::string &output_file, const ModelBufferData &model) {
   const std::string output_file_name = output_file + ".om2";
-  GE_ASSERT_SUCCESS(SaveBinToFile(reinterpret_cast<const char *>(model.data.get()), model.length, output_file_name));
+  ModelBufferData relocated_model;
+  bool relocated = false;
+  GE_ASSERT_SUCCESS(Om2PackageHelper::RelocateExternalWeights(output_file_name, model, relocated_model, relocated));
+  const auto &model_to_save = relocated ? relocated_model : model;
+  GE_ASSERT_SUCCESS(SaveBinToFile(reinterpret_cast<const char *>(model_to_save.data.get()), model_to_save.length,
+                                  output_file_name));
   return GRAPH_SUCCESS;
 }
 }  // namespace

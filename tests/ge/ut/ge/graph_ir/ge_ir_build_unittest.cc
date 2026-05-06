@@ -9,8 +9,11 @@
  */
 
 #include <stdio.h>
+#include <fstream>
 #include <gtest/gtest.h>
 #include "api/aclgrph/option_utils.h"
+#include "common/helper/om2/json_file.h"
+#include "common/helper/om2/zip_archive_writer.h"
 #include "graph/testcase/ge_graph/graph_builder_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/graph_utils.h"
@@ -44,6 +47,7 @@
 #include "ge_running_env/fake_op.h"
 #include "ge_running_env/fake_graph_optimizer.h"
 #include "ge_running_env/fake_engine.h"
+#include "runtime/om2/zip_archive_reader.h"
 
 const string AddNYes = "AddNYes";
 const char *const kEnvName = "ASCEND_OPP_PATH";
@@ -100,6 +104,14 @@ class UtestIrBuild : public testing::Test {
 
   void TearDown() {}
 };
+
+static std::vector<uint8_t> ReadFileToVector(const std::string &path) {
+  std::ifstream file(path, std::ios::binary);
+  if (!file.is_open()) {
+    return {};
+  }
+  return std::vector<uint8_t>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+}
 
 static ge::OpDescPtr CreateOpDesc(const std::string &name, const std::string &type) {
   OpDescPtr op_desc = std::make_shared<ge::OpDesc>(name, type);
@@ -1717,6 +1729,68 @@ TEST(UtestIrBuild, aclgrphSaveModelOm2BufferTest) {
   EXPECT_NE(mmAccess2((output_file + ".om").c_str(), M_F_OK), EN_OK);
   system("rm ./graph_om2_magic_test.om2");
   system("rm ./graph_om2_magic_test.om");
+}
+
+TEST(UtestIrBuild, aclgrphSaveModelOm2ExternalWeightRelocateTest) {
+  const std::string work_dir = "./graph_om2_external_weight_test";
+  const std::string tmp_weight_dir = work_dir + "/tmp_weight";
+  const std::string weight_file_name = "weight_combined.bin";
+  const std::string old_weight_path = tmp_weight_dir + "/" + weight_file_name;
+  const std::string output_file = work_dir + "/saved_model";
+  const std::string new_weight_path = work_dir + "/weight/" + weight_file_name;
+
+  system(("rm -rf " + work_dir).c_str());
+  system(("mkdir -p " + tmp_weight_dir).c_str());
+  {
+    std::ofstream weight_file(old_weight_path, std::ios::binary);
+    ASSERT_TRUE(weight_file.is_open());
+    weight_file << "external-weight";
+  }
+
+  ModelBufferData model;
+  {
+    ZipArchiveWriter zip_writer(work_dir + "/build_model.om2");
+    ASSERT_TRUE(zip_writer.IsMemFileOpened());
+    JsonFile::json consts = JsonFile::json::object();
+    JsonFile file_const;
+    file_const.Set("index", 0U)
+        .Set("type", "COMBINED")
+        .Set("file_name", weight_file_name)
+        .Set("file_path", old_weight_path)
+        .Set("offset", 0)
+        .Set("size", 15)
+        .Set("op_name", "file_const");
+    consts["file_const"] = file_const.Raw();
+    JsonFile constants_config;
+    constants_config.Set("internal_weight_size", 0U).Set("consts", consts);
+    const std::string constants_config_str = constants_config.Dump();
+    ASSERT_TRUE(zip_writer.WriteBytes("data/constants/model_0_constants_config.json", constants_config_str.data(),
+                                      constants_config_str.size(), false));
+    const std::string manifest = R"({"archive_version":"1.0","model_num":1})";
+    ASSERT_TRUE(zip_writer.WriteBytes("manifest.json", manifest.data(), manifest.size(), false));
+    ASSERT_TRUE(zip_writer.SaveModelData(model, false));
+  }
+
+  EXPECT_EQ(ge::aclgrphSaveModel(output_file, model), SUCCESS);
+  EXPECT_EQ(mmAccess2((output_file + ".om2").c_str(), M_F_OK), EN_OK);
+  EXPECT_EQ(mmAccess2(new_weight_path.c_str(), M_F_OK), EN_OK);
+  EXPECT_NE(mmAccess2(old_weight_path.c_str(), M_F_OK), EN_OK);
+
+  const auto saved_model = ReadFileToVector(output_file + ".om2");
+  ASSERT_FALSE(saved_model.empty());
+  RAIIZipArchive archive(saved_model.data(), saved_model.size());
+  ASSERT_TRUE(archive.IsGood());
+  size_t config_size = 0U;
+  const auto config_buf =
+      archive.ExtractToMem("saved_model/data/constants/model_0_constants_config.json", config_size);
+  ASSERT_NE(config_buf, nullptr);
+  const JsonFile saved_config(reinterpret_cast<const uint8_t *>(config_buf.get()), config_size);
+  ASSERT_TRUE(saved_config.IsValid());
+  const auto &file_const_json = saved_config.Raw().at("consts").at("file_const");
+  EXPECT_EQ(file_const_json.at("file_name"), JsonFile::json(weight_file_name));
+  EXPECT_EQ(file_const_json.at("file_path"), JsonFile::json(new_weight_path));
+
+  system(("rm -rf " + work_dir).c_str());
 }
 
 TEST(UtestIrBuild, aclgrphBuildModelOfflineModeInvalidTest) {

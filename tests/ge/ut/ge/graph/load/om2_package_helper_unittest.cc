@@ -433,8 +433,8 @@ TEST_F(Om2PackageHelperUt, SaveConstants_Ok_SkipEmptyFileName) {
   ge_model->SetWeight(Buffer::CopyFrom(weights_value.data(), weights_value.size()));
 
   std::vector<Om2ConstMeta> const_metas = {
-      {0U, "INTERNAL", "", 0, 8, ""},
-      {1U, "COMBINED", "weight_combined.bin", 4, 8, "file_const"},
+      {0U, "INTERNAL", "", "", 0, 8, ""},
+      {1U, "COMBINED", "weight_combined.bin", "weight_combined.bin", 4, 8, "file_const"},
   };
   ASSERT_EQ(Om2PackageHelper::SaveConstants(zip_writer, ge_model, 0UL, const_metas), SUCCESS);
   ASSERT_TRUE(zip_writer->SaveModelDataToFile());
@@ -459,6 +459,7 @@ TEST_F(Om2PackageHelperUt, SaveConstants_Ok_SkipEmptyFileName) {
   EXPECT_EQ(internal_const.at("type"), JsonFile::json("INTERNAL"));
   EXPECT_EQ(internal_const.at("file_name"), JsonFile::json(""));
   EXPECT_EQ(internal_const.at("op_name"), JsonFile::json(""));
+  EXPECT_FALSE(internal_const.contains("file_path"));
 
   ASSERT_TRUE(consts.contains("file_const"));
   const auto &file_const = consts.at("file_const");
@@ -564,12 +565,15 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Ok_GenOm2WithFileConstMeta) {
   EXPECT_EQ(internal_const.at("op_name"), JsonFile::json(""));
   EXPECT_EQ(internal_const.at("offset"), JsonFile::json(0));
   EXPECT_EQ(internal_const.at("size"), JsonFile::json(200704));
+  EXPECT_FALSE(internal_const.contains("file_path"));
 
   const auto &file_const = consts.at("data2");
   EXPECT_EQ(file_const.at("op_name"), JsonFile::json("data2"));
   EXPECT_EQ(file_const.at("index"), JsonFile::json(0));
   EXPECT_EQ(file_const.at("type"), JsonFile::json("COMBINED"));
   EXPECT_EQ(file_const.at("file_name"), JsonFile::json("weight_combined.bin"));
+  ASSERT_TRUE(file_const.contains("file_path"));
+  EXPECT_EQ(file_const.at("file_path"), JsonFile::json("weight_combined.bin"));
   EXPECT_EQ(file_const.at("offset"), JsonFile::json(64));
   EXPECT_EQ(file_const.at("size"), JsonFile::json(200704));
 }
