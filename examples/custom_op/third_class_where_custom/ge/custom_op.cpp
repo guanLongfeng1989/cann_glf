@@ -1,0 +1,195 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include "where_like_custom.h"
+
+#include <dlfcn.h>
+
+#include <cstdint>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "acl/acl_rt.h"
+#include "acl/acl_rt_compile.h"
+#include "graph/custom_op.h"
+
+using KernelBinary = std::vector<uint8_t>;
+
+
+namespace custom_op_compile_context_utils {
+ge::graphStatus BuildRtcCompileOptionFromContext(gert::OpCompileContext *ctx, std::string &rtc_compile_option);
+void DumpComputeNodeInfo(gert::OpCompileContext *ctx);
+void DumpCompileOption(gert::OpCompileContext *ctx, const char *option_key);
+void DumpPlatformInfos(gert::OpCompileContext *ctx);
+}  // namespace custom_op_compile_context_utils
+
+#define CHECK_ACL(x)                                                                  \
+  do {                                                                                \
+    aclError __ret = x;                                                               \
+    if (__ret != ACL_ERROR_NONE) {                                                    \
+      std::cerr << __FILE__ << ":" << __LINE__ << " aclError:" << __ret << std::endl; \
+      return ge::GRAPH_FAILED;                                                        \
+    }                                                                                 \
+  } while (0)
+
+namespace {
+constexpr const char *kKernelSourceFileName = "where_like_custom_kernel.asc";
+constexpr const char *kKernelFuncName = "where_like_custom";
+constexpr const char *kCompileOptionDeviceId = "ge.exec.deviceId";
+constexpr const char *kCompileOptionJitCompile = "ge.jit_compile";
+constexpr size_t kInputIndex = 0U;
+constexpr size_t kOutputIndex = 0U;
+constexpr int64_t kOutputIndexRank = 1;
+
+std::string LoadTextFromFile(const std::string &file_path) {
+  std::ifstream file(file_path, std::ios::in);
+  if (!file) {
+    return {};
+  }
+
+  std::ostringstream buffer;
+  buffer << file.rdbuf();
+  return buffer.str();
+}
+
+std::string GetCurrentLibraryDir() {
+  Dl_info info {};
+  if ((dladdr(reinterpret_cast<void *>(&GetCurrentLibraryDir), &info) == 0) || (info.dli_fname == nullptr)) {
+    return {};
+  }
+  const std::string library_path = info.dli_fname;
+  const auto pos = library_path.find_last_of('/');
+  if (pos == std::string::npos) {
+    return ".";
+  }
+  if (pos == 0U) {
+    return "/";
+  }
+  return library_path.substr(0U, pos);
+}
+
+std::string GetKernelSourcePath() {
+  const auto library_dir = GetCurrentLibraryDir();
+  if (library_dir.empty()) {
+    return {};
+  }
+  if (library_dir == "/") {
+    return library_dir + kKernelSourceFileName;
+  }
+  return library_dir + "/" + kKernelSourceFileName;
+}
+
+}  // namespace
+
+namespace ge {
+class WhereLikeCustom : public EagerExecuteOp, public CompilableOp {
+ public:
+  graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
+    if ((ctx == nullptr) || device_elf_.empty()) {
+      std::cerr << __FILE__ << ":" << __LINE__ << " invalid execute state, ctx: " << ctx
+                << ", kernel binary size: " << device_elf_.size() << std::endl;
+      return GRAPH_FAILED;
+    }
+
+    const gert::Tensor *input_x = ctx->GetInputTensor(kInputIndex);
+    if (input_x == nullptr) {
+      std::cerr << __FILE__ << ":" << __LINE__ << " input tensor is null" << std::endl;
+      return GRAPH_FAILED;
+    }
+    const int64_t element_count = input_x->GetShapeSize();
+    if (element_count < 0) {
+      std::cerr << __FILE__ << ":" << __LINE__ << " invalid input shape size: " << element_count << std::endl;
+      return GRAPH_FAILED;
+    }
+
+    const gert::StorageShape max_shape({element_count, kOutputIndexRank}, {element_count, kOutputIndexRank});
+    const gert::StorageFormat &format = input_x->GetFormat();
+    gert::Tensor *output_y = ctx->MallocOutputTensorByMaxShape(kOutputIndex, max_shape, format, DT_INT64);
+    void *shape_buffer = ctx->GetOutputShapeWriteBuffer(kOutputIndex);
+    if ((output_y == nullptr) || (shape_buffer == nullptr)) {
+      std::cerr << __FILE__ << ":" << __LINE__ << " failed to prepare output, output_y: " << output_y
+                << ", shape_buffer: " << shape_buffer << std::endl;
+      return GRAPH_FAILED;
+    }
+
+    aclrtBinHandle bin_handle = nullptr;
+    aclrtFuncHandle func_handle = nullptr;
+    aclrtBinaryLoadOption binary_load_option;
+    aclrtBinaryLoadOptions binary_load_options;
+    binary_load_option.type = ACL_RT_BINARY_LOAD_OPT_MAGIC;
+    binary_load_option.value.magic = ACL_RT_BINARY_MAGIC_ELF_VECTOR_CORE;
+    binary_load_options.numOpt = 1U;
+    binary_load_options.options = &binary_load_option;
+
+    CHECK_ACL(aclrtBinaryLoadFromData(device_elf_.data(), device_elf_.size(), &binary_load_options, &bin_handle));
+    CHECK_ACL(aclrtBinaryGetFunction(bin_handle, kKernelFuncName, &func_handle));
+
+    struct __attribute__((packed)) {
+      const void *arg0 __attribute__((aligned(8)));
+      void *arg1 __attribute__((aligned(8)));
+      void *arg2 __attribute__((aligned(8)));
+      uint64_t arg3 __attribute__((aligned(8)));
+    } args = {input_x->GetAddr(), output_y->GetAddr(), shape_buffer, static_cast<uint64_t>(element_count)};
+
+    constexpr uint32_t kBlockNum = 1U;
+    CHECK_ACL(aclrtLaunchKernelWithHostArgs(func_handle, kBlockNum, ctx->GetStream(), nullptr,
+                                            static_cast<void *>(&args), sizeof(args), nullptr, 0U));
+    CHECK_ACL(aclrtBinaryUnLoad(bin_handle));
+    return GRAPH_SUCCESS;
+  }
+
+  graphStatus Compile(gert::OpCompileContext *ctx) override {
+    if (ctx == nullptr) {
+      std::cerr << __FILE__ << ":" << __LINE__ << " Compile context is null" << std::endl;
+      return GRAPH_FAILED;
+    }
+    custom_op_compile_context_utils::DumpCompileOption(ctx, kCompileOptionDeviceId);
+    custom_op_compile_context_utils::DumpCompileOption(ctx, kCompileOptionJitCompile);
+    custom_op_compile_context_utils::DumpComputeNodeInfo(ctx);
+    custom_op_compile_context_utils::DumpPlatformInfos(ctx);
+
+    const auto source_path = GetKernelSourcePath();
+    const auto source = LoadTextFromFile(source_path);
+    if (source.empty()) {
+      std::cerr << __FILE__ << ":" << __LINE__ << " invalid compile input, source_path: " << source_path << std::endl;
+      return GRAPH_FAILED;
+    }
+
+    std::string rtc_compile_option;
+    const auto build_option_ret =
+        custom_op_compile_context_utils::BuildRtcCompileOptionFromContext(ctx, rtc_compile_option);
+    if (build_option_ret != GRAPH_SUCCESS) {
+      return build_option_ret;
+    }
+
+    aclrtcProg prog = nullptr;
+    CHECK_ACL(aclrtcCreateProg(&prog, source.c_str(), kKernelFuncName, 0U, nullptr, nullptr));
+    const char *options[] = {rtc_compile_option.c_str()};
+    CHECK_ACL(aclrtcCompileProg(prog, sizeof(options) / sizeof(options[0]), options));
+
+    size_t bin_data_size = 0U;
+    CHECK_ACL(aclrtcGetBinDataSize(prog, &bin_data_size));
+    KernelBinary device_elf(bin_data_size);
+    CHECK_ACL(aclrtcGetBinData(prog, reinterpret_cast<char *>(device_elf.data())));
+
+    device_elf_ = std::move(device_elf);
+    CHECK_ACL(aclrtcDestroyProg(&prog));
+    return GRAPH_SUCCESS;
+  }
+
+ private:
+  KernelBinary device_elf_;
+};
+
+REG_AUTO_MAPPING_OP(WhereLikeCustom);
+}  // namespace ge
