@@ -32,6 +32,7 @@
 #include "graph/utils/node_utils.h"
 #include "graph/utils/graph_dump_utils.h"
 #include "aicpu/kernel/aicpu_bin_handler.h"
+#include "aicpu/kernel/aicpu_resource_manager.h"
 
 using namespace ge;
 namespace gert {
@@ -167,6 +168,56 @@ TEST_F(AicpuNodeConverterUT, TestAicpCCInitNode) {
   ASSERT_NE(rts_args, nullptr);
   ASSERT_NE(build_cc_args, nullptr);
   ASSERT_NE(build_ext, nullptr);
+}
+
+TEST_F(AicpuNodeConverterUT, ConvertAicpuCCNodeWithMiddleOptionalInputInsertExpandNode) {
+  auto graph = ShareGraph::BuildSingleNodeGraph();
+  ASSERT_NE(graph, nullptr);
+
+  auto data1 = graph->FindNode("data1");
+  auto data2 = graph->FindNode("data2");
+  auto add1 = graph->FindNode("add1");
+  auto netoutput = graph->FindNode("NetOutput");
+  ASSERT_NE(data1, nullptr);
+  ASSERT_NE(data2, nullptr);
+  ASSERT_NE(add1, nullptr);
+  ASSERT_NE(netoutput, nullptr);
+
+  add1->GetOpDesc()->SetOpKernelLibName(ge::kEngineNameAiCpu.c_str());
+  AttrUtils::SetInt(add1->GetOpDesc(), ge::ATTR_NAME_UNKNOWN_SHAPE_TYPE, 4);
+  AttrUtils::SetStr(add1->GetOpDesc(), "ops_json_path", "aicpu_kernel.json");
+  ASSERT_EQ(add1->GetOpDesc()->AddInputDesc("y", data1->GetOpDesc()->GetOutputDesc(0)), GRAPH_SUCCESS);
+  add1->GetOpDesc()->MutableAllInputName() = {{"x", 0}, {"z", 1}, {"y", 2}};
+  add1->GetOpDesc()->AppendIrInput("x", ge::kIrInputRequired);
+  add1->GetOpDesc()->AppendIrInput("y", ge::kIrInputOptional);
+  add1->GetOpDesc()->AppendIrInput("z", ge::kIrInputRequired);
+  graph->TopologicalSorting();
+
+  AiCpuCCTaskDefFaker aicpu_task_def_faker;
+  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  auto global_data = GlobalDataFaker(root_model).AddTaskDef("Add", aicpu_task_def_faker.SetNeedMemcpy(true)).Build();
+  bg::LowerConstDataNode(global_data);
+  LowerInput data_input = {{}, {}, &global_data};
+
+  auto data1_ret = LoweringDataNode(data1, data_input);
+  auto data2_ret = LoweringDataNode(data2, data_input);
+  ASSERT_TRUE(data1_ret.result.IsSuccess());
+  ASSERT_TRUE(data2_ret.result.IsSuccess());
+
+  LowerInput add_input = {{data1_ret.out_shapes[0], data2_ret.out_shapes[0]},
+                          {data1_ret.out_addrs[0], data2_ret.out_addrs[0]},
+                          &global_data};
+  auto add_ret = LoweringAiCpuNode(add1, add_input);
+  ASSERT_TRUE(add_ret.result.IsSuccess());
+
+  auto execute_graph =
+      bg::ValueHolder::PopGraphFrame(ConvertDevMemValueHoldersToValueHolders(add_ret.out_addrs), add_ret.order_holders)
+          ->GetExecuteGraph();
+  ASSERT_NE(execute_graph, nullptr);
+  auto expand_node = ge::ExecuteGraphUtils::FindFirstNodeMatchType(execute_graph.get(), "ExpandAicpuOptionalInputAddrs");
+  auto update_node = ge::ExecuteGraphUtils::FindFirstNodeMatchType(execute_graph.get(), "UpdateAicpuIoAddr");
+  ASSERT_NE(expand_node, nullptr);
+  ASSERT_NE(update_node, nullptr);
 }
 
 TEST_F(AicpuNodeConverterUT, ConvertAicpuCCNodeWithWorkSpaceInfo) {
@@ -393,6 +444,131 @@ TEST_F(AicpuNodeConverterUT, ConvertAicpuHostCpu3rdNode) {
   ASSERT_NE(exe_graph, nullptr);
   auto execute_graph = bg::ValueHolder::PopGraphFrame(ConvertDevMemValueHoldersToValueHolders(non_zero_ret.out_addrs), non_zero_ret.order_holders)->GetExecuteGraph();
   ASSERT_NE(execute_graph, nullptr);
+  ge::MmpaStub::GetInstance().Reset();
+}
+
+TEST_F(AicpuNodeConverterUT, ConvertHostCpuNodeWithMiddleOptionalInputExpandShapesForHostExecFunc) {
+  char_t opp_path[MMPA_MAX_PATH] = "./";
+  mmSetEnv("ASCEND_OPP_PATH", &opp_path[0U], MMPA_MAX_PATH);
+  ge::MmpaStub::GetInstance().SetImpl(std::make_shared<HostcpuMockMmpa>());
+  ASSERT_EQ(AicpuResourceManager::GetInstance().LoadConstantFoldingLib(), GRAPH_SUCCESS);
+
+  auto graph = ShareGraph::BuildSingleNodeGraph();
+  ASSERT_NE(graph, nullptr);
+
+  auto data1 = graph->FindNode("data1");
+  auto data2 = graph->FindNode("data2");
+  auto add1 = graph->FindNode("add1");
+  ASSERT_NE(data1, nullptr);
+  ASSERT_NE(data2, nullptr);
+  ASSERT_NE(add1, nullptr);
+
+  add1->GetOpDesc()->SetOpKernelLibName(ge::kEngineNameHostCpu.c_str());
+  ASSERT_EQ(add1->GetOpDesc()->AddInputDesc("y", data1->GetOpDesc()->GetOutputDesc(0)), GRAPH_SUCCESS);
+  add1->GetOpDesc()->MutableAllInputName() = {{"x", 0}, {"z", 1}, {"y", 2}};
+  add1->GetOpDesc()->AppendIrInput("x", ge::kIrInputRequired);
+  add1->GetOpDesc()->AppendIrInput("y", ge::kIrInputOptional);
+  add1->GetOpDesc()->AppendIrInput("z", ge::kIrInputRequired);
+  graph->TopologicalSorting();
+
+  AiCpuCCTaskDefFaker aicpu_task_def_faker;
+  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  auto global_data = GlobalDataFaker(root_model).AddTaskDef("Add", aicpu_task_def_faker).Build();
+  bg::LowerConstDataNode(global_data);
+  LowerInput data_input = {{}, {}, &global_data};
+
+  auto data1_ret = LoweringDataNode(data1, data_input);
+  auto data2_ret = LoweringDataNode(data2, data_input);
+  ASSERT_TRUE(data1_ret.result.IsSuccess());
+  ASSERT_TRUE(data2_ret.result.IsSuccess());
+
+  LowerInput add_input = {{data1_ret.out_shapes[0], data2_ret.out_shapes[0]},
+                          {data1_ret.out_addrs[0], data2_ret.out_addrs[0]},
+                          &global_data};
+  REGISTER_KERNEL(AddHostKernel).RunFunc(StubHostKernel);
+  auto add_ret = LoweringAiCpuNode(add1, add_input);
+  ASSERT_TRUE(add_ret.result.IsSuccess());
+
+  auto execute_graph =
+      bg::ValueHolder::PopGraphFrame(ConvertDevMemValueHoldersToValueHolders(add_ret.out_addrs), add_ret.order_holders)
+          ->GetExecuteGraph();
+  ASSERT_NE(execute_graph, nullptr);
+  auto host_exec_node = ge::ExecuteGraphUtils::FindFirstNodeMatchType(execute_graph.get(), "AicpuHostExecFunc");
+  ASSERT_NE(host_exec_node, nullptr);
+  ASSERT_NE(host_exec_node->GetOpDescPtr(), nullptr);
+  ASSERT_EQ(host_exec_node->GetOpDescPtr()->GetAllInputsSize(), 7U);
+  ge::MmpaStub::GetInstance().Reset();
+}
+
+TEST_F(AicpuNodeConverterUT, ConvertHostCpuKernelNodeWithMiddleOptionalInputKeepCallbackFedShapes) {
+  char_t opp_path[MMPA_MAX_PATH] = "./";
+  mmSetEnv("ASCEND_OPP_PATH", &opp_path[0U], MMPA_MAX_PATH);
+  ge::MmpaStub::GetInstance().SetImpl(std::make_shared<HostcpuMockMmpa>());
+  ASSERT_EQ(AicpuResourceManager::GetInstance().LoadConstantFoldingLib(), GRAPH_SUCCESS);
+
+  auto graph = ShareGraph::ThirdAicpuOpGraph();
+  ASSERT_NE(graph, nullptr);
+
+  auto data1 = graph->FindNode("data1");
+  auto data2 = graph->FindNode("data2");
+  auto add1 = graph->FindNode("add1");
+  auto nonzero = graph->FindNode("nonzero");
+  ASSERT_NE(data1, nullptr);
+  ASSERT_NE(data2, nullptr);
+  ASSERT_NE(add1, nullptr);
+  ASSERT_NE(nonzero, nullptr);
+
+  add1->GetOpDesc()->SetOpKernelLibName(ge::kEngineNameAiCpu.c_str());
+  nonzero->GetOpDesc()->SetOpKernelLibName(ge::kEngineNameHostCpu.c_str());
+  ASSERT_EQ(nonzero->GetOpDesc()->AddInputDesc("y", add1->GetOpDesc()->GetOutputDesc(0)), GRAPH_SUCCESS);
+  nonzero->GetOpDesc()->MutableAllInputName() = {{"x1", 0}, {"z", 1}, {"y", 2}};
+  nonzero->GetOpDesc()->AppendIrInput("x1", ge::kIrInputRequired);
+  nonzero->GetOpDesc()->AppendIrInput("y", ge::kIrInputOptional);
+  nonzero->GetOpDesc()->AppendIrInput("z", ge::kIrInputRequired);
+  graph->TopologicalSorting();
+
+  AiCpuCCTaskDefFaker aicpu_task_def_faker;
+  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  auto global_data = GlobalDataFaker(root_model)
+                         .AddTaskDef("Add", aicpu_task_def_faker.SetNeedMemcpy(true))
+                         .AddTaskDef("NonZero", aicpu_task_def_faker)
+                         .Build();
+  bg::LowerConstDataNode(global_data);
+  LowerInput data_input = {{}, {}, &global_data};
+
+  auto data1_ret = LoweringDataNode(data1, data_input);
+  auto data2_ret = LoweringDataNode(data2, data_input);
+  ASSERT_TRUE(data1_ret.result.IsSuccess());
+  ASSERT_TRUE(data2_ret.result.IsSuccess());
+
+  LowerInput add_input = {{data1_ret.out_shapes[0], data2_ret.out_shapes[0]},
+                          {data1_ret.out_addrs[0], data2_ret.out_addrs[0]},
+                          &global_data};
+  auto add_ret = LoweringAiCpuNode(add1, add_input);
+  ASSERT_TRUE(add_ret.result.IsSuccess());
+
+  data_input.input_addrs.push_back(add_ret.out_addrs[0]);
+  data_input.input_addrs.push_back(data1_ret.out_addrs[0]);
+  data_input.input_shapes.push_back(add_ret.out_shapes[0]);
+  data_input.input_shapes.push_back(data1_ret.out_shapes[0]);
+
+  auto non_zero_ret = LoweringAiCpuNode(nonzero, data_input);
+  ASSERT_TRUE(non_zero_ret.result.IsSuccess());
+
+  auto execute_graph =
+      bg::ValueHolder::PopGraphFrame(ConvertDevMemValueHoldersToValueHolders(non_zero_ret.out_addrs), non_zero_ret.order_holders)
+          ->GetExecuteGraph();
+  ASSERT_NE(execute_graph, nullptr);
+  auto host_compute_node = ge::ExecuteGraphUtils::FindFirstNodeMatchType(execute_graph.get(), "AicpuHostCompute");
+  auto update_ext_shape = ge::ExecuteGraphUtils::FindFirstNodeMatchType(execute_graph.get(), "UpdateExtShape");
+  auto get_ext_output_shapes = ge::ExecuteGraphUtils::FindFirstNodeMatchType(execute_graph.get(), "GetExtOutputShapes");
+  ASSERT_NE(host_compute_node, nullptr);
+  ASSERT_NE(update_ext_shape, nullptr);
+  ASSERT_NE(get_ext_output_shapes, nullptr);
+  ASSERT_NE(update_ext_shape->GetOpDescPtr(), nullptr);
+  ASSERT_EQ(update_ext_shape->GetOpDescPtr()->GetAllInputsSize(), 9U);
+  ASSERT_NE(get_ext_output_shapes->GetOpDescPtr(), nullptr);
+  ASSERT_EQ(get_ext_output_shapes->GetOpDescPtr()->GetOutputsSize(), 2U);
   ge::MmpaStub::GetInstance().Reset();
 }
 }  // namespace gert
