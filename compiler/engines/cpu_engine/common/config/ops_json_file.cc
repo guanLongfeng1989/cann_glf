@@ -163,6 +163,12 @@ bool OpsJsonFile::ConvertJsonFormat(json &json_read) const {
     AICPU_IF_BOOL_EXEC((!CheckAndGetImplementType(buff, op_name, implement_type)), return true);
     new_json[kKernelConfigOpInfo][kKernelConfigImplementType] = implement_type;
 
+    // ops support optional input placeholder flag
+    bool optionalInputPlaceholder = false;
+    buff = new_json[kKernelConfigOpInfo][kKernelConfigOptionalPlaceholder];
+    AICPU_IF_BOOL_EXEC((!CheckAndGetBoolValue(buff, op_name, "optionalPlaceholder", optionalInputPlaceholder, true)),
+                       return true);
+    new_json[kKernelConfigOpInfo][kKernelConfigOptionalPlaceholder] = optionalInputPlaceholder;
     op_infos.push_back(new_json);
   }
 
@@ -576,6 +582,8 @@ void from_json(const json &json_read, OpFullInfo &op_info) {
 
   Assignment(op_info.implementType, kKernelConfigImplementType, json_read);
 
+  Assignment(op_info.optionalPlaceholder, kKernelConfigOptionalPlaceholder, json_read);
+  
   // param[inOutputFormat]
   auto iter = json_read.find(kKernelConfigFormat);
   if (iter != json_read.end()) {
