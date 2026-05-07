@@ -175,7 +175,11 @@ Status KernelInfo::CompileOp(ge::NodePtr &node) {
   std::string resource = op_full_info.resource;
   bool support_block_flag = op_full_info.flagSupportBlockDim;
   int block_dim_index = op_full_info.blockDimByIndex;
-
+  bool options_flag = op_full_info.optionalPlaceholder;
+  AICPUE_LOGI("Success to get config info optionalPlaceholder for node[%s].", options_flag, op_desc_ptr->GetName().c_str());
+  if (options_flag) {
+      (void)ge::AttrUtils::SetBool(op_desc_ptr, kOptionalPlaceholder, options_flag);
+  }
   if (kernel_lib_name != kHostCpuKernelInfoChoice) {
       (void)ge::AttrUtils::SetStr(op_desc_ptr, kKernelSo, kernel_so);
       (void)ge::AttrUtils::SetStr(op_desc_ptr, kFuncName, func_name);
