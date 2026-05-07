@@ -104,11 +104,31 @@ NodeOutput UpdateOutputShapeAndAddr(const ge::NodePtr &node, const LowerInput &l
   workspace_addr_holder =
       UpdateWorkSpaceSizeAndAddr(node, lower_input, aicpu_args.ext_info_handler, update_workspace_holder);
 
-  auto update_ext = bg::UpdateExtInfo(op_desc, {lower_input.input_shapes, node_output.shapes},
+  auto update_input_shapes = lower_input.input_shapes;
+  std::vector<bg::DevMemValueHolderPtr> update_input_addrs = lower_input.input_addrs;
+  bg::ValueHolderPtr expanded_input_shapes_holder = nullptr;
+  bg::ValueHolderPtr expanded_input_addrs_holder = nullptr;
+  if (node->GetOpDescBarePtr()->GetOpKernelLibName() == ge::kEngineNameAiCpu) {
+    update_input_shapes = bg::ExpandAicpuOptionalInputShapes(node, lower_input.input_shapes);
+    if (update_input_shapes.size() > lower_input.input_shapes.size()) {
+      expanded_input_shapes_holder = update_input_shapes.front();
+    }
+    update_input_addrs = bg::ExpandAicpuOptionalInputAddrs(node, lower_input.input_addrs, kOnDeviceHbm);
+    if (update_input_addrs.size() > lower_input.input_addrs.size()) {
+      expanded_input_addrs_holder = update_input_addrs.front();
+    }
+  }
+  auto update_ext = bg::UpdateExtInfo(op_desc, {update_input_shapes, node_output.shapes},
                                       aicpu_args.ext_info_handler, lower_input.global_data->GetStream());
-  update_holder = bg::UpdateAicpuIoAddr(aicpu_args.args_handler, lower_input.input_addrs, node_output.addrs);
+  update_holder = bg::UpdateAicpuIoAddr(aicpu_args.args_handler, update_input_addrs, node_output.addrs);
+  if (expanded_input_addrs_holder != nullptr) {
+    bg::ValueHolder::AddDependency(expanded_input_addrs_holder, update_holder);
+  }
 
   if (update_ext != nullptr) {
+    if (expanded_input_shapes_holder != nullptr) {
+      bg::ValueHolder::AddDependency(expanded_input_shapes_holder, update_ext);
+    }
     if (update_workspace_holder != nullptr) {
       bg::ValueHolder::AddDependency(update_workspace_holder, update_ext);
     }
@@ -133,6 +153,7 @@ LowerResult LoweringAiCpuTfNode(const ge::NodePtr &node, const LowerInput &lower
   // alloc args
   auto step_id = GetStepId(*lower_input.global_data);
   auto io_num = node->GetInDataNodesAndAnchors().size() + node->GetAllOutDataAnchorsSize();
+  std::cout<<"Op is "<<node->GetName().c_str()<<", io_num = "<<io_num<<", in_data_nodes_and_anchors_size = "<<node->GetInDataNodesAndAnchors().size()<<", out_data_anchors_size = "<<node->GetAllOutDataAnchorsSize()<<std::endl;
   auto aicpu_args = bg::BuildTfAicpuArg(node, {kernel_ex_def, io_num, session_id, step_id}, false);
 
   // get output shape & addr, update ext_info & io_addr
@@ -183,9 +204,10 @@ LowerResult LoweringAiCpuCCNode(const ge::NodePtr &node, const LowerInput &lower
   auto rts_args = bg::BuildCCArgsBinHandle(node);
 
   // alloc args
-  auto io_num = node->GetInDataNodesAndAnchors().size() + node->GetAllOutDataAnchorsSize();
+  auto io_num = node->GetOpDescBarePtr()->GetAllInputsSize() + node->GetAllOutDataAnchorsSize();
   auto aicpu_args = bg::BuildCCAicpuArg(node, kernel_def, io_num, session_id, false);
-
+  GELOGI("Op %s type %s in all input size is %zu, all input data anchors size is %zu, io_num is %zu.",
+         node->GetName().c_str(), ge::NodeUtils::GetNodeType(node).c_str(), node->GetOpDescBarePtr()->GetAllInputsSize(), node->GetInDataNodesAndAnchors().size(), io_num);
   // get output shape & addr, update ext_info & io_addr
   bg::ValueHolderPtr update_holder = nullptr;
   bg::ValueHolderPtr workspace_addr_holder = nullptr;
@@ -222,8 +244,10 @@ LowerResult LoweringHostAiCpuNode(const ge::NodePtr &node, const LowerInput &low
   auto session_id = bg::GetSessionId(*lower_input.global_data);
 
   // alloc args
-  auto io_num = node->GetInDataNodesAndAnchors().size() + node->GetAllOutDataAnchorsSize();
+  auto io_num = node->GetOpDescBarePtr()->GetAllInputsSize() + node->GetAllOutDataAnchorsSize();
   auto aicpu_args = bg::BuildHostCCAicpuArg(node, kernel_def, io_num, session_id);
+  GELOGI("Op %s type %s in all input size is %zu, all input data anchors size is %zu, io_num is %zu.",
+         node->GetName().c_str(), ge::NodeUtils::GetNodeType(node).c_str(), node->GetOpDescBarePtr()->GetAllInputsSize(), node->GetInDataNodesAndAnchors().size(), io_num);
 
   // get output shape and addr
   auto output_shapes = bg::GetMemAllocShape(node, lower_input.input_shapes, *(lower_input.global_data));
