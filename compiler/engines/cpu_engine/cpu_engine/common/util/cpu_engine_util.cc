@@ -316,21 +316,31 @@ ge::Status BuildAicpuNodeDef(const ge::OpDescPtr &op_desc_ptr,
   node_def.set_op(op_type);
 
   bool is_unknow_shape = false;
+  bool optional_input_placeholder = false;
   if (ge::AttrUtils::HasAttr(op_desc_ptr, ge::ATTR_NAME_UNKNOWN_SHAPE_TYPE)) {
     // ATTR_NAME_UNKNOWN_SHAPE_TYPE attr exist, means unknow shape
     is_unknow_shape = true;
   }
+  (void)ge::AttrUtils::GetBool(op_desc_ptr, kOptionalInputPlaceholder, optional_input_placeholder);
+  AICPUE_LOGI("Success to get attr[%s] is [%d] for node[%s].", kOptionalInputPlaceholder.c_str(), optional_input_placeholder, op_desc_ptr->GetName().c_str());
 
   size_t all_input_size = op_desc_ptr->GetAllInputsSize();
   for (size_t i = 0; i < all_input_size; ++i) {
     auto input_desc = op_desc_ptr->GetInputDescPtr(i);
-    if (input_desc == nullptr) {
+    if ((input_desc == nullptr) && (!optional_input_placeholder)) {
+      AICPUE_LOGI("Node %s has optional input %zu", op_desc_ptr->GetNamePtr(), i);
       continue;
     }
+
     aicpuops::Tensor *input_tensor = node_def.add_inputs();
     AICPU_CHECK_NOTNULL(input_tensor)
     auto aicpu_shape = input_tensor->mutable_tensor_shape();
     AICPU_CHECK_NOTNULL(aicpu_shape)
+    AICPUE_LOGI("Node %s add input index %zu to node_def.", op_desc_ptr->GetNamePtr(), i);
+    if (input_desc == nullptr) {
+      AICPUE_LOGI("Node %s has optional input %zu", op_desc_ptr->GetNamePtr(), i);
+      continue;
+    }
     for (const auto &dim : input_desc->GetShape().GetDims()) {
       aicpuops::TensorShape_Dim *aicpu_dims = aicpu_shape->add_dim();
       AICPU_CHECK_NOTNULL(aicpu_dims)

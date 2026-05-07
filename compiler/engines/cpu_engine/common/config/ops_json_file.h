@@ -129,6 +129,9 @@ const std::string kKernelConfigBlockDimByIndex = "blockDimByIndex";
 
 // op kernel json file configuration item: implementType
 const std::string kKernelConfigImplementType = "implementType";
+
+// op kernel json file configuration item: optionalInputPlaceholder
+const std::string kKernelConfigOptionalInputPlaceholder = "optionalInputPlaceholder";
 }  // namespace
 
 namespace aicpu {
