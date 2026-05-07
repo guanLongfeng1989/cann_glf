@@ -323,14 +323,16 @@ ge::Status BuildAicpuNodeDef(const ge::OpDescPtr &op_desc_ptr,
 
   size_t all_input_size = op_desc_ptr->GetAllInputsSize();
   for (size_t i = 0; i < all_input_size; ++i) {
-    auto input_desc = op_desc_ptr->GetInputDescPtr(i);
-    if (input_desc == nullptr) {
-      continue;
-    }
     aicpuops::Tensor *input_tensor = node_def.add_inputs();
     AICPU_CHECK_NOTNULL(input_tensor)
     auto aicpu_shape = input_tensor->mutable_tensor_shape();
     AICPU_CHECK_NOTNULL(aicpu_shape)
+    AICPUE_LOGI("Node %s add input index %zu to node_def.", op_desc_ptr->GetNamePtr(), i);
+    auto input_desc = op_desc_ptr->GetInputDescPtr(i);
+    if (input_desc == nullptr) {
+      AICPUE_LOGI("Node %s has optional input %zu", op_desc_ptr->GetNamePtr(), i);
+      continue;
+    }
     for (const auto &dim : input_desc->GetShape().GetDims()) {
       aicpuops::TensorShape_Dim *aicpu_dims = aicpu_shape->add_dim();
       AICPU_CHECK_NOTNULL(aicpu_dims)

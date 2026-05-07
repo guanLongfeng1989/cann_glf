@@ -125,10 +125,15 @@ void KernelBuilder::GetInOutPutsShape(const ge::OpDescPtr &op_desc_ptr,
   size_t input_size = op_desc_ptr->GetAllInputsSize();
   size_t output_size = op_desc_ptr->GetAllOutputsDescSize();
   for (size_t i = 0; i < input_size; i++) {
-    auto input_desc = op_desc_ptr->GetInputDesc(i);
-    auto input_shape = input_desc.GetShape();
-    auto input_dims = input_shape.GetDims();
-    inputs_shape.push_back(input_dims);
+    auto input_desc = op_desc_ptr->MutableInputDesc(i);
+    if (input_desc == nullptr) {
+      AICPUE_LOGD("Node %s has optional input %zu", op_desc_ptr->GetName().c_str(), i);
+      inputs_shape.emplace_back(std::vector<int64_t>{});
+    } else {
+      auto input_shape = input_desc->GetShape();
+      auto input_dims = input_shape.GetDims();
+      inputs_shape.push_back(input_dims);
+    }
   }
   for (size_t i = 0; i < output_size; i++) {
     auto output_desc = op_desc_ptr->GetOutputDesc(i);
@@ -149,7 +154,7 @@ void KernelBuilder::CalcBaseExtInfoLen(const ge::OpDescPtr &op_desc_ptr,
   extend_info_len += (kExtInfoHeadSize + sizeof(uint32_t));
   // ext info 4: input ShapeAndType, value: input_num * sizeof(ShapeAndType)
   // get input and output total num. no need to check overflow
-  size_t input_num = op_desc_ptr->GetInputsSize();
+  size_t input_num = op_desc_ptr->GetAllInputsSize();
   size_t output_num = op_desc_ptr->GetOutputsSize();
   extend_info_len += kExtInfoHeadSize;
   extend_info_len += (input_num * sizeof(aicpu::FWKAdapter::ShapeAndType));
@@ -168,8 +173,12 @@ Status KernelBuilder::MakeNoTilingExtInfo(const OpDescPtr &op_desc_ptr, vector<c
   vector<uint32_t> input_index;
   for (size_t i = 0; i < input_size; i++) {
     auto tiling_mem_type = false;
-    auto input_desc = op_desc_ptr->GetInputDesc(i);
-    (void)AttrUtils::GetBool(input_desc, AICPU_ATTR_NAME_TENSOR_NO_TILING_MEM_TYPE, tiling_mem_type);
+    auto input_desc = op_desc_ptr->MutableInputDesc(i);
+    if (input_desc == nullptr) {
+      AICPUE_LOGD("Node %s has optional input %zu", op_desc_ptr->GetName().c_str(), i);
+      continue;
+    }
+    (void)AttrUtils::GetBool(*input_desc, AICPU_ATTR_NAME_TENSOR_NO_TILING_MEM_TYPE, tiling_mem_type);
     AICPUE_LOGD("Op[%s], input[%zu] mem type[%d].", op_desc_ptr->GetName().c_str(), i, tiling_mem_type);
     if (tiling_mem_type) {
       input_index.emplace_back(static_cast<uint32_t>(i));
@@ -397,7 +406,7 @@ Status KernelBuilder::MakeBaseExtInfo(const ge::OpDescPtr &op_desc_ptr,
   (void)CalcBaseExtInfoLen(op_desc_ptr, op_async_flag, extend_info_len);
 
   // get input and output total num. no need to check overflow
-  size_t input_num = op_desc_ptr->GetInputsSize();
+  size_t input_num = op_desc_ptr->GetAllInputsSize();
   size_t output_num = op_desc_ptr->GetOutputsSize();
 
   uint64_t ext_info_offset = task_ext_info.size();
