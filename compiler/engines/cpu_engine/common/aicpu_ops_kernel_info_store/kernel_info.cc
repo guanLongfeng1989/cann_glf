@@ -175,7 +175,11 @@ Status KernelInfo::CompileOp(ge::NodePtr &node) {
   std::string resource = op_full_info.resource;
   bool support_block_flag = op_full_info.flagSupportBlockDim;
   int block_dim_index = op_full_info.blockDimByIndex;
-
+  bool optional_input_placeholder = op_full_info.optionalInputPlaceholder;
+  if (optional_input_placeholder) {
+      (void)ge::AttrUtils::SetBool(op_desc_ptr, kOptionalInputPlaceholder, optional_input_placeholder);
+      AICPUE_LOGI("Success to set attr[%s] for node[%s] to true.", kOptionalInputPlaceholder.c_str(), op_desc_ptr->GetName().c_str());
+  }
   if (kernel_lib_name != kHostCpuKernelInfoChoice) {
       (void)ge::AttrUtils::SetStr(op_desc_ptr, kKernelSo, kernel_so);
       (void)ge::AttrUtils::SetStr(op_desc_ptr, kFuncName, func_name);
