@@ -427,7 +427,9 @@ ge::Status BuildArgs(const ge::Node &node, std::string &task_args,
   const ge::OpDescPtr op_desc_ptr = node.GetOpDesc();
   // param_length: AicpuParamHead.len + io_addrs_size + customizedAttr.len
   uint32_t param_length = static_cast<uint32_t>(sizeof(AicpuParamHead));
-  size_t input_size = op_desc_ptr->GetInputsSize();
+  bool optional_input_placeholder = false;
+  (void)ge::AttrUtils::GetBool(op_desc_ptr, kOptionalPlaceholder, optional_input_placeholder);
+  size_t input_size = optional_input_placeholder ? op_desc_ptr->GetAllInputsSize() : op_desc_ptr->GetInputsSize();
   size_t output_size = op_desc_ptr->GetOutputsSize();
   // get input and output total number, no need to check overflow
   uint32_t io_addrs_num = static_cast<uint32_t>(input_size +
@@ -473,6 +475,9 @@ ge::Status BuildArgs(const ge::Node &node, std::string &task_args,
   for (uint32_t i = 0; i < input_size; i++) {
     const uint64_t offset =
         auto_thread_flag ? ffts_info.input_addr_offset[i] * index : 0UL;
+    AICPUE_LOGI("Op[%s], input[%zu] offset[%lu], auto_thread_flag[%d], input_addr_offset_size[%zu]",
+      op_desc_ptr->GetName().c_str(), i, offset,
+      static_cast<int32_t>(auto_thread_flag), ffts_info.input_addr_offset.size());
     task_args.append(reinterpret_cast<const char *>(&offset), sizeof(uint64_t));
   }
   for (uint32_t i = 0; i < output_size; i++) {
