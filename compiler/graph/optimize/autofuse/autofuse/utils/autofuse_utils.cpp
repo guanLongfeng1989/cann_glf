@@ -23,7 +23,7 @@
 #include "can_fuse/backend/backend_utils.h"
 #include "graph/detail/model_serialize_imp.h"
 #include "attribute_group/attr_group_shape_env.h"
-#include "graph/attribute_group/attr_group_symbolic_desc.h"
+#include "attribute_group/attr_group_symbolic_desc.h"
 #include "graph/utils/type_utils.h"
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "mmpa/mmpa_api.h"
@@ -823,11 +823,7 @@ bool AutofuseUtils::IsCubeNodeType(const NodePtr &node) {
       {kBatchMatMul, kBatchMatMul},
       {kBatchMatMulBias, kBatchMatMulBias},
       {kBatchMatMulOffset, kBatchMatMulOffset},
-      {kBatchMatMulOffsetBias, kBatchMatMulOffsetBias},
-      {kConv2D, kConv2D},
-      {kConv2DBias, kConv2DBias},
-      {kConv2DOffset, kConv2DOffset},
-      {kConv2DOffsetBias, kConv2DOffsetBias}};
+      {kBatchMatMulOffsetBias, kBatchMatMulOffsetBias}};
 
   auto node_type = node->GetType();
   auto it = kCubeTypeList.find(node_type);
