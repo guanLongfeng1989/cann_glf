@@ -68,6 +68,7 @@ void AttrSerializerRegistry::RegisterGeIrAttrSerializer(const GeIrAttrSerializer
   if (serializer_map_.count(obj_type) > 0U) {
     return;
   }
+  GELOGD("MarkXZX0508z Registering serializer for type[%zu]", std::hash<const void *>{}(obj_type));
   std::unique_ptr<GeIrAttrSerializer> serializer = builder();
   serializer_map_[obj_type] = serializer.get();
   deserializer_map_[proto_type] = serializer.get();
@@ -79,7 +80,7 @@ GeIrAttrSerializer *AttrSerializerRegistry::GetSerializer(const TypeId obj_type)
   if (iter == serializer_map_.cend()) {
     // print type
     REPORT_INNER_ERR_MSG("E18888", "Serializer for type has not been registered");
-    GELOGE(FAILED, "Serializer for type has not been registered");
+    GELOGE(FAILED, "Serializer for type[%zu] has not been registered", std::hash<const void *>{}(obj_type));
     return nullptr;
   }
   return iter->second;

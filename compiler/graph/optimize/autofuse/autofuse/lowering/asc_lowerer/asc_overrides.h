@@ -18,8 +18,9 @@
 #include <thread>
 
 #include "ascendc_ir.h"
+#include "ascendc_ir/ascendc_ir_core/asc_graph_ge_bridge.h"
 #include "common/checker.h"
-#include "graph/ascendc_ir/ascendc_ir_check.h"
+#include "ascendc_ir/ascendc_ir_check.h"
 #include "graph/expression/const_values.h"
 #include "graph/node.h"
 #include "graph/utils/graph_utils.h"
@@ -30,6 +31,8 @@
 #include "utils/autofuse_utils.h"
 
 namespace ge {
+namespace ascir_op = af::ascir_op;
+using af::AscIRException;
 namespace loop {
 #define GET_IR_ATTR_UNIQUE_(C, T, obj)                                                        \
   auto ir_attr_##C = dynamic_cast<ascir_op::T::Asc##T##IrAttrDef *>(obj->attr.ir_attr.get()); \
@@ -53,18 +56,6 @@ namespace loop {
     GET_IR_ATTR(OpType, Obj.Src())->SetOffset_x(Attr.offset_x); \
     GET_IR_ATTR(OpType, Obj.Src())->SetEnable_hf32(Attr.enable_hf32); \
     GET_IR_ATTR(OpType, Obj.Src())->SetHas_relu(0);
-
-#define SET_CONV2D_ATTRS(OpType, Obj, Attr) \
-    GE_WARN_ASSERT(Obj.Src() != nullptr); \
-    GET_IR_ATTR(OpType, Obj.Src())->SetStrides(Attr.strides); \
-    GET_IR_ATTR(OpType, Obj.Src())->SetPads(Attr.pads); \
-    GET_IR_ATTR(OpType, Obj.Src())->SetDilations(Attr.dilations); \
-    GET_IR_ATTR(OpType, Obj.Src())->SetGroups(Attr.groups); \
-    GET_IR_ATTR(OpType, Obj.Src())->SetPad_mode(Attr.pad_mode); \
-    GET_IR_ATTR(OpType, Obj.Src())->SetData_format(Attr.data_format); \
-    GET_IR_ATTR(OpType, Obj.Src())->SetOffset_x(Attr.offset_x); \
-    GET_IR_ATTR(OpType, Obj.Src())->SetEnable_hf32(Attr.enable_hf32); \
-    GET_IR_ATTR(OpType, Obj.Src())->SetHas_relu(0)
 
 template <typename T>
 bool InferAscirDataType(const std::vector<DataType> &input_dtypes, std::vector<DataType> &output_dtypes) {
@@ -205,8 +196,9 @@ class AscOverrides final : public OpOverrides {
     asc_axis_.reserve(loop_axis.axis.size());
     asc_axis_repeats_.reserve(loop_axis.axis.size());
     for (size_t i = 0U; i < loop_axis.axis.size(); i++) {
-      const auto &asc_axis = graph_->CreateAxis(loop_axis.names[i], loop_axis.repeats[i]);
-      asc_axis_.push_back(asc_axis.id);
+      const auto repeat_str = loop_axis.repeats[i].Serialize();
+      const auto axis_id = af::AscGraphCreateAxisBySerializedExpr(*graph_, loop_axis.names[i].c_str(), repeat_str.get());
+      asc_axis_.push_back(axis_id);
       asc_axis_repeats_.push_back(loop_axis.repeats[i]);
     }
   }
@@ -392,38 +384,6 @@ class AscOverrides final : public OpOverrides {
     }
     mm.SetTensorLoop(asc_axis_, loop_desc.repeats, loop_desc.strides);
     return CseVar(AddOutput(buffer, mm, loop_desc.repeats, loop_desc.strides).Shared());
-  }
-
-  CseVar StoreConv2D(const std::string &buffer, const std::vector<CseVar> &inputs, const TensorLoopDesc &loop_desc,
-                     const Conv2DAttr &conv2d_attr, const std::vector<DataType> &explicit_output_dtypes) override {
-    GE_WARN_ASSERT(loop_desc.repeats.size() == asc_axis_.size());
-    GE_WARN_ASSERT(loop_desc.strides.size() == asc_axis_.size());
-    GE_WARN_ASSERT(inputs.size() >= 2U && inputs.size() <= 4U);
-
-    AscVar conv;
-    if (inputs.size() == 2U) {
-      conv = MakeAscVar<ascir_op::Conv2D>(explicit_output_dtypes, inputs[0], inputs[1]);
-      SET_CONV2D_ATTRS(Conv2D, conv, conv2d_attr);
-    } else if (inputs.size() == 3U) {
-      if (conv2d_attr.has_bias) {
-        conv = MakeAscVar<ascir_op::Conv2DBias>(explicit_output_dtypes, inputs[0], inputs[1], inputs[2]);
-        SET_CONV2D_ATTRS(Conv2DBias, conv, conv2d_attr);
-      } else if (conv2d_attr.has_offset_w) {
-        conv = MakeAscVar<ascir_op::Conv2DOffset>(explicit_output_dtypes, inputs[0], inputs[1], inputs[2]);
-        SET_CONV2D_ATTRS(Conv2DOffset, conv, conv2d_attr);
-      } else {
-        GE_WARN_ASSERT(false, "Conv2D attr info not match, input=3, bias=false, offset=false.");
-      }
-    } else if (inputs.size() == 4U) {
-      if (conv2d_attr.has_bias && conv2d_attr.has_offset_w) {
-        conv = MakeAscVar<ascir_op::Conv2DOffsetBias>(explicit_output_dtypes, inputs[0], inputs[1], inputs[2], inputs[3]);
-        SET_CONV2D_ATTRS(Conv2DOffsetBias, conv, conv2d_attr);
-      } else {
-        GE_WARN_ASSERT(false, "Conv2D attr info not match, input=4, bias or offset is false.");
-      }
-    }
-    conv.SetTensorLoop(asc_axis_, loop_desc.repeats, loop_desc.strides);
-    return CseVar(AddOutput(buffer, conv, loop_desc.repeats, loop_desc.strides).Shared());
   }
 
   CseVar Scalar(const std::string &face, ge::DataType dtype) override {
@@ -1083,24 +1043,24 @@ class AscOverrides final : public OpOverrides {
   AscNodePtr MakeRawNode(const std::vector<AscVar> &vars, const std::vector<ge::DataType> &explicit_output_dtypes = {},
                          const std::vector<size_t> &dynamic_input_size = {},
                          const std::vector<size_t> &dynamic_output_size = {}) {
-    std::shared_ptr<T> op = std::make_shared<T>(NextName(T::Type).c_str());
-    GE_WARN_ASSERT(op != nullptr);
     GE_WARN_ASSERT(dynamic_input_size.size() <= 1U);
     GE_WARN_ASSERT(dynamic_output_size.size() <= 1U);
+    const size_t dyn_in  = dynamic_input_size.empty()  ? 0U : dynamic_input_size[0];
+    const size_t dyn_out = dynamic_output_size.empty() ? 0U : dynamic_output_size[0];
     std::vector<ge::DataType> input_dtypes;
-    if (dynamic_input_size.size() == 1U) {
-      GE_WARN_ASSERT(vars.size() == dynamic_input_size[0]);
-      op->DynamicInputRegister("x", dynamic_input_size[0]);
+    if (dyn_in > 0U) {
+      GE_WARN_ASSERT(vars.size() == dyn_in);
       input_dtypes.push_back(vars[0].Dtype());
     } else {
       for (const auto &var : vars) {
         input_dtypes.push_back(var.Dtype());
       }
     }
-    if (dynamic_output_size.size() == 1U) {
-      op->DynamicOutputRegister("y", dynamic_output_size[0]);
-    }
-    AscNodePtr node = graph_->AddNode(*op);
+    // ascir_op constructors call AscNodeAttr::Create which lives in libaihac_ir.so.
+    // Instantiate the node inside that .so via the bridge to avoid cross-library symbol issues.
+    AscNodePtr node = af::AscGraphAddAscirNodeByType(*graph_, T::Type,
+                                                     NextName(T::Type).c_str(),
+                                                     dyn_in, dyn_out);
     GE_WARN_ASSERT(node != nullptr);
     node->attr.sched.exec_order = NextOrder();
     node->attr.sched.axis = GetLoopAxisIds();

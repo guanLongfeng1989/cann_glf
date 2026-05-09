@@ -43,10 +43,6 @@ const std::string kBatchMatMul = "BatchMatMul";
 const std::string kBatchMatMulBias = "BatchMatMulBias";
 const std::string kBatchMatMulOffset = "BatchMatMulOffset";
 const std::string kBatchMatMulOffsetBias = "BatchMatMulOffsetBias";
-const std::string kConv2D = "Conv2D";
-const std::string kConv2DBias = "Conv2DBias";
-const std::string kConv2DOffset = "Conv2DOffset";
-const std::string kConv2DOffsetBias = "Conv2DOffsetBias";
 
 class DefaultCounter : public Counter {
 public:
@@ -136,7 +132,7 @@ class AutofuseUtils {
                                           std::vector<DataType> &expect_output_dtypes) {
     std::string npu_arch;
     GE_ASSERT_SUCCESS(ge::PlatformContext::GetInstance().GetCurrentPlatformString(npu_arch));
-    return ge::ascir::CommonInferDtype(op_type, input_dtypes, expect_output_dtypes, npu_arch);
+    return af::ascir::CommonInferDtype(op_type, input_dtypes, expect_output_dtypes, npu_arch);
   }
 
   static bool IsAutoFuseNode(const ge::OpDescPtr &op_desc) {
