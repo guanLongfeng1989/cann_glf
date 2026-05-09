@@ -13,28 +13,14 @@
 
 namespace minidag {
 void DagStreamAllocator::ByTopological(DAGGraph &graph, StreamAllocConfig &config) {
+  // 空实现：当前拓扑序轮询策略暂时不启用
+  // 后续可根据需求实现具体的流分配算法
   auto all_nodes = graph.GetAllNodes();
-  MINIDAG_LOG_INFO("ByTopological start: graph=%s, nodes=%zu, max_stream_id=%ld",
-                   graph.GetName().c_str(), all_nodes.size(), config.max_stream_id);
+  MINIDAG_LOG_INFO("ByTopological skipped (empty implementation): graph=%s, nodes=%zu",
+                   graph.GetName().c_str(), all_nodes.size());
 
-  int64_t max_allowed = config.max_stream_id;
-  int64_t stream_counter = 0;
-  int64_t max_used = 0;
-
-  for (auto &node : all_nodes) {
-    int64_t stream_id;
-    if (max_allowed < 0) {
-      stream_id = stream_counter;
-    } else {
-      stream_id = (stream_counter % (max_allowed + 1));
-    }
-    node->SetStreamId(stream_id);
-    max_used = std::max(max_used, stream_id);
-    stream_counter++;
-    MINIDAG_LOG_DEBUG("Node %s -> stream %ld", node->GetName().c_str(), stream_id);
-  }
-
-  config.required_streams = all_nodes.empty() ? 0 : (max_used + 1);
-  MINIDAG_LOG_INFO("ByTopological done: required_streams=%ld", config.required_streams);
+  // 设置默认返回值
+  config.required_streams = 0;
+  MINIDAG_LOG_INFO("ByTopological done: required_streams=0 (no allocation)");
 }
 }  // namespace minidag

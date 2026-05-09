@@ -11,21 +11,11 @@
 #include "graph/build/stream/dag_adapter.h"
 #include "graph/build/dag/dag_stream_allocator.h"
 #include "register/register_custom_pass.h"
-#include "graph/ge_context.h"
 #include "framework/common/debug/ge_log.h"
 
 REGISTER_CUSTOM_PASS("MiniDAGStreamPass")
     .CustomAllocateStreamPassFn([](const ge::ConstGraphPtr &graph,
                                     ge::StreamPassContext &context) -> ge::Status {
-        // 开关控制
-        std::string multi_stream_mode;
-        if (ge::GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) != ge::GRAPH_SUCCESS ||
-            multi_stream_mode != "dag_multi_stream") {
-            GELOGI("MiniDAGStreamPass skipped: mode=%s",
-                   multi_stream_mode.empty() ? "not set" : multi_stream_mode.c_str());
-            return ge::SUCCESS;
-        }
-
         std::shared_ptr<minidag::DAGGraph> dag;
         auto ret = minidag::DAGAdapter::FromGEGraph(graph, dag);
         if (ret != ge::GRAPH_SUCCESS || dag == nullptr) {
@@ -33,6 +23,7 @@ REGISTER_CUSTOM_PASS("MiniDAGStreamPass")
             return ge::FAILED;
         }
 
+        // TODO: 当前 ByTopological 为空实现，后续可替换为实际算法
         minidag::StreamAllocConfig config{-1, 0};
         minidag::DagStreamAllocator::ByTopological(*dag, config);
 
