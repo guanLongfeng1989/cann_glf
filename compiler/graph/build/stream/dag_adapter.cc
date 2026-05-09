@@ -20,11 +20,9 @@ ge::graphStatus DAGAdapter::ToGEStatus(graphStatus status) {
       return ge::GRAPH_FAILED;
     case graphStatus::INVALID_NODE:
     case graphStatus::INVALID_EDGE:
-      return ge::GE_GRAPH_PARAM_NULLPTR;
-    case graphStatus::DUPLICATE_NODE:
-      return ge::GE_GRAPH_GRAPH_ALREADY_EXIST;
+      return ge::GRAPH_FAILED;
     case graphStatus::NODE_NOT_FOUND:
-      return ge::GE_GRAPH_GRAPH_NOT_EXIST;
+      return ge::GE_GRAPH_GRAPH_NODE_NULL;
     default:
       return ge::GRAPH_FAILED;
   }

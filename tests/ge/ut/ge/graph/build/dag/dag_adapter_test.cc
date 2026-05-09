@@ -90,34 +90,38 @@ TEST_F(DAGAdapterToGEStatusTest, ToGEStatusFailed) {
 
 /**
  * 场景 A3: INVALID_NODE 映射
- * 验证 graphStatus::INVALID_NODE 正确映射为 ge::GE_GRAPH_PARAM_NULLPTR
+ * 验证 graphStatus::INVALID_NODE 正确映射为 ge::GRAPH_FAILED
+ * （GE 无专门的"节点无效"错误码，使用通用失败码）
  */
 TEST_F(DAGAdapterToGEStatusTest, ToGEStatusInvalidNode) {
-  EXPECT_EQ(DAGAdapter::ToGEStatus(graphStatus::INVALID_NODE), ge::GE_GRAPH_PARAM_NULLPTR);
+  EXPECT_EQ(DAGAdapter::ToGEStatus(graphStatus::INVALID_NODE), ge::GRAPH_FAILED);
 }
 
 /**
  * 场景 A4: INVALID_EDGE 映射
- * 验证 graphStatus::INVALID_EDGE 正确映射为 ge::GE_GRAPH_PARAM_NULLPTR
+ * 验证 graphStatus::INVALID_EDGE 正确映射为 ge::GRAPH_FAILED
+ * （GE 无专门的"边无效"错误码，使用通用失败码）
  */
 TEST_F(DAGAdapterToGEStatusTest, ToGEStatusInvalidEdge) {
-  EXPECT_EQ(DAGAdapter::ToGEStatus(graphStatus::INVALID_EDGE), ge::GE_GRAPH_PARAM_NULLPTR);
+  EXPECT_EQ(DAGAdapter::ToGEStatus(graphStatus::INVALID_EDGE), ge::GRAPH_FAILED);
 }
 
 /**
  * 场景 A5: DUPLICATE_NODE 映射
- * 验证 graphStatus::DUPLICATE_NODE 正确映射为 ge::GE_GRAPH_GRAPH_ALREADY_EXIST
+ * 验证 graphStatus::DUPLICATE_NODE 正确映射为 ge::GRAPH_FAILED
+ * （GE 无专门的"节点已存在"错误码，使用通用失败码）
  */
 TEST_F(DAGAdapterToGEStatusTest, ToGEStatusDuplicateNode) {
-  EXPECT_EQ(DAGAdapter::ToGEStatus(graphStatus::DUPLICATE_NODE), ge::GE_GRAPH_GRAPH_ALREADY_EXIST);
+  EXPECT_EQ(DAGAdapter::ToGEStatus(graphStatus::DUPLICATE_NODE), ge::GRAPH_FAILED);
 }
 
 /**
  * 场景 A6: NODE_NOT_FOUND 映射
- * 验证 graphStatus::NODE_NOT_FOUND 正确映射为 ge::GE_GRAPH_GRAPH_NOT_EXIST
+ * 验证 graphStatus::NODE_NOT_FOUND 正确映射为 ge::GE_GRAPH_GRAPH_NODE_NULL
+ * （表示节点相关失败，语义最接近）
  */
 TEST_F(DAGAdapterToGEStatusTest, ToGEStatusNodeNotFound) {
-  EXPECT_EQ(DAGAdapter::ToGEStatus(graphStatus::NODE_NOT_FOUND), ge::GE_GRAPH_GRAPH_NOT_EXIST);
+  EXPECT_EQ(DAGAdapter::ToGEStatus(graphStatus::NODE_NOT_FOUND), ge::GE_GRAPH_GRAPH_NODE_NULL);
 }
 
 /**

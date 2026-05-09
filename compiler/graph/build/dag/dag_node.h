@@ -26,6 +26,8 @@ struct NodeCost {
   size_t memory_usage = 0;
   size_t bandwidth_usage = 0;
   float execution_time = 0.0f;
+  size_t cube_block_num = 0;
+  size_t vec_block_num = 0;
 };
 
 class DAGNode : public std::enable_shared_from_this<DAGNode> {
