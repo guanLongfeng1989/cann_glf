@@ -151,6 +151,7 @@ KernelBox StoreConcat(const ge::OutDataAnchorPtr &dst, const std::vector<ge::InD
                       size_t concat_dim);
 KernelBox StorePack(const ge::OutDataAnchorPtr &dst, const std::vector<ge::InDataAnchorPtr> &inputs,
                     int64_t packed_dim);
+KernelBox StoreReshape(const ge::OutDataAnchorPtr &dst, const LoopVar &src);
 KernelBox StoreExtern(const ge::OutDataAnchorPtr &dst);
 KernelBox GetKernelBox(const ge::OutDataAnchorPtr &dst);
 
@@ -175,6 +176,8 @@ std::vector<LoopVar> StoreSplit(const std::vector<OutDataAnchorPtr> &outputs,
                                 string &not_lowering_reason);
 KernelBox StoreMatMul(const ge::OutDataAnchorPtr &dst, const std::vector<ge::InDataAnchorPtr> &inputs,
                       const MatMulAttr &matmul_attr);
+KernelBox StoreConv2D(const ge::OutDataAnchorPtr &dst, const std::vector<ge::InDataAnchorPtr> &inputs,
+                      const Conv2DAttr &conv2d_attr);
 
 MAKE_POINTWISE_INST1(Abs);
 MAKE_POINTWISE_UNIMPLEMENT_INST1(Acos);

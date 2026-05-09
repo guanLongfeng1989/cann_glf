@@ -48,42 +48,16 @@ struct ExtraKernelBoxMeta {
 
 struct KernelBoxMeta {
   explicit KernelBoxMeta(LoopVar result) : var(std::move(result)) {
-    std::map<const LoopOp *, DataType> op_2_dtype;
-    LoopOp::StrictTopoExecute(var.Op().get(), [this, &op_2_dtype](const LoopOp *op) -> graphStatus {
-      is_support = this->InferDataType(op, op_2_dtype);
-      return GRAPH_SUCCESS;
-    });
+    InferDataTypeForAllOps();
     if (!var.IsValid()) {
       type = FuseType::kExtern;
     } else {
-      if (var.Op()->Type() == "ops.StoreReduction") {
-        type = FuseType::kReduction;
-      } else if (var.Op()->Type() == "ops.StoreConcat") {
-        type = FuseType::kConcat;
-      } else if (var.Op()->Type() == "ops.StoreSplit") {
-        type = FuseType::kSplit;
-      }else if (var.Op()->Type() == "ops.StoreStridedSlice") {
-        type = FuseType::kSliceSplit;
-      } else if (var.Op()->Type() == "ops.StoreMatMul") {
-        type = FuseType::kCube;
-      } else if (var.Op()->Type() == "ops.StoreConv2D") {
-        type = FuseType::kCube;
-      } else {
-        type = FuseType::kPointwise;
-        LoopOp::Dfs(var.Op().get(), [this](const LoopOp *op) -> graphStatus {
-          if (op != nullptr && op->Type() == "ops.StoreStridedSlice") {
-            type = FuseType::kSliceSplit;
-          } else if (op != nullptr && op->IsReduction()) {
-            type = FuseType::kReduction;
-          } else if (op != nullptr && op->IsGather()) {
-            type = FuseType::kGather;
-          }
-          return GRAPH_SUCCESS;
-        });
-      }
+      type = DetermineFuseType();
     }
   }
+
   KernelBoxMeta() : type(FuseType::kExtern) {}
+
   ExtraKernelBoxMeta &Extra() {
     if (extra != nullptr) {
       return *extra;
@@ -206,7 +180,7 @@ struct KernelBoxMeta {
     bool has_reshape = false;
     bool has_other_ops = false;
     FuseType result_type = FuseType::kPointwise;
-
+    
     LoopOp::Dfs(var.Op().get(), [&has_reshape, &has_other_ops, &result_type](const LoopOp *op) -> graphStatus {
       if (op == nullptr) {
         return GRAPH_SUCCESS;
@@ -228,7 +202,7 @@ struct KernelBoxMeta {
       }
       return GRAPH_SUCCESS;
     });
-
+    
     if (has_reshape && !has_other_ops) {
       return FuseType::kReshape;
     }
@@ -299,6 +273,10 @@ class KernelBox {
 
   bool IsSlice() const {
     return (meta_ != nullptr) && (meta_->type == FuseType::kSliceSplit);
+  }
+
+  bool IsReshape() const {
+    return (meta_ != nullptr) && (meta_->type == FuseType::kReshape);
   }
 
   bool IsSliceOnly() const {
