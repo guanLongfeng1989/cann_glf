@@ -34,15 +34,15 @@ std::string optimize::autoschedule::AxisGroup::ToString() const {
 }  // namespace optimize::autoschedule
 
 extern "C" {
-int32_t GenAscGraphAxisGroup(const ge::AscGraph &graph, optimize::autoschedule::AxisGroup &axes_group) {
+int32_t GenAscGraphAxisGroup(const af::AscGraph &graph, optimize::autoschedule::AxisGroup &axes_group) {
   axes_group.x_group.push_back(0);
   axes_group.y_group.push_back(0);
   axes_group.r_group.push_back(0);
   axes_group.n_group.push_back(0);
-  for (const auto &node : ge::AscGraphUtils::GetComputeGraph(graph)->GetAllNodes()) {
-    auto attr = ge::GetOrCreateAutoFuseAttrs(node->GetOpDesc());
+  for (const auto &node : af::AscGraphUtils::GetComputeGraph(graph)->GetAllNodes()) {
+    auto attr = af::GetOrCreateAutoFuseAttrs(node->GetOpDesc());
     GE_ASSERT_NOTNULL(attr);
-    ge::GetInterAttrs(attr).axis_group = axes_group;
+    af::GetInterAttrs(attr).axis_group = axes_group;
   }
   return 0;
 }
