@@ -48,7 +48,6 @@ class EagerOpExecutionContextUT : public testing::Test {
     std::vector<gert::Tensor> input_tensors;
     std::vector<gert::Tensor> output_tensors;
     std::shared_ptr<std::vector<gert::GertMemBlock *>> workspace_mems;
-    gert::GertTensorData shape_buffer;
     int32_t stream_int;
     FakeKernelContextHolder context_holder;
     void Finalize() {
@@ -102,7 +101,6 @@ class EagerOpExecutionContextUT : public testing::Test {
                                           .OutputMem(in_2_out_2_case_.workspace_mems)
                                           .Allocator(&in_2_out_2_case_.gert_allocator)
                                           .Stream(static_cast<void *>(&in_2_out_2_case_.stream_int))
-                                          .ShapeBuffer(&in_2_out_2_case_.shape_buffer)
                                           .Build();
   }
   void BuildDynamicInputCase() {
@@ -145,7 +143,6 @@ class EagerOpExecutionContextUT : public testing::Test {
                                           .OutputMem(dynamic_input_case_.workspace_mems)
                                           .Allocator(&dynamic_input_case_.gert_allocator)
                                           .Stream(static_cast<void *>(&dynamic_input_case_.stream_int))
-                                          .ShapeBuffer(&dynamic_input_case_.shape_buffer)
                                           .Build();
   }
 };
@@ -250,6 +247,27 @@ TEST_F(EagerOpExecutionContextUT, MallocOutputError) {
   EXPECT_EQ(output_tensor, nullptr);
 }
 
+TEST_F(EagerOpExecutionContextUT, MallocOutputTensorReuseStaticAddr) {
+  auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
+  ASSERT_NE(context, nullptr);
+  auto origin_addr = in_2_out_2_case_.output_tensors[1].GetAddr();
+  ASSERT_EQ(origin_addr, nullptr);
+
+  uint16_t static_output_data[4] = {};
+  in_2_out_2_case_.output_tensors[1].SetData(TensorData(static_output_data, nullptr, sizeof(static_output_data),
+                                                        kOnDeviceHbm));
+  auto output_tensor = context->MallocOutputTensor(1, {{2, 2}, {2, 2}},
+                                                  {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()},
+                                                  ge::DT_FLOAT16);
+  ASSERT_NE(output_tensor, nullptr);
+  EXPECT_EQ(output_tensor->GetOriginShape(), Shape({2, 2}));
+  EXPECT_EQ(output_tensor->GetStorageShape(), Shape({2, 2}));
+  EXPECT_EQ(output_tensor->GetDataType(), ge::DT_FLOAT16);
+  EXPECT_EQ(output_tensor->GetAddr(), static_output_data);
+  EXPECT_EQ(output_tensor->GetSize(), sizeof(static_output_data));
+  EXPECT_EQ(in_2_out_2_case_.workspace_mems->size(), 0UL);
+}
+
 TEST_F(EagerOpExecutionContextUT, MallocFreeWorkSpaceOk) {
   auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
   ASSERT_NE(context, nullptr);
@@ -264,21 +282,6 @@ TEST_F(EagerOpExecutionContextUT, MallocFreeWorkSpaceOk) {
   auto memory_vec = kernel_context->GetOutputPointer<std::vector<GertMemBlock *>>(context->GetComputeNodeOutputNum());
   ASSERT_NE(memory_vec, nullptr);
   EXPECT_EQ(memory_vec->size(), 2UL);
-}
-
-/**
- * 验证 EagerOpExecutionContext 能按固定 record 偏移返回每个输出的 shape 写回地址。
- * 校验 output index 超过 shape buffer 容量时返回 nullptr。
- */
-TEST_F(EagerOpExecutionContextUT, GetOutputShapeWriteBuffer) {
-  auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
-  ASSERT_NE(context, nullptr);
-  uint64_t shape_buffer_data[18] = {};
-  in_2_out_2_case_.shape_buffer = GertTensorData(shape_buffer_data, sizeof(shape_buffer_data), kOnDeviceHbm, -1);
-
-  EXPECT_EQ(context->GetOutputShapeWriteBuffer(0), &shape_buffer_data[0]);
-  EXPECT_EQ(context->GetOutputShapeWriteBuffer(1), &shape_buffer_data[9]);
-  EXPECT_EQ(context->GetOutputShapeWriteBuffer(2), nullptr);
 }
 
 TEST_F(EagerOpExecutionContextUT, MakeOutputRefInput) {

@@ -110,7 +110,7 @@ TEST_F(CustomNodeConverterUT, custom_op_convert_test) {
   auto exe_graph = frame->GetExecuteGraph().get();
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(ExeGraphSummaryChecker(exe_graph).StrictAllNodeTypes({{"Data", 5},
-                                                                  {"Const", 9},
+                                                                  {"Const", 8},
                                                                   {"BuildRefTensor", 3},
                                                                   {"CalcTensorSizeFromStorage", 3},
                                                                   {"ExecuteCustomOp", 1},
@@ -170,11 +170,11 @@ TEST_F(CustomNodeConverterUT, custom_op_convert_with_inference_rule_test) {
 
   auto execute_node = ge::ExecuteGraphUtils::FindFirstNodeMatchType(exe_graph, "ExecuteCustomOpWithInferShape");
   ASSERT_NE(execute_node, nullptr);
-  EXPECT_EQ(execute_node->GetOpDescPtr()->GetInputsSize(), 8U);
+  EXPECT_EQ(execute_node->GetOpDescPtr()->GetInputsSize(), 7U);
 }
 
 /**
- * 验证三类 CustomOp lowering 会创建 shape buffer 分配、流同步和 UpdateCustomOpOutputShape。
+ * 验证三类 CustomOp lowering 会创建 workspace 语义下的 shape update 后处理链。
  * 同时校验这些节点正确连接在 ExecuteCustomOp 之后。
  */
 TEST_F(CustomNodeConverterUT, third_class_custom_op_convert_adds_shape_update_chain) {
@@ -183,9 +183,9 @@ TEST_F(CustomNodeConverterUT, third_class_custom_op_convert_adds_shape_update_ch
   ge::ExecuteGraph *exe_graph = nullptr;
   LowerCustomOpAndGetExeGraph(graph, exe_graph);
   ASSERT_NE(exe_graph, nullptr);
-  ASSERT_EQ(ExeGraphSummaryChecker(exe_graph).DirectNodeTypesOnlyCareAbout({{"AllocMemHbm", 1},
-                                                                            {"ExecuteCustomOp", 1},
-                                                                            {"FreeMemory", 5},
+  ASSERT_EQ(ExeGraphSummaryChecker(exe_graph).DirectNodeTypesOnlyCareAbout({{"ExecuteCustomOp", 1},
+                                                                            {"FreeCustomOpWorkspaces", 1},
+                                                                            {"FreeMemory", 4},
                                                                             {"SplitDataTensor", 4},
                                                                             {"SyncStream", 1},
                                                                             {"UpdateCustomOpOutputShape", 1}}),
@@ -199,7 +199,7 @@ TEST_F(CustomNodeConverterUT, third_class_custom_op_convert_adds_shape_update_ch
   ASSERT_NE(update_shape_node, nullptr);
   EXPECT_EQ(FastNodeTopoChecker(sync_node).StrictConnectFrom({{"SplitRtStreams", 0}, {"ExecuteCustomOp"}}), "success");
   EXPECT_EQ(FastNodeTopoChecker(update_shape_node)
-                .StrictConnectFrom({{"AllocMemHbm", 0}, {"ExecuteCustomOp", 0}, {"SyncStream"}}),
+                .StrictConnectFrom({{"ExecuteCustomOp", 1}, {"ExecuteCustomOp", 0}, {"SyncStream"}}),
             "success");
 }
 
@@ -245,8 +245,8 @@ TEST_F(CustomNodeConverterUT, third_class_custom_op_with_inference_rule_keeps_sh
   ASSERT_NE(frame, nullptr);
   auto exe_graph = frame->GetExecuteGraph().get();
   ASSERT_NE(exe_graph, nullptr);
-  ASSERT_EQ(ExeGraphSummaryChecker(exe_graph).DirectNodeTypesOnlyCareAbout({{"AllocMemHbm", 1},
-                                                                            {"ExecuteCustomOpWithInferShape", 1},
+  ASSERT_EQ(ExeGraphSummaryChecker(exe_graph).DirectNodeTypesOnlyCareAbout({{"ExecuteCustomOpWithInferShape", 1},
+                                                                            {"FreeCustomOpWorkspaces", 1},
                                                                             {"InferShapeByRule", 1},
                                                                             {"SyncStream", 1},
                                                                             {"UpdateCustomOpOutputShape", 1}}),

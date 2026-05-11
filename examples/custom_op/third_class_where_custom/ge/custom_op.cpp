@@ -49,6 +49,8 @@ constexpr const char *kCompileOptionDeviceId = "ge.exec.deviceId";
 constexpr const char *kCompileOptionJitCompile = "ge.jit_compile";
 constexpr size_t kInputIndex = 0U;
 constexpr size_t kOutputIndex = 0U;
+// 需与 runtime/v2/engine/custom/kernel/custom_op_kernel.cc 中三类 CustomOp 的 shape buffer 协议保持一致。
+constexpr size_t kShapeBufferSlots = 26U;
 constexpr int64_t kOutputIndexRank = 1;
 
 std::string LoadTextFromFile(const std::string &file_path) {
@@ -111,11 +113,12 @@ class WhereLikeCustom : public EagerExecuteOp, public CompilableOp {
       std::cerr << __FILE__ << ":" << __LINE__ << " invalid input shape size: " << element_count << std::endl;
       return GRAPH_FAILED;
     }
-
-    const gert::StorageShape max_shape({element_count, kOutputIndexRank}, {element_count, kOutputIndexRank});
+    long origin_dim_num = input_x->GetOriginShape().GetDimNum();
+    long storage_dim_num = input_x->GetStorageShape().GetDimNum();
+    const gert::StorageShape max_shape({element_count, origin_dim_num}, {element_count, storage_dim_num});
     const gert::StorageFormat &format = input_x->GetFormat();
-    gert::Tensor *output_y = ctx->MallocOutputTensorByMaxShape(kOutputIndex, max_shape, format, DT_INT64);
-    void *shape_buffer = ctx->GetOutputShapeWriteBuffer(kOutputIndex);
+    gert::Tensor *output_y = ctx->MallocOutputTensor(kOutputIndex, max_shape, format, DT_INT64);
+    void *shape_buffer = ctx->MallocWorkSpace(kShapeBufferSlots * sizeof(uint64_t));
     if ((output_y == nullptr) || (shape_buffer == nullptr)) {
       std::cerr << __FILE__ << ":" << __LINE__ << " failed to prepare output, output_y: " << output_y
                 << ", shape_buffer: " << shape_buffer << std::endl;

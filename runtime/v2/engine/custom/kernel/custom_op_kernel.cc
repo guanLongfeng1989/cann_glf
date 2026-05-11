@@ -25,14 +25,17 @@
 namespace gert {
 namespace kernel {
 namespace {
-constexpr size_t kMaxDimNum = 8U;
+// 三类 CustomOp 的 shape buffer 协议参考：
+// 1. device 侧按每个 output 一个固定宽度 record 写回 shape；
+// 2. host 侧在 UpdateCustomOpOutputShape 中按相同步长解析；
+// 3. sample / ST / UT 需与这里保持一致。
+constexpr size_t kMaxDimNum = 25U;
 constexpr size_t kShapeBufferNum = kMaxDimNum + 1U;
 constexpr uint32_t kDataTypeFlagBit = 31U;
 enum class CustomOpInput {
   kAllocator = 0,
   kStream,
   kFunc,
-  kShapeBuffer,
   kEnd
 };
 
@@ -90,11 +93,15 @@ ge::graphStatus CreateStorageShapeOutputs(const ge::FastNode *, KernelContext *c
   return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CopyShapeBufferToHost(const GertTensorData &shape_buffer, size_t output_num,
+ge::graphStatus CopyShapeBufferToHost(GertMemBlock &shape_buffer, size_t output_num,
                                       std::unique_ptr<uint8_t[]> &host_shape_buffer) {
   const size_t shape_buffer_size = output_num * sizeof(uint64_t) * kShapeBufferNum;
-  GE_ASSERT_TRUE(shape_buffer.GetSize() >= shape_buffer_size,
-      "Shape buffer size[%zu] is smaller than expected size[%zu].", shape_buffer.GetSize(), shape_buffer_size);
+  if (auto *multi_stream_shape_buffer = dynamic_cast<memory::MultiStreamMemBlock *>(&shape_buffer);
+      multi_stream_shape_buffer != nullptr) {
+    GE_ASSERT_TRUE(multi_stream_shape_buffer->GetSize() >= shape_buffer_size,
+        "Shape buffer size[%zu] is smaller than expected size[%zu].", multi_stream_shape_buffer->GetSize(),
+        shape_buffer_size);
+  }
   host_shape_buffer.reset(new (std::nothrow) uint8_t[shape_buffer_size]);
   GE_ASSERT_NOTNULL(host_shape_buffer);
   // Device kernel writes actual output shapes into shape_buffer. Read only this compact metadata back to host.
@@ -129,8 +136,8 @@ ge::graphStatus UpdateOutputShapeByBuffer(KernelContext *context, const uint8_t 
   const auto output_num = context->GetOutputNum();
   for (size_t i = 0U; i < output_num; ++i) {
     // host 侧 buffer 与 device 侧协议保持一致：每个输出对应 1 个固定宽度的
-    // 9 * sizeof(uint64_t) 的 segment。对于 uint32 场景，只改变 segment 内部元素的解释方式，
-    // 不改变 segment 到 segment 之间的步长。
+    // kShapeBufferNum * sizeof(uint64_t) 的 segment。对于 uint32 场景，只改变
+    // segment 内部元素的解释方式，不改变 segment 到 segment 之间的步长。
     const auto *output_shape_record =
         reinterpret_cast<const T *>(host_shape_buffer + i * kShapeBufferNum * sizeof(uint64_t));
     uint64_t dim_num = static_cast<uint64_t>(output_shape_record[0]);
@@ -204,9 +211,9 @@ static ge::graphStatus CreateOutputTensors(ExtendedKernelContext *extended_kerne
 static ge::graphStatus CreateWorkspaceHolder(KernelContext *context, size_t node_output_num) {
   auto workspace_memory_av = context->GetOutput(node_output_num);
   GE_ASSERT_NOTNULL(workspace_memory_av);
-  auto workspace_memory_holder = new (std::nothrow) std::vector<memory::MultiStreamMemBlock *>();
+  auto workspace_memory_holder = new (std::nothrow) std::vector<GertMemBlock *>();
   GE_ASSERT_NOTNULL(workspace_memory_holder);
-  // 节省MallocWorkspace时vector添加元素时动态扩容的开销
+  // 三类算子约定 workspace[0] 作为 shape buffer，至少预留 1 个槽位，避免首个 workspace 扩容。
   workspace_memory_holder->reserve(1U);
   workspace_memory_av->SetWithDefaultDeleter(workspace_memory_holder);
   return ge::GRAPH_SUCCESS;
@@ -264,11 +271,14 @@ ge::graphStatus ExecuteCustomOpWithInferShapeFunc(KernelContext *context) {
 }
 
 ge::graphStatus UpdateCustomOpOutputShapeFunc(KernelContext *context) {
-  // inputs[0] is the device shape buffer, inputs[1..M] are output tensors allocated by max shape.
-  auto shape_buffer = context->GetInputValue<GertTensorData *>(0U);
+  // inputs[0] 是 ExecuteCustomOp 返回的 workspace holder，其中 workspace[0] 约定为 shape buffer。
+  auto workspace_holder = context->GetInputValue<std::vector<GertMemBlock *> *>(0U);
+  GE_ASSERT_NOTNULL(workspace_holder);
+  GE_ASSERT_TRUE(!workspace_holder->empty(), "Workspace holder is empty, shape buffer is not allocated.");
+  auto shape_buffer = workspace_holder->at(0U);
   GE_ASSERT_NOTNULL(shape_buffer);
   const auto output_num = context->GetOutputNum();
-  // inputs[0]       = shape_buffer
+  // inputs[0]       = workspace_holder
   // inputs[1..M]    = output_tensor[0..M-1]
   // outputs[0..M-1] = actual_shape[0..M-1]
   // thus input num == 1 + output num

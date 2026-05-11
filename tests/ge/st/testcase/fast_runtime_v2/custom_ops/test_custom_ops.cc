@@ -47,6 +47,8 @@ constexpr size_t kThirdClassMaxOutputRows = 24U;
 constexpr size_t kThirdClassOutputRank = 3U;
 constexpr size_t kThirdClassActualOutputRows = 2U;
 constexpr size_t kThirdClassOutputElemNum = kThirdClassActualOutputRows * kThirdClassOutputRank;
+// 需与 runtime/v2/engine/custom/kernel/custom_op_kernel.cc 中三类 CustomOp 的 shape buffer 协议保持一致。
+constexpr size_t kThirdClassShapeBufferSlots = 26U;
 const std::array<float, kThirdClassOutputElemNum> kThirdClassOutputData = {0.0F, 1.0F, 2.0F, 1.0F, 2.0F, 3.0F};
 
 void UpdateCustomOpNodeType(const ge::ComputeGraphPtr &graph, const char *node_type) {
@@ -166,15 +168,15 @@ class TestThirdClassCustomOp : public EagerExecuteOp {
     GE_ASSERT_TRUE(input_shape0.GetDim(1) == 3);
     GE_ASSERT_TRUE(input_shape0.GetDim(2) == 4);
 
-    auto workspaces = ctx->MallocWorkSpace(256);
-    GE_ASSERT_NOTNULL(workspaces);
-
-    auto output_tensor = ctx->MallocOutputTensorByMaxShape(
+    auto output_tensor = ctx->MallocOutputTensor(
         0, StorageShape({static_cast<int64_t>(kThirdClassMaxOutputRows), static_cast<int64_t>(kThirdClassOutputRank)},
                         {static_cast<int64_t>(kThirdClassMaxOutputRows), static_cast<int64_t>(kThirdClassOutputRank)}),
         StorageFormat(FORMAT_ND, FORMAT_ND, ExpandDimsType()), DT_FLOAT);
     GE_ASSERT_NOTNULL(output_tensor);
-    void *shape_buffer = ctx->GetOutputShapeWriteBuffer(0);
+    void *shape_buffer = ctx->MallocWorkSpace(kThirdClassShapeBufferSlots * sizeof(uint64_t));
+    GE_ASSERT_NOTNULL(shape_buffer);
+    GE_ASSERT_TRUE(output_tensor->GetAddr() != shape_buffer);
+    auto workspaces = ctx->MallocWorkSpace(256);
     GE_ASSERT_NOTNULL(shape_buffer);
     auto *shape_buffer_u32 = reinterpret_cast<uint32_t *>(shape_buffer);
     shape_buffer_u32[0] = static_cast<uint32_t>(kThirdClassActualOutputRows);
