@@ -14,6 +14,7 @@
 #include <cctype>
 #include <cstring>
 #include <map>
+#include <set>
 #include <vector>
 #include "graph/utils/graph_utils_ex.h"
 #include "common/helper/file_saver.h"
@@ -82,6 +83,26 @@ constexpr int32_t kOfflineModeOm = 0;
 constexpr int32_t kOfflineModeOm2 = 7;
 constexpr size_t kZipMagicSize = 4U;
 const uint8_t kZipLocalFileHeaderMagic[kZipMagicSize] = {0x50U, 0x4BU, 0x03U, 0x04U};
+const std::set<std::string> kOm2UnsupportedOptions = {
+    ge::ir_option::OP_NAME_MAP,
+    ge::ir_option::INSERT_OP_FILE,
+    ge::ir_option::DYNAMIC_BATCH_SIZE,
+    ge::ir_option::DYNAMIC_IMAGE_SIZE,
+    ge::ir_option::DYNAMIC_DIMS,
+    ge::ir_option::AC_PARALLEL_ENABLE,
+    ge::ir_option::QUANT_DUMPABLE,
+    ge::ir_option::TILING_SCHEDULE_OPTIMIZE,
+    ge::ir_option::BUILD_INNER_MODEL,
+    ge::ir_option::INPUT_SHAPE_RANGE,
+    ge::ir_option::SHAPE_GENERALIZED_BUILD_MODE,
+    ge::OPTION_HOST_ENV_OS,
+    ge::OPTION_HOST_ENV_CPU,
+    ge::ir_option::VIRTUAL_TYPE,
+    ge::ir_option::ENABLE_SMALL_CHANNEL,
+    ge::ir_option::ENABLE_COMPRESS_WEIGHT,
+    ge::ir_option::COMPRESS_WEIGHT_CONF,
+    ge::ir_option::TUNE_DEVICE_IDS,
+};
 /**
  * @name  SetOpAttrFun
  * @brief set attribute for operators in the configuration file
@@ -164,6 +185,23 @@ graphStatus ParseOfflineMode(const std::map<std::string, std::string> &options, 
 
 bool IsOm2BuildMode(const int32_t offline_mode) {
   return offline_mode == kOfflineModeOm2;
+}
+
+graphStatus ReportOm2UnsupportedOption(const std::string &option, const std::string &value) {
+  REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"parameter", "value", "reason"}),
+                            std::vector<const char_t *>({option.c_str(), value.c_str(),
+                                                         "this option is not supported in om2 mode."}));
+  GELOGE(GRAPH_PARAM_INVALID, "[Check][Option]option [%s] is not supported in om2 mode.", option.c_str());
+  return GRAPH_PARAM_INVALID;
+}
+
+graphStatus CheckOm2UnsupportedOptions(const std::map<std::string, std::string> &options) {
+  for (const auto &option : options) {
+    if (kOm2UnsupportedOptions.count(option.first) > 0U) {
+      return ReportOm2UnsupportedOption(option.first, option.second);
+    }
+  }
+  return GRAPH_SUCCESS;
 }
 
 bool IsOm2ModelData(const void *data, const size_t size) {
@@ -1024,6 +1062,9 @@ graphStatus Impl::BuildModel(const Graph &graph, const std::map<std::string, std
   if (ret != GRAPH_SUCCESS) {
     GELOGE(ret, "[Init][GeGenerator]Parse model offline mode failed!");
     return ret;
+  }
+  if (IsOm2BuildMode(offline_mode)) {
+    GE_ASSERT_SUCCESS(CheckOm2UnsupportedOptions(options), "[Check][OM2][Options] failed!");
   }
   ge::PrintOptionMap(options, "BuildModel option");
   ret = Init(graph, options);

@@ -1806,6 +1806,39 @@ TEST(UtestIrBuild, aclgrphBuildModelOfflineModeInvalidTest) {
   EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), GRAPH_PARAM_INVALID);
 }
 
+TEST(UtestIrBuild, aclgrphBuildModelOm2UnsupportedBuildOptionTest) {
+  Graph graph = BuildIrGraph1();
+  const std::vector<std::string> unsupported_options = {
+      ge::ir_option::OP_NAME_MAP,
+      ge::ir_option::INSERT_OP_FILE,
+      ge::ir_option::DYNAMIC_BATCH_SIZE,
+      ge::ir_option::DYNAMIC_IMAGE_SIZE,
+      ge::ir_option::DYNAMIC_DIMS,
+      ge::ir_option::AC_PARALLEL_ENABLE,
+      ge::ir_option::QUANT_DUMPABLE,
+      ge::ir_option::TILING_SCHEDULE_OPTIMIZE,
+      ge::ir_option::BUILD_INNER_MODEL,
+      ge::ir_option::INPUT_SHAPE_RANGE,
+      ge::ir_option::SHAPE_GENERALIZED_BUILD_MODE,
+      ge::OPTION_HOST_ENV_OS,
+      ge::OPTION_HOST_ENV_CPU,
+      ge::ir_option::VIRTUAL_TYPE,
+      ge::ir_option::ENABLE_SMALL_CHANNEL,
+      ge::ir_option::ENABLE_COMPRESS_WEIGHT,
+      ge::ir_option::COMPRESS_WEIGHT_CONF,
+      ge::ir_option::TUNE_DEVICE_IDS,
+  };
+
+  for (const auto &option : unsupported_options) {
+    ModelBufferData model;
+    const std::map<std::string, std::string> build_options = {
+        {ge::ir_option::OFFLINE_MODE, "7"},
+        {option, "1"},
+    };
+    EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), GRAPH_PARAM_INVALID) << option;
+  }
+}
+
 TEST(UtestIrCommon, CheckDynamicBatchSizeInputShapeValidTest) {
   map<string, vector<int64_t>> shape_map;
   shape_map.insert(std::pair<string, vector<int64_t>>("data", {}));
