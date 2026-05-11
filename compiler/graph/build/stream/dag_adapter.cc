@@ -10,6 +10,7 @@
 
 #include "graph/build/stream/dag_adapter.h"
 #include "framework/common/debug/ge_log.h"
+#include "common/checker.h"
 
 namespace minidag {
 ge::graphStatus DAGAdapter::ToGEStatus(graphStatus status) {
@@ -37,16 +38,10 @@ ge::graphStatus DAGAdapter::FromGEGraph(const ge::ConstGraphPtr &ge_graph,
 
   // 1. 获取图名称
   ge::AscendString name;
-  if (ge_graph->GetName(name) != ge::GRAPH_SUCCESS) {
-    GELOGE(ge::GRAPH_FAILED, "FromGEGraph failed: GetName returned error");
-    return ge::GRAPH_FAILED;
-  }
+  GE_ASSERT_SUCCESS(ge_graph->GetName(name), "FromGEGraph failed: GetName returned error");
   GELOGI("FromGEGraph start: graph name=%s", name.GetString());
   dag = std::make_shared<DAGGraph>(name.GetString());
-  if (dag == nullptr) {
-    GELOGE(ge::GRAPH_FAILED, "FromGEGraph failed: create DAGGraph failed");
-    return ge::GRAPH_FAILED;
-  }
+  GE_ASSERT_NOTNULL(dag, "FromGEGraph failed: create DAGGraph failed");
 
   // 2. 转换节点（并设置topo_id）
   auto nodes_ret = ConvertNodes(ge_graph, *dag);
@@ -75,14 +70,8 @@ graphStatus DAGAdapter::ConvertNodes(const ge::ConstGraphPtr &ge_graph, DAGGraph
 
   for (const auto& gnode : gnodes) {
     ge::AscendString name, type;
-    if (gnode.GetName(name) != ge::GRAPH_SUCCESS) {
-      GELOGE(ge::GRAPH_FAILED, "ConvertNodes failed: GetName failed for gnode");
-      return graphStatus::INVALID_NODE;
-    }
-    if (gnode.GetType(type) != ge::GRAPH_SUCCESS) {
-      GELOGE(ge::GRAPH_FAILED, "ConvertNodes failed: GetType failed for gnode %s", name.GetString());
-      return graphStatus::INVALID_NODE;
-    }
+    GE_ASSERT_SUCCESS(gnode.GetName(name), "ConvertNodes failed: GetName failed for gnode");
+    GE_ASSERT_SUCCESS(gnode.GetType(type), "ConvertNodes failed: GetType failed for gnode %s", name.GetString());
 
     auto dag_node = dag.AddNode(name.GetString(), type.GetString());
     if (dag_node == nullptr) {
@@ -104,10 +93,7 @@ graphStatus DAGAdapter::ConvertEdges(const ge::ConstGraphPtr &ge_graph, DAGGraph
 
   for (const auto &gnode : ge_graph->GetDirectNode()) {
     ge::AscendString src_name;
-    if (gnode.GetName(src_name) != ge::GRAPH_SUCCESS) {
-      GELOGE(ge::GRAPH_FAILED, "ConvertEdges failed: GetName failed for src gnode");
-      return graphStatus::INVALID_NODE;
-    }
+    GE_ASSERT_SUCCESS(gnode.GetName(src_name), "ConvertEdges failed: GetName failed for src gnode");
     auto src_node = dag.FindNode(src_name.GetString());
     if (src_node == nullptr) {
       GELOGE(ge::GRAPH_FAILED, "ConvertEdges failed: src_node not found in dag: %s", src_name.GetString());
@@ -173,10 +159,8 @@ graphStatus DAGAdapter::ConvertControlEdgesForNode(
       continue;
     }
     ge::AscendString dst_name;
-    if (dst_gnode->GetName(dst_name) != ge::GRAPH_SUCCESS) {
-      GELOGE(ge::GRAPH_FAILED, "ConvertControlEdgesForNode failed: GetName failed for dst gnode");
-      return graphStatus::INVALID_NODE;
-    }
+    GE_ASSERT_SUCCESS(dst_gnode->GetName(dst_name),
+                       "ConvertControlEdgesForNode failed: GetName failed for dst gnode");
     auto dst_node = dag.FindNode(dst_name.GetString());
     if (dst_node == nullptr) {
       GELOGE(ge::GRAPH_FAILED, "ConvertControlEdgesForNode failed: dst_node not found: %s", dst_name.GetString());
@@ -197,7 +181,6 @@ ge::graphStatus DAGAdapter::RefreshStreamIdsToGE(
     const DAGGraph &dag,
     const ge::ConstGraphPtr &ge_graph,
     ge::StreamPassContext &context) {
-
   if (ge_graph == nullptr) {
     GE_LOGE("RefreshStreamIdsToGE failed: ge_graph is null");
     return ge::GRAPH_FAILED;
@@ -211,7 +194,6 @@ ge::graphStatus DAGAdapter::RefreshStreamIdsToGE(
     // 通过节点名称查找GE GNode
     ge::AscendString node_name(dag_node->GetName().c_str());
     auto gnode = ge_graph->FindNodeByName(node_name);
-
     if (gnode == nullptr) {
       GELOGD("Node not found in GE graph: %s", dag_node->GetName().c_str());
       ++skip_count;

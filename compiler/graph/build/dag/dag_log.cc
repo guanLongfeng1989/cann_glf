@@ -35,7 +35,7 @@ void DagLogger::ReadLogLevelFromEnv() {
   const char* level_str = getenv("MINIDAG_LOG_LEVEL");
   if (level_str != nullptr) {
     int level = atoi(level_str);
-    if (level >= 0 && level <= 3) {
+    if (level >= 0 && level <= static_cast<int>(DagLogLevel::ERROR)) {
       level_ = static_cast<DagLogLevel>(level);
     }
   }
@@ -61,6 +61,18 @@ void DagLogger::ReadLogFileFromEnv() {
 
 bool DagLogger::IsEnabled(DagLogLevel level) const {
   return static_cast<int>(level) >= static_cast<int>(level_);
+}
+
+void DagLogger::Reset() {
+  // 关闭之前的文件输出
+  if (is_file_ && output_ != nullptr) {
+    fclose(output_);
+    output_ = nullptr;
+    is_file_ = false;
+  }
+  // 重新读取环境变量配置
+  ReadLogLevelFromEnv();
+  ReadLogFileFromEnv();
 }
 
 void DagLogger::Log(DagLogLevel level, const char* file, int line,

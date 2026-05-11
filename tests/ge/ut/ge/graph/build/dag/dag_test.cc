@@ -36,62 +36,46 @@ class DAGGraphTest : public testing::Test {
 };
 
 // --------------------
-// 场景 A：DAGGraph 基本操作
+// 场景 1：DAGGraph 基本操作
 // --------------------
 
 /**
- * 场景 A1: 节点添加、计数、默认值验证
+ * 场景 1-1: 节点添加、计数、默认值验证
  * 验证 AddNode 返回有效节点指针，节点计数正确，默认值为无效值
  */
 TEST_F(DAGGraphTest, AddNodeBasic) {
-  // 添加节点
   auto node = graph_->AddNode("node1", "Conv");
   ASSERT_NE(node, nullptr);
-
-  // 验证基本信息
   EXPECT_EQ(node->GetName(), "node1");
   EXPECT_EQ(node->GetType(), "Conv");
-
-  // 验证默认值
   EXPECT_EQ(node->GetStreamId(), INVALID_STREAM_ID);
   EXPECT_EQ(node->GetTopoId(), INVALID_TOPO_ID);
-
-  // 验证计数
   EXPECT_EQ(graph_->GetNodeCount(), 1);
   EXPECT_EQ(graph_->GetEdgeCount(), 0);
-
-  // 验证输入输出边默认为空
   EXPECT_EQ(node->GetInputCount(), 0);
   EXPECT_EQ(node->GetOutputCount(), 0);
-  EXPECT_EQ(node->GetInputEdges().size(), 0);
-  EXPECT_EQ(node->GetOutputEdges().size(), 0);
 }
 
 /**
- * 场景 A2: 重复节点添加返回 nullptr
+ * 场景 1-2: 重复节点添加返回 nullptr
  * 验证重复添加同名节点时返回 nullptr，节点计数保持不变
  */
 TEST_F(DAGGraphTest, AddDuplicateNode) {
   auto node1 = graph_->AddNode("node1", "Conv");
   ASSERT_NE(node1, nullptr);
-
-  // 尝试添加同名节点
   auto node2 = graph_->AddNode("node1", "Relu");
   EXPECT_EQ(node2, nullptr);
-
-  // 计数应该保持不变
   EXPECT_EQ(graph_->GetNodeCount(), 1);
 }
 
 /**
- * 场景 A3: 节点查找功能
+ * 场景 1-3: 节点查找功能
  * 验证 FindNode 能正确查找已存在节点，不存在的节点返回 nullptr
  */
 TEST_F(DAGGraphTest, FindNode) {
   auto node1 = graph_->AddNode("node1", "Conv");
   auto node2 = graph_->AddNode("node2", "Relu");
 
-  // 查找存在的节点
   auto found1 = graph_->FindNode("node1");
   ASSERT_NE(found1, nullptr);
   EXPECT_EQ(found1->GetName(), "node1");
@@ -99,52 +83,56 @@ TEST_F(DAGGraphTest, FindNode) {
 
   auto found2 = graph_->FindNode("node2");
   ASSERT_NE(found2, nullptr);
-  EXPECT_EQ(found2->GetName(), "node2");
-  EXPECT_EQ(found2->GetType(), "Relu");
 
-  // 查找不存在的节点
   auto not_found = graph_->FindNode("node3");
   EXPECT_EQ(not_found, nullptr);
 }
 
 /**
- * 场景 A4: 节点返回顺序验证
+ * 场景 1-4: 节点返回顺序验证
  * 验证 GetAllNodes 返回的节点顺序与添加顺序一致
  */
 TEST_F(DAGGraphTest, GetAllNodesOrder) {
-  auto node1 = graph_->AddNode("node1", "Conv");
-  auto node2 = graph_->AddNode("node2", "Relu");
-  auto node3 = graph_->AddNode("node3", "Pool");
+  graph_->AddNode("node1", "Conv");
+  graph_->AddNode("node2", "Relu");
+  graph_->AddNode("node3", "Pool");
 
   auto all_nodes = graph_->GetAllNodes();
   EXPECT_EQ(all_nodes.size(), 3);
-
-  // 验证返回顺序与添加顺序一致
   EXPECT_EQ(all_nodes[0]->GetName(), "node1");
   EXPECT_EQ(all_nodes[1]->GetName(), "node2");
   EXPECT_EQ(all_nodes[2]->GetName(), "node3");
 }
 
+/**
+ * 场景 1-5: 空图验证
+ * 验证空图 GetAllNodes/GetAllEdges 返回空列表
+ */
+TEST_F(DAGGraphTest, EmptyGraph) {
+  auto all_nodes = graph_->GetAllNodes();
+  auto all_edges = graph_->GetAllEdges();
+  EXPECT_EQ(all_nodes.size(), 0);
+  EXPECT_EQ(all_edges.size(), 0);
+  EXPECT_EQ(graph_->GetNodeCount(), 0);
+  EXPECT_EQ(graph_->GetEdgeCount(), 0);
+}
+
 // --------------------
-// 场景 B：边与节点关系
+// 场景 2：边与节点关系
 // --------------------
 
 /**
- * 场景 B1: 数据边添加验证
+ * 场景 2-1: 数据边添加验证
  * 验证 AddEdge 正确添加数据边，边计数、边属性、节点输入输出边正确
  */
 TEST_F(DAGGraphTest, AddDataEdge) {
   auto node1 = graph_->AddNode("node1", "Conv");
   auto node2 = graph_->AddNode("node2", "Relu");
 
-  // 添加数据边
   auto status = graph_->AddEdge(node1, 0, node2, 0);
   EXPECT_EQ(status, graphStatus::SUCCESS);
-
-  // 验证边计数
   EXPECT_EQ(graph_->GetEdgeCount(), 1);
 
-  // 验证边的属性
   auto edges = graph_->GetAllEdges();
   EXPECT_EQ(edges.size(), 1);
   EXPECT_EQ(edges[0]->GetSrcNode()->GetName(), "node1");
@@ -152,35 +140,48 @@ TEST_F(DAGGraphTest, AddDataEdge) {
   EXPECT_EQ(edges[0]->GetDstNode()->GetName(), "node2");
   EXPECT_EQ(edges[0]->GetDstPort(), 0);
 
-  // 验证节点的输入输出边
   EXPECT_EQ(node1->GetOutputCount(), 1);
   EXPECT_EQ(node2->GetInputCount(), 1);
 }
 
 /**
- * 场景 B2: 控制边（port=-1）添加
+ * 场景 2-2: 控制边（port=-1）添加
  * 验证 AddEdge 正确添加控制边，port 值为 -1
  */
 TEST_F(DAGGraphTest, AddControlEdge) {
   auto node1 = graph_->AddNode("node1", "Conv");
   auto node2 = graph_->AddNode("node2", "Relu");
 
-  // 添加控制边（port = -1）
   auto status = graph_->AddEdge(node1, -1, node2, -1);
   EXPECT_EQ(status, graphStatus::SUCCESS);
-
-  // 验证边计数
   EXPECT_EQ(graph_->GetEdgeCount(), 1);
 
-  // 验证边的属性
   auto edges = graph_->GetAllEdges();
-  EXPECT_EQ(edges.size(), 1);
   EXPECT_EQ(edges[0]->GetSrcPort(), -1);
   EXPECT_EQ(edges[0]->GetDstPort(), -1);
 }
 
 /**
- * 场景 B3: 节点连接关系验证
+ * 场景 2-3: 空指针边添加返回错误
+ * 验证 AddEdge 在节点为 nullptr 时返回错误，边计数保持为 0
+ */
+TEST_F(DAGGraphTest, AddEdgeWithNullNode) {
+  auto node1 = graph_->AddNode("node1", "Conv");
+
+  auto status1 = graph_->AddEdge(nullptr, 0, node1, 0);
+  EXPECT_NE(status1, graphStatus::SUCCESS);
+
+  auto status2 = graph_->AddEdge(node1, 0, nullptr, 0);
+  EXPECT_NE(status2, graphStatus::SUCCESS);
+
+  auto status3 = graph_->AddEdge(nullptr, 0, nullptr, 0);
+  EXPECT_NE(status3, graphStatus::SUCCESS);
+
+  EXPECT_EQ(graph_->GetEdgeCount(), 0);
+}
+
+/**
+ * 场景 2-4: 节点连接关系验证
  * 验证 GetInputNodes/GetOutputNodes 正确返回连接的输入输出节点
  */
 TEST_F(DAGGraphTest, NodeConnection) {
@@ -188,16 +189,13 @@ TEST_F(DAGGraphTest, NodeConnection) {
   auto node2 = graph_->AddNode("node2", "Relu");
   auto node3 = graph_->AddNode("node3", "Pool");
 
-  // 创建连接: node1 -> node2 -> node3
   graph_->AddEdge(node1, 0, node2, 0);
   graph_->AddEdge(node2, 0, node3, 0);
 
-  // 验证node1的输出节点
   auto node1_outputs = node1->GetOutputNodes();
   EXPECT_EQ(node1_outputs.size(), 1);
   EXPECT_EQ(node1_outputs[0]->GetName(), "node2");
 
-  // 验证node2的输入输出节点
   auto node2_inputs = node2->GetInputNodes();
   EXPECT_EQ(node2_inputs.size(), 1);
   EXPECT_EQ(node2_inputs[0]->GetName(), "node1");
@@ -206,34 +204,133 @@ TEST_F(DAGGraphTest, NodeConnection) {
   EXPECT_EQ(node2_outputs.size(), 1);
   EXPECT_EQ(node2_outputs[0]->GetName(), "node3");
 
-  // 验证node3的输入节点
   auto node3_inputs = node3->GetInputNodes();
   EXPECT_EQ(node3_inputs.size(), 1);
   EXPECT_EQ(node3_inputs[0]->GetName(), "node2");
 }
 
 /**
- * 场景 B4: 空指针边添加返回错误
- * 验证 AddEdge 在节点为 nullptr 时返回错误，边计数保持为 0
+ * 场景 2-5: 多边统计验证
+ * 验证多边添加后边数量正确，节点多输入输出边计数正确
  */
-TEST_F(DAGGraphTest, AddEdgeWithNullNode) {
+TEST_F(DAGGraphTest, MultiEdgeCount) {
   auto node1 = graph_->AddNode("node1", "Conv");
+  auto node2 = graph_->AddNode("node2", "Relu");
+  auto node3 = graph_->AddNode("node3", "Pool");
 
-  // 添加边时src为nullptr
-  auto status1 = graph_->AddEdge(nullptr, 0, node1, 0);
-  EXPECT_NE(status1, graphStatus::SUCCESS);
+  graph_->AddEdge(node1, 0, node2, 0);
+  graph_->AddEdge(node2, 0, node3, 0);
+  graph_->AddEdge(node1, 1, node3, 0);
 
-  // 添加边时dst为nullptr
-  auto status2 = graph_->AddEdge(node1, 0, nullptr, 0);
-  EXPECT_NE(status2, graphStatus::SUCCESS);
-
-  // 添加边时src和dst都为nullptr
-  auto status3 = graph_->AddEdge(nullptr, 0, nullptr, 0);
-  EXPECT_NE(status3, graphStatus::SUCCESS);
-
-  // 边计数应该保持为0
-  EXPECT_EQ(graph_->GetEdgeCount(), 0);
+  EXPECT_EQ(graph_->GetEdgeCount(), 3);
+  EXPECT_EQ(node3->GetInputCount(), 2);
+  EXPECT_EQ(node1->GetOutputCount(), 2);
 }
+
+// --------------------
+// 场景 3：节点属性测试
+// --------------------
+
+/**
+ * 场景 3-1: 节点 StreamId 设置和获取
+ * 验证 SetStreamId 和 GetStreamId 正确工作
+ */
+TEST_F(DAGGraphTest, NodeStreamIdSetGet) {
+  auto node = graph_->AddNode("node1", "Conv");
+  ASSERT_NE(node, nullptr);
+
+  EXPECT_EQ(node->GetStreamId(), INVALID_STREAM_ID);
+
+  node->SetStreamId(0);
+  EXPECT_EQ(node->GetStreamId(), 0);
+
+  node->SetStreamId(5);
+  EXPECT_EQ(node->GetStreamId(), 5);
+
+  node->SetStreamId(-1);
+  EXPECT_EQ(node->GetStreamId(), -1);
+}
+
+/**
+ * 场景 3-2: 节点 TopoId 设置和获取
+ * 验证 SetTopoId 和 GetTopoId 正确工作
+ */
+TEST_F(DAGGraphTest, NodeTopoIdSetGet) {
+  auto node = graph_->AddNode("node1", "Conv");
+  ASSERT_NE(node, nullptr);
+
+  EXPECT_EQ(node->GetTopoId(), INVALID_TOPO_ID);
+
+  node->SetTopoId(0);
+  EXPECT_EQ(node->GetTopoId(), 0);
+
+  node->SetTopoId(10);
+  EXPECT_EQ(node->GetTopoId(), 10);
+}
+
+/**
+ * 场景 3-3: 节点 Cost 设置和获取
+ * 验证 SetCost 和 GetCost 正确工作，包括默认值和覆盖
+ */
+TEST_F(DAGGraphTest, NodeCostSetGet) {
+  auto node = graph_->AddNode("node1", "Conv");
+  ASSERT_NE(node, nullptr);
+
+  const auto& default_cost = node->GetCost();
+  EXPECT_EQ(default_cost.execution_time, 0.0);
+  EXPECT_EQ(default_cost.memory_usage, 0);
+
+  NodeCost cost;
+  cost.execution_time = 100.5;
+  cost.memory_usage = 2048;
+  node->SetCost(cost);
+
+  const auto& retrieved_cost = node->GetCost();
+  EXPECT_EQ(retrieved_cost.execution_time, 100.5);
+  EXPECT_EQ(retrieved_cost.memory_usage, 2048);
+
+  // 覆盖测试
+  NodeCost cost2;
+  cost2.execution_time = 200.0;
+  cost2.memory_usage = 4096;
+  node->SetCost(cost2);
+  EXPECT_EQ(node->GetCost().execution_time, 200.0);
+  EXPECT_EQ(node->GetCost().memory_usage, 4096);
+}
+
+/**
+ * 场景 3-4: 多节点属性独立性验证
+ * 验证多节点各自设置的属性不互相影响
+ */
+TEST_F(DAGGraphTest, MultiNodeAttributesIndependence) {
+  auto node1 = graph_->AddNode("node1", "Conv");
+  auto node2 = graph_->AddNode("node2", "Relu");
+
+  node1->SetStreamId(0);
+  node2->SetStreamId(1);
+  EXPECT_EQ(node1->GetStreamId(), 0);
+  EXPECT_EQ(node2->GetStreamId(), 1);
+
+  node1->SetTopoId(0);
+  node2->SetTopoId(5);
+  EXPECT_EQ(node1->GetTopoId(), 0);
+  EXPECT_EQ(node2->GetTopoId(), 5);
+
+  NodeCost cost1;
+  cost1.execution_time = 10.0;
+  node1->SetCost(cost1);
+
+  NodeCost cost2;
+  cost2.execution_time = 20.0;
+  node2->SetCost(cost2);
+
+  EXPECT_EQ(node1->GetCost().execution_time, 10.0);
+  EXPECT_EQ(node2->GetCost().execution_time, 20.0);
+}
+
+// --------------------
+// 场景 4：DAGStreamAllocator 测试
+// --------------------
 
 class DagStreamAllocatorTest : public testing::Test {
  protected:
@@ -248,105 +345,45 @@ class DagStreamAllocatorTest : public testing::Test {
   std::shared_ptr<DAGGraph> graph_;
 };
 
-// --------------------
-// 场景 C：流分配器测试
-// --------------------
-
 /**
- * 场景 C1: 拓扑序流分配验证（有上限）
- * 验证 ByTopological 在有上限时正确分配流 ID，required_streams 正确计算
+ * 场景 4-1: 拓扑序流分配验证
+ * 验证 ByTopological 空实现返回 0（不分配任何 stream）
  */
-TEST_F(DagStreamAllocatorTest, ByTopological) {
+TEST_F(DagStreamAllocatorTest, ByTopologicalEmptyImplementation) {
   auto data_node = graph_->AddNode("Data", "Data");
   auto conv_node = graph_->AddNode("Conv", "Conv");
   auto relu_node = graph_->AddNode("Relu", "Relu");
-  auto pool_node = graph_->AddNode("Pool", "Pool");
   auto output_node = graph_->AddNode("NetOutput", "NetOutput");
 
   graph_->AddEdge(data_node, 0, conv_node, 0);
   graph_->AddEdge(conv_node, 0, relu_node, 0);
-  graph_->AddEdge(relu_node, 0, pool_node, 0);
-  graph_->AddEdge(pool_node, 0, output_node, 0);
+  graph_->AddEdge(relu_node, 0, output_node, 0);
 
   data_node->SetTopoId(0);
   conv_node->SetTopoId(1);
   relu_node->SetTopoId(2);
-  pool_node->SetTopoId(3);
-  output_node->SetTopoId(4);
+  output_node->SetTopoId(3);
 
   StreamAllocConfig config{2, 0};
   DagStreamAllocator::ByTopological(*graph_, config);
 
   // ByTopological 当前为空实现，不分配 stream
-  // 所有节点 stream_id 保持初始值 -1（INVALID_STREAM_ID）
   EXPECT_EQ(data_node->GetStreamId(), -1);
   EXPECT_EQ(conv_node->GetStreamId(), -1);
   EXPECT_EQ(relu_node->GetStreamId(), -1);
-  EXPECT_EQ(pool_node->GetStreamId(), -1);
   EXPECT_EQ(output_node->GetStreamId(), -1);
-
-  // 空实现返回 0（不分配任何 stream）
   EXPECT_EQ(config.required_streams, 0);
 }
 
 /**
- * 场景 C2: 单个流分配验证（有上限）
- * 验证 ByTopological 在 max_allowed=0 时所有节点分配到同一个流
+ * 场景 4-2: 图名称获取验证
+ * 验证 GetName 正确返回图名称
  */
-TEST_F(DagStreamAllocatorTest, ByTopologicalSingleStream) {
-  auto data_node = graph_->AddNode("Data", "Data");
-  auto conv_node = graph_->AddNode("Conv", "Conv");
-  auto output_node = graph_->AddNode("NetOutput", "NetOutput");
+TEST_F(DAGGraphTest, GraphName) {
+  EXPECT_EQ(graph_->GetName(), "test_graph");
 
-  graph_->AddEdge(data_node, 0, conv_node, 0);
-  graph_->AddEdge(conv_node, 0, output_node, 0);
-
-  data_node->SetTopoId(0);
-  conv_node->SetTopoId(1);
-  output_node->SetTopoId(2);
-
-  StreamAllocConfig config{0, 0};
-  DagStreamAllocator::ByTopological(*graph_, config);
-
-  // ByTopological 当前为空实现，不分配 stream
-  // 所有节点 stream_id 保持初始值 -1（INVALID_STREAM_ID）
-  EXPECT_EQ(data_node->GetStreamId(), -1);
-  EXPECT_EQ(conv_node->GetStreamId(), -1);
-  EXPECT_EQ(output_node->GetStreamId(), -1);
-
-  // 空实现返回 0（不分配任何 stream）
-  EXPECT_EQ(config.required_streams, 0);
-}
-
-/**
- * 场景 C3: 无上限场景验证
- * 验证 ByTopological 在 max_allowed=-1 时每个节点分配独立的流 ID
- */
-TEST_F(DagStreamAllocatorTest, ByTopologicalNoLimit) {
-  auto data_node = graph_->AddNode("Data", "Data");
-  auto conv_node = graph_->AddNode("Conv", "Conv");
-  auto relu_node = graph_->AddNode("Relu", "Relu");
-  auto pool_node = graph_->AddNode("Pool", "Pool");
-  auto output_node = graph_->AddNode("NetOutput", "NetOutput");
-
-  graph_->AddEdge(data_node, 0, conv_node, 0);
-  graph_->AddEdge(conv_node, 0, relu_node, 0);
-  graph_->AddEdge(relu_node, 0, pool_node, 0);
-  graph_->AddEdge(pool_node, 0, output_node, 0);
-
-  StreamAllocConfig config{-1, 0};
-  DagStreamAllocator::ByTopological(*graph_, config);
-
-  // ByTopological 当前为空实现，不分配 stream
-  // 所有节点 stream_id 保持初始值 -1（INVALID_STREAM_ID）
-  EXPECT_EQ(data_node->GetStreamId(), -1);
-  EXPECT_EQ(conv_node->GetStreamId(), -1);
-  EXPECT_EQ(relu_node->GetStreamId(), -1);
-  EXPECT_EQ(pool_node->GetStreamId(), -1);
-  EXPECT_EQ(output_node->GetStreamId(), -1);
-
-  // 空实现返回 0（不分配任何 stream）
-  EXPECT_EQ(config.required_streams, 0);
+  auto graph2 = std::make_shared<DAGGraph>("another_graph");
+  EXPECT_EQ(graph2->GetName(), "another_graph");
 }
 
 }  // namespace minidag

@@ -29,6 +29,7 @@ class DagLogger {
   void Log(DagLogLevel level, const char* file, int line,
            const char* func, const char* fmt, ...);
   bool IsEnabled(DagLogLevel level) const;
+  void Reset();
 
  private:
   DagLogger();
