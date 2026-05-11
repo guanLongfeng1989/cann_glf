@@ -19,8 +19,65 @@
 namespace gert {
 namespace {
 constexpr size_t kMemAlignment = 512U;
-constexpr size_t kMaxDimNum = 8U;
-constexpr size_t kShapeBufferNum = kMaxDimNum + 1U;
+// TensorData 在 manager_ 非空时，addr_ 不再直接表示 tensor data address，
+// 而是 manager 的上下文句柄。这里用一个轻量 owner 结构把 GertMemBlock 和
+// 释放所需的 stream_id 绑在一起，再通过 OutputTensorDataManager 做地址解析和释放。
+struct TensorDataOwner {
+  GertMemBlock *block;
+  int64_t stream_id;
+  size_t ref_count;
+};
+
+ge::graphStatus OutputTensorDataManager(void *owner_addr, TensorOperateType operate_type, void **out) {
+  auto *owner = reinterpret_cast<TensorDataOwner *>(owner_addr);
+  if ((owner == nullptr) || (owner->block == nullptr)) {
+    return ge::GRAPH_FAILED;
+  }
+  switch (operate_type) {
+    case kGetTensorAddress:
+      if (out == nullptr) {
+        return ge::GRAPH_PARAM_INVALID;
+      }
+      *out = owner->block->GetAddr();
+      return ge::GRAPH_SUCCESS;
+    case kFreeTensor:
+      if (owner->ref_count == 0U) {
+        return ge::GRAPH_FAILED;
+      }
+      --owner->ref_count;
+      if (owner->ref_count == 0U) {
+        owner->block->Free(owner->stream_id);
+        delete owner;
+      }
+      return ge::GRAPH_SUCCESS;
+    case kPlusShareCount:
+      ++owner->ref_count;
+      return ge::GRAPH_SUCCESS;
+    default:
+      return ge::GRAPH_PARAM_INVALID;
+  }
+}
+
+ge::graphStatus ShareGtdToTd(GertTensorData &gert_tensor_data, TensorData &tensor_data) {
+  auto *block = gert_tensor_data.Release();
+  if (block == nullptr) {
+    tensor_data = TensorData{gert_tensor_data.GetAddr(), nullptr, gert_tensor_data.GetSize(), gert_tensor_data.GetPlacement()};
+    return ge::GRAPH_SUCCESS;
+  }
+
+  auto *owner = new (std::nothrow) TensorDataOwner{block, gert_tensor_data.GetStreamId(), 1U};
+  if (owner == nullptr) {
+    block->Free(gert_tensor_data.GetStreamId());
+    GELOGE(ge::MEMALLOC_FAILED, "Malloc TensorDataOwner failed.");
+    return ge::GRAPH_FAILED;
+  }
+  // 这里传给 TensorData 的第一个参数不是底层数据地址，而是 owner 句柄。
+  // 后续 TensorData::GetAddr/Free/ShareFrom 会回调 OutputTensorDataManager，
+  // 再由 manager 从 owner->block 取真实地址或完成引用计数释放。
+  tensor_data = TensorData{owner, OutputTensorDataManager, gert_tensor_data.GetSize(), gert_tensor_data.GetPlacement()};
+  return ge::GRAPH_SUCCESS;
+}
+
 void SetTensorDesc(const StorageShape &shape, const StorageFormat &format, ge::DataType dtype, Tensor *dst) {
   auto &storage_shape = dst->MutableStorageShape();
   storage_shape = shape.GetStorageShape();
@@ -79,14 +136,9 @@ Tensor *EagerOpExecutionContext::MallocOutputTensor(size_t index, const StorageS
     return output_tensor;
   }
   auto gert_tensor_data = gert_allocator->MallocTensorData(aligned_tensor_size);
-  output_tensor->SetData(std::move(gert_tensor_data.MutableTensorData()));
+  GE_ASSERT_SUCCESS(ShareGtdToTd(gert_tensor_data, output_tensor->MutableTensorData()));
+  // output_tensor->SetData(std::move(gert_tensor_data.MutableTensorData()));
   return output_tensor;
-}
-
-Tensor *EagerOpExecutionContext::MallocOutputTensorByMaxShape(size_t index, const StorageShape &shape,
-                                                              const StorageFormat &format,
-                                                              const ge::DataType dtype) {
-  return MallocOutputTensor(index, shape, format, dtype);
 }
 
 Tensor *EagerOpExecutionContext::MakeOutputRefInput(size_t output_index, size_t input_index) const {
@@ -127,22 +179,6 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
   GE_ASSERT_NOTNULL(mem_block);
   (void)memory_vec->emplace_back(mem_block);
   return mem_block->GetAddr();
-}
-
-void *EagerOpExecutionContext::GetOutputShapeWriteBuffer(size_t index) const {
-  auto additional_start_index = GetAdditionalInputStartIndex();
-  GE_ASSERT_TRUE(additional_start_index >= 0);
-  auto shape_buffer = GetInputValue<GertTensorData *>(
-      additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kShapeBuffer));
-  GE_ASSERT_NOTNULL(shape_buffer);
-  // 每个输出在 device 侧的 shape buffer 都占 1 个固定宽度的 segment，即 9 个 uint64 槽位。
-  // 因此 output[index] 的写回地址总是按 uint64 宽度的 segment 递进，
-  // 不会因为 kernel 最终写入的是 uint32 还是 uint64 而改变偏移步长。
-  const size_t shape_buffer_size = kShapeBufferNum * sizeof(uint64_t);
-  if ((index + 1U) > (shape_buffer->GetSize() / shape_buffer_size)) {
-    return nullptr;
-  }
-  return reinterpret_cast<uint8_t *>(shape_buffer->GetAddr()) + index * shape_buffer_size;
 }
 
 }  // namespace gert
