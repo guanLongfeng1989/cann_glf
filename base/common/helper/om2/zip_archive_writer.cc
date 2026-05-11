@@ -10,6 +10,7 @@
 
 #include "common/helper/om2/zip_archive_writer.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -33,6 +34,7 @@ constexpr uint64_t kMemInitialCapacity = 64 * 1024;
 constexpr int kMemGrowFactor = 2;
 constexpr int64_t kBufSize = 16384UL;  // same as UNZ_BUFSIZE
 constexpr uint32_t kMaxWriteSize = std::numeric_limits<uint32_t>::max();
+constexpr uint32_t kMaxFileNameLength = 4096U;  // same as UNZ_MAXFILENAMEINZIP
 
 int MemGrow(MemoryFile *mem_file, const uint64_t new_size) {
   if (new_size <= mem_file->capacity) {
@@ -255,6 +257,123 @@ void FillMemFileFuncWithBuffer(zlib_filefunc64_def *file_func_def, MemoryFile *m
   file_func_def->opaque = mem_file;
 }
 
+voidpf ZCALLBACK MemOpenFileFuncReadonly(voidpf opaque, const void *filename, int mode) {
+  (void)filename;
+  (void)mode;
+
+  const auto mem_file_readonly = static_cast<SimpleZipMemoryFileReadonly *>(opaque);
+  if (mem_file_readonly == nullptr) {
+    GELOGE(FAILED, "[MEMZIP] Opaque pointer is null. Cannot initialize memory file.");
+    return nullptr;
+  }
+  mem_file_readonly->position = 0;
+  return mem_file_readonly;
+}
+
+uLong ZCALLBACK MemReadFileFuncReadonly(voidpf opaque, voidpf stream, void *buf, uLong size) {
+  const auto mem_file = static_cast<SimpleZipMemoryFileReadonly *>(stream);
+  (void)opaque;
+
+  if (mem_file == nullptr) {
+    return 0;
+  }
+
+  uLong bytes_to_read = size;
+  if (mem_file->position + bytes_to_read > mem_file->length) {
+    bytes_to_read = mem_file->length - mem_file->position;
+  }
+
+  if (bytes_to_read > 0) {
+    const auto ret = GeMemcpy(static_cast<uint8_t *>(buf), size, mem_file->buffer + mem_file->position, bytes_to_read);
+    if (ret != SUCCESS) {
+      GELOGE(FAILED,
+             "[MEMZIP] Failed to copy, ret=%d: dest_ptr[%p], dest_max[%zu], src_base_ptr[%p], src_position[%zu], "
+             "src_size[%zu]",
+             ret, buf, size, mem_file->buffer, mem_file->position, bytes_to_read);
+      return 0;
+    }
+    mem_file->position += bytes_to_read;
+  }
+
+  return bytes_to_read;
+}
+
+uLong ZCALLBACK MemWriteFileFuncReadonly(voidpf opaque, voidpf stream, const void *buf, uLong size) {
+  (void)opaque;
+  (void)stream;
+  (void)buf;
+  (void)size;
+  return 0;
+}
+
+ZPOS64_T ZCALLBACK MemTell64FileFuncReadonly(voidpf opaque, voidpf stream) {
+  const auto mem_file = static_cast<SimpleZipMemoryFileReadonly *>(stream);
+  (void)opaque;
+
+  if (mem_file == nullptr) {
+    return static_cast<ZPOS64_T>(-1);
+  }
+  return mem_file->position;
+}
+
+long ZCALLBACK MemSeek64FileFuncReadonly(voidpf opaque, voidpf stream, ZPOS64_T offset, int origin) {
+  const auto mem_file = static_cast<SimpleZipMemoryFileReadonly *>(stream);
+  uint64_t new_position;
+  (void)opaque;
+
+  if (mem_file == nullptr) {
+    return kMemZipError;
+  }
+
+  switch (origin) {
+    case ZLIB_FILEFUNC_SEEK_CUR:
+      new_position = mem_file->position + offset;
+      break;
+    case ZLIB_FILEFUNC_SEEK_END:
+      new_position = mem_file->length + offset;
+      break;
+    case ZLIB_FILEFUNC_SEEK_SET:
+      new_position = offset;
+      break;
+    default:
+      return kMemZipError;
+  }
+
+  if (new_position > mem_file->length) {
+    return kMemZipError;
+  }
+
+  mem_file->position = new_position;
+  return kMemZipOk;
+}
+
+int ZCALLBACK MemCloseFileFuncReadonly(voidpf opaque, voidpf stream) {
+  (void)opaque;
+  (void)stream;
+  return kMemZipOk;
+}
+
+int ZCALLBACK MemErrorFileFuncReadonly(voidpf opaque, voidpf stream) {
+  const auto mem_file = static_cast<SimpleZipMemoryFileReadonly *>(stream);
+  (void)opaque;
+
+  if (mem_file == nullptr) {
+    return kMemZipError;
+  }
+  return kMemZipOk;
+}
+
+void FillMemFileFuncReadonly(zlib_filefunc64_def *file_func_def, SimpleZipMemoryFileReadonly *mem_file) {
+  file_func_def->zopen64_file = MemOpenFileFuncReadonly;
+  file_func_def->zread_file = MemReadFileFuncReadonly;
+  file_func_def->zwrite_file = MemWriteFileFuncReadonly;
+  file_func_def->ztell64_file = MemTell64FileFuncReadonly;
+  file_func_def->zseek64_file = MemSeek64FileFuncReadonly;
+  file_func_def->zclose_file = MemCloseFileFuncReadonly;
+  file_func_def->zerror_file = MemErrorFileFuncReadonly;
+  file_func_def->opaque = mem_file;
+}
+
 std::string GetBaseName(const std::string &path) {
   if (path.empty()) {
     return "";
@@ -272,6 +391,83 @@ std::string GetBaseName(const std::string &path) {
   return file_name.substr(0, pos_dot);
 }
 }  // namespace
+
+SimpleZipArchiveReader::SimpleZipArchiveReader(const uint8_t *data, const size_t length) : mem_file_{data, length, 0} {
+  if (mem_file_.buffer == nullptr || mem_file_.length == 0) {
+    GELOGE(FAILED, "Invalid zip archive data, data is [%p] and size is [%zu]", mem_file_.buffer, mem_file_.length);
+    return;
+  }
+
+  zlib_filefunc64_def file_funcs;
+  FillMemFileFuncReadonly(&file_funcs, &mem_file_);
+  zip_handle_ = unzOpen2_64(nullptr, &file_funcs);
+  if (zip_handle_ == nullptr) {
+    GELOGE(FAILED, "Failed to open ZIP file from memory");
+  }
+}
+
+SimpleZipArchiveReader::~SimpleZipArchiveReader() {
+  if (zip_handle_ != nullptr) {
+    (void)unzClose(zip_handle_);
+  }
+}
+
+std::vector<std::string> SimpleZipArchiveReader::ListFiles() const {
+  GE_ASSERT_NOTNULL(zip_handle_, "Invalid status of archive");
+
+  std::vector<std::string> file_list;
+  auto uz_ret = unzGoToFirstFile(zip_handle_);
+  GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to go to the first file in the archive, ret = %d", uz_ret);
+
+  do {
+    std::vector<char_t> name_buff(kMaxFileNameLength, '\0');
+    uz_ret = unzGetCurrentFileInfo64(zip_handle_, nullptr, name_buff.data(), name_buff.size(), nullptr, 0, nullptr, 0);
+    GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to get the current file information, ret = %d", uz_ret);
+    const std::string file_name(name_buff.data());
+    if (!file_name.empty() && file_name.back() != '/') {
+      file_list.emplace_back(file_name);
+    }
+    uz_ret = unzGoToNextFile(zip_handle_);
+  } while (uz_ret == UNZ_OK);
+
+  GE_ASSERT_TRUE(uz_ret == UNZ_END_OF_LIST_OF_FILE, "unzGoToNextFile failed, ret=%d", uz_ret);
+  return file_list;
+}
+
+ReadonlyByteBuffer SimpleZipArchiveReader::ExtractToMem(const std::string &entry_name, size_t &buffer_size) const {
+  GE_ASSERT_NOTNULL(zip_handle_, "Invalid status of archive");
+
+  auto uz_ret = unzLocateFile(zip_handle_, entry_name.c_str(), 0);
+  GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to locate file [%s], ret = %d", entry_name.c_str(), uz_ret);
+
+  uz_ret = unzOpenCurrentFile(zip_handle_);
+  GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to open file [%s], ret = %d", entry_name.c_str(), uz_ret);
+  GE_MAKE_GUARD(zipfile_guard, [this]() { (void)unzCloseCurrentFile(zip_handle_); });
+
+  unz_file_info64 file_info{};
+  uz_ret = unzGetCurrentFileInfo64(zip_handle_, &file_info, nullptr, 0, nullptr, 0, nullptr, 0);
+  GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to get the current file information, ret = %d", uz_ret);
+  GE_ASSERT_TRUE(file_info.uncompressed_size > 0);
+  buffer_size = file_info.uncompressed_size;
+
+  auto mutable_buffer = std::make_unique<uint8_t[]>(buffer_size);
+  GE_ASSERT_NOTNULL(mutable_buffer, "Failed to allocate buffer, size = %zu", buffer_size);
+  size_t total_read = 0;
+  int32_t bytes_read = 0;
+  do {
+    const uint32_t remaining = static_cast<uint32_t>(
+        std::min<size_t>(buffer_size - total_read, static_cast<size_t>(std::numeric_limits<int32_t>::max())));
+    bytes_read = unzReadCurrentFile(zip_handle_, mutable_buffer.get() + total_read, remaining);
+
+    GE_ASSERT_TRUE(bytes_read >= 0, "Failed to read file [%s], ret = %d", entry_name.c_str(), bytes_read);
+    total_read += static_cast<size_t>(bytes_read);
+  } while (bytes_read > 0);
+
+  GE_ASSERT_TRUE(total_read == buffer_size, "Failed to extract file [%s], expected = %zu bytes, actual = %zu bytes",
+                 entry_name.c_str(), buffer_size, total_read);
+  GELOGI("Successfully extract file [%s], total_read = %zu bytes", entry_name.c_str(), total_read);
+  return ReadonlyByteBuffer(mutable_buffer.release(), ConditionalDeleter{true});
+}
 
 ZipArchiveWriter::ZipArchiveWriter(const std::string &archive_path)
     : archive_path_(archive_path), base_name_(GetBaseName(archive_path)) {

@@ -66,10 +66,6 @@ file(GLOB_RECURSE OM2_SRCS CONFIGURE_DEPENDS
         "common/helper/om2/*.cc"
         "common/helper/om2_package_helper.cc"
 )
-list(APPEND OM2_SRCS
-    "${AIR_CODE_DIR}/runtime/om2/zip_archive_reader.cc"
-    "${AIR_CODE_DIR}/runtime/om2/om2_file_utils.cc"
-)
 
 set(SRC_BASE_LIST
     "common/context/ctx.cc"

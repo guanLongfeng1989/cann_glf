@@ -21,7 +21,6 @@
 #include "graph/utils/type_utils.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph_metadef/graph/utils/file_utils.h"
-#include "runtime/om2/zip_archive_reader.h"
 
 namespace ge {
 namespace {
@@ -140,7 +139,7 @@ Status RewriteOm2ConstantsConfig(const std::string &output_file_name, JsonFile &
   return SUCCESS;
 }
 
-Status CollectOm2ExternalWeightRelocation(const std::string &output_file_name, const RAIIZipArchive &archive,
+Status CollectOm2ExternalWeightRelocation(const std::string &output_file_name, const SimpleZipArchiveReader &archive,
                                           const std::vector<std::string> &archive_entries,
                                           std::map<std::string, std::string> &rewritten_configs,
                                           std::map<std::string, std::string> &old_file_to_new_file) {
@@ -164,7 +163,7 @@ Status CollectOm2ExternalWeightRelocation(const std::string &output_file_name, c
   return SUCCESS;
 }
 
-Status RepackOm2Model(const std::string &output_file_name, const RAIIZipArchive &archive,
+Status RepackOm2Model(const std::string &output_file_name, const SimpleZipArchiveReader &archive,
                       const std::vector<std::string> &archive_entries,
                       const std::map<std::string, std::string> &rewritten_configs,
                       ModelBufferData &relocated_model) {
@@ -369,7 +368,7 @@ void Om2PackageHelper::SetSaveMode(const bool val) {
 Status Om2PackageHelper::RelocateExternalWeights(const std::string &output_file_name, const ModelBufferData &model,
                                                  ModelBufferData &relocated_model, bool &relocated) {
   relocated = false;
-  RAIIZipArchive archive(model.data.get(), model.length);
+  SimpleZipArchiveReader archive(model.data.get(), model.length);
   if (!archive.IsGood()) {
     GELOGW("[OM2] Model buffer has zip magic but is not a valid zip archive, save original buffer.");
     return SUCCESS;

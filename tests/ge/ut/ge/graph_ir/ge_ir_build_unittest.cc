@@ -47,7 +47,6 @@
 #include "ge_running_env/fake_op.h"
 #include "ge_running_env/fake_graph_optimizer.h"
 #include "ge_running_env/fake_engine.h"
-#include "runtime/om2/zip_archive_reader.h"
 
 const string AddNYes = "AddNYes";
 const char *const kEnvName = "ASCEND_OPP_PATH";
@@ -1778,7 +1777,7 @@ TEST(UtestIrBuild, aclgrphSaveModelOm2ExternalWeightRelocateTest) {
 
   const auto saved_model = ReadFileToVector(output_file + ".om2");
   ASSERT_FALSE(saved_model.empty());
-  RAIIZipArchive archive(saved_model.data(), saved_model.size());
+  SimpleZipArchiveReader archive(saved_model.data(), saved_model.size());
   ASSERT_TRUE(archive.IsGood());
   size_t config_size = 0U;
   const auto config_buf =
