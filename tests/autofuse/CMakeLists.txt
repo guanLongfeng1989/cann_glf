@@ -85,29 +85,36 @@ endif()
 
 
 link_directories(${ASCEND_ROOT}/lib64)
+include_directories(${AIR_CODE_DIR}/inc)
+include_directories(${AIR_CODE_DIR}/inc/graph_metadef)
+include_directories(${AIR_CODE_DIR}/inc/graph_metadef/graph)
+include_directories(${AIR_CODE_DIR}/inc/graph_metadef/external)
+include_directories(${AIR_CODE_DIR}/inc/graph_metadef/external/graph)
+include_directories(${AIR_CODE_DIR}/inc/graph_metadef/external/exe_graph)
+include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph/ascendc_ir/ascendc_ir_core)
+include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph/ascendc_ir)
+include_directories(${ASCEND_INSTALL_PATH}/include/autofuse)
+include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/ascir)
+include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/ascir/meta)
+include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/ascir/utils)
 include_directories(${GE_METADEF_INC_DIR}/external)
 include_directories(${GE_METADEF_INC_DIR}/external/graph)
-include_directories(${GE_METADEF_INC_DIR}/inc/graph)
-include_directories(${GE_METADEF_INC_DIR}/graph/ascendc_ir)
-include_directories(${GE_METADEF_INC_DIR}/graph/ascendc_ir/ascendc_ir_core)
-include_directories(${GE_METADEF_INC_DIR}/graph/ascendc_ir/utils)
-
-
-include_directories(${GE_METADEF_INC_DIR}/graph/debug)
+include_directories(${GE_METADEF_INC_DIR})
+include_directories(${GE_METADEF_INC_DIR}/graph)
 include_directories(${GE_METADEF_INC_DIR}/graph/utils)
 include_directories(${GE_METADEF_DIR}/graph)
-include_directories(${GE_METADEF_DIR})
-include_directories(${GE_METADEF_DIR}/../tests/graph_metadef/ut)
-include_directories(${CODE_ROOT_DIR}/common)
+include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph)
+include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef)
 include_directories(${CODE_ROOT_DIR}/inc)
-include_directories(${CODE_ROOT_DIR}/inc/common)
-include_directories(${ASCEND_ROOT}/include)
+include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/common)
+include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/utils)
 include_directories(${ASCEND_ROOT}/include/experiment)
 include_directories(${ASCEND_ROOT}/include/experiment/runtime)
 include_directories(${ASCEND_ROOT}/include/experiment/msprof)
 include_directories(${CMAKE_BINARY_DIR}/proto/metadef_protos)
 include_directories(${ASCEND_INSTALL_PATH}/pkg_inc)
 include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/base)
+include_directories(${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/external)
 
 
 
@@ -130,6 +137,12 @@ endif ()
 include(GoogleTest)
 set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
 
+if (NOT TARGET aihac_codegen_toolkit)
+    add_library(aihac_codegen_toolkit SHARED IMPORTED)
+    set_target_properties(aihac_codegen_toolkit PROPERTIES
+            IMPORTED_LOCATION "${ASCEND_INSTALL_PATH}/lib64/libaihac_codegen.so")
+endif ()
+
 add_subdirectory(depends/slog)
 add_subdirectory(depends/trace)
 add_subdirectory(depends/runtime)
@@ -148,50 +161,6 @@ if (ENABLE_OPEN_SRC)
     find_package(protoc MODULE REQUIRED)
     find_package(ascend_protobuf_static MODULE REQUIRED)
 endif ()
-####################################common############################################
-set(COMMON_DIR ${CODE_ROOT_DIR}/common)
-file(GLOB_RECURSE CODEGEN_COMMON_SRCS CONFIGURE_DEPENDS "${COMMON_DIR}/*.cpp" "${COMMON_DIR}/*.cc")
-add_library(ascgen_common SHARED
-        ${CODEGEN_COMMON_SRCS}
-)
-
-target_include_directories(ascgen_common PUBLIC
-        ${CODE_ROOT_DIR}
-        ${COMMON_DIR}
-        ${CMAKE_BINARY_DIR}/ascir_builtin_ops
-)
-
-if (ENABLE_OPEN_SRC)
-    target_link_libraries(ascgen_common PUBLIC
-            -lgcov
-            graph
-            ascir
-            aihac_symbolizer
-            mmpa
-            c_sec
-            unified_dlog
-            autofuse_runtime_stub
-            atrace
-            ascend_protobuf
-            aihac_ir_register
-    )
-else ()
-    target_link_libraries(ascgen_common PUBLIC
-            $<BUILD_INTERFACE:intf_llt_pub>
-            $<BUILD_INTERFACE:mmpa_headers>
-            $<BUILD_INTERFACE:msprof_headers>
-            $<BUILD_INTERFACE:runtime_headers>
-            $<BUILD_INTERFACE:atrace_headers>
-            mmpa
-            c_sec
-            unified_dlog
-            atrace
-            graph
-            json
-            ascend_protobuf
-            aihac_ir_register
-    )
-endif ()
 
 ######################################autofuse##########################################
 set(AUTOFUSE_DIR ${CODE_ROOT_DIR}/autofuse)
@@ -203,6 +172,7 @@ add_library(autofuse SHARED
 target_compile_definitions(autofuse PRIVATE
         PROTOBUF_INLINE_NOT_IN_HEADERS=0
         google=ascend_private
+        AUTOFUSE_USE_GE_METADEF
 )
 
 target_include_directories(autofuse PUBLIC
@@ -220,7 +190,6 @@ if (ENABLE_OPEN_SRC)
         -lgcov
         mmpa_headers
         metadef_headers
-        ascir_ops_headers
         ascend_protobuf
         c_sec
         json
@@ -230,8 +199,8 @@ if (ENABLE_OPEN_SRC)
         graph_base
         graph
         aihac_symbolizer
-        ascgen_common
         autofuse_runtime_stub
+        aihac_codegen_toolkit
     )
 else ()
     target_link_libraries(autofuse PUBLIC
@@ -241,7 +210,6 @@ else ()
         graph_base
         mmpa_headers
         metadef_headers
-        ascir_ops_headers
         atrace_headers
         error_manager
         ascend_protobuf

@@ -57,7 +57,6 @@ usage() {
   echo "            =hcce         Build hcce engine ut"
   echo "        =executor_c       Build executor_c ut"
   echo "        =autofuse_framework         Build autofuse_framework ut"
-  echo "        =autofuse_ascendc_api       Build autofuse_ascendc_api ut"
   echo "    -s, --st       Build all st"
   echo "        =ge               Build all ge st"
   echo "            =ge_common    Build ge common st"
@@ -75,8 +74,6 @@ usage() {
   echo "            =hcce         Build hcce engine st"
   echo "        =executor_c       Build executor_c st"
   echo "        =autofuse_framework         Build autofuse_framework st"
-  echo "        =autofuse_ascendc_api       Build autofuse_ascendc_api st"
-  echo "        =autofuse_e2e       Build autofuse_e2e st"
   echo "    -h, --help     Print usage"
   echo "    -c, --cov      Build ut/st with coverage tag"
   echo "                   Please ensure that the environment has correctly installed lcov, gcov, and genhtml."
@@ -135,8 +132,6 @@ checkopts() {
   ENABLE_GE_C="off"
   ENABLE_GE_AUTOFUSE="off"
   ENABLE_GE_AUTOFUSE_FRAMEWORK="off"
-  ENABLE_GE_AUTOFUSE_ASCENDC_API="off"
-  ENABLE_GE_AUTOFUSE_E2E="off"
   ENABLE_ACL_UT="off"
 
   ENABLE_GE_BENCHMARK="off"
@@ -340,10 +335,6 @@ checkopts() {
             ENABLE_GE_AUTOFUSE_FRAMEWORK="on"
             shift 2
             ;;
-          "autofuse_ascendc_api")
-            ENABLE_GE_AUTOFUSE_ASCENDC_API="on"
-            shift 2
-            ;;
           *)
             usage
             exit 1
@@ -469,14 +460,6 @@ checkopts() {
             ;;
           "autofuse_framework")
             ENABLE_GE_AUTOFUSE_FRAMEWORK="on"
-            shift 2
-            ;;
-          "autofuse_ascendc_api")
-            ENABLE_GE_AUTOFUSE_ASCENDC_API="on"
-            shift 2
-            ;;
-          "autofuse_e2e")
-            ENABLE_GE_AUTOFUSE_E2E="on"
             shift 2
             ;;
           *)
@@ -922,26 +905,6 @@ main() {
     # autofuse_framework st
     if [ "X$ENABLE_ST" = "Xon" ]; then
       bash scripts/test/run_autofuse_test.sh -s -m framework -j $THREAD_NUM $VERBOSE $COVERAGE
-    fi
-  fi
-
-  # module autofuse_ascendc_api
-  if [ "X$ENABLE_GE_AUTOFUSE_ASCENDC_API" == "Xon" ]; then
-    # autofuse_ascendc_api ut
-    if [ "X$ENABLE_UT" = "Xon" ]; then
-      bash scripts/test/run_autofuse_test.sh -u -m ascendc_api -j $THREAD_NUM $VERBOSE $COVERAGE
-    fi
-    # autofuse_ascendc_api st
-    if [ "X$ENABLE_ST" = "Xon" ]; then
-      bash scripts/test/run_autofuse_test.sh -s -m ascendc_api -j $THREAD_NUM $VERBOSE $COVERAGE
-    fi
-  fi
-
-  # module autofuse_e2e
-  if [ "X$ENABLE_GE_AUTOFUSE_E2E" == "Xon" ]; then
-    # autofuse_e2e st
-    if [ "X$ENABLE_ST" = "Xon" ]; then
-      bash scripts/test/run_autofuse_test.sh -s -m e2e -j $THREAD_NUM $VERBOSE $COVERAGE
     fi
   fi
 
