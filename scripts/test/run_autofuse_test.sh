@@ -186,11 +186,11 @@ build_ascgen-dev() {
 
   cmake $CMAKE_ARGS ..
 
-  make -j${THREAD_NUM} pyautofuse
+  make -j${THREAD_NUM} autofuse
   if [ $? -ne 0 ]
   then
     env
-    echo "execute command: make -j autofuse pyautofuse failed."
+    echo "execute command: make -j autofuse failed."
     return 1
   fi
   mk_dir "${METADEF_LIB_PATH}"
