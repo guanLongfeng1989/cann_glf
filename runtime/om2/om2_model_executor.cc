@@ -256,6 +256,7 @@ ge::Status ParseConstItems(const ge::JsonFile &constants_json, std::vector<Om2Co
 
 ge::Status ClassifyConstItems(const std::vector<Om2ConstItem> &const_items, ClassifiedConstItems &classified_items) {
   classified_items = ClassifiedConstItems();
+  
   for (const auto &const_item : const_items) {
     classified_items.max_index = std::max(classified_items.max_index, const_item.index);
     if (const_item.type == "INTERNAL") {
