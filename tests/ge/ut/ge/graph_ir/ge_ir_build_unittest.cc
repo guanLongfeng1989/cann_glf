@@ -1803,6 +1803,9 @@ TEST(UtestIrBuild, aclgrphBuildModelOfflineModeInvalidTest) {
 
   build_options[ge::ir_option::OFFLINE_MODE] = "abc";
   EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), GRAPH_PARAM_INVALID);
+
+  build_options[ge::ir_option::OFFLINE_MODE] = "7abc";
+  EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), GRAPH_PARAM_INVALID);
 }
 
 TEST(UtestIrBuild, aclgrphBuildModelOm2UnsupportedBuildOptionTest) {

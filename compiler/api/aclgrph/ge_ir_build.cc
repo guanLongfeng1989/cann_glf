@@ -11,10 +11,10 @@
 #include "ge/ge_ir_build.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cstring>
 #include <map>
 #include <set>
+#include <unordered_set>
 #include <vector>
 #include "graph/utils/graph_utils_ex.h"
 #include "common/helper/file_saver.h"
@@ -81,6 +81,7 @@ const std::string kOffline = "offline";
 const std::string kOfflineModeOption = "ge.offlineMode";
 constexpr int32_t kOfflineModeOm = 0;
 constexpr int32_t kOfflineModeOm2 = 7;
+const std::unordered_set<std::string> kSupportedOfflineMode = {"0", "7"};
 constexpr size_t kZipMagicSize = 4U;
 const uint8_t kZipLocalFileHeaderMagic[kZipMagicSize] = {0x50U, 0x4BU, 0x03U, 0x04U};
 const std::set<std::string> kOm2UnsupportedOptions = {
@@ -160,18 +161,9 @@ graphStatus ParseOfflineMode(const std::map<std::string, std::string> &options, 
     GELOGE(GRAPH_PARAM_INVALID, "[Check][Param]Option[%s] cannot be empty.", kOfflineModeOption.c_str());
     return GRAPH_PARAM_INVALID;
   }
-  const bool is_digit = std::all_of(iter->second.begin(), iter->second.end(), [](const char ch) {
-    return std::isdigit(static_cast<unsigned char>(ch)) != 0;
-  });
-  if (!is_digit) {
+  GE_ASSERT_SUCCESS(CheckOptionValidValues(options, kOfflineModeOption, kSupportedOfflineMode));
+  if (ge::ConvertToInt32(iter->second, offline_mode) != SUCCESS) {
     GELOGE(GRAPH_PARAM_INVALID, "[Check][Param]Option[%s] value[%s] is invalid.",
-           kOfflineModeOption.c_str(), iter->second.c_str());
-    return GRAPH_PARAM_INVALID;
-  }
-  try {
-    offline_mode = std::stoi(iter->second);
-  } catch (const std::exception &) {
-    GELOGE(GRAPH_PARAM_INVALID, "[Check][Param]Option[%s] value[%s] is out of range.",
            kOfflineModeOption.c_str(), iter->second.c_str());
     return GRAPH_PARAM_INVALID;
   }
