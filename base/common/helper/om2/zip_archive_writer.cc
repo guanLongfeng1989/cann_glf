@@ -107,11 +107,9 @@ voidpf ZCALLBACK MemOpenFileFuncWithBuffer(voidpf opaque, const void *filename, 
   return mem_file;
 }
 
-uLong ZCALLBACK MemReadFileFunc(voidpf opaque, voidpf stream, void *buf, uLong size) {
-  const auto mem_file = static_cast<MemoryFile *>(stream);
-  (void)opaque;
-
-  if (mem_file == nullptr || mem_file->error != kMemZipOk) {
+template <typename T>
+uLong MemReadFileImpl(T *mem_file, void *buf, const uLong size) {
+  if (mem_file == nullptr) {
     return 0;
   }
 
@@ -133,6 +131,16 @@ uLong ZCALLBACK MemReadFileFunc(voidpf opaque, voidpf stream, void *buf, uLong s
   }
 
   return bytes_to_read;
+}
+
+uLong ZCALLBACK MemReadFileFunc(voidpf opaque, voidpf stream, void *buf, uLong size) {
+  const auto mem_file = static_cast<MemoryFile *>(stream);
+  (void)opaque;
+
+  if (mem_file == nullptr || mem_file->error != kMemZipOk) {
+    return 0;
+  }
+  return MemReadFileImpl(mem_file, buf, size);
 }
 
 uLong ZCALLBACK MemWriteFileFunc(voidpf opaque, voidpf stream, const void *buf, uLong size) {
@@ -185,16 +193,13 @@ ZPOS64_T ZCALLBACK MemTell64FileFunc(voidpf opaque, voidpf stream) {
   return mem_file->position;
 }
 
-long ZCALLBACK MemSeek64FileFunc(voidpf opaque, voidpf stream, ZPOS64_T offset, int origin) {
-  const auto mem_file = static_cast<MemoryFile *>(stream);
-  uint64_t new_position;
-  (void)opaque;
-
+template <typename T>
+long MemSeek64FileImpl(T *mem_file, const ZPOS64_T offset, const int origin) {
   if (mem_file == nullptr) {
-    GELOGE(FAILED, "[MEMZIP] Get invalid memory file");
     return kMemZipError;
   }
 
+  uint64_t new_position;
   switch (origin) {
     case ZLIB_FILEFUNC_SEEK_CUR:
       new_position = mem_file->position + offset;
@@ -210,13 +215,27 @@ long ZCALLBACK MemSeek64FileFunc(voidpf opaque, voidpf stream, ZPOS64_T offset, 
   }
 
   if (new_position > mem_file->length) {
-    GELOGE(FAILED, "[MEMZIP] Failed to seek, expected new position=%zu, file length=%zu", new_position,
-           mem_file->length);
     return kMemZipError;
   }
 
   mem_file->position = new_position;
   return kMemZipOk;
+}
+
+long ZCALLBACK MemSeek64FileFunc(voidpf opaque, voidpf stream, ZPOS64_T offset, int origin) {
+  const auto mem_file = static_cast<MemoryFile *>(stream);
+  (void)opaque;
+
+  if (mem_file == nullptr) {
+    GELOGE(FAILED, "[MEMZIP] Get invalid memory file");
+    return kMemZipError;
+  }
+  const auto ret = MemSeek64FileImpl(mem_file, offset, origin);
+  if (ret != kMemZipOk) {
+    GELOGE(FAILED, "[MEMZIP] Failed to seek, current_position=%zu, offset=%zu, origin=%d, file_length=%zu",
+           mem_file->position, static_cast<uint64_t>(offset), origin, mem_file->length);
+  }
+  return ret;
 }
 
 int ZCALLBACK MemCloseFileFunc(voidpf opaque, voidpf stream) {
@@ -273,29 +292,7 @@ voidpf ZCALLBACK MemOpenFileFuncReadonly(voidpf opaque, const void *filename, in
 uLong ZCALLBACK MemReadFileFuncReadonly(voidpf opaque, voidpf stream, void *buf, uLong size) {
   const auto mem_file = static_cast<SimpleZipMemoryFileReadonly *>(stream);
   (void)opaque;
-
-  if (mem_file == nullptr) {
-    return 0;
-  }
-
-  uLong bytes_to_read = size;
-  if (mem_file->position + bytes_to_read > mem_file->length) {
-    bytes_to_read = mem_file->length - mem_file->position;
-  }
-
-  if (bytes_to_read > 0) {
-    const auto ret = GeMemcpy(static_cast<uint8_t *>(buf), size, mem_file->buffer + mem_file->position, bytes_to_read);
-    if (ret != SUCCESS) {
-      GELOGE(FAILED,
-             "[MEMZIP] Failed to copy, ret=%d: dest_ptr[%p], dest_max[%zu], src_base_ptr[%p], src_position[%zu], "
-             "src_size[%zu]",
-             ret, buf, size, mem_file->buffer, mem_file->position, bytes_to_read);
-      return 0;
-    }
-    mem_file->position += bytes_to_read;
-  }
-
-  return bytes_to_read;
+  return MemReadFileImpl(mem_file, buf, size);
 }
 
 uLong ZCALLBACK MemWriteFileFuncReadonly(voidpf opaque, voidpf stream, const void *buf, uLong size) {
@@ -318,33 +315,8 @@ ZPOS64_T ZCALLBACK MemTell64FileFuncReadonly(voidpf opaque, voidpf stream) {
 
 long ZCALLBACK MemSeek64FileFuncReadonly(voidpf opaque, voidpf stream, ZPOS64_T offset, int origin) {
   const auto mem_file = static_cast<SimpleZipMemoryFileReadonly *>(stream);
-  uint64_t new_position;
   (void)opaque;
-
-  if (mem_file == nullptr) {
-    return kMemZipError;
-  }
-
-  switch (origin) {
-    case ZLIB_FILEFUNC_SEEK_CUR:
-      new_position = mem_file->position + offset;
-      break;
-    case ZLIB_FILEFUNC_SEEK_END:
-      new_position = mem_file->length + offset;
-      break;
-    case ZLIB_FILEFUNC_SEEK_SET:
-      new_position = offset;
-      break;
-    default:
-      return kMemZipError;
-  }
-
-  if (new_position > mem_file->length) {
-    return kMemZipError;
-  }
-
-  mem_file->position = new_position;
-  return kMemZipOk;
+  return MemSeek64FileImpl(mem_file, offset, origin);
 }
 
 int ZCALLBACK MemCloseFileFuncReadonly(voidpf opaque, voidpf stream) {
