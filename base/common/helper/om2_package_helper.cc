@@ -9,6 +9,8 @@
  */
 
 #include "common/ge_common/string_util.h"
+#include "framework/common/helper/om2_package_helper.h"
+#include "framework/common/helper/model_save_helper_factory.h"
 #include "common/file_constant_utils/file_constant_utils.h"
 #include "common/ge_common/ge_types.h"
 #include "common/helper/om2/zip_archive_writer.h"
