@@ -113,8 +113,9 @@ class WhereLikeCustom : public EagerExecuteOp, public CompilableOp {
       std::cerr << __FILE__ << ":" << __LINE__ << " invalid input shape size: " << element_count << std::endl;
       return GRAPH_FAILED;
     }
-
-    const gert::StorageShape max_shape({element_count, kOutputIndexRank}, {element_count, kOutputIndexRank});
+    long origin_dim_num = input_x->GetOriginShape().GetDimNum();
+    long storage_dim_num = input_x->GetStorageShape().GetDimNum();
+    const gert::StorageShape max_shape({element_count, origin_dim_num}, {element_count, storage_dim_num});
     const gert::StorageFormat &format = input_x->GetFormat();
     gert::Tensor *output_y = ctx->MallocOutputTensor(kOutputIndex, max_shape, format, DT_INT64);
     void *shape_buffer = ctx->MallocWorkSpace(kShapeBufferSlots * sizeof(uint64_t));

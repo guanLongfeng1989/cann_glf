@@ -20,13 +20,17 @@
 namespace gert {
 class GertMemBlockFaker : public GertMemBlock {
   public:
-  explicit GertMemBlockFaker(void *addr, size_t size = 0U) : addr_(addr), size_(size) {}
+  explicit GertMemBlockFaker(void *addr, size_t size = 0U, bool own_addr = false)
+      : addr_(addr), size_(size), own_addr_(own_addr) {}
   ~GertMemBlockFaker() override {
       addr_ = nullptr;
   };
   void Free(int64_t stream_id) override {
-    free(addr_);
-    addr_ = nullptr;
+    (void)stream_id;
+    if (own_addr_) {
+      free(addr_);
+      addr_ = nullptr;
+    }
   }
   void *GetAddr() override { return addr_; }
 
@@ -41,6 +45,7 @@ class GertMemBlockFaker : public GertMemBlock {
   private:
   void *addr_;
   size_t size_;
+  bool own_addr_;
   size_t use_count_=0u;
 };
 class GertTensorDataFaker : public GertTensorData {
@@ -59,7 +64,18 @@ class AllocatorFaker : public GertAllocator {
     return TensorData();
   }
   ge::graphStatus ShareFromTensorData(const TensorData &td, GertTensorData &gtd) override {
-    return 0;
+    auto *addr = td.GetAddr();
+    if (addr == nullptr) {
+      gtd = GertTensorData();
+      return ge::GRAPH_SUCCESS;
+    }
+    auto *block = new (std::nothrow) GertMemBlockFaker(addr, td.GetSize(), false);
+    if (block == nullptr) {
+      return ge::GRAPH_FAILED;
+    }
+    block_pool_.emplace_back(block);
+    gtd = GertTensorData(td.GetSize(), td.GetPlacement(), GetStreamId(), block);
+    return ge::GRAPH_SUCCESS;
   }
   ge::graphStatus SetL1Allocator(ge::Allocator *allocator) override {
     return ge::GRAPH_SUCCESS;

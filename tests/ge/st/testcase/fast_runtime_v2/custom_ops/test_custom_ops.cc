@@ -175,6 +175,7 @@ class TestThirdClassCustomOp : public EagerExecuteOp {
     GE_ASSERT_NOTNULL(output_tensor);
     void *shape_buffer = ctx->MallocWorkSpace(kThirdClassShapeBufferSlots * sizeof(uint64_t));
     GE_ASSERT_NOTNULL(shape_buffer);
+    GE_ASSERT_TRUE(output_tensor->GetAddr() != shape_buffer);
     auto workspaces = ctx->MallocWorkSpace(256);
     GE_ASSERT_NOTNULL(shape_buffer);
     auto *shape_buffer_u32 = reinterpret_cast<uint32_t *>(shape_buffer);

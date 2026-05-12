@@ -17,6 +17,7 @@
 #include "runtime/rt.h"
 #include "faker/kernel_run_context_faker.h"
 #include "operator_reg.h"
+#include "core/utils/tensor_utils.h"
 
 //#include "faker/kernel_run_context_facker.h"
 //#include "stub/gert_runtime_stub.h"
@@ -233,6 +234,26 @@ TEST_F(EagerOpExecutionContextUT, MallocOutputTensorOk) {
   EXPECT_EQ(output_tensor_0_in_context->GetDataType(), ge::DT_FLOAT16);
   EXPECT_EQ(output_tensor_0_in_context->GetSize(), 512);
   EXPECT_NE(output_tensor_0_in_context->GetAddr(), nullptr);
+}
+
+TEST_F(EagerOpExecutionContextUT, MallocOutputTensorKeepsOwnerForShareTdToGtd) {
+  auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
+
+  ASSERT_NE(context, nullptr);
+  std::initializer_list<int64_t> origin_shape = {2, 1, 3, 4};
+  std::initializer_list<int64_t> storage_shape = {1, 2, 3, 4};
+  auto output_tensor =
+      context->MallocOutputTensor(1, {origin_shape, storage_shape}, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()},
+                                  ge::DT_FLOAT16);
+  ASSERT_NE(output_tensor, nullptr);
+  ASSERT_NE(output_tensor->GetAddr(), nullptr);
+
+  GertTensorData shared_gtd;
+  EXPECT_EQ(TensorUtils::ShareTdToGtd(output_tensor->GetTensorData(), in_2_out_2_case_.gert_allocator, shared_gtd),
+            ge::GRAPH_SUCCESS);
+  EXPECT_NE(shared_gtd.GetGertMemBlock(), nullptr);
+  EXPECT_EQ(shared_gtd.GetAddr(), output_tensor->GetAddr());
+  EXPECT_EQ(shared_gtd.GetSize(), output_tensor->GetSize());
 }
 
 TEST_F(EagerOpExecutionContextUT, MallocOutputError) {
