@@ -123,6 +123,21 @@ const std::map<aclgrphAttrType, std::string> kAttrTypeToStringMap = {
     {ATTR_TYPE_WEIGHT_COMPRESS, ge::ir_option::COMPRESS_WEIGHT_CONF}
 };
 
+std::unordered_set<std::string> GetOptionKeys(const std::map<std::string, std::string> &options) {
+  std::unordered_set<std::string> keys;
+  for (const auto &option : options) {
+    keys.insert(option.first);
+  }
+  return keys;
+}
+
+void RecordUserGlobalOptionKeys(const std::unordered_set<std::string> &keys) {
+  auto &global_options_mutex = GetGlobalOptionsMutex();
+  const std::lock_guard<std::mutex> lock(global_options_mutex);
+  auto &user_global_option_keys = GetMutableUserGlobalOptionKeys();
+  user_global_option_keys.insert(keys.cbegin(), keys.cend());
+}
+
 // ge ir场景，将jit_compile默认值设置为1
 void SetJitCompileTrue(std::map<std::string, std::string> &options) {
   if (options.find(JIT_COMPILE) != options.cend()) {
@@ -404,6 +419,7 @@ static void LoadOpsProto() {
 
 static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string> &global_options) {
   GELOGD("Enter aclgrphInitialize start!");
+  const auto user_global_option_keys = GetOptionKeys(global_options);
   SetDefaultHostEnvOsAndHostEnvCpu(global_options[OPTION_HOST_ENV_OS], global_options[OPTION_HOST_ENV_CPU]);
   SetJitCompileTrue(global_options);
   SetBuildGraphModeOffline(global_options);
@@ -447,6 +463,7 @@ static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string>
       return GRAPH_FAILED;
     }
   }
+  RecordUserGlobalOptionKeys(user_global_option_keys);
   GELOGW("gelib has been initialized!");
   Status ret = static_cast<uint32_t>(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE));
   GE_ASSERT_SUCCESS(ret, "ErrorManager init failed!");
