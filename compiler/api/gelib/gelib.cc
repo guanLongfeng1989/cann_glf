@@ -198,8 +198,10 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
     const std::lock_guard<std::mutex> lock(global_options_mutex);
     // The setting of global options1 should be head of engines' options2, and options1 should be the same with options2
     auto &global_options = GetMutableGlobalOptions();
+    auto &user_global_option_keys = GetMutableUserGlobalOptionKeys();
     for (const auto &option : options) {
       global_options[option.first] = option.second;
+      user_global_option_keys.insert(option.first);
     }
     GetThreadLocalContext().SetGlobalOption(GetMutableGlobalOptions());
   }

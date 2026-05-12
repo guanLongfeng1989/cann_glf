@@ -196,6 +196,16 @@ graphStatus CheckOm2UnsupportedOptions(const std::map<std::string, std::string> 
   return GRAPH_SUCCESS;
 }
 
+graphStatus CheckUserSpecifiedGlobalOptionsForOm2() {
+  const auto &user_global_option_keys = GetMutableUserGlobalOptionKeys();
+  for (const auto &key : user_global_option_keys) {
+    if (kOm2UnsupportedOptions.count(key) > 0U) {
+      return ReportOm2UnsupportedOption(key, "");
+    }
+  }
+  return GRAPH_SUCCESS;
+}
+
 bool IsOm2ModelData(const void *data, const size_t size) {
   if ((data == nullptr) || (size < kZipMagicSize)) {
     return false;
@@ -1056,7 +1066,8 @@ graphStatus Impl::BuildModel(const Graph &graph, const std::map<std::string, std
     return ret;
   }
   if (IsOm2BuildMode(offline_mode)) {
-    GE_ASSERT_SUCCESS(CheckOm2UnsupportedOptions(options), "[Check][OM2][Options] failed!");
+    GE_ASSERT_SUCCESS(CheckOm2UnsupportedOptions(options), "[Check][OM2][BuildOptions] failed!");
+    GE_ASSERT_SUCCESS(CheckUserSpecifiedGlobalOptionsForOm2(), "[Check][OM2][GlobalOptions] failed!");
   }
   ge::PrintOptionMap(options, "BuildModel option");
   ret = Init(graph, options);
