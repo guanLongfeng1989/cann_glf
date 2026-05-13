@@ -127,22 +127,15 @@ ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func, uint
                                                         const void *args_buffer, size_t args_size,
                                                         rtStream stream) {
   auto additional_start_index = GetAdditionalInputStartIndex();
-  if (additional_start_index < 0) {
-    GELOGE(ge::FAILED, "[LaunchKernel] Invalid additional input start index");
-    return ge::FAILED;
-  }
+  GE_ASSERT_TRUE(additional_start_index >= 0);
 
   auto *launcher = GetInputValue<KernelLauncher *>(
       additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kKernelLauncher));
-  if (launcher == nullptr) {
-    GELOGE(ge::FAILED, "[LaunchKernel] KernelLauncher is null");
-    return ge::FAILED;
-  }
+  GE_ASSERT_NOTNULL(launcher);
 
-  if (args_buffer == nullptr || args_size == 0) {
-    GELOGE(ge::FAILED, "[LaunchKernel] Invalid args buffer or size");
-    return ge::FAILED;
-  }
+  GE_ASSERT_NOTNULL(func);
+  GE_ASSERT_NOTNULL(args_buffer);
+  GE_ASSERT_TRUE(args_size > 0U);
 
   return launcher->Launch(func, block_dim, args_buffer, args_size, stream);
 }
