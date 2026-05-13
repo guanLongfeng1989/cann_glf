@@ -64,11 +64,9 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
   MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld",
                    graph.GetName().c_str(), graph.GetNodeCount(),
                    config.max_stream_id, config.base_stream_id);
-
   // 1. 构建节点ID映射（1-based索引，适配Hopcroft_Karp）
   auto all_nodes = graph.GetAllNodes();
   int32_t node_num = static_cast<int32_t>(all_nodes.size());
-
   std::map<int32_t, std::shared_ptr<DAGNode>> id_to_node;
   std::map<std::shared_ptr<DAGNode>, int32_t> node_to_id;
   int32_t id = 1;  // Hopcroft_Karp使用1-based索引
@@ -127,7 +125,7 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
     for (auto& node_id : routes[logical_stream_idx]) {
       auto node = id_to_node[node_id];
       node_ids_str += (std::to_string(node->GetTopoId()) + " ");
-      // 对齐pr_2126：所有节点（包括Data/NetOutput）都按路径覆盖算法分配
+      // 所有节点（包括Data/NetOutput）都按路径覆盖算法分配
       node->SetStreamId(new_stream_id);
     }
     MINIDAG_LOG_INFO("logical stream %zu merged to physical stream %d, set as %ld, nodes: %s",
@@ -140,7 +138,6 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
     max_stream = std::max(max_stream, stream + 1);
   }
   config.required_streams = max_stream;
-
   MINIDAG_LOG_INFO("cv logical stream num:%zu, merged physical stream num:%ld",
          routes.size(), config.required_streams);
 }
