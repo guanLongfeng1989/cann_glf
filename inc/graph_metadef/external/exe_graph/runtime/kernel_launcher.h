@@ -15,34 +15,36 @@
 #include "graph/ge_error_codes.h"
 
 namespace gert {
-using aclrtFuncHandle = void *;
-using rtStream = void *;
 
-enum Placement {
+/// Specifies memory placement for kernel arguments
+enum class Placement {
   kPlacementHost = 0,
   kPlacementDevice = 1,
   kPlacementEnd,
 };
 
+/// Kernel launch arguments with memory placement info
 struct KernelArgs {
-  void *args_buf;
-  size_t args_size;
-  Placement placement;
+  void *args_buf;       ///< Pointer to argument buffer
+  size_t args_size;     ///< Size of argument buffer in bytes
+  Placement placement;  ///< Memory placement (host or device)
 };
 
+/// Memory info for kernel arguments (host and device addresses)
 struct ArgsMemoryInfo {
-  void *host_addr;
-  size_t args_size;
-  void *device_addr;
+  void *host_addr;    ///< Host address of arguments
+  size_t args_size;   ///< Size of arguments in bytes
+  void *device_addr;  ///< Device address of arguments
 };
 
+/// Abstract interface for launching compute kernels
 class KernelLauncher {
  public:
   virtual ~KernelLauncher() = default;
 
-  virtual ge::graphStatus Launch(aclrtFuncHandle func, uint32_t block_dim,
+  virtual ge::graphStatus Launch(void *func, uint32_t block_dim,
                                   const void *args_buffer, size_t args_size,
-                                  rtStream stream) = 0;
+                                  void *stream) = 0;
 };
 
 }  // namespace gert
