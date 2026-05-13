@@ -241,14 +241,22 @@ Status ExceptionDumpImpl::ReportL1ExceptionDumpInfo(const Om2TaskInfo& task_info
 
   // 3. 上报给 Adump
   const Adx::OperatorInfoV2& info = builder.Build();
+  GELOGI("[ReportL1ExceptionDumpInfo] op[%s] dev_id: %u, stream_id: %u, task_id: %u, "
+         "context_id: %u, thread_id: %u, args: %#lx, args_size: %zu, "
+         "input tensor num: %zu, output tensor num: %zu, workspace tensor num: %zu, "
+         "total tensor num: %zu.",
+         op_name, device_id_, task_info.stream_id, task_info.task_id,
+         task_info.context_id, task_info.thread_id, op_info.args, op_info.args_size,
+         input_tensor_infos.size(), output_tensor_infos.size(), workspace_tensor_infos.size(),
+         info.tensorInfos.size());
+
   const int32_t adx_ret = Adx::AdumpAddExceptionOperatorInfoV2(info);
   if (adx_ret != Adx::ADUMP_SUCCESS) {
-    GELOGE(FAILED, "AdumpAddExceptionOperatorInfoV2 failed, ret=%d, op=%s", adx_ret, op_name);
+    GELOGE(FAILED, "AdumpAddExceptionOperatorInfoV2 failed, ret=%d, op[%s], dev_id: %u, "
+           "stream_id: %u, task_id: %u", adx_ret, op_name, device_id_,
+           task_info.stream_id, task_info.task_id);
     return FAILED;
   }
-
-  GELOGI("[Add][OpExceptionInfo] op[%s] dev_id: %u, stream_id: %u, task_id: %u, tensor num: %zu",
-         op_name, device_id_, task_info.stream_id, task_info.task_id, info.tensorInfos.size());
 
   return SUCCESS;
 }
