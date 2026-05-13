@@ -121,10 +121,12 @@ Status ModelDumpManager::AddOm2TaskInfo(const Om2TaskInfo& task_info) {
   }
 
   // Exception Dump：保存信息 + L1 上报 Adump（独立处理逻辑）
-  Status ret = exception_impl_->SaveOpInfo(task_info);
-  if (ret != SUCCESS) {
-    GELOGE(ret, "Save task exception info failed, op_name=%s", op_name);
-    return ret;
+  if (DumpConfig::Instance().IsExceptionDumpEnabled()) {
+    Status ret = exception_impl_->SaveOpInfo(task_info);
+    if (ret != SUCCESS) {
+      GELOGE(ret, "Save task exception info failed, op_name=%s", op_name);
+      return ret;
+    }
   }
 
   return SUCCESS;
@@ -148,8 +150,10 @@ Status ModelDumpManager::DispatchDumpInfo() {
   return SUCCESS;
 }
 
-bool ModelDumpManager::GetOpDescInfo(const OpDescInfoId& op_id, OpDescInfo& op_info) const {
-  return exception_impl_->GetOpDescInfo(op_id, op_info);
+Status ModelDumpManager::GetOpDescInfo(uint32_t task_id, uint32_t stream_id,
+                                       OpDescInfo& op_info) const {
+  GELOGD("GetOpDescInfo: task_id=%u, stream_id=%u", task_id, stream_id);
+  return exception_impl_->GetOpDescInfo(task_id, stream_id, op_info);
 }
 
 void ModelDumpManager::Clear() {
