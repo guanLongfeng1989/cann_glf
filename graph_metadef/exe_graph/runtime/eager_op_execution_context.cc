@@ -10,6 +10,7 @@
 
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/annotated_kernel_args_impl.h"
+#include "exe_graph/runtime/kernel_launcher.h"
 #include "graph/utils/op_desc_utils.h"
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "common/checker.h"
@@ -123,51 +124,27 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
 }
 
 ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                                                        const AnnotatedKernelArgs &args) {
+                                                        const void *args_buffer, size_t args_size,
+                                                        rtStream stream) {
   auto additional_start_index = GetAdditionalInputStartIndex();
-  GE_ASSERT_TRUE(additional_start_index >= 0);
-
-  auto self_ptr = GetInputValue<void *>(additional_start_index +
-                                         static_cast<int64_t>(AdditionalInputIndex::kLaunchSelfPtr));
-  GE_ASSERT_NOTNULL(self_ptr);
-
-  auto launch_func = GetInputValue<LaunchKernelFunc>(additional_start_index +
-                                                      static_cast<int64_t>(AdditionalInputIndex::kLaunchFuncPtr));
-  GE_ASSERT_NOTNULL(launch_func);
-
-  auto stream = GetStream();
-
-  auto *impl = args.impl_;
-  if (impl == nullptr) {
-    GELOGE(ge::FAILED, "[LaunchKernel] AnnotatedKernelArgs not initialized");
+  if (additional_start_index < 0) {
+    GELOGE(ge::FAILED, "[LaunchKernel] Invalid additional input start index");
     return ge::FAILED;
   }
 
-  const void *buf = impl->buffer.data();
-  size_t size = impl->buffer.size();
+  auto *launcher = GetInputValue<KernelLauncher *>(
+      additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kKernelLauncher));
+  if (launcher == nullptr) {
+    GELOGE(ge::FAILED, "[LaunchKernel] KernelLauncher is null");
+    return ge::FAILED;
+  }
 
-  return launch_func(self_ptr, func, block_dim, const_cast<void *>(buf), size, stream);
-}
+  if (args_buffer == nullptr || args_size == 0) {
+    GELOGE(ge::FAILED, "[LaunchKernel] Invalid args buffer or size");
+    return ge::FAILED;
+  }
 
-ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                                                        void *host_buf, size_t args_size) {
-  auto additional_start_index = GetAdditionalInputStartIndex();
-  GE_ASSERT_TRUE(additional_start_index >= 0);
-
-  auto self_ptr = GetInputValue<void *>(additional_start_index +
-                                         static_cast<int64_t>(AdditionalInputIndex::kLaunchSelfPtr));
-  GE_ASSERT_NOTNULL(self_ptr);
-
-  auto launch_func = GetInputValue<LaunchKernelFunc>(additional_start_index +
-                                                      static_cast<int64_t>(AdditionalInputIndex::kLaunchFuncPtr));
-  GE_ASSERT_NOTNULL(launch_func);
-
-  auto stream = GetStream();
-
-  GE_ASSERT_NOTNULL(host_buf);
-  GE_ASSERT_TRUE(args_size > 0U);
-
-  return launch_func(self_ptr, func, block_dim, host_buf, args_size, stream);
+  return launcher->Launch(func, block_dim, args_buffer, args_size, stream);
 }
 
 }  // namespace gert

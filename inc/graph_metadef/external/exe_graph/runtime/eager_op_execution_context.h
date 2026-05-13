@@ -104,27 +104,18 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
     return GetOutputPointer<Tensor>(index);
   }
 
-  /**
-   * Launch kernel with address slot annotation (Mode A)
+/**
+   * Launch kernel
    * @param func Kernel function handle
    * @param block_dim Block dimension for kernel launch
-   * @param args Annotated kernel args containing address slots and other params
-   * @return Status of kernel launch
-   */
-ge::graphStatus LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                                const AnnotatedKernelArgs &args);
-  
-  /**
-   * Launch kernel without address slot description (Mode B / dynamic path)
-   * Mode B operators use this to launch kernel with their own args content
-   * @param func Kernel function handle
-   * @param block_dim Block dimension for kernel launch
-   * @param host_buf Host buffer containing kernel args (operator-managed)
-   * @param args_size Size of host buffer in bytes
+   * @param args_buffer Buffer containing kernel args
+   * @param args_size Size of buffer in bytes
+   * @param stream Execution stream
    * @return Status of kernel launch
    */
   ge::graphStatus LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                                void *host_buf, size_t args_size);
+                                const void *args_buffer, size_t args_size,
+                                rtStream stream);
 
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,
