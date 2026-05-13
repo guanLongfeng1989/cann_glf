@@ -11,8 +11,6 @@
 #ifndef ASCEND_ACL_MODEL_ROUTER_H
 #define ASCEND_ACL_MODEL_ROUTER_H
 
-#include "acl/acl_mdl.h"
-
 #ifdef __cplusplus
 extern "C" {
 #endif
