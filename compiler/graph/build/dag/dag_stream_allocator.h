@@ -14,12 +14,15 @@
 #include <cstdint>
 #include <memory>
 
+#include "graph/build/dag/dag_cv_stream_merger.h"  // CvStreamMergeStrategy
 #include "graph/build/dag/dag_graph.h"
 
 namespace minidag {
 struct StreamAllocConfig {
-    int64_t max_stream_id = -1;      // 入参：-1 表示无上限，>=0 表示上限
+    int64_t max_stream_id = -1;      // 入参：-1 表示无上限，>=0 表示上限（环境变量MINIDAG_STREAM_LIMIT可覆盖）
     int64_t required_streams = 0;    // 出参：策略实际使用的 stream 数量
+    int64_t base_stream_id = 0;      // 入参：基准流ID（新增，默认0保持向后兼容）
+    CvStreamMergeStrategy merge_strategy = CvStreamMergeStrategy::kStrategy3;  // 新增：策略选择
 };
 
 class DagStreamAllocator {
@@ -28,7 +31,10 @@ class DagStreamAllocator {
   // config.max_stream_id: -1 表示无上限，>=0 表示上限
   // config.required_streams: 出参，返回实际使用的 stream 数量
   static void ByTopological(DAGGraph& graph, StreamAllocConfig& config);
+  static void ByPathCover(DAGGraph& graph, StreamAllocConfig& config);  // 新增
   DagStreamAllocator() = delete;
+ private:
+  static bool IsDataOrOutputNode(const std::shared_ptr<DAGNode>& node);  // 新增
 };
 }  // namespace minidag
 #endif  // GE_GRAPH_BUILD_DAG_MINIDAG_DAG_STREAM_ALLOCATOR_H_
