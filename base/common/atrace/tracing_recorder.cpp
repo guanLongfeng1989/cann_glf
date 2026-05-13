@@ -9,7 +9,7 @@
  */
 #include "tracing_recorder.h"
 #include "mmpa/mmpa_api.h"
-#include "atrace_pub.h"
+#include "trace/atrace_pub.h"
 
 namespace ge {
 namespace {
