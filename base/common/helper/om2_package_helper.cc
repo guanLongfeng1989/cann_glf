@@ -98,6 +98,17 @@ bool IsOm2ConstantsConfigEntry(const std::string &entry_name) {
   return (entry_name.find(OM2_CONSTANTS_DIR) == 0U) && EndsWith(entry_name, kOm2ConstantsConfigSuffix);
 }
 
+bool ShouldCompressRepackedOm2Entry(const std::string &entry_name) {
+  const std::string model_dir_prefix = "data/model_";
+  const std::string runtime_dir = "/runtime/";
+  if (entry_name.find(model_dir_prefix) != 0U) {
+    return false;
+  }
+  const auto model_index_start = model_dir_prefix.length();
+  const auto runtime_pos = entry_name.find(runtime_dir, model_index_start);
+  return (runtime_pos != std::string::npos) && (runtime_pos > model_index_start);
+}
+
 std::string MakeOm2ExternalWeightPath(const std::string &output_file_name, const std::string &file_name) {
   std::string path = output_file_name;
   const char_t *const om_dir = mmDirName(&path[0]);
@@ -177,14 +188,16 @@ Status RepackOm2Model(const std::string &output_file_name, const SimpleZipArchiv
     const auto rewritten_config = rewritten_configs.find(entry_name);
     if (rewritten_config != rewritten_configs.end()) {
       GE_ASSERT_TRUE(zip_writer->WriteBytes(relative_entry_name, rewritten_config->second.data(),
-                                            rewritten_config->second.size(), false));
+                                            rewritten_config->second.size(),
+                                            ShouldCompressRepackedOm2Entry(relative_entry_name)));
       continue;
     }
     size_t buffer_size = 0U;
     const auto buffer = archive.ExtractToMem(entry_name, buffer_size);
     GE_ASSERT_NOTNULL(buffer, "[OM2] Failed to extract archive entry %s", entry_name.c_str());
     GE_ASSERT_TRUE(buffer_size > 0U, "[OM2] Empty archive entry %s is invalid", entry_name.c_str());
-    GE_ASSERT_TRUE(zip_writer->WriteBytes(relative_entry_name, buffer.get(), buffer_size, false));
+    GE_ASSERT_TRUE(zip_writer->WriteBytes(relative_entry_name, buffer.get(), buffer_size,
+                                          ShouldCompressRepackedOm2Entry(relative_entry_name)));
   }
   GE_ASSERT_TRUE(zip_writer->SaveModelData(relocated_model, false));
   return SUCCESS;
