@@ -237,13 +237,9 @@ if("ge-executor" IN_LIST BUILD_COMPONENT)
                 LIBRARY DESTINATION ${ARCH_LINUX_PATH}/devlib/linux/${TARGET_ARCH} COMPONENT ge-executor
                 ARCHIVE DESTINATION ${ARCH_LINUX_PATH}/devlib/linux/${TARGET_ARCH} COMPONENT ge-executor
         )
-        install(TARGETS ge_common_stub stub_lowering atc_stub_graph gert_stub hybrid_executor_stub stub_register
+        install(TARGETS stub_acl_mdl stub_acl_cblas stub_acl_op_executor
                 LIBRARY DESTINATION ${ARCH_LINUX_PATH}/devlib/linux/${TARGET_ARCH} COMPONENT ge-executor
                 ARCHIVE DESTINATION ${ARCH_LINUX_PATH}/devlib/linux/${TARGET_ARCH} COMPONENT ge-executor
-        )
-        install(TARGETS stub_acl_mdl stub_acl_cblas stub_acl_op_executor
-                LIBRARY DESTINATION ${ARCH_LINUX_PATH}/lib64/stub/linux/${ARCH} COMPONENT ge-executor
-                ARCHIVE DESTINATION ${ARCH_LINUX_PATH}/lib64/stub/linux/${ARCH} COMPONENT ge-executor
         )
         install(TARGETS graph register lowering
                 LIBRARY DESTINATION ${ARCH_LINUX_PATH}/devlib/minios/aarch64 COMPONENT ge-executor
