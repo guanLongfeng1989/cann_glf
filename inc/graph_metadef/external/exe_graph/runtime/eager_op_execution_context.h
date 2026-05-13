@@ -20,9 +20,6 @@
 namespace gert {
 using rtStream = void *;
 using aclrtFuncHandle = void *;
-using LaunchKernelFunc = ge::graphStatus (*)(void *self_ptr, aclrtFuncHandle func,
-                                              uint32_t block_dim, void *host_buf,
-                                              size_t args_size, rtStream stream);
 class EagerOpExecutionContext : public ExtendedKernelContext {
  public:
   /**
@@ -132,11 +129,8 @@ ge::graphStatus LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,
     kStream,
-    kLaunchSelfPtr,
-    kLaunchFuncPtr,
-    kHostArgsBuffer,   // Mode B: Host args buffer pointer
-    kHostArgsSize,     // Mode B: Host args buffer size
-    kDeviceArgs        // Mode B: Device args pointer
+    kKernelLauncher,   // Kernel launcher base class pointer
+    kArgsMemoryInfo    // Mode B: args memory info placeholder
   };
 
   enum class AdditionalOutputIndex : uint32_t {
