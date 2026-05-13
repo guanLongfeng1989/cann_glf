@@ -86,7 +86,6 @@ third_class_where_custom
 ├── ge
 │   ├── custom_op.cpp                    // EagerExecuteOp + CompilableOp 主流程实现
 │   ├── custom_op_compile_context_utils.cpp
-│   ├── infershape.cpp                   // shape / dtype / shape range 推导
 │   ├── where_like_custom.h              // WhereLikeCustom proto 定义
 │   └── where_like_custom_kernel.asc     // Ascend C kernel 源码
 └── session_run
@@ -96,9 +95,7 @@ third_class_where_custom
 重点文件：
 
 - `ge/custom_op.cpp`
-  自定义算子的核心主流程，实现 `Compile` 和 `Execute`；其中 `Compile` 负责在线编译 Ascend C kernel，`Execute` 负责申请最大输出、shape buffer 并发起 kernel 调用。
-- `ge/infershape.cpp`
-  注册 `WhereLikeCustom` 的 `InferShape`、`InferDataType`、`InferShapeRange`，并通过 `OutputShapeDependOnCompute({0})` 标记输出 shape 依赖计算结果。
+  自定义算子的核心主流程，实现 `Compile`、`Execute`、`InferShape`、`InferDataType` 和 `IsOutputShapeDependOnCompute`；其中 `Compile` 负责在线编译 Ascend C kernel，`Execute` 负责申请最大输出、shape buffer 并发起 kernel 调用，`InferShape` / `InferDataType` 负责编译期输出 shape / dtype 推导。
 - `ge/where_like_custom_kernel.asc`
   device kernel 实现，负责写输出数据和 shape buffer。
 - `session_run/main.cc`
@@ -109,10 +106,11 @@ third_class_where_custom
 ## 核心链路
 
 1. `session_run/main.cc` 构建包含 `Data -> WhereLikeCustom` 的最小图，并把输入/输出描述设置为动态 shape，使整图走 `unknown graph` 执行链路。
-2. `ge/custom_op.cpp` 在 `Compile` 回调中读取 `where_like_custom_kernel.asc`，通过 `aclrtc` 完成 Ascend C kernel 的算子运行时编译。
-3. `ge/custom_op.cpp` 在 `Execute` 回调中按最大 shape 调用 `ctx->MallocOutputTensor(...)` 申请输出，再通过第一次 `ctx->MallocWorkSpace(...)` 申请 shape buffer。
-4. `ge/where_like_custom_kernel.asc` 在 device 侧写入输出索引和 shape buffer，其中 shape buffer 用于回传实际输出 shape。
-5. 执行完成后，`session_run/main.cc` 读取输出 tensor，打印实际 shape 和输出值。
+2. `ge/custom_op.cpp` 中的 `InferShape` / `InferDataType` 在构图阶段给出输出 shape / dtype，其中 `IsOutputShapeDependOnCompute(0)` 会把输出 0 标记为第三类自定义算子输出。
+3. `ge/custom_op.cpp` 在 `Compile` 回调中读取 `where_like_custom_kernel.asc`，通过 `aclrtc` 完成 Ascend C kernel 的算子运行时编译。
+4. `ge/custom_op.cpp` 在 `Execute` 回调中按最大 shape 调用 `ctx->MallocOutputTensor(...)` 申请输出，再通过第一次 `ctx->MallocWorkSpace(...)` 申请 shape buffer。
+5. `ge/where_like_custom_kernel.asc` 在 device 侧写入输出索引和 shape buffer，其中 shape buffer 用于回传实际输出 shape。
+6. 执行完成后，`session_run/main.cc` 读取输出 tensor，打印实际 shape 和输出值。
 
 ## 构建产物
 
