@@ -1,0 +1,1238 @@
+# aclblas 到 aclnn 接口替换分析报告
+
+日期: 2026-05-13
+状态: 审查
+
+## 1. 背景
+
+当前项目中 aclblas 模块提供了 12 个 BLAS 风格接口（GEMM 矩阵乘、GEMV 矩阵向量乘），内部统一走 `aclopExecuteV2("GEMM", ...)`。CANN 已提供更现代化的 aclnn 接口，采用两段式执行模型（GetWorkspaceSize + Execute），性能更优且为后续标准方向。
+
+本报告逐个分析每个 aclblas 接口的功能、参数、约束、使用示例，对比 aclnn 候选替换接口，评估替换可行性。
+
+---
+
+## 2. aclblas 接口总览
+
+### 2.1 接口清单
+
+| 族 | 数据类型 | 执行接口 | Handle 创建接口 |
+|---|---------|---------|----------------|
+| GEMM | 泛型 (void*) | `aclblasGemmEx` | `aclblasCreateHandleForGemmEx` |
+| GEMM | FP16 | `aclblasHgemm` | `aclblasCreateHandleForHgemm` |
+| GEMM | INT8 | `aclblasS8gemm` | `aclblasCreateHandleForS8gemm` |
+| GEMV | 泛型 (void*) | `aclblasGemvEx` | `aclblasCreateHandleForGemvEx` |
+| GEMV | FP16 | `aclblasHgemv` | `aclblasCreateHandleForHgemv` |
+| GEMV | INT8 | `aclblasS8gemv` | `aclblasCreateHandleForS8gemv` |
+
+### 2.2 公共类型
+
+```c
+typedef enum aclTransType {
+    ACL_TRANS_N,       // 不转置
+    ACL_TRANS_T,       // 转置
+    ACL_TRANS_NZ,      // NZ 分块格式（Fractal Nz）
+    ACL_TRANS_NZ_T     // NZ 转置
+} aclTransType;
+
+typedef enum aclComputeType {
+    ACL_COMPUTE_HIGH_PRECISION,  // 高精度（唯一支持）
+    ACL_COMPUTE_LOW_PRECISION
+} aclComputeType;
+```
+
+### 2.3 实现机制与约束
+
+- 所有 GEMV 内部退化为 GEMM（n=1），最终全部走 `aclopExecuteV2("GEMM", ...)`
+- `lda/ldb/ldc` 仅支持 `-1`（连续内存，无 stride 场景）
+- `type` 仅支持 `ACL_COMPUTE_HIGH_PRECISION`
+- `transC` 仅支持 `ACL_TRANS_N` 和 `ACL_TRANS_NZ`
+- `transA/transB` 不支持 `ACL_TRANS_NZ_T`
+- 当前无外部业务代码调用（仅 UT 测试使用）
+
+### 2.4 aclnn 候选替换接口
+
+| aclnn 接口 | 功能 | 支持数据类型 | 特点 |
+|---|---|---|---|
+| `aclnnGemm` | `out = alpha*A@B + beta*C` | FLOAT, FLOAT16, BF16 | 两段式，支持 transA/transB，仅 ND 格式 |
+| `aclnnAddmv` | `out = beta*self + alpha*(mat@vec)` | FLOAT16, FLOAT, DOUBLE 等 | 两段式，**不支持 mat 转置** |
+| `aclnnMv` | `out = self @ vec` | FLOAT16, FLOAT, DOUBLE 等 | 纯矩阵向量乘，**无 alpha/beta** |
+
+---
+
+## 3. 逐个接口详细分析
+
+---
+
+### 3.1 aclblasGemmEx
+
+#### 功能描述
+通用矩阵-矩阵乘法：`C = alpha * op(A) @ op(B) + beta * C`
+
+#### 参数详解
+
+| 参数 | 类型 | 含义 | 约束 |
+|------|------|------|------|
+| transA | aclTransType | A 的转置类型 | 仅支持 N, T, NZ |
+| transB | aclTransType | B 的转置类型 | 仅支持 N, T, NZ |
+| transC | aclTransType | C 的转置类型 | 仅支持 N, NZ |
+| m | int | A 的行数 / C 的行数 | > 0 |
+| n | int | B 的列数 / C 的列数 | > 0 |
+| k | int | A 的列数 / B 的行数 | > 0 |
+| alpha | const void* | 标量，**设备指针** | 不可 NULL |
+| matrixA | const void* | 矩阵 A，设备指针 | 不可 NULL |
+| lda | int | A 的 leading dimension | **仅支持 -1** |
+| dataTypeA | aclDataType | A 的数据类型 | 任意 |
+| matrixB | const void* | 矩阵 B，设备指针 | 不可 NULL |
+| ldb | int | B 的 leading dimension | **仅支持 -1** |
+| dataTypeB | aclDataType | B 的数据类型 | 任意 |
+| beta | const void* | 标量，**设备指针** | 不可 NULL |
+| matrixC | void* | 矩阵 C，**输入+输出** | 不可 NULL |
+| ldc | int | C 的 leading dimension | **仅支持 -1** |
+| dataTypeC | aclDataType | C 的数据类型 | 任意 |
+| type | aclComputeType | 计算精度 | **仅支持 HIGH_PRECISION** |
+| stream | aclrtStream | 执行流 | - |
+
+#### NZ 格式实现细节
+
+当 `transA = ACL_TRANS_NZ` 时，内部将 A 的 shape 转换为 FRACTAL_NZ 格式：
+- 非 INT8：`{Ceil(k, 16), Ceil(m, 16), 16, 16}`
+- INT8：`{Ceil(k, 32), Ceil(m, 16), 16, 32}`
+
+当 `transB = ACL_TRANS_NZ` 时：
+- 非 INT8：`{Ceil(n, 16), Ceil(k, 16), 16, 16}`
+- INT8：format 变为 `ACL_FORMAT_FRACTAL_Z`，shape 为 `{Ceil(k, 32), Ceil(n, 16), 16, 32}`
+
+当 `transC = ACL_TRANS_NZ` 时，C 的 shape 为 `{Ceil(n, 16), Ceil(m, 16), 16, 16}`
+
+#### 调用关系
+aclblasGemmEx
+    -> matMul.ExecuteAsync
+            -> aclopExecuteV2
+
+#### 示例对比
+
+场景：FP16 矩阵乘，C = 1.0 * A @ B + 0.0 * C，A(64x256) @ B(256x128) -> C(64x128)
+
+```cpp
+// ===== 旧方式：aclblasGemmEx =====
+aclFloat16 h_alpha = 1.0f, h_beta = 0.0f;
+void *d_alpha = nullptr, *d_beta = nullptr;
+aclrtMalloc(&d_alpha, sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_beta,  sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(d_alpha, sizeof(aclFloat16), &h_alpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(d_beta,  sizeof(aclFloat16), &h_beta,  ACL_MEMCPY_HOST_TO_DEVICE);
+
+void *d_A = nullptr, *d_B = nullptr, *d_C = nullptr;
+aclrtMalloc(&d_A, 64*256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_B, 256*128*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_C, 64*128*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+// 填充 A、B 数据...
+
+aclblasGemmEx(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+              64, 128, 256,
+              d_alpha, d_A, -1, ACL_FLOAT16,
+              d_B, -1, ACL_FLOAT16,
+              d_beta, d_C, -1, ACL_FLOAT16,
+              ACL_COMPUTE_HIGH_PRECISION, stream);
+
+aclrtFree(d_alpha); aclrtFree(d_beta);
+// d_C 即为结果
+```
+
+```cpp
+// ===== 新方式：aclnnGemm =====
+void *d_A = nullptr, *d_B = nullptr, *d_C = nullptr, *d_out = nullptr;
+aclrtMalloc(&d_A, 64*256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_B, 256*128*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_C, 64*128*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_out, 64*128*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+// 填充 A、B 数据...
+
+// Step 1: 构建 Tensor 描述符
+const int64_t dimsA[] = {64, 256}, dimsB[] = {256, 128};
+const int64_t dimsC[] = {64, 128}, dimsOut[] = {64, 128};
+
+aclTensor* tensorA   = aclCreateTensor(dimsA, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorB   = aclCreateTensor(dimsB, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorC   = aclCreateTensor(dimsC, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorOut = aclCreateTensor(dimsOut, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+
+// Step 2: GetWorkspaceSize
+uint64_t workspaceSize = 0;
+aclOpExecutor* executor = nullptr;
+aclnnGemmGetWorkspaceSize(tensorA, tensorB, tensorC,
+                           1.0f, 0.0f, 0, 0, tensorOut, 0,
+                           &workspaceSize, &executor);
+
+// Step 3: 申请 workspace
+void* workspace = nullptr;
+if (workspaceSize > 0) {
+    aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+
+// Step 4: 执行
+aclnnGemm(workspace, workspaceSize, executor, stream);
+
+// Step 5: 清理
+aclrtFree(workspace);
+aclDestroyTensor(tensorA); aclDestroyTensor(tensorB);
+aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
+// d_out 即为结果
+```
+
+#### 参数对应关系
+
+| aclblasGemmEx | aclnnGemm | 差异说明 |
+|---|---|---|
+| transA | transA (int64_t: 0/1) | ACL_TRANS_N->0, ACL_TRANS_T->1, **NZ->无对应** |
+| transB | transB (int64_t: 0/1) | 同上 |
+| transC | **不存在** | 输出格式由 out Tensor 决定 |
+| m, n, k | **由 Tensor shape 决定** | 不显式传入 |
+| alpha (设备 void*) | alpha (float 值) | 设备指针 -> host 标量 |
+| beta (设备 void*) | beta (float 值) | 同上 |
+| matrixA + dataTypeA | aclTensor A | 描述符合并 |
+| matrixB + dataTypeB | aclTensor B | 同上 |
+| matrixC + dataTypeC | aclTensor C (bias) | 同上 |
+| 输出 matrixC | aclTensor out | **需单独创建输出 Tensor** |
+| lda/ldb/ldc=-1 | **不涉及** | aclTensor 自带 stride |
+| type=HIGH_PRECISION | cubeMathType=0 | KEEP_DTYPE |
+| stream | stream | 一致 |
+
+#### 关键差异总结
+
+| 差异点 | aclblas | aclnn | 影响 |
+|--------|---------|-------|------|
+| alpha/beta | 需分配 device 内存，拷贝后传入设备指针 | **直接传 float 值** | 简化调用 |
+| 描述符 | 内部 MatMulTemplate 自动构建 | **调用方手动创建 aclTensor** | 增加创建/销毁开销 |
+| 输入输出 | matrixC 既是 bias 输入也是输出（原地写） | **需单独的 out Tensor** | 多 1 个 device 内存分配 |
+| 调用方式 | 一段式，直接执行 | **两段式**：GetWorkspaceSize + Execute | 增加 workspace 管理 |
+| NZ 格式 | transA/transB/transC 通过枚举隐式转换 | Tensor format 字段显式声明，需预先转换或全链路 NZ | 需改造调用方数据准备逻辑 |
+
+#### NZ 格式深度对比
+
+aclblas 通过 `ACL_TRANS_NZ` 枚举在**转置参数**中隐式携带格式转换语义，而 aclnn 将格式作为 `aclTensor` 的**固有属性**。以下是 aclnn 处理 NZ 格式的完整方案对比：
+
+##### 方案设计原则差异
+
+| 维度 | aclblas | aclnn |
+|------|---------|-------|
+| NZ 表达载体 | `aclTransType` 枚举（`ACL_TRANS_NZ`） | `aclTensor` 的 `format` 字段（`ACL_FORMAT_FRACTAL_NZ`） |
+| 转换触发方式 | 接口内部自动 ND → NZ | 调用方**预先准备** NZ 格式数据，或显式调用转换接口 |
+| Shape 推导 | 内部 `MatMulTemplate` 自动 Ceil 分块 | 调用方手动按分块规则构建 4D shape |
+| INT8 特殊处理 | 内部自动切换 `FRACTAL_Z` | 调用方自行区分 `FRACTAL_NZ` / `FRACTAL_Z` |
+
+##### aclnn 处理 NZ 格式的三种路径
+
+**路径 1：输入 NZ + 输出 NZ（推荐）**
+
+调用方在数据进入 GEMM 前已完成 ND → NZ 转换，直接在 `aclCreateTensor` 中声明 `ACL_FORMAT_FRACTAL_NZ`：
+
+```cpp
+// 假设 A 已预先转换为 NZ 格式: {Ceil(k,16), Ceil(m,16), 16, 16}
+const int64_t dimsNZ_A[] = {Ceil(k, 16), Ceil(m, 16), 16, 16};
+aclTensor* tensorA = aclCreateTensor(dimsNZ_A, ACL_FLOAT16,
+    ACL_FORMAT_FRACTAL_NZ, nullptr, 0, ACL_FLOAT16, nullptr);
+
+// B 同理
+const int64_t dimsNZ_B[] = {Ceil(n, 16), Ceil(k, 16), 16, 16};
+aclTensor* tensorB = aclCreateTensor(dimsNZ_B, ACL_FLOAT16,
+    ACL_FORMAT_FRACTAL_NZ, nullptr, 0, ACL_FLOAT16, nullptr);
+
+// 输出也声明为 NZ
+const int64_t dimsNZ_C[] = {Ceil(n, 16), Ceil(m, 16), 16, 16};
+aclTensor* tensorOut = aclCreateTensor(dimsNZ_C, ACL_FLOAT16,
+    ACL_FORMAT_FRACTAL_NZ, nullptr, 0, ACL_FLOAT16, nullptr);
+
+// 调用 aclnnGemm（transA=0, transB=0，因为 NZ 格式本身已隐含分块布局）
+aclnnGemmGetWorkspaceSize(tensorA, tensorB, tensorC,
+    1.0f, 0.0f, 0, 0, tensorOut, 0, &workspaceSize, &executor);
+```
+
+**适用场景**：上下游算子均以 NZ 格式交互（如 Conv → GEMM → Add 的融合链路），数据全程保持 NZ，零转换开销。
+
+**路径 2：ND 输入 → NZ 输出（等价于 aclblas transC=ACL_TRANS_NZ）**
+
+```cpp
+// A、B 为 ND 格式
+aclTensor* tensorA = aclCreateTensor(dimsND_A, ACL_FLOAT16, ACL_FORMAT_ND, ...);
+aclTensor* tensorB = aclCreateTensor(dimsND_B, ACL_FLOAT16, ACL_FORMAT_ND, ...);
+
+// 输出声明为 NZ（aclnn 内部自动 ND → NZ 转换）
+const int64_t dimsNZ_C[] = {Ceil(n, 16), Ceil(m, 16), 16, 16};
+aclTensor* tensorOut = aclCreateTensor(dimsNZ_C, ACL_FLOAT16,
+    ACL_FORMAT_FRACTAL_NZ, nullptr, 0, ACL_FLOAT16, nullptr);
+
+aclnnGemm(..., tensorOut, ...);
+```
+
+**注意**：`aclnnGemm` 是否支持输入 ND + 输出 NZ 取决于 CANN 版本，部分版本要求输入输出格式一致。若不支持，需显式调用 `aclnnTransData` 进行后置转换。
+
+**路径 3：显式 ND ↔ NZ 转换 + aclnnGemm ND 路径（兜底方案）**
+
+```cpp
+// Step 1: ND 输入保持不变
+aclTensor* tensorA_ND = aclCreateTensor(dimsND_A, ACL_FLOAT16, ACL_FORMAT_ND, ...);
+
+// Step 2: 显式转换 ND → NZ
+uint64_t wsSize = 0;
+aclOpExecutor* exec = nullptr;
+aclTensor* tensorA_NZ = /* 预分配的 NZ 格式 tensor */;
+aclnnTransDataGetWorkspaceSize(tensorA_ND, tensorA_NZ, &wsSize, &exec);
+aclnnTransData(workspace, wsSize, exec, stream);
+
+// Step 3: aclnnGemm 走纯 ND 路径
+aclnnGemm(..., tensorA_NZ, tensorB_NZ, ..., tensorOut_NZ, ...);
+```
+
+##### aclblas NZ → aclnn 映射矩阵
+
+| aclblas 场景 | aclnn 等价方案 | 复杂度 | 性能影响 |
+|-------------|---------------|--------|---------|
+| `transA=N, transB=N, transC=N` | `aclnnGemm` 全 ND | 低 | 无 |
+| `transA=NZ, transB=NZ, transC=NZ` | 路径 1（全 NZ tensor） | 中 | 无（数据已在 NZ 格式） |
+| `transA=N, transB=N, transC=NZ` | 路径 2（输出 NZ）或 路径 3 | 中 | 一次 ND→NZ 转换 |
+| `transA=NZ, transB=N, transC=NZ` | 路径 1（A 预转为 NZ，B/C 按需） | 中 | 取决于 A 是否已是 NZ |
+| INT8 + NZ（A 切 `FRACTAL_Z`） | 需调用方自行处理 Z 格式 shape | 高 | 同路径 1 |
+
+##### NZ 分块规则速查
+
+从 `gemm_ops.cpp:58-90` 提取的分块参数：
+
+| 数据类型 | 矩阵 | NZ Shape | BLOCK / BLOCK_REDUCE |
+|---------|------|----------|---------------------|
+| FP16/BF16/FLOAT | A | `{Ceil(k, 16), Ceil(m, 16), 16, 16}` | BLOCK=16, BLOCK_REDUCE=16 |
+| INT8 | A | `{Ceil(k, 32), Ceil(m, 16), 16, 32}` | BLOCK=16, BLOCK_REDUCE_INT8=32 |
+| FP16/BF16/FLOAT | B | `{Ceil(n, 16), Ceil(k, 16), 16, 16}` | 同上 |
+| INT8 | B | `{Ceil(n, 16), Ceil(k, 32), 32, 16}`（format→`FRACTAL_Z`） | 注意 Z 格式维度顺序不同 |
+| FP16/BF16/FLOAT | C | `{Ceil(n, 16), Ceil(m, 16), 16, 16}` | 同上 |
+
+> **关键**：迁移到 aclnn 时，如果上游算子输出已经是 NZ 格式（如 `aclnnConv2d` 的 NZ 模式），则无需任何转换，直接声明 NZ tensor 即可；如果上游是 ND 格式但下游需要 NZ，则需权衡是一次性转换后全链路 NZ，还是每次 GEMM 前后各做一次 ND↔NZ 转换。
+
+#### 功能影响
+- FP16/FLOAT/BF16 + ND 格式：功能完全可替代
+- NZ 格式输入：aclnnGemm 支持 NZ 格式的 Tensor 作为输入（Tensor format 字段声明为 `ACL_FORMAT_FRACTAL_NZ`），**前提是数据已预先转换为 NZ 布局**
+- NZ 格式输出 (transC=NZ)：通过声明输出 Tensor format 为 `ACL_FORMAT_FRACTAL_NZ` 实现，部分 CANN 版本可能需显式 `aclnnTransData` 后置转换
+- INT8 场景：aclnnGemm 不支持 INT8/INT32 数据类型
+
+#### 性能影响
+- 编译开销：aclnn 两段式预编译，executor 可复用，优于 aclblas 运行时查找
+- 执行性能：底层 matmul 原语相同，性能相当
+- NZ 格式场景：若数据已在 NZ 格式（路径 1），**零额外开销**；若需 ND↔NZ 转换（路径 2/3），每次转换约增加 5-15% 开销（取决于矩阵规模），建议在全 NZ 链路中使用
+
+---
+
+### 3.2 aclblasCreateHandleForGemmEx
+
+#### 功能描述
+预编译 GEMM 操作的句柄，后续通过 `aclopExecWithHandle` 执行，避免每次执行的运行时编译开销。
+
+#### 参数详解
+
+| 参数 | 类型 | 含义 | 约束 |
+|------|------|------|------|
+| transA | aclTransType | A 的转置类型 | 仅支持 N, T, NZ |
+| transB | aclTransType | B 的转置类型 | 仅支持 N, T, NZ |
+| transC | aclTransType | C 的转置类型 | 仅支持 N, NZ |
+| m | int | A 的行数 / C 的行数 | > 0 |
+| n | int | B 的列数 / C 的列数 | > 0 |
+| k | int | A 的列数 / B 的行数 | > 0 |
+| dataTypeA | aclDataType | A 的数据类型 | 任意 |
+| dataTypeB | aclDataType | B 的数据类型 | 任意 |
+| dataTypeC | aclDataType | C 的数据类型 | 任意 |
+| type | aclComputeType | 计算精度 | **仅支持 HIGH_PRECISION** |
+| handle | aclopHandle** | 输出：预编译句柄 | 不可 NULL |
+
+#### 示例对比
+
+```cpp
+// ===== 旧方式：aclblasCreateHandleForGemmEx =====
+aclopHandle* handle = nullptr;
+aclblasCreateHandleForGemmEx(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+                              64, 128, 256,
+                              ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16,
+                              ACL_COMPUTE_HIGH_PRECISION, &handle);
+// 后续执行时需传入 alpha、beta 和数据
+// aclopExecWithHandle(handle, ...)
+
+aclopDestroyHandle(handle);
+```
+
+```cpp
+// ===== 新方式：aclnnGemmGetWorkspaceSize =====
+const int64_t dimsA[] = {64, 256}, dimsB[] = {256, 128};
+const int64_t dimsC[] = {64, 128}, dimsOut[] = {64, 128};
+
+aclTensor* tensorA   = aclCreateTensor(dimsA, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorB   = aclCreateTensor(dimsB, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorC   = aclCreateTensor(dimsC, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorOut = aclCreateTensor(dimsOut, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+
+// GetWorkspaceSize 同时返回 executor（等价于句柄）和 workspaceSize
+uint64_t workspaceSize = 0;
+aclOpExecutor* executor = nullptr;
+aclnnGemmGetWorkspaceSize(tensorA, tensorB, tensorC,
+                           1.0f, 0.0f, 0, 0, tensorOut, 0,
+                           &workspaceSize, &executor);
+
+// 后续执行时复用 executor
+void* workspace = nullptr;
+if (workspaceSize > 0) {
+    aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+aclnnGemm(workspace, workspaceSize, executor, stream);
+
+aclrtFree(workspace);
+aclDestroyTensor(tensorA); aclDestroyTensor(tensorB);
+aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
+```
+
+#### 参数对应关系
+
+| aclblas | aclnn | 差异说明 |
+|---------|-------|---------|
+| transA/B | transA/B + Tensor shape | transC 不再需要 |
+| m, n, k | aclTensor dims | 从 Tensor 获取 |
+| dataTypeA/B/C | aclTensor dataType | 从 Tensor 获取 |
+| type | cubeMathType | HIGH_PRECISION -> 0 |
+| aclopHandle** | aclOpExecutor** | 句柄类型不同，语义相同（可复用预编译） |
+
+#### 关键差异
+
+| 差异点 | aclblas | aclnn | 影响 |
+|--------|---------|-------|------|
+| 句柄语义 | aclopHandle 仅含预编译信息 | aclOpExecutor 含预编译 + workspace 信息 | aclnn 额外返回 workspaceSize |
+| 复用方式 | aclopExecWithHandle(handle, ...) | aclnnGemm(workspace, workspaceSize, executor, stream) | 等价复用 |
+| 描述符管理 | 内部自动构建 | 调用方创建 aclTensor | 增加复杂度 |
+
+#### 功能影响
+- 预编译复用功能完全等价
+- aclnn 的 executor 额外包含 workspace 信息，调用方可一次性完成所有准备
+- 对于多次执行相同 shape 的场景，两者性能相当
+
+#### 性能影响
+- 预编译效果：相当
+- 额外信息：aclnn 同时返回 workspaceSize，优势
+
+---
+
+### 3.3 aclblasHgemm
+
+#### 功能描述
+FP16 版本的矩阵-矩阵乘法：`C = alpha * op(A) @ op(B) + beta * C`
+
+#### 参数详解
+
+| 参数 | 类型 | 含义 | 约束 |
+|------|------|------|------|
+| transA | aclTransType | A 的转置类型 | 仅支持 N, T, NZ |
+| transB | aclTransType | B 的转置类型 | 仅支持 N, T, NZ |
+| transC | aclTransType | C 的转置类型 | 仅支持 N, NZ |
+| m | int | A 的行数 / C 的行数 | > 0 |
+| n | int | B 的列数 / C 的列数 | > 0 |
+| k | int | A 的列数 / B 的行数 | > 0 |
+| alpha | const aclFloat16* | 标量，**设备指针** | 不可 NULL |
+| matrixA | const aclFloat16* | 矩阵 A，设备指针 | 不可 NULL |
+| lda | int | A 的 leading dimension | **仅支持 -1** |
+| matrixB | const aclFloat16* | 矩阵 B，设备指针 | 不可 NULL |
+| ldb | int | B 的 leading dimension | **仅支持 -1** |
+| beta | const aclFloat16* | 标量，**设备指针** | 不可 NULL |
+| matrixC | aclFloat16* | 矩阵 C，**输入+输出** | 不可 NULL |
+| ldc | int | C 的 leading dimension | **仅支持 -1** |
+| type | aclComputeType | 计算精度 | **仅支持 HIGH_PRECISION** |
+| stream | aclrtStream | 执行流 | - |
+
+#### 内部实现
+直接调用 `aclblasGemmEx`，dataTypeA/dataTypeB/dataTypeC 固定为 ACL_FLOAT16。
+
+#### 示例对比
+
+场景：FP16 矩阵乘，C = 1.0 * A @ B + 0.0 * C，A(64x256) @ B(256x128) -> C(64x128)
+
+```cpp
+// ===== 旧方式：aclblasHgemm =====
+aclFloat16 h_alpha = 1.0f, h_beta = 0.0f;
+void *d_alpha = nullptr, *d_beta = nullptr;
+aclrtMalloc(&d_alpha, sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_beta,  sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(d_alpha, sizeof(aclFloat16), &h_alpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(d_beta,  sizeof(aclFloat16), &h_beta,  ACL_MEMCPY_HOST_TO_DEVICE);
+
+void *d_A = nullptr, *d_B = nullptr, *d_C = nullptr;
+aclrtMalloc(&d_A, 64*256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_B, 256*128*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_C, 64*128*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+// 填充 A、B 数据...
+
+aclblasHgemm(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+             64, 128, 256,
+             (aclFloat16*)d_alpha, (aclFloat16*)d_A, -1,
+             (aclFloat16*)d_B, -1,
+             (aclFloat16*)d_beta, (aclFloat16*)d_C, -1,
+             ACL_COMPUTE_HIGH_PRECISION, stream);
+
+aclrtFree(d_alpha); aclrtFree(d_beta);
+// d_C 即为结果
+```
+
+```cpp
+// ===== 新方式：aclnnGemm =====
+void *d_A = nullptr, *d_B = nullptr, *d_C = nullptr, *d_out = nullptr;
+aclrtMalloc(&d_A, 64*256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_B, 256*128*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_C, 64*128*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_out, 64*128*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+// 填充 A、B 数据...
+
+const int64_t dimsA[] = {64, 256}, dimsB[] = {256, 128};
+const int64_t dimsC[] = {64, 128}, dimsOut[] = {64, 128};
+
+aclTensor* tensorA   = aclCreateTensor(dimsA, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorB   = aclCreateTensor(dimsB, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorC   = aclCreateTensor(dimsC, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorOut = aclCreateTensor(dimsOut, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor* executor = nullptr;
+aclnnGemmGetWorkspaceSize(tensorA, tensorB, tensorC,
+                           1.0f, 0.0f, 0, 0, tensorOut, 0,
+                           &workspaceSize, &executor);
+
+void* workspace = nullptr;
+if (workspaceSize > 0) {
+    aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+aclnnGemm(workspace, workspaceSize, executor, stream);
+
+aclrtFree(workspace);
+aclDestroyTensor(tensorA); aclDestroyTensor(tensorB);
+aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
+// d_out 即为结果
+```
+
+#### 参数对应关系
+
+| aclblasHgemm | aclnnGemm | 差异说明 |
+|---|---|---|
+| transA | transA (int64_t: 0/1) | 同上 |
+| transB | transB (int64_t: 0/1) | 同上 |
+| transC | **不存在** | - |
+| m, n, k | Tensor shape | - |
+| alpha (aclFloat16*) | alpha (float) | 设备指针 -> host 值，需从 FP16 转换 |
+| beta (aclFloat16*) | beta (float) | 同上 |
+| matrixA | aclTensor A | 数据类型固定 FP16 |
+| matrixB | aclTensor B | 同上 |
+| matrixC | aclTensor C (bias) | 同上 |
+| 输出 matrixC | aclTensor out | 需单独创建 |
+| lda/ldb/ldc=-1 | **不涉及** | - |
+| type=HIGH_PRECISION | cubeMathType=0 | - |
+
+#### 功能影响
+- FP16 + ND 格式：功能完全可替代
+- NZ 格式：aclnnGemm 不支持
+- alpha/beta 为 FP16 设备指针：迁移时需先在 host 侧将 FP16 值转为 float
+
+#### 性能影响
+- 与 aclblasGemmEx 相同，FP16 路径完全可替换，性能相当或更优
+
+---
+
+### 3.4 aclblasCreateHandleForHgemm
+
+#### 功能描述
+FP16 GEMM 的预编译句柄。
+
+#### 参数详解
+
+| 参数 | 类型 | 含义 | 约束 |
+|------|------|------|------|
+| transA | aclTransType | A 的转置类型 | 仅支持 N, T, NZ |
+| transB | aclTransType | B 的转置类型 | 仅支持 N, T, NZ |
+| transC | aclTransType | C 的转置类型 | 仅支持 N, NZ |
+| m | int | A 的行数 / C 的行数 | > 0 |
+| n | int | B 的列数 / C 的列数 | > 0 |
+| k | int | A 的列数 / B 的行数 | > 0 |
+| type | aclComputeType | 计算精度 | **仅支持 HIGH_PRECISION** |
+| handle | aclopHandle** | 输出：预编译句柄 | 不可 NULL |
+
+#### 内部实现
+调用 `aclblasCreateHandleForGemmEx`，dataType 固定为 ACL_FLOAT16。
+
+#### 示例对比
+
+```cpp
+// ===== 旧方式：aclblasCreateHandleForHgemm =====
+aclopHandle* handle = nullptr;
+aclblasCreateHandleForHgemm(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+                             64, 128, 256,
+                             ACL_COMPUTE_HIGH_PRECISION, &handle);
+// ... 后续使用 handle 执行 ...
+aclopDestroyHandle(handle);
+```
+
+```cpp
+// ===== 新方式：aclnnGemmGetWorkspaceSize =====
+const int64_t dimsA[] = {64, 256}, dimsB[] = {256, 128};
+const int64_t dimsC[] = {64, 128}, dimsOut[] = {64, 128};
+
+aclTensor* tensorA   = aclCreateTensor(dimsA, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorB   = aclCreateTensor(dimsB, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorC   = aclCreateTensor(dimsC, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorOut = aclCreateTensor(dimsOut, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor* executor = nullptr;
+aclnnGemmGetWorkspaceSize(tensorA, tensorB, tensorC,
+                           1.0f, 0.0f, 0, 0, tensorOut, 0,
+                           &workspaceSize, &executor);
+// executor 即为可复用"句柄"
+```
+
+#### 关键差异、功能影响、性能影响
+- 同接口 3.2，区别仅在于数据类型固定为 FP16
+
+---
+
+### 3.5 aclblasS8gemm
+
+#### 功能描述
+INT8 量化矩阵-矩阵乘法：`C(INT32) = alpha(INT32) * op(A(INT8)) @ op(B(INT8)) + beta(INT32) * C(INT32)`
+
+#### 参数详解
+
+| 参数 | 类型 | 含义 | 约束 |
+|------|------|------|------|
+| transA | aclTransType | A 的转置类型 | 仅支持 N, T, NZ |
+| transB | aclTransType | B 的转置类型 | 仅支持 N, T, NZ |
+| transC | aclTransType | C 的转置类型 | 仅支持 N, NZ |
+| m | int | A 的行数 / C 的行数 | > 0 |
+| n | int | B 的列数 / C 的列数 | > 0 |
+| k | int | A 的列数 / B 的行数 | > 0 |
+| alpha | const int32_t* | 标量，**设备指针** | 不可 NULL |
+| matrixA | const int8_t* | 矩阵 A，设备指针 | 不可 NULL |
+| lda | int | A 的 leading dimension | **仅支持 -1** |
+| matrixB | const int8_t* | 矩阵 B，设备指针 | 不可 NULL |
+| ldb | int | B 的 leading dimension | **仅支持 -1** |
+| beta | const int32_t* | 标量，**设备指针** | 不可 NULL |
+| matrixC | int32_t* | 矩阵 C，**输入+输出** | 不可 NULL |
+| ldc | int | C 的 leading dimension | **仅支持 -1** |
+| type | aclComputeType | 计算精度 | **仅支持 HIGH_PRECISION** |
+| stream | aclrtStream | 执行流 | - |
+
+#### 内部实现
+调用 `aclblasGemmEx`，dataTypeA=ACL_INT8, dataTypeB=ACL_INT8, dataTypeC=ACL_INT32。
+
+#### 示例对比
+
+场景：INT8 矩阵乘，C = 1 * A @ B + 0 * C，A(64x256, INT8) @ B(256x128, INT8) -> C(64x128, INT32)
+
+```cpp
+// ===== 旧方式：aclblasS8gemm =====
+int32_t h_alpha = 1, h_beta = 0;
+void *d_alpha = nullptr, *d_beta = nullptr;
+aclrtMalloc(&d_alpha, sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_beta,  sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(d_alpha, sizeof(int32_t), &h_alpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(d_beta,  sizeof(int32_t), &h_beta,  ACL_MEMCPY_HOST_TO_DEVICE);
+
+void *d_A = nullptr, *d_B = nullptr, *d_C = nullptr;
+aclrtMalloc(&d_A, 64*256*sizeof(int8_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_B, 256*128*sizeof(int8_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_C, 64*128*sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+// 填充 A、B 数据...
+
+aclblasS8gemm(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+              64, 128, 256,
+              (int32_t*)d_alpha, (int8_t*)d_A, -1,
+              (int8_t*)d_B, -1,
+              (int32_t*)d_beta, (int32_t*)d_C, -1,
+              ACL_COMPUTE_HIGH_PRECISION, stream);
+
+aclrtFree(d_alpha); aclrtFree(d_beta);
+// d_C 即为 INT32 结果
+```
+
+```cpp
+// ===== 新方式：无直接对应的 aclnn 接口 =====
+// aclnnGemm 不支持 INT8/INT32 数据类型
+// aclnnMatmul 不支持 INT8/INT32 数据类型
+// aclnnMatmulWeightNz 不支持 INT8/INT32 数据类型
+//
+// 建议处理方式：
+//   方案 A（保留 fallback）：继续使用 aclblasS8gemm 内部 aclopExecuteV2 路径
+//   方案 B（直接删除）：当前仅 UT 使用，无业务调用，确认无需求后删除
+//   方案 C（Cast 后计算）：INT8 -> FP16 -> aclnnGemm -> INT32（不推荐，失去量化优势）
+```
+
+#### aclnn 替代可行性
+
+| aclnn 接口 | 是否支持 INT8 | 说明 |
+|---|---|---|
+| `aclnnGemm` | **不支持** | 仅支持 FLOAT, FLOAT16, BF16 |
+| `aclnnMatmul` | **不支持** | 仅支持 FLOAT16, BF16 |
+| `aclnnMatmulWeightNz` | **不支持** | 仅支持 FLOAT16, BF16 |
+
+#### 功能影响
+- **不可替换**：aclnn 当前无 INT8xINT8->INT32 路径
+- 需等待 CANN 后续提供 INT8 GEMM 的 aclnn 接口，或保留 aclopExecuteV2 fallback
+
+#### 性能影响
+- 方案 A（保留 fallback）：无变化
+- 方案 B（删除）：N/A
+- 方案 C（Cast 后计算）：显著降级，INT8->FP16 增加开销且失去量化推理算力优势
+
+---
+
+### 3.6 aclblasCreateHandleForS8gemm
+
+#### 功能描述
+INT8 GEMM 的预编译句柄。
+
+#### 参数详解
+
+| 参数 | 类型 | 含义 | 约束 |
+|------|------|------|------|
+| transA | aclTransType | A 的转置类型 | 仅支持 N, T, NZ |
+| transB | aclTransType | B 的转置类型 | 仅支持 N, T, NZ |
+| transC | aclTransType | C 的转置类型 | 仅支持 N, NZ |
+| m | int | A 的行数 / C 的行数 | > 0 |
+| n | int | B 的列数 / C 的列数 | > 0 |
+| k | int | A 的列数 / B 的行数 | > 0 |
+| type | aclComputeType | 计算精度 | **仅支持 HIGH_PRECISION** |
+| handle | aclopHandle** | 输出：预编译句柄 | 不可 NULL |
+
+#### 内部实现
+调用 `aclblasCreateHandleForGemmEx`，dataTypeA=INT8, dataTypeB=INT8, dataTypeC=INT32。
+
+#### 示例对比
+
+```cpp
+// ===== 旧方式：aclblasCreateHandleForS8gemm =====
+aclopHandle* handle = nullptr;
+aclblasCreateHandleForS8gemm(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+                              64, 128, 256,
+                              ACL_COMPUTE_HIGH_PRECISION, &handle);
+// ... 后续使用 handle 执行 ...
+aclopDestroyHandle(handle);
+```
+
+```cpp
+// ===== 新方式：无直接对应 =====
+// 同 3.5，无 aclnn 替代方案
+```
+
+#### 功能影响 & 性能影响
+- 不可替换，取决于 S8gemm 执行路径选择
+
+---
+
+### 3.7 aclblasGemvEx
+
+#### 功能描述
+通用矩阵-向量乘法：`y = alpha * op(A) @ x + beta * y`
+
+#### 参数详解
+
+| 参数 | 类型 | 含义 | 约束 |
+|------|------|------|------|
+| transA | aclTransType | A 的转置类型 | 仅支持 N, T, NZ |
+| m | int | A 的行数 | > 0 |
+| n | int | A 的列数 | > 0 |
+| alpha | const void* | 标量，**设备指针** | 不可 NULL |
+| a | const void* | 矩阵 A，设备指针 | 不可 NULL |
+| lda | int | A 的 leading dimension | **仅支持 -1** |
+| dataTypeA | aclDataType | A 的数据类型 | 任意 |
+| x | const void* | 向量 x，设备指针 | 不可 NULL |
+| incx | int | x 的 stride（作为 ldb 传入 GemmEx） | **仅支持 -1**（连续） |
+| dataTypeX | aclDataType | x 的数据类型 | 任意 |
+| beta | const void* | 标量，**设备指针** | 不可 NULL |
+| y | void* | 向量 y，**输入+输出** | 不可 NULL |
+| incy | int | y 的 stride（作为 ldc 传入 GemmEx） | **仅支持 -1**（连续） |
+| dataTypeY | aclDataType | y 的数据类型 | 任意 |
+| type | aclComputeType | 计算精度 | **仅支持 HIGH_PRECISION** |
+| stream | aclrtStream | 执行流 | - |
+
+#### 内部实现
+退化为 `aclblasGemmEx(transA, ACL_TRANS_N, ACL_TRANS_N, m, 1, n, alpha, a, lda, dataTypeA, x, incx, dataTypeX, beta, y, incy, dataTypeY, type, stream)`，将向量 x 视为 nx1 矩阵，y 视为 mx1 矩阵。
+
+#### 示例对比
+
+场景：FP16 矩阵向量乘，y = 1.0 * A @ x + 0.0 * y，A(64x256) @ x(256) -> y(64)
+
+```cpp
+// ===== 旧方式：aclblasGemvEx =====
+aclFloat16 h_alpha = 1.0f, h_beta = 0.0f;
+void *d_alpha = nullptr, *d_beta = nullptr;
+aclrtMalloc(&d_alpha, sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_beta,  sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(d_alpha, sizeof(aclFloat16), &h_alpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(d_beta,  sizeof(aclFloat16), &h_beta,  ACL_MEMCPY_HOST_TO_DEVICE);
+
+void *d_A = nullptr, *d_x = nullptr, *d_y = nullptr;
+aclrtMalloc(&d_A, 64*256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_x, 256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_y, 64*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+// 填充 A、x 数据...
+
+aclblasGemvEx(ACL_TRANS_N, 64, 256,
+              d_alpha, d_A, -1, ACL_FLOAT16,
+              d_x, -1, ACL_FLOAT16,
+              d_beta, d_y, -1, ACL_FLOAT16,
+              ACL_COMPUTE_HIGH_PRECISION, stream);
+
+aclrtFree(d_alpha); aclrtFree(d_beta);
+// d_y 即为结果
+```
+
+```cpp
+// ===== 新方式 1：aclnnGemm (n=1 退化，推荐) =====
+void *d_A = nullptr, *d_x = nullptr, *d_y = nullptr, *d_out = nullptr;
+aclrtMalloc(&d_A, 64*256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_x, 256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_y, 64*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_out, 64*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+// 填充 A、x 数据...
+
+// 将 GEMV 退化为 GEMM：x 为 nx1 矩阵，y 为 mx1 矩阵
+const int64_t dimsA[] = {64, 256};
+const int64_t dimsX[] = {256, 1};    // 向量视为列矩阵
+const int64_t dimsY[] = {64, 1};     // bias
+const int64_t dimsOut[] = {64, 1};   // 输出
+
+aclTensor* tensorA   = aclCreateTensor(dimsA, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorX   = aclCreateTensor(dimsX, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorY   = aclCreateTensor(dimsY, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorOut = aclCreateTensor(dimsOut, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor* executor = nullptr;
+aclnnGemmGetWorkspaceSize(tensorA, tensorX, tensorY,
+                           1.0f, 0.0f, 0, 0, tensorOut, 0,
+                           &workspaceSize, &executor);
+
+void* workspace = nullptr;
+if (workspaceSize > 0) {
+    aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+aclnnGemm(workspace, workspaceSize, executor, stream);
+
+aclrtFree(workspace);
+aclDestroyTensor(tensorA); aclDestroyTensor(tensorX);
+aclDestroyTensor(tensorY); aclDestroyTensor(tensorOut);
+// d_out 即为结果
+```
+
+```cpp
+// ===== 新方式 2：aclnnAddmv（当 transA=ACL_TRANS_N 时可用） =====
+void *d_A = nullptr, *d_x = nullptr, *d_y = nullptr, *d_out = nullptr;
+aclrtMalloc(&d_A, 64*256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_x, 256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_y, 64*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_out, 64*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+// 填充 A、x 数据...
+
+// aclnnAddmv: out = beta*self + alpha*(mat @ vec)
+const int64_t dimsA[] = {64, 256};
+const int64_t dimsX[] = {256};  // 一维向量
+const int64_t dimsY[] = {64};   // bias（self）
+const int64_t dimsOut[] = {64}; // 输出
+
+aclTensor* tensorSelf = aclCreateTensor(dimsY, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorMat  = aclCreateTensor(dimsA, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorVec  = aclCreateTensor(dimsX, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorOut  = aclCreateTensor(dimsOut, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+
+// 构建 aclScalar
+float alphaFloat = 1.0f, betaFloat = 0.0f;
+aclScalar* alphaScalar = aclCreateScalar(&alphaFloat, ACL_FLOAT);
+aclScalar* betaScalar  = aclCreateScalar(&betaFloat, ACL_FLOAT);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor* executor = nullptr;
+aclnnAddmvGetWorkspaceSize(tensorSelf, tensorMat, tensorVec,
+                            alphaScalar, betaScalar, tensorOut, 0,
+                            &workspaceSize, &executor);
+
+void* workspace = nullptr;
+if (workspaceSize > 0) {
+    aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+aclnnAddmv(workspace, workspaceSize, executor, stream);
+
+aclrtFree(workspace);
+aclDestroyTensor(tensorSelf); aclDestroyTensor(tensorMat);
+aclDestroyTensor(tensorVec); aclDestroyTensor(tensorOut);
+aclDestroyScalar(alphaScalar); aclDestroyScalar(betaScalar);
+// d_out 即为结果
+```
+
+#### 参数对应关系（aclnnGemm n=1 退化）
+
+| aclblasGemvEx | aclnnGemm | 差异说明 |
+|---|---|---|
+| transA | transA (int64_t) | 同上 |
+| m | tensorA shape[0] | - |
+| n | tensorA shape[1] | - |
+| alpha (void*) | alpha (float) | 设备指针 -> host 值 |
+| a | aclTensor A | m x n 矩阵 |
+| x | aclTensor B | n x 1 向量（视为矩阵） |
+| beta (void*) | beta (float) | 设备指针 -> host 值 |
+| y | aclTensor C + out | m x 1 向量 |
+| incx/incy=-1 | **不涉及** | aclTensor 管理 |
+
+#### aclnn 替代方案对比
+
+| 方案 | 接口 | transA 支持 | alpha/beta | 推荐场景 |
+|------|------|------------|------------|---------|
+| 方案 A | `aclnnGemm`(n=1) | 支持 | float 值 | **推荐**：与 aclblas 逻辑一致，风险最低 |
+| 方案 B | `aclnnAddmv` | **不支持** | aclScalar | 语义完全匹配，但 mat 不能转置 |
+| 方案 C | `aclnnMv` + 组合 | 不支持 | 无 alpha/beta | 需额外 Mul + Add 操作，不推荐 |
+
+#### 功能影响
+- FP16/FLOAT/BF16 + transA=N/T：aclnnGemm n=1 退化可完全替代
+- transA=ACL_TRANS_NZ：aclnnGemm 不支持 NZ
+- aclnnAddmv 不支持 transA=T，转置场景无法使用
+
+#### 性能影响
+- aclnnGemm n=1：底层 matmul 退化，与 aclblas 相同路径，性能相当
+- aclnnAddmv：专用矩阵向量乘接口，理论上比 GEMM 退化更高效（当 transA=N 时）
+
+---
+
+### 3.8 aclblasCreateHandleForGemvEx
+
+#### 功能描述
+GEMV 的预编译句柄。
+
+#### 参数详解
+
+| 参数 | 类型 | 含义 | 约束 |
+|------|------|------|------|
+| transA | aclTransType | A 的转置类型 | 仅支持 N, T, NZ |
+| m | int | A 的行数 | > 0 |
+| n | int | A 的列数 | > 0 |
+| dataTypeA | aclDataType | A 的数据类型 | 任意 |
+| dataTypeX | aclDataType | x 的数据类型 | 任意 |
+| dataTypeY | aclDataType | y 的数据类型 | 任意 |
+| type | aclComputeType | 计算精度 | **仅支持 HIGH_PRECISION** |
+| handle | aclopHandle** | 输出：预编译句柄 | 不可 NULL |
+
+#### 内部实现
+调用 `aclblasCreateHandleForGemmEx(transA, ACL_TRANS_N, ACL_TRANS_N, m, 1, n, dataTypeA, dataTypeX, dataTypeY, type, handle)`
+
+#### 示例对比
+
+```cpp
+// ===== 旧方式：aclblasCreateHandleForGemvEx =====
+aclopHandle* handle = nullptr;
+aclblasCreateHandleForGemvEx(ACL_TRANS_N, 64, 256,
+                              ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16,
+                              ACL_COMPUTE_HIGH_PRECISION, &handle);
+// ... 后续使用 handle 执行 ...
+aclopDestroyHandle(handle);
+```
+
+```cpp
+// ===== 新方式：aclnnGemmGetWorkspaceSize (n=1) =====
+const int64_t dimsA[] = {64, 256}, dimsX[] = {256, 1};
+const int64_t dimsY[] = {64, 1}, dimsOut[] = {64, 1};
+
+aclTensor* tensorA   = aclCreateTensor(dimsA, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorX   = aclCreateTensor(dimsX, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorY   = aclCreateTensor(dimsY, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorOut = aclCreateTensor(dimsOut, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor* executor = nullptr;
+aclnnGemmGetWorkspaceSize(tensorA, tensorX, tensorY,
+                           1.0f, 0.0f, 0, 0, tensorOut, 0,
+                           &workspaceSize, &executor);
+// executor 即为可复用"句柄"
+```
+
+#### 关键差异
+- 同接口 3.2，区别在于 GEMV 退化为 GEMM (n=1)
+
+---
+
+### 3.9 aclblasHgemv
+
+#### 功能描述
+FP16 版本的矩阵-向量乘法：`y = alpha * op(A) @ x + beta * y`
+
+#### 参数详解
+
+| 参数 | 类型 | 含义 | 约束 |
+|------|------|------|------|
+| transA | aclTransType | A 的转置类型 | 仅支持 N, T, NZ |
+| m | int | A 的行数 | > 0 |
+| n | int | A 的列数 | > 0 |
+| alpha | const aclFloat16* | 标量，**设备指针** | 不可 NULL |
+| a | const aclFloat16* | 矩阵 A，设备指针 | 不可 NULL |
+| lda | int | A 的 leading dimension | **仅支持 -1** |
+| x | const aclFloat16* | 向量 x，设备指针 | 不可 NULL |
+| incx | int | x 的 stride | **仅支持 -1** |
+| beta | const aclFloat16* | 标量，**设备指针** | 不可 NULL |
+| y | aclFloat16* | 向量 y，**输入+输出** | 不可 NULL |
+| incy | int | y 的 stride | **仅支持 -1** |
+| type | aclComputeType | 计算精度 | **仅支持 HIGH_PRECISION** |
+| stream | aclrtStream | 执行流 | - |
+
+#### 内部实现
+调用 `aclblasGemvEx(transA, m, n, alpha, a, lda, ACL_FLOAT16, x, incx, ACL_FLOAT16, beta, y, incy, ACL_FLOAT16, type, stream)`
+
+#### 示例对比
+
+场景：FP16 矩阵向量乘，y = 1.0 * A @ x + 0.0 * y，A(64x256) @ x(256) -> y(64)
+
+```cpp
+// ===== 旧方式：aclblasHgemv =====
+aclFloat16 h_alpha = 1.0f, h_beta = 0.0f;
+void *d_alpha = nullptr, *d_beta = nullptr;
+aclrtMalloc(&d_alpha, sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_beta,  sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(d_alpha, sizeof(aclFloat16), &h_alpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(d_beta,  sizeof(aclFloat16), &h_beta,  ACL_MEMCPY_HOST_TO_DEVICE);
+
+void *d_A = nullptr, *d_x = nullptr, *d_y = nullptr;
+aclrtMalloc(&d_A, 64*256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_x, 256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_y, 64*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+// 填充 A、x 数据...
+
+aclblasHgemv(ACL_TRANS_N, 64, 256,
+             (aclFloat16*)d_alpha, (aclFloat16*)d_A, -1,
+             (aclFloat16*)d_x, -1,
+             (aclFloat16*)d_beta, (aclFloat16*)d_y, -1,
+             ACL_COMPUTE_HIGH_PRECISION, stream);
+
+aclrtFree(d_alpha); aclrtFree(d_beta);
+// d_y 即为结果
+```
+
+```cpp
+// ===== 新方式：aclnnGemm (n=1 退化) =====
+void *d_A = nullptr, *d_x = nullptr, *d_y = nullptr, *d_out = nullptr;
+aclrtMalloc(&d_A, 64*256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_x, 256*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_y, 64*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_out, 64*sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+// 填充 A、x 数据...
+
+const int64_t dimsA[] = {64, 256}, dimsX[] = {256, 1};
+const int64_t dimsY[] = {64, 1}, dimsOut[] = {64, 1};
+
+aclTensor* tensorA   = aclCreateTensor(dimsA, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorX   = aclCreateTensor(dimsX, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorY   = aclCreateTensor(dimsY, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorOut = aclCreateTensor(dimsOut, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor* executor = nullptr;
+aclnnGemmGetWorkspaceSize(tensorA, tensorX, tensorY,
+                           1.0f, 0.0f, 0, 0, tensorOut, 0,
+                           &workspaceSize, &executor);
+
+void* workspace = nullptr;
+if (workspaceSize > 0) {
+    aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+aclnnGemm(workspace, workspaceSize, executor, stream);
+
+aclrtFree(workspace);
+aclDestroyTensor(tensorA); aclDestroyTensor(tensorX);
+aclDestroyTensor(tensorY); aclDestroyTensor(tensorOut);
+// d_out 即为结果
+```
+
+#### 功能影响
+- FP16 + ND 格式：aclnnGemm n=1 退化可完全替代
+- transA=T：aclnnGemm 支持转置，可替代
+- NZ 格式：aclnnGemm 不支持
+
+#### 性能影响
+- 与 aclblasGemmEx 相同，FP16 路径完全可替换，性能相当
+
+---
+
+### 3.10 aclblasCreateHandleForHgemv
+
+#### 功能描述
+FP16 GEMV 的预编译句柄。
+
+#### 参数详解
+
+| 参数 | 类型 | 含义 | 约束 |
+|------|------|------|------|
+| transA | aclTransType | A 的转置类型 | 仅支持 N, T, NZ |
+| m | int | A 的行数 | > 0 |
+| n | int | A 的列数 | > 0 |
+| type | aclComputeType | 计算精度 | **仅支持 HIGH_PRECISION** |
+| handle | aclopHandle** | 输出：预编译句柄 | 不可 NULL |
+
+#### 内部实现
+调用 `aclblasCreateHandleForGemvEx(transA, m, n, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, type, handle)`
+
+#### 示例对比
+
+```cpp
+// ===== 旧方式：aclblasCreateHandleForHgemv =====
+aclopHandle* handle = nullptr;
+aclblasCreateHandleForHgemv(ACL_TRANS_N, 64, 256,
+                             ACL_COMPUTE_HIGH_PRECISION, &handle);
+// ... 后续使用 handle 执行 ...
+aclopDestroyHandle(handle);
+```
+
+```cpp
+// ===== 新方式：aclnnGemmGetWorkspaceSize (n=1) =====
+const int64_t dimsA[] = {64, 256}, dimsX[] = {256, 1};
+const int64_t dimsY[] = {64, 1}, dimsOut[] = {64, 1};
+
+aclTensor* tensorA   = aclCreateTensor(dimsA, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorX   = aclCreateTensor(dimsX, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorY   = aclCreateTensor(dimsY, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+aclTensor* tensorOut = aclCreateTensor(dimsOut, ACL_FLOAT16, ACL_FORMAT_ND, nullptr, 0, ACL_FLOAT16, nullptr);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor* executor = nullptr;
+aclnnGemmGetWorkspaceSize(tensorA, tensorX, tensorY,
+                           1.0f, 0.0f, 0, 0, tensorOut, 0,
+                           &workspaceSize, &executor);
+// executor 即为可复用"句柄"
+```
+
+---
+
+### 3.11 aclblasS8gemv
+
+#### 功能描述
+INT8 版本的矩阵-向量乘法：`y(INT32) = alpha(INT32) * op(A(INT8)) @ x(INT8) + beta(INT32) * y(INT32)`
+
+#### 参数详解
+
+| 参数 | 类型 | 含义 | 约束 |
+|------|------|------|------|
+| transA | aclTransType | A 的转置类型 | 仅支持 N, T, NZ |
+| m | int | A 的行数 | > 0 |
+| n | int | A 的列数 | > 0 |
+| alpha | const int32_t* | 标量，**设备指针** | 不可 NULL |
+| a | const int8_t* | 矩阵 A，设备指针 | 不可 NULL |
+| lda | int | A 的 leading dimension | **仅支持 -1** |
+| x | const int8_t* | 向量 x，设备指针 | 不可 NULL |
+| incx | int | x 的 stride | **仅支持 -1** |
+| beta | const int32_t* | 标量，**设备指针** | 不可 NULL |
+| y | int32_t* | 向量 y，**输入+输出** | 不可 NULL |
+| incy | int | y 的 stride | **仅支持 -1** |
+| type | aclComputeType | 计算精度 | **仅支持 HIGH_PRECISION** |
+| stream | aclrtStream | 执行流 | - |
+
+#### 内部实现
+调用 `aclblasGemvEx(transA, m, n, alpha, a, lda, ACL_INT8, x, incx, ACL_INT8, beta, y, incy, ACL_INT32, type, stream)`
+
+#### 示例对比
+
+场景：INT8 矩阵向量乘，y = 1 * A @ x + 0 * y，A(64x256, INT8) @ x(256, INT8) -> y(64, INT32)
+
+```cpp
+// ===== 旧方式：aclblasS8gemv =====
+int32_t h_alpha = 1, h_beta = 0;
+void *d_alpha = nullptr, *d_beta = nullptr;
+aclrtMalloc(&d_alpha, sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_beta,  sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(d_alpha, sizeof(int32_t), &h_alpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(d_beta,  sizeof(int32_t), &h_beta,  ACL_MEMCPY_HOST_TO_DEVICE);
+
+void *d_A = nullptr, *d_x = nullptr, *d_y = nullptr;
+aclrtMalloc(&d_A, 64*256*sizeof(int8_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_x, 256*sizeof(int8_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&d_y, 64*sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+// 填充 A、x 数据...
+
+aclblasS8gemv(ACL_TRANS_N, 64, 256,
+              (int32_t*)d_alpha, (int8_t*)d_A, -1,
+              (int8_t*)d_x, -1,
+              (int32_t*)d_beta, (int32_t*)d_y, -1,
+              ACL_COMPUTE_HIGH_PRECISION, stream);
+
+aclrtFree(d_alpha); aclrtFree(d_beta);
+// d_y 即为 INT32 结果
+```
+
+```cpp
+// ===== 新方式：无直接对应的 aclnn 接口 =====
+// 同 aclblasS8gemm，aclnn 无 INT8 路径
+// 建议处理方式：保留 fallback 或直接删除
+```
+
+#### 功能影响
+- **不可替换**：aclnn 当前无 INT8 GEMV 路径
+
+#### 性能影响
+- 取决于执行路径选择（保留 fallback 无变化，删除 N/A）
+
+---
+
+### 3.12 aclblasCreateHandleForS8gemv
+
+#### 功能描述
+INT8 GEMV 的预编译句柄。
+
+#### 参数详解
+
+| 参数 | 类型 | 含义 | 约束 |
+|------|------|------|------|
+| transA | aclTransType | A 的转置类型 | 仅支持 N, T, NZ |
+| m | int | A 的行数 | > 0 |
+| n | int | A 的列数 | > 0 |
+| type | aclComputeType | 计算精度 | **仅支持 HIGH_PRECISION** |
+| handle | aclopHandle** | 输出：预编译句柄 | 不可 NULL |
+
+#### 内部实现
+调用 `aclblasCreateHandleForGemvEx(transA, m, n, ACL_INT8, ACL_INT8, ACL_INT32, type, handle)`
+
+#### 示例对比
+
+```cpp
+// ===== 旧方式：aclblasCreateHandleForS8gemv =====
+aclopHandle* handle = nullptr;
+aclblasCreateHandleForS8gemv(ACL_TRANS_N, 64, 256,
+                              ACL_COMPUTE_HIGH_PRECISION, &handle);
+// ... 后续使用 handle 执行 ...
+aclopDestroyHandle(handle);
+```
+
+```cpp
+// ===== 新方式：无直接对应 =====
+// 同 aclblasS8gemv，无 aclnn 替代方案
+```
+
+---
+
+## 4. 汇总替换方案表
+
+| # | aclblas 接口 | 推荐 aclnn 替代 | 可行性 | 关键限制 |
+|---|---|---|---|---|
+| 1 | `aclblasGemmEx` (FP16/FLOAT/BF16) | `aclnnGemm` | **可替换** | NZ 格式需改为 Tensor format 显式声明，见 3.1 NZ 深度对比 |
+| 2 | `aclblasCreateHandleForGemmEx` | `aclnnGemmGetWorkspaceSize` | **可替换** | 同上 |
+| 3 | `aclblasHgemm` | `aclnnGemm` | **可替换** | 同上 |
+| 4 | `aclblasCreateHandleForHgemm` | `aclnnGemmGetWorkspaceSize` | **可替换** | 同上 |
+| 5 | `aclblasS8gemm` | **无** | **不可替换** | aclnn 无 INT8->INT32 GEMM |
+| 6 | `aclblasCreateHandleForS8gemm` | **无** | **不可替换** | 同上 |
+| 7 | `aclblasGemvEx` (FP16/FLOAT/BF16) | `aclnnGemm`(n=1) 或 `aclnnAddmv` | **可替换** | aclnnAddmv 不支持 transA；NZ 格式见 3.1 NZ 深度对比 |
+| 8 | `aclblasCreateHandleForGemvEx` | `aclnnGemmGetWorkspaceSize`(n=1) | **可替换** | 同上 |
+| 9 | `aclblasHgemv` | `aclnnGemm`(n=1) 或 `aclnnAddmv` | **可替换** | 同上 |
+| 10 | `aclblasCreateHandleForHgemv` | `aclnnGemmGetWorkspaceSize`(n=1) | **可替换** | 同上 |
+| 11 | `aclblasS8gemv` | **无** | **不可替换** | aclnn 无 INT8 路径 |
+| 12 | `aclblasCreateHandleForS8gemv` | **无** | **不可替换** | 同上 |
+
+**可替换：8/12 个接口**（全部为 FP16/FLOAT/BF16 路径）
+**不可直接替换：4/12 个接口**（全部为 INT8 路径）
+
+---
+
+## 5. INT8 路径处理建议
+
+由于 aclnn 当前不支持 INT8 GEMM/GEMV，有两种处理方式：
+
+- **方案 A（推荐）**：直接删除 INT8 接口。当前仅 UT 使用，无业务代码调用，删除风险低。后续如需 INT8 GEMM，使用 CANN 官方提供的 aclnn INT8 接口。
+- **方案 B**：保留 INT8 接口作为 deprecated fallback，内部继续走 aclopExecuteV2，标注 `[[deprecated]]`。
