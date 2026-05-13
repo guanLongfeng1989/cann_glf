@@ -122,6 +122,18 @@ constexpr float32_t MIN_CHN_MAX = 255.0F;
 constexpr float32_t VR_CHN_MIN = -65504.0F;
 constexpr float32_t VR_CHN_MAX = 65504.0F;
 
+/**
+ * @brief Get dims from model description
+ * @param modelDesc Model description
+ * @param tensorType Tensor type (input/output)
+ * @param dimsType Dims type (v1/v2)
+ * @param idx Index
+ * @param dims Output dims
+ * @return ACL_SUCCESS on success, error code otherwise
+ */
+aclError GetDimsFromModelDesc(const aclmdlDesc *const modelDesc, const TensorType tensorType,
+                              const DimsType dimsType, const size_t idx, aclmdlIODims *const dims);
+
 inline bool IsRoundOne(const uint64_t man, const uint16_t truncLen) {
     const uint16_t shiftOut = truncLen - 2U;
     uint64_t mask = 0x4U;

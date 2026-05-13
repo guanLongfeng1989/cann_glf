@@ -109,7 +109,7 @@ ge::Status CreateSoMemFd(const std::string &file_name, const void *data, const s
   const auto short_name = ExtractParentDirAndFileName(file_name).second;
   fd = static_cast<int32_t>(syscall(__NR_memfd_create, short_name.c_str(), 0));
   GE_ASSERT_TRUE(fd >= 0, "[OM2][Create][MemFd] Failed, file=%s", file_name.c_str());
-  GE_DISMISSABLE_GUARD(memfd_cleanup, [&]() { CloseMemFd(fd); });
+  GE_DISMISSABLE_GUARD(memfd_cleanup, [&fd]() { CloseMemFd(fd); });
 
   const auto write_count = mmWrite(fd, const_cast<void *>(data), size);
   GE_ASSERT_TRUE(write_count == static_cast<mmSsize_t>(size),
