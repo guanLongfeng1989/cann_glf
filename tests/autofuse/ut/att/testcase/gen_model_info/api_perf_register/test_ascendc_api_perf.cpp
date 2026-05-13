@@ -7563,7 +7563,7 @@ TEST_F(UTestAscendcApiPerf, TestDefaultApi) {
 TEST_F(UTestAscendcApiPerf, TestReduceAnyPerf) {
   std::vector<att::TensorShapeInfo> input_shapes;
   std::vector<att::TensorShapeInfo> output_shapes;
-  
+
 
   att::TensorShapeInfo input;
   input.data_type = "float16";
@@ -7573,6 +7573,7 @@ TEST_F(UTestAscendcApiPerf, TestReduceAnyPerf) {
   att::TensorShapeInfo output;
   output.data_type = "float16";
   output.dims = {CreateExpr(100), CreateExpr(1)};
+  output.strides = {CreateExpr(1), ge::sym::kSymbolZero};
   output_shapes.push_back(output);
 
   PerfOutputInfo perf_res;
@@ -7590,7 +7591,7 @@ TEST_F(UTestAscendcApiPerf, TestReduceAnyPerf) {
 TEST_F(UTestAscendcApiPerf, TestReduceMaxPerf) {
   std::vector<att::TensorShapeInfo> input_shapes;
   std::vector<att::TensorShapeInfo> output_shapes;
-  
+
 
   att::TensorShapeInfo input;
   input.data_type = "float16";
@@ -7600,6 +7601,7 @@ TEST_F(UTestAscendcApiPerf, TestReduceMaxPerf) {
   att::TensorShapeInfo output;
   output.data_type = "float16";
   output.dims = {CreateExpr(100), CreateExpr(1)};
+  output.strides = {CreateExpr(1), ge::sym::kSymbolZero};
   output_shapes.push_back(output);
 
   PerfOutputInfo perf_res;
@@ -7617,7 +7619,7 @@ TEST_F(UTestAscendcApiPerf, TestReduceMaxPerf) {
 TEST_F(UTestAscendcApiPerf, TestReduceAllPerf) {
   std::vector<att::TensorShapeInfo> input_shapes;
   std::vector<att::TensorShapeInfo> output_shapes;
-  
+
 
   att::TensorShapeInfo input;
   input.data_type = "float16";
@@ -7627,6 +7629,7 @@ TEST_F(UTestAscendcApiPerf, TestReduceAllPerf) {
   att::TensorShapeInfo output;
   output.data_type = "float16";
   output.dims = {CreateExpr(100), CreateExpr(1)};
+  output.strides = {CreateExpr(1), ge::sym::kSymbolZero};
   output_shapes.push_back(output);
 
   PerfOutputInfo perf_res;
@@ -7644,7 +7647,7 @@ TEST_F(UTestAscendcApiPerf, TestReduceAllPerf) {
 TEST_F(UTestAscendcApiPerf, TestReduceMinPerf) {
   std::vector<att::TensorShapeInfo> input_shapes;
   std::vector<att::TensorShapeInfo> output_shapes;
-  
+
 
   att::TensorShapeInfo input;
   input.data_type = "float16";
@@ -7654,6 +7657,7 @@ TEST_F(UTestAscendcApiPerf, TestReduceMinPerf) {
   att::TensorShapeInfo output;
   output.data_type = "float16";
   output.dims = {CreateExpr(100), CreateExpr(1)};
+  output.strides = {CreateExpr(1), ge::sym::kSymbolZero};
   output_shapes.push_back(output);
 
   PerfOutputInfo perf_res;
