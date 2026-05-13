@@ -96,6 +96,16 @@ class ShapeInferOp : virtual public BaseCustomOp {
    * @return 状态码
    */
   virtual graphStatus InferDataType(gert::InferDataTypeContext *ctx) = 0;
+  /**
+   * 标记输出 shape 是否依赖计算结果。
+   * 返回 true 时，GE 会将对应输出按第三类算子处理。
+   * @param index 输出索引
+   * @return true 表示该输出 shape 依赖计算结果
+   */
+  virtual bool IsOutputShapeDependOnCompute(size_t index) const {
+    (void)index;
+    return false;
+  }
 };
 
 using BaseOpCreator = std::function<std::unique_ptr<BaseCustomOp>()>;
