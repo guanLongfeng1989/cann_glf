@@ -618,6 +618,10 @@ class Om2ModelExecutor::Impl {
   }
 
   void Cleanup() {
+    if (dump_manager_ != nullptr) {
+      dump_manager_->Clear();
+      dump_manager_.reset();
+    }
     if (run_model_info_.destroy_func != nullptr && run_model_info_.model_handle != nullptr) {
       const auto destroy_ret = run_model_info_.destroy_func(&run_model_info_.model_handle);
       if (destroy_ret != ge::GRAPH_SUCCESS) {
@@ -625,10 +629,6 @@ class Om2ModelExecutor::Impl {
       }
     } else {
       GELOGI("[OM2] Destroy func not found or model not created, so file: %s", run_model_info_.so_file.c_str());
-    }
-    if (dump_manager_ != nullptr) {
-      dump_manager_->Clear();
-      dump_manager_.reset();
     }
     if (run_model_info_.so_handle != nullptr) {
       if (mmDlclose(run_model_info_.so_handle) != 0) {
