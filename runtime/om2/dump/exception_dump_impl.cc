@@ -14,6 +14,7 @@
 #include "common/dump/adump_opinfo_builder.h"
 #include "runtime/kernel.h"
 #include <limits>
+#include <cstdint>
 
 namespace ge {
 namespace dump {
@@ -220,7 +221,8 @@ Status ExceptionDumpImpl::ReportL1ExceptionDumpInfo(const Om2TaskInfo& task_info
   // 2. 构建 AdumpOpInfoBuilder
   const bool is_dynamic = false;  // Om2 是静态图
   AdumpOpInfoBuilder builder(op_name, op_type, is_dynamic);
-  builder.Task(device_id_, task_info.stream_id, task_info.task_id, task_info.context_id)
+  // 对齐 V1 行为：context_id 和 thread_id 传 UINT32_MAX（V1 fallback 逻辑实际未生效）
+  builder.Task(device_id_, task_info.stream_id, task_info.task_id, UINT32_MAX)
     .AdditionInfo(Adx::DUMP_ADDITIONAL_BLOCK_DIM, "1")  // 默认 block_dim=1
     .AdditionInfo(Adx::DUMP_ADDITIONAL_TILING_KEY, "0")  // 默认 tiling_key=0
     .AdditionInfo(Adx::DUMP_ADDITIONAL_TILING_DATA, "")   // 无 tiling_data
@@ -241,14 +243,23 @@ Status ExceptionDumpImpl::ReportL1ExceptionDumpInfo(const Om2TaskInfo& task_info
 
   // 3. 上报给 Adump
   const Adx::OperatorInfoV2& info = builder.Build();
+  // 对齐 V1 行为：日志打印 UINT32_MAX，与传给 Adump 的值保持一致
+  GELOGI("[ReportL1ExceptionDumpInfo] op[%s] dev_id: %u, stream_id: %u, task_id: %u, "
+         "context_id: %u, thread_id: %u, args: %#lx, args_size: %zu, "
+         "input tensor num: %zu, output tensor num: %zu, workspace tensor num: %zu, "
+         "total tensor num: %zu.",
+         op_name, device_id_, task_info.stream_id, task_info.task_id,
+         UINT32_MAX, UINT32_MAX, op_info.args, op_info.args_size,
+         input_tensor_infos.size(), output_tensor_infos.size(), workspace_tensor_infos.size(),
+         info.tensorInfos.size());
+
   const int32_t adx_ret = Adx::AdumpAddExceptionOperatorInfoV2(info);
   if (adx_ret != Adx::ADUMP_SUCCESS) {
-    GELOGE(FAILED, "AdumpAddExceptionOperatorInfoV2 failed, ret=%d, op=%s", adx_ret, op_name);
+    GELOGE(FAILED, "AdumpAddExceptionOperatorInfoV2 failed, ret=%d, op[%s], dev_id: %u, "
+           "stream_id: %u, task_id: %u", adx_ret, op_name, device_id_,
+           task_info.stream_id, task_info.task_id);
     return FAILED;
   }
-
-  GELOGI("[Add][OpExceptionInfo] op[%s] dev_id: %u, stream_id: %u, task_id: %u, tensor num: %zu",
-         op_name, device_id_, task_info.stream_id, task_info.task_id, info.tensorInfos.size());
 
   return SUCCESS;
 }
