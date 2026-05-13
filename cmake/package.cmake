@@ -105,12 +105,6 @@ if("ge-compiler" IN_LIST BUILD_COMPONENT)
         install(TARGETS pyautofuse
                 LIBRARY DESTINATION python/site-packages/autofuse COMPONENT ge-compiler
         )
-        install(TARGETS atc_atc.bin ${INSTALL_OPTIONAL}
-                RUNTIME DESTINATION ge-compiler/lib64/atclib COMPONENT ge-compiler
-        )
-        install(TARGETS fwk_atc.bin ${INSTALL_OPTIONAL}
-                RUNTIME DESTINATION ${ARCH_LINUX_PATH}/bin COMPONENT ge-compiler
-        )
         install(TARGETS fwk_atc.bin ${INSTALL_OPTIONAL}
                 RUNTIME DESTINATION ${ARCH_LINUX_PATH}/bin COMPONENT ge-compiler
         )
