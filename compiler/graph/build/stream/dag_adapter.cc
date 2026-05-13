@@ -200,21 +200,6 @@ ge::graphStatus DAGAdapter::RefreshStreamIdsToGE(
       continue;
     }
 
-    // Adapter 层过滤：跳过 Data/NetOutput 类型节点
-    ge::AscendString node_type;
-    if (gnode->GetType(node_type) != ge::GRAPH_SUCCESS) {
-      GELOGW("GetType failed for node %s, treat as unknown type and skip",
-             dag_node->GetName().c_str());
-      ++skip_count;
-      continue;
-    }
-    std::string type_str(node_type.GetString());
-    if (type_str == "Data" || type_str == "NetOutput") {
-      GELOGD("Skip Data/NetOutput node: %s", dag_node->GetName().c_str());
-      ++filtered_count;
-      continue;
-    }
-
     int64_t stream_id = dag_node->GetStreamId();
     if (stream_id == INVALID_STREAM_ID) {
       GELOGD("Node %s has invalid stream_id, skip", dag_node->GetName().c_str());
