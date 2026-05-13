@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cerrno>
+#include <climits>
 #include <cstdlib>
 #include <set>
 
@@ -79,9 +81,18 @@ REGISTER_CUSTOM_PASS("MiniDAGStreamPass")
 
         if (stream_limit_str != nullptr) {
             // MINIDAG_STREAM_LIMIT=8 表示8个物理流，对应max_stream_id=7（0-based）
-            int stream_limit_val = atoi(stream_limit_str);
+            char *endptr = nullptr;
+            errno = 0;
+            long stream_limit_val = std::strtol(stream_limit_str, &endptr, 10);
+            if (errno != 0 || endptr == stream_limit_str || *endptr != '\0') {
+                GELOGW("Invalid MINIDAG_STREAM_LIMIT value: %s, using default (no limit)", stream_limit_str);
+                stream_limit_val = 0;
+            } else if (stream_limit_val <= 0 || stream_limit_val > INT_MAX) {
+                GELOGW("MINIDAG_STREAM_LIMIT out of range: %ld, using default (no limit)", stream_limit_val);
+                stream_limit_val = 0;
+            }
             effective_max_stream_id = stream_limit_val - 1;
-            GELOGI("Environment variable MINIDAG_STREAM_LIMIT=%d detected, override max_stream_id to %ld",
+            GELOGI("Environment variable MINIDAG_STREAM_LIMIT=%ld detected, override max_stream_id to %ld",
                    stream_limit_val, effective_max_stream_id);
         }
 
@@ -125,6 +136,7 @@ REGISTER_CUSTOM_PASS("MiniDAGStreamPass")
         // 7. 写回GE图
         ret = minidag::DAGAdapter::RefreshStreamIdsToGE(*dag, graph, context);
         if (ret != ge::GRAPH_SUCCESS) {
+            GELOGE(ge::FAILED, "RefreshStreamIdsToGE failed: ret=%d", ret);
             return ge::FAILED;
         }
 
