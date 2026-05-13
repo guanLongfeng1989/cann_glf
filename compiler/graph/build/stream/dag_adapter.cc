@@ -200,7 +200,7 @@ ge::graphStatus DAGAdapter::RefreshStreamIdsToGE(
       continue;
     }
 
-    // Adapter 层过滤：跳过 Data/NetOutput 类型节点
+    // Adapter 层过滤:跳过 Data/NetOutput 类型节点
     ge::AscendString node_type;
     if (gnode->GetType(node_type) != ge::GRAPH_SUCCESS) {
       GELOGW("GetType failed for node %s, treat as unknown type and skip",
