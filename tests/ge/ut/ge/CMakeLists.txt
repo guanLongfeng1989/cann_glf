@@ -482,6 +482,7 @@ set(MULTI_PARTS_TEST_FILES
     "graph/build/dag/dag_log_test.cc"
     "graph/build/dag/dag_adapter_test.cc"
     "graph/build/dag/dag_stream_allocator_pass_ut_test.cc"
+    "graph/build/dag/dag_stream_allocator_test.cc"
     "graph/build/dag/dag_stream_divide_test.cc"
     "graph/build/dag/dag_cv_stream_merger_test.cc"
     "graph/execute/graph_execute_unittest.cc"
