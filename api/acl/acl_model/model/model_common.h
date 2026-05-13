@@ -65,8 +65,8 @@ struct BundleModelInfo {
  * @param dims Output dims
  * @return ACL_SUCCESS on success, error code otherwise
  */
-aclError GetDimsFromModelDesc(const aclmdlDesc *modelDesc, TensorType tensorType,
-                              DimsType dimsType, size_t idx, aclmdlIODims *dims);
+aclError GetDimsFromModelDesc(const aclmdlDesc *const modelDesc, const TensorType tensorType,
+                              const DimsType dimsType, const size_t idx, aclmdlIODims *const dims);
 
 /**
  * @brief Check if user load config options are valid for OM2
