@@ -49,9 +49,30 @@ constexpr const char *kCompileOptionDeviceId = "ge.exec.deviceId";
 constexpr const char *kCompileOptionJitCompile = "ge.jit_compile";
 constexpr size_t kInputIndex = 0U;
 constexpr size_t kOutputIndex = 0U;
+constexpr int64_t kUnknownDim = -1;
+constexpr int64_t kIndexRank = 1;
 // 需与 runtime/v2/engine/custom/kernel/custom_op_kernel.cc 中三类 CustomOp 的 shape buffer 协议保持一致。
 constexpr size_t kShapeBufferSlots = 26U;
-constexpr int64_t kOutputIndexRank = 1;
+
+bool IsUnknownRank(const gert::Shape *shape) {
+  return (shape == nullptr) || (shape->GetDimNum() == 0U);
+}
+
+int64_t GetIndexRank(const gert::Shape *shape) {
+  if (IsUnknownRank(shape)) {
+    return kUnknownDim;
+  }
+  return static_cast<int64_t>(shape->GetDimNum());
+}
+
+void SetWhereOutputShape(gert::Shape *shape, int64_t first_dim) {
+  if (shape == nullptr) {
+    return;
+  }
+  shape->SetDimNum(0U);
+  shape->AppendDim(first_dim);
+  shape->AppendDim(kIndexRank);
+}
 
 std::string LoadTextFromFile(const std::string &file_path) {
   std::ifstream file(file_path, std::ios::in);
@@ -94,7 +115,7 @@ std::string GetKernelSourcePath() {
 }  // namespace
 
 namespace ge {
-class WhereLikeCustom : public EagerExecuteOp, public CompilableOp {
+class WhereLikeCustom : public EagerExecuteOp, public CompilableOp, public ShapeInferOp {
  public:
   graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
     if ((ctx == nullptr) || device_elf_.empty()) {
@@ -188,6 +209,27 @@ class WhereLikeCustom : public EagerExecuteOp, public CompilableOp {
     device_elf_ = std::move(device_elf);
     CHECK_ACL(aclrtcDestroyProg(&prog));
     return GRAPH_SUCCESS;
+  }
+
+  graphStatus InferShape(gert::InferShapeContext *ctx) override {
+    const auto *const input_shape = ctx->GetInputShape(kInputIndex);
+    auto *const output_shape = ctx->GetOutputShape(kOutputIndex);
+    if (output_shape == nullptr) {
+      return GRAPH_FAILED;
+    }
+
+    // The exact number of matched indices depends on runtime data, so dim[0] always stays unknown.
+    SetWhereOutputShape(output_shape, kUnknownDim);
+    output_shape->SetDim(1U, GetIndexRank(input_shape));
+    return GRAPH_SUCCESS;
+  }
+
+  graphStatus InferDataType(gert::InferDataTypeContext *ctx) override {
+    return ctx->SetOutputDataType(kOutputIndex, DT_INT64);
+  }
+
+  bool IsOutputShapeDependOnCompute(size_t index) const override {
+    return index == kOutputIndex;
   }
 
  private:
