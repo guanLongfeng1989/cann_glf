@@ -40,14 +40,15 @@ using Om2TaskInfo = ::Om2TaskInfo;
 // ============================================================
 struct ModelDumpInfo {
   uint32_t model_id;
-  const char *model_name;
-  const char *root_graph_name;
+  const char* model_name;
+  const char* root_graph_name;
   uint32_t device_id;
-  void *rt_model_handle;  // rtModel_t
+  void* rt_model_handle;  // rtModel_t
   uint64_t step_id_addr;
   uint64_t loop_cond_addr;
   uint64_t iterations_per_loop_addr;
 };
+
 
 // ============================================================
 //                   ModelDumpManager 统一门面
