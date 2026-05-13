@@ -135,7 +135,7 @@ static aclError ParseBatchInfo(aclmdlDesc * const modelDesc, const int32_t dynam
     return ACL_SUCCESS;
 }
 
-static aclError GetDynamicTensorInfoHelp(aclmdlDesc * const modelDesc, const int32_t dynamicType,
+static aclError GetDynamicTensorInfoHelp(const aclmdlDesc * const modelDesc, const int32_t dynamicType,
     const std::vector<std::vector<int64_t>> &batchInfo)
 {
     if (batchInfo.empty()) {
