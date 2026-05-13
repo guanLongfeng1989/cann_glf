@@ -38,6 +38,14 @@ bool IsInputDescValid(const ge::GeTensorDesc &input_desc, size_t &invalid_index_
   return true;
 }
 
+void MarkDependShapeRangeIfNeeded(const ge::OpDescPtr &op_desc, const bool need_mark) {
+  if (!need_mark) {
+    return;
+  }
+  (void)ge::AttrUtils::SetInt(op_desc, ge::ATTR_NAME_UNKNOWN_SHAPE_TYPE,
+                              static_cast<int64_t>(ge::DEPEND_SHAPE_RANGE));
+}
+
 void GetStorageShape(const ge::GeTensorDesc &tensor_desc, gert::StorageShape &storage_shape) {
   const auto &storage_dims = tensor_desc.GetShape().GetDims();
   for (const auto &dim : storage_dims) {
@@ -548,9 +556,8 @@ ge::graphStatus InferShapeByRegisteredFuncOrRule(const OpImplKernelRegistry::OpI
   if (functions != nullptr && functions->infer_shape != nullptr) {
     if (functions->IsOutputShapeDependOnCompute()) {
       GELOGD("OpDesc %s(%s) is third class operator", op_desc->GetNamePtr(), op_desc->GetTypePtr());
-      (void) ge::AttrUtils::SetInt(op_desc, ge::ATTR_NAME_UNKNOWN_SHAPE_TYPE,
-                                   static_cast<int64_t>(ge::DEPEND_SHAPE_RANGE));
     }
+    MarkDependShapeRangeIfNeeded(op_desc, functions->IsOutputShapeDependOnCompute());
     GELOGD("Infer shape for %s[%s] by registered func", op_desc->GetNamePtr(), op_desc->GetTypePtr());
     return functions->infer_shape(infer_shape_ctx);
   }
@@ -646,6 +653,18 @@ ge::graphStatus CustomOpInferShapeOnCompile(ge::ShapeInferOp *shape_infer_op, co
   ret = shape_infer_op->InferShape(infer_shape_ctx);
   GE_CHK_STATUS_RET(ret, "[Call][CustomOpInferShape] failed, op_desc[%s], ret[%d]",
                     op_desc->GetName().c_str(), ret);
+  bool need_mark_depend_shape_range = false;
+  for (size_t i = 0UL; i < op_desc->GetOutputsSize(); ++i) {
+    if (shape_infer_op->IsOutputShapeDependOnCompute(i)) {
+      GELOGD("Custom op IsOutputShapeDependOnCompute entered index is %d", i);
+      need_mark_depend_shape_range = true;
+      break;
+    }
+  }
+  if (need_mark_depend_shape_range) {
+    GELOGD("Custom op %s[%s] is third class operator", op_desc->GetNamePtr(), op_desc->GetTypePtr());
+  }
+  MarkDependShapeRangeIfNeeded(op_desc, need_mark_depend_shape_range);
   GE_ASSERT_GRAPH_SUCCESS(UpdateOpDescOutShape(op_desc, infer_shape_ctx),
                           "UpdateOpDescOutShape failed, OutputShape is nullptr. op_desc[%s]",
                           op_desc->GetName().c_str());
