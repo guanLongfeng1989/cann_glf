@@ -22,9 +22,7 @@ ge::graphStatus SinkOpKernelLauncher::Launch(void *func,
                                                const void *args_buffer,
                                                size_t args_size,
                                                void *stream) {
-  if (task_info_ == nullptr) {
-    return ge::PARAM_INVALID;
-  }
+  GE_ASSERT_NOTNULL(task_info_);
   return task_info_->DoLaunchKernel(func, block_dim, args_buffer, args_size, stream);
 }
 
