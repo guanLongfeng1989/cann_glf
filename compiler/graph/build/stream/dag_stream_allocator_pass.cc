@@ -24,7 +24,7 @@
 
 namespace {
 
-// 对齐pr_2126：判断是否是动态while body的NetOutput节点
+// 判断是否是动态while body的NetOutput节点
 // 动态图上的while算子的静态body子图的NetOutput需要在stream id 0上
 bool IsDynamicWhileBodyNetOutput(const ge::GNode& node) {
     ge::AscendString type;
@@ -75,19 +75,9 @@ ge::Status RunMiniDAGStreamPass(const ge::ConstGraphPtr &graph, ge::StreamPassCo
         return ge::FAILED;
     }
 
-    GELOGI("Start MiniDAGStreamPass...");
-    std::string multi_stream_mode;
-    if (ge::GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) != ge::GRAPH_SUCCESS ||
-        multi_stream_mode != "dag_multi_stream") {
-        GELOGI("MiniDAGStreamPass skipped: ge.autoMultistreamParallelMode=%s (require dag_multi_stream)",
-               multi_stream_mode.empty() ? "not set" : multi_stream_mode.c_str());
-        return ge::SUCCESS;  // 跳过，继续后续 pass
-    }
-
     // 2. 环境变量读取（MINIDAG_STREAM_LIMIT）
     const char* stream_limit_str = std::getenv("MINIDAG_STREAM_LIMIT");
     int64_t effective_max_stream_id = -1;  // 默认无上限
-
     if (stream_limit_str != nullptr) {
         // MINIDAG_STREAM_LIMIT=8 表示8个物理流，对应max_stream_id=7（0-based）
         char *endptr = nullptr;
@@ -105,10 +95,10 @@ ge::Status RunMiniDAGStreamPass(const ge::ConstGraphPtr &graph, ge::StreamPassCo
                stream_limit_val, effective_max_stream_id);
     }
 
-    // 3. 获取base_stream_id（对齐pr_2126）
+    // 3. 获取base_stream_id
     const int64_t base_stream_id = context.AllocateNextStreamId();
 
-    // 4. 构建DAG（已改为GetDirectNode）
+    // 4. 构建DAG
     std::shared_ptr<minidag::DAGGraph> dag;
     auto ret = minidag::DAGAdapter::FromGEGraph(graph, dag);
     if (ret != ge::GRAPH_SUCCESS || dag == nullptr) {
@@ -117,9 +107,7 @@ ge::Status RunMiniDAGStreamPass(const ge::ConstGraphPtr &graph, ge::StreamPassCo
     }
 
     // 5. 执行ByPathCover
-    minidag::StreamAllocConfig config{effective_max_stream_id, 0, base_stream_id};  // 注意字段顺序：max, required, base
-
-    // 新增：读取环境变量并设置策略
+    minidag::StreamAllocConfig config{effective_max_stream_id, 0, base_stream_id};
     const char* strategy_str = std::getenv("MINIDAG_MERGE_STRATEGY");
     if (strategy_str != nullptr) {
         std::string strategy_val(strategy_str);
@@ -134,7 +122,6 @@ ge::Status RunMiniDAGStreamPass(const ge::ConstGraphPtr &graph, ge::StreamPassCo
             GELOGW("Invalid MINIDAG_MERGE_STRATEGY value: %s, fallback to default Strategy3", strategy_val.c_str());
         }
     }
-
     minidag::DagStreamAllocator::ByPathCover(*dag, config);
 
     // 6. 分配物理流并更新context
@@ -149,7 +136,7 @@ ge::Status RunMiniDAGStreamPass(const ge::ConstGraphPtr &graph, ge::StreamPassCo
         return ge::FAILED;
     }
 
-    // 8. 对齐pr_2126：处理动态while body的NetOutput节点（强制stream 0）
+    // 8. 处理动态while body的NetOutput节点（强制stream 0）
     // 动态图上的while算子的静态body子图的NetOutput需要在stream id 0上
     for (const auto& node : graph->GetDirectNode()) {
         if (IsDynamicWhileBodyNetOutput(node)) {
@@ -165,8 +152,8 @@ ge::Status RunMiniDAGStreamPass(const ge::ConstGraphPtr &graph, ge::StreamPassCo
 }  // namespace minidag
 
 REGISTER_CUSTOM_PASS("MiniDAGStreamPass")
-    .CustomAllocateStreamPassFn([](const ge::ConstGraphPtr& graph,
-                                    ge::StreamPassContext& context) -> ge::Status {
+    .CustomAllocateStreamPassFn([](const ge::ConstGraphPtr &graph,
+                                    ge::StreamPassContext &context) -> ge::Status {
         return minidag::RunMiniDAGStreamPass(graph, context);
     })
     .Stage(ge::CustomPassStage::kAfterAssignLogicStream);
