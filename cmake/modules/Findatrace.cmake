@@ -53,6 +53,8 @@ find_path(atrace_INCLUDE_DIR
 find_library(atrace_SHARED_LIBRARY
     NAMES libascend_trace.so
     PATH_SUFFIXES lib64
+    PATHS ${ASCEND_ROOT}
+          ${ASCEND_INSTALL_PATH}
     NO_CMAKE_SYSTEM_PATH
     NO_CMAKE_FIND_ROOT_PATH)
 
