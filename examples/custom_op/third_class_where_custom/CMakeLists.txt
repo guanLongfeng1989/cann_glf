@@ -64,7 +64,6 @@ if(THIRD_CLASS_WHERE_BUILD_CUSTOM_OP)
   add_library(cust_opapi SHARED
     ge/custom_op_compile_context_utils.cpp
     ge/custom_op.cpp
-    ge/infershape.cpp
   )
   target_compile_options(cust_opapi PRIVATE ${COMMON_COMPILE_OPTIONS})
   target_compile_definitions(cust_opapi PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
