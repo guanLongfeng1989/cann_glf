@@ -71,7 +71,7 @@ class AllocatorFaker : public GertAllocator {
     }
     auto *block = new (std::nothrow) GertMemBlockFaker(addr, td.GetSize(), false);
     if (block == nullptr) {
-      return ge::MEMALLOC_FAILED;
+      return ge::GRAPH_FAILED;
     }
     block_pool_.emplace_back(block);
     gtd = GertTensorData(td.GetSize(), td.GetPlacement(), GetStreamId(), block);
