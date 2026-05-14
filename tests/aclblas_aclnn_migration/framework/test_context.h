@@ -1,0 +1,22 @@
+#pragma once
+#include <cstdint>
+#include "acl/acl.h"
+#include "acl/acl_rt.h"
+
+class TestContext {
+public:
+    bool Initialize(int32_t deviceId = 0);
+    aclrtStream GetStream() const;
+    int32_t GetDeviceId() const;
+    bool IsInitialized() const;
+
+    void* AllocateDevice(size_t size);
+    void FreeDevice(void* ptr);
+    void SyncAndWait();
+    void Cleanup();
+
+private:
+    aclrtStream stream_ = nullptr;
+    int32_t deviceId_ = 0;
+    bool initialized_ = false;
+};
