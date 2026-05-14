@@ -20,6 +20,7 @@
 #include "ge_runtime_stub/include/faker/aicore_taskdef_faker.h"
 #include "ge_runtime_stub/include/faker/aicpu_taskdef_faker.h"
 #include "graph/debug/ge_attr_define.h"
+#include "graph/utils/tensor_utils.h"
 
 #include <cinttypes>
 #include <fstream>
@@ -31,6 +32,7 @@
 #include "aicpu_engine_struct.h"
 #include "aicpu_task_struct.h"
 #include "engine/aicpu/kernel/aicpu_ext_info_handle.h"
+#include "common/om2/codegen/om2_aicpu_ext_info_handler.h"
 
 namespace ge {
 namespace {
@@ -116,14 +118,142 @@ std::string GetFakeExtInfo() {
   return ext_info;
 }
 
+std::string GetInterfaceDumpApisExpected() {
+  return R"(
+struct Om2TaskIoEntry {
+  const struct Om2Tensor *tensor;
+  uint64_t offset;
+};
+
+struct Om2TaskInfo {
+  const char* op_name;
+  const char* op_type;
+  uint32_t task_id;
+  uint32_t stream_id;
+  uint32_t context_id;
+  uint32_t thread_id;
+  uint64_t op_desc_id;
+  uintptr_t args_base;
+  uint64_t args_size;
+  uint64_t input_num;
+  const struct Om2TaskIoEntry* inputs;
+  uint32_t output_num;
+  const struct Om2TaskIoEntry* outputs;
+  uint32_t workspace_num;
+  const uint64_t* workspace_addrs;
+  const uint64_t* workspace_sizes;
+  uint32_t task_type;
+  void* stream;
+  uint32_t is_raw_address;
+};
+
+__attribute__((weak)) int32_t ReportTaskInfo(uint32_t model_id,
+                                              void* instance_handle,
+                                              const struct Om2TaskInfo* task_info,
+                                              const void* extended_attrs,
+                                              size_t extended_attrs_size);
+
+__attribute__((weak)) int32_t IsDataDumpEnabled(uint32_t model_id,
+                                                      void* instance_handle,
+                                                      const char* op_name,
+                                                      uint8_t* is_data_dump);
+)";
+}
+
+std::string GetLoadAndRunDumpHelpersExpected() {
+  return R"(Om2Tensor BuildOm2Tensor(void *device_address, uint64_t size, int32_t data_type,
+                         int32_t format, std::vector<int64_t> &shape_dims) {
+  Om2Tensor tensor{};
+  tensor.device_address = PtrToU64(device_address);
+  tensor.size = size;
+  tensor.data_type = data_type;
+  tensor.format = format;
+  tensor.shape_dims = shape_dims.data();
+  tensor.shape_dims_num = static_cast<uint64_t>(shape_dims.size());
+  return tensor;
+}
+
+aclError AssembleOm2TaskInfo(Om2TaskInfo *task_info, const char *op_name, const char *op_type,
+                             uint32_t task_id, uint32_t stream_id, uint64_t op_desc_id,
+                             uintptr_t args_base, uint64_t args_size,
+                             const Om2TaskIoEntry *inputs, uint64_t input_num,
+                             const Om2TaskIoEntry *outputs, uint32_t output_num,
+                             const uint64_t *workspace_addrs, const uint64_t *workspace_sizes,
+                             uint32_t workspace_num, uint32_t task_type, void *stream,
+                             uint32_t is_raw_address = 0U) {
+  task_info->op_name = op_name;
+  task_info->op_type = op_type;
+  task_info->task_id = task_id;
+  task_info->stream_id = stream_id;
+  task_info->context_id = 0U;
+  task_info->thread_id = 0U;
+  task_info->op_desc_id = op_desc_id;
+  task_info->args_base = args_base;
+  task_info->args_size = args_size;
+  task_info->input_num = input_num;
+  task_info->inputs = inputs;
+  task_info->output_num = output_num;
+  task_info->outputs = outputs;
+  task_info->workspace_num = workspace_num;
+  task_info->workspace_addrs = workspace_addrs;
+  task_info->workspace_sizes = workspace_sizes;
+  task_info->task_type = task_type;
+  task_info->stream = stream;
+  task_info->is_raw_address = is_raw_address;
+  return ACL_SUCCESS;
+}
+
+aclError ReportLaunchedOm2Task(const char *op_name, const char *op_type, uint64_t op_desc_id,
+                               uintptr_t args_base, uint64_t args_size,
+                               const std::vector<Om2TaskIoEntry> &inputs,
+                               const std::vector<Om2TaskIoEntry> &outputs,
+                               const std::vector<uint64_t> &workspace_addrs,
+                               const std::vector<uint64_t> &workspace_sizes,
+                               uint32_t task_type, void *stream,
+                               uint32_t model_id, void *instance_handle) {
+  uint32_t task_id = 0U;
+  OM2_CHK_RT(rtsGetThreadLastTaskId(&task_id));
+
+  uint32_t stream_id = 0U;
+  OM2_CHK_STATUS(aclrtStreamGetId(stream, reinterpret_cast<int32_t *>(&stream_id)));
+
+  OM2_CHK_TRUE(workspace_addrs.size() == workspace_sizes.size());
+
+  Om2TaskInfo task_info{};
+  OM2_CHK_STATUS(AssembleOm2TaskInfo(&task_info, op_name, op_type, task_id, stream_id, op_desc_id,
+                                      args_base, args_size,
+                                      inputs.data(), static_cast<uint64_t>(inputs.size()),
+                                      outputs.data(), static_cast<uint32_t>(outputs.size()),
+                                      workspace_addrs.empty() ? nullptr : workspace_addrs.data(),
+                                      workspace_sizes.empty() ? nullptr : workspace_sizes.data(),
+                                      static_cast<uint32_t>(workspace_addrs.size()),
+                                      task_type, stream));
+  if (ReportTaskInfo != nullptr && instance_handle != nullptr) {
+    OM2_CHK_STATUS(ReportTaskInfo(model_id, instance_handle, &task_info, nullptr, 0U));
+  }
+  return ACL_SUCCESS;
+}
+
+uint8_t GetIsDataDump(const char *op_name, uint32_t model_id, void *instance_handle) {
+  if (IsDataDumpEnabled != nullptr && instance_handle != nullptr) {
+    uint8_t is_data_dump = 0U;
+    auto ret = IsDataDumpEnabled(model_id, instance_handle, op_name, &is_data_dump);
+    return ret == 0 ? is_data_dump : 0U;
+  }
+  return 0U;
+}
+)";
+}
+
 GeRootModelPtr CreateGeRootModelWithAicoreOp() {
   auto graph = gert::ShareGraph::AicoreStaticGraph();
   graph->TopologicalSorting();
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
       builder
-          .AddTaskDef("Add",
-                      gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
+          .AddTaskDef(
+              "Add",
+              gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
           .FakeTbeBin({"Add"})
           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -174,9 +304,7 @@ GeRootModelPtr CreateGeRootModelWithAicoreOp2() {
   }
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
-      builder
-          .AddTaskDef("Add",
-                      gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i0*}{i1*}{o0*}{ws0*}"))
+      builder.AddTaskDef("Add", gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i0*}{i1*}{o0*}{ws0*}"))
           .FakeTbeBin({"Add"})
           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -211,14 +339,47 @@ GeRootModelPtr CreateGeRootModelWithAicoreOp2() {
   return ge_root_model;
 }
 
+GeRootModelPtr CreateGeRootModelWithConstInputOp() {
+  GeRootModelPtr ge_root_model = CreateGeRootModelWithAicoreOp2();
+  if (ge_root_model == nullptr) {
+    return nullptr;
+  }
+  const auto &name_to_ge_model = ge_root_model->GetSubgraphInstanceNameToModel();
+  if (name_to_ge_model.empty()) {
+    return nullptr;
+  }
+  const auto ge_model = name_to_ge_model.begin()->second;
+  const auto compute_graph = ge_model->GetGraph();
+  if (compute_graph == nullptr) {
+    return nullptr;
+  }
+  std::vector<uint8_t> weights_value(256 * 1024, 0);
+  const size_t weight_size = weights_value.size();
+  ge_model->SetWeight(Buffer::CopyFrom(weights_value.data(), weight_size));
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, weight_size);
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if ((op_desc == nullptr) || (op_desc->GetType() != "Add")) {
+      continue;
+    }
+    op_desc->SetIsInputConst({true, false});
+    auto input_desc = op_desc->MutableInputDesc(0);
+    if (input_desc == nullptr) {
+      return nullptr;
+    }
+    (void)TensorUtils::SetDataOffset(*input_desc, 128);
+  }
+  return ge_root_model;
+}
+
 GeRootModelPtr CreateGeRootModelWithAicpuOp() {
   auto graph = gert::ShareGraph::Aicpu4thGraph();
   graph->TopologicalSorting();
   gert::GeModelBuilder builder(graph);
   gert::AiCpuCCTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("add1", aicpu_task_def_faker.SetNeedMemcpy(false))
-                              .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
-                              .BuildGeRootModel();
+                           .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
+                           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
 
   compute_graph->SetGraphUnknownFlag(false);
@@ -253,6 +414,61 @@ GeRootModelPtr CreateGeRootModelWithAicpuOp() {
         kernel_def->set_args_size(args.head.length);
         kernel_def->set_kernel_ext_info(ext_info.c_str(), ext_info.size());
         kernel_def->set_kernel_ext_info_size(ext_info.size());
+      }
+    }
+  }
+  std::vector<uint64_t> weights_value(64, 1024);
+  const size_t weight_size = weights_value.size() * sizeof(uint64_t);
+  ge_model->SetWeight(Buffer::CopyFrom(reinterpret_cast<uint8_t *>(weights_value.data()), weight_size));
+
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, 2048);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, weight_size);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_STREAM_NUM, 1);
+
+  return ge_root_model;
+}
+
+GeRootModelPtr CreateGeRootModelWithTfAicpuOp() {
+  auto graph = gert::ShareGraph::Aicpu4thGraph();
+  graph->TopologicalSorting();
+  gert::GeModelBuilder builder(graph);
+  gert::AiCpuTfTaskDefFaker tf_aicpu_task_def_faker;
+  auto ge_root_model = builder.AddTaskDef("add1", tf_aicpu_task_def_faker).BuildGeRootModel();
+  auto &compute_graph = ge_root_model->GetRootGraph();
+
+  compute_graph->SetGraphUnknownFlag(false);
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc == nullptr) {
+      return nullptr;
+    }
+    if ((op_desc->GetType() == DATA)) {
+      op_desc->SetOutputOffset({1024});
+    } else if (op_desc->GetType() == NETOUTPUT) {
+      op_desc->SetInputOffset({3072});
+    } else {
+      op_desc->SetInputOffset(std::vector<int64_t>(op_desc->GetInputsSize(), 1024));
+      op_desc->SetOutputOffset(std::vector<int64_t>(op_desc->GetOutputsSize(), 1024));
+    }
+  }
+
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  auto *model_task_def = ge_model->GetModelTaskDefPtr().get();
+  if (model_task_def != nullptr) {
+    for (int32_t i = 0; i < model_task_def->task_size(); ++i) {
+      auto *task_def = model_task_def->mutable_task(i);
+      if ((task_def != nullptr) && task_def->has_kernel_ex()) {
+        auto ext_info = GetFakeExtInfo();
+        auto kernel_ex_def = task_def->mutable_kernel_ex();
+        AicpuTaskArgs args = {};
+        args.head.length = sizeof(args);
+        args.head.ioAddrNum = 3;
+        kernel_ex_def->set_args(reinterpret_cast<const char *>(&args), args.head.length);
+        kernel_ex_def->set_args_size(args.head.length);
+        kernel_ex_def->set_kernel_ext_info(ext_info.c_str(), ext_info.size());
+        kernel_ex_def->set_kernel_ext_info_size(ext_info.size());
+        kernel_ex_def->set_task_info("kernel_ex_test_task");
+        kernel_ex_def->set_task_info_size(kernel_ex_def->task_info().size());
       }
     }
   }
@@ -302,9 +518,7 @@ GeRootModelPtr CreateGeRootModelWithAicoreOpOfDynamicIo() {
   graph->TopologicalSorting();
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
-      builder
-          .AddTaskDef("Add",
-                      gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_desc0}{i_desc1}{o_desc0}"))
+      builder.AddTaskDef("Add", gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_desc0}{i_desc1}{o_desc0}"))
           .FakeTbeBin({"Add"})
           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -351,8 +565,8 @@ GeRootModelPtr CreateGeRootModelWithArgs() {
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
       builder
-          .AddTaskDef("Add",
-                      gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_desc0}{i_desc1}{o_desc0}{event_addr}{ffts_addr}{overflow_addr}{t}"))
+          .AddTaskDef("Add", gert::AiCoreTaskDefFaker("add_stub")
+                                 .ArgsFormat("{i_desc0}{i_desc1}{o_desc0}{event_addr}{ffts_addr}{overflow_addr}{t}"))
           .FakeTbeBin({"Add"})
           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -394,8 +608,9 @@ GeRootModelPtr CreateGeRootModelWithMemcpyAddrAsync() {
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
       builder
-          .AddTaskDef("Add",
-                      gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
+          .AddTaskDef(
+              "Add",
+              gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
           .FakeTbeBin({"Add"})
           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -450,8 +665,9 @@ GeRootModelPtr CreateGeRootModelWithMemcpyAsync() {
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
       builder
-          .AddTaskDef("Add",
-                      gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
+          .AddTaskDef(
+              "Add",
+              gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
           .FakeTbeBin({"Add"})
           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -553,12 +769,9 @@ Status GenerateProgramFiles(ProgramGenerator &generator, std::map<GeneratedFileI
   Om2CodegenArtifacts artifacts;
   code_printer.GetOutputFiles(artifacts);
   outputs.clear();
-  for (const auto file_index : {GeneratedFileIndex::kKernelRegistryFile,
-                                GeneratedFileIndex::kResourcesFile,
-                                GeneratedFileIndex::kArgsManagerFile,
-                                GeneratedFileIndex::kLoadingAndRunningFile,
-                                GeneratedFileIndex::kInterfaceHeaderFile,
-                                GeneratedFileIndex::kCMakeListsFile}) {
+  for (const auto file_index : {GeneratedFileIndex::kKernelRegistryFile, GeneratedFileIndex::kResourcesFile,
+                                GeneratedFileIndex::kArgsManagerFile, GeneratedFileIndex::kLoadingAndRunningFile,
+                                GeneratedFileIndex::kInterfaceHeaderFile, GeneratedFileIndex::kCMakeListsFile}) {
     std::string output;
     GE_ASSERT_SUCCESS(ReadGeneratedArtifact(artifacts, file_index, output));
     outputs.emplace(file_index, std::move(output));
@@ -681,8 +894,8 @@ TEST_F(ProgramGeneratorUt, GenerateResourcesSource_Ok) {
   const std::string expected = R"(#include "g1_interface.h"
 
 namespace om2 {
-Om2Model::Om2Model(const char **bin_files, const void **bin_data, size_t *bin_size, size_t bin_num, void **constants, void *work_ptr, uint64_t *session_id)
-  : constants_(constants), total_dev_mem_ptr_(work_ptr), session_id_(session_id), kernel_id_(0), session_scope_mem_ptr_(nullptr) {
+Om2Model::Om2Model(const char **bin_files, const void **bin_data, size_t *bin_size, size_t bin_num, void **constants, void *work_ptr, uint64_t *session_id, uint32_t model_id, void *instance_handle)
+  : constants_(constants), total_dev_mem_ptr_(work_ptr), session_id_(session_id), model_id_(model_id), instance_handle_(instance_handle), kernel_id_(0), session_scope_mem_ptr_(nullptr) {
   for (size_t i = 0; (i < bin_num); ++i) {
     bin_info_map_[std::string(bin_files[i])] = {bin_data[i], bin_size[i]};
   }
@@ -778,6 +991,7 @@ TEST_F(ProgramGeneratorUt, GenerateInterfaceHeader_Ok) {
 #include "acl/acl_base.h"
 #include "exe_graph/runtime/tensor.h"
 #include "rt.h"
+#include "rts/rts_kernel.h"
 
 #define OM2_CHK_STATUS(expr, ...)            \
 do {                                       \
@@ -833,6 +1047,20 @@ inline uint64_t PtrToValue(const void *const ptr) {
 inline void *ValueToPtr(const uint64_t value) {
   return reinterpret_cast<void *>(static_cast<uintptr_t>(value));
 }
+inline uint64_t PtrToU64(const void *ptr) {
+  return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(ptr));
+}
+
+extern "C" {
+struct Om2Tensor {
+  uint64_t device_address;
+  uint64_t size;
+  int32_t data_type;
+  int32_t format;
+  const int64_t* shape_dims;
+  uint64_t shape_dims_num;
+};
+}
 
 template<typename... Args>
 inline std::vector<uint64_t> FlattenHostArgs(Args&&... args) {
@@ -841,6 +1069,8 @@ inline std::vector<uint64_t> FlattenHostArgs(Args&&... args) {
     using T = std::decay_t<decltype(arg)>;
     if constexpr (std::is_pointer_v<T>) {
       buf.push_back(reinterpret_cast<uint64_t>(arg));
+    } else if constexpr (std::is_same_v<T, Om2Tensor>) {
+      buf.push_back(arg.device_address);
     } else if constexpr (std::is_same_v<T, std::vector<int64_t>>) {
       for (auto d : arg) buf.push_back(static_cast<uint64_t>(d));
     } else if constexpr (std::is_integral_v<T>) {
@@ -880,6 +1110,24 @@ struct ArgsInfo {
   void *host_addr;
   void *dev_addr;
   size_t size;
+};
+
+struct TfAiCpuExInfo {
+  uint32_t fwkKernelType;
+  uint32_t fwkOperateType;
+  uint64_t sessionID;
+  uint64_t stepIDAddr;
+  uint64_t kernelID;
+  uint64_t nodeDefLen;
+  uint64_t nodeDefBuf;
+  uint64_t funDefLibLen;
+  uint64_t funDefLibBuf;
+  uint64_t inputOutputLen;
+  uint64_t inputOutputBuf;
+  uint64_t workspaceBaseAddr;
+  uint64_t inputOutputAddr;
+  uint64_t extInfoLen;
+  uint64_t extInfoAddr;
 };
 
 class ScopeGuard {
@@ -924,11 +1172,12 @@ class Om2ArgsTable {
 
 class Om2Model {
   public:
-    Om2Model(const char **bin_files, const void **bin_data, size_t *bin_size, size_t bin_num, void **constants, void *work_ptr, uint64_t *session_id);
+    Om2Model(const char **bin_files, const void **bin_data, size_t *bin_size, size_t bin_num, void **constants, void *work_ptr, uint64_t *session_id, uint32_t model_id, void *instance_handle);
     ~Om2Model();
     aclError InitResources();
     aclError RegisterKernels();
     aclError Load();
+    aclmdlRI GetRtModelHandle();
     aclError Run(size_t input_count, void **input_data, size_t output_count, void **output_data, int32_t stream_sync_timeout);
     aclError RunAsync(aclrtStream &exe_stream, size_t input_count, void **input_data, size_t output_count, void **output_data);
     aclError ReleaseResources();
@@ -943,6 +1192,8 @@ class Om2Model {
     std::unordered_map<std::string, BinDataInfo> bin_info_map_;
     Om2ArgsTable args_table_;
     uint64_t *session_id_;
+    uint32_t model_id_;
+    void *instance_handle_;
     uint64_t kernel_id_;
     std::vector<void *> dev_ext_info_mem_ptrs_;
     std::map<uint32_t, void *> mem_event_id_mem_map_;
@@ -954,8 +1205,11 @@ class Om2Model {
 #ifdef __cplusplus
 extern "C" {
 #endif
+)" + GetInterfaceDumpApisExpected() +
+                               R"(
+aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, aclmdlRI *rt_model_handle, const char **bin_files, const void **bin_data, size_t *bin_size, int bin_num, void **constants, void *work_ptr, uint64_t *session_id, uint32_t model_id, void *instance_handle);
 
-aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, const char **bin_files, const void **bin_data, size_t *bin_size, int bin_num, void **constants, void *work_ptr, uint64_t *session_id);
+aclError Om2ModelLoad(om2::Om2ModelHandle *model_handle);
 
 aclError Om2ModelRunAsync(om2::Om2ModelHandle *model_handle, aclrtStream stream, int input_count, void **input_data, int output_count, void **output_data);
 
@@ -999,9 +1253,9 @@ struct AicpuRegisterInfo {
 };
 
 struct CustAicpuRegisterInfo {
-  const char *kernel_name;
+  std::string file;
+  const char *op_type;
   const char *func_name;
-  const char *kernel_file;
 };
 
 BinaryBuffer ReadBinaryFileToBuffer(const std::string &file_path) {
@@ -1091,13 +1345,16 @@ aclError RegisterAicpuKernel(aclrtBinHandle &bin_handle, aclrtFuncHandle &func_h
   return ACL_SUCCESS;
 }
 
-aclError RegisterCustAicpuKernel(aclrtBinHandle &bin_handle, aclrtFuncHandle &func_handle, const CustAicpuRegisterInfo &register_info) {
-  const auto &kernel_buf = ReadBinaryFileToBuffer(register_info.kernel_file);
-  OM2_CHK_TRUE(((kernel_buf.size > 0) && (kernel_buf.data != nullptr)));
+aclError RegisterCustAicpuKernel(aclrtBinHandle &bin_handle, aclrtFuncHandle &func_handle, const CustAicpuRegisterInfo &register_info, std::unordered_map<std::string, BinDataInfo> &bin_info_map) {
+  auto &bin_info = bin_info_map[register_info.file];
   aclrtBinaryLoadOptions load_options;
-  AssembleAicpuLoadOptions(load_options, 2);
-  OM2_CHK_STATUS(aclrtBinaryLoadFromData(kernel_buf.data.get(), kernel_buf.size, &load_options, &bin_handle));
-  OM2_CHK_STATUS(aclrtRegisterCpuFunc(bin_handle, register_info.func_name, register_info.kernel_name, &func_handle));
+  aclrtBinaryLoadOption option;
+  load_options.numOpt = 1;
+  load_options.options = &option;
+  option.type = ACL_RT_BINARY_LOAD_OPT_CPU_KERNEL_MODE;
+  option.value.cpuKernelMode = 2;
+  OM2_CHK_STATUS(aclrtBinaryLoadFromData(bin_info.data, bin_info.size, &load_options, &bin_handle));
+  OM2_CHK_STATUS(aclrtRegisterCpuFunc(bin_handle, register_info.func_name, register_info.op_type, &func_handle));
   return ACL_SUCCESS;
 }
 } // namespace
@@ -1134,7 +1391,8 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource_Ok) {
 
 namespace om2 {
 namespace {
-constexpr uint16_t GE_MODULE_NAME_U16 = 45;
+)" + GetLoadAndRunDumpHelpersExpected() +
+                               R"(constexpr uint16_t GE_MODULE_NAME_U16 = 45;
 aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t mem_type, std::vector<void *> &mem_ptrs) {
   uint64_t block_size = 2097152;
   if ((mem_type == RT_MEMORY_TS)) {
@@ -1151,7 +1409,6 @@ aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t me
   return ACL_SUCCESS;
 }
 constexpr const size_t max_launch_cfg_num = 8UL;
-constexpr int64_t kDImEndFlag = std::numeric_limits<int64_t>::min();
 struct LaunchKernelCfgHolder {
   aclrtLaunchKernelCfg cfg{};
   aclrtLaunchKernelAttr attrs[max_launch_cfg_num];
@@ -1193,7 +1450,7 @@ void AssembleLaunchConfig(LaunchKernelCfgHolder &holder, const LaunchKernelConfi
   holder.cfg.attrs = &holder.attrs[0];
   holder.cfg.numAttrs = actual_cfg_num;
 }
-
+constexpr int64_t kDImEndFlag = std::numeric_limits<int64_t>::min();
 aclError KernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo *args_info, aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config) {
   OM2_CHK_NOTNULL(args_info);
   OM2_CHK_STATUS(memcpy_s(args_info->host_addr, args_info->size, io_addrs.data(), (io_addrs.size() * sizeof(uint64_t))));
@@ -1256,16 +1513,24 @@ aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_
   return ACL_SUCCESS;
 }
 } // namespace
+aclmdlRI Om2Model::GetRtModelHandle() {
+  return model_handle_;
+}
+
 aclError Om2Model::Load() {
   dev_ext_info_mem_ptrs_.resize(0);
   // ============================= add1 ===============================
-  auto op2_input0 = GET_ADDR(total_dev_mem_ptr_, 1024);
-  auto op2_input1 = GET_ADDR(total_dev_mem_ptr_, 1024);
-  auto op2_output0 = GET_ADDR(total_dev_mem_ptr_, 1024);
+  std::vector<int64_t> op2_input0_shape = {1, 1, 224, 224};
+  Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input0_shape);
+  std::vector<int64_t> op2_input1_shape = {1, 1, 224, 224};
+  Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input1_shape);
+  std::vector<int64_t> op2_output0_shape = {1, 1, 224, 224};
+  Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
   auto op2_ws0 = GET_ADDR(total_dev_mem_ptr_, 0);
   LaunchKernelCfgHolder op2_cfg_holder;
-  AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, false, 0U, 0U});
+  AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
   OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_input0, op2_input1, op2_output0, op2_ws0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
+  OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 0U}, {&op2_input1, 8U}}, {{&op2_output0, 16U}}, {PtrToU64(op2_ws0)}, {64U}, 0U, stream_list_[0], model_id_, instance_handle_));
 
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
   return ACL_SUCCESS;
@@ -1305,11 +1570,12 @@ aclError Om2Model::Run(size_t input_count, void **input_data, size_t output_coun
   return ACL_SUCCESS;
 }
 } // namespace om2
-aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, const char **bin_files, const void **bin_data, size_t *bin_size, int bin_num, void **constants, void *work_ptr, uint64_t *session_id) {
-  if (*model_handle != nullptr) {
+aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, aclmdlRI *rt_model_handle, const char **bin_files, const void **bin_data, size_t *bin_size, int bin_num, void **constants, void *work_ptr, uint64_t *session_id, uint32_t model_id, void *instance_handle) {
+  if ((model_handle == nullptr) || (rt_model_handle == nullptr) || (*model_handle != nullptr)) {
     return ACL_ERROR_FAILURE;
   }
-  auto *obj = new om2::Om2Model(bin_files, bin_data, bin_size, bin_num, constants, work_ptr, session_id);
+  auto *obj = new om2::Om2Model(bin_files, bin_data, bin_size, bin_num, constants, work_ptr, session_id,
+                                model_id, instance_handle);
   if (obj == nullptr) {
     return ACL_ERROR_FAILURE;
   }
@@ -1323,13 +1589,16 @@ aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, const char **bin_file
     delete obj;
     return ret;
   }
-  ret = obj->Load();
-  if (ret != ACL_SUCCESS) {
-    delete obj;
-    return ret;
-  }
   *model_handle = reinterpret_cast<om2::Om2ModelHandle>(obj);
+  *rt_model_handle = obj->GetRtModelHandle();
   return ACL_SUCCESS;
+}
+
+aclError Om2ModelLoad(om2::Om2ModelHandle *model_handle) {
+  if ((model_handle == nullptr) || (*model_handle == nullptr)) {
+    return ACL_ERROR_FAILURE;
+  }
+  return static_cast<om2::Om2Model*>(*model_handle)->Load();
 }
 
 aclError Om2ModelRunAsync(om2::Om2ModelHandle *model_handle, aclrtStream stream, int input_count, void **input_data, int output_count, void **output_data) {
@@ -1357,7 +1626,8 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource2_Ok) {
 
 namespace om2 {
 namespace {
-constexpr uint16_t GE_MODULE_NAME_U16 = 45;
+)" + GetLoadAndRunDumpHelpersExpected() +
+                               R"(constexpr uint16_t GE_MODULE_NAME_U16 = 45;
 aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t mem_type, std::vector<void *> &mem_ptrs) {
   uint64_t block_size = 2097152;
   if ((mem_type == RT_MEMORY_TS)) {
@@ -1374,7 +1644,6 @@ aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t me
   return ACL_SUCCESS;
 }
 constexpr const size_t max_launch_cfg_num = 8UL;
-constexpr int64_t kDImEndFlag = std::numeric_limits<int64_t>::min();
 struct LaunchKernelCfgHolder {
   aclrtLaunchKernelCfg cfg{};
   aclrtLaunchKernelAttr attrs[max_launch_cfg_num];
@@ -1416,7 +1685,7 @@ void AssembleLaunchConfig(LaunchKernelCfgHolder &holder, const LaunchKernelConfi
   holder.cfg.attrs = &holder.attrs[0];
   holder.cfg.numAttrs = actual_cfg_num;
 }
-
+constexpr int64_t kDImEndFlag = std::numeric_limits<int64_t>::min();
 aclError KernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo *args_info, aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config) {
   OM2_CHK_NOTNULL(args_info);
   OM2_CHK_STATUS(memcpy_s(args_info->host_addr, args_info->size, io_addrs.data(), (io_addrs.size() * sizeof(uint64_t))));
@@ -1479,16 +1748,24 @@ aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_
   return ACL_SUCCESS;
 }
 } // namespace
+aclmdlRI Om2Model::GetRtModelHandle() {
+  return model_handle_;
+}
+
 aclError Om2Model::Load() {
   dev_ext_info_mem_ptrs_.resize(0);
   // ============================= add1 ===============================
-  auto op2_input0 = GET_ADDR(total_dev_mem_ptr_, 1024);
-  auto op2_input1 = GET_ADDR(total_dev_mem_ptr_, 1024);
-  auto op2_output0 = GET_ADDR(total_dev_mem_ptr_, 1024);
+  std::vector<int64_t> op2_input0_shape = {1, 1, 224, 224};
+  Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input0_shape);
+  std::vector<int64_t> op2_input1_shape = {1, 1, 224, 224};
+  Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input1_shape);
+  std::vector<int64_t> op2_output0_shape = {1, 1, 224, 224};
+  Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
   auto op2_ws0 = GET_ADDR(total_dev_mem_ptr_, 0);
   LaunchKernelCfgHolder op2_cfg_holder;
-  AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, false, 0U, 0U});
+  AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
   OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_input0, op2_input1, op2_output0, op2_ws0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
+  OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 0U}, {&op2_input1, 8U}}, {{&op2_output0, 16U}}, {PtrToU64(op2_ws0)}, {64U}, 0U, stream_list_[0], model_id_, instance_handle_));
 
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
   return ACL_SUCCESS;
@@ -1528,11 +1805,12 @@ aclError Om2Model::Run(size_t input_count, void **input_data, size_t output_coun
   return ACL_SUCCESS;
 }
 } // namespace om2
-aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, const char **bin_files, const void **bin_data, size_t *bin_size, int bin_num, void **constants, void *work_ptr, uint64_t *session_id) {
-  if (*model_handle != nullptr) {
+aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, aclmdlRI *rt_model_handle, const char **bin_files, const void **bin_data, size_t *bin_size, int bin_num, void **constants, void *work_ptr, uint64_t *session_id, uint32_t model_id, void *instance_handle) {
+  if ((model_handle == nullptr) || (rt_model_handle == nullptr) || (*model_handle != nullptr)) {
     return ACL_ERROR_FAILURE;
   }
-  auto *obj = new om2::Om2Model(bin_files, bin_data, bin_size, bin_num, constants, work_ptr, session_id);
+  auto *obj = new om2::Om2Model(bin_files, bin_data, bin_size, bin_num, constants, work_ptr, session_id,
+                                model_id, instance_handle);
   if (obj == nullptr) {
     return ACL_ERROR_FAILURE;
   }
@@ -1546,13 +1824,16 @@ aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, const char **bin_file
     delete obj;
     return ret;
   }
-  ret = obj->Load();
-  if (ret != ACL_SUCCESS) {
-    delete obj;
-    return ret;
-  }
   *model_handle = reinterpret_cast<om2::Om2ModelHandle>(obj);
+  *rt_model_handle = obj->GetRtModelHandle();
   return ACL_SUCCESS;
+}
+
+aclError Om2ModelLoad(om2::Om2ModelHandle *model_handle) {
+  if ((model_handle == nullptr) || (*model_handle == nullptr)) {
+    return ACL_ERROR_FAILURE;
+  }
+  return static_cast<om2::Om2Model*>(*model_handle)->Load();
 }
 
 aclError Om2ModelRunAsync(om2::Om2ModelHandle *model_handle, aclrtStream stream, int input_count, void **input_data, int output_count, void **output_data) {
@@ -1570,6 +1851,25 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
 }
 
+TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource_ConstInputTensor_Ok) {
+  auto const_ge_root_model = CreateGeRootModelWithConstInputOp();
+  auto generator = CreateProgramGenerator(const_ge_root_model);
+  std::map<GeneratedFileIndex, std::string> outputs;
+  ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
+
+  const auto &source = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
+  EXPECT_NE(source.find("std::vector<int64_t> const_0_shape = {1, 1, 224, 224};"), std::string::npos);
+  EXPECT_NE(source.find("Om2Tensor const_0 = BuildOm2Tensor(constants_[0], 200704UL, 1, 0, const_0_shape);"),
+            std::string::npos);
+  EXPECT_NE(source.find("FlattenHostArgs(const_0, op2_input1, op2_output0, op2_ws0)"), std::string::npos);
+  EXPECT_NE(source.find("ReportLaunchedOm2Task(\"add1\", \"Add\", 2U, "
+                        "reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), "
+                        "args_table_.GetArgsInfo(0)->size, {{&const_0, 0U}, {&op2_input1, 8U}}, "
+                        "{{&op2_output0, 16U}}, {PtrToU64(op2_ws0)}, {64U}, 0U, "
+                        "stream_list_[0], model_id_, instance_handle_)"),
+            std::string::npos);
+}
+
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForAicpu_Ok) {
   GeRootModelPtr ge_root_model = CreateGeRootModelWithAicpuOp();
   auto generator = CreateProgramGenerator(ge_root_model);
@@ -1580,7 +1880,8 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForAicpu_Ok) {
 
 namespace om2 {
 namespace {
-constexpr uint16_t GE_MODULE_NAME_U16 = 45;
+)" + GetLoadAndRunDumpHelpersExpected() +
+                               R"(constexpr uint16_t GE_MODULE_NAME_U16 = 45;
 aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t mem_type, std::vector<void *> &mem_ptrs) {
   uint64_t block_size = 2097152;
   if ((mem_type == RT_MEMORY_TS)) {
@@ -1597,7 +1898,6 @@ aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t me
   return ACL_SUCCESS;
 }
 constexpr const size_t max_launch_cfg_num = 8UL;
-constexpr int64_t kDImEndFlag = std::numeric_limits<int64_t>::min();
 struct LaunchKernelCfgHolder {
   aclrtLaunchKernelCfg cfg{};
   aclrtLaunchKernelAttr attrs[max_launch_cfg_num];
@@ -1639,7 +1939,7 @@ void AssembleLaunchConfig(LaunchKernelCfgHolder &holder, const LaunchKernelConfi
   holder.cfg.attrs = &holder.attrs[0];
   holder.cfg.numAttrs = actual_cfg_num;
 }
-
+constexpr int64_t kDImEndFlag = std::numeric_limits<int64_t>::min();
 aclError KernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo *args_info, aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config) {
   OM2_CHK_NOTNULL(args_info);
   OM2_CHK_STATUS(memcpy_s(args_info->host_addr, args_info->size, io_addrs.data(), (io_addrs.size() * sizeof(uint64_t))));
@@ -1702,12 +2002,19 @@ aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_
   return ACL_SUCCESS;
 }
 } // namespace
+aclmdlRI Om2Model::GetRtModelHandle() {
+  return model_handle_;
+}
+
 aclError Om2Model::Load() {
   dev_ext_info_mem_ptrs_.resize(2);
   // ============================= add1 ===============================
-  auto op2_input0 = GET_ADDR(total_dev_mem_ptr_, 1024);
-  auto op2_input1 = GET_ADDR(total_dev_mem_ptr_, 1024);
-  auto op2_output0 = GET_ADDR(total_dev_mem_ptr_, 1024);
+  std::vector<int64_t> op2_input0_shape = {-1, -1, -1, -1};
+  Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 0UL, 1, 2, op2_input0_shape);
+  std::vector<int64_t> op2_input1_shape = {-1, -1, -1, -1};
+  Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 0UL, 1, 2, op2_input1_shape);
+  std::vector<int64_t> op2_output0_shape = {-1, -1, -1, -1};
+  Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 0UL, 1, 2, op2_output0_shape);
   std::vector<uint64_t> op2_iow_addr = FlattenHostArgs(op2_input0, op2_input1, op2_output0);
   const char *op2_args_str = "\104\000\000\000\003\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000";
   const char *op2_ext_info_str = "\001\000\000\000\210\000\000\000\000\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\002\000\000\000\104\000\000\000\000\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\005\000\000\000\021\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\006\000\000\000\010\000\000\000\001\000\000\000\000\000\000\000\003\000\000\000\004\000\000\000\001\000\000\000\007\000\000\000\004\000\000\000\001\000\000\000";
@@ -1716,11 +2023,12 @@ aclError Om2Model::Load() {
   AssembleAicpuExtInfo(reinterpret_cast<uint8_t *>(const_cast<char *>(op2_ext_info_str)), 285, 228, session_id_, &kernel_id_, dev_ext_info_mem_ptrs_, 0);
   AssembleAicpuArgs(reinterpret_cast<uint8_t *>(const_cast<char *>(op2_args_str)), 68, dev_ext_info_mem_ptrs_[0], 285, op2_iow_addr, op2_args.data());
   LaunchKernelCfgHolder op2_cfg_holder;
-  AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, false, 0U, 0U});
+  AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, 0U, 0U, 0U});
   OM2_CHK_STATUS(AicpuKernelTaskDistribute(op2_args, args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
 
   // ============================= add2 ===============================
-  auto op3_output0 = GET_ADDR(total_dev_mem_ptr_, 1024);
+  std::vector<int64_t> op3_output0_shape = {-1, -1, -1, -1};
+  Om2Tensor op3_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 0UL, 1, 2, op3_output0_shape);
   std::vector<uint64_t> op3_iow_addr = FlattenHostArgs(op2_input0, op2_output0, op3_output0);
   const char *op3_args_str = "\104\000\000\000\003\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000";
   const char *op3_ext_info_str = "\001\000\000\000\210\000\000\000\000\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\002\000\000\000\104\000\000\000\000\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\005\000\000\000\021\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\006\000\000\000\010\000\000\000\001\000\000\000\000\000\000\000\003\000\000\000\004\000\000\000\001\000\000\000\007\000\000\000\004\000\000\000\001\000\000\000";
@@ -1729,7 +2037,7 @@ aclError Om2Model::Load() {
   AssembleAicpuExtInfo(reinterpret_cast<uint8_t *>(const_cast<char *>(op3_ext_info_str)), 285, 228, session_id_, &kernel_id_, dev_ext_info_mem_ptrs_, 1);
   AssembleAicpuArgs(reinterpret_cast<uint8_t *>(const_cast<char *>(op3_args_str)), 68, dev_ext_info_mem_ptrs_[1], 285, op3_iow_addr, op3_args.data());
   LaunchKernelCfgHolder op3_cfg_holder;
-  AssembleLaunchConfig(op3_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, false, 0U, 0U});
+  AssembleLaunchConfig(op3_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, 0U, 0U, 0U});
   OM2_CHK_STATUS(AicpuKernelTaskDistribute(op3_args, args_table_.GetArgsInfo(1), func_handles_[0], 8, stream_list_[0], &op3_cfg_holder.cfg));
 
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
@@ -1770,11 +2078,12 @@ aclError Om2Model::Run(size_t input_count, void **input_data, size_t output_coun
   return ACL_SUCCESS;
 }
 } // namespace om2
-aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, const char **bin_files, const void **bin_data, size_t *bin_size, int bin_num, void **constants, void *work_ptr, uint64_t *session_id) {
-  if (*model_handle != nullptr) {
+aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, aclmdlRI *rt_model_handle, const char **bin_files, const void **bin_data, size_t *bin_size, int bin_num, void **constants, void *work_ptr, uint64_t *session_id, uint32_t model_id, void *instance_handle) {
+  if ((model_handle == nullptr) || (rt_model_handle == nullptr) || (*model_handle != nullptr)) {
     return ACL_ERROR_FAILURE;
   }
-  auto *obj = new om2::Om2Model(bin_files, bin_data, bin_size, bin_num, constants, work_ptr, session_id);
+  auto *obj = new om2::Om2Model(bin_files, bin_data, bin_size, bin_num, constants, work_ptr, session_id,
+                                model_id, instance_handle);
   if (obj == nullptr) {
     return ACL_ERROR_FAILURE;
   }
@@ -1788,13 +2097,16 @@ aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, const char **bin_file
     delete obj;
     return ret;
   }
-  ret = obj->Load();
-  if (ret != ACL_SUCCESS) {
-    delete obj;
-    return ret;
-  }
   *model_handle = reinterpret_cast<om2::Om2ModelHandle>(obj);
+  *rt_model_handle = obj->GetRtModelHandle();
   return ACL_SUCCESS;
+}
+
+aclError Om2ModelLoad(om2::Om2ModelHandle *model_handle) {
+  if ((model_handle == nullptr) || (*model_handle == nullptr)) {
+    return ACL_ERROR_FAILURE;
+  }
+  return static_cast<om2::Om2Model*>(*model_handle)->Load();
 }
 
 aclError Om2ModelRunAsync(om2::Om2ModelHandle *model_handle, aclrtStream stream, int input_count, void **input_data, int output_count, void **output_data) {
@@ -1812,7 +2124,6 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
 }
 
-
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForDynamicIo_Ok) {
   GeRootModelPtr ge_root_model = CreateGeRootModelWithAicoreOpOfDynamicIo();
   auto generator = CreateProgramGenerator(ge_root_model);
@@ -1823,7 +2134,8 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForDynamicIo_Ok) {
 
 namespace om2 {
 namespace {
-constexpr uint16_t GE_MODULE_NAME_U16 = 45;
+)" + GetLoadAndRunDumpHelpersExpected() +
+                               R"(constexpr uint16_t GE_MODULE_NAME_U16 = 45;
 aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t mem_type, std::vector<void *> &mem_ptrs) {
   uint64_t block_size = 2097152;
   if ((mem_type == RT_MEMORY_TS)) {
@@ -1840,7 +2152,6 @@ aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t me
   return ACL_SUCCESS;
 }
 constexpr const size_t max_launch_cfg_num = 8UL;
-constexpr int64_t kDImEndFlag = std::numeric_limits<int64_t>::min();
 struct LaunchKernelCfgHolder {
   aclrtLaunchKernelCfg cfg{};
   aclrtLaunchKernelAttr attrs[max_launch_cfg_num];
@@ -1882,7 +2193,7 @@ void AssembleLaunchConfig(LaunchKernelCfgHolder &holder, const LaunchKernelConfi
   holder.cfg.attrs = &holder.attrs[0];
   holder.cfg.numAttrs = actual_cfg_num;
 }
-
+constexpr int64_t kDImEndFlag = std::numeric_limits<int64_t>::min();
 aclError KernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo *args_info, aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config) {
   OM2_CHK_NOTNULL(args_info);
   OM2_CHK_STATUS(memcpy_s(args_info->host_addr, args_info->size, io_addrs.data(), (io_addrs.size() * sizeof(uint64_t))));
@@ -1945,6 +2256,10 @@ aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_
   return ACL_SUCCESS;
 }
 } // namespace
+aclmdlRI Om2Model::GetRtModelHandle() {
+  return model_handle_;
+}
+
 aclError Om2Model::Load() {
   dev_ext_info_mem_ptrs_.resize(0);
   // ============================= add1 ===============================
@@ -1955,14 +2270,18 @@ aclError Om2Model::Load() {
   auto op2_io_desc2 = args_table_.GetDevArgAddr(136);
   OM2_CHK_NOTNULL(op2_io_desc2);
   std::vector<int64_t> op2_shape_info0 = {48, 4294967300, 1, 1, 224, 224};
-  auto op2_input0 = GET_ADDR(total_dev_mem_ptr_, 1024);
+  std::vector<int64_t> op2_input0_shape = {1, 1, 224, 224};
+  Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input0_shape);
   std::vector<int64_t> op2_shape_info1 = {48, 4294967300, 1, 1, 224, 224};
-  auto op2_input1 = GET_ADDR(total_dev_mem_ptr_, 1024);
+  std::vector<int64_t> op2_input1_shape = {1, 1, 224, 224};
+  Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input1_shape);
   std::vector<int64_t> op2_shape_info2 = {48, 4294967300, 1, 1, 224, 224};
-  auto op2_output0 = GET_ADDR(total_dev_mem_ptr_, 1024);
+  std::vector<int64_t> op2_output0_shape = {1, 1, 224, 224};
+  Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
   LaunchKernelCfgHolder op2_cfg_holder;
-  AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, false, 0U, 0U});
+  AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
   OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_io_desc0, op2_io_desc1, op2_io_desc2, op2_shape_info0, op2_input0, op2_shape_info1, op2_input1, op2_shape_info2, op2_output0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
+  OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 72U}, {&op2_input1, 128U}}, {{&op2_output0, 184U}}, {}, {}, 0U, stream_list_[0], model_id_, instance_handle_));
 
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
   return ACL_SUCCESS;
@@ -2002,11 +2321,12 @@ aclError Om2Model::Run(size_t input_count, void **input_data, size_t output_coun
   return ACL_SUCCESS;
 }
 } // namespace om2
-aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, const char **bin_files, const void **bin_data, size_t *bin_size, int bin_num, void **constants, void *work_ptr, uint64_t *session_id) {
-  if (*model_handle != nullptr) {
+aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, aclmdlRI *rt_model_handle, const char **bin_files, const void **bin_data, size_t *bin_size, int bin_num, void **constants, void *work_ptr, uint64_t *session_id, uint32_t model_id, void *instance_handle) {
+  if ((model_handle == nullptr) || (rt_model_handle == nullptr) || (*model_handle != nullptr)) {
     return ACL_ERROR_FAILURE;
   }
-  auto *obj = new om2::Om2Model(bin_files, bin_data, bin_size, bin_num, constants, work_ptr, session_id);
+  auto *obj = new om2::Om2Model(bin_files, bin_data, bin_size, bin_num, constants, work_ptr, session_id,
+                                model_id, instance_handle);
   if (obj == nullptr) {
     return ACL_ERROR_FAILURE;
   }
@@ -2020,13 +2340,16 @@ aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, const char **bin_file
     delete obj;
     return ret;
   }
-  ret = obj->Load();
-  if (ret != ACL_SUCCESS) {
-    delete obj;
-    return ret;
-  }
   *model_handle = reinterpret_cast<om2::Om2ModelHandle>(obj);
+  *rt_model_handle = obj->GetRtModelHandle();
   return ACL_SUCCESS;
+}
+
+aclError Om2ModelLoad(om2::Om2ModelHandle *model_handle) {
+  if ((model_handle == nullptr) || (*model_handle == nullptr)) {
+    return ACL_ERROR_FAILURE;
+  }
+  return static_cast<om2::Om2Model*>(*model_handle)->Load();
 }
 
 aclError Om2ModelRunAsync(om2::Om2ModelHandle *model_handle, aclrtStream stream, int input_count, void **input_data, int output_count, void **output_data) {
@@ -2044,10 +2367,10 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
 }
 
-TEST_F(ProgramGeneratorUt, DoesNotDependOnGeModel_Ok) {	 
-  GeRootModelPtr ge_root_model = CreateGeRootModelWithAicoreOp();	 
-  auto generator = CreateProgramGenerator(ge_root_model);	 
-  std::map<GeneratedFileIndex, std::string> outputs;	 
+TEST_F(ProgramGeneratorUt, DoesNotDependOnGeModel_Ok) {
+  GeRootModelPtr ge_root_model = CreateGeRootModelWithAicoreOp();
+  auto generator = CreateProgramGenerator(ge_root_model);
+  std::map<GeneratedFileIndex, std::string> outputs;
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 }
 
@@ -2058,17 +2381,30 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForArgs_Ok) {
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
   // overflow_addr_
-  EXPECT_NE(outputs[GeneratedFileIndex::kResourcesFile].find("OM2_CHK_STATUS(aclrtCtxGetFloatOverflowAddr(&overflow_addr_));"), std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kResourcesFile].find(
+                "OM2_CHK_STATUS(aclrtCtxGetFloatOverflowAddr(&overflow_addr_));"),
+            std::string::npos);
 
   // event_addr
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("OM2_CHK_STATUS(GetEventIdAddr(&op2_event_desc0, mem_event_id_mem_map_, 0, dev_dynamic_mem_ptrs_));"), std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
+                "OM2_CHK_STATUS(GetEventIdAddr(&op2_event_desc0, mem_event_id_mem_map_, 0, dev_dynamic_mem_ptrs_));"),
+            std::string::npos);
   // ffts_addr
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("OM2_CHK_STATUS(aclrtGetHardwareSyncAddr(&op2_hardware_sync_addr_));"), std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
+                "OM2_CHK_STATUS(aclrtGetHardwareSyncAddr(&op2_hardware_sync_addr_));"),
+            std::string::npos);
   // tiling
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("*op2_tiling_str"), std::string::npos);
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("OM2_CHK_STATUS(MallocDeviceMemory(op2_tiling, 0, 2, dev_dynamic_mem_ptrs_));"), std::string::npos);
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("OM2_CHK_STATUS(aclrtMemcpy(op2_tiling, 0, op2_tiling_str, 0, ACL_MEMCPY_HOST_TO_DEVICE));"), std::string::npos);
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("KernelTaskDistribute(FlattenHostArgs(op2_io_desc0, op2_io_desc1, op2_io_desc2, op2_event_desc0, op2_hardware_sync_addr_, overflow_addr_, op2_tiling,"), std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
+                "OM2_CHK_STATUS(MallocDeviceMemory(op2_tiling, 0, 2, dev_dynamic_mem_ptrs_));"),
+            std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
+                "OM2_CHK_STATUS(aclrtMemcpy(op2_tiling, 0, op2_tiling_str, 0, ACL_MEMCPY_HOST_TO_DEVICE));"),
+            std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
+                "KernelTaskDistribute(FlattenHostArgs(op2_io_desc0, op2_io_desc1, op2_io_desc2, op2_event_desc0, "
+                "op2_hardware_sync_addr_, overflow_addr_, op2_tiling,"),
+            std::string::npos);
 }
 
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForMemcpyAddrAsync_Ok) {
@@ -2078,7 +2414,8 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForMemcpyAddrAsync_Ok) {
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
   // KernelMemcpyAddrAsyncDistribute helper function should be generated
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("KernelMemcpyAddrAsyncDistribute"), std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("KernelMemcpyAddrAsyncDistribute"),
+            std::string::npos);
   // rtMemcpyAsyncPtr should be called in the helper
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("rtMemcpyAsyncPtr"), std::string::npos);
   // memcpy_addr_async always generates iow_addr variable
@@ -2098,7 +2435,17 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForMemcpyAsync_Ok) {
   // rtGeneralCtrl should be called in the helper
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("rtGeneralCtrl"), std::string::npos);
   // memcpy_async should generate KernelMemcpyAsyncDistribute call in Load()
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("OM2_CHK_STATUS(KernelMemcpyAsyncDistribute("), std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("OM2_CHK_STATUS(KernelMemcpyAsyncDistribute("),
+            std::string::npos);
+  // IO refresh path still materializes tensors, then flattens refreshed addresses into args table.
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
+                "Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
+            std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("FlattenHostArgs(op2_input0, op2_output0)"),
+            std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
+                "OM2_CHK_STATUS(memcpy_s(args_table_.GetArgsInfo(1)->host_addr"),
+            std::string::npos);
 }
 
 GeRootModelPtr CreateGeRootModelWithDsaOp() {
@@ -2126,8 +2473,7 @@ GeRootModelPtr CreateGeRootModelWithDsaOp() {
       op_desc->SetWorkspaceBytes({64, 128});
       op_desc->SetWorkspace({0, 64});
       // Mark second workspace as session scope (kSessionNoReuse = 1)
-      (void)AttrUtils::SetListInt(op_desc, ATTR_NAME_WORKSPACE_MEMORY_NO_REUSE_SCOPE,
-                                  std::vector<int32_t>{0, 1});
+      (void)AttrUtils::SetListInt(op_desc, ATTR_NAME_WORKSPACE_MEMORY_NO_REUSE_SCOPE, std::vector<int32_t>{0, 1});
     }
   }
 
@@ -2188,14 +2534,20 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForDsa_Ok) {
 
   const auto &load_run = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
   // DSA op comment header
-  EXPECT_NE(load_run.find("// ============================= random_normal ==============================="), std::string::npos);
+  EXPECT_NE(load_run.find("// ============================= random_normal ==============================="),
+            std::string::npos);
   // Input address declarations (4 inputs)
-  EXPECT_NE(load_run.find("auto op4_input0 = GET_ADDR(total_dev_mem_ptr_, 1024);"), std::string::npos);
-  EXPECT_NE(load_run.find("auto op4_input1 = GET_ADDR(total_dev_mem_ptr_, 1024);"), std::string::npos);
-  EXPECT_NE(load_run.find("auto op4_input2 = GET_ADDR(total_dev_mem_ptr_, 1024);"), std::string::npos);
-  EXPECT_NE(load_run.find("auto op4_input3 = GET_ADDR(total_dev_mem_ptr_, 1024);"), std::string::npos);
+  EXPECT_NE(load_run.find("Om2Tensor op4_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
+            std::string::npos);
+  EXPECT_NE(load_run.find("Om2Tensor op4_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
+            std::string::npos);
+  EXPECT_NE(load_run.find("Om2Tensor op4_input2 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
+            std::string::npos);
+  EXPECT_NE(load_run.find("Om2Tensor op4_input3 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
+            std::string::npos);
   // Output address declaration
-  EXPECT_NE(load_run.find("auto op4_output0 = GET_ADDR(total_dev_mem_ptr_, 2048);"), std::string::npos);
+  EXPECT_NE(load_run.find("Om2Tensor op4_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
+            std::string::npos);
   // Workspace address declarations (ws0 normal, ws1 session scope)
   EXPECT_NE(load_run.find("auto op4_ws0 = GET_ADDR(total_dev_mem_ptr_, 0);"), std::string::npos);
   EXPECT_NE(load_run.find("auto op4_ws1 = GET_ADDR(session_scope_mem_ptr_, 64);"), std::string::npos);
@@ -2213,6 +2565,7 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForDsa_Ok) {
   // dsaCfgResultAddr (output_addrs_[0])
   EXPECT_NE(load_run.find("op4_dsa_sqe.dsaCfgResultAddrLow"), std::string::npos);
   EXPECT_NE(load_run.find("op4_dsa_sqe.dsaCfgResultAddrHigh"), std::string::npos);
+  EXPECT_NE(load_run.find("ValueToPtr(op4_output0.device_address)"), std::string::npos);
   // dsaCfgStateAddr (workspace_addrs_[0])
   EXPECT_NE(load_run.find("op4_dsa_sqe.dsaCfgStateAddrLow"), std::string::npos);
   EXPECT_NE(load_run.find("op4_dsa_sqe.dsaCfgStateAddrHigh"), std::string::npos);
@@ -2233,6 +2586,9 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForDsa_Ok) {
   EXPECT_NE(load_run.find("uint64_t op4_dsa_input2 = 0U;"), std::string::npos);
   // IO address vector and memcpy
   EXPECT_NE(load_run.find("std::vector<uint64_t> op4_dsa_iow_addr = FlattenHostArgs("), std::string::npos);
+  EXPECT_NE(load_run.find("FlattenHostArgs(op4_dsa_input1, op4_dsa_input2, op4_input0, op4_input1, op4_input2, "
+                          "op4_input3, op4_output0)"),
+            std::string::npos);
   EXPECT_NE(load_run.find("memcpy_s(args_table_.GetArgsInfo(0)->host_addr"), std::string::npos);
   EXPECT_NE(load_run.find("aclrtMemcpy(args_table_.GetArgsInfo(0)->dev_addr, 168,"), std::string::npos);
   // Task tag
@@ -2278,10 +2634,8 @@ struct GetRtAddressTestContext {
     edges.output_var_names = {"op0_output0"};
     op_id_to_input_edges[op_desc->GetId()] = edges;
     context = std::make_unique<TaskSemanticContributeContext>(TaskSemanticContributeContext{
-        ModelTaskType::MODEL_TASK_KERNEL, task_def, 0, op_desc,
-        &runtime, &model_io, nullptr,
-        &weight_offset_to_varname, &fileconst_output_offset_to_varname,
-        &op_id_to_input_edges, nullptr, nullptr, nullptr, nullptr});
+        ModelTaskType::MODEL_TASK_KERNEL, task_def, 0, op_desc, &runtime, &model_io, nullptr, &weight_offset_to_varname,
+        &fileconst_output_offset_to_varname, &op_id_to_input_edges, nullptr, nullptr, nullptr, nullptr});
   }
 };
 
@@ -2289,8 +2643,9 @@ TEST_F(ProgramGeneratorUt, GetRtAddress_Placeholder_ReturnsSuccess) {
   GetRtAddressTestContext ctx;
   AddrSemantic addr_node;
   uint64_t mem_type = 0U;
-  EXPECT_EQ(Om2ModelUtils::GetRtAddress(*ctx.context, std::numeric_limits<uintptr_t>::max(),
-                                        mem_type, addr_node, true, 0U), SUCCESS);
+  EXPECT_EQ(
+      Om2ModelUtils::GetRtAddress(*ctx.context, std::numeric_limits<uintptr_t>::max(), mem_type, addr_node, true, 0U),
+      SUCCESS);
 }
 
 TEST_F(ProgramGeneratorUt, GetRtAddress_InMemRange_SetsFmMemType) {
@@ -2367,8 +2722,11 @@ GeRootModelPtr CreateGeRootModelWithAicoreTilingOp() {
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
       builder
-          .AddTaskDef("Add",
-                      gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}{event_addr}{ffts_addr}{overflow_addr}{t}"))
+          .AddTaskDef(
+              "Add",
+              gert::AiCoreTaskDefFaker("add_stub")
+                  .ArgsFormat(
+                      "{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}{event_addr}{ffts_addr}{overflow_addr}{t}"))
           .FakeTbeBin({"Add"})
           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -2455,11 +2813,7 @@ GeRootModelPtr CreateGeRootModelWithAicoreOpWithoutArgsFormat() {
   // No ArgsFormat set, so kernel_context.args_format() will be empty,
   // triggering BuildOrderedArgValuesWithoutArgsFormat
   auto ge_root_model =
-      builder
-          .AddTaskDef("Add",
-                      gert::AiCoreTaskDefFaker("add_stub"))
-          .FakeTbeBin({"Add"})
-          .BuildGeRootModel();
+      builder.AddTaskDef("Add", gert::AiCoreTaskDefFaker("add_stub")).FakeTbeBin({"Add"}).BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
 
   compute_graph->SetGraphUnknownFlag(false);
@@ -2531,4 +2885,430 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForAicoreWithoutArgsFormat_Ok
   EXPECT_NE(load_run.find("overflow_addr_"), std::string::npos);
 }
 
-} // namespace
+GeRootModelPtr CreateGeRootModelWithCustAicpuOp() {
+  auto graph = gert::ShareGraph::Aicpu4thGraph();
+  graph->TopologicalSorting();
+  gert::GeModelBuilder builder(graph);
+  gert::AiCpuCCTaskDefFaker aicpu_task_def_faker;
+  auto ge_root_model = builder.AddTaskDef("add1", aicpu_task_def_faker.SetNeedMemcpy(false))
+                           .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
+                           .BuildGeRootModel();
+  auto &compute_graph = ge_root_model->GetRootGraph();
+
+  compute_graph->SetGraphUnknownFlag(false);
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc == nullptr) {
+      return nullptr;
+    }
+    if ((op_desc->GetType() == DATA)) {
+      op_desc->SetOutputOffset({1024});
+    } else if (op_desc->GetType() == NETOUTPUT) {
+      op_desc->SetInputOffset({3072});
+    } else {
+      op_desc->SetInputOffset(std::vector<int64_t>(op_desc->GetInputsSize(), 1024));
+      op_desc->SetOutputOffset(std::vector<int64_t>(op_desc->GetOutputsSize(), 1024));
+    }
+  }
+
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  auto *model_task_def = ge_model->GetModelTaskDefPtr().get();
+  if (model_task_def != nullptr) {
+    for (int32_t i = 0; i < model_task_def->task_size(); ++i) {
+      auto *task_def = model_task_def->mutable_task(i);
+      if ((task_def != nullptr) && task_def->has_kernel()) {
+        // kernel_type=7 is CUST_AI_CPU, do NOT override to 6 (AI_CPU)
+        auto ext_info = GetFakeExtInfo();
+        auto kernel_def = task_def->mutable_kernel();
+        AicpuTaskArgs args = {};
+        args.head.length = sizeof(args);
+        args.head.ioAddrNum = 3;
+        kernel_def->set_args(reinterpret_cast<const char *>(&args), args.head.length);
+        kernel_def->set_args_size(args.head.length);
+        kernel_def->set_kernel_ext_info(ext_info.c_str(), ext_info.size());
+        kernel_def->set_kernel_ext_info_size(ext_info.size());
+      }
+    }
+  }
+
+  // Set CUST_AICPU kernel binary on op_desc extended attributes
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if ((op_desc != nullptr) && (op_desc->GetType() != DATA) && (op_desc->GetType() != NETOUTPUT)) {
+      std::vector<char> kernel_bin(64, '\0');
+      auto cust_aicpu_kernel = std::make_shared<ge::OpKernelBin>("libcust_aicpu_kernel.so", std::move(kernel_bin));
+      op_desc->SetExtAttr(ge::OP_EXTATTR_CUSTAICPU_KERNEL, cust_aicpu_kernel);
+      (void)ge::AttrUtils::SetStr(op_desc, "kernelSo", "libcust_aicpu_kernel.so");
+    }
+  }
+
+  std::vector<uint64_t> weights_value(64, 1024);
+  const size_t weight_size = weights_value.size() * sizeof(uint64_t);
+  ge_model->SetWeight(Buffer::CopyFrom(reinterpret_cast<uint8_t *>(weights_value.data()), weight_size));
+
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, 2048);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, weight_size);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_STREAM_NUM, 1);
+
+  return ge_root_model;
+}
+
+TEST_F(ProgramGeneratorUt, GenerateKernelRegistryForCustAicpu_Ok) {
+  GeRootModelPtr ge_root_model = CreateGeRootModelWithCustAicpuOp();
+  auto generator = CreateProgramGenerator(ge_root_model);
+  std::map<GeneratedFileIndex, std::string> outputs;
+  ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
+
+  const auto &kernel_reg = outputs[GeneratedFileIndex::kKernelRegistryFile];
+  std::cout << "=== kernel_reg content ===" << std::endl << kernel_reg << std::endl << "=== end ===" << std::endl;
+  ASSERT_FALSE(kernel_reg.empty());
+  EXPECT_NE(kernel_reg.find("struct CustAicpuRegisterInfo"), std::string::npos);
+  EXPECT_NE(kernel_reg.find("std::string file"), std::string::npos);
+  EXPECT_NE(kernel_reg.find("const char *op_type"), std::string::npos);
+  EXPECT_NE(kernel_reg.find("const char *func_name"), std::string::npos);
+  EXPECT_NE(kernel_reg.find(
+                "aclError RegisterCustAicpuKernel(aclrtBinHandle &bin_handle, aclrtFuncHandle &func_handle, const "
+                "CustAicpuRegisterInfo &register_info, std::unordered_map<std::string, BinDataInfo> &bin_info_map) {"),
+            std::string::npos);
+  EXPECT_NE(kernel_reg.find("auto &bin_info = bin_info_map[register_info.file];"), std::string::npos);
+  EXPECT_NE(kernel_reg.find("aclrtBinaryLoadOptions load_options;"), std::string::npos);
+  EXPECT_NE(kernel_reg.find("aclrtBinaryLoadOption option;"), std::string::npos);
+  EXPECT_NE(kernel_reg.find("load_options.numOpt = 1;"), std::string::npos);
+  EXPECT_NE(kernel_reg.find("load_options.options = &option;"), std::string::npos);
+  EXPECT_NE(kernel_reg.find("option.type = ACL_RT_BINARY_LOAD_OPT_CPU_KERNEL_MODE;"), std::string::npos);
+  EXPECT_NE(kernel_reg.find("option.value.cpuKernelMode = 2;"), std::string::npos);
+  EXPECT_NE(kernel_reg.find(
+                "OM2_CHK_STATUS(aclrtBinaryLoadFromData(bin_info.data, bin_info.size, &load_options, &bin_handle));"),
+            std::string::npos);
+  EXPECT_NE(kernel_reg.find("OM2_CHK_STATUS(aclrtRegisterCpuFunc(bin_handle, register_info.func_name, "
+                            "register_info.op_type, &func_handle));"),
+            std::string::npos);
+  EXPECT_NE(kernel_reg.find("OM2_CHK_STATUS(RegisterCustAicpuKernel(bin_handles_[0], func_handles_[0], {\"add1\", "
+                            "\"Add\", \"name\"}, bin_info_map_));"),
+            std::string::npos);
+
+  const auto &load_and_run = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
+  // std::cout << "=== load_and_run content ===" << std::endl << load_and_run << std::endl << "=== end ===" <<
+  // std::endl;
+  EXPECT_NE(
+      load_and_run.find("std::vector<uint64_t> op2_iow_addr = FlattenHostArgs(op2_input0, op2_input1, op2_output0);"),
+      std::string::npos);
+  EXPECT_NE(load_and_run.find("const char *op2_args_str"), std::string::npos);
+  EXPECT_NE(load_and_run.find("const char *op2_ext_info_str"), std::string::npos);
+  EXPECT_NE(load_and_run.find("std::vector<uint8_t> op2_args;"), std::string::npos);
+  EXPECT_NE(load_and_run.find("op2_args.resize"), std::string::npos);
+  EXPECT_NE(load_and_run.find("AssembleAicpuExtInfo"), std::string::npos);
+  EXPECT_NE(load_and_run.find("AssembleAicpuArgs"), std::string::npos);
+  EXPECT_NE(load_and_run.find("LaunchKernelCfgHolder op2_cfg_holder;"), std::string::npos);
+  EXPECT_NE(load_and_run.find("OM2_CHK_STATUS(AicpuKernelTaskDistribute(op2_args, args_table_.GetArgsInfo(0), "
+                              "func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));"),
+            std::string::npos);
+}
+
+TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForKernelExTask_Ok) {
+  GeRootModelPtr ge_root_model = CreateGeRootModelWithTfAicpuOp();
+  auto generator = CreateProgramGenerator(ge_root_model);
+  std::map<GeneratedFileIndex, std::string> outputs;
+  ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
+
+  // Verify that the generated code contains kernel_ex_task handling
+  const auto &load_run_code = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
+  std::cout << "load_run_code :" << load_run_code << std::endl;
+  ASSERT_FALSE(load_run_code.empty());
+  EXPECT_NE(load_run_code.find("aclError TfAicpuKernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo "
+                               "*args_info, void *kernel_buf, uint32_t kernel_buf_size, aclrtFuncHandle func_handle, "
+                               "uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config)"),
+            std::string::npos);
+  EXPECT_NE(
+      load_run_code.find("aclError AssembleTfAicpuExSessionIdInfo(uint64_t *session_id, size_t op_kernel_size, "
+                         "aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg "
+                         "*config, TfAiCpuExInfo *tf_ai_cpu_ex_info, std::vector<void *> &mem_ptrs)"),
+      std::string::npos);
+  EXPECT_NE(load_run_code.find(
+                "aclError AssembleTfAicpuExKernelIdInfo(uint64_t *kernel_id, TfAiCpuExInfo *tf_ai_cpu_ex_info) {"),
+            std::string::npos);
+  EXPECT_NE(
+      load_run_code.find("aclError AssembleTfAicpuExWorkSpaceAddrInfo(uint8_t *kernel_ex_task_info, size_t "
+                         "kernel_ex_task_info_len, TfAiCpuExInfo *tf_ai_cpu_ex_info, std::vector<void *> &mem_ptrs)"),
+      std::string::npos);
+  EXPECT_NE(
+      load_run_code.find(
+          "aclError AssembleTfAicpuExInputOutputAddrInfo(ArgsInfo *args_info, TfAiCpuExInfo *tf_ai_cpu_ex_info) {"),
+      std::string::npos);
+  EXPECT_NE(
+      load_run_code.find("aclError AssembleTfAicpuExExtInfo(uint8_t *kernel_ex_ext_info, size_t "
+                         "kernel_ex_ext_info_len, TfAiCpuExInfo *tf_ai_cpu_ex_info, std::vector<void *> &mem_ptrs)"),
+      std::string::npos);
+  EXPECT_NE(load_run_code.find("aclError AssembleTfAicpuArgs(uint8_t *kernel_ex_args, size_t kernel_ex_args_len, void "
+                               "*target_args_ptr, size_t target_args_len, TfAiCpuExInfo *tf_ai_cpu_ex_info)"),
+            std::string::npos);
+  EXPECT_NE(load_run_code.find("std::vector<uint8_t> op2_args;"), std::string::npos);
+  EXPECT_NE(load_run_code.find("op2_args.resize(112);"), std::string::npos);
+  EXPECT_NE(load_run_code.find("void *op2_kernel_buf = nullptr;"), std::string::npos);
+  EXPECT_NE(load_run_code.find("TfAiCpuExInfo op2_tf_ai_cpu_ex_info;"), std::string::npos);
+  EXPECT_NE(load_run_code.find("const char *op2_kernel_ex_args_str"), std::string::npos);
+  EXPECT_NE(load_run_code.find("const char *op2_kernel_ex_task_info_str"), std::string::npos);
+  EXPECT_NE(load_run_code.find("const char *op2_kernel_ex_ext_info_str"), std::string::npos);
+  EXPECT_NE(load_run_code.find("OM2_CHK_STATUS(AssembleTfAicpuExSessionIdInfo"), std::string::npos);
+  EXPECT_NE(load_run_code.find("OM2_CHK_STATUS(AssembleTfAicpuExKernelIdInfo"), std::string::npos);
+  EXPECT_NE(load_run_code.find("OM2_CHK_STATUS(AssembleTfAicpuExWorkSpaceAddrInfo"), std::string::npos);
+  EXPECT_NE(load_run_code.find("OM2_CHK_STATUS(AssembleTfAicpuExInputOutputAddrInfo"), std::string::npos);
+  EXPECT_NE(load_run_code.find("OM2_CHK_STATUS(AssembleTfAicpuExExtInfo"), std::string::npos);
+  EXPECT_NE(load_run_code.find("OM2_CHK_STATUS(AssembleTfAicpuArgs"), std::string::npos);
+  EXPECT_NE(load_run_code.find("OM2_CHK_STATUS(TfAicpuKernelTaskDistribute"), std::string::npos);
+}
+
+void AppendAsyncWait(std::string &out) {
+  size_t len = sizeof(AsyncWaitInfo) + sizeof(AicpuExtInfo);
+  vector<char> vec(len, 0);
+  AicpuExtInfo *aicpu_ext_info = reinterpret_cast<AicpuExtInfo *>(vec.data());
+  aicpu_ext_info->infoType = aicpu::FWKAdapter::FWK_ADPT_EXT_ASYNCWAIT;
+  aicpu_ext_info->infoLen = sizeof(AsyncWaitInfo);
+  AsyncWaitInfo async_wait = {};
+  *(ge::PtrToPtr<char, AsyncWaitInfo>(aicpu_ext_info->infoMsg)) = async_wait;
+  std::string s(vec.data(), len);
+  out.append(s);
+}
+
+void AppendWorkSpaceInfo(std::string &out) {
+  size_t len = sizeof(WorkSpaceInfo) + sizeof(AicpuExtInfo);
+  vector<char> vec(len, 0);
+  AicpuExtInfo *aicpu_ext_info = reinterpret_cast<AicpuExtInfo *>(vec.data());
+  aicpu_ext_info->infoType = aicpu::FWKAdapter::FWK_ADPT_EXT_WORKSPACE_INFO;
+  aicpu_ext_info->infoLen = sizeof(WorkSpaceInfo);
+  WorkSpaceInfo workspace_info = {};
+  *(ge::PtrToPtr<char, WorkSpaceInfo>(aicpu_ext_info->infoMsg)) = workspace_info;
+  std::string s(vec.data(), len);
+  out.append(s);
+}
+
+std::string GetFakeExtInfoWithAsyncWait() {
+  std::string ext_info;
+  AppendShape(aicpu::FWKAdapter::FWK_ADPT_EXT_INPUT_SHAPE, 2, ext_info);
+  AppendShape(aicpu::FWKAdapter::FWK_ADPT_EXT_OUTPUT_SHAPE, 1, ext_info);
+  AppendSessionInfo(ext_info);
+  AppendAsyncWait(ext_info);
+  AppendBitMap(ext_info);
+  AppendUpdateAddr(ext_info);
+  AppendTopicType(ext_info);
+  return ext_info;
+}
+
+std::string GetFakeExtInfoWithWorkSpace() {
+  std::string ext_info;
+  AppendShape(aicpu::FWKAdapter::FWK_ADPT_EXT_INPUT_SHAPE, 2, ext_info);
+  AppendShape(aicpu::FWKAdapter::FWK_ADPT_EXT_OUTPUT_SHAPE, 1, ext_info);
+  AppendWorkSpaceInfo(ext_info);
+  return ext_info;
+}
+
+TEST_F(ProgramGeneratorUt, UpdateInputShapeAndType_Success) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  GeTensorDesc input_desc;
+  input_desc.SetShape(GeShape({1, 2, 3, 4}));
+  input_desc.SetDataType(DT_FLOAT);
+
+  ASSERT_EQ(handler.UpdateInputShapeAndType(0, input_desc), SUCCESS);
+  ASSERT_EQ(handler.UpdateInputShapeAndType(1, input_desc), SUCCESS);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateInputShapeAndType_IndexOutOfRange) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  GeTensorDesc input_desc;
+  input_desc.SetShape(GeShape({1, 2, 3, 4}));
+  input_desc.SetDataType(DT_FLOAT);
+
+  ASSERT_EQ(handler.UpdateInputShapeAndType(2, input_desc), ACL_ERROR_GE_INTERNAL_ERROR);
+  ASSERT_EQ(handler.UpdateInputShapeAndType(3, input_desc), ACL_ERROR_GE_INTERNAL_ERROR);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateInputShapeAndTypeWithDims_Success) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  GeTensorDesc input_desc;
+  input_desc.SetDataType(DT_FLOAT);
+  std::vector<int64_t> dims = {1, 2, 3, 4};
+
+  ASSERT_EQ(handler.UpdateInputShapeAndType(0, input_desc, dims), SUCCESS);
+  ASSERT_EQ(handler.UpdateInputShapeAndType(1, input_desc, dims), SUCCESS);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateInputShapeAndTypeWithDims_IndexOutOfRange) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  GeTensorDesc input_desc;
+  input_desc.SetDataType(DT_FLOAT);
+  std::vector<int64_t> dims = {1, 2, 3, 4};
+
+  ASSERT_EQ(handler.UpdateInputShapeAndType(2, input_desc, dims), ACL_ERROR_GE_INTERNAL_ERROR);
+  ASSERT_EQ(handler.UpdateInputShapeAndType(3, input_desc, dims), ACL_ERROR_GE_INTERNAL_ERROR);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateOutputShapeAndType_Success) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  GeTensorDesc output_desc;
+  output_desc.SetShape(GeShape({1, 2, 3, 4}));
+  output_desc.SetDataType(DT_FLOAT);
+
+  ASSERT_EQ(handler.UpdateOutputShapeAndType(0, output_desc), SUCCESS);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateOutputShapeAndType_IndexOutOfRange) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  GeTensorDesc output_desc;
+  output_desc.SetShape(GeShape({1, 2, 3, 4}));
+  output_desc.SetDataType(DT_FLOAT);
+
+  ASSERT_EQ(handler.UpdateOutputShapeAndType(1, output_desc), ACL_ERROR_GE_INTERNAL_ERROR);
+  ASSERT_EQ(handler.UpdateOutputShapeAndType(2, output_desc), ACL_ERROR_GE_INTERNAL_ERROR);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateOutputShapeAndTypeWithDims_Success) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  GeTensorDesc output_desc;
+  output_desc.SetDataType(DT_FLOAT);
+  std::vector<int64_t> dims = {1, 2, 3, 4};
+
+  ASSERT_EQ(handler.UpdateOutputShapeAndType(0, output_desc, dims), SUCCESS);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateOutputShapeAndTypeWithDims_IndexOutOfRange) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  GeTensorDesc output_desc;
+  output_desc.SetDataType(DT_FLOAT);
+  std::vector<int64_t> dims = {1, 2, 3, 4};
+
+  ASSERT_EQ(handler.UpdateOutputShapeAndType(1, output_desc, dims), ACL_ERROR_GE_INTERNAL_ERROR);
+  ASSERT_EQ(handler.UpdateOutputShapeAndType(2, output_desc, dims), ACL_ERROR_GE_INTERNAL_ERROR);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateSessionInfo_Success) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  uint64_t session_id = 12345;
+  uint64_t kernel_id = 67890;
+  bool sess_flag = true;
+
+  ASSERT_EQ(handler.UpdateSessionInfo(session_id, kernel_id, sess_flag), SUCCESS);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateSessionInfo_NoSessionInfo) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfoWithWorkSpace();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  uint64_t session_id = 12345;
+  uint64_t kernel_id = 67890;
+  bool sess_flag = true;
+
+  ASSERT_EQ(handler.UpdateSessionInfo(session_id, kernel_id, sess_flag), SUCCESS);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateEventId_Success) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfoWithAsyncWait();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  uint32_t event_id = 100;
+
+  ASSERT_EQ(handler.UpdateEventId(event_id), SUCCESS);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateEventId_NoAsyncWait) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  uint32_t event_id = 100;
+
+  ASSERT_EQ(handler.UpdateEventId(event_id), FAILED);
+}
+
+TEST_F(ProgramGeneratorUt, GetOutputShapeAndType_Success) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  GeTensorDesc output_desc;
+  output_desc.SetShape(GeShape({1, 2, 3, 4}));
+  output_desc.SetDataType(DT_FLOAT);
+  ASSERT_EQ(handler.UpdateOutputShapeAndType(0, output_desc), SUCCESS);
+
+  GeShape shape;
+  DataType data_type;
+  ASSERT_EQ(handler.GetOutputShapeAndType(0, shape, data_type), SUCCESS);
+  EXPECT_EQ(shape.GetDims(), std::vector<int64_t>({1, 2, 3, 4}));
+  EXPECT_EQ(data_type, DT_FLOAT);
+}
+
+TEST_F(ProgramGeneratorUt, GetOutputShapeAndType_IndexOutOfRange) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  GeShape shape;
+  DataType data_type;
+  ASSERT_EQ(handler.GetOutputShapeAndType(1, shape, data_type), ACL_ERROR_GE_INTERNAL_ERROR);
+  ASSERT_EQ(handler.GetOutputShapeAndType(2, shape, data_type), ACL_ERROR_GE_INTERNAL_ERROR);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateShapeAndType_DimsOverMax) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, static_cast<UnknowShapeOpType>(0));
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  GeTensorDesc input_desc;
+  std::vector<int64_t> dims;
+  for (size_t i = 0; i <= aicpu::FWKAdapter::kMaxShapeDims + 1; ++i) {
+    dims.push_back(static_cast<int64_t>(i));
+  }
+  input_desc.SetDataType(DT_FLOAT);
+
+  ASSERT_EQ(handler.UpdateInputShapeAndType(0, input_desc, dims), ACL_ERROR_GE_PARAM_INVALID);
+}
+
+TEST_F(ProgramGeneratorUt, UpdateOutputShapeAndType_DependShapeRange_Success) {
+  om2::Om2AicpuExtInfoHandler handler("test_node", 2, 1, DEPEND_SHAPE_RANGE);
+  std::string ext_info = GetFakeExtInfo();
+  ASSERT_EQ(handler.Parse(ext_info), SUCCESS);
+
+  GeTensorDesc output_desc;
+  output_desc.SetShape(GeShape({-1, 2, -1, 4}));
+  output_desc.SetDataType(DT_FLOAT);
+  std::vector<std::pair<int64_t, int64_t>> range = {{1, 10}, {2, 2}, {1, 20}, {4, 4}};
+  output_desc.SetShapeRange(range);
+
+  ASSERT_EQ(handler.UpdateOutputShapeAndType(0, output_desc), SUCCESS);
+
+  GeShape shape;
+  DataType data_type;
+  ASSERT_EQ(handler.GetOutputShapeAndType(0, shape, data_type), SUCCESS);
+  EXPECT_EQ(shape.GetDim(0), 10);
+  EXPECT_EQ(shape.GetDim(2), 20);
+}
+
+}  // namespace ge

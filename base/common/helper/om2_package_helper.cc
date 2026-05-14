@@ -176,6 +176,7 @@ Status BuildOutputJsonArray(const std::vector<OpDescPtr> &output_ops, const std:
 
 void FillModelMetaInfo(const GeModelPtr &ge_model, const JsonFile::json &input_json_array,
                        const JsonFile::json &output_json_array, const ModelMetaExtraInfo &extra_info,
+                       const std::string &root_graph_name,
                        JsonFile &model_meta_info) {
   int64_t work_size = 0;
   (void)AttrUtils::GetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, work_size);
@@ -187,6 +188,18 @@ void FillModelMetaInfo(const GeModelPtr &ge_model, const JsonFile::json &input_j
   model_meta_info.Set("dynamic_type", extra_info.dynamic_type);
   model_meta_info.Set("work_size", work_size);
   model_meta_info.Set("name", ge_model->GetName());
+  model_meta_info.Set("root_graph_name", root_graph_name);
+}
+
+std::string GetRootGraphName(const GeModelPtr &ge_model) {
+  if (ge_model == nullptr) {
+    return "";
+  }
+  auto graph = ge_model->GetGraph();
+  while ((graph != nullptr) && (graph->GetParentGraph() != nullptr)) {
+    graph = graph->GetParentGraph();
+  }
+  return (graph == nullptr) ? "" : graph->GetName();
 }
 
 }  // namespace
@@ -225,7 +238,9 @@ Status Om2PackageHelper::SaveToOmModel(const GeModelPtr &ge_model, const std::st
   GE_ASSERT_SUCCESS(SaveConstants(zip_writer, ge_model, 0UL, const_metas));
   // 3. Save TBE kernels
   GE_ASSERT_SUCCESS(SaveTbeKernels(zip_writer, ge_model));
-  // 4. Save meta infos of the compiled model
+  // 4. Save cust AI cpu kernels
+  GE_ASSERT_SUCCESS(SaveCustAICpuKernels(zip_writer, ge_model));
+  // 5. Save meta infos of the compiled model
   GE_ASSERT_SUCCESS(SaveModelInfo(zip_writer, ge_model, 0UL));
   // 5. Save operator attributes
   GE_ASSERT_SUCCESS(SaveOpAttrJson(zip_writer, ge_model, 0UL));
@@ -313,6 +328,36 @@ Status Om2PackageHelper::SaveTbeKernels(std::shared_ptr<ZipArchiveWriter> &zip_w
   return SUCCESS;
 }
 
+Status Om2PackageHelper::SaveCustAICpuKernels(std::shared_ptr<ZipArchiveWriter> &zip_writer, const GeModelPtr &ge_model) {
+  GELOGI("[OM2] Begin to save cust aicpu kernels");
+  const auto &graph = ge_model->GetGraph();
+  GE_ASSERT_NOTNULL(graph);
+  const auto &cust_aicpu_kernel_store = ge_model->GetCustAICPUKernelStore();
+  if (cust_aicpu_kernel_store.DataSize() > 0U) {
+    const auto kernel_bin_dir = FormatOm2Path(OM2_KERNELS_DIR_FORMAT, "npu_arch");
+    std::unordered_set<std::string> added_kernels;
+    for (const auto &node : graph->GetNodes(graph->GetGraphUnknownFlag())) {
+      const auto op_desc = node->GetOpDesc();
+      GE_IF_BOOL_EXEC(op_desc == nullptr, continue);
+      const auto cust_aicpu_kernel = op_desc->TryGetExtAttr(OP_EXTATTR_CUSTAICPU_KERNEL,
+        CustAICPUKernelPtr());
+      GE_IF_BOOL_EXEC(cust_aicpu_kernel == nullptr, continue);
+      std::string kernel_name = cust_aicpu_kernel->GetName();
+      auto kernel_bin = cust_aicpu_kernel_store.FindKernel(kernel_name);
+      if ((kernel_bin != nullptr) && (added_kernels.count(kernel_name) == 0)) {
+        GELOGD("[OM2] Save kernel for node [%s], kernel name is [%s]", node->GetName().c_str(), kernel_name.c_str());
+        const size_t hash_id = std::hash<std::string>{}(std::string(kernel_bin->GetBinData(),
+          kernel_bin->GetBinData() + kernel_bin->GetBinDataSize()));
+        const auto entry_path = kernel_bin_dir + std::to_string(hash_id) + "_CustAicpuKernel.o";
+        GE_ASSERT_TRUE(zip_writer->WriteBytes(entry_path, kernel_bin->GetBinData(), kernel_bin->GetBinDataSize(), false));
+        added_kernels.insert(cust_aicpu_kernel->GetName());
+      }
+    }
+  }
+  GELOGI("[OM2] Successfully saved all CustAICpu kernels");
+  return SUCCESS;
+}
+
 Status Om2PackageHelper::SaveModelInfo(std::shared_ptr<ZipArchiveWriter> &zip_writer, const GeModelPtr &ge_model,
                                        const size_t model_index) {
   GELOGI("Begin to saved model manifest");
@@ -330,7 +375,8 @@ Status Om2PackageHelper::SaveModelInfo(std::shared_ptr<ZipArchiveWriter> &zip_wr
   (void)AttrUtils::GetListStr(ge_model, ATTR_MODEL_OUT_NODES_NAME, out_node_name);
   ModelMetaExtraInfo extra_info;
   GE_ASSERT_SUCCESS(BuildOutputJsonArray(io_nodes.output_ops, out_node_name, output_json_array, extra_info));
-  FillModelMetaInfo(ge_model, input_json_array, output_json_array, extra_info, model_meta_info);
+  FillModelMetaInfo(ge_model, input_json_array, output_json_array, extra_info, GetRootGraphName(ge_model),
+                    model_meta_info);
 
   const auto model_meta_info_str = model_meta_info.Dump();
   const auto model_meta_entry_path = FormatOm2Path(OM2_MODEL_META_PATH_FORMAT, std::to_string(model_index).c_str());

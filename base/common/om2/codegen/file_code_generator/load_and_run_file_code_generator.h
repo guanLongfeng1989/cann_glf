@@ -24,8 +24,12 @@ class LoadAndRunFileCodeGenerator : public Om2ModelClassGeneratorBase {
                                                        const std::vector<TaskCodeBuilderPtr> &task_code_builders) const;
   MethodDef *BuildLoadMethod(const Om2CodegenModel &codegen_model,
                              const std::vector<TaskCodeBuilderPtr> &task_code_builders);
+  MethodDef *BuildGetRtModelHandleMethod();
   MethodDef *BuildRunAsyncMethod(const Om2CodegenModel &codegen_model);
   MethodDef *BuildRunMethod(const Om2CodegenModel &codegen_model);
+  StructDecl *BuildLaunchKernelCfgHolder() const;
+  StructDecl *BuildLaunchKernelConfig() const;
+  FunctionDef *BuildAssembleLaunchConfig() const;
 
  private:
   Status BuildLoadBody(std::vector<BodyItem> &body, const Om2CodegenModel &codegen_model,
