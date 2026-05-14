@@ -365,9 +365,9 @@ ge::graphStatus CustomTaskInfo::DoLaunchKernel(void *func,
     }
   }
 
-  auto ret = aclrtLaunchKernelWithConfig(func, block_dim, result.va_ptr, args_size, nullptr, stream);
+  auto ret = aclrtLaunchKernelV2(func, block_dim, result.va_ptr, args_size, nullptr, stream);
   if (ret != ACL_SUCCESS) {
-    GELOGE(FAILED, "aclrtLaunchKernelWithConfig failed, ret=%d", ret);
+    GELOGE(FAILED, "aclrtLaunchKernelV2 failed, ret=%d", ret);
     return ge::GRAPH_FAILED;
   }
 
