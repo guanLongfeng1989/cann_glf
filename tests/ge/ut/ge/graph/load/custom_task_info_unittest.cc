@@ -105,8 +105,9 @@ TEST_F(UtestCustomTaskInfo, GetArgsUpdateOp_NullWhenNotModeB) {
   EXPECT_EQ(task_info.GetArgsUpdateOp(), nullptr);
 }
 
-TEST_F(UtestCustomTaskInfo, LaunchKernel_NullSelfPtr_ReturnsFailed) {
-  graphStatus ret = CustomTaskInfo::LaunchKernel(nullptr, nullptr, 0, nullptr, 0, nullptr);
+TEST_F(UtestCustomTaskInfo, DoLaunchKernel_NullDavinciModel_ReturnsFailed) {
+  CustomTaskInfo task_info;
+  graphStatus ret = task_info.DoLaunchKernel(nullptr, 0, nullptr, 0, nullptr);
   EXPECT_NE(ret, GRAPH_SUCCESS);
 }
 
