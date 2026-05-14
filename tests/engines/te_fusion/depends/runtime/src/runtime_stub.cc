@@ -244,9 +244,7 @@ extern "C" {
 
 void rtStubTearDown() {
   DEL_STUB_RETURN_VALUE(rtGetDevice, rtError_t);
-  DEL_STUB_RETURN_VALUE(rtGetDeviceCapability, rtError_t);
   DEL_STUB_RETURN_VALUE(rtStreamWaitEvent, rtError_t);
-  DEL_STUB_RETURN_VALUE(rtEventReset, rtError_t);
   DEL_STUB_RETURN_VALUE(rtEventCreate, rtError_t);
   DEL_STUB_RETURN_VALUE(rtGetEventID, rtError_t);
   DEL_STUB_RETURN_VALUE(rtQueryFunctionRegistered, rtError_t);
@@ -262,21 +260,9 @@ rtError_t rtGetDevice(int32_t *device) {
   //return GET_STUB_RETURN_VALUE(rtGetDevice, rtError_t, RT_ERROR_NONE);
 }
 
-ADD_STUB_RETURN_VALUE(rtGetDeviceCapability, rtError_t);
-ADD_STUB_OUTBOUND_VALUE(rtGetDeviceCapability, int32_t, value);
-rtError_t rtGetDeviceCapability(int32_t device, int32_t moduleType, int32_t featureType, int32_t *value) {
-  *value = GET_STUB_OUTBOUND_VALUE(rtGetDeviceCapability, int32_t, value, RT_AICPU_BLOCKING_OP_SUPPORT);
-  return GET_STUB_RETURN_VALUE(rtGetDeviceCapability, rtError_t, RT_ERROR_NONE);
-}
-
 ADD_STUB_RETURN_VALUE(rtStreamWaitEvent, rtError_t);
 rtError_t rtStreamWaitEvent(rtStream_t stream, rtEvent_t event) {
   return GET_STUB_RETURN_VALUE(rtStreamWaitEvent, rtError_t, RT_ERROR_NONE);
-}
-
-ADD_STUB_RETURN_VALUE(rtEventReset, rtError_t);
-rtError_t rtEventReset(rtEvent_t event, rtStream_t stream) {
-  return GET_STUB_RETURN_VALUE(rtEventReset, rtError_t, RT_ERROR_NONE);
 }
 
 ADD_STUB_RETURN_VALUE(rtEventCreate, rtError_t);
@@ -444,10 +430,6 @@ rtError_t rtMemcpyAsyncWithoutCheckKind(void *dst, uint64_t dest_max, const void
 
 rtError_t rtSetTSDevice(uint32_t tsId) {
   return RT_ERROR_NONE;
-}
-
-rtError_t rtGetDeviceCount(int32_t *count) {
-  return ge::RuntimeStub::GetInstance()->rtGetDeviceCount(count);
 }
 
 rtError_t rtDeviceReset(int32_t device) { return RT_ERROR_NONE; }
@@ -665,8 +647,9 @@ rtError_t rtStreamSwitchN(void *ptr, uint32_t size, void *valuePtr, rtStream_t *
   return RT_ERROR_NONE;
 }
 
-rtError_t rtStreamSwitchEx(void *ptr, rtCondition_t condition, void *value_ptr, rtStream_t true_stream,
-                           rtStream_t stream, rtSwitchDataType_t data_type) {
+rtError_t aclrtSwitchStream(void *leftValue, aclrtCondition cond, void *rightValue,
+                            aclrtCompareDataType dataType, aclrtStream trueStream,
+                            aclrtStream falseStream, aclrtStream stream) {
   return RT_ERROR_NONE;
 }
 
@@ -701,21 +684,6 @@ rtError_t rtGetSocSpec(const char *label, const char *key, char *value, const ui
   (void)label;
   (void)key;
   (void)strcpy_s(value, maxLen, "3510");
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtGetAiCoreCount(uint32_t *aiCoreCnt)
-{
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtGetAiCpuCount(uint32_t *aiCpuCnt)
-{
-  return RT_ERROR_NONE;
-}
-
-RTS_API rtError_t rtSetOpWaitTimeOut(uint32_t timeout)
-{
   return RT_ERROR_NONE;
 }
 

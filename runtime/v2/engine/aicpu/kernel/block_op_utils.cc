@@ -14,21 +14,7 @@
 
 namespace gert {
 ge::Status CheckDeviceSupportBlockingAicpuOpProcess(bool &is_support) {
-  int32_t device_id = 0;
-  GE_ASSERT_RT_OK(aclrtGetDevice(&device_id));
-
-  int32_t value = 0;
-  GE_ASSERT_RT_OK(rtGetDeviceCapability(device_id, FEATURE_TYPE_BLOCKING_OPERATOR, RT_MODULE_TYPE_AICPU, &value));
-  if ((value != RT_AICPU_BLOCKING_OP_NOT_SUPPORT) && (value != RT_AICPU_BLOCKING_OP_SUPPORT)) {
-    REPORT_INNER_ERR_MSG("E19999", "Value should be %d or %d but %d",
-                       RT_AICPU_BLOCKING_OP_NOT_SUPPORT, RT_AICPU_BLOCKING_OP_SUPPORT, value);
-    GELOGE(ge::FAILED, "[Check][Value] Value should be %d or %d but %d",
-           RT_AICPU_BLOCKING_OP_NOT_SUPPORT, RT_AICPU_BLOCKING_OP_SUPPORT, value);
-    return ge::FAILED;
-  }
-
-  is_support = (value == RT_AICPU_BLOCKING_OP_SUPPORT);
-
+  is_support = true;
   return ge::SUCCESS;
 }
 
@@ -45,7 +31,7 @@ ge::Status DistributeWaitTaskForAicpuBlockingOp(rtStream_t stream, const AicpuAr
   }
 
   GE_ASSERT_RT_OK(rtSetTaskTag(op_name));
-  GE_ASSERT_RT_OK(rtEventReset(rt_event, stream));
+  GE_ASSERT_RT_OK(aclrtResetEvent(rt_event, stream));
 
   return ge::SUCCESS;
 }
