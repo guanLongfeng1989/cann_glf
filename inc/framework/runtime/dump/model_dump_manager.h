@@ -89,10 +89,9 @@ class VISIBILITY_EXPORT ModelDumpManager {
   Status DispatchDumpInfo();
 
   // ========================================================================
-  // 异常查询接口
+  // 异常查询接口（与 V1 exception_dumper 接口保持一致）
   // ========================================================================
-  Status GetOpDescInfo(uint32_t task_id, uint32_t stream_id,
-                        ge::OpDescInfo& op_info) const;
+  bool GetOpDescInfo(const OpDescInfoId& op_id, ge::OpDescInfo& op_info) const;
 
   // ========================================================================
   // 生命周期管理
