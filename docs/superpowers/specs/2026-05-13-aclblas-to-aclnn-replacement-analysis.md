@@ -308,7 +308,7 @@ out = beta * self + alpha * (mat @ vec)
 |------|---------|-------|
 | 标量传参 | alpha/beta 为 device 指针，需分配+拷贝 | **直接传 host 值**（float）或 aclScalar |
 | 形状/类型 | m/n/k/lda/ldb/ldc 显式传入 | **由 aclTensor shape 隐式推导** |
-| 格式控制 | transA/transB/transC 枚举隐式转换 NZ | Tensor format 字段显式声明 |
+| 格式控制 | transA/transB/transC 枚举隐式转换 NZ | **不支持 NZ**（CheckFormat 强制 ND） | aclnn 无法处理 NZ 格式，需转换 |
 | 输入输出 | matrixC 原地写（in-place） | **需单独创建 out Tensor** |
 | 调用方式 | 一段式直接执行 | 两段式：GetWorkspaceSize + Execute |
 | 句柄机制 | aclopHandle + aclopExecWithHandle | aclOpExecutor 复用（GetWorkspaceSize 返回） |
@@ -436,6 +436,39 @@ aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
 // d_out 即为结果
 ```
 
+#### leading dimension 与 aclTensor stride 深度对比
+
+aclblas 的 `lda/ldb/ldc` 与 aclTensor 的 `stride` 是**同一概念在不同抽象层级上的表达**，但 aclblas 的约束（仅支持 -1）大幅限制了灵活性。
+
+**概念对应关系：**
+
+在 BLAS 接口中，`leading dimension`（前导维度）指定矩阵在内存中相邻行（列主序）或相邻列（行主序）之间的元素步长。对于连续存储的 `m×k` 矩阵 A（列主序），`lda = k` 即为实际列数。aclblas 内部当 `lda = -1` 时自动推导为列数。
+
+在 aclnn 中，`aclTensor` 通过 `strides` 数组显式表达每个维度的步长。创建连续 tensor 时，stride 自动计算为：
+
+```cpp
+// 来自 ops-nn gemm 示例: test_aclnn_gemm.cpp
+std::vector<int64_t> strides(shape.size(), 1);
+for (int64_t i = shape.size() - 2; i >= 0; i--) {
+    strides[i] = shape[i + 1] * strides[i + 1];
+}
+// 示例: shape {64, 256} -> strides {256, 1}
+*tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), ...);
+```
+
+**对比表：**
+
+| 维度 | aclblas (lda/ldb/ldc=-1) | aclTensor (strides=nullptr) |
+|------|-------------------------|------------------------------|
+| 表达能力 | 仅连续内存（无 padding） | 仅连续内存（默认计算） |
+| 灵活性 | 固定死，不支持非连续 | 可自定义 stride 表达 padding、转置、切片等 |
+| 维度限制 | **仅 2 维矩阵** | 支持任意维度 |
+| 迁移等价性 | `lda=-1` 等价于连续 tensor | `strides=nullptr` 等价于 `lda=-1` |
+
+**关键结论：** 由于 aclblas 的 `lda/ldb/ldc` **仅支持 -1**（连续内存），在迁移到 aclnn 时，直接让 `aclCreateTensor` 的 strides 参数传 `nullptr`（使用默认连续 stride）即可实现完全等价的效果。
+
+如果未来需要支持非连续数据（如 padded 矩阵、转置视图），aclTensor 的 stride 机制天然支持——但 `aclnnGemm` 源码中 `CheckMatmul` 使用 `OP_CHECK_WRONG_DIMENSION(A, 2, ...)` **强制 A/B 必须为 2 维**，非连续 tensor 仅支持转置场景（通过 stride 交换实现），不支持任意非连续布局。
+
 #### 参数对应关系
 
 | aclblasGemmEx | aclnnGemm | 差异说明 |
@@ -450,7 +483,7 @@ aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
 | matrixB + dataTypeB | aclTensor B | 同上 |
 | matrixC + dataTypeC | aclTensor C (bias) | 同上 |
 | 输出 matrixC | aclTensor out | **需单独创建输出 Tensor** |
-| lda/ldb/ldc=-1 | **不涉及** | aclTensor 自带 stride |
+| lda/ldb/ldc=-1 | strides=nullptr | 效果等价：均表示连续内存，见上方 leading dimension 与 stride 深度对比 |
 | type=HIGH_PRECISION | cubeMathType=0 | KEEP_DTYPE |
 | stream | stream | 一致 |
 
@@ -462,118 +495,46 @@ aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
 | 描述符 | 内部 MatMulTemplate 自动构建 | **调用方手动创建 aclTensor** | 增加创建/销毁开销 |
 | 输入输出 | matrixC 既是 bias 输入也是输出（原地写） | **需单独的 out Tensor** | 多 1 个 device 内存分配 |
 | 调用方式 | 一段式，直接执行 | **两段式**：GetWorkspaceSize + Execute | 增加 workspace 管理 |
-| NZ 格式 | transA/transB/transC 通过枚举隐式转换 | Tensor format 字段显式声明，需预先转换或全链路 NZ | 需改造调用方数据准备逻辑 |
+| NZ 格式 | transA/transB/transC 通过枚举隐式转换 | **不支持任何 NZ 格式**（CheckFormat 强制要求全部 ND） | 需在调用前显式转换 NZ→ND，或继续使用 aclopExecuteV2 路径 |
 
-#### NZ 格式深度对比
+#### NZ 格式限制说明
 
-aclblas 通过 `ACL_TRANS_NZ` 枚举在**转置参数**中隐式携带格式转换语义，而 aclnn 将格式作为 `aclTensor` 的**固有属性**。以下是 aclnn 处理 NZ 格式的完整方案对比：
-
-##### 方案设计原则差异
-
-| 维度 | aclblas | aclnn |
-|------|---------|-------|
-| NZ 表达载体 | `aclTransType` 枚举（`ACL_TRANS_NZ`） | `aclTensor` 的 `format` 字段（`ACL_FORMAT_FRACTAL_NZ`） |
-| 转换触发方式 | 接口内部自动 ND → NZ | 调用方**预先准备** NZ 格式数据，或显式调用转换接口 |
-| Shape 推导 | 内部 `MatMulTemplate` 自动 Ceil 分块 | 调用方手动按分块规则构建 4D shape |
-| INT8 特殊处理 | 内部自动切换 `FRACTAL_Z` | 调用方自行区分 `FRACTAL_NZ` / `FRACTAL_Z` |
-
-##### aclnn 处理 NZ 格式的三种路径
-
-**路径 1：输入 NZ + 输出 NZ（推荐）**
-
-调用方在数据进入 GEMM 前已完成 ND → NZ 转换，直接在 `aclCreateTensor` 中声明 `ACL_FORMAT_FRACTAL_NZ`：
+**`aclnnGemm` 不支持任何 NZ 格式。** 源码 `aclnn_gemm.cpp:57-65` 中有硬编码的格式校验：
 
 ```cpp
-// 假设 A 已预先转换为 NZ 格式: {Ceil(k,16), Ceil(m,16), 16, 16}
-const int64_t dimsNZ_A[] = {Ceil(k, 16), Ceil(m, 16), 16, 16};
-aclTensor* tensorA = aclCreateTensor(dimsNZ_A, ACL_FLOAT16,
-    ACL_FORMAT_FRACTAL_NZ, nullptr, 0, ACL_FLOAT16, nullptr);
-
-// B 同理
-const int64_t dimsNZ_B[] = {Ceil(n, 16), Ceil(k, 16), 16, 16};
-aclTensor* tensorB = aclCreateTensor(dimsNZ_B, ACL_FLOAT16,
-    ACL_FORMAT_FRACTAL_NZ, nullptr, 0, ACL_FLOAT16, nullptr);
-
-// 输出也声明为 NZ
-const int64_t dimsNZ_C[] = {Ceil(n, 16), Ceil(m, 16), 16, 16};
-aclTensor* tensorOut = aclCreateTensor(dimsNZ_C, ACL_FLOAT16,
-    ACL_FORMAT_FRACTAL_NZ, nullptr, 0, ACL_FLOAT16, nullptr);
-
-// 调用 aclnnGemm（transA=0, transB=0，因为 NZ 格式本身已隐含分块布局）
-aclnnGemmGetWorkspaceSize(tensorA, tensorB, tensorC,
-    1.0f, 0.0f, 0, 0, tensorOut, 0, &workspaceSize, &executor);
+static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const aclTensor* C, const aclTensor* out)
+{
+    if (A->GetStorageFormat() != Format::FORMAT_ND || B->GetStorageFormat() != Format::FORMAT_ND ||
+        C->GetStorageFormat() != Format::FORMAT_ND || out->GetStorageFormat() != Format::FORMAT_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND");
+        return false;
+    }
+    return true;
+}
 ```
 
-**适用场景**：上下游算子均以 NZ 格式交互（如 Conv → GEMM → Add 的融合链路），数据全程保持 NZ，零转换开销。
+四个 tensor（A、B、C、out）必须全部为 `FORMAT_ND`，否则 `aclnnGemmGetWorkspaceSize` 直接返回 `ACLNN_ERR_PARAM_INVALID`。即使通过 `aclCreateTensor` 声明为 `ACL_FORMAT_FRACTAL_NZ`，也会在参数校验阶段被拒绝。
 
-**路径 2：ND 输入 → NZ 输出（等价于 aclblas transC=ACL_TRANS_NZ）**
+**aclblas 的 NZ 格式迁移处理方案：**
 
-```cpp
-// A、B 为 ND 格式
-aclTensor* tensorA = aclCreateTensor(dimsND_A, ACL_FLOAT16, ACL_FORMAT_ND, ...);
-aclTensor* tensorB = aclCreateTensor(dimsND_B, ACL_FLOAT16, ACL_FORMAT_ND, ...);
+| aclblas 场景 | aclnn 迁移方案 | 说明 |
+|-------------|---------------|------|
+| `transA=N, transB=N, transC=N` | `aclnnGemm` 全 ND | 直接替换，无额外操作 |
+| `transA=NZ, transB=NZ, transC=NZ` | **方案 A**：调用 `aclnnTransData` NZ→ND 转换后再调用 `aclnnGemm` | 增加两次 ND↔NZ 转换开销 |
+| `transA=N, transB=N, transC=NZ` | **方案 B**：调用 `aclnnGemm`（ND 路径），然后 `aclnnTransData` ND→NZ | 增加一次后置转换 |
+| 混合 NZ 场景 | **方案 C**：继续使用 `aclopExecuteV2` 路径 | NZ 场景 aclnn 无直接替代 |
 
-// 输出声明为 NZ（aclnn 内部自动 ND → NZ 转换）
-const int64_t dimsNZ_C[] = {Ceil(n, 16), Ceil(m, 16), 16, 16};
-aclTensor* tensorOut = aclCreateTensor(dimsNZ_C, ACL_FLOAT16,
-    ACL_FORMAT_FRACTAL_NZ, nullptr, 0, ACL_FLOAT16, nullptr);
-
-aclnnGemm(..., tensorOut, ...);
-```
-
-**注意**：`aclnnGemm` 是否支持输入 ND + 输出 NZ 取决于 CANN 版本，部分版本要求输入输出格式一致。若不支持，需显式调用 `aclnnTransData` 进行后置转换。
-
-**路径 3：显式 ND ↔ NZ 转换 + aclnnGemm ND 路径（兜底方案）**
-
-```cpp
-// Step 1: ND 输入保持不变
-aclTensor* tensorA_ND = aclCreateTensor(dimsND_A, ACL_FLOAT16, ACL_FORMAT_ND, ...);
-
-// Step 2: 显式转换 ND → NZ
-uint64_t wsSize = 0;
-aclOpExecutor* exec = nullptr;
-aclTensor* tensorA_NZ = /* 预分配的 NZ 格式 tensor */;
-aclnnTransDataGetWorkspaceSize(tensorA_ND, tensorA_NZ, &wsSize, &exec);
-aclnnTransData(workspace, wsSize, exec, stream);
-
-// Step 3: aclnnGemm 走纯 ND 路径
-aclnnGemm(..., tensorA_NZ, tensorB_NZ, ..., tensorOut_NZ, ...);
-```
-
-##### aclblas NZ → aclnn 映射矩阵
-
-| aclblas 场景 | aclnn 等价方案 | 复杂度 | 性能影响 |
-|-------------|---------------|--------|---------|
-| `transA=N, transB=N, transC=N` | `aclnnGemm` 全 ND | 低 | 无 |
-| `transA=NZ, transB=NZ, transC=NZ` | 路径 1（全 NZ tensor） | 中 | 无（数据已在 NZ 格式） |
-| `transA=N, transB=N, transC=NZ` | 路径 2（输出 NZ）或 路径 3 | 中 | 一次 ND→NZ 转换 |
-| `transA=NZ, transB=N, transC=NZ` | 路径 1（A 预转为 NZ，B/C 按需） | 中 | 取决于 A 是否已是 NZ |
-| INT8 + NZ（A 切 `FRACTAL_Z`） | 需调用方自行处理 Z 格式 shape | 高 | 同路径 1 |
-
-##### NZ 分块规则速查
-
-从 `gemm_ops.cpp:58-90` 提取的分块参数：
-
-| 数据类型 | 矩阵 | NZ Shape | BLOCK / BLOCK_REDUCE |
-|---------|------|----------|---------------------|
-| FP16/BF16/FLOAT | A | `{Ceil(k, 16), Ceil(m, 16), 16, 16}` | BLOCK=16, BLOCK_REDUCE=16 |
-| INT8 | A | `{Ceil(k, 32), Ceil(m, 16), 16, 32}` | BLOCK=16, BLOCK_REDUCE_INT8=32 |
-| FP16/BF16/FLOAT | B | `{Ceil(n, 16), Ceil(k, 16), 16, 16}` | 同上 |
-| INT8 | B | `{Ceil(n, 16), Ceil(k, 32), 32, 16}`（format→`FRACTAL_Z`） | 注意 Z 格式维度顺序不同 |
-| FP16/BF16/FLOAT | C | `{Ceil(n, 16), Ceil(m, 16), 16, 16}` | 同上 |
-
-> **关键**：迁移到 aclnn 时，如果上游算子输出已经是 NZ 格式（如 `aclnnConv2d` 的 NZ 模式），则无需任何转换，直接声明 NZ tensor 即可；如果上游是 ND 格式但下游需要 NZ，则需权衡是一次性转换后全链路 NZ，还是每次 GEMM 前后各做一次 ND↔NZ 转换。
+**关键结论：** 迁移到 aclnn 时，如果上游算子输出已经是 NZ 格式（如 `aclnnConv2d` 的 NZ 模式），必须在调用 `aclnnGemm` 前通过 `aclnnTransData` 显式转换为 ND 格式；如果需要 NZ 格式输出，需要在 `aclnnGemm` 计算完成后再次调用 `aclnnTransData` 进行后置转换。每次 ND↔NZ 转换约增加 5-15% 开销（取决于矩阵规模），因此全 NZ 链路场景建议继续使用 `aclopExecuteV2` 路径或等待 CANN 后续版本支持。
 
 #### 功能影响
 - FP16/FLOAT/BF16 + ND 格式：功能完全可替代
-- NZ 格式输入：aclnnGemm 支持 NZ 格式的 Tensor 作为输入（Tensor format 字段声明为 `ACL_FORMAT_FRACTAL_NZ`），**前提是数据已预先转换为 NZ 布局**
-- NZ 格式输出 (transC=NZ)：通过声明输出 Tensor format 为 `ACL_FORMAT_FRACTAL_NZ` 实现，部分 CANN 版本可能需显式 `aclnnTransData` 后置转换
+- **NZ 格式：aclnnGemm 完全不支持**（CheckFormat 强制要求全部 ND），需通过 `aclnnTransData` 转换或继续使用 aclopExecuteV2 路径
 - INT8 场景：aclnnGemm 不支持 INT8/INT32 数据类型
 
 #### 性能影响
 - 编译开销：aclnn 两段式预编译，executor 可复用，优于 aclblas 运行时查找
 - 执行性能：底层 matmul 原语相同，性能相当
-- NZ 格式场景：若数据已在 NZ 格式（路径 1），**零额外开销**；若需 ND↔NZ 转换（路径 2/3），每次转换约增加 5-15% 开销（取决于矩阵规模），建议在全 NZ 链路中使用
+- **NZ 格式场景：每次 ND↔NZ 转换约增加 5-15% 开销**（取决于矩阵规模），全 NZ 链路场景建议继续使用 aclopExecuteV2 路径
 
 ---
 
