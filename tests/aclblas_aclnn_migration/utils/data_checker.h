@@ -14,6 +14,10 @@ public:
     // INT32 comparison (strict equality)
     bool CompareInt32(void* result1, void* result2, size_t count);
 
+    // BF16 comparison (tolerance 1e-2)
+    bool CompareBFloat16(void* result1, void* result2,
+                         size_t count, double tolerance = 1e-2);
+
     double GetMaxError() const;
     double GetMeanError() const;
 

@@ -316,7 +316,7 @@ std::vector<TestResult> RunGemmTests(TestContext& ctx) {
             matchOk = checker.CompareFloat(
                 bufCBlas.hostPtr, bufCnn.hostPtr, numElements, 1e-5);
         } else if (tc.dtypeC == ACL_BF16) {
-            matchOk = checker.CompareFloat16(
+            matchOk = checker.CompareBFloat16(
                 bufCBlas.hostPtr, bufCnn.hostPtr, numElements, 1e-2);
         } else if (tc.dtypeC == ACL_INT32) {
             matchOk = checker.CompareInt32(

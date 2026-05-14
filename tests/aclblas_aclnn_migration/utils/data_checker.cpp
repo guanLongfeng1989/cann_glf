@@ -58,5 +58,34 @@ bool DataChecker::CompareInt32(void* result1, void* result2, size_t count) {
     return std::memcmp(result1, result2, count * sizeof(int32_t)) == 0;
 }
 
+bool DataChecker::CompareBFloat16(void* result1, void* result2,
+                                   size_t count, double tolerance) {
+    maxError_ = 0.0;
+    double sumError = 0.0;
+
+    // BF16 is 2 bytes: upper 16 bits of float32
+    auto* r1 = static_cast<const uint16_t*>(result1);
+    auto* r2 = static_cast<const uint16_t*>(result2);
+
+    for (size_t i = 0; i < count; ++i) {
+        float v1, v2;
+        uint32_t bits1 = static_cast<uint32_t>(r1[i]) << 16;
+        uint32_t bits2 = static_cast<uint32_t>(r2[i]) << 16;
+        std::memcpy(&v1, &bits1, sizeof(float));
+        std::memcpy(&v2, &bits2, sizeof(float));
+        double err = std::fabs(static_cast<double>(v1) - static_cast<double>(v2));
+        maxError_ = std::max(maxError_, err);
+        sumError += err;
+    }
+
+    meanError_ = sumError / count;
+    if (maxError_ > tolerance) {
+        std::cerr << "[DataChecker] BF16 check failed: maxError=" << maxError_
+                  << " > tolerance=" << tolerance << std::endl;
+        return false;
+    }
+    return true;
+}
+
 double DataChecker::GetMaxError() const { return maxError_; }
 double DataChecker::GetMeanError() const { return meanError_; }
