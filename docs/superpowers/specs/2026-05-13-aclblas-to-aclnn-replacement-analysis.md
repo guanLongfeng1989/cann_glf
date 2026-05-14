@@ -54,16 +54,272 @@ typedef enum aclComputeType {
 | aclnn 接口 | 功能 | 支持数据类型 | 特点 |
 |---|---|---|---|
 | `aclnnGemm` | `out = alpha*A@B + beta*C` | FLOAT, FLOAT16, BF16 | 两段式，支持 transA/transB，仅 ND 格式 |
+| `aclnnGemmV3` | `out = alpha*(A@B) + beta*C` | FLOAT16, BFLOAT16 | 两段式，支持非连续 tensor（仅转置场景），C 为原地累加输出 |
 | `aclnnAddmv` | `out = beta*self + alpha*(mat@vec)` | FLOAT16, FLOAT, DOUBLE 等 | 两段式，**不支持 mat 转置** |
-| `aclnnMv` | `out = self @ vec` | FLOAT16, FLOAT, DOUBLE 等 | 纯矩阵向量乘，**无 alpha/beta** |
+| `aclnnMv` | `out = self @ vec` | FLOAT16, FLOAT, BF16 | 纯矩阵向量乘，**无 alpha/beta** |
 
 ---
 
-## 3. 逐个接口详细分析
+## 3. aclnn 接口与参数详解
+
+本节基于 ops-nn 代码仓的 `aclnnGemm`、`aclnnGemmV3`、`aclnnAddmv`、`aclnnMv` 接口源码，逐个描述接口原型、参数语义、约束条件及调用流程。
+
+### 3.1 aclnnGemm
+
+#### 3.1.1 接口原型
+
+```c
+// 第一段：计算 workspace 大小，返回 executor
+aclnnStatus aclnnGemmGetWorkspaceSize(
+    const aclTensor* A,          // 左矩阵
+    const aclTensor* B,          // 右矩阵
+    const aclTensor* C,          // bias 矩阵
+    float alpha,                 // 标量 alpha
+    float beta,                  // 标量 beta
+    int64_t transA,              // A 是否转置: 0=不转置, 1=转置
+    int64_t transB,              // B 是否转置: 0=不转置, 1=转置
+    aclTensor* out,              // 输出矩阵
+    int8_t cubeMathType,         // Cube 计算精度: 0=KEEP_DTYPE, 1=ALLOW_FP32_DOWN_PRECISION
+    uint64_t* workspaceSize,     // 输出: workspace 大小
+    aclOpExecutor** executor     // 输出: 执行器
+);
+
+// 第二段：执行计算
+aclnnStatus aclnnGemm(
+    void* workspace,             // device 侧 workspace 地址
+    uint64_t workspaceSize,      // workspace 大小
+    aclOpExecutor* executor,     // 第一段返回的执行器
+    aclrtStream stream           // ACL 执行流
+);
+```
+
+#### 3.1.2 计算公式
+
+```
+out = alpha * op(A) @ op(B) + beta * C
+```
+
+其中 `op(A)`、`op(B)` 是根据 `transA/transB` 转置后的矩阵，`alpha`、`beta` 是标量常数。
+
+#### 3.1.3 参数详解
+
+| 参数名 | I/O | 描述 | 数据类型 | 数据格式 | 约束 |
+|--------|-----|------|----------|----------|------|
+| A | 输入 | 矩阵乘左矩阵 | FLOAT, FLOAT16, BFLOAT16 | ND | 必须为 2 维 tensor |
+| B | 输入 | 矩阵乘右矩阵 | FLOAT, FLOAT16, BFLOAT16 | ND | 必须为 2 维 tensor，K 维度需与 A 匹配 |
+| C | 输入 | bias 输入，与 A@B 结果 broadcast 相加 | FLOAT, FLOAT16, BFLOAT16 | ND | shape 需与 A@B 结果兼容（支持 broadcast） |
+| alpha | 输入 | 与 A@B 结果相乘的标量 | float (host 值) | - | - |
+| beta | 输入 | 与 C 相乘的标量 | float (host 值) | - | - |
+| transA | 输入 | A 的转置标志 | int64_t: 0 或 1 | - | 0=不转置, 1=转置 |
+| transB | 输入 | B 的转置标志 | int64_t: 0 或 1 | - | 0=不转置, 1=转置 |
+| out | 输出 | 输出矩阵 | FLOAT, FLOAT16, BFLOAT16 | ND | shape 必须与 A@B 结果一致 |
+| cubeMathType | 输入 | Cube 单元计算精度控制 | int8_t: 0 或 1 | - | 0=KEEP_DTYPE, 1=ALLOW_FP32_DOWN_PRECISION |
+
+#### 3.1.4 约束说明
+
+- **不支持空 tensor**（A/B/C/out 为空时有特殊处理逻辑）
+- **仅支持 ND 格式**，不支持 `FORMAT_FRACTAL_NZ` 等分块格式
+- **支持连续 tensor**，非连续 tensor 仅支持转置场景
+- A 和 B 必须为 2 维，且 K 维度（考虑转置后）必须相等
+- C 的 shape 必须能与 A@B 的结果 broadcast
+- out 的 shape 必须与 A@B 的结果完全一致
+- BFLOAT16 仅在 DAV_2201 / DAV_3510 架构上支持
+
+#### 3.1.5 aclnnGemmV3 差异
+
+`aclnnGemmV3` 与 `aclnnGemm` 功能相同，计算公式同为 `out = alpha*(A@B) + beta*C`，主要差异：
+
+| 维度 | aclnnGemm | aclnnGemmV3 |
+|------|-----------|-------------|
+| 支持数据类型 | FLOAT, FLOAT16, BFLOAT16 | **仅 FLOAT16, BFLOAT16**（不支持 FLOAT） |
+| 非连续 tensor | 仅支持转置场景 | 支持非连续 tensor，**仅转置场景** |
+| C 参数语义 | bias 输入 | **原地累加输出**（in-place accumulation） |
+| 硬件支持 | 通用 | 昇腾 910_95 / Atlas A3 / Atlas A2 |
+
+#### 3.1.6 调用流程
+
+```
+1. aclCreateTensor 创建 A, B, C, out 四个 tensor 描述符
+2. aclnnGemmGetWorkspaceSize(A, B, C, alpha, beta, transA, transB, out, cubeMathType, &workspaceSize, &executor)
+3. aclrtMalloc(&workspace, workspaceSize, ...)  （workspaceSize > 0 时）
+4. aclnnGemm(workspace, workspaceSize, executor, stream)
+5. aclrtSynchronizeStream(stream)
+6. aclDestroyTensor + aclrtFree 释放资源
+```
 
 ---
 
-### 3.1 aclblasGemmEx
+### 3.2 aclnnMv
+
+#### 3.2.1 接口原型
+
+```c
+// 第一段：计算 workspace 大小
+aclnnStatus aclnnMvGetWorkspaceSize(
+    const aclTensor* self,         // 输入矩阵 (n x m)
+    const aclTensor* vec,          // 输入向量 (m)
+    aclTensor* out,                // 输出向量 (n)
+    int8_t cubeMathType,           // Cube 计算精度
+    uint64_t* workspaceSize,       // 输出: workspace 大小
+    aclOpExecutor** executor       // 输出: 执行器
+);
+
+// 第二段：执行计算
+aclnnStatus aclnnMv(
+    void* workspace,
+    uint64_t workspaceSize,
+    aclOpExecutor* executor,
+    aclrtStream stream
+);
+```
+
+#### 3.2.2 计算公式
+
+```
+out = self @ vec
+```
+
+纯矩阵向量乘法，**无 alpha/beta 标量参数**。
+
+#### 3.2.3 参数详解
+
+| 参数名 | I/O | 描述 | 数据类型 | 数据格式 | 约束 |
+|--------|-----|------|----------|----------|------|
+| self | 输入 | 输入矩阵 | FLOAT16, FLOAT, BFLOAT16 | ND | 必须为 2 维 (n x m) |
+| vec | 输入 | 输入向量 | 与 self 相同 | ND | 必须为 1 维 (m) |
+| out | 输出 | 输出向量 | 与 self 相同 | ND | 必须为 1 维 (n) |
+| cubeMathType | 输入 | Cube 单元计算精度控制 | int8_t: 0 或 1 | - | 0=KEEP_DTYPE, 1=ALLOW_FP32_DOWN_PRECISION |
+
+#### 3.2.4 约束说明
+
+- self 必须为 2 维 (n x m)，vec 必须为 1 维 (m)，out 必须为 1 维 (n)
+- vec、out 的数据类型必须与 self 一致
+- 不支持 NZ 格式
+- self 为空时返回全 0 tensor；out 为空时返回空 tensor
+- FLOAT 类型在 Ascend910 系列上当 cubeMathType=0 时暂不支持
+
+#### 3.2.5 调用流程
+
+```
+1. aclCreateTensor 创建 self (n×m), vec (m), out (n) 三个 tensor 描述符
+2. aclnnMvGetWorkspaceSize(self, vec, out, cubeMathType, &workspaceSize, &executor)
+3. aclrtMalloc(&workspace, workspaceSize, ...)  （workspaceSize > 0 时）
+4. aclnnMv(workspace, workspaceSize, executor, stream)
+5. 同步 + 释放资源
+```
+
+---
+
+### 3.3 aclnnAddmv
+
+#### 3.3.1 接口原型
+
+```c
+// 第一段：计算 workspace 大小
+aclnnStatus aclnnAddmvGetWorkspaceSize(
+    const aclTensor* self,         // 输入向量 (bias)
+    const aclTensor* mat,          // 输入矩阵
+    const aclTensor* vec,          // 输入向量
+    const aclScalar* alpha,        // 标量 alpha
+    const aclScalar* beta,         // 标量 beta
+    aclTensor* out,                // 输出向量
+    int8_t cubeMathType,           // Cube 计算精度
+    uint64_t* workspaceSize,       // 输出: workspace 大小
+    aclOpExecutor** executor       // 输出: 执行器
+);
+
+// 第二段：执行计算
+aclnnStatus aclnnAddmv(
+    void* workspace,
+    uint64_t workspaceSize,
+    aclOpExecutor* executor,
+    aclrtStream stream
+);
+```
+
+#### 3.3.2 计算公式
+
+```
+out = beta * self + alpha * (mat @ vec)
+```
+
+带 bias 的矩阵向量乘加操作。
+
+#### 3.3.3 参数详解
+
+| 参数名 | I/O | 描述 | 数据类型 | 数据格式 | 约束 |
+|--------|-----|------|----------|----------|------|
+| self | 输入 | bias 向量 | FLOAT, FLOAT16, BFLOAT16, DOUBLE, INT32, INT64, INT16, INT8, UINT8, BOOL | ND | 必须为 0 维或 1 维 |
+| mat | 输入 | 输入矩阵 | 同 self | ND | 必须为 2 维 |
+| vec | 输入 | 输入向量 | 同 self | ND | 必须为 1 维 |
+| alpha | 输入 | 与 mat@vec 结果相乘的标量 | 同 self | ND | - |
+| beta | 输入 | 与 self 相乘的标量 | 同 self | ND | - |
+| out | 输出 | 输出向量 | 同 self | ND | 必须为 1 维 |
+| cubeMathType | 输入 | Cube 单元计算精度控制 | int8_t: 0 或 1 | - | 0=KEEP_DTYPE, 1=ALLOW_FP32_DOWN_PRECISION |
+
+#### 3.3.4 约束说明
+
+- self 维度 ≤ 1，mat 必须为 2 维，vec 必须为 1 维，out 必须为 1 维
+- mat 的列数必须与 vec 的长度相等
+- mat 的行数必须与 out 的长度相等
+- self 的长度需与 mat 的行数相等（或 self 为空且 alpha=0）
+- **不支持 NZ 格式**（self/mat/vec/out 均不支持 `FORMAT_FRACTAL_NZ`）
+- alpha/beta 为 `aclScalar` 类型，需通过 `aclCreateScalar` 创建
+- 内部会对所有参数进行数据类型推导（promote type），需确保各参数类型可兼容推导
+
+#### 3.3.5 与 aclblasGEMV 的关键差异
+
+| 差异点 | aclblasGEMV | aclnnAddmv |
+|--------|-------------|------------|
+| 转置支持 | transA 支持 N/T/NZ | **不支持 mat 转置** |
+| alpha/beta | 设备指针 (void*) | aclScalar (host 标量) |
+| 格式支持 | 支持 NZ 隐式转换 | 仅 ND 格式 |
+| 数据类型 | 泛型 (void* + dataType) | 固定类型列表，需类型推导兼容 |
+
+#### 3.3.6 调用流程
+
+```
+1. aclCreateTensor 创建 self, mat, vec, out 四个 tensor 描述符
+2. aclCreateScalar 创建 alpha, beta 两个标量
+3. aclnnAddmvGetWorkspaceSize(self, mat, vec, alpha, beta, out, cubeMathType, &workspaceSize, &executor)
+4. aclrtMalloc(&workspace, workspaceSize, ...)  （workspaceSize > 0 时）
+5. aclnnAddmv(workspace, workspaceSize, executor, stream)
+6. 同步 + 释放资源（含 aclDestroyScalar）
+```
+
+---
+
+### 3.4 aclnn 接口公共特性
+
+#### 3.4.1 两段式执行模型
+
+所有 aclnn 接口均采用两段式设计：
+
+| 阶段 | 函数 | 作用 |
+|------|------|------|
+| 第一段 | `*GetWorkspaceSize(...)` | 参数校验 + shape 推导 + 计算图构建 + 返回 workspace 大小 + 返回 executor |
+| 第二段 | `*(workspace, workspaceSize, executor, stream)` | 实际 device 侧计算 |
+
+**executor 可复用**：第一段返回的 `aclOpExecutor*` 可在多次执行中复用（等价于 aclblas 的 handle 机制）。
+
+#### 3.4.2 与 aclblas 的核心差异汇总
+
+| 维度 | aclblas | aclnn |
+|------|---------|-------|
+| 标量传参 | alpha/beta 为 device 指针，需分配+拷贝 | **直接传 host 值**（float）或 aclScalar |
+| 形状/类型 | m/n/k/lda/ldb/ldc 显式传入 | **由 aclTensor shape 隐式推导** |
+| 格式控制 | transA/transB/transC 枚举隐式转换 NZ | Tensor format 字段显式声明 |
+| 输入输出 | matrixC 原地写（in-place） | **需单独创建 out Tensor** |
+| 调用方式 | 一段式直接执行 | 两段式：GetWorkspaceSize + Execute |
+| 句柄机制 | aclopHandle + aclopExecWithHandle | aclOpExecutor 复用（GetWorkspaceSize 返回） |
+
+---
+
+## 4. 逐个接口详细分析
+
+---
+
+### 4.1 aclblasGemmEx
 
 #### 功能描述
 通用矩阵-矩阵乘法：`C = alpha * op(A) @ op(B) + beta * C`
@@ -321,7 +577,7 @@ aclnnGemm(..., tensorA_NZ, tensorB_NZ, ..., tensorOut_NZ, ...);
 
 ---
 
-### 3.2 aclblasCreateHandleForGemmEx
+### 4.2 aclblasCreateHandleForGemmEx
 
 #### 功能描述
 预编译 GEMM 操作的句柄，后续通过 `aclopExecWithHandle` 执行，避免每次执行的运行时编译开销。
@@ -415,7 +671,7 @@ aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
 
 ---
 
-### 3.3 aclblasHgemm
+### 4.3 aclblasHgemm
 
 #### 功能描述
 FP16 版本的矩阵-矩阵乘法：`C = alpha * op(A) @ op(B) + beta * C`
@@ -536,7 +792,7 @@ aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
 
 ---
 
-### 3.4 aclblasCreateHandleForHgemm
+### 4.4 aclblasCreateHandleForHgemm
 
 #### 功能描述
 FP16 GEMM 的预编译句柄。
@@ -592,7 +848,7 @@ aclnnGemmGetWorkspaceSize(tensorA, tensorB, tensorC,
 
 ---
 
-### 3.5 aclblasS8gemm
+### 4.5 aclblasS8gemm
 
 #### 功能描述
 INT8 量化矩阵-矩阵乘法：`C(INT32) = alpha(INT32) * op(A(INT8)) @ op(B(INT8)) + beta(INT32) * C(INT32)`
@@ -682,7 +938,7 @@ aclrtFree(d_alpha); aclrtFree(d_beta);
 
 ---
 
-### 3.6 aclblasCreateHandleForS8gemm
+### 4.6 aclblasCreateHandleForS8gemm
 
 #### 功能描述
 INT8 GEMM 的预编译句柄。
@@ -725,7 +981,7 @@ aclopDestroyHandle(handle);
 
 ---
 
-### 3.7 aclblasGemvEx
+### 4.7 aclblasGemvEx
 
 #### 功能描述
 通用矩阵-向量乘法：`y = alpha * op(A) @ x + beta * y`
@@ -898,7 +1154,7 @@ aclDestroyScalar(alphaScalar); aclDestroyScalar(betaScalar);
 
 ---
 
-### 3.8 aclblasCreateHandleForGemvEx
+### 4.8 aclblasCreateHandleForGemvEx
 
 #### 功能描述
 GEMV 的预编译句柄。
@@ -954,7 +1210,7 @@ aclnnGemmGetWorkspaceSize(tensorA, tensorX, tensorY,
 
 ---
 
-### 3.9 aclblasHgemv
+### 4.9 aclblasHgemv
 
 #### 功能描述
 FP16 版本的矩阵-向量乘法：`y = alpha * op(A) @ x + beta * y`
@@ -1054,7 +1310,7 @@ aclDestroyTensor(tensorY); aclDestroyTensor(tensorOut);
 
 ---
 
-### 3.10 aclblasCreateHandleForHgemv
+### 4.10 aclblasCreateHandleForHgemv
 
 #### 功能描述
 FP16 GEMV 的预编译句柄。
@@ -1103,7 +1359,7 @@ aclnnGemmGetWorkspaceSize(tensorA, tensorX, tensorY,
 
 ---
 
-### 3.11 aclblasS8gemv
+### 4.11 aclblasS8gemv
 
 #### 功能描述
 INT8 版本的矩阵-向量乘法：`y(INT32) = alpha(INT32) * op(A(INT8)) @ x(INT8) + beta(INT32) * y(INT32)`
@@ -1172,7 +1428,7 @@ aclrtFree(d_alpha); aclrtFree(d_beta);
 
 ---
 
-### 3.12 aclblasCreateHandleForS8gemv
+### 4.12 aclblasCreateHandleForS8gemv
 
 #### 功能描述
 INT8 GEMV 的预编译句柄。
@@ -1208,17 +1464,17 @@ aclopDestroyHandle(handle);
 
 ---
 
-## 4. 汇总替换方案表
+## 5. 汇总替换方案表
 
 | # | aclblas 接口 | 推荐 aclnn 替代 | 可行性 | 关键限制 |
 |---|---|---|---|---|
-| 1 | `aclblasGemmEx` (FP16/FLOAT/BF16) | `aclnnGemm` | **可替换** | NZ 格式需改为 Tensor format 显式声明，见 3.1 NZ 深度对比 |
+| 1 | `aclblasGemmEx` (FP16/FLOAT/BF16) | `aclnnGemm` | **可替换** | NZ 格式需改为 Tensor format 显式声明，见 4.1 NZ 深度对比 |
 | 2 | `aclblasCreateHandleForGemmEx` | `aclnnGemmGetWorkspaceSize` | **可替换** | 同上 |
 | 3 | `aclblasHgemm` | `aclnnGemm` | **可替换** | 同上 |
 | 4 | `aclblasCreateHandleForHgemm` | `aclnnGemmGetWorkspaceSize` | **可替换** | 同上 |
 | 5 | `aclblasS8gemm` | **无** | **不可替换** | aclnn 无 INT8->INT32 GEMM |
 | 6 | `aclblasCreateHandleForS8gemm` | **无** | **不可替换** | 同上 |
-| 7 | `aclblasGemvEx` (FP16/FLOAT/BF16) | `aclnnGemm`(n=1) 或 `aclnnAddmv` | **可替换** | aclnnAddmv 不支持 transA；NZ 格式见 3.1 NZ 深度对比 |
+| 7 | `aclblasGemvEx` (FP16/FLOAT/BF16) | `aclnnGemm`(n=1) 或 `aclnnAddmv` | **可替换** | aclnnAddmv 不支持 transA；NZ 格式见 4.1 NZ 深度对比 |
 | 8 | `aclblasCreateHandleForGemvEx` | `aclnnGemmGetWorkspaceSize`(n=1) | **可替换** | 同上 |
 | 9 | `aclblasHgemv` | `aclnnGemm`(n=1) 或 `aclnnAddmv` | **可替换** | 同上 |
 | 10 | `aclblasCreateHandleForHgemv` | `aclnnGemmGetWorkspaceSize`(n=1) | **可替换** | 同上 |
@@ -1230,7 +1486,7 @@ aclopDestroyHandle(handle);
 
 ---
 
-## 5. INT8 路径处理建议
+## 6. INT8 路径处理建议
 
 由于 aclnn 当前不支持 INT8 GEMM/GEMV，有两种处理方式：
 
