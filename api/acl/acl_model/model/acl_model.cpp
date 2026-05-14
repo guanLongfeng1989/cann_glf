@@ -13,6 +13,7 @@
 #include "model_common.h"
 #include "model_desc_internal.h"
 #include "acl_resource_manager_om2.h"
+#include "common/log_inner.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -602,11 +603,16 @@ aclError aclmdlCreateAndGetOpDesc(uint32_t deviceId, uint32_t streamId,
 {
     const aclError ret = aclmdlCreateAndGetOpDescImpl(deviceId, streamId, taskId, opName, opNameLen,
         inputDesc, numInputs, outputDesc, numOutputs);
-    if (ret == ACL_SUCCESS) {
+    if ((ret == ACL_SUCCESS) || (ret == ACL_ERROR_FAILURE) || (ret == ACL_ERROR_INVALID_PARAM)) {
         return ret;
     }
-    return aclmdlCreateAndGetOpDescImplOm2(deviceId, streamId, taskId, opName, opNameLen,
+    const aclError om2Ret = aclmdlCreateAndGetOpDescImplOm2(deviceId, streamId, taskId, opName, opNameLen,
         inputDesc, numInputs, outputDesc, numOutputs);
+    if (om2Ret != ACL_SUCCESS) {
+        ACL_LOG_CALL_ERROR("[Get][OpDescInfo]get op desc failed, om result[%d], om2 result[%d], "
+            "deviceId[%u], streamId[%u], taskId[%u]", ret, om2Ret, deviceId, streamId, taskId);
+    }
+    return om2Ret;
 }
 
 aclError aclmdlLoadWithConfig(const aclmdlConfigHandle *handle, uint32_t *modelId)

@@ -2409,8 +2409,8 @@ aclError aclmdlCreateAndGetOpDescImpl(uint32_t deviceId, uint32_t streamId, uint
     ACL_LOG_DEBUG("call ge interface executor.GetOpDescInfo");
     const ge::Status geRet = executor.GetOpDescInfo(deviceId, streamId, taskId, opDescInfo);
     if (geRet != ge::SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Get][OpDescInfo]get op desc failed, ge result[%d], deviceId[%u], streamId[%u], taskId[%u]",
-            geRet, deviceId, streamId, taskId);
+        ACL_LOG_INFO("[Get][OpDescInfo]get op desc from om failed, ge result[%d], deviceId[%u], streamId[%u], "
+            "taskId[%u]", geRet, deviceId, streamId, taskId);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(geRet));
     }
 
