@@ -283,18 +283,8 @@ build_graphengine()
       ENABLE_GCOV="false"
       echo "[INFO] Coverage mode disabled (no -c parameter), GCOV=false"
     fi
-    # 检测架构，ARM架构上不启用ASAN（性能开销太大）
-    ARCH=$(uname -m)
-    if [[ "X$ARCH" != "Xaarch64" ]]; then
-      # x86架构：启用ASAN
-      if [[ "X$ENABLE_PARSER_UT" != "Xon" ]] && [[ "X$ENABLE_PARSER_ST" != "Xon" ]]; then
-        ENABLE_ASAN="true"
-        echo "[INFO] ASAN enabled on x86 architecture (${ARCH})"
-      fi
-    else
-      # ARM架构：不启用ASAN，避免性能问题
-      ENABLE_ASAN="false"
-      echo "[INFO] ASAN disabled on ARM architecture (aarch64) due to high performance overhead (~5-8x vs x86)"
+    if [[ "X$ENABLE_PARSER_UT" = "Xon" ]] || [[ "X$ENABLE_PARSER_ST" = "Xon" ]]; then
+      ENABLE_ASAN=${ASAN_MODE}
     fi
   fi
   cmake -D ENABLE_OPEN_SRC=True \

@@ -100,14 +100,14 @@ checkopts()
         ENABLE_ENGINES_COMPILE="off"
         ENABLE_UT="on"
         ENABLE_FE_LLT="on"
-        ENABLE_ASAN="true"
+        ENABLE_ASAN=${ASAN_MODE}
         CMAKE_BUILD_TYPE="GCOV"
         ;;
       s)
         ENABLE_ENGINES_COMPILE="off"
         ENABLE_ST="on"
         ENABLE_FE_LLT="on"
-        ENABLE_ASAN="true"
+        ENABLE_ASAN=${ASAN_MODE}
         CMAKE_BUILD_TYPE="GCOV"
         ;;
       h)
@@ -156,12 +156,6 @@ checkopts()
   else
     ENABLE_GCOV="false"
     echo "[INFO] GCOV compilation disabled (no --coverage flags)"
-  fi
-
-  if [[ "X$ARCH" = "Xaarch64" ]]; then
-    # ARM架构：不启用ASAN
-    ENABLE_ASAN="false"
-    echo "[INFO] ASAN disabled on ARM architecture (aarch64) due to high performance overhead"
   fi
 }
 
