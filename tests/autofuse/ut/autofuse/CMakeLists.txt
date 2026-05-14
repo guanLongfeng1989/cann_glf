@@ -81,6 +81,8 @@ target_link_libraries(autofusion_ut PRIVATE ${ASCGEN_COMMON_LINK_OPTION}
         aihac_codegen_toolkit
         ascend_hal
         platform
+        aihac_ir
+        aihac_ir_register
         aihac_symbolizer_af
         graph_af
         graph_base_af
