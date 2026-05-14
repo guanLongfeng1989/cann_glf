@@ -157,11 +157,6 @@ rtError_t rtSetTSDevice(uint32_t tsId) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtGetDeviceCount(int32_t *count) {
-  *count = 1;
-  return RT_ERROR_NONE;
-}
-
 rtError_t rtDeviceReset(int32_t device) {
   return RT_ERROR_NONE;
 }
@@ -375,16 +370,13 @@ rtError_t rtMemSetRC(const void *dev_ptr, uint64_t size, uint32_t read_count) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtStreamSwitchEx(void *ptr, rtCondition_t condition, void *value_ptr, rtStream_t true_stream,
-                           rtStream_t stream, rtSwitchDataType_t data_type) {
+rtError_t aclrtSwitchStream(void *leftValue, aclrtCondition cond, void *rightValue,
+                            aclrtCompareDataType dataType, aclrtStream trueStream,
+                            aclrtStream falseStream, aclrtStream stream) {
   return RT_ERROR_NONE;
 }
 
 rtError_t rtStreamActive(rtStream_t active_stream, rtStream_t stream) {
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtEventReset(rtEvent_t event, rtStream_t stream) {
   return RT_ERROR_NONE;
 }
 
@@ -420,10 +412,6 @@ rtError_t rtSetSocVersion(const char *version) {
 }
 
 rtError_t rtGetSocVersion(char *version, const uint32_t maxLen) {
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtGetAiCoreCount(uint32_t *aiCoreCnt) {
   return RT_ERROR_NONE;
 }
 
