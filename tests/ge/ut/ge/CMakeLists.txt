@@ -1218,7 +1218,6 @@ target_link_libraries(ge_manual_test
         ge_compiler
         graph_base
         gert
-        aihac_ir
         aihac_autofusion
         ge_running_env ge_runtime_stub GTest::gtest GTest::gtest_main GTest::gmock_main
         ${COMMON_SHARED_LIBRARIES} -lrt -ldl
