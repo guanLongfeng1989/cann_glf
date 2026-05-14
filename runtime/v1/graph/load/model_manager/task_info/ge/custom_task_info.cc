@@ -23,8 +23,8 @@
 #include "graph/custom_op.h"
 #include "graph/load/model_manager/sink_only_allocator.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
-#include "exe_graph/runtime/update_host_args_context.h"  // Mode B support
-#include "exe_graph/runtime/custom_kernel_launcher.h"
+#include "exe_graph/runtime/update_host_args_context.h"
+#include "graph/load/model_manager/task_info/ge/custom_kernel_launcher.h"
 
 namespace {
 bool IsInputDescValid(const ge::GeTensorDesc &input_desc, size_t &invalid_index_num) {

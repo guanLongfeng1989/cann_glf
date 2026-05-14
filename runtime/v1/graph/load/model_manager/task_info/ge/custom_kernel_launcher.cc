@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "exe_graph/runtime/custom_kernel_launcher.h"
+#include "graph/load/model_manager/task_info/ge/custom_kernel_launcher.h"
 #include "graph/load/model_manager/task_info/ge/custom_task_info.h"
 #include "common/ge_common/util.h"
 

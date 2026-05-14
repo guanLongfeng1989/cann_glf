@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef METADEF_INC_EXE_GRAPH_RUNTIME_CUSTOM_KERNEL_LAUNCHER_H_
-#define METADEF_INC_EXE_GRAPH_RUNTIME_CUSTOM_KERNEL_LAUNCHER_H_
+#ifndef GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_CUSTOM_KERNEL_LAUNCHER_H_
+#define GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_CUSTOM_KERNEL_LAUNCHER_H_
 
 #include "exe_graph/runtime/kernel_launcher.h"
 
@@ -31,4 +31,4 @@ class SinkOpKernelLauncher : public gert::KernelLauncher {
 
 }  // namespace ge
 
-#endif  // METADEF_INC_EXE_GRAPH_RUNTIME_CUSTOM_KERNEL_LAUNCHER_H_
+#endif  // GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_CUSTOM_KERNEL_LAUNCHER_H_
