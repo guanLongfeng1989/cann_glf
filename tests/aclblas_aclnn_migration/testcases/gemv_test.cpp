@@ -10,7 +10,6 @@
 
 #include "acl/ops/acl_cblas.h"
 #include "aclnn/acl_meta.h"
-#include "aclnn/opdev/op_errno.h"
 #include "aclnnop/aclnn_gemm.h"
 
 static size_t GetDtypeSize(aclDataType dtype) {
@@ -175,7 +174,7 @@ static bool RunAclnnGemv(const TestCase& tc, const TensorBuffer& bufA,
         &workspaceSize, &executor);
     segTimer.RecordPrepareEnd();
 
-    if (status != ACLNN_SUCCESS) {
+    if (status != OK) {
         std::cerr << "    [ERROR] aclnnGemmGetWorkspaceSize failed: "
                   << status << std::endl;
         aclDestroyTensor(tensorA);
@@ -215,7 +214,7 @@ static bool RunAclnnGemv(const TestCase& tc, const TensorBuffer& bufA,
     aclDestroyTensor(tensorX);
     aclDestroyTensor(tensorY);
 
-    if (status != ACLNN_SUCCESS) {
+    if (status != OK) {
         std::cerr << "    [ERROR] aclnnGemm (for GEMV) failed: "
                   << status << std::endl;
         return false;

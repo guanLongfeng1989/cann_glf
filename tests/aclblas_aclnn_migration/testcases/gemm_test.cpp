@@ -10,7 +10,6 @@
 
 #include "acl/ops/acl_cblas.h"
 #include "aclnn/acl_meta.h"
-#include "aclnn/opdev/op_errno.h"
 #include "aclnnop/aclnn_gemm.h"
 
 static size_t GetDtypeSize(aclDataType dtype) {
@@ -129,7 +128,7 @@ static bool RunAclnnGemm(const TestCase& tc, const TensorBuffer& bufA,
         &workspaceSize, &executor);
     segTimer.RecordPrepareEnd();
 
-    if (status != ACLNN_SUCCESS) {
+    if (status != OK) {
         std::cerr << "    [ERROR] aclnnGemmGetWorkspaceSize failed with status: "
                   << status << std::endl;
         aclDestroyTensor(tensorA);
@@ -169,7 +168,7 @@ static bool RunAclnnGemm(const TestCase& tc, const TensorBuffer& bufA,
     aclDestroyTensor(tensorB);
     aclDestroyTensor(tensorC);
 
-    if (status != ACLNN_SUCCESS) {
+    if (status != OK) {
         std::cerr << "    [ERROR] aclnnGemm failed with status: "
                   << status << std::endl;
         return false;
@@ -214,16 +213,20 @@ std::vector<TestResult> RunGemmTests(TestContext& ctx) {
         }
 
         // Fill random data based on dtype
-        if (tc.dtypeA == ACL_FLOAT16 || tc.dtypeA == ACL_BF16) {
+        if (tc.dtypeA == ACL_FLOAT16) {
             FillRandomFloat16(bufA.hostPtr, tc.m * tc.k);
+        } else if (tc.dtypeA == ACL_BF16) {
+            FillRandomBFloat16(bufA.hostPtr, tc.m * tc.k);
         } else if (tc.dtypeA == ACL_FLOAT) {
             FillRandomFloat(bufA.hostPtr, tc.m * tc.k);
         } else if (tc.dtypeA == ACL_INT8) {
             FillRandomInt8(bufA.hostPtr, tc.m * tc.k);
         }
 
-        if (tc.dtypeB == ACL_FLOAT16 || tc.dtypeB == ACL_BF16) {
+        if (tc.dtypeB == ACL_FLOAT16) {
             FillRandomFloat16(bufB.hostPtr, tc.k * tc.n);
+        } else if (tc.dtypeB == ACL_BF16) {
+            FillRandomBFloat16(bufB.hostPtr, tc.k * tc.n);
         } else if (tc.dtypeB == ACL_FLOAT) {
             FillRandomFloat(bufB.hostPtr, tc.k * tc.n);
         } else if (tc.dtypeB == ACL_INT8) {
