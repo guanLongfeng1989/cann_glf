@@ -1110,7 +1110,7 @@ GetTaskArgsRefreshInfos:
 
 ---
 
-# 特性3.5：内置算子Args统一分配流程（架构补全）
+# 特性5：内置算子Args统一分配流程（架构补全）
 
 ## 整体介绍
 
@@ -1352,7 +1352,7 @@ DistributeTask:
 
 ---
 
-# 特性4：ModelArgsManager刷新集成
+# 特性6：ModelArgsManager刷新集成
 
 ## 整体介绍
 
