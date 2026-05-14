@@ -53,9 +53,10 @@ static bool RunAclblasGemm(const TestCase& tc, const TensorBuffer& bufA,
     const void* alphaPtr = &alphaFloat;
     const void* betaPtr = &betaFloat;
 
-    int lda = tc.transA == ACL_TRANS_T ? tc.k : tc.m;
-    int ldb = tc.transB == ACL_TRANS_T ? tc.n : tc.k;
-    int ldc = tc.n;
+    // CANN 9.0.0 ACLBLAS only supports lda/ldb/ldc=-1 (reserved parameters)
+    int lda = -1;
+    int ldb = -1;
+    int ldc = -1;
 
     aclComputeType computeType = ACL_COMPUTE_HIGH_PRECISION;
 

@@ -33,4 +33,5 @@ target_link_libraries(aclblas_aclnn_test PRIVATE
     acl_op_executor
     nnopbase
     opapi
+    opapi_nn
 )

@@ -25,6 +25,17 @@ bool TestContext::Initialize(int32_t deviceId) {
         return false;
     }
 
+    // Initialize ACLNN framework (required for aclnn operator execution)
+    aclnnStatus nnRet = aclnnInit(nullptr);
+    if (nnRet != OK) {
+        std::cerr << "[TestContext] aclnnInit failed, ret=" << nnRet << std::endl;
+        aclrtDestroyStream(stream_);
+        aclrtResetDevice(deviceId_);
+        aclFinalize();
+        return false;
+    }
+    std::cout << "[TestContext] ACLNN initialized" << std::endl;
+
     initialized_ = true;
     std::cout << "[TestContext] Initialized on device " << deviceId_ << std::endl;
     return true;
@@ -60,6 +71,7 @@ void TestContext::Cleanup() {
         stream_ = nullptr;
     }
     if (initialized_) {
+        aclnnFinalize();
         aclrtResetDevice(deviceId_);
         aclFinalize();
         initialized_ = false;

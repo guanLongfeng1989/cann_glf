@@ -2,6 +2,7 @@
 #include <cstdint>
 #include "acl/acl.h"
 #include "acl/acl_rt.h"
+#include "aclnn/aclnn_base.h"
 
 class TestContext {
 public:

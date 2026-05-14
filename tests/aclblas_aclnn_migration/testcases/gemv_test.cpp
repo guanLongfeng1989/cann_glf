@@ -55,11 +55,10 @@ static bool RunAclblasGemv(const TestCase& tc, const TensorBuffer& bufA,
         const int8_t* xInt8 = static_cast<const int8_t*>(bufX.devicePtr);
         int32_t* yInt32 = static_cast<int32_t*>(bufY.devicePtr);
 
-        int lda = tc.transA == ACL_TRANS_T ? tc.k : tc.m;
         status = aclblasS8gemv(tc.transA, tc.m, tc.k,
-                               &alphaI32, aInt8, lda,
-                               xInt8, 1,
-                               &betaI32, yInt32, 1,
+                               &alphaI32, aInt8, -1,
+                               xInt8, -1,
+                               &betaI32, yInt32, -1,
                                ACL_COMPUTE_HIGH_PRECISION, stream);
     } else if (tc.name.find("Hgemv") != std::string::npos ||
                tc.name.find("hgemv") != std::string::npos) {
@@ -70,11 +69,10 @@ static bool RunAclblasGemv(const TestCase& tc, const TensorBuffer& bufA,
         const aclFloat16* xF16 = static_cast<const aclFloat16*>(bufX.devicePtr);
         aclFloat16* yF16 = static_cast<aclFloat16*>(bufY.devicePtr);
 
-        int lda = tc.transA == ACL_TRANS_T ? tc.k : tc.m;
         status = aclblasHgemv(tc.transA, tc.m, tc.k,
-                              &alphaF16, aF16, lda,
-                              xF16, 1,
-                              &betaF16, yF16, 1,
+                              &alphaF16, aF16, -1,
+                              xF16, -1,
+                              &betaF16, yF16, -1,
                               ACL_COMPUTE_HIGH_PRECISION, stream);
     } else {
         // GemvEx (FP16 or FLOAT)
@@ -99,13 +97,12 @@ static bool RunAclblasGemv(const TestCase& tc, const TensorBuffer& bufA,
         const void* xPtr = bufX.devicePtr;
         void* yPtr = bufY.devicePtr;
 
-        int lda = tc.transA == ACL_TRANS_T ? tc.k : tc.m;
         aclComputeType computeType = ACL_COMPUTE_HIGH_PRECISION;
 
         status = aclblasGemvEx(tc.transA, tc.m, tc.k,
-                               alphaPtr, aPtr, lda, tc.dtypeA,
-                               xPtr, 1, tc.dtypeA,
-                               betaPtr, yPtr, 1, tc.dtypeA,
+                               alphaPtr, aPtr, -1, tc.dtypeA,
+                               xPtr, -1, tc.dtypeA,
+                               betaPtr, yPtr, -1, tc.dtypeA,
                                computeType, stream);
     }
 
