@@ -1110,6 +1110,248 @@ GetTaskArgsRefreshInfos:
 
 ---
 
+# 特性3.5：内置算子Args统一分配流程（架构补全）
+
+## 整体介绍
+
+本特性补全架构缺失：**有自定义算子时，所有args（内置算子+自定义算子）统一从VaPoolManager申请**；无自定义算子时保持原有流程。当前实现存在缺陷：内置算子args仍使用MallocDynamicMemory分配，导致地址合并策略无法正确执行。
+
+## 功能需求
+
+### 功能需求1：ParseModelTaskDef检测自定义算子
+
+#### 1. 介绍
+
+在ParseModelTaskDef遍历task时检测是否有MODEL_TASK_CUSTOM_KERNEL类型，返回has_custom_op标志。
+
+#### 2. 输入
+
+| 输入项 | 来源 | 说明 |
+|--------|------|------|
+| model_task_def | Init参数 | 模型task定义列表 |
+
+#### 3. 处理
+
+```cpp
+Status ModelArgsManager::ParseModelTaskDef(...) {
+  // 新增：检测是否有自定义算子
+  has_custom_op_ = false;
+  custom_op_estimate_size_ = 0;
+  
+  for (size_t i = 0; i < task_size; ++i) {
+    if (task_def.type() == MODEL_TASK_CUSTOM_KERNEL) {
+      has_custom_op_ = true;
+      custom_op_estimate_size_ += 4UL * 1024UL;  // 预估每个算子4KB
+    }
+  }
+  // 原有逻辑...
+}
+```
+
+#### 4. 输出
+
+| 输出项 | 目标 | 说明 |
+|--------|------|------|
+| has_custom_op_ | ModelArgsManager成员 | 标识是否有自定义算子 |
+| custom_op_estimate_size_ | ModelArgsManager成员 | 预估自定义算子args大小 |
+
+### 功能需求2：Init中初始化VaPoolManager
+
+#### 1. 介绍
+
+ModelArgsManager::InitTaskInfoV2在有自定义算子时，计算built_in_args_total_len并初始化VaPoolManager。
+
+#### 2. 输入
+
+| 输入项 | 来源 | 说明 |
+|--------|------|------|
+| has_custom_op_ | ParseModelTaskDef返回 | 是否有自定义算子 |
+| planned_model_args_layout_result | ModelArgsLayoutPlanner | args布局规划结果 |
+
+#### 3. 处理
+
+```cpp
+Status ModelArgsManager::InitTaskInfoV2(...) {
+  // ... ParseModelTaskDef, ModelArgsLayoutPlanner ...
+  
+  if (has_custom_op_) {
+    size_t built_in_args_total_len = 0;
+    for (pli, pai in layout) {
+      built_in_args_total_len += layout.placements_to_partitions_to_len[pli][pai];
+    }
+    size_t initial_pool_size = built_in_args_total_len + custom_op_estimate_size_ + 4MB;
+    davinci_model_->GetVaPoolManager().Init(device_id, initial_pool_size);
+  }
+  
+  AllocModelArgs(...);  // 根据has_custom_op_选择分配方式
+}
+```
+
+#### 4. 输出
+
+| 输出项 | 目标 | 说明 |
+|--------|------|------|
+| VaPoolManager | DavinciModel | 已初始化，包含内置+自定义args空间 |
+
+### 功能需求3：AllocModelArgs分配方式选择
+
+#### 1. 介绍
+
+AllocModelArgs根据has_custom_op_选择分配方式：有自定义算子时从VaPoolManager申请，无自定义算子时使用MallocDynamicMemory。
+
+#### 2. 输入
+
+| 输入项 | 来源 | 说明 |
+|--------|------|------|
+| has_custom_op_ | ModelArgsManager成员 | 是否有自定义算子 |
+| layout | ModelArgsLayoutPlannedResult | args布局规划结果 |
+
+#### 3. 处理
+
+```cpp
+Status ModelArgsManager::AllocModelArgs(...) {
+  for (pli in ArgsPlacement::kEnd) {
+    // 计算len...
+    
+    // host allocation（不变）
+    placed_model_args.model_args_host_addr = MakeUnique<uint8_t[]>(len);
+    
+    // device allocation（新增分支）
+    if (has_custom_op_ && pli == kArgsPlacementHbm) {
+      // 从VaPoolManager申请
+      AllocationResult va_result;
+      va_pool.Allocate(len, va_result);
+      placed_model_args.model_args_device_addr = va_result.va_ptr;
+      
+      // 记录args_table_segment_id
+      if (args_table_segment_id_ == 0) {
+        args_table_segment_id_ = va_result.segment_id;
+      }
+    } else {
+      // 原有流程：MallocDynamicMemory
+      model_args_device_addr = MallocDynamicMemory(len, memory_type);
+      placed_model_args.model_args_device_addr = model_args_device_addr;
+    }
+  }
+}
+```
+
+#### 4. 输出
+
+| 输出项 | 目标 | 说明 |
+|--------|------|------|
+| model_args | ModelArgsManager | args元数据 |
+| args_table_segment_id_ | ModelArgsManager成员 | 内置算子args的segment_id |
+
+### 功能需求4：无自定义算子兼容性
+
+#### 1. 介绍
+
+无自定义算子时，保持原有流程不变：VaPoolManager不初始化，AllocModelArgs使用MallocDynamicMemory。
+
+#### 2. 输入
+
+has_custom_op_ = false
+
+#### 3. 处理
+
+```cpp
+if (!has_custom_op_) {
+  // 原有流程：MallocDynamicMemory
+  model_args_device_addr = MallocDynamicMemory(len, memory_type);
+}
+```
+
+#### 4. 输出
+
+加载流程与原版本一致，无VaPoolManager初始化开销。
+
+## 非功能需求
+
+### 可维护性
+
+分配方式选择逻辑集中在AllocModelArgs一处，通过has_custom_op_标志控制分支。
+
+### 可测试性
+
+验证两种分支：
+- 有自定义算子：AllocModelArgs从VaPoolManager申请
+- 无自定义算子：AllocModelArgs使用MallocDynamicMemory
+
+### 兼容性
+
+无自定义算子的老OM加载流程不变。
+
+### 特性交叉分析
+
+| 场景 | 适用性 | 分析说明 |
+|------|--------|----------|
+| 静态Shape | 适用 | 核心场景 |
+| 动态Shape | 不适用 | 模式A不支持动态shape |
+| 动态Shape静态子图 | 适用 | 静态子图中有自定义算子时统一分配 |
+| 离线场景 | 适用 | 不影响OM序列化 |
+| 在线场景 | 适用 | Init流程一致 |
+
+## 性能
+
+### 模型编译时长
+
+VaPoolManager::Init ~1ms，分支判断 ~μs级，预计增加 <2ms。
+
+### 执行性能
+
+加载阶段已分配完成，执行时无分配相关开销。
+
+## 接口设计
+
+### ModelArgsManager新增成员
+
+```cpp
+bool has_custom_op_ = false;
+size_t custom_op_estimate_size_ = 0;
+uint32_t args_table_segment_id_ = 0;
+```
+
+## 软件设计
+
+### 流程设计
+
+```
+ModelArgsManager::InitTaskInfoV2:
+  ├─ ParseModelTaskDef → has_custom_op_, custom_op_estimate_size_
+  ├─ ModelArgsLayoutPlanner → built_in_args_total_len
+  ├─ if (has_custom_op_):
+  │   ├─ VaPoolManager::Init(device_id, pool_size)
+  │   └─ AllocModelArgs → VaPoolManager::Allocate
+  │       └─ args_table_segment_id_ = result.segment_id
+  ├─ else:
+  │   └─ AllocModelArgs → MallocDynamicMemory
+  └─ task_info->Init
+
+CustomTaskInfo::DoLaunchKernel:
+  ├─ VaPoolManager::Allocate(args_size)
+  ├─ segment_id_ = result.segment_id
+  └─ ...
+
+DistributeTask:
+  ├─ BindAllPhysicalMemory
+  ├─ RegisterCustomOpRefreshInfos
+  └─ ...
+```
+
+## 验收标准
+
+1. **功能验收**：
+   - ParseModelTaskDef正确检测MODEL_TASK_CUSTOM_KERNEL
+   - 有自定义算子：AllocModelArgs从VaPoolManager申请
+   - 无自定义算子：AllocModelArgs使用MallocDynamicMemory
+   - args_table_segment_id_正确获取
+
+2. **兼容性验收**：
+   - 无自定义算子的老OM加载流程不变
+
+---
+
 # 特性4：ModelArgsManager刷新集成
 
 ## 整体介绍
