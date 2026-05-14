@@ -1,5 +1,10 @@
 #include <iostream>
+#include <sys/stat.h>
 #include "framework/test_context.h"
+#include "framework/test_report.h"
+#include "testcases/gemm_test.h"
+#include "testcases/gemv_test.h"
+#include "testcases/handle_test.h"
 
 int main() {
     std::cout << "ACLBLAS to ACLNN Migration Test" << std::endl;
@@ -11,7 +16,37 @@ int main() {
         return 1;
     }
 
-    std::cout << "Device " << ctx.GetDeviceId() << " ready." << std::endl;
+    TestReport report;
+    std::vector<TestResult> allResults;
+
+    // Run GEMM tests
+    std::cout << "\n--- Running GEMM tests ---" << std::endl;
+    auto gemmResults = RunGemmTests(ctx);
+    for (auto& r : gemmResults) { report.AddResult(r); allResults.push_back(r); }
+
+    // Run GEMV tests
+    std::cout << "\n--- Running GEMV tests ---" << std::endl;
+    auto gemvResults = RunGemvTests(ctx);
+    for (auto& r : gemvResults) { report.AddResult(r); allResults.push_back(r); }
+
+    // Run Handle tests
+    std::cout << "\n--- Running Handle tests ---" << std::endl;
+    auto handleResults = RunHandleTests(ctx);
+    for (auto& r : handleResults) { report.AddResult(r); allResults.push_back(r); }
+
+    // Print summary
+    int total = static_cast<int>(allResults.size());
+    int passed = 0;
+    for (auto& r : allResults) { if (r.functionalPass) passed++; }
+    std::cout << "\n================================" << std::endl;
+    std::cout << "Total: " << total << ", Passed: " << passed
+              << ", Failed: " << (total - passed) << std::endl;
+
+    // Generate reports
+    mkdir("results", 0755);
+    report.GenerateMarkdown("results/test_report.md");
+    report.GenerateJson("results/test_report.json");
+
     ctx.Cleanup();
     return 0;
 }
