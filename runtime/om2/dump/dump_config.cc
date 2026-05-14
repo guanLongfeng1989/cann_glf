@@ -118,6 +118,7 @@ void DumpConfig::Reset() {
   dump_stats_.clear();
   dump_scene_.clear();
   model_dump_config_list_.clear();
+  op_debug_mode_ = 0U;
 }
 
 const std::string& DumpConfig::GetDumpLevel() const {
@@ -138,6 +139,11 @@ const std::string& DumpConfig::GetDumpOpSwitch() const {
 const std::string& DumpConfig::GetDumpDebug() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return dump_debug_;
+}
+
+uint32_t DumpConfig::GetOpDebugMode() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return op_debug_mode_;
 }
 
 const std::vector<std::string>& DumpConfig::GetDumpStats() const {
@@ -440,11 +446,13 @@ Status DumpConfig::ParseDumpConfigFromJson(const nlohmann::json& dumpJson) {
     dump_path_ += CurrentTimeInStr() + "/";
   }
 
-  // 根据配置设置开关
-  if (!dump_path_.empty() || !model_dump_config_list_.empty()) {
+  // 根据配置设置开关：
+  // data_dump_enabled_ 对应 v1 IsDumpOpen()，只由 dump_status:on 或 dump_list 控制
+  // overflow dump (dump_debug: on) 即使配置了 dump_path，也不开启 data_dump
+  if ((dump_status_ == GE_DUMP_STATUS_ON) || !model_dump_config_list_.empty()) {
     data_dump_enabled_ = true;
-    GELOGI("Data dump enabled, dump_path: %s, model config count: %zu",
-           dump_path_.c_str(), model_dump_config_list_.size());
+    GELOGI("Data dump enabled, dump_status: %s, model config count: %zu",
+           dump_status_.c_str(), model_dump_config_list_.size());
   }
   if (!dump_scene_.empty()) {
     exception_dump_enabled_ = true;
@@ -452,7 +460,7 @@ Status DumpConfig::ParseDumpConfigFromJson(const nlohmann::json& dumpJson) {
   }
   if (dump_debug_ == GE_DUMP_STATUS_ON) {
     overflow_dump_enabled_ = true;
-    GELOGI("Overflow dump enabled");
+    GELOGI("Overflow dump enabled, dump_path: %s", dump_path_.c_str());
   }
 
   GELOGI("Parse dump config from json successfully, dump_mode: %s, dump_level: %s, dump_step: %s",
@@ -470,6 +478,13 @@ void DumpConfig::ParseBasicConfigurations(const nlohmann::json& jsDumpConfig) {
   dump_data_ = GetConfigWithDefault(jsDumpConfig, GE_DUMP_DATA, GE_DUMP_DATA_DEFAULT);
   dump_level_ = GetConfigWithDefault(jsDumpConfig, GE_DUMP_LEVEL, GE_DUMP_LEVEL_DEFAULT);
   dump_scene_ = GetConfigWithDefault(jsDumpConfig, GE_DUMP_SCENE, GE_DUMP_SCENE_DEFAULT);
+
+  // 对齐 v1 DumpManager::SetDumpDebugConf：dump_debug=on 时启用全部溢出检测
+  if (dump_debug_ == GE_DUMP_STATUS_ON) {
+    op_debug_mode_ = kAllOverflow;
+  } else {
+    op_debug_mode_ = 0U;
+  }
 }
 
 void DumpConfig::ParseComplexConfigs(const nlohmann::json& jsDumpConfig) {

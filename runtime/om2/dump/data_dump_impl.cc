@@ -11,6 +11,7 @@
 #include "framework/runtime/dump/data_dump_impl.h"
 #include "framework/runtime/dump/dump_config.h"
 #include "framework/common/debug/ge_log.h"
+#include "framework/common/types.h"
 #include "runtime/rt.h"
 #include "acl/acl_rt.h"
 
@@ -19,6 +20,8 @@ namespace dump {
 namespace {
 constexpr uint32_t kAicpuLoadFlag = 1U;
 constexpr uint32_t kAddrLength = static_cast<uint32_t>(sizeof(void *));
+constexpr uint64_t kOpDebugShape = 2048U;
+constexpr uint64_t kOpDebugSize = 2048U;
 }  // namespace
 
 DataDumpImpl::DataDumpImpl() = default;
@@ -298,12 +301,52 @@ void DataDumpImpl::BuildTaskWorkspaces(const InnerDumpInfo& dump_info, toolkit::
   }
 }
 
-Status DataDumpImpl::BuildAndLoadOpMappingInfo(const ModelDumpInfo& model_info) {
-  GELOGI("BuildAndLoadOpMappingInfo: model_id=%u, task_count=%zu, dump_data=%s, dump_mode=%s",
-         model_info.model_id, task_list_.size(), DumpConfig::Instance().GetDumpData().c_str(),
-         DumpConfig::Instance().GetDumpMode().c_str());
+void DataDumpImpl::SetOpDebugInfo(uint32_t task_id, uint32_t stream_id, void* debug_addr) {
+  is_op_debug_ = true;
+  op_debug_task_id_ = task_id;
+  op_debug_stream_id_ = stream_id;
+  op_debug_addr_ = debug_addr;
+}
 
-  if (task_list_.empty()) {
+void DataDumpImpl::BuildOpDebugTask(toolkit::aicpu::dump::OpMappingInfo& op_mapping_info) {
+  if (!is_op_debug_) {
+    return;
+  }
+
+  GELOGI("Add op_debug_info to aicpu, task_id=%u, stream_id=%u",
+         op_debug_task_id_, op_debug_stream_id_);
+
+  toolkit::aicpu::dump::Task task;
+  task.set_end_graph(false);
+  task.set_task_id(op_debug_task_id_);
+  task.set_stream_id(op_debug_stream_id_);
+  task.mutable_op()->set_op_name(NODE_NAME_OP_DEBUG);
+  task.mutable_op()->set_op_type(OP_TYPE_OP_DEBUG);
+
+  // set output
+  toolkit::aicpu::dump::Output output;
+  output.set_original_name(NODE_NAME_OP_DEBUG);
+  output.set_original_output_index(0);
+  output.set_original_output_format(FORMAT_ND);
+  output.set_original_output_data_type(DT_UINT8);
+  output.set_data_type(DT_UINT8);
+  output.set_format(FORMAT_ND);
+  output.mutable_shape()->add_dim(kOpDebugShape);
+  output.set_address(reinterpret_cast<uintptr_t>(op_debug_addr_));
+  output.set_size(kOpDebugSize);
+  output.set_addr_type(toolkit::aicpu::dump::AddressType::TRADITIONAL_ADDR);
+
+  task.mutable_output()->Add(std::move(output));
+  op_mapping_info.mutable_task()->Add(std::move(task));
+}
+
+Status DataDumpImpl::BuildAndLoadOpMappingInfo(const ModelDumpInfo& model_info) {
+  GELOGI("BuildAndLoadOpMappingInfo: model_id=%u, task_count=%zu, dump_data=%s, dump_mode=%s, is_op_debug=%d",
+         model_info.model_id, task_list_.size(), DumpConfig::Instance().GetDumpData().c_str(),
+         DumpConfig::Instance().GetDumpMode().c_str(), is_op_debug_);
+
+  // 如果没有普通算子要 dump，也没有 overflow dump，直接返回
+  if (task_list_.empty() && !is_op_debug_) {
     GELOGI("No task to dump, skip build and load op mapping info");
     return SUCCESS;
   }
@@ -316,6 +359,9 @@ Status DataDumpImpl::BuildAndLoadOpMappingInfo(const ModelDumpInfo& model_info) 
     GELOGE(ret, "[Build][TaskList] failed, ret:%u", ret);
     return ret;
   }
+
+  // 添加 overflow dump 的特殊 Task（包含 p2p_debug_addr）
+  BuildOpDebugTask(op_mapping_info);
 
   // 打印 op_mapping_info 便于调试（和 test1.cpp 格式对齐）
   GELOGI("========== Dump OpMappingInfo Start ==========");

@@ -13,12 +13,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
-
-#if defined(_MSC_VER)
-#define OM2_C_API_EXPORT __declspec(dllexport)
-#else
-#define OM2_C_API_EXPORT __attribute__((visibility("default")))
-#endif
+#include "framework/common/ge_visibility.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,12 +26,24 @@ struct Om2Tensor {
     int32_t data_type;
     int32_t format;
     const int64_t* shape_dims;
-    uint64_t shape_dims_num;
+    uint32_t shape_dims_num;
 };
 
 struct Om2TaskIoEntry {
     const struct Om2Tensor* tensor;
     uint64_t offset;             // 这个 tensor 的地址在 args buffer 中的偏移（字节）
+};
+
+// ============ 模型 Dump 信息 ============
+struct ModelDumpInfo {
+    uint32_t model_id;
+    const char* model_name;
+    const char* root_graph_name;
+    uint32_t device_id;
+    void* rt_model_handle;       // rtModel_t
+    uint64_t step_id_addr;
+    uint64_t loop_cond_addr;
+    uint64_t iterations_per_loop_addr;
 };
 
 // ============ Task Dump 信息 ============
@@ -50,10 +57,10 @@ struct Om2TaskInfo {
     uint32_t thread_id;
     uint64_t op_desc_id;
     uintptr_t args_base;
-    uint64_t args_size;
+    size_t args_size;
 
     // 输入输出
-    uint64_t input_num;
+    uint32_t input_num;
     const struct Om2TaskIoEntry* inputs;
     uint32_t output_num;
     const struct Om2TaskIoEntry* outputs;
@@ -72,6 +79,21 @@ struct Om2TaskInfo {
 // ============ 弱符号接口 ============
 
 /**
+ * @brief 设置模型 Dump 信息
+ * @param model_id 模型 ID（预留，暂时不用）
+ * @param instance_handle ModelDumpManager 实例指针
+ * @param model_info 模型 Dump 信息
+ * @param extended_attrs 扩展属性（预留，暂时不用）
+ * @param extended_attrs_size 扩展属性大小（预留，暂时不用）
+ * @return Status 状态码
+ */
+int32_t VISIBILITY_EXPORT GeModelDumpManagerSetModelInfo(uint32_t model_id,
+                                        void* instance_handle,
+                                        const struct ModelDumpInfo* model_info,
+                                        const void* extended_attrs,
+                                        size_t extended_attrs_size);
+
+/**
  * @brief 添加 Task Dump 信息
  * @param model_id 模型 ID（预留，暂时不用）
  * @param instance_handle ModelDumpManager 实例指针
@@ -80,7 +102,7 @@ struct Om2TaskInfo {
  * @param extended_attrs_size 扩展属性大小（预留，暂时不用）
  * @return Status 状态码
  */
-int32_t OM2_C_API_EXPORT ReportTaskInfo(uint32_t model_id,
+int32_t VISIBILITY_EXPORT ReportTaskInfo(uint32_t model_id,
                                       void* instance_handle,
                                       const struct Om2TaskInfo* task_info,
                                       const void* extended_attrs,
@@ -94,10 +116,54 @@ int32_t OM2_C_API_EXPORT ReportTaskInfo(uint32_t model_id,
  * @param is_data_dump [出参]该算子是否需要 data dump，0=false, 1=true
  * @return Status 状态码
  */
-int32_t OM2_C_API_EXPORT IsDataDumpEnabled(uint32_t model_id,
+int32_t VISIBILITY_EXPORT IsDataDumpEnabled(uint32_t model_id,
                                             void* instance_handle,
                                             const char* op_name,
                                             uint8_t* is_data_dump);
+
+/**
+ * @brief 下发 Dump 信息
+ * @param model_id 模型 ID（预留，暂时不用）
+ * @param instance_handle ModelDumpManager 实例指针
+ * @param extended_attrs 扩展属性（预留，暂时不用）
+ * @param extended_attrs_size 扩展属性大小（预留，暂时不用）
+ * @return Status 状态码
+ */
+int32_t VISIBILITY_EXPORT GeModelDumpManagerDispatchDumpInfo(uint32_t model_id,
+                                            void* instance_handle,
+                                            const void* extended_attrs,
+                                            size_t extended_attrs_size);
+
+/**
+ * @brief 获取算子描述信息
+ * @param model_id 模型 ID（预留，暂时不用）
+ * @param instance_handle ModelDumpManager 实例指针
+ * @param task_id 任务 ID
+ * @param stream_id 流 ID
+ * @param op_info 输出的算子信息
+ * @param extended_attrs 扩展属性（预留，暂时不用）
+ * @param extended_attrs_size 扩展属性大小（预留，暂时不用）
+ * @return Status 状态码
+ */
+int32_t VISIBILITY_EXPORT GeModelDumpManagerGetOpDescInfo(uint32_t model_id,
+                                         void* instance_handle,
+                                         uint32_t task_id,
+                                         uint32_t stream_id,
+                                         void* op_info,
+                                         const void* extended_attrs,
+                                         size_t extended_attrs_size);
+
+/**
+ * @brief 清理 Dump 资源
+ * @param model_id 模型 ID（预留，暂时不用）
+ * @param instance_handle ModelDumpManager 实例指针
+ * @param extended_attrs 扩展属性（预留，暂时不用）
+ * @param extended_attrs_size 扩展属性大小（预留，暂时不用）
+ */
+void VISIBILITY_EXPORT GeModelDumpManagerClear(uint32_t model_id,
+                              void* instance_handle,
+                              const void* extended_attrs,
+                              size_t extended_attrs_size);
 
 #ifdef __cplusplus
 }
