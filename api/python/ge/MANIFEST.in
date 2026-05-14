@@ -1,4 +1,2 @@
 recursive-include * *.so
 recursive-include * *.json
-recursive-include * *.cc
-recursive-include * *.h

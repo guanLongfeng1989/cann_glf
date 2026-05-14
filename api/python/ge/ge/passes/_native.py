@@ -28,7 +28,9 @@ if _artifact is None:
     except Exception as err:
         raise ImportError(
             "No matching ge python pass native artifact for "
-            f"{current_python_tag()}-{current_platform_tag()}"
+            f"{current_python_tag()}-{current_platform_tag()}; "
+            "runtime fallback requires CANN run package libraries and pybind11 "
+            "installed in the current Python environment"
         ) from err
 
 _native = load_native_module(_artifact.native_path)

@@ -25,8 +25,6 @@ set(GE_PYTHON_MAIN_WHEEL ${CMAKE_CURRENT_BINARY_DIR}/ge_py-0.0.1-py3-none-any.wh
 set(GE_PYTHON_MAIN_WHEEL_DIR ${CMAKE_CURRENT_BINARY_DIR}/wheel)
 set(GE_PYTHON_PASS_ARTIFACT_DIR
         ${CMAKE_CURRENT_BINARY_DIR}/native_artifacts/${GE_PYTHON_PASS_ARTIFACT_SET_NAME})
-set(GE_PYTHON_PASS_FALLBACK_SOURCE_DIR
-        ${GE_PYTHON_MAIN_WHEEL_DIR}/ge/passes/_fallback_codegen/sources)
 set(GE_PYTHON_PASS_BRIDGE_ABI_VERSION 1)
 set(GE_PYTHON_PASS_ARTIFACT_MANIFEST ${CMAKE_CURRENT_BINARY_DIR}/python_pass_artifact_manifest.json)
 set(GE_PYTHON_PASS_NATIVE_WHEEL
@@ -92,25 +90,6 @@ add_custom_command(
          && cp $<TARGET_FILE:ge_runtime_wrapper> ${GE_PYTHON_MAIN_WHEEL_DIR}/ge/_capi/
          && cp $<TARGET_FILE:offline_compile_wrapper> ${GE_PYTHON_MAIN_WHEEL_DIR}/ge/_capi/
          && cp $<TARGET_FILE:pyatc_wrapper> ${GE_PYTHON_MAIN_WHEEL_DIR}/ge/_capi/
-         && mkdir -p ${GE_PYTHON_PASS_FALLBACK_SOURCE_DIR}
-         && cp -r ${AIR_CODE_DIR}/inc ${GE_PYTHON_PASS_FALLBACK_SOURCE_DIR}/
-         && mkdir -p ${GE_PYTHON_PASS_FALLBACK_SOURCE_DIR}/compiler/graph/fusion/pass
-         && cp ${AIR_CODE_DIR}/compiler/graph/fusion/pass/python_pass_pybind_bridge.cc
-               ${GE_PYTHON_PASS_FALLBACK_SOURCE_DIR}/compiler/graph/fusion/pass/
-         && cp ${AIR_CODE_DIR}/compiler/graph/fusion/pass/python_pass_pybind_bridge.h
-               ${GE_PYTHON_PASS_FALLBACK_SOURCE_DIR}/compiler/graph/fusion/pass/
-         && cp ${AIR_CODE_DIR}/compiler/graph/fusion/pass/python_pass_bridge_c_api.h
-               ${GE_PYTHON_PASS_FALLBACK_SOURCE_DIR}/compiler/graph/fusion/pass/
-         && cp ${AIR_CODE_DIR}/compiler/graph/fusion/pass/python_pass_adapter.h
-               ${GE_PYTHON_PASS_FALLBACK_SOURCE_DIR}/compiler/graph/fusion/pass/
-         && cp ${AIR_CODE_DIR}/compiler/graph/fusion/pass/pass_registry.h
-               ${GE_PYTHON_PASS_FALLBACK_SOURCE_DIR}/compiler/graph/fusion/pass/
-         && mkdir -p ${GE_PYTHON_PASS_FALLBACK_SOURCE_DIR}/graph_metadef/register
-         && cp ${AIR_CODE_DIR}/graph_metadef/register/custom_pass_context_impl.h
-               ${GE_PYTHON_PASS_FALLBACK_SOURCE_DIR}/graph_metadef/register/
-         && mkdir -p ${GE_PYTHON_PASS_FALLBACK_SOURCE_DIR}/api/python/ge/ge/passes
-         && cp -r ${CMAKE_CURRENT_SOURCE_DIR}/ge/passes/native_bindings
-               ${GE_PYTHON_PASS_FALLBACK_SOURCE_DIR}/api/python/ge/ge/passes/
          && cd ${GE_PYTHON_MAIN_WHEEL_DIR}
          && ${HI_PYTHON} setup.py bdist_wheel >/dev/null
          && cp -f dist/ge_py-0.0.1-py3-none-any.whl ${GE_PYTHON_MAIN_WHEEL}

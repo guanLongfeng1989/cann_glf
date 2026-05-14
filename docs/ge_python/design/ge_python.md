@@ -455,7 +455,7 @@ ge/passes/python_pass_artifacts/<python_tag>-<platform>/_ge_pass_native.so
 ge/passes/python_pass_artifacts/<python_tag>-<platform>/libge_python_pass_bridge.so
 ```
 
-主 wheel 保持一份纯 Python 接口和 fallback source bundle，不再内置当前 Python 的默认 native artifact set。native 子 wheel 按 `cp39` 到 `cp314` 的 Python minor 版本矩阵分别承载预制 artifact set，并通过标准 `bdist_wheel` 生成。仓内提供矩阵 builder 入口用于自动嗅探 PATH 中可用的 Python minor 版本并分别构建。运行时优先选择与当前进程 Python tag、平台 tag、bridge ABI 匹配的预制 artifact；若没有命中，则由 `_artifact_codegen.py` 使用当前 Python 和主 wheel 内 `_fallback_codegen/sources` 在进程临时目录生成同格式 artifact set，不写入持久缓存目录。
+主 wheel 保持一份纯 Python 接口和 fallback codegen 入口，不再内置当前 Python 的默认 native artifact set，也不打包 GE 内部 `.cc/.h` 源码。native 子 wheel 按 `cp39` 到 `cp314` 的 Python minor 版本矩阵分别承载预制 artifact set，并通过标准 `bdist_wheel` 生成。仓内提供矩阵 builder 入口用于自动嗅探 PATH 中可用的 Python minor 版本并分别构建。运行时优先选择与当前进程 Python tag、平台 tag、bridge ABI 匹配的预制 artifact；若没有命中，则由 `_artifact_codegen.py` 使用当前 Python、当前环境中的 `pybind11`、临时生成源码以及 CANN run 包公开头文件/运行库，在进程临时目录生成同格式 artifact set，不写入持久缓存目录。
 
 #### 类详细说明
 

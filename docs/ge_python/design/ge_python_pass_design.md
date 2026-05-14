@@ -1181,7 +1181,7 @@ V1 的设计原则是“把生命周期和并发复杂度收敛在 bridge 内部
 - `ge_python_native_wheel` 是单版本开发/矩阵子构建 target，只输出当前 `HI_PYTHON` 对应的 artifact set 和 `ge_py_pass_bridge` native 子 wheel
 - 仓内提供 `build_python_pass_native_matrix.py` 与 `ge_python_pass_native_wheel_matrix` 目标，用于在 CI 环境中自动嗅探 PATH 中可用的 `python3.9` 到 `python3.14`，并分别用独立 build dir 调用 `ge_python_native_wheel`
 - matrix 子构建继承父构建的核心配置，包括 `CMAKE_BUILD_TYPE`、`ASCEND_INSTALL_PATH`、`CANN_3RD_LIB_PATH`、`CMAKE_PREFIX_PATH`、`ENABLE_OPEN_SRC`、`ENABLE_TEST`、`BUILD_OPEN_PROJECT`、`USE_CXX11_ABI`、`ENABLE_BUILD_DEVICE` 和 `CMAKE_MAKE_PROGRAM`
-- 主 wheel 只装配纯 Python 代码和 fallback codegen 所需源码包，不再内置当前构建 Python 的默认 native artifact set
+- 主 wheel 只装配纯 Python 代码和 fallback codegen 入口，不再内置当前构建 Python 的默认 native artifact set，也不打包 GE 内部 `.cc/.h` 源码
 - native 子 wheel 通过标准 `bdist_wheel` 生成，只承载 `ge/passes/python_pass_artifacts/<python_tag>-<platform>` 下的一套 bridge/native artifact set
 - 运行时选择优先级为“预制 artifact set > fallback 临时生成 artifact set > 同目录 legacy bridge”
 - fallback 不设计跨进程持久缓存路径；预制未命中时，当前进程按需在临时目录生成并使用本次 artifact set
@@ -1272,8 +1272,8 @@ V1 不做安装时 codegen，也不规划单独的 `prepare` 预编译命令。�
 - fallback codegen 的目标是生成可替换的 bridge artifact set，而不是局部 patch
 - fallback 产物需要同时覆盖 `libge_python_pass_bridge.so` 与 `_ge_pass_native.so`
 - fallback 产物承载完整的 Python 版本敏感 bridge 逻辑，并复用与 `ge_compiler.so` 约定好的稳定协议
-- fallback codegen 只复用主 wheel 内的 `_fallback_codegen/sources` 源码包；运行时不向上回查源码仓，找不到 bundle 时直接失败
-- fallback codegen 依赖当前 Python 的 include/libpython/pybind11，以及当前 CANN 安装态暴露的 GE 运行库；缺少编译器、Python 开发库或 CANN 依赖时应清晰失败
+- fallback codegen 在临时目录生成最小 pybind 源码，运行时不向上回查源码仓，也不从 wheel 中解包 GE 内部 `.cc/.h`
+- fallback codegen 依赖当前 Python 的 include/libpython、当前 Python 环境中的 `pybind11`，以及当前 CANN run 包暴露的公开 GE 头文件和运行库；缺少编译器、Python 开发库、`pybind11` 或 CANN 依赖时应清晰失败并提示安装/修复环境
 - fallback 产物不写入持久缓存目录，不作为后续进程的命中来源；下次仍先查预制 artifact set，未命中则重新现场编译
 
 ### 10.5 本地验证约束
@@ -1359,8 +1359,9 @@ V1 建议把 pybind 侧内容控制在“pass bridge 必需能力”范围，不
 fallback codegen 建议直接生成整套 bridge artifact set，而不是只生成某个局部 wrapper helper。输入固定为：
 
 - 当前 Python 版本
-- 主 wheel 内 `_fallback_codegen/sources` 携带的 `libge_python_pass_bridge.so` / `_ge_pass_native.so` 统一源码或模板
-- 主 wheel 内 fallback source bundle 携带的内部头文件，以及当前 CANN 安装态暴露的稳定头文件
+- `_artifact_codegen.py` 运行时生成的最小 pybind bridge/native 源码
+- 当前 CANN run 包暴露的公开 GE 头文件和运行库
+- 当前 Python 环境提供的 Python 开发头、libpython 与 `pybind11`
 - 当前 Python 环境对应的 include / libpython / extension suffix 等构建参数
 - 当前 run 包暴露的稳定链接依赖
 
