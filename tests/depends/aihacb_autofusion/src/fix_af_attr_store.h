@@ -14,8 +14,7 @@
 // Root cause: cann's ascendc_ir_def.h (in ascendc_ir_core/) includes, via same-directory
 // relative paths:
 //   attr_serializer_registry.h -> attr_serializer.h (cann version, guard: AF_METADEF_CXX_ATTR_SERIALIZER_H)
-// The cann attr_serializer.h under AUTOFUSE_USE_GE_METADEF does:
-//   using GeIrAttrSerializer = ge::GeIrAttrSerializer;
+// The cann attr_serializer.h under AUTOFUSE_USE_GE_METADEF does: using GeIrAttrSerializer = ge::GeIrAttrSerializer;
 // but ge::GeIrAttrSerializer is only defined in the local attr_serializer.h.
 // Same-directory relative includes bypass -I path ordering, so BEFORE paths cannot intercept them.
 //
