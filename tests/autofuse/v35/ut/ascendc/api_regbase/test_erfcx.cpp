@@ -43,7 +43,7 @@ protected:
         LocalTensor<uint8_t> l_tmp = tmpBuf.Get<uint8_t>();
 
         GmToUb(l_src, param.src, param.size);
-        AscendC::ErfcxExtend<T>(l_dst, l_src, l_tmp, param.size);
+        ErfcxExtend<T>(l_dst, l_src, l_tmp, param.size);
         UbToGm(param.dst, l_dst, param.size);
     }
 

@@ -41,7 +41,7 @@ protected:
         LocalTensor<T> l_dst = dstBuf.Get<T>();
 
         GmToUb(l_src, param.src, param.size);
-        AscendC::Log1p<T>(l_dst, l_src, param.size);
+        Log1p<T>(l_dst, l_src, param.size);
         UbToGm(param.dst, l_dst, param.size);
     }
 

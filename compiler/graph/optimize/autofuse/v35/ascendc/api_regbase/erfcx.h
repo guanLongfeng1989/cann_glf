@@ -17,7 +17,7 @@ namespace ERFCX {
 
 constexpr float K_THRESHOLD   = 10.055f;
 constexpr float K_INV_SQRT_PI = 0.5641896f;
-constexpr float FLT_MAX = 0x1.fffffep+127f;
+constexpr float K_FLOAT_MAX = 0x1.fffffep+127f;
 
 // Low-path polynomial p(t) coefficients (degree 10)
 constexpr float P_COEFF_0  =  0.0008912171f;
@@ -193,8 +193,8 @@ __simd_vf__ inline void ErfcxCoreImpl(__ubuf__ T* dstUb, __ubuf__ T* srcUb, uint
         Reg::Mul(axSqReg, axReg, axReg, maskNeg);
         Reg::Exp(expReg, axSqReg, maskNeg);
 
-        // Check isinf(exp_term): compare with FLT_MAX to detect overflow
-        Reg::Compares<float, CMPMODE::GT>(maskInf, expReg, FLT_MAX, maskNeg);
+        // Check isinf(exp_term): compare with K_FLOAT_MAX to detect overflow
+        Reg::Compares<float, CMPMODE::GT>(maskInf, expReg, K_FLOAT_MAX, maskNeg);
 
         // maskInf: result = +inf
         Reg::RegTensor<float> infReg;
@@ -225,6 +225,6 @@ __aicore__ inline void ErfcxExtend(const LocalTensor<T>& dst, const LocalTensor<
     __ubuf__ T* dstUb = (__ubuf__ T*)dst.GetPhyAddr();
     __ubuf__ T* srcUb = (__ubuf__ T*)src.GetPhyAddr();
     uint16_t repeatTimes = CeilDivision(calc_cnt, static_cast<uint32_t>(GetVecLen() / sizeof(float)));
-    ErfcxImpl<T>(dstUb, srcUb, calc_cnt, repeatTimes);
+    ERFCX::ErfcxCoreImpl<T>(dstUb, srcUb, calc_cnt, repeatTimes);
 }
 #endif
