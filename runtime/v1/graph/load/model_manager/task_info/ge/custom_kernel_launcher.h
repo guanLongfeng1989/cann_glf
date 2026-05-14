@@ -12,6 +12,7 @@
 #define GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_CUSTOM_KERNEL_LAUNCHER_H_
 
 #include "exe_graph/runtime/kernel_launcher.h"
+#include "exe_graph/runtime/annotated_kernel_args.h"
 
 namespace ge {
 class CustomTaskInfo;
@@ -22,8 +23,10 @@ class SinkOpKernelLauncher : public gert::KernelLauncher {
   ~SinkOpKernelLauncher() override = default;
 
   ge::graphStatus Launch(void *func, uint32_t block_dim,
-                          const void *args_buffer, size_t args_size,
-                          void *stream) override;
+                           gert::AnnotatedKernelArgs &args, void *stream) override;
+
+  ge::graphStatus Launch(void *func, uint32_t block_dim,
+                           const gert::KernelArgs &args, void *stream) override;
 
  private:
   CustomTaskInfo *task_info_;

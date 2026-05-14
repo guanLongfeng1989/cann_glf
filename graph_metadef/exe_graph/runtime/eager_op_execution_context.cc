@@ -124,7 +124,7 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
 }
 
 ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                                                         AnnotatedKernelArgs &args, rtStream stream) {
+                                                          AnnotatedKernelArgs &args, rtStream stream) {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
 
@@ -132,18 +132,12 @@ ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func, uint
       additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kKernelLauncher));
   GE_ASSERT_NOTNULL(launcher);
   GE_ASSERT_NOTNULL(func);
-  GE_ASSERT_NOTNULL(args.impl_);
 
-  auto *impl = reinterpret_cast<AnnotatedKernelArgsImpl *>(args.impl_);
-  GE_ASSERT_NOTNULL(impl);
-  GE_ASSERT_NOTNULL(impl->buffer.data());
-  GE_ASSERT_TRUE(impl->buffer.size() > 0U);
-
-  return launcher->Launch(func, block_dim, impl->buffer.data(), impl->buffer.size(), stream);
+  return launcher->Launch(func, block_dim, args, stream);
 }
 
 ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                                                         const KernelArgs &args, rtStream stream) {
+                                                          const KernelArgs &args, rtStream stream) {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
 
@@ -151,10 +145,8 @@ ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func, uint
       additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kKernelLauncher));
   GE_ASSERT_NOTNULL(launcher);
   GE_ASSERT_NOTNULL(func);
-  GE_ASSERT_NOTNULL(args.args_buf);
-  GE_ASSERT_TRUE(args.args_size > 0U);
 
-  return launcher->Launch(func, block_dim, args.args_buf, args.args_size, stream);
+  return launcher->Launch(func, block_dim, args, stream);
 }
 
 }  // namespace gert

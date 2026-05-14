@@ -10,6 +10,7 @@
 
 #include "graph/load/model_manager/task_info/ge/custom_kernel_launcher.h"
 #include "graph/load/model_manager/task_info/ge/custom_task_info.h"
+#include "exe_graph/runtime/annotated_kernel_args_impl.h"
 #include "common/ge_common/util.h"
 
 namespace ge {
@@ -19,11 +20,27 @@ SinkOpKernelLauncher::SinkOpKernelLauncher(CustomTaskInfo *task_info)
 
 ge::graphStatus SinkOpKernelLauncher::Launch(void *func,
                                                uint32_t block_dim,
-                                               const void *args_buffer,
-                                               size_t args_size,
+                                               gert::AnnotatedKernelArgs &args,
                                                void *stream) {
   GE_ASSERT_NOTNULL(task_info_);
-  return task_info_->DoLaunchKernel(func, block_dim, args_buffer, args_size, stream);
+  GE_ASSERT_NOTNULL(args.impl_);
+  auto *impl = reinterpret_cast<gert::AnnotatedKernelArgsImpl *>(args.impl_);
+  GE_ASSERT_NOTNULL(impl);
+  GE_ASSERT_NOTNULL(impl->buffer.data());
+  GE_ASSERT_TRUE(impl->buffer.size() > 0U);
+  return task_info_->DoLaunchKernel(func, block_dim, impl->buffer.data(),
+                                    impl->buffer.size(), stream);
+}
+
+ge::graphStatus SinkOpKernelLauncher::Launch(void *func,
+                                               uint32_t block_dim,
+                                               const gert::KernelArgs &args,
+                                               void *stream) {
+  GE_ASSERT_NOTNULL(task_info_);
+  GE_ASSERT_NOTNULL(args.args_buf);
+  GE_ASSERT_TRUE(args.args_size > 0U);
+  return task_info_->DoLaunchKernel(func, block_dim, args.args_buf,
+                                    args.args_size, stream);
 }
 
 }  // namespace ge

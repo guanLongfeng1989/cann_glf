@@ -16,6 +16,8 @@
 
 namespace gert {
 
+class AnnotatedKernelArgs;
+
 /// Specifies memory placement for kernel arguments
 enum class Placement {
   kPlacementHost = 0,
@@ -42,9 +44,13 @@ class KernelLauncher {
  public:
   virtual ~KernelLauncher() = default;
 
+  /// Launch kernel with AnnotatedKernelArgs (Mode A)
   virtual ge::graphStatus Launch(void *func, uint32_t block_dim,
-                                  const void *args_buffer, size_t args_size,
-                                  void *stream) = 0;
+                                  AnnotatedKernelArgs &args, void *stream) = 0;
+
+  /// Launch kernel with KernelArgs (Mode B)
+  virtual ge::graphStatus Launch(void *func, uint32_t block_dim,
+                                  const KernelArgs &args, void *stream) = 0;
 };
 
 }  // namespace gert
