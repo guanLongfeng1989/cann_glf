@@ -120,24 +120,26 @@ std::string MakeOm2ExternalWeightPath(const std::string &output_file_name, const
 
 Status RewriteOm2ConstantsConfig(const std::string &output_file_name, JsonFile &constants_json,
                                  std::map<std::string, std::string> &old_file_to_new_file, bool &changed) {
-  auto &root = constants_json.Raw();
-  if (!root.contains("consts") || !root.at("consts").is_object()) {
+  JsonFile::json consts_json;
+  if (!constants_json.Get("consts", consts_json) || !consts_json.is_object()) {
     return SUCCESS;
   }
-  for (auto &const_item : root["consts"].items()) {
+  for (auto &const_item : consts_json.items()) {
     auto &const_info = const_item.value();
     if (!const_info.is_object()) {
       continue;
     }
-    if (const_info.value("type", "") == "INTERNAL") {
+    JsonFile const_info_json(const_info);
+    std::string type;
+    if (const_info_json.Get("type", type) && type == "INTERNAL") {
       continue;
     }
-    const std::string old_file_path = const_info.value("file_path", "");
-    if (old_file_path.empty()) {
+    std::string old_file_path;
+    if (!const_info_json.Get("file_path", old_file_path) || old_file_path.empty()) {
       continue;
     }
-    std::string file_name = const_info.value("file_name", "");
-    if (file_name.empty()) {
+    std::string file_name;
+    if (!const_info_json.Get("file_name", file_name) || file_name.empty()) {
       file_name = StringUtils::GetFileName(old_file_path);
     }
     GE_ASSERT_TRUE(!file_name.empty(), "[OM2] External weight file name is empty, file_path=%s", old_file_path.c_str());
@@ -145,9 +147,12 @@ Status RewriteOm2ConstantsConfig(const std::string &output_file_name, JsonFile &
     GE_ASSERT_TRUE(!new_file_path.empty(), "[OM2] Failed to make external weight path, output=%s",
                    output_file_name.c_str());
     const_info["file_name"] = file_name;
-    const_info["file_path"] = new_file_path;
+    const_info.erase("file_path");
     old_file_to_new_file[old_file_path] = new_file_path;
     changed = true;
+  }
+  if (changed) {
+    constants_json.Set("consts", consts_json);
   }
   return SUCCESS;
 }
@@ -357,16 +362,16 @@ Status Om2PackageHelper::SaveToOmModel(const GeModelPtr &ge_model, const std::st
   // 1. Codegen and shared library
   GE_ASSERT_SUCCESS(SaveCodegenArtifacts(zip_writer, ge_model, 0UL, const_metas));
   // 2. Save constants/weights
-  GE_ASSERT_SUCCESS(SaveConstants(zip_writer, ge_model, 0UL, const_metas));
+  GE_ASSERT_SUCCESS(SaveConstants(zip_writer, ge_model, 0UL, const_metas, !is_offline_));
   // 3. Save TBE kernels
   GE_ASSERT_SUCCESS(SaveTbeKernels(zip_writer, ge_model));
   // 4. Save cust AI cpu kernels
   GE_ASSERT_SUCCESS(SaveCustAICpuKernels(zip_writer, ge_model));
   // 5. Save meta infos of the compiled model
   GE_ASSERT_SUCCESS(SaveModelInfo(zip_writer, ge_model, 0UL));
-  // 5. Save operator attributes
+  // 6. Save operator attributes
   GE_ASSERT_SUCCESS(SaveOpAttrJson(zip_writer, ge_model, 0UL));
-  // 6. Save archive manifest
+  // 7. Save archive manifest
   GE_ASSERT_SUCCESS(SaveManifest(zip_writer, ge_root_model));
 
   // Complete packaging
@@ -403,30 +408,31 @@ Status Om2PackageHelper::RelocateExternalWeights(const std::string &output_file_
 }
 
 Status Om2PackageHelper::SaveConstants(std::shared_ptr<ZipArchiveWriter> &zip_writer, const GeModelPtr &ge_model,
-                                       const size_t model_index, const std::vector<Om2ConstMeta> &const_metas) {
+                                       const size_t model_index, const std::vector<Om2ConstMeta> &const_metas,
+                                       const bool save_file_path) {
   GELOGI("[OM2] Begin to save model constants");
-  bool is_all_internal_const = !const_metas.empty();
+  bool has_internal_const = false;
   for (const auto &const_meta : const_metas) {
-    if (const_meta.type != "INTERNAL") {
-      is_all_internal_const = false;
+    if (const_meta.type == "INTERNAL") {
+      has_internal_const = true;
       break;
     }
   }
-  if (is_all_internal_const && (ge_model->GetWeightSize() > 0)) {
+  if (has_internal_const && (ge_model->GetWeightSize() > 0)) {
     const auto constant_file_name = FormatOm2Path("%s%s%zu", OM2_CONSTANTS_DIR, OM2_CONSTANTS_FILE_PREFIX, model_index);
     GE_ASSERT_TRUE(
         zip_writer->WriteBytes(constant_file_name, ge_model->GetWeightData(), ge_model->GetWeightSize(), false));
   }
 
   JsonFile json_file;
-  json_file.Set("internal_weight_size", is_all_internal_const ? ge_model->GetWeightSize() : 0U);
+  json_file.Set("internal_weight_size", has_internal_const ? ge_model->GetWeightSize() : 0U);
   auto const_json_object = JsonFile::json::object();
   for (const auto &const_meta : const_metas) {
     JsonFile const_info;
     const_info.Set("index", const_meta.index);
     const_info.Set("type", const_meta.type);
     const_info.Set("file_name", const_meta.file_name);
-    if ((const_meta.type != "INTERNAL") && !const_meta.file_path.empty()) {
+    if (save_file_path && (const_meta.type != "INTERNAL") && !const_meta.file_path.empty()) {
       const_info.Set("file_path", const_meta.file_path);
     }
     const_info.Set("offset", const_meta.offset);

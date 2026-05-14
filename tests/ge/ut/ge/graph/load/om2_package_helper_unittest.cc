@@ -451,7 +451,7 @@ TEST_F(Om2PackageHelperUt, SaveToOmModel_SaveModeTrue_WritesFile) {
             file_names.end());
 }
 
-TEST_F(Om2PackageHelperUt, SaveConstants_Ok_SkipEmptyFileName) {
+TEST_F(Om2PackageHelperUt, SaveConstants_Ok_SaveInternalWeightForMixedConsts) {
   const std::string output_file = PathUtils::Join({test_work_dir, "fake_constants_only.om2"});
   auto zip_writer = std::make_shared<ZipArchiveWriter>(output_file);
   ASSERT_TRUE(zip_writer->IsMemFileOpened());
@@ -464,13 +464,17 @@ TEST_F(Om2PackageHelperUt, SaveConstants_Ok_SkipEmptyFileName) {
       {0U, "INTERNAL", "", "", 0, 8, ""},
       {1U, "COMBINED", "weight_combined.bin", "weight_combined.bin", 4, 8, "file_const"},
   };
-  ASSERT_EQ(Om2PackageHelper::SaveConstants(zip_writer, ge_model, 0UL, const_metas), SUCCESS);
+  ASSERT_EQ(Om2PackageHelper::SaveConstants(zip_writer, ge_model, 0UL, const_metas, true), SUCCESS);
   ASSERT_TRUE(zip_writer->SaveModelDataToFile());
 
   uint32_t model_buf_size = 0;
   const auto model_buf = GetBinDataFromFile(output_file, model_buf_size);
   SimpleZipArchiveReader archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
   ASSERT_TRUE(archive.IsGood());
+  size_t constants_size = 0;
+  const auto constants_buf = archive.ExtractToMem("fake_constants_only/data/constants/constant_0", constants_size);
+  ASSERT_NE(constants_buf, nullptr);
+  EXPECT_EQ(constants_size, weights_value.size());
 
   size_t constants_config_size = 0;
   const auto constants_config_buf =
@@ -478,7 +482,7 @@ TEST_F(Om2PackageHelperUt, SaveConstants_Ok_SkipEmptyFileName) {
   ASSERT_NE(constants_config_buf, nullptr);
   const JsonFile constants_json(reinterpret_cast<const uint8_t *>(constants_config_buf.get()), constants_config_size);
   ASSERT_TRUE(constants_json.IsValid());
-  EXPECT_EQ(constants_json.Raw().at("internal_weight_size"), JsonFile::json(0));
+  EXPECT_EQ(constants_json.Raw().at("internal_weight_size"), JsonFile::json(16));
   EXPECT_FALSE(constants_json.Raw().contains("weight_size"));
   ASSERT_TRUE(constants_json.Raw().contains("consts"));
   const auto &consts = constants_json.Raw().at("consts");
