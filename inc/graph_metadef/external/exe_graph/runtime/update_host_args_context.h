@@ -12,6 +12,7 @@
 #define METADEF_CXX_INC_EXE_GRAPH_RUNTIME_UPDATE_HOST_ARGS_CONTEXT_H_
 
 #include "exe_graph/runtime/eager_op_execution_context.h"
+#include "exe_graph/runtime/kernel_launcher.h"
 
 namespace gert {
 /**
@@ -70,8 +71,9 @@ class UpdateHostArgsContext : public EagerOpExecutionContext {
     if (additional_input_start < 0) {
       return nullptr;
     }
-    return GetInputValue<void*>(static_cast<size_t>(additional_input_start) +
-                                static_cast<size_t>(AdditionalInputIndex::kHostArgsBuffer));
+    auto *args_info = GetInputValue<ArgsMemoryInfo*>(static_cast<size_t>(additional_input_start) +
+                                                       static_cast<size_t>(AdditionalInputIndex::kArgsMemoryInfo));
+    return args_info != nullptr ? args_info->host_addr : nullptr;
   }
   
   /**
@@ -85,8 +87,9 @@ class UpdateHostArgsContext : public EagerOpExecutionContext {
     if (additional_input_start < 0) {
       return 0;
     }
-    return GetInputValue<size_t>(static_cast<size_t>(additional_input_start) +
-                                 static_cast<size_t>(AdditionalInputIndex::kHostArgsSize));
+    auto *args_info = GetInputValue<ArgsMemoryInfo*>(static_cast<size_t>(additional_input_start) +
+                                                       static_cast<size_t>(AdditionalInputIndex::kArgsMemoryInfo));
+    return args_info != nullptr ? args_info->args_size : 0;
   }
   
   /**
@@ -100,8 +103,9 @@ class UpdateHostArgsContext : public EagerOpExecutionContext {
     if (additional_input_start < 0) {
       return nullptr;
     }
-    return GetInputValue<void*>(static_cast<size_t>(additional_input_start) +
-                                static_cast<size_t>(AdditionalInputIndex::kDeviceArgs));
+    auto *args_info = GetInputValue<ArgsMemoryInfo*>(static_cast<size_t>(additional_input_start) +
+                                                       static_cast<size_t>(AdditionalInputIndex::kArgsMemoryInfo));
+    return args_info != nullptr ? args_info->device_addr : nullptr;
   }
 };
 
