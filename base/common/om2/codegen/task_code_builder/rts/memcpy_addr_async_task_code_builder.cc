@@ -12,6 +12,7 @@
 
 #include <cinttypes>
 
+#include "graph/def_types.h"
 #include "common/om2/codegen/task_code_builder_factory.h"
 #include "common/om2/codegen/om2_model_utils.h"
 
@@ -199,7 +200,7 @@ void MemcpyAddrAsyncTaskCodeBuilder::RenderCustomValueWriteback(std::vector<Body
   size_t host_offset = align_offset_;
   for (size_t i = 0; i < arg_descs_.size(); ++i) {
     if (arg_descs_[i].addr_type == AddrType::CUSTOM_VALUE) {
-      const uint64_t value = *reinterpret_cast<const uint64_t *>(arg_descs_[i].reserved);
+      uint64_t value = *PtrToPtr<uint8_t, uint64_t>(arg_descs_[i].reserved);
       auto host_base = args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_.table_index)).Arrow("host_addr");
       if (arg_descs_[i].ir_idx == static_cast<int32_t>(ArgsFormatWidth::BIT32)) {
         auto target_ptr = ast_.ReinterpretCast("uint32_t *", host_base + host_offset);
