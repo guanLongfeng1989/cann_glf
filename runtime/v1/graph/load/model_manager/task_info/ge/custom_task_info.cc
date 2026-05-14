@@ -24,6 +24,7 @@
 #include "graph/load/model_manager/sink_only_allocator.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/update_host_args_context.h"  // Mode B support
+#include "exe_graph/runtime/custom_kernel_launcher.h"
 
 namespace {
 bool IsInputDescValid(const ge::GeTensorDesc &input_desc, size_t &invalid_index_num) {
@@ -198,15 +199,18 @@ Status CustomTaskInfo::Distribute() {
   std::vector<void *> ws_vec;
 
   // Construct Context with AdditionalInput placeholders
-  std::vector<void*> additional_inputs;
-  if (args_update_op != nullptr) {
-    // Mode B: reserve placeholders for kHostArgsBuffer, kHostArgsSize, kDeviceArgs
-    additional_inputs = {sink_only_allocator_.get(), stream_, this, reinterpret_cast<void*>(LaunchKernel),
-                         nullptr, nullptr, nullptr};  // placeholders for Mode B
-    GELOGI("Mode B operator detected, reserving AdditionalInput placeholders: %s", op_desc_->GetName().c_str());
+std::vector<void*> additional_inputs;
+kernel_launcher_ = std::make_unique<SinkOpKernelLauncher>(this);
+if (args_update_op != nullptr) {
+    // Mode B: kKernelLauncher + ArgsMemoryInfo placeholder
+    additional_inputs = {sink_only_allocator_.get(), stream_,
+                         kernel_launcher_.get(),
+                         nullptr};  // ArgsMemoryInfo placeholder
+    GELOGI("Mode B operator detected, reserving ArgsMemoryInfo placeholder: %s", op_desc_->GetName().c_str());
   } else {
-    // Mode A or non-Mode B: only reserve standard AdditionalInputs
-    additional_inputs = {sink_only_allocator_.get(), stream_, this, reinterpret_cast<void*>(LaunchKernel)};
+    // Mode A: kKernelLauncher only
+    additional_inputs = {sink_only_allocator_.get(), stream_,
+                         kernel_launcher_.get()};
   }
 
   eager_context_holder_ = gert::KernelRunContextBuilder()
@@ -319,77 +323,55 @@ void CustomTaskInfo::PostProcess(const domi::TaskDef &task_def) {
   davinci_model_->SaveDfxInfo(context.op_index(), task_def, *this);
 }
 
-ge::graphStatus CustomTaskInfo::LaunchKernel(void *self_ptr, aclrtFuncHandle func,
-                                              uint32_t block_dim, void *host_buf,
-                                              size_t args_size, rtStream stream) {
-  auto *self = static_cast<CustomTaskInfo*>(self_ptr);
-  GE_ASSERT_NOTNULL(self);
-  GE_ASSERT_NOTNULL(self->davinci_model_);
+ge::graphStatus CustomTaskInfo::DoLaunchKernel(void *func,
+                                                 uint32_t block_dim,
+                                                 const void *args_buffer,
+                                                 size_t args_size,
+                                                 void *stream) {
+  GE_ASSERT_NOTNULL(davinci_model_);
+  GE_ASSERT_NOTNULL(func);
+  GE_ASSERT_NOTNULL(args_buffer);
+  GE_ASSERT_TRUE(args_size > 0U);
 
-  auto &va_pool = self->davinci_model_->GetVaPoolManager();
-  auto result = va_pool.Allocate(args_size);
-  if (result.status != SUCCESS) {
-    GELOGE(result.status, "[LaunchKernel] VaPool allocate failed, size=%zu", args_size);
-    return static_cast<ge::graphStatus>(result.status);
+  auto &va_pool = davinci_model_->GetVaPoolManager();
+  VaPoolManager::AllocationResult result;
+  Status st = va_pool.Allocate(args_size, result);
+  if (st != SUCCESS) {
+    return static_cast<ge::graphStatus>(st);
   }
 
-  self->host_args_addr_ = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(result.host_addr));
-  self->device_args_addr_ = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(result.va_ptr));
-  self->segment_index_ = result.segment_index;
-  self->args_size_ = args_size;
+  host_args_addr_ = reinterpret_cast<uint64_t>(result.host_addr);
+  device_args_addr_ = reinterpret_cast<uint64_t>(result.va_ptr);
+  segment_id_ = result.segment_id;
+  args_size_ = result.size;
 
-  std::memcpy(result.host_addr, host_buf, args_size);
+  std::memcpy(result.host_addr, args_buffer, args_size);
 
-  // Mode A: Save slot_descs for automatic refresh
-  // Mode B: Skip SaveSlotDescs (not needed for operator-controlled refresh)
-  if ((self->args_update_op_ == nullptr) && (host_buf != nullptr)) {
-    auto *args = static_cast<gert::AnnotatedKernelArgs *>(host_buf);
-    self->SaveSlotDescs(args->GetSlotDescs());
-  }
+  if (args_update_op_ != nullptr) {
+    args_memory_info_.host_addr = result.host_addr;
+    args_memory_info_.args_size = args_size;
+    args_memory_info_.device_addr = result.va_ptr;
 
-  // Mode B: Fill AdditionalInput placeholders with VA pool allocated addresses
-  if (self->args_update_op_ != nullptr) {
-    auto* eager_context = reinterpret_cast<gert::EagerOpExecutionContext*>(self->eager_context_holder_.context_);
+    auto* eager_context = reinterpret_cast<gert::EagerOpExecutionContext*>(eager_context_holder_.context_);
     if (eager_context != nullptr) {
       const auto compute_node_info = eager_context->GetComputeNodeInfo();
       if (compute_node_info != nullptr) {
         size_t additional_input_start = static_cast<size_t>(compute_node_info->GetInputsNum());
-
-        // Update kHostArgsBuffer (index 4 relative to AdditionalInputStart)
-        auto* chain_host_buf = self->eager_context_holder_.context_->MutableInput(additional_input_start + 4U);
-        if (chain_host_buf != nullptr) {
-          chain_host_buf->Set(result.host_addr, nullptr);  // Set pointer, no deleter
-          GELOGD("[LaunchKernel] Mode B: Set kHostArgsBuffer=%p", result.host_addr);
+        auto* chain_args_info = eager_context_holder_.context_->MutableInput(additional_input_start + 3U);
+        if (chain_args_info != nullptr) {
+          chain_args_info->Set(&args_memory_info_, nullptr);
         }
-
-        // Update kHostArgsSize (index 5 relative to AdditionalInputStart)
-        auto* chain_size = self->eager_context_holder_.context_->MutableInput(additional_input_start + 5U);
-        if (chain_size != nullptr) {
-          // size_t is stored inplace, GetValue returns reference
-          size_t& size_ref = chain_size->GetValue<size_t>();
-          size_ref = args_size;
-          GELOGD("[LaunchKernel] Mode B: Set kHostArgsSize=%zu", args_size);
-        }
-
-        // Update kDeviceArgs (index 6 relative to AdditionalInputStart)
-        auto* chain_device = self->eager_context_holder_.context_->MutableInput(additional_input_start + 6U);
-        if (chain_device != nullptr) {
-          chain_device->Set(result.va_ptr, nullptr);  // Set pointer, no deleter
-          GELOGD("[LaunchKernel] Mode B: Set kDeviceArgs=%p", result.va_ptr);
-        }
-
-        GELOGI("[LaunchKernel] Mode B: Filled AdditionalInput placeholders, host=%p, size=%zu, device=%p",
-               result.host_addr, args_size, result.va_ptr);
-      } else {
-        GELOGW("[LaunchKernel] Mode B: GetComputeNodeInfo failed, cannot fill placeholders");
       }
     }
   }
 
-  GELOGI("[LaunchKernel] op=%s, va_ptr=%p, host_addr=%p, size=%zu, seg_idx=%u",
-         self->op_desc_->GetName().c_str(), result.va_ptr, result.host_addr,
-         args_size, result.segment_index);
-  return ge::GRAPH_SUCCESS;
+  auto ret = aclrtLaunchKernelWithConfig(func, block_dim, result.va_ptr, args_size, nullptr, stream);
+  if (ret != ACL_SUCCESS) {
+    GELOGE(FAILED, "aclrtLaunchKernelWithConfig failed, ret=%d", ret);
+    return ge::GRAPH_FAILED;
+  }
+
+return ge::GRAPH_SUCCESS;
 }
 
 void CustomTaskInfo::SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs) {

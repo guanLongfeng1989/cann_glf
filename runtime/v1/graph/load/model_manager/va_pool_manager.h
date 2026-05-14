@@ -31,8 +31,8 @@ struct VaPoolSegment {
 struct AllocationResult {
   void *va_ptr = nullptr;
   void *host_addr = nullptr;
-  uint32_t segment_index = 0;
-  Status status = FAILED;
+  size_t size = 0;
+  uint32_t segment_id = 0;
 };
 
 class VaPoolManager {
@@ -43,7 +43,7 @@ class VaPoolManager {
   Status Init(uint32_t device_id, size_t built_in_total_len,
               size_t initial_pool_size = 16UL * 1024UL * 1024UL);
   
-  AllocationResult Allocate(size_t size);
+  Status Allocate(size_t size, AllocationResult &result);
   
   struct SegDefaultInfo {
     std::unique_ptr<uint8_t[]> host_args;

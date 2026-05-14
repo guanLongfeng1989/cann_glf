@@ -67,13 +67,10 @@ Status VaPoolManager::Init(uint32_t device_id, size_t built_in_total_len,
   return SUCCESS;
 }
 
-AllocationResult VaPoolManager::Allocate(size_t size) {
-  AllocationResult result;
-  
+Status VaPoolManager::Allocate(size_t size, AllocationResult &result) {
   if (segments_.empty()) {
     GELOGE(FAILED, "[VaPool] Not initialized");
-    result.status = FAILED;
-    return result;
+    return FAILED;
   }
   
   auto &cur_seg = segments_.back();
@@ -82,23 +79,22 @@ AllocationResult VaPoolManager::Allocate(size_t size) {
   if (size > remaining) {
     Status ret = ExpandWithNewSegment(size);
     if (ret != SUCCESS) {
-      result.status = ret;
-      return result;
+      return ret;
     }
   }
   
   auto &seg = segments_.back();
   result.va_ptr = ValueToPtr(PtrToValue(seg.va_base) + seg.va_used_offset);
   result.host_addr = seg.host_args_ptr + seg.host_used_offset;
-  result.segment_index = static_cast<uint32_t>(segments_.size() - 1);
-  result.status = SUCCESS;
+  result.size = size;
+  result.segment_id = static_cast<uint32_t>(segments_.size() - 1);
   
   seg.va_used_offset += size;
   seg.host_used_offset += size;
   
-  GELOGI("[VaPool] Allocate: size=%zu, va_ptr=%p, host_addr=%p, seg_idx=%u",
-         size, result.va_ptr, result.host_addr, result.segment_index);
-  return result;
+  GELOGI("[VaPool] Allocate: size=%zu, va_ptr=%p, host_addr=%p, seg_id=%u",
+         size, result.va_ptr, result.host_addr, result.segment_id);
+  return SUCCESS;
 }
 
 Status VaPoolManager::BindAllPhysicalMemory() {

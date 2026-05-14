@@ -25,6 +25,7 @@
 #include "register/op_tiling_registry.h"
 #include "exe_graph/runtime/annotated_kernel_args.h"
 #include "exe_graph/runtime/args_update_sinkable_op.h"  // Mode B support
+#include "exe_graph/runtime/kernel_launcher.h"
 
 namespace ge {
 using aclrtFuncHandle = void *;
@@ -61,9 +62,9 @@ int64_t ParseOpIndex(const domi::TaskDef &task_def) const override;
 
 Status GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) override;
 
-static ge::graphStatus LaunchKernel(void *self_ptr, aclrtFuncHandle func,
-                                     uint32_t block_dim, void *host_buf,
-                                     size_t args_size, rtStream stream);
+ge::graphStatus DoLaunchKernel(void *func, uint32_t block_dim,
+                                 const void *args_buffer, size_t args_size,
+                                 void *stream);
 
 void SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs);
 
@@ -103,8 +104,10 @@ size_t input_count_ = 0;  // Input count for I/O address update
 size_t output_count_ = 0;  // Output count for I/O address update
 uint64_t host_args_addr_ = 0;
 uint64_t device_args_addr_ = 0;
-uint32_t segment_index_ = 0;
+uint32_t segment_id_ = 0;
 size_t args_size_ = 0;
+std::unique_ptr<gert::KernelLauncher> kernel_launcher_;
+gert::ArgsMemoryInfo args_memory_info_;
 };
 }  // namespace ge
 #endif  // CANN_GRAPH_ENGINE_EAGER_TASK_INFO_H

@@ -31,11 +31,13 @@ TEST_F(UtestVaPoolManager, Allocate_Success) {
   VaPoolManager va_pool;
   va_pool.Init(0, 1024ULL, 4ULL * 1024ULL * 1024ULL);
   
-  AllocationResult result = va_pool.Allocate(1024ULL);
-  EXPECT_EQ(result.status, SUCCESS);
+  AllocationResult result;
+  Status ret = va_pool.Allocate(1024ULL, result);
+  EXPECT_EQ(ret, SUCCESS);
   EXPECT_NE(result.va_ptr, nullptr);
   EXPECT_NE(result.host_addr, nullptr);
-  EXPECT_EQ(result.segment_index, 0U);
+  EXPECT_EQ(result.segment_id, 0U);
+  EXPECT_EQ(result.size, 1024ULL);
   
   size_t used_offset = va_pool.GetSegDefaultUsedOffset();
   EXPECT_GE(used_offset, 1024ULL);
@@ -45,13 +47,15 @@ TEST_F(UtestVaPoolManager, Allocate_MultipleTimes_Success) {
   VaPoolManager va_pool;
   va_pool.Init(0, 2048ULL, 4ULL * 1024ULL * 1024ULL);
   
-  AllocationResult result1 = va_pool.Allocate(512ULL);
-  EXPECT_EQ(result1.status, SUCCESS);
+  AllocationResult result1;
+  Status ret1 = va_pool.Allocate(512ULL, result1);
+  EXPECT_EQ(ret1, SUCCESS);
   
-  AllocationResult result2 = va_pool.Allocate(512ULL);
-  EXPECT_EQ(result2.status, SUCCESS);
+  AllocationResult result2;
+  Status ret2 = va_pool.Allocate(512ULL, result2);
+  EXPECT_EQ(ret2, SUCCESS);
   
-  EXPECT_EQ(result1.segment_index, result2.segment_index);  // same segment
+  EXPECT_EQ(result1.segment_id, result2.segment_id);  // same segment
   
   size_t used_offset = va_pool.GetSegDefaultUsedOffset();
   EXPECT_GE(used_offset, 1024ULL);
@@ -85,7 +89,8 @@ TEST_F(UtestVaPoolManager, Release_Success) {
   VaPoolManager va_pool;
   va_pool.Init(0, 1024ULL, 4ULL * 1024ULL * 1024ULL);
   
-  va_pool.Allocate(512ULL);
+  AllocationResult result;
+  va_pool.Allocate(512ULL, result);
   
   va_pool.Release();
   
