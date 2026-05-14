@@ -561,10 +561,7 @@ bool ZipArchiveWriter::SaveModelDataToBuffer(ModelBufferData &model) {
   GE_ASSERT_TRUE(mem_file_.length > 0U);
   model.length = mem_file_.length;
   model.data = std::shared_ptr<uint8_t>(mem_file_.buffer, [](uint8_t *ptr) { std::free(ptr); });
-  mem_file_.buffer = nullptr;
-  mem_file_.length = 0U;
-  mem_file_.capacity = 0U;
-  mem_file_.position = 0U;
+  mem_file_ = {};
   return true;
 }
 
