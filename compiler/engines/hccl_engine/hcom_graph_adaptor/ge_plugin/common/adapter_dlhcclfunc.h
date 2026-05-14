@@ -118,7 +118,7 @@ HcclResult HcceSelectAlgGraphMode(const char *group, u64 count, HcclDataType dat
 HcclResult HcceCalcAivCoreNumGraphMode(u32 aivCoreLimit, u32 *blockDim);
 HcclResult HcceSetAivCoreLimitGraphMode(const char *group, u32 aivCoreLimit);
 HcclResult HcceGetAlgExecParamGraphMode(const char *tag, const char *group, u64 count, void *inputPtr, void *outputPtr, HcclCMDType opType,
-      bool clearEnable, HcclDataType dataType, HcclReduceOp op, void **commContext, u64 *len, u32 aivCoreLimit);
+      HcclDataType dataType, HcclReduceOp op, void **commContext, u64 *len, u32 aivCoreLimit);
 #ifdef __cplusplus
 }
 #endif  // __cplusplus

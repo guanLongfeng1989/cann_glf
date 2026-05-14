@@ -105,7 +105,7 @@ class DlHcclFunction {
     int32_t aivCoreLimit, bool *ifAiv, char **algName);
   HcclResult dlHcclCalcAivCoreNumGraphMode(u32 aivCoreLimit, u32 *blockDim);
   HcclResult dlHcclGetAlgExecParamGraphMode(const char *tag, const char *group, u64 count, void *inputPtr, void *outputPtr,
-                                  HcclCMDType opType, bool clearEnable, HcclDataType dataType, HcclReduceOp op,
+                                  HcclCMDType opType, HcclDataType dataType, HcclReduceOp op,
                                   void **commContext, u64 *len, u32 aivCoreLimit);
     
 
@@ -224,7 +224,7 @@ class DlHcclFunction {
       dlHcclSelectAlgGraphModeFunc;
   std::function<HcclResult(u32, u32 *)>
       dlHcclCalcAivCoreNumGraphModeFunc;
-  std::function<HcclResult(const char *, const char *, u64, void *, void *, HcclCMDType, bool, HcclDataType, HcclReduceOp, void **, u64 *, u32)>
+  std::function<HcclResult(const char *, const char *, u64, void *, void *, HcclCMDType, HcclDataType, HcclReduceOp, void **, u64 *, u32)>
       dlHcclGetAlgExecParamGraphModeFunc;
 };
 

@@ -224,7 +224,7 @@ HcclResult DlHcclFunction::initHcclGraphModeFunctions() {
   CHK_PTR_NULL(dlHcclCalcAivCoreNumGraphModeFunc);
 
   dlHcclGetAlgExecParamGraphModeFunc = (HcclResult (*)(const char *tag, const char *group, u64 count, void *inputPtr, void *outputPtr,
-      HcclCMDType opType, bool clearEnable, HcclDataType dataType, HcclReduceOp op,
+      HcclCMDType opType, HcclDataType dataType, HcclReduceOp op,
       void **commContext, u64 *len, u32 aivCoreLimit))dlsym(dl_hccl_handle, "HcclGetAlgExecParamGraphMode");
   CHK_PTR_NULL(dlHcclGetAlgExecParamGraphModeFunc);
 
@@ -432,7 +432,7 @@ HcclResult DlHcclFunction::dlHcclCalcAivCoreNumGraphMode(u32 aivCoreLimit, u32 *
 }
 
 HcclResult DlHcclFunction::dlHcclGetAlgExecParamGraphMode(const char *tag, const char *group, u64 count, void *inputPtr, void *outputPtr,
-                                 HcclCMDType opType, bool clearEnable, HcclDataType dataType, HcclReduceOp op,
+                                 HcclCMDType opType, HcclDataType dataType, HcclReduceOp op,
                                  void **commContext, u64 *len, u32 aivCoreLimit) {
-    return dlHcclGetAlgExecParamGraphModeFunc(tag, group, count, inputPtr, outputPtr, opType, clearEnable, dataType, op, commContext, len, aivCoreLimit);
+    return dlHcclGetAlgExecParamGraphModeFunc(tag, group, count, inputPtr, outputPtr, opType, dataType, op, commContext, len, aivCoreLimit);
 }
