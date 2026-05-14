@@ -365,6 +365,70 @@ Status DataDumpImpl::BuildAndLoadOpMappingInfo(const ModelDumpInfo& model_info) 
   // 添加 overflow dump 的特殊 Task（包含 p2p_debug_addr）
   BuildOpDebugTask(op_mapping_info);
 
+  // 打印 op_mapping_info 便于调试（和 test1.cpp 格式对齐）
+  GELOGD("========== Dump OpMappingInfo Start ==========");
+  GELOGD("dump_path: %s", op_mapping_info.dump_path().c_str());
+  GELOGD("model_name: %s", op_mapping_info.model_name().c_str());
+  GELOGD("model_id: %u", op_mapping_info.model_id());
+  GELOGD("step_id_addr: 0x%lx", op_mapping_info.step_id_addr());
+  GELOGD("loop_cond_addr: 0x%lx", op_mapping_info.loop_cond_addr());
+  GELOGD("iterations_per_loop_addr: 0x%lx", op_mapping_info.iterations_per_loop_addr());
+  GELOGD("flag: %u", op_mapping_info.flag());
+  GELOGD("dump_step: %s", op_mapping_info.dump_step().c_str());
+  GELOGD("dump_data: %d", op_mapping_info.dump_data());
+  GELOGD("task count: %d", op_mapping_info.task_size());
+
+  for (int32_t i = 0; i < op_mapping_info.task_size(); ++i) {
+    const auto &task = op_mapping_info.task(i);
+    GELOGD("---------- Task[%d] ----------", i);
+    GELOGD("  task_id: %u", task.task_id());
+    GELOGD("  stream_id: %u", task.stream_id());
+    GELOGD("  context_id: %u", task.context_id());
+    GELOGD("  thread_id: %u", task.thread_id());
+    GELOGD("  op_name: %s", task.op().op_name().c_str());
+    GELOGD("  op_type: %s", task.op().op_type().c_str());
+    GELOGD("  end_graph: %d", task.end_graph());
+    GELOGD("  input count: %d", task.input_size());
+    for (int32_t j = 0; j < task.input_size(); ++j) {
+      const auto &input = task.input(j);
+      std::string shape_str;
+      for (int32_t k = 0; k < input.shape().dim_size(); ++k) {
+        shape_str += (k == 0 ? "" : ", ") + std::to_string(input.shape().dim(k));
+      }
+      GELOGD("    input[%d]: addr=0x%lx, size=%u, format=%d, data_type=%d, "
+             "addr_type=%d, offset=%lu, shape=[%s]",
+             j, input.address(), static_cast<uint32_t>(input.size()),
+             input.format(), input.data_type(), input.addr_type(), input.offset(),
+             shape_str.c_str());
+    }
+    GELOGD("  output count: %d", task.output_size());
+    for (int32_t j = 0; j < task.output_size(); ++j) {
+      const auto &output = task.output(j);
+      std::string shape_str;
+      for (int32_t k = 0; k < output.shape().dim_size(); ++k) {
+        shape_str += (k == 0 ? "" : ", ") + std::to_string(output.shape().dim(k));
+      }
+      GELOGD("    output[%d]: addr=0x%lx, size=%u, format=%d, data_type=%d, "
+             "addr_type=%d, offset=%lu, shape=[%s]",
+             j, output.address(), static_cast<uint32_t>(output.size()),
+             output.format(), output.data_type(), output.addr_type(), output.offset(),
+             shape_str.c_str());
+    }
+    GELOGD("  context count: %d", task.context_size());
+    for (int32_t j = 0; j < task.context_size(); ++j) {
+      const auto &context = task.context(j);
+      GELOGD("    context[%d]: context_id=%u, thread_id=%u",
+             j, context.context_id(), context.thread_id());
+    }
+    GELOGD("  workspace count: %d", task.space_size());
+    for (int32_t j = 0; j < task.space_size(); ++j) {
+      const auto &ws = task.space(j);
+      GELOGD("    workspace[%d]: addr=0x%lx, size=%u, type=%d",
+             j, ws.data_addr(), static_cast<uint32_t>(ws.size()), ws.type());
+    }
+  }
+  GELOGD("========== Dump OpMappingInfo End ==========");
+
   ret = ExecuteLoadDumpInfo(op_mapping_info);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Execute][LoadDumpInfo] failed, ret:%u", ret);
