@@ -64,9 +64,50 @@ typedef enum aclComputeType {
 
 本节基于 ops-nn 代码仓的 `aclnnGemm`、`aclnnGemmV3`、`aclnnAddmv`、`aclnnMv` 接口源码，逐个描述接口原型、参数语义、约束条件及调用流程。
 
-### 3.1 aclnnGemm
+### 3.1 aclnn 接口公共特性
 
-#### 3.1.1 接口原型
+#### 3.1.1 两段式执行模型
+
+所有 aclnn 接口均采用两段式设计：
+
+| 阶段 | 函数 | 作用 |
+|------|------|------|
+| 第一段 | `*GetWorkspaceSize(...)` | 参数校验 + shape 推导 + 计算图构建 + 返回 workspace 大小 + 返回 executor |
+| 第二段 | `*(workspace, workspaceSize, executor, stream)` | 实际 device 侧计算 |
+
+**executor 可复用**：第一段返回的 `aclOpExecutor*` 可在多次执行中复用（等价于 aclblas 的 handle 机制）。
+
+#### 3.1.2 与 aclblas 的核心差异汇总
+
+| 维度 | aclblas | aclnn |
+|------|---------|-------|
+| 标量传参 | alpha/beta 为 device 指针，需分配+拷贝 | **直接传 host 值**（float）或 aclScalar |
+| 形状/类型 | m/n/k/lda/ldb/ldc 显式传入 | **由 aclTensor shape 隐式推导** |
+| 格式控制 | transA/transB/transC 枚举隐式转换 NZ | **不支持 NZ**（CheckFormat 强制 ND） | aclnn 无法处理 NZ 格式，需转换 |
+| 输入输出 | matrixC 原地写（in-place） | **需单独创建 out Tensor** |
+| 调用方式 | 一段式直接执行 | 两段式：GetWorkspaceSize + Execute |
+| 句柄机制 | aclopHandle + aclopExecWithHandle | aclOpExecutor 复用（GetWorkspaceSize 返回） |
+| 计算精度 | `ACL_COMPUTE_HIGH_PRECISION`：FP16/BF16 **内部升级到 FP32** 计算 | `cubeMathType=0`（KEEP_DTYPE）：FP16/BF16 **直接用原始类型** Cube 计算 |
+
+#### 3.1.3 计算精度语义差异详解
+
+aclblas 的 `ACL_COMPUTE_HIGH_PRECISION` 与 aclnn 的 `cubeMathType=0`（KEEP_DTYPE）**语义不完全等价**，差异体现在 FP16/BF16 路径上：
+
+| 输入数据类型 | aclblas (HIGH_PRECISION) | aclnn (KEEP_DTYPE, cubeMathType=0) | 是否等价 |
+|-------------|-------------------------|-----------------------------------|---------|
+| **FP32** | 内部 FP32 计算 | cubeMathType=0：内部 FP32 计算<br>cubeMathType=1：**允许降级到 FP16** 计算 | cubeMathType=0 时等价 |
+| **FP16** | **内部升级到 FP32** 计算 | **直接使用 FP16** 在 Cube 单元计算 | **不等价**，精度行为不同 |
+| **BF16** | **内部升级到 FP32** 计算 | **直接使用 BF16** 在 Cube 单元计算 | **不等价**，精度行为不同 |
+
+**核心差异：**
+- `ACL_COMPUTE_HIGH_PRECISION`：牺牲性能换精度，FP16/BF16 输入内部升级到 FP32
+- `KEEP_DTYPE (0)`：牺牲精度换性能，FP16/BF16 输入直接在 Cube 硬件上以原始类型计算
+
+**迁移建议：** 推荐传 `cubeMathType=0`（KEEP_DTYPE）。FP32 场景两者行为一致；FP16/BF16 场景虽然精度行为不等价，但 aclnn 直接使用 Cube 硬件加速是设计取舍，能获得显著的性能优势。如果需要 FP16/BF16 的高精度计算路径，需自行在调用前将数据类型升级到 FP32。
+
+### 3.2 aclnnGemm
+
+#### 3.2.1 接口原型
 
 ```c
 // 第一段：计算 workspace 大小，返回 executor
@@ -93,7 +134,7 @@ aclnnStatus aclnnGemm(
 );
 ```
 
-#### 3.1.2 计算公式
+#### 3.2.2 计算公式
 
 ```
 out = alpha * op(A) @ op(B) + beta * C
@@ -101,7 +142,7 @@ out = alpha * op(A) @ op(B) + beta * C
 
 其中 `op(A)`、`op(B)` 是根据 `transA/transB` 转置后的矩阵，`alpha`、`beta` 是标量常数。
 
-#### 3.1.3 参数详解
+#### 3.2.3 参数详解
 
 | 参数名 | I/O | 描述 | 数据类型 | 数据格式 | 约束 |
 |--------|-----|------|----------|----------|------|
@@ -113,9 +154,9 @@ out = alpha * op(A) @ op(B) + beta * C
 | transA | 输入 | A 的转置标志 | int64_t: 0 或 1 | - | 0=不转置, 1=转置 |
 | transB | 输入 | B 的转置标志 | int64_t: 0 或 1 | - | 0=不转置, 1=转置 |
 | out | 输出 | 输出矩阵 | FLOAT, FLOAT16, BFLOAT16 | ND | shape 必须与 A@B 结果一致 |
-| cubeMathType | 输入 | Cube 单元计算精度控制 | int8_t: 0 或 1 | - | 0=KEEP_DTYPE, 1=ALLOW_FP32_DOWN_PRECISION |
+| cubeMathType | 输入 | Cube 单元计算精度控制：0=KEEP_DTYPE（保持输入类型计算），1=ALLOW_FP32_DOWN_PRECISION（FP32 降级到 FP16）。仅对 FP32 输入有效，FP16/BF16 始终用原始类型计算 | int8_t: 0 或 1 | - | 推荐传 0，见 3.1.3 计算精度语义差异详解 |
 
-#### 3.1.4 约束说明
+#### 3.2.4 约束说明
 
 - **不支持空 tensor**（A/B/C/out 为空时有特殊处理逻辑）
 - **仅支持 ND 格式**，不支持 `FORMAT_FRACTAL_NZ` 等分块格式
@@ -125,7 +166,7 @@ out = alpha * op(A) @ op(B) + beta * C
 - out 的 shape 必须与 A@B 的结果完全一致
 - BFLOAT16 仅在 DAV_2201 / DAV_3510 架构上支持
 
-#### 3.1.5 aclnnGemmV3 差异
+#### 3.2.5 aclnnGemmV3 差异
 
 `aclnnGemmV3` 与 `aclnnGemm` 功能相同，计算公式同为 `out = alpha*(A@B) + beta*C`，主要差异：
 
@@ -136,7 +177,7 @@ out = alpha * op(A) @ op(B) + beta * C
 | C 参数语义 | bias 输入 | **原地累加输出**（in-place accumulation） |
 | 硬件支持 | 通用 | 昇腾 910_95 / Atlas A3 / Atlas A2 |
 
-#### 3.1.6 调用流程
+#### 3.2.6 调用流程
 
 ```
 1. aclCreateTensor 创建 A, B, C, out 四个 tensor 描述符
@@ -149,9 +190,9 @@ out = alpha * op(A) @ op(B) + beta * C
 
 ---
 
-### 3.2 aclnnMv
+### 3.3 aclnnMv
 
-#### 3.2.1 接口原型
+#### 3.3.1 接口原型
 
 ```c
 // 第一段：计算 workspace 大小
@@ -173,7 +214,7 @@ aclnnStatus aclnnMv(
 );
 ```
 
-#### 3.2.2 计算公式
+#### 3.3.2 计算公式
 
 ```
 out = self @ vec
@@ -181,16 +222,16 @@ out = self @ vec
 
 纯矩阵向量乘法，**无 alpha/beta 标量参数**。
 
-#### 3.2.3 参数详解
+#### 3.3.3 参数详解
 
 | 参数名 | I/O | 描述 | 数据类型 | 数据格式 | 约束 |
 |--------|-----|------|----------|----------|------|
 | self | 输入 | 输入矩阵 | FLOAT16, FLOAT, BFLOAT16 | ND | 必须为 2 维 (n x m) |
 | vec | 输入 | 输入向量 | 与 self 相同 | ND | 必须为 1 维 (m) |
 | out | 输出 | 输出向量 | 与 self 相同 | ND | 必须为 1 维 (n) |
-| cubeMathType | 输入 | Cube 单元计算精度控制 | int8_t: 0 或 1 | - | 0=KEEP_DTYPE, 1=ALLOW_FP32_DOWN_PRECISION |
+| cubeMathType | 输入 | Cube 单元计算精度控制：0=KEEP_DTYPE（保持输入类型），1=ALLOW_FP32_DOWN_PRECISION（FP32 降级到 FP16） | int8_t: 0 或 1 | - | 推荐传 0 |
 
-#### 3.2.4 约束说明
+#### 3.3.4 约束说明
 
 - self 必须为 2 维 (n x m)，vec 必须为 1 维 (m)，out 必须为 1 维 (n)
 - vec、out 的数据类型必须与 self 一致
@@ -198,7 +239,7 @@ out = self @ vec
 - self 为空时返回全 0 tensor；out 为空时返回空 tensor
 - FLOAT 类型在 Ascend910 系列上当 cubeMathType=0 时暂不支持
 
-#### 3.2.5 调用流程
+#### 3.3.5 调用流程
 
 ```
 1. aclCreateTensor 创建 self (n×m), vec (m), out (n) 三个 tensor 描述符
@@ -210,9 +251,9 @@ out = self @ vec
 
 ---
 
-### 3.3 aclnnAddmv
+### 3.4 aclnnAddmv
 
-#### 3.3.1 接口原型
+#### 3.4.1 接口原型
 
 ```c
 // 第一段：计算 workspace 大小
@@ -237,7 +278,7 @@ aclnnStatus aclnnAddmv(
 );
 ```
 
-#### 3.3.2 计算公式
+#### 3.4.2 计算公式
 
 ```
 out = beta * self + alpha * (mat @ vec)
@@ -245,7 +286,7 @@ out = beta * self + alpha * (mat @ vec)
 
 带 bias 的矩阵向量乘加操作。
 
-#### 3.3.3 参数详解
+#### 3.4.3 参数详解
 
 | 参数名 | I/O | 描述 | 数据类型 | 数据格式 | 约束 |
 |--------|-----|------|----------|----------|------|
@@ -255,9 +296,9 @@ out = beta * self + alpha * (mat @ vec)
 | alpha | 输入 | 与 mat@vec 结果相乘的标量 | 同 self | ND | - |
 | beta | 输入 | 与 self 相乘的标量 | 同 self | ND | - |
 | out | 输出 | 输出向量 | 同 self | ND | 必须为 1 维 |
-| cubeMathType | 输入 | Cube 单元计算精度控制 | int8_t: 0 或 1 | - | 0=KEEP_DTYPE, 1=ALLOW_FP32_DOWN_PRECISION |
+| cubeMathType | 输入 | Cube 单元计算精度控制：0=KEEP_DTYPE（保持输入类型），1=ALLOW_FP32_DOWN_PRECISION（FP32 降级到 FP16） | int8_t: 0 或 1 | - | 推荐传 0 |
 
-#### 3.3.4 约束说明
+#### 3.4.4 约束说明
 
 - self 维度 ≤ 1，mat 必须为 2 维，vec 必须为 1 维，out 必须为 1 维
 - mat 的列数必须与 vec 的长度相等
@@ -267,7 +308,7 @@ out = beta * self + alpha * (mat @ vec)
 - alpha/beta 为 `aclScalar` 类型，需通过 `aclCreateScalar` 创建
 - 内部会对所有参数进行数据类型推导（promote type），需确保各参数类型可兼容推导
 
-#### 3.3.5 与 aclblasGEMV 的关键差异
+#### 3.4.5 与 aclblasGEMV 的关键差异
 
 | 差异点 | aclblasGEMV | aclnnAddmv |
 |--------|-------------|------------|
@@ -276,7 +317,7 @@ out = beta * self + alpha * (mat @ vec)
 | 格式支持 | 支持 NZ 隐式转换 | 仅 ND 格式 |
 | 数据类型 | 泛型 (void* + dataType) | 固定类型列表，需类型推导兼容 |
 
-#### 3.3.6 调用流程
+#### 3.4.6 调用流程
 
 ```
 1. aclCreateTensor 创建 self, mat, vec, out 四个 tensor 描述符
@@ -286,32 +327,6 @@ out = beta * self + alpha * (mat @ vec)
 5. aclnnAddmv(workspace, workspaceSize, executor, stream)
 6. 同步 + 释放资源（含 aclDestroyScalar）
 ```
-
----
-
-### 3.4 aclnn 接口公共特性
-
-#### 3.4.1 两段式执行模型
-
-所有 aclnn 接口均采用两段式设计：
-
-| 阶段 | 函数 | 作用 |
-|------|------|------|
-| 第一段 | `*GetWorkspaceSize(...)` | 参数校验 + shape 推导 + 计算图构建 + 返回 workspace 大小 + 返回 executor |
-| 第二段 | `*(workspace, workspaceSize, executor, stream)` | 实际 device 侧计算 |
-
-**executor 可复用**：第一段返回的 `aclOpExecutor*` 可在多次执行中复用（等价于 aclblas 的 handle 机制）。
-
-#### 3.4.2 与 aclblas 的核心差异汇总
-
-| 维度 | aclblas | aclnn |
-|------|---------|-------|
-| 标量传参 | alpha/beta 为 device 指针，需分配+拷贝 | **直接传 host 值**（float）或 aclScalar |
-| 形状/类型 | m/n/k/lda/ldb/ldc 显式传入 | **由 aclTensor shape 隐式推导** |
-| 格式控制 | transA/transB/transC 枚举隐式转换 NZ | **不支持 NZ**（CheckFormat 强制 ND） | aclnn 无法处理 NZ 格式，需转换 |
-| 输入输出 | matrixC 原地写（in-place） | **需单独创建 out Tensor** |
-| 调用方式 | 一段式直接执行 | 两段式：GetWorkspaceSize + Execute |
-| 句柄机制 | aclopHandle + aclopExecWithHandle | aclOpExecutor 复用（GetWorkspaceSize 返回） |
 
 ---
 
@@ -530,10 +545,12 @@ static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const acl
 - FP16/FLOAT/BF16 + ND 格式：功能完全可替代
 - **NZ 格式：aclnnGemm 完全不支持**（CheckFormat 强制要求全部 ND），需通过 `aclnnTransData` 转换或继续使用 aclopExecuteV2 路径
 - INT8 场景：aclnnGemm 不支持 INT8/INT32 数据类型
+- **计算精度语义差异**：aclblas 的 `ACL_COMPUTE_HIGH_PRECISION` 会在内部将 FP16/BF16 升级到 FP32 计算，而 aclnn 的 `cubeMathType=0`（KEEP_DTYPE）直接使用原始类型在 Cube 单元上计算。FP16/BF16 场景**精度行为不等价**，但 aclnn 利用 Cube 硬件加速获得显著性能优势（详见 3.1.3 计算精度语义差异详解）
 
 #### 性能影响
 - 编译开销：aclnn 两段式预编译，executor 可复用，优于 aclblas 运行时查找
 - 执行性能：底层 matmul 原语相同，性能相当
+- **FP16/BF16 场景：aclnn 直接使用 Cube 硬件加速，性能优于 aclblas 的 FP32 降级路径**
 - **NZ 格式场景：每次 ND↔NZ 转换约增加 5-15% 开销**（取决于矩阵规模），全 NZ 链路场景建议继续使用 aclopExecuteV2 路径
 
 ---
@@ -625,6 +642,7 @@ aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
 - 预编译复用功能完全等价
 - aclnn 的 executor 额外包含 workspace 信息，调用方可一次性完成所有准备
 - 对于多次执行相同 shape 的场景，两者性能相当
+- **计算精度语义差异**：同 4.1 aclblasGemmEx，FP16/BF16 场景 aclnn 直接使用原始类型计算，不等价于 aclblas 的 FP32 升级行为（详见 3.1.3 计算精度语义差异详解）
 
 #### 性能影响
 - 预编译效果：相当
@@ -747,6 +765,7 @@ aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
 - FP16 + ND 格式：功能完全可替代
 - NZ 格式：aclnnGemm 不支持
 - alpha/beta 为 FP16 设备指针：迁移时需先在 host 侧将 FP16 值转为 float
+- **计算精度语义差异**：aclblas 的 `ACL_COMPUTE_HIGH_PRECISION` 会将 FP16 升级到 FP32 计算，aclnn 的 `cubeMathType=0`（KEEP_DTYPE）直接使用 FP16 在 Cube 单元上计算。FP16 场景**精度行为不等价**，但 aclnn 利用 Cube 硬件加速性能更优（详见 3.1.3 计算精度语义差异详解）
 
 #### 性能影响
 - 与 aclblasGemmEx 相同，FP16 路径完全可替换，性能相当或更优
@@ -805,7 +824,8 @@ aclnnGemmGetWorkspaceSize(tensorA, tensorB, tensorC,
 ```
 
 #### 关键差异、功能影响、性能影响
-- 同接口 3.2，区别仅在于数据类型固定为 FP16
+- 同接口 4.2，区别仅在于数据类型固定为 FP16
+- **计算精度语义差异**：同 4.3 aclblasHgemm，FP16 场景 aclblas 升级到 FP32 计算，aclnn 直接用 FP16 Cube 计算，精度不等价但性能更优
 
 ---
 
@@ -1108,6 +1128,7 @@ aclDestroyScalar(alphaScalar); aclDestroyScalar(betaScalar);
 - FP16/FLOAT/BF16 + transA=N/T：aclnnGemm n=1 退化可完全替代
 - transA=ACL_TRANS_NZ：aclnnGemm 不支持 NZ
 - aclnnAddmv 不支持 transA=T，转置场景无法使用
+- **计算精度语义差异**：同 4.1 aclblasGemmEx，FP16/BF16 场景 aclnn 直接使用原始类型计算，不等价于 aclblas 的 FP32 升级行为（详见 3.1.3 计算精度语义差异详解）
 
 #### 性能影响
 - aclnnGemm n=1：底层 matmul 退化，与 aclblas 相同路径，性能相当
@@ -1167,7 +1188,8 @@ aclnnGemmGetWorkspaceSize(tensorA, tensorX, tensorY,
 ```
 
 #### 关键差异
-- 同接口 3.2，区别在于 GEMV 退化为 GEMM (n=1)
+- 同接口 4.2，区别在于 GEMV 退化为 GEMM (n=1)
+- **计算精度语义差异**：同 4.7 aclblasGemvEx，FP16/BF16 场景 aclnn 直接使用原始类型计算，不等价于 aclblas 的 FP32 升级行为
 
 ---
 
@@ -1265,6 +1287,7 @@ aclDestroyTensor(tensorY); aclDestroyTensor(tensorOut);
 - FP16 + ND 格式：aclnnGemm n=1 退化可完全替代
 - transA=T：aclnnGemm 支持转置，可替代
 - NZ 格式：aclnnGemm 不支持
+- **计算精度语义差异**：同 4.3 aclblasHgemm，FP16 场景 aclblas 升级到 FP32 计算，aclnn 直接用 FP16 Cube 计算，精度不等价但性能更优
 
 #### 性能影响
 - 与 aclblasGemmEx 相同，FP16 路径完全可替换，性能相当
@@ -1317,6 +1340,10 @@ aclnnGemmGetWorkspaceSize(tensorA, tensorX, tensorY,
                            &workspaceSize, &executor);
 // executor 即为可复用"句柄"
 ```
+
+#### 关键差异、功能影响、性能影响
+- 同接口 4.8，区别仅在于数据类型固定为 FP16
+- **计算精度语义差异**：同 4.9 aclblasHgemv，FP16 场景 aclblas 升级到 FP32 计算，aclnn 直接用 FP16 Cube 计算，精度不等价但性能更优
 
 ---
 
