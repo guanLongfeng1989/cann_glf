@@ -19,7 +19,6 @@ set(OFFLINE_COMPILE_WRAPPER_SRCS
 )
 
 set(GE_UTILS_WRAPPER_SRCS
-        "${GE_API_C_WRAPPER_DIR}/c_anyvalue.cc"
         "${GE_API_C_WRAPPER_DIR}/c_ge_utils.cc"
 )
 

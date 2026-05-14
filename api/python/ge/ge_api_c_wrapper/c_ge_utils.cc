@@ -71,6 +71,10 @@ Status GeApiWrapper_GeUtils_CheckNodeSupportOnAicore(const GNode *node, bool *is
   return ret;
 }
 
+void GeApiWrapper_GeUtils_FreeString(char *p) {
+  SafeFree(p);
+}
+
 #ifdef __cplusplus
 }
 #endif

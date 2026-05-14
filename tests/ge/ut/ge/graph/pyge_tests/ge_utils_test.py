@@ -79,7 +79,7 @@ class TestGeUtils:
             "GeApiWrapper_GeUtils_CheckNodeSupportOnAicore",
             mock_check_node_support_on_aicore,
         )
-        monkeypatch.setattr(ge_utils_module.ge_utils_lib, "GeApiWrapper_FreeString", mock_free_string)
+        monkeypatch.setattr(ge_utils_module.ge_utils_lib, "GeApiWrapper_GeUtils_FreeString", mock_free_string)
 
         is_supported, reason = GeUtils.check_node_support_on_aicore(node)
 

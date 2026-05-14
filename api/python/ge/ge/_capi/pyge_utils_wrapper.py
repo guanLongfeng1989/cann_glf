@@ -47,8 +47,8 @@ ge_utils_lib.GeApiWrapper_GeUtils_CheckNodeSupportOnAicore.argtypes = [
 ]
 ge_utils_lib.GeApiWrapper_GeUtils_CheckNodeSupportOnAicore.restype = c_uint32
 
-ge_utils_lib.GeApiWrapper_FreeString.argtypes = [c_char_ptr]
-ge_utils_lib.GeApiWrapper_FreeString.restype = None
+ge_utils_lib.GeApiWrapper_GeUtils_FreeString.argtypes = [c_char_ptr]
+ge_utils_lib.GeApiWrapper_GeUtils_FreeString.restype = None
 
 
 def get_ge_utils_lib():

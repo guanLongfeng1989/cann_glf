@@ -259,6 +259,7 @@ ge::Status GeApiWrapper_GeUtils_InferShape(const ge::Graph *graph, const int64_t
                                            const size_t *shape_ranks, size_t shape_num);
 ge::Status GeApiWrapper_GeUtils_CheckNodeSupportOnAicore(const ge::GNode *node, bool *is_supported,
                                                          char **unsupported_reason);
+void GeApiWrapper_GeUtils_FreeString(char *p);
 ge::Format GeApiWrapper_Tensor_GetFormat(EsCTensor *tensor);
 EsCTensor *GeApiWrapper_Tensor_CreateTensor();
 void GeApiWrapper_Tensor_DestroyEsCTensor(EsCTensor *tensor);

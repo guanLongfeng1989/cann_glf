@@ -49,7 +49,7 @@ class GeUtils:
             return bool(is_supported.value), reason
         finally:
             if unsupported_reason:
-                ge_utils_lib.GeApiWrapper_FreeString(unsupported_reason)
+                ge_utils_lib.GeApiWrapper_GeUtils_FreeString(unsupported_reason)
 
     @staticmethod
     def _normalize_input_shapes(input_shapes: List[List[int]]) -> Tuple[List[int], List[int]]:
