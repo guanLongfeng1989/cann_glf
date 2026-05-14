@@ -358,7 +358,7 @@ ge::graphStatus CustomTaskInfo::DoLaunchKernel(void *func,
       if (compute_node_info != nullptr) {
         size_t additional_input_start = static_cast<size_t>(compute_node_info->GetInputsNum());
         size_t args_memory_info_index = additional_input_start +
-                                         static_cast<size_t>(gert::AdditionalInputIndex::kArgsMemoryInfo);
+                                         static_cast<size_t>(gert::EagerOpExecutionContext::AdditionalInputIndex::kArgsMemoryInfo);
         auto* chain_args_info = eager_context_holder_.context_->MutableInput(args_memory_info_index);
         if (chain_args_info != nullptr) {
           chain_args_info->Set(&args_memory_info_, nullptr);
