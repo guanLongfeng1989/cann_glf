@@ -624,14 +624,17 @@ GeRootModelPtr CreateGeRootModelWithMemcpyAddrAsync() {
       op_desc->SetOutputOffset({1024});
     } else if (op_desc->GetType() == NETOUTPUT) {
       op_desc->SetInputOffset({3072});
-    } else {
+    } else if (op_desc->GetType() == "Add") {
       op_desc->AppendIrInput("x1", kIrInputRequired);
       op_desc->AppendIrInput("x2", kIrInputRequired);
       op_desc->AppendIrOutput("y", kIrOutputRequired);
-      op_desc->SetInputOffset(std::vector<int64_t>(op_desc->GetInputsSize(), 1024));
-      op_desc->SetOutputOffset(std::vector<int64_t>(op_desc->GetOutputsSize(), 1024));
+      op_desc->SetInputOffset({1024, 1024});
+      op_desc->SetOutputOffset({2048});
       op_desc->SetWorkspaceBytes(std::vector<int64_t>(1, 64));
       op_desc->SetWorkspace(std::vector<int64_t>(1, 0));
+    } else if (op_desc->GetType() == "Reshape") {
+      op_desc->SetInputOffset({2048, 2048});
+      op_desc->SetOutputOffset({3072});
     }
   }
 
@@ -642,9 +645,10 @@ GeRootModelPtr CreateGeRootModelWithMemcpyAddrAsync() {
   memcpy_addr_task->set_stream_id(0U);
   auto *memcpy_async_def = memcpy_addr_task->mutable_memcpy_async();
   const uint64_t logic_mem_base = 0U;
-  memcpy_async_def->set_op_index(2);
-  memcpy_async_def->set_src(logic_mem_base + 1024);
-  memcpy_async_def->set_dst(logic_mem_base + 2048);
+  auto reshape_node = compute_graph->FindNode("reshape1");
+  memcpy_async_def->set_op_index(static_cast<uint32_t>(reshape_node->GetOpDesc()->GetId()));
+  memcpy_async_def->set_src(logic_mem_base + 2048);
+  memcpy_async_def->set_dst(logic_mem_base + 3072);
   memcpy_async_def->set_dst_max(1024U);
   memcpy_async_def->set_count(512U);
   memcpy_async_def->set_kind(1U);
@@ -2451,6 +2455,8 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForMemcpyAsync_Ok) {
 GeRootModelPtr CreateGeRootModelWithDsaOp() {
   auto graph = gert::ShareGraph::BuildDsaRandomNormalKnownGraph();
   graph->TopologicalSorting();
+  graph->FindNode("output_1")->GetOpDesc()->SetSrcName({"random_normal"});
+  graph->FindNode("output_1")->GetOpDesc()->SetSrcIndex({0});
   gert::GeModelBuilder builder(graph);
   builder.AddDefaultWeights();
   auto ge_root_model = builder.BuildGeRootModel();
