@@ -204,30 +204,30 @@ sequenceDiagram
     %% Distribute phase
     rect rgb(200, 220, 240)
         Note over TaskInfo: Distribute phase
-        TaskInfo->>TaskInfo: kernel_launcher_ = make_unique&lt;SinkOpKernelLauncher&gt;(this)
-        TaskInfo->>Ctx: 构造 eager_context_holder_
-        TaskInfo->>Op: Execute(eager_context)
+        TaskInfo->>TaskInfo: kernel_launcher_ = make_unique(SinkOpKernelLauncher, this)
+        TaskInfo->>Ctx: construct eager_context_holder_
+        TaskInfo->>Op: Execute eager_context
     end
     
     %% Execute phase
     rect rgb(240, 220, 200)
         Note over Op: Execute phase(operator internal)
-        Op->>Op: 构造 AnnotatedKernelArgs(InputAddr/OutputAddr + 数据)
-        Op->>Ctx: GetStream() → stream
-        Op->>Ctx: LaunchKernel(func, dim, args, stream)
-        Ctx->>Launcher: GetInputValue(kKernelLauncher) → launcher
-        Ctx->>Launcher: launcher->Launch(func, dim, args, stream)
+        Op->>Op: construct AnnotatedKernelArgs
+        Op->>Ctx: GetStream() to stream
+        Op->>Ctx: LaunchKernel with func, dim, args, stream
+        Ctx->>Launcher: GetInputValue(kKernelLauncher) to launcher
+        Ctx->>Launcher: Launch with func, dim, args, stream
     end
     
     %% DoLaunchKernel phase
     rect rgb(220, 240, 220)
         Note over TaskInfo: DoLaunchKernel phase
-        Launcher->>TaskInfo: task_info_->DoLaunchKernel(func, dim, args, stream)
-        TaskInfo->>VaPool: Allocate(args_size, result)
-        VaPool-->>TaskInfo: {va_ptr, host_addr, size, segment_id}
-        TaskInfo->>TaskInfo: memcpy(host_addr, buffer, size)
-        TaskInfo->>TaskInfo: SaveSlotDescs(args.GetSlotDescs())
-        TaskInfo->>TaskInfo: aclrtLaunchKernelWithConfig(func, dim, va_ptr, ...)
+        Launcher->>TaskInfo: DoLaunchKernel with func, dim, args, stream
+        TaskInfo->>VaPool: Allocate args_size
+        VaPool-->>TaskInfo: return va_ptr, host_addr, size, segment_id
+        TaskInfo->>TaskInfo: memcpy to host_addr
+        TaskInfo->>TaskInfo: SaveSlotDescs
+        TaskInfo->>TaskInfo: aclrtLaunchKernelWithConfig
     end
 ```
 
