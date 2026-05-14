@@ -625,7 +625,8 @@ class Om2ModelExecutor::Impl {
       return ge::FAILED;
     }
     GE_ASSERT_NOTNULL(dump_manager_);
-    return dump_manager_->GetOpDescInfo(task_id, stream_id, op_desc_info);
+    return dump_manager_->GetOpDescInfo(ge::OpDescInfoId(task_id, stream_id, static_cast<int32_t>(device_id)),
+                                        op_desc_info) ? ge::SUCCESS : ge::FAILED;
   }
 
   void Cleanup() {
