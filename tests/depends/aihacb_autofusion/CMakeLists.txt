@@ -16,11 +16,6 @@ file(GLOB_RECURSE ASC_SRC_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
         "${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse/can_fuse/*.cpp"
         "${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse/post_process/*.cpp"
         "${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse/utils/*.cpp"
-        "${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/common/common_utils.cpp"
-        "${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/common/platform_context.cpp"
-        "${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/common/ascgraph_info_complete.cpp"
-        "${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/common/code_printer.cpp"
-        "${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/common/autofuse_config/*.cpp"
 )
 
 
@@ -39,9 +34,24 @@ target_compile_definitions(aihacb_autofusion_stub PRIVATE
         AUTOFUSE_USE_GE_METADEF
         )
 
+target_compile_options(aihacb_autofusion_stub PRIVATE
+        -include ${CMAKE_CURRENT_SOURCE_DIR}/src/fix_af_attr_store.h
+        )
+
+target_include_directories(aihacb_autofusion_stub BEFORE PRIVATE
+        ${AIR_CODE_DIR}/inc
+        ${AIR_CODE_DIR}/inc/graph_metadef
+        ${AIR_CODE_DIR}/inc/graph_metadef/graph
+        ${GE_METADEF_DIR}
+        )
+
 target_include_directories(aihacb_autofusion_stub PRIVATE
         "src/"
         ${AIR_CODE_DIR}/
+        ${METADEF_DIR}/inc/
+        ${GE_METADEF_INC_DIR}/
+        ${GE_METADEF_INC_DIR}/graph/ascendc_ir
+        ${GE_METADEF_INC_DIR}/graph/ascendc_ir/ascendc_ir_core
         ${ASCEND_INSTALL_PATH}/include/autofuse
         ${ASCEND_INSTALL_PATH}/include/autofuse/ascir
         ${ASCEND_INSTALL_PATH}/include/autofuse/ascir/meta
@@ -62,11 +72,6 @@ target_include_directories(aihacb_autofusion_stub PRIVATE
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse/post_process
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse/utils
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/inc
-        ${METADEF_DIR}/inc/
-        ${GE_METADEF_INC_DIR}/
-        ${GE_METADEF_INC_DIR}/graph/ascendc_ir
-        ${GE_METADEF_INC_DIR}/graph/ascendc_ir/ascendc_ir_core
-        ${GE_METADEF_INC_DIR}/graph/ascendc_ir/utils
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/att/
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/ascir/meta
         ${CMAKE_BINARY_DIR}/proto/metadef_protos
