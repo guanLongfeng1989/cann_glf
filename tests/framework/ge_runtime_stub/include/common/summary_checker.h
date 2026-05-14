@@ -18,7 +18,6 @@
 #include "graph/compute_graph.h"
 #include "graph/fast_graph/execute_graph.h"
 #include "pretty_table.h"
-#include "graph/ascendc_ir/ascendc_ir_core/ascendc_ir.h"
 
 namespace gert {
 class SummaryChecker {
