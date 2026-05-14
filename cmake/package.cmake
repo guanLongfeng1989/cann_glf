@@ -15,6 +15,10 @@ message(STATUS "CMAKE_INSTALL_PREFIX = ${CMAKE_INSTALL_PREFIX}")
 message(STATUS "CMAKE_SOURCE_DIR = ${CMAKE_SOURCE_DIR}")
 message(STATUS "CMAKE_BINARY_DIR = ${CMAKE_BINARY_DIR}")
 set(ARCH_LINUX_PATH "${CMAKE_SYSTEM_PROCESSOR}-linux")
+set(INSTALL_LIBRARY_DIR ${ARCH_LINUX_PATH}/lib64)
+set(INSTALL_RUNTIME_DIR ${ARCH_LINUX_PATH}/bin)
+set(INSTALL_INCLUDE_DIR ${ARCH_LINUX_PATH}/include)
+set(INSTALL_CONFIG_DIR ${ARCH_LINUX_PATH}/cmake)
 
 # ============= 组件打包 =============
 function(install_public_packages components)

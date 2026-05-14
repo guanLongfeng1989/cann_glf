@@ -171,12 +171,11 @@ endif()
 
 set(CMAKE_VERBOSE_MAKEFILE True)
 
-set(ARCH_LINUX_PATH "${CMAKE_SYSTEM_PROCESSOR}-linux")
 set(INSTALL_BASE_DIR "")
-set(INSTALL_LIBRARY_DIR ${ARCH_LINUX_PATH}/lib64)
-set(INSTALL_RUNTIME_DIR ${ARCH_LINUX_PATH}/bin)
-set(INSTALL_INCLUDE_DIR ${ARCH_LINUX_PATH}/include)
-set(INSTALL_CONFIG_DIR ${ARCH_LINUX_PATH}/cmake)
+set(INSTALL_LIBRARY_DIR lib)
+set(INSTALL_RUNTIME_DIR bin)
+set(INSTALL_INCLUDE_DIR include)
+set(INSTALL_CONFIG_DIR cmake)
 
 include(CMakePackageConfigHelpers)
 include(cmake/intf_pub_linux.cmake)
