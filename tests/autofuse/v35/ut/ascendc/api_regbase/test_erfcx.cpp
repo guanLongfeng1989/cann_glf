@@ -106,13 +106,16 @@ protected:
             if (std::isnan(exp[i])) {
                 if (!std::isnan(dst[i])) {
                     diff_count++;
+                    std::cout<<"nan diff at index "<<i<<std::endl;
                 }
             } else if (std::isinf(exp[i])) {
                 if (dst[i] != exp[i]) {
                     diff_count++;
+                    std::cout<<"inf diff at index "<<i<<std::endl;
                 }
             } else if (std::abs(dst[i] - exp[i]) > 1e-5) {
                 diff_count++;
+                std::cout<<"normal diff at index "<<i<<" "<<"input = "<<param.src[i]<<" dst[i] = "<<dst[i]<<" exp[i] = "<<exp[i]<<std::endl;
             }
         }
         return diff_count;
