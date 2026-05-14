@@ -11,7 +11,8 @@ int main() {
     std::cout << "================================" << std::endl;
 
     TestContext ctx;
-    if (!ctx.Initialize(0)) {
+    std::string omPath = "gemm_om_output/op_models";  // ATC compiled OM model directory
+    if (!ctx.Initialize(0, omPath.c_str())) {
         std::cerr << "Failed to initialize test context" << std::endl;
         return 1;
     }

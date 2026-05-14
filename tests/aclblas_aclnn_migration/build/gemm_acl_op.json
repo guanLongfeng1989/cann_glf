@@ -1,0 +1,51 @@
+[
+  {
+    "op": "GEMM",
+    "input_desc": [
+      {
+        "format": "nd",
+        "shape": [64, 64],
+        "type": "float16"
+      },
+      {
+        "format": "nd",
+        "shape": [64, 64],
+        "type": "float16"
+      },
+      {
+        "format": "nd",
+        "shape": [64, 64],
+        "type": "float16"
+      },
+      {
+        "format": "nd",
+        "shape": [],
+        "type": "float16"
+      },
+      {
+        "format": "nd",
+        "shape": [],
+        "type": "float16"
+      }
+    ],
+    "output_desc": [
+      {
+        "format": "nd",
+        "shape": [64, 64],
+        "type": "float16"
+      }
+    ],
+    "attr": [
+      {
+        "name": "transpose_a",
+        "type": "bool",
+        "value": false
+      },
+      {
+        "name": "transpose_b",
+        "type": "bool",
+        "value": false
+      }
+    ]
+  }
+]

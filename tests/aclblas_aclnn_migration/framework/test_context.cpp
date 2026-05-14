@@ -1,7 +1,8 @@
 #include "framework/test_context.h"
+#include <cstring>
 #include <iostream>
 
-bool TestContext::Initialize(int32_t deviceId) {
+bool TestContext::Initialize(int32_t deviceId, const char* omModelPath) {
     deviceId_ = deviceId;
 
     aclError ret = aclInit(nullptr);
@@ -35,6 +36,20 @@ bool TestContext::Initialize(int32_t deviceId) {
         return false;
     }
     std::cout << "[TestContext] ACLNN initialized" << std::endl;
+
+    // Load ACLBLAS GEMM pre-compiled OM model (GEMM only has AICPU kernel, must pre-compile)
+    if (omModelPath != nullptr && strlen(omModelPath) > 0) {
+        omModelPath_ = omModelPath;
+        aclError ret = aclopSetModelDir(omModelPath_.c_str());
+        if (ret != ACL_SUCCESS) {
+            std::cerr << "[TestContext] aclopSetModelDir failed, path="
+                      << omModelPath_ << ", ret=" << ret << std::endl;
+            // Don't return false — ACLNN path still works, only ACLBLAS GEMM is affected
+        } else {
+            std::cout << "[TestContext] aclopSetModelDir success, path="
+                      << omModelPath_ << std::endl;
+        }
+    }
 
     initialized_ = true;
     std::cout << "[TestContext] Initialized on device " << deviceId_ << std::endl;
