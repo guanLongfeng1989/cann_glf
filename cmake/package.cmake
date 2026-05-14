@@ -374,8 +374,10 @@ if("dflow-executor" IN_LIST BUILD_COMPONENT)
     endif()
     install(FILES ${CMAKE_BINARY_DIR}/device_install/device/lib64/libflow_func.so ${INSTALL_OPTIONAL}
             DESTINATION ${ARCH_LINUX_PATH}/devlib/device COMPONENT dflow-executor)
-    # install(TARGETS flow_func ${INSTALL_OPTIONAL}
-    #         LIBRARY DESTINATION ${ARCH_LINUX_PATH}/devlib/linux/${TARGET_ARCH} COMPONENT dflow-executor)
+    install(TARGETS flow_func ${INSTALL_OPTIONAL}
+            LIBRARY DESTINATION ${ARCH_LINUX_PATH}/devlib/linux/${TARGET_ARCH} COMPONENT dflow-executor)
+    install(TARGETS flow_func ${INSTALL_OPTIONAL}
+            LIBRARY DESTINATION ${ARCH_LINUX_PATH}/lib64/stub/linux/${TARGET_ARCH} COMPONENT dflow-executor)
 endif()
 
 # ============= CPack =============
