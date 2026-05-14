@@ -80,8 +80,6 @@ target_link_libraries(autofusion_st ${ASCGEN_COMMON_LINK_OPTION}
         autofuse_runtime_stub
         json
         -Wl,--no-as-needed
-        aihac_ir
-        aihac_ir_register
         ascend_hal
         platform
         aihac_symbolizer_af

@@ -59,7 +59,7 @@ int32_t GenAscGraphAxisGroup(const ge::AscGraph &graph, optimize::autoschedule::
   axes_group.y_group.push_back(0);
   axes_group.r_group.push_back(0);
   axes_group.n_group.push_back(0);
-  for (const auto &node : ge::AscGraphUtils::GetComputeGraph(graph)->GetAllNodes()) {
+  for (const auto &node : af::AscGraphUtils::GetComputeGraph(graph)->GetAllNodes()) {
     auto attr = ge::GetOrCreateAutoFuseAttrs(node->GetOpDesc());
     GE_ASSERT_NOTNULL(attr);
     ge::GetInterAttrs(attr).axis_group = axes_group;
