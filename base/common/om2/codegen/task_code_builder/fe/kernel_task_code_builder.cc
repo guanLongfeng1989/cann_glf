@@ -623,7 +623,7 @@ FunctionDef *KernelTaskCodeBuilder::BuildAicpuKernelTaskDistribute() const {
 }
 
 FunctionDef *KernelTaskCodeBuilder::BuildGetEventIdAddr() const {
-  auto event_addr = ast_.Var("void *&", "event_addr");
+  auto event_addr = ast_.Var("void *", "event_addr");
   auto event_id_mem_map = ast_.Var("std::map<uint32_t, void *> &", "event_id_mem_map");
   auto event_id = ast_.Var("uint32_t", "event_id");
   auto mem_ptrs = ast_.Var("std::vector<void *> &", "mem_ptrs");
@@ -763,7 +763,7 @@ Status KernelTaskCodeBuilder::BuildAddrGenInfoForEventAddr(const AddrSemantic &s
   auto event_addr_op = ast_.Var("void *", semantic.symbol_hint);
   addr_gen_info.nodes.emplace_back(ast_.VarDecl(event_addr_op, nullptr));
   addr_gen_info.nodes.emplace_back(ChkStatus(ast_.Call("GetEventIdAddr",
-                                                       {event_addr_op.Addr(), mem_event_id_mem_map_,
+                                                       {event_addr_op, mem_event_id_mem_map_,
                                                         semantic.event_id, dev_dynamic_mem_ptrs_})));
   return SUCCESS;
 }
