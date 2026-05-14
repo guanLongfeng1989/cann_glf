@@ -655,6 +655,9 @@ Status Loop::GenerateLoop(const Tiler &tiler, const TPipe &tpipe, std::vector<as
       Tensor::DtypeName(reduce_dst_tensor->dtype, dtype_name);
       std::set<ascir::AxisId> r_from_axis;
       for (size_t i = 0; i < reduce_dst_tensor->axis_strides.size(); i++) {
+        GELOGD("[line 658] i:%d,reduce_src_tensor->axis_strides[i]:%d,reduce_src_tensor->axis_size[i]:%d,reduce_dst_tensor->axis_strides[i]:%d",
+          i, static_cast<int32_t>(reduce_src_tensor->axis_strides),static_cast<int32_t>(reduce_src_tensor->axis_size[i]),
+          static_cast<int32_t>(reduce_dst_tensor->axis_strides[i]));
         if ((reduce_src_tensor->axis_strides[i] != 0 || reduce_src_tensor->axis_size[i] != 1) && reduce_dst_tensor->axis_strides[i] == 0) {  // 如果目标张量的轴步长为0
           auto axis_id = reduce_dst_tensor->axis[i];    // 获取当前轴ID
           // 定义递归函数用于收集原始轴
