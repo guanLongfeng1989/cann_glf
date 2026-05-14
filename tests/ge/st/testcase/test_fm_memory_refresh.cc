@@ -2562,11 +2562,11 @@ struct FakeFmMemoryOpsKernelBuilder : FakeOpsKernelBuilder {
  *   add3             1024          992             1024
  */
 //[data_0] optype[Data] output[0] offset to [0] size[1024] realsize[1024] noalignsize[992] life time begin[0] life time
-//end[2] child[0:1:0:1:1] [add_2] optype[Add] output[0] offset to [0] size[1024] realsize[1024] noalignsize[992] life
-//time begin[3] life time end[4] child[1:1:0:0:1] [add_3] optype[Add] output[0] offset to [1024] size[1024]
-//realsize[1024] noalignsize[992] life time begin[4] life time end[4294967295] child[0:1:0:1:1] [add_1] optype[Add]
-//output[0] offset to [1024] size[1024] realsize[1024] noalignsize[992] life time begin[2] life time end[3]
-//child[1:1:0:0:1] isref[0]
+// end[2] child[0:1:0:1:1] [add_2] optype[Add] output[0] offset to [0] size[1024] realsize[1024] noalignsize[992] life
+// time begin[3] life time end[4] child[1:1:0:0:1] [add_3] optype[Add] output[0] offset to [1024] size[1024]
+// realsize[1024] noalignsize[992] life time begin[4] life time end[4294967295] child[0:1:0:1:1] [add_1] optype[Add]
+// output[0] offset to [1024] size[1024] realsize[1024] noalignsize[992] life time begin[2] life time end[3]
+// child[1:1:0:0:1] isref[0]
 Graph BuildIoReuseMemGraphzeroCopy() {
   std::vector<int64_t> shape{1, 4, 2, 124};
   auto data_0 =
