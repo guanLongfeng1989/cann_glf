@@ -31,4 +31,6 @@ target_link_libraries(aclblas_aclnn_test PRIVATE
     ascendcl
     acl_cblas
     acl_op_executor
+    nnopbase
+    opapi
 )
