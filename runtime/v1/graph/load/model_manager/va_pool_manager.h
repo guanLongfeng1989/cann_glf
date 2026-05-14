@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -35,28 +35,15 @@ struct AllocationResult {
   uint32_t segment_id = 0;
 };
 
-struct InitResult {
-  size_t built_in_len = 0;
-  size_t pool_size = 0;
-};
-
 class VaPoolManager {
  public:
   VaPoolManager() = default;
   ~VaPoolManager();
   
-Status Init(uint32_t device_id, 
-               size_t initial_pool_size = 16UL * 1024UL * 1024UL);
+  Status Init(uint32_t device_id, 
+              size_t initial_pool_size = 16UL * 1024UL * 1024UL);
   
   Status Allocate(size_t size, AllocationResult &result);
-  
-private:
-  Status ExpandWithNewSegment(size_t min_size);
-  
-  std::vector<VaPoolSegment> segments_;
-  uint32_t device_id_ = 0;
-};
-  SegDefaultInfo GetDefaultSegInfo();
   
   Status BindAllPhysicalMemory();
   
@@ -67,7 +54,6 @@ private:
   
   std::vector<VaPoolSegment> segments_;
   uint32_t device_id_ = 0;
-  size_t built_in_total_len_ = 0;
 };
 }  // namespace ge
 #endif
