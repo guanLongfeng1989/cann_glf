@@ -93,9 +93,19 @@ void ReduceMergedSizeCodeGen(const TPipe &tpipe, std::stringstream &ss, const Te
       }
       break;
     }
-    if (src.vectorized_strides[i] == 0 && dst.vectorized_strides[i] == 0) {
-      continue;
+    GELOGD("fix reduce R axis");
+    auto vectorized_axis_it = std::find(src.vectorized_axis.begin(), src.vectorized_axis.end(), src.vectorized_axis[i]);
+    if (vectorized_axis_it != src.vectorized_axis.end()){
+      int index = std::distance(src.vectorized_axis.begin(), vectorized_axis_it);
+      GELOGD("index:%d, src.axis_size[index]:%d,src.vectorized_strides[i]:%d, dst.vectorized_strides[i]:%d",
+        index, src.axis_size[index],src.vectorized_strides[i], dst.vectorized_strides[i]);
+      if ((src.vectorized_strides[i] == 0 && src.axis_size[index] == 1) && dst.vectorized_strides[i] == 0) {
+        continue;
+      }
     }
+    // if (src.vectorized_strides[i] == 0 && dst.vectorized_strides[i] == 0) {
+    //   continue;
+    // }
     if (is_first && last_not_1_axis_size_index != 0xFFFFFFFF) {
       is_first = !((dst.vectorized_strides[i] == 0 && dst.vectorized_strides[last_not_1_axis_size_index] != 0) ||
                 (dst.vectorized_strides[i] != 0 && dst.vectorized_strides[last_not_1_axis_size_index] == 0));
