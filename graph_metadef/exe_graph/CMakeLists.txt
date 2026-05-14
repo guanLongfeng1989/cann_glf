@@ -65,6 +65,11 @@ target_compile_options(lowering PRIVATE
     $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Release>>:/MT>
 )
 
+if (CMAKE_BUILD_TYPE MATCHES GCOV)
+    target_compile_options(lowering PRIVATE -g --coverage -fprofile-arcs -ftest-coverage)
+    target_link_options(lowering PRIVATE --coverage)
+endif()
+
 target_link_libraries(lowering PRIVATE
     ascend_protobuf
     graph_base
