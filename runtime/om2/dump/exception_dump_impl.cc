@@ -10,6 +10,7 @@
 
 #include "framework/runtime/dump/exception_dump_impl.h"
 #include "framework/common/debug/ge_log.h"
+#include "framework/runtime/dump/dump_config.h"
 #include <dump/adump_api.h>
 #include "common/dump/adump_opinfo_builder.h"
 #include "runtime/kernel.h"
@@ -50,8 +51,8 @@ ExceptionDumpImpl::~ExceptionDumpImpl() = default;
 Status ExceptionDumpImpl::SaveOpInfo(const Om2TaskInfo& task_info) {
   const char* op_name = (task_info.op_name != nullptr) ? task_info.op_name : "";
   const char* op_type = (task_info.op_type != nullptr) ? task_info.op_type : "";
-  GELOGD("SaveOpInfo: op_name=%s, task_id=%u, stream_id=%u",
-         op_name, task_info.task_id, task_info.stream_id);
+  GELOGD("SaveOpInfo: op_name=%s, task_id=%u, stream_id=%u, context_id=%u, device_id=%u, thread_id=%u",
+         op_name, task_info.task_id, task_info.stream_id, task_info.context_id, device_id_, task_info.thread_id);
 
   // 构建 OpDescInfo
   OpDescInfo op_info = {};
@@ -134,10 +135,12 @@ Status ExceptionDumpImpl::SaveOpInfo(const Om2TaskInfo& task_info) {
   // 保存到 list，与 V1 exception_dumper 保持一致
   op_info_list_.push_back(op_info);
 
-  // L1 Exception Dump：上报给 Adump
-  Status ret = ReportL1ExceptionDumpInfo(task_info, op_info);
-  if (ret != SUCCESS) {
-    GELOGW("Report L1 exception dump info failed, op=%s", op_name);
+  // L1 Exception Dump：只有 exception dump 开关打开时才上报给 Adump
+  if (DumpConfig::Instance().IsExceptionDumpEnabled()) {
+    Status ret = ReportL1ExceptionDumpInfo(task_info, op_info);
+    if (ret != SUCCESS) {
+      GELOGW("Report L1 exception dump info failed, op=%s", op_name);
+    }
   }
 
   return SUCCESS;
@@ -149,15 +152,26 @@ bool ExceptionDumpImpl::GetOpDescInfo(const OpDescInfoId& op_id, OpDescInfo& op_
          op_id.device_id);
 
   for (const auto& dump_op_info : op_info_list_) {
-    if (((dump_op_info.id.task_id == op_id.task_id) || (dump_op_info.id.task_id == UINT32_MAX)) &&
-        ((dump_op_info.id.stream_id == op_id.stream_id) || (dump_op_info.id.stream_id == UINT32_MAX)) &&
-        (dump_op_info.id.context_id == op_id.context_id) && (dump_op_info.id.thread_id == op_id.thread_id) &&
-        (dump_op_info.id.device_id == op_id.device_id)) {
-      GELOGI(
-          "[Get][OpDescInfo] Find exception op [%s] of task_id: %u, stream_id: %u, context_id: %u, thread_id: %u, "
-          "dev_id: %u.",
-          dump_op_info.op_name.c_str(), op_id.task_id, op_id.stream_id, op_id.context_id, op_id.thread_id,
-          op_id.device_id);
+    // 打印当前遍历到的 dump_op_info.id 内容
+    GELOGI("[Get][OpDescInfo] Checking op[%s] id: task_id:%u, stream_id:%u, context_id:%u, thread_id:%u, dev_id:%d.",
+           dump_op_info.op_name.c_str(), dump_op_info.id.task_id, dump_op_info.id.stream_id,
+           dump_op_info.id.context_id, dump_op_info.id.thread_id, dump_op_info.id.device_id);
+
+    // 打印每个条件的匹配结果
+    const bool match_task_id = (dump_op_info.id.task_id == op_id.task_id) || (op_id.task_id == UINT32_MAX);
+    const bool match_stream_id = (dump_op_info.id.stream_id == op_id.stream_id) || (op_id.stream_id == UINT32_MAX);
+    const bool match_context_id = (dump_op_info.id.context_id == op_id.context_id) || (op_id.context_id == UINT32_MAX);
+    const bool match_thread_id = (dump_op_info.id.thread_id == op_id.thread_id) || (op_id.thread_id == UINT32_MAX);
+    const bool match_device_id = (dump_op_info.id.device_id == op_id.device_id);
+
+    GELOGI("[Get][OpDescInfo] Match result: task_id:%d, stream_id:%d, context_id:%d, thread_id:%d, device_id:%d.",
+           match_task_id, match_stream_id, match_context_id, match_thread_id, match_device_id);
+
+    if (match_task_id && match_stream_id && match_context_id && match_thread_id && match_device_id) {
+      GELOGI("[Get][OpDescInfo] Find exception op [%s] of task_id: %u, stream_id: %u, context_id: %u, thread_id: %u, "
+             "dev_id: %u.",
+             dump_op_info.op_name.c_str(), op_id.task_id, op_id.stream_id, op_id.context_id, op_id.thread_id,
+             op_id.device_id);
       op_info = dump_op_info;
       // Note: OM2 doesn't need RefreshAddrs because device_address is already a real device
       // address passed in by Runtime through Om2TaskInfo, not a pointer offset that needs
