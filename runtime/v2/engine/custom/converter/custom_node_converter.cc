@@ -23,6 +23,31 @@
 
 namespace gert {
 namespace {
+bool NeedCustomOpInferShape(const ge::NodePtr &node) {
+  GE_ASSERT_NOTNULL(node);
+  const auto op_desc = node->GetOpDesc();
+  GE_ASSERT_NOTNULL(op_desc);
+  auto custom_op = ge::CustomOpFactory::CreateOrGetCustomOp(node->GetTypePtr());
+  auto shape_infer_op = dynamic_cast<ge::ShapeInferOp *>(custom_op);
+  const std::string infer_rule = ge::InferenceRule::GetInferenceRule(op_desc);
+  GELOGI("[CustomOpShapeInfer] NeedCustomOpInferShape check node %s(%s), custom_op:%p, shape_infer_op:%p, "
+         "has_infer_rule:%d.",
+         node->GetNamePtr(), node->GetTypePtr(), custom_op, shape_infer_op, !infer_rule.empty());
+  if (shape_infer_op != nullptr) {
+    GELOGI("[CustomOpShapeInfer] NeedCustomOpInferShape returns true by ShapeInferOp for node %s(%s).",
+           node->GetNamePtr(), node->GetTypePtr());
+    return true;
+  }
+  if (!infer_rule.empty()) {
+    GELOGI("[CustomOpShapeInfer] NeedCustomOpInferShape returns true by inference rule for node %s(%s).",
+           node->GetNamePtr(), node->GetTypePtr());
+    return true;
+  }
+  GELOGI("[CustomOpShapeInfer] NeedCustomOpInferShape returns false for node %s(%s).",
+         node->GetNamePtr(), node->GetTypePtr());
+  return false;
+}
+
 bg::ValueHolderPtr FindCustomExecutorFunc(const ge::NodePtr &node, const LowerInput &lower_input) {
   auto builder = [&node]() -> std::vector<bg::ValueHolderPtr> {
     return bg::FrameSelector::OnInitRoot([&]() -> std::vector<bg::ValueHolderPtr> {
@@ -82,10 +107,9 @@ LowerResult LoweringCustomNode(const ge::NodePtr &node, const LowerInput &lower_
   // Check inference_rule
   const auto op_desc = node->GetOpDesc();
   LOWER_REQUIRE_NOTNULL(op_desc);
-  const std::string infer_rule = ge::InferenceRule::GetInferenceRule(op_desc);
   std::string kernel_type = "ExecuteCustomOp";
   std::vector<bg::ValueHolderPtr> infer_output_shapes;
-  if (!infer_rule.empty()) {
+  if (NeedCustomOpInferShape(node)) {
     kernel_type = "ExecuteCustomOpWithInferShape";
     infer_output_shapes = bg::InferCustomOpShape(node, lower_input.input_shapes, *lower_input.global_data);
     input_holders.insert(input_holders.end(), infer_output_shapes.begin(), infer_output_shapes.end());
