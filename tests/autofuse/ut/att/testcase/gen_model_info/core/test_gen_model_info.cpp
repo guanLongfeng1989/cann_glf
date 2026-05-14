@@ -426,7 +426,7 @@ Status BuildTilingBroadcastAscendGraph(ge::AscGraph &graph) {
           auto output1 = Output("output1", store1);
           (*broadcast.repeats)[2] = ge::Symbol(100);  // rTb
           (*broadcast.strides)[2] = ge::Symbol(100);
-          (*broadcast.repeats)[3] = ge::Symbol(1);  // rt
+          (*broadcast.repeats)[3] = ge::Symbol(1);    // rt
           (*broadcast.strides)[3] = ge::Symbol(0);
           (*broadcast.repeats)[4] = ge::Symbol(200);  // at
           (*broadcast.strides)[4] = ge::Symbol(200);
@@ -462,7 +462,7 @@ Status BuildHeavyOpTilingAscendGraph(ge::AscGraph &graph) {
           auto output1 = Output("output1", store1);
           (*pow1.repeats)[2] = ge::Symbol(100);  // rTb
           (*pow1.strides)[2] = ge::Symbol(100);
-          (*pow1.repeats)[3] = ge::Symbol(1);  // rt
+          (*pow1.repeats)[3] = ge::Symbol(1);    // rt
           (*pow1.strides)[3] = ge::Symbol(0);
           (*pow1.repeats)[4] = ge::Symbol(200);  // at
           (*pow1.strides)[4] = ge::Symbol(200);

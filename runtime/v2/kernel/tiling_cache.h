@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -66,7 +66,7 @@ struct TilingCacheValue {
   size_t dfx_dump_data_num;
   std::unique_ptr<uint8_t[]> workspace_sizes_holder;  // TypedContinuousVector<size_t>
   std::unique_ptr<uint8_t[]> launch_arg_holder;
-  std::unique_ptr<uint64_t[]> dfx_dump_data_holder;  // memory length = dfx_dump_data_num * sizeof(uint64_t)
+  std::unique_ptr<uint64_t[]> dfx_dump_data_holder;   // memory length = dfx_dump_data_num * sizeof(uint64_t)
 };
 
 class TilingCache {

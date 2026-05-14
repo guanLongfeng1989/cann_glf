@@ -21,13 +21,13 @@
 
 namespace ge {
 struct MemoryFile {
-  uint8_t *buffer;          // Writable buffer.
-  uint64_t length;          // Actual writable buffer content length.
-  uint64_t capacity;        // Writable buffer capacity.
-  uint64_t position;        // Current position.
-  int error;                // Error flag.
-  int grow_mode;            // Whether the buffer can grow.
-  int release_from_outside; // 0 means zipClose releases buffer, 1 means external release.
+  uint8_t *buffer;           // Writable buffer.
+  uint64_t length;           // Actual writable buffer content length.
+  uint64_t capacity;         // Writable buffer capacity.
+  uint64_t position;         // Current position.
+  int error;                 // Error flag.
+  int grow_mode;             // Whether the buffer can grow.
+  int release_from_outside;  // 0 means zipClose releases buffer, 1 means external release.
 };
 
 class ZipArchiveWriter {

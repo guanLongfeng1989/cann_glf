@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -18,23 +18,21 @@ AutoTheadTaskBuilder::AutoTheadTaskBuilder() {
 }
 AutoTheadTaskBuilder::~AutoTheadTaskBuilder() {}
 
-
 Status AutoTheadTaskBuilder::Initialize() {
   FFTS_MAKE_SHARED(aic_aiv_dynamic_task_builder_ptr_ = std::make_shared<AICAIVDynamicTaskBuilder>(), return FAILED);
   FFTS_MAKE_SHARED(mix_aic_aiv_dynamic_task_builder_ptr_ = std::make_shared<MixAICAIVDynamicTaskBuilder>(),
-      return FAILED);
+                   return FAILED);
   FFTS_MAKE_SHARED(aic_aiv_auto_task_builder_ptr_ = std::make_shared<AICAIVAutoTaskBuilder>(), return FAILED);
   FFTS_MAKE_SHARED(mix_aic_aiv_auto_task_builder_ptr_ = std::make_shared<MixAICAIVAutoTaskBuilder>(), return FAILED);
   FFTS_MAKE_SHARED(aicpu_auto_task_builder_ptr_ = std::make_shared<AicpuAutoTaskBuilder>(), return FAILED);
-  FFTS_MAKE_SHARED(runtime_ops_auto_task_builder_ptr_ =
-                   std::make_shared<RuntimeOpsAutoTaskBuilder>(), return FAILED);
+  FFTS_MAKE_SHARED(runtime_ops_auto_task_builder_ptr_ = std::make_shared<RuntimeOpsAutoTaskBuilder>(), return FAILED);
   return SUCCESS;
 }
 
 void AutoTheadTaskBuilder::SetCtxIdList(ge::NodePtr &node, uint32_t &context_id, const uint32_t &window_size) const {
   // for node self
   vector<uint32_t> context_id_list;
-  for (size_t i = 0; i < window_size;  i++) {
+  for (size_t i = 0; i < window_size; i++) {
     context_id_list.push_back(context_id++);
   }
   (void)ge::AttrUtils::SetListInt(node->GetOpDesc(), kAutoCtxIdList, context_id_list);
@@ -127,8 +125,8 @@ void AutoTheadTaskBuilder::SetAttrExceptCtxIdList(ge::ComputeGraph &sgt_graph,
     if (conn_start) {
       (void)ge::AttrUtils::SetStr(&sgt_graph, kFftsFirstOpName, op_desc->GetName());
       // at_start connext node which is first node has this attribute
-      FFTS_LOGD("Start node_name: %s, first_node_conn_start: %d (1).",
-                op_desc->GetName().c_str(), first_node_conn_start);
+      FFTS_LOGD("Start node_name: %s, first_node_conn_start: %d (1).", op_desc->GetName().c_str(),
+                first_node_conn_start);
       if (first_node_conn_start) {
         ge::AttrUtils::SetInt(op_desc, kAutoInlabelCtxId, total_context_number);
         first_node_conn_start = false;
@@ -249,8 +247,10 @@ Status AutoTheadTaskBuilder::GenInLabelAtStartCtxDef(const ge::NodePtr &node,
   vector<uint32_t> at_start_ctx_id_list;
   (void)ge::AttrUtils::GetListInt(op_desc, kAutoAtStartCtxIdList, at_start_ctx_id_list);
   if (!ge::AttrUtils::GetInt(op_desc, kAutoInlabelCtxId, in_label_ctx_id) || (at_start_ctx_id_list.empty())) {
-    REPORT_FFTS_ERROR("[GenerateTask][GenSubGraphTaskDef][GenInLabelAtStartCtxDef] Node %s has no in_label or at_start"
-                      " context id.", node->GetName().c_str());
+    REPORT_FFTS_ERROR(
+        "[GenerateTask][GenSubGraphTaskDef][GenInLabelAtStartCtxDef] Node %s has no in_label or at_start"
+        " context id.",
+        node->GetName().c_str());
     return FAILED;
   }
   FFTS_CHECK_NOTNULL(ffts_plus_task_def);
@@ -296,8 +296,10 @@ Status AutoTheadTaskBuilder::GenOutLabelAtEndCtxDef(const ge::NodePtr &node,
   (void)ge::AttrUtils::GetInt(op_desc, kAutoOutlabelCtxId, out_label_ctx_id);
 
   if (at_end_ctx_id_list.empty() || (at_end_pre_cnt == 0) || (out_label_ctx_id == 0)) {
-    REPORT_FFTS_ERROR("[GenerateTask][GenSubGraphTaskDef][GenOutLabelAtEndCtxDef] Node %s has no out_label, at_end "
-                      "context id and at_end_pre_cnt.", node->GetName().c_str());
+    REPORT_FFTS_ERROR(
+        "[GenerateTask][GenSubGraphTaskDef][GenOutLabelAtEndCtxDef] Node %s has no out_label, at_end "
+        "context id and at_end_pre_cnt.",
+        node->GetName().c_str());
     return FAILED;
   }
   FFTS_CHECK_NOTNULL(ffts_plus_task_def);
@@ -359,8 +361,8 @@ Status AutoTheadTaskBuilder::FillSerialDependency(const ge::NodePtr &sub_node,
     }
     FFTS_LOGD("The current node is %s, followed by %s.", sub_node->GetName().c_str(), suc_node->GetName().c_str());
     for (size_t i = 0; i < context_id_list.size(); ++i) {
-      Status status = task_builder->UpdateSuccList(suc_context_id_list[i], context_id_list[i], ffts_plus_task_def, i,
-                                                   true);
+      Status status =
+          task_builder->UpdateSuccList(suc_context_id_list[i], context_id_list[i], ffts_plus_task_def, i, true);
       if (status != SUCCESS) {
         return FAILED;
       }
@@ -370,22 +372,23 @@ Status AutoTheadTaskBuilder::FillSerialDependency(const ge::NodePtr &sub_node,
 }
 
 Status AutoTheadTaskBuilder::UpdateAtomicSuccList(const ge::NodePtr &node, const vector<uint32_t> &context_id_list,
-    const FFTSPlusTaskBuilderPtr &task_builder, domi::FftsPlusTaskDef *ffts_plus_task_def) const {
+                                                  const FFTSPlusTaskBuilderPtr &task_builder,
+                                                  domi::FftsPlusTaskDef *ffts_plus_task_def) const {
   if (!node->GetOpDesc()->HasAttr(kAtomicCtxIdList)) {
     return SUCCESS;
   }
   vector<uint32_t> atomic_context_id_list;
   (void)ge::AttrUtils::GetListInt(node->GetOpDesc(), kAtomicCtxIdList, atomic_context_id_list);
   if (atomic_context_id_list.size() != context_id_list.size()) {
-    FFTS_LOGE("Atomic context size [%zu] does not match original node context size [%zu].", atomic_context_id_list.size(),
-              context_id_list.size());
+    FFTS_LOGE("Atomic context size [%zu] does not match original node context size [%zu].",
+              atomic_context_id_list.size(), context_id_list.size());
     return FAILED;
   }
   size_t window_size = context_id_list.size();
   for (size_t i = 0; i < window_size; ++i) {
     FFTS_LOGD("Update atomic id [%u] successor id to [%u].", atomic_context_id_list[i], context_id_list[i]);
-    Status status = task_builder->UpdateSuccList(context_id_list[i], atomic_context_id_list[i], ffts_plus_task_def,
-                                                 i, true);
+    Status status =
+        task_builder->UpdateSuccList(context_id_list[i], atomic_context_id_list[i], ffts_plus_task_def, i, true);
     if (status != SUCCESS) {
       return FAILED;
     }
@@ -407,14 +410,16 @@ Status AutoTheadTaskBuilder::AddSuccListInCtx(domi::FftsPlusTaskDef *ffts_plus_t
       output_context_id_list.size() != context_id_list.size()) {
     return FAILED;
   }
-  FFTS_LOGD("Current node does not need to write_back; starting to add the first at_end[%u] to the first context's[%u] "
-            "successor_list.", output_context_id_list[0], context_id_list[0]);
+  FFTS_LOGD(
+      "Current node does not need to write_back; starting to add the first at_end[%u] to the first context's[%u] "
+      "successor_list.",
+      output_context_id_list[0], context_id_list[0]);
   std::vector<uint32_t> atomic_ctx_id_vec;
   (void)ge::AttrUtils::GetListInt(out_node->GetOpDesc(), kAtomicCtxIdList, atomic_ctx_id_vec);
   size_t window_size = output_context_id_list.size();
   for (size_t i = 0; i < window_size; i++) {
-    Status status = task_builder->UpdateSuccList(output_context_id_list[i], context_id_list[i], ffts_plus_task_def,
-                                                 i, true);
+    Status status =
+        task_builder->UpdateSuccList(output_context_id_list[i], context_id_list[i], ffts_plus_task_def, i, true);
     if (status != SUCCESS) {
       return FAILED;
     }
@@ -426,8 +431,7 @@ Status AutoTheadTaskBuilder::AddSuccListInCtx(domi::FftsPlusTaskDef *ffts_plus_t
       return FAILED;
     }
     FFTS_LOGD("Update context id[%u]'s successor(atomic) id[%u].", context_id_list[i], atomic_ctx_id_vec[i]);
-    status = task_builder->UpdateSuccList(atomic_ctx_id_vec[i], context_id_list[i], ffts_plus_task_def,
-                                          i, true);
+    status = task_builder->UpdateSuccList(atomic_ctx_id_vec[i], context_id_list[i], ffts_plus_task_def, i, true);
     if (status != SUCCESS) {
       return FAILED;
     }
@@ -443,28 +447,28 @@ bool AutoTheadTaskBuilder::AddAtEndToWriteBackSuccList(const vector<uint32_t> &a
                                                        const vector<uint32_t> &context_id_list) const {
   bool already_add = false;
   for (size_t i = 0; i < context_id_list.size(); i++) {
-    domi::FftsPlusCtxDef* ffts_plus_ctx =
+    domi::FftsPlusCtxDef *ffts_plus_ctx =
         ffts_plus_task_def_->mutable_ffts_plus_ctx(static_cast<int>(context_id_list[i]));
     switch (ffts_plus_ctx->context_type()) {
       case RT_CTX_TYPE_AIV:
-        already_add = FFTSPlusTaskBuilder::add_at_end_to_write_back_succ_list(at_end_ctx_id_list[i],
-            ffts_plus_ctx->mutable_aic_aiv_ctx(), ffts_plus_task_def_);
+        already_add = FFTSPlusTaskBuilder::add_at_end_to_write_back_succ_list(
+            at_end_ctx_id_list[i], ffts_plus_ctx->mutable_aic_aiv_ctx(), ffts_plus_task_def_);
         break;
       case RT_CTX_TYPE_MIX_AIV:
-        already_add = FFTSPlusTaskBuilder::add_at_end_to_write_back_succ_list(at_end_ctx_id_list[i],
-            ffts_plus_ctx->mutable_mix_aic_aiv_ctx(), ffts_plus_task_def_);
+        already_add = FFTSPlusTaskBuilder::add_at_end_to_write_back_succ_list(
+            at_end_ctx_id_list[i], ffts_plus_ctx->mutable_mix_aic_aiv_ctx(), ffts_plus_task_def_);
         break;
       case RT_CTX_TYPE_SDMA:
-        already_add = FFTSPlusTaskBuilder::add_at_end_to_write_back_succ_list(at_end_ctx_id_list[i],
-            ffts_plus_ctx->mutable_sdma_ctx(), ffts_plus_task_def_);
+        already_add = FFTSPlusTaskBuilder::add_at_end_to_write_back_succ_list(
+            at_end_ctx_id_list[i], ffts_plus_ctx->mutable_sdma_ctx(), ffts_plus_task_def_);
         break;
       case RT_CTX_TYPE_NOTIFY_RECORD:
-        already_add = FFTSPlusTaskBuilder::add_at_end_to_write_back_succ_list(at_end_ctx_id_list[i],
-            ffts_plus_ctx->mutable_notify_ctx(), ffts_plus_task_def_);
+        already_add = FFTSPlusTaskBuilder::add_at_end_to_write_back_succ_list(
+            at_end_ctx_id_list[i], ffts_plus_ctx->mutable_notify_ctx(), ffts_plus_task_def_);
         break;
       case RT_CTX_TYPE_WRITE_VALUE:
-        already_add = FFTSPlusTaskBuilder::add_at_end_to_write_back_succ_list(at_end_ctx_id_list[i],
-            ffts_plus_ctx->mutable_write_value_ctx(), ffts_plus_task_def_);
+        already_add = FFTSPlusTaskBuilder::add_at_end_to_write_back_succ_list(
+            at_end_ctx_id_list[i], ffts_plus_ctx->mutable_write_value_ctx(), ffts_plus_task_def_);
       default:
         break;
     }
@@ -563,8 +567,7 @@ Status AutoTheadTaskBuilder::GenerateAtomicCtx(std::vector<ge::NodePtr> &atomic_
 }
 
 Status AutoTheadTaskBuilder::GenSubGraphTaskDef(std::vector<ge::NodePtr> &memset_nodes,
-                                                std::vector<ge::NodePtr> &sub_graph_nodes,
-                                                domi::TaskDef &task_def) {
+                                                std::vector<ge::NodePtr> &sub_graph_nodes, domi::TaskDef &task_def) {
   ffts_plus_task_def_ = task_def.mutable_ffts_plus_task();
   FFTS_CHECK_NOTNULL(ffts_plus_task_def_);
 
@@ -598,7 +601,8 @@ Status AutoTheadTaskBuilder::GenSubGraphTaskDef(std::vector<ge::NodePtr> &memset
     if (atomic_node != nullptr) {
       vector<uint32_t> atomic_context_id_list;
       (void)ge::AttrUtils::GetListInt(atomic_node->GetOpDesc(), kAutoCtxIdList, atomic_context_id_list);
-      FFTS_LOGD("Set node [%s]'s atomic ctx id to num: %zu.", sub_node->GetName().c_str(), atomic_context_id_list.size());
+      FFTS_LOGD("Set node [%s]'s atomic ctx id to num: %zu.", sub_node->GetName().c_str(),
+                atomic_context_id_list.size());
       (void)ge::AttrUtils::SetListInt(sub_node->GetOpDesc(), kAtomicCtxIdList, atomic_context_id_list);
     }
   }
@@ -618,9 +622,10 @@ Status AutoTheadTaskBuilder::GenSubGraphTaskDef(std::vector<ge::NodePtr> &memset
     vector<uint32_t> at_end_ctx_id_list;
     ge::AttrUtils::GetListInt(op_desc, kAutoAtEndCtxIdList, at_end_ctx_id_list);
 
-    FFTS_LOGD("Current sub_node name is: %s, at_start_ctx_id_list size: %zu, context_id_list size: %zu, "
-              "at_end_ctx_id_list size: %zu.", sub_node->GetName().c_str(), at_start_ctx_id_list.size(),
-              context_id_list.size(), at_end_ctx_id_list.size());
+    FFTS_LOGD(
+        "Current sub_node name is: %s, at_start_ctx_id_list size: %zu, context_id_list size: %zu, "
+        "at_end_ctx_id_list size: %zu.",
+        sub_node->GetName().c_str(), at_start_ctx_id_list.size(), context_id_list.size(), at_end_ctx_id_list.size());
     // fill at_start's succ_list
     FFTSPlusTaskBuilderPtr task_builder = nullptr;
     FFTS_MAKE_SHARED(task_builder = std::make_shared<FFTSPlusTaskBuilder>(), return FAILED);
@@ -631,8 +636,8 @@ Status AutoTheadTaskBuilder::GenSubGraphTaskDef(std::vector<ge::NodePtr> &memset
       for (size_t i = 0; i < window_size; i++) {
         FFTS_LOGD("index: %zu, context_id_list: %u, at_start_ctx_id_list: %u, ffts_plus_task_def_size: %d.", i,
                   context_id_list[i], at_start_ctx_id_list[i], ffts_plus_task_def_->ffts_plus_ctx_size());
-        status = task_builder->UpdateSuccList(context_id_list[i], at_start_ctx_id_list[i], ffts_plus_task_def_,
-                                              i, true);
+        status =
+            task_builder->UpdateSuccList(context_id_list[i], at_start_ctx_id_list[i], ffts_plus_task_def_, i, true);
         if (status != SUCCESS) {
           return status;
         }
@@ -644,9 +649,10 @@ Status AutoTheadTaskBuilder::GenSubGraphTaskDef(std::vector<ge::NodePtr> &memset
                     atomic_ctx_id_vec.size());
           return FAILED;
         }
-        FFTS_LOGD("Update the atomic successor [%u] of ctx[%u] at start.", at_start_ctx_id_list[i], atomic_ctx_id_vec[i]);
-        status = task_builder->UpdateSuccList(atomic_ctx_id_vec[i], at_start_ctx_id_list[i], ffts_plus_task_def_,
-                                              i, true);
+        FFTS_LOGD("Update the atomic successor [%u] of ctx[%u] at start.", at_start_ctx_id_list[i],
+                  atomic_ctx_id_vec[i]);
+        status =
+            task_builder->UpdateSuccList(atomic_ctx_id_vec[i], at_start_ctx_id_list[i], ffts_plus_task_def_, i, true);
         if (status != SUCCESS) {
           return status;
         }

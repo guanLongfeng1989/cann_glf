@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -27,11 +27,10 @@ struct ExpressionStaticCheckEq {
 using ConcatDimAxisMap = std::unordered_map<ge::Expression, ge::AxisId, ge::ExpressionHash, ExpressionStaticCheckEq>;
 class ConcatFusionCaseGenerator : public FusionCaseGenerator {
  public:
-  Status Generate(ascir::HintGraph &graph,
-                  std::vector<ascir::ImplGraph> &graphs,
+  Status Generate(ascir::HintGraph &graph, std::vector<ascir::ImplGraph> &graphs,
                   std::vector<std::string> &score_functions) override;
-  ConcatFusionCaseGenerator& SetConvertToStoreMode();
-  [[nodiscard]] bool HasLoadStoreConversion() const override{
+  ConcatFusionCaseGenerator &SetConvertToStoreMode();
+  [[nodiscard]] bool HasLoadStoreConversion() const override {
     return true;
   }
 
@@ -39,8 +38,7 @@ class ConcatFusionCaseGenerator : public FusionCaseGenerator {
   Status AddTemplateForSplitConcat(const ascir::HintGraph &graph, std::vector<ascir::ImplGraph> &graphs);
   static Status AddTemplateForSmallTail(const ascir::HintGraph &graph, std::vector<ascir::ImplGraph> &graphs);
   bool NeedDynSmallTailTemplate(const ge::AscNodePtr &concat_node) const;
-  Status GenerateScoreFunctions(const std::vector<ascir::ImplGraph> &graphs,
-                                size_t concat_dim,
+  Status GenerateScoreFunctions(const std::vector<ascir::ImplGraph> &graphs, size_t concat_dim,
                                 std::vector<std::string> &score_functions) const;
   static std::vector<ge::AscNodePtr> FindConcatNodes(const ascir::HintGraph &owner_graph);
   Status ConvertConcatToStores(ascir::HintGraph &owner_graph, const ge::AscNodePtr &concat_node);
@@ -51,21 +49,15 @@ class ConcatFusionCaseGenerator : public FusionCaseGenerator {
   Status ConvertSingleInput(ascir::HintGraph &owner_graph, const ge::AscNodePtr &concat_node, size_t in_index,
                             size_t group_idx, ConcatDimAxisMap &repeat_to_axis_id);
   Status PropagateAxisChanges(ge::Node *start_node, const std::vector<ascir::AxisId> &new_axis_ids) const;
-  Status ReplaceWithConcat(::ascir::ImplGraph &owner_graph,
-                           const ge::AscNodePtr &concat_node,
-                           size_t start,
+  Status ReplaceWithConcat(::ascir::ImplGraph &owner_graph, const ge::AscNodePtr &concat_node, size_t start,
                            size_t end);
   static Status RemoveUnusedNodes(const ge::AscNodePtr &concat_node, const std::vector<ge::AscNodePtr> &nodes = {});
   static Status SplitDataForDifferentConcatDim(ascir::ImplGraph &owner_graph);
-  static ge::Status SetConcatOpAttr(ge::ascir_op::Concat &concat_op,
-                                    const ge::AscNodePtr &concat_node,
-                                    size_t concat_dim,
-                                    size_t start,
-                                    size_t end);
+  static ge::Status SetConcatOpAttr(ge::ascir_op::Concat &concat_op, const ge::AscNodePtr &concat_node,
+                                    size_t concat_dim, size_t start, size_t end);
   static Status CollectBackwardNodes(const ge::NodePtr &concat_node, std::vector<ge::AscNodePtr> &nodes);
   static Status CollectReachableLoadNodes(const ge::NodePtr &concat_node, std::set<ge::AscNodePtr> &nodes);
-  Status CloneNonConcatNodes(const ge::Axis &new_axis, size_t index,
-                             std::vector<ge::InDataAnchorPtr> &in_anchors,
+  Status CloneNonConcatNodes(const ge::Axis &new_axis, size_t index, std::vector<ge::InDataAnchorPtr> &in_anchors,
                              const std::vector<ascir::AxisId> &new_axis_ids,
                              std::unordered_map<std::string, ge::NodePtr> &name_to_new_node);
   static ge::Status ReplaceAxis(const ge::AscNodePtr &node, size_t axis_index, const ge::Axis &to_axis,
@@ -78,12 +70,14 @@ class ConcatFusionCaseGenerator : public FusionCaseGenerator {
   static Status MarkNoMergeFirstAxis(std::vector<ascir::ImplGraph> &graphs);
   bool KeepOriginGraph(const ge::AscNodePtr &concat_node) const;
   static bool IsSmallBlock(const ge::AscNodePtr &concat_node, size_t concat_dim);
-  static Status ReconnectIfShareSameAncestor(const std::unordered_map<std::string, ge::NodePtr> &name_to_node, const ge::InDataAnchorPtr &in_anchor);
+  static Status ReconnectIfShareSameAncestor(const std::unordered_map<std::string, ge::NodePtr> &name_to_node,
+                                             const ge::InDataAnchorPtr &in_anchor);
   static Status AddExtraShapeEnv(const ge::AscNodePtr &concat_node, size_t concat_dim);
   Status PrepareForModifyingGraph(const ge::AscNodePtr &concat_node);
 
   std::vector<ge::AscNodePtr> post_concat_nodes_;
-  std::set<ge::AscNodePtr> reachable_load_nodes_;;
+  std::set<ge::AscNodePtr> reachable_load_nodes_;
+  ;
   std::map<std::string, std::vector<int32_t>> out_node_name_to_indices_;
   std::vector<ge::Expression> concat_dim_offsets_;
   ascir::AxisId concat_axis_id_ = -1;

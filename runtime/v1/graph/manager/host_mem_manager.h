@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -36,9 +36,9 @@ struct SharedMemInfo {
   int32_t fd;
   uint8_t *device_address;
   std::shared_ptr<AlignedPtr> host_aligned_ptr;
-  SharedMemInfo() : SharedMemInfo("", 0UL) {};
+  SharedMemInfo() : SharedMemInfo("", 0UL){};
   SharedMemInfo(const std::string &name, const uint64_t size)
-      : op_name(name), mem_size(size), fd(-1), device_address(nullptr), host_aligned_ptr(nullptr) {};
+      : op_name(name), mem_size(size), fd(-1), device_address(nullptr), host_aligned_ptr(nullptr){};
 };
 class SharedMemAllocator {
  public:
@@ -52,7 +52,9 @@ class SharedMemAllocator {
 class HostMemManager {
  public:
   HostMemManager() = default;
-  ~HostMemManager() { Finalize(); }
+  ~HostMemManager() {
+    Finalize();
+  }
   HostMemManager(const HostMemManager &) = delete;
   HostMemManager &operator=(const HostMemManager &) & = delete;
 

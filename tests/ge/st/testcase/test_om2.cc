@@ -231,9 +231,7 @@ GeRootModelPtr CreateGeRootModelWithAicoreOp2() {
   }
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
-      builder
-          .AddTaskDef("Add",
-                      gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i0*}{i1*}{o0*}{ws0*}"))
+      builder.AddTaskDef("Add", gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i0*}{i1*}{o0*}{ws0*}"))
           .FakeTbeBin({"Add"})
           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -275,8 +273,8 @@ GeRootModelPtr CreateGeRootModelWithAicpuOp() {
   gert::GeModelBuilder builder(graph);
   gert::AiCpuCCTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("add1", aicpu_task_def_faker.SetNeedMemcpy(false))
-                              .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
-                              .BuildGeRootModel();
+                           .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
+                           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
 
   compute_graph->SetGraphUnknownFlag(false);
@@ -332,8 +330,8 @@ GeRootModelPtr CreateGeRootModelWithCustAicpuOp() {
   gert::GeModelBuilder builder(graph);
   gert::AiCpuCCTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("add1", aicpu_task_def_faker.SetNeedMemcpy(false))
-                              .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
-                              .BuildGeRootModel();
+                           .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
+                           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
 
   compute_graph->SetGraphUnknownFlag(false);
@@ -409,8 +407,8 @@ GeRootModelPtr CreateGeRootModelWithTfAicpuOp() {
   gert::AiCpuTfTaskDefFaker tf_aicpu_task_def_faker;
   gert::AiCpuCCTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("add1", tf_aicpu_task_def_faker)
-                              .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
-                              .BuildGeRootModel();
+                           .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
+                           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
 
   compute_graph->SetGraphUnknownFlag(false);
@@ -513,9 +511,7 @@ GeRootModelPtr CreateGeRootModelWithAicoreOpOfDynamicIo() {
   graph->TopologicalSorting();
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
-      builder
-          .AddTaskDef("Add",
-                      gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_desc0}{i_desc1}{o_desc0}"))
+      builder.AddTaskDef("Add", gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_desc0}{i_desc1}{o_desc0}"))
           .FakeTbeBin({"Add"})
           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -578,8 +574,8 @@ void WriteBinaryFile(const std::string &file_path, const std::vector<uint8_t> &c
 }
 
 void RunCommandOrAssert(const std::string &command) {
-  const std::string wrapped_command = "env ASAN_OPTIONS=detect_leaks=0:halt_on_error=0 LSAN_OPTIONS=exitcode=0 " +
-                                      command;
+  const std::string wrapped_command =
+      "env ASAN_OPTIONS=detect_leaks=0:halt_on_error=0 LSAN_OPTIONS=exitcode=0 " + command;
   ASSERT_EQ(system(wrapped_command.c_str()), 0) << wrapped_command;
 }
 
@@ -848,18 +844,12 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
   RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
   ASSERT_TRUE(archive.IsGood());
   const std::set<std::string> expect_files = {
-      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",
-      "fake_test/data/model_0/runtime/g1_resources.cpp",
-      "fake_test/data/model_0/runtime/g1_args_manager.cpp",
-      "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
-      "fake_test/data/model_0/runtime/g1_interface.h",
-      "fake_test/data/model_0/runtime/Makefile",
-      "fake_test/data/model_0/runtime/libg1_om2.so",
-      "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
-      "fake_test/data/model_0/model_meta.json",
-      "fake_test/data/model_0/debug/op_attr.json",
-      "fake_test/manifest.json",
+      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",    "fake_test/data/model_0/runtime/g1_resources.cpp",
+      "fake_test/data/model_0/runtime/g1_args_manager.cpp",  "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
+      "fake_test/data/model_0/runtime/g1_interface.h",       "fake_test/data/model_0/runtime/Makefile",
+      "fake_test/data/model_0/runtime/libg1_om2.so",         "fake_test/data/constants/model_0_constants_config.json",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o", "fake_test/data/model_0/model_meta.json",
+      "fake_test/data/model_0/debug/op_attr.json",           "fake_test/manifest.json",
   };
   ExpectOm2ArchiveFiles(archive, expect_files);
 }
@@ -889,7 +879,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithInternalConst) {
       "fake_test/data/constants/model_0_constants_config.json",
       "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
       "fake_test/data/model_0/model_meta.json",
-    "fake_test/data/model_0/debug/op_attr.json",
+      "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
   };
   ExpectOm2ArchiveFiles(archive, expect_files);
@@ -923,18 +913,12 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithFileConstMeta) {
   RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
   ASSERT_TRUE(archive.IsGood());
   const std::set<std::string> expect_files = {
-      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",
-      "fake_test/data/model_0/runtime/g1_resources.cpp",
-      "fake_test/data/model_0/runtime/g1_args_manager.cpp",
-      "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
-      "fake_test/data/model_0/runtime/g1_interface.h",
-      "fake_test/data/model_0/runtime/Makefile",
-      "fake_test/data/model_0/runtime/libg1_om2.so",
-      "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
-      "fake_test/data/model_0/model_meta.json",
-      "fake_test/data/model_0/debug/op_attr.json",
-      "fake_test/manifest.json",
+      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",    "fake_test/data/model_0/runtime/g1_resources.cpp",
+      "fake_test/data/model_0/runtime/g1_args_manager.cpp",  "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
+      "fake_test/data/model_0/runtime/g1_interface.h",       "fake_test/data/model_0/runtime/Makefile",
+      "fake_test/data/model_0/runtime/libg1_om2.so",         "fake_test/data/constants/model_0_constants_config.json",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o", "fake_test/data/model_0/model_meta.json",
+      "fake_test/data/model_0/debug/op_attr.json",           "fake_test/manifest.json",
   };
   ExpectOm2ArchiveFiles(archive, expect_files);
 
@@ -969,18 +953,12 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreOp2) {
   ASSERT_TRUE(archive.IsGood());
   const auto file_names = archive.ListFiles();
   const std::set<std::string> expect_files = {
-      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",
-      "fake_test/data/model_0/runtime/g1_resources.cpp",
-      "fake_test/data/model_0/runtime/g1_args_manager.cpp",
-      "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
-      "fake_test/data/model_0/runtime/g1_interface.h",
-      "fake_test/data/model_0/runtime/Makefile",
-      "fake_test/data/model_0/runtime/libg1_om2.so",
-      "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
-      "fake_test/data/model_0/model_meta.json",
-      "fake_test/data/model_0/debug/op_attr.json",
-      "fake_test/manifest.json",
+      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",    "fake_test/data/model_0/runtime/g1_resources.cpp",
+      "fake_test/data/model_0/runtime/g1_args_manager.cpp",  "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
+      "fake_test/data/model_0/runtime/g1_interface.h",       "fake_test/data/model_0/runtime/Makefile",
+      "fake_test/data/model_0/runtime/libg1_om2.so",         "fake_test/data/constants/model_0_constants_config.json",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o", "fake_test/data/model_0/model_meta.json",
+      "fake_test/data/model_0/debug/op_attr.json",           "fake_test/manifest.json",
   };
   EXPECT_EQ(file_names.size(), expect_files.size());
   for (const auto &file_name : file_names) {
@@ -1003,18 +981,12 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreOpOfDynamicIo) {
   ASSERT_TRUE(archive.IsGood());
   const auto file_names = archive.ListFiles();
   const std::set<std::string> expect_files = {
-      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",
-      "fake_test/data/model_0/runtime/g1_resources.cpp",
-      "fake_test/data/model_0/runtime/g1_args_manager.cpp",
-      "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
-      "fake_test/data/model_0/runtime/g1_interface.h",
-      "fake_test/data/model_0/runtime/Makefile",
-      "fake_test/data/model_0/runtime/libg1_om2.so",
-      "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
-      "fake_test/data/model_0/model_meta.json",
-      "fake_test/data/model_0/debug/op_attr.json",
-      "fake_test/manifest.json",
+      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",    "fake_test/data/model_0/runtime/g1_resources.cpp",
+      "fake_test/data/model_0/runtime/g1_args_manager.cpp",  "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
+      "fake_test/data/model_0/runtime/g1_interface.h",       "fake_test/data/model_0/runtime/Makefile",
+      "fake_test/data/model_0/runtime/libg1_om2.so",         "fake_test/data/constants/model_0_constants_config.json",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o", "fake_test/data/model_0/model_meta.json",
+      "fake_test/data/model_0/debug/op_attr.json",           "fake_test/manifest.json",
   };
   EXPECT_EQ(file_names.size(), expect_files.size());
   for (const auto &file_name : file_names) {
@@ -1046,7 +1018,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicpuOp) {
       "fake_test/data/model_0/runtime/libg1_om2.so",
       "fake_test/data/constants/model_0_constants_config.json",
       "fake_test/data/model_0/model_meta.json",
-    "fake_test/data/model_0/debug/op_attr.json",
+      "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
   };
   EXPECT_EQ(file_names.size(), expect_files.size());

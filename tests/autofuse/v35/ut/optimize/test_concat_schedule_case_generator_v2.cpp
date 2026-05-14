@@ -124,12 +124,12 @@ class ConcatScheduleCaseGeneratorV2Test : public ::testing::Test {
 
 TEST_F(ConcatScheduleCaseGeneratorV2Test, ConcatTailDim_SplitConcat) {
   ge::AscGraph graph("concat_last_dim_graph");
-  std::vector<int> concat_dim_sizes{412,
-                                    4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-                                    4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-                                    4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-                                    16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-                                    16, 16, 16,};
+  std::vector<int> concat_dim_sizes{
+      412, 4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,
+      4,   4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,
+      4,   4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  16, 16, 16,
+      16,  16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+  };
   auto s0 = graph.CreateSizeVar("s0");
   auto concat_size = ge::Expression(ge::Symbol(0));
   std::vector<std::shared_ptr<Data>> data_ops;
@@ -161,10 +161,12 @@ TEST_F(ConcatScheduleCaseGeneratorV2Test, ConcatTailDim_SplitConcat) {
   size_t index = 0;
   size_t last_end = 0;
   for (const auto &group : groups) {
-    std::cout << "index: " << index << ", start: " << group.start << ", end: " << group.end << ", type: " << group.group_type << std::endl;
+    std::cout << "index: " << index << ", start: " << group.start << ", end: " << group.end
+              << ", type: " << group.group_type << std::endl;
     std::vector<int> dims(concat_dim_sizes.begin() + static_cast<int64_t>(group.start),
                           concat_dim_sizes.begin() + static_cast<int64_t>(group.end));
-    std::cout << "  " << ge::ToString(dims) << "count = " << group.end - group.start << ", size = " << group.size << std::endl;
+    std::cout << "  " << ge::ToString(dims) << "count = " << group.end - group.start << ", size = " << group.size
+              << std::endl;
     EXPECT_EQ(group.start, last_end);
     last_end = group.end;
     ++index;
@@ -207,10 +209,12 @@ TEST_F(ConcatScheduleCaseGeneratorV2Test, ConcatTailDim_SplitConcat_LargeRowNum)
   size_t index = 0;
   size_t last_end = 0;
   for (const auto &group : groups) {
-    std::cout << "index: " << index << ", start: " << group.start << ", end: " << group.end << ", type: " << group.group_type << std::endl;
+    std::cout << "index: " << index << ", start: " << group.start << ", end: " << group.end
+              << ", type: " << group.group_type << std::endl;
     std::vector<int> dims(concat_dim_sizes.begin() + static_cast<int64_t>(group.start),
                           concat_dim_sizes.begin() + static_cast<int64_t>(group.end));
-    std::cout << "  " << ge::ToString(dims) << "count = " << group.end - group.start << ", size = " << group.size << std::endl;
+    std::cout << "  " << ge::ToString(dims) << "count = " << group.end - group.start << ", size = " << group.size
+              << std::endl;
     EXPECT_EQ(group.start, last_end);
     last_end = group.end;
     ++index;
@@ -252,10 +256,12 @@ TEST_F(ConcatScheduleCaseGeneratorV2Test, ConcatFirstDim_InsertAxis) {
   size_t index = 0;
   size_t last_end = 0;
   for (const auto &group : groups) {
-    std::cout << "index: " << index << ", start: " << group.start << ", end: " << group.end << ", type: " << group.group_type << std::endl;
+    std::cout << "index: " << index << ", start: " << group.start << ", end: " << group.end
+              << ", type: " << group.group_type << std::endl;
     std::vector<int> dims(concat_dim_sizes.begin() + static_cast<int64_t>(group.start),
                           concat_dim_sizes.begin() + static_cast<int64_t>(group.end));
-    std::cout << "  " << ge::ToString(dims) << "count = " << group.end - group.start << ", size = " << group.size << std::endl;
+    std::cout << "  " << ge::ToString(dims) << "count = " << group.end - group.start << ", size = " << group.size
+              << std::endl;
     EXPECT_EQ(group.start, last_end);
     last_end = group.end;
     ++index;

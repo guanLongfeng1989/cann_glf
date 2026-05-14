@@ -307,34 +307,34 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
   EXPECT_EQ(model_meta_json.Raw().at("user_designate_shape_order"), JsonFile::json::array());
 
   const JsonFile::json expected_inputs = JsonFile::json::array({
-                                                                   {{"data_type", "DT_FLOAT"},
-                                                                       {"format", "ND"},
-                                                                       {"index", 0},
-                                                                       {"name", "data1"},
-                                                                       {"shape", JsonFile::json::array({1, 2, 3, 4})},
-                                                                       {"shape_range", JsonFile::json::array()},
-                                                                       {"shape_v2", JsonFile::json::array({1, 2, 3, 4})},
-                                                                       {"size", 0}},
-                                                                   {{"data_type", "DT_FLOAT"},
-                                                                       {"format", "NCHW"},
-                                                                       {"index", 1},
-                                                                       {"name", "data2"},
-                                                                       {"shape", JsonFile::json::array({1, 1, 224, 224})},
-                                                                       {"shape_range", JsonFile::json::array()},
-                                                                       {"shape_v2", JsonFile::json::array({1, 1, 224, 224})},
-                                                                       {"size", 0}},
-                                                               });
+      {{"data_type", "DT_FLOAT"},
+       {"format", "ND"},
+       {"index", 0},
+       {"name", "data1"},
+       {"shape", JsonFile::json::array({1, 2, 3, 4})},
+       {"shape_range", JsonFile::json::array()},
+       {"shape_v2", JsonFile::json::array({1, 2, 3, 4})},
+       {"size", 0}},
+      {{"data_type", "DT_FLOAT"},
+       {"format", "NCHW"},
+       {"index", 1},
+       {"name", "data2"},
+       {"shape", JsonFile::json::array({1, 1, 224, 224})},
+       {"shape_range", JsonFile::json::array()},
+       {"shape_v2", JsonFile::json::array({1, 1, 224, 224})},
+       {"size", 0}},
+  });
   EXPECT_EQ(model_meta_json.Raw().at("inputs"), expected_inputs);
 
   const JsonFile::json expected_outputs = JsonFile::json::array({
-                                                                    {{"data_type", "DT_FLOAT"},
-                                                                        {"format", "ND"},
-                                                                        {"index", 0},
-                                                                        {"name", "output_0_reshape1_0"},
-                                                                        {"shape", JsonFile::json::array()},
-                                                                        {"shape_range", JsonFile::json::array()},
-                                                                        {"size", 4}},
-                                                                });
+      {{"data_type", "DT_FLOAT"},
+       {"format", "ND"},
+       {"index", 0},
+       {"name", "output_0_reshape1_0"},
+       {"shape", JsonFile::json::array()},
+       {"shape_range", JsonFile::json::array()},
+       {"size", 4}},
+  });
   EXPECT_EQ(model_meta_json.Raw().at("outputs"), expected_outputs);
 
   size_t constants_config_size = 0;
@@ -422,12 +422,8 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Fail_GenFailedAndRemoveOm2File) {
 
 TEST_F(Om2PackageHelperUt, Om2CodegenAndCompile_Fail_DumpGeneratedFiles) {
   const std::vector<std::string> dump_files = {
-      "g1_kernel_reg.cpp",
-      "g1_resources.cpp",
-      "g1_args_manager.cpp",
-      "g1_load_and_run.cpp",
-      "g1_interface.h",
-      "Makefile",
+      "g1_kernel_reg.cpp",   "g1_resources.cpp", "g1_args_manager.cpp",
+      "g1_load_and_run.cpp", "g1_interface.h",   "Makefile",
   };
   for (const auto &file_name : dump_files) {
     RemoveOm2DumpFile(file_name);

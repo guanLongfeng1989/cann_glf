@@ -19,11 +19,8 @@ constexpr int32_t SUCCESS = 0;
 
 // 注意：ge::dump::xxx 与 C 结构体是同一个类型（using 别名），直接传指针即可
 
-int32_t ReportTaskInfo(uint32_t model_id,
-                                      void* instance_handle,
-                                      const struct Om2TaskInfo* task_info,
-                                      const void* extended_attrs,
-                                      size_t extended_attrs_size) {
+int32_t ReportTaskInfo(uint32_t model_id, void *instance_handle, const struct Om2TaskInfo *task_info,
+                       const void *extended_attrs, size_t extended_attrs_size) {
   // 预留参数
   (void)model_id;
   (void)extended_attrs;
@@ -34,14 +31,11 @@ int32_t ReportTaskInfo(uint32_t model_id,
     return PARAM_INVALID;
   }
 
-  auto* manager = static_cast<ge::dump::ModelDumpManager*>(instance_handle);
+  auto *manager = static_cast<ge::dump::ModelDumpManager *>(instance_handle);
   return static_cast<int32_t>(manager->AddOm2TaskInfo(*task_info));
 }
 
-int32_t IsDataDumpEnabled(uint32_t model_id,
-                          void* instance_handle,
-                          const char* op_name,
-                          uint8_t* is_data_dump) {
+int32_t IsDataDumpEnabled(uint32_t model_id, void *instance_handle, const char *op_name, uint8_t *is_data_dump) {
   (void)model_id;
 
   if ((instance_handle == nullptr) || (is_data_dump == nullptr)) {
@@ -49,6 +43,6 @@ int32_t IsDataDumpEnabled(uint32_t model_id,
     return PARAM_INVALID;
   }
 
-  auto* manager = static_cast<ge::dump::ModelDumpManager*>(instance_handle);
+  auto *manager = static_cast<ge::dump::ModelDumpManager *>(instance_handle);
   return static_cast<int32_t>(manager->IsDataDumpEnabled(op_name, is_data_dump));
 }

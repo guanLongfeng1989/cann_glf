@@ -56,16 +56,15 @@ int MemGrow(MemoryFile *mem_file, const uint64_t new_size) {
 
   const auto new_buffer = static_cast<uint8_t *>(std::malloc(new_capacity));
   if (new_buffer == nullptr) {
-    GELOGE(FAILED, "[MEMZIP] Failed to allocate memory: target_capacity[%lu bytes], error_msg[%s]",
-           new_capacity, strerror(errno));
+    GELOGE(FAILED, "[MEMZIP] Failed to allocate memory: target_capacity[%lu bytes], error_msg[%s]", new_capacity,
+           strerror(errno));
     return kMemZipError;
   }
 
   if ((mem_file->buffer != nullptr) && (mem_file->length > 0)) {
     const auto ret = GeMemcpy(new_buffer, new_capacity, mem_file->buffer, mem_file->length);
     if (ret != SUCCESS) {
-      GELOGE(FAILED,
-             "[MEMZIP] Failed to copy memory: dest_ptr[%p], dest_max[%lu], src_ptr[%p], src_size[%lu], ret=%d",
+      GELOGE(FAILED, "[MEMZIP] Failed to copy memory: dest_ptr[%p], dest_max[%lu], src_ptr[%p], src_size[%lu], ret=%d",
              new_buffer, new_capacity, mem_file->buffer, mem_file->capacity, ret);
       std::free(new_buffer);
       return kMemZipError;

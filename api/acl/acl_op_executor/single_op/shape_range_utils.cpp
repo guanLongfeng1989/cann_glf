@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -11,14 +11,11 @@
 #include "shape_range_utils.h"
 
 namespace acl {
-void ShapeRangeUtils::SetShapeStatus(const int32_t tensorNum,
-                                     const aclTensorDesc *const tensorDesc[],
-                                     std::vector<ShapeRangeInfo> &inputVec,
-                                     std::vector<ShapeRangeInfo> &storageVec)
-{
+void ShapeRangeUtils::SetShapeStatus(const int32_t tensorNum, const aclTensorDesc *const tensorDesc[],
+                                     std::vector<ShapeRangeInfo> &inputVec, std::vector<ShapeRangeInfo> &storageVec) {
     for (size_t tensorIndex = 0U; tensorIndex < static_cast<size_t>(tensorNum); ++tensorIndex) {
         ShapeRangeInfo rangeInfo;
-        if ((tensorDesc[tensorIndex] -> dims.size() > 0U) && (tensorDesc[tensorIndex]->dims[0U] == UNKNOW_RANK)) {
+        if ((tensorDesc[tensorIndex]->dims.size() > 0U) && (tensorDesc[tensorIndex]->dims[0U] == UNKNOW_RANK)) {
             rangeInfo.isUnknowRank = true;
             inputVec.emplace_back(rangeInfo);
             continue;
@@ -48,21 +45,18 @@ void ShapeRangeUtils::SetShapeStatus(const int32_t tensorNum,
     }
 }
 
-void ShapeRangeUtils::SetShapeRange(const int32_t tensorNum,
-                                    const aclTensorDesc *const tensorDesc[],
-                                    std::vector<ShapeRangeInfo> &shapeRanges)
-{
+void ShapeRangeUtils::SetShapeRange(const int32_t tensorNum, const aclTensorDesc *const tensorDesc[],
+                                    std::vector<ShapeRangeInfo> &shapeRanges) {
     for (size_t tensorIndex = 0U; tensorIndex < static_cast<size_t>(tensorNum); ++tensorIndex) {
         // Complete the shape range for static tensor
         if (tensorDesc[tensorIndex]->shapeRange.empty()) {
-            if ((tensorDesc[tensorIndex]->dims.size() > 0U) &&
-                (tensorDesc[tensorIndex]->dims[0U] == UNKNOW_RANK)) {
+            if ((tensorDesc[tensorIndex]->dims.size() > 0U) && (tensorDesc[tensorIndex]->dims[0U] == UNKNOW_RANK)) {
                 ACL_LOG_INFO("the %zu tensor dim is unknowrank", tensorIndex);
             } else {
                 std::vector<std::pair<int64_t, int64_t>> range;
                 for (size_t dimIndex = 0U; dimIndex < tensorDesc[tensorIndex]->dims.size(); ++dimIndex) {
                     range.emplace_back(std::make_pair(tensorDesc[tensorIndex]->dims[dimIndex],
-                        tensorDesc[tensorIndex]->dims[dimIndex]));
+                                                      tensorDesc[tensorIndex]->dims[dimIndex]));
                 }
                 const_cast<aclTensorDesc *>(tensorDesc[tensorIndex])->shapeRange = range;
             }
@@ -80,8 +74,7 @@ void ShapeRangeUtils::SetShapeRange(const int32_t tensorNum,
     }
 }
 
-void ShapeRangeUtils::SetTensorShapeInfo(const AclOp &op, uint64_t &seq)
-{
+void ShapeRangeUtils::SetTensorShapeInfo(const AclOp &op, uint64_t &seq) {
     // Save shape status and shape range for tensors
     OpRangeInfo opInfo;
     SetShapeStatus(op.numInputs, op.inputDesc, opInfo.inputs, opInfo.inputsStorage);
@@ -103,8 +96,7 @@ void ShapeRangeUtils::SetTensorShapeInfo(const AclOp &op, uint64_t &seq)
     opRangeVec.emplace_back(opInfo);
 }
 
-std::vector<OpRangeInfo> *ShapeRangeUtils::GetTensorShapeInfo(const AclOp &op)
-{
+std::vector<OpRangeInfo> *ShapeRangeUtils::GetTensorShapeInfo(const AclOp &op) {
     const auto it = opModelRanges_.find(op.opType);
     if (it == opModelRanges_.end()) {
         return nullptr;
@@ -113,8 +105,7 @@ std::vector<OpRangeInfo> *ShapeRangeUtils::GetTensorShapeInfo(const AclOp &op)
 }
 
 bool ShapeRangeUtils::CheckDimRange(const std::pair<int64_t, int64_t> &rangeLeft,
-                                    const std::pair<int64_t, int64_t> &rangeRight)
-{
+                                    const std::pair<int64_t, int64_t> &rangeRight) {
     const int64_t minRange = rangeLeft.first;
     const int64_t maxRange = rangeLeft.second;
     // the range Max in model is -1
@@ -122,10 +113,10 @@ bool ShapeRangeUtils::CheckDimRange(const std::pair<int64_t, int64_t> &rangeLeft
         if (minRange < rangeRight.first) {
             return false;
         }
-    } else if (maxRange == UNKNOW_DIM) { // the input range max is -1
+    } else if (maxRange == UNKNOW_DIM) {         // the input range max is -1
         return false;
-    } else if ((minRange < rangeRight.first) || // input range or model range is static
-        (maxRange > rangeRight.second)) {
+    } else if ((minRange < rangeRight.first) ||  // input range or model range is static
+               (maxRange > rangeRight.second)) {
         return false;
     } else {
         return true;
@@ -133,10 +124,8 @@ bool ShapeRangeUtils::CheckDimRange(const std::pair<int64_t, int64_t> &rangeLeft
     return true;
 }
 
-bool ShapeRangeUtils::CheckRange(const int32_t tensorNum,
-                                 const aclTensorDesc *const tensorDesc[],
-                                 const std::vector<ShapeRangeInfo> &inputs)
-{
+bool ShapeRangeUtils::CheckRange(const int32_t tensorNum, const aclTensorDesc *const tensorDesc[],
+                                 const std::vector<ShapeRangeInfo> &inputs) {
     if (static_cast<size_t>(tensorNum) != inputs.size()) {
         return false;
     }
@@ -151,7 +140,7 @@ bool ShapeRangeUtils::CheckRange(const int32_t tensorNum,
             if (tensorDesc[tensorIndex]->dims[dimIndex] == UNKNOW_DIM) {
                 if (tensorDesc[tensorIndex]->shapeRange.size() > dimIndex) {
                     if (!CheckDimRange(tensorDesc[tensorIndex]->shapeRange[dimIndex],
-                        inputs[tensorIndex].dims[dimIndex].range)) {
+                                       inputs[tensorIndex].dims[dimIndex].range)) {
                         return false;
                     }
                 }
@@ -173,8 +162,7 @@ bool ShapeRangeUtils::CheckRange(const int32_t tensorNum,
     return true;
 }
 
-bool ShapeRangeUtils::CheckShapeRange(const AclOp &op, const OpRangeInfo &rangeInfo)
-{
+bool ShapeRangeUtils::CheckShapeRange(const AclOp &op, const OpRangeInfo &rangeInfo) {
     bool ret = CheckRange(op.numInputs, op.inputDesc, rangeInfo.inputs);
     if (!ret) {
         return false;
@@ -185,4 +173,4 @@ bool ShapeRangeUtils::CheckShapeRange(const AclOp &op, const OpRangeInfo &rangeI
     }
     return true;
 }
-}
+}  // namespace acl

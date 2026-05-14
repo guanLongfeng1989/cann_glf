@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -29,15 +29,14 @@ class BufQueAllocator {
   Status AllocateForIoNodes(const ge::AscGraph &impl_graph);
   Status SetOutputTensorAttr(const ge::AscGraph &impl_graph) const;
   static void SetGlobalMemInfo(const ge::AscTensor &tensor, int64_t tensor_id);
-  void InitTensorReuseInfoAndLifeTime(const ascir::NodeView &node, const ge::AscTensor *output,
-                                      TensorInfo &tensor_info, bool is_reduce_mem_reuse, bool is_cube_none_db) const;
+  void InitTensorReuseInfoAndLifeTime(const ascir::NodeView &node, const ge::AscTensor *output, TensorInfo &tensor_info,
+                                      bool is_reduce_mem_reuse, bool is_cube_none_db) const;
   void InitTensorReuseInfo(const ascir::NodeView &node, const ge::AscTensor *output, TensorInfo &tensor_info,
                            bool is_reduce_mem_reuse, bool is_node_cached) const;
   static void InitTensorLifeTime(const ascir::NodeView &node, const ge::AscTensor *output, TensorInfo &tensor_info,
                                  bool is_node_cached, bool is_cube_none_db);
   static Status InitTensorMemInfo(ge::AscGraph &graph, const ge::AscTensor *output, TensorInfo &tensor_info);
-  Status InitTensorInfo(ge::AscGraph &graph, TensorInfoMap &tensor_attr_to_tensor_info,
-                        bool is_reduce_mem_reuse) const;
+  Status InitTensorInfo(ge::AscGraph &graph, TensorInfoMap &tensor_attr_to_tensor_info, bool is_reduce_mem_reuse) const;
   static Status InitNodeTmpBuffInfo(ge::AscGraph &graph, TmpBuffInfoMap &node_attr_to_tensor_info);
   static void AllocateReuseId(const ge::AscGraph &graph, TensorInfoMap &tensor_attr_to_tensor_info);
   static TensorInfo *FindBestInplaceSource(const ge::AscNodePtr &node, const TensorInfo &output_info,

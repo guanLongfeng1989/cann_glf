@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -114,11 +114,7 @@ void ExpressionHandle(const AscNodeAttr *asc_node_attr, const std::string &name,
   value_string = value.Serialize().get();
 }
 
-using handle_ptr = void (*)(
-    const AscNodeAttr *asc_node_attr,
-    const std::string &name,
-    std::string &value_string
-);
+using handle_ptr = void (*)(const AscNodeAttr *asc_node_attr, const std::string &name, std::string &value_string);
 std::unordered_map<std::string, handle_ptr> IrAttrHandleMap = {{"float", FloatHandle},
                                                                {"int64_t", Int64Handle},
                                                                {"std::string", StringHandle},
@@ -274,16 +270,16 @@ Status PythonCodeDumper::GenerateNodeCode(const NodePtr &node, std::ostream &out
   uint32_t dynamic_output_count = 0U;
   const auto has_dynamic_output = GetDynamicOutputCount(op_desc, dynamic_output_count);
   if (node->GetInDataNodesSize() == 0U) {
-    output_file << node_name_of_python_ << " = ascir.ops." << node->GetType() << "(" << "\"" << node->GetName()
-                << "\"";
+    output_file << node_name_of_python_ << " = ascir.ops." << node->GetType() << "("
+                << "\"" << node->GetName() << "\"";
     if (has_dynamic_output) {
       output_file << ", " << dynamic_output_count;
     }
     output_file << ", graph)" << std::endl;
   } else {
     // 有数据输入的节点，不需要graph的入参，通过连边时加入graph中
-    output_file << node_name_of_python_ << " = ascir.ops." << node->GetType() << "(" << "\"" << node->GetName()
-                << "\"";
+    output_file << node_name_of_python_ << " = ascir.ops." << node->GetType() << "("
+                << "\"" << node->GetName() << "\"";
     if (has_dynamic_output) {
       output_file << ", " << dynamic_output_count;
     }
@@ -323,7 +319,8 @@ Status PythonCodeDumper::GenerateDataEdgeCode(const Node::Vistor<std::pair<NodeP
   std::map<size_t, std::pair<size_t, size_t>> ir_input_2_range;
   GE_ASSERT_GRAPH_SUCCESS(ge::OpDescUtils::GetIrInputRawDescRange(op_desc, ir_input_2_range));
   if (dst_node->GetType() == "Output" && src_nodes.size() > 1) {
-    return GenerateDynamicInputCode(src_nodes, 0, src_nodes.size(), node_name_of_python_, ir_inputs[0].first, output_file);
+    return GenerateDynamicInputCode(src_nodes, 0, src_nodes.size(), node_name_of_python_, ir_inputs[0].first,
+                                    output_file);
   }
   for (size_t index = 0; index < src_nodes.size(); ++ir_input_index) {
     const auto &ir_input_2_range_iter = ir_input_2_range.find(ir_input_index);
@@ -363,17 +360,23 @@ Status PythonCodeDumper::GenerateDataEdgeCode(const Node::Vistor<std::pair<NodeP
 }
 
 void PythonCodeDumper::GenerateGraphInstance(const AscGraph &asc_graph, std::ostream &output_file) {
-  output_file << "graph = ascir.HintGraph(" << "\"" << asc_graph.GetName() << "\"" << ")\n";
+  output_file << "graph = ascir.HintGraph("
+              << "\"" << asc_graph.GetName() << "\""
+              << ")\n";
   for (const auto &size_var : asc_graph.GetAllSizeVar()) {
     if (!size_var->expr.IsConstExpr()) {
-      output_file << size_var->expr.Str().get() << " = graph.create_size(" << "\"" << size_var->expr.Str().get() << "\""
+      output_file << size_var->expr.Str().get() << " = graph.create_size("
+                  << "\"" << size_var->expr.Str().get() << "\""
                   << ")\n";
     }
   }
   asis_ptrs = asc_graph.GetAllAxis();
   for (const auto &axis : asis_ptrs) {
-    output_file << axis->name << " = " << "" << "graph.create_axis(" << "\"" << axis->name << "\"" << ", "
-                << axis->size.Str().get() << ")\n";
+    output_file << axis->name << " = "
+                << ""
+                << "graph.create_axis("
+                << "\"" << axis->name << "\""
+                << ", " << axis->size.Str().get() << ")\n";
   }
 }
 
@@ -489,7 +492,8 @@ Status PythonCodeDumperFused::GenerateDataEdgeCodeWithOutIr(
     }
   }
   dynamic_inputs_code += "]";
-  output_file << node_name_of_python_ << ".x" << " = " << dynamic_inputs_code << "\n";
+  output_file << node_name_of_python_ << ".x"
+              << " = " << dynamic_inputs_code << "\n";
   return SUCCESS;
 }
 
@@ -504,7 +508,9 @@ Status PythonCodeDumperFused::GenerateDataEdgeCode(const Node::Vistor<std::pair<
 }
 
 void PythonCodeDumperFused::GenerateGraphInstance(const ComputeGraph &compute_graph, std::ofstream &output_file) const {
-  output_file << "graph = ascir.FusedGraph(" << "\"" << compute_graph.GetName() << "\"" << ")\n";
+  output_file << "graph = ascir.FusedGraph("
+              << "\"" << compute_graph.GetName() << "\""
+              << ")\n";
 }
 
 Status PythonCodeDumperFused::DumpAscGraphNode(const NodePtr &node, std::ofstream &output_file) {

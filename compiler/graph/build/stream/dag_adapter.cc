@@ -29,8 +29,7 @@ ge::graphStatus DAGAdapter::ToGEStatus(graphStatus status) {
   }
 }
 
-ge::graphStatus DAGAdapter::FromGEGraph(const ge::ConstGraphPtr &ge_graph,
-                                         std::shared_ptr<DAGGraph> &dag) {
+ge::graphStatus DAGAdapter::FromGEGraph(const ge::ConstGraphPtr &ge_graph, std::shared_ptr<DAGGraph> &dag) {
   if (ge_graph == nullptr) {
     GELOGE(ge::GRAPH_FAILED, "FromGEGraph failed: ge_graph is null");
     return ge::GRAPH_FAILED;
@@ -46,21 +45,18 @@ ge::graphStatus DAGAdapter::FromGEGraph(const ge::ConstGraphPtr &ge_graph,
   // 2. 转换节点（并设置topo_id）
   auto nodes_ret = ConvertNodes(ge_graph, *dag);
   if (nodes_ret != graphStatus::SUCCESS) {
-    GELOGE(ge::GRAPH_FAILED, "FromGEGraph failed: ConvertNodes returned %d",
-           static_cast<int>(nodes_ret));
+    GELOGE(ge::GRAPH_FAILED, "FromGEGraph failed: ConvertNodes returned %d", static_cast<int>(nodes_ret));
     return ToGEStatus(nodes_ret);  // 传递 ConvertNodes 错误
   }
 
   // 3. 转换边（数据边和控制边）
   auto edges_ret = ConvertEdges(ge_graph, *dag);
   if (edges_ret != graphStatus::SUCCESS) {
-    GELOGE(ge::GRAPH_FAILED, "FromGEGraph failed: ConvertEdges returned %d",
-           static_cast<int>(edges_ret));
+    GELOGE(ge::GRAPH_FAILED, "FromGEGraph failed: ConvertEdges returned %d", static_cast<int>(edges_ret));
     return ToGEStatus(edges_ret);  // 传递 ConvertEdges 错误
   }
 
-  GELOGI("FromGEGraph done: nodes=%zu, edges=%zu",
-          dag->GetNodeCount(), dag->GetEdgeCount());
+  GELOGI("FromGEGraph done: nodes=%zu, edges=%zu", dag->GetNodeCount(), dag->GetEdgeCount());
   return ge::GRAPH_SUCCESS;
 }
 
@@ -68,15 +64,15 @@ graphStatus DAGAdapter::ConvertNodes(const ge::ConstGraphPtr &ge_graph, DAGGraph
   auto gnodes = ge_graph->GetDirectNode();
   int64_t topo_id = 0;
 
-  for (const auto& gnode : gnodes) {
+  for (const auto &gnode : gnodes) {
     ge::AscendString name, type;
     GE_ASSERT_SUCCESS(gnode.GetName(name), "ConvertNodes failed: GetName failed for gnode");
     GE_ASSERT_SUCCESS(gnode.GetType(type), "ConvertNodes failed: GetType failed for gnode %s", name.GetString());
 
     auto dag_node = dag.AddNode(name.GetString(), type.GetString());
     if (dag_node == nullptr) {
-      GELOGE(ge::GRAPH_FAILED, "ConvertNodes failed: duplicate node name %s, type %s",
-              name.GetString(), type.GetString());
+      GELOGE(ge::GRAPH_FAILED, "ConvertNodes failed: duplicate node name %s, type %s", name.GetString(),
+             type.GetString());
       return graphStatus::DUPLICATE_NODE;
     }
 
@@ -111,19 +107,15 @@ graphStatus DAGAdapter::ConvertEdges(const ge::ConstGraphPtr &ge_graph, DAGGraph
     }
   }
 
-  GELOGI("ConvertEdges done: data_edges=%ld, control_edges=%ld",
-          data_edge_count, control_edge_count);
+  GELOGI("ConvertEdges done: data_edges=%ld, control_edges=%ld", data_edge_count, control_edge_count);
   return graphStatus::SUCCESS;
 }
 
-graphStatus DAGAdapter::ConvertDataEdgesForNode(
-    const ge::GNode &gnode,
-    const std::shared_ptr<DAGNode> &src_node,
-    DAGGraph &dag,
-    int64_t &edge_count) {
+graphStatus DAGAdapter::ConvertDataEdgesForNode(const ge::GNode &gnode, const std::shared_ptr<DAGNode> &src_node,
+                                                DAGGraph &dag, int64_t &edge_count) {
   for (size_t i = 0; i < gnode.GetOutputsSize(); ++i) {
     auto dst_pairs = gnode.GetOutDataNodesAndPortIndexs(static_cast<int32_t>(i));
-    for (const auto& [dst_gnode, dst_port] : dst_pairs) {
+    for (const auto &[dst_gnode, dst_port] : dst_pairs) {
       if (dst_gnode == nullptr) {
         continue;
       }
@@ -149,18 +141,14 @@ graphStatus DAGAdapter::ConvertDataEdgesForNode(
   return graphStatus::SUCCESS;
 }
 
-graphStatus DAGAdapter::ConvertControlEdgesForNode(
-    const ge::GNode &gnode,
-    const std::shared_ptr<DAGNode> &src_node,
-    DAGGraph &dag,
-    int64_t &edge_count) {
+graphStatus DAGAdapter::ConvertControlEdgesForNode(const ge::GNode &gnode, const std::shared_ptr<DAGNode> &src_node,
+                                                   DAGGraph &dag, int64_t &edge_count) {
   for (const auto &dst_gnode : gnode.GetOutControlNodes()) {
     if (dst_gnode == nullptr) {
       continue;
     }
     ge::AscendString dst_name;
-    GE_ASSERT_SUCCESS(dst_gnode->GetName(dst_name),
-                       "ConvertControlEdgesForNode failed: GetName failed for dst gnode");
+    GE_ASSERT_SUCCESS(dst_gnode->GetName(dst_name), "ConvertControlEdgesForNode failed: GetName failed for dst gnode");
     auto dst_node = dag.FindNode(dst_name.GetString());
     if (dst_node == nullptr) {
       GELOGE(ge::GRAPH_FAILED, "ConvertControlEdgesForNode failed: dst_node not found: %s", dst_name.GetString());
@@ -177,10 +165,8 @@ graphStatus DAGAdapter::ConvertControlEdgesForNode(
   return graphStatus::SUCCESS;
 }
 
-ge::graphStatus DAGAdapter::RefreshStreamIdsToGE(
-    const DAGGraph &dag,
-    const ge::ConstGraphPtr &ge_graph,
-    ge::StreamPassContext &context) {
+ge::graphStatus DAGAdapter::RefreshStreamIdsToGE(const DAGGraph &dag, const ge::ConstGraphPtr &ge_graph,
+                                                 ge::StreamPassContext &context) {
   if (ge_graph == nullptr) {
     GE_LOGE("RefreshStreamIdsToGE failed: ge_graph is null");
     return ge::GRAPH_FAILED;
@@ -203,8 +189,7 @@ ge::graphStatus DAGAdapter::RefreshStreamIdsToGE(
     // Adapter 层过滤：跳过 Data/NetOutput 类型节点
     ge::AscendString node_type;
     if (gnode->GetType(node_type) != ge::GRAPH_SUCCESS) {
-      GELOGW("GetType failed for node %s, treat as unknown type and skip",
-             dag_node->GetName().c_str());
+      GELOGW("GetType failed for node %s, treat as unknown type and skip", dag_node->GetName().c_str());
       ++skip_count;
       continue;
     }
@@ -225,15 +210,13 @@ ge::graphStatus DAGAdapter::RefreshStreamIdsToGE(
     // 设置到GE
     auto ret = context.SetStreamId(*gnode, stream_id);
     if (ret != ge::GRAPH_SUCCESS) {
-      GE_LOGE("SetStreamId failed for node %s, stream_id=%ld, ret=%d",
-              dag_node->GetName().c_str(), stream_id, ret);
+      GE_LOGE("SetStreamId failed for node %s, stream_id=%ld, ret=%d", dag_node->GetName().c_str(), stream_id, ret);
       return ret;
     }
     ++success_count;
   }
 
-  GELOGI("RefreshStreamIdsToGE done: success=%ld, skip=%ld, filtered=%ld",
-          success_count, skip_count, filtered_count);
+  GELOGI("RefreshStreamIdsToGE done: success=%ld, skip=%ld, filtered=%ld", success_count, skip_count, filtered_count);
   return ge::GRAPH_SUCCESS;
 }
 }  // namespace minidag

@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -58,7 +58,7 @@ ge::Status StageState::Load(const gert::ModelExecuteArg &arg, const gert::ModelL
   if (daemon) {
     GE_ASSERT_RT_OK(aclrtCreateStream(&execute_arg_.stream));  // Daemon load on stage-owned stream
   } else {
-    execute_arg_ = arg;  // Non daemon stage will use model stream
+    execute_arg_ = arg;                                        // Non daemon stage will use model stream
   }
   GE_ASSERT_SUCCESS(executor_->Load(execute_arg_, load_arg));
   return ge::SUCCESS;

@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -62,19 +62,17 @@ constexpr float32_t VR_CHN_MAX = 65504.0F;
 constexpr size_t STATIC_BATCH_INFO_SIZE = 1U;
 constexpr uint32_t MAX_NPU_ARCH_LEN = 32U;
 
-static std::string GetNpuArch()
-{
-  char npuArch[MAX_NPU_ARCH_LEN] = {0};
-  const auto ret = rtGetSocSpec("version", "NpuArch", npuArch, sizeof(npuArch));
-  if (ret != RT_ERROR_NONE) {
-    return "";
-  }
-  return std::string(npuArch);
+static std::string GetNpuArch() {
+    char npuArch[MAX_NPU_ARCH_LEN] = {0};
+    const auto ret = rtGetSocSpec("version", "NpuArch", npuArch, sizeof(npuArch));
+    if (ret != RT_ERROR_NONE) {
+        return "";
+    }
+    return std::string(npuArch);
 }
 
-static bool IsRoundOne(const uint64_t man, const uint16_t truncLen)
-{
-    const uint16_t shiftOut = truncLen - 2U; // shift 2 byte
+static bool IsRoundOne(const uint64_t man, const uint16_t truncLen) {
+    const uint16_t shiftOut = truncLen - 2U;  // shift 2 byte
     uint64_t mask = 0x4U;
     uint64_t mask1 = 0x2U;
     uint64_t mask2;
@@ -88,8 +86,7 @@ static bool IsRoundOne(const uint64_t man, const uint16_t truncLen)
     return (truncHigh && (truncLeft || lastBit));
 }
 
-static void Fp16Normalize(int16_t &expo, uint16_t &man)
-{
+static void Fp16Normalize(int16_t &expo, uint16_t &man) {
     if (expo >= FP16_MAX_EXP) {
         expo = FP16_MAX_EXP - 1;
         man = static_cast<uint16_t>(FP16_MAX_MAN);
@@ -100,13 +97,12 @@ static void Fp16Normalize(int16_t &expo, uint16_t &man)
     }
 }
 
-static aclError SetIODims(const ge::InputOutputDims &oriDims, aclmdlIODims &dstDims)
-{
+static aclError SetIODims(const ge::InputOutputDims &oriDims, aclmdlIODims &dstDims) {
     ACL_LOG_DEBUG("start to execute SetIODims");
     dstDims.dimCount = oriDims.dim_num;
     if (oriDims.dims.size() > static_cast<size_t>(ACL_MAX_DIM_CNT)) {
         ACL_LOG_INNER_ERROR("[Check][Params]size of dims[%zu] must be smaller than ACL_MAX_DIM_CNT(128)",
-            oriDims.dims.size());
+                            oriDims.dims.size());
         return ACL_ERROR_GE_FAILURE;
     }
     for (size_t i = 0U; i < oriDims.dims.size(); ++i) {
@@ -130,63 +126,57 @@ static aclError SetIODims(const ge::InputOutputDims &oriDims, aclmdlIODims &dstD
  */
 
 union TypeUnion {
-  float32_t fVal;
-  uint32_t uVal;
+    float32_t fVal;
+    uint32_t uVal;
 };
 
-#define FP16_EXTRAC_SIGN(x)            (((x) >> 15U) & 1U)
-#define FP16_EXTRAC_EXP(x)             (((x) >> 10U) & FP16_MAX_EXP)
-#define FP16_EXTRAC_MAN(x)             ((((x) >> 0U) & 0x3FFU) |          \
-                                       ((((((x) >> 10U) & 0x1FU) > 0U) ? 1U : 0U) * 0x400U))
-#define FP32_CONSTRUCTOR(s, e, m)        (((s) << FP32_SIGN_INDEX) |      \
-                                          ((e) << FP32_MAN_LEN) |         \
-                                          ((m) & FP32_MAX_MAN))
+#define FP16_EXTRAC_SIGN(x) (((x) >> 15U) & 1U)
+#define FP16_EXTRAC_EXP(x) (((x) >> 10U) & FP16_MAX_EXP)
+#define FP16_EXTRAC_MAN(x) ((((x) >> 0U) & 0x3FFU) | ((((((x) >> 10U) & 0x1FU) > 0U) ? 1U : 0U) * 0x400U))
+#define FP32_CONSTRUCTOR(s, e, m) (((s) << FP32_SIGN_INDEX) | ((e) << FP32_MAN_LEN) | ((m)&FP32_MAX_MAN))
 
-void ExtractFP16(const uint16_t val, uint16_t *const s, int16_t *const e, uint16_t *const m)
-{
-  // 1.Extract
-  *s = FP16_EXTRAC_SIGN(val);
-  *e = static_cast<int16_t>(FP16_EXTRAC_EXP(val));
-  *m = FP16_EXTRAC_MAN(val);
+void ExtractFP16(const uint16_t val, uint16_t *const s, int16_t *const e, uint16_t *const m) {
+    // 1.Extract
+    *s = FP16_EXTRAC_SIGN(val);
+    *e = static_cast<int16_t>(FP16_EXTRAC_EXP(val));
+    *m = FP16_EXTRAC_MAN(val);
 
-  // Denormal
-  if ((*e) == 0) {
-    *e = 1;
-  }
+    // Denormal
+    if ((*e) == 0) {
+        *e = 1;
+    }
 }
 
-float32_t Fp16ToFloat(const uint16_t val)
-{
-  uint16_t hfSign;
-  uint16_t hfMan;
-  int16_t hfExp;
-  ExtractFP16(val, &hfSign, &hfExp, &hfMan);
+float32_t Fp16ToFloat(const uint16_t val) {
+    uint16_t hfSign;
+    uint16_t hfMan;
+    int16_t hfExp;
+    ExtractFP16(val, &hfSign, &hfExp, &hfMan);
 
-  while ((hfMan != 0U) && ((hfMan & FP16_MAN_HIDE_BIT) == 0U)) {
-    hfMan <<= 1U;
-    hfExp--;
-  }
+    while ((hfMan != 0U) && ((hfMan & FP16_MAN_HIDE_BIT) == 0U)) {
+        hfMan <<= 1U;
+        hfExp--;
+    }
 
-  uint32_t eRet;
-  uint32_t mRet;
-  if (hfMan == 0U) {
-    eRet = 0U;
-    mRet = 0U;
-  } else {
-    eRet = static_cast<uint32_t>(hfExp + static_cast<int16_t>(FP32_EXP_BIAS - FP16_EXP_BIAS));
-    mRet = static_cast<uint32_t>(hfMan & FP16_MAN_MASK);
-    mRet = mRet << (FP32_MAN_LEN - FP16_MAN_LEN);
-  }
+    uint32_t eRet;
+    uint32_t mRet;
+    if (hfMan == 0U) {
+        eRet = 0U;
+        mRet = 0U;
+    } else {
+        eRet = static_cast<uint32_t>(hfExp + static_cast<int16_t>(FP32_EXP_BIAS - FP16_EXP_BIAS));
+        mRet = static_cast<uint32_t>(hfMan & FP16_MAN_MASK);
+        mRet = mRet << (FP32_MAN_LEN - FP16_MAN_LEN);
+    }
 
-  const uint32_t sRet = hfSign;
-  TypeUnion u;
-  u.uVal = FP32_CONSTRUCTOR(sRet, eRet, mRet);
-  const auto ret = u.fVal;
-  return ret;
+    const uint32_t sRet = hfSign;
+    TypeUnion u;
+    u.uVal = FP32_CONSTRUCTOR(sRet, eRet, mRet);
+    const auto ret = u.fVal;
+    return ret;
 }
 
-static std::string AippBatchParaDebugString(const kAippDynamicBatchPara &aippBatchPara)
-{
+static std::string AippBatchParaDebugString(const kAippDynamicBatchPara &aippBatchPara) {
     std::stringstream ss;
     ss << "kAippDynamicBatchPara[";
     ss << " cropSwitch:" << static_cast<int32_t>(aippBatchPara.cropSwitch);
@@ -222,8 +212,7 @@ static std::string AippBatchParaDebugString(const kAippDynamicBatchPara &aippBat
     return ss.str();
 }
 
-static std::string AippParmsDebugString(const kAippDynamicPara &aippParms)
-{
+static std::string AippParmsDebugString(const kAippDynamicPara &aippParms) {
     std::stringstream ss;
     ss << "kAippDynamicPara[";
     ss << " inputFormat:" << static_cast<uint32_t>(aippParms.inputFormat);
@@ -252,8 +241,7 @@ static std::string AippParmsDebugString(const kAippDynamicPara &aippParms)
 
     return ss.str();
 }
-static bool IsDynamicModel(const uint32_t modelId, std::shared_ptr<gert::ModelV2Executor> &executorRt2)
-{
+static bool IsDynamicModel(const uint32_t modelId, std::shared_ptr<gert::ModelV2Executor> &executorRt2) {
     if (acl::AclResourceManager::GetInstance().IsRuntimeV2Enable(true)) {
         executorRt2 = acl::AclResourceManager::GetInstance().GetExecutor(modelId);
         return (executorRt2 != nullptr);
@@ -261,8 +249,7 @@ static bool IsDynamicModel(const uint32_t modelId, std::shared_ptr<gert::ModelV2
     return false;
 }
 
-static ge::Status GetDynamicAippInfo(const uint32_t modelId, const size_t idx, ge::AippConfigInfo &aippParams)
-{
+static ge::Status GetDynamicAippInfo(const uint32_t modelId, const size_t idx, ge::AippConfigInfo &aippParams) {
     // get dynamic aipp config
     ACL_LOG_DEBUG("call ge interface executor.GetAIPPInfo");
     std::shared_ptr<gert::ModelV2Executor> executorRt2;
@@ -274,8 +261,7 @@ static ge::Status GetDynamicAippInfo(const uint32_t modelId, const size_t idx, g
     }
 }
 
-static ge::Status GetOrigInputInfo(const uint32_t modelId, const size_t idx, ge::OriginInputInfo &inputInfo)
-{
+static ge::Status GetOrigInputInfo(const uint32_t modelId, const size_t idx, ge::OriginInputInfo &inputInfo) {
     // get dynamic aipp config
     ACL_LOG_DEBUG("call ge interface executor.GetOrigInputInfo");
     std::shared_ptr<gert::ModelV2Executor> executorRt2;
@@ -288,8 +274,8 @@ static ge::Status GetOrigInputInfo(const uint32_t modelId, const size_t idx, ge:
 }
 
 static ge::Status GetAllAippInputOutputDims(const uint32_t modelId, const size_t idx,
-    std::vector<ge::InputOutputDims> &inputDims, std::vector<ge::InputOutputDims> &outputDims)
-{
+                                            std::vector<ge::InputOutputDims> &inputDims,
+                                            std::vector<ge::InputOutputDims> &outputDims) {
     // get dynamic aipp config
     ACL_LOG_DEBUG("call ge interface executor.GetAllAippInputOutputDims");
     std::shared_ptr<gert::ModelV2Executor> executorRt2;
@@ -301,8 +287,7 @@ static ge::Status GetAllAippInputOutputDims(const uint32_t modelId, const size_t
     }
 }
 
-static bool TryGetDynamicAippInfo(const uint32_t modelId, const size_t idx, ge::AippConfigInfo &aippParams)
-{
+static bool TryGetDynamicAippInfo(const uint32_t modelId, const size_t idx, ge::AippConfigInfo &aippParams) {
     // get dynamic aipp config
     ACL_LOG_DEBUG("TryGetDynamicAippInfo");
     const ge::Status ret = GetDynamicAippInfo(modelId, idx, aippParams);
@@ -314,9 +299,8 @@ static bool TryGetDynamicAippInfo(const uint32_t modelId, const size_t idx, ge::
     return true;
 }
 
-static ge::Status GetAippType(const uint32_t modelId, const uint32_t index,
-                              ge::InputAippType &type, size_t &aippIndex)
-{
+static ge::Status GetAippType(const uint32_t modelId, const uint32_t index, ge::InputAippType &type,
+                              size_t &aippIndex) {
     std::shared_ptr<gert::ModelV2Executor> executorRt2;
     if (IsDynamicModel(modelId, executorRt2)) {
         return executorRt2->GetAippType(static_cast<uint32_t>(index), type, aippIndex);
@@ -326,8 +310,7 @@ static ge::Status GetAippType(const uint32_t modelId, const uint32_t index,
     }
 }
 
-static size_t GetMaxShapeIndex(const std::vector<ge::InputOutputDims> &inputDims)
-{
+static size_t GetMaxShapeIndex(const std::vector<ge::InputOutputDims> &inputDims) {
     size_t maxShapeIndex = 0U;
     uint32_t shapeSize = 0U;
     for (size_t i = 0U; i < inputDims.size(); ++i) {
@@ -340,16 +323,17 @@ static size_t GetMaxShapeIndex(const std::vector<ge::InputOutputDims> &inputDims
     return maxShapeIndex;
 }
 
-static aclError GetModelOriDims(const uint32_t modelId, const uint32_t relatedInputRank,
-                                bool &isGetDim, int64_t &mdlOriH, int64_t &mdlOriW, int64_t &mdlOriN)
-{
+static aclError GetModelOriDims(const uint32_t modelId, const uint32_t relatedInputRank, bool &isGetDim,
+                                int64_t &mdlOriH, int64_t &mdlOriW, int64_t &mdlOriN) {
     // get model origin input info
     ge::OriginInputInfo inputInfo;
     ACL_LOG_DEBUG("call ge interface executor.GetOrigInputInfo.");
     auto ret = GetOrigInputInfo(modelId, relatedInputRank, inputInfo);
     if (ret != ge::SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Get][OrigInputInfo]GetOrigInputInfo failed, modelId[%u], index[%u], "
-            "ge result[%u]", modelId, relatedInputRank, ret);
+        ACL_LOG_CALL_ERROR(
+            "[Get][OrigInputInfo]GetOrigInputInfo failed, modelId[%u], index[%u], "
+            "ge result[%u]",
+            modelId, relatedInputRank, ret);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
     }
     const aclFormat srcFormat = static_cast<aclFormat>(inputInfo.format);
@@ -360,8 +344,10 @@ static aclError GetModelOriDims(const uint32_t modelId, const uint32_t relatedIn
     ACL_LOG_DEBUG("call ge interface executor.GetAllAippInputOutputDims.");
     ret = GetAllAippInputOutputDims(modelId, relatedInputRank, inputDims, outputDims);
     if (ret != ge::SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Get][AllAippInputOutputDims]GetAllAippInputOutputDims failed, modelId[%u], "
-            "index[%u], ge result[%u]", modelId, relatedInputRank, ret);
+        ACL_LOG_CALL_ERROR(
+            "[Get][AllAippInputOutputDims]GetAllAippInputOutputDims failed, modelId[%u], "
+            "index[%u], ge result[%u]",
+            modelId, relatedInputRank, ret);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
     }
 
@@ -395,22 +381,23 @@ static aclError GetModelOriDims(const uint32_t modelId, const uint32_t relatedIn
             }
             isGetDim = true;
             break;
-        default :
+        default:
             ACL_LOG_INFO("the model origin format[%d] is invalid, only support ACL_FORMAT_NHWC or ACL_FORMAT_NCHW",
-                static_cast<int32_t>(srcFormat));
+                         static_cast<int32_t>(srcFormat));
             isGetDim = false;
             break;
     }
     return ACL_SUCCESS;
 }
 
-static aclError GetAndCheckAippOutputShape(const uint32_t modelId, const aclmdlDesc &modelDesc,
-                                           const size_t idx, const aclmdlAIPP *const aippParmsSet)
-{
+static aclError GetAndCheckAippOutputShape(const uint32_t modelId, const aclmdlDesc &modelDesc, const size_t idx,
+                                           const aclmdlAIPP *const aippParmsSet) {
     const int64_t batchSize = static_cast<int64_t>(aippParmsSet->batchSize);
     if (idx >= modelDesc.inputDesc.size()) {
-        ACL_LOG_INNER_ERROR("[Check][Params]index[%zu] cannot greater than or equal to tensor "
-            "size[%zu]", idx, modelDesc.inputDesc.size());
+        ACL_LOG_INNER_ERROR(
+            "[Check][Params]index[%zu] cannot greater than or equal to tensor "
+            "size[%zu]",
+            idx, modelDesc.inputDesc.size());
         return ACL_ERROR_INVALID_PARAM;
     }
     auto &shapeRanges = modelDesc.inputDesc[idx].shapeRanges;
@@ -438,20 +425,21 @@ static aclError GetAndCheckAippOutputShape(const uint32_t modelId, const aclmdlD
     }
 
     if (isGetDim) {
-        ACL_LOG_INFO("relatedInputRank[%zu], mdlOriH[%ld], mdlOriW[%ld], mdlOriN[%ld]",
-                     idx, mdlOriH, mdlOriW, mdlOriN);
+        ACL_LOG_INFO("relatedInputRank[%zu], mdlOriH[%ld], mdlOriW[%ld], mdlOriN[%ld]", idx, mdlOriH, mdlOriW, mdlOriN);
         // check batchSize
         if ((batchSize != mdlOriN) || (aippOutputW != mdlOriW) || (aippOutputH != mdlOriH)) {
-            ACL_LOG_ERROR("[Check][Params]aipp output shape set by ACL must be equal to aipp output "
+            ACL_LOG_ERROR(
+                "[Check][Params]aipp output shape set by ACL must be equal to aipp output "
                 "shape in the model! AclAippBatchSize = %ld, AclAippOutputW = %d, AclAippOutputH = %d, "
                 "ModelAippBatchSize = %ld, ModelAippOutputW = %ld, ModelAippOutputH = %ld.",
                 batchSize, aippOutputW, aippOutputH, mdlOriN, mdlOriW, mdlOriH);
-            const std::string errMsg = acl::AclErrorLogManager::FormatStr("aipp output shape set by ACL "
+            const std::string errMsg = acl::AclErrorLogManager::FormatStr(
+                "aipp output shape set by ACL "
                 "must be equal to aipp output shape in the model! AclAippBatchSize = %ld, AclAippOutputW = %d, "
                 "AclAippOutputH = %d, ModelAippBatchSize = %ld, ModelAippOutputW = %ld, ModelAippOutputH = %ld.",
                 batchSize, aippOutputW, aippOutputH, mdlOriN, mdlOriW, mdlOriH);
-            acl::AclErrorLogManager::ReportInputError(acl::INVALID_AIPP_MSG,
-                std::vector<const char *>({"param", "reason"}),
+            acl::AclErrorLogManager::ReportInputError(
+                acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
                 std::vector<const char *>({"dynamic aipp shape", errMsg.c_str()}));
             return ACL_ERROR_INVALID_PARAM;
         }
@@ -462,9 +450,8 @@ static aclError GetAndCheckAippOutputShape(const uint32_t modelId, const aclmdlD
     return ACL_SUCCESS;
 }
 
-static aclError GetAndCheckAippParams(const uint32_t modelId, const aclmdlDesc &modelDesc,
-                                      const size_t idx, const aclmdlAIPP *const aippParmsSet)
-{
+static aclError GetAndCheckAippParams(const uint32_t modelId, const aclmdlDesc &modelDesc, const size_t idx,
+                                      const aclmdlAIPP *const aippParmsSet) {
     // check dynamic aipp parameters
     ge::AippConfigInfo aippParams;
     const bool isNewAippModel = TryGetDynamicAippInfo(modelId, idx, aippParams);
@@ -475,17 +462,17 @@ static aclError GetAndCheckAippParams(const uint32_t modelId, const aclmdlDesc &
         const uint64_t size = acl::GetSrcImageSize(aippParmsSet);
         ACL_LOG_INFO("Input SrcImageSize = %lu", size);
         if (size > maxSrcImageSize) {
-            ACL_LOG_ERROR("[Check][Size]the dynamic aipp size[%lu] is bigger than max_src_image_size[%lu]",
-                size, maxSrcImageSize);
-            const std::string errMsg = acl::AclErrorLogManager::FormatStr("bigger than max_src_image_size[%lu]",
-                maxSrcImageSize);
+            ACL_LOG_ERROR("[Check][Size]the dynamic aipp size[%lu] is bigger than max_src_image_size[%lu]", size,
+                          maxSrcImageSize);
+            const std::string errMsg =
+                acl::AclErrorLogManager::FormatStr("bigger than max_src_image_size[%lu]", maxSrcImageSize);
             acl::AclErrorLogManager::ReportInputError(acl::INVALID_AIPP_MSG,
-                std::vector<const char *>({"param", "reason"}),
-                std::vector<const char *>({"dynamic aipp size", errMsg.c_str()}));
+                                                      std::vector<const char *>({"param", "reason"}),
+                                                      std::vector<const char *>({"dynamic aipp size", errMsg.c_str()}));
             return ACL_ERROR_INVALID_PARAM;
         }
-        const aclError ret = GetAndCheckAippOutputShape(modelId, modelDesc, static_cast<size_t>(relatedInputRank),
-            aippParmsSet);
+        const aclError ret =
+            GetAndCheckAippOutputShape(modelId, modelDesc, static_cast<size_t>(relatedInputRank), aippParmsSet);
         if (ret != ACL_SUCCESS) {
             return ret;
         }
@@ -495,24 +482,22 @@ static aclError GetAndCheckAippParams(const uint32_t modelId, const aclmdlDesc &
     return acl::AippParamsCheck(aippParmsSet, GetNpuArch());
 }
 
-static aclError VerifyIndex(const uint32_t modelId, const size_t idx,  aclmdlDesc *const modelDesc)
-{
+static aclError VerifyIndex(const uint32_t modelId, const size_t idx, aclmdlDesc *const modelDesc) {
     ACL_REQUIRES_OK(aclmdlGetDescImpl(modelDesc, modelId));
     if (idx >= modelDesc->inputDesc.size()) {
-        ACL_LOG_ERROR("[Check][Params]input param is invalid, index[%zu] should be smaller than %zu",
-                      idx, modelDesc->inputDesc.size());
-        const std::string errMsg = acl::AclErrorLogManager::FormatStr("index[%zu] should be smaller than %zu,",
-            idx, modelDesc->inputDesc.size());
-        acl::AclErrorLogManager::ReportInputError(acl::INVALID_PARAM_MSG,
-                                                  std::vector<const char *>({"param", "value", "reason"}),
-                                                  std::vector<const char *>({"index", std::to_string(idx).c_str(), errMsg.c_str()}));
+        ACL_LOG_ERROR("[Check][Params]input param is invalid, index[%zu] should be smaller than %zu", idx,
+                      modelDesc->inputDesc.size());
+        const std::string errMsg = acl::AclErrorLogManager::FormatStr("index[%zu] should be smaller than %zu,", idx,
+                                                                      modelDesc->inputDesc.size());
+        acl::AclErrorLogManager::ReportInputError(
+            acl::INVALID_PARAM_MSG, std::vector<const char *>({"param", "value", "reason"}),
+            std::vector<const char *>({"index", std::to_string(idx).c_str(), errMsg.c_str()}));
         return ACL_ERROR_INVALID_PARAM;
     }
     return ACL_SUCCESS;
 }
 
-static aclError CheckAippDataIndex(const uint32_t modelId, const size_t idx, const aclmdlDesc *const modelDesc)
-{
+static aclError CheckAippDataIndex(const uint32_t modelId, const size_t idx, const aclmdlDesc *const modelDesc) {
     ACL_LOG_INFO("call ge interface executor.GetAippType, modelId[%u]", modelId);
     ge::InputAippType type;
     size_t aippIndex = 0U;
@@ -530,7 +515,8 @@ static aclError CheckAippDataIndex(const uint32_t modelId, const size_t idx, con
         size_t indexInModel = 0U;
         const auto mdlRet = aclmdlGetInputIndexByName(modelDesc, ACL_DYNAMIC_AIPP_NAME, &indexInModel);
         if (mdlRet != ACL_SUCCESS) {
-            ACL_LOG_INNER_ERROR("[Get][InputIndex]the model is not a dynamic aipp model, there is no dynamic aipp "
+            ACL_LOG_INNER_ERROR(
+                "[Get][InputIndex]the model is not a dynamic aipp model, there is no dynamic aipp "
                 "node");
             return mdlRet;
         }
@@ -546,8 +532,7 @@ static aclError CheckAippDataIndex(const uint32_t modelId, const size_t idx, con
     }
 }
 
-static std::string AippInfoDebugString(const aclAippInfo *const aippInfo)
-{
+static std::string AippInfoDebugString(const aclAippInfo *const aippInfo) {
     if (aippInfo == nullptr) {
         ACL_LOG_INNER_ERROR("[Check][aippInfo]param aippInfo must not be null");
         return "";
@@ -617,10 +602,10 @@ static std::string AippInfoDebugString(const aclAippInfo *const aippInfo)
     return ss.str();
 }
 
-static std::string DimsDebugString(const aclmdlIODims &ioDims)
-{
+static std::string DimsDebugString(const aclmdlIODims &ioDims) {
     std::stringstream ss;
-    ss << "[" << " tensorName:" << ioDims.name;
+    ss << "["
+       << " tensorName:" << ioDims.name;
     ss << " dimcount:" << static_cast<int32_t>(ioDims.dimCount);
     ss << " dims:";
     for (size_t i = 0U; i < ioDims.dimCount; i++) {
@@ -630,21 +615,19 @@ static std::string DimsDebugString(const aclmdlIODims &ioDims)
     return ss.str();
 }
 
-static std::string AippDimsDebugString(const aclAippDims *const aippDims, const size_t shapeCount)
-{
+static std::string AippDimsDebugString(const aclAippDims *const aippDims, const size_t shapeCount) {
     std::stringstream ssDims;
     for (size_t i = 0U; i < shapeCount; i++) {
         ssDims << " aclAippDims[" << i << "]: ";
         ssDims << DimsDebugString(aippDims[i].srcDims);
-        ssDims << " srcSize:"<< aippDims[i].srcSize;
+        ssDims << " srcSize:" << aippDims[i].srcSize;
         ssDims << DimsDebugString(aippDims[i].aippOutdims);
-        ssDims << " aippOutSize:"<< aippDims[i].aippOutSize;
+        ssDims << " aippOutSize:" << aippDims[i].aippOutSize;
     }
     return ssDims.str();
 }
 
-static void SetAippInfo(aclAippInfo *const aippInfo, const ge::AippConfigInfo &aippParams)
-{
+static void SetAippInfo(aclAippInfo *const aippInfo, const ge::AippConfigInfo &aippParams) {
     ACL_LOG_DEBUG("start to execute SetAippInfo");
     if (aippInfo == nullptr) {
         ACL_LOG_INNER_ERROR("[Check][AippInfo]param aippInfo must not be null");
@@ -707,35 +690,33 @@ static void SetAippInfo(aclAippInfo *const aippInfo, const ge::AippConfigInfo &a
     aippInfo->varReciChn3 = aippParams.var_reci_chn_3;
     ACL_LOG_DEBUG("end to execute SetAippInfo");
 }
-}
+}  // namespace
 
 namespace acl {
 struct Fp16Type {
-public:
+   public:
     Fp16Type(void) : val_(0x0U) {}
 
-    explicit Fp16Type(const float32_t fVal) : val_(0x0U)
-    {
+    explicit Fp16Type(const float32_t fVal) : val_(0x0U) {
         this->operator=(fVal);
     }
 
     ~Fp16Type() = default;
 
-    Fp16Type &operator=(const float32_t fVal)
-    {
+    Fp16Type &operator=(const float32_t fVal) {
         uint16_t sRet;
         uint16_t mRet;
         int16_t eRet;
         uint32_t eF;
         uint32_t mF;
 
-        const void *const pV = static_cast<const void *>(&fVal); // 1:8:23bit sign:exp:man
+        const void *const pV = static_cast<const void *>(&fVal);  // 1:8:23bit sign:exp:man
         const uint32_t ui32V = *(static_cast<const uint32_t *>(pV));
         uint32_t mLenDelta;
 
-        sRet = static_cast<uint16_t>((ui32V & FP32_SIGN_MASK) >> FP32_SIGN_INDEX); // 4Byte->2Byte
-        eF = (ui32V & FP32_EXP_MASK) >> FP32_MAN_LEN; // 8 bit exponent
-        mF = (ui32V & FP32_MAN_MASK); // 23 bit mantissa dont't need to care about denormal
+        sRet = static_cast<uint16_t>((ui32V & FP32_SIGN_MASK) >> FP32_SIGN_INDEX);  // 4Byte->2Byte
+        eF = (ui32V & FP32_EXP_MASK) >> FP32_MAN_LEN;                               // 8 bit exponent
+        mF = (ui32V & FP32_MAN_MASK);  // 23 bit mantissa dont't need to care about denormal
         mLenDelta = FP32_MAN_LEN - FP16_MAN_LEN;
 
         bool needRound = false;
@@ -780,28 +761,23 @@ public:
             }
         }
         Fp16Normalize(eRet, mRet);
-        val_ =  static_cast<uint16_t>(((sRet) << static_cast<uint16_t>(FP16_SIGN_INDEX)) |
-                ((static_cast<uint16_t>(eRet)) << FP16_MAN_LEN) |
-                ((mRet) & static_cast<uint16_t>(FP16_MAX_MAN)));
+        val_ = static_cast<uint16_t>(((sRet) << static_cast<uint16_t>(FP16_SIGN_INDEX)) |
+                                     ((static_cast<uint16_t>(eRet)) << FP16_MAN_LEN) |
+                                     ((mRet) & static_cast<uint16_t>(FP16_MAX_MAN)));
         return *this;
     }
 
-    uint16_t GetVal() const
-    {
+    uint16_t GetVal() const {
         return val_;
     }
-private:
+
+   private:
     uint16_t val_;
 };
-}
+}  // namespace acl
 
-
-
-aclError aclmdlSetInputAIPPImpl(uint32_t modelId,
-                            aclmdlDataset *dataset,
-                            size_t index,
-                            const aclmdlAIPP *aippParmsSet)
-{
+aclError aclmdlSetInputAIPPImpl(uint32_t modelId, aclmdlDataset *dataset, size_t index,
+                                const aclmdlAIPP *aippParmsSet) {
     ACL_PROFILING_REG(acl::AclProfType::AclmdlSetInputAIPP);
     ACL_LOG_DEBUG("start to execute aclmdlSetInputAIPP, modelId[%u], index[%zu]", modelId, index);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dataset);
@@ -814,7 +790,8 @@ aclError aclmdlSetInputAIPPImpl(uint32_t modelId,
     if (mdlRet != ACL_SUCCESS) {
         ACL_LOG_ERROR("[Check][AippData]Dynamic AIPP data index %zu is invalid, parameters verification failed", index);
         const std::string errMsg = acl::AclErrorLogManager::FormatStr("index %zu is invalid", index);
-        acl::AclErrorLogManager::ReportInputError(acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
+        acl::AclErrorLogManager::ReportInputError(
+            acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
             std::vector<const char *>({"Dynamic AIPP data index", errMsg.c_str()}));
         return mdlRet;
     }
@@ -822,7 +799,8 @@ aclError aclmdlSetInputAIPPImpl(uint32_t modelId,
     mdlRet = GetAndCheckAippParams(modelId, modelDesc, index, aippParmsSet);
     if (mdlRet != ACL_SUCCESS) {
         ACL_LOG_ERROR("[Check][AippParams]Dynamic AIPP parameters is invalid, parameters verification failed");
-        acl::AclErrorLogManager::ReportInputError(acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
+        acl::AclErrorLogManager::ReportInputError(
+            acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
             std::vector<const char *>({"parameters", "parameters verification failed"}));
         return mdlRet;
     }
@@ -840,14 +818,14 @@ aclError aclmdlSetInputAIPPImpl(uint32_t modelId,
     const uint64_t memSize = aclGetDataBufferSizeV2(buff);
     ACL_LOG_DEBUG("aippParmsSet->aippParms: %s .", AippParmsDebugString(aippParmsSet->aippParms).c_str());
     for (size_t i = 0U; i < aippParmsSet->aippBatchPara.size(); ++i) {
-        ACL_LOG_DEBUG("batchIndex[%lu] aippParmsSet->aippBatchPara: %s .",
-            i, AippBatchParaDebugString(aippParmsSet->aippBatchPara[i]).c_str());
+        ACL_LOG_DEBUG("batchIndex[%lu] aippParmsSet->aippBatchPara: %s .", i,
+                      AippBatchParaDebugString(aippParmsSet->aippBatchPara[i]).c_str());
     }
     // send dynamic aipp to GE
     ACL_LOG_INFO("call ge interface executor.SetDynamicAippData, modelId[%u]", modelId);
     ge::GeExecutor executor;
-    const auto ret = executor.SetDynamicAippData(modelId, devPtr, memSize,
-        aippParmsSet->aippBatchPara, aippParmsSet->aippParms);
+    const auto ret =
+        executor.SetDynamicAippData(modelId, devPtr, memSize, aippParmsSet->aippBatchPara, aippParmsSet->aippParms);
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Set][DynamicAippData]SetDynamicImageSize failed, ge result[%u]", ret);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
@@ -855,8 +833,8 @@ aclError aclmdlSetInputAIPPImpl(uint32_t modelId,
     return ACL_SUCCESS;
 }
 
-aclError aclmdlGetAippTypeImpl(uint32_t modelId, size_t index, aclmdlInputAippType *type, size_t *dynamicAttachedDataIndex)
-{
+aclError aclmdlGetAippTypeImpl(uint32_t modelId, size_t index, aclmdlInputAippType *type,
+                               size_t *dynamicAttachedDataIndex) {
     ACL_LOG_INFO("start to execute aclmdlGetAippType, modelId[%u], index[%zu]", modelId, index);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dynamicAttachedDataIndex);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(type);
@@ -875,11 +853,8 @@ aclError aclmdlGetAippTypeImpl(uint32_t modelId, size_t index, aclmdlInputAippTy
     return ACL_SUCCESS;
 }
 
-aclError aclmdlSetAIPPByInputIndexImpl(uint32_t modelId,
-                                   aclmdlDataset *dataset,
-                                   size_t index,
-                                   const aclmdlAIPP *aippParmsSet)
-{
+aclError aclmdlSetAIPPByInputIndexImpl(uint32_t modelId, aclmdlDataset *dataset, size_t index,
+                                       const aclmdlAIPP *aippParmsSet) {
     ACL_PROFILING_REG(acl::AclProfType::AclmdlSetAIPPByInputIndex);
     ACL_LOG_INFO("start to execute aclmdlSetAIPPByInputIndex, modelId[%u], index[%zu]", modelId, index);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
@@ -887,7 +862,7 @@ aclError aclmdlSetAIPPByInputIndexImpl(uint32_t modelId,
         ACL_LOG_ERROR("[Check][Dataset]input param is invalid, dataset[%p], index[%zu]", dataset, index);
         const std::string errMsg = acl::AclErrorLogManager::FormatStr("dataset[%p], index[%zu]", dataset, index);
         acl::AclErrorLogManager::ReportInputError(acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
-            std::vector<const char *>({"params", errMsg.c_str()}));
+                                                  std::vector<const char *>({"params", errMsg.c_str()}));
         return ACL_ERROR_INVALID_PARAM;
     }
     aclmdlInputAippType type = ACL_DATA_WITHOUT_AIPP;
@@ -904,8 +879,7 @@ aclError aclmdlSetAIPPByInputIndexImpl(uint32_t modelId,
     return aclmdlSetInputAIPPImpl(modelId, dataset, dynamicAttachedDataIndex, aippParmsSet);
 }
 
-aclError aclmdlGetFirstAippInfoImpl(uint32_t modelId, size_t index, aclAippInfo *aippInfo)
-{
+aclError aclmdlGetFirstAippInfoImpl(uint32_t modelId, size_t index, aclAippInfo *aippInfo) {
     ACL_LOG_DEBUG("start to execute aclmdlGetFirstAippInfo, modelId[%u], index[%zu]", modelId, index);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippInfo);
     aclmdlDesc modelDesc;
@@ -916,13 +890,13 @@ aclError aclmdlGetFirstAippInfoImpl(uint32_t modelId, size_t index, aclAippInfo 
 
     ge::Status ret = GetDynamicAippInfo(modelId, index, aippParams);
     if (ret == ACL_ERROR_GE_AIPP_NOT_EXIST) {
-        ACL_LOG_INFO("the tensor index[%lu] is not configured with aipp, modelId[%u], index[%zu], ge result[%u]",
-                     index, modelId, index, ret);
+        ACL_LOG_INFO("the tensor index[%lu] is not configured with aipp, modelId[%u], index[%zu], ge result[%u]", index,
+                     modelId, index, ret);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
     }
     if (ret != ge::SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Get][AIPPInfo]GetAIPPInfo failed, modelId[%u], index[%zu], ge result[%u]",
-            modelId, index, ret);
+        ACL_LOG_CALL_ERROR("[Get][AIPPInfo]GetAIPPInfo failed, modelId[%u], index[%zu], ge result[%u]", modelId, index,
+                           ret);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
     }
     SetAippInfo(aippInfo, aippParams);
@@ -950,7 +924,7 @@ aclError aclmdlGetFirstAippInfoImpl(uint32_t modelId, size_t index, aclAippInfo 
     ret = GetOrigInputInfo(modelId, static_cast<uint32_t>(index), inputInfo);
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Get][OrigInputInfo]GetOrigInputInfo failed, modelId[%u], index[%zu], ge result[%u]",
-            modelId, index, ret);
+                           modelId, index, ret);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
     }
     aippInfo->srcFormat = static_cast<aclFormat>(inputInfo.format);
@@ -963,16 +937,18 @@ aclError aclmdlGetFirstAippInfoImpl(uint32_t modelId, size_t index, aclAippInfo 
     ACL_LOG_DEBUG("call ge interface executor.GetAllAippInputOutputDims");
     ret = GetAllAippInputOutputDims(modelId, static_cast<uint32_t>(index), inputDims, outputDims);
     if (ret != ge::SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Get][AllAippInputOutputDims]GetAllAippInputOutputDims failed, modelId[%u], index[%zu], "
-            "ge result[%u]", modelId, index, ret);
+        ACL_LOG_CALL_ERROR(
+            "[Get][AllAippInputOutputDims]GetAllAippInputOutputDims failed, modelId[%u], index[%zu], "
+            "ge result[%u]",
+            modelId, index, ret);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
     }
 
     ACL_LOG_DEBUG("GetAllAippInputOutputDims success");
-    if ((shapeCount > static_cast<size_t>(ACL_MAX_SHAPE_COUNT)) ||
-        (shapeCount != inputDims.size()) ||
+    if ((shapeCount > static_cast<size_t>(ACL_MAX_SHAPE_COUNT)) || (shapeCount != inputDims.size()) ||
         (shapeCount != outputDims.size())) {
-        ACL_LOG_INNER_ERROR("[Check][Params]shapeCount[%zu] should be smaller than ACL_MAX_SHAPE_COUNT(128) and it "
+        ACL_LOG_INNER_ERROR(
+            "[Check][Params]shapeCount[%zu] should be smaller than ACL_MAX_SHAPE_COUNT(128) and it "
             "should be equal to size of inputDims[%zu], size of outputDims[%zu]",
             shapeCount, inputDims.size(), outputDims.size());
         return ACL_ERROR_GE_FAILURE;
@@ -980,20 +956,20 @@ aclError aclmdlGetFirstAippInfoImpl(uint32_t modelId, size_t index, aclAippInfo 
     for (size_t i = 0U; i < shapeCount; i++) {
         aclError ioRet = SetIODims(inputDims[i], aippInfo->outDims[i].srcDims);
         if (ioRet != ACL_SUCCESS) {
-            ACL_LOG_INNER_ERROR("[Set][IODims]srcDims SetIODims failed, modelId[%u], index[%zu], result[%d]",
-                modelId, index, ioRet);
+            ACL_LOG_INNER_ERROR("[Set][IODims]srcDims SetIODims failed, modelId[%u], index[%zu], result[%d]", modelId,
+                                index, ioRet);
             return ioRet;
         }
         aippInfo->outDims[i].srcSize = inputDims[i].size;
         ioRet = SetIODims(outputDims[i], aippInfo->outDims[i].aippOutdims);
         if (ioRet != ACL_SUCCESS) {
             ACL_LOG_INNER_ERROR("[Set][IODims]aippOutdims SetIODims failed, modelId[%u], index[%zu], result[%d]",
-                modelId, index, ioRet);
+                                modelId, index, ioRet);
             return ioRet;
         }
         aippInfo->outDims[i].aippOutSize = outputDims[i].size;
     }
     ACL_LOG_DEBUG("successfully execute aclmdlGetFirstAippInfo, aclAippDims: %s",
-        AippDimsDebugString(aippInfo->outDims, aippInfo->shapeCount).c_str());
+                  AippDimsDebugString(aippInfo->outDims, aippInfo->shapeCount).c_str());
     return ACL_SUCCESS;
 }

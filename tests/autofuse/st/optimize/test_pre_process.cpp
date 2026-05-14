@@ -24,8 +24,8 @@
 
 using namespace ge;
 using namespace ge::ascir_op;
-using ge::testing::Sym;
 using ge::testing::AscGraphBuilder;
+using ge::testing::Sym;
 using namespace optimize::pre_process;
 
 namespace {
@@ -77,17 +77,17 @@ class TestPreProcessST : public ::testing::Test {
 
 TEST_F(TestPreProcessST, ScalarDirectToCompute_InsertsBroadcast) {
   auto graph = AscGraphBuilder("st_scalar_to_add")
-    .Loops({Sym("s0"), Sym("s1")})
-    .Data("data0", 0)
-    .Data("data1", 1)
-    .Load("load0", "data0")
-    .Load("load1", "data1")
-    .Scalar("scalar0", "1.0")
-    .Add("add0", "load0", "scalar0")
-    .Mul("mul0", "add0", "load1")
-    .Store("store0", "mul0")
-    .Output("output0", "store0")
-    .Build();
+                   .Loops({Sym("s0"), Sym("s1")})
+                   .Data("data0", 0)
+                   .Data("data1", 1)
+                   .Load("load0", "data0")
+                   .Load("load1", "data1")
+                   .Scalar("scalar0", "1.0")
+                   .Add("add0", "load0", "scalar0")
+                   .Mul("mul0", "add0", "load1")
+                   .Store("store0", "mul0")
+                   .Output("output0", "store0")
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
@@ -102,13 +102,13 @@ TEST_F(TestPreProcessST, ScalarDirectToCompute_InsertsBroadcast) {
 
 TEST_F(TestPreProcessST, PureScalarGraph_OnlyBroadcastInserted) {
   auto graph = AscGraphBuilder("st_pure_scalar")
-    .Loops({Sym("s0")})
-    .Scalar("s0", "1.0")
-    .Scalar("s1", "2.0")
-    .Add("add0", "s0", "s1")
-    .Store("store0", "add0")
-    .Output("output0", "store0")
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Scalar("s0", "1.0")
+                   .Scalar("s1", "2.0")
+                   .Add("add0", "s0", "s1")
+                   .Store("store0", "add0")
+                   .Output("output0", "store0")
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
@@ -124,19 +124,19 @@ TEST_F(TestPreProcessST, PureScalarGraph_OnlyBroadcastInserted) {
 
 TEST_F(TestPreProcessST, ScalarMultipleDownstreams_OneSharedBroadcast) {
   auto graph = AscGraphBuilder("st_scalar_multi_downstream")
-    .Loops({Sym("s0")})
-    .Data("data0", 0)
-    .Data("data1", 1)
-    .Load("load0", "data0")
-    .Load("load1", "data1")
-    .Scalar("scalar0", "1.0")
-    .Add("add0", "load0", "scalar0")
-    .Mul("mul0", "load1", "scalar0")
-    .Store("store0", "add0")
-    .Store("store1", "mul0")
-    .Output("output0", "store0")
-    .Output("output1", "store1", 1)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0)
+                   .Data("data1", 1)
+                   .Load("load0", "data0")
+                   .Load("load1", "data1")
+                   .Scalar("scalar0", "1.0")
+                   .Add("add0", "load0", "scalar0")
+                   .Mul("mul0", "load1", "scalar0")
+                   .Store("store0", "add0")
+                   .Store("store1", "mul0")
+                   .Output("output0", "store0")
+                   .Output("output1", "store1", 1)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
@@ -159,18 +159,18 @@ TEST_F(TestPreProcessST, ScalarMultipleDownstreams_OneSharedBroadcast) {
 
 TEST_F(TestPreProcessST, MultipleScalars_EachGetsOwnBroadcast) {
   auto graph = AscGraphBuilder("st_multi_scalars")
-    .Loops({Sym("s0")})
-    .Data("data0", 0)
-    .Load("load0", "data0")
-    .Scalar("scalar0", "1.0")
-    .Scalar("scalar1", "2.0")
-    .Add("add0", "load0", "scalar0")
-    .Mul("mul0", "load0", "scalar1")
-    .Store("store0", "add0")
-    .Store("store1", "mul0")
-    .Output("output0", "store0")
-    .Output("output1", "store1", 1)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0)
+                   .Load("load0", "data0")
+                   .Scalar("scalar0", "1.0")
+                   .Scalar("scalar1", "2.0")
+                   .Add("add0", "load0", "scalar0")
+                   .Mul("mul0", "load0", "scalar1")
+                   .Store("store0", "add0")
+                   .Store("store1", "mul0")
+                   .Output("output0", "store0")
+                   .Output("output1", "store1", 1)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
@@ -186,15 +186,15 @@ TEST_F(TestPreProcessST, MultipleScalars_EachGetsOwnBroadcast) {
 
 TEST_F(TestPreProcessST, ScalarAlreadyHasBroadcast_NoInsert) {
   auto graph = AscGraphBuilder("st_scalar_with_brc")
-    .Loops({Sym("s0"), Sym("s1")})
-    .Data("data0", 0)
-    .Load("load0", "data0")
-    .Scalar("scalar0", "1.0")
-    .Broadcast("brc0", "scalar0", {Sym("s0"), Sym("s1")})
-    .Add("add0", "load0", "brc0")
-    .Store("store0", "add0")
-    .Output("output0", "store0")
-    .Build();
+                   .Loops({Sym("s0"), Sym("s1")})
+                   .Data("data0", 0)
+                   .Load("load0", "data0")
+                   .Scalar("scalar0", "1.0")
+                   .Broadcast("brc0", "scalar0", {Sym("s0"), Sym("s1")})
+                   .Add("add0", "load0", "brc0")
+                   .Store("store0", "add0")
+                   .Output("output0", "store0")
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
@@ -209,21 +209,21 @@ TEST_F(TestPreProcessST, ScalarAlreadyHasBroadcast_NoInsert) {
 
 TEST_F(TestPreProcessST, MixedScalarOnlyInsertsForDirectOnes) {
   auto graph = AscGraphBuilder("st_mixed_scalar")
-    .Loops({Sym("s0"), Sym("s1")})
-    .Data("data0", 0)
-    .Data("data1", 1)
-    .Load("load0", "data0")
-    .Load("load1", "data1")
-    .Scalar("scalar0", "1.0")
-    .Add("add0", "load0", "scalar0")
-    .Scalar("scalar1", "2.0")
-    .Broadcast("brc0", "scalar1", {Sym("s0"), Sym("s1")})
-    .Mul("mul0", "load1", "brc0")
-    .Store("store0", "add0")
-    .Store("store1", "mul0")
-    .Output("output0", "store0")
-    .Output("output1", "store1", 1)
-    .Build();
+                   .Loops({Sym("s0"), Sym("s1")})
+                   .Data("data0", 0)
+                   .Data("data1", 1)
+                   .Load("load0", "data0")
+                   .Load("load1", "data1")
+                   .Scalar("scalar0", "1.0")
+                   .Add("add0", "load0", "scalar0")
+                   .Scalar("scalar1", "2.0")
+                   .Broadcast("brc0", "scalar1", {Sym("s0"), Sym("s1")})
+                   .Mul("mul0", "load1", "brc0")
+                   .Store("store0", "add0")
+                   .Store("store1", "mul0")
+                   .Output("output0", "store0")
+                   .Output("output1", "store1", 1)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
@@ -239,16 +239,16 @@ TEST_F(TestPreProcessST, MixedScalarOnlyInsertsForDirectOnes) {
 
 TEST_F(TestPreProcessST, NoScalarInGraph_NoChange) {
   auto graph = AscGraphBuilder("st_no_scalar")
-    .Loops({Sym("s0"), Sym("s1")})
-    .Data("data0", 0)
-    .Data("data1", 1)
-    .Load("load0", "data0")
-    .Load("load1", "data1")
-    .Add("add0", "load0", "load1")
-    .Mul("mul0", "add0", "add0")
-    .Store("store0", "mul0")
-    .Output("output0", "store0")
-    .Build();
+                   .Loops({Sym("s0"), Sym("s1")})
+                   .Data("data0", 0)
+                   .Data("data1", 1)
+                   .Load("load0", "data0")
+                   .Load("load1", "data1")
+                   .Add("add0", "load0", "load1")
+                   .Mul("mul0", "add0", "add0")
+                   .Store("store0", "mul0")
+                   .Output("output0", "store0")
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto node_count_before = AscGraphUtils::GetComputeGraph(graph)->GetAllNodes().size();
@@ -265,11 +265,11 @@ TEST_F(TestPreProcessST, NoScalarInGraph_NoChange) {
 
 TEST_F(TestPreProcessST, ScalarDirectToStore_InsertsBroadcast) {
   auto graph = AscGraphBuilder("st_scalar_to_store")
-    .Loops({Sym("s0")})
-    .Scalar("scalar0", "2.0")
-    .Store("store0", "scalar0")
-    .Output("output0", "store0")
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Scalar("scalar0", "2.0")
+                   .Store("store0", "scalar0")
+                   .Output("output0", "store0")
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
@@ -284,14 +284,14 @@ TEST_F(TestPreProcessST, ScalarDirectToStore_InsertsBroadcast) {
 
 TEST_F(TestPreProcessST, Fp16Scalar_UpcastThenInsertBroadcast) {
   auto graph = AscGraphBuilder("st_fp16_scalar")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT16)
-    .Load("load0", "data0")
-    .Scalar("scalar0", "1.0", ge::DT_FLOAT16)
-    .Add("add0", "load0", "scalar0")
-    .Store("store0", "add0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT16)
+                   .Load("load0", "data0")
+                   .Scalar("scalar0", "1.0", ge::DT_FLOAT16)
+                   .Add("add0", "load0", "scalar0")
+                   .Store("store0", "add0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
@@ -316,18 +316,18 @@ TEST_F(TestPreProcessST, Fp16Scalar_UpcastThenInsertBroadcast) {
 
 TEST_F(TestPreProcessST, MultiDtypeScalars_EachBroadcastMatchesDtype) {
   auto graph = AscGraphBuilder("st_multi_dtype_scalars")
-    .Loops({Sym("s0")})
-    .Data("data0", 0)
-    .Load("load0", "data0")
-    .Scalar("fp16_s", "1.0", ge::DT_FLOAT16)
-    .Scalar("bf16_s", "2.0", ge::DT_BF16)
-    .Scalar("fp32_s", "3.0")
-    .Mul("mul0", "load0", "fp16_s")
-    .Add("add0", "mul0", "bf16_s")
-    .Sub("sub0", "add0", "fp32_s")
-    .Store("store0", "sub0")
-    .Output("output0", "store0")
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0)
+                   .Load("load0", "data0")
+                   .Scalar("fp16_s", "1.0", ge::DT_FLOAT16)
+                   .Scalar("bf16_s", "2.0", ge::DT_BF16)
+                   .Scalar("fp32_s", "3.0")
+                   .Mul("mul0", "load0", "fp16_s")
+                   .Add("add0", "mul0", "bf16_s")
+                   .Sub("sub0", "add0", "fp32_s")
+                   .Store("store0", "sub0")
+                   .Output("output0", "store0")
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
@@ -350,15 +350,15 @@ TEST_F(TestPreProcessST, MultiDtypeScalars_EachBroadcastMatchesDtype) {
 
 TEST_F(TestPreProcessST, ScalarDirectToOutput_NoInsert) {
   auto graph = AscGraphBuilder("st_scalar_to_output")
-    .Loops({Sym("s0")})
-    .Data("data0", 0)
-    .Load("load0", "data0")
-    .Scalar("scalar0", "1.0")
-    .Add("add0", "load0", "scalar0")
-    .Store("store0", "add0")
-    .Output("output0", "store0")
-    .Output("output1", "scalar0", 1)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0)
+                   .Load("load0", "data0")
+                   .Scalar("scalar0", "1.0")
+                   .Add("add0", "load0", "scalar0")
+                   .Store("store0", "add0")
+                   .Output("output0", "store0")
+                   .Output("output1", "scalar0", 1)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
@@ -374,19 +374,19 @@ TEST_F(TestPreProcessST, ScalarDirectToOutput_NoInsert) {
 
 TEST_F(TestPreProcessST, ThreeAxisMultiScalarFp16_EndToEnd) {
   auto graph = AscGraphBuilder("st_3axis_multi_scalar_fp16")
-    .Loops({Sym("s0"), Sym("s1"), Sym("s2")})
-    .Data("data0", 0, ge::DT_FLOAT16)
-    .Data("data1", 1, ge::DT_FLOAT16)
-    .Load("load0", "data0")
-    .Load("load1", "data1")
-    .Scalar("scale", "2.0", ge::DT_FLOAT16)
-    .Scalar("bias", "1.0", ge::DT_FLOAT16)
-    .Mul("mul0", "load0", "scale")
-    .Add("add0", "mul0", "bias")
-    .Add("add1", "add0", "load1")
-    .Store("store0", "add1")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0"), Sym("s1"), Sym("s2")})
+                   .Data("data0", 0, ge::DT_FLOAT16)
+                   .Data("data1", 1, ge::DT_FLOAT16)
+                   .Load("load0", "data0")
+                   .Load("load1", "data1")
+                   .Scalar("scale", "2.0", ge::DT_FLOAT16)
+                   .Scalar("bias", "1.0", ge::DT_FLOAT16)
+                   .Mul("mul0", "load0", "scale")
+                   .Add("add0", "mul0", "bias")
+                   .Add("add1", "add0", "load1")
+                   .Store("store0", "add1")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 

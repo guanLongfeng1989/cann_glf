@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -47,8 +47,7 @@ void CollectInAndOutNodes(const ge::NodePtr &node, std::set<ge::Node *> &visited
 }
 }  // namespace
 
-Status ConcatFusionCaseGenerator::Generate(ascir::HintGraph &graph,
-                                           std::vector<ascir::ImplGraph> &graphs,
+Status ConcatFusionCaseGenerator::Generate(ascir::HintGraph &graph, std::vector<ascir::ImplGraph> &graphs,
                                            std::vector<std::string> &score_functions) {
   auto concat_nodes = FindConcatNodes(graph);
   if (concat_nodes.empty()) {
@@ -58,8 +57,8 @@ Status ConcatFusionCaseGenerator::Generate(ascir::HintGraph &graph,
   bool is_first_dim = false;
   GE_CHK_STATUS_RET(ScheduleUtils::ResolveDiffDim(concat_node, concat_dim_, is_first_dim), "ResolveConcatDim failed");
   GE_ASSERT_SUCCESS(AddExtraShapeEnv(concat_node, concat_dim_));
-  GE_ASSERT_SUCCESS(SplitDataForDifferentConcatDim(graph),
-                    "Failed to split data for graph:[%s].", graph.GetName().c_str());
+  GE_ASSERT_SUCCESS(SplitDataForDifferentConcatDim(graph), "Failed to split data for graph:[%s].",
+                    graph.GetName().c_str());
   const auto backend_spec = BackendSpec::GetInstance();
   GE_ASSERT_NOTNULL(backend_spec);
   support_small_tail_ = backend_spec->concat_alg == kConcatAlgTranspose;
@@ -67,7 +66,7 @@ Status ConcatFusionCaseGenerator::Generate(ascir::HintGraph &graph,
   if (is_first_dim) {
     const bool is_one_axis = (concat_node->outputs[0].attr.repeats.size() == 1UL);
     const bool is_single_input = concat_node->inputs.Size() == 1U;
-    if ((!is_single_input) &&(!convert_to_store_) && (!support_small_tail_) && (is_one_axis || (concat_dim_ > 0))) {
+    if ((!is_single_input) && (!convert_to_store_) && (!support_small_tail_) && (is_one_axis || (concat_dim_ > 0))) {
       // 单维concat, 在前面补轴，复用非首轴处理逻辑
       // 先限制单维，后续处理多维但小包场景
       if (is_one_axis) {
@@ -119,7 +118,8 @@ ConcatFusionCaseGenerator &ConcatFusionCaseGenerator::SetConvertToStoreMode() {
   return *this;
 }
 
-Status ConcatFusionCaseGenerator::AddTemplateForSplitConcat(const ascir::HintGraph &graph, std::vector<ascir::ImplGraph> &graphs) {
+Status ConcatFusionCaseGenerator::AddTemplateForSplitConcat(const ascir::HintGraph &graph,
+                                                            std::vector<ascir::ImplGraph> &graphs) {
   ascir::ImplGraph optimized_graph((graph.GetName() + "_group_concat").c_str());
   GE_ASSERT_TRUE(optimized_graph.CopyFrom(graph));
   auto concat_node = FindConcatNodes(optimized_graph).front();
@@ -143,10 +143,9 @@ Status ConcatFusionCaseGenerator::AddTemplateForSplitConcat(const ascir::HintGra
 bool ConcatFusionCaseGenerator::NeedDynSmallTailTemplate(const ge::AscNodePtr &concat_node) const {
   const auto dtype_size = GetSizeByDataType(concat_node->outputs[0].attr.dtype);
   GE_WARN_ASSERT(dtype_size > 0);
-  return support_small_tail_ &&
-      ((dtype_size == sizeof(uint16_t)) || (dtype_size == sizeof(uint32_t))) &&
-      (concat_node->inputs.Size() <= kMaxInputNum) &&
-      (!concat_node->outputs[0].attr.strides[concat_dim_ - 1].IsConstExpr());
+  return support_small_tail_ && ((dtype_size == sizeof(uint16_t)) || (dtype_size == sizeof(uint32_t))) &&
+         (concat_node->inputs.Size() <= kMaxInputNum) &&
+         (!concat_node->outputs[0].attr.strides[concat_dim_ - 1].IsConstExpr());
 }
 
 Status ConcatFusionCaseGenerator::AddTemplateForSmallTail(const ascir::HintGraph &graph,
@@ -160,8 +159,7 @@ Status ConcatFusionCaseGenerator::AddTemplateForSmallTail(const ascir::HintGraph
   return ge::SUCCESS;
 }
 
-Status ConcatFusionCaseGenerator::GenerateScoreFunctions(const std::vector<ascir::ImplGraph> &graphs,
-                                                         size_t concat_dim,
+Status ConcatFusionCaseGenerator::GenerateScoreFunctions(const std::vector<ascir::ImplGraph> &graphs, size_t concat_dim,
                                                          std::vector<std::string> &score_functions) const {
   GE_CHK_BOOL_RET_STATUS_NOLOG((graphs.size() > 1U), ge::SUCCESS);
   if (support_small_tail_) {
@@ -182,7 +180,8 @@ Status ConcatFusionCaseGenerator::GenerateScoreFunctions(const std::vector<ascir
     if (!split_concat_) {
       const auto concat_node = FindConcatNodes(graphs.front()).front();
       constexpr uint32_t kMaxNumInputs = 16;
-      if ((!has_recompute_) && (concat_node->inputs.Size() <= kMaxNumInputs) && IsSmallBlock(concat_node, concat_dim_)) {
+      if ((!has_recompute_) && (concat_node->inputs.Size() <= kMaxNumInputs) &&
+          IsSmallBlock(concat_node, concat_dim_)) {
         score_functions.resize(graphs.size());
         ConcatScoreFunctionGenerator::GenerateScoreOne(score_functions.front());
       }
@@ -301,7 +300,7 @@ Status ConcatFusionCaseGenerator::PropagateAxisChanges(ge::Node *start_node,
     GE_ASSERT_NOTNULL(curr_node);
     if (curr_node->attr.api.type != ge::ApiType::kAPITypeBuffer) {
       curr_node->attr.sched.axis = new_axis_ids;
-      for (const auto &out_tensor: curr_node->outputs()) {
+      for (const auto &out_tensor : curr_node->outputs()) {
         out_tensor->attr.axis = new_axis_ids;
       }
     }
@@ -339,8 +338,7 @@ Status ConcatFusionCaseGenerator::ReplaceWithStore(const ge::AscNodePtr &concat_
   auto src_node = dynamic_cast<ge::AscNode *>(src_out_anchor->GetOwnerNodeBarePtr());
   GE_ASSERT_NOTNULL(src_node);
   std::unordered_map<std::string, ge::NodePtr> name_to_new_node;
-  GE_ASSERT_SUCCESS(
-      CloneNonConcatNodes(replace_axis, in_index, dst_in_anchors, new_axis_ids, name_to_new_node));
+  GE_ASSERT_SUCCESS(CloneNonConcatNodes(replace_axis, in_index, dst_in_anchors, new_axis_ids, name_to_new_node));
   for (const auto &peer_in_anchor : dst_in_anchors) {
     GE_ASSERT_GRAPH_SUCCESS(ge::GraphUtils::AddEdge(src_out_anchor, peer_in_anchor));
     GE_ASSERT_SUCCESS(ReconnectIfShareSameAncestor(name_to_new_node, peer_in_anchor));
@@ -381,8 +379,7 @@ Status ConcatFusionCaseGenerator::ReplaceWithConcat(ascir::ImplGraph &owner_grap
   std::vector<ge::InDataAnchorPtr> dst_in_anchors;
   GE_ASSERT_SUCCESS(ReplaceAxis(new_concat_node, concat_dim_, new_concat_axis, new_axis_ids));
   std::unordered_map<std::string, ge::NodePtr> name_to_new_node;
-  GE_ASSERT_SUCCESS(
-      CloneNonConcatNodes(new_concat_axis, start, dst_in_anchors, new_axis_ids, name_to_new_node));
+  GE_ASSERT_SUCCESS(CloneNonConcatNodes(new_concat_axis, start, dst_in_anchors, new_axis_ids, name_to_new_node));
   for (const auto &in_anchor : new_concat_node->GetAllInDataAnchors()) {
     GE_ASSERT_SUCCESS(ReconnectIfShareSameAncestor(name_to_new_node, in_anchor));
   }
@@ -393,10 +390,8 @@ Status ConcatFusionCaseGenerator::ReplaceWithConcat(ascir::ImplGraph &owner_grap
 }
 
 ge::Status ConcatFusionCaseGenerator::SetConcatOpAttr(ge::ascir_op::Concat &concat_op,
-                                                      const ge::AscNodePtr &concat_node,
-                                                      size_t concat_dim,
-                                                      size_t start,
-                                                      size_t end) {
+                                                      const ge::AscNodePtr &concat_node, size_t concat_dim,
+                                                      size_t start, size_t end) {
   GE_ASSERT_TRUE(end <= concat_node->inputs.Size());
   auto repeats = concat_node->inputs[start].attr.repeats;
   for (size_t i = start + 1U; i < end; ++i) {
@@ -425,12 +420,10 @@ Status ConcatFusionCaseGenerator::RemoveUnusedNodes(const ge::AscNodePtr &concat
   GE_CHK_STATUS_RET(owner_compute_graph->RemoveNode(concat_node), "Failed to remote node: %s",
                     concat_node->GetNamePtr());
   for (const auto &node : nodes) {
-    GE_CHK_STATUS_RET(owner_compute_graph->RemoveNode(node), "Failed to remote node: %s",
-                      node->GetNamePtr());
+    GE_CHK_STATUS_RET(owner_compute_graph->RemoveNode(node), "Failed to remote node: %s", node->GetNamePtr());
   }
   return ge::SUCCESS;
 }
-
 
 Status ConcatFusionCaseGenerator::SplitDataForDifferentConcatDim(ascir::ImplGraph &owner_graph) {
   for (const auto &node : owner_graph.GetAllNodes()) {
@@ -508,14 +501,14 @@ Status ConcatFusionCaseGenerator::CollectReachableLoadNodes(const ge::NodePtr &c
   return ge::SUCCESS;
 }
 
-Status ConcatFusionCaseGenerator::CloneNonConcatNodes(const ge::Axis &new_axis,
-                                                      size_t index,
+Status ConcatFusionCaseGenerator::CloneNonConcatNodes(const ge::Axis &new_axis, size_t index,
                                                       std::vector<ge::InDataAnchorPtr> &in_anchors,
                                                       const std::vector<ascir::AxisId> &new_axis_ids,
                                                       std::unordered_map<std::string, ge::NodePtr> &name_to_new_node) {
   GE_ASSERT_TRUE(!post_concat_nodes_.empty());
   ascir::ImplGraph owner_graph("owner_graph");
-  GE_ASSERT_SUCCESS(ge::AscGraphUtils::FromComputeGraph(post_concat_nodes_.front()->GetOwnerComputeGraph(), owner_graph));
+  GE_ASSERT_SUCCESS(
+      ge::AscGraphUtils::FromComputeGraph(post_concat_nodes_.front()->GetOwnerComputeGraph(), owner_graph));
   std::string suffix;
   if (index != 0UL) {
     suffix = "_split_" + std::to_string(index);
@@ -530,8 +523,7 @@ Status ConcatFusionCaseGenerator::CloneNonConcatNodes(const ge::Axis &new_axis,
     all_new_nodes[dst_new_node->GetName()] = dst_new_node;
     name_to_new_node[asc_node->GetName()] = dst_new_node;
     GE_ASSERT_TRUE(ge::AscGraph::CopyAscNodeTensorAttr(asc_node, dst_new_node),
-                   "DoCopyAscNodeTensorAttr failed, node = %s[%s]",
-                   asc_node->GetNamePtr(), asc_node->GetTypePtr());
+                   "DoCopyAscNodeTensorAttr failed, node = %s[%s]", asc_node->GetNamePtr(), asc_node->GetTypePtr());
     if (dst_new_node->GetType() == ge::ascir_op::Store::Type) {
       const auto offset = concat_dim_offsets_[index] * dst_new_node->outputs[0].attr.strides[concat_dim_];
       const auto ir_attr = dst_new_node->attr.ir_attr->DownCastTo<ge::ascir_op::Store::AscStoreIrAttrDef>();
@@ -578,8 +570,7 @@ ge::Status ConcatFusionCaseGenerator::ReplaceAxis(const ge::AscNodePtr &node, si
   return ge::SUCCESS;
 }
 
-ge::Status ConcatFusionCaseGenerator::UpdateRepeatAndStrides(const ge::AscNodePtr &node,
-                                                             size_t axis_index,
+ge::Status ConcatFusionCaseGenerator::UpdateRepeatAndStrides(const ge::AscNodePtr &node, size_t axis_index,
                                                              const ge::Expression &axis_size,
                                                              ge::AscTensorAttr &tensor_attr) {
   auto &repeats = tensor_attr.repeats;
@@ -780,4 +771,4 @@ Status ConcatFusionCaseGenerator::PrepareForModifyingGraph(const ge::AscNodePtr 
   }
   return ge::SUCCESS;
 }
-} // namespace optimize
+}  // namespace optimize

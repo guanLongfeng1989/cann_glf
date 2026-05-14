@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -28,7 +28,7 @@ using Groups2Nodes = std::unordered_map<std::string, AttachedReuseKeys2Nodes>;
 struct AttachedResourceInfo {
   std::string attached_policy;      // 从属策略, 当前仅支持group
   std::string attached_group_name;  // 当从属策略为group时， 标识属于哪个group;
-  std::string attached_reuse_key;   // group内按照key值进行复用分配资源， key一样的分配一样的stream、notify等
+  std::string attached_reuse_key;  // group内按照key值进行复用分配资源， key一样的分配一样的stream、notify等
   uint32_t attached_resource_type;  // 用于给到rts接口申请时，区分不同类型的资源, 可选字段
   uint32_t attached_resource_num = 1U;
   bool NeedAssignAttachedResource() const {
@@ -53,17 +53,17 @@ using SetAttachedResourceFunc =
     std::function<Status(const OpDescPtr &op_desc, const uint32_t resource_num, int64_t &resource_id)>;
 
 struct AttachedResourceInfoV2 {
-  std::string name;       // 用于指定用途,对于stream是必选字段，拼接到reuse_key中，拼接后的reuse_key相同则资源复用；
-                          // 对于event/notify是可选字段，拼接到reuse_key中，如果用户未填写，框架需要生成唯一name;
-                          // 后续算子按此整改，attached_policy与attached_group_name需要废弃
-  std::string reuse_key;  // 可选，与name拼接后组成复用关系最终的key
-                          // 即：不填时则按照默认name复用
-  std::vector<int64_t> depend_value_input_indices; // 可选，用于表达值依赖，默认为空
-  bool required = false; // 可选，true表示必须申请，false表示可以申请不到，默认为false
-  bool force_reuse = false; // 可选，当设置为true时，GE在拼接新的reuse_key时不拼上主流stream id，默认为false
+  std::string name;  // 用于指定用途,对于stream是必选字段，拼接到reuse_key中，拼接后的reuse_key相同则资源复用；
+                     // 对于event/notify是可选字段，拼接到reuse_key中，如果用户未填写，框架需要生成唯一name;
+                     // 后续算子按此整改，attached_policy与attached_group_name需要废弃
+  std::string reuse_key;                            // 可选，与name拼接后组成复用关系最终的key
+                                                    // 即：不填时则按照默认name复用
+  std::vector<int64_t> depend_value_input_indices;  // 可选，用于表达值依赖，默认为空
+  bool required = false;  // 可选，true表示必须申请，false表示可以申请不到，默认为false
+  bool force_reuse = false;  // 可选，当设置为true时，GE在拼接新的reuse_key时不拼上主流stream id，默认为false
 
-  int64_t resource_id; // GE分配完成后的stream/event/notify id
-  bool is_valid = false; // GE分配后，成功返回true，失败返回false
+  int64_t resource_id;    // GE分配完成后的stream/event/notify id
+  bool is_valid = false;  // GE分配后，成功返回true，失败返回false
 
   std::string ToString(const std::string &tag) const {
     std::stringstream ss;
@@ -84,7 +84,7 @@ struct AttachedResourceInfoV2 {
 };
 
 std::string CalcuSyncResourceReuseKey(const std::string &usage_name, const std::string &reuse_key,
-                                       const ge::OpDescPtr &op_desc);
+                                      const ge::OpDescPtr &op_desc);
 
 // 后续全部整改成V2方式
 using GetAttachedResourceInfoFuncV2 =

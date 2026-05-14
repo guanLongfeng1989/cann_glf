@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -43,7 +43,7 @@ struct AscNodeInfo {
   size_t output_num;
   std::vector<int64_t> axis_ids;
 };
-template<class T>
+template <class T>
 class OpDtypeInfer {
  public:
   OpDtypeInfer &Input(ge::DataType input_type) {
@@ -79,11 +79,12 @@ class OpDtypeInfer {
       ASSERT_NE(ascir::CommonInferDtype(T::Type, input_dtypes_, expected_dtypes_, npu_arch), GRAPH_SUCCESS);
     }
   }
+
  private:
   std::vector<ge::DataType> input_dtypes_;
   std::vector<ge::DataType> expected_dtypes_;
 };
-}
+}  // namespace
 TEST_F(UtestAscendCIR, TilingKey_OK) {
   AscGraph graph("test_graph");
   graph.SetTilingKey(10);
@@ -364,8 +365,8 @@ TEST_F(UtestAscendCIR, ApplyMerge_1) {
   auto data_node_find = graph.FindNode("data");
   EXPECT_NE(data_node_find, nullptr);
   graph.ApplyMerge(data_node_find, merge_axis->id);
-  EXPECT_EQ((data_node_find->outputs[0].attr.repeats[0U]), (s0*s1));
-  EXPECT_EQ((data_node_find->outputs[0].attr.repeats[0U]), (s0*s1));
+  EXPECT_EQ((data_node_find->outputs[0].attr.repeats[0U]), (s0 * s1));
+  EXPECT_EQ((data_node_find->outputs[0].attr.repeats[0U]), (s0 * s1));
   EXPECT_EQ((data_node_find->outputs[0].attr.strides[0U]), 1UL);
 }
 
@@ -447,7 +448,7 @@ TEST_F(UtestAscendCIR, ApplySchedAxisMerge) {
     data.y.format = ge::FORMAT_ND;
     *data.y.axis = {s0_axis.id, s1_axis.id, s2_axis.id, s3_axis.id};
     *data.y.repeats = {s0, s1, s2, s3};
-    *data.y.strides = {s1*s2*s3, s2*s3, s3, sym::kSymbolOne};
+    *data.y.strides = {s1 * s2 * s3, s2 * s3, s3, sym::kSymbolOne};
 
     auto merge_axis = graph.MergeAxis({s0_axis.id, s3_axis.id});
     EXPECT_NE(merge_axis, nullptr);
@@ -481,7 +482,7 @@ TEST_F(UtestAscendCIR, ApplySchedAxisMerge) {
     data.y.format = ge::FORMAT_ND;
     *data.y.axis = {s0_axis.id, s1_axis.id, s2_axis.id, s3_axis.id};
     *data.y.repeats = {s0, s1, s2, s3};
-    *data.y.strides = {s1*s2*s3, s2*s3, s3, sym::kSymbolOne};
+    *data.y.strides = {s1 * s2 * s3, s2 * s3, s3, sym::kSymbolOne};
 
     auto merge_axis = graph.MergeAxis({s1_axis.id, s0_axis.id});
     EXPECT_NE(merge_axis, nullptr);
@@ -519,7 +520,7 @@ TEST_F(UtestAscendCIR, ApplySchedAxisMerge) {
     data.y.format = ge::FORMAT_ND;
     *data.y.axis = {s0_axis.id, s1_axis.id, s2_axis.id, s3_axis.id};
     *data.y.repeats = {s0, s1, s2, s3};
-    *data.y.strides = {s1*s2*s3, s2*s3, s3, sym::kSymbolOne};
+    *data.y.strides = {s1 * s2 * s3, s2 * s3, s3, sym::kSymbolOne};
 
     auto merge_axis = graph.MergeAxis({s4_axis.id, s5_axis.id});
     EXPECT_NE(merge_axis, nullptr);
@@ -620,7 +621,7 @@ TEST_F(UtestAscendCIR, ApplyTensorAxisMerge) {
     data.y.format = ge::FORMAT_ND;
     *data.y.axis = {s0_axis.id, s1_axis.id, s2_axis.id, s3_axis.id};
     *data.y.repeats = {s0, s1, s2, s3};
-    *data.y.strides = {s1*s2*s3, s2*s3, s3, sym::kSymbolOne};
+    *data.y.strides = {s1 * s2 * s3, s2 * s3, s3, sym::kSymbolOne};
 
     auto merge_axis = graph.MergeAxis({s1_axis.id, s2_axis.id});
     EXPECT_NE(merge_axis, nullptr);
@@ -630,7 +631,7 @@ TEST_F(UtestAscendCIR, ApplyTensorAxisMerge) {
     EXPECT_NE(data_node_find, nullptr);
     graph.ApplyTensorAxisMerge(data_node_find, merge_axis->id, {s1_axis.id, s2_axis.id});
     EXPECT_EQ(data_node_find->outputs[0].attr.axis[0], s0_axis.id);
-    EXPECT_TRUE(data_node_find->outputs[0].attr.strides[0] == s1*s2*s3);
+    EXPECT_TRUE(data_node_find->outputs[0].attr.strides[0] == s1 * s2 * s3);
     EXPECT_EQ(data_node_find->outputs[0].attr.repeats[0], s0_axis.size);
     EXPECT_EQ(data_node_find->outputs[0].attr.axis[1], merge_axis->id);
     EXPECT_TRUE(data_node_find->outputs[0].attr.strides[1] == s3);
@@ -660,7 +661,7 @@ TEST_F(UtestAscendCIR, ApplyTensorAxisMerge) {
     data.y.format = ge::FORMAT_ND;
     *data.y.axis = {s0_axis.id, s1_axis.id, s2_axis.id, s3_axis.id};
     *data.y.repeats = {s0, s1, s2, s3};
-    *data.y.strides = {s1*s2*s3, s2*s3, s3, sym::kSymbolOne};
+    *data.y.strides = {s1 * s2 * s3, s2 * s3, s3, sym::kSymbolOne};
 
     auto merge_axis = graph.MergeAxis({s2_axis.id, s1_axis.id});
     EXPECT_NE(merge_axis, nullptr);
@@ -670,7 +671,7 @@ TEST_F(UtestAscendCIR, ApplyTensorAxisMerge) {
     EXPECT_NE(data_node_find, nullptr);
     graph.ApplyTensorAxisMerge(data_node_find, merge_axis->id, {s2_axis.id, s1_axis.id});
     EXPECT_EQ(data_node_find->outputs[0].attr.axis[0], s0_axis.id);
-    EXPECT_TRUE(data_node_find->outputs[0].attr.strides[0] == s1*s2*s3);
+    EXPECT_TRUE(data_node_find->outputs[0].attr.strides[0] == s1 * s2 * s3);
     EXPECT_EQ(data_node_find->outputs[0].attr.repeats[0], s0_axis.size);
     EXPECT_EQ(data_node_find->outputs[0].attr.axis[1], merge_axis->id);
     EXPECT_TRUE(data_node_find->outputs[0].attr.strides[1] == s3);
@@ -700,7 +701,7 @@ TEST_F(UtestAscendCIR, ApplyTensorAxisMerge) {
     data.y.format = ge::FORMAT_ND;
     *data.y.axis = {s0_axis.id, s1_axis.id, s2_axis.id, s3_axis.id};
     *data.y.repeats = {s0, s1, s2, s3};
-    *data.y.strides = {s1*s2*s3, s2*s3, s3, sym::kSymbolOne};
+    *data.y.strides = {s1 * s2 * s3, s2 * s3, s3, sym::kSymbolOne};
 
     auto merge_axis = graph.MergeAxis({s3_axis.id, s1_axis.id});
     EXPECT_NE(merge_axis, nullptr);
@@ -740,7 +741,7 @@ TEST_F(UtestAscendCIR, ApplyTensorAxisMerge) {
     data.y.format = ge::FORMAT_ND;
     *data.y.axis = {s0_axis.id, s1_axis.id, s2_axis.id, s3_axis.id};
     *data.y.repeats = {s0, s1, s2, s3};
-    *data.y.strides = {s1*s2*s3, s2*s3, s3, sym::kSymbolOne};
+    *data.y.strides = {s1 * s2 * s3, s2 * s3, s3, sym::kSymbolOne};
 
     auto merge_axis = graph.MergeAxis({s4_axis.id, s5_axis.id});
     EXPECT_NE(merge_axis, nullptr);
@@ -1025,15 +1026,15 @@ void Add_Layer_Norm_Normal_BeforeAutofuse(AscGraph &graph) {
   mean.x3 = biasLocal.y;
   mean.attr.sched.exec_order = exec_order++;
   mean.attr.sched.axis = {a.id, r.id, bl.id};
-  mean.y1.dtype = ge::DT_FLOAT;        // mean
+  mean.y1.dtype = ge::DT_FLOAT;  // mean
   *mean.y1.axis = {a.id, r.id, bl.id};
   *mean.y1.repeats = {A, ONE, ONE};
   *mean.y1.strides = {ONE, ZERO, ZERO};
-  mean.y2.dtype = ge::DT_FLOAT16;        // x out
+  mean.y2.dtype = ge::DT_FLOAT16;  // x out
   *mean.y2.axis = {a.id, r.id, bl.id};
   *mean.y2.repeats = {A, R, ONE};
   *mean.y2.strides = {R, ONE, ZERO};
-  mean.y3.dtype = ge::DT_FLOAT;        // x fp32
+  mean.y3.dtype = ge::DT_FLOAT;  // x fp32
   *mean.y3.axis = {a.id, r.id, bl.id};
   *mean.y3.repeats = {A, R, ONE};
   *mean.y3.strides = {R, ONE, ZERO};
@@ -1069,11 +1070,11 @@ void Add_Layer_Norm_Normal_BeforeAutofuse(AscGraph &graph) {
   rstd.x1 = mean.y3;
   rstd.x2 = mean.y1;
   rstd.x3 = one.y;
-  rstd.y1.dtype = ge::DT_FLOAT;      // x-mean
+  rstd.y1.dtype = ge::DT_FLOAT;  // x-mean
   *rstd.y1.axis = {a.id, r.id, bl.id};
   *rstd.y1.repeats = {A, R, ONE};
   *rstd.y1.strides = {R, ONE, ZERO};
-  rstd.y2.dtype = ge::DT_FLOAT;     // rstd
+  rstd.y2.dtype = ge::DT_FLOAT;  // rstd
   *rstd.y2.axis = {a.id, r.id, bl.id};
   *rstd.y2.repeats = {A, ONE, ONE};
   *rstd.y2.strides = {ONE, ZERO, ZERO};
@@ -1124,10 +1125,10 @@ void Add_Layer_Norm_Normal_BeforeAutofuse(AscGraph &graph) {
   CalcY y("y");
   y.attr.sched.exec_order = exec_order++;
   y.attr.sched.axis = {a.id, r.id, bl.id};
-  y.x1 = rstd.y1;                 // x-mean
+  y.x1 = rstd.y1;  // x-mean
   y.x2 = betaLocal.y;
   y.x3 = gammaLocal.y;
-  y.x4 = rstd.y2;                 // rstd
+  y.x4 = rstd.y2;  // rstd
   y.y1.dtype = ge::DT_FLOAT16;
   *y.y1.axis = {a.id, r.id, bl.id};
   *y.y1.repeats = {A, R, ONE};
@@ -1199,7 +1200,7 @@ void Add_Layer_Norm_Normal_AfterScheduler(AscGraph &graph) {
   auto a = graph.FindAxis(0)->id;
   auto r = graph.FindAxis(1)->id;
 
-  auto [aBO, aBI] = graph.BlockSplit(a, "nbi", "nbo");   // AB Ab
+  auto [aBO, aBI] = graph.BlockSplit(a, "nbi", "nbo");         // AB Ab
   auto [aBIO, aBII] = graph.TileSplit(aBI->id, "nii", "nio");  // AbT Abt
   // graph.UpdateAxisAlign(aBI.id, 1u);
   // graph.UpdateAxisAlign(aBII.id, 8u);
@@ -1234,14 +1235,14 @@ void Add_Layer_Norm_Normal_AfterScheduler(AscGraph &graph) {
   x2Local->outputs[0].attr.vectorized_axis = {aBII->id, r};
 
   auto biasLocal = graph.FindNode("biasLocal");
-  graph.ApplySplit(biasLocal,aBO->id, aBI->id);
+  graph.ApplySplit(biasLocal, aBO->id, aBI->id);
   graph.ApplySplit(biasLocal, aBIO->id, aBII->id);
   biasLocal->attr.sched.loop_axis = aBIO->id;
   biasLocal->outputs[0].attr.vectorized_axis = {aBII->id, r};
 
   auto mean = graph.FindNode("mean");
-  graph.ApplySplit(mean,aBO->id, aBI->id);
-  graph.ApplySplit(mean,aBIO->id, aBII->id);
+  graph.ApplySplit(mean, aBO->id, aBI->id);
+  graph.ApplySplit(mean, aBIO->id, aBII->id);
   mean->attr.sched.loop_axis = aBIO->id;
   mean->outputs[0].attr.vectorized_axis = {aBII->id, r};
   mean->outputs[1].attr.vectorized_axis = {aBII->id, r};
@@ -1260,39 +1261,39 @@ void Add_Layer_Norm_Normal_AfterScheduler(AscGraph &graph) {
   mean_out->outputs[0].attr.vectorized_axis = {aBII->id, r};
 
   auto rstd = graph.FindNode("rstd");
-  graph.ApplySplit(rstd,aBO->id, aBI->id);
-  graph.ApplySplit(rstd,aBIO->id, aBII->id);
+  graph.ApplySplit(rstd, aBO->id, aBI->id);
+  graph.ApplySplit(rstd, aBIO->id, aBII->id);
   rstd->attr.sched.loop_axis = aBIO->id;
   rstd->outputs[0].attr.vectorized_axis = {aBII->id, r};
   rstd->outputs[1].attr.vectorized_axis = {aBII->id, r};
 
   auto rstd_out = graph.FindNode("rstd_out");
-  graph.ApplySplit(rstd_out,aBO->id, aBI->id);
-  graph.ApplySplit(rstd_out,aBIO->id, aBII->id);
+  graph.ApplySplit(rstd_out, aBO->id, aBI->id);
+  graph.ApplySplit(rstd_out, aBIO->id, aBII->id);
   rstd_out->attr.sched.loop_axis = aBIO->id;
   rstd_out->outputs[0].attr.vectorized_axis = {aBII->id, r};
 
   auto betaLocal = graph.FindNode("betaLocal");
-  graph.ApplySplit(betaLocal,aBO->id, aBI->id);
-  graph.ApplySplit(betaLocal,aBIO->id, aBII->id);
+  graph.ApplySplit(betaLocal, aBO->id, aBI->id);
+  graph.ApplySplit(betaLocal, aBIO->id, aBII->id);
   betaLocal->attr.sched.loop_axis = aBIO->id;
   betaLocal->outputs[0].attr.vectorized_axis = {r};
 
   auto gammaLocal = graph.FindNode("gammaLocal");
-  graph.ApplySplit(gammaLocal,aBO->id, aBI->id);
-  graph.ApplySplit(gammaLocal,aBIO->id, aBII->id);
+  graph.ApplySplit(gammaLocal, aBO->id, aBI->id);
+  graph.ApplySplit(gammaLocal, aBIO->id, aBII->id);
   gammaLocal->attr.sched.loop_axis = aBIO->id;
   gammaLocal->outputs[0].attr.vectorized_axis = {r};
 
   auto y = graph.FindNode("y");
-  graph.ApplySplit(y,aBO->id, aBI->id);
-  graph.ApplySplit(y,aBIO->id, aBII->id);
+  graph.ApplySplit(y, aBO->id, aBI->id);
+  graph.ApplySplit(y, aBIO->id, aBII->id);
   y->attr.sched.loop_axis = aBIO->id;
   y->outputs[0].attr.vectorized_axis = {aBII->id, r};
 
   auto y_out = graph.FindNode("y_out");
-  graph.ApplySplit(y_out,aBO->id, aBI->id);
-  graph.ApplySplit(y_out,aBIO->id, aBII->id);
+  graph.ApplySplit(y_out, aBO->id, aBI->id);
+  graph.ApplySplit(y_out, aBIO->id, aBII->id);
   y_out->attr.sched.loop_axis = aBIO->id;
   y_out->outputs[0].attr.vectorized_axis = {aBII->id, r};
 }
@@ -1418,7 +1419,7 @@ void Add_Layer_Norm_Normal_AfterQueBufAlloc(AscGraph &graph) {
   rstd->outputs[0].attr.mem.alloc_type = ge::AllocType::kAllocTypeQueue;
   rstd->outputs[0].attr.mem.hardware = ge::MemHardware::kMemHardwareUB;
   rstd->outputs[0].attr.mem.position = ge::Position::kPositionVecOut;
-  rstd->outputs[0].attr.buf.id =ID_NONE;
+  rstd->outputs[0].attr.buf.id = ID_NONE;
   rstd->outputs[0].attr.que.id = yQue;
   rstd->outputs[0].attr.que.depth = 1;
   rstd->outputs[0].attr.que.buf_num = 1;
@@ -1550,7 +1551,7 @@ TEST_F(UtestAscendCIR, CreateContiguousOut) {
   EXPECT_EQ(output1.output_index, 0U);
   EXPECT_EQ(static_cast<ge::DataType>(output1.dtype), ge::DT_FLOAT16);
   EXPECT_EQ(output1.format, ge::FORMAT_ND);
-  const auto *attr1 = dynamic_cast< AscNodeAttr *>(&(graph.FindNode("out1")->attr));
+  const auto *attr1 = dynamic_cast<AscNodeAttr *>(&(graph.FindNode("out1")->attr));
   EXPECT_EQ(attr1->sched.exec_order, -1);
   EXPECT_EQ(attr1->sched.loop_axis, -1);
 }
@@ -1574,7 +1575,7 @@ TEST_F(UtestAscendCIR, StoreToOut) {
   EXPECT_EQ(static_cast<ge::DataType>(output1.dtype), ge::DT_FLOAT16);
   EXPECT_EQ(output1.format, ge::FORMAT_ND);
   EXPECT_EQ(*output1.axis, std::vector<int64_t>({a.id, b.id, c.id}));
-  const auto *attr1 = dynamic_cast< AscNodeAttr *>(&(graph.FindNode("out1")->attr));
+  const auto *attr1 = dynamic_cast<AscNodeAttr *>(&(graph.FindNode("out1")->attr));
   EXPECT_EQ(attr1->sched.exec_order, 3);
   EXPECT_EQ(attr1->sched.loop_axis, -1);
 }
@@ -1610,7 +1611,8 @@ TEST_F(UtestAscendCIR, StoreWithOffset) {
   auto store2_node = graph.FindNode("Store2");
   EXPECT_NE(store2_node->attr.ir_attr, nullptr);
   // 获取的方式1，调用子类的函数
-  EXPECT_EQ(dynamic_cast<ascir_op::StoreStub::AscStoreStubIrAttrDef *>(store2_node->attr.ir_attr.get())->GetOffset(offset_get),
+  EXPECT_EQ(dynamic_cast<ascir_op::StoreStub::AscStoreStubIrAttrDef *>(store2_node->attr.ir_attr.get())
+                ->GetOffset(offset_get),
             GRAPH_SUCCESS);
   EXPECT_EQ(offset_get, offset2);
   // 获取方式2，调用基类的函数
@@ -1659,30 +1661,22 @@ TEST_F(UtestAscendCIR, IrAttrTest) {
   ascendc_ir::proto::AscIrAttrDef asc_ir_attr_def;
   my_ir_attrs->Serialize(asc_ir_attr_def);
   const std::string kExpected = R"PROTO(attr {
-  key: "my_float"
-  value {
-    f: 0.1
-  }
-}
-attr {
-  key: "my_int"
-  value {
-    i: 1
-  }
-}
-attr {
-  key: "my_string"
-  value {
-    s: "stub_test"
-  }
-}
-attr {
-  key: "offset"
-  value {
-    expression: "(1 + D)"
-  }
-}
-)PROTO";
+                                          key: "my_float"
+                                          value { f: 0.1 }
+                                        }
+                                        attr {
+                                          key: "my_int"
+                                          value { i: 1 }
+                                        }
+                                        attr {
+                                          key: "my_string"
+                                          value { s: "stub_test" }
+                                        }
+                                        attr {
+                                          key: "offset"
+                                          value { expression: "(1 + D)" }
+                                        }
+  )PROTO";
   EXPECT_EQ(asc_ir_attr_def.DebugString(), kExpected);
   ascir_op::StubOp1::AscStubOp1IrAttrDef ir_attr_obj2;
   EXPECT_EQ(ir_attr_obj2.Deserialize(asc_ir_attr_def), GRAPH_SUCCESS);
@@ -1713,7 +1707,7 @@ attr {
   EXPECT_EQ(std::string(get_expression.Str().get()), std::string(D.Str().get()));
 }
 
-//REG_ASC_IR(StubOp2)
+// REG_ASC_IR(StubOp2)
 //.Input("x1", "T")
 //.Input("x2", "T")
 //.Output("y", "T")
@@ -1724,7 +1718,7 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp2_InferDataType) {
   const std::string target_class = "StubOp2";
   const std::string target_func = "InferDataType";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
@@ -1756,10 +1750,11 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp2_InferDataType) {
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 
-  //REG_ASC_IR(StubOp2)
+  // REG_ASC_IR(StubOp2)
   //.Input("x1", "T")
   //.Input("x2", "T")
   //.Output("y", "T")
@@ -1780,7 +1775,7 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp2_Infer
   const std::string target_class = "StubOp2";
   const std::string target_func = "InferDataTypeWithNoCheck";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
@@ -1804,11 +1799,12 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp2_Infer
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 }
 
-//REG_ASC_IR(StubOp3)
+// REG_ASC_IR(StubOp3)
 //.Input("x1", "T1")
 //.Input("x2", "T2")
 //.Input("x3", "T1")
@@ -1822,7 +1818,7 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp3_InferDataType) {
   const std::string target_class = "StubOp3";
   const std::string target_func = "InferDataType";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
@@ -1858,10 +1854,11 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp3_InferDataType) {
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 
-  //REG_ASC_IR(StubOp3)
+  // REG_ASC_IR(StubOp3)
   //.Input("x1", "T1")
   //.Input("x2", "T2")
   //.Input("x3", "T1")
@@ -1869,16 +1866,46 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp3_InferDataType) {
   //.Output("y2", "T2")
   //.DataType("T1", TensorType{DT_INT32, DT_INT64})
   //.DataType("T2", TensorType{DT_FLOAT16, DT_FLOAT});
-  OpDtypeInfer<ascir_op::StubOp3>().Input(DT_INT32).Input(DT_FLOAT).Input(DT_INT32).Expect(DT_INT32).Expect(DT_FLOAT).AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp3>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT)
+      .Input(DT_INT32)
+      .Expect(DT_INT32)
+      .Expect(DT_FLOAT)
+      .AssertSucceed();
   // check input and output num
-  OpDtypeInfer<ascir_op::StubOp3>().Input(DT_INT32).Input(DT_FLOAT).Input(DT_INT32).Input(DT_INT32).Expect(DT_INT32).Expect(
-      DT_FLOAT).AssertFailed();
-  OpDtypeInfer<ascir_op::StubOp3>().Input(DT_INT32).Input(DT_FLOAT).Input(DT_INT32).Expect(DT_INT32).Expect(DT_INT32).Expect(
-      DT_FLOAT).AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp3>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT)
+      .Input(DT_INT32)
+      .Input(DT_INT32)
+      .Expect(DT_INT32)
+      .Expect(DT_FLOAT)
+      .AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp3>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT)
+      .Input(DT_INT32)
+      .Expect(DT_INT32)
+      .Expect(DT_INT32)
+      .Expect(DT_FLOAT)
+      .AssertFailed();
   // check input same dtype of same sym
-  OpDtypeInfer<ascir_op::StubOp3>().Input(DT_INT32).Input(DT_FLOAT).Input(DT_INT64).Expect(DT_INT32).Expect(DT_FLOAT).AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp3>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT)
+      .Input(DT_INT64)
+      .Expect(DT_INT32)
+      .Expect(DT_FLOAT)
+      .AssertFailed();
   // check output same dtype of same sym of input
-  OpDtypeInfer<ascir_op::StubOp3>().Input(DT_INT32).Input(DT_FLOAT).Input(DT_INT32).Expect(DT_INT32).Expect(DT_INT64).AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp3>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT)
+      .Input(DT_INT32)
+      .Expect(DT_INT32)
+      .Expect(DT_INT64)
+      .AssertFailed();
 }
 
 TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp3_InferDataTypeWithNoCheck) {
@@ -1887,7 +1914,7 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp3_Infer
   const std::string target_class = "StubOp3";
   const std::string target_func = "InferDataTypeWithNoCheck";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
@@ -1912,11 +1939,12 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp3_Infer
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 }
 
-//REG_ASC_IR(StubOp4)
+// REG_ASC_IR(StubOp4)
 //.Input("x1", "T1")
 //.Input("x2", "T2")
 //.Output("y1", "T3")
@@ -1931,7 +1959,7 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp4_InferDataType) {
   const std::string target_class = "StubOp4";
   const std::string target_func = "InferDataType";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
@@ -1968,10 +1996,11 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp4_InferDataType) {
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 
-  //REG_ASC_IR(StubOp4)
+  // REG_ASC_IR(StubOp4)
   //.Input("x1", "T1")
   //.Input("x2", "T2")
   //.Output("y1", "T3")
@@ -1980,18 +2009,45 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp4_InferDataType) {
   //.DataType("T1", TensorType{DT_INT32, DT_INT64})
   //.DataType("T2", TensorType{DT_FLOAT16, DT_FLOAT})
   //.DataType("T3", TensorType{DT_DOUBLE, DT_BOOL});
-  OpDtypeInfer<ascir_op::StubOp4>().Input(DT_INT32).Input(DT_FLOAT16).Expect(DT_DOUBLE).Expect(DT_DOUBLE).Expect(
-      DT_FLOAT16).AssertSucceed();
-  OpDtypeInfer<ascir_op::StubOp4>().Input(DT_INT32).Input(DT_FLOAT).Expect(DT_DOUBLE).Expect(DT_DOUBLE).Expect(
-      DT_FLOAT).AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp4>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT16)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_FLOAT16)
+      .AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp4>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_FLOAT)
+      .AssertSucceed();
   // check input and output num
-  OpDtypeInfer<ascir_op::StubOp4>().Input(DT_INT32).Input(DT_FLOAT16).Input(DT_INT32).Expect(DT_DOUBLE).Expect(DT_DOUBLE).Expect(
-      DT_FLOAT16).AssertFailed();
-  OpDtypeInfer<ascir_op::StubOp4>().Input(DT_INT32).Input(DT_FLOAT16).Expect(DT_DOUBLE).Expect(DT_DOUBLE).Expect(
-      DT_FLOAT16).Expect(DT_FLOAT16).AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp4>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT16)
+      .Input(DT_INT32)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_FLOAT16)
+      .AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp4>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT16)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_FLOAT16)
+      .Expect(DT_FLOAT16)
+      .AssertFailed();
   // check out dtype of same sym
-  OpDtypeInfer<ascir_op::StubOp4>().Input(DT_INT32).Input(DT_FLOAT16).Expect(DT_DOUBLE).Expect(DT_FLOAT16).Expect(
-      DT_FLOAT16).AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp4>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT16)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_FLOAT16)
+      .Expect(DT_FLOAT16)
+      .AssertFailed();
   // infer out failed
   OpDtypeInfer<ascir_op::StubOp4>().Input(DT_INT32).Input(DT_FLOAT16).AssertFailed();
 }
@@ -2002,7 +2058,7 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp4_Infer
   const std::string target_class = "StubOp4";
   const std::string target_func = "InferDataTypeWithNoCheck";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
@@ -2026,28 +2082,29 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp4_Infer
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 }
 
-//REG_ASC_IR(StubOp4New)
-//    .Input("x1", "T1")
-//    .Input("x2", "T2")
-//    .Output("y1", "T3")
-//    .Output("y2", "T3")
-//    .Output("y3", "T2")
-//    .Impl({"socv1"},
-//          {nullptr,
-//           nullptr,
-//           {{"T1", TensorType{DT_INT32, DT_INT64}},
-//            {"T2", TensorType{DT_FLOAT16, DT_FLOAT}},
-//            {"T3", TensorType{DT_DOUBLE, DT_BOOL}}}});
+// REG_ASC_IR(StubOp4New)
+//     .Input("x1", "T1")
+//     .Input("x2", "T2")
+//     .Output("y1", "T3")
+//     .Output("y2", "T3")
+//     .Output("y3", "T2")
+//     .Impl({"socv1"},
+//           {nullptr,
+//            nullptr,
+//            {{"T1", TensorType{DT_INT32, DT_INT64}},
+//             {"T2", TensorType{DT_FLOAT16, DT_FLOAT}},
+//             {"T3", TensorType{DT_DOUBLE, DT_BOOL}}}});
 TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp4New_InferDataType) {
   GTEST_SKIP() << "线上二进制冲突，待下一次更新run包后打开.";
   class RuntimeMock : public RuntimeStub {
    public:
     rtError_t rtGetSocVersion(char *version, const uint32_t maxLen) {
-      (void) strcpy(version, "socv1");
+      (void)strcpy(version, "socv1");
       return RT_ERROR_NONE;
     }
   };
@@ -2198,7 +2255,7 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp4New_In
                                                               << expected_code;
 }
 
-//REG_ASC_IR(StubOp5)
+// REG_ASC_IR(StubOp5)
 //.Input("x1", "T1")
 //.DynamicInput("x2", "T2")
 //.Output("y1", "T1")
@@ -2211,7 +2268,7 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp5_InferDataType) {
   const std::string target_class = "StubOp5";
   const std::string target_func = "InferDataType";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
@@ -2246,27 +2303,49 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp5_InferDataType) {
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 
-  //REG_ASC_IR(StubOp5)
+  // REG_ASC_IR(StubOp5)
   //.Input("x1", "T1")
   //.DynamicInput("x2", "T2")
   //.Output("y1", "T1")
   //.Output("y2", "T2")
   //.DataType("T1", TensorType{DT_INT32, DT_INT64})
   //.DataType("T2", TensorType{DT_FLOAT16, DT_FLOAT});
-  OpDtypeInfer<ascir_op::StubOp5>().Input(DT_INT32).Input(DT_FLOAT16).Expect(DT_INT32).Expect(DT_FLOAT16).AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp5>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT16)
+      .Expect(DT_INT32)
+      .Expect(DT_FLOAT16)
+      .AssertSucceed();
   OpDtypeInfer<ascir_op::StubOp5>().Input(DT_INT32).Input(DT_FLOAT).Expect(DT_INT32).Expect(DT_FLOAT).AssertSucceed();
   // infer out successfully
   OpDtypeInfer<ascir_op::StubOp5>().Input(DT_INT32).Input(DT_FLOAT).AssertSucceed();
   // check input and output num
-  OpDtypeInfer<ascir_op::StubOp5>().Input(DT_INT32).Input(DT_FLOAT16).Input(DT_INT32).Expect(DT_DOUBLE).Expect(DT_DOUBLE).AssertFailed();
-  OpDtypeInfer<ascir_op::StubOp5>().Input(DT_INT32).Input(DT_FLOAT16).Input(DT_FLOAT16).Expect(DT_DOUBLE).Expect(
-      DT_DOUBLE).AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp5>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT16)
+      .Input(DT_INT32)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_DOUBLE)
+      .AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp5>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT16)
+      .Input(DT_FLOAT16)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_DOUBLE)
+      .AssertFailed();
   // check out dtype of same sym
   OpDtypeInfer<ascir_op::StubOp5>().Input(DT_INT32).Input(DT_FLOAT16).Expect(DT_INT32).Expect(DT_INT32).AssertFailed();
-  OpDtypeInfer<ascir_op::StubOp5>().Input(DT_INT32).Input(DT_FLOAT16).Expect(DT_FLOAT16).Expect(DT_FLOAT16).AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp5>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT16)
+      .Expect(DT_FLOAT16)
+      .Expect(DT_FLOAT16)
+      .AssertFailed();
 }
 
 TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp5_InferDataTypeWithNoCheck) {
@@ -2275,7 +2354,7 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp5_Infer
   const std::string target_class = "StubOp5";
   const std::string target_func = "InferDataTypeWithNoCheck";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
@@ -2299,11 +2378,12 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp5_Infer
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 }
 
-//REG_ASC_IR(StubOp6)
+// REG_ASC_IR(StubOp6)
 //.Input("x1", "T1")
 //.Input("x2", "T2")
 //.Input("x3", "T1")
@@ -2317,7 +2397,7 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp6_InferDataType) {
   const std::string target_class = "StubOp6";
   const std::string target_func = "InferDataType";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
     inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
@@ -2352,17 +2432,18 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp6_InferDataType) {
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 
-// REG_ASC_IR(StubOp6)
-//.Input("x1", "T1")
-//.Input("x2", "T2")
-//.Input("x3", "T1")
-//.Output("y1", "T3")
-//.DataType("T1", OrderedTensorTypeList{DT_INT32, DT_INT64})
-//.DataType("T2", OrderedTensorTypeList{DT_FLOAT16, DT_FLOAT})
-//.DataType("T3", OrderedTensorTypeList{DT_BOOL, DT_INT8});
+  // REG_ASC_IR(StubOp6)
+  //.Input("x1", "T1")
+  //.Input("x2", "T2")
+  //.Input("x3", "T1")
+  //.Output("y1", "T3")
+  //.DataType("T1", OrderedTensorTypeList{DT_INT32, DT_INT64})
+  //.DataType("T2", OrderedTensorTypeList{DT_FLOAT16, DT_FLOAT})
+  //.DataType("T3", OrderedTensorTypeList{DT_BOOL, DT_INT8});
   OpDtypeInfer<ascir_op::StubOp6>().Input(DT_INT32).Input(DT_FLOAT16).Input(DT_INT32).Expect(DT_BOOL).AssertSucceed();
   OpDtypeInfer<ascir_op::StubOp6>().Input(DT_INT64).Input(DT_FLOAT).Input(DT_INT64).Expect(DT_INT8).AssertSucceed();
   // infer out successfully
@@ -2382,7 +2463,7 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp6_Infer
   const std::string target_class = "StubOp6";
   const std::string target_func = "InferDataTypeWithNoCheck";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
@@ -2404,12 +2485,13 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp6_Infer
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 }
 
 // 输出存在多个解的情况
-//REG_ASC_IR(StubOp7)
+// REG_ASC_IR(StubOp7)
 // .Input("x1", "T1")
 // .Input("x2", "T2")
 // .Input("x3", "T1")
@@ -2424,7 +2506,7 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp7_InferDataType) {
   const std::string target_class = "StubOp7";
   const std::string target_func = "InferDataType";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
       inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
@@ -2462,29 +2544,60 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp7_InferDataType) {
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 
-  //REG_ASC_IR(StubOp7)
-  // .Input("x1", "T1")
-  // .Input("x2", "T2")
-  // .Input("x3", "T1")
-  // .Output("y1", "T3")
-  // .Output("y2", "T2")
+  // REG_ASC_IR(StubOp7)
+  //  .Input("x1", "T1")
+  //  .Input("x2", "T2")
+  //  .Input("x3", "T1")
+  //  .Output("y1", "T3")
+  //  .Output("y2", "T2")
   //.DataType("T1", OrderedTensorTypeList{DT_INT32, DT_INT32, DT_INT64})
   //.DataType("T2", OrderedTensorTypeList{DT_FLOAT16, DT_FLOAT16, DT_FLOAT})
   //.DataType("T3", OrderedTensorTypeList{DT_BOOL, DT_INT4, DT_INT8});
-  OpDtypeInfer<ascir_op::StubOp7>().Input(DT_INT32).Input(DT_FLOAT16).Input(DT_INT32).Expect(DT_BOOL).Expect(DT_FLOAT16).AssertSucceed();
-  OpDtypeInfer<ascir_op::StubOp7>().Input(DT_INT32).Input(DT_FLOAT16).Input(DT_INT32).Expect(DT_INT4).Expect(DT_FLOAT16).AssertSucceed();
-  OpDtypeInfer<ascir_op::StubOp7>().Input(DT_INT64).Input(DT_FLOAT).Input(DT_INT64).Expect(DT_INT8).Expect(DT_FLOAT).AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp7>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT16)
+      .Input(DT_INT32)
+      .Expect(DT_BOOL)
+      .Expect(DT_FLOAT16)
+      .AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp7>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT16)
+      .Input(DT_INT32)
+      .Expect(DT_INT4)
+      .Expect(DT_FLOAT16)
+      .AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp7>()
+      .Input(DT_INT64)
+      .Input(DT_FLOAT)
+      .Input(DT_INT64)
+      .Expect(DT_INT8)
+      .Expect(DT_FLOAT)
+      .AssertSucceed();
   // infer out successfully
   OpDtypeInfer<ascir_op::StubOp7>().Input(DT_INT64).Input(DT_FLOAT).Input(DT_INT64).AssertSucceed();
   // infer out failed by multi result
   OpDtypeInfer<ascir_op::StubOp7>().Input(DT_INT32).Input(DT_FLOAT16).Input(DT_INT32).AssertFailed();
   // check input dtype of same sym
-  OpDtypeInfer<ascir_op::StubOp7>().Input(DT_INT32).Input(DT_FLOAT16).Input(DT_INT64).Expect(DT_BOOL).Expect(DT_FLOAT16).AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp7>()
+      .Input(DT_INT32)
+      .Input(DT_FLOAT16)
+      .Input(DT_INT64)
+      .Expect(DT_BOOL)
+      .Expect(DT_FLOAT16)
+      .AssertFailed();
   // check output input indicies not match
-  OpDtypeInfer<ascir_op::StubOp7>().Input(DT_INT64).Input(DT_FLOAT).Input(DT_INT64).Expect(DT_INT4).Expect(DT_FLOAT).AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp7>()
+      .Input(DT_INT64)
+      .Input(DT_FLOAT)
+      .Input(DT_INT64)
+      .Expect(DT_INT4)
+      .Expect(DT_FLOAT)
+      .AssertFailed();
 }
 
 TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp7_InferDataTypeWithNoCheck) {
@@ -2493,7 +2606,7 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp7_Infer
   const std::string target_class = "StubOp7";
   const std::string target_func = "InferDataTypeWithNoCheck";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
@@ -2515,12 +2628,13 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp7_Infer
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 }
 
 // 单输入单输出完全一对一，带有重复解优化测试
-//REG_ASC_IR(StubOp8)
+// REG_ASC_IR(StubOp8)
 //.Input("x", "T1")
 //.Output("y", "T2")
 //.DataType("T1", OrderedTensorTypeList{DT_INT32, DT_INT32, DT_INT64})
@@ -2531,7 +2645,7 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp8_InferDataType) {
   const std::string target_class = "StubOp8";
   const std::string target_func = "InferDataType";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
    inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
@@ -2565,10 +2679,11 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp8_InferDataType) {
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 
-  //REG_ASC_IR(StubOp8)
+  // REG_ASC_IR(StubOp8)
   //.Input("x", "T1")
   //.Output("y", "T2")
   //.DataType("T1", OrderedTensorTypeList{DT_INT32, DT_INT32, DT_INT64})
@@ -2588,7 +2703,7 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp8_Infer
   const std::string target_class = "StubOp8";
   const std::string target_func = "InferDataTypeWithNoCheck";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
@@ -2610,25 +2725,27 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp8_Infer
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 }
 
 // 单输入单输出完全一对一，带有重复解优化测试
-//REG_ASC_IR(StubOp8New)
+// REG_ASC_IR(StubOp8New)
 //    .Input("x", "T1")
 //    .Output("y", "T2")
 //    .Impl({"socv1"},
 //          {nullptr,
 //           nullptr,
-//           {{"T1", OrderedTensorTypeList{DT_INT32, DT_INT32, DT_INT64}}, {"T2", OrderedTensorTypeList{DT_BF16, DT_BF16, DT_FLOAT}}}});
+//           {{"T1", OrderedTensorTypeList{DT_INT32, DT_INT32, DT_INT64}}, {"T2", OrderedTensorTypeList{DT_BF16,
+//           DT_BF16, DT_FLOAT}}}});
 
 TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp8New_InferDataType) {
   GTEST_SKIP() << "线上二进制冲突，待下一次更新run包后打开.";
   class RuntimeMock : public RuntimeStub {
    public:
     rtError_t rtGetSocVersion(char *version, const uint32_t maxLen) {
-      (void) strcpy(version, "socv1");
+      (void)strcpy(version, "socv1");
       return RT_ERROR_NONE;
     }
   };
@@ -2638,7 +2755,7 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp8New_InferDataType) {
   const std::string target_class = "StubOp8New";
   const std::string target_func = "InferDataType";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
     inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
@@ -2690,8 +2807,9 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp8New_InferDataType) {
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-      << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 
   OpDtypeInfer<ascir_op::StubOp8New>().Input(DT_INT32).Expect(DT_BF16).AssertSucceed();
   OpDtypeInfer<ascir_op::StubOp8New>().Input(DT_INT64).Expect(DT_FLOAT).AssertSucceed();
@@ -2709,7 +2827,7 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp8New_In
   const std::string target_class = "StubOp8New";
   const std::string target_func = "InferDataTypeWithNoCheck";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
@@ -2731,12 +2849,13 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp8New_In
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-      << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 }
 
 // 多输入，多输出， 输出唯一解和多个解混合的复杂场景
-//REG_ASC_IR(StubOp9)
+// REG_ASC_IR(StubOp9)
 //.Input("x1", "T1")
 //.Input("x2", "T2")
 //.Input("x3", "T3")
@@ -2755,7 +2874,7 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp9_InferDataType) {
   const std::string target_class = "StubOp9";
   const std::string target_func = "InferDataType";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
      inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
@@ -2797,11 +2916,12 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp9_InferDataType) {
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 
   // 多输入，多输出， 输出唯一解和多个解混合的复杂场景
-  //REG_ASC_IR(StubOp9)
+  // REG_ASC_IR(StubOp9)
   //.Input("x1", "T1")
   //.Input("x2", "T2")
   //.Input("x3", "T3")
@@ -2814,19 +2934,47 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp9_InferDataType) {
   //.DataType("T3", OrderedTensorTypeList{DT_INT8, DT_INT8, DT_FLOAT})
   //.DataType("T4", OrderedTensorTypeList{DT_BOOL, DT_DOUBLE, DT_FLOAT})
   //.DataType("T5", OrderedTensorTypeList{DT_BOOL, DT_COMPLEX128, DT_DUAL});
-  OpDtypeInfer<ascir_op::StubOp9>().Input(DT_INT32).Input(DT_BF16).Input(DT_INT8).Expect(DT_BF16).Expect(DT_INT32).Expect(
-      DT_BOOL).Expect(DT_BOOL).AssertSucceed();
-  OpDtypeInfer<ascir_op::StubOp9>().Input(DT_INT32).Input(DT_BF16).Input(DT_INT8).Expect(DT_BF16).Expect(DT_INT32).Expect(
-      DT_DOUBLE).Expect(DT_COMPLEX128).AssertSucceed();
-  OpDtypeInfer<ascir_op::StubOp9>().Input(DT_INT64).Input(DT_FLOAT).Input(DT_FLOAT).Expect(DT_FLOAT).Expect(DT_INT64).Expect(
-      DT_FLOAT).Expect(DT_DUAL).AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp9>()
+      .Input(DT_INT32)
+      .Input(DT_BF16)
+      .Input(DT_INT8)
+      .Expect(DT_BF16)
+      .Expect(DT_INT32)
+      .Expect(DT_BOOL)
+      .Expect(DT_BOOL)
+      .AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp9>()
+      .Input(DT_INT32)
+      .Input(DT_BF16)
+      .Input(DT_INT8)
+      .Expect(DT_BF16)
+      .Expect(DT_INT32)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_COMPLEX128)
+      .AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp9>()
+      .Input(DT_INT64)
+      .Input(DT_FLOAT)
+      .Input(DT_FLOAT)
+      .Expect(DT_FLOAT)
+      .Expect(DT_INT64)
+      .Expect(DT_FLOAT)
+      .Expect(DT_DUAL)
+      .AssertSucceed();
   // infer out successfully
   OpDtypeInfer<ascir_op::StubOp9>().Input(DT_INT64).Input(DT_FLOAT).Input(DT_FLOAT).AssertSucceed();
   // infer out failed of multi result
   OpDtypeInfer<ascir_op::StubOp9>().Input(DT_INT32).Input(DT_BF16).Input(DT_INT8).AssertFailed();
   // check failed of error indicies
-  OpDtypeInfer<ascir_op::StubOp9>().Input(DT_INT64).Input(DT_FLOAT).Input(DT_FLOAT).Expect(DT_FLOAT).Expect(DT_INT64).Expect(
-      DT_DOUBLE).Expect(DT_DUAL).AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp9>()
+      .Input(DT_INT64)
+      .Input(DT_FLOAT)
+      .Input(DT_FLOAT)
+      .Expect(DT_FLOAT)
+      .Expect(DT_INT64)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_DUAL)
+      .AssertFailed();
 }
 
 TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp9_InferDataTypeWithNoCheck) {
@@ -2835,7 +2983,7 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp9_Infer
   const std::string target_class = "StubOp9";
   const std::string target_func = "InferDataTypeWithNoCheck";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
@@ -2857,8 +3005,9 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp9_Infer
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 }
 
 // 多输入，多输出， 输出唯一解和多个解混合的复杂场景
@@ -2870,20 +3019,19 @@ REG_ASC_IR(StubOp9New)
     .Output("y2", "T1")
     .Output("y3", "T4")
     .Output("y4", "T5")
-    .Impl({"socv1"},
-          {nullptr,
-           nullptr,
-           {{"T1", OrderedTensorTypeList{DT_INT32, DT_INT32, DT_INT64}},
-            {"T2", OrderedTensorTypeList{DT_BF16, DT_BF16, DT_FLOAT}},
-            {"T3", OrderedTensorTypeList{DT_INT8, DT_INT8, DT_FLOAT}},
-            {"T4", OrderedTensorTypeList{DT_BOOL, DT_DOUBLE, DT_FLOAT}},
-            {"T5", OrderedTensorTypeList{DT_BOOL, DT_COMPLEX128, DT_DUAL}}}});
+    .Impl({"socv1"}, {nullptr,
+                      nullptr,
+                      {{"T1", OrderedTensorTypeList{DT_INT32, DT_INT32, DT_INT64}},
+                       {"T2", OrderedTensorTypeList{DT_BF16, DT_BF16, DT_FLOAT}},
+                       {"T3", OrderedTensorTypeList{DT_INT8, DT_INT8, DT_FLOAT}},
+                       {"T4", OrderedTensorTypeList{DT_BOOL, DT_DOUBLE, DT_FLOAT}},
+                       {"T5", OrderedTensorTypeList{DT_BOOL, DT_COMPLEX128, DT_DUAL}}}});
 TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp9New_InferDataType) {
   GTEST_SKIP() << "线上二进制冲突，待下一次更新run包后打开.";
   class RuntimeMock : public RuntimeStub {
    public:
     rtError_t rtGetSocVersion(char *version, const uint32_t maxLen) {
-      (void) strcpy(version, "socv1");
+      (void)strcpy(version, "socv1");
       return RT_ERROR_NONE;
     }
   };
@@ -2893,7 +3041,7 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp9New_InferDataType) {
   const std::string target_class = "StubOp9New";
   const std::string target_func = "InferDataType";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
@@ -2952,22 +3100,51 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp9New_InferDataType) {
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-      << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 
-  OpDtypeInfer<ascir_op::StubOp9New>().Input(DT_INT32).Input(DT_BF16).Input(DT_INT8).Expect(DT_BF16).Expect(DT_INT32).Expect(
-                                                                                                                      DT_BOOL).Expect(DT_BOOL).AssertSucceed();
-  OpDtypeInfer<ascir_op::StubOp9New>().Input(DT_INT32).Input(DT_BF16).Input(DT_INT8).Expect(DT_BF16).Expect(DT_INT32).Expect(
-                                                                                                                      DT_DOUBLE).Expect(DT_COMPLEX128).AssertSucceed();
-  OpDtypeInfer<ascir_op::StubOp9New>().Input(DT_INT64).Input(DT_FLOAT).Input(DT_FLOAT).Expect(DT_FLOAT).Expect(DT_INT64).Expect(
-                                                                                                                         DT_FLOAT).Expect(DT_DUAL).AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp9New>()
+      .Input(DT_INT32)
+      .Input(DT_BF16)
+      .Input(DT_INT8)
+      .Expect(DT_BF16)
+      .Expect(DT_INT32)
+      .Expect(DT_BOOL)
+      .Expect(DT_BOOL)
+      .AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp9New>()
+      .Input(DT_INT32)
+      .Input(DT_BF16)
+      .Input(DT_INT8)
+      .Expect(DT_BF16)
+      .Expect(DT_INT32)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_COMPLEX128)
+      .AssertSucceed();
+  OpDtypeInfer<ascir_op::StubOp9New>()
+      .Input(DT_INT64)
+      .Input(DT_FLOAT)
+      .Input(DT_FLOAT)
+      .Expect(DT_FLOAT)
+      .Expect(DT_INT64)
+      .Expect(DT_FLOAT)
+      .Expect(DT_DUAL)
+      .AssertSucceed();
   // infer out successfully
   OpDtypeInfer<ascir_op::StubOp9New>().Input(DT_INT64).Input(DT_FLOAT).Input(DT_FLOAT).AssertSucceed();
   // infer out failed of multi result
   OpDtypeInfer<ascir_op::StubOp9New>().Input(DT_INT32).Input(DT_BF16).Input(DT_INT8).AssertFailed();
   // check failed of error indicies
-  OpDtypeInfer<ascir_op::StubOp9New>().Input(DT_INT64).Input(DT_FLOAT).Input(DT_FLOAT).Expect(DT_FLOAT).Expect(DT_INT64).Expect(
-                                                                                                                         DT_DOUBLE).Expect(DT_DUAL).AssertFailed();
+  OpDtypeInfer<ascir_op::StubOp9New>()
+      .Input(DT_INT64)
+      .Input(DT_FLOAT)
+      .Input(DT_FLOAT)
+      .Expect(DT_FLOAT)
+      .Expect(DT_INT64)
+      .Expect(DT_DOUBLE)
+      .Expect(DT_DUAL)
+      .AssertFailed();
   RuntimeStub::UnInstall(&mock_runtime);
 }
 
@@ -2977,7 +3154,7 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp9New_In
   const std::string target_class = "StubOp9New";
   const std::string target_func = "InferDataTypeWithNoCheck";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
   inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
@@ -2999,8 +3176,9 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp9New_In
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-      << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 }
 
 TEST_F(UtestAscendCIR, AscNodeAttr_copy_constrcut_for_ir_attr) {
@@ -3092,8 +3270,7 @@ TEST_F(UtestAscendCIR, Concat_OK) {
   concat.y.format = ge::FORMAT_ND;
   *concat.y.axis = {s0_axis.id, s1_axis.id};
   *concat.y.repeats = {s0, s1 * ge::Symbol(2)};
-  *concat.y.strides = {s1* ge::Symbol(2), sym::kSymbolOne};
-
+  *concat.y.strides = {s1 * ge::Symbol(2), sym::kSymbolOne};
 
   // find Node
   auto data_node_find = graph.FindNode("data");
@@ -3222,7 +3399,7 @@ TEST_F(UtestAscendCIR, CopyFrom) {
   EXPECT_NE(data_node, nullptr);
   data.attr.api.type = ApiType::kAPITypeBuffer;
   data.attr.api.unit = ComputeUnit::kUnitMTE1;
-  data.attr.api.compute_type = ComputeType::kComputeLoad; // fake to check
+  data.attr.api.compute_type = ComputeType::kComputeLoad;  // fake to check
   data.attr.sched.exec_order = 1;
   data.attr.sched.axis = {s0_axis.id, s1_axis.id};
   data.y.dtype = ge::DT_FLOAT16;
@@ -3266,7 +3443,7 @@ TEST_F(UtestAscendCIR, CopyFrom) {
   concat.y.format = ge::FORMAT_ND;
   *concat.y.axis = {s0_axis.id, s1_axis.id};
   *concat.y.repeats = {s0, s1 * ge::Symbol(2)};
-  *concat.y.strides = {s1* ge::Symbol(2), sym::kSymbolOne};
+  *concat.y.strides = {s1 * ge::Symbol(2), sym::kSymbolOne};
   EXPECT_EQ(graph.AddSubGraph(sub_graph), ge::SUCCESS);
   EXPECT_EQ(graph.AddSubGraph(sub_graph2), ge::SUCCESS);
 
@@ -3457,7 +3634,6 @@ TEST_F(UtestAscendCIR, CopyNodeAttr) {
   EXPECT_EQ(abs1_node->outputs[0].attr.vectorized_strides, golden_strides);
 }
 
-
 TEST_F(UtestAscendCIR, AscGraphAttr_Clone_Success) {
   AscGraphAttr asc_graph_attr;
   constexpr uint32_t kMagicNum = 0x5a5a;
@@ -3494,7 +3670,8 @@ TEST_F(UtestAscendCIR, AscNodeAttr_Clone_Success) {
   data_ir_attr->SetIndex(10);
   asc_node_attr.ir_attr = std::move(data_ir_attr);
   asc_node_attr.api.type = ApiType::kAPITypeCompute;
-  MemAttr mem_attr{1, AllocType::kAllocTypeGlobal, Position::kPositionGM, MemHardware::kMemHardwareGM, {1}, "mem_name", 2};
+  MemAttr mem_attr{1, AllocType::kAllocTypeGlobal, Position::kPositionGM, MemHardware::kMemHardwareGM, {1}, "mem_name",
+                   2};
   asc_node_attr.tmp_buffers = {TmpBuffer{TmpBufDesc{Expression(), 1}, mem_attr}};
   auto clone_attr = asc_node_attr.Clone();
   ASSERT_NE(clone_attr, nullptr);
@@ -3533,8 +3710,8 @@ inline std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpSizeForStubOp11(const
   std::vector<std::unique_ptr<ge::TmpBufDesc>> tmp_buf_descs;
   return tmp_buf_descs;
 }
-}
-}
+}  // namespace ascir
+}  // namespace ge
 
 TEST_F(UtestAscendCIR, CalcAscNodeTmpSize) {
   AscGraph graph("test_graph");
@@ -3545,7 +3722,7 @@ TEST_F(UtestAscendCIR, CalcAscNodeTmpSize) {
   ascir_op::Data data("data", graph);
   data.attr.api.type = ApiType::kAPITypeBuffer;
   data.attr.api.unit = ComputeUnit::kUnitMTE1;
-  data.attr.api.compute_type = ComputeType::kComputeLoad; // fake to check
+  data.attr.api.compute_type = ComputeType::kComputeLoad;  // fake to check
   data.attr.sched.exec_order = 1;
   data.attr.sched.axis = {s0_axis.id, s1_axis.id};
   auto data_node = ge::NodeUtilsEx::GetNodeFromOperator(data);
@@ -3573,7 +3750,8 @@ TEST_F(UtestAscendCIR, CalcAscNodeTmpSize) {
 TEST_F(UtestAscendCIR, AscNodeAttr_TmpBuffer_Serialize) {
   AscNodeAttr asc_node_attr;
   const TmpBufDesc tmp_buf_desc{Expression(Symbol(1)), 1};
-  const MemAttr mem_attr{1, AllocType::kAllocTypeGlobal, Position::kPositionGM, MemHardware::kMemHardwareGM, {1}, "mem_name", 2};
+  const MemAttr mem_attr{
+      1, AllocType::kAllocTypeGlobal, Position::kPositionGM, MemHardware::kMemHardwareGM, {1}, "mem_name", 2};
   asc_node_attr.tmp_buffers.emplace_back(TmpBuffer{tmp_buf_desc, mem_attr});
   ascendc_ir::proto::AscNodeAttrGroupsDef asc_node_attr_def;
   asc_node_attr.SerializeAttr(asc_node_attr_def);
@@ -3671,7 +3849,7 @@ TEST_F(UtestAscendCIR, CommonInferDtypeFuncGen) {
   const std::string target_class;
   const std::string target_func = "CommonInferDtype";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
 inline ge::Status CommonInferDtype(const std::string &type, const std::vector<DataType> &input_dtypes,
@@ -3810,8 +3988,9 @@ inline ge::Status CommonInferDtype(const std::string &type, const std::vector<Da
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 }
 
 TEST_F(UtestAscendCIR, CommonInferDtypeWithNoCheckFuncGen) {
@@ -3821,7 +4000,7 @@ TEST_F(UtestAscendCIR, CommonInferDtypeWithNoCheckFuncGen) {
   const std::string target_class;
   const std::string target_func = "CommonInferDtypeWithNoCheck";
 
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
+  auto [sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
 
   const std::string expected_code = R"EXPECT(
 inline ge::Status CommonInferDtypeWithNoCheck(const std::string &type, const std::vector<DataType> &input_dtypes,
@@ -3960,8 +4139,9 @@ inline ge::Status CommonInferDtypeWithNoCheck(const std::string &type, const std
     return str;
   };
 
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
+  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code)) << "Actual code:\n"
+                                                              << actual_code << "\nExpected:\n"
+                                                              << expected_code;
 }
 
 // 正常场景已经在OpDtypeInfer类中校验，这个用例校验异常场景
@@ -4180,7 +4360,7 @@ TEST_F(UtestAscendCIR, AscirRegisterImpTest) {
     }
   };
   class AscIrCodegenStub : public ge::ascir::AscIrCodegen {
-    public:
+   public:
     virtual bool IsVectorFunctionSupported(const ge::AscNode &node) const {
       return true;
     }
@@ -4200,11 +4380,10 @@ TEST_F(UtestAscendCIR, AscirRegisterImpTest) {
     }
   };
   ge::ascir::AscirRegister reg_test;
-  reg_test.Impl(
-      {"v1", "v2", "v3"},
-      {ge::ascir::AscIrImplCreator<AscIrAttStub>(),
-       ge::ascir::AscIrImplCreator<ge::ascir::AscIrCodegen>(),
-       {{"T1", OrderedTensorTypeList{DT_INT8, DT_INT16}}, {"T2", OrderedTensorTypeList{DT_UINT8, DT_INT16}}}});
+  reg_test.Impl({"v1", "v2", "v3"}, {ge::ascir::AscIrImplCreator<AscIrAttStub>(),
+                                     ge::ascir::AscIrImplCreator<ge::ascir::AscIrCodegen>(),
+                                     {{"T1", OrderedTensorTypeList{DT_INT8, DT_INT16}},
+                                      {"T2", OrderedTensorTypeList{DT_UINT8, DT_INT16}}}});
 
   EXPECT_EQ(reg_test.GetSocImplSize(), 3);
 
@@ -4248,10 +4427,10 @@ TEST_F(UtestAscendCIR, AscirRegisterImpTest) {
     EXPECT_EQ(codegen_impl, nullptr);
   }
   {
-    REG_ASC_IR(StubAdd2).Input("x1", "T").Input("x2", "T").Output("y", "T").Impl({"910v1"},
-                                                              {ge::ascir::AscIrImplCreator<AscIrAttStub>(),
-                                                               ge::ascir::AscIrImplCreator<AscIrCodegenStub>(),
-                                                               {{"T", OrderedTensorTypeList{DT_FLOAT16, DT_FLOAT}}}});
+    REG_ASC_IR(StubAdd2).Input("x1", "T").Input("x2", "T").Output("y", "T").Impl(
+        {"910v1"}, {ge::ascir::AscIrImplCreator<AscIrAttStub>(),
+                    ge::ascir::AscIrImplCreator<AscIrCodegenStub>(),
+                    {{"T", OrderedTensorTypeList{DT_FLOAT16, DT_FLOAT}}}});
     auto codegen_impl = ge::ascir::AscirRegistry::GetInstance().GetIrCodegenImpl("910v1", "StubAdd2");
     EXPECT_NE(codegen_impl, nullptr);
     std::vector<bool> is_scalar_list = {false, true};

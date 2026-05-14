@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -144,7 +144,7 @@ TEST(UtestRtVarManager, restore_varibles_external_var) {
   auto rt_var_manager = ModelRtVarManager::Instance(default_session_id);
   ASSERT_NE(rt_var_manager, nullptr);
   void *var_addr = nullptr;
-  rtMalloc(&var_addr, 204800, RT_MEMORY_DEFAULT,GE_MODULE_NAME_U16);
+  rtMalloc(&var_addr, 204800, RT_MEMORY_DEFAULT, GE_MODULE_NAME_U16);
   EXPECT_EQ(rt_var_manager->Init(0, 0, 204800, var_addr, 204800), SUCCESS);
 
   auto var_manager = VarManager::Instance(default_session_id);

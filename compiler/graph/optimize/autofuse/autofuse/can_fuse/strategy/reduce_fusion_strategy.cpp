@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -22,8 +22,9 @@ bool ReduceFusionStrategy::CanFuse(const NodePtr &node1, const NodePtr &node2) {
   if (BackendUtils::IsHorizontal(node1, node2)) {
     GELOGI(
         "node1 %s(%s) and node2 %s(%s) cannot fuse, the reason is [%s][node1 and node2 have horizontal link, and one "
-        "node is Reduce]", node1->GetNamePtr(), node1->GetType().c_str(), node2->GetNamePtr(),
-        node2->GetType().c_str(), ge::NotFuseReasonCode(ge::NotFuseReason::kReduceCanNotFuseHorizontal));
+        "node is Reduce]",
+        node1->GetNamePtr(), node1->GetType().c_str(), node2->GetNamePtr(), node2->GetType().c_str(),
+        ge::NotFuseReasonCode(ge::NotFuseReason::kReduceCanNotFuseHorizontal));
     return false;
   }
 
@@ -44,15 +45,17 @@ bool ReduceFusionStrategy::CanFuse(const NodePtr &node1, const NodePtr &node2) {
     // reduce最多只能向后融合3个elementwise（非AscBackend数量，而是AscBackend内部的elementwise数量）
     const auto config = autofuse::AutoFuseConfig::Config().GetFusionStrategySolver();
     if (attr1->GetReduceFusedElementwiseNodeNum() + BackendUtils::GetComputeNodeNumInAscgraph(node2) >
-        config.max_reduce_can_fuse_elementwise_nums) { // reduce已后融合的elementwise数量+将要融合的elementwise数量不大于3
+        config
+            .max_reduce_can_fuse_elementwise_nums) {  // reduce已后融合的elementwise数量+将要融合的elementwise数量不大于3
       GELOGI(
           "node1 %s(%s) and node2 %s(%s) cannot fuse, the reason is [%s][Reduce can only backward fuse with at most"
-          " 3 elementwise nodes]", node1->GetNamePtr(), node1->GetType().c_str(), node2->GetNamePtr(),
-          node2->GetType().c_str(), ge::NotFuseReasonCode(ge::NotFuseReason::kReduceCanOnlyBackwardFuse3Elementwise));
+          " 3 elementwise nodes]",
+          node1->GetNamePtr(), node1->GetType().c_str(), node2->GetNamePtr(), node2->GetType().c_str(),
+          ge::NotFuseReasonCode(ge::NotFuseReason::kReduceCanOnlyBackwardFuse3Elementwise));
       return false;
     }
   }
   return true;
 }
 REGISTER_FUSION_STRATEGY(ReduceFusionStrategy, loop::FuseType::kReduction);
-}
+}  // namespace ge

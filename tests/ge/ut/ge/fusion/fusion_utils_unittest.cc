@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -27,7 +27,7 @@ std::string GetCodeDir() {
   getcwd(current_path, MMPA_MAX_PATH);
   return current_path;
 }
-}
+}  // namespace
 class UtestFusionUtils : public testing::Test {
  protected:
   void SetUp() {
@@ -37,6 +37,7 @@ class UtestFusionUtils : public testing::Test {
   void TearDown() {
     GetThreadLocalContext().SetGlobalOption(global_options_bak_);
   }
+
  private:
   std::map<std::string, std::string> global_options_bak_;
 };
@@ -54,7 +55,8 @@ TEST_F(UtestFusionUtils, GetFusionSwitchFilePathFromOption) {
 TEST_F(UtestFusionUtils, ParseFusionSwitch) {
   // No option config
   EXPECT_TRUE(FusionUtils::ParseFusionSwitch().empty());
-  std::string json_str = "{\n"
+  std::string json_str =
+      "{\n"
       "      \"Switch\": {\n"
       "          \"GraphFusion\": {\n"
       "            \"CUSTOM_PASS1\" : \"off\",\n"
@@ -77,6 +79,5 @@ TEST_F(UtestFusionUtils, ParseFusionSwitch) {
   EXPECT_EQ(pass_name_2_switches["CUSTOM_PASS3"], false);
   remove("./fusion_switch_config.json");
 }
-} // namespace fusion
-} // namespace ge
-
+}  // namespace fusion
+}  // namespace ge

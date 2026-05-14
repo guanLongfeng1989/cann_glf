@@ -16,7 +16,7 @@
 namespace {
 constexpr size_t kBlockSize = 16 * 1024;
 constexpr int32_t kMemAlignSize = 8;
-}
+}  // namespace
 
 namespace ge {
 AstNodePool::~AstNodePool() {

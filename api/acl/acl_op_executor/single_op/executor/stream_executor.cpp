@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -22,41 +22,35 @@ namespace {
 constexpr const size_t MAX_WORKSPACES = 16U;
 constexpr size_t DATA_MEMORY_ALIGN_SIZE = 32UL;
 
-aclError GetAlignedAndPaddingSize(const size_t size, const bool isPadding, size_t &alignedSize)
-{
-  const size_t padding_size = static_cast<size_t>(ge::TensorUtilsEx::GetPaddingSize());
-  const size_t appendSize = isPadding ? (DATA_MEMORY_ALIGN_SIZE + padding_size)
-                                      : DATA_MEMORY_ALIGN_SIZE;
-  if ((size + appendSize) < size) {
-    ACL_LOG_INNER_ERROR("[Check][Size]size too large: %zu", size);
-    return ACL_ERROR_INVALID_PARAM;
-  }
+aclError GetAlignedAndPaddingSize(const size_t size, const bool isPadding, size_t &alignedSize) {
+    const size_t padding_size = static_cast<size_t>(ge::TensorUtilsEx::GetPaddingSize());
+    const size_t appendSize = isPadding ? (DATA_MEMORY_ALIGN_SIZE + padding_size) : DATA_MEMORY_ALIGN_SIZE;
+    if ((size + appendSize) < size) {
+        ACL_LOG_INNER_ERROR("[Check][Size]size too large: %zu", size);
+        return ACL_ERROR_INVALID_PARAM;
+    }
 
-  alignedSize = (size + appendSize - 1UL) / DATA_MEMORY_ALIGN_SIZE * DATA_MEMORY_ALIGN_SIZE;
-  if (alignedSize == 0) {
-    alignedSize = DATA_MEMORY_ALIGN_SIZE;
-  }
-  return ACL_SUCCESS;
+    alignedSize = (size + appendSize - 1UL) / DATA_MEMORY_ALIGN_SIZE * DATA_MEMORY_ALIGN_SIZE;
+    if (alignedSize == 0) {
+        alignedSize = DATA_MEMORY_ALIGN_SIZE;
+    }
+    return ACL_SUCCESS;
 }
-}
+}  // namespace
 
 std::recursive_mutex Executors::mu;
 std::map<uintptr_t, std::unique_ptr<StreamExecutor>> Executors::executors;
 
 StreamExecutor::StreamExecutor(ResourceManager *const resourceMgr, const aclrtStream aclStream)
-    : resMgr_(resourceMgr), stream_(aclStream)
-{
-}
+    : resMgr_(resourceMgr), stream_(aclStream) {}
 
-aclError StreamExecutor::ExecuteAsync(const AclOp &aclOpDesc,
-                                      const aclDataBuffer *const *const inputs,
-                                      aclDataBuffer *const *const outputs)
-{
+aclError StreamExecutor::ExecuteAsync(const AclOp &aclOpDesc, const aclDataBuffer *const *const inputs,
+                                      aclDataBuffer *const *const outputs) {
     std::shared_ptr<OpKernelDesc> desc;
     const auto ret = OpKernelSelector::GetInstance().GetOpKernelDesc(aclOpDesc, desc);
     if (ret != ACL_SUCCESS) {
         ACL_LOG_INNER_ERROR("[Get][OpKernelDesc]Op with the given shape was not compiled. aclOp = %s",
-            aclOpDesc.DebugString().c_str());
+                            aclOpDesc.DebugString().c_str());
         return ret;
     }
 
@@ -65,12 +59,9 @@ aclError StreamExecutor::ExecuteAsync(const AclOp &aclOpDesc,
     return ACL_SUCCESS;
 }
 
-aclError StreamExecutor::ExecuteAsync(OpKernelDesc &kernelDesc,
-                                      const int32_t numInputs,
-                                      const aclDataBuffer *const *const inputs,
-                                      const int32_t numOutputs,
-                                      aclDataBuffer *const *const outputs)
-{
+aclError StreamExecutor::ExecuteAsync(OpKernelDesc &kernelDesc, const int32_t numInputs,
+                                      const aclDataBuffer *const *const inputs, const int32_t numOutputs,
+                                      aclDataBuffer *const *const outputs) {
     ACL_LOG_DEBUG("Start to execute op by dynamic kernel");
     kernelDesc.timestamp = attr_utils::GetCurrentTimestamp();
     TbeOpTask task(kernelDesc.stubFunc, kernelDesc.blockDim);
@@ -79,13 +70,13 @@ aclError StreamExecutor::ExecuteAsync(OpKernelDesc &kernelDesc,
     return ACL_SUCCESS;
 }
 
-aclError StreamExecutor::InitTbeTask(const OpKernelDesc &desc, const int32_t numInputs,
-    const int32_t numOutputs, TbeOpTask &task)
-{
+aclError StreamExecutor::InitTbeTask(const OpKernelDesc &desc, const int32_t numInputs, const int32_t numOutputs,
+                                     TbeOpTask &task) {
     // create new op task
     const size_t numWorkSpaces = desc.workspaceSizes.size();
     if (numWorkSpaces > MAX_WORKSPACES) {
-        ACL_LOG_INNER_ERROR("[Check][numWorkSpaces]numWorkSpaces invalid, "
+        ACL_LOG_INNER_ERROR(
+            "[Check][numWorkSpaces]numWorkSpaces invalid, "
             "numWorkSpace[%zu] is larger than MAX_WORKSPACES[%zu]",
             numWorkSpaces, MAX_WORKSPACES);
         return ACL_ERROR_INVALID_PARAM;
@@ -106,7 +97,7 @@ aclError StreamExecutor::InitTbeTask(const OpKernelDesc &desc, const int32_t num
     const size_t descSize = tilingDesc.size();
     ACL_CHECK_ASSIGN_SIZET_ADD(numSize, descSize, argSize);
 
-    auto args = std::unique_ptr<uint8_t[]>(new(std::nothrow)uint8_t[argSize]);
+    auto args = std::unique_ptr<uint8_t[]>(new (std::nothrow) uint8_t[argSize]);
     ACL_CHECK_MALLOC_RESULT(args);
     auto *const argBase = args.get();
 
@@ -132,12 +123,11 @@ aclError StreamExecutor::InitTbeTask(const OpKernelDesc &desc, const int32_t num
 }
 
 aclError StreamExecutor::AllocateWorkspaces(const std::vector<size_t> &workspaceSizes,
-    std::vector<uintptr_t> &workspaces)
-{
+                                            std::vector<uintptr_t> &workspaces) {
     const auto numWs = workspaceSizes.size();
     if (numWs > MAX_WORKSPACES) {
-        ACL_LOG_INNER_ERROR("[Check][numWs]numWs invalid, numWs[%zu] is larger than MAX_WORKSPACES[%zu]",
-            numWs, MAX_WORKSPACES);
+        ACL_LOG_INNER_ERROR("[Check][numWs]numWs invalid, numWs[%zu] is larger than MAX_WORKSPACES[%zu]", numWs,
+                            MAX_WORKSPACES);
         return ACL_ERROR_INVALID_PARAM;
     }
 
@@ -166,17 +156,13 @@ aclError StreamExecutor::AllocateWorkspaces(const std::vector<size_t> &workspace
     return ACL_SUCCESS;
 }
 
-StreamExecutor::~StreamExecutor()
-{
+StreamExecutor::~StreamExecutor() {
     ACL_LOG_INFO("StreamExecutor::~StreamExecutor IN");
 }
 
-
-StreamExecutor *Executors::GetOrCreate(const aclrtContext context, const aclrtStream stream)
-{
+StreamExecutor *Executors::GetOrCreate(const aclrtContext context, const aclrtStream stream) {
     auto key = reinterpret_cast<uintptr_t>(stream);
-    if (stream == nullptr)
-    {
+    if (stream == nullptr) {
         // get current context default stream
         aclrtStream curCtxDefaultStream = nullptr;
         const aclError aclErr = aclrtCtxGetCurrentDefaultStream(&curCtxDefaultStream);
@@ -193,12 +179,12 @@ StreamExecutor *Executors::GetOrCreate(const aclrtContext context, const aclrtSt
         return it->second.get();
     }
 
-    auto *resMgr = new(std::nothrow) ResourceManager(context);
+    auto *resMgr = new (std::nothrow) ResourceManager(context);
     if (resMgr == nullptr) {
         return nullptr;
     }
 
-    auto *const executor = new(std::nothrow) StreamExecutor(resMgr, stream);
+    auto *const executor = new (std::nothrow) StreamExecutor(resMgr, stream);
     if (executor == nullptr) {
         ACL_DELETE_AND_SET_NULL(resMgr);
         return nullptr;
@@ -208,8 +194,7 @@ StreamExecutor *Executors::GetOrCreate(const aclrtContext context, const aclrtSt
     return executor;
 }
 
-void Executors::RemoveExecutor(const aclrtStream stream)
-{
+void Executors::RemoveExecutor(const aclrtStream stream) {
     auto key = reinterpret_cast<uintptr_t>(stream);
     if (key != 0U) {
         ACL_LOG_INFO("To remove executor by stream = %lu", key);
@@ -227,4 +212,4 @@ void Executors::RemoveExecutor(const aclrtStream stream)
     const std::lock_guard<std::recursive_mutex> lk(mu);
     (void)executors.erase(key);
 }
-} // namespace acl
+}  // namespace acl

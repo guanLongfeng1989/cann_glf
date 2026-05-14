@@ -85,7 +85,7 @@ class TestRegbaseApiXorUT : public testing::Test {
     CreateTensorInput(param);
 
     // 构造Api调用函数
-    auto kernel = [&param] {InvokeTensorTensorKernel(param);};
+    auto kernel = [&param] { InvokeTensorTensorKernel(param); };
 
     // 调用kernel
     AscendC::SetKernelMode(KernelMode::AIV_MODE);

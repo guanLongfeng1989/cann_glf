@@ -27,25 +27,23 @@
 #include "graph/types.h"
 
 namespace {
-const char* const kVtString = "VT_STRING";
-const char* const kVtListString = "VT_LIST_STRING";
-const char* const kVtFloat = "VT_FLOAT";
-const char* const kVtListFloat = "VT_LIST_FLOAT";
-const char* const kVtInt = "VT_INT";
-const char* const kVtListInt = "VT_LIST_INT";
-const char* const kVtListListInt = "VT_LIST_LIST_INT";
-const char* const kVtBool = "VT_BOOL";
-const char* const kVtListBool = "VT_LIST_BOOL";
-const char* const kVtDataType = "VT_DATA_TYPE";
-const char* const kVtListDataType = "VT_LIST_DATA_TYPE";
-const char* const kVtTensor = "VT_TENSOR";
-const char* const kVtListTensor = "VT_LIST_TENSOR";
+const char *const kVtString = "VT_STRING";
+const char *const kVtListString = "VT_LIST_STRING";
+const char *const kVtFloat = "VT_FLOAT";
+const char *const kVtListFloat = "VT_LIST_FLOAT";
+const char *const kVtInt = "VT_INT";
+const char *const kVtListInt = "VT_LIST_INT";
+const char *const kVtListListInt = "VT_LIST_LIST_INT";
+const char *const kVtBool = "VT_BOOL";
+const char *const kVtListBool = "VT_LIST_BOOL";
+const char *const kVtDataType = "VT_DATA_TYPE";
+const char *const kVtListDataType = "VT_LIST_DATA_TYPE";
+const char *const kVtTensor = "VT_TENSOR";
+const char *const kVtListTensor = "VT_LIST_TENSOR";
 using AttrValueMap = google::protobuf::Map<string, aicpuops::AttrValue>;
 
-void ConvertGeToAicpuTensor(const ge::GeTensorDesc &tensor_desc,
-                            const std::string &tensor_name,
-                            const ge::Tensor &ge_tensor,
-                            aicpuops::Tensor *aicpu_tensor) {
+void ConvertGeToAicpuTensor(const ge::GeTensorDesc &tensor_desc, const std::string &tensor_name,
+                            const ge::Tensor &ge_tensor, aicpuops::Tensor *aicpu_tensor) {
   aicpu_tensor->set_name(tensor_name);
   aicpu_tensor->set_tensor_type(tensor_desc.GetDataType());
   aicpu_tensor->set_data_ptr(static_cast<uint64_t>(reinterpret_cast<intptr_t>(ge_tensor.GetData())));
@@ -62,13 +60,12 @@ void ConvertGeToAicpuTensor(const ge::GeTensorDesc &tensor_desc,
     }
     shape->set_data_format(static_cast<ge::Format>(tensor_desc.GetFormat()));
   }
-  AICPUE_LOGI("Op set tensor[%s], tensor info[type:%d, data:%p, size:%llu].",
-         tensor_name.c_str(), static_cast<int>(tensor_desc.GetDataType()),
-         ge_tensor.GetData(), ge_tensor.GetSize());
+  AICPUE_LOGI("Op set tensor[%s], tensor info[type:%d, data:%p, size:%llu].", tensor_name.c_str(),
+              static_cast<int>(tensor_desc.GetDataType()), ge_tensor.GetData(), ge_tensor.GetSize());
 }
 
-int32_t AddStringAttrToNodeDef(const ge::Operator &op, const char *name,
-                               [[maybe_unused]] aicpuops::NodeDef node_def, aicpuops::AttrValue &attr_value) {
+int32_t AddStringAttrToNodeDef(const ge::Operator &op, const char *name, [[maybe_unused]] aicpuops::NodeDef node_def,
+                               aicpuops::AttrValue &attr_value) {
   std::string s;
   ge::graphStatus ret = op.GetAttr(name, s);
   if (ret != ge::GRAPH_SUCCESS) {
@@ -102,8 +99,8 @@ int32_t AddListStringAttrToNodeDef(const ge::Operator &op, const char *name,
   return 0;
 }
 
-int32_t AddFloatAttrToNodeDef(const ge::Operator &op, const char *name,
-                              [[maybe_unused]] aicpuops::NodeDef node_def, aicpuops::AttrValue &attr_value) {
+int32_t AddFloatAttrToNodeDef(const ge::Operator &op, const char *name, [[maybe_unused]] aicpuops::NodeDef node_def,
+                              aicpuops::AttrValue &attr_value) {
   float f = 0;
   ge::graphStatus ret = op.GetAttr(name, f);
   if (ret != ge::GRAPH_SUCCESS) {
@@ -116,8 +113,8 @@ int32_t AddFloatAttrToNodeDef(const ge::Operator &op, const char *name,
   return 0;
 }
 
-int32_t AddListFloatAttrToNodeDef(const ge::Operator &op, const char *name,
-                                  [[maybe_unused]] aicpuops::NodeDef node_def, aicpuops::AttrValue &attr_value) {
+int32_t AddListFloatAttrToNodeDef(const ge::Operator &op, const char *name, [[maybe_unused]] aicpuops::NodeDef node_def,
+                                  aicpuops::AttrValue &attr_value) {
   std::vector<float> list_f;
   ge::graphStatus ret = op.GetAttr(name, list_f);
   if (ret != ge::GRAPH_SUCCESS) {
@@ -137,8 +134,8 @@ int32_t AddListFloatAttrToNodeDef(const ge::Operator &op, const char *name,
   return 0;
 }
 
-int32_t AddBoolAttrToNodeDef(const ge::Operator &op, const char *name,
-                             [[maybe_unused]] aicpuops::NodeDef node_def, aicpuops::AttrValue &attr_value) {
+int32_t AddBoolAttrToNodeDef(const ge::Operator &op, const char *name, [[maybe_unused]] aicpuops::NodeDef node_def,
+                             aicpuops::AttrValue &attr_value) {
   bool b = false;
   ge::graphStatus ret = op.GetAttr(name, b);
   if (ret != ge::GRAPH_SUCCESS) {
@@ -151,8 +148,8 @@ int32_t AddBoolAttrToNodeDef(const ge::Operator &op, const char *name,
   return 0;
 }
 
-int32_t AddListBoolAttrToNodeDef(const ge::Operator &op, const char *name,
-                                 [[maybe_unused]] aicpuops::NodeDef node_def, aicpuops::AttrValue &attr_value) {
+int32_t AddListBoolAttrToNodeDef(const ge::Operator &op, const char *name, [[maybe_unused]] aicpuops::NodeDef node_def,
+                                 aicpuops::AttrValue &attr_value) {
   std::vector<bool> list_b;
   ge::graphStatus ret = op.GetAttr(name, list_b);
   if (ret != ge::GRAPH_SUCCESS) {
@@ -172,8 +169,8 @@ int32_t AddListBoolAttrToNodeDef(const ge::Operator &op, const char *name,
   return 0;
 }
 
-int32_t AddIntAttrToNodeDef(const ge::Operator &op, const char *name,
-                            [[maybe_unused]] aicpuops::NodeDef node_def, aicpuops::AttrValue &attr_value) {
+int32_t AddIntAttrToNodeDef(const ge::Operator &op, const char *name, [[maybe_unused]] aicpuops::NodeDef node_def,
+                            aicpuops::AttrValue &attr_value) {
   int64_t i = 0;
   ge::graphStatus ret = op.GetAttr(name, i);
   if (ret != ge::GRAPH_SUCCESS) {
@@ -186,8 +183,8 @@ int32_t AddIntAttrToNodeDef(const ge::Operator &op, const char *name,
   return 0;
 }
 
-int32_t AddListIntAttrToNodeDef(const ge::Operator &op, const char *name,
-                                [[maybe_unused]] aicpuops::NodeDef node_def, aicpuops::AttrValue &attr_value) {
+int32_t AddListIntAttrToNodeDef(const ge::Operator &op, const char *name, [[maybe_unused]] aicpuops::NodeDef node_def,
+                                aicpuops::AttrValue &attr_value) {
   std::vector<int64_t> list_i;
   ge::graphStatus ret = op.GetAttr(name, list_i);
   if (ret != ge::GRAPH_SUCCESS) {
@@ -232,8 +229,8 @@ int32_t AddListListIntAttrToNodeDef(const ge::Operator &op, const char *name,
   return 0;
 }
 
-int32_t AddDataTypeAttrToNodeDef(const ge::Operator &op, const char *name,
-                                 [[maybe_unused]] aicpuops::NodeDef node_def, aicpuops::AttrValue &attr_value) {
+int32_t AddDataTypeAttrToNodeDef(const ge::Operator &op, const char *name, [[maybe_unused]] aicpuops::NodeDef node_def,
+                                 aicpuops::AttrValue &attr_value) {
   ge::DataType data_type = ge::DT_UNDEFINED;
   ge::graphStatus ret = op.GetAttr(name, data_type);
   if (ret != ge::GRAPH_SUCCESS) {
@@ -267,8 +264,8 @@ int32_t AddListDataTypeAttrToNodeDef(const ge::Operator &op, const char *name,
   return 0;
 }
 
-int32_t AddTensorAttrToNodeDef(const ge::Operator &op, const char *name,
-                               [[maybe_unused]] aicpuops::NodeDef node_def, aicpuops::AttrValue &attr_value) {
+int32_t AddTensorAttrToNodeDef(const ge::Operator &op, const char *name, [[maybe_unused]] aicpuops::NodeDef node_def,
+                               aicpuops::AttrValue &attr_value) {
   ge::Tensor ge_tensor;
   ge::graphStatus ret = op.GetAttr(name, ge_tensor);
   if (ret != ge::GRAPH_SUCCESS) {
@@ -294,12 +291,12 @@ int32_t AddTensorAttrToNodeDef(const ge::Operator &op, const char *name,
   for (size_t i = 0; i < dims.size(); i++) {
     aicpuops::TensorShape_Dim *aicpu_dims = shape->add_dim();
     if (aicpu_dims == nullptr) {
-      return -1; 
+      return -1;
     }
     aicpu_dims->set_size(dims[i]);
   }
 
-  AICPUE_LOGD("Finish add tensor attr to neod def, name[%s].", name);                           
+  AICPUE_LOGD("Finish add tensor attr to neod def, name[%s].", name);
   return 0;
 }
 
@@ -321,7 +318,7 @@ int32_t AddListTensorAttrToNodeDef(const ge::Operator &op, const char *name,
     if (aicpu_tensor == nullptr) {
       return -1;
     }
-  
+
     ge::TensorDesc ge_tensor_desc = ge_tensor.GetTensorDesc();
     aicpu_tensor->set_tensor_type(ge_tensor_desc.GetDataType());
     aicpu_tensor->set_data_ptr(static_cast<uint64_t>(reinterpret_cast<intptr_t>(ge_tensor.GetData())));
@@ -336,7 +333,7 @@ int32_t AddListTensorAttrToNodeDef(const ge::Operator &op, const char *name,
     for (size_t i = 0; i < dims.size(); i++) {
       aicpuops::TensorShape_Dim *aicpu_dims = shape->add_dim();
       if (aicpu_dims == nullptr) {
-        return -1; 
+        return -1;
       }
       aicpu_dims->set_size(dims[i]);
     }
@@ -346,10 +343,8 @@ int32_t AddListTensorAttrToNodeDef(const ge::Operator &op, const char *name,
   return 0;
 }
 
-int32_t AddListAttrToNodeDef(const ge::Operator &op, const char *name,
-                             const std::string &type,
-                             aicpuops::NodeDef node_def,
-                             aicpuops::AttrValue &attr_value) {
+int32_t AddListAttrToNodeDef(const ge::Operator &op, const char *name, const std::string &type,
+                             aicpuops::NodeDef node_def, aicpuops::AttrValue &attr_value) {
   int32_t ret = 0;
   if (type == kVtListString) {
     ret = AddListStringAttrToNodeDef(op, name, node_def, attr_value);
@@ -366,14 +361,12 @@ int32_t AddListAttrToNodeDef(const ge::Operator &op, const char *name,
   } else if (type == kVtListTensor) {
     ret = AddListTensorAttrToNodeDef(op, name, node_def, attr_value);
   } else {
-    AICPUE_LOGW("Attr type is unsuported, name: [%s], type: [%s].",
-           name, type.c_str());
+    AICPUE_LOGW("Attr type is unsuported, name: [%s], type: [%s].", name, type.c_str());
   }
   return ret;
 }
 
-int32_t AddAttrToNodeDef(const ge::Operator &op, const char *name,
-                         const std::string type, aicpuops::NodeDef node_def,
+int32_t AddAttrToNodeDef(const ge::Operator &op, const char *name, const std::string type, aicpuops::NodeDef node_def,
                          aicpuops::AttrValue &attr_value) {
   int32_t ret = 0;
   if (type.empty() || type[0] == '_') {
@@ -399,20 +392,17 @@ int32_t AddAttrToNodeDef(const ge::Operator &op, const char *name,
 }  // namespace
 
 extern "C" {
-__attribute__((visibility("default"))) int32_t InitCpuConstantFoldingNew(
-    ge::HostCpuOp *(*create_fn)()) {
+__attribute__((visibility("default"))) int32_t InitCpuConstantFoldingNew(ge::HostCpuOp *(*create_fn)()) {
   AICPUE_LOGI("Init cpu constant folding begin.");
   std::set<std::string> black_list = {"Assign", "NoOp", "TruncatedNormal"};
-  std::vector<std::string> ops =
-      aicpu::CpuKernelRegister::Instance().GetAllRegisteredOpTypes();
+  std::vector<std::string> ops = aicpu::CpuKernelRegister::Instance().GetAllRegisteredOpTypes();
   AICPUE_LOGI("Number of registered ops: %llu", static_cast<uint64_t>(ops.size()));
   for (const std::string &op_type : ops) {
     if (black_list.find(op_type) != black_list.end()) {
       continue;
     }
     AICPUE_LOGI("Register op[%s].", op_type.c_str());
-    ::ge::HostCpuOpRegistrar registrar __attribute__((unused)) =
-        ::ge::HostCpuOpRegistrar(op_type.c_str(), create_fn);
+    ::ge::HostCpuOpRegistrar registrar __attribute__((unused)) = ::ge::HostCpuOpRegistrar(op_type.c_str(), create_fn);
   }
   return 0;
 }
@@ -448,8 +438,7 @@ __attribute__((visibility("default"))) int32_t CpuConstantFoldingComputeNew(
     std::string input_name = op_desc->GetInputNameByIndex(i);
     auto iter = inputs.find(input_name);
     if (iter == inputs.end()) {
-      AICPUE_LOGW("Op[%s] input tensor[%s] is not found in inputs.",
-             op_type.GetString(), input_name.c_str());
+      AICPUE_LOGW("Op[%s] input tensor[%s] is not found in inputs.", op_type.GetString(), input_name.c_str());
       return -1;
     }
 
@@ -466,8 +455,7 @@ __attribute__((visibility("default"))) int32_t CpuConstantFoldingComputeNew(
     std::string output_name = op_desc->GetOutputNameByIndex(i);
     auto iter = outputs.find(output_name);
     if (iter == outputs.end()) {
-      AICPUE_LOGW("Op[%s] output tensor[%s] is not found in outputs.",
-             op_type.GetString(), output_name.c_str());
+      AICPUE_LOGW("Op[%s] output tensor[%s] is not found in outputs.", op_type.GetString(), output_name.c_str());
       return -1;
     }
 
@@ -475,8 +463,7 @@ __attribute__((visibility("default"))) int32_t CpuConstantFoldingComputeNew(
     if (output_tensor == nullptr) {
       return -1;
     }
-    ConvertGeToAicpuTensor(output_desc, output_name, iter->second,
-                           output_tensor);
+    ConvertGeToAicpuTensor(output_desc, output_name, iter->second, output_tensor);
   }
 
   std::map<ge::AscendString, ge::AscendString> attrs;
@@ -494,12 +481,12 @@ __attribute__((visibility("default"))) int32_t CpuConstantFoldingComputeNew(
 
     auto node_def_attrs = node_def.mutable_attrs();
     if (node_def_attrs == nullptr) {
-      return -1;    
+      return -1;
     }
 
     auto pair = node_def_attrs->insert(AttrValueMap::value_type(std::string(name), attr_value));
     if (!pair.second) {
-      return -1;    
+      return -1;
     }
   }
 

@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -28,7 +28,7 @@ using namespace ge::ops;
 using namespace ge::ascir_op;
 using namespace codegen;
 
-template<ge::DataType T>
+template <ge::DataType T>
 void CreateGraph(ge::AscGraph &graph, int axis = 0) {
   ge::Expression One = ge::Symbol(1);
   ge::Expression param_last_exp = ge::Symbol(4000);
@@ -82,7 +82,7 @@ void CreateGraph(ge::AscGraph &graph, int axis = 0) {
   *y.y.strides = {indices_second_exp, One};
 }
 
-template<ge::DataType T>
+template <ge::DataType T>
 void CreateManyAxisGraph(ge::AscGraph &graph, std::vector<ge::Axis> &axes, std::vector<ge::Expression> &exps) {
   ge::ascir_op::Data x1("x1", graph);
   ge::ascir_op::Data x2("x2", graph);
@@ -127,8 +127,9 @@ void CreateManyAxisGraph(ge::AscGraph &graph, std::vector<ge::Axis> &axes, std::
   *y.y.strides = {exps[3], exps[4]};
 }
 
-template<ge::DataType T>
-std::vector<ge::AxisId> CreateGraphAttrAxisIsNotLastAxisAndOneVecAxis(ge::AscGraph &graph, codegen::Tiler &tiler, int gather_axis = 0) {
+template <ge::DataType T>
+std::vector<ge::AxisId> CreateGraphAttrAxisIsNotLastAxisAndOneVecAxis(ge::AscGraph &graph, codegen::Tiler &tiler,
+                                                                      int gather_axis = 0) {
   auto s0 = graph.CreateSizeVar("s0");
   auto s1 = graph.CreateSizeVar("s1");
   auto s2 = graph.CreateSizeVar("s2");
@@ -292,7 +293,7 @@ std::vector<ge::AxisId> CreateGraphAttrAxisIsNotLastAxisAndOneVecAxis(ge::AscGra
 
   store->outputs[0].attr.mem.tensor_id = 4;
   store->outputs[0].attr.mem.alloc_type = AllocType::kAllocTypeGlobal;
-  store->outputs[0].attr.mem.hardware =  MemHardware::kMemHardwareGM;
+  store->outputs[0].attr.mem.hardware = MemHardware::kMemHardwareGM;
   store->outputs[0].attr.mem.position = Position::kPositionGM;
   store->outputs[0].attr.buf.id = ge::kIdNone;
   store->outputs[0].attr.que.id = ge::kIdNone;
@@ -304,8 +305,9 @@ std::vector<ge::AxisId> CreateGraphAttrAxisIsNotLastAxisAndOneVecAxis(ge::AscGra
   return current_axis;
 }
 
-template<ge::DataType T>
-std::vector<ge::AxisId> CreateGraphAttrAxisIsNotLastAxisAndTwoVecAxis(ge::AscGraph &graph, codegen::Tiler &tiler, int gather_axis = 0) {
+template <ge::DataType T>
+std::vector<ge::AxisId> CreateGraphAttrAxisIsNotLastAxisAndTwoVecAxis(ge::AscGraph &graph, codegen::Tiler &tiler,
+                                                                      int gather_axis = 0) {
   auto s0 = graph.CreateSizeVar("s0");
   auto s1 = graph.CreateSizeVar("s1");
   auto s2 = graph.CreateSizeVar("s2");
@@ -472,7 +474,7 @@ std::vector<ge::AxisId> CreateGraphAttrAxisIsNotLastAxisAndTwoVecAxis(ge::AscGra
 
   store->outputs[0].attr.mem.tensor_id = 4;
   store->outputs[0].attr.mem.alloc_type = AllocType::kAllocTypeGlobal;
-  store->outputs[0].attr.mem.hardware =  MemHardware::kMemHardwareGM;
+  store->outputs[0].attr.mem.hardware = MemHardware::kMemHardwareGM;
   store->outputs[0].attr.mem.position = Position::kPositionGM;
   store->outputs[0].attr.buf.id = ge::kIdNone;
   store->outputs[0].attr.que.id = ge::kIdNone;
@@ -484,8 +486,10 @@ std::vector<ge::AxisId> CreateGraphAttrAxisIsNotLastAxisAndTwoVecAxis(ge::AscGra
   return current_axis;
 }
 
-template<ge::DataType T>
-std::vector<ge::AxisId> CreateGraphAttrAxisIsLastAxisAndParamHasMoreThanOneAxis(ge::AscGraph &graph, codegen::Tiler &tiler, int gather_axis = 0) {
+template <ge::DataType T>
+std::vector<ge::AxisId> CreateGraphAttrAxisIsLastAxisAndParamHasMoreThanOneAxis(ge::AscGraph &graph,
+                                                                                codegen::Tiler &tiler,
+                                                                                int gather_axis = 0) {
   auto s0 = graph.CreateSizeVar("s0");
   auto s1 = graph.CreateSizeVar("s1");
   auto s2 = graph.CreateSizeVar("s2");
@@ -649,7 +653,7 @@ std::vector<ge::AxisId> CreateGraphAttrAxisIsLastAxisAndParamHasMoreThanOneAxis(
 
   store->outputs[0].attr.mem.tensor_id = 4;
   store->outputs[0].attr.mem.alloc_type = AllocType::kAllocTypeGlobal;
-  store->outputs[0].attr.mem.hardware =  MemHardware::kMemHardwareGM;
+  store->outputs[0].attr.mem.hardware = MemHardware::kMemHardwareGM;
   store->outputs[0].attr.mem.position = Position::kPositionGM;
   store->outputs[0].attr.buf.id = ge::kIdNone;
   store->outputs[0].attr.que.id = ge::kIdNone;
@@ -661,7 +665,8 @@ std::vector<ge::AxisId> CreateGraphAttrAxisIsLastAxisAndParamHasMoreThanOneAxis(
   return current_axis;
 }
 
-std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Mid_Axis(ge::AscGraph &graph, codegen::Tiler &tiler, ge::ComputeType compute_type = ge::ComputeType::kComputeGather) {
+std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Mid_Axis(
+    ge::AscGraph &graph, codegen::Tiler &tiler, ge::ComputeType compute_type = ge::ComputeType::kComputeGather) {
   auto s0 = graph.CreateSizeVar("s0");
   auto s1 = graph.CreateSizeVar("s1");
   auto s2 = graph.CreateSizeVar("s2");
@@ -680,7 +685,7 @@ std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Mid_Axis(ge::AscGraph &
   x1_.attr.sched.axis = {z0.id, z1.id, z2.id};
   *x1_.y.axis = {z0.id, z1.id, z2.id};
   *x1_.y.repeats = {s0, s1, s2};
-  *x1_.y.strides = {s1 * s2 ,s2 , One};
+  *x1_.y.strides = {s1 * s2, s2, One};
 
   Data x2_("x2");
   graph.AddNode(x2_);
@@ -816,7 +821,7 @@ std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Mid_Axis(ge::AscGraph &
 
   store->outputs[0].attr.mem.tensor_id = 4;
   store->outputs[0].attr.mem.alloc_type = AllocType::kAllocTypeGlobal;
-  store->outputs[0].attr.mem.hardware =  MemHardware::kMemHardwareGM;
+  store->outputs[0].attr.mem.hardware = MemHardware::kMemHardwareGM;
   store->outputs[0].attr.mem.position = Position::kPositionGM;
   store->outputs[0].attr.buf.id = ge::kIdNone;
   store->outputs[0].attr.que.id = ge::kIdNone;
@@ -828,7 +833,8 @@ std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Mid_Axis(ge::AscGraph &
   return current_axis;
 }
 
-std::vector<ge::AxisId> CreateGraphGatherWithComputeType_First_Axis(ge::AscGraph &graph, codegen::Tiler &tiler, ge::ComputeType compute_type = ge::ComputeType::kComputeGather) {
+std::vector<ge::AxisId> CreateGraphGatherWithComputeType_First_Axis(
+    ge::AscGraph &graph, codegen::Tiler &tiler, ge::ComputeType compute_type = ge::ComputeType::kComputeGather) {
   auto s0 = graph.CreateSizeVar("s0");
   auto s1 = graph.CreateSizeVar("s1");
   auto s2 = graph.CreateSizeVar("s2");
@@ -977,7 +983,7 @@ std::vector<ge::AxisId> CreateGraphGatherWithComputeType_First_Axis(ge::AscGraph
 
   store->outputs[0].attr.mem.tensor_id = 4;
   store->outputs[0].attr.mem.alloc_type = AllocType::kAllocTypeGlobal;
-  store->outputs[0].attr.mem.hardware =  MemHardware::kMemHardwareGM;
+  store->outputs[0].attr.mem.hardware = MemHardware::kMemHardwareGM;
   store->outputs[0].attr.mem.position = Position::kPositionGM;
   store->outputs[0].attr.buf.id = ge::kIdNone;
   store->outputs[0].attr.que.id = ge::kIdNone;
@@ -989,7 +995,8 @@ std::vector<ge::AxisId> CreateGraphGatherWithComputeType_First_Axis(ge::AscGraph
   return current_axis;
 }
 
-std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Single_Axis(ge::AscGraph &graph, codegen::Tiler &tiler, ge::ComputeType compute_type = ge::ComputeType::kComputeGather) {
+std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Single_Axis(
+    ge::AscGraph &graph, codegen::Tiler &tiler, ge::ComputeType compute_type = ge::ComputeType::kComputeGather) {
   auto s0 = graph.CreateSizeVar("s0");
   auto s1 = graph.CreateSizeVar("s1");
 
@@ -1131,7 +1138,7 @@ std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Single_Axis(ge::AscGrap
 
   store->outputs[0].attr.mem.tensor_id = 4;
   store->outputs[0].attr.mem.alloc_type = AllocType::kAllocTypeGlobal;
-  store->outputs[0].attr.mem.hardware =  MemHardware::kMemHardwareGM;
+  store->outputs[0].attr.mem.hardware = MemHardware::kMemHardwareGM;
   store->outputs[0].attr.mem.position = Position::kPositionGM;
   store->outputs[0].attr.buf.id = ge::kIdNone;
   store->outputs[0].attr.que.id = ge::kIdNone;
@@ -1143,7 +1150,8 @@ std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Single_Axis(ge::AscGrap
   return current_axis;
 }
 
-std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Tail_Axis(ge::AscGraph &graph, codegen::Tiler &tiler, ge::ComputeType compute_type = ge::ComputeType::kComputeGather) {
+std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Tail_Axis(
+    ge::AscGraph &graph, codegen::Tiler &tiler, ge::ComputeType compute_type = ge::ComputeType::kComputeGather) {
   auto s0 = graph.CreateSizeVar("s0");
   auto s1 = graph.CreateSizeVar("s1");
   auto s2 = graph.CreateSizeVar("s2");
@@ -1292,7 +1300,7 @@ std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Tail_Axis(ge::AscGraph 
 
   store->outputs[0].attr.mem.tensor_id = 4;
   store->outputs[0].attr.mem.alloc_type = AllocType::kAllocTypeGlobal;
-  store->outputs[0].attr.mem.hardware =  MemHardware::kMemHardwareGM;
+  store->outputs[0].attr.mem.hardware = MemHardware::kMemHardwareGM;
   store->outputs[0].attr.mem.position = Position::kPositionGM;
   store->outputs[0].attr.buf.id = ge::kIdNone;
   store->outputs[0].attr.que.id = ge::kIdNone;
@@ -1304,7 +1312,8 @@ std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Tail_Axis(ge::AscGraph 
   return current_axis;
 }
 
-std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Failed(ge::AscGraph &graph, codegen::Tiler &tiler, ge::ComputeType compute_type = ge::ComputeType::kComputeGather) {
+std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Failed(
+    ge::AscGraph &graph, codegen::Tiler &tiler, ge::ComputeType compute_type = ge::ComputeType::kComputeGather) {
   auto s0 = graph.CreateSizeVar("s0");
   auto s1 = graph.CreateSizeVar("s1");
   auto s2 = graph.CreateSizeVar("s2");
@@ -1453,7 +1462,7 @@ std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Failed(ge::AscGraph &gr
 
   store->outputs[0].attr.mem.tensor_id = 4;
   store->outputs[0].attr.mem.alloc_type = AllocType::kAllocTypeGlobal;
-  store->outputs[0].attr.mem.hardware =  MemHardware::kMemHardwareGM;
+  store->outputs[0].attr.mem.hardware = MemHardware::kMemHardwareGM;
   store->outputs[0].attr.mem.position = Position::kPositionGM;
   store->outputs[0].attr.buf.id = ge::kIdNone;
   store->outputs[0].attr.que.id = ge::kIdNone;
@@ -1465,14 +1474,14 @@ std::vector<ge::AxisId> CreateGraphGatherWithComputeType_Failed(ge::AscGraph &gr
   return current_axis;
 }
 
-template<ge::DataType T>
-std::vector<ge::AxisId> CreateGraphAttrAxisIsLastAxisAndParamHasOnlyOneAxis(ge::AscGraph &graph, codegen::Tiler &tiler, int gather_axis = 0) {
+template <ge::DataType T>
+std::vector<ge::AxisId> CreateGraphAttrAxisIsLastAxisAndParamHasOnlyOneAxis(ge::AscGraph &graph, codegen::Tiler &tiler,
+                                                                            int gather_axis = 0) {
   auto s0 = graph.CreateSizeVar("s0");
   auto s1 = graph.CreateSizeVar("s1");
 
   auto z0 = graph.CreateAxis("z0", s0);
   auto z1 = graph.CreateAxis("z1", s1);
-
 
   Data x1_("x1");
   graph.AddNode(x1_);
@@ -1610,7 +1619,7 @@ std::vector<ge::AxisId> CreateGraphAttrAxisIsLastAxisAndParamHasOnlyOneAxis(ge::
 
   store->outputs[0].attr.mem.tensor_id = 4;
   store->outputs[0].attr.mem.alloc_type = AllocType::kAllocTypeGlobal;
-  store->outputs[0].attr.mem.hardware =  MemHardware::kMemHardwareGM;
+  store->outputs[0].attr.mem.hardware = MemHardware::kMemHardwareGM;
   store->outputs[0].attr.mem.position = Position::kPositionGM;
   store->outputs[0].attr.buf.id = ge::kIdNone;
   store->outputs[0].attr.que.id = ge::kIdNone;
@@ -1621,8 +1630,6 @@ std::vector<ge::AxisId> CreateGraphAttrAxisIsLastAxisAndParamHasOnlyOneAxis(ge::
   std::vector<ge::AxisId> current_axis = {z1TB->id, z1Tb->id};
   return current_axis;
 }
-
-
 
 TEST(CodegenKernel, LoadGatherRegApiCall_ShouldReturnSuccess_WhenParamHasOnlyOneAxis) {
   std::string binaryname = "GatherExtend";
@@ -1714,7 +1721,7 @@ TEST(CodegenKernel, LoadGatherRegApiCall_WhenAttrAxisIsNotLastAxisAndTwoVecAxis)
   EXPECT_EQ(status, ge::SUCCESS);
 }
 
-TEST(CodegenKernel,  LoadGatherRegApiCall_WhenAxisIsBiggerThanParamSize) {
+TEST(CodegenKernel, LoadGatherRegApiCall_WhenAxisIsBiggerThanParamSize) {
   std::string binaryname = "GatherExtend";
 
   codegen::Tiler tiler;
@@ -1744,7 +1751,7 @@ TEST(CodegenKernel,  LoadGatherRegApiCall_WhenAxisIsBiggerThanParamSize) {
   EXPECT_EQ(status, ge::FAILED);
 }
 
-TEST(CodegenKernel,  LoadGatherRegApiCall_WhenAixsIsLastAxisAndParamHasMoreThanOneAxis) {
+TEST(CodegenKernel, LoadGatherRegApiCall_WhenAixsIsLastAxisAndParamHasMoreThanOneAxis) {
   std::string binaryname = "GatherExtend";
 
   codegen::Tiler tiler;
@@ -1796,7 +1803,6 @@ TEST(CodegenKernel, LoadGatherRegApiCall_WhenGatherComputeTypeIsGather) {
   auto status = call.Generate(tpipe, current_axis, result);
   EXPECT_EQ(status, ge::SUCCESS);
 }
-
 
 TEST(CodegenKernel, LoadGatherRegApiCall_WhenGatherComputeTypeIsLoad_Mid_Axis) {
   codegen::Tiler tiler;

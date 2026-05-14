@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -77,17 +77,17 @@ Status ClipByValueApiCall::Generate(const TPipe &tpipe, const std::vector<ascir:
   stringstream ss;
   ss << this->api_name_ << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], ";  // 输出
   if (x1_is_scalar_scene) {
-    ss << x1_scalar << ", ";  // 输入1
+    ss << x1_scalar << ", ";                                                                                 // 输入1
   } else {
-    ss << x1 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x1) << "], ";  // 输入1
+    ss << x1 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x1) << "], ";                        // 输入1
   }
   if (x2_is_scalar_scene) {
-    ss << x2_scalar << ", ";  // 输入2
+    ss << x2_scalar << ", ";                                                           // 输入2
   } else {
     ss << x2 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x2) << "], ";  // 输入2
   }
   if (x3_is_scalar_scene) {
-    ss << x3_scalar;  // 输入3
+    ss << x3_scalar;                                                                 // 输入3
   } else {
     ss << x3 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x3) << "]";  // 输入3
   }

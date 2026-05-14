@@ -694,7 +694,7 @@ HcclResult HcomExecutor::RunGather(std::vector<u64> &addrInfo, std::vector<u64> 
   std::vector<u64> perThreadCounts(GATHER_THREAD_NUM, perThreadCount);
   perThreadCounts[GATHER_THREAD_NUM - 1] = addrInfo.size() / NUM_TWO - perThreadCount * (GATHER_THREAD_NUM - 1);
   std::vector<u64> offset(GATHER_THREAD_NUM, 0);
-  if (addrLength == -1) {  // 数据包长度不一样的情况
+  if (addrLength == -1) {                                             // 数据包长度不一样的情况
     u32 offsetIndex = 0;
     for (u32 index = 1; index < addrInfo.size(); index += NUM_TWO) {  // 由于是二元组，单数为数据包的长度，每个循环+2
       /* 如果数据包数量小于线程数量则offset全置为0 */

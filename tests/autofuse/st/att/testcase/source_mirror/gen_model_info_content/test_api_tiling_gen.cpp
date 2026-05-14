@@ -406,7 +406,7 @@ Status BuildTilingReduceAscendGraph(ge::AscGraph &graph) {
               GraphConstructUtils::UpdateOutputTensorAxes({*rTB, *rTb, *aT, *rt, *at}, {load1, broadcast}, 2));
           (*broadcast.repeats)[2] = ge::Symbol(100);  // rTb
           (*broadcast.strides)[2] = ge::Symbol(100);
-          (*broadcast.repeats)[3] = ge::Symbol(1);  // rt
+          (*broadcast.repeats)[3] = ge::Symbol(1);    // rt
           (*broadcast.strides)[3] = ge::Symbol(0);
           (*broadcast.repeats)[4] = ge::Symbol(200);  // at
           (*broadcast.strides)[4] = ge::Symbol(200);
@@ -535,8 +535,8 @@ void WriteTilingFuncFile(const std::string &tiling_func, const std::string &head
 }
 
 void GenerateAndWriteTilingData(const ascir::FusedScheduledResult &fused_result,
-                                const std::map<std::string, std::string> &options,
-                                const std::string &op_name, const std::string &graph_name) {
+                                const std::map<std::string, std::string> &options, const std::string &op_name,
+                                const std::string &graph_name) {
   TilingCodeGenerator generator;
   TilingCodeGenConfig generator_config;
   std::map<std::string, std::string> tiling_res;
@@ -552,8 +552,7 @@ void GenerateAndWriteTilingData(const ascir::FusedScheduledResult &fused_result,
   oss.close();
 }
 
-int32_t CopyStubsAndCompile(const std::string &main_cpp, const std::string &tiling_cpp,
-                            const std::string &output_bin) {
+int32_t CopyStubsAndCompile(const std::string &main_cpp, const std::string &tiling_cpp, const std::string &output_bin) {
   auto ret = std::system(
       std::string("cp ").append(TOP_DIR).append("/tests/autofuse/st/att/testcase/stub/op_log.h ./ -f").c_str());
   EXPECT_EQ(ret, 0);
@@ -587,8 +586,7 @@ void PrepareSingleSchedule(const ascir::AscGraph &graph, ascir::FusedScheduledRe
 }
 
 void WriteTransposeTilingFiles(const ascir::FusedScheduledResult &fused_result,
-                               const std::map<std::string, std::string> &options,
-                               const std::string &tiling_func) {
+                               const std::map<std::string, std::string> &options, const std::string &tiling_func) {
   std::ofstream oss;
   oss.open("transpose_autofuse_tiling_func.cpp", std::ios::out);
   oss << "#include \"Transpose_tiling_data.h\"\n";
@@ -608,7 +606,8 @@ void WriteTransposeTilingFiles(const ascir::FusedScheduledResult &fused_result,
 }
 
 int32_t CopyAndRunTransposeTest() {
-  int32_t ret = std::system(std::string("cp ").append(TILING_DATA_DIR).append("/tiling_func_main_transpose.cpp ./ -f").c_str());
+  int32_t ret =
+      std::system(std::string("cp ").append(TILING_DATA_DIR).append("/tiling_func_main_transpose.cpp ./ -f").c_str());
   EXPECT_EQ(ret, 0);
   (void)std::system("mkdir ./graph/");
   ret = std::system(std::string("cp -r ")
@@ -667,8 +666,7 @@ ge::Status PrepareFlashSoftmaxSchedule(ascir::FusedScheduledResult &fused_schedu
 }
 
 ge::Status WriteSoftmaxTilingFiles(const ascir::FusedScheduledResult &fused_schedule_result,
-                                   const std::map<std::string, std::string> &options,
-                                   const std::string &tiling_func) {
+                                   const std::map<std::string, std::string> &options, const std::string &tiling_func) {
   std::ofstream oss;
   oss.open("flash_softmax_tiling_func.cpp", std::ios::out);
   oss << "#include \"FlashSoftmax_tiling_data.h\"\n";

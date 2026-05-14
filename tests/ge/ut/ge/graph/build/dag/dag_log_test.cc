@@ -42,7 +42,7 @@ class DagLoggerTest : public testing::Test {
  * 验证无环境变量时默认级别为 INFO
  */
 TEST_F(DagLoggerTest, DefaultLevel) {
-  auto& logger = DagLogger::GetInstance();
+  auto &logger = DagLogger::GetInstance();
   EXPECT_FALSE(logger.IsEnabled(DagLogLevel::DEBUG));
   EXPECT_TRUE(logger.IsEnabled(DagLogLevel::INFO));
   EXPECT_TRUE(logger.IsEnabled(DagLogLevel::WARN));
@@ -63,7 +63,7 @@ TEST_F(DagLoggerTest, LogLevelEnumValues) {
  * 场景 1-3: IsEnabled 比较验证
  */
 TEST_F(DagLoggerTest, IsEnabledComparison) {
-  auto& logger = DagLogger::GetInstance();
+  auto &logger = DagLogger::GetInstance();
   EXPECT_FALSE(logger.IsEnabled(DagLogLevel::DEBUG));
   EXPECT_TRUE(logger.IsEnabled(DagLogLevel::INFO));
   EXPECT_TRUE(logger.IsEnabled(DagLogLevel::WARN));
@@ -78,7 +78,7 @@ TEST_F(DagLoggerTest, IsEnabledComparison) {
  * 场景 2-1: 基本日志格式
  */
 TEST_F(DagLoggerTest, LogFormatBasic) {
-  auto& logger = DagLogger::GetInstance();
+  auto &logger = DagLogger::GetInstance();
   logger.Log(DagLogLevel::INFO, "test_file.cc", 100, "TestFunc", "test message");
   logger.Log(DagLogLevel::WARN, "test_file.cc", 200, "AnotherFunc", "value=%d, name=%s", 42, "test");
   SUCCEED();
@@ -88,12 +88,12 @@ TEST_F(DagLoggerTest, LogFormatBasic) {
  * 场景 2-2: 日志文件输出
  */
 TEST_F(DagLoggerTest, LogFileOutput) {
-  const char* temp_log_file = "/tmp/minidag_test_log.txt";
+  const char *temp_log_file = "/tmp/minidag_test_log.txt";
 
   setenv("MINIDAG_LOG_FILE", temp_log_file, 1);
   setenv("MINIDAG_LOG_LEVEL", "0", 1);
 
-  auto& logger = DagLogger::GetInstance();
+  auto &logger = DagLogger::GetInstance();
   logger.Reset();
 
   logger.Log(DagLogLevel::INFO, "dag_log_test.cc", 1, "LogFileOutputTest", "Log file output test message");
@@ -117,7 +117,7 @@ TEST_F(DagLoggerTest, LogFileOutput) {
  */
 TEST_F(DagLoggerTest, FallbackToStdout) {
   setenv("MINIDAG_LOG_FILE", "/nonexistent_dir_12345/test.log", 1);
-  auto& logger = DagLogger::GetInstance();
+  auto &logger = DagLogger::GetInstance();
   logger.Log(DagLogLevel::ERROR, "dag_log_test.cc", 1, "FallbackTest", "Fallback to stdout test");
   SUCCEED();
   unsetenv("MINIDAG_LOG_FILE");
@@ -128,7 +128,7 @@ TEST_F(DagLoggerTest, FallbackToStdout) {
  */
 TEST_F(DagLoggerTest, ErrorAlwaysOutput) {
   setenv("MINIDAG_LOG_LEVEL", "3", 1);
-  auto& logger = DagLogger::GetInstance();
+  auto &logger = DagLogger::GetInstance();
   logger.Log(DagLogLevel::ERROR, "dag_log_test.cc", 1, "ErrorAlwaysTest", "Error message should always output");
   SUCCEED();
   unsetenv("MINIDAG_LOG_LEVEL");
@@ -153,8 +153,8 @@ TEST_F(DagLoggerTest, MacroBasic) {
  * 场景 3-2: 单例实例验证
  */
 TEST_F(DagLoggerTest, SingletonInstance) {
-  auto& logger1 = DagLogger::GetInstance();
-  auto& logger2 = DagLogger::GetInstance();
+  auto &logger1 = DagLogger::GetInstance();
+  auto &logger2 = DagLogger::GetInstance();
   EXPECT_EQ(&logger1, &logger2);
 }
 
@@ -162,7 +162,7 @@ TEST_F(DagLoggerTest, SingletonInstance) {
  * 场景 3-3: 性能无开销验证
  */
 TEST_F(DagLoggerTest, PerformanceNoOverhead) {
-  auto& logger = DagLogger::GetInstance();
+  auto &logger = DagLogger::GetInstance();
   if (!logger.IsEnabled(DagLogLevel::DEBUG)) {
     MINIDAG_LOG_DEBUG("This should have no formatting overhead");
   }
@@ -180,7 +180,7 @@ TEST_F(DagLoggerTest, ResetInMainProcess) {
   unsetenv("MINIDAG_LOG_FILE");
   unsetenv("MINIDAG_LOG_LEVEL");
 
-  auto& logger = DagLogger::GetInstance();
+  auto &logger = DagLogger::GetInstance();
   logger.Reset();
   EXPECT_TRUE(logger.IsEnabled(DagLogLevel::ERROR));
 }
@@ -197,7 +197,7 @@ TEST_F(DagLoggerTest, ReadLogFileFromEnv_FileOpen) {
   setenv("MINIDAG_LOG_FILE", tmp_file, 1);
   setenv("MINIDAG_LOG_LEVEL", "0", 1);
 
-  auto& logger = DagLogger::GetInstance();
+  auto &logger = DagLogger::GetInstance();
   logger.Reset();
   logger.Log(DagLogLevel::INFO, "file_test.cc", 1, "FileTest", "test message");
 
@@ -219,7 +219,7 @@ TEST_F(DagLoggerTest, LogFlushesWhenWritingToFileInMainProcess) {
   setenv("MINIDAG_LOG_FILE", tmp_file, 1);
   setenv("MINIDAG_LOG_LEVEL", "0", 1);
 
-  auto& logger = DagLogger::GetInstance();
+  auto &logger = DagLogger::GetInstance();
   logger.Reset();
   logger.Log(DagLogLevel::INFO, "flush_test.cc", 1, "FlushTest", "message 1");
   logger.Log(DagLogLevel::WARN, "flush_test.cc", 2, "FlushTest", "message 2");
@@ -236,7 +236,7 @@ TEST_F(DagLoggerTest, LogFlushesWhenWritingToFileInMainProcess) {
 TEST_F(DagLoggerTest, LogLevelBoundaryValuesInMainProcess) {
   setenv("MINIDAG_LOG_LEVEL", "0", 1);
   unsetenv("MINIDAG_LOG_FILE");
-  auto& logger = DagLogger::GetInstance();
+  auto &logger = DagLogger::GetInstance();
   logger.Reset();
   EXPECT_TRUE(logger.IsEnabled(DagLogLevel::DEBUG));
 
@@ -256,9 +256,10 @@ TEST_F(DagLoggerTest, LogFormatWithArguments) {
   unsetenv("MINIDAG_LOG_FILE");
   setenv("MINIDAG_LOG_LEVEL", "0", 1);
 
-  auto& logger = DagLogger::GetInstance();
+  auto &logger = DagLogger::GetInstance();
   logger.Reset();
-  logger.Log(DagLogLevel::INFO, "format_test.cc", 1, "FormatTest", "Value: %d, String: %s, Float: %.2f", 42, "test", 3.14);
+  logger.Log(DagLogLevel::INFO, "format_test.cc", 1, "FormatTest", "Value: %d, String: %s, Float: %.2f", 42, "test",
+             3.14);
   SUCCEED();
 
   unsetenv("MINIDAG_LOG_LEVEL");

@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -16,53 +16,53 @@
 using namespace AscendC;
 #include "utils.h"
 
-template<class T>
-void GmToUb(LocalTensor<T>& local, T* gm, int size) {
+template <class T>
+void GmToUb(LocalTensor<T> &local, T *gm, int size) {
   for (int i = 0; i < size; i++) {
     local.SetValue(i, gm[i]);
   }
 }
 
-template<class T>
-void UbToGm(T* gm, LocalTensor<T>& local, int size) {
+template <class T>
+void UbToGm(T *gm, LocalTensor<T> &local, int size) {
   for (int i = 0; i < size; i++) {
     gm[i] = local.GetValue(i);
   }
 }
 
-template<class T>
-void GmToUbGeneral(LocalTensor<T>& dst, T* src, int a, int b, int c, int d, int padD) {
+template <class T>
+void GmToUbGeneral(LocalTensor<T> &dst, T *src, int a, int b, int c, int d, int padD) {
   for (int i = 0; i < a; i++) {
-      for (int j = 0; j < b; j++) {
-          for (int k = 0; k < c; k++) {
-              int inputStart = ((i * b + j) * c + k) * d;
-              int outputStart = ((i * b + j) * c + k) * padD;
-              for (int l = 0; l < d; l++) {
-                dst.SetValue(outputStart + l, src[inputStart + l]);
-              }
-          }
+    for (int j = 0; j < b; j++) {
+      for (int k = 0; k < c; k++) {
+        int inputStart = ((i * b + j) * c + k) * d;
+        int outputStart = ((i * b + j) * c + k) * padD;
+        for (int l = 0; l < d; l++) {
+          dst.SetValue(outputStart + l, src[inputStart + l]);
+        }
       }
+    }
   }
 }
 
-template<class T>
-void UbToGmGeneral(T* dst, LocalTensor<T>& src, int a, int b, int c, int d, int padD) {
+template <class T>
+void UbToGmGeneral(T *dst, LocalTensor<T> &src, int a, int b, int c, int d, int padD) {
   for (int i = 0; i < a; i++) {
-      for (int j = 0; j < b; j++) {
-          for (int k = 0; k < c; k++) {
-              int inputStart = ((i * b + j) * c + k) * padD;
-              int outputStart = ((i * b + j) * c + k) * d;
-              for (int l = 0; l < d; l++) {
-                dst[outputStart + l] = src.GetValue(inputStart + l);
-              }
-          }
+    for (int j = 0; j < b; j++) {
+      for (int k = 0; k < c; k++) {
+        int inputStart = ((i * b + j) * c + k) * padD;
+        int outputStart = ((i * b + j) * c + k) * d;
+        for (int l = 0; l < d; l++) {
+          dst[outputStart + l] = src.GetValue(inputStart + l);
+        }
       }
+    }
   }
 }
 
-template<typename T>
-void UnaryCalc(T* x, T* y, int size,
-              std::function<void(LocalTensor<T>& x, LocalTensor<T>& y, int size, LocalTensor<uint8_t>& tmp)> calc) {
+template <typename T>
+void UnaryCalc(T *x, T *y, int size,
+               std::function<void(LocalTensor<T> &x, LocalTensor<T> &y, int size, LocalTensor<uint8_t> &tmp)> calc) {
   TPipe tpipe;
   TBuf<TPosition::VECCALC> xbuf, ybuf, tmp;
   tpipe.InitBuffer(xbuf, sizeof(T) * size);
@@ -90,16 +90,14 @@ constexpr inline double DefaultCompare(double a, double b) {
   return (a - b) < atol && (a - b) > (-atol);
 }
 
-template<typename T>
+template <typename T>
 void UnaryTest(int size,
-        std::function<void(LocalTensor<T>& x, LocalTensor<T>& y, int size, LocalTensor<uint8_t>& tmp)> calc,
-        std::function<double(double src)> expectGen,
-        std::function<double(int index)> srcGen = DefaultSrcGen,
-        std::function<double(double a, double b)> compare = DefaultCompare
-        ) {
+               std::function<void(LocalTensor<T> &x, LocalTensor<T> &y, int size, LocalTensor<uint8_t> &tmp)> calc,
+               std::function<double(double src)> expectGen, std::function<double(int index)> srcGen = DefaultSrcGen,
+               std::function<double(double a, double b)> compare = DefaultCompare) {
   // 构造测试输入和预期结果
-  auto *x = (T*)AscendC::GmAlloc(sizeof(T) * size);
-  auto *y = (T*)AscendC::GmAlloc(sizeof(T) * size);
+  auto *x = (T *)AscendC::GmAlloc(sizeof(T) * size);
+  auto *y = (T *)AscendC::GmAlloc(sizeof(T) * size);
 
   T expect[size];
 
@@ -109,9 +107,7 @@ void UnaryTest(int size,
   }
 
   // 构造Api调用函数
-  auto kernel = [&calc](int size, T *x, T *y) {
-      UnaryCalc<T>(x, y, size, calc);
-  };
+  auto kernel = [&calc](int size, T *x, T *y) { UnaryCalc<T>(x, y, size, calc); };
 
   // 调用kernel
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -120,7 +116,7 @@ void UnaryTest(int size,
   // 验证结果
   int diff_count = 0;
   for (int i = 0; i < size; i++) {
-    if (!compare(y[i], expect[i])){
+    if (!compare(y[i], expect[i])) {
       diff_count++;
     }
   }
@@ -128,10 +124,10 @@ void UnaryTest(int size,
   EXPECT_EQ(diff_count, 0);
 }
 
-template<typename InT, typename OutT>
-void UnaryCalc(InT *x, OutT *y, int size,
-               std::function<void(LocalTensor<OutT> &y, LocalTensor<InT> &x, int size,
-                                  LocalTensor<uint8_t> &tmp)> calc) {
+template <typename InT, typename OutT>
+void UnaryCalc(
+    InT *x, OutT *y, int size,
+    std::function<void(LocalTensor<OutT> &y, LocalTensor<InT> &x, int size, LocalTensor<uint8_t> &tmp)> calc) {
   TPipe tpipe;
   TBuf<TPosition::VECCALC> xbuf, ybuf, tmp;
   tpipe.InitBuffer(xbuf, sizeof(InT) * size);
@@ -150,16 +146,14 @@ void UnaryCalc(InT *x, OutT *y, int size,
   UbToGm(y, l_y, size);
 }
 
-template<typename InT, typename OutT>
+template <typename InT, typename OutT>
 void UnaryTest(int size,
                std::function<void(LocalTensor<OutT> &y, LocalTensor<InT> &x, int size, LocalTensor<uint8_t> &tmp)> calc,
-               std::function<OutT(int index, InT src)> expectGen,
-               std::function<InT(int index)> srcGen = DefaultSrcGen,
-               std::function<bool(OutT a, OutT b)> compare = DefaultCompare
-) {
+               std::function<OutT(int index, InT src)> expectGen, std::function<InT(int index)> srcGen = DefaultSrcGen,
+               std::function<bool(OutT a, OutT b)> compare = DefaultCompare) {
   // 构造测试输入和预期结果
-  auto *x = (InT*)AscendC::GmAlloc(sizeof(InT) * size);
-  auto *y = (OutT*)AscendC::GmAlloc(sizeof(OutT) * size);
+  auto *x = (InT *)AscendC::GmAlloc(sizeof(InT) * size);
+  auto *y = (OutT *)AscendC::GmAlloc(sizeof(OutT) * size);
 
   OutT expect[size];
 
@@ -171,9 +165,7 @@ void UnaryTest(int size,
   }
 
   // 构造Api调用函数
-  auto kernel = [&calc](int size, InT *x, OutT *y) {
-    UnaryCalc<InT, OutT>(x, y, size, calc);
-  };
+  auto kernel = [&calc](int size, InT *x, OutT *y) { UnaryCalc<InT, OutT>(x, y, size, calc); };
 
   // 调用kernel
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -193,9 +185,11 @@ void UnaryTest(int size,
   EXPECT_EQ(diff_count, 0);
 }
 
-template<typename T, typename T_ONE>
-void UnaryCalc(T* x, T* y, int size,
-               std::function<void(LocalTensor<T>& x, LocalTensor<T>& y, LocalTensor<T_ONE>& ones, int size, LocalTensor<uint8_t>& tmp)> calc) {
+template <typename T, typename T_ONE>
+void UnaryCalc(T *x, T *y, int size,
+               std::function<void(LocalTensor<T> &x, LocalTensor<T> &y, LocalTensor<T_ONE> &ones, int size,
+                                  LocalTensor<uint8_t> &tmp)>
+                   calc) {
   TPipe tpipe;
   TBuf<TPosition::VECCALC> xbuf, ybuf, tmp, ones;
   tpipe.InitBuffer(xbuf, sizeof(T) * size);
@@ -218,16 +212,16 @@ void UnaryCalc(T* x, T* y, int size,
   UbToGm(y, l_y, size);
 }
 
-template<typename T, typename T_ONE>
+template <typename T, typename T_ONE>
 void UnaryTest(int size,
-               std::function<void(LocalTensor<T>& x, LocalTensor<T>& y, LocalTensor<T_ONE>& ones, int size, LocalTensor<uint8_t>& tmp)> calc,
-               std::function<double(double src)> expectGen,
-               std::function<double(int index)> srcGen = DefaultSrcGen,
-               std::function<double(double a, double b)> compare = DefaultCompare
-) {
+               std::function<void(LocalTensor<T> &x, LocalTensor<T> &y, LocalTensor<T_ONE> &ones, int size,
+                                  LocalTensor<uint8_t> &tmp)>
+                   calc,
+               std::function<double(double src)> expectGen, std::function<double(int index)> srcGen = DefaultSrcGen,
+               std::function<double(double a, double b)> compare = DefaultCompare) {
   // 构造测试输入和预期结果
-  auto *x = (T*)AscendC::GmAlloc(sizeof(T) * size);
-  auto *y = (T*)AscendC::GmAlloc(sizeof(T) * size);
+  auto *x = (T *)AscendC::GmAlloc(sizeof(T) * size);
+  auto *y = (T *)AscendC::GmAlloc(sizeof(T) * size);
 
   T expect[size];
 
@@ -237,9 +231,7 @@ void UnaryTest(int size,
   }
 
   // 构造Api调用函数
-  auto kernel = [&calc](int size, T *x, T *y) {
-    UnaryCalc<T, T_ONE>(x, y, size, calc);
-  };
+  auto kernel = [&calc](int size, T *x, T *y) { UnaryCalc<T, T_ONE>(x, y, size, calc); };
 
   // 调用kernel
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -248,7 +240,7 @@ void UnaryTest(int size,
   // 验证结果
   int diff_count = 0;
   for (int i = 0; i < size; i++) {
-    if (!compare(y[i], expect[i])){
+    if (!compare(y[i], expect[i])) {
       diff_count++;
     }
   }

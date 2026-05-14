@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -189,8 +189,8 @@ ge::graphStatus GeApiWrapper_GNode_GetInputAttr(const ge::GNode *node, const cha
                                                 void *attr_value);
 ge::GNode **GeApiWrapper_GNode_GetOutControlNodes(const ge::GNode *node, size_t *node_num);
 void GeApiWrapper_GNode_DestroyGNode(const ge::GNode *node);
-ge::graphStatus GeApiWrapper_GNode_GetInDataNodesAndPortIndexes(const ge::GNode *node, int32_t in_index, ge::GNode **in_node,
-                                                                int32_t *index);
+ge::graphStatus GeApiWrapper_GNode_GetInDataNodesAndPortIndexes(const ge::GNode *node, int32_t in_index,
+                                                                ge::GNode **in_node, int32_t *index);
 const char *GeApiWrapper_GNode_GetType(const ge::GNode *node);
 ge::GNode **GeApiWrapper_GNode_GetInControlNodes(const ge::GNode *node, size_t *node_num);
 size_t GeApiWrapper_GNode_GetInputsSize(const ge::GNode *node);
@@ -210,13 +210,10 @@ ge::graphStatus GeApiWrapper_GNode_SetOutputAttr(ge::GNode *node, const char *at
                                                  const void *attr_value);
 void GeApiWrapper_GNode_FreeIntArray(int32_t *arrs);
 ge::TensorDesc *GeApiWrapper_GNode_GetInputDesc(const ge::GNode *node, int32_t index);
-ge::graphStatus GeApiWrapper_GNode_UpdateInputDesc(ge::GNode *node, int32_t index,
-                                                   const ge::TensorDesc *tensor_desc);
+ge::graphStatus GeApiWrapper_GNode_UpdateInputDesc(ge::GNode *node, int32_t index, const ge::TensorDesc *tensor_desc);
 ge::TensorDesc *GeApiWrapper_GNode_GetOutputDesc(const ge::GNode *node, int32_t index);
-ge::graphStatus GeApiWrapper_GNode_UpdateOutputDesc(ge::GNode *node, int32_t index,
-                                                    const ge::TensorDesc *tensor_desc);
-ge::TensorDesc *GeApiWrapper_TensorDesc_Create(const int64_t *dims, size_t dims_num, C_Format format,
-                                               C_DataType dtype);
+ge::graphStatus GeApiWrapper_GNode_UpdateOutputDesc(ge::GNode *node, int32_t index, const ge::TensorDesc *tensor_desc);
+ge::TensorDesc *GeApiWrapper_TensorDesc_Create(const int64_t *dims, size_t dims_num, C_Format format, C_DataType dtype);
 void GeApiWrapper_TensorDesc_Destroy(const ge::TensorDesc *tensor_desc);
 ge::graphStatus GeApiWrapper_TensorDesc_GetShape(const ge::TensorDesc *tensor_desc, int64_t **dims, size_t *dims_num);
 ge::graphStatus GeApiWrapper_TensorDesc_SetShape(ge::TensorDesc *tensor_desc, const int64_t *dims, size_t dims_num);

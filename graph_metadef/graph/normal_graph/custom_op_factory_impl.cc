@@ -83,16 +83,17 @@ graphStatus CustomOpFactoryImpl::LoadCustomOpsPartition(const uint8_t *data, siz
     // 2. 解析 header
     const auto *header = reinterpret_cast<const CustomKernelItemHeader *>(data + offset);
     if (header->magic != kCustomKernelItemMagic) {
-      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Invalid magic in CustomKernelItemHeader: 0x%X, expected 0x%X",
-             header->magic, kCustomKernelItemMagic);
+      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Invalid magic in CustomKernelItemHeader: 0x%X, expected 0x%X", header->magic,
+             kCustomKernelItemMagic);
       return GRAPH_FAILED;
     }
 
     // 3. 检查剩余空间是否足够读取 name + bin
-    const size_t entry_size = sizeof(CustomKernelItemHeader) + static_cast<size_t>(header->name_len) +
-                              static_cast<size_t>(header->bin_len);
+    const size_t entry_size =
+        sizeof(CustomKernelItemHeader) + static_cast<size_t>(header->name_len) + static_cast<size_t>(header->bin_len);
     if (offset + entry_size > len) {
-      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Insufficient data for kernel entry at offset %zu, need %zu bytes", offset, entry_size);
+      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Insufficient data for kernel entry at offset %zu, need %zu bytes", offset,
+             entry_size);
       return GRAPH_FAILED;
     }
 
@@ -103,16 +104,20 @@ graphStatus CustomOpFactoryImpl::LoadCustomOpsPartition(const uint8_t *data, siz
     // 5. 创建算子实例
     auto op = CreateOrGetCustomOp(AscendString(op_type.c_str()));
     if (op == nullptr) {
-      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Custom op '%s' not found in registry, "
-             "environment mismatch detected", op_type.c_str());
+      GELOGE(GRAPH_FAILED,
+             "[CUSTOM OP] Custom op '%s' not found in registry, "
+             "environment mismatch detected",
+             op_type.c_str());
       return GRAPH_FAILED;
     }
 
     // 6. 能力检测
     auto *serializable_op = dynamic_cast<PortableOp *>(op);
     if (serializable_op == nullptr) {
-      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Custom op '%s' is not PortableOp, "
-             "type mismatch or version inconsistency detected", op_type.c_str());
+      GELOGE(GRAPH_FAILED,
+             "[CUSTOM OP] Custom op '%s' is not PortableOp, "
+             "type mismatch or version inconsistency detected",
+             op_type.c_str());
       return GRAPH_FAILED;
     }
 
@@ -136,4 +141,4 @@ graphStatus CustomOpFactoryImpl::LoadCustomOpsPartition(const uint8_t *data, siz
 }
 
 CustomOpFactoryImpl::CustomOpFactoryImpl() = default;
-} // namespace ge
+}  // namespace ge

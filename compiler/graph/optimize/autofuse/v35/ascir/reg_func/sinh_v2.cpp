@@ -28,4 +28,4 @@ std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcSinhTmpSizeV2(const ge::AscNode
   return tmp_buf_descs;
 }
 }  // namespace ascir
-} // namespace ge
+}  // namespace ge

@@ -20,41 +20,34 @@
 #include "framework/runtime/rt_session.h"
 
 // Common enums for tensor/dims operations
-enum class TensorType : std::uint8_t {
-    INPUT_TENSOR_TYPE = 0,
-    OUTPUT_TENSOR_TYPE
-};
+enum class TensorType : std::uint8_t { INPUT_TENSOR_TYPE = 0, OUTPUT_TENSOR_TYPE };
 
-enum class DimsType : std::uint8_t {
-    DIMS_TYPE_V1 = 0,
-    DIMS_TYPE_V2
-};
+enum class DimsType : std::uint8_t { DIMS_TYPE_V1 = 0, DIMS_TYPE_V2 };
 
 namespace acl {
 
 // Bundle 子模型信息
 struct BundleSubModelInfo {
-  size_t workSize = 0U;
-  size_t weightSize = 0U;
-  size_t offset = 0U;
-  size_t modelSize = 0U;
+    size_t workSize = 0U;
+    size_t weightSize = 0U;
+    size_t offset = 0U;
+    size_t modelSize = 0U;
 };
 
 // Bundle 模型信息
 struct BundleModelInfo {
-  bool isInit = false; // aclmdlBundleInit scene means true
-  std::shared_ptr<gert::RtSession> rtSession;
-  size_t varSize = 0U;
-  std::string fromFilePath;
-  std::shared_ptr<const uint8_t> bundleModelData;
-  size_t bundleModelSize = 0U;
-  std::vector<BundleSubModelInfo> subModelInfos;
-  std::vector<uint32_t> loadedSubModelId; // aclmdlBundleGetModelId use this when aclmdlBundleLoadFromxx is called
-  std::set<uint32_t> loadedSubModelIdSet;
+    bool isInit = false;  // aclmdlBundleInit scene means true
+    std::shared_ptr<gert::RtSession> rtSession;
+    size_t varSize = 0U;
+    std::string fromFilePath;
+    std::shared_ptr<const uint8_t> bundleModelData;
+    size_t bundleModelSize = 0U;
+    std::vector<BundleSubModelInfo> subModelInfos;
+    std::vector<uint32_t> loadedSubModelId;  // aclmdlBundleGetModelId use this when aclmdlBundleLoadFromxx is called
+    std::set<uint32_t> loadedSubModelIdSet;
 };
 
-} // namespace acl
-
+}  // namespace acl
 
 /**
  * @brief Get dims from model description
@@ -65,8 +58,8 @@ struct BundleModelInfo {
  * @param dims Output dims
  * @return ACL_SUCCESS on success, error code otherwise
  */
-aclError GetDimsFromModelDesc(const aclmdlDesc *modelDesc, TensorType tensorType,
-                              DimsType dimsType, size_t idx, aclmdlIODims *dims);
+aclError GetDimsFromModelDesc(const aclmdlDesc *modelDesc, TensorType tensorType, DimsType dimsType, size_t idx,
+                              aclmdlIODims *dims);
 
 /**
  * @brief Check if user load config options are valid for OM2
@@ -75,4 +68,4 @@ aclError GetDimsFromModelDesc(const aclmdlDesc *modelDesc, TensorType tensorType
  */
 aclError CheckOm2UserLoadConfigOptValid(const aclmdlConfigHandle *handle);
 
-#endif // ACL_MODEL_SRC_MODEL_MODEL_COMMON_H_
+#endif  // ACL_MODEL_SRC_MODEL_MODEL_COMMON_H_

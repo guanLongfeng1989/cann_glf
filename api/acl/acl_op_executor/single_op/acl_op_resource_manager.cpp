@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -35,21 +35,20 @@ constexpr int32_t OM_FILE_SUFFIX_LEN = 3;
 constexpr int32_t OM_DIR_MAX_DEPTH = 3;
 constexpr int32_t DECIMAL = 10;
 const std::string ACL_MAX_OPQUEUE_NUM = "max_opqueue_num";
-}
+}  // namespace
 
 AclOpResourceManager::AclOpResourceManager() {
     GetRuntimeV2Env();
 }
 
-void AclOpResourceManager::GetRuntimeV2Env()
-{
+void AclOpResourceManager::GetRuntimeV2Env() {
     const char_t *enableRuntimeV2Flag = nullptr;
     MM_SYS_GET_ENV(MM_ENV_ENABLE_RUNTIME_V2, enableRuntimeV2Flag);
     if (enableRuntimeV2Flag != nullptr) {
-        if (enableRuntimeV2Flag[0] == '0') { // 0 both model and singleOp disable
+        if (enableRuntimeV2Flag[0] == '0') {  // 0 both model and singleOp disable
             enableRuntimeV2ForModel_ = false;
             enableRuntimeV2ForSingleOp_ = false;
-        } else if (enableRuntimeV2Flag[0] == '2') { // 2: model enable, singleOp disable
+        } else if (enableRuntimeV2Flag[0] == '2') {  // 2: model enable, singleOp disable
             enableRuntimeV2ForModel_ = true;
             enableRuntimeV2ForSingleOp_ = false;
         } else {
@@ -58,12 +57,10 @@ void AclOpResourceManager::GetRuntimeV2Env()
         }
     }
     ACL_LOG_EVENT("runtime v2 flag : model flag = %d, singleOp flag = %d",
-                  static_cast<int32_t>(enableRuntimeV2ForModel_),
-                  static_cast<int32_t>(enableRuntimeV2ForSingleOp_));
+                  static_cast<int32_t>(enableRuntimeV2ForModel_), static_cast<int32_t>(enableRuntimeV2ForSingleOp_));
 }
 
-void *AclOpResourceManager::GetKeyByStreamOrDefaultStream(const aclrtStream stream)
-{
+void *AclOpResourceManager::GetKeyByStreamOrDefaultStream(const aclrtStream stream) {
     if (stream != nullptr) {
         return stream;
     }
@@ -77,17 +74,16 @@ void *AclOpResourceManager::GetKeyByStreamOrDefaultStream(const aclrtStream stre
     return curCtxDefaultStream;
 }
 
-void AclOpResourceManager::SetMaxOpNum(const uint64_t maxOpNum)
-{
+void AclOpResourceManager::SetMaxOpNum(const uint64_t maxOpNum) {
     opModels_.SetMaxOpNum(maxOpNum);
 }
 
-aclError AclOpResourceManager::HandleMaxOpQueueConfig(const char_t *const configBuffer)
-{
+aclError AclOpResourceManager::HandleMaxOpQueueConfig(const char_t *const configBuffer) {
     ACL_LOG_INFO("start to execute HandleMaxOpQueueConfig");
     std::string maxOpNumStr;
     bool found = false;
-    const aclError ret =  acl::JsonParser::GetJsonCtxByKeyFromBuffer(configBuffer, maxOpNumStr, ACL_MAX_OPQUEUE_NUM, found);
+    const aclError ret =
+        acl::JsonParser::GetJsonCtxByKeyFromBuffer(configBuffer, maxOpNumStr, ACL_MAX_OPQUEUE_NUM, found);
     if (ret != ACL_SUCCESS) {
         ACL_LOG_INNER_ERROR("[Parse][Config]parse max_opqueue_num config from buffer failed, errorCode = %d", ret);
         return ret;
@@ -99,26 +95,28 @@ aclError AclOpResourceManager::HandleMaxOpQueueConfig(const char_t *const config
         const int64_t maxOpNum = strtol(maxOpNumStr.c_str(), nullptr, DECIMAL);
         ACL_LOG_INFO("max_opqueue_num is set [%ld].", maxOpNum);
         if (maxOpNum <= 0) {
-            ACL_LOG_INNER_ERROR("[Check][MaxOpNum]max_opqueue_num [%s] is invalid from buffer, "
-                                "it should be larger than 0.", maxOpNumStr.c_str());
+            ACL_LOG_INNER_ERROR(
+                "[Check][MaxOpNum]max_opqueue_num [%s] is invalid from buffer, "
+                "it should be larger than 0.",
+                maxOpNumStr.c_str());
             return ACL_ERROR_INVALID_PARAM;
         }
         if (static_cast<uint64_t>(maxOpNum) < DEFAULT_MAX_OPQUEUE_NUM) {
-            ACL_LOG_WARN("max_opqueue_num [%lu] is less than default value DEFAULT_MAX_OPQUEUE_NUM[%lu], "
-                         "it may be low performance.", static_cast<uint64_t>(maxOpNum), DEFAULT_MAX_OPQUEUE_NUM);
+            ACL_LOG_WARN(
+                "max_opqueue_num [%lu] is less than default value DEFAULT_MAX_OPQUEUE_NUM[%lu], "
+                "it may be low performance.",
+                static_cast<uint64_t>(maxOpNum), DEFAULT_MAX_OPQUEUE_NUM);
         }
         opModels_.SetMaxOpNum(static_cast<uint64_t>(maxOpNum));
     } else {
-        ACL_LOG_INFO("no max_opqueue_num found, set default DEFAULT_MAX_OPQUEUE_NUM[%lu].",
-                     DEFAULT_MAX_OPQUEUE_NUM);
+        ACL_LOG_INFO("no max_opqueue_num found, set default DEFAULT_MAX_OPQUEUE_NUM[%lu].", DEFAULT_MAX_OPQUEUE_NUM);
     }
 
     ACL_LOG_INFO("HandleMaxOpQueueConfig end in HandleMaxOpQueueConfig");
     return ACL_SUCCESS;
 }
 
-bool AclOpResourceManager::OmFileFilterFn(const std::string &fileName)
-{
+bool AclOpResourceManager::OmFileFilterFn(const std::string &fileName) {
     const auto pos = fileName.rfind(".om");
     if (pos == std::string::npos) {
         return false;
@@ -127,8 +125,7 @@ bool AclOpResourceManager::OmFileFilterFn(const std::string &fileName)
     return pos == (fileName.size() - static_cast<size_t>(OM_FILE_SUFFIX_LEN));
 }
 
-bool AclOpResourceManager::IsDynamicOpModel(const OpModelDef &modelDef)
-{
+bool AclOpResourceManager::IsDynamicOpModel(const OpModelDef &modelDef) {
     if (modelDef.isDynamicModel) {
         ACL_LOG_INFO("the model is dynamic directly");
         return true;
@@ -158,8 +155,7 @@ bool AclOpResourceManager::IsDynamicOpModel(const OpModelDef &modelDef)
     }
 }
 
-bool AclOpResourceManager::IsDynamicOpModel(const AclOp &aclOp)
-{
+bool AclOpResourceManager::IsDynamicOpModel(const AclOp &aclOp) {
     for (int32_t i = 0; i < aclOp.numInputs; ++i) {
         if (aclOp.inputDesc[i]->IsDynamicTensor()) {
             return true;
@@ -173,8 +169,7 @@ bool AclOpResourceManager::IsDynamicOpModel(const AclOp &aclOp)
     return false;
 }
 
-aclError AclOpResourceManager::LoadAllModels(const std::string &modelDir)
-{
+aclError AclOpResourceManager::LoadAllModels(const std::string &modelDir) {
     ACL_LOG_INFO("LoadAllModels begin. config path = %s", modelDir.c_str());
     std::vector<OpModelDef> defList;
     ACL_REQUIRES_OK(ReadModelDefs(modelDir, defList));
@@ -193,15 +188,14 @@ aclError AclOpResourceManager::LoadAllModels(const std::string &modelDir)
     return ACL_SUCCESS;
 }
 
-aclError AclOpResourceManager::LoadModelFromMem(const void *const model, const size_t modelSize, const bool isStatic)
-{
+aclError AclOpResourceManager::LoadModelFromMem(const void *const model, const size_t modelSize, const bool isStatic) {
     ACL_LOG_INFO("Load op model begin. modelSize = %zu", modelSize);
     ACL_REQUIRES_NOT_NULL(model);
     ACL_REQUIRES_POSITIVE(modelSize);
     auto *const aclModelData = new (std::nothrow) char_t[modelSize];
     ACL_REQUIRES_NOT_NULL(aclModelData);
     std::shared_ptr<void> modelData;
-    modelData.reset(aclModelData, [](const char_t *const p) { delete[]p; });
+    modelData.reset(aclModelData, [](const char_t *const p) { delete[] p; });
     if (memcpy_s(aclModelData, modelSize, model, modelSize) != EOK) {
         ACL_LOG_INNER_ERROR("[Copy][Data]Copy model data failed. size = %zu", modelSize);
         return ACL_ERROR_FAILURE;
@@ -210,8 +204,7 @@ aclError AclOpResourceManager::LoadModelFromMem(const void *const model, const s
 }
 
 aclError AclOpResourceManager::LoadModelFromSharedMem(const std::shared_ptr<void> &model, const size_t modelSize,
-                                                    AclOp *aclOp, const bool isStatic)
-{
+                                                      AclOp *aclOp, const bool isStatic) {
     ACL_LOG_INFO("Load inner op model begin. modelSize = %zu", modelSize);
     ACL_REQUIRES_NOT_NULL(model);
     ACL_REQUIRES_POSITIVE(modelSize);
@@ -248,12 +241,8 @@ aclError AclOpResourceManager::LoadModelFromSharedMem(const std::shared_ptr<void
     return ACL_SUCCESS;
 }
 
-aclError AclOpResourceManager::RegisterModel(OpModelDef &&modelConfig,
-                                           ModelMap &opModelDefs,
-                                           const bool isDynamic,
-                                           bool &isRegistered,
-                                           const bool isStaticRegister)
-{
+aclError AclOpResourceManager::RegisterModel(OpModelDef &&modelConfig, ModelMap &opModelDefs, const bool isDynamic,
+                                             bool &isRegistered, const bool isStaticRegister) {
     const auto numInputs = modelConfig.inputDescArr.size();
     std::vector<const aclTensorDesc *> inputDesc;
     for (size_t i = 0U; i < numInputs; ++i) {
@@ -304,8 +293,7 @@ aclError AclOpResourceManager::RegisterModel(OpModelDef &&modelConfig,
     return ACL_SUCCESS;
 }
 
-aclError AclOpResourceManager::SetTensorConst(aclTensorDesc *const desc, const aclDataBuffer *const dataBuffer)
-{
+aclError AclOpResourceManager::SetTensorConst(aclTensorDesc *const desc, const aclDataBuffer *const dataBuffer) {
     ACL_REQUIRES_NOT_NULL(desc);
     ACL_REQUIRES_NOT_NULL(dataBuffer);
     const size_t length = dataBuffer->length;
@@ -321,8 +309,7 @@ aclError AclOpResourceManager::SetTensorConst(aclTensorDesc *const desc, const a
     return ACL_SUCCESS;
 }
 
-aclError AclOpResourceManager::SetHostMemToConst(const AclOp &aclopHostMemToConst, bool &isExistConst) const
-{
+aclError AclOpResourceManager::SetHostMemToConst(const AclOp &aclopHostMemToConst, bool &isExistConst) const {
     for (int32_t i = 0; i < aclopHostMemToConst.numInputs; ++i) {
         if ((aclopHostMemToConst.inputDesc[i]->memtype == ACL_MEMTYPE_HOST) &&
             (!aclopHostMemToConst.inputDesc[i]->isConst)) {
@@ -344,8 +331,7 @@ aclError AclOpResourceManager::SetHostMemToConst(const AclOp &aclopHostMemToCons
     return ACL_SUCCESS;
 }
 
-aclError AclOpResourceManager::GetOpModel(AclOp &aclOp)
-{
+aclError AclOpResourceManager::GetOpModel(AclOp &aclOp) {
     bool isDynamic = false;
     aclError ret = MatchOpModel(aclOp, aclOp.opModel, isDynamic);
     if (ret == ACL_SUCCESS) {
@@ -355,7 +341,7 @@ aclError AclOpResourceManager::GetOpModel(AclOp &aclOp)
                      static_cast<int32_t>(isDynamic));
         return ret;
     }
-    constexpr uint32_t awdTimeout = 300U; // u300 seconds, 5 min
+    constexpr uint32_t awdTimeout = 300U;  // u300 seconds, 5 min
     const AwdHandle hdl = AwdCreateThreadWatchdog(static_cast<uint32_t>(ACL_MODE_ID), awdTimeout, nullptr);
     (void)AwdStartThreadWatchdog(hdl);
     ret = BuildOpModel(aclOp);
@@ -370,9 +356,8 @@ aclError AclOpResourceManager::GetOpModel(AclOp &aclOp)
     return ACL_SUCCESS;
 }
 
-aclError AclOpResourceManager::MatchStaticOpModel(const AclOp &aclOp, OpModel &opModel,
-                                                bool &isDynamic, bool &isNeedMatchDymaic)
-{
+aclError AclOpResourceManager::MatchStaticOpModel(const AclOp &aclOp, OpModel &opModel, bool &isDynamic,
+                                                  bool &isNeedMatchDymaic) {
     RT2_PROFILING_SCOPE(gert::profiling::kUnknownName, gert::profiling::kAclMatchStaticOpModel);
     std::shared_ptr<OpModelDef> modelDef;
     aclError ret = ACL_SUCCESS;
@@ -392,8 +377,8 @@ aclError AclOpResourceManager::MatchStaticOpModel(const AclOp &aclOp, OpModel &o
             ret = opModels_.Get(aclOp, modelDef, true);
             if (ret == ACL_SUCCESS) {
                 isDynamic = false;
-                ACL_LOG_INFO("Match static model successfully. opType = %s, opModel = %s",
-                             aclOp.opType.c_str(), modelDef->modelPath.c_str());
+                ACL_LOG_INFO("Match static model successfully. opType = %s, opModel = %s", aclOp.opType.c_str(),
+                             modelDef->modelPath.c_str());
                 ret = modelCache_.GetOpModel(*modelDef, opModel);
                 return ret;
             }
@@ -402,8 +387,8 @@ aclError AclOpResourceManager::MatchStaticOpModel(const AclOp &aclOp, OpModel &o
         ret = opModels_.Get(aclOp, modelDef, true);
         if (ret == ACL_SUCCESS) {
             isDynamic = false;
-            ACL_LOG_INFO("Match static model successfully. opType = %s, opModel = %s",
-                         aclOp.opType.c_str(), modelDef->modelPath.c_str());
+            ACL_LOG_INFO("Match static model successfully. opType = %s, opModel = %s", aclOp.opType.c_str(),
+                         modelDef->modelPath.c_str());
             ret = modelCache_.GetOpModel(*modelDef, opModel);
             return ret;
         }
@@ -413,8 +398,7 @@ aclError AclOpResourceManager::MatchStaticOpModel(const AclOp &aclOp, OpModel &o
     return ret;
 }
 
-aclError AclOpResourceManager::MatchDynamicOpModel(const AclOp &aclOp, OpModel &opModel, bool &isDynamic)
-{
+aclError AclOpResourceManager::MatchDynamicOpModel(const AclOp &aclOp, OpModel &opModel, bool &isDynamic) {
     RT2_PROFILING_SCOPE(gert::profiling::kUnknownName, gert::profiling::kAclMatchDynamicOpModel);
     std::shared_ptr<OpModelDef> modelDef;
     aclError ret = ACL_SUCCESS;
@@ -422,7 +406,8 @@ aclError AclOpResourceManager::MatchDynamicOpModel(const AclOp &aclOp, OpModel &
     if (!aclOp.isCompile) {
         ACL_CHECK_WITH_INNER_MESSAGE_AND_RETURN(!IsDynamicOpModel(aclOp), ACL_ERROR_INVALID_PARAM,
                                                 "[Check][Op]TensorDesc must be static when executing, "
-                                                "tensorDesc is %s", aclOp.DebugString().c_str());
+                                                "tensorDesc is %s",
+                                                aclOp.DebugString().c_str());
     }
     // Need to refresh the shape(-1/-2) and go to map to find model when executing
     std::vector<OpRangeInfo> *opRangeInfoVec;
@@ -440,8 +425,8 @@ aclError AclOpResourceManager::MatchDynamicOpModel(const AclOp &aclOp, OpModel &
         }
         ret = opModels_.GetDynamic(aclOp, modelDef, (*opRangeInfoVec)[i].seq, true);
         if (ret == ACL_SUCCESS) {
-            ACL_LOG_INFO("Match dynamic model success. opType = %s, opModel = %s",
-                         aclOp.opType.c_str(), modelDef->modelPath.c_str());
+            ACL_LOG_INFO("Match dynamic model success. opType = %s, opModel = %s", aclOp.opType.c_str(),
+                         modelDef->modelPath.c_str());
             isDynamic = true;
             ret = modelCache_.GetOpModel(*modelDef, opModel);
             return ret;
@@ -455,8 +440,8 @@ aclError AclOpResourceManager::MatchDynamicOpModel(const AclOp &aclOp, OpModel &
             ret = opModels_.GetDynamic(aclOp, modelDef, (*opRangeInfoVec)[i].seq, true);
             aclOp.RecoverConst();
             if (ret == ACL_SUCCESS) {
-                ACL_LOG_INFO("Match dynamic model success. opType = %s, opModel = %s",
-                             aclOp.opType.c_str(), modelDef->modelPath.c_str());
+                ACL_LOG_INFO("Match dynamic model success. opType = %s, opModel = %s", aclOp.opType.c_str(),
+                             modelDef->modelPath.c_str());
                 isDynamic = true;
                 ret = modelCache_.GetOpModel(*modelDef, opModel);
                 return ret;
@@ -466,8 +451,7 @@ aclError AclOpResourceManager::MatchDynamicOpModel(const AclOp &aclOp, OpModel &
     return ACL_ERROR_OP_NOT_FOUND;
 }
 
-aclError AclOpResourceManager::MatchOpModel(const AclOp &aclOp, OpModel &opModel, bool &isDynamic)
-{
+aclError AclOpResourceManager::MatchOpModel(const AclOp &aclOp, OpModel &opModel, bool &isDynamic) {
     aclError ret;
     RT2_PROFILING_SCOPE(gert::profiling::kUnknownName, gert::profiling::kAclMatchOpModel);
     aclOp.BackupConst();
@@ -487,44 +471,39 @@ aclError AclOpResourceManager::MatchOpModel(const AclOp &aclOp, OpModel &opModel
     }
 
     if (UNLIKELY((ret != ACL_SUCCESS) && (!aclOp.isCompile))) {
-        ACL_LOG_INNER_ERROR("[Match][OpModel]MatchOpModel opName = %s fail from static map or dynamic map. "
-                            "Please make sure the op executed and the op compiled is matched, "
-                            "you can check the op type, op inputs number, outputs number, "
-                            "input format, origin format, datatype, memtype, attr, dim range, "
-                            "and so on.", aclOp.opType.c_str());
+        ACL_LOG_INNER_ERROR(
+            "[Match][OpModel]MatchOpModel opName = %s fail from static map or dynamic map. "
+            "Please make sure the op executed and the op compiled is matched, "
+            "you can check the op type, op inputs number, outputs number, "
+            "input format, origin format, datatype, memtype, attr, dim range, "
+            "and so on.",
+            aclOp.opType.c_str());
     }
     return ret;
 }
 
 aclError AclOpResourceManager::UpdateRT2Executor(const uint64_t id,
-                                               const std::shared_ptr<gert::StreamExecutor> &executor)
-{
+                                                 const std::shared_ptr<gert::StreamExecutor> &executor) {
     return modelCache_.UpdateCachedExecutor(id, executor);
 }
 
-std::shared_ptr<std::mutex> AclOpResourceManager::GetCacheMutex(const uint64_t id)
-{
+std::shared_ptr<std::mutex> AclOpResourceManager::GetCacheMutex(const uint64_t id) {
     return modelCache_.GetCacheMutex(id);
 }
 
-std::shared_ptr<gert::StreamExecutor> AclOpResourceManager::GetRT2Executor(const uint64_t id)
-{
+std::shared_ptr<gert::StreamExecutor> AclOpResourceManager::GetRT2Executor(const uint64_t id) {
     return modelCache_.GetRT2Executor(id);
 }
 
-aclError AclOpResourceManager::UnloadModelData(const uint64_t id)
-{
+aclError AclOpResourceManager::UnloadModelData(const uint64_t id) {
     return modelCache_.UnloadCachedModelData(id);
 }
 
-aclError AclOpResourceManager::CleanRT2Executor(rtStream_t stream)
-{
+aclError AclOpResourceManager::CleanRT2Executor(rtStream_t stream) {
     return modelCache_.CleanCachedExecutor(stream);
 }
 
-aclError AclOpResourceManager::ReadModelDefs(const std::string &configPath,
-                                           std::vector<OpModelDef> &configList)
-{
+aclError AclOpResourceManager::ReadModelDefs(const std::string &configPath, std::vector<OpModelDef> &configList) {
     std::vector<std::string> modelFilePaths;
     ACL_REQUIRES_OK(file_utils::ListFiles(configPath, &OmFileFilterFn, modelFilePaths, OM_DIR_MAX_DEPTH));
 
@@ -548,8 +527,7 @@ aclError AclOpResourceManager::ReadModelDefs(const std::string &configPath,
     return ACL_SUCCESS;
 }
 
-aclError AclOpResourceManager::BuildOpModel(AclOp &aclOp)
-{
+aclError AclOpResourceManager::BuildOpModel(AclOp &aclOp) {
     RT2_PROFILING_SCOPE(gert::profiling::kUnknownName, gert::profiling::kAclBuildOpModel);
     std::shared_ptr<void> modelData;
     size_t modelSize;
@@ -568,15 +546,13 @@ aclError AclOpResourceManager::BuildOpModel(AclOp &aclOp)
     return ACL_SUCCESS;
 }
 
-AclOpResourceManager::~AclOpResourceManager()
-{
+AclOpResourceManager::~AclOpResourceManager() {
     // note: op_model的executor的释放依赖allocator，所以先释放executor，再释放allocator
     modelCache_.CleanCachedModels();
     streamAllocators_.clear();
 }
 
-void AclOpResourceManager::HandleReleaseSourceByDevice(int32_t deviceId, aclrtDeviceState state, void *args) const
-{
+void AclOpResourceManager::HandleReleaseSourceByDevice(int32_t deviceId, aclrtDeviceState state, void *args) const {
     (void)args;
     ACL_LOG_INFO("start to execute HandleReleaseSourceByDevice, devId:%d.", deviceId);
     if (state != ACL_RT_DEVICE_STATE_RESET_PRE) {
@@ -587,24 +563,21 @@ void AclOpResourceManager::HandleReleaseSourceByDevice(int32_t deviceId, aclrtDe
     ACL_LOG_INFO("successfully execute HandleReleaseSourceByDevice, devId:%d.", deviceId);
 }
 
-void AclOpResourceManager::UpdateAllocatorsForOp(const void * const cacheKey,
-                                                 std::shared_ptr<gert::Allocators> &allocators)
-{
+void AclOpResourceManager::UpdateAllocatorsForOp(const void *const cacheKey,
+                                                 std::shared_ptr<gert::Allocators> &allocators) {
     const std::unique_lock<std::recursive_mutex> lk(streamAllocatorMutex_);
     streamAllocators_[cacheKey] = allocators;
 }
 
-void AclOpResourceManager::CleanAllocatorsForOp(const void * const cacheKey)
-{
+void AclOpResourceManager::CleanAllocatorsForOp(const void *const cacheKey) {
     if (cacheKey == nullptr) {
-      return;
+        return;
     }
     const std::unique_lock<std::recursive_mutex> lk(streamAllocatorMutex_);
     (void)streamAllocators_.erase(cacheKey);
 }
 
-void AclOpResourceManager::HandleReleaseSourceByStream(aclrtStream stream, aclrtStreamState state, void *args)
-{
+void AclOpResourceManager::HandleReleaseSourceByStream(aclrtStream stream, aclrtStreamState state, void *args) {
     (void)args;
     ACL_LOG_INFO("start to execute HandleReleaseSourceByStream.");
     if (state != ACL_RT_STREAM_STATE_DESTROY_PRE) {
@@ -618,11 +591,10 @@ void AclOpResourceManager::HandleReleaseSourceByStream(aclrtStream stream, aclrt
     ACL_LOG_INFO("successfully execute HandleReleaseSourceByStream.");
 }
 
-aclError AclOpResourceManager::CreateRT2Executor(std::shared_ptr<gert::StreamExecutor> &streamExecutor, rtStream_t stream,
-                                               const gert::ModelExecuteArg &arg, gert::ModelV2Executor *&executor)
-{
+aclError AclOpResourceManager::CreateRT2Executor(std::shared_ptr<gert::StreamExecutor> &streamExecutor,
+                                                 rtStream_t stream, const gert::ModelExecuteArg &arg,
+                                                 gert::ModelV2Executor *&executor) {
     return modelCache_.CreateCachedExecutor(streamExecutor, stream, arg, executor);
 }
 
-}
-
+}  // namespace acl

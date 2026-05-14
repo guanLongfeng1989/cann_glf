@@ -14,9 +14,7 @@
 #include "framework/common/debug/ge_log.h"
 
 namespace minidag {
-ge::Status RunMiniDAGStreamPass(
-    const ge::ConstGraphPtr &graph,
-    ge::StreamPassContext &context) {
+ge::Status RunMiniDAGStreamPass(const ge::ConstGraphPtr &graph, ge::StreamPassContext &context) {
   // 1. 从 GE Graph 构建 DAG
   std::shared_ptr<DAGGraph> dag;
   auto ret = DAGAdapter::FromGEGraph(graph, dag);
@@ -42,8 +40,7 @@ ge::Status RunMiniDAGStreamPass(
 
 // Pass 注册：调用提取的函数
 REGISTER_CUSTOM_PASS("MiniDAGStreamPass")
-    .CustomAllocateStreamPassFn([](const ge::ConstGraphPtr &graph,
-                                    ge::StreamPassContext &context) -> ge::Status {
-        return minidag::RunMiniDAGStreamPass(graph, context);
+    .CustomAllocateStreamPassFn([](const ge::ConstGraphPtr &graph, ge::StreamPassContext &context) -> ge::Status {
+      return minidag::RunMiniDAGStreamPass(graph, context);
     })
     .Stage(ge::CustomPassStage::kAfterAssignLogicStream);

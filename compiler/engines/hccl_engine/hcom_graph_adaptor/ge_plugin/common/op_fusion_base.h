@@ -15,4 +15,4 @@
 
 namespace hccl {}  // namespace hccl
 
-#endif /* OP_FUSION_BASE_H */
+#endif             /* OP_FUSION_BASE_H */

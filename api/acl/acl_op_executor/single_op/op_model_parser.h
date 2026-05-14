@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -17,10 +17,10 @@
 
 namespace acl {
 class OpModelParser {
-public:
+   public:
     static aclError ParseOpModel(OpModel &opModel, OpModelDef &modelDef);
 
-private:
+   private:
     static aclError DeserializeModel(const OpModel &opModel, ge::Model &model);
 
     static aclError ToModelConfig(ge::Model &model, OpModelDef &modelDef);
@@ -32,6 +32,6 @@ private:
 
     static void ParseOpAttrs(const ge::Model &model, aclopAttr &attrs);
 };
-} // namespace acl
+}  // namespace acl
 
-#endif // ACL_OP_EXEC_OP_MODEL_PARSER_H_
+#endif  // ACL_OP_EXEC_OP_MODEL_PARSER_H_

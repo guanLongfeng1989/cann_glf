@@ -74,26 +74,30 @@ std::string StrJoin(const std::vector<T> &vec, F f, const std::string &sep = ", 
 }
 
 inline std::string StrJoin(const std::vector<std::string> &vec, const std::string &sep = ", ") {
-  return StrJoin(vec, [](const std::string &s) { return s; }, sep);
+  return StrJoin(
+      vec, [](const std::string &s) { return s; }, sep);
 }
 
 inline std::string StrJoin(const std::vector<Expression> &vec, const std::string &sep = ", ") {
-  return StrJoin(vec, [](const Expression &s) { return std::string(s.Str().get()); }, sep);
+  return StrJoin(
+      vec, [](const Expression &s) { return std::string(s.Str().get()); }, sep);
 }
 
 inline std::string StrJoin(const std::vector<ge::DataType> &vec, const std::string &sep = ", ") {
-  return StrJoin(vec, [](const ge::DataType &s) { return TypeUtils::DataTypeToSerialString(s); }, sep);
+  return StrJoin(
+      vec, [](const ge::DataType &s) { return TypeUtils::DataTypeToSerialString(s); }, sep);
 }
 
 inline std::string StrJoin(const std::vector<int64_t> &vec, const std::string &sep) {
-  return StrJoin(vec, [](const int64_t &s) { return std::to_string(s); }, sep);
+  return StrJoin(
+      vec, [](const int64_t &s) { return std::to_string(s); }, sep);
 }
 
 template <typename T>
-inline typename std::enable_if<std::is_integral<T>::value && !std::is_same<T, bool>::value,
-                               std::string>::type
-StrJoin(const std::vector<T> &vec, const std::string &sep = ", ") {
-  return StrJoin(vec, [](const T &s) { return std::to_string(s); }, sep);
+inline typename std::enable_if<std::is_integral<T>::value && !std::is_same<T, bool>::value, std::string>::type StrJoin(
+    const std::vector<T> &vec, const std::string &sep = ", ") {
+  return StrJoin(
+      vec, [](const T &s) { return std::to_string(s); }, sep);
 }
 }  // namespace loop
 }  // namespace ge

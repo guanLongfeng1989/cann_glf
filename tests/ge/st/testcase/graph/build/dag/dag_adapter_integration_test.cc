@@ -31,16 +31,17 @@ class DAGAdapterIntegrationTest : public testing::Test {
     EXPECT_EQ(ge::GELib::Initialize(options), ge::SUCCESS);
     ge::GELib::GetInstance()->OpsKernelManagerObj().ops_kernel_store_.clear();
 
-    ge::GeRunningEnvFaker().Reset()
-      .Install(ge::FakeEngine("DNN_VM_GE_LOCAL").KernelInfoStore("DNN_VM_GE_LOCAL_OP_STORE"))
-      .Install(ge::FakeEngine("AIcoreEngine").KernelInfoStore("AIcoreEngine"))
-      .Install(ge::FakeOp(ge::DATA).InfoStoreAndBuilder("DNN_VM_GE_LOCAL_OP_STORE"))
-      .Install(ge::FakeOp(ge::NETOUTPUT).InfoStoreAndBuilder("DNN_VM_GE_LOCAL_OP_STORE"))
-      .Install(ge::FakeOp("Add").InfoStoreAndBuilder("AIcoreEngine"))
-      .Install(ge::FakeOp("Conv").InfoStoreAndBuilder("AIcoreEngine"))
-      .Install(ge::FakeOp("Relu").InfoStoreAndBuilder("AIcoreEngine"))
-      .Install(ge::FakeOp("Pool").InfoStoreAndBuilder("AIcoreEngine"))
-      .Install(ge::FakeOp("Abs").InfoStoreAndBuilder("AIcoreEngine"));
+    ge::GeRunningEnvFaker()
+        .Reset()
+        .Install(ge::FakeEngine("DNN_VM_GE_LOCAL").KernelInfoStore("DNN_VM_GE_LOCAL_OP_STORE"))
+        .Install(ge::FakeEngine("AIcoreEngine").KernelInfoStore("AIcoreEngine"))
+        .Install(ge::FakeOp(ge::DATA).InfoStoreAndBuilder("DNN_VM_GE_LOCAL_OP_STORE"))
+        .Install(ge::FakeOp(ge::NETOUTPUT).InfoStoreAndBuilder("DNN_VM_GE_LOCAL_OP_STORE"))
+        .Install(ge::FakeOp("Add").InfoStoreAndBuilder("AIcoreEngine"))
+        .Install(ge::FakeOp("Conv").InfoStoreAndBuilder("AIcoreEngine"))
+        .Install(ge::FakeOp("Relu").InfoStoreAndBuilder("AIcoreEngine"))
+        .Install(ge::FakeOp("Pool").InfoStoreAndBuilder("AIcoreEngine"))
+        .Install(ge::FakeOp("Abs").InfoStoreAndBuilder("AIcoreEngine"));
 
     ge::EngineConfPtr conf1 = std::make_shared<ge::EngineConf>();
     conf1->id = "AIcoreEngine";
@@ -65,11 +66,11 @@ class DAGAdapterIntegrationTest : public testing::Test {
     ge::GELib::GetInstance()->Finalize();
   }
 
-  static ge::ConstGraphPtr ToConstGraphPtr(const ge::ComputeGraphPtr& compute_graph) {
+  static ge::ConstGraphPtr ToConstGraphPtr(const ge::ComputeGraphPtr &compute_graph) {
     return ge::GraphUtilsEx::CreateGraphPtrFromComputeGraph(compute_graph);
   }
 
-  static int64_t GetGNodeStreamId(const ge::GNode& gnode) {
+  static int64_t GetGNodeStreamId(const ge::GNode &gnode) {
     ge::NodePtr node = ge::NodeAdapter::GNode2Node(gnode);
     if (node == nullptr || node->GetOpDesc() == nullptr) {
       return ge::INVALID_STREAM_ID;
@@ -159,7 +160,7 @@ TEST_F(DAGAdapterIntegrationTest, RefreshStreamIdsToGE_StreamIdSet) {
 
   auto nodes = dag->GetAllNodes();
   int64_t stream_idx = 0;
-  for (auto& node : nodes) {
+  for (auto &node : nodes) {
     node->SetStreamId(stream_idx++);
   }
 
@@ -277,7 +278,7 @@ TEST_F(DAGAdapterIntegrationTest, ByTopological_EmptyImplementation) {
   StreamAllocConfig config{-1, 0};
   DagStreamAllocator::ByTopological(*dag, config);
 
-  for (auto& node : dag->GetAllNodes()) {
+  for (auto &node : dag->GetAllNodes()) {
     EXPECT_EQ(node->GetStreamId(), -1);
   }
   EXPECT_EQ(config.required_streams, 0);

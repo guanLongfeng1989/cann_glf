@@ -1,5 +1,5 @@
 /**
-* Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -107,7 +107,7 @@ Status ConcatInputUnificationPass::DoOptimize(ascir::ImplGraph &graph, const ge:
       continue;
     }
 
-    const std::string ub_name = asc_node->GetName()  + "_ub_cpy_input_" + std::to_string(in_anchor->GetIdx());
+    const std::string ub_name = asc_node->GetName() + "_ub_cpy_input_" + std::to_string(in_anchor->GetIdx());
     ge::ascir_op::Ub2ub ub2ub(ub_name.c_str());
     ge::AscNodePtr ub2ub_node = graph.AddNode(ub2ub);
     GE_ASSERT_NOTNULL(ub2ub_node);
@@ -198,4 +198,4 @@ ge::Status ConcatInputUnificationPass::CollectSharedInputs(const ge::AscNodePtr 
   }
   return ge::SUCCESS;
 }
-}  // optimize
+}  // namespace optimize

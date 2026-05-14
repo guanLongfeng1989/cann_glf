@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -44,7 +44,8 @@ void NodeCacheMarker::AddToCacheStartSet(const ge::NodePtr &node) {
   cache_start_nodes_.insert(node);
 }
 
-ge::ExecuteCondition NodeCacheMarker::DoesNodeNeedCache(const std::vector<int64_t> &in_axis, const std::vector<int64_t> &out_axis,
+ge::ExecuteCondition NodeCacheMarker::DoesNodeNeedCache(const std::vector<int64_t> &in_axis,
+                                                        const std::vector<int64_t> &out_axis,
                                                         const std::vector<ge::Expression> &in_repeats,
                                                         const std::vector<ge::Expression> &out_repeats) const {
   GE_ASSERT_EQ(in_axis.size(), out_axis.size());
@@ -153,7 +154,8 @@ void NodeCacheMarker::MarkNodeCacheable(const ge::NodePtr &node) {
 /**
  * 把node及node的所有父节点标记为可缓存
  */
-void NodeCacheMarker::MarkNodesCacheableBottomUp(const ge::AscNodePtr &node, [[maybe_unused]] const ge::ExecuteCondition condition) {
+void NodeCacheMarker::MarkNodesCacheableBottomUp(const ge::AscNodePtr &node,
+                                                 [[maybe_unused]] const ge::ExecuteCondition condition) {
   std::queue<ge::NodePtr> queue;
   queue.push(node);
   while (!queue.empty()) {

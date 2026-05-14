@@ -62,8 +62,7 @@ template <typename T, typename = void>
 struct HasLaunchKernelConfigAssembler : std::false_type {};
 
 template <typename T>
-struct HasLaunchKernelConfigAssembler<
-    T, std::void_t<decltype(&T::AssembleLaunchKernelConfig)>> : std::true_type {};
+struct HasLaunchKernelConfigAssembler<T, std::void_t<decltype(&T::AssembleLaunchKernelConfig)>> : std::true_type {};
 
 template <typename NodeT>
 void EmitCodeFromNodes(const std::vector<NodeT *> &nodes, std::stringstream &output) {
@@ -103,8 +102,9 @@ GeRootModelPtr CreateGeRootModelWithAicoreOp() {
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
       builder
-          .AddTaskDef("Add",
-                      gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
+          .AddTaskDef(
+              "Add",
+              gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
           .FakeTbeBin({"Add"})
           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -256,10 +256,9 @@ GeRootModelPtr CreateGeRootModelWithAicoreOpOfDynamicIo(
   GraphUtils::AddEdge(dynamic_node->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0));
   graph->TopologicalSorting();
   gert::GeModelBuilder builder(graph);
-  auto ge_root_model =
-      builder.AddTaskDef("Add", gert::AiCoreTaskDefFaker("add_stub").ArgsFormat(args_format))
-          .FakeTbeBin({"Add"})
-          .BuildGeRootModel();
+  auto ge_root_model = builder.AddTaskDef("Add", gert::AiCoreTaskDefFaker("add_stub").ArgsFormat(args_format))
+                           .FakeTbeBin({"Add"})
+                           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
 
   compute_graph->SetGraphUnknownFlag(false);
@@ -294,8 +293,8 @@ GeRootModelPtr CreateGeRootModelWithConstInputsInTaskOrder() {
   gert::GeModelBuilder builder(graph);
   gert::AiCpuCCTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
-                              .AddTaskDef("add1", aicpu_task_def_faker.SetNeedMemcpy(false))
-                              .BuildGeRootModel();
+                           .AddTaskDef("add1", aicpu_task_def_faker.SetNeedMemcpy(false))
+                           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
 
   compute_graph->SetGraphUnknownFlag(false);
@@ -358,8 +357,8 @@ GeRootModelPtr CreateGeRootModelWithAicpuOp() {
   gert::GeModelBuilder builder(graph);
   gert::AiCpuCCTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("add1", aicpu_task_def_faker.SetNeedMemcpy(false))
-                              .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
-                              .BuildGeRootModel();
+                           .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
+                           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
 
   compute_graph->SetGraphUnknownFlag(false);
@@ -405,8 +404,8 @@ GeRootModelPtr CreateGeRootModelWithTfAicpuOp() {
   gert::AiCpuTfTaskDefFaker tf_aicpu_task_def_faker;
   gert::AiCpuCCTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("add1", tf_aicpu_task_def_faker)
-                              .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
-                              .BuildGeRootModel();
+                           .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
+                           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
 
   compute_graph->SetGraphUnknownFlag(false);
@@ -449,16 +448,16 @@ GeRootModelPtr CreateGeRootModelWithAicoreChainOp() {
   auto graph = gert::ShareGraph::Aicpu4thGraph();
   graph->TopologicalSorting();
   gert::GeModelBuilder builder(graph);
-  auto ge_root_model = builder.AddTaskDef(
-                                  "add1",
-                                  gert::AiCoreTaskDefFaker("add_stub").ArgsFormat(
-                                      "{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
-                              .AddTaskDef(
-                                  "add2",
-                                  gert::AiCoreTaskDefFaker("add_stub").ArgsFormat(
-                                      "{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
-                              .FakeTbeBin({"Add"})
-                              .BuildGeRootModel();
+  auto ge_root_model =
+      builder
+          .AddTaskDef(
+              "add1",
+              gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
+          .AddTaskDef(
+              "add2",
+              gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
+          .FakeTbeBin({"Add"})
+          .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
 
   compute_graph->SetGraphUnknownFlag(false);
@@ -498,8 +497,9 @@ GeModelPtr CreateGeModelWithMemcpyAsyncTask() {
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
       builder
-          .AddTaskDef("Add",
-                      gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
+          .AddTaskDef(
+              "Add",
+              gert::AiCoreTaskDefFaker("add_stub").ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
           .FakeTbeBin({"Add"})
           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -758,8 +758,8 @@ class CustomEndGraphTaskCodeBuilder : public EndGraphTaskCodeBuilder {
 };
 
 Status BuildCodegenModel(const GeRootModelPtr &ge_root_model, Om2CodegenModel &doc,
-                     std::vector<TaskCodeBuilderPtr> *task_generators_out = nullptr,
-                     Om2ConstMetas *const_metas_out = nullptr) {
+                         std::vector<TaskCodeBuilderPtr> *task_generators_out = nullptr,
+                         Om2ConstMetas *const_metas_out = nullptr) {
   GE_ASSERT_NOTNULL(ge_root_model);
   const auto &name_to_ge_model = ge_root_model->GetSubgraphInstanceNameToModel();
   GE_ASSERT_TRUE(!name_to_ge_model.empty());
@@ -767,8 +767,8 @@ Status BuildCodegenModel(const GeRootModelPtr &ge_root_model, Om2CodegenModel &d
   GE_ASSERT_NOTNULL(ge_model);
 
   std::vector<TaskCodeBuilderPtr> task_builders;
-  GE_ASSERT_SUCCESS(Om2CodegenModelBuilder::CreateTaskCodeBuilders(ge_model, GetOm2CodegenModelBuilderUtAst(),
-                                                               task_builders, doc));
+  GE_ASSERT_SUCCESS(
+      Om2CodegenModelBuilder::CreateTaskCodeBuilders(ge_model, GetOm2CodegenModelBuilderUtAst(), task_builders, doc));
 
   Om2CodegenModelBuilder builder;
   Om2ConstMetas const_metas;
@@ -803,8 +803,7 @@ Status BuildCodegenModel(const GeModelPtr &ge_model, Om2CodegenModel &doc,
 }
 
 Status BuildCodegenModelWithTaskGenerators(const GeRootModelPtr &ge_root_model,
-                                       const std::vector<TaskCodeBuilderPtr> &task_builders,
-                                       Om2CodegenModel &doc) {
+                                           const std::vector<TaskCodeBuilderPtr> &task_builders, Om2CodegenModel &doc) {
   GE_ASSERT_NOTNULL(ge_root_model);
   const auto &name_to_ge_model = ge_root_model->GetSubgraphInstanceNameToModel();
   GE_ASSERT_TRUE(!name_to_ge_model.empty());
@@ -1039,7 +1038,6 @@ TEST_F(Om2CodegenModelBuilderUt, BuildTaskSemantics_SimpleTasksAndStub_Ok) {
 
   const auto *end_graph_builder = dynamic_cast<EndGraphTaskCodeBuilder *>(task_builders[3].get());
   ASSERT_NE(end_graph_builder, nullptr);
-
 }
 
 TEST_F(Om2CodegenModelBuilderUt, BuildTaskSemantics_AicpuTaskCount_Ok) {
@@ -1248,8 +1246,7 @@ TEST_F(Om2CodegenModelBuilderUt, RenderDistribution_UsesSemanticLaunchAndArgs_Ai
   EXPECT_NE(code.find("Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), "
                       "200704UL, 1, 0, op2_input0_shape);"),
             std::string::npos);
-  EXPECT_NE(code.find("FlattenHostArgs(op2_input0, op2_input1, op2_output0, op2_ws0)"),
-            std::string::npos);
+  EXPECT_NE(code.find("FlattenHostArgs(op2_input0, op2_input1, op2_output0, op2_ws0)"), std::string::npos);
   EXPECT_NE(code.find("GetIsDataDump(\"add1\", model_id_, instance_handle_)"), std::string::npos);
   EXPECT_NE(code.find("ReportLaunchedOm2Task(\"add1\", \"Add\", 2U, "
                       "reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), "
@@ -1257,8 +1254,7 @@ TEST_F(Om2CodegenModelBuilderUt, RenderDistribution_UsesSemanticLaunchAndArgs_Ai
                       "{{&op2_output0, 16U}}, {PtrToU64(op2_ws0)}, {64U}, 0U, "
                       "stream_list_[0], model_id_, instance_handle_)"),
             std::string::npos);
-  EXPECT_NE(code.find("args_table_.GetArgsInfo(" +
-                          std::to_string(kernel_task.args_table_entry->table_index) + ")"),
+  EXPECT_NE(code.find("args_table_.GetArgsInfo(" + std::to_string(kernel_task.args_table_entry->table_index) + ")"),
             std::string::npos);
   EXPECT_EQ(code.find("args_table_.GetArgsInfo(" + std::to_string(stale_args_table_index) + ")"), std::string::npos);
   EXPECT_NE(code.find("func_handles_[" + std::to_string(kernel_task.launch.func_handle_index) + "]"),
@@ -1284,8 +1280,7 @@ TEST_F(Om2CodegenModelBuilderUt, RenderDistribution_UsesConstInputTensor_Aicore_
   std::stringstream output;
   EmitCodeFromNodes(nodes, output);
   const auto code = output.str();
-  EXPECT_NE(code.find("FlattenHostArgs(const_0, op2_input1, op2_output0, op2_ws0)"),
-            std::string::npos);
+  EXPECT_NE(code.find("FlattenHostArgs(const_0, op2_input1, op2_output0, op2_ws0)"), std::string::npos);
   EXPECT_NE(code.find("ReportLaunchedOm2Task(\"add1\", \"Add\", 2U, "
                       "reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), "
                       "args_table_.GetArgsInfo(0)->size, {{&const_0, 0U}, {&op2_input1, 8U}}, "
@@ -1320,8 +1315,7 @@ TEST_F(Om2CodegenModelBuilderUt, RenderDistribution_UsesSemanticLaunchAndArgs_Ai
   std::stringstream output;
   EmitCodeFromNodes(nodes, output);
   const auto code = output.str();
-  EXPECT_NE(code.find("args_table_.GetArgsInfo(" +
-                          std::to_string(kernel_task.args_table_entry->table_index) + ")"),
+  EXPECT_NE(code.find("args_table_.GetArgsInfo(" + std::to_string(kernel_task.args_table_entry->table_index) + ")"),
             std::string::npos);
   EXPECT_EQ(code.find("args_table_.GetArgsInfo(" + std::to_string(stale_args_table_index) + ")"), std::string::npos);
   EXPECT_NE(code.find("func_handles_[" + std::to_string(kernel_task.launch.func_handle_index) + "]"),
@@ -1345,8 +1339,7 @@ TEST_F(Om2CodegenModelBuilderUt, RenderDistribution_UsesTensorAndDeviceAddress_M
   std::vector<BodyItem> items;
   ASSERT_EQ(memcpy_async_builder->RenderDistribution(items), SUCCESS);
   const auto code = EmitCodeFromBodyItems(items);
-  EXPECT_NE(code.find("Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
-            std::string::npos);
+  EXPECT_NE(code.find("Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 2048),"), std::string::npos);
   EXPECT_NE(code.find("FlattenHostArgs(op2_input0, op2_output0)"), std::string::npos);
   EXPECT_NE(code.find("memcpy_s(args_table_.GetArgsInfo(1)->host_addr"), std::string::npos);
   EXPECT_NE(code.find("KernelMemcpyAsyncDistribute"), std::string::npos);
@@ -1365,10 +1358,8 @@ TEST_F(Om2CodegenModelBuilderUt, RenderDistribution_UsesTensorAndDeviceAddress_S
   std::vector<BodyItem> items;
   ASSERT_EQ(stream_switch_builder->RenderDistribution(items), SUCCESS);
   const auto code = EmitCodeFromBodyItems(items);
-  EXPECT_NE(code.find("Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
-            std::string::npos);
-  EXPECT_NE(code.find("Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
-            std::string::npos);
+  EXPECT_NE(code.find("Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024),"), std::string::npos);
+  EXPECT_NE(code.find("Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 2048),"), std::string::npos);
   EXPECT_NE(code.find("ValueToPtr(op2_input0.device_address)"), std::string::npos);
   EXPECT_NE(code.find("ValueToPtr(op2_input1.device_address)"), std::string::npos);
   EXPECT_NE(code.find("KernelStreamSwitchDistribute"), std::string::npos);
@@ -1501,8 +1492,8 @@ TEST_F(Om2CodegenModelBuilderUt, BuildKernelRegistry_TFAicpu_DuplicateOpType_Ok)
   gert::GeModelBuilder builder(graph);
   gert::AiCpuTfTaskDefFaker tf_aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("add1", tf_aicpu_task_def_faker)
-                              .AddTaskDef("add2", tf_aicpu_task_def_faker)
-                              .BuildGeRootModel();
+                           .AddTaskDef("add2", tf_aicpu_task_def_faker)
+                           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
   compute_graph->SetGraphUnknownFlag(false);
   for (const auto &node : compute_graph->GetDirectNode()) {

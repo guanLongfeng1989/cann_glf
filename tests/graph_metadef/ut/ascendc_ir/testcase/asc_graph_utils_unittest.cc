@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -26,15 +26,9 @@ class UtestAscirGraphUtils : public testing::Test {
 
   void TearDown() {}
 };
-REG_OP(Constant)
-    .INPUT(x, TensorType::ALL())
-        .OUTPUT(y, TensorType::ALL())
-        .OP_END_FACTORY_REG(Constant);
+REG_OP(Constant).INPUT(x, TensorType::ALL()).OUTPUT(y, TensorType::ALL()).OP_END_FACTORY_REG(Constant);
 
-REG_OP(Abs)
-    .INPUT(x, TensorType::ALL())
-        .OUTPUT(y, TensorType::ALL())
-        .OP_END_FACTORY_REG(Abs);
+REG_OP(Abs).INPUT(x, TensorType::ALL()).OUTPUT(y, TensorType::ALL()).OP_END_FACTORY_REG(Abs);
 namespace {
 std::stringstream GetFilePathWhenDumpPathSet(const string &ascend_work_path) {
   std::stringstream dump_file_path;
@@ -48,8 +42,7 @@ struct AscNodeInfo {
   size_t output_num;
   std::vector<int64_t> axis_ids;
 };
-NodePtr BuildNode(const ComputeGraphPtr &asc_graph,
-                  const AscNodeInfo &node, bool make_asc_node_directly = true) {
+NodePtr BuildNode(const ComputeGraphPtr &asc_graph, const AscNodeInfo &node, bool make_asc_node_directly = true) {
   OpDescBuilder op_desc_builder(node.name, node.type);
   for (size_t input_index = 0U; input_index < node.input_num; ++input_index) {
     op_desc_builder.AddInput("x_" + std::to_string(input_index));
@@ -89,7 +82,7 @@ std::string GetSpecificFilePath(const std::string &file_path, const string &suff
   closedir(dir);
   return "";
 }
-}
+}  // namespace
 TEST_F(UtestAscirGraphUtils, SampleGraphSerializeDeserializeReadableSuccess) {
   AscGraph g("graph");
   auto op = ascir_op::Constant("abc");
@@ -192,7 +185,7 @@ TEST_F(UtestAscirGraphUtils, FaGraphSerializeDeserializeBinarySuccess) {
       auto dst_ir_attr = out_asc_node->attr.ir_attr.get();
       if (src_ir_attr->GetAttrValue("index", index_src) == GRAPH_SUCCESS) {
         EXPECT_EQ(dst_ir_attr->GetAttrValue("index", index_dst), GRAPH_SUCCESS)
-                  << " node name = " << asc_node->GetName();
+            << " node name = " << asc_node->GetName();
         EXPECT_EQ(index_src, index_dst);
       }
     }
@@ -361,7 +354,7 @@ TEST_F(UtestAscirGraphUtils, FaGraphSerializeDeserializeReadableSuccess) {
       auto dst_ir_attr = out_asc_node->attr.ir_attr.get();
       if (src_ir_attr->GetAttrValue("index", index_src) == GRAPH_SUCCESS) {
         EXPECT_EQ(dst_ir_attr->GetAttrValue("index", index_dst), GRAPH_SUCCESS)
-                  << " node name = " << asc_node->GetName();
+            << " node name = " << asc_node->GetName();
         EXPECT_EQ(index_src, index_dst);
       }
     }
@@ -560,8 +553,8 @@ TEST_F(UtestAscirGraphUtils, FaGraphDumpWithAttrGroupSuccess) {
   EXPECT_NO_THROW(GraphUtils::DumpGEGraphToOnnx(*AscGraphUtils::GetComputeGraph(graph), "attr_group_test", true));
   std::stringstream dump_file_path = GetFilePathWhenDumpPathSet(ascend_work_path);
   std::string dump_graph_path = ge::RealPath(dump_file_path.str().c_str());
-  std::string
-      dump_txt_graph_path = GetSpecificFilePath(ge::RealPath(dump_file_path.str().c_str()), "attr_group_test.txt");
+  std::string dump_txt_graph_path =
+      GetSpecificFilePath(ge::RealPath(dump_file_path.str().c_str()), "attr_group_test.txt");
   ComputeGraphPtr com_graph = std::make_shared<ComputeGraph>("load_test_graph");
   // 测试反序列化之后的图
   auto state = GraphUtils::LoadGEGraph(dump_txt_graph_path.c_str(), *com_graph);
@@ -574,32 +567,18 @@ TEST_F(UtestAscirGraphUtils, FaGraphDumpWithAttrGroupSuccess) {
   EXPECT_NE(data_attr_group, nullptr);
   ascendc_ir::proto::AscNodeAttrGroupsDef asc_node_group;
   EXPECT_EQ(data_attr_group->SerializeAttr(asc_node_group), GRAPH_SUCCESS);
-  EXPECT_EQ(asc_node_group.DebugString(), R"PROTO(name: "query"
-type: "Data"
-sched {
-  axis: 10
-  axis: 11
-  axis: 12
-  axis: 8
-  axis: 13
-  axis: 5
-  axis: 6
-  loop_axis: 12
-}
-api {
-  type: 2
-  compute_type: 11
-  unit: 7
-}
-ir_attr_def {
-  attr {
-    key: "index"
-    value {
-      i: 0
-    }
-  }
-}
-)PROTO");
+  EXPECT_EQ(asc_node_group.DebugString(),
+            R"PROTO(name: "query"
+                    type: "Data"
+                    sched { axis: 10 axis: 11 axis: 12 axis: 8 axis: 13 axis: 5 axis: 6 loop_axis: 12 }
+                    api { type: 2 compute_type: 11 unit: 7 }
+                    ir_attr_def {
+                      attr {
+                        key: "index"
+                        value { i: 0 }
+                      }
+                    }
+            )PROTO");
   auto data_desc_attr_group = data_op->GetOutputDescPtr(0U)->GetAttrsGroup<AscTensorAttr>();
   EXPECT_NE(data_desc_attr_group, nullptr);
   EXPECT_EQ(data_desc_attr_group->dtype, DT_FLOAT16);

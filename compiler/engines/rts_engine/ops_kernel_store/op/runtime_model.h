@@ -15,10 +15,10 @@ extern "C" {
 #define RT_MEMORY_DEFAULT (0x0U)  // default memory on device
 #define RT_MEMORY_TS (0x40U)      // Used for Ts memory
 typedef enum tagRtCmoType {
-  RT_CMO_PREFETCH = 6,  // Preload
-  RT_CMO_WRITEBACK,     // Prewriteback
-  RT_CMO_INVALID,       // invalid
-  RT_CMO_FLUSH,         // flush
+  RT_CMO_PREFETCH = 6,            // Preload
+  RT_CMO_WRITEBACK,               // Prewriteback
+  RT_CMO_INVALID,                 // invalid
+  RT_CMO_FLUSH,                   // flush
   RT_CMO_RESERVED,
 } rtCmoOpCode_t;
 

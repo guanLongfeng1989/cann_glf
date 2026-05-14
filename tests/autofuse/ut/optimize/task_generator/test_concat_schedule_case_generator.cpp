@@ -987,7 +987,7 @@ TEST_F(ConcatScheduleCaseGeneratorTest, ConcatBackwardFusion_WithSameLoad) {
   std::vector<std::string> score_functions;
   EXPECT_EQ(generator.Generate(graph, generated_graphs, score_functions), ge::SUCCESS);
   ASSERT_EQ(generated_graphs.size(), 3UL);
-  for (const auto & generated_graph : generated_graphs) {
+  for (const auto &generated_graph : generated_graphs) {
     auto cg = ge::AscGraphUtils::GetComputeGraph(generated_graph);
     auto add_node = cg->FindFirstNodeMatchType("Add");
     ASSERT_TRUE(add_node != nullptr);
@@ -1404,18 +1404,18 @@ TEST_F(ConcatScheduleCaseGeneratorTest, ConcatWithScalarDataInput) {
   // 预期：scalar_data0 被分裂为多个副本时保持 ScalarData 类型
 
   auto graph = ge::testing::AscGraphBuilder("concat_scalar_data")
-    .Loops({ge::testing::Sym(32), ge::testing::Sym(64)})
-    .Data("data0", 0)
-    .Load("load0", "data0")
-    .Data("data1", 1)
-    .Load("load1", "data1")
-    .ScalarData("scalar_data0", 2)
-    .Add("add0", "load0", "scalar_data0")
-    .Add("add1", "load1", "scalar_data0")
-    .Concat("concat0", {"add0", "add1"})
-    .Store("store", "concat0")
-    .Output("out", "store", 0)
-    .Build();
+                   .Loops({ge::testing::Sym(32), ge::testing::Sym(64)})
+                   .Data("data0", 0)
+                   .Load("load0", "data0")
+                   .Data("data1", 1)
+                   .Load("load1", "data1")
+                   .ScalarData("scalar_data0", 2)
+                   .Add("add0", "load0", "scalar_data0")
+                   .Add("add1", "load1", "scalar_data0")
+                   .Concat("concat0", {"add0", "add1"})
+                   .Store("store", "concat0")
+                   .Output("out", "store", 0)
+                   .Build();
 
   optimize::ConcatFusionCaseGenerator generator;
   std::vector<AscGraph> generated_graphs;
@@ -1428,7 +1428,7 @@ TEST_F(ConcatScheduleCaseGeneratorTest, ConcatWithScalarDataInput) {
     std::string name(node->GetNamePtr());
     if (name.find("scalar_data") != std::string::npos) {
       EXPECT_EQ(std::string(node->GetTypePtr()), "ScalarData")
-        << "Node " << name << " should be ScalarData but got " << node->GetTypePtr();
+          << "Node " << name << " should be ScalarData but got " << node->GetTypePtr();
       if (name != "scalar_data0") {
         found_scalar_data_copy = true;
       }

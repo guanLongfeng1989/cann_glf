@@ -50,8 +50,7 @@ std::vector<std::string> BuildBridgeLibraryCandidates() {
   return candidates;
 }
 
-bool RegisterPythonPassFromBridge(const PythonPassDescriptor *pass_desc,
-                                            const PythonFusionPassCallbacks *callbacks) {
+bool RegisterPythonPassFromBridge(const PythonPassDescriptor *pass_desc, const PythonFusionPassCallbacks *callbacks) {
   if ((pass_desc == nullptr) || (callbacks == nullptr)) {
     return false;
   }
@@ -80,8 +79,7 @@ class PythonFusionPassBridgeLoader {
 
   void Unload() {
     std::lock_guard<std::mutex> lock(mutex_);
-    GELOGI("Unload python passes with bridge library[%s], keep bridge loaded for process reuse.",
-           loaded_path_.c_str());
+    GELOGI("Unload python passes with bridge library[%s], keep bridge loaded for process reuse.", loaded_path_.c_str());
     if ((api_ != nullptr) && (api_->reset_bridge_state != nullptr)) {
       api_->reset_bridge_state();
     }
@@ -128,17 +126,13 @@ class PythonFusionPassBridgeLoader {
       // 才能从已加载的 libpython 中继续解析 Python C-API 符号。
       void *handle = dlopen(real_path.c_str(), RTLD_NOW | RTLD_GLOBAL);
       if (handle == nullptr) {
-        GELOGI("Skip loading python pass bridge candidate[%s]: %s",
-               real_path.c_str(),
-               dlerror());
+        GELOGI("Skip loading python pass bridge candidate[%s]: %s", real_path.c_str(), dlerror());
         continue;
       }
-      auto *get_api = reinterpret_cast<const PythonFusionPassBridgeApi *(*)()>(
-          dlsym(handle, kPythonFusionPassBridgeGetApiSymbol));
+      auto *get_api =
+          reinterpret_cast<const PythonFusionPassBridgeApi *(*)()>(dlsym(handle, kPythonFusionPassBridgeGetApiSymbol));
       if (get_api == nullptr) {
-        GELOGW("Get python pass bridge api symbol failed from [%s]: %s",
-               real_path.c_str(),
-               dlerror());
+        GELOGW("Get python pass bridge api symbol failed from [%s]: %s", real_path.c_str(), dlerror());
         (void)dlclose(handle);
         continue;
       }

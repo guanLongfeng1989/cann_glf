@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -33,7 +33,7 @@ bool IsSupportInplace(const ge::AscNodePtr &node) {
   // 2. 当前节点如果是多输出，不支持复用（白名单可保证没有多输出节点，但是还是加一个校验）
   GE_WARN_ASSERT(node->GetAllOutDataAnchorsSize() == 1U, "%s[%s] not support output anchor size=%u.",  // 单输出
                  node->GetTypePtr(), node->GetNamePtr(), node->GetAllOutDataAnchorsSize());
-  GE_WARN_ASSERT(node->GetInDataNodesSize() > 0UL,  // 多输入
+  GE_WARN_ASSERT(node->GetInDataNodesSize() > 0UL,                                                     // 多输入
                  "%s[%s] not support input size=0.", node->GetTypePtr(), node->GetNamePtr());
   GE_WARN_ASSERT(node->GetOutDataNodesSize() > 0UL,  // 单输出，多引用
                  "%s[%s] not support output size=0.", node->GetTypePtr(), node->GetNamePtr());
@@ -268,7 +268,8 @@ Status BufQueAllocator::SetOutputTensorAttr(const ge::AscGraph &impl_graph) cons
   for (const auto &node : impl_graph.GetAllNodes()) {
     GE_ASSERT_NOTNULL(node);
     // 前面在IO分配时已经分配过了
-    static std::set<std::string> allocated_types = {Data::Type, ScalarData::Type, Workspace::Type, Store::Type, Output::Type};
+    static std::set<std::string> allocated_types = {Data::Type, ScalarData::Type, Workspace::Type, Store::Type,
+                                                    Output::Type};
     if (allocated_types.count(node->GetType()) > 0UL) {
       continue;
     }
@@ -481,7 +482,8 @@ Status BufQueAllocator::InitTensorInfo(ge::AscGraph &graph, TensorInfoMap &tenso
         GE_ASSERT_NOTNULL(out_asc_node);
         tensor_info.loop_axes.emplace(out_asc_node->attr.sched.loop_axis);
       }
-      InitTensorReuseInfoAndLifeTime(node, output, tensor_info, !is_reduce_after || is_reduce_mem_reuse, is_cube_none_db);
+      InitTensorReuseInfoAndLifeTime(node, output, tensor_info, !is_reduce_after || is_reduce_mem_reuse,
+                                     is_cube_none_db);
       GE_ASSERT_SUCCESS(InitTensorMemInfo(graph, output, tensor_info), "Failed to init tensor info for graph [%s].",
                         graph.GetName().c_str());
       GELOGD("[MemReuse] Init node [%s]'s output tensor[%d] [%s].", node->GetNamePtr(), output->anchor.GetIdx(),

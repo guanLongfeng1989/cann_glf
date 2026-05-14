@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -45,7 +45,7 @@ class FusionUtils {
                                       const std::unique_ptr<Graph> &replacement);
 
   static void RecordFusionStatistic(const uint64_t session_id, const std::string graph_id, const std::string pass_name,
-                                              const int match_times, const int effect_times);
+                                    const int match_times, const int effect_times);
 
  private:
   static std::unordered_map<ComputeGraphPtr, CycleDetectorSharedPtr> graph_2_cycle_detectors_;
@@ -201,7 +201,7 @@ struct InnerSubgraphBoundary {
     }
 
     std::set<NodePtr> nodes_set;
-    while(!node_queue.empty()) {
+    while (!node_queue.empty()) {
       auto cur_node = node_queue.front();
       node_queue.pop();
 

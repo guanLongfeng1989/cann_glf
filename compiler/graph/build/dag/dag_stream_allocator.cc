@@ -16,8 +16,8 @@ void DagStreamAllocator::ByTopological(DAGGraph &graph, StreamAllocConfig &confi
   // 空实现：当前拓扑序轮询策略暂时不启用
   // 后续可根据需求实现具体的流分配算法
   auto all_nodes = graph.GetAllNodes();
-  MINIDAG_LOG_INFO("ByTopological skipped (empty implementation): graph=%s, nodes=%zu",
-                   graph.GetName().c_str(), all_nodes.size());
+  MINIDAG_LOG_INFO("ByTopological skipped (empty implementation): graph=%s, nodes=%zu", graph.GetName().c_str(),
+                   all_nodes.size());
 
   // 设置默认返回值
   config.required_streams = 0;

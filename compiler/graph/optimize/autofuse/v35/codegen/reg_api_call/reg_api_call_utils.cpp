@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -73,8 +73,8 @@ std::string GenLoopModeParams(const LoopModeParams &loop_mode_param, int64_t inp
   return ss.str();
 }
 
-void CreateBaseDmaCall(const Tensor &input, const Tensor &output, const DmaParams &dma_param,
-                       std::string &padding_mode, std::stringstream &ss, bool copy_in) {
+void CreateBaseDmaCall(const Tensor &input, const Tensor &output, const DmaParams &dma_param, std::string &padding_mode,
+                       std::stringstream &ss, bool copy_in) {
   std::string dtype_name;
   Tensor::DtypeName(input.dtype, dtype_name);
   ss << "DataCopyPadExtend<" << dtype_name << ", " << padding_mode << ">(";
@@ -193,8 +193,9 @@ void CreateNddmaCall(const TPipe &tpipe, const Tensor &input, const Tensor &outp
   SetNddmaParams(tpipe, data_copy_param, nddma_param, output.id, ss);
   ss1 << "DataCopyNddma(" << output << "[" << ub_inner_offset << "], " << input << "[" << gm_offset << " + "
       << tpipe.tiler.Size(offset) << " + " << gm_inner_offset << "], "
-      << "output_dims_" << output.id << ", " << "output_stride_" << output.id << ", " << "input_stride_" << output.id
-      << ");" << std::endl;
+      << "output_dims_" << output.id << ", "
+      << "output_stride_" << output.id << ", "
+      << "input_stride_" << output.id << ");" << std::endl;
   CreateOuterFor(tpipe, repeats, ss1, ss, 0UL);
 }
 
@@ -220,7 +221,8 @@ void BuildDataCopyApiParamInCVFusion(CodegenApiParam &api_param, DmaSpecificPara
       ss << "uint8_t mask = 7;" << std::endl;
       ss << "uint64_t rsvdCnt = 0;" << std::endl;
       ss << "AscendC::GatherMask(" << ub << ", " << ub << ", mask, true, static_cast<uint32_t>(curAlignN)"
-         << ", {1, static_cast<uint16_t>(curAivM), static_cast<uint16_t>(KernelUtils::BlkAlign<" << dtype_name << ">(curAlignN) * sizeof(" << dtype_name << ") / ONE_BLK_SIZE), 0}"
+         << ", {1, static_cast<uint16_t>(curAivM), static_cast<uint16_t>(KernelUtils::BlkAlign<" << dtype_name
+         << ">(curAlignN) * sizeof(" << dtype_name << ") / ONE_BLK_SIZE), 0}"
          << ", rsvdCnt);" << std::endl;
       ss << "}" << std::endl;
       api_param.api_post_process.emplace_back(ss.str());
@@ -248,18 +250,18 @@ void BuildDataCopyLoopModeParams(const TPipe &tpipe, DataCopyParams &data_copy_p
                                  DmaSpecificParams &dma_specific_params, int64_t dtype_size, bool copy_in) {
   LoopModeParams loop_mode_param;
   SetLoopModeParams(tpipe, data_copy_param, loop_mode_param, copy_in);
-  dma_specific_params.loop_mode_params.loop_sizes.emplace_back("static_cast<uint32_t>(" +
-    loop_mode_param.loop_size[0] + ")");
-  dma_specific_params.loop_mode_params.loop_sizes.emplace_back("static_cast<uint32_t>(" +
-    loop_mode_param.loop_size[1] + ")");
-  dma_specific_params.loop_mode_params.loop_src_strides.emplace_back("static_cast<uint64_t>(" +
-    loop_mode_param.loop_src_stride[0] + " * " + std::to_string(dtype_size) + ")");
-  dma_specific_params.loop_mode_params.loop_src_strides.emplace_back("static_cast<uint64_t>(" +
-    loop_mode_param.loop_src_stride[1] + " * " + std::to_string(dtype_size) + ")");
-  dma_specific_params.loop_mode_params.loop_dst_strides.emplace_back("static_cast<uint64_t>(" +
-    loop_mode_param.loop_dst_stride[0] + " * " + std::to_string(dtype_size) + ")");
-  dma_specific_params.loop_mode_params.loop_dst_strides.emplace_back("static_cast<uint64_t>(" +
-    loop_mode_param.loop_dst_stride[1] + " * " + std::to_string(dtype_size) + ")");
+  dma_specific_params.loop_mode_params.loop_sizes.emplace_back("static_cast<uint32_t>(" + loop_mode_param.loop_size[0] +
+                                                               ")");
+  dma_specific_params.loop_mode_params.loop_sizes.emplace_back("static_cast<uint32_t>(" + loop_mode_param.loop_size[1] +
+                                                               ")");
+  dma_specific_params.loop_mode_params.loop_src_strides.emplace_back(
+      "static_cast<uint64_t>(" + loop_mode_param.loop_src_stride[0] + " * " + std::to_string(dtype_size) + ")");
+  dma_specific_params.loop_mode_params.loop_src_strides.emplace_back(
+      "static_cast<uint64_t>(" + loop_mode_param.loop_src_stride[1] + " * " + std::to_string(dtype_size) + ")");
+  dma_specific_params.loop_mode_params.loop_dst_strides.emplace_back(
+      "static_cast<uint64_t>(" + loop_mode_param.loop_dst_stride[0] + " * " + std::to_string(dtype_size) + ")");
+  dma_specific_params.loop_mode_params.loop_dst_strides.emplace_back(
+      "static_cast<uint64_t>(" + loop_mode_param.loop_dst_stride[1] + " * " + std::to_string(dtype_size) + ")");
 }
 
 Status BuildDataCopyApiParamInNormal(const TPipe &tpipe, CodegenApiParam &api_param,
@@ -284,13 +286,12 @@ Status BuildDataCopyApiParamInNormal(const TPipe &tpipe, CodegenApiParam &api_pa
                                            data_copy_param.gm_strides.end() - kFourAxisNum);
     std::vector<ascir::SizeExpr> ub_stride(data_copy_param.ub_strides.begin(),
                                            data_copy_param.ub_strides.end() - kFourAxisNum);
-    std::vector<ascir::SizeExpr> repeats(data_copy_param.repeats.begin(),
-                                         data_copy_param.repeats.end() - kFourAxisNum);
+    std::vector<ascir::SizeExpr> repeats(data_copy_param.repeats.begin(), data_copy_param.repeats.end() - kFourAxisNum);
     std::string gm_inner_offset = CalcInnerOffset(tpipe, gm_stride);
     std::string ub_inner_offset = CalcInnerOffset(tpipe, ub_stride);
     gm_offset = gm_offset + " + " + gm_inner_offset;
     ub_offset = ub_inner_offset;
-    for (const auto& repeat : repeats) {
+    for (const auto &repeat : repeats) {
       api_param.outer_loop_axes.emplace_back(tpipe.tiler.ActualSize(repeat));
     }
   }
@@ -306,7 +307,7 @@ Status BuildDataCopyApiParamInNormal(const TPipe &tpipe, CodegenApiParam &api_pa
 
 Status GenDataCopyDimParam(const CodegenApiParam &api_param, std::string graph_name, std::string node_name,
                            std::stringstream &ss) {
-  auto* dma_params = std::get_if<DmaSpecificParams>(&api_param.specific_params);
+  auto *dma_params = std::get_if<DmaSpecificParams>(&api_param.specific_params);
   GE_ASSERT_NOTNULL(dma_params, "dma_params is null, graph name: %s, node name: %s", graph_name.c_str(),
                     node_name.c_str());
   ss << dma_params->data_copy_params.block_count << ", ";
@@ -314,12 +315,11 @@ Status GenDataCopyDimParam(const CodegenApiParam &api_param, std::string graph_n
   ss << dma_params->data_copy_params.src_stride << ", ";
   ss << dma_params->data_copy_params.dst_stride;
   if (dma_params->loop_mode_params.loop_sizes.size() > 0) {
-    ss << ", " << "{" << dma_params->loop_mode_params.loop_sizes[0] << ", "
-       << dma_params->loop_mode_params.loop_sizes[1] << ", "
-       << dma_params->loop_mode_params.loop_src_strides[0] << ", "
-       << dma_params->loop_mode_params.loop_dst_strides[0] << ", "
-       << dma_params->loop_mode_params.loop_src_strides[1] << ", "
-       << dma_params->loop_mode_params.loop_dst_strides[1] << "}";
+    ss << ", "
+       << "{" << dma_params->loop_mode_params.loop_sizes[0] << ", " << dma_params->loop_mode_params.loop_sizes[1]
+       << ", " << dma_params->loop_mode_params.loop_src_strides[0] << ", "
+       << dma_params->loop_mode_params.loop_dst_strides[0] << ", " << dma_params->loop_mode_params.loop_src_strides[1]
+       << ", " << dma_params->loop_mode_params.loop_dst_strides[1] << "}";
   }
   ss << ");" << std::endl;
   return ge::SUCCESS;

@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -37,7 +37,7 @@ class UserGraphControlUT : public testing::Test {
     }
     CommonSetupUtil::CommonSetup();
     gert_stub_.GetKernelStub().StubTiling();
-    RuntimeStub::Install(nullptr); // gert的rts stub不能在多线程环境下工作，因此使用默认rts stub
+    RuntimeStub::Install(nullptr);  // gert的rts stub不能在多线程环境下工作，因此使用默认rts stub
     AclRuntimeStub::Install(nullptr);
     gert::SpaceRegistryFaker::CreateDefaultSpaceRegistry();
     std::map<std::string, std::string> options = {{ge::SOC_VERSION, "Ascend310"}};
@@ -108,7 +108,7 @@ TEST_F(UserGraphControlUT, AddGraphInstance_MultiThread_Success) {
   EXPECT_NE(ctrl, nullptr);
   ThreadPool thread_pool("tset", 8);
   std::vector<std::future<Status>> futs;
-  for (size_t i = 0u; i< 10; ++i) {
+  for (size_t i = 0u; i < 10; ++i) {
     auto fut = thread_pool.commit([&ctrl, this]() -> Status {
       EXPECT_EQ(ctrl->AddGraphInstance(), SUCCESS);
       return SUCCESS;
@@ -174,9 +174,9 @@ TEST_F(UserGraphControlUT, RunGraphAsync_Failed) {
   EXPECT_EQ(ctrl->AddGraphInstance(), SUCCESS);
 
   // prepare run task
-  std::vector<int64_t> shape_dim = {2, -3, 3, 2}; // invalid shape
+  std::vector<int64_t> shape_dim = {2, -3, 3, 2};  // invalid shape
   TensorDesc td(Shape(shape_dim), FORMAT_NCHW, DT_FLOAT);
-  td.SetOriginShape(Shape(shape_dim)); // todo check tfa set origin shape?
+  td.SetOriginShape(Shape(shape_dim));             // todo check tfa set origin shape?
   Tensor tensor(td);
   std::vector<Tensor> inputs{std::move(tensor)};
   std::vector<Tensor> outputs;
@@ -215,7 +215,7 @@ TEST_F(UserGraphControlUT, RunGraphAsync_MultiThread_MultiJitInstance_Success) {
   EXPECT_NE(ctrl, nullptr);
   ThreadPool thread_pool("tset", 8);
   std::vector<std::future<Status>> futs;
-  for (size_t i = 0u; i< 10; ++i) {
+  for (size_t i = 0u; i < 10; ++i) {
     auto fut = thread_pool.commit([&ctrl, this]() -> Status {
       EXPECT_EQ(ctrl->AddGraphInstance(), SUCCESS);
       return SUCCESS;
@@ -233,7 +233,7 @@ TEST_F(UserGraphControlUT, RunGraphAsync_MultiThread_MultiJitInstance_Success) {
   thread_2_gert_inputs.resize(10U);
   futs.clear();
   std::atomic_int32_t callback_times = 0;
-  for (size_t i = 0u; i< 10; ++i) {
+  for (size_t i = 0u; i < 10; ++i) {
     std::vector<gert::Tensor> &gert_inputs = thread_2_gert_inputs[i];
     gert_inputs.resize(1U);
     TensorCheckUtils::ConstructGertTensor(gert_inputs[0], {2, 3, 3, 2}, DT_FLOAT, FORMAT_NCHW);
@@ -305,12 +305,13 @@ TEST_F(UserGraphControlUT, RunGraphAsync_MultiThread_OneJitInstance_Success) {
   futs.clear();
   std::atomic_int32_t callback_times = 0;
 
-  for (size_t i = 0u; i< 10; ++i) {
+  for (size_t i = 0u; i < 10; ++i) {
     std::vector<gert::Tensor> &gert_inputs = thread_2_gert_inputs[i];
     gert_inputs.resize(1U);
     TensorCheckUtils::ConstructGertTensor(gert_inputs[0], {2, 3, 3, 2}, DT_FLOAT, FORMAT_NCHW);
 
-    auto fut = thread_pool.commit([&user_graph_id, &ctrl, this, &shape_dim, &callback_times, &cv_mutex, &finish_condition, &gert_inputs]() -> Status {
+    auto fut = thread_pool.commit([&user_graph_id, &ctrl, this, &shape_dim, &callback_times, &cv_mutex,
+                                   &finish_condition, &gert_inputs]() -> Status {
       const RunAsyncCallbackV2 callback = [&](Status status, std::vector<gert::Tensor> &outputs) {
         EXPECT_EQ(status, SUCCESS);
         EXPECT_EQ(outputs.size(), 1);
@@ -391,7 +392,7 @@ TEST_F(UserGraphControlUT, RunGraphAsync_StaticShape_MultiThread_Success) {
   EXPECT_NE(ctrl, nullptr);
   ThreadPool thread_pool("tset", 8);
   std::vector<std::future<Status>> futs;
-  for (size_t i = 0u; i< 10; ++i) {
+  for (size_t i = 0u; i < 10; ++i) {
     auto fut = thread_pool.commit([&ctrl, this]() -> Status {
       EXPECT_EQ(ctrl->AddGraphInstance(), SUCCESS);
       return SUCCESS;

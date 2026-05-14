@@ -67,20 +67,20 @@ class VISIBILITY_EXPORT ModelDumpManager {
   ~ModelDumpManager();
 
   // 禁用拷贝
-  ModelDumpManager(const ModelDumpManager&) = delete;
-  ModelDumpManager& operator=(const ModelDumpManager&) = delete;
+  ModelDumpManager(const ModelDumpManager &) = delete;
+  ModelDumpManager &operator=(const ModelDumpManager &) = delete;
 
   // ========================================================================
   // 模型级信息接口
   // ========================================================================
-  Status SetModelDumpInfo(const ModelDumpInfo& model_info);
+  Status SetModelDumpInfo(const ModelDumpInfo &model_info);
 
   // ========================================================================
   // Task 级信息接口
   // ========================================================================
-  Status AddOm2TaskInfo(const Om2TaskInfo& task_info);
+  Status AddOm2TaskInfo(const Om2TaskInfo &task_info);
 
-  Status IsDataDumpEnabled(const char* op_name, uint8_t* is_data_dump) const;
+  Status IsDataDumpEnabled(const char *op_name, uint8_t *is_data_dump) const;
 
   // ========================================================================
   // Dump 下发接口
@@ -90,8 +90,7 @@ class VISIBILITY_EXPORT ModelDumpManager {
   // ========================================================================
   // 异常查询接口
   // ========================================================================
-  Status GetOpDescInfo(uint32_t task_id, uint32_t stream_id,
-                        ge::OpDescInfo& op_info) const;
+  Status GetOpDescInfo(uint32_t task_id, uint32_t stream_id, ge::OpDescInfo &op_info) const;
 
   // ========================================================================
   // 生命周期管理

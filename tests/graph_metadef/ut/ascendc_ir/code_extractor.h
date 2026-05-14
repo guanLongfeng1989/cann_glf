@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -21,8 +21,7 @@ class CodeExtractor {
     std::string body;
   };
 
-  static FunctionCode ExtractFunction(const std::string &header_path,
-                                      const std::string &class_name,
+  static FunctionCode ExtractFunction(const std::string &header_path, const std::string &class_name,
                                       const std::string &target_func) {
     std::ifstream file(header_path);
     std::vector<std::string> lines;
@@ -36,8 +35,7 @@ class CodeExtractor {
   }
 
  private:
-  static FunctionCode AnalyzeLines(const std::vector<std::string> &lines,
-                                   const std::string &class_name,
+  static FunctionCode AnalyzeLines(const std::vector<std::string> &lines, const std::string &class_name,
                                    const std::string &target_func) {
     enum State { SEARCHING, IN_CLASS, IN_FUNCTION };
     State state = SEARCHING;
@@ -81,22 +79,17 @@ class CodeExtractor {
   }
 
   static int CountBraces(const std::string &s) {
-    return std::count(s.begin(), s.end(), '{') -
-        std::count(s.begin(), s.end(), '}');
+    return std::count(s.begin(), s.end(), '{') - std::count(s.begin(), s.end(), '}');
   }
 
-  static bool IsFunctionStart(const std::string &line,
-                              const std::string &func_name) {
+  static bool IsFunctionStart(const std::string &line, const std::string &func_name) {
     return line.find(func_name + "(") != std::string::npos &&
-        (line.find('{') != std::string::npos ||
-            line.find(';') == std::string::npos);
+           (line.find('{') != std::string::npos || line.find(';') == std::string::npos);
   }
 
-  static bool IsClassStart(const std::string &line,
-                           const std::string &class_name) {
+  static bool IsClassStart(const std::string &line, const std::string &class_name) {
     return line.find(class_name + " :") != std::string::npos &&
-        (line.find('{') != std::string::npos ||
-            line.find(';') == std::string::npos);
+           (line.find('{') != std::string::npos || line.find(';') == std::string::npos);
   }
 };
-#endif //METADEF_CXX_TESTS_UT_ASCENDC_IR_CODE_EXTRACTOR_H_
+#endif  // METADEF_CXX_TESTS_UT_ASCENDC_IR_CODE_EXTRACTOR_H_

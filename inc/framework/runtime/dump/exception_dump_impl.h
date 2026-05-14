@@ -26,17 +26,18 @@ class ExceptionDumpImpl {
   explicit ExceptionDumpImpl(uint32_t device_id = 0U);
   ~ExceptionDumpImpl();
 
-  Status SaveOpInfo(const Om2TaskInfo& task_info);
+  Status SaveOpInfo(const Om2TaskInfo &task_info);
 
-  Status GetOpDescInfo(uint32_t task_id, uint32_t stream_id,
-                       OpDescInfo& op_info) const;
+  Status GetOpDescInfo(uint32_t task_id, uint32_t stream_id, OpDescInfo &op_info) const;
 
   void Clear();
 
-  void SetDeviceId(uint32_t device_id) { device_id_ = device_id; }
+  void SetDeviceId(uint32_t device_id) {
+    device_id_ = device_id;
+  }
 
  private:
-  Status ReportL1ExceptionDumpInfo(const Om2TaskInfo& task_info, const OpDescInfo& op_info);
+  Status ReportL1ExceptionDumpInfo(const Om2TaskInfo &task_info, const OpDescInfo &op_info);
 
   uint32_t device_id_{0U};
   std::map<uint64_t, OpDescInfo> op_info_map_;

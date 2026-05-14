@@ -52,11 +52,11 @@ std::vector<void *> GetHoldersRawPtr(const std::vector<std::unique_ptr<uint8_t[]
   }
   return holderRawPtr;
 }
-}
+}  // namespace
 
 namespace ge {
 Status CustomTaskInfo::ParseTaskRunParam(const domi::TaskDef &task_def, DavinciModel *const davinci_model,
-                                              TaskRunParam &task_run_param) {
+                                         TaskRunParam &task_run_param) {
   GELOGI("CustomTaskInfo  ParseTaskRunParam start");
   const domi::KernelDef &kernel_def = task_def.kernel();
   domi::KernelContext context = kernel_def.context();
@@ -81,17 +81,14 @@ Status CustomTaskInfo::ParseTaskRunParam(const domi::TaskDef &task_def, DavinciM
   const auto mem_size = input_data_addrs_.size() + output_data_addrs_.size() + workspace_addrs_.size();
   task_run_param.args_descs.push_back(
       {static_cast<int64_t>(MemSizeAlign(mem_size, sizeof(uintptr_t))), args_placement_});
-  GELOGI(
-       "Get args size[%u] of op[%s], is known node[%d], task_type: %d, placement: %d.",
-       mem_size, op_desc_->GetName().c_str(),
-       static_cast<int32_t>(davinci_model->IsFeatureBaseRefreshable()), static_cast<int32_t>(static_cast<ModelTaskType>(task_def.type())),
-       args_placement_);
+  GELOGI("Get args size[%u] of op[%s], is known node[%d], task_type: %d, placement: %d.", mem_size,
+         op_desc_->GetName().c_str(), static_cast<int32_t>(davinci_model->IsFeatureBaseRefreshable()),
+         static_cast<int32_t>(static_cast<ModelTaskType>(task_def.type())), args_placement_);
   return SUCCESS;
 }
 
-Status CustomTaskInfo::Init(const domi::TaskDef &task_def, DavinciModel *const davinci_model,
-                                 const PisToArgs &args, const PisToPersistentWorkspace &persistent_workspace,
-                                 const IowAddrs &iow_addrs) {
+Status CustomTaskInfo::Init(const domi::TaskDef &task_def, DavinciModel *const davinci_model, const PisToArgs &args,
+                            const PisToPersistentWorkspace &persistent_workspace, const IowAddrs &iow_addrs) {
   GE_CHECK_NOTNULL(davinci_model);
   GE_CHECK_NOTNULL(op_desc_);
   GELOGI("CustomTaskInfo Init Start, op: %s", op_desc_->GetNamePtr());
@@ -107,32 +104,33 @@ Status CustomTaskInfo::Init(const domi::TaskDef &task_def, DavinciModel *const d
   sink_only_allocator_ = ComGraphMakeShared<gert::memory::SinkOnlyAllocator>();
   sink_only_allocator_->SetAllocator(mem_block_manager_allocator);
 
-  GELOGI("CustomTaskInfo Init Success, node: %s, logic stream id: %u, stream: %p.",
-    op_desc_->GetName().c_str(), task_def.stream_id(), stream_);
+  GELOGI("CustomTaskInfo Init Success, node: %s, logic stream id: %u, stream: %p.", op_desc_->GetName().c_str(),
+         task_def.stream_id(), stream_);
   return SUCCESS;
 }
 
 void CustomTaskInfo::UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs) {
   // todo: model args manager功能适配完毕后, 此处新增input_data_addrs_和iow_addrs.input_logic_addrs相等的校验
   for (size_t i = 0UL; i < input_data_addrs_.size(); i++) {
-    input_data_addrs_[i] = (iow_addrs.input_logic_addrs.empty())
-                           ? input_data_addrs_[i] : iow_addrs.input_logic_addrs[i].logic_addr;
-    input_mem_types_[i] = (iow_addrs.input_logic_addrs.empty())
-                          ? input_mem_types_[i] : iow_addrs.input_logic_addrs[i].memory_type;
+    input_data_addrs_[i] =
+        (iow_addrs.input_logic_addrs.empty()) ? input_data_addrs_[i] : iow_addrs.input_logic_addrs[i].logic_addr;
+    input_mem_types_[i] =
+        (iow_addrs.input_logic_addrs.empty()) ? input_mem_types_[i] : iow_addrs.input_logic_addrs[i].memory_type;
   }
 
   for (size_t i = 0UL; i < output_data_addrs_.size(); i++) {
-    output_data_addrs_[i] = (iow_addrs.output_logic_addrs.empty())
-                            ? output_data_addrs_[i] : iow_addrs.output_logic_addrs[i].logic_addr;
-    output_mem_types_[i] = (iow_addrs.output_logic_addrs.empty())
-                           ? output_mem_types_[i] : iow_addrs.output_logic_addrs[i].memory_type;
+    output_data_addrs_[i] =
+        (iow_addrs.output_logic_addrs.empty()) ? output_data_addrs_[i] : iow_addrs.output_logic_addrs[i].logic_addr;
+    output_mem_types_[i] =
+        (iow_addrs.output_logic_addrs.empty()) ? output_mem_types_[i] : iow_addrs.output_logic_addrs[i].memory_type;
   }
 
   for (size_t i = 0UL; i < workspace_addrs_.size(); i++) {
-    workspace_addrs_[i] = (iow_addrs.workspace_logic_addrs.empty())
-                          ? workspace_addrs_[i] : iow_addrs.workspace_logic_addrs[i].logic_addr;
+    workspace_addrs_[i] =
+        (iow_addrs.workspace_logic_addrs.empty()) ? workspace_addrs_[i] : iow_addrs.workspace_logic_addrs[i].logic_addr;
     workspace_mem_types_[i] = (iow_addrs.workspace_logic_addrs.empty())
-                              ? workspace_mem_types_[i] : iow_addrs.workspace_logic_addrs[i].memory_type;
+                                  ? workspace_mem_types_[i]
+                                  : iow_addrs.workspace_logic_addrs[i].memory_type;
   }
 }
 Status CustomTaskInfo::ConstructCustomKernelContextInputsOutputs(
@@ -151,14 +149,13 @@ Status CustomTaskInfo::ConstructCustomKernelContextInputsOutputs(
     // init tensor address, if cannot get const tensor input, set it to nullptr
     const size_t instance_index = i - invalid_index_num;
     GE_ASSERT_TRUE((input_data_addrs_.size() > instance_index),
-                   "instance_index %zu is invalid, %zu - %zu, total input size %zu",
-                   instance_index, i, invalid_index_num, input_data_addrs_.size() );
+                   "instance_index %zu is invalid, %zu - %zu, total input size %zu", instance_index, i,
+                   invalid_index_num, input_data_addrs_.size());
     gert::TensorAddress address = ValueToPtr(input_data_addrs_[instance_index]);
     std::unique_ptr<uint8_t[]> tensor_holder = ge::ComGraphMakeUnique<uint8_t[]>(sizeof(gert::Tensor));
     GE_ASSERT_NOTNULL(tensor_holder, "Create context holder inputs failed.");
-    new (tensor_holder.get())
-        gert::Tensor(storage_shape, {input_desc->GetOriginFormat(), input_desc->GetFormat(), {}},
-                     gert::kOnDeviceHbm, input_desc->GetDataType(), address);
+    new (tensor_holder.get()) gert::Tensor(storage_shape, {input_desc->GetOriginFormat(), input_desc->GetFormat(), {}},
+                                           gert::kOnDeviceHbm, input_desc->GetDataType(), address);
     (void)inputs.emplace_back(std::move(tensor_holder));
   }
   for (size_t i = 0UL; i < op_desc->GetOutputsSize(); i++) {
@@ -166,14 +163,14 @@ Status CustomTaskInfo::ConstructCustomKernelContextInputsOutputs(
     auto output_desc = op_desc->MutableOutputDesc(i);
     GE_ASSERT_NOTNULL(output_desc);
     GetStorageShape(*output_desc, storage_shape);
-    GE_ASSERT_TRUE((output_data_addrs_.size() > i),
-                   "output index %zu is invalid, total output size %zu", i, output_data_addrs_.size() );
+    GE_ASSERT_TRUE((output_data_addrs_.size() > i), "output index %zu is invalid, total output size %zu", i,
+                   output_data_addrs_.size());
     gert::TensorAddress address = ValueToPtr(output_data_addrs_[i]);
     std::unique_ptr<uint8_t[]> tensor_holder = ge::ComGraphMakeUnique<uint8_t[]>(sizeof(gert::Tensor));
     GE_ASSERT_NOTNULL(tensor_holder, "Create context holder outputs failed.");
     new (tensor_holder.get())
-        gert::Tensor(storage_shape, {output_desc->GetOriginFormat(), output_desc->GetFormat(), {}},
-                     gert::kOnDeviceHbm, output_desc->GetDataType(), address);
+        gert::Tensor(storage_shape, {output_desc->GetOriginFormat(), output_desc->GetFormat(), {}}, gert::kOnDeviceHbm,
+                     output_desc->GetDataType(), address);
     (void)outputs.emplace_back(std::move(tensor_holder));
   }
   return SUCCESS;
@@ -193,11 +190,11 @@ Status CustomTaskInfo::Distribute() {
 
   std::vector<void *> ws_vec;
   eager_context_holder_ = gert::KernelRunContextBuilder()
-      .Inputs(GetHoldersRawPtr(inputs_holder))
-      .Inputs({sink_only_allocator_.get(), stream_})
-      .Outputs(GetHoldersRawPtr(outputs_holder))
-      .Outputs({&ws_vec})
-      .Build(op_desc_);
+                              .Inputs(GetHoldersRawPtr(inputs_holder))
+                              .Inputs({sink_only_allocator_.get(), stream_})
+                              .Outputs(GetHoldersRawPtr(outputs_holder))
+                              .Outputs({&ws_vec})
+                              .Build(op_desc_);
   auto eager_context = reinterpret_cast<gert::EagerOpExecutionContext *>(eager_context_holder_.context_);
   auto *eager_execute_op_ptr = dynamic_cast<ge::EagerExecuteOp *>(custom_op_ptr);
   if (eager_execute_op_ptr == nullptr) {
@@ -205,9 +202,8 @@ Status CustomTaskInfo::Distribute() {
     return ge::GRAPH_FAILED;
   }
   GE_ASSERT_SUCCESS(eager_execute_op_ptr->Execute(eager_context));
-  GELOGI(
-      "CustomTaskInfo Distribute Success, node: %s, stream_id: %u, stream: %p, task_id: %u",
-      op_desc_->GetName().c_str(), stream_id_, stream_, task_id_);
+  GELOGI("CustomTaskInfo Distribute Success, node: %s, stream_id: %u, stream: %p, task_id: %u",
+         op_desc_->GetName().c_str(), stream_id_, stream_, task_id_);
   return SUCCESS;
 }
 
@@ -226,10 +222,9 @@ int64_t CustomTaskInfo::ParseOpIndex(const domi::TaskDef &task_def) const {
 
 void CustomTaskInfo::PostProcess(const domi::TaskDef &task_def) {
   const domi::KernelDef &kernel_def = task_def.kernel();
-  const domi::KernelContext& context = kernel_def.context();
+  const domi::KernelContext &context = kernel_def.context();
   davinci_model_->SaveDfxInfo(context.op_index(), task_def, *this);
 }
-
 
 REGISTER_TASK_INFO(MODEL_TASK_CUSTOM_KERNEL, CustomTaskInfo);
 }  // namespace ge

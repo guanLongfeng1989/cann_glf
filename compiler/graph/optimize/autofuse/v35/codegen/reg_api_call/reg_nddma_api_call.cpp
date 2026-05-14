@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -55,18 +55,22 @@ Status NddmaApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
       ss << "const int64_t output_stride_" << ub.id << "[2] = {curAlignN, 1};" << std::endl;
       gm_offset = "offset / shapeN";
     }
-    ss << api_name_ << "(" << ub << ", " << gm << "[" << gm_offset << "], " << "output_dims_" << ub.id << ", "
-       << "output_stride_" << ub.id << ", " << "input_stride_" << ub.id << ");" << std::endl;
+    ss << api_name_ << "(" << ub << ", " << gm << "[" << gm_offset << "], "
+       << "output_dims_" << ub.id << ", "
+       << "output_stride_" << ub.id << ", "
+       << "input_stride_" << ub.id << ");" << std::endl;
   } else {
     DataCopyParams param;
     GE_ASSERT_TRUE(CalculateDmaParams(tpipe, ub, ub, param, true), "CalculateDmaParams failed");
-    const std::string gm_offset = ub.is_ub_scalar ? "0" : tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides); // 每次从gm搬到ub的偏移量
+    const std::string gm_offset =
+        ub.is_ub_scalar ? "0" : tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides);  // 每次从gm搬到ub的偏移量
     if (param.repeats.size() <= kNddmaMaxLen) {
       NddmaParams nddma_param;
       SetNddmaParams(tpipe, param, nddma_param, ub.id, ss);
       ss << api_name_ << "(" << ub << ", " << gm << "[" << gm_offset << " + " << tpipe.tiler.Size(offset_) << "], "
-         << "output_dims_" << ub.id << ", " << "output_stride_" << ub.id << ", " << "input_stride_" << ub.id << ");"
-         << std::endl;
+         << "output_dims_" << ub.id << ", "
+         << "output_stride_" << ub.id << ", "
+         << "input_stride_" << ub.id << ");" << std::endl;
     } else {
       CreateNddmaCall(tpipe, gm, ub, gm_offset, param, offset_, ss);
     }

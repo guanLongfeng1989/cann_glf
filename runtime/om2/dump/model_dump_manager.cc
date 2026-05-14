@@ -42,10 +42,9 @@ ModelDumpManager::~ModelDumpManager() {
   GELOGD("ModelDumpManager destructed, model_id=%u", model_id_);
 }
 
-Status ModelDumpManager::SetModelDumpInfo(const ModelDumpInfo& model_info) {
-  const char* model_name = (model_info.model_name != nullptr) ? model_info.model_name : "";
-  GELOGD("SetModelDumpInfo: model_id=%u, model_name=%s",
-         model_info.model_id, model_name);
+Status ModelDumpManager::SetModelDumpInfo(const ModelDumpInfo &model_info) {
+  const char *model_name = (model_info.model_name != nullptr) ? model_info.model_name : "";
+  GELOGD("SetModelDumpInfo: model_id=%u, model_name=%s", model_info.model_id, model_name);
   model_info_ = model_info;
   exception_impl_->SetDeviceId(model_info.device_id);
 
@@ -61,24 +60,23 @@ Status ModelDumpManager::SetModelDumpInfo(const ModelDumpInfo& model_info) {
   return SUCCESS;
 }
 
-Status ModelDumpManager::IsDataDumpEnabled(const char* op_name, uint8_t* is_data_dump) const {
+Status ModelDumpManager::IsDataDumpEnabled(const char *op_name, uint8_t *is_data_dump) const {
   if (is_data_dump == nullptr) {
     GELOGW("is_data_dump is null, skip");
     return PARAM_INVALID;
   }
 
-  const char* safe_op_name = (op_name != nullptr) ? op_name : "";
-  const bool need_dump = DumpConfig::Instance().IsDataDumpEnabled() &&
-                         DumpConfig::Instance().IsOpNeedDump(safe_op_name);
+  const char *safe_op_name = (op_name != nullptr) ? op_name : "";
+  const bool need_dump =
+      DumpConfig::Instance().IsDataDumpEnabled() && DumpConfig::Instance().IsOpNeedDump(safe_op_name);
   GELOGD("IsDataDumpEnabled: op_name=%s, need_dump=%u", safe_op_name, need_dump);
   *is_data_dump = need_dump ? 1U : 0U;
   return SUCCESS;
 }
 
-Status ModelDumpManager::AddOm2TaskInfo(const Om2TaskInfo& task_info) {
-  const char* op_name = (task_info.op_name != nullptr) ? task_info.op_name : "";
-  GELOGD("AddOm2TaskInfo: op_name=%s, task_id=%u, stream_id=%u",
-         op_name, task_info.task_id, task_info.stream_id);
+Status ModelDumpManager::AddOm2TaskInfo(const Om2TaskInfo &task_info) {
+  const char *op_name = (task_info.op_name != nullptr) ? task_info.op_name : "";
+  GELOGD("AddOm2TaskInfo: op_name=%s, task_id=%u, stream_id=%u", op_name, task_info.task_id, task_info.stream_id);
 
   // 先根据配置判断该算子是否需要 dump
   const bool need_dump = DumpConfig::Instance().IsOpNeedDump(op_name);
@@ -94,8 +92,7 @@ Status ModelDumpManager::AddOm2TaskInfo(const Om2TaskInfo& task_info) {
 
   // Data Dump：保存 Task 信息
   if (DumpConfig::Instance().IsDataDumpEnabled()) {
-    Status ret = data_dump_impl_->SaveTask(task_info, type, task_info.stream,
-                                           overflow_impl_->IsOpDebugEnabled());
+    Status ret = data_dump_impl_->SaveTask(task_info, type, task_info.stream, overflow_impl_->IsOpDebugEnabled());
     if (ret != SUCCESS) {
       GELOGE(ret, "Save task dump info failed, op_name=%s", op_name);
       return ret;
@@ -136,8 +133,7 @@ Status ModelDumpManager::DispatchDumpInfo() {
   return SUCCESS;
 }
 
-Status ModelDumpManager::GetOpDescInfo(uint32_t task_id, uint32_t stream_id,
-                                       OpDescInfo& op_info) const {
+Status ModelDumpManager::GetOpDescInfo(uint32_t task_id, uint32_t stream_id, OpDescInfo &op_info) const {
   GELOGD("GetOpDescInfo: task_id=%u, stream_id=%u", task_id, stream_id);
   return exception_impl_->GetOpDescInfo(task_id, stream_id, op_info);
 }

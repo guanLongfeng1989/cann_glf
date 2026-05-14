@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -39,7 +39,7 @@ ge::OpDescPtr GetOpDescPtr(const EagerOpExecutionContext &ctx) {
   auto op_desc = ge::OpDescUtils::GetOpDescFromOperator(node_op);
   return op_desc;
 }
-} // namespace
+}  // namespace
 
 rtStream EagerOpExecutionContext::GetStream() const {
   auto start_index = GetAdditionalInputStartIndex();
@@ -54,8 +54,8 @@ Tensor *EagerOpExecutionContext::MallocOutputTensor(size_t index, const StorageS
                                                     const StorageFormat &format, const ge::DataType dtype) {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
-  auto gert_allocator =
-      GetInputValue<GertAllocator *>(additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kDeviceAllocator));
+  auto gert_allocator = GetInputValue<GertAllocator *>(additional_start_index +
+                                                       static_cast<int64_t>(AdditionalInputIndex::kDeviceAllocator));
   GE_ASSERT_NOTNULL(gert_allocator);
 
   auto op_desc = GetOpDescPtr(*this);
@@ -71,7 +71,7 @@ Tensor *EagerOpExecutionContext::MallocOutputTensor(size_t index, const StorageS
   const size_t tensor_size = shape.GetStorageShape().GetShapeSize() * GetSizeByDataType(dtype);
   size_t aligned_tensor_size = tensor_size;
   GE_ASSERT_TRUE(!ge::RoundUpOverflow(tensor_size, kMemAlignment, aligned_tensor_size));
-  const TensorData& tensor_data = output_tensor->GetTensorData();
+  const TensorData &tensor_data = output_tensor->GetTensorData();
   // 静态场景下内存地址已赋值 不需要去Malloc
   if (tensor_data.GetAddr() != nullptr && tensor_data.GetSize() > 0) {
     return output_tensor;
@@ -109,8 +109,8 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
   GE_ASSERT_NOTNULL(gert_allocator);
 
   auto additional_output_start = GetAdditionalOutputStartIndex();
-  auto memory_vec =
-      GetOutputPointer<std::vector<GertMemBlock *>>(additional_output_start + static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
+  auto memory_vec = GetOutputPointer<std::vector<GertMemBlock *>>(
+      additional_output_start + static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
   GE_ASSERT_NOTNULL(memory_vec);
 
   size_t aligned_size = size;

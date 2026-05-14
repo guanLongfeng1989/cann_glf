@@ -29,8 +29,7 @@ class TestAscendcApiPerf : public ::testing::Test {
 };
 
 namespace {
-void CheckComparePerfContains(const std::string &op_type,
-                              const std::vector<att::TensorShapeInfo> &input_shapes,
+void CheckComparePerfContains(const std::string &op_type, const std::vector<att::TensorShapeInfo> &input_shapes,
                               const std::vector<att::TensorShapeInfo> &output_shapes, NodeInfo &node) {
   PerfOutputInfo perf_res;
   auto perf = GetPerfFunc(op_type);
@@ -40,8 +39,7 @@ void CheckComparePerfContains(const std::string &op_type,
               std::string::npos);
 }
 
-void CheckComparePerfValue(const std::string &op_type,
-                           const std::vector<att::TensorShapeInfo> &input_shapes,
+void CheckComparePerfValue(const std::string &op_type, const std::vector<att::TensorShapeInfo> &input_shapes,
                            const std::vector<att::TensorShapeInfo> &output_shapes, NodeInfo &node,
                            const std::string &expected) {
   PerfOutputInfo perf_res;
@@ -8647,7 +8645,8 @@ TEST_F(TestAscendcApiPerf, TestArgMax) {
   auto perf = GetPerfFunc(op_type);
   NodeInfo node;
   node.node_ptr = node_ptr;
-  auto result = perf(input_shapes, output_shapes, node, perf_res);;
+  auto result = perf(input_shapes, output_shapes, node, perf_res);
+  ;
   Expr res = perf_res.pipe_res[PipeType::AIV_VEC];
   EXPECT_EQ(result, ge::SUCCESS);
 }
@@ -8682,7 +8681,8 @@ TEST_F(TestAscendcApiPerf, TestArgMaxMultiRPhase1) {
   auto perf = GetPerfFunc(op_type);
   NodeInfo node;
   node.node_ptr = node_ptr;
-  auto result = perf(input_shapes, output_shapes, node, perf_res);;
+  auto result = perf(input_shapes, output_shapes, node, perf_res);
+  ;
   Expr res = perf_res.pipe_res[PipeType::AIV_VEC];
   EXPECT_EQ(result, ge::SUCCESS);
 }
@@ -8717,7 +8717,8 @@ TEST_F(TestAscendcApiPerf, TestArgMaxMultiRPhase2) {
   auto perf = GetPerfFunc(op_type);
   NodeInfo node;
   node.node_ptr = node_ptr;
-  auto result = perf(input_shapes, output_shapes, node, perf_res);;
+  auto result = perf(input_shapes, output_shapes, node, perf_res);
+  ;
   Expr res = perf_res.pipe_res[PipeType::AIV_VEC];
   EXPECT_EQ(result, ge::SUCCESS);
 }

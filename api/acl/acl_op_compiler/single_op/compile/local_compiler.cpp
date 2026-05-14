@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -22,8 +22,7 @@
 #include "graph/ge_local_context.h"
 
 namespace {
-aclError GeFinalizeFunc()
-{
+aclError GeFinalizeFunc() {
     auto geRet = ge::GEFinalize();
     if (geRet != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Finalize][Ge]ge finalize failed. ge result = %u", geRet);
@@ -32,23 +31,21 @@ aclError GeFinalizeFunc()
     return ACL_SUCCESS;
 }
 
-void SetThreadCompileOpts(const std::map<std::string, std::string> &options)
-{
+void SetThreadCompileOpts(const std::map<std::string, std::string> &options) {
     // set thread local global option and clear session and graph options to avoid interference of graph mode options
     ge::GetThreadLocalContext().SetGlobalOption(options);
     ge::GetThreadLocalContext().SetSessionOption(std::map<std::string, std::string>{});
     ge::GetThreadLocalContext().SetGraphOption(std::map<std::string, std::string>{});
     return;
 }
-}
+}  // namespace
 
 namespace acl {
 using Json = nlohmann::json;
 
 std::atomic_int LocalCompiler::counter_;
 
-void SetOptionNameMap()
-{
+void SetOptionNameMap() {
     Json optionNameMap;
     optionNameMap.emplace(ge::PRECISION_MODE, "ACL_PRECISION_MODE");
     optionNameMap.emplace(ge::PRECISION_MODE_V2, "ACL_PRECISION_MODE_V2");
@@ -69,8 +66,7 @@ void SetOptionNameMap()
     ge::GetContext().SetOptionNameMap(optionNameMap.dump());
 }
 
-aclError LocalCompiler::Init(const std::map<std::string, std::string> &options)
-{
+aclError LocalCompiler::Init(const std::map<std::string, std::string> &options) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (isInitialized_) {
         ACL_LOG_INNER_ERROR("[Check][Compiler]Compiler already initialized");
@@ -94,18 +90,15 @@ aclError LocalCompiler::Init(const std::map<std::string, std::string> &options)
     return ACL_SUCCESS;
 }
 
-LocalCompiler::~LocalCompiler()
-{
-}
+LocalCompiler::~LocalCompiler() {}
 
-aclError LocalCompiler::DoCompile(CompileParam &param, std::shared_ptr<void> &modelData, size_t &modelSize)
-{
+aclError LocalCompiler::DoCompile(CompileParam &param, std::shared_ptr<void> &modelData, size_t &modelSize) {
     return OnlineCompileAndDump(param, modelData, modelSize, nullptr, nullptr);
 }
 
 aclError LocalCompiler::OnlineCompileAndDump(CompileParam &param, std::shared_ptr<void> &modelData, size_t &modelSize,
-    const char_t *const graphDumpPath, const aclGraphDumpOption *const dumpOpt)
-{
+                                             const char_t *const graphDumpPath,
+                                             const aclGraphDumpOption *const dumpOpt) {
     aclrtContext savedContext = nullptr;
     bool needReset = (aclrtGetCurrentContext(&savedContext) == ACL_SUCCESS);
     ge::ModelBufferData bufferData;
@@ -124,11 +117,13 @@ aclError LocalCompiler::OnlineCompileAndDump(CompileParam &param, std::shared_pt
     ACL_LOG_INFO("call ge interface generator.BuildSingleOpModel");
     aclError aclRet = ACL_SUCCESS;
     if (graphDumpPath == nullptr) {
-        geRet = generator.BuildSingleOpModel(param.opDesc, param.inputs, param.outputs,
-            param.engineType, param.compileFlag, bufferData);
+        geRet = generator.BuildSingleOpModel(param.opDesc, param.inputs, param.outputs, param.engineType,
+                                             param.compileFlag, bufferData);
         if (geRet != ge::SUCCESS) {
-            ACL_LOG_CALL_ERROR("[Build][SingleOpModel]call ge interface generator.BuildSingleOpModel failed. "
-                "ge result = %u", geRet);
+            ACL_LOG_CALL_ERROR(
+                "[Build][SingleOpModel]call ge interface generator.BuildSingleOpModel failed. "
+                "ge result = %u",
+                geRet);
             aclRet = ACL_GET_ERRCODE_GE(geRet);
         }
         modelData = bufferData.data;
@@ -155,17 +150,19 @@ aclError LocalCompiler::OnlineCompileAndDump(CompileParam &param, std::shared_pt
 }
 
 aclError LocalCompiler::BuildGraphAndDump(ge::GeGenerator &generator, CompileParam &param,
-    const char_t *const graphDumpPath, const aclGraphDumpOption *const dumpOpt) const
-{
+                                          const char_t *const graphDumpPath,
+                                          const aclGraphDumpOption *const dumpOpt) const {
     (void)dumpOpt;
-    ge::GraphStage stage = ge::GraphStage::GRAPH_STAGE_FUZZ; // DEFAULT
+    ge::GraphStage stage = ge::GraphStage::GRAPH_STAGE_FUZZ;  // DEFAULT
     ge::ComputeGraphPtr graph = nullptr;
     ge::ModelBufferData bufferData;
-    auto geRet = generator.BuildSingleOpModel(param.opDesc, param.inputs, param.outputs,
-        param.engineType, param.compileFlag, bufferData, stage, graph);
+    auto geRet = generator.BuildSingleOpModel(param.opDesc, param.inputs, param.outputs, param.engineType,
+                                              param.compileFlag, bufferData, stage, graph);
     if (geRet != ge::SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Build][SingleOpModel]call ge interface generator.BuildSingleOpModel failed. "
-            "ge result = %u", geRet);
+        ACL_LOG_CALL_ERROR(
+            "[Build][SingleOpModel]call ge interface generator.BuildSingleOpModel failed. "
+            "ge result = %u",
+            geRet);
         return ACL_GET_ERRCODE_GE(geRet);
     }
     const std::string dumpPath(graphDumpPath);
@@ -175,17 +172,17 @@ aclError LocalCompiler::BuildGraphAndDump(ge::GeGenerator &generator, CompilePar
     ge::graphStatus ret;
     if ((pos != std::string::npos) && (dumpPath.substr(pos) == fileSuffix)) {
         ACL_LOG_INFO("dump ge graph by file path %s", dumpPath.c_str());
-        ret = ge::GraphUtils::DumpGEGraphByPath(graph, dumpPath, DUMP_ALL); // file path
+        ret = ge::GraphUtils::DumpGEGraphByPath(graph, dumpPath, DUMP_ALL);  // file path
     } else {
         ACL_LOG_INFO("dump ge graph by dir path %s", dumpPath.c_str());
         static std::atomic<int64_t> atomicIdx(0);
-        const auto idx =  atomicIdx.fetch_add(1);
+        const auto idx = atomicIdx.fetch_add(1);
         std::stringstream fileName;
         fileName << dumpPath << MMPA_PATH_SEPARATOR_STR << "ge_proto_" << std::setw(5) << std::setfill('0') << idx
-            << "_" << param.opDesc->GetName() << ".txt";
+                 << "_" << param.opDesc->GetName() << ".txt";
         const std::string protoFile = fileName.str();
         ACL_LOG_INFO("dump graph name path is %s", protoFile.c_str());
-        ret = ge::GraphUtils::DumpGEGraphByPath(graph, protoFile, DUMP_ALL); // dir path
+        ret = ge::GraphUtils::DumpGEGraphByPath(graph, protoFile, DUMP_ALL);  // dir path
     }
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[CALL][GEAPI]DumpGEGraphByPath failed");
@@ -196,17 +193,15 @@ aclError LocalCompiler::BuildGraphAndDump(ge::GeGenerator &generator, CompilePar
 }
 
 aclError LocalCompiler::GenGraphAndDump(CompileParam &param, const char_t *const graphDumpPath,
-    const aclGraphDumpOption *const dumpOpt)
-{
+                                        const aclGraphDumpOption *const dumpOpt) {
     std::shared_ptr<void> modelData;
     size_t modelSize = 0;
     return OnlineCompileAndDump(param, modelData, modelSize, graphDumpPath, dumpOpt);
 }
 
-OpCompiler *LocalCompiler::CreateCompiler()
-{
-    return new(std::nothrow) LocalCompiler();
+OpCompiler *LocalCompiler::CreateCompiler() {
+    return new (std::nothrow) LocalCompiler();
 }
 
 static OpCompilerRegister g_registerNativeCompiler(NATIVE_COMPILER, &LocalCompiler::CreateCompiler);
-} // namespace acl
+}  // namespace acl

@@ -20,22 +20,18 @@ AclResourceManagerOm2::AclResourceManagerOm2() {}
 
 AclResourceManagerOm2::~AclResourceManagerOm2() {}
 
-AclResourceManagerOm2 &AclResourceManagerOm2::GetInstance()
-{
+AclResourceManagerOm2 &AclResourceManagerOm2::GetInstance() {
     static AclResourceManagerOm2 instance;
     return instance;
 }
 
-void AclResourceManagerOm2::AddOm2Executor(uint32_t &modelId,
-                                           std::unique_ptr<gert::Om2ModelExecutor> &&executor,
-                                           const std::shared_ptr<gert::RtSession> &rtSession)
-{
+void AclResourceManagerOm2::AddOm2Executor(uint32_t &modelId, std::unique_ptr<gert::Om2ModelExecutor> &&executor,
+                                           const std::shared_ptr<gert::RtSession> &rtSession) {
     modelId = GenerateModelId();
     AddOm2ExecutorWithModelId(modelId, std::move(executor), rtSession);
 }
 
-uint32_t AclResourceManagerOm2::GenerateModelId()
-{
+uint32_t AclResourceManagerOm2::GenerateModelId() {
     const std::lock_guard<std::mutex> locker(mutex_);
     ++modelIdGenerator_;
     return modelIdGenerator_.load();
@@ -43,8 +39,7 @@ uint32_t AclResourceManagerOm2::GenerateModelId()
 
 void AclResourceManagerOm2::AddOm2ExecutorWithModelId(uint32_t modelId,
                                                       std::unique_ptr<gert::Om2ModelExecutor> &&executor,
-                                                      const std::shared_ptr<gert::RtSession> &rtSession)
-{
+                                                      const std::shared_ptr<gert::RtSession> &rtSession) {
     const std::lock_guard<std::mutex> locker(mutex_);
     om2ExecutorMap_[modelId] = std::move(executor);
     if (rtSession != nullptr) {
@@ -52,8 +47,7 @@ void AclResourceManagerOm2::AddOm2ExecutorWithModelId(uint32_t modelId,
     }
 }
 
-std::shared_ptr<gert::Om2ModelExecutor> AclResourceManagerOm2::GetOm2Executor(const uint32_t modelId)
-{
+std::shared_ptr<gert::Om2ModelExecutor> AclResourceManagerOm2::GetOm2Executor(const uint32_t modelId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto iter = om2ExecutorMap_.find(modelId);
     if (iter == om2ExecutorMap_.end()) {
@@ -62,8 +56,7 @@ std::shared_ptr<gert::Om2ModelExecutor> AclResourceManagerOm2::GetOm2Executor(co
     return iter->second;
 }
 
-aclError AclResourceManagerOm2::DeleteOm2Executor(const uint32_t modelId)
-{
+aclError AclResourceManagerOm2::DeleteOm2Executor(const uint32_t modelId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto iter = om2ExecutorMap_.find(modelId);
     if (iter == om2ExecutorMap_.end()) {
@@ -79,28 +72,24 @@ aclError AclResourceManagerOm2::DeleteOm2Executor(const uint32_t modelId)
     return ACL_SUCCESS;
 }
 
-bool AclResourceManagerOm2::IsOm2ModelById(const uint32_t modelId) const
-{
+bool AclResourceManagerOm2::IsOm2ModelById(const uint32_t modelId) const {
     const std::lock_guard<std::mutex> locker(mutex_);
     return (modelId != 0U) && (om2ExecutorMap_.count(modelId) > 0U);
 }
 
-void AclResourceManagerOm2::AddBundleSubmodelId(const uint32_t bundleId, uint32_t modelId)
-{
+void AclResourceManagerOm2::AddBundleSubmodelId(const uint32_t bundleId, uint32_t modelId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     bundleInfos_[bundleId].loadedSubModelIdSet.insert(modelId);
     (void)bundleInnerIds_.insert(modelId);
 }
 
-void AclResourceManagerOm2::DeleteBundleSubmodelId(const uint32_t bundleId, uint32_t modelId)
-{
+void AclResourceManagerOm2::DeleteBundleSubmodelId(const uint32_t bundleId, uint32_t modelId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     bundleInfos_[bundleId].loadedSubModelIdSet.erase(modelId);
     (void)bundleInnerIds_.erase(modelId);
 }
 
-aclError AclResourceManagerOm2::SetBundleInfo(const uint32_t bundleId, const BundleModelInfo &bundleInfos)
-{
+aclError AclResourceManagerOm2::SetBundleInfo(const uint32_t bundleId, const BundleModelInfo &bundleInfos) {
     const std::lock_guard<std::mutex> locker(mutex_);
     bundleInfos_[bundleId] = bundleInfos;
     for (const auto &modelId : bundleInfos.loadedSubModelIdSet) {
@@ -109,8 +98,7 @@ aclError AclResourceManagerOm2::SetBundleInfo(const uint32_t bundleId, const Bun
     return ACL_SUCCESS;
 }
 
-aclError AclResourceManagerOm2::GetBundleInfo(const uint32_t bundleId, BundleModelInfo &bundleInfos)
-{
+aclError AclResourceManagerOm2::GetBundleInfo(const uint32_t bundleId, BundleModelInfo &bundleInfos) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto it = bundleInfos_.find(bundleId);
     if (it == bundleInfos_.end()) {
@@ -121,8 +109,7 @@ aclError AclResourceManagerOm2::GetBundleInfo(const uint32_t bundleId, BundleMod
     return ACL_SUCCESS;
 }
 
-void AclResourceManagerOm2::DeleteBundleInfo(const uint32_t bundleId)
-{
+void AclResourceManagerOm2::DeleteBundleInfo(const uint32_t bundleId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto it = bundleInfos_.find(bundleId);
     if (it != bundleInfos_.end()) {
@@ -133,28 +120,24 @@ void AclResourceManagerOm2::DeleteBundleInfo(const uint32_t bundleId)
     }
 }
 
-bool AclResourceManagerOm2::IsBundleInnerId(const uint32_t modelId) const
-{
+bool AclResourceManagerOm2::IsBundleInnerId(const uint32_t modelId) const {
     const std::lock_guard<std::mutex> locker(mutex_);
     return (bundleInnerIds_.count(modelId) > 0U);
 }
 
-bool AclResourceManagerOm2::IsOm2BundleById(const uint32_t bundleId) const
-{
+bool AclResourceManagerOm2::IsOm2BundleById(const uint32_t bundleId) const {
     const std::lock_guard<std::mutex> locker(mutex_);
     return bundleInfos_.find(bundleId) != bundleInfos_.end();
 }
 
-std::shared_ptr<gert::RtSession> AclResourceManagerOm2::CreateRtSession()
-{
+std::shared_ptr<gert::RtSession> AclResourceManagerOm2::CreateRtSession() {
     const std::lock_guard<std::mutex> locker(mutex_);
     ++sessionIdGenerator_;
     auto sessionId = sessionIdGenerator_.load();
     return std::make_shared<gert::RtSession>(sessionId);
 }
 
-std::shared_ptr<gert::RtSession> AclResourceManagerOm2::GetRtSession(const uint64_t rtSessionId)
-{
+std::shared_ptr<gert::RtSession> AclResourceManagerOm2::GetRtSession(const uint64_t rtSessionId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto it = rtSessionMap_.find(rtSessionId);
     if (it == rtSessionMap_.end()) {
@@ -163,8 +146,7 @@ std::shared_ptr<gert::RtSession> AclResourceManagerOm2::GetRtSession(const uint6
     return it->second;
 }
 
-bool AclResourceManagerOm2::IsOm2ModelByConfig(const aclmdlConfigHandle *handle) const
-{
+bool AclResourceManagerOm2::IsOm2ModelByConfig(const aclmdlConfigHandle *handle) const {
     if (handle == nullptr) {
         ACL_LOG_WARN("config handle is null, return false");
         return false;
@@ -202,8 +184,7 @@ bool AclResourceManagerOm2::IsOm2ModelByConfig(const aclmdlConfigHandle *handle)
     return false;
 }
 
-bool AclResourceManagerOm2::IsOm2ModelByPath(const char *file_path) const
-{
+bool AclResourceManagerOm2::IsOm2ModelByPath(const char *file_path) const {
     if (file_path == nullptr) {
         ACL_LOG_WARN("file_path is nullptr, return false");
         return false;
@@ -220,8 +201,7 @@ bool AclResourceManagerOm2::IsOm2ModelByPath(const char *file_path) const
     return isOm2Model;
 }
 
-bool AclResourceManagerOm2::IsOm2ModelByData(const void *data, size_t size) const
-{
+bool AclResourceManagerOm2::IsOm2ModelByData(const void *data, size_t size) const {
     if (data == nullptr || size == 0) {
         ACL_LOG_WARN("data is nullptr or size is 0, return false");
         return false;
@@ -238,35 +218,30 @@ bool AclResourceManagerOm2::IsOm2ModelByData(const void *data, size_t size) cons
     return isOm2Model;
 }
 
-} // namespace acl
+}  // namespace acl
 
 // C 接口实现
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-bool AclIsOm2ModelById(uint32_t modelId)
-{
+bool AclIsOm2ModelById(uint32_t modelId) {
     return acl::AclResourceManagerOm2::GetInstance().IsOm2ModelById(modelId);
 }
 
-bool AclIsOm2ModelByPath(const char *modelPath)
-{
+bool AclIsOm2ModelByPath(const char *modelPath) {
     return acl::AclResourceManagerOm2::GetInstance().IsOm2ModelByPath(modelPath);
 }
 
-bool AclIsOm2ModelByData(const void *modelData, size_t modelSize)
-{
+bool AclIsOm2ModelByData(const void *modelData, size_t modelSize) {
     return acl::AclResourceManagerOm2::GetInstance().IsOm2ModelByData(modelData, modelSize);
 }
 
-bool AclIsOm2ModelByConfig(const aclmdlConfigHandle *handle)
-{
+bool AclIsOm2ModelByConfig(const aclmdlConfigHandle *handle) {
     return acl::AclResourceManagerOm2::GetInstance().IsOm2ModelByConfig(handle);
 }
 
-bool AclIsOm2BundleById(uint32_t bundleId)
-{
+bool AclIsOm2BundleById(uint32_t bundleId) {
     return acl::AclResourceManagerOm2::GetInstance().IsOm2BundleById(bundleId);
 }
 

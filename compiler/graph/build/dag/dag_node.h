@@ -45,7 +45,7 @@ class DAGNode : public std::enable_shared_from_this<DAGNode> {
   std::vector<std::shared_ptr<DAGEdge>> GetOutputEdges() const;
   std::vector<std::shared_ptr<DAGNode>> GetInputNodes() const;
   std::vector<std::shared_ptr<DAGNode>> GetOutputNodes() const;
-  const NodeCost& GetCost() const;
+  const NodeCost &GetCost() const;
   void SetCost(const NodeCost &cost);
 
  private:

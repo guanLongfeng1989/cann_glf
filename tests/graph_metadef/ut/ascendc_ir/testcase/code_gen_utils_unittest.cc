@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -14,19 +14,19 @@
 #include "graph/symbolizer/symbolic.h"
 #include "expression/const_values.h"
 
-#define EXPECT_VIEW_PTR_EQ(tensor0, tensor1) \
-          EXPECT_EQ(*tensor0.axis, *tensor1.axis);\
-          EXPECT_EQ(*tensor0.strides, *tensor1.strides);\
-          EXPECT_EQ(*tensor0.repeats, *tensor1.repeats);
+#define EXPECT_VIEW_PTR_EQ(tensor0, tensor1)     \
+  EXPECT_EQ(*tensor0.axis, *tensor1.axis);       \
+  EXPECT_EQ(*tensor0.strides, *tensor1.strides); \
+  EXPECT_EQ(*tensor0.repeats, *tensor1.repeats);
 
-#define EXPECT_VIEW_EQ(tensor0, tensor1) \
-          EXPECT_EQ(tensor0.axis, tensor1.axis); \
-          EXPECT_EQ(tensor0.strides, tensor1.strides); \
-          EXPECT_EQ(tensor0.repeats, tensor1.repeats);
+#define EXPECT_VIEW_EQ(tensor0, tensor1)       \
+  EXPECT_EQ(tensor0.axis, tensor1.axis);       \
+  EXPECT_EQ(tensor0.strides, tensor1.strides); \
+  EXPECT_EQ(tensor0.repeats, tensor1.repeats);
 
 #define EXPECT_VIEW_AND_DTYPE_EQ(tensor0, tensor1) \
-          EXPECT_VIEW_EQ(tensor0, tensor1) \
-          EXPECT_EQ(tensor0.dtype, tensor1.dtype)
+  EXPECT_VIEW_EQ(tensor0, tensor1)                 \
+  EXPECT_EQ(tensor0.dtype, tensor1.dtype)
 
 namespace ge {
 namespace ascir {
@@ -258,7 +258,7 @@ TEST(CgUtils, LoopGuard_SchedAxis_Ok) {
         auto data0 = ContiguousData("data0", graph, ge::DT_FLOAT, {a, b});
         auto data1 = ContiguousData("data1", graph, ge::DT_FLOAT, {b, c});
         auto mm = MatMul("mm", data0, data1);
-        (void) mm; // -Werror=unused-but-set-variable
+        (void)mm;  // -Werror=unused-but-set-variable
       }
     }
   }
@@ -628,7 +628,7 @@ TEST(AutoPadAxis, Ok) {
   EXPECT_TRUE(d0->outputs[0].attr.repeats[1] == B);
   EXPECT_TRUE(d0->outputs[0].attr.repeats[2] == sym::kSymbolOne);
   EXPECT_TRUE(d0->outputs[0].attr.repeats[3] == D);
-  EXPECT_TRUE(d0->outputs[0].attr.strides[0] == (B*D));
+  EXPECT_TRUE(d0->outputs[0].attr.strides[0] == (B * D));
   EXPECT_TRUE(d0->outputs[0].attr.strides[1] == D);
   EXPECT_TRUE(d0->outputs[0].attr.strides[2] == sym::kSymbolZero);
   EXPECT_TRUE(d0->outputs[0].attr.strides[3] == sym::kSymbolOne);
@@ -640,7 +640,7 @@ TEST(AutoPadAxis, Ok) {
   EXPECT_TRUE(d1->outputs[0].attr.repeats[1] == sym::kSymbolOne);
   EXPECT_TRUE(d1->outputs[0].attr.repeats[2] == C);
   EXPECT_TRUE(d1->outputs[0].attr.repeats[3] == D);
-  EXPECT_TRUE(d1->outputs[0].attr.strides[0] == (C*D));
+  EXPECT_TRUE(d1->outputs[0].attr.strides[0] == (C * D));
   EXPECT_TRUE(d1->outputs[0].attr.strides[1] == sym::kSymbolZero);
   EXPECT_TRUE(d1->outputs[0].attr.strides[2] == D);
   EXPECT_TRUE(d1->outputs[0].attr.strides[3] == sym::kSymbolOne);
@@ -651,12 +651,11 @@ TEST(AutoPadAxis, Ok) {
   EXPECT_TRUE(mm->outputs[0].attr.repeats[1] == B);
   EXPECT_TRUE(mm->outputs[0].attr.repeats[2] == C);
   EXPECT_TRUE(mm->outputs[0].attr.repeats[3] == sym::kSymbolOne);
-  EXPECT_TRUE(mm->outputs[0].attr.strides[0] == (B*C));
+  EXPECT_TRUE(mm->outputs[0].attr.strides[0] == (B * C));
   EXPECT_TRUE(mm->outputs[0].attr.strides[1] == C);
   EXPECT_TRUE(mm->outputs[0].attr.strides[2] == sym::kSymbolOne);
   EXPECT_TRUE(mm->outputs[0].attr.strides[3] == sym::kSymbolZero);
 }
-
 
 TEST(CgApi, VectorizedTensor_move_assign) {
   AscGraph graph("test_graph");
@@ -677,11 +676,11 @@ TEST(CgApi, VectorizedTensor_move_assign) {
         auto load0 = LoadStub("load0", data0);
         v.AutoOffset() = LoadStub("load1", data0);
         // make sure compile error
-//        v = LoadStub("load1", data0); // 异常场景
+        //        v = LoadStub("load1", data0); // 异常场景
         auto abs0 = AbsStub("abs0", load0);
         auto abs1 = AbsStub("abs1", static_cast<AscOpOutput>(v));
-        (void) abs0;
-        (void) abs1;
+        (void)abs0;
+        (void)abs1;
       }
     }
   }
@@ -712,7 +711,7 @@ TEST(CgApi, ViewInfer_ok) {
         auto load0 = LoadStub("load0", data0);
         auto load1 = LoadStub("load1", data1);
         auto load2 = LoadStub("load2", data2);
-        auto[out0, out1, out2, out3] = CalcMeanStub("CalcMeanStub", load0, load1, load2, d.id);
+        auto [out0, out1, out2, out3] = CalcMeanStub("CalcMeanStub", load0, load1, load2, d.id);
         // out0 is reduced axis_d
         EXPECT_EQ(*out0.axis, *load0.axis);
         EXPECT_EQ(*out0.repeats, *load0.repeats);
@@ -755,13 +754,14 @@ TEST(CgApi, VectorizedAxisInfer_ok) {
         v.AutoOffset() = LoadStub("load1", data0);
         auto abs0 = AbsStub("abs0", load0);
         auto abs1 = AbsStub("abs1", static_cast<AscOpOutput>(v));
-        (void) abs0;
-        (void) abs1;
+        (void)abs0;
+        (void)abs1;
       }
     }
   }
   EXPECT_EQ(graph.FindNode("load1")->outputs[0U].attr.vectorized_axis, std::vector<int64_t>({b.id, c.id, d.id}));
-  EXPECT_EQ(graph.FindNode("abs1")->inputs[0U].attr.vectorized_axis, graph.FindNode("load1")->outputs[0U].attr.vectorized_axis);
+  EXPECT_EQ(graph.FindNode("abs1")->inputs[0U].attr.vectorized_axis,
+            graph.FindNode("load1")->outputs[0U].attr.vectorized_axis);
   EXPECT_EQ(graph.FindNode("abs1")->outputs[0U].attr.vectorized_axis, std::vector<int64_t>({d.id}));
   EXPECT_EQ(graph.FindNode("load0")->attr.sched.loop_axis, c.id);
   EXPECT_EQ(graph.FindNode("load0")->outputs[0U].attr.axis, std::vector<int64_t>({a.id, b.id, c.id, d.id}));
@@ -803,12 +803,12 @@ TEST(SetDataNodeAttr, Ok) {
   int64_t index_value = -1;
   auto d1 = graph.FindNode("data1");
   index_value = -1;
-  (void) d1->GetOpDesc()->GetAttr("index", attr_value);
+  (void)d1->GetOpDesc()->GetAttr("index", attr_value);
   attr_value.GetValue<int64_t>(index_value);
   EXPECT_TRUE(index_value == -1);
 }
 
-TEST(TBufTQue, CreatTQueFailed){
+TEST(TBufTQue, CreatTQueFailed) {
   Graph graph("test_graph");
   auto A = Symbol("A");
   auto B = Symbol("B");
@@ -862,15 +862,20 @@ TEST(TBufTQue, CreateOk) {
   EXPECT_EQ(graph.FindNode("mm")->outputs[0].attr.mem.position, Position::kPositionVecOut);
   Graph graph2 = ConstructTestGraph("test_graph2");
   EXPECT_EQ(graph.FindNode("data0")->outputs[0].attr.mem.tensor_id, 0);
-  EXPECT_EQ(graph.FindNode("data0")->outputs[0].attr.mem.tensor_id, graph2.FindNode("data0")->outputs[0].attr.mem.tensor_id);
-  EXPECT_EQ(graph.FindNode("data1")->outputs[0].attr.mem.tensor_id, graph2.FindNode("data1")->outputs[0].attr.mem.tensor_id);
-  EXPECT_EQ(graph.FindNode("load0")->outputs[0].attr.mem.tensor_id, graph2.FindNode("load0")->outputs[0].attr.mem.tensor_id);
-  EXPECT_EQ(graph.FindNode("load1")->outputs[0].attr.mem.tensor_id, graph2.FindNode("load1")->outputs[0].attr.mem.tensor_id);
+  EXPECT_EQ(graph.FindNode("data0")->outputs[0].attr.mem.tensor_id,
+            graph2.FindNode("data0")->outputs[0].attr.mem.tensor_id);
+  EXPECT_EQ(graph.FindNode("data1")->outputs[0].attr.mem.tensor_id,
+            graph2.FindNode("data1")->outputs[0].attr.mem.tensor_id);
+  EXPECT_EQ(graph.FindNode("load0")->outputs[0].attr.mem.tensor_id,
+            graph2.FindNode("load0")->outputs[0].attr.mem.tensor_id);
+  EXPECT_EQ(graph.FindNode("load1")->outputs[0].attr.mem.tensor_id,
+            graph2.FindNode("load1")->outputs[0].attr.mem.tensor_id);
   EXPECT_EQ(graph.FindNode("mm")->outputs[0].attr.mem.tensor_id, graph2.FindNode("mm")->outputs[0].attr.mem.tensor_id);
-  EXPECT_EQ(graph.FindNode("data2")->outputs[0].attr.mem.tensor_id, graph2.FindNode("data2")->outputs[0].attr.mem.tensor_id);
+  EXPECT_EQ(graph.FindNode("data2")->outputs[0].attr.mem.tensor_id,
+            graph2.FindNode("data2")->outputs[0].attr.mem.tensor_id);
 }
 
-TEST(TBufTQue, RepeatBindingFailed){
+TEST(TBufTQue, RepeatBindingFailed) {
   Graph graph("test_graph");
   auto A = Symbol("A");
   auto B = Symbol("B");
@@ -969,16 +974,20 @@ TEST(ScopeUse, Ok) {
 
   EXPECT_EQ(graph.FindNode("rstd")->outputs[0].attr.que.id, graph.FindNode("load1")->outputs[0].attr.que.id);
   EXPECT_NE(graph.FindNode("rstd")->outputs[0].attr.buf.id, graph.FindNode("load1")->outputs[0].attr.que.id);
-  EXPECT_EQ(graph.FindNode("rstd")->outputs[0].attr.mem.alloc_type, graph.FindNode("load1")->outputs[0].attr.mem.alloc_type);
-  EXPECT_EQ(graph.FindNode("rstd")->outputs[0].attr.mem.position, graph.FindNode("load1")->outputs[0].attr.mem.position);
+  EXPECT_EQ(graph.FindNode("rstd")->outputs[0].attr.mem.alloc_type,
+            graph.FindNode("load1")->outputs[0].attr.mem.alloc_type);
+  EXPECT_EQ(graph.FindNode("rstd")->outputs[0].attr.mem.position,
+            graph.FindNode("load1")->outputs[0].attr.mem.position);
 
   EXPECT_EQ(graph.FindNode("mm")->outputs[0].attr.que.id, graph.FindNode("rstd")->outputs[1].attr.que.id);
   EXPECT_EQ(graph.FindNode("mm")->outputs[0].attr.buf.id, graph.FindNode("rstd")->outputs[1].attr.buf.id);
   EXPECT_EQ(graph.FindNode("mm")->outputs[0].attr.que.depth, graph.FindNode("rstd")->outputs[1].attr.que.depth);
   EXPECT_EQ(graph.FindNode("mm")->outputs[0].attr.que.buf_num, graph.FindNode("rstd")->outputs[1].attr.que.buf_num);
-  EXPECT_EQ(graph.FindNode("mm")->outputs[0].attr.mem.alloc_type, graph.FindNode("rstd")->outputs[1].attr.mem.alloc_type);
+  EXPECT_EQ(graph.FindNode("mm")->outputs[0].attr.mem.alloc_type,
+            graph.FindNode("rstd")->outputs[1].attr.mem.alloc_type);
   EXPECT_EQ(graph.FindNode("mm")->outputs[0].attr.mem.position, graph.FindNode("rstd")->outputs[1].attr.mem.position);
-  EXPECT_EQ(graph.FindNode("mm")->outputs[0].attr.opt.merge_scope, graph.FindNode("rstd")->outputs[1].attr.opt.merge_scope);
+  EXPECT_EQ(graph.FindNode("mm")->outputs[0].attr.opt.merge_scope,
+            graph.FindNode("rstd")->outputs[1].attr.opt.merge_scope);
 }
 
 TEST(ScopeUse, AlreadyBindFailed) {
@@ -1075,4 +1084,4 @@ TEST(CodeGenUtils, PopBackLoopAxisFailed) {
 
 }  // namespace cg
 }  // namespace ascir
-}
+}  // namespace ge

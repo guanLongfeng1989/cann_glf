@@ -13,21 +13,18 @@
 
 namespace ge {
 namespace ascir {
-std::vector<std::unique_ptr<ge::TmpBufDesc>>
-CalcAsinhTmpSizeV2(const ge::AscNode &node) {
+std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcAsinhTmpSizeV2(const ge::AscNode &node) {
   constexpr uint32_t ASINH_FLOAT_CALC_PROC = 3;
   constexpr uint32_t ASINH_ONE_REPEAT_BYTE_SIZE = 256;
   auto node_inputs = node.inputs;
-  GE_ASSERT_TRUE(node_inputs.Size() > 0, "Node %s[%s] inputs size is 0.",
-                 node.GetTypePtr(), node.GetNamePtr());
+  GE_ASSERT_TRUE(node_inputs.Size() > 0, "Node %s[%s] inputs size is 0.", node.GetTypePtr(), node.GetNamePtr());
   uint32_t calc_tmp_buf = ASINH_ONE_REPEAT_BYTE_SIZE * ASINH_FLOAT_CALC_PROC;
-  GELOGD("Node %s[%s] temp buffer size: %u", node.GetTypePtr(),
-         node.GetNamePtr(), calc_tmp_buf);
+  GELOGD("Node %s[%s] temp buffer size: %u", node.GetTypePtr(), node.GetNamePtr(), calc_tmp_buf);
   Expression tmp_size = ge::Symbol(calc_tmp_buf);
   ge::TmpBufDesc desc = {tmp_size, -1};
   std::vector<std::unique_ptr<ge::TmpBufDesc>> tmp_buf_descs;
   tmp_buf_descs.emplace_back(std::make_unique<ge::TmpBufDesc>(desc));
   return tmp_buf_descs;
 }
-} // namespace ascir
-} // namespace ge
+}  // namespace ascir
+}  // namespace ge

@@ -49,9 +49,7 @@
 namespace ge {
 using namespace gert;
 namespace {
-Status GenerateTaskForCustomOp(const Node &node,
-                               RunContext &run_context,
-                               std::vector<domi::TaskDef> &tasks) {
+Status GenerateTaskForCustomOp(const Node &node, RunContext &run_context, std::vector<domi::TaskDef> &tasks) {
   (void)node;
   (void)run_context;
   domi::TaskDef task_def = {};
@@ -65,9 +63,7 @@ Status GenerateTaskForCustomOp(const Node &node,
   return SUCCESS;
 }
 
-Status GenerateTaskForMemCopyAync(const Node &node,
-                                  RunContext &run_context,
-                                  std::vector<domi::TaskDef> &tasks) {
+Status GenerateTaskForMemCopyAync(const Node &node, RunContext &run_context, std::vector<domi::TaskDef> &tasks) {
   if ((node.GetType() != MEMCPYASYNC) && (node.GetType() != IDENTITY)) {
     return SUCCESS;
   }
@@ -76,16 +72,16 @@ Status GenerateTaskForMemCopyAync(const Node &node,
   auto kernel_def = task_def.mutable_memcpy_async();
   kernel_def->set_op_index(node.GetOpDesc()->GetId());
   kernel_def->set_kind(RT_MEMCPY_ADDR_DEVICE_TO_DEVICE);
-  uint8_t *membase =  run_context.dataMemBase;
+  uint8_t *membase = run_context.dataMemBase;
   kernel_def->set_src((uintptr_t)membase + node.GetOpDesc()->GetInputOffset()[0]);
   kernel_def->set_dst((uintptr_t)membase + node.GetOpDesc()->GetOutputOffset()[0]);
   tasks.emplace_back(task_def);
   return SUCCESS;
 }
-void ConstructCustomInputOutputTensor(size_t input_num, size_t output_num,
-                                      std::vector<ge::Tensor> &inputs, std::vector<ge::Tensor> &outputs) {
+void ConstructCustomInputOutputTensor(size_t input_num, size_t output_num, std::vector<ge::Tensor> &inputs,
+                                      std::vector<ge::Tensor> &outputs) {
   for (size_t i = 0; i < input_num; i++) {
-    std::vector<float32_t> input_data(2 * 2 * 2 , 0);
+    std::vector<float32_t> input_data(2 * 2 * 2, 0);
     TensorDesc desc(Shape({2, 2, 2}));
     ge::Tensor input_tensor{desc};
     input_tensor.SetData(reinterpret_cast<uint8_t *>(input_data.data()), input_data.size() * sizeof(float32_t));
@@ -142,10 +138,10 @@ void MockGenerateTask() {
 }
 void *output_addr = nullptr;
 void **args_table = nullptr;
-}
+}  // namespace
 
 class CustomOpRefreshTest : public testing::Test {
-protected:
+ protected:
   void SetUp() {
     ModelManager::GetInstance().ClearAicpuSo();
     MockGenerateTask();
@@ -157,7 +153,7 @@ protected:
 };
 
 class TestBaseCustomOp : public EagerExecuteOp {
-public:
+ public:
   graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
     auto input_tensor0 = ctx->GetInputTensor(0);
     GE_ASSERT_NOTNULL(input_tensor0);
@@ -176,12 +172,13 @@ public:
     GE_ASSERT_TRUE(input_shape2.GetDimNum() == 3);
     GE_ASSERT_TRUE(input_shape2.GetDim(0) == 2);
 
-    // allocator 申请workspace有问题，taskinfo传入的是MemoryBlockManager但是在eager_op_execution_context里是按照GertAllocator来使用的
+    // allocator
+    // 申请workspace有问题，taskinfo传入的是MemoryBlockManager但是在eager_op_execution_context里是按照GertAllocator来使用的
     auto workspaces = ctx->MallocWorkSpace(1024);
     GE_ASSERT_NOTNULL(workspaces);
 
-    auto output_tensor = ctx->MallocOutputTensor(0, gert::StorageShape({2, 2 ,2}, {2, 2, 2}),
-        gert::StorageFormat(FORMAT_ND, FORMAT_ND, ExpandDimsType()), DT_FLOAT);
+    auto output_tensor = ctx->MallocOutputTensor(0, gert::StorageShape({2, 2, 2}, {2, 2, 2}),
+                                                 gert::StorageFormat(FORMAT_ND, FORMAT_ND, ExpandDimsType()), DT_FLOAT);
     GE_ASSERT_NOTNULL(output_tensor);
     auto output_shape = output_tensor->GetShape().GetStorageShape();
     GE_ASSERT_TRUE(output_shape.GetDimNum() == 3);
@@ -190,14 +187,14 @@ public:
     GE_ASSERT_NOTNULL(output_addr);
 
     rtSetTaskTag("custom_op");
-    void *input_0 = const_cast<void*>(ctx->GetInputTensor(0)->GetAddr());
-    void *input_1 = const_cast<void*>(ctx->GetInputTensor(1)->GetAddr());
-    void *input_2 = const_cast<void*>(ctx->GetInputTensor(2)->GetAddr());
-    void *output_0 = const_cast<void*>(ctx->GetOutputTensor(0)->GetAddr());
-    args_table[0] = static_cast<void*>(input_0);
-    args_table[1] = static_cast<void*>(input_1);
-    args_table[2] = static_cast<void*>(input_2);
-    args_table[3] = static_cast<void*>(output_0);
+    void *input_0 = const_cast<void *>(ctx->GetInputTensor(0)->GetAddr());
+    void *input_1 = const_cast<void *>(ctx->GetInputTensor(1)->GetAddr());
+    void *input_2 = const_cast<void *>(ctx->GetInputTensor(2)->GetAddr());
+    void *output_0 = const_cast<void *>(ctx->GetOutputTensor(0)->GetAddr());
+    args_table[0] = static_cast<void *>(input_0);
+    args_table[1] = static_cast<void *>(input_1);
+    args_table[2] = static_cast<void *>(input_2);
+    args_table[3] = static_cast<void *>(output_0);
 
     rtsLaunchKernelWithHostArgs(nullptr, 0, nullptr, nullptr, &args_table[0], 32, nullptr, 0);
     return SUCCESS;
@@ -230,7 +227,7 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_data) {
   MockForGenerateTask("RTSLib", GenerateTaskForMemCopyAync);
   DUMP_GRAPH_WHEN("PreRunAfterBuild");
 
-  const char_t * const kEnvValue = "SET_CAPA_VALUE";
+  const char_t *const kEnvValue = "SET_CAPA_VALUE";
   char_t npu_collect_path[MMPA_MAX_PATH] = {};
   mmRealPath(".", &npu_collect_path[0U], MMPA_MAX_PATH);
   const std::string fail_collect_path = (std::string(&npu_collect_path[0U]) + "/mock_fail");
@@ -238,7 +235,7 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_data) {
 
   gert::GertRuntimeStub runtime_stub;
   std::unique_ptr<ArgsChecker> args_checker;
-  args_table = new void*[4];
+  args_table = new void *[4];
 
   std::map<AscendString, AscendString> options;
   options.emplace(ge::OPTION_CONST_LIFECYCLE, "graph");
@@ -247,9 +244,8 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_data) {
   auto compute_graph = ShareGraph::BuildOnlyCustomOpKnowShapeGraph();
   auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
 
-  CustomOpFactory::RegisterCustomOpCreator("CustomOp", []()->std::unique_ptr<BaseCustomOp> {
-    return std::make_unique<TestBaseCustomOp>();
-  });
+  CustomOpFactory::RegisterCustomOpCreator(
+      "CustomOp", []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<TestBaseCustomOp>(); });
 
   const auto infer_shape_func = [](gert::InferShapeContext *context) -> graphStatus {
     const auto input_shape = context->GetInputShape(0U);
@@ -320,7 +316,7 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_data) {
   EXPECT_EQ(SUCCESS, args_checker->TaskIoAddressesAreCorrect());
   EXPECT_EQ(SUCCESS, args_checker->CheckNodesArgsNotUpdated({"custom_op"}));
 
-  delete [] args_table;
+  delete[] args_table;
   runtime_stub.Clear();
   mmSetEnv(kEnvValue, "", 1);
   ReInitGe();
@@ -359,7 +355,7 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_add) {
   MockForGenerateTask("RTSLib", GenerateTaskForMemCopyAync);
   DUMP_GRAPH_WHEN("PreRunAfterBuild");
 
-  const char_t * const kEnvValue = "SET_CAPA_VALUE";
+  const char_t *const kEnvValue = "SET_CAPA_VALUE";
   char_t npu_collect_path[MMPA_MAX_PATH] = {};
   mmRealPath(".", &npu_collect_path[0U], MMPA_MAX_PATH);
   const std::string fail_collect_path = (std::string(&npu_collect_path[0U]) + "/mock_fail");
@@ -367,7 +363,7 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_add) {
 
   gert::GertRuntimeStub runtime_stub;
   std::unique_ptr<ArgsChecker> args_checker;
-  args_table = new void*[4];
+  args_table = new void *[4];
 
   std::map<AscendString, AscendString> options;
   options.emplace(ge::OPTION_CONST_LIFECYCLE, "graph");
@@ -376,11 +372,10 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_add) {
   auto compute_graph = ShareGraph::BuildCustomOpWithAddKnowShapeGraph();
   auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
 
-  CustomOpFactory::RegisterCustomOpCreator("CustomOp", []()->std::unique_ptr<BaseCustomOp> {
-    return std::make_unique<TestBaseCustomOp>();
-  });
+  CustomOpFactory::RegisterCustomOpCreator(
+      "CustomOp", []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<TestBaseCustomOp>(); });
 
- const auto infer_shape_func = [](gert::InferShapeContext *context) -> graphStatus {
+  const auto infer_shape_func = [](gert::InferShapeContext *context) -> graphStatus {
     const auto input_shape = context->GetInputShape(0U);
     auto output = context->GetOutputShape(0);
     for (size_t dim = 0UL; dim < input_shape->GetDimNum(); dim++) {
@@ -449,7 +444,7 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_add) {
   EXPECT_EQ(SUCCESS, args_checker->TaskIoAddressesAreCorrect());
   EXPECT_EQ(SUCCESS, args_checker->CheckNodesArgsNotUpdated({"custom_op"}));
 
-  delete [] args_table;
+  delete[] args_table;
   runtime_stub.Clear();
   mmSetEnv(kEnvValue, "", 1);
   ReInitGe();
@@ -488,7 +483,7 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_add_and_fm_re
   MockForGenerateTask("RTSLib", GenerateTaskForMemCopyAync);
   DUMP_GRAPH_WHEN("PreRunAfterBuild");
 
-  const char_t * const kEnvValue = "SET_CAPA_VALUE";
+  const char_t *const kEnvValue = "SET_CAPA_VALUE";
   char_t npu_collect_path[MMPA_MAX_PATH] = {};
   mmRealPath(".", &npu_collect_path[0U], MMPA_MAX_PATH);
   const std::string fail_collect_path = (std::string(&npu_collect_path[0U]) + "/mock_fail");
@@ -496,7 +491,7 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_add_and_fm_re
 
   gert::GertRuntimeStub runtime_stub;
   std::unique_ptr<ArgsChecker> args_checker;
-  args_table = new void*[4];
+  args_table = new void *[4];
 
   std::map<AscendString, AscendString> options;
   options.emplace(ge::OPTION_CONST_LIFECYCLE, "graph");
@@ -506,11 +501,10 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_add_and_fm_re
   auto compute_graph = ShareGraph::BuildCustomOpWithAddKnowShapeGraph();
   auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
 
-  CustomOpFactory::RegisterCustomOpCreator("CustomOp", []()->std::unique_ptr<BaseCustomOp> {
-    return std::make_unique<TestBaseCustomOp>();
-  });
+  CustomOpFactory::RegisterCustomOpCreator(
+      "CustomOp", []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<TestBaseCustomOp>(); });
 
- const auto infer_shape_func = [](gert::InferShapeContext *context) -> graphStatus {
+  const auto infer_shape_func = [](gert::InferShapeContext *context) -> graphStatus {
     const auto input_shape = context->GetInputShape(0U);
     auto output = context->GetOutputShape(0);
     for (size_t dim = 0UL; dim < input_shape->GetDimNum(); dim++) {
@@ -579,10 +573,10 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_add_and_fm_re
   EXPECT_EQ(SUCCESS, args_checker->TaskIoAddressesAreCorrect());
   EXPECT_EQ(SUCCESS, args_checker->CheckNodesArgsNotUpdated({"custom_op"}));
 
-  delete [] args_table;
+  delete[] args_table;
   runtime_stub.Clear();
   mmSetEnv(kEnvValue, "", 1);
   ReInitGe();
 }
 
-}
+}  // namespace ge

@@ -131,8 +131,7 @@ size_t FindMakefileVariableReplaceEnd(const std::string &data, size_t line_begin
   return line_end;
 }
 
-Status ReplaceMakefileVariable(std::string &makefile_data, const std::string &variable_name,
-                               const std::string &value) {
+Status ReplaceMakefileVariable(std::string &makefile_data, const std::string &variable_name, const std::string &value) {
   const std::string variable_prefix = variable_name + " :=";
   size_t line_begin = 0U;
   while (line_begin < makefile_data.size()) {
@@ -245,8 +244,8 @@ Status Om2Utils::CompileGeneratedCppToSo(const Om2CodegenArtifacts &artifacts, c
                          model_name.c_str());
 
   so_artifact.file_name = "lib" + model_name + "_om2.so";
-  GE_ASSERT_SUCCESS(CompileWithMemFdMakefile(*makefile_artifact, cpp_files, is_release, so_artifact, so_file,
-                                             makefile_file));
+  GE_ASSERT_SUCCESS(
+      CompileWithMemFdMakefile(*makefile_artifact, cpp_files, is_release, so_artifact, so_file, makefile_file));
   return GRAPH_SUCCESS;
 }
 

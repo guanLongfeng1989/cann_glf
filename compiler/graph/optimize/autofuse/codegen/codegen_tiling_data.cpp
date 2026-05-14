@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -17,9 +17,9 @@
 using namespace ascgen_utils;
 
 codegen::TilingData::TilingData(const std::string &kernel, const std::string &name_class)
-    : class_name(name_class), kernel_name(kernel){}
+    : class_name(name_class), kernel_name(kernel) {}
 
-std::string codegen::TilingData::macros_and_includes = { // 不却分是否const
+std::string codegen::TilingData::macros_and_includes = {  // 不却分是否const
     "#include <stdint.h>\n"
     "#include \"kernel_tiling/kernel_tiling.h\"\n"
     "#define BEGIN_TILING_DATA_DEF_T(name) struct name {\n"
@@ -32,7 +32,7 @@ std::string codegen::TilingData::macros_and_includes = { // 不却分是否const
     "#define TILING_DATA_FIELD_DEF_T_STRUCT(struct_type, filed_name) \\\n"
     "  struct_type filed_name;\n"};
 
-std::string codegen::TilingData::common_tiling_filed = { // 非const模式
+std::string codegen::TilingData::common_tiling_filed = {  // 非const模式
     "  TILING_DATA_FIELD_DEF_T(uint32_t, block_dim);\n"
     "  TILING_DATA_FIELD_DEF_T(uint32_t, corenum);\n"
     "  TILING_DATA_FIELD_DEF_T(uint32_t, ub_size);\n"
@@ -44,7 +44,7 @@ std::string codegen::TilingData::GenGenTilingDataFieldConstDefFunc() const {
   ss << "  std::stringstream ss_mid;" << std::endl;
   ss << "  ss_mid << \"const uint32_t \";" << std::endl;
   ss << "  ss_mid << f_name << \" = \" << std::to_string(value) << \";\" << std::endl;" << std::endl;
-  ss << "  return ss_mid.str();" <<  std::endl;
+  ss << "  return ss_mid.str();" << std::endl;
   ss << "}" << std::endl;
 
   return ss.str();
@@ -55,14 +55,14 @@ std::string codegen::TilingData::GenGenTilingDataFieldConstValueFunc() const {
   ss << "std::string GenTilingDataFieldConstValueFunc(uint32_t value) {" << std::endl;
   ss << "  std::stringstream ss_mid;" << std::endl;
   ss << "  ss_mid << std::to_string(value) << std::endl;" << std::endl;
-  ss << "  return ss_mid.str();" <<  std::endl;
+  ss << "  return ss_mid.str();" << std::endl;
   ss << "}" << std::endl;
 
   return ss.str();
 }
 
 std::string codegen::TilingData::GetCommonTilingField(bool is_group,
-                                                      const ascir::FusedScheduledResult& fused_schedule_result) {
+                                                      const ascir::FusedScheduledResult &fused_schedule_result) {
   std::stringstream ss;
   std::vector<ascir::TensorId> workspace_tensor_id = GetWorkspaceTensorIdListInOneScheduleResult(fused_schedule_result);
   std::vector<std::string> common_tiling_fileds = {"block_dim", "corenum", "ub_size", "hbm_size"};
@@ -76,13 +76,14 @@ std::string codegen::TilingData::GetCommonTilingField(bool is_group,
       ss << "  TILING_DATA_FIELD_DEF_T(uint32_t, workspace" << std::to_string(tId) << ");" << std::endl;
     }
     if (is_group || ((fused_schedule_result.node_idx_to_scheduled_results.size() == 1) &&
-        (fused_schedule_result.node_idx_to_scheduled_results[0].size() == 1) &&
-        (fused_schedule_result.node_idx_to_scheduled_results[0][0].schedule_groups.size() == 1))) {
+                     (fused_schedule_result.node_idx_to_scheduled_results[0].size() == 1) &&
+                     (fused_schedule_result.node_idx_to_scheduled_results[0][0].schedule_groups.size() == 1))) {
       ss << "  TILING_DATA_FIELD_DEF_T(uint32_t, tiling_key);";
       return ss.str();
     }
-    for (size_t i = 0U;i < fused_schedule_result.node_idx_to_scheduled_results.size();i++) {
-      ss << "  TILING_DATA_FIELD_DEF_T(uint32_t, " << "graph" << std::to_string(i) << "_tiling_key);";
+    for (size_t i = 0U; i < fused_schedule_result.node_idx_to_scheduled_results.size(); i++) {
+      ss << "  TILING_DATA_FIELD_DEF_T(uint32_t, "
+         << "graph" << std::to_string(i) << "_tiling_key);";
       if (i < (fused_schedule_result.node_idx_to_scheduled_results.size() - 1U)) {
         ss << std::endl;
       }
@@ -92,11 +93,11 @@ std::string codegen::TilingData::GetCommonTilingField(bool is_group,
 
   // const模式
   if (is_group || ((fused_schedule_result.node_idx_to_scheduled_results.size() == 1) &&
-        (fused_schedule_result.node_idx_to_scheduled_results[0].size() == 1) &&
-        (fused_schedule_result.node_idx_to_scheduled_results[0][0].schedule_groups.size() == 1))) {
+                   (fused_schedule_result.node_idx_to_scheduled_results[0].size() == 1) &&
+                   (fused_schedule_result.node_idx_to_scheduled_results[0][0].schedule_groups.size() == 1))) {
     common_tiling_fileds.push_back("tiling_key");
   } else {
-    for (size_t i = 0U;i < fused_schedule_result.node_idx_to_scheduled_results.size();i++) {
+    for (size_t i = 0U; i < fused_schedule_result.node_idx_to_scheduled_results.size(); i++) {
       common_tiling_fileds.push_back("graph" + std::to_string(i) + "_tiling_key");
     }
   }
@@ -133,10 +134,10 @@ ge::Status codegen::TilingData::ProcessCubeFusionResult(ascir::FusedScheduledRes
   return ge::SUCCESS;
 }
 
-std::string codegen::TilingData::Generate(const ascir::FusedScheduledResult& fused_schedule_result) {
+std::string codegen::TilingData::Generate(const ascir::FusedScheduledResult &fused_schedule_result) {
   std::stringstream ss;
-  std::stringstream ss1;    // ss1 是最外层的tilingData结构体定义
-  std::stringstream ss2;    // ss1 是最内层的子tilingData结构体定义
+  std::stringstream ss1;  // ss1 是最外层的tilingData结构体定义
+  std::stringstream ss2;  // ss1 是最内层的子tilingData结构体定义
 
   ss << "#ifndef __" << this->kernel_name << "_Tiling_Data_H__" << std::endl;
   ss << "#define __" << this->kernel_name << "_Tiling_Data_H__" << std::endl;
@@ -189,8 +190,8 @@ std::string codegen::TilingData::Generate(const ascir::FusedScheduledResult& fus
   return ss.str();
 }
 
-std::string codegen::TilingData::ClassBegin(
-  const std::string& begin_kernel_name, const std::string& begin_class_name) const {
+std::string codegen::TilingData::ClassBegin(const std::string &begin_kernel_name,
+                                            const std::string &begin_class_name) const {
   std::stringstream ss;
   ss << "BEGIN_TILING_DATA_DEF_T(" << begin_kernel_name << begin_class_name << ")";
   return ss.str();
@@ -216,8 +217,8 @@ std::string codegen::TilingData::DataFieldConstDefine(ascir::SizeVar &size) {
   return ss.str();
 }
 
-std::string codegen::TilingData::StructDataFiledDefine(const std::string& type_name,
-                                                       const std::string& filed_name) const {
+std::string codegen::TilingData::StructDataFiledDefine(const std::string &type_name,
+                                                       const std::string &filed_name) const {
   std::stringstream ss;
   ss << "TILING_DATA_FIELD_DEF_T_STRUCT(" << type_name << ", " << filed_name << ");";
   return ss.str();
@@ -235,19 +236,39 @@ std::string codegen::TilingData::ClassRegister() {
   return ss.str();
 }
 
-ge::Status codegen::TilingData::GetApiTilingDataName(const ascir::NodeView& node, std::vector<std::string>& api_tiling_data_names) {
+ge::Status codegen::TilingData::GetApiTilingDataName(const ascir::NodeView &node,
+                                                     std::vector<std::string> &api_tiling_data_names) {
   // transpose api tiling data包含的字段：
   // param0, param1, param2, ... param17
-  const std::vector<std::string> transpose_params = {"param0", "param1", "param2", "param3", "param4", "param5", "param6", "param7",
-                                               "param8", "param9", "param10", "param11", "param12", "param13",
-                                               "param14", "param15", "param16", "param17"};
-  const std::vector<std::string> pad_params = {"srcHeight", "srcWidth", "srcOriWidth", "widthWithoutLastBlock", "blocksPerRow",
-                                         "heightTiling", "heightFractal", "heightFractalTail", "mainLoopOffset",
-                                         "tailBlockOffset", "tmpBuffer1BlockNum", "tmpBuffer1RowNum",
-                                         "tmpBuffer2Offset", "widthTiling", "widthFractal", "widthFractalTail",
-                                         "widthFractalTailAlingned", "brcbTiling", "brcbFractal", "brcbFractalTail",
-                                         "maxRepeatTimes", "brcbTilingRepeatTimes", "brcbTilingRepeatTimesTail",
-                                         "brcbFractalTailRepeatTimes", "brcbFractalTailRepeatTimesTail", "reserved"};
+  const std::vector<std::string> transpose_params = {"param0",  "param1",  "param2",  "param3",  "param4",  "param5",
+                                                     "param6",  "param7",  "param8",  "param9",  "param10", "param11",
+                                                     "param12", "param13", "param14", "param15", "param16", "param17"};
+  const std::vector<std::string> pad_params = {"srcHeight",
+                                               "srcWidth",
+                                               "srcOriWidth",
+                                               "widthWithoutLastBlock",
+                                               "blocksPerRow",
+                                               "heightTiling",
+                                               "heightFractal",
+                                               "heightFractalTail",
+                                               "mainLoopOffset",
+                                               "tailBlockOffset",
+                                               "tmpBuffer1BlockNum",
+                                               "tmpBuffer1RowNum",
+                                               "tmpBuffer2Offset",
+                                               "widthTiling",
+                                               "widthFractal",
+                                               "widthFractalTail",
+                                               "widthFractalTailAlingned",
+                                               "brcbTiling",
+                                               "brcbFractal",
+                                               "brcbFractalTail",
+                                               "maxRepeatTimes",
+                                               "brcbTilingRepeatTimes",
+                                               "brcbTilingRepeatTimesTail",
+                                               "brcbFractalTailRepeatTimes",
+                                               "brcbFractalTailRepeatTimesTail",
+                                               "reserved"};
   std::map<std::string, std::vector<std::string>> node_with_api_tiling = {{"Transpose", transpose_params},
                                                                           {"Pad", pad_params}};
   auto it = node_with_api_tiling.find(node->GetType());
@@ -261,7 +282,7 @@ ge::Status codegen::TilingData::GetApiTilingDataName(const ascir::NodeView& node
 }
 
 std::string codegen::TilingData::ConstApiTilingDataFiledDefine(std::string &type_name, std::string &field_name,
-                                                               const ascir::NodeView& node) {
+                                                               const ascir::NodeView &node) {
   std::vector<std::string> node_with_api_tiling;
   if (GetApiTilingDataName(node, node_with_api_tiling) != ge::SUCCESS) {
     return "";
@@ -277,8 +298,7 @@ std::string codegen::TilingData::ConstApiTilingDataFiledDefine(std::string &type
     field_var_defs_.push_back(param_def);
 
     if (is_first) {
-      ss << "const " << type_name << " " << field_name << " = {"
-      << param_def;
+      ss << "const " << type_name << " " << field_name << " = {" << param_def;
       is_first = false;
     } else {
       ss << ", " << param_def;
@@ -289,13 +309,13 @@ std::string codegen::TilingData::ConstApiTilingDataFiledDefine(std::string &type
   return ss.str();
 }
 
-void codegen::TilingData::AddApiTilingData(const ge::AscGraph &graph, std::stringstream &ss, uint32_t tiling_case_id)
-{
+void codegen::TilingData::AddApiTilingData(const ge::AscGraph &graph, std::stringstream &ss, uint32_t tiling_case_id) {
   for (const auto &node : graph.GetAllNodes()) {
     std::string device_type_name;
     std::string host_type_name;
     std::string field_name;
-    if (ge::SUCCESS == GetApiTilingTypeName(node, device_type_name) && (ge::SUCCESS == GetApiTilingFieldName(node, field_name))) {
+    if (ge::SUCCESS == GetApiTilingTypeName(node, device_type_name) &&
+        (ge::SUCCESS == GetApiTilingFieldName(node, field_name))) {
       host_type_name = "optiling::" + device_type_name;
       field_name = field_name + "_" + std::to_string(tiling_case_id);
       const_tiling_data_field.push_back(field_name);
@@ -306,13 +326,14 @@ void codegen::TilingData::AddApiTilingData(const ge::AscGraph &graph, std::strin
       } else {
         std::string dev_api_tiling_data_def = this->StructDataFiledDefine(device_type_name, field_name);
         ss << "  " << dev_api_tiling_data_def << std::endl;
-        }
+      }
       ConstTilingDataFieldPopBack();
     }
   }
 }
 
-void codegen::TilingData::GetTqueAndTbufId(const ge::AscGraph& graph, std::set<int64_t>& q_ids, std::set<int64_t>& b_ids) {
+void codegen::TilingData::GetTqueAndTbufId(const ge::AscGraph &graph, std::set<int64_t> &q_ids,
+                                           std::set<int64_t> &b_ids) {
   for (auto node : graph.GetAllNodes()) {
     for (auto out : node->outputs()) {
       int64_t q_id = out->attr.que.id;
@@ -327,7 +348,7 @@ void codegen::TilingData::GetTqueAndTbufId(const ge::AscGraph& graph, std::set<i
   }
 }
 
-void codegen::TilingData::GetTmpBufName(const ge::AscGraph& graph, std::set<int64_t>& b_ids) {
+void codegen::TilingData::GetTmpBufName(const ge::AscGraph &graph, std::set<int64_t> &b_ids) {
   for (auto node : graph.GetAllNodes()) {
     for (auto &tmp_buffer : node->attr.tmp_buffers) {
       GELOGD("Get tmp buffer [%ld, %s] for node %s.", tmp_buffer.buf_desc.life_time_axis_id,
@@ -340,19 +361,22 @@ void codegen::TilingData::GetTmpBufName(const ge::AscGraph& graph, std::set<int6
   }
 }
 
-void codegen::TilingData::GenTqueTbufTmpBufFunc(const std::set<int64_t>& q_ids, const std::set<int64_t>& b_ids, std::stringstream& ss) {
-  for (const auto& q_id : q_ids) {
+void codegen::TilingData::GenTqueTbufTmpBufFunc(const std::set<int64_t> &q_ids, const std::set<int64_t> &b_ids,
+                                                std::stringstream &ss) {
+  for (const auto &q_id : q_ids) {
     if (q_id < 0) {
       continue;
     }
-    std::string field_def = const_mode_ ? this->TqueOrTbufDataFieldConstDefine(q_id, "q") : this->TqueOrTbufDataFieldDefine(q_id, "q");
+    std::string field_def =
+        const_mode_ ? this->TqueOrTbufDataFieldConstDefine(q_id, "q") : this->TqueOrTbufDataFieldDefine(q_id, "q");
     ss << "  " << field_def << std::endl;
   }
-  for (const auto& b_id : b_ids) {
+  for (const auto &b_id : b_ids) {
     if (b_id < 0) {
       continue;
     }
-    std::string field_def = const_mode_ ? this->TqueOrTbufDataFieldConstDefine(b_id, "b") : this->TqueOrTbufDataFieldDefine(b_id, "b");
+    std::string field_def =
+        const_mode_ ? this->TqueOrTbufDataFieldConstDefine(b_id, "b") : this->TqueOrTbufDataFieldDefine(b_id, "b");
     ss << "  " << field_def << std::endl;
   }
 }
@@ -391,7 +415,8 @@ void codegen::TilingData::ProcessMultiGroup(uint64_t pos, const int graph_id,
     std::stringstream struct_name_tail;
     struct_name_tail << "Result" << std::to_string(pos) << "G" << std::to_string(i);
     struct_name << struct_name_tail.str();
-    std::string filed_name = "graph" + std::to_string(graph_id) + "_" + CamelToLowerSneak(struct_name_tail.str() + this->class_name);
+    std::string filed_name =
+        "graph" + std::to_string(graph_id) + "_" + CamelToLowerSneak(struct_name_tail.str() + this->class_name);
     ss1 << "  " << this->StructDataFiledDefine(struct_name.str() + this->class_name, filed_name) << std::endl;
     const_tiling_data_field.push_back(filed_name);
     std::unordered_set<std::string> size_var_names;
@@ -400,8 +425,8 @@ void codegen::TilingData::ProcessMultiGroup(uint64_t pos, const int graph_id,
 
     std::set<int64_t> q_ids;
     std::set<int64_t> b_ids;
-    for (uint32_t j = 0; j <  schedule_groups[i].impl_graphs.size(); j++) {
-      auto &graph =  schedule_groups[i].impl_graphs[j];
+    for (uint32_t j = 0; j < schedule_groups[i].impl_graphs.size(); j++) {
+      auto &graph = schedule_groups[i].impl_graphs[j];
       for (auto size : graph.GetAllSizeVar()) {
         if (size->expr.IsConstExpr()) {
           continue;
@@ -414,8 +439,9 @@ void codegen::TilingData::ProcessMultiGroup(uint64_t pos, const int graph_id,
       }
       GetTqueAndTbufId(graph, q_ids, b_ids);
       GetTmpBufName(graph, b_ids);
-      AddApiTilingData(graph, ss2 , j);
-      GELOGI("TilingCaseId:ProcessMultiGroup, i_%d, i_num:%d, j_%d, j_num:%d\n", i, schedule_groups.size(), j, schedule_groups[i].impl_graphs.size());
+      AddApiTilingData(graph, ss2, j);
+      GELOGI("TilingCaseId:ProcessMultiGroup, i_%d, i_num:%d, j_%d, j_num:%d\n", i, schedule_groups.size(), j,
+             schedule_groups[i].impl_graphs.size());
     }
     GenTqueTbufTmpBufFunc(q_ids, b_ids, ss2);
     ss2 << this->ClassEnd() << std::endl;
@@ -443,7 +469,7 @@ std::string codegen::TilingData::GenConstGenResultReplace() {
   std::stringstream ss;
 
   for (auto &field_var : field_var_defs_) {
-    ss << "  replaceSubstring(tiling_data_const_gen_result, \"" << field_var << "\","  << field_var << ");" << std::endl;
+    ss << "  replaceSubstring(tiling_data_const_gen_result, \"" << field_var << "\"," << field_var << ");" << std::endl;
   }
 
   return ss.str();
@@ -459,7 +485,7 @@ void codegen::TilingData::ConstTilingDataFieldPopBack() {
 }
 
 std::string codegen::TilingData::GenCVConstTilingData(const std::string &tiling_data_struct_name,
-    bool is_inductor_scene) {
+                                                      bool is_inductor_scene) {
   std::stringstream ss;
   ss << "  set_g_basen_basem_align(basen_basem_align);" << std::endl;
   ss << "  OP_LOGI(OP_NAME, \"basen_basem_align=%d, basen_align=%d, set_g_basen_basem_align=%d\", ";
@@ -473,7 +499,7 @@ std::string codegen::TilingData::GenCVConstTilingData(const std::string &tiling_
   ss << "    limit.ub_size = limit.ub_size - basen_basem_align_tmp * cube_output_type_size;" << std::endl;
   ss << "    set_g_basen_basem_align(basen_align);" << std::endl;
   ss << "    OP_LOGI(OP_NAME, \"set_g_basen_basem_align=%d, ub_size=%u\", get_g_basen_basem_align(), ub_size);"
-      << std::endl;
+     << std::endl;
   ss << "    (void)AutofuseTilingWithConfig(config_file, &" << tiling_data_struct_name;
   ss << ", &workspace_size, &block_dim, ";
   ss << (is_inductor_scene ? "nullptr, 1);" : "&limit, 1);") << std::endl;
@@ -482,7 +508,7 @@ std::string codegen::TilingData::GenCVConstTilingData(const std::string &tiling_
 }
 
 // GenerateConst生成的信息放在tiling func .cpp中
-std::string codegen::TilingData::GenerateConst(const ascir::FusedScheduledResult& fused_schedule_result,
+std::string codegen::TilingData::GenerateConst(const ascir::FusedScheduledResult &fused_schedule_result,
                                                bool is_inductor_scene) {
   if (!IsStaticSchedResult(fused_schedule_result)) {
     return "";
@@ -497,11 +523,12 @@ std::string codegen::TilingData::GenerateConst(const ascir::FusedScheduledResult
   global_pre_def_ss << "std::string tiling_data_const_gen_result;" << std::endl;
   std::string tiling_data_struct_name = "TilingDataValue";
   const_tiling_data_field.push_back(tiling_data_struct_name);
-  global_pre_def_ss << "AutofuseTilingData " << tiling_data_struct_name << ";" << std::endl << std::endl;;
+  global_pre_def_ss << "AutofuseTilingData " << tiling_data_struct_name << ";" << std::endl << std::endl;
+  ;
   global_pre_def_ss << GenStringReplaceFunc() << std::endl;  // 生成一个字符串替换接口
 
   const_gen_ss << "extern \"C\" const char* GenConstTilingData(char* config_file, int aiv_num, int ub_size) {"
-      << std::endl;
+               << std::endl;
   const_gen_ss << "  uint32_t workspace_size;" << std::endl;
   const_gen_ss << "  uint32_t block_dim;" << std::endl;
   const_gen_ss << "  ResLimit limit;" << std::endl;
@@ -522,9 +549,9 @@ std::string codegen::TilingData::GenerateConst(const ascir::FusedScheduledResult
   pre_func_ss << GenGenTilingDataFieldConstDefFunc() << std::endl;
   pre_func_ss << GenGenTilingDataFieldConstValueFunc() << std::endl;
   std::string g_str = Generate(fused_schedule_result);
-  global_pre_def_ss << pre_func_ss.str() << std::endl;   // 一些前置函数定义放在前面,
+  global_pre_def_ss << pre_func_ss.str() << std::endl;  // 一些前置函数定义放在前面,
 
-  const_gen_ss << pre_var_ss.str() << std::endl;     // 前置函数的调用，生成"const声明"放在这里
+  const_gen_ss << pre_var_ss.str() << std::endl;        // 前置函数的调用，生成"const声明"放在这里
   const_gen_ss << "  tiling_data_const_gen_result = R\"(" << g_str << ")\";" << std::endl;
   const_gen_ss << GenConstGenResultReplace() << std::endl;
   const_gen_ss << "  return tiling_data_const_gen_result.c_str();" << std::endl;
@@ -589,7 +616,7 @@ std::string codegen::TilingData::GetNameOfGenTilingDataFieldConstValueFuncSimple
   return ss.str();
 }
 
-std::string codegen::TilingData::DataFieldConstDefine(const std::string& buf_name) {
+std::string codegen::TilingData::DataFieldConstDefine(const std::string &buf_name) {
   std::stringstream ss;
   std::string field = buf_name + "_size";
   std::string field_func_str = GetNameOfGenTilingDataFieldConstDefFunc(field);
@@ -602,22 +629,22 @@ std::string codegen::TilingData::DataFieldConstDefine(const std::string& buf_nam
   return ss.str();
 }
 
-std::string codegen::TilingData::TqueOrTbufDataFieldDefine(int64_t index, const std::string& que_or_buf) const {
+std::string codegen::TilingData::TqueOrTbufDataFieldDefine(int64_t index, const std::string &que_or_buf) const {
   std::stringstream ss;
   ss << "TILING_DATA_FIELD_DEF_T(uint32_t, " << que_or_buf << std::to_string(index) << "_size);";
   return ss.str();
 }
 
-std::string codegen::TilingData::TqueOrTbufDataFieldConstDefine(int64_t index, const std::string& que_or_buf) {
+std::string codegen::TilingData::TqueOrTbufDataFieldConstDefine(int64_t index, const std::string &que_or_buf) {
   return DataFieldConstDefine(que_or_buf + std::to_string(index));
 }
 
-std::string codegen::TilingData::TmpBufDataFieldDefine(const std::string& tmp_tbuf_name) const {
+std::string codegen::TilingData::TmpBufDataFieldDefine(const std::string &tmp_tbuf_name) const {
   std::stringstream ss;
   ss << "TILING_DATA_FIELD_DEF_T(uint32_t, " << tmp_tbuf_name << "_size);";
   return ss.str();
 }
 
-std::string codegen::TilingData::TmpBufDataFieldConstDefine(const std::string& tmp_tbuf_name) {
+std::string codegen::TilingData::TmpBufDataFieldConstDefine(const std::string &tmp_tbuf_name) {
   return DataFieldConstDefine(tmp_tbuf_name);
 }

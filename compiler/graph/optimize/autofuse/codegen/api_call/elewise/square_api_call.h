@@ -13,15 +13,13 @@
 
 namespace codegen {
 class SquareApiCall final : public ApiCall {
-public:
+ public:
   using ApiCall::Generate;
   explicit SquareApiCall(const std::string &api_name) : ApiCall(api_name) {}
-  Status Generate(const TPipe &tpipe,
-                const std::vector<ascir::AxisId> &current_axis,
-                const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                const std::vector<std::reference_wrapper<const Tensor>> &outputs,
-                std::string &result) const override;
+  Status Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+                  const std::vector<std::reference_wrapper<const Tensor>> &inputs,
+                  const std::vector<std::reference_wrapper<const Tensor>> &outputs, std::string &result) const override;
   ~SquareApiCall() override = default;
 };
-}
-#endif // __AUTOFUSE_SQUARE_API_CALL_H__
+}  // namespace codegen
+#endif  // __AUTOFUSE_SQUARE_API_CALL_H__

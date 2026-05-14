@@ -47,7 +47,7 @@ const float SYNC_COST_FIXED = 0.0001f;
 
 struct TopoInfo {
   std::string algorithm;
-  int gpuNum;  // 平面内芯片数量
+  int gpuNum;             // 平面内芯片数量
   std::string topoType;
   float fixedJitter;      // 通信抖动
   float syncCostPerPort;  // 多端口同步开销

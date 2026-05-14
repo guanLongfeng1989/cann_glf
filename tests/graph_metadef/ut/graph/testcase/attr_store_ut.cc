@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -49,7 +49,7 @@ std::unique_ptr<AttrGroupsBase> TestAscendCIROpAttrGroups::Clone() {
   return std::unique_ptr<AttrGroupsBase>(new (std::nothrow) TestAscendCIROpAttrGroups(*this));
 }
 
-graphStatus TestAscendCIROpAttrGroups::Serialize(proto::AttrGroupDef &attr_group_def)  {
+graphStatus TestAscendCIROpAttrGroups::Serialize(proto::AttrGroupDef &attr_group_def) {
   auto op_attr_groups = attr_group_def.mutable_op_attr_group();
   if (op_attr_groups == nullptr) {
     return GRAPH_FAILED;
@@ -61,7 +61,7 @@ graphStatus TestAscendCIROpAttrGroups::Serialize(proto::AttrGroupDef &attr_group
 }
 
 graphStatus TestAscendCIROpAttrGroups::Deserialize(const proto::AttrGroupDef &attr_group_def, AttrHolder *attr_holder) {
-  (void) attr_holder;
+  (void)attr_holder;
   auto &op_attr_groups = attr_group_def.op_attr_group();
 
   name = op_attr_groups.name();
@@ -69,9 +69,7 @@ graphStatus TestAscendCIROpAttrGroups::Deserialize(const proto::AttrGroupDef &at
   return GRAPH_SUCCESS;
 }
 
-REG_ATTR_GROUP_SERIALIZER(TestAscendCIROpAttrGroups,
-                          TestAscendCIROpAttrGroups,
-                          GetTypeId<TestAscendCIROpAttrGroups>(),
+REG_ATTR_GROUP_SERIALIZER(TestAscendCIROpAttrGroups, TestAscendCIROpAttrGroups, GetTypeId<TestAscendCIROpAttrGroups>(),
                           proto::AttrGroupDef::kOpAttrGroup);
 
 struct TestAscendCIROpAttrGroupsFailed : public AttrGroupsBase {
@@ -82,9 +80,8 @@ struct TestAscendCIROpAttrGroupsFailed : public AttrGroupsBase {
   }
 };
 
-}
-class AttrStoreUt : public testing::Test {
-};
+}  // namespace
+class AttrStoreUt : public testing::Test {};
 
 TEST_F(AttrStoreUt, CreateAndGetOk1) {
   auto s = AttrStore::Create(2);
@@ -120,19 +117,19 @@ TEST_F(AttrStoreUt, CreateAndGetOk2) {
 TEST_F(AttrStoreUt, CreateAndGetOk3) {
   auto s = AttrStore::Create(2);
   EXPECT_TRUE(s.Set(0, true));
-  EXPECT_TRUE(s.Set(1, TestStructB({1,2,3})));
+  EXPECT_TRUE(s.Set(1, TestStructB({1, 2, 3})));
   s.SetNameAndId("transpose_x1", 0);
   s.SetNameAndId("transpose_x2", 1);
 
   EXPECT_NE(s.Get<bool>(0), nullptr);
   EXPECT_TRUE(*s.Get<bool>(0));
   EXPECT_NE(s.Get<TestStructB>(1), nullptr);
-  EXPECT_EQ(*s.Get<TestStructB>(1), TestStructB({1,2,3}));
+  EXPECT_EQ(*s.Get<TestStructB>(1), TestStructB({1, 2, 3}));
 
   EXPECT_NE(s.GetByName<bool>("transpose_x1"), nullptr);
   EXPECT_TRUE(*s.GetByName<bool>("transpose_x1"));
   EXPECT_NE(s.GetByName<TestStructB>("transpose_x2"), nullptr);
-  EXPECT_EQ(*s.GetByName<TestStructB>("transpose_x2"), TestStructB({1,2,3}));
+  EXPECT_EQ(*s.GetByName<TestStructB>("transpose_x2"), TestStructB({1, 2, 3}));
 }
 
 TEST_F(AttrStoreUt, CreateAndGetOk_RLValue1) {
@@ -161,7 +158,7 @@ TEST_F(AttrStoreUt, CreateAndGetOk_RLValue2) {
   EXPECT_TRUE(s.SetByName("attr_0", a));
   EXPECT_TRUE(s.SetByName("attr_1", b));
   EXPECT_TRUE(s.SetByName("attr_2", c));
-  EXPECT_TRUE(s.SetByName("attr_3", TestStructB{100,200,300}));
+  EXPECT_TRUE(s.SetByName("attr_3", TestStructB{100, 200, 300}));
 
   EXPECT_EQ(*s.GetByName<TestStructB>("attr_0"), a);
   EXPECT_EQ(*s.GetByName<TestStructB>("attr_1"), a);
@@ -240,7 +237,7 @@ TEST_F(AttrStoreUt, DeleteOk) {
 TEST_F(AttrStoreUt, GetWithWrongType) {
   auto s = AttrStore::Create(2);
   EXPECT_TRUE(s.Set<bool>(0, true));
-  EXPECT_TRUE(s.Set<TestStructB>(1, {1,2,10}));
+  EXPECT_TRUE(s.Set<TestStructB>(1, {1, 2, 10}));
   s.SetNameAndId("transpose_x1", 0);
   s.SetNameAndId("transpose_x2", 1);
 
@@ -272,14 +269,13 @@ TEST_F(AttrStoreUt, ModifyByNameOk) {
   s.SetNameAndId("transpose_x2", 1);
 
   auto p = s.MutableGetByName<int64_t>("transpose_x1");
-  EXPECT_NE(p,  nullptr);
+  EXPECT_NE(p, nullptr);
   *p = 101;
   EXPECT_EQ(*s.Get<int64_t>(0), 101);
   EXPECT_EQ(*s.GetByName<int64_t>("transpose_x1"), 101);
 
-
   p = s.MutableGetByName<int64_t>("transpose_x2");
-  EXPECT_NE(p,  nullptr);
+  EXPECT_NE(p, nullptr);
   *p = 201;
   EXPECT_EQ(*s.Get<int64_t>(1), 201);
   EXPECT_EQ(*s.GetByName<int64_t>("transpose_x2"), 201);
@@ -306,8 +302,8 @@ TEST_F(AttrStoreUt, CopyOk) {
   EXPECT_TRUE(s.Set<bool>(1, true));
   s.SetNameAndId("transpose_x1", 0);
   s.SetNameAndId("transpose_x2", 1);
-  s.SetByName("attr_3", TestStructB{10,200,3000});
-  s.SetByName("attr_4", std::vector<int64_t>({1,2,3,4,5}));
+  s.SetByName("attr_3", TestStructB{10, 200, 3000});
+  s.SetByName("attr_4", std::vector<int64_t>({1, 2, 3, 4, 5}));
   auto attr_group_ptr = s.GetOrCreateAttrsGroup<TestAscendCIROpAttrGroups>();
 
   auto s2(s);
@@ -334,11 +330,11 @@ TEST_F(AttrStoreUt, CopyOk) {
 
   EXPECT_NE(s2.GetByName<TestStructB>("attr_3"), nullptr);
   EXPECT_NE(s2.GetByName<TestStructB>("attr_3"), s.GetByName<TestStructB>("attr_3"));
-  EXPECT_EQ(*s2.GetByName<TestStructB>("attr_3"), TestStructB({10,200,3000}));
+  EXPECT_EQ(*s2.GetByName<TestStructB>("attr_3"), TestStructB({10, 200, 3000}));
 
   EXPECT_NE(s2.GetByName<std::vector<int64_t>>("attr_4"), nullptr);
   EXPECT_NE(s2.GetByName<std::vector<int64_t>>("attr_4"), s.GetByName<std::vector<int64_t>>("attr_4"));
-  EXPECT_EQ(*s2.GetByName<std::vector<int64_t>>("attr_4"), std::vector<int64_t>({1,2,3,4,5}));
+  EXPECT_EQ(*s2.GetByName<std::vector<int64_t>>("attr_4"), std::vector<int64_t>({1, 2, 3, 4, 5}));
 
   EXPECT_NE(s2.GetOrCreateAttrsGroup<TestAscendCIROpAttrGroups>(), attr_group_ptr);
   EXPECT_EQ(*(s2.GetOrCreateAttrsGroup<TestAscendCIROpAttrGroups>()), *attr_group_ptr);
@@ -357,8 +353,8 @@ TEST_F(AttrStoreUt, MoveOk) {
   EXPECT_TRUE(s.Set<bool>(1, true));
   s.SetNameAndId("transpose_x1", 0);
   s.SetNameAndId("transpose_x2", 1);
-  s.SetByName("attr_3", TestStructB{10,200,3000});
-  s.SetByName("attr_4", std::vector<int64_t>({1,2,3,4,5}));
+  s.SetByName("attr_3", TestStructB{10, 200, 3000});
+  s.SetByName("attr_4", std::vector<int64_t>({1, 2, 3, 4, 5}));
 
   auto attr_3 = s.GetByName<TestStructB>("attr_3");
   auto attr_4 = s.GetByName<std::vector<int64_t>>("attr_4");
@@ -368,11 +364,11 @@ TEST_F(AttrStoreUt, MoveOk) {
 
   EXPECT_NE(s2.GetByName<TestStructB>("attr_3"), nullptr);
   EXPECT_EQ(s2.GetByName<TestStructB>("attr_3"), attr_3);
-  EXPECT_EQ(*s2.GetByName<TestStructB>("attr_3"), TestStructB({10,200,3000}));
+  EXPECT_EQ(*s2.GetByName<TestStructB>("attr_3"), TestStructB({10, 200, 3000}));
 
   EXPECT_NE(s2.GetByName<std::vector<int64_t>>("attr_4"), nullptr);
   EXPECT_EQ(s2.GetByName<std::vector<int64_t>>("attr_4"), attr_4);
-  EXPECT_EQ(*s2.GetByName<std::vector<int64_t>>("attr_4"), std::vector<int64_t>({1,2,3,4,5}));
+  EXPECT_EQ(*s2.GetByName<std::vector<int64_t>>("attr_4"), std::vector<int64_t>({1, 2, 3, 4, 5}));
 
   EXPECT_EQ(s2.GetOrCreateAttrsGroup<TestAscendCIROpAttrGroups>(), attr_group_ptr);
 }
@@ -383,13 +379,10 @@ TEST_F(AttrStoreUt, GetAllAttrNamesOk) {
   EXPECT_TRUE(s.Set<bool>(1, true));
   s.SetNameAndId("transpose_x1", 0);
   s.SetNameAndId("transpose_x2", 1);
-  s.SetByName("attr_3", TestStructB{10,200,3000});
-  s.SetByName("attr_4", std::vector<int64_t>({1,2,3,4,5}));
+  s.SetByName("attr_3", TestStructB{10, 200, 3000});
+  s.SetByName("attr_4", std::vector<int64_t>({1, 2, 3, 4, 5}));
 
-  EXPECT_EQ(s.GetAllAttrNames(), std::set<std::string>({"transpose_x1",
-                                                        "transpose_x2",
-                                                        "attr_3",
-                                                        "attr_4"}));
+  EXPECT_EQ(s.GetAllAttrNames(), std::set<std::string>({"transpose_x1", "transpose_x2", "attr_3", "attr_4"}));
 }
 
 TEST_F(AttrStoreUt, GetAllAttrsOk) {
@@ -398,15 +391,15 @@ TEST_F(AttrStoreUt, GetAllAttrsOk) {
   EXPECT_TRUE(s.Set<bool>(1, true));
   s.SetNameAndId("transpose_x1", 0);
   s.SetNameAndId("transpose_x2", 1);
-  s.SetByName("attr_3", TestStructB{10,200,3000});
-  s.SetByName("attr_4", std::vector<int64_t>({1,2,3,4,5}));
+  s.SetByName("attr_3", TestStructB{10, 200, 3000});
+  s.SetByName("attr_4", std::vector<int64_t>({1, 2, 3, 4, 5}));
 
   auto attrs = s.GetAllAttrs();
   EXPECT_EQ(attrs.size(), 4);
   EXPECT_EQ(*attrs["transpose_x1"].Get<int64_t>(), 100);
   EXPECT_EQ(*attrs["transpose_x2"].Get<bool>(), true);
-  EXPECT_EQ(*attrs["attr_3"].Get<TestStructB>(), TestStructB({10,200,3000}));
-  EXPECT_EQ(*attrs["attr_4"].Get<std::vector<int64_t>>(), std::vector<int64_t>({1,2,3,4,5}));
+  EXPECT_EQ(*attrs["attr_3"].Get<TestStructB>(), TestStructB({10, 200, 3000}));
+  EXPECT_EQ(*attrs["attr_4"].Get<std::vector<int64_t>>(), std::vector<int64_t>({1, 2, 3, 4, 5}));
 }
 
 TEST_F(AttrStoreUt, GetAllAttrs_EmptyPredefinedAttrsNotReturn) {
@@ -414,8 +407,8 @@ TEST_F(AttrStoreUt, GetAllAttrs_EmptyPredefinedAttrsNotReturn) {
   s.SetNameAndId("transpose_x1", 0);
   s.SetNameAndId("transpose_x2", 1);
   EXPECT_TRUE(s.Set<int64_t>(0, 100));
-  s.SetByName("attr_3", TestStructB{10,200,3000});
-  s.SetByName("attr_4", std::vector<int64_t>({1,2,3,4,5}));
+  s.SetByName("attr_3", TestStructB{10, 200, 3000});
+  s.SetByName("attr_4", std::vector<int64_t>({1, 2, 3, 4, 5}));
 
   auto attrs = s.GetAllAttrs();
   EXPECT_EQ(attrs.size(), 3);
@@ -428,8 +421,8 @@ TEST_F(AttrStoreUt, GetAllAttrsWithFilterOk) {
   EXPECT_TRUE(s.Set<bool>(1, true));
   s.SetNameAndId("transpose_x1", 0);
   s.SetNameAndId("transpose_x2", 1);
-  s.SetByName("attr_3", TestStructB{10,200,3000});
-  s.SetByName("attr_4", std::vector<int64_t>({1,2,3,4,5}));
+  s.SetByName("attr_3", TestStructB{10, 200, 3000});
+  s.SetByName("attr_4", std::vector<int64_t>({1, 2, 3, 4, 5}));
 
   const AttrNameFilter attr_filter = [](const std::string &attr_name) -> bool {
     return (attr_name != "transpose_x1") && (attr_name != "attr_4");
@@ -438,7 +431,7 @@ TEST_F(AttrStoreUt, GetAllAttrsWithFilterOk) {
   auto attrs = s.GetAllAttrsWithFilter(attr_filter);
   EXPECT_EQ(attrs.size(), 2);
   EXPECT_EQ(*attrs["transpose_x2"].Get<bool>(), true);
-  EXPECT_EQ(*attrs["attr_3"].Get<TestStructB>(), TestStructB({10,200,3000}));
+  EXPECT_EQ(*attrs["attr_3"].Get<TestStructB>(), TestStructB({10, 200, 3000}));
 }
 
 TEST_F(AttrStoreUt, TestGetAttrGroups) {
@@ -621,17 +614,18 @@ TEST_F(AttrStoreUt, AttrGroupSerializeAndDeSeralize) {
 TEST_F(AttrStoreUt, AttrGroupSerializer_invalid) {
   EXPECT_NE(AttrGroupSerializerRegistry::GetInstance().GetSerializer(GetTypeId<TestAscendCIROpAttrGroups>()), nullptr);
   // invalid builder
-  AttrGroupSerializerRegistry::GetInstance().RegisterAttrGroupSerialize([]() -> std::unique_ptr<AttrGroupsBase> { return nullptr; },
-                                                                        GetTypeId<TestAscendCIROpAttrGroups>(),
-                                                                        proto::AttrGroupDef::kOpAttrGroup);
+  AttrGroupSerializerRegistry::GetInstance().RegisterAttrGroupSerialize(
+      []() -> std::unique_ptr<AttrGroupsBase> { return nullptr; }, GetTypeId<TestAscendCIROpAttrGroups>(),
+      proto::AttrGroupDef::kOpAttrGroup);
   // repeat reg
-  AttrGroupSerializerRegistry::GetInstance().RegisterAttrGroupSerialize([]() -> std::unique_ptr<ge::AttrGroupsBase> {
-                                                                          return std::unique_ptr<ge::AttrGroupsBase>(new(std::nothrow)TestAscendCIROpAttrGroups());
-                                                                        }, GetTypeId<TestAscendCIROpAttrGroups>(),
-                                                                        proto::AttrGroupDef::kOpAttrGroup);
+  AttrGroupSerializerRegistry::GetInstance().RegisterAttrGroupSerialize(
+      []() -> std::unique_ptr<ge::AttrGroupsBase> {
+        return std::unique_ptr<ge::AttrGroupsBase>(new (std::nothrow) TestAscendCIROpAttrGroups());
+      },
+      GetTypeId<TestAscendCIROpAttrGroups>(), proto::AttrGroupDef::kOpAttrGroup);
   // builder is null
-  AttrGroupSerializerRegister attr_group_serializer_registrar
-      (nullptr, GetTypeId<TestAscendCIROpAttrGroups>(), proto::AttrGroupDef::kOpAttrGroup);
+  AttrGroupSerializerRegister attr_group_serializer_registrar(nullptr, GetTypeId<TestAscendCIROpAttrGroups>(),
+                                                              proto::AttrGroupDef::kOpAttrGroup);
 }
 
 TEST_F(AttrStoreUt, GetOrCreateAttrGroupWith0Args) {
@@ -722,4 +716,4 @@ TEST_F(AttrStoreUt, GetOrCreateAttrGroupWith2Args) {
   auto ptr_5 = s.GetOrCreateAttrsGroup<TestAttrGroup>();
   ASSERT_EQ(ptr_5, ptr);
 }
-}
+}  // namespace ge

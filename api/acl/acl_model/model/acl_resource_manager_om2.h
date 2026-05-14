@@ -20,7 +20,6 @@
 #include "framework/runtime/om2_model_executor.h"
 #include "model_common.h"
 
-
 // C 接口：用于上层调用，避免直接依赖 C++ 类
 #ifdef __cplusplus
 extern "C" {
@@ -68,17 +67,15 @@ ACL_FUNC_VISIBILITY bool AclIsOm2BundleById(uint32_t bundleId);
 namespace acl {
 
 class ACL_FUNC_VISIBILITY AclResourceManagerOm2 {
-public:
+   public:
     ~AclResourceManagerOm2();
     static AclResourceManagerOm2 &GetInstance();
 
     // OM2 Executor管理
-    void AddOm2Executor(uint32_t &modelId,
-                        std::unique_ptr<gert::Om2ModelExecutor> &&executor,
+    void AddOm2Executor(uint32_t &modelId, std::unique_ptr<gert::Om2ModelExecutor> &&executor,
                         const std::shared_ptr<gert::RtSession> &rtSession = nullptr);
     uint32_t GenerateModelId();
-    void AddOm2ExecutorWithModelId(uint32_t modelId,
-                                   std::unique_ptr<gert::Om2ModelExecutor> &&executor,
+    void AddOm2ExecutorWithModelId(uint32_t modelId, std::unique_ptr<gert::Om2ModelExecutor> &&executor,
                                    const std::shared_ptr<gert::RtSession> &rtSession = nullptr);
     std::shared_ptr<gert::Om2ModelExecutor> GetOm2Executor(const uint32_t modelId);
     aclError DeleteOm2Executor(const uint32_t modelId);
@@ -100,10 +97,10 @@ public:
     std::shared_ptr<gert::RtSession> CreateRtSession();
     std::shared_ptr<gert::RtSession> GetRtSession(const uint64_t rtSessionId);
 
-private:
+   private:
     AclResourceManagerOm2();
 
-private:
+   private:
     std::unordered_map<uint32_t, std::shared_ptr<gert::Om2ModelExecutor>> om2ExecutorMap_{{0U, nullptr}};
     std::atomic_uint32_t modelIdGenerator_{std::numeric_limits<uint32_t>::max() / 2U};
     std::unordered_map<uint32_t, BundleModelInfo> bundleInfos_;
@@ -113,6 +110,6 @@ private:
     mutable std::mutex mutex_;
 };
 
-} // namespace acl
+}  // namespace acl
 
-#endif // ASCEND_ACL_RESOURCE_MANAGER_OM2_H
+#endif  // ASCEND_ACL_RESOURCE_MANAGER_OM2_H

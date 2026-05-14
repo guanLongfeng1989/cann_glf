@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -21,7 +21,7 @@ using IdxType = std::conditional_t<sizeof(T) <= sizeof(int16_t), uint16_t, uint3
 
 template <typename T, uint8_t dim>
 __aicore__ inline void GenOneDimTransposeIndex(__ubuf__ T *dst_idx, const T (&dst_dims)[dim],
-                                               const T (&src_strides)[dim], const RangeType<T>& count) {
+                                               const T (&src_strides)[dim], const RangeType<T> &count) {
   uint16_t vl_size = static_cast<uint16_t>(GetVecLen() / sizeof(T));
   uint32_t cal_cnt = static_cast<uint32_t>(count);
   uint16_t repeat_time = static_cast<uint16_t>(AscendC::CeilDivision(cal_cnt, vl_size));
@@ -39,7 +39,7 @@ __aicore__ inline void GenOneDimTransposeIndex(__ubuf__ T *dst_idx, const T (&ds
 
 template <typename T, uint8_t dim>
 __aicore__ inline void GenTwoDimTransposeIndex(__ubuf__ T *dst_idx, const T (&dst_dims)[dim],
-                                               const T (&src_strides)[dim], const RangeType<T>& count) {
+                                               const T (&src_strides)[dim], const RangeType<T> &count) {
   uint16_t vl_size = static_cast<uint16_t>(GetVecLen() / sizeof(T));
   uint32_t cal_cnt = static_cast<uint32_t>(count);
   uint16_t repeat_time = static_cast<uint16_t>(AscendC::CeilDivision(cal_cnt, vl_size));
@@ -66,7 +66,7 @@ __aicore__ inline void GenTwoDimTransposeIndex(__ubuf__ T *dst_idx, const T (&ds
 
 template <typename T, uint8_t dim>
 __aicore__ inline void GenThreeDimTransposeIndex(__ubuf__ T *dst_idx, const T (&dst_dims)[dim],
-                                                 const T (&src_strides)[dim], const RangeType<T>& count) {
+                                                 const T (&src_strides)[dim], const RangeType<T> &count) {
   uint16_t vl_size = static_cast<uint16_t>(GetVecLen() / sizeof(T));
   uint32_t cal_cnt = static_cast<uint32_t>(count);
   uint16_t repeat_time = static_cast<uint16_t>(AscendC::CeilDivision(cal_cnt, vl_size));
@@ -104,7 +104,7 @@ __aicore__ inline void GenThreeDimTransposeIndex(__ubuf__ T *dst_idx, const T (&
 
 template <typename T, uint8_t dim>
 __aicore__ inline void GenFourDimTransposeIndex(__ubuf__ T *dst_idx, const T (&dst_dims)[dim],
-                                                const T (&src_strides)[dim], const RangeType<T>& count) {
+                                                const T (&src_strides)[dim], const RangeType<T> &count) {
   uint16_t vl_size = static_cast<uint16_t>(GetVecLen() / sizeof(T));
   uint32_t cal_cnt = static_cast<uint32_t>(count);
   uint16_t repeat_time = static_cast<uint16_t>(AscendC::CeilDivision(cal_cnt, vl_size));
@@ -150,7 +150,7 @@ __aicore__ inline void GenFourDimTransposeIndex(__ubuf__ T *dst_idx, const T (&d
 
 template <typename T, uint8_t dim>
 __aicore__ inline void GenFiveDimTransposeIndex(__ubuf__ T *dst_idx, const T (&dst_dims)[dim],
-                                                const T (&src_strides)[dim], const RangeType<T>& count) {
+                                                const T (&src_strides)[dim], const RangeType<T> &count) {
   uint16_t vl_size = static_cast<uint16_t>(GetVecLen() / sizeof(T));
   uint32_t cal_cnt = static_cast<uint32_t>(count);
   uint16_t repeat_time = static_cast<uint16_t>(AscendC::CeilDivision(cal_cnt, vl_size));
@@ -204,8 +204,8 @@ __aicore__ inline void GenFiveDimTransposeIndex(__ubuf__ T *dst_idx, const T (&d
 }
 
 template <typename T, uint8_t dim>
-__aicore__ inline void GenTransposeIndex(__ubuf__ T* dst_idx, const T (&dst_dims)[dim], const T (&src_strides)[dim],
-                                         const RangeType<T>& cal_cnt) {
+__aicore__ inline void GenTransposeIndex(__ubuf__ T *dst_idx, const T (&dst_dims)[dim], const T (&src_strides)[dim],
+                                         const RangeType<T> &cal_cnt) {
   if constexpr (dim == 1) {
     GenOneDimTransposeIndex<T, dim>(dst_idx, dst_dims, src_strides, cal_cnt);
   } else if constexpr (dim == 2) {
@@ -220,8 +220,8 @@ __aicore__ inline void GenTransposeIndex(__ubuf__ T* dst_idx, const T (&dst_dims
 }
 
 template <typename T>
-__aicore__ inline void TransposeExtendImpl(__ubuf__ T* dst, __ubuf__ T* src, __ubuf__ RangeType<T>* index,
-                                           RangeType<T>& count) {
+__aicore__ inline void TransposeExtendImpl(__ubuf__ T *dst, __ubuf__ T *src, __ubuf__ RangeType<T> *index,
+                                           RangeType<T> &count) {
   uint16_t vl_size = static_cast<uint16_t>(GetVecLen() / sizeof(T));
   uint32_t cal_cnt = static_cast<uint32_t>(count);
   uint16_t repeat_time = static_cast<uint16_t>(AscendC::CeilDivision(cal_cnt, vl_size));
@@ -232,7 +232,7 @@ __aicore__ inline void TransposeExtendImpl(__ubuf__ T* dst, __ubuf__ T* src, __u
   for (uint16_t i = 0U; i < repeat_time; i++) {
     mask = MicroAPI::UpdateMask<T>(cal_cnt);
     MicroAPI::LoadAlign(idx_reg, index + i * vl_size);
-    MicroAPI::Gather(dst_reg, src, (MicroAPI::RegTensor<IdxType<T>>&)idx_reg, mask);
+    MicroAPI::Gather(dst_reg, src, (MicroAPI::RegTensor<IdxType<T>> &)idx_reg, mask);
     MicroAPI::StoreAlign(dst + i * vl_size, dst_reg, mask);
   }
 }
@@ -240,9 +240,9 @@ template <typename T, uint8_t dim>
 __aicore__ inline void TransposeExtend(const LocalTensor<T> &dst, const LocalTensor<T> &src,
                                        const LocalTensor<RangeType<T>> &tmp_buf, const RangeType<T> (&dst_dims)[dim],
                                        const RangeType<T> (&src_strides)[dim], const RangeType<T> (&dst_strides)[dim]) {
-  __ubuf__ T* src_buf = (__ubuf__ T*)src.GetPhyAddr();
-  __ubuf__ T* dst_buf = (__ubuf__ T*)dst.GetPhyAddr();
-  __ubuf__ RangeType<T>* index_buf = (__ubuf__ RangeType<T>*)tmp_buf.GetPhyAddr();
+  __ubuf__ T *src_buf = (__ubuf__ T *)src.GetPhyAddr();
+  __ubuf__ T *dst_buf = (__ubuf__ T *)dst.GetPhyAddr();
+  __ubuf__ RangeType<T> *index_buf = (__ubuf__ RangeType<T> *)tmp_buf.GetPhyAddr();
   RangeType<T> cal_cnt = 1;
   uint8_t inner_dim_start = (dim > 5) ? dim - 5 : 0;
   for (uint8_t i = inner_dim_start; i < dim; i++) {
@@ -273,8 +273,8 @@ __aicore__ inline void TransposeExtend(const LocalTensor<T> &dst, const LocalTen
       for (RangeType<T> j = 0; j < dst_dims[1]; j++) {
         for (RangeType<T> k = 0; k < dst_dims[2]; k++) {
           TransposeExtendImpl<T>(dst_buf + i * dst_strides[0] + j * dst_strides[1] + k * dst_strides[2],
-                                 src_buf + i * src_strides[0] + j * src_strides[1] + k * src_strides[2],
-                                 index_buf, cal_cnt);
+                                 src_buf + i * src_strides[0] + j * src_strides[1] + k * src_strides[2], index_buf,
+                                 cal_cnt);
         }
       }
     }

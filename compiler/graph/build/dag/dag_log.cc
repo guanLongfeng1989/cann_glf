@@ -14,7 +14,7 @@
 #include <cstring>
 
 namespace minidag {
-DagLogger& DagLogger::GetInstance() {
+DagLogger &DagLogger::GetInstance() {
   static DagLogger instance;
   return instance;
 }
@@ -32,7 +32,7 @@ DagLogger::~DagLogger() {
 }
 
 void DagLogger::ReadLogLevelFromEnv() {
-  const char* level_str = getenv("MINIDAG_LOG_LEVEL");
+  const char *level_str = getenv("MINIDAG_LOG_LEVEL");
   if (level_str != nullptr) {
     int level = atoi(level_str);
     if (level >= 0 && level <= static_cast<int>(DagLogLevel::ERROR)) {
@@ -42,7 +42,7 @@ void DagLogger::ReadLogLevelFromEnv() {
 }
 
 void DagLogger::ReadLogFileFromEnv() {
-  const char* file_path = getenv("MINIDAG_LOG_FILE");
+  const char *file_path = getenv("MINIDAG_LOG_FILE");
   if (file_path != nullptr && strlen(file_path) > 0) {
     output_ = fopen(file_path, "a");
     if (output_ != nullptr) {
@@ -75,19 +75,17 @@ void DagLogger::Reset() {
   ReadLogFileFromEnv();
 }
 
-void DagLogger::Log(DagLogLevel level, const char* file, int line,
-                    const char* func, const char* fmt, ...) {
+void DagLogger::Log(DagLogLevel level, const char *file, int line, const char *func, const char *fmt, ...) {
   if (output_ == nullptr) {
     return;
   }
 
-  const char* level_str[] = {"DEBUG", "INFO", "WARN", "ERROR"};
+  const char *level_str[] = {"DEBUG", "INFO", "WARN", "ERROR"};
 
   va_list args;
   va_start(args, fmt);
 
-  fprintf(output_, "[MINIDAG][%s][%s:%d][%s] ",
-          level_str[static_cast<int>(level)], file, line, func);
+  fprintf(output_, "[MINIDAG][%s][%s:%d][%s] ", level_str[static_cast<int>(level)], file, line, func);
   vfprintf(output_, fmt, args);
   fprintf(output_, "\n");
 

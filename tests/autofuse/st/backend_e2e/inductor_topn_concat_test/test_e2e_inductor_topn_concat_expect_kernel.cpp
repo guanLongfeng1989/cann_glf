@@ -26,18 +26,15 @@ struct ResLimit {
   uint32_t resv[10];
 };
 
-extern "C" int64_t GenerateTopnSolutions(
-                                          const std::vector<std::map<std::string, std::string>> &input_configs,
-                                          int64_t topn,
-                                          std::vector<AutofuseTilingData> &tiling_datas,
-                                          std::vector<int64_t> &workspaces,
-                                          std::vector<int64_t> &block_dims, ResLimit *res_limit = nullptr);
-extern "C" int64_t AutofuseTiling(AutofuseTilingData* tiling, uint32_t* workspaceSize, uint32_t *blockDim,
-                                   uint32_t aiv_num, uint32_t ub_size);
+extern "C" int64_t GenerateTopnSolutions(const std::vector<std::map<std::string, std::string>> &input_configs,
+                                         int64_t topn, std::vector<AutofuseTilingData> &tiling_datas,
+                                         std::vector<int64_t> &workspaces, std::vector<int64_t> &block_dims,
+                                         ResLimit *res_limit = nullptr);
+extern "C" int64_t AutofuseTiling(AutofuseTilingData *tiling, uint32_t *workspaceSize, uint32_t *blockDim,
+                                  uint32_t aiv_num, uint32_t ub_size);
 std::string GetTilingDataRepr(const AutofuseTilingData *tiling_data);
 
-class E2EBackendInductorTopnConcatCode : public testing::Test {
-};
+class E2EBackendInductorTopnConcatCode : public testing::Test {};
 
 TEST_F(E2EBackendInductorTopnConcatCode, GenerateTopnSolutionsTop1MatchesAutofuseTiling) {
   ResLimit res_limit = {1, 48, 0, 192 * 1024, {0}};
@@ -49,8 +46,9 @@ TEST_F(E2EBackendInductorTopnConcatCode, GenerateTopnSolutionsTop1MatchesAutofus
   AutofuseTilingData default_tiling_data = {};
   uint32_t default_workspace = 0;
   uint32_t default_block_dim = 0;
-  ASSERT_EQ(AutofuseTiling(&default_tiling_data, &default_workspace, &default_block_dim,
-                           res_limit.aiv_num, res_limit.ub_size - 256), 0);
+  ASSERT_EQ(AutofuseTiling(&default_tiling_data, &default_workspace, &default_block_dim, res_limit.aiv_num,
+                           res_limit.ub_size - 256),
+            0);
 
   ASSERT_EQ(GenerateTopnSolutions(input_configs, 1, tiling_datas, workspaces, block_dims, &res_limit), 0);
   ASSERT_EQ(tiling_datas.size(), 1U);

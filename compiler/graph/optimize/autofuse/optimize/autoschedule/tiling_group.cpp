@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -182,7 +182,8 @@ static bool MergeYRAndY(AxisGroup &lhs_group, AxisGroup &rhs_group, const bool i
   return CheckYAndYR(rhs_group.y_group, lhs_group.y_group, lhs_group.r_group, lhs_group.axes_order, is_canfuse_call);
 }
 
-static bool MergeYRAndYR(AxisGroup &lhs_group, AxisGroup &rhs_group, const bool is_canfuse_call, const bool is_ge_call) {
+static bool MergeYRAndYR(AxisGroup &lhs_group, AxisGroup &rhs_group, const bool is_canfuse_call,
+                         const bool is_ge_call) {
   (void)is_ge_call;
   if (is_ge_call && is_canfuse_call) {
     return false;
@@ -304,7 +305,8 @@ bool TilingGroup::MergeAxesGroup(AxisGroup &target, AxisGroup &src, const bool i
   return iter->second(target, src, is_canfuse_call, is_ge_call);
 }
 
-Status TilingGroup::GenTilingGroup(const ascir::ImplGraph &impl_graph, AxisGroup &tiling_group, bool is_reduce_fullload) {
+Status TilingGroup::GenTilingGroup(const ascir::ImplGraph &impl_graph, AxisGroup &tiling_group,
+                                   bool is_reduce_fullload) {
   std::vector<std::pair<std::string, AxisGroup>> node_name_to_tiling_group;
   std::set<ge::AxisId> n_groupset;
   for (const auto &node : impl_graph.GetAllNodes()) {
@@ -338,9 +340,9 @@ Status TilingGroup::GenElewiseTilingGroup(ge::AscNode &node, AxisGroup &axes_gro
   return ge::SUCCESS;
 }
 
-std::vector<ge::AxisId> CalcReduceAxes(const std::vector<ge::Expression>& src_strides,
-                                       const std::vector<ge::Expression>& dst_strides,
-                                       const std::vector<ascir::AxisId>& axes) {
+std::vector<ge::AxisId> CalcReduceAxes(const std::vector<ge::Expression> &src_strides,
+                                       const std::vector<ge::Expression> &dst_strides,
+                                       const std::vector<ascir::AxisId> &axes) {
   GE_ASSERT_TRUE((src_strides.size() == dst_strides.size()),
                  "The output dim cnt [%zu] of reduce mismatch with input dim cnt [%zu].", dst_strides.size(),
                  src_strides.size());
@@ -530,7 +532,7 @@ Status TilingGroup::GenSplitTilingGroup(ge::AscNode &node, AxisGroup &axes_group
       axes_group.axes_order.push_back(i);
     }
     return ge::SUCCESS;
-  }  
+  }
 
   axes_group.axes_order.reserve(axes.size());
   for (size_t i = 0UL; i < axes.size(); ++i) {

@@ -24,5 +24,5 @@ std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcXorTmpSizeV2(const ge::AscNode 
   tmp_buf_descs.emplace_back(std::make_unique<ge::TmpBufDesc>(desc));
   return tmp_buf_descs;
 }
-} // namespace ascir
-} // namespace ge
+}  // namespace ascir
+}  // namespace ge

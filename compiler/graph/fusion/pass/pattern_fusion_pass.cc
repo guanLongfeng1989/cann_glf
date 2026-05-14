@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -26,7 +26,7 @@ PatternFusionPass::PatternFusionPass(std::unique_ptr<PatternMatcherConfig> match
     : match_config_(std::move(match_config)) {}
 
 Status PatternFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context) {
-  (void) pass_context;
+  (void)pass_context;
   bool is_changed = false;
   std::string pass_name = pass_context.GetPassName().GetString();
   auto patterns = Patterns();
@@ -34,7 +34,7 @@ Status PatternFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context) 
     int32_t effect_times = 0;
     int32_t match_times = 0;
     auto pattern_graph = pattern->GetGraph();
-    auto match_config =  std::make_unique<PatternMatcherConfig>(*match_config_);
+    auto match_config = std::make_unique<PatternMatcherConfig>(*match_config_);
     GE_ASSERT_NOTNULL(match_config);
     PatternMatcher matcher(std::move(pattern), graph, std::move(match_config));
     std::unique_ptr<MatchResult> match_result;
@@ -57,29 +57,33 @@ Status PatternFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context) 
       if (SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS) {
         AscendString replacement_name;
         GE_ASSERT_GRAPH_SUCCESS(replacement->GetName(replacement_name));
-        GELOGE(FAILED, "Failed to replace %s to %s", match_result->ToAscendString().GetString(), replacement_name.GetString());
+        GELOGE(FAILED, "Failed to replace %s to %s", match_result->ToAscendString().GetString(),
+               replacement_name.GetString());
         return FAILED;
       }
-      GE_ASSERT_SUCCESS(FusionUtils::UpdateToCycleDetector(GraphUtilsEx::GetComputeGraph(*graph), match_result, replacement));
+      GE_ASSERT_SUCCESS(
+          FusionUtils::UpdateToCycleDetector(GraphUtilsEx::GetComputeGraph(*graph), match_result, replacement));
       if (!is_changed) {
         is_changed = true;
       }
-      GELOGI("Replace [%s] to [%s] success", match_result->ToAscendString().GetString(), FusionUtils::ToString(replacement).c_str());
+      GELOGI("Replace [%s] to [%s] success", match_result->ToAscendString().GetString(),
+             FusionUtils::ToString(replacement).c_str());
       effect_times++;
     }
     AscendString pattern_name;
     GE_ASSERT_GRAPH_SUCCESS(pattern_graph.GetName(pattern_name));
     auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph);
-    FusionUtils::RecordFusionStatistic(compute_graph->GetSessionID(), to_string(compute_graph->GetGraphID()),
-      pass_name, match_times, effect_times);
-    GELOGD("GraphId[%d], GraphFusionPass[%s]: pattern=%s, matched_times=%d, effected_times=%d", compute_graph->GetGraphID(), pass_name.c_str(), pattern_name.GetString(), match_times, effect_times);
+    FusionUtils::RecordFusionStatistic(compute_graph->GetSessionID(), to_string(compute_graph->GetGraphID()), pass_name,
+                                       match_times, effect_times);
+    GELOGD("GraphId[%d], GraphFusionPass[%s]: pattern=%s, matched_times=%d, effected_times=%d",
+           compute_graph->GetGraphID(), pass_name.c_str(), pattern_name.GetString(), match_times, effect_times);
   }
   return is_changed ? SUCCESS : NOT_CHANGED;
 }
 
 bool PatternFusionPass::MeetRequirements(const unique_ptr<MatchResult> &match_result) {
-  (void) match_result;
+  (void)match_result;
   return true;
 }
-} // namespace fusion
+}  // namespace fusion
 }  // namespace ge

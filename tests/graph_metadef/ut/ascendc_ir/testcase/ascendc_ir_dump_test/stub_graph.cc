@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -13,7 +13,7 @@
 #include "stub_graph.h"
 #include "graph/symbolizer/symbolic.h"
 
-namespace ge{
+namespace ge {
 using namespace ge::ascir_op;
 void FaBeforeAutoFuse(ge::AscGraph &graph) {
   graph.SetTilingKey(1);
@@ -39,17 +39,17 @@ void FaBeforeAutoFuse(ge::AscGraph &graph) {
 
   auto bmm1ResAxis = {b.id, n.id, g.id, s1.id, s2.id, d.id, bl.id};
   std::initializer_list<Expr> bmm1ResRepeat = {B, N, G, S1, S2, ONE, ONE};
-  std::initializer_list<Expr> bmm1ResStride = {N*G*S1*S2, G*S1*S2, S1*S2, S2, ONE, ZERO, ZERO};
+  std::initializer_list<Expr> bmm1ResStride = {N * G * S1 * S2, G * S1 * S2, S1 * S2, S2, ONE, ZERO, ZERO};
 
   std::initializer_list<Expr> vec1ResRepeat = {B, N, G, S1, S2, ONE, ONE};
-  std::initializer_list<Expr> vec1ResStride = {N*G*S1*S2, G*S1*S2, S1*S2, S2, ONE, ZERO, ZERO};
+  std::initializer_list<Expr> vec1ResStride = {N * G * S1 * S2, G * S1 * S2, S1 * S2, S2, ONE, ZERO, ZERO};
 
   auto bmm2ResAxis = {b.id, n.id, g.id, s1.id, s2.id, d.id, bl.id};
   std::initializer_list<Expr> bmm2ResRepeat = {B, N, G, S1, ONE, D, ONE};
-  std::initializer_list<Expr> bmm2ResStride = {N*G*S1*D, G*S1*D, S1*D, D, ZERO, ONE, ZERO};
+  std::initializer_list<Expr> bmm2ResStride = {N * G * S1 * D, G * S1 * D, S1 * D, D, ZERO, ONE, ZERO};
 
   std::initializer_list<Expr> vec2ResRepeat = {B, N, G, S1, ONE, D, ONE};
-  std::initializer_list<Expr> vec2ResStride = {N*G*S1*D, G*S1*D, S1*D, D, ZERO, ONE, ZERO};
+  std::initializer_list<Expr> vec2ResStride = {N * G * S1 * D, G * S1 * D, S1 * D, D, ZERO, ONE, ZERO};
 
   std::initializer_list<Expr> reduceResRepeat = {ONE, ONE, ONE, S1, ONE, ONE, BL};
   std::initializer_list<Expr> reduceResStride = {ZERO, ZERO, ZERO, BL, ZERO, ZERO, ONE};
@@ -61,7 +61,7 @@ void FaBeforeAutoFuse(ge::AscGraph &graph) {
   query.y.dtype = ge::DT_FLOAT16;
   *query.y.axis = bmm1ResAxis;
   *query.y.repeats = {B, N, G, S1, ONE, D, ONE};
-  *query.y.strides = {N*G*S1*D, G*S1*D, S1*D, D, ZERO, ONE, ZERO};
+  *query.y.strides = {N * G * S1 * D, G * S1 * D, S1 * D, D, ZERO, ONE, ZERO};
   query.ir_attr.SetIndex(0);
 
   Data key("key", graph);
@@ -70,7 +70,7 @@ void FaBeforeAutoFuse(ge::AscGraph &graph) {
   key.y.dtype = ge::DT_FLOAT16;
   *key.y.axis = bmm1ResAxis;
   *key.y.repeats = {B, N, G, ONE, S2, D, ONE};
-  *key.y.strides = {N*S1*D, S2*D, S2*D, ZERO, D, ONE, ZERO};
+  *key.y.strides = {N * S1 * D, S2 * D, S2 * D, ZERO, D, ONE, ZERO};
   key.ir_attr.SetIndex(1);
 
   MatMul bmm1("bmm1");
@@ -146,7 +146,7 @@ void FaBeforeAutoFuse(ge::AscGraph &graph) {
   attenMask.y.dtype = ge::DT_UINT8;
   *attenMask.y.axis = bmm1ResAxis;
   *attenMask.y.repeats = {B, ONE, ONE, S1, S2, ONE, ONE};
-  *attenMask.y.strides = {S1*S2, S1*S2, S1*S2, S2, ONE, ZERO, ZERO};
+  *attenMask.y.strides = {S1 * S2, S1 * S2, S1 * S2, S2, ONE, ZERO, ZERO};
 
   Load loadAttenMask("loadAttenMask");
   loadAttenMask.x = attenMask.y;
@@ -155,7 +155,7 @@ void FaBeforeAutoFuse(ge::AscGraph &graph) {
   loadAttenMask.y.dtype = ge::DT_UINT8;
   *loadAttenMask.y.axis = bmm1ResAxis;
   *loadAttenMask.y.repeats = {B, ONE, ONE, S1, S2, ONE, ONE};
-  *loadAttenMask.y.strides = {S1*S2, S1*S2, S1*S2, S2, ONE, ZERO, ZERO};
+  *loadAttenMask.y.strides = {S1 * S2, S1 * S2, S1 * S2, S2, ONE, ZERO, ZERO};
 
   Select select("select");
   select.x1 = mul1.y;
@@ -197,12 +197,12 @@ void FaBeforeAutoFuse(ge::AscGraph &graph) {
   flashSoftmax.y2.dtype = ge::DT_FLOAT;
   *flashSoftmax.y2.axis = bmm1ResAxis;
   *flashSoftmax.y2.repeats = {B, N, G, S1, S2, ONE, BL};
-  *flashSoftmax.y2.strides = {N*G*S1*BL, G*S1*BL, S1*BL, BL, ZERO, ZERO, ONE};
+  *flashSoftmax.y2.strides = {N * G * S1 * BL, G * S1 * BL, S1 * BL, BL, ZERO, ZERO, ONE};
 
   flashSoftmax.y3.dtype = ge::DT_FLOAT;
   *flashSoftmax.y3.axis = bmm1ResAxis;
   *flashSoftmax.y3.repeats = {B, N, G, S1, S2, ONE, BL};
-  *flashSoftmax.y3.strides = {N*G*S1*BL, G*S1*BL, S1*BL, BL, ZERO, ZERO, ONE};
+  *flashSoftmax.y3.strides = {N * G * S1 * BL, G * S1 * BL, S1 * BL, BL, ZERO, ZERO, ONE};
 
   Store storeSoftmaxMax("storeSoftmaxMax");
   storeSoftmaxMax.x = flashSoftmax.y3;
@@ -211,12 +211,12 @@ void FaBeforeAutoFuse(ge::AscGraph &graph) {
   storeSoftmaxMax.y.dtype = ge::DT_FLOAT;
   *storeSoftmaxMax.y.axis = bmm1ResAxis;
   *storeSoftmaxMax.y.repeats = {B, N, G, S1, S2, ONE, BL};
-  *storeSoftmaxMax.y.strides = {N*G*S1*BL, G*S1*BL, S1*BL, BL, ZERO, ZERO, ONE};
+  *storeSoftmaxMax.y.strides = {N * G * S1 * BL, G * S1 * BL, S1 * BL, BL, ZERO, ZERO, ONE};
 
   Output softmaxMax("softmaxMax");
   softmaxMax.x = storeSoftmaxMax.y;
   softmaxMax.attr.sched.exec_order = exec_order++;
-  
+
   Data dropMask("dropMask", graph);
   dropMask.attr.sched.exec_order = exec_order++;
   dropMask.y.dtype = ge::DT_UINT8;
@@ -267,7 +267,7 @@ void FaBeforeAutoFuse(ge::AscGraph &graph) {
   value.y.dtype = ge::DT_FLOAT16;
   *value.y.axis = bmm2ResAxis;
   *value.y.repeats = {B, N, G, ONE, S2, D, ONE};
-  *value.y.strides = {N*S2*D, S2*D, S2*D, ZERO, D, ONE, ZERO};
+  *value.y.strides = {N * S2 * D, S2 * D, S2 * D, ZERO, D, ONE, ZERO};
 
   MatMul bmm2("bmm2");
   bmm2.x1 = storeVec1Res.y;
@@ -277,7 +277,7 @@ void FaBeforeAutoFuse(ge::AscGraph &graph) {
   bmm2.y.dtype = ge::DT_FLOAT;
   *bmm2.y.axis = bmm2ResAxis;
   *bmm2.y.repeats = {B, N, G, S1, ONE, D, ONE};
-  *bmm2.y.strides = {N*G*S1*D, G*S1*D, S1*D, D, ZERO, ONE, ZERO};
+  *bmm2.y.strides = {N * G * S1 * D, G * S1 * D, S1 * D, D, ZERO, ONE, ZERO};
 
   Load load2("load2");
   load2.x = bmm2.y;
@@ -1117,4 +1117,4 @@ void CreatConcatAscGraph(ge::AscGraph &graph) {
   y.x = x_out.y;
   y.y.dtype = ge::DT_FLOAT16;
 }
-} //namespace ge
+}  // namespace ge

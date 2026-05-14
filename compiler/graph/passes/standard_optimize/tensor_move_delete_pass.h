@@ -41,10 +41,11 @@ namespace ge {
  * 【典型优化场景】
  * 1. 计算节点直连: Relu -> TensorMove -> NetOutput  ==>  Relu -> NetOutput
  * 2. 零拷贝输出: Data -> TensorMove -> NetOutput (需配置内存复用)  ==>  Data -> NetOutput
- * 3. 跨子图优化: Root_Data -> SubGraph(Data->TensorMove->NetOutput)(需配置内存复用) -> Root_NetOutput ==> 删除TensorMove
+ * 3. 跨子图优化: Root_Data -> SubGraph(Data->TensorMove->NetOutput)(需配置内存复用) -> Root_NetOutput ==>
+ * 删除TensorMove
  */
-class TensorMoveDeletePass : public BaseNodePass  {
-  public:
+class TensorMoveDeletePass : public BaseNodePass {
+ public:
   TensorMoveDeletePass() = default;
   ~TensorMoveDeletePass() override = default;
 
@@ -53,4 +54,3 @@ class TensorMoveDeletePass : public BaseNodePass  {
 }  // namespace ge
 
 #endif  // GE_GRAPH_PASSES_TENSOR_MOVE_DELETE_PASS_H_
-

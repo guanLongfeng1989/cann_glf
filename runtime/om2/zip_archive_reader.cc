@@ -204,7 +204,8 @@ uint64_t ReadLE64(const uint8_t *p) {
   return static_cast<uint64_t>(ReadLE32(p)) | (static_cast<uint64_t>(ReadLE32(p + kBytesPerUint32)) << kBitsPerUint32);
 }
 
-bool ParseCentralDirEntry(const MemoryFileReadonly &buffer, const uint64_t pos_in_central_dir, ZipEntryInfo &entry_info) {
+bool ParseCentralDirEntry(const MemoryFileReadonly &buffer, const uint64_t pos_in_central_dir,
+                          ZipEntryInfo &entry_info) {
   GE_ASSERT_TRUE(pos_in_central_dir + kCdHeaderFixedSize <= buffer.length, "Invalid central directory position");
   const uint8_t *entry_buff = buffer.buffer + pos_in_central_dir;
 
@@ -385,8 +386,7 @@ ReadonlyByteBuffer RAIIZipArchive::ExtractToMem(const std::string &entry_name, s
   return ReadonlyByteBuffer(mutable_buffer.release(), ConditionalDeleter{true});
 }
 
-ReadonlyByteBuffer RAIIZipArchive::FastReadRawDataToMem(const std::string &entry_name,
-                                                        const size_t pos_in_central_dir,
+ReadonlyByteBuffer RAIIZipArchive::FastReadRawDataToMem(const std::string &entry_name, const size_t pos_in_central_dir,
                                                         const size_t buff_size) const {
   GELOGI("Begin to read raw data of entry [%s]", entry_name.c_str());
 

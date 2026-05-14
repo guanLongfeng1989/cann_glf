@@ -44,10 +44,9 @@ Status MemcpyAsyncTaskCodeBuilder::Contribute(TaskSemanticContributeContext &con
     SetupIoAddrRefresh(context);
     kind_ = RT_MEMCPY_ADDR_DEVICE_TO_DEVICE;
   }
-  GE_ASSERT_TRUE(header_.stream_id < context.runtime->stream_num,
-                 "[OM2][Check][Param] stream list size:%u, cur:%u!", context.runtime->stream_num, header_.stream_id);
-  GELOGI("Memcpy Async Task Codegen: op[%s], dst max[%" PRIu64 "], count[%" PRIu64
-         "], kind[%u], stream id[%u].",
+  GE_ASSERT_TRUE(header_.stream_id < context.runtime->stream_num, "[OM2][Check][Param] stream list size:%u, cur:%u!",
+                 context.runtime->stream_num, header_.stream_id);
+  GELOGI("Memcpy Async Task Codegen: op[%s], dst max[%" PRIu64 "], count[%" PRIu64 "], kind[%u], stream id[%u].",
          context.op_desc->GetName().c_str(), dst_max_, count_, kind_, header_.stream_id);
   GELOGI("op_index %u, op_id %" PRId64, memcpy_async.op_index(), context.op_desc->GetId());
   return SUCCESS;
@@ -79,14 +78,13 @@ void MemcpyAsyncTaskCodeBuilder::SetupIoAddrRefresh(TaskSemanticContributeContex
   const uint64_t addr_offset = *context.next_host_args_offset;
   if (input_addr_node_.memory_app == MemoryAppType::kModelIo) {
     io_addr_refresh_records_.push_back(
-          IoAddrRefreshRecord{static_cast<uint64_t>(input_addr_node_.compile_state_io_addr_offset), addr_offset});
+        IoAddrRefreshRecord{static_cast<uint64_t>(input_addr_node_.compile_state_io_addr_offset), addr_offset});
     GELOGI("[OM2]append input addr offset map: compile offset[%lu], args info offset[%lu]",
            static_cast<uint64_t>(input_addr_node_.compile_state_io_addr_offset), addr_offset);
   }
   if (output_addr_node_.memory_app == MemoryAppType::kModelIo) {
-    io_addr_refresh_records_.push_back(
-          IoAddrRefreshRecord{static_cast<uint64_t>(output_addr_node_.compile_state_io_addr_offset),
-                              addr_offset + sizeof(uint64_t)});
+    io_addr_refresh_records_.push_back(IoAddrRefreshRecord{
+        static_cast<uint64_t>(output_addr_node_.compile_state_io_addr_offset), addr_offset + sizeof(uint64_t)});
     GELOGI("[OM2]append output addr offset map: compile offset[%lu], args info offset[%lu]",
            static_cast<uint64_t>(output_addr_node_.compile_state_io_addr_offset), addr_offset + sizeof(uint64_t));
   }
@@ -101,69 +99,67 @@ void MemcpyAsyncTaskCodeBuilder::SetupIoAddrRefresh(TaskSemanticContributeContex
 }
 
 Status MemcpyAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
+  items.push_back(
+      ast_.Comment("============================= " + header_.op_name + " ==============================="));
   if (!input_addr_node_.is_reused_from_upstream) {
-    GE_ASSERT_TRUE(input_addr_node_.tensor_info.has_value(),
-                   "[OM2] MemcpyAsync input tensor info is required for %s.",
+    GE_ASSERT_TRUE(input_addr_node_.tensor_info.has_value(), "[OM2] MemcpyAsync input tensor info is required for %s.",
                    input_addr_node_.symbol_hint.c_str());
     const auto &input_tensor_info = *input_addr_node_.tensor_info;
     const std::string input_shape_var_name = input_addr_node_.symbol_hint + "_shape";
     items.push_back(ast_.VarDecl("std::vector<int64_t>", input_shape_var_name,
                                  ast_.InitList(ConvertToArgs(input_tensor_info.shape_dims))));
-    items.push_back(ast_.VarDecl("Om2Tensor", input_addr_node_.symbol_hint, ast_.Call("BuildOm2Tensor", {
-        GetAddr(total_dev_mem_ptr_, input_addr_node_.mem_offset),
-        ast_.ULong(input_tensor_info.size),
-        input_tensor_info.data_type,
-        input_tensor_info.format,
-        ast_.Var("std::vector<int64_t>", input_shape_var_name)})));
+    items.push_back(
+        ast_.VarDecl("Om2Tensor", input_addr_node_.symbol_hint,
+                     ast_.Call("BuildOm2Tensor",
+                               {GetAddr(total_dev_mem_ptr_, input_addr_node_.mem_offset),
+                                ast_.ULong(input_tensor_info.size), input_tensor_info.data_type,
+                                input_tensor_info.format, ast_.Var("std::vector<int64_t>", input_shape_var_name)})));
   }
   if (!output_addr_node_.is_reused_from_upstream) {
     GE_ASSERT_TRUE(output_addr_node_.tensor_info.has_value(),
-                   "[OM2] MemcpyAsync output tensor info is required for %s.",
-                   output_addr_node_.symbol_hint.c_str());
+                   "[OM2] MemcpyAsync output tensor info is required for %s.", output_addr_node_.symbol_hint.c_str());
     const auto &output_tensor_info = *output_addr_node_.tensor_info;
     const std::string output_shape_var_name = output_addr_node_.symbol_hint + "_shape";
     items.push_back(ast_.VarDecl("std::vector<int64_t>", output_shape_var_name,
                                  ast_.InitList(ConvertToArgs(output_tensor_info.shape_dims))));
-    items.push_back(ast_.VarDecl("Om2Tensor", output_addr_node_.symbol_hint, ast_.Call("BuildOm2Tensor", {
-        GetAddr(total_dev_mem_ptr_, output_addr_node_.mem_offset),
-        ast_.ULong(output_tensor_info.size),
-        output_tensor_info.data_type,
-        output_tensor_info.format,
-        ast_.Var("std::vector<int64_t>", output_shape_var_name)})));
+    items.push_back(
+        ast_.VarDecl("Om2Tensor", output_addr_node_.symbol_hint,
+                     ast_.Call("BuildOm2Tensor",
+                               {GetAddr(total_dev_mem_ptr_, output_addr_node_.mem_offset),
+                                ast_.ULong(output_tensor_info.size), output_tensor_info.data_type,
+                                output_tensor_info.format, ast_.Var("std::vector<int64_t>", output_shape_var_name)})));
   }
   if (io_refresh_) {
     std::vector<Arg> args_vars;
     args_vars.emplace_back(ast_.Var("auto", input_addr_node_.symbol_hint));
     args_vars.emplace_back(ast_.Var("auto", output_addr_node_.symbol_hint));
-    const std::string ioaddr_var_name = "op" + std::to_string(header_.op_index) + "_iow_addr" +
-                                        std::to_string(internal_index_);
+    const std::string ioaddr_var_name =
+        "op" + std::to_string(header_.op_index) + "_iow_addr" + std::to_string(internal_index_);
     auto ioaddr_var = ast_.Var("std::vector<uint64_t>", ioaddr_var_name);
     items.emplace_back(ast_.VarDecl(ioaddr_var, FlattenHostArgs(args_vars)));
-    items.push_back(ChkStatus(MemcpyS(
-      args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("host_addr"),
-      args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("size"),
-      ioaddr_var.Data(), ioaddr_var.Size() * ast_.Sizeof("uint64_t")))),
-    items.push_back(ChkStatus(ast_.Call("KernelMemcpyAsyncDistribute", {
-      ast_.Str(header_.op_name),
-      args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("dev_addr") + ast_.Sizeof("uint64_t"),
-      ast_.UInt(dst_max_),
-      args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("dev_addr"),
-      ast_.UInt(count_),
-      ast_.StaticCast("rtMemcpyKind_t", static_cast<int64_t>(kind_)),
-      stream_list_[static_cast<int>(header_.stream_id)],
-      0})));
+    items.push_back(
+        ChkStatus(MemcpyS(args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("host_addr"),
+                          args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("size"),
+                          ioaddr_var.Data(), ioaddr_var.Size() * ast_.Sizeof("uint64_t")))),
+        items.push_back(ChkStatus(
+            ast_.Call("KernelMemcpyAsyncDistribute",
+                      {ast_.Str(header_.op_name),
+                       args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("dev_addr") +
+                           ast_.Sizeof("uint64_t"),
+                       ast_.UInt(dst_max_),
+                       args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("dev_addr"),
+                       ast_.UInt(count_), ast_.StaticCast("rtMemcpyKind_t", static_cast<int64_t>(kind_)),
+                       stream_list_[static_cast<int>(header_.stream_id)], 0})));
     return SUCCESS;
   }
-  items.push_back(ChkStatus(ast_.Call("KernelMemcpyAsyncDistribute", {
-      ast_.Str(header_.op_name),
-      ast_.Call("ValueToPtr", {ast_.Var("auto", output_addr_node_.symbol_hint).Attr("device_address")}),
-      ast_.UInt(dst_max_),
-      ast_.Call("ValueToPtr", {ast_.Var("auto", input_addr_node_.symbol_hint).Attr("device_address")}),
-      ast_.UInt(count_),
-      ast_.StaticCast("rtMemcpyKind_t", static_cast<int64_t>(kind_)),
-      stream_list_[static_cast<int>(header_.stream_id)],
-      0})));
+  items.push_back(ChkStatus(
+      ast_.Call("KernelMemcpyAsyncDistribute",
+                {ast_.Str(header_.op_name),
+                 ast_.Call("ValueToPtr", {ast_.Var("auto", output_addr_node_.symbol_hint).Attr("device_address")}),
+                 ast_.UInt(dst_max_),
+                 ast_.Call("ValueToPtr", {ast_.Var("auto", input_addr_node_.symbol_hint).Attr("device_address")}),
+                 ast_.UInt(count_), ast_.StaticCast("rtMemcpyKind_t", static_cast<int64_t>(kind_)),
+                 stream_list_[static_cast<int>(header_.stream_id)], 0})));
   return SUCCESS;
 }
 
@@ -178,20 +174,21 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
   auto qos_cfg = ast_.Var("const uint32_t", "qosCfg");
   auto inputs = ast_.Var("std::array<uintptr_t, 7U>", "inputs");
   items.push_back(ast_.DefineFunction("KernelMemcpyAsyncDistribute",
-      {op_name, dst, dest_max, src, count, kind, stream, qos_cfg}, "aclError", {
-          ChkRt(RtSetTaskTag(op_name)),
-          ast_.VarDecl(inputs, ast_.InitList({
-              ast_.ReinterpretCast("uintptr_t", dst),
-              ast_.StaticCast("uintptr_t", dest_max),
-              ast_.ReinterpretCast("uintptr_t", src),
-              ast_.StaticCast("uintptr_t", count),
-              ast_.StaticCast("uintptr_t", kind),
-              ast_.ReinterpretCast("uintptr_t", stream),
-              ast_.StaticCast("uintptr_t", qos_cfg),
-          })),
-          ChkRt(RtGeneralCtrl(inputs[0].Addr(), ast_.StaticCast("uint32_t", 7), 0)),
-          ast_.Return("ACL_SUCCESS"),
-      }));
+                                      {op_name, dst, dest_max, src, count, kind, stream, qos_cfg}, "aclError",
+                                      {
+                                          ChkRt(RtSetTaskTag(op_name)),
+                                          ast_.VarDecl(inputs, ast_.InitList({
+                                                                   ast_.ReinterpretCast("uintptr_t", dst),
+                                                                   ast_.StaticCast("uintptr_t", dest_max),
+                                                                   ast_.ReinterpretCast("uintptr_t", src),
+                                                                   ast_.StaticCast("uintptr_t", count),
+                                                                   ast_.StaticCast("uintptr_t", kind),
+                                                                   ast_.ReinterpretCast("uintptr_t", stream),
+                                                                   ast_.StaticCast("uintptr_t", qos_cfg),
+                                                               })),
+                                          ChkRt(RtGeneralCtrl(inputs[0].Addr(), ast_.StaticCast("uint32_t", 7), 0)),
+                                          ast_.Return("ACL_SUCCESS"),
+                                      }));
   return SUCCESS;
 }
 

@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -40,8 +40,7 @@ const char *const kGetNextName = "IteratorV2";
 
 inline bool IsGetNextType(const NodePtr &node) {
   std::string original_type;
-  GE_IF_BOOL_EXEC(GetOriginalType(node, original_type) != SUCCESS,
-                  GELOGW("Get original type failed."); return false);
+  GE_IF_BOOL_EXEC(GetOriginalType(node, original_type) != SUCCESS, GELOGW("Get original type failed."); return false);
   return (original_type == kGetNextName);
 }
 
@@ -69,8 +68,7 @@ bool ParseDynamicSize(std::string dynamic_size, std::vector<std::vector<int64_t>
 }
 
 Status DistinguishGetNextAndData(const ComputeGraphPtr &graph, std::vector<NodePtr> &data_nodes,
-                                 std::vector<NodePtr> &getnext_nosink_nodes,
-                                 std::vector<NodePtr> &getnext_sink_nodes) {
+                                 std::vector<NodePtr> &getnext_nosink_nodes, std::vector<NodePtr> &getnext_sink_nodes) {
   GELOGD("Start distinguish getnext and data node.");
   for (NodePtr &input_node : graph->GetDirectNode()) {
     GE_CHECK_NOTNULL(input_node);
@@ -101,10 +99,12 @@ Status DistinguishGetNextAndData(const ComputeGraphPtr &graph, std::vector<NodeP
 
 Status CheckNodeSize(const ComputeGraphPtr &graph, const std::vector<NodePtr> &data_nodes) {
   if (data_nodes.size() != GetLocalOmgContext().user_input_dims.size()) {
-    REPORT_INNER_ERR_MSG("E19999", "Count:%zu of data_nodes in graph:%s should be equal to "
-                       "input_shape count:%zu from option, check invalid",
-                       data_nodes.size(), graph->GetName().c_str(), GetLocalOmgContext().user_input_dims.size());
-    GELOGE(PARAM_INVALID, "[Check][Param] Count:%zu of data_nodes in graph:%s should be equal to "
+    REPORT_INNER_ERR_MSG("E19999",
+                         "Count:%zu of data_nodes in graph:%s should be equal to "
+                         "input_shape count:%zu from option, check invalid",
+                         data_nodes.size(), graph->GetName().c_str(), GetLocalOmgContext().user_input_dims.size());
+    GELOGE(PARAM_INVALID,
+           "[Check][Param] Count:%zu of data_nodes in graph:%s should be equal to "
            "input_shape count:%zu from option",
            data_nodes.size(), graph->GetName().c_str(), GetLocalOmgContext().user_input_dims.size());
     return PARAM_INVALID;
@@ -128,29 +128,32 @@ Status CheckSequenceOfData(const ComputeGraphPtr &graph, const std::vector<NodeP
       continue;
     }
     if (dynamic_dims.size() != output_shape.size()) {
-      REPORT_INNER_ERR_MSG("E19999", "The output shape of %s is %s, the input shape from options of %s is %s, graph:%s,"
-                         "check invalid", data_node->GetName().c_str(),
-                         ToString(output_shape).c_str(),
-                         GetLocalOmgContext().user_input_dims.at(i).first.c_str(),
-                         ToString(dynamic_dims).c_str(), graph->GetName().c_str());
-      GELOGE(PARAM_INVALID, "[Check][Param] The output shape of %s is %s, "
+      REPORT_INNER_ERR_MSG("E19999",
+                           "The output shape of %s is %s, the input shape from options of %s is %s, graph:%s,"
+                           "check invalid",
+                           data_node->GetName().c_str(), ToString(output_shape).c_str(),
+                           GetLocalOmgContext().user_input_dims.at(i).first.c_str(), ToString(dynamic_dims).c_str(),
+                           graph->GetName().c_str());
+      GELOGE(PARAM_INVALID,
+             "[Check][Param] The output shape of %s is %s, "
              "the input shape from options of %s is %s, graph:%s",
              data_node->GetName().c_str(), ToString(output_shape).c_str(),
-             GetLocalOmgContext().user_input_dims.at(i).first.c_str(),
-             ToString(dynamic_dims).c_str(), graph->GetName().c_str());
+             GetLocalOmgContext().user_input_dims.at(i).first.c_str(), ToString(dynamic_dims).c_str(),
+             graph->GetName().c_str());
       return PARAM_INVALID;
     }
     for (size_t j = 0; j < dynamic_dims.size(); ++j) {
       if (dynamic_dims.at(j) != kDynmaicDims && dynamic_dims.at(j) != output_shape.at(j)) {
-        REPORT_INNER_ERR_MSG("E19999", "Value of input shape %s from option and output shape %s of data op:%s "
-                           "should be equal to %d, index:%zu, graph:%s, check invalid",
-                           ToString(dynamic_dims).c_str(),
-                           ToString(output_shape).c_str(), data_node->GetName().c_str(), kDynmaicDims,
-                           j, graph->GetName().c_str());
-        GELOGE(INTERNAL_ERROR, "[Check][Param] Value of input shape %s from option and output shape %s of data op:%s "
+        REPORT_INNER_ERR_MSG("E19999",
+                             "Value of input shape %s from option and output shape %s of data op:%s "
+                             "should be equal to %d, index:%zu, graph:%s, check invalid",
+                             ToString(dynamic_dims).c_str(), ToString(output_shape).c_str(),
+                             data_node->GetName().c_str(), kDynmaicDims, j, graph->GetName().c_str());
+        GELOGE(INTERNAL_ERROR,
+               "[Check][Param] Value of input shape %s from option and output shape %s of data op:%s "
                "should be equal to %d, index:%zu, graph:%s",
-               ToString(dynamic_dims).c_str(), ToString(output_shape).c_str(),
-               data_node->GetName().c_str(), kDynmaicDims, j, graph->GetName().c_str());
+               ToString(dynamic_dims).c_str(), ToString(output_shape).c_str(), data_node->GetName().c_str(),
+               kDynmaicDims, j, graph->GetName().c_str());
         return INTERNAL_ERROR;
       }
     }
@@ -161,11 +164,14 @@ Status CheckSequenceOfData(const ComputeGraphPtr &graph, const std::vector<NodeP
 Status CheckSequenceOfGetnext(const ComputeGraphPtr &graph, const std::vector<NodePtr> &getnext_sink_node) {
   GELOGD("Start check input sequence from getnext sink nodes and input shape.");
   if (getnext_sink_node.size() != kNumOfGetnextNode) {
-    REPORT_INNER_ERR_MSG("E19999", "Not support dynamic dims when a graph with multi getnext nodes, graph:%s, "
-                       "num of getnext node:%zu, check invalid",
-                       graph->GetName().c_str(), getnext_sink_node.size());
-    GELOGE(PARAM_INVALID, "[Check][Param] Not support dynamic dims when a graph with multi getnext nodes, graph:%s, "
-           "num of getnext node:%zu", graph->GetName().c_str(), getnext_sink_node.size());
+    REPORT_INNER_ERR_MSG("E19999",
+                         "Not support dynamic dims when a graph with multi getnext nodes, graph:%s, "
+                         "num of getnext node:%zu, check invalid",
+                         graph->GetName().c_str(), getnext_sink_node.size());
+    GELOGE(PARAM_INVALID,
+           "[Check][Param] Not support dynamic dims when a graph with multi getnext nodes, graph:%s, "
+           "num of getnext node:%zu",
+           graph->GetName().c_str(), getnext_sink_node.size());
     return PARAM_INVALID;
   }
   auto data_node = getnext_sink_node.at(0);
@@ -174,12 +180,16 @@ Status CheckSequenceOfGetnext(const ComputeGraphPtr &graph, const std::vector<No
   GE_CHECK_NOTNULL(op_desc);
   size_t data_count = data_node->GetAllOutDataAnchors().size() / kDivisionConst;
   if (data_count != GetLocalOmgContext().user_input_dims.size()) {
-    REPORT_INNER_ERR_MSG("E19999", "Output desc count of %s is %zu, should be equal to count of input shape:%zu, "
-                       "graph:%s, check invalid", op_desc->GetName().c_str(), data_count,
-                       GetLocalOmgContext().user_input_dims.size(), graph->GetName().c_str());
-    GELOGE(PARAM_INVALID, "[Check][Param] Output desc count of %s is %zu, "
-           "should be equal to count of input shape:%zu, graph:%s", op_desc->GetName().c_str(),
-           data_count, GetLocalOmgContext().user_input_dims.size(), graph->GetName().c_str());
+    REPORT_INNER_ERR_MSG("E19999",
+                         "Output desc count of %s is %zu, should be equal to count of input shape:%zu, "
+                         "graph:%s, check invalid",
+                         op_desc->GetName().c_str(), data_count, GetLocalOmgContext().user_input_dims.size(),
+                         graph->GetName().c_str());
+    GELOGE(PARAM_INVALID,
+           "[Check][Param] Output desc count of %s is %zu, "
+           "should be equal to count of input shape:%zu, graph:%s",
+           op_desc->GetName().c_str(), data_count, GetLocalOmgContext().user_input_dims.size(),
+           graph->GetName().c_str());
     return PARAM_INVALID;
   }
   for (size_t i = 0; i < data_count; ++i) {
@@ -192,29 +202,31 @@ Status CheckSequenceOfGetnext(const ComputeGraphPtr &graph, const std::vector<No
       continue;
     }
     if (dynamic_dims.size() != output_shape.size()) {
-      REPORT_INNER_ERR_MSG("E19999", "The %zu output_shape of %s is %s not equal to the input_shape:%s "
-                         "from options of %s, graph:%s, check invalid", i,
-                         data_node->GetName().c_str(), ToString(output_shape).c_str(),
-                         ToString(dynamic_dims).c_str(),
-                         GetLocalOmgContext().user_input_dims.at(i).first.c_str(),
-                         graph->GetName().c_str());
-      GELOGE(PARAM_INVALID, "[Check][Param] The %zu output_shape of %s is %s not equal to the input_shape:%s "
-             "from options of %s, graph:%s", i, data_node->GetName().c_str(),
-             ToString(output_shape).c_str(), ToString(dynamic_dims).c_str(),
+      REPORT_INNER_ERR_MSG("E19999",
+                           "The %zu output_shape of %s is %s not equal to the input_shape:%s "
+                           "from options of %s, graph:%s, check invalid",
+                           i, data_node->GetName().c_str(), ToString(output_shape).c_str(),
+                           ToString(dynamic_dims).c_str(), GetLocalOmgContext().user_input_dims.at(i).first.c_str(),
+                           graph->GetName().c_str());
+      GELOGE(PARAM_INVALID,
+             "[Check][Param] The %zu output_shape of %s is %s not equal to the input_shape:%s "
+             "from options of %s, graph:%s",
+             i, data_node->GetName().c_str(), ToString(output_shape).c_str(), ToString(dynamic_dims).c_str(),
              GetLocalOmgContext().user_input_dims.at(i).first.c_str(), graph->GetName().c_str());
       return PARAM_INVALID;
     }
     for (size_t j = 0; j < dynamic_dims.size(); ++j) {
       if (dynamic_dims.at(j) != kDynmaicDims && dynamic_dims.at(j) != output_shape.at(j)) {
-        REPORT_INNER_ERR_MSG("E19999", "Value of input shape %s from option and output shape %s of data op:%s "
-                           "should be equal to %d, index:%zu, graph:%s, check invalid",
-                           ToString(dynamic_dims).c_str(),
-                           ToString(output_shape).c_str(), data_node->GetName().c_str(), kDynmaicDims,
-                           j, graph->GetName().c_str());
-        GELOGE(INTERNAL_ERROR, "[Check][Param] Value of input shape %s from option and output shape %s of data op:%s "
-               "should be equal to %d, index:%zu, graph:%s", ToString(dynamic_dims).c_str(),
-               ToString(output_shape).c_str(), data_node->GetName().c_str(), kDynmaicDims,
-               j, graph->GetName().c_str());
+        REPORT_INNER_ERR_MSG("E19999",
+                             "Value of input shape %s from option and output shape %s of data op:%s "
+                             "should be equal to %d, index:%zu, graph:%s, check invalid",
+                             ToString(dynamic_dims).c_str(), ToString(output_shape).c_str(),
+                             data_node->GetName().c_str(), kDynmaicDims, j, graph->GetName().c_str());
+        GELOGE(INTERNAL_ERROR,
+               "[Check][Param] Value of input shape %s from option and output shape %s of data op:%s "
+               "should be equal to %d, index:%zu, graph:%s",
+               ToString(dynamic_dims).c_str(), ToString(output_shape).c_str(), data_node->GetName().c_str(),
+               kDynmaicDims, j, graph->GetName().c_str());
         return INTERNAL_ERROR;
       }
     }
@@ -225,11 +237,14 @@ Status CheckSequenceOfGetnext(const ComputeGraphPtr &graph, const std::vector<No
 Status UpdateNameOfGetnext(const ComputeGraphPtr &graph, const std::vector<NodePtr> &getnext_sink_nodes) {
   GELOGD("Update first value of input shape by getnext sink nodes.");
   if (getnext_sink_nodes.size() != kNumOfGetnextNode) {
-    REPORT_INNER_ERR_MSG("E19999", "Not support dynamic dims when a graph with multi getnext nodes, graph:%s, "
-                                 "num of getnext node:%zu, check invalid",
-                       graph->GetName().c_str(), getnext_sink_nodes.size());
-    GELOGE(PARAM_INVALID, "[Check][Param] Not support dynamic dims when a graph with multi getnext nodes, graph:%s, "
-                          "num of getnext node:%zu", graph->GetName().c_str(), getnext_sink_nodes.size());
+    REPORT_INNER_ERR_MSG("E19999",
+                         "Not support dynamic dims when a graph with multi getnext nodes, graph:%s, "
+                         "num of getnext node:%zu, check invalid",
+                         graph->GetName().c_str(), getnext_sink_nodes.size());
+    GELOGE(PARAM_INVALID,
+           "[Check][Param] Not support dynamic dims when a graph with multi getnext nodes, graph:%s, "
+           "num of getnext node:%zu",
+           graph->GetName().c_str(), getnext_sink_nodes.size());
     return PARAM_INVALID;
   }
   auto input_node = getnext_sink_nodes.at(0);
@@ -239,12 +254,16 @@ Status UpdateNameOfGetnext(const ComputeGraphPtr &graph, const std::vector<NodeP
   // user want getnext dynamic, just getnext or data+getnext_sink
   size_t data_count = input_node->GetAllOutDataAnchors().size() / kDivisionConst;
   if (data_count != GetLocalOmgContext().user_input_dims.size()) {
-    REPORT_INNER_ERR_MSG("E19999", "Output desc count of %s is %zu, should be equal to count of input shape:%zu, "
-                                 "graph:%s, check invalid", op_desc->GetName().c_str(), data_count,
-                       GetLocalOmgContext().user_input_dims.size(), graph->GetName().c_str());
-    GELOGE(PARAM_INVALID, "[Check][Param]Output desc count of %s is %zu, "
-                          "should be equal to count of input shape:%zu, graph:%s", op_desc->GetName().c_str(), data_count,
-           GetLocalOmgContext().user_input_dims.size(), graph->GetName().c_str());
+    REPORT_INNER_ERR_MSG("E19999",
+                         "Output desc count of %s is %zu, should be equal to count of input shape:%zu, "
+                         "graph:%s, check invalid",
+                         op_desc->GetName().c_str(), data_count, GetLocalOmgContext().user_input_dims.size(),
+                         graph->GetName().c_str());
+    GELOGE(PARAM_INVALID,
+           "[Check][Param]Output desc count of %s is %zu, "
+           "should be equal to count of input shape:%zu, graph:%s",
+           op_desc->GetName().c_str(), data_count, GetLocalOmgContext().user_input_dims.size(),
+           graph->GetName().c_str());
     return PARAM_INVALID;
   }
 
@@ -265,19 +284,17 @@ std::vector<std::string> SplitInputShape(const std::string &input_shape) {
   }
   return shape_pair_vec;
 }
-} // namespace
+}  // namespace
 
 Status CheckSequenceOfOptions(const ComputeGraphPtr &graph, std::vector<NodePtr> &data_nodes,
-                              std::vector<NodePtr> &getnext_nosink_nodes,
-                              std::vector<NodePtr> &getnext_sink_nodes,
+                              std::vector<NodePtr> &getnext_nosink_nodes, std::vector<NodePtr> &getnext_sink_nodes,
                               bool &need_multi_batch) {
   if (GetLocalOmgContext().dynamic_node_type.empty()) {
     GELOGI("No need to CheckSequenceOfOptions.");
     return SUCCESS;
   }
 
-  if (DistinguishGetNextAndData(graph, data_nodes, getnext_nosink_nodes,
-                                getnext_sink_nodes) != SUCCESS) {
+  if (DistinguishGetNextAndData(graph, data_nodes, getnext_nosink_nodes, getnext_sink_nodes) != SUCCESS) {
     GELOGE(PARAM_INVALID, "[Call][DistinguishGetNextAndData] failed.");
     return PARAM_INVALID;
   }
@@ -314,8 +331,7 @@ Status UpdateDataShapeByUserInput() {
   if (GetLocalOmgContext().dynamic_node_type == DATA) {
     return UpdateDataShape(GetLocalOmgContext().data_nodes);
   }
-  if ((GetLocalOmgContext().dynamic_node_type == GETNEXT) &&
-      (!GetLocalOmgContext().getnext_nosink_nodes.empty())) {
+  if ((GetLocalOmgContext().dynamic_node_type == GETNEXT) && (!GetLocalOmgContext().getnext_nosink_nodes.empty())) {
     return UpdateDataShape(GetLocalOmgContext().getnext_nosink_nodes);
   }
   return SUCCESS;
@@ -355,19 +371,19 @@ std::vector<int32_t> GetDataNodesUnknownDimIndex(const ge::NodePtr &data_nodes) 
 
 void SortDataNodesByIndex(std::vector<NodePtr> &data_nodes) {
   auto cmp_func = [](const NodePtr &node1, const NodePtr &node2) -> bool {
-                    int64_t data_index_node1 = 0LL;
-                    GE_ASSERT_TRUE(AttrUtils::GetInt(node1->GetOpDesc(), ATTR_NAME_INDEX, data_index_node1));
-                    int64_t data_index_node2 = 0LL;
-                    GE_ASSERT_TRUE(AttrUtils::GetInt(node2->GetOpDesc(), ATTR_NAME_INDEX, data_index_node2));
-                    return (data_index_node1 < data_index_node2);
-                  };
+    int64_t data_index_node1 = 0LL;
+    GE_ASSERT_TRUE(AttrUtils::GetInt(node1->GetOpDesc(), ATTR_NAME_INDEX, data_index_node1));
+    int64_t data_index_node2 = 0LL;
+    GE_ASSERT_TRUE(AttrUtils::GetInt(node2->GetOpDesc(), ATTR_NAME_INDEX, data_index_node2));
+    return (data_index_node1 < data_index_node2);
+  };
   (void)std::sort(data_nodes.begin(), data_nodes.end(), cmp_func);
 }
 
 void SortDataNodesByName(std::vector<NodePtr> &data_nodes) {
   auto cmp_func = [](const NodePtr &node1, const NodePtr &node2) -> bool {
-                  return (node1->GetName() < node2->GetName());
-                  };
+    return (node1->GetName() < node2->GetName());
+  };
   (void)std::sort(data_nodes.begin(), data_nodes.end(), cmp_func);
 }
 
@@ -431,10 +447,10 @@ Status DeleteIdentityInsertByAdapter(const ComputeGraphPtr &graph) {
           if (dst_node->GetType() == IDENTITY && dst_node->GetOutDataNodes().empty()) {
             GELOGI("Need to remove %s.", dst_node->GetName().c_str());
             if (GraphUtils::RemoveNodeWithoutRelink(graph, dst_node) != GRAPH_SUCCESS) {
-              REPORT_INNER_ERR_MSG("E19999", "Remove node:%s(%s) from graph:%s failed",
-                                dst_node->GetName().c_str(), dst_node->GetType().c_str(), graph->GetName().c_str());
-              GELOGE(FAILED, "[Remove][Node] %s(%s) from graph:%s failed",
-                     dst_node->GetName().c_str(), dst_node->GetType().c_str(), graph->GetName().c_str());
+              REPORT_INNER_ERR_MSG("E19999", "Remove node:%s(%s) from graph:%s failed", dst_node->GetName().c_str(),
+                                   dst_node->GetType().c_str(), graph->GetName().c_str());
+              GELOGE(FAILED, "[Remove][Node] %s(%s) from graph:%s failed", dst_node->GetName().c_str(),
+                     dst_node->GetType().c_str(), graph->GetName().c_str());
               return FAILED;
             }
           }
@@ -492,8 +508,8 @@ Status InitDynamicParams(std::vector<std::vector<int64_t>> &shapes) {
       }
       int64_t dynamic_batch_shape;
       GE_ASSERT_SUCCESS(ChangeStrToNum(dim, dynamic_batch_shape),
-          "Option dynamic_batch_size[%s] should not have non-digital character",
-          GetLocalOmgContext().dynamic_batch_size.c_str());
+                        "Option dynamic_batch_size[%s] should not have non-digital character",
+                        GetLocalOmgContext().dynamic_batch_size.c_str());
       shapes.emplace_back(std::vector<int64_t>({dynamic_batch_shape}));
       GELOGI("Found dynamic batch, shape %s", ToString(*shapes.rbegin()).c_str());
     }
@@ -502,8 +518,8 @@ Status InitDynamicParams(std::vector<std::vector<int64_t>> &shapes) {
   if (!GetLocalOmgContext().dynamic_image_size.empty()) {
     GELOGD("Found dynamic image size option, value %s", GetLocalOmgContext().dynamic_image_size.c_str());
     GE_ASSERT_TRUE(ParseDynamicSize(GetLocalOmgContext().dynamic_image_size, shapes),
-        "Option dynamic_batch_size[%s] should not have non-digital character",
-        GetLocalOmgContext().dynamic_image_size.c_str());
+                   "Option dynamic_batch_size[%s] should not have non-digital character",
+                   GetLocalOmgContext().dynamic_image_size.c_str());
     for (const auto &shape : shapes) {
       GELOGI("Found dynamic image size, shape %s", ToString(shape).c_str());
     }
@@ -512,8 +528,8 @@ Status InitDynamicParams(std::vector<std::vector<int64_t>> &shapes) {
   if (!GetLocalOmgContext().dynamic_dims.empty()) {
     GELOGD("Found dynamic dims option, value %s", GetLocalOmgContext().dynamic_dims.c_str());
     GE_ASSERT_TRUE(ParseDynamicSize(GetLocalOmgContext().dynamic_dims, shapes),
-        "Option dynamic_dims[%s] should not have non-digital character",
-        GetLocalOmgContext().dynamic_dims.c_str());
+                   "Option dynamic_dims[%s] should not have non-digital character",
+                   GetLocalOmgContext().dynamic_dims.c_str());
     for (const auto &shape : shapes) {
       GELOGI("Found dynamic dims, shape %s", ToString(shape).c_str());
     }
@@ -530,16 +546,16 @@ Status InitDynamicParams(std::vector<std::vector<int64_t>> &shapes) {
 ///
 Status ParserDataToDynamicInfo(const std::vector<std::vector<int64_t>> &shapes,
                                std::vector<std::pair<std::string, std::vector<int64_t>>> &data_name_and_shape,
-                               std::map<std::string, std::vector<std::vector<int64_t>> > &data_to_dynamic_info) {
+                               std::map<std::string, std::vector<std::vector<int64_t>>> &data_to_dynamic_info) {
   size_t cur_data_index = 0;
   for (size_t index = 0; index < data_name_and_shape.size(); ++index) {
     auto &cur_item = data_name_and_shape[index];
     auto &data_name = cur_item.first;
     auto &data_shape = cur_item.second;
-    auto dynamic_dims_num = std::count_if(data_shape.begin(), data_shape.end(),
-                                          [&data_shape](int64_t dim){ return dim < 0; });
+    auto dynamic_dims_num =
+        std::count_if(data_shape.begin(), data_shape.end(), [&data_shape](int64_t dim) { return dim < 0; });
     GELOGI("Train_Dynamic dynamic_dims_num of %s is %zu", data_name.c_str(), dynamic_dims_num);
-    std::vector<std::vector<int64_t> > dynamic_info;
+    std::vector<std::vector<int64_t>> dynamic_info;
     for (auto &dynamic_gear_info : shapes) {
       GELOGI("Train_Dynamic dynamic_gear_info is %s", ToString(dynamic_gear_info).c_str());
       std::vector<int64_t> one_gear;
@@ -560,7 +576,8 @@ Status ParserDataToDynamicInfo(const std::vector<std::vector<int64_t>> &shapes,
       } else {
         REPORT_PREDEFINED_ERR_MSG("E10046", std::vector<const char *>({"name", "shape"}),
                                   std::vector<const char *>({data_name.c_str(), ToString(data_shape).c_str()}));
-        GELOGE(PARAM_INVALID, "[Check][Param] Dynamic dims num of data: %s shape: %s "
+        GELOGE(PARAM_INVALID,
+               "[Check][Param] Dynamic dims num of data: %s shape: %s "
                "cannot be more than one gear dynamic info size",
                data_name.c_str(), ToString(data_shape).c_str());
         return FAILED;
@@ -573,7 +590,6 @@ Status ParserDataToDynamicInfo(const std::vector<std::vector<int64_t>> &shapes,
   }
   return SUCCESS;
 }
-
 
 ///
 /// @ingroup ge
@@ -607,7 +623,8 @@ Status CheckDynamicParams(const std::vector<std::vector<int64_t>> &shapes) {
     }
     for (auto dim : shape) {
       if (dim < 0) {
-        REPORT_PREDEFINED_ERR_MSG("E10038", std::vector<const char *>({"dim"}), std::vector<const char *>({std::to_string(dim).c_str()}));
+        REPORT_PREDEFINED_ERR_MSG("E10038", std::vector<const char *>({"dim"}),
+                                  std::vector<const char *>({std::to_string(dim).c_str()}));
         GELOGE(PARAM_INVALID, "[Check][Param] Invalid dim %ld, all dims must not be less than 0", dim);
         return PARAM_INVALID;
       }
@@ -616,7 +633,8 @@ Status CheckDynamicParams(const std::vector<std::vector<int64_t>> &shapes) {
   }
   if (shapes_set.size() != shapes.size()) {
     REPORT_PREDEFINED_ERR_MSG("E10039", std::vector<const char *>({}), std::vector<const char *>({}));
-    GELOGE(PARAM_INVALID, "[Check][Param] Input parameter[--dynamic_batch_size, "
+    GELOGE(PARAM_INVALID,
+           "[Check][Param] Input parameter[--dynamic_batch_size, "
            "--dynamic_image_size or --dynamic_dims] exist duplicate shapes.");
     return PARAM_INVALID;
   }
@@ -636,9 +654,11 @@ Status CalcShape(const std::vector<int64_t> &batch_shape, GeShape &data_shape) {
     if (data_shape.GetDim(i) < 0) {
       if (batch_shape_index >= batch_shape.size()) {
         REPORT_INNER_ERR_MSG("E19999", "the batch shape count %zu, does not match the data shape %s",
-                           batch_shape.size(), data_shape.ToString().c_str());
-        GELOGE(PARAM_INVALID, "[Check][Param] Failed to calc tensor shape, the batch shape count %zu, "
-               "does not match the data shape %s", batch_shape.size(), data_shape.ToString().c_str());
+                             batch_shape.size(), data_shape.ToString().c_str());
+        GELOGE(PARAM_INVALID,
+               "[Check][Param] Failed to calc tensor shape, the batch shape count %zu, "
+               "does not match the data shape %s",
+               batch_shape.size(), data_shape.ToString().c_str());
         return PARAM_INVALID;
       }
       data_shape.SetDim(i, batch_shape[batch_shape_index++]);
@@ -646,10 +666,12 @@ Status CalcShape(const std::vector<int64_t> &batch_shape, GeShape &data_shape) {
   }
   GELOGI("CalcShape size of batch_shape is %zu, batch_shape_index is %zu.", batch_shape.size(), batch_shape_index);
   if (batch_shape_index != batch_shape.size()) {
-    REPORT_INNER_ERR_MSG("E19999", "the batch shape count %zu, does not match the data shape %s",
-                       batch_shape.size(), data_shape.ToString().c_str());
-    GELOGE(PARAM_INVALID, "[Check][Param] Failed to calc tensor shape, the batch shape count %zu, "
-           "does not match the data shape %s", batch_shape.size(), data_shape.ToString().c_str());
+    REPORT_INNER_ERR_MSG("E19999", "the batch shape count %zu, does not match the data shape %s", batch_shape.size(),
+                         data_shape.ToString().c_str());
+    GELOGE(PARAM_INVALID,
+           "[Check][Param] Failed to calc tensor shape, the batch shape count %zu, "
+           "does not match the data shape %s",
+           batch_shape.size(), data_shape.ToString().c_str());
     return PARAM_INVALID;
   }
   return SUCCESS;
@@ -674,10 +696,10 @@ Status StampDynamicType(const OpDescPtr &op_desc) {
     dynamic_type = static_cast<int32_t>(DYNAMIC_DIMS);
   }
   if (!AttrUtils::SetInt(op_desc, ATTR_DYNAMIC_TYPE, dynamic_type)) {
-    REPORT_INNER_ERR_MSG("E19999", "Set Attr:%s to node:%s(%s) failed",
-                      ATTR_DYNAMIC_TYPE.c_str(), op_desc->GetName().c_str(), op_desc->GetType().c_str());
-    GELOGE(INTERNAL_ERROR, "[Set][Attr] %s to node:%s(%s) failed",
-           ATTR_DYNAMIC_TYPE.c_str(), op_desc->GetName().c_str(), op_desc->GetType().c_str());
+    REPORT_INNER_ERR_MSG("E19999", "Set Attr:%s to node:%s(%s) failed", ATTR_DYNAMIC_TYPE.c_str(),
+                         op_desc->GetName().c_str(), op_desc->GetType().c_str());
+    GELOGE(INTERNAL_ERROR, "[Set][Attr] %s to node:%s(%s) failed", ATTR_DYNAMIC_TYPE.c_str(),
+           op_desc->GetName().c_str(), op_desc->GetType().c_str());
     return INTERNAL_ERROR;
   }
   return SUCCESS;
@@ -697,8 +719,10 @@ bool CheckDynamicBatchShape(const std::vector<int64_t> &shape, const std::string
         REPORT_PREDEFINED_ERR_MSG(
             "E10018", std::vector<const char *>({"index", "shape"}),
             std::vector<const char *>({std::to_string(i).c_str(), std::to_string(shape[i]).c_str()}));
-        GELOGE(ge::PARAM_INVALID, "[Check][Param] Only batch N can be -1 when set --dynamic_batch_size, "
-               "current data: %s shape[%zu] is %ld", data_name.c_str(), i, shape[i]);
+        GELOGE(ge::PARAM_INVALID,
+               "[Check][Param] Only batch N can be -1 when set --dynamic_batch_size, "
+               "current data: %s shape[%zu] is %ld",
+               data_name.c_str(), i, shape[i]);
         return false;
       }
     }
@@ -736,7 +760,8 @@ bool CheckDynamicImageSizeShape(const std::vector<int64_t> &shape, const std::st
     return true;
   } else {
     REPORT_PREDEFINED_ERR_MSG("E10019", std::vector<const char *>({}), std::vector<const char *>({}));
-    GELOGE(ge::PARAM_INVALID, "[Check][Param] --input_shape's shape is invalid, only height and width can be -1 "
+    GELOGE(ge::PARAM_INVALID,
+           "[Check][Param] --input_shape's shape is invalid, only height and width can be -1 "
            "when set --dynamic_image_size.");
     return false;
   }
@@ -783,7 +808,7 @@ Status BuildSubgraphMuliDimsInput(const std::vector<std::pair<std::string, std::
                                   const DimsVector &dynamic_dims_vec,
                                   std::vector<std::string> &subgraph_multi_dims_input_shape,
                                   std::vector<std::string> &subgraph_multi_dims_input_dims) {
-  const size_t nodes_num = user_shape_map.size();  // e.g. inputshape:  [{"data0", [-1,3]}, {"data1", [-1,4]}]
+  const size_t nodes_num = user_shape_map.size();        // e.g. inputshape:  [{"data0", [-1,3]}, {"data1", [-1,4]}]
   size_t count = 0U;
   const size_t dynamic_count = dynamic_dims_vec.size();  // e.g. dims： [["3","3"],["4","4"]]
   for (size_t i = 0U; i < nodes_num; ++i) {

@@ -74,13 +74,13 @@ bool CheckNodeOutputDtype(AscGraph &graph, const std::string &node_name, ge::Dat
 
 TEST_F(TestImprovePrecision, Fp16LoadToFp16Store_InsertsTwoCasts) {
   auto graph = AscGraphBuilder("test_fp16_load_store")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT16)
-    .Load("load0", "data0")
-    .Abs("abs0", "load0")
-    .Store("store0", "abs0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT16)
+                   .Load("load0", "data0")
+                   .Abs("abs0", "load0")
+                   .Store("store0", "abs0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   size_t cast_count_before = CountNodesByType(graph, ascir_op::Cast::Type);
   ASSERT_EQ(cast_count_before, 0U);
@@ -98,13 +98,13 @@ TEST_F(TestImprovePrecision, Fp16LoadToFp16Store_InsertsTwoCasts) {
 
 TEST_F(TestImprovePrecision, CastFp16ToFp32_Removed) {
   auto graph = AscGraphBuilder("test_cast_fp16_to_fp32")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT16)
-    .Load("load0", "data0")
-    .Cast("cast0", "load0", ge::DT_FLOAT)
-    .Store("store0", "cast0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT16)
+                   .Load("load0", "data0")
+                   .Cast("cast0", "load0", ge::DT_FLOAT)
+                   .Store("store0", "cast0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -121,13 +121,13 @@ TEST_F(TestImprovePrecision, CastFp16ToFp32_Removed) {
 
 TEST_F(TestImprovePrecision, CastFp32ToFp16_Removed) {
   auto graph = AscGraphBuilder("test_cast_fp32_to_fp16")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT)
-    .Load("load0", "data0")
-    .Cast("cast0", "load0", ge::DT_FLOAT16)
-    .Store("store0", "cast0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT)
+                   .Load("load0", "data0")
+                   .Cast("cast0", "load0", ge::DT_FLOAT16)
+                   .Store("store0", "cast0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -143,12 +143,12 @@ TEST_F(TestImprovePrecision, CastFp32ToFp16_Removed) {
 
 TEST_F(TestImprovePrecision, ScalarFp16_ChangedToFp32) {
   auto graph = AscGraphBuilder("test_scalar_fp16")
-    .Loops({Sym("s0")})
-    .Scalar("scalar0", "1.0", ge::DT_FLOAT16)
-    .Mul("mul0", "scalar0", "scalar0")
-    .Store("store0", "mul0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Scalar("scalar0", "1.0", ge::DT_FLOAT16)
+                   .Mul("mul0", "scalar0", "scalar0")
+                   .Store("store0", "mul0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -166,12 +166,12 @@ TEST_F(TestImprovePrecision, AllBlacklist_SkipsPrecisionImprovement) {
   PreProcessConfig::Instance().Reset();
 
   auto graph = AscGraphBuilder("test_blacklist_all")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT16)
-    .Load("load0", "data0")
-    .Store("store0", "load0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT16)
+                   .Load("load0", "data0")
+                   .Store("store0", "load0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -186,13 +186,13 @@ TEST_F(TestImprovePrecision, AllBlacklist_SkipsPrecisionImprovement) {
 
 TEST_F(TestImprovePrecision, Fp32Graph_NoChange) {
   auto graph = AscGraphBuilder("test_fp32_graph")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT)
-    .Load("load0", "data0")
-    .Abs("abs0", "load0")
-    .Store("store0", "abs0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT)
+                   .Load("load0", "data0")
+                   .Abs("abs0", "load0")
+                   .Store("store0", "abs0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -207,13 +207,13 @@ TEST_F(TestImprovePrecision, Fp32Graph_NoChange) {
 
 TEST_F(TestImprovePrecision, Bf16Graph_ComputeNodePromotedToFp32) {
   auto graph = AscGraphBuilder("test_bf16_graph")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_BF16)
-    .Load("load0", "data0")
-    .Mul("mul0", "load0", "load0")
-    .Store("store0", "mul0")
-    .Output("output0", "store0", 0, ge::DT_BF16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_BF16)
+                   .Load("load0", "data0")
+                   .Mul("mul0", "load0", "load0")
+                   .Store("store0", "mul0")
+                   .Output("output0", "store0", 0, ge::DT_BF16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -230,14 +230,14 @@ TEST_F(TestImprovePrecision, Bf16Graph_ComputeNodePromotedToFp32) {
 
 TEST_F(TestImprovePrecision, LoadWithExistingCast_NoDuplicateCastInserted) {
   auto graph = AscGraphBuilder("test_load_existing_cast")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT16)
-    .Load("load0", "data0")
-    .Cast("cast0", "load0", ge::DT_FLOAT16)
-    .Abs("abs0", "cast0")
-    .Store("store0", "abs0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT16)
+                   .Load("load0", "data0")
+                   .Cast("cast0", "load0", ge::DT_FLOAT16)
+                   .Abs("abs0", "cast0")
+                   .Store("store0", "abs0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -252,12 +252,12 @@ TEST_F(TestImprovePrecision, LoadWithExistingCast_NoDuplicateCastInserted) {
 
 TEST_F(TestImprovePrecision, LoadDirectToStore_AllBlackList1_SkipsImprovement) {
   auto graph = AscGraphBuilder("test_load_to_store_blacklist")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT16)
-    .Load("load0", "data0")
-    .Store("store0", "load0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT16)
+                   .Load("load0", "data0")
+                   .Store("store0", "load0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -275,14 +275,14 @@ TEST_F(TestImprovePrecision, PartialBlacklist_SkipsOnlyBlacklistedOps) {
   PreProcessConfig::Instance().Reset();
 
   auto graph = AscGraphBuilder("test_partial_blacklist")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT16)
-    .Load("load0", "data0")
-    .Abs("abs0", "load0")
-    .Mul("mul0", "abs0", "abs0")
-    .Store("store0", "mul0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT16)
+                   .Load("load0", "data0")
+                   .Abs("abs0", "load0")
+                   .Mul("mul0", "abs0", "abs0")
+                   .Store("store0", "mul0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -297,14 +297,14 @@ TEST_F(TestImprovePrecision, PartialBlacklist_SkipsOnlyBlacklistedOps) {
 
 TEST_F(TestImprovePrecision, ChainOtherNodes_SecondNodeNoExtraCast) {
   auto graph = AscGraphBuilder("test_chain_other")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT16)
-    .Load("load0", "data0")
-    .Abs("abs0", "load0")
-    .Neg("neg0", "abs0")
-    .Store("store0", "neg0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT16)
+                   .Load("load0", "data0")
+                   .Abs("abs0", "load0")
+                   .Neg("neg0", "abs0")
+                   .Store("store0", "neg0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -323,14 +323,14 @@ TEST_F(TestImprovePrecision, ChainOtherNodes_SecondNodeNoExtraCast) {
 
 TEST_F(TestImprovePrecision, CastFp16DirectToStore_CastNotChanged) {
   auto graph = AscGraphBuilder("test_cast_to_store")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT16)
-    .Load("load0", "data0")
-    .Abs("abs0", "load0")
-    .Cast("cast0", "abs0", ge::DT_FLOAT16)
-    .Store("store0", "cast0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT16)
+                   .Load("load0", "data0")
+                   .Abs("abs0", "load0")
+                   .Cast("cast0", "abs0", ge::DT_FLOAT16)
+                   .Store("store0", "cast0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -391,13 +391,13 @@ TEST_F(TestImprovePrecision, AllBlacklist_UnsupportedDtype_ForceImprove) {
   // 构造 fp16 Load → fp16 Abs(fp16) → fp16 Store
   // Abs 不支持 fp16 输出，all 黑名单应被忽略，强制升精度
   auto graph = AscGraphBuilder("test_all_blacklist_unsupported")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT16)
-    .Load("load0", "data0")
-    .Abs("abs0", "load0")
-    .Store("store0", "abs0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT16)
+                   .Load("load0", "data0")
+                   .Abs("abs0", "load0")
+                   .Store("store0", "abs0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -417,12 +417,12 @@ TEST_F(TestImprovePrecision, AllBlacklist_WithSpecificOp_BlacklistAllTakesPreced
   PreProcessConfig::Instance().Reset();
 
   auto graph = AscGraphBuilder("test_all_with_specific")
-    .Loops({Sym("s0")})
-    .Data("data0", 0, ge::DT_FLOAT16)
-    .Load("load0", "data0")
-    .Store("store0", "load0")
-    .Output("output0", "store0", 0, ge::DT_FLOAT16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Data("data0", 0, ge::DT_FLOAT16)
+                   .Load("load0", "data0")
+                   .Store("store0", "load0")
+                   .Output("output0", "store0", 0, ge::DT_FLOAT16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);
@@ -438,12 +438,12 @@ TEST_F(TestImprovePrecision, AllBlacklist_WithSpecificOp_BlacklistAllTakesPreced
 
 TEST_F(TestImprovePrecision, ScalarBf16_ChangedToFp32) {
   auto graph = AscGraphBuilder("test_scalar_bf16")
-    .Loops({Sym("s0")})
-    .Scalar("scalar0", "1.0", ge::DT_BF16)
-    .Mul("mul0", "scalar0", "scalar0")
-    .Store("store0", "mul0")
-    .Output("output0", "store0", 0, ge::DT_BF16)
-    .Build();
+                   .Loops({Sym("s0")})
+                   .Scalar("scalar0", "1.0", ge::DT_BF16)
+                   .Mul("mul0", "scalar0", "scalar0")
+                   .Store("store0", "mul0")
+                   .Output("output0", "store0", 0, ge::DT_BF16)
+                   .Build();
 
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   auto ret = ImprovePrecisionForAscGraph(graph);

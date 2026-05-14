@@ -19,9 +19,8 @@
 
 namespace ge {
 class Om2Codegen {
-public:
-  Status Om2CodegenAndCompile(const GeModelPtr &ge_model, Om2CodegenArtifacts &artifacts,
-                              Om2ConstMetas &const_metas);
+ public:
+  Status Om2CodegenAndCompile(const GeModelPtr &ge_model, Om2CodegenArtifacts &artifacts, Om2ConstMetas &const_metas);
 };
 }  // namespace ge
 

@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -37,35 +37,33 @@ auto check = [](EsTensorHolder &t) {
   EXPECT_EQ(td1.GetShape().GetDims(), std::vector<int64_t>());
   EXPECT_EQ(td1.GetOriginShape().GetDims(), std::vector<int64_t>());
 };
-} // namespace
+}  // namespace
 class EsGraphBuilderLLT : public ::testing::Test {
-  protected:
-    void SetUp() override {
-    }
-    void TearDown() override {
-    }
+ protected:
+  void SetUp() override {}
+  void TearDown() override {}
 
-    void CreateTmpFileDir() {
-      temp_dir = GetTempDirectory() + "/binary_file_test";
-      file_path = temp_dir + "/test_binary.bin";
-      std::string command = "mkdir -p " + temp_dir;
-      (void) std::system(command.c_str());
-    }
+  void CreateTmpFileDir() {
+    temp_dir = GetTempDirectory() + "/binary_file_test";
+    file_path = temp_dir + "/test_binary.bin";
+    std::string command = "mkdir -p " + temp_dir;
+    (void)std::system(command.c_str());
+  }
 
-    void CleanTmpFileDir() {
-      std::string command = "rm -rf " + temp_dir;
-      (void) std::system(command.c_str());
-    }
+  void CleanTmpFileDir() {
+    std::string command = "rm -rf " + temp_dir;
+    (void)std::system(command.c_str());
+  }
 
-    void CreateBinaryFile(const std::vector<char> &data) {
-      std::ofstream file(file_path, std::ios::binary);
-      EXPECT_TRUE(file.is_open()) << "Failed to create file: " << file_path;
-      file.write(data.data(), data.size());
-      file.close();
-    }
+  void CreateBinaryFile(const std::vector<char> &data) {
+    std::ofstream file(file_path, std::ios::binary);
+    EXPECT_TRUE(file.is_open()) << "Failed to create file: " << file_path;
+    file.write(data.data(), data.size());
+    file.close();
+  }
 
-    std::string temp_dir;
-    std::string file_path;
+  std::string temp_dir;
+  std::string file_path;
 };
 
 TEST_F(EsGraphBuilderLLT, CreateTensorFromFileTest) {

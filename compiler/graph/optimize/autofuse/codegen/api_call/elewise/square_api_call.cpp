@@ -25,9 +25,9 @@ using namespace ge::ascir_op;
 using namespace ascgen_utils;
 
 Status SquareApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
-                              const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                              const std::vector<std::reference_wrapper<const Tensor>> &outputs,
-                              std::string &result) const {
+                               const std::vector<std::reference_wrapper<const Tensor>> &inputs,
+                               const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                               std::string &result) const {
   auto x = inputs[0].get();
   auto y = outputs[0].get();
   stringstream ss;
@@ -37,10 +37,9 @@ Status SquareApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::Axis
                     static_cast<int32_t>(x.dtype));
 
   // 使用Mul算子实现Square：Mul(y, x, x, size)
-  ss << "Mul(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], "
-     << x << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], "
-     << x << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], "
-     << x.actual_size << ");" << std::endl;
+  ss << "Mul(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
+     << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << x << "["
+     << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << x.actual_size << ");" << std::endl;
 
   result = ss.str();
   return ge::SUCCESS;

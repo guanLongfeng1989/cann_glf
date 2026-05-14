@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -22,8 +22,7 @@ HcclOfflineOptionBuilder &HcclOfflineOptionBuilder::Instance() {
   return hccl_offline_option_builder;
 }
 
-Status HcclOfflineOptionBuilder::Initialize(const std::string &soc_version,
-                                            const std::string &logic_topo_config,
+Status HcclOfflineOptionBuilder::Initialize(const std::string &soc_version, const std::string &logic_topo_config,
                                             const std::string &hccl_sub_comm_config) {
   if (inited_) {
     GELOGI("Hccl offline option builder has already been initialized. Skip initial again.");
@@ -34,9 +33,10 @@ Status HcclOfflineOptionBuilder::Initialize(const std::string &soc_version,
   hccl_sub_comm_config_path_ = RealPath(hccl_sub_comm_config.c_str());
   soc_version_ = soc_version;
   if ((logic_topo_config_path_.empty()) || (soc_version_.empty()) || (hccl_sub_comm_config_path_.empty())) {
-    GELOGW("Current offline model should neither contain hcom ops nor enable algorithm to split model "
-           "result of empty logic_topo_path(%s) or soc_version(%s) or hccl_sub_comm_config(%s).",
-           logic_topo_config_path_.c_str(), soc_version_.c_str(), hccl_sub_comm_config_path_.c_str());
+    GELOGW(
+        "Current offline model should neither contain hcom ops nor enable algorithm to split model "
+        "result of empty logic_topo_path(%s) or soc_version(%s) or hccl_sub_comm_config(%s).",
+        logic_topo_config_path_.c_str(), soc_version_.c_str(), hccl_sub_comm_config_path_.c_str());
     return SUCCESS;
   }
   GE_ASSERT_SUCCESS(ParseLogicNumaConfig(), "Parse Logic NumaConfig failed");
@@ -96,4 +96,4 @@ Status HcclOfflineOptionBuilder::ParseHcclSubCommConfig() {
   }
   return SUCCESS;
 }
-} // namespace ge
+}  // namespace ge

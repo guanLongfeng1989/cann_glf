@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -47,7 +47,9 @@ void LinkEdge(NodePtr src_node, int32_t src_index, NodePtr dst_node, int32_t dst
   }
 }
 
-NodePtr CreateNode(OpDescPtr op, ComputeGraphPtr owner_graph) { return owner_graph->AddNode(op); }
+NodePtr CreateNode(OpDescPtr op, ComputeGraphPtr owner_graph) {
+  return owner_graph->AddNode(op);
+}
 
 void CompareShape(const vector<int64_t> &shape1, const vector<int64_t> &shape2) {
   EXPECT_EQ(shape1.size(), shape2.size());
@@ -197,12 +199,12 @@ TEST(UtestGeModelSerialize, simple) {
   TensorUtils::SetSize(tensor_desc, 100);
   node1_op->SetAttr("node_key7", GeAttrValue::CreateFrom<GeTensorDesc>(tensor_desc));
   node1_op->SetAttr("node_key8", GeAttrValue::CreateFrom<std::vector<GeTensorDesc>>(
-                                    {GeTensorDesc(GeShape({2, 2, 2}), FORMAT_NCHW, DT_INT32),
-                                     GeTensorDesc(GeShape({2, 2, 2}), FORMAT_NCHW, DT_UINT32),
-                                     GeTensorDesc(GeShape({2, 2, 2}), FORMAT_NCHW, DT_INT64),
-                                     GeTensorDesc(GeShape({2, 2, 2}), FORMAT_NCHW, DT_UINT64),
-                                     GeTensorDesc(GeShape({2, 2, 2}), FORMAT_NCHW, DT_BOOL),
-                                     GeTensorDesc(GeShape({2, 2, 2}), FORMAT_NCHW, DT_DOUBLE)}));
+                                     {GeTensorDesc(GeShape({2, 2, 2}), FORMAT_NCHW, DT_INT32),
+                                      GeTensorDesc(GeShape({2, 2, 2}), FORMAT_NCHW, DT_UINT32),
+                                      GeTensorDesc(GeShape({2, 2, 2}), FORMAT_NCHW, DT_INT64),
+                                      GeTensorDesc(GeShape({2, 2, 2}), FORMAT_NCHW, DT_UINT64),
+                                      GeTensorDesc(GeShape({2, 2, 2}), FORMAT_NCHW, DT_BOOL),
+                                      GeTensorDesc(GeShape({2, 2, 2}), FORMAT_NCHW, DT_DOUBLE)}));
 
   LinkEdge(input, 0, node1, 0);
   LinkEdge(w1, 0, node1, 1);
@@ -656,8 +658,7 @@ TEST(UtestGeModelSerialize, test_invalid_attrs) {
     input_op->AddOutputDesc(GeTensorDesc(GeShape({12, 32, 64, 64}), FORMAT_NCHW, DT_FLOAT));
 
     NamedAttrs named_attrs;
-    EXPECT_EQ(named_attrs.SetAttr("key1",
-                                  GeAttrValue::CreateFrom<proto::GraphDef>(proto::GraphDef())), GRAPH_SUCCESS);
+    EXPECT_EQ(named_attrs.SetAttr("key1", GeAttrValue::CreateFrom<proto::GraphDef>(proto::GraphDef())), GRAPH_SUCCESS);
     GeAttrValue value;
     EXPECT_EQ(named_attrs.GetAttr("key1", value), GRAPH_SUCCESS);
     EXPECT_TRUE(!value.IsEmpty());
@@ -671,9 +672,8 @@ TEST(UtestGeModelSerialize, test_invalid_attrs) {
     input_op->AddOutputDesc(GeTensorDesc(GeShape({12, 32, 64, 64}), FORMAT_NCHW, DT_FLOAT));
 
     NamedAttrs named_attrs;
-    EXPECT_EQ(named_attrs.
-              SetAttr("key1",
-                      GeAttrValue::CreateFrom<std::vector<proto::GraphDef>>({proto::GraphDef()})), GRAPH_SUCCESS);
+    EXPECT_EQ(named_attrs.SetAttr("key1", GeAttrValue::CreateFrom<std::vector<proto::GraphDef>>({proto::GraphDef()})),
+              GRAPH_SUCCESS);
     GeAttrValue value;
     EXPECT_EQ(named_attrs.GetAttr("key1", value), GRAPH_SUCCESS);
     EXPECT_TRUE(!value.IsEmpty());
@@ -761,7 +761,7 @@ TEST(UTEST_ge_model_unserialize, test_invalid_TensorDesc) {
     EXPECT_EQ(tensor_desc.GetFormat(), FORMAT_NHWC);
     EXPECT_EQ(tensor_desc.GetDataType(), DT_UNDEFINED);
   }
-  {  // invalid attrmap
+  {                                                     // invalid attrmap
     ge::proto::ModelDef mode_def;
     auto attrs = mode_def.add_graph()->mutable_attr();  // graph attr
 
@@ -785,7 +785,7 @@ TEST(UTEST_ge_model_unserialize, test_invalid_TensorDesc) {
     EXPECT_NE(tensor_desc.GetAttr("key2", attr_value), GRAPH_SUCCESS);
     EXPECT_EQ(attr_value.GetValueType(), GeAttrValue::VT_NONE);
   }
-  {  // invalid attrmap2
+  {                                                               // invalid attrmap2
     ge::proto::ModelDef mode_def;
     auto attrs = mode_def.add_graph()->add_op()->mutable_attr();  // node attr
 
@@ -811,7 +811,7 @@ TEST(UTEST_ge_model_unserialize, test_invalid_TensorDesc) {
   }
 }
 TEST(UTEST_ge_model_unserialize, test_invalid_attr) {
-  {  // invalid graph
+  {                                                               // invalid graph
     ge::proto::ModelDef mode_def;
     auto attrs = mode_def.add_graph()->add_op()->mutable_attr();  // node attr
 
@@ -837,7 +837,7 @@ TEST(UTEST_ge_model_unserialize, test_invalid_attr) {
     EXPECT_EQ(tensor_desc1.GetFormat(), FORMAT_RESERVED);
     EXPECT_EQ(tensor_desc1.GetDataType(), DT_INT8);
   }
-  {  // invalid list graph
+  {                                                               // invalid list graph
     ge::proto::ModelDef mode_def;
     auto attrs = mode_def.add_graph()->add_op()->mutable_attr();  // node attr
 
@@ -865,7 +865,7 @@ TEST(UTEST_ge_model_unserialize, test_invalid_attr) {
     EXPECT_EQ(tensor_desc1.GetFormat(), FORMAT_RESERVED);
     EXPECT_EQ(tensor_desc1.GetDataType(), DT_INT8);
   }
-  {  // invalid named_attrs
+  {                                                               // invalid named_attrs
     ge::proto::ModelDef mode_def;
     auto attrs = mode_def.add_graph()->add_op()->mutable_attr();  // node attr
 
@@ -890,7 +890,7 @@ TEST(UTEST_ge_model_unserialize, test_invalid_attr) {
     EXPECT_EQ(tensor_desc1.GetFormat(), FORMAT_RESERVED);
     EXPECT_EQ(tensor_desc1.GetDataType(), DT_INT8);
   }
-  {  // invalid list named_attrs
+  {                                                               // invalid list named_attrs
     ge::proto::ModelDef mode_def;
     auto attrs = mode_def.add_graph()->add_op()->mutable_attr();  // node attr
 
@@ -917,7 +917,7 @@ TEST(UTEST_ge_model_unserialize, test_invalid_attr) {
     EXPECT_EQ(tensor_desc1.GetFormat(), FORMAT_RESERVED);
     EXPECT_EQ(tensor_desc1.GetDataType(), DT_INT8);
   }
-  {  // invalid tensor_desc
+  {                                                               // invalid tensor_desc
     ge::proto::ModelDef mode_def;
     auto attrs = mode_def.add_graph()->add_op()->mutable_attr();  // node attr
 
@@ -942,7 +942,7 @@ TEST(UTEST_ge_model_unserialize, test_invalid_attr) {
     EXPECT_EQ(tensor_desc1.GetFormat(), FORMAT_RESERVED);
     EXPECT_EQ(tensor_desc1.GetDataType(), DT_INT8);
   }
-  {  // invalid list tensor_desc
+  {                                                               // invalid list tensor_desc
     ge::proto::ModelDef mode_def;
     auto attrs = mode_def.add_graph()->add_op()->mutable_attr();  // node attr
 
@@ -969,7 +969,7 @@ TEST(UTEST_ge_model_unserialize, test_invalid_attr) {
     EXPECT_EQ(tensor_desc1.GetFormat(), FORMAT_RESERVED);
     EXPECT_EQ(tensor_desc1.GetDataType(), DT_INT8);
   }
-  {  // invalid tensor
+  {                                                               // invalid tensor
     ge::proto::ModelDef mode_def;
     auto attrs = mode_def.add_graph()->add_op()->mutable_attr();  // node attr
 
@@ -994,7 +994,7 @@ TEST(UTEST_ge_model_unserialize, test_invalid_attr) {
     EXPECT_EQ(tensor_desc1.GetFormat(), FORMAT_RESERVED);
     EXPECT_EQ(tensor_desc1.GetDataType(), DT_INT8);
   }
-  {  // invalid list tensor
+  {                                                               // invalid list tensor
     ge::proto::ModelDef mode_def;
     auto attrs = mode_def.add_graph()->add_op()->mutable_attr();  // node attr
 
@@ -1021,7 +1021,7 @@ TEST(UTEST_ge_model_unserialize, test_invalid_attr) {
     EXPECT_EQ(tensor_desc1.GetFormat(), FORMAT_RESERVED);
     EXPECT_EQ(tensor_desc1.GetDataType(), DT_INT8);
   }
-  {  // invalid list tensor
+  {                                                   // invalid list tensor
     ge::proto::GraphDef graph_def;
     auto attrs = graph_def.add_op()->mutable_attr();  // node attr
 
@@ -1038,4 +1038,3 @@ TEST(UTEST_ge_model_unserialize, test_invalid_attr) {
     graph_def.SerializeToArray(buffer.GetData(), static_cast<int>(buffer.GetSize()));
   }
 }
-

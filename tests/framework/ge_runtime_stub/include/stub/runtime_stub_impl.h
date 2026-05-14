@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -56,13 +56,13 @@ struct GertStreamStub {
     return rt_streams;
   }
   void CreateStream(rtStream_t *stream) {
-    const std::lock_guard<std::mutex>lock(mtx_);
+    const std::lock_guard<std::mutex> lock(mtx_);
     *stream = reinterpret_cast<rtStream_t>(++g_rtstream_id);
     rt_streams.emplace_back(*stream);
     rt_stream_2_index.insert(std::make_pair(*stream, rt_streams.size() - 1));
   }
   void DestoryStream(rtStream_t stream) {
-    const std::lock_guard<std::mutex>lock(mtx_);
+    const std::lock_guard<std::mutex> lock(mtx_);
     if (rt_stream_2_index.find(stream) == rt_stream_2_index.cend()) {
       return;
     }
@@ -148,6 +148,7 @@ class RuntimeStubImpl : public ge::RuntimeStub {
   void LaunchTaskToStream(TaskTypeOnStream task_type, rtStream_t stream) {
     stream_stub_.LaunchTaskToStream(task_type, stream);
   }
+
  protected:
   rtError_t rtKernelLaunchWithHandle(void *handle, uint64_t devFunc, uint32_t blockDim, rtArgsEx_t *args,
                                      rtSmDesc_t *smDesc, rtStream_t stream, const void *kernelInfo) override;
@@ -178,8 +179,8 @@ class RuntimeStubImpl : public ge::RuntimeStub {
   rtError_t rtMemcpyAsyncPtr(void *memcpy_addr_info, uint64_t dst_max, uint64_t count, rtMemcpyKind_t kind,
                              rtStream_t stream, uint32_t qos_cfg) override;
 
-  rtError_t rtsMemcpyBatch(void **dsts, void **srcs, size_t *sizes, size_t count,
-    rtMemcpyBatchAttr *attrs, size_t *attrs_idxs, size_t num_attrs, size_t *fail_idx) override;
+  rtError_t rtsMemcpyBatch(void **dsts, void **srcs, size_t *sizes, size_t count, rtMemcpyBatchAttr *attrs,
+                           size_t *attrs_idxs, size_t num_attrs, size_t *fail_idx) override;
 
   rtError_t rtMemGetInfoEx(rtMemInfoType_t memInfoType, size_t *free, size_t *total) override;
 
@@ -194,7 +195,7 @@ class RuntimeStubImpl : public ge::RuntimeStub {
   rtError_t rtsStreamGetId(void *stm, int32_t *streamId) override;
   rtError_t rtsGetThreadLastTaskId(uint32_t *taskId) override;
   rtError_t rtsDeviceGetCapability(int32_t deviceId, int32_t devFeatureType, int32_t *val) override;
-  rtError_t rtSetExceptionExtInfo(const rtArgsSizeInfo_t * const sizeInfo) override;
+  rtError_t rtSetExceptionExtInfo(const rtArgsSizeInfo_t *const sizeInfo) override;
 
   rtError_t rtModelExecute(rtModel_t model, rtStream_t stream, uint32_t flag) override;
   rtError_t rtEventRecord(rtEvent_t event, rtStream_t stream) override;
@@ -205,23 +206,24 @@ class RuntimeStubImpl : public ge::RuntimeStub {
   rtError_t rtStreamDestroy(rtStream_t stream) override;
   rtError_t rtEventCreateWithFlag(rtEvent_t *event, uint32_t flag) override;
   rtError_t rtStreamTaskClean(rtStream_t stm) override;
-  rtError_t rtsBinaryLoadFromFile(const char * const binPath, const rtLoadBinaryConfig_t *const optionalCfg,
+  rtError_t rtsBinaryLoadFromFile(const char *const binPath, const rtLoadBinaryConfig_t *const optionalCfg,
                                   rtBinHandle *binHandle) override;
-  rtError_t rtsFuncGetByName(const rtBinHandle binHandle, const char *kernelName,
-                             rtFuncHandle *funcHandle) override;
+  rtError_t rtsFuncGetByName(const rtBinHandle binHandle, const char *kernelName, rtFuncHandle *funcHandle) override;
   rtError_t rtsLaunchCpuKernel(const rtFuncHandle funcHandle, const uint32_t blockDim, rtStream_t st,
                                const rtKernelLaunchCfg_t *cfg, rtCpuKernelArgs_t *argsInfo) override;
   rtError_t rtsLaunchKernelWithHostArgs(rtFuncHandle funcHandle, uint32_t blockDim, rtStream_t stm,
                                         rtKernelLaunchCfg_t *cfg, void *hostArgs, uint32_t argsSize,
                                         rtPlaceHolderInfo_t *placeHolderArray, uint32_t placeHolderNum) override;
   rtError_t rtsLaunchKernelWithDevArgs(rtFuncHandle funcHandle, uint32_t blockDim, rtStream_t stm,
-                                       rtKernelLaunchCfg_t *cfg, const void *args, uint32_t argsSize, void *reserve) override;
-  rtError_t rtsBinaryLoadFromData(const void * const data, const uint64_t length,
-                                  const rtLoadBinaryConfig_t * const optionalCfg, rtBinHandle *handle) override;
-  rtError_t rtsRegisterCpuFunc(const rtBinHandle binHandle, const char_t * const funcName,
-                               const char_t * const kernelName, rtFuncHandle *funcHandle) override;
+                                       rtKernelLaunchCfg_t *cfg, const void *args, uint32_t argsSize,
+                                       void *reserve) override;
+  rtError_t rtsBinaryLoadFromData(const void *const data, const uint64_t length,
+                                  const rtLoadBinaryConfig_t *const optionalCfg, rtBinHandle *handle) override;
+  rtError_t rtsRegisterCpuFunc(const rtBinHandle binHandle, const char_t *const funcName,
+                               const char_t *const kernelName, rtFuncHandle *funcHandle) override;
   rtError_t rtsSetStreamResLimit(rtStream_t stm, const rtDevResLimitType_t type, const uint32_t value) override;
   rtError_t rtsUseStreamResInCurrentThread(const rtStream_t stm) override;
+
  public:
   rtError_t rtSetTaskTag(const char *taskTag) override;
   rtError_t rtGetAvailStreamNum(uint32_t streamType, uint32_t *const streamCount) override;

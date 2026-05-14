@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -30,7 +30,7 @@ class BaseCustomOp {
 };
 
 class PortableOp : virtual public BaseCustomOp {
-public:
+ public:
   /**
    * 序列化自定义算子的 kernel bin 数据
    * @param buffer 输出的二进制数据，由算子自定义格式，GE 不解析只透传
@@ -54,7 +54,7 @@ public:
  * 完成算子编译相关处理。
  */
 class CompilableOp : virtual public BaseCustomOp {
-  public:
+ public:
   ~CompilableOp() override = default;
   /**
    * 自定义算子及时编译函数
@@ -105,7 +105,7 @@ using BaseOpCreator = std::function<std::unique_ptr<BaseCustomOp>()>;
  * 通常配合 REG_AUTO_MAPPING_OP 宏静态注册算子类型和创建函数。
  */
 class CustomOpCreatorRegister {
-public:
+ public:
   CustomOpCreatorRegister(const AscendString &operator_type, const BaseOpCreator &op_creator);
   ~CustomOpCreatorRegister() = default;
 };
@@ -113,7 +113,7 @@ public:
 
 #define REG_JOIN(g_register, y) g_register##y
 #define REG_AUTO_MAPPING_OP(custom_op_class) REG_AUTO_MAPPING_OP_UNIQ(__COUNTER__, custom_op_class)
-#define REG_AUTO_MAPPING_OP_UNIQ(ctr, custom_op_class)             \
+#define REG_AUTO_MAPPING_OP_UNIQ(ctr, custom_op_class)                        \
   static const ge::CustomOpCreatorRegister REG_JOIN(custom_op_register, ctr)( \
       #custom_op_class, []() -> std::unique_ptr<ge::BaseCustomOp> { return std::make_unique<custom_op_class>(); })
 

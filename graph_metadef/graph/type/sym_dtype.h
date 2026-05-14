@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -17,8 +17,8 @@
 namespace ge {
 class OrderedTensorTypeList {
  public:
-  explicit OrderedTensorTypeList(const std::initializer_list<DataType> &initial_types) : initial_types_(initial_types) {
-  }
+  explicit OrderedTensorTypeList(const std::initializer_list<DataType> &initial_types)
+      : initial_types_(initial_types) {}
   std::vector<DataType> GetOrderedDtypes() const {
     return initial_types_;
   }
@@ -44,6 +44,7 @@ class OrderedTensorTypeList {
     s += "]";
     return s;
   }
+
  private:
   std::vector<DataType> initial_types_;
 };
@@ -74,10 +75,7 @@ class TypeOrTypes {
   std::vector<DataType> types_;
 };
 
-enum class ExpressionType {
-  kSingle,
-  kPromote
-};
+enum class ExpressionType { kSingle, kPromote };
 
 // 用于支持符号推导的数据类型表达式，它表达一个由Sym组成的表达式
 class SymDtypeExpression {
@@ -132,6 +130,7 @@ class SymDtype : public SymDtypeExpression {
   OrderedTensorTypeList GetOrderedTensorTypeList() const {
     return ordered_tensor_type_list_;
   }
+
  protected:
   graphStatus Eval(const OpDesc &op, DataType &dtype) const;
   graphStatus Eval(const OpDesc &op, std::vector<DataType> &dtypes) const;
@@ -139,7 +138,7 @@ class SymDtype : public SymDtypeExpression {
   std::string id_;
   bool is_legacy_;  // 是否为Legacy方式的IR，对于Legacy方式的IR，不支持类型推导及类型校验
 
-  bool is_list_;            // Sym是否为ListType类型
+  bool is_list_;    // Sym是否为ListType类型
   TensorType tensor_type_;  // Sym的取值范围
   bool is_ordered_list_;
   OrderedTensorTypeList ordered_tensor_type_list_;

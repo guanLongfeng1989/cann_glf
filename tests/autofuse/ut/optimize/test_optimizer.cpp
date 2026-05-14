@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -1437,7 +1437,7 @@ TEST_F(TestOptimizer, only_concat_graph_tail_dim1_scene) {
   EXPECT_EQ(fused_scheduled_result.output_nodes.size(), 1UL);
 
   auto codegen = codegen::Codegen(
-    codegen::CodegenOptions{.tiling_lib_path = "gen_tiling.so", .tiling_lib_codegen_symbol = "CodegenTiling"});
+      codegen::CodegenOptions{.tiling_lib_path = "gen_tiling.so", .tiling_lib_codegen_symbol = "CodegenTiling"});
   codegen::CodegenResult result;
   codegen.Generate(fused_scheduled_result, result);
 
@@ -5533,36 +5533,36 @@ TEST_F(TestOptimizer, TransposeLongTailWithoutUB) {
   auto compute_graph = ge::AscGraphUtils::GetComputeGraph(schedule_tasks[1].grouped_graphs[0]);
   ASSERT_EQ(compute_graph->FindNode("transpose"), nullptr);
   ASSERT_EQ(schedule_tasks[0].score_func,
-    "int32_t CalcScore(const AutofuseTilingData &tiling_data) {\n"
-    "  return -1;\n"
-    "}\n");
+            "int32_t CalcScore(const AutofuseTilingData &tiling_data) {\n"
+            "  return -1;\n"
+            "}\n");
 }
 
 TEST_F(TestOptimizer, PowEqiv) {
   auto graph = ge::testing::AscGraphBuilder("PowBrc")
-    .Loops({ge::testing::Sym(32)})
-    .Data("data0", 0)
-    .Load("load0", "data0")
-    .Scalar("scalar0", "-1")
-    .template Op<ge::ascir_op::Pow>("pow0", {"load0", "scalar0"})
-    .Load("load1", "data0")
-    .Scalar("scalar1", "-2")
-    .template Op<ge::ascir_op::Pow>("pow1", {"load1", "scalar1"})
-    .Load("load2", "data0")
-    .Scalar("scalar2", "-0.5")
-    .template Op<ge::ascir_op::Pow>("pow2", {"load2", "scalar2"})
-    .Scalar("scalar3", "3")
-    .template Op<ge::ascir_op::Pow>("pow3", {"scalar3", "scalar3"})
-    .Load("load4", "data0")
-    .Scalar("scalar4", "4")
-    .template Op<ge::ascir_op::Pow>("pow4", {"load4", "scalar4"})
-    .Add("add0", "pow0", "pow1")
-    .Add("add1", "pow2", "pow3")
-    .Add("add2", "add0", "add1")
-    .Add("add3", "add2", "pow4")
-    .Store("store", "add3")
-    .Output("y", "store", 0)
-    .Build();
+                   .Loops({ge::testing::Sym(32)})
+                   .Data("data0", 0)
+                   .Load("load0", "data0")
+                   .Scalar("scalar0", "-1")
+                   .template Op<ge::ascir_op::Pow>("pow0", {"load0", "scalar0"})
+                   .Load("load1", "data0")
+                   .Scalar("scalar1", "-2")
+                   .template Op<ge::ascir_op::Pow>("pow1", {"load1", "scalar1"})
+                   .Load("load2", "data0")
+                   .Scalar("scalar2", "-0.5")
+                   .template Op<ge::ascir_op::Pow>("pow2", {"load2", "scalar2"})
+                   .Scalar("scalar3", "3")
+                   .template Op<ge::ascir_op::Pow>("pow3", {"scalar3", "scalar3"})
+                   .Load("load4", "data0")
+                   .Scalar("scalar4", "4")
+                   .template Op<ge::ascir_op::Pow>("pow4", {"load4", "scalar4"})
+                   .Add("add0", "pow0", "pow1")
+                   .Add("add1", "pow2", "pow3")
+                   .Add("add2", "add0", "add1")
+                   .Add("add3", "add2", "pow4")
+                   .Store("store", "add3")
+                   .Output("y", "store", 0)
+                   .Build();
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
   ::ascir::utils::DumpGraph(graph, "BEFORE");
@@ -5585,18 +5585,18 @@ TEST_F(TestOptimizer, PowEqiv) {
 
 TEST_F(TestOptimizer, PowEqivCase2) {
   auto graph = ge::testing::AscGraphBuilder("PowBrc")
-    .Loops({ge::testing::Sym(32)})
-    .Data("data0", 0)
-    .Load("load0", "data0")
-    .template Op<ge::ascir_op::Pow>("pow0", {"load0", "load0"})
-    .Data("data1", 1)
-    .Load("load1", "data1")
-    .Scalar("scalar1", "0")
-    .template Op<ge::ascir_op::Pow>("pow1", {"load1", "scalar1"})
-    .Add("add0", "pow0", "pow1")
-    .Store("store", "add0")
-    .Output("y", "store", 0)
-    .Build();
+                   .Loops({ge::testing::Sym(32)})
+                   .Data("data0", 0)
+                   .Load("load0", "data0")
+                   .template Op<ge::ascir_op::Pow>("pow0", {"load0", "load0"})
+                   .Data("data1", 1)
+                   .Load("load1", "data1")
+                   .Scalar("scalar1", "0")
+                   .template Op<ge::ascir_op::Pow>("pow1", {"load1", "scalar1"})
+                   .Add("add0", "pow0", "pow1")
+                   .Store("store", "add0")
+                   .Output("y", "store", 0)
+                   .Build();
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
   ::ascir::utils::DumpGraph(graph, "BEFORE");
@@ -5615,16 +5615,16 @@ TEST_F(TestOptimizer, PowEqivCase2) {
 
 TEST_F(TestOptimizer, SkipPruneGraph) {
   auto graph = ge::testing::AscGraphBuilder("PowBrc")
-    .Loops({ge::testing::Sym(32)})
-    .Data("data0", 0)
-    .Load("load0", "data0")
-    .template Op<ge::ascir_op::Pow>("pow0", {"load0", "load0"})
-    .Build();
+                   .Loops({ge::testing::Sym(32)})
+                   .Data("data0", 0)
+                   .Load("load0", "data0")
+                   .template Op<ge::ascir_op::Pow>("pow0", {"load0", "load0"})
+                   .Build();
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   ::ascir::utils::DumpGraph(graph, "BEFORE");
   Status res = optimize::PassUtils::PruneGraph(graph);
   EXPECT_EQ(res, ge::SUCCESS);
-    ::ascir::utils::DumpGraph(graph, "After");
+  ::ascir::utils::DumpGraph(graph, "After");
   auto cg = ge::AscGraphUtils::GetComputeGraph(graph);
   EXPECT_EQ(cg->GetAllNodesSize(), 3UL);
 }
@@ -5635,10 +5635,10 @@ TEST_F(TestOptimizer, SkipPruneGraphWithScalarData) {
   // 预期：ScalarData 节点被保留（与 Data 节点行为一致）
 
   auto graph = ge::testing::AscGraphBuilder("ScalarDataPrune")
-    .Loops({ge::testing::Sym(32)})
-    .ScalarData("scalar_data0", 0)
-    .Abs("abs0", "scalar_data0")
-    .Build();
+                   .Loops({ge::testing::Sym(32)})
+                   .ScalarData("scalar_data0", 0)
+                   .Abs("abs0", "scalar_data0")
+                   .Build();
   optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
   Status res = optimize::PassUtils::PruneGraph(graph);
   EXPECT_EQ(res, ge::SUCCESS);
@@ -5739,9 +5739,9 @@ TEST_F(TestOptimizer, TransposeWithUB) {
   auto compute_graph = ge::AscGraphUtils::GetComputeGraph(schedule_tasks[1].grouped_graphs[0]);
   ASSERT_EQ(compute_graph->FindNode("transpose"), nullptr);
   ASSERT_EQ(schedule_tasks[0].score_func,
-    "int32_t CalcScore(const AutofuseTilingData &tiling_data) {\n"
-    "  return 1;\n"
-    "}\n");
+            "int32_t CalcScore(const AutofuseTilingData &tiling_data) {\n"
+            "  return 1;\n"
+            "}\n");
   SetCurShapeEnvContext(nullptr);
 }
 
@@ -5838,9 +5838,9 @@ TEST_F(TestOptimizer, TransposeWithDynamicTail) {
   auto compute_graph = ge::AscGraphUtils::GetComputeGraph(schedule_tasks[1].grouped_graphs[0]);
   ASSERT_EQ(compute_graph->FindNode("transpose"), nullptr);
   ASSERT_EQ(schedule_tasks[0].score_func,
-    "int32_t CalcScore(const AutofuseTilingData &tiling_data) {\n"
-    "  return 1;\n"
-    "}\n");
+            "int32_t CalcScore(const AutofuseTilingData &tiling_data) {\n"
+            "  return 1;\n"
+            "}\n");
   SetCurShapeEnvContext(nullptr);
 }
 
@@ -6266,7 +6266,7 @@ TEST_F(TestOptimizer, ReducePartition) {
   load.x = data.y;
   *load.y.axis = {z0.id, z1.id};
   load.y.dtype = ge::DT_FLOAT;
-  *load.y.strides = {s1 ,ge::ops::One};
+  *load.y.strides = {s1, ge::ops::One};
   *load.y.repeats = {s0, s1};
 
   Exp exp("exp");
@@ -6274,7 +6274,7 @@ TEST_F(TestOptimizer, ReducePartition) {
   exp.attr.sched.axis = {z0.id, z1.id};
   *exp.y.axis = {z0.id, z1.id};
   exp.y.dtype = ge::DT_FLOAT;
-  *exp.y.strides = {s1 ,ge::ops::One};
+  *exp.y.strides = {s1, ge::ops::One};
   *exp.y.repeats = {s0, s1};
 
   Sum sum("sum");
@@ -6290,7 +6290,7 @@ TEST_F(TestOptimizer, ReducePartition) {
   broadcast.attr.sched.axis = {z0.id, z1.id};
   *broadcast.y.axis = {z0.id, z1.id};
   broadcast.y.dtype = ge::DT_FLOAT;
-  *broadcast.y.strides = {s1 ,ge::ops::One};
+  *broadcast.y.strides = {s1, ge::ops::One};
   *broadcast.y.repeats = {s0, s1};
 
   Sub sub("sub");
@@ -6299,7 +6299,7 @@ TEST_F(TestOptimizer, ReducePartition) {
   sub.attr.sched.axis = {z0.id, z1.id};
   *sub.y.axis = {z0.id, z1.id};
   sub.y.dtype = ge::DT_FLOAT;
-  *sub.y.strides = {s1 ,ge::ops::One};
+  *sub.y.strides = {s1, ge::ops::One};
   *sub.y.repeats = {s0, s1};
 
   Store store_op1("store1");
@@ -6307,7 +6307,7 @@ TEST_F(TestOptimizer, ReducePartition) {
   store_op1.x = sub.y;
   *store_op1.y.axis = {z0.id, z1.id};
   store_op1.y.dtype = ge::DT_FLOAT;
-  *store_op1.y.strides = {s1 ,ge::ops::One};
+  *store_op1.y.strides = {s1, ge::ops::One};
   *store_op1.y.repeats = {s0, s1};
 
   Output output_op("output");
@@ -6326,8 +6326,10 @@ TEST_F(TestOptimizer, ReducePartition) {
   EXPECT_EQ(fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups.size(), 3);
   EXPECT_EQ(fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[0].impl_graphs.size(), 1);
 
-  auto impl_graph_sum_phase1 = fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[0].impl_graphs[0];
-  auto impl_graph_sum_phase2 = fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[1].impl_graphs[0];
+  auto impl_graph_sum_phase1 =
+      fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[0].impl_graphs[0];
+  auto impl_graph_sum_phase2 =
+      fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[1].impl_graphs[0];
   auto impl_graph_sub = fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[2].impl_graphs[0];
 
   auto phase1_workspace = impl_graph_sum_phase1.FindNode("reduce_partition_0_r_multicore_phase_2_graph_workspace");
@@ -6452,18 +6454,26 @@ TEST_F(TestOptimizer, ReducePartitionLoad) {
   EXPECT_EQ(fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[3].impl_graphs.size(), 1);
   EXPECT_EQ(fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[4].impl_graphs.size(), 2);
 
-  auto impl_graph_max_phase1 = fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[0].impl_graphs[0];
-  auto impl_graph_max_phase2 = fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[1].impl_graphs[0];
-  auto impl_graph_sum_phase1 = fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[2].impl_graphs[0];
-  auto impl_graph_sum_phase2 = fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[3].impl_graphs[0];
+  auto impl_graph_max_phase1 =
+      fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[0].impl_graphs[0];
+  auto impl_graph_max_phase2 =
+      fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[1].impl_graphs[0];
+  auto impl_graph_sum_phase1 =
+      fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[2].impl_graphs[0];
+  auto impl_graph_sum_phase2 =
+      fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[3].impl_graphs[0];
   auto impl_graph_div = fused_scheduled_result.node_idx_to_scheduled_results[0][1].schedule_groups[4].impl_graphs[0];
 
-  auto max_phase1_workspace = impl_graph_max_phase1.FindNode("Reduce_partition_load_0_r_multicore_phase_2_graph_workspace");
-  auto max_phase2_workspace1 = impl_graph_max_phase2.FindNode("Reduce_partition_load_0_r_multicore_phase_2_graph_workspace");
+  auto max_phase1_workspace =
+      impl_graph_max_phase1.FindNode("Reduce_partition_load_0_r_multicore_phase_2_graph_workspace");
+  auto max_phase2_workspace1 =
+      impl_graph_max_phase2.FindNode("Reduce_partition_load_0_r_multicore_phase_2_graph_workspace");
   auto max_phase2_workspace2 = impl_graph_max_phase2.FindNode("b0_max_Workspace");
   auto sum_phase1_workspace1 = impl_graph_sum_phase1.FindNode("b0_max_Workspace");
-  auto sum_phase1_workspace2 = impl_graph_sum_phase1.FindNode("Reduce_partition_load_1_r_multicore_phase_2_graph_workspace");
-  auto sum_phase2_workspace1 = impl_graph_sum_phase2.FindNode("Reduce_partition_load_1_r_multicore_phase_2_graph_workspace");
+  auto sum_phase1_workspace2 =
+      impl_graph_sum_phase1.FindNode("Reduce_partition_load_1_r_multicore_phase_2_graph_workspace");
+  auto sum_phase2_workspace1 =
+      impl_graph_sum_phase2.FindNode("Reduce_partition_load_1_r_multicore_phase_2_graph_workspace");
   auto sum_phase2_workspace2 = impl_graph_sum_phase2.FindNode("b2_sum_Workspace");
   auto div_workspace = impl_graph_div.FindNode("b2_sum_Workspace");
 
@@ -6494,7 +6504,7 @@ TEST_F(TestOptimizer, ReducePartition3) {
   load.x = data.y;
   *load.y.axis = {z0.id, z1.id};
   load.y.dtype = ge::DT_FLOAT;
-  *load.y.strides = {s1 ,ge::ops::One};
+  *load.y.strides = {s1, ge::ops::One};
   *load.y.repeats = {s0, s1};
 
   Exp exp("exp");
@@ -6502,7 +6512,7 @@ TEST_F(TestOptimizer, ReducePartition3) {
   exp.attr.sched.axis = {z0.id, z1.id};
   *exp.y.axis = {z0.id, z1.id};
   exp.y.dtype = ge::DT_FLOAT;
-  *exp.y.strides = {s1 ,ge::ops::One};
+  *exp.y.strides = {s1, ge::ops::One};
   *exp.y.repeats = {s0, s1};
 
   Abs abs("abs");
@@ -6510,7 +6520,7 @@ TEST_F(TestOptimizer, ReducePartition3) {
   abs.x = exp.y;
   *abs.y.axis = {z0.id, z1.id};
   abs.y.dtype = ge::DT_FLOAT;
-  *abs.y.strides = {s1 ,ge::ops::One};
+  *abs.y.strides = {s1, ge::ops::One};
   *abs.y.repeats = {s0, s1};
 
   Sub sub("sub");
@@ -6519,7 +6529,7 @@ TEST_F(TestOptimizer, ReducePartition3) {
   sub.attr.sched.axis = {z0.id, z1.id};
   *sub.y.axis = {z0.id, z1.id};
   sub.y.dtype = ge::DT_FLOAT;
-  *sub.y.strides = {s1 ,ge::ops::One};
+  *sub.y.strides = {s1, ge::ops::One};
   *sub.y.repeats = {s0, s1};
 
   Sum sum("b2_sum");
@@ -6584,7 +6594,7 @@ TEST_F(TestOptimizer, ReducePartition4) {
   load.x = data.y;
   *load.y.axis = {z0.id, z1.id};
   load.y.dtype = ge::DT_FLOAT;
-  *load.y.strides = {s1 ,ge::ops::One};
+  *load.y.strides = {s1, ge::ops::One};
   *load.y.repeats = {s0, s1};
 
   Exp exp("exp");
@@ -6592,7 +6602,7 @@ TEST_F(TestOptimizer, ReducePartition4) {
   exp.attr.sched.axis = {z0.id, z1.id};
   *exp.y.axis = {z0.id, z1.id};
   exp.y.dtype = ge::DT_FLOAT;
-  *exp.y.strides = {s1 ,ge::ops::One};
+  *exp.y.strides = {s1, ge::ops::One};
   *exp.y.repeats = {s0, s1};
 
   Abs abs("abs");
@@ -6600,7 +6610,7 @@ TEST_F(TestOptimizer, ReducePartition4) {
   abs.x = exp.y;
   *abs.y.axis = {z0.id, z1.id};
   abs.y.dtype = ge::DT_FLOAT;
-  *abs.y.strides = {s1 ,ge::ops::One};
+  *abs.y.strides = {s1, ge::ops::One};
   *abs.y.repeats = {s0, s1};
 
   Sub sub("sub");
@@ -6609,7 +6619,7 @@ TEST_F(TestOptimizer, ReducePartition4) {
   sub.attr.sched.axis = {z0.id, z1.id};
   *sub.y.axis = {z0.id, z1.id};
   sub.y.dtype = ge::DT_FLOAT;
-  *sub.y.strides = {s1 ,ge::ops::One};
+  *sub.y.strides = {s1, ge::ops::One};
   *sub.y.repeats = {s0, s1};
 
   Sum sum("b2_sum");
@@ -6633,7 +6643,7 @@ TEST_F(TestOptimizer, ReducePartition4) {
   broadcast.attr.sched.axis = {z0.id, z1.id};
   *broadcast.y.axis = {z0.id, z1.id};
   broadcast.y.dtype = ge::DT_FLOAT;
-  *broadcast.y.strides = {s1 ,ge::ops::One};
+  *broadcast.y.strides = {s1, ge::ops::One};
   *broadcast.y.repeats = {s0, s1};
 
   Store store_op1("store1");
@@ -6641,7 +6651,7 @@ TEST_F(TestOptimizer, ReducePartition4) {
   store_op1.x = broadcast.y;
   *store_op1.y.axis = {z0.id, z1.id};
   store_op1.y.dtype = ge::DT_FLOAT;
-  *store_op1.y.strides = {s1 ,ge::ops::One};
+  *store_op1.y.strides = {s1, ge::ops::One};
   *store_op1.y.repeats = {s0, s1};
 
   Output output_op("output");
@@ -6687,7 +6697,7 @@ TEST_F(TestOptimizer, ReduceRMulticore) {
   load.x = data.y;
   *load.y.axis = {z0.id, z1.id};
   load.y.dtype = ge::DT_FLOAT;
-  *load.y.strides = {s1 ,ge::ops::One};
+  *load.y.strides = {s1, ge::ops::One};
   *load.y.repeats = {s0, s1};
 
   Exp exp("exp");
@@ -6695,7 +6705,7 @@ TEST_F(TestOptimizer, ReduceRMulticore) {
   exp.attr.sched.axis = {z0.id, z1.id};
   *exp.y.axis = {z0.id, z1.id};
   exp.y.dtype = ge::DT_FLOAT;
-  *exp.y.strides = {s1 ,ge::ops::One};
+  *exp.y.strides = {s1, ge::ops::One};
   *exp.y.repeats = {s0, s1};
 
   Abs abs("abs");
@@ -6703,7 +6713,7 @@ TEST_F(TestOptimizer, ReduceRMulticore) {
   abs.x = exp.y;
   *abs.y.axis = {z0.id, z1.id};
   abs.y.dtype = ge::DT_FLOAT;
-  *abs.y.strides = {s1 ,ge::ops::One};
+  *abs.y.strides = {s1, ge::ops::One};
   *abs.y.repeats = {s0, s1};
 
   Sum sum("b2_sum");
@@ -6771,7 +6781,7 @@ TEST_F(TestOptimizer, ReducePartitionScalar) {
   load.x = workspace.y;
   *load.y.axis = {z0.id, z1.id};
   load.y.dtype = ge::DT_FLOAT;
-  *load.y.strides = {s1 ,ge::ops::One};
+  *load.y.strides = {s1, ge::ops::One};
   *load.y.repeats = {s0, s1};
 
   Add add("add");
@@ -6780,7 +6790,7 @@ TEST_F(TestOptimizer, ReducePartitionScalar) {
   add.attr.sched.axis = {z0.id, z1.id};
   *add.y.axis = {z0.id, z1.id};
   add.y.dtype = ge::DT_FLOAT;
-  *add.y.strides = {s1 ,ge::ops::One};
+  *add.y.strides = {s1, ge::ops::One};
   *add.y.repeats = {s0, s1};
 
   Mean mean("b2_mean");
@@ -6796,7 +6806,7 @@ TEST_F(TestOptimizer, ReducePartitionScalar) {
   broadcast.attr.sched.axis = {z0.id, z1.id};
   *broadcast.y.axis = {z0.id, z1.id};
   broadcast.y.dtype = ge::DT_FLOAT;
-  *broadcast.y.strides = {s1 ,ge::ops::One};
+  *broadcast.y.strides = {s1, ge::ops::One};
   *broadcast.y.repeats = {s0, s1};
 
   Sub sub("sub");
@@ -6805,7 +6815,7 @@ TEST_F(TestOptimizer, ReducePartitionScalar) {
   sub.attr.sched.axis = {z0.id, z1.id};
   *sub.y.axis = {z0.id, z1.id};
   sub.y.dtype = ge::DT_FLOAT;
-  *sub.y.strides = {s1 ,ge::ops::One};
+  *sub.y.strides = {s1, ge::ops::One};
   *sub.y.repeats = {s0, s1};
 
   Add add1("add1");
@@ -6814,7 +6824,7 @@ TEST_F(TestOptimizer, ReducePartitionScalar) {
   add1.attr.sched.axis = {z0.id, z1.id};
   *add1.y.axis = {z0.id, z1.id};
   add1.y.dtype = ge::DT_FLOAT;
-  *add1.y.strides = {s1 ,ge::ops::One};
+  *add1.y.strides = {s1, ge::ops::One};
   *add1.y.repeats = {s0, s1};
 
   Store store_op1("store1");
@@ -6985,7 +6995,7 @@ TEST_F(TestOptimizer, LoadOpSequenceAdjustCase1) {
   load0.x = data0.y;
   *load0.y.axis = {z0.id, z1.id};
   load0.y.dtype = ge::DT_FLOAT;
-  *load0.y.strides = {s1 ,ge::ops::One};
+  *load0.y.strides = {s1, ge::ops::One};
   *load0.y.repeats = {s0, s1};
 
   ge::ascir_op::Abs abs("abs");
@@ -7007,7 +7017,7 @@ TEST_F(TestOptimizer, LoadOpSequenceAdjustCase1) {
   load1.x = data1.y;
   *load1.y.axis = {z0.id, z1.id};
   load1.y.dtype = ge::DT_FLOAT;
-  *load1.y.strides = {ge::ops::One ,ge::ops::One};
+  *load1.y.strides = {ge::ops::One, ge::ops::One};
   *load1.y.repeats = {ge::ops::One, ge::ops::One};
 
   Broadcast broadcast("broadcast");
@@ -7015,7 +7025,7 @@ TEST_F(TestOptimizer, LoadOpSequenceAdjustCase1) {
   broadcast.attr.sched.axis = {z0.id, z1.id};
   *broadcast.y.axis = {z0.id, z1.id};
   broadcast.y.dtype = ge::DT_FLOAT;
-  *broadcast.y.strides = {s1 ,ge::ops::One};
+  *broadcast.y.strides = {s1, ge::ops::One};
   *broadcast.y.repeats = {s0, s1};
 
   ascir_op::Add add_op("add");
@@ -7032,7 +7042,7 @@ TEST_F(TestOptimizer, LoadOpSequenceAdjustCase1) {
   store_op.x = add_op.y;
   *store_op.y.axis = {z0.id, z1.id};
   store_op.y.dtype = ge::DT_FLOAT;
-  *store_op.y.strides = {s1 ,ge::ops::One};
+  *store_op.y.strides = {s1, ge::ops::One};
   *store_op.y.repeats = {s0, s1};
 
   Output output_op("output");
@@ -7050,7 +7060,8 @@ TEST_F(TestOptimizer, LoadOpSequenceAdjustCase1) {
   ::ascir::FusedScheduledResult fused_scheduled_result;
   EXPECT_EQ(optimizer.Optimize(graph, fused_scheduled_result), 0);
 
-  for (const auto &node : fused_scheduled_result.node_idx_to_scheduled_results[0][0].schedule_groups[0].impl_graphs[0].GetAllNodes()) {
+  for (const auto &node :
+       fused_scheduled_result.node_idx_to_scheduled_results[0][0].schedule_groups[0].impl_graphs[0].GetAllNodes()) {
     if (node->GetOpDesc()->GetId() == 2) {
       EXPECT_EQ(node->GetOpDesc()->GetType(), "Data");
     }
@@ -7080,7 +7091,7 @@ TEST_F(TestOptimizer, LoadOpSequenceAdjustCase2) {
   data0.y.dtype = ge::DT_FLOAT;
   *data0.y.axis = {z0.id, z1.id};
   data0.attr.api.compute_type = ComputeType::kComputeInvalid;
-  *data0.y.strides = {s1 ,ge::ops::One};
+  *data0.y.strides = {s1, ge::ops::One};
   *data0.y.repeats = {s0, s1};
   data0.ir_attr.SetIndex(0);
 
@@ -7089,7 +7100,7 @@ TEST_F(TestOptimizer, LoadOpSequenceAdjustCase2) {
   load0.x = data0.y;
   *load0.y.axis = {z0.id, z1.id};
   load0.y.dtype = ge::DT_FLOAT;
-  *load0.y.strides = {s1 ,ge::ops::One};
+  *load0.y.strides = {s1, ge::ops::One};
   *load0.y.repeats = {s0, s1};
 
   ge::ascir_op::Abs abs("abs");
@@ -7160,7 +7171,6 @@ TEST_F(TestOptimizer, LoadOpSequenceAdjustCase2) {
   *broadcast2.y.repeats = {One, s1};
   *broadcast2.y.strides = {Zero, One};
 
-
   Broadcast broadcast3("broadcast3");
   broadcast3.x = broadcast2.y;
   broadcast3.attr.sched.axis = {z0.id, z1.id};
@@ -7183,7 +7193,7 @@ TEST_F(TestOptimizer, LoadOpSequenceAdjustCase2) {
   store_op.x = mul.y;
   *store_op.y.axis = {z0.id, z1.id};
   store_op.y.dtype = ge::DT_FLOAT;
-  *store_op.y.strides = {s1 ,ge::ops::One};
+  *store_op.y.strides = {s1, ge::ops::One};
   *store_op.y.repeats = {s0, s1};
 
   Output output_op("output");
@@ -7195,7 +7205,8 @@ TEST_F(TestOptimizer, LoadOpSequenceAdjustCase2) {
   ::ascir::FusedScheduledResult fused_scheduled_result;
   EXPECT_EQ(optimizer.Optimize(graph, fused_scheduled_result), 0);
 
-  for (const auto &node : fused_scheduled_result.node_idx_to_scheduled_results[0][0].schedule_groups[0].impl_graphs[0].GetAllNodes()) {
+  for (const auto &node :
+       fused_scheduled_result.node_idx_to_scheduled_results[0][0].schedule_groups[0].impl_graphs[0].GetAllNodes()) {
     if (node->GetOpDesc()->GetId() == 2) {
       EXPECT_EQ(node->GetOpDesc()->GetType(), "Data");
     }
@@ -7497,7 +7508,6 @@ TEST_F(TestOptimizer, LastAxisStoreWithStride) {
   *load0.y.axis = {z0.id};
   *load0.y.repeats = {s0};
   *load0.y.strides = {ge::ops::One};
-
 
   Store store0("store0");
   store0.attr.sched.axis = {z0.id};

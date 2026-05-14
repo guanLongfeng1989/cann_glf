@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -53,15 +53,15 @@ const std::set<std::string> kJitCompileEnabledByArch = {
 aclError CheckInput(const char *opType, const int32_t numInputs, const aclTensorDesc *const inputDesc[],
                     const aclDataBuffer *const inputs[], const int32_t numOutputs,
                     const aclTensorDesc *const outputDesc[], aclDataBuffer *const outputs[],
-                    const aclopCompileType compileFlag)
-{
+                    const aclopCompileType compileFlag) {
     ACL_REQUIRES_NON_NEGATIVE(numInputs);
     ACL_REQUIRES_NON_NEGATIVE(numOutputs);
     if (compileFlag != ACL_COMPILE_SYS && compileFlag != ACL_COMPILE_UNREGISTERED) {
         ACL_LOG_ERROR("[Check][Type]aclopCompile compile type[%d] not support", static_cast<int32_t>(compileFlag));
         acl::AclErrorLogManager::ReportInputError(
             acl::UNSUPPORTED_FEATURE_MSG, std::vector<const char *>({"feature", "reason"}),
-            std::vector<const char *>({"compile type", "must be equal to ACL_COMPILE_SYS or ACL_COMPILE_UNREGISTERED"}));
+            std::vector<const char *>(
+                {"compile type", "must be equal to ACL_COMPILE_SYS or ACL_COMPILE_UNREGISTERED"}));
         return ACL_ERROR_API_NOT_SUPPORT;
     }
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(opType);
@@ -78,8 +78,7 @@ aclError ConstructAclOp(acl::AclOp &aclOp, const char *opType, const int32_t num
                         const int32_t numOutputs, const aclTensorDesc *const outputDesc[],
                         aclDataBuffer *const outputs[], const aclopAttr *attr, const aclopEngineType engineType,
                         const aclopCompileType compileFlag, const char *opPath, const acl::OpExecuteType executeType,
-                        const bool isCompile)
-{
+                        const bool isCompile) {
     aclOp.opType.assign(opType);
     aclOp.numInputs = numInputs;
     aclOp.inputDesc = inputDesc;
@@ -106,8 +105,7 @@ aclError ConstructAclOp(acl::AclOp &aclOp, const char *opType, const int32_t num
     return ACL_SUCCESS;
 }
 
-aclError CopyOptValue(char *value, size_t length, const std::string &str)
-{
+aclError CopyOptValue(char *value, size_t length, const std::string &str) {
     if (length < str.size() + 1U) {
         ACL_LOG_ERROR("[Check][PARAM] length[%zu] < str_size[%zu] + 1U", length, str.size());
         return ACL_ERROR_FAILURE;
@@ -120,8 +118,7 @@ aclError CopyOptValue(char *value, size_t length, const std::string &str)
     return ACL_SUCCESS;
 }
 
-std::string GetDefaultJitCompileValue()
-{
+std::string GetDefaultJitCompileValue() {
     std::string jit_compile_value = "disable";
     constexpr uint32_t kMaxValueLen = 16U;
     char npuArch[kMaxValueLen] = {0};
@@ -142,28 +139,30 @@ std::string GetDefaultJitCompileValue()
 
 aclError aclopCompile(const char *opType, int numInputs, const aclTensorDesc *const inputDesc[], int numOutputs,
                       const aclTensorDesc *const outputDesc[], const aclopAttr *attr, aclopEngineType engineType,
-                      aclopCompileType compileFlag, const char *opPath)
-{
+                      aclopCompileType compileFlag, const char *opPath) {
     ACL_PROFILING_REG(acl::AclProfType::AclopCompile);
     ACL_REQUIRES_NON_NEGATIVE(numInputs);
     ACL_REQUIRES_NON_NEGATIVE(numOutputs);
     if (compileFlag != ACL_COMPILE_SYS && compileFlag != ACL_COMPILE_UNREGISTERED) {
         ACL_LOG_ERROR("[Check][CompileFlag]aclopCompileType [%d] not support", static_cast<int32_t>(compileFlag));
-        acl::AclErrorLogManager::ReportInputError(acl::INVALID_PARAM_MSG, std::vector<const char *>({"param", "value",
-            "reason"}), std::vector<const char *>({"compile type", std::to_string(compileFlag).c_str(), "not in range"}));
+        acl::AclErrorLogManager::ReportInputError(
+            acl::INVALID_PARAM_MSG, std::vector<const char *>({"param", "value", "reason"}),
+            std::vector<const char *>({"compile type", std::to_string(compileFlag).c_str(), "not in range"}));
         return ACL_ERROR_API_NOT_SUPPORT;
     }
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(opType);
     ACL_REQUIRES_OK(acl::array_utils::CheckPtrArray(numInputs, inputDesc));
     ACL_REQUIRES_OK(acl::array_utils::CheckPtrArray(numOutputs, outputDesc));
     if (acl::array_utils::IsHostMemTensorDesc(numInputs, inputDesc) != ACL_SUCCESS) {
-        ACL_LOG_INNER_ERROR("[Check][TensorDesc]aclopCompile ACL_MEMTYPE_HOST or "
-                            "ACL_MEMTYPE_HOST_COMPILE_INDEPENDENT placeMent in inputDesc not support");
+        ACL_LOG_INNER_ERROR(
+            "[Check][TensorDesc]aclopCompile ACL_MEMTYPE_HOST or "
+            "ACL_MEMTYPE_HOST_COMPILE_INDEPENDENT placeMent in inputDesc not support");
         return ACL_ERROR_API_NOT_SUPPORT;
     }
     if (acl::array_utils::IsHostMemTensorDesc(numOutputs, outputDesc) != ACL_SUCCESS) {
-        ACL_LOG_INNER_ERROR("[Check][TensorDesc]aclopCompile ACL_MEMTYPE_HOST or "
-                            "ACL_MEMTYPE_HOST_COMPILE_INDEPENDENT placeMent in outputDesc not support");
+        ACL_LOG_INNER_ERROR(
+            "[Check][TensorDesc]aclopCompile ACL_MEMTYPE_HOST or "
+            "ACL_MEMTYPE_HOST_COMPILE_INDEPENDENT placeMent in outputDesc not support");
         return ACL_ERROR_API_NOT_SUPPORT;
     }
 
@@ -183,7 +182,8 @@ aclError aclopCompile(const char *opType, int numInputs, const aclTensorDesc *co
         if (opPath == nullptr) {
             ACL_LOG_ERROR("[Check][CompileFlag]opPath cannot be null while compileFlag is %d", compileFlag);
             acl::AclErrorLogManager::ReportInputError(acl::INVALID_NULL_POINTER_MSG,
-                std::vector<const char *>({"param"}), std::vector<const char *>({"opPath"}));
+                                                      std::vector<const char *>({"param"}),
+                                                      std::vector<const char *>({"opPath"}));
             return ACL_ERROR_INVALID_PARAM;
         }
         aclOp.opPath = std::string(opPath);
@@ -196,8 +196,7 @@ aclError aclopCompileAndExecute(const char *opType, int numInputs, const aclTens
                                 const aclDataBuffer *const inputs[], int numOutputs,
                                 const aclTensorDesc *const outputDesc[], aclDataBuffer *const outputs[],
                                 const aclopAttr *attr, aclopEngineType engineType, aclopCompileType compileFlag,
-                                const char *opPath, aclrtStream stream)
-{
+                                const char *opPath, aclrtStream stream) {
     ACL_PROFILING_REG(acl::AclProfType::AclopCompileAndExecute);
     RT2_PROFILING_SCOPE(gert::profiling::kUnknownName, gert::profiling::kAclCompileAndExecute);
     ACL_REQUIRES_OK(CheckInput(opType, numInputs, inputDesc, inputs, numOutputs, outputDesc, outputs, compileFlag));
@@ -229,8 +228,7 @@ aclError aclopCompileAndExecute(const char *opType, int numInputs, const aclTens
 aclError aclopCompileAndExecuteV2(const char *opType, int numInputs, aclTensorDesc *inputDesc[],
                                   aclDataBuffer *inputs[], int numOutputs, aclTensorDesc *outputDesc[],
                                   aclDataBuffer *outputs[], aclopAttr *attr, aclopEngineType engineType,
-                                  aclopCompileType compileFlag, const char *opPath, aclrtStream stream)
-{
+                                  aclopCompileType compileFlag, const char *opPath, aclrtStream stream) {
     ACL_PROFILING_REG(acl::AclProfType::AclopCompileAndExecuteV2);
     RT2_PROFILING_SCOPE(gert::profiling::kUnknownName, gert::profiling::kAclCompileAndExecuteV2);
     ACL_REQUIRES_OK(CheckInput(opType, numInputs, inputDesc, inputs, numOutputs, outputDesc, outputs, compileFlag));
@@ -258,8 +256,7 @@ aclError aclopCompileAndExecuteV2(const char *opType, int numInputs, aclTensorDe
     return acl::OpExecutor::ExecuteAsync(aclOp, inputs, outputs, stream);
 }
 
-aclError aclSetCompileopt(aclCompileOpt opt, const char *value)
-{
+aclError aclSetCompileopt(aclCompileOpt opt, const char *value) {
     ACL_LOG_INFO("start to execute aclSetCompileopt");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(value);
 
@@ -270,9 +267,10 @@ aclError aclSetCompileopt(aclCompileOpt opt, const char *value)
 
     std::string optStr = compileOptMap.find(opt) != compileOptMap.cend() ? compileOptMap[opt] : "";
     if (optStr.empty()) {
-        ACL_LOG_INNER_ERROR("[Check][Opt]Cannot find any options[%d] valid in enum aclCompileOpt, "
-                            "please check input option.",
-                            opt);
+        ACL_LOG_INNER_ERROR(
+            "[Check][Opt]Cannot find any options[%d] valid in enum aclCompileOpt, "
+            "please check input option.",
+            opt);
         return ACL_ERROR_INTERNAL_ERROR;
     }
 
@@ -292,8 +290,7 @@ aclError aclSetCompileopt(aclCompileOpt opt, const char *value)
     return ACL_SUCCESS;
 }
 
-size_t aclGetCompileoptSize(aclCompileOpt opt)
-{
+size_t aclGetCompileoptSize(aclCompileOpt opt) {
     if (opt == ACL_OP_JIT_COMPILE) {
         (void)opt;
         return COMPILE_OPT_SIZE;
@@ -308,8 +305,7 @@ size_t aclGetCompileoptSize(aclCompileOpt opt)
     return value.empty() ? 0UL : (value.size() + 1UL);
 }
 
-aclError aclGetCompileopt(aclCompileOpt opt, char *value, size_t length)
-{
+aclError aclGetCompileopt(aclCompileOpt opt, char *value, size_t length) {
     ACL_REQUIRES_NOT_NULL(value);
     if (opt == ACL_OP_DEBUG_OPTION) {
         std::string optValue;
@@ -325,8 +321,7 @@ aclError aclGetCompileopt(aclCompileOpt opt, char *value, size_t length)
     return ACL_ERROR_API_NOT_SUPPORT;
 }
 
-aclError aclopSetCompileFlag(aclOpCompileFlag flag)
-{
+aclError aclopSetCompileFlag(aclOpCompileFlag flag) {
     ACL_LOG_INFO("start to execute aclopSetCompileFlag, flag is %d", static_cast<int32_t>(flag));
     ACL_REQUIRES_OK(acl::OpCompileProcessor::GetInstance().SetCompileFlag(static_cast<int32_t>(flag)));
     return ACL_SUCCESS;
@@ -336,8 +331,7 @@ aclError aclGenGraphAndDumpForOp(const char *opType, int numInputs, const aclTen
                                  const aclDataBuffer *const inputs[], int numOutputs,
                                  const aclTensorDesc *const outputDesc[], aclDataBuffer *const outputs[],
                                  const aclopAttr *attr, aclopEngineType engineType, const char *graphDumpPath,
-                                 const aclGraphDumpOption *graphDumpOpt)
-{
+                                 const aclGraphDumpOption *graphDumpOpt) {
     ACL_PROFILING_REG(acl::AclProfType::AclGenGraphAndDumpForOp);
     ACL_LOG_INFO("start to execute aclGenGraphAndDumpForOp");
     if (graphDumpOpt != nullptr) {
@@ -378,13 +372,11 @@ aclError aclGenGraphAndDumpForOp(const char *opType, int numInputs, const aclTen
     return acl::OpCompileProcessor::GetInstance().OpCompileAndDump(aclOp, graphDumpPath, graphDumpOpt);
 }
 
-aclGraphDumpOption *aclCreateGraphDumpOpt()
-{
+aclGraphDumpOption *aclCreateGraphDumpOpt() {
     return new (std::nothrow) aclGraphDumpOption();
 }
 
-aclError aclDestroyGraphDumpOpt(const aclGraphDumpOption *graphDumpOpt)
-{
+aclError aclDestroyGraphDumpOpt(const aclGraphDumpOption *graphDumpOpt) {
     if (graphDumpOpt == nullptr) {
         return ACL_ERROR_INVALID_PARAM;
     }

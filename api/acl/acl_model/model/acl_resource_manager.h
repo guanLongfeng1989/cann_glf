@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -32,26 +32,26 @@
 
 namespace acl {
 class ExternalAllocatorDesc {
-public:
-    ExternalAllocatorDesc(): obj(nullptr), allocFunc(nullptr), freeFunc(nullptr), allocAdviseFunc(nullptr), getAddrFromBlockFunc(nullptr) {}
-    ExternalAllocatorDesc(aclrtAllocator allocator,
-                     aclrtAllocatorAllocFunc allocFunction,
-                     aclrtAllocatorFreeFunc freeFunction,
-                     aclrtAllocatorAllocAdviseFunc allocAdviseFunction,
-                     aclrtAllocatorGetAddrFromBlockFunc getAddrFromBlockFunction) :
-                     obj(allocator),
-                     allocFunc(allocFunction),
-                     freeFunc(freeFunction),
-                     allocAdviseFunc(allocAdviseFunction),
-                     getAddrFromBlockFunc(getAddrFromBlockFunction) {}
+   public:
+    ExternalAllocatorDesc()
+        : obj(nullptr),
+          allocFunc(nullptr),
+          freeFunc(nullptr),
+          allocAdviseFunc(nullptr),
+          getAddrFromBlockFunc(nullptr) {}
+    ExternalAllocatorDesc(aclrtAllocator allocator, aclrtAllocatorAllocFunc allocFunction,
+                          aclrtAllocatorFreeFunc freeFunction, aclrtAllocatorAllocAdviseFunc allocAdviseFunction,
+                          aclrtAllocatorGetAddrFromBlockFunc getAddrFromBlockFunction)
+        : obj(allocator),
+          allocFunc(allocFunction),
+          freeFunc(freeFunction),
+          allocAdviseFunc(allocAdviseFunction),
+          getAddrFromBlockFunc(getAddrFromBlockFunction) {}
     ~ExternalAllocatorDesc() {}
-    bool operator==(const ExternalAllocatorDesc &allocatorDesc) const
-    {
-        return obj == allocatorDesc.obj &&
-                allocFunc == allocatorDesc.allocFunc &&
-                freeFunc == allocatorDesc.freeFunc &&
-                allocAdviseFunc == allocatorDesc.allocAdviseFunc &&
-                getAddrFromBlockFunc == allocatorDesc.getAddrFromBlockFunc;
+    bool operator==(const ExternalAllocatorDesc &allocatorDesc) const {
+        return obj == allocatorDesc.obj && allocFunc == allocatorDesc.allocFunc && freeFunc == allocatorDesc.freeFunc &&
+               allocAdviseFunc == allocatorDesc.allocAdviseFunc &&
+               getAddrFromBlockFunc == allocatorDesc.getAddrFromBlockFunc;
     }
     aclrtAllocator obj;
     aclrtAllocatorAllocFunc allocFunc;
@@ -60,16 +60,14 @@ public:
     aclrtAllocatorGetAddrFromBlockFunc getAddrFromBlockFunc;
 };
 
-
 class ACL_FUNC_VISIBILITY AclResourceManager {
-public:
+   public:
     ~AclResourceManager();
 
     static AclResourceManager &GetInstance();
 
     // executor
-    bool IsRuntimeV2Enable(bool isModel) const
-    {
+    bool IsRuntimeV2Enable(bool isModel) const {
         return isModel ? enableRuntimeV2ForModel_ : enableRuntimeV2ForSingleOp_;
     }
 
@@ -82,10 +80,10 @@ public:
     std::shared_ptr<gert::RtSession> GetRtSession(const uint32_t rtSessionId);
     // allocator
     std::shared_ptr<gert::Allocators> GetAllocators(const aclrtStream stream, bool createDefaultAllocator = true);
-    void CleanAllocators(const void * const cacheKey);
-    std::shared_ptr<gert::Allocators> CreateExternalAllocators(const void * const cacheKey,
+    void CleanAllocators(const void *const cacheKey);
+    std::shared_ptr<gert::Allocators> CreateExternalAllocators(const void *const cacheKey,
                                                                ExternalAllocatorDesc &allocatorDesc);
-    std::shared_ptr<gert::Allocators> CreateDefaultAllocators(const void * const cacheKey);
+    std::shared_ptr<gert::Allocators> CreateDefaultAllocators(const void *const cacheKey);
     std::shared_ptr<gert::Allocators> UpdateExternalAllocators(aclrtStream stream);
     std::shared_ptr<gert::Allocators> CreateAllocators(std::shared_ptr<ge::Allocator> &deviceAllocator);
 
@@ -107,15 +105,17 @@ public:
 
     void HandleReleaseSourceByStream(aclrtStream stream, aclrtStreamState state, void *args);
     void HandleReleaseSourceByDevice(int32_t deviceId, aclrtDeviceState state, void *args) const;
-private:
+
+   private:
     AclResourceManager();
     void GetRuntimeV2Env();
-private:
+
+   private:
     // executor
     // model id 0 is invalid value
     std::unordered_map<uint32_t, std::shared_ptr<gert::ModelV2Executor>> executorMap_{{0U, nullptr}};
-    std::atomic_uint32_t modelIdGenerator_ {std::numeric_limits<uint32_t>::max() / 2U};
-    std::atomic_uint64_t sessionIdGenerator_ {std::numeric_limits<uint64_t>::max() / 2U};
+    std::atomic_uint32_t modelIdGenerator_{std::numeric_limits<uint32_t>::max() / 2U};
+    std::atomic_uint64_t sessionIdGenerator_{std::numeric_limits<uint64_t>::max() / 2U};
     bool enableRuntimeV2ForModel_ = true;
     bool enableRuntimeV2ForSingleOp_ = true;
     std::mutex mutex_;
@@ -123,13 +123,15 @@ private:
 
     // allocator
     // note: op_model的executor的释放依赖allocator
-    std::map<const void *, std::shared_ptr<gert::Allocators>> streamDefaultAllocator_; // cacheKey + default_allocator_handle
-    std::map<const void *, std::pair<ExternalAllocatorDesc, std::shared_ptr<gert::Allocators>>> streamExternalAllocator_;
+    std::map<const void *, std::shared_ptr<gert::Allocators>>
+        streamDefaultAllocator_;  // cacheKey + default_allocator_handle
+    std::map<const void *, std::pair<ExternalAllocatorDesc, std::shared_ptr<gert::Allocators>>>
+        streamExternalAllocator_;
     std::recursive_mutex streamAllocatorMutex_;
 
     std::unordered_map<uint32_t, BundleModelInfo> bundleInfos_;
     std::unordered_set<uint32_t> bundleInnerIds_;
 };
-}
+}  // namespace acl
 
-#endif // ASCEND_ACL_RESOURCE_MANAGER_H
+#endif  // ASCEND_ACL_RESOURCE_MANAGER_H

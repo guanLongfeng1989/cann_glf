@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -25,12 +25,12 @@ class NddmaTemplate : public BaseTemplate {
                              const bool is_need_realignment = false);
   static Status AddTransposeNodeAfter(ge::AscGraph &graph, const ge::AscNodePtr &node,
                                       ge::AscNodePtr &new_transpose_node, const ge::AscNodePtr &old_transpose_node);
-  static Status MergeLoadAndTranspose(const ge::AscNodePtr &load_node, ge::AscGraph& new_case);
-  static Status TransposeToNddmaNode(const ge::AscNodePtr &transpose_node, ge::AscGraph& new_case);
+  static Status MergeLoadAndTranspose(const ge::AscNodePtr &load_node, ge::AscGraph &new_case);
+  static Status TransposeToNddmaNode(const ge::AscNodePtr &transpose_node, ge::AscGraph &new_case);
   ge::Status Generate(const ge::AscGraph &origin_graph, const ge::AscGraph &based_case,
                       ge::AscGraph &new_case) override;
   static Status SwapCastBrcAndGenNddma(const ge::AscNodePtr &node_cast, const ge::AscNodePtr &node_load,
-      ge::AscGraph &new_case);
+                                       ge::AscGraph &new_case);
   bool NeedDropBasedCase(const ge::AscGraph &origin_graph, const ge::AscGraph &based_case,
                          const ge::AscGraph &new_case) override;
   static Status ReAlignVectorizedStrides(const ge::AscNodePtr &node);
@@ -45,4 +45,4 @@ class NddmaTemplate : public BaseTemplate {
 };
 }  // namespace optimize
 
-#endif //OPTIMIZE_PLATFORM_V2_TEMPLATE_NDDMA_TEMPLATE_H
+#endif  // OPTIMIZE_PLATFORM_V2_TEMPLATE_NDDMA_TEMPLATE_H

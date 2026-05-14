@@ -23,9 +23,7 @@ namespace minidag {
  * @param context Stream Pass 上下文
  * @return ge::SUCCESS 成功，ge::FAILED 失败
  */
-ge::Status RunMiniDAGStreamPass(
-    const ge::ConstGraphPtr &graph,
-    ge::StreamPassContext &context);
+ge::Status RunMiniDAGStreamPass(const ge::ConstGraphPtr &graph, ge::StreamPassContext &context);
 }  // namespace minidag
 
 #endif  // GE_GRAPH_BUILD_STREAM_DAG_STREAM_ALLOCATOR_PASS_H_

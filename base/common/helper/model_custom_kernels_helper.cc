@@ -82,7 +82,7 @@ Status ModelHelper::SerializeCustomOpKernel(PortableOp *serializable_op, const s
 }
 
 Status ModelHelper::SaveCustomOpsPartition(std::shared_ptr<OmFileSaveHelper> &om_file_save_helper,
-                                               const GeRootModelPtr &ge_root_model) {
+                                           const GeRootModelPtr &ge_root_model) {
   std::set<std::string> used_custom_op_types;
   GE_ASSERT_SUCCESS(CollectUsedCustomOpTypes(ge_root_model, used_custom_op_types));
 
@@ -109,8 +109,7 @@ Status ModelHelper::SaveCustomOpsPartition(std::shared_ptr<OmFileSaveHelper> &om
       serializable_ops.emplace_back(op_type_str, serializable_op);
     }
     if (has_serializable_custom_op && has_non_serializable_custom_op) {
-      GELOGE(FAILED,
-             "[CUSTOM OP] graph contains both serializable and non-serializable custom ops.");
+      GELOGE(FAILED, "[CUSTOM OP] graph contains both serializable and non-serializable custom ops.");
       return FAILED;
     }
   }
@@ -141,8 +140,7 @@ Status ModelHelper::LoadCustomOps(const OmFileLoadHelper &om_load_helper) const 
     return SUCCESS;
   }
 
-  GE_CHK_STATUS_RET(CustomOpFactory::LoadCustomOpsPartition(custom_ops_partition.data,
-                                                                 custom_ops_partition.size),
+  GE_CHK_STATUS_RET(CustomOpFactory::LoadCustomOpsPartition(custom_ops_partition.data, custom_ops_partition.size),
                     "[CUSTOM OP] Load custom ops partition failed.");
   return SUCCESS;
 }

@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -17,21 +17,18 @@
 #include "log_inner.h"
 
 namespace {
-void HandleReleaseSourceByDevice(int32_t deviceId, aclrtDeviceState state, void *args)
-{
+void HandleReleaseSourceByDevice(int32_t deviceId, aclrtDeviceState state, void *args) {
     acl::AclResourceManager::GetInstance().HandleReleaseSourceByDevice(deviceId, state, args);
 }
 
-void HandleReleaseSourceByStream(aclrtStream stream, aclrtStreamState state, void *args)
-{
+void HandleReleaseSourceByStream(aclrtStream stream, aclrtStreamState state, void *args) {
     acl::AclResourceManager::GetInstance().HandleReleaseSourceByStream(stream, state, args);
 }
-}
+}  // namespace
 
 namespace acl {
 // --------------------------------initialize----------------------------------------------------------------------
-aclError AclMdlInitCallbackFunc(const char *configStr, size_t len, void *userData)
-{
+aclError AclMdlInitCallbackFunc(const char *configStr, size_t len, void *userData) {
     (void)configStr;
     (void)len;
     (void)userData;
@@ -43,17 +40,14 @@ aclError AclMdlInitCallbackFunc(const char *configStr, size_t len, void *userDat
     ACL_REQUIRES_CALL_GE_OK(geRet, "[Init][Geexecutor]init ge executor failed, ge errorCode = %u", geRet);
     return ACL_SUCCESS;
 }
-__attribute__((constructor)) aclError RegAclMdlInitCallback()
-{
+__attribute__((constructor)) aclError RegAclMdlInitCallback() {
     return aclInitCallbackRegister(ACL_REG_TYPE_ACL_MODEL, AclMdlInitCallbackFunc, nullptr);
 }
-__attribute__((destructor)) aclError UnRegAclMdlInitCallback()
-{
+__attribute__((destructor)) aclError UnRegAclMdlInitCallback() {
     return aclInitCallbackUnRegister(ACL_REG_TYPE_ACL_MODEL, AclMdlInitCallbackFunc);
 }
 
-aclError ResourceInitCallbackFunc(const char *configStr, size_t len, void *userData)
-{
+aclError ResourceInitCallbackFunc(const char *configStr, size_t len, void *userData) {
     (void)configStr;
     (void)len;
     (void)userData;
@@ -73,17 +67,14 @@ aclError ResourceInitCallbackFunc(const char *configStr, size_t len, void *userD
     }
     return ACL_SUCCESS;
 }
-__attribute__((constructor)) aclError RegResourceInitCallback()
-{
+__attribute__((constructor)) aclError RegResourceInitCallback() {
     return aclInitCallbackRegister(ACL_REG_TYPE_OTHER, ResourceInitCallbackFunc, nullptr);
 }
-__attribute__((destructor)) aclError UnRegResourceInitCallback()
-{
+__attribute__((destructor)) aclError UnRegResourceInitCallback() {
     return aclInitCallbackUnRegister(ACL_REG_TYPE_OTHER, ResourceInitCallbackFunc);
 }
 
-aclError Om2DumpInitCallbackFunc(const char *configStr, size_t len, void *userData)
-{
+aclError Om2DumpInitCallbackFunc(const char *configStr, size_t len, void *userData) {
     (void)configStr;
     (void)len;
     (void)userData;
@@ -92,18 +83,15 @@ aclError Om2DumpInitCallbackFunc(const char *configStr, size_t len, void *userDa
     ACL_REQUIRES_CALL_GE_OK(geRet, "[Init][Om2Dump]init om2 dump failed, ge errorCode = %u", geRet);
     return ACL_SUCCESS;
 }
-__attribute__((constructor)) aclError RegOm2DumpInitCallback()
-{
+__attribute__((constructor)) aclError RegOm2DumpInitCallback() {
     return aclInitCallbackRegister(ACL_REG_TYPE_OTHER, Om2DumpInitCallbackFunc, nullptr);
 }
-__attribute__((destructor)) aclError UnRegOm2DumpInitCallback()
-{
+__attribute__((destructor)) aclError UnRegOm2DumpInitCallback() {
     return aclInitCallbackUnRegister(ACL_REG_TYPE_OTHER, Om2DumpInitCallbackFunc);
 }
 
 // --------------------------------finalize----------------------------------------------------------------------
-aclError AclMdlFinalizeCallbackFunc(void *userData)
-{
+aclError AclMdlFinalizeCallbackFunc(void *userData) {
     (void)userData;
     ACL_LOG_INFO("start to enter AclMdlFinalizeCallbackFunc");
     // Finalize GeExecutor
@@ -115,17 +103,14 @@ aclError AclMdlFinalizeCallbackFunc(void *userData)
     }
     return ACL_SUCCESS;
 }
-__attribute__((constructor)) aclError RegAclMdlFinalizeCallback()
-{
+__attribute__((constructor)) aclError RegAclMdlFinalizeCallback() {
     return aclFinalizeCallbackRegister(ACL_REG_TYPE_ACL_MODEL, AclMdlFinalizeCallbackFunc, nullptr);
 }
-__attribute__((destructor)) aclError UnRegAclMdlFinalizeCallback()
-{
+__attribute__((destructor)) aclError UnRegAclMdlFinalizeCallback() {
     return aclFinalizeCallbackUnRegister(ACL_REG_TYPE_ACL_MODEL, AclMdlFinalizeCallbackFunc);
 }
 
-aclError ResourceFinalizeCallbackFunc(void *userData)
-{
+aclError ResourceFinalizeCallbackFunc(void *userData) {
     (void)userData;
     ACL_LOG_INFO("start to enter ResourceFinalizeCallbackFunc");
     // unregister ge release function by stream
@@ -143,12 +128,10 @@ aclError ResourceFinalizeCallbackFunc(void *userData)
     }
     return ACL_SUCCESS;
 }
-__attribute__((constructor)) aclError RegResourceFinalizeCallback()
-{
+__attribute__((constructor)) aclError RegResourceFinalizeCallback() {
     return aclFinalizeCallbackRegister(ACL_REG_TYPE_OTHER, ResourceFinalizeCallbackFunc, nullptr);
 }
-__attribute__((destructor)) aclError UnRegResourceFinalizeCallback()
-{
+__attribute__((destructor)) aclError UnRegResourceFinalizeCallback() {
     return aclFinalizeCallbackUnRegister(ACL_REG_TYPE_OTHER, ResourceFinalizeCallbackFunc);
 }
-}
+}  // namespace acl

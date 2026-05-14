@@ -50,8 +50,7 @@ constexpr float32_t MIN_CHN_MAX = 255.0F;
 constexpr float32_t VR_CHN_MIN = -65504.0F;
 constexpr float32_t VR_CHN_MAX = 65504.0F;
 
-static bool IsRoundOne(const uint64_t man, const uint16_t truncLen)
-{
+static bool IsRoundOne(const uint64_t man, const uint16_t truncLen) {
     const uint16_t shiftOut = truncLen - 2U;
     uint64_t mask = 0x4U;
     uint64_t mask1 = 0x2U;
@@ -66,8 +65,7 @@ static bool IsRoundOne(const uint64_t man, const uint16_t truncLen)
     return (truncHigh && (truncLeft || lastBit));
 }
 
-static void Fp16Normalize(int16_t &expo, uint16_t &man)
-{
+static void Fp16Normalize(int16_t &expo, uint16_t &man) {
     if (expo >= FP16_MAX_EXP) {
         expo = FP16_MAX_EXP - 1;
         man = static_cast<uint16_t>(FP16_MAX_MAN);
@@ -77,22 +75,20 @@ static void Fp16Normalize(int16_t &expo, uint16_t &man)
         man = 0U;
     }
 }
-} // namespace
+}  // namespace
 
 namespace acl {
 struct Fp16Type {
-public:
+   public:
     Fp16Type(void) : val_(0x0U) {}
 
-    explicit Fp16Type(const float32_t fVal) : val_(0x0U)
-    {
+    explicit Fp16Type(const float32_t fVal) : val_(0x0U) {
         this->operator=(fVal);
     }
 
     ~Fp16Type() = default;
 
-    Fp16Type &operator=(const float32_t fVal)
-    {
+    Fp16Type &operator=(const float32_t fVal) {
         uint16_t sRet;
         uint16_t mRet;
         int16_t eRet;
@@ -144,23 +140,22 @@ public:
             }
         }
         Fp16Normalize(eRet, mRet);
-        val_ =  static_cast<uint16_t>(((sRet) << static_cast<uint16_t>(FP16_SIGN_INDEX)) |
-                ((static_cast<uint16_t>(eRet)) << FP16_MAN_LEN) |
-                ((mRet) & static_cast<uint16_t>(FP16_MAX_MAN)));
+        val_ = static_cast<uint16_t>(((sRet) << static_cast<uint16_t>(FP16_SIGN_INDEX)) |
+                                     ((static_cast<uint16_t>(eRet)) << FP16_MAN_LEN) |
+                                     ((mRet) & static_cast<uint16_t>(FP16_MAX_MAN)));
         return *this;
     }
 
-    uint16_t GetVal() const
-    {
+    uint16_t GetVal() const {
         return val_;
     }
-private:
+
+   private:
     uint16_t val_;
 };
-} // namespace acl
+}  // namespace acl
 
-aclmdlAIPP *aclmdlCreateAIPPImplOm2(uint64_t batchSize)
-{
+aclmdlAIPP *aclmdlCreateAIPPImplOm2(uint64_t batchSize) {
     aclmdlAIPP *aippParmsSet = nullptr;
     try {
         ACL_LOG_INFO("start to execute aclmdlCreateAIPP, batchSize[%lu]", batchSize);
@@ -168,7 +163,7 @@ aclmdlAIPP *aclmdlCreateAIPPImplOm2(uint64_t batchSize)
             ACL_LOG_INNER_ERROR("[Check][BatchSize]the batchSize can't be zero");
             return nullptr;
         }
-        aippParmsSet = new(std::nothrow) aclmdlAIPP();
+        aippParmsSet = new (std::nothrow) aclmdlAIPP();
         if (aippParmsSet == nullptr) {
             ACL_LOG_INNER_ERROR("[Check][ParmsSet]new aclmdlAIPP fail");
             return nullptr;
@@ -195,16 +190,14 @@ aclmdlAIPP *aclmdlCreateAIPPImplOm2(uint64_t batchSize)
     return nullptr;
 }
 
-aclError aclmdlDestroyAIPPImplOm2(const aclmdlAIPP *aippParmsSet)
-{
+aclError aclmdlDestroyAIPPImplOm2(const aclmdlAIPP *aippParmsSet) {
     ACL_LOG_INFO("start to execute aclmdlDestroyAIPP.");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
     ACL_DELETE_AND_SET_NULL(aippParmsSet);
     return ACL_SUCCESS;
 }
 
-aclError aclmdlGetAippDataSizeImplOm2(uint64_t batchSize, size_t *size)
-{
+aclError aclmdlGetAippDataSizeImplOm2(uint64_t batchSize, size_t *size) {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(size);
     ACL_REQUIRES_POSITIVE_WITH_INPUT_REPORT(batchSize);
     ACL_LOG_INFO("start to execute aclmdlGetAippDataSize, batchSize is %lu", batchSize);
@@ -216,15 +209,14 @@ aclError aclmdlGetAippDataSizeImplOm2(uint64_t batchSize, size_t *size)
     return ACL_SUCCESS;
 }
 
-aclError aclmdlSetAIPPInputFormatImplOm2(aclmdlAIPP *aippParmsSet, aclAippInputFormat inputFormat)
-{
+aclError aclmdlSetAIPPInputFormatImplOm2(aclmdlAIPP *aippParmsSet, aclAippInputFormat inputFormat) {
     ACL_LOG_INFO("start to execute aclmdlSetAIPPInputFormat");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
     const std::map<aclAippInputFormat, acl::CceAippInputFormat> inputFormatMap = {
         {ACL_YUV420SP_U8, acl::CCE_YUV420SP_U8},
         {ACL_XRGB8888_U8, acl::CCE_XRGB8888_U8},
-        {ACL_RGB888_U8,   acl::CCE_RGB888_U8},
-        {ACL_YUV400_U8,   acl::CCE_YUV400_U8},
+        {ACL_RGB888_U8, acl::CCE_RGB888_U8},
+        {ACL_YUV400_U8, acl::CCE_YUV400_U8},
         {ACL_NC1HWC0DI_FP16, acl::CCE_NC1HWC0DI_FP16},
         {ACL_NC1HWC0DI_S8, acl::CCE_NC1HWC0DI_S8},
         {ACL_ARGB8888_U8, acl::CCE_ARGB8888_U8},
@@ -234,8 +226,7 @@ aclError aclmdlSetAIPPInputFormatImplOm2(aclmdlAIPP *aippParmsSet, aclAippInputF
         {ACL_RAW10, acl::CCE_RAW10},
         {ACL_RAW12, acl::CCE_RAW12},
         {ACL_RAW16, acl::CCE_RAW16},
-        {ACL_RAW24, acl::CCE_RAW24}
-    };
+        {ACL_RAW24, acl::CCE_RAW24}};
 
     auto it = inputFormatMap.find(inputFormat);
     if (it == inputFormatMap.end()) {
@@ -247,13 +238,12 @@ aclError aclmdlSetAIPPInputFormatImplOm2(aclmdlAIPP *aippParmsSet, aclAippInputF
     return ACL_SUCCESS;
 }
 
-aclError aclmdlSetAIPPCscParamsImplOm2(aclmdlAIPP *aippParmsSet, int8_t cscSwitch,
-                                       int16_t cscMatrixR0C0, int16_t cscMatrixR0C1, int16_t cscMatrixR0C2,
-                                       int16_t cscMatrixR1C0, int16_t cscMatrixR1C1, int16_t cscMatrixR1C2,
-                                       int16_t cscMatrixR2C0, int16_t cscMatrixR2C1, int16_t cscMatrixR2C2,
-                                       uint8_t cscOutputBiasR0, uint8_t cscOutputBiasR1, uint8_t cscOutputBiasR2,
-                                       uint8_t cscInputBiasR0, uint8_t cscInputBiasR1, uint8_t cscInputBiasR2)
-{
+aclError aclmdlSetAIPPCscParamsImplOm2(aclmdlAIPP *aippParmsSet, int8_t cscSwitch, int16_t cscMatrixR0C0,
+                                       int16_t cscMatrixR0C1, int16_t cscMatrixR0C2, int16_t cscMatrixR1C0,
+                                       int16_t cscMatrixR1C1, int16_t cscMatrixR1C2, int16_t cscMatrixR2C0,
+                                       int16_t cscMatrixR2C1, int16_t cscMatrixR2C2, uint8_t cscOutputBiasR0,
+                                       uint8_t cscOutputBiasR1, uint8_t cscOutputBiasR2, uint8_t cscInputBiasR0,
+                                       uint8_t cscInputBiasR1, uint8_t cscInputBiasR2) {
     ACL_LOG_INFO("start to execute aclmdlSetAIPPCscParams");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
     ACL_CHECK_RANGE_INT(cscSwitch, AIPP_SWITCH_OFF, AIPP_SWITCH_ON);
@@ -292,8 +282,7 @@ aclError aclmdlSetAIPPCscParamsImplOm2(aclmdlAIPP *aippParmsSet, int8_t cscSwitc
     return ACL_SUCCESS;
 }
 
-aclError aclmdlSetAIPPRbuvSwapSwitchImplOm2(aclmdlAIPP *aippParmsSet, int8_t rbuvSwapSwitch)
-{
+aclError aclmdlSetAIPPRbuvSwapSwitchImplOm2(aclmdlAIPP *aippParmsSet, int8_t rbuvSwapSwitch) {
     ACL_LOG_INFO("start to execute aclmdlSetAIPPRbuvSwapSwitch");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
     ACL_CHECK_RANGE_INT(rbuvSwapSwitch, AIPP_SWITCH_OFF, AIPP_SWITCH_ON);
@@ -302,8 +291,7 @@ aclError aclmdlSetAIPPRbuvSwapSwitchImplOm2(aclmdlAIPP *aippParmsSet, int8_t rbu
     return ACL_SUCCESS;
 }
 
-aclError aclmdlSetAIPPAxSwapSwitchImplOm2(aclmdlAIPP *aippParmsSet, int8_t axSwapSwitch)
-{
+aclError aclmdlSetAIPPAxSwapSwitchImplOm2(aclmdlAIPP *aippParmsSet, int8_t axSwapSwitch) {
     ACL_LOG_INFO("start to execute aclmdlSetAIPPAxSwapSwitch");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
     ACL_CHECK_RANGE_INT(axSwapSwitch, AIPP_SWITCH_OFF, AIPP_SWITCH_ON);
@@ -311,8 +299,7 @@ aclError aclmdlSetAIPPAxSwapSwitchImplOm2(aclmdlAIPP *aippParmsSet, int8_t axSwa
     return ACL_SUCCESS;
 }
 
-aclError aclmdlSetAIPPSrcImageSizeImplOm2(aclmdlAIPP *aippParmsSet, int32_t srcImageSizeW, int32_t srcImageSizeH)
-{
+aclError aclmdlSetAIPPSrcImageSizeImplOm2(aclmdlAIPP *aippParmsSet, int32_t srcImageSizeW, int32_t srcImageSizeH) {
     ACL_LOG_INFO("start to execute aclmdlSetAIPPSrcImageSize");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
     ACL_CHECK_RANGE_INT(srcImageSizeW, IMAGE_SIZE_MIN + 1, IMAGE_SIZE_MAX);
@@ -323,21 +310,23 @@ aclError aclmdlSetAIPPSrcImageSizeImplOm2(aclmdlAIPP *aippParmsSet, int32_t srcI
     return ACL_SUCCESS;
 }
 
-aclError aclmdlSetAIPPScfParamsImplOm2(aclmdlAIPP *aippParmsSet, int8_t scfSwitch,
-                                       int32_t scfInputSizeW, int32_t scfInputSizeH,
-                                       int32_t scfOutputSizeW, int32_t scfOutputSizeH,
-                                       uint64_t batchIndex)
-{
+aclError aclmdlSetAIPPScfParamsImplOm2(aclmdlAIPP *aippParmsSet, int8_t scfSwitch, int32_t scfInputSizeW,
+                                       int32_t scfInputSizeH, int32_t scfOutputSizeW, int32_t scfOutputSizeH,
+                                       uint64_t batchIndex) {
     ACL_LOG_INFO("start to execute aclmdlSetAIPPScfParams");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
     const uint64_t aippBatchParaSize = static_cast<uint64_t>(aippParmsSet->aippBatchPara.size());
     if (batchIndex >= aippBatchParaSize) {
-        ACL_LOG_ERROR("[Check][Param]Set batch parameter Failed, batch_index (%lu) is greater than or "
-            "equal to batch_number (%lu)", batchIndex, aippBatchParaSize);
-        const std::string errMsg = acl::AclErrorLogManager::FormatStr("batch_index (%lu) is greater than or "
-            "equal to batch_number (%lu)", batchIndex, aippBatchParaSize);
+        ACL_LOG_ERROR(
+            "[Check][Param]Set batch parameter Failed, batch_index (%lu) is greater than or "
+            "equal to batch_number (%lu)",
+            batchIndex, aippBatchParaSize);
+        const std::string errMsg = acl::AclErrorLogManager::FormatStr(
+            "batch_index (%lu) is greater than or "
+            "equal to batch_number (%lu)",
+            batchIndex, aippBatchParaSize);
         acl::AclErrorLogManager::ReportInputError(acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
-            std::vector<const char *>({"batch_index", errMsg.c_str()}));
+                                                  std::vector<const char *>({"batch_index", errMsg.c_str()}));
         return ACL_ERROR_INVALID_PARAM;
     }
     ACL_CHECK_RANGE_INT(scfSwitch, AIPP_SWITCH_OFF, AIPP_SWITCH_ON);
@@ -359,21 +348,23 @@ aclError aclmdlSetAIPPScfParamsImplOm2(aclmdlAIPP *aippParmsSet, int8_t scfSwitc
     return ACL_SUCCESS;
 }
 
-aclError aclmdlSetAIPPCropParamsImplOm2(aclmdlAIPP *aippParmsSet, int8_t cropSwitch,
-                                        int32_t cropStartPosW, int32_t cropStartPosH,
-                                        int32_t cropSizeW, int32_t cropSizeH,
-                                        uint64_t batchIndex)
-{
+aclError aclmdlSetAIPPCropParamsImplOm2(aclmdlAIPP *aippParmsSet, int8_t cropSwitch, int32_t cropStartPosW,
+                                        int32_t cropStartPosH, int32_t cropSizeW, int32_t cropSizeH,
+                                        uint64_t batchIndex) {
     ACL_LOG_INFO("start to execute aclmdlSetAIPPCropParams");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
     const uint64_t aippBatchParaSize = static_cast<uint64_t>(aippParmsSet->aippBatchPara.size());
     if (batchIndex >= aippBatchParaSize) {
-        ACL_LOG_ERROR("[Check][Param]Set batch parameter Failed, batch_index (%lu) is greater than or "
-            "equal to batch_number (%lu)", batchIndex, aippBatchParaSize);
-        const std::string errMsg = acl::AclErrorLogManager::FormatStr("batch_index (%lu) is greater than or "
-            "equal to batch_number (%lu)", batchIndex, aippBatchParaSize);
+        ACL_LOG_ERROR(
+            "[Check][Param]Set batch parameter Failed, batch_index (%lu) is greater than or "
+            "equal to batch_number (%lu)",
+            batchIndex, aippBatchParaSize);
+        const std::string errMsg = acl::AclErrorLogManager::FormatStr(
+            "batch_index (%lu) is greater than or "
+            "equal to batch_number (%lu)",
+            batchIndex, aippBatchParaSize);
         acl::AclErrorLogManager::ReportInputError(acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
-            std::vector<const char *>({"batch_index", errMsg.c_str()}));
+                                                  std::vector<const char *>({"batch_index", errMsg.c_str()}));
         return ACL_ERROR_INVALID_PARAM;
     }
     ACL_CHECK_RANGE_INT(cropSwitch, AIPP_SWITCH_OFF, AIPP_SWITCH_ON);
@@ -395,21 +386,23 @@ aclError aclmdlSetAIPPCropParamsImplOm2(aclmdlAIPP *aippParmsSet, int8_t cropSwi
     return ACL_SUCCESS;
 }
 
-aclError aclmdlSetAIPPPaddingParamsImplOm2(aclmdlAIPP *aippParmsSet, int8_t paddingSwitch,
-                                           int32_t paddingSizeTop, int32_t paddingSizeBottom,
-                                           int32_t paddingSizeLeft, int32_t paddingSizeRight,
-                                           uint64_t batchIndex)
-{
+aclError aclmdlSetAIPPPaddingParamsImplOm2(aclmdlAIPP *aippParmsSet, int8_t paddingSwitch, int32_t paddingSizeTop,
+                                           int32_t paddingSizeBottom, int32_t paddingSizeLeft, int32_t paddingSizeRight,
+                                           uint64_t batchIndex) {
     ACL_LOG_INFO("start to execute aclmdlSetAIPPPaddingParams");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
     const uint64_t aippBatchParaSize = static_cast<uint64_t>(aippParmsSet->aippBatchPara.size());
     if (batchIndex >= aippBatchParaSize) {
-        ACL_LOG_ERROR("[Check][Param]Set batch parameter Failed, batch_index (%lu) is greater "
-            "than or equal to batch_number (%lu)", batchIndex, aippBatchParaSize);
-        const std::string errMsg = acl::AclErrorLogManager::FormatStr("batch_index (%lu) is greater "
-            "than or equal to batch_number (%lu)", batchIndex, aippBatchParaSize);
+        ACL_LOG_ERROR(
+            "[Check][Param]Set batch parameter Failed, batch_index (%lu) is greater "
+            "than or equal to batch_number (%lu)",
+            batchIndex, aippBatchParaSize);
+        const std::string errMsg = acl::AclErrorLogManager::FormatStr(
+            "batch_index (%lu) is greater "
+            "than or equal to batch_number (%lu)",
+            batchIndex, aippBatchParaSize);
         acl::AclErrorLogManager::ReportInputError(acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
-            std::vector<const char *>({"batch_index", errMsg.c_str()}));
+                                                  std::vector<const char *>({"batch_index", errMsg.c_str()}));
         return ACL_ERROR_INVALID_PARAM;
     }
     ACL_CHECK_RANGE_INT(paddingSwitch, AIPP_SWITCH_OFF, AIPP_SWITCH_ON);
@@ -431,20 +424,18 @@ aclError aclmdlSetAIPPPaddingParamsImplOm2(aclmdlAIPP *aippParmsSet, int8_t padd
     return ACL_SUCCESS;
 }
 
-aclError aclmdlSetAIPPDtcPixelMeanImplOm2(aclmdlAIPP *aippParmsSet,
-                                          int16_t dtcPixelMeanChn0,
-                                          int16_t dtcPixelMeanChn1,
-                                          int16_t dtcPixelMeanChn2,
-                                          int16_t dtcPixelMeanChn3,
-                                          uint64_t batchIndex)
-{
+aclError aclmdlSetAIPPDtcPixelMeanImplOm2(aclmdlAIPP *aippParmsSet, int16_t dtcPixelMeanChn0, int16_t dtcPixelMeanChn1,
+                                          int16_t dtcPixelMeanChn2, int16_t dtcPixelMeanChn3, uint64_t batchIndex) {
     ACL_LOG_INFO("start to execute aclmdlSetAIPPDtcPixelMean");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
     const uint64_t aippBatchParaSize = static_cast<uint64_t>(aippParmsSet->aippBatchPara.size());
     if (batchIndex >= aippBatchParaSize) {
-        ACL_LOG_ERROR("[Check][Param]Set batch parameter Failed, batch_index (%lu) is greater than or "
-            "equal to batch_number (%lu)", batchIndex, aippBatchParaSize);
-        acl::AclErrorLogManager::ReportInputError(acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
+        ACL_LOG_ERROR(
+            "[Check][Param]Set batch parameter Failed, batch_index (%lu) is greater than or "
+            "equal to batch_number (%lu)",
+            batchIndex, aippBatchParaSize);
+        acl::AclErrorLogManager::ReportInputError(
+            acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
             std::vector<const char *>({"InputAIPP", "parameters verification failed"}));
         return ACL_ERROR_INVALID_PARAM;
     }
@@ -461,23 +452,22 @@ aclError aclmdlSetAIPPDtcPixelMeanImplOm2(aclmdlAIPP *aippParmsSet,
     return ACL_SUCCESS;
 }
 
-aclError aclmdlSetAIPPDtcPixelMinImplOm2(aclmdlAIPP *aippParmsSet,
-                                         float dtcPixelMinChn0,
-                                         float dtcPixelMinChn1,
-                                         float dtcPixelMinChn2,
-                                         float dtcPixelMinChn3,
-                                         uint64_t batchIndex)
-{
+aclError aclmdlSetAIPPDtcPixelMinImplOm2(aclmdlAIPP *aippParmsSet, float dtcPixelMinChn0, float dtcPixelMinChn1,
+                                         float dtcPixelMinChn2, float dtcPixelMinChn3, uint64_t batchIndex) {
     ACL_LOG_INFO("start to execute aclmdlSetAIPPDtcPixelMin");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
     const uint64_t aippBatchParaSize = static_cast<uint64_t>(aippParmsSet->aippBatchPara.size());
     if (batchIndex >= aippBatchParaSize) {
-        ACL_LOG_ERROR("[Check][Param]Set batch parameter Failed, batch_index (%lu) is greater than or "
-            "equal to batch_number (%lu)", batchIndex, aippBatchParaSize);
-        const std::string errMsg = acl::AclErrorLogManager::FormatStr("batch_index (%lu) is greater than or "
-            "equal to batch_number (%lu)", batchIndex, aippBatchParaSize);
+        ACL_LOG_ERROR(
+            "[Check][Param]Set batch parameter Failed, batch_index (%lu) is greater than or "
+            "equal to batch_number (%lu)",
+            batchIndex, aippBatchParaSize);
+        const std::string errMsg = acl::AclErrorLogManager::FormatStr(
+            "batch_index (%lu) is greater than or "
+            "equal to batch_number (%lu)",
+            batchIndex, aippBatchParaSize);
         acl::AclErrorLogManager::ReportInputError(acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
-            std::vector<const char *>({"batch_index", errMsg.c_str()}));
+                                                  std::vector<const char *>({"batch_index", errMsg.c_str()}));
         return ACL_ERROR_INVALID_PARAM;
     }
     ACL_CHECK_RANGE_FLOAT(dtcPixelMinChn0, MIN_CHN_MIN, MIN_CHN_MAX);
@@ -488,31 +478,31 @@ aclError aclmdlSetAIPPDtcPixelMinImplOm2(aclmdlAIPP *aippParmsSet,
     aippParmsSet->aippBatchPara[batchIndex].dtcPixelMinChn1 = acl::Fp16Type(dtcPixelMinChn1).GetVal();
     aippParmsSet->aippBatchPara[batchIndex].dtcPixelMinChn2 = acl::Fp16Type(dtcPixelMinChn2).GetVal();
     aippParmsSet->aippBatchPara[batchIndex].dtcPixelMinChn3 = acl::Fp16Type(dtcPixelMinChn3).GetVal();
-    ACL_LOG_INFO("successfully execute aclmdlSetAIPPDtcPixelMin, input dtcPixelMinChn0:%f,"
-                 "the dtcPixelMinChn0:%u of batchIndex:%lu",
-                 static_cast<float64_t>(dtcPixelMinChn0),
-                 static_cast<uint32_t>(aippParmsSet->aippBatchPara[batchIndex].dtcPixelMinChn0),
-                 batchIndex);
+    ACL_LOG_INFO(
+        "successfully execute aclmdlSetAIPPDtcPixelMin, input dtcPixelMinChn0:%f,"
+        "the dtcPixelMinChn0:%u of batchIndex:%lu",
+        static_cast<float64_t>(dtcPixelMinChn0),
+        static_cast<uint32_t>(aippParmsSet->aippBatchPara[batchIndex].dtcPixelMinChn0), batchIndex);
     return ACL_SUCCESS;
 }
 
-aclError aclmdlSetAIPPPixelVarReciImplOm2(aclmdlAIPP *aippParmsSet,
-                                          float dtcPixelVarReciChn0,
-                                          float dtcPixelVarReciChn1,
-                                          float dtcPixelVarReciChn2,
-                                          float dtcPixelVarReciChn3,
-                                          uint64_t batchIndex)
-{
+aclError aclmdlSetAIPPPixelVarReciImplOm2(aclmdlAIPP *aippParmsSet, float dtcPixelVarReciChn0,
+                                          float dtcPixelVarReciChn1, float dtcPixelVarReciChn2,
+                                          float dtcPixelVarReciChn3, uint64_t batchIndex) {
     ACL_LOG_INFO("start to execute aclmdlSetAIPPPixelVarReci");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(aippParmsSet);
     const uint64_t aippBatchParaSize = static_cast<uint64_t>(aippParmsSet->aippBatchPara.size());
     if (batchIndex >= aippBatchParaSize) {
-        ACL_LOG_ERROR("[Check][Param]Set batch parameter Failed, batch_index (%lu) is greater than or "
-            "equal to batch_number (%lu)", batchIndex, aippBatchParaSize);
-        const std::string errMsg = acl::AclErrorLogManager::FormatStr("batch_index (%lu) is greater than or "
-            "equal to batch_number (%lu)", batchIndex, aippBatchParaSize);
+        ACL_LOG_ERROR(
+            "[Check][Param]Set batch parameter Failed, batch_index (%lu) is greater than or "
+            "equal to batch_number (%lu)",
+            batchIndex, aippBatchParaSize);
+        const std::string errMsg = acl::AclErrorLogManager::FormatStr(
+            "batch_index (%lu) is greater than or "
+            "equal to batch_number (%lu)",
+            batchIndex, aippBatchParaSize);
         acl::AclErrorLogManager::ReportInputError(acl::INVALID_AIPP_MSG, std::vector<const char *>({"param", "reason"}),
-            std::vector<const char *>({"batch_index", errMsg.c_str()}));
+                                                  std::vector<const char *>({"batch_index", errMsg.c_str()}));
         return ACL_ERROR_INVALID_PARAM;
     }
     ACL_CHECK_RANGE_FLOAT(dtcPixelVarReciChn0, VR_CHN_MIN, VR_CHN_MAX);
@@ -530,11 +520,8 @@ aclError aclmdlSetAIPPPixelVarReciImplOm2(aclmdlAIPP *aippParmsSet,
 }
 
 // These 4 functions involve model operations, keep as stubs for now
-aclError aclmdlSetInputAIPPImplOm2(uint32_t modelId,
-                                   aclmdlDataset *dataset,
-                                   size_t index,
-                                   const aclmdlAIPP *aippParmsSet)
-{
+aclError aclmdlSetInputAIPPImplOm2(uint32_t modelId, aclmdlDataset *dataset, size_t index,
+                                   const aclmdlAIPP *aippParmsSet) {
     (void)modelId;
     (void)dataset;
     (void)index;
@@ -542,11 +529,8 @@ aclError aclmdlSetInputAIPPImplOm2(uint32_t modelId,
     return ACL_ERROR_API_NOT_SUPPORT;
 }
 
-aclError aclmdlSetAIPPByInputIndexImplOm2(uint32_t modelId,
-                                          aclmdlDataset *dataset,
-                                          size_t index,
-                                          const aclmdlAIPP *aippParmsSet)
-{
+aclError aclmdlSetAIPPByInputIndexImplOm2(uint32_t modelId, aclmdlDataset *dataset, size_t index,
+                                          const aclmdlAIPP *aippParmsSet) {
     (void)modelId;
     (void)dataset;
     (void)index;
@@ -554,11 +538,8 @@ aclError aclmdlSetAIPPByInputIndexImplOm2(uint32_t modelId,
     return ACL_ERROR_API_NOT_SUPPORT;
 }
 
-aclError aclmdlGetAippTypeImplOm2(uint32_t modelId,
-                                  size_t index,
-                                  aclmdlInputAippType *type,
-                                  size_t *dynamicAttachedDataIndex)
-{
+aclError aclmdlGetAippTypeImplOm2(uint32_t modelId, size_t index, aclmdlInputAippType *type,
+                                  size_t *dynamicAttachedDataIndex) {
     (void)modelId;
     (void)index;
     (void)type;
@@ -566,10 +547,7 @@ aclError aclmdlGetAippTypeImplOm2(uint32_t modelId,
     return ACL_ERROR_API_NOT_SUPPORT;
 }
 
-aclError aclmdlGetFirstAippInfoImplOm2(uint32_t modelId,
-                                       size_t index,
-                                       aclAippInfo *aippInfo)
-{
+aclError aclmdlGetFirstAippInfoImplOm2(uint32_t modelId, size_t index, aclAippInfo *aippInfo) {
     (void)modelId;
     (void)index;
     (void)aippInfo;

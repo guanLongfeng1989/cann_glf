@@ -16,15 +16,15 @@
 namespace ge {
 class KernelRegisterInfoBuilder {
  public:
-  static Status ConstructAicoreRegisterInfo(const OpDescPtr &op_desc,
-      bool is_atomic_node, uint32_t model_id, KernelRegisterInfo &register_info);
-  static Status ConstructAicpuRegisterInfo(const std::string &op_type,
-      const std::string &so_name, const std::string kernel_name, const std::string &op_kernel_lib,
-      KernelRegisterInfo &register_info);
+  static Status ConstructAicoreRegisterInfo(const OpDescPtr &op_desc, bool is_atomic_node, uint32_t model_id,
+                                            KernelRegisterInfo &register_info);
+  static Status ConstructAicpuRegisterInfo(const std::string &op_type, const std::string &so_name,
+                                           const std::string kernel_name, const std::string &op_kernel_lib,
+                                           KernelRegisterInfo &register_info);
   static Status ConstructCustAicpuRegisterInfo(const OpDescPtr &op_desc, KernelRegisterInfo &register_info);
   static Status ConstructTilingDeviceRegisterInfo(const std::string &so_path, uint32_t model_id,
-      KernelRegisterInfo &register_info);
+                                                  KernelRegisterInfo &register_info);
 };
-}
+}  // namespace ge
 
-#endif // EXECUTOR_GRAPH_LOAD_MODEL_KERNEL_KERNEL_REGISTER_INFO_BUILDER_H
+#endif  // EXECUTOR_GRAPH_LOAD_MODEL_KERNEL_KERNEL_REGISTER_INFO_BUILDER_H
