@@ -343,7 +343,7 @@ ge::graphStatus CustomTaskInfo::DoLaunchKernel(void *func,
   host_args_addr_ = reinterpret_cast<uint64_t>(result.host_addr);
   device_args_addr_ = reinterpret_cast<uint64_t>(result.va_ptr);
   segment_id_ = result.segment_id;
-  args_size_ = result.size;
+  args_size_ = args_size;  // Store original size, not allocated size
 
   std::memcpy(result.host_addr, args_buffer, args_size);
 
@@ -357,7 +357,9 @@ ge::graphStatus CustomTaskInfo::DoLaunchKernel(void *func,
       const auto compute_node_info = eager_context->GetComputeNodeInfo();
       if (compute_node_info != nullptr) {
         size_t additional_input_start = static_cast<size_t>(compute_node_info->GetInputsNum());
-        auto* chain_args_info = eager_context_holder_.context_->MutableInput(additional_input_start + 3U);
+        size_t args_memory_info_index = additional_input_start +
+                                         static_cast<size_t>(gert::AdditionalInputIndex::kArgsMemoryInfo);
+        auto* chain_args_info = eager_context_holder_.context_->MutableInput(args_memory_info_index);
         if (chain_args_info != nullptr) {
           chain_args_info->Set(&args_memory_info_, nullptr);
         }
@@ -465,7 +467,7 @@ graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_
       } else {
         GELOGW("UpdateHostArgs: input chain nullptr, io_index=%zu, skip update", io_index);
       }
-    } else {
+    } else if (io_index < input_count_ + output_count_) {
       // Update output address
       size_t output_index = io_index - input_count_;
       auto* chain = eager_context_holder_.context_->GetOutput(output_index);
@@ -482,6 +484,10 @@ graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_
       } else {
         GELOGW("UpdateHostArgs: output chain nullptr, output_index=%zu, skip update", output_index);
       }
+    } else {
+      // Workspace - address is fixed, skip update
+      GELOGD("UpdateHostArgs: workspace io_index=%zu, allocation_id=%lu, offset=%lu, skip address update",
+             io_index, allocation_id, offset);
     }
 
     io_index++;
