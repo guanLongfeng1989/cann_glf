@@ -17,6 +17,7 @@ namespace ERFCX {
 
 constexpr float K_THRESHOLD   = 10.055f;
 constexpr float K_INV_SQRT_PI = 0.5641896f;
+constexpr float FLT_MAX = 0x1.fffffep+127f;
 
 // Low-path polynomial p(t) coefficients (degree 10)
 constexpr float P_COEFF_0  =  0.0008912171f;
@@ -197,7 +198,7 @@ __simd_vf__ inline void ErfcxCoreImpl(__ubuf__ T* dstUb, __ubuf__ T* srcUb, uint
 
         // maskInf: result = +inf
         Reg::RegTensor<float> infReg;
-        Reg::Duplicate(infReg, INFINITY, fullMask);
+        Reg::Duplicate(infReg, (float&)F32_INF, fullMask);
         Reg::Copy<float, Reg::MaskMergeMode::MERGING>(resultReg, infReg, maskInf);
 
         // maskNeg & !maskInf: result = 2 * exp_term - result
@@ -217,26 +218,13 @@ __simd_vf__ inline void ErfcxCoreImpl(__ubuf__ T* dstUb, __ubuf__ T* srcUb, uint
 // __aicore__ entry function
 // ---------------------------------------------------------------------------
 
-template <typename T, bool isReuseSource = false>
-__aicore__ inline void ErfcxImpl(
-    const LocalTensor<T>& dstTensor, const LocalTensor<T>& srcTensor, const uint32_t calCount)
-{
-    // Only for AI Vector Core.
-    if ASCEND_IS_AIC {
-        return;
-    }
-
-    static_assert((std::is_same_v<T, float>), "Erfcx only supports float on current device!");
-
-    __ubuf__ T* dstUb = (__ubuf__ T*)dstTensor.GetPhyAddr();
-    __ubuf__ T* srcUb = (__ubuf__ T*)srcTensor.GetPhyAddr();
-    uint16_t repeatTimes = CeilDivision(calCount, static_cast<uint32_t>(GetVecLen() / sizeof(float)));
-    ERFCX::ErfcxCoreImpl<T>(dstUb, srcUb, calCount, repeatTimes);
-}
-
 template <typename T>
 __aicore__ inline void ErfcxExtend(const LocalTensor<T>& dst, const LocalTensor<T>& src,
                                    AscendC::LocalTensor<uint8_t> &tmp_buf, const uint32_t calc_cnt) {
-  ErfcxImpl<T>((__ubuf__ T*)dst.GetPhyAddr(), (__ubuf__ T*)src.GetPhyAddr(), calc_cnt);
+    static_assert((std::is_same_v<T, float>), "Erfcx only supports float on current device!");
+    __ubuf__ T* dstUb = (__ubuf__ T*)dst.GetPhyAddr();
+    __ubuf__ T* srcUb = (__ubuf__ T*)src.GetPhyAddr();
+    uint16_t repeatTimes = CeilDivision(calc_cnt, static_cast<uint32_t>(GetVecLen() / sizeof(float)));
+    ErfcxImpl<T>(dstUb, srcUb, calc_cnt, repeatTimes);
 }
 #endif

@@ -10,6 +10,7 @@
 #ifndef __ASCENDC_API_LOG1P_H__
 #define __ASCENDC_API_LOG1P_H__
 
+namespace AscendC {
 namespace Log1pAPI {
 
 constexpr uint32_t LOG1P_CONST_3F400000 = 0x3F400000u;
@@ -125,7 +126,7 @@ __simd_vf__ inline void Log1pCompute(__ubuf__ T* dst, __ubuf__ T* src, uint32_t 
         Reg::Select(tmpFReg, specInfReg, tmpFReg, maskSpecialAndSub1);
         Reg::Select(tmpFReg, negZeroReg, tmpFReg, maskSpecialAndZero);
 
-        Reg::Duplicate<float, Reg::MaskMergeMode::MERGING>(tmpFReg, -1.0f, maskNegOne);
+        Reg::Duplicate<float, Reg::MaskMergeMode::MERGING>(tmpFReg, (float&)F32_NAN, maskNegOne);
 
         Reg::StoreAlign(dst + i * oneRepSize, tmpFReg, mask);
     }
@@ -144,9 +145,10 @@ __aicore__ inline void Log1pImpl(const LocalTensor<T>& dstTensor, const LocalTen
 }
 
 } // namespace Log1pAPI
+} // namespace AscendC
 
 template <typename T>
 inline __aicore__ void Log1p(const AscendC::LocalTensor<T> &dst, const AscendC::LocalTensor<T> &src, const uint32_t calCount) {
-  Log1pAPI::Log1pImpl(dst, src, calCount);
+  AscendC::Log1pAPI::Log1pImpl(dst, src, calCount);
 }
 #endif  // __ASCENDC_API_LOG1P_H__
