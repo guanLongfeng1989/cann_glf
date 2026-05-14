@@ -334,7 +334,7 @@ ge::graphStatus CustomTaskInfo::DoLaunchKernel(void *func,
   GE_ASSERT_TRUE(args_size > 0U);
 
   auto &va_pool = davinci_model_->GetVaPoolManager();
-  VaPoolManager::AllocationResult result;
+  AllocationResult result;
   Status st = va_pool.Allocate(args_size, result);
   if (st != SUCCESS) {
     return static_cast<ge::graphStatus>(st);
