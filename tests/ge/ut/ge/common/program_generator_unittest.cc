@@ -565,8 +565,9 @@ GeRootModelPtr CreateGeRootModelWithArgs() {
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
       builder
-          .AddTaskDef("Add", gert::AiCoreTaskDefFaker("add_stub")
-                                 .ArgsFormat("{i_desc0}{i_desc1}{o_desc0}{event_addr}{ffts_addr}{overflow_addr}{t}"))
+          .AddTaskDef("Add",
+                      gert::AiCoreTaskDefFaker("add_stub")
+                          .ArgsFormat("{i_desc0}{i_desc1}{o_desc0}{ws*}{event_addr}{ffts_addr}{overflow_addr}{t}"))
           .FakeTbeBin({"Add"})
           .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -624,14 +625,17 @@ GeRootModelPtr CreateGeRootModelWithMemcpyAddrAsync() {
       op_desc->SetOutputOffset({1024});
     } else if (op_desc->GetType() == NETOUTPUT) {
       op_desc->SetInputOffset({3072});
-    } else {
+    } else if (op_desc->GetType() == "Add") {
       op_desc->AppendIrInput("x1", kIrInputRequired);
       op_desc->AppendIrInput("x2", kIrInputRequired);
       op_desc->AppendIrOutput("y", kIrOutputRequired);
-      op_desc->SetInputOffset(std::vector<int64_t>(op_desc->GetInputsSize(), 1024));
-      op_desc->SetOutputOffset(std::vector<int64_t>(op_desc->GetOutputsSize(), 1024));
+      op_desc->SetInputOffset({1024, 1024});
+      op_desc->SetOutputOffset({2048});
       op_desc->SetWorkspaceBytes(std::vector<int64_t>(1, 64));
       op_desc->SetWorkspace(std::vector<int64_t>(1, 0));
+    } else if (op_desc->GetType() == "Reshape") {
+      op_desc->SetInputOffset({2048, 2048});
+      op_desc->SetOutputOffset({3072});
     }
   }
 
@@ -642,9 +646,10 @@ GeRootModelPtr CreateGeRootModelWithMemcpyAddrAsync() {
   memcpy_addr_task->set_stream_id(0U);
   auto *memcpy_async_def = memcpy_addr_task->mutable_memcpy_async();
   const uint64_t logic_mem_base = 0U;
-  memcpy_async_def->set_op_index(2);
-  memcpy_async_def->set_src(logic_mem_base + 1024);
-  memcpy_async_def->set_dst(logic_mem_base + 2048);
+  auto reshape_node = compute_graph->FindNode("reshape1");
+  memcpy_async_def->set_op_index(static_cast<uint32_t>(reshape_node->GetOpDesc()->GetId()));
+  memcpy_async_def->set_src(logic_mem_base + 2048);
+  memcpy_async_def->set_dst(logic_mem_base + 3072);
   memcpy_async_def->set_dst_max(1024U);
   memcpy_async_def->set_count(512U);
   memcpy_async_def->set_kind(1U);
@@ -1501,7 +1506,7 @@ aclError AicpuKernelTaskDistribute(const std::vector<uint8_t> &args, ArgsInfo *a
   return ACL_SUCCESS;
 }
 
-aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_mem_map, uint32_t event_id, std::vector<void *> &mem_ptrs) {
+aclError GetEventIdAddr(void *event_addr, std::map<uint32_t, void *> &event_id_mem_map, uint32_t event_id, std::vector<void *> &mem_ptrs) {
   auto it = event_id_mem_map.find(event_id);
   if ((event_id_mem_map.end() != it)) {
     event_addr = it->second;
@@ -1736,7 +1741,7 @@ aclError AicpuKernelTaskDistribute(const std::vector<uint8_t> &args, ArgsInfo *a
   return ACL_SUCCESS;
 }
 
-aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_mem_map, uint32_t event_id, std::vector<void *> &mem_ptrs) {
+aclError GetEventIdAddr(void *event_addr, std::map<uint32_t, void *> &event_id_mem_map, uint32_t event_id, std::vector<void *> &mem_ptrs) {
   auto it = event_id_mem_map.find(event_id);
   if ((event_id_mem_map.end() != it)) {
     event_addr = it->second;
@@ -1990,7 +1995,7 @@ aclError AicpuKernelTaskDistribute(const std::vector<uint8_t> &args, ArgsInfo *a
   return ACL_SUCCESS;
 }
 
-aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_mem_map, uint32_t event_id, std::vector<void *> &mem_ptrs) {
+aclError GetEventIdAddr(void *event_addr, std::map<uint32_t, void *> &event_id_mem_map, uint32_t event_id, std::vector<void *> &mem_ptrs) {
   auto it = event_id_mem_map.find(event_id);
   if ((event_id_mem_map.end() != it)) {
     event_addr = it->second;
@@ -2244,7 +2249,7 @@ aclError AicpuKernelTaskDistribute(const std::vector<uint8_t> &args, ArgsInfo *a
   return ACL_SUCCESS;
 }
 
-aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_mem_map, uint32_t event_id, std::vector<void *> &mem_ptrs) {
+aclError GetEventIdAddr(void *event_addr, std::map<uint32_t, void *> &event_id_mem_map, uint32_t event_id, std::vector<void *> &mem_ptrs) {
   auto it = event_id_mem_map.find(event_id);
   if ((event_id_mem_map.end() != it)) {
     event_addr = it->second;
@@ -2387,7 +2392,7 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForArgs_Ok) {
 
   // event_addr
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
-                "OM2_CHK_STATUS(GetEventIdAddr(&op2_event_desc0, mem_event_id_mem_map_, 0, dev_dynamic_mem_ptrs_));"),
+                "OM2_CHK_STATUS(GetEventIdAddr(op2_event_desc0, mem_event_id_mem_map_, 0, dev_dynamic_mem_ptrs_));"),
             std::string::npos);
   // ffts_addr
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
@@ -2401,10 +2406,11 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForArgs_Ok) {
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
                 "OM2_CHK_STATUS(aclrtMemcpy(op2_tiling, 0, op2_tiling_str, 0, ACL_MEMCPY_HOST_TO_DEVICE));"),
             std::string::npos);
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
-                "KernelTaskDistribute(FlattenHostArgs(op2_io_desc0, op2_io_desc1, op2_io_desc2, op2_event_desc0, "
-                "op2_hardware_sync_addr_, overflow_addr_, op2_tiling,"),
-            std::string::npos);
+  EXPECT_NE(
+      outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
+          "KernelTaskDistribute(FlattenHostArgs(op2_io_desc0, op2_io_desc1, op2_io_desc2, op2_ws0, op2_event_desc0, "
+          "op2_hardware_sync_addr_, overflow_addr_, op2_tiling,"),
+      std::string::npos);
 }
 
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForMemcpyAddrAsync_Ok) {
@@ -2451,6 +2457,8 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForMemcpyAsync_Ok) {
 GeRootModelPtr CreateGeRootModelWithDsaOp() {
   auto graph = gert::ShareGraph::BuildDsaRandomNormalKnownGraph();
   graph->TopologicalSorting();
+  graph->FindNode("output_1")->GetOpDesc()->SetSrcName({"random_normal"});
+  graph->FindNode("output_1")->GetOpDesc()->SetSrcIndex({0});
   gert::GeModelBuilder builder(graph);
   builder.AddDefaultWeights();
   auto ge_root_model = builder.BuildGeRootModel();
@@ -2960,7 +2968,7 @@ TEST_F(ProgramGeneratorUt, GenerateKernelRegistryForCustAicpu_Ok) {
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
   const auto &kernel_reg = outputs[GeneratedFileIndex::kKernelRegistryFile];
-  std::cout << "=== kernel_reg content ===" << std::endl << kernel_reg << std::endl << "=== end ===" << std::endl;
+  // std::cout << "=== kernel_reg content ===" << std::endl << kernel_reg << std::endl << "=== end ===" << std::endl;
   ASSERT_FALSE(kernel_reg.empty());
   EXPECT_NE(kernel_reg.find("struct CustAicpuRegisterInfo"), std::string::npos);
   EXPECT_NE(kernel_reg.find("std::string file"), std::string::npos);
@@ -3039,14 +3047,11 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForKernelExTask_Ok) {
       load_run_code.find("aclError AssembleTfAicpuExExtInfo(uint8_t *kernel_ex_ext_info, size_t "
                          "kernel_ex_ext_info_len, TfAiCpuExInfo *tf_ai_cpu_ex_info, std::vector<void *> &mem_ptrs)"),
       std::string::npos);
-  EXPECT_NE(load_run_code.find("aclError AssembleTfAicpuArgs(uint8_t *kernel_ex_args, size_t kernel_ex_args_len, void "
-                               "*target_args_ptr, size_t target_args_len, TfAiCpuExInfo *tf_ai_cpu_ex_info)"),
+  EXPECT_NE(load_run_code.find("aclError AssembleTfAicpuArgs(STR_FWK_OP_KERNEL *fwk_op_kernel, TfAiCpuExInfo *tf_ai_cpu_ex_info)"),
             std::string::npos);
-  EXPECT_NE(load_run_code.find("std::vector<uint8_t> op2_args;"), std::string::npos);
-  EXPECT_NE(load_run_code.find("op2_args.resize(112);"), std::string::npos);
+  EXPECT_NE(load_run_code.find("STR_FWK_OP_KERNEL op2_args = {};"), std::string::npos);
   EXPECT_NE(load_run_code.find("void *op2_kernel_buf = nullptr;"), std::string::npos);
   EXPECT_NE(load_run_code.find("TfAiCpuExInfo op2_tf_ai_cpu_ex_info;"), std::string::npos);
-  EXPECT_NE(load_run_code.find("const char *op2_kernel_ex_args_str"), std::string::npos);
   EXPECT_NE(load_run_code.find("const char *op2_kernel_ex_task_info_str"), std::string::npos);
   EXPECT_NE(load_run_code.find("const char *op2_kernel_ex_ext_info_str"), std::string::npos);
   EXPECT_NE(load_run_code.find("OM2_CHK_STATUS(AssembleTfAicpuExSessionIdInfo"), std::string::npos);
