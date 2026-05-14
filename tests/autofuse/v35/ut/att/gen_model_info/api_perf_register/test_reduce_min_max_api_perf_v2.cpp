@@ -1,0 +1,253 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details.
+ */
+
+#include <string>
+#include <vector>
+
+#include "gtest/gtest.h"
+
+#include "api_perf_register/api_perf_factory.h"
+#include "api_perf_register/utils/api_perf_utils.h"
+#include "common/platform_context.h"
+#include "compiler/graph/optimize/autofuse/v35/att/api_perf_register/ascendc_api_perf_v2.h"
+#include "compiler/graph/optimize/autofuse/v35/att/api_perf_register/ascendc_regbase_perf.h"
+#include "compiler/graph/optimize/autofuse/v35/att/api_perf_register/perf_param_v2.h"
+#include "graph/ascendc_ir/ascir_registry.h"
+#include "graph_construct_utils.h"
+#include "../../../../../ut/att/testcase/gen_model_info/api_perf_register/runtime_stub.h"
+
+using namespace att;
+using namespace ge::sym;
+
+namespace {
+class UTestReduceMinMaxApiPerfV2 : public ::testing::Test {
+ public:
+  static ge::RuntimeStubV2Common stub_v_2;
+
+  static void SetUpTestCase()
+  {
+    ge::RuntimeStub::Install(&stub_v_2);
+    ge::PlatformContext::GetInstance().Reset();
+  }
+
+  static void TearDownTestCase()
+  {
+    ge::RuntimeStub::UnInstall(&stub_v_2);
+    ge::PlatformContext::GetInstance().Reset();
+  }
+
+  void SetUp() override
+  {
+    setenv("ASCEND_GLOBAL_LOG_LEVEL", "0", 1);
+    setenv("ASCEND_SLOG_PRINT_TO_STDOUT", "1", 1);
+  }
+};
+
+ge::RuntimeStubV2Common UTestReduceMinMaxApiPerfV2::stub_v_2;
+
+NodeDetail MakeNodeDetail(const std::string &dtype, const std::vector<Expr> &dims)
+{
+  NodeDetail node_detail;
+  node_detail.name = "ReduceMinMaxNode";
+  node_detail.optype = "Reduce";
+  node_detail.input_dtype = {dtype};
+  node_detail.output_dtype = {dtype};
+  node_detail.input_dims = dims;
+  node_detail.output_dims = {dims.front()};
+  return node_detail;
+}
+
+TensorShapeInfo MakeTensorShape(const std::string &dtype, uint32_t type_size, const std::vector<Expr> &dims,
+                                const std::vector<Expr> &strides)
+{
+  TensorShapeInfo shape;
+  shape.data_type = dtype;
+  shape.data_type_size = type_size;
+  shape.dims = dims;
+  shape.repeats = dims;
+  shape.strides = strides;
+  shape.gm_strides = strides;
+  return shape;
+}
+
+std::string PipeString(const PerfOutputInfo &perf, PipeType pipe_type)
+{
+  const auto iter = perf.pipe_res.find(pipe_type);
+  if (iter == perf.pipe_res.end()) {
+    return "";
+  }
+  return Str(iter->second.Replace(ConcursiveReplaceVars(perf.ternary_ops)));
+}
+}  // namespace
+
+// --- RegBase VF lookup tests ---
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RegBaseReduceMinMaxUseVfTable)
+{
+  PerfOutputInfo min_perf;
+  PerfOutputInfo max_perf;
+  NodeDetail node_detail = MakeNodeDetail(kFloat16, {CreateExpr(128)});
+
+  EXPECT_EQ(ascendcperf_v2::ReduceMinPerf(node_detail, min_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcperf_v2::ReduceMaxPerf(node_detail, max_perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(min_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(PipeString(max_perf, PipeType::AIV_VEC).empty());
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RegBaseReduceMinMaxCoverIntegerDtypes)
+{
+  const std::vector<std::string> dtypes = {kInt64, kUInt64, kUInt16, kUInt32};
+  for (const auto &dtype : dtypes) {
+    PerfOutputInfo min_perf;
+    PerfOutputInfo max_perf;
+    NodeDetail node_detail = MakeNodeDetail(dtype, {CreateExpr(128)});
+    EXPECT_EQ(ascendcperf_v2::ReduceMinPerf(node_detail, min_perf), ge::SUCCESS) << dtype;
+    EXPECT_EQ(ascendcperf_v2::ReduceMaxPerf(node_detail, max_perf), ge::SUCCESS) << dtype;
+  }
+}
+
+// --- AscendC API layer tests ---
+
+TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceMinMaxArRaBranches)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  ReduceApiPerfContext ar_context;
+  ar_context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(64)});
+  ar_context.pattern = ReducePattern::kAR;
+  ar_context.merge_mode = ReduceMergeMode::kNone;
+
+  ReduceApiPerfContext ra_context = ar_context;
+  ra_context.pattern = ReducePattern::kRA;
+
+  PerfOutputInfo ar_min_perf;
+  PerfOutputInfo ar_max_perf;
+  PerfOutputInfo ra_min_perf;
+  PerfOutputInfo ra_max_perf;
+
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(ar_context, ar_min_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(ar_context, ar_max_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(ra_context, ra_min_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(ra_context, ra_max_perf), ge::SUCCESS);
+
+  EXPECT_FALSE(PipeString(ar_min_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(PipeString(ar_max_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(PipeString(ra_min_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(PipeString(ra_max_perf, PipeType::AIV_VEC).empty());
+  EXPECT_NE(PipeString(ar_max_perf, PipeType::AIV_VEC), PipeString(ra_max_perf, PipeType::AIV_VEC));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceMaxB64AndMergeBranches)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  ReduceApiPerfContext b64_context;
+  b64_context.node_detail = MakeNodeDetail(kInt64, {CreateExpr(8), CreateExpr(65)});
+  b64_context.pattern = ReducePattern::kRA;
+  b64_context.merge_mode = ReduceMergeMode::kNone;
+
+  PerfOutputInfo b64_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(b64_context, b64_perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(b64_perf, PipeType::AIV_VEC).empty());
+
+  ReduceApiPerfContext context;
+  context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(65)});
+  context.pattern = ReducePattern::kRA;
+  context.merge_size = CreateExpr(128);
+
+  PerfOutputInfo copy_perf;
+  context.merge_mode = ReduceMergeMode::kCopy;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, copy_perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(copy_perf, PipeType::AIV_VEC).empty());
+
+  PerfOutputInfo merge_perf;
+  context.merge_mode = ReduceMergeMode::kMergeByElementwise;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, merge_perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(merge_perf, PipeType::AIV_VEC).empty());
+  EXPECT_NE(PipeString(copy_perf, PipeType::AIV_VEC), PipeString(merge_perf, PipeType::AIV_VEC));
+}
+
+// --- ASCIR registration tests ---
+
+TEST_F(UTestReduceMinMaxApiPerfV2, AscirRegistersReduceAndElementwiseSeparately)
+{
+  const std::vector<TensorShapeInfo> reduce_inputs = {
+      MakeTensorShape(kFloat16, 2U, {CreateExpr(8), CreateExpr(64)}, {CreateExpr(64), CreateExpr(1)})};
+  const std::vector<TensorShapeInfo> reduce_outputs = {
+      MakeTensorShape(kFloat16, 2U, {CreateExpr(8), CreateExpr(1)}, {CreateExpr(1), CreateExpr(0)})};
+
+  NodeInfo node;
+  NodeInfo reduce_node;
+  reduce_node.reduce_codegen_info.mode = ReduceCodegenMode::kSingleReduce;
+  reduce_node.reduce_codegen_info.has_reuse_source = true;
+  reduce_node.reduce_codegen_info.is_reuse_source = false;
+  PerfOutputInfo reduce_min_perf;
+  PerfOutputInfo reduce_max_perf;
+  auto min_v2 = ApiPerfFactory::Instance().Create(kMin + "V2");
+  auto max_v2 = ApiPerfFactory::Instance().Create(kMax + "V2");
+  ASSERT_NE(min_v2, nullptr);
+  ASSERT_NE(max_v2, nullptr);
+  EXPECT_EQ(min_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, reduce_min_perf), ge::SUCCESS);
+  EXPECT_EQ(max_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, reduce_max_perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(reduce_min_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(PipeString(reduce_max_perf, PipeType::AIV_VEC).empty());
+
+  PerfOutputInfo reduce_all_perf;
+  PerfOutputInfo reduce_any_perf;
+  auto all_v2 = ApiPerfFactory::Instance().Create(kAll + "V2");
+  auto any_v2 = ApiPerfFactory::Instance().Create(kAny + "V2");
+  ASSERT_NE(all_v2, nullptr);
+  ASSERT_NE(any_v2, nullptr);
+  EXPECT_EQ(all_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, reduce_all_perf), ge::SUCCESS);
+  EXPECT_EQ(any_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, reduce_any_perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(reduce_all_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(PipeString(reduce_any_perf, PipeType::AIV_VEC).empty());
+
+  const std::vector<TensorShapeInfo> elementwise_inputs = {
+      MakeTensorShape(kFloat16, 2U, {CreateExpr(128)}, {CreateExpr(1)}),
+      MakeTensorShape(kFloat16, 2U, {CreateExpr(128)}, {CreateExpr(1)})};
+  const std::vector<TensorShapeInfo> elementwise_outputs = {
+      MakeTensorShape(kFloat16, 2U, {CreateExpr(128)}, {CreateExpr(1)})};
+
+  PerfOutputInfo minimum_perf;
+  PerfOutputInfo maximum_perf;
+  auto minimum_v2 = ApiPerfFactory::Instance().Create(kMinimum + "V2");
+  auto maximum_v2 = ApiPerfFactory::Instance().Create(kMaximum + "V2");
+  ASSERT_NE(minimum_v2, nullptr);
+  ASSERT_NE(maximum_v2, nullptr);
+  EXPECT_EQ(minimum_v2->GetPerfFunc()(elementwise_inputs, elementwise_outputs, node, minimum_perf), ge::SUCCESS);
+  EXPECT_EQ(maximum_v2->GetPerfFunc()(elementwise_inputs, elementwise_outputs, node, maximum_perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(minimum_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(PipeString(maximum_perf, PipeType::AIV_VEC).empty());
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, AscirReduceFailsWhenCodegenModeUnknown)
+{
+  const std::vector<TensorShapeInfo> reduce_inputs = {
+      MakeTensorShape(kFloat16, 2U, {CreateExpr(8), CreateExpr(64)}, {CreateExpr(64), CreateExpr(1)})};
+  const std::vector<TensorShapeInfo> reduce_outputs = {
+      MakeTensorShape(kFloat16, 2U, {CreateExpr(8), CreateExpr(1)}, {CreateExpr(1), CreateExpr(0)})};
+
+  NodeInfo node;
+  PerfOutputInfo reduce_min_perf;
+  auto min_v2 = ApiPerfFactory::Instance().Create(kMin + "V2");
+  ASSERT_NE(min_v2, nullptr);
+  EXPECT_NE(min_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, node, reduce_min_perf), ge::SUCCESS);
+}
+
+// --- dtype registration tests ---
+
+TEST_F(UTestReduceMinMaxApiPerfV2, MinAscirUsesMinAttImpl)
+{
+  auto att_impl = ge::ascir::AscirRegistry::GetInstance().GetIrAttImpl("3510", "Min");
+  ASSERT_NE(att_impl, nullptr);
+  EXPECT_STREQ(reinterpret_cast<const char *>(att_impl->GetApiPerf()), "MinV2");
+}

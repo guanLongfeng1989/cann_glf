@@ -80,6 +80,20 @@ const std::map<std::string, std::vector<VfInstructPerf>> &PerfParamTableV2::GetV
           },
       },
       {
+          kReduceMax,
+          {
+              {VfInstructPerf{{kUInt8, kInt8, kUInt16, kInt16, kUInt32, kInt32, kFloat16, kFloat32,
+                                kBfloat16, kUInt64, kInt64}, 3, 1}},
+          },
+      },
+      {
+          kReduceMin,
+          {
+              {VfInstructPerf{{kUInt8, kInt8, kUInt16, kInt16, kUInt32, kInt32, kFloat16, kFloat32,
+                                kBfloat16, kUInt64, kInt64}, 3, 1}},
+          },
+      },
+      {
           kAbs,
           {
               {VfInstructPerf{{kFloat16, kFloat32}, 2, 1}},

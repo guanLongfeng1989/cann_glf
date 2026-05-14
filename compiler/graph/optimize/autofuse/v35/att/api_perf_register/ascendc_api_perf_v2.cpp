@@ -14,6 +14,8 @@
 #include "perf_param_v2.h"
 #include "api_perf_register/ascendc_api_perf.h"
 #include "api_perf_register/api_perf_factory.h"
+#include "v35/att/api_perf_register/ascendc_api_perf_v2.h"
+#include "v35/att/api_perf_register/ascendc_regbase_perf.h"
 namespace att {
 namespace {
 // 获取 CacheLine 大小，与 TilingScheduleConfigTable 保持一致
@@ -299,8 +301,240 @@ ge::Status NddmaPerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
   return ge::SUCCESS;
 }
 
+}  // namespace
+
+namespace ascendcapi_v2 {
+namespace {
+constexpr int64_t kOneStride = 32768;
+
+using RegReducePerf = ge::Status (*)(const NodeDetail &, PerfOutputInfo &);
+using ElementwisePerf = ge::Status (*)(const NodeDetail &, PerfOutputInfo &);
+
+ge::Status ValidateReduceContext(const ReduceApiPerfContext &context)
+{
+  const auto &node_detail = context.node_detail;
+  GE_ASSERT_TRUE(!node_detail.input_dtype.empty(), "Reduce dtype is empty.");
+  GE_ASSERT_TRUE(node_detail.input_dims.size() == 2U, "Reduce dims must be {first,last}, node[%s].",
+                 node_detail.ToString().c_str());
+  GE_ASSERT_TRUE(kDataTypeSizeMap.find(node_detail.input_dtype[0]) != kDataTypeSizeMap.end(),
+                 "Reduce dtype size missing, node[%s].", node_detail.ToString().c_str());
+  GE_ASSERT_TRUE(kRptEleMap.find(node_detail.input_dtype[0]) != kRptEleMap.end(),
+                 "Reduce repeat map missing, node[%s].", node_detail.ToString().c_str());
+  GE_ASSERT_TRUE(kBlkEleMap.find(node_detail.input_dtype[0]) != kBlkEleMap.end(),
+                 "Reduce block map missing, node[%s].", node_detail.ToString().c_str());
+  return ge::SUCCESS;
+}
+
+bool IsB64Dtype(const std::string &dtype) { return dtype == kInt64 || dtype == kUInt64; }
+
+bool IsByteSupportedDtype(const std::string &dtype) { return dtype == kInt8 || dtype == kUInt8; }
+
+Expr PipeBarrierVPerf() { return CreateExpr(0); }
+
+NodeDetail MakeMicroNode(const NodeDetail &node_detail, const Expr &count)
+{
+  NodeDetail micro = node_detail;
+  micro.input_dims = {count};
+  micro.output_dims = {count};
+  return micro;
+}
+
+ge::Status AddPipeCost(const PerfOutputInfo &src, PipeType pipe_type, Expr &dst)
+{
+  const auto iter = src.pipe_res.find(pipe_type);
+  GE_ASSERT_TRUE(iter != src.pipe_res.end());
+  dst = dst + iter->second;
+  return ge::SUCCESS;
+}
+
+Expr MakeAlignedExpr(const Expr &last, const Expr &dtype_size)
+{
+  Expr mod_result = ge::sym::Mod(last * dtype_size, CreateExpr(32));
+  return mod_result;
+}
+
+// AR + B64 branch
+ge::Status BuildArB64Cost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf, Expr &cost)
+{
+  const auto &nd = context.node_detail;
+  const Expr first = nd.input_dims[0];
+  const Expr last = nd.input_dims[1];
+  const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
+  Expr aligned_var = MakeAlignedExpr(last, dtype_size);
+  Expr cost_aligned = CreateExpr(0);
+  Expr cost_unaligned = CreateExpr(0);
+  PerfOutputInfo reduce_perf_out;
+  Expr micro_count = first * last;
+  GE_ASSERT_SUCCESS(reduce_perf(MakeMicroNode(nd, micro_count), reduce_perf_out));
+  GE_ASSERT_SUCCESS(AddPipeCost(reduce_perf_out, PipeType::AIV_VEC, cost_aligned));
+  GE_ASSERT_SUCCESS(AddPipeCost(reduce_perf_out, PipeType::AIV_VEC, cost_unaligned));
+  cost = CreateExpr(0);
+  auto aligned_case = std::make_shared<IfCase>(cost_aligned);
+  GE_ASSERT_NOTNULL(aligned_case);
+  auto unaligned_case = std::make_shared<IfCase>(cost_unaligned);
+  GE_ASSERT_NOTNULL(unaligned_case);
+  TernaryOp ternary_op =
+      TernaryOp(CondType::K_EQ, aligned_var, CreateExpr(1), std::move(unaligned_case), std::move(aligned_case));
+  cost = CreateExpr("reduce_ar_b64_align_case");
+  ternary_op.SetVariable(cost);
+  return ge::SUCCESS;
+}
+
+// AR + non-B64 branch
+ge::Status BuildArNormalCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf, Expr &cost)
+{
+  const auto &nd = context.node_detail;
+  const Expr first = nd.input_dims[0];
+  const Expr last = nd.input_dims[1];
+  const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
+  const Expr ele_per_blk = kBlkEleMap.at(nd.input_dtype[0]);
+  const Expr rpt_ele = kRptEleMap.at(nd.input_dtype[0]);
+  Expr blk_count = last / ele_per_blk;
+  Expr blk_tail = last - blk_count * ele_per_blk;
+  Expr blk_pad = ge::sym::Ceiling(blk_tail / (blk_tail + CreateExpr(1)));
+  Expr first_repeat = first / kMaxRepeatTime;
+  Expr repeat_tail = first - first_repeat * kMaxRepeatTime;
+  Expr aligned_var = MakeAlignedExpr(last, dtype_size);
+  Expr cost_aligned = CreateExpr(0);
+  Expr cost_unaligned = CreateExpr(0);
+  PerfOutputInfo reduce_perf_out;
+  Expr micro_count = first * last;
+  GE_ASSERT_SUCCESS(reduce_perf(MakeMicroNode(nd, micro_count), reduce_perf_out));
+  GE_ASSERT_SUCCESS(AddPipeCost(reduce_perf_out, PipeType::AIV_VEC, cost_aligned));
+  if (IsByteSupportedDtype(nd.input_dtype[0])) {
+    Expr segments = ge::sym::Ceiling(first / CreateExpr(kOneStride));
+    GE_ASSERT_SUCCESS(AddPipeCost(reduce_perf_out, PipeType::AIV_VEC, cost_unaligned));
+    cost_unaligned = cost_unaligned * segments;
+  } else {
+    GE_ASSERT_SUCCESS(AddPipeCost(reduce_perf_out, PipeType::AIV_VEC, cost_unaligned));
+  }
+  cost = CreateExpr(0);
+  auto aligned_case = std::make_shared<IfCase>(cost_aligned);
+  GE_ASSERT_NOTNULL(aligned_case);
+  auto unaligned_case = std::make_shared<IfCase>(cost_unaligned);
+  GE_ASSERT_NOTNULL(unaligned_case);
+  TernaryOp ternary_op =
+      TernaryOp(CondType::K_EQ, aligned_var, CreateExpr(1), std::move(unaligned_case), std::move(aligned_case));
+  cost = CreateExpr("reduce_ar_normal_align_case");
+  ternary_op.SetVariable(cost);
+  return ge::SUCCESS;
+}
+
+// RA + B64 branch
+ge::Status BuildRaB64Cost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf, Expr &cost)
+{
+  const auto &nd = context.node_detail;
+  const Expr first = nd.input_dims[0];
+  const Expr last = nd.input_dims[1];
+  const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
+  Expr aligned_var = MakeAlignedExpr(last, dtype_size);
+  Expr cost_aligned = CreateExpr(0);
+  Expr cost_unaligned = CreateExpr(0);
+  PerfOutputInfo reduce_perf_out;
+  Expr micro_count = first * last;
+  GE_ASSERT_SUCCESS(reduce_perf(MakeMicroNode(nd, micro_count), reduce_perf_out));
+  GE_ASSERT_SUCCESS(AddPipeCost(reduce_perf_out, PipeType::AIV_VEC, cost_aligned));
+  GE_ASSERT_SUCCESS(AddPipeCost(reduce_perf_out, PipeType::AIV_VEC, cost_unaligned));
+  cost = CreateExpr(0);
+  auto aligned_case = std::make_shared<IfCase>(cost_aligned);
+  GE_ASSERT_NOTNULL(aligned_case);
+  auto unaligned_case = std::make_shared<IfCase>(cost_unaligned);
+  GE_ASSERT_NOTNULL(unaligned_case);
+  TernaryOp ternary_op =
+      TernaryOp(CondType::K_EQ, aligned_var, CreateExpr(1), std::move(unaligned_case), std::move(aligned_case));
+  cost = CreateExpr("reduce_ra_b64_align_case");
+  ternary_op.SetVariable(cost);
+  return ge::SUCCESS;
+}
+
+// RA + non-B64 branch
+ge::Status BuildRaNormalCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf, Expr &cost)
+{
+  const auto &nd = context.node_detail;
+  const Expr first = nd.input_dims[0];
+  const Expr last = nd.input_dims[1];
+  const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
+  Expr aligned_var = MakeAlignedExpr(last, dtype_size);
+  Expr cost_aligned = CreateExpr(0);
+  Expr cost_unaligned = CreateExpr(0);
+  PerfOutputInfo reduce_perf_out;
+  Expr micro_count = first * last;
+  GE_ASSERT_SUCCESS(reduce_perf(MakeMicroNode(nd, micro_count), reduce_perf_out));
+  GE_ASSERT_SUCCESS(AddPipeCost(reduce_perf_out, PipeType::AIV_VEC, cost_aligned));
+  GE_ASSERT_SUCCESS(AddPipeCost(reduce_perf_out, PipeType::AIV_VEC, cost_unaligned));
+  cost = CreateExpr(0);
+  auto aligned_case = std::make_shared<IfCase>(cost_aligned);
+  GE_ASSERT_NOTNULL(aligned_case);
+  auto unaligned_case = std::make_shared<IfCase>(cost_unaligned);
+  GE_ASSERT_NOTNULL(unaligned_case);
+  TernaryOp ternary_op =
+      TernaryOp(CondType::K_EQ, aligned_var, CreateExpr(1), std::move(unaligned_case), std::move(aligned_case));
+  cost = CreateExpr("reduce_ra_normal_align_case");
+  ternary_op.SetVariable(cost);
+  return ge::SUCCESS;
+}
+
+// Multi-reduce merge cost
+ge::Status BuildMergeCost(const ReduceApiPerfContext &context, ElementwisePerf elementwise_perf, Expr &cost)
+{
+  cost = PipeBarrierVPerf();
+  if (context.merge_mode == ReduceMergeMode::kCopy) {
+    Expr ub_copy_res = CreateExpr(0);
+    GE_ASSERT_SUCCESS(GetPerf({kUb2ub, context.node_detail.input_dtype[0], context.node_detail.output_dtype[0],
+                               {context.merge_size}, CreateExpr(0)},
+                              ub_copy_res));
+    cost = cost + ub_copy_res;
+  } else if (context.merge_mode == ReduceMergeMode::kMergeByElementwise) {
+    PerfOutputInfo elem_perf;
+    NodeDetail elem_nd = context.node_detail;
+    elem_nd.input_dims = {context.merge_size};
+    elem_nd.output_dims = {context.merge_size};
+    GE_ASSERT_SUCCESS(elementwise_perf(elem_nd, elem_perf));
+    GE_ASSERT_SUCCESS(AddPipeCost(elem_perf, PipeType::AIV_VEC, cost));
+  }
+  return ge::SUCCESS;
+}
+}  // namespace
+
+ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
+                         ElementwisePerf elementwise_perf, PerfOutputInfo &perf)
+{
+  GE_ASSERT_SUCCESS(ValidateReduceContext(context));
+  Expr total = CreateExpr(0);
+  const bool is_b64 = IsB64Dtype(context.node_detail.input_dtype[0]);
+  if (context.pattern == ReducePattern::kAR && is_b64) {
+    GE_ASSERT_SUCCESS(BuildArB64Cost(context, reduce_perf, total));
+  } else if (context.pattern == ReducePattern::kAR) {
+    GE_ASSERT_SUCCESS(BuildArNormalCost(context, reduce_perf, total));
+  } else if (is_b64) {
+    GE_ASSERT_SUCCESS(BuildRaB64Cost(context, reduce_perf, total));
+  } else {
+    GE_ASSERT_SUCCESS(BuildRaNormalCost(context, reduce_perf, total));
+  }
+  if (context.merge_mode != ReduceMergeMode::kNone) {
+    Expr merge_cost = CreateExpr(0);
+    GE_ASSERT_SUCCESS(BuildMergeCost(context, elementwise_perf, merge_cost));
+    total = total + merge_cost;
+  }
+  total.Simplify();
+  perf.pipe_res[PipeType::AIV_VEC] = total;
+  return ge::SUCCESS;
+}
+
+ge::Status ReduceMinPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf)
+{
+  return ReduceApiPerf(context, ascendcperf_v2::ReduceMinPerf, ascendcperf_v2::MinPerf, perf);
+}
+
+ge::Status ReduceMaxPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf)
+{
+  return ReduceApiPerf(context, ascendcperf_v2::ReduceMaxPerf, ascendcperf_v2::MaxPerf, perf);
+}
+}  // namespace ascendcapi_v2
+
+namespace {
 REGISTER_ASCENDC_EVAL_FUNC_TAG(kLoad, V2, LoadPerf);
 REGISTER_ASCENDC_EVAL_FUNC_TAG(kStore, V2, StorePerf);
 REGISTER_ASCENDC_EVAL_FUNC_TAG(kNddma, V2, NddmaPerf);
-}
-}
+}  // namespace
+}  // namespace att
