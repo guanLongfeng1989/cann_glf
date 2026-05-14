@@ -25,7 +25,7 @@
 #include "register/op_tiling_registry.h"
 #include "exe_graph/runtime/annotated_kernel_args.h"
 #include "exe_graph/runtime/args_update_sinkable_op.h"  // Mode B support
-#include "exe_graph/runtime/kernel_launcher.h"
+#include "exe_graph/runtime/eager_op_execution_context.h"
 
 namespace ge {
 using aclrtFuncHandle = void *;

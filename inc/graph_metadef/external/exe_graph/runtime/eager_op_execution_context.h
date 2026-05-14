@@ -21,6 +21,14 @@
 namespace gert {
 using rtStream = void *;
 using aclrtFuncHandle = void *;
+
+/// Memory info for kernel arguments (host and device addresses)
+struct ArgsMemoryInfo {
+  void *host_addr;    ///< Host address of arguments
+  size_t args_size;   ///< Size of arguments in bytes
+  void *device_addr;  ///< Device address of arguments
+};
+
 class EagerOpExecutionContext : public ExtendedKernelContext {
  public:
   /**

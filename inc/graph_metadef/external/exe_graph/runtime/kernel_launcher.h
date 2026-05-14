@@ -32,13 +32,6 @@ struct KernelArgs {
   Placement placement;  ///< Memory placement (host or device)
 };
 
-/// Memory info for kernel arguments (host and device addresses)
-struct ArgsMemoryInfo {
-  void *host_addr;    ///< Host address of arguments
-  size_t args_size;   ///< Size of arguments in bytes
-  void *device_addr;  ///< Device address of arguments
-};
-
 /// Abstract interface for launching compute kernels
 class KernelLauncher {
  public:
