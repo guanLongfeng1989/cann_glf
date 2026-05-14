@@ -97,14 +97,17 @@ checkopts()
     case "${opt}" in
       n)
         ENABLE_FE_LLT="on"
-        # 检测架构，ARM架构上不启用ASAN
-        ARCH=$(uname -m)
-        if [[ "X$ARCH" != "Xaarch64" ]]; then
-          ENABLE_ASAN="true"
-          echo "[INFO] ASAN enabled on x86 architecture (${ARCH})"
+        if [ -n "${ENABLE_ASAN}" ]; then
+          echo "[INFO] ASAN setting inherited from run_test.sh: ${ENABLE_ASAN}"
         else
-          ENABLE_ASAN="false"
-          echo "[INFO] ASAN disabled on ARM architecture (aarch64) due to high performance overhead"
+          ARCH=$(uname -m)
+          if [[ "X$ARCH" != "Xaarch64" ]]; then
+            ENABLE_ASAN="true"
+            echo "[INFO] ASAN enabled on x86 architecture (${ARCH})"
+          else
+            ENABLE_ASAN="false"
+            echo "[INFO] ASAN disabled on ARM architecture (aarch64) due to high performance overhead"
+          fi
         fi
         CMAKE_BUILD_TYPE="GCOV"
         ;;
