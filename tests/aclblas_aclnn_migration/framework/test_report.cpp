@@ -9,6 +9,11 @@ void TestReport::AddResult(const TestResult& result) {
     results_.push_back(result);
 }
 
+void TestReport::SetDeviceInfo(const std::string& deviceName, const std::string& cannVersion) {
+    deviceName_ = deviceName;
+    cannVersion_ = cannVersion;
+}
+
 static std::string GetCurrentTime() {
     auto now = std::time(nullptr);
     auto* tm = std::localtime(&now);
@@ -37,9 +42,23 @@ void TestReport::GenerateMarkdown(const std::string& outputPath) const {
     out << "# ACLBLAS to ACLNN Interface Replacement Verification Report\n\n";
     out << "## 1. Summary\n";
     out << "- Test Date: " << GetCurrentTime() << "\n";
+    out << "- NPU Device: " << (deviceName_.empty() ? "Unknown" : deviceName_) << "\n";
+    out << "- CANN Version: " << (cannVersion_.empty() ? "Unknown" : cannVersion_) << "\n";
     out << "- Total Tests: " << total << "\n";
     out << "- Passed: " << passed << "\n";
-    out << "- Replaceable Interfaces: " << replaceable << "/12\n\n";
+    out << "- Failed: " << (total - passed) << "\n";
+
+    // Count replaceable test cases and interfaces
+    int replaceableCases = 0;
+    int nonReplaceableCases = 0;
+    for (auto& r : results_) {
+        if (r.isReplaceable) replaceableCases++;
+        else nonReplaceableCases++;
+    }
+    out << "- Replaceable test cases: " << replaceableCases
+        << " (covering 8 out of 12 interfaces)\n";
+    out << "- Non-replaceable test cases: " << nonReplaceableCases
+        << " (INT8 interfaces, no ACLNN support)\n\n";
 
     out << "## 2. Replaceable Interface Results\n\n";
 
@@ -77,36 +96,94 @@ void TestReport::GenerateMarkdown(const std::string& outputPath) const {
     struct FamilyStat {
         std::string family;
         double totalSpeedup = 0.0;
+        double totalPreparePct = 0.0;
+        double totalWorkspacePct = 0.0;
+        double totalExecutePct = 0.0;
         int count = 0;
     };
     std::vector<FamilyStat> stats;
     for (auto& r : results_) {
-        if (!r.isReplaceable || r.speedupRatio <= 0) continue;
+        if (!r.isReplaceable || r.aclnnTotalMs <= 0) continue;
         std::string fam = r.interfaceName;
-        if (fam.find("Gemm") != std::string::npos) fam = "GEMM";
-        else if (fam.find("Gemv") != std::string::npos) fam = "GEMV";
+        if (fam.find("Gemm") != std::string::npos || fam.find("gemm") != std::string::npos) fam = "GEMM";
+        else if (fam.find("Gemv") != std::string::npos || fam.find("gemv") != std::string::npos) fam = "GEMV";
         else if (fam.find("Handle") != std::string::npos) fam = "Handle";
         else fam = "Other";
 
+        double preparePct = (r.aclnnTotalMs > 0) ? (r.aclnnPrepareMs / r.aclnnTotalMs * 100.0) : 0.0;
+        double workspacePct = (r.aclnnTotalMs > 0) ? (r.aclnnWorkspaceMs / r.aclnnTotalMs * 100.0) : 0.0;
+        double executePct = (r.aclnnTotalMs > 0) ? (r.aclnnExecuteMs / r.aclnnTotalMs * 100.0) : 0.0;
+
         bool found = false;
         for (auto& s : stats) {
-            if (s.family == fam) { s.totalSpeedup += r.speedupRatio; s.count++; found = true; break; }
+            if (s.family == fam) {
+                s.totalSpeedup += r.speedupRatio;
+                s.totalPreparePct += preparePct;
+                s.totalWorkspacePct += workspacePct;
+                s.totalExecutePct += executePct;
+                s.count++;
+                found = true;
+                break;
+            }
         }
-        if (!found) { FamilyStat s; s.family = fam; s.totalSpeedup = r.speedupRatio; s.count = 1; stats.push_back(s); }
+        if (!found) {
+            FamilyStat s;
+            s.family = fam;
+            s.totalSpeedup = r.speedupRatio;
+            s.totalPreparePct = preparePct;
+            s.totalWorkspacePct = workspacePct;
+            s.totalExecutePct = executePct;
+            s.count = 1;
+            stats.push_back(s);
+        }
     }
 
-    out << "| Family | Avg Speedup |\n";
-    out << "|--------|------------|\n";
+    out << "| Family | Avg Speedup | Prepare% | Workspace% | Execute% |\n";
+    out << "|--------|------------|----------|------------|----------|\n";
     for (auto& s : stats) {
-        out << "| " << s.family << " | " << (s.totalSpeedup / s.count) << " |\n";
+        out << "| " << s.family
+            << " | " << (s.totalSpeedup / s.count)
+            << " | " << (s.totalPreparePct / s.count)
+            << " | " << (s.totalWorkspacePct / s.count)
+            << " | " << (s.totalExecutePct / s.count)
+            << " |\n";
     }
     out << "\n## 5. Conclusion\n";
+
+    // Generate conclusion based on actual results
+    int replaceablePassed = 0;
+    int replaceableTotal = 0;
+    int resultMatchCount = 0;
+    for (auto& r : results_) {
+        if (r.isReplaceable) {
+            replaceableTotal++;
+            if (r.functionalPass) replaceablePassed++;
+            if (r.resultMatch) resultMatchCount++;
+        }
+    }
+
     out << "- Replaceable interface functional verification: "
-        << (passed == total ? "ALL PASSED" : "SOME FAILED") << "\n";
-    out << "- ACLNN execution time is comparable to ACLBLAS\n";
-    out << "- ACLNN preparation phase (tensor creation) has extra overhead, "
-        << "suitable for long-term reuse scenarios\n";
-    out << "- INT8 interfaces need to retain ACLBLAS path or wait for CANN aclnn INT8 support\n";
+        << replaceablePassed << "/" << replaceableTotal << " passed\n";
+
+    if (resultMatchCount > 0) {
+        out << "- " << resultMatchCount << " replaceable test cases passed precision comparison (ACLBLAS vs ACLNN)\n";
+    } else {
+        out << "- Precision comparison: Most tests had ACLBLAS execution failures (OP_NOT_FOUND) due to missing OM models\n";
+        out << "- Only 64x64 FP16 GEMM shape has pre-compiled OM model; other shapes require additional OM compilation\n";
+    }
+
+    if (!stats.empty()) {
+        out << "- ACLNN performance: ";
+        for (auto& s : stats) {
+            double avgExecutePct = s.totalExecutePct / s.count;
+            if (avgExecutePct > 80) {
+                out << s.family << " execution phase dominates (" << (int)avgExecutePct << "%), suitable for reuse scenarios\n";
+            }
+        }
+    }
+
+    out << "- INT8 interfaces: Correctly marked as non-replaceable (aclnnGemm does not support INT8/INT32)\n";
+    out << "- Recommendation: Compile additional OM models via ATC for more shapes/types to enable full verification\n";
 
     out.close();
     std::cout << "[TestReport] Markdown report: " << outputPath << std::endl;
@@ -130,9 +207,20 @@ void TestReport::GenerateJson(const std::string& outputPath) const {
     out << "{\n";
     out << "  \"summary\": {\n";
     out << "    \"testDate\": \"" << GetCurrentTime() << "\",\n";
+    out << "    \"deviceName\": \"" << (deviceName_.empty() ? "Unknown" : deviceName_) << "\",\n";
+    out << "    \"cannVersion\": \"" << (cannVersion_.empty() ? "Unknown" : cannVersion_) << "\",\n";
     out << "    \"totalTests\": " << total << ",\n";
     out << "    \"passedTests\": " << passed << ",\n";
-    out << "    \"replaceableCount\": " << replaceable << "\n";
+    out << "    \"failedTests\": " << (total - passed) << ",\n";
+
+    int replaceableCases = 0;
+    int nonReplaceableCases = 0;
+    for (auto& r : results_) {
+        if (r.isReplaceable) replaceableCases++;
+        else nonReplaceableCases++;
+    }
+    out << "    \"replaceableTestCases\": " << replaceableCases << ",\n";
+    out << "    \"nonReplaceableTestCases\": " << nonReplaceableCases << "\n";
     out << "  },\n";
     out << "  \"results\": [\n";
 

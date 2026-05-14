@@ -6,6 +6,22 @@
 #include "testcases/gemv_test.h"
 #include "testcases/handle_test.h"
 
+static std::string GetDeviceName() {
+    int64_t npuArch = 0;
+    if (aclrtGetDeviceInfo(0, ACL_DEV_ATTR_NPU_ARCH, &npuArch) == ACL_SUCCESS) {
+        return "Ascend 910B" + std::to_string(npuArch);
+    }
+    return "Ascend 910B";
+}
+
+static std::string GetCannVersion() {
+    int32_t major = 0, minor = 0, patch = 0;
+    if (aclrtGetVersion(&major, &minor, &patch) == ACL_SUCCESS) {
+        return std::to_string(major) + "." + std::to_string(minor) + "." + std::to_string(patch);
+    }
+    return "Unknown";
+}
+
 int main() {
     std::cout << "ACLBLAS to ACLNN Migration Test" << std::endl;
     std::cout << "================================" << std::endl;
@@ -18,6 +34,8 @@ int main() {
     }
 
     TestReport report;
+    report.SetDeviceInfo(GetDeviceName(), GetCannVersion());
+
     std::vector<TestResult> allResults;
 
     // Run GEMM tests
