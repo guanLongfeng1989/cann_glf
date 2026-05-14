@@ -31,7 +31,6 @@ void SetTensorDesc(const StorageShape &shape, const StorageFormat &format, ge::D
 rtStream EagerOpExecutionContext::GetStream() const {
   auto start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(start_index >= 0);
-
   const auto av = GetInput(start_index + static_cast<int64_t>(AdditionalInputIndex::kStream));
   GE_ASSERT_NOTNULL(av);
   return av->GetValue<rtStream>();
