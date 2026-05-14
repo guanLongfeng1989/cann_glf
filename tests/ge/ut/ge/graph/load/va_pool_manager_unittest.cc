@@ -21,13 +21,13 @@ class UtestVaPoolManager : public testing::Test {
 
 TEST_F(UtestVaPoolManager, Init_Success) {
   VaPoolManager va_pool;
-  Status ret = va_pool.Init(0, 1024ULL, 4ULL * 1024ULL * 1024ULL);
+  Status ret = va_pool.Init(0, 4ULL * 1024ULL * 1024ULL);
   EXPECT_EQ(ret, SUCCESS);
 }
 
 TEST_F(UtestVaPoolManager, Allocate_Success) {
   VaPoolManager va_pool;
-  va_pool.Init(0, 1024ULL, 4ULL * 1024ULL * 1024ULL);
+  va_pool.Init(0, 4ULL * 1024ULL * 1024ULL);
   
   AllocationResult result;
   Status ret = va_pool.Allocate(1024ULL, result);
@@ -40,7 +40,7 @@ TEST_F(UtestVaPoolManager, Allocate_Success) {
 
 TEST_F(UtestVaPoolManager, Allocate_MultipleTimes_Success) {
   VaPoolManager va_pool;
-  va_pool.Init(0, 2048ULL, 4ULL * 1024ULL * 1024ULL);
+  va_pool.Init(0, 4ULL * 1024ULL * 1024ULL);
   
   AllocationResult result1;
   Status ret1 = va_pool.Allocate(512ULL, result1);
@@ -53,18 +53,9 @@ TEST_F(UtestVaPoolManager, Allocate_MultipleTimes_Success) {
   EXPECT_EQ(result1.segment_id, result2.segment_id);  // same segment
 }
 
-TEST_F(UtestVaPoolManager, GetDefaultSegInfo_Success) {
-  VaPoolManager va_pool;
-  va_pool.Init(0, 1024ULL, 4ULL * 1024ULL * 1024ULL);
-  
-  VaPoolManager::SegDefaultInfo seg_info = va_pool.GetDefaultSegInfo();
-  EXPECT_NE(seg_info.host_args.get(), nullptr);
-  EXPECT_NE(seg_info.va_base, 0ULL);
-}
-
 TEST_F(UtestVaPoolManager, Release_Success) {
   VaPoolManager va_pool;
-  va_pool.Init(0, 1024ULL, 4ULL * 1024ULL * 1024ULL);
+  va_pool.Init(0, 4ULL * 1024ULL * 1024ULL);
   
   AllocationResult result;
   va_pool.Allocate(512ULL, result);

@@ -33,16 +33,15 @@ void VaPoolManager::Release() {
   segments_.clear();
 }
 
-Status VaPoolManager::Init(uint32_t device_id, size_t built_in_total_len,
+Status VaPoolManager::Init(uint32_t device_id, 
                             size_t initial_pool_size) {
   device_id_ = device_id;
-  built_in_total_len_ = built_in_total_len;
   
   VaPoolSegment seg0;
   seg0.va_size = initial_pool_size;
   seg0.host_args_size = initial_pool_size;
-  seg0.va_used_offset = built_in_total_len;
-  seg0.host_used_offset = built_in_total_len;
+  seg0.va_used_offset = 0;
+  seg0.host_used_offset = 0;
   
   aclError ret = aclrtReserveMemAddress(&seg0.va_base, initial_pool_size, 
                                         0, nullptr, 0);
@@ -60,8 +59,8 @@ Status VaPoolManager::Init(uint32_t device_id, size_t built_in_total_len,
   seg0.host_args_ptr = seg0.host_args.get();
   
   segments_.push_back(std::move(seg0));
-  GELOGI("[VaPool] Init: device=%u, built_in_len=%zu, va_base=%p, host_args=%p",
-         device_id, built_in_total_len, segments_[0].va_base, segments_[0].host_args_ptr);
+  GELOGI("[VaPool] Init: device=%u, va_base=%p, host_args=%p",
+         device_id, segments_[0].va_base, segments_[0].host_args_ptr);
   return SUCCESS;
 }
 
@@ -86,13 +85,12 @@ Status VaPoolManager::Allocate(size_t size, AllocationResult &result) {
   result.host_addr = seg.host_args_ptr + seg.host_used_offset;
   result.size = size;
   result.segment_id = static_cast<uint32_t>(segments_.size() - 1);
-  result.total_allocated = segments_[0].va_used_offset - built_in_total_len_;
   
   seg.va_used_offset += size;
   seg.host_used_offset += size;
   
-  GELOGI("[VaPool] Allocate: size=%zu, va_ptr=%p, host_addr=%p, seg_id=%u, total_alloc=%zu",
-         size, result.va_ptr, result.host_addr, result.segment_id, result.total_allocated);
+  GELOGI("[VaPool] Allocate: size=%zu, va_ptr=%p, host_addr=%p, seg_id=%u",
+         size, result.va_ptr, result.host_addr, result.segment_id);
   return SUCCESS;
 }
 
@@ -132,18 +130,6 @@ Status VaPoolManager::BindAllPhysicalMemory() {
     GELOGI("[VaPool] Bind: va_base=%p, pa=%p, size=%zu", seg.va_base, seg.physical_mem, actual_used);
   }
   return SUCCESS;
-}
-
-VaPoolManager::SegDefaultInfo VaPoolManager::GetDefaultSegInfo() {
-  SegDefaultInfo info;
-  if (segments_.empty()) {
-    return info;
-  }
-  info.host_args = std::move(segments_[0].host_args);
-  info.va_base = PtrToValue(segments_[0].va_base);
-  segments_[0].host_args_ptr = info.host_args.get();
-  GELOGI("[VaPool] GetDefaultSegInfo: va_base=0x%" PRIx64, info.va_base);
-  return info;
 }
 
 Status VaPoolManager::ExpandWithNewSegment(size_t min_size) {

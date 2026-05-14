@@ -33,7 +33,6 @@ struct AllocationResult {
   void *host_addr = nullptr;
   size_t size = 0;
   uint32_t segment_id = 0;
-  size_t total_allocated = 0;
 };
 
 struct InitResult {
@@ -46,15 +45,17 @@ class VaPoolManager {
   VaPoolManager() = default;
   ~VaPoolManager();
   
-  Status Init(uint32_t device_id, size_t built_in_total_len,
-              size_t initial_pool_size = 16UL * 1024UL * 1024UL);
+Status Init(uint32_t device_id, 
+               size_t initial_pool_size = 16UL * 1024UL * 1024UL);
   
   Status Allocate(size_t size, AllocationResult &result);
   
-  struct SegDefaultInfo {
-    std::unique_ptr<uint8_t[]> host_args;
-    uint64_t va_base;
-  };
+private:
+  Status ExpandWithNewSegment(size_t min_size);
+  
+  std::vector<VaPoolSegment> segments_;
+  uint32_t device_id_ = 0;
+};
   SegDefaultInfo GetDefaultSegInfo();
   
   Status BindAllPhysicalMemory();

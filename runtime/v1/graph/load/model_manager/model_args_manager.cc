@@ -30,6 +30,7 @@
 #include "memory_app_type_classifier.h"
 #include "model_args_layout_planner.h"
 #include "graph/load/model_manager/task_info/ge/custom_task_info.h"  // Mode B: CustomTaskInfo for UpdateHostArgs
+#include "graph/load/model_manager/va_pool_manager.h"  // VaPoolManager for unified args allocation
 #include "runtime/mem.h"
 #include "task_args_refresh_type_classifier.h"
 #include "task_node_map.h"
@@ -613,6 +614,22 @@ Status ModelArgsManager::InitTaskInfoV2(domi::ModelTaskDef &model_task_def) {
   ModelArgsLayoutPlannedResult planned_model_args_layout_result;
   GE_ASSERT_SUCCESS(ModelArgsLayoutPlanner(task_indexes_to_refresh_type, task_indexes_to_run_param, host_input_size_)
                         .Plan(planned_model_args_layout_result, AddrUseFor::kAddrUseForArgs));
+
+  // 新增：有自定义算子时初始化VaPoolManager
+  if (has_custom_op_) {
+    size_t built_in_args_total_len = 0;
+    for (size_t pli = 0; pli < static_cast<size_t>(ArgsPlacement::kEnd); ++pli) {
+      for (size_t pai = 0; pai < static_cast<size_t>(UpdateTriggerType::kEnd); ++pai) {
+        built_in_args_total_len += planned_model_args_layout_result.placements_to_partitions_to_len[pli][pai];
+      }
+    }
+    size_t initial_pool_size = built_in_args_total_len + custom_op_estimate_size_ + 4UL * 1024UL * 1024UL;
+    auto &va_pool = davinci_model_->GetVaPoolManager();
+    GE_ASSERT_SUCCESS(va_pool.Init(davinci_model_->GetDeviceId(), initial_pool_size));
+    GELOGI("[ModelArgsManager] VaPoolManager initialized: built_in_len=%zu, pool_size=%zu",
+           built_in_args_total_len, initial_pool_size);
+  }
+
   GE_ASSERT_SUCCESS(AllocModelArgs(planned_model_args_layout_result, model_args_, model_args_len_, op_refresh_placement_));
   std::vector<PisToArgs> task_indexes_to_args;
   GE_ASSERT_SUCCESS(ConstructUpdateData(task_node_map, planned_model_args_layout_result, task_indexes_to_run_param,
@@ -1203,14 +1220,34 @@ Status ModelArgsManager::AllocModelArgs(const ModelArgsLayoutPlannedResult &layo
     placed_model_args.model_args_host_addr = ge::MakeUnique<uint8_t[]>(static_cast<size_t>(len));
     GE_ASSERT_NOTNULL(placed_model_args.model_args_host_addr, "Failed to alloc args %d at host, size %lld", pli, len);
 
-    const auto memory_type = GetRtsMemoryType(placed_model_args.placement, len);
-    const auto model_args_device_addr = davinci_model_->MallocDynamicMemory(static_cast<size_t>(len), memory_type);
-    GE_ASSERT_NOTNULL(model_args_device_addr);
-    placed_model_args.model_args_device_addr = PtrToValue(model_args_device_addr);
+    // 新增：根据has_custom_op_选择device memory分配方式
+    if (has_custom_op_ && pli == static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)) {
+      // 有自定义算子：从VaPoolManager申请
+      auto &va_pool = davinci_model_->GetVaPoolManager();
+      AllocationResult va_result;
+      GE_ASSERT_SUCCESS(va_pool.Allocate(static_cast<size_t>(len), va_result));
+      placed_model_args.model_args_device_addr = PtrToValue(va_result.va_ptr);
+      
+      // 记录args_table_segment_id（首次分配）
+      if (args_table_segment_id_ == 0) {
+        args_table_segment_id_ = va_result.segment_id;
+        GELOGI("[AllocModelArgs] args_table_segment_id=%u, len=%lld", args_table_segment_id_, len);
+      }
+      
+      GELOGI("Alloc model args from VaPool: len=%lld, placement=%s, addr=0x%llx, seg_id=%u",
+             len, GetArgsPlacementStr(placed_model_args.placement),
+             placed_model_args.model_args_device_addr, va_result.segment_id);
+    } else {
+      // 无自定义算子或非Hbm placement：原有流程
+      const auto memory_type = GetRtsMemoryType(placed_model_args.placement, len);
+      const auto model_args_device_addr = davinci_model_->MallocDynamicMemory(static_cast<size_t>(len), memory_type);
+      GE_ASSERT_NOTNULL(model_args_device_addr);
+      placed_model_args.model_args_device_addr = PtrToValue(model_args_device_addr);
 
-    GELOGI("Alloc model args len %lld, placement %s, addr 0x%llx for model %u(%s)", len,
-           GetArgsPlacementStr(placed_model_args.placement), placed_model_args.model_args_device_addr,
-           davinci_model_->GetModelId(), davinci_model_->GetOmName().c_str());
+      GELOGI("Alloc model args len %lld, placement %s, addr 0x%llx for model %u(%s)", len,
+             GetArgsPlacementStr(placed_model_args.placement), placed_model_args.model_args_device_addr,
+             davinci_model_->GetModelId(), davinci_model_->GetOmName().c_str());
+    }
 
     model_args.emplace_back(std::move(placed_model_args));
     model_args_len.emplace_back(len);
@@ -1531,11 +1568,25 @@ Status ModelArgsManager::ValidateTaskRunParam(const std::vector<TaskArgsDesc> &a
   return SUCCESS;
 }
 Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
-                                           std::vector<TaskRunParam> &task_indexes_to_run_param,
-                                           TaskNodeMap &task_node_map) {
+                                            std::vector<TaskRunParam> &task_indexes_to_run_param,
+                                            TaskNodeMap &task_node_map) {
   const auto need_log = IsLogEnable(GE_MODULE_NAME, DLOG_DEBUG);
   const size_t task_size = static_cast<size_t>(model_task_def.task_size());
   task_list_ptr_->resize(task_size);
+
+  // 新增：检测是否有自定义算子
+  has_custom_op_ = false;
+  custom_op_estimate_size_ = 0;
+  for (size_t i = 0UL; i < task_size; ++i) {
+    const auto &task_def = model_task_def.task(static_cast<int32_t>(i));
+    if (static_cast<ModelTaskType>(task_def.type()) == ModelTaskType::MODEL_TASK_CUSTOM_KERNEL) {
+      has_custom_op_ = true;
+      custom_op_estimate_size_ += 4UL * 1024UL;  // 预估每个算子4KB
+    }
+  }
+  if (has_custom_op_) {
+    GELOGI("[ModelArgsManager] Detected custom op, estimate_size=%zu", custom_op_estimate_size_);
+  }
 
   davinci_model_->ResetDumpFsmState();
   for (size_t i = 0UL; i < task_size; ++i) {

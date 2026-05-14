@@ -17,6 +17,7 @@
 #include "depends/runtime/src/runtime_stub.h"
 #include "depends/ascendcl/src/ascendcl_stub.h"
 #include "exe_graph/runtime/annotated_kernel_args.h"
+#include "exe_graph/runtime/kernel_launcher.h"
 #include "exe_graph/runtime/args_update_sinkable_op.h"
 
 namespace ge {
@@ -107,7 +108,8 @@ TEST_F(UtestCustomTaskInfo, GetArgsUpdateOp_NullWhenNotModeB) {
 
 TEST_F(UtestCustomTaskInfo, DoLaunchKernel_NullDavinciModel_ReturnsFailed) {
   CustomTaskInfo task_info;
-  graphStatus ret = task_info.DoLaunchKernel(nullptr, 0, nullptr, 0, nullptr);
+  gert::KernelArgs args{nullptr, 0, gert::Placement::kPlacementHost};
+  graphStatus ret = task_info.DoLaunchKernel(nullptr, 0, args, nullptr);
   EXPECT_NE(ret, GRAPH_SUCCESS);
 }
 

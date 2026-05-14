@@ -398,11 +398,10 @@ Status CustomTaskInfo::GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> 
   // Generate base refresh infos (id, offset, args_offset from ArgsIoAddrsUpdater)
   args_io_addrs_updater_.GenArgsRefreshInfos(infos, 0, ArgsPlacement::kArgsPlacementHbm);
 
-  // Fix args_offset, args_host_addr, args_device_addr using slot_descs_
+  // Fix args_host_addr, args_device_addr using args_offset
   for (size_t i = 0U; i < infos.size(); i++) {
-    infos[i].args_offset = slot_descs_[i].byte_offset;
-    infos[i].args_host_addr = host_args_addr_ + slot_descs_[i].byte_offset;
-    infos[i].args_device_addr = device_args_addr_ + slot_descs_[i].byte_offset;
+    infos[i].args_host_addr = host_args_addr_ + infos[i].args_offset;
+    infos[i].args_device_addr = device_args_addr_ + infos[i].args_offset;
 
     GELOGI("[GetTaskArgsRefreshInfos] slot[%zu]: id=%u, mem_offset=0x%" PRIx64 ", "
            "args_offset=%zu, args_host=0x%" PRIx64 ", args_dev=0x%" PRIx64,
