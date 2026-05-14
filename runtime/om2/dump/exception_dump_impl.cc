@@ -152,10 +152,6 @@ bool ExceptionDumpImpl::GetOpDescInfo(const OpDescInfoId& op_id, OpDescInfo& op_
          op_id.device_id);
 
   for (const auto& dump_op_info : op_info_list_) {
-    // 打印当前遍历到的 dump_op_info.id 内容
-    GELOGI("[Get][OpDescInfo] Checking op[%s] id: task_id:%u, stream_id:%u, context_id:%u, thread_id:%u, dev_id:%d.",
-           dump_op_info.op_name.c_str(), dump_op_info.id.task_id, dump_op_info.id.stream_id,
-           dump_op_info.id.context_id, dump_op_info.id.thread_id, dump_op_info.id.device_id);
 
     // 打印每个条件的匹配结果
     const bool match_task_id = (dump_op_info.id.task_id == op_id.task_id) || (op_id.task_id == UINT32_MAX);
@@ -163,9 +159,6 @@ bool ExceptionDumpImpl::GetOpDescInfo(const OpDescInfoId& op_id, OpDescInfo& op_
     const bool match_context_id = (dump_op_info.id.context_id == op_id.context_id) || (op_id.context_id == UINT32_MAX);
     const bool match_thread_id = (dump_op_info.id.thread_id == op_id.thread_id) || (op_id.thread_id == UINT32_MAX);
     const bool match_device_id = (dump_op_info.id.device_id == op_id.device_id);
-
-    GELOGI("[Get][OpDescInfo] Match result: task_id:%d, stream_id:%d, context_id:%d, thread_id:%d, device_id:%d.",
-           match_task_id, match_stream_id, match_context_id, match_thread_id, match_device_id);
 
     if (match_task_id && match_stream_id && match_context_id && match_thread_id && match_device_id) {
       GELOGI("[Get][OpDescInfo] Find exception op [%s] of task_id: %u, stream_id: %u, context_id: %u, thread_id: %u, "
