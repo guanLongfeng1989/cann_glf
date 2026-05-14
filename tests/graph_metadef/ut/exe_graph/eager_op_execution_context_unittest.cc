@@ -247,6 +247,27 @@ TEST_F(EagerOpExecutionContextUT, MallocOutputError) {
   EXPECT_EQ(output_tensor, nullptr);
 }
 
+TEST_F(EagerOpExecutionContextUT, MallocOutputTensorReuseStaticAddr) {
+  auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
+  ASSERT_NE(context, nullptr);
+  auto origin_addr = in_2_out_2_case_.output_tensors[1].GetAddr();
+  ASSERT_EQ(origin_addr, nullptr);
+
+  uint16_t static_output_data[4] = {};
+  in_2_out_2_case_.output_tensors[1].SetData(TensorData(static_output_data, nullptr, sizeof(static_output_data),
+                                                        kOnDeviceHbm));
+  auto output_tensor = context->MallocOutputTensor(1, {{2, 2}, {2, 2}},
+                                                  {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()},
+                                                  ge::DT_FLOAT16);
+  ASSERT_NE(output_tensor, nullptr);
+  EXPECT_EQ(output_tensor->GetOriginShape(), Shape({2, 2}));
+  EXPECT_EQ(output_tensor->GetStorageShape(), Shape({2, 2}));
+  EXPECT_EQ(output_tensor->GetDataType(), ge::DT_FLOAT16);
+  EXPECT_EQ(output_tensor->GetAddr(), static_output_data);
+  EXPECT_EQ(output_tensor->GetSize(), sizeof(static_output_data));
+  EXPECT_EQ(in_2_out_2_case_.workspace_mems->size(), 0UL);
+}
+
 TEST_F(EagerOpExecutionContextUT, MallocFreeWorkSpaceOk) {
   auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
   ASSERT_NE(context, nullptr);
