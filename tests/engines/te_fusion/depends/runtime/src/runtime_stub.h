@@ -81,11 +81,6 @@ class RuntimeStub {
     return RT_ERROR_NONE;
   }
 
-  virtual rtError_t rtGetDeviceCount(int32_t *count) {
-    *count = 1;
-    return RT_ERROR_NONE;
-  }
-
   virtual rtError_t rtGetFunctionByName(const char *stub_name, void **stub_func) {
     *(char **)stub_func = (char *)("func");
     return RT_ERROR_NONE;
@@ -173,17 +168,12 @@ extern std::string g_runtime_stub_mock;
 RTS_STUB_RETURN_EXTERN(rtGetDevice, rtError_t);
 RTS_STUB_OUTBOUND_EXTERN(rtGetDevice, int32_t, device)
 
-RTS_STUB_RETURN_EXTERN(rtGetDeviceCapability, rtError_t);
-RTS_STUB_OUTBOUND_EXTERN(rtGetDeviceCapability, int32_t, value);
-
 RTS_STUB_RETURN_EXTERN(rtGetRtCapability, rtError_t);
 RTS_STUB_OUTBOUND_EXTERN(rtGetRtCapability, int32_t, value);
 
 RTS_STUB_RETURN_EXTERN(rtGetTsMemType, uint32_t);
 
 RTS_STUB_RETURN_EXTERN(rtStreamWaitEvent, rtError_t);
-
-RTS_STUB_RETURN_EXTERN(rtEventReset, rtError_t);
 
 RTS_STUB_RETURN_EXTERN(rtEventCreate, rtError_t);
 RTS_STUB_OUTBOUND_EXTERN(rtEventCreate, rtEvent_t, event);
