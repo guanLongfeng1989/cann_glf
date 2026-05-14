@@ -386,7 +386,7 @@ classDiagram
     CustomTaskInfo *-- SinkOpKernelLauncher : kernel_launcher_
     CustomTaskInfo o-- ArgsMemoryInfo : args_memory_info_
     CustomTaskInfo --> ArgsUpdateSinkableOp : args_update_op_
-    SinkOpKernelLauncher --> CustomTaskInfo : task_info_（反向指针）
+    SinkOpKernelLauncher --> CustomTaskInfo : task_info_(back ptr)
     
     %% ===== Mode B 数据结构 =====
     class KernelArgs {
@@ -395,7 +395,8 @@ classDiagram
         +placement : Placement
     }
     
-    enum Placement {
+    class Placement {
+        <<enumeration>>
         kPlacementHost
         kPlacementDevice
     }
@@ -417,57 +418,57 @@ classDiagram
 
 ```mermaid
 sequenceDiagram
-    participant Op as ModeB算子
+    participant Op as ModeB operator
     participant Ctx as EagerOpExecutionContext
     participant Launcher as SinkOpKernelLauncher
     participant TaskInfo as CustomTaskInfo
     participant VaPool as VaPoolManager
     participant UpdateCtx as UpdateHostArgsContext
     
-    %% Distribute 阶段
+    %% Distribute phase
     rect rgb(200, 220, 240)
-        Note over TaskInfo: Distribute 阶段
-        TaskInfo->>TaskInfo: args_update_op_ = dynamic_cast&lt;ArgsUpdateSinkableOp*&gt;
-        TaskInfo->>TaskInfo: kernel_launcher_ = make_unique&lt;SinkOpKernelLauncher&gt;(this)
-        TaskInfo->>Ctx: 构造 eager_context_holder_
-        Note right of Ctx: AdditionalInputs:\nkKernelLauncher + kArgsMemoryInfo(nullptr)
-        TaskInfo->>Op: Execute(eager_context)
+        Note over TaskInfo: Distribute phase
+        TaskInfo->>TaskInfo: args_update_op_ = dynamic_cast ArgsUpdateSinkableOp
+        TaskInfo->>TaskInfo: kernel_launcher_ = make_unique SinkOpKernelLauncher this
+        TaskInfo->>Ctx: construct eager_context_holder_
+        Note right of Ctx: AdditionalInputs: kKernelLauncher + kArgsMemoryInfo nullptr
+        TaskInfo->>Op: Execute eager_context
     end
     
-    %% Execute 阶段
+    %% Execute phase
     rect rgb(240, 220, 200)
-        Note over Op: Execute 阶段
-        Op->>Op: 构造 KernelArgs{buf, size, placement}
-        Op->>Ctx: GetStream() → stream
-        Op->>Ctx: LaunchKernel(func, dim, args, stream)
-        Ctx->>Launcher: launcher->Launch(func, dim, args, stream)
-        Launcher->>TaskInfo: task_info_->DoLaunchKernel(...)
+        Note over Op: Execute phase
+        Op->>Op: construct KernelArgs buf size placement
+        Op->>Ctx: GetStream to stream
+        Op->>Ctx: LaunchKernel with func dim args stream
+        Ctx->>Launcher: Launch with func dim args stream
+        Launcher->>TaskInfo: DoLaunchKernel
     end
     
-    %% DoLaunchKernel 阶段
+    %% DoLaunchKernel phase
     rect rgb(220, 240, 220)
-        Note over TaskInfo: DoLaunchKernel 阶段
-        TaskInfo->>VaPool: Allocate(args_size, result)
-        VaPool-->>TaskInfo: {va_ptr, host_addr, size, segment_id}
-        TaskInfo->>TaskInfo: 根据 placement 选择拷贝方式\nmemcpy_s 或 aclrtMemcpy D2H
-        TaskInfo->>TaskInfo: args_memory_info_ = {host_addr, size, va_ptr}
-        TaskInfo->>Ctx: MutableInput(kArgsMemoryInfo)->Set(&args_memory_info_)
-        Note right of Ctx: placeholder 已填充
-        TaskInfo->>TaskInfo: aclrtLaunchKernelWithConfig(func, ...)
+        Note over TaskInfo: DoLaunchKernel phase
+        TaskInfo->>VaPool: Allocate args_size
+        VaPool-->>TaskInfo: return va_ptr host_addr size segment_id
+        TaskInfo->>TaskInfo: select copy method based on placement
+        TaskInfo->>TaskInfo: args_memory_info_ = host_addr size va_ptr
+        TaskInfo->>Ctx: MutableInput kArgsMemoryInfo Set args_memory_info_
+        Note right of Ctx: placeholder filled
+        TaskInfo->>TaskInfo: aclrtLaunchKernelWithConfig
     end
     
-    %% UpdateHostArgs 阶段（执行时）
+    %% UpdateHostArgs phase execution time
     rect rgb(255, 230, 200)
-        Note over TaskInfo: UpdateHostArgs 阶段（执行时刷新）
-        TaskInfo->>TaskInfo: 判断 args_update_op_ != nullptr（Mode B）
-        TaskInfo->>TaskInfo: ArgsIoAddrsUpdater::GetArgsMemAllocationAndOffset
-        TaskInfo->>TaskInfo: 计算 new_addr = active_mem_base_addr[allocation_id] + offset
-        TaskInfo->>UpdateCtx: reinterpret_cast&lt;UpdateHostArgsContext*&gt;(eager_context)
-        TaskInfo->>UpdateCtx: MutableInput/MutableOutput 更新 I/O 地址
-        TaskInfo->>Op: args_update_op_->UpdateHostArgs(update_ctx)
-        Op->>UpdateCtx: GetInputTensorAddr/GetOutputTensorAddr 获取最新地址
-        Op->>UpdateCtx: GetHostArgsBuffer/GetHostArgsSize 获取 args buffer
-        Op->>Op: 填充 args 内容到 host_args_buffer
+        Note over TaskInfo: UpdateHostArgs phase execution refresh
+        TaskInfo->>TaskInfo: check args_update_op_ not nullptr Mode B
+        TaskInfo->>TaskInfo: ArgsIoAddrsUpdater GetArgsMemAllocationAndOffset
+        TaskInfo->>TaskInfo: calculate new_addr from active_mem_base_addr
+        TaskInfo->>UpdateCtx: reinterpret_cast UpdateHostArgsContext eager_context
+        TaskInfo->>UpdateCtx: MutableInput MutableOutput update IO addr
+        TaskInfo->>Op: args_update_op_ UpdateHostArgs update_ctx
+        Op->>UpdateCtx: GetInputTensorAddr GetOutputTensorAddr get latest addr
+        Op->>UpdateCtx: GetHostArgsBuffer GetHostArgsSize get args buffer
+        Op->>Op: fill args content to host_args_buffer
     end
 ```
 
@@ -475,33 +476,33 @@ sequenceDiagram
 
 ```mermaid
 flowchart TB
-    subgraph Distribute["Distribute 阶段"]
-        A1["构造 KernelLauncher"]
-        A2["构造 eager_context_holder_"]
-        A3["AdditionalInputs:\nkKernelLauncher = launcher.get()\nkArgsMemoryInfo = nullptr (placeholder)"]
-        A4["算子 Execute"]
+    subgraph Distribute["Distribute phase"]
+        A1["construct KernelLauncher"]
+        A2["construct eager_context_holder_"]
+        A3["AdditionalInputs: kKernelLauncher = launcher.get kArgsMemoryInfo = nullptr placeholder"]
+        A4["operator Execute"]
     end
     
-    subgraph DoLaunch["DoLaunchKernel 阶段"]
+    subgraph DoLaunch["DoLaunchKernel phase"]
         B1["VaPoolManager::Allocate"]
-        B2["填充 args_memory_info_ 成员变量"]
-        B3["拷贝 args buffer\n(根据 placement)"]
-        B4["MutableInput(kArgsMemoryInfo)->Set\n填充 placeholder"]
+        B2["fill args_memory_info_ member"]
+        B3["copy args buffer based on placement"]
+        B4["MutableInput kArgsMemoryInfo Set fill placeholder"]
         B5["aclrtLaunchKernelWithConfig"]
     end
     
-    subgraph Update["UpdateHostArgs 阶段"]
-        C1["算子调用 GetHostArgsBuffer"]
-        C2["从 ArgsMemoryInfo->host_addr 获取"]
-        C3["算子填充 args 内容"]
+    subgraph Update["UpdateHostArgs phase"]
+        C1["operator call GetHostArgsBuffer"]
+        C2["get from ArgsMemoryInfo host_addr"]
+        C3["operator fill args content"]
     end
     
     Distribute --> DoLaunch
     DoLaunch --> Update
     
-    A3 -.->|"nullptr 占位"| B4
-    B2 -.->|"成员变量"| C2
-    B4 -.->|"填充指针"| C2
+    A3 -.->|nullptr placeholder| B4
+    B2 -.->|member variable| C2
+    B4 -.->|fill pointer| C2
 ```
 
 ---
