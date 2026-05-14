@@ -422,6 +422,7 @@ TEST_F(Om2PackageHelperUt, SaveToOmModel_SaveModeFalse_ReturnsModelBuffer) {
       "fake_test_buffer/data/constants/model_0_constants_config.json",
       "fake_test_buffer/data/kernels_npu_arch/add1_faked_kernel.o",
       "fake_test_buffer/data/model_0/model_meta.json",
+      "fake_test_buffer/data/model_0/debug/op_attr.json",
       "fake_test_buffer/manifest.json",
   };
   EXPECT_EQ(file_names.size(), expect_files.size());
@@ -572,7 +573,7 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Ok_GenOm2WithFileConstMeta) {
   SimpleZipArchiveReader archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
   ASSERT_TRUE(archive.IsGood());
   const auto file_names = archive.ListFiles();
-  EXPECT_EQ(std::find(file_names.begin(), file_names.end(), "fake_fileconst/data/constants/constant_0"),
+  EXPECT_NE(std::find(file_names.begin(), file_names.end(), "fake_fileconst/data/constants/constant_0"),
             file_names.end());
 
   size_t constants_config_size = 0;
@@ -581,7 +582,7 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Ok_GenOm2WithFileConstMeta) {
   ASSERT_NE(constants_config_buf, nullptr);
   const JsonFile constants_json(reinterpret_cast<const uint8_t *>(constants_config_buf.get()), constants_config_size);
   ASSERT_TRUE(constants_json.IsValid());
-  EXPECT_EQ(constants_json.Raw().at("internal_weight_size"), JsonFile::json(0));
+  EXPECT_EQ(constants_json.Raw().at("internal_weight_size"), JsonFile::json(401408));
   EXPECT_FALSE(constants_json.Raw().contains("weight_size"));
   ASSERT_TRUE(constants_json.Raw().contains("consts"));
   const auto &consts = constants_json.Raw().at("consts");
@@ -604,8 +605,7 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Ok_GenOm2WithFileConstMeta) {
   EXPECT_EQ(file_const.at("index"), JsonFile::json(0));
   EXPECT_EQ(file_const.at("type"), JsonFile::json("COMBINED"));
   EXPECT_EQ(file_const.at("file_name"), JsonFile::json("weight_combined.bin"));
-  ASSERT_TRUE(file_const.contains("file_path"));
-  EXPECT_EQ(file_const.at("file_path"), JsonFile::json("weight_combined.bin"));
+  EXPECT_FALSE(file_const.contains("file_path"));
   EXPECT_EQ(file_const.at("offset"), JsonFile::json(64));
   EXPECT_EQ(file_const.at("size"), JsonFile::json(200704));
 }

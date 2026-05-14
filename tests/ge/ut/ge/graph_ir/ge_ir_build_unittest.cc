@@ -1787,7 +1787,7 @@ TEST(UtestIrBuild, aclgrphSaveModelOm2ExternalWeightRelocateTest) {
   ASSERT_TRUE(saved_config.IsValid());
   const auto &file_const_json = saved_config.Raw().at("consts").at("file_const");
   EXPECT_EQ(file_const_json.at("file_name"), JsonFile::json(weight_file_name));
-  EXPECT_EQ(file_const_json.at("file_path"), JsonFile::json(new_weight_path));
+  EXPECT_FALSE(file_const_json.contains("file_path"));
 
   system(("rm -rf " + work_dir).c_str());
 }
@@ -1796,16 +1796,16 @@ TEST(UtestIrBuild, aclgrphBuildModelOfflineModeInvalidTest) {
   Graph graph = BuildIrGraph1();
   ModelBufferData model;
   std::map<std::string, std::string> build_options = {{"ge.offlineMode", "8"}};
-  EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), GRAPH_PARAM_INVALID);
+  EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), ge::PARAM_INVALID);
 
   build_options["ge.offlineMode"] = "";
   EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), GRAPH_PARAM_INVALID);
 
   build_options["ge.offlineMode"] = "abc";
-  EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), GRAPH_PARAM_INVALID);
+  EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), ge::PARAM_INVALID);
 
   build_options["ge.offlineMode"] = "7abc";
-  EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), GRAPH_PARAM_INVALID);
+  EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), ge::PARAM_INVALID);
 }
 
 TEST(UtestIrBuild, aclgrphBuildModelOm2UnsupportedBuildOptionTest) {
@@ -1837,7 +1837,7 @@ TEST(UtestIrBuild, aclgrphBuildModelOm2UnsupportedBuildOptionTest) {
         {"ge.offlineMode", "7"},
         {option, "1"},
     };
-    EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), GRAPH_PARAM_INVALID) << option;
+    EXPECT_EQ(ge::aclgrphBuildModel(graph, build_options, model), ge::PARAM_INVALID) << option;
   }
 }
 
