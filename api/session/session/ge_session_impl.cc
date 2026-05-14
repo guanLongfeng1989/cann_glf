@@ -209,6 +209,6 @@ bool GeSession::Impl::GetBuildFlag(uint32_t graph_id) const {
 
 bool GeSession::Impl::GetLoadFlag(uint32_t graph_id) const {
   GE_CHK_BOOL_RET_STATUS(inner_session_ != nullptr, FAILED, "inner_session is null (null inner_session pointer)");
-  return inner_session_->GetLoadFlag(graph_id);
+  return inner_session_->GetLoadFlag(graph_id)
 }
 }  // namespace ge
