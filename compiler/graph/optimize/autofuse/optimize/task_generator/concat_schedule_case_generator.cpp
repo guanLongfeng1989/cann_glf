@@ -106,6 +106,7 @@ Status ConcatFusionCaseGenerator::Generate(ascir::HintGraph &graph,
   }
 
   if (!support_small_tail_) {
+    GE_ASSERT_SUCCESS(OptimizeForCast(graphs));
     GE_ASSERT_SUCCESS(ConcatInputUnificationPass::Run(graphs));
   }
 
@@ -777,6 +778,57 @@ Status ConcatFusionCaseGenerator::PrepareForModifyingGraph(const ge::AscNodePtr 
   GE_ASSERT_SUCCESS(CollectReachableLoadNodes(concat_node, reachable_load_nodes_));
   for (const auto &in_anchor_and_node : ge::NodeUtils::GetOutDataNodesWithAnchorByIndex(*concat_node, 0)) {
     out_node_name_to_indices_[in_anchor_and_node.second->GetName()].emplace_back(in_anchor_and_node.first->GetIdx());
+  }
+  return ge::SUCCESS;
+}
+
+Status ConcatFusionCaseGenerator::OptimizeForCast(std::vector<ascir::ImplGraph> &graphs) {
+  if (std::getenv("OPTIMIZE_CAST") == nullptr) {
+    return ge::SUCCESS;
+  }
+  GELOGI("IN");
+  for (auto &graph : graphs) {
+    const auto &cg = ge::AscGraphUtils::GetComputeGraph(graph);
+    for (const auto &node : graph.GetAllNodes()) {
+      if (ge::ops::IsOps<ge::ascir_op::Concat>(node)) {
+        bool all_input_are_cast = true;
+        std::set<ge::DataType> from_dtypes;
+        const auto &in_data_nodes = node->GetInDataNodes();
+        for (const auto &in_node : in_data_nodes) {
+          if (!ge::ops::IsOps<ge::ascir_op::Cast>(in_node)) {
+            all_input_are_cast = false;
+            break;
+          }
+          const auto asc_node = std::dynamic_pointer_cast<ge::AscNode>(in_node);
+          GE_ASSERT_NOTNULL(asc_node);
+          from_dtypes.insert(asc_node->inputs[0].attr.dtype);
+        }
+        if (all_input_are_cast && (from_dtypes.size() == 1UL)) {
+          ge::ascir_op::Cast cast_op(in_data_nodes.at(0)->GetNamePtr());
+          for (const auto &in_node : in_data_nodes) {
+            GE_ASSERT_SUCCESS(ge::GraphUtils::IsolateNode(in_node, {0}));
+            GE_ASSERT_GRAPH_SUCCESS(ge::GraphUtils::RemoveJustNode(cg, in_node));
+          }
+
+          auto &concat_output_tensor_attr = node->outputs[0].attr;
+          cast_op.attr = node->attr;
+          cast_op.y.dtype = concat_output_tensor_attr.dtype;
+          *cast_op.y.repeats = concat_output_tensor_attr.repeats;
+          *cast_op.y.strides = concat_output_tensor_attr.strides;
+          *cast_op.y.axis = concat_output_tensor_attr.axis;
+          concat_output_tensor_attr.dtype = *from_dtypes.cbegin();
+          auto cast_node = graph.AddNode(cast_op);
+          GE_ASSERT_NOTNULL(cast_node);
+          const auto concat_out_anchor = node->GetOutDataAnchor(0);
+          GE_ASSERT_NOTNULL(concat_out_anchor);
+          for (const auto &in_anchor : concat_out_anchor->GetPeerInDataAnchors()) {
+            GE_ASSERT_GRAPH_SUCCESS(ge::GraphUtils::ReplaceEdgeSrc(concat_out_anchor, in_anchor, cast_node->GetOutDataAnchor(0)));
+          }
+          GE_ASSERT_GRAPH_SUCCESS(ge::GraphUtils::AddEdge(concat_out_anchor, cast_node->GetInDataAnchor(0)));
+          GE_ASSERT_GRAPH_SUCCESS(ScheduleUtils::TopologicalSorting(graph));;
+        }
+      }
+    }
   }
   return ge::SUCCESS;
 }
