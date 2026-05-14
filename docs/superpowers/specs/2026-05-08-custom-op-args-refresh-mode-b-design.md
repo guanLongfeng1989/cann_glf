@@ -307,41 +307,31 @@ GE作为CANN栈的核心组件，与以下模块交互：
 
 ```mermaid
 classDiagram
-    %% ===== 算子接口继承（菱形继承） =====
     class BaseCustomOp {
         <<interface>>
     }
-
     class EagerExecuteOp {
         <<interface>>
         +Execute(ctx) graphStatus
     }
-
     class ArgsUpdateSinkableOp {
         <<interface>>
         +UpdateHostArgs(ctx) graphStatus
     }
-
     BaseCustomOp <|-- EagerExecuteOp : virtual
     BaseCustomOp <|-- ArgsUpdateSinkableOp : virtual
-
-    %% Mode B 算子同时继承两个接口（解决菱形继承）
     class MyModeBOp {
         +Execute(ctx) graphStatus
         +UpdateHostArgs(ctx) graphStatus
     }
-
     EagerExecuteOp <|-- MyModeBOp
     ArgsUpdateSinkableOp <|-- MyModeBOp
-
-    %% ===== Context 继承体系 =====
     class EagerOpExecutionContext {
         +GetStream() rtStream
         +GetInputTensor(index) Tensor*
         +GetOutputTensor(index) Tensor*
         +LaunchKernel(func, dim, KernelArgs, stream) graphStatus
     }
-
     class UpdateHostArgsContext {
         +GetInputTensorAddr(index) uintptr_t
         +GetOutputTensorAddr(index) uintptr_t
@@ -350,68 +340,50 @@ classDiagram
         +GetHostArgsSize() size_t
         +GetDeviceArgs() void*
     }
-
     EagerOpExecutionContext <|-- UpdateHostArgsContext
-    note for UpdateHostArgsContext "POD约束：无新增成员\nsizeof == sizeof(EagerOpExecutionContext)"
-
-    %% ===== KernelLauncher =====
     class KernelLauncher {
         <<interface>>
         +Launch(func, dim, KernelArgs, stream) graphStatus
     }
-
     class SinkOpKernelLauncher {
-        -task_info_ : CustomTaskInfo*
+        -task_info_ CustomTaskInfo*
         +Launch(func, dim, args, stream) graphStatus
     }
-
     KernelLauncher <|-- SinkOpKernelLauncher
-
-    %% ===== CustomTaskInfo Mode B 成员 =====
     class CustomTaskInfo {
-        -kernel_launcher_ : unique_ptr~KernelLauncher~
-        -eager_context_holder_ : KernelContextHolder
-        -args_io_addrs_updater_ : ArgsIoAddrsUpdater
-        -args_update_op_ : ArgsUpdateSinkableOp*
-        -args_memory_info_ : ArgsMemoryInfo
-        -host_args_addr_ : uint64_t
-        -device_args_addr_ : uint64_t
-        -segment_id_ : uint32_t
-        -args_size_ : size_t
+        -kernel_launcher_ unique_ptr~KernelLauncher~
+        -eager_context_holder_ KernelContextHolder
+        -args_io_addrs_updater_ ArgsIoAddrsUpdater
+        -args_update_op_ ArgsUpdateSinkableOp*
+        -args_memory_info_ ArgsMemoryInfo
+        -host_args_addr_ uint64_t
+        -device_args_addr_ uint64_t
+        -segment_id_ uint32_t
+        -args_size_ size_t
         +DoLaunchKernel(func, dim, KernelArgs, stream) graphStatus
-        +UpdateHostArgs(active_mem_base_addr) graphStatus
+        +UpdateHostArgs(addr) graphStatus
         +Distribute() Status
     }
-
     CustomTaskInfo *-- SinkOpKernelLauncher : kernel_launcher_
     CustomTaskInfo o-- ArgsMemoryInfo : args_memory_info_
     CustomTaskInfo --> ArgsUpdateSinkableOp : args_update_op_
-    SinkOpKernelLauncher --> CustomTaskInfo : task_info_(back ptr)
-
-    %% ===== Mode B 数据结构 =====
+    SinkOpKernelLauncher --> CustomTaskInfo : task_info_
     class KernelArgs {
-        +args_buf : void*
-        +args_size : size_t
-        +placement : Placement
+        +args_buf void*
+        +args_size size_t
+        +placement Placement
     }
-
     class Placement {
         <<enumeration>>
         kPlacementHost
         kPlacementDevice
     }
-
     class ArgsMemoryInfo {
-        +host_addr : void*
-        +args_size : size_t
-        +device_addr : void*
+        +host_addr void*
+        +args_size size_t
+        +device_addr void*
     }
-
     KernelArgs --> Placement : placement
-    ArgsMemoryInfo ..> CustomTaskInfo : args_memory_info_成员
-
-    %% ===== AdditionalInput placeholder =====
-    note for CustomTaskInfo "Distribute时：\nkArgsMemoryInfo placeholder = nullptr\nDoLaunchKernel时：\n填充 args_memory_info_ 指针"
 ```
 
 ### Mode B 调用流程

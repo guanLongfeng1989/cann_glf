@@ -65,12 +65,10 @@
 
 ```mermaid
 classDiagram
-    %% ===== LaunchKernel 调用链 =====
     class EagerExecuteOp {
         <<interface>>
         +Execute(ctx) graphStatus
     }
-    
     class EagerOpExecutionContext {
         +GetStream() rtStream
         +GetInputTensor(index) Tensor*
@@ -78,117 +76,96 @@ classDiagram
         +MallocWorkSpace(size) void*
         +LaunchKernel(func, dim, args, stream) graphStatus
     }
-    
     class KernelLauncher {
         <<interface>>
         +Launch(func, dim, AnnotatedKernelArgs, stream) graphStatus
     }
-    
     class SinkOpKernelLauncher {
-        -task_info_ : CustomTaskInfo*
+        -task_info_ CustomTaskInfo*
         +Launch(func, dim, args, stream) graphStatus
     }
-    
     KernelLauncher <|-- SinkOpKernelLauncher
-    EagerExecuteOp ..> EagerOpExecutionContext : Execute使用
-    
-    %% ===== CustomTaskInfo 核心成员 =====
+    EagerExecuteOp ..> EagerOpExecutionContext : Execute
     class CustomTaskInfo {
-        -kernel_launcher_ : unique_ptr~KernelLauncher~
-        -eager_context_holder_ : KernelContextHolder
-        -args_io_addrs_updater_ : ArgsIoAddrsUpdater
-        -slot_descs_ : vector~ArgSlotDesc~
-        -host_args_addr_ : uint64_t
-        -device_args_addr_ : uint64_t
-        -segment_id_ : uint32_t
-        -args_size_ : size_t
+        -kernel_launcher_ unique_ptr~KernelLauncher~
+        -eager_context_holder_ KernelContextHolder
+        -args_io_addrs_updater_ ArgsIoAddrsUpdater
+        -slot_descs_ vector~ArgSlotDesc~
+        -host_args_addr_ uint64_t
+        -device_args_addr_ uint64_t
+        -segment_id_ uint32_t
+        -args_size_ size_t
         +DoLaunchKernel(func, dim, args, stream) graphStatus
         +SaveSlotDescs(descs) void
         +GetTaskArgsRefreshInfos(infos) Status
         +Distribute() Status
     }
-    
     CustomTaskInfo *-- SinkOpKernelLauncher : kernel_launcher_
-    CustomTaskInfo *-- ArgsIoAddrsUpdater : args_io_addrs_updater_
-    SinkOpKernelLauncher --> CustomTaskInfo : task_info_(back ptr)
-    
-    %% ===== AnnotatedKernelArgs 数据结构 =====
+    CustomTaskInfo *-- ArgsIoAddrsUpdater : updater
+    SinkOpKernelLauncher --> CustomTaskInfo : task_info_
     class AnnotatedKernelArgs {
-        -impl_ : AnnotatedKernelArgsImpl*
-        +GetSlotDescs() const vector~ArgSlotDesc~
+        -impl_ AnnotatedKernelArgsImpl*
+        +GetSlotDescs() vector~ArgSlotDesc~
     }
-    
     class AnnotatedKernelArgsImpl {
-        -buffer : vector~uint8_t~
-        -slot_descs : vector~ArgSlotDesc~
+        -buffer vector~uint8_t~
+        -slot_descs vector~ArgSlotDesc~
     }
-    
     class ArgSlotDesc {
-        +type : ArgSlotType
-        +io_index : size_t
-        +byte_offset : size_t
+        +type ArgSlotType
+        +io_index size_t
+        +byte_offset size_t
     }
-    
     class ArgSlotType {
         <<enumeration>>
         INPUT
         OUTPUT
         WORKSPACE
     }
-    
     AnnotatedKernelArgs *-- AnnotatedKernelArgsImpl : impl_
     AnnotatedKernelArgsImpl o-- ArgSlotDesc : slot_descs
     ArgSlotDesc --> ArgSlotType : type
-    
-    %% ===== VaPoolManager =====
     class VaPoolManager {
-        -segments_ : vector~VaPoolSegment~
-        -device_id_ : uint32_t
-        +Init(device_id, initial_pool_size) Status
+        -segments_ vector~VaPoolSegment~
+        -device_id_ uint32_t
+        +Init(device_id, size) Status
         +Allocate(size, result) Status
         +BindAllPhysicalMemory() Status
         +Release() void
     }
-    
     class VaPoolSegment {
-        +va_base : void*
-        +va_size : size_t
-        +va_used_offset : size_t
-        +host_args : unique_ptr~uint8_t[]~
-        +host_args_ptr : uint8_t*
-        +host_used_offset : size_t
-        +physical_mem : void*
-        +bound : bool
+        +va_base void*
+        +va_size size_t
+        +va_used_offset size_t
+        +host_args unique_ptr~uint8_t[]~
+        +host_args_ptr uint8_t*
+        +host_used_offset size_t
+        +physical_mem void*
+        +bound bool
     }
-    
     class AllocationResult {
-        +va_ptr : void*
-        +host_addr : void*
-        +size : size_t
-        +segment_id : uint32_t
+        +va_ptr void*
+        +host_addr void*
+        +size size_t
+        +segment_id uint32_t
     }
-    
     VaPoolManager o-- VaPoolSegment : segments_
-    VaPoolManager ..> AllocationResult : Allocate返回
-    
-    %% ===== ArgsIoAddrsUpdater =====
+    VaPoolManager ..> AllocationResult : Allocate
     class ArgsIoAddrsUpdater {
-        -v_mem_allocation_id_and_offset_ : vector~MemAllocationAndOffset~
-        +Init(logical_mem_allocations, logical_addrs, mem_types) Status
-        +GetTaskArgsRefreshInfos(infos, base_offset) void
+        -mem_allocs vector~MemAllocationAndOffset~
+        +Init(logical_mem, addrs, types) Status
+        +GetTaskArgsRefreshInfos(infos, offset) void
         +GetArgsMemAllocationAndOffset(result) void
     }
-    
     class TaskArgsRefreshInfo {
-        +id : uint32_t
-        +offset : uint64_t
-        +io_index : uint64_t
-        +args_offset : uint64_t
-        +args_host_addr : uint64_t
-        +args_device_addr : uint64_t
+        +id uint32_t
+        +offset uint64_t
+        +io_index uint64_t
+        +args_offset uint64_t
+        +args_host_addr uint64_t
+        +args_device_addr uint64_t
     }
-    
-    ArgsIoAddrsUpdater ..> TaskArgsRefreshInfo : 构造刷新信息
+    ArgsIoAddrsUpdater ..> TaskArgsRefreshInfo : create
 ```
 
 ### Mode A 调用流程

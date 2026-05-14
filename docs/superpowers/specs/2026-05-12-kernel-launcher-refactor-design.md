@@ -65,58 +65,48 @@
 
 ```mermaid
 classDiagram
-    %% ===== KernelLauncher 继承体系 =====
     class KernelLauncher {
         <<interface>>
         +Launch(func, dim, AnnotatedKernelArgs, stream) graphStatus
         +Launch(func, dim, KernelArgs, stream) graphStatus
     }
-    
     class SinkOpKernelLauncher {
-        -task_info_ : CustomTaskInfo*
+        -task_info_ CustomTaskInfo*
         +Launch(func, dim, AnnotatedKernelArgs, stream) graphStatus
         +Launch(func, dim, KernelArgs, stream) graphStatus
     }
-    
     KernelLauncher <|-- SinkOpKernelLauncher
-    
-    %% ===== CustomTaskInfo 包含关系 =====
     class CustomTaskInfo {
-        -kernel_launcher_ : unique_ptr~KernelLauncher~
-        -eager_context_holder_ : KernelContextHolder
-        -args_io_addrs_updater_ : ArgsIoAddrsUpdater
-        -args_update_op_ : ArgsUpdateSinkableOp*
-        -args_memory_info_ : ArgsMemoryInfo
-        -slot_descs_ : vector~ArgSlotDesc~
-        -host_args_addr_ : uint64_t
-        -device_args_addr_ : uint64_t
-        -segment_id_ : uint32_t
-        -args_size_ : size_t
+        -kernel_launcher_ unique_ptr~KernelLauncher~
+        -eager_context_holder_ KernelContextHolder
+        -args_io_addrs_updater_ ArgsIoAddrsUpdater
+        -args_update_op_ ArgsUpdateSinkableOp*
+        -args_memory_info_ ArgsMemoryInfo
+        -slot_descs_ vector~ArgSlotDesc~
+        -host_args_addr_ uint64_t
+        -device_args_addr_ uint64_t
+        -segment_id_ uint32_t
+        -args_size_ size_t
         +DoLaunchKernel(func, dim, AnnotatedKernelArgs, stream) graphStatus
         +DoLaunchKernel(func, dim, KernelArgs, stream) graphStatus
         +Distribute() Status
-        +UpdateHostArgs(active_mem_base_addr) graphStatus
+        +UpdateHostArgs(addr) graphStatus
     }
-    
-    CustomTaskInfo *-- SinkOpKernelLauncher : kernel_launcher_
-    CustomTaskInfo *-- ArgsIoAddrsUpdater : args_io_addrs_updater_
-    CustomTaskInfo o-- ArgsMemoryInfo : args_memory_info_
-    CustomTaskInfo --> ArgsUpdateSinkableOp : args_update_op_
-    
-    %% ===== Context 继承体系 =====
+    CustomTaskInfo *-- SinkOpKernelLauncher : launcher
+    CustomTaskInfo *-- ArgsIoAddrsUpdater : updater
+    CustomTaskInfo o-- ArgsMemoryInfo : args_mem
+    CustomTaskInfo --> ArgsUpdateSinkableOp : update_op
     class KernelContext {
         +GetInputPointer(index) T*
         +GetOutputPointer(index) T*
         +MutableInput(index) Chain*
         +MutableOutput(index) Chain*
     }
-    
     class ExtendedKernelContext {
         +GetComputeNodeInfo() ComputeNodeInfo*
         +GetAdditionalInputStartIndex() int64_t
         +GetAdditionalOutputStartIndex() int64_t
     }
-    
     class EagerOpExecutionContext {
         +GetStream() rtStream
         +GetInputTensor(index) Tensor*
@@ -125,7 +115,6 @@ classDiagram
         +LaunchKernel(func, dim, AnnotatedKernelArgs, stream) graphStatus
         +LaunchKernel(func, dim, KernelArgs, stream) graphStatus
     }
-    
     class UpdateHostArgsContext {
         +GetInputTensorAddr(index) uintptr_t
         +GetOutputTensorAddr(index) uintptr_t
@@ -134,67 +123,50 @@ classDiagram
         +GetHostArgsSize() size_t
         +GetDeviceArgs() void*
     }
-    
     KernelContext <|-- ExtendedKernelContext
     ExtendedKernelContext <|-- EagerOpExecutionContext
     EagerOpExecutionContext <|-- UpdateHostArgsContext
-    
-    %% ===== 算子接口继承（Mode B） =====
     class BaseCustomOp {
         <<interface>>
     }
-    
     class EagerExecuteOp {
         <<interface>>
         +Execute(ctx) graphStatus
     }
-    
     class ArgsUpdateSinkableOp {
         <<interface>>
         +UpdateHostArgs(ctx) graphStatus
     }
-    
     BaseCustomOp <|-- EagerExecuteOp
     BaseCustomOp <|-- ArgsUpdateSinkableOp
-    
-    %% Mode B 算子同时继承两个接口
-    note for EagerExecuteOp "Mode A 算子继承此接口"
-    note for ArgsUpdateSinkableOp "Mode B 算子需同时继承\nEagerExecuteOp + ArgsUpdateSinkableOp"
-    
-    %% ===== 数据结构 =====
     class AnnotatedKernelArgs {
-        -impl_ : AnnotatedKernelArgsImpl*
+        -impl_ AnnotatedKernelArgsImpl*
         +GetSlotDescs() vector~ArgSlotDesc~
     }
-    
     class KernelArgs {
-        +args_buf : void*
-        +args_size : size_t
-        +placement : Placement
+        +args_buf void*
+        +args_size size_t
+        +placement Placement
     }
-    
     class ArgsMemoryInfo {
-        +host_addr : void*
-        +args_size : size_t
-        +device_addr : void*
+        +host_addr void*
+        +args_size size_t
+        +device_addr void*
     }
-    
     class VaPoolManager {
-        -segments_ : vector~VaPoolSegment~
-        +Init(device_id, initial_pool_size) Status
+        -segments_ vector~VaPoolSegment~
+        +Init(device_id, size) Status
         +Allocate(size, result) Status
         +BindAllPhysicalMemory() Status
         +Release() void
     }
-    
     class AllocationResult {
-        +va_ptr : void*
-        +host_addr : void*
-        +size : size_t
-        +segment_id : uint32_t
+        +va_ptr void*
+        +host_addr void*
+        +size size_t
+        +segment_id uint32_t
     }
-    
-    VaPoolManager ..> AllocationResult : Allocate返回
+    VaPoolManager ..> AllocationResult : Allocate
 ```
 
 ### 类包含关系说明
