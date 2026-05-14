@@ -58,10 +58,6 @@ static bool RunAclblasGemm(const TestCase& tc, const TensorBuffer& bufA,
     int ldc = tc.n;
 
     aclComputeType computeType = ACL_COMPUTE_HIGH_PRECISION;
-    if (tc.dtypeA == ACL_FLOAT16 || tc.dtypeB == ACL_FLOAT16 ||
-        tc.dtypeA == ACL_BF16 || tc.dtypeB == ACL_BF16) {
-        computeType = ACL_COMPUTE_HIGH_PRECISION;
-    }
 
     NpuTimer timer;
     timer.Start();
@@ -164,6 +160,9 @@ static bool RunAclnnGemm(const TestCase& tc, const TensorBuffer& bufA,
     // Cleanup
     if (workspace) {
         aclrtFree(workspace);
+    }
+    if (executor) {
+        aclDestroyAclOpExecutor(executor);
     }
     aclDestroyTensor(tensorA);
     aclDestroyTensor(tensorB);
@@ -313,9 +312,11 @@ std::vector<TestResult> RunGemmTests(TestContext& ctx) {
         } else if (tc.dtypeC == ACL_BF16) {
             matchOk = checker.CompareFloat16(
                 bufCBlas.hostPtr, bufCnn.hostPtr, numElements, 1e-2);
+        } else if (tc.dtypeC == ACL_INT32) {
+            matchOk = checker.CompareInt32(
+                bufCBlas.hostPtr, bufCnn.hostPtr, numElements);
         } else {
-            matchOk = checker.CompareFloat(
-                bufCBlas.hostPtr, bufCnn.hostPtr, numElements, 1e-3);
+            matchOk = false;
         }
 
         result.resultMatch = matchOk;
