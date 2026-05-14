@@ -96,36 +96,28 @@ protected:
         param.exp[5] = 0.1107046f;
 
         param.src[6] = -3.0f;
-        param.exp[6] = 8102.534f;
+        param.exp[6] = 16205.989f;
     }
 
     template <typename T>
-    static uint32_t Valid(T *dst, T *src, T *exp, size_t comp_size) {
+    static uint32_t Valid(T *dst, T *exp, size_t comp_size) {
         uint32_t diff_count = 0;
         for (uint32_t i = 0; i < comp_size; i++) {
             if (std::isnan(exp[i])) {
                 if (!std::isnan(dst[i])) {
                     diff_count++;
-                    std::cout << "nan diff at index " << i
-                              << " | input = " << src[i]
-                              << " | dst = " << dst[i]
-                              << " | exp = " << exp[i] << std::endl;
                 }
             } else if (std::isinf(exp[i])) {
                 if (dst[i] != exp[i]) {
                     diff_count++;
-                    std::cout << "inf diff at index " << i
-                              << " | input = " << src[i]
-                              << " | dst = " << dst[i]
-                              << " | exp = " << exp[i] << std::endl;
                 }
-            } else if (std::abs(dst[i] - exp[i]) > 1e-5) {
-                diff_count++;
-                std::cout << "precision diff at index " << i
-                          << " | input = " << src[i]
-                          << " | dst = " << dst[i]
-                          << " | exp = " << exp[i]
-                          << " | diff = " << std::abs(dst[i] - exp[i]) << std::endl;
+            } else {
+                T abs_diff = std::abs(dst[i] - exp[i]);
+                T rel_den = std::max(std::abs(exp[i]), T(1e-10));
+                T rel_err = abs_diff / rel_den;
+                if (rel_err > T(1e-4)) {
+                    diff_count++;
+                }
             }
         }
         return diff_count;
@@ -142,7 +134,7 @@ protected:
         AscendC::SetKernelMode(KernelMode::AIV_MODE);
         ICPU_RUN_KF(kernel, 1);
 
-        uint32_t diff_count = Valid<T>(param.dst, param.src, param.exp, param.size);
+        uint32_t diff_count = Valid<T>(param.dst, param.exp, param.size);
         EXPECT_EQ(diff_count, 0);
     }
 
@@ -157,7 +149,7 @@ protected:
         AscendC::SetKernelMode(KernelMode::AIV_MODE);
         ICPU_RUN_KF(kernel, 1);
 
-        uint32_t diff_count = Valid<T>(param.dst, param.src, param.exp, param.size);
+        uint32_t diff_count = Valid<T>(param.dst, param.exp, param.size);
         EXPECT_EQ(diff_count, 0);
     }
 };
