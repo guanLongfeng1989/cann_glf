@@ -29,6 +29,7 @@ set(LOWERING_SRCS
     runtime/op_compile_context.cc
     runtime/annotated_kernel_args.cc
     runtime/update_host_args_context.cc
+    runtime/custom_kernel_launcher.cc
 )
 
 ######### liblowering.so #############
