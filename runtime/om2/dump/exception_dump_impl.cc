@@ -131,9 +131,8 @@ Status ExceptionDumpImpl::SaveOpInfo(const Om2TaskInfo& task_info) {
     op_info.workspace_bytes.push_back(task_info.workspace_sizes[i]);
   }
 
-  // 保存到 K-V 表，key 为 (task_id, stream_id)
-  uint64_t key = (static_cast<uint64_t>(task_info.task_id) << 32) | task_info.stream_id;
-  op_info_map_[key] = op_info;
+  // 保存到 list，与 V1 exception_dumper 保持一致
+  op_info_list_.push_back(op_info);
 
   // L1 Exception Dump：上报给 Adump
   Status ret = ReportL1ExceptionDumpInfo(task_info, op_info);
@@ -144,19 +143,29 @@ Status ExceptionDumpImpl::SaveOpInfo(const Om2TaskInfo& task_info) {
   return SUCCESS;
 }
 
-Status ExceptionDumpImpl::GetOpDescInfo(uint32_t task_id, uint32_t stream_id,
-                                         OpDescInfo& op_info) const {
-  GELOGD("GetOpDescInfo: task_id=%u, stream_id=%u", task_id, stream_id);
+bool ExceptionDumpImpl::GetOpDescInfo(const OpDescInfoId& op_id, OpDescInfo& op_info) const {
+  GELOGI("[Get][OpDescInfo] There are %zu op info saved, target stream_id:%u, task_id:%u, context_id:%u, thread_id:%u, "
+         "dev_id: %u.", op_info_list_.size(), op_id.stream_id, op_id.task_id, op_id.context_id, op_id.thread_id,
+         op_id.device_id);
 
-  uint64_t key = (static_cast<uint64_t>(task_id) << 32) | stream_id;
-  const auto iter = op_info_map_.find(key);
-  if (iter == op_info_map_.end()) {
-    GELOGE(FAILED, "OpDescInfo not found, task_id=%u, stream_id=%u", task_id, stream_id);
-    return FAILED;
+  for (const auto& dump_op_info : op_info_list_) {
+    if (((dump_op_info.id.task_id == op_id.task_id) || (dump_op_info.id.task_id == UINT32_MAX)) &&
+        ((dump_op_info.id.stream_id == op_id.stream_id) || (dump_op_info.id.stream_id == UINT32_MAX)) &&
+        (dump_op_info.id.context_id == op_id.context_id) && (dump_op_info.id.thread_id == op_id.thread_id) &&
+        (dump_op_info.id.device_id == op_id.device_id)) {
+      GELOGI(
+          "[Get][OpDescInfo] Find exception op [%s] of task_id: %u, stream_id: %u, context_id: %u, thread_id: %u, "
+          "dev_id: %u.",
+          dump_op_info.op_name.c_str(), op_id.task_id, op_id.stream_id, op_id.context_id, op_id.thread_id,
+          op_id.device_id);
+      op_info = dump_op_info;
+      // Note: OM2 doesn't need RefreshAddrs because device_address is already a real device
+      // address passed in by Runtime through Om2TaskInfo, not a pointer offset that needs
+      // to be resolved from args.
+      return true;
+    }
   }
-
-  op_info = iter->second;
-  return SUCCESS;
+  return false;
 }
 
 Status ExceptionDumpImpl::ReportL1ExceptionDumpInfo(const Om2TaskInfo& task_info, const OpDescInfo& op_info) {
@@ -265,7 +274,7 @@ Status ExceptionDumpImpl::ReportL1ExceptionDumpInfo(const Om2TaskInfo& task_info
 }
 
 void ExceptionDumpImpl::Clear() {
-  op_info_map_.clear();
+  op_info_list_.clear();
 }
 
 }  // namespace dump

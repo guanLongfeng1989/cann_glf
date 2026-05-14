@@ -252,6 +252,34 @@ Status DumpConfig::ParseAndValidate(const char* dumpData, int32_t size) {
     return ret;
   }
 
+  // 检查 OM2 暂不支持的配置项并打印 warning
+  const nlohmann::json& jsDumpConfig = js.contains(GE_DUMP) ? js[GE_DUMP] : js;
+  if (jsDumpConfig.contains(GE_DUMP_OP_SWITCH)) {
+    GELOGW("[OM2 Dump] dump_op_switch is not supported in OM2 dump mode, configuration will be ignored");
+  }
+  if (jsDumpConfig.contains(GE_DUMP_LIST)) {
+    const auto& dumpList = jsDumpConfig[GE_DUMP_LIST];
+    if (dumpList.is_array() && !dumpList.empty()) {
+      for (const auto& modelJson : dumpList) {
+        if (modelJson.contains(GE_DUMP_OPTYPE_BLACKLIST)) {
+          GELOGW("[OM2 Dump] optype_blacklist in dump_list is not supported in OM2 dump mode, configuration will be ignored");
+        }
+        if (modelJson.contains(GE_DUMP_OPNAME_BLACKLIST)) {
+          GELOGW("[OM2 Dump] opname_blacklist in dump_list is not supported in OM2 dump mode, configuration will be ignored");
+        }
+        if (modelJson.contains(GE_DUMP_OPNAME_RANGE)) {
+          GELOGW("[OM2 Dump] opname_range in dump_list is not supported in OM2 dump mode, configuration will be ignored");
+        }
+      }
+    }
+  }
+  if (jsDumpConfig.contains(GE_DUMP_SCENE)) {
+    std::string dumpScene = jsDumpConfig[GE_DUMP_SCENE].get<std::string>();
+    if ((dumpScene == GE_DUMP_EXCEPTION_AIC_ERR_BRIEF) || (dumpScene == GE_DUMP_LITE_EXCEPTION)) {
+      GELOGW("[OM2 Dump] dump_scene value '%s' (L0 exception dump) is not supported in OM2, only L1 (aic_err_norm_dump) and L2 (aic_err_detail_dump) exception dump are supported", dumpScene.c_str());
+    }
+  }
+
   GELOGI("Parse and validate dump config successfully");
   return SUCCESS;
 }
@@ -337,7 +365,7 @@ bool DumpConfig::ValidateDumpMode(const nlohmann::json& jsDumpConfig) {
                         dumpMode.c_str());
     return false;
   }
-  GELOGI("dump_mode value[%s] is valid", dumpMode.c_str());
+  GELOGD("dump_mode value[%s] is valid", dumpMode.c_str());
   return true;
 }
 
@@ -360,7 +388,7 @@ bool DumpConfig::ValidateDumpLevel(const nlohmann::json& jsDumpConfig) {
                         dumpLevel.c_str());
     return false;
   }
-  GELOGI("dump_level value[%s] is valid", dumpLevel.c_str());
+  GELOGD("dump_level value[%s] is valid", dumpLevel.c_str());
   return true;
 }
 
@@ -395,7 +423,7 @@ bool DumpConfig::CheckDumpSceneSwitch(const nlohmann::json& jsDumpConfig, std::s
            dumpScene.c_str());
     return false;
   }
-  GELOGI("dump_scene value[%s] is valid", dumpScene.c_str());
+  GELOGD("dump_scene value[%s] is valid", dumpScene.c_str());
   return true;
 }
 
