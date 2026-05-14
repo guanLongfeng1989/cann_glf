@@ -37,6 +37,7 @@
 #include "ge/fusion/pass/decompose_pass.h"
 #undef private
 #include "compiler/graph/fusion/pass/python_pass_adapter.h"
+#include "compiler/graph/fusion/pass/python_pass_bridge_loader_detail.h"
 #include "compiler/graph/fusion/pass/python_pass_pybind_bridge.h"
 
 namespace ge {
@@ -565,6 +566,21 @@ std::string GetArtifactRootDir() {
   return install_root + "/python/site-packages/ge/passes/python_pass_artifacts";
 }
 
+// 运行时获取当前 Python tag（复用被测代码的接口）
+std::string GetCurrentPythonTag() {
+  return detail::ResolveTargetPythonRuntimeKey().python_tag;
+}
+
+// 运行时获取当前 platform tag（复用被测代码的接口）
+std::string GetCurrentPlatformTag() {
+  return detail::CurrentPlatformTag();
+}
+
+// 运行时获取 artifact set name（如 "cp310-linux-x86_64"）
+std::string GetArtifactSetName() {
+  return GetCurrentPythonTag() + "-" + GetCurrentPlatformTag();
+}
+
 void WriteTextFile(const std::string &path, const std::string &content) {
   std::ofstream ofs(path, std::ios::trunc);
   if (ofs.is_open()) { ofs << content; }
@@ -602,68 +618,71 @@ struct ScopedBadManifest {
 // 进程初始 api_==nullptr，触发完整 artifact 选择路径。
 // 同时在 artifact 目录中放置各种无效/不匹配 manifest，覆盖错误分支。
 TEST_F(UtestFusionPassExecutor, ArtifactSelector_FullSelectionPath) {
+  ShutdownPythonPassesForProcess();
   // 临时清除 LD_LIBRARY_PATH，确保第3类候选路径不会从系统路径找到其他位置的 bridge.so
   char *old_ld_library_path = getenv("LD_LIBRARY_PATH");
   std::string ld_library_path_backup = (old_ld_library_path != nullptr) ? old_ld_library_path : "";
   unsetenv("LD_LIBRARY_PATH");
-  
   const auto artifact_root = GetArtifactRootDir();
   ASSERT_FALSE(artifact_root.empty());
+
+  const auto py_tag = GetCurrentPythonTag();
+  const auto plat_tag = GetCurrentPlatformTag();
 
   // 1. 无效 JSON → 覆盖 LoadArtifactManifest JSON 解析失败分支
   ScopedBadManifest bad_json(artifact_root, "ut_bad_json", "this is not json!!!");
 
   // 2. 缺少必要字段 → 覆盖 GetJsonString/GetJsonUint32 缺字段分支
   ScopedBadManifest bad_fields(artifact_root, "ut_bad_fields",
-      R"({"python_tag": "cp313"})");
+      R"({"python_tag": "cp27"})");
 
   // 3. 缺少 artifacts 对象 → 覆盖 artifacts 缺失分支
   ScopedBadManifest bad_artifacts(artifact_root, "ut_bad_artifacts",
-      R"({"python_tag": "cp313", "platform": "linux-x86_64", "bridge_abi": 1})");
+      R"({"python_tag": "cp27", "platform": "linux-abc123", "bridge_abi": 1})");
 
   // 4. bridge/native 路径不存在 → 覆盖 RealPath 返回空分支
   ScopedBadManifest missing_files(artifact_root, "ut_missing_files",
-      R"({"python_tag": "cp313", "platform": "linux-x86_64", "bridge_abi": 1,)"
+      R"({"python_tag": "cp27", "platform": "linux-abc123", "bridge_abi": 1,)"
       R"( "artifacts": {"bridge": "no_such_bridge.so", "native": "no_such_native.so"}})");
 
   // 5. python_tag 不匹配 → 覆盖 AppendMatchedArtifactCandidate tag 不匹配分支
   ScopedBadManifest wrong_tag(artifact_root, "ut_wrong_tag",
-      R"({"python_tag": "cp27", "platform": "linux-x86_64", "bridge_abi": 1,)"
+      R"({"python_tag": "cp27", "platform": "linux-abc123", "bridge_abi": 1,)"
       R"( "artifacts": {"bridge": "dummy_bridge.so", "native": "dummy_native.so"}})",
       true);
 
   // 6. platform 不匹配 → 覆盖 AppendMatchedArtifactCandidate platform 不匹配分支
   ScopedBadManifest wrong_platform(artifact_root, "ut_wrong_platform",
-      R"({"python_tag": "cp313", "platform": "linux-abc123", "bridge_abi": 1,)"
-      R"( "artifacts": {"bridge": "dummy_bridge.so", "native": "dummy_native.so"}})",
+      "{\"python_tag\": \"" + py_tag + "\", \"platform\": \"linux-abc123\", \"bridge_abi\": 1,"
+      " \"artifacts\": {\"bridge\": \"dummy_bridge.so\", \"native\": \"dummy_native.so\"}}",
       true);
 
   // 7. bridge_abi 不匹配 → 覆盖 AppendMatchedArtifactCandidate abi 不匹配分支
   ScopedBadManifest wrong_abi(artifact_root, "ut_wrong_abi",
-      R"({"python_tag": "cp313", "platform": "linux-x86_64", "bridge_abi": 99999,)"
-      R"( "artifacts": {"bridge": "dummy_bridge.so", "native": "dummy_native.so"}})",
+      "{\"python_tag\": \"" + py_tag + "\", \"platform\": \"" + plat_tag + "\", \"bridge_abi\": 99999,"
+      " \"artifacts\": {\"bridge\": \"dummy_bridge.so\", \"native\": \"dummy_native.so\"}}",
       true);
 
   // 8. 空字符串字段 → 覆盖 GetJsonString 空值分支
   ScopedBadManifest empty_tag(artifact_root, "ut_empty_tag",
-      R"({"python_tag": "", "platform": "linux-x86_64", "bridge_abi": 1,)"
+      R"({"python_tag": "", "platform": "linux-abc123", "bridge_abi": 1,)"
       R"( "artifacts": {"bridge": "dummy_bridge.so", "native": "dummy_native.so"}})",
       true);
 
   // 9. bridge_abi 类型错误（字符串而非整数）→ 覆盖 GetJsonUint32 失败分支
   ScopedBadManifest bad_abi_type(artifact_root, "ut_bad_abi_type",
-      R"({"python_tag": "cp313", "platform": "linux-x86_64", "bridge_abi": "not_a_number",)"
-      R"( "artifacts": {"bridge": "dummy_bridge.so", "native": "dummy_native.so"}})",
+      "{\"python_tag\": \"" + py_tag + "\", \"platform\": \"" + plat_tag + "\", \"bridge_abi\": \"not_a_number\","
+      " \"artifacts\": {\"bridge\": \"dummy_bridge.so\", \"native\": \"dummy_native.so\"}}",
       true);
 
   // 10. artifacts 不是对象 → 覆盖 is_object 检查分支
   ScopedBadManifest bad_artifacts_type(artifact_root, "ut_bad_art_type",
-      R"({"python_tag": "cp313", "platform": "linux-x86_64", "bridge_abi": 1, "artifacts": "string"})");
+      "{\"python_tag\": \"" + py_tag + "\", \"platform\": \"" + plat_tag + "\", \"bridge_abi\": 1, \"artifacts\": \"string\"}");
 
   // 11. 不可读的 manifest → 覆盖 ReadTextFile ifstream 打开失败分支
   ScopedBadManifest unreadable(artifact_root, "ut_unreadable",
-      R"({"python_tag": "cp313", "platform": "linux-x86_64", "bridge_abi": 1,)"
-      R"( "artifacts": {"bridge": "dummy_bridge.so", "native": "dummy_native.so"}})",
+      "{\"python_tag\": \"" + py_tag + "\", \"platform\": \"" + plat_tag + "\", \"bridge_abi\": 1,"
+      " \"artifacts\": {\"bridge\": \"dummy_bridge.so\", \"native\": \"dummy_native.so\"}}",
       true);
   chmod((unreadable.dir_path + "/manifest.json").c_str(), 0000);
 
@@ -673,8 +692,8 @@ TEST_F(UtestFusionPassExecutor, ArtifactSelector_FullSelectionPath) {
   //     测试结束时手动清理根目录 manifest 和假文件
   const std::string root_manifest = artifact_root + "/manifest.json";
   WriteTextFile(root_manifest,
-      R"({"python_tag": "cp313", "platform": "linux-x86_64", "bridge_abi": 1,)"
-      R"( "artifacts": {"bridge": "fake_bridge.so", "native": "fake_native.so"}})");
+      "{\"python_tag\": \"" + py_tag + "\", \"platform\": \"" + plat_tag + "\", \"bridge_abi\": 1,"
+      " \"artifacts\": {\"bridge\": \"fake_bridge.so\", \"native\": \"fake_native.so\"}}");
   WriteTextFile(artifact_root + "/fake_bridge.so", "not a real shared library");
   WriteTextFile(artifact_root + "/fake_native.so", "not a real native module");
   chmod((artifact_root + "/fake_bridge.so").c_str(), 0755);
@@ -698,7 +717,7 @@ TEST_F(UtestFusionPassExecutor, ArtifactSelector_FullSelectionPath) {
     // 重命名 compiler 目录中的真 bridge.so
     (void)rename(real_bridge_path.c_str(), hidden_bridge_path.c_str());
     // 同时重命名 artifact 目录中的真 bridge.so（被 add_custom_command 复制到 manifest 目录）
-    artifact_bridge_path = artifact_root + "/cp313-linux-x86_64/libge_python_pass_bridge.so";
+    artifact_bridge_path = artifact_root + "/" + GetArtifactSetName() + "/libge_python_pass_bridge.so";
     artifact_bridge_hidden = artifact_bridge_path + ".ut_hidden";
     (void)rename(artifact_bridge_path.c_str(), artifact_bridge_hidden.c_str());
   }
