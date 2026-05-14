@@ -15,6 +15,7 @@
 #include "tensor.h"
 #include "exe_graph/runtime/extended_kernel_context.h"
 #include "exe_graph/runtime/annotated_kernel_args.h"
+#include "exe_graph/runtime/kernel_launcher.h"
 #include "graph/ge_error_codes.h"
 
 namespace gert {
@@ -105,17 +106,26 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
   }
 
 /**
-   * Launch kernel
+   * Launch kernel with AnnotatedKernelArgs (Mode A)
    * @param func Kernel function handle
    * @param block_dim Block dimension for kernel launch
-   * @param args_buffer Buffer containing kernel args
-   * @param args_size Size of buffer in bytes
+   * @param args Annotated kernel args with address slot descriptors
    * @param stream Execution stream
    * @return Status of kernel launch
    */
   ge::graphStatus LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                                const void *args_buffer, size_t args_size,
-                                rtStream stream);
+                                AnnotatedKernelArgs &args, rtStream stream);
+
+  /**
+   * Launch kernel with KernelArgs (Mode B)
+   * @param func Kernel function handle
+   * @param block_dim Block dimension for kernel launch
+   * @param args Kernel args with buffer, size and placement
+   * @param stream Execution stream
+   * @return Status of kernel launch
+   */
+  ge::graphStatus LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
+                                const KernelArgs &args, rtStream stream);
 
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,

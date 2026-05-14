@@ -124,20 +124,37 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
 }
 
 ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                                                        const void *args_buffer, size_t args_size,
-                                                        rtStream stream) {
+                                                         AnnotatedKernelArgs &args, rtStream stream) {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
 
   auto *launcher = GetInputValue<KernelLauncher *>(
       additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kKernelLauncher));
   GE_ASSERT_NOTNULL(launcher);
-
   GE_ASSERT_NOTNULL(func);
-  GE_ASSERT_NOTNULL(args_buffer);
-  GE_ASSERT_TRUE(args_size > 0U);
+  GE_ASSERT_NOTNULL(args.impl_);
 
-  return launcher->Launch(func, block_dim, args_buffer, args_size, stream);
+  auto *impl = reinterpret_cast<AnnotatedKernelArgsImpl *>(args.impl_);
+  GE_ASSERT_NOTNULL(impl);
+  GE_ASSERT_NOTNULL(impl->buffer.data());
+  GE_ASSERT_TRUE(impl->buffer.size() > 0U);
+
+  return launcher->Launch(func, block_dim, impl->buffer.data(), impl->buffer.size(), stream);
+}
+
+ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
+                                                         const KernelArgs &args, rtStream stream) {
+  auto additional_start_index = GetAdditionalInputStartIndex();
+  GE_ASSERT_TRUE(additional_start_index >= 0);
+
+  auto *launcher = GetInputValue<KernelLauncher *>(
+      additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kKernelLauncher));
+  GE_ASSERT_NOTNULL(launcher);
+  GE_ASSERT_NOTNULL(func);
+  GE_ASSERT_NOTNULL(args.args_buf);
+  GE_ASSERT_TRUE(args.args_size > 0U);
+
+  return launcher->Launch(func, block_dim, args.args_buf, args.args_size, stream);
 }
 
 }  // namespace gert
