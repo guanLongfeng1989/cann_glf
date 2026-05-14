@@ -173,11 +173,14 @@ void TestReport::GenerateMarkdown(const std::string& outputPath) const {
     }
 
     if (!stats.empty()) {
-        out << "- ACLNN performance: ";
         for (auto& s : stats) {
             double avgExecutePct = s.totalExecutePct / s.count;
             if (avgExecutePct > 80) {
-                out << s.family << " execution phase dominates (" << (int)avgExecutePct << "%), suitable for reuse scenarios\n";
+                out << "- ACLNN performance: " << s.family << " execution phase dominates ("
+                    << (int)avgExecutePct << "%), suitable for reuse scenarios\n";
+            } else {
+                out << "- ACLNN performance: " << s.family << " prepare phase has notable overhead, "
+                    << "execute phase " << (int)avgExecutePct << "% of total time\n";
             }
         }
     }
