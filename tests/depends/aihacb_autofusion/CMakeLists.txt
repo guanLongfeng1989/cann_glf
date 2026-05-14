@@ -41,6 +41,10 @@ target_compile_definitions(aihacb_autofusion_stub PRIVATE
 target_include_directories(aihacb_autofusion_stub PRIVATE
         "src/"
         ${AIR_CODE_DIR}/
+        ${METADEF_DIR}/inc/
+        ${GE_METADEF_INC_DIR}/
+        ${GE_METADEF_INC_DIR}/graph/ascendc_ir
+        ${GE_METADEF_INC_DIR}/graph/ascendc_ir/ascendc_ir_core
         ${ASCEND_INSTALL_PATH}/include/autofuse
         ${ASCEND_INSTALL_PATH}/include/autofuse/ascir
         ${ASCEND_INSTALL_PATH}/include/autofuse/ascir/meta
@@ -59,10 +63,6 @@ target_include_directories(aihacb_autofusion_stub PRIVATE
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse/post_process
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse/utils
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/inc
-        ${METADEF_DIR}/inc/
-        ${GE_METADEF_INC_DIR}/
-        ${GE_METADEF_INC_DIR}/graph/ascendc_ir
-        ${GE_METADEF_INC_DIR}/graph/ascendc_ir/ascendc_ir_core
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/att/
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/ascir/meta
         ${CMAKE_BINARY_DIR}/proto/metadef_protos

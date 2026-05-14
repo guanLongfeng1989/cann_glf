@@ -68,8 +68,6 @@ target_link_libraries(autofusion_ut PRIVATE ${ASCGEN_COMMON_LINK_OPTION}
         error_manager
         mmpa
         ascend_protobuf
-        aihac_ir
-        aihac_ir_register
         graph_base
         graph
         metadef

@@ -77,7 +77,7 @@ if(atrace_FOUND)
     set_target_properties(atrace_share PROPERTIES
         INTERFACE_LINK_LIBRARIES "atrace_headers"
         INTERFACE_COMPILE_DEFINITIONS "HOST_ALOG;ADX_LIB_C"
-        IMPORTED_LINK_DEPENDENT_LIBRARIES "mmpa;alog"
+        IMPORTED_LINK_DEPENDENT_LIBRARIES "mmpa;alog;ascend_hal_stub"
         IMPORTED_LOCATION "${atrace_SHARED_LIBRARY}"
     )
 
