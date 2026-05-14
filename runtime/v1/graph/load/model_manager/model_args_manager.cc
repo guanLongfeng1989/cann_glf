@@ -1073,15 +1073,6 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
         GE_ASSERT_RT_OK(rtDevVA2PA(cp_data.device_addr, cp_data.len, stm, davinci_model_->GetAsyncMode()));
       }
     }
-    
-    // H2D extended segments (段2及以后的VA池扩展段)
-    // 条件与段1H2D相同，确保段1和段2拷贝时机一致
-    if (davinci_model_->HasCustomOp()) {
-      auto &va_pool = davinci_model_->GetVaPoolManager();
-      bool is_async_mode = davinci_model_->GetAsyncMode();
-      GE_ASSERT_SUCCESS(va_pool.H2DExtendedSegments(stm, is_async_mode));
-      GELOGD("H2D extended segments completed, async_mode=%d", static_cast<int>(is_async_mode));
-    }
   }
 
   GetStageTimeInfo(kStageUpdateDsaSqeBegin);

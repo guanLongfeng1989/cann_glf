@@ -88,12 +88,13 @@ Status VaPoolManager::Allocate(size_t size, AllocationResult &result) {
   result.host_addr = seg.host_args_ptr + seg.host_used_offset;
   result.size = size;
   result.segment_id = static_cast<uint32_t>(segments_.size() - 1);
+  result.total_allocated = segments_[0].va_used_offset - built_in_total_len_;
   
   seg.va_used_offset += size;
   seg.host_used_offset += size;
   
-  GELOGI("[VaPool] Allocate: size=%zu, va_ptr=%p, host_addr=%p, seg_id=%u",
-         size, result.va_ptr, result.host_addr, result.segment_id);
+  GELOGI("[VaPool] Allocate: size=%zu, va_ptr=%p, host_addr=%p, seg_id=%u, total_alloc=%zu",
+         size, result.va_ptr, result.host_addr, result.segment_id, result.total_allocated);
   return SUCCESS;
 }
 

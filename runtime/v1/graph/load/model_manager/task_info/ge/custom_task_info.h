@@ -72,9 +72,11 @@ bool IsModeA() const { return !slot_descs_.empty(); }
   
   bool IsModeB() const { return args_update_op_ != nullptr; }
   
-  ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
-  
-  graphStatus UpdateHostArgs(uint64_t* active_mem_base_addr, size_t size);
+ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
+   
+   graphStatus UpdateHostArgs(uint64_t* active_mem_base_addr, size_t size);
+   
+   size_t GetArgsSize() const { return args_size_; }
 
  private:
   void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);

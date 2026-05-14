@@ -411,10 +411,6 @@ class DavinciModel {
     return *va_pool_manager_;
   }
 
-  bool HasCustomOp() const {
-    return (va_pool_manager_ != nullptr) && va_pool_manager_->HasCustomOp();
-  }
-
     // MDC特定形态下多单流模型加载保证串行，需要加锁保证不同流之间不串
   Status SetStreamLockOrUnlocK(aclrtStream stm, const bool is_lock) const;
 

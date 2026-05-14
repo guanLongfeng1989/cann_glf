@@ -33,6 +33,12 @@ struct AllocationResult {
   void *host_addr = nullptr;
   size_t size = 0;
   uint32_t segment_id = 0;
+  size_t total_allocated = 0;
+};
+
+struct InitResult {
+  size_t built_in_len = 0;
+  size_t pool_size = 0;
 };
 
 class VaPoolManager {

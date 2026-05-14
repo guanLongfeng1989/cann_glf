@@ -6176,19 +6176,33 @@ Status DavinciModel::DistributeTask(const domi::ModelTaskDef &model_task_def) {
     args_manager_.GenModelArgsAaddrAfterDistributed();
   }
 
-  // Custom op args refresh mode A integration
-  if (HasCustomOp()) {
-    size_t custom_op_len = va_pool_manager_->GetSegDefaultUsedOffset() - 
-                            va_pool_manager_->GetBuiltInTotalLen();
+  // Custom op args refresh integration - calculate total args from CustomTaskInfo
+  size_t custom_op_len = 0;
+  for (const auto &task_info : task_list_) {
+    auto *custom_task_info = dynamic_cast<CustomTaskInfo*>(task_info.get());
+    if (custom_task_info != nullptr) {
+      custom_op_len += custom_task_info->GetArgsSize();
+    }
+  }
+  
+  if (custom_op_len > 0) {
+    size_t built_in_len = 0;
+    const auto &model_args = args_manager_.GetModelArgs();
+    for (const auto &args : model_args) {
+      if (args.placement == ArgsPlacement::kArgsPlacementHbm) {
+        built_in_len = args.model_args_partitions.empty() ? 0U : 
+                       static_cast<size_t>(args.model_args_partitions.back().offset + args.model_args_partitions.back().len);
+        break;
+      }
+    }
     
-    GE_ASSERT_SUCCESS(args_manager_.AppendCustomOpPartition(
-        va_pool_manager_->GetBuiltInTotalLen(), custom_op_len));
+    GE_ASSERT_SUCCESS(args_manager_.AppendCustomOpPartition(built_in_len, custom_op_len));
     GE_ASSERT_SUCCESS(args_manager_.ReConstructH2DCopyParams());
     GE_ASSERT_SUCCESS(args_manager_.RegisterCustomOpRefreshInfos());
     GE_ASSERT_SUCCESS(va_pool_manager_->BindAllPhysicalMemory());
     
     GELOGI("[DistributeTask] Custom op integrated: built_in_len=%zu, custom_op_len=%zu",
-           va_pool_manager_->GetBuiltInTotalLen(), custom_op_len);
+           built_in_len, custom_op_len);
   }
 
   // launch dump kernel to aicpu
