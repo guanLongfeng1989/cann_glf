@@ -56,6 +56,7 @@ endif ()
 
 if (NOT DEFINED CMAKE_MODULE_PATH)
     set(CMAKE_MODULE_PATH
+        ${CANN_CMAKE_DIR}/modules
         ${CMAKE_CURRENT_LIST_DIR}/cmake/modules
         ${CMAKE_CURRENT_LIST_DIR}/cmake/third_party/scripts/modules
         ${CANN_3RD_LIB_PATH}/cmake/modules
@@ -116,7 +117,7 @@ endif()
 if (ENABLE_ACL_UT)
     include(cmake/intf_pub_linux.cmake)
     find_package(GTest CONFIG REQUIRED)
-    find_package(securec MODULE REQUIRED)
+    find_cann_package(securec MODULE REQUIRED)
     find_package(json MODULE REQUIRED)
     add_subdirectory(tests/acl_ut)
     return()
@@ -206,8 +207,8 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
 endif ()
 
 if(BUILD_PKG_COMPONENT)
-    find_package(acl_rt MODULE REQUIRED)
-    find_package(awatchdog MODULE REQUIRED)
+    find_cann_package(acl_rt MODULE REQUIRED)
+    find_cann_package(awatchdog MODULE REQUIRED)
 endif()
 
 # CANN软件包
