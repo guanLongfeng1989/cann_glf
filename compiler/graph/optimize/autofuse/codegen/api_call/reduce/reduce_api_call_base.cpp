@@ -93,9 +93,20 @@ void ReduceMergedSizeCodeGen(const TPipe &tpipe, std::stringstream &ss, const Te
       }
       break;
     }
-    if (src.vectorized_strides[i] == 0 && dst.vectorized_strides[i] == 0) {
-      continue;
+    GELOGD("fix reduce R axis");
+    auto vectorized_axis_it = std::find(src.vectorized_axis.begin(), src.vectorized_axis.end(), src.vectorized_axis[i]);
+    if (vectorized_axis_it != src.vectorized_axis.end()){
+      int index = std::distance(src.vectorized_axis.begin(), vectorized_axis_it);
+      GELOGD("[line 96]i:%d,index:%d, src.vectorized_strides[i]:%s,src.axis_size[index]:%s,dst.vectorized_strides[i]:%s",
+        i, index, src.vectorized_strides[i].Str().get(), src.axis_size[index].Str().get(), 
+        dst.vectorized_strides[i].Str().get());
+      if ((src.vectorized_strides[i] == 0 && src.axis_size[index] == 1) && dst.vectorized_strides[i] == 0) {
+        continue;
+      }
     }
+    // if (src.vectorized_strides[i] == 0 && dst.vectorized_strides[i] == 0) {
+    //   continue;
+    // }
     if (is_first && last_not_1_axis_size_index != 0xFFFFFFFF) {
       is_first = !((dst.vectorized_strides[i] == 0 && dst.vectorized_strides[last_not_1_axis_size_index] != 0) ||
                 (dst.vectorized_strides[i] != 0 && dst.vectorized_strides[last_not_1_axis_size_index] == 0));
@@ -153,6 +164,8 @@ void ReduceMeanCodeGen(std::string &dtype_name, const TPipe &tpipe, const Tensor
                        std::stringstream &ss) {
   std::set<ascir::AxisId> r_from_axis;
   for (size_t i = 0; i < dst.axis_strides.size(); i++) {
+    GELOGD("[line 166] i:%d,src.axis_strides[i]:%s,src.axis_size[i]:%s,dst.axis_strides[i]:%s",i,
+      src.axis_strides[i].Str().get(),src.axis_size[i].Str().get(),dst.axis_strides[i].Str().get());
     if ((src.axis_strides[i] != 0 || src.axis_size[i] != 1) && dst.axis_strides[i] == 0) {  // 如果目标张量的轴步长为0
       auto axis_id = dst.axis[i];  // 获取当前轴ID
       // 定义递归函数用于收集原始轴
