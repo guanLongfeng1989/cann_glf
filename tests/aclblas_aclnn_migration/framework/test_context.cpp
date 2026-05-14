@@ -13,12 +13,15 @@ bool TestContext::Initialize(int32_t deviceId) {
     ret = aclrtSetDevice(deviceId_);
     if (ret != ACL_SUCCESS) {
         std::cerr << "[TestContext] aclrtSetDevice failed, ret=" << ret << std::endl;
+        aclFinalize();
         return false;
     }
 
     ret = aclrtCreateStream(&stream_);
     if (ret != ACL_SUCCESS) {
         std::cerr << "[TestContext] aclrtCreateStream failed, ret=" << ret << std::endl;
+        aclrtResetDevice(deviceId_);
+        aclFinalize();
         return false;
     }
 
