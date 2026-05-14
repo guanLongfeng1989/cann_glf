@@ -19,7 +19,7 @@ struct RepeatParams {
   Expr repeat_elm;
   Expr repeat_time;
 };
-RepeatParams CalculateRepeatParams(const ge::DataType& input_dtype, const Expr& cal_count);
+RepeatParams CalculateRepeatParams(const std::string &input_dtype, const Expr &cal_count);
 // 注册V2性能
 ge::Status CompareGEPerf(const NodeDetail &node_info, PerfOutputInfo &perf);
 ge::Status CompareEQPerf(const NodeDetail &node_info, PerfOutputInfo &perf);
@@ -37,6 +37,8 @@ ge::Status ReciprocalPerf(const NodeDetail &node_info, PerfOutputInfo &perf);
 ge::Status ReluPerf(const NodeDetail &node_info, PerfOutputInfo &perf);
 ge::Status MaxPerf(const NodeDetail &node_info, PerfOutputInfo &perf);
 ge::Status MinPerf(const NodeDetail &node_info, PerfOutputInfo &perf);
+ge::Status ReduceMaxPerf(const NodeDetail &node_info, PerfOutputInfo &perf);
+ge::Status ReduceMinPerf(const NodeDetail &node_info, PerfOutputInfo &perf);
 ge::Status NegPerf(const NodeDetail &node_info, PerfOutputInfo &perf);
 ge::Status MeanPerf(const NodeDetail &node_info, PerfOutputInfo &perf);
 ge::Status AddPerf(const NodeDetail &node_info, PerfOutputInfo &perf);

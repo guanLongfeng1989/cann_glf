@@ -22,6 +22,26 @@ RepeatParams CalculateRepeatParams(const std::string &input_dtype, const Expr& c
   return {repeat_elm, repeat_time};
 }
 
+namespace {
+ge::Status RegVfPerf(const std::string &vf_instruct_type, const NodeDetail &node_info, PerfOutputInfo &perf) {
+  GELOGD("%s node info is %s.", vf_instruct_type.c_str(), node_info.ToString().c_str());
+  Expr cal_count = node_info.input_dims[kNumZero];
+  RepeatParams params = CalculateRepeatParams(node_info.input_dtype[0], cal_count);
+  Expr repeat_time = params.repeat_time;
+  Expr repeat_elm = params.repeat_elm;
+  Expr max_latency = CreateExpr(0);
+  Expr all_vf_instruct_cost = CreateExpr(0);
+  GELOGD("cal_count is [%s], repeat_elm is [%s], repeat_time is [%s].", ge::SymbolicUtils::ToString(cal_count).c_str(),
+         ge::SymbolicUtils::ToString(repeat_elm).c_str(), ge::SymbolicUtils::ToString(repeat_time).c_str());
+  GE_ASSERT_SUCCESS(VfPerfUtils::AddVfInstructPerf(vf_instruct_type, node_info.input_dtype[0], max_latency,
+                                                   all_vf_instruct_cost, repeat_time));
+  Expr res = VfPerfUtils::GetVFHeadCost() + max_latency + all_vf_instruct_cost;
+  res.Simplify();
+  perf.pipe_res[PipeType::AIV_VEC] = res;
+  return ge::SUCCESS;
+}
+}  // namespace
+
 /*
 ===========================================================================
 【功能描述】Compare Regbase 版本伪代码 (忽略 Reg 与 UB 间的搬运开销)
@@ -411,6 +431,14 @@ ge::Status MinPerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
   res.Simplify();
   perf.pipe_res[PipeType::AIV_VEC] = res;
   return ge::SUCCESS;
+}
+
+ge::Status ReduceMaxPerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
+  return RegVfPerf(kReduceMax, node_info, perf);
+}
+
+ge::Status ReduceMinPerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
+  return RegVfPerf(kReduceMin, node_info, perf);
 }
 
 /*

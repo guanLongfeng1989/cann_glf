@@ -9,8 +9,10 @@
  */
 #include "perf_param_v2.h"
 #include "v35/att/api_perf_register/ascendc_regbase_perf.h"
+#include "v35/att/api_perf_register/ascendc_api_perf_v2.h"
 #include "api_perf_register/api_perf_factory.h"
 #include "api_perf_register/ascendc_api_perf.h"
+#include <numeric>
 namespace att {
 namespace {
 constexpr int32_t kMaxDmaLen = 4;
@@ -265,7 +267,7 @@ ge::Status ReluApi([[maybe_unused]] const std::vector<TensorShapeInfo> &input_sh
   return ge::SUCCESS;
 }
 
-ge::Status MaxApi([[maybe_unused]] const std::vector<TensorShapeInfo> &input_shapes,
+ge::Status ElementwiseMaxApi([[maybe_unused]] const std::vector<TensorShapeInfo> &input_shapes,
                    [[maybe_unused]] const std::vector<TensorShapeInfo> &output_shapes,
                    [[maybe_unused]] const NodeInfo &node, PerfOutputInfo &perf_res) {
   NodeDetail node_info;
@@ -274,13 +276,116 @@ ge::Status MaxApi([[maybe_unused]] const std::vector<TensorShapeInfo> &input_sha
   return ge::SUCCESS;
 }
 
-ge::Status MinApi([[maybe_unused]] const std::vector<TensorShapeInfo> &input_shapes,
+ge::Status ElementwiseMinApi([[maybe_unused]] const std::vector<TensorShapeInfo> &input_shapes,
                   [[maybe_unused]] const std::vector<TensorShapeInfo> &output_shapes,
                   [[maybe_unused]] const NodeInfo &node, PerfOutputInfo &perf_res) {
   NodeDetail node_info;
   GE_ASSERT_SUCCESS(SetNodeDetail(input_shapes, output_shapes, node_info));
   GE_ASSERT_SUCCESS(ascendcperf_v2::MinPerf(node_info, perf_res));
   return ge::SUCCESS;
+}
+
+ge::Status GetReducePattern(const TensorShapeInfo &output_shape, ascendcapi_v2::ReducePattern &pattern)
+{
+  GE_ASSERT_TRUE(!output_shape.strides.empty(), "Reduce output strides is empty.");
+  pattern = output_shape.strides.back() == ge::sym::kSymbolZero ? ascendcapi_v2::ReducePattern::kAR
+                                                                : ascendcapi_v2::ReducePattern::kRA;
+  return ge::SUCCESS;
+}
+
+ge::Status TryGetReuseSource(const NodeInfo &node, bool &is_reuse_source)
+{
+  if (node.reduce_codegen_info.has_reuse_source) {
+    is_reuse_source = node.reduce_codegen_info.is_reuse_source;
+    return ge::SUCCESS;
+  }
+  if (node.node_ptr == nullptr) {
+    return ge::FAILED;
+  }
+  auto node_in_anchor = node.node_ptr->GetInDataAnchor(0);
+  if (node_in_anchor == nullptr) {
+    return ge::FAILED;
+  }
+  auto peer_out_anchor = node_in_anchor->GetPeerOutAnchor();
+  if (peer_out_anchor == nullptr) {
+    return ge::FAILED;
+  }
+  const auto &in_node = std::dynamic_pointer_cast<ge::AscNode>(peer_out_anchor->GetOwnerNode());
+  if (in_node == nullptr) {
+    return ge::FAILED;
+  }
+  is_reuse_source = in_node->GetOutAllNodes().size() == 1UL;
+  return ge::SUCCESS;
+}
+
+Expr GetMergeSize(const std::vector<TensorShapeInfo> &output_shapes)
+{
+  if (output_shapes.empty() || output_shapes[0].dims.empty()) {
+    return CreateExpr(0);
+  }
+  return std::accumulate(output_shapes[0].dims.begin(), output_shapes[0].dims.end(), CreateExpr(1),
+                         [](const Expr &lhs, const Expr &rhs) { return lhs * rhs; });
+}
+
+ge::Status BuildReduceContext(const std::vector<TensorShapeInfo> &input_shapes,
+                              const std::vector<TensorShapeInfo> &output_shapes, const NodeInfo &node,
+                              ascendcapi_v2::ReduceApiPerfContext &context)
+{
+  GE_ASSERT_TRUE(!input_shapes.empty() && !output_shapes.empty());
+  GE_ASSERT_SUCCESS(SetNodeDetail(input_shapes, output_shapes, context.node_detail));
+  GE_ASSERT_TRUE(context.node_detail.input_dims.size() == 2U, "Reduce dims must be {first,last}.");
+  GE_ASSERT_SUCCESS(GetReducePattern(output_shapes[0], context.pattern));
+  GE_ASSERT_SUCCESS(TryGetReuseSource(node, context.is_reuse_source),
+                    "Reduce reuse-source branch is unknown, node[%s].", node.name.c_str());
+  switch (node.reduce_codegen_info.mode) {
+    case ReduceCodegenMode::kSingleReduce:
+      context.merge_mode = ascendcapi_v2::ReduceMergeMode::kNone;
+      break;
+    case ReduceCodegenMode::kMultiReduceCopy:
+      context.merge_mode = ascendcapi_v2::ReduceMergeMode::kCopy;
+      break;
+    case ReduceCodegenMode::kMultiReduceElementwise:
+      context.merge_mode = ascendcapi_v2::ReduceMergeMode::kMergeByElementwise;
+      break;
+    default:
+      GE_ASSERT_TRUE(false, "Reduce codegen mode is unknown, node[%s].", node.name.c_str());
+  }
+  context.merge_size = GetMergeSize(output_shapes);
+  return ge::SUCCESS;
+}
+
+ge::Status ReduceMaxApi([[maybe_unused]] const std::vector<TensorShapeInfo> &input_shapes,
+                        [[maybe_unused]] const std::vector<TensorShapeInfo> &output_shapes,
+                        [[maybe_unused]] const NodeInfo &node, PerfOutputInfo &perf_res)
+{
+  ascendcapi_v2::ReduceApiPerfContext context;
+  GE_ASSERT_SUCCESS(BuildReduceContext(input_shapes, output_shapes, node, context));
+  GE_ASSERT_SUCCESS(ascendcapi_v2::ReduceMaxPerf(context, perf_res));
+  return ge::SUCCESS;
+}
+
+ge::Status ReduceMinApi([[maybe_unused]] const std::vector<TensorShapeInfo> &input_shapes,
+                        [[maybe_unused]] const std::vector<TensorShapeInfo> &output_shapes,
+                        [[maybe_unused]] const NodeInfo &node, PerfOutputInfo &perf_res)
+{
+  ascendcapi_v2::ReduceApiPerfContext context;
+  GE_ASSERT_SUCCESS(BuildReduceContext(input_shapes, output_shapes, node, context));
+  GE_ASSERT_SUCCESS(ascendcapi_v2::ReduceMinPerf(context, perf_res));
+  return ge::SUCCESS;
+}
+
+ge::Status ReduceAnyApi(const std::vector<TensorShapeInfo> &input_shapes,
+                        const std::vector<TensorShapeInfo> &output_shapes,
+                        const NodeInfo &node, PerfOutputInfo &perf_res)
+{
+  return ReduceMaxApi(input_shapes, output_shapes, node, perf_res);
+}
+
+ge::Status ReduceAllApi(const std::vector<TensorShapeInfo> &input_shapes,
+                        const std::vector<TensorShapeInfo> &output_shapes,
+                        const NodeInfo &node, PerfOutputInfo &perf_res)
+{
+  return ReduceMinApi(input_shapes, output_shapes, node, perf_res);
 }
 
 ge::Status NegApi([[maybe_unused]] const std::vector<TensorShapeInfo> &input_shapes,
@@ -499,8 +604,12 @@ REGISTER_EVAL_FUNC_TAG(kRsqrt, V2, ascir_v2::RsqrtApi);
 REGISTER_EVAL_FUNC_TAG(kDiv, V2, ascir_v2::DivApi);
 REGISTER_EVAL_FUNC_TAG(kReciprocal, V2, ascir_v2::ReciprocalApi);
 REGISTER_EVAL_FUNC_TAG(kRelu, V2, ascir_v2::ReluApi);
-REGISTER_EVAL_FUNC_TAG(kMax, V2, ascir_v2::MaxApi);
-REGISTER_EVAL_FUNC_TAG(kMin, V2, ascir_v2::MinApi);
+REGISTER_EVAL_FUNC_TAG(kMax, V2, ascir_v2::ReduceMaxApi);
+REGISTER_EVAL_FUNC_TAG(kMin, V2, ascir_v2::ReduceMinApi);
+REGISTER_EVAL_FUNC_TAG(kMaximum, V2, ascir_v2::ElementwiseMaxApi);
+REGISTER_EVAL_FUNC_TAG(kMinimum, V2, ascir_v2::ElementwiseMinApi);
+REGISTER_EVAL_FUNC_TAG(kAny, V2, ascir_v2::ReduceAnyApi);
+REGISTER_EVAL_FUNC_TAG(kAll, V2, ascir_v2::ReduceAllApi);
 REGISTER_EVAL_FUNC_TAG(kNeg, V2, ascir_v2::NegApi);
 REGISTER_EVAL_FUNC_TAG(kMean, V2, ascir_v2::MeanApi);
 REGISTER_EVAL_FUNC_TAG(kAdd, V2, ascir_v2::AddApi);
@@ -570,9 +679,9 @@ ApiPerfRegister<ApiPerf> logical_or_api_perf_v2(ApiPerfRegisterV2(kLogicalOr, Ge
                                                                   &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> logical_not_api_perf_v2(ApiPerfRegisterV2(kLogicalNot, GetPerfFunc(kLogicalNot + "V2"), nullptr,
                                                                    &perf_param_table_v2, &tiling_schedule_config_table_v2));
-ApiPerfRegister<ApiPerf> maximum_api_perf_v2(ApiPerfRegisterV2(kMaximum, GetPerfFunc(kMax + "V2"), nullptr,
+ApiPerfRegister<ApiPerf> maximum_api_perf_v2(ApiPerfRegisterV2(kMaximum, GetPerfFunc(kMaximum + "V2"), nullptr,
                                                                &perf_param_table_v2, &tiling_schedule_config_table_v2));
-ApiPerfRegister<ApiPerf> minimum_api_perf_v2(ApiPerfRegisterV2(kMinimum, GetPerfFunc(kMin + "V2"), nullptr,
+ApiPerfRegister<ApiPerf> minimum_api_perf_v2(ApiPerfRegisterV2(kMinimum, GetPerfFunc(kMinimum + "V2"), nullptr,
                                                                &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> reduce_max_api_perf_v2(ApiPerfRegisterV2(kMax, GetPerfFunc(kMax + "V2"), nullptr,
                                                                   &perf_param_table_v2, &tiling_schedule_config_table_v2));
@@ -635,9 +744,9 @@ ApiPerfRegister<ApiPerf> store_api_perf_v2(ApiPerfRegisterV2(kStore, GetPerfFunc
 ApiPerfRegister<ApiPerf> nddma_api_perf_v2(ApiPerfRegisterV2(kNddma, GetPerfFunc(kNddma + "V2"), nullptr,
                                                             &perf_param_table_v2, &tiling_schedule_config_table_v2));                                                             
 // 暂时使用UnitVector，后续修改为对应Reduce的性能公式
-ApiPerfRegister<ApiPerf> reduce_all_api_perf_v2(ApiPerfRegisterV2(kAll, GetPerfFunc(kMin + "V2"), nullptr,
+ApiPerfRegister<ApiPerf> reduce_all_api_perf_v2(ApiPerfRegisterV2(kAll, GetPerfFunc(kAll + "V2"), nullptr,
                                                                   &perf_param_table_v2, &tiling_schedule_config_table_v2));
-ApiPerfRegister<ApiPerf> reduce_any_api_perf_v2(ApiPerfRegisterV2(kAny, GetPerfFunc(kMax + "V2"), nullptr,
+ApiPerfRegister<ApiPerf> reduce_any_api_perf_v2(ApiPerfRegisterV2(kAny, GetPerfFunc(kAny + "V2"), nullptr,
                                                                   &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> reduce_mean_api_perf_v2(ApiPerfRegisterV2(kMean, GetPerfFunc(kMean + +"V2"), nullptr,
                                                                    &perf_param_table_v2, &tiling_schedule_config_table_v2));
@@ -680,16 +789,10 @@ ApiPerfRegister<ApiPerf> isnan_api_perf_v2(ApiPerfRegisterV2(kIsnan, GetPerfFunc
                                                              &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> isfinite_api_perf_v2(ApiPerfRegisterV2(kIsFinite, GetPerfFunc(kUnitVector), nullptr,
                                                                 &perf_param_table_v2, &tiling_schedule_config_table_v2));
-ApiPerfRegister<ApiPerf> max_api_perf_v2(ApiPerfRegisterV2(kMax, GetPerfFunc(kUnitVector), nullptr,
-                                                           &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> mean_api_perf_v2(ApiPerfRegisterV2(kMean, GetPerfFunc(kUnitVector), nullptr,
                                                             &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> prod_api_perf_v2(ApiPerfRegisterV2(kProd, GetPerfFunc(kUnitVector), nullptr,
                                                             &perf_param_table_v2, &tiling_schedule_config_table_v2));
-ApiPerfRegister<ApiPerf> any_api_perf_v2(ApiPerfRegisterV2(kAny, GetPerfFunc(kMax + "V2"), nullptr,
-                                                           &perf_param_table_v2, &tiling_schedule_config_table_v2));
-ApiPerfRegister<ApiPerf> all_api_perf_v2(ApiPerfRegisterV2(kAll, GetPerfFunc(kMin + "V2"), nullptr,
-                                                           &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> sigmoid_api_perf_v2(ApiPerfRegisterV2(kSigmoid, GetPerfFunc(kSigmoid + "V2"), nullptr,
                                                                &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> true_div_api_perf_v2(ApiPerfRegisterV2(kTrueDiv, GetPerfFunc(kDiv + "V2"), nullptr,

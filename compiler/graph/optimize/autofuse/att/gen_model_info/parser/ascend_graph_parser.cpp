@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <stack>
 #include <queue>
+#include <set>
 #include <climits>
 #include "common/checker.h"
 #include "common/util/mem_utils.h"
@@ -241,6 +242,7 @@ void AscendGraphParser::ParserSubAxis(const ge::AxisPtr &axis, SubAxisPtr &sub_a
     name += std::to_string(axis->id);
   }
   sub_axis_ptr->name = name;
+  sub_axis_ptr->id = axis->id;
 
   if ((axis->type == ge::Axis::kAxisTypeBlockInner) || (axis->type == ge::Axis::kAxisTypeBlockOuter)) {
     sub_axis_ptr->is_bind_multi_core = true;
@@ -738,6 +740,92 @@ ge::Status AscendGraphParser::GetNodeFromData(const ge::AscNodePtr &ge_node, Nod
   return ge::SUCCESS;
 }
 
+namespace {
+bool IsReducePerfNode(const std::string &node_type)
+{
+  static const std::set<std::string> kReduceTypes = {kMax, kMin, kMean, kProd, kSum, kAny, kAll};
+  return kReduceTypes.count(node_type) != 0U;
+}
+
+ge::Status FillReduceReuseSource(const ge::AscNodePtr &ge_node, ReduceCodegenInfo &info)
+{
+  GE_ASSERT_NOTNULL(ge_node);
+  auto node_in_anchor = ge_node->GetInDataAnchor(0);
+  GE_ASSERT_NOTNULL(node_in_anchor);
+  auto peer_out_anchor = node_in_anchor->GetPeerOutAnchor();
+  GE_ASSERT_NOTNULL(peer_out_anchor);
+  const auto &in_node = std::dynamic_pointer_cast<ge::AscNode>(peer_out_anchor->GetOwnerNode());
+  GE_ASSERT_NOTNULL(in_node);
+  info.has_reuse_source = true;
+  info.is_reuse_source = in_node->GetOutAllNodes().size() == 1UL;
+  return ge::SUCCESS;
+}
+
+bool FindAxisInTensor(const TensorPtr &tensor, const SubAxis *axis, size_t &axis_index)
+{
+  for (size_t i = 0U; i < tensor->dim_info.size(); ++i) {
+    if (tensor->dim_info[i] == axis) {
+      axis_index = i;
+      return true;
+    }
+  }
+  return false;
+}
+
+void CountReduceAxis(const TensorPtr &input, const TensorPtr &output, const SubAxis *axis,
+                     std::set<const SubAxis *> &visited, int64_t &total_count, int64_t &valid_count)
+{
+  if (axis == nullptr || !visited.insert(axis).second) {
+    return;
+  }
+  size_t output_axis_index = 0U;
+  if (FindAxisInTensor(output, axis, output_axis_index)) {
+    ++total_count;
+    const bool output_zero =
+      output_axis_index < output->stride.size() && output->stride[output_axis_index] == ge::sym::kSymbolZero;
+    size_t input_axis_index = 0U;
+    const bool input_zero = FindAxisInTensor(input, axis, input_axis_index) &&
+                            input_axis_index < input->stride.size() &&
+                            input->stride[input_axis_index] == ge::sym::kSymbolZero;
+    valid_count += (output_zero && !input_zero) ? 1 : 0;
+    return;
+  }
+  for (const auto *from_axis : axis->parent_axis) {
+    CountReduceAxis(input, output, from_axis, visited, total_count, valid_count);
+  }
+  for (const auto *from_axis : axis->orig_axis) {
+    CountReduceAxis(input, output, from_axis, visited, total_count, valid_count);
+  }
+}
+
+bool IsNeedMultiReduceFromNodeInfo(const NodeInfo &node_info, const ScheduleAttr &attrs)
+{
+  const auto axis_iter = std::find_if(
+    node_info.loop_axes.begin(), node_info.loop_axes.end(),
+    [&attrs](const SubAxis *axis) { return axis != nullptr && axis->id == attrs.loop_axis_id; });
+  if (axis_iter == node_info.loop_axes.end() || node_info.inputs.empty() || node_info.outputs.empty()) {
+    return true;
+  }
+  int64_t total_count = 0;
+  int64_t valid_count = 0;
+  std::set<const SubAxis *> visited;
+  CountReduceAxis(node_info.inputs[0], node_info.outputs[0], *axis_iter, visited, total_count, valid_count);
+  return total_count == valid_count;
+}
+
+ge::Status FillReduceCodegenInfo(const ge::AscNodePtr &ge_node, const ScheduleAttr &attrs, NodeInfo &node_info)
+{
+  if (!IsReducePerfNode(node_info.node_type)) {
+    return ge::SUCCESS;
+  }
+  GE_ASSERT_SUCCESS(FillReduceReuseSource(ge_node, node_info.reduce_codegen_info));
+  if (!IsNeedMultiReduceFromNodeInfo(node_info, attrs)) {
+    node_info.reduce_codegen_info.mode = ReduceCodegenMode::kSingleReduce;
+  }
+  return ge::SUCCESS;
+}
+}  // namespace
+
 ge::Status AscendGraphParser::ConvertNodeInfos(const ge::AscNodePtr &ge_node, const ScheduleAttr &attrs,
                                                const ge::AscGraph &graph, const bool use_cache_flag) {
   static const std::map<ge::ComputeUnit, std::string> kUnitMap = {
@@ -766,6 +854,7 @@ ge::Status AscendGraphParser::ConvertNodeInfos(const ge::AscNodePtr &ge_node, co
     }
   }
   node_info.node_ptr = ge_node;
+  GE_ASSERT_SUCCESS(FillReduceCodegenInfo(ge_node, attrs, node_info));
   auto vectorized_axis_ids = GetNodeVectorizedAxis(ge_node, loop_axis);
   for (const auto &axis_info : vectorized_axis_ids) {
     auto sub_axis_iter = sub_axes_info_.find(axis_info);

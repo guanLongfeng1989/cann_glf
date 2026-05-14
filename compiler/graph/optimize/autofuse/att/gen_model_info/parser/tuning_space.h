@@ -89,6 +89,7 @@ struct SubAxis {
 
   // 轴基本信息
   std::string name;
+  int64_t id{-1L};
   AxisPosition axis_type{}; // 轴类型
   bool is_bind_multi_core = false; // 该轴是否block切分，是否要技术block inner
   bool enable_tail = false; // 是否能做不对齐tail
@@ -190,6 +191,19 @@ struct Tensor {
 };
 using TensorPtr = std::shared_ptr<Tensor>;
 
+enum class ReduceCodegenMode {
+  kUnknown,
+  kSingleReduce,
+  kMultiReduceCopy,
+  kMultiReduceElementwise,
+};
+
+struct ReduceCodegenInfo {
+  ReduceCodegenMode mode{ReduceCodegenMode::kUnknown};
+  bool has_reuse_source{false};
+  bool is_reuse_source{false};
+};
+
 struct NodeInfo {
   std::string name; // ascendc api name, 也是图node name
   std::string node_type; // Data、Store、Workspace、api,根据此type可以从已注册的api接口中获取内部buffer以及api的性能公式
@@ -202,6 +216,7 @@ struct NodeInfo {
   ge::AscNodePtr node_ptr;
   std::set<std::string> from_data; // 隶属的Data节点名称
   std::vector<NodeInfo> sub_nodes_infos;
+  ReduceCodegenInfo reduce_codegen_info;
   ge::ExecuteCondition exec_condition{ge::ExecuteCondition::kNoCache};
   std::string DebugString() const {
     std::stringstream ss;
