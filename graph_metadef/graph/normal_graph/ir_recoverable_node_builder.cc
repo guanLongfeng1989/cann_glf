@@ -20,10 +20,10 @@
 #include "graph/ge_attr_value.h"
 #include "graph/ge_tensor.h"
 #include "graph/op_desc.h"
+#include "graph/graph.h"
 #include "graph/operator_factory.h"
-#include "graph/utils/graph_utils_ex.h"
 #include "graph/debug/ge_op_types.h"
-#include "graph/utils/node_adapter.h"
+#include "graph/utils/op_desc_utils.h"
 #include "graph/utils/op_type_utils.h"
 #include "graph/utils/recover_ir_utils.h"
 #include "graph/utils/tensor_adapter.h"
@@ -67,8 +67,7 @@ class IrRecoverableNodeBuilder::Impl {
   graphStatus ValidateIrOutputInstances(const std::vector<std::pair<std::string, IrOutputType>> &ir_outputs,
                                         AscendString &error_message) const;
   graphStatus SetError(AscendString &error_message, const std::string &message) const;
-  ComputeGraphPtr GetComputeGraph(AscendString &error_message) const;
-  NodePtr AddNode(const ComputeGraphPtr &compute_graph, const OpDescPtr &op_desc, AscendString &error_message) const;
+  GNode AddNode(const OpDescPtr &op_desc) const;
 
   Graph &graph_;
   std::string name_;
@@ -208,22 +207,13 @@ std::unique_ptr<GNode> IrRecoverableNodeBuilder::Impl::Build(AscendString &error
     return nullptr;
   }
 
-  const ComputeGraphPtr compute_graph = GetComputeGraph(error_message);
-  if (compute_graph == nullptr) {
-    return nullptr;
-  }
-
-  const NodePtr node_ptr = AddNode(compute_graph, op_desc, error_message);
-  if (node_ptr == nullptr) {
-    return nullptr;
-  }
+  const GNode gnode = AddNode(op_desc);
 
   std::unique_ptr<GNode> node;
   try {
-    node = std::make_unique<GNode>(NodeAdapter::Node2GNode(node_ptr));
+    node = std::make_unique<GNode>(gnode);
   } catch (const std::exception &) {
     // 不可达：GNode 拷贝构造不会抛异常
-    (void)compute_graph->RemoveNode(node_ptr);
     return nullptr;
   }
 
@@ -385,30 +375,11 @@ graphStatus IrRecoverableNodeBuilder::Impl::SetError(AscendString &error_message
   return GRAPH_FAILED;
 }
 
-ComputeGraphPtr IrRecoverableNodeBuilder::Impl::GetComputeGraph(AscendString &error_message) const {
-  graphStatus ret = graph_.SetValid();
-  if (ret != GRAPH_SUCCESS) {
-    error_message = AscendString("Failed to set graph valid");
-    GELOGE(ret, "%s", error_message.GetString());
-    return nullptr;
-  }
-  const ComputeGraphPtr compute_graph = GraphUtilsEx::GetComputeGraph(graph_);
-  if (compute_graph == nullptr) {
-    error_message = AscendString("Graph is invalid, compute_graph is nullptr");
-    GELOGE(GRAPH_FAILED, "%s", error_message.GetString());
-  }
-  return compute_graph;
-}
-
-NodePtr IrRecoverableNodeBuilder::Impl::AddNode(const ComputeGraphPtr &compute_graph, const OpDescPtr &op_desc,
-                                                AscendString &error_message) const {
-  const NodePtr node_ptr = compute_graph->AddNode(op_desc);
-  if (node_ptr == nullptr) {
-    error_message = AscendString(("Failed to add node to graph: " + name_).c_str());
-    GELOGE(GRAPH_FAILED, "%s", error_message.GetString());
-    return nullptr;
-  }
-  return node_ptr;
+GNode IrRecoverableNodeBuilder::Impl::AddNode(const OpDescPtr &op_desc) const {
+  Operator op = OpDescUtils::CreateOperatorFromOpDesc(op_desc);
+  GNode gnode = graph_.AddNodeByOp(op);
+  op.BreakConnect();
+  return gnode;
 }
 
 }  // namespace ge

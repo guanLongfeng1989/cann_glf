@@ -15,21 +15,13 @@
 #include <string>
 #include <vector>
 
-#define protected public
-#define private public
-
 #include "external/graph/ir_recoverable_node_builder.h"
 #include "graph/op_desc.h"
 #include "graph/normal_graph/op_desc_impl.h"
-#include "graph/ir/ir_meta.h"
 #include "graph/utils/node_adapter.h"
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/op_desc_utils.h"
-#include "graph/utils/recover_ir_utils.h"
 #include "graph/operator_reg.h"
-
-#undef private
-#undef protected
 
 namespace ge {
 
