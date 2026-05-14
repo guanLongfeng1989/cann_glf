@@ -275,7 +275,7 @@ build_graphengine()
   BUILD_PATH="${BASEPATH}/${BUILD_RELATIVE_PATH}"
   mk_dir "${BUILD_PATH}"
   cd "${BUILD_PATH}"
-if [[ "X$CMAKE_BUILD_TYPE" = "XGCOV" ]]; then
+  if [[ "X$CMAKE_BUILD_TYPE" = "XGCOV" ]]; then
     if [[ "X$ENABLE_GE_COV" = "Xon" ]]; then
       ENABLE_GCOV="true"
       echo "[INFO] Coverage mode enabled (-c parameter), GCOV=true"

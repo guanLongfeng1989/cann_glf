@@ -83,9 +83,11 @@ checkopts()
   ENABLE_RUN_LLT="off"
   ENABLE_FE_BENCHMARK="off"
   ENABLE_ASAN="false"
+  ENABLE_GCOV="false"
   LLT_FILTER=""
   BUILD_METADEF="on"
   CMAKE_BUILD_TYPE="Release"
+  ARCH=$(uname -m)
   # Process the options
   while getopts 'bushj:p:f:d:crw' opt
   do
@@ -98,27 +100,14 @@ checkopts()
         ENABLE_ENGINES_COMPILE="off"
         ENABLE_UT="on"
         ENABLE_FE_LLT="on"
-        # 检测架构，ARM架构上不启用ASAN
-        ARCH=$(uname -m)
-        if [[ "X$ARCH" != "Xaarch64" ]]; then
-          ENABLE_ASAN="true"
-          echo "[INFO] ASAN enabled on x86 architecture (${ARCH})"
-        else
-          ENABLE_ASAN="false"
-          echo "[INFO] ASAN disabled on ARM architecture (aarch64) due to high performance overhead"
-        fi
+        ENABLE_ASAN="true"
         CMAKE_BUILD_TYPE="GCOV"
         ;;
       s)
         ENABLE_ENGINES_COMPILE="off"
         ENABLE_ST="on"
         ENABLE_FE_LLT="on"
-        # 检测架构，ARM架构上不启用ASAN
-        if [[ "X$ARCH" != "Xaarch64" ]]; then
-          ENABLE_ASAN="true"
-        else
-          ENABLE_ASAN="false"
-        fi
+        ENABLE_ASAN="true"
         CMAKE_BUILD_TYPE="GCOV"
         ;;
       h)
@@ -160,6 +149,20 @@ checkopts()
         exit 1
     esac
   done
+  
+  if [[ "X$ENABLE_LLT_COV" = "Xon" ]]; then
+    ENABLE_GCOV="true"
+    echo "[INFO] GCOV compilation enabled (--coverage -fprofile-arcs -ftest-coverage)"
+  else
+    ENABLE_GCOV="false"
+    echo "[INFO] GCOV compilation disabled (no --coverage flags)"
+  fi
+
+  if [[ "X$ARCH" = "Xaarch64" ]]; then
+    # ARM架构：不启用ASAN
+    ENABLE_ASAN="false"
+    echo "[INFO] ASAN disabled on ARM architecture (aarch64) due to high performance overhead"
+  fi
 }
 
 mk_dir() {
@@ -219,6 +222,7 @@ build_fe()
         -D ENABLE_ST_WHOLE_PROCESS=${ENABLE_ST_WHOLE_PROCESS} \
         -D ENABLE_LLT_COV=${ENABLE_LLT_COV} \
         -D ENABLE_ASAN=${ENABLE_ASAN} \
+        -D ENABLE_GCOV=${ENABLE_GCOV} \
         -D CMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} \
         -D CMAKE_INSTALL_PREFIX=${OUTPUT_PATH} \
         -D ASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH} \
