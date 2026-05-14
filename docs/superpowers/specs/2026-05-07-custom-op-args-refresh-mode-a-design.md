@@ -110,7 +110,7 @@ classDiagram
     
     CustomTaskInfo *-- SinkOpKernelLauncher : kernel_launcher_
     CustomTaskInfo *-- ArgsIoAddrsUpdater : args_io_addrs_updater_
-    SinkOpKernelLauncher --> CustomTaskInfo : task_info_（反向指针）
+    SinkOpKernelLauncher --> CustomTaskInfo : task_info_(back ptr)
     
     %% ===== AnnotatedKernelArgs 数据结构 =====
     class AnnotatedKernelArgs {
@@ -129,7 +129,8 @@ classDiagram
         +byte_offset : size_t
     }
     
-    enum ArgSlotType {
+    class ArgSlotType {
+        <<enumeration>>
         INPUT
         OUTPUT
         WORKSPACE
@@ -194,23 +195,23 @@ classDiagram
 
 ```mermaid
 sequenceDiagram
-    participant Op as EagerExecuteOp（算子）
+    participant Op as EagerExecuteOp(operator)
     participant Ctx as EagerOpExecutionContext
     participant Launcher as SinkOpKernelLauncher
     participant TaskInfo as CustomTaskInfo
     participant VaPool as VaPoolManager
     
-    %% Distribute 阶段
+    %% Distribute phase
     rect rgb(200, 220, 240)
-        Note over TaskInfo: Distribute 阶段
+        Note over TaskInfo: Distribute phase
         TaskInfo->>TaskInfo: kernel_launcher_ = make_unique&lt;SinkOpKernelLauncher&gt;(this)
         TaskInfo->>Ctx: 构造 eager_context_holder_
         TaskInfo->>Op: Execute(eager_context)
     end
     
-    %% Execute 阶段
+    %% Execute phase
     rect rgb(240, 220, 200)
-        Note over Op: Execute 阶段（算子内部）
+        Note over Op: Execute phase(operator internal)
         Op->>Op: 构造 AnnotatedKernelArgs(InputAddr/OutputAddr + 数据)
         Op->>Ctx: GetStream() → stream
         Op->>Ctx: LaunchKernel(func, dim, args, stream)
@@ -218,9 +219,9 @@ sequenceDiagram
         Ctx->>Launcher: launcher->Launch(func, dim, args, stream)
     end
     
-    %% DoLaunchKernel 阶段
+    %% DoLaunchKernel phase
     rect rgb(220, 240, 220)
-        Note over TaskInfo: DoLaunchKernel 阶段
+        Note over TaskInfo: DoLaunchKernel phase
         Launcher->>TaskInfo: task_info_->DoLaunchKernel(func, dim, args, stream)
         TaskInfo->>VaPool: Allocate(args_size, result)
         VaPool-->>TaskInfo: {va_ptr, host_addr, size, segment_id}
