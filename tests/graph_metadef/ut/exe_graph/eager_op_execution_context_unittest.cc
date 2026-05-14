@@ -203,7 +203,7 @@ TEST_F(EagerOpExecutionContextUT, MallocOutputTensorOk) {
   std::initializer_list<int64_t> storage_shape = {1, 2, 3, 4};
   auto output_tensor0 =
       context->MallocOutputTensor(0, {origin_shape, storage_shape}, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()},
-                                  ge::DT_FLOAT16, 30);
+                                  ge::DT_FLOAT16);
   ASSERT_NE(output_tensor0, nullptr);
   EXPECT_EQ(output_tensor0->GetOriginShape(), origin_shape);
   EXPECT_EQ(output_tensor0->GetStorageShape(), storage_shape);
