@@ -133,6 +133,9 @@ class DumpConfig {
   DumpConfig() = default;
   ~DumpConfig() = default;
 
+  // 检查 OM2 不支持的配置项并打印 warning
+  static void CheckUnsupportedConfigs(const nlohmann::json& jsDumpConfig);
+
   // 校验辅助函数
   static bool CheckDumpSceneSwitch(const nlohmann::json& jsDumpConfig, std::string& dumpScene);
   static bool CheckDumpPath(const nlohmann::json& jsDumpConfig);
