@@ -383,10 +383,13 @@ class RsqrtAscIrCodegenImpl : public AscIrCodegen {
 class NegAscIrCodegenImpl : public AscIrCodegen {
  public:
   std::string GetApiCallName() const override {
-    return "NegApiCall";
+    return "UnaryApiCall";
   }
   std::string GetApiName() const override {
-    return "Neg";
+    return "NegExtend";
+  }
+  std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"neg.h"};
   }
   bool IsInplaceSupported(const ge::AscNode &neg_node) const override {
     (void) neg_node;
@@ -1388,7 +1391,7 @@ class RemainderAscIrCodegenImpl : public AscIrCodegen {
     return CalcRemainderTmpSize(node);
   }
   std::string GetApiCallName() const override {
-    return "BinaryTmpApiCallV2";
+    return "BinaryTmpApiCall";
   }
   std::string GetApiName() const override {
     return "RemainderExtend";

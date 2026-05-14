@@ -92,7 +92,8 @@ __aicore__ inline void RemainderExtend(const AscendC::LocalTensor<T>& dst, const
 
 template <typename T, bool isReuseSource = false>
 __aicore__ inline void RemainderExtend(const AscendC::LocalTensor<T>& dst, const AscendC::LocalTensor<T>& src1,
-                                   const AscendC::LocalTensor<T>& src2, const LocalTensor<uint8_t>& sharedTmpBuffer, const uint32_t size)
+                                       const AscendC::LocalTensor<T>& src2, const uint32_t size, 
+                                       const LocalTensor<uint8_t>& sharedTmpBuffer)
 {
     static_assert(SupportType<T, int32_t, float>(), "RemainderExtend only support int32_t/float data type on current device!");
     constexpr uint32_t oneRepElm = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(T));
