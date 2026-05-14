@@ -401,7 +401,7 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
         endif ()
 
         if (ENABLE_RT2_UT)
-            add_dependencies(select_targets ut_register ut_exe_graph ut_ascendc_ir ut_expression
+            add_dependencies(select_targets ut_register ut_exe_graph ut_expression
                     ut_libge_kernel_utest
                     ut_libgraph
                     ut_fast_runtime2_test
