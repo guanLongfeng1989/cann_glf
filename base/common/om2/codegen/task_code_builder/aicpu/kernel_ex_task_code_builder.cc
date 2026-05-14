@@ -181,6 +181,62 @@ Status KernelExTaskCodeBuilder::InitTaskExtInfo(const TaskSemanticContributeCont
     GELOGE(FAILED, "[OM2]Failed to copy ext info", context.op_desc->GetName().c_str());
     return FAILED;
   }
+
+  // Parse TLV entries from ext_info_buffer_
+  ext_info_entries_.clear();
+  size_t offset = 0UL;
+  while ((offset + sizeof(om2::AicpuExtInfo)) <= ext_info_len_) {
+    const auto *hdr = reinterpret_cast<const om2::AicpuExtInfo *>(ext_info_buffer_.data() + offset);
+    ExtInfoEntryData entry;
+    entry.info_type = hdr->infoType;
+    entry.info_len = hdr->infoLen;
+    entry.offset = offset;
+    const size_t payload_offset = offset + sizeof(om2::AicpuExtInfo);
+    if (payload_offset + hdr->infoLen > ext_info_len_) {
+      GELOGE(FAILED, "[OM2]Ext info entry at offset %zu overflows buffer", offset);
+      return FAILED;
+    }
+    entry.payload.assign(ext_info_buffer_.begin() + payload_offset,
+                         ext_info_buffer_.begin() + payload_offset + hdr->infoLen);
+    // Parse structured payload by type
+    if (!entry.payload.empty()) {
+      switch (entry.info_type) {
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_SHAPE_TYPE:
+          entry.shape_type_val = *reinterpret_cast<const int32_t *>(entry.payload.data());
+          break;
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_INPUT_SHAPE:
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_OUTPUT_SHAPE: {
+          const size_t count = entry.payload.size() / sizeof(om2::AicpuShapeAndType);
+          const auto *shapes = reinterpret_cast<const om2::AicpuShapeAndType *>(entry.payload.data());
+          entry.shapes.assign(shapes, shapes + count);
+          break;
+        }
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_UPDATE_ADDR:
+          entry.update_addr_val = *reinterpret_cast<const uint32_t *>(entry.payload.data());
+          break;
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_SESSION_INFO:
+          (void)memcpy(&entry.session_info_val, entry.payload.data(), sizeof(om2::AicpuSessionInfo));
+          break;
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_BITMAP:
+          entry.bitmap_val = *reinterpret_cast<const uint64_t *>(entry.payload.data());
+          break;
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_TOPIC_TYPE:
+          entry.topic_type_val = *reinterpret_cast<const int32_t *>(entry.payload.data());
+          break;
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_ASYNCWAIT:
+          (void)memcpy(&entry.async_wait_val, entry.payload.data(), sizeof(om2::AsyncWaitInfo));
+          break;
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_WORKSPACE_INFO:
+          (void)memcpy(&entry.workspace_info_val, entry.payload.data(), sizeof(om2::WorkSpaceInfo));
+          break;
+        default:
+          break;
+      }
+    }
+    ext_info_entries_.emplace_back(std::move(entry));
+    offset = payload_offset + hdr->infoLen;
+  }
+
   return SUCCESS;
 }
 
@@ -207,40 +263,23 @@ FunctionDef *KernelExTaskCodeBuilder::BuildTfAicpuKernelTaskDistribute() const {
 }
 
 FunctionDef *KernelExTaskCodeBuilder::BuildAssembleTfAicpuArgs() const {
-  auto kernel_ex_args = ast_.Var("uint8_t *", "kernel_ex_args");
-  auto kernel_ex_args_len = ast_.Var("size_t", "kernel_ex_args_len");
-  auto target_args_ptr = ast_.Var("void *", "target_args_ptr");
-  auto target_args_len = ast_.Var("size_t", "target_args_len");
+  auto fwk_op_kernel = ast_.Var("STR_FWK_OP_KERNEL *", "fwk_op_kernel");
   auto tf_ai_cpu_ex_info = ast_.Var("TfAiCpuExInfo *", "tf_ai_cpu_ex_info");
-  auto tmp_args = ast_.Var("std::vector<uint8_t>", "tmp_args");
-  // 更新STR_FWK_OP_KERNEL结构体相关字段, 当前采用计算偏移的方式更新
   return ast_.DefineFunction("AssembleTfAicpuArgs",{
-    kernel_ex_args, kernel_ex_args_len, target_args_ptr, target_args_len, tf_ai_cpu_ex_info },
+    fwk_op_kernel, tf_ai_cpu_ex_info },
     "aclError", {
-      ast_.VarDecl(tmp_args),
-      tmp_args.Resize(target_args_len),
-      ChkStatus(MemcpyS(tmp_args.Data(), target_args_len, kernel_ex_args,
-        kernel_ex_args_len)),
-      ChkStatus(MemcpyS(tmp_args.Data() + ast_.Sizeof("uint32_t") * 2,
-        ast_.Sizeof("uint64_t"),tf_ai_cpu_ex_info.Arrow("sessionID").Addr(),
-        ast_.Sizeof("uint64_t"))),
-      ChkStatus(MemcpyS(tmp_args.Data() + ast_.Sizeof("uint32_t") * 2
-        + ast_.Sizeof("uint64_t") * 2, ast_.Sizeof("uint64_t"),
-        tf_ai_cpu_ex_info.Arrow("kernelID").Addr(), ast_.Sizeof("uint64_t"))),
-      ChkStatus(MemcpyS(tmp_args.Data() + ast_.Sizeof("uint32_t") * 2
-        + ast_.Sizeof("uint64_t") * 9, ast_.Sizeof("uint64_t"),
-        tf_ai_cpu_ex_info.Arrow("workspaceBaseAddr").Addr(), ast_.Sizeof("uint64_t"))),
-      ChkStatus(MemcpyS(tmp_args.Data() + ast_.Sizeof("uint32_t") * 2
-        + ast_.Sizeof("uint64_t") * 10, ast_.Sizeof("uint64_t"),
-        tf_ai_cpu_ex_info.Arrow("inputOutputAddr").Addr(), ast_.Sizeof("uint64_t"))),
-      ChkStatus(MemcpyS(tmp_args.Data() + ast_.Sizeof("uint32_t") * 2
-        + ast_.Sizeof("uint64_t") * 11, ast_.Sizeof("uint64_t"),
-        tf_ai_cpu_ex_info.Arrow("extInfoLen").Addr(), ast_.Sizeof("uint64_t"))),
-      ChkStatus(MemcpyS(tmp_args.Data() + ast_.Sizeof("uint32_t") * 2
-        + ast_.Sizeof("uint64_t") * 12, ast_.Sizeof("uint64_t"),
-        tf_ai_cpu_ex_info.Arrow("extInfoAddr").Addr(), ast_.Sizeof("uint64_t"))),
-      ChkStatus(MemcpyS(target_args_ptr, target_args_len, tmp_args.Data(),
-        target_args_len)),
+      ast_.Assign(fwk_op_kernel.Arrow("fwkKernelBase").Attr("fwk_kernel").Attr("sessionID"),
+        tf_ai_cpu_ex_info.Arrow("sessionID")),
+      ast_.Assign(fwk_op_kernel.Arrow("fwkKernelBase").Attr("fwk_kernel").Attr("kernelID"),
+        tf_ai_cpu_ex_info.Arrow("kernelID")),
+      ast_.Assign(fwk_op_kernel.Arrow("fwkKernelBase").Attr("fwk_kernel").Attr("workspaceBaseAddr"),
+        tf_ai_cpu_ex_info.Arrow("workspaceBaseAddr")),
+      ast_.Assign(fwk_op_kernel.Arrow("fwkKernelBase").Attr("fwk_kernel").Attr("inputOutputAddr"),
+        tf_ai_cpu_ex_info.Arrow("inputOutputAddr")),
+      ast_.Assign(fwk_op_kernel.Arrow("fwkKernelBase").Attr("fwk_kernel").Attr("extInfoLen"),
+        tf_ai_cpu_ex_info.Arrow("extInfoLen")),
+      ast_.Assign(fwk_op_kernel.Arrow("fwkKernelBase").Attr("fwk_kernel").Attr("extInfoAddr"),
+        tf_ai_cpu_ex_info.Arrow("extInfoAddr")),
       ast_.Return("ACL_SUCCESS")
     });
 }
@@ -257,27 +296,30 @@ FunctionDef *KernelExTaskCodeBuilder::BuildAssembleTfAicpuExSessionIdInfo() cons
 
   auto device_id = ast_.Var("int32_t", "device_id");
   auto device_base = ast_.Var("void *", "device_base");
-  auto tmp_args = ast_.Var("std::vector<int8_t>", "tmp_args");
-  auto kKernelType = ast_.Var("uint32_t *", "kKernelType");
-  auto fwkOperateType = ast_.Var("uint32_t *", "fwkOperateType");
+  auto tmp_fwk_op_kernel = ast_.Var("STR_FWK_OP_KERNEL", "tmp_fwk_op_kernel");
   auto iow_addrs = ast_.Var("std::vector<uint64_t>", "iow_addrs");
   return ast_.DefineFunction("AssembleTfAicpuExSessionIdInfo",{session_id, op_kernel_size,
     func_handle,block_dim,stream, config, tf_ai_cpu_ex_info,mem_ptrs },
   "aclError", {
     ast_.Assign(tf_ai_cpu_ex_info.Arrow("sessionID"), ast_.Deref(session_id)),
-    ast_.VarDecl(tmp_args),
-    tmp_args.Resize(op_kernel_size),
+    ast_.VarDecl(tmp_fwk_op_kernel, ast_.InitList({})),
+    // Build session creation structure with direct field assignment
+    ast_.Assign(tmp_fwk_op_kernel.Attr("fwkKernelType"),
+      static_cast<uint32_t>(FMK_KERNEL_TYPE_TF)),
+    ast_.Assign(tmp_fwk_op_kernel.Attr("fwkKernelBase").Attr("fwk_kernel").Attr("opType"),
+      ast_.StaticCast("aicpu::FWKAdapter::FWKOperateType",
+        static_cast<int>(aicpu::FWKAdapter::FWKOperateType::FWK_ADPT_SESSION_CREATE))),
+    ast_.Assign(tmp_fwk_op_kernel.Attr("fwkKernelBase").Attr("fwk_kernel").Attr("sessionID"),
+      ast_.Deref(session_id)),
     ast_.VarDecl(iow_addrs),
-    ChkStatus(MemcpyS(tmp_args.Data() + ast_.Sizeof("uint32_t") * 1,
-   ast_.Sizeof("uint64_t"),session_id, ast_.Sizeof("uint64_t"))),
     ast_.VarDecl(device_id, 0),
     ChkStatus(ast_.Call("aclrtGetDevice", {device_id.Addr() })),
     ast_.VarDecl(device_base, nullptr),
     ChkStatus(AclrtMallocAlign32(device_base.Addr(), op_kernel_size,
       "ACL_MEM_TYPE_HIGH_BAND_WIDTH")),
     mem_ptrs.PushBack(device_base),
-    ChkStatus(AclrtMemcpy(device_base, op_kernel_size, tmp_args.Data(),
-      op_kernel_size, "ACL_MEMCPY_HOST_TO_DEVICE")),
+    ChkStatus(AclrtMemcpy(device_base, op_kernel_size,
+      tmp_fwk_op_kernel.Addr(), op_kernel_size, "ACL_MEMCPY_HOST_TO_DEVICE")),
     ChkStatus(ast_.Call("TfAicpuKernelTaskDistribute", {
       iow_addrs, nullptr,device_base, op_kernel_size, func_handle, block_dim, stream, config})),
     ChkStatus(ast_.Call("aclrtSynchronizeStream", {stream })),
@@ -369,6 +411,22 @@ Status KernelExTaskCodeBuilder::Contribute(TaskSemanticContributeContext &contex
   GE_ASSERT_SUCCESS(InitTaskExInfo(context));
   GE_ASSERT_SUCCESS(InitTaskExtInfo(context));
   GE_ASSERT_SUCCESS(InitLaunchInfo(context));
+
+  // Initialize fwk_op_kernel_ structure from binary data
+  const size_t args_size = task_def_kernel_ex_args_size_;
+  if (args_size > sizeof(STR_FWK_OP_KERNEL)) {
+    GELOGE(FAILED, "[Check][Param] kernel_ex args size:%zu > sizeof(STR_FWK_OP_KERNEL):%zu",
+           args_size, sizeof(STR_FWK_OP_KERNEL));
+    return FAILED;
+  }
+
+  const errno_t sec_ret = memcpy_s(&fwk_op_kernel_, sizeof(STR_FWK_OP_KERNEL),
+                                   task_def_kernel_ex_args_.data(), args_size);
+  if (sec_ret != EOK) {
+    GELOGE(FAILED, "[Call][Memcpy] failed, size:%zu, ret: %d", sizeof(STR_FWK_OP_KERNEL), sec_ret);
+    return FAILED;
+  }
+
   return SUCCESS;
 }
 
@@ -399,20 +457,42 @@ Status KernelExTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items)
   std::vector<Arg> flatten_args_vars;
   GE_ASSERT_SUCCESS(RenderGetAddrInfo(items, flatten_args_vars));
 
-  auto args_var = ast_.Var("std::vector<uint8_t>", "op" + std::to_string(op_index) + "_args");
-  items.emplace_back(ast_.VarDecl(args_var));
-  items.emplace_back(args_var.Resize(sizeof(STR_FWK_OP_KERNEL)));
+  auto args_var = ast_.Var("STR_FWK_OP_KERNEL", "op" + std::to_string(op_index) + "_args");
+  items.emplace_back(ast_.VarDecl(args_var, ast_.InitList({})));
   auto kernel_buf_var = ast_.Var("void *", "op" + std::to_string(op_index) + "_kernel_buf");
   items.emplace_back(ast_.VarDecl(kernel_buf_var, nullptr));
   auto tf_ai_cpu_ex_info_var = ast_.Var("TfAiCpuExInfo",
 "op" + std::to_string(op_index) + "_tf_ai_cpu_ex_info");
   items.emplace_back(ast_.VarDecl(tf_ai_cpu_ex_info_var));
 
-  const std::string kernel_ex_args_str_var_name = "op" + std::to_string(op_index) + "_kernel_ex_args_str";
-  auto kernel_ex_args_str_var = ast_.Var("const char *", kernel_ex_args_str_var_name);
-  std::vector<uint8_t> kernel_ex_args_buffer(task_def_kernel_ex_args_.begin(), task_def_kernel_ex_args_.end());
-  items.emplace_back(ast_.VarDecl(kernel_ex_args_str_var,
-    Arg::StringLiteral(SerializeBytesToOctalString(kernel_ex_args_buffer))));
+  // Compile-time field assignment from fwk_op_kernel_ (initialized in Contribute)
+  items.emplace_back(ast_.Assign(args_var.Attr("fwkKernelType"),
+    static_cast<uint32_t>(fwk_op_kernel_.fwkKernelType)));
+  items.emplace_back(ast_.Assign(
+    args_var.Attr("fwkKernelBase").Attr("fwk_kernel").Attr("opType"),
+    ast_.StaticCast("aicpu::FWKAdapter::FWKOperateType",
+      static_cast<int>(fwk_op_kernel_.fwkKernelBase.fwk_kernel.opType))));
+  items.emplace_back(ast_.Assign(
+    args_var.Attr("fwkKernelBase").Attr("fwk_kernel").Attr("stepIDAddr"),
+    static_cast<uint64_t>(fwk_op_kernel_.fwkKernelBase.fwk_kernel.stepIDAddr)));
+  items.emplace_back(ast_.Assign(
+    args_var.Attr("fwkKernelBase").Attr("fwk_kernel").Attr("nodeDefLen"),
+    static_cast<uint64_t>(fwk_op_kernel_.fwkKernelBase.fwk_kernel.nodeDefLen)));
+  items.emplace_back(ast_.Assign(
+    args_var.Attr("fwkKernelBase").Attr("fwk_kernel").Attr("nodeDefBuf"),
+    static_cast<uint64_t>(fwk_op_kernel_.fwkKernelBase.fwk_kernel.nodeDefBuf)));
+  items.emplace_back(ast_.Assign(
+    args_var.Attr("fwkKernelBase").Attr("fwk_kernel").Attr("funDefLibLen"),
+    static_cast<uint64_t>(fwk_op_kernel_.fwkKernelBase.fwk_kernel.funDefLibLen)));
+  items.emplace_back(ast_.Assign(
+    args_var.Attr("fwkKernelBase").Attr("fwk_kernel").Attr("funDefLibBuf"),
+    static_cast<uint64_t>(fwk_op_kernel_.fwkKernelBase.fwk_kernel.funDefLibBuf)));
+  items.emplace_back(ast_.Assign(
+    args_var.Attr("fwkKernelBase").Attr("fwk_kernel").Attr("inputOutputLen"),
+    static_cast<uint64_t>(fwk_op_kernel_.fwkKernelBase.fwk_kernel.inputOutputLen)));
+  items.emplace_back(ast_.Assign(
+    args_var.Attr("fwkKernelBase").Attr("fwk_kernel").Attr("inputOutputBuf"),
+    static_cast<uint64_t>(fwk_op_kernel_.fwkKernelBase.fwk_kernel.inputOutputBuf)));
 
   const std::string kernel_ex_task_info_str_var_name = "op" + std::to_string(op_index) + "_kernel_ex_task_info_str";
   auto kernel_ex_task_info_str_var = ast_.Var("const char *", kernel_ex_task_info_str_var_name);
@@ -421,10 +501,141 @@ Status KernelExTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items)
   items.emplace_back(ast_.VarDecl(kernel_ex_task_info_str_var,
     Arg::StringLiteral(SerializeBytesToOctalString(kernel_ex_task_info_buffer))));
 
-  const std::string kernel_ex_ext_info_str_var_name = "op" + std::to_string(op_index) + "_kernel_ex_ext_info_str";
-  auto kernel_ex_ext_info_str_var = ast_.Var("const char *", kernel_ex_ext_info_str_var_name);
-  items.emplace_back(ast_.VarDecl(kernel_ex_ext_info_str_var,
-    Arg::StringLiteral(SerializeBytesToOctalString(ext_info_buffer_))));
+  // Ext info: declare buffer + ExtInfoEntryDesc array, then call FillExtInfoBuffer
+  const std::string ext_info_data_var_name = "op" + std::to_string(op_index) + "_ext_info_data";
+  auto ext_info_data_var = ast_.Var("std::vector<uint8_t>", ext_info_data_var_name);
+  items.emplace_back(ast_.VarDecl(ext_info_data_var));
+  if (!ext_info_entries_.empty()) {
+    items.emplace_back(ext_info_data_var.Resize(static_cast<int64_t>(ext_info_len_)));
+    const std::string entries_base_name = "op" + std::to_string(op_index) + "_ext_entries";
+    items.emplace_back(ast_.VarDecl("ExtInfoEntryDesc",
+      entries_base_name + "[" + std::to_string(ext_info_entries_.size()) + "]", ast_.InitList({})));
+    auto entries_var = ast_.Var("ExtInfoEntryDesc", entries_base_name);
+    for (size_t ei = 0; ei < ext_info_entries_.size(); ++ei) {
+      const auto &entry = ext_info_entries_[ei];
+      static const std::map<int32_t, std::string> kExtInfoTypeNames = {
+        {0, "shape_type"}, {1, "input_shape"}, {2, "output_shape"},
+        {3, "update_addr"}, {4, "op_name"}, {5, "session_info"},
+        {6, "bitmap"}, {7, "topic_type"}, {8, "async_wait"},
+        {9, "unknown_shape_input_idx"}, {10, "unknown_shape_output_idx"},
+        {11, "workspace_info"}
+      };
+      const auto type_it = kExtInfoTypeNames.find(entry.info_type);
+      const std::string type_name = (type_it != kExtInfoTypeNames.end()) ? type_it->second : "unknown";
+      const std::string entry_prefix = "op" + std::to_string(op_index) + "_ext_" + type_name;
+      auto entry_var = entries_var[static_cast<int64_t>(ei)];
+      items.emplace_back(ast_.Assign(entry_var.Attr("info_type"), static_cast<int32_t>(entry.info_type)));
+      items.emplace_back(ast_.Assign(entry_var.Attr("info_len"), static_cast<uint32_t>(entry.info_len)));
+      items.emplace_back(ast_.Assign(entry_var.Attr("offset"), static_cast<int64_t>(entry.offset)));
+      if (entry.info_len > 0U) {
+        switch (entry.info_type) {
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_SHAPE_TYPE: {
+            auto val_var = ast_.Var("int32_t", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, static_cast<int32_t>(entry.shape_type_val)));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_INPUT_SHAPE:
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_OUTPUT_SHAPE: {
+            const auto &shapes = entry.shapes;
+            const std::string shapes_name = entry_prefix + "_shapes[" + std::to_string(shapes.size()) + "]";
+            items.emplace_back(ast_.VarDecl("aicpu::FWKAdapter::ShapeAndType", shapes_name, ast_.InitList({})));
+            auto shapes_var = ast_.Var("aicpu::FWKAdapter::ShapeAndType", entry_prefix + "_shapes");
+            for (size_t si = 0U; si < shapes.size(); ++si) {
+              auto shape_var = shapes_var[static_cast<int64_t>(si)];
+              items.emplace_back(ast_.Assign(shape_var.Attr("type"), static_cast<int32_t>(shapes[si].type)));
+              for (uint32_t di = 0U; di < aicpu::FWKAdapter::kMaxShapeDims; ++di) {
+                items.emplace_back(ast_.Assign(shape_var.Attr("dims")[static_cast<int64_t>(di)],
+                  static_cast<int64_t>(shapes[si].dims[di])));
+              }
+            }
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", shapes_var)));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_UPDATE_ADDR: {
+            auto val_var = ast_.Var("uint32_t", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, static_cast<uint32_t>(entry.update_addr_val)));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_OP_NAME: {
+            auto payload_var = ast_.Var("const char *", entry_prefix + "_data");
+            items.emplace_back(ast_.VarDecl(payload_var,
+              Arg::StringLiteral(SerializeBytesToOctalString(entry.payload))));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"), payload_var));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_SESSION_INFO: {
+            auto val_var = ast_.Var("SessionInfo", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, ast_.InitList({})));
+            items.emplace_back(ast_.Assign(val_var.Attr("sessionId"),
+              static_cast<uint64_t>(entry.session_info_val.sessionId)));
+            items.emplace_back(ast_.Assign(val_var.Attr("kernelId"),
+              static_cast<uint64_t>(entry.session_info_val.kernelId)));
+            items.emplace_back(ast_.Assign(val_var.Attr("sessFlag"), entry.session_info_val.sessFlag));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_BITMAP: {
+            auto val_var = ast_.Var("uint64_t", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, static_cast<uint64_t>(entry.bitmap_val)));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_TOPIC_TYPE: {
+            auto val_var = ast_.Var("int32_t", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, static_cast<int32_t>(entry.topic_type_val)));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_ASYNCWAIT: {
+            auto val_var = ast_.Var("aicpu::FWKAdapter::AsyncWait", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, ast_.InitList({})));
+            items.emplace_back(ast_.Assign(val_var.Attr("waitType"),
+              static_cast<uint8_t>(entry.async_wait_val.waitType)));
+            items.emplace_back(ast_.Assign(val_var.Attr("waitId"),
+              static_cast<uint32_t>(entry.async_wait_val.waitId)));
+            items.emplace_back(ast_.Assign(val_var.Attr("timeOut"),
+              static_cast<uint32_t>(entry.async_wait_val.timeOut)));
+            items.emplace_back(ast_.Assign(val_var.Attr("reserved"),
+              static_cast<uint64_t>(entry.async_wait_val.reserved)));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_WORKSPACE_INFO: {
+            auto val_var = ast_.Var("aicpu::FWKAdapter::WorkSpaceInfo", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, ast_.InitList({})));
+            items.emplace_back(ast_.Assign(val_var.Attr("size"),
+              static_cast<uint64_t>(entry.workspace_info_val.size)));
+            items.emplace_back(ast_.Assign(val_var.Attr("addr"),
+              static_cast<uint64_t>(entry.workspace_info_val.addr)));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          default: {
+            auto payload_var = ast_.Var("const char *", entry_prefix + "_data");
+            items.emplace_back(ast_.VarDecl(payload_var,
+              Arg::StringLiteral(SerializeBytesToOctalString(entry.payload))));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"), payload_var));
+            break;
+          }
+        }
+      }
+    }
+    items.emplace_back(ChkStatus(ast_.Call("FillExtInfoBuffer", {
+      ext_info_data_var.Data(),
+      static_cast<int64_t>(ext_info_len_),
+      entries_var,
+      static_cast<int64_t>(ext_info_entries_.size())})));
+  }
 
   auto cfg_holder = AppendLaunchConfigSetup(op_index, items);
   auto mem_ptrs = ast_.Var("std::vector<void *>", "dev_dynamic_mem_ptrs_");
@@ -452,24 +663,19 @@ Status KernelExTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items)
     tf_ai_cpu_ex_info_var.Addr()})));
 
   items.emplace_back(ChkStatus(ast_.Call("AssembleTfAicpuExExtInfo", {
-    ast_.ReinterpretCast("uint8_t *",
-      ast_.ConstCast("char *", kernel_ex_ext_info_str_var)),
+    ext_info_data_var.Data(),
     static_cast<int64_t>(ext_info_len_),
     tf_ai_cpu_ex_info_var.Addr(),mem_ptrs})));
 
   items.emplace_back(ChkStatus(ast_.Call("AssembleTfAicpuArgs", {
-    ast_.ReinterpretCast("uint8_t *",
-      ast_.ConstCast("char *", kernel_ex_args_str_var)),
-    static_cast<int64_t>(task_def_kernel_ex_args_size_),
-    args_var.Data(),
-    sizeof(STR_FWK_OP_KERNEL),
+    args_var.Addr(),
     tf_ai_cpu_ex_info_var.Addr()})));
 
   items.emplace_back(ChkStatus(AclrtMallocAlign32(kernel_buf_var.Addr(),
     sizeof(STR_FWK_OP_KERNEL), "ACL_MEM_MALLOC_HUGE_FIRST")));
   items.emplace_back(mem_ptrs.PushBack(kernel_buf_var));
   items.emplace_back(ChkStatus(AclrtMemcpy(kernel_buf_var, sizeof(STR_FWK_OP_KERNEL),
-    args_var.Data(),sizeof(STR_FWK_OP_KERNEL), "ACL_MEMCPY_HOST_TO_DEVICE")));
+    args_var.Addr(), sizeof(STR_FWK_OP_KERNEL), "ACL_MEMCPY_HOST_TO_DEVICE")));
   items.emplace_back(ChkStatus(ast_.Call("TfAicpuKernelTaskDistribute", {
     FlattenHostArgs(flatten_args_vars),
     args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(semantic_.args_table_entry->table_index)),

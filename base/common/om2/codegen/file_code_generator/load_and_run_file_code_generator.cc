@@ -196,6 +196,8 @@ Status LoadAndRunFileCodeGenerator::BuildCommonHelperFunctions(std::vector<DeclN
   items.push_back(BuildLaunchKernelCfgHolder());
   items.push_back(BuildLaunchKernelConfig());
   items.push_back(BuildAssembleLaunchConfig());
+  items.push_back(BuildExtInfoEntryDesc());
+  items.push_back(BuildFillExtInfoBuffer());
   return SUCCESS;
 }
 
@@ -252,5 +254,42 @@ FunctionDef *LoadAndRunFileCodeGenerator::BuildAssembleLaunchConfig() const {
       ast_.Assign(holder.Attr("cfg").Attr("numAttrs"), actual_cfg_num),
   };
   return ast_.DefineFunction("AssembleLaunchConfig", {holder, launch_config}, "void", ast_.Body(body));
+}
+
+StructDecl *LoadAndRunFileCodeGenerator::BuildExtInfoEntryDesc() const {
+  return ast_.Struct("ExtInfoEntryDesc", {
+      ast_.Field("int32_t", "info_type{0}"),
+      ast_.Field("uint32_t", "info_len{0U}"),
+      ast_.Field("size_t", "offset{0UL}"),
+      ast_.Field("const char *", "payload{nullptr}"),
+  });
+}
+
+FunctionDef *LoadAndRunFileCodeGenerator::BuildFillExtInfoBuffer() const {
+  auto buf = ast_.Var("uint8_t *", "buf");
+  auto buf_len = ast_.Var("size_t", "buf_len");
+  auto entries = ast_.Var("const ExtInfoEntryDesc *", "entries");
+  auto count = ast_.Var("size_t", "count");
+  auto i = ast_.Var("size_t", "i");
+  auto hdr = ast_.Var("aicpu::FWKAdapter::ExtInfo", "hdr");
+  auto payload_offset = ast_.Var("size_t", "payload_offset");
+  return ast_.DefineFunction("FillExtInfoBuffer", {buf, buf_len, entries, count}, "aclError", {
+      ast_.For(ast_.VarDecl(i, "0UL"), i < count, ast_.PostInc(i), {
+          ast_.VarDecl(hdr, ast_.InitList({})),
+          ast_.Assign(hdr.Attr("infoType"),
+              ast_.StaticCast("aicpu::FWKAdapter::FWKTaskExtInfoType", entries[i].Attr("info_type"))),
+          ast_.Assign(hdr.Attr("infoLen"), entries[i].Attr("info_len")),
+          ChkStatus(MemcpyS(buf + entries[i].Attr("offset"),
+              buf_len - entries[i].Attr("offset"), hdr.Addr(), ast_.Sizeof("aicpu::FWKAdapter::ExtInfo"))),
+          ast_.If(entries[i].Attr("info_len") != "0U", {
+              ast_.VarDecl(payload_offset, entries[i].Attr("offset") + ast_.Sizeof("aicpu::FWKAdapter::ExtInfo")),
+              ChkStatus(MemcpyS(buf + payload_offset,
+                  buf_len - payload_offset,
+                  ast_.ReinterpretCast("const void *", ast_.ConstCast("char *", entries[i].Attr("payload"))),
+                  entries[i].Attr("info_len"))),
+          }),
+      }),
+      ast_.Return("ACL_SUCCESS"),
+  });
 }
 }  // namespace ge

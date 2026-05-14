@@ -13,6 +13,8 @@
 
 #include "common/om2/codegen/om2_aicpu_ext_info_handler.h"
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
+#include "aicpu_engine_struct.h"
+#include "fwk_adpt_struct.h"
 
 namespace ge {
 class KernelExTaskCodeBuilder : public TaskCodeBuilder {
@@ -42,6 +44,7 @@ private:
   FunctionDef *BuildAssembleTfAicpuExExtInfo() const;
 
   KernelTaskSemantic semantic_;
+  STR_FWK_OP_KERNEL fwk_op_kernel_{};
   rtMemType_t mem_type_{RT_MEMORY_HBM};
   int32_t deploy_type_flag_{0};
   aclrtMemcpyKind memcpy_kind_{ACL_MEMCPY_HOST_TO_DEVICE};
@@ -54,6 +57,21 @@ private:
   size_t ext_info_len_;
   uint8_t *ext_info_;
   std::vector<uint8_t> ext_info_buffer_;
+  struct ExtInfoEntryData {
+    int32_t info_type;
+    uint32_t info_len;
+    size_t offset;
+    std::vector<uint8_t> payload;
+    int32_t shape_type_val{0};
+    std::vector<om2::AicpuShapeAndType> shapes;
+    uint32_t update_addr_val{0U};
+    om2::AicpuSessionInfo session_info_val{};
+    uint64_t bitmap_val{0ULL};
+    int32_t topic_type_val{0};
+    om2::AsyncWaitInfo async_wait_val{};
+    om2::WorkSpaceInfo workspace_info_val{};
+  };
+  std::vector<ExtInfoEntryData> ext_info_entries_;
 };
 }  // namespace ge
 
