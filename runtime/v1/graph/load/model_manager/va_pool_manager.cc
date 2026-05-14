@@ -31,14 +31,12 @@ void VaPoolManager::Release() {
     seg.host_args.reset();
   }
   segments_.clear();
-  has_custom_op_ = false;
 }
 
 Status VaPoolManager::Init(uint32_t device_id, size_t built_in_total_len,
                             size_t initial_pool_size) {
   device_id_ = device_id;
   built_in_total_len_ = built_in_total_len;
-  has_custom_op_ = true;
   
   VaPoolSegment seg0;
   seg0.va_size = initial_pool_size;
@@ -136,17 +134,6 @@ Status VaPoolManager::BindAllPhysicalMemory() {
   return SUCCESS;
 }
 
-size_t VaPoolManager::GetSegDefaultUsedOffset() const {
-  if (segments_.empty()) {
-    return 0;
-  }
-  return segments_[0].va_used_offset;
-}
-
-size_t VaPoolManager::GetBuiltInTotalLen() const {
-  return built_in_total_len_;
-}
-
 VaPoolManager::SegDefaultInfo VaPoolManager::GetDefaultSegInfo() {
   SegDefaultInfo info;
   if (segments_.empty()) {
@@ -157,25 +144,6 @@ VaPoolManager::SegDefaultInfo VaPoolManager::GetDefaultSegInfo() {
   segments_[0].host_args_ptr = info.host_args.get();
   GELOGI("[VaPool] GetDefaultSegInfo: va_base=0x%" PRIx64, info.va_base);
   return info;
-}
-
-Status VaPoolManager::H2DExtendedSegments(void *stream, bool is_async_mode) {
-  for (size_t idx = 1; idx < segments_.size(); idx++) {
-    auto &seg = segments_[idx];
-    if (seg.va_used_offset == 0) {
-      continue;
-    }
-    
-    aclrtMemcpyKind kind = is_async_mode ? ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE : ACL_MEMCPY_HOST_TO_DEVICE;
-    aclError ret = aclrtMemcpyAsync(seg.va_base, seg.va_used_offset, 
-                                    seg.host_args_ptr, seg.va_used_offset, kind, stream);
-    if (ret != ACL_SUCCESS) {
-      GELOGE(FAILED, "[VaPool] H2D failed for seg %zu, ret=%d", idx, ret);
-      return FAILED;
-    }
-    GELOGI("[VaPool] H2D seg %zu: size=%zu, async=%d", idx, seg.va_used_offset, is_async_mode);
-  }
-  return SUCCESS;
 }
 
 Status VaPoolManager::ExpandWithNewSegment(size_t min_size) {

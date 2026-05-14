@@ -23,8 +23,6 @@ TEST_F(UtestVaPoolManager, Init_Success) {
   VaPoolManager va_pool;
   Status ret = va_pool.Init(0, 1024ULL, 4ULL * 1024ULL * 1024ULL);
   EXPECT_EQ(ret, SUCCESS);
-  
-  EXPECT_EQ(va_pool.GetBuiltInTotalLen(), 1024ULL);
 }
 
 TEST_F(UtestVaPoolManager, Allocate_Success) {
@@ -38,9 +36,6 @@ TEST_F(UtestVaPoolManager, Allocate_Success) {
   EXPECT_NE(result.host_addr, nullptr);
   EXPECT_EQ(result.segment_id, 0U);
   EXPECT_EQ(result.size, 1024ULL);
-  
-  size_t used_offset = va_pool.GetSegDefaultUsedOffset();
-  EXPECT_GE(used_offset, 1024ULL);
 }
 
 TEST_F(UtestVaPoolManager, Allocate_MultipleTimes_Success) {
@@ -56,9 +51,6 @@ TEST_F(UtestVaPoolManager, Allocate_MultipleTimes_Success) {
   EXPECT_EQ(ret2, SUCCESS);
   
   EXPECT_EQ(result1.segment_id, result2.segment_id);  // same segment
-  
-  size_t used_offset = va_pool.GetSegDefaultUsedOffset();
-  EXPECT_GE(used_offset, 1024ULL);
 }
 
 TEST_F(UtestVaPoolManager, GetDefaultSegInfo_Success) {
@@ -70,21 +62,6 @@ TEST_F(UtestVaPoolManager, GetDefaultSegInfo_Success) {
   EXPECT_NE(seg_info.va_base, 0ULL);
 }
 
-TEST_F(UtestVaPoolManager, GetBuiltInTotalLen_Success) {
-  VaPoolManager va_pool;
-  size_t built_in_len = 4096ULL;
-  va_pool.Init(0, built_in_len, 4ULL * 1024ULL * 1024ULL);
-  
-  EXPECT_EQ(va_pool.GetBuiltInTotalLen(), built_in_len);
-}
-
-TEST_F(UtestVaPoolManager, HasCustomOp_True_AfterInit) {
-  VaPoolManager va_pool;
-  va_pool.Init(0, 1024ULL, 4ULL * 1024ULL * 1024ULL);
-  
-  EXPECT_TRUE(va_pool.HasCustomOp());  // Init sets has_custom_op_ = true
-}
-
 TEST_F(UtestVaPoolManager, Release_Success) {
   VaPoolManager va_pool;
   va_pool.Init(0, 1024ULL, 4ULL * 1024ULL * 1024ULL);
@@ -93,9 +70,6 @@ TEST_F(UtestVaPoolManager, Release_Success) {
   va_pool.Allocate(512ULL, result);
   
   va_pool.Release();
-  
-  size_t used_offset = va_pool.GetSegDefaultUsedOffset();
-  EXPECT_EQ(used_offset, 0ULL);
 }
 
 }  // namespace ge

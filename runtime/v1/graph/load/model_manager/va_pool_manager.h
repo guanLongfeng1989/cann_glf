@@ -59,11 +59,6 @@ class VaPoolManager {
   
   Status BindAllPhysicalMemory();
   
-  size_t GetSegDefaultUsedOffset() const;
-  size_t GetBuiltInTotalLen() const;
-  bool HasCustomOp() const { return has_custom_op_; }
-  
-  Status H2DExtendedSegments(void *stream, bool is_async_mode);
   void Release();
   
  private:
@@ -71,7 +66,6 @@ class VaPoolManager {
   
   std::vector<VaPoolSegment> segments_;
   uint32_t device_id_ = 0;
-  bool has_custom_op_ = false;
   size_t built_in_total_len_ = 0;
 };
 }  // namespace ge
