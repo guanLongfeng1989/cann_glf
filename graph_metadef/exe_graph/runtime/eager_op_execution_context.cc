@@ -38,8 +38,7 @@ rtStream EagerOpExecutionContext::GetStream() const {
 }
 
 Tensor *EagerOpExecutionContext::MallocOutputTensor(size_t index, const StorageShape &shape,
-                                                    const StorageFormat &format, ge::DataType dtype,
-                                                    size_t tensor_size) {
+                                                    const StorageFormat &format, const ge::DataType dtype) {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
   auto gert_allocator =
@@ -49,6 +48,7 @@ Tensor *EagerOpExecutionContext::MallocOutputTensor(size_t index, const StorageS
   GE_ASSERT_NOTNULL(output_tensor);
   SetTensorDesc(shape, format, dtype, output_tensor);
 
+  const size_t tensor_size = shape.GetStorageShape().GetShapeSize() * GetSizeByDataType(dtype);
   size_t aligned_tensor_size = tensor_size;
   GE_ASSERT_TRUE(!ge::RoundUpOverflow(tensor_size, kMemAlignment, aligned_tensor_size));
   auto gert_tensor_data = gert_allocator->MallocTensorData(aligned_tensor_size);
