@@ -51,8 +51,6 @@ target_link_libraries(test_common_st ${ASCGEN_COMMON_LINK_OPTION}
         unified_dlog
         GTest::gtest
         GTest::gtest_main
-        aihac_ir
-        aihac_ir_register
 )
 
 add_test(NAME test_common_st COMMAND test_common_st --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/st/test_common_st.xml)
