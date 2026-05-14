@@ -86,6 +86,7 @@ checkopts()
   LLT_FILTER=""
   BUILD_METADEF="on"
   CMAKE_BUILD_TYPE="Release"
+  ARCH=$(uname -m)
   # Process the options
   while getopts 'bushj:p:f:d:crw' opt
   do
@@ -99,7 +100,6 @@ checkopts()
         ENABLE_UT="on"
         ENABLE_FE_LLT="on"
         # 检测架构，ARM架构上不启用ASAN
-        ARCH=$(uname -m)
         if [[ "X$ARCH" != "Xaarch64" ]]; then
           ENABLE_ASAN="true"
           echo "[INFO] ASAN enabled on x86 architecture (${ARCH})"
