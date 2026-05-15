@@ -79,3 +79,22 @@ void TracingRecordDuration(const ge::TracingModule stage, const std::vector<std:
 void ReportTracingRecordDuration(const ge::TracingModule stage) {};
 }
 
+#include "common/platform_context.h"
+namespace ge {
+std::mutex PlatformContext::mutex_;
+PlatformContext& PlatformContext::GetInstance() {
+  static PlatformContext instance;
+  return instance;
+}
+void PlatformContext::SetPlatform(const std::string &platform_name) {
+  current_platform_ = platform_name;
+}
+ge::Status PlatformContext::GetCurrentPlatformString(std::string &platform_name) {
+  platform_name = current_platform_;
+  return ge::SUCCESS;
+}
+ge::Status PlatformContext::Initialize() {
+  return ge::SUCCESS;
+}
+}  // namespace ge
+

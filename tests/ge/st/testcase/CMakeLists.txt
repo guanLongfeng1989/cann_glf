@@ -152,7 +152,6 @@ target_link_libraries(graph_engine_test
     gert
     cpu_compiler
     aihacb_autofusion_stub
-    aihac_codegen_toolkit
     ge_local_opskernel_builder
     symengine
     minizip_static
