@@ -140,7 +140,7 @@ class UtestGeGenerator : public testing::Test {
     OpsKernelManager::GetInstance().ops_kernel_store_.emplace(kKernelLibName, ops_kernel_info_store_ptr);
     OpsKernelBuilderPtr fake_builder = std::make_shared<FakeOpsKernelBuilder>();
     OpsKernelBuilderRegistry::GetInstance().kernel_builders_[kKernelLibName] = fake_builder;
-    OpInfo op_info;
+    OpInfo op_info{};
     op_info.engine = kKernelLibName;
     op_info.opKernelLib = kKernelLibName;
     OpsKernelManager &ops_kernel_manager = instance_ptr->OpsKernelManagerObj();
