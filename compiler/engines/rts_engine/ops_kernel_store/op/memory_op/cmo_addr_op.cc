@@ -74,10 +74,10 @@ Status CmoAddrOp::AddArgsFormatDescInfo(domi::CmoAddrTaskDef *const cmoAddrDef) 
   constexpr uint32_t kMaxValueLen = 32U;
   char npuArch[kMaxValueLen] = {0};
 
-  const auto ret = rtGetSocSpec("version", "NpuArch", npuArch, kMaxValueLen);
-  if (ret != RT_ERROR_NONE) {
+  const auto retErr = rtGetSocSpec("version", "NpuArch", npuArch, kMaxValueLen);
+  if (retErr != RT_ERROR_NONE) {
       RTS_LOGI("Cannot get NpuArch");
-      return ret;
+      return retErr;
   }
   RTS_LOGI("NpuArch is [%s]", npuArch);
   std::string res;
