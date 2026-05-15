@@ -1059,9 +1059,15 @@ Status InitRWConflictCheck(const ComputeGraphPtr &compute_graph) {
                 "Mark ref relations failed for %s", compute_graph->GetName().c_str());
   const auto &sub_graph_vec = compute_graph->GetAllSubgraphs();
   if (sub_graph_vec.empty()) {
+    GELOGD("No sub graph here. Ignore memory conflict handle.");
     return SUCCESS;
   }
-  return MarkRWTypeForAllSubgraph(sub_graph_vec);
+  Status ret = MarkRWTypeForAllSubgraph(sub_graph_vec);
+  if (ret != SUCCESS) {
+    GELOGE(ret, "[Call][MarkRWTypeForAllSubgraph] failed for %s.", compute_graph->GetName().c_str());
+    return ret;
+  }
+  return SUCCESS;
 }
 
 bool WouldDeleteTensorMoveCauseRWConflict(
