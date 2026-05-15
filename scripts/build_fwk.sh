@@ -13,13 +13,16 @@ set -e
 
 BASEPATH=$(cd "$(dirname $0)/.."; pwd)
 echo "ASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH}"
-echo "ASCEND_3RD_LIB_PATH=${ASCEND_3RD_LIB_PATH}"
+echo "CANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH}"
 echo "BUILD_METADEF=${BUILD_METADEF}"
 if [ -z "${BUILD_METADEF}" ] ; then
   BUILD_METADEF=ON
 fi
 if [ -z "${OUTPUT_PATH}" ] ; then
   OUTPUT_PATH="${BASEPATH}/output"
+fi
+if [ -z "${HI_PYTHON}" ] ; then
+  HI_PYTHON=python3
 fi
 
 BUILD_RELATIVE_PATH="build"
@@ -240,11 +243,24 @@ run_pyge_pytests() {
   echo "----------pyge tests start----------"
   PYGE_INSTALL_PATH=${BUILD_PATH}/tests/ge/ut/ge/graph/pyge_tests/ge_py_install
   PYGE_SRC_PATH=${BASEPATH}/api/python/ge
+  PYGE_COVERAGE_RCFILE=${BUILD_PATH}/pyge.coveragerc
   ORIGINAL_LD_LIBRARY_PATH=$LD_LIBRARY_PATH
+  cat > ${PYGE_COVERAGE_RCFILE} <<EOF
+[run]
+source =
+    ${PYGE_SRC_PATH}/ge
+    ${PYGE_INSTALL_PATH}/ge
+
+[paths]
+ge =
+    ${PYGE_SRC_PATH}/ge
+    ${PYGE_INSTALL_PATH}/ge
+EOF
   export LD_LIBRARY_PATH=${PYGE_INSTALL_PATH}/ge/_capi/:${ORIGINAL_LD_LIBRARY_PATH}
-  # 优先使用源码路径，因为使用安装路径存在覆盖率统计不到问题
-  export PYTHONPATH=${PYGE_SRC_PATH}:${PYGE_INSTALL_PATH}:$PYTHON_ORIGINAL_PATH
-  ASAN_OPTIONS=detect_leaks=0:detect_container_overflow=0 coverage run --data-file=coverage_pyge --source=${PYGE_SRC_PATH}/ge -m pytest ${BASEPATH}/tests/ge/ut/ge/graph/pyge_tests/*_test.py -vv -s
+  # 先走安装目录，确保 ge.passes 能导到安装产物里的 _ge_pass_native.so；
+  # 覆盖率通过 coveragerc 的 [paths] 映射回源码目录。
+  export PYTHONPATH=${PYGE_INSTALL_PATH}:${PYGE_SRC_PATH}:$PYTHON_ORIGINAL_PATH
+  ASAN_OPTIONS=detect_leaks=0:detect_container_overflow=0 ${HI_PYTHON} -m coverage run --rcfile=${PYGE_COVERAGE_RCFILE} --data-file=coverage_pyge -m pytest ${BASEPATH}/tests/ge/ut/ge/graph/pyge_tests/*_test.py -vv -rs -s
   export LD_LIBRARY_PATH=${ORIGINAL_LD_LIBRARY_PATH}
   export PYTHONPATH=$PYTHON_ORIGINAL_PATH
 }
@@ -286,7 +302,7 @@ build_graphengine()
         -D PRODUCT=${PRODUCT} \
         -D BUILD_METADEF=${BUILD_METADEF} \
         -D ASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH} \
-        -D ASCEND_3RD_LIB_PATH=${ASCEND_3RD_LIB_PATH} \
+        -D CANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} \
         -D CMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} \
         -D CMAKE_INSTALL_PREFIX=${OUTPUT_PATH} \
         -D CMAKE_POLICY_VERSION_MINIMUM=3.5 \
@@ -327,7 +343,7 @@ mk_dir ${report_dir}/ut
 mk_dir ${report_dir}/st
 mk_dir ${report_dir}/benchmark
 
-build_graphengine || { echo "GraphEngine build failed."; return; }
+build_graphengine || { echo "GraphEngine build failed."; exit 1; }
 echo "---------------- GraphEngine build finished ----------------"
 rm -f ${OUTPUT_PATH}/libgmock*.so
 rm -f ${OUTPUT_PATH}/libgtest*.so
@@ -351,23 +367,36 @@ if [[ "X$ENABLE_GE_UT" = "Xon" ]] || [[ "X$ENABLE_RT2_UT" = "Xon" ]] || [[ "X$EN
       echo "[TEST GE COMMON] Begin to run tests with leaks check"
       export LD_PRELOAD=${USE_ASAN}
       ASAN_OPTIONS=detect_container_overflow=0 \
-      ctest --output-on-failure -j ${THREAD_NUM} -L ut -L ge_common --test-dir ${BUILD_PATH} --no-tests=error \
-            -O ${BUILD_PATH}/ctest_ut_ge_common.log
+      ctest --verbose -j ${THREAD_NUM} -L ut -L ge_common --test-dir ${BUILD_PATH} --no-tests=error \
+            --output-log ${BUILD_PATH}/ctest_ut_ge_common.log
+      if [[ "$?" -ne 0 ]]; then
+          echo "!!! ST FAILED, PLEASE CHECK YOUR CHANGES !!!"
+          echo -e "\033[31m${RUN_TEST_CASE}\033[0m"
+          exit 1;
+      fi
       unset LD_PRELOAD
       unset ASAN_OPTIONS
       COV_DIRS+=("${BUILD_PATH}/graph_metadef")
       COV_DIRS+=("${BUILD_PATH}/compiler")
+      COV_DIRS+=("${BUILD_PATH}/runtime/v1")
     fi
     if [[ "X$ENABLE_RT2_UT" = "Xon" ]]; then
       echo "[TEST GE RT] Begin to run tests with leaks check"
       export LD_PRELOAD=${USE_ASAN}
       export ASAN_OPTIONS=detect_container_overflow=0
-      ctest --output-on-failure -j ${THREAD_NUM} -L ut -L ge_rt --test-dir ${BUILD_PATH} --no-tests=error \
-            -O ${BUILD_PATH}/ctest_ut_rt.log
+      ctest --verbose -j ${THREAD_NUM} -L ut -L ge_rt --test-dir ${BUILD_PATH} --no-tests=error \
+            --output-log ${BUILD_PATH}/ctest_ut_rt.log
+      if [[ "$?" -ne 0 ]]; then
+          echo "!!! ST FAILED, PLEASE CHECK YOUR CHANGES !!!"
+          echo -e "\033[31m${RUN_TEST_CASE}\033[0m"
+          exit 1;
+      fi
       unset ASAN_OPTIONS
       unset LD_PRELOAD
       COV_DIRS+=("${BUILD_PATH}/runtime/v1")
       COV_DIRS+=("${BUILD_PATH}/runtime/v2")
+      COV_DIRS+=("${BUILD_PATH}/runtime/stub")
+      COV_DIRS+=("${BUILD_PATH}/runtime/ops")
     fi
     if [[ "X$ENABLE_PYTHON_UT" = "Xon" ]]; then
       unset LD_PRELOAD
@@ -378,7 +407,7 @@ if [[ "X$ENABLE_GE_UT" = "Xon" ]] || [[ "X$ENABLE_RT2_UT" = "Xon" ]] || [[ "X$EN
       export LD_PRELOAD=${USE_ASAN}
       echo "----------v1 ut start----------"
 
-      ASAN_OPTIONS=detect_leaks=0:detect_container_overflow=0 coverage run --data-file=coverage_python -m unittest discover python_tests/v1/ut
+      ASAN_OPTIONS=detect_leaks=0:detect_container_overflow=0 ${HI_PYTHON} -m coverage run --data-file=coverage_python -m unittest discover python_tests/v1/ut
       run_pyge_pytests
       export PYTHONPATH=$PYTHON_ORIGINAL_PATH:${BASEPATH}/api/python/llm_datadist/:${BASEPATH}/api/python/
       unset ASAN_OPTIONS
@@ -401,6 +430,8 @@ if [[ "X$ENABLE_GE_UT" = "Xon" ]] || [[ "X$ENABLE_RT2_UT" = "Xon" ]] || [[ "X$EN
       unset ASAN_OPTIONS
       unset LD_PRELOAD
       COV_DIRS+=("${BUILD_PATH}/graph_metadef")
+      COV_DIRS+=("${BUILD_PATH}/parser")
+      COV_DIRS+=("${BUILD_PATH}/tests/parser")
     fi
 
     if [[ "X$ENABLE_DFLOW_UT" = "Xon" ]]; then
@@ -418,8 +449,8 @@ if [[ "X$ENABLE_GE_UT" = "Xon" ]] || [[ "X$ENABLE_RT2_UT" = "Xon" ]] || [[ "X$EN
       echo "---------------- Dflow Udf UT Run Start ----------------"
       export LD_PRELOAD=${USE_ASAN}
       export ASAN_OPTIONS=detect_container_overflow=0:detect_odr_violation=0
-      ctest --output-on-failure -j ${THREAD_NUM} -L ut -L ut_dflow --test-dir ${BUILD_PATH} --no-tests=error \
-                    -O ${BUILD_PATH}/ctest_ut_dflow.log
+      ctest --verbose -j ${THREAD_NUM} -L ut -L ut_dflow --test-dir ${BUILD_PATH} --no-tests=error \
+            --output-log ${BUILD_PATH}/ctest_ut_dflow.log
       if [[ "$?" -ne 0 ]]; then
         echo "!!! UT FAILED, PLEASE CHECK YOUR CHANGES !!!"
         echo -e "\033[31m${RUN_TEST_CASE}\033[0m"
@@ -437,7 +468,11 @@ if [[ "X$ENABLE_GE_UT" = "Xon" ]] || [[ "X$ENABLE_RT2_UT" = "Xon" ]] || [[ "X$EN
       mk_dir ${BASEPATH}/cov
       if [[ "X$ENABLE_PYTHON_UT" = "Xon" ]] || [[ "X$ENABLE_DFLOW_UT" = "Xon" ]]; then
         echo "generate python coverage" ${BUILD_PATH}/coverage_*
-        coverage combine ${BUILD_PATH}/coverage_*
+        if [[ -f ${BUILD_PATH}/pyge.coveragerc ]]; then
+          ${HI_PYTHON} -m coverage combine --rcfile=${BUILD_PATH}/pyge.coveragerc ${BUILD_PATH}/coverage_*
+        else
+          ${HI_PYTHON} -m coverage combine ${BUILD_PATH}/coverage_*
+        fi
         mv .coverage ${BASEPATH}/cov/
       fi
 
@@ -451,17 +486,29 @@ if [[ "X$ENABLE_GE_UT" = "Xon" ]] || [[ "X$ENABLE_RT2_UT" = "Xon" ]] || [[ "X$EN
         COV_DIRS_PARAMS+=(-d "$dir")
       done
 
-      lcov -c "${COV_DIRS_PARAMS[@]}" -o cov/tmp.info $(add_lcov_ops_by_major_version 2 "--ignore-errors empty,mismatch,negative")
+      # 获取 lcov 并行参数（仅在 >= 2.3 时生效）
+      LCOV_PARALLEL_PARAMS=$(get_lcov_parallel_params ${THREAD_NUM})
+      LCOV_PARALLEL_IGNORE=$(get_lcov_parallel_ignore_errors)
+      LCOV_RC_PARAM=$(get_lcov_unexecuted_blocks_param)
+
+      lcov -c "${COV_DIRS_PARAMS[@]}" -o cov/tmp.info \
+           ${LCOV_PARALLEL_IGNORE} \
+           ${LCOV_PARALLEL_PARAMS} \
+           ${LCOV_RC_PARAM}
       if [ ! -s "cov/tmp.info" ] || ! grep -q "SF:" "cov/tmp.info"; then
         echo "No valid cpp coverage data found; skip filtering."
         touch cov/coverage.info  # 生成空文件占位，避免后续流程报错
       else
-        lcov -r cov/tmp.info '*/output/*' "*/${BUILD_RELATIVE_PATH}/opensrc/*" "*/${BUILD_RELATIVE_PATH}/proto/*" \
-                             '*/op_impl/*' "*/${BUILD_RELATIVE_PATH}/grpc_*" '*/third_party/*' '*/op_impl/*' '*/tests/*' \
-                             '/usr/local/*' '/usr/include/*' '*/metadef/*' \
-                             "${ASCEND_INSTALL_PATH}/*" "${ASCEND_3RD_LIB_PATH}/*" \
-                             -o cov/coverage.info $(add_lcov_ops_by_major_version 2 "--ignore-errors unused")
-        genhtml cov/coverage.info -o cov/html
+lcov -r cov/tmp.info '*/output/*' "*/${BUILD_RELATIVE_PATH}/opensrc/*" "*/${BUILD_RELATIVE_PATH}/proto/*" \
+                            '*/op_impl/*' "*/${BUILD_RELATIVE_PATH}/grpc_*" '*/third_party/*' '*/op_impl/*' '*/tests/*' \
+                            '/usr/local/*' '/usr/include/*' '*/metadef/*' \
+                            "${ASCEND_INSTALL_PATH}/*" "${CANN_3RD_LIB_PATH}/*" \
+                            -o cov/coverage.info \
+                            ${LCOV_PARALLEL_IGNORE} --ignore-errors unused \
+                            ${LCOV_PARALLEL_PARAMS} \
+                            ${LCOV_RC_PARAM}
+        GENHTML_IGNORE_ERRORS=$(get_genhtml_ignore_errors)
+        genhtml cov/coverage.info -o cov/html ${GENHTML_IGNORE_ERRORS}
 
         if [[ "X$ENABLE_ICOV" = "Xon" ]]; then
           generate_inc_coverage
@@ -529,20 +576,30 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
         echo -e "\033[31m${RUN_TEST_CASE}\033[0m"
         exit 1;
       fi
+      rm -rf ${BUILD_PATH}/compiler/plugin/opskernel
       COV_DIRS+=("${BUILD_PATH}/graph_metadef")
       COV_DIRS+=("${BUILD_PATH}/compiler")
+      COV_DIRS+=("${BUILD_PATH}/runtime/v1")
     fi
 
     if [[ "X$ENABLE_RT3_ST" = "Xon" ]]; then
       echo "Run tests with leaks check"
       export LD_PRELOAD=${USE_ASAN}
       export ASAN_OPTIONS=detect_container_overflow=0
-      ctest --output-on-failure -j ${THREAD_NUM} -L st -L st_hetero --test-dir ${BUILD_PATH} --no-tests=error \
-            -O ${BUILD_PATH}/ctest_st_hetero.log
+      ctest --verbose -j ${THREAD_NUM} -L st -L st_hetero --test-dir ${BUILD_PATH} --no-tests=error \
+            --output-log ${BUILD_PATH}/ctest_st_hetero.log
+      if [[ "$?" -ne 0 ]]; then
+          echo "!!! ST FAILED, PLEASE CHECK YOUR CHANGES !!!"
+          echo -e "\033[31m${RUN_TEST_CASE}\033[0m"
+          exit 1;
+      fi
       unset LD_PRELOAD
       unset ASAN_OPTIONS
       COV_DIRS+=("${BUILD_PATH}/runtime/v1")
       COV_DIRS+=("${BUILD_PATH}/runtime/v2")
+      COV_DIRS+=("${BUILD_PATH}/runtime/stub")
+      COV_DIRS+=("${BUILD_PATH}/runtime/ops")
+      COV_DIRS+=("${BUILD_PATH}/compiler")
     fi
 
     if [[ "X$ENABLE_RT2_ST" = "Xon" ]]; then
@@ -571,7 +628,7 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
       export PYTHONPATH=$PYTHON_ORIGINAL_PATH:${BASEPATH}/api/python/llm_datadist/:${BASEPATH}/api/python/
       export LD_PRELOAD=${USE_ASAN}
       echo "----------v1 st start----------"
-      ASAN_OPTIONS=detect_leaks=0:detect_container_overflow=0 coverage run --data-file=coverage_python -m unittest discover python_tests/v1/st
+      ASAN_OPTIONS=detect_leaks=0:detect_container_overflow=0 ${HI_PYTHON} -m coverage run --data-file=coverage_python -m unittest discover python_tests/v1/st
       run_pyge_pytests
       export PYTHONPATH=$PYTHON_ORIGINAL_PATH:${BASEPATH}/api/python/llm_datadist/:${BASEPATH}/api/python/
       unset LD_PRELOAD
@@ -592,6 +649,9 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
       unset LD_PRELOAD
       unset ASAN_OPTIONS
       COV_DIRS+=("${BUILD_PATH}/graph_metadef")
+      COV_DIRS+=("${BUILD_PATH}/parser")
+      COV_DIRS+=("${BUILD_PATH}/tests/parser")
+      COV_DIRS+=("${BUILD_PATH}/compiler")     # graph_engine_compile_test 触发了 compiler 下的代码
     fi
 
     if [[ "X$ENABLE_DFLOW_ST" = "Xon" ]]; then
@@ -609,8 +669,8 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
       echo "---------------- Dflow Udf ST Run Start ----------------"
       export LD_PRELOAD=${USE_ASAN}
       export ASAN_OPTIONS=detect_container_overflow=0
-      ctest --output-on-failure -j ${THREAD_NUM} -L st -L st_dflow --test-dir ${BUILD_PATH} --no-tests=error \
-            -O ${BUILD_PATH}/ctest_st_dflow.log
+      ctest --verbose -j ${THREAD_NUM} -L st -L st_dflow --test-dir ${BUILD_PATH} --no-tests=error \
+            --output-log ${BUILD_PATH}/ctest_st_dflow.log
       if [[ "$?" -ne 0 ]]; then
         echo "!!! ST FAILED, PLEASE CHECK YOUR CHANGES !!!"
         echo -e "\033[31m${RUN_TEST_CASE}\033[0m"
@@ -630,7 +690,11 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
       mk_dir ${BASEPATH}/cov
       if [[ "X$ENABLE_PYTHON_ST" = "Xon" ]] || [[ "X$ENABLE_DFLOW_ST" = "Xon" ]]; then
         echo "generate python coverage" ${BUILD_PATH}/coverage_*
-        coverage combine ${BUILD_PATH}/coverage_*
+        if [[ -f ${BUILD_PATH}/pyge.coveragerc ]]; then
+          ${HI_PYTHON} -m coverage combine --rcfile=${BUILD_PATH}/pyge.coveragerc ${BUILD_PATH}/coverage_*
+        else
+          ${HI_PYTHON} -m coverage combine ${BUILD_PATH}/coverage_*
+        fi
         mv .coverage ${BASEPATH}/cov/
       fi
 
@@ -644,7 +708,15 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
         COV_DIRS_PARAMS+=(-d "$dir")
       done
 
-      lcov -c "${COV_DIRS_PARAMS[@]}" -o cov/tmp.info $(add_lcov_ops_by_major_version 2 "--ignore-errors empty,mismatch,negative")
+      # 获取 lcov 并行参数（仅在 >= 2.3 时生效）
+      LCOV_PARALLEL_PARAMS=$(get_lcov_parallel_params ${THREAD_NUM})
+      LCOV_PARALLEL_IGNORE=$(get_lcov_parallel_ignore_errors)
+      LCOV_RC_PARAM=$(get_lcov_unexecuted_blocks_param)
+
+      lcov -c "${COV_DIRS_PARAMS[@]}" -o cov/tmp.info \
+           ${LCOV_PARALLEL_IGNORE} \
+           ${LCOV_PARALLEL_PARAMS} \
+           ${LCOV_RC_PARAM}
       if [ ! -s "cov/tmp.info" ] || ! grep -q "SF:" "cov/tmp.info"; then
         echo "No valid cpp coverage data found; skip filtering."
         touch cov/coverage.info  # 生成空文件占位，避免后续流程报错
@@ -653,9 +725,13 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
                              "*/${BUILD_RELATIVE_PATH}/opensrc/*" "*/${BUILD_RELATIVE_PATH}/proto/*" \
                              "*/${BUILD_RELATIVE_PATH}/grpc_*" '*/third_party/*' '*/tests/*' '/usr/local/*' \
                              '/usr/include/*' '*/metadef/*' \
-                             "${ASCEND_INSTALL_PATH}/*" "${ASCEND_3RD_LIB_PATH}/*" \
-                             -o cov/coverage.info $(add_lcov_ops_by_major_version 2 "--ignore-errors unused")
-        genhtml cov/coverage.info -o cov/html
+                             "${ASCEND_INSTALL_PATH}/*" "${CANN_3RD_LIB_PATH}/*" \
+                             -o cov/coverage.info \
+                             ${LCOV_PARALLEL_IGNORE} --ignore-errors unused \
+                             ${LCOV_PARALLEL_PARAMS} \
+                             ${LCOV_RC_PARAM}
+        GENHTML_IGNORE_ERRORS=$(get_genhtml_ignore_errors)
+        genhtml cov/coverage.info -o cov/html ${GENHTML_IGNORE_ERRORS}
 
         if [[ "X$ENABLE_ICOV" = "Xon" ]]; then
           generate_inc_coverage

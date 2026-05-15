@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -22,7 +22,6 @@
 #include "base/err_msg.h"
 #include "rt_error_codes.h"
 #include "ge/ge_api_types.h"
-#include "register/custom_pass_helper.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/debug/log.h"
 #include "framework/common/ge_types.h"
@@ -30,6 +29,7 @@
 #include "framework/memory/memory_api.h"
 #include "framework/common/helper/model_helper.h"
 #include "graph/detail/model_serialize_imp.h"
+#include "framework/common/util.h"
 #include "graph/ge_context.h"
 #include "graph/manager/util/rt_context_util.h"
 #include "graph/manager/graph_external_weight_manager.h"
@@ -40,6 +40,7 @@
 #include "graph/utils/type_utils.h"
 #include "api/gelib/gelib.h"
 #include "api/aclgrph/option_utils.h"
+#include "graph/fusion/pass/pass_plugin_loader.h"
 #include "proto/ge_api.pb.h"
 #include "register/op_registry.h"
 #include "runtime/v2/core/debug/kernel_tracing.h"
@@ -53,6 +54,7 @@
 #include "exec_runtime/execution_runtime_utils.h"
 #include "base/err_msg.h"
 #include "common/memory/tensor_trans_utils.h"
+#include "graph/operator_factory_impl.h"
 
 namespace {
 constexpr int32_t kMaxStrLen = 128;
@@ -78,7 +80,7 @@ std::map<ge::DataType, size_t> CONST_OPDATA_TYPE_SIZE_MAP = {
     {ge::DT_UINT64, kGesizeuint64},      {ge::DT_DOUBLE, kGesizedouble},      {ge::DT_BOOL, kGesizebool},
     {ge::DT_HIFLOAT8, kGesizefloat8},    {ge::DT_FLOAT8_E5M2, kGesizefloat8}, {ge::DT_FLOAT8_E4M3FN, kGesizefloat8},
     {ge::DT_FLOAT8_E8M0, kGesizefloat8}, {ge::DT_FLOAT6_E3M2, kGesizefloat8}, {ge::DT_FLOAT6_E2M3, kGesizefloat8},
-    {ge::DT_FLOAT4_E2M1, kGesizefloat8}, {ge::DT_FLOAT4_E1M2, kGesizefloat8},
+    {ge::DT_FLOAT4_E2M1, kGesizefloat8}, {ge::DT_FLOAT4_E1M2, kGesizefloat8}, {ge::DT_HIFLOAT4, kGesizefloat8},
 };
 
 ge::Status InitProfiling(const std::map<std::string, std::string> &options) {
@@ -106,6 +108,8 @@ void ShutDownProfiling() {
 
 static std::atomic_bool g_ge_initialized{false};
 static std::mutex g_ge_release_mutex;  // GEFinalize and ~GeSession use
+static std::map<std::string, std::string> g_last_init_options;
+static std::mutex g_init_options_mutex;
 
 namespace ge {
 namespace {
@@ -118,6 +122,7 @@ void ConstructSession(const std::map<std::string, std::string> &options, Session
     REPORT_INNER_ERR_MSG("E19999", "Construct session failed because lack GEInitializeV2 call before.");
     return;
   }
+  PrintOptionsWithLengthLimit(options, "GESession option");
   // call Initialize
   if (GEAPICheckSupportedSessionOptions(options) != SUCCESS) {
     GELOGW("[Check][Param] Check supported options failed.");
@@ -180,29 +185,43 @@ static Status CheckOptionsValid(const std::map<std::string, std::string> &option
   return SUCCESS;
 }
 
+bool AreOptionsEqual(const std::map<std::string, std::string>& map1,
+                     const std::map<std::string, std::string>& map2) {
+  if (map1.size() != map2.size()) {
+    return false;
+  }
+
+  for (const auto& item : map1) {
+    auto it = map2.find(item.first);
+    if (it == map2.end()) {
+      return false;
+    }
+    if (it->second != item.second) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Initialize GE, prepare for execution, call GELib::Initialize
 static Status GEInitializeImpl(const std::map<std::string, std::string> &options) {
   GE_TIMESTAMP_START(GEInitializeAll);
   GELOGT(TRACE_INIT, "GEInitialize start");
-  for (const auto &item : options) {
-    const std::string &key = item.first;
-    const std::string &value = item.second;
-    const size_t max_line_length = 800U;
-    if (value.length() > max_line_length) {
-      GELOGI("GE option: %s, value: %s", key.c_str(), value.substr(0, max_line_length).c_str());
-      for (size_t i = max_line_length; i < value.length(); i += max_line_length) {
-        GELOGI("%s", value.substr(i, max_line_length).c_str());
-      }
-    } else {
-      GELOGI("GE option: %s, value: %s.", key.c_str(), value.c_str());
-    }
-  }
+  PrintOptionsWithLengthLimit(options, "GEInit option");
 
-  // 0.check init status
-  if (g_ge_initialized) {
-    GELOGW("GEInitialize is called more than once");
-    return SUCCESS;
+  {
+    std::lock_guard<std::mutex> lock(g_init_options_mutex);
+    // 0.check init status
+    if (g_ge_initialized) {
+        if (!AreOptionsEqual(options, g_last_init_options)) {
+            GELOGW("GEInitialize called with different options than previous initialization.");
+        }
+        return SUCCESS;
+    }
+    g_last_init_options = options;
   }
+  //备份并清空注册信息map
+  OperatorFactoryImpl::BackupAndClearRegInfoOnce();
   GE_TIMESTAMP_START(GEAPICheckSupportedGlobalOptions);
   if (GEAPICheckSupportedGlobalOptions(options) != SUCCESS) {
     GELOGW("[Check][Param] Check supported options failed.");
@@ -222,6 +241,9 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
 
   // 4. init OpsProto lib plugin
   GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
+
+  // 加载顺序遵循3.0目录结构，按op_graph->op_impl->op_proto->framework顺序加载，详细规则见PluginManager::GetOpsProtoPath注释
+  gert::OppPackageUtils::LoadAllOppPackage();
   std::string opsproto_path;
   ret = PluginManager::GetOpsProtoPath(opsproto_path);
   if (ret != SUCCESS) {
@@ -240,8 +262,7 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
                          opsproto_path.c_str());
     return FAILED;
   }
-  gert::OppPackageUtils::LoadAllOppPackage();
-  GE_ASSERT_SUCCESS(CustomPassHelper::Instance().Load());
+  GE_ASSERT_SUCCESS(fusion::LoadPassPlugins());
 
   ge::GetContext().Init();
 
@@ -288,6 +309,8 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
     return ret;
   }
   GE_TIMESTAMP_EVENT_END(GeExecutorInitialize, "GeExecutor::Initialize");
+  // 将备份的注册信息低优先级merge到当前map
+  OperatorFactoryImpl::MergeBackupCreatorsOnce();
   // 7. init ge init status, first time calling initialize
   if (!g_ge_initialized) {
     g_ge_initialized = true;
@@ -303,9 +326,9 @@ Status GEInitializeV2(const std::map<AscendString, AscendString> &options) {
   for (const auto &option_item : options) {
     if (option_item.first.GetLength() == 0) {
       GELOGE(FAILED, "[Check][Param] GEInitializeV2 failed, option key is empty.");
-      REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-                                std::vector<const char *>({option_item.first.GetString(),
-                                                           option_item.second.GetString(), "parameter is empty"}));
+      (void)REPORT_PREDEFINED_ERR_MSG(
+          "E10059", std::vector<const char *>({"stage", "reason"}),
+          std::vector<const char *>({"GEInitializeV2", "an option key is empty"}));
       return FAILED;
     }
     const std::string &key = std::string(option_item.first.GetString(), option_item.first.GetLength());
@@ -347,7 +370,8 @@ Status GEFinalizeV2() {
 
   ShutDownProfiling();
 
-  (void)CustomPassHelper::Instance().Unload();
+  // 这里是 GE 的进程级 finalization，额外负责显式关闭 Python bridge so。
+  (void)fusion::ShutdownPassPluginsForProcess();
   // call Finalize
   (void)GeExecutor::FinalizeEx();
   Status ret = SUCCESS;
@@ -370,6 +394,10 @@ Status GEFinalizeV2() {
     // Unified destruct rt_context
     RtContextUtil::GetInstance().DestroyAllRtContexts();
     g_ge_initialized = false;
+    {
+      std::lock_guard<std::mutex> lock(g_init_options_mutex);
+      g_last_init_options.clear();
+    }
   }
 
   // to avoid memory fragment, use malloc_trim to back free stack to system
@@ -396,9 +424,9 @@ GeSession::GeSession(const std::map<AscendString, AscendString> &options) {
   for (auto &option_item : options) {
     if (option_item.first.GetLength() == 0) {
       GELOGE(FAILED, "Construct session failed, option key is empty.");
-      REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-                                std::vector<const char *>({option_item.first.GetString(),
-                                                           option_item.second.GetString(), "parameter is empty"}));
+      (void)REPORT_PREDEFINED_ERR_MSG(
+          "E10059", std::vector<const char *>({"stage", "reason"}),
+          std::vector<const char *>({"GeSession", "an option key is empty"}));
       return;
     }
     const std::string &key = option_item.first.GetString();
@@ -463,9 +491,9 @@ Status GeSession::AddGraph(uint32_t graph_id, const Graph &graph, const std::map
   for (auto &option_item : options) {
     if (option_item.first.GetLength() == 0) {
       GELOGE(FAILED, "Add graph failed, option key is empty.");
-      REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-                                std::vector<const char *>({option_item.first.GetString(),
-                                                           option_item.second.GetString(), "parameter is empty"}));
+      (void)REPORT_PREDEFINED_ERR_MSG(
+          "E10059", std::vector<const char *>({"stage", "reason"}),
+          std::vector<const char *>({"AddGraph", "an option key is empty"}));
       return FAILED;
     }
 
@@ -570,6 +598,7 @@ static void PrintOutputResult(std::vector<gert::Tensor> &outputs) {
       case DT_FLOAT8_E8M0:
       case DT_FLOAT6_E3M2:
       case DT_FLOAT6_E2M3:
+      case DT_HIFLOAT4:
       case DT_FLOAT4_E2M1:
       case DT_FLOAT4_E1M2:
         GELOGI("output data[%zu]=%d", i, *(reinterpret_cast<int8_t *>(addr) + i));
@@ -719,6 +748,21 @@ Status GeSession::LoadGraph(const uint32_t graph_id, const std::map<AscendString
                          "Load graph failed, error code:%u, session_id:%lu, graph_id:%u.",
                          ret, GetSessionId(), graph_id);
   return ret;
+}
+
+Status GeSession::GraphDebugJSONPrint(const uint32_t graph_id, uint32_t flags, AscendString &json_result) const {
+  if (!g_ge_initialized) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because lack GEInitializeV2 call before.");
+    REPORT_INNER_ERR_MSG("E19999", "Creating session failed because lack GEInitializeV2 call before.");
+    return FAILED;
+  }
+
+  GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
+  const auto ret = impl_->DumpDebugJSONPrint(graph_id, flags, json_result);
+  GE_CHK_BOOL_RET_STATUS(ret == SUCCESS, FAILED,
+                         "Dump debug json print failed, error code:%u, session_id:%lu, graph_id:%u.",
+                         ret, GetSessionId(), graph_id);
+  return SUCCESS;
 }
 
 // Run Graph Asynchronously

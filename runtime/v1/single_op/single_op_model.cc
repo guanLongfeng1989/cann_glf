@@ -222,8 +222,8 @@ Status SingleOpModel::MallocWeight(StreamResource &resource) {
       return ACL_ERROR_GE_DEVICE_MEMORY_OPERATE_FAILED;
     }
     GELOGI("To copy weight to device. weight size = %zu.", root_ge_model_->GetWeightSize());
-    GE_CHK_RT_RET(rtMemcpy(weight_base, model_params_.runtime_param.weight_size, root_ge_model_->GetWeightData(),
-                           root_ge_model_->GetWeightSize(), RT_MEMCPY_HOST_TO_DEVICE));
+    GE_CHK_RT_RET(aclrtMemcpy(weight_base, model_params_.runtime_param.weight_size, root_ge_model_->GetWeightData(),
+        root_ge_model_->GetWeightSize(), ACL_MEMCPY_HOST_TO_DEVICE));
     model_params_.runtime_param.weight_base = reinterpret_cast<uintptr_t>(weight_base);
   }
   return SUCCESS;
@@ -695,7 +695,7 @@ Status SingleOpModel::BuildOp(StreamResource &resource, SingleOpImpl &single_op)
         gert::GlobalProfilingWrapper::GetInstance()->RegisterString(
             single_op_type));
   } else {
-    GELOGW("Can not find single op type from GeModel");
+    GELOGW("Cannot find single op type from GeModel");
   }
 
   GE_CHK_STATUS_RET(ParseTasks(), "[Parse][Tasks] failed.");
@@ -855,7 +855,7 @@ Status SingleOpModel::BuildDynamicOp(StreamResource &resource, DynamicSingleOpIm
     ProfilingManager::Instance().RegisterElement(single_op.profiling_node_type_index_, *single_op_type);
   } else {
     single_op.profiling_node_type_index_ = -1;
-    GELOGW("Can not find single op type from GeModel");
+    GELOGW("Cannot find single op type from GeModel");
   }
 
   bool need_hybrid_model = false;

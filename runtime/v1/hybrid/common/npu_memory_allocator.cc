@@ -15,7 +15,9 @@
 #include "graph/def_types.h"
 #include "graph/ge_context.h"
 #include "graph/manager/mem_manager.h"
+#include "graph/utils/tensor_utils_ex.h"
 #include "runtime/rt.h"
+#include "common/aclrt_malloc_helper.h"
 #include "hybrid/common/npu_memory_allocator.h"
 #include "acl/acl_rt.h"
 
@@ -23,6 +25,8 @@ namespace ge {
 namespace hybrid {
 namespace {
 constexpr size_t kPaddingUnit = 2U;
+constexpr size_t kAlignSize = 32U;
+
 constexpr uint64_t kMaxHbmMemorySize = 1099511627776UL; // 1024UL * 1024UL * 1024UL * 1024UL; // 1024G
 constexpr uint32_t kDeviceIdHost = static_cast<uint32_t>(-1);
 const std::string kAllocFailLog =
@@ -31,8 +35,8 @@ const std::string kAllocFailLog =
 }  // namespace
 
 NpuMemoryAllocator::DeviceidAllocatorMap NpuMemoryAllocator::default_allocators_;
-std::map<rtStream_t, std::unique_ptr<NpuMemoryAllocator::DeviceidAllocatorMap>> NpuMemoryAllocator::allocators_;
-std::set<rtStream_t> NpuMemoryAllocator::streams_;
+std::map<aclrtStream, std::unique_ptr<NpuMemoryAllocator::DeviceidAllocatorMap>> NpuMemoryAllocator::allocators_;
+std::set<aclrtStream> NpuMemoryAllocator::streams_;
 std::mutex NpuMemoryAllocator::mu_;
 
 AllocationAttr::AllocationAttr(const int32_t padding, void *const try_reuse_addr,
@@ -117,7 +121,7 @@ NpuMemoryAllocator *NpuMemoryAllocator::GetAllocator() {
   return default_allocators_[static_cast<size_t>(device_id)].get();
 }
 
-NpuMemoryAllocator *NpuMemoryAllocator::GetAllocator(const rtStream_t stream) {
+NpuMemoryAllocator *NpuMemoryAllocator::GetAllocator(const aclrtStream stream) {
   int32_t device_id = 0;
   const auto rt_result = aclrtGetDevice(&device_id);
   if (rt_result != ACL_SUCCESS) {
@@ -130,7 +134,7 @@ NpuMemoryAllocator *NpuMemoryAllocator::GetAllocator(const rtStream_t stream) {
   return GetAllocator(static_cast<uint32_t>(device_id), stream);
 }
 
-NpuMemoryAllocator::NpuMemoryAllocator(const uint32_t device_id, const rtStream_t stream)
+NpuMemoryAllocator::NpuMemoryAllocator(const uint32_t device_id, const aclrtStream stream)
     : device_id_(device_id), stream_(stream) {}
 
 Status NpuMemoryAllocator::TryFreeCachingMem() const {
@@ -189,14 +193,49 @@ void *NpuMemoryAllocator::AllocateCachingMem(const std::size_t size, void *const
   if (caching_allocator_ != nullptr) {
     buffer = caching_allocator_->Malloc(size, PtrToPtr<void, uint8_t>(try_reuse_addr), device_id_);
   } else {
-    const rtError_t rt_ret = rtMalloc(&buffer, size, RT_MEMORY_HBM,
-                                      GE_MODULE_NAME_U16); // check buffer null after call
-    if (rt_ret != RT_ERROR_NONE) {
-      GELOGE(rt_ret, "[Call][rtMalloc] failed, size:%lu, ret = 0x%X", size, rt_ret);
+    const aclError rt_ret = ge::AclrtMalloc(&buffer, size, RT_MEMORY_HBM, GE_MODULE_NAME_U16); // check buffer null after call
+    if (rt_ret != ACL_SUCCESS) {
+      GELOGE(rt_ret, "[Call][aclrtMalloc] failed, size:%lu, ret = 0x%X", size, rt_ret);
       return nullptr;
     }
   }
 
+  return buffer;
+}
+
+void *NpuMemoryAllocator::AllocateHbmBuffer(const uint64_t size, const AllocationAttr *const attr,
+                                             uint64_t &allocate_size) const {
+  void *try_reuse_addr = nullptr;
+  int32_t padding = kDefaultPadding;
+  bool user_specified_padding = false;
+  if (attr != nullptr) {
+    try_reuse_addr = attr->try_reuse_addr_;
+    if (attr->padding_ > 0) {
+      padding = attr->padding_;
+      user_specified_padding = true;
+    }
+  }
+
+  if (user_specified_padding) {
+    allocate_size = ((size + (kPaddingUnit * static_cast<uint64_t>(padding)) - 1U) /
+                     static_cast<uint64_t>(padding)) * static_cast<uint64_t>(padding);
+    GELOGD("Padding size [%" PRIu64 "] by user specified %d. final size = [%" PRIu64 "].",
+           size, padding, allocate_size);
+  } else {
+    const size_t platform_padding = static_cast<size_t>(ge::TensorUtilsEx::GetPaddingSize());
+    const uint64_t append_size = kAlignSize + static_cast<uint64_t>(platform_padding);
+    allocate_size = ((size + append_size - 1U) / kAlignSize) * kAlignSize;
+    if (allocate_size == 0) {
+      allocate_size = kAlignSize;
+    }
+    GELOGD("Padding size [%" PRIu64 "] by platform padding [%zu]. final size = [%" PRIu64 "].",
+           size, platform_padding, allocate_size);
+  }
+
+  void *buffer = AllocateCachingMem(static_cast<size_t>(allocate_size), try_reuse_addr);
+  if (buffer == nullptr) {
+    (void)TryFreeAndMalloc(static_cast<size_t>(allocate_size), &buffer);
+  }
   return buffer;
 }
 
@@ -233,22 +272,7 @@ void *NpuMemoryAllocator::Allocate(const uint64_t size, const AllocationAttr *co
                         allocate_size, kMaxHbmMemorySize);
       return nullptr;
     }
-    void *try_reuse_addr = nullptr;
-    int32_t padding = kDefaultPadding;
-    if (attr != nullptr) {
-      try_reuse_addr = attr->try_reuse_addr_;
-      if (attr->padding_ > 0) {
-        padding = attr->padding_;
-      }
-    }
-    // padding up to multiple of padding, and add extra padding
-    allocate_size = ((size + (kPaddingUnit * static_cast<size_t>(padding)) - 1U) / static_cast<size_t>(padding)) *
-        static_cast<size_t>(padding);
-    GELOGD("Padding size [%zu] by %d. final size = [%zu].", size, padding, allocate_size);
-    buffer = AllocateCachingMem(allocate_size, try_reuse_addr);
-    if (buffer == nullptr) {
-      (void)TryFreeAndMalloc(allocate_size, &buffer); // check buffer nullptr after call
-    }
+    buffer = AllocateHbmBuffer(size, attr, allocate_size);
   }
   if (buffer == nullptr) {
     GELOGE(MEMALLOC_FAILED, "[Malloc][Memory] Failed, device_id = %u, size = %zu",
@@ -276,14 +300,14 @@ void NpuMemoryAllocator::Deallocate(void *const data, const MemStorageType mem_s
     } else if (caching_allocator_ != nullptr) {
       (void)caching_allocator_->Free(PtrToPtr<void, uint8_t>(data), device_id_);
     } else {
-      (void)rtFree(data);
+      (void)aclrtFree(data);
     }
   }
 }
 
-NpuMemoryAllocator *NpuMemoryAllocator::GetAllocator(const uint32_t device_id, const rtStream_t stream) {
+NpuMemoryAllocator *NpuMemoryAllocator::GetAllocator(const uint32_t device_id, const aclrtStream stream) {
   const std::lock_guard<std::mutex> lk(mu_);
-  const std::map<rtStream_t, std::unique_ptr<NpuMemoryAllocator::DeviceidAllocatorMap>>::const_iterator map_it =
+  const std::map<aclrtStream, std::unique_ptr<NpuMemoryAllocator::DeviceidAllocatorMap>>::const_iterator map_it =
       allocators_.find(stream);
   if (map_it == allocators_.cend()) {
     auto allocator_map = MakeUnique<DeviceidAllocatorMap>();
@@ -314,7 +338,7 @@ NpuMemoryAllocator *NpuMemoryAllocator::GetAllocator(const uint32_t device_id, c
   return allocator_map[device_id].get();
 }
 
-void NpuMemoryAllocator::ClearStream(const rtStream_t stream) {
+void NpuMemoryAllocator::ClearStream(const aclrtStream stream) {
   const std::lock_guard<std::mutex> lk(mu_);
   GELOGI("Clear stream: %p in NpuMemoryAllocator", stream);
   if (allocators_.find(stream) != allocators_.cend()) {

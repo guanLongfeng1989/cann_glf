@@ -19,6 +19,8 @@
 #include "framework/runtime/model_desc.h"
 #include "framework/runtime/model_v2_executor.h"
 #include "framework/runtime/stream_executor.h"
+#include "framework/runtime/om2_context.h"
+#include "framework/runtime/om2_model_executor.h"
 #include "framework/runtime/mem_allocator.h"
 #include "framework/memory/allocator_desc.h"
 
@@ -27,6 +29,7 @@
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/attr_utils.h"
 #include "graph/utils/tensor_utils.h"
+#include "graph/utils/tensor_utils_ex.h"
 #include "graph/utils/op_desc_utils.h"
 #include "graph/ge_tensor.h"
 #include "graph/utils/type_utils_inner.h"
@@ -85,6 +88,7 @@ namespace {
     std::map<std::string, std::string> ge_context_option_name_map;
     int32_t ge_context_stream_sync_timeout = -1;
     int32_t ge_context_event_sync_timeout = -1;
+    constexpr int64_t kDefaultPaddingSize = 32;
 }
 
 ge::Status aclStub::SetDump(const ge::DumpConfig &dumpConfig)
@@ -346,7 +350,10 @@ Status aclStub::UnloadModel(uint32_t modelId)
 ge::Status aclStub::LoadOm2DataFromFile(const std::string &model_path, ge::ModelData &model_data) {
   return SUCCESS;
 }
-std::unique_ptr<gert::Om2ModelExecutor> aclStub::LoadOm2ExecutorFromData(ge::ModelData &model_data, ge::Status &error_code) {
+std::unique_ptr<gert::Om2ModelExecutor> aclStub::LoadOm2ExecutorFromData(ge::ModelData &model_data,
+                                                                         const gert::Om2ModelLoadArg &load_arg,
+                                                                         ge::Status &error_code) {
+  (void)load_arg;
   return nullptr;
 }
 ge::Status aclStub::IsOm2Model(const void *data, size_t size, bool &is_support) {
@@ -366,6 +373,16 @@ Status aclStub::GetMemAndWeightSize(const std::string &path, size_t &mem_size, s
 }
 
 Status aclStub::GetMemAndWeightSize(const void *model_data, size_t model_size, size_t &mem_size, size_t &weight_size)
+{
+    return SUCCESS;
+}
+
+Status aclStub::GetOm2MemAndWeightSize(const std::string &path, size_t &mem_size, size_t &weight_size)
+{
+    return SUCCESS;
+}
+
+Status aclStub::GetOm2MemAndWeightSize(const void *model_data, size_t model_size, size_t &mem_size, size_t &weight_size)
 {
     return SUCCESS;
 }
@@ -1633,6 +1650,11 @@ std::map<string, AnyValue> g_geAttrMap;
     {
     }
 
+    int64_t TensorUtilsEx::GetPaddingSize()
+    {
+        return kDefaultPaddingSize;
+    }
+
 
     graphStatus OpDesc::AddInputDesc(const GeTensorDesc& input_desc)
     {
@@ -2388,8 +2410,11 @@ namespace gert {
         return 0;
     }
 
-    ge::graphStatus Om2ModelExecutor::Load(ge::ModelData &model_data) const {
+    ge::graphStatus Om2ModelExecutor::Load(ge::ModelData &model_data, const Om2ModelLoadArg &load_arg,
+                                           uint64_t session_id) const {
         (void)model_data;
+        (void)load_arg;
+        (void)session_id;
         return ge::GRAPH_SUCCESS;
     }
     ge::graphStatus Om2ModelExecutor::Run(std::vector<gert::Tensor *> &inputs,
@@ -2404,9 +2429,9 @@ namespace gert {
         (void)outputs;
         return ge::GRAPH_SUCCESS;
     }
-    ge::graphStatus Om2ModelExecutor::GetModelDescInfo(std::vector<ge::TensorDesc> &input_desc,
-                                                       std::vector<ge::TensorDesc> &output_desc,
-                                                       bool new_model_desc) const {
+    ge::Status Om2ModelExecutor::GetModelDescInfo(std::vector<ge::Om2TensorDesc> &input_desc,
+                                                  std::vector<ge::Om2TensorDesc> &output_desc,
+                                                  bool new_model_desc) const {
 
       return MockFunctionTest::aclStubInstance().GetModelDescInfo(input_desc, output_desc, new_model_desc);
     }
@@ -2426,6 +2451,11 @@ namespace gert {
       return ge::GRAPH_SUCCESS;
     }
 
+    ge::Status Om2ModelExecutor::GetOpAttr(std::map<std::string, std::map<std::string, std::string>> &op_attr_map) const {
+        (void)op_attr_map;
+        return ge::SUCCESS;
+    }
+
     class Om2ModelExecutor::Impl {
       public:
         int dummy;
@@ -2433,12 +2463,25 @@ namespace gert {
     Om2ModelExecutor::Om2ModelExecutor() {}
     Om2ModelExecutor::~Om2ModelExecutor() {}
 
+    Om2ThreadLocalContext& GetOm2ThreadLocalContext() {
+        static thread_local Om2ThreadLocalContext thread_context;
+        return thread_context;
+    }
+
     ge::Status LoadOm2DataFromFile(const std::string &model_path, ge::ModelData &model_data) {
         return MockFunctionTest::aclStubInstance().LoadOm2DataFromFile(model_path, model_data);
     }
     std::unique_ptr<gert::Om2ModelExecutor> LoadOm2ExecutorFromData(ge::ModelData &model_data,
+                                                                    const Om2ModelLoadArg &load_arg,
                                                                     ge::Status &error_code) {
-        return MockFunctionTest::aclStubInstance().LoadOm2ExecutorFromData(model_data, error_code);
+        return MockFunctionTest::aclStubInstance().LoadOm2ExecutorFromData(model_data, load_arg, error_code);
+    }
+    ge::Status GetOm2MemAndWeightSize(const std::string &model_path, size_t &work_size, size_t &weight_size) {
+        return MockFunctionTest::aclStubInstance().GetOm2MemAndWeightSize(model_path, work_size, weight_size);
+    }
+    ge::Status GetOm2MemAndWeightSize(const void *model_data, size_t model_size, size_t &work_size,
+                                      size_t &weight_size) {
+        return MockFunctionTest::aclStubInstance().GetOm2MemAndWeightSize(model_data, model_size, work_size, weight_size);
     }
     ge::Status IsOm2Model(const void *data, size_t size, bool &is_support) {
         return MockFunctionTest::aclStubInstance().IsOm2Model(data, size, is_support);

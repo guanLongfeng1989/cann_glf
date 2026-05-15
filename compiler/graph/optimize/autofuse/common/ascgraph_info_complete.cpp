@@ -102,7 +102,7 @@ static const std::map<std::string, ge::ComputeType> kOpTypeToComputeType = {
     {Load::Type, ge::ComputeType::kComputeLoad},           {Store::Type, ge::ComputeType::kComputeStore},
 
     {Sum::Type, ge::ComputeType::kComputeReduce},          {Max::Type, ge::ComputeType::kComputeReduce},
-    {Mean::Type, ge::ComputeType::kComputeReduce},         {Min::Type, ge::ComputeType::kComputeReduce},
+    {ArgMax::Type, ge::ComputeType::kComputeReduce},       {Mean::Type, ge::ComputeType::kComputeReduce},         {Min::Type, ge::ComputeType::kComputeReduce},
     {Prod::Type, ge::ComputeType::kComputeReduce},         {All::Type, ge::ComputeType::kComputeReduce},
     {Any::Type, ge::ComputeType::kComputeReduce},
 
@@ -144,6 +144,10 @@ static const std::map<std::string, ge::ComputeType> kOpTypeToComputeType = {
     {BatchMatMul::Type, ge::ComputeType::kComputeCube},    {BatchMatMulBias::Type, ge::ComputeType::kComputeCube},
     {BatchMatMulOffset::Type, ge::ComputeType::kComputeCube},
     {BatchMatMulOffsetBias::Type, ge::ComputeType::kComputeCube},
+    {Conv2D::Type, ge::ComputeType::kComputeCube},
+    {Conv2DBias::Type, ge::ComputeType::kComputeCube},
+    {Conv2DOffset::Type, ge::ComputeType::kComputeCube},
+    {Conv2DOffsetBias::Type, ge::ComputeType::kComputeCube},
 };
 
 static const std::map<ge::ComputeType, Completer> kComputeTypeToCompleter = {
@@ -165,9 +169,9 @@ Status AscGraphInfoComplete::CompleteApiInfo(const ge::AscGraph &optimize_graph)
     auto node_compute_type = &node->attr.api.compute_type;
     if (*node_compute_type >= ge::ComputeType::kComputeInvalid) {
       auto item = kOpTypeToComputeType.find(node->GetType());
-      GE_ASSERT_TRUE((item != kOpTypeToComputeType.end()), "Failed get node compute type, node name:[%s], type: [%s].",
-                     node->GetNamePtr(), node->GetTypePtr());
-      *node_compute_type = item->second;
+      if (item != kOpTypeToComputeType.end()) {
+        *node_compute_type = item->second;
+      }
     }
     auto it = kComputeTypeToCompleter.find(*node_compute_type);
     GE_ASSERT_TRUE((it != kComputeTypeToCompleter.end()), "CompleteApiInfo unsupported node name:[%s], type: [%s].",

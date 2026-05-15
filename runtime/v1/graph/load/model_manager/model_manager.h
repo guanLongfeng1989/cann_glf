@@ -79,14 +79,14 @@ class ModelManager {
   /// @return Status run result
   /// @author @
   Status LoadModelOnline(uint32_t &model_id, const GeRootModelPtr &ge_root_model, const GraphNodePtr &graph_node,
-                         const uint32_t device_id, const rtStream_t stream = nullptr);
+                         const uint32_t device_id, const aclrtStream stream = nullptr);
 
   Status DoLoadHybridModelOnline(const uint32_t model_id,
                                  const ModelData &model,
                                  const uint32_t device_id,
                                  const GeRootModelPtr &ge_root_model,
                                  const std::shared_ptr<ModelListener> &listener,
-                                 const rtStream_t stream = nullptr);
+                                 const aclrtStream stream = nullptr);
 
   /// @ingroup ge
   /// @brief ACL case, Load task list with queue.
@@ -147,7 +147,7 @@ class ModelManager {
   /// @param [in] input_desc  description of model input data
   /// @param [out] output_data  model output data
   /// @param [out] output_desc  description of model output data
-  Status ExecuteModel(const uint32_t model_id, const rtStream_t stream, const bool async_mode,
+  Status ExecuteModel(const uint32_t model_id, const aclrtStream stream, const bool async_mode,
                       const InputData &input_data, const std::vector<GeTensorDesc> &input_desc,
                       OutputData &output_data, std::vector<GeTensorDesc> &output_desc,
                       const std::vector<GeTensor> &input_tensor, const std::vector<GeTensor> &output_tensor);
@@ -159,23 +159,23 @@ class ModelManager {
   /// @param [in] async_mode  is asynchronize mode.
   /// @param [in] inputs  model inputs
   /// @param [in] outputs  model outputs
-  Status ExecuteModel(const uint32_t model_id, const rtStream_t stream, const bool async_mode,
+  Status ExecuteModel(const uint32_t model_id, const aclrtStream stream, const bool async_mode,
                       const std::vector<GeTensor> &input_tensor, std::vector<GeTensor> &output_tensor);
 
-  Status ExecuteModelAsync(const uint32_t model_id, const rtStream_t stream, const bool async_mode,
+  Status ExecuteModelAsync(const uint32_t model_id, const aclrtStream stream, const bool async_mode,
                            const std::vector<GeTensor> &input_tensor,
                            std::vector<GeTensor> &output_tensor);
 
   Status ExecuteModelWithStreamAsync(const uint32_t model_id, const GraphNodePtr &graph_node,
                                      const std::vector<gert::Tensor> &input_tensor,
-                                     std::vector<gert::Tensor> &output_tensor, const rtStream_t stream);
-  Status ExecuteModelWithStream(const uint32_t model_id, const rtStream_t stream, const bool async_mode,
+                                     std::vector<gert::Tensor> &output_tensor, const aclrtStream stream);
+  Status ExecuteModelWithStream(const uint32_t model_id, const aclrtStream stream, const bool async_mode,
                                   const std::vector<gert::Tensor> &input_tensor,
                                   std::vector<gert::Tensor> &output_tensor);
 
   Status ExecuteModelWithStreamAsync(const uint32_t model_id, const GraphNodePtr &graph_node,
                                      const std::vector<GeTensor> &input_tensor, std::vector<GeTensor> &output_tensor,
-                                     const rtStream_t stream = nullptr);
+                                     const aclrtStream stream = nullptr);
 
   Status SyncExecuteHybridModel(const uint32_t model_id, const std::vector<gert::Tensor> &inputs,
                                 std::vector<gert::Tensor> &outputs);
@@ -327,6 +327,8 @@ class ModelManager {
 
   Status GetRuntimeModelId(const uint32_t model_id, uint32_t &model_runtime_id);
 
+  Status DumpDebugJSONPrint(uint32_t model_id, uint32_t graph_id, uint32_t flags, AscendString &json_result);
+
   Status SetCallBackFuncForDumpManager();
   Status LoadTaskForDavinciModel(const DumpProperties &dump_properties);
   Status UnloadTaskForDavinciModel(const DumpProperties &dump_properties);
@@ -343,10 +345,10 @@ class ModelManager {
   static uint8_t *MallocWeightsMem(const std::string &weights_mem_id, const uint32_t device_id,
                                    const size_t weights_size);
   static Status FreeWeightsMem(const std::string &weights_mem_id, const uint32_t device_id, uint8_t *weights_mem_base);
-  rtBinHandle GetPlatformBinHandle() const {
+  aclrtBinHandle GetPlatformBinHandle() const {
     return platform_bin_handle_;
   }
-  void SetPlatformBinHandle(const rtBinHandle &bin_handle) {
+  void SetPlatformBinHandle(const aclrtBinHandle &bin_handle) {
     if (platform_bin_handle_ == nullptr) {
       platform_bin_handle_ = bin_handle;
     }
@@ -395,13 +397,17 @@ class ModelManager {
                               OutputData &output_data);
 
   Status ExternalAllocatorMalloc(const GraphId graph_id, const uint32_t model_id, const GraphNodePtr &graph_node,
-                                 const rtStream_t stream);
+                                 const aclrtStream stream);
   const std::map<std::string, AICPUKernelHolder> CollectWorkingBuiltinAicpuSo(const std::string &kernel_name,
                                                                               const uint32_t device_id);
   Status LoadBuiltinAicpuSo(const KernelBinPtr &aicpu_kernel, const uint32_t device_id, const std::string &so_name);
   Status LaunchKernelBuiltinAicpuSo(const std::string &kernel_name, const uint32_t device_id);
   void AddSharedSessionModel(const uint32_t model_id);
   void DeleteSharedSessionModel(const uint32_t model_id);
+  void TryAutoDumpDebugJson(const std::shared_ptr<DavinciModel> &davinci_model, const uint32_t graph_id);
+  Status GetDumpDebugJsonOutputPath(const uint32_t graph_id, std::string &file_path) const;
+  Status ReadDumpDebugJsonFile(const std::string &file_path, std::string &json_result) const;
+  void TryCleanupDumpDebugJsonFile(const std::string &file_path) const;
 
   std::mutex model_shared_session_mutex_;
   std::set<uint32_t> model_shared_session_; // 存在多个模型共享同一份rtSession资源场景，在此记录这些modelID
@@ -428,7 +434,7 @@ class ModelManager {
   std::string trigger_file_name_;
   bool is_dump_registered_ = false;
   std::mutex dump_regis_mutex_;
-  rtBinHandle platform_bin_handle_{nullptr};
+  aclrtBinHandle platform_bin_handle_{nullptr};
   std::mutex op_master_device_mutex_;
   std::unordered_map<std::string, OpSoBinPtr> built_in_op_master_so_names_to_bin_;
   std::unordered_map<std::string, OpSoBinPtr> cust_op_master_so_names_to_bin_;

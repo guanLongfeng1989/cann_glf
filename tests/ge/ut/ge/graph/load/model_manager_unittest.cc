@@ -33,12 +33,16 @@
 #include "graph/utils/graph_utils_ex.h"
 #include "ge/ut/ge/ffts_plus_proto_tools.h"
 #include "depends/runtime/src/runtime_stub.h"
+#include "depends/ascendcl/src/ascendcl_stub.h"
 #include "common/dump/dump_manager.h"
 #include "common/share_graph.h"
 #include "base/common/model/external_allocator_manager.h"
 #include "runtime/v1/graph/manager/mem_manager.h"
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "common/env_path.h"
+#include "stub/gert_runtime_stub.h"
+#include "depends/ascendcl/src/ascendcl_stub.h"
+#include "register/optimization_option_registry.h"
 
 using namespace std;
 using namespace testing;
@@ -71,6 +75,19 @@ class MockRuntime : public RuntimeStub {
   MOCK_METHOD3(rtStreamCreateWithFlags, rtError_t(rtStream_t *, int32_t, uint32_t));
 };
 
+class MockAclRuntime : public AclRuntimeStub {
+public:
+  aclError aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks,
+      aclrtStream stream, aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
+      aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum) {
+    return -1;
+  }
+
+  aclError aclrtLaunchKernelV2(aclrtFuncHandle funcHandle, uint32_t numBlocks,
+      const void *argsData, size_t argsSize, aclrtLaunchKernelCfg *cfg, aclrtStream stream) {
+    return -1;
+  }
+};
 int32_t g_call_stream_create_times = 0;
 rtError_t MockrtStreamCreateWithFlags(rtStream_t *stream, int32_t priority, uint32_t flags) {
   ++g_call_stream_create_times;
@@ -169,8 +186,11 @@ class UtestModelManagerModelManager : public testing::Test {
  protected:
   void SetUp() {
     RTS_STUB_SETUP();
+    auto acl_runtime = std::make_shared<AclRuntimeStub>();
+    ge::AclRuntimeStub::SetInstance(acl_runtime);
   }
   void TearDown() override {
+    ge::AclRuntimeStub::Reset();
     unsetenv("NPU_COLLECT_PATH");
     unsetenv("NPU_COLLECT_PATH_EXE");
     EXPECT_TRUE(ModelManager::GetInstance().model_map_.empty());
@@ -314,6 +334,15 @@ class StubExecutor : public Executor {
   Status ExecuteGraphWithStream(const GraphNodePtr &graph_node, const GraphId graph_id,
                                rtStream_t const stream, const std::vector<gert::Tensor> &inputs,
                                std::vector<gert::Tensor> &outputs) override {
+    return SUCCESS;
+  }
+
+  Status DumpDebugJSONPrint(uint32_t model_id, uint32_t graph_id, uint32_t flags,
+                            AscendString &json_result) override {
+    (void)model_id;
+    (void)graph_id;
+    (void)flags;
+    (void)json_result;
     return SUCCESS;
   }
 
@@ -854,6 +883,110 @@ TEST_F(UtestModelManagerModelManager, test_load_model_online) {
   ge::ProfilingProperties::Instance().CleanSubscribeInfo();
 }
 
+TEST_F(UtestModelManagerModelManager, AutoDumpDebugJsonOnline_DumpGeGraphEnabled) {
+  setenv("DUMP_GE_GRAPH", "1", 1);
+  g_acl_stub_debug_json_last_file_path.clear();
+
+  const auto old_graph_options = GetThreadLocalContext().GetAllGraphOptions();
+  auto graph_options = old_graph_options;
+  graph_options["ge.exec.placement"] = "DEVICE";
+  GetThreadLocalContext().SetGraphOption(graph_options);
+  const auto ret_oo = GetThreadLocalContext().GetOo().Initialize(
+      GetThreadLocalContext().GetAllOptions(), OptionRegistry::GetInstance().GetRegisteredOptTable());
+  ASSERT_EQ(ret_oo, GRAPH_SUCCESS);
+
+  uint32_t model_id = INVALID_MODEL_ID;  // Use INVALID_MODEL_ID to avoid conflicts with previous tests
+  uint32_t device_id = 0;
+  ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test_auto_dump_online");
+  GeRootModelPtr ge_root_model = make_shared<GeRootModel>();
+  ASSERT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  ge_model->SetGraph(graph);
+  ge_model->SetModelTaskDef(MakeShared<domi::ModelTaskDef>());
+  ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
+  ge_root_model->SetIsSpecificStream(true);
+
+  const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
+  graph_node->SetGeRootModel(ge_root_model);
+  graph_node->SetLoadFlag(true);
+  graph_node->SetAsync(true);
+  uint64_t mem = 0UL;
+  ge_root_model->MutableFixedFeatureMemory().insert(
+      {RT_MEMORY_HBM, {RT_MEMORY_HBM, &mem, sizeof(mem), true, false, false, 0U, nullptr}});
+
+  EXPECT_EQ(ModelManager::GetInstance().LoadModelOnline(model_id, ge_root_model, graph_node, device_id), SUCCESS);
+
+  EXPECT_FALSE(g_acl_stub_debug_json_last_file_path.empty());
+  EXPECT_NE(g_acl_stub_debug_json_last_file_path.find("debug_graph_"), std::string::npos);
+  (void)ModelManager::GetInstance().Unload(model_id);
+
+  GetThreadLocalContext().SetGraphOption(old_graph_options);
+  const auto ret_reset_oo = GetThreadLocalContext().GetOo().Initialize(
+      GetThreadLocalContext().GetAllOptions(), OptionRegistry::GetInstance().GetRegisteredOptTable());
+  EXPECT_EQ(ret_reset_oo, GRAPH_SUCCESS);
+  unsetenv("DUMP_GE_GRAPH");
+  g_acl_stub_debug_json_last_file_path.clear();
+}
+
+TEST_F(UtestModelManagerModelManager, AutoDumpDebugJsonOffline_DumpGeGraphEnabled) {
+  setenv("DUMP_GE_GRAPH", "1", 1);
+  g_acl_stub_debug_json_last_file_path.clear();
+
+  ModelData data;
+  LoadStandardModelData(data);
+  {
+    ModelManager mm;
+    uint32_t model_id = INVALID_MODEL_ID;
+    const ModelParam param;
+    EXPECT_EQ(mm.LoadModelOffline(data, param, model_id), SUCCESS);
+  }
+  EXPECT_FALSE(g_acl_stub_debug_json_last_file_path.empty());
+  EXPECT_NE(g_acl_stub_debug_json_last_file_path.find("debug_graph_"), std::string::npos);
+
+  delete [] (uint8_t *)data.model_data;
+  unsetenv("DUMP_GE_GRAPH");
+  g_acl_stub_debug_json_last_file_path.clear();
+}
+
+TEST_F(UtestModelManagerModelManager, AutoDumpDebugJsonOffline_DumpGeGraphZeroNoTrigger) {
+  setenv("DUMP_GE_GRAPH", "0", 1);
+  g_acl_stub_debug_json_last_file_path.clear();
+
+  ModelData data;
+  LoadStandardModelData(data);
+  {
+    ModelManager mm;
+    uint32_t model_id = INVALID_MODEL_ID;
+    const ModelParam param;
+    EXPECT_EQ(mm.LoadModelOffline(data, param, model_id), SUCCESS);
+  }
+
+  EXPECT_TRUE(g_acl_stub_debug_json_last_file_path.empty());
+
+  delete [] (uint8_t *)data.model_data;
+  unsetenv("DUMP_GE_GRAPH");
+  g_acl_stub_debug_json_last_file_path.clear();
+}
+
+TEST_F(UtestModelManagerModelManager, AutoDumpDebugJsonOffline_FailSoftWhenDumpFailed) {
+  setenv("DUMP_GE_GRAPH", "1", 1);
+  g_acl_stub_mock = "aclmdlRIDebugJsonPrint";
+
+  ModelData data;
+  LoadStandardModelData(data);
+  {
+    ModelManager mm;
+    uint32_t model_id = INVALID_MODEL_ID;
+    const ModelParam param;
+    EXPECT_EQ(mm.LoadModelOffline(data, param, model_id), SUCCESS);
+  }
+
+  delete [] (uint8_t *)data.model_data;
+  unsetenv("DUMP_GE_GRAPH");
+  g_acl_stub_mock.clear();
+}
+
 TEST_F(UtestModelManagerModelManager, command_profiling) {
   ModelManager manager;
   uint32_t model_id = 1;
@@ -1149,12 +1282,14 @@ TEST_F(UtestModelManagerModelManager, DestroyAicpuSessionMultiDeviceSuccess) {
 }
 
 TEST_F(UtestModelManagerModelManager, DestroyAicpuSessionMultiDeviceFailed) {
+  AclRuntimeStub::SetInstance(std::make_shared<MockAclRuntime>());
   RuntimeStub::SetInstance(std::make_shared<MockRuntime>());
   ModelManager mm;
   GetContext().SetCtxDeviceId(0);
   mm.sess_id_to_device_ids_[0] = {0};
   mm.DestroyAicpuSession(0, false);
   EXPECT_EQ(mm.sess_id_to_device_ids_.size(), 1);
+  AclRuntimeStub::Reset();
   RuntimeStub::Reset();
 }
 
@@ -2264,6 +2399,39 @@ TEST_F(UtestModelManagerModelManager, InitOpMasterDeviceSo_FromPackage_Success) 
   system(("rm -rf " + opp_path).c_str());
 }
 
+TEST_F(UtestModelManagerModelManager, DumpDebugJSONPrint) {
+  AscendString json_result;
+  EXPECT_EQ(ModelManager::GetInstance().DumpDebugJSONPrint(1U, 0U, 0U, json_result),
+            ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
+
+  const uint32_t model_id = 1U;
+  auto davinci_model = std::make_shared<DavinciModel>(0, nullptr);
+  davinci_model->Init();
+  davinci_model->session_id_ = 1U;
+  davinci_model->model_id_ = model_id;
+  davinci_model->sub_model_id_ = 1U;
+  davinci_model->rt_model_handle_ = reinterpret_cast<rtModel_t>(new uint32_t(1U));
+  const auto valid_rt_model_handle = davinci_model->rt_model_handle_;
+  ModelManager::GetInstance().InsertModel(model_id, davinci_model);
+
+  davinci_model->rt_model_handle_ = nullptr;
+  EXPECT_EQ(ModelManager::GetInstance().DumpDebugJSONPrint(model_id, 0U, 0U, json_result), FAILED);
+
+  davinci_model->rt_model_handle_ = valid_rt_model_handle;
+  g_acl_stub_debug_json_last_file_path.clear();
+  // TODO: RTS aclmdlRIDebugJsonPrint 接口恢复后，重新打开成功路径断言。
+  // EXPECT_EQ(ModelManager::GetInstance().DumpDebugJSONPrint(model_id, 0U, 0U, json_result), SUCCESS);
+  // EXPECT_FALSE(g_acl_stub_debug_json_last_file_path.empty());
+  // EXPECT_NE(mmAccess(g_acl_stub_debug_json_last_file_path.c_str()), EN_OK);
+  // ASSERT_NE(json_result.GetString(), nullptr);
+  // EXPECT_NE(std::string(json_result.GetString()), "");
+  // EXPECT_NE(std::string(json_result.GetString()).find("\"debug\":\"ok\""), std::string::npos);
+
+  delete reinterpret_cast<uint32_t *>(valid_rt_model_handle);
+  davinci_model->rt_model_handle_ = nullptr;
+  ModelManager::GetInstance().model_map_.clear();
+}
+
 TEST_F(UtestModelManagerModelManager, MallocWeightsMem) {
   std::map<std::string, std::string> options;
   options[GRAPH_MAX_PARALLEL_MODEL_NUM] = "8";
@@ -2282,5 +2450,68 @@ TEST_F(UtestModelManagerModelManager, MallocWeightsMem) {
   EXPECT_EQ(ModelManager::FreeWeightsMem(weights_mem_id, dev_id, mem2), SUCCESS);
   auto iter2 = ModelManager::weights_mem_ids_to_addr_info_.find(weights_mem_id);
   EXPECT_EQ(iter2, ModelManager::weights_mem_ids_to_addr_info_.end());
+}
+
+TEST_F(UtestModelManagerModelManager, LaunchKernelCustAicpuSo_AclrtMalloc_Success) {
+  ModelManager mm;
+  const std::string kernel_name = "test_cust_aicpu";
+
+  class MockAclRuntime : public ge::AclRuntimeStub {
+   public:
+    aclError aclrtMalloc(void **devPtr, size_t size, aclrtMemMallocPolicy policy) override {
+      static void* mock_addr = reinterpret_cast<void*>(0x6000);
+      *devPtr = mock_addr;
+      return ACL_SUCCESS;
+    }
+
+    aclError aclrtMemcpy(void *dst, size_t dest_max, const void *src, size_t count, aclrtMemcpyKind kind) override {
+      if (dst != nullptr && src != nullptr && count > 0) {
+        memcpy_s(dst, dest_max, src, count);
+      }
+      return ACL_SUCCESS;
+    }
+
+    aclError aclrtFree(void *devPtr) override {
+      return ACL_SUCCESS;
+    }
+  };
+  auto mock_acl_runtime = std::make_shared<MockAclRuntime>();
+  ge::AclRuntimeStub::SetInstance(mock_acl_runtime);
+
+  auto ret = mm.LaunchKernelCustAicpuSo(kernel_name);
+  EXPECT_EQ(ret, SUCCESS);
+  ge::AclRuntimeStub::Reset();
+}
+
+TEST_F(UtestModelManagerModelManager, LaunchKernelBuiltinAicpuSo_AclrtMalloc_Success) {
+  ModelManager mm;
+  const std::string kernel_name = "test_builtin_aicpu";
+  const uint32_t resource_id = 1;
+
+  class MockAclRuntime : public ge::AclRuntimeStub {
+   public:
+    aclError aclrtMalloc(void **devPtr, size_t size, aclrtMemMallocPolicy policy) override {
+      static void* mock_addr = reinterpret_cast<void*>(0x8000);
+      *devPtr = mock_addr;
+      return ACL_SUCCESS;
+    }
+
+    aclError aclrtMemcpy(void *dst, size_t dest_max, const void *src, size_t count, aclrtMemcpyKind kind) override {
+      if (dst != nullptr && src != nullptr && count > 0) {
+        memcpy_s(dst, dest_max, src, count);
+      }
+      return ACL_SUCCESS;
+    }
+
+    aclError aclrtFree(void *devPtr) override {
+      return ACL_SUCCESS;
+    }
+  };
+  auto mock_acl_runtime = std::make_shared<MockAclRuntime>();
+  ge::AclRuntimeStub::SetInstance(mock_acl_runtime);
+
+  auto ret = mm.LaunchKernelBuiltinAicpuSo(kernel_name, resource_id);
+  EXPECT_EQ(ret, SUCCESS);
+  ge::AclRuntimeStub::Reset();
 }
 }  // namespace ge

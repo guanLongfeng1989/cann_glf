@@ -15,6 +15,7 @@
 #include "utils/ge_ir_utils.h"
 #include "fast_graph_utils.h"
 #include "graph/debug/ge_op_types.h"
+#include "graph/debug/ge_util.h"
 
 namespace ge {
 namespace {
@@ -50,8 +51,8 @@ graphStatus FastNode::Reset() {
   } else {
     extend_info_ = ComGraphMakeUnique<ExtendInfo>();
     GE_CHK_BOOL_EXEC(extend_info_ != nullptr,
-                     REPORT_INNER_ERR_MSG("E18888", "Failed to allocate memory for extend informations");
-                     return GRAPH_FAILED, "[Check][Param] Failed to allocate memory for extend informations");
+                     REPORT_INNER_ERR_MSG("E18888", "Failed to allocate memory for extend information.");
+                     return GRAPH_FAILED, "[Check][Param] Failed to allocate memory for extend information.");
   }
 
   extend_info_->UpdateInputSymbols(data_in_num_);

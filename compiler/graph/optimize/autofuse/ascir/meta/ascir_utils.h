@@ -14,6 +14,8 @@
 #include "ascir.h"
 #include "schedule_result.h"
 #include "symbolizer/symbolic_utils.h"
+#include "detail/model_serialize_imp.h"
+#include "node.h"
 
 namespace ascir::utils {
 /**
@@ -59,7 +61,9 @@ bool IsConcatAllInputsAligned(const ge::AscNode &node);
 
 ge::TriBool AreConcatInputShapesEqual(const ge::AscNodePtr &node);
 
-bool AreAllInputsLoad(const ge::NodePtr &node);
+bool AreAllInputDistinct(const ge::NodePtr &node);
+
+bool AreAllInputsFromPosition(const ge::AscNodePtr &node, Position position);
 
 /**
  * @brief 设置当前 fused_graph 名称，用于按图分目录 dump

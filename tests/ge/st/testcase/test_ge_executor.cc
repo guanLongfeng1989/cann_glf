@@ -65,6 +65,28 @@ class MockMemRuntime : public ge::RuntimeStub {
   }
 };
 
+class MockAclRuntime : public ge::AclRuntimeStub {
+public:
+  aclError aclrtGetMemInfo(aclrtMemAttr attr, size_t *free_size, size_t *total) override {
+    *free_size = 64UL * 1024UL * 1024UL;
+    *total = 32UL * 1024UL * 1024UL * 1024UL;
+    return ACL_SUCCESS;
+  }
+
+  aclError aclrtCheckArchCompatibility(const char *socVersion, int32_t *canCompatible) {
+    if (std::string(socVersion) == "Ascend310") {
+      *canCompatible = 0;
+      return -1;
+    }
+    *canCompatible = 1;
+    return ACL_SUCCESS;
+  }
+
+  aclError aclrtMemcpy(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind) override {
+    return ACL_SUCCESS;
+  }
+};
+
 class GeExecutorTest : public testing::Test {
  protected:
   void SetUp() override {
@@ -385,6 +407,17 @@ void BuildSampleGraph(ComputeGraphPtr &graph, uint32_t &mem_offset) {
     EXPECT_TRUE(AttrUtils::SetListInt(nt->GetOpDesc(), ATTR_NAME_INPUT_MEM_TYPE_LIST, { RT_MEMORY_TS, RT_MEMORY_HBM }));
     const auto &nf = graph->FindNode("Less/StreamSwitch_f");
     EXPECT_TRUE(AttrUtils::SetListInt(nf->GetOpDesc(), ATTR_NAME_INPUT_MEM_TYPE_LIST, { RT_MEMORY_TS, RT_MEMORY_HBM }));
+  }
+
+  {
+    // cust aicpu kernel
+    const auto &mul = graph->FindNode("mul");
+    auto op_desc = mul->GetOpDesc();
+    const char kernel_bin[] = "test";
+    vector<char> buffer(kernel_bin, kernel_bin + strlen(kernel_bin));
+    ge::OpKernelBinPtr kernel_bin_ptr = std::make_shared<ge::OpKernelBin>(op_desc->GetName(), std::move(buffer));
+    op_desc->SetExtAttr(OP_EXTATTR_CUSTAICPU_KERNEL, kernel_bin_ptr);
+    AttrUtils::SetStr(op_desc, "kernelSo", "libtest_cust.so");
   }
 }
 Status CreateFileConstantBin(const std::string &file_path, size_t weight_data_length) {
@@ -1721,7 +1754,9 @@ TEST_F(GeExecutorTest, sample_davinci_model_dynamic_memory) {
 
   {
     auto mock_runtime = std::make_shared<MockMemRuntime>();
+    auto mock_acl_runtime = std::make_shared<MockAclRuntime>();
     ge::RuntimeStub::SetInstance(mock_runtime);
+    ge::AclRuntimeStub::SetInstance(mock_acl_runtime);
 
     ModelHelper model_helper;
     model_helper.SetSaveMode(true);  // Save to file.
@@ -1744,6 +1779,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_dynamic_memory) {
       model_ids.emplace_back(model_id);
     }
     ge::RuntimeStub::Reset();
+    ge::AclRuntimeStub::Reset();
   }
 
   ModelDumpFiniCmd(ge_executor_);
@@ -1908,10 +1944,10 @@ TEST_F(GeExecutorTest, FileConstant_UserSetDeviceMem) {
     load_arg.mem_size = mem_offset;
 
     {
-      auto mock_runtime = std::make_shared<MockMemRuntime>();
-      ge::RuntimeStub::SetInstance(mock_runtime);
+      auto mock_acl_runtime = std::make_shared<MockAclRuntime>();
+      ge::AclRuntimeStub::SetInstance(mock_acl_runtime);
       EXPECT_EQ(ge_executor.LoadModelFromDataWithArgs(model_id, model_data, load_arg), SUCCESS);
-      ge::RuntimeStub::Reset();
+      ge::AclRuntimeStub::Reset();
     }
 
     GeExecutor ge_executor2;

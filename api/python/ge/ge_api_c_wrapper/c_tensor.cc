@@ -11,8 +11,6 @@
 #include "common/checker.h"
 #include "ge_api_c_wrapper_utils.h"
 #include "graph/utils/tensor_value_utils.h"
-#include <iostream>
-#include <memory>
 
 #ifdef __cplusplus
 
@@ -46,6 +44,18 @@ ge::DataType GeApiWrapper_Tensor_GetDataType(EsCTensor *tensor) {
   return ts->GetDataType();
 }
 
+TensorDesc *GeApiWrapper_Tensor_GetTensorDesc(EsCTensor *tensor) {
+  GE_ASSERT_NOTNULL(tensor);
+  auto *ts = static_cast<Tensor *>(static_cast<void *>(tensor));
+  return new (std::nothrow) TensorDesc(ts->GetTensorDesc());
+}
+
+int32_t GeApiWrapper_Tensor_GetPlacement(EsCTensor *tensor) {
+  GE_ASSERT_NOTNULL(tensor);
+  auto *ts = static_cast<Tensor *>(static_cast<void *>(tensor));
+  return static_cast<int32_t>(ts->GetPlacement());
+}
+
 EsCTensor *GeApiWrapper_Tensor_CreateTensor() {
   auto tensor = new (std::nothrow) ge::Tensor();
   GE_ASSERT_NOTNULL(tensor);
@@ -56,7 +66,6 @@ void GeApiWrapper_Tensor_DestroyEsCTensor(EsCTensor *tensor) {
   auto *ts = static_cast<Tensor *>(static_cast<void *>(tensor));
   delete ts;
 }
-
 
 graphStatus GeApiWrapper_Tensor_GetShape(EsCTensor *tensor, int64_t **dims, size_t *dims_num) {
   auto *ts = static_cast<Tensor *>(static_cast<void *>(tensor));

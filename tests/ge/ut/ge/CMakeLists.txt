@@ -46,8 +46,6 @@ include_directories(${AIR_CODE_DIR}/base)
 include_directories(${AIR_CODE_DIR}/compiler)
 include_directories(${AIR_CODE_DIR}/runtime/v1)
 include_directories(${AIR_CODE_DIR}/api/session)
-include_directories(${AIR_CODE_DIR}/dflow/inc/data_flow)
-include_directories(${AIR_CODE_DIR}/dflow/compiler/session)
 include_directories(${AIR_CODE_DIR}/inc)
 include_directories(${AIR_CODE_DIR}/inc/graph_metadef)
 include_directories(${AIR_CODE_DIR}/inc/external)
@@ -127,9 +125,12 @@ set(DISTINCT_GRAPH_LOAD_TEST_FILES
     "graph/load/model_parser_base_unittest.cc"
     "executor/ge_executor_unittest.cc"
     "executor/om2_model_executor_unittest.cc"
+    "executor/file_const_loader_unittest.cc"
     "executor/executor_utils_unittest.cc"
     "executor/runtime/model_rt_var_manager_unittest.cc"
     "graph/load/model_helper_unittest.cc"
+    "graph/load/model_helper_attr_compression_unittest.cc"
+    "graph/load/model_helper_misc_unittest.cc"
     "graph/load/om2_package_helper_unittest.cc"
     "graph/load/om_file_helper_unittest.cc"
     "hybrid/hybrid_davinci_model_unittest.cc"
@@ -201,8 +202,8 @@ set(PASS_TEST_FILES
     "graph/passes/prevent_gradient_pass_unittest.cc"
     "graph/passes/identity_pass_unittest.cc"
     "graph/passes/tensor_move_delete_pass_unittest.cc"
-    "graph/passes/inner_tensor_move_add_pass_unittest.cc"
-    "graph/passes/inner_tensor_move_delete_pass_unittest.cc"
+    "graph/passes/inner_identity_add_pass_unittest.cc"
+    "graph/passes/inner_identity_delete_pass_unittest.cc"
     "graph/passes/global_step_insert_pass_unittest.cc"
     "graph/passes/placeholder_with_default_pass_unittest.cc"
     "graph/passes/snapshot_pass_unittest.cc"
@@ -265,6 +266,7 @@ set(PASS_TEST_FILES
     "graph/passes/recompute_pass_unittest.cc"
     "graph/passes/split_variable_into_subgraph_pass_unittest.cc"
     "graph/passes/concat_notask_pass_unittest.cc"
+    "graph/passes/pack_notask_pass_unittest.cc"
     "graph/passes/auto_fuse_pass_unittest.cc"
     "graph/passes/algebraic_simplification_pass_unittest.cc"
     "fusion/pattern_unittest.cc"
@@ -281,7 +283,6 @@ set(PASS_TEST_FILES
     "fusion/pass/pattern_fusion_pass_unittest.cc"
     "fusion/pass/decompose_pass_unittest.cc"
     "fusion/pass/reg_pass_unittest.cc"
-    "fusion/pass/fusion_pass_executor_unittest.cc"
 )
 
 set(KERNEL_TEST_FILES
@@ -402,6 +403,8 @@ set(BASE_COMMON_TEST_FILES
     "common/error_registry_unittest.cc"
     "common/zip_archive_unittest.cc"
     "common/om2_codegen_unittest.cc"
+    "common/om2_codegen_model_builder_unittest.cc"
+    "common/control_task_code_builder_unittest.cc"
     "common/program_generator_unittest.cc"
 )
 
@@ -440,10 +443,10 @@ set(MULTI_PARTS_TEST_FILES
     "common/op_unittest.cc"
     "common/op_factory_unittest.cc"
     "common/no_op_unittest.cc"
-    "common/endpoint_unittest.cc"
     "common/ge_deleted_op_unittest.cc"
     "common/ops_kernel_builder_manager_unittest.cc"
     "common/ops_kernel_manager_unittest.cc"
+    "common/custom_ops_kernel_info_store_unittest.cc"
     "common/platform_info_util_unittest.cc"
     "common/dnnengines_unittest.cc"
     "common/engine_manage_unittest.cc"
@@ -474,6 +477,10 @@ set(MULTI_PARTS_TEST_FILES
     "graph/build/label_allocator_unittest.cc"
     "graph/build/run_context_unittest.cc"
     "graph/build/model_cache_unittest.cc"
+    "graph/build/dag/dag_test.cc"
+    "graph/build/dag/dag_log_test.cc"
+    "graph/build/dag/dag_adapter_test.cc"
+    "graph/build/dag/dag_stream_allocator_pass_ut_test.cc"
     "graph/execute/graph_execute_unittest.cc"
     "graph/execute/model_executor_unittest.cc"
     "graph/preprocess/graph_preprocess_unittest.cc"
@@ -611,13 +618,10 @@ target_include_directories(ge_ut_common PRIVATE
     ${ASCEND_INSTALL_PATH}/include
     ${ASCGEN_DIR}/inc
     ${AIR_CODE_DIR}/inc/graph_metadef
-    "${CMAKE_BINARY_DIR}/proto/data_flow_base_proto"
-    "${CMAKE_BINARY_DIR}/proto/data_flow_base_proto/proto"
 )
 
 target_compile_definitions(ge_ut_common PRIVATE
     google=ascend_private
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
 )
 
 target_compile_options(ge_ut_common PRIVATE -g ${AIR_COV_COMPILE_OPTION}
@@ -637,7 +641,6 @@ target_link_libraries(ge_ut_common PRIVATE
     metadef_headers
     datagw_headers
     adump_headers
-    flow_graph
     c_sec
     ascend_protobuf
     json
@@ -646,7 +649,6 @@ target_link_libraries(ge_ut_common PRIVATE
     profiler_stub
     crypto_static
     ascendcl_stub
-    data_flow_base
     minizip_static
 )
 
@@ -696,7 +698,6 @@ target_link_libraries(ut_libge_multiparts_utest
     metadef_headers
     ascendcl_stub
     -Wl,-z,muldefs
-    flow_graph
     symengine
     unified_dlog
     graph
@@ -710,14 +711,12 @@ target_link_libraries(ut_libge_multiparts_utest
     ge_local_opskernel_builder
     ge_runner
     udf_compiler
-    dflow_runner
     ge_runner_v2
     engine
     json
     ascend_protobuf
     ge_graph_dsl
     ge_compiler
-    data_flow_base
     ascendcl_stub
     -Wl,--whole-archive
     atc_static gert gert_op_impl es_ge_test
@@ -826,6 +825,7 @@ target_link_libraries(ut_libge_common_utest
     symengine
     slice
     ge_graph_dsl
+    om2_executor
     ge_compiler
     ge_runner
     ge_executor_shared
@@ -886,12 +886,13 @@ target_include_directories(ut_libge_others_utest PRIVATE
 
 target_compile_definitions(ut_libge_others_utest PRIVATE
     google=ascend_private
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
+    AIR_CODE_DIR=\"${AIR_CODE_DIR}\"
 )
 
 target_link_options(ut_libge_others_utest PRIVATE
     -Wl,--disable-new-dtags
     -Wl,-rpath,${CMAKE_CURRENT_LIST_DIR}
+    -Wl,-rpath,${CMAKE_BINARY_DIR}/compiler
 )
 
 target_link_libraries(ut_libge_others_utest
@@ -900,12 +901,9 @@ target_link_libraries(ut_libge_others_utest
     ascendcl_stub
     ${AIR_COMMON_LINK_OPTION}
     ge_compiler
-    dflow_runner
     gert
     ge_runner
     ge_runner_v2
-    udf_compiler
-    cpu_compiler
     gRPC::grpc++
     gRPC::grpc
     -Wl,--whole-archive
@@ -918,6 +916,106 @@ target_link_libraries(ut_libge_others_utest
 
 add_test(NAME ut_libge_others_utest COMMAND ut_libge_others_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_libge_others_utest.xml)
 set_tests_properties(ut_libge_others_utest PROPERTIES LABELS "ut;ge_common;ut_libge_others_utest" DEPENDS ut_libge_distinct_load_utest)
+
+# ut_fusion_pass_executor_utest
+add_executable(ut_fusion_pass_executor_utest
+    ${COMMON_TEST_FILES}
+    "fusion/pass/fusion_pass_executor_unittest.cc"
+)
+
+add_dependencies(ut_fusion_pass_executor_utest
+    mdat
+    ge_python_pass_bridge
+)
+
+target_compile_options(ut_fusion_pass_executor_utest PRIVATE ${AIR_COMMON_COMPILE_OPTION}
+    -Werror=format
+    -Wno-deprecated-declarations
+    -Wall -Wfloat-equal -Werror
+    -Wno-subobject-linkage
+)
+
+target_include_directories(ut_fusion_pass_executor_utest PRIVATE
+    ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
+    ${ASCEND_INSTALL_PATH}/include
+    ${ASCGEN_DIR}/inc
+)
+
+target_compile_definitions(ut_fusion_pass_executor_utest PRIVATE
+    google=ascend_private
+    AIR_CODE_DIR=\"${AIR_CODE_DIR}\"
+    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
+)
+
+target_link_options(ut_fusion_pass_executor_utest PRIVATE
+    -Wl,--disable-new-dtags
+    -Wl,-rpath,${CMAKE_CURRENT_LIST_DIR}
+    -Wl,-rpath,${CMAKE_BINARY_DIR}/compiler
+)
+
+target_link_libraries(ut_fusion_pass_executor_utest
+    intf_llt_pub
+    metadef_headers
+    ascendcl_stub
+    ${AIR_COMMON_LINK_OPTION}
+    ge_compiler
+    gert
+    register
+    graph
+    graph_base
+    unified_dlog
+    -Wl,-z,muldefs
+    -Wl,--whole-archive
+    ge_runtime_stub
+    rt2_registry_static
+    -Wl,--no-whole-archive
+    ge_running_env
+    ${COMMON_SHARED_LIBRARIES}
+    GTest::gtest
+    GTest::gtest_main
+    GTest::gmock_main
+    -lrt
+    -ldl
+    -Wl,--no-as-needed
+    es_ge_test
+    GTest::gmock
+    -Wl,--as-needed
+)
+
+target_link_options(ut_fusion_pass_executor_utest PRIVATE
+        -rdynamic
+        -Wl,-Bsymbolic
+        )
+
+# 安装 ge_py wheel 到测试专用目录
+set(FUSION_PASS_PY_INSTALL_DIR ${CMAKE_CURRENT_BINARY_DIR}/fusion_pass_py_install)
+
+add_custom_command(
+    OUTPUT ${FUSION_PASS_PY_INSTALL_DIR}/.installed
+    COMMAND ${CMAKE_COMMAND} -E remove_directory ${FUSION_PASS_PY_INSTALL_DIR}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${FUSION_PASS_PY_INSTALL_DIR}
+    COMMAND ${HI_PYTHON} -m pip install --target ${FUSION_PASS_PY_INSTALL_DIR}
+            ${CMAKE_BINARY_DIR}/api/python/ge/ge_py-0.0.1-py3-none-any.whl --force-reinstall
+    COMMAND ${HI_PYTHON} -m pip install --target ${FUSION_PASS_PY_INSTALL_DIR}
+            ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/whl/es_ut_test-1.0.0-py3-none-any.whl --force-reinstall
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:eager_style_graph_builder_base> ${FUSION_PASS_PY_INSTALL_DIR}/ge/_capi/
+    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/lib64/libes_ut_test.so ${FUSION_PASS_PY_INSTALL_DIR}/ge/_capi/
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:_ge_pass_native> ${FUSION_PASS_PY_INSTALL_DIR}/ge/passes/
+    COMMAND ${CMAKE_COMMAND} -E touch ${FUSION_PASS_PY_INSTALL_DIR}/.installed
+    DEPENDS ge_python eager_style_graph_builder_base es_ut_test _ge_pass_native
+    COMMENT "Installing ge-py wheel for fusion_pass_executor_utest"
+)
+
+add_custom_target(install_ge_py_for_fusion_pass_ut DEPENDS
+    ${FUSION_PASS_PY_INSTALL_DIR}/.installed)
+
+add_dependencies(ut_fusion_pass_executor_utest install_ge_py_for_fusion_pass_ut)
+
+add_test(NAME ut_fusion_pass_executor_utest COMMAND ut_fusion_pass_executor_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_fusion_pass_executor_utest.xml)
+set_tests_properties(ut_fusion_pass_executor_utest PROPERTIES
+    LABELS "ut;ge_common;ut_fusion_pass_executor_utest"
+    ENVIRONMENT "PYTHONPATH=${FUSION_PASS_PY_INSTALL_DIR}"
+)
 
 # libge_label_maker_utest
 add_executable(ut_libge_label_maker_utest
@@ -961,7 +1059,7 @@ target_link_libraries(ut_libge_label_maker_utest
     es_ge_test
     -Wl,--no-whole-archive
     ge_running_env GTest::gtest GTest::gtest_main GTest::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl
-    -Wl,--no-as-needed unified_dlog GTest::gmock -Wl,--as-needed
+    -Wl,--no-as-needed ascendcl_stub unified_dlog GTest::gmock -Wl,--as-needed
 )
 
 add_test(NAME ut_libge_label_maker_utest COMMAND ut_libge_label_maker_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_libge_label_maker_utest.xml)
@@ -1010,7 +1108,7 @@ target_link_libraries(ut_libge_kernel_utest
         ge_compiler
         -Wl,--no-whole-archive
         ge_running_env GTest::gtest GTest::gtest_main GTest::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl
-        -Wl,--no-as-needed GTest::gmock -Wl,--as-needed
+        -Wl,--no-as-needed ascendcl_stub GTest::gmock -Wl,--as-needed
 )
 
 add_test(NAME ut_libge_kernel_utest COMMAND ut_libge_kernel_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_libge_kernel_utest.xml)
@@ -1040,7 +1138,6 @@ target_compile_options(ut_libge_distinct_load_utest PRIVATE
 
 target_compile_definitions(ut_libge_distinct_load_utest PRIVATE
     google=ascend_private
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
 )
 
 target_include_directories(ut_libge_distinct_load_utest PRIVATE
@@ -1052,6 +1149,7 @@ target_include_directories(ut_libge_distinct_load_utest PRIVATE
     ${AIR_CODE_DIR}/runtime/communication
     ${AIR_CODE_DIR}/tests/ge/ut/ge/runtime/fast_v2
     ${AIR_CODE_DIR}/tests/depends/op_stub
+    ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
     ${ASCEND_INSTALL_PATH}/include)
 
 target_link_options(ut_libge_distinct_load_utest PRIVATE
@@ -1065,7 +1163,6 @@ target_link_libraries(ut_libge_distinct_load_utest
     ascendcl_stub
     datagw_headers
     msprof_headers
-    flow_graph
     symengine
     gert
     ge_compiler
@@ -1176,7 +1273,6 @@ target_link_libraries(ut_jit_execution
         ge_compiler
         ge_runner
         ge_runner_v2
-        dflow_runner
         symengine
         aihacb_autofusion_stub
         gert

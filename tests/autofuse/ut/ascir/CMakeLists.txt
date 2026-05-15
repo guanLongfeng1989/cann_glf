@@ -9,6 +9,7 @@ add_library(test_ascir_ut OBJECT
     reg_func/test_reg_func_compare.cpp
     reg_func/test_reg_func_concat.cpp
     reg_func/test_reg_func_div.cpp
+    reg_func/test_reg_func_remainder.cpp
     reg_func/test_reg_func_is_nan.cpp
     reg_func/test_reg_func_logic_and.cpp
     reg_func/test_reg_func_logic_not.cpp
@@ -28,6 +29,9 @@ add_library(test_ascir_ut OBJECT
     reg_func/test_reg_func_gather.cpp
     reg_func/test_reg_func_erf.cpp
     reg_func/test_reg_func_axpy.cpp
+    reg_func/test_reg_func_welford.cpp
+    reg_func/test_reg_func_abs.cpp
+    reg_func/test_reg_func_reduce_max.cpp
     code_dumper_unittest.cc
     ascir_utils_unittest.cc
 )

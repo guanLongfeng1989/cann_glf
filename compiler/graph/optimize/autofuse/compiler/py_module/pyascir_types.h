@@ -42,6 +42,8 @@ class SizeExpr {
   static PyObject *Add(PyObject *self, PyObject *args);
   static PyObject *Mul(PyObject *self, PyObject *args);
   static PyObject *Div(PyObject *self, PyObject *args);
+  static PyObject *Sub(PyObject *self, PyObject *args);
+  static PyObject *Negate(PyObject *self);
   static PyObject *Pow(PyObject *self, PyObject *args, PyObject *modulo);
   static PyObject *Remainder(PyObject *self, PyObject *args);
   static PyObject *FloorDiv(PyObject *self, PyObject *args);
@@ -184,6 +186,7 @@ class FusedScheduledResult {
   static PyObject* GetName(PyObject *self_pyobject);
   static PyObject* IsCubeType(PyObject *self_pyobject);
   static PyObject* GetCubeAttributes(PyObject *self_pyobject);
+  static PyObject* IsConvType(PyObject *self_pyobject);
 };
 
 #define SET_DICT_LONG(dict, key, value) do { \

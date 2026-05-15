@@ -873,7 +873,7 @@ bool ModelSerializeImp::UnserializeModel(Model &model, proto::ModelDef &model_pr
   if (!graphs_proto.empty()) {
     // 从图集合中找到根图
     const auto it = graphs.find(graphs_proto[0].name());
-    GE_ASSERT_TRUE(it != graphs.end(), "Can not find graph: %s in graph map",
+    GE_ASSERT_TRUE(it != graphs.end(), "Cannot find graph: %s in graph map",
         graphs_proto[0].name().c_str());
     model.graph_ = it->second;
     // 存在子图的情况下需要构造图直接的关系
@@ -953,6 +953,9 @@ static bool ReadProtoFromBinaryFile(const uint8_t *const data, const size_t len,
                    return false, "[Check][Param] data is null.");
   GE_CHK_BOOL_EXEC(proto != nullptr, REPORT_INNER_ERR_MSG("E18888", "param proto is nullptr, check invalid.");
                    return false, "[Check][Param] proto is null.");
+  GE_CHK_BOOL_EXEC(len <= static_cast<size_t>(INT32_MAX),
+                   REPORT_INNER_ERR_MSG("E18888", "param len %zu exceeds INT32_MAX, check invalid.", len);
+                   return false, "[Check][Param] len %zu exceeds INT32_MAX.", len);
 
   google::protobuf::io::CodedInputStream coded_stream(data, static_cast<int32_t>(len));
   // 2048M -1
@@ -1116,7 +1119,7 @@ Buffer ModelSerialize::SerializeModel(const Model &model, const std::string &pat
   // if is_need_separate is not enable, return failed
   if (!is_need_separate) {
     GELOGE(GRAPH_FAILED, "[Serialize][Model] Model is larger than 2G, "
-                         "but can not separate in this scenario, you can use external_weight instead");
+                         "but cannot separate in this scenario, you can use external_weight instead");
     return Buffer();
   }
   GELOGW("[Serialize][Model] Model could larger than 2G, need separate");

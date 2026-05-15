@@ -25,9 +25,6 @@ add_executable(fe_ut
         ${FE_SRC_CC_LIST}
         ${CMAKE_CURRENT_LIST_DIR}/testcase/main.cc
         ${FE_TEST_ROOT_PATH}/graph_constructor/fe_llt_utils.cc
-        ${CMAKE_CURRENT_LIST_DIR}/stub/Python.cc
- 	${CMAKE_CURRENT_LIST_DIR}/stub/Python_stub.cc
- 	${CMAKE_CURRENT_LIST_DIR}/stub/te_llt_utils.cc
         ${FE_TEST_ROOT_PATH}/graph_constructor/pass_manager.cc
         ${FE_TEST_ROOT_PATH}/graph_constructor/ub_pass_manager.cc
         ${FE_TEST_ROOT_PATH}/graph_constructor/graph_builder_utils.cc
@@ -173,22 +170,7 @@ add_executable(fe_ut
         ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/cmo/generate_cmo_type_invalid_ut.cc
         ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/cmo/generate_cmo_type_manager_ut.cc
         ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/lx_fusion_optimizer/lx_fusion_optimizer_unit_test.cc
-        ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/trace_handle_manager/trace_handle_manager_unittest.cc
-        ${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/stub/common_stub.cc
-        ${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/stub/example_utest_stub.cc 
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/api/fusion_api_ut.cc
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/common/te_config_info_ut.cc
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/cache/te_cache_manager_ut.cc
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/python_adapter/py_object_utils_ut.cc
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/python_adapter/py_decouple_ut.cc
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/python_adapter/py_adapter_manager_ut.cc
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/te_fusion_base.cc
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/te_fusion_test.cc
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/te_fusion_fuzzy_build.cc
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/te_fusion_build_file_ut.cc
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/te_fusion_py_obj_ut.cc
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/te_fusion_binary_ut.cc
- 	${CMAKE_CURRENT_LIST_DIR}/testcase/op_compile_adapter/testcase/te_fusion_dfx_ut.cc)
+        ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/trace_handle_manager/trace_handle_manager_unittest.cc)
         
 
 target_include_directories(fe_ut PRIVATE
@@ -205,10 +187,12 @@ target_include_directories(fe_ut PRIVATE
         ${AIR_CODE_DIR}/tests/engines/nn_engine/depends
         ${AIR_CODE_DIR}/tests/engines/nn_engine/depends/ops_stub
         ${AIR_CODE_DIR}/tests/engines/nn_engine/graph_constructor
+        ${AIR_CODE_DIR}/
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/base
         ${AIR_CODE_DIR}/inc/external
         ${AIR_CODE_DIR}/inc/framework
+        ${AIR_CODE_DIR}/inc/graph_metadef/exe_graph
         ${AIR_CODE_DIR}/compiler/graph/fusion/pass
         ${GTEST_INCLUDE}
         ${CMAKE_BINARY_DIR}/proto/fe_ut
@@ -233,6 +217,8 @@ target_link_directories(fe_ut PRIVATE
 
 target_link_libraries(fe_ut PRIVATE
         $<$<STREQUAL:${ENABLE_ASAN},true>:-fsanitize=address>
+        air_headers
+        metadef_headers
         slog_headers
         mmpa_headers
         cce_headers
@@ -244,11 +230,11 @@ target_link_libraries(fe_ut PRIVATE
         $<BUILD_INTERFACE:atrace_headers>
         atrace_stub
         exe_graph
-        lowering
-        graph
+        lowering_pkg
+        graph_pkg
         metadef
-#        graph_base
-        register
+        register_pkg
+        graph_base_pkg
         opp_registry
         op_tiling_rt2_stub
         ge_common_pkg

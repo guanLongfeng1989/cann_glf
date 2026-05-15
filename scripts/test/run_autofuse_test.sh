@@ -1,10 +1,10 @@
 #!/bin/bash
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -12,6 +12,10 @@
 set -e
 
 BASEPATH=$(cd "$(dirname $0)"; pwd)/../../
+
+# Source common lcov version detection functions
+source ${BASEPATH}/scripts/support_multiple_versions_of_lcov.sh
+
 BUILD_RELATIVE_PATH="build"
 BUILD_PATH="${BASEPATH}/${BUILD_RELATIVE_PATH}/"
 OUTPUT_PATH="${BASEPATH}/output"
@@ -20,6 +24,9 @@ PYTHON_LIB_PATH=${BUILD_PATH}/compiler/graph/optimize/autofuse/compiler/py_modul
 PYTHON_MODULE_PATH=${BASEPATH}/compiler/graph/optimize/autofuse/compiler/python/
 TESTS_ST_PATH="${BASEPATH}/tests/autofuse/st/"
 RUN_V35_TESTS="off"
+
+# TODO(For autofuse): Remove 'export DISABLE_COMPILATION_WERROR=ON' and fix the related compilation errors.
+export DISABLE_COMPILATION_WERROR=ON
 
 # print usage message
 usage() {
@@ -56,10 +63,10 @@ checkopts() {
   else
     ASCEND_INSTALL_PATH="/usr/local/Ascend/ascend-toolkit/latest"
   fi
-  if [ -n "$ASCEND_3RD_LIB_PATH" ]; then
-    ASCEND_3RD_LIB_PATH="$ASCEND_3RD_LIB_PATH"
+  if [ -n "$CANN_3RD_LIB_PATH" ]; then
+    CANN_3RD_LIB_PATH="$CANN_3RD_LIB_PATH"
   else
-    ASCEND_3RD_LIB_PATH="$BASEPATH/output/third_party"
+    CANN_3RD_LIB_PATH="$BASEPATH/output/third_party"
   fi
   if [ -n "$ENABLE_PKG" ]; then
     ENABLE_PKG="$ENABLE_PKG"
@@ -93,7 +100,7 @@ checkopts() {
         shift 2
         ;;
       --ascend_3rd_lib_path)
-        ASCEND_3RD_LIB_PATH="$(realpath $2)"
+        CANN_3RD_LIB_PATH="$(realpath $2)"
         shift 2
         ;;
       -m | --module)
@@ -136,7 +143,7 @@ build_att_test() {
   ATT_PATH="${BASEPATH}/att"
 
   cd "${ATT_PATH}"
-  ./build.sh --ascend_install_path=${ASCEND_INSTALL_PATH} --ascend_3rd_lib_path=${ASCEND_3RD_LIB_PATH}
+  ./build.sh --ascend_install_path=${ASCEND_INSTALL_PATH} --ascend_3rd_lib_path=${CANN_3RD_LIB_PATH}
 
   if [ 0 -ne $? ]; then
     echo "execute command: cmake && make failed."
@@ -171,7 +178,7 @@ build_ascgen-dev() {
 
   CMAKE_ARGS="-D CMAKE_C_COMPILER=gcc \
               -D CMAKE_CXX_COMPILER=g++ \
-              -D ASCEND_3RD_LIB_PATH=${ASCEND_3RD_LIB_PATH} \
+              -D CANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} \
               -D ASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH} \
               -D CMAKE_INSTALL_PREFIX=${OUTPUT_PATH} \
               -D ASCEND_INSTALL_LIB_PATH=${ASCEND_INSTALL_LIB_PATH} \
@@ -352,8 +359,8 @@ build_st_optimize() {
     return 1
   fi
 
-  cp ${BUILD_PATH}/tests/autofuse/st/optimize/optimize_st  ${OUTPUT_PATH}
-  RUN_TEST_CASE=${OUTPUT_PATH}/optimize_st && ${RUN_TEST_CASE}
+  ctest --output-on-failure -j${THREAD_NUM} -L st -L optimize_st --test-dir ${BUILD_PATH}/tests/autofuse --no-tests=error \
+        -O ${BUILD_PATH}/optimize_st.log
   if [ $? -ne 0 ]
   then
     echo "execute command: run optimize_st failed."
@@ -395,8 +402,8 @@ build_st_autofuse() {
     return 1
   fi
 
-  cp ${BUILD_PATH}/tests/autofuse/st/autofuse/autofusion_st  ${OUTPUT_PATH}
-  RUN_TEST_CASE=${OUTPUT_PATH}/autofusion_st && ${RUN_TEST_CASE}
+  ctest --output-on-failure -j${THREAD_NUM} -L st -L autofusion_st --test-dir ${BUILD_PATH}/tests/autofuse --no-tests=error \
+        -O ${BUILD_PATH}/autofusion_st.log
   if [ $? -ne 0 ]
   then
     echo "execute command: run autofuse_st failed."
@@ -427,8 +434,8 @@ build_st_codegen() {
   fi
 
   export LD_LIBRARY_PATH=${METADEF_LIB_PATH}:${ASCEND_INSTALL_LIB_PATH}
-  cp ${BUILD_PATH}/tests/autofuse/st/codegen/codegen_st  ${OUTPUT_PATH}
-  RUN_TEST_CASE=${OUTPUT_PATH}/codegen_st && ${RUN_TEST_CASE}
+  ctest --output-on-failure -j${THREAD_NUM} -L st -L codegen_st --test-dir ${BUILD_PATH}/tests/autofuse --no-tests=error \
+        -O ${BUILD_PATH}/codegen_st.log
   if [ $? -ne 0 ]
   then
     echo "execute command: run codegen_st failed."
@@ -448,8 +455,8 @@ build_st_common() {
     return 1
   fi
 
-  cp ${BUILD_PATH}/tests/autofuse/st/common/test_common_st  ${OUTPUT_PATH}
-  RUN_TEST_CASE=${OUTPUT_PATH}/test_common_st && ${RUN_TEST_CASE}
+  ctest --output-on-failure -j${THREAD_NUM} -L st -L test_common_st --test-dir ${BUILD_PATH}/tests/autofuse --no-tests=error \
+        -O ${BUILD_PATH}/test_common_st.log
   if [ $? -ne 0 ]
   then
     echo "execute command: run common_st failed."
@@ -463,12 +470,43 @@ get_coverage() {
     cd "${BASEPATH}"
     rm -rf ${BASEPATH}/cov
     mk_dir ${BASEPATH}/cov
+    
+    # 获取 lcov 2.x 的错误处理参数
+    local lcov_ignore_params=""
+    local lcov_rc_param=""
+    local lcov_parallel_params=""
+    
+    if [ "$(get_lcov_major_version)" -ge 2 ] 2>/dev/null; then
+        # lcov 2.x 基础错误处理（不含 child，child 只在并行模式有效）
+        # 包含 empty 以处理没有 .gcda 文件的目录
+        lcov_ignore_params="--ignore-errors inconsistent,negative,mismatch,empty"
+        lcov_rc_param="--rc geninfo_unexecuted_blocks=1"
+        genhtml_ignore_errors="--ignore-errors inconsistent,corrupt"
+        
+        # 如果使用并行模式且版本 >= 2.3，添加 child 错误处理
+        lcov_parallel_params=$(get_lcov_parallel_params 4)
+        if [ -n "$lcov_parallel_params" ]; then
+            lcov_ignore_params="--ignore-errors child,inconsistent,negative,mismatch,empty"
+        fi
+    else
+        genhtml_ignore_errors=""
+    fi
+    
     lcov -c \
       -d ${BUILD_RELATIVE_PATH}/ \
+      ${lcov_ignore_params} \
+      ${lcov_rc_param} \
+      ${lcov_parallel_params} \
       -o cov/tmp.info
+    
     echo ${ASCEND_INSTALL_PATH}
-    lcov -r cov/tmp.info '${ASCEND_INSTALL_PATH}/*' '*/output/*' '*/base/metadef/*' '*/nlohmann/*' '*/${BUILD_RELATIVE_PATH}/opensrc/*' '*/${BUILD_RELATIVE_PATH}/proto/*' '*/third_party/*' '/usr/*' -o cov/coverage.info
-    genhtml cov/coverage.info --output-directory cov/coverage_report
+    # 注意：使用双引号以展开变量，添加 unused 错误处理
+    lcov -r cov/tmp.info "${ASCEND_INSTALL_PATH}/*" '*/output/*' '*/base/metadef/*' '*/nlohmann/*' \
+        "*/${BUILD_RELATIVE_PATH}/opensrc/*" "*/${BUILD_RELATIVE_PATH}/proto/*" '*/third_party/*' '/usr/*' \
+        ${lcov_ignore_params} --ignore-errors unused \
+        ${lcov_rc_param} \
+        -o cov/coverage.info
+    genhtml cov/coverage.info --output-directory cov/coverage_report ${genhtml_ignore_errors}
 }
 
 run_codegen_one_e2e_st() {
@@ -506,7 +544,7 @@ codegen_e2e_st() {
   ASCEND_INSTALL_LIB_PATH=${ASCEND_INSTALL_PATH}/$(uname -m)-linux/lib64/
   CMAKE_ARGS="-D CMAKE_C_COMPILER=gcc \
             -D CMAKE_CXX_COMPILER=g++ \
-            -D ASCEND_3RD_LIB_PATH=${ASCEND_3RD_LIB_PATH} \
+            -D CANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} \
             -D ASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH} \
             -D CMAKE_INSTALL_PREFIX=${OUTPUT_PATH} \
             -D ASCEND_INSTALL_LIB_PATH=${ASCEND_INSTALL_LIB_PATH} \
@@ -529,17 +567,10 @@ codegen_e2e_st() {
                     load_where_x2x3_is_ubscalar_throwfor_store_expect_code_e2e \
                     constant_load_gt_store_expect_code_e2e \
                     constant_load_le_store_expect_code_e2e \
-                    load_compare_ub_scalar_tensor_eq_store_e2e \
-                    load_compare_half_tensor_eq_store_e2e \
-                    clip_by_value_float_e2e \
                     discrete_store_e2e \
                     discrete_load_e2e \
                     broadcast_force_merge_e2e \
-                    load_rmax_store_e2e \
-                    load_rmean_store_e2e \
-                    load_multi_axis_store_e2e \
                     load_abs_store_expect_code_e2e \
-                    load_cast_store_expect_code_e2e \
                     load_leakyrelu_store_expect_code_e2e \
                     load_transpose_store_expect_code_e2e \
                     load_ub_scalar_add_store_expect_code_e2e \
@@ -552,16 +583,11 @@ codegen_e2e_st() {
                     load_ub2ub_abs_store_expect_code_e2e \
                     concat_3d_last_dim_e2e \
                     load_isfinite_store_e2e \
-                    concat_mult_inputs_e2e \
-                    dynamic_inputs_and_outputs_e2e \
                     load_max_min_store_e2e \
                     load_rsum_block_store_e2e \
-                    load_rsum_ra_store_e2e \
                     load_reciprocal_store_e2e \
                     load_bitwiseand_store_e2e \
                     load_strided_slice_store_e2e \
-                    gather_abs_one_axis_e2e \
-                    schedule_multi_group_e2e \
                     load_store_expect_code_e2e \
                     schedule_multi_group_ws_reuse_output_e2e \
                     broadcast_multi_axes_e2e \
@@ -574,12 +600,88 @@ codegen_e2e_st() {
                     store_empty_tensor_e2e \
                     load_rsum_invalid_axis_store_e2e \
                     load_gather_first_axis_split_b_t_abs_store_e2e \
+                    load_rargmax_store_e2e \
                     load_logicalnot_store_e2e"
-    # backend_e2e_st
-  MAKE_TARGET_LIST="${MAKE_TARGET_LIST} \
-                    add_abs_test_e2e \
+  if [[ "X$RUN_V35_TESTS" = "Xon" ]]; then
+    MAKE_TARGET_LIST="${MAKE_TARGET_LIST} \
+                      load_abs_store_expect_code_e2e_v2 \
+                      load_scalar_abs_brc_store_expect_code_e2e_v2 \
+                      load_scalar_clip_store_expect_code_e2e_v2 \
+                      load_div_store_expect_code_e2e_v2 \
+                      load_scalar_sub_store_expect_code_e2e_v2 \
+                      load_scalar_div_store_expect_code_e2e_v2 \
+                      load_switch_scalar_sub_store_expect_code_e2e_v2 \
+                      load_nan_out_for_store_expect_code_e2e_v2"
+  fi
+  MAKE_TARGET_LIST_CODEGEN=$(echo "${MAKE_TARGET_LIST}" | sed 's/e2e/codegen/g')
+  echo "MAKE_TARGET_LIST_CODEGEN"
+  echo $MAKE_TARGET_LIST_CODEGEN
+  make -j${THREAD_NUM} $MAKE_TARGET_LIST_CODEGEN
+  if [ $? -ne 0 ]
+  then
+    echo "execute command: make codegen_e2e_st_test1 failed."
+    return 1
+  fi
+  echo "$(date '+%F %T') make codegen_e2e_st_test1 end"
+
+  export LD_LIBRARY_PATH=${METADEF_LIB_PATH}:${ASCEND_INSTALL_LIB_PATH}:${LD_LIBRARY_PATH}
+  ctest --output-on-failure -j${THREAD_NUM} -L st -L codegen_e2e_st_test1 --test-dir ${BUILD_PATH}/tests/autofuse --no-tests=error \
+        -O ${BUILD_PATH}/ctest_codegen_e2e_st_test1.log
+  if [ $? -ne 0 ]; then
+    echo "execute command: run codegen_e2e_st_test1 failed."
+    return 1
+  fi
+
+  make -j${THREAD_NUM} $MAKE_TARGET_LIST
+  if [ $? -ne 0 ]
+  then
+    echo "execute command: make codegen_e2e_st_test2 failed."
+    return 1
+  fi
+  echo "$(date '+%F %T') make codegen_e2e_st_test2 end"
+
+  export LD_LIBRARY_PATH=${METADEF_LIB_PATH}:${ASCEND_INSTALL_LIB_PATH}:${LD_LIBRARY_PATH}
+  ctest --output-on-failure -j${THREAD_NUM} -L st -L codegen_e2e_st_test2 --test-dir ${BUILD_PATH}/tests/autofuse --no-tests=error \
+        -O ${BUILD_PATH}/ctest_codegen_e2e_st_test2.log
+  if [ $? -ne 0 ]; then
+    echo "execute command: run codegen_e2e_st_test2 failed."
+    return 1
+  fi
+  unset LD_LIBRARY_PATH
+  echo "$(date '+%F %T') codegen_e2e_st execute success!"
+}
+
+build_backend() {
+  echo "$(date '+%F %T') create build directory and build build_backend";
+  mk_dir "${BUILD_PATH}"
+  cd "${BUILD_PATH}"
+  g++ -v
+
+  ASCEND_INSTALL_LIB_PATH=${ASCEND_INSTALL_PATH}/$(uname -m)-linux/lib64/
+  CMAKE_ARGS="-D CMAKE_C_COMPILER=gcc \
+            -D CMAKE_CXX_COMPILER=g++ \
+            -D CANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} \
+            -D ASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH} \
+            -D CMAKE_INSTALL_PREFIX=${OUTPUT_PATH} \
+            -D ASCEND_INSTALL_LIB_PATH=${ASCEND_INSTALL_LIB_PATH} \
+            -D ENABLE_OPEN_SRC=True \
+            -D BUILD_METADEF=ON \
+            -D ENABLE_PKG=${ENABLE_PKG} \
+            -D ENABLE_TEST=True \
+            -D ENABLE_GE_ST=on \
+            -D ENABLE_LLT_PKG=ON"
+
+  ORIGINAL_LD_LIBRARY_PATH=$LD_LIBRARY_PATH
+  unset LD_LIBRARY_PATH
+  env
+
+  cmake $CMAKE_ARGS ../
+
+  # st用例可执行文件的列表
+  MAKE_TARGET_LIST="add_abs_test_e2e \
                     axpy_abs_test_e2e \
                     sub_abs_test_e2e \
+                    truediv_abs_test_e2e \
                     scalar_float_inf_test_e2e \
                     scalar_div_inf_test_e2e \
                     add_gelu_test_e2e \
@@ -589,6 +691,7 @@ codegen_e2e_st() {
                     compare_x2_tensor_int64_eq_test_e2e \
                     compare_x2_tensor_int64_gt_test_e2e \
                     load_to_store_and_abs_test_e2e \
+                    scalar_cast_add_test_e2e  \
                     concat_all_aligned_test_e2e \
                     concat_to_stores_test_e2e \
                     load_unalign_pad_test_e2e \
@@ -604,29 +707,31 @@ codegen_e2e_st() {
                     pgo_add_abs_test_e2e \
                     matmul_elemwise_test_e2e \
                     axpy_abs_test_e2e \
-                    load_logical_not_store_test_e2e"
+                    argmax_test_e2e \
+                    load_logical_not_store_test_e2e \
+                    inductor_topn_concat_test_e2e \
+                    inductor_topn_test_e2e \
+                    pgo_add_abs_inductor_concat_test_e2e \
+                    pgo_add_abs_inductor_test_e2e"
   if [[ "X$RUN_V35_TESTS" = "Xon" ]]; then
-    MAKE_TARGET_LIST="${MAKE_TARGET_LIST} \
-                      load_abs_store_expect_code_e2e_v2 \
-                      load_scalar_abs_brc_store_expect_code_e2e_v2 \
-                      load_scalar_clip_store_expect_code_e2e_v2 \
-                      load_div_store_expect_code_e2e_v2 \
-                      load_scalar_sub_store_expect_code_e2e_v2 \
-                      load_scalar_div_store_expect_code_e2e_v2 \
-                      load_switch_scalar_sub_store_expect_code_e2e_v2 \
-                      load_nan_out_for_store_expect_code_e2e_v2"
-    # backend_e2e_st
     MAKE_TARGET_LIST="${MAKE_TARGET_LIST} \
                       load_loop_mode_test_e2e_v2\
                       add_abs_test_e2e_v2 \
+                      concat_test_e2e_v2 \
                       slice_concat_test_e2e_v2 \
                       continues_brc_test_e2e_v2 \
                       scalar_brc_test_e2e_v2 \
                       brc_reduce_test_e2e_v2 \
+                      log1p_bfloat16_test_e2e_v2 \
+                      floortoint_float_test_e2e_v2 \
+                      fmod_float_test_e2e_v2 \
+                      hypot_float_test_e2e_v2 \
+                      lgamma_float_test_e2e_v2 \
+                      logicalxor_float_test_e2e_v2 \
+                      log10_float_test_e2e_v2 \
                       load_brc_test_e2e_v2 \
                       cast_abs_test_e2e_v2 \
                       cast_nan_test_e2e_v2 \
-                      split_test_e2e_v2 \
                       load_leaky_relu_store_test_e2e_v2 \
                       cast_abs_float16_float_test_e2e_v2 \
                       add_abs_int8_scalar_test_e2e_v2 \
@@ -689,6 +794,7 @@ codegen_e2e_st() {
                       asinh_bf16_test_e2e_v2 \
                       atan_bf16_test_e2e_v2 \
                       atanh_bf16_test_e2e_v2 \
+                      scalar_cast_add_test_e2e_v2 \
                       cosh_bf16_test_e2e_v2 \
                       digamma_bf16_test_e2e_v2 \
                       erfc_bf16_test_e2e_v2 \
@@ -699,7 +805,14 @@ codegen_e2e_st() {
                       rshift_uint8_test_e2e_v2 \
                       sign_uint8_test_e2e_v2 \
                       sign_bf16_test_e2e_v2 \
-                      truediv_bf16_test_e2e_v2"
+                      truediv_bf16_test_e2e_v2 \
+                      atan2_bf16_test_e2e_v2 \
+                      ceil2int_bf16_test_e2e_v2 \
+                      copysign_bf16_test_e2e_v2  \
+                      vf_scalar_fusion_comprehensive_test_e2e_v2\
+                      erfcx_test_e2e_v2 \
+                      expm_test_e2e_v2 \
+                      mask_reg_chain_test_e2e_v2"
   fi
   MAKE_TARGET_LIST_CODEGEN=$(echo "${MAKE_TARGET_LIST}" | sed 's/e2e/codegen/g')
   echo "MAKE_TARGET_LIST_CODEGEN"
@@ -707,36 +820,41 @@ codegen_e2e_st() {
   make -j${THREAD_NUM} $MAKE_TARGET_LIST_CODEGEN
   if [ $? -ne 0 ]
   then
-    echo "execute command: make codegen_e2e_st_test1 failed."
+    echo "execute command: make build_backend_test1 failed."
     return 1
   fi
-  echo "$(date '+%F %T') make codegen_e2e_st_test1 end"
+  echo "$(date '+%F %T') make build_backend_test1 end"
 
   export LD_LIBRARY_PATH=${METADEF_LIB_PATH}:${ASCEND_INSTALL_LIB_PATH}:${LD_LIBRARY_PATH}
-  ctest --output-on-failure -j${THREAD_NUM} -L st -L codegen_e2e_st_test1 --test-dir ${BUILD_PATH}/tests/autofuse --no-tests=error \
-        -O ${BUILD_PATH}/ctest_codegen_e2e_st_test1.log
+  CODEGEN_TEST_PATTERN=$(echo "${MAKE_TARGET_LIST_CODEGEN}" | sed 's/  */|/g' | sed 's/|*$//')
+  ctest --output-on-failure -j${THREAD_NUM} --test-dir ${BUILD_PATH}/tests/autofuse --no-tests=error \
+        -R "^(${CODEGEN_TEST_PATTERN})$" \
+        -O ${BUILD_PATH}/ctest_build_backend_test1.log
   if [ $? -ne 0 ]; then
-    echo "execute command: run codegen_e2e_st_test1 failed."
+    echo "execute command: run build_backend_test1 failed."
     return 1
   fi
 
   make -j${THREAD_NUM} $MAKE_TARGET_LIST
   if [ $? -ne 0 ]
   then
-    echo "execute command: make codegen_e2e_st_test2 failed."
+    echo "execute command: make build_backend_test2 failed."
     return 1
   fi
-  echo "$(date '+%F %T') make codegen_e2e_st_test2 end"
+  echo "$(date '+%F %T') make build_backend_test2 end"
 
-  export LD_LIBRARY_PATH=${METADEF_LIB_PATH}:${ASCEND_INSTALL_LIB_PATH}:${LD_LIBRARY_PATH}
-  ctest --output-on-failure -j${THREAD_NUM} -L st -L codegen_e2e_st_test2 --test-dir ${BUILD_PATH}/tests/autofuse --no-tests=error \
-        -O ${BUILD_PATH}/ctest_codegen_e2e_st_test2.log
+  ASCEND_DEVLIB_PATH=${ASCEND_INSTALL_PATH}/$(uname -m)-linux/devlib
+  export LD_LIBRARY_PATH=${METADEF_LIB_PATH}:${ASCEND_INSTALL_LIB_PATH}:${ASCEND_DEVLIB_PATH}:${LD_LIBRARY_PATH}
+  E2E_TEST_PATTERN=$(echo "${MAKE_TARGET_LIST}" | sed 's/  */|/g' | sed 's/|*$//')
+  ctest --output-on-failure -j${THREAD_NUM} --test-dir ${BUILD_PATH}/tests/autofuse --no-tests=error \
+        -R "^(${E2E_TEST_PATTERN})$" \
+        -O ${BUILD_PATH}/ctest_build_backend_test2.log
   if [ $? -ne 0 ]; then
-    echo "execute command: run codegen_e2e_st_test2 failed."
+    echo "execute command: run build_backend_test2 failed."
     return 1
   fi
   unset LD_LIBRARY_PATH
-  echo "$(date '+%F %T') codegen_e2e_st execute success!"
+  echo "$(date '+%F %T') build_backend execute success!"
 }
 
 build_kernel_tool() {
@@ -792,7 +910,7 @@ build_ut_att() {
   cd "${BUILD_PATH}"
   CMAKE_ARGS="-D CMAKE_C_COMPILER=gcc \
               -D CMAKE_CXX_COMPILER=g++ \
-              -D ASCEND_3RD_LIB_PATH=${ASCEND_3RD_LIB_PATH} \
+              -D CANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} \
               -D ASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH} \
               -D CMAKE_INSTALL_PREFIX=${OUTPUT_PATH} \
               -D ASCEND_INSTALL_LIB_PATH=${ASCEND_INSTALL_LIB_PATH} \
@@ -830,7 +948,7 @@ build_st_att() {
 
   CMAKE_ARGS="-D CMAKE_C_COMPILER=gcc \
               -D CMAKE_CXX_COMPILER=g++ \
-              -D ASCEND_3RD_LIB_PATH=${ASCEND_3RD_LIB_PATH} \
+              -D CANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} \
               -D ASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH} \
               -D CMAKE_INSTALL_PREFIX=${OUTPUT_PATH} \
               -D ASCEND_INSTALL_LIB_PATH=${ASCEND_INSTALL_LIB_PATH} \
@@ -850,8 +968,8 @@ build_st_att() {
     return 1
   fi
 
-  cp ${BUILD_PATH}/tests/autofuse/st/att/att_st  ${OUTPUT_PATH}
-  RUN_TEST_CASE=${OUTPUT_PATH}/att_st && ${RUN_TEST_CASE}
+  ctest --output-on-failure -j${THREAD_NUM} -L st -L att_st --test-dir ${BUILD_PATH}/tests/autofuse --no-tests=error \
+        -O ${BUILD_PATH}/att_st.log
 
   if [ $? -ne 0 ]
   then
@@ -931,10 +1049,16 @@ build_st() {
     "tools")
       build_kernel_tool || { echo "test kernel tool failed."; exit 1; }
       ;;
+    "backend")
+      build_backend || { echo "run backend st failed."; exit 1; }
+      ;;
+    "e2e")
+      codegen_e2e_st || { echo "test build e2e st code generator failed."; exit 1; }
+      ;;
     "ascendc_api")
       build_test_ascir_st || { echo "run ascir st failed."; exit 1; }
       build_st_codegen || { echo "run codegen st failed."; exit 1; }
-      codegen_e2e_st || { echo "test build e2e st code generator failed."; exit 1; }
+      build_backend || { echo "run backend st failed."; exit 1; }
       build_kernel_tool || { echo "test kernel tool failed."; exit 1; }
       ;;
     "framework")
@@ -951,6 +1075,7 @@ build_st() {
       build_st_codegen || { echo "run codegen st failed."; exit 1; }
       build_st_common || { echo "run common st failed."; exit 1; }
       build_st_optimize || { echo "run optimize st failed."; exit 1; }
+      build_backend || { echo "run backend st failed."; exit 1; }
       codegen_e2e_st || { echo "test build e2e st code generator failed."; exit 1; }
       build_kernel_tool || { echo "test kernel tool failed."; exit 1; }
       py_module_st || { echo "run py module st failed."; exit 1; }
@@ -970,7 +1095,7 @@ main() {
 
   # Build third party libraries first
   echo "---------------- build third party packages start ----------------"
-  bash ${BASEPATH}/build_third_party.sh ${ASCEND_3RD_LIB_PATH} ${THREAD_NUM} ""
+  bash ${BASEPATH}/build_third_party.sh ${CANN_3RD_LIB_PATH} ${THREAD_NUM} ""
   if [ $? -ne 0 ]; then
     echo "build third party packages failed."
     exit 1

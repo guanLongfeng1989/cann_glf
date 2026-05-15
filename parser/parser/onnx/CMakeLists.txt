@@ -90,8 +90,6 @@ add_library(fmk_onnx_parser_stub SHARED
 )
 
 target_compile_options(fmk_onnx_parser_stub PRIVATE
-    -O2
-    -fno-common
     -Wno-unused-parameter
 )
 
@@ -100,7 +98,6 @@ target_compile_definitions(fmk_onnx_parser_stub PRIVATE
     PROTOBUF_INLINE_NOT_IN_HEADERS=0
     REUSE_MEMORY=1
     FMK_HOST_INFER
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
 )
 
 target_include_directories(fmk_onnx_parser_stub PRIVATE
@@ -122,6 +119,6 @@ set_target_properties(fmk_onnx_parser_stub PROPERTIES
 )
 
 ############ install ############
-install(TARGETS fmk_onnx_parser_stub OPTIONAL
+install(TARGETS fmk_onnx_parser_stub ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/stub
 )

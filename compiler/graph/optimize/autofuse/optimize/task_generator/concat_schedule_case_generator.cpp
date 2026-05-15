@@ -21,6 +21,7 @@
 #include "optimize/schedule_utils.h"
 #include "optimize/task_generator/concat_group_partitioner.h"
 #include "optimize/task_generator/concat_score_function_generator.h"
+#include "optimize/task_generator/concat_inputs_unification_pass.h"
 #include "platform/platform_factory.h"
 #include "util/mem_utils.h"
 
@@ -104,6 +105,10 @@ Status ConcatFusionCaseGenerator::Generate(ascir::HintGraph &graph,
     GE_ASSERT_SUCCESS(AddTemplateForSmallTail(graph, graphs));
   }
 
+  if (!support_small_tail_) {
+    GE_ASSERT_SUCCESS(ConcatInputUnificationPass::Run(graphs));
+  }
+
   // 多模板, 为ub concat模板提供打分函数
   GE_ASSERT_SUCCESS(GenerateScoreFunctions(graphs, concat_dim_, score_functions));
   return ge::SUCCESS;
@@ -146,7 +151,7 @@ bool ConcatFusionCaseGenerator::NeedDynSmallTailTemplate(const ge::AscNodePtr &c
 
 Status ConcatFusionCaseGenerator::AddTemplateForSmallTail(const ascir::HintGraph &graph,
                                                           std::vector<ascir::ImplGraph> &graphs) {
-  GELOGI("exits dynamic dim after concat_dim, generate force small tail template");
+  GELOGI("exists dynamic dim after concat_dim, generate force small tail template");
   ascir::ImplGraph force_small_tail_graph((graph.GetName() + "_force_small_tail").c_str());
   GE_ASSERT_TRUE(force_small_tail_graph.CopyFrom(graph));
   auto force_small_tail_node = FindConcatNodes(force_small_tail_graph).front();
@@ -164,7 +169,7 @@ Status ConcatFusionCaseGenerator::GenerateScoreFunctions(const std::vector<ascir
       score_functions.resize(graphs.size());
       const auto concat_node = FindConcatNodes(graphs.front()).front();
       GE_CHK_STATUS_RET(
-          ConcatScoreFunctionGenerator(graphs.back(), concat_node, concat_dim).Generate(score_functions.front()),
+          ConcatScoreFunctionGenerator(graphs.front(), concat_node, concat_dim).Generate(score_functions.front()),
           "Failed to generate score func for ub_concat");
       if (graphs.size() == kTemplateSizeAll) {
         GE_CHK_STATUS_RET(ConcatScoreFunctionGenerator(graphs.back(), concat_node, concat_dim)
@@ -294,9 +299,11 @@ Status ConcatFusionCaseGenerator::PropagateAxisChanges(ge::Node *start_node,
     const auto curr_node = dynamic_cast<ge::AscNode *>(node_queue.front());
     node_queue.pop();
     GE_ASSERT_NOTNULL(curr_node);
-    curr_node->attr.sched.axis = new_axis_ids;
-    for (const auto &out_tensor : curr_node->outputs()) {
-      out_tensor->attr.axis = new_axis_ids;
+    if (curr_node->attr.api.type != ge::ApiType::kAPITypeBuffer) {
+      curr_node->attr.sched.axis = new_axis_ids;
+      for (const auto &out_tensor: curr_node->outputs()) {
+        out_tensor->attr.axis = new_axis_ids;
+      }
     }
 
     for (const auto &out_node : curr_node->GetOutDataNodes()) {
@@ -428,7 +435,7 @@ Status ConcatFusionCaseGenerator::RemoveUnusedNodes(const ge::AscNodePtr &concat
 Status ConcatFusionCaseGenerator::SplitDataForDifferentConcatDim(ascir::ImplGraph &owner_graph) {
   for (const auto &node : owner_graph.GetAllNodes()) {
     GE_ASSERT_NOTNULL(node);
-    if (!ge::ops::IsOps<ge::ascir_op::Data>(node)) {
+    if (!ScheduleUtils::IsDataInput(node)) {
       continue;
     }
     auto output_anchor = node->GetOutDataAnchor(0);
@@ -436,8 +443,14 @@ Status ConcatFusionCaseGenerator::SplitDataForDifferentConcatDim(ascir::ImplGrap
     auto peer_in_anchors = output_anchor->GetPeerInDataAnchors();
     for (size_t idx = 1UL; idx < peer_in_anchors.size(); ++idx) {
       std::string node_name = node->GetName() + std::string("_") + std::to_string(idx);
-      ge::ascir_op::Data data(node_name.c_str());
-      auto data_node = owner_graph.AddNode(data);
+      ge::AscNodePtr data_node;
+      if (ge::ops::IsOps<ge::ascir_op::ScalarData>(node)) {
+        ge::ascir_op::ScalarData scalar_data(node_name.c_str());
+        data_node = owner_graph.AddNode(scalar_data);
+      } else {
+        ge::ascir_op::Data data(node_name.c_str());
+        data_node = owner_graph.AddNode(data);
+      }
       GE_ASSERT_NOTNULL(data_node);
       data_node->attr = node->attr;
       data_node->outputs[0].attr = node->outputs[0].attr;
@@ -653,7 +666,7 @@ Status ConcatFusionCaseGenerator::AddTemplateIfCanFitInOneKernel(const ge::AscNo
                                                                  ascir::HintGraph &graph,
                                                                  std::vector<ascir::ImplGraph> &graphs) {
   GE_CHK_BOOL_RET_SPECIAL_STATUS(concat_node->inputs.Size() > kMaxInputNum, ge::SUCCESS,
-                                 "input num(%u) > max_input_num(%u), can not fit in one kernel",
+                                 "input num(%u) > max_input_num(%u), cannot fit in one kernel",
                                  concat_node->inputs.Size(), kMaxInputNum);
   const auto data_type_size = ge::GetSizeByDataType(concat_node->outputs[0].attr.dtype);
   GE_ASSERT_TRUE(data_type_size > 0);

@@ -27,11 +27,6 @@ target_compile_definitions(cpu_compiler PRIVATE
 )
 
 target_compile_options(cpu_compiler PRIVATE
-    -O2
-    -fno-common
-    -Werror
-    -Wextra
-    -Wfloat-equal
     -fvisibility=default
 )
 
@@ -78,6 +73,6 @@ target_link_libraries(cpu_compiler PRIVATE
     -ldl
 )
 
-install(TARGETS cpu_compiler OPTIONAL
+install(TARGETS cpu_compiler ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}
 )

@@ -11,10 +11,14 @@
 #include "graph/load/model_manager/task_info/hccl/hccl_task_info.h"
 
 #include "common/checker.h"
+#include "common/aclrt_malloc_helper.h"
 #include "graph/ge_context.h"
 #include "graph/load/model_manager/davinci_model.h"
 #include "graph/load/model_manager/model_utils.h"
 #include "opskernel_executor/ops_kernel_executor_manager.h"
+#include "acl/acl_rt.h"
+#include "acl/acl_mdl.h"
+#include "common/aclrt_malloc_helper.h"
 
 namespace {
 const ge::char_t *const kDumpOutput = "output";
@@ -29,9 +33,9 @@ std::mutex HcclTaskInfo::hccl_follow_stream_mutex_;
 
 HcclTaskInfo::~HcclTaskInfo() {
   if (private_def_ != nullptr) {
-    const rtError_t ret = rtFreeHost(private_def_);
-    if (ret != RT_ERROR_NONE) {
-      REPORT_INNER_ERR_MSG("E19999", "Call rtFreeHost failed, ret:%d", ret);
+    const aclError ret = aclrtFreeHost(private_def_);
+    if (ret != ACL_SUCCESS) {
+      REPORT_INNER_ERR_MSG("E19999", "Call aclrtFreeHost failed, ret:%d", ret);
       GELOGE(RT_FAILED, "[Call][RtFree] Fail, ret = %d.", ret);
     }
     private_def_ = nullptr;
@@ -209,10 +213,10 @@ Status HcclTaskInfo::SetFollowStream(const ConstOpDescPtr &op_desc) {
 
   const std::lock_guard<std::mutex> lock(hccl_follow_stream_mutex_);
   const int64_t main_stream_id = op_desc->GetStreamId();
-  const std::map<int64_t, std::vector<rtStream_t>> &main_follow_stream_mapping = davinci_model_->GetHcclFolowStream();
+  const std::map<int64_t, std::vector<aclrtStream>> &main_follow_stream_mapping = davinci_model_->GetHcclFolowStream();
 
   if (main_follow_stream_mapping.find(main_stream_id) != main_follow_stream_mapping.end()) {
-    const std::vector<rtStream_t> &follow_stream_usage = main_follow_stream_mapping.at(main_stream_id);
+    const std::vector<aclrtStream> &follow_stream_usage = main_follow_stream_mapping.at(main_stream_id);
     GE_CHECK_GE(hccl_stream_num, 0);
     if (static_cast<size_t>(hccl_stream_num) <= follow_stream_usage.size()) {
       GELOGI("capacity of follow stream is enough to be reused.");
@@ -250,10 +254,10 @@ Status HcclTaskInfo::CreateStream(const int64_t stream_num, const int64_t main_s
   GELOGI("Start to create %" PRId64 " hccl stream.", stream_num);
   const bool isOverflowDetectionOpen = GetContext().IsOverflowDetectionOpen();
   GE_ASSERT_NOTNULL(davinci_model_->GetReusableStreamAllocator());
-  // task num of follow stream can not exceed that of main stream
+  // task num of follow stream cannot exceed that of main stream
   const int32_t task_num = davinci_model_->GetTaskNumOfStream(logic_stream_id_);
   for (int64_t i = 0; i < stream_num; ++i) {
-    rtStream_t stream = nullptr;
+    aclrtStream stream = nullptr;
     uint32_t stream_flags = static_cast<uint32_t>(RT_STREAM_PERSISTENT) | static_cast<uint32_t>(RT_STREAM_FORCE_COPY);
     if (isOverflowDetectionOpen) {
       stream_flags |= RT_STREAM_OVERFLOW;
@@ -264,8 +268,8 @@ Status HcclTaskInfo::CreateStream(const int64_t stream_num, const int64_t main_s
     davinci_model_->PushHcclStream(stream);
 
     // Create slave stream, inactive by default, activated by hccl
-    GE_CHK_RT_RET(rtModelBindStream(davinci_model_->GetRtModelHandle(), stream,
-                                    static_cast<uint32_t>(RT_MODEL_WAIT_ACTIVE_STREAM)));
+    GE_CHK_RT_RET(aclmdlRIBindStream(davinci_model_->GetRtModelHandle(), stream,
+                                     static_cast<uint32_t>(ACL_MODEL_STREAM_FLAG_DEFAULT)));
     GELOGD("hccl_stream addr is=%p", stream);
     davinci_model_->SaveHcclFollowStream(main_stream_id, stream);
   }
@@ -286,8 +290,7 @@ Status HcclTaskInfo::InsertDumpOp(const std::string &dump_mode) {
       return SUCCESS;
     }
     GELOGI("Insert input dump op fo node: %s, type: %s.",
-           hccl_op_desc_->GetName().c_str(),
-           hccl_op_desc_->GetType().c_str());
+           hccl_op_desc_->GetName().c_str(), hccl_op_desc_->GetType().c_str());
     hccl_dump_properties.ClearOpDebugFlag();
     hccl_dump_properties.SetDumpMode(kDumpInput);
     dump_op = &input_hccl_dump_;
@@ -296,8 +299,7 @@ Status HcclTaskInfo::InsertDumpOp(const std::string &dump_mode) {
       return SUCCESS;
     }
     GELOGI("Insert output dump op fo node: %s, type: %s.",
-           hccl_op_desc_->GetName().c_str(),
-           hccl_op_desc_->GetType().c_str());
+           hccl_op_desc_->GetName().c_str(), hccl_op_desc_->GetType().c_str());
     hccl_dump_properties.ClearOpDebugFlag();
     hccl_dump_properties.SetDumpMode(kDumpOutput);
     dump_op = &output_hccl_dump_;
@@ -318,13 +320,10 @@ Status HcclTaskInfo::InsertDumpOp(const std::string &dump_mode) {
   if (davinci_model_->IsKnownNode()) {
     dump_op->SetLoopAddr(davinci_model_->GetGlobalStep(), 0U, 0U);
   } else {
-    dump_op->SetLoopAddr(davinci_model_->GetGlobalStep(),
-                         davinci_model_->GetLoopPerIter(),
-                         davinci_model_->GetLoopCond());
+    dump_op->SetLoopAddr(davinci_model_->GetGlobalStep(), davinci_model_->GetLoopPerIter(), davinci_model_->GetLoopCond());
   }
-  dump_op->SetDynamicModelInfo(davinci_model_->GetDumpModelName(),
-                               davinci_model_->GetOmName(),
-                               davinci_model_->GetDumpModelId());
+  dump_op->SetDynamicModelInfo(davinci_model_->GetDumpModelName(), davinci_model_->GetOmName(), davinci_model_->GetDumpModelId());
+  dump_op->SetRootGraphName(davinci_model_->GetRootGraphName());
   return dump_op->LaunchDumpOp(false, (stream_flag_ & RT_STREAM_FORCE_COPY) == 0U);
 }
 
@@ -349,6 +348,7 @@ Status HcclTaskInfo::Distribute() {
   const auto result = ops_kernel_store_->LoadTask(ge_task);
   GE_CHK_BOOL_RET_STATUS((result == HCCL_SUCCESS), INTERNAL_ERROR, "call hccl op:%s(%s) load task fail",
       hccl_op_desc_->GetName().c_str(), hccl_op_desc_->GetType().c_str());
+  CacheLastTaskExtendInfoIfCollective(hccl_op_desc_->GetName(), hccl_op_desc_->GetType());
   if (InsertDumpOp(kDumpOutput) != SUCCESS) {
     REPORT_INNER_ERR_MSG("E19999", "Insert hccl output dump op fail");
     GELOGE(INTERNAL_ERROR, "Insert hccl input dump op fail");
@@ -380,7 +380,7 @@ void HcclTaskInfo::HcclWatcherModeProcess(const ModelTaskType task_type) {
     FirstLevelAddressInfo first_level_address_info{true, args};
 
     davinci_model_->SaveDumpTask({0U, 0U, 0U, 0U}, hccl_op_desc_, static_cast<uintptr_t>(PtrToValue(args.data())),
-                                 first_level_address_info, {}, task_type);
+                                 first_level_address_info, {}, task_type, stream_);
     GELOGI("Save hccl dump watcher op %s, op type: %s, input size: %zu, output size: %zu",
            hccl_op_desc_->GetName().c_str(), hccl_op_desc_->GetType().c_str(), hccl_op_desc_->GetInputsSize(),
            hccl_op_desc_->GetOutputsSize());
@@ -434,7 +434,7 @@ void HcclTaskInfo::PostProcess(const domi::TaskDef &task_def) {
 
       davinci_model_->SaveDumpTask({hccl_dump_infos_[i].task_id, hccl_dump_infos_[i].stream_id, 0U, 0U}, sdma_op_desc,
                                    static_cast<uintptr_t>(PtrToValue(args.data())), first_level_address_info, {},
-                                   task_type);
+                                   task_type, stream_);
       GELOGD("Save dump op %s, op type: %s, task id: %u, stream id: %u, input size: %zu, output size: %zu",
              op_desc->GetName().c_str(), op_desc->GetType().c_str(), hccl_dump_infos_[i].task_id,
              hccl_dump_infos_[i].stream_id, hccl_dump_infos_[i].input_size, hccl_dump_infos_[i].output_size);
@@ -669,9 +669,9 @@ void HcclTaskInfo::GetPrivateDefByTaskDef(const OpDescPtr &op_desc, const domi::
   const std::string &private_def_temp = task.private_def();
   if ((!private_def_temp.empty()) && (private_def_temp.size() <= static_cast<size_t>(UINT32_MAX))) {
     private_def_len_ = static_cast<uint32_t>(private_def_temp.size());
-    GE_CHK_RT_EXEC(rtMallocHost(&private_def_, static_cast<uint64_t>(private_def_len_), GE_MODULE_NAME_U16), return);
-    GE_CHK_RT_EXEC(rtMemcpy(private_def_, static_cast<uint64_t>(private_def_len_), task.private_def().c_str(),
-                   static_cast<uint64_t>(private_def_len_), RT_MEMCPY_HOST_TO_HOST), return);
+    GE_CHK_RT_EXEC(ge::AclrtMallocHost(&private_def_, static_cast<uint64_t>(private_def_len_), GE_MODULE_NAME_U16), return);
+    GE_CHK_RT_EXEC(aclrtMemcpy(private_def_, static_cast<uint64_t>(private_def_len_), task.private_def().c_str(),
+        static_cast<uint64_t>(private_def_len_), ACL_MEMCPY_HOST_TO_HOST), return);
     GELOGI("The first address of the custom info, privateDef=%p.", private_def_);
   }
 }
@@ -851,7 +851,7 @@ bool HcclTaskInfo::IsFeatureBaseRefreshable(const ge::DavinciModel *const davinc
 Status HcclTaskInfo::AssembleAttachedRtStream(GETaskInfo &ge_task_info) const {
   GE_CHECK_NOTNULL(hccl_op_desc_);
   GE_CHECK_NOTNULL(davinci_model_);
-  const std::vector<rtStream_t> &stream_list = davinci_model_->GetStreamList();
+  const std::vector<aclrtStream> &stream_list = davinci_model_->GetStreamList();
   const auto stream_ids = hccl_op_desc_->GetAttachedStreamIds();
   for (const auto stream_id : stream_ids) {
     if (stream_id < 0) {

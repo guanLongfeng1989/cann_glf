@@ -1,14 +1,15 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include "graph/ge_tensor.h"
+#include <cinttypes>
 
 #include <cstring>
 #include <map>
@@ -33,6 +34,7 @@ namespace {
 static const size_t PAIR_ELEMENT_SIZE = 2UL;
 static const size_t PAIR_ELEMENT_KEY = 0UL;
 static const size_t PAIR_ELEMENT_VALUE = 1UL;
+static const size_t MEMORY_SIZE_CALC_TYPE__ALWAYS_EMPTY = 1UL;
 const char_t *const kKeyDataTypeSelfDefined = "__tensor_desc_data_type__";
 const std::map<DataType, ::ge::proto::DataType> kDataTypeMap = {
     {DT_UNDEFINED, proto::DT_UNDEFINED},
@@ -74,6 +76,7 @@ const std::map<DataType, ::ge::proto::DataType> kDataTypeMap = {
     {DT_FLOAT8_E8M0, proto::DT_FLOAT8_E8M0},
     {DT_FLOAT6_E3M2, proto::DT_FLOAT6_E3M2},
     {DT_FLOAT6_E2M3, proto::DT_FLOAT6_E2M3},
+    {DT_HIFLOAT4, proto::DT_HIFLOAT4},
     {DT_FLOAT4_E2M1, proto::DT_FLOAT4_E2M1},
     {DT_FLOAT4_E1M2, proto::DT_FLOAT4_E1M2},
 };
@@ -1062,8 +1065,8 @@ graphStatus TensorDataImpl::SetData(const uint8_t *const data, const size_t size
   while (remain_size > SECUREC_MEM_MAX_LEN) {
     if (memcpy_s(ValueToPtr(dst_addr), SECUREC_MEM_MAX_LEN,
                  ValueToPtr(src_addr), SECUREC_MEM_MAX_LEN) != EOK) {
-      REPORT_INNER_ERR_MSG("E18888", "memcpy failed, size = %lu", SECUREC_MEM_MAX_LEN);
-      GELOGE(INTERNAL_ERROR, "[Memcpy][Data] failed, size = %lu", SECUREC_MEM_MAX_LEN);
+      REPORT_INNER_ERR_MSG("E18888", "memcpy failed, size = %" PRIu64 "", SECUREC_MEM_MAX_LEN);
+      GELOGE(INTERNAL_ERROR, "[Memcpy][Data] failed, size = %" PRIu64 "", SECUREC_MEM_MAX_LEN);
       return GRAPH_FAILED;
     }
     remain_size -= SECUREC_MEM_MAX_LEN;
@@ -1894,5 +1897,20 @@ bool TensorUtils::IsShapeEqual(const GeShape &src, const GeShape &dst) {
     }
   }
   return true;
+}
+
+bool TensorUtils::IsMemorySizeCalcTypeAlwaysEmpty(const GeTensorDesc &tensor_desc) {
+  int32_t calc_type = 0;
+  (void)ge::AttrUtils::GetInt(tensor_desc, ATTR_NAME_MEMORY_SIZE_CALC_TYPE, calc_type);
+
+  bool is_null_output = false;
+  (void)ge::AttrUtils::GetBool(tensor_desc, ATTR_NAME_IS_NULL_OUTPUT, is_null_output);
+
+  if ((calc_type == MEMORY_SIZE_CALC_TYPE__ALWAYS_EMPTY) || is_null_output) {
+    GELOGI("Calc type: %d, output is null: %d", calc_type, static_cast<int32_t>(is_null_output));
+    return true;
+  }
+
+  return false;
 }
 }  // namespace ge

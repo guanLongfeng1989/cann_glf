@@ -69,7 +69,6 @@ target_compile_options(ut_llm_engine_utest PRIVATE
 
 target_compile_definitions(ut_llm_engine_utest PRIVATE
         google=ascend_private
-        $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
         )
 
 target_include_directories(ut_llm_engine_utest PRIVATE
@@ -81,7 +80,7 @@ target_include_directories(ut_llm_engine_utest PRIVATE
         ${AIR_CODE_DIR}/dflow/llm_datadist/v1
         ${AIR_CODE_DIR}/dflow/llm_datadist/v1/common
         ${AIR_CODE_DIR}/tests/depends/llm_datadist/src
-        ${ASCEND_3RD_LIB_PATH}/json/include
+        ${CANN_3RD_LIB_PATH}/json/include
         ${ASCGEN_DIR}/inc
         #for session_util.h
         ${AIR_CODE_DIR}/api/session
@@ -119,4 +118,4 @@ target_link_libraries(ut_llm_engine_utest
         )
 
 add_test(NAME ut_llm_engine_utest COMMAND ut_llm_engine_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_llm_engine_utest.xml)
-set_tests_properties(ut_llm_engine_utest PROPERTIES LABELS "ut;ge_rt;ut_llm_engine_utest")
+set_tests_properties(ut_llm_engine_utest PROPERTIES LABELS "ut;ut_dflow;ut_llm_engine_utest")

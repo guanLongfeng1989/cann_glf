@@ -14,10 +14,10 @@
 #include <cstring>
 #include <vector>
 #include "graph/gnode.h"
+#include "graph/tensor.h"
 #include "graph/ascend_string.h"
 #include "graph/utils/math_util.h"
 #include "common/checker.h"
-#include "ge/ge_api.h"
 #include "ge/eager_style_graph_builder/c/esb_funcs.h"
 
 namespace ge {
@@ -155,6 +155,8 @@ using char_t = char;
 extern "C" {
 #endif
 ge::graphStatus GeApiWrapper_AttrValue_SetBool(void *av, bool value);
+EsCTensor *GeApiWrapper_AttrValue_GetTensor(const void *av);
+ge::graphStatus GeApiWrapper_AttrValue_SetTensor(void *av, const EsCTensor *tensor);
 void GeApiWrapper_FreeListString(char **p);
 int64_t *GeApiWrapper_AttrValue_GetListInt(const void *av, int64_t *size);
 float *GeApiWrapper_AttrValue_GetListFloat(const void *av, int64_t *size);
@@ -207,8 +209,27 @@ ge::graphStatus GeApiWrapper_GNode_GetAttr(const ge::GNode *node, const char *ke
 ge::graphStatus GeApiWrapper_GNode_SetOutputAttr(ge::GNode *node, const char *attr_name, uint32_t output_index,
                                                  const void *attr_value);
 void GeApiWrapper_GNode_FreeIntArray(int32_t *arrs);
-ge::Status GeApiWrapper_GEFinalize();
-ge::Status GeApiWrapper_GEInitialize(char **keys, char **values, int size);
+ge::TensorDesc *GeApiWrapper_GNode_GetInputDesc(const ge::GNode *node, int32_t index);
+ge::graphStatus GeApiWrapper_GNode_UpdateInputDesc(ge::GNode *node, int32_t index,
+                                                   const ge::TensorDesc *tensor_desc);
+ge::TensorDesc *GeApiWrapper_GNode_GetOutputDesc(const ge::GNode *node, int32_t index);
+ge::graphStatus GeApiWrapper_GNode_UpdateOutputDesc(ge::GNode *node, int32_t index,
+                                                    const ge::TensorDesc *tensor_desc);
+ge::TensorDesc *GeApiWrapper_TensorDesc_Create(const int64_t *dims, size_t dims_num, C_Format format,
+                                               C_DataType dtype);
+void GeApiWrapper_TensorDesc_Destroy(const ge::TensorDesc *tensor_desc);
+ge::graphStatus GeApiWrapper_TensorDesc_GetShape(const ge::TensorDesc *tensor_desc, int64_t **dims, size_t *dims_num);
+ge::graphStatus GeApiWrapper_TensorDesc_SetShape(ge::TensorDesc *tensor_desc, const int64_t *dims, size_t dims_num);
+ge::graphStatus GeApiWrapper_TensorDesc_GetOriginShape(const ge::TensorDesc *tensor_desc, int64_t **dims,
+                                                       size_t *dims_num);
+ge::graphStatus GeApiWrapper_TensorDesc_SetOriginShape(ge::TensorDesc *tensor_desc, const int64_t *dims,
+                                                       size_t dims_num);
+C_Format GeApiWrapper_TensorDesc_GetFormat(const ge::TensorDesc *tensor_desc);
+ge::graphStatus GeApiWrapper_TensorDesc_SetFormat(ge::TensorDesc *tensor_desc, C_Format format);
+C_Format GeApiWrapper_TensorDesc_GetOriginFormat(const ge::TensorDesc *tensor_desc);
+ge::graphStatus GeApiWrapper_TensorDesc_SetOriginFormat(ge::TensorDesc *tensor_desc, C_Format format);
+C_DataType GeApiWrapper_TensorDesc_GetDataType(const ge::TensorDesc *tensor_desc);
+ge::graphStatus GeApiWrapper_TensorDesc_SetDataType(ge::TensorDesc *tensor_desc, C_DataType dtype);
 ge::graphStatus GeApiWrapper_Graph_LoadFromAir(ge::Graph *graph, const char_t *file_name);
 ge::graphStatus GeApiWrapper_Graph_AddControlEdge(ge::Graph *graph, ge::GNode &src_node, ge::GNode &dst_node);
 ge::graphStatus GeApiWrapper_Graph_SetAttr(ge::Graph *graph, const char *key, const void *attr_value);
@@ -233,16 +254,14 @@ ge::Graph **GeApiWrapper_Graph_GetAllSubgraphs(const ge::Graph *graph, size_t *s
 ge::Graph *GeApiWrapper_Graph_GetSubGraph(const ge::Graph *graph, const char *name);
 ge::graphStatus GeApiWrapper_Graph_AddSubGraph(ge::Graph *graph, const ge::Graph *subgraph);
 ge::graphStatus GeApiWrapper_Graph_RemoveSubgraph(ge::Graph *graph, const char *name);
-ge::Session *GeApiWrapper_Session_CreateSession();
-ge::Tensor** GeApiWrapper_Session_RunGraph(ge::Session *session, uint32_t graph_id, void **inputs, int input_count, size_t *tensor_num);
-ge::Status GeApiWrapper_Session_AddGraph(ge::Session *session, uint32_t graph_id, ge::Graph *graph);
-void GeApiWrapper_Session_DestroySession(const ge::Session *session);
 ge::Format GeApiWrapper_Tensor_GetFormat(EsCTensor *tensor);
 EsCTensor *GeApiWrapper_Tensor_CreateTensor();
 void GeApiWrapper_Tensor_DestroyEsCTensor(EsCTensor *tensor);
 ge::graphStatus GeApiWrapper_Tensor_SetFormat(EsCTensor *tensor, const ge::Format &format);
 ge::DataType GeApiWrapper_Tensor_GetDataType(EsCTensor *tensor);
 ge::graphStatus GeApiWrapper_Tensor_SetDataType(EsCTensor *tensor, const ge::DataType &dtype);
+ge::TensorDesc *GeApiWrapper_Tensor_GetTensorDesc(EsCTensor *tensor);
+int32_t GeApiWrapper_Tensor_GetPlacement(EsCTensor *tensor);
 #ifdef __cplusplus
 }
 #endif

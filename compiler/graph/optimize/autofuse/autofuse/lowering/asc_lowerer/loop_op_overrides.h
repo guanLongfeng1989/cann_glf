@@ -28,7 +28,7 @@ class OpOverrides {
   virtual CseVar Load(const std::string &buffer, const TensorLoopDesc &loop_desc,
                       const TensorLoopDesc &loaded_loop_desc, const Expression &offset) = 0;
   virtual CseVar GatherLoad(const std::string &params, const std::string &indices,
-              const TensorLoopDesc &loop_desc_params, const TensorLoopDesc &loop_desc_indices, int64_t axis) = 0;
+              const TensorLoopDesc &loop_desc_params, const TensorLoopDesc &loop_desc_indices, int64_t axis, bool negative_index_support) = 0;
   virtual CseVar Store(const std::string &buffer, const CseVar &src, const TensorLoopDesc &loop_desc,
                        const Expression &offset) = 0;
   virtual CseVar StoreReduction(const std::string &buffer, const CseVar &src, ReduceType reduce_type,
@@ -47,6 +47,9 @@ class OpOverrides {
   virtual CseVar Axpy(const CseVar &x1, const CseVar &x2, float32_t alpha) = 0;
   virtual CseVar StoreMatMul(const std::string &buffer, const std::vector<CseVar> &inputs,
                              const TensorLoopDesc &loop_desc, const MatMulAttr &matmul_attr,
+                             const std::vector<DataType> &explicit_output_dtypes) = 0;
+  virtual CseVar StoreConv2D(const std::string &buffer, const std::vector<CseVar> &inputs,
+                             const TensorLoopDesc &loop_desc, const Conv2DAttr &conv2d_attr,
                              const std::vector<DataType> &explicit_output_dtypes) = 0;
 
   virtual CseVar Abs(const CseVar &x) = 0;

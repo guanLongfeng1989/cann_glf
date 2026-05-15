@@ -9,6 +9,7 @@
  */
 
 #include "graph/option/optimization_option_info.h"
+
 #include <unordered_set>
 #include "common/ge_common/debug/ge_log.h"
 #include "graph/ge_local_context.h"
@@ -73,15 +74,11 @@ std::string OoInfoUtils::GetDefaultValue(const ge::OoInfo &info, ge::OoLevel tar
   return {};
 }
 
-bool OoInfoUtils::IsSwitchOptValueValid(const std::string &opt_value) {
+bool OoInfoUtils::IsSwitchOptValueValid(const std::string &opt_value, std::string &reason) {
   if (opt_value.empty() || (opt_value == "true") || (opt_value == "false")) {
     return true;
   }
-  const auto opt_name = GetThreadLocalContext().GetReadableName(OO_LEVEL);
-  (void)REPORT_PREDEFINED_ERR_MSG(
-      "E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-      std::vector<const char *>({opt_name.c_str(), opt_value.c_str(), "The value must be true or false"}));
-  GELOGE(ge::GRAPH_PARAM_INVALID, "Valid switch option value: \"true\" or \"false\" or null");
+  reason = "The value must be true, false or empty.";
   return false;
 }
 }  // namespace ge

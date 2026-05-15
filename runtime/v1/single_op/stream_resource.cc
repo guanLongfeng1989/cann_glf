@@ -12,6 +12,7 @@
 
 #include "framework/common/debug/log.h"
 #include "runtime/rt.h"
+#include "common/aclrt_malloc_helper.h"
 #include "single_op/single_op_model.h"
 #include "framework/runtime/device_memory_recorder.h"
 #include "acl/acl_rt.h"
@@ -45,25 +46,25 @@ MemBlock *InternalAllocator::Malloc(size_t size) {
   if (!memory_list_.empty()) {
     uint8_t *const current_buffer = reinterpret_cast<uint8_t *>(memory_list_.back()->GetAddr());
     memory_list_.pop_back();
-    if (rtStreamSynchronize(stream_) != RT_ERROR_NONE) {
-      GELOGW("Failed to invoke rtStreamSynchronize");
+    if (aclrtSynchronizeStream(stream_) != ACL_SUCCESS) {
+      GELOGW("Failed to invoke aclrtSynchronizeStream");
     }
-    (void)rtFree(current_buffer);
+    (void)aclrtFree(current_buffer);
   }
 
   uint8_t *buffer = nullptr;
-  auto ret = rtMalloc(PtrToPtr<uint8_t *, void *>(&buffer), size, RT_MEMORY_HBM, GE_MODULE_NAME_U16);
-  if (ret != RT_ERROR_NONE) {
+  auto ret = ge::AclrtMalloc(PtrToPtr<uint8_t *, void *>(&buffer), size, RT_MEMORY_HBM, GE_MODULE_NAME_U16);
+  if (ret != ACL_SUCCESS) {
     GELOGE(RT_FAILED, "[RtMalloc][Memory] failed, size = %zu, ret = %d", size, ret);
-    REPORT_INNER_ERR_MSG("E19999", "rtMalloc failed, size = %zu, ret = %d.", size, ret);
+    REPORT_INNER_ERR_MSG("E19999", "aclrtMalloc failed, size = %zu, ret = %d.", size, ret);
     return nullptr;
   }
-  ret = rtMemset(buffer, size, 0U, size);
-  if (ret != RT_ERROR_NONE) {
+  ret = aclrtMemset(buffer, size, 0U, size);
+  if (ret != ACL_SUCCESS) {
     GELOGE(RT_FAILED, "[RtMemset][Memory] failed, ret = %d", ret);
-    REPORT_INNER_ERR_MSG("E19999", "rtMemset failed, ret = %d.", ret);
-    const auto rt_ret = rtFree(buffer);
-    GE_IF_BOOL_EXEC(rt_ret != RT_ERROR_NONE, GELOGE(RT_FAILED, "[RtFree][Memory] failed"));
+    REPORT_INNER_ERR_MSG("E19999", "aclrtMemset failed, ret = %d.", ret);
+    const auto rt_ret = aclrtFree(buffer);
+    GE_IF_BOOL_EXEC(rt_ret != ACL_SUCCESS, GELOGE(RT_FAILED, "[RtFree][Memory] failed"));
     return nullptr;
   }
 
@@ -81,13 +82,13 @@ StreamResource::StreamResource(const uintptr_t resource_id) : resource_id_(resou
 StreamResource::~StreamResource() noexcept {
   for (const auto weight : weight_list_) {
     if (weight != nullptr) {
-      const auto rt_ret = rtFree(weight);
+      const auto rt_ret = aclrtFree(weight);
       GE_IF_BOOL_EXEC(rt_ret != RT_ERROR_NONE, GELOGE(RT_FAILED, "[Free][Rt] failed."));
     }
   }
 
   if (device_buffer_ != nullptr) {
-    const auto rt_ret = rtFree(device_buffer_);
+    const auto rt_ret = aclrtFree(device_buffer_);
     GE_IF_BOOL_EXEC(rt_ret != RT_ERROR_NONE, GELOGE(RT_FAILED, "[Free][Rt] failed."));
   }
 
@@ -98,8 +99,8 @@ StreamResource::~StreamResource() noexcept {
 }
 
 Status StreamResource::Init() {
-  const auto rt_ret = rtMalloc(&device_buffer_, kFuzzDeviceBufferSize, RT_MEMORY_HBM, GE_MODULE_NAME_U16);
-  GE_IF_BOOL_EXEC(rt_ret != RT_ERROR_NONE, GELOGE(RT_FAILED, "[Malloc][Rt] failed."));
+  const auto rt_ret = ge::AclrtMalloc(&device_buffer_, kFuzzDeviceBufferSize, RT_MEMORY_HBM, GE_MODULE_NAME_U16);
+  GE_IF_BOOL_EXEC(rt_ret != ACL_SUCCESS, GELOGE(RT_FAILED, "[Malloc][Rt] failed."));
   return SUCCESS;
 }
 
@@ -118,7 +119,7 @@ Status StreamResource::DeleteOperator(const uint64_t key) {
   if (it != op_map_.end()) {
     // need to stream sync before erase
     GELOGI("static op %" PRIu64 " need to be deleted, start to sync stream %p", key, stream_);
-    GE_CHK_RT_RET(rtStreamSynchronize(stream_));
+    GE_CHK_RT_RET(aclrtSynchronizeStream(stream_));
     (void)op_map_.erase(it);
     GELOGI("static op %" PRIu64 " delete success", key);
   }
@@ -131,7 +132,7 @@ Status StreamResource::DeleteDynamicOperator(const uint64_t key) {
   if (it != dynamic_op_map_.end()) {
     // need to stream sync before erase
     GELOGI("dynamic op %" PRIu64 " need to be deleted, start to sync stream %p", key, stream_);
-    GE_CHK_RT_RET(rtStreamSynchronize(stream_));
+    GE_CHK_RT_RET(aclrtSynchronizeStream(stream_));
     (void)dynamic_op_map_.erase(it);
     GELOGI("dynamic op %" PRIu64 " delete success", key);
   }
@@ -147,11 +148,11 @@ DynamicSingleOp *StreamResource::GetDynamicOperator(const uint64_t key) {
   return it->second.get();
 }
 
-rtStream_t StreamResource::GetStream() const {
+aclrtStream StreamResource::GetStream() const {
   return stream_;
 }
 
-void StreamResource::SetStream(const rtStream_t stream) {
+void StreamResource::SetStream(const aclrtStream stream) {
   stream_ = stream;
 }
 
@@ -189,14 +190,14 @@ uint8_t *StreamResource::MallocMemory(const std::string &purpose, const size_t s
 uint8_t *StreamResource::MallocWeight(const std::string &purpose, const size_t size) {
   GELOGD("To Malloc weight, size = %zu", size);
   uint8_t *buffer = nullptr;
-  const auto ret = rtMalloc(PtrToPtr<uint8_t *, void *>(&buffer), size, RT_MEMORY_HBM, GE_MODULE_NAME_U16);
-  if (ret != RT_ERROR_NONE) {
+  const auto ret = ge::AclrtMalloc(PtrToPtr<uint8_t *, void *>(&buffer), size, RT_MEMORY_HBM, GE_MODULE_NAME_U16);
+  if (ret != ACL_SUCCESS) {
     GELOGE(RT_FAILED, "[RtMalloc][Memory] failed, size = %zu, ret = %d", size, ret);
-    REPORT_INNER_ERR_MSG("E19999", "rtMalloc failed, size = %zu, ret = %d.", size, ret);
+    REPORT_INNER_ERR_MSG("E19999", "aclrtMalloc failed, size = %zu, ret = %d.", size, ret);
     return nullptr;
   }
 
-  GE_PRINT_DYNAMIC_MEMORY(rtMalloc, purpose.c_str(), size);
+  GE_PRINT_DYNAMIC_MEMORY(aclrtMalloc, purpose.c_str(), size);
   weight_list_.emplace_back(buffer);
   return buffer;
 }

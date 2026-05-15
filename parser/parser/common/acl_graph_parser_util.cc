@@ -38,6 +38,7 @@
 #include "mmpa/mmpa_api.h"
 #include "base/registry/opp_package_utils.h"
 #include "register/op_lib_register_impl.h"
+#include "graph/operator_factory_impl.h"
 
 using google::protobuf::io::CodedInputStream;
 using google::protobuf::io::FileInputStream;
@@ -128,7 +129,7 @@ bool ConvertStringToNumber(const std::string &num_str, int64_t &value) {
   std::stringstream ss(num_str);
   ss >> value;
   if (ss.fail() || !ss.eof()) {
-    GELOGW("Can not convert [%s] to number", num_str.c_str());
+    GELOGW("Cannot convert [%s] to number", num_str.c_str());
     return false;
   }
   GELOGD("Convert str %s to num %ld", num_str.c_str(), value);
@@ -163,7 +164,7 @@ static Status CheckOutNode(ge::OpDescPtr op_desc, int32_t index) {
   int32_t out_size = op_desc->GetOutputsSize();
   if (index < 0 || index >= out_size) {
     GELOGE(domi::FAILED, "[Check][Param]out_node [%s] output index:%d must be smaller "
-           "than node output size:%d and can not be negative!", op_desc->GetName().c_str(), index, out_size);
+           "than node output size:%d and cannot be negative!", op_desc->GetName().c_str(), index, out_size);
     std::string fail_reason = "Output index:\"" + to_string(index) +
                               "\" must be smaller than output size:" + to_string(out_size) + " and cannot be negative.";
     REPORT_PREDEFINED_ERR_MSG(
@@ -175,6 +176,9 @@ static Status CheckOutNode(ge::OpDescPtr op_desc, int32_t index) {
 }
 
 domi::Status AclGraphParserUtil::LoadOpsProtoLib() {
+  // 加载顺序遵循3.0目录结构，按op_graph->op_impl->op_proto->framework顺序加载，详细规则见PluginManager::GetOpsProtoPath注释
+  gert::OppPackageUtils::LoadAllOppPackage();
+  GELOGI("Load Ops proto v2 success.");
   string opsproto_path;
   ge::Status ret = ge::TBEPluginLoader::GetOpsProtoPath(opsproto_path);
   if (ret != ge::SUCCESS) {
@@ -193,9 +197,6 @@ domi::Status AclGraphParserUtil::LoadOpsProtoLib() {
     return FAILED;
   }
   GELOGI("Load Ops proto v1 success.");
-
-  gert::OppPackageUtils::LoadAllOppPackage();
-  GELOGI("Load Ops proto v2 success.");
   return SUCCESS;
 }
 
@@ -220,13 +221,17 @@ domi::Status AclGraphParserUtil::AclParserInitialize(const std::map<std::string,
     GELOGW("AclParserInitialize is called more than once");
     return SUCCESS;
   }
-  GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
-  // load custom op plugin
-  TBEPluginLoader::Instance().LoadPluginSo(options);
 
+  //备份并清空注册信息map
+  ge::OperatorFactoryImpl::BackupAndClearRegInfoOnce();
+
+  GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
+  
   // load and save custom op proto for prediction
   (void)LoadOpsProtoLib();
   SaveCustomCaffeProtoPath();
+  // load custom op plugin
+  TBEPluginLoader::Instance().LoadPluginSo(options);
 
   auto op_registry = domi::OpRegistry::Instance();
   if (op_registry == nullptr) {
@@ -248,7 +253,8 @@ domi::Status AclGraphParserUtil::AclParserInitialize(const std::map<std::string,
       (void) domi::OpRegistry::Instance()->Register(reg_data);
     }
   }
-
+  // 将备份的注册信息低优先级merge到当前map
+  ge::OperatorFactoryImpl::MergeBackupCreatorsOnce();
   // set init status
   if (!parser_initialized) {
     // Initialize success, first time calling initialize
@@ -572,7 +578,7 @@ domi::Status AclGraphParserUtil::SetOutputNodeInfo(ge::Graph &graph,
     if (out_node == nullptr) {
       REPORT_PREDEFINED_ERR_MSG("E10016", std::vector<const char *>({"parameter", "opname"}),
                                 std::vector<const char *>({"out_nodes", user_out_nodes[i].first.c_str()}));
-      GELOGE(domi::FAILED, "[Check][Param] Can not find out_nodes(%d) (%s) in graph.",
+      GELOGE(domi::FAILED, "[Check][Param] Cannot find out_nodes(%d) (%s) in graph.",
              i, user_out_nodes[i].first.c_str());
       return domi::FAILED;
     }
@@ -794,7 +800,7 @@ FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY long GetFileLength(const std::s
   std::string real_path = RealPath(input_file.c_str());
   char_t err_buf[kMaxErrStrLen + 1U] = {};
   const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrStrLen);
-  std::string reason = "[Error " + std::to_string(mmGetErrorCode()) + "] " + err_msg;
+  std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
   if (real_path.empty()) {
     REPORT_PREDEFINED_ERR_MSG("E13000", std::vector<const char *>({"path", "errmsg"}),
                               std::vector<const char *>({real_path.c_str(), reason.c_str()}));
@@ -887,7 +893,7 @@ FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY bool ReadProtoFromText(const ch
   std::string real_path = RealPath(file);
   char_t err_buf[kMaxErrStrLen + 1U] = {};
   const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrStrLen);
-  std::string reason = "[Error " + std::to_string(mmGetErrorCode()) + "] " + err_msg;
+  std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
   if (real_path.empty()) {
     REPORT_PREDEFINED_ERR_MSG("E13000", std::vector<const char *>({"path", "errmsg"}),
                               std::vector<const char *>({file, reason.c_str()}));

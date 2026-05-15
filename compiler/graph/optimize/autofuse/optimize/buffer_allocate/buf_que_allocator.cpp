@@ -27,7 +27,7 @@ namespace {
 bool IsSupportInplace(const ge::AscNodePtr &node) {
   // 1. ascir注册信息表示该节点不支持inplace
   if (!ascgen_utils::IsNodeSupportsInplace(node)) {
-    GELOGD("Node %s[%s] not support inplace.", node->GetTypePtr(), node->GetNamePtr());
+    GELOGD("Node %s[%s] does not support inplace.", node->GetTypePtr(), node->GetNamePtr());
     return false;
   }
   // 2. 当前节点如果是多输出，不支持复用（白名单可保证没有多输出节点，但是还是加一个校验）
@@ -41,7 +41,8 @@ bool IsSupportInplace(const ge::AscNodePtr &node) {
   // 3. 若节点的任一输入是个单输出多引用，则不支持复用（存在优化空间，当前先不细化
   for (const auto &input_node : node->GetInDataNodes()) {
     if (input_node->GetOutDataNodesSize() > 1U) {
-      GELOGD("Node %s[%s] has %u output， not support inplace.", input_node->GetTypePtr(), input_node->GetNamePtr());
+      GELOGD("Node %s[%s] has %u outputs, does not support inplace.", input_node->GetTypePtr(),
+             input_node->GetNamePtr());
       return false;
     }
   }
@@ -186,7 +187,7 @@ Status BufQueAllocator::AllocBufQue(::ascir::FusedScheduledResult &fused_schedul
 Status BufQueAllocator::AllocateForIoNodes(const ge::AscGraph &impl_graph) {
   for (const auto &node : impl_graph.GetAllNodes()) {
     GE_ASSERT_NOTNULL(node);
-    if (IsOps<Data>(node) || IsOps<Output>(node)) {
+    if (ScheduleUtils::IsDataInput(node) || IsOps<Output>(node)) {
       int64_t index = -1;
       GE_CHK_STATUS_RET(node->attr.ir_attr->GetAttrValue("index", index), "Get attr index failed, node = %s[%s]",
                         node->GetNamePtr(), node->GetTypePtr());
@@ -205,7 +206,7 @@ Status BufQueAllocator::AllocateForIoNodes(const ge::AscGraph &impl_graph) {
         index_to_tensor_id[index] = tensor_id;
         node_type_to_index_to_node_[node->GetType()][index] = node;
       }
-      if (IsOps<Data>(node)) {
+      if (ScheduleUtils::IsDataInput(node)) {
         SetGlobalMemInfo(node->outputs[0], tensor_id);
       } else {
         if (node->GetInDataNodesSize() != 0UL) {
@@ -248,8 +249,10 @@ Status BufQueAllocator::AllocateForIoNodes(::ascir::FusedScheduledResult &fused_
       }
     }
   }
-  for (const auto &index_and_node : node_type_to_index_to_node_[Data::Type]) {
-    fused_scheduled_result.input_nodes.emplace_back(index_and_node.second);
+  for (const auto &type : {Data::Type, ScalarData::Type}) {
+    for (const auto &index_and_node : node_type_to_index_to_node_[type]) {
+      fused_scheduled_result.input_nodes.emplace_back(index_and_node.second);
+    }
   }
   for (const auto &index_and_node : node_type_to_index_to_node_[Output::Type]) {
     fused_scheduled_result.output_nodes.emplace_back(index_and_node.second);
@@ -265,7 +268,7 @@ Status BufQueAllocator::SetOutputTensorAttr(const ge::AscGraph &impl_graph) cons
   for (const auto &node : impl_graph.GetAllNodes()) {
     GE_ASSERT_NOTNULL(node);
     // 前面在IO分配时已经分配过了
-    static std::set<std::string> allocated_types = {Data::Type, Workspace::Type, Store::Type, Output::Type};
+    static std::set<std::string> allocated_types = {Data::Type, ScalarData::Type, Workspace::Type, Store::Type, Output::Type};
     if (allocated_types.count(node->GetType()) > 0UL) {
       continue;
     }
@@ -352,6 +355,13 @@ void BufQueAllocator::InitTensorReuseInfoAndLifeTime(const ascir::NodeView &node
                                                      TensorInfo &tensor_info, bool is_reduce_mem_reuse,
                                                      bool is_cube_none_db) const {
   bool is_node_cached = ascgen_utils::IsNodeCacheable(node);
+  InitTensorReuseInfo(node, output, tensor_info, is_reduce_mem_reuse, is_node_cached);
+  InitTensorLifeTime(node, output, tensor_info, is_node_cached, is_cube_none_db);
+}
+
+void BufQueAllocator::InitTensorReuseInfo(const ascir::NodeView &node, const ge::AscTensor *output,
+                                          TensorInfo &tensor_info, bool is_reduce_mem_reuse,
+                                          bool is_node_cached) const {
   if (output->attr.mem.position == ge::Position::kPositionVecCalc &&
       ascgen_utils::IsScalarInput(output->attr.repeats)) {
     tensor_info.is_reusable = false;
@@ -367,8 +377,15 @@ void BufQueAllocator::InitTensorReuseInfoAndLifeTime(const ascir::NodeView &node
   if (!is_reduce_mem_reuse) {
     tensor_info.is_reusable = false;
   }
+  std::vector<int64_t> no_reuse_output_indices;
+  (void)ge::AttrUtils::GetListInt(node->GetOpDesc(), kAttrNameNoReuseOutputIndices, no_reuse_output_indices);
+  if (std::find(no_reuse_output_indices.cbegin(), no_reuse_output_indices.cend(), output->anchor.GetIdx()) !=
+      no_reuse_output_indices.cend()) {
+    tensor_info.is_reusable = false;
+    tensor_info.is_can_reuse_others = false;
+  }
   if (is_node_cached) {
-    const auto &next_in_anchors = output->anchor.GetPeerInDataAnchors();
+    const auto &next_in_anchors = output->anchor.GetPeerInDataAnchorsPtr();
     for (auto &next_in_anchor : next_in_anchors) {
       if (next_in_anchor->GetOwnerNode() != nullptr && !ascgen_utils::IsNodeCacheable(next_in_anchor->GetOwnerNode())) {
         tensor_info.is_reusable = false;
@@ -376,11 +393,14 @@ void BufQueAllocator::InitTensorReuseInfoAndLifeTime(const ascir::NodeView &node
       }
     }
   }
+}
 
+void BufQueAllocator::InitTensorLifeTime(const ascir::NodeView &node, const ge::AscTensor *output,
+                                         TensorInfo &tensor_info, bool is_node_cached, bool is_cube_none_db) {
   tensor_info.life_start = node->GetOpDescBarePtr()->GetId();
   tensor_info.life_end = node->GetOpDescBarePtr()->GetId();
   if (tensor_info.is_reusable) {
-    const auto &next_in_anchors = output->anchor.GetPeerInDataAnchors();
+    const auto &next_in_anchors = output->anchor.GetPeerInDataAnchorsPtr();
     for (auto &next_in_anchor : next_in_anchors) {
       auto out_node = next_in_anchor->GetOwnerNodeBarePtr();
       if (out_node != nullptr) {
@@ -417,7 +437,7 @@ Status BufQueAllocator::InitTensorMemInfo(ge::AscGraph &graph, const ge::AscTens
     GE_ASSERT_NOTNULL(graph_axis);
 
     auto axis_tensor_iter = std::find(axis.begin(), axis.end(), axis_id);
-    GE_ASSERT_TRUE(axis_tensor_iter != axis.end(), "Can not find vectorized axis [%ld]", axis_id);
+    GE_ASSERT_TRUE(axis_tensor_iter != axis.end(), "Cannot find vectorized axis [%ld]", axis_id);
 
     const int64_t axis_index = std::distance(axis.begin(), axis_tensor_iter);
     const auto &repeat = repeats[axis_index];
@@ -592,6 +612,7 @@ Status BufQueAllocator::AllocateWithinGroup(ge::AscGraph &graph, size_t &total_v
   TmpBuffInfoMap tmp_buff_attr_to_tensor_info;
   TensorInfoMap tensor_attr_to_tensor_info;
   GE_ASSERT_SUCCESS(InitNodeTmpBuffInfo(graph, tmp_buff_attr_to_tensor_info));
+  GE_ASSERT_SUCCESS(MarkUnreusableTensors(graph));
   GE_ASSERT_SUCCESS(InitTensorInfo(graph, tensor_attr_to_tensor_info, is_reduce_mem_reuse));
   AllocateReuseId(graph, tensor_attr_to_tensor_info);
   InitGroupId(graph, tensor_attr_to_tensor_info);
@@ -785,6 +806,28 @@ Status BufQueAllocator::TopoSortByLoadPriority(ge::AscGraph &graph) {
   GE_ASSERT_NOTNULL(compute_graph);
   compute_graph->TopologicalSorting(func);
 
+  return ge::SUCCESS;
+}
+
+Status BufQueAllocator::MarkUnreusableTensors(const ge::AscGraph &graph) {
+  for (const auto &node : graph.GetAllNodes()) {
+    GE_ASSERT_NOTNULL(node);
+    bool input_is_unreusable = false;
+    (void)ge::AttrUtils::GetBool(node->GetOpDesc(), kAttrNameNoReuseInputs, input_is_unreusable);
+    if (!input_is_unreusable) {
+      continue;
+    }
+    GELOGD("node: %s, input is unreusable", node->GetName().c_str());
+    std::map<ge::NodePtr, std::vector<int64_t>> node_to_indices;
+    for (const auto &[in_node, out_anchor] : node->GetInDataNodesAndAnchors()) {
+      node_to_indices[in_node].push_back(out_anchor->GetIdx());
+    }
+    for (const auto &[in_node, indices] : node_to_indices) {
+      (void)ge::AttrUtils::SetListInt(in_node->GetOpDesc(), kAttrNameNoReuseOutputIndices, indices);
+      GELOGD("mark unreusable output indices, node = %s, indices = %s", in_node->GetName().c_str(),
+             ge::ToString(indices).c_str());
+    }
+  }
   return ge::SUCCESS;
 }
 }  // namespace optimize

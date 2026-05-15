@@ -10,6 +10,8 @@
 
 #include "framework/common/helper/om_file_helper.h"
 
+#include <new>
+
 #include "common/checker.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "common/helper/model_parser_base.h"
@@ -17,13 +19,13 @@
 #include "common/math/math_util.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "ge/ge_error_codes.h"
-#include "runtime/rt.h"
+#include "acl/acl_rt.h"
 
 namespace {
 constexpr uint32_t kOptionalNum = 2U;
-constexpr uint32_t kMaxIncreasePartitionNum = 2U;  // 新增partition类型时需要修改
-constexpr const char_t *kSocVersion = "soc_version";
-constexpr const char_t *kArchType = "arch_type";
+constexpr uint32_t kMaxIncreasePartitionNum = 3U;  // 新增partition类型时需要修改
+constexpr const char *kSocVersion = "soc_version";
+constexpr const char *kArchType = "arch_type";
 }
 namespace ge {
 static bool IsPartitionTableNumValid(const uint32_t partition_num, const uint32_t increase_partition_num) {
@@ -113,9 +115,9 @@ Status OmFileLoadHelper::GetModelPartition(const ModelPartitionType type,
   }
 
   static const std::set<ModelPartitionType> model_partitions = {
-      ModelPartitionType::TBE_KERNELS, ModelPartitionType::WEIGHTS_DATA,     ModelPartitionType::CUST_AICPU_KERNELS,
-      ModelPartitionType::SO_BINS,     ModelPartitionType::MODEL_INOUT_INFO, ModelPartitionType::TASK_INFO,
-      ModelPartitionType::TILING_DATA,
+      ModelPartitionType::TBE_KERNELS,      ModelPartitionType::WEIGHTS_DATA,      ModelPartitionType::CUST_AICPU_KERNELS,
+      ModelPartitionType::SO_BINS,          ModelPartitionType::MODEL_INOUT_INFO,  ModelPartitionType::TASK_INFO,
+      ModelPartitionType::TILING_DATA,      ModelPartitionType::CUSTOM_OPS,
   };
 
   if (model_partitions.count(type) == 0UL) {
@@ -261,11 +263,16 @@ Status OmFileLoadHelper::LoadModelPartitionTable(const uint8_t *const model_data
 
 Status OmFileLoadHelper::CheckModelCompatibility(const Model &model) const {
   std::string model_soc_version;
-  std::string model_arch_type;
   (void) AttrUtils::GetStr(model, kSocVersion, model_soc_version);
-  (void) AttrUtils::GetStr(model, kArchType, model_arch_type);
-  GE_CHK_RT_RET(rtModelCheckCompatibility(model_soc_version.c_str(), model_arch_type.c_str()));
-  GELOGD("soc_version:%s, arch_type:%s check valid", model_soc_version.c_str(), model_arch_type.c_str());
+  if (model_soc_version.empty()) {  // 原接口rtModelCheckCompatibility逻辑，当model_soc_version为空时接口返回成功
+    GELOGW("Model soc version is empty, skip compatibility check.");
+    return SUCCESS;
+  }
+  int32_t compatible = 0;
+  GE_ASSERT_RT_OK(aclrtCheckArchCompatibility(model_soc_version.c_str(), &compatible));
+  GELOGI("The soc version [%s]. Check compatibility is %d.", model_soc_version.c_str(), compatible);
+  GE_ASSERT_TRUE(compatible == 1, "Model soc version[%s] is not support in this device",
+      model_soc_version.c_str()); // 1 for compatible, 0 for incompatible
   return SUCCESS;
 }
 
@@ -316,6 +323,29 @@ ModelPartitionTable *OmFileSaveHelper::GetPartitionTable(const size_t cur_ctx_in
 
 Status OmFileSaveHelper::AddPartition(const ModelPartition &partition) {
   return AddPartition(partition, 0U);
+}
+
+Status OmFileSaveHelper::AddOwnedPartition(const ModelPartitionType type, std::vector<uint8_t> &&payload,
+                                           const size_t cur_index) {
+  if (payload.empty()) {
+    GELOGE(PARAM_INVALID, "payload is empty, type:%d", static_cast<int32_t>(type));
+    return PARAM_INVALID;
+  }
+  if (cur_index > model_contexts_.size()) {
+    GELOGE(FAILED, "cur index is %zu make model_contexts_ overflow", cur_index);
+    return FAILED;
+  }
+  if (cur_index == model_contexts_.size()) {
+    model_contexts_.emplace_back(OmFileContext{});
+  }
+
+  auto owned_payload = std::make_shared<std::vector<uint8_t>>(std::move(payload));
+
+  ModelPartition partition{type, owned_payload->data(), static_cast<uint64_t>(owned_payload->size())};
+  GE_CHK_STATUS_RET(AddPartition(partition, cur_index), "[Add][OwnedPartition] failed, type:%d",
+                    static_cast<int32_t>(type));
+  model_contexts_[cur_index].owned_partitions_.push_back(std::move(owned_payload));
+  return SUCCESS;
 }
 
 Status OmFileSaveHelper::AddPartition(const ModelPartition &partition, const size_t cur_index) {

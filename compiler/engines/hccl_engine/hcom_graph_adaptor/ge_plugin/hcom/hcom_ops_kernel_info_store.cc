@@ -9,9 +9,12 @@
  */
 
 #include "hcom_ops_kernel_info_store.h"
+#include "common/adapter_dlhcclfunc.h"
+#include "common/op_hcom_comm.h"
 #include <securec.h>
 #include <functional>
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include "graph/tensor.h"
 #include "graph/utils/attr_utils.h"
 #include "graph/utils/tensor_utils.h"
@@ -108,48 +111,59 @@ HcclResult HcomOpsKernelInfoStore::GenerateOpTagFromTaskInfo(const ge::GETaskInf
     CHK_RET(HcomGenerateCclOpTag(opType.c_str(), comm, group.c_str(), cTag));
     sTag = cTag;
   } else if (opType == HCCL_KERNEL_OP_TYPE_SEND) {
-    // Send/Receive 算子的 tag 为 group + sr_tag + src_rank + dest_rank
+    // Send/Receive 算子的 tag 需一致（用于注册获取资源），为 "SendRecv" + srTag + srcRank + destRank + group name hash + op index in group
     uint32_t srTag = privateDefBuf->srTag;
     std::string sSrTag = std::to_string(srTag);
     destRank = privateDefBuf->destRank;
+    std::string sSrcRank;
     std::string sDestRank = std::to_string(destRank);
     if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
       ret = HcomGetRankId(group.c_str(), &srcRank);
       CHK_PRT_RET(ret != HCCL_SUCCESS,
                   HCCL_ERROR("[Generate][OpTag]op[%s]: get rank id failed. ret[%d]", opType.c_str(), ret), ret);
-      std::string sSrcRank = std::to_string(srcRank);
-      sTag = group + "_" + sSrTag + "_" + sSrcRank + "_" + sDestRank;
+      sSrcRank = std::to_string(srcRank);
+      HCCL_DEBUG("[Generate][OpTag][Send]: group[%s], srTag[%s], srcRank[%s], dstRank[%s]", group.c_str(), sSrTag.c_str(), sSrcRank.c_str(), sDestRank.c_str());
     } else {
       char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
       ret = HcomGetRankId(groupname, &srcRank);
       CHK_PRT_RET(ret != HCCL_SUCCESS,
                   HCCL_ERROR("[Generate][OpTag]op[%s]: get rank id failed. ret[%d]", opType.c_str(), ret), ret);
-      std::string sSrcRank = std::to_string(srcRank);
+      sSrcRank = std::to_string(srcRank);
       identifier = std::string(groupname);
-      sTag = identifier + "_" + sSrTag + "_" + sSrcRank + "_" + sDestRank;
+      HCCL_DEBUG("[Generate][OpTag][Send]: identifier[%s], srTag[%s], srcRank[%s], dstRank[%s]", identifier.c_str(), sSrTag.c_str(), sSrcRank.c_str(), sDestRank.c_str());
     }
+    std::string baseTag = "SendRecv_" + sSrTag + "_" + sSrcRank + "_" + sDestRank;
+    char cTag[CCL_OP_TAG_MAX_LEN];
+    CHK_RET(HcomGenerateCclOpTag(baseTag.c_str(), comm, group.c_str(), cTag));  
+    sTag = cTag;
   } else if (opType == HCCL_KERNEL_OP_TYPE_RECEIVE) {
+    // Send/Receive 算子的 tag 需一致（用于注册获取资源），为 "SendRecv" + srTag + srcRank + destRank + group name hash + op index in group
     uint32_t srTag = privateDefBuf->srTag;
     std::string sSrTag = std::to_string(srTag);
     srcRank = privateDefBuf->srcRank;
     std::string sSrcRank = std::to_string(srcRank);
+    std::string sDestRank;
     if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
       ret = HcomGetRankId(group.c_str(), &destRank);
       CHK_PRT_RET(ret != HCCL_SUCCESS,
                   HCCL_ERROR("[Generate][OpTag]op[%s]: get rank id failed. ret[%d]", opType.c_str(), ret), ret);
-      std::string sDestRank = std::to_string(destRank);
-      sTag = group + "_" + sSrTag + "_" + sSrcRank + "_" + sDestRank;
+      sDestRank = std::to_string(destRank);
+      HCCL_DEBUG("[Generate][OpTag][Recv]: group[%s], srTag[%s], srcRank[%s], dstRank[%s]", group.c_str(), sSrTag.c_str(), sSrcRank.c_str(), sDestRank.c_str());
     } else {
       char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
       ret = HcomGetRankId(groupname, &destRank);
       CHK_PRT_RET(ret != HCCL_SUCCESS,
                   HCCL_ERROR("[Generate][OpTag]op[%s]: get rank id failed. ret[%d]", opType.c_str(), ret), ret);
-      std::string sDestRank = std::to_string(destRank);
+      sDestRank = std::to_string(destRank);
       identifier = std::string(groupname);
-      sTag = identifier + "_" + sSrTag + "_" + sSrcRank + "_" + sDestRank;
+      HCCL_DEBUG("[Generate][OpTag][Recv]: identifier[%s], srTag[%s], srcRank[%s], dstRank[%s]", identifier.c_str(), sSrTag.c_str(), sSrcRank.c_str(), sDestRank.c_str());
     }
+    std::string baseTag = "SendRecv_" + sSrTag + "_" + sSrcRank + "_" + sDestRank;
+    char cTag[CCL_OP_TAG_MAX_LEN];
+    CHK_RET(HcomGenerateCclOpTag(baseTag.c_str(), comm, group.c_str(), cTag));  
+    sTag = cTag;
   } else {
     HCCL_ERROR("[Generate][OpTag]errNo[0x%016llx] get tag name failed. op type[%s] is invalid.",
                HCOM_ERROR_CODE(HCCL_E_PARA), opType.c_str());
@@ -210,7 +224,7 @@ HcclResult HcomOpsKernelInfoStore::GetOpKernelLoopTime(const ge::GETaskInfo &tas
       CHK_RET(HcomGetRankSize(group.c_str(), &rankSize));
     } else {
       char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
       CHK_RET(HcomGetRankSize(groupname, &rankSize));
     }
 
@@ -233,7 +247,7 @@ HcclResult HcomOpsKernelInfoStore::GetOpKernelLoopTime(const ge::GETaskInfo &tas
       CHK_RET(HcomGetRankSize(group.c_str(), &rankSize));
     } else {
       char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
       CHK_RET(HcomGetRankSize(groupname, &rankSize));
     }
 
@@ -413,6 +427,25 @@ void HcomOpsKernelInfoStore::GetAllGatherVParams(const ge::GETaskInfo &task, uin
   }
 }
 
+HcclResult HcomOpsKernelInfoStore::PrepareOpExecutionParams(const std::vector<std::string> &tagVec,
+                                                             const ge::GETaskKernelHcclInfo &hcclInfo,
+                                                             HcclOpExecResParams &resParams) {
+  resParams.tag = tagVec[0];
+
+  CHK_RET(GetStreamsFromTaskInfo(hcclInfo, resParams.streams));
+  resParams.streamArray = nullptr;
+  resParams.streamCount = resParams.streams.size();
+  if (resParams.streamCount > 0) {
+    resParams.streamArray = resParams.streams.data();
+  }
+
+  resParams.scratchMemAddr = nullptr;
+  resParams.scratchMemSize = 0;
+  CHK_RET(GetWorkSpaceTaskInfo(hcclInfo, &resParams.scratchMemAddr, resParams.scratchMemSize));
+
+  return HCCL_SUCCESS;
+}
+
 HcclResult HcomOpsKernelInfoStore::HcomAlltoAllVOpKernel(const ge::GETaskInfo &task,
                                                          const std::vector<std::string> &tagVec) {
   CHK_PRT_RET((task.kernelHcclInfo.size() != 1),
@@ -420,6 +453,7 @@ HcclResult HcomOpsKernelInfoStore::HcomAlltoAllVOpKernel(const ge::GETaskInfo &t
                          "size in HCOM should be 1",
                          HCOM_ERROR_CODE(HCCL_E_PARA)),
               HCCL_E_PARA);
+  ge::GETaskKernelHcclInfo hcclInfo = task.kernelHcclInfo[0];  // HCOM场景下只会有一个
 
   rtStream_t stream;
   CHK_RET(GetStreamMainFromTaskInfo(task, stream));
@@ -460,17 +494,31 @@ HcclResult HcomOpsKernelInfoStore::HcomAlltoAllVOpKernel(const ge::GETaskInfo &t
     CHK_RET(GetCommCCLBuf(shapeType, comm, group, sendBufPtr, recvBufPtr));
   }
 
-  if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-    CHK_RET(HcomAlltoAllV(sendBufPtr, sendCounts, sendDispls, sendType, recvBufPtr, recvCounts, recvDispls, recvType,
-                          group.c_str(), stream, tagVec[0].c_str()));
-  } else {
-    char *groupname = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-    CHK_RET(HcomAlltoAllV(sendBufPtr, sendCounts, sendDispls, sendType, recvBufPtr, recvCounts, recvDispls, recvType,
-                          groupname, stream, tagVec[0].c_str()));
-    HCCL_DEBUG("[HcclCommGraph][Type]AlltoAllVOpKernel.");
-  }
+  HcclOpExecResParams resParams;
+  CHK_RET(PrepareOpExecutionParams(tagVec, hcclInfo, resParams));
 
+  const char *groupName = nullptr;
+  if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
+    groupName = group.c_str();
+  } else {
+    char *tmp = nullptr;
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+    groupName = tmp;
+  }
+  HCCL_INFO("[HcomAlltoAllVOpKernel] groupName: [%s]", groupName);
+  bool openSourceTag = false;
+  CHK_RET(IsUsingOpenSource(openSourceTag));
+  if (openSourceTag) {      
+    HCCL_INFO("[HcomAlltoAllVOpKernel] enter opensource produce, call HcceAlltoAllVGraphMode");
+      CHK_RET(HcceAlltoAllVGraphMode(
+        sendBufPtr, sendCounts, sendDispls, sendType, recvBufPtr, recvCounts, recvDispls, recvType,
+        groupName, stream, resParams.tag.c_str(), resParams.streamArray, resParams.streamCount,
+        resParams.scratchMemAddr, resParams.scratchMemSize));
+    HCCL_INFO("[HcomAlltoAllVOpKernel] HcceAlltoAllVGraphMode end");
+  } else {
+    CHK_RET(HcomAlltoAllV(sendBufPtr, sendCounts, sendDispls, sendType, recvBufPtr, recvCounts, recvDispls, recvType,
+                          groupName, stream, tagVec[0].c_str()));
+  }
   CHK_RET(RefreshOutputAddr(shapeType, comm, group, reinterpret_cast<void *>(recvBuf), outputMemSize, stream));
 
   return HCCL_SUCCESS;
@@ -483,6 +531,7 @@ HcclResult HcomOpsKernelInfoStore::HcomAlltoAllOpKernel(const ge::GETaskInfo &ta
                          "size in HCOM should be 1",
                          HCOM_ERROR_CODE(HCCL_E_PARA)),
               HCCL_E_PARA);
+  ge::GETaskKernelHcclInfo hcclInfo = task.kernelHcclInfo[0];  // HCOM场景下只会有一个
 
   std::string group;
   CHK_RET(GetGroupFromTaskInfo(task, group));
@@ -494,14 +543,14 @@ HcclResult HcomOpsKernelInfoStore::HcomAlltoAllOpKernel(const ge::GETaskInfo &ta
     CHK_RET(HcomGetRankSize(group.c_str(), &rankSize));
   } else {
     char *groupname = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
     CHK_RET(HcomGetRankSize(groupname, &rankSize));
   }
 
-  void *sendBuf = task.kernelHcclInfo[0].inputDataAddr;
-  void *recvBuf = task.kernelHcclInfo[0].outputDataAddr;
-  u64 sendCount = task.kernelHcclInfo[0].count / rankSize;
-  u64 recvCount = task.kernelHcclInfo[0].count / rankSize;
+  void *sendBuf = hcclInfo.inputDataAddr;
+  void *recvBuf = hcclInfo.outputDataAddr;
+  u64 sendCount = hcclInfo.count / rankSize;
+  u64 recvCount = hcclInfo.count / rankSize;
   HcclDataType sendType;
   CHK_RET(GetDataTypeFromTaskInfo(task, sendType));
   HcclDataType recvType;
@@ -509,10 +558,27 @@ HcclResult HcomOpsKernelInfoStore::HcomAlltoAllOpKernel(const ge::GETaskInfo &ta
   rtStream_t stream;
   CHK_RET(GetStreamMainFromTaskInfo(task, stream));
 
+  HcclOpExecResParams resParams;
+  CHK_RET(PrepareOpExecutionParams(tagVec, hcclInfo, resParams));
+
   HCCL_DEBUG("[AlltoAllOp][Kernel] totalCount[%llu] rankSize[%u] sendCount[%llu] recvCount[%llu]",
-             task.kernelHcclInfo[0].count, rankSize, sendCount, recvCount);
-  CHK_RET(HcomAllToAll(sendBuf, sendCount, sendType, recvBuf, recvCount, recvType, group.c_str(), stream,
-                       tagVec[0].c_str()));
+             hcclInfo.count, rankSize, sendCount, recvCount);
+  
+  const char* groupName = group.c_str();
+  HCCL_INFO("[HcomAlltoAllOpKernel] groupName: [%s]", groupName);
+  bool openSourceTag = false;
+  CHK_RET(IsUsingOpenSource(openSourceTag));
+  if (openSourceTag) {
+    HCCL_INFO("[HcomAlltoAllOpKernel] enter opensource produce, call HcceAlltoAllGraphMode");
+    CHK_RET(HcceAlltoAllGraphMode(
+      sendBuf, sendCount, sendType, recvBuf, recvCount, recvType, groupName, stream,
+      resParams.tag.c_str(), resParams.streamArray, resParams.streamCount,
+      resParams.scratchMemAddr, resParams.scratchMemSize));
+    HCCL_INFO("[HcomAlltoAllOpKernel] HcceAlltoAllGraphMode end");
+  } else {
+    CHK_RET(HcomAllToAll(sendBuf, sendCount, sendType, recvBuf, recvCount, recvType, groupName, stream,
+                        tagVec[0].c_str()));
+  }
   return HCCL_SUCCESS;
 }
 
@@ -523,6 +589,7 @@ HcclResult HcomOpsKernelInfoStore::HcomAlltoAllVCOpKernel(const ge::GETaskInfo &
                          "size in HCOM should be 1",
                          HCOM_ERROR_CODE(HCCL_E_PARA)),
               HCCL_E_PARA);
+  ge::GETaskKernelHcclInfo hcclInfo = task.kernelHcclInfo[0];  // HCOM场景下只会有一个
 
   rtStream_t stream;
   CHK_RET(GetStreamMainFromTaskInfo(task, stream));
@@ -559,15 +626,30 @@ HcclResult HcomOpsKernelInfoStore::HcomAlltoAllVCOpKernel(const ge::GETaskInfo &
     CHK_RET(GetCommCCLBuf(shapeType, comm, group, sendBufPtr, recvBufPtr));
   }
 
+  HcclOpExecResParams resParams;
+  CHK_RET(PrepareOpExecutionParams(tagVec, hcclInfo, resParams));
+
+  const char* groupName = nullptr;
   if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-    CHK_RET(HcomAlltoAllVC(sendBufPtr, sendCountMatrix, sendType, recvBufPtr, recvType, group.c_str(), stream,
-                           tagVec[0].c_str()));
+    groupName = group.c_str();
   } else {
-    char *sGroup = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(comm, &sGroup));
-    CHK_RET(
-        HcomAlltoAllVC(sendBufPtr, sendCountMatrix, sendType, recvBufPtr, recvType, sGroup, stream, tagVec[0].c_str()));
-    HCCL_DEBUG("[HcclCommGraph][Type]AlltoAllVCOpKernel.");
+    char *tmp = nullptr;
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+    groupName = tmp;
+  }
+  HCCL_INFO("[HcomAlltoAllVCOpKernel] groupName: [%s]", groupName);
+  bool openSourceTag = false;
+  CHK_RET(IsUsingOpenSource(openSourceTag));
+  if (openSourceTag) {
+    HCCL_INFO("[HcomAlltoAllVCOpKernel] enter opensource produce, call HcceAlltoAllVCGraphMode");
+    CHK_RET(HcceAlltoAllVCGraphMode(
+      sendBufPtr, sendCountMatrix, sendType, recvBufPtr, recvType,
+      groupName, stream, resParams.tag.c_str(), resParams.streamArray, resParams.streamCount,
+      resParams.scratchMemAddr, resParams.scratchMemSize));
+    HCCL_INFO("[HcomAlltoAllVCOpKernel] HcceAlltoAllVCGraphMode end");
+  } else {
+    CHK_RET(HcomAlltoAllVC(
+      sendBufPtr, sendCountMatrix, sendType, recvBufPtr, recvType, groupName, stream, tagVec[0].c_str()));
   }
 
   CHK_RET(RefreshOutputAddr(shapeType, comm, group, reinterpret_cast<void *>(recvBuf), outputMemSize, stream));
@@ -612,8 +694,12 @@ HcclResult HcomOpsKernelInfoStore::CleanIntervalMemoryOpKernel(const ge::GETaskI
     CHK_RET(GetCountFromTaskInfo(hcclInfo, count));
     CHK_RET(GetDataTypeFromTaskInfo(task, dataType));
     CHK_RET(GetReduceTypeFromTaskInfo(hcclInfo, reduceType));
-    CHK_RET(HcomSelectAlg(comm, group.c_str(), count, nullptr, dataType, reduceType, opType, MAX_BLOCK_DIM, ifAiv, algName));
-
+    #ifdef HCOM_SELECT_ALG_POINTER_MODE
+      CHK_RET(HcomSelectAlg(comm, group.c_str(), count, nullptr, dataType, reduceType, opType, MAX_BLOCK_DIM, &ifAiv, algName));
+    #else
+      // 默认模式：使用旧接口（传引用）
+      CHK_RET(HcomSelectAlg(comm, group.c_str(), count, nullptr, dataType, reduceType, opType, MAX_BLOCK_DIM, ifAiv, algName));
+    #endif
     if (crackNum == 0 || (crackNum == 1 && ifAiv)) {
       HCCL_WARNING("[CleanIntervalMemoryOpKernel]The number of tensors to be cleared is 0.");
       return HCCL_SUCCESS;
@@ -663,58 +749,16 @@ HcclResult HcomOpsKernelInfoStore::CleanIntervalMemory(const char *tag, std::vec
                                                        std::vector<std::int64_t> &crackSize, rtStream_t stream) {
   std::string strTag = (tag == nullptr) ? "" : tag;
   HCCL_DEBUG("[CleanIntervalMemory] tag[%s]", strTag.c_str());
-  u64 crackMemSize = CRACK_MEMORY_SIZE;
   DevType devType = HcomGetDeviceType();
   HCCL_DEBUG("[CleanIntervalMemory][HcomGetDeviceType]devType is %d", devType);
 
-  if (!initCrackMem_) {
-    // 申请32B内存做清零操作
-    char crackMemTemp[crackMemSize] = {0};
-    void *crackMem = nullptr;
-    HcclResult ret = hrtMalloc(&crackMem, crackMemSize);
-    CHK_PRT_RET(ret != HCCL_SUCCESS || crackMem == nullptr,
-                HCCL_ERROR("[Malloc][Device]rt malloc device fail. return[%d]", ret), HCCL_E_INTERNAL);
-    crackMemPtr_.reset(crackMem);
-    CHK_RET(hrtMemSyncCopy(crackMemPtr_.get(), crackMemSize, crackMemTemp, crackMemSize,
-                           HcclRtMemcpyKind::HCCL_RT_MEMCPY_KIND_HOST_TO_DEVICE));
-    initCrackMem_ = true;
-  }
 #ifndef OPEN_BUILD_PROJECT
-  // A5适配
-  CHK_RET(CleanInterMemory(devType, crackSize, crackAddr, stream));
+  if (devType == DevType::DEV_TYPE_950) {
+    // A5适配
+    return CleanInterMemoryV2(crackSize, crackAddr, stream);
+  }
 #endif
-  // 如果当前tensorlist只有一个tensor，TBE无法准确清理crackSize大小内存，用D2D的memcpy做清零
-  // 待TBE处理完上述情况，此处删除
-  if (crackSize.size() == 1) {
-    if (crackSize[0] != 0) {
-      CHK_RET(hrtMemAsyncCopy(reinterpret_cast<void *>(crackAddr[0]), crackSize[0], crackMemPtr_.get(), crackSize[0],
-                              HcclRtMemcpyKind::HCCL_RT_MEMCPY_KIND_DEVICE_TO_DEVICE, stream));
-    }
-    crackAddr.clear();
-    crackSize.clear();
-  }
-
-  // 非32B对齐的缝隙用D2D的memcpy做清零，并且从vector中剔除
-  for (int i = 0; i < (int)crackSize.size(); i++) {
-    if (crackSize[i] >= 0 && crackSize[i] % CRACK_MEMORY_SIZE != 0) {
-      // 缝隙大小不为0时，D2Dmemcopy做清零
-      if (crackSize[i] != 0) {
-        CHK_RET(hrtMemAsyncCopy(reinterpret_cast<void *>(crackAddr[i]), crackSize[i], crackMemPtr_.get(), crackSize[i],
-                                HcclRtMemcpyKind::HCCL_RT_MEMCPY_KIND_DEVICE_TO_DEVICE, stream));
-      }
-      crackAddr.erase(crackAddr.begin() + i);
-      crackSize.erase(crackSize.begin() + i);
-      // 由于容器size-1，还按原来的i的话相当于自动右移一位而漏掉一个元素
-      i--;
-    }
-  }
-  // 当前的crackAddr和crackSize为缝隙size大于32B
-  // 下发TBE清零算法
-  if (crackAddr.size() != 0 && crackSize.size() != 0) {
-    CHK_RET(TbeCleanIntervalMemory(crackAddr, crackSize, stream));
-  }
-
-  return HCCL_SUCCESS;
+  return CleanInterMemory(crackAddr, crackSize, stream);
 }
 
 HcclResult HcomOpsKernelInfoStore::TbeCleanIntervalMemory(std::vector<std::int64_t> &crackAddr,
@@ -793,21 +837,37 @@ HcclResult HcomOpsKernelInfoStore::HcomAllReduceOpKernel(const ge::GETaskInfo &t
   void *inputDataPtr = reinterpret_cast<void *>(inputAddr);
   void *outputDataPtr = reinterpret_cast<void *>(outputAddr);
 
+  HcclOpExecResParams resParams;
+  CHK_RET(PrepareOpExecutionParams(tagVec, hcclInfo, resParams));
+
   if (task.needRefresh) {
     CHK_RET(HcomAllReduceLoop(task, tagVec, shapeType, comm, group, inputDataPtr, outputDataPtr, count, dataType,
-                              reduceType, streamMain));
+                              reduceType, streamMain, resParams));
   } else {
     CHK_RET(CleanIntervalMemoryOpKernel(task, tagVec[0], reinterpret_cast<uintptr_t>(inputDataPtr), 0, streamMain,
                                         HcclCMDType::HCCL_CMD_ALLREDUCE));
 
+    const char *groupName = nullptr;
     if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(HcomAllReduce(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, reduceType, group.c_str(),
-                            streamMain));
+      groupName = group.c_str();
+
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomAllReduce(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, reduceType, groupname,
-                            streamMain));
+      char *tmp = nullptr;
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+      groupName = tmp;
+    }
+    HCCL_INFO("[HcomAllReduceOpKernel] groupName: [%s]", groupName);
+    bool openSourceTag = false;
+    CHK_RET(IsUsingOpenSource(openSourceTag));
+    if (openSourceTag) {      
+      HCCL_INFO("[HcomAllReduceOpKernel] enter opensource produce, call HcceAllReduceGraphMode");
+      CHK_RET(HcceAllReduceGraphMode(
+        inputDataPtr, outputDataPtr, count, dataType, reduceType, groupName, streamMain,
+        resParams.tag.c_str(), resParams.streamArray, resParams.streamCount,
+        resParams.scratchMemAddr, resParams.scratchMemSize));
+      HCCL_INFO("[HcomAllReduceOpKernel] HcceAllReduceGraphMode end");
+    } else {
+      CHK_RET(HcomAllReduce(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, reduceType, groupName, streamMain));
     }
   }
 
@@ -843,11 +903,10 @@ HcclResult HcomOpsKernelInfoStore::HcomAllReduceLoop(const ge::GETaskInfo &task,
                                                      u32 shapeType, const int64_t &comm, const std::string &group,
                                                      void *&inputDataPtr, void *&outputDataPtr, u64 count,
                                                      HcclDataType dataType, HcclReduceOp reduceType,
-                                                     rtStream_t streamMain) {
+                                                     rtStream_t streamMain, HcclOpExecResParams &resParams) {
   // 获取 in ccl buf
   u64 commInputSize;
   CHK_RET(GetHcomInCCLbufferSize(commInputSize, shapeType, comm, group));
-
   // 计算出cclbuffer支持最大的count数量
   u32 unitSize = SIZE_TABLE[dataType];
   u64 maxCountPerLoop = commInputSize / unitSize;  // ccl buffer内存单次最多能够接受的input count
@@ -894,14 +953,28 @@ HcclResult HcomOpsKernelInfoStore::HcomAllReduceLoop(const ge::GETaskInfo &task,
     }
 
     // 执行 hcom 算子
+    const char *groupName = nullptr;
     if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(HcomAllReduce(tagVec[loopTime].c_str(), commInputPtr, commOutputPtr, curCount, dataType, reduceType,
-                            group.c_str(), streamMain));
+      groupName = group.c_str();
+
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomAllReduce(tagVec[loopTime].c_str(), commInputPtr, commOutputPtr, curCount, dataType, reduceType,
-                            groupname, streamMain));
+      char *tmp = nullptr;
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+      groupName = tmp;
+    }
+
+    HCCL_INFO("[HcomAllReduceLoop] groupName: [%s]", groupName);
+    bool openSourceTag = false;
+    CHK_RET(IsUsingOpenSource(openSourceTag));
+    if (openSourceTag) {
+      HCCL_INFO("[HcomAllReduceLoop] enter opensource produce, call HcceAllReduceGraphMode");
+
+      CHK_RET(HcceAllReduceGraphMode(
+        commInputPtr, commOutputPtr, curCount, dataType, reduceType, groupName, streamMain, tagVec[loopTime].c_str(),
+        resParams.streamArray, resParams.streamCount, resParams.scratchMemAddr, resParams.scratchMemSize));
+      HCCL_INFO("[HcomAllReduceLoop] HcceAllReduceGraphMode end");
+    } else {
+      CHK_RET(HcomAllReduce(tagVec[loopTime].c_str(), commInputPtr, commOutputPtr, curCount, dataType, reduceType, groupName, streamMain));
     }
 
     // 将结果拷回二级指针上
@@ -955,21 +1028,36 @@ HcclResult HcomOpsKernelInfoStore::HcomAllGatherOpKernel(const ge::GETaskInfo &t
 
   void *inputDataPtr = reinterpret_cast<void *>(inputAddr);
   void *outputDataPtr = reinterpret_cast<void *>(outputAddr);
-
+  
+  HcclOpExecResParams resParams;
+  CHK_RET(PrepareOpExecutionParams(tagVec, hcclInfo, resParams));
+  
   if (task.needRefresh) {
     CHK_RET(
-        HcomAllGatherLoop(tagVec, shapeType, comm, group, inputDataPtr, outputDataPtr, count, dataType, streamMain));
+        HcomAllGatherLoop(tagVec, shapeType, comm, group, inputDataPtr, outputDataPtr, count, dataType, streamMain, resParams));
   } else {
+    const char *groupName = nullptr;
     if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(
-          HcomAllGather(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, group.c_str(), streamMain));
+      groupName = group.c_str();
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomAllGather(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, groupname, streamMain));
+      char *tmp = nullptr;
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+      groupName = tmp;
+    }
+    HCCL_INFO("[HcomAllGatherOpKernel] groupName: [%s]", groupName);
+    bool openSourceTag = false;
+    CHK_RET(IsUsingOpenSource(openSourceTag));
+    if (openSourceTag) {
+      HCCL_INFO("[HcomAllGatherOpKernel] enter opensource produce, call HcceAllGatherGraphMode");
+      CHK_RET(HcceAllGatherGraphMode(
+        inputDataPtr, outputDataPtr, count, dataType, groupName, streamMain,
+        resParams.tag.c_str(), resParams.streamArray, resParams.streamCount,
+        resParams.scratchMemAddr, resParams.scratchMemSize));
+      HCCL_INFO("[HcomAllGatherOpKernel] HcceAllGatherGraphMode end");
+    } else {
+      CHK_RET(HcomAllGather(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, groupName, streamMain));
     }
   }
-
   return HCCL_SUCCESS;
 }
 
@@ -1007,8 +1095,32 @@ HcclResult HcomOpsKernelInfoStore::HcomAllGatherVOpKernel(const ge::GETaskInfo &
   void *inputDataPtr = reinterpret_cast<void *>(inputAddr);
   void *outputDataPtr = reinterpret_cast<void *>(outputAddr);
 
-  CHK_RET(HcomAllGatherV(tagVec[0].c_str(), inputDataPtr, sendCount, outputDataPtr, recvCounts, recvDispls, dataType,
-                         group.c_str(), streamMain));
+  HcclOpExecResParams resParams;
+  CHK_RET(PrepareOpExecutionParams(tagVec, hcclInfo, resParams));
+  	 
+  const char *groupName = nullptr;
+ 	if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
+ 	  groupName = group.c_str();
+ 	} else {
+ 	  char *tmp = nullptr;
+ 	  CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+ 	  groupName = tmp;
+ 	}
+ 	HCCL_INFO("[HcomAllGatherVOpKernel] groupName: [%s]", groupName);
+ 	bool openSourceTag = false;
+ 	CHK_RET(IsUsingOpenSource(openSourceTag));
+ 	if (openSourceTag) {      
+ 	HCCL_INFO("[HcomAllGatherVOpKernel] enter opensource produce, call HcceAllGatherVGraphMode");
+ 	CHK_RET(HcceAllGatherVGraphMode(
+       inputDataPtr, outputDataPtr, sendCount, recvCounts, recvDispls, dataType, groupName, streamMain,
+       resParams.tag.c_str(), resParams.streamArray, resParams.streamCount,
+       resParams.scratchMemAddr, resParams.scratchMemSize));
+ 	HCCL_INFO("[HcomAllGatherVOpKernel] HcceAllGatherVGraphMode end");
+ 	} else {
+ 	  // 执行 hcom 算子
+ 	  CHK_RET(HcomAllGatherV(tagVec[0].c_str(), inputDataPtr, sendCount, outputDataPtr, recvCounts, recvDispls, dataType,
+ 	                      group.c_str(), streamMain));
+ 	}
 
   return HCCL_SUCCESS;
 }
@@ -1016,7 +1128,7 @@ HcclResult HcomOpsKernelInfoStore::HcomAllGatherVOpKernel(const ge::GETaskInfo &
 HcclResult HcomOpsKernelInfoStore::HcomAllGatherLoop(const std::vector<std::string> &tagVec, u32 shapeType,
                                                      const int64_t &comm, const std::string &group, void *&inputDataPtr,
                                                      void *&outputDataPtr, u64 count, HcclDataType dataType,
-                                                     rtStream_t streamMain) {
+                                                     rtStream_t streamMain, HcclOpExecResParams &resParams) {
   // 获取 out ccl buf
   u64 commOutputSize;
   GetHcomOutCCLbufferSize(commOutputSize, shapeType, comm, group);
@@ -1028,7 +1140,7 @@ HcclResult HcomOpsKernelInfoStore::HcomAllGatherLoop(const std::vector<std::stri
     CHK_RET(HcomGetRankSize(group.c_str(), &rankSize));
   } else {
     char *groupname = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
     CHK_RET(HcomGetRankSize(groupname, &rankSize));
   }
   u64 maxCountPerLoop = commOutputSize / (rankSize * unitSize);  // ccl buffer内存单次最多能够接受的input count
@@ -1067,14 +1179,25 @@ HcclResult HcomOpsKernelInfoStore::HcomAllGatherLoop(const std::vector<std::stri
     CHK_RET(GetCommCCLBuf(shapeType, comm, group, commInputPtr, commOutputPtr));
 
     // 执行 hcom 算子
+    const char *groupName = nullptr;
     if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(HcomAllGather(tagVec[loopTime].c_str(), commInputPtr, commOutputPtr, curCount, dataType, group.c_str(),
-                            streamMain));
+      groupName = group.c_str();
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomAllGather(tagVec[loopTime].c_str(), commInputPtr, commOutputPtr, curCount, dataType, groupname,
-                            streamMain));
+      char *tmp = nullptr;
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+      groupName = tmp;
+    }
+    HCCL_INFO("[HcomAllGatherLoop] groupName: [%s]", groupName);
+    bool openSourceTag = false;
+    CHK_RET(IsUsingOpenSource(openSourceTag));
+    if (openSourceTag) {
+      HCCL_INFO("[HcomAllGatherLoop] enter opensource produce, call HcceAllGatherGraphMode");
+      // 准备 streams 参数
+      CHK_RET(HcceAllGatherGraphMode(commInputPtr, commOutputPtr, curCount, dataType, groupName, streamMain, tagVec[loopTime].c_str(), 
+                                     resParams.streamArray, resParams.streamCount, resParams.scratchMemAddr, resParams.scratchMemSize));
+      HCCL_INFO("[HcomAllGatherLoop] HcceAllGatherGraphMode end");
+    } else {
+      CHK_RET(HcomAllGather(tagVec[loopTime].c_str(), commInputPtr, commOutputPtr, curCount, dataType, groupName, streamMain));
     }
 
     // 将结果拷回二级指针上
@@ -1141,7 +1264,7 @@ HcclResult HcomOpsKernelInfoStore::GetOutputCCLbufPtrAndIndirectOutCCLbufPtr(con
     }
   } else {
     char *group = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &group));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &group));
     CHK_RET(GetOutCCLbuffer(group, commOutputPtr, commOutputSize));
     if (commOutputPtr == nullptr || commOutputSize == 0) {
       CHK_RET(HcomCreateCommCCLbuffer(group));
@@ -1161,30 +1284,24 @@ HcclResult HcomOpsKernelInfoStore::GetInputCCLbufPtrAndIndirectInCCLbufPtr(const
                                                                            void *&commInputPtr, u64 &commInputSize,
                                                                            void *&indirectInCCLbufPtr,
                                                                            u64 &indirectCommInputSize) {
+  std::string groupName;
   if (hcomComm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-    CHK_RET(GetInCCLbuffer(sGroup.c_str(), commInputPtr, commInputSize));
-    if (commInputPtr == nullptr || commInputSize == 0) {
-      CHK_RET(HcomCreateCommCCLbuffer(sGroup.c_str()));
-      CHK_RET(GetInCCLbuffer(sGroup.c_str(), commInputPtr, commInputSize));
-    }
-    CHK_RET(GetIndirectInCCLbuf(indirectInCCLbufPtr, indirectCommInputSize));
-    if (indirectInCCLbufPtr == nullptr || indirectCommInputSize == 0) {
-      CHK_RET(CreateIndirectCCLbuf());
-      CHK_RET(GetIndirectInCCLbuf(indirectInCCLbufPtr, indirectCommInputSize));
-    }
+    groupName = sGroup;
   } else {
     char *group = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &group));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &group));
+    groupName = group;
+  }
+  const char *group = groupName.c_str();
+  CHK_RET(GetInCCLbuffer(group, commInputPtr, commInputSize));
+  if (commInputPtr == nullptr || commInputSize == 0) {
+    CHK_RET(HcomCreateCommCCLbuffer(group));
     CHK_RET(GetInCCLbuffer(group, commInputPtr, commInputSize));
-    if (commInputPtr == nullptr || commInputSize == 0) {
-      CHK_RET(HcomCreateCommCCLbuffer(group));
-      CHK_RET(GetInCCLbuffer(group, commInputPtr, commInputSize));
-    }
+  }
+  CHK_RET(GetIndirectInCCLbuf(indirectInCCLbufPtr, indirectCommInputSize));
+  if (indirectInCCLbufPtr == nullptr || indirectCommInputSize == 0) {
+    CHK_RET(CreateIndirectCCLbuf());
     CHK_RET(GetIndirectInCCLbuf(indirectInCCLbufPtr, indirectCommInputSize));
-    if (indirectInCCLbufPtr == nullptr || indirectCommInputSize == 0) {
-      CHK_RET(CreateIndirectCCLbuf());
-      CHK_RET(GetIndirectInCCLbuf(indirectInCCLbufPtr, indirectCommInputSize));
-    }
   }
   return HCCL_SUCCESS;
 }
@@ -1244,7 +1361,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcomOutCCLbufferSize(u64 &commOutputSize, 
     }
   } else {
     char *group = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &group));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &group));
     CHK_RET(GetOutCCLbuffer(group, commOutputPtr, commOutputSize));
     if (commOutputPtr == nullptr || commOutputSize == 0) {
       CHK_RET(HcomCreateCommCCLbuffer(group));
@@ -1266,7 +1383,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcomInCCLbufferSize(u64 &commInputSize, u3
     }
   } else {
     char *group = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &group));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &group));
     CHK_RET(GetInCCLbuffer(group, commInputPtr, commInputSize));
     if (commInputPtr == nullptr || commInputSize == 0) {
       CHK_RET(HcomCreateCommCCLbuffer(group));
@@ -1288,11 +1405,8 @@ HcclResult HcomOpsKernelInfoStore::HcomReduceScatterOpKernel(const ge::GETaskInf
   HcclReduceOp reduceType;
   std::vector<void *> globalWorkSpaceAddr;
   std::vector<ge::GETaskKernelHcclInfo> hcclInfos = task.kernelHcclInfo;
-  CHK_PRT_RET((hcclInfos.size() != 1),
-              HCCL_ERROR("[ReduceScatterOp][Kernel]errNo[0x%016llx] GETaskInfo size"
-                         "in HCOM should be 1",
-                         HCOM_ERROR_CODE(HCCL_E_PARA)),
-              HCCL_E_PARA);
+  CHK_PRT_RET((hcclInfos.size() != 1), HCCL_ERROR("[ReduceScatterOp][Kernel]errNo[0x%016llx] GETaskInfo size"
+                         "in HCOM should be 1", HCOM_ERROR_CODE(HCCL_E_PARA)), HCCL_E_PARA);
   ge::GETaskKernelHcclInfo hcclInfo = hcclInfos[0];  // HCOM场景下只会有一个
 
   // 获取 hcom api 必须的参数
@@ -1318,22 +1432,37 @@ HcclResult HcomOpsKernelInfoStore::HcomReduceScatterOpKernel(const ge::GETaskInf
 
   CHK_RET(SetGlobalWorkSpace(comm, group, globalWorkSpaceAddr));
 
+  HcclOpExecResParams resParams;
+  CHK_RET(PrepareOpExecutionParams(tagVec, hcclInfo, resParams));
+
   if (task.needRefresh) {
     CHK_RET(HcomReduceScatterLoop(task, tagVec, shapeType, comm, group, inputDataPtr, outputDataPtr, count, dataType,
-                                  reduceType, streamMain));
+                                  reduceType, streamMain, resParams));
   } else {
     CHK_RET(CleanIntervalMemoryOpKernel(task, tagVec[0], reinterpret_cast<uintptr_t>(inputDataPtr), 0, streamMain,
                                         HcclCMDType::HCCL_CMD_REDUCE_SCATTER));
 
     // 执行 hcom 算子
+    const char *groupName = nullptr;
     if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(HcomReduceScatter(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, reduceType,
-                                group.c_str(), streamMain));
+      groupName = group.c_str();
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomReduceScatter(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, reduceType, groupname,
-                                streamMain));
+      char *tmp = nullptr;
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+      groupName = tmp;
+    }
+    HCCL_INFO("[HcomReduceScatterOpKernel] groupName[%s]", groupName);
+    bool openSourceTag = false;
+    CHK_RET(IsUsingOpenSource(openSourceTag));
+    if (openSourceTag) {      
+      HCCL_INFO("[HcomReduceScatterOpKernel] enter opensource produce, call HcceReduceScatterGraphMode");
+      CHK_RET(HcceReduceScatterGraphMode(inputDataPtr, outputDataPtr, count, dataType, reduceType,
+                                        groupName, streamMain, resParams.tag.c_str(), resParams.streamArray, resParams.streamCount,
+                                        resParams.scratchMemAddr, resParams.scratchMemSize));
+      HCCL_INFO("[HcomReduceScatterOpKernel] HcceReduceScatterGraphMode end");
+    } else {
+      CHK_RET(HcomReduceScatter(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, reduceType,
+ 	                              group.c_str(), streamMain));
     }
   }
 
@@ -1381,9 +1510,32 @@ HcclResult HcomOpsKernelInfoStore::HcomReduceScatterVOpKernel(const ge::GETaskIn
   void *inputDataPtr = reinterpret_cast<void *>(inputAddr);
   void *outputDataPtr = reinterpret_cast<void *>(outputAddr);
 
-  // 执行 hcom 算子
-  CHK_RET(HcomReduceScatterV(tagVec[0].c_str(), inputDataPtr, sendCounts, sendDispls, outputDataPtr, recvCount,
-                             dataType, reduceType, group.c_str(), streamMain));
+  HcclOpExecResParams resParams;
+  CHK_RET(PrepareOpExecutionParams(tagVec, hcclInfo, resParams));
+
+  const char *groupName = nullptr;
+  if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
+    groupName = group.c_str();
+  } else {
+    char *tmp = nullptr;
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+    groupName = tmp;
+  }
+  HCCL_INFO("[HcomReduceScatterVOpKernel] groupName: [%s]", groupName);
+  bool openSourceTag = false;
+  CHK_RET(IsUsingOpenSource(openSourceTag));
+  if (openSourceTag) {      
+    HCCL_INFO("[HcomReduceScatterVOpKernel] enter opensource produce, call HcceReduceScatterVGraphMode");
+    CHK_RET(HcceReduceScatterVGraphMode(
+      inputDataPtr, sendCounts, sendDispls, outputDataPtr, recvCount, dataType, reduceType, groupName, streamMain,
+      resParams.tag.c_str(), resParams.streamArray, resParams.streamCount,
+      resParams.scratchMemAddr, resParams.scratchMemSize));
+    HCCL_INFO("[HcomReduceScatterVOpKernel] HcceReduceScatterVGraphMode end");
+  } else {
+        // 执行 hcom 算子
+      CHK_RET(HcomReduceScatterV(tagVec[0].c_str(), inputDataPtr, sendCounts, sendDispls, outputDataPtr, recvCount,
+                            dataType, reduceType, group.c_str(), streamMain));
+  }
 
   return HCCL_SUCCESS;
 }
@@ -1393,7 +1545,7 @@ HcclResult HcomOpsKernelInfoStore::HcomReduceScatterLoop(const ge::GETaskInfo &t
                                                          const int64_t &comm, const std::string &group,
                                                          void *&inputDataPtr, void *&outputDataPtr, u64 count,
                                                          HcclDataType dataType, HcclReduceOp reduceType,
-                                                         rtStream_t streamMain) {
+                                                         rtStream_t streamMain, HcclOpExecResParams &resParams) {
   // 获取 in ccl buf
   u64 commInputSize;
   CHK_RET(GetHcomInCCLbufferSize(commInputSize, shapeType, comm, group));
@@ -1405,7 +1557,7 @@ HcclResult HcomOpsKernelInfoStore::HcomReduceScatterLoop(const ge::GETaskInfo &t
     CHK_RET(HcomGetRankSize(group.c_str(), &rankSize));
   } else {
     char *groupname = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
     CHK_RET(HcomGetRankSize(groupname, &rankSize));
   }
   u64 maxCountPerLoop = commInputSize / (rankSize * unitSize);  // 中转内存单次最多能够接受的output count
@@ -1460,15 +1612,26 @@ HcclResult HcomOpsKernelInfoStore::HcomReduceScatterLoop(const ge::GETaskInfo &t
     }
 
     // 执行 hcom 算子
+    const char *groupName = nullptr;
     if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(HcomReduceScatter(tagVec[loopTime].c_str(), commInputPtr, commOutputPtr, curCount, dataType, reduceType,
-                                group.c_str(), streamMain));
+      groupName = group.c_str();
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomReduceScatter(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, reduceType, groupname,
-                                streamMain));
-    }
+      char *tmp = nullptr;
+ 	    CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+ 	    groupName = tmp;
+ 	  }
+ 	  HCCL_INFO("[HcomReduceScatterLoop] groupName[%s]", groupName);
+ 	  bool openSourceTag = false;
+ 	  CHK_RET(IsUsingOpenSource(openSourceTag));
+ 	  if (openSourceTag) {
+ 	    HCCL_INFO("[HcomReduceScatterLoop] enter opensource produce, call HcceReduceScatterGraphMode");
+ 	    CHK_RET(HcceReduceScatterGraphMode(commInputPtr, commOutputPtr, curCount, dataType, reduceType,
+ 	                                       groupName, streamMain, tagVec[loopTime].c_str(), 
+ 	                                       resParams.streamArray, resParams.streamCount, resParams.scratchMemAddr, resParams.scratchMemSize));
+ 	    } else {
+ 	       CHK_RET(HcomReduceScatter(tagVec[loopTime].c_str(), commInputPtr, commOutputPtr, curCount, dataType,
+                                   reduceType, groupName, streamMain));
+      }
 
     // 将结果拷回二级指针上
     CHK_RET(RefreshOutputAddr(devType, shapeType, comm, group, outputDataPtr, outputOffset, curSize, outputMaxSize,
@@ -1565,17 +1728,34 @@ HcclResult HcomOpsKernelInfoStore::HcomBroadcastOpKernel(const ge::GETaskInfo &t
 
   void *inputDataPtr = reinterpret_cast<void *>(inputAddr);
 
+  HcclOpExecResParams resParams;
+  CHK_RET(PrepareOpExecutionParams(tagVec, hcclInfo, resParams));
+  
   if (task.needRefresh) {
-    CHK_RET(HcomBroadcastLoop(tagVec, shapeType, comm, group, inputDataPtr, count, dataType, root, streamMain));
+    CHK_RET(HcomBroadcastLoop(tagVec, shapeType, comm, group, inputDataPtr, count, dataType, root, streamMain, resParams));
   } else {
     // 执行 hcom 算子
+    const char *groupName = nullptr;
     if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(HcomBroadcast(tagVec[0].c_str(), inputDataPtr, count, dataType, root, group.c_str(), streamMain));
+      groupName = group.c_str();
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomBroadcast(tagVec[0].c_str(), inputDataPtr, count, dataType, root, groupname, streamMain));
-    }
+      char *tmp = nullptr;
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+      groupName = tmp;
+	  }
+ 	  HCCL_INFO("[HcomBroadcastOpKernel] groupName: [%s]", groupName);
+ 	  bool openSourceTag = false;
+ 	  CHK_RET(IsUsingOpenSource(openSourceTag));
+ 	  if (openSourceTag) {
+      HCCL_INFO("[HcomBroadcastOpKernel] enter opensource produce, call HcceBroadcastGraphMode");
+ 	    CHK_RET(HcceBroadcastGraphMode(
+ 	      inputDataPtr, count, dataType, root, groupName, streamMain,
+ 	      resParams.tag.c_str(), resParams.streamArray, resParams.streamCount,
+ 	      resParams.scratchMemAddr, resParams.scratchMemSize));
+ 	    HCCL_INFO("[HcomBroadcastOpKernel] HcceBroadcastGraphMode end");
+ 	  } else {
+      CHK_RET(HcomBroadcast(tagVec[0].c_str(), inputDataPtr, count, dataType, root, groupName, streamMain));
+ 	  }
   }
 
   return HCCL_SUCCESS;
@@ -1584,11 +1764,10 @@ HcclResult HcomOpsKernelInfoStore::HcomBroadcastOpKernel(const ge::GETaskInfo &t
 HcclResult HcomOpsKernelInfoStore::HcomBroadcastLoop(const std::vector<std::string> &tagVec, u32 shapeType,
                                                      const int64_t &comm, const std::string &group, void *&inputDataPtr,
                                                      u64 count, HcclDataType dataType, u32 root,
-                                                     rtStream_t streamMain) {
+                                                     rtStream_t streamMain, HcclOpExecResParams &resParams) {
   // 获取 in ccl buf
   u64 commInputSize;
   CHK_RET(GetHcomInCCLbufferSize(commInputSize, shapeType, comm, group));
-
   // 计算出cclbuffer支持最大的count数量
   u32 unitSize = SIZE_TABLE[dataType];
   u64 maxCountPerLoop = commInputSize / unitSize;  // ccl buffer内存单次最多能够接受的input count
@@ -1627,13 +1806,25 @@ HcclResult HcomOpsKernelInfoStore::HcomBroadcastLoop(const std::vector<std::stri
     CHK_RET(GetCommCCLBuf(shapeType, HCCL_KERNEL_OP_TYPE_BROADCAST, comm, group, commInputPtr));
 
     // 执行 hcom 算子
+    const char *groupName = nullptr;
     if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(
-          HcomBroadcast(tagVec[loopTime].c_str(), commInputPtr, curCount, dataType, root, group.c_str(), streamMain));
+      groupName = group.c_str();
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomBroadcast(tagVec[loopTime].c_str(), commInputPtr, curCount, dataType, root, groupname, streamMain));
+      char *tmp = nullptr;
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+      groupName = tmp;
+    }
+ 	  HCCL_INFO("[HcomBroadcastLoop] groupName: [%s]", groupName);
+ 	  bool openSourceTag = false;
+ 	  CHK_RET(IsUsingOpenSource(openSourceTag));
+    if (openSourceTag) {
+      HCCL_INFO("[HcomBroadcastLoop] enter opensource produce, call HcceBroadcastGraphMode");
+ 	    CHK_RET(HcceBroadcastGraphMode(
+ 	      commInputPtr, curCount, dataType, root, groupName, streamMain, tagVec[loopTime].c_str(),
+ 	      resParams.streamArray, resParams.streamCount, resParams.scratchMemAddr, resParams.scratchMemSize));
+ 	    HCCL_INFO("[HcomBroadcastLoop] HcceBroadcastGraphMode end");
+ 	    } else {
+        CHK_RET(HcomBroadcast(tagVec[loopTime].c_str(), commInputPtr, curCount, dataType, root, groupName, streamMain));
     }
 
     // 将结果拷回二级指针上
@@ -1683,6 +1874,9 @@ HcclResult HcomOpsKernelInfoStore::HcomReduceOpKernel(const ge::GETaskInfo &task
   uintptr_t outputAddr = 0;
   CHK_RET(GetOutputAddrFromTaskInfo(hcclInfo, outputAddr));
 
+  HcclReduceOp reduceType;
+  CHK_RET(GetReduceTypeFromTaskInfo(hcclInfo, reduceType));
+
   u32 shapeType = 0;
   // 动态shap地址刷新
   CHK_RET(GetOriginalGraphShapeTypeFromTaskInfo(task, shapeType));
@@ -1694,23 +1888,37 @@ HcclResult HcomOpsKernelInfoStore::HcomReduceOpKernel(const ge::GETaskInfo &task
   void *outputDataPtr = reinterpret_cast<void *>(outputAddr);
 
   CHK_RET(SetGlobalWorkSpace(comm, group, globalWorkSpaceAddr));
-  HcclReduceOp reduceType;
-  CHK_RET(GetReduceTypeFromTaskInfo(hcclInfo, reduceType));
+  HcclOpExecResParams resParams;
+  CHK_RET(PrepareOpExecutionParams(tagVec, hcclInfo, resParams));
 
   if (task.needRefresh) {
     CHK_RET(HcomReduceLoop(task, tagVec, shapeType, comm, group, inputDataPtr, outputDataPtr, count, dataType,
-                           reduceType, root, streamMain));
+                           reduceType, root, streamMain, resParams));
   } else {
     CHK_RET(CleanIntervalMemoryOpKernel(task, tagVec[0], reinterpret_cast<uintptr_t>(inputDataPtr), 0, streamMain,
                                         HcclCMDType::HCCL_CMD_REDUCE));
+    const char *groupName = nullptr;
     if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(HcomReduce(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, reduceType, root,
-                         group.c_str(), streamMain));
+      groupName = group.c_str();
+
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomReduce(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, reduceType, root, groupname,
-                         streamMain));
+      char *tmp = nullptr;
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+      groupName = tmp;
+    }
+    HCCL_INFO("[HcomReduceOpKernel] groupName: [%s]", groupName);
+    bool openSourceTag = false;
+    CHK_RET(IsUsingOpenSource(openSourceTag));
+    if (openSourceTag) {
+      HCCL_INFO("[HcomReduceOpKernel] enter opensource produce, call HcceReduceGraphMode");
+      CHK_RET(HcceReduceGraphMode(
+        inputDataPtr, outputDataPtr, count, dataType, reduceType, root, groupName, streamMain,
+        resParams.tag.c_str(), resParams.streamArray, resParams.streamCount,
+        resParams.scratchMemAddr, resParams.scratchMemSize));
+      HCCL_INFO("[HcomReduceOpKernel] HcceReduceGraphMode end");
+    } else {
+      CHK_RET(HcomReduce(tagVec[0].c_str(), inputDataPtr, outputDataPtr, count, dataType, reduceType, root,
+              groupName, streamMain));
     }
   }
   return HCCL_SUCCESS;
@@ -1720,7 +1928,7 @@ HcclResult HcomOpsKernelInfoStore::HcomReduceLoop(const ge::GETaskInfo &task, co
                                                   u32 shapeType, const int64_t &comm, const std::string &group,
                                                   void *&inputDataPtr, void *&outputDataPtr, u64 count,
                                                   HcclDataType dataType, HcclReduceOp reduceType, u32 root,
-                                                  rtStream_t streamMain) {
+                                                  rtStream_t streamMain, HcclOpExecResParams &resParams) {
   // 获取 in ccl buf
   u64 commInputSize;
   CHK_RET(GetHcomInCCLbufferSize(commInputSize, shapeType, comm, group));
@@ -1738,7 +1946,7 @@ HcclResult HcomOpsKernelInfoStore::HcomReduceLoop(const ge::GETaskInfo &task, co
     CHK_RET(HcomGetRankSize(group.c_str(), &rankSize));
   } else {
     char *groupname = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
     CHK_RET(HcomGetRankId(groupname, &rankId));
     CHK_RET(HcomGetRankSize(groupname, &rankSize));
   }
@@ -1784,15 +1992,29 @@ HcclResult HcomOpsKernelInfoStore::HcomReduceLoop(const ge::GETaskInfo &task, co
       CHK_RET(CleanIntervalMemoryOpKernel(task, tagVec[loopTime], reinterpret_cast<uintptr_t>(commInputPtr),
                                           inputOffset, streamMain, HcclCMDType::HCCL_CMD_REDUCE));
     }
+
     // 执行 hcom 算子
+    const char *groupName = nullptr;
     if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(HcomReduce(tagVec[loopTime].c_str(), commInputPtr, commOutputPtr, curCount, dataType, reduceType, root,
-                         group.c_str(), streamMain));
+      groupName = group.c_str();
+
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomReduce(tagVec[loopTime].c_str(), commInputPtr, commOutputPtr, curCount, dataType, reduceType, root,
-                         groupname, streamMain));
+      char *tmp = nullptr;
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+      groupName = tmp;
+    }
+
+    HCCL_INFO("[HcomReduceLoop] groupName: [%s]", groupName);
+    bool openSourceTag = false;
+    CHK_RET(IsUsingOpenSource(openSourceTag));
+    if (openSourceTag) {
+      HCCL_INFO("[HcomReduceLoop] enter opensource produce, call HcceReduceGraphMode");
+      CHK_RET(HcceReduceGraphMode(
+        commInputPtr, commOutputPtr, curCount, dataType, reduceType, root, groupName, streamMain, tagVec[loopTime].c_str(),
+        resParams.streamArray, resParams.streamCount, resParams.scratchMemAddr, resParams.scratchMemSize));
+      HCCL_INFO("[HcomReduceLoop] HcceReduceGraphMode end");
+    } else {
+      CHK_RET(HcomReduce(tagVec[loopTime].c_str(), commInputPtr, commOutputPtr, curCount, dataType, reduceType, root, groupName, streamMain));
     }
 
     // 只root rank将结果拷回二级指针上
@@ -1847,31 +2069,52 @@ HcclResult HcomOpsKernelInfoStore::HcomSendOpKernel(const ge::GETaskInfo &task,
   CHK_RET(GetOriginalGraphShapeTypeFromTaskInfo(task, shapeType));
 
   void *inputDataPtr = reinterpret_cast<void *>(inputAddr);
+  
+  std::string groupName;
+  if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
+    groupName = group;
+  } else {
+    char *tmp = nullptr;
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+    groupName = tmp;
+  }
+  HCCL_INFO("[HcomSendOpKernel] groupName: [%s]", groupName.c_str());
+  
+  // 准备执行参数
+  HcclOpExecResParams resParams;
+  CHK_RET(PrepareOpExecutionParams(tagVec, hcclInfo, resParams));
 
   if (task.needRefresh) {
-    CHK_RET(HcomSendLoop(tagVec, srTag, shapeType, comm, group, inputDataPtr, count, dataType, destRank, streamMain));
+    CHK_RET(HcomSendLoop(
+      tagVec, srTag, shapeType, comm, group, inputDataPtr, count, dataType, destRank,
+      groupName, streamMain, resParams));
   } else {
-    // 执行 hcom 算子
-    if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(HcomSend(tagVec[0].c_str(), inputDataPtr, count, dataType, destRank, srTag, group.c_str(), streamMain));
+    bool openSourceTag = false;
+    CHK_RET(IsUsingOpenSource(openSourceTag));
+    if (openSourceTag) {
+      HCCL_INFO("[HcomSendOpKernel] enter opensource produce, call HcceSendGraphMode");
+      CHK_RET(HcceSendGraphMode(
+        inputDataPtr, count, dataType, destRank, groupName.c_str(), streamMain,
+        resParams.tag.c_str(), resParams.streamArray, resParams.streamCount,
+        resParams.scratchMemAddr, resParams.scratchMemSize));
+      HCCL_INFO("[HcomSendOpKernel] HcceSendGraphMode end");
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomSend(tagVec[0].c_str(), inputDataPtr, count, dataType, destRank, srTag, groupname, streamMain));
+      CHK_RET(HcomSend(
+        tagVec[0].c_str(), inputDataPtr, count, dataType, destRank, srTag, groupName.c_str(), streamMain));
     }
   }
 
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomOpsKernelInfoStore::HcomSendLoop(const std::vector<std::string> &tagVec, u32 &srTag, u32 shapeType,
-                                                const int64_t &comm, const std::string &group, void *&inputDataPtr,
-                                                u64 count, HcclDataType dataType, u32 &destRank,
-                                                rtStream_t streamMain) {
+HcclResult HcomOpsKernelInfoStore::HcomSendLoop(
+  const std::vector<std::string> &tagVec, u32 &srTag, u32 shapeType, const int64_t &comm, const std::string &group,
+  void *&inputDataPtr, u64 count, HcclDataType dataType, u32 &destRank,
+  const std::string &groupName, rtStream_t streamMain, HcclOpExecResParams &resParams)
+{
   // 获取 in ccl buf
   u64 commInputSize;
   CHK_RET(GetHcomInCCLbufferSize(commInputSize, shapeType, comm, group));
-
   // 计算出cclbuffer支持最大的count数量
   u32 unitSize = SIZE_TABLE[dataType];
   u64 maxCountPerLoop = commInputSize / unitSize;  // ccl buffer内存单次最多能够接受的input count
@@ -1883,6 +2126,13 @@ HcclResult HcomOpsKernelInfoStore::HcomSendLoop(const std::vector<std::string> &
   bool secAddrCopyWithoutOffset = false;
   if (count * unitSize <= commInputSize) {
     secAddrCopyWithoutOffset = true;
+  }
+  bool openSourceTag = false;
+  CHK_RET(IsUsingOpenSource(openSourceTag));
+  if (openSourceTag) {
+    HCCL_INFO("[HcomSendLoop] opensource produce, call HcceSendGraphMode");
+  } else {
+    HCCL_INFO("[HcomSendLoop] normal produce, call HcomSend");
   }
 
   for (u64 countLeft = count, inputOffset = 0, loopTime = 0; countLeft > 0; countLeft -= curCount) {
@@ -1911,20 +2161,19 @@ HcclResult HcomOpsKernelInfoStore::HcomSendLoop(const std::vector<std::string> &
         CHK_RET(GetInCCLbuffer(group.c_str(), commInputPtr, commInputSize));
       } else {
         char *groupname = nullptr;
-        CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+        CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
         CHK_RET(GetInCCLbuffer(groupname, commInputPtr, commInputSize));
       }
     }
 
-    // 执行 hcom 算子
-    if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(HcomSend(tagVec[loopTime].c_str(), commInputPtr, curCount, dataType, destRank, srTag, group.c_str(),
-                       streamMain));
+    if (openSourceTag) {
+      CHK_RET(HcceSendGraphMode(
+        commInputPtr, curCount, dataType, destRank, groupName.c_str(), streamMain,
+        tagVec[loopTime].c_str(), resParams.streamArray, resParams.streamCount,
+        resParams.scratchMemAddr, resParams.scratchMemSize));
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(
-          HcomSend(tagVec[loopTime].c_str(), commInputPtr, curCount, dataType, destRank, srTag, groupname, streamMain));
+      CHK_RET(HcomSend(
+        tagVec[loopTime].c_str(), commInputPtr, curCount, dataType, destRank, srTag, groupName.c_str(), streamMain));
     }
 
     // 更新偏移量
@@ -1971,32 +2220,50 @@ HcclResult HcomOpsKernelInfoStore::HcomReceiveOpKernel(const ge::GETaskInfo &tas
 
   void *outputDataPtr = reinterpret_cast<void *>(outputAddr);
 
-  if (task.needRefresh) {
-    CHK_RET(
-        HcomReceiveLoop(tagVec, srTag, shapeType, comm, group, outputDataPtr, count, dataType, srcRank, streamMain));
+  std::string groupName;
+  if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
+    groupName = group;
   } else {
-    // 执行 hcom 算子
-    if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(
-          HcomReceive(tagVec[0].c_str(), outputDataPtr, count, dataType, srcRank, srTag, group.c_str(), streamMain));
+    char *tmp = nullptr;
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &tmp));
+    groupName = tmp;
+  }
+  HCCL_INFO("[HcomReceiveOpKernel] groupName: [%s]", groupName.c_str());
+  
+  // 准备执行参数
+  HcclOpExecResParams resParams;
+  CHK_RET(PrepareOpExecutionParams(tagVec, hcclInfo, resParams));
+
+  if (task.needRefresh) {
+    CHK_RET(HcomReceiveLoop(
+      tagVec, srTag, shapeType, comm, group, outputDataPtr, count, dataType, srcRank,
+      groupName, streamMain, resParams));
+  } else {
+    bool openSourceTag = false;
+    CHK_RET(IsUsingOpenSource(openSourceTag));
+    if (openSourceTag) {      
+      HCCL_INFO("[HcomReceiveOpKernel] enter opensource produce, call HcceRecvGraphMode");
+      CHK_RET(HcceRecvGraphMode(
+        outputDataPtr, count, dataType, srcRank, groupName.c_str(), streamMain,
+        resParams.tag.c_str(), resParams.streamArray, resParams.streamCount,
+        resParams.scratchMemAddr, resParams.scratchMemSize));
+      HCCL_INFO("[HcomReceiveOpKernel] HcceRecvGraphMode end");
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomReceive(tagVec[0].c_str(), outputDataPtr, count, dataType, srcRank, srTag, groupname, streamMain));
+      CHK_RET(HcomReceive(tagVec[0].c_str(), outputDataPtr, count, dataType, srcRank, srTag, groupName.c_str(), streamMain));
     }
   }
 
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomOpsKernelInfoStore::HcomReceiveLoop(const std::vector<std::string> &tagVec, u32 &srTag, u32 shapeType,
-                                                   const int64_t &comm, const std::string &group, void *&outputDataPtr,
-                                                   u64 count, HcclDataType dataType, u32 &srcRank,
-                                                   rtStream_t streamMain) {
+HcclResult HcomOpsKernelInfoStore::HcomReceiveLoop(
+  const std::vector<std::string> &tagVec, u32 &srTag, u32 shapeType, const int64_t &comm, const std::string &group,
+  void *&outputDataPtr, u64 count, HcclDataType dataType, u32 &srcRank,
+  const std::string &groupName, rtStream_t streamMain, HcclOpExecResParams &resParams)
+{
   // 获取 in ccl buf
   u64 commOutputSize;
   GetHcomOutCCLbufferSize(commOutputSize, shapeType, comm, group);
-
   // 计算出cclbuffer支持最大的count数量
   u32 unitSize = SIZE_TABLE[dataType];
   u64 maxCountPerLoop = commOutputSize / unitSize;  // ccl buffer内存单次最多能够接受的input count
@@ -2009,6 +2276,13 @@ HcclResult HcomOpsKernelInfoStore::HcomReceiveLoop(const std::vector<std::string
   bool secAddrCopyWithoutOffset = false;
   if (count * unitSize <= commOutputSize) {
     secAddrCopyWithoutOffset = true;
+  }
+  bool openSourceTag = false;
+  CHK_RET(IsUsingOpenSource(openSourceTag));
+  if (openSourceTag) {
+    HCCL_INFO("[HcomReceiveLoop] opensource produce, call HcceRecvGraphMode");
+  } else {
+    HCCL_INFO("[HcomReceiveLoop] normal produce, call HcomRecv");
   }
 
   for (u64 countLeft = count, outputOffset = 0, loopTime = 0; countLeft > 0; countLeft -= curCount) {
@@ -2034,20 +2308,19 @@ HcclResult HcomOpsKernelInfoStore::HcomReceiveLoop(const std::vector<std::string
         CHK_RET(GetOutCCLbuffer(group.c_str(), commOutputPtr, commOutputSize));
       } else {
         char *groupname = nullptr;
-        CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+        CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
         CHK_RET(GetOutCCLbuffer(groupname, commOutputPtr, commOutputSize));
       }
     }
 
-    // 执行 hcom 算子
-    if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      CHK_RET(HcomReceive(tagVec[loopTime].c_str(), commOutputPtr, curCount, dataType, srcRank, srTag, group.c_str(),
-                          streamMain));
+    if (openSourceTag) {
+      CHK_RET(HcceRecvGraphMode(
+        commOutputPtr, curCount, dataType, srcRank, groupName.c_str(), streamMain,
+        tagVec[loopTime].c_str(), resParams.streamArray, resParams.streamCount,
+        resParams.scratchMemAddr, resParams.scratchMemSize));
     } else {
-      char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
-      CHK_RET(HcomReceive(tagVec[loopTime].c_str(), commOutputPtr, curCount, dataType, srcRank, srTag, groupname,
-                          streamMain));
+      CHK_RET(HcomReceive(
+        tagVec[loopTime].c_str(), commOutputPtr, curCount, dataType, srcRank, srTag, groupName.c_str(), streamMain));
     }
 
     // 将结果拷回二级指针上
@@ -2079,7 +2352,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcomAlltoallVOpMemSize(u32 shapeType, cons
     CHK_RET(HcomGetRankSize(sGroup.c_str(), &rankSize));
   } else {
     char *groupname = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &groupname));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &groupname));
     CHK_RET(HcomGetRankSize(groupname, &rankSize));
   }
 
@@ -2117,7 +2390,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcomAlltoallVCOpMemSize(u32 shapeType, con
     CHK_RET(HcomGetRankId(sGroup.c_str(), &rankId));
   } else {
     char *groupname = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &groupname));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &groupname));
     CHK_RET(HcomGetRankSize(groupname, &rankSize));
     CHK_RET(HcomGetRankId(groupname, &rankId));
   }
@@ -2148,7 +2421,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcomOpMemSize(u32 shapeType, const std::st
     CHK_RET(HcomGetRankSize(sGroup.c_str(), &rankSize));
   } else {
     char *groupname = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &groupname));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &groupname));
     CHK_RET(HcomGetRankSize(groupname, &rankSize));
   }
 
@@ -2197,7 +2470,7 @@ HcclResult HcomOpsKernelInfoStore::GetCommCCLBuf(u32 shapeType, const int64_t &h
     CHK_RET(GetOutCCLbuffer(sGroup.c_str(), commOutputPtr, commOutputSize));
   } else {
     char *group = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &group));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &group));
     CHK_RET(GetInCCLbuffer(group, commInputPtr, commInputSize));
     CHK_RET(GetOutCCLbuffer(group, commOutputPtr, commOutputSize));
   }
@@ -2247,7 +2520,7 @@ HcclResult HcomOpsKernelInfoStore::GetCommCCLBuf(u32 shapeType, const std::strin
     CHK_RET(GetInCCLbuffer(sGroup.c_str(), commInputPtr, commInputSize));
   } else {
     char *group = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &group));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &group));
     CHK_RET(GetInCCLbuffer(group, commInputPtr, commInputSize));
   }
 
@@ -2313,7 +2586,7 @@ HcclResult HcomOpsKernelInfoStore::SetUnknownShapeWorkspaceResource(const ge::GE
   } else {
     auto workSpaceIter = workSpaceMemInfo_.find(to_string(comm));
     char *group = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(comm, &group));
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &group));
     if (workSpaceIter != workSpaceMemInfo_.end()) {
       CHK_RET(SetWorkspaceResourceFromtagVec(task, group, tagVec, std::get<0>(workSpaceMemInfo_[to_string(comm)]),
                                              std::get<1>(workSpaceMemInfo_[to_string(comm)])));
@@ -2350,7 +2623,7 @@ HcclResult HcomOpsKernelInfoStore::SetUnknownShapeWorkspaceResource(const ge::GE
 }
 
 HcclResult HcomOpsKernelInfoStore::SetKnownShapeWorkspaceResource(const ge::GETaskInfo &task,
-                                                                  const std::string &sCollectiveType,
+                                                                  [[maybe_unused]] const std::string &sCollectiveType,
                                                                   const std::vector<std::string> &tagVec) {
   std::string group;
   int64_t comm = 0;
@@ -2365,8 +2638,9 @@ HcclResult HcomOpsKernelInfoStore::SetKnownShapeWorkspaceResource(const ge::GETa
                          HCOM_ERROR_CODE(HCCL_E_PARA)),
               HCCL_E_PARA);
   ge::GETaskKernelHcclInfo hcclInfo = hcclInfos[0];  // HCOM场景下只会有一个
-  // 设定 workspace memory 全局资源
-  if ((hcclInfo.workSpaceAddr == nullptr) || (hcclInfo.workSpaceMemSize == 0)) {
+  DevType devType = HcomGetDeviceType();
+ 	// A5 单p场景算法返回的workSpaceMemSize可能为0，同时workSpaceAddr也是nullptr，所以不做拦截.A3场景workSpaceMemSize最小值为32k，不能为0.
+ 	if (devType != DevType::DEV_TYPE_950 && (hcclInfo.workSpaceAddr == nullptr|| hcclInfo.workSpaceMemSize == 0)) {
     HCCL_ERROR(
         "[Set][KnownShapeWorkspaceResource]errNo[0x%016llx] load task failed. "
         "workspace memory ptr is null or size is [%llu]",
@@ -2388,7 +2662,7 @@ HcclResult HcomOpsKernelInfoStore::SetKnownShapeWorkspaceResource(const ge::GETa
         SetWorkspaceResourceFromtagVec(task, group.c_str(), tagVec, hcclInfo.workSpaceAddr, hcclInfo.workSpaceMemSize));
   } else {
     char *groupname = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
     CHK_RET(SetWorkspaceResourceFromtagVec(task, groupname, tagVec, hcclInfo.workSpaceAddr, hcclInfo.workSpaceMemSize));
   }
 
@@ -2413,7 +2687,7 @@ HcclResult HcomOpsKernelInfoStore::SetAttachedStream(const ge::GETaskInfo &task)
     CHK_RET(HcomSetAttachedStream(group.c_str(), graphId, streamPtr, streamNum));
   } else {
     char *groupname = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
     CHK_RET(HcomSetAttachedStream(groupname, graphId, streamPtr, streamNum));
   }
 
@@ -2446,7 +2720,7 @@ HcclResult HcomOpsKernelInfoStore::RefreshInputAddr(u32 shapeType, const int64_t
     }
   } else {
     char *group = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &group));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &group));
     CHK_RET(GetInCCLbuffer(group, commInputPtr, commInputSize));
     if (commInputPtr == nullptr || commInputSize == 0) {
       CHK_RET(HcomCreateCommCCLbuffer(group));
@@ -2589,7 +2863,7 @@ HcclResult HcomOpsKernelInfoStore::RefreshOutputAddr(DevType deviceType, u32 sha
     CHK_RET(GetIndirectInCCLbuf(indirectInCCLbufPtr, indirectCommInputSize));
   } else {
     char *group = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &group));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &group));
     CHK_RET(GetInCCLbuffer(group, commInputPtr, commInputSize));
     CHK_RET(GetIndirectInCCLbuf(indirectInCCLbufPtr, indirectCommInputSize));
   }
@@ -2791,6 +3065,94 @@ HcclResult HcomOpsKernelInfoStore::GetTagVectorInfo(const ge::GETaskInfo &task, 
   return HCCL_SUCCESS;
 }
 
+HcclResult HcomOpsKernelInfoStore::ActivateSubStreams(const ge::GETaskInfo &task) {
+  // 检查是否使用开源模式
+  bool openSourceTag = false;
+  CHK_RET(IsUsingOpenSource(openSourceTag));
+  
+  // 非开源模式，返回成功
+  if (!openSourceTag) {
+    return HCCL_SUCCESS;
+  }
+  
+  // 检查 kernelHcclInfo 是否为空
+  CHK_PRT_RET(task.kernelHcclInfo.empty(), HCCL_ERROR("[ActivateSubStreams] kernelHcclInfo is empty"), HCCL_E_PARA);
+
+  // 获取需要激活的从流列表
+  const std::vector<rtStream_t> &streams = task.kernelHcclInfo[0].hcclStreamList;
+  
+  // 没有需要激活的从流，返回成功
+  if (streams.empty()) {
+    return HCCL_SUCCESS;
+  }
+  // 获取主流
+  rtStream_t streamMain;
+  CHK_RET(GetStreamMainFromTaskInfo(task, streamMain));
+
+  // 遍历所有需要激活的从流
+  for (auto &stream : streams) {
+    rtStream_t attachedStream = stream;
+    
+    // 判断从流是否已经在set中
+    auto it = activatedStreams_.find(attachedStream);
+    if (it != activatedStreams_.end()) {
+      // 从流已激活
+      HCCL_INFO("[ActivateSubStreams] Attached stream [%p] already activated, skip", attachedStream);
+      continue;
+    }
+    
+    // 从流未激活，需要激活
+    auto ret = aclrtActiveStream(attachedStream, streamMain);
+    if (ret != ACL_SUCCESS) {
+      HCCL_ERROR("[ActivateSubStreams] Activate attached stream [%p] with main stream [%p] failed, ret[%d]", 
+                  attachedStream, streamMain, ret);
+      return HCCL_E_RUNTIME;
+    }
+
+    // 激活成功，插入set
+    activatedStreams_.insert(attachedStream);
+    HCCL_INFO("[ActivateSubStreams] Activate attached stream [%p] with main stream [%p] success", 
+                attachedStream, streamMain);
+  }
+  return HCCL_SUCCESS;
+}
+
+
+HcclResult HcomOpsKernelInfoStore::DeactivateSubStreams(const ge::GETaskInfo &task) {
+  // 检查是否使用开源模式
+  bool openSourceTag = false;
+  CHK_RET(IsUsingOpenSource(openSourceTag));
+  
+  // 非开源模式，返回成功
+  if (!openSourceTag) {
+    return HCCL_SUCCESS;
+  }
+
+  // 检查 kernelHcclInfo 是否为空
+  CHK_PRT_RET(task.kernelHcclInfo.empty(), HCCL_ERROR("[DeactivateSubStreams] kernelHcclInfo is empty"), HCCL_E_PARA);
+  // 获取需要反激活的从流列表
+  const std::vector<rtStream_t> &streams = task.kernelHcclInfo[0].hcclStreamList;
+
+  // 没有需要反激活的从流，返回成功
+  if (streams.empty()) {
+    return HCCL_SUCCESS;
+  }
+
+  // 遍历所有需要反激活的从流
+  for (auto &stream : streams) {
+    rtStream_t rtStream = stream;
+    
+    // 从set中删除，即为反激活
+    auto it = activatedStreams_.find(rtStream);
+    if (it != activatedStreams_.end()) {
+      activatedStreams_.erase(it);
+      HCCL_INFO("[DeactivateSubStreams] Deactivate attached stream [%p] success", rtStream);
+    }
+  }
+  return HCCL_SUCCESS;
+}
+
+
 ge::Status HcomOpsKernelInfoStore::LoadTask(ge::GETaskInfo &task) {
   s32 deviceLogicId;  // 防止编译阶段和加载阶段deviceLogicId变更，此处重新刷一下
   CHK_RET(hrtGetDeviceRefresh(&deviceLogicId));
@@ -2864,11 +3226,14 @@ ge::Status HcomOpsKernelInfoStore::LoadTask(ge::GETaskInfo &task) {
   ret = GetOriginalGraphShapeTypeFromTaskInfo(task, shapeType);
   CHK_PRT_RET(ret != HCCL_SUCCESS, HCCL_ERROR("[Load][Task]errNo[0x%016llx] get shapeType fail", HCOM_ERROR_CODE(ret)),
               ge::INTERNAL_ERROR);
-
-  if (!IsRefresh(task, sCollectiveType, shapeType)) {
-    ret = SetKnownShapeWorkspaceResource(task, sCollectiveType, tagVec);
-  } else {
-    ret = SetUnknownShapeWorkspaceResource(task, sCollectiveType, tagVec);
+  bool openSourceTag = false;
+  CHK_RET(IsUsingOpenSource(openSourceTag));
+  if (!openSourceTag) {
+    if (!IsRefresh(task, sCollectiveType, shapeType)) {
+      ret = SetKnownShapeWorkspaceResource(task, sCollectiveType, tagVec);
+    } else {
+      ret = SetUnknownShapeWorkspaceResource(task, sCollectiveType, tagVec);
+    }
   }
   CHK_PRT_RET(
       ret != HCCL_SUCCESS,
@@ -2881,6 +3246,9 @@ ge::Status HcomOpsKernelInfoStore::LoadTask(ge::GETaskInfo &task) {
 
   // 设置附属从流信息
   CHK_RET(SetAttachedStream(task));
+
+  // 激活从流
+  CHK_RET(ActivateSubStreams(task));
 
   // 清空aiv buffer
   rtStream_t streamMain;
@@ -2895,7 +3263,7 @@ ge::Status HcomOpsKernelInfoStore::LoadTask(ge::GETaskInfo &task) {
     if (graphIdByCommId_.find(comm) == graphIdByCommId_.end() || graphIdByCommId_[comm] != privateDefBuf->graphId) {
       graphIdByCommId_[comm] = privateDefBuf->graphId;
       char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
       CHK_RET(HcomClearAivSyncBuf(groupname, true));
     }
   }
@@ -2916,7 +3284,7 @@ ge::Status HcomOpsKernelInfoStore::LoadTask(ge::GETaskInfo &task) {
     CHK_RET(HcceGetandClearOverFlowTasks(group.c_str(), &hcclDumpInfoPtr, &len));
   } else {
     char *groupname = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
     CHK_RET(HcceGetandClearOverFlowTasks(groupname, &hcclDumpInfoPtr, &len));
   }
   HCCL_DEBUG("hcclDumpInfo.size = %d", len);
@@ -2960,12 +3328,15 @@ ge::Status HcomOpsKernelInfoStore::UnloadTask(ge::GETaskInfo &task) {
       CHK_RET(HcomUnloadTask(group.c_str(), (*tagIter).c_str()));
     } else {
       char *groupname = nullptr;
-      CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+      CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
       CHK_RET(HcomUnloadTask(groupname, (*tagIter).c_str()));
     }
   }
   CHK_RET(HcomAicpuStreamUnRegister(task));
   CHK_RET(HcomSetWorkflowMode(lastWorkflowMode));
+
+  // 反激活从流
+  CHK_RET(DeactivateSubStreams(task));
 
   taskIdLock.lock();
   taskIDtoTag_.erase(task.id);
@@ -2984,6 +3355,7 @@ ge::Status HcomOpsKernelInfoStore::Finalize() {
     workSpaceMemInfo_.erase(iter++);
   }
   crackMemPtr_.reset();
+  crackMemPtrV2_.reset();
   indirectInCCLbufferPtr_.reset();
   indirectOutCCLbufferPtr_.reset();
   return HCCL_SUCCESS;
@@ -2996,7 +3368,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcclGroup(ge::GETaskInfo &task, std::strin
     CHK_RET(GetGroupFromTaskInfo(task, sGroup));
   } else {
     char *group = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(comm, &group));
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &group));
     sGroup = group;
   }
   HCCL_INFO("%s success, comm:%llu, group:%s", __func__, comm, sGroup.c_str());
@@ -3029,9 +3401,6 @@ HcclResult HcomOpsKernelInfoStore::HcomAicpuStreamRegister(ge::GETaskInfo &task)
   // 获取aicpuStream
   rtStream_t aicpuStream;
   HcclResult ret = HcomMc2AiCpuStreamAllocAndGet(group.c_str(), streamMode, &aicpuStream);
-  // V2 NOT_FOUND 跳过该流程
-  CHK_PRT_RET(ret == HCCL_E_NOT_FOUND, HCCL_WARNING("[HcomMc2AiCpuStreamAllocAndGet] group is not exist, skip."),
-              HCCL_SUCCESS);
   CHK_PRT_RET(ret != HCCL_SUCCESS, HCCL_ERROR("[HcomMc2AiCpuStreamAllocAndGet] error [%d]", ret), ret);
   CHK_PRT_RET(aicpuStream == nullptr, HCCL_ERROR("%s group:%s aicpuStream is null", __func__, group.c_str()),
               HCCL_E_PTR);
@@ -3062,6 +3431,7 @@ HcclResult HcomOpsKernelInfoStore::HcomAicpuStreamUnRegister(ge::GETaskInfo &tas
     HCCL_DEBUG("%s group:%s, count:%llu", __func__, group.c_str(), it->second);
   } else {
     it->second--;
+    orderedStreamCount_[devId].erase(group);
     ge::HcomTopoInfo::Instance().UnsetGroupOrderedStream(devId, group.c_str());
     HCCL_INFO("%s success, group:%s count:%llu", __func__, group.c_str(), it->second);
   }
@@ -3089,7 +3459,7 @@ HcclResult HcomOpsKernelInfoStore::SetGlobalWorkSpace(const int64_t &hcomComm, c
     CHK_RET(HcomSetGlobalWorkSpace(sGroup.c_str(), globalWorkSpaceAddrPtr, globalWorkSpaceAddr.size()));
   } else {
     char *group = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &group));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &group));
     CHK_RET(HcomSetGlobalWorkSpace(group, globalWorkSpaceAddrPtr, globalWorkSpaceAddr.size()));
   }
   return HCCL_SUCCESS;
@@ -3104,52 +3474,113 @@ HcclResult HcomOpsKernelInfoStore::SetAivCoreLimit(const ge::GETaskInfo &task) {
               HCCL_ERROR("[HcomOpsKernelInfoStore][SetAivCoreLimit] aivCoreLimit shouledn't be 0"), HCCL_E_PARA);
   CHK_RET(GetCommFromTaskInfo(task, comm));
   if (comm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
+    bool openSourceTag = false;
+    CHK_RET(IsUsingOpenSource(openSourceTag));
     CHK_RET(GetGroupFromTaskInfo(task, group));
-    CHK_RET(HcomSetAivCoreLimit(group.c_str(), privateDefBuf->aivCoreLimit));
+    if (openSourceTag) {
+      CHK_RET(HcceSetAivCoreLimitGraphMode(group.c_str(), privateDefBuf->aivCoreLimit));
+    } else {
+      CHK_RET(HcomSetAivCoreLimit(group.c_str(), privateDefBuf->aivCoreLimit));
+    }
   } else {
     char *groupname = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(comm, &groupname));
+    CHK_RET(HcomGetGroupNameByOpBase(comm, &groupname));
     CHK_RET(HcomSetAivCoreLimit(groupname, privateDefBuf->aivCoreLimit));
   }
 
   return HCCL_SUCCESS;
 }
 
-#ifndef OPEN_BUILD_PROJECT
-HcclResult HcomOpsKernelInfoStore::CleanInterMemory(DevType devType, std::vector<std::int64_t> &crackSize,
-                                                    std::vector<std::int64_t> &crackAddr, rtStream_t stream) {
-#ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
-#else
-  if (devType == DevType::DEV_TYPE_910_95) {
-#endif
-    // 遍历内存块列表
-    for (size_t i = 0; i < crackSize.size();) {
-      int64_t currentSize = crackSize[i];
-      int64_t currentAddr = crackAddr[i];
-      if (currentSize > 0) {
-        int64_t offset = 0;
-        // 分段处理内存块
-        while (offset < currentSize) {
-          // 计算每次拷贝的大小，不能超过CRACK_MEMORY_SIZE
-          int64_t copySize = std::min(static_cast<int64_t>(CRACK_MEMORY_SIZE), currentSize - offset);
-          void *srcPtr = reinterpret_cast<void *>(currentAddr + offset);
-          void *dstPtr = crackMemPtr_.get();
+HcclResult HcomOpsKernelInfoStore::CleanInterMemory(std::vector<std::int64_t> &crackAddr,
+                                                    std::vector<std::int64_t> &crackSize, rtStream_t stream) {
+  u64 crackMemSize = CRACK_MEMORY_SIZE;
+  if (!initCrackMem_) {
+    // 申请32B内存做清零操作
+    std::vector<char> crackMemTemp(crackMemSize, 0);
+    void *crackMem = nullptr;
+    HcclResult ret = hrtMalloc(&crackMem, crackMemSize);
+    CHK_PRT_RET(ret != HCCL_SUCCESS || crackMem == nullptr,
+                HCCL_ERROR("[Malloc][Device]rt malloc device fail. return[%d]", ret), HCCL_E_INTERNAL);
+    crackMemPtr_.reset(crackMem);
+    CHK_RET(hrtMemSyncCopy(crackMemPtr_.get(), crackMemSize, crackMemTemp.data(), crackMemSize,
+                           HcclRtMemcpyKind::HCCL_RT_MEMCPY_KIND_HOST_TO_DEVICE));
+    initCrackMem_ = true;
+  }
+  // 如果当前tensorlist只有一个tensor，TBE无法准确清理crackSize大小内存，用D2D的memcpy做清零
+  // 待TBE处理完上述情况，此处删除
+  if (crackSize.size() == 1) {
+    if (crackSize[0] != 0) {
+      CHK_RET(hrtMemAsyncCopy(reinterpret_cast<void *>(crackAddr[0]), crackSize[0], crackMemPtr_.get(), crackSize[0],
+                              HcclRtMemcpyKind::HCCL_RT_MEMCPY_KIND_DEVICE_TO_DEVICE, stream));
+    }
+    crackAddr.clear();
+    crackSize.clear();
+  }
 
-          // 执行异步内存拷贝
-          CHK_RET(hrtMemAsyncCopy(srcPtr, copySize, dstPtr, copySize,
-                                  HcclRtMemcpyKind::HCCL_RT_MEMCPY_KIND_DEVICE_TO_DEVICE, stream));
-          offset += copySize;
-        }
-        // 移除已处理的内存块
-        crackSize.erase(crackSize.begin() + i);
-        crackAddr.erase(crackAddr.begin() + i);
-      } else {
-        i++;
+  // 非32B对齐的缝隙用D2D的memcpy做清零，并且从vector中剔除
+  for (int i = 0; i < (int)crackSize.size(); i++) {
+    if (crackSize[i] >= 0 && crackSize[i] % CRACK_MEMORY_SIZE != 0) {
+      // 缝隙大小不为0时，D2Dmemcopy做清零
+      if (crackSize[i] != 0) {
+        CHK_RET(hrtMemAsyncCopy(reinterpret_cast<void *>(crackAddr[i]), crackSize[i], crackMemPtr_.get(), crackSize[i],
+                                HcclRtMemcpyKind::HCCL_RT_MEMCPY_KIND_DEVICE_TO_DEVICE, stream));
       }
+      crackAddr.erase(crackAddr.begin() + i);
+      crackSize.erase(crackSize.begin() + i);
+      // 由于容器size-1，还按原来的i的话相当于自动右移一位而漏掉一个元素
+      i--;
+    }
+  }
+  // 当前的crackAddr和crackSize为缝隙size大于32B
+  // 下发TBE清零算法
+  if (crackAddr.size() != 0 && crackSize.size() != 0) {
+    CHK_RET(TbeCleanIntervalMemory(crackAddr, crackSize, stream));
+  }
+
+  return HCCL_SUCCESS;
+}
+
+#ifndef OPEN_BUILD_PROJECT
+HcclResult HcomOpsKernelInfoStore::CleanInterMemoryV2(std::vector<std::int64_t> &crackSize,
+                                                      std::vector<std::int64_t> &crackAddr, rtStream_t stream) {
+  // 申请内存做清零操作
+  auto maxIt = std::max_element(crackSize.begin(), crackSize.end());
+  u64 maxSize = static_cast<u64>(*maxIt);
+  if (maxCrackMemSizeV2_ < maxSize) {
+    HCCL_INFO("[HcomOpsKernelInfoStore][%s] alloc mem with size[%llu]", __func__, maxSize);
+    maxCrackMemSizeV2_ = maxSize;
+    std::vector<char> crackMemTemp(maxCrackMemSizeV2_, 0);
+    void *crackMem = nullptr;
+    HcclResult ret = hrtMalloc(&crackMem, maxCrackMemSizeV2_);
+    CHK_PRT_RET(ret != HCCL_SUCCESS || crackMem == nullptr,
+                HCCL_ERROR("[Malloc][Device]rt malloc device fail. return[%d]", ret), HCCL_E_INTERNAL);
+    crackMemPtrV2_.reset(crackMem);
+    CHK_RET(hrtMemSyncCopy(crackMemPtrV2_.get(), maxCrackMemSizeV2_, crackMemTemp.data(), maxCrackMemSizeV2_,
+                          HcclRtMemcpyKind::HCCL_RT_MEMCPY_KIND_HOST_TO_DEVICE));
+  }
+  // 遍历内存块列表
+  for (size_t i = 0; i < crackSize.size();) {
+    int64_t currentSize = crackSize[i];
+    int64_t currentAddr = crackAddr[i];
+    if (currentSize > 0) {
+      HCCL_INFO("[HcomOpsKernelInfoStore][%s] D2D memcpy async with size[%lld]", __func__, currentSize);
+      void *dstPtr = reinterpret_cast<void *>(currentAddr);
+      void *srcPtr = crackMemPtrV2_.get();
+
+      // 执行整块异步内存拷贝
+      CHK_RET(hrtMemAsyncCopy(dstPtr, currentSize, srcPtr, currentSize,
+                              HcclRtMemcpyKind::HCCL_RT_MEMCPY_KIND_DEVICE_TO_DEVICE, stream));
+      // 移除已处理的内存块
+      crackSize.erase(crackSize.begin() + i);
+      crackAddr.erase(crackAddr.begin() + i);
+    } else {
+      i++;
     }
   }
   return HCCL_SUCCESS;
 }
+
 #endif
+
+
 }  // namespace hccl

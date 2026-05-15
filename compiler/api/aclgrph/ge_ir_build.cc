@@ -52,7 +52,8 @@
 #include "graph/manager/util/rt_context_util.h"
 #include "analyzer/analyzer.h"
 #include "graph/utils/type_utils.h"
-#include "register/custom_pass_helper.h"
+#include "graph/fusion/pass/pass_plugin_loader.h"
+#include "graph/operator_factory_impl.h"
 #include "base/err_msg.h"
 #include "base/err_mgr.h"
 
@@ -284,6 +285,8 @@ static graphStatus CheckGlobalOptions(std::map<std::string, std::string> &global
 }
 
 static void LoadOpsProto() {
+ // 加载顺序遵循3.0目录结构，按op_graph->op_impl->op_proto->framework顺序加载，详细规则见PluginManager::GetOpsProtoPath注释
+  gert::OppPackageUtils::LoadAllOppPackage();
   std::string opsproto_path;
   Status ret = PluginManager::GetOpsProtoPath(opsproto_path);
   if (ret != SUCCESS) {
@@ -294,11 +297,12 @@ static void LoadOpsProto() {
   std::map<std::string, std::string> option_tmp;
   option_tmp.emplace(std::pair<std::string, std::string>(string("ge.opsProtoLibPath"), opsproto_path));
   (void)manager->Initialize(option_tmp);
-  gert::OppPackageUtils::LoadAllOppPackage();
 }
 
 static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string> &global_options) {
   GELOGD("Enter aclgrphInitialize start!");
+  //备份并清空注册信息map
+  OperatorFactoryImpl::BackupAndClearRegInfoOnce();
   SetDefaultHostEnvOsAndHostEnvCpu(global_options[OPTION_HOST_ENV_OS], global_options[OPTION_HOST_ENV_CPU]);
   SetJitCompileTrue(global_options);
   SetBuildGraphModeOffline(global_options);
@@ -331,7 +335,7 @@ static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string>
   ge::PrintOptionMap(global_options, "global option");
   GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
   LoadOpsProto();
-  GE_ASSERT_SUCCESS(CustomPassHelper::Instance().Load());
+  GE_ASSERT_SUCCESS(fusion::LoadPassPlugins());
 
   std::shared_ptr<ge::GELib> instance_ptr = ge::GELib::GetInstance();
   if (instance_ptr == nullptr || !instance_ptr->InitFlag()) {
@@ -342,6 +346,8 @@ static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string>
       return GRAPH_FAILED;
     }
   }
+  // 将备份的注册信息低优先级merge到当前map
+  OperatorFactoryImpl::MergeBackupCreatorsOnce();
   GELOGW("gelib has been initialized!");
   Status ret = static_cast<uint32_t>(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE));
   GE_ASSERT_SUCCESS(ret, "ErrorManager init failed!");
@@ -367,7 +373,8 @@ graphStatus aclgrphBuildInitialize(std::map<AscendString, AscendString> &global_
 }
 
 void aclgrphBuildFinalize() {
-  CustomPassHelper::Instance().Unload();
+  // ge_ir_build 生命周期结束时显式关闭 Python bridge so，避免进程退出前长期悬挂。
+  (void)fusion::ShutdownPassPluginsForProcess();
   if (ge::GELib::GetInstance() != nullptr && ge::GELib::GetInstance()->InitFlag()) {
     (void)ge::GELib::GetInstance()->Finalize();
     return;
@@ -919,6 +926,8 @@ graphStatus Impl::SetInputs(std::vector<ge::GeTensor> &inputs, const std::vector
     desc.SetDataType(data_type);
     ge::GeTensor input_tensor;
     input_tensor.SetTensorDesc(desc);
+    GE_ASSERT_TRUE(static_cast<size_t>(id_index) < inputs.size(),
+      "id_index %ld should be smaller than inputs size %zu", id_index, inputs.size());
     inputs[id_index] = input_tensor;
   }
   GELOGD("CreateInputsForIRBuild, inputs size: %zu", inputs.size());
@@ -951,6 +960,7 @@ graphStatus Impl::BuildModel(const Graph &graph, const std::map<std::string, std
     return ret;
   }
   GE_ASSERT_SUCCESS(CheckInputHintShape(options));
+  ge::PrintOptionMap(options, "BuildModel option");
   ret = Init(graph, options);
   if (ret != GRAPH_SUCCESS) {
     GELOGE(ret, "[Init][GeGenerator]Build ir model Init failed!");
@@ -1041,7 +1051,7 @@ graphStatus Impl::GenerateVariableInferGraph(const ComputeGraphPtr &origin_graph
   }
   for (const auto &cur_name : const_names) {
     auto it = const_nodes_map.find(cur_name);
-    GE_ASSERT_TRUE((it != const_nodes_map.end()), "can not find const node by name %s", cur_name.c_str());
+    GE_ASSERT_TRUE((it != const_nodes_map.end()), "cannot find const node by name %s", cur_name.c_str());
     GELOGI("find const node %s need to be change to var", cur_name.c_str());
     const_nodes.emplace_back(it->second);
   }
@@ -1337,7 +1347,7 @@ graphStatus aclgrphConvertToWeightRefreshableGraphs(const ge::Graph &origin_grap
                                                     WeightRefreshableGraphs &weight_refreshable_graphs) {
   GELOGI("start to execute aclgrphConvertToWeightRefreshableGraphs");
   if (const_names.empty()) {
-    GELOGE(GRAPH_PARAM_INVALID, "const_names can not be empty");
+    GELOGE(GRAPH_PARAM_INVALID, "const_names cannot be empty");
     return GRAPH_PARAM_INVALID;
   }
   std::vector<std::string> const_names_tmp;
@@ -1359,13 +1369,13 @@ graphStatus aclgrphConvertToWeightRefreshableGraphs(const ge::Graph &origin_grap
     // check const name in graph
     auto it = const_nodes_map.find(tmp_name);
     if (it == const_nodes_map.end()) {
-      GELOGE(GRAPH_PARAM_INVALID, "can not find const name %s in graph", tmp_name.c_str());
+      GELOGE(GRAPH_PARAM_INVALID, "cannot find const name %s in graph", tmp_name.c_str());
       return GRAPH_PARAM_INVALID;
     }
     const_names_tmp.emplace_back(tmp_name);
     // check repeated name
     if (!const_names_tmp_set.insert(tmp_name).second) {
-      GELOGE(GRAPH_PARAM_INVALID, "can not insert repeat name %s", tmp_name.c_str());
+      GELOGE(GRAPH_PARAM_INVALID, "cannot insert repeat name %s", tmp_name.c_str());
       return GRAPH_PARAM_INVALID;
     }
   }

@@ -23,6 +23,7 @@
 #include "aicpu_engine_struct.h"
 #include "runtime/mem.h"
 #include "common/checker.h"
+#include "common/aclrt_malloc_helper.h"
 #include "aicpu_task_struct.h"
 #include "framework/common/taskdown_common.h"
 #include "proto/task.pb.h"
@@ -78,7 +79,7 @@ const std::string kAttrSoName = "kernelSo";
 
 AicpuArgsHandler::~AicpuArgsHandler() {
   if (ext_info_device_buffer_ != nullptr) {
-    (void) rtFree(ext_info_device_buffer_);
+    (void) aclrtFree(ext_info_device_buffer_);
     ext_info_device_buffer_ = nullptr;
   }
 }
@@ -87,7 +88,8 @@ ge::graphStatus AicpuArgsHandler::MallocMem() {
   host_buffer_ = ge::MakeUnique<uint8_t[]>(buffer_size_);
   GE_ASSERT_NOTNULL(host_buffer_);
   if (need_device_ext_) {
-    GE_ASSERT_RT_OK(rtMalloc(&ext_info_device_buffer_, ext_info_size_, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+    GE_ASSERT_RT_OK(ge::AclrtMalloc(&ext_info_device_buffer_, ext_info_size_, RT_MEMORY_HBM,
+                                    GE_MODULE_NAME_U16));
   }
   args_.args = host_buffer_.get();
   args_.argsSize = buffer_size_;
@@ -116,8 +118,8 @@ ge::graphStatus AicpuArgsHandler::AddHostInput(const size_t idx, void *data, con
 
   args_.hostInputInfoNum += 1U;
   auto host_addr_offset = io_addr_offset_ + idx * sizeof(void *);
-  host_input_info_.emplace_back(rtHostInputInfo_t({static_cast<uint16_t>(host_addr_offset),
-                                                   static_cast<uint16_t>(host_data_offset)}));
+  host_input_info_.emplace_back(rtHostInputInfo_t({static_cast<uint32_t>(host_addr_offset),
+                                                   static_cast<uint32_t>(host_data_offset)}));
   args_.hostInputInfoPtr = host_input_info_.data();
   GE_ASSERT_TRUE(args_.hostInputInfoNum == host_input_info_.size());
 
@@ -379,7 +381,7 @@ ge::graphStatus BuildCCArgsBinHandle(KernelContext *context) {
     (void)ge::AttrUtils::GetStr(op_desc, kAttrJsonPath, json_path);
     if (json_path == "") {
       *bin_handle = nullptr;
-      GELOGI("Node[%s] attr ops_json_path is empty, can not get bin handle.", node_type);
+      GELOGI("Node[%s] attr ops_json_path is empty, cannot get bin handle.", node_type);
       return ge::GRAPH_SUCCESS;
     }
     GELOGI("Building aicpu bin handle, node_type=%s, json_path=%s", node_type, json_path.c_str());
@@ -402,7 +404,7 @@ ge::graphStatus BuildTfArgsBinHandle(KernelContext *context) {
   (void)ge::AttrUtils::GetStr(op_desc, kAttrJsonPath, json_path);
   if (json_path == "") {
     *bin_handle = nullptr;
-    GELOGI("Node[%s] attr ops_json_path is empty, can not get bin handle.", node_type);
+    GELOGI("Node[%s] attr ops_json_path is empty, cannot get bin handle.", node_type);
     return ge::GRAPH_SUCCESS;
   }
   GELOGI("Building aicpu tf bin handle, node_type=%s, json_path=%s", node_type, json_path.c_str());

@@ -40,19 +40,21 @@ target_compile_definitions(aicore_utils PRIVATE
         $<$<STREQUAL:${BUILD_OPEN_PROJECT},True>:ONLY_COMPILE_BLUE>
         )
 
+target_link_directories(aicore_utils PRIVATE
+ 	${ASCEND_INSTALL_PATH}/lib64
+)
+
 target_link_libraries(aicore_utils
         PRIVATE
                 intf_pub
                 msprof_headers
                 runtime_headers
-                -O2
                 -Wl,--no-as-needed
                 c_sec
                 static_mmpa
                 unified_dlog
                 exe_graph
                 graph
-#                graph_base
                 ascend_protobuf
                 error_manager
                 register
@@ -66,7 +68,7 @@ target_link_libraries(aicore_utils
 )
 
 if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
-    install(TARGETS aicore_utils OPTIONAL
+    install(TARGETS aicore_utils ${INSTALL_OPTIONAL}
             EXPORT aicore_utils-targets
             LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}
             )

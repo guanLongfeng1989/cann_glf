@@ -147,6 +147,11 @@ AscirRegister &AscirRegister::Attr<float>(ge::AscendString &&name) {
 }
 
 template<>
+AscirRegister &AscirRegister::Attr<bool>(ge::AscendString &&name) {
+  return Attr(name.GetString(), "bool", "Bool");
+}
+
+template<>
 AscirRegister &AscirRegister::Attr<ge::DataType>(ge::AscendString &&name) {
   return Attr(name.GetString(), "ge::DataType", "Int");
 }
@@ -161,6 +166,10 @@ AscirRegister &AscirRegister::Attr<std::string>(ge::AscendString &&name) {
 template<>
 AscirRegister &AscirRegister::Attr<int64_t>(ge::AscendString &&name) {
   return Attr(name.GetString(), "int64_t", "Int");
+}
+template<>
+AscirRegister &AscirRegister::Attr<std::vector<int64_t>>(ge::AscendString &&name) {
+  return Attr(name.GetString(), "std::vector<int64_t>", "ListInt");
 }
 template<>
 AscirRegister &AscirRegister::Attr<std::vector<std::vector<int64_t>>>(ge::AscendString &&name) {

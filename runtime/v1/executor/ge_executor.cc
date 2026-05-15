@@ -43,6 +43,7 @@
 #include "framework/runtime/model_rt_var_manager.h"
 #include "common/dump/dump_manager.h"
 #include "common/dump/dump_callback.h"
+#include "graph/operator_factory_impl.h"
 
 namespace {
 constexpr size_t kDynamicBatchSizeVecSize = 1U;
@@ -154,8 +155,8 @@ bool IsDynamicBatchSizeMatchModel(const uint64_t batch_size, const std::vector<s
       return true;
     }
   }
-  REPORT_INNER_ERR_MSG("E19999", "Dynamic batch %" PRIu64 " can not match the gear of model.", batch_size);
-  GELOGE(ge::FAILED, "[Check][Param] Dynamic batch %" PRIu64 " can not match the gear of model.", batch_size);
+  REPORT_INNER_ERR_MSG("E19999", "Dynamic batch %" PRIu64 " cannot match the gear of model.", batch_size);
+  GELOGE(ge::FAILED, "[Check][Param] Dynamic batch %" PRIu64 " cannot match the gear of model.", batch_size);
   return false;
 }
 
@@ -180,9 +181,9 @@ bool IsDynamicImageSizeMatchModel(const uint64_t image_height, const uint64_t im
       return true;
     }
   }
-  REPORT_INNER_ERR_MSG("E19999", "Dynamic resolution (%" PRIu64 ",%" PRIu64 ") can not match the gear of model.",
+  REPORT_INNER_ERR_MSG("E19999", "Dynamic resolution (%" PRIu64 ",%" PRIu64 ") cannot match the gear of model.",
                      image_height, image_width);
-  GELOGE(ge::FAILED, "[Check][Param]Dynamic resolution (%" PRIu64 ",%" PRIu64 ") can not match the gear of model.",
+  GELOGE(ge::FAILED, "[Check][Param]Dynamic resolution (%" PRIu64 ",%" PRIu64 ") cannot match the gear of model.",
          image_height, image_width);
   return false;
 }
@@ -218,7 +219,7 @@ bool IsDynmaicDimsSizeMatchModel(const std::vector<uint64_t> &cur_dynamic_dims,
     }
   }
   if (!find_match) {
-    GELOGE(ACL_ERROR_GE_PARAM_INVALID, "[Check][Param] choose dynamic dims can not match the gear of model.");
+    GELOGE(ACL_ERROR_GE_PARAM_INVALID, "[Check][Param] choose dynamic dims cannot match the gear of model.");
   }
   return find_match;
 }
@@ -271,9 +272,11 @@ Status GeExecutor::Initialize(const std::map<std::string, std::string> &options)
     return SUCCESS;
   }
 
+  //备份并清空注册信息map
+  OperatorFactoryImpl::BackupAndClearRegInfoOnce();
+
   GELOGI("Init GeExecutor begin.");
   GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
-  OpTilingManager::GetInstance().LoadSo();
 
   const std::string path_base = GetModelPath();
   const Status init_hostcpu_engine_status = HostCpuEngine::GetInstance().Initialize(path_base);
@@ -289,8 +292,10 @@ Status GeExecutor::Initialize(const std::map<std::string, std::string> &options)
   }
 
   GE_CHK_STATUS_RET_NOLOG(OpsKernelExecutorManager::GetInstance().Initialize(options));
-  InitOpsProtoManager();
+  // 加载顺序遵循3.0目录结构，按op_graph->op_impl->op_proto->framework顺序加载，详细规则见PluginManager::GetOpsProtoPath注释
   gert::OppPackageUtils::LoadAllOppPackage();
+  OpTilingManager::GetInstance().LoadSo();
+  InitOpsProtoManager();
 
   GE_CHK_STATUS_RET(HostMemManager::Instance().Initialize());
 
@@ -319,7 +324,8 @@ Status GeExecutor::Initialize(const std::map<std::string, std::string> &options)
   GE_ASSERT_SUCCESS(RegErrorTrackingCallBack());
 
   ProfilingProperties::Instance().SetExecuteProfiling(options);
-
+  // 将备份的注册信息低优先级merge到当前map
+  OperatorFactoryImpl::MergeBackupCreatorsOnce();
   is_inited_.store(true);
   GELOGI("Init GeExecutor over.");
   return SUCCESS;
@@ -417,10 +423,10 @@ Status GeExecutor::SetDynamicBatchSize(const uint32_t model_id, void *const dyna
     return ret;
   }
   // memcpy dynamic_batch_size from host to device
-  const rtError_t rt_ret = rtMemcpy(dynamic_input_addr, length, &batch_size, size, RT_MEMCPY_HOST_TO_DEVICE);
-  if (rt_ret != RT_ERROR_NONE) {
-    REPORT_INNER_ERR_MSG("E19999", "Call rtMemcpy, size:%" PRIu64 " ret:%d", length, rt_ret);
-    GELOGE(RT_FAILED, "[Call][RtMemcpy] memcpy dynamic batch input data failed! size:%" PRIu64 " ret:%d",
+  const aclError rt_ret = aclrtMemcpy(dynamic_input_addr, length, &batch_size, size, ACL_MEMCPY_HOST_TO_DEVICE);
+  if (rt_ret != ACL_SUCCESS) {
+    REPORT_INNER_ERR_MSG("E19999", "Call aclrtMemcpy, size:%" PRIu64 " ret:%d", length, rt_ret);
+    GELOGE(RT_FAILED, "[Call][aclrtMemcpy] memcpy dynamic batch input data failed! size:%" PRIu64 " ret:%d",
       length, rt_ret);
     return RT_ERROR_TO_GE_STATUS(rt_ret);
   }
@@ -475,24 +481,24 @@ Status GeExecutor::SetDynamicImageSize(const uint32_t model_id, void *const dyna
   }
 
   // Memcpy dynamic resolution height from host to device
-  rtError_t rt_ret =
-      rtMemcpy(dynamic_input_addr, size, &image_height, size, RT_MEMCPY_HOST_TO_DEVICE);
-  if (rt_ret != RT_ERROR_NONE) {
-    REPORT_INNER_ERR_MSG("E19999", "Call rtMemcpy failed! size:%" PRIu64 ", ret:%d, model id:%u",
+  aclError rt_ret =
+      aclrtMemcpy(dynamic_input_addr, size, &image_height, size, ACL_MEMCPY_HOST_TO_DEVICE);
+  if (rt_ret != ACL_SUCCESS) {
+    REPORT_INNER_ERR_MSG("E19999", "Call aclrtMemcpy failed! size:%" PRIu64 ", ret:%d, model id:%u",
                       size, rt_ret, model_id);
-    GELOGE(RT_FAILED, "[Call][RtMemcpy] memcpy dynamic resolution input data failed! size:%" PRIu64 ", "
+    GELOGE(RT_FAILED, "[Call][aclrtMemcpy] memcpy dynamic resolution input data failed! size:%" PRIu64 ", "
       "ret:%d, model id:%u", size, rt_ret, model_id);
     return RT_ERROR_TO_GE_STATUS(rt_ret);
   }
 
   const uint64_t remain_size = length - size;
   // Memcpy dynamic resolution width from host to device
-  rt_ret = rtMemcpy(ValueToPtr(PtrToValue(dynamic_input_addr) + size), remain_size, &image_width,
-                    size, RT_MEMCPY_HOST_TO_DEVICE);
-  if (rt_ret != RT_ERROR_NONE) {
-    REPORT_INNER_ERR_MSG("E19999", "Call rtMemcpy failed! size:%" PRIu64 ", ret:%d, model id:%u",
+  rt_ret = aclrtMemcpy(ValueToPtr(PtrToValue(dynamic_input_addr) + size), remain_size, &image_width,
+      size, ACL_MEMCPY_HOST_TO_DEVICE);
+  if (rt_ret != ACL_SUCCESS) {
+    REPORT_INNER_ERR_MSG("E19999", "Call aclrtMemcpy failed! size:%" PRIu64 ", ret:%d, model id:%u",
                       remain_size, rt_ret, model_id);
-    GELOGE(RT_FAILED, "[Call][RtMemcpy] memcpy dynamic resolution input data failed! size:%" PRIu64 ", "
+    GELOGE(RT_FAILED, "[Call][aclrtMemcpy] memcpy dynamic resolution input data failed! size:%" PRIu64 ", "
       "ret:%d, model id:%u", remain_size, rt_ret, model_id);
     return RT_ERROR_TO_GE_STATUS(rt_ret);
   }
@@ -551,14 +557,15 @@ Status GeExecutor::SetDynamicDims(const uint32_t model_id, void *const dynamic_i
   if (length >= static_cast<uint64_t>(dynamic_dim_num * sizeof(uint64_t))) {
     size = sizeof(uint64_t);
   }
-  rtError_t rt_ret;
+  aclError rt_ret;
   for (size_t i = 0U; i < dynamic_dim_num; ++i) {
     // Memcpy dynamic dim[i] from host to device
-    rt_ret = rtMemcpy(ValueToPtr(PtrToValue(dynamic_input_addr) + (size * i)),
-                      length - (size * i), &cur_dynamic_dims[i], size, RT_MEMCPY_HOST_TO_DEVICE);
-    if (rt_ret != RT_ERROR_NONE) {
-      REPORT_INNER_ERR_MSG("E19999", "Call rtMemcpy failed, size:%" PRIu64 ", ret:%d", (length - (size * i)), rt_ret);
-      GELOGE(RT_FAILED, "[Call][RtMemcpy] memcpy dynamic resolution input data failed! size:%" PRIu64 ", ret:%d",
+    rt_ret = aclrtMemcpy(ValueToPtr(PtrToValue(dynamic_input_addr) + (size * i)),
+        length - (size * i), &cur_dynamic_dims[i], size, ACL_MEMCPY_HOST_TO_DEVICE);
+    if (rt_ret != ACL_SUCCESS) {
+      REPORT_INNER_ERR_MSG("E19999", "Call aclrtMemcpy failed, size:%" PRIu64 ", ret:%d",
+          (length - (size * i)), rt_ret);
+      GELOGE(RT_FAILED, "[Call][aclrtMemcpy] memcpy dynamic resolution input data failed! size:%" PRIu64 ", ret:%d",
              (length - (size * i)), rt_ret);
       return RT_ERROR_TO_GE_STATUS(rt_ret);
     }
@@ -664,22 +671,23 @@ Status GeExecutor::SetDynamicAippData(const uint32_t model_id, void *const dynam
     return ACL_ERROR_GE_DYNAMIC_INPUT_LENGTH_INVALID;
   }
   // Memcpy real kAippDynamicBatchPara from host to device
-  rtError_t rt_ret = rtMemcpy(dynamic_input_addr, length, &aipp_parms, real_aippParms_size, RT_MEMCPY_HOST_TO_DEVICE);
-  if (rt_ret != RT_ERROR_NONE) {
-    REPORT_INNER_ERR_MSG("E19999", "Call rtMemcpy failed, size:%" PRIu64 ", ret:%d", length, rt_ret);
-    GELOGE(RT_FAILED, "[Call][RtMemcpy] memcpy aipp_parms failed! size:%" PRIu64 ", ret:%d", length, rt_ret);
+  aclError rt_ret = aclrtMemcpy(dynamic_input_addr, length, &aipp_parms,
+      real_aippParms_size, ACL_MEMCPY_HOST_TO_DEVICE);
+  if (rt_ret != ACL_SUCCESS) {
+    REPORT_INNER_ERR_MSG("E19999", "Call aclrtMemcpy failed, size:%" PRIu64 ", ret:%d", length, rt_ret);
+    GELOGE(RT_FAILED, "[Call][aclrtMemcpy] memcpy aipp_parms failed! size:%" PRIu64 ", ret:%d", length, rt_ret);
     return RT_ERROR_TO_GE_STATUS(rt_ret);
   }
   const uint64_t remain_len = length - real_aippParms_size;
   const uint64_t aipp_batch_para_dev = PtrToValue(dynamic_input_addr) + real_aippParms_size;
 
   for (uint64_t i = 0U; i < batch_num; ++i) {
-    rt_ret = rtMemcpy(ValueToPtr(aipp_batch_para_dev + (i * sizeof(kAippDynamicBatchPara))),
-                      (remain_len - (i * sizeof(kAippDynamicBatchPara))), &(aipp_batch_para[i]),
-                      sizeof(kAippDynamicBatchPara), RT_MEMCPY_HOST_TO_DEVICE);
-    if (rt_ret != RT_ERROR_NONE) {
-      REPORT_INNER_ERR_MSG("E19999", "Call rtMemcpy failed, ret:%d", rt_ret);
-      GELOGE(RT_FAILED, "[Call][RtMemcpy] memcpy kAippDynamicBatchPara input data failed! ret:%d", rt_ret);
+    rt_ret = aclrtMemcpy(ValueToPtr(aipp_batch_para_dev + (i * sizeof(kAippDynamicBatchPara))),
+        (remain_len - (i * sizeof(kAippDynamicBatchPara))), &(aipp_batch_para[i]),
+        sizeof(kAippDynamicBatchPara), ACL_MEMCPY_HOST_TO_DEVICE);
+    if (rt_ret != ACL_SUCCESS) {
+      REPORT_INNER_ERR_MSG("E19999", "Call aclrtMemcpy failed, ret:%d", rt_ret);
+      GELOGE(RT_FAILED, "[Call][aclrtMemcpy] memcpy kAippDynamicBatchPara input data failed! ret:%d", rt_ret);
       return RT_ERROR_TO_GE_STATUS(rt_ret);
     }
   }
@@ -706,7 +714,7 @@ Status GeExecutor::UnloadModel(const uint32_t model_id) {
     SessionMemAllocator<ActiveMemoryAllocator>::Instance().RemoveAllocator(session_id, GetContext().DeviceId());
   } else {
     const auto davinci_model = ModelManager::GetInstance().GetModel(model_id);
-    // if session is shared, can not destroy resource here
+    // if session is shared, cannot destroy resource here
     if ((davinci_model != nullptr) && (!ModelManager::GetInstance().IsModelSharedSession(model_id))) {
       const uint64_t session_id = davinci_model->GetSessionId();
       VarManagerPool::Instance().RemoveVarManager(session_id);

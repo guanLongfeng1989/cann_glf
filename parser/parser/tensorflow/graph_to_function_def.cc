@@ -1,3 +1,18 @@
+/* Copyright 2015 The TensorFlow Authors. All Rights Reserved.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+==============================================================================*/
+
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
@@ -196,8 +211,8 @@ domi::Status RemapFunctionDef(FunctionDef *fdef, const string &name, NameMapHelp
 
     const auto iter = tensor_renaming.find(return_value);
     if (iter == tensor_renaming.end()) {
-      REPORT_INNER_ERR_MSG("E19999", "can not find value[%s] in tensor_renaming map", return_value.c_str());
-      GELOGE(FAILED, "can not find value[%s] in tensor_renaming map.", return_value.c_str());
+      REPORT_INNER_ERR_MSG("E19999", "cannot find value[%s] in tensor_renaming map", return_value.c_str());
+      GELOGE(FAILED, "cannot find value[%s] in tensor_renaming map.", return_value.c_str());
       return domi::INTERNAL_ERROR;
     }
 

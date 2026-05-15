@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -90,6 +90,7 @@ map<std::string, DataType> kDataTypeDict = {
     {"bfloat16", DT_BF16},
     {"int4", DT_INT4},
     {"hifloat8", DT_HIFLOAT8},
+    {"hifloat4", DT_HIFLOAT4},
     {"float8_e5m2", DT_FLOAT8_E5M2},
     {"float8_e4m3fn", DT_FLOAT8_E4M3FN},
 };
@@ -160,7 +161,7 @@ std::string GenerateFileName(const SingleOpDesc &single_op_desc, const int32_t i
     GELOGI("There is no name field in json file, or name field is empty.");
   } else {
     GELOGW("[GenerateFileName]name field '%s' is invalid, valid file name can only contain 'a-z,A-Z,0-9,.,-,_', "
-           "and can not be '.' nor '..'", file_name.c_str());
+           "and cannot be '.' nor '..'", file_name.c_str());
   }
 
   std::stringstream file_name_ss;

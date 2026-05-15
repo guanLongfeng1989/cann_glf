@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -156,7 +156,6 @@ void PluginManager::ClearHandles_() noexcept {
 PluginManager::~PluginManager() { ClearHandles_(); }
 
 Status PluginManager::GetOppPath(std::string &opp_path) {
-  GELOGI("Enter get opp path schedule");
   const char_t *path_env = nullptr;
   MM_SYS_GET_ENV(MM_ENV_ASCEND_OPP_PATH, path_env);
   if ((path_env != nullptr) && (strlen(path_env) > 0U)) {
@@ -178,6 +177,7 @@ Status PluginManager::GetOppPath(std::string &opp_path) {
     opp_path = opp_path.substr(0, opp_path.rfind('/') + 1U);
     opp_path += "ops/";
   }
+  GELOGD("Leave get opp path schedule, opp_path:%s", opp_path.c_str());
   return SUCCESS;
 }
 
@@ -206,7 +206,7 @@ Status PluginManager::GetOppPluginVendors(const std::string &vendors_config, std
   GELOGI("Enter get opp plugin config file schedule, config file is '%s'", vendors_config.c_str());
   std::ifstream config(vendors_config);
   if (!config.good()) {
-    GELOGI("Can not open file '%s'!", vendors_config.c_str());
+    GELOGI("Cannot open file '%s'!", vendors_config.c_str());
     return FAILED;
   }
   std::string content;
@@ -350,14 +350,25 @@ bool PluginManager::GetRequiredOppAbiVersion(std::vector<std::pair<uint32_t, uin
 }
 
 bool PluginManager::GetEffectiveVersion(const std::string &opp_version, uint32_t &effective_version) {
-  const auto split_version = StringUtils::Split(opp_version, '.');
+  auto split_version = StringUtils::Split(opp_version, '.');
   GE_ASSERT_TRUE(split_version.size() >= kEffectiveVersionNum);
   std::stringstream ss;
-  ss << split_version[0];        // Cann version
-  ss << split_version[1];        // C version
+  ss << split_version[0];  // Cann version
+  const size_t c_effective_version_max_num = 5;
+  const size_t c_effective_version_size = split_version[1].size();
+  if (c_effective_version_max_num > c_effective_version_size) {
+    // C version 的数字个数要拉齐，不然配 3.20~9.0 之类的会取到空集
+    split_version[1].append(c_effective_version_max_num - c_effective_version_size, '0');
+  } else {
+    GELOGW(
+        "c_effective_version_size:%zu, will reach or over max num:%zu, Ensure that the range of valid version is not "
+        "empty",
+        c_effective_version_size, c_effective_version_max_num);
+  }
+  ss << split_version[1];  // C version
   ss >> effective_version;
   if (ss.fail() || !ss.eof()) {
-    GELOGW("Can not convert [%s] to number from %s", ss.str().c_str(), opp_version.c_str());
+    GELOGW("Cannot convert [%s] to number from %s", ss.str().c_str(), opp_version.c_str());
     return false;
   }
   GELOGD("Get effective version:%u from %s", effective_version, opp_version.c_str());
@@ -366,6 +377,7 @@ bool PluginManager::GetEffectiveVersion(const std::string &opp_version, uint32_t
 
 bool PluginManager::IsVendorVersionValid(const std::string &vendor_path) {
   // opp_kernel包支持独立升级，不进行版本号校验
+  GELOGD("CheckVersionValid, vendor_path:%s", vendor_path.c_str());
   if (vendor_path.find(kOppLatest) != std::string::npos) {
     GELOGW("Will not verify version for [%s] as the opp kernel is independent upgrade.", vendor_path.c_str());
     return true;
@@ -419,8 +431,8 @@ bool PluginManager::CheckOppAndCompilerVersions(const std::string &opp_version, 
       return false;
     }
     if (!IsVersionWithInRequiredRange(effective_opp_version, required_version)) {
-      GELOGW("opp_version:%s is not with in required_opp_abi_version:%s",
-             opp_version.c_str(), TransRequiredOppAbiVersionToString(required_version).c_str());
+      GELOGW("opp_version:%s is not with in required_opp_abi_version:%s", opp_version.c_str(),
+             TransRequiredOppAbiVersionToString(required_version).c_str());
       return false;
     }
   }
@@ -479,7 +491,7 @@ Status PluginManager::GetOppPluginPathNew(const std::string &opp_path,
   const std::string vendors_config = opp_path + kVendors + "/" + kConfig;
   std::vector<std::string> vendors;
   if (GetOppPluginVendors(vendors_config, vendors) != SUCCESS) {
-    GELOGI("Can not get opp plugin vendors!");
+    GELOGI("Cannot get opp plugin vendors!");
     plugin_path += opp_path + old_custom_path + ":";
   } else {
     const std::string &fmt_custom  = path_fmt_custom.empty() ? path_fmt : path_fmt_custom;
@@ -525,20 +537,28 @@ bool PluginManager::IsSplitOpp() {
 /**
  * 获取`ops proto`目录，按照优先级，中间使用冒号隔开返回，目录和优先级规则：
  *
- * 有两种目录格式，新目录和老目录，
+ * 有三种目录格式，1.0目录、2.0目录和3.0目录，
  *
- * **老目录的规范：**
+ * **1.0目录的规范：**
  *
  * 1. 内置算子包路径： `<opp-path>/op_proto/built-in/`
  * 2. 自定义算子包路径：`<opp-path>/op_proto/custom/`
  *
- * **新目录的规范：**
+ * **2.0目录的规范：**
  *
  * 1. 内置算子包路径： `<opp-path>/built-in/op_proto`
  * 2. 自定义算子包路径： `<opp-path>/vendors/<name>/op_proto`
  *
- * 在新目录规范中，`<name>` 是自定义算子包的名称，可以是任意字符串，但是仅限一层，即不能包含 `/` 字符。
- * 新目录自定义算子包有两种配置方式：
+ * **3.0目录的规范：**
+ *
+ * 1. 内置算子包路径： `<opp-path>/built-in/op_graph；<opp-path>/built-in/op_impl；
+ *                    <opp-path>/built-in/op_proto；<opp-path>/built-in/framework`
+ * 2. 自定义算子包路径： `<opp-path>/vendors/<name>/op_proto`
+ *
+ * 在3.0目录规范中，内置算子加载优先级按op_graph > op_impl > op_proto > framework顺序加载
+ *
+ * 在2.0目录规范中，`<name>` 是自定义算子包的名称，可以是任意字符串，但是仅限一层，即不能包含 `/` 字符。
+ * 2.0目录自定义算子包有两种配置方式：
  *
  * 1 配置在`<opp-path>/vendors/config.ini`文件中，
  *   在文件中，`<name>`列表按照**优先级**、以逗号分隔，例如该文件内容为：
@@ -578,8 +598,8 @@ bool PluginManager::IsSplitOpp() {
  *
  * **新老目录、多种配置方式混合场景：**
  *
- * 支持新老风格目录的算子包混合使用，新目录自定义算子包支持环境变量和配置文件两种方式混用。
- * 混用存在场景约束：**内置算子包必须为新目录风格**，如果出现老内置算子包，新目录的自定义算子包会被忽略。
+ * 支持新老风格目录的算子包混合使用，2.0目录自定义算子包支持环境变量和配置文件两种方式混用。
+ * 混用存在场景约束：**内置算子包必须为2.0目录风格**，如果出现老内置算子包，2.0目录的自定义算子包会被忽略。
  * 因此，可混用的范围有：新内置、新配置文件的自定义、新环境变量的自定义、老自定义四种情况。
  * 这四种情况中，新配置文件的自定义和老自定义两种二选一，不可同时存在，具体来说，如果新配置文件的自定义存在，老自定义会被忽略。
  *
@@ -593,16 +613,18 @@ bool PluginManager::IsSplitOpp() {
  * @return
  */
 Status PluginManager::GetOpsProtoPath(std::string &opsproto_path) {
-  GELOGI("Enter GetOpsProtoPath schedule");
+  Status ret = SUCCESS;
   std::string opp_path;
   GE_ASSERT_TRUE(GetOppPath(opp_path) == SUCCESS, "Failed to get opp path!");
   if (!IsNewOppPathStruct(opp_path)) {
-    GELOGI("Opp plugin path structure is old version!");
-    return GetOppPluginPathOld(opp_path, "op_proto/%s/", opsproto_path);
+    ret = GetOppPluginPathOld(opp_path, "op_proto/%s/", opsproto_path);
+    GELOGI("Opp plugin path structure is old version! opsproto_path:%s", opsproto_path.c_str());
+    return ret;
   } else {
-    GELOGI("Opp plugin path structure is new version!");
     GetPluginPathFromCustomOppPath("op_proto/", opsproto_path);
-    return GetOppPluginPathNew(opp_path, "%s/op_proto/", opsproto_path, "op_proto/custom/");
+    ret = GetOppPluginPathNew(opp_path, "%s/op_proto/", opsproto_path, "op_proto/custom/");
+    GELOGI("Opp plugin path structure is new version! opsproto_path:%s", opsproto_path.c_str());
+    return ret;
   }
 }
 
@@ -627,7 +649,7 @@ Status PluginManager::GetUpgradedOpMasterPath(std::string &op_tiling_path) {
 }
 
 Status PluginManager::GetCustomOpPath(const std::string &fmk_type, std::string &customop_path) {
-  GELOGI("Enter GetCustomOpPath schedule");
+  GELOGD("Enter GetCustomOpPath schedule");
   std::string opp_path;
   GE_ASSERT_TRUE(GetOppPath(opp_path) == SUCCESS, "Failed to get opp path!");
   if (!IsNewOppPathStruct(opp_path)) {
@@ -655,7 +677,7 @@ Status PluginManager::GetCustomCaffeProtoPath(std::string &customcaffe_path) {
     const std::string vendors_config = opp_path + kVendors + "/" + kConfig;
     std::vector<std::string> vendors;
     if (GetOppPluginVendors(vendors_config, vendors) != SUCCESS) {
-      GELOGI("Can not get opp plugin vendors!");
+      GELOGI("Cannot get opp plugin vendors!");
       customcaffe_path += opp_path + "framework/custom/caffe/";
     } else {
       for (const auto &vendor : vendors) {
@@ -731,7 +753,7 @@ Status PluginManager::LoadSo(const std::string &path, const std::vector<std::str
 }
 
 Status PluginManager::LoadSoWithFlags(const std::string &path, const int32_t flags,
-    const std::vector<std::string> &func_check_list) {
+                                      const std::vector<std::string> &func_check_list) {
   uint32_t num_of_loaded_so = 0U;
   int64_t size_of_loaded_so = 0;
   so_list_.clear();
@@ -861,7 +883,7 @@ Status PluginManager::Load(const std::string &path, const std::vector<std::strin
 }
 
 Status PluginManager::LoadWithFlags(const std::string &path, const int32_t flags,
-    const std::vector<std::string> &func_check_list) {
+                                    const std::vector<std::string> &func_check_list) {
   uint32_t num_of_loaded_so = 0U;
   int64_t size_of_loaded_so = 0;
   constexpr uint32_t is_folder = 0x4U;
@@ -900,10 +922,10 @@ Status PluginManager::LoadWithFlags(const std::string &path, const int32_t flags
 
     // ignore folder
     const bool invalid_file = ((file_type == is_folder) ||
-                         // ignore file whose name length is less than 3
-                         (file_name.size() <= ext.size()) ||
-                         // ignore file whose extension is not so
-                         (file_name.compare(file_name.size() - ext.size(), ext.size(), ext) != 0));
+                               // ignore file whose name length is less than 3
+                               (file_name.size() <= ext.size()) ||
+                               // ignore file whose extension is not so
+                               (file_name.compare(file_name.size() - ext.size(), ext.size(), ext) != 0));
     if (invalid_file) {
       continue;
     }
@@ -984,7 +1006,6 @@ void PluginManager::GetOppSupportedOsAndCpuType(
     return;
   }
   GELOGD("Enter GetOppSupportedOsAndCpuType schedule");
-
   if (opp_path.empty()) {
     (void) GetOppPath(opp_path);
     opp_path += "built-in/op_proto/lib/";
@@ -996,7 +1017,7 @@ void PluginManager::GetOppSupportedOsAndCpuType(
 
   char_t real_path[MMPA_MAX_PATH] = {};
   if (mmRealPath(opp_path.c_str(), &(real_path[0U]), MMPA_MAX_PATH) != EN_OK) {
-    GELOGW("Can not get real path:%s, it may be an old version", opp_path.c_str());
+    GELOGW("Cannot get real path:%s, it may be an old version", opp_path.c_str());
     return;
   }
 
@@ -1008,7 +1029,7 @@ void PluginManager::GetOppSupportedOsAndCpuType(
   mmDirent **entries = nullptr;
   const auto ret = Scandir(&(real_path[0U]), &entries, nullptr, nullptr);
   if (ret < EN_OK) {
-    GELOGW("Can not open directory %s, it may be an old version, ret = %d", real_path, ret);
+    GELOGW("Cannot open directory %s, it may be an old version, ret = %d", real_path, ret);
     return;
   }
   for (int32_t i = 0; i < ret; ++i) {
@@ -1053,7 +1074,7 @@ void PluginManager::GetCurEnvPackageOsAndCpuType(std::string &host_env_os, std::
   GELOGI("extract os and cpu info from %s", scene.c_str());
   std::ifstream ifs(scene);
   if (!ifs.good()) {
-    GELOGW("Can not open file:%s", scene.c_str());
+    GELOGW("Cannot open file:%s", scene.c_str());
     return;
   }
   std::string line;
@@ -1184,7 +1205,6 @@ void PluginManager::GetFileListWithSuffix(const std::string &path, const std::st
     }
   }
   mmScandirFree(entries, file_num);
-  GELOGI("Found %d libs.", file_list.size());
 }
 
 void PluginManager::FindSoFilesInCustomPassDirs(const std::string &directory,

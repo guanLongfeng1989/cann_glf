@@ -67,7 +67,8 @@ if (${TARGET_SYSTEM_NAME} STREQUAL "Linux")
     )
 
     target_compile_options(${ASCENDCL_C_COMPILE_TARGET} PRIVATE
-        $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-fvisibility=hidden -O2 -fno-common>
+        $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-fvisibility=hidden>
+        $<$<CONFIG:Release>:-O2>
         $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:/utf-8 /Od>
         $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Debug>>:/MTd>
         $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Release>>:/MT>
@@ -99,7 +100,7 @@ if (${TARGET_SYSTEM_NAME} STREQUAL "Linux")
         OUTPUT_NAME ascendcl
     )
 
-    install(TARGETS ${ASCENDCL_C_COMPILE_TARGET} OPTIONAL
+    install(TARGETS ${ASCENDCL_C_COMPILE_TARGET} ${INSTALL_OPTIONAL}
         LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/c
     )
     # Linux end
@@ -130,7 +131,8 @@ elseif (${TARGET_SYSTEM_NAME} STREQUAL "LiteOS")
     )
 
     target_compile_options(${ASCENDCL_C_COMPILE_TARGET} PRIVATE
-        $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-fvisibility=hidden -O2 -fno-common>
+        $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-fvisibility=hidden>
+        $<$<CONFIG:Release>:-O2>
         $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:/utf-8 /Od>
         $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Debug>>:/MTd>
         $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Release>>:/MT>
@@ -163,7 +165,7 @@ elseif (${TARGET_SYSTEM_NAME} STREQUAL "LiteOS")
         OUTPUT_NAME ascendcl_liteos
     )
 
-    install(TARGETS ${ASCENDCL_C_COMPILE_TARGET} OPTIONAL
+    install(TARGETS ${ASCENDCL_C_COMPILE_TARGET} ${INSTALL_OPTIONAL}
         ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR}/c
     )
 
@@ -210,7 +212,7 @@ elseif (${TARGET_SYSTEM_NAME} STREQUAL "LiteOS")
 
     install(
         FILES ${CMAKE_CURRENT_BINARY_DIR}/${ASCENDCL_C_STATIC_LIB_NAME}
-        DESTINATION ${INSTALL_LIBRARY_DIR}/c OPTIONAL
+        DESTINATION ${INSTALL_LIBRARY_DIR}/c ${INSTALL_OPTIONAL}
     )
     # LiteOS end
 endif()

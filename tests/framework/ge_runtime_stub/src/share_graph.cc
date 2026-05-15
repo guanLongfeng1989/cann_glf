@@ -8642,6 +8642,7 @@ ComputeGraphPtr ShareGraph::BuildDynamicAndStaticGraph() {
   vector<char> buffer(kernel_bin, kernel_bin + strlen(kernel_bin));
   ge::OpKernelBinPtr kernel_bin_ptr = std::make_shared<ge::OpKernelBin>(op_desc->GetName(), std::move(buffer));
   op_desc->SetExtAttr(OP_EXTATTR_CUSTAICPU_KERNEL, kernel_bin_ptr);
+  (void)ge::AttrUtils::SetStr(op_desc, "kernelSo", "libtest_cust.so");
   // tbe kernel
   const char dummy_kernel_bin[] = "test";
   vector<char> buffer2(dummy_kernel_bin, dummy_kernel_bin + strlen(dummy_kernel_bin));
@@ -13451,7 +13452,7 @@ ComputeGraphPtr ShareGraph::BuildIfWithNestedPartitionedCall() {
                   .Attr("else_graph", else_graph)
                   .Build(main_graph);
 
-  auto output = NodeBuilder("ouput", NETOUTPUT).Input(if_node).Build(main_graph);
+  auto output = NodeBuilder("output", NETOUTPUT).Input(if_node).Build(main_graph);
   (void)main_graph->AddSubGraph(then_graph);
   (void)main_graph->AddSubGraph(else_graph);
   return main_graph;
@@ -13471,9 +13472,79 @@ ComputeGraphPtr ShareGraph::BuildCaseWithNestedPartitionedCall() {
     .Attr("batch1", batch1)
     .Attr("batch2",  batch2)
     .Build(main_graph);
-  auto output = NodeBuilder("ouput", NETOUTPUT).Input(case_node).Build(main_graph);
+  auto output = NodeBuilder("output", NETOUTPUT).Input(case_node).Build(main_graph);
   (void)main_graph->AddSubGraph(batch1);
   (void)main_graph->AddSubGraph(batch2);
   return main_graph;
+}
+
+/*
+ *
+ *        netoutput
+ *        |         \
+ *     Reshape     assign
+ *      |   \      /   |
+ *    data1  data2  data3
+ */
+ComputeGraphPtr ShareGraph::BuildAssignReshapeGraph(std::vector<std::initializer_list<int64_t>> shape,
+                                                    std::vector<std::initializer_list<int64_t>> min_shape,
+                                                    std::vector<std::initializer_list<int64_t>> max_shape) {
+
+  DEF_GRAPH(g1) {
+                  auto assign = OP_CFG(ASSIGN)
+                      .TensorDesc(FORMAT_ND, DT_FLOAT, shape[2])
+                      .InCnt(2).OutCnt(1)
+                      .InNames({"ref", "value"}).OutNames({"ref"})
+                      .Attr(ge::ATTR_NAME_REFERENCE, true)
+                      .Build("assign");
+
+                  auto reshape = OP_CFG("Reshape")
+                      .TensorDesc(FORMAT_ND, DT_FLOAT, shape[2])
+                      .InCnt(2).OutCnt(1)
+                      .Build("reshape1");
+                  reshape->AppendIrInput("x", kIrInputRequired);
+                  reshape->AppendIrInput("shape", kIrInputRequired);
+                  reshape->SetOpEngineName(kEngineNameGeLocal);
+
+                  CHAIN(NODE("data1", "Data")->NODE(reshape)->NODE("NetOutput", "NetOutput"));
+                  CHAIN(NODE("data2", "Data")->EDGE(0, 1)->NODE(reshape));
+                  CHAIN(NODE("data2", "Data")->EDGE(0, 0)->NODE(assign)->EDGE(0, 1)->NODE("NetOutput", "NetOutput"));
+                  CHAIN(NODE("data3", "Data")->EDGE(0, 1)->NODE(assign));
+                };
+  auto graph = ToComputeGraph(g1);
+
+  auto data1 = graph->FindNode("data1");
+  AttrUtils::SetInt(data1->GetOpDesc(), "index", 0);
+  SetNoStorage(data1->GetOpDesc(), ge::FORMAT_ND, DT_FLOAT, shape[0]);
+  data1->GetOpDesc()->MutableAllInputName() = {{"x", 0}};
+
+  auto data2 = graph->FindNode("data2");
+  AttrUtils::SetInt(data2->GetOpDesc(), "index", 1);
+  SetNoStorage(data2->GetOpDesc(), ge::FORMAT_ND, DT_FLOAT, shape[1]);
+  data2->GetOpDesc()->MutableAllInputName() = {{"x", 0}};
+  
+  auto data3 = graph->FindNode("data3");
+  AttrUtils::SetInt(data3->GetOpDesc(), "index", 2);
+  SetNoStorage(data3->GetOpDesc(), ge::FORMAT_ND, DT_FLOAT, shape[1]);
+  data3->GetOpDesc()->MutableAllInputName() = {{"x", 0}};
+
+  auto assign = graph->FindNode("assign");
+  AddCompileResult(assign, false);
+  SetNoStorage(assign->GetOpDesc(), ge::FORMAT_ND, DT_FLOAT, shape[2]);
+  assign->GetOpDesc()->SetOpKernelLibName(kEngineNameAiCore);
+  assign->GetOpDesc()->SetOpEngineName(kEngineNameAiCore);
+  assign->GetOpDesc()->SetWorkspaceBytes({2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2});
+  
+  auto reshape1 = graph->FindNode("reshape1");
+  SetNoStorage(reshape1->GetOpDesc(), ge::FORMAT_ND, DT_FLOAT, shape[2]);
+  reshape1->GetOpDesc()->MutableAllInputName() = {{"x", 0}, {"shape", 1}};
+  reshape1->GetOpDesc()->SetOpInferDepends({"shape"});
+
+  auto noutput = graph->FindNode("NetOutput");
+  SetNoStorage(noutput->GetOpDesc(), ge::FORMAT_ND, DT_FLOAT, shape[3]);
+
+  graph->FindNode("NetOutput")->GetOpDesc()->SetSrcName({"reshape1", "assign"});
+  graph->FindNode("NetOutput")->GetOpDesc()->SetSrcIndex({0, 1});
+  return graph;
 }
 }  // namespace gert

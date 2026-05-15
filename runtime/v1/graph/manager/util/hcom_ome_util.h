@@ -20,9 +20,7 @@
 #include "framework/common/string_util.h"
 #include "graph/op_desc.h"
 #include "hccl/hcom.h"
-#ifndef ONLY_COMPILE_OPEN_SRC
 #include "engines/hccl_engine/inc/hcom_executor.h"
-#endif
 #include "proto/task.pb.h"
 
 namespace ge {
@@ -79,6 +77,12 @@ class HcomOmeUtil {
   /// @return true
   /// @return false
   static bool IsHorovodOp(const std::string &op_type);
+
+  /// @ingroup domi_ome
+  /// @brief check whether op_type is collective communication op or not
+  /// @return true
+  /// @return false
+  static bool IsCollectiveCommOp(const std::string &op_type);
 
   /// @ingroup domi_ome
   /// @brief GetHcclType

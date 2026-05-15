@@ -19,6 +19,7 @@
 #include "runtime/rt_preload_task.h"
 #include "aicpu/aicpu_schedule/aicpusd_info.h"
 #include "rt_error_codes.h"
+#include "acl/acl_rt.h"
 #include <iostream>
 #include "runtime/rts/rts_dqs.h"
 
@@ -28,7 +29,7 @@ std::string g_runtime_stub_mock = "";
 std::string g_runtime_stub_mock_v2 = "";
 static const int32_t END_OF_SEQUENCE = 507005;
 
-static int32_t g_free_stream_num = 2048;
+extern int32_t g_free_stream_num = 2048;
 static int32_t g_free_event_num = 2048;
 static int32_t g_cnt_rtStreamSynchronize_over_flow = 0;
 static int32_t g_cnt_rtStreamSynchronize_fail = 0;
@@ -440,6 +441,11 @@ rtError_t RuntimeStub::rtSetTaskTag(const char *taskTag) {
 }
 
 rtError_t RuntimeStub::rtModelCreate(rtModel_t *model, uint32_t flag) {
+  (void)flag;
+  if (model == nullptr) {
+    return RT_ERROR_NONE;
+  }
+  *model = new uint32_t;
   return RT_ERROR_NONE;
 }
 
@@ -528,7 +534,7 @@ rtError_t RuntimeStub::rtStreamCreate(rtStream_t *stream, int32_t priority) {
     return -1;
   }
   g_free_stream_num--;
-  *stream = new uint32_t;
+  *stream = new std::unique_ptr<uint32_t>(std::make_unique<uint32_t>());
   return RT_ERROR_NONE;
 }
 rtError_t RuntimeStub::rtStreamCreateWithFlags(rtStream_t *stream, int32_t priority, uint32_t flags) {
@@ -536,13 +542,13 @@ rtError_t RuntimeStub::rtStreamCreateWithFlags(rtStream_t *stream, int32_t prior
     return -1;
   }
   g_free_stream_num--;
-  *stream = new uint32_t;
+  *stream = new std::unique_ptr<uint32_t>(std::make_unique<uint32_t>());
   return RT_ERROR_NONE;
 }
 
 rtError_t RuntimeStub::rtStreamDestroy(rtStream_t stream) {
   if (stream != nullptr) {
-    delete (uint32_t *)stream;
+    delete static_cast<std::unique_ptr<uint32_t>*>(stream);
   }
   g_free_stream_num++;
   return RT_ERROR_NONE;
@@ -556,7 +562,7 @@ rtError_t RuntimeStub::rtStreamSetMode(rtStream_t stm, const uint64_t stmMode) {
 
 rtError_t RuntimeStub::rtStreamDestroyForce(rtStream_t stream) {
   if (stream != nullptr) {
-    delete (uint32_t *)stream;
+    delete static_cast<std::unique_ptr<uint32_t>*>(stream);
   }
   g_free_stream_num++;
   return RT_ERROR_NONE;
@@ -638,6 +644,7 @@ void rtStubTearDown() {
   SetMockRtGetDeviceWay(0);
   DEL_STUB_RETURN_VALUE(rtGetDevice, rtError_t);
   DEL_STUB_RETURN_VALUE(rtGetDeviceCapability, rtError_t);
+  DEL_STUB_OUTBOUND_VALUE(rtGetDeviceCapability, int32_t, value);
   DEL_STUB_RETURN_VALUE(rtStreamWaitEvent, rtError_t);
   DEL_STUB_RETURN_VALUE(rtStreamWaitEventWithTimeout, rtError_t);
   DEL_STUB_RETURN_VALUE(rtEventReset, rtError_t);
@@ -754,9 +761,9 @@ rtError_t rtCtxSetCurrent(rtContext_t ctx)
   return RT_ERROR_NONE;
 }
 
-rtError_t rtGetStreamId(rtStream_t stream, int32_t *stream_id) {
+aclError aclrtStreamGetId(aclrtStream stream, int32_t *stream_id) {
   *stream_id = 0;
-  return RT_ERROR_NONE;
+  return ACL_SUCCESS;
 }
 
 rtError_t rtCtxGetCurrent(rtContext_t *ctx) {
@@ -1489,6 +1496,10 @@ rtError_t rtGetRtCapability(rtFeatureType_t featureType, int32_t featureInfo, in
   if (std::string(&record_path[0]).find("mock_fail") != std::string::npos) {
     *value = 1;
   }
+  if ((featureType == FEATURE_TYPE_PERSISTENT_STREAM_UNLIMITED_DEPTH) && (
+        std::string(&record_path[0]).find("stream_unlimited_depth") != std::string::npos)) {
+    *value = 1;
+  }
 
   return RT_ERROR_NONE;
 }
@@ -1957,6 +1968,7 @@ rtError_t rtReleaseMemAddress(void* devPtr) {
 rtError_t rtMallocPhysical(rtDrvMemHandle* handle, size_t size, rtDrvMemProp_t* prop, uint64_t flags) {
   return ge::RuntimeStub::GetInstance()->rtMallocPhysical(handle, size, prop, flags);
 }
+
 
 rtError_t rtFreePhysical(rtDrvMemHandle handle) {
   return ge::RuntimeStub::GetInstance()->rtFreePhysical(handle);

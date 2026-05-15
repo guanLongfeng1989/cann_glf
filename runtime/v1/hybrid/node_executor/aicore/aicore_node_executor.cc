@@ -175,7 +175,7 @@ Status AiCoreNodeTask::SelectBin(TaskContext &task_context, const GraphExecution
   std::vector<domi::TaskDef> task_defs;
   const auto cci = bin_selector_->SelectBin(task_context.GetNodeItem().node, ctx->ge_context, task_defs);
   if (cci == nullptr) {
-    GELOGD("Can not find any support cache_item. Try turn to other executor.");
+    GELOGD("Cannot find any support cache_item. Try turn to other executor.");
     if (aicpu_task_ != nullptr) {
       GELOGI("Node %s will switch to aicpu execution.", task_context.GetNodeName());
       aicpu_exec_ = true;
@@ -185,7 +185,7 @@ Status AiCoreNodeTask::SelectBin(TaskContext &task_context, const GraphExecution
       origin_fused_graph_exec_ = true;
       return SUCCESS;
     } else {
-      GELOGE(FAILED, "Node %s can not find cacheitem and any supported executor.",
+      GELOGE(FAILED, "Node %s cannot find cacheitem and any supported executor.",
              task_context.GetNodeName());
       return FAILED;
     }
@@ -299,7 +299,7 @@ Status AiCoreNodeTask::CheckOverflow(TaskContext &context) const {
     if ((rt_ret == ACL_ERROR_RT_AICORE_OVER_FLOW) || (rt_ret == ACL_ERROR_RT_AIVEC_OVER_FLOW)) {
       context.SetOverFlow(true);
       (void)rtsGetThreadLastTaskId(context.MutableTaskId());
-      (void)rtsStreamGetId(context.GetStream(), reinterpret_cast<int32_t*>(context.MutableStreamId()));
+      (void)aclrtStreamGetId(context.GetStream(), reinterpret_cast<int32_t*>(context.MutableStreamId()));
       GELOGW("Dynamic shape op %s is over flow", context.GetNodeName());
       return SUCCESS;
     } else if (rt_ret == ACL_ERROR_RT_STREAM_SYNC_TIMEOUT) {

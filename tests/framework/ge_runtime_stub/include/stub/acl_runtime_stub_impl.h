@@ -127,6 +127,21 @@ class AclRuntimeStubImpl : public ge::AclRuntimeStub {
 
   aclError aclmdlRIExecuteAsync(aclmdlRI modelRI, aclrtStream stream) override;
 
+  aclError aclrtBinaryUnLoad(aclrtBinHandle binHandle) override;
+  aclError aclrtBinaryLoadFromFile(const char* binPath, aclrtBinaryLoadOptions *options,
+      aclrtBinHandle *binHandle) override;
+  aclError aclrtBinaryLoadFromData(const void *data, size_t length,
+      const aclrtBinaryLoadOptions *options, aclrtBinHandle *binHandle) override;
+  aclError aclrtLaunchKernelV2(aclrtFuncHandle funcHandle, uint32_t numBlocks,
+      const void *argsData, size_t argsSize, aclrtLaunchKernelCfg *cfg, aclrtStream stream) override;
+  aclError aclrtRegisterCpuFunc(const aclrtBinHandle handle, const char *funcName,
+      const char *kernelName, aclrtFuncHandle *funcHandle) override;
+  aclError aclrtBinaryGetFunction(const aclrtBinHandle binHandle, const char *kernelName,
+      aclrtFuncHandle *funcHandle) override;
+  aclError aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks,
+      aclrtStream stream, aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
+      aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum) override;
+
  private:
   using BinHandle = uint64_t;
   std::map<std::string, BinHandle> stub_names_to_handles_;
@@ -147,8 +162,6 @@ class AclRuntimeStubImpl : public ge::AclRuntimeStub {
   };
 
   std::map<BinData, BinHandle> bin_data_to_handles_;
-  std::list<ge::GeFakeLaunchArgs> all_launch_args_;
-  std::map<const void *, HandleArgsPtrList> launch_with_handle_args_;
   std::map<std::string, HandleArgsPtrList> cpu_launch_args_;
   std::map<uintptr_t, uintptr_t> dst_addrs_to_src_addrs_;
   std::vector<ge::GeFakeRtMemcpyArgs> rt_memcpy_args_;
@@ -162,8 +175,6 @@ class AclRuntimeStubImpl : public ge::AclRuntimeStub {
   std::mutex mtx_;
   std::unique_ptr<std::string> last_tag_;
   // uint32_t task_id_{0}; // 同一个模型的task在一条流上分配，只用来区分不同task
-  uint64_t last_stream_;
-  std::map<uint64_t, uint32_t> stream_to_task_id_;
   std::vector<uintptr_t> lite_exception_args_;
   std::map<rtEvent_t, std::vector<rtStream_t>> events_to_record_records_;
   GertStreamStub stream_stub_;

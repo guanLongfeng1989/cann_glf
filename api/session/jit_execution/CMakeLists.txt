@@ -23,6 +23,7 @@ target_include_directories(jit_exe PRIVATE
         ${TOP_DIR}/runtime/include/external
         ${TOP_DIR}/runtime/include/external/acl
         ${TOP_DIR}/runtime/include/external/acl/error_codes
+        ${TOP_DIR}/runtime/pkg_inc/dump
 )
 
 target_compile_definitions(jit_exe PRIVATE
@@ -30,6 +31,7 @@ target_compile_definitions(jit_exe PRIVATE
         )
 
 target_compile_options(jit_exe PRIVATE ${AIR_COMMON_COMPILE_OPTION}
+        -ftrapv
         -Wno-error=unused-parameter # TODO remove
         -Wno-error=ignored-qualifiers # TODO remove
         -fPIC
@@ -52,5 +54,5 @@ target_link_libraries(jit_exe PRIVATE
         ge_compiler
 )
 
-install(TARGETS jit_exe OPTIONAL
+install(TARGETS jit_exe ${INSTALL_OPTIONAL}
    ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR})

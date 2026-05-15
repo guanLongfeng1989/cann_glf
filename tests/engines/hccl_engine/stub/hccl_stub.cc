@@ -28,7 +28,7 @@ HcclResult CommGetInstTopoTypeByNetLayer(HcclComm comm, uint32_t netLayer, uint3
     return HCCL_SUCCESS;
 }
 
-HcclResult GetGroupNameByOpBaseHcom(s64 opBaseHcom, char **groupname)
+HcclResult HcomGetGroupNameByOpBase(s64 opBaseHcom, char **groupname)
 {
     return HCCL_SUCCESS;
 }
@@ -523,7 +523,7 @@ HcclResult HcomSetAttachedStream(const char *group, u32 graphId, const rtStream_
 }
 HcclResult HcomSelectAlg(s64 comm, const char *group, u64 count, void* counts,
     HcclDataType dataType, HcclReduceOp op, HcclCMDType opType, int32_t aivCoreLimit,
-    bool &ifAiv, char *algName)
+    bool *ifAiv, char *algName)
 {
     return HCCL_SUCCESS;
 }

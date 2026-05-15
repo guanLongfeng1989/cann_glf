@@ -26,6 +26,8 @@
 #include "graph/load/model_manager/task_info/task_info.h"
 #include "framework/common/ge_types.h"
 #include "runtime/base.h"
+#include "dump/adump_pub.h"
+#include "dump/adump_api.h"
 
 namespace ge {
 struct FirstLevelAddressInfo {
@@ -53,7 +55,9 @@ class DataDumper {
     std::vector<InnerRealAddressAndSize> output;
   };
 
-  explicit DataDumper(RuntimeParam *const rsh) : runtime_param_(rsh) {}
+  explicit DataDumper(RuntimeParam *const rsh) : runtime_param_(rsh) {
+    InitAdumpCapability();
+  }
 
   ~DataDumper() noexcept;
 
@@ -79,11 +83,11 @@ class DataDumper {
   void SaveDumpTask(const OpDescInfoId &id, const std::shared_ptr<OpDesc> &op_desc, const uintptr_t args,
                     const FirstLevelAddressInfo &first_level_address_info = {false, {}},
                     const std::map<uint64_t, uint64_t> &cust_to_relevant_offset = {},
-                    const ModelTaskType task_type = ModelTaskType::MODEL_TASK_KERNEL, bool is_op_debug = false);
+                    const ModelTaskType task_type = ModelTaskType::MODEL_TASK_KERNEL, bool is_op_debug = false, const rtStream_t stream = nullptr);
 
   void SavePrintDumpTask(const OpDescInfoId &id, const std::shared_ptr<OpDesc> &op_desc, const uintptr_t args,
                          const FirstLevelAddressInfo &first_level_address_info = {false, {}},
-                         const ModelTaskType task_type = ModelTaskType::MODEL_TASK_KERNEL);
+                         const ModelTaskType task_type = ModelTaskType::MODEL_TASK_KERNEL, const rtStream_t stream = nullptr);
 
   void SaveEndGraphId(const uint32_t task_id, const uint32_t stream_id);
 
@@ -107,6 +111,9 @@ class DataDumper {
   void SaveLayerOpInfoOnWatcherMode(LayerOpOnWatcherModeInfo &op_info) {
     layer_op_on_watcher_mode_list_.emplace_back(std::move(op_info));
   }
+  void InitAdumpCapability();
+  bool IsDumpOpWithAdump() const;
+  void SetRootGraphName(const std::string &name) { root_graph_name_ = name; }
 
  private:
   void PrintCheckLog(std::string &dump_list_key);
@@ -150,6 +157,10 @@ class DataDumper {
   DumpProperties dump_properties_;
   InnerContext context_;
   toolkit::aicpu::dump::OpMappingInfo op_mapping_info_;
+  bool overflow_enabled_{false};
+  bool persistent_unlimited_enabled_{false};
+  bool adump_interface_available_{false};
+  std::string root_graph_name_;
 
   // Build task info of op mapping info
   Status BuildTaskInfoForDumpOutput(toolkit::aicpu::dump::OpMappingInfo &op_mapping_info,
@@ -188,6 +199,19 @@ class DataDumper {
   Status GetOffsetFromJson(const InnerDumpInfo &inner_dump_info, size_t tensor_idx, size_t input_size,
                            uint64_t &offset) const;
   Status UpdateOpMappingInfo();
+  Status DumpOpWithAdump(const InnerDumpInfo &dump_info);
+  void FillWorkspaceTensorInfos(const InnerDumpInfo &dump_info, std::vector<Adx::TensorInfo>& tensors) const;
+  void FillInputTensorInfos(const OpDescPtr &op_desc, uintptr_t args_base,
+                            const std::map<uint64_t, uint64_t>& cust_offset,
+                            std::vector<Adx::TensorInfo>& tensors) const;
+  void FillOutputTensorInfos(const OpDescPtr &op_desc, uintptr_t args_base, size_t input_count,
+                            const std::map<uint64_t, uint64_t>& cust_offset,
+                            std::vector<Adx::TensorInfo>& tensors) const;
+  Status FillRawTensorInfos(const InnerDumpInfo &dump_info, std::vector<Adx::TensorInfo> &tensors,
+                          bool dump_input = true, bool dump_output = true) const;
+  std::vector<Adx::DumpAttr> BuildDumpAttrs() const;
+  bool IsInInputOpBlacklist(const std::shared_ptr<OpDesc>& op_desc, size_t index) const;
+  bool IsInOutputOpBlacklist(const std::shared_ptr<OpDesc>& op_desc, size_t index) const;
 };
 struct DataDumper::InnerDumpInfo {
   uint32_t task_id;
@@ -207,6 +231,7 @@ struct DataDumper::InnerDumpInfo {
   std::map<uint64_t, uint64_t> cust_to_relevant_offset_;
   ModelTaskType task_type;
   bool is_op_debug;  // for op debug
+  rtStream_t stream;
 };
 
 struct DataDumper::InnerInputMapping {

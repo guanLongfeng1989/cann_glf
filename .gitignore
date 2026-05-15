@@ -14,8 +14,12 @@
 /cov_ffts_ut
 /cov_ffts_st
 /build_gcov
-/.dev_env
 /tests/framework/eager_style_graph_builder/build
+
+# Auto-downloaded remote skills
+.claude/skills/_remote/
+.claude/skills/gitcode-pr
+.claude/skills/gitcode-issue
 
 # IDE
 .vscode
@@ -27,3 +31,6 @@ deps
 cmake-build-debugindocker/
 .DS_Store
 __pycache__
+
+# Log files
+*.log

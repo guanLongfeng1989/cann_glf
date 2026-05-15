@@ -50,6 +50,22 @@ class SymbolicShapeInferenceUT : public testing::Test {
  protected:
   static void SetUpTestSuite() {
     gert::SpaceRegistryFaker::CreateDefaultSpaceRegistry();
+    auto registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
+    static const struct {
+      const char *op_name;
+      std::vector<size_t> input_indices;
+    } kDataDeps[] = {
+      {"BroadcastTo", {1}},
+      {"Expand", {1}},
+      {"MatrixDiagV2", {1, 2, 3}},
+      {"DynamicStitch", {0}},
+    };
+    for (const auto &dep: kDataDeps) {
+      auto impl = registry->CreateOrGetOpImpl(dep.op_name);
+      for (size_t idx : dep.input_indices) {
+        impl->SetInputDataDependency(idx);
+      }
+    }
   }
   static void TearDownTestSuite() {
 
@@ -735,6 +751,275 @@ TEST_F(SymbolicShapeInferenceUT, test_stridedslice_infershape) {
   ExpectNodeInfo expect_node1(STRIDEDSLICE, expect_output_shape, {}, {}, {});
   std::vector<ExpectNodeInfo> expect_node_vec;
   expect_node_vec.push_back(expect_node1);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, test_stridedslicev2_infershape) {
+  const auto data0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data_0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
+
+  // begin
+  std::vector<int64_t> data1_value = {0, 1, 2, 3};
+  auto data1 = EsCreateVectorInt64(graph_, data1_value.data(), data1_value.size());
+  // end
+  std::vector<int64_t> data2_value = {5, 5, 5, 5};
+  auto data2 = EsCreateVectorInt64(graph_, data2_value.data(), data2_value.size());
+  // axes
+  std::vector<int64_t> data3_value = {0, 1, 2, 3};
+  auto data3 = EsCreateVectorInt64(graph_, data3_value.data(), data3_value.size());
+  // strides
+  std::vector<int64_t> data4_value = {1, 1, 1, 1};
+  auto data4 = EsCreateVectorInt64(graph_, data4_value.data(), data4_value.size());
+
+  auto strided_slice =
+      EsStridedSliceV2(data0, data1, data2, data3, data4, static_cast<int64_t>(0b0010), static_cast<int64_t>(0b0010),
+                       static_cast<int64_t>(0b0100), static_cast<int64_t>(0b1101), static_cast<int64_t>(0b0111));
+  ASSERT_EQ(EsSetGraphOutput(strided_slice, 0), 0);
+
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  // 跳过hostcompute
+  DataInfo di = {ge::FORMAT_ND, DT_INT64, {-1, -1, -1, -1, -1}};
+  SetNoStorage(cg, "data_0", di, 0);
+
+  std::vector<ge::GeTensor> input_vec;
+  std::vector<int64_t> dims_vec0 = {5, 6, 7, 8, 9};
+  ge::Shape shape0({dims_vec0});
+  ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT64};
+  td0.SetOriginShape(shape0);
+  ge::Tensor tensor0{td0};
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+  const std::vector<Expression> expect_output_shape = {Symbol(1),
+                                                       Symbol("s1"),
+                                                       Symbol("s2"),
+                                                       Symbol("s3"),
+                                                       Symbol(1),
+                                                       Symbol("s4")};
+  ExpectNodeInfo expect_node(STRIDEDSLICEV2, expect_output_shape, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, test_stridedslicev2_infershape_no_optional_input) {
+  const auto data0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data_0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
+
+  // begin
+  std::vector<int64_t> data1_value = {0, 1, 2, 3};
+  auto data1 = EsCreateVectorInt64(graph_, data1_value.data(), data1_value.size());
+  // end
+  std::vector<int64_t> data2_value = {5, 5, 5, 5};
+  auto data2 = EsCreateVectorInt64(graph_, data2_value.data(), data2_value.size());
+
+  auto strided_slice =
+      EsStridedSliceV2(data0, data1, data2, nullptr, nullptr, static_cast<int64_t>(0b0010), static_cast<int64_t>(0b0010),
+                       static_cast<int64_t>(0b0100), static_cast<int64_t>(0b1101), static_cast<int64_t>(0b0111));
+  ASSERT_EQ(EsSetGraphOutput(strided_slice, 0), 0);
+
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  // 跳过hostcompute
+  DataInfo di = {ge::FORMAT_ND, DT_INT64, {-1, -1, -1, -1, -1}};
+  SetNoStorage(cg, "data_0", di, 0);
+
+  std::vector<ge::GeTensor> input_vec;
+  std::vector<int64_t> dims_vec0 = {5, 6, 7, 8, 9};
+  ge::Shape shape0({dims_vec0});
+  ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT64};
+  td0.SetOriginShape(shape0);
+  ge::Tensor tensor0{td0};
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+  const std::vector<Expression> expect_output_shape = {Symbol(1),
+                                                       Symbol("s1"),
+                                                       Symbol("s2"),
+                                                       Symbol("s3"),
+                                                       Symbol(1),
+                                                       Symbol("s4")};
+  ExpectNodeInfo expect_node(STRIDEDSLICEV2, expect_output_shape, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, test_stridedslicev2_infershape_with_negative) {
+  const auto data0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data_0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
+
+  // begin
+  std::vector<int64_t> data1_value = {0, 1, 2, 3};
+  auto data1 = EsCreateVectorInt64(graph_, data1_value.data(), data1_value.size());
+  // end
+  std::vector<int64_t> data2_value = {5, 5, 5, 5};
+  auto data2 = EsCreateVectorInt64(graph_, data2_value.data(), data2_value.size());
+  // axes
+  std::vector<int64_t> data3_value = {0, -1};
+  auto data3 = EsCreateVectorInt64(graph_, data3_value.data(), data3_value.size());
+  // strides
+  std::vector<int64_t> data4_value = {1, 1, 1, 1};
+  auto data4 = EsCreateVectorInt64(graph_, data4_value.data(), data4_value.size());
+
+  auto strided_slice =
+      EsStridedSliceV2(data0, data1, data2, data3, data4, static_cast<int64_t>(0b0010), static_cast<int64_t>(0b0010),
+                       static_cast<int64_t>(0b0100), static_cast<int64_t>(0b1101), static_cast<int64_t>(0b0111));
+  ASSERT_EQ(EsSetGraphOutput(strided_slice, 0), 0);
+
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  // 跳过hostcompute
+  DataInfo di = {ge::FORMAT_ND, DT_INT64, {-1, -1, -1, -1, -1}};
+  SetNoStorage(cg, "data_0", di, 0);
+
+  std::vector<ge::GeTensor> input_vec;
+  std::vector<int64_t> dims_vec0 = {5, 6, 7, 8, 9};
+  ge::Shape shape0({dims_vec0});
+  ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT64};
+  td0.SetOriginShape(shape0);
+  ge::Tensor tensor0{td0};
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+  const std::vector<Expression> expect_output_shape = {Symbol(1),
+                                                       Symbol("s1"),
+                                                       Symbol("s2"),
+                                                       Symbol("s3"),
+                                                       Symbol(1),
+                                                       Symbol(4)};
+  ExpectNodeInfo expect_node(STRIDEDSLICEV2, expect_output_shape, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, test_stridedslicev3_infershape) {
+  const auto data0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data_0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
+
+  // begin
+  std::vector<int64_t> data1_value = {0, 1, 2, 3};
+  auto data1 = EsCreateVectorInt64(graph_, data1_value.data(), data1_value.size());
+  // end
+  std::vector<int64_t> data2_value = {5, 5, 5, 5};
+  auto data2 = EsCreateVectorInt64(graph_, data2_value.data(), data2_value.size());
+  // axes
+  std::vector<int64_t> data3_value = {0, 1, 2, 3};
+  auto data3 = EsCreateVectorInt64(graph_, data3_value.data(), data3_value.size());
+  // strides
+  std::vector<int64_t> data4_value = {1, 1, 1, 1};
+  auto data4 = EsCreateVectorInt64(graph_, data4_value.data(), data4_value.size());
+
+  auto strided_slice = EsStridedSliceV3(data0, data1, data2, data3, data4);
+  ASSERT_EQ(EsSetGraphOutput(strided_slice, 0), 0);
+
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  // 跳过hostcompute
+  DataInfo di = {ge::FORMAT_ND, DT_INT64, {-1, -1, -1, -1, -1}};
+  SetNoStorage(cg, "data_0", di, 0);
+
+  std::vector<ge::GeTensor> input_vec;
+  std::vector<int64_t> dims_vec0 = {5, 6, 7, 8, 9};
+  ge::Shape shape0({dims_vec0});
+  ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT64};
+  td0.SetOriginShape(shape0);
+  ge::Tensor tensor0{td0};
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+  const std::vector<Expression> expect_output_shape = {Symbol(5),
+                                                       Symbol(4),
+                                                       Symbol(3),
+                                                       Symbol(2),
+                                                       Symbol("s4")};
+  ExpectNodeInfo expect_node(STRIDEDSLICEV3, expect_output_shape, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, test_stridedslicev3_infershape_no_optinal_input) {
+  const auto data0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data_0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
+
+  // begin
+  std::vector<int64_t> data1_value = {0, 1, 2, 3};
+  auto data1 = EsCreateVectorInt64(graph_, data1_value.data(), data1_value.size());
+  // end
+  std::vector<int64_t> data2_value = {5, 5, 5, 5};
+  auto data2 = EsCreateVectorInt64(graph_, data2_value.data(), data2_value.size());
+
+  auto strided_slice = EsStridedSliceV3(data0, data1, data2, nullptr, nullptr);
+  ASSERT_EQ(EsSetGraphOutput(strided_slice, 0), 0);
+
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  // 跳过hostcompute
+  DataInfo di = {ge::FORMAT_ND, DT_INT64, {-1, -1, -1, -1, -1}};
+  SetNoStorage(cg, "data_0", di, 0);
+
+  std::vector<ge::GeTensor> input_vec;
+  std::vector<int64_t> dims_vec0 = {5, 6, 7, 8, 9};
+  ge::Shape shape0({dims_vec0});
+  ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT64};
+  td0.SetOriginShape(shape0);
+  ge::Tensor tensor0{td0};
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+  const std::vector<Expression> expect_output_shape = {Symbol(5),
+                                                       Symbol(4),
+                                                       Symbol(3),
+                                                       Symbol(2),
+                                                       sym::Ceiling(Symbol("s4"))};
+  ExpectNodeInfo expect_node(STRIDEDSLICEV3, expect_output_shape, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, test_stridedslicev3_infershape_with_negative) {
+  const auto data0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data_0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_EQ(EsSetOriginSymbolShape(data0, std::vector<const char *>({"s0"}).data(), 1), 0);
+
+  // begin
+  std::vector<int64_t> data1_value = {9};
+  auto data1 = EsCreateVectorInt64(graph_, data1_value.data(), data1_value.size());
+  // end
+  std::vector<int64_t> data2_value = {-5};
+  auto data2 = EsCreateVectorInt64(graph_, data2_value.data(), data2_value.size());
+  // axes
+  std::vector<int64_t> data3_value = {0};
+  auto data3 = EsCreateVectorInt64(graph_, data3_value.data(), data3_value.size());
+  // strides
+  std::vector<int64_t> data4_value = {17};
+  auto data4 = EsCreateVectorInt64(graph_, data4_value.data(), data4_value.size());
+
+  auto strided_slice = EsStridedSliceV3(data0, data1, data2, data3, data4);
+  ASSERT_EQ(EsSetGraphOutput(strided_slice, 0), 0);
+
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  // 跳过hostcompute
+  DataInfo di = {ge::FORMAT_ND, DT_INT64, {-1}};
+  SetNoStorage(cg, "data_0", di, 0);
+
+  std::vector<ge::GeTensor> input_vec;
+  std::vector<int64_t> dims_vec0 = {2147483649};
+  ge::Shape shape0({dims_vec0});
+  ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT64};
+  td0.SetOriginShape(shape0);
+  ge::Tensor tensor0{td0};
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+  const std::vector<Expression> expect_output_shape = {sym::Ceiling((Symbol("s0") - Symbol(5) - Symbol(9)) / Symbol(17))};
+  ExpectNodeInfo expect_node(STRIDEDSLICEV3, expect_output_shape, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
   ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
 }
 
@@ -2818,6 +3103,372 @@ TEST_F(SymbolicShapeInferenceUT, InferShapeForGather) {
   ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
 }
 
+TEST_F(SymbolicShapeInferenceUT, InferShapeForGatherNd) {
+  auto data0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_NE(data0, nullptr);
+  ASSERT_EQ(EsSetOriginSymbolShape(data0, std::vector<const char *>({"s0", "s1", "s2", "s3"}).data(), 4), 0);
+
+  std::vector<int64_t> const_data = {11, 22, 33, 44, 55, 66};
+  std::vector<int64_t> const_dim = {2, 3};
+  auto const0 = EsCreateConstInt64(graph_, const_data.data(), const_dim.data(), const_dim.size());
+  ASSERT_NE(const0, nullptr);
+
+  auto gather_nd = EsGatherNd(data0, const0, false);
+  ASSERT_EQ(EsSetGraphOutput(gather_nd, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto node = cg->FindFirstNodeMatchType("GatherNd");
+  ASSERT_NE(node, nullptr);
+  auto op_desc = node->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+  op_desc->MutableInputDesc(1)->SetDataType(DT_INT32);
+  std::vector<Expression> expect_dim = {Symbol(2), ge::Symbol("s3")};
+  ExpectNodeInfo expect_node("GatherNd", expect_dim, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferShapeForGatherNdNotConst) {
+  auto data0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_NE(data0, nullptr);
+  ASSERT_EQ(EsSetOriginSymbolShape(data0, std::vector<const char *>({"s0", "s1", "s2", "s3"}).data(), 4), 0);
+
+  auto data1 = EsCreateGraphInputWithDetails(
+      graph_, 1, "data1", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_NE(data1, nullptr);
+  ASSERT_EQ(EsSetOriginSymbolShape(data1, std::vector<const char *>({"s0", "s1"}).data(), 2), 0);
+
+  auto gather_nd = EsGatherNd(data0, data1, false);
+  ASSERT_EQ(EsSetGraphOutput(gather_nd, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto node = cg->FindFirstNodeMatchType("GatherNd");
+  ASSERT_NE(node, nullptr);
+  auto op_desc = node->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+  op_desc->MutableInputDesc(1)->SetDataType(DT_INT32);
+  std::vector<Expression> expect_dim = {Symbol(2), ge::Symbol("s3")};
+  ExpectNodeInfo expect_node("GatherNd", expect_dim, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_NE(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferShapeForGatherNd_with_invalid_input) {
+  auto data0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_NE(data0, nullptr);
+  ASSERT_EQ(EsSetOriginSymbolShape(data0, std::vector<const char *>({"s0", "s1", "s2", "s3"}).data(), 4), 0);
+
+  std::vector<int64_t> const_data = {11, 22, 33, 44, 55, 66, 77, 88, 99, 0};
+  std::vector<int64_t> const_dim = {2, 5};
+  auto const0 = EsCreateConstInt64(graph_, const_data.data(), const_dim.data(), const_dim.size());
+  ASSERT_NE(const0, nullptr);
+
+  auto gather_nd = EsGatherNd(data0, const0, false);
+  ASSERT_EQ(EsSetGraphOutput(gather_nd, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto node = cg->FindFirstNodeMatchType("GatherNd");
+  ASSERT_NE(node, nullptr);
+  auto op_desc = node->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+  op_desc->MutableInputDesc(1)->SetDataType(DT_INT32);
+  std::vector<Expression> expect_dim = {Symbol(2), ge::Symbol("s3")};
+  ExpectNodeInfo expect_node("GatherNd", expect_dim, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_NE(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferShapeForGatherElements) {
+  auto data0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_NE(data0, nullptr);
+  ASSERT_EQ(EsSetOriginSymbolShape(data0, std::vector<const char *>({"s0", "s1", "s2", "s3"}).data(), 4), 0);
+
+  std::vector<int64_t> const_data = {11, 22, 33, 44, 55, 66};
+  auto const0 = EsCreateVectorInt64(graph_, const_data.data(), const_data.size());
+  ASSERT_NE(const0, nullptr);
+
+  auto output = EsGatherElements(const0, data0, false);
+  ASSERT_EQ(EsSetGraphOutput(output, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto node = cg->FindFirstNodeMatchType("GatherElements");
+  ASSERT_NE(node, nullptr);
+  auto op_desc = node->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+
+  std::vector<Expression> expect_dim = {Symbol("s0"), Symbol("s1"), Symbol("s2"), Symbol("s3")};
+  ExpectNodeInfo expect_node("GatherElements", expect_dim, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferShapeForUnsortedSegmentSum) {
+  auto data0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data0", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_NE(data0, nullptr);
+  ASSERT_EQ(EsSetOriginSymbolShape(data0, std::vector<const char *>({"s0", "s1", "s2"}).data(), 3), 0);
+
+  auto data1 = EsCreateGraphInputWithDetails(
+      graph_, 1, "data1", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_NE(data1, nullptr);
+  ASSERT_EQ(EsSetOriginSymbolShape(data1, std::vector<const char *>({"s0"}).data(), 1), 0);
+
+  std::vector<int32_t> const_data = {5};
+  auto const0 = EsCreateVectorInt32(graph_, const_data.data(), const_data.size());
+  ASSERT_NE(const0, nullptr);
+
+  auto output = EsUnsortedSegmentSum(data0, data1, const0, false, false);
+  ASSERT_EQ(EsSetGraphOutput(output, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto node = cg->FindFirstNodeMatchType("UnsortedSegmentSum");
+  ASSERT_NE(node, nullptr);
+  auto op_desc = node->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+  op_desc->MutableInputDesc(2)->SetDataType(DT_INT32);
+
+  std::vector<Expression> expect_dim = {Symbol(5), Symbol("s1"), Symbol("s2")};
+  ExpectNodeInfo expect_node("UnsortedSegmentSum", expect_dim, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferShapeForRandomLikeConstInput) {
+  std::vector<int32_t> const_data = {4, 5, 6, 7};
+  auto const0 = EsCreateVectorInt32(graph_, const_data.data(), const_data.size());
+  ASSERT_NE(const0, nullptr);
+
+  auto output = EsRandomUniform(const0, C_DataType::C_DT_INT32, 0, 0);
+  ASSERT_EQ(EsSetGraphOutput(output, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto node = cg->FindFirstNodeMatchType("RandomUniform");
+  ASSERT_NE(node, nullptr);
+  auto op_desc = node->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+  op_desc->MutableInputDesc(0)->SetDataType(DT_INT32);
+
+  std::vector<Expression> expect_dim = {Symbol(4), Symbol(5), Symbol(6), Symbol(7)};
+  ExpectNodeInfo expect_node("RandomUniform", expect_dim, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferShapeForRandomLikeDataInput) {
+  auto data0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data0", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_NE(data0, nullptr);
+
+  auto output = EsTruncatedNormal(data0, 0, 0, C_DataType::C_DT_INT32);
+  ASSERT_EQ(EsSetGraphOutput(output, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto node = cg->FindNode("data0");
+  ASSERT_NE(node, nullptr);
+  auto op_desc = node->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+  auto data_input = op_desc->MutableOutputDesc(0);
+  ASSERT_NE(data_input, nullptr);
+  auto ptr = std::make_unique<std::vector<ge::Expression>>();
+  ASSERT_NE(ptr, nullptr);
+  ptr->emplace_back(Symbol("s0"));
+  ptr->emplace_back(Symbol(1));
+  ptr->emplace_back(Symbol(2));
+  auto data_input_desc_attr = data_input->template GetOrCreateAttrsGroup<SymbolicDescAttr>();
+  ASSERT_NE(data_input_desc_attr, nullptr);
+  data_input_desc_attr->symbolic_tensor.SetSymbolicValue(std::move(ptr));
+
+  std::vector<Expression> expect_dim = {Symbol("s0"), Symbol(1), Symbol(2)};
+  ExpectNodeInfo expect_node("TruncatedNormal", expect_dim, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferShapeForDynamicStitch) {
+  auto indices0 = EsCreateGraphInputWithDetails(
+      graph_, 0, "data0", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_EQ(EsSetOriginSymbolShape(indices0, std::vector<const char *>({"1"}).data(), 1), 0);
+  auto indices1 = EsCreateGraphInputWithDetails(
+      graph_, 1, "data1", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_EQ(EsSetOriginSymbolShape(indices1, std::vector<const char *>({"2"}).data(), 1), 0);
+  auto indices2 = EsCreateGraphInputWithDetails(
+      graph_, 2, "data2", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_EQ(EsSetOriginSymbolShape(indices2, std::vector<const char *>({"2", "2"}).data(), 2), 0);
+
+  auto x0 = EsCreateGraphInputWithDetails(
+      graph_, 3, "data3", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_EQ(EsSetOriginSymbolShape(x0, std::vector<const char *>({"1", "2"}).data(), 2), 0);
+  auto x1 = EsCreateGraphInputWithDetails(
+      graph_, 4, "data4", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_EQ(EsSetOriginSymbolShape(x1, std::vector<const char *>({"2", "2"}).data(), 2), 0);
+  auto x2 = EsCreateGraphInputWithDetails(
+      graph_, 5, "data5", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_EQ(EsSetOriginSymbolShape(x2, std::vector<const char *>({"2", "2", "2"}).data(), 3), 0);
+
+  EsCTensorHolder *indices_list[] = {indices0, indices1, indices2};
+  EsCTensorHolder *x_list[] = {x0, x1, x2};
+  ASSERT_EQ(EsSetGraphOutput(EsDynamicStitch(indices_list, 3, x_list, 3, 3), 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  ASSERT_NE(graph, nullptr);
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  auto ptr0 = std::make_unique<std::vector<ge::Expression>>();
+  ptr0->emplace_back(Symbol(6));
+  cg->FindNode("data0")->GetOpDesc()->MutableOutputDesc(0)->template GetOrCreateAttrsGroup<SymbolicDescAttr>()->
+      symbolic_tensor.SetSymbolicValue(std::move(ptr0));
+
+  auto ptr1 = std::make_unique<std::vector<ge::Expression>>();
+  ptr1->emplace_back(Symbol("s1"));
+  ptr1->emplace_back(Symbol("s2"));
+  cg->FindNode("data1")->GetOpDesc()->MutableOutputDesc(0)->template GetOrCreateAttrsGroup<SymbolicDescAttr>()->
+      symbolic_tensor.SetSymbolicValue(std::move(ptr1));
+
+  auto ptr2 = std::make_unique<std::vector<ge::Expression>>();
+  ptr2->emplace_back(Symbol(5));
+  ptr2->emplace_back(Symbol(9));
+  ptr2->emplace_back(Symbol(0));
+  ptr2->emplace_back(Symbol(3));
+  cg->FindNode("data2")->GetOpDesc()->MutableOutputDesc(0)->template GetOrCreateAttrsGroup<SymbolicDescAttr>()->
+      symbolic_tensor.SetSymbolicValue(std::move(ptr2));
+
+  std::vector<Expression> expect_dim = {sym::Max(Symbol(9), sym::Max(Symbol("s1"), Symbol("s2"))) + Symbol(1), Symbol(2)};
+  ExpectNodeInfo expect_node("DynamicStitch", expect_dim, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferShapeForDynamicStitch_InvalidDimNum) {
+  std::vector<int32_t> const_data0 = {6};
+  std::vector<int64_t> const_dim0 = {1};
+  auto indices0 = EsCreateConstInt32(graph_, const_data0.data(), const_dim0.data(), const_dim0.size());
+  ASSERT_NE(indices0, nullptr);
+  std::vector<int32_t> const_data1 = {6, 6, 6, 6, 6, 6, 6, 6};
+  std::vector<int64_t> const_dim1 = {2, 2, 2}; /* rank should be smaller than const_dim4 */
+  auto indices1 = EsCreateConstInt32(graph_, const_data1.data(), const_dim1.data(), const_dim1.size());
+  ASSERT_NE(indices1, nullptr);
+
+  std::vector<int32_t> const_data3 = {6, 6};
+  std::vector<int64_t> const_dim3 = {1, 2};
+  auto x0 = EsCreateConstInt32(graph_, const_data3.data(), const_dim3.data(), const_dim3.size());
+  ASSERT_NE(x0, nullptr);
+  std::vector<int32_t> const_data4 = {6, 6, 6, 6};
+  std::vector<int64_t> const_dim4 = {2, 2};
+  auto x1 = EsCreateConstInt32(graph_, const_data4.data(), const_dim4.data(), const_dim4.size());
+  ASSERT_NE(x1, nullptr);
+
+  EsCTensorHolder *indices_list[] = {indices0, indices1};
+  EsCTensorHolder *x_list[] = {x0, x1};
+  auto output = EsDynamicStitch(indices_list, 2, x_list, 2, 2);
+  ASSERT_EQ(EsSetGraphOutput(output, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  ASSERT_NE(graph, nullptr);
+
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  std::vector<Expression> expect_dim = {Symbol(7), Symbol(2)};
+  ExpectNodeInfo expect_node("DynamicStitch", expect_dim, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_NE(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferShapeForDynamicStitch_InvalidPreDim) {
+  std::vector<int32_t> const_data0 = {6};
+  std::vector<int64_t> const_dim0 = {1};
+  auto indices0 = EsCreateConstInt32(graph_, const_data0.data(), const_dim0.data(), const_dim0.size());
+  ASSERT_NE(indices0, nullptr);
+  std::vector<int32_t> const_data1 = {6, 6};
+  std::vector<int64_t> const_dim1 = {2};
+  auto indices1 = EsCreateConstInt32(graph_, const_data1.data(), const_dim1.data(), const_dim1.size());
+  ASSERT_NE(indices1, nullptr);
+
+  std::vector<int32_t> const_data3 = {6, 6};
+  std::vector<int64_t> const_dim3 = {1, 2};
+  auto x0 = EsCreateConstInt32(graph_, const_data3.data(), const_dim3.data(), const_dim3.size());
+  ASSERT_NE(x0, nullptr);
+  std::vector<int32_t> const_data4 = {6, 6, 6, 6, 6, 6};
+  std::vector<int64_t> const_dim4 = {3/*should be 2*/, 2};
+  auto x1 = EsCreateConstInt32(graph_, const_data4.data(), const_dim4.data(), const_dim4.size());
+  ASSERT_NE(x1, nullptr);
+
+  EsCTensorHolder *indices_list[] = {indices0, indices1};
+  EsCTensorHolder *x_list[] = {x0, x1};
+  auto output = EsDynamicStitch(indices_list, 2, x_list, 2, 2);
+  ASSERT_EQ(EsSetGraphOutput(output, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  ASSERT_NE(graph, nullptr);
+
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  std::vector<Expression> expect_dim = {Symbol(7), Symbol(2)};
+  ExpectNodeInfo expect_node("DynamicStitch", expect_dim, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_NE(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferShapeForDynamicStitch_InvalidConstantDims) {
+  std::vector<int32_t> const_data0 = {6};
+  std::vector<int64_t> const_dim0 = {1};
+  auto indices0 = EsCreateConstInt32(graph_, const_data0.data(), const_dim0.data(), const_dim0.size());
+  ASSERT_NE(indices0, nullptr);
+  std::vector<int32_t> const_data1 = {6, 6};
+  std::vector<int64_t> const_dim1 = {2};
+  auto indices1 = EsCreateConstInt32(graph_, const_data1.data(), const_dim1.data(), const_dim1.size());
+  ASSERT_NE(indices1, nullptr);
+
+  std::vector<int32_t> const_data3 = {6, 6};
+  std::vector<int64_t> const_dim3 = {1, 2};
+  auto x0 = EsCreateConstInt32(graph_, const_data3.data(), const_dim3.data(), const_dim3.size());
+  ASSERT_NE(x0, nullptr);
+  std::vector<int32_t> const_data4 = {6, 6, 6, 6, 6, 6};
+  std::vector<int64_t> const_dim4 = {2, 3/*should be 2*/};
+  auto x1 = EsCreateConstInt32(graph_, const_data4.data(), const_dim4.data(), const_dim4.size());
+  ASSERT_NE(x1, nullptr);
+
+  EsCTensorHolder *indices_list[] = {indices0, indices1};
+  EsCTensorHolder *x_list[] = {x0, x1};
+  auto output = EsDynamicStitch(indices_list, 2, x_list, 2, 2);
+  ASSERT_EQ(EsSetGraphOutput(output, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  ASSERT_NE(graph, nullptr);
+
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  std::vector<Expression> expect_dim = {Symbol(7), Symbol(2)};
+  ExpectNodeInfo expect_node("DynamicStitch", expect_dim, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_NE(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
 TEST_F(SymbolicShapeInferenceUT, InferShapeForBroadCastToGraphWithGuard) {
   auto data0 = EsCreateGraphInputWithDetails(graph_, 0, "data0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
   std::vector<int32_t> const_data0 = {3, 2, 3, 4};
@@ -2894,69 +3545,92 @@ TEST_F(SymbolicShapeInferenceUT, NestIfGraphTest) {
   DisableSliceScheduleEnv();
 }
 
-TEST_F(SymbolicShapeInferenceUT, NestCaseGraphTest) {
+// 测试 SymbolicInfoPreProcessor::Run 中满足 IsGraphSupportSliceSchedule 的分支
+TEST_F(SymbolicShapeInferenceUT, SymbolicInfoPreProcessorSupportedSliceSchedule) {
   EnableSliceScheduleEnv();
-  auto root_graph = gert::ShareGraph::BuildNestCaseGraph();
+  auto root_graph = gert::ShareGraph::BuildNestIfGraph();
 
-  // data
+  // data_0: 标量输入（条件）
   DataInfo di0 = {FORMAT_NCHW, DT_INT32, {}};
   SetNoStorage(root_graph, "data_0", di0, 0);
-  // data1
+  // data_1: tensor 输入
   DataInfo di1 = {FORMAT_NCHW, DT_INT32, {2, 3}};
   SetNoStorage(root_graph, "data_1", di1, 1);
 
-  // data
+  // 创建 input tensors
   std::vector<GeTensor> input_vec;
   auto input0 = BuildGeTensor<int32_t, DT_INT32>({}, {1});
-  auto input1 =  BuildGeTensor<int32_t, DT_INT32>({2, 3}, {});
+  auto input1 = BuildGeTensor<int32_t, DT_INT32>({2, 3}, {});
   input_vec.emplace_back(input0);
   input_vec.emplace_back(input1);
 
+  // 不设置 graph options，IsGraphSupportSliceSchedule 返回 true，执行 passes
+  std::map<std::string, std::string> graph_options;
+  GetThreadLocalContext().SetGraphOption(graph_options);
+
+  // 先符号化，设置 ShapeEnvAttr
   SymbolicShapeSymbolizer symboilzer;
   ASSERT_EQ(symboilzer.Symbolize(root_graph, input_vec), SUCCESS);
+
+  // 记录执行前的节点数量和关键节点
+  const size_t node_count_before = root_graph->GetAllNodes().size();
+  auto if_node_before = root_graph->FindNode("if1");
+  ASSERT_NE(if_node_before, nullptr);
+
+  // 调用 SymbolicInfoPreProcessor::Run，预期返回 SUCCESS（执行 passes）
   ASSERT_EQ(SymbolicInfoPreProcessor::Run(root_graph, input_vec), SUCCESS);
-  SymbolicShapeInference ssi;
-  ASSERT_EQ(ssi.Infer(root_graph), SUCCESS);
 
-  ASSERT_EQ(root_graph->FindNode("case1"), nullptr);
+  // 验证图被修改：if 算子被消除
+  auto if_node_after = root_graph->FindNode("if1");
+  ASSERT_EQ(if_node_after, nullptr);
 
-  auto sqrt_node = root_graph->FindNode("batch2_subgraph_sqrt1");
+  // 验证 then 分支的算子仍然存在
+  auto sqrt_node = root_graph->FindNode("then_subgraph_sqrt1");
   ASSERT_NE(sqrt_node, nullptr);
+
   DisableSliceScheduleEnv();
 }
 
-// if的条件输入是其它算子的输出
-TEST_F(SymbolicShapeInferenceUT, NestIfGraph1Test) {
+TEST_F(SymbolicShapeInferenceUT, SymbolicInfoPreProcessorUnsupportedSliceSchedule) {
   EnableSliceScheduleEnv();
-  auto root_graph = gert::ShareGraph::BuildNestIfGraph1();
+  auto root_graph = gert::ShareGraph::BuildNestIfGraph();
 
-  // data
+  // data_0: 标量输入（条件）
   DataInfo di0 = {FORMAT_NCHW, DT_INT32, {}};
   SetNoStorage(root_graph, "data_0", di0, 0);
-  // data1
-  DataInfo di1 = {FORMAT_NCHW, DT_INT32, {}};
+  // data_1: tensor 输入
+  DataInfo di1 = {FORMAT_NCHW, DT_INT32, {2, 3}};
   SetNoStorage(root_graph, "data_1", di1, 1);
-  // data2
-  DataInfo di2 = {FORMAT_NCHW, DT_INT32, {2, 3}};
-  SetNoStorage(root_graph, "data_2", di2, 2);
 
-
-  // data
+  // 创建 input tensors（与 SupportedSliceSchedule 相同）
   std::vector<GeTensor> input_vec;
   auto input0 = BuildGeTensor<int32_t, DT_INT32>({}, {1});
-  auto input1 = BuildGeTensor<int32_t, DT_INT32>({}, {1});
-  auto input2 =  BuildGeTensor<int32_t, DT_INT32>({2, 3}, {});
+  auto input1 = BuildGeTensor<int32_t, DT_INT32>({2, 3}, {});
   input_vec.emplace_back(input0);
   input_vec.emplace_back(input1);
-  input_vec.emplace_back(input2);
 
+  // 设置 graph options 使 IsGraphSupportSliceSchedule 返回 false（dynamicDims）
+  std::map<std::string, std::string> graph_options;
+  graph_options["ge.dynamicDims"] = "1,1,1;2,2,2;3,3,3";
+  GetThreadLocalContext().SetGraphOption(graph_options);
+
+  // 先符号化，设置 ShapeEnvAttr
   SymbolicShapeSymbolizer symboilzer;
   ASSERT_EQ(symboilzer.Symbolize(root_graph, input_vec), SUCCESS);
+
+  // 记录执行前的节点数量和关键节点
+  const size_t node_count_before = root_graph->GetAllNodes().size();
+  auto if_node_before = root_graph->FindNode("if1");
+  ASSERT_NE(if_node_before, nullptr);
+
+  // 调用 SymbolicInfoPreProcessor::Run，预期返回 SUCCESS（不执行 passes）
   ASSERT_EQ(SymbolicInfoPreProcessor::Run(root_graph, input_vec), SUCCESS);
-  SymbolicShapeInference ssi;
-  ASSERT_EQ(ssi.Infer(root_graph), SUCCESS);
-  
-  ASSERT_NE(root_graph->FindNode("if1"), nullptr);
+
+  // 验证图未被修改：if 算子仍然存在，节点数量不变
+  const size_t node_count_after = root_graph->GetAllNodes().size();
+  auto if_node_after = root_graph->FindNode("if1");
+  ASSERT_EQ(node_count_after, node_count_before);
+  ASSERT_NE(if_node_after, nullptr);
 
   DisableSliceScheduleEnv();
 }
@@ -3087,7 +3761,7 @@ TEST_F(SymbolicShapeInferenceUT, DummyShapeTest) {
   input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
   input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor1));
 
-  ASSERT_NE(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), SUCCESS);
+  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), SUCCESS);
 }
 
 // 动态分档场景符号化推导
@@ -3113,4 +3787,1354 @@ TEST_F(SymbolicShapeInferenceUT, MultiBatchInferTest) {
   }
   GetLocalOmgContext().need_multi_batch = false;
 }
+
+ /**
+ *      Data0   Const(float)
+ *        |  \    /
+ *        |   Adds
+ *        |   /
+ *         Mul
+ *          |
+ *         Relu
+ *          |
+ *       NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, InferShapeForAdds) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto data0 = es_graph->CreateInput(0, "data0");
+  float const_float = 1.0f;
+  auto add = es::Adds(data0, const_float);
+  auto mul = es::Mul(data0, add);
+  auto relu = es::Relu(mul);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(relu, 0), 0);
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  DataInfo di = {ge::FORMAT_ND, DT_INT32, {-1, -1, -1, -1}};
+  SetNoStorage(cg, "data0", di, 0);
+  std::vector<ge::GeTensor> input_vec;
+  std::vector<int64_t> dims_vec0 = {2, 3, 4, 4};
+  ge::Shape shape0({dims_vec0});
+  ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT32};
+  td0.SetOriginShape(shape0);
+  ge::Tensor tensor0{td0};
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+  std::vector<Expression> expect_dims = {Symbol("s0"), Symbol("s1"), Symbol("s2"), Symbol("s3")};
+  ExpectNodeInfo expect_node("Relu_2", expect_dims, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+/** 
+ * 测试Expand算子符号化推导
+ *      Data0     Data1
+ *        |  \    /
+ *        |   Expand
+ *        |   /
+ *         Add
+ *          |
+ *       NetOutput
+*/
+
+// 1. 正常场景，输入的维度和目标维度一致
+TEST_F(SymbolicShapeInferenceUT, InferShapeForExpandSameDim) {
+	auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+	auto data0 = es_graph->CreateInput(0, "data0");
+	auto data1 = es_graph->CreateVector(std::vector<int64_t>{0, 1, 1, 2});
+	auto expand = es::Expand(data0, data1);
+	auto add = es::Add(data0, expand);
+	ASSERT_EQ(es::EsGraphBuilder::SetOutput(add, 0), 0);
+	auto graph = es_graph->BuildAndReset();
+	auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+	ASSERT_NE(cg, nullptr);
+
+	DataInfo di0 = {ge::FORMAT_ND, DT_INT32, {-1, 1, -1, -1}};
+	SetNoStorage(cg, "data0", di0, 0);
+
+	std::vector<ge::GeTensor> input_vec;
+	std::vector<int64_t> dims_vec0 = {1, 1, 3, 2};
+	ge::Shape shape0({dims_vec0});
+	ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT32};
+	td0.SetOriginShape(shape0);
+	ge::Tensor tensor0{td0};
+
+
+	input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+	std::vector<Expression> expect_dims = {Symbol(0), Symbol(1), Symbol("s1"), Symbol(2)};
+	ExpectNodeInfo expect_node("Expand", expect_dims, {}, {}, {});
+	std::vector<ExpectNodeInfo> expect_node_vec;
+	expect_node_vec.push_back(expect_node);
+ 	ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+// 2. 正常场景，输入的维度和目标维度不一致
+TEST_F(SymbolicShapeInferenceUT, InferShapeForExpandNotSameDim) {
+	auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+	auto data0 = es_graph->CreateInput(0, "data0");
+	auto data1 = es_graph->CreateVector(std::vector<int64_t>{0, 1});
+	auto expand = es::Expand(data0, data1);
+	auto add = es::Add(data0, expand);
+	ASSERT_EQ(es::EsGraphBuilder::SetOutput(add, 0), 0);
+	auto graph = es_graph->BuildAndReset();
+	auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+	ASSERT_NE(cg, nullptr);
+
+	DataInfo di0 = {ge::FORMAT_ND, DT_INT32, {-1, -1, -1}};
+	SetNoStorage(cg, "data0", di0, 0);
+
+	std::vector<ge::GeTensor> input_vec;
+	std::vector<int64_t> dims_vec0 = {1, 1, 4};
+	ge::Shape shape0({dims_vec0});
+	ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT32};
+	td0.SetOriginShape(shape0);
+	ge::Tensor tensor0{td0};
+
+
+	input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+	std::vector<Expression> expect_dims = {Symbol("s0"), Symbol(0), Symbol("s2")};
+	ExpectNodeInfo expect_node("Expand", expect_dims, {}, {}, {});
+	std::vector<ExpectNodeInfo> expect_node_vec;
+	expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+// 3. targetshape较大
+TEST_F(SymbolicShapeInferenceUT, InferShapeForExpandSymbolDiff) {
+ 	auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+ 	auto data0 = es_graph->CreateInput(0, "data0");
+ 	auto data1 = es_graph->CreateVector(std::vector<int64_t>{0, 1, 1, 1});
+ 	auto expand = es::Expand(data0, data1);
+ 	auto add = es::Add(data0, expand);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(add, 0), 0);
+ 	auto graph = es_graph->BuildAndReset();
+ 	auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+ 	DataInfo di0 = {ge::FORMAT_ND, DT_INT32, {-1, -1}};
+ 	SetNoStorage(cg, "data0", di0, 0);
+
+ 	std::vector<ge::GeTensor> input_vec;
+ 	std::vector<int64_t> dims_vec0 = {1, 2};
+ 	ge::Shape shape0({dims_vec0});
+ 	ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT32};
+ 	td0.SetOriginShape(shape0);
+ 	ge::Tensor tensor0{td0};
+
+ 	input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+ 	std::vector<Expression> expect_dims = {Symbol(0), Symbol(1), Symbol(1), Symbol("s1")};
+ 	ExpectNodeInfo expect_node("Expand", expect_dims, {}, {}, {});
+ 	std::vector<ExpectNodeInfo> expect_node_vec;
+ 	expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+// 4. 输入存在1
+TEST_F(SymbolicShapeInferenceUT, InferShapeForExpandSymbolInputEq1) {
+ 	auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+ 	auto data0 = es_graph->CreateInput(0, "data0");
+ 	auto data1 = es_graph->CreateVector(std::vector<int64_t>{0, 1, 1, 1});
+ 	auto expand = es::Expand(data0, data1);
+ 	auto add = es::Add(data0, expand);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(add, 0), 0);
+ 	auto graph = es_graph->BuildAndReset();
+ 	auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+ 	DataInfo di0 = {ge::FORMAT_ND, DT_INT32, {1, 1}};
+ 	SetNoStorage(cg, "data0", di0, 0);
+
+ 	std::vector<ge::GeTensor> input_vec;
+ 	std::vector<int64_t> dims_vec0 = {1, 2};
+ 	ge::Shape shape0({dims_vec0});
+ 	ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT32};
+ 	td0.SetOriginShape(shape0);
+ 	ge::Tensor tensor0{td0};
+
+ 	input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+ 	std::vector<Expression> expect_dims = {Symbol(0), Symbol(1), Symbol(1), Symbol(1)};
+ 	ExpectNodeInfo expect_node("Expand", expect_dims, {}, {}, {});
+ 	std::vector<ExpectNodeInfo> expect_node_vec;
+ 	expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+// 5. 输入存在1
+TEST_F(SymbolicShapeInferenceUT, InferShapeForExpandSymbolInputGt1) {
+ 	auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+ 	auto data0 = es_graph->CreateInput(0, "data0");
+ 	auto data1 = es_graph->CreateVector(std::vector<int64_t>{1, 3});
+ 	auto expand = es::Expand(data0, data1);
+ 	auto add = es::Add(data0, expand);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(add, 0), 0);
+ 	auto graph = es_graph->BuildAndReset();
+ 	auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+ 	DataInfo di0 = {ge::FORMAT_ND, DT_INT32, {1, 2}};
+ 	SetNoStorage(cg, "data0", di0, 0);
+
+ 	std::vector<ge::GeTensor> input_vec;
+ 	std::vector<int64_t> dims_vec0 = {1, 2};
+ 	ge::Shape shape0({dims_vec0});
+ 	ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT32};
+ 	td0.SetOriginShape(shape0);
+ 	ge::Tensor tensor0{td0};
+
+ 	input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+ 	std::vector<Expression> expect_dims = {Symbol(1), Symbol(3)};
+ 	ExpectNodeInfo expect_node("Expand", expect_dims, {}, {}, {});
+ 	std::vector<ExpectNodeInfo> expect_node_vec;
+ 	expect_node_vec.push_back(expect_node);
+  ASSERT_NE(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+// 5. 输入存在异常
+TEST_F(SymbolicShapeInferenceUT, InferShapeForExpandSymbolInputException) {
+ 	auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+ 	auto data0 = es_graph->CreateInput(0, "data0");
+ 	auto data1 = es_graph->CreateVector(std::vector<int64_t>{1, 3});
+ 	auto expand = es::Expand(data0, data1);
+ 	auto add = es::Add(data0, expand);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(add, 0), 0);
+ 	auto graph = es_graph->BuildAndReset();
+ 	auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+ 	DataInfo di0 = {ge::FORMAT_ND, DT_INT32, {1, 2}};
+ 	SetNoStorage(cg, "data0", di0, 0);
+
+ 	std::vector<ge::GeTensor> input_vec;
+ 	std::vector<int64_t> dims_vec0 = {1, 2};
+ 	ge::Shape shape0({dims_vec0});
+ 	ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT32};
+ 	td0.SetOriginShape(shape0);
+ 	ge::Tensor tensor0{td0};
+
+ 	input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+ 	std::vector<Expression> expect_dims = {Symbol(0), Symbol(1), Symbol(1), Symbol(1)};
+ 	ExpectNodeInfo expect_node("Expand", expect_dims, {}, {}, {});
+ 	std::vector<ExpectNodeInfo> expect_node_vec;
+ 	expect_node_vec.push_back(expect_node);
+  ASSERT_NE(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+
+TEST_F(SymbolicShapeInferenceUT, InferShapeForExpandSymbolDiff_2) {
+ 	auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+ 	auto data0 = es_graph->CreateInput(0, "data0");
+ 	auto data1 = es_graph->CreateVector(std::vector<int64_t>{0, 1, 1, 1});
+ 	auto expand = es::Expand(data0, data1);
+ 	auto add = es::Add(data0, expand);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(add, 0), 0);
+ 	auto graph = es_graph->BuildAndReset();
+ 	auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+ 	DataInfo di0 = {ge::FORMAT_ND, DT_INT32, {-1, -1}};
+ 	SetNoStorage(cg, "data0", di0, 0);
+
+ 	std::vector<ge::GeTensor> input_vec;
+ 	std::vector<int64_t> dims_vec0 = {2, 3};
+ 	ge::Shape shape0({dims_vec0});
+ 	ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT32};
+ 	td0.SetOriginShape(shape0);
+ 	ge::Tensor tensor0{td0};
+
+ 	input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+ 	std::vector<Expression> expect_dims = {Symbol(0), Symbol(1), Symbol("s0"), Symbol("s1")};
+ 	ExpectNodeInfo expect_node("Expand", expect_dims, {}, {}, {});
+ 	std::vector<ExpectNodeInfo> expect_node_vec;
+ 	expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
+}
+
+/**
+ *      diagonal    k(0)    num_rows(-1)    num_cols(-1)    padding_value(0.0)
+ *           \      |           |                |               |
+ *            \     |           |                |               |
+ *             \    |           |                |               |
+ *              \   |           |                |               |
+ *               \  |           |                |               |
+ *                \ |           |                |               |
+ *                 \|           |                |               |
+ *              MatrixDiagV2
+ *                   |
+ *              NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_single_diag) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "s1"}));
+  
+  auto k = es_graph->CreateScalar(static_cast<int32_t>(0));
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, s1, s1}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+/**
+ *      diagonal    k([-1,1])    num_rows(-1)    num_cols(-1)    padding_value(0.0)
+ *           \      |               |                |               |
+ *            \     |               |                |               |
+ *             \    |               |                |               |
+ *              \   |               |                |               |
+ *               \  |               |                |               |
+ *                \ |               |                |               |
+ *                 \|               |                |               |
+ *              MatrixDiagV2
+ *                   |
+ *              NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_multi_diag) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "3", "s1"}));
+  
+  auto k = es_graph->CreateVector(std::vector<int32_t>{-1, 1});
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  auto s2 = ge::Symbol("s2");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, Symbol(1) + s1, Symbol(1) + s1}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+/**
+ *      diagonal    k(0)    num_rows(5)    num_cols(6)    padding_value(0.0)
+ *           \      |           |                |               |
+ *            \     |           |                |               |
+ *             \    |           |                |               |
+ *              \   |           |                |               |
+ *               \  |           |                |               |
+ *                \ |           |                |               |
+ *                 \|                     |                |               |
+ *              MatrixDiagV2
+ *                   |
+ *              NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_with_explicit_dims) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "5"}));
+  
+  auto k = es_graph->CreateScalar(static_cast<int32_t>(0));
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(5));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(5));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, Symbol(5), Symbol(5)}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+/**
+ *      diagonal    k(-2)    num_rows(-1)    num_cols(-1)    padding_value(0.0)
+ *           \      |           |                |               |
+ *            \     |           |                |               |
+ *             \    |           |                |               |
+ *              \   |           |                |               |
+ *               \  |           |                |               |
+ *                \ |           |                |               |
+ *                 \|           |                |               |
+ *              MatrixDiagV2
+ *                   |
+ *              NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_negative_k) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "s1"}));
+  
+  auto k = es_graph->CreateScalar(static_cast<int32_t>(-2));
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, Symbol(2) + s1, s1}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+/**
+ *      diagonal    k(3)    num_rows(-1)    num_cols(-1)    padding_value(0.0)
+ *                     \      |           |                |               |
+ *            \     |           |                |               |
+ *             \    |           |                |               |
+ *              \   |           |                |               |
+ *               \  |           |                |               |
+ *                \ |           |                |               |
+ *                 \|           |                |               |
+ *              MatrixDiagV2
+ *                   |
+ *              NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_positive_k) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "s1"}));
+  
+  auto k = es_graph->CreateScalar(static_cast<int32_t>(3));
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, s1, Symbol(3) + s1}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+/**
+ *      diagonal    k([0,0])    num_rows(-1)    num_cols(-1)    padding_value(0.0)
+ *           \      |               |                |               |
+ *            \     |               |                |               |
+ *             \    |               |                |               |
+ *              \   |               |                |               |
+ *               \  |               |                |               |
+ *                \ |               |                |               |
+ *                 \|               |                |               |
+ *              MatrixDiagV2
+ *                   |
+ *              NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_single_element_k) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "1", "s1"}));
+  
+  auto k = es_graph->CreateVector(std::vector<int32_t>{0, 0});
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, Symbol(1), s1, s1}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+/**
+ *      diagonal    k([-2,2])    num_rows(-1)    num_cols(-1)    padding_value(0.0)
+ *           \      |                 |                |               |
+ *            \     |                 |                |               |
+ *             \    |                 |                |               |
+ *              \   |                 |                |               |
+ *               \  |                 |                |               |
+ *                \ |                 |                |               |
+ *                 \|                 |                |               |
+ *              MatrixDiagV2
+ *                   |
+ *              NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_larger_diag_range) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "5", "s1"}));
+  
+  auto k = es_graph->CreateVector(std::vector<int32_t>{-2, 2});
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, Symbol(2) + s1, Symbol(2) + s1}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+/**
+ *      diagonal    k(0)    num_rows(5)    num_cols(-1)    padding_value(0.0)
+ *           \      |           |                |               |
+ *            \     |           |                |               |
+ *             \    |           |                |               |
+ *              \   |           |                |               |
+ *               \  |           |                |               |
+ *                \ |           |                |               |
+ *                 \|           |                |               |
+ *              MatrixDiagV2
+ *                   |
+ *              NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_specify_num_rows_only) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "6"}));
+  
+  auto k = es_graph->CreateScalar(static_cast<int32_t>(0));
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(6));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(6));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, Symbol(6), Symbol(6)}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+/**
+ *      diagonal    k(0)    num_rows(-1)    num_cols(-1)    padding_value(0.0)
+ *           \      |           |                |               |
+ *            \     |           |                |               |
+ *             \    |           |                |               |
+ *              \   |           |                |               |
+ *               \  |           |                |               |
+ *                \ |           |                |               |
+ *                 \|           |                |               |
+ *              MatrixDiagV2
+ *                   |
+ *              NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_3d_input) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "s1", "s2"}));
+  
+  auto k = es_graph->CreateScalar(static_cast<int32_t>(0));
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), (0));
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  auto s2 = ge::Symbol("s2");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, s1, s2, s2}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+/**
+ *      diagonal    k([-1,1])    num_rows(-1)    num_cols(-1)    padding_value(0.0)
+ *           \      |               |                |               |
+ *            \     |               |                |               |
+ *             \    |               |                |               |
+ *              \   |               |                |               |
+ *               \  |               |                |               |
+ *                \ |               |                |               |
+ *                 \|               |                |               |
+ *              MatrixDiagV2
+ *                   |
+ *              NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_4d_input_multi_diag) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "s1", "3", "s2"}));
+  
+  auto k = es_graph->CreateVector(std::vector<int32_t>{-1, 1});
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  auto s2 = ge::Symbol("s2");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, s1, Symbol(1) + s2, Symbol(1) + s2}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+/**
+ *      diagonal    k(0)    num_rows(0)    num_cols(-1)    padding_value(0.0)
+ *           \      |           |                |               |
+ *            \     |           |                |               |
+ *             \    |           |                |               |
+ *              \   |           |                |               |
+ *               \  |           |                |               |
+ *                \ |           |                |               |
+ *                 \|           |                |               |
+ *              MatrixDiagV2
+ *                   |
+ *              NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_zero_num_rows) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "s1"}));
+  
+  auto k = es_graph->CreateScalar(static_cast<int32_t>(0));
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(0));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, s1, s1}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+/**
+ *      diagonal    k(0)    num_rows(-1)    num_cols(0)    padding_value(0.0)
+ *           \      |           |                |               |
+ *            \     |           |                |               |
+ *             \    |           |                |               |
+ *              \   |           |                |               |
+ *               \  |           |                |               |
+ *                \ |           |                |               |
+ *                 \|           |                |               |
+ *              MatrixDiagV2
+ *                   |
+ *              NetOutput
+ */
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_zero_num_cols) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "s1"}));
+  
+  auto k = es_graph->CreateScalar(static_cast<int32_t>(0));
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(-1));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(0));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, s1, s1}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_col_less_than_min) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "s1", "3"}));
+  
+  auto k = es_graph->CreateScalar(static_cast<int32_t>(0));
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(3));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(0));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, s1, s1}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_NE(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, test_matrixdiagv2_row_less_than_min) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto diagonal = es_graph->CreateInput(0, "diagonal");
+  diagonal.SetOriginSymbolShape(std::vector<const char *>({"s0", "s1", "3"}));
+  
+  auto k = es_graph->CreateScalar(static_cast<int32_t>(0));
+  auto num_rows = es_graph->CreateScalar(static_cast<int32_t>(0));
+  auto num_cols = es_graph->CreateScalar(static_cast<int32_t>(3));
+  auto padding_value = es_graph->CreateScalar(static_cast<float>(0.0f));
+  
+  auto matrix_diag_v2 = es::MatrixDiagV2(diagonal, k, num_rows, num_cols, padding_value);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(matrix_diag_v2, 0), 0);
+  
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  
+  auto s0 = ge::Symbol("s0");
+  auto s1 = ge::Symbol("s1");
+  
+  ExpectNodeInfo expect_node("MatrixDiagV2", std::vector<Expression>{s0, s1, s1}, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_NE(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+// Helper function to create FusedInferAttentionScore node
+ge::es::FusedInferAttentionScoreOutput CreateFusedInferAttentionScoreNode(
+    es::EsGraphBuilder &builder, const std::vector<const char *> &query_shape,
+    const std::vector<const char *> &key_shape, const std::vector<const char *> &value_shape,
+    const std::vector<const char *> &block_table_shape, int64_t num_heads, const std::string &input_layout,
+    int64_t num_key_value_heads, bool softmax_lse_flag) {
+  // Create input tensors
+  auto query = builder.CreateInput(0, "query");
+  auto key = builder.CreateInput(1, "key");
+  auto value = builder.CreateInput(2, "value");
+  auto pse_shift = builder.CreateInput(3, "pse_shift");
+  auto atten_mask = builder.CreateInput(4, "atten_mask");
+  auto actual_seq_lengths = builder.CreateInput(5, "actual_seq_lengths");
+  auto actual_seq_lengths_kv = builder.CreateInput(6, "actual_seq_lengths_kv");
+  auto dequant_scale1 = builder.CreateInput(7, "dequant_scale1");
+  auto quant_scale1 = builder.CreateInput(8, "quant_scale1");
+  auto dequant_scale2 = builder.CreateInput(9, "dequant_scale2");
+  auto quant_scale2 = builder.CreateInput(10, "quant_scale2");
+  auto quant_offset2 = builder.CreateInput(11, "quant_offset2");
+  auto antiquant_scale2 = builder.CreateInput(12, "antiquant_scale2");
+  auto antiquant_offset2 = builder.CreateInput(13, "antiquant_offset2");
+  auto block_table = builder.CreateInput(14, "block_table");
+
+  // Set symbolic shapes
+  query.SetOriginSymbolShape(query_shape);
+  key.SetOriginSymbolShape(key_shape);
+  value.SetOriginSymbolShape(value_shape);
+  if (!block_table_shape.empty()) {
+    block_table.SetOriginSymbolShape(block_table_shape);
+  }
+
+  // Create FusedInferAttentionScore node
+  std::vector<ge::es::EsTensorHolder> key_array = {key};
+  std::vector<ge::es::EsTensorHolder> value_array = {value};
+  return es::FusedInferAttentionScore(
+      query, key_array, value_array, pse_shift, atten_mask, actual_seq_lengths, actual_seq_lengths_kv, dequant_scale1,
+      quant_scale1, dequant_scale2, quant_scale2, quant_offset2, antiquant_scale2, antiquant_offset2, block_table,
+      builder.CreateInput(15, "query_padding_size"), builder.CreateInput(16, "kv_padding_size"),
+      builder.CreateInput(17, "key_antiquant_scale"), builder.CreateInput(18, "key_antiquant_offset"),
+      builder.CreateInput(19, "value_antiquant_scale"), builder.CreateInput(20, "value_antiquant_offset"),
+      builder.CreateInput(21, "key_shared_prefix"), builder.CreateInput(22, "value_shared_prefix"),
+      builder.CreateInput(23, "actual_shared_prefix_len"), builder.CreateInput(24, "query_rope"),
+      builder.CreateInput(25, "key_rope"), builder.CreateInput(26, "key_rope_antiquant_scale"),
+      builder.CreateInput(27, "dequant_scale_query"), builder.CreateInput(28, "learnable_sink"),
+      builder.CreateInput(29, "q_start_idx"), builder.CreateInput(30, "kv_start_idx"), num_heads, 1.0f, 0, 0,
+      input_layout.c_str(), num_key_value_heads, 0, 0, 128, 0, softmax_lse_flag, 0, 0, 0, 0, 0);
+}
+
+// Helper function to verify output shapes
+void VerifyFusedInferAttentionScoreOutputShape(const ge::ComputeGraphPtr &cg,
+                                               const gert::SymbolShape *expected_attention_out_shape,
+                                               const gert::SymbolShape *expected_softmax_lse_shape) {
+  auto fused_attention_node = cg->FindFirstNodeMatchType("FusedInferAttentionScore");
+  ASSERT_NE(fused_attention_node, nullptr);
+  auto op_desc = fused_attention_node->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+
+  auto attention_out_attr = op_desc->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
+  ASSERT_NE(attention_out_attr, nullptr);
+  EXPECT_EQ(attention_out_attr->symbolic_tensor.GetOriginSymbolShape().GetDims(),
+            expected_attention_out_shape->GetDims());
+
+  auto softmax_lse_attr = op_desc->GetOutputDesc(1).GetAttrsGroup<SymbolicDescAttr>();
+  ASSERT_NE(softmax_lse_attr, nullptr);
+  EXPECT_EQ(softmax_lse_attr->symbolic_tensor.GetOriginSymbolShape().GetDims(), expected_softmax_lse_shape->GetDims());
+}
+
+void TestFusedInferAttentionScoreCommon(const std::vector<const char *> &query_shape,
+                                        const std::vector<const char *> &key_shape,
+                                        const std::vector<const char *> &value_shape, int64_t num_heads,
+                                        const std::string &input_layout, int64_t num_key_value_heads,
+                                        bool softmax_lse_flag, const std::vector<const char *> &block_table_shape,
+                                        bool expect_success,
+                                        const gert::SymbolShape *expected_attention_out_shape = nullptr,
+                                        const gert::SymbolShape *expected_softmax_lse_shape = nullptr) {
+  es::EsGraphBuilder builder("cpp_graph");
+
+  // Create FusedInferAttentionScore node
+  auto fused_attention =
+      CreateFusedInferAttentionScoreNode(builder, query_shape, key_shape, value_shape, block_table_shape, num_heads,
+                                         input_layout, num_key_value_heads, softmax_lse_flag);
+
+  // Set graph output
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(fused_attention.attention_out, 0), 0);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(fused_attention.softmax_lse, 1), 0);
+
+  // Build graph and get compute graph
+  auto graph = builder.BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  // Run symbolic shape inference
+  SymbolicShapeInference ssi;
+  if (expect_success) {
+    ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
+    VerifyFusedInferAttentionScoreOutputShape(cg, expected_attention_out_shape, expected_softmax_lse_shape);
+  } else {
+    ASSERT_NE(ssi.Infer(cg), ge::SUCCESS);
+  }
+}
+
+void TestFusedInferAttentionScore(const std::vector<const char *> &query_shape,
+                                  const std::vector<const char *> &key_shape,
+                                  const std::vector<const char *> &value_shape, int64_t num_heads,
+                                  const std::string &input_layout,
+                                  const gert::SymbolShape &expected_attention_out_shape,
+                                  const gert::SymbolShape &expected_softmax_lse_shape, int64_t num_key_value_heads = 8,
+                                  bool softmax_lse_flag = true,
+                                  const std::vector<const char *> &block_table_shape = {}) {
+  TestFusedInferAttentionScoreCommon(query_shape, key_shape, value_shape, num_heads, input_layout, num_key_value_heads,
+                                     softmax_lse_flag, block_table_shape, true, &expected_attention_out_shape,
+                                     &expected_softmax_lse_shape);
+}
+
+void TestFusedInferAttentionScoreException(const std::vector<const char *> &query_shape,
+                                           const std::vector<const char *> &key_shape,
+                                           const std::vector<const char *> &value_shape, int64_t num_heads,
+                                           const std::string &input_layout, int64_t num_key_value_heads = 8,
+                                           bool softmax_lse_flag = true,
+                                           const std::vector<const char *> &block_table_shape = {}) {
+  TestFusedInferAttentionScoreCommon(query_shape, key_shape, value_shape, num_heads, input_layout, num_key_value_heads,
+                                     softmax_lse_flag, block_table_shape, false);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreBSH) {
+  // Test BSH layout
+  // Input:
+  //   query/key/value shape = [batch, seq_len, hidden]
+  //   num_heads = 8
+  //   input_layout = "BSH"
+  // Expected output:
+  //   attention_out: [batch, seq_len, hidden]
+  //   softmax_lse: [batch, Symbol(num_heads), seq_len, Symbol(1)]
+  int64_t num_heads = 8;
+  std::string input_layout = "BSH";
+
+  std::vector<const char *> query_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> key_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> value_shape = {"batch", "seq_len", "hidden"};
+
+  auto expected_attention_out = gert::SymbolShape({ge::Symbol("batch"), ge::Symbol("seq_len"), ge::Symbol("hidden")});
+  auto expected_softmax_lse =
+      gert::SymbolShape({ge::Symbol("batch"), ge::Symbol(num_heads), ge::Symbol("seq_len"), ge::Symbol(1)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreBSND) {
+  // Test BSND layout
+  // Input:
+  //   query/key shape = [batch, seq_len, num_heads, head_dim]
+  //   value shape = [batch, seq_len, num_heads, head_dim_v]
+  //   num_heads = 8
+  //   input_layout = "BSND"
+  // Expected output:
+  //   attention_out: [batch, seq_len, num_heads, head_dim_v]
+  //   softmax_lse: [batch, num_heads, seq_len, Symbol(1)]
+  int64_t num_heads = 8;
+  std::string input_layout = "BSND";
+
+  std::vector<const char *> query_shape = {"batch", "seq_len", "num_heads", "head_dim"};
+  std::vector<const char *> key_shape = {"batch", "seq_len", "num_heads", "head_dim"};
+  std::vector<const char *> value_shape = {"batch", "seq_len", "num_heads", "head_dim_v"};
+
+  auto expected_attention_out = gert::SymbolShape(
+      {ge::Symbol("batch"), ge::Symbol("seq_len"), ge::Symbol("num_heads"), ge::Symbol("head_dim_v")});
+  auto expected_softmax_lse = 
+      gert::SymbolShape({ge::Symbol("batch"), ge::Symbol("num_heads"), ge::Symbol("seq_len"), ge::Symbol(1)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreBNSD) {
+  // Test BNSD layout
+  // Input:
+  //   query/key shape = [batch, num_heads, seq_len, head_dim]
+  //   value shape = [batch, num_heads, seq_len, head_dim_v]
+  //   num_heads = 8
+  //   input_layout = "BNSD"
+  // Expected output:
+  //   attention_out: [batch, num_heads, seq_len, head_dim_v]
+  //   softmax_lse: [batch, num_heads, seq_len, Symbol(1)]
+  int64_t num_heads = 8;
+  std::string input_layout = "BNSD";
+
+  std::vector<const char *> query_shape = {"batch", "num_heads", "seq_len", "head_dim"};
+  std::vector<const char *> key_shape = {"batch", "num_heads", "seq_len", "head_dim"};
+  std::vector<const char *> value_shape = {"batch", "num_heads", "seq_len", "head_dim_v"};
+
+  auto expected_attention_out = gert::SymbolShape(
+      {ge::Symbol("batch"), ge::Symbol("num_heads"), ge::Symbol("seq_len"), ge::Symbol("head_dim_v")});
+  auto expected_softmax_lse =
+      gert::SymbolShape({ge::Symbol("batch"), ge::Symbol("num_heads"), ge::Symbol("seq_len"), ge::Symbol(1)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreTND) {
+  // Test TND layout
+  // Input:
+  //   query/key shape = [seq_len, num_heads, head_dim]
+  //   value shape = [seq_len, num_heads, head_dim_v]
+  //   num_heads = 8
+  //   input_layout = "TND"
+  // Expected output:
+  //   attention_out: [seq_len, num_heads, head_dim_v]
+  //   softmax_lse: [seq_len, num_heads, 1]
+  int64_t num_heads = 8;
+  std::string input_layout = "TND";
+
+  std::vector<const char *> query_shape = {"seq_len", "num_heads", "head_dim"};
+  std::vector<const char *> key_shape = {"seq_len", "num_heads", "head_dim"};
+  std::vector<const char *> value_shape = {"seq_len", "num_heads", "head_dim_v"};
+
+  auto expected_attention_out = gert::SymbolShape(
+      {ge::Symbol("seq_len"), ge::Symbol("num_heads"), ge::Symbol("head_dim_v")});
+  auto expected_softmax_lse = 
+      gert::SymbolShape({ge::Symbol("seq_len"), ge::Symbol("num_heads"), ge::Symbol(1)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreNTD) {
+  // Test NTD layout
+  // Input:
+  //   query/key shape = [num_heads, seq_len, head_dim]
+  //   value shape = [num_heads, seq_len, head_dim_v]
+  //   num_heads = 8
+  //   input_layout = "NTD"
+  // Expected output:
+  //   attention_out: [num_heads, seq_len, head_dim_v]
+  //   softmax_lse: [seq_len, num_heads, 1]
+  int64_t num_heads = 8;
+  std::string input_layout = "NTD";
+
+  std::vector<const char *> query_shape = {"num_heads", "seq_len", "head_dim"};
+  std::vector<const char *> key_shape = {"num_heads", "seq_len", "head_dim"};
+  std::vector<const char *> value_shape = {"num_heads", "seq_len", "head_dim_v"};
+
+  auto expected_attention_out = gert::SymbolShape(
+      {ge::Symbol("num_heads"), ge::Symbol("seq_len"), ge::Symbol("head_dim_v")});
+  auto expected_softmax_lse = 
+      gert::SymbolShape({ge::Symbol("seq_len"), ge::Symbol("num_heads"), ge::Symbol(1)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreNSD) {
+  // Test NSD layout
+  // Input:
+  //   query/key shape = [num_heads, seq_len, head_dim]
+  //   value shape = [num_heads, seq_len, head_dim_v]
+  //   num_heads = 8
+  //   input_layout = "NSD"
+  // Expected output:
+  //   attention_out: [num_heads, seq_len, head_dim_v]
+  //   softmax_lse: [Symbol(1), num_heads, seq_len, Symbol(1)]
+  int64_t num_heads = 8;
+  std::string input_layout = "NSD";
+
+  std::vector<const char *> query_shape = {"num_heads", "seq_len", "head_dim"};
+  std::vector<const char *> key_shape = {"num_heads", "seq_len", "head_dim"};
+  std::vector<const char *> value_shape = {"num_heads", "seq_len", "head_dim_v"};
+
+  auto expected_attention_out = gert::SymbolShape(
+      {ge::Symbol("num_heads"), ge::Symbol("seq_len"), ge::Symbol("head_dim_v")});
+  auto expected_softmax_lse = 
+      gert::SymbolShape({ge::Symbol(1), ge::Symbol("num_heads"), ge::Symbol("seq_len"), ge::Symbol(1)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreBNSD_BSND) {
+  // Test BNSD_BSND layout
+  // Input:
+  //   query/key shape = [batch, num_heads, seq_len, head_dim]
+  //   value shape = [batch, seq_len, num_heads, head_dim_v]
+  //   num_heads = 8
+  //   input_layout = "BNSD_BSND"
+  // Expected output:
+  //   attention_out: [batch, seq_len, num_heads, head_dim_v]
+  //   softmax_lse: [batch, num_heads, seq_len, Symbol(1)]
+  int64_t num_heads = 8;
+  std::string input_layout = "BNSD_BSND";
+
+  std::vector<const char *> query_shape = {"batch", "num_heads", "seq_len", "head_dim"};
+  std::vector<const char *> key_shape = {"batch", "num_heads", "seq_len", "head_dim"};
+  std::vector<const char *> value_shape = {"batch", "seq_len", "num_heads", "head_dim_v"};
+
+  auto expected_attention_out = gert::SymbolShape(
+      {ge::Symbol("batch"), ge::Symbol("seq_len"), ge::Symbol("num_heads"), ge::Symbol("head_dim_v")});
+  auto expected_softmax_lse = 
+      gert::SymbolShape({ge::Symbol("batch"), ge::Symbol("num_heads"), ge::Symbol("seq_len"), ge::Symbol(1)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreBSH_BNSD) {
+  // Test BSH_BNSD layout
+  // Input:
+  //   query/key/value shape = [batch, seq_len, hidden]
+  //   num_heads = 8
+  //   input_layout = "BSH_BNSD"
+  // Expected output:
+  //   attention_out: [batch, num_heads, seq_len, hidden / num_heads]
+  //   softmax_lse: [batch, num_heads, seq_len, Symbol(1)]
+  int64_t num_heads = 8;
+  std::string input_layout = "BSH_BNSD";
+
+  std::vector<const char *> query_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> key_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> value_shape = {"batch", "seq_len", "hidden"};
+
+  auto expected_attention_out = gert::SymbolShape(
+      {ge::Symbol("batch"), ge::Symbol(num_heads), ge::Symbol("seq_len"), ge::Symbol("hidden") / ge::Symbol(num_heads)});
+  auto expected_softmax_lse = 
+      gert::SymbolShape({ge::Symbol("batch"), ge::Symbol(num_heads), ge::Symbol("seq_len"), ge::Symbol(1)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreNTD_TND) {
+  // Test NTD_TND layout
+  // Input:
+  //   query/key shape = [num_heads, seq_len, head_dim]
+  //   value shape = [seq_len, num_heads, head_dim_v]
+  //   num_heads = 8
+  //   input_layout = "NTD_TND"
+  // Expected output:
+  //   attention_out: [seq_len, num_heads, head_dim]
+  //   softmax_lse: [seq_len, num_heads, Symbol(1)]
+  int64_t num_heads = 8;
+  std::string input_layout = "NTD_TND";
+
+  std::vector<const char *> query_shape = {"num_heads", "seq_len", "head_dim"};
+  std::vector<const char *> key_shape = {"num_heads", "seq_len", "head_dim"};
+  std::vector<const char *> value_shape = {"seq_len", "num_heads", "head_dim_v"};
+
+  auto expected_attention_out = gert::SymbolShape(
+      {ge::Symbol("seq_len"), ge::Symbol("num_heads"), ge::Symbol("head_dim_v")});
+  auto expected_softmax_lse = 
+      gert::SymbolShape({ge::Symbol("seq_len"), ge::Symbol("num_heads"), ge::Symbol(1)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreBSH_NBSD) {
+  // Test BSH_NBSD layout
+  // Input:
+  //   query/key/value shape = [batch, seq_len, hidden]
+  //   num_heads = 8
+  //   input_layout = "BSH_NBSD"
+  // Expected output:
+  //   attention_out: [num_heads, batch, seq_len, hidden / num_heads]
+  //   softmax_lse: [batch, num_heads, seq_len, Symbol(1)]
+  int64_t num_heads = 8;
+  std::string input_layout = "BSH_NBSD";
+
+  std::vector<const char *> query_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> key_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> value_shape = {"batch", "seq_len", "hidden"};
+
+  auto expected_attention_out = gert::SymbolShape(
+      {ge::Symbol(num_heads), ge::Symbol("batch"), ge::Symbol("seq_len"), ge::Symbol("hidden") / ge::Symbol(num_heads)});
+  auto expected_softmax_lse = 
+      gert::SymbolShape({ge::Symbol("batch"), ge::Symbol(num_heads), ge::Symbol("seq_len"), ge::Symbol(1)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreBSND_NBSD) {
+  // Test BSND_NBSD layout
+  // Input:
+  //   query/key shape = [batch, seq_len, num_heads, head_dim]
+  //   value shape = [num_heads, batch, seq_len, head_dim_v]
+  //   num_heads = 8
+  //   input_layout = "BSND_NBSD"
+  // Expected output:
+  //   attention_out: [num_heads, batch, seq_len, head_dim_v]
+  //   softmax_lse: [batch, num_heads, seq_len, Symbol(1)]
+  int64_t num_heads = 8;
+  std::string input_layout = "BSND_NBSD";
+
+  std::vector<const char *> query_shape = {"batch", "seq_len", "num_heads", "head_dim"};
+  std::vector<const char *> key_shape = {"batch", "seq_len", "head_dim"};
+  std::vector<const char *> value_shape = {"num_heads", "batch", "seq_len", "head_dim_v"};
+
+  auto expected_attention_out = gert::SymbolShape(
+      {ge::Symbol("num_heads"), ge::Symbol("batch"), ge::Symbol("seq_len"), ge::Symbol("head_dim_v")});
+  auto expected_softmax_lse = 
+      gert::SymbolShape({ge::Symbol("batch"), ge::Symbol("num_heads"), ge::Symbol("seq_len"), ge::Symbol(1)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreDifferentKeyValueHeads) {
+  // Test Different key_value_heads
+  // Input:
+  //   query/key/value shape = [batch, seq_len, hidden]
+  //   num_heads = 8
+  //   num_key_value_heads = 2
+  //   input_layout = "BSH"
+  // Expected output:
+  //   attention_out: [batch, seq_len, num_heads * hidden / num_key_value_heads)]
+  //   softmax_lse: [batch, num_heads, seq_len, 1]
+  int64_t num_heads = 8;
+  int64_t num_key_value_heads = 2;
+  std::string input_layout = "BSH";
+
+  std::vector<const char *> query_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> key_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> value_shape = {"batch", "seq_len", "hidden"};
+
+  auto expected_attention_out =
+      gert::SymbolShape({ge::Symbol("batch"), ge::Symbol("seq_len"),
+                         ge::Symbol(num_heads) * (ge::Symbol("hidden") / ge::Symbol(num_key_value_heads))});
+  auto expected_softmax_lse =
+      gert::SymbolShape({ge::Symbol("batch"), ge::Symbol(num_heads), ge::Symbol("seq_len"), ge::Symbol(1)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse, num_key_value_heads, true);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreDisableSoftmaxLseOutput) {
+  // Test Disable softmax_lse output
+  // Input:
+  //   query/key/value shape = [batch, seq_len, hidden]
+  //   num_heads = 8
+  //   input_layout = "BSH"
+  //   softmax_lse_flag = false
+  // Expected output:
+  //   attention_out: [batch, seq_len, hidden]
+  //   softmax_lse: [Symbol(0)]
+  int64_t num_heads = 8;
+  bool softmax_lse_flag = false;
+  std::string input_layout = "BSH";
+
+  std::vector<const char *> query_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> key_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> value_shape = {"batch", "seq_len", "hidden"};
+
+  auto expected_attention_out = gert::SymbolShape({ge::Symbol("batch"), ge::Symbol("seq_len"), ge::Symbol("hidden")});
+  auto expected_softmax_lse = gert::SymbolShape({ge::Symbol(0)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse, num_heads, softmax_lse_flag);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreIsPageAttentionValueDimNum3) {
+  // Test Disable softmax_lse output
+  // Input:
+  //   query/key/value shape = [batch, seq_len, hidden]
+  //   num_heads = 8
+  //   input_layout = "BSH"
+  //   softmax_lse_flag = false
+  // Expected output:
+  //   attention_out: [batch, seq_len, hidden]
+  //   softmax_lse: [Symbol(0)]
+  int64_t num_heads = 8;
+  bool softmax_lse_flag = false;
+  std::string input_layout = "BSH";
+
+  std::vector<const char *> query_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> key_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> value_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> block_table_shape = {"batch", "seq_len", "hidden"};
+
+  auto expected_attention_out = gert::SymbolShape({ge::Symbol("batch"), ge::Symbol("seq_len"), ge::Symbol("hidden")});
+  auto expected_softmax_lse = gert::SymbolShape({ge::Symbol(0)});
+
+  TestFusedInferAttentionScore(query_shape, key_shape, value_shape, num_heads, input_layout, expected_attention_out,
+                               expected_softmax_lse, num_heads, softmax_lse_flag, block_table_shape);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreInvalidLayout) {
+  // Test invalid layout
+  int64_t num_heads = 8;
+  bool softmax_lse_flag = true;
+  std::string input_layout = "INVALID_LAYOUT";
+
+  std::vector<const char *> query_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> key_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> value_shape = {"batch", "seq_len", "hidden"};
+
+  // This test should fail due to invalid layout
+  TestFusedInferAttentionScoreException(query_shape, key_shape, value_shape, num_heads, input_layout, num_heads, softmax_lse_flag);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreQueryShapeDimMismatch) {
+  // Test query shape dimension mismatch with layout
+  int64_t num_heads = 8;
+  bool softmax_lse_flag = true;
+  std::string input_layout = "BSH"; // BSH layout expects 3 dimensions
+
+  // Query shape with 2 dimensions (should mismatch with BSH layout)
+  std::vector<const char *> query_shape = {"batch", "seq_len"};
+  std::vector<const char *> key_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> value_shape = {"batch", "seq_len", "hidden"};
+
+  // This test should fail due to dimension mismatch
+  TestFusedInferAttentionScoreException(query_shape, key_shape, value_shape, num_heads, input_layout, num_heads, softmax_lse_flag);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreZeroNumHeads) {
+  // Test num_heads = 0
+  int64_t num_heads = 0; // Invalid num_heads
+  bool softmax_lse_flag = true;
+  std::string input_layout = "BSH";
+
+  std::vector<const char *> query_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> key_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> value_shape = {"batch", "seq_len", "hidden"};
+
+  // This test should fail due to num_heads = 0
+  TestFusedInferAttentionScoreException(query_shape, key_shape, value_shape, num_heads, input_layout, num_heads, softmax_lse_flag);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScoreValueShapeDimMismatch) {
+  // Test value shape dimension mismatch with query shape in non-PA scenario
+  int64_t num_heads = 8;
+  bool softmax_lse_flag = true;
+  std::string input_layout = "BSH";
+
+  std::vector<const char *> query_shape = {"batch", "seq_len", "hidden"}; // 3 dimensions
+  std::vector<const char *> key_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> value_shape = {"batch", "seq_len"}; // 2 dimensions (should mismatch)
+
+  // This test should fail due to dimension mismatch
+  TestFusedInferAttentionScoreException(query_shape, key_shape, value_shape, num_heads, input_layout, num_heads, softmax_lse_flag);
+}
+
+TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScorePageAttentionValueDimInvalid) {
+  // Test invalid value dimension in Page Attention scenario
+  int64_t num_heads = 8;
+  bool softmax_lse_flag = true;
+  std::string input_layout = "BSH";
+
+  std::vector<const char *> query_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> key_shape = {"batch", "seq_len", "hidden"};
+  std::vector<const char *> value_shape = {"batch", "seq_len", "hidden", "extra", "extra", "extra"}; // 6 dimensions (should be 3/4/5)
+  std::vector<const char *> block_table_shape = {"batch", "seq_len", "hidden"}; // Enable Page Attention
+
+  // This test should fail due to invalid value dimension in Page Attention
+  TestFusedInferAttentionScoreException(query_shape, key_shape, value_shape, num_heads, input_layout, num_heads, softmax_lse_flag, block_table_shape);
+}
+
 } // namespace ge

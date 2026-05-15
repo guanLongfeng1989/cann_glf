@@ -26,6 +26,7 @@
 #include "post_process/asc_backend_post_processor.h"
 #include "post_process/scheduler_adapter/adaption_fallback_load.h"
 #include "utils/auto_fuse_config.h"
+#include "fusion/autofuse_attrs.h"
 #include "backend/backend_spec.h"
 #include "ascgen_log.h"
 
@@ -36,6 +37,7 @@
 #include "compliant_op_desc_builder.h"
 #include "esb_graph.h"
 #include "base/att_const_values.h"
+#include "graph/ascendc_ir/utils/asc_graph_utils.h"
 
 using namespace std;
 using namespace testing;
@@ -81,8 +83,8 @@ uint8_t AscSubgraphNodeCount(const NodePtr & AscNode , const string &node_type) 
 }  // namespace
 
 class LoweringAndCanfuseUT : public testing::Test {
- public:
- protected:
+  public:
+  protected:
   void SetUp() override {
     AutoFuseConfig::MutableConfig().GetMutableFusionStrategySolver().max_fusion_size = 64U;
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_transpose = true;
@@ -97,6 +99,285 @@ class LoweringAndCanfuseUT : public testing::Test {
     dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_ERROR, 0);
   }
   std::unique_ptr<es::Graph> es_graph_;
+
+  void BuildReluCastReshapeMultiRefConcatGraph() {
+    auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
+    data0.SetSymbolShape({"512", "32"});
+
+    auto data4 = es_graph_->CreateInput(1, "data4", nullptr);
+    data4.SetSymbolShape({"512", "1", "32"});
+    auto data5 = es_graph_->CreateInput(2, "data5", nullptr);
+    data5.SetSymbolShape({"512", "1", "32"});
+    auto data6 = es_graph_->CreateInput(3, "data6", nullptr);
+    data6.SetSymbolShape({"512", "1", "32"});
+
+    auto relu = es::Relu(data0);
+    relu.SetSymbolShape({"512", "32"});
+    auto cast1 = es::Cast(relu, ge::DT_FLOAT16);
+    cast1.SetSymbolShape({"512", "32"});
+
+    auto expand_axis2 = CreateConst(*es_graph_, ge::DT_INT64, {1}, std::vector<int64_t>{2});
+    expand_axis2.SetSymbolShape({"1"});
+    auto expand2 = es::ExpandDims(cast1, expand_axis2);
+    expand2.SetSymbolShape({"512", "32", "1"});
+
+    auto cast3 = es::Cast(expand2, ge::DT_FLOAT);
+    cast3.SetSymbolShape({"512", "32", "1"});
+
+    auto expand_axis1 = CreateConst(*es_graph_, ge::DT_INT64, {1}, std::vector<int64_t>{1});
+    expand_axis1.SetSymbolShape({"1"});
+    auto expand1 = es::ExpandDims(cast1, expand_axis1);
+    expand1.SetSymbolShape({"512", "1", "32"});
+
+    auto cast2 = es::Cast(expand1, ge::DT_FLOAT);
+    cast2.SetSymbolShape({"512", "1", "32"});
+    auto concat = es::ConcatD({cast2, data4, data5, data6}, 1);
+    concat.SetSymbolShape({"512", "4", "32"});
+
+    es_graph_->SetOutput(concat, 0);
+    es_graph_->SetOutput(cast3, 1);
+  }
+
+  // 构建Slice包含Broadcast的测试图结构
+  void BuildSliceWithBroadcastGraph() {
+    auto data1 = es_graph_->CreateInput(0, "data1", nullptr);
+    data1.SetSymbolShape({"128", "300"});
+    auto data2 = es_graph_->CreateInput(1, "data2", nullptr);
+    data2.SetSymbolShape({"1", "1", "32"});   // 小shape会被broadcast
+    auto data3 = es_graph_->CreateInput(2, "data3", nullptr);
+    data3.SetSymbolShape({"128", "64", "32"}); // 大shape
+
+    auto slice = es::StridedSliceD(data1, {0, 0}, {128, 64}, {1, 1});
+    slice.SetSymbolShape({"128", "64"});
+
+    // Mul会产生broadcast: {1,1,32} -> {128,64,32}
+    // lowering时slice和mul可能融合到同一个AscBackend，slice后接显式broadcast ascir节点
+    auto mul = es::Mul(data2, data3);
+    mul.SetSymbolShape({"128", "64", "32"});
+
+    auto expand_axis = CreateConst(*es_graph_, ge::DT_INT64, {1}, std::vector<int64_t>{-1});
+    expand_axis.SetSymbolShape({"1"});
+    auto expand = es::ExpandDims(slice, expand_axis);
+    expand.SetSymbolShape({"128", "64", "1"});
+
+    auto scalar = CreateConst(*es_graph_, ge::DT_FLOAT, {1}, std::vector<float>{1.23});
+    scalar.SetSymbolShape({"1"});
+    auto add = es::Add(mul, scalar);
+    add.SetSymbolShape({"128", "64", "32"});
+    auto sqrt = es::Sqrt(add);
+    sqrt.SetSymbolShape({"128", "64", "32"});
+
+    auto div = es::Div(expand, sqrt);
+    div.SetSymbolShape({"128", "64", "32"});
+
+    auto data4 = es_graph_->CreateInput(3, "data4", nullptr);
+    data4.SetSymbolShape({"128", "64", "32"});
+    auto sub = es::Sub(div, data4);
+    sub.SetSymbolShape({"128", "64", "32"});
+
+    auto prod = es::ReduceProdD(sub, {1});
+    prod.SetSymbolShape({"128", "1", "32"});
+    es_graph_->SetOutput(prod, 0);
+  }
+
+  // 检查Load节点是否有slice view op信息（通过offset判断）
+  bool CheckLoadHasSliceOffset(const ge::NodePtr &sub_node) const {
+    auto node_attr = sub_node->GetOpDesc()->GetAttrsGroup<AscNodeAttr>();
+    if (node_attr == nullptr || node_attr->ir_attr == nullptr) {
+      return false;
+    }
+    auto load_attr = dynamic_cast<ascir_op::Load::AscLoadIrAttrDef *>(node_attr->ir_attr.get());
+    if (load_attr == nullptr) {
+      return false;
+    }
+    Expression offset;
+    if (load_attr->GetOffset(offset) == GRAPH_SUCCESS) {
+      return (offset != Symbol(0) && offset != Symbol(""));
+    }
+    return false;
+  }
+
+  // 检查Load节点是否有slice view op信息（通过strides判断）
+  bool CheckLoadHasSliceStrides(const ge::NodePtr &sub_node) const {
+    auto out_anchor = sub_node->GetOutDataAnchor(0);
+    if (out_anchor == nullptr) {
+      return false;
+    }
+    auto tensor_attr = AscTensorAttr::GetTensorAttrPtr(*out_anchor);
+    if (tensor_attr == nullptr) {
+      return false;
+    }
+    for (size_t i = 0; i < tensor_attr->strides.size(); ++i) {
+      if (BackendUtils::IsEq(tensor_attr->strides[i], Symbol(1)) == false &&
+          tensor_attr->strides[i].IsValid()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // 验证AscIr子图中是否包含Broadcast和Slice节点
+  bool VerifySliceAndBroadcastInAscIr(const ComputeGraphPtr &cg, bool &found_broadcast_node,
+                                       bool &found_slice_load_node) const {
+    for (const auto &node : cg->GetDirectNode()) {
+      if (node->GetType() != kAscBackendType) {
+        continue;
+      }
+      auto attr = GetOrCreateAutoFuseAttrs(node->GetOpDesc());
+      if (attr == nullptr || attr->GetAscGraph() == nullptr) {
+        continue;
+      }
+      auto sub_graph = AscGraphUtils::GetComputeGraph(*(attr->GetAscGraph()));
+      if (sub_graph == nullptr) {
+        continue;
+      }
+      for (const auto &sub_node : sub_graph->GetDirectNode()) {
+        // 检查是否有显式Broadcast节点
+        if (sub_node->GetType() == att::kBroadcast) {
+          found_broadcast_node = true;
+        }
+        // 检查是否有Slice类型节点
+        if (sub_node->GetType() == kSliceType) {
+          found_slice_load_node = true;
+        }
+        // 检查Load节点是否有slice信息
+        if (sub_node->GetType() == att::kLoad) {
+          if (CheckLoadHasSliceOffset(sub_node) || CheckLoadHasSliceStrides(sub_node)) {
+            found_slice_load_node = true;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  // 统计AscBackend节点数量
+  size_t CountAscBackendNodes(const ComputeGraphPtr &cg) const {
+    size_t count = 0;
+    for (const auto &node : cg->GetDirectNode()) {
+      if (node->GetType() == kAscBackendType) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  void PrintComputeGraphNodes(const ComputeGraphPtr &cg) {
+    for (const auto &node : cg->GetAllNodes()) {
+      std::cout << "Node: " << node->GetName() << ", Type: " << node->GetType() << std::endl;
+    }
+  }
+
+  void PrintAscBackendNodesInfo(const ComputeGraphPtr &cg) {
+    for (const auto &node : cg->GetDirectNode()) {
+      if (node->GetType() == "AscBackend") {
+        auto autofuse_attr = BackendUtils::GetNodeAutoFuseAttr(node);
+        ASSERT_NE(autofuse_attr, nullptr);
+
+        bool is_concat = autofuse_attr->HasFuseType(loop::FuseType::kConcat);
+        std::cout << "=== AscBackend: " << node->GetName() << ", is_concat: " << is_concat << " ===" << std::endl;
+
+        const auto attr = node->GetOpDesc()->GetAttrsGroup<ge::AutoFuseAttrs>();
+        ASSERT_NE(attr, nullptr);
+        ASSERT_NE(attr->GetAscGraph(), nullptr);
+
+        for (const auto &asc_node : attr->GetAscGraph()->GetAllNodes()) {
+          asc_adapt::TensorInfo tensor_desc;
+          ASSERT_EQ(asc_adapt::GetTensorInfo(asc_node, tensor_desc), SUCCESS);
+          std::cout << "  AscNode: " << asc_node->GetName() << ", Type: " << asc_node->GetType()
+                    << ", Repeats: " << AutofuseUtils::VectorToStr(tensor_desc.repeats) << std::endl;
+        }
+      }
+    }
+  }
+
+  void VerifyAscNodeNoSizeOneAxis(const NodePtr &asc_node, bool is_concat) {
+    asc_adapt::TensorInfo tensor_desc;
+    ASSERT_EQ(asc_adapt::GetTensorInfo(asc_node, tensor_desc), SUCCESS);
+    std::cout << "  AscNode: " << asc_node->GetName() << ", Type: " << asc_node->GetType()
+              << ", Repeats: " << AutofuseUtils::VectorToStr(tensor_desc.repeats) << std::endl;
+    if (!is_concat) {
+      for (size_t i = 0; i < tensor_desc.repeats.size(); ++i) {
+        EXPECT_NE(tensor_desc.repeats[i], 1) << "Found size=1 axis in " << asc_node->GetName();
+      }
+    }
+  }
+
+  void VerifyAscBackendNode(const NodePtr &node) {
+    auto autofuse_attr = BackendUtils::GetNodeAutoFuseAttr(node);
+    ASSERT_NE(autofuse_attr, nullptr);
+
+    bool is_concat = autofuse_attr->HasFuseType(loop::FuseType::kConcat);
+    std::cout << "=== AscBackend: " << node->GetName() << ", is_concat: " << is_concat << " ===" << std::endl;
+
+    const auto attr = node->GetOpDesc()->GetAttrsGroup<ge::AutoFuseAttrs>();
+    ASSERT_NE(attr, nullptr);
+    ASSERT_NE(attr->GetAscGraph(), nullptr);
+
+    for (const auto &asc_node : attr->GetAscGraph()->GetAllNodes()) {
+      VerifyAscNodeNoSizeOneAxis(asc_node, is_concat);
+    }
+  }
+
+  void VerifyFusedAscBackendNodes(const ComputeGraphPtr &cg) {
+    for (const auto &node : cg->GetDirectNode()) {
+      if (node->GetType() != "FusedAscBackend") {
+        continue;
+      }
+      std::cout << "=== FusedAscBackend: " << node->GetName() << " ===" << std::endl;
+      const auto attr = node->GetOpDescBarePtr()->GetAttrsGroup<AutoFuseAttrs>();
+      auto ge_or_fused_asc_backend_graph = attr->GetFuseComputeGraph();
+      for (const auto &node : ge_or_fused_asc_backend_graph->GetAllNodes()) {
+        if (node->GetType() == "AscBackend") {
+          VerifyAscBackendNode(node);
+        }
+      }
+    }
+  }
+
+  void VerifySingleAscBackendStridesAlignment(const NodePtr &asc_backend_node) {
+    auto autofuse_attr = BackendUtils::GetNodeAutoFuseAttr(asc_backend_node);
+    ASSERT_NE(autofuse_attr, nullptr);
+    const auto attr = asc_backend_node->GetOpDesc()->GetAttrsGroup<ge::AutoFuseAttrs>();
+    ASSERT_NE(attr, nullptr);
+    ASSERT_NE(attr->GetAscGraph(), nullptr);
+
+    std::cout << "=== AscBackend: " << asc_backend_node->GetName() << " ===" << std::endl;
+    for (const auto &asc_node : attr->GetAscGraph()->GetAllNodes()) {
+      asc_adapt::TensorInfo tensor_desc;
+      ASSERT_EQ(asc_adapt::GetTensorInfo(asc_node, tensor_desc), SUCCESS);
+      std::cout << "  AscNode: " << asc_node->GetName()
+                << ", Type: " << asc_node->GetType()
+                << ", Repeats: " << AutofuseUtils::VectorToStr(tensor_desc.repeats)
+                << ", Strides: " << AutofuseUtils::VectorToStr(tensor_desc.strides)
+                << std::endl;
+      for (size_t i = 0; i < tensor_desc.repeats.size(); ++i) {
+        if (BackendUtils::IsEqOne(tensor_desc.repeats[i])) {
+          EXPECT_TRUE(BackendUtils::IsEqZero(tensor_desc.strides[i]))
+              << "Node " << asc_node->GetName() << " axis " << i
+              << " repeats=1 but strides=" << tensor_desc.strides[i].Serialize().get()
+              << " (expected 0)";
+        }
+      }
+    }
+  }
+
+  void VerifyRepeatsOneImpliesStridesZero(const ComputeGraphPtr &cg) {
+    for (const auto &node : cg->GetDirectNode()) {
+      if (node->GetType() == "FusedAscBackend") {
+        const auto attr = node->GetOpDescBarePtr()->GetAttrsGroup<AutoFuseAttrs>();
+        auto fused_graph = attr->GetFuseComputeGraph();
+        for (const auto &inner_node : fused_graph->GetAllNodes()) {
+          if (inner_node->GetType() == kAscBackendType) {
+            VerifySingleAscBackendStridesAlignment(inner_node);
+          }
+        }
+      }
+      if (node->GetType() == kAscBackendType) {
+        VerifySingleAscBackendStridesAlignment(node);
+      }
+    }
+  }
 };
 
 TEST_F(LoweringAndCanfuseUT, EleAndEleLoweringCanfuse) {
@@ -1328,6 +1609,288 @@ TEST_F(LoweringAndCanfuseUT, BroadcastWithReduceInSameAxis2) {
   auto ZERO = Symbol(0);
 
   VerifyBroadcastAndReduceNodes(cg, s0, s1, s2, ONE);
+}
+
+TEST_F(LoweringAndCanfuseUT, ReluCastReshapeMultiRefConcat) {
+  BuildReluCastReshapeMultiRefConcatGraph();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+
+  std::cout << "=== Before Lowering ===" << std::endl;
+  PrintComputeGraphNodes(cg);
+
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+  PrintAscBackendNodesInfo(cg);
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+
+  std::cout << "=== After Post Process ===" << std::endl;
+  PrintComputeGraphNodes(cg);
+  VerifyFusedAscBackendNodes(cg);
+
+  SetCurShapeEnvContext(nullptr);
+}
+
+// =====================================================
+// SliceSplitFusionStrategy::CanFuse 测试用例
+// =====================================================
+
+// 场景1: Slice节点内部包含显式Broadcast AscIr节点
+// 关键：在lowering阶段，slice和含有broadcast的节点融合到同一个AscBackend
+// 导致slice后边接了显式的broadcast ascir节点
+TEST_F(LoweringAndCanfuseUT, SliceContainsBroadcastAscIrNode) {
+  BuildSliceWithBroadcastGraph();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  // 校验AscIr子图中的节点结构：slice表示为非连续strides的Load，broadcast显式表示为Broadcast节点
+  bool found_broadcast_node = false;
+  bool found_slice_load_node = false;
+  VerifySliceAndBroadcastInAscIr(cg, found_broadcast_node, found_slice_load_node);
+  // 校验：在包含broadcast的场景中，应该能找到显式Broadcast节点和slice相关节点
+  EXPECT_TRUE(found_broadcast_node);
+  EXPECT_TRUE(found_slice_load_node);
+
+  // 记录融合前AscBackend节点数
+  size_t asc_backend_count_before = CountAscBackendNodes(cg);
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  // 记录融合后AscBackend节点数，验证融合效果
+  size_t asc_backend_count_after = CountAscBackendNodes(cg);
+  // 禁止融合：AscBackend节点数应保持不变
+  EXPECT_EQ(asc_backend_count_after, asc_backend_count_before);
+
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  SetCurShapeEnvContext(nullptr);
+}
+
+
+// 场景4: 前序Slice Load + 后续Transpose Load
+// 构造：node1(slice) -> node2(transpose)，测试slice后接transpose的场景
+TEST_F(LoweringAndCanfuseUT, SliceFollowedByTranspose) {
+  [this]() {
+    auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
+    data0.SetSymbolShape({"64", "128"});
+
+    // node1: slice操作
+    auto slice = es::StridedSliceD(data0, {0, 0}, {64, 64}, {1, 1});
+    slice.SetSymbolShape({"64", "64"});
+
+    // node2: transpose操作
+    auto perms = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{1, 0});
+    perms.SetSymbolShape({"2"});
+    auto transpose = es::Transpose(slice, perms);
+    transpose.SetSymbolShape({"64", "64"});
+
+    auto abs = es::Abs(transpose);
+    abs.SetSymbolShape({"64", "64"});
+    es_graph_->SetOutput(abs, 0);
+  }();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  // 记录融合前AscBackend节点数
+  size_t asc_backend_count_before = CountAscBackendNodes(cg);
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  // 记录融合后AscBackend节点数，验证融合效果
+  size_t asc_backend_count_after = CountAscBackendNodes(cg);
+  // slice不与transpose融合，但abs和transpose可以融合，节点数减少1
+  EXPECT_EQ(asc_backend_count_after, asc_backend_count_before - 1);
+
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  SetCurShapeEnvContext(nullptr);
+}
+
+// 场景5: 前序Transpose Load + 后续Slice Load
+// 构造：node1(transpose) -> node2(slice)，测试transpose后接slice的场景
+TEST_F(LoweringAndCanfuseUT, TransposeFollowedBySlice) {
+  [this]() {
+    auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
+    data0.SetSymbolShape({"128", "64"});
+
+    // node1: transpose操作
+    auto perms = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{1, 0});
+    perms.SetSymbolShape({"2"});
+    auto transpose = es::Transpose(data0, perms);
+    transpose.SetSymbolShape({"64", "128"});
+
+    // node2: slice操作，输入来自transpose
+    auto slice = es::StridedSliceD(transpose, {0, 0}, {64, 64}, {1, 1});
+    slice.SetSymbolShape({"64", "64"});
+
+    auto abs = es::Abs(slice);
+    abs.SetSymbolShape({"64", "64"});
+    es_graph_->SetOutput(abs, 0);
+  }();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  // 记录融合前AscBackend节点数
+  size_t asc_backend_count_before = CountAscBackendNodes(cg);
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  // 记录融合后AscBackend节点数，验证融合效果
+  size_t asc_backend_count_after = CountAscBackendNodes(cg);
+  // 禁止融合：AscBackend节点数应保持不变
+  EXPECT_EQ(asc_backend_count_after, asc_backend_count_before);
+
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  SetCurShapeEnvContext(nullptr);
+}
+
+// 场景6: Slice输出连接多个后续节点，transpose强制realize使slice独立为AscBackend
+// slice输出同时被transpose和mul引用，验证多输出分支场景下的融合判断
+TEST_F(LoweringAndCanfuseUT, SliceOutputToMultipleNodes) {
+  [this]() {
+    auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
+    data0.SetSymbolShape({"64", "128"});
+
+    auto data3 = es_graph_->CreateInput(1, "data3", nullptr);
+    data3.SetSymbolShape({"64", "64"});
+
+    auto slice = es::StridedSliceD(data0, {0, 0}, {64, 64}, {1, 1});
+    slice.SetSymbolShape({"64", "64"});
+
+    // transpose: LowerTranspose realize slice → slice独立kSliceSplit AscBackend
+    auto perms = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{1, 0});
+    perms.SetSymbolShape({"2"});
+    auto transpose = es::Transpose(slice, perms);
+    transpose.SetSymbolShape({"64", "64"});
+
+    auto abs1 = es::Abs(transpose);
+    abs1.SetSymbolShape({"64", "64"});
+
+    // slice的另一条输出分支
+    auto mul = es::Mul(slice, data3);
+    mul.SetSymbolShape({"64", "64"});
+
+    auto final_add = es::Add(abs1, mul);
+    final_add.SetSymbolShape({"64", "64"});
+    es_graph_->SetOutput(final_add, 0);
+  }();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  size_t asc_backend_count_before = CountAscBackendNodes(cg);
+  EXPECT_GE(asc_backend_count_before, 2U);
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  size_t asc_backend_count_after = CountAscBackendNodes(cg);
+  // 多输出分支场景：Lowering将连通分量合并为单一AscBackend，无法产生多AscBackend验证融合
+  // 暂用宽松预期，待Lowering拆分逻辑优化后强化验证
+  EXPECT_EQ(asc_backend_count_after, asc_backend_count_before);
+
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  SetCurShapeEnvContext(nullptr);
+}
+
+// 场景7: 前序Slice + 后续节点其中一个输入是Slice，另一个输入经过Broadcast
+// 构造：测试CheckIfSubGraphLinksHaveSpecifiedLoadTypePairs在不同连接边的判断
+TEST_F(LoweringAndCanfuseUT, SliceWithMixedLoadTypes) {
+  [this]() {
+    auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
+    data0.SetSymbolShape({"128", "64"});
+    auto data1 = es_graph_->CreateInput(1, "data1", nullptr);
+    data1.SetSymbolShape({"1", "32"});   // broadcast
+    auto data2 = es_graph_->CreateInput(2, "data2", nullptr);
+    data2.SetSymbolShape({"128", "32"});
+
+    // node1: slice操作
+    auto slice = es::StridedSliceD(data0, {0, 0}, {128, 32}, {1, 1});
+    slice.SetSymbolShape({"128", "32"});
+
+    // node2的输入1: 来自slice (slice load)
+    // node2的输入2: 来自mul (broadcast load)
+    auto mul = es::Mul(data1, data2);  // broadcast
+    mul.SetSymbolShape({"128", "32"});
+
+    auto add = es::Add(slice, mul);
+    add.SetSymbolShape({"128", "32"});
+    es_graph_->SetOutput(add, 0);
+  }();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  // 记录融合前AscBackend节点数
+  size_t asc_backend_count_before = CountAscBackendNodes(cg);
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  // 记录融合后AscBackend节点数，验证融合效果
+  size_t asc_backend_count_after = CountAscBackendNodes(cg);
+  // 禁止融合：AscBackend节点数应保持不变
+  EXPECT_EQ(asc_backend_count_after, asc_backend_count_before);
+
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  SetCurShapeEnvContext(nullptr);
 }
 
 }  // namespace ge

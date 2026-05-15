@@ -26,6 +26,7 @@
 #include "graph/utils/node_utils.h"
 #include "graph/utils/op_desc_utils.h"
 #include "graph/utils/tensor_utils.h"
+#include "graph/utils/tensor_utils_ex.h"
 #include "graph/utils/type_utils.h"
 #include "graph/utils/op_desc_utils_ex.h"
 #include "api/gelib/gelib.h"
@@ -78,7 +79,7 @@ ge::Status SaveSoftSyncOpWeightByDependNames(const ge::NodePtr &node, const std:
   for (const auto &depend_name : depend_names) {
     const int32_t input_idx = op_desc->GetInputIndexByName(depend_name);
     if (input_idx == kInvalidIndexNum) {
-      GELOGW("Can not find soft sync op[%s]'s input of name: %s.", op_desc->GetName().c_str(), depend_name.c_str());
+      GELOGW("Cannot find soft sync op[%s]'s input of name: %s.", op_desc->GetName().c_str(), depend_name.c_str());
       continue;
     }
     const auto in_data_anchor = node->GetInDataAnchor(input_idx);
@@ -156,7 +157,7 @@ Status ModelBuilder::CalcOutputSize(const ge::NodePtr &n) const {
     GE_IF_BOOL_EXEC(dim_num > DIM_DEFAULT_SIZE, TensorUtils::SetRealDimCnt(desc_temp, dim_num));
     // calculate tensor size
     int64_t size_temp = 0;
-    graphStatus graph_status = TensorUtils::GetTensorMemorySizeInBytes(desc_temp, size_temp);
+    graphStatus graph_status = TensorUtilsEx::GetTensorMemorySizeInBytesWithAutoPadding(desc_temp, size_temp);
     if (graph_status != GRAPH_SUCCESS) {
       REPORT_INNER_ERR_MSG("E19999", "Get tensor size in bytes failed for op:%s(%s) index:%u",
                         node_op_desc->GetName().c_str(), node_op_desc->GetType().c_str(), index);
@@ -248,7 +249,7 @@ void ModelBuilder::ReuseWeightMem(const size_t output_size, GeTensorPtr &weight,
   }
   const auto it = reuse_weight_map_.find(output_size);
   if (it == reuse_weight_map_.end()) {
-    GELOGD("can not find same size %zu", output_size);
+    GELOGD("cannot find same size %zu", output_size);
     std::vector<std::pair<void *, size_t>> tmp_weight_info;
     tmp_weight_info.emplace_back(std::make_pair(static_cast<void *>(weight->MutableData().data()),
         current_mem_offset));
@@ -265,7 +266,7 @@ void ModelBuilder::ReuseWeightMem(const size_t output_size, GeTensorPtr &weight,
       }
     }
     if (!find_same_const) {
-      GELOGD("Can not find same const value, size is %zu", output_size);
+      GELOGD("Cannot find same const value, size is %zu", output_size);
       weights_info.emplace_back(std::make_pair(static_cast<void *>(weight->MutableData().data()),
           current_mem_offset));
       weight_offset_need_feeded_.insert(current_mem_offset);
@@ -305,6 +306,43 @@ Status ModelBuilder::AdjustConstWeightSize(const ge::NodePtr &node, size_t &mem_
   return SUCCESS;
 }
 
+Status ModelBuilder::SetNodeFormatToND(const ge::OpDescPtr &node_op_desc) const {
+  auto inputDescsPtr = node_op_desc->GetAllInputsDescPtr();
+  auto outputDescsPtr = node_op_desc->GetAllOutputsDescPtr();
+  ge::Format format = ge::FORMAT_ND;
+  for (auto &inputDescPtr : inputDescsPtr) {
+    GE_CHECK_NOTNULL(inputDescPtr);
+    if (AttrUtils::HasAttr(*inputDescPtr, ATTR_NAME_ORIGIN_FORMAT_IS_SET)) {
+      continue;
+    }
+    inputDescPtr->SetFormat(format);
+    inputDescPtr->SetOriginFormat(format);
+  }
+  for (auto &outputDescPtr : outputDescsPtr) {
+    GE_CHECK_NOTNULL(outputDescPtr);
+    if (AttrUtils::HasAttr(*outputDescPtr, ATTR_NAME_ORIGIN_FORMAT_IS_SET)) {
+      continue;
+    }
+    outputDescPtr->SetFormat(format);
+    outputDescPtr->SetOriginFormat(format);
+  }
+  return SUCCESS;
+}
+
+// 图编译后期，在 CalcOutputSize里面对opdesc上面的输出size进行了padding 32操作，但是实际weight申请内存时并没有做padding32操作
+// 导致在加载期，会存在拷贝越界情况。实际修改我们padding 32后做了512对齐，目的是确保下一个子图起始地址是512对齐的，不然copy性能会变差
+Status ModelBuilder::AlignWeightOffset() {
+  GELOGD("Before alignment processing, weight_offset_ is %zu", weight_offset_);
+  if (weight_offset_ > 0U) {
+    const size_t padding_size = static_cast<size_t>(ge::TensorUtilsEx::GetPaddingSize());
+    GE_CHK_STATUS_RET(CheckSizeTAddOverflow(weight_offset_, (padding_size + MEM_ALIGN_SIZE - 1)),
+                      "32-aligned weights overflow, weight_offset_ is %zu", weight_offset_);
+    weight_offset_ = (weight_offset_ + padding_size + MEM_ALIGN_SIZE - 1) / MEM_ALIGN_SIZE * MEM_ALIGN_SIZE;
+  }
+  GELOGD("After add 32 and then do 512 alignment, weight_offset_ is %zu", weight_offset_);
+  return SUCCESS;
+}
+
 Status ModelBuilder::SetInputOutputDesc() {
   Status ret;
   for (const ge::NodePtr &n : compute_graph_->GetNodes(compute_graph_->GetGraphUnknownFlag())) {
@@ -321,27 +359,7 @@ Status ModelBuilder::SetInputOutputDesc() {
         (!node_op_desc->HasAttr("_is_single_op")) &&
         (OpTypeUtils::IsDataNode(type) || (type == NETOUTPUT));
     if (set_nd) {
-      auto inputDescsPtr = node_op_desc->GetAllInputsDescPtr();
-      auto outputDescsPtr = node_op_desc->GetAllOutputsDescPtr();
-      ge::Format format = ge::FORMAT_ND;
-      for (auto &inputDescPtr : inputDescsPtr) {
-        GE_CHECK_NOTNULL(inputDescPtr);
-        if (AttrUtils::HasAttr(*inputDescPtr, ATTR_NAME_ORIGIN_FORMAT_IS_SET)) {
-          continue;
-        }
-
-        inputDescPtr->SetFormat(format);
-        inputDescPtr->SetOriginFormat(format);
-      }
-      for (auto &outputDescPtr : outputDescsPtr) {
-        GE_CHECK_NOTNULL(outputDescPtr);
-        if (AttrUtils::HasAttr(*outputDescPtr, ATTR_NAME_ORIGIN_FORMAT_IS_SET)) {
-          continue;
-        }
-
-        outputDescPtr->SetFormat(format);
-        outputDescPtr->SetOriginFormat(format);
-      }
+      GE_CHK_STATUS_RET(SetNodeFormatToND(node_op_desc), "[Set][NodeFormatToND] failed");
     }
     if (OpTypeUtils::IsDataNode(type)) {
       GELOGD("Data node: %s.", n->GetName().c_str());
@@ -361,15 +379,7 @@ Status ModelBuilder::SetInputOutputDesc() {
     GE_IF_BOOL_EXEC(((weight_offset_ > 0) && (weight_offset_ % MEM_ALIGN_SIZE != 0)),
                     weight_offset_ = (weight_offset_ + MEM_ALIGN_SIZE - 1) / MEM_ALIGN_SIZE * MEM_ALIGN_SIZE);
   }
-  // 图编译后期，在 CalcOutputSize里面对opdesc上面的输出size进行了padding 32操作，但是实际weight申请内存时并没有做padding32操作
-  // 导致在加载期，会存在拷贝越界情况。实际修改我们padding 32后做了512对齐，目的是确保下一个子图起始地址是512对齐的，不然copy性能会变差
-  GELOGD("Before alignment processing, weight_offset_ is %zu", weight_offset_);
-  if (weight_offset_ > 0U) {
-    GE_CHK_STATUS_RET(CheckSizeTAddOverflow(weight_offset_, (kAlignBytes + MEM_ALIGN_SIZE - 1)),
-                      "32-aligned weights overflow, weight_offset_ is %zu", weight_offset_);
-    weight_offset_ = (weight_offset_ + kAlignBytes + MEM_ALIGN_SIZE - 1) / MEM_ALIGN_SIZE * MEM_ALIGN_SIZE;
-  }
-  GELOGD("After add 32 and then do 512 alignment, weight_offset_ is %zu", weight_offset_);
+  GE_CHK_STATUS_RET(AlignWeightOffset(), "[Align][WeightOffset] failed");
   GE_CHK_STATUS_RET(compute_graph_->TopologicalSorting(),
                     "[Call][TopologicalSorting] failed, graph:%s",
                     compute_graph_->GetName().c_str());
@@ -706,7 +716,7 @@ Status ModelBuilder::MergeWeights() {
     int64_t offset = 0;
     if (ge::TensorUtils::GetDataOffset(weight->GetTensorDesc(), offset) != SUCCESS) {
       GELOGW("Can't get const op offset, name: %s", node->GetName().c_str());
-      continue;  // continue to merge if can not get offset
+      continue;  // continue to merge if cannot get offset
     }
 
     // Get const op weight data

@@ -9,46 +9,35 @@
 # -----------------------------------------------------------------------------------------------------------
 
 cmake_minimum_required(VERSION 3.16)
+include(cmake/fetch_cann_cmake.cmake)
 project(CANN-GRAPH-ENGINE)
 
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+init_cann_project()
+
 set(BASE_DIR ${CMAKE_CURRENT_LIST_DIR})
 
-# 存在`.dev_env`文件说明是蓝区开发环境，并且调用了`prepare_dev_env.sh`完成了开发环境准备
-# 除了设置好`.dev_env`中有的环境变量外，还会设置其他几个蓝区开发的必要变量
-if(EXISTS "${CMAKE_SOURCE_DIR}/.dev_env")
-    set(ENABLE_OPEN_SRC True)
-    set(ENABLE_GE_UT ON)
-    set(ENABLE_GE_ST ON)
-    set(ENABLE_TEST True)
-    # Read the file into a list of lines
-    file(STRINGS "${CMAKE_SOURCE_DIR}/.dev_env" DEV_ENV_LINES)
+include(cmake/function.cmake)
+set_common_params()
 
-    # Process each line
-    foreach(line IN LISTS DEV_ENV_LINES)
-        string(STRIP "${line}" line)
-        if(line MATCHES "^([^=]+)=(.*)$")
-            set(var_name "${CMAKE_MATCH_1}")
-            set(var_value "${CMAKE_MATCH_2}")
-            # Remove any leading/trailing whitespace
-            string(STRIP "${var_name}" var_name)
-            string(STRIP "${var_value}" var_value)
-            # Set the variable
-            set(${var_name} ${var_value})
-        endif()
-    endforeach()
- 
-    set(ASCEND_INSTALL_PATH ${ASCEND_INSTALL_PATH}/latest)
+# init_cann_project() redefines __FILE__ to filename-only via $(notdir), which breaks
+# tests that derive source directory paths from __FILE__ and fails on filenames with spaces.
+# In test mode, restore default compile commands to preserve __FILE__ full path.
+if(ENABLE_TEST OR ENABLE_GE_UT OR ENABLE_RT2_UT OR RUN_TEST)
+    set(CMAKE_CXX_COMPILE_OBJECT "<CMAKE_CXX_COMPILER> <DEFINES> <INCLUDES> <FLAGS> -o <OBJECT> -c <SOURCE>")
+    set(CMAKE_C_COMPILE_OBJECT "<CMAKE_C_COMPILER> <DEFINES> <INCLUDES> <FLAGS> -o <OBJECT> -c <SOURCE>")
 endif()
 
-find_program(CCACHE_PROGRAM ccache)
-if(CCACHE_PROGRAM)
-    set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
-    set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
-endif(CCACHE_PROGRAM)
-
-set(OPEN_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../open_source")
-
+set(SUPPORTED_COMPONENTS "ge-compiler;ge-executor;dflow-executor")
+if(DEFINED CANN_PACKAGES)
+    set(BUILD_COMPONENT "")
+    foreach(cann_pkg IN LISTS CANN_PACKAGES)
+        if("${cann_pkg}" IN_LIST SUPPORTED_COMPONENTS)
+            list(APPEND BUILD_COMPONENT "${cann_pkg}")
+        endif()
+    endforeach()
+elseif(NOT ENABLE_TEST AND (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC))
+    set(BUILD_COMPONENT "${SUPPORTED_COMPONENTS}")
+endif()
 if(DEFINED BUILD_COMPONENT)
     message(STATUS "Build pkgs in divided mode")
     option(BUILD_PKG_COMPONENT "Build pkgs in divided mode" TRUE)
@@ -59,7 +48,7 @@ endif()
 
 if (NOT DEFINED CMAKE_MODULE_PATH OR NOT DEFINED CMAKE_PREFIX_PATH)
     # In a developer environment, neither CMAKE_MODULE_PATH nor CMAKE_PREFIX_PATH is set.
-    if (NOT DEFINED ASCEND_INSTALL_PATH OR NOT DEFINED ASCEND_3RD_LIB_PATH)
+    if (NOT DEFINED ASCEND_INSTALL_PATH OR NOT DEFINED CANN_3RD_LIB_PATH)
         message(FATAL_ERROR "Environment setup incomplete.\n"
                 "To complete the setup, please refer to https://gitcode.com/cann/ge/blob/master/docs/build.md#2-%E5%AE%89%E8%A3%85%E8%BD%AF%E4%BB%B6%E5%8C%85.")
     endif ()
@@ -69,26 +58,26 @@ if (NOT DEFINED CMAKE_MODULE_PATH)
     set(CMAKE_MODULE_PATH
         ${CMAKE_CURRENT_LIST_DIR}/cmake/modules
         ${CMAKE_CURRENT_LIST_DIR}/cmake/third_party/scripts/modules
-        ${ASCEND_3RD_LIB_PATH}/cmake/modules
+        ${CANN_3RD_LIB_PATH}/cmake/modules
     )
 endif()
 
 if (NOT DEFINED CMAKE_PREFIX_PATH)
     set(CMAKE_PREFIX_PATH
-        ${ASCEND_3RD_LIB_PATH}/json
-        ${ASCEND_3RD_LIB_PATH}/openssl
-        ${ASCEND_3RD_LIB_PATH}/protoc
-        ${ASCEND_3RD_LIB_PATH}/protoc_grpc
-        ${ASCEND_3RD_LIB_PATH}/grpc
-        ${ASCEND_3RD_LIB_PATH}/protobuf_static
-        ${ASCEND_3RD_LIB_PATH}/ascend_protobuf
-        ${ASCEND_3RD_LIB_PATH}/ascend_protobuf_static
-        ${ASCEND_3RD_LIB_PATH}/gtest_shared/lib64/cmake/GTest
-        ${ASCEND_3RD_LIB_PATH}/benchmark
-        ${ASCEND_3RD_LIB_PATH}/pybind11
-        ${ASCEND_3RD_LIB_PATH}/symengine/lib/cmake/symengine
-        ${ASCEND_3RD_LIB_PATH}/boost/lib/cmake/Boost-1.87.0
-        ${ASCEND_3RD_LIB_PATH}/zlib
+        ${CANN_3RD_LIB_PATH}/json
+        ${CANN_3RD_LIB_PATH}/openssl
+        ${CANN_3RD_LIB_PATH}/protoc
+        ${CANN_3RD_LIB_PATH}/protoc_grpc
+        ${CANN_3RD_LIB_PATH}/grpc
+        ${CANN_3RD_LIB_PATH}/protobuf_static
+        ${CANN_3RD_LIB_PATH}/ascend_protobuf
+        ${CANN_3RD_LIB_PATH}/ascend_protobuf_static
+        ${CANN_3RD_LIB_PATH}/gtest_shared/lib64/cmake/GTest
+        ${CANN_3RD_LIB_PATH}/benchmark
+        ${CANN_3RD_LIB_PATH}/pybind11
+        ${CANN_3RD_LIB_PATH}/symengine/lib/cmake/symengine
+        ${CANN_3RD_LIB_PATH}/boost/lib/cmake/Boost-1.87.0
+        ${CANN_3RD_LIB_PATH}/zlib
         ${ASCEND_INSTALL_PATH}
         ${ASCEND_INSTALL_PATH}/pkg_inc
     )
@@ -97,7 +86,7 @@ endif()
 include(CMakePrintHelpers)
 message(STATUS "Variables in air project:")
 cmake_print_variables(ASCEND_INSTALL_PATH)
-cmake_print_variables(ASCEND_3RD_LIB_PATH)
+cmake_print_variables(CANN_3RD_LIB_PATH)
 cmake_print_variables(CMAKE_BUILD_TYPE)
 cmake_print_variables(CMAKE_INSTALL_PREFIX)
 cmake_print_variables(CMAKE_PREFIX_PATH)
@@ -125,8 +114,6 @@ else()
 endif()
 
 if (ENABLE_ACL_UT)
-    set(METADEF_DIR ${CMAKE_CURRENT_LIST_DIR}/base/metadef)
-
     include(cmake/intf_pub_linux.cmake)
     find_package(GTest CONFIG REQUIRED)
     find_package(securec MODULE REQUIRED)
@@ -156,6 +143,11 @@ cmake_print_variables(ENABLE_OPEN_SRC ENABLE_TEST ENABLE_GE_BENCHMARK ENABLE_GE_
 cmake_print_variables(BUILD_OPEN_PROJECT ENABLE_LLT_COV ENABLE_FE_LLT ENABLE_FFTS_LLT ENABLE_AICPU_LLT ENABLE_DVPP_LLT
         ENABLE_HCCE_LLT ENABLE_RTS_LLT ENABLE_UT ENABLE_ST, HI_PYTHON ENABLE_ASAN ENABLE_GCOV)
 
+# 针对 GCC/Clang 编译器, 开启编译告警转报错
+# TODO(For autofuse): Remove ' AND (NOT DEFINED ENV{DISABLE_COMPILATION_WERROR})' and fix the related compilation errors.
+if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND (NOT DEFINED ENV{DISABLE_COMPILATION_WERROR}))
+    add_compile_options(-Wall -Wextra -Werror -Wfloat-equal)
+endif()
 # 针对 Clang 编译器，关闭特定警告（避免 -Werror 触发编译错误）
 if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(STATUS "Add compile option for Clang.")
@@ -171,6 +163,12 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     add_compile_options(-Wno-error)
 endif()
 
+if (CMAKE_CXX_COMPILER_ID MATCHES "GNU")
+    if (CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "14.0")
+        add_compile_options(-Wno-free-nonheap-object)
+    endif()
+endif()
+
 set(CMAKE_VERBOSE_MAKEFILE True)
 
 set(INSTALL_BASE_DIR "")
@@ -180,6 +178,7 @@ set(INSTALL_INCLUDE_DIR include)
 set(INSTALL_CONFIG_DIR cmake)
 
 include(CMakePackageConfigHelpers)
+include(cmake/intf_pub_linux.cmake)
 include(cmake/build_type.cmake)
 
 if (ENABLE_DFLOW_UT OR ENABLE_DFLOW_ST)
@@ -219,10 +218,16 @@ else ()
 endif ()
 
 include(version.cmake)
-if(BUILD_COMPONENT)
-    check_pkg_build_deps(${BUILD_COMPONENT})
+if("ge-compiler" IN_LIST BUILD_COMPONENT)
+    check_cann_pkg_build_deps(ge-compiler)
 endif()
-add_version_info_targets()
+if("ge-executor" IN_LIST BUILD_COMPONENT)
+    check_cann_pkg_build_deps(ge-executor)
+endif()
+if("dflow-executor" IN_LIST BUILD_COMPONENT)
+    check_cann_pkg_build_deps(dflow-executor)
+endif()
+add_cann_version_info_targets()
 
 if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     if (NOT DEFINED HI_PYTHON)
@@ -230,25 +235,18 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     endif()
     set(TARGET_SYSTEM_NAME "Linux")
     set(OP_PROTO_DIR ${AIR_CODE_DIR}/tests/depends/op_stub/op_proto/inc)
-    set(METADEF_DIR ${AIR_CODE_DIR}/base/metadef)
-    set(GE_METADEF_DIR ${AIR_CODE_DIR}/graph_metadef)
-    set(GE_METADEF_INC_DIR ${AIR_CODE_DIR}/inc/graph_metadef)
-
-    set(PARSER_DIR ${AIR_CODE_DIR}/parser)
-    set(ASCGEN_DIR ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse)
-
-    include(cmake/intf_pub_linux.cmake)
     include(cmake/test_utils.cmake)
 else ()
-    set(PARSER_DIR ${TOP_DIR}/parser)
     set(METADEF_DIR ${TOP_DIR}/metadef)
     set(OP_PROTO_DIR ${TOP_DIR}/asl/ops/cann/ops/built-in/op_proto/inc)
-    set(ASCGEN_DIR ${TOP_DIR}/air/compiler/graph/optimize/autofuse)
-    set(GE_METADEF_DIR ${AIR_CODE_DIR}/graph_metadef)
-    set(GE_METADEF_INC_DIR ${AIR_CODE_DIR}/inc/graph_metadef)
 endif ()
+
 include(cmake/python_depends.cmake)
 
+set(PARSER_DIR ${AIR_CODE_DIR}/parser)
+set(ASCGEN_DIR ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse)
+set(GE_METADEF_DIR ${AIR_CODE_DIR}/graph_metadef)
+set(GE_METADEF_INC_DIR ${AIR_CODE_DIR}/inc/graph_metadef)
 set(METADEF_PROTO_DIR ${GE_METADEF_DIR}/proto)
 
 message("metadef proto dir is ${METADEF_PROTO_DIR}")
@@ -262,7 +260,7 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     add_subdirectory(${AIR_CODE_DIR}/inc/graph_metadef)
 endif()
 
-if ((BUILD_METADEF) AND (NOT ${METADEF_DIR} STREQUAL ${GE_METADEF_DIR}))
+if (BUILD_METADEF)
     add_subdirectory(${GE_METADEF_DIR})
 endif()
 
@@ -273,7 +271,7 @@ add_subdirectory(compiler)
 add_subdirectory(parser)
 add_subdirectory(dflow)
 
-if(DEFINED BUILD_COMPONENT)
+if(BUILD_COMPONENT)
     add_subdirectory(api/acl/acl_model)
     add_subdirectory(api/acl/acl_op_executor)
     add_subdirectory(api/acl/acl_cblas)
@@ -316,6 +314,12 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
     if (ENABLE_FFTS_LLT AND ENABLE_ST)
         add_dependencies(select_targets ffts_st)
     endif()
+    if (ENABLE_TEFUSION_LLT AND ENABLE_UT)
+        add_dependencies(select_targets tefusion_ut)
+    endif()
+    if (ENABLE_TEFUSION_LLT AND ENABLE_ST)
+        add_dependencies(select_targets tefusion_st)
+    endif()
     if (ENABLE_AICPU_LLT AND ENABLE_UT)
         add_dependencies(select_targets aicpu_ut)
     endif()
@@ -349,7 +353,6 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
         if (ENABLE_RT3_ST)
             add_dependencies(select_targets ge_graph_dsl_test
                     ge_running_env_test
-                    llm_engine_test
                     autofuse_test
                     ut_libge_kernel_utest
                     ut_jit_execution
@@ -375,7 +378,8 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
         endif ()
 
         if(ENABLE_DFLOW_ST)
-            add_dependencies(select_targets graphtuner_executor st_built_in_flow_func st_flow_func_executor helper_runtime_test)
+            add_dependencies(select_targets graphtuner_executor st_built_in_flow_func st_flow_func_executor
+                    llm_engine_test helper_runtime_test)
         endif ()
 
     elseif (ENABLE_GE_UT OR ENABLE_RT2_UT OR ENABLE_PYTHON_UT OR ENABLE_PARSER_UT OR ENABLE_DFLOW_UT)
@@ -384,6 +388,7 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
                     ut_libge_multiparts_utest
                     ut_libge_symbol_infer_utest
                     ut_libge_others_utest
+                    ut_fusion_pass_executor_utest
                     ut_libge_distinct_load_utest
                     ut_libge_kernel_utest
                     ut_libge_label_maker_utest
@@ -399,7 +404,6 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
             add_dependencies(select_targets ut_register ut_exe_graph ut_ascendc_ir ut_expression
                     ut_libge_kernel_utest
                     ut_libgraph
-                    ut_llm_engine_utest
                     ut_fast_runtime2_test
                     ut_dvpp_runtime2_test)
         endif ()
@@ -420,6 +424,7 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
             ge_ut_common
             ut_built_in_flow_func ut_flow_func_executor
             ut_libge_helper_utest
+            ut_llm_engine_utest
             ut_flow_graph)
         endif ()
     elseif (ENABLE_GE_DT)
@@ -433,7 +438,7 @@ else ()
         add_dependencies(select_targets graph graph_base register exe_graph lowering rt2_registry_static)
     endif()
 
-    add_dependencies(select_targets fmk_parser parser_common _caffe_parser fmk_onnx_parser)
+    add_dependencies(select_targets fmk_parser parser_common _caffe_parser fmk_onnx_parser func2graph)
 
     if(MINDSPORE_MODE)
         add_dependencies(select_targets ge_common ge_common_base graph graph_base)
@@ -445,11 +450,11 @@ if (NOT BUILD_OPEN_PROJECT)
     if (ENABLE_OPEN_SRC)
         install(TARGETS gert ge_common ge_common_base ge_executor_shared davinci_executor hybrid_executor ge_runner
                 ge_runner_v2 dflow_runner data_flow_base
-                ge_compiler slice air_headers _caffe_parser fmk_onnx_parser fmk_parser parser_common
+                ge_compiler slice air_headers _caffe_parser fmk_onnx_parser fmk_parser parser_common func2graph
                 EXPORT air-targets
-                LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR} OPTIONAL COMPONENT opensdk
-                ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR} OPTIONAL COMPONENT opensdk
-                RUNTIME DESTINATION ${INSTALL_RUNTIME_DIR} OPTIONAL COMPONENT opensdk
+                LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR} ${INSTALL_OPTIONAL}
+                ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR} ${INSTALL_OPTIONAL}
+                RUNTIME DESTINATION ${INSTALL_RUNTIME_DIR} ${INSTALL_OPTIONAL}
                 )
     # yellow zone for ge/fe/others
     else ()
@@ -460,33 +465,33 @@ if (NOT BUILD_OPEN_PROJECT)
                 # 开发环境某些没有下载parser目录
                 # _caffe_parser fmk_onnx_parser fmk_parser parser_common
                 EXPORT air-targets
-                LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR} OPTIONAL COMPONENT opensdk
-                ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR} OPTIONAL COMPONENT opensdk
-                RUNTIME DESTINATION ${INSTALL_RUNTIME_DIR} OPTIONAL COMPONENT opensdk
+                LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR} ${INSTALL_OPTIONAL}
+                ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR} ${INSTALL_OPTIONAL}
+                RUNTIME DESTINATION ${INSTALL_RUNTIME_DIR} ${INSTALL_OPTIONAL}
                 )
 
         if ("${PRODUCT}" STREQUAL "ascend031")
             install(TARGETS ge_executor ge_common_base_static davinci_executor_static
-                ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR} OPTIONAL
+                ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR} ${INSTALL_OPTIONAL}
             )
 
             install(TARGETS ge_common_static_stub hybrid_executor_static_stub gert_static_stub
-                ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/stub OPTIONAL
+                ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/stub ${INSTALL_OPTIONAL}
             )
         endif ()
     endif ()
 
     install(TARGETS fwk_stub_ge_runner
         EXPORT air-targets
-        LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/stub OPTIONAL COMPONENT opensdk
-        ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR}/stub OPTIONAL COMPONENT opensdk
-        RUNTIME DESTINATION ${INSTALL_RUNTIME_DIR}/stub OPTIONAL COMPONENT opensdk
+        LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/stub ${INSTALL_OPTIONAL}
+        ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR}/stub ${INSTALL_OPTIONAL}
+        RUNTIME DESTINATION ${INSTALL_RUNTIME_DIR}/stub ${INSTALL_OPTIONAL}
     )
     install(TARGETS fwk_stub_ge_runner_v2
         EXPORT air-targets
-        LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/stub OPTIONAL COMPONENT opensdk
-        ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR}/stub OPTIONAL COMPONENT opensdk
-        RUNTIME DESTINATION ${INSTALL_RUNTIME_DIR}/stub OPTIONAL COMPONENT opensdk
+        LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/stub ${INSTALL_OPTIONAL}
+        ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR}/stub ${INSTALL_OPTIONAL}
+        RUNTIME DESTINATION ${INSTALL_RUNTIME_DIR}/stub ${INSTALL_OPTIONAL}
     )
     install(FILES   ${AIR_CODE_DIR}/compiler/engines/nn_engine/inc/common/aicore_util_attr_define.h
             ${AIR_CODE_DIR}/compiler/engines/nn_engine/inc/common/aicore_util_types.h
@@ -495,17 +500,17 @@ if (NOT BUILD_OPEN_PROJECT)
             ${AIR_CODE_DIR}/compiler/engines/nn_engine/inc/common/lxfusion_json_util.h
             ${AIR_CODE_DIR}/compiler/engines/nn_engine/inc/common/base_config_parser.h
             ${AIR_CODE_DIR}/compiler/engines/nn_engine/inc/common/configuration.h
-    DESTINATION ${INSTALL_INCLUDE_DIR}/air/nn_engine/common COMPONENT opensdk EXCLUDE_FROM_ALL
+    DESTINATION ${INSTALL_INCLUDE_DIR}/air/nn_engine/common EXCLUDE_FROM_ALL
     )
 
     install(DIRECTORY ${AIR_CODE_DIR}/inc/ DESTINATION ${INSTALL_INCLUDE_DIR}/air
-        COMPONENT opensdk EXCLUDE_FROM_ALL FILES_MATCHING PATTERN "*.h"
+        EXCLUDE_FROM_ALL FILES_MATCHING PATTERN "*.h"
     )
 endif()
 
 if (PACKAGE STREQUAL "opensdk")
     install(EXPORT air-targets DESTINATION ${INSTALL_CONFIG_DIR}
-        FILE air-targets.cmake COMPONENT opensdk EXCLUDE_FROM_ALL
+        FILE air-targets.cmake EXCLUDE_FROM_ALL
     )
     set(PKG_NAME air)
     configure_package_config_file(${TOP_DIR}/cmake/config/pkg_config_template.cmake.in
@@ -516,40 +521,20 @@ if (PACKAGE STREQUAL "opensdk")
     )
     unset(PKG_NAME)
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/air-config.cmake
-        DESTINATION ${INSTALL_CONFIG_DIR} COMPONENT opensdk EXCLUDE_FROM_ALL
+        DESTINATION ${INSTALL_CONFIG_DIR} EXCLUDE_FROM_ALL
     )
 endif()
 
 if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
     message(STATUS "In test mode, skip installing")
-else ((BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC))
-    set(ARCH_LINX_PATH "${CMAKE_SYSTEM_PROCESSOR}-linux")
-    set(version_info "${ASCEND_INSTALL_PATH}/runtime/version.info")
-    set(install_script_dir "${CMAKE_CURRENT_BINARY_DIR}/install_scripts/")
-
-    add_custom_target(generate_install_script_air ALL
-        COMMAND rm -rf ${install_script_dir}
-        COMMAND cp -rf ${ASCEND_INSTALL_PATH}/toolkit/tools/ascend_project/open_install_scripts ${install_script_dir}
-        COMMAND chmod -R u+w ${install_script_dir}
-        COMMAND cp -rf ${CMAKE_CURRENT_LIST_DIR}/scripts/install.sh ${install_script_dir}
-        COMMAND echo "base_package=runtime\;compiler" > ${install_script_dir}/version.info
-        COMMAND echo "backup_dir=air" >> ${install_script_dir}/version.info
-        COMMAND grep -iE "'^(version|version_dir)='" ${version_info} >> ${install_script_dir}/version.info
-    )
-
-    install(DIRECTORY ${install_script_dir}
-        DESTINATION . OPTIONAL
-        FILE_PERMISSIONS OWNER_EXECUTE OWNER_READ GROUP_READ
-        COMPONENT . EXCLUDE_FROM_ALL
-    )
-
-    if(BUILD_PKG_COMPONENT)
+elseif (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
+    if(BUILD_COMPONENT)
         if (NOT MDC_COMPILE_RUNTIME)
             add_custom_target(ge-compiler)
             add_dependencies(ge-compiler parser_common aicore_utils fusion_pass op_compile_adapter aicpu_engine_common fmk_parser ge_compiler
                     fmk_onnx_parser opskernel ge_runner slice aicpu_const_folding llm_engine jit_exe _caffe_parser flow_graph aihac_autofusion
                     dflow_runner eager_style_graph_builder_base eager_style_graph_builder_base_static gen_esb aihac_ir aihac_ir_register
-                    aihac_symbolizer pyautofuse ge_python llm_datadist_python_v1 dataflow_python)
+                    aihac_symbolizer pyautofuse ge_python llm_datadist_python_v1 dataflow_python ge_python_pass_bridge func2graph)
             add_dependencies(ge-compiler hcom_gradient_split_tune hcom_graph_adaptor hcom_opskernel_builder hcom_gradtune_opskernel_builder)
             add_dependencies(ge-compiler aicpu_ascend_engine aicpu_tf_engine dvpp_engine fe ffts ge_local_engine ge_local_opskernel_builder
                     host_cpu_opskernel_builder host_cpu_engine engine)
@@ -563,7 +548,7 @@ else ((BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC))
             add_custom_target(ge-executor)
             add_dependencies(ge-executor ge_common ge_executor_shared ge_common_base davinci_executor hybrid_executor gert om2_executor register
                     graph npu_sched_model_loader lowering register_static graph_base model_deployer data_flow_base hcom_executor)
-            add_dependencies(ge-executor acl_mdl acl_mdl_impl acl_op_executor acl_op_executor_impl acl_cblas)
+            add_dependencies(ge-executor acl_mdl acl_mdl_impl acl_mdl_impl_om2 acl_op_executor acl_op_executor_impl acl_cblas)
             add_dependencies(ge-executor ge_common_stub stub_lowering atc_stub_graph gert_stub hybrid_executor_stub stub_register stub_acl_mdl
                     stub_acl_cblas stub_acl_op_executor)
             if(ENABLE_BUILD_DEVICE) # 交叉编译
@@ -578,34 +563,33 @@ else ((BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC))
 
             add_custom_target(ge-executor)
             add_dependencies(ge-executor ge_common ge_common_base davinci_executor hybrid_executor gert register graph graph_base acl_cblas)
+            add_dependencies(ge-executor acl_mdl acl_mdl_impl acl_mdl_impl_om2 acl_op_executor acl_op_executor_impl om2_executor ge_executor_shared hcom_executor lowering)
         endif ()
 
         add_dependencies(ge-compiler version_ge-compiler_info)
         add_dependencies(ge-executor version_ge-executor_info)
 
-        add_custom_target(dflow-executor)	 
-        add_dependencies(dflow-executor deployer_daemon npu_executor_main host_cpu_executor_main udf_dump	 
-                reader_writer udf_profiling flow_func built_in_flowfunc udf_executor) 
+        add_custom_target(dflow-executor)
+        add_dependencies(dflow-executor deployer_daemon npu_executor_main host_cpu_executor_main udf_dump
+                reader_writer udf_profiling flow_func built_in_flowfunc udf_executor)
         add_dependencies(dflow-executor version_dflow-executor_info)
-        if (DEFINED ENV{TOOLCHAIN_DIR} AND ENABLE_BUILD_DEVICE)
-            message(STATUS $ENV{TOOLCHAIN_DIR})
-            set(TOOLCHAIN_DIR $ENV{TOOLCHAIN_DIR})
+        if (ENABLE_BUILD_DEVICE)
             set(CHILD_INSTALL_DIR ${CMAKE_BINARY_DIR}/device_install)
-            cmake_print_variables(TOOLCHAIN_DIR ENABLE_SIGN CUSTOM_SIGN_SCRIPT)
+            cmake_print_variables(ENABLE_SIGN CUSTOM_SIGN_SCRIPT)
             if (NOT DEFINED TOP_DIR)
                 set(TOP_DIR ${CMAKE_SOURCE_DIR})
                 message(STATUS "TOP_DIR is not exists, set it to ${CMAKE_SOURCE_DIR}")
             endif ()
             include(ExternalProject)
             ExternalProject_Add(udf_device
-                    SOURCE_DIR ${CMAKE_SOURCE_DIR}/dflow/udf/cmake/device
+                    SOURCE_DIR ${CMAKE_SOURCE_DIR}/cmake/device
                     BINARY_DIR ${CMAKE_BINARY_DIR}/device_build
                     CMAKE_ARGS
                     -DTOP_DIR=${TOP_DIR}
-                    -DTOOLCHAIN_DIR=${TOOLCHAIN_DIR}
+                    -DTOOLCHAIN_DIR=${ASCEND_INSTALL_PATH}/toolkit/toolchain/hcc
                     -DCMAKE_INSTALL_PREFIX=${CHILD_INSTALL_DIR}
                     -DCMAKE_TOOLCHAIN_FILE=${CMAKE_SOURCE_DIR}/dflow/udf/cmake/aarch64-hcc-toolchain.cmake
-                    -DOPEN_SOURCE_DIR=${ASCEND_3RD_LIB_PATH}
+                    -DCANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH}
                     -DCMAKE_C_COMPILER_LAUNCHER=${CMAKE_C_COMPILER_LAUNCHER}
                     -DCMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}
                     -DINSTALL_LIBRARY_DIR=${INSTALL_LIBRARY_DIR}
@@ -617,10 +601,7 @@ else ((BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC))
                     -DVERSION_INFO=${VERSION_INFO}
                     BUILD_ALWAYS TRUE)
             add_dependencies(dflow-executor udf_device)
-        else ()
-            message(WARNING "ENV TOOLCHAIN_DIR is not defined, can't build udf device pkg!!!")
         endif ()
-        
-        include(cmake/package.cmake)
     endif()
+    include(cmake/package.cmake)
 endif()

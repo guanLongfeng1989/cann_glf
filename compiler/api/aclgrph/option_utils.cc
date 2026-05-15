@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -35,6 +35,7 @@
 #include "register/optimization_option_registry.h"
 #include "graph/option/optimization_option.h"
 #include "base/err_msg.h"
+#include "graph/tuning_utils.h"
 
 namespace ge {
 namespace {
@@ -45,7 +46,7 @@ const int32_t kBase = 10;
 // datatype/formats from user to GE, Unified to util interface file later
 const std::map<std::string, ge::DataType> kOutputTypeSupportDatatype = {
     {"FP32", ge::DT_FLOAT}, {"FP16", ge::DT_FLOAT16}, {"UINT8", ge::DT_UINT8}, {"INT8", ge::DT_INT8},
-    {"HIF8", ge::DT_HIFLOAT8}, {"FP8E5M2", ge::DT_FLOAT8_E5M2}, {"FP8E4M3FN", ge::DT_FLOAT8_E4M3FN},
+    {"HIF8", ge::DT_HIFLOAT8}, {"HIF4", ge::DT_HIFLOAT4}, {"FP8E5M2", ge::DT_FLOAT8_E5M2}, {"FP8E4M3FN", ge::DT_FLOAT8_E4M3FN},
 };
 const char *const kOutputTypeSupport =
     "The current value is not within the valid range. Only support FP32, FP16, UINT8, INT8, HIF8, FP8E5M2, FP8E4M3FN.";
@@ -106,7 +107,6 @@ const char *const kInputShapeRangeSample5 = "\"16\"";
 const char *const kInputShapeRangeSample6 = "\"input_name1:n1~n2,c1,h1,w1\"";
 const char *const kInputShapeRangeSample7 = "\"n1~n2,c1,h1,w1;n3,c2,h2,w2\"";
 const char *const kHintInputShape = "ge.inputHintShape";
-const std::vector<int64_t> kDummyShape = {-3};
 
 const std::unordered_set<std::string> kSupportedPrintMode = {"enable", "disable"};
 
@@ -247,7 +247,7 @@ bool CheckDynamicBatchSizeInputShapeValid(std::map<std::string, std::vector<int6
     if (shape.empty()) {
       REPORT_PREDEFINED_ERR_MSG("E10012", std::vector<const char *>({}), std::vector<const char *>({}));
       GELOGE(ge::PARAM_INVALID,
-          "[Check][DynamicBatchSizeInputShape] shape size can not be less than 1 when set --dynamic_batch_size.");
+          "[Check][DynamicBatchSizeInputShape] shape size cannot be less than 1 when set --dynamic_batch_size.");
       return false;
     }
 
@@ -288,7 +288,7 @@ bool CheckDynamicImagesizeInputShapeValid(std::map<std::string, std::vector<int6
                                           const std::string &input_format, std::string &dynamic_image_size) {
   if (!input_format.empty() && !ge::TypeUtilsInner::IsFormatValid(input_format.c_str())) {
     GELOGE(ge::PARAM_INVALID,
-        "[Check][DynamicImagesizeInputShape] input_format [%s] invalid, can not support now.", input_format.c_str());
+        "[Check][DynamicImagesizeInputShape] input_format [%s] invalid, cannot support now.", input_format.c_str());
     REPORT_PREDEFINED_ERR_MSG("E10003", std::vector<const char *>({"parameter", "value", "reason"}),
                        std::vector<const char *>({"input_format", input_format.c_str(), "This format is not supported."}));
     return false;
@@ -385,7 +385,7 @@ bool CheckAndParseDynamicDims(int32_t dynamic_dim_num, std::string &dynamic_dims
   if (dynamic_dims.empty()) {
     REPORT_PREDEFINED_ERR_MSG("E10058", std::vector<const char *>({"parameter"}),
                               std::vector<const char *>({"--dynamic_dims"}));
-    GELOGE(ge::PARAM_INVALID, "[CheckAndParse][DynamicDims]--dynamic_dims can not be empty.");
+    GELOGE(ge::PARAM_INVALID, "[CheckAndParse][DynamicDims]--dynamic_dims cannot be empty.");
     return false;
   }
   // Different parameter sets are split by ';'
@@ -732,7 +732,7 @@ Status CheckDynamicInputParamValid(std::string &dynamic_batch_size, std::string 
     REPORT_PREDEFINED_ERR_MSG(
         "E10004", std::vector<const char *>({"parameter"}), std::vector<const char *>({"input_shape"}));
     GELOGE(ge::PARAM_INVALID,
-           "[Check][Parameter:input_shape]The input_shape can not be empty in dynamic input size scenario.");
+           "[Check][Parameter:input_shape]The input_shape cannot be empty in dynamic input size scenario.");
     return ge::PARAM_INVALID;
   }
   if (!ParseInputShape(input_shape, shape_map, user_shape_map, is_dynamic_input)) {
@@ -903,7 +903,7 @@ Status CheckCompressWeightParamValid(const std::string &enable_compress_weight,
         "E10047", std::vector<const char *>({"parameter0", "parameter1"}),
         std::vector<const char *>({"enable_compress_weight", "compress_weight_conf"}));
     GELOGE(ge::PARAM_INVALID,
-           "[Check][CompressWeight]enable_compress_weight and compress_weight_conf can not both exist!!");
+           "[Check][CompressWeight]enable_compress_weight and compress_weight_conf cannot both exist!!");
     return ge::PARAM_INVALID;
   }
   return ge::SUCCESS;
@@ -1047,7 +1047,7 @@ Status ParseHintInputShape(std::vector<GeShape> &option_shape) {
     parse_shape.emplace_back(std::make_pair(index, shape));
   }
 
-  option_shape.resize(max_index + 1, GeShape(kDummyShape));
+  option_shape.resize(max_index + 1, GeShape(DUMMY_SHAPE));
   for (const auto &shape : parse_shape) {
     option_shape[shape.first] = shape.second;
   }
@@ -1315,11 +1315,19 @@ Status CheckAllowHF32ParamValid(const std::string &allow_hf32) {
   return ge::SUCCESS;
 }
 
-void PrintOptionMap(std::map<std::string, std::string> &options, std::string tips) {
-  for (auto iter = options.cbegin(); iter != options.cend(); iter++) {
-    std::string key = iter->first;
-    std::string option_name = iter->second;
-    GELOGD("%s set successfully, option_key=%s, option_value=%s", tips.c_str(), key.c_str(), option_name.c_str());
+void PrintOptionMap(const std::map<std::string, std::string> &options, std::string tips, const size_t max_line_length) {
+  for (const auto &item : options) {
+    const std::string &key = item.first;
+    const std::string &value = item.second;
+    
+    if (value.length() > max_line_length) {
+      GELOGD("[option]%s: %s, value: %s", tips.c_str(), key.c_str(), value.substr(0, max_line_length).c_str());
+      for (size_t i = max_line_length; i < value.length(); i += max_line_length) {
+        GELOGD("%s", value.substr(i, max_line_length).c_str());
+      }
+    } else {
+      GELOGD("[option]%s: %s, value: %s.", tips.c_str(), key.c_str(), value.c_str());
+    }
   }
 }
 
@@ -1811,5 +1819,92 @@ bool EnableSliceSchedule() {
   static const bool kSliceSheduleEnable = ((ge::GetAutofuseFlagValue(kAutoFuseEnableOption) == "true") &&
       (ge::GetAutofuseFlagValue(kSliceScheduleOption) == "true"));
   return kSliceSheduleEnable;
+}
+
+namespace {
+const std::set<std::string> kUnsupportedOpList = {
+    "Switch",
+    "RefSwitch",
+    "StreamSwitch",
+    "Merge",
+    "RefMerge",
+    "StreamMerge",
+    "Enter",
+    "RefEnter",
+    "Exit",
+    "RefExit",
+    "LoopCond",
+    "NextIteration",
+    "RefNextIteration",
+    "GetNext",
+    "IteratorGetNext",
+    "DynamicGetNext",
+    "DynamicGetNextV2"
+};
+
+void LogSliceScheduleFallback(const std::string &graph_name, const std::string &reason) {
+  GELOGI("Graph[%s] %s, slice schedule is automatically disabled. To explicitly disable slice schedule, "
+         "you can set AUTOFUSE_FLAGS='--experimental_enable_jit_executor_v2=false'.",
+         graph_name.c_str(), reason.c_str());
+}
+
+bool HasResourceDataType(const OpDescPtr &op_desc) {
+  const auto &all_input_desc = op_desc->GetAllInputsDescPtr();
+  for (const auto &input_desc : all_input_desc) {
+    if (input_desc != nullptr && input_desc->GetOriginDataType() == DT_RESOURCE) {
+      return true;
+    }
+  }
+  const auto &all_output_desc = op_desc->GetAllOutputsDescPtr();
+  for (const auto &output_desc : all_output_desc) {
+    if (output_desc != nullptr && output_desc->GetOriginDataType() == DT_RESOURCE) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool CheckUnsupportedOps(const ComputeGraphPtr &graph) {
+  const auto &nodes = graph->GetAllNodes();
+  for (const auto &node : nodes) {
+    const auto &op_type = node->GetType();
+    if (kUnsupportedOpList.count(op_type) > 0U) {
+      LogSliceScheduleFallback(graph->GetName(), "contains unsupported op [" + op_type + "]");
+      return true;
+    }
+    const auto &op_desc = node->GetOpDesc();
+    if (op_desc != nullptr && HasResourceDataType(op_desc)) {
+      LogSliceScheduleFallback(graph->GetName(), "contains resource op [" + std::string(op_desc->GetType()) + "]");
+      return true;
+    }
+  }
+  return false;
+}
+}
+
+/*
+ * 以下场景暂不支持 slice schedule
+ * 1 动态分档
+ * 2 aoe场景
+ * 3 包含v1版本控制算子
+ * 4 包含资源类算子
+ */
+bool IsGraphSupportSliceSchedule(const ComputeGraphPtr &graph, const std::map<std::string, std::string> &options) {
+  // 1. 动态分档场景
+  const auto dynamic_dims_it = options.find(kDynamicDims);
+  if (dynamic_dims_it != options.end() && !dynamic_dims_it->second.empty()) {
+    LogSliceScheduleFallback(graph->GetName(), "is multi_batch");
+    return false;
+  }
+
+  // 2. aoe场景
+  const auto build_mode_it = options.find(BUILD_MODE);
+  if (build_mode_it != options.end() && !build_mode_it->second.empty()) {
+    LogSliceScheduleFallback(graph->GetName(), "is in aoe mode");
+    return false;
+  }
+
+  // 3&4. 一次遍历检查：不支持算子 + 资源算子
+  return !CheckUnsupportedOps(graph);
 }
 }  // namespace ge

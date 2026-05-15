@@ -77,6 +77,10 @@ target_compile_definitions(fusion_pass PRIVATE
         $<$<STREQUAL:${BUILD_OPEN_PROJECT},True>:ONLY_COMPILE_BLUE>
         )
 
+target_link_directories(fusion_pass PRIVATE
+        ${ASCEND_INSTALL_PATH}/lib64
+)
+
 target_link_libraries(fusion_pass PRIVATE
         intf_pub
         msprof_headers
@@ -96,12 +100,11 @@ target_link_libraries(fusion_pass PRIVATE
         aicore_utils
         opskernel
         static_mmpa
-        -O2
         -Wl,--no-as-needed
         json
         -ldl)
 
-install(TARGETS fusion_pass OPTIONAL
+install(TARGETS fusion_pass ${INSTALL_OPTIONAL}
         EXPORT fusion_pass-targets
         LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}
 )

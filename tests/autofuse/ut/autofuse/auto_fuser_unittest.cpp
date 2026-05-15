@@ -179,6 +179,52 @@ ComputeGraphPtr BuildGraphWithSubGraph() {
   return root_graph;
 }
 
+ComputeGraphPtr BuildGraphWithSubGraphForFusion() {
+  auto es_graph = std::unique_ptr<es::Graph>(new es::Graph("root"));
+  auto data0 = es_graph->CreateInput(0, "data0", nullptr);
+  data0.SetSymbolShape({"512", "32"});
+  auto abs0 = es::Abs(data0);
+  abs0.SetSymbolShape({"512", "32"});
+  es_graph->SetOutput(abs0, 0);
+  auto cg = GraphUtilsEx::GetComputeGraph(*es_graph->Build());
+  // 创建子图 sub1
+  auto sub_graph1 = std::unique_ptr<es::Graph>(new es::Graph("sub1"));
+  auto sub_data1 = sub_graph1->CreateInput(0, "data1", nullptr);
+  sub_data1.SetSymbolShape({"512", "32"});
+  auto sub_abs1 = es::Abs(sub_data1);
+  sub_abs1.SetSymbolShape({"512", "32"});
+  auto sub_exp1 = es::Exp(sub_abs1);
+  sub_exp1.SetSymbolShape({"512", "32"});
+  sub_graph1->SetOutput(sub_exp1, 0);
+  auto sub_cg1 = GraphUtilsEx::GetComputeGraph(*sub_graph1->Build());
+  // 创建子图 sub2
+  auto sub_graph2 = std::unique_ptr<es::Graph>(new es::Graph("sub2"));
+  auto sub_data2 = sub_graph2->CreateInput(0, "data2", nullptr);
+  sub_data2.SetSymbolShape({"512", "32"});
+  auto sub_abs2 = es::Abs(sub_data2);
+  sub_abs2.SetSymbolShape({"512", "32"});
+  auto sub_exp2 = es::Exp(sub_abs2);
+  sub_exp2.SetSymbolShape({"512", "32"});
+  sub_graph2->SetOutput(sub_exp2, 0);
+  auto sub_cg2 = GraphUtilsEx::GetComputeGraph(*sub_graph2->Build());
+  // 关联子图到父节点
+  auto abs0_node = cg->FindNode("Abs_0");
+  if (abs0_node == nullptr) {
+    return nullptr;
+  }
+  abs0_node->GetOpDesc()->AddSubgraphName("branch1");
+  abs0_node->GetOpDesc()->SetSubgraphInstanceName(0, "sub1");
+  sub_cg1->SetParentNode(abs0_node);
+  sub_cg1->SetParentGraph(cg);
+  cg->AddSubgraph(sub_cg1);
+  abs0_node->GetOpDesc()->AddSubgraphName("branch2");
+  abs0_node->GetOpDesc()->SetSubgraphInstanceName(1, "sub2");
+  sub_cg2->SetParentNode(abs0_node);
+  sub_cg2->SetParentGraph(cg);
+  cg->AddSubgraph(sub_cg2);
+  return cg;
+}
+
 TEST_F(AutofuserTest, CreateOperatorOk) {
   auto cg = CreateGraphEleAndEle();
 
@@ -265,6 +311,75 @@ TEST_F(AutofuserTest, SubGraphOk) {
   }
 }
 
+TEST_F(AutofuserTest, SubgraphFusion) {
+  auto cg = BuildGraphWithSubGraphForFusion();
+  ASSERT_NE(cg, nullptr);
+  AutofuserOptions options;
+  Autofuser autofuser(options);
+  ASSERT_EQ(autofuser.Fuse(cg), SUCCESS);
+
+  // 验证子图中融合后是否有AscBackend节点
+  for (const auto &subgraph : cg->GetAllSubgraphs()) {
+    ASSERT_NE(subgraph, nullptr);
+    size_t asc_backend_node_count = 0;
+    for (const auto &node : subgraph->GetDirectNode()) {
+      if (node->GetType() == "AscBackend") {
+        asc_backend_node_count++;
+      }
+    }
+    if (subgraph->GetName() == "sub1") {
+      ASSERT_EQ(asc_backend_node_count, 1) << "Subgraph " << subgraph->GetName()
+                                           << " should have exactly 1 fused node, but found " << asc_backend_node_count;
+    }
+  }
+}
+
+static int64_t ExtractAutofuseNumber(const std::string &node_name) {
+  const std::string prefix = "autofuse_pointwise_";
+  size_t pos = node_name.find(prefix);
+  if (pos == std::string::npos) {
+    return -1;
+  }
+  size_t start = pos + prefix.length();
+  size_t end = start;
+  while (end < node_name.length() && std::isdigit(node_name[end])) {
+    end++;
+  }
+  if (start == end) {
+    return -1;
+  }
+  return std::stoll(node_name.substr(start, end - start));
+}
+
+TEST_F(AutofuserTest, SubgraphFusionOrder) {
+  auto cg = BuildGraphWithSubGraphForFusion();
+  ASSERT_NE(cg, nullptr);
+  AutofuserOptions options;
+  Autofuser autofuser(options);
+  ASSERT_EQ(autofuser.Fuse(cg), SUCCESS);
+
+  int64_t sub1_number = -1;
+  int64_t sub2_number = -1;
+  for (const auto &subgraph : cg->GetAllSubgraphs()) {
+    ASSERT_NE(subgraph, nullptr);
+    for (const auto &node : subgraph->GetDirectNode()) {
+      if (node->GetType() == "AscBackend") {
+        int64_t num = ExtractAutofuseNumber(node->GetName());
+        if (subgraph->GetName() == "sub1") {
+          sub1_number = num;
+        } else if (subgraph->GetName() == "sub2") {
+          sub2_number = num;
+        }
+      }
+    }
+  }
+  ASSERT_NE(sub1_number, -1) << "sub1 should have AscBackend node";
+  ASSERT_NE(sub2_number, -1) << "sub2 should have AscBackend node";
+  ASSERT_LT(sub2_number, sub1_number) << "sub2's autofuse number (" << sub2_number
+                                       << ") should be less than sub1's (" << sub1_number
+                                       << ") when traversing from back to front";
+}
+
 TEST_F(AutofuserTest, CastCastRemoveOk) {
   [this]() {
     auto data = es_graph_->CreateInput(0, "data0", nullptr);
@@ -316,5 +431,85 @@ TEST_F(AutofuserTest, CastCastRemoveOk) {
   ASSERT_EQ(autofuser.Fuse(cg), SUCCESS);
   auto after_autofuse_cast1 = cg->FindNode("Cast_0");
   ASSERT_EQ(after_autofuse_cast1, nullptr);
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_EmptyInput) {
+  std::string result = AutofuseUtils::SimplifyNodeName("");
+  ASSERT_EQ(result, "");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_NormalFormat) {
+  std::string result = AutofuseUtils::SimplifyNodeName("autofuse_1_Abs_Exp");
+  ASSERT_EQ(result, "autofuse_1_Abs_Exp");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_NormalFormatWithDuplicateTypes) {
+  std::string result = AutofuseUtils::SimplifyNodeName("autofuse_1_Abs_Abs_Exp");
+  ASSERT_EQ(result, "autofuse_1_2Abs_Exp");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_NormalFormatAllSameType) {
+  std::string result = AutofuseUtils::SimplifyNodeName("autofuse_1_Abs_Abs_Abs");
+  ASSERT_EQ(result, "autofuse_1_3Abs");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_FusedFormatWithoutConcat) {
+  std::string result = AutofuseUtils::SimplifyNodeName("autofuse_fused_1_Abs_Exp_Relu");
+  ASSERT_EQ(result, "autofuse_fused_1_Abs_Exp_Relu");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_FusedFormatWithConcat) {
+  std::string result = AutofuseUtils::SimplifyNodeName("autofuse_fused_1_Abs_Exp_Concat_Relu");
+  ASSERT_EQ(result, "autofuse_fused_1_Abs_Exp_Concat_Relu");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_FusedFormatWithDuplicateBeforeConcat) {
+  std::string result = AutofuseUtils::SimplifyNodeName("autofuse_fused_1_Abs_Abs_Exp_Concat_Relu");
+  ASSERT_EQ(result, "autofuse_fused_1_2Abs_Exp_Concat_Relu");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_FusedFormatWithDuplicateAfterConcat) {
+  std::string result = AutofuseUtils::SimplifyNodeName("autofuse_fused_1_Abs_Exp_Relu_Concat_Relu_Relu");
+  ASSERT_EQ(result, "autofuse_fused_1_Abs_Exp_Relu_Concat_2Relu");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_FusedFormatWithPack) {
+  std::string result = AutofuseUtils::SimplifyNodeName("autofuse_fused_1_Abs_Abs_Exp_Pack_Relu_Relu_Abs_Relu");
+  ASSERT_EQ(result, "autofuse_fused_1_2Abs_Exp_Pack_3Relu_Abs");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_GeneralFormat) {
+  std::string result = AutofuseUtils::SimplifyNodeName("test_autofuse_1_Abs_Exp");
+  ASSERT_EQ(result, "test_autofuse_1_Abs_Exp");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_GeneralFormatWithContinuousTypes) {
+  std::string result = AutofuseUtils::SimplifyNodeName("test_autofuse_1_Abs_Abs_Exp");
+  ASSERT_EQ(result, "test_autofuse_1_2Abs_Exp");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_GeneralFormatWithNonContinuousTypes) {
+  std::string result = AutofuseUtils::SimplifyNodeName("test_autofuse_1_Abs_Exp_Abs");
+  ASSERT_EQ(result, "test_autofuse_1_Abs_Exp_Abs");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_GeneralFormatNoNumber) {
+  std::string result = AutofuseUtils::SimplifyNodeName("test_autofuse_Abs_Exp");
+  ASSERT_EQ(result, "test_autofuse_Abs_Exp");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_InvalidFormat) {
+  std::string result = AutofuseUtils::SimplifyNodeName("random_name");
+  ASSERT_EQ(result, "random_name");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_NormalFormatWithNumericPrefix) {
+  std::string result = AutofuseUtils::SimplifyNodeName("autofuse_1_2Abs_3Exp");
+  ASSERT_EQ(result, "autofuse_1_2Abs_3Exp");
+}
+
+TEST_F(AutofuserTest, SimplifyNodeName_FusedFormatWithMultipleConcats) {
+  std::string result = AutofuseUtils::SimplifyNodeName("autofuse_fused_1_Abs_Concat_Exp_Concat_Relu");
+  ASSERT_EQ(result, "autofuse_fused_1_Abs_Concat_Exp_Concat_Relu");
 }
 }  // namespace ge

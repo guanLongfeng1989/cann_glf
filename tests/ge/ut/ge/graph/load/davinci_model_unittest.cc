@@ -992,8 +992,9 @@ TEST_F(UtestDavinciModel, davinci_init_success) {
     model.SetAiCpuCustFlag(true);
     EXPECT_EQ(model.Init(), SUCCESS);
     EXPECT_EQ(model.stream_to_task_index_list_.size(), 1); // 单条流
-    EXPECT_EQ(model.stream_to_task_index_list_[1].size(), 7); // 单条流，hccl所在流上有7个task
-    model.main_follow_stream_mapping_[1].push_back(ge::ValueToPtr((2))); // hccl从流
+    uint64_t stream = model.stream_to_task_index_list_.begin()->first;
+    EXPECT_EQ(model.stream_to_task_index_list_[stream].size(), 7); // 单条流，hccl所在流上有7个task
+    model.main_follow_stream_mapping_[stream].push_back(ge::ValueToPtr((2))); // hccl从流
     EXPECT_EQ(model.RecoverModel(), SUCCESS); // 单条流，hccl所在流上有7个task
     runtime_stub.Clear();
     dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 1);
@@ -1076,7 +1077,7 @@ TEST_F(UtestDavinciModel, davinci_init_success) {
     model.Assign(ge_model);
     model.SetAiCpuCustFlag(true);
     EXPECT_EQ(model.Init(), SUCCESS);
-    const auto model_bind_streams = RuntimeStub::GetInstance()->model_bind_streams_;
+    const auto model_bind_streams = AclRuntimeStub::GetInstance()->model_bind_streams_;
     EXPECT_EQ(model_bind_streams.size(), model.stream_to_first_task_id_.size());
     ASSERT_TRUE(model_bind_streams.size() > 0U);
     auto pre_stream = model_bind_streams[0];
@@ -1945,7 +1946,7 @@ TEST_F(UtestDavinciModel, Preprocess_Fileconstant_Op_Memory_Allocation_Failed) {
   out1.close();
 
   model.file_id_and_path_map_.insert(std::pair<std::string, std::string>("file", "tmp_weight_file.bin"));
-  g_runtime_stub_mock = "rtMalloc";
+  g_runtime_stub_mock = "aclrtMallocWithCfg";
   auto status = model.PreProcessFileConstants(graph, default_parm);
   EXPECT_EQ(status, ACL_ERROR_GE_MEMORY_ALLOCATION);
 }
@@ -2749,7 +2750,7 @@ TEST_F(UtestDavinciModel, LoadWithQueue_ReportStatus_fail) {
   model.active_stream_list_ = {active_stream};
   ge::ExecutionRuntimeUtils::EnableInHeterogeneousExecutor();
   model.need_report_status_ = true;
-  g_runtime_stub_mock = "rtMalloc";
+  AclRuntimeStub::SetErrorResultApiName("aclrtMalloc");
   ModelQueueParam queue_param;
   queue_param.need_check_inputs = true;
   queue_param.need_model_config = true;
@@ -2841,6 +2842,34 @@ TEST_F(UtestDavinciModel, LoadWithQueue_HWQ_ReportStatus_succ) {
   queue_param.io_with_tensor_desc = true;
   queue_param.copy_inputs_for_non_zero_copy = true;
   model.SetModelQueueParam(queue_param);
+  EXPECT_EQ(model.LoadWithHardwareQueue(), SUCCESS);
+  rtStreamDestroy(active_stream);
+}
+
+// 覆盖 input_queue_attrs_.size() > 1 分支：多路输入时应发射 RT_DQS_TASK_FRAME_ALIGN
+TEST_F(UtestDavinciModel, LoadWithHardwareQueue_MultiInputQueues_FrameAlignLaunched) {
+  DavinciModel model(0, nullptr);
+  model.ge_model_ = MakeShared<GeModel>();
+  model.is_hw_q_ = true;
+  // 添加两个输入队列，使 size() > 1，触发帧对齐路径
+  QueueAttrs inputQueue1 = {0, 0, 0, 0U};
+  QueueAttrs inputQueue2 = {1, 0, 0, 0U};
+  QueueAttrs outputQueue1 = {2, 0, 0, 0U};
+  model.input_queue_attrs_.emplace_back(inputQueue1);
+  model.input_queue_attrs_.emplace_back(inputQueue2);
+  model.output_queue_attrs_.emplace_back(outputQueue1);
+  rtStream_t active_stream = nullptr;
+  model.reusable_stream_allocator_ = ReusableStreamAllocator::Create();
+  rtStreamCreate(&active_stream, 0);
+  model.active_stream_list_ = {active_stream};
+  ZeroCopyOffset zero_copy_offset;
+  std::map<uintptr_t, std::vector<uintptr_t>> virtual_addr_out_data;
+  virtual_addr_out_data[0x1111].emplace_back(0x1111111);
+  zero_copy_offset.outside_addrs_.emplace_back(virtual_addr_out_data);
+  // input_data_info_ 索引需小于 input_queue_attrs_.size()（即 < 2）
+  model.input_data_info_[0] = zero_copy_offset;
+  model.input_data_info_[1] = zero_copy_offset;
+  model.output_data_info_[0] = zero_copy_offset;
   EXPECT_EQ(model.LoadWithHardwareQueue(), SUCCESS);
   rtStreamDestroy(active_stream);
 }
@@ -5709,7 +5738,7 @@ TEST_F(UtestDavinciModel, InitWeightMem_fail) {
   model.FreeWeightsMem();
   model.is_weight_mem_has_inited_ = false;
   weight_size = 30;
-  g_runtime_stub_mock = "rtMalloc";
+  g_runtime_stub_mock = "aclrtMallocWithCfg";
   EXPECT_EQ(model.InitWeightMem(mem_ptr, weight_ptr, weight_size), ACL_ERROR_GE_MEMORY_ALLOCATION);
 
   model.is_weight_mem_has_inited_ = false;
@@ -5738,7 +5767,7 @@ TEST_F(UtestDavinciModel, InitFeatureMapAndP2PMem_fail) {
   mem_ptr = 0;
   model.runtime_param_.mem_size = 20;
   model.runtime_param_.zero_copy_size = 10;
-  g_runtime_stub_mock = "rtMalloc";
+  g_runtime_stub_mock = "aclrtMallocWithCfg";
 
   EXPECT_NE(model.InitFeatureMapAndP2PMem(mem_ptr, mem_size), SUCCESS); // call more than once
   param[OPTION_EXEC_REUSE_ZERO_COPY_MEMORY] = "";
@@ -7473,7 +7502,16 @@ TEST_F(UtestDavinciModel, InputMergeCopy) {
 }
 
 TEST_F(UtestDavinciModel, InitModelInputsMergeCopyHostMem_rtMallocHost_fail) {
-  RTS_STUB_RETURN_VALUE(rtMallocHost, rtError_t, ACL_ERROR_RT_PARAM_INVALID);
+  class MockAclRuntime : public ge::AclRuntimeStub {
+   public:
+    rtError_t aclrtMallocHost(void **hostPtr, size_t size) {
+      return ACL_ERROR_RT_PARAM_INVALID;
+    }
+  };
+
+  auto mock_acl_runtime = std::make_shared<MockAclRuntime>();
+  ge::AclRuntimeStub::SetInstance(mock_acl_runtime);
+
   const uint64_t input_fusion_size = 25600U;
   const uint64_t start_logic_addr = 30902000U;  // random value for test
   std::map<std::string, std::string> options_map;
@@ -7506,6 +7544,7 @@ TEST_F(UtestDavinciModel, InitModelInputsMergeCopyHostMem_rtMallocHost_fail) {
   EXPECT_EQ(davinci_model.input_merge_copy_mem_base_, nullptr);
   EXPECT_TRUE(davinci_model.input_index_to_merge_copy_offset_.empty());
   ge::GetThreadLocalContext().SetGraphOption({});
+  ge::AclRuntimeStub::Reset();
 }
 
 TEST_F(UtestDavinciModel, InitModelInputsMergeCopyHostMem_rtFreeHost_fail) {
@@ -7906,7 +7945,7 @@ TEST_F(UtestDavinciModel, static_graph_memory_extend_fail) {
     sub_memory_infos.push_back({RT_MEMORY_HBM, 5120 + 1024 * 1024 * 2, 1024});
     (void) AttrUtils::SetListListInt(ge_model, ATTR_MODEL_SUB_MEMORY_INFO, sub_memory_infos);
 
-    g_runtime_stub_mock = "rtMalloc";
+    g_runtime_stub_mock = "aclrtMallocWithCfg";
     model2.Assign(ge_model);
     EXPECT_EQ(model2.Init(), ACL_ERROR_GE_MEMORY_ALLOCATION);
   }
@@ -8269,23 +8308,25 @@ TEST_F(UtestDavinciModel, expandable_memory_allocator) {
 }
 
 TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GSuccess_CheckPgType) {
-  class MockRuntime : public ge::RuntimeStub {
+  class AclRuntimeMock : public ge::AclRuntimeStub {
    public:
-    rtError_t rtMallocPhysical(rtDrvMemHandle* handle, size_t size, rtDrvMemProp_t* prop, uint64_t flags) {
+    rtError_t aclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrtPhysicalMemProp *prop,
+                                  uint64_t flags) {
       *handle = (rtDrvMemHandle) new uint8_t[8];
-      pg_type_local = prop->pg_type;
+      pg_type_local = prop->memAttr;
       return 0;
     }
     uint32_t pg_type_local = 0U;
   };
-  auto mock_runtime = std::make_shared<MockRuntime>();
-  ge::RuntimeStub::SetInstance(mock_runtime);
+  auto alc_runtime_stub = std::make_shared<AclRuntimeMock>();
+  ge::AclRuntimeStub::SetInstance(alc_runtime_stub);
+
   auto mem_allocator1 =
       SessionMemAllocator<ExpandableActiveMemoryAllocator>::Instance().GetMemAllocator(0, 1, RT_MEMORY_HBM, kDrv1GPageSize);
   ASSERT_NE(mem_allocator1, nullptr);
   auto ptr = mem_allocator1->MallocMemory("test", 4096UL);
   ASSERT_NE(ptr, nullptr);
-  EXPECT_EQ(mock_runtime->pg_type_local, 2U);
+  EXPECT_EQ(alc_runtime_stub->pg_type_local, ACL_MEM_HUGE1G);
   EXPECT_EQ(mem_allocator1->FreeMemory(), ge::SUCCESS);
 
   auto mem_allocator2 =
@@ -8293,30 +8334,19 @@ TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GSuccess_CheckPgTy
   ASSERT_NE(mem_allocator2, nullptr);
   ptr = mem_allocator2->MallocMemory("test", 1024UL, true);
   ASSERT_NE(ptr, nullptr);
-  EXPECT_EQ(mock_runtime->pg_type_local, 1U);
+  EXPECT_EQ(alc_runtime_stub->pg_type_local, ACL_MEM_HUGE);
 
   EXPECT_EQ(mem_allocator2->FreeMemory(), ge::SUCCESS);
-  ge::RuntimeStub::Reset();
+  ge::AclRuntimeStub::Reset();
 }
 
 TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GMallocSuccessThenFailed) {
   class MockRuntime : public ge::RuntimeStub {
    public:
-    rtError_t rtMallocPhysical(rtDrvMemHandle* handle, size_t size, rtDrvMemProp_t* prop, uint64_t flags) {
-      pg_type_local = prop->pg_type;
-      ++call_count;
-      if (call_count == 2 && prop->pg_type == 2) {
-        return -1;
-      }
-      *handle = (rtDrvMemHandle) new uint8_t[8];
-      return 0;
-    }
     rtError_t rtGetRtCapability(rtFeatureType_t featureType, int32_t featureInfo, int64_t *value) {
       *value = 1;
       return 0;
     }
-    uint32_t call_count = 0U;
-    uint32_t pg_type_local = 0U;
   };
   class MockAclRuntime : public ge::AclRuntimeStub {
   public:
@@ -8325,6 +8355,18 @@ TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GMallocSuccessThen
       *total = 64UL * 1024U * 1024U * 1024U;
       return 0;
     }
+    rtError_t aclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrtPhysicalMemProp *prop,
+                                  uint64_t flags) {
+      pg_type_local = prop->memAttr;
+      ++call_count;
+      if (call_count == 2 && prop->memAttr == ACL_MEM_HUGE1G) {
+        return -1;
+      }
+      *handle = (rtDrvMemHandle) new uint8_t[8];
+      return 0;
+    }
+    uint32_t call_count = 0U;
+    uint32_t pg_type_local = 0U;
   };
   auto mock_runtime = std::make_shared<MockRuntime>();
   auto mock_acl_runtime = std::make_shared<MockAclRuntime>();
@@ -8335,14 +8377,14 @@ TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GMallocSuccessThen
   ASSERT_NE(mem_allocator1, nullptr);
   auto ptr = mem_allocator1->MallocMemory("test", 1 *  1024U * 1024U * 1024U, true);
   ASSERT_NE(ptr, nullptr);
-  EXPECT_EQ(mock_runtime->pg_type_local, 2U);
-  EXPECT_EQ(mock_runtime->call_count, 1U);
+  EXPECT_EQ(mock_acl_runtime->pg_type_local, ACL_MEM_HUGE1G);
+  EXPECT_EQ(mock_acl_runtime->call_count, 1U);
 
   // 预期申请1G 大页失败后，转为申请2M大页，最后申请成功。
   auto ptr2 = mem_allocator1->MallocMemory("test", 1 *  1024U * 1024U * 1024U, true);
   ASSERT_NE(ptr2, nullptr);
-  EXPECT_EQ(mock_runtime->pg_type_local, 1U);
-  EXPECT_EQ(mock_runtime->call_count, 3U);
+  EXPECT_EQ(mock_acl_runtime->pg_type_local, ACL_MEM_HUGE);
+  EXPECT_EQ(mock_acl_runtime->call_count, 3U);
 
   EXPECT_EQ(mem_allocator1->FreeMemory(), ge::SUCCESS);
   ge::RuntimeStub::Reset();
@@ -8352,23 +8394,10 @@ TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GMallocSuccessThen
 TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GMallocFailed_NotSupport) {
   class MockRuntime : public ge::RuntimeStub {
    public:
-    rtError_t rtMallocPhysical(rtDrvMemHandle* handle, size_t size, rtDrvMemProp_t* prop, uint64_t flags) {
-      pg_type_local = prop->pg_type;
-      ++call_count;
-      size_local = size;
-      if (prop->pg_type == 2) {
-        return -1;
-      }
-      *handle = (rtDrvMemHandle) new uint8_t[8];
-      return 0;
-    }
     rtError_t rtGetRtCapability(rtFeatureType_t featureType, int32_t featureInfo, int64_t *value) {
       *value = 0;
       return 0;
     }
-    uint32_t call_count = 0U;
-    uint32_t pg_type_local = 0U;
-    uint32_t size_local = 0;
   };
   class MockAclRuntime : public ge::AclRuntimeStub {
   public:
@@ -8377,6 +8406,20 @@ TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GMallocFailed_NotS
       *total = 64UL * 1024U * 1024U * 1024U;
       return 0;
     }
+    rtError_t aclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrtPhysicalMemProp *prop,
+                                  uint64_t flags) {
+      pg_type_local = prop->memAttr;
+      size_local = size;
+      ++call_count;
+      if (prop->memAttr == ACL_MEM_HUGE1G) {
+        return -1;
+      }
+      *handle = (rtDrvMemHandle) new uint8_t[8];
+      return 0;
+    }
+    uint32_t call_count = 0U;
+    uint32_t pg_type_local = 0U;
+    uint32_t size_local = 0;
   };
   auto mock_runtime = std::make_shared<MockRuntime>();
   auto mock_acl_runtime = std::make_shared<MockAclRuntime>();
@@ -8387,23 +8430,24 @@ TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GMallocFailed_NotS
   ASSERT_NE(mem_allocator1, nullptr);
   auto ptr = mem_allocator1->MallocMemory("test", 20480, true);
   ASSERT_NE(ptr, nullptr);
-  EXPECT_EQ(mock_runtime->pg_type_local, 1U);
-  EXPECT_EQ(mock_runtime->call_count, 2U);
-  EXPECT_EQ(mock_runtime->size_local, kDrv1GPageSize);
+  EXPECT_EQ(mock_acl_runtime->pg_type_local, ACL_MEM_HUGE);
+  EXPECT_EQ(mock_acl_runtime->call_count, 2U);
+  EXPECT_EQ(mock_acl_runtime->size_local, kDrv1GPageSize);
   EXPECT_EQ(mem_allocator1->FreeMemory(), ge::SUCCESS);
   ge::RuntimeStub::Reset();
   ge::AclRuntimeStub::Reset();
 }
 
 TEST_F(UtestDavinciModel, not_support_expandable_memory_allocator) {
-  class MockRuntime : public ge::RuntimeStub {
+  class MockAclRuntime : public ge::AclRuntimeStub {
    public:
-    rtError_t rtReserveMemAddress(void** devPtr, size_t size, size_t alignment, void *devAddr, uint64_t flags) {
+    rtError_t aclrtReserveMemAddress(void **virPtr, size_t size, size_t alignment, void *expectPtr,
+                                     uint64_t flags) {
       return -1;
     }
   };
-  auto mock_runtime = std::make_shared<MockRuntime>();
-  ge::RuntimeStub::SetInstance(mock_runtime);
+  auto mock_acl_runtime = std::make_shared<MockAclRuntime>();
+  ge::AclRuntimeStub::SetInstance(mock_acl_runtime);
   auto mem_allocator1 =
       SessionMemAllocator<ExpandableActiveMemoryAllocator>::Instance().GetMemAllocator(1, 1);
   ASSERT_NE(mem_allocator1, nullptr);
@@ -8419,18 +8463,18 @@ TEST_F(UtestDavinciModel, not_support_expandable_memory_allocator) {
   EXPECT_EQ(SessionMemAllocator<ActiveMemoryAllocator>::Instance()
       .GetMemAllocator(1, 7)->memory_type_, RT_MEMORY_HBM);
   mem_allocator1->FreeMemory();
-  ge::RuntimeStub::Reset();
+  ge::AclRuntimeStub::Reset();
 }
 
 TEST_F(UtestDavinciModel, expandable_memory_allocator_fail) {
-  class MockRuntime : public ge::RuntimeStub {
+  class MockAclRuntime : public ge::AclRuntimeStub {
    public:
-    rtError_t rtMapMem(void* devPtr, size_t size, size_t offset, rtDrvMemHandle handle, uint64_t flags) {
+    rtError_t aclrtMapMem(void *virPtr, size_t size, size_t offset, aclrtDrvMemHandle handle, uint64_t flags) {
       return -1;
     }
   };
-  auto mock_runtime = std::make_shared<MockRuntime>();
-  ge::RuntimeStub::SetInstance(mock_runtime);
+  auto mock_acl_runtime = std::make_shared<MockAclRuntime>();
+  ge::AclRuntimeStub::SetInstance(mock_acl_runtime);
   auto mem_allocator1 =
       SessionMemAllocator<ExpandableActiveMemoryAllocator>::Instance().GetMemAllocator(2, 1);
   ASSERT_NE(mem_allocator1, nullptr);
@@ -8440,21 +8484,21 @@ TEST_F(UtestDavinciModel, expandable_memory_allocator_fail) {
   EXPECT_EQ(ptr, nullptr);
   ptr = mem_allocator1->MallocMemory("test", 60UL * 1024UL * 1024UL * 1024UL);
   EXPECT_EQ(ptr, nullptr);
-  ge::RuntimeStub::Reset();
+  ge::AclRuntimeStub::Reset();
   mem_allocator1->FreeMemory();
 }
 
 TEST_F(UtestDavinciModel, MallocDynamicMemorySuccess) {
-  class MockRuntime : public ge::RuntimeStub {
+  class MockAclRuntime : public ge::AclRuntimeStub {
    public:
-    rtError_t rtMalloc(void **dev_ptr, uint64_t size, rtMemType_t type, uint16_t moduleId) override {
+    aclError aclrtMalloc(void **dev_ptr, size_t size, aclrtMemMallocPolicy policy) override {
       call_count++;
       *dev_ptr = new uint8_t[size];
       memset_s(*dev_ptr, size, 0, size);
       return RT_ERROR_NONE;
     }
 
-    rtError_t rtFree(void *dev_ptr) override {
+    rtError_t aclrtFree(void *dev_ptr) override {
       --call_count;
       delete[](uint8_t *) dev_ptr;
       return RT_ERROR_NONE;
@@ -8462,22 +8506,22 @@ TEST_F(UtestDavinciModel, MallocDynamicMemorySuccess) {
     uint32_t call_count = 0U;
     uint32_t size_local = 0;
   };
-  auto mock_runtime = std::make_shared<MockRuntime>();
-  ge::RuntimeStub::SetInstance(mock_runtime);
+  auto mock_acl_runtime = std::make_shared<MockAclRuntime>();
+  ge::AclRuntimeStub::SetInstance(mock_acl_runtime);
 
   DavinciModel model(0, nullptr);
   for (size_t i = 0U; i < 2 * 1024 * 1024 / 512; ++i) {
     auto ptr = model.MallocDynamicMemory(1U);
     ASSERT_NE(ptr, nullptr);
-    EXPECT_EQ(mock_runtime->call_count, 1);
+    EXPECT_EQ(mock_acl_runtime->call_count, 1);
   }
   auto ptr = model.MallocDynamicMemory(1U);
   ASSERT_NE(ptr, nullptr);
-  EXPECT_EQ(mock_runtime->call_count, 2);
+  EXPECT_EQ(mock_acl_runtime->call_count, 2);
 
   model.FreeDynamicWorkspaceMemory();
-  EXPECT_EQ(mock_runtime->call_count, 0);
-  ge::RuntimeStub::Reset();
+  EXPECT_EQ(mock_acl_runtime->call_count, 0);
+  ge::AclRuntimeStub::Reset();
 }
 
 TEST_F(UtestDavinciModel, test_restore_variable) {
@@ -10539,7 +10583,14 @@ TEST_F(UtestDavinciModel, InputBatchCopyH2DEnbledButOneInputWithMergeH2DDisabled
 }
 
 TEST_F(UtestDavinciModel, InputBatchCopyFallbackFailedWithMergeH2DDisabled) {
-  RTS_STUB_RETURN_VALUE(rtMemcpy, rtError_t, -1);
+  class MockAclRuntime : public ge::AclRuntimeStub {
+   public:
+    aclError aclrtMemcpy(void *dst, size_t dest_max, const void *src, size_t count, aclrtMemcpyKind kind) {
+      return -1;
+    }
+  };
+  auto mock_runtime = std::make_shared<MockAclRuntime>();
+  ge::AclRuntimeStub::SetInstance(mock_runtime);
   RTS_STUB_RETURN_VALUE(rtsMemcpyBatch, rtError_t, ACL_ERROR_RT_FEATURE_NOT_SUPPORT);
   const uint64_t input_size = 25600U;
   const uint64_t start_logic_addr = 30902000U;  // random value for test
@@ -11050,6 +11101,291 @@ TEST_F(UtestDavinciModel, CheckIoReuseAddrs_GertTensor_DiffAddress_Fail) {
 
   // 3. 执行校验
   EXPECT_NE(model.CheckIoReuseAddrs(empty_blobs, empty_blobs, input_tensors, output_tensors), SUCCESS);
+}
+
+TEST_F(UtestDavinciModel, ShouldSkipInput_Blacklist) {
+  RuntimeParam param;
+  DataDumper dumper(&param);
+  dumper.SetModelName("test_model");
+  dumper.SetOmName("test_om");
+
+  DumpProperties dump_properties;
+  std::map<std::string, ModelOpBlacklist> blacklist;
+  ModelOpBlacklist bl;
+  bl.dump_opname_blacklist["conv"].input_indices = {0};
+  blacklist["test_model"] = bl;
+  dump_properties.SetModelDumpBlacklistMap(blacklist);
+  dumper.SetDumpProperties(dump_properties);
+
+  auto op_desc = CreateOpDesc("conv", "conv");
+  EXPECT_TRUE(dumper.IsInInputOpBlacklist(op_desc, 0));
+  EXPECT_FALSE(dumper.IsInInputOpBlacklist(op_desc, 1));
+
+  ModelOpBlacklist bl_type;
+  bl_type.dump_optype_blacklist["conv"].input_indices = {1};
+  blacklist["test_model"] = bl_type;
+  dump_properties.SetModelDumpBlacklistMap(blacklist);
+  dumper.SetDumpProperties(dump_properties);
+  EXPECT_TRUE(dumper.IsInInputOpBlacklist(op_desc, 1));
+  EXPECT_FALSE(dumper.IsInInputOpBlacklist(op_desc, 0));
+}
+
+TEST_F(UtestDavinciModel, ShouldSkipOutput_Blacklist) {
+  RuntimeParam param;
+  DataDumper dumper(&param);
+  dumper.SetModelName("test_model");
+  dumper.SetOmName("test_om");
+
+  DumpProperties dump_properties;
+  std::map<std::string, ModelOpBlacklist> blacklist;
+  ModelOpBlacklist bl;
+  bl.dump_opname_blacklist["conv"].output_indices = {0, 2};
+  blacklist["test_model"] = bl;
+  dump_properties.SetModelDumpBlacklistMap(blacklist);
+  dumper.SetDumpProperties(dump_properties);
+
+  auto op_desc = CreateOpDesc("conv", "conv");
+  EXPECT_TRUE(dumper.IsInOutputOpBlacklist(op_desc, 0));
+  EXPECT_TRUE(dumper.IsInOutputOpBlacklist(op_desc, 2));
+  EXPECT_FALSE(dumper.IsInOutputOpBlacklist(op_desc, 1));
+
+  ModelOpBlacklist bl_type;
+  bl_type.dump_optype_blacklist["conv"].output_indices = {1};
+  blacklist["test_model"] = bl_type;
+  dump_properties.SetModelDumpBlacklistMap(blacklist);
+  dumper.SetDumpProperties(dump_properties);
+  EXPECT_TRUE(dumper.IsInOutputOpBlacklist(op_desc, 1));
+  EXPECT_FALSE(dumper.IsInOutputOpBlacklist(op_desc, 0));
+}
+
+TEST_F(UtestDavinciModel, FillInputTensorInfos_WithBlacklist) {
+  RuntimeParam param;
+  DataDumper dumper(&param);
+  dumper.SetModelName("test_model");
+  dumper.SetOmName("test_om");
+
+  // 设置黑名单：跳过 conv 的第一个输入
+  DumpProperties dump_properties;
+  std::map<std::string, ModelOpBlacklist> blacklist;
+  ModelOpBlacklist bl;
+  bl.dump_opname_blacklist["conv"].input_indices = {0};
+  blacklist["test_model"] = bl;
+  dump_properties.SetModelDumpBlacklistMap(blacklist);
+  dumper.SetDumpProperties(dump_properties);
+
+  auto op_desc = CreateOpDesc("conv", "conv");
+  GeTensorDesc tensor_desc(GeShape(), FORMAT_NCHW, DT_FLOAT);
+  op_desc->AddInputDesc(tensor_desc);
+  op_desc->AddInputDesc(tensor_desc);
+
+  std::vector<Adx::TensorInfo> tensors;
+  uintptr_t args_base = 0x1000;
+  std::map<uint64_t, uint64_t> cust_offset;
+  dumper.FillInputTensorInfos(op_desc, args_base, cust_offset, tensors);
+
+  EXPECT_EQ(tensors.size(), 1);
+  EXPECT_EQ(tensors[0].type, Adx::TensorType::INPUT);
+  // 被跳过的输入索引0，剩下索引1
+  EXPECT_EQ(tensors[0].argsOffSet, 1);
+}
+
+TEST_F(UtestDavinciModel, FillOutputTensorInfos_WithBlacklist) {
+  RuntimeParam param;
+  DataDumper dumper(&param);
+  dumper.SetModelName("test_model");
+  dumper.SetOmName("test_om");
+
+  // 设置黑名单：跳过 conv 的第一个输出
+  DumpProperties dump_properties;
+  std::map<std::string, ModelOpBlacklist> blacklist;
+  ModelOpBlacklist bl;
+  bl.dump_opname_blacklist["conv"].output_indices = {0};
+  blacklist["test_model"] = bl;
+  dump_properties.SetModelDumpBlacklistMap(blacklist);
+  dumper.SetDumpProperties(dump_properties);
+
+  auto op_desc = CreateOpDesc("conv", "conv");
+  GeTensorDesc tensor_desc(GeShape(), FORMAT_NCHW, DT_FLOAT);
+  op_desc->AddOutputDesc(tensor_desc);
+  op_desc->AddOutputDesc(tensor_desc);
+
+  std::vector<Adx::TensorInfo> tensors;
+  uintptr_t args_base = 0x1000;
+  size_t input_count = 2;
+  std::map<uint64_t, uint64_t> cust_offset;
+  dumper.FillOutputTensorInfos(op_desc, args_base, input_count, cust_offset, tensors);
+
+  EXPECT_EQ(tensors.size(), 1);
+  EXPECT_EQ(tensors[0].type, Adx::TensorType::OUTPUT);
+  // 被跳过的输出索引0，剩下索引1，偏移 = input_count + 1 = 3
+  EXPECT_EQ(tensors[0].argsOffSet, 3);
+}
+
+TEST_F(UtestDavinciModel, FillRawTensorInfos_WithBlacklist) {
+  RuntimeParam param;
+  DataDumper dumper(&param);
+  dumper.SetModelName("test_model");
+  dumper.SetOmName("test_om");
+
+  // 设置黑名单：跳过 conv 的第一个输入和第一个输出
+  std::map<std::string, ModelOpBlacklist> blacklist;
+  ModelOpBlacklist bl;
+  bl.dump_opname_blacklist["conv"].input_indices = {0};
+  bl.dump_opname_blacklist["conv"].output_indices = {0};
+  blacklist["test_model"] = bl;
+  dumper.dump_properties_.SetModelDumpBlacklistMap(blacklist);
+
+  auto op_desc = CreateOpDesc("conv", "conv");
+  GeTensorDesc tensor_desc(GeShape(), FORMAT_NCHW, DT_FLOAT);
+  op_desc->AddInputDesc(tensor_desc);
+  op_desc->AddInputDesc(tensor_desc);
+  op_desc->AddOutputDesc(tensor_desc);
+  op_desc->AddOutputDesc(tensor_desc);
+
+  DataDumper::InnerDumpInfo dump_info;
+  dump_info.op = op_desc;
+  dump_info.is_raw_address = true;
+  dump_info.address = {0x1000, 0x2000, 0x3000, 0x4000};
+
+  std::vector<Adx::TensorInfo> tensors;
+  Status ret = dumper.FillRawTensorInfos(dump_info, tensors);
+  EXPECT_EQ(ret, SUCCESS);
+  EXPECT_EQ(tensors.size(), 2);
+  EXPECT_EQ(tensors[0].type, Adx::TensorType::INPUT);
+  EXPECT_EQ(tensors[0].tensorAddr, reinterpret_cast<int64_t*>(0x2000));
+  EXPECT_EQ(tensors[1].type, Adx::TensorType::OUTPUT);
+  EXPECT_EQ(tensors[1].tensorAddr, reinterpret_cast<int64_t*>(0x4000));
+}
+
+// 修改此测试以适配新的 API
+TEST_F(UtestDavinciModel, DumpOpWithAdump_AllTensorsFiltered) {
+  RuntimeParam param;
+  DataDumper dumper(&param);
+  dumper.SetModelName("test_model");
+  dumper.SetOmName("test_om");
+  dumper.SetModelId(123);
+  dumper.overflow_enabled_ = true;
+  dumper.persistent_unlimited_enabled_ = true;
+  dumper.adump_interface_available_ = true;
+
+  // 设置黑名单：过滤所有输入和输出
+  std::map<std::string, ModelOpBlacklist> blacklist;
+  ModelOpBlacklist bl;
+  bl.dump_opname_blacklist["conv"].input_indices = {0, 1};
+  bl.dump_opname_blacklist["conv"].output_indices = {0, 1};
+  blacklist["test_model"] = bl;
+  dumper.dump_properties_.SetModelDumpBlacklistMap(blacklist);
+
+  auto op_desc = CreateOpDesc("conv", "conv");
+  GeTensorDesc tensor_desc(GeShape(), FORMAT_NCHW, DT_FLOAT);
+  op_desc->AddInputDesc(tensor_desc);
+  op_desc->AddInputDesc(tensor_desc);
+  op_desc->AddOutputDesc(tensor_desc);
+  op_desc->AddOutputDesc(tensor_desc);
+
+  DataDumper::InnerDumpInfo dump_info;
+  dump_info.op = op_desc;
+  dump_info.is_raw_address = false;
+  dump_info.args = 0x1000;
+  // 设置一个有效的流句柄（因为张量被过滤，实际上不会使用，但为了避免空指针检查）
+  dump_info.stream = reinterpret_cast<rtStream_t>(0xdeadbeef);
+  dump_info.cust_to_relevant_offset_ = {};
+
+  // 直接调用新 API，无需 dumpCfg 参数
+  Status ret = dumper.DumpOpWithAdump(dump_info);
+  // 所有张量被过滤，tensors 为空，函数应直接返回 SUCCESS
+  EXPECT_EQ(ret, SUCCESS);
+}
+
+TEST_F(UtestDavinciModel, GetRootGraphName_RootGraphOnly) {
+  DavinciModel model(0, nullptr);
+  ComputeGraphPtr graph = MakeShared<ComputeGraph>("root_graph");
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  ge_model->SetGraph(graph);
+  model.ge_model_ = ge_model;
+
+  std::string root_name = model.GetRootGraphName();
+  EXPECT_EQ(root_name, "root_graph");
+}
+
+TEST_F(UtestDavinciModel, GetRootGraphName_WithSubgraph) {
+  DavinciModel model(0, nullptr);
+  ComputeGraphPtr root_graph = MakeShared<ComputeGraph>("root_graph");
+  ComputeGraphPtr subgraph = MakeShared<ComputeGraph>("subgraph");
+  subgraph->SetParentGraph(root_graph);
+
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  ge_model->SetGraph(subgraph);
+  model.ge_model_ = ge_model;
+
+  std::string root_name = model.GetRootGraphName();
+  EXPECT_EQ(root_name, "root_graph");
+}
+
+TEST_F(UtestDavinciModel, GetRootGraphName_NoGeModel) {
+  DavinciModel model(0, nullptr);
+  model.ge_model_ = nullptr;
+
+  std::string root_name = model.GetRootGraphName();
+  EXPECT_TRUE(root_name.empty());
+}
+
+TEST_F(UtestDavinciModel, IsRootGraphNeedDump_True) {
+  DavinciModel model(0, nullptr);
+  ComputeGraphPtr root_graph = MakeShared<ComputeGraph>("root_graph");
+  ComputeGraphPtr subgraph = MakeShared<ComputeGraph>("subgraph");
+  subgraph->SetParentGraph(root_graph);
+
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  ge_model->SetGraph(subgraph);
+  model.ge_model_ = ge_model;
+  model.dump_model_name_ = "subgraph";
+  model.om_name_ = "test_om";
+
+  // Configure dump for root graph using SetDumpProperties
+  DumpProperties dump_properties;
+  (void)dump_properties.InitByOptions(); // Initialize from context options
+  std::set<std::string> dump_ops = {"test_op"};
+  dump_properties.AddPropertyValue("root_graph", dump_ops);
+  model.SetDumpProperties(dump_properties);
+
+  EXPECT_TRUE(model.IsRootGraphNeedDump("test_op"));
+  EXPECT_FALSE(model.IsRootGraphNeedDump("other_op"));
+}
+
+TEST_F(UtestDavinciModel, IsRootGraphNeedDump_False_NoRootGraph) {
+  DavinciModel model(0, nullptr);
+  ComputeGraphPtr graph = MakeShared<ComputeGraph>("test_graph");
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  ge_model->SetGraph(graph);
+  model.ge_model_ = ge_model;
+  model.dump_model_name_ = "test_graph";
+
+  // No parent graph, so no root graph
+  EXPECT_FALSE(model.IsRootGraphNeedDump("test_op"));
+}
+
+TEST_F(UtestDavinciModel, OpNeedDump_WithRootGraphConfig) {
+  DavinciModel model(0, nullptr);
+  ComputeGraphPtr root_graph = MakeShared<ComputeGraph>("root_graph");
+  ComputeGraphPtr subgraph = MakeShared<ComputeGraph>("subgraph");
+  subgraph->SetParentGraph(root_graph);
+
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  ge_model->SetGraph(subgraph);
+  model.ge_model_ = ge_model;
+  model.dump_model_name_ = "subgraph";
+  model.om_name_ = "test_om";
+
+  // Configure dump for root graph only using SetDumpProperties
+  DumpProperties dump_properties;
+  (void)dump_properties.InitByOptions(); // Initialize from context options
+  std::set<std::string> dump_ops = {"test_op"};
+  dump_properties.AddPropertyValue("root_graph", dump_ops);
+  model.SetDumpProperties(dump_properties);
+
+  EXPECT_TRUE(model.OpNeedDump("test_op"));
+  EXPECT_FALSE(model.OpNeedDump("other_op"));
 }
 
 }  // namespace ge

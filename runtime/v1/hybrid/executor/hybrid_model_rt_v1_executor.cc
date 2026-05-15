@@ -61,7 +61,7 @@ Status TensorValue2GeTensor(ge::hybrid::TensorValue &&tensor_value, const ConstG
 }
 namespace hybrid {
 HybridModelRtV1Executor::HybridModelRtV1Executor(HybridModel *const model, const uint32_t device_id,
-                                                 const rtStream_t stream, ThreadPool *const thread_pool)
+                                                 const aclrtStream stream, ThreadPool *const thread_pool)
     : HybridModelExecutor(model, device_id, stream),
       executor_(model_->GetRootGraphItem(), &context_, false, thread_pool),
       data_dumper_(nullptr) {}
@@ -222,8 +222,8 @@ Status HybridModelRtV1Executor::Execute(ExecuteArgs &args) {
   // In heterogeneous executor, gloabl_step is updated by markStep task
   if (!ExecutionRuntimeUtils::IsInHeterogeneousExecutor()) {
     if (context_.global_step != nullptr) {
-      GE_CHK_RT_RET(rtMemcpyAsync(context_.global_step, sizeof(uint64_t), &context_.iteration,
-                                  sizeof(uint64_t), RT_MEMCPY_HOST_TO_DEVICE_EX, context_.stream));
+      GE_CHK_RT_RET(aclrtMemcpyAsync(context_.global_step, sizeof(uint64_t), &context_.iteration,
+          sizeof(uint64_t), ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, context_.stream));
     }
   }
 

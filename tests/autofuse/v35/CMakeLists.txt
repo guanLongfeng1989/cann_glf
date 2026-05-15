@@ -54,6 +54,10 @@ target_sources(test_ascir_ut PRIVATE
         ${ASCIR_UTEST_FILES}
 )
 
+target_include_directories(test_ascir_ut PRIVATE
+        ${CODE_ROOT_DIR}/v35/ascir/reg_func
+)
+
 target_sources(test_ascir_st PRIVATE
         ${ASCIR_STEST_FILES}
 )
@@ -65,7 +69,7 @@ target_include_directories(att_ut PRIVATE
 target_include_directories(att_st PRIVATE
         ${CODE_ROOT_DIR}/v35/
         ${TOP_DIR}/tests/autofuse/st/att/testcase
-        ${TOP_DIR}/tests/autofuse/st/att/testcase/gen_model_info
+        ${TOP_DIR}/tests/autofuse/st/att/testcase/source_mirror/gen_model_info_content
 )
 
 target_sources(optimize PRIVATE

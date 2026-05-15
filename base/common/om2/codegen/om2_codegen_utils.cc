@@ -22,6 +22,26 @@
 namespace ge {
 namespace {
 const std::regex kOpNameInvalidRegex("[./]");
+const std::unordered_set<ModelTaskType> kSupportedTaskTypes = {
+    ModelTaskType::MODEL_TASK_KERNEL,
+    ModelTaskType::MODEL_TASK_ALL_KERNEL,
+    ModelTaskType::MODEL_TASK_VECTOR_KERNEL,
+    ModelTaskType::MODEL_TASK_VECTOR_ALL_KERNEL,
+    ModelTaskType::MODEL_TASK_END_GRAPH,
+    ModelTaskType::MODEL_TASK_FUSION_START,
+    ModelTaskType::MODEL_TASK_FUSION_END,
+    ModelTaskType::MODEL_TASK_LABEL_SET,
+    ModelTaskType::MODEL_TASK_STREAM_ACTIVE,
+    ModelTaskType::MODEL_TASK_STREAM_LABEL_SWITCH_BY_INDEX,
+    ModelTaskType::MODEL_TASK_STREAM_LABEL_GOTO,
+    ModelTaskType::MODEL_TASK_EVENT_RECORD,
+    ModelTaskType::MODEL_TASK_EVENT_WAIT,
+    ModelTaskType::MODEL_TASK_STREAM_SWITCH,
+    ModelTaskType::MODEL_TASK_MEMCPY_ASYNC,
+    ModelTaskType::MODEL_TASK_MEMCPY_ADDR_ASYNC,
+    ModelTaskType::MODEL_TASK_DSA,
+    ModelTaskType::MODEL_TASK_KERNEL_EX,
+};
 }
 std::string Om2CodegenUtils::GetKernelNameWithExtension(const std::string &kernel_name) {
   const auto pos = kernel_name.find("__kernel");
@@ -38,8 +58,11 @@ std::string Om2CodegenUtils::GetOpName(const OpDescPtr &op_desc) {
 
 ge::Status Om2CodegenUtils::GetMagic(const OpDescPtr &op_desc, std::string &magic) {
   std::string json_string;
-  GE_IF_BOOL_EXEC(AttrUtils::GetStr(op_desc, TVM_ATTR_NAME_MAGIC, json_string),
-                  GELOGI("[OM2] Get json_string of tvm_magic from op_desc."));
+  const std::string *json_string_ptr = AttrUtils::GetStr(op_desc, TVM_ATTR_NAME_MAGIC);
+  if (json_string_ptr != nullptr) {
+    GELOGI("[OM2] Get json_string of tvm_magic from op_desc.");
+    json_string = *json_string_ptr;
+  }
   static const std::unordered_map<std::string, std::string> rt_to_acl_magic = {
       {"RT_DEV_BINARY_MAGIC_ELF", "ACL_RT_BINARY_MAGIC_ELF_AICORE"},
       {"RT_DEV_BINARY_MAGIC_ELF_AIVEC", "ACL_RT_BINARY_MAGIC_ELF_VECTOR_CORE"},
@@ -61,29 +84,16 @@ ge::Status Om2CodegenUtils::GetMagic(const OpDescPtr &op_desc, std::string &magi
 }
 
 bool Om2CodegenUtils::IsSupportedTask(ModelTaskType model_task_type) {
-  return model_task_type == ModelTaskType::MODEL_TASK_KERNEL ||
-         model_task_type == ModelTaskType::MODEL_TASK_ALL_KERNEL ||
-         model_task_type == ModelTaskType::MODEL_TASK_VECTOR_KERNEL ||
-         model_task_type == ModelTaskType::MODEL_TASK_VECTOR_ALL_KERNEL ||
-         model_task_type == ModelTaskType::MODEL_TASK_END_GRAPH ||
-         model_task_type == ModelTaskType::MODEL_TASK_FUSION_START ||
-         model_task_type == ModelTaskType::MODEL_TASK_FUSION_END;
+  return kSupportedTaskTypes.count(model_task_type) > 0;
 }
 
-bool Om2CodegenUtils::RequireBinaryKernel(ModelTaskType model_task_type) {
+bool Om2CodegenUtils::RequireBinaryKernel(const ModelTaskType model_task_type) {
   return model_task_type == ModelTaskType::MODEL_TASK_KERNEL ||
          model_task_type == ModelTaskType::MODEL_TASK_ALL_KERNEL ||
          model_task_type == ModelTaskType::MODEL_TASK_VECTOR_KERNEL ||
          model_task_type == ModelTaskType::MODEL_TASK_VECTOR_ALL_KERNEL ||
-         model_task_type == ModelTaskType::MODEL_TASK_PREPROCESS_KERNEL;
-}
-
-bool Om2CodegenUtils::RequireArgsTable(ModelTaskType model_task_type) {
-  return model_task_type == ModelTaskType::MODEL_TASK_KERNEL ||
-         model_task_type == ModelTaskType::MODEL_TASK_ALL_KERNEL ||
-         model_task_type == ModelTaskType::MODEL_TASK_VECTOR_KERNEL ||
-         model_task_type == ModelTaskType::MODEL_TASK_VECTOR_ALL_KERNEL ||
-         model_task_type == ModelTaskType::MODEL_TASK_PREPROCESS_KERNEL;
+         model_task_type == ModelTaskType::MODEL_TASK_PREPROCESS_KERNEL ||
+         model_task_type == ModelTaskType::MODEL_TASK_KERNEL_EX;
 }
 
 bool Om2CodegenUtils::IsAllKernel(const ModelTaskType task_type) {
@@ -97,14 +107,9 @@ bool Om2CodegenUtils::IsAICoreKernel(const ge::ccKernelType kernel_type) {
   return aicore_kernel_type.count(kernel_type) > 0UL;
 }
 
-bool Om2CodegenUtils::IsSuppoprtAddrRefreshable(const uint64_t mem_type) {
-  return (mem_type == static_cast<uint64_t>(Om2MemoryAppType::kMemoryTypeFeatureMap)) ||
-         (mem_type == static_cast<uint64_t>(Om2MemoryAppType::kMemoryTypeModelIo));
-}
-
 bool Om2CodegenUtils::IsUnsupportedNodeType(const std::string &type) {
   return ((type == VARIABLE) || (type == CONSTANTOP) || (type == CONSTPLACEHOLDER) || (type == QUEUE_DATA)
-          || (type == FILECONSTANT) || (type == REFDATA) || (type == QUEUE_DATA) || (type == "SuperKernel"));
+          || (type == REFDATA) || (type == QUEUE_DATA) || (type == "SuperKernel"));
 }
 
 bool Om2CodegenUtils::IsNeedAtomicCleanTask(const OpDescPtr &op_desc) {

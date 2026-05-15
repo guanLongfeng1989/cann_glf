@@ -8,8 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-include(${AIR_CODE_DIR}/cmake/build_type.cmake)
-
 set(LOWERING_SRCS
     lowering/data_dependent_interpreter.cc
     lowering/device_tiling_context_builder.cc
@@ -27,7 +25,8 @@ set(LOWERING_SRCS
     lowering/lowering_global_data.cc
     lowering/value_holder.cc
     lowering/value_holder_utils.cc
-    runtime/eager_op_execution_context.cc #todo temp
+    runtime/eager_op_execution_context.cc
+    runtime/op_compile_context.cc
 )
 
 ######### liblowering.so #############
@@ -56,13 +55,12 @@ target_link_libraries(lowering PRIVATE
 
 target_compile_definitions(lowering PRIVATE
     google=ascend_private
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
     $<IF:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,OS_TYPE=WIN,OS_TYPE=0>
     $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:SECUREC_USING_STD_SECURE_LIB=0 NOMINMAX>
 )
 
 target_compile_options(lowering PRIVATE
-    $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-O2 -fPIC -Wextra -Wfloat-equal -fno-common>
+    $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:${OPTIMIZE_OPTION} -fPIC>
     $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Debug>>:/MTd>
     $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Release>>:/MT>
 )
@@ -70,6 +68,7 @@ target_compile_options(lowering PRIVATE
 target_link_libraries(lowering PRIVATE
     ascend_protobuf
     graph_base
+    graph
     register
 )
 
@@ -81,11 +80,11 @@ if (NOT ENABLE_OPEN_SRC)
         graph_static
         register_static
     )
-    target_compile_options(lowering_static PRIVATE $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-O2 -fPIC -Wextra -Wfloat-equal>)
+    target_compile_options(lowering_static PRIVATE $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:${OPTIMIZE_OPTION} -fPIC>)
     set_target_properties(lowering_static PROPERTIES OUTPUT_NAME lowering)
 
     ############ install ############
-    install(TARGETS lowering_static OPTIONAL
+    install(TARGETS lowering_static ${INSTALL_OPTIONAL}
         ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR}
     )
 endif()
@@ -161,12 +160,12 @@ if (NOT ENABLE_OPEN_SRC)
     )
 
     ############ install ############
-    install(TARGETS stub_lowering_static OPTIONAL
+    install(TARGETS stub_lowering_static ${INSTALL_OPTIONAL}
         ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/stub
     )
 endif ()
 
 ############ install ############
-install(TARGETS stub_lowering OPTIONAL
+install(TARGETS stub_lowering ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/stub
 )

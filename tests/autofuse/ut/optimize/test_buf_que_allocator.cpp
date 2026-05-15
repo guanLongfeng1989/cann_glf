@@ -23,7 +23,8 @@
 
 #define private public
 #include "buffer_allocate/buf_que_allocator.h"
-#include "easy_graph/easy_asc_graph.h"
+#include "asc_graph_builder.h"
+#include "ascgraph_info_complete.h"
 #undef private
 #include "ascir_ops_utils.h"
 #include "autoschedule/tiling_group.h"
@@ -176,7 +177,7 @@ TEST_F(BufQueAllocatorUT, test_reuse_id_no_reuse_input) {
   EXPECT_EQ(load_result->outputs[0].attr.que.id, 0);
   EXPECT_EQ(load_result->outputs[0].attr.mem.reuse_id, 0);
   auto abs0_result = graph.FindNode(abs0.GetName().c_str());
-  EXPECT_EQ(abs0_result->outputs[0].attr.buf.id, 0);
+  EXPECT_EQ(abs0_result->outputs[0].attr.buf.id, 1);
   EXPECT_EQ(abs0_result->outputs[0].attr.mem.reuse_id, ge::kIdNone);
   auto abs1_result = graph.FindNode(abs1.GetName().c_str());
   EXPECT_EQ(abs1_result->outputs[0].attr.que.id, 1);
@@ -279,7 +280,7 @@ TEST_F(BufQueAllocatorUT, test_reuse_id_no_reduce_to_broadcast) {
   EXPECT_EQ(load_result->outputs[0].attr.que.id, 0);
   EXPECT_EQ(load_result->outputs[0].attr.mem.reuse_id, 0);
   auto abs0_result = graph.FindNode(abs0.GetName().c_str());
-  EXPECT_EQ(abs0_result->outputs[0].attr.buf.id, 0);
+  EXPECT_EQ(abs0_result->outputs[0].attr.buf.id, 1);
   EXPECT_EQ(abs0_result->outputs[0].attr.mem.reuse_id, ge::kIdNone);
   auto abs1_result = graph.FindNode(abs1.GetName().c_str());
   auto abs3_result = graph.FindNode(abs3.GetName().c_str());
@@ -689,136 +690,63 @@ TEST_F(BufQueAllocatorUT, test_shorten_load_lifetime) {
 }
 
 TEST_F(BufQueAllocatorUT, test_shorten_vecin_lifecycle_with_sorting) {
-  ge::AscGraph graph("shorten_load");
-
-  ge::ascir_op::Data data0("data0", graph);
-  ge::ascir_op::Load load00("load00");
-  load00.x = data0.y;
-  ge::ascir_op::Load load01("load01");
-  load01.x = data0.y;
-
-  ge::ascir_op::Data data1("data1", graph);
-  ge::ascir_op::Load load10("load10");
-  load10.x = data1.y;
-  ge::ascir_op::Load load11("load11");
-  load11.x = data1.y;
-
-  ge::ascir_op::Data data2("data2", graph);
-  ge::ascir_op::Load load20("load20");
-  load20.x = data2.y;
-  ge::ascir_op::Load load21("load21");
-  load21.x = data2.y;
-
-  ge::ascir_op::Data data3("data3", graph);
-  ge::ascir_op::Load load30("load30");
-  load30.x = data3.y;
-  ge::ascir_op::Load load31("load31");
-  load31.x = data3.y;
-
-  ge::ascir_op::Data data4("data4", graph);
-  ge::ascir_op::Load load40("load40");
-  load40.x = data4.y;
-  ge::ascir_op::Load load41("load41");
-  load41.x = data4.y;
-
-  ge::ascir_op::Data data5("data5", graph);
-  ge::ascir_op::Load load50("load50");
-  load50.x = data5.y;
-  ge::ascir_op::Load load51("load51");
-  load51.x = data5.y;
-
-  ge::ascir_op::Data data6("data6", graph);
-  ge::ascir_op::Load load60("load60");
-  load60.x = data6.y;
-  ge::ascir_op::Load load61("load61");
-  load61.x = data6.y;
-
-  ge::ascir_op::Data data7("data7", graph);
-  ge::ascir_op::Load load70("load70");
-  load70.x = data7.y;
-  ge::ascir_op::Load load71("load71");
-  load71.x = data7.y;
-
-  ge::ascir_op::Data data8("data8", graph);
-  ge::ascir_op::Load load80("load80");
-  load80.x = data8.y;
-  ge::ascir_op::Load load81("load81");
-  load81.x = data8.y;
-
-  ge::ascir_op::Data data9("data9", graph);
-  ge::ascir_op::Load load90("load90");
-  load90.x = data9.y;
-  ge::ascir_op::Load load91("load91");
-  load91.x = data9.y;
-
-  Mul mul0("mul0");
-  mul0.x1 = load00.y;
-  mul0.x2 = load01.y;
-  Mul mul1("mul1");
-  mul1.x1 = load01.y;
-  mul1.x2 = load10.y;
-  Mul mul2("mul2");
-  mul2.x1 = load10.y;
-  mul2.x2 = load11.y;
-  Mul mul3("mul3");
-  mul3.x1 = load11.y;
-  mul3.x2 = load20.y;
-  Mul mul4("mul4");
-  mul4.x1 = load20.y;
-  mul4.x2 = load21.y;
-  Mul mul5("mul5");
-  mul5.x1 = load21.y;
-  mul5.x2 = load30.y;
-  Mul mul6("mul6");
-  mul6.x1 = load30.y;
-  mul6.x2 = load31.y;
-  Mul mul7("mul7");
-  mul7.x1 = load31.y;
-  mul7.x2 = load40.y;
-  Mul mul8("mul8");
-  mul8.x1 = load40.y;
-  mul8.x2 = load41.y;
-  Mul mul9("mul9");
-  mul9.x1 = load41.y;
-  mul9.x2 = load50.y;
-  Mul mul10("mul10");
-  mul10.x1 = load50.y;
-  mul10.x2 = load51.y;
-  Mul mul11("mul11");
-  mul11.x1 = load51.y;
-  mul11.x2 = load60.y;
-  Mul mul12("mul12");
-  mul12.x1 = load60.y;
-  mul12.x2 = load61.y;
-  Mul mul13("mul13");
-  mul13.x1 = load61.y;
-  mul13.x2 = load70.y;
-  Mul mul14("mul14");
-  mul14.x1 = load70.y;
-  mul14.x2 = load71.y;
-  Mul mul15("mul15");
-  mul15.x1 = load71.y;
-  mul15.x2 = load80.y;
-  Mul mul16("mul16");
-  mul16.x1 = load80.y;
-  mul16.x2 = load81.y;
-  Mul mul17("mul17");
-  mul17.x1 = load81.y;
-  mul17.x2 = load90.y;
-  Mul mul18("mul18");
-  mul18.x1 = load90.y;
-  mul18.x2 = load91.y;
-
-  Concat cat("cat");
-  cat.x = {mul1.y,  mul2.y,  mul3.y,  mul4.y,  mul5.y,  mul6.y,  mul7.y,  mul8.y,  mul9.y,
-           mul10.y, mul11.y, mul12.y, mul13.y, mul14.y, mul15.y, mul16.y, mul17.y, mul18.y};
-  Store store("store");
-  store.x = cat.y;
-  Output out("out");
-  out.x = store.y;
-
-  auto eg = ge::EaseAscGraph(graph).Loops({ge::Symbol(32), ge::Symbol(16)});
-  eg.Build();
+  auto graph = ge::testing::AscGraphBuilder("shorten_load")
+    .Loops({ge::testing::Sym(32), ge::testing::Sym(16)})
+    .Data("data0", 0)
+    .Load("load00", "data0")
+    .Load("load01", "data0")
+    .Data("data1", 1)
+    .Load("load10", "data1")
+    .Load("load11", "data1")
+    .Data("data2", 2)
+    .Load("load20", "data2")
+    .Load("load21", "data2")
+    .Data("data3", 3)
+    .Load("load30", "data3")
+    .Load("load31", "data3")
+    .Data("data4", 4)
+    .Load("load40", "data4")
+    .Load("load41", "data4")
+    .Data("data5", 5)
+    .Load("load50", "data5")
+    .Load("load51", "data5")
+    .Data("data6", 6)
+    .Load("load60", "data6")
+    .Load("load61", "data6")
+    .Data("data7", 7)
+    .Load("load70", "data7")
+    .Load("load71", "data7")
+    .Data("data8", 8)
+    .Load("load80", "data8")
+    .Load("load81", "data8")
+    .Data("data9", 9)
+    .Load("load90", "data9")
+    .Load("load91", "data9")
+    .Mul("mul0", "load00", "load01")
+    .Mul("mul1", "load01", "load10")
+    .Mul("mul2", "load10", "load11")
+    .Mul("mul3", "load11", "load20")
+    .Mul("mul4", "load20", "load21")
+    .Mul("mul5", "load21", "load30")
+    .Mul("mul6", "load30", "load31")
+    .Mul("mul7", "load31", "load40")
+    .Mul("mul8", "load40", "load41")
+    .Mul("mul9", "load41", "load50")
+    .Mul("mul10", "load50", "load51")
+    .Mul("mul11", "load51", "load60")
+    .Mul("mul12", "load60", "load61")
+    .Mul("mul13", "load61", "load70")
+    .Mul("mul14", "load70", "load71")
+    .Mul("mul15", "load71", "load80")
+    .Mul("mul16", "load80", "load81")
+    .Mul("mul17", "load81", "load90")
+    .Mul("mul18", "load90", "load91")
+    .Concat("cat", {"mul1", "mul2", "mul3", "mul4", "mul5", "mul6", "mul7", "mul8", "mul9",
+                    "mul10", "mul11", "mul12", "mul13", "mul14", "mul15", "mul16", "mul17", "mul18"})
+    .Store("store", "cat")
+    .Output("out", "store", 0)
+    .Build();
+  optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
 
   ScheduleUtils::TopologicalSorting(graph);
   EXPECT_EQ(BufQueAllocator().AllocBufQueForSingleImplGraph(graph, 4), ge::SUCCESS);
@@ -1688,41 +1616,78 @@ TEST_F(BufQueAllocatorUT, test_inplace_resue_multi_input_output) {
   EXPECT_EQ(load2_result->outputs[0].attr.mem.reuse_id, 11);
 
   auto abs0_result = graph.FindNode("abs0");  // vec calc
-  EXPECT_EQ(abs0_result->outputs[0].attr.buf.id, 0);
+  EXPECT_EQ(abs0_result->outputs[0].attr.buf.id, 1);
   EXPECT_EQ(abs0_result->outputs[0].attr.mem.reuse_id, ge::kIdNone);
   auto abs1_result = graph.FindNode("abs1");  // vec calc
-  EXPECT_EQ(abs1_result->outputs[0].attr.buf.id, 1);
+  EXPECT_EQ(abs1_result->outputs[0].attr.buf.id, 2);
   EXPECT_EQ(abs1_result->outputs[0].attr.mem.reuse_id, ge::kIdNone);
   auto abs2_result = graph.FindNode("abs2");  // vec calc
-  EXPECT_EQ(abs2_result->outputs[0].attr.buf.id, 2);
+  EXPECT_EQ(abs2_result->outputs[0].attr.buf.id, 3);
   EXPECT_EQ(abs2_result->outputs[0].attr.mem.reuse_id, ge::kIdNone);
 
   auto abs4_result = graph.FindNode("abs4");  // vec calc
-  EXPECT_EQ(abs4_result->outputs[0].attr.buf.id, 3);
+  EXPECT_EQ(abs4_result->outputs[0].attr.buf.id, 4);
   EXPECT_EQ(abs4_result->outputs[0].attr.mem.reuse_id, ge::kIdNone);
   auto abs5_result = graph.FindNode("abs5");  // vec calc reuse que
   EXPECT_EQ(abs5_result->outputs[0].attr.que.id, 1);
   EXPECT_EQ(abs5_result->outputs[0].attr.mem.reuse_id, 6);
 
   auto add0_result = graph.FindNode("add0");  // vec calc
-  EXPECT_EQ(add0_result->outputs[0].attr.buf.id, 4);
+  EXPECT_EQ(add0_result->outputs[0].attr.buf.id, 5);
   EXPECT_EQ(add0_result->outputs[0].attr.mem.reuse_id, ge::kIdNone);
   auto add1_result = graph.FindNode("add1");  // vec calc
-  EXPECT_EQ(add1_result->outputs[0].attr.buf.id, 5);
+  EXPECT_EQ(add1_result->outputs[0].attr.buf.id, 6);
   EXPECT_EQ(add1_result->outputs[0].attr.mem.reuse_id, ge::kIdNone);
   auto abs3_result = graph.FindNode("abs3");  // vec calc
-  EXPECT_EQ(abs3_result->outputs[0].attr.buf.id, 6);
+  EXPECT_EQ(abs3_result->outputs[0].attr.buf.id, 7);
   EXPECT_EQ(abs3_result->outputs[0].attr.mem.reuse_id, ge::kIdNone);
   auto abs7_result = graph.FindNode("abs7");  // vec calc
-  EXPECT_EQ(abs7_result->outputs[0].attr.buf.id, 7);
+  EXPECT_EQ(abs7_result->outputs[0].attr.buf.id, 8);
   EXPECT_EQ(abs7_result->outputs[0].attr.mem.reuse_id, ge::kIdNone);
   auto add2_result = graph.FindNode("add2");  // vec calc
-  EXPECT_EQ(add2_result->outputs[0].attr.buf.id, 8);
+  EXPECT_EQ(add2_result->outputs[0].attr.buf.id, 9);
   EXPECT_EQ(add2_result->outputs[0].attr.mem.reuse_id, ge::kIdNone);
 
   auto abs9_result = graph.FindNode("abs9");  // vecout
   EXPECT_EQ(abs9_result->outputs[0].attr.que.id, 2);
   EXPECT_EQ(abs9_result->outputs[0].attr.mem.reuse_id, 13);
+}
+
+TEST_F(BufQueAllocatorUT, test_scalar_data_input_allocation) {
+  // 测试场景：图中包含 ScalarData 输入节点，验证 IO 分配正确处理
+  // 图结构：
+  //   data0 -> load0 ----\
+  //                       add0 -> store -> output
+  //   scalar_data0 ------/
+  // 预期：ScalarData 被正确识别为 IO 节点，buffer 分配成功
+
+  auto graph = ge::testing::AscGraphBuilder("scalar_data_alloc")
+    .Loops({ge::testing::Sym(32), ge::testing::Sym(16)})
+    .Data("data0", 0)
+    .Load("load0", "data0")
+    .ScalarData("scalar_data0", 1)
+    .Add("add0", "load0", "scalar_data0")
+    .Store("store", "add0")
+    .Output("out", "store", 0)
+    .Build();
+
+  optimize::AscGraphInfoComplete::CompleteApiInfo(graph);
+  ScheduleUtils::TopologicalSorting(graph);
+
+  // 验证 ScalarData 节点存在
+  auto scalar_data_node = graph.FindNode("scalar_data0");
+  ASSERT_NE(scalar_data_node, nullptr);
+  EXPECT_EQ(std::string(scalar_data_node->GetTypePtr()), "ScalarData");
+
+  // 验证 buffer 分配成功
+  size_t total_vecin_nums = 0UL;
+  size_t total_vecout_nums = 0UL;
+  EXPECT_EQ(BufQueAllocator().AllocateWithinGroup(graph, total_vecin_nums, total_vecout_nums), ge::SUCCESS);
+
+  // 验证 load 节点的 buffer 分配正常（不受 ScalarData 影响）
+  auto load_result = graph.FindNode("load0");
+  ASSERT_NE(load_result, nullptr);
+  EXPECT_EQ(load_result->outputs[0].attr.que.id, 0);
 }
 
 TEST_F(BufQueAllocatorUT, TestTensorInfoToStr) {
@@ -1864,9 +1829,9 @@ TEST_F(BufQueAllocatorUT, test_tmp_buff_reuse) {
   EXPECT_EQ(pow0_result->outputs[0].attr.buf.id, 1);
   EXPECT_EQ(pow0_result->outputs[0].attr.mem.reuse_id, -1);
   auto abs_result = graph.FindNode(abs.GetName().c_str());
-  EXPECT_EQ(abs_result->outputs[0].attr.que.id, -1);
-  EXPECT_EQ(abs_result->outputs[0].attr.buf.id, 0);
-  EXPECT_EQ(abs_result->outputs[0].attr.mem.reuse_id, -1);
+  EXPECT_EQ(abs_result->outputs[0].attr.que.id, 0);
+  EXPECT_EQ(abs_result->outputs[0].attr.buf.id, -1);
+  EXPECT_EQ(abs_result->outputs[0].attr.mem.reuse_id, 3);
   auto add0_result = graph.FindNode(add0.GetName().c_str());
   EXPECT_EQ(add0_result->outputs[0].attr.que.id, -1);
   EXPECT_EQ(add0_result->outputs[0].attr.buf.id, 1);

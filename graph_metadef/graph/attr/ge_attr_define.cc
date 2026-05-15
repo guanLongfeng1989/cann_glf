@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -933,6 +933,7 @@ const std::string ATTR_NAME_SPLIT_SHAPEN_ORIGIN_NAME = "_split_shapen_origin_nam
 const std::string GATHERV2_ATTR_NAME_TAXIS = "Taxis";
 const std::string GATHERV2_ATTR_NAME_TINDICES = "Tindices";
 const std::string GATHERV2_ATTR_NAME_TPARAMS = "Tparams";
+const std::string GATHERV2_ATTR_NAME_NEGATIVE_INDEX_SUPPORT = "negative_index_support";
 
 //  Reshape attr def
 const std::string RESHAPE_ATTR_NAME_INPUT_DESC = "input_desc_reshape";
@@ -1237,6 +1238,8 @@ const std::string ATTR_ALL_GEARS_INFO = "all_gears_info";
 
 // Calculate the operator output memory
 const std::string ATTR_NAME_MEMORY_SIZE_CALC_TYPE = "_memory_size_calc_type";
+// Indicates output is null
+const std::string ATTR_NAME_IS_NULL_OUTPUT = "_is_null_output";
 // Indicates which operators keep the precision unchanged
 const std::string ATTR_NAME_KEEP_DTYPE = "_keep_dtype";
 

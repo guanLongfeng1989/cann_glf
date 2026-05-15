@@ -31,23 +31,25 @@ target_compile_definitions(opskernel PRIVATE
         $<$<STREQUAL:${BUILD_OPEN_PROJECT},True>:ONLY_COMPILE_BLUE>
         )
 
+target_link_directories(opskernel PRIVATE
+ 	${ASCEND_INSTALL_PATH}/lib64
+)
+
 target_link_libraries(opskernel PRIVATE
         intf_pub
         mmpa_headers
         msprof_headers
         runtime_headers
-        -O2
         c_sec
         unified_dlog
         graph
-#        graph_base
         error_manager
         aicore_utils
         -Wl,--no-as-needed
         json
         -ldl)
 
-install(TARGETS opskernel OPTIONAL
+install(TARGETS opskernel ${INSTALL_OPTIONAL}
         EXPORT opskernel-targets
         LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}
         )

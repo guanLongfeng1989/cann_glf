@@ -69,37 +69,39 @@ std::string InputValueForCondSource::GetSourceStr() const {
       const auto type = tensor->GetDataType();
       switch (type) {
         case ge::DT_STRING:
-          return (tensor_size - (sizeof(ge::StringHead) + 1) > 0) ? 1 : 0;
+          return (tensor_size > (sizeof(ge::StringHead) + 1)) ? 1 : 0;
         case ge::DT_BOOL:
-          return static_cast<int64_t>(*reinterpret_cast<const bool *>(data_ptr));
+          return (tensor_size >= sizeof(bool)) ? static_cast<int64_t>(*reinterpret_cast<const bool *>(data_ptr)) : -1;
         case ge::DT_FLOAT:
-          return static_cast<int64_t>(*reinterpret_cast<const float *>(data_ptr));
+          return (tensor_size >= sizeof(float)) ? static_cast<int64_t>(*reinterpret_cast<const float *>(data_ptr)) : -1;
         case ge::DT_DOUBLE:
-          return static_cast<int64_t>(*reinterpret_cast<const double *>(data_ptr));
+          return (tensor_size >= sizeof(double)) ?
+            static_cast<int64_t>(*reinterpret_cast<const double *>(data_ptr)) : -1;
         case ge::DT_INT8:
         case ge::DT_UINT8:
         case ge::DT_HIFLOAT8:
         case ge::DT_FLOAT8_E5M2:
         case ge::DT_FLOAT8_E4M3FN:
-          return static_cast<int64_t>(*data_ptr);
+          return (tensor_size >= sizeof(uint8_t)) ? static_cast<int64_t>(*data_ptr) : -1;
         case ge::DT_FLOAT16:
         case ge::DT_INT16:
         case ge::DT_UINT16:
-          return static_cast<int64_t>(*reinterpret_cast<const int16_t *>(data_ptr));
+          return (tensor_size >= sizeof(int16_t)) ?
+            static_cast<int64_t>(*reinterpret_cast<const int16_t *>(data_ptr)) : -1;
         case ge::DT_INT32:
-          return static_cast<int64_t>(*reinterpret_cast<const int32_t *>(data_ptr));
         case ge::DT_UINT32:
-          return static_cast<int64_t>(*reinterpret_cast<const int32_t *>(data_ptr));
+          return (tensor_size >= sizeof(int32_t)) ?
+            static_cast<int64_t>(*reinterpret_cast<const int32_t *>(data_ptr)) : -1;
         case ge::DT_INT64:
         case ge::DT_UINT64:
-          return *reinterpret_cast<const int64_t *>(data_ptr);
+          return (tensor_size >= sizeof(int64_t)) ? *reinterpret_cast<const int64_t *>(data_ptr) : -1;
         default:
-          return static_cast<int64_t>(*data_ptr);
+          return (tensor_size >= sizeof(uint8_t)) ? static_cast<int64_t>(*data_ptr) : -1;
       }
     }())";
 }
 
-Status SymbolicCondRemovePass::GetCondIndexSymbol(const NodePtr &cond_input, Expression &cond_index_sym) {
+Status SymbolicCondRemovePass::GetCondIndexSymbol(const NodePtr &cond_input, Expression &cond_index_sym, const std::string &node_type) {
   auto op_desc = cond_input->GetOpDesc();
   GE_ASSERT_NOTNULL(op_desc);
   int32_t data_index = -1;
@@ -115,6 +117,12 @@ Status SymbolicCondRemovePass::GetCondIndexSymbol(const NodePtr &cond_input, Exp
       cond_index_sym = created_sym[data_index];
     } else {
       auto cond_value = CondRemovePass::GetCondIndex(&tensor);
+      if (cond_value < 0) {
+        if (kCaseOpTypes.find(node_type) != kCaseOpTypes.end()) {
+          GELOGI("Get cond index[%d] from node[%s][%s] success, cond_index is negative.", cond_value, cond_input->GetNamePtr(), cond_input->GetTypePtr());
+          return UNSUPPORTED;
+        }
+      }
       GELOGD("Get cond index[%d] from node[%s][%s] success, ", cond_value, cond_input->GetNamePtr(), cond_input->GetTypePtr());
       auto value_source = MakeShared<InputValueForCondSource>(data_index, cond_value);
       auto shape_env = GetCurShapeEnvContext();
@@ -147,11 +155,19 @@ Status SymbolicCondRemovePass::Run(NodePtr &node) {
     GELOGI("CondNode[%s] input[%s] is not Data.", node->GetNamePtr(), cond_input_node->GetNamePtr());
     return SUCCESS;
   }
+  const auto &node_type = node->GetType();
 
   Expression cond_index_sym;
-  GE_ASSERT_SUCCESS(GetCondIndexSymbol(cond_input_node, cond_index_sym));
 
-  const auto &node_type = node->GetType();
+  auto ret = GetCondIndexSymbol(cond_input_node, cond_index_sym, node_type);
+  if (ret == UNSUPPORTED) {
+    GELOGI("condIndex of cond[%s] is negative, skip.", node->GetNamePtr());
+    return SUCCESS;
+  } else if (ret != SUCCESS) {
+    GELOGI("Get condIndex of cond[%s] failed.", node->GetNamePtr());
+    return ret;
+  }
+
   uint32_t cond_index_val = 0;
   ComputeGraphPtr chosen_graph = nullptr;
   if (kCaseOpTypes.find(node_type) != kCaseOpTypes.end()) {

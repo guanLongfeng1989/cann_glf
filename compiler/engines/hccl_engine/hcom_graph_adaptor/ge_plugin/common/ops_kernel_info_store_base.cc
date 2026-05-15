@@ -28,7 +28,7 @@ HCCLOpsKernelInfoStore::HCCLOpsKernelInfoStore() {}
 HCCLOpsKernelInfoStore::~HCCLOpsKernelInfoStore() {}
 
 // initialize opsKernelInfoStore
-ge::Status HCCLOpsKernelInfoStore::Initialize(const map<string, string> &options) {
+ge::Status HCCLOpsKernelInfoStore::Initialize([[maybe_unused]] const map<string, string> &options) {
   // 直接返回, 有单独的初始化接口
   return ge::SUCCESS;
 }
@@ -160,4 +160,24 @@ HcclResult HCCLOpsKernelInfoStore::GetReduceTypeFromTaskInfo(const ge::GETaskKer
   HCCL_INFO("get optype[%s] from task info success.", GetReduceOpEnumStr(opType).c_str());
   return HCCL_SUCCESS;
 }
+
+
+HcclResult HCCLOpsKernelInfoStore::GetStreamsFromTaskInfo(const ge::GETaskKernelHcclInfo &hcclInfo,
+                                                            std::vector<rtStream_t> &streams) {
+  streams = hcclInfo.hcclStreamList;
+  HCCL_INFO("get streams len[%llu] from task info success.", hcclInfo.hcclStreamList.size());
+  return HCCL_SUCCESS;
+}
+
+HcclResult HCCLOpsKernelInfoStore::GetWorkSpaceTaskInfo(const ge::GETaskKernelHcclInfo &hcclInfo,
+                                                            void **workSpace, uint64_t &memSize) {
+  *workSpace = hcclInfo.workSpaceAddr;
+  memSize = hcclInfo.workSpaceMemSize;
+  HCCL_INFO("get input address[0x%016llx] len[%llu] from task info success.", (uintptr_t)hcclInfo.workSpaceAddr, hcclInfo.workSpaceMemSize);
+  return HCCL_SUCCESS;
+}
+
+
+
+
 }  // namespace hccl

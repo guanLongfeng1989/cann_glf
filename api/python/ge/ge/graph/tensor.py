@@ -14,7 +14,9 @@ import ctypes
 from typing import Optional, List, Any, Union, TYPE_CHECKING
 from ge._capi.pygraph_wrapper import graph_lib
 from ge._capi.pyes_graph_builder_wrapper import esb_lib
-from .types import DataType, Format
+from ge._capi.pytensor_runtime_wrapper import tensor_runtime_lib
+from .tensor_desc import Shape, TensorDesc
+from .types import DataType, Format, Placement
 from ._numeric import float_list_to_fp16_bits
 
 
@@ -30,7 +32,8 @@ class Tensor:
         file_path: Optional[str] = None,
         data_type: Optional[DataType] = DataType.DT_FLOAT,
         format: Optional[Format] = Format.FORMAT_ND,
-        shape: Optional[List[int]] = None
+        shape: Optional[List[int]] = None,
+        placement: Optional[Placement] = Placement.PLACEMENT_HOST
         ) -> None:
         """
         Args:
@@ -39,9 +42,10 @@ class Tensor:
             data_type: Data type using DataType enum, defaults to DataType.DT_FLOAT.
             format: Data format using Format enum, defaults to Format.FORMAT_ND.
             shape: List of shape dimensions, If None, means scalar.
+            placement: Tensor placement using Placement enum, defaults to Placement.PLACEMENT_HOST.
         Example
-        >>> Tensor(data, None, data_type, format, shape)
-        >>> Tensor(None, file_path, data_type, format, shape)
+        >>> Tensor(data, None, data_type, format, shape, placement)
+        >>> Tensor(None, file_path, data_type, format, shape, placement)
         """
         self._handle = None
         self._owns_handle = False
@@ -49,6 +53,8 @@ class Tensor:
         if shape is not None:
             if not isinstance(shape, list) or not all(isinstance(dim, int) for dim in shape):
                 raise TypeError("Shape must be a list of integers")
+        if not isinstance(placement, Placement):
+            raise TypeError("Placement must be a Placement")
         if data is not None and file_path is not None:
             raise RuntimeError("Tensor should be created either by data or by file")
         elif data is not None and file_path is None:
@@ -61,6 +67,8 @@ class Tensor:
             raise RuntimeError("Failed to create Tensor")
         self._owns_handle = True
         self._owner = None
+        if placement == Placement.PLACEMENT_DEVICE:
+            self.to_device()
 
     @staticmethod
     def _prepare_ctypes_array(data: List[Any], data_type: DataType):
@@ -105,7 +113,7 @@ class Tensor:
         c_data_array = (c_type * len(normalized))(*normalized)
 
         dim_num = len(shape) if shape is not None else 0
-        c_dims_array = (ctypes.c_int64 * dim_num)(*shape) if shape is not None else None
+        c_dims_array = (ctypes.c_int64 * dim_num)(*shape) if dim_num > 0 else None
         self._handle = esb_lib.EsCreateEsCTensor(c_data_array, c_dims_array, dim_num, data_type, format)
 
     def _create_from_file(
@@ -116,7 +124,7 @@ class Tensor:
         shape: Optional[List[int]]):
         """Create Tensor from file."""
         dim_num = len(shape) if shape is not None else 0
-        c_dims_array = (ctypes.c_int64 * dim_num)(*shape) if shape is not None else None
+        c_dims_array = (ctypes.c_int64 * dim_num)(*shape) if dim_num > 0 else None
         file_path_bytes = file_path.encode("utf-8")
         self._handle = esb_lib.EsCreateEsCTensorFromFile(file_path_bytes, c_dims_array, dim_num, data_type, format)
 
@@ -141,6 +149,10 @@ class Tensor:
         shape is {self.get_shape()}, 
         data is {self.get_data()}
         '''
+
+    @property
+    def placement(self) -> Placement:
+        return self.get_placement()
         
     @classmethod
     def _create_from(cls, handle: ctypes.c_void_p) -> 'Tensor':
@@ -250,25 +262,8 @@ class Tensor:
     def data_type(self) -> DataType:
         return self.get_data_type()
 
-    def get_shape(self) -> List[int]:
-        """Get shape of tensor.
-
-        Returns:
-            Shape of tensor
-        """
-        dims_num = ctypes.c_size_t()
-        dims_arr = ctypes.POINTER(ctypes.c_int64)()
-        ret = graph_lib.GeApiWrapper_Tensor_GetShape(self._handle, ctypes.byref(dims_arr), ctypes.byref(dims_num))
-
-        if ret != 0:  # GRAPH_SUCCESS
-            raise RuntimeError(f"Failed to get shape of tensor")
-        try: 
-            return [dims_arr[i] for i in range(dims_num.value)]
-        finally:
-            graph_lib.GeApiWrapper_Tensor_FreeDimsArray(dims_arr)
-    
     @property
-    def shape(self) -> List[int]:
+    def shape(self) -> Shape:
         return self.get_shape()
 
     def get_data(self) -> 'TensorLike':
@@ -293,6 +288,63 @@ class Tensor:
     @property
     def data(self) -> 'TensorLike':
         return self.get_data()
+
+    def get_tensor_desc(self) -> TensorDesc:
+        """Get tensor descriptor.
+
+        Returns:
+            TensorDesc object.
+        """
+        desc_handle = graph_lib.GeApiWrapper_Tensor_GetTensorDesc(self._handle)
+        if not desc_handle:
+            raise RuntimeError("Failed to get tensor desc")
+        return TensorDesc._create_from(desc_handle)
+
+    def get_shape(self) -> Shape:
+        """Get shape of tensor.
+
+        Returns:
+            Shape of tensor
+        """
+        dims_num = ctypes.c_size_t()
+        dims_arr = ctypes.POINTER(ctypes.c_int64)()
+        ret = graph_lib.GeApiWrapper_Tensor_GetShape(self._handle, ctypes.byref(dims_arr), ctypes.byref(dims_num))
+
+        if ret != 0:  # GRAPH_SUCCESS
+            raise RuntimeError(f"Failed to get shape of tensor")
+        try:
+            return Shape([dims_arr[i] for i in range(dims_num.value)])
+        finally:
+            graph_lib.GeApiWrapper_Tensor_FreeDimsArray(dims_arr)
+
+    def get_placement(self) -> Placement:
+        """Get tensor placement.
+
+        Returns:
+            Placement of tensor.
+        """
+        res = graph_lib.GeApiWrapper_Tensor_GetPlacement(self._handle)
+        return Placement(res)
+
+    def to_host(self) -> 'Tensor':
+        """Move this tensor from device to host in place."""
+        if self.get_placement() != Placement.PLACEMENT_DEVICE:
+            raise ValueError("to_host() only supports device tensors")
+
+        ret = tensor_runtime_lib.GeApiWrapper_Tensor_ToHost(self._handle)
+        if ret != 0:
+            raise RuntimeError(f"Failed to move tensor from device to host, ret={ret}")
+        return self
+
+    def to_device(self) -> 'Tensor':
+        """Move this tensor from host to device in place."""
+        if self.get_placement() != Placement.PLACEMENT_HOST:
+            raise ValueError("to_device() only supports host tensors")
+
+        ret = tensor_runtime_lib.GeApiWrapper_Tensor_ToDevice(self._handle)
+        if ret != 0:
+            raise RuntimeError(f"Failed to move tensor from host to device, ret={ret}")
+        return self
 
 
 def _parse_str_list(list_str: str) -> List['Number']:
@@ -327,4 +379,8 @@ def _parse_str_list(list_str: str) -> List['Number']:
 def unflatten_tensor_data(tensor_data: str, shape: List[int]) -> 'TensorLike':
     from ge.es.tensor_like import _unflatten
     tensor_data_list = _parse_str_list(tensor_data)
+    if len(shape) == 0:
+        if len(tensor_data_list) != 1:
+            raise ValueError(f"Scalar tensor should contain exactly one element, got {len(tensor_data_list)}")
+        return tensor_data_list[0]
     return _unflatten(tensor_data_list, shape)

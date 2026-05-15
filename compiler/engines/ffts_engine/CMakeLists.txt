@@ -51,10 +51,6 @@ target_compile_options(ffts PRIVATE
         -Dgoogle=ascend_private
         -Wno-deprecated-declarations)
 
-target_compile_definitions(ffts PRIVATE
-        $<$<STREQUAL:${BUILD_OPEN_PROJECT},True>:ONLY_COMPILE_OPEN_SRC>
-        )
-
 target_link_libraries(ffts PRIVATE
         intf_pub
         mmpa_headers
@@ -66,18 +62,16 @@ target_link_libraries(ffts PRIVATE
         platform
         unified_dlog
         graph
-#        graph_base
         register
         c_sec
         ascend_protobuf
         error_manager
         aicore_utils
-        -O2
         -Wl,--no-as-needed
         json
         -ldl)
 
-install(TARGETS ffts OPTIONAL
+install(TARGETS ffts ${INSTALL_OPTIONAL}
         EXPORT ffts-targets
         LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}
         )
@@ -92,5 +86,5 @@ add_custom_command(
 )
 install(FILES
         ${CMAKE_CURRENT_BINARY_DIR}/ffts.ini
-        DESTINATION ${INSTALL_LIBRARY_DIR} OPTIONAL
+        DESTINATION ${INSTALL_LIBRARY_DIR} ${INSTALL_OPTIONAL}
 )

@@ -1,10 +1,10 @@
 #!/bin/bash
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -12,9 +12,24 @@
 set -e
 
 BASEPATH=$(cd "$(dirname $0)/.."; pwd)
+
+# Source common lcov version detection functions
+source ${BASEPATH}/scripts/support_multiple_versions_of_lcov.sh
+
+# 获取 lcov 2.x 的错误处理参数（不含 child，child 只在并行模式有效）
+# 包含 empty 以处理没有 .gcda 文件的目录
+if [ "$(get_lcov_major_version)" -ge 2 ] 2>/dev/null; then
+    LCOV_IGNORE_ERRORS="inconsistent,negative,mismatch,empty"
+    LCOV_RC_PARAM="--rc geninfo_unexecuted_blocks=1"
+    GENHTML_IGNORE_ERRORS="--ignore-errors inconsistent,corrupt"
+else
+    LCOV_IGNORE_ERRORS=""
+    LCOV_RC_PARAM=""
+    GENHTML_IGNORE_ERRORS=""
+fi
 AIRDIR="$(basename $BASEPATH)"
 echo "ASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH}"
-echo "ASCEND_3RD_LIB_PATH=${ASCEND_3RD_LIB_PATH}"
+echo "CANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH}"
 echo "FE_ST_PATH=${FE_ST_PATH}"
 echo "BUILD_METADEF=${BUILD_METADEF}"
 if [ -z "${BUILD_METADEF}" ] ; then
@@ -58,6 +73,7 @@ checkopts()
   VERBOSE=""
   THREAD_NUM=8
   ENABLE_FE_LLT="off"
+  ENABLE_TEFUSION_LLT="off"
   ENABLE_FFTS_LLT="off"
   ENABLE_AICPU_LLT="off"
   ENABLE_DVPP_LLT="off"
@@ -74,13 +90,18 @@ checkopts()
   CMAKE_BUILD_TYPE="Release"
 
   # Process the options
-  while getopts 'dnfakerchj:vp:guswo' opt
+  while getopts 'dnftakerchj:vp:guswo' opt
   do
     OPTARG=$(echo ${OPTARG} | tr '[A-Z]' '[a-z]')
     case "${opt}" in
       n)
         ENABLE_FE_LLT="on"
         ENABLE_ASAN="true"
+        CMAKE_BUILD_TYPE="GCOV"
+        ;;
+      t)
+        ENGINE_DT="on"
+        ENABLE_TEFUSION_LLT="on"
         CMAKE_BUILD_TYPE="GCOV"
         ;;
       f)
@@ -291,6 +312,7 @@ build_air()
         -D ENABLE_LLT_COV=${ENABLE_LLT_COV} \
         -D ENGINE_DT=${ENGINE_DT} \
         -D ENABLE_FE_LLT=${ENABLE_FE_LLT} \
+        -D ENABLE_TEFUSION_LLT=${ENABLE_TEFUSION_LLT} \
         -D ENABLE_FFTS_LLT=${ENABLE_FFTS_LLT} \
         -D ENABLE_RTS_LLT=${ENABLE_RTS_LLT} \
         -D ENABLE_AICPU_LLT=${ENABLE_AICPU_LLT} \
@@ -303,14 +325,14 @@ build_air()
         -D PRODUCT=${PRODUCT} \
         -D BUILD_METADEF=${BUILD_METADEF} \
         -D ASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH} \
-        -D ASCEND_3RD_LIB_PATH=${ASCEND_3RD_LIB_PATH} \
+        -D CANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} \
         -D CMAKE_INSTALL_PREFIX=${OUTPUT_PATH} \
         -D ENABLE_ASAN=${ENABLE_ASAN} \
         -D CMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} \
         -D ENABLE_PKG=${ENABLE_PKG} \
         -D ENABLE_LLT_PKG=${ENABLE_LLT_PKG} \
         ..
-  if [ "X$ENABLE_AICPU_LLT" = "Xon" ] || [ "X$ENABLE_FE_LLT" = "Xon" ] || [ "X$ENABLE_FFTS_LLT" = "Xon" ] || [ "X$ENABLE_DVPP_LLT" = "Xon" ] || [ "X$ENABLE_RTS_LLT" = "Xon" ] || [ "X$ENABLE_HCCE_LLT" = "Xon" ];then
+  if [ "X$ENABLE_AICPU_LLT" = "Xon" ] || [ "X$ENABLE_FE_LLT" = "Xon" ] || [ "X$ENABLE_TEFUSION_LLT" = "Xon" ] || [ "X$ENABLE_FFTS_LLT" = "Xon" ] || [ "X$ENABLE_DVPP_LLT" = "Xon" ] || [ "X$ENABLE_RTS_LLT" = "Xon" ] || [ "X$ENABLE_HCCE_LLT" = "Xon" ];then
     make ${VERBOSE} select_targets -j${THREAD_NUM}
   else
     make ${VERBOSE} select_targets -j${THREAD_NUM} && make install
@@ -364,10 +386,10 @@ run_llt_with_cov()
         echo "---------------- Begin to generate coverage of fe ut ----------------"
         cd "${BASEPATH}"
         mk_dir "${BASEPATH}/cov_fe_ut/"
-        lcov -c -d build/tests/engines/nn_engine/ut -o cov_fe_ut/tmp.info
-        lcov -r cov_fe_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*'  -o cov_fe_ut/coverage.info
+        lcov -c -d build/tests/engines/nn_engine/ut --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o cov_fe_ut/tmp.info
+        lcov -r cov_fe_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused,negative} -o cov_fe_ut/coverage.info
         cd "${BASEPATH}/cov_fe_ut/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
         echo "---------------- Finish the generating coverage of fe ut ----------------"
       fi
     fi
@@ -395,10 +417,10 @@ run_llt_with_cov()
       then
         cd "${BASEPATH}"
         mk_dir "${BASEPATH}/cov_fe_st/"
-        lcov -c -d build/tests/engines/nn_engine/st -o cov_fe_st/tmp.info
-        lcov -r cov_fe_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*'  -o cov_fe_st/coverage.info
+        lcov -c -d build/tests/engines/nn_engine/st --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o cov_fe_st/tmp.info
+        lcov -r cov_fe_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused,negative} -o cov_fe_st/coverage.info
         cd "${BASEPATH}/cov_fe_st/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
       fi
     fi
     if [ "X$ENABLE_ST_WHOLE_PROCESS" = "Xon" ]
@@ -420,10 +442,47 @@ run_llt_with_cov()
       then
         cd "${BASEPATH}"
         mk_dir "${BASEPATH}/cov_fe_st_whole_process/"
-        lcov -c -d build/tests/engines/nn_engine/st -o cov_fe_st_whole_process/tmp.info
-        lcov -r cov_fe_st_whole_process/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*'  -o cov_fe_st_whole_process/coverage.info
+        lcov -c -d build/tests/engines/nn_engine/st --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o cov_fe_st_whole_process/tmp.info
+        lcov -r cov_fe_st_whole_process/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused,negative} -o cov_fe_st_whole_process/coverage.info
         cd "${BASEPATH}/cov_fe_st_whole_process/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
+      fi
+    fi
+  fi
+  if [ "X$ENABLE_TEFUSION_LLT" = "Xon" ]
+  then
+    if [ "X$ENABLE_UT" = "Xon" ]
+    then
+      echo "---------------- Begin to run tefusion ut ----------------"
+      cd "${BASEPATH}/../"
+      ./$AIRDIR/build/tests/engines/te_fusion/ut/tefusion_ut
+      echo "---------------- Finish tefusion ut ----------------"
+      if [ "X$ENABLE_LLT_COV" = "Xon" ]
+      then
+        echo "---------------- Begin to generate coverage of tefusion ut ----------------"
+        cd "${BASEPATH}"
+        mk_dir "${BASEPATH}/cov_tefusion_ut/"
+        lcov -c -d build/tests/engines/te_fusion/ut --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o cov_tefusion_ut/tmp.info
+        lcov -r cov_tefusion_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o cov_tefusion_ut/coverage.info
+        cd "${BASEPATH}/cov_tefusion_ut/"
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
+        echo "---------------- Finish generating coverage of tefusion ut ----------------"
+      fi
+    fi
+    if [ "X$ENABLE_ST" = "Xon" ]
+    then
+      echo "---------------- Begin to run tefusion st ----------------"
+      cd "${BASEPATH}/../"
+      ./$AIRDIR/build/tests/engines/te_fusion/st/tefusion_st
+      echo "---------------- Finish tefusion st ----------------"
+      if [ "X$ENABLE_LLT_COV" = "Xon" ]
+      then
+        cd "${BASEPATH}"
+        mk_dir "${BASEPATH}/cov_tefusion_st/"
+        lcov -c -d build/tests/engines/te_fusion/st --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o cov_tefusion_st/tmp.info
+        lcov -r cov_tefusion_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o cov_tefusion_st/coverage.info
+        cd "${BASEPATH}/cov_tefusion_st/"
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
       fi
     fi
   fi
@@ -440,10 +499,10 @@ run_llt_with_cov()
         echo "---------------- Begin to generate coverage of ffts ut ----------------"
         cd "${BASEPATH}"
         mk_dir "${BASEPATH}/cov_ffts_ut/"
-        lcov -c -d build/tests/engines/ffts_engine/ut -o cov_ffts_ut/tmp.info
-        lcov -r cov_ffts_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*'  -o cov_ffts_ut/coverage.info
+        lcov -c -d build/tests/engines/ffts_engine/ut --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o cov_ffts_ut/tmp.info
+        lcov -r cov_ffts_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o cov_ffts_ut/coverage.info
         cd "${BASEPATH}/cov_ffts_ut/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
         echo "---------------- Finish the generating coverage of ffts ut ----------------"
       fi
     fi
@@ -457,10 +516,10 @@ run_llt_with_cov()
       then
         cd "${BASEPATH}"
         mk_dir "${BASEPATH}/cov_ffts_st/"
-        lcov -c -d build/tests/engines/ffts_engine/st -o cov_ffts_st/tmp.info
-        lcov -r cov_ffts_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*'  -o cov_ffts_st/coverage.info
+        lcov -c -d build/tests/engines/ffts_engine/st --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o cov_ffts_st/tmp.info
+        lcov -r cov_ffts_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o cov_ffts_st/coverage.info
         cd "${BASEPATH}/cov_ffts_st/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
       fi
     fi
   fi
@@ -485,10 +544,10 @@ run_llt_with_cov()
           rm -rf "${BASEPATH}/cov_rts_ut/"
         fi
         mk_dir "${BASEPATH}/cov_rts_ut/"
-        lcov -c -d ${BASEPATH}/build/tests/engines/rts_engine/ut -o ${BASEPATH}/cov_rts_ut/tmp.info
-        lcov -r ${BASEPATH}/cov_rts_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' -o ${BASEPATH}/cov_rts_ut/coverage.info
+        lcov -c -d ${BASEPATH}/build/tests/engines/rts_engine/ut --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o ${BASEPATH}/cov_rts_ut/tmp.info
+        lcov -r ${BASEPATH}/cov_rts_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o ${BASEPATH}/cov_rts_ut/coverage.info
         cd "${BASEPATH}/cov_rts_ut/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
         echo "---------------- Finish the generating coverage of rts ut ----------------"
       fi
     fi
@@ -508,10 +567,10 @@ run_llt_with_cov()
           rm -rf "${BASEPATH}/cov_rts_st/"
         fi
         mk_dir "${BASEPATH}/cov_rts_st/"
-        lcov -c -d ${BASEPATH}/build/tests/engines/rts_engine/ut -o ${BASEPATH}/cov_rts_st/tmp.info
-        lcov -r ${BASEPATH}/cov_rts_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' -o ${BASEPATH}/cov_rts_st/coverage.info
+        lcov -c -d ${BASEPATH}/build/tests/engines/rts_engine/ut --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o ${BASEPATH}/cov_rts_st/tmp.info
+        lcov -r ${BASEPATH}/cov_rts_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o ${BASEPATH}/cov_rts_st/coverage.info
         cd "${BASEPATH}/cov_rts_st/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
       fi
     fi
   fi
@@ -536,10 +595,10 @@ run_llt_with_cov()
           rm -rf "${BASEPATH}/cov_aicpu_ut/"
         fi
         mk_dir "${BASEPATH}/cov_aicpu_ut/"
-        lcov -c -d build/tests/engines/cpueng/ut -o cov_aicpu_ut/tmp.info
-        lcov -r cov_aicpu_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*'  -o cov_aicpu_ut/coverage.info
+        lcov -c -d build/tests/engines/cpueng/ut --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o cov_aicpu_ut/tmp.info
+        lcov -r cov_aicpu_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o cov_aicpu_ut/coverage.info
         cd "${BASEPATH}/cov_aicpu_ut/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
         echo "---------------- Finish the generating coverage of aicpu ut ----------------"
       fi
     fi
@@ -560,10 +619,10 @@ run_llt_with_cov()
           rm -rf "${BASEPATH}/cov_aicpu_st/"
         fi
         mk_dir "${BASEPATH}/cov_aicpu_st/"
-        lcov -c -d build/tests/engines/cpueng/st -o cov_aicpu_st/tmp.info
-        lcov -r cov_aicpu_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*'  -o cov_aicpu_st/coverage.info
+        lcov -c -d build/tests/engines/cpueng/st --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o cov_aicpu_st/tmp.info
+        lcov -r cov_aicpu_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o cov_aicpu_st/coverage.info
         cd "${BASEPATH}/cov_aicpu_st/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
       fi
     fi
   fi
@@ -587,10 +646,10 @@ run_llt_with_cov()
           rm -rf "${BASEPATH}/cov_dvpp_ut/"
         fi
         mk_dir "${BASEPATH}/cov_dvpp_ut/"
-        lcov -c -d ${BASEPATH}/build/tests/engines/dvppeng/ut -o ${BASEPATH}/cov_dvpp_ut/tmp.info
-        lcov -r ${BASEPATH}/cov_dvpp_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' -o ${BASEPATH}/cov_dvpp_ut/coverage.info
+        lcov -c -d ${BASEPATH}/build/tests/engines/dvppeng/ut --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o ${BASEPATH}/cov_dvpp_ut/tmp.info
+        lcov -r ${BASEPATH}/cov_dvpp_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o ${BASEPATH}/cov_dvpp_ut/coverage.info
         cd "${BASEPATH}/cov_dvpp_ut/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
         echo "---------------- Finish the generating coverage of dvpp ut ----------------"
       fi
     fi
@@ -610,10 +669,10 @@ run_llt_with_cov()
           rm -rf "${BASEPATH}/cov_dvpp_st/"
         fi
         mk_dir "${BASEPATH}/cov_dvpp_st/"
-        lcov -c -d ${BASEPATH}/build/tests/engines/dvppeng/ut -o ${BASEPATH}/cov_dvpp_st/tmp.info
-        lcov -r ${BASEPATH}/cov_dvpp_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' -o ${BASEPATH}/cov_dvpp_st/coverage.info
+        lcov -c -d ${BASEPATH}/build/tests/engines/dvppeng/ut --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o ${BASEPATH}/cov_dvpp_st/tmp.info
+        lcov -r ${BASEPATH}/cov_dvpp_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/test/*' '/usr/local/*' '/usr/include/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o ${BASEPATH}/cov_dvpp_st/coverage.info
         cd "${BASEPATH}/cov_dvpp_st/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
       fi
     fi
   fi
@@ -637,10 +696,10 @@ run_llt_with_cov()
           rm -rf "${BASEPATH}/cov_hcce_ut/"
         fi
         mk_dir "${BASEPATH}/cov_hcce_ut/"
-        lcov -c -d ${BASEPATH}/build/tests/engines/hccl_engine/ut -o ${BASEPATH}/cov_hcce_ut/tmp.info
-        lcov -r ${BASEPATH}/cov_hcce_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/tests/*' '/usr/local/*' '/usr/include/*' '*/opensdk/*' '*/inc/*' -o ${BASEPATH}/cov_hcce_ut/coverage.info
+        lcov -c -d ${BASEPATH}/build/tests/engines/hccl_engine/ut --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o ${BASEPATH}/cov_hcce_ut/tmp.info
+        lcov -r ${BASEPATH}/cov_hcce_ut/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/tests/*' '/usr/local/*' '/usr/include/*' '*/opensdk/*' '*/inc/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o ${BASEPATH}/cov_hcce_ut/coverage.info
         cd "${BASEPATH}/cov_hcce_ut/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
         echo "---------------- Finish the generating coverage of hcce ut ----------------"
       fi
     fi
@@ -660,10 +719,10 @@ run_llt_with_cov()
           rm -rf "${BASEPATH}/cov_hcce_st/"
         fi
         mk_dir "${BASEPATH}/cov_hcce_st/"
-        lcov -c -d ${BASEPATH}/build/tests/engines/hccl_engine/st -o ${BASEPATH}/cov_hcce_st/tmp.info
-        lcov -r ${BASEPATH}/cov_hcce_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/tests/*' '/usr/local/*' '/usr/include/*' '*/opensdk/*' '*/inc/*' -o ${BASEPATH}/cov_hcce_st/coverage.info
+        lcov -c -d ${BASEPATH}/build/tests/engines/hccl_engine/st --ignore-errors ${LCOV_IGNORE_ERRORS} ${LCOV_RC_PARAM} -o ${BASEPATH}/cov_hcce_st/tmp.info
+        lcov -r ${BASEPATH}/cov_hcce_st/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/tests/*' '/usr/local/*' '/usr/include/*' '*/opensdk/*' '*/inc/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o ${BASEPATH}/cov_hcce_st/coverage.info
         cd "${BASEPATH}/cov_hcce_st/"
-        genhtml coverage.info
+        genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
       fi
     fi
   fi
@@ -743,7 +802,7 @@ main() {
   build_air || { echo "AIR build failed."; exit 1; }
   echo "---------------- AIR build finished ----------------"
 
-  if [[ "X$ENABLE_FE_LLT" = "Xoff" ]] && [[ "X$ENABLE_AICPU_LLT" = "Xoff" ]] && [[ "X$ENABLE_DVPP_LLT" = "Xoff" ]]  && [[ "X$ENABLE_RTS_LLT" = "Xoff" ]] && [[ "X$ENABLE_FFTS_LLT" = "Xoff" ]] && [[ "X$ENABLE_HCCE_LLT" = "Xoff" ]]; then
+  if [[ "X$ENABLE_FE_LLT" = "Xoff" ]] && [[ "X$ENABLE_TEFUSION_LLT" = "Xoff" ]] && [[ "X$ENABLE_AICPU_LLT" = "Xoff" ]] && [[ "X$ENABLE_DVPP_LLT" = "Xoff" ]]  && [[ "X$ENABLE_RTS_LLT" = "Xoff" ]] && [[ "X$ENABLE_FFTS_LLT" = "Xoff" ]] && [[ "X$ENABLE_HCCE_LLT" = "Xoff" ]]; then
     generate_package
   else
     echo "....---> beforerun_llt_with_cov"

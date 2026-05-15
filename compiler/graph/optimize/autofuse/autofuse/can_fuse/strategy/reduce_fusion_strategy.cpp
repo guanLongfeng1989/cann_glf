@@ -10,7 +10,7 @@
 
 #include "reduce_fusion_strategy.h"
 #include "can_fuse/backend/backend_utils.h"
-#include "utils/autofuse_attrs.h"
+#include "fusion/autofuse_attrs.h"
 #include "can_fuse/strategy/fusion_strategy_registry.h"
 #include "utils/not_fuse_reason_code.h"
 #include "utils/auto_fuse_config.h"
@@ -21,7 +21,7 @@ bool ReduceFusionStrategy::CanFuse(const NodePtr &node1, const NodePtr &node2) {
   // reduce不支持水平融合
   if (BackendUtils::IsHorizontal(node1, node2)) {
     GELOGI(
-        "node1 %s(%s) and node2 %s(%s) can not fuse, the reason is [%s][node1 and node2 have horizontal link, and one "
+        "node1 %s(%s) and node2 %s(%s) cannot fuse, the reason is [%s][node1 and node2 have horizontal link, and one "
         "node is Reduce]", node1->GetNamePtr(), node1->GetType().c_str(), node2->GetNamePtr(),
         node2->GetType().c_str(), ge::NotFuseReasonCode(ge::NotFuseReason::kReduceCanNotFuseHorizontal));
     return false;
@@ -32,11 +32,10 @@ bool ReduceFusionStrategy::CanFuse(const NodePtr &node1, const NodePtr &node2) {
   const auto attr2 = BackendUtils::GetNodeAutoFuseAttr(node2);
   GE_ASSERT_NOTNULL(attr2);
   if (attr1->HasFuseType(loop::FuseType::kReduction)) {
-    uint64_t supported_type = (1UL << static_cast<uint64_t>(loop::FuseType::kPointwise));
     // 不支持reduce后融合 非 elementwise
-    if (attr2->GetAllFuseType() != supported_type) {
+    if (!BackendUtils::IsOnlyPointwise(node2)) {
       GELOGI(
-          "node1 %s(%s) and node2 %s(%s) can not fuse, the reason is [%s][Reduce can only backward fuse with "
+          "node1 %s(%s) and node2 %s(%s) cannot fuse, the reason is [%s][Reduce can only backward fuse with "
           "elementwise nodes]",
           node1->GetNamePtr(), node1->GetType().c_str(), node2->GetNamePtr(), node2->GetType().c_str(),
           ge::NotFuseReasonCode(ge::NotFuseReason::kReduceCanOnlyBackwardFuse3Elementwise));
@@ -47,7 +46,7 @@ bool ReduceFusionStrategy::CanFuse(const NodePtr &node1, const NodePtr &node2) {
     if (attr1->GetReduceFusedElementwiseNodeNum() + BackendUtils::GetComputeNodeNumInAscgraph(node2) >
         config.max_reduce_can_fuse_elementwise_nums) { // reduce已后融合的elementwise数量+将要融合的elementwise数量不大于3
       GELOGI(
-          "node1 %s(%s) and node2 %s(%s) can not fuse, the reason is [%s][Reduce can only backward fuse with at most"
+          "node1 %s(%s) and node2 %s(%s) cannot fuse, the reason is [%s][Reduce can only backward fuse with at most"
           " 3 elementwise nodes]", node1->GetNamePtr(), node1->GetType().c_str(), node2->GetNamePtr(),
           node2->GetType().c_str(), ge::NotFuseReasonCode(ge::NotFuseReason::kReduceCanOnlyBackwardFuse3Elementwise));
       return false;

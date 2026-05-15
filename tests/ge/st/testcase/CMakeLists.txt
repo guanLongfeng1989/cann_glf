@@ -49,6 +49,8 @@ add_executable(graph_engine_test
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_static_graph_profiling.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_fm_memory_refresh.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_custom_op.cc"
+    "${AIR_CODE_DIR}/tests/ge/st/testcase/test_custom_kernels_partition.cc"
+    "${AIR_CODE_DIR}/tests/ge/st/testcase/test_model_custom_kernels_helper.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_external_allocator_graph.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_summary_and_checkpoint.cc"
     "${AIR_CODE_DIR}/tests/ge/ut/ge/ffts_plus_proto_tools.cc"
@@ -102,16 +104,19 @@ add_executable(graph_engine_test
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_ge_local_engine.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_infershape_and_folding.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_optimize_stage1.cc"
+    "${AIR_CODE_DIR}/tests/ge/st/testcase/test_concat_notask_pass.cc"
+    "${AIR_CODE_DIR}/tests/ge/st/testcase/test_pack_notask_pass.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/ffts_plus/scattered_collection_systemtest.cc"
     "${AIR_CODE_DIR}/tests/graph_metadef/ut/register/testcase/op_def_factory_unittest.cc"
     "${AIR_CODE_DIR}/tests/graph_metadef/depends/faker/plugin_manager_stub.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_om2.cc"
+    "${AIR_CODE_DIR}/tests/ge/st/testcase/graph/build/dag/dag_adapter_integration_test.cc"
+    "${AIR_CODE_DIR}/tests/ge/st/testcase/graph/build/dag/dag_stream_allocator_pass_test.cc"
 )
 
 add_dependencies(graph_engine_test mdat fmk_parser engine optimizer_priority_pbtxt)
 
 target_compile_definitions(graph_engine_test PRIVATE
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
     google=ascend_private
     CMAKE_BINARY_DIR=\"${CMAKE_BINARY_DIR}\"
 )
@@ -140,12 +145,11 @@ target_link_libraries(graph_engine_test
     -Wl,-z,muldefs
     ge_compiler
     ge_runner
-    dflow_runner
     ge_runner_v2
+    om2_executor
     ge_common_base
     gert
     cpu_compiler
-    data_flow_base
     aihacb_autofusion_stub
     ge_local_opskernel_builder
     symengine
@@ -155,7 +159,7 @@ target_link_libraries(graph_engine_test
     atc_static
     ge_running_env
     ge_runtime_stub
-    -Wl,--no-whole-archive gert_op_impl flow_graph
+    -Wl,--no-whole-archive gert_op_impl
     es_ge_test ge_graph_dsl st_stubs GTest::gtest GTest::gmock GTest::gmock_main
     -ldl
 )
@@ -195,14 +199,40 @@ add_executable(graph_engine_compile_test
         "${AIR_CODE_DIR}/tests/ge/st/testcase/test_merge_shape_n.cc"
         "${AIR_CODE_DIR}/tests/ge/st/testcase/test_mem_opt_rule.cc"
         "${AIR_CODE_DIR}/tests/ge/st/testcase/test_memory_api.cc"
-        "${AIR_CODE_DIR}/tests/ge/st/testcase/test_concat_notask_pass.cc"
         "${AIR_CODE_DIR}/tests/ge/st/testcase/test_kernel_manager.cc"
         )
 
+# 安装 ge_py wheel 到 ST 测试专用目录（用于 fusion_pass_executor_unittest）
+set(ST_FUSION_PASS_PY_INSTALL_DIR ${CMAKE_CURRENT_BINARY_DIR}/st_fusion_pass_py_install)
+
+add_custom_command(
+    OUTPUT ${ST_FUSION_PASS_PY_INSTALL_DIR}/.installed
+    COMMAND ${CMAKE_COMMAND} -E remove_directory ${ST_FUSION_PASS_PY_INSTALL_DIR}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${ST_FUSION_PASS_PY_INSTALL_DIR}
+    COMMAND ${HI_PYTHON} -m pip install --target ${ST_FUSION_PASS_PY_INSTALL_DIR}
+            ${CMAKE_BINARY_DIR}/api/python/ge/ge_py-0.0.1-py3-none-any.whl --force-reinstall
+    COMMAND ${HI_PYTHON} -m pip install --target ${ST_FUSION_PASS_PY_INSTALL_DIR}
+            ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/whl/es_ut_test-1.0.0-py3-none-any.whl --force-reinstall
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:eager_style_graph_builder_base> ${ST_FUSION_PASS_PY_INSTALL_DIR}/ge/_capi/
+    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/lib64/libes_ut_test.so ${ST_FUSION_PASS_PY_INSTALL_DIR}/ge/_capi/
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:_ge_pass_native> ${ST_FUSION_PASS_PY_INSTALL_DIR}/ge/passes/
+    COMMAND ${CMAKE_COMMAND} -E touch ${ST_FUSION_PASS_PY_INSTALL_DIR}/.installed
+    DEPENDS ge_python eager_style_graph_builder_base es_ut_test _ge_pass_native
+    COMMENT "Installing ge-py wheel for graph_engine_compile_test"
+)
+
+add_custom_target(install_ge_py_for_st_compile_test DEPENDS
+    ${ST_FUSION_PASS_PY_INSTALL_DIR}/.installed)
+
+add_dependencies(graph_engine_compile_test
+        ge_python_pass_bridge
+        install_ge_py_for_st_compile_test
+)
 target_compile_definitions(graph_engine_compile_test PRIVATE
-        $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
         google=ascend_private
         CMAKE_BINARY_DIR=\"${CMAKE_BINARY_DIR}\"
+        AIR_CODE_DIR=\"${AIR_CODE_DIR}\"
+        ST_FUSION_PASS_PY_INSTALL_DIR=\"${ST_FUSION_PASS_PY_INSTALL_DIR}\"
         )
 
 target_compile_options(graph_engine_compile_test PRIVATE
@@ -223,13 +253,15 @@ target_include_directories(graph_engine_compile_test PRIVATE
         ${AIR_CODE_DIR}/inc
         ${CMAKE_BINARY_DIR}/proto/data_flow_protos
         )
-
+target_link_options(graph_engine_compile_test PRIVATE
+        -Wl,--disable-new-dtags
+        -Wl,-rpath,${CMAKE_BINARY_DIR}/compiler
+)
 target_link_libraries(graph_engine_compile_test
         intf_llt_pub
         -Wl,-z,muldefs
         ge_compiler
         ge_runner
-        dflow_runner
         ge_runner_v2
         gert
         cpu_compiler
@@ -238,7 +270,6 @@ target_link_libraries(graph_engine_compile_test
         slice
         -Wl,--whole-archive
         ascendcl_stub
-        flow_graph
         -Wl,--no-whole-archive es_ge_test ge_runtime_stub 
         gert_op_impl ge_running_env ge_graph_dsl st_stubs ge_runtime_stub GTest::gtest GTest::gmock GTest::gmock_main
         -ldl
@@ -251,6 +282,5 @@ add_subdirectory(autofuse)
 include(CTest)
 enable_testing()
 add_test(NAME test COMMAND graph_engine_test)
-
 
 

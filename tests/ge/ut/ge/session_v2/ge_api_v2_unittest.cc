@@ -17,7 +17,6 @@
 #include "ge/ge_api_error_codes.h"
 #include "stub/gert_runtime_stub.h"
 #include "macro_utils/dt_public_scope.h"
-#include "dflow/base/exec_runtime/execution_runtime.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "proto/ge_ir.pb.h"
 #include "ge/ge_api_v2.h"
@@ -369,6 +368,9 @@ TEST_F(UtestGeApiV2, ge_not_initialized) {
   RunCallback session_callback = nullptr;
   EXPECT_EQ(session.RegisterCallBackFunc("1", session_callback), FAILED);
 
+  AscendString json_result;
+  EXPECT_EQ(session.GraphDebugJSONPrint(graph_id, 0U, json_result), FAILED);
+
   EXPECT_FALSE(session.IsGraphNeedRebuild(graph_id));
 
   EXPECT_EQ(session.RemoveGraph(graph_id), FAILED);
@@ -634,12 +636,33 @@ TEST_F(UtestGeApiV2, GEInitialize_test) {
     {AscendString("ge.autoTuneMode"), AscendString("RA")}};
   ret = ge::GEInitializeV2(options2);
   EXPECT_NE(ret, SUCCESS);
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);  // Fixed: balance GEInitializeV2 and GEFinalizeV2 calls
 
   ge::GEGetErrorMsgV3();
   ge::GEGetWarningMsgV3();
   GeSession session(options);
   GeSession session1(options1);
   GeSession session2(options2);
+}
+
+TEST_F(UtestGeApiV2, ge_initialize_info_and_diff_options_warn_log) {
+  std::map<AscendString, AscendString> options1;
+  options1.insert({AscendString(ge::ir_option::OUT_NODES), AscendString("Placeholder:0;Placeholder_1:1")});
+  gert::GertRuntimeStub runtime_stub;
+  runtime_stub.GetSlogStub().NoConsoleOut().SetLevelInfo();
+  runtime_stub.GetSlogStub().Clear();
+  ASSERT_EQ(GEInitializeV2(options1), SUCCESS);
+  EXPECT_GE(runtime_stub.GetSlogStub().FindInfoLogRegex("GEInit option"), 0);
+
+  std::map<AscendString, AscendString> options2 = options1;
+  options2.insert({AscendString(ge::OPTION_EXEC_GRAPH_EXEC_TIMEOUT), AscendString("600000")});
+  runtime_stub.GetSlogStub().Clear();
+  dlog_setlevel(GE_MODULE_NAME, 2, 0);
+  ASSERT_EQ(GEInitializeV2(options2), SUCCESS);
+  auto warn_idx = runtime_stub.GetSlogStub().FindWarnLogEndsWith(
+      "GEInitialize called with different options than previous initialization.");
+  EXPECT_GE(warn_idx, 0);
+  dlog_setlevel(GE_MODULE_NAME, 3, 0);
   EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
@@ -1060,6 +1083,19 @@ TEST_F(UtestGeApiV2, Test_LoadGraphApi) {
   EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
+TEST_F(UtestGeApiV2, DumpDebugJSONPrint_with_graph_id) {
+  uint32_t graph_id = 1;
+  std::map<AscendString, AscendString> options;
+  GeSession session(options);
+  AscendString json_result;
+  EXPECT_EQ(session.GraphDebugJSONPrint(graph_id, 0U, json_result), FAILED);
+
+  EXPECT_EQ(GEInitializeV2(options), SUCCESS);
+  GeSession session1(options);
+  EXPECT_EQ(session1.GraphDebugJSONPrint(graph_id, 0U, json_result), FAILED);
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
+}
+
 TEST_F(UtestGeApiV2, run_graph_with_stream_async) {
   gert::GertRuntimeStub rtstub;
   rtstub.GetRtsRuntimeStub().Clear();
@@ -1464,7 +1500,7 @@ TEST_F(UtestGeApiV2, Construct_session) {
 
   // add graph test
   std::map<AscendString, AscendString> options1;
-  GeSession sess6(options1);  // contruct session successfully
+  GeSession sess6(options1);  // construct session successfully
   Graph g("hello");
   std::map<AscendString, AscendString> graph_options;
   graph_options[AscendString()] = "";  // graph option key is empty

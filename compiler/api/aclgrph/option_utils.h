@@ -23,6 +23,7 @@
 #include "framework/omg/omg_inner_types.h"
 #include "graph/preprocess/multi_batch_options.h"
 #include "framework/common/string_util.h"
+#include "graph/gnode.h"
 
 namespace ge {
 static std::set<std::string> caffe_support_input_format = {"NCHW", "ND"};
@@ -126,7 +127,7 @@ Status CheckModifyMixlistParamValid(const std::string &precision_mode, const std
 Status CheckAllowHF32ParamValid(const std::string &allow_hf32);
 Status CheckInputFormat(const std::string &input_format);
 Status CheckKeepTypeParamValid(const std::string &keep_dtype);
-void PrintOptionMap(std::map<std::string, std::string> &options, std::string tips);
+void PrintOptionMap(const std::map<std::string, std::string> &options, std::string tips, const size_t max_line_length = 800U);
 void EraseEndSemicolon(std::string &param);
 Status UpdateDataOpShape(const OpDescPtr &op, std::map<std::string, std::vector<int64_t>> &shape_map);
 Status UpdateDataOpShapeRange(
@@ -156,5 +157,6 @@ std::string SupportedHostEnvCpuList(std::unordered_set<std::string> &supported_o
 std::string SupportedHostEnvOsList(std::unordered_map<std::string, std::unordered_set<std::string>>
                                    &opp_supported_os_cpu);
 bool EnableSliceSchedule();
+bool IsGraphSupportSliceSchedule(const ComputeGraphPtr &graph, const std::map<std::string, std::string> &options);
 }
 #endif  // FRAMEWORK_DOMI_ATC_IR_COMMON_H_

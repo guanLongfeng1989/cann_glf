@@ -3,10 +3,10 @@
 # -------------------------------------------------------------------
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -22,7 +22,7 @@ import os
 
 # 添加 ge 到 Python 路径
 try:
-    from ge.graph.types import DataType, AttrValueType
+    from ge.graph.types import DataType, AttrValueType, Placement
 except ImportError as e:
     pytest.skip(f"无法导入 ge 模块: {e}", allow_module_level=True)
 
@@ -82,7 +82,8 @@ class TestDataType:
         assert DataType.DT_FLOAT6_E2M3 == 39
         assert DataType.DT_FLOAT4_E2M1 == 40
         assert DataType.DT_FLOAT4_E1M2 == 41
-        assert DataType.DT_MAX == 42
+        assert DataType.DT_HIFLOAT4 == 42
+        assert DataType.DT_MAX == 43
 
     def test_data_type_enum_inheritance(self):
         """测试 DataType 枚举继承"""
@@ -172,21 +173,21 @@ class TestAttrValueType:
         """测试 AttrValueType 在 AttrValue 中的使用"""
         # 这个测试验证 AttrValueType 可以用于类型检查
         from ge.graph._attr import _AttrValue as AttrValue
-        
+
         attr = AttrValue()
-        
+
         # 测试字符串类型
         attr.set_string("test")
         assert attr.get_value_type() == AttrValueType.VT_STRING
-        
+
         # 测试浮点数类型
         attr.set_float(3.14)
         assert attr.get_value_type() == AttrValueType.VT_FLOAT
-        
+
         # 测试整数类型
         attr.set_int(42)
         assert attr.get_value_type() == AttrValueType.VT_INT
-        
+
         # 测试布尔类型
         attr.set_bool(True)
         assert attr.get_value_type() == AttrValueType.VT_BOOL
@@ -194,21 +195,21 @@ class TestAttrValueType:
     def test_attr_data_type_enum_usage_in_lists(self):
         """测试 AttrValueType 在列表中的使用"""
         from ge.graph._attr import _AttrValue as AttrValue
-        
+
         attr = AttrValue()
-        
+
         # 测试浮点数列表类型
         attr.set_list_float([1.0, 2.0, 3.0])
         assert attr.get_value_type() == AttrValueType.VT_LIST_FLOAT
-        
+
         # 测试整数列表类型
         attr.set_list_int([1, 2, 3])
         assert attr.get_value_type() == AttrValueType.VT_LIST_INT
-        
+
         # 测试布尔列表类型
         attr.set_list_bool([True, False, True])
         assert attr.get_value_type() == AttrValueType.VT_LIST_BOOL
-        
+
         # 测试字符串列表类型
         attr.set_list_string(["hello", "world"])
         assert attr.get_value_type() == AttrValueType.VT_LIST_STRING
@@ -239,3 +240,38 @@ class TestAttrValueType:
         assert isinstance(attr_data_type, AttrValueType)
         assert isinstance(attr_data_type, int)
         assert attr_data_type.value >= 0
+
+
+class TestPlacement:
+    """Placement 功能测试类"""
+
+    @staticmethod
+    def test_placement_enum_values():
+        """测试 Placement 枚举值"""
+        assert Placement.PLACEMENT_HOST == 0
+        assert Placement.PLACEMENT_DEVICE == 1
+
+    @staticmethod
+    def test_placement_enum_inheritance():
+        """测试 Placement 继承自 IntEnum"""
+        assert isinstance(Placement.PLACEMENT_HOST, int)
+        assert isinstance(Placement.PLACEMENT_DEVICE, int)
+
+    @staticmethod
+    def test_placement_enum_comparison():
+        """测试 Placement 枚举比较"""
+        assert Placement.PLACEMENT_HOST < Placement.PLACEMENT_DEVICE
+
+    @staticmethod
+    def test_placement_enum_iteration():
+        """测试 Placement 枚举可迭代"""
+        placements = list(Placement)
+        assert len(placements) == 2
+        assert Placement.PLACEMENT_HOST in placements
+        assert Placement.PLACEMENT_DEVICE in placements
+
+    @staticmethod
+    def test_placement_enum_repr():
+        """测试 Placement 枚举 repr"""
+        assert repr(Placement.PLACEMENT_HOST) == "<Placement.PLACEMENT_HOST: 0>"
+        assert repr(Placement.PLACEMENT_DEVICE) == "<Placement.PLACEMENT_DEVICE: 1>"

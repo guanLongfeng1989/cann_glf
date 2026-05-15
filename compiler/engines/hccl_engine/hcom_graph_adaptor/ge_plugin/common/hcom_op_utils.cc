@@ -22,6 +22,7 @@
 #include "mmpa/mmpa_api.h"
 #include "offline_build_config_parse.h"
 #include "graph/ge_context.h"
+#include "graph/utils/tensor_utils_ex.h"
 
 namespace hccl {
 const std::string HCOM_ATTR_ROOT = "root_rank";
@@ -136,7 +137,7 @@ HcclResult HcomOpUtils::GetAllInputsTensorMemSize(const ge::OpDescPtr &opDescPtr
   tensorSize = 0;
   for (uint32_t i = 0; i < opDescPtr->GetAllInputsSize(); i++) {
     auto inTensor = opDescPtr->GetInputDesc(i);
-    uint64_t memSize = 0;
+    int64_t memSize = 0;
     HcclResult ret = GetTensorMemSize(inTensor, memSize);
     CHK_PRT_RET(ret != HCCL_SUCCESS,
                 HCCL_ERROR("[Get][AllInputsTensorMemSize]node[%s] input[%u] GetTensorMemSize failed.",
@@ -155,7 +156,7 @@ HcclResult HcomOpUtils::GetAllOutputsTensorMemSize(const ge::OpDescPtr &opDescPt
   tensorSize = 0;
   for (uint32_t i = 0; i < opDescPtr->GetOutputsSize(); i++) {
     auto inTensor = opDescPtr->GetOutputDesc(i);
-    uint64_t memSize = 0;
+    int64_t memSize = 0;
     HcclResult ret = GetTensorMemSize(inTensor, memSize);
     CHK_PRT_RET(ret != HCCL_SUCCESS,
                 HCCL_ERROR("[Get][AllOutputsTensorMemSize]node[%s] output[%u] GetTensorMemSize failed.",
@@ -166,20 +167,12 @@ HcclResult HcomOpUtils::GetAllOutputsTensorMemSize(const ge::OpDescPtr &opDescPt
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomOpUtils::GetTensorMemSize(const ge::GeTensorDesc &tensorDesc, uint64_t &memSize) {
-  const u32 memoryAlignRatio = 2;  // GE要求内存需要32B对齐后，再外加32B. out = (in + 2 * 32 - 1) / 32 * 32
-  const u32 memoryAlignSize = 32;  // GE要求内存需要32B对齐后，再外加32B. out = (in + 2 * 32 - 1) / 32 * 32
-  auto shape = tensorDesc.GetShape();
-  auto format = tensorDesc.GetFormat();
-  auto dataType = tensorDesc.GetDataType();
-  int64_t size = 0;
-  bool bErr = (ge::GRAPH_SUCCESS != ge::TensorUtils::CalcTensorMemSize(shape, format, dataType, size));
-  CHK_PRT_RET((bErr) || (size < 0),
-              HCCL_ERROR("[Get][TensorMemSize]In GetTensorMemSize, CalcTensorMemSize"
-                         "failed, Format[%d], dataType[%d], size[%lld]",
-                         format, dataType, size),
-              HCCL_E_PARA);
-  memSize = ((size + memoryAlignRatio * memoryAlignSize - 1) / memoryAlignSize) * memoryAlignSize;
+HcclResult HcomOpUtils::GetTensorMemSize(const ge::GeTensorDesc &tensorDesc, int64_t &memSize) {
+  HCCL_DEBUG("[GetTensorMemSize][Before] memSize[%lld B]", memSize);
+  // 通过ge接口获取32B对齐后的memSize
+  CHK_PRT_RET((ge::TensorUtilsEx::GetTensorMemorySizeInBytesWithAutoPadding(tensorDesc, memSize) != ge::GRAPH_SUCCESS),
+    HCCL_ERROR("[GetTensorMemSize]In GetTensorMemSize, get memSize failed"), HCCL_E_PARA);
+  HCCL_DEBUG("[GetTensorMemSize][After] memSize[%lld B]", memSize);
   return HCCL_SUCCESS;
 }
 
@@ -485,7 +478,7 @@ HcclResult HcomOpUtils::GetRankId(const int64_t &hcomComm, const string &sGroup,
     CHK_RET(HcomGetRankId(sGroup.c_str(), &rankId));
   } else {
     char *group = nullptr;
-    CHK_RET(GetGroupNameByOpBaseHcom(hcomComm, &group));
+    CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &group));
     CHK_RET(HcomGetRankId(group, &rankId));
   }
   return HCCL_SUCCESS;
@@ -660,9 +653,9 @@ HcclResult HcomOpUtils::GetAccuracyCountFromOpDesc(const ge::OpDescPtr &op, cons
     return HCCL_SUCCESS;
   }
 
-  // ALLREDUCE 特殊处理：使用 TensorUtils::GetSize 获取大小并立即返回
-  if (sCollectiveType == HCCL_KERNEL_OP_TYPE_ALLREDUCE) {
-    CHK_RET(CalcAllReduceCount(op, sCollectiveType, dataTypeSize, count));
+  // ALLREDUCE 与 BROADCAST 算子特殊处理：都需要做 512 字节对齐
+  if (sCollectiveType == HCCL_KERNEL_OP_TYPE_ALLREDUCE || sCollectiveType == HCCL_KERNEL_OP_TYPE_BROADCAST) {
+    CHK_RET(CalcCountForAlignedOp(op, sCollectiveType, dataTypeSize, count));
     return HCCL_SUCCESS;  
   }
 
@@ -671,10 +664,9 @@ HcclResult HcomOpUtils::GetAccuracyCountFromOpDesc(const ge::OpDescPtr &op, cons
   return HCCL_SUCCESS;
 }
 
-// ALLREDUCE 的count专用计算
-HcclResult HcomOpUtils::CalcAllReduceCount(const ge::OpDescPtr &op, const std::string &sCollectiveType,
-                                          u32 dataTypeSize, u64 &count) {
-  constexpr u32 alignSize = 512; // 对齐大小为512字节的倍数
+// 需要进行512字节对齐的算子count计算，比如ALLREDUCE和BROADCAST算子
+HcclResult HcomOpUtils::CalcCountForAlignedOp(const ge::OpDescPtr &op, const std::string &sCollectiveType,
+                                              u32 dataTypeSize, u64 &count) {
   u64 totalSize = 0;
 
   for (u64 i = 0; i < op->GetInputsSize(); i++) {
@@ -685,11 +677,11 @@ HcclResult HcomOpUtils::CalcAllReduceCount(const ge::OpDescPtr &op, const std::s
                   HCOM_ERROR_CODE(HCCL_E_PARA), sCollectiveType.c_str(), i),
         HCCL_E_PARA);
     
-    CHK_PRT_RET((static_cast<u64>(tensorSize) > INVALID_U64 - alignSize),
+    CHK_PRT_RET((static_cast<u64>(tensorSize) > INVALID_U64 - ALIGNED_SIZE),
         HCCL_ERROR("op[%s] input size[%llu] is overflow.", sCollectiveType.c_str(), static_cast<u64>(tensorSize)),
         HCCL_E_PARA);
 
-    totalSize += ((static_cast<u64>(tensorSize) + alignSize - 1) / alignSize * alignSize);
+    totalSize += ((static_cast<u64>(tensorSize) + ALIGNED_SIZE - 1) / ALIGNED_SIZE * ALIGNED_SIZE);
   }
 
   count = totalSize / dataTypeSize;
@@ -700,7 +692,10 @@ HcclResult HcomOpUtils::CalcAllReduceCount(const ge::OpDescPtr &op, const std::s
 // 除了allreduce算子以外的通用算子count计算
 HcclResult HcomOpUtils::CalcCommonCount(const ge::OpDescPtr &op, const std::string &sCollectiveType,
                                         u32 dataTypeSize, u32 rankSize, u64 &count) {
-  constexpr u32 alignSize = 512; // 对齐大小为512字节的倍数
+  // 内存连续类型的算子后续需要做对齐
+  bool is_continuous_input = false;
+  (void)ge::AttrUtils::GetBool(op, ge::ATTR_NAME_CONTINUOUS_INPUT, is_continuous_input);
+
   u64 totalSize = 0;
 
   for (u64 i = 0; i < op->GetInputsSize(); i++) {
@@ -718,13 +713,20 @@ HcclResult HcomOpUtils::CalcCommonCount(const ge::OpDescPtr &op, const std::stri
 
     // 根据算子类型计算 blockSize
     u64 blockSize = 0;
-    if (sCollectiveType == HCCL_KERNEL_OP_TYPE_BROADCAST) {
-      blockSize = (inputSize + alignSize - 1) / alignSize * alignSize;
-    } else if (sCollectiveType == HCCL_KERNEL_OP_TYPE_REDUCESCATTER) {
-      blockSize = inputSize / rankSize;
-    } else {
-      // ALLGATHER 和其他算子
+    if (sCollectiveType == HCCL_KERNEL_OP_TYPE_REDUCESCATTER) {
+      const u32 paddingLen = 1024;
+      blockSize = is_continuous_input ?
+        ((inputSize + ALIGNED_SIZE - 1) / ALIGNED_SIZE * ALIGNED_SIZE + paddingLen) / rankSize :
+        (inputSize + paddingLen) / rankSize;
+    } else if (sCollectiveType == HCCL_KERNEL_OP_TYPE_ALLGATHER) {
+      // ALLGATHER算子判断是否连续内存，连续内存需要对齐，非连续内存不需要对齐
+      blockSize = is_continuous_input ? (inputSize + ALIGNED_SIZE - 1) / ALIGNED_SIZE * ALIGNED_SIZE : inputSize;
+    } else if (sCollectiveType == HCCL_KERNEL_OP_TYPE_ALLTOALL) {
+      // ALLTOALL 类型算子默认不对齐
       blockSize = inputSize;
+    } else {
+      // 其他算子默认对齐
+      blockSize = (inputSize + ALIGNED_SIZE - 1) / ALIGNED_SIZE * ALIGNED_SIZE;
     }
     
     // 溢出检查
@@ -805,25 +807,33 @@ HcclResult HcomOpUtils::GetTensorNum(const ge::Node &node, const std::string &sC
 
 HcclResult HcomOpUtils::GetTaskNumFromCrackSize(const ge::Node &node, u32 tensorNum, u32 &taskNum) {
   bool crackSizeBigger32 = false;
-  s64 tensorSize[tensorNum] = {0};
-  s64 crackSize[tensorNum] = {0};
-  std::vector<int64_t> tensorSizeTemp;
+  s64 crackSize = 0;
+  std::vector<int64_t> tensorSize;
 
   auto op = node.GetOpDesc();
   CHK_PTR_NULL(op);
   // 获取tensor的大小
-  CHK_RET(GetAllTensorSize(op, tensorNum, tensorSizeTemp));
-  CHK_SAFETY_FUNC_RET(
-      memcpy_s(tensorSize, tensorNum * sizeof(s64), tensorSizeTemp.data(), tensorSizeTemp.size() * sizeof(s64)));
+  CHK_RET(GetAllTensorSize(op, tensorNum, tensorSize));
+
   // 获取缝隙的大小
   for (u32 i = 0; i < tensorNum; i++) {
-    s64 crackSizeTemp = 0;
-    crackSizeTemp =
-        (tensorSize[i] + TENSOR_ALIGNMENT_32 - 1) / TENSOR_ALIGNMENT_32 * TENSOR_ALIGNMENT_32 + TENSOR_ALIGNMENT_32;
+    ge::GeTensorDesc inputTensor = op->GetInputDesc(i);
+    int64_t crackSizeTemp = 0;
+    // 通过ge接口获取32B对齐后的memSize
+    CHK_PRT_RET((ge::TensorUtilsEx::GetTensorMemorySizeInBytesWithAutoPadding(inputTensor, crackSizeTemp) != ge::GRAPH_SUCCESS),
+      HCCL_ERROR("[GetTaskNumFromCrackSize]Get memSize failed"), HCCL_E_PARA);
     crackSizeTemp = (crackSizeTemp + TENSOR_ALIGNMENT_512 - 1) / TENSOR_ALIGNMENT_512 * TENSOR_ALIGNMENT_512;
-    crackSizeTemp = crackSizeTemp - tensorSize[i];
-    crackSize[i] = crackSizeTemp;
-    if (crackSize[i] < AICORE_MIN_CLEAR_ZEOR_SIZE) {
+    if (crackSizeTemp >= tensorSize[i]) {
+      crackSize = crackSizeTemp - tensorSize[i];
+      HCCL_INFO("[GetTaskNumFromCrackSize]The crackSize obtained through the GE interface is [%lld B], and the original tensorSize is [%ld B]",
+        crackSizeTemp, tensorSize[i]);
+    } else {
+      HCCL_ERROR("[GetTaskNumFromCrackSize]The value of crackSize[%lld B] obtained through the GE interface is less than that of tensorSize[%ld B]",
+        crackSizeTemp, tensorSize[i]);
+      return HCCL_E_PARA;
+    }
+
+    if (crackSize < AICORE_MIN_CLEAR_ZEOR_SIZE) {
       taskNum++;
     } else if (!crackSizeBigger32) {
       crackSizeBigger32 = true;

@@ -392,6 +392,10 @@ DEFINE_string(cluster_config, "",
 "Optional;"
 "target execute logic device info to generate hccl tasks.");
 
+DEFINE_string(hccl_sub_comm_config, "",
+"Optional;"
+"HCCL sub-communication configuration file path.");
+
 DEFINE_string(quant_dumpable, "",
 "Optional;"
 "Ensure that the input and output of quant nodes can be dumped. 1: enable; 0(default): disable.");
@@ -415,7 +419,6 @@ const std::unordered_set<std::string> kOm2UnsuppotedFlag = {
     "host_env_cpu",
     "virtual_type",
     "insert_op_conf",
-    "external_weight",
     "op_name_map",
     "enable_small_channel",
     "quant_dumpable",
@@ -428,9 +431,47 @@ const std::unordered_set<std::string> kOm2UnsuppotedFlag = {
     "save_original_model",
     "compress_weight_conf",
     "enable_compress_weight",
+    "enable_attr_compression",
 };
 
 namespace ge {
+const std::string kAtcUsageCommand = "atc";
+const std::string kPyatcUsageCommand = "pyatc";
+const std::string kPyatcModuleUsageCommand = "python3 -m ge.pyatc";
+const std::string kPyatcModuleCommandSuffix = " -m ge.pyatc";
+std::string g_usage_command = kAtcUsageCommand;
+
+std::string GetFileName(const std::string &path) {
+  const auto pos = path.find_last_of("/\\");
+  return (pos == std::string::npos) ? path : path.substr(pos + 1U);
+}
+
+bool IsPyatcBinaryCommand(const std::string &argv0) {
+  return GetFileName(argv0) == kPyatcUsageCommand;
+}
+
+bool IsPyatcModuleCommand(const std::string &argv0) {
+  if (argv0.size() < kPyatcModuleCommandSuffix.size()) {
+    return false;
+  }
+  return argv0.compare(argv0.size() - kPyatcModuleCommandSuffix.size(),
+                       kPyatcModuleCommandSuffix.size(), kPyatcModuleCommandSuffix) == 0;
+}
+
+std::string ResolveUsageCommand(int32_t argc, char *argv[]) {
+  if ((argc <= 0) || (argv == nullptr) || (argv[0] == nullptr)) {
+    return kAtcUsageCommand;
+  }
+  const std::string argv0(argv[0]);
+  if (IsPyatcBinaryCommand(argv0)) {
+    return kPyatcUsageCommand;
+  }
+  if (IsPyatcModuleCommand(argv0)) {
+    return kPyatcModuleUsageCommand;
+  }
+  return kAtcUsageCommand;
+}
+
 class GFlagUtils {
  public:
   /**
@@ -449,12 +490,14 @@ class GFlagUtils {
     if (ret == flgs::GF_FAILED) {
       return ret;
     }
+    g_usage_command = ResolveUsageCommand(argc, argv);
     flgs::SetUsageMessage(
-        "usage: atc <args>\n"
-        "generate offline model example:\n"
-        "atc --model=./alexnet.prototxt --weight=./alexnet.caffemodel --framework=0 --output=./domi --soc_version=<soc_version> \n"
-        "generate offline model for single op example:\n"
-        "atc --singleop=./op_list.json --output=./op_model --soc_version=<soc_version> \n"
+        "usage: " + g_usage_command + " <args>\n"
+        "generate offline model example:\n" +
+        g_usage_command +
+        " --model=./alexnet.prototxt --weight=./alexnet.caffemodel --framework=0 --output=./domi --soc_version=<soc_version> \n"
+        "generate offline model for single op example:\n" +
+        g_usage_command + " --singleop=./op_list.json --output=./op_model --soc_version=<soc_version> \n"
         "\n===== Basic Functionality =====\n"
         "[General]\n"
         "  --h/help            Show this help message\n"
@@ -548,6 +591,9 @@ class GFlagUtils {
         "  --tiling_schedule_optimize Enable tiling schedule optimize. 1: enable; 0(default): disable\n"
         "  --quant_dumpable          Ensure that the input and output of quant nodes can be dumped. "
         "1: enable; 0(default): disable.\n"
+        "  --cluster_config          Set the path of cluster configuration file for target execute logic device info to generate hccl tasks.\n"
+        "  --hccl_sub_comm_config  Set the path of HCCL sub-communication configuration file.\n"
+        "                           Used to configure HCCL sub-communication parameters.\n"
         "  --enable_small_channel    Set enable small channel. 0(default): disable; 1: enable\n"
         "  --enable_compress_weight  Enable compress weight. true: enable; false(default): disable\n"
         "  --compress_weight_conf    Config file to compress weight\n"
@@ -690,7 +736,7 @@ class GFlagUtils {
       return false;
     }
     if ((!FLAGS_weight.empty()) && (!CheckInputPathValid(FLAGS_weight, "--weight"))) {
-      DOMI_LOGE("[Check][Param:weight]value:%s: is invalid, path can not reach.", FLAGS_weight.c_str());
+      DOMI_LOGE("[Check][Param:weight]value:%s: is invalid, path cannot reach.", FLAGS_weight.c_str());
       return false;
     }
     if ((FLAGS_mode != static_cast<int32_t>(RunMode::GEN_OM_MODEL)) &&
@@ -1173,7 +1219,7 @@ void LoadCustomOpLib(bool need_load_ops_plugin) {
 
   // no file
   if (fileList.empty() && caffe_parser_path.empty()) {
-    GELOGW("can not find any plugin file in plugin_path: %s", plugin_path.c_str());
+    GELOGW("cannot find any plugin file in plugin_path: %s", plugin_path.c_str());
   }
 
   LoadModelParserLib(caffe_parser_path);
@@ -1488,8 +1534,7 @@ Status GenerateModelBySingleGraph(GeGenerator &ge_generator, const std::string &
     graph = GraphUtilsEx::CreateGraphFromComputeGraph(load_model.GetGraph());
 
     GE_CHK_STATUS_EXEC(InitDomiOmgContext(FLAGS_input_shape, FLAGS_input_format, "", is_dynamic_input),
-                       GELOGE(FAILED, "[Init][DomiOmgContext]ATC Generate call InitDomiOmgContext ret fail");
-                       return FAILED);
+                       return FAILED, "[Init][DomiOmgContext]ATC Generate call InitDomiOmgContext ret fail");
     GE_ASSERT_SUCCESS(CheckParamForAirInput(graph));
     ret = CreateInputsForInference(graph, inputs);
     if (ret != SUCCESS) {
@@ -1529,8 +1574,7 @@ Status GenerateModelBySingleGraph(GeGenerator &ge_generator, const std::string &
   }
 
   GE_CHK_STATUS_EXEC(CallAmctInterface(graph, options),
-                     GELOGE(FAILED, "[Call][AmctInterface]ATC Generate call AmctInterface ret fail");
-                     return FAILED);
+                     return FAILED, "[Call][AmctInterface]ATC Generate call AmctInterface ret fail");
   ret = GenerateOfflineModel(ge_generator, graph, output, inputs);
   if (ret != SUCCESS) {
     REPORT_INNER_ERR_MSG("E19999", "GE GenerateOfflineModel execute failed");
@@ -1798,8 +1842,9 @@ Status GenerateOmModel() {
 
   options.insert(std::pair<std::string, std::string>(std::string(QUANT_DUMPABLE), FLAGS_quant_dumpable));
 
-  options.insert(std::pair<std::string, std::string>(std::string(ENABLE_ATTR_COMPRESSION),
-                                                     FLAGS_enable_attr_compression));
+  std::string lower_value = FLAGS_enable_attr_compression;
+  std::transform(lower_value.begin(), lower_value.end(), lower_value.begin(), ::tolower);
+  options.insert(std::pair<std::string, std::string>(std::string(ENABLE_ATTR_COMPRESSION), lower_value));
 
   options.insert(std::pair<std::string, std::string>(std::string(DEBUG_DIR), FLAGS_debug_dir));
 
@@ -1844,6 +1889,7 @@ Status GenerateOmModel() {
   options.insert(std::pair<std::string, std::string>(std::string(OPTION_HOST_ENV_CPU), FLAGS_host_env_cpu));
   options.insert(std::pair<std::string, std::string>("ge.is_weight_clip", FLAGS_is_weight_clip));
   options.insert(std::pair<std::string, std::string>(std::string(CLUSTER_CONFIG), FLAGS_cluster_config));
+  options.insert(std::pair<std::string, std::string>(std::string("ge.hccl_sub_comm_config"), FLAGS_hccl_sub_comm_config));
   if (!FLAGS_input_hint_shape.empty()) {
     options.insert(std::pair<std::string, std::string>(std::string(INPUT_HINT_SHAPE), FLAGS_input_hint_shape));
   }
@@ -1916,8 +1962,8 @@ Status DisplayModelInfo() {
   }
 
   REPORT_PREDEFINED_ERR_MSG("E10057", std::vector<const char *>({"parameter0", "parameter1"}),
-      std::vector<const char *>({"om", "model"}));
-  GELOGE(FAILED, "[Check][Parameter][--model] and [--om], if the value of [--model] is %u,"
+      std::vector<const char *>({"om", "mode"}));
+  GELOGE(FAILED, "[Check][Parameter][--mode] and [--om], if the value of [--mode] is %u,"
          "it can be used only with the [--om] parameter!", static_cast<uint32_t>(RunMode::DISPLAY_OM_INFO));
   return FAILED;
 }
@@ -1981,7 +2027,7 @@ long GetMemInfo(const std::string &key) {
   std::string file_path = "/proc/meminfo";
   std::ifstream fs(file_path, std::ifstream::in);
   if (!fs.is_open()) {
-    GELOGW("Can not open %s .", file_path.c_str());
+    GELOGW("Cannot open %s .", file_path.c_str());
     return 0;
   }
   std::string line;
@@ -2047,7 +2093,8 @@ Status CheckRet(Status ret) {
   }
   if (ret != SUCCESS) {
     GELOGW("%s", (info + "failed.").c_str());
-    std::cout << "ATC run failed, Please check the detail log, Try \'atc --help\' for more information" << std::endl;
+    std::cout << "ATC run failed, Please check the detail log, Try \'" << g_usage_command
+              << " --help\' for more information" << std::endl;
     int32_t result = OutputErrMessageToStdout();
     if (result != 0) {
       DOMI_LOGE("ErrorManager outputErrMessage fail !");

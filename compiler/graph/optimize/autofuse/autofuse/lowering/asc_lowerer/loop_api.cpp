@@ -47,7 +47,7 @@ class LoweringResultAttrs : public ge::AttrGroupsBase {
   }
 
   std::unique_ptr<AttrGroupsBase> Clone() override {
-    // do nothing as can not serialize/deserialize
+    // do nothing as cannot serialize/deserialize
     return std::make_unique<LoweringResultAttrs>();
   }
 
@@ -76,8 +76,15 @@ KernelBox StoreExtern(const ge::OutDataAnchorPtr &dst) {
 namespace {
 void DropLowerResultIfNeeded(const std::shared_ptr<KernelBoxMeta> &meta, const ge::OutDataAnchorPtr &dst,
                              const LoopVar &result) {
-  // 暂时添加环境变量控制是否允许lowering成matmul
-  if ((meta->type == FuseType::kCube) && !ge::AutoFuseConfig::LoweringConfig().experimental_lowering_matmul) {
+  if (result.Op()->Type() == "ops.StoreConv2D" && !ge::AutoFuseConfig::LoweringConfig().experimental_lowering_conv) {
+    GELOGI(
+        "Drop lower result %s of %s as conv lowering disabled, you can enable it by setting "
+        "AUTOFUSE_FLAGS=\"--autofuse_enable_pass=conv\""
+        " and unsetting AUTOFUSE_FLAGS=\"--autofuse_disable_pass=conv\"",
+        result.Readable().c_str(), BufferName(dst).c_str());
+    meta->type = FuseType::kExtern;
+  }
+  if (result.Op()->Type() == "ops.StoreMatMul" && !ge::AutoFuseConfig::LoweringConfig().experimental_lowering_matmul) {
     GELOGI(
         "Drop lower result %s of %s as disabled, you can enable it by setting "
         "AUTOFUSE_FLAGS=\"--autofuse_enable_pass=matmul\""
@@ -210,7 +217,7 @@ LoopVar Load(const ge::InDataAnchorPtr &src) {
 }
 
 LoopVar GatherLoad(const ge::OutDataAnchorPtr &dst, const ge::InDataAnchorPtr &params,
-    const ge::InDataAnchorPtr &indices, int64_t axis) {
+    const ge::InDataAnchorPtr &indices, int64_t axis, bool negative_index_support) {
   std::vector<Expression> dims;
   GE_WARN_ASSERT(GetBufferShape(dst, dims) == GRAPH_SUCCESS,
     "Drop lower result of %s as it has no sym shape", BufferName(dst).c_str());
@@ -234,7 +241,7 @@ LoopVar GatherLoad(const ge::OutDataAnchorPtr &dst, const ge::InDataAnchorPtr &p
       BufferName(buffer).c_str());
   }
   GE_WARN_ASSERT(outputs.size() == inputs.size());
-  auto loop_var = LoopVar(std::make_shared<LoadGatherOp>(dst.get(), outputs, inputs, dims, axis));
+  auto loop_var = LoopVar(std::make_shared<LoadGatherOp>(dst.get(), outputs, inputs, dims, axis, negative_index_support));
   return loop_var;
 }
 
@@ -250,6 +257,19 @@ KernelBox Store(const ge::OutDataAnchorPtr &dst, const LoopVar &src) {
   }
 
   return SetLoopKernel(dst, LoopVar(std::make_shared<StoreOp>(dst, src.Op(), dims)));
+}
+
+KernelBox StoreReshape(const ge::OutDataAnchorPtr &dst, const LoopVar &src) {
+  std::vector<Expression> dims;
+  if (loop::GetBufferShape(dst, dims) != GRAPH_SUCCESS) {
+    GELOGI("Drop lower result %s of %s as buffer has no sym shape", src.Readable().c_str(), BufferName(dst).c_str());
+    return StoreExtern(dst);
+  }
+  if (!src.IsValid()) {
+    GELOGI("Drop lower result %s of %s as loop var is invalid", src.Readable().c_str(), BufferName(dst).c_str());
+    return StoreExtern(dst);
+  }
+  return SetLoopKernel(dst, LoopVar(std::make_shared<StoreReshapeOp>(dst, src.Op(), dims)));
 }
 
 KernelBox StoreReduction(ReduceType type, const ge::OutDataAnchorPtr &dst, const LoopVar &src,
@@ -416,12 +436,58 @@ LoopVar Permute(const LoopVar &op, std::vector<size_t> order) {
   return LoopVar(std::make_shared<PermuteOp>(op.Op(), std::move(order)));
 }
 
-bool IsStaticShape(std::vector<Expression> output_dims) {
+// 检查描述符是否都是静态的
+bool AreDescriptorsStatic(const ge::OpDesc *op_desc, bool check_inputs) {
+  if (check_inputs) {
+    for (size_t i = 0; i < op_desc->GetInputsSize(); i++) {
+      const auto input_desc = op_desc->MutableInputDesc(i);
+      GE_ASSERT_NOTNULL(input_desc);
+      if (input_desc->GetOriginShape().IsUnknownShape()) {
+        return false;
+      }
+    }
+  } else {
+    for (size_t i = 0; i < op_desc->GetOutputsSize(); i++) {
+      const auto output_desc = op_desc->MutableOutputDesc(i);
+      GE_ASSERT_NOTNULL(output_desc);
+      if (output_desc->GetOriginShape().IsUnknownShape()) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+bool IsStaticShape(std::vector<Expression> output_dims, const ge::OutDataAnchorPtr &dst,
+                   const std::vector<ge::InDataAnchorPtr> &inputs) {
+  // 检查输出维度是否都是常量表达式
   for (const auto &exp : output_dims) {
     if (!exp.IsConstExpr()) {
       return false;
     }
   }
+
+  // 检查输出节点的形状是否都是静态的
+  GE_ASSERT_NOTNULL(dst);
+  GE_ASSERT_NOTNULL(dst->GetOwnerNode());
+  const auto &outputs_op_desc = dst->GetOwnerNode()->GetOpDescBarePtr();
+  GE_ASSERT_NOTNULL(outputs_op_desc);
+  if (!AreDescriptorsStatic(outputs_op_desc, false)) {
+    return false;
+  }
+
+  // 检查输入节点的形状是否都是静态的
+  if (!inputs.empty()) {
+    for (const auto &input : inputs) {
+      GE_ASSERT_NOTNULL(input->GetOwnerNode());
+      const auto &inputs_op_desc = input->GetOwnerNode()->GetOpDescBarePtr();
+      GE_ASSERT_NOTNULL(inputs_op_desc);
+      if (!AreDescriptorsStatic(inputs_op_desc, true)) {
+        return false;
+      }
+    }
+  }
+
   return true;
 }
 
@@ -447,6 +513,46 @@ bool IsSameBatchSize(const std::vector<std::vector<Expression>> &input_dims) {
   return true;
 }
 
+namespace {
+bool ValidateAndLoadInputs(const ge::OutDataAnchorPtr &dst,
+                          const std::vector<ge::InDataAnchorPtr> &inputs,
+                          std::vector<LoopOpPtr> &input_buffers,
+                          std::vector<std::vector<Expression>> &input_dims,
+                          size_t &max_dim) {
+  input_dims.resize(inputs.size());
+  max_dim = 0U;
+  for (size_t i = 0U; i < inputs.size(); i++) {
+    if ((inputs[i] == nullptr) || (inputs[i]->GetPeerOutAnchor() == nullptr)) {
+      GELOGI("Drop lower result of %s as input %zu is nullptr", BufferName(dst).c_str(), i);
+      return false;
+    }
+    loop::GetKernelBox(inputs[i]->GetPeerOutAnchor()).Realize();
+    input_buffers.emplace_back(loop::Load(inputs[i]).Op());
+    const auto buffer = inputs[i]->GetPeerOutAnchor().get();
+    if (GetBufferShape(buffer, input_dims[i]) != GRAPH_SUCCESS) {
+      GELOGI("Drop lower result of %s as input %s has no sym shape", BufferName(dst).c_str(),
+             BufferName(buffer).c_str());
+      return false;
+    }
+    if (input_dims[i].size() > max_dim) {
+      max_dim = input_dims[i].size();
+    }
+  }
+  return true;
+}
+
+void PadDimsToMax(std::vector<std::vector<Expression>> &input_dims, size_t max_dim) {
+  for (size_t i = 0U; i < input_dims.size(); i++) {
+    if (input_dims[i].size() < max_dim) {
+      size_t diff = max_dim - input_dims[i].size();
+      for (size_t j = 0U; j < diff; j++) {
+        input_dims[i].insert(input_dims[i].begin(), ge::Symbol(1));
+      }
+    }
+  }
+}
+}  // anonymous namespace
+
 KernelBox StoreMatMul(const ge::OutDataAnchorPtr &dst, const std::vector<ge::InDataAnchorPtr> &inputs,
                       const MatMulAttr &matmul_attr) {
   if ((inputs.size() <= 1U) || (inputs.size() > 4U)) {
@@ -460,45 +566,60 @@ KernelBox StoreMatMul(const ge::OutDataAnchorPtr &dst, const std::vector<ge::InD
   }
   std::vector<LoopOpPtr> input_buffers;
   std::vector<std::vector<Expression>> input_dims;
-  input_dims.resize(inputs.size());
   size_t max_dim = 0U;
-  for (size_t i = 0U; i < inputs.size(); i++) {
-    if ((inputs[i] == nullptr) || (inputs[i]->GetPeerOutAnchor() == nullptr)) {
-      GELOGI("Drop lower result of %s as input %zu is nullptr", BufferName(dst).c_str(), i);
-      return StoreExtern(dst);
-    }
-    loop::GetKernelBox(inputs[i]->GetPeerOutAnchor()).Realize();
-    input_buffers.emplace_back(loop::Load(inputs[i]).Op());
-    const auto buffer = inputs[i]->GetPeerOutAnchor().get();
-    if (GetBufferShape(buffer, input_dims[i]) != GRAPH_SUCCESS) {
-      GELOGI("Drop lower result of %s as input %s has no sym shape", BufferName(dst).c_str(),
-             BufferName(buffer).c_str());
-      return StoreExtern(dst);
-    }
-    if (input_dims[i].size() > max_dim) {
-      max_dim = input_dims[i].size();
-    }
+  if (!ValidateAndLoadInputs(dst, inputs, input_buffers, input_dims, max_dim)) {
+    return StoreExtern(dst);
   }
-
-  for (size_t i = 0U; i < inputs.size(); i++) {
-    if (input_dims[i].size() < max_dim) {
-      size_t diff = max_dim - input_dims[i].size();
-      for (size_t j = 0U; j < diff; j++) {
-        input_dims[i].insert(input_dims[i].begin(), ge::Symbol(1));
-      }
-    }
-  }
+  PadDimsToMax(input_dims, max_dim);
   if (!IsSameBatchSize(input_dims)) {
     GELOGI("Drop lower result of %s as it has different batch size", BufferName(dst).c_str());
     return StoreExtern(dst);
   }
 
-  if (!IsStaticShape(dims)) {
+  if (!IsStaticShape(dims, dst, inputs)) {
     GELOGI("Drop lower result of %s as it is not static shape", BufferName(dst).c_str());
     return StoreExtern(dst);
   }
 
   auto loop_var = LoopVar(std::make_shared<StoreMatMulOp>(dst.get(), input_buffers, matmul_attr, dims, input_dims));
+  return SetLoopKernel(dst, loop_var).Realize();
+}
+
+static bool IsValidConv2DInputs(const std::vector<ge::InDataAnchorPtr> &inputs) {
+  return inputs.size() >= 2 && inputs.size() <= 4;
+}
+
+KernelBox StoreConv2D(const ge::OutDataAnchorPtr &dst, const std::vector<ge::InDataAnchorPtr> &inputs,
+                      const Conv2DAttr &conv2d_attr) {
+  GELOGI("StoreConv2D called for dst: %s, inputs.size(): %zu", BufferName(dst).c_str(), inputs.size());
+  if (!IsValidConv2DInputs(inputs)) {
+    GELOGI("Drop lower result of %s as it has err inputs num=%zu", BufferName(dst).c_str(), inputs.size());
+    return StoreExtern(dst);
+  }
+  std::vector<Expression> dims;
+  if (GetBufferShape(dst, dims) != GRAPH_SUCCESS) {
+    GELOGI("Drop lower result of %s as it has no sym shape", BufferName(dst).c_str());
+    return StoreExtern(dst);
+  }
+  if (dims.size() != 4U) {
+    GELOGI("Drop lower result of %s as output shape dim=%zu not support", BufferName(dst).c_str(), dims.size());
+    return StoreExtern(dst);
+  }
+  std::vector<LoopOpPtr> input_buffers;
+  std::vector<std::vector<Expression>> input_dims;
+  size_t max_dim = 0U;
+  if (!ValidateAndLoadInputs(dst, inputs, input_buffers, input_dims, max_dim)) {
+    return StoreExtern(dst);
+  }
+  PadDimsToMax(input_dims, max_dim);
+
+  if (!IsStaticShape(dims, dst, inputs)) {
+    GELOGI("Drop lower result of %s as it is not static shape", BufferName(dst).c_str());
+    return StoreExtern(dst);
+  }
+
+  auto loop_var = LoopVar(std::make_shared<StoreConv2DOp>(dst.get(), input_buffers, conv2d_attr, dims, input_dims));
+  GELOGI("StoreConv2D SUCCESS for dst: %s", BufferName(dst).c_str());
   return SetLoopKernel(dst, loop_var).Realize();
 }
 

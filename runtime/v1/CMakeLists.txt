@@ -210,7 +210,6 @@ target_compile_definitions(ge_executor PRIVATE
     google=ascend_private
     $<IF:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,OS_TYPE=WIN,OS_TYPE=0>
     $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:SECUREC_USING_STD_SECURE_LIB=0 NOMINMAX>
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
 )
 
 target_include_directories(ge_executor PRIVATE
@@ -231,6 +230,7 @@ target_include_directories(ge_executor PRIVATE
     ${TOP_DIR}/runtime/include/external/acl/error_codes
     ${TOP_DIR}/hcomm/pkg_inc
     ${TOP_DIR}/hcomm/include
+    ${TOP_DIR}/hcomm/include/hccl
 )
 
 target_link_libraries(ge_executor PRIVATE
@@ -264,17 +264,15 @@ add_dependencies(ge_executor_shared
 target_compile_options(ge_executor_shared PRIVATE
     -fno-common
     -Werror
-    -O2
+    ${AIR_COMMON_DYNAMIC_COMPILE_OPTION}
     -Wextra
     -Wfloat-equal
-    -fvisibility=default
 )
 
 target_compile_definitions(ge_executor_shared PRIVATE
     PROTOBUF_INLINE_NOT_IN_HEADERS=0
     google=ascend_private
     $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:SECUREC_USING_STD_SECURE_LIB=0 NOMINMAX>
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
 )
 
 target_include_directories(ge_executor_shared PRIVATE
@@ -296,6 +294,7 @@ target_include_directories(ge_executor_shared PRIVATE
     ${TOP_DIR}/runtime/include/external/acl/error_codes
     ${TOP_DIR}/hcomm/pkg_inc
     ${TOP_DIR}/hcomm/include
+    ${TOP_DIR}/hcomm/include/hccl
 )
 
 target_link_options(ge_executor_shared PRIVATE
@@ -355,12 +354,12 @@ target_compile_definitions(davinci_executor PRIVATE
     PROTOBUF_INLINE_NOT_IN_HEADERS=0
     google=ascend_private
     $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:SECUREC_USING_STD_SECURE_LIB=0 NOMINMAX>
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
 )
 
 target_include_directories(davinci_executor PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${ASCEND_INSTALL_PATH}/pkg_inc
+    ${ASCEND_INSTALL_PATH}/include/hccl
     ${AIR_CODE_DIR}
     ${AIR_CODE_DIR}/base
     ${AIR_CODE_DIR}/compiler
@@ -378,6 +377,8 @@ target_include_directories(davinci_executor PRIVATE
     ${TOP_DIR}/runtime/include/external/acl/error_codes
     ${TOP_DIR}/hcomm/pkg_inc
     ${TOP_DIR}/hcomm/include
+    ${TOP_DIR}/hcomm/include/hccl
+    ${TOP_DIR}/runtime/pkg_inc/dump
 )
 
 target_link_options(davinci_executor PRIVATE
@@ -453,7 +454,6 @@ target_compile_definitions(hybrid_executor PRIVATE
     PROTOBUF_INLINE_NOT_IN_HEADERS=0
     google=ascend_private
     $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:SECUREC_USING_STD_SECURE_LIB=0 NOMINMAX>
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
 )
 
 target_include_directories(hybrid_executor PRIVATE
@@ -475,6 +475,7 @@ target_include_directories(hybrid_executor PRIVATE
     ${TOP_DIR}/runtime/include/external/acl/error_codes
     ${TOP_DIR}/hcomm/pkg_inc
     ${TOP_DIR}/hcomm/include
+    ${TOP_DIR}/hcomm/include/hccl
 )
 
 target_link_options(hybrid_executor PRIVATE
@@ -587,6 +588,7 @@ target_include_directories(hybrid_executor_stub PRIVATE
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl
     ${TOP_DIR}/runtime/include/external/acl/error_codes
+    ${TOP_DIR}/runtime/pkg_inc/dump
 )
 
 target_link_libraries(hybrid_executor_stub PRIVATE
@@ -632,6 +634,6 @@ if ("${PRODUCT}" STREQUAL "ascend031")
 endif ()
 
 
-install(TARGETS hybrid_executor_stub OPTIONAL
+install(TARGETS hybrid_executor_stub ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/stub
 )

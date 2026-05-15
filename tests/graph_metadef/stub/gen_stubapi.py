@@ -67,6 +67,7 @@ RETURN_STATEMENTS = {
     'std::vector<std::string>': '    return {};',
     'std::vector<std::string>&': '    static std::vector<std::string> vec;\n    return vec;',
     'std::vector<OpParamDef>': '    return {};',
+    'std::vector<void*>': '    return {};',
     'std::vector<ge::DataType>&': '    return this->impl_->types;',
     'std::vector<ge::Format>&': '    return this->impl_->formats;',
     'ge::AscendString': '    return "";',
@@ -224,6 +225,7 @@ RETURN_STATEMENTS = {
     'OpsProtoManager* OpsProtoManager::': '    static OpsProtoManager instance;\n    return &instance;',
     'Operator': '    return Operator();',
     'std::unique_ptr<BaseCustomOp>': 'return nullptr;',
+    'BaseCustomOp*': '    return nullptr;',
     'std::map<size_t, std::pair<size_t, size_t>>': '    return {};',
     'GeTensor': '    return GeTensor();',
     'GeTensorPtr': '    return nullptr;',
@@ -249,6 +251,7 @@ RETURN_STATEMENTS = {
     'NpuMemoryAllocator*': '    return nullptr;',
     'MemBlock*': '    return nullptr;',
     'rtStream_t': '    return nullptr;',
+    'aclrtStream': '    return nullptr;',
     'SingleOp*': '    return nullptr;',
     'DynamicSingleOp*': '    return nullptr;',
     'StreamResource*': '    return nullptr;',
@@ -1092,6 +1095,14 @@ def collect_header_files(inc_file):
             break
     else:
         logging.error('please check inc_dirs')
+
+    pattern = r'/cann[0-9\.\-]{0,10}/include/(.*)$'
+    match = re.search(pattern, inc_file)
+    if match:
+        captured_path = match.group(1)
+        include_str = '#include "{}"\n'.format(captured_path)
+        shared_includes_content.append(include_str)
+
     shared_includes_content.append('#include <iostream>\n')
 
     need_any_value_headers = ['op_impl_registry_base.h',
@@ -1103,6 +1114,11 @@ def collect_header_files(inc_file):
         shared_includes_content.append('#include "graph/graph.h"\n')
     elif inc_file.endswith('ascend_string.h'):
         shared_includes_content.append('#include "common/util/mem_utils.h"\n')
+        shared_includes_content.append('#include "graph/ascend_string.h"\n')
+    elif inc_file.endswith('tensor.h'):
+        shared_includes_content.append('#include "graph/tensor.h"\n')
+    elif inc_file.endswith('types.h'):
+        shared_includes_content.append('#include "graph/types.h"\n')
     elif len([var for var in need_any_value_headers if inc_file.endswith(var)]) > 0:
         shared_includes_content.append('#include "graph/any_value.h"\n')
 

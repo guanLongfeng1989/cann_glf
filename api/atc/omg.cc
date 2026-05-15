@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -75,7 +75,7 @@ const std::set<std::string> kOmBlackFields = {"output",      "data_offset", "dat
 
 static std::map<std::string, ge::DataType> output_type_str_to_datatype = {
     {"FP32", ge::DT_FLOAT}, {"FP16", ge::DT_FLOAT16}, {"UINT8", ge::DT_UINT8}, {"INT8", ge::DT_INT8},
-    {"HIF8", ge::DT_HIFLOAT8}, {"FP8E5M2", ge::DT_FLOAT8_E5M2}, {"FP8E4M3FN", ge::DT_FLOAT8_E4M3FN},
+    {"HIF8", ge::DT_HIFLOAT8}, {"HIF4", ge::DT_HIFLOAT4}, {"FP8E5M2", ge::DT_FLOAT8_E5M2}, {"FP8E4M3FN", ge::DT_FLOAT8_E4M3FN},
 };
 
 static bool CheckInputTrueOrFalse(const std::string &s, const std::string &atc_param) {
@@ -392,7 +392,7 @@ domi::Status CheckOutNode(ge::OpDescPtr op_desc, int32_t index) {
   if ((index < 0) || (index >= out_size)) {
     GELOGE(FAILED,
            "[Check][Param]out_node [%s] output index:%d must be smaller "
-           "than node output size:%d and can not be negative",
+           "than node output size:%d and cannot be negative",
            op_desc->GetName().c_str(), index, out_size);
     std::string fail_reason = "Output index:\"" + to_string(index) + "\" must be smaller than output size:" +
                               to_string(out_size) + " and cannot be negative.";
@@ -412,7 +412,7 @@ domi::Status GetDefaultOutInfo(ge::ComputeGraphPtr &compute_graph,
       if (out_node == nullptr && domi::GetContext().type != domi::ONNX) {
         REPORT_PREDEFINED_ERR_MSG("E10016", std::vector<const char *>({"parameter", "opname"}),
                                   std::vector<const char *>({"out_nodes", default_out_nodes[i].first.c_str()}));
-        GELOGE(FAILED, "[Check][Param]Can not find src node (%s) in graph.", default_out_nodes[i].first.c_str());
+        GELOGE(FAILED, "[Check][Param]Cannot find src node (%s) in graph.", default_out_nodes[i].first.c_str());
         return FAILED;
       }
       if (out_node == nullptr) {
@@ -455,7 +455,7 @@ domi::Status SetOutputNodeInfo(ge::Graph &graph, const std::string &output_type)
     if (out_node == nullptr) {
       REPORT_PREDEFINED_ERR_MSG("E10016", std::vector<const char *>({"parameter", "opname"}),
                                 std::vector<const char *>({"out_nodes", user_out_nodes[i].first.c_str()}));
-      GELOGE(FAILED, "[Check][Param]Can not find src node (%s) in graph.", user_out_nodes[i].first.c_str());
+      GELOGE(FAILED, "[Check][Param]Cannot find src node (%s) in graph.", user_out_nodes[i].first.c_str());
       return FAILED;
     }
     auto op_desc = out_node->GetOpDesc();

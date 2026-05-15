@@ -23,7 +23,6 @@
 #include "graph/load/model_manager/model_manager.h"
 #include "macro_utils/dt_public_unscope.h"
 
-#include "dflow/base/model/flow_model_om_saver.h"
 #include "runtime/base.h"
 #include "utils/taskdef_builder.h"
 #include "ge_graph_dsl/assert/graph_assert.h"
@@ -35,7 +34,6 @@
 #include "array_ops.h"
 #include "common/env_path.h"
 #include "common/share_graph.h"
-#include "dflow/inc/data_flow/model/graph_model.h"
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "operator_reg.h"
 #include "graph/custom_op_factory.h"
@@ -802,7 +800,7 @@ TEST_F(GeApiTest, tes_AddGraph_fail_log) {
 
   // add graph test
   std::map<std::string, std::string> options;
-  Session sess(options);  // contruct session successfully
+  Session sess(options);  // construct session successfully
   std::map<AscendString, AscendString> graph_options;
 
   // empty graph, get graph name failed
@@ -1227,7 +1225,7 @@ TEST_F(GeApiTest, test_RunGraphWithStreamAsync_fail_log) {
   ReInitGe();
 
   std::map<std::string, std::string> options;
-  Session sess(options);  // contruct session successfully
+  Session sess(options);  // construct session successfully
 
   std::vector<Tensor> inputs;
   std::vector<Tensor> outputs;
@@ -1243,7 +1241,7 @@ TEST_F(GeApiTest, test_RemoveGraph_fail_log) {
   ReInitGe();
 
   std::map<std::string, std::string> options;
-  Session sess(options);  // contruct session successfully
+  Session sess(options);  // construct session successfully
 
   Status ret = sess.RemoveGraph(10000);  // invalid graph id
   EXPECT_NE(ret, SUCCESS);
@@ -1257,7 +1255,7 @@ TEST_F(GeApiTest, test_RunGraph_fail_log) {
   ReInitGe();
 
   std::map<std::string, std::string> options;
-  Session sess(options);  // contruct session successfully
+  Session sess(options);  // construct session successfully
 
   std::vector<Tensor> inputs;
   std::vector<Tensor> outputs;

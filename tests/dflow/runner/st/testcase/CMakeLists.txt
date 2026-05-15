@@ -38,7 +38,6 @@ add_executable(helper_runtime_test
 )
 
 target_compile_definitions(helper_runtime_test PRIVATE
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
     google=ascend_private
 )
 
@@ -87,7 +86,7 @@ target_link_libraries(helper_runtime_test
     ge_executor
     hybrid_executor
     davinci_executor
-    mmpa
+    mmpa_stub
     -Wl,--whole-archive
     df_memset_stubs
     -Wl,--no-whole-archive

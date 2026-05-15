@@ -55,15 +55,6 @@ target_include_directories(npu_sched_model_loader PRIVATE
         .
         )
 
-target_compile_options(npu_sched_model_loader PRIVATE
-        -O2
-        -fPIC
-        -fno-common
-        -Wextra
-        -Wfloat-equal
-        -Werror
-        )
-
 target_link_options(npu_sched_model_loader PRIVATE
         -rdynamic
         -Wl,-Bsymbolic
@@ -298,15 +289,6 @@ target_include_directories(deployer_daemon PRIVATE
         ${TOP_DIR}/runtime/include/external/acl/error_codes
         )
 
-target_compile_options(deployer_daemon PRIVATE
-        -O2
-        -fPIC
-        -fno-common
-        -Wextra
-        -Wfloat-equal
-        -Werror
-        )
-
 target_compile_definitions(deployer_daemon PRIVATE
         google=ascend_private
         )
@@ -314,7 +296,7 @@ target_compile_definitions(deployer_daemon PRIVATE
 target_link_options(deployer_daemon PRIVATE
         -rdynamic
         -Wl,-Bsymbolic
-        -Wl,--exclude-libs,All
+        -Wl,--exclude-libs,ALL
         )
 
 target_link_libraries(deployer_daemon PRIVATE
@@ -401,6 +383,7 @@ target_include_directories(npu_executor_static PUBLIC
         ${AIR_CODE_DIR}/inc/graph_metadef
         ${NPU_EXECUTOR_INC_LIST}
         ${METADEF_DIR}/pkg_inc
+        ${ASCEND_INSTALL_PATH}/include
         )
 
 target_link_libraries(npu_executor_static PRIVATE
@@ -435,15 +418,6 @@ target_include_directories(npu_executor_main PRIVATE
         ${TOP_DIR}/runtime/include/external
         ${TOP_DIR}/runtime/include/external/acl
         ${TOP_DIR}/runtime/include/external/acl/error_codes
-        )
-
-target_compile_options(npu_executor_main PRIVATE
-        -O2
-        -fPIC
-        -fno-common
-        -Wextra
-        -Wfloat-equal
-        -Werror
         )
 
 target_compile_definitions(npu_executor_main PRIVATE
@@ -493,7 +467,7 @@ target_link_libraries(npu_executor_main PRIVATE
         data_flow_base
         )
 
-if ("${BUILD_COMPONENT}" STREQUAL "dflow-executor")
+if ("dflow-executor" IN_LIST BUILD_COMPONENT)
         target_link_libraries(npu_executor_main PRIVATE
                 -Wl,--no-as-needed
                 acl_mdl
@@ -552,15 +526,6 @@ target_include_directories(host_cpu_executor_main PRIVATE
         ${TOP_DIR}/runtime/include/external/acl/error_codes
         )
 
-target_compile_options(host_cpu_executor_main PRIVATE
-        -O2
-        -fPIC
-        -fno-common
-        -Wextra
-        -Wfloat-equal
-        -Werror
-        )
-
 target_compile_definitions(host_cpu_executor_main PRIVATE
         google=ascend_private)
 
@@ -605,7 +570,7 @@ target_link_libraries(host_cpu_executor_main PRIVATE
         data_flow_base
         )
 
-if ("${BUILD_COMPONENT}" STREQUAL "dflow-executor")
+if ("dflow-executor" IN_LIST BUILD_COMPONENT)
         target_link_libraries(host_cpu_executor_main PRIVATE
                 -Wl,--no-as-needed
                 acl_rt
@@ -617,7 +582,7 @@ else ()
                 ascendcl)
 endif ()
 
-install(TARGETS npu_sched_model_loader model_deployer deployer_daemon npu_executor_main host_cpu_executor_main OPTIONAL
+install(TARGETS npu_sched_model_loader model_deployer deployer_daemon npu_executor_main host_cpu_executor_main ${INSTALL_OPTIONAL}
         LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}
         ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR}
         RUNTIME DESTINATION ${INSTALL_LIBRARY_DIR}
@@ -633,6 +598,6 @@ add_custom_command(
         COMMAND cp ${CMAKE_CURRENT_SOURCE_DIR}/monitor_cpu.sh ${CMAKE_CURRENT_BINARY_DIR}/monitor.sh
 )
 
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/monitor.sh OPTIONAL
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/monitor.sh ${INSTALL_OPTIONAL}
         DESTINATION ${INSTALL_RUNTIME_DIR}
 )
