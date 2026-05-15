@@ -80,7 +80,20 @@ std::string PipeString(const PerfOutputInfo &perf, PipeType pipe_type)
   if (iter == perf.pipe_res.end()) {
     return "";
   }
-  return Str(iter->second.Replace(ConcursiveReplaceVars(perf.ternary_ops)));
+  auto pipe_expr = iter->second.Replace(ConcursiveReplaceVars(perf.ternary_ops));
+  pipe_expr.Simplify();
+  return Str(pipe_expr);
+}
+
+Expr ResolvedPipeExpr(const PerfOutputInfo &perf, PipeType pipe_type)
+{
+  const auto iter = perf.pipe_res.find(pipe_type);
+  if (iter == perf.pipe_res.end()) {
+    return CreateExpr(0);
+  }
+  auto pipe_expr = iter->second.Replace(ConcursiveReplaceVars(perf.ternary_ops));
+  pipe_expr.Simplify();
+  return pipe_expr;
 }
 }  // namespace
 
@@ -140,6 +153,10 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceMinMaxArRaBranches)
   EXPECT_FALSE(PipeString(ar_max_perf, PipeType::AIV_VEC).empty());
   EXPECT_FALSE(PipeString(ra_min_perf, PipeType::AIV_VEC).empty());
   EXPECT_FALSE(PipeString(ra_max_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(ar_min_perf.ternary_ops.empty());
+  EXPECT_FALSE(ar_max_perf.ternary_ops.empty());
+  EXPECT_FALSE(ra_min_perf.ternary_ops.empty());
+  EXPECT_FALSE(ra_max_perf.ternary_ops.empty());
   EXPECT_NE(PipeString(ar_max_perf, PipeType::AIV_VEC), PipeString(ra_max_perf, PipeType::AIV_VEC));
 }
 
@@ -157,6 +174,7 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceMaxB64AndMergeBranches)
   PerfOutputInfo b64_perf;
   EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(b64_context, b64_perf), ge::SUCCESS);
   EXPECT_FALSE(PipeString(b64_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(b64_perf.ternary_ops.empty());
 
   ReduceApiPerfContext context;
   context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(65)});
@@ -175,6 +193,77 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceMaxB64AndMergeBranches)
   EXPECT_NE(PipeString(copy_perf, PipeType::AIV_VEC), PipeString(merge_perf, PipeType::AIV_VEC));
 }
 
+TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceReuseSourceChangesFormula)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  ReduceApiPerfContext reuse_context;
+  reuse_context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(64)});
+  reuse_context.pattern = ReducePattern::kAR;
+  reuse_context.is_reuse_source = true;
+  reuse_context.merge_mode = ReduceMergeMode::kNone;
+
+  ReduceApiPerfContext non_reuse_context = reuse_context;
+  non_reuse_context.is_reuse_source = false;
+
+  PerfOutputInfo reuse_perf;
+  PerfOutputInfo non_reuse_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(reuse_context, reuse_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(non_reuse_context, non_reuse_perf), ge::SUCCESS);
+  EXPECT_NE(PipeString(reuse_perf, PipeType::AIV_VEC), PipeString(non_reuse_perf, PipeType::AIV_VEC));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceArAlignedNonReuseGreaterThanReuse)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  ReduceApiPerfContext reuse_context;
+  reuse_context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(64)});
+  reuse_context.pattern = ReducePattern::kAR;
+  reuse_context.is_reuse_source = true;
+  reuse_context.merge_mode = ReduceMergeMode::kNone;
+
+  ReduceApiPerfContext non_reuse_context = reuse_context;
+  non_reuse_context.is_reuse_source = false;
+
+  PerfOutputInfo reuse_perf;
+  PerfOutputInfo non_reuse_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(reuse_context, reuse_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(non_reuse_context, non_reuse_perf), ge::SUCCESS);
+
+  Expr reuse_cost = ResolvedPipeExpr(reuse_perf, PipeType::AIV_VEC);
+  Expr non_reuse_cost = ResolvedPipeExpr(non_reuse_perf, PipeType::AIV_VEC);
+  EXPECT_FALSE(PipeString(non_reuse_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(non_reuse_perf.ternary_ops.empty());
+  EXPECT_NE(Str(reuse_cost), Str(non_reuse_cost));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceNonReuseCopyFallsBackForB64Dtype)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  ReduceApiPerfContext reuse_context;
+  reuse_context.node_detail = MakeNodeDetail(kInt64, {CreateExpr(8), CreateExpr(64)});
+  reuse_context.pattern = ReducePattern::kRA;
+  reuse_context.is_reuse_source = true;
+  reuse_context.merge_mode = ReduceMergeMode::kNone;
+
+  ReduceApiPerfContext non_reuse_context = reuse_context;
+  non_reuse_context.is_reuse_source = false;
+
+  PerfOutputInfo reuse_perf;
+  PerfOutputInfo non_reuse_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(reuse_context, reuse_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(non_reuse_context, non_reuse_perf), ge::SUCCESS);
+  EXPECT_NE(PipeString(reuse_perf, PipeType::AIV_VEC), PipeString(non_reuse_perf, PipeType::AIV_VEC));
+}
+
 // --- ASCIR registration tests ---
 
 TEST_F(UTestReduceMinMaxApiPerfV2, AscirRegistersReduceAndElementwiseSeparately)
@@ -191,19 +280,30 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscirRegistersReduceAndElementwiseSeparately)
   reduce_node.reduce_codegen_info.is_reuse_source = false;
   PerfOutputInfo reduce_min_perf;
   PerfOutputInfo reduce_max_perf;
+  auto reduce_min_v2 = ApiPerfFactory::Instance().Create(kReduceMin + "V2");
+  auto reduce_max_v2 = ApiPerfFactory::Instance().Create(kReduceMax + "V2");
+  ASSERT_NE(reduce_min_v2, nullptr);
+  ASSERT_NE(reduce_max_v2, nullptr);
+  EXPECT_EQ(reduce_min_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, reduce_min_perf), ge::SUCCESS);
+  EXPECT_EQ(reduce_max_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, reduce_max_perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(reduce_min_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(PipeString(reduce_max_perf, PipeType::AIV_VEC).empty());
+
+  PerfOutputInfo max_reduce_alias_perf;
+  PerfOutputInfo min_reduce_alias_perf;
   auto min_v2 = ApiPerfFactory::Instance().Create(kMin + "V2");
   auto max_v2 = ApiPerfFactory::Instance().Create(kMax + "V2");
   ASSERT_NE(min_v2, nullptr);
   ASSERT_NE(max_v2, nullptr);
-  EXPECT_EQ(min_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, reduce_min_perf), ge::SUCCESS);
-  EXPECT_EQ(max_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, reduce_max_perf), ge::SUCCESS);
-  EXPECT_FALSE(PipeString(reduce_min_perf, PipeType::AIV_VEC).empty());
-  EXPECT_FALSE(PipeString(reduce_max_perf, PipeType::AIV_VEC).empty());
+  EXPECT_EQ(min_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, min_reduce_alias_perf), ge::SUCCESS);
+  EXPECT_EQ(max_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, max_reduce_alias_perf), ge::SUCCESS);
+  EXPECT_EQ(PipeString(reduce_min_perf, PipeType::AIV_VEC), PipeString(min_reduce_alias_perf, PipeType::AIV_VEC));
+  EXPECT_EQ(PipeString(reduce_max_perf, PipeType::AIV_VEC), PipeString(max_reduce_alias_perf, PipeType::AIV_VEC));
 
   PerfOutputInfo reduce_all_perf;
   PerfOutputInfo reduce_any_perf;
-  auto all_v2 = ApiPerfFactory::Instance().Create(kAll + "V2");
-  auto any_v2 = ApiPerfFactory::Instance().Create(kAny + "V2");
+  auto all_v2 = ApiPerfFactory::Instance().Create(kReduceAll + "V2");
+  auto any_v2 = ApiPerfFactory::Instance().Create(kReduceAny + "V2");
   ASSERT_NE(all_v2, nullptr);
   ASSERT_NE(any_v2, nullptr);
   EXPECT_EQ(all_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, reduce_all_perf), ge::SUCCESS);
@@ -219,12 +319,18 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscirRegistersReduceAndElementwiseSeparately)
 
   PerfOutputInfo minimum_perf;
   PerfOutputInfo maximum_perf;
+  PerfOutputInfo min_perf;
+  PerfOutputInfo max_perf;
   auto minimum_v2 = ApiPerfFactory::Instance().Create(kMinimum + "V2");
   auto maximum_v2 = ApiPerfFactory::Instance().Create(kMaximum + "V2");
   ASSERT_NE(minimum_v2, nullptr);
   ASSERT_NE(maximum_v2, nullptr);
+  EXPECT_EQ(min_v2->GetPerfFunc()(elementwise_inputs, elementwise_outputs, node, min_perf), ge::SUCCESS);
+  EXPECT_EQ(max_v2->GetPerfFunc()(elementwise_inputs, elementwise_outputs, node, max_perf), ge::SUCCESS);
   EXPECT_EQ(minimum_v2->GetPerfFunc()(elementwise_inputs, elementwise_outputs, node, minimum_perf), ge::SUCCESS);
   EXPECT_EQ(maximum_v2->GetPerfFunc()(elementwise_inputs, elementwise_outputs, node, maximum_perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(min_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(PipeString(max_perf, PipeType::AIV_VEC).empty());
   EXPECT_FALSE(PipeString(minimum_perf, PipeType::AIV_VEC).empty());
   EXPECT_FALSE(PipeString(maximum_perf, PipeType::AIV_VEC).empty());
 }
@@ -238,7 +344,7 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscirReduceFailsWhenCodegenModeUnknown)
 
   NodeInfo node;
   PerfOutputInfo reduce_min_perf;
-  auto min_v2 = ApiPerfFactory::Instance().Create(kMin + "V2");
+  auto min_v2 = ApiPerfFactory::Instance().Create(kReduceMin + "V2");
   ASSERT_NE(min_v2, nullptr);
   EXPECT_NE(min_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, node, reduce_min_perf), ge::SUCCESS);
 }
