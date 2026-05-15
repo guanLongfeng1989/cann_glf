@@ -88,7 +88,7 @@ rtError_t MemcpyAddrAsyncOp::AddArgsFormatDescInfo(domi::MemcpyAsyncDef *const m
 
   const auto retErr = rtGetSocSpec("version", "Chip_type", chipType, kMaxValueLen);
   if (retErr != RT_ERROR_NONE) {
-      RTS_LOGI("Cannot get NpuArch");
+      RTS_LOGE("Cannot get NpuArch");
       return retErr;
   }
   RTS_LOGI("Chip_type is [%s]", chipType);
