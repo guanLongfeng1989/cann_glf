@@ -230,13 +230,6 @@ ge::Status NddmaTemplate::Generate([[maybe_unused]] const ge::AscGraph &origin_g
                                    [[maybe_unused]] const ge::AscGraph &based_case,
                                    ge::AscGraph &new_case) {
   bool is_nddma_generated = false;
-  for  (const auto &node : new_case.GetAllNodes()) {
-    GE_CHECK_NOTNULL(node);
-    if (ge::ops::IsOps<ge::ascir_op::Transpose>(node)) {
-      GE_ASSERT_SUCCESS(TransposeToNddmaNode(node, new_case));
-      is_nddma_generated = true;
-    }
-  }
   for (const auto &node : new_case.GetAllNodes()) {
     GE_CHECK_NOTNULL(node);
     if (!ge::ops::IsOps<ge::ascir_op::Load>(node) && !ge::ops::IsOps<ge::ascir_op::Nddma>(node)) {
@@ -394,11 +387,9 @@ ge::Status NddmaTemplate::SwapCastBrcAndGenNddma(const ge::AscNodePtr &node_cast
   return ge::SUCCESS;
 }
 
-bool NddmaTemplate::NeedDropBasedCase(const ge::AscGraph &origin_graph, [[maybe_unused]] const ge::AscGraph &based_case,
+bool NddmaTemplate::NeedDropBasedCase([[maybe_unused]] const ge::AscGraph &origin_graph,
+                                      [[maybe_unused]] const ge::AscGraph &based_case,
                                       [[maybe_unused]] const ge::AscGraph &new_case) {
-  if (ScheduleUtils::HasComputeType(origin_graph, ge::ComputeType::kComputeTranspose)) {
-    return  true;
-  }
   return false;
 }
 
