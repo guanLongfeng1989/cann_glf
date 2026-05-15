@@ -23,6 +23,7 @@
 #include "base/err_msg.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/tensor_adapter.h"
+#include "graph/optimize/mem_rw_conflict_optimize.h"
 
 namespace {
 using namespace ge;
@@ -1049,5 +1050,39 @@ Status GraphOptimize::HandleMemoryRWConflict(ComputeGraphPtr &compute_graph) con
   }
   GE_DUMP(compute_graph, "AfterHandleMemConflict");
   return SUCCESS;
+}
+
+Status InitRWConflictCheck(const ComputeGraphPtr &compute_graph) {
+  ReInit();
+  GE_CHECK_NOTNULL(compute_graph);
+  GE_CHK_STATUS(MarkRefRelations(compute_graph),
+                "Mark ref relations failed for %s", compute_graph->GetName().c_str());
+  const auto &sub_graph_vec = compute_graph->GetAllSubgraphs();
+  if (sub_graph_vec.empty()) {
+    return SUCCESS;
+  }
+  return MarkRWTypeForAllSubgraph(sub_graph_vec);
+}
+
+bool WouldDeleteTensorMoveCauseRWConflict(
+    const NodePtr &src_node, uint32_t src_out_idx,
+    const NodePtr &tm_succ, uint32_t tm_succ_in_idx) {
+  if ((src_node == nullptr) || (src_node->GetOpDesc() == nullptr) ||
+      (tm_succ == nullptr) || (tm_succ->GetOpDesc() == nullptr)) {
+    GELOGW("WouldDeleteTensorMoveCauseRWConflict got null input, conservatively report conflict.");
+    return true;
+  }
+
+  auto out_rw_type = GetOutputRWTypeByIndex(src_node, src_out_idx, true);
+  auto in_rw_type = GetInputRWTypeByIndex(tm_succ, tm_succ_in_idx, true);
+
+  auto result = GetConflictResultBetweenNode(out_rw_type, in_rw_type);
+  if (result != ConflictResult::DO_NOTHING) {
+    GELOGI("Delete TM would cause RW conflict: src %s(out:%u) rw=%s -> succ %s(in:%u) rw=%s.",
+           src_node->GetName().c_str(), src_out_idx, OutputRWTypeToSerialString(out_rw_type).c_str(),
+           tm_succ->GetName().c_str(), tm_succ_in_idx, InputRWTypeToSerialString(in_rw_type).c_str());
+    return true;
+  }
+  return false;
 }
 }  // namespace ge
