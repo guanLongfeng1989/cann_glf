@@ -16,7 +16,7 @@
 #include "ascir_ops_utils.h"
 #include "codegen_kernel.h"
 #include "utils/api_call_factory.h"
-#include "elewise/unary_api_tmp_v2_call.h"
+#include "elewise/unary_api_tmp_call.h"
 
 using namespace std;
 using namespace ascir;
@@ -25,9 +25,41 @@ using namespace ge::ops;
 using namespace ge::ascir_op;
 using namespace codegen;
 
-TEST(CodegenKernel, UnaryApiTmpV2FloorCall) {
-  ge::AscGraph graph("test_graph");
+namespace {
+void SetupLoadNode(ge::AscNode *load, ge::AxisId z0_id, ge::AxisId z1_id) {
+  load->attr.api.compute_type = ge::ComputeType::kComputeLoad;
+  load->attr.api.type = ge::ApiType::kAPITypeCompute;
+  load->attr.api.unit = ge::ComputeUnit::kUnitMTE2;
+  load->attr.sched.loop_axis = z0_id;
+  load->outputs[0].attr.vectorized_axis = {z1_id};
+  load->outputs[0].attr.vectorized_strides = {One};
+  load->outputs[0].attr.dtype = ge::DT_FLOAT;
+  load->outputs[0].attr.mem.position = ge::Position::kPositionVecIn;
+  load->outputs[0].attr.mem.tensor_id = 0;
+  load->outputs[0].attr.mem.alloc_type = ge::AllocType::kAllocTypeQueue;
+  load->outputs[0].attr.que.id = 1;
+  load->outputs[0].attr.opt.merge_scope = ge::kIdNone;
+}
 
+void SetupComputeNode(ge::AscNode *node, ge::AxisId z0_id, ge::AxisId z1_id, int tensor_id) {
+  node->attr.api.compute_type = ge::ComputeType::kComputeElewise;
+  node->attr.api.type = ge::ApiType::kAPITypeCompute;
+  node->attr.api.unit = ge::ComputeUnit::kUnitVector;
+  node->attr.sched.loop_axis = z0_id;
+  node->attr.tmp_buffers = {{{ge::Symbol(8192), -1}, MemAttr(), 0}};
+  node->outputs[0].attr.vectorized_axis = {z1_id};
+  node->outputs[0].attr.vectorized_strides = {One};
+  node->outputs[0].attr.dtype = ge::DT_FLOAT;
+  node->outputs[0].attr.mem.position = ge::Position::kPositionVecOut;
+  node->outputs[0].attr.mem.tensor_id = tensor_id;
+  node->outputs[0].attr.mem.alloc_type = ge::AllocType::kAllocTypeQueue;
+  node->outputs[0].attr.que.id = 2;
+  node->outputs[0].attr.opt.merge_scope = ge::kIdNone;
+}
+}  // namespace
+
+TEST(CodegenKernel, UnaryApiTmpFloorCall) {
+  ge::AscGraph graph("test_graph");
   auto s0 = graph.CreateSizeVar("s0");
   auto s1 = graph.CreateSizeVar("s1");
   auto z0 = graph.CreateAxis("z0", s0);
@@ -50,40 +82,15 @@ TEST(CodegenKernel, UnaryApiTmpV2FloorCall) {
   *floor_op.y.strides = {s1, One};
 
   auto load = graph.FindNode("load");
-  load->attr.api.compute_type = ge::ComputeType::kComputeLoad;
-  load->attr.api.type = ge::ApiType::kAPITypeCompute;
-  load->attr.api.unit = ge::ComputeUnit::kUnitMTE2;
-  load->attr.sched.loop_axis = z0.id;
-  load->outputs[0].attr.vectorized_axis = {z1.id};
-  load->outputs[0].attr.vectorized_strides = {One};
-  load->outputs[0].attr.dtype = ge::DT_FLOAT;
-  load->outputs[0].attr.mem.position = ge::Position::kPositionVecIn;
-  load->outputs[0].attr.mem.tensor_id = 0;
-  load->outputs[0].attr.mem.position = ge::Position::kPositionVecIn;
-  load->outputs[0].attr.mem.alloc_type = ge::AllocType::kAllocTypeQueue;
-  load->outputs[0].attr.que.id = 1;
-  load->outputs[0].attr.opt.merge_scope = ge::kIdNone;
+  SetupLoadNode(load, z0.id, z1.id);
 
   auto floor = graph.FindNode("Floor");
-  floor->attr.api.compute_type = ge::ComputeType::kComputeElewise;
-  floor->attr.api.type = ge::ApiType::kAPITypeCompute;
-  floor->attr.api.unit = ge::ComputeUnit::kUnitVector;
-  floor->attr.sched.loop_axis = z0.id;
-  floor->attr.tmp_buffers = {{{ge::Symbol(8192), -1}, MemAttr(), 0}};
-  floor->outputs[0].attr.vectorized_axis = {z1.id};
-  floor->outputs[0].attr.vectorized_strides = {One};
-  floor->outputs[0].attr.dtype = ge::DT_FLOAT;
-  floor->outputs[0].attr.mem.position = ge::Position::kPositionVecOut;
-  floor->outputs[0].attr.mem.tensor_id = 1;
-  floor->outputs[0].attr.mem.alloc_type = ge::AllocType::kAllocTypeQueue;
-  floor->outputs[0].attr.que.id = 2;
-  floor->outputs[0].attr.opt.merge_scope = ge::kIdNone;
+  SetupComputeNode(floor, z0.id, z1.id, 1);
 
   codegen::Tiler tiler;
   codegen::TPipe tpipe("tpipe", tiler);
   tpipe.AddTensor(load->outputs[0]);
   tpipe.AddTensor(floor->outputs[0]);
-
   tiler.AddAxis(z0);
   tiler.AddAxis(z1);
   tiler.AddSizeVar(ge::SizeVar(s0));
@@ -91,15 +98,11 @@ TEST(CodegenKernel, UnaryApiTmpV2FloorCall) {
 
   codegen::ApiTensor x1;
   x1.id = load->outputs[0].attr.mem.tensor_id;
-
-  codegen::UnaryApiTmpV2Call call("Floor");
+  codegen::UnaryApiTmpCall call("Floor");
   EXPECT_EQ(call.Init(floor), 0);
-
   call.inputs.push_back(&x1);
 
   std::string result;
   call.Generate(tpipe, vector<ge::AxisId>{}, result);
-  EXPECT_EQ(result, std::string{
-      "Floor(local_1[0], local_0[0], tmp_buf_0, local_0_actual_size);\n"
-  });
+  EXPECT_EQ(result, std::string{"Floor(local_1[0], local_0[0], tmp_buf_0, local_0_actual_size);\n"});
 }

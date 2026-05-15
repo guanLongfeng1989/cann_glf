@@ -16,7 +16,7 @@
 #include "ascir_ops_utils.h"
 #include "codegen_kernel.h"
 #include "utils/api_call_factory.h"
-#include "elewise/unary_api_tmp_v2_call.h"
+#include "elewise/unary_api_tmp_call.h"
 
 using namespace std;
 using namespace ascir;
@@ -25,9 +25,41 @@ using namespace ge::ops;
 using namespace ge::ascir_op;
 using namespace codegen;
 
-TEST(CodegenKernel, UnaryApiTmpV2Exp2Call) {
-  ge::AscGraph graph("test_graph");
+namespace {
+void SetupLoadNode(ge::AscNode *load, ge::AxisId z0_id, ge::AxisId z1_id) {
+  load->attr.api.compute_type = ge::ComputeType::kComputeLoad;
+  load->attr.api.type = ge::ApiType::kAPITypeCompute;
+  load->attr.api.unit = ge::ComputeUnit::kUnitMTE2;
+  load->attr.sched.loop_axis = z0_id;
+  load->outputs[0].attr.vectorized_axis = {z1_id};
+  load->outputs[0].attr.vectorized_strides = {One};
+  load->outputs[0].attr.dtype = ge::DT_FLOAT;
+  load->outputs[0].attr.mem.position = ge::Position::kPositionVecIn;
+  load->outputs[0].attr.mem.tensor_id = 0;
+  load->outputs[0].attr.mem.alloc_type = ge::AllocType::kAllocTypeQueue;
+  load->outputs[0].attr.que.id = 1;
+  load->outputs[0].attr.opt.merge_scope = ge::kIdNone;
+}
 
+void SetupComputeNode(ge::AscNode *node, ge::AxisId z0_id, ge::AxisId z1_id, int tensor_id) {
+  node->attr.api.compute_type = ge::ComputeType::kComputeElewise;
+  node->attr.api.type = ge::ApiType::kAPITypeCompute;
+  node->attr.api.unit = ge::ComputeUnit::kUnitVector;
+  node->attr.sched.loop_axis = z0_id;
+  node->attr.tmp_buffers = {{{ge::Symbol(8192), -1}, MemAttr(), 0}};
+  node->outputs[0].attr.vectorized_axis = {z1_id};
+  node->outputs[0].attr.vectorized_strides = {One};
+  node->outputs[0].attr.dtype = ge::DT_FLOAT;
+  node->outputs[0].attr.mem.position = ge::Position::kPositionVecOut;
+  node->outputs[0].attr.mem.tensor_id = tensor_id;
+  node->outputs[0].attr.mem.alloc_type = ge::AllocType::kAllocTypeQueue;
+  node->outputs[0].attr.que.id = 2;
+  node->outputs[0].attr.opt.merge_scope = ge::kIdNone;
+}
+}  // namespace
+
+TEST(CodegenKernel, UnaryApiTmpFloorCall) {
+  ge::AscGraph graph("test_graph");
   auto s0 = graph.CreateSizeVar("s0");
   auto s1 = graph.CreateSizeVar("s1");
   auto z0 = graph.CreateAxis("z0", s0);
@@ -35,55 +67,30 @@ TEST(CodegenKernel, UnaryApiTmpV2Exp2Call) {
 
   Data x_op("x", graph);
   Load load_op("load");
-  ge::ascir_op::Exp2 exp2_op("Exp2");
+  ge::ascir_op::Floor floor_op("Floor");
   graph.AddNode(load_op);
-  graph.AddNode(exp2_op);
+  graph.AddNode(floor_op);
 
   load_op.x = x_op.y;
   load_op.attr.sched.axis = {z0.id, z1.id};
   *load_op.y.axis = {z0.id, z1.id};
   *load_op.y.repeats = {s0, s1};
   *load_op.y.strides = {s1, One};
-  exp2_op.x = load_op.y;
-  *exp2_op.y.axis = {z0.id, z1.id};
-  *exp2_op.y.repeats = {s0, s1};
-  *exp2_op.y.strides = {s1, One};
+  floor_op.x = load_op.y;
+  *floor_op.y.axis = {z0.id, z1.id};
+  *floor_op.y.repeats = {s0, s1};
+  *floor_op.y.strides = {s1, One};
 
   auto load = graph.FindNode("load");
-  load->attr.api.compute_type = ge::ComputeType::kComputeLoad;
-  load->attr.api.type = ge::ApiType::kAPITypeCompute;
-  load->attr.api.unit = ge::ComputeUnit::kUnitMTE2;
-  load->attr.sched.loop_axis = z0.id;
-  load->outputs[0].attr.vectorized_axis = {z1.id};
-  load->outputs[0].attr.vectorized_strides = {One};
-  load->outputs[0].attr.dtype = ge::DT_FLOAT;
-  load->outputs[0].attr.mem.position = ge::Position::kPositionVecIn;
-  load->outputs[0].attr.mem.tensor_id = 0;
-  load->outputs[0].attr.mem.position = ge::Position::kPositionVecIn;
-  load->outputs[0].attr.mem.alloc_type = ge::AllocType::kAllocTypeQueue;
-  load->outputs[0].attr.que.id = 1;
-  load->outputs[0].attr.opt.merge_scope = ge::kIdNone;
+  SetupLoadNode(load, z0.id, z1.id);
 
-  auto exp2 = graph.FindNode("Exp2");
-  exp2->attr.api.compute_type = ge::ComputeType::kComputeElewise;
-  exp2->attr.api.type = ge::ApiType::kAPITypeCompute;
-  exp2->attr.api.unit = ge::ComputeUnit::kUnitVector;
-  exp2->attr.sched.loop_axis = z0.id;
-  exp2->attr.tmp_buffers = {{{ge::Symbol(8192), -1}, MemAttr(), 0}};
-  exp2->outputs[0].attr.vectorized_axis = {z1.id};
-  exp2->outputs[0].attr.vectorized_strides = {One};
-  exp2->outputs[0].attr.dtype = ge::DT_FLOAT;
-  exp2->outputs[0].attr.mem.position = ge::Position::kPositionVecOut;
-  exp2->outputs[0].attr.mem.tensor_id = 1;
-  exp2->outputs[0].attr.mem.alloc_type = ge::AllocType::kAllocTypeQueue;
-  exp2->outputs[0].attr.que.id = 2;
-  exp2->outputs[0].attr.opt.merge_scope = ge::kIdNone;
+  auto floor = graph.FindNode("Floor");
+  SetupComputeNode(floor, z0.id, z1.id, 1);
 
   codegen::Tiler tiler;
   codegen::TPipe tpipe("tpipe", tiler);
   tpipe.AddTensor(load->outputs[0]);
-  tpipe.AddTensor(exp2->outputs[0]);
-
+  tpipe.AddTensor(floor->outputs[0]);
   tiler.AddAxis(z0);
   tiler.AddAxis(z1);
   tiler.AddSizeVar(ge::SizeVar(s0));
@@ -91,15 +98,11 @@ TEST(CodegenKernel, UnaryApiTmpV2Exp2Call) {
 
   codegen::ApiTensor x1;
   x1.id = load->outputs[0].attr.mem.tensor_id;
-
-  codegen::UnaryApiTmpV2Call call("Exp2");
-  EXPECT_EQ(call.Init(exp2), 0);
-
+  codegen::UnaryApiTmpCall call("Floor");
+  EXPECT_EQ(call.Init(floor), 0);
   call.inputs.push_back(&x1);
 
   std::string result;
   call.Generate(tpipe, vector<ge::AxisId>{}, result);
-  EXPECT_EQ(result, std::string{
-      "Exp2(local_1[0], local_0[0], tmp_buf_0, local_0_actual_size);\n"
-  });
+  EXPECT_EQ(result, std::string{"Floor(local_1[0], local_0[0], tmp_buf_0, local_0_actual_size);\n"});
 }
