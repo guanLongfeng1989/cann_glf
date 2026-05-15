@@ -145,10 +145,10 @@ inline ge::graphStatus BuildTilingOutputs(const ge::FastNode *node, KernelContex
   if ((node_type == nullptr) || (tiling_data_av == nullptr) || (workspace_av == nullptr) || (tiling_key == nullptr) ||
       (atomic_clean_flag == nullptr) || (block_dim == nullptr) || (tiling_cond == nullptr)) {
     GELOGE(ge::GRAPH_PARAM_INVALID,
-           "[BuildTilingOutputs] para check failed, node_type %p, tiling_data_av %p, workspace_av %p", node_type,
+           "[BuildTilingOutputs] para check not success, node_type %p, tiling_data_av %p, workspace_av %p", node_type,
            tiling_data_av, workspace_av);
     GELOGE(ge::GRAPH_PARAM_INVALID,
-           "[BuildTilingOutputs] para check failed, tiling_key %p, atomic_clean_flag %p, block_dim %p", tiling_key,
+           "[BuildTilingOutputs] para check not success, tiling_key %p, atomic_clean_flag %p, block_dim %p", tiling_key,
            atomic_clean_flag, block_dim);
     return ge::GRAPH_FAILED;
   }

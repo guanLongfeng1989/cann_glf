@@ -54,7 +54,7 @@ ge::graphStatus SplitVariable(KernelContext *context) {
   GE_ASSERT_NOTNULL(var_manager, "Var manager not found when split variable %s", var_id);
   TensorData tmp_td;
   GE_ASSERT_SUCCESS(var_manager->GetVarShapeAndMemory(var_id, *shape, tmp_td),
-                    "Var manager %p get variable '%s' shape and memory failed", var_manager, var_id);
+                    "Var manager %p get variable '%s' shape and memory not success", var_manager, var_id);
   GE_ASSERT_SUCCESS(TensorUtils::ShareTdToGtd(tmp_td, *gert_allocator, *gtd));
   return ge::GRAPH_SUCCESS;
 }

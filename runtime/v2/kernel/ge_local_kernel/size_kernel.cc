@@ -56,7 +56,7 @@ ge::graphStatus GetShapeSizeKernelCompute(KernelContext *context) {
   GE_ASSERT_NOTNULL(input_shape);
   auto shape_size = input_shape->GetShapeSize();
   ge::DataType out_data_type;
-  GE_ASSERT_GRAPH_SUCCESS(GetSizeOutputDataType(context, out_data_type), "get data type failed");
+  GE_ASSERT_GRAPH_SUCCESS(GetSizeOutputDataType(context, out_data_type), "get data type not success");
   auto out_tensor_data = context->GetOutputPointer<GertTensorData>(static_cast<size_t>(SizeKernelOutputs::kTensorData));
   GE_ASSERT_NOTNULL(out_tensor_data);
   if (out_data_type == ge::DT_INT64) {
@@ -70,7 +70,7 @@ ge::graphStatus GetShapeSizeKernelCompute(KernelContext *context) {
 ge::graphStatus BuildSizeOutput(const ge::FastNode *node, KernelContext *context) {
   (void)node;
   ge::DataType out_data_type;
-  GE_ASSERT_GRAPH_SUCCESS(GetSizeOutputDataType(context, out_data_type), "get data type failed");
+  GE_ASSERT_GRAPH_SUCCESS(GetSizeOutputDataType(context, out_data_type), "get data type not success");
 
   // Op Size output is scalar.
   int32_t data_size = ge::GetSizeByDataType(static_cast<ge::DataType>(out_data_type));

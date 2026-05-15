@@ -45,7 +45,7 @@ ge::graphStatus AssignWeightMemory(KernelContext *context) {
   }
   void *device_addr = assigner->Assign(tensor->GetSize(), ge::PtrToValue(tensor->GetAddr()));
   if (device_addr == nullptr) {
-    GELOGE(ge::GRAPH_FAILED, "assign device addr failed.");
+    GELOGE(ge::GRAPH_FAILED, "assign device addr not success.");
     return ge::GRAPH_FAILED;
   }
   auto stream_id = context->GetInputPointer<int64_t>(static_cast<size_t>(AssignWeightMemoryInputs::kStreamId));
@@ -85,11 +85,11 @@ ge::graphStatus GetOrCreateWeightMem(KernelContext *context) {
   GE_ASSERT_NOTNULL(gert_allocator);
   if ((appointed_weight->weight_ptr == nullptr) || (appointed_weight->weight_size < requred_size)) {
     // if given weight size is null or small than required, then malloc by self
-    GELOGI("appointed weight info is invalid, given_size[%zu], requred_size[%zu], need to alloc inner.",
+    GELOGI("appointed weight info is invalid, given_size[%zu], required_size[%zu], need to alloc inner.",
            appointed_weight->weight_size, requred_size);
     auto block = gert_allocator->Malloc(requred_size);
     KERNEL_CHECK_NOTNULL(block);
-    KERNEL_CHECK(block->GetAddr() != nullptr, "malloc failed, tensor size[%zu]", requred_size);
+    KERNEL_CHECK(block->GetAddr() != nullptr, "malloc not success, tensor size[%zu]", requred_size);
     device_mem->ShareFrom({requred_size, device_mem->GetPlacement(), gert_allocator->GetStreamId(), block});
   } else {
     *device_mem = GertTensorData{const_cast<void *>(appointed_weight->weight_ptr), appointed_weight->weight_size,

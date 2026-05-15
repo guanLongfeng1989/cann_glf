@@ -83,7 +83,7 @@ ge::graphStatus GatherShapesKernel(KernelContext *context) {
   GE_ASSERT_GRAPH_SUCCESS(GetAxes(context, &cvv));
 
   ge::DataType out_data_type;
-  GE_ASSERT_GRAPH_SUCCESS(GetOutputDataType(context, out_data_type), "get data type failed");
+  GE_ASSERT_GRAPH_SUCCESS(GetOutputDataType(context, out_data_type), "get data type not success");
 
   int64_t output_data[Shape::kMaxDimNum];
   GE_ASSERT_TRUE(cvv->GetSize() <= Shape::kMaxDimNum);
@@ -130,7 +130,7 @@ ge::graphStatus BuildGatherShapesOutput(const ge::FastNode *node, KernelContext 
   GE_ASSERT_TRUE((out_type == ge::DT_INT32) || (out_type == ge::DT_INT64));
 
   size_t malloc_buffer_size = 0U;
-  GE_ASSERT_TRUE(data_type_size > 0, "get data type size failed, data_type_size:%d", data_type_size);
+  GE_ASSERT_TRUE(data_type_size > 0, "get data type size not success, data_type_size:%d", data_type_size);
   GE_ASSERT_TRUE(!ge::MulOverflow(static_cast<size_t>(data_type_size), Shape::kMaxDimNum, malloc_buffer_size));
   GE_ASSERT_TRUE(!ge::AddOverflow(malloc_buffer_size, sizeof(GertTensorData), malloc_buffer_size));
 

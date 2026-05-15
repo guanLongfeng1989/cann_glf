@@ -44,7 +44,7 @@ void SpanLayer::Release(SpanAllocator &span_allocator, DeviceAllocator &device) 
     }
     if (span->HasSplited()) {
       GELOGE(ge::INTERNAL_ERROR,
-             "[SpanLayer]: releasing splited span [addr : %p, len : %u]", span->GetBlockAddr(), span->GetPageLen());
+             "[SpanLayer]: releasing split span [addr : %p, len : %u]", span->GetBlockAddr(), span->GetPageLen());
     }
     if (span->IsBuddyHeader()) {
       if (span->IsNewVaSpan()) {

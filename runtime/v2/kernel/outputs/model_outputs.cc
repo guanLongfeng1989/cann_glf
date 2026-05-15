@@ -122,7 +122,7 @@ ge::graphStatus AllocModelOutTensor(KernelContext *context) {
     tensor_chain->SetWithDefaultDeleter(tensor);
   }
   bool alloced = false;
-  GE_ASSERT_SUCCESS(AllocMemoryIfNeed(context, tensor, tensor_data, alloced), "alloc memory failed.");
+  GE_ASSERT_SUCCESS(AllocMemoryIfNeed(context, tensor, tensor_data, alloced), "alloc memory not success.");
   if (alloced) {
     return ge::SUCCESS;
   }

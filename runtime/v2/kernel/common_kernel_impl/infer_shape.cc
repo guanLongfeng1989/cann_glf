@@ -67,7 +67,7 @@ std::string PrintInputSymbolInfo(const KernelContext *context) {
   size_t size = 12 * all_sym_num + 1;
   std::vector<char> out_symbol_info(size); 
   if (input_symbol_info_func(context, out_symbol_info.data(), size) != ge::GRAPH_SUCCESS) {
-    return "Symbolic infos: Get symbol info failed.";
+    return "Symbolic infos: Get symbol info not success.";
   }
   if (out_symbol_info[0] == '\0') {
     return "Symbolic infos: no symbol.";
@@ -157,7 +157,7 @@ std::string PrintInputShapeInfo(const KernelContext *const context, const size_t
     return "compute_node_info is nullptr";
   }
   if (context->GetInputNum() < input_shape_start_index) {
-    original_ss << "Trace failed, input num < input_shape_start_index, "
+    original_ss << "Trace not success, input num < input_shape_start_index, "
                 << "context->GetInputNum:" << context->GetInputNum()
                 << ", input_shape_start_index:"<< input_shape_start_index;
     return original_ss.str();
@@ -263,9 +263,9 @@ ge::graphStatus InferShape(KernelContext *context) {
   GE_ASSERT_NOTNULL(op_infer_fun);
   auto ret = op_infer_fun(context);
   if (ret != ge::GRAPH_SUCCESS) {
-    REPORT_INNER_ERR_MSG("E19999", "InferShape failed, node type %s, name %s, error-code %u",
+    REPORT_INNER_ERR_MSG("E19999", "InferShape not success, node type %s, name %s, error-code %u",
                        extend_context->GetNodeType(), extend_context->GetNodeName(), ret);
-    KLOGE("InferShape failed, node type %s, name %s, error-code %u", extend_context->GetNodeType(),
+    KLOGE("InferShape not success, node type %s, name %s, error-code %u", extend_context->GetNodeType(),
           extend_context->GetNodeName(), ret);
     return ret;
   }

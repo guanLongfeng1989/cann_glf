@@ -43,7 +43,7 @@ UINT32 SinkNodeBinWithoutHandle(KernelContext *context) {
   const rtError_t ret_ret = rtQueryFunctionRegistered(stub_name);
   if (ret_ret != RT_ERROR_NONE) {
     if (bin_data_holder == nullptr || stub_name == nullptr || metadata == nullptr || kernel_name == nullptr) {
-      GELOGE(ge::FAILED, "SinkNodeBinWithoutHandle para check failed");
+      GELOGE(ge::FAILED, "SinkNodeBinWithoutHandle para check not success");
       return ge::GRAPH_FAILED;
     }
     void *bin_handle;
@@ -75,7 +75,7 @@ REGISTER_KERNEL(SinkNodeBinWithoutHandle).RunFunc(SinkNodeBinWithoutHandle);
 UINT32 SinkNodeBinWithHandle(KernelContext *context) {
   auto bin_data_holder = context->GetInputValue<kernel::BinData *>(0);
   if (bin_data_holder == nullptr) {
-    GELOGE(ge::FAILED, "SinkNodeBinWithHandle para check failed");
+    GELOGE(ge::FAILED, "SinkNodeBinWithHandle para check not success");
     return ge::GRAPH_FAILED;
   }
   auto bin_key = context->GetInputValue<char *>(1);
@@ -119,7 +119,7 @@ UINT32 SinkFFTSAICoreNodeBin(KernelContext *context) {
   bin_data->data = &bin_data_holder->placeholder;
   rtError_t ret = rtRegisterAllKernel(bin_data, bin_handle);
   if (ret != RT_ERROR_NONE) {
-    GELOGE(ge::FAILED, "[kernel][SinkFFTSAICoreNodeBin] Register kernel failed.");
+    GELOGE(ge::FAILED, "[kernel][SinkFFTSAICoreNodeBin] Register kernel not success.");
     return ge::GRAPH_FAILED;
   }
   return ge::GRAPH_SUCCESS;
@@ -141,13 +141,13 @@ UINT32 GetFFTSAICorePcAndPref(KernelContext *context) {
   }
   if (rtKernelGetAddrAndPrefCnt(bin_handle, none_tail_key, nullptr, RT_DYNAMIC_SHAPE_KERNEL, &none_tail_addr,
                                 &none_tail_pref) != RT_ERROR_NONE) {
-    GELOGE(ge::FAILED, "[kernel][SinkFFTSAICoreNodeBin] get none tail start pc failed.");
+    GELOGE(ge::FAILED, "[kernel][SinkFFTSAICoreNodeBin] get none tail start pc not success.");
     return ge::GRAPH_FAILED;
   }
   if (none_tail_key != tail_key) {
     if (rtKernelGetAddrAndPrefCnt(bin_handle, tail_key, nullptr, RT_DYNAMIC_SHAPE_KERNEL, &tail_addr,
                                   &tail_pref) != RT_ERROR_NONE) {
-      GELOGE(ge::FAILED, "[kernel][SinkFFTSAICoreNodeBin] get tail start pc failed.");
+      GELOGE(ge::FAILED, "[kernel][SinkFFTSAICoreNodeBin] get tail start pc not success.");
       return ge::GRAPH_FAILED;
     }
   } else {

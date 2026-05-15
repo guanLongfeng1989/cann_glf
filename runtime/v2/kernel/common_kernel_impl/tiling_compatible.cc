@@ -266,18 +266,18 @@ ge::graphStatus TilingV3(const KernelContext *const context, const ge::Operator 
 
 ge::graphStatus UpdateTilingOutputsToContext(const optiling::OpRunInfoV2 &op_run_info, KernelContext *context) {
   auto tiling_context = reinterpret_cast<TilingContext *>(context);
-  GE_CHK_STATUS_RET(tiling_context->SetTilingKey(op_run_info.GetTilingKey()), "Para check failed, tiling key null.");
-  GE_CHK_STATUS_RET(tiling_context->SetBlockDim(op_run_info.GetBlockDim()), "Para check failed, block_dim null.");
+  GE_CHK_STATUS_RET(tiling_context->SetTilingKey(op_run_info.GetTilingKey()), "Para check not success, tiling key null.");
+  GE_CHK_STATUS_RET(tiling_context->SetBlockDim(op_run_info.GetBlockDim()), "Para check not success, block_dim null.");
   GE_CHK_STATUS_RET(tiling_context->SetNeedAtomic(op_run_info.GetClearAtomic()),
-                    "Para check failed, atomic flag null.");
+                    "Para check not success, atomic flag null.");
   GE_CHK_STATUS_RET(tiling_context->SetTilingCond(op_run_info.GetTilingCond()),
-                    "Para check failed, tiling condition null.");
+                    "Para check not success, tiling condition null.");
   auto node_type = tiling_context->GetNodeType();
   auto tiling_data_av = context->GetOutput(TilingContext::kOutputTilingData);
   auto workspace_av = context->GetOutput(TilingContext::kOutputWorkspace);
   if (node_type == nullptr || tiling_data_av == nullptr || workspace_av == nullptr) {
     GELOGE(ge::GRAPH_PARAM_INVALID,
-           "[BuildTilingOutputs] para check failed, node_type %p, tiling_data_av %p, workspace_av %p", node_type,
+           "[BuildTilingOutputs] para check not success, node_type %p, tiling_data_av %p, workspace_av %p", node_type,
            tiling_data_av, workspace_av);
     return ge::GRAPH_FAILED;
   }
@@ -314,7 +314,7 @@ ge::graphStatus UpdateTilingOutputsToContext(const optiling::OpRunInfoV2 &op_run
 ge::graphStatus InnerCompatibleTiling(KernelContext *context, ge::graphStatus &tiling_func_result) {
   auto input_num = context->GetInputNum();
   if (input_num < static_cast<size_t>(CompatibleTilingInputIndex::kTilingFuncInputNum)) {
-    GELOGE(ge::GRAPH_PARAM_INVALID, "[Tiling] para check failed input_num %ld", input_num);
+    GELOGE(ge::GRAPH_PARAM_INVALID, "[Tiling] para check not success input_num %ld", input_num);
     return ge::GRAPH_FAILED;
   }
   const auto tiling_fwk_data =

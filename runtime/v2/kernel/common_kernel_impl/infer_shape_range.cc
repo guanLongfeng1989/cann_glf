@@ -66,7 +66,7 @@ std::string PrintInputRangeInfo(const KernelContext *const context, const size_t
     return "compute_node_info is nullptr";
   }
   if (context->GetInputNum() < input_range_start_index) {
-    ss << "Trace failed, input num < input_range_start_index, "
+    ss << "Trace not success, input num < input_range_start_index, "
        << "context->GetInputNum:" << context->GetInputNum()
        << ", input_range_start_index:" << input_range_start_index;
     return ss.str();
@@ -207,7 +207,7 @@ ge::graphStatus InferShapeRange(KernelContext *context) {
   GE_ASSERT_NOTNULL(op_infer_fun);
   auto ret = op_infer_fun(context);
   if (ret != ge::GRAPH_SUCCESS) {
-    KLOGE("infer shape range failed, node type %s, name %s, error-code %u", extend_context->GetNodeType(),
+    KLOGE("infer shape range not success, node type %s, name %s, error-code %u", extend_context->GetNodeType(),
           extend_context->GetNodeName(), ret);
     return ret;
   }

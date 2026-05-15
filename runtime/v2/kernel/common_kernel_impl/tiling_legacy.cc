@@ -70,7 +70,7 @@ ge::graphStatus TilingV3Legacy(const KernelContext *const context, const ge::Ope
 
 ge::graphStatus TilingProcLegacy(KernelContext *context, ge::graphStatus &tiling_func_result) {
   auto input_num = context->GetInputNum();
-  GE_ASSERT_TRUE(input_num >= 1, "[Tiling] para check failed input_num %" PRId64 "", input_num);
+  GE_ASSERT_TRUE(input_num >= 1, "[Tiling] para check not success input_num %" PRId64 "", input_num);
   auto tiling_data = reinterpret_cast<TilingContext *>(context)->GetRawTilingData();
   if (tiling_data != nullptr) {
     tiling_data->SetDataSize(0);
@@ -98,7 +98,7 @@ REGISTER_KERNEL(TilingLegacy)
 ge::graphStatus InnerCompatibleTilingLegacy(KernelContext *context, ge::graphStatus &tiling_func_result) {
   auto input_num = context->GetInputNum();
   if (input_num < static_cast<size_t>(CompatibleTilingInputIndex::kTilingFuncInputNum)) {
-    GELOGE(ge::GRAPH_PARAM_INVALID, "[Tiling] para check failed input_num %ld", input_num);
+    GELOGE(ge::GRAPH_PARAM_INVALID, "[Tiling] para check not success input_num %ld", input_num);
     return ge::GRAPH_FAILED;
   }
   auto tiling_data = reinterpret_cast<TilingContext *>(context)->GetRawTilingData();

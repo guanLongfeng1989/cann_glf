@@ -383,7 +383,7 @@ ge::graphStatus AllocHbmMem(KernelContext *context) {
     KERNEL_CHECK_NOTNULL(gert_tensor_data);
     auto gert_mem_block = reinterpret_cast<memory::MultiStreamMemBlock *>(gert_allocator->Malloc(tensor_size));
     KERNEL_CHECK((gert_mem_block != nullptr) && (gert_mem_block->GetAddr() != nullptr),
-                 "malloc failed, stream %" PRId64 ", tensor size=%zu, index=%zu",
+                 "malloc not success, stream %" PRId64 ", tensor size=%zu, index=%zu",
                  stream_id, tensor_size, i);
     *gert_tensor_data = TensorUtils::ToGertTensorData(gert_mem_block, placement, stream_id);
     KERNEL_TRACE(TRACE_STR_ALLOC_MEM ", tensor size %zu, index %zu", stream_id, gert_mem_block,
@@ -497,7 +497,7 @@ ge::graphStatus AllocBatchHbm(KernelContext *context) {
       GELOGE(ge::GRAPH_FAILED, "Get nullptr %s", mem_block);
       return ge::GRAPH_FAILED;
     }
-    KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu, index=%zu", sizes_data[i], i);
+    KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc not success, tensor size=%zu, index=%zu", sizes_data[i], i);
     *(addrs_data[i]) = TensorUtils::ToGertTensorData(mem_block, placement, stream_id);
     KERNEL_TRACE(TRACE_STR_ALLOC_MEM ", index %zu", gert_allocator->GetStreamId(), mem_block, addrs_data[i]->GetAddr(),
                  sizes_data[i], i);
@@ -603,7 +603,7 @@ ge::graphStatus AllocateFftsMem(KernelContext *context) {
 
   auto mem_block = allocator->Malloc(tensor_size);
   KERNEL_CHECK_NOTNULL(mem_block);
-  KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu", tensor_size);
+  KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc not success, tensor size=%zu", tensor_size);
   KERNEL_TRACE("[MEM]AllocateFftsMem mem_info:[%s].", mem_block->DebugString().c_str());
   *block_holder = mem_block;
   return ge::GRAPH_SUCCESS;
@@ -654,7 +654,7 @@ ge::graphStatus AllocateBatchFftsMems(KernelContext *context) {
   for (size_t i = 0UL; i < sizes->GetSize(); ++i) {
     auto mem_block = reinterpret_cast<memory::FftsMemBlock *>(allocator->Malloc(sizes_data[i]));
     KERNEL_CHECK_NOTNULL(mem_block);
-    KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu", sizes_data[i]);
+    KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc not success, tensor size=%zu", sizes_data[i]);
     KERNEL_TRACE("[MEM]Allocate ffts_mem, info:[%s]", mem_block->DebugString().c_str());
     addrs_data[i] = mem_block;
   }
@@ -797,7 +797,7 @@ ge::graphStatus AllocFixedFeatureMemory(KernelContext *context) {
       static_cast<int32_t>(AllocFixedFeatureMemoryInputs::kAllocator));
   GE_ASSERT_NOTNULL(allocator);
   auto mem_block = allocator->Malloc(tensor_size);
-  KERNEL_CHECK((mem_block != nullptr) && (mem_block->GetAddr() != nullptr), "allocator malloc %zu failed.",
+  KERNEL_CHECK((mem_block != nullptr) && (mem_block->GetAddr() != nullptr), "allocator malloc %zu not success.",
                tensor_size);
   auto td = TensorUtils::ToTensorData(mem_block, mem_block->GetSize(), kOnDeviceHbm);
   GE_ASSERT_SUCCESS(TensorUtils::ShareTdToGtd(td, *l2_allocator, *gert_tensor_data));

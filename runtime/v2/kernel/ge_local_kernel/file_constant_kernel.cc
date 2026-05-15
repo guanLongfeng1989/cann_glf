@@ -56,7 +56,7 @@ ge::graphStatus CopyWeightFromFileAsync(const void *const curr_dev_ptr, const Fi
   GE_ASSERT_TRUE(left_size >= file_constant_info.file_length);
   const std::string real_path = ge::RealPath(file_constant_info.file_path.c_str());
   std::ifstream ifs(real_path, std::ifstream::binary);
-  GE_ASSERT_TRUE(ifs.is_open(), "[Open][File] %s failed.", file_constant_info.file_path.c_str());
+  GE_ASSERT_TRUE(ifs.is_open(), "[Open][File] %s not success.", file_constant_info.file_path.c_str());
   ifs.clear();
   (void)ifs.seekg(static_cast<int64_t>(file_constant_info.file_offset), std::ifstream::beg);
   size_t used_memory = 0U;
@@ -74,7 +74,7 @@ ge::graphStatus CopyWeightFromFileAsync(const void *const curr_dev_ptr, const Fi
     const aclError rts_error = aclrtMemcpyAsync(cur_dev_ptr, left_size - used_memory,
         &compress_nodes[0U], copy_len_once, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stream);
     if (rts_error != ACL_SUCCESS) {
-      GELOGE(ge::GRAPH_FAILED, "copy failed, result code = %d.", rts_error);
+      GELOGE(ge::GRAPH_FAILED, "copy not success, result code = %d.", rts_error);
       ret = RT_ERROR_TO_GE_STATUS(rts_error);
       break;
     }
@@ -95,7 +95,7 @@ ge::graphStatus AllocHbmMemForFileConstant(const size_t tensor_size, KernelConte
   KERNEL_CHECK_NOTNULL(tensor_data);
   auto mem_block = reinterpret_cast<memory::MultiStreamMemBlock *>(gert_allocator->Malloc(tensor_size));
   KERNEL_CHECK_NOTNULL(mem_block);
-  KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu", tensor_size);
+  KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc not success, tensor size=%zu", tensor_size);
   *tensor_data = TensorUtils::ToGertTensorData(
       mem_block, gert_allocator->GetPlacement(), gert_allocator->GetStreamId());
   KERNEL_TRACE(TRACE_STR_ALLOC_MEM", tensor size %zu", gert_allocator->GetStreamId(), mem_block, mem_block->GetAddr(),
@@ -173,7 +173,7 @@ ge::graphStatus FileConstantKernel(KernelContext *context) {
     TensorData tmp_td;
     StorageShape shape;
     GE_ASSERT_SUCCESS(var_mgr->GetVarShapeAndMemory(var_id, shape, tmp_td),
-                      "Var manager %p get variable '%s' shape and memory failed", var_mgr, var_id);
+                      "Var manager %p get variable '%s' shape and memory not success", var_mgr, var_id);
     auto gtd =
         context->GetOutputPointer<GertTensorData>(static_cast<size_t>(FileConstantKernelOutputIdx::kOutAddrIdx));
     GE_ASSERT_NOTNULL(gtd);

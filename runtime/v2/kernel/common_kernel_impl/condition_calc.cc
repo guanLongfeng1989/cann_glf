@@ -51,7 +51,7 @@ ge::graphStatus ConditionCalc(KernelContext *context) {
 
   auto ret = kernel_func(context);
   if (ret != ge::GRAPH_SUCCESS) {
-    GELOGE(ret, "Run condition calc kernel func for node %s failed", extend_context->GetNodeName());
+    GELOGE(ret, "Run condition calc kernel func for node %s not success", extend_context->GetNodeName());
     return ret;
   }
 

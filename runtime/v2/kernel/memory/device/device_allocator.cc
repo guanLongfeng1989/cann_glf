@@ -29,7 +29,7 @@ BlockAddr DeviceAllocator::Alloc(const MemSize size) {
     occupied_size_ += size;
   } else {
     if (log_error_if_alloc_failed_) {
-      GELOGE(ge::FAILED, "DeviceAllocator::Alloc failed device_id:%u, size:%llu", mem_allocator_.GetDeviceId(), size);
+      GELOGE(ge::FAILED, "DeviceAllocator::Alloc not success device_id:%u, size:%llu", mem_allocator_.GetDeviceId(), size);
     }
   }
   return ptr;
@@ -72,7 +72,7 @@ BlockAddr RtMemAllocator::Alloc(const MemSize size) {
   }
   REPORT_INNER_ERR_MSG("E19999", "Call aclrtMalloc fail, purpose: page caching, type = %u, size:%llu, device_id:%u",
                     mem_type_, size, device_id_);
-  GELOGE(ge::INTERNAL_ERROR, "[Malloc][Memory] failed, rt_ret:%d, device_id:%u, size:%llu", rt_ret, device_id_,
+  GELOGE(ge::INTERNAL_ERROR, "[Malloc][Memory] not success, rt_ret:%d, device_id:%u, size:%llu", rt_ret, device_id_,
          size);
   return nullptr;
 }
@@ -87,7 +87,7 @@ bool RtMemAllocator::Free(ge::MemBlock *const addr) {
     return true;
   }
   REPORT_INNER_ERR_MSG("E19999", "Call aclrtFree fail, device_id:%u", device_id_);
-  GELOGE(ge::FAILED, "[Call][RtFree] failed, rt_ret:%d, device_id:%u, addr:%p, size:%llu",
+  GELOGE(ge::FAILED, "[Call][RtFree] not success, rt_ret:%d, device_id:%u, addr:%p, size:%llu",
          rt_ret, device_id_, addr->GetAddr(), size);
   return false;
 }

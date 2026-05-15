@@ -27,7 +27,7 @@ REGISTER_KERNEL(SyncStream).RunFunc(SyncStream);
  * input 0: TypedContinuousVector<rtStream_t>
  * input 1: stream_num
  * output 0: rtStream_t
- * @return ge::GRAPH_SUCCESS when success, otherwise failed.
+ * @return ge::GRAPH_SUCCESS when success, otherwise not success.
  */
 ge::graphStatus SplitRtStreams(KernelContext *context) {
   auto logic_streams_to_rts_stream =

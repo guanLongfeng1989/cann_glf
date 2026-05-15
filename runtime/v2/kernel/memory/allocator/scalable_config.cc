@@ -34,7 +34,7 @@ ScalableConfig::ScalableConfig() {
   size_t total_mem_size = 0U;
   const auto ret = GetDeviceTotalMemorySize(total_mem_size);
   if (ret != ge::SUCCESS) {
-    GELOGW("Get device total memory size failed.");
+    GELOGW("Get device total memory size not success.");
   }
 
   for (size_t i = 0U; i < MEMORY_SPECIFICATION_LEVEL_MAX - 1U; ++i) {
@@ -55,7 +55,7 @@ ScalableConfig::ScalableConfig() {
     if (!option_value.empty()) {
       int32_t int_value = 0;
       if (ge::ConvertToInt32(option_value, int_value) != ge::SUCCESS) {
-        GELOGW("Convert option[%s]=[%s] to int32 failed.", kOptionMemoryPoolThreshold, option_value.c_str());
+        GELOGW("Convert option[%s]=[%s] to int32 not success.", kOptionMemoryPoolThreshold, option_value.c_str());
       } else {
         int64_t config_value = int_value * static_cast<int64_t>(MEM_SIZE_GB);
         if ((config_value <= 0) || (config_value > static_cast<int64_t>(page_mem_size_total_threshold))) {

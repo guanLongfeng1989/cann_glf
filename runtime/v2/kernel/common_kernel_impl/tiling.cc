@@ -75,7 +75,7 @@ size_t DfxCalcShapeSizeNum(const KernelContext *context,
       const auto input_shape = context->GetInputPointer<StorageShape>(io_index);
       GE_ASSERT_NOTNULL(input_shape);
       auto in_shape = input_shape->GetStorageShape();
-      shape_size_num += (in_shape.GetDimNum() + 1U);  // dim + dimnum
+      shape_size_num += (in_shape.GetDimNum() + 1U);  // dim + dim_num
     } else if (args_idx_to_io_idx_vec[i].args_role == optiling::ArgsRole::kOutput) {
       shape_size_num++;  // output shape 填0占位
     }
@@ -138,7 +138,7 @@ ge::graphStatus DfxGetDumpDataFromCache(const TilingCache *const tiling_cache, u
   GE_ASSERT_NOTNULL(dump_addr, "dump_addr total num[%zu]", cache_value.dfx_dump_data_num);
   errno_t ret = memcpy_s(dump_addr, cache_value.dfx_dump_data_num * sizeof(uint64_t),
                          cache_value.dfx_dump_data_holder.get(), cache_value.dfx_dump_data_num * sizeof(uint64_t));
-  GE_ASSERT_EOK(ret, "[TilingAppendDfxInfo] copy args size from cache failed ret[%d]", ret);
+  GE_ASSERT_EOK(ret, "[TilingAppendDfxInfo] copy args size from cache not success ret[%d]", ret);
   return ge::GRAPH_SUCCESS;
 }
 
@@ -150,7 +150,7 @@ ge::graphStatus DfxAddDumpDataToCache(TilingCache *const tiling_cache, const uin
   GE_ASSERT_NOTNULL(cache_value.dfx_dump_data_holder);
   errno_t ret = memcpy_s(cache_value.dfx_dump_data_holder.get(), cache_value.dfx_dump_data_num * sizeof(uint64_t),
                          dump_addr, dump_data_num * sizeof(uint64_t));
-  GE_ASSERT_EOK(ret, "[TilingAppendDfxInfo] copy args size to cache failed ret[%d]", ret);
+  GE_ASSERT_EOK(ret, "[TilingAppendDfxInfo] copy args size to cache not success ret[%d]", ret);
   return ge::GRAPH_SUCCESS;
 }
 
@@ -302,7 +302,7 @@ ge::graphStatus BuildTilingParseOutputs(const ge::FastNode *node, KernelContext 
   auto space_registry = context->GetInputValue<gert::OpImplSpaceRegistryV2 *>(context->GetInputNum() - 1U);
   auto av = context->GetOutput(0);
   if (node_type == nullptr || av == nullptr) {
-    GELOGE(ge::GRAPH_PARAM_INVALID, "[BuildTilingParseOutputs] para check failed node_type %s", node_type);
+    GELOGE(ge::GRAPH_PARAM_INVALID, "[BuildTilingParseOutputs] para check not success node_type %s", node_type);
     return ge::GRAPH_FAILED;
   }
   if (space_registry == nullptr) {
@@ -411,7 +411,7 @@ ge::graphStatus AlignWorkspaceSizes(KernelContext *context) {
 ge::graphStatus TilingProc(KernelContext *context, ge::graphStatus &tiling_func_result) {
   auto input_num = context->GetInputNum();
   if (input_num < kFwkDataOffset) {
-    GELOGE(ge::GRAPH_PARAM_INVALID, "[Tiling] para check failed input_num %" PRId64 "", input_num);
+    GELOGE(ge::GRAPH_PARAM_INVALID, "[Tiling] para check not success input_num %" PRId64 "", input_num);
     return ge::GRAPH_FAILED;
   }
   auto tiling_data = reinterpret_cast<TilingContext *>(context)->GetRawTilingData();
@@ -564,7 +564,7 @@ ge::graphStatus AddTilingCache(KernelContext *context, const TilingCacheKey &key
 ge::graphStatus CacheableTilingProc(KernelContext *context, ge::graphStatus &tiling_func_result) {
   auto input_num = context->GetInputNum();
   if (input_num < kFwkDataOffset) {
-    GELOGE(ge::GRAPH_PARAM_INVALID, "[TilingCache] para check failed input_num %" PRId64 "", input_num);
+    GELOGE(ge::GRAPH_PARAM_INVALID, "[TilingCache] para check not success input_num %" PRId64 "", input_num);
     return ge::GRAPH_FAILED;
   }
   const auto cacheable_fwk_data = context->MutableInputPointer<CacheableTilingFwkData>(input_num - kFwkDataOffset);
@@ -692,13 +692,13 @@ ge::graphStatus FormatArgsException(KernelContext *context, const size_t fixed_i
   errno_t ret = EOK;
   if (args_size_num > 0U) {
     ret = memcpy_s(curr_addr, args_size_num * sizeof(int64_t), args_sizes->GetData(), args_size_num * sizeof(int64_t));
-    GE_ASSERT_EOK(ret, "[TilingAppendDfxInfo] copy args size failed ret[%d]", ret);
+    GE_ASSERT_EOK(ret, "[TilingAppendDfxInfo] copy args size not success ret[%d]", ret);
     curr_addr += args_size_num;
   }
 
   if (workspace_num > 0U) {
     ret = memcpy_s(curr_addr, workspace_num * sizeof(int64_t), workspace->GetData(), workspace_num * sizeof(int64_t));
-    GE_ASSERT_EOK(ret, "[TilingAppendDfxInfo] copy workspace size failed ret[%d]", ret);
+    GE_ASSERT_EOK(ret, "[TilingAppendDfxInfo] copy workspace size not success ret[%d]", ret);
     curr_addr += workspace_num;
   }
 
@@ -756,7 +756,7 @@ ge::graphStatus TilingAppendMemcheckInfo(KernelContext *context, const size_t fi
   if (args_size_num > 0U) {
     errno_t ret = memcpy_s(append_size_ptr, args_size_num * sizeof(int64_t), args_sizes->GetData(),
                            args_size_num * sizeof(int64_t));
-    GE_ASSERT_EOK(ret, "[TilingAppendDfxInfo] copy args size failed ret[%d]", ret);
+    GE_ASSERT_EOK(ret, "[TilingAppendDfxInfo] copy args size not success ret[%d]", ret);
   }
 
   GE_ASSERT_SUCCESS(DfxUpdateMemcheckTensorSize(context, *args_idx_to_io_idx, args_size_num, append_size_ptr));
@@ -767,7 +767,7 @@ ge::graphStatus TilingAppendMemcheckInfo(KernelContext *context, const size_t fi
 
 ge::graphStatus TilingAppendAtomicIndex(TilingData &tiling_data, const int64_t &atomic_index) {
   int64_t *append_atomic_index_ptr = ge::PtrToPtr<void, int64_t>(tiling_data.Expand(sizeof(int64_t)));
-  GE_ASSERT_NOTNULL(append_atomic_index_ptr, "Append atomic_index failed, tilingData size=%zu, capacity=%zu",
+  GE_ASSERT_NOTNULL(append_atomic_index_ptr, "Append atomic_index not success, tilingData size=%zu, capacity=%zu",
                     tiling_data.GetDataSize(), tiling_data.GetCapacity());
   append_atomic_index_ptr[0] = atomic_index;
   return ge::GRAPH_SUCCESS;

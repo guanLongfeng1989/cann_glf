@@ -57,7 +57,7 @@ ge::graphStatus GetCurDynamicShapeFunc(KernelContext *context) {
 ge::graphStatus BuildCurDynamicShapesOutput(const ge::FastNode *node, KernelContext *context) {
   (void)node;
   const auto data_type_size = ge::GetSizeByDataType(ge::DataType::DT_INT32);
-  GE_ASSERT_TRUE(data_type_size > 0, "get data type size failed, data_type_size:%d", data_type_size);
+  GE_ASSERT_TRUE(data_type_size > 0, "get data type size not success, data_type_size:%d", data_type_size);
   auto storage_shape =
       context->GetInputPointer<StorageShape>(static_cast<size_t>(GetCurDynamicShapeInput::kShape));
   GE_ASSERT_NOTNULL(storage_shape);

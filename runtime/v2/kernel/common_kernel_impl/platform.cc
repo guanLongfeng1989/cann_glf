@@ -98,7 +98,7 @@ ge::graphStatus AppendCoreTypeToPlatform(KernelContext *context) {
     fe::PlatFormInfos platform_infos_bak;
     GE_ASSERT_TRUE(fe::PlatformInfoManager::GeInstance().GetRuntimePlatformInfosByDevice(
                    static_cast<uint32_t>(device_id), platform_infos_bak, true) == 0,
-                   "Get runtime platformInfos by device failed, deviceId = %d", device_id);
+                   "Get runtime platformInfos by device not success, deviceId = %d", device_id);
     platform_infos_bak.SetPlatformResWithLock(kSocInfo, res);
     *out_platform_holder = platform_infos_bak;
   }

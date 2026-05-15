@@ -56,7 +56,7 @@ struct HostMem {
 
 inline bool CalcSize(size_t size, size_t &padded_size) {
   if (ge::AddOverflow(size, kPaddingSize, padded_size)) {
-    GELOGE(ge::PARAM_INVALID, "Invalid size %zu, failed to padding to %zu", size, kPaddingSize);
+    GELOGE(ge::PARAM_INVALID, "Invalid size %zu, not success to padding to %zu", size, kPaddingSize);
     return false;
   }
   padded_size = (padded_size - 1) & -kPaddingSize;
@@ -81,7 +81,7 @@ ge::graphStatus CopyD2H(KernelContext *context) {
   GE_ASSERT_TRUE(CalcSize(tensor_size, alloc_size));
   auto host_block = gert_allocator->Malloc(alloc_size);
   KERNEL_CHECK_NOTNULL(host_block);
-  KERNEL_CHECK(host_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu", alloc_size);
+  KERNEL_CHECK(host_block->GetAddr() != nullptr, "malloc not success, tensor size=%zu", alloc_size);
   if (tensor_size > 0U) {
     GE_CHK_RT_RET(rtMemcpyEx(host_block->GetAddr(), static_cast<uint64_t>(tensor_size), tensor_data_ptr->GetAddr(),
                              static_cast<uint64_t>(tensor_size), RT_MEMCPY_DEVICE_TO_HOST));
@@ -187,7 +187,7 @@ ge::graphStatus CopyTensorDataToD(const StorageTensorDesc &tensor_desc, GertAllo
   GE_ASSERT_TRUE(CalcSize(tensor_desc.tensor_size, alloc_size));
   auto mem_block = reinterpret_cast<memory::MultiStreamMemBlock *>(gert_allocator->Malloc(alloc_size));
   KERNEL_CHECK_NOTNULL(mem_block);
-  KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu", alloc_size);
+  KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc not success, tensor size=%zu", alloc_size);
   KERNEL_TRACE_ALLOC_MEM(gert_allocator->GetStreamId(), mem_block, mem_block->GetAddr(), mem_block->GetSize());
   *out_tensor_data =
       TensorUtils::ToGertTensorData(mem_block, gert_allocator->GetPlacement(), gert_allocator->GetStreamId());
@@ -278,7 +278,7 @@ ge::graphStatus MakeSureTensorAtHostCommon(KernelContext *context, bool is_sync)
       GE_ASSERT_TRUE(CalcSize(tensor_size, alloc_size));
       auto host_block = gert_allocator->Malloc(alloc_size);
       KERNEL_CHECK_NOTNULL(host_block);
-      KERNEL_CHECK(host_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu", alloc_size);
+      KERNEL_CHECK(host_block->GetAddr() != nullptr, "malloc not success, tensor size=%zu", alloc_size);
       GELOGD("StreamCopyD2H, device addr %p, host addr %p, tensor size %zu, alloc size %zu", tensor_data->GetAddr(),
              host_block->GetAddr(), tensor_size, alloc_size);
       if (is_sync) {
@@ -385,7 +385,7 @@ ge::graphStatus CopyTensorDataH2H(KernelContext *context) {
 
   auto host_block = gert_allocator->Malloc(alloc_size);
   KERNEL_CHECK_NOTNULL(host_block);
-  KERNEL_CHECK(host_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu", alloc_size);
+  KERNEL_CHECK(host_block->GetAddr() != nullptr, "malloc not success, tensor size=%zu", alloc_size);
   if (tensor_data_size > 0U) {
     GE_CHK_RT_RET(aclrtMemcpy(host_block->GetAddr(), static_cast<uint64_t>(tensor_data_size), src_gtd->GetAddr(),
         tensor_data_size, ACL_MEMCPY_HOST_TO_HOST));

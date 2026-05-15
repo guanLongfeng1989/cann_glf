@@ -100,9 +100,9 @@ ge::Status GetValidFrozenIndicies(const std::string &frozen_inputs, const ge::Co
   std::set<uint32_t> all_frozen_indicies;
   for (auto &index : frozen_inputs_list) {
     std::vector<std::string> index_list = ge::StringUtils::Split(index, ',');
-    GE_ASSERT_TRUE(!index_list.empty(), "Split frozen string [%s] failed.", index.c_str());
+    GE_ASSERT_TRUE(!index_list.empty(), "Split frozen string [%s] not success.", index.c_str());
     int32_t frozen_input_index = -1;
-    GE_ASSERT_SUCCESS(ge::ConvertToInt32(index_list[0UL], frozen_input_index), "Convert frozen input index failed.");
+    GE_ASSERT_SUCCESS(ge::ConvertToInt32(index_list[0UL], frozen_input_index), "Convert frozen input index not success.");
     GE_ASSERT_TRUE(frozen_input_index >= 0, "Frozen input index should be greater than or equal to 0.");
     (void)all_frozen_indicies.insert(static_cast<uint32_t>(frozen_input_index));
   }
@@ -163,8 +163,8 @@ ge::graphStatus InitParam(KernelContext *context, ge::ModelParam &param) {
   if (IsNeedMallocFixedMemoryOnInitGraph(ge::ValueToPtr(fixed_mem_addr), fixed_mem_size)) {
     const auto tensor_data = context->GetInputPointer<TensorData>(
         static_cast<size_t>(DavinciModelCreateInput::kFixedMemTensorFromInit));
-    GE_ASSERT_NOTNULL(tensor_data, "get hbm fixed_feautre_memory tensor data failed.");
-    GE_ASSERT_NOTNULL(tensor_data->GetAddr(), "get hbm fixed_feautre_memory addr failed.");
+    GE_ASSERT_NOTNULL(tensor_data, "get hbm fixed_feature_memory tensor data not success.");
+    GE_ASSERT_NOTNULL(tensor_data->GetAddr(), "get hbm fixed_feature_memory addr not success.");
     param.fixed_mem_base = ge::PtrToValue(tensor_data->GetAddr());
     param.fixed_mem_size = tensor_data->GetSize();
   }
@@ -180,8 +180,8 @@ ge::graphStatus InitParam(KernelContext *context, ge::ModelParam &param) {
   if (IsNeedMallocFixedMemoryOnInitGraph(ge::ValueToPtr(p2p_fixed_mem_addr), p2p_fixed_mem_size)) {
     const auto tensor_data = context->GetInputPointer<TensorData>(
         static_cast<size_t>(DavinciModelCreateInput::kP2pFixedMemTensorFromInit));
-    GE_ASSERT_NOTNULL(tensor_data, "get p2p fixed_feautre_memory tensor data failed.");
-    GE_ASSERT_NOTNULL(tensor_data->GetAddr(), "get p2p fixed_feautre_memory addr failed.");
+    GE_ASSERT_NOTNULL(tensor_data, "get p2p fixed_feature_memory tensor data not success.");
+    GE_ASSERT_NOTNULL(tensor_data->GetAddr(), "get p2p fixed_feature_memory addr not success.");
     param.p2p_fixed_mem_base = ge::PtrToValue(tensor_data->GetAddr());
     param.p2p_fixed_mem_size = tensor_data->GetSize();
   }
@@ -244,7 +244,7 @@ ge::graphStatus DavinciModelCreate(KernelContext *context) {
 
   auto ret = davinci_model_ptr->InitVariableMem();
   if (ret != ge::SUCCESS) {
-    GELOGE(ge::GRAPH_FAILED, "davinci model init variable memory failed");
+    GELOGE(ge::GRAPH_FAILED, "davinci model init variable memory not success");
     return ret;
   }
   const auto dump_properties = ge::DumpManager::GetInstance().GetDumpProperties(ge::kInferSessionId);
@@ -259,10 +259,10 @@ ge::graphStatus DavinciModelCreate(KernelContext *context) {
   std::string frozen_inputs(*frozen_indices_holder);
   std::unordered_set<uint32_t> valid_frozen_inputs;
   GE_ASSERT_SUCCESS(GetValidFrozenIndicies(frozen_inputs, ge_model->GetGraph(), input_index_set, valid_frozen_inputs),
-                    "Get valid frozen indicies failed");
+                    "Get valid frozen indices not success");
   davinci_model_ptr->SetNoFrozenInputIndexes(valid_frozen_inputs);
   ret = davinci_model_ptr->Init(param);
-  GE_ASSERT_SUCCESS(ret, "davinci model init failed");
+  GE_ASSERT_SUCCESS(ret, "davinci model init not success");
   auto chain = context->GetOutput(0U);
   GE_CHECK_NOTNULL(chain);
   chain->SetWithDefaultDeleter(davinci_model_ptr.get());
@@ -282,7 +282,7 @@ ge::graphStatus UpdateMemBase(ge::DavinciModel &davinci_model,
     }
     const auto ret = davinci_model.UpdateExMemBase(workspaces_memory_type[i], static_cast<uint8_t *>(workspaces[i]));
     if (ret != ge::SUCCESS) {
-      GELOGE(ge::GRAPH_FAILED, "davinci model update memory base failed. memory type[0x%lx]",
+      GELOGE(ge::GRAPH_FAILED, "davinci model update memory base not success. memory type[0x%lx]",
              workspaces_memory_type[i]);
       return ret;
     }
@@ -301,7 +301,7 @@ ge::graphStatus DavinciModelUpdateArgs(KernelContext *context) {
   davinci_model->SetAsyncMode(true);
   auto ret = davinci_model->InitModelStream(stream);
   if (ret != ge::SUCCESS) {
-    GELOGE(ge::GRAPH_FAILED, "davinci model init model stream:%p failed.", stream);
+    GELOGE(ge::GRAPH_FAILED, "davinci model init model stream:%p not success.", stream);
     return ret;
   }
   const auto input_num = context->GetInputPointer<size_t>(static_cast<int32_t>(ModelExecute::kInputNum));
@@ -326,7 +326,7 @@ ge::graphStatus DavinciModelUpdateArgs(KernelContext *context) {
   }
   ret = davinci_model->UpdateKnownNodeArgs(v_inputs, v_outputs);
   if (ret != ge::SUCCESS) {
-    GELOGE(ge::GRAPH_FAILED, "davinci model update known node args failed.");
+    GELOGE(ge::GRAPH_FAILED, "davinci model update known node args not success.");
   }
   return ret;
 }
@@ -377,7 +377,7 @@ ge::graphStatus DavinciModelUpdateWorkspaces(KernelContext *context) {
   }
   const auto ret = UpdateMemBase(*davinci_model, types, addresses);
   if (ret != ge::SUCCESS) {
-    GELOGE(ge::GRAPH_FAILED, "update memory base failed, memory type size[%zu].", types.size());
+    GELOGE(ge::GRAPH_FAILED, "update memory base not success, memory type size[%zu].", types.size());
     return ret;
   }
 
@@ -388,7 +388,7 @@ ge::graphStatus DavinciModelExecute(KernelContext *context) {
   GE_CHECK_NOTNULL(context);
   auto ret = DavinciModelUpdateArgs(context);
   if (ret != RT_ERROR_NONE) {
-    GELOGE(ge::GRAPH_FAILED, "model update args failed. ret = %d", ret);
+    GELOGE(ge::GRAPH_FAILED, "model update args not success. ret = %d", ret);
     return ge::GRAPH_FAILED;
   }
 
@@ -400,7 +400,7 @@ ge::graphStatus DavinciModelExecute(KernelContext *context) {
 
   ret = rtModelExecute(davinci_model->GetRtModelHandle(), stream, 0U);
   if (ret != RT_ERROR_NONE) {
-    GELOGE(ge::GRAPH_FAILED, "model execute failed. ret = %d", ret);
+    GELOGE(ge::GRAPH_FAILED, "model execute not success. ret = %d", ret);
     return ge::GRAPH_FAILED;
   }
 

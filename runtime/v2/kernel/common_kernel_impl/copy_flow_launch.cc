@@ -71,7 +71,7 @@ ge::graphStatus CopyTensorToDevice(KernelContext *context, const size_t copy_ind
   GE_ASSERT_NOTNULL(src_storage_shape);
   auto mem_block = reinterpret_cast<memory::MultiStreamMemBlock *>(gert_allocator->Malloc(tensor_size));
   KERNEL_CHECK_NOTNULL(mem_block);
-  KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu", tensor_size);
+  KERNEL_CHECK(mem_block->GetAddr() != nullptr, "malloc not success, tensor size=%zu", tensor_size);
   KERNEL_TRACE_ALLOC_MEM(gert_allocator->GetStreamId(), mem_block, mem_block->GetAddr(), mem_block->GetSize());
   *out_tensor_data = TensorUtils::ToGertTensorData(
       mem_block, gert_allocator->GetPlacement(), gert_allocator->GetStreamId());

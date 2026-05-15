@@ -54,7 +54,7 @@ ge::graphStatus ConstOutputCreator(const ge::FastNode *org_node, KernelContext *
       return ge::GRAPH_FAILED;
     }
     const auto ret = ge::GeMemcpy(const_data.get(), buffer.size(), buffer.data(), buffer.size());
-    GE_ASSERT_TRUE((ret == ge::GRAPH_SUCCESS), "memcpy_s failed, copy size is %zu", buffer.size());
+    GE_ASSERT_TRUE((ret == ge::GRAPH_SUCCESS), "memcpy_s not success, copy size is %zu", buffer.size());
     av->SetWithDefaultDeleter<uint8_t[]>(const_data.release());
   } else {
     if (memcpy_s(av->GetPointer<void *>(), sizeof(void *), buffer.data(), buffer.size()) != EOK) {

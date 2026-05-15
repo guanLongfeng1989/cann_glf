@@ -25,5 +25,5 @@ enum class SplitVariableOutputs {
   kNum
 };
 }  // namespace kernel
-}  // namesapce gert
+}  // namespace gert
 #endif  // AIR_CXX_RUNTIME_V2_KERNEL_VARIABLE_H

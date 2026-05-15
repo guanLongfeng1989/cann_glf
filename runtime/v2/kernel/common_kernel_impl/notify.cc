@@ -21,7 +21,7 @@ namespace gert {
  * input 0: TypedContinuousVector<rtNotifies>
  * input 1: notify_num
  * output 0: rtNotify_t
- * @return ge::GRAPH_SUCCESS when success, otherwise failed.
+ * @return ge::GRAPH_SUCCESS when success, otherwise not success.
  */
 ge::graphStatus CreateNotifies(KernelContext *context) {
   const auto logic_notifies_to_rts_notifies =

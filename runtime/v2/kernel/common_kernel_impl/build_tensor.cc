@@ -51,7 +51,7 @@ void GetTensorValue(TensorAddress addr, size_t num, std::stringstream &ss) {
 
 ge::graphStatus GetShapeOutputValue(const KernelContext *context, std::stringstream &ss) {
   ge::DataType out_data_type;
-  GE_ASSERT_GRAPH_SUCCESS(GetOutputDataType(context, out_data_type), "get data type failed");
+  GE_ASSERT_GRAPH_SUCCESS(GetOutputDataType(context, out_data_type), "get data type not success");
   ss << "dtype: " << ge::TypeUtils::DataTypeToSerialString(out_data_type);
   auto inputs_begin = static_cast<size_t>(BuildShapeTensorDataInputs::kNum);
   for (size_t i = inputs_begin; i < context->GetInputNum(); ++i) {
@@ -152,7 +152,7 @@ REGISTER_KERNEL(BuildRefTensor).RunFunc(BuildRefTensor)
  *                  |     /c
  *                  Launch
  *  如果当前在图中构造了一个Tensor并增加了Guarder(FreeMemory1)，上图场景能正常工作，因为TensorData也增加了Guarder，
- *  能保证laucnh时的地址是有效的，如果去除了SplitTensor的Guarder后：
+ *  能保证launch时的地址是有效的，如果去除了SplitTensor的Guarder后：
  *
  *                   Tensor
  *                 /   |    \
@@ -230,7 +230,7 @@ REGISTER_KERNEL(SplitConstTensor)
  * 1. SplitTensorForOutputData 会校验Shape与TensorData的匹配度（TensorData的size，需要是shape和dtype对应的大小+padding）
  * 2. SplitTensorForOutputData 不会增加Tensor的引用计数，这就意味着后面不需要跟一个FreeMemory去释放内存
  * todo 本kernel需要校验一下placement，在用户传入错误的placement时，报错退出。
- *      校验palcement时，需要把allocator传入，通过allocator获取placement与用户传入的Tensor作比较
+ *      校验placement时，需要把allocator传入，通过allocator获取placement与用户传入的Tensor作比较
  * @param context
  * @return
  */
@@ -289,7 +289,7 @@ REGISTER_KERNEL(SplitTensorForOutputData)
 
 ge::graphStatus BuildShapeTensorData(KernelContext *context) {
   ge::DataType out_data_type;
-  GE_ASSERT_GRAPH_SUCCESS(GetOutputDataType(context, out_data_type), "get data type failed");
+  GE_ASSERT_GRAPH_SUCCESS(GetOutputDataType(context, out_data_type), "get data type not success");
   if (out_data_type != ge::DataType::DT_INT32) {
     return ge::GRAPH_SUCCESS;
   }
@@ -314,7 +314,7 @@ ge::graphStatus BuildShapeTensorDataCreateOutputs(const ge::FastNode *node, Kern
   GE_ASSERT_EQ(context->GetInputNum(), context->GetOutputNum());
 
   ge::DataType out_data_type;
-  GE_ASSERT_GRAPH_SUCCESS(GetOutputDataType(context, out_data_type), "get data type failed");
+  GE_ASSERT_GRAPH_SUCCESS(GetOutputDataType(context, out_data_type), "get data type not success");
   GE_ASSERT_TRUE(out_data_type == ge::DataType::DT_INT32 || out_data_type == ge::DataType::DT_INT64,
                  "only support DT_INT32 and DT_INT64, but out_data_type is %s",
                  ge::TypeUtils::DataTypeToSerialString(out_data_type).c_str());
@@ -322,7 +322,7 @@ ge::graphStatus BuildShapeTensorDataCreateOutputs(const ge::FastNode *node, Kern
 
   const auto data_type_size = ge::GetSizeByDataType(out_data_type);
   size_t malloc_buffer_size = 0U;
-  GE_ASSERT_TRUE(data_type_size > 0, "get data type size failed, data_type_size:%d", data_type_size);
+  GE_ASSERT_TRUE(data_type_size > 0, "get data type size not success, data_type_size:%d", data_type_size);
   GE_ASSERT_TRUE(!ge::MulOverflow(static_cast<size_t>(data_type_size), Shape::kMaxDimNum, malloc_buffer_size));
   GE_ASSERT_TRUE(!ge::AddOverflow(malloc_buffer_size, sizeof(GertTensorData), malloc_buffer_size));
 
