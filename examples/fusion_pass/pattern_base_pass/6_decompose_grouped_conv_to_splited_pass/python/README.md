@@ -28,6 +28,16 @@
 因此当前 Python sample 已覆盖 C++ 样例中 `DecomposePass` 注册、匹配条件、replacement 拓扑、
 `TensorDesc` 更新、`InferShape` 以及 AICore 支持性校验的主链路。
 
+## 目录结构
+
+```
+python/
+├── README.md                     // Python 样例说明
+├── CMakeLists.txt                // 生成 Python ES API 的编译脚本
+├── src
+│   ├── python_decompose_pass.py  // Python pass 实现文件
+```
+
 ## 环境要求
 
 - 临时要求：**run 包编译时使用的 Python 版本，需要与执行 sample 的 Python 版本保持一致**
