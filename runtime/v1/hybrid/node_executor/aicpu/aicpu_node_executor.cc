@@ -228,11 +228,11 @@ Status AicpuNodeTaskBase::UpdateBlockDimInfo(const int32_t block_dim_index) {
   } else {
     total = input_shape.GetDim(static_cast<size_t>(block_dim_index));
   }
-  uint32_t ai_cpu_cnt = 1U;
-  const auto ret = rtGetAiCpuCount(&ai_cpu_cnt);
-  GELOGD("Node[%s] ai_cpu_cnt[%u]!", node_name_.c_str(), ai_cpu_cnt);
-  if (ret != 0) {
-    GELOGD("Node[%s] get AiCpuCount failed!", node_name_.c_str());
+  int64_t ai_cpu_cnt = 1;
+  const aclError ret = aclrtGetDeviceInfo(0, ACL_DEV_ATTR_AICPU_CORE_NUM, &ai_cpu_cnt);
+  GELOGD("Node[%s] ai_cpu_cnt[%ld]!", node_name_.c_str(), ai_cpu_cnt);
+  if (ret != ACL_SUCCESS) {
+    GELOGD("Node[%s] get DeviceCount failed!", node_name_.c_str());
   }
   const int64_t max_shard_num = static_cast<int64_t>(ai_cpu_cnt) * 2;
   const int64_t per_unit_size = total / std::min(std::max(int64_t{1}, static_cast<int64_t>(ai_cpu_cnt)),
@@ -330,6 +330,10 @@ Status AicpuNodeTaskBase::UpdateEventIdForBlockingAicpuOp() {
     return SUCCESS;
   }
   uint32_t event_id = 0U;
+  if (rt_event_ != nullptr) {
+    (void)aclrtDestroyEvent(rt_event_);
+    rt_event_ = nullptr;
+  }
   auto rt_ret = aclrtCreateEventWithFlag(
     &rt_event_,ACL_EVENT_SYNC | ACL_EVENT_CAPTURE_STREAM_PROGRESS | ACL_EVENT_TIME_LINE);
   if (rt_ret != ACL_SUCCESS) {
@@ -359,28 +363,7 @@ Status AicpuNodeTaskBase::UpdateEventIdForBlockingAicpuOp() {
 }
 
 Status AicpuNodeTaskBase::CheckDeviceSupportBlockingAicpuOpProcess(bool &is_support) const {
-  int32_t device_id = 0;
-  auto rt_ret = aclrtGetDevice(&device_id);
-  if (rt_ret != RT_ERROR_NONE) {
-    REPORT_INNER_ERR_MSG("E19999", "Call aclrtGetDevice failed, ret:%d", rt_ret);
-    GELOGE(RT_FAILED, "[Call][aclrtGetDevice] failed, ret:%d", rt_ret);
-    return RT_ERROR_TO_GE_STATUS(rt_ret);
-  }
-  int32_t value = 0;
-  rt_ret = rtGetDeviceCapability(device_id, FEATURE_TYPE_BLOCKING_OPERATOR, RT_MODULE_TYPE_AICPU, &value);
-  if (rt_ret != RT_ERROR_NONE) {
-    REPORT_INNER_ERR_MSG("E19999", "Call rtGetDeviceCapability failed, ret:%d", rt_ret);
-    GELOGE(RT_FAILED, "[Call][RtGetDeviceCapability] failed, ret:%d", rt_ret);
-    return RT_ERROR_TO_GE_STATUS(rt_ret);
-  }
-  if ((value != RT_AICPU_BLOCKING_OP_NOT_SUPPORT) && (value != RT_AICPU_BLOCKING_OP_SUPPORT)) {
-    REPORT_INNER_ERR_MSG("E19999", "Value should be %d or %d but %d",
-                       RT_AICPU_BLOCKING_OP_NOT_SUPPORT, RT_AICPU_BLOCKING_OP_SUPPORT, value);
-    GELOGE(FAILED, "[Check][Value] Value should be %d or %d but %d",
-           RT_AICPU_BLOCKING_OP_NOT_SUPPORT, RT_AICPU_BLOCKING_OP_SUPPORT, value);
-    return FAILED;
-  }
-  is_support = (value == RT_AICPU_BLOCKING_OP_SUPPORT);
+  is_support = true;
   return SUCCESS;
 }
 

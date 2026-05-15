@@ -378,10 +378,10 @@ ge::graphStatus CalcBlockDim(KernelContext *context) {
   } else {
     total = input_shape->GetDim(static_cast<size_t>(block_dim_index));
   }
-  uint32_t ai_cpu_cnt = 1U;
-  (void) rtGetAiCpuCount(&ai_cpu_cnt);
-  const int64_t max_shard_num = static_cast<int64_t>(ai_cpu_cnt) * 2; // magic num
-  const int64_t per_unit_size = total / std::min(std::max(int64_t{1}, static_cast<int64_t>(ai_cpu_cnt)),
+  int64_t ai_cpu_cnt = 1;
+  (void)aclrtGetDeviceInfo(0, ACL_DEV_ATTR_AICPU_CORE_NUM, &ai_cpu_cnt);
+  const int64_t max_shard_num = ai_cpu_cnt * 2; // magic num
+  const int64_t per_unit_size = total / std::min(std::max(int64_t{1}, ai_cpu_cnt),
                                                  total);
   int64_t block_size = std::max(int64_t{1}, std::min(total, per_unit_size));
   int64_t shard_num = CeilDivisor(total, block_size);
