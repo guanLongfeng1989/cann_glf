@@ -152,7 +152,7 @@ class TestRegbaseApiRemainderFloor :public testing::Test {
 
     GmToUb(l_x1, param.src0, param.size);
     GmToUb(l_x2, param.src1, param.size);
-    RemainderExtend(l_y, l_x1, l_x2, tmp, param.size);
+    RemainderExtend(l_y, l_x1, l_x2, param.size, tmp);
     UbToGm(param.y, l_y, param.size);
 }
 

@@ -16,7 +16,7 @@
 #include "ascir_ops_utils.h"
 #include "codegen_kernel.h"
 #include "utils/api_call_factory.h"
-#include "elewise/unary_api_tmp_v2_call.h"
+#include "elewise/unary_api_tmp_call.h"
 
 using namespace std;
 using namespace ascir;
