@@ -1378,9 +1378,9 @@ RegisterCustomOpRefreshInfos:
 
 | 输入项 | 来源 | 说明 |
 |--------|------|------|
+| built_in_args_end_offset | model_args_partitions计算 | 内置算子args结束位置（custom args起始偏移） |
+| custom_op_len | IntegrateCustomOpArgs计算 | args_table_segment内自定义算子总大小 |
 | args_table_segment_id | ModelArgsManager | 内置算子所在的 segment_id |
-| custom_op_segment_ids | 地址合并结果 | 各自定义算子的 segment_id |
-| merged_args_table_len | 地址合并结果 | args_table_segment 内的总大小（内置+部分自定义） |
 
 #### 3. 处理
 
@@ -1475,8 +1475,9 @@ RegisterCustomOpRefreshInfos开销 ~μs级（遍历task_list），对加载时�
 class ModelArgsManager {
  public:
   Status RegisterCustomOpRefreshInfos();
-  Status AppendCustomOpPartition(size_t built_in_len, size_t custom_op_len);
+  Status AppendCustomOpPartition(size_t built_in_args_end_offset, size_t custom_op_len);
   Status ReConstructH2DCopyParams();
+  Status IntegrateCustomOpArgs();  // 封装集成逻辑
 };
 ```
 
@@ -1512,11 +1513,20 @@ struct ModelArgsRefreshInfo {
 
 ```
 DavinciModel::DistributeTask后:
-  args_manager_.AppendCustomOpPartition(built_in_len, custom_op_len)
-  args_manager_.ReConstructH2DCopyParams()
-  args_manager_.RegisterCustomOpRefreshInfos()
-  va_pool_manager_->BindAllPhysicalMemory()
+  args_manager_.IntegrateCustomOpArgs()
+    ├─ 遍历task_list，区分same/different segment
+    ├─ VerifySameSegmentCustomArgsContinuity（验证同segment连续性）
+    ├─ AppendCustomOpPartition(built_in_args_end_offset, custom_op_len)
+    ├─ ReConstructH2DCopyParams()
+    ├─ RegisterCustomOpRefreshInfos()
+    ├─ BindAllPhysicalMemory()
+    └─ UpdateDifferentSegmentCustomArgsAddresses（不同segment地址更新）
 ```
+
+**IntegrateCustomOpArgs()封装说明**：
+- **封装目标**：将DavinciModel中60行集成代码简化为1行调用
+- **参数语义**：`built_in_args_end_offset` 表示内置算子args结束位置（custom args起始偏移），比 `built_in_len` 更准确（内置args不一定从0开始）
+- **职责归属**：所有args集成逻辑归属ModelArgsManager，DavinciModel只需调用单一接口
 
 ### 对子模块的修改
 
@@ -1875,6 +1885,79 @@ class ModelArgsManager {
 
 ---
 
-**文档版本**：v1.2（含VaPoolManager重构记录）  
+**文档版本**：v1.3（含IntegrateCustomOpArgs封装）  
 **创建日期**：2026-05-07  
-**更新日期**：2026-05-13（添加VaPoolManager重构章节）
+**更新日期**：2026-05-15（添加IntegrateCustomOpArgs封装记录）
+
+---
+
+# IntegrateCustomOpArgs 封装记录（2026-05-15）
+
+## 封装动机
+
+**原设计问题**：
+1. DavinciModel::DistributeTask中集成代码散落在多个位置，约60行代码
+2. 同segment/different segment逻辑分散，难以维护
+3. 参数语义不清：`built_in_len` 易误解为内置args长度，实际是结束偏移
+
+**封装目标**：
+- 将DavinciModel中集成逻辑封装到ModelArgsManager::IntegrateCustomOpArgs()
+- DavinciModel从60行代码简化为1行调用
+- 参数命名更准确：`built_in_len` → `built_in_args_end_offset`
+
+## 接口变更清单
+
+| 变更类型 | 原接口 | 新接口 | 说明 |
+|----------|--------|--------|------|
+| 新增 | - | `Status IntegrateCustomOpArgs()` | 封装集成逻辑 |
+| 修改 | `AppendCustomOpPartition(size_t built_in_len, size_t custom_op_len)` | `AppendCustomOpPartition(size_t built_in_args_end_offset, size_t custom_op_len)` | 参数重命名 |
+| 修改 | `VerifySameSegmentCustomArgsContinuity(uint32_t, size_t built_in_len, ...)` | `VerifySameSegmentCustomArgsContinuity(uint32_t, size_t built_in_args_end_offset, ...)` | 参数重命名 |
+
+## 调用方更新
+
+| 调用方 | 文件 | 更新内容 |
+|--------|------|----------|
+| DavinciModel | `davinci_model.cc` | 从60行代码简化为1行调用 `args_manager_.IntegrateCustomOpArgs()` |
+
+## IntegrateCustomOpArgs()实现逻辑
+
+```cpp
+Status ModelArgsManager::IntegrateCustomOpArgs() {
+  // 1. 遍历task_list，区分same/different segment
+  for (task_info in task_list_ptr_):
+    custom_task_info = dynamic_cast<CustomTaskInfo*>(task_info)
+    if (custom_task_info != nullptr):
+      if (custom_segment_id == args_table_segment_id_):
+        // same segment: 累计大小，存入same_segment_custom_tasks
+      else:
+        // different segment: 调用RegisterDifferentSegmentCustomArgs
+  
+  // 2. same segment处理
+  if (same_segment_custom_len > 0):
+    VerifySameSegmentCustomArgsContinuity(built_in_args_end_offset, same_segment_custom_tasks)
+    AppendCustomOpPartition(built_in_args_end_offset, same_segment_custom_len)
+    ReConstructH2DCopyParams()
+    RegisterCustomOpRefreshInfos()
+    BindAllPhysicalMemory()
+  
+  // 3. different segment处理
+  if (!different_segment_custom_args_.empty()):
+    UpdateDifferentSegmentCustomArgsAddresses()
+  
+  return SUCCESS;
+}
+```
+
+## 参数命名语义修正
+
+**为什么改名为 `built_in_args_end_offset`**：
+- `built_in_len` 易误解为"内置算子args总长度"，假设从0开始
+- 实际语义是"内置算子args结束位置"，作为custom args的起始偏移
+- 内置args不一定从0开始（可能有预留空间）
+- `built_in_args_end_offset` 更准确表达语义
+
+---
+
+**检视日期**：2026-05-15  
+**检视人**：Agent + 用户  
+**检视结论**：IntegrateCustomOpArgs封装正确，参数命名更准确，代码简化效果显著
