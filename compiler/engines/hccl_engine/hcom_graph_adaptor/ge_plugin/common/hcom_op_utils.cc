@@ -875,7 +875,7 @@ HcclResult HcomOpUtils::GetHcclCommNameFromConfig(std::string &commName) {
   
   // 此时可以安全获取，因为已校验 is_string
   commName = commConfigJsom["hcclCommName"].get<std::string>();
-  HCCL_DEBUG("get hccl comm name from config: %s", commName.c_str());
+  HCCL_INFO("get hccl comm name from config: %s", commName.c_str());
   
   return HCCL_SUCCESS;
 }
