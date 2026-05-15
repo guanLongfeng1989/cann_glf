@@ -15,6 +15,7 @@
 #include "graph/args_format_desc.h"
 #include "common/util.h"
 #include "common/util/log.h"
+#include "common\constant\constant.h"
 #include "../../../inc/framework/common/runtime_model_ge.h"
 
 using namespace ge;
@@ -70,17 +71,18 @@ Status CmoAddrOp::AddArgsFormatDescInfo(domi::CmoAddrTaskDef *const cmoAddrDef) 
     return ret;
   }
 
-  const int32_t socVersionLen = 50;
-  char_t version[socVersionLen] = {0};
-  ret = GetSocVersion(version, socVersionLen);
-  if (ret != SUCCESS) {
-    RTS_REPORT_INNER_ERROR("GetSocVersion failed, ret=%#x", ret);
-    return ret;
+  constexpr uint32_t kMaxValueLen = 32U;
+  char npuArch[kMaxValueLen] = {0};
+
+  const auto ret = rtGetSocSpec("version", "NpuArch", npuArch, kMaxValueLen);
+  if (ret != RT_ERROR_NONE) {
+      RTS_LOGI("Cannot get NpuArch");
+      return ret;
   }
-  RTS_LOGI("Soc version is [%s]", version);
+  RTS_LOGI("NpuArch is [%s]", NpuArch);
   std::string res;
   ArgsFormatDesc desc;
-  if ((strncmp(version, "Ascend950", strlen("Ascend950")) == 0) || (strncmp(version, "Ascend350", strlen("Ascend350")) == 0)) {
+  if (IsDavidSeries(npuArch)) {
     desc.AppendPlaceholder(ArgsFormatWidth::BIT64);
     desc.AppendPlaceholder(ArgsFormatWidth::BIT64);
     desc.AppendPlaceholder(ArgsFormatWidth::BIT64);

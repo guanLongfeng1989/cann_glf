@@ -35,6 +35,26 @@ const std::string ATTR_NAME_SEND_ATTR_NOTIFY_ID = "notify_id";
 // attr name for recv op notify id
 const std::string ATTR_NAME_RECV_ATTR_NOTIFY_ID = "notify_id";
 
+// 芯片版本列表
+constexpr const char_t *kMC62SocType[] = {
+    "15", // CHIP_DAVID
+    "17", // CHIP_MC62XX
+    "18"  // CHIP_MC32XX
+};
+
+inline bool IsMC62SocVersion(const char_t *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    for (const auto &soc : kMC62SocType) {
+        if ((soc != nullptr) && (strncmp(version, soc, strlen(soc)) == 0)) {
+            return true;
+        }
+    }
+    return false;
+}
+ 	 
+
 }  // namespace runtime
 }  // namespace cce
 
