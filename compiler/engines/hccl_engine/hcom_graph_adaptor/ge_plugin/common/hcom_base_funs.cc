@@ -178,7 +178,7 @@ HcclResult HcomLoadRanktableFile(const std::string &rankTablePath, std::string &
     CHK_PRT_RET(ret != HCCL_SUCCESS, HCCL_ERROR("[Load][File]read file[%s] error", realFilePath.c_str()), HCCL_E_PARA);
 
     std::string status = "";
-    CHK_RET(GetJsonProperty(fileContent, "status", status));
+    CHK_RET(GetJsonProperty(fileContent, "status", status, false));
     if (status == "completed") {
       break;
     }
@@ -249,11 +249,19 @@ void SalSleep(u32 sec) {
   }
 }
 
-HcclResult GetJsonProperty(const nlohmann::json &obj, const char *propName, std::string &propValue) {
+HcclResult GetJsonProperty(const nlohmann::json &obj, const char *propName, std::string &propValue, bool optionalProp) {
   /* 查找json对象中是否有该属性, 不存在的属性不能直接访问 */
   if (obj.find(propName) == obj.end()) {
-    HCCL_WARNING("json object has no property called %s", propName);
-    return HCCL_E_PARA;
+      if (optionalProp) {
+          HCCL_WARNING("json object has no property called %s", propName);
+      } else {
+          REPORT_PREDEFINED_ERR_MSG("EI0017",
+              std::vector<std::string>({"config"}),
+              std::vector<std::string>({std::string(propName)}));
+          HCCL_ERROR("[%s][%s]json object has no property called %s", LOG_KEYWORDS_INIT_GROUP.c_str(),
+              LOG_KEYWORDS_RANKTABLE_CHECK.c_str(), propName);
+      }
+      return HCCL_E_NOT_FOUND;
   }
   propValue = obj[propName];
   CHK_PRT_RET(propValue.size() == 0, HCCL_ERROR("[Get][JsonProperty]get property[%s] size is zero", propName),

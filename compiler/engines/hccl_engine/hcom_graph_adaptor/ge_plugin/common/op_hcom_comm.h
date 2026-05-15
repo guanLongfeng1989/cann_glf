@@ -267,7 +267,7 @@ HcclResult HcomLoadRanktableFile(const std::string &rankTablePath, std::string &
 bool CheckFilePath(const std::string &filePath, const std::string &fileType);
 HcclResult ReadFile(const std::string &readFile, nlohmann::json &fileContent);
 HcclResult HcomGetRanktableRealPath(const char *rankTable, std::string &realFilePath);
-HcclResult GetJsonProperty(const nlohmann::json &obj, const char *propName, std::string &propValue);
+HcclResult GetJsonProperty(const nlohmann::json &obj, const char *propName, std::string &propValue, bool optionalProp = true);
 void SalSleep(u32 sec);
 HcclResult SalStrToInt(const std::string str, int base, s32 &val);
 HcclResult SalStrToULong(const std::string str, int base, u32 &val);
