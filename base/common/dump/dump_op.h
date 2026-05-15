@@ -16,8 +16,8 @@
 #include "graph/op_desc.h"
 #include "common/dump/dump_properties.h"
 #include "proto/op_mapping.pb.h"
-#include "runtime/stream.h"
 #include "runtime/mem.h"
+#include "acl/acl_rt.h"
 
 namespace ge {
 struct RealAddressAndSize {
@@ -44,7 +44,7 @@ class DumpOp {
 
   void SetDumpInfo(const DumpProperties &dump_properties, const OpDescPtr &op_desc,
                    const std::vector<uintptr_t> &input_addrs, const std::vector<uintptr_t> &output_addrs,
-                   rtStream_t const stream);
+                   aclrtStream const stream);
   Status LaunchDumpOp(const bool is_single_op_dump, bool need_device_args = false);
   void SetLoopAddr(const uintptr_t global_step, const uintptr_t loop_per_iter, const uintptr_t loop_cond);
   void SetDynamicModelInfo(const std::string &dynamic_model_name, const std::string &dynamic_om_name,
@@ -64,6 +64,7 @@ class DumpOp {
   }
   Status UpdateAddrs(const std::vector<uintptr_t> &input_addrs,
                      const std::vector<uintptr_t> &output_addrs);
+  void SetRootGraphName(const std::string &name) { root_graph_name_ = name; }
  private:
   Status ExecutorDumpOp(bool need_device_args);
   void DumpWorkspace(toolkit::aicpu::dump::Task &task);
@@ -79,6 +80,7 @@ class DumpOp {
   Status BuildUnLoadFftsDumpInfo(void *&unload_dump_info, uint32_t &unload_dump_len);
   toolkit::aicpu::dump::AddressType GetAddrType(const toolkit::aicpu::dump::Task &task, const GeTensorDesc &desc) const;
   Status ExecuteDump(toolkit::aicpu::dump::Task &task, bool need_device_args);
+  bool IsInBlacklist(const std::string &op_name, const std::string &op_type, size_t index, bool is_input) const;
 
   DumpProperties dump_properties_;
   OpDescPtr op_desc_;
@@ -91,7 +93,7 @@ class DumpOp {
   void *proto_size_dev_mem_ = nullptr;
   void *dev_mem_unload_{nullptr};
   toolkit::aicpu::dump::OpMappingInfo op_mapping_info_;
-  rtStream_t stream_;
+  aclrtStream stream_;
   uintptr_t global_step_ = 0U;
   uintptr_t loop_per_iter_ = 0U;
   uintptr_t loop_cond_ = 0U;
@@ -101,6 +103,7 @@ class DumpOp {
   std::string dynamic_om_name_;
   std::uint32_t dynamic_model_id_;
   void *launch_kernel_args_dev_mem_ = nullptr;
+  std::string root_graph_name_;
 };
 }  // namespace ge
 

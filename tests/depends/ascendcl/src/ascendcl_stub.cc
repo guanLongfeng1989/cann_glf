@@ -14,14 +14,18 @@
 #include <iostream>
 #include "ascendcl_stub.h"
 #include "mmpa/mmpa_api.h"
+#include "runtime_stub.h"
+#include <fstream>
 
 extern std::string g_acl_stub_mock;
 extern std::string g_acl_stub_mock_v2;
+extern std::string g_acl_stub_debug_json_last_file_path;
+extern std::string g_runtime_stub_mock;
 std::string g_acl_stub_mock = "";
 std::string g_acl_stub_mock_v2 = "";
+std::string g_acl_stub_debug_json_last_file_path = "";
 static char g_soc_version[50] = {0};
 
-static int32_t g_free_stream_num = 2048;
 static int32_t g_free_event_num = 2048;
 static int32_t g_cnt_rtStreamSynchronize_over_flow = 0;
 static int32_t g_cnt_rtStreamSynchronize_fail = 0;
@@ -257,6 +261,8 @@ aclError AclRuntimeStub::aclrtRecordNotify(aclrtNotify notify, aclrtStream strea
 aclError AclRuntimeStub::aclrtBinaryGetFunctionByEntry(aclrtBinHandle binHandle,
                                                        uint64_t funcEntry,
                                                        aclrtFuncHandle *funcHandle) {
+  uint64_t stub_func_addr = 0x1700;
+  *funcHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_func_addr));
   return ACL_SUCCESS;
 }
 
@@ -265,6 +271,45 @@ aclError AclRuntimeStub::aclrtLaunchKernel(aclrtFuncHandle funcHandle,
                                            const void *argsData,
                                            size_t argsSize,
                                            aclrtStream stream) {
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStub::aclrtBinaryUnLoad(aclrtBinHandle binHandle) {
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStub::aclrtBinaryLoadFromFile(const char* binPath, aclrtBinaryLoadOptions *options,
+    aclrtBinHandle *binHandle) {
+  *binHandle = (void*)0x12345678;
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStub::aclrtBinaryLoadFromData(const void *data, size_t length,
+    const aclrtBinaryLoadOptions *options, aclrtBinHandle *binHandle) {
+  *binHandle = (void*)0x12345678;
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStub::aclrtLaunchKernelV2(aclrtFuncHandle funcHandle, uint32_t numBlocks,
+    const void *argsData, size_t argsSize, aclrtLaunchKernelCfg *cfg, aclrtStream stream) {
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStub::aclrtRegisterCpuFunc(const aclrtBinHandle handle, const char *funcName,
+    const char *kernelName, aclrtFuncHandle *funcHandle) {
+  *funcHandle = (void*)0x1234567;
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStub::aclrtBinaryGetFunction(const aclrtBinHandle binHandle, const char *kernelName,
+    aclrtFuncHandle *funcHandle) {
+  *funcHandle = (void*)0x1234567;
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStub::aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks,
+    aclrtStream stream, aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
+    aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum) {
   return ACL_SUCCESS;
 }
 
@@ -289,6 +334,12 @@ aclError AclRuntimeStub::aclrtSetDevice(int32_t deviceId) {
 }
 
 aclError AclRuntimeStub::aclrtResetDevice(int32_t deviceId) {
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStub::aclrtCacheLastTaskExtendInfo(const char * const extendInfoPtr, const size_t infoSize) {
+  (void)extendInfoPtr;
+  (void)infoSize;
   return ACL_SUCCESS;
 }
 
@@ -398,7 +449,7 @@ aclError AclRuntimeStub::aclrtCreateStream(aclrtStream *stream) {
     return ACL_ERROR_RT_INTERNAL_ERROR;
   }
   g_free_stream_num--;
-  *stream = new uint32_t;
+  *stream = new std::unique_ptr<uint32_t>(std::make_unique<uint32_t>());
   return ACL_SUCCESS;
 }
 
@@ -407,13 +458,13 @@ aclError AclRuntimeStub::aclrtCreateStreamWithConfig(aclrtStream *stream, uint32
     return ACL_ERROR_RT_INTERNAL_ERROR;
   }
   g_free_stream_num--;
-  *stream = new uint32_t;
+  *stream = new std::unique_ptr<uint32_t>(std::make_unique<uint32_t>());
   return ACL_SUCCESS;
 }
 
 aclError AclRuntimeStub::aclrtDestroyStream(aclrtStream stream) {
   if (stream != nullptr) {
-    delete (uint32_t *)stream;
+    delete static_cast<std::unique_ptr<uint32_t>*>(stream);
   }
   g_free_stream_num++;
   return ACL_SUCCESS;
@@ -421,7 +472,7 @@ aclError AclRuntimeStub::aclrtDestroyStream(aclrtStream stream) {
 
 aclError AclRuntimeStub::aclrtDestroyStreamForce(aclrtStream stream) {
   if (stream != nullptr) {
-    delete (uint32_t *)stream;
+    delete static_cast<std::unique_ptr<uint32_t>*>(stream);
   }
   g_free_stream_num++;
   return ACL_SUCCESS;
@@ -562,6 +613,14 @@ aclError AclRuntimeStub::aclrtMallocHost(void **hostPtr, size_t size) {
   return aclrtMalloc(hostPtr, size, ACL_MEM_MALLOC_HUGE_FIRST);
 }
 
+aclError AclRuntimeStub::aclrtMallocWithCfg(void **devPtr, size_t size, aclrtMemMallocPolicy policy, aclrtMallocConfig *cfg) {
+  return aclrtMalloc(devPtr, size, policy);
+}
+
+aclError AclRuntimeStub::aclrtMallocHostWithCfg(void **hostPtr, size_t size, aclrtMallocConfig *cfg) {
+  return aclrtMallocHost(hostPtr, size);
+}
+
 aclError AclRuntimeStub::aclrtMemset(void *devPtr, size_t maxCount, int32_t value, size_t count) {
   if (maxCount == 321) {
     return ACL_ERROR_RT_INTERNAL_ERROR;
@@ -577,6 +636,18 @@ aclError AclRuntimeStub::aclrtFree(void *devPtr) {
 
 aclError AclRuntimeStub::aclrtFreeHost(void *devPtr) {
   delete[](uint8_t *) devPtr;
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStub::aclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type, void **devPtr) {
+  if (std::string(__FUNCTION__) == g_acl_stub_mock) {
+    return ACL_ERROR_RT_INTERNAL_ERROR;
+  }
+  *devPtr = ptr;
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStub::aclrtHostUnregister(void *ptr) {
   return ACL_SUCCESS;
 }
 
@@ -679,6 +750,7 @@ aclError AclRuntimeStub::aclrtMemcpyBatch(void **dsts, size_t *destMax, void **s
 
 aclError AclRuntimeStub::aclrtCheckArchCompatibility(const char *socVersion, int32_t *canCompatible) {
   if (std::string(__FUNCTION__) == g_acl_stub_mock) {
+    *canCompatible = 0;
     return -1;
   }
   *canCompatible = 1;
@@ -805,8 +877,16 @@ aclError AclRuntimeStub::aclrtSynchronizeEventWithTimeout(aclrtEvent event, int3
   return ACL_SUCCESS;
 }
 
-aclError AclRuntimeStub::aclrtMallocForTaskScheduler(void **devPtr, size_t size, aclrtMemMallocPolicy policy,
+aclError AclRuntimeStub::aclrtMallocForTaskScheduler(void **dev_ptr, size_t size, aclrtMemMallocPolicy policy,
                                                      aclrtMallocConfig *cfg) {
+  if (std::string(__FUNCTION__) == g_acl_stub_mock) {
+    return ACL_ERROR_RT_INTERNAL_ERROR;
+  }
+  *dev_ptr = new (std::nothrow) uint8_t[size];
+  if (*dev_ptr == nullptr) {
+    return ACL_ERROR_RT_INTERNAL_ERROR;
+  }
+  memset_s(*dev_ptr, size, 0, size);
   return ACL_SUCCESS;
 }
 
@@ -998,6 +1078,10 @@ aclError AclRuntimeStub::aclmdlRIBuildBegin(aclmdlRI *modelRI, uint32_t flag) {
   if (std::string(&record_path[0]).find("mock_fail") != std::string::npos) {
     return -1;
   }
+  // Set a mock handle to ensure rt_model_handle is not null
+  if (modelRI != nullptr) {
+    *modelRI = reinterpret_cast<aclmdlRI>(0x1);
+  }
   return ACL_SUCCESS;
 }
 
@@ -1006,6 +1090,23 @@ aclError AclRuntimeStub::aclmdlRIEndTask(aclmdlRI modelRI, aclrtStream stream) {
 }
 
 aclError AclRuntimeStub::aclmdlRISetName(aclmdlRI modelRI, const char *name) {
+  return ACL_SUCCESS;
+}
+
+aclError AclRuntimeStub::aclmdlRIDebugJsonPrint(aclmdlRI modelRI, const char *path, uint32_t flags) {
+  if (__FUNCTION__ == g_acl_stub_mock) {
+    return ACL_ERROR_RT_INTERNAL_ERROR;
+  }
+
+  g_acl_stub_debug_json_last_file_path = ((path == nullptr) ? "" : std::string(path));
+
+  if (path != nullptr) {
+    std::ofstream ofs(path);
+    if (ofs.is_open()) {
+      ofs << "{\"debug\":\"ok\",\"flag\":" << flags << "}";
+      ofs.close();
+    }
+  }
   return ACL_SUCCESS;
 }
 
@@ -1032,6 +1133,9 @@ aclError AclRuntimeStub::aclrtProfTrace(void *userdata, int32_t length, aclrtStr
   char record_path[MMPA_MAX_PATH] = {};
   (void)mmGetEnv(kEnvRecordPath, &record_path[0], static_cast<uint32_t>(MMPA_MAX_PATH));
   if (std::string(&record_path[0]).find("mock_fail") != std::string::npos) {
+    return -1;
+  }
+  if (std::string(__FUNCTION__) == g_acl_stub_mock) {
     return -1;
   }
   return ACL_SUCCESS;
@@ -1287,6 +1391,43 @@ aclError aclrtLaunchKernel(aclrtFuncHandle funcHandle, uint32_t blockDim, const 
   return ge::AclRuntimeStub::GetInstance()->aclrtLaunchKernel(funcHandle, blockDim, argsData, argsSize, stream);
 }
 
+aclError aclrtBinaryUnLoad(aclrtBinHandle binHandle) {
+  return ge::AclRuntimeStub::GetInstance()->aclrtBinaryUnLoad(binHandle);
+}
+
+aclError aclrtBinaryLoadFromFile(const char* binPath, aclrtBinaryLoadOptions *options,
+    aclrtBinHandle *binHandle) {
+  return ge::AclRuntimeStub::GetInstance()->aclrtBinaryLoadFromFile(binPath, options, binHandle);
+}
+
+aclError aclrtBinaryLoadFromData(const void *data, size_t length,
+    const aclrtBinaryLoadOptions *options, aclrtBinHandle *binHandle) {
+  return ge::AclRuntimeStub::GetInstance()->aclrtBinaryLoadFromData(data, length, options, binHandle);
+}
+
+aclError aclrtLaunchKernelV2(aclrtFuncHandle funcHandle, uint32_t numBlocks,
+    const void *argsData, size_t argsSize, aclrtLaunchKernelCfg *cfg, aclrtStream stream) {
+  return ge::AclRuntimeStub::GetInstance()->aclrtLaunchKernelV2(funcHandle,
+      numBlocks, argsData, argsSize, cfg, stream);
+}
+
+aclError aclrtRegisterCpuFunc(const aclrtBinHandle handle, const char *funcName,
+    const char *kernelName, aclrtFuncHandle *funcHandle) {
+  return ge::AclRuntimeStub::GetInstance()->aclrtRegisterCpuFunc(handle, funcName, kernelName, funcHandle);
+}
+
+aclError aclrtBinaryGetFunction(const aclrtBinHandle binHandle, const char *kernelName,
+    aclrtFuncHandle *funcHandle) {
+  return ge::AclRuntimeStub::GetInstance()->aclrtBinaryGetFunction(binHandle, kernelName, funcHandle);
+}
+
+aclError aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks,
+    aclrtStream stream, aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
+    aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum) {
+  return ge::AclRuntimeStub::GetInstance()->aclrtLaunchKernelWithHostArgs(funcHandle, numBlocks, stream,
+      cfg, hostArgs, argsSize, placeHolderArray, placeHolderNum);
+}
+
 aclError aclrtStreamGetId(aclrtStream stream, int32_t *streamId) {
   return ge::AclRuntimeStub::GetInstance()->aclrtStreamGetId(stream, streamId);
 }
@@ -1301,6 +1442,10 @@ aclError aclrtSetDevice(int32_t deviceId) {
 
 aclError aclrtResetDevice(int32_t deviceId) {
   return ge::AclRuntimeStub::GetInstance()->aclrtResetDevice(deviceId);
+}
+
+aclError aclrtCacheLastTaskExtendInfo(const char * const extendInfoPtr, const size_t infoSize) {
+  return ge::AclRuntimeStub::GetInstance()->aclrtCacheLastTaskExtendInfo(extendInfoPtr, infoSize);
 }
 
 aclError aclrtGetDevice(int32_t *deviceId) {
@@ -1364,11 +1509,25 @@ aclError aclrtSynchronizeStreamWithTimeout(aclrtStream stream, int32_t timeout) 
 }
 
 aclError aclrtMalloc(void **devPtr, size_t size, aclrtMemMallocPolicy policy) {
+  if (std::string(__FUNCTION__) == g_runtime_stub_mock) {
+    return -1;
+  }
   return ge::AclRuntimeStub::GetInstance()->aclrtMalloc(devPtr, size, policy);
+}
+
+aclError aclrtMallocWithCfg(void **devPtr, size_t size, aclrtMemMallocPolicy policy, aclrtMallocConfig* cfg) {
+  if (std::string(__FUNCTION__) == g_runtime_stub_mock) {
+    return -1;
+  }
+  return ge::AclRuntimeStub::GetInstance()->aclrtMallocWithCfg(devPtr, size, policy, cfg);
 }
 
 aclError aclrtMallocHost(void **hostPtr, size_t size) {
   return ge::AclRuntimeStub::GetInstance()->aclrtMallocHost(hostPtr, size);
+}
+
+aclError aclrtMallocHostWithCfg(void **hostPtr, size_t size, aclrtMallocConfig *cfg) {
+  return ge::AclRuntimeStub::GetInstance()->aclrtMallocHostWithCfg(hostPtr, size, cfg);
 }
 
 aclError aclrtMemset(void *devPtr, size_t maxCount, int32_t value, size_t count) {
@@ -1381,6 +1540,14 @@ aclError aclrtFree(void *devPtr) {
 
 aclError aclrtFreeHost(void *devPtr) {
   return ge::AclRuntimeStub::GetInstance()->aclrtFreeHost(devPtr);
+}
+
+aclError aclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type, void **devPtr) {
+  return ge::AclRuntimeStub::GetInstance()->aclrtHostRegister(ptr, size, type, devPtr);
+}
+
+aclError aclrtHostUnregister(void *ptr) {
+  return ge::AclRuntimeStub::GetInstance()->aclrtHostUnregister(ptr);
 }
 
 aclError aclrtMemcpy(void *dst, size_t dest_max, const void *src, size_t count, aclrtMemcpyKind kind) {
@@ -1655,6 +1822,10 @@ aclError aclmdlRIEndTask(aclmdlRI modelRI, aclrtStream stream) {
 
 aclError aclmdlRISetName(aclmdlRI modelRI, const char *name) {
   return ge::AclRuntimeStub::GetInstance()->aclmdlRISetName(modelRI, name);
+}
+
+aclError aclmdlRIDebugJsonPrint(aclmdlRI modelRI, const char *path, uint32_t flags) {
+  return ge::AclRuntimeStub::GetInstance()->aclmdlRIDebugJsonPrint(modelRI, path, flags);
 }
 
 aclError aclrtCtxGetFloatOverflowAddr(void **overflowAddr) {

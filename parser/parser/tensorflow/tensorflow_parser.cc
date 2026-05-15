@@ -64,7 +64,6 @@
 #include "common/op_registration_tbe.h"
 #include "graph/custom_op_factory.h"
 #include "graph/opsproto_manager.h"
-#include <experimental/filesystem>
 #include "common/types_map.h"
 
 using ge::OpParserFactory;
@@ -97,7 +96,6 @@ using ge::parser::ThreadPool;
 using ge::parser::fp16_t;
 using ge::parser::ModelSaver;
 
-namespace fs = std::experimental::filesystem;
 namespace ge {
 graphStatus aclgrphParseTensorFlow(const char *model_file, ge::Graph &graph) {
   PARSER_TIMESTAMP_START(aclgrphParseTensorFlow);
@@ -548,7 +546,7 @@ Status TensorFlowModelParser::AddNode(const domi::tensorflow::NodeDef *node_def,
   string node_op = node_def->op();
   std::map<std::string, std::string>::const_iterator type_it = tensorflow_op_map.find(node_op);
   if (type_it == tensorflow_op_map.end()) {
-    GELOGI("Can not find, maybe this node has no plugin node_name is %s, node_op is %s ", node_name.c_str(),
+    GELOGI("Cannot find, maybe this node has no plugin node_name is %s, node_op is %s ", node_name.c_str(),
            node_op.c_str());
     ge::OpDescPtr op_desc;
     GE_RETURN_IF_ERROR(TransNodeToOpDesc(node_def, op_desc, node_op));
@@ -2966,7 +2964,7 @@ Status TensorFlowModelParser::RemoveIsolateNode(const ge::ComputeGraphPtr &graph
     }
     if ((n->GetType() == ge::parser::DATA) ||
         (ge::GetParserContext().out_nodes_map.find(n->GetName()) != ge::GetParserContext().out_nodes_map.end())) {
-      GELOGI("Can not remove op [%s] because it is data or out node.", n->GetName().c_str());
+      GELOGI("Cannot remove op [%s] because it is data or out node.", n->GetName().c_str());
       continue;
     }
     GE_IF_BOOL_EXEC((((n->GetInAllNodes().size() == 0) && (n->GetOutDataNodes().size() == 0)) ||
@@ -3104,8 +3102,6 @@ Status TensorFlowModelParser::GetFormatTranspose(const NodeDef *transpose_node, 
   GE_IF_BOOL_EXEC(!ge::TensorFlowUtil::FindAttrValue(perm_node, TENSORFLOW_ATTR_DTYPE, attr_value), return FAILED);
   GE_IF_BOOL_EXEC(ge::TensorFlowUtil::CheckAttrHasType(attr_value, TENSORFLOW_ATTR_TYPE_TYPE) != SUCCESS,
                   return FAILED);
-  domi::tensorflow::DataType type = attr_value.type();
-  GE_IF_BOOL_EXEC(type != domi::tensorflow::DT_INT32 && type != domi::tensorflow::DT_INT64, return FAILED);
 
   GE_IF_BOOL_EXEC(!ge::TensorFlowUtil::FindAttrValue(perm_node, TENSORFLOW_ATTR_VALUE, attr_value), return FAILED);
   GE_IF_BOOL_EXEC(ge::TensorFlowUtil::CheckAttrHasType(attr_value, TENSORFLOW_ATTR_TYPE_TENSOR) != SUCCESS,
@@ -3115,6 +3111,22 @@ Status TensorFlowModelParser::GetFormatTranspose(const NodeDef *transpose_node, 
   GE_IF_BOOL_EXEC(tensor_shape.dim_size() != 1 || tensor_shape.dim(0).size() != parser::DIM_DEFAULT_SIZE,
                   return SUCCESS);
   GE_IF_BOOL_EXEC(tensor.tensor_content().empty(), return SUCCESS);
+
+  // 校验 tensor_content 大小是否足够
+  const domi::tensorflow::DataType type = attr_value.type();
+  size_t required_size = 0;
+  if (type == domi::tensorflow::DT_INT32) {
+    required_size = parser::DIM_DEFAULT_SIZE * sizeof(int32_t);
+  } else if (type == domi::tensorflow::DT_INT64) {
+    required_size = parser::DIM_DEFAULT_SIZE * sizeof(int64_t);
+  } else {
+    GELOGE(FAILED, "Perm node tensor value has unsupported data type: expected INT32 or INT64");
+    return FAILED;
+  }
+  GE_IF_BOOL_EXEC(tensor.tensor_content().size() < required_size,
+                  GELOGE(PARAM_INVALID, "tensor_content size %zu is less than required %zu",
+                         tensor.tensor_content().size(), required_size);
+                  return FAILED);
 
   vector<int64_t> perm_value;
 
@@ -3320,7 +3332,7 @@ Status TensorFlowModelParser::FusionNodeParseParams(shared_ptr<OpParser> &op_par
       std::dynamic_pointer_cast<TensorFlowFusionOpParser>(op_parser);
   GE_IF_BOOL_EXEC(tensorflow_fusion_op_parser == nullptr,
                   REPORT_INNER_ERR_MSG("E19999", "Param op_parser is not TensorFlowFusionOpParser Type, check invalid");
-                  GELOGE(FAILED, "node [%s] can not get fusion parser, please check!", node_def->name().c_str());
+                  GELOGE(FAILED, "node [%s] cannot get fusion parser, please check!", node_def->name().c_str());
                   return INTERNAL_ERROR);
 
   // Find all children of the fusion operator
@@ -3499,7 +3511,7 @@ Status TensorFlowModelParser::AddControlEdgeAfterRemoveInputs(domi::tensorflow::
     auto it = all_node_map.find(input_node_name);
     if (it == all_node_map.end()) {
       REPORT_INNER_ERR_MSG("E19999", "Node:%s can't find in all_node_map, check invalid", input_node_name.c_str());
-      GELOGE(FAILED, "Can not find node name:%s in all node map.", input_node_name.c_str());
+      GELOGE(FAILED, "Cannot find node name:%s in all node map.", input_node_name.c_str());
       return FAILED;
     }
     NodeDef *input_node_def = it->second;
@@ -3647,7 +3659,7 @@ Status TensorFlowModelParser::RemoveIsolateNode(domi::tensorflow::GraphDef *grap
     const string &node_name = node->name();
     if (node_inputs_outputs_map_.find(node_name) == node_inputs_outputs_map_.end()) {
       REPORT_INNER_ERR_MSG("E19999", "Node:%s can't find in node_inputs_outputs_map_, check invalid", node_name.c_str());
-      GELOGE(FAILED, "Can not find input output context, node:%s.", node_name.c_str());
+      GELOGE(FAILED, "Cannot find input output context, node:%s.", node_name.c_str());
       return FAILED;
     }
     if ((node_inputs_outputs_map_[node_name].first.empty() && node_inputs_outputs_map_[node_name].second.empty() &&

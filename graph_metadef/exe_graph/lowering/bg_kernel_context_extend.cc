@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -72,6 +72,12 @@ void SetCompileTimeTd(const ge::ConstGeTensorDescPtr &desc, CompileTimeTensorDes
   if (ge::AttrUtils::GetInt(desc, ge::ATTR_NAME_RESHAPE_TYPE_MASK, reshape_type_mask)) {
     td.SetExpandDimsType(ExpandDimsType(reshape_type_mask));
   }
+  bool is_null_output = false;
+  bool ret = ge::AttrUtils::GetBool(desc, ge::ATTR_NAME_IS_NULL_OUTPUT, is_null_output);
+  if (ret && is_null_output) {
+    GELOGI("op name: %s set exist false", desc->GetName().c_str());
+    td.SetExist(false);
+  }
 }
 
 ge::graphStatus GetConnectedEdgeIndexesToAnchorIndexMap(const ge::NodePtr &node,
@@ -135,7 +141,7 @@ bool GetPrivateAttrsList(const ge::NodePtr &node, const gert::OpImplRegisterV2::
         runtime_attrs_list.push_back(private_attr.second);
         continue;
       }
-      GELOGE(ge::FAILED, "Can not find the private attr %s from node %s",
+      GELOGE(ge::FAILED, "Cannot find the private attr %s from node %s",
              private_attr_name.GetString(), node->GetName().c_str());
       return false;
     }

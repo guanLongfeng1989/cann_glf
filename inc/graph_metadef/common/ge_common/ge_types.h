@@ -17,6 +17,8 @@
 
 #include "common/ge_common/fmk_error_codes.h"
 #include "external/ge_common/ge_api_error_codes.h"
+#include "external/ge_common/ge_api_types.h"
+#include "graph/types.h"
 
 namespace ge {
 enum RuntimeType { HOST = 0, DEVICE = 1 };
@@ -183,9 +185,7 @@ struct ConditionalDeleter {
     }
   }
 };
-using UniqueByteBuffer = std::unique_ptr<uint8_t[], ConditionalDeleter>;
-
-
+using ReadonlyByteBuffer = std::unique_ptr<const uint8_t[], ConditionalDeleter>;
 ///
 /// @ingroup domi_ome
 /// @brief External input data
@@ -562,6 +562,8 @@ const char_t *const OPTION_TOPOSORTING_MODE = "ge.topoSortingMode";
 const char_t *const OPTION_EXEC_RANK_TABLE = "ge.exec.rankTable";
 const char_t *const OPTION_EXEC_HCOM_GROUPLIST = "ge.exec.hcomGrouplist";
 const char_t *const OPTION_EXEC_HCOM_RANK_MAPPING = "ge.exec.hcomRankMapping";
+const char_t *const OPTION_EXEC_HCOM_GROUPLIST_V2 = "ge.exec.hcomGrouplistV2";
+const char_t *const OPTION_EXEC_GLOBAL_HCCL_COMM_CONFIG = "ge.exec.globalHcclCommConfig";
 
 const char_t *const OPTION_NUMA_CONFIG = "ge.numaConfig";
 

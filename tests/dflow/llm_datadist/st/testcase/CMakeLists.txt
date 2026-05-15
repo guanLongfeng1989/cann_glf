@@ -24,7 +24,6 @@ add_executable(llm_engine_test
 )
 
 target_compile_definitions(llm_engine_test PRIVATE
-        $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
         google=ascend_private
 )
 target_compile_options(llm_engine_test PRIVATE
@@ -39,7 +38,7 @@ target_include_directories(llm_engine_test PRIVATE
         ${AIR_CODE_DIR}/dflow/llm_datadist/v1/flow_func
         ${AIR_CODE_DIR}/dflow/llm_datadist/v1/common
         ${AIR_CODE_DIR}/tests/depends/llm_datadist/src
-        ${ASCEND_3RD_LIB_PATH}/json/include
+        ${CANN_3RD_LIB_PATH}/json/include
         ${ASCGEN_DIR}/inc
         ${AIR_CODE_DIR}/api/session
 )
@@ -70,4 +69,4 @@ target_link_libraries(llm_engine_test
 )
 
 add_test(NAME llm_engine_test COMMAND llm_engine_test --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/st/llm_engine_test.xml)
-set_tests_properties(llm_engine_test PROPERTIES LABELS "st;st_hetero;llm_engine_test")
+set_tests_properties(llm_engine_test PROPERTIES LABELS "st;st_dflow;llm_engine_test")

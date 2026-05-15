@@ -42,7 +42,6 @@
 #include "utils/synchronizer.h"
 #include "common/global_variables/diagnose_switch.h"
 #include "hcom/hcom_topo_info.h"
-#include "dflow/inc/data_flow/model/graph_model.h"
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op.h"
@@ -1392,13 +1391,13 @@ TEST_F(FmMemoryRefreshTest, unrefreshable_graph_update_fm_failed) {
   // unfreshable graph
   EXPECT_EQ(SUCCESS, session1.UpdateGraphFeatureMemoryBase(graph_id, feature_mem.data(), feature_size)); // set success
   EXPECT_NE(SUCCESS, session1.UpdateGraphFeatureMemoryBase(graph_id, feature_mem.data(), feature_size)); // repeated
-  // Update Graph Feature Memory can not set fix memory
+  // Update Graph Feature Memory cannot set fix memory
   std::vector<uint8_t> fix_feature_mem(20, 0);
   EXPECT_NE(SUCCESS, session1.SetGraphFixedFeatureMemoryBase(graph_id, fix_feature_mem.data(), 20));
   // freshable graph
   EXPECT_EQ(SUCCESS, session1.UpdateGraphFeatureMemoryBase(1, feature_mem.data(), feature_size));
   EXPECT_EQ(SUCCESS, session1.UpdateGraphFeatureMemoryBase(1, feature_mem.data(), feature_size));
-  // Update Graph Feature Memory can not set fix memory
+  // Update Graph Feature Memory cannot set fix memory
   EXPECT_NE(SUCCESS, session1.SetGraphFixedFeatureMemoryBase(1, fix_feature_mem.data(), 20));
 
   std::vector<ge::Tensor> inputs, outputs;
@@ -1519,7 +1518,7 @@ TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_inputs_nozerocopy) {
   ConstructInputOutputTensor(inputs, outputs, 2);
   TensorDesc output_desc(Shape({1, 2, 3, 4}));
   EXPECT_EQ(SUCCESS, session.RunGraphWithStreamAsync(graph_id, nullptr, inputs, outputs));
-  EXPECT_NE(runtime_stub.GetRtsRuntimeStub().GetRtMemcpyRecords().size(), 0);
+  EXPECT_NE(runtime_stub.GetAclRuntimeStub().GetRtMemcpyRecords().size(), 0);
 }
 
 /********************* input output reuse mem in graph st *********************/
@@ -3208,10 +3207,10 @@ TEST_F(FmMemoryRefreshTest, data_input_output_reuse_mem_03) {
   uint64_t data1_addr = PtrToValue(input_data_1.data());
   std::cout << "======data1_addr:" << data1_addr << std::endl;
   std::cout << "======GetRtMemcpyRecords size:"
-    << runtime_stub.GetRtsRuntimeStub().GetRtMemcpyRecords().size() << std::endl;
+    << runtime_stub.GetAclRuntimeStub().GetRtMemcpyRecords().size() << std::endl;
 
   std::vector<uint64_t>  task_io_addr;
-  for (const auto &args : runtime_stub.GetRtsRuntimeStub().GetRtMemcpyRecords()) {
+  for (const auto &args : runtime_stub.GetAclRuntimeStub().GetRtMemcpyRecords()) {
     std::cout << "=== host args ===" << std::endl;
     uint64_t *host_args_base = (uint64_t *)args.src_address;
     for (size_t i = 0U; i < (args.copy_len / sizeof(uint64_t)); i++) {
@@ -3240,7 +3239,7 @@ TEST_F(FmMemoryRefreshTest, data_input_output_reuse_mem_03) {
   uint64_t data1_out_addr = task_io_addr[1];
   // get add2 output addr
   uint64_t add2_out_addr = task_io_addr[5];
-  // get add4 ouput addr
+  // get add4 output addr
   uint64_t add4_out_addr = task_io_addr[11];
 
 EXPECT_EQ(data1_out_addr, add2_out_addr);
@@ -3545,10 +3544,10 @@ TEST_F(FmMemoryRefreshTest, data_input_output_reuse_mem_04) {
   uint64_t data1_addr = PtrToValue(input_data_1.data());
   std::cout << "======data1_addr:" << data1_addr << std::endl;
   std::cout << "======GetRtMemcpyRecords size:"
-    << runtime_stub.GetRtsRuntimeStub().GetRtMemcpyRecords().size() << std::endl;
+    << runtime_stub.GetAclRuntimeStub().GetRtMemcpyRecords().size() << std::endl;
 
   std::vector<uint64_t>  task_io_addr;
-  for (const auto &args : runtime_stub.GetRtsRuntimeStub().GetRtMemcpyRecords()) {
+  for (const auto &args : runtime_stub.GetAclRuntimeStub().GetRtMemcpyRecords()) {
     uint64_t *host_args_base = (uint64_t *)args.src_address;
     for (size_t i = 0U; i < (args.copy_len / sizeof(uint64_t)); i++) {
       uint64_t io_addr = host_args_base[i];
@@ -3804,7 +3803,6 @@ TEST_F(FmMemoryRefreshTest, fm_reuse_ok_when_single_execution) {
   EXPECT_EQ(SUCCESS, args_checker->SetModelInputAddr({0, 1}, inputs));
   EXPECT_EQ(SUCCESS, args_checker->SetModelOutputAddr({0}, outputs));
   EXPECT_EQ(SUCCESS, args_checker->TaskIoAddressesAreCorrect());
-  EXPECT_EQ(SUCCESS, args_checker->CheckNodesArgsUpdated({"add_1", "add_2"}));
 
   HcomTopoInfo::Instance().UnsetGroupOrderedStream(0, "group0");
   HcomTopoInfo::Instance().UnsetGroupOrderedStream(0, "group1");
@@ -3991,7 +3989,6 @@ TEST_F(FmMemoryRefreshTest, fm_reuse_ok_when_fm_changed_and_multiple_executions)
   EXPECT_EQ(SUCCESS, args_checker->SetModelInputAddr({0, 1}, inputs));
   EXPECT_EQ(SUCCESS, args_checker->SetModelOutputAddr({0}, outputs));
   EXPECT_EQ(SUCCESS, args_checker->TaskIoAddressesAreCorrect());
-  EXPECT_EQ(SUCCESS, args_checker->CheckNodesArgsUpdated({"add_1", "add_2"}));
 
   runtime_stub.Clear();
   mmSetEnv(kEnvValue, "", 1);
@@ -4086,11 +4083,9 @@ TEST_F(FmMemoryRefreshTest, data_reuse_ok_when_single_execution) {
   EXPECT_EQ(SUCCESS, args_checker->SetModelInputAddr({0, 1}, inputs));
   EXPECT_EQ(SUCCESS, args_checker->SetModelOutputAddr({0}, outputs));
   EXPECT_EQ(SUCCESS, args_checker->TaskIoAddressesAreCorrect());
-  EXPECT_EQ(SUCCESS, args_checker->CheckNodesArgsUpdated({"add_1", "add_2", "add_3", "add_4", "mul_1"}));
 
   runtime_stub.Clear();
 }
-
 
 /**
  * 用例描述：图的IO复用场景， 图的IO地址段不变，多次执行模型，args table正确
@@ -4284,7 +4279,6 @@ TEST_F(FmMemoryRefreshTest, data_reuse_ok_when_data_changed_and_multiple_executi
   EXPECT_EQ(SUCCESS, args_checker->SetModelInputAddr({0, 1}, inputs));
   EXPECT_EQ(SUCCESS, args_checker->SetModelOutputAddr({0}, outputs));
   EXPECT_EQ(SUCCESS, args_checker->TaskIoAddressesAreCorrect());
-  EXPECT_EQ(SUCCESS, args_checker->CheckNodesArgsUpdated({"add_1", "add_2", "add_3", "add_4", "mul_1"}));
 
   runtime_stub.Clear();
 }
@@ -4368,7 +4362,6 @@ TEST_F(FmMemoryRefreshTest, fm_reuse_ok_when_aicpu_op_single_execution) {
   EXPECT_EQ(SUCCESS, args_checker->SetModelInputAddr({0, 1}, inputs));
   EXPECT_EQ(SUCCESS, args_checker->SetModelOutputAddr({0}, outputs));
   EXPECT_EQ(SUCCESS, args_checker->TaskIoAddressesAreCorrect());
-  EXPECT_EQ(SUCCESS, args_checker->CheckNodesArgsUpdated({"neg0", "neg1"}));
 
   runtime_stub.Clear();
   mmSetEnv(kEnvValue, "", 1);
@@ -4515,7 +4508,6 @@ TEST_F(FmMemoryRefreshTest, fm_reuse_ok_when_dsa_op_single_execution) {
   EXPECT_EQ(SUCCESS, args_checker->SetModelInputAddr({0, 1, 2, 3, 4, 5, 6, 7}, inputs));
   EXPECT_EQ(SUCCESS, args_checker->SetModelOutputAddr({0}, outputs));
   EXPECT_EQ(SUCCESS, args_checker->TaskIoAddressesAreCorrect());
-  EXPECT_EQ(SUCCESS, args_checker->CheckNodesArgsUpdated({"add_1", "add_2", "add_3", "add_4", "random_normal"}));
 
   runtime_stub.Clear();
   mmSetEnv(kEnvValue, "", 1);

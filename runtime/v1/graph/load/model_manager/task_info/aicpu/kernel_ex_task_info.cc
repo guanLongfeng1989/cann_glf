@@ -9,7 +9,7 @@
  */
 
 #include "graph/load/model_manager/task_info/aicpu/kernel_ex_task_info.h"
-
+#include "acl/acl_rt.h"
 #include "common/checker.h"
 #include "graph/utils/math_util.h"
 #include "graph/load/model_manager/davinci_model.h"
@@ -45,7 +45,6 @@ Status KernelExTaskInfo::InitTaskExtInfo(const std::string &ext_info, const OpDe
   GE_CHK_STATUS_RET(ext_handle.UpdateExecuteMode(!need_update), "[Update][ExecuteMode] failed.");
   GELOGD("Update aicpu_task ext_info bit_map execute mode to %d.", static_cast<int32_t>(!need_update));
   deploy_type_flag_ = ext_handle.GetDeployTypeFlag();
-  qos_level_flag_ = ext_handle.GeQosLevelFlag();
   mem_type_ = ext_handle.GetMemType();
   memcpy_kind_ = ext_handle.GetMemcpyKind();
   bool all_shape = false;
@@ -81,8 +80,8 @@ Status KernelExTaskInfo::InitTaskExtInfo(const std::string &ext_info, const OpDe
   }
   ext_info_addr_ = davinci_model_->MallocDynamicMemory(ext_handle.GetExtInfoLen(), mem_type_);
   GE_ASSERT_NOTNULL(ext_info_addr_);
-  GE_CHK_RT_RET(rtMemcpy(ext_info_addr_, ext_handle.GetExtInfoLen(), ext_handle.GetExtInfo(),
-                         ext_handle.GetExtInfoLen(), memcpy_kind_));
+  GE_CHK_RT_RET(aclrtMemcpy(ext_info_addr_, ext_handle.GetExtInfoLen(), ext_handle.GetExtInfo(),
+      ext_handle.GetExtInfoLen(), memcpy_kind_));
   GELOGD("Op %s use %s mem %p for ext info with flag %d", op_desc->GetName().c_str(),
          mem_type_ == RT_MEMORY_HOST_SVM ? "host" : "device", ext_info_addr_, deploy_type_flag_);
   return SUCCESS;
@@ -131,8 +130,8 @@ Status KernelExTaskInfo::InitInputOutputAddr(const PisToArgs &args, const IowAdd
 }
 
 Status KernelExTaskInfo::AssembleKernelBuffer(const STR_FWK_OP_KERNEL * const fwk_op_kernel) const {
-  GE_CHK_RT_RET(rtMemcpy(kernel_buf_, kernel_buf_size_, PtrToPtr<STR_FWK_OP_KERNEL, void>(fwk_op_kernel),
-                         kernel_buf_size_, memcpy_kind_));
+  GE_CHK_RT_RET(aclrtMemcpy(kernel_buf_, kernel_buf_size_, PtrToPtr<STR_FWK_OP_KERNEL, void>(fwk_op_kernel),
+      kernel_buf_size_, memcpy_kind_));
   GELOGD("Op %s use %s mem %p for kernel_buf with flag %d", op_desc_->GetName().c_str(),
          mem_type_ == RT_MEMORY_HOST_SVM ? "host" : "device", kernel_buf_, deploy_type_flag_);
   return SUCCESS;
@@ -167,7 +166,7 @@ Status KernelExTaskInfo::AssembleInputOutputAddr() {
   return SUCCESS;
 }
 
-rtFuncHandle KernelExTaskInfo::GetFuncHandle() {
+aclrtFuncHandle KernelExTaskInfo::GetFuncHandle() {
   auto kernel_handles_manager = davinci_model_->GetKernelHandlesManager(KernelHandleType::kAicpu);
   GE_ASSERT_NOTNULL(kernel_handles_manager);
   GE_ASSERT_NOTNULL(op_desc_);
@@ -278,7 +277,6 @@ void KernelExTaskInfo::InitDumpFlag(const OpDescPtr &op_desc) {
   if (davinci_model_->OpNeedDump(op_desc) || davinci_model_->OpNeedPrint(op_desc)
     || davinci_model_->OpNeedSetDumpFlagOnWatcherModel(op_desc->GetName())) {
     GELOGD("Op %s need init dump flag in kernel ex task info", op_desc->GetName().c_str());
-    dump_flag_ = RT_KERNEL_DUMPFLAG;
     is_data_dump_ = true;
   }
 }
@@ -394,8 +392,8 @@ Status KernelExTaskInfo::AssembleWorkSpaceAddr(const domi::KernelExDef &kernel_d
   // 故此处用独立申请的地址，后面修改为persistent workspace
   void *workspace_base_addr = davinci_model_->MallocDynamicMemory(kernel_def.task_info().size(), mem_type_);
   GE_ASSERT_NOTNULL(workspace_base_addr);
-  GE_CHK_RT_RET(rtMemcpy(workspace_base_addr, kernel_def.task_info().size(), kernel_def.task_info().data(),
-                         kernel_def.task_info().size(), memcpy_kind_));
+  GE_CHK_RT_RET(aclrtMemcpy(workspace_base_addr, kernel_def.task_info().size(), kernel_def.task_info().data(),
+      kernel_def.task_info().size(), memcpy_kind_));
   workspace_data_addrs_.emplace_back(workspace_base_addr);
 
   GELOGI("Op %s use %s mem %p for workspace_base_addr with flag %d", op_desc->GetName().c_str(),
@@ -407,6 +405,11 @@ Status KernelExTaskInfo::AssembleWorkSpaceAddr(const domi::KernelExDef &kernel_d
 Status KernelExTaskInfo::Distribute() {
   GE_ASSERT_NOTNULL(op_desc_);
   GELOGI("KernelExTaskInfo %s Distribute Start.", op_desc_->GetNamePtr());
+  if (davinci_model_ != nullptr && davinci_model_->IsDumpOpWithAdump()) {
+    GELOGD("Both overflow detection and persistent stream unlimited enabled, disable dump for op %s",
+            op_desc_ ? op_desc_->GetName().c_str() : "unknown");
+    is_data_dump_ = false;
+  }
   const TaskProfGuarder prof_guarder(this);
   SetTaskTag(op_desc_->GetName().c_str());
   LaunchKernelParam launch_kernel_param;
@@ -418,7 +421,7 @@ Status KernelExTaskInfo::Distribute() {
   GE_ASSERT_SUCCESS(KernelHandleUtils::LaunchKernel(func_handle_, launch_kernel_param));
   GE_CHECK_NOTNULL(davinci_model_);
   GE_CHK_RT_RET(rtsGetThreadLastTaskId(&task_id_));
-  GE_CHK_RT_RET(rtsStreamGetId(stream_, reinterpret_cast<int32_t*>(&stream_id_)));
+  GE_CHK_RT_RET(aclrtStreamGetId(stream_, reinterpret_cast<int32_t*>(&stream_id_)));
 
   GELOGI("KernelExTaskInfo %s Distribute Success. task id: %u, stream id: %u, stream: %p.",
          op_desc_->GetNamePtr(), task_id_, stream_id_, stream_);

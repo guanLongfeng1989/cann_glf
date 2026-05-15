@@ -30,8 +30,6 @@ target_include_directories(op_compile_adapter PRIVATE
   )
 
 target_compile_options(op_compile_adapter PRIVATE
-  -Werror -O2 -fPIC
-  -fno-common
   -fno-strict-aliasing
   )
 
@@ -59,7 +57,7 @@ target_link_libraries(op_compile_adapter
 )
 
 if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
-    install(TARGETS op_compile_adapter OPTIONAL
+    install(TARGETS op_compile_adapter ${INSTALL_OPTIONAL}
             EXPORT op_compile_adapter-targets
             LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}
             )

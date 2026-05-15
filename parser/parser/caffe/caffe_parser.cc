@@ -51,6 +51,7 @@
 #include "register/register_fmk_types.h"
 #include "mmpa/mmpa_api.h"
 #include "parser/common/parser_utils.h"
+#include "common/util.h"
 #include "common/checker.h"
 #include "base/err_msg.h"
 
@@ -239,7 +240,7 @@ Status CheckPathValid(const char *model_path, const string &custom_proto, string
   if (path_model.empty()) {
     char_t err_buf[kMaxErrStrLen + 1U] = {};
     const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrStrLen);
-    std::string reason = "[Error " + std::to_string(mmGetErrorCode()) + "] " + err_msg;
+    std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
     REPORT_PREDEFINED_ERR_MSG("E13000", std::vector<const char *>({"path", "errmsg"}),
                               std::vector<const char *>({model_path, reason.c_str()}));
     GELOGE(FAILED, "[Check][Param]ModelPath %s is Invalid path of model", model_path);
@@ -276,7 +277,7 @@ Status CaffeModelParser::ParseInput(domi::caffe::NetParameter &proto_message, bo
   if (proto_message.input_dim_size() > 0) {
     if (proto_message.input_shape_size() > 0) {
       REPORT_PREDEFINED_ERR_MSG("E11001", std::vector<const char *>({}), std::vector<const char *>({}));
-      GELOGE(FAILED, "[Check][Size]input_dim and input_shape can not both exist!");
+      GELOGE(FAILED, "[Check][Size]input_dim and input_shape cannot both exist!");
       return FAILED;
     }
 
@@ -449,7 +450,8 @@ Status CaffeModelParser::ReadModelWithoutWarning(const char *model_path, google:
   if (copy_fd < 0) {
     char_t err_buf[kMaxErrStrLen + 1U] = {};
     const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrStrLen);
-    REPORT_INNER_ERR_MSG("E19999", "Duplicate to file STDERR_FILENO failed, errmsg:%s", err_msg);
+    const std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
+    REPORT_INNER_ERR_MSG("E19999", "Duplicate to file STDERR_FILENO failed, reason:%s", reason.c_str());
     GELOGE(FAILED, "[Invoke][Dup] failed:%d, reason:%s", copy_fd, err_msg);
     return FAILED;
   }
@@ -459,7 +461,7 @@ Status CaffeModelParser::ReadModelWithoutWarning(const char *model_path, google:
     (void)mmClose(copy_fd);
     char_t err_buf[kMaxErrStrLen + 1U] = {};
     const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrStrLen);
-    std::string reason = "[Error " + std::to_string(mmGetErrorCode()) + "] " + err_msg;
+    std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
     REPORT_PREDEFINED_ERR_MSG("E13001", std::vector<const char *>({"file", "errmsg"}),
                               std::vector<const char *>({kDevNull, reason.c_str()}));
     GELOGE(FAILED, "[Open][File] %s failed. reason:%s", kDevNull, reason.c_str());
@@ -471,7 +473,8 @@ Status CaffeModelParser::ReadModelWithoutWarning(const char *model_path, google:
     (void)mmClose(copy_fd);
     char_t err_buf[kMaxErrStrLen + 1U] = {};
     const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrStrLen);
-    REPORT_INNER_ERR_MSG("E19999", "Duplicate to file STDERR_FILENO failed, errmsg:%s", err_msg);
+    const std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
+    REPORT_INNER_ERR_MSG("E19999", "Duplicate to file STDERR_FILENO failed, reason:%s", reason.c_str());
     GELOGE(FAILED, "[Invoke][Dup2] Re-orient failed. reason:%s", err_msg);
     return FAILED;
   }
@@ -488,7 +491,8 @@ Status CaffeModelParser::ReadModelWithoutWarning(const char *model_path, google:
     (void)mmClose(copy_fd);
     char_t err_buf[kMaxErrStrLen + 1U] = {};
     const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrStrLen);
-    REPORT_INNER_ERR_MSG("E19999", "Duplicate to file STDERR_FILENO failed, errmsg:%s", err_msg);
+    const std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
+    REPORT_INNER_ERR_MSG("E19999", "Duplicate to file STDERR_FILENO failed, reason:%s", reason.c_str());
     GELOGE(FAILED, "[Invoke][Dup2] Re-orient failed. reason:%s", err_msg);
     return FAILED;
   }
@@ -1100,7 +1104,7 @@ Status CaffeModelParser::AddUserOutNodesTop() {
             "E11016", std::vector<const char *>({"opname", "outputindex", "totlaloutputindex", "inputindex", "totlalinputindex"}),
             std::vector<const char *>({out_pair.first.c_str(), std::to_string(out_pair.second).c_str(), std::to_string((layer_iter->second).size()).c_str(),
              std::to_string(index).c_str(), std::to_string(net_output_num).c_str()}));
-        GELOGE(INTERNAL_ERROR, "[Check][Size]Add op %s to NetOutput faild, current node output index:%d should < %zu. "
+        GELOGE(INTERNAL_ERROR, "[Check][Size]Add op %s to NetOutput failed, current node output index:%d should < %zu. "
                "NetOutput input_index:%d should < %u.", out_pair.first.c_str(), out_pair.second,
                (layer_iter->second).size(), index, net_output_num);
         return INTERNAL_ERROR;
@@ -1116,7 +1120,7 @@ Status CaffeModelParser::AddUserOutNodesTop() {
     } else {
       REPORT_PREDEFINED_ERR_MSG("E11017", std::vector<const char *>({"opname"}),
                                 std::vector<const char *>({out_pair.first.c_str()}));
-      GELOGE(PARAM_INVALID, "[Find][Node]Can not find out_node:%s, you should check --out_nodes.",
+      GELOGE(PARAM_INVALID, "[Find][Node]Cannot find out_node:%s, you should check --out_nodes.",
              out_pair.first.c_str());
       return PARAM_INVALID;
     }
@@ -1406,7 +1410,7 @@ Status CaffeModelParser::SaveDataLayerTops(const domi::caffe::LayerParameter &la
   string name = layer.name();
   if (node_map.find(name) == node_map.end()) {
     REPORT_INNER_ERR_MSG("E19999", "layer:%s not find in node_map after AddNode, exist error before", name.c_str());
-    GELOGE(FAILED, "[Find][Node]Node can not be found by layer name: %s", name.c_str());
+    GELOGE(FAILED, "[Find][Node]Node cannot be found by layer name: %s", name.c_str());
     return FAILED;
   }
 
@@ -1426,7 +1430,7 @@ Status CaffeModelParser::SaveDataLayerTops(const domi::caffe::LayerParameter &la
     if (find(data_tensor_names.begin(), data_tensor_names.end(), top_name) != data_tensor_names.end()) {
       REPORT_PREDEFINED_ERR_MSG("E11036", std::vector<const char *>({"topname"}),
                                 std::vector<const char *>({top_name.c_str()}));
-      GELOGE(FAILED, "[Check][Node]Different data node can not have same top name: %s.", top_name.c_str());
+      GELOGE(FAILED, "[Check][Node]Different data node cannot have same top name: %s.", top_name.c_str());
       return FAILED;
     }
     ge::GetParserContext().data_tensor_names.push_back(top_name);

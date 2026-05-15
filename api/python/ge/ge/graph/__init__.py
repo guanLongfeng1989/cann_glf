@@ -20,19 +20,26 @@ graph模块 - 图操作接口
 - Tensor: 张量对象
 - DataType: 数据类型
 - Format: 数据格式
+- Placement: 数据存储位置格式
 - DumpFormat:  dump格式
+- Shape: 张量形状对象
+- TensorDesc: 张量元信息描述对象
 """
 
 from .graph import Graph, DumpFormat
 from .node import Node
 from .tensor import Tensor
-from .types import DataType, Format
+from .tensor_desc import Shape, TensorDesc
+from .types import DataType, Format, Placement
 
 __all__ = [
     'Graph',
     'Node',
     'DataType',
     'Format',
+    'Placement',
+    'Shape',
     'Tensor',
+    'TensorDesc',
     'DumpFormat',
 ]

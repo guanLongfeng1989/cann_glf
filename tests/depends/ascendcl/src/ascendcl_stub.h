@@ -56,10 +56,25 @@ public:
                                      const void *argsData,
                                      size_t argsSize,
                                      aclrtStream stream);
+  virtual aclError aclrtBinaryUnLoad(aclrtBinHandle binHandle);
+  virtual aclError aclrtBinaryLoadFromFile(const char* binPath, aclrtBinaryLoadOptions *options,
+      aclrtBinHandle *binHandle);
+  virtual aclError aclrtBinaryLoadFromData(const void *data, size_t length,
+      const aclrtBinaryLoadOptions *options, aclrtBinHandle *binHandle);
+  virtual aclError aclrtLaunchKernelV2(aclrtFuncHandle funcHandle, uint32_t numBlocks,
+      const void *argsData, size_t argsSize, aclrtLaunchKernelCfg *cfg, aclrtStream stream);
+  virtual aclError aclrtRegisterCpuFunc(const aclrtBinHandle handle, const char *funcName,
+      const char *kernelName, aclrtFuncHandle *funcHandle);
+  virtual aclError aclrtBinaryGetFunction(const aclrtBinHandle binHandle, const char *kernelName,
+      aclrtFuncHandle *funcHandle);
+  virtual aclError aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks,
+      aclrtStream stream, aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
+      aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum);
   virtual aclError aclrtStreamGetId(aclrtStream stream, int32_t *streamId);
   virtual aclError aclrtWaitAndResetNotify(aclrtNotify notify, aclrtStream stream, uint32_t timeout);
   virtual aclError aclrtSetDevice(int32_t deviceId);
   virtual aclError aclrtResetDevice(int32_t deviceId);
+  virtual aclError aclrtCacheLastTaskExtendInfo(const char * const extendInfoPtr, const size_t infoSize);
   virtual aclError aclrtGetDevice(int32_t *deviceId);
   virtual aclError aclrtGetThreadLastTaskId(uint32_t *taskId);
   virtual aclError aclrtCreateContext(aclrtContext *context, int32_t deviceId);
@@ -78,9 +93,13 @@ public:
   virtual aclError aclrtSynchronizeStreamWithTimeout(aclrtStream stream, int32_t timeout);
   virtual aclError aclrtMalloc(void **devPtr, size_t size, aclrtMemMallocPolicy policy);
   virtual aclError aclrtMallocHost(void **hostPtr, size_t size);
+  virtual aclError aclrtMallocWithCfg(void **devPtr, size_t size, aclrtMemMallocPolicy policy, aclrtMallocConfig *cfg);
+  virtual aclError aclrtMallocHostWithCfg(void **hostPtr, size_t size, aclrtMallocConfig *cfg);
   virtual aclError aclrtMemset(void *devPtr, size_t maxCount, int32_t value, size_t count);
   virtual aclError aclrtFree(void *devPtr);
   virtual aclError aclrtFreeHost(void *devPtr);
+  virtual aclError aclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type, void **devPtr);
+  virtual aclError aclrtHostUnregister(void *ptr);
   virtual aclError aclrtMemcpy(void *dst, size_t dest_max, const void *src, size_t count, aclrtMemcpyKind kind);
   virtual aclError aclrtMemcpyAsync(void *dst,
                     size_t dest_max,
@@ -160,6 +179,7 @@ public:
   virtual aclError aclmdlRIBuildBegin(aclmdlRI *modelRI, uint32_t flag);
   virtual aclError aclmdlRIEndTask(aclmdlRI modelRI, aclrtStream stream);
   virtual aclError aclmdlRISetName(aclmdlRI modelRI, const char *name);
+  virtual aclError aclmdlRIDebugJsonPrint(aclmdlRI modelRI, const char *path, uint32_t flags);
   virtual aclError aclrtCtxGetFloatOverflowAddr(void **overflowAddr);
   virtual aclError aclrtGetHardwareSyncAddr(void **addr);
   virtual aclError aclrtTaskUpdateAsync(aclrtStream taskStream, uint32_t taskId, aclrtTaskUpdateInfo *info,
@@ -251,6 +271,7 @@ extern "C" {
 
 extern std::string g_acl_stub_mock;
 extern std::string g_acl_stub_mock_v2;
+extern std::string g_acl_stub_debug_json_last_file_path;
 
 #ifdef __cplusplus
 }

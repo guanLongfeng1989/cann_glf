@@ -31,7 +31,6 @@ target_compile_definitions(ge_runner_v2 PRIVATE
     FMK_SUPPORT_DUMP
     DAVINCI_CLOUD
     google=ascend_private
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
 )
 
 target_compile_options(ge_runner_v2 PRIVATE
@@ -66,6 +65,7 @@ target_link_libraries(ge_runner_v2
         ge_executor_shared
         davinci_executor
         hybrid_executor
+        -Wl,--no-as-needed
         gert
         -Wl,--as-needed
         graph
@@ -115,16 +115,11 @@ target_compile_definitions(ge_runner PRIVATE
     FMK_SUPPORT_DUMP
     DAVINCI_CLOUD
     google=ascend_private
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
 )
 
 target_compile_options(ge_runner PRIVATE
-    -O2
-    -fno-common
-    -Werror
-    -Wextra
-    -Wfloat-equal
     -fvisibility=default
+    $<$<CONFIG:Release>:-O2>
 )
 
 target_include_directories(ge_runner SYSTEM PRIVATE
@@ -189,7 +184,7 @@ target_link_libraries(ge_runner
 ############ install ############
 install(FILES
     ${CMAKE_CURRENT_BINARY_DIR}/engine_conf.json
-    ${CMAKE_CURRENT_BINARY_DIR}/optimizer_priority.pbtxt OPTIONAL
+    ${CMAKE_CURRENT_BINARY_DIR}/optimizer_priority.pbtxt ${INSTALL_OPTIONAL}
     DESTINATION ${INSTALL_LIBRARY_DIR}
 )
 endif()

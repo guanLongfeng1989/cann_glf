@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -57,6 +57,11 @@ class GraphManager {
   Status Finalize();
 
   /// @ingroup ge_graph
+  /// @brief Set default HCCL options
+  /// @return Status result of function
+  Status SetDefaultHcclOptions() const;
+
+  /// @ingroup ge_graph
   /// @brief add specific graph
   /// @param [in] graph_id graph id
   /// @param [out] Graph output graph
@@ -105,10 +110,10 @@ class GraphManager {
   /// @param [in] inputs input data
   /// @param [out] outputs output data
   /// @return Status result of function
-  Status RunGraphWithStreamAsync(const GraphId &graph_id, const rtStream_t stream, uint64_t session_id,
+  Status RunGraphWithStreamAsync(const GraphId &graph_id, const aclrtStream stream, uint64_t session_id,
                                  const std::vector<GeTensor> &inputs, std::vector<GeTensor> &outputs);
 
-  Status ExecuteGraphWithStreamAsync(const GraphId &graph_id, const rtStream_t stream,
+  Status ExecuteGraphWithStreamAsync(const GraphId &graph_id, const aclrtStream stream,
                                      const std::vector<gert::Tensor> &inputs, std::vector<gert::Tensor> &outputs);
 
   /// @ingroup ge_graph
@@ -124,10 +129,10 @@ class GraphManager {
                                GeRootModelPtr &ge_root_model, uint64_t session_id = 0, bool async = false);
 
   Status InnerLoadGraph(const GeRootModelPtr &ge_root_model, const GraphNodePtr &graph_node,
-                        const rtStream_t stream = nullptr) const;
+                        const aclrtStream stream = nullptr) const;
 
   Status LoadGraph(const uint32_t graph_id, const std::map<AscendString, AscendString> &options,
-      const rtStream_t stream);
+      const aclrtStream stream);
 
   Status BuildGraphForUnregisteredOp(const GraphId &graph_id, const std::vector<GeTensor> &inputs,
                                      GeRootModelPtr &ge_root_model, uint64_t session_id);
@@ -242,7 +247,7 @@ class GraphManager {
   void UpdateLocalOmgContext(GraphId graph_id);
   Status StartForRunGraph(const GraphNodePtr &graph_node, const std::vector<GeTensor> &inputs,
                           GeRootModelPtr &ge_root_model, uint64_t session_id = INVALID_SESSION_ID,
-                          const rtStream_t stream = nullptr);
+                          const aclrtStream stream = nullptr);
   Status TranFrameOp(const GraphNodePtr &graph_node);
   Status RegisterExternalAllocator(const void *const stream, AllocatorPtr allocator) const;
   Status UnregisterExternalAllocator(const void * const stream) const;
@@ -250,6 +255,7 @@ class GraphManager {
   bool GetLoadFlag(uint32_t graph_id) const;
   bool GetBuildFlag(uint32_t graph_id) const;
   Status GetCompiledFlag(uint32_t graph_id, bool &flag) const;
+  Status DumpDebugJSONPrint(uint32_t graph_id, uint32_t flags, AscendString &json_result);
   Status SetCompiledFlag(uint32_t graph_id, bool flag);
  private:
   struct CompilerStages {
@@ -300,9 +306,9 @@ class GraphManager {
   Status Build(const GraphNodePtr &graph_node, ComputeGraphPtr &compute_graph,
                GeRootModelPtr &ge_root_model, uint64_t session_id);
 
-  Status InnerRunGraphWithStream(const GraphNodePtr &graph_node, const GraphId &graph_id, rtStream_t stream,
+  Status InnerRunGraphWithStream(const GraphNodePtr &graph_node, const GraphId &graph_id, aclrtStream stream,
                                  const std::vector<GeTensor> &inputs, std::vector<GeTensor> &outputs);
-  
+
   Status ParseOptions(const std::map<std::string, std::string> &options);
 
   static void ParseOption(const std::map<std::string, std::string> &options, const std::string &key,
@@ -377,12 +383,14 @@ class GraphManager {
   Status RemoveIsolatedConst(ComputeGraphPtr &compute_graph);
   Status RemoveIsolatedConstInThisGraph(const ComputeGraphPtr &compute_graph) const;
 
-  Status AutofuseWithExtOptimize(ComputeGraphPtr &compute_graph, const std::vector<GeTensor> &inputs);
+  Status AfterPrecisionRefine(ComputeGraphPtr &compute_graph, const std::vector<GeTensor> &inputs) const;
   Status OptimizeStage1(ComputeGraphPtr &compute_graph);
   Status OptimizeStage2(ComputeGraphPtr &compute_graph);
   Status MemConflictProc(ComputeGraphPtr &compute_graph);
 
   Status SubexpressionMigration(ComputeGraphPtr &compute_graph) const;
+
+  Status ProcessNullableOutput(ComputeGraphPtr &compute_graph) const;
 
   bool CheckModelLoad(const GeRootModelPtr &ge_root_model, bool load_flag) const;
 

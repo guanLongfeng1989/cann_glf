@@ -131,8 +131,9 @@ std::string CurrentTimeInStr() {
   if (ptm == nullptr) {
     char_t err_buf[kMaxErrorStrLength + 1U] = {};
     const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrorStrLength);
+    const std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
     GELOGE(ge::FAILED, "[Check][Param]Localtime incorrect, errmsg %s", err_msg);
-    REPORT_INNER_ERR_MSG("E19999", "Localtime incorrect, errmsg %s", err_msg);
+    REPORT_INNER_ERR_MSG("E19999", "Localtime incorrect, reason:%s", reason.c_str());
     return "";
   }
 
@@ -186,7 +187,7 @@ bool CheckInputPathValid(const std::string &file_path, const std::string &atc_pa
     } else {
       char_t err_buf[kMaxErrorStrLength + 1U] = {};
       const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrorStrLength);
-      std::string reason = "[Error " + std::to_string(mmGetErrorCode()) + "] " + err_msg;
+      std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
       (void)REPORT_PREDEFINED_ERR_MSG("E13000", std::vector<const char *>({"path", "errmsg"}),
                                 std::vector<const char *>({file_path.c_str(), reason.c_str()}));
     }
@@ -198,7 +199,7 @@ bool CheckInputPathValid(const std::string &file_path, const std::string &atc_pa
   if (real_path.empty()) {
     char_t err_buf[kMaxErrorStrLength + 1U] = {};
     const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrorStrLength);
-    const std::string reason = "realpath error, errmsg:" + std::string(err_msg);
+    const std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
     PathValidErrReport(file_path, atc_param, reason);
     GELOGW("Path[%s]'s realpath is empty, errmsg[%s]", file_path.c_str(), err_msg);
     return false;
@@ -222,9 +223,9 @@ bool CheckInputPathValid(const std::string &file_path, const std::string &atc_pa
   // The absolute path points to a file that is not readable
   if (mmAccess2(real_path.c_str(), M_R_OK) != EN_OK) {
     char_t err_buf[kMaxErrorStrLength + 1U] = {};
-    const auto reason = "[Errno " + std::to_string(mmGetErrorCode()) + "] " +
-                        mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrorStrLength);
-    PathValidErrReport(file_path, atc_param, "cat not access, errmsg:" + reason);
+    const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrorStrLength);
+    const auto reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
+    PathValidErrReport(file_path, atc_param, reason);
     GELOGW("Read file[%s] unsuccessful, errmsg[%s]", file_path.c_str(), reason.c_str());
     return false;
   }
@@ -275,9 +276,9 @@ bool CheckOutputPathValid(const std::string &file_path, const std::string &atc_p
     if (mmAccess2(real_path.c_str(),
         static_cast<int32_t>(static_cast<uint32_t>(M_W_OK) | static_cast<uint32_t>(M_F_OK))) != EN_OK) {
       char_t err_buf[kMaxErrorStrLength + 1U] = {};
-      const auto reason = "[Errno " + std::to_string(mmGetErrorCode()) + "] " +
-                          mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrorStrLength);
-      PathValidErrReport(file_path, atc_param, "cat not access, errmsg:" + std::string(reason));
+      const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrorStrLength);
+      const auto reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
+      PathValidErrReport(file_path, atc_param, reason);
       GELOGW("Write file[%s] unsuccessful, errmsg[%s]", real_path.c_str(), reason.c_str());
       return false;
     }
@@ -299,10 +300,9 @@ bool CheckOutputPathValid(const std::string &file_path, const std::string &atc_p
       if (CreateDirectory(prefix_path) != 0) {
         char_t err_buf[kMaxErrorStrLength + 1U] = {};
         const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrorStrLength);
-        std::string reason =
-            "Directory creation failed. [Errno " + std::to_string(mmGetErrorCode()) + "] " + err_msg + ".";
-        PathValidErrReport(file_path, atc_param, "Can not create directory");
-        GELOGW("Can not create directory[%s].", file_path.c_str());
+        std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
+        PathValidErrReport(file_path, atc_param, reason);
+        GELOGW("Cannot create directory[%s].", file_path.c_str());
         return false;
       }
     }
@@ -508,5 +508,42 @@ Status CheckIoReuseAddrPairs(const std::vector<std::pair<size_t, size_t>> &io_sa
            output_idx, output_addr, input_idx, input_addr);
   }
   return SUCCESS;
+}
+
+void PrintOptionsWithLengthLimit(const std::map<AscendString, AscendString> &options, 
+                                 const std::string &prefix,
+                                 const size_t max_line_length) {
+  std::map<std::string, std::string> str_options;
+  
+  for (auto &option_item : options) {
+    if (option_item.first.GetLength() == 0) {
+      GELOGW("Option key is empty, skipping this option.");
+      continue;
+    }
+    
+    const std::string &key = option_item.first.GetString();
+    const std::string &val = option_item.second.GetString();
+    str_options[key] = val;
+  }
+  
+  PrintOptionsWithLengthLimit(str_options, prefix, max_line_length);
+}
+ 
+void PrintOptionsWithLengthLimit(const std::map<std::string, std::string> &options, 
+                                 const std::string &prefix,
+                                 const size_t max_line_length) {
+  for (const auto &item : options) {
+    const std::string &key = item.first;
+    const std::string &value = item.second;
+    
+    if (value.length() > max_line_length) {
+      GELOGI("[option]%s: %s, value: %s", prefix.c_str(), key.c_str(), value.substr(0, max_line_length).c_str());
+      for (size_t i = max_line_length; i < value.length(); i += max_line_length) {
+        GELOGI("%s", value.substr(i, max_line_length).c_str());
+      }
+    } else {
+      GELOGI("[option]%s: %s, value: %s.", prefix.c_str(), key.c_str(), value.c_str());
+    }
+  }
 }
 }  //  namespace ge

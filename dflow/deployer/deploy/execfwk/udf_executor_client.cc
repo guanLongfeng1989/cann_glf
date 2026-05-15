@@ -243,7 +243,7 @@ Status UdfExecutorClient::ForkAndInit(const deployer::ExecutorRequest_BatchLoadM
   const auto &model = model_desc.models(0);
   const auto &model_path = GetContext().base_dir + model.model_path();
   params.is_builtin = model.is_builtin_udf();
-  params.requeset_queue_id = req_msg_queue_id;
+  params.request_queue_id = req_msg_queue_id;
   params.response_queue_id = rsp_msg_queue_id;
 
   const auto &model_attrs = model.attrs();
@@ -438,7 +438,7 @@ Status UdfExecutorClient::GetModelMessageClients(
   std::unique_lock<std::mutex> guard(mutex_);
   const auto pid_iter = model_id_to_pids_.find(root_model_id);
   if (pid_iter == model_id_to_pids_.cend()) {
-    GELOGE(FAILED, "Can not find udf execute process for model %u.", root_model_id);
+    GELOGE(FAILED, "Cannot find udf execute process for model %u.", root_model_id);
     return FAILED;
   }
   for (const auto &pid : pid_iter->second) {
@@ -509,7 +509,7 @@ Status UdfExecutorClient::UnloadModel(uint32_t model_id) {
       (void)model_id_to_pids_.erase(iter);
     }
   }
-  // can not merge to ShutdownSubprocess loop, as it will be shutdown one by one.
+  // cannot merge to ShutdownSubprocess loop, as it will be shutdown one by one.
   for (const auto &pid : pids) {
     NotifySubprocessShutdown(pid);
     const auto iter_handle = pid_to_message_client_.find(pid);
@@ -755,7 +755,8 @@ done
 chmod -R 750 "$target_path"
 )");
 
-  GE_CHK_STATUS_RET(ProcessUtils::System(untar_cmd), "Failed to execute cmd[%s].", untar_cmd.c_str());
+  GE_CHK_STATUS_RET(ProcessUtils::System("/bin/bash << 'EOF'\n" + untar_cmd + "\nEOF"), "Failed to execute cmd[%s].",
+                    untar_cmd.c_str());
   return SUCCESS;
 }
 
@@ -772,7 +773,7 @@ Status UdfExecutorClient::ForkChildProcess(const deployer::ExecutorRequest_LoadM
                     {"--group_name", group_name},
                     {"--device_id", std::to_string(GetDeviceId())},
                     {"--phy_device_id", std::to_string(phy_device_id)},
-                    {"--req_queue_id", std::to_string(params.requeset_queue_id)},
+                    {"--req_queue_id", std::to_string(params.request_queue_id)},
                     {"--rsp_queue_id", std::to_string(params.response_queue_id)},
                     {"--base_dir", context.base_dir}};
   if (!params.npu_sched_model.empty()) {

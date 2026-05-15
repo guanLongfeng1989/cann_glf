@@ -20,7 +20,6 @@
 #include "ge/ge_api_types.h"
 #include "ge/ge_allocator.h"
 #include "kernel/memory/allocator/scalable_allocator.h"
-#include "runtime/base.h"
 #include "runtime/mem_allocator.h"
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "rts_caching_mem_allocator.h"
@@ -65,7 +64,7 @@ struct CachingMemAllocator : public ge::Allocator, public MemSynchronizer {
   static std::vector<CachingMemAllocator *> all_caching_mem_allocators_;
   ge::Status Synchronize() const override;
   void Recycle() override;
-  void SetStream(const rtStream_t stream) {
+  void SetStream(const aclrtStream stream) {
     stream_ = stream;
   }
 
@@ -88,7 +87,7 @@ struct CachingMemAllocator : public ge::Allocator, public MemSynchronizer {
   RtsFirstLevelPool rts_mem_allocator_;
   SpanAllocatorImp span_allocator_;
   std::unique_ptr<MemoryPool> memory_pool_;
-  rtStream_t stream_ = nullptr;
+  aclrtStream stream_ = nullptr;
 };
 }  // namespace memory
 }  // namespace gert

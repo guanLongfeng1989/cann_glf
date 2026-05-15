@@ -13,6 +13,7 @@
 #include <atomic>
 #include <set>
 #include <cstdlib>
+#include <graph/preprocess/hccl_offline_option_builder.h>
 
 #include "analyzer/analyzer.h"
 #include "common/plugin/ge_make_unique_util.h"
@@ -50,7 +51,7 @@
 #include "ge/ge_api_types.h"
 #include "common/checker.h"
 #include "graph/utils/op_type_utils.h"
-#include "register/custom_pass_helper.h"
+#include "graph/fusion/pass/pass_plugin_loader.h"
 
 namespace {
 
@@ -457,6 +458,8 @@ Status GeGenerator::Initialize(const std::map<std::string, std::string> &options
 }
 
 Status GeGenerator::Initialize(const std::map<std::string, std::string> &options, OmgContext &context) {
+  //备份并清空注册信息map
+  OperatorFactoryImpl::BackupAndClearRegInfoOnce();
   impl_ = ge::MakeShared<Impl>(context);
   if (impl_ == nullptr) {
     REPORT_INNER_ERR_MSG("E19999", "create Impl failed.");
@@ -464,6 +467,8 @@ Status GeGenerator::Initialize(const std::map<std::string, std::string> &options
     return MEMALLOC_FAILED;
   }
   GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
+  // 加载顺序遵循3.0目录结构，按op_graph->op_impl->op_proto->framework顺序加载，详细规则见PluginManager::GetOpsProtoPath注释
+  gert::OppPackageUtils::LoadAllOppPackage();
   std::string opsproto_path;
   Status ret = PluginManager::GetOpsProtoPath(opsproto_path);
   if (ret != SUCCESS) {
@@ -475,15 +480,15 @@ Status GeGenerator::Initialize(const std::map<std::string, std::string> &options
   std::map<std::string, std::string> option_tmp;
   option_tmp.emplace(std::pair<std::string, std::string>(string("ge.opsProtoLibPath"), opsproto_path));
   (void)manager->Initialize(option_tmp);
-  gert::OppPackageUtils::LoadAllOppPackage();
-  GE_ASSERT_SUCCESS(CustomPassHelper::Instance().Load());
+  GE_ASSERT_SUCCESS(fusion::LoadPassPlugins());
 
   ret = impl_->graph_manager_.Initialize(options);
   if (ret != SUCCESS) {
     GELOGE(GE_GENERATOR_GRAPH_MANAGER_INIT_FAILED, "[Call][Initialize] Graph manager initialize failed.");
     return GE_GENERATOR_GRAPH_MANAGER_INIT_FAILED;
   }
-
+  // 将备份的注册信息低优先级merge到当前map
+  OperatorFactoryImpl::MergeBackupCreatorsOnce();
   // get build mode
   auto iter = options.find(BUILD_MODE);
   if (iter != options.end()) {
@@ -501,7 +506,8 @@ Status GeGenerator::Finalize() {
   if (impl_ == nullptr) {
     return SUCCESS;
   }
-  CustomPassHelper::Instance().Unload();
+  // GeGenerator::Finalize 对应本轮构建流程结束，这里走进程级 shutdown。
+  (void)fusion::ShutdownPassPluginsForProcess();
   Status ret = impl_->graph_manager_.Finalize();
   if (ret != SUCCESS) {
     GELOGE(GE_GENERATOR_GRAPH_MANAGER_FINALIZE_FAILED, "[Call][Finalize] Graph manager finalize failed.");
@@ -597,7 +603,7 @@ void GeGenerator::Impl::SetOmSystemInfo(AttrHolder &obj) const {
   (void)ge::GetContext().GetOption(ge::FRAMEWORK_TYPE, framework_type);
   auto iter = ge::kFwkTypeToStr.find(framework_type);
   if (iter == ge::kFwkTypeToStr.end()) {
-    GELOGW("Can not find framework_type in the map.");
+    GELOGW("Cannot find framework_type in the map.");
   } else {
     set_model_attr_func(kFrameWorkType, iter->second);
   }
@@ -651,6 +657,13 @@ Status GeGenerator::GenerateModel(const Graph &graph, const std::string &file_na
   GeRootModelPtr ge_root_model = nullptr;
   GE_CHECK_NOTNULL_EXEC(impl_, return PARAM_INVALID);
   impl_->is_offline_ = is_offline;
+  std::string soc_version;
+  std::string hccl_sub_comm_config;
+  std::string cluster_config;
+  (void)GetContext().GetOption(SOC_VERSION, soc_version);
+  (void)GetContext().GetOption(HCCL_SUB_COMM_CONFIG, hccl_sub_comm_config);
+  (void)GetContext().GetOption(CLUSTER_CONFIG, cluster_config);
+  GE_CHK_STATUS_RET_NOLOG(HcclOfflineOptionBuilder::Instance().Initialize(soc_version, cluster_config, hccl_sub_comm_config));
   Status ret = impl_->BuildModel(graph, inputs, ge_root_model);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Build][Model] failed, ret:%u.", ret);
@@ -1428,7 +1441,7 @@ Status GeGenerator::CheckEngineTypeSupport(const NodePtr &node, OpEngineType eng
                               std::vector<const char *>({op_desc->GetName().c_str(), op_desc->GetType().c_str(),
                                                          ("engine name" + FmtToStr(op_engine_name)).c_str(),
                                                          "This optype is not registed"}));
-    GELOGE(FAILED, "[Check][Param] Can not find ops kernel, engine name:%s. op:%s(%s)", op_engine_name.c_str(),
+    GELOGE(FAILED, "[Check][Param] Cannot find ops kernel, engine name:%s. op:%s(%s)", op_engine_name.c_str(),
            op_desc->GetName().c_str(), op_desc->GetType().c_str());
     return FAILED;
   }
@@ -1455,7 +1468,7 @@ Status GeGenerator::CheckEngineTypeSupport(const NodePtr &node, OpEngineType eng
         "EZ3003", std::vector<const char *>({"opname", "optype"}),
         std::vector<const char *>({op_desc->GetName().c_str(), op_desc->GetType().c_str()}));
     GELOGE(FAILED,
-           "[Check][Param] Can not find any supported ops kernel info store by kernel_name %s,"
+           "[Check][Param] Cannot find any supported ops kernel info store by kernel_name %s,"
            "op type is %s, op name is %s",
            kernel_name.c_str(), op_desc->GetType().c_str(), op_desc->GetName().c_str());
   }

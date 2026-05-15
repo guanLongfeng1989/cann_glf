@@ -30,11 +30,11 @@ static bool EnableCastMaskModeOptimize(const std::string &input_dtype, const std
       // first is input dtype, second is output dtype
       {"uint8_t", "half"},    {"int64_t", "float"},    {"int64_t", "int32_t"}, {"half", "float"},
       {"half", "int32_t"},    {"half", "int16_t"},     {"half", "int8_t"},     {"half", "uint8_t"},
-      {"half", "int4_t"},     {"float", "half"},       {"float", "int64_t"},   {"float", "int32_t"},
-      {"float", "int16_t"},   {"float", "bfloat16_t"},   {"int4_t", "half"},     {"int16_t", "half"},
+      {"half", "int4b_t"},     {"float", "half"},       {"float", "int64_t"},   {"float", "int32_t"},
+      {"float", "int16_t"},   {"float", "bfloat16_t"},   {"int4b_t", "half"},     {"int16_t", "half"},
       {"int16_t", "float"},   {"int32_t", "float"},    {"int32_t", "int64_t"}, {"int32_t", "int16_t"},
       {"int32_t", "half"},    {"bfloat16_t", "float"}, {"bfloat16_t", "int32_t"}, {"uint8_t", "float"}, 
-      {"uint8_t", "int32_t"}, {"uint8_t", "int16_t"}, {"uint8_t", "int8_t"},   {"uint8_t", "int4_t"}, 
+      {"uint8_t", "int32_t"}, {"uint8_t", "int16_t"}, {"uint8_t", "int8_t"},   {"uint8_t", "int4b_t"}, 
       {"int64_t", "half"},    {"half", "int64_t"}};
   std::pair<std::string, std::string> src_cast_dst = {input_dtype, output_dtype};
   GELOGD("current cast from %s to %s", input_dtype.c_str(), output_dtype.c_str());
@@ -48,6 +48,7 @@ Status CastApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId
   (void)this->api_name_;
   auto x = inputs[0].get();
   auto y = outputs[0].get();
+  GELOGD("x, is_constant:%d", static_cast<int32_t>(x.is_constant));
   GELOGI("cast x_dtype:%d, y.dtype:%d.", static_cast<int32_t>(x.dtype), static_cast<int32_t>(y.dtype));
   GE_ASSERT_TRUE((x.dtype != y.dtype), "cast s_dtype:%d, y.dtype:%d", static_cast<int32_t>(x.dtype),
                  static_cast<int32_t>(y.dtype));
@@ -59,7 +60,9 @@ Status CastApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId
   ApiLoopParams param;
   std::vector<Tensor> ub_inputs;
   std::vector<Tensor> ub_outputs;
-  ub_inputs.push_back(x);
+  if (!x.is_constant) {
+    ub_inputs.push_back(x);
+  }
   ub_outputs.push_back(y);
   VectorizedAxisLoopMergeStatus merge_info;
   bool status = GenerateVectorizedAxisMergeStatus(ub_inputs, ub_outputs, merge_info, tpipe);
@@ -75,11 +78,18 @@ Status CastApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId
   id = it->second;
 
   size_t outer_repeats_size = param.outer_repeats.size();
+  std::string scalar_local_blk_tensor_name = "local_blk_tensor_of_" + x.name;
   if (outer_repeats_size == 0U) {
     GELOGD("outer_repeats_size is 0, x_dtype = %s, y_dtype = %s", x_dtype.c_str(), y_dtype.c_str());
-    ss << "CastExtend(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
-       << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << x.actual_size << ", " << tpipe.tmp_buf
-        << "_" << std::to_string(id) << ");" << std::endl;
+    if (x.is_constant) {
+      ss << "CastExtend(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], "
+         << scalar_local_blk_tensor_name << "[0], " << y.actual_size << ", "
+         << tpipe.tmp_buf << "_" << std::to_string(id) << ");" << std::endl;
+    } else {
+      ss << "CastExtend(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
+         << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << x.actual_size << ", " << tpipe.tmp_buf
+         << "_" << std::to_string(id) << ");" << std::endl;
+    }
   } else {
     if (EnableCastMaskModeOptimize(x_dtype, y_dtype)) {
       GELOGD("enable cast mask mode optimize, x_dtype = %s, y_dtype = %s", x_dtype.c_str(), y_dtype.c_str());

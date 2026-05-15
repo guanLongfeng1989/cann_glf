@@ -16,7 +16,6 @@
 #include "event_handler.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
 #include "common/profiling/profiling_init.h"
-#include "common/utils/bind_cpu_utils.h"
 #include "dflow/base/utils/process_utils.h"
 #include "common/utils/memory_statistic_manager.h"
 #include "common/config/device_debug_config.h"
@@ -313,7 +312,7 @@ void EngineDaemon::TransArray2ArgsOption(const int32_t start, const int32_t end,
     constexpr size_t kValuePos = 1UL;
     std::vector<std::string> pair = StringUtils::Split(str, '=');
     if (pair.size() != kPairArgsNum) {
-      GELOGW("Can not parse args in %s.", argv[var_id]);
+      GELOGW("Cannot parse args in %s.", argv[var_id]);
       continue;
     }
     args_option.emplace(pair[kKeyPos], pair[kValuePos]);

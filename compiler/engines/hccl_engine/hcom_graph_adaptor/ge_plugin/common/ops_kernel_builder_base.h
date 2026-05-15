@@ -38,18 +38,19 @@ class HCCLOpsKernelBuilder : public ge::OpsKernelBuilder {
                                   std::vector<domi::TaskDef> &taskDefList) = 0;
 
  protected:
-  virtual HcclResult GetSupportedOP(std::vector<std::string> &hcclSupportOp) const {
+  virtual HcclResult GetSupportedOP([[maybe_unused]] std::vector<std::string> &hcclSupportOp) const {
     return HCCL_SUCCESS;
   };
-  virtual HcclResult SetOpMemAttr(ge::Node &node, const std::string &sCollectiveType, const u64 &opMemSize) {
+  virtual HcclResult SetOpMemAttr([[maybe_unused]] ge::Node &node, [[maybe_unused]] const std::string &sCollectiveType,
+                                  [[maybe_unused]] const u64 &opMemSize) {
     return HCCL_SUCCESS;
   };
-  virtual HcclResult SetOpAtomicInputIndex(ge::Node &node, const std::string &sCollectiveType) {
+  virtual HcclResult SetOpAtomicInputIndex([[maybe_unused]] ge::Node &node, [[maybe_unused]] const std::string &sCollectiveType) {
     return HCCL_SUCCESS;
   };
   virtual HcclResult CheckSupportedOP(const std::string &sCollectiveType) const;
   HcclResult SetOpOutputMemSize(ge::Node &node, const std::string &sCollectiveType);
-  HcclResult CalcHCCLOutputMemSize(const std::string &sCollectiveType, int64_t &memSize);
+  HcclResult CalcHCCLOutputMemSize(const std::string &sCollectiveType, int64_t &memSize, const ge::GeTensorDesc &desc_temp);
 };
 }  // namespace hccl
 #endif  // __OPS_KERNEL_INFO_STORE__BASEH__

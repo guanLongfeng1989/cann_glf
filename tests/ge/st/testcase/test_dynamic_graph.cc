@@ -25,7 +25,6 @@
 #include "engines/manager/opskernel_manager/ops_kernel_manager.h"
 #include "hybrid/common/npu_memory_allocator.h"
 #include "graph/bin_cache/node_compile_cache_module.h"
-#include "dflow/compiler/pne/process_node_engine_manager.h"
 #include "register/op_tiling_registry.h"
 #include "lowering/graph_converter.h"
 #include "runtime/model_v2_executor.h"
@@ -57,8 +56,6 @@
 #include "ge_graph_dsl/assert/graph_assert.h"
 #include "graph/ge_context.h"
 #include "graph/bin_cache/op_binary_cache.h"
-#include "dflow/compiler/pne/npu/npu_process_node_engine.h"
-#include "dflow/compiler/pne/cpu/cpu_process_node_engine.h"
 
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/graph_utils.h"
@@ -346,7 +343,7 @@ Graph BuildFuzzCompileUnknownRankGraph() {
         .Attr("offset_x", (int32_t)1)
         .Build("conv2d");
   conv2d->SetOpEngineName("AIcoreEngine");
-  conv2d->SetOpKernelLibName("AIcoreEngine");  // fake op can not do that?
+  conv2d->SetOpKernelLibName("AIcoreEngine");  // fake op cannot do that?
 
   auto netoutput = OP_CFG(NETOUTPUT)
         .TensorDesc(FORMAT_NCHW, DT_FLOAT, shape)
@@ -377,12 +374,12 @@ Graph BuildFuzzCompileOriginGraphWithUBfusion() {
         .Attr("dilations", test_int64_list_attr).Attr("groups", (int32_t)1).Attr("offset_x", (int32_t)1)
         .Build("conv2d");
   conv2d->SetOpEngineName("AIcoreEngine");
-  conv2d->SetOpKernelLibName("AIcoreEngine");  // fake op can not do that?
+  conv2d->SetOpKernelLibName("AIcoreEngine");  // fake op cannot do that?
 
   auto relu = OP_CFG(RELU).TensorDesc(FORMAT_NCHW, DT_FLOAT, unknown_shape)
         .InCnt(1).OutCnt(1).Build("relu");
   relu->SetOpEngineName("AIcoreEngine");
-  relu->SetOpKernelLibName("AIcoreEngine");  // fake op can not do that? // fe should insure kernel lib name
+  relu->SetOpKernelLibName("AIcoreEngine");  // fake op cannot do that? // fe should insure kernel lib name
 
   auto netoutput_sub = OP_CFG("_RetVal").TensorDesc(FORMAT_NCHW, DT_FLOAT, unknown_shape)
         .InCnt(1).OutCnt(1).Attr(ATTR_NAME_PARENT_NODE_INDEX, 0).Build("netoutput_sub");
@@ -399,7 +396,7 @@ Graph BuildFuzzCompileOriginGraphWithUBfusion() {
         .Attr("dilations", test_int64_list_attr).Attr("groups", (int32_t)1).Attr("offset_x", (int32_t)1)
         .Attr("_original_fusion_graph", fuse_origin_graph).Build("conv2d_fused");
   conv2d_fused->SetOpEngineName("AIcoreEngine");
-  conv2d_fused->SetOpKernelLibName("AIcoreEngine");  // fake op can not do that?
+  conv2d_fused->SetOpKernelLibName("AIcoreEngine");  // fake op cannot do that?
 
   DEF_GRAPH(g1) {
     CHAIN(NODE(data_a)->NODE(conv2d_fused)->NODE("netoutput", NETOUTPUT));
@@ -1896,11 +1893,6 @@ TEST_F(DynamicGraphTest, TestControlOp_While) {
 }
 
 TEST_F(DynamicGraphTest, TestHostCpu) {
-  auto cpu_engine = std::make_shared<CPUProcessNodeEngine>();
-  EXPECT_NE(cpu_engine, nullptr);
-  ProcessNodeEngineManager::GetInstance().init_flag_ = false;
-  auto fn = []()->::ge::ProcessNodeEngine * { return new (std::nothrow) ge::CPUProcessNodeEngine(); };
-  EXPECT_EQ(ProcessNodeEngineManager::GetInstance().RegisterEngine("HOST_CPU", cpu_engine, fn), SUCCESS);
   MmpaStub::GetInstance().SetImpl(std::make_shared<MockMmpa>());
   MockForGenerateTask("DNN_VM_HOST_CPU_OP_STORE", GenerateTaskForHostCpu);
   GeTensorDesc tensor_desc(GeShape{});
@@ -1962,11 +1954,6 @@ TEST_F(DynamicGraphTest, TestHostCpu) {
 }
 
 TEST_F(DynamicGraphTest, TestDtResourceHostCpu) {
-  auto cpu_engine = std::make_shared<CPUProcessNodeEngine>();
-  EXPECT_NE(cpu_engine, nullptr);
-  ProcessNodeEngineManager::GetInstance().init_flag_ = false;
-  auto fn = []()->::ge::ProcessNodeEngine * { return new (std::nothrow) ge::CPUProcessNodeEngine(); };
-  EXPECT_EQ(ProcessNodeEngineManager::GetInstance().RegisterEngine("HOST_CPU", cpu_engine, fn), SUCCESS);
   MmpaStub::GetInstance().SetImpl(std::make_shared<MockMmpa>());
   MockForGenerateTask("DNN_VM_HOST_CPU_OP_STORE", GenerateTaskForHostCpu);
   GeTensorDesc tensor_desc(GeShape{});
@@ -2575,22 +2562,25 @@ TEST_F(DynamicGraphTest, TestSingleOpWithSubGraph) {
 }
 
 TEST_F(DynamicGraphTest, TestAicpuKernels) {
-  auto mock_memcpy = [](void *dst, uint64_t dest_max, const void *src, uint64_t count, rtMemcpyKind_t kind) -> int {
-    if (count == 0) {
-      return RT_ERROR_NONE;
-    }
-    if (count == sizeof(aicpu::FWKAdapter::ResultSummary) && kind == RT_MEMCPY_DEVICE_TO_HOST) {
-      aicpu::FWKAdapter::ResultSummary summary{};
-      summary.shape_data_size = 8;
-      summary.raw_data_size = 4;
-      return memcpy_s(dst, dest_max, &summary, count);
-    } else {
-      return memcpy_s(dst, dest_max, src, count);
+  class MockAclMemcpy : public AclRuntimeStub {
+   public:
+    // MOCK_METHOD5(aclrtMemcpy, int32_t(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind));
+    aclError aclrtMemcpy(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind) {
+      if (count == 0) {
+        return RT_ERROR_NONE;
+      }
+      if (count == sizeof(aicpu::FWKAdapter::ResultSummary) && kind == ACL_MEMCPY_DEVICE_TO_HOST) {
+        aicpu::FWKAdapter::ResultSummary summary{};
+        summary.shape_data_size = 8;
+        summary.raw_data_size = 4;
+        return memcpy_s(dst, destMax, &summary, count);
+      } else {
+        return memcpy_s(dst, destMax, src, count);
+      }
     }
   };
-  auto runtime_stub = std::make_shared<MockMemcpy>();
-  RuntimeStub::SetInstance(runtime_stub);
-  EXPECT_CALL(*runtime_stub, rtMemcpy).WillRepeatedly(testing::Invoke(mock_memcpy));
+  auto acl_runtime_stub = std::make_shared<MockAclMemcpy>();
+  AclRuntimeStub::SetInstance(acl_runtime_stub);
 
   auto generate_aicpu_type_4_kernels =
       [](const Node &node, RunContext &context, std::vector<domi::TaskDef> &tasks) -> Status {
@@ -2661,28 +2651,32 @@ TEST_F(DynamicGraphTest, TestAicpuKernels) {
   MockForGenerateTask("aicpu_tf_kernel", generate_tf_type_3_kernel_check_overflow);
   BuildAndExecDynamicOnlineModelExp(SUCCESS);
   unsetenv(kEnvOverFlowPath);
+  AclRuntimeStub::Reset();
 
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
 }
 
 TEST_F(DynamicGraphTest, TesthostAicpuKernels) {
   const uint32_t topic_type_flag = RT_KERNEL_HOST_ONLY;
-  auto mock_memcpy = [](void *dst, uint64_t dest_max, const void *src, uint64_t count, rtMemcpyKind_t kind) -> int {
-    if (count == 0) {
-      return RT_ERROR_NONE;
-    }
-    if (count == sizeof(aicpu::FWKAdapter::ResultSummary) && kind == RT_MEMCPY_HOST_TO_HOST) {
-      aicpu::FWKAdapter::ResultSummary summary{};
-      summary.shape_data_size = 8;
-      summary.raw_data_size = 4;
-      return memcpy_s(dst, dest_max, &summary, count);
-    } else {
-      return memcpy_s(dst, dest_max, src, count);
+  class MockAclMemcpy : public AclRuntimeStub {
+   public:
+    // MOCK_METHOD5(aclrtMemcpy, int32_t(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind));
+    aclError aclrtMemcpy(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind) {
+      if (count == 0) {
+        return RT_ERROR_NONE;
+      }
+      if (count == sizeof(aicpu::FWKAdapter::ResultSummary) && kind == ACL_MEMCPY_HOST_TO_HOST) {
+        aicpu::FWKAdapter::ResultSummary summary{};
+        summary.shape_data_size = 8;
+        summary.raw_data_size = 4;
+        return memcpy_s(dst, destMax, &summary, count);
+      } else {
+        return memcpy_s(dst, destMax, src, count);
+      }
     }
   };
-  auto runtime_stub = std::make_shared<MockMemcpy>();
-  RuntimeStub::SetInstance(runtime_stub);
-  EXPECT_CALL(*runtime_stub, rtMemcpy).WillRepeatedly(testing::Invoke(mock_memcpy));
+  auto acl_runtime_stub = std::make_shared<MockAclMemcpy>();
+  AclRuntimeStub::SetInstance(acl_runtime_stub);
 
   auto generate_aicpu_type_4_kernels = [](const Node &node, RunContext &context,
                                           std::vector<domi::TaskDef> &tasks) -> Status {
@@ -2744,6 +2738,7 @@ TEST_F(DynamicGraphTest, TesthostAicpuKernels) {
   MockForGenerateTask("aicpu_ascend_kernel", generate_tf_type_3_kernel_blocking);
   MockForGenerateTask("aicpu_tf_kernel", generate_tf_type_3_kernel_blocking);
   BuildAndExecDynamicOnlineModel();
+  AclRuntimeStub::Reset();
 }
 
 TEST_F(DynamicGraphTest, TestType2AndGeLocal) {
@@ -2798,7 +2793,7 @@ TEST_F(DynamicGraphTest, TestInferShapeForSubgraph) {
 
     fake_type2_op->SetOpInferDepends({"__input0"});
     fake_type2_op->SetOpEngineName("AIcoreEngine");
-    fake_type2_op->SetOpKernelLibName("AIcoreEngine");  // fake op can not do that?
+    fake_type2_op->SetOpKernelLibName("AIcoreEngine");  // fake op cannot do that?
 
     auto ret_val = OP_CFG("_RetVal")
         .InCnt(1)

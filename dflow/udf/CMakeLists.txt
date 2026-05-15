@@ -121,15 +121,10 @@ target_compile_definitions(udf_executor PRIVATE
 )
 
 target_compile_options(udf_executor PRIVATE
-    -O2
     -fno-strict-aliasing
     -fvisibility=hidden
     -Wno-unused-parameter   # protobuf has many unused-parameter alarms
     -Wno-array-bounds       # protobuf has array-bounds alarms on higher g++
-    -Werror
-    -Wextra
-    -Wfloat-equal
-    -fno-common
 )
 
 target_link_libraries(udf_executor PRIVATE
@@ -156,7 +151,7 @@ target_link_libraries(udf_executor PRIVATE
 set(INSTALL_LIBRARY_DIR lib)
 set(INSTALL_RUNTIME_DIR lib)
 
-install(TARGETS udf_executor OPTIONAL
+install(TARGETS udf_executor ${INSTALL_OPTIONAL}
     EXPORT udf_executor-targets
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}
     RUNTIME DESTINATION ${INSTALL_RUNTIME_DIR}

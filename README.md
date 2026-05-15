@@ -1,4 +1,4 @@
-# GE
+# GE（Graph Engine 图引擎）
 
 ## 🔥 Latest News
 
@@ -28,15 +28,16 @@ GE 提供对 PyTorch、TensorFlow 前端的友好接入能力，并同时支持 
 
 如果希望深入了解 GE 的内部设计、架构机制与开发流程，可参考以下文档：
 
-* [GE 架构说明文档](docs/architecture.md)：介绍核心组件、执行流程、优化机制等内部原理。
+* [GE 架构说明文档](docs/architecture/architecture.md)：介绍核心组件、执行流程、优化机制等内部原理。
 * [贡献指南](CONTRIBUTING.md)：说明如何提交 Issue、Pull Request 以及代码规范。
+* [AI Agent支持](.opencode/README.md)：介绍仓内默认使用的一些skills及使用agent辅助开发流程
 
 ## 🌐 生态集成
 
 以下项目已集成 GE 作为推理或图模式后端：
 
 - **TorchAir**：将 GE 接入 PyTorch 图模式。[链接](https://gitcode.com/Ascend/torchair)
-- **TFA（TensorFlow Adapter）**：将 GE 作为 TensorFlow 后端（开源筹备中）
+- **TFA（TensorFlow Adapter）**：将 GE 作为 TensorFlow 后端。[链接](https://gitcode.com/cann/tensorflow)
 - **JittorInfer**：基于昇腾芯片的大模型 C++ 推理框架。[链接](https://github.com/Jittor/JittorInfer)
 - **Triton GE Backend**：GE 的 Triton Inference Server 后端。[链接](https://gitcode.com/cann/triton-inference-server-ge-backend)
 
@@ -47,3 +48,6 @@ GE 提供对 PyTorch、TensorFlow 前端的友好接入能力，并同时支持 
 -   [安全声明](SECURITY.md)
 -   [许可证](LICENSE)
 
+## 📝 联系我们
+
+<img src="docs\GE_contact.png">

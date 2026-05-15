@@ -127,6 +127,19 @@ bool CollectOutputDtypes(const ascir::NodeView &node, std::vector<ge::DataType> 
     output_dtypes.emplace_back(node->inputs()[0]->attr.dtype);
     return true;
   }
+
+  // ArgMaxMultiRPhase1有两个输出（value和index），dtype不同，直接收集所有输出
+  if (node->GetType() == "ArgMaxMultiRPhase1") {
+    for (auto output : node->outputs()) {
+      if (output->attr.dtype == ge::DT_UNDEFINED) {
+        return true;
+      }
+      output_dtypes.push_back(output->attr.dtype);
+    }
+    return true;
+  }
+
+  // 其他节点：检查所有输出的dtype是否一致
   std::set<ge::DataType> unique_dtypes;
   for (auto output : node->outputs()) {
     if (output->attr.dtype == ge::DT_UNDEFINED) {
@@ -140,8 +153,7 @@ bool CollectOutputDtypes(const ascir::NodeView &node, std::vector<ge::DataType> 
 }
 
 Status IsDataTypeSupported(const ascir::ImplGraph &graph) {
-  std::set<string> ignore_node_type = {"Ge", "Eq", "Ne", "Gt", "Le", "Broadcast", "Nop", "Sign", "LogicalNot",
-                                       "LogicalOr", "LogicalAnd", "Concat", "Select", "Where", "Ub2ub", "BitwiseAnd", "Split"};
+  std::set<string> ignore_node_type = {"Broadcast"};
   for (const auto &node : graph.GetAllNodes()) {
     // 对于动态输入和动态输出的节点，不进行类型检测
     const auto &ir_inputs = node->GetOpDescBarePtr()->GetIrInputs();
@@ -186,7 +198,7 @@ Status IsRepeatStrideValid(const ascir::ImplGraph &graph) {
                      "does not match stride size %d, which is invalid.", node->GetNamePtr(), out->attr.axis.size(),
                      out->attr.strides.size());
       GE_ASSERT_TRUE(out->attr.vectorized_axis.size() == out->attr.vectorized_strides.size(), "Node(%s) output tensor "
-                     "vectorized axis size %d does not match vectorized stride size %d, which is invalid.",
+                     "vectorized_axis size %d does not match vectorized_strides size %d, which is invalid.",
                      node->GetNamePtr(), out->attr.vectorized_axis.size(), out->attr.vectorized_strides.size());
     }
   }
@@ -202,7 +214,7 @@ Status IsGraphNodeValid(const ascir::ImplGraph &graph) {
   return ge::SUCCESS;
 }
 
-Status CheckGraphValidity(const ascir::ImplGraph &graph) {
+Status CheckSingleGraphValidity(const ascir::ImplGraph &graph) {
   GE_ASSERT_SUCCESS(IsDataTypeSupported(graph), "Graph: %s check dtype failed", graph.GetName().c_str());
   // matmul模板不走正常schedule流程，暂不做后续校验。
   if (ascgen_utils::IsCubeType(graph)) {
@@ -212,4 +224,14 @@ Status CheckGraphValidity(const ascir::ImplGraph &graph) {
   GE_ASSERT_SUCCESS(IsGraphNodeValid(graph), "Graph: %s check graph node failed", graph.GetName().c_str());
   return ge::SUCCESS;
 }
+
+Status CheckGraphValidity(const ascir::ImplGraph &graph) {
+  GE_ASSERT_SUCCESS(CheckSingleGraphValidity(graph), "CheckSingleGraphValidity failed");
+  std::vector<ge::AscGraph> sub_graphs;
+  GE_ASSERT_SUCCESS(graph.GetAllSubGraphs(sub_graphs), "Graph: %s get sub graph failed", graph.GetName().c_str());
+  for (auto sub_graph : sub_graphs) {
+    GE_ASSERT_SUCCESS(CheckSingleGraphValidity(sub_graph), "SubGraph: %s check validity failed", sub_graph.GetName().c_str());
+  }
+  return ge::SUCCESS;
 }
+} // namespace codegen

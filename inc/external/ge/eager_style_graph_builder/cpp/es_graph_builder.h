@@ -40,7 +40,7 @@ std::unique_ptr<Tensor> CreateTensor(const T *value, const int64_t *dims, int64_
   int64_t shape_size = 1;  // dims为空代表标量，默认值使用1
   std::vector<int64_t> dims_vec;
   Shape shape;
-  if (dims != nullptr) {
+  if ((dims != nullptr) && (dim_num > 0)) {
     dims_vec.assign(dims, dims + dim_num);
     shape = Shape{dims_vec};
     shape_size = shape.GetShapeSize();
@@ -107,8 +107,8 @@ EsCTensorHolder *EsCreateConst(EsCGraphBuilder *graph, const T *value, const int
   auto node = ge::es::CompliantNodeBuilder(graph->GetGraph())
                   .OpType("Const")
                   .Name(graph->GenerateNodeName("Const").GetString())
-                  .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                  .IrDefAttrs({{"value", ge::es::CompliantNodeBuilder::kEsAttrOptional, "VT_TENSOR", av}})
+                  .IrDefOutputsV2({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                  .IrDefAttrsV2({{"value", ge::es::CompliantNodeBuilder::kEsAttrOptional, "VT_TENSOR", av}})
                   .InstanceOutputShape("y", tensor->GetTensorDesc().GetShape().GetDims())
                   .InstanceOutputDataType("y", dt)
                   .InstanceOutputFormat("y", format)

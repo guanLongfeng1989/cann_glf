@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -64,7 +64,7 @@
 #include "graph/passes/standard_optimize/remove_unsupported_op/stop_gradient_pass.h"
 #include "graph/passes/control_flow_and_stream/switch_dead_branch_elimination.h"
 #include "graph/passes/standard_optimize/unused_const_pass.h"
-#include "graph/passes/feature/inner_tensor_move_add_pass.h"
+#include "graph/passes/feature/inner_identity_add_pass.h"
 #include "graph/passes/variable_optimize/var_is_initialized_op_pass.h"
 #include "graph/passes/variable_optimize/variable_prepare_op_pass.h"
 #include "graph/passes/shape_optimize/mark_force_unknown_for_cond_pass.h"
@@ -76,6 +76,7 @@
 #include "graph/utils/type_utils_inner.h"
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/op_desc_utils_ex.h"
+#include "graph/utils/tensor_utils_ex.h"
 #include "graph/ir_definitions_recover.h"
 #include "graph/passes/pass_manager.h"
 #include "api/gelib/gelib.h"
@@ -639,7 +640,7 @@ Status ModifyTensorDescStorageFormatAndShape(const OpDescPtr &op_desc, Idx2Tenso
     int64_t size = 0;
     graphStatus graph_status = GRAPH_FAILED;
     if (use_align_size) {
-      graph_status = TensorUtils::GetTensorMemorySizeInBytes(*idx_2_tensor_desc.second, size);
+      graph_status = TensorUtilsEx::GetTensorMemorySizeInBytesWithAutoPadding(*idx_2_tensor_desc.second, size);
     } else {
       graph_status = TensorUtils::GetTensorSizeInBytes(*idx_2_tensor_desc.second, size);
     }
@@ -651,7 +652,7 @@ Status ModifyTensorDescStorageFormatAndShape(const OpDescPtr &op_desc, Idx2Tenso
       return FAILED;
     }
     ge::TensorUtils::SetSize(*idx_2_tensor_desc.second, size);
-    // this attr means its heavy op, its stroage format will be spread to other op by fe.
+    // this attr means its heavy op, its storage format will be spread to other op by fe.
     if (storage_shape_dims.empty()) {
       bool enable_storage_format_spread = true;
       AttrUtils::GetBool(op_desc, "_enable_storage_format_spread", enable_storage_format_spread);
@@ -667,9 +668,9 @@ Status CheckIfDynamicBatchScene(const NodePtr &data_node, bool &is_dynamic_batch
   std::string related_node_name;
   if (AttrUtils::GetStr(data_node->GetOpDesc(), kMbatchSwitchnName, related_node_name)) {
     if (related_node_name.empty()) {
-      REPORT_INNER_ERR_MSG("E19999", "The data node %s has switchn node flag, but the value is empty",
+      REPORT_INNER_ERR_MSG("E19999", "The data node %s has SwitchN node flag, but the value is empty",
                          data_node->GetName().c_str());
-      GELOGE(INTERNAL_ERROR, "[Check][Param] The data node %s has switchn node flag, but the value is empty",
+      GELOGE(INTERNAL_ERROR, "[Check][Param] The data node %s has SwitchN node flag, but the value is empty",
              data_node->GetName().c_str());
       return INTERNAL_ERROR;
     }
@@ -684,9 +685,9 @@ Status CheckIfDynamicBatchScene(const NodePtr &data_node, bool &is_dynamic_batch
     }
 
     if (mbatch_case_node == nullptr) {
-      REPORT_INNER_ERR_MSG("E19999", "The data node %s has switchn node %s, but can not find it on the graph",
+      REPORT_INNER_ERR_MSG("E19999", "The data node %s has SwitchN node %s, but cannot find it on the graph",
                          data_node->GetName().c_str(), related_node_name.c_str());
-      GELOGE(INTERNAL_ERROR, "[Check][Param] The data node %s has switchn node %s, but can not find it on the graph",
+      GELOGE(INTERNAL_ERROR, "[Check][Param] The data node %s has SwitchN node %s, but cannot find it on the graph",
              data_node->GetName().c_str(), related_node_name.c_str());
       return INTERNAL_ERROR;
     }
@@ -753,7 +754,7 @@ Status ProcessInputDtDynShape(const NodePtr &node_ptr, const DataType &dt_set) {
     int64_t input_shape_size = 0;
     int64_t output_shape_size = 0;
     ge::graphStatus input_graph_status = ge::TensorUtils::GetTensorSizeInBytes(*input, input_shape_size);
-    ge::graphStatus output_graph_status = ge::TensorUtils::GetTensorMemorySizeInBytes(*input, output_shape_size);
+    ge::graphStatus output_graph_status = ge::TensorUtilsEx::GetTensorMemorySizeInBytesWithAutoPadding(*input, output_shape_size);
     if (input_graph_status != ge::GRAPH_SUCCESS && output_graph_status != ge::GRAPH_SUCCESS) {
       REPORT_INNER_ERR_MSG("E19999", "Get input tensor size failed, op:%s(%s), index:0",
                         op_desc->GetName().c_str(), op_desc->GetType().c_str());
@@ -1132,7 +1133,7 @@ Status GetDynamicInputShapeRange(const std::vector<GeTensor> &user_input,
   auto iter = graph_option.find(OPTION_EXEC_DATA_INPUTS_SHAPE_RANGE);
   bool enable_input_shape_range = (iter != graph_option.end()) && (!iter->second.empty());
   if (!enable_input_shape_range) {
-    GELOGD("GraphOption: %s value is dynamic_execute, without input shape range, lauch fuzz compile mode.",
+    GELOGD("GraphOption: %s value is dynamic_execute, without input shape range, launch fuzz compile mode.",
            OPTION_EXEC_DYNAMIC_EXECUTE_MODE);
     // currently ge.shape_generalized_build_mode has been set by tfa
     // here set bin_mode to one_node_multi_bin
@@ -1543,11 +1544,11 @@ Status GraphPrepare::AdjustDataOpOutput(const NodePtr &node) const {
   }
 
   int64_t tensor_size = 0;
-  graphStatus graph_status = TensorUtils::GetTensorMemorySizeInBytes(output, tensor_size);
+  graphStatus graph_status = TensorUtilsEx::GetTensorMemorySizeInBytesWithAutoPadding(output, tensor_size);
   if (graph_status != GRAPH_SUCCESS) {
-    REPORT_INNER_ERR_MSG("E19999", "GetTensorMemorySize by ouput index:0 of op:%s(%s) failed",
+    REPORT_INNER_ERR_MSG("E19999", "GetTensorMemorySize by output index:0 of op:%s(%s) failed.",
                       op_desc_ptr->GetName().c_str(), op_desc_ptr->GetType().c_str());
-    GELOGE(graph_status, "[Call][GetTensorMemorySizeInBytes] failed, op:%s", node->GetName().c_str());
+    GELOGE(graph_status, "[Call][GetTensorMemorySizeInBytesWithAutoPadding] failed, op:%s", node->GetName().c_str());
     return FAILED;
   }
   TensorUtils::SetSize(output, tensor_size);
@@ -1601,7 +1602,7 @@ Status GraphPrepare::UpdateDataInputOutputDesc(int64_t index, const OpDescPtr &o
   GE_IF_BOOL_EXEC(shape_size == 0 && desc.GetShape().GetDimNum() == 0, shape_size = static_cast<int64_t>(length));
   ge::TensorUtils::SetSize(desc, shape_size);
 
-  // this attr set by tune moudle, because in tune mode ge can not decide when to refresh data format
+  // this attr set by tune module, because in tune mode ge cannot decide when to refresh data format
   // by user input.
   bool skip_refresh_data_format = false;
   (void) AttrUtils::GetBool(op, "_skip_refresh_data_format", skip_refresh_data_format);
@@ -2571,7 +2572,7 @@ void GraphPrepare::TypeConversionOfConstant() const {
       }
     }
   } else {
-    GELOGD("Trans CONSTANTOP to CONSTANT in inferrence.");
+    GELOGD("Trans CONSTANTOP to CONSTANT in inference.");
     for (ge::NodePtr &n : compute_graph_->GetAllNodes()) {
       // This can ensure that n is not a null pointer
       auto op_desc = n->GetOpDesc();
@@ -2610,8 +2611,8 @@ Status GraphPrepare::ProcessNetOutput() const {
     graph_passes_before_infershape.AddPass("ProcessNetOutput::NetOutputPass", new (std::nothrow) NetOutputPass);
     graph_passes_before_infershape.AddPass("ProcessNetOutput::DataPass",
                                            new (std::nothrow) DataPass);  // Add NetOutput first.
-    graph_passes_before_infershape.AddPass("ProcessNetOutput::InnerTensorMoveAddPass",
-                                           new(std::nothrow) InnerTensorMoveAddPass);
+    graph_passes_before_infershape.AddPass("ProcessNetOutput::InnerIdentityAddPass",
+                                           new(std::nothrow) InnerIdentityAddPass);
   } catch (std::bad_alloc &) {
     REPORT_INNER_ERR_MSG("E19999", "bad memory allocation occur when add Pass");
     GELOGE(INTERNAL_ERROR, "[Add][Pass] failed, bad memory allocation occurs.");
@@ -2647,19 +2648,18 @@ Status GraphPrepare::CheckAndUpdateInput(const std::vector<GeTensor> &user_input
     GELOGE(ret, "[Update][Input] fail, ret:%u", ret);
     return ret;
   }
-  if (user_input.size() != 0) {
-    ret = CheckConstOp();
-    if (ret != SUCCESS) {
-      GELOGE(ret, "[Check][ConstOp] fail, ret:%u", ret);
-      return ret;
-    }
-  } else {
-    ret = compute_graph_->TopologicalSorting();
-    if (ret != SUCCESS) {
-      REPORT_INNER_ERR_MSG("E19999", "Topological sorting failed");
-      GELOGE(ret, "[Call][TopologicalSorting] failed.");
-      return FAILED;
-    }
+
+  ret = CheckConstOp();
+  if (ret != SUCCESS) {
+    GELOGE(ret, "[Check][ConstOp] fail, ret:%u", ret);
+    return ret;
+  }
+
+  ret = compute_graph_->TopologicalSorting();
+  if (ret != SUCCESS) {
+    REPORT_INNER_ERR_MSG("E19999", "Topological sorting failed");
+    GELOGE(ret, "[Call][TopologicalSorting] failed.");
+    return FAILED;
   }
   return SUCCESS;
 }

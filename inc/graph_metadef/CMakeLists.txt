@@ -14,6 +14,7 @@ if (NOT DEFINED GE_METADEF_INC_DIR)
     set(GE_METADEF_DIR ${TOP_DIR}/air/graph_metadef)
     set(GE_METADEF_INC_DIR ${TOP_DIR}/air/inc/graph_metadef)
     set(AIR_CODE_DIR ${TOP_DIR}/air)
+    set(RUNTIME_CODE_DIR ${TOP_DIR}/runtime)
 else ()
     add_library(metadef_headers INTERFACE)
 endif ()
@@ -49,6 +50,7 @@ target_include_directories(metadef_headers INTERFACE
     $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external/op_common>
     $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/graph/utils>
     $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/register>
+    $<BUILD_INTERFACE:${RUNTIME_CODE_DIR}/include/external>
 
     # --------------------start------------------------
     $<BUILD_INTERFACE:${GE_METADEF_DIR}>
@@ -62,29 +64,7 @@ target_include_directories(metadef_headers INTERFACE
     # ---------------------end-----------------------
 )
 
-message(STATUS "inc gaph_metadef")
-set(SRC_GRAPH_DIR ${ASCEND_INSTALL_PATH}/include/graph)
-
-if (EXISTS "${ASCEND_INSTALL_PATH}/include/graph")
-    set(SRC_GRAPH_DIR ${ASCEND_INSTALL_PATH}/include/graph)
-else ()
-    set(SRC_GRAPH_DIR ${METADEF_DIR}/inc/external/graph)
-endif()
-
-message(STATUS "copy head files from ${SRC_GRAPH_DIR} to ${GE_METADEF_INC_DIR}/external/graph")
-
-# 兼容以./方式包含其他头文件，如#include "./operator.h"
-file(GLOB METADEF_HEAD_FILES "${SRC_GRAPH_DIR}/*.h")
-
-# 安装包下是软连接，需要转换为真实路径
-foreach(head_file IN LISTS METADEF_HEAD_FILES)
-    get_filename_component(ABS_PATH_NAME ${head_file} REALPATH)
-    get_filename_component(file_name ${ABS_PATH_NAME} NAME)
-    if (NOT EXISTS "${GE_METADEF_INC_DIR}/external/graph/${file_name}")
-        file(COPY ${ABS_PATH_NAME} DESTINATION ${GE_METADEF_INC_DIR}/external/graph)
-    endif()
-endforeach()
-
+message(STATUS "inc graph_metadef")
 get_target_property(INCLUDE_PATHS metadef_headers INTERFACE_INCLUDE_DIRECTORIES)
 foreach(line IN LISTS INCLUDE_PATHS)
     message(STATUS "metadef_headers ${line}")

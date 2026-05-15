@@ -15,7 +15,6 @@
 #include "graph/symbolizer/symbolic.h"
 #include "graph/node.h"
 #include "graph/anchor.h"
-#include "graph_metadef/graph/debug/ge_util.h"
 #include "graph/utils/op_desc_utils.h"
 #include "graph/operator.h"
 #include "graph/utils/type_utils.h"
@@ -310,7 +309,7 @@ class AscOpOutput {
       return *this;
     }
     if (HasBindToContainer()) {
-      GELOGE(PARAM_INVALID, " this tensor has been bound to a que or buf, can not be repeated bound.");
+      GELOGE(PARAM_INVALID, " this tensor has been bound to a que or buf, cannot be repeated bound.");
       return *this;
     }
     if (!used_out.HasBindToContainer()) {

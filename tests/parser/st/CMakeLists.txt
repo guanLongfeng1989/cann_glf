@@ -31,7 +31,9 @@ set(PARSER_ST_FILES
     "testcase/test_onnx_parser.cc"
     "testcase/test_caffe_parser.cc"
     "testcase/test_tensorflow_parser.cc"
+    "testcase/test_func2graph.cc"
     "${PARSER_DIR}/parser/caffe/caffe_parser.cc"
+    "${PARSER_DIR}/parser/func_to_graph/func2graph.cc"
 )
 
 ################################################################################
@@ -42,10 +44,12 @@ add_executable(st_parser
 target_compile_options(st_parser PRIVATE
     -g
     -fno-access-control
+    --coverage
 )
 
 target_compile_definitions(st_parser PRIVATE
     google=ascend_private
+    CMAKE_BINARY_DIR=\"${CMAKE_BINARY_DIR}\"
 )
 
 target_link_libraries(st_parser PRIVATE
@@ -62,7 +66,7 @@ target_link_libraries(st_parser PRIVATE
     graph
     graph_base
     parser_mmpa_stub
-    json -lstdc++fs
+    json
     -Wl,--whole-archive -Wl,--no-whole-archive register error_manager parser_mmpa_stub attr_util_stub
     error_manager parser_mmpa_stub attr_util_stub
     GTest::gtest GTest::gtest_main parser_slog_stub ascend_protobuf c_sec  -lrt -ldl
@@ -70,4 +74,5 @@ target_link_libraries(st_parser PRIVATE
     # Workaround for undefined references
     ge_common_base
     ascendcl_stub
+    -lgcov
 )

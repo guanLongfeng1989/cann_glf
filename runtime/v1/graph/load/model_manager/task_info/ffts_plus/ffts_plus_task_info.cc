@@ -415,7 +415,7 @@ Status FftsPlusTaskInfo::Distribute() {
   GE_CHK_RT_RET(ge::rtFftsPlusTaskLaunchWithFlag(&ffts_plus_task_info_, stream_, dump_flag_));
   GE_CHECK_NOTNULL(davinci_model_);
   GE_CHK_RT_RET(rtsGetThreadLastTaskId(&task_id_));
-  GE_CHK_RT_RET(rtsStreamGetId(stream_, reinterpret_cast<int32_t*>(&stream_id_)));
+  GE_CHK_RT_RET(aclrtStreamGetId(stream_, reinterpret_cast<int32_t*>(&stream_id_)));
 
   std::shared_ptr<TilingContextAddr> default_ctx_ptr = nullptr;
   std::shared_ptr<TilingContextAddr> tiling_context_addr =
@@ -439,36 +439,6 @@ Status FftsPlusTaskInfo::Distribute() {
 Status FftsPlusTaskInfo::Release() {
   ext_info_addrs_.clear();
   CleanRtFftsPlusTask(ffts_plus_task_info_);
-  return SUCCESS;
-}
-
-Status FftsPlusTaskInfo::SetCachePersistentWay(const OpDescPtr &op_desc) const {
-  const vector<void *> input_addrs = ModelUtils::GetInputDataAddrs(davinci_model_->GetRuntimeParam(), op_desc);
-  const size_t input_addr_size = input_addrs.size();
-  size_t j = 0UL;
-  for (size_t i = 0UL; i < op_desc->GetAllInputsSize(); ++i) {
-    const GeTensorDescPtr tensor_desc = op_desc->MutableInputDesc(static_cast<uint32_t>(i));
-    if (tensor_desc == nullptr) {
-      continue;
-    }
-    ++j;
-
-    uint32_t persistent_id = std::numeric_limits<uint32_t>::max();
-    (void)AttrUtils::GetInt(tensor_desc, ATTR_NAME_CACHE_PERSIST, persistent_id);
-    if (persistent_id == std::numeric_limits<uint32_t>::max()) {
-      continue;
-    }
-
-    GE_ASSERT_TRUE(j <= input_addr_size, "Invalid addr index %zu, max %zu", j, input_addr_size);
-
-    int64_t tensor_size = 0;
-    (void)TensorUtils::GetSize(*tensor_desc, tensor_size);
-    constexpr uint32_t advise = 0U;
-    const rtError_t ret = rtMemAdvise(input_addrs[j - 1UL], static_cast<uint64_t>(tensor_size), advise);
-    GE_ASSERT_TRUE(ret == RT_ERROR_NONE,
-                   "Failed to advise memory, persis id %u, error code %d, ptr addr %p, size %" PRIu64 ".",
-                   persistent_id, ret, input_addrs[j - 1UL], static_cast<uint64_t>(tensor_size));
-  }
   return SUCCESS;
 }
 
@@ -611,12 +581,12 @@ void FftsPlusTaskInfo::SavePrintOrDumpTask(const OpDescPtr &op_desc, const domi:
 
     if (need_dump) {
       davinci_model_->SaveDumpTask({task_id_, stream_id_, context_id, static_cast<uint32_t>(slice_idx)}, op_desc,
-          arg_addr, first_level_address_info, ffts_flus_args_helper_->GetCustToRelevantOffset(), task_type);
+          arg_addr, first_level_address_info, ffts_flus_args_helper_->GetCustToRelevantOffset(), task_type, stream_);
     }
 
     if (need_print) {
       davinci_model_->SavePrintDumpTask({task_id_, stream_id_, context_id, static_cast<uint32_t>(slice_idx)}, op_desc,
-          arg_addr, first_level_address_info, task_type);
+          arg_addr, first_level_address_info, task_type, stream_);
       davinci_model_->SavePrintWorkInfo(op_desc);
     }
 
@@ -696,10 +666,6 @@ Status FftsPlusTaskInfo::PrePareForTransfer(const domi::TaskDef &task_def) {
     }
     if (ctx_type == RT_CTX_TYPE_DSA) {
         dsa_ctx_num++;
-    }
-    if ((sub_op_desc != nullptr) && (!davinci_model_->IsFeatureBaseRefreshable())) {
-      GE_ASSERT_SUCCESS(SetCachePersistentWay(sub_op_desc), "[Call][SetCachePersistentWay] failed, node:%s.",
-                        sub_op_desc->GetName().c_str());
     }
   }
   GE_ASSERT_SUCCESS(InitTilingInfo());

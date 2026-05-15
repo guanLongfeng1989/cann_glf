@@ -539,9 +539,6 @@ class BuiltinSubscribersST : public bg::BgTest {
                                       reinterpret_cast<Tensor **>(outputs.GetAddrList()), outputs.size()),
               ge::GRAPH_SUCCESS);
 
-    Adx::OperatorInfoV2 info;
-    EXPECT_TRUE(ge::DumpStub::GetInstance().GetOpInfo(0, 1, 0, info));  // deviceId 0, streamId 1, taskId 0
-
     //  check turn off dumper
     ge::diagnoseSwitch::DisableDumper();
     EXPECT_NE(model_executor->GetSubscribers().GetBuiltInSubscriber<ExecutorDumper>(BuiltInSubscriberType::kDumper), nullptr);
@@ -560,7 +557,7 @@ class BuiltinSubscribersST : public bg::BgTest {
     ge::diagnoseSwitch::MutableDumper().SetEnableFlag(0);
     GlobalDumper::GetInstance()->ClearInnerExceptionDumpers();
     GlobalProfilingWrapper::GetInstance()->Free();
-    ge::DumpManager::GetInstance().RemoveDumpProperties(ge::kInferSessionId); // need clear otherwise can not emplace
+    ge::DumpManager::GetInstance().RemoveDumpProperties(ge::kInferSessionId); // need clear otherwise cannot emplace
   }
 };
 

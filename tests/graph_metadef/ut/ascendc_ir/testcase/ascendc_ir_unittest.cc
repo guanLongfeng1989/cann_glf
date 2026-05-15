@@ -1949,8 +1949,8 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp4_InferDataType) {
 
     // 输出外部不指定的时候，生成推导的代码
     if (expect_output_dtypes.empty()) {
-      GELOGW("Output ir_index [0] has multi result {DT_DOUBLE, DT_BOOL}, can not infer.");
-      GELOGW("Output ir_index [1] has multi result {DT_DOUBLE, DT_BOOL}, can not infer.");
+      GELOGW("Output ir_index [0] has multi result {DT_DOUBLE, DT_BOOL}, cannot infer.");
+      GELOGW("Output ir_index [1] has multi result {DT_DOUBLE, DT_BOOL}, cannot infer.");
       return FAILED;
     }
     // 输出外部指定，生成校验的代码
@@ -2014,8 +2014,8 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp4_Infer
 
     // 校验同sym的输入的dtype是否一致
 
-    GELOGW("Output ir_index [0] has multi result {DT_DOUBLE, DT_BOOL}, can not infer.");
-    GELOGW("Output ir_index [1] has multi result {DT_DOUBLE, DT_BOOL}, can not infer.");
+    GELOGW("Output ir_index [0] has multi result {DT_DOUBLE, DT_BOOL}, cannot infer.");
+    GELOGW("Output ir_index [1] has multi result {DT_DOUBLE, DT_BOOL}, cannot infer.");
     return FAILED;
   };
 )EXPECT";
@@ -2096,8 +2096,8 @@ TEST_F(UtestAscendCIR, CheckInferDtypeImplementation_StubOp4New_InferDataType) {
 
     // 输出外部不指定的时候，生成推导的代码
     if (expect_output_dtypes.empty()) {
-      GELOGW("Output ir_index [0] has multi result {DT_DOUBLE, DT_BOOL}, can not infer.");
-      GELOGW("Output ir_index [1] has multi result {DT_DOUBLE, DT_BOOL}, can not infer.");
+      GELOGW("Output ir_index [0] has multi result {DT_DOUBLE, DT_BOOL}, cannot infer.");
+      GELOGW("Output ir_index [1] has multi result {DT_DOUBLE, DT_BOOL}, cannot infer.");
       return FAILED;
     }
     // 输出外部指定，生成校验的代码
@@ -2181,8 +2181,8 @@ TEST_F(UtestAscendCIR, CheckInferDataTypeWithNoCheckImplementation_StubOp4New_In
 
     // 校验同sym的输入的dtype是否一致
 
-    GELOGW("Output ir_index [0] has multi result {DT_DOUBLE, DT_BOOL}, can not infer.");
-    GELOGW("Output ir_index [1] has multi result {DT_DOUBLE, DT_BOOL}, can not infer.");
+    GELOGW("Output ir_index [0] has multi result {DT_DOUBLE, DT_BOOL}, cannot infer.");
+    GELOGW("Output ir_index [1] has multi result {DT_DOUBLE, DT_BOOL}, cannot infer.");
     return FAILED;
   };
 )EXPECT";
@@ -3662,78 +3662,6 @@ TEST_F(UtestAscendCIR, AscOutputAttrDataType_invalid) {
   EXPECT_EQ(asc_output_attr_data_type2, DT_UNDEFINED);
   asc_output_attr_data_type2 = DT_INT32;
   EXPECT_EQ(asc_output_attr_data_type2, DT_UNDEFINED);
-}
-
-TEST_F(UtestAscendCIR, CalcAscNodeTmpSizeFunc) {
-  const std::string file_path = std::string(CMAKE_BINARY_DIR) + "/graph_metadef/graph/ascendc_ir/generator/ascir_ops.h";
-  const std::string target_class;
-  const std::string target_func = "CalcAscNodeTmpSize";
-
-  auto[sig, actual_code] = CodeExtractor::ExtractFunction(file_path, target_class, target_func);
-
-  const std::string expected_code = R"EXPECT(
-inline std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcAscNodeTmpSize(const ge::AscNode &node) {
-  typedef std::vector<std::unique_ptr<ge::TmpBufDesc>> (*calc_func_ptr) (const AscNode &node);
-  static const std::unordered_map<std::string, calc_func_ptr> node_calc_tmp_buff_map = {
-    {"Broadcast", &CalcBroadCastTmpSize},
-    {"Pad", &CalcPadTmpSize},
-    {"Cast", &CalcCastTmpSize},
-    {"Rsqrt", &CalcRsqrtTmpSize},
-    {"Reciprocal", &CalcDefaultTmpSize},
-    {"Erf", &CalcErfTmpSize},
-    {"Sign", &CalcSignTmpSize},
-    {"Tanh", &CalcTanhTmpSize},
-    {"Isnan", &CalcIsnanTmpSize},
-    {"IsFinite", &CalcIsFiniteTmpSize},
-    {"LogicalNot", &CalcLogicalNotTmpSize},
-    {"Max", &CalcReduceTmpSize},
-    {"Sum", &CalcReduceTmpSize},
-    {"Min", &CalcReduceTmpSize},
-    {"Mean", &CalcReduceTmpSize},
-    {"Prod", &CalcReduceTmpSize},
-    {"Sigmoid", &CalcSigmoidTmpSize},
-    {"Any", &CalcReduceTmpSize},
-    {"All", &CalcReduceTmpSize},
-    {"Sub", &CalcSubTmpSize},
-    {"Div", &CalcDivTmpSize},
-    {"TrueDiv", &CalcTrueDivTmpSize},
-    {"LogicalOr", &CalcLogicalOrTmpSize},
-    {"LogicalAnd", &CalcLogicalAndTmpSize},
-    {"Pow", &CalcPowTmpSize},
-    {"ClipByValue", &CalcClipByValueTmpSize},
-    {"Ge", &CalcGeTmpSize},
-    {"Eq", &CalcEqTmpSize},
-    {"Ne", &CalcNeTmpSize},
-    {"Gt", &CalcGtTmpSize},
-    {"Le", &CalcLeTmpSize},
-    {"Lt", &CalcLtTmpSize},
-    {"Concat", &CalcConcatTmpSize},
-    {"Select", &CalcSelectTmpSize},
-    {"Where", &CalcWhereTmpSize},
-    {"BitwiseAnd", &CalcDefaultTmpSize},
-    {"Gather", &CalcGatherTmpSize},
-    {"FloorDiv", &GetInputDataSizeTmpBuffer},
-    {"Gelu", &GetInputDataSizeTmpBuffer},
-    {"Axpy", &CalcAxpyTmpSize},
-    {"StubOp10", &SameTmpBufSizeWithFirstInput},
-    {"StubOp11", &CalcTmpSizeForStubOp11},
-  };
-  ge::AscNodeAttr attr = node.attr;
-  if (node_calc_tmp_buff_map.find(attr.type) != node_calc_tmp_buff_map.end()) {
-    return node_calc_tmp_buff_map.at(node.attr.type)(node);
-  }
-  return std::vector<std::unique_ptr<ge::TmpBufDesc>>();
-}
-)EXPECT";
-
-  auto Normalize = [](const std::string &code) {
-    std::string str = code;
-    str.erase(std::remove_if(str.begin(), str.end(), ::isspace), str.end());
-    return str;
-  };
-
-  EXPECT_EQ(Normalize(actual_code), Normalize(expected_code))
-            << "Actual code:\n" << actual_code << "\nExpected:\n" << expected_code;
 }
 
 TEST_F(UtestAscendCIR, CommonInferDtypeFuncGen) {

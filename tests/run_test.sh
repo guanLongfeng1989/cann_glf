@@ -19,15 +19,18 @@ BUILD_PATH="${BASEPATH}/${BUILD_RELATIVE_PATH}"
 echo "PYTHONPATH:${PYTHONPATH}"
 echo "LD_LIBRARY_PATH:${LD_LIBRARY_PATH}"
 echo "LD_PRELOAD:${LD_PRELOAD}"
+echo "ASCEND_OPP_PATH:${ASCEND_OPP_PATH}"
 unset LD_LIBRARY_PATH
 unset PYTHONPATH
 # delete ascend dir in LD_LIBRARY_PATH for test
 export LD_LIBRARY_PATH=$(echo "$LD_LIBRARY_PATH" | sed -e 's/:*[^:]*Ascend[^:]*:*//g' -e 's/^://' -e 's/:$//')
 export LD_LIBRARY_PATH=$(echo "$LD_LIBRARY_PATH" | sed -e 's/:*[^:]*cann[^:]*:*//g' -e 's/^://' -e 's/:$//')
 unset LD_PRELOAD
+unset ASCEND_OPP_PATH
 echo "PYTHONPATH:${PYTHONPATH}"
 echo "LD_LIBRARY_PATH:${LD_LIBRARY_PATH}"
 echo "LD_PRELOAD:${LD_PRELOAD}"
+echo "ASCEND_OPP_PATH:${ASCEND_OPP_PATH}"
 
 # print usage message
 usage() {
@@ -46,6 +49,7 @@ usage() {
   echo "            =dflow        Build ge dflow ut"
   echo "        =engines          Build all engines ut"
   echo "            =fe           Build fusion engine ut"
+  echo "            =tefusion      Build tefusion engine ut"
   echo "            =dvpp         Build dvpp engine ut"
   echo "            =aicpu        Build aicpu engine ut"
   echo "            =ffts         Build ffts engine ut"
@@ -64,6 +68,7 @@ usage() {
   echo "            =dflow        Build ge dflow st"
   echo "        =engines          Build all engines st"
   echo "            =fe           Build fusion engine st"
+  echo "            =tefusion      Build tefusion engine st"
   echo "            =dvpp         Build dvpp engine st"
   echo "            =aicpu        Build aicpu engine st"
   echo "            =ffts         Build ffts engine st"
@@ -71,6 +76,7 @@ usage() {
   echo "        =executor_c       Build executor_c st"
   echo "        =autofuse_framework         Build autofuse_framework st"
   echo "        =autofuse_ascendc_api       Build autofuse_ascendc_api st"
+  echo "        =autofuse_e2e       Build autofuse_e2e st"
   echo "    -h, --help     Print usage"
   echo "    -c, --cov      Build ut/st with coverage tag"
   echo "                   Please ensure that the environment has correctly installed lcov, gcov, and genhtml."
@@ -119,6 +125,7 @@ checkopts() {
   ENABLE_DFLOW="off"
   ENABLE_ENGINES="off"
   ENABLE_FE="off"
+  ENABLE_TEFUSION="off"
   ENABLE_FFTS="off"
   ENABLE_RTS="off"
   ENABLE_HCCE="off"
@@ -129,11 +136,12 @@ checkopts() {
   ENABLE_GE_AUTOFUSE="off"
   ENABLE_GE_AUTOFUSE_FRAMEWORK="off"
   ENABLE_GE_AUTOFUSE_ASCENDC_API="off"
+  ENABLE_GE_AUTOFUSE_E2E="off"
   ENABLE_ACL_UT="off"
 
   ENABLE_GE_BENCHMARK="off"
 
-  ASCEND_3RD_LIB_PATH="$BASEPATH/output/third_party"
+  CANN_3RD_LIB_PATH="$BASEPATH/output/third_party"
   BUILD_METADEF="off"
 
   parsed_args=$(getopt -a -o u::s::cj:hvf: -l ut::,st::,process_st::,cov,help,verbose,cann_3rd_lib_path: -- "$@") || {
@@ -151,6 +159,80 @@ checkopts() {
         case "$2" in
           "acl")
             ENABLE_ACL_UT="on"
+            shift 2
+            ;;
+          "")
+            ENABLE_GE="on"
+            ENABLE_GE_COMMON="on"
+            ENABLE_RT="on"
+            ENABLE_PYTHON="on"
+            ENABLE_PARSER="on"
+            ENABLE_DFLOW="on"
+            ENABLE_ENGINES="on"
+            ENABLE_FE="on"
+            ENABLE_TEFUSION="on"
+            ENABLE_DVPP="on"
+            ENABLE_AICPU="on"
+            ENABLE_FFTS="on"
+            ENABLE_RTS="on"
+            ENABLE_HCCE="on"
+            shift 2
+            ;;
+          "ge")
+            ENABLE_GE_COMMON="on"
+            ENABLE_RT="on"
+            ENABLE_PYTHON="on"
+            ENABLE_GE="on"
+            ENABLE_PARSER="on"
+            ENABLE_DFLOW="on"
+            shift 2
+            ;;
+          "ge_common")
+            ENABLE_GE_COMMON="on"
+            ENABLE_GE="on"
+            shift 2
+            ;;
+          "rt")
+            ENABLE_RT="on"
+            ENABLE_GE="on"
+            shift 2
+            ;;
+          "python")
+            ENABLE_PYTHON="on"
+            ENABLE_GE="on"
+            shift 2
+            ;;
+          "parser")
+            ENABLE_PARSER="on"
+            ENABLE_GE="on"
+            shift 2
+            ;;
+          "dflow")
+            ENABLE_DFLOW="on"
+            ENABLE_GE="on"
+            shift 2
+            ;;
+          "engines")
+            ENABLE_ENGINES="on"
+            ENABLE_FE="on"
+            ENABLE_TEFUSION="on"
+            ENABLE_DVPP="on"
+            ENABLE_AICPU="on"
+            ENABLE_FFTS="on"
+            ENABLE_RTS="on"
+            ENABLE_HCCE="on"
+            shift 2
+            ;;
+          "fe")
+            ENABLE_ENGINES="on"
+            ENABLE_FE="on"
+            BUILD_METADEF="on"
+            shift 2
+            ;;
+          "tefusion")
+            ENABLE_ENGINES="on"
+            ENABLE_TEFUSION="on"
+            BUILD_METADEF="on"
             shift 2
             ;;
           "")
@@ -281,6 +363,7 @@ checkopts() {
             ENABLE_DFLOW="on"
             ENABLE_ENGINES="on"
             ENABLE_FE="on"
+            ENABLE_TEFUSION="on"
             ENABLE_DVPP="on"
             ENABLE_AICPU="on"
             ENABLE_FFTS="on"
@@ -331,6 +414,7 @@ checkopts() {
           "engines")
             ENABLE_ENGINES="on"
             ENABLE_FE="on"
+            ENABLE_TEFUSION="on"
             ENABLE_DVPP="on"
             ENABLE_AICPU="on"
             ENABLE_FFTS="on"
@@ -341,6 +425,12 @@ checkopts() {
           "fe")
             ENABLE_ENGINES="on"
             ENABLE_FE="on"
+            BUILD_METADEF="on"
+            shift 2
+            ;;
+          "tefusion")
+            ENABLE_ENGINES="on"
+            ENABLE_TEFUSION="on"
             BUILD_METADEF="on"
             shift 2
             ;;
@@ -385,6 +475,10 @@ checkopts() {
             ENABLE_GE_AUTOFUSE_ASCENDC_API="on"
             shift 2
             ;;
+          "autofuse_e2e")
+            ENABLE_GE_AUTOFUSE_E2E="on"
+            shift 2
+            ;;
           *)
             usage
             exit 1
@@ -404,7 +498,7 @@ checkopts() {
         ;;
       -h | --help)
         usage
-        exit 1
+        exit 0
         ;;
       -j)
         THREAD_NUM=$2
@@ -415,7 +509,7 @@ checkopts() {
         shift
         ;;
       --cann_3rd_lib_path)
-        ASCEND_3RD_LIB_PATH="$(realpath $2)"
+        CANN_3RD_LIB_PATH="$(realpath $2)"
         shift 2
         ;;
       -f)
@@ -488,13 +582,28 @@ check_changed_files() {
       continue
     fi
 
+    # check if file is in .claude/ directory
+    if echo "$file" | grep -q "^\.claude/"; then
+      continue
+    fi
+
+    # check if file is in .opencode/ directory
+    if echo "$file" | grep -q "^\.opencode/"; then
+      continue
+    fi
+
+    # check if file is AGENTS.md (case insensitive)
+    if echo "$file" | grep -qi "^AGENTS\.md$"; then
+      continue
+    fi
+
     # if any file doesn't match the above patterns, don't skip build
     skip_build=false
     break
   done
 
   if [ "$skip_build" = true ]; then
-    echo "[INFO] Changed files only contain docs/, examples/, README.md or CONTRIBUTING.md, skipping test."
+    echo "[INFO] Changed files only contain docs/, examples/, .claude/, .opencode/, README.md, CONTRIBUTING.md or AGENTS.md, skipping test."
     echo "[INFO] Changed files: $changed_files"
     return 0
   fi
@@ -524,7 +633,8 @@ build_acl() {
               -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} \
               -DCMAKE_INSTALL_PREFIX=${OUTPUT_PATH} \
               -DASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH} \
-              -DASCEND_3RD_LIB_PATH=${ASCEND_3RD_LIB_PATH} \
+              -DCANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} \
+              -DENABLE_TEST=True \
               -DENABLE_ACL_COV=${ENABLE_ACL_COV} \
               -DENABLE_ACL_UT=${ENABLE_ACL_UT} \
               -DENABLE_C_COV=${ENABLE_C_COV} \
@@ -567,13 +677,35 @@ run_ut_acl() {
   rm -rf ${BASEPATH}/cov
   mkdir ${BASEPATH}/cov
   source ${BASEPATH}/scripts/support_multiple_versions_of_lcov.sh
-  lcov -c -d ${BUILD_RELATIVE_PATH}/tests/acl_ut/ut/acl -o cov/tmp.info
+
+  # Use version-appropriate lcov parameters
+  local lcov_params=""
+  local lcov_remove_params=""
+  local lcov_parallel_params=""
+  local lcov_parallel_ignore=""
+  local lcov_rc_param=""
+
+  if [ "$(get_lcov_major_version)" -ge 2 ] 2>/dev/null; then
+    lcov_params="--ignore-errors mismatch,unused,negative --rc geninfo_unexecuted_blocks=1"
+    lcov_remove_params="--ignore-errors mismatch,unused,negative"
+    lcov_parallel_ignore=$(get_lcov_parallel_ignore_errors)
+    lcov_rc_param=$(get_lcov_unexecuted_blocks_param)
+    genhtml_ignore_errors=$(get_genhtml_ignore_errors)
+  fi
+
+  # 获取 lcov 并行参数（仅在 >= 2.3 时生效）
+  lcov_parallel_params=$(get_lcov_parallel_params 4)
+
+  lcov -c -d ${BUILD_RELATIVE_PATH}/tests/acl_ut/ut/acl \
+       ${lcov_params} ${lcov_parallel_params} ${lcov_parallel_ignore} ${lcov_rc_param} \
+       -o cov/tmp.info
   lcov -r cov/tmp.info '*/output/*' "*/${BUILD_RELATIVE_PATH}/opensrc/*" "*/${BUILD_RELATIVE_PATH}/proto/*" \
       '*/third_party/*' '*/tests/*' '/usr/local/*' '/usr/include/*' \
-      "${ASCEND_INSTALL_PATH}/*" "${ASCEND_3RD_LIB_PATH}/*" \
-      -o cov/coverage.info $(add_lcov_ops_by_major_version 2 "--ignore-errors unused")
+      "${ASCEND_INSTALL_PATH}/*" "${CANN_3RD_LIB_PATH}/*" \
+      ${lcov_remove_params} ${lcov_parallel_params} ${lcov_parallel_ignore} ${lcov_rc_param} \
+      -o cov/coverage.info
   cd ${BASEPATH}/cov
-  genhtml coverage.info -o cov/html
+  genhtml coverage.info -o cov/html ${genhtml_ignore_errors}
 }
 
 main() {
@@ -592,7 +724,7 @@ main() {
   export TEST_SUMMARY_FILE
 
   # build cann 3rd lib
-  bash ${BASEPATH}/build_third_party.sh ${ASCEND_3RD_LIB_PATH} ${THREAD_NUM} "LLT"
+  bash ${BASEPATH}/build_third_party.sh ${CANN_3RD_LIB_PATH} ${THREAD_NUM} "LLT"
 
   # build acl ut
   if [ "X$ENABLE_ACL_UT" = "Xon" ]; then
@@ -629,6 +761,7 @@ main() {
     ENABLE_DFLOW="on"
     ENABLE_ENGINES="on"
     ENABLE_FE="on"
+    ENABLE_TEFUSION="on"
     ENABLE_DVPP="on"
     ENABLE_AICPU="on"
     ENABLE_FFTS="on"
@@ -638,7 +771,7 @@ main() {
 
   export BUILD_METADEF=${BUILD_METADEF}
   export ASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH}
-  export ASCEND_3RD_LIB_PATH=${ASCEND_3RD_LIB_PATH}
+  export CANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH}
 
   if [ ! -f ${ASCEND_INSTALL_PATH}/fwkacllib/lib64/switch_by_index.o ]; then
     mkdir -p ${ASCEND_INSTALL_PATH}/fwkacllib/lib64/
@@ -696,6 +829,10 @@ main() {
         export LD_LIBRARY_PATH=${ASCEND_INSTALL_PATH}/lib64:${ASCEND_INSTALL_PATH}/devlib:$LD_LIBRARY_PATH
         bash scripts/build.sh -u -n -j $THREAD_NUM $VERBOSE $COVERAGE
       fi
+      if [ "X$ENABLE_TEFUSION" = "Xon" ]; then
+        export LD_LIBRARY_PATH=${ASCEND_INSTALL_PATH}/lib64:${ASCEND_INSTALL_PATH}/devlib:$LD_LIBRARY_PATH
+        bash scripts/build.sh -u -t -j $THREAD_NUM $VERBOSE $COVERAGE
+      fi
       if [ "X$ENABLE_DVPP" = "Xon" ]; then
         export LD_LIBRARY_PATH=${ASCEND_INSTALL_PATH}/lib64:${ASCEND_INSTALL_PATH}/devlib:$LD_LIBRARY_PATH
         bash scripts/build.sh -k -u -j $THREAD_NUM $VERBOSE $COVERAGE
@@ -733,6 +870,10 @@ main() {
       fi
       if [ "X$ENABLE_FFTS" = "Xon" ]; then
         bash scripts/build.sh -f -s -j $THREAD_NUM $VERBOSE $COVERAGE
+      fi
+      if [ "X$ENABLE_TEFUSION" = "Xon" ]; then
+        export LD_LIBRARY_PATH=${ASCEND_INSTALL_PATH}/lib64:${ASCEND_INSTALL_PATH}/devlib:$LD_LIBRARY_PATH
+        bash scripts/build.sh -s -t -j $THREAD_NUM $VERBOSE $COVERAGE
       fi
       if [ "X$ENABLE_HCCE" = "Xon" ]; then
         export LD_LIBRARY_PATH=${ASCEND_INSTALL_PATH}/lib64:${ASCEND_INSTALL_PATH}/devlib:$LD_LIBRARY_PATH
@@ -793,6 +934,14 @@ main() {
     # autofuse_ascendc_api st
     if [ "X$ENABLE_ST" = "Xon" ]; then
       bash scripts/test/run_autofuse_test.sh -s -m ascendc_api -j $THREAD_NUM $VERBOSE $COVERAGE
+    fi
+  fi
+
+  # module autofuse_e2e
+  if [ "X$ENABLE_GE_AUTOFUSE_E2E" == "Xon" ]; then
+    # autofuse_e2e st
+    if [ "X$ENABLE_ST" = "Xon" ]; then
+      bash scripts/test/run_autofuse_test.sh -s -m e2e -j $THREAD_NUM $VERBOSE $COVERAGE
     fi
   fi
 

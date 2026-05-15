@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -14,6 +14,7 @@
 #include <aicore/launch_kernel/ai_core_launch_kernel.h>
 #include <tuning_utils.h>
 #include <dlog_pub.h>
+#include "acl/acl_rt.h"
 #include "common/checker.h"
 #include "common/ge_inner_error_codes.h"
 #include "graph/debug/ge_attr_define.h"
@@ -52,6 +53,7 @@
 #include "runtime/rts/rts_stream.h"
 #include "runtime/rts/rts_kernel.h"
 #include "acl/acl_rt.h"
+#include "common/aclrt_malloc_helper.h"
 
 namespace gert {
 namespace {
@@ -93,10 +95,10 @@ ge::Status CopyH2D(const void *host_addr, const ge::GeTensorDesc &td, const size
       (builtin_tensor_data_size == 0UL) || (builtin_tensor_data_size >= static_cast<uint64_t>(tensor_size));
   GE_ASSERT_TRUE(is_tensor_size_valid, "Built in tensor data size %zu < calc_tensor_size %zu, do nothing.",
                  builtin_tensor_data_size, tensor_size);
-  GE_ASSERT_RT_OK(rtMalloc(&device_addr, tensor_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_ASSERT_RT_OK(ge::AclrtMalloc(&device_addr, tensor_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
   allocated_mem.emplace_back(device_addr);
   dump_addrs.emplace_back(reinterpret_cast<uintptr_t>(device_addr));
-  GE_ASSERT_RT_OK(rtMemcpy(device_addr, tensor_size, host_addr, tensor_size, RT_MEMCPY_HOST_TO_DEVICE));
+  GE_ASSERT_RT_OK(aclrtMemcpy(device_addr, tensor_size, host_addr, tensor_size, ACL_MEMCPY_HOST_TO_DEVICE));
   return ge::SUCCESS;
 }
 
@@ -178,7 +180,7 @@ bool IsNeedCheckOverflowNode(const char *const node_type) {
          IsExecuteOpFuncNode(node_type) || IsExecuteOplaunchNode(node_type) || IsDavinciModelExecute(node_type) ||
          IsCustomOpFuncNode(node_type);
 }
-ge::Status CheckOverflow(const Node &node, const rtStream_t stream, bool &is_overflow) {
+ge::Status CheckOverflow(const Node &node, const aclrtStream stream, bool &is_overflow) {
   auto timeout = ge::GetContext().StreamSyncTimeout();
   const auto rt_ret = rtStreamSynchronizeWithTimeout(stream, timeout);
   if ((rt_ret == ACL_ERROR_RT_OVER_FLOW) || (rt_ret == ACL_ERROR_RT_AICORE_OVER_FLOW) ||
@@ -232,14 +234,14 @@ bool GetKeyAndCallbackByKernel(const std::string &kernel_type, const KernelConte
 }
 
 ge::Status NormalProcessor(const ge::OpDescPtr &op_desc, ge::ExceptionDumper *dumper, NodeDumpUnit &dump_unit,
-                           ge::ExtraOpInfo &extra_dump_unit, rtStream_t &stream) {
+                           ge::ExtraOpInfo &extra_dump_unit, aclrtStream &stream) {
   if (UpdateAddrsForExceptionDump(dump_unit, true, extra_dump_unit.input_addrs) == ge::SUCCESS &&
       UpdateAddrsForExceptionDump(dump_unit, false, extra_dump_unit.output_addrs) == ge::SUCCESS) {
     uint32_t task_id = 0U;
     uint32_t stream_id = 0U;
     int32_t device_id = 0;
     GE_CHK_RT_RET(rtsGetThreadLastTaskId(&task_id));
-    GE_CHK_RT_RET(rtsStreamGetId(stream, reinterpret_cast<int32_t*>(&stream_id)));
+    GE_CHK_RT_RET(aclrtStreamGetId(stream, reinterpret_cast<int32_t*>(&stream_id)));
     GE_CHK_RT_RET(aclrtGetDevice(&device_id));
     ge::OpDescInfoId id(task_id, stream_id, device_id);
     dumper->SaveDumpOpInfo(op_desc, extra_dump_unit, id, true);
@@ -248,7 +250,7 @@ ge::Status NormalProcessor(const ge::OpDescPtr &op_desc, ge::ExceptionDumper *du
 }
 
 ge::Status FftsPlusProcessor(const ge::OpDescPtr &op_desc, ge::ExceptionDumper *dumper, NodeDumpUnit &dump_unit,
-                             ge::ExtraOpInfo &extra_dump_unit, const rtStream_t &stream) {
+                             ge::ExtraOpInfo &extra_dump_unit, const aclrtStream &stream) {
   (void) stream;
   int32_t device_id = 0;
   GE_CHK_RT_RET(aclrtGetDevice(&device_id));
@@ -275,7 +277,7 @@ ge::Status FftsPlusProcessor(const ge::OpDescPtr &op_desc, ge::ExceptionDumper *
 
 enum class ProcessorType { kNormal = 0U, kFftsPlus, kEnd };
 const std::array<
-    std::function<ge::Status(const ge::OpDescPtr &, ge::ExceptionDumper *, NodeDumpUnit &, ge::ExtraOpInfo &, rtStream_t &)>,
+    std::function<ge::Status(const ge::OpDescPtr &, ge::ExceptionDumper *, NodeDumpUnit &, ge::ExtraOpInfo &, aclrtStream &)>,
     static_cast<uint32_t>(ProcessorType::kEnd)>
     processors = {NormalProcessor, FftsPlusProcessor};
 
@@ -332,17 +334,17 @@ ge::Status ExecutorDumper::InitOutputChainFromEquivalentDataEdges(const KernelNa
   const auto exe_graph = extend_info_->exe_graph;
   const auto node = SubscriberUtils::FindNodeFromExeGraph(exe_graph.get(), kernel_name_and_idx.kernel_name);
   if (node == nullptr) {
-    GELOGW("[Dumper] Can not find kernel %s", kernel_name_and_idx.kernel_name.c_str());
+    GELOGW("[Dumper] Cannot find kernel %s", kernel_name_and_idx.kernel_name.c_str());
     output_chain.emplace_back(nullptr);
     return ge::SUCCESS;
   }
   GE_ASSERT_NOTNULL(node->GetExtendInfo());
   const auto symbol = node->GetExtendInfo()->GetOutputSymbol(kernel_name_and_idx.idx);
-  GE_ASSERT_TRUE(symbol != ge::kInvalidSymbol, "[Dumper] Can not find out kernel [%s][%d] from equivalent data edges.",
+  GE_ASSERT_TRUE(symbol != ge::kInvalidSymbol, "[Dumper] Cannot find out kernel [%s][%d] from equivalent data edges.",
                  node->GetNamePtr(), kernel_name_and_idx.idx);
   const auto value_iter = extend_info_->symbols_to_value.find(symbol);
   GE_ASSERT_TRUE(value_iter != extend_info_->symbols_to_value.cend(),
-                 "[Dumper] Can not find out kernel [%s] from symbol to values.", node->GetNamePtr());
+                 "[Dumper] Cannot find out kernel [%s] from symbol to values.", node->GetNamePtr());
   output_chain.emplace_back(reinterpret_cast<Chain *>(value_iter->second));
   return ge::SUCCESS;
 }
@@ -363,7 +365,7 @@ ge::Status ExecutorDumper::InitOutputShapes(const PlacedLoweringResult &placed_l
       GELOGI("[Dumper] Find out shape kernel [%s] of node [%s] from equivalent data edges.",
              bg::ValueHolderUtils::GetNodeNameBarePtr(out_shape), dump_unit->node->GetNamePtr());
       GE_ASSERT_SUCCESS(InitOutputChainFromEquivalentDataEdges(name_and_idx, dump_unit->output_shapes),
-                        "[Dumper] Can not find out shape kernel [%s] of node [%s] from equivalent data edges.",
+                        "[Dumper] Cannot find out shape kernel [%s] of node [%s] from equivalent data edges.",
                         bg::ValueHolderUtils::GetNodeNameBarePtr(out_shape), dump_unit->node->GetNamePtr());
     }
   }
@@ -438,7 +440,7 @@ ge::Status ExecutorDumper::InitInputShapes(const LowerInputInfo &input_info, Nod
       continue;
     } else {
       GE_ASSERT_SUCCESS(InitOutputChainFromEquivalentDataEdges(name_and_idx, input_shapes),
-                        "[Dumper] Can not find out shape kernel [%s][%d] for node [%s] from equivalent data edges.",
+                        "[Dumper] Cannot find out shape kernel [%s][%d] for node [%s] from equivalent data edges.",
                         peer_op_name.c_str(), output_index, dump_unit->node->GetNamePtr());
       GELOGI("[Dumper][InitInput] shape for node [%s][%zu] from kernel[%s][%d] from equivalent data edges.",
              dump_unit->node->GetNamePtr(), input_shapes.size() - 1U, name_and_idx.kernel_name.c_str(),
@@ -473,7 +475,7 @@ ge::Status ExecutorDumper::InitOutputAddrs(const PlacedLoweringResult &placed_lo
       GELOGI("[Dumper] Find out addr kernel [%s] of node [%s] from equivalent data edges.",
              name_and_idx.kernel_name.c_str(), dump_unit->node->GetNamePtr());
       GE_ASSERT_SUCCESS(InitOutputChainFromEquivalentDataEdges(name_and_idx, dump_unit->output_addrs),
-                        "[Dumper] Can not find out addr kernel [%s] of node [%s] from equivalent data edges.",
+                        "[Dumper] Cannot find out addr kernel [%s] of node [%s] from equivalent data edges.",
                         name_and_idx.kernel_name.c_str(), dump_unit->node->GetNamePtr());
     }
   }
@@ -484,7 +486,7 @@ ge::Status ExecutorDumper::InitInputAddrs(const LowerInputInfo &input_info, Node
   auto &out_addrs = input_info.input_addrs;  // lower input is peer node's lower output
   std::vector<Chain *> input_addrs;
   const auto op_desc = dump_unit->node->GetOpDescBarePtr();
-  GELOGI("[Dumper] node %s inpu size %zu, input addr num %zu.", dump_unit->node->GetNamePtr(),
+  GELOGI("[Dumper] node %s input size %zu, input addr num %zu.", dump_unit->node->GetNamePtr(),
          op_desc->GetAllInputsSize(), out_addrs.size());
   for (const auto &out_addr : out_addrs) {
     if (out_addr == nullptr) {
@@ -500,7 +502,7 @@ ge::Status ExecutorDumper::InitInputAddrs(const LowerInputInfo &input_info, Node
       continue;
     } else {
       GE_ASSERT_SUCCESS(InitOutputChainFromEquivalentDataEdges(name_and_idx, input_addrs),
-                        "[Dumper] Can not find out addr kernel [%s][%d] for node [%s] from equivalent data edges.",
+                        "[Dumper] Cannot find out addr kernel [%s][%d] for node [%s] from equivalent data edges.",
                         peer_op_name.c_str(), output_index, dump_unit->node->GetNamePtr());
       GELOGI("[Dumper][InitInput] addr for node [%s][%zu] from kernel[%s][%d] from equivalent data edges.",
              dump_unit->node->GetNamePtr(), input_addrs.size() - 1U, name_and_idx.kernel_name.c_str(),
@@ -557,16 +559,16 @@ ge::Status ExecutorDumper::InitOrderHoldersFromControlNodes(const bg::ValueHolde
     std::string name;
     GE_ASSERT_SUCCESS(FindNodeNameFromSubGraph(order_holder, kWaitAnyMoreType, name));
     GE_ASSERT_SUCCESS(InitOrderHoldersFromExeGraph(name, dump_unit),
-                      "[Dumper]Can not find order holder [%s] of node [%s] from subgraph of control nodes.",
+                      "[Dumper]Cannot find order holder [%s] of node [%s] from subgraph of control nodes.",
                       node_name.c_str(), dump_unit->node->GetNamePtr());
   } else if (node_type == kWhileNodeType) {
     std::string name;
     GE_ASSERT_SUCCESS(FindNodeNameFromSubGraph(order_holder, kExitType, name));
     GE_ASSERT_SUCCESS(InitOrderHoldersFromExeGraph(name, dump_unit),
-                      "[Dumper]Can not find order holder [%s] of node [%s] from subgraph of control nodes.",
+                      "[Dumper]Cannot find order holder [%s] of node [%s] from subgraph of control nodes.",
                       node_name.c_str(), dump_unit->node->GetNamePtr());
   } else {
-    GELOGW("[Dumper]Can not find order holder [%s] of node [%s] from subgraph of control nodes.", node_name.c_str(),
+    GELOGW("[Dumper]Cannot find order holder [%s] of node [%s] from subgraph of control nodes.", node_name.c_str(),
            dump_unit->node->GetNamePtr());
   }
   return ge::SUCCESS;
@@ -595,7 +597,12 @@ ge::Status ExecutorDumper::InitDumpUnits() {
     if (IsOutputType(node->GetTypePtr())) {
       continue;
     }
-
+    if (auto parent_node = node->GetOwnerComputeGraph()->GetParentNode()) {
+      if (parent_node->GetType() == "PartitionedCall") {
+        GELOGI("[Dumper][InitDumpUnits] skip node[%s], type[%s]", node->GetName().c_str(), node->GetTypePtr());
+        continue;
+      }
+    }
     // init exception dump unit for computer node
     auto &extra_dump_unit = node_names_to_extra_units_[node->GetName()];
     (void)extra_dump_unit;
@@ -777,7 +784,7 @@ ExecutorDumper::~ExecutorDumper() {
   }
 
   if (global_step_addr_ != 0U) {
-    GE_CHK_RT(rtFree(ge::ValueToPtr(static_cast<uint64_t>(global_step_addr_))));
+    GE_CHK_RT(aclrtFree(ge::ValueToPtr(static_cast<uint64_t>(global_step_addr_))));
     global_step_addr_ = 0U;
   }
 }
@@ -865,8 +872,16 @@ bool ExecutorDumper::IsOpInDumpList(const ge::DumpProperties &dump_properties, c
   if (dump_properties.IsOpDebugOpen() || (IsSingleOpScene() && dump_properties.IsSingleOpNeedDump())) {
     return true;
   }
-  if (dump_properties.IsLayerNeedDump(
-    extend_info_->model_name, extend_info_->model_data.om_name, op_name) || IsInDumpOpRange(op_name)) {
+
+  std::string root_graph_name = GetRootGraphName();
+  if (!root_graph_name.empty()) {
+    if (dump_properties.IsLayerNeedDump(root_graph_name, extend_info_->model_data.om_name, op_name)) {
+      return true;
+    }
+  }
+
+  if (dump_properties.IsLayerNeedDump(extend_info_->model_name, extend_info_->model_data.om_name, op_name) ||
+      IsInDumpOpRange(op_name)) {
     return true;
   }
   std::vector<std::string> original_names;
@@ -917,65 +932,81 @@ ge::Status ExecutorDumper::UpdateFftsplusLaunchTask(const Node *node) {
   return ge::SUCCESS;
 }
 
+void ExecutorDumper::SetDumpModelInfo(ge::DumpOp &dump_op) const {
+    dump_op.SetDynamicModelInfo(extend_info_->model_name, extend_info_->model_data.om_name, extend_info_->model_id);
+
+    std::string root_graph_name = GetRootGraphName();
+    if (!root_graph_name.empty()) {
+        dump_op.SetRootGraphName(root_graph_name);
+    }
+}
+
+bool ExecutorDumper::HandleFftsDump(NodeDumpUnit &dump_unit, const ge::OpDescPtr &op_desc_dump) {
+  if (dump_unit.context_list.empty()) {
+    return false;
+  }
+  ffts_dump_op_.SaveFftsSubOpInfo(op_desc_dump, dump_unit.context_list);
+  GELOGI("Save ffts dump op:%s Successfully", dump_unit.node->GetName().c_str());
+  return true;
+}
+
+bool ExecutorDumper::GetAndCheckAddrs(NodeDumpUnit &dump_unit, const ge::OpDesc *op_desc,
+                                       std::vector<uintptr_t> &input_addrs,
+                                       std::vector<uintptr_t> &output_addrs,
+                                       std::vector<void*> &allocated_input_mem,
+                                       std::vector<void*> &allocated_output_mem) const {
+  if (GetDumpAddrFromChainAddr(dump_unit, true, allocated_input_mem, input_addrs) != ge::SUCCESS ||
+      GetDumpAddrFromChainAddr(dump_unit, false, allocated_output_mem, output_addrs) != ge::SUCCESS) {
+    return false;
+  }
+  if (input_addrs.size() != op_desc->GetAllInputsSize() ||
+      output_addrs.size() != op_desc->GetAllOutputsDescSize()) {
+    GELOGW("[Dumper] Node %s addr size invalid: input %zu/%zu, output %zu/%zu",
+           dump_unit.node->GetName().c_str(),
+           input_addrs.size(), op_desc->GetInputsSize(),
+           output_addrs.size(), op_desc->GetOutputsSize());
+    return false;
+  }
+  return true;
+}
+
 ge::Status ExecutorDumper::DoDataDump(NodeDumpUnit &dump_unit, const ge::DumpProperties &dump_properties,
                                       const Node *exe_node) {
   const auto &name = dump_unit.node->GetName();
   const auto op_desc = dump_unit.node->GetOpDescBarePtr();
   GE_ASSERT_NOTNULL(op_desc);
+
   if (!IsOpInDumpList(dump_properties, name) || (op_desc->GetOpKernelLibName() == kRtsFftsPlusOpKernelName)) {
     GELOGI("[Dumper] [%s] is not in dump list, no need to dump", name.c_str());
     dump_unit.Clear();
     return ge::SUCCESS;
   }
 
-  const auto &type = dump_unit.node->GetType();
-  GELOGI("[Dumper] Start to dump, op name: %s, type: %s", name.c_str(), type.c_str());
+  GELOGI("[Dumper] Start to dump, op name: %s, type: %s", name.c_str(), dump_unit.node->GetType().c_str());
 
-  std::vector<void *> allocated_input_mem{};
-  std::vector<void *> allocated_output_mem{};
-  const auto callback = [&allocated_input_mem, &allocated_output_mem, &dump_unit]() {
-    for (auto &mem : allocated_input_mem) {
-      GE_CHK_RT(rtFree(mem));
-    }
-    for (auto &mem : allocated_output_mem) {
-      GE_CHK_RT(rtFree(mem));
-    }
+  std::vector<void *> allocated_input_mem;
+  std::vector<void *> allocated_output_mem;
+  auto cleanup = [&allocated_input_mem, &allocated_output_mem, &dump_unit]() {
+    for (auto mem : allocated_input_mem) GE_CHK_RT(aclrtFree(mem));
+    for (auto mem : allocated_output_mem) GE_CHK_RT(aclrtFree(mem));
     dump_unit.Clear();
   };
-  GE_MAKE_GUARD(dump_release, callback);
+  GE_MAKE_GUARD(dump_release, cleanup);
 
   ge::DumpOp dump_op;
-  dump_op.SetDynamicModelInfo(extend_info_->model_name, extend_info_->model_data.om_name, extend_info_->model_id);
+  SetDumpModelInfo(dump_op);
 
-  ge::OpDescPtr op_desc_dump = nullptr;
+  ge::OpDescPtr op_desc_dump;
   GE_MAKE_SHARED(op_desc_dump = std::make_shared<ge::OpDesc>(*op_desc), return ge::FAILED);
   dump_unit.UpdateInputShapes(op_desc_dump);
   dump_unit.UpdateOutputShapes(op_desc_dump);
 
-  if (!dump_unit.context_list.empty()) {
-    ffts_dump_op_.SaveFftsSubOpInfo(op_desc_dump, dump_unit.context_list);
-    GELOGI("Save ffts dump op:%s Successfully", name.c_str());
+  if (HandleFftsDump(dump_unit, op_desc_dump)) {
     return ge::SUCCESS;
   }
 
-  std::vector<uintptr_t> input_addrs;
-  if (GetDumpAddrFromChainAddr(dump_unit, true, allocated_input_mem, input_addrs) != ge::SUCCESS) {
-    // skip and continue dump other nodes
-    return ge::SUCCESS;
-  }
-  std::vector<uintptr_t> output_addrs;
-  if (GetDumpAddrFromChainAddr(dump_unit, false, allocated_output_mem, output_addrs) != ge::SUCCESS) {
-    // skip and continue dump other nodes
-    return ge::SUCCESS;
-  }
-
-  if ((input_addrs.size() != op_desc->GetAllInputsSize()) ||
-      (output_addrs.size() != op_desc->GetAllOutputsDescSize())) {
-    GELOGW(
-        "[Dumper] Node %s input addr or output addr size is invalid, input addr size is %zu, output addr size is %zu, "
-        "op desc input size is %zu, output size is %zu.",
-        name.c_str(), input_addrs.size(), output_addrs.size(), op_desc->GetInputsSize(), op_desc->GetOutputsSize());
-    // skip and continue dump
+  std::vector<uintptr_t> input_addrs, output_addrs;
+  if (!GetAndCheckAddrs(dump_unit, op_desc, input_addrs, output_addrs, allocated_input_mem, allocated_output_mem)) {
     return ge::SUCCESS;
   }
 
@@ -985,7 +1016,7 @@ ge::Status ExecutorDumper::DoDataDump(NodeDumpUnit &dump_unit, const ge::DumpPro
   auto rt_streams =
       reinterpret_cast<Chain *>(execution_data->base_ed.input_values[stream_idx])->GetValue<ContinuousVector *>();
   GE_ASSERT_NOTNULL(rt_streams);
-  auto stream = *(reinterpret_cast<rtStream_t *>(rt_streams->MutableData()) + 0U);
+  auto stream = *(reinterpret_cast<aclrtStream *>(rt_streams->MutableData()) + 0U);
   GE_ASSERT_SUCCESS(GetKernelStream(exe_node, stream));
   dump_op.SetDumpInfo(dump_properties, op_desc_dump, input_addrs, output_addrs, stream);
   dump_op.SetWorkspaceAddrs(dump_unit.workspace_info);
@@ -1126,12 +1157,13 @@ ge::Status ExecutorDumper::FillDumpInfoByKernel(const Node &node) {
 ge::Status ExecutorDumper::UpdateStepNum() {
   void *step_id = nullptr;
   if (global_step_addr_ == 0U) {
-    GE_CHK_RT_RET(rtMalloc(&step_id, sizeof(uint64_t), RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+    GE_CHK_RT_RET(ge::AclrtMalloc(&step_id, sizeof(uint64_t), RT_MEMORY_HBM, GE_MODULE_NAME_U16));
     global_step_addr_ = static_cast<uintptr_t>(ge::PtrToValue(step_id));
   }
   step_id = ge::ValueToPtr(static_cast<uint64_t>(global_step_addr_));
   GELOGI("Update step, addr:%p, iteration_num:%zu", step_id, iteration_num_);
-  GE_ASSERT_RT_OK(rtMemcpy(step_id, sizeof(uint64_t), &iteration_num_, sizeof(uint64_t), RT_MEMCPY_HOST_TO_DEVICE));
+  GE_ASSERT_RT_OK(aclrtMemcpy(step_id, sizeof(uint64_t), &iteration_num_,
+      sizeof(uint64_t), ACL_MEMCPY_HOST_TO_DEVICE));
   return ge::SUCCESS;
 }
 
@@ -1148,7 +1180,7 @@ ge::Status ExecutorDumper::DoStreamSyncAfterFftsTask(const Node *node) {
   auto rt_streams =
       reinterpret_cast<Chain *>(execution_data->base_ed.input_values[stream_idx])->GetValue<ContinuousVector *>();
   GE_ASSERT_NOTNULL(rt_streams);
-  auto stream = *(reinterpret_cast<rtStream_t *>(rt_streams->MutableData()) + 0U);
+  auto stream = *(reinterpret_cast<aclrtStream *>(rt_streams->MutableData()) + 0U);
   GE_ASSERT_SUCCESS(GetKernelStream(node, stream));
   GE_ASSERT_SUCCESS(DoRtStreamSyncWithTimeout(stream));
   return ge::SUCCESS;
@@ -1166,6 +1198,16 @@ ge::Status ExecutorDumper::ResetDumpFsmState() {
   }
   dump_op_in_range_.clear();
   return ge::SUCCESS;
+}
+
+std::string ExecutorDumper::GetRootGraphName() const {
+    if (extend_info_ && extend_info_->root_graph) {
+        const std::string &name = extend_info_->root_graph->GetName();
+        GELOGD("Root graph name: %s", name.c_str());
+        return name;
+    }
+    GELOGD("No root graph available, returning empty string");
+    return "";
 }
 
 ge::Status ExecutorDumper::SetDumpFsmState(const Node *node, const char *const node_type) {
@@ -1197,6 +1239,17 @@ ge::Status ExecutorDumper::DataDump(const Node *node, ExecutorEvent event) {
     SaveSessionId();
     UpdateStepNum();
     GE_ASSERT_SUCCESS(ResetDumpFsmState());
+    const std::string root_graph_name = GetRootGraphName();
+    const std::string current_model_name = extend_info_->model_name;
+    if (!root_graph_name.empty() && current_model_name != root_graph_name) {
+      auto dump_properties = ge::DumpManager::GetInstance().GetDumpProperties(session_id_);
+      size_t op_range_size = dump_properties.GetDumpOpRangeSize(root_graph_name, extend_info_->model_data.om_name);
+      bool is_watcher_enabled = dump_properties.IsDumpWatcherModelEnable();
+      if (op_range_size > 0 || is_watcher_enabled) {
+        GELOGW("[Dump] Op range or watcher mode is configured for root graph [%s], but current model is [%s] (subgraph). "
+                "Dump may not work as expected for these features on subgraphs.", root_graph_name.c_str(), current_model_name.c_str());
+      }
+    }
     return Init();
   } else if (event == ExecutorEvent::kModelEnd) {
     CountIterNum();
@@ -1289,7 +1342,7 @@ ge::Status ExecutorDumper::PrepareExceptionDump(const Node &node, const char *ke
   auto rt_streams =
       reinterpret_cast<Chain *>(execution_data->base_ed.input_values[stream_idx])->GetValue<ContinuousVector *>();
   GE_ASSERT_NOTNULL(rt_streams);
-  auto stream = *(reinterpret_cast<rtStream_t *>(rt_streams->MutableData()) + 0U);
+  auto stream = *(reinterpret_cast<aclrtStream *>(rt_streams->MutableData()) + 0U);
   GE_ASSERT_SUCCESS(GetKernelStream(&node, stream));
   const auto processor_type = dump_unit.context_list.empty() ? ProcessorType::kNormal : ProcessorType::kFftsPlus;
   GE_ASSERT_SUCCESS(processors[static_cast<uint32_t>(processor_type)](op_desc_dump, dumper, dump_unit,
@@ -1373,7 +1426,7 @@ ge::Status ExecutorDumper::SetOverflowDumpFlag(ExecutorEvent event, const Node &
   }
   if ((event == kExecuteEnd) && (IsNeedCheckOverflowNode(kernel_type))) {
     bool is_overflow = false;
-    rtStream_t cur_stream = *(reinterpret_cast<rtStream_t *>(streams_->MutableData()));
+    aclrtStream cur_stream = *(reinterpret_cast<aclrtStream *>(streams_->MutableData()));
     GE_ASSERT_SUCCESS(GetKernelStream(&node, cur_stream));
     GE_ASSERT_SUCCESS(CheckOverflow(node, cur_stream, is_overflow));
     if (is_overflow) {
@@ -1433,7 +1486,7 @@ ge::Status ExecutorDumper::DumpOpDebug() {
   LoadDumpTaskForDavinciModels(true);
   const uint32_t op_debug_mode = dump_properties.GetOpDebugMode();
   for (size_t i = 0U; i < streams_->GetSize(); ++i) {
-    auto rt_stream = *(reinterpret_cast<const rtStream_t *>(streams_->GetData()) + i);
+    auto rt_stream = *(reinterpret_cast<const aclrtStream *>(streams_->GetData()) + i);
     auto data_dumper = std::make_shared<ge::DataDumper>(nullptr);
     data_dumpers_.emplace_back(data_dumper);
     auto op_debug_register = std::make_shared<ge::OpdebugRegister>();
@@ -1474,7 +1527,7 @@ ge::Status ExecutorDumper::ClearDumpOpDebug() {
   GE_ASSERT_TRUE(streams_->GetSize() == data_dumpers_.size());
   GE_ASSERT_TRUE(op_debug_registers_.size() == streams_->GetSize());
   for (size_t i = 0U; i < streams_->GetSize(); ++i) {
-    auto rt_stream = *(reinterpret_cast<const rtStream_t *>(streams_->GetData()) + i);
+    auto rt_stream = *(reinterpret_cast<const aclrtStream *>(streams_->GetData()) + i);
     op_debug_registers_[i]->UnregisterDebugForStream(rt_stream);
     // Unload dump info by model_id when there is no static subgraph in model
     GE_ASSERT_SUCCESS(data_dumpers_[i]->UnloadDumpInfoByModel(extend_info_->model_id));

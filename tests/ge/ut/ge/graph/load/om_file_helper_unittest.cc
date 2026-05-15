@@ -50,6 +50,8 @@ TEST_F(UtestOmFileHelper, LoadInit)
   header->model_length = md.model_len - sizeof(ModelFileHeader);
   header->magic = MODEL_FILE_MAGIC_NUM;
   header->modeltype = MODEL_TYPE_FLOW_MODEL;
+  ModelPartitionTable *partition_table = reinterpret_cast<ModelPartitionTable*>(data + sizeof(ModelFileHeader));
+  partition_table->num = 5000;
   EXPECT_EQ(loader.Init(md), ACL_ERROR_GE_PARAM_INVALID);
   delete [] data;
 }
@@ -164,6 +166,35 @@ TEST_F(UtestOmFileHelper, AddPartition)
   saver.model_contexts_[0U].model_data_len_ = 4000000000U;
   partition.size = 2000000000U;
   EXPECT_EQ(saver.AddPartition(partition), SUCCESS);
+}
+
+TEST_F(UtestOmFileHelper, AddOwnedPartition) {
+  OmFileSaveHelper saver;
+  std::vector<uint8_t> payload = {0x12U, 0x34U, 0x56U, 0x78U};
+  const std::vector<uint8_t> expected = payload;
+
+  EXPECT_EQ(saver.AddOwnedPartition(ModelPartitionType::CUSTOM_OPS, std::move(payload), 0U), SUCCESS);
+  ASSERT_EQ(saver.model_contexts_.size(), 1U);
+
+  const auto &ctx = saver.model_contexts_[0U];
+  ASSERT_EQ(ctx.partition_datas_.size(), 1U);
+  ASSERT_EQ(ctx.owned_partitions_.size(), 1U);
+  ASSERT_NE(ctx.owned_partitions_[0U], nullptr);
+
+  const auto &partition = ctx.partition_datas_[0U];
+  EXPECT_EQ(partition.type, ModelPartitionType::CUSTOM_OPS);
+  EXPECT_EQ(partition.size, expected.size());
+  ASSERT_NE(partition.data, nullptr);
+  EXPECT_EQ(partition.data, ctx.owned_partitions_[0U]->data());
+
+  const std::vector<uint8_t> actual(partition.data, partition.data + partition.size);
+  EXPECT_EQ(actual, expected);
+}
+
+TEST_F(UtestOmFileHelper, AddOwnedPartitionInvalid) {
+  OmFileSaveHelper saver;
+  std::vector<uint8_t> payload;
+  EXPECT_EQ(saver.AddOwnedPartition(ModelPartitionType::CUSTOM_OPS, std::move(payload), 0U), PARAM_INVALID);
 }
 
 TEST_F(UtestOmFileHelper, TestInvalidPartitionNumber) {

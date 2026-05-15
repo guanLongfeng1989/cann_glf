@@ -66,11 +66,17 @@ Register::Register() {
   const std::string kAscendcLogicalRegBaseStr = {
 #include "logical_reg_base.h"
   };
+  const std::string kAscendcLogicalXorRegBaseStr = {
+#include "logical_xor_reg_base.h"
+  };
   const std::string kAscendcPowRegBaseStr = {
 #include "pow_reg_base.h"
   };
   const std::string kAscendcExp2RegBaseStr = {
 #include "exp2_reg_base.h"
+  };
+  const std::string kAscendcLog1pRegBaseStr = {
+#include "log1p_reg_base.h"
   };
   const std::string kAscendcErfRegBaseStr = {
 #include "erf_reg_base.h"
@@ -87,6 +93,24 @@ Register::Register() {
   const std::string kAscendcSplitRegBaseStr = {
 #include "split_reg_base.h"
   };
+  const std::string kAscendcAtan2RegBaseStr = {
+#include "atan2_reg_base.h"
+  };
+  const std::string kAscendcCopySignRegBaseStr = {
+#include "copy_sign_reg_base.h"
+  };
+  const std::string kAscendcErfcxRegBaseStr = {
+#include "erfcx_reg_base.h"
+  };
+  const std::string kAscendcExpmRegBaseStr = {
+#include "expm_reg_base.h"
+  };
+  const std::string kAscendcTruncDivRegBaseStr = {
+#include "trunc_div_reg_base.h"
+  };
+  const std::string kAscendcRemainderRegBaseStr = {
+#include "remainder_reg_base.h"
+  };
   std::unordered_map<std::string, std::string> api_to_file{
       {"cast_reg_base.h", kAscendcCastRegStr},
       {"compare_reg_base.h", kAscendcCompareRegStr},
@@ -95,6 +119,7 @@ Register::Register() {
       {"datacopy_nddma_reg_base.h", kAscendcDatacopyNddmaRegBaseStr},
       {"pow_reg_base.h", kAscendcPowRegBaseStr},
       {"exp2_reg_base.h", kAscendcExp2RegBaseStr},
+      {"log1p_reg_base.h", kAscendcLog1pRegBaseStr},
       {"erf_reg_base.h", kAscendcErfRegBaseStr},
       {"tanh_reg_base.h", kAscendcTanhRegBaseStr},
       {"reduce_init_reg_base.h", kAscendcReduce_initRegBase},
@@ -108,9 +133,16 @@ Register::Register() {
       {"logical_not_reg_base.h", kAscendcLogicalNotStr},
       {"clipbyvalue_reg_base.h", kAscendcClipByValueRegStr},
       {"logical_reg_base.h", kAscendcLogicalRegBaseStr},
+      {"logical_xor_reg_base.h", kAscendcLogicalXorRegBaseStr},
       {"split_reg_base.h", kAscendcSplitRegBaseStr},
       {"sub_reg_base.h", kAscendcSubRegBaseStr},
       {"div_reg_base.h", kAscendcDivRegBaseStr},
+      {"atan2_reg_base.h", kAscendcAtan2RegBaseStr},
+      {"copy_sign_reg_base.h", kAscendcCopySignRegBaseStr},
+      {"erfcx_reg_base.h", kAscendcErfcxRegBaseStr},
+      {"expm_reg_base.h", kAscendcExpmRegBaseStr},
+      {"trunc_div_reg_base.h", kAscendcTruncDivRegBaseStr},
+      {"remainder_reg_base.h", kAscendcRemainderRegBaseStr},
   };
 
   AscendCApiRegistry::GetInstance().RegisterApi(api_to_file);

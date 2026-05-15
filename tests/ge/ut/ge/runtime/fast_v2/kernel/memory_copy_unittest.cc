@@ -36,6 +36,11 @@ class MyMockRuntime : public ge::RuntimeStub {
   MOCK_METHOD6(rtMemcpyAsync, int32_t(void *dst, uint64_t dest_max, const void *src, uint64_t count,
                                       rtMemcpyKind_t kind, rtStream_t stream));
 };
+class MyMockAclRuntime : public ge::AclRuntimeStub {
+ public:
+  MOCK_METHOD6(aclrtMemcpyAsync, int32_t(void *dst, size_t dest_max, const void *src, size_t src_count,
+                                         aclrtMemcpyKind kind, aclrtStream stream));
+};
 }
 namespace kernel {
 ge::graphStatus CopyD2H(KernelContext *context);
@@ -307,6 +312,43 @@ TEST_F(MemCopyKernelTest, MakeSureTensorAtHost_ZeroSizeSkipMemcpy) {
   ASSERT_EQ(tensor_data.GetSize(), 0);
   ASSERT_EQ(tensor_data.GetPlacement(), kOnHost);
   ASSERT_EQ(tensor_data.GetStreamId(), 0);
+}
+
+TEST_F(MemCopyKernelTest, MakeSureTensorAtHostWithoutSync) {
+  auto run_context = BuildKernelRunContext(4, 1);
+  auto context = run_context.GetContext<KernelContext>();
+  auto device_data = std::vector<int8_t>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+  run_context.value_holder[0].Set(reinterpret_cast<void *>(0x11), nullptr);  // stream
+
+  gert::memory::HostMemAllocator host_mem_allocator;
+  memory::HostGertMemAllocator host_gert_mem_allocator(&host_mem_allocator);
+  run_context.value_holder[1].Set((void *)(&host_gert_mem_allocator), nullptr);
+
+  GertTensorData tensor_data = {(uint8_t *)device_data.data(), 0U, kTensorPlacementEnd, -1};
+
+  run_context.value_holder[2].Set((void *)(&tensor_data), nullptr);
+  run_context.value_holder[3].Set((void *)device_data.size(), nullptr);
+
+  auto makeSureTensorAtHostWithoutSync = registry.FindKernelFuncs("MakeSureTensorAtHostWithoutSync");
+
+  ASSERT_EQ(makeSureTensorAtHostWithoutSync->outputs_creator(nullptr, run_context), ge::GRAPH_SUCCESS);
+
+  tensor_data.SetPlacement(kTensorPlacementEnd);
+  ASSERT_EQ(makeSureTensorAtHostWithoutSync->run_func(run_context), ge::GRAPH_FAILED);
+
+  tensor_data.SetPlacement(kOnDeviceHbm);
+  ASSERT_EQ(makeSureTensorAtHostWithoutSync->run_func(run_context), ge::GRAPH_SUCCESS);
+
+  tensor_data.SetPlacement(kOnHost);
+  ASSERT_EQ(makeSureTensorAtHostWithoutSync->run_func(run_context), ge::GRAPH_SUCCESS);
+
+  auto host_data = context->GetOutputPointer<GertTensorData>(0);
+  ASSERT_NE(host_data, nullptr);
+  ASSERT_NE(host_data->GetAddr(), nullptr);
+  ASSERT_EQ(memcmp(host_data->GetAddr(), device_data.data(), device_data.size() * sizeof(uint8_t)), 0);
+  EXPECT_EQ(tensor_data.GetPlacement(), kOnHost);
+  ASSERT_EQ(host_data->Free(), ge::GRAPH_SUCCESS);
+  run_context.FreeValue(4);
 }
 
 TEST_F(MemCopyKernelTest, MakeSureTensorAtDevice) {
@@ -833,9 +875,23 @@ TEST_F(MemCopyKernelTest, SinkWeightDataTestSuccess) {
     }
     return 0;
   };
+  auto MockAclrtMemcpyAsync = [&memcpy_async_has_been_called] (void *dst,
+                                                              size_t dest_max,
+                                                              const void *src,
+                                                              size_t src_count,
+                                                              aclrtMemcpyKind kind,
+                                                              aclrtStream stream) {
+    if (kind == ACL_MEMCPY_HOST_TO_DEVICE) {
+      memcpy_async_has_been_called = true;
+    }
+    return 0;
+  };
   auto runtime_stub = std::make_shared<MyMockRuntime>();
+  auto acl_runtime_stub = std::make_shared<MyMockAclRuntime>();
   ge::RuntimeStub::SetInstance(runtime_stub);
+  ge::AclRuntimeStub::SetInstance(acl_runtime_stub);
   EXPECT_CALL(*runtime_stub, rtMemcpyAsync).WillRepeatedly(testing::Invoke(MockRtMemcpyAsync));
+  EXPECT_CALL(*acl_runtime_stub, aclrtMemcpyAsync).WillRepeatedly(testing::Invoke(MockAclrtMemcpyAsync));
 
   rtStream_t stream;
   auto context_holder = KernelRunContextFaker()
@@ -849,6 +905,8 @@ TEST_F(MemCopyKernelTest, SinkWeightDataTestSuccess) {
   ASSERT_EQ(registry.FindKernelFuncs("SinkWeightData")->run_func(valid_context), ge::GRAPH_SUCCESS);
   free(device_mem2);
   ASSERT_TRUE(memcpy_async_has_been_called);
+  ge::RuntimeStub::Reset();
+  ge::AclRuntimeStub::Reset();
 }
 
 TEST_F(MemCopyKernelTest, SinkWeightDataZeroStillSuccess) {

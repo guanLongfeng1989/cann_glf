@@ -55,18 +55,15 @@ target_include_directories(acl_op_compiler PRIVATE
 
 target_compile_options(acl_op_compiler PRIVATE
     -ftrapv
-    -O2
-    -Werror
+    $<$<CONFIG:Release>:-O2>
     -Wno-deprecated-declarations
     -fvisibility=hidden
-    -fno-common
 )
 
 target_compile_definitions(acl_op_compiler PRIVATE
     OS_TYPE=0
     FUNC_VISIBILITY
     google=ascend_private
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
     $<$<STREQUAL:${ENABLE_ACL_UT},ON>:ONLY_ENABLE_ACL_UT>
 )
 

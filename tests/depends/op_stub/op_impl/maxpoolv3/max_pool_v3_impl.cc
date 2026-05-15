@@ -320,7 +320,7 @@ ge::graphStatus TilingForMaxPoolV3(TilingContext *context) {
                input_shape.GetDim(INDEX_4)),
         return ge::GRAPH_FAILED);
 
-  // check compile info paramters
+  // check compile info parameters
   CHECK((compile_info->ub_ele <= 0), GELOGE(ge::GRAPH_FAILED, "ub_ele must greater than 0."), return ge::GRAPH_SUCCESS);
   CHECK((compile_info->core_num <= 0), GELOGE(ge::GRAPH_FAILED, "core_num must greater than 0."),
         return ge::GRAPH_SUCCESS);
@@ -348,7 +348,7 @@ ge::graphStatus TilingForMaxPoolV3(TilingContext *context) {
     CHECK(((param->output_w - 1) * compile_info->strides_w >= param->input_w + compile_info->pad_left) ||
               ((param->output_h - 1) * compile_info->strides_h >= param->input_h + compile_info->pad_top),
           GELOGE(ge::GRAPH_FAILED,
-                 "Can not ensure that the last pooling starts strictly inside the image even after clip the last."),
+                 "Cannot ensure that the last pooling starts strictly inside the image even after clip the last."),
           return ge::GRAPH_SUCCESS);
   }
 

@@ -21,7 +21,6 @@
 #include "core/executor/multi_thread_topological/executor/schedule/task/task_package.h"
 #include "core/executor/multi_thread_topological/executor/schedule/task/exec_task.h"
 #include "acl/acl_rt.h"
-#include "runtime/context.h"
 #include "runtime/rt.h"
 #include "checker.h"
 #include "base/err_msg.h"
@@ -304,12 +303,6 @@ class TaskWorkerImpl : public TaskWorker {
           thread.OnTaskLeaked(task);
           break;
         }
-      }
-    }
-    if (bound_stream != nullptr) {
-      const auto acl_error = aclrtUnuseStreamResInCurrentThread(bound_stream);
-      if (acl_error != ACL_SUCCESS) {
-        GELOGW("Failed to unbind stream resource limit on thread exit, stream %p, ret %d", bound_stream, acl_error);
       }
     }
   }

@@ -43,11 +43,6 @@ target_compile_definitions(data_flow_base PRIVATE
 )
 
 target_compile_options(data_flow_base PRIVATE
-    -O2
-    -fno-common
-    -Werror
-    -Wextra
-    -Wfloat-equal
     -fvisibility=default
 )
 
@@ -89,6 +84,6 @@ target_link_libraries(data_flow_base PRIVATE
     json
 )
 
-install(TARGETS data_flow_base OPTIONAL
+install(TARGETS data_flow_base ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}
 )

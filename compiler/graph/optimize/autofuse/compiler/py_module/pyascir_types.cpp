@@ -9,15 +9,20 @@
  */
 
 #include "pyascir.h"
+
+#include <algorithm>
+
 #include "ascir_ops.h"
 #include "ascir_ops_utils.h"
 #include "ascgen_log.h"
 #include "graph/ascendc_ir/utils/asc_graph_utils.h"
-#include "autofuse/lowering/asc_lowerer/loop_common.h"
+#include "fusion/loop_types.h"
 #include "common/platform_context.h"
 
 #include "pyascir_types.h"
 #include "common/common_utils.h"
+
+using ascir::ImplGraph;
 
 /** SizeExpr */
 namespace pyascir {
@@ -112,8 +117,97 @@ bool CollectInputDtypes(const ge::AscNodePtr &node, std::vector<ge::DataType> &i
   return true;
 }
 
+bool HasDynamicOutput(const ge::OpDescPtr &op_desc) {
+  const auto &ir_outputs = op_desc->GetIrOutputs();
+  return std::any_of(ir_outputs.begin(), ir_outputs.end(), [](const auto &output_def) {
+    return output_def.second == ge::IrOutputType::kIrOutputDynamic;
+  });
+}
+
+bool DoDynamicOutputInference(const ge::AscNodePtr &node, InferDtypeFunc infer_func,
+                              const std::vector<ge::DataType> &input_dtypes,
+                              std::vector<ge::DataType> &output_dtyps) {
+  auto op_desc = node->GetOpDesc();
+  PY_ASSERT_NOTNULL(op_desc, "op_desc is null!");
+  const auto &ir_outputs = op_desc->GetIrOutputs();
+  std::map<size_t, std::pair<size_t, size_t>> ir_output_2_range;
+  PY_ASSERT_GRAPH_SUCCESS(ge::OpDescUtils::GetIrOutputDescRange(op_desc, ir_output_2_range),
+                          "Op %s %s has invalid ir desc", op_desc->GetNamePtr(), op_desc->GetTypePtr());
+
+  bool has_complete_output_dtypes = true;
+  for (size_t ir_output_index = 0UL; ir_output_index < ir_outputs.size(); ++ir_output_index) {
+    const auto range_iter = ir_output_2_range.find(ir_output_index);
+    PY_ASSERT(range_iter != ir_output_2_range.end(), "Invalid ir_output_index: %zu", ir_output_index);
+
+    const auto start_index = range_iter->second.first;
+    const auto count = range_iter->second.second;
+    std::set<ge::DataType> unique_dtypes;
+    for (size_t output_index = start_index; output_index < start_index + count; ++output_index) {
+      PY_ASSERT(output_index < op_desc->GetOutputsSize(), "Invalid output index: %zu", output_index);
+      const auto dtype = node->outputs[output_index].attr.dtype;
+      if (dtype == ge::DT_UNDEFINED) {
+        has_complete_output_dtypes = false;
+        unique_dtypes.clear();
+        break;
+      }
+      unique_dtypes.insert(dtype);
+    }
+    if (!has_complete_output_dtypes) {
+      output_dtyps.clear();
+      break;
+    }
+    if (unique_dtypes.empty()) {
+      has_complete_output_dtypes = false;
+      output_dtyps.clear();
+      break;
+    }
+    PY_ASSERT(unique_dtypes.size() == 1U, "%s dynamic_output should have uniform dtypes",
+              op_desc->GetNamePtr());
+    output_dtyps.push_back(*unique_dtypes.begin());
+  }
+  if (!has_complete_output_dtypes) {
+    output_dtyps.clear();
+  }
+
+  std::string npu_arch;
+  PY_ASSERT_SUCCESS(ge::PlatformContext::GetInstance().GetCurrentPlatformString(npu_arch),
+                    "Failed to get npu_arch");
+
+  if (has_complete_output_dtypes) {
+    PY_ASSERT_SUCCESS(infer_func(input_dtypes, output_dtyps, npu_arch),
+                      "Check dtype failed for %s %s; input_dtypes: %s, output_dytpes: %s", node->GetNamePtr(),
+                      node->GetTypePtr(), ge::loop::StrJoin(input_dtypes).c_str(),
+                      ge::loop::StrJoin(output_dtyps).c_str());
+    return true;
+  }
+
+  PY_ASSERT_SUCCESS(infer_func(input_dtypes, output_dtyps, npu_arch),
+                    "Infer dtype failed for %s %s; input_dtypes: %s is not supportted now", node->GetNamePtr(),
+                    node->GetTypePtr(), ge::loop::StrJoin(input_dtypes).c_str(),
+                    ge::loop::StrJoin(output_dtyps).c_str());
+
+  PY_ASSERT_EQ(output_dtyps.size(), ir_outputs.size());
+  std::vector<ge::DataType> expanded_output_dtypes;
+  for (size_t ir_output_index = 0UL; ir_output_index < ir_outputs.size(); ++ir_output_index) {
+    const auto range_iter = ir_output_2_range.find(ir_output_index);
+    PY_ASSERT(range_iter != ir_output_2_range.end(), "Invalid ir_output_index: %zu", ir_output_index);
+    expanded_output_dtypes.insert(expanded_output_dtypes.end(), range_iter->second.second, output_dtyps[ir_output_index]);
+  }
+
+  PY_ASSERT_EQ(expanded_output_dtypes.size(), op_desc->GetOutputsSize());
+  for (size_t i = 0UL; i < expanded_output_dtypes.size(); ++i) {
+    op_desc->MutableOutputDesc(i)->SetDataType(expanded_output_dtypes[i]);
+  }
+  return true;
+}
+
 bool DoInference(const ge::AscNodePtr &node, InferDtypeFunc infer_func, const std::vector<ge::DataType> &input_dtypes,
                  std::vector<ge::DataType> &output_dtyps) {
+  auto op_desc = node->GetOpDesc();
+  PY_ASSERT_NOTNULL(op_desc, "op_desc is null!");
+  if (HasDynamicOutput(op_desc)) {
+    return DoDynamicOutputInference(node, infer_func, input_dtypes, output_dtyps);
+  }
   // 获取 npu_arch
   std::string npu_arch;
   PY_ASSERT_SUCCESS(ge::PlatformContext::GetInstance().GetCurrentPlatformString(npu_arch),
@@ -142,8 +236,6 @@ bool DoInference(const ge::AscNodePtr &node, InferDtypeFunc infer_func, const st
                     node->GetTypePtr(), ge::loop::StrJoin(input_dtypes).c_str(),
                     ge::loop::StrJoin(output_dtyps).c_str());
 
-  auto op_desc = node->GetOpDesc();
-  PY_ASSERT_NOTNULL(op_desc, "op_desc is null!");
   PY_ASSERT_EQ(output_dtyps.size(), op_desc->GetOutputsSize());
   for (size_t i = 0UL; i < output_dtyps.size(); ++i) {
     op_desc->MutableOutputDesc(i)->SetDataType(output_dtyps[i]);
@@ -264,6 +356,20 @@ PyObject *SizeExpr::Mul(PyObject *self, PyObject *args) {
   ge::Expression right = SizeExpr::AsSizeExpr(args);
   PY_ASSERT_TRUE(right.IsValid(), "right operand of mul is not a valid SizeExpr");
   return FromSizeExpr(left * right);
+}
+
+PyObject *SizeExpr::Sub(PyObject *self, PyObject *args) {
+  ge::Expression left = SizeExpr::AsSizeExpr(self);
+  PY_ASSERT_TRUE(left.IsValid(), "left operand of sub is not a valid SizeExpr");
+  ge::Expression right = SizeExpr::AsSizeExpr(args);
+  PY_ASSERT_TRUE(right.IsValid(), "right operand of sub is not a valid SizeExpr");
+  return FromSizeExpr(left - right);
+}
+
+PyObject *SizeExpr::Negate(PyObject *self) {
+  ge::Expression expr = SizeExpr::AsSizeExpr(self);
+  PY_ASSERT_TRUE(expr.IsValid(), "operand of negate is not a valid SizeExpr");
+  return FromSizeExpr(ge::sym::Neg(expr));
 }
 
 PyObject *SizeExpr::Pow(PyObject *self, PyObject *args, PyObject *modulo) {
@@ -826,44 +932,105 @@ PyTypeObject ShapeInfo::type = {PyVarObject_HEAD_INIT(nullptr, 0)};
 
 /** FusedScheduledResult */
 namespace pyascir {
+static bool ProcessMatMulNode(const ge::AscNodePtr &node, PyObject *attr_dict) {
+  ascgen_utils::MatMulAttr mm_attr_data;
+  PY_ASSERT_GRAPH_SUCCESS(ascgen_utils::ParseMatmulAttr(node, mm_attr_data));
+  uint32_t length = 0U;
+  PY_ASSERT_GRAPH_SUCCESS(ascgen_utils::GetCubeOutputTypeSize(node, length));
+
+  PyDict_SetItemString(attr_dict, "has_relu", (mm_attr_data.has_relu != 0) ? Py_True : Py_False);
+  PyDict_SetItemString(attr_dict, "is_batch", mm_attr_data.is_batch ? Py_True : Py_False);
+  PyDict_SetItemString(attr_dict, "transpose_x1",
+                       ((mm_attr_data.transpose_x1 != 0) || (mm_attr_data.adj_x1 != 0)) ? Py_True : Py_False);
+  PyDict_SetItemString(attr_dict, "transpose_x2",
+                       ((mm_attr_data.transpose_x2 != 0) || (mm_attr_data.adj_x2 != 0)) ? Py_True : Py_False);
+  SET_DICT_LONG(attr_dict, "offset_x", mm_attr_data.offset_x);
+  if (mm_attr_data.is_batch) {
+    PyDict_SetItemString(attr_dict, "enable_hf32", mm_attr_data.enable_hf32 != 0 ? Py_True : Py_False);
+  } else {
+    SET_DICT_LONG(attr_dict, "enable_hf32", mm_attr_data.enable_hf32);
+  }
+  SET_DICT_LONG(attr_dict, "type_size", length);
+  uint32_t mm_input_num = 0U;
+  PY_ASSERT_GRAPH_SUCCESS(ascgen_utils::GetCubeInputNum(node, mm_input_num));
+  SET_DICT_LONG(attr_dict, "input_num", mm_input_num);
+  return true;
+}
+
+static bool ProcessConv2DNode(const ge::AscNodePtr &node, PyObject *attr_dict) {
+  ascgen_utils::Conv2DAttr conv_attr_data;
+  PY_ASSERT_GRAPH_SUCCESS(ascgen_utils::ParseConv2DAttr(node, conv_attr_data));
+  uint32_t length = 0U;
+  PY_ASSERT_GRAPH_SUCCESS(ascgen_utils::GetCubeOutputTypeSize(node, length));
+
+  PyObject *strides_list = PyList_New(conv_attr_data.strides.size());
+  PY_ASSERT_NOTNULL(strides_list, "strides_list is not ready");
+  for (size_t i = 0; i < conv_attr_data.strides.size(); ++i) {
+    PyList_SetItem(strides_list, i, PyLong_FromLong(conv_attr_data.strides[i]));
+  }
+  PyDict_SetItemString(attr_dict, "strides", strides_list);
+  Py_DECREF(strides_list);
+
+  PyObject *pads_list = PyList_New(conv_attr_data.pads.size());
+  PY_ASSERT_NOTNULL(pads_list, "pads_list is not ready");
+  for (size_t i = 0; i < conv_attr_data.pads.size(); ++i) {
+    PyList_SetItem(pads_list, i, PyLong_FromLong(conv_attr_data.pads[i]));
+  }
+  PyDict_SetItemString(attr_dict, "pads", pads_list);
+  Py_DECREF(pads_list);
+
+  PyObject *dilations_list = PyList_New(conv_attr_data.dilations.size());
+  PY_ASSERT_NOTNULL(dilations_list, "dilations_list is not ready");
+  for (size_t i = 0; i < conv_attr_data.dilations.size(); ++i) {
+    PyList_SetItem(dilations_list, i, PyLong_FromLong(conv_attr_data.dilations[i]));
+  }
+  PyDict_SetItemString(attr_dict, "dilations", dilations_list);
+  Py_DECREF(dilations_list);
+
+  SET_DICT_LONG(attr_dict, "groups", conv_attr_data.groups);
+  PyDict_SetItemString(attr_dict, "pad_mode", PyUnicode_FromString(conv_attr_data.pad_mode.c_str()));
+  PyDict_SetItemString(attr_dict, "data_format", PyUnicode_FromString(conv_attr_data.data_format.c_str()));
+  SET_DICT_LONG(attr_dict, "offset_x", conv_attr_data.offset_x);
+  PyDict_SetItemString(attr_dict, "enable_hf32", conv_attr_data.enable_hf32 ? Py_True : Py_False);
+  PyDict_SetItemString(attr_dict, "is_bias", conv_attr_data.is_bias ? Py_True : Py_False);
+  PyDict_SetItemString(attr_dict, "is_offset_w", conv_attr_data.is_offset_w ? Py_True : Py_False);
+  PyDict_SetItemString(attr_dict, "output_dtype", PyUnicode_FromString(conv_attr_data.output_dtype.c_str()));
+  PyDict_SetItemString(attr_dict, "input_dtype", PyUnicode_FromString(conv_attr_data.input_dtype.c_str()));
+  SET_DICT_LONG(attr_dict, "type_size", length);
+  uint32_t conv_input_num = 0U;
+  PY_ASSERT_GRAPH_SUCCESS(ascgen_utils::GetCubeInputNum(node, conv_input_num));
+  SET_DICT_LONG(attr_dict, "input_num", conv_input_num);
+  std::string npu_arch;
+  PY_ASSERT_SUCCESS(ge::PlatformContext::GetInstance().GetCurrentPlatformString(npu_arch),
+                    "Failed to get npu_arch");
+  PyDict_SetItemString(attr_dict, "npu_arch", PyUnicode_FromString(npu_arch.c_str()));
+  return true;
+}
+
 static bool ProcessImplGraphs(PyObject *result_dict, const std::vector<ge::AscGraph> &impl_graphs) {
   for (auto &impl_graph : impl_graphs) {
     for (auto node : impl_graph.GetAllNodes()) {
       if (node->attr.api.compute_type != ge::ComputeType::kComputeCube) {
         continue;
       }
-      ascgen_utils::MatMulAttr mm_attr_data;
-      PY_ASSERT_GRAPH_SUCCESS(ascgen_utils::ParseMatmulAttr(node, mm_attr_data));
-      uint32_t length = 0U;
-      PY_ASSERT_GRAPH_SUCCESS(ascgen_utils::GetMutmulOutputTypeSize(node, length));
       PyObject *attr_dict = PyDict_New();
       PY_ASSERT_NOTNULL(attr_dict, "attr_dict is not ready");
 
-      // 创建守卫，确保在发生异常时释放attr_dict
       GE_DISMISSABLE_GUARD(attr_dict_guard, [attr_dict]() { Py_DECREF(attr_dict); });
 
-      PyDict_SetItemString(attr_dict, "has_relu", (mm_attr_data.has_relu != 0) ? Py_True : Py_False);
-      PyDict_SetItemString(attr_dict, "is_batch", mm_attr_data.is_batch ? Py_True : Py_False);
-      PyDict_SetItemString(attr_dict, "transpose_x1",
-                           ((mm_attr_data.transpose_x1 != 0) || (mm_attr_data.adj_x1 != 0)) ? Py_True : Py_False);
-      PyDict_SetItemString(attr_dict, "transpose_x2",
-                           ((mm_attr_data.transpose_x2 != 0) || (mm_attr_data.adj_x2 != 0)) ? Py_True : Py_False);
-      SET_DICT_LONG(attr_dict, "offset_x", mm_attr_data.offset_x);
-      if (mm_attr_data.is_batch) {
-        PyDict_SetItemString(attr_dict, "enable_hf32", mm_attr_data.enable_hf32 != 0 ? Py_True : Py_False);
+      if (ascgen_utils::IsConv2DGraphType(impl_graph)) {
+        if (!ProcessConv2DNode(node, attr_dict)) {
+          return false;
+        }
       } else {
-        SET_DICT_LONG(attr_dict, "enable_hf32", mm_attr_data.enable_hf32);
+        if (!ProcessMatMulNode(node, attr_dict)) {
+          return false;
+        }
       }
-      SET_DICT_LONG(attr_dict, "type_size", length);
-      uint32_t mm_input_num = 0U;
-      PY_ASSERT_GRAPH_SUCCESS(ascgen_utils::GetMutmulInputNum(node, mm_input_num));
-      SET_DICT_LONG(attr_dict, "input_num", mm_input_num);
-      // 将属性字典添加到结果中
       PyDict_SetItemString(result_dict, "cube_attributes", attr_dict);
 
       GE_DISMISS_GUARD(attr_dict_guard);
       Py_DECREF(attr_dict);
-      // 如果只需要第一个cube节点，可以break，后续要处理多个cube节点时，删除这里
       return true;
     }
   }
@@ -905,6 +1072,18 @@ PyObject *FusedScheduledResult::GetOutputNum(PyObject *self_pyobject) {
   auto self = reinterpret_cast<FusedScheduledResult::Object *>(self_pyobject);
   int64_t output_num = self->fused_schedule_result.output_nodes.size();
   return PyLong_FromLong(output_num);
+}
+
+PyObject *FusedScheduledResult::IsConvType(PyObject *self_pyobject) {
+  auto self = reinterpret_cast<FusedScheduledResult::Object *>(self_pyobject);
+  if (self == nullptr) {
+    return Py_False;
+  }
+  if (ascgen_utils::IsConv2DFusedScheduled(self->fused_schedule_result)) {
+    return Py_True;
+  }
+
+  return Py_False;
 }
 
 PyObject *FusedScheduledResult::IsCubeType(PyObject *self_pyobject) {
@@ -960,6 +1139,8 @@ PyMethodDef FusedScheduledResult::methods[] = {
      "Check cube type"},
     {"get_cube_attributes", reinterpret_cast<PyCFunction>(FusedScheduledResult::GetCubeAttributes), METH_NOARGS,
      "Get cube attributes"},
+    {"is_conv_type", reinterpret_cast<PyCFunction>(FusedScheduledResult::IsConvType), METH_NOARGS,
+     "Check conv type"},
     {nullptr}};
 
 PyTypeObject FusedScheduledResult::type = {PyVarObject_HEAD_INIT(nullptr, 0)};
@@ -1009,6 +1190,8 @@ void pyascir_types_type_init() {
   pyascir_graph_types_type_init();
   // SizeExpr::NumberMethods
   SizeExpr::NumberMethods.nb_add = SizeExpr::Add;
+  SizeExpr::NumberMethods.nb_subtract = SizeExpr::Sub;
+  SizeExpr::NumberMethods.nb_negative = SizeExpr::Negate;
   SizeExpr::NumberMethods.nb_multiply = SizeExpr::Mul;
   SizeExpr::NumberMethods.nb_power = SizeExpr::Pow;
   SizeExpr::NumberMethods.nb_true_divide = SizeExpr::Div;

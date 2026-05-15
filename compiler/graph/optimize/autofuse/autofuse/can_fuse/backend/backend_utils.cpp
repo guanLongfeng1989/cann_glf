@@ -23,7 +23,7 @@
 #include "graph/ascendc_ir/ascendc_ir_core/ascendc_ir.h"
 #include "graph/attribute_group/attr_group_symbolic_desc.h"
 #include "can_fuse/strategy/fusion_strategy_registry.h"
-#include "utils/autofuse_attrs.h"
+#include "fusion/autofuse_attrs.h"
 #include "post_process/post_process_util.h"
 #include "ascir_ops.h"
 #include "post_process/scheduler_adapter/torch_adaption_fallback_load.h"
@@ -31,6 +31,7 @@
 #include "asc_graph_axis_mapping.h"
 #include "can_fuse/graph_manager.h"
 #include "utils/not_fuse_reason_code.h"
+#include "lowering/asc_lowerer/loop_common.h"
 
 namespace ge {
 using namespace autofuse;
@@ -159,7 +160,7 @@ bool CanFuseByStrategyPro(const NodePtr &node1, const NodePtr &node2, uint32_t &
   GE_ASSERT_NOTNULL(attr2);
 
   if (attr1->GetVectorCoreNum() != attr2->GetVectorCoreNum()) {
-    GELOGI("node1 %s(%s) and node2 %s(%s) can not fuse, the reason is [%s][It has different vector core num scope, "
+    GELOGI("node1 %s(%s) and node2 %s(%s) cannot fuse, the reason is [%s][It has different vector core num scope, "
            "node1 vector core num is %d, node2 vector core num is %d]", node1->GetNamePtr(), node1->GetType().c_str(),
            node2->GetNamePtr(), node2->GetType().c_str(), ge::NotFuseReasonCode(ge::NotFuseReason::kVectorCoreNumNotEqual),
            attr1->GetVectorCoreNum(), attr2->GetVectorCoreNum());
@@ -168,7 +169,7 @@ bool CanFuseByStrategyPro(const NodePtr &node1, const NodePtr &node2, uint32_t &
   // 融合后节点数超过总数限制不做融合
   if ((attr1->GetFusionNodesSize() + attr2->GetFusionNodesSize()) > max_fusion_nodes_size) {
     GELOGI(
-        "node1 %s(%s) and node2 %s(%s) can not fuse, the reason is [%s][node1 size(%" PRIu64 ") plus node2 size(%" PRIu64 ")"
+        "node1 %s(%s) and node2 %s(%s) cannot fuse, the reason is [%s][node1 size(%" PRIu64 ") plus node2 size(%" PRIu64 ")"
         " exceeds max fusion nodes size(%" PRIu64 ")]", node1->GetNamePtr(), node1->GetType().c_str(),
         node2->GetNamePtr(), node2->GetType().c_str(),
         ge::NotFuseReasonCode(ge::NotFuseReason::kMaxFusionNodesSizeExceedThreshold), attr1->GetFusionNodesSize(),
@@ -231,12 +232,14 @@ bool IsSplitLowFusionRatio(const NodePtr &node, uint32_t &max_fusion_node_input_
   auto origin_node = attr->GetOriginNodes()[0];
   GE_ASSERT_NOTNULL(origin_node);
   uint32_t total = origin_node->GetAllOutDataAnchorsSize();
-  for (auto anchor: node->GetAllOutDataAnchors()) {
-    for (auto peer_anchor: anchor->GetPeerInDataAnchors()) {
-      auto peer_node = peer_anchor->GetOwnerNode();
-      if (!BackendUtils::IsBackendFuseNode(peer_node)) {
+  for (const auto &anchor: node->GetAllOutDataAnchors()) {
+    for (const auto &peer_anchor: anchor->GetPeerInDataAnchorsPtr()) {
+      const auto peer_node_bare = peer_anchor->GetOwnerNodeBarePtr();
+      if (!BackendUtils::IsBackendFuseNode(peer_node_bare)) {
         continue;
       }
+      // 只有需要进一步判断时才获取 NodePtr
+      const auto peer_node = peer_anchor->GetOwnerNode();
       if (CanFuseByStrategyPro(node, peer_node, max_fusion_node_input_size)) {
         can_fuse++;
         break;
@@ -253,7 +256,7 @@ bool IsSplitLowFusionRatio(const NodePtr &node, uint32_t &max_fusion_node_input_
     attr->SetSplitLowFusionRatioRequirementState(SplitFusionRatioRequirementState::SATISFIED);
     return false;
   }
-  GELOGD("node %s has low fuse ratio, can not fuse", node->GetName().c_str());
+  GELOGD("node %s has low fuse ratio, cannot fuse", node->GetName().c_str());
   // 缓存判断结果避免重复判断
   attr->SetSplitLowFusionRatioRequirementState(SplitFusionRatioRequirementState::NOT_SATISFIED);
   return true;
@@ -314,6 +317,11 @@ Status BackendUtils::SwapGraphAxis(const std::vector<std::pair<int64_t, int64_t>
 // 用data和load的输出tensor信息判断是否是单纯不包括view操作的load
 bool BackendUtils::IsSimplestLoad(const NodePtr &node, const NodePtr &load_node, const NodePtr &data_node,
                                   std::vector<ViewOpAttrInfo> &attr_infos, const bool is_condition_with_node_type) {
+  return IsSimplestLoad(node.get(), load_node, data_node.get(), attr_infos, is_condition_with_node_type);
+}
+
+bool BackendUtils::IsSimplestLoad(const ge::Node *node, const NodePtr &load_node, const ge::Node *data_node,
+                                  std::vector<ViewOpAttrInfo> &attr_infos, const bool is_condition_with_node_type) {
   const auto attr = BackendUtils::GetNodeAutoFuseAttr(node);
   GE_ASSERT_NOTNULL(attr);
   if (attr->HasFuseType(loop::FuseType::kConcat)){
@@ -333,7 +341,7 @@ bool BackendUtils::IsSimplestLoad(const NodePtr &node, const NodePtr &load_node,
 
   // 通过load反推出来，如果有broadcast或者slice轴信息，说明是view算子
   ViewOpAttrInfo attr_info;
-  GE_ASSERT_SUCCESS(FusedBackSteppingViewOp(data_node, load_node, attr_info, true));
+  GE_ASSERT_SUCCESS(FusedBackSteppingViewOp(data_node, load_node.get(), attr_info, true));
   attr_infos.push_back(attr_info);
   if ((!attr_info.broadcast_info.empty()) || (attr_info.slice_info.two_slice_node_flag) || !attr_info.transpose_info.empty()) {
     GELOGD("data node %s(%s) and load node %s(%s) have broadcast or transpose op.", data_node->GetNamePtr(),
@@ -566,9 +574,9 @@ Status BackendUtils::BackSteppingViewOpTranspose(const TensorAttrInfo &temp_data
 }
 
 // Slice 融合过程中的反推处理函数
-Status SliceGetNodeOffset(const NodePtr &load_node, Expression &load_offset, bool &slice_op_flag) {
-  GE_ASSERT_NOTNULL(load_node->GetOpDesc());
-  const auto &attr = load_node->GetOpDesc()->GetAttrsGroup<AscNodeAttr>();
+Status SliceGetNodeOffset(const ge::Node *load_node, Expression &load_offset, bool &slice_op_flag) {
+  GE_ASSERT_NOTNULL(load_node->GetOpDescBarePtr());
+  const auto &attr = load_node->GetOpDescBarePtr()->GetAttrsGroup<AscNodeAttr>();
   GE_ASSERT_NOTNULL(attr);
   auto load_attr = attr->ir_attr->DownCastTo<ascir_op::Load::AscLoadIrAttrDef>();
   GE_ASSERT_NOTNULL(load_attr);
@@ -796,7 +804,7 @@ bool IsSameStride(std::vector<ge::Expression> &strides, std::vector<ge::Expressi
   return false;
 }
 
-bool IsOffsetZero(const NodePtr &load_node) {
+bool IsOffsetZero(const ge::Node *load_node) {
   bool node_slice_op_flag = false;
   Expression pre_load_offset;
   GE_ASSERT_SUCCESS(SliceGetNodeOffset(load_node, pre_load_offset, node_slice_op_flag));
@@ -811,14 +819,14 @@ bool IsOffsetZero(const NodePtr &load_node) {
   return false;
 }
 
-bool IsSlice(const NodePtr &load_node,
+bool IsSlice(const ge::Node *load_node,
              TensorAttrInfo &temp_data_attr, TensorAttrInfo &temp_load_attr, ViewOpAttrInfo &attr_info,
              bool is_fuse) {
   auto &load_repeats = temp_load_attr.repeats;
   auto &data_repeats = temp_data_attr.repeats;
   auto load_strides = temp_load_attr.strides;
   auto data_strides = temp_data_attr.strides;
-  GELOGD("temp load attr repeats:%s. temp data attr repeats:%s. load strides:%s. data strides:%s.", 
+  GELOGD("temp load attr repeats:%s. temp data attr repeats:%s. load strides:%s. data strides:%s.",
          AutofuseUtils::VectorToStr(load_repeats).c_str(), AutofuseUtils::VectorToStr(data_repeats).c_str(),
          AutofuseUtils::VectorToStr(load_strides).c_str(), AutofuseUtils::VectorToStr(data_strides).c_str());
   if((!attr_info.broadcast_info.empty()) || (!attr_info.transpose_info.empty())) {
@@ -838,7 +846,7 @@ bool IsSlice(const NodePtr &load_node,
 }
 
 Status BackendUtils::BackSteppingViewOpSlice(TensorAttrInfo &temp_data_attr, TensorAttrInfo &temp_load_attr,
-                                             const NodePtr &load_node, ViewOpAttrInfo &attr_info, bool is_fuse,
+                                             const ge::Node *load_node, ViewOpAttrInfo &attr_info, bool is_fuse,
                                              const bool is_merge_check) {
   bool pre_node_slice_op_flag = false;
   Expression pre_load_offset;
@@ -857,7 +865,7 @@ Status BackendUtils::BackSteppingViewOpSlice(TensorAttrInfo &temp_data_attr, Ten
   if (is_fuse) {
     GE_ASSERT_SUCCESS(SliceGetNodeOffset(load_node, pre_load_offset, pre_node_slice_op_flag));
     GELOGD("pre load offset is:%s. load node name is:%s.", pre_load_offset.Serialize().get(),
-          load_node->GetName().c_str());
+          load_node->GetNamePtr());
     GE_ASSERT_SUCCESS(SlicePreLoadDataNodePro(temp_data_attr, temp_load_attr, attr_info, pre_load_offset));
   }
 
@@ -866,7 +874,7 @@ Status BackendUtils::BackSteppingViewOpSlice(TensorAttrInfo &temp_data_attr, Ten
     return SUCCESS;
   }
   temp_load_attr.strides = temp_data_attr.strides;
-  auto op_desc = load_node->GetOpDesc();
+  auto op_desc = load_node->GetOpDescBarePtr();
   AscNodeAttr *node_attr = op_desc->GetAttrsGroup<AscNodeAttr>();
   GE_ASSERT_NOTNULL(node_attr);
   auto output_desc = op_desc->MutableOutputDesc(0);
@@ -944,9 +952,9 @@ Status BackendUtils::FusedApplyViewOpTranspose(const NodePtr &data_node, const N
   return SUCCESS;
 }
 
-Status GetNodeAttr(const NodePtr &data_node, const NodePtr &load_node, TensorAttrInfo &temp_data_attr,
+Status GetNodeAttr(const ge::Node *data_node, const ge::Node *load_node, TensorAttrInfo &temp_data_attr,
                    TensorAttrInfo &temp_load_attr) {
-  const auto data_op_desc = data_node->GetOpDesc();
+  const auto data_op_desc = data_node->GetOpDescBarePtr();
   GE_ASSERT_NOTNULL(data_op_desc);
   const auto data_output_desc = data_op_desc->MutableOutputDesc(0);
   GE_ASSERT_NOTNULL(data_output_desc);
@@ -956,7 +964,7 @@ Status GetNodeAttr(const NodePtr &data_node, const NodePtr &load_node, TensorAtt
   AscNodeAttr *data_node_attr = data_op_desc->GetAttrsGroup<AscNodeAttr>();
   GE_ASSERT_NOTNULL(data_node_attr);
 
-  const auto load_op_desc = load_node->GetOpDesc();
+  const auto load_op_desc = load_node->GetOpDescBarePtr();
   GE_ASSERT_NOTNULL(load_op_desc);
   const auto load_output_desc = load_op_desc->MutableOutputDesc(0);
   GE_ASSERT_NOTNULL(load_output_desc);
@@ -1035,8 +1043,8 @@ Status BackendUtils::FusedApplyViewOpSlice(AscTensorAttr *output_attr, const Nod
   // 将原始的 axis、repeats、strides 保存到临时变量, 每一次反推后修改temp_data_attr后，把temp_data_attr给下一次反推用
   TensorAttrInfo temp_data_attr;
   TensorAttrInfo temp_load_attr;
-  GE_ASSERT_SUCCESS(GetNodeAttr(data_node, load_node, temp_data_attr, temp_load_attr));
-  curr_node_slice_op_flag = IsSlice(load_node, temp_data_attr, temp_load_attr, attr_info, true);
+  GE_ASSERT_SUCCESS(GetNodeAttr(data_node.get(), load_node.get(), temp_data_attr, temp_load_attr));
+  curr_node_slice_op_flag = IsSlice(load_node.get(), temp_data_attr, temp_load_attr, attr_info, true);
   if (!curr_node_slice_op_flag) {
     return SUCCESS;
   }
@@ -1048,7 +1056,7 @@ Status BackendUtils::FusedApplyViewOpSlice(AscTensorAttr *output_attr, const Nod
   temp_pre_out_data_attr.repeats = pre_output_attr->repeats;
   temp_pre_out_data_attr.strides = pre_output_attr->strides;
 
-  GE_ASSERT_SUCCESS(SliceGetNodeOffset(load_node, curr_load_offset, curr_node_slice_op_flag));
+  GE_ASSERT_SUCCESS(SliceGetNodeOffset(load_node.get(), curr_load_offset, curr_node_slice_op_flag));
   GE_ASSERT_SUCCESS(SliceCalcOffsetAndStridePerAxisCurNode(temp_load_attr, temp_pre_out_data_attr, attr_info,
                                                            curr_load_offset));
   // 计算最终需要更新的offset以及stride
@@ -1195,15 +1203,15 @@ Status BackendUtils::BackSteppingViewOp(const NodePtr &data_node, const NodePtr 
                                         bool just_broadcast) {
   TensorAttrInfo temp_data_attr;
   TensorAttrInfo temp_load_attr;
-  GE_ASSERT_SUCCESS(GetNodeAttr(data_node, load_node, temp_data_attr, temp_load_attr));
+  GE_ASSERT_SUCCESS(GetNodeAttr(data_node.get(), load_node.get(), temp_data_attr, temp_load_attr));
 
   // 调用对应的处理函数
   GE_ASSERT_SUCCESS(BackSteppingViewOpPro(temp_data_attr, temp_load_attr, attr_info, just_broadcast));
-  GE_ASSERT_SUCCESS(BackSteppingViewOpSlice(temp_data_attr, temp_load_attr, load_node, attr_info, false, false));
+  GE_ASSERT_SUCCESS(BackSteppingViewOpSlice(temp_data_attr, temp_load_attr, load_node.get(), attr_info, false, false));
   return SUCCESS;
 }
 
-Status BackendUtils::FusedBackSteppingViewOp(const NodePtr &data_node, const NodePtr &load_node, ViewOpAttrInfo &attr_info,
+Status BackendUtils::FusedBackSteppingViewOp(const ge::Node *data_node, const ge::Node *load_node, ViewOpAttrInfo &attr_info,
                                              const bool is_merge_check) {
   TensorAttrInfo temp_data_attr;
   TensorAttrInfo temp_load_attr;
@@ -1230,6 +1238,11 @@ Status BackendUtils::FusedBackSteppingViewOp(const NodePtr &data_node, const Nod
   GE_ASSERT_SUCCESS(FusedBackSteppingViewOpBroadcast(temp_graph_attr, temp_load_attr, attr_info));
   GE_ASSERT_SUCCESS(BackSteppingViewOpSlice(temp_data_attr, temp_load_attr, load_node, attr_info, true, is_merge_check));
   return SUCCESS;
+}
+
+Status BackendUtils::FusedBackSteppingViewOp(const NodePtr &data_node, const NodePtr &load_node, ViewOpAttrInfo &attr_info,
+                                             const bool is_merge_check) {
+  return FusedBackSteppingViewOp(data_node.get(), load_node.get(), attr_info, is_merge_check);
 }
 
 Status BackendUtils::FusedApplyViewOp(const NodePtr &data_node, const NodePtr &load_node,
@@ -1533,14 +1546,21 @@ bool BackendUtils::IsCanFuseBlackList(const NodePtr &node) {
   return false;
 }
 
-AutoFuseAttrs *BackendUtils::GetNodeAutoFuseAttr(const NodePtr &node) {
+AutoFuseAttrs *BackendUtils::GetNodeAutoFuseAttr(const ge::Node *node) {
+  if (node == nullptr) {
+    return nullptr;
+  }
   auto op_desc = node->GetOpDescBarePtr();
   GE_ASSERT_NOTNULL(op_desc);
   auto attr = op_desc->GetAttrsGroup<AutoFuseAttrs>();
   return attr;
 }
 
-bool BackendUtils::IsBackendFuseNode(const NodePtr &node) {
+AutoFuseAttrs *BackendUtils::GetNodeAutoFuseAttr(const NodePtr &node) {
+  return GetNodeAutoFuseAttr(node.get());
+}
+
+bool BackendUtils::IsBackendFuseNode(const ge::Node *node) {
   auto attr = GetNodeAutoFuseAttr(node);
   if (attr == nullptr) {
     GELOGI("node %s(%s) auto fuse attr is null, no need fuse.", node->GetNamePtr(), node->GetType().c_str());
@@ -1553,6 +1573,10 @@ bool BackendUtils::IsBackendFuseNode(const NodePtr &node) {
     return false;
   }
   return true;
+}
+
+bool BackendUtils::IsBackendFuseNode(const NodePtr &node) {
+  return IsBackendFuseNode(node.get());
 }
 
 const std::shared_ptr<AscGraph> BackendUtils::GetNodeFusedAscGraph(const NodePtr &node) {
@@ -2254,7 +2278,7 @@ bool BackendUtils::CanFuseByStrategy(const NodePtr &node1, const NodePtr &node2,
   if ((attr1->GetFuseType() == loop::FuseType::kSplit) && IsSplitComplete(node1) &&
       IsSplitLowFusionRatio(node1, max_fusion_node_input_size)) {
       // Split类型不支持低融合比例, 当前只支持split后向融合
-      GELOGI("node1 %s(%s) and node2 %s(%s) can not fuse, the reason is [%s][node1 or node2 has low fuse ratio]",
+      GELOGI("node1 %s(%s) and node2 %s(%s) cannot fuse, the reason is [%s][node1 or node2 has low fuse ratio]",
              node1->GetName().c_str(), node1->GetType().c_str(), node2->GetName().c_str(), node2->GetType().c_str(),
              ge::NotFuseReasonCode(ge::NotFuseReason::kSplitLowFuseRatio));
       return false;
@@ -2480,6 +2504,30 @@ Status BackendUtils::GetViewOpNextNodeByLoad(const NodePtr &load_node, NodePtr &
     if ((cur_node->GetType() == kBroadcastType)) {
       finded_node = cur_node;
       GELOGD("finded node name:%s(%s).", cur_node->GetName().c_str(), cur_node->GetType().c_str());
+      break;
+    }
+    cur_node = next_node;
+  }
+  return SUCCESS;
+}
+
+Status BackendUtils::GetViewOpNextNodeByLoad(const ge::Node *load_node, NodePtr &finded_node) {
+  const ge::Node *cur_node = load_node;
+  while ((cur_node->GetType() == kLoadType) || (cur_node->GetType() == kBroadcastType) ||
+         (cur_node->GetType() == kGatherType)) {
+    auto cur_out_anchor = cur_node->GetOutDataAnchor(0);
+    GE_ASSERT_NOTNULL(cur_out_anchor);
+    auto out_size = cur_out_anchor->GetPeerInDataAnchorsPtr().size();
+    GE_ASSERT_TRUE(out_size > 0U);
+    auto cur_out_anchor_peer = cur_out_anchor->GetPeerInDataAnchorsPtr().at(0);
+    GE_ASSERT_NOTNULL(cur_out_anchor_peer);
+    const auto next_node = cur_out_anchor_peer->GetOwnerNodeBarePtr();
+    GE_ASSERT_NOTNULL(next_node);
+
+    if ((cur_node->GetType() == kBroadcastType)) {
+      // 需要转换为 NodePtr 存储
+      finded_node = cur_out_anchor_peer->GetOwnerNode();
+      GELOGD("finded node name:%s(%s).", cur_node->GetNamePtr(), cur_node->GetType().c_str());
       break;
     }
     cur_node = next_node;
@@ -2811,10 +2859,10 @@ bool BackendUtils::CurNodeInputIsSimplestLoad(const NodePtr &node, const int32_t
     GE_ASSERT_NOTNULL(data_node);
     const auto data_out_anchor = data_node->GetOutDataAnchor(0);
     GE_ASSERT_NOTNULL(data_out_anchor);
-    for (const auto &node_peer_anchor : data_out_anchor->GetPeerInDataAnchors()) {
+    for (const auto &node_peer_anchor : data_out_anchor->GetPeerInDataAnchorsPtr()) {
       const auto load_node = node_peer_anchor->GetOwnerNode();
       GE_ASSERT_NOTNULL(load_node);
-      if (!BackendUtils::IsSimplestLoad(node, load_node, data_node, attr_infos, is_condition_with_node_type)) {
+      if (!BackendUtils::IsSimplestLoad(node.get(), load_node, data_node.get(), attr_infos, is_condition_with_node_type)) {
         GELOGD("cur node %s(%s) ascgraph data node %s(%s) have view op.", node->GetNamePtr(), node->GetType().c_str(),
                data_node->GetNamePtr(), data_node->GetType().c_str());
         return false;
@@ -2842,16 +2890,16 @@ bool BackendUtils::AscNodeInputIsSimplestLoad(const NodePtr &peer_node, const In
   GE_ASSERT_NOTNULL(store_in_anchor);
   auto in_anchor_peer = store_in_anchor->GetPeerOutAnchor();
   GE_ASSERT_NOTNULL(in_anchor_peer);
-  auto store_peer_node = in_anchor_peer->GetOwnerNode();
+  auto store_peer_node = in_anchor_peer->GetOwnerNodeBarePtr();
   GE_ASSERT_SUCCESS(BackendUtils::FindPrefaceLoadNodes(store_peer_node->GetOutDataAnchor(0), load_nodes));
   for (const auto &pre_load_node : load_nodes) {
     const auto &load_in_anchor = pre_load_node->GetInDataAnchor(0);
     GE_ASSERT_NOTNULL(load_in_anchor);
     const auto node_out_anchor = load_in_anchor->GetPeerOutAnchor();
     GE_ASSERT_NOTNULL(node_out_anchor);
-    const auto pre_data_node = node_out_anchor->GetOwnerNode();
+    const auto pre_data_node = node_out_anchor->GetOwnerNodeBarePtr();
     GE_ASSERT_NOTNULL(pre_data_node);
-    if (!IsSimplestLoad(peer_node, pre_load_node, pre_data_node, attr_infos)) {
+    if (!IsSimplestLoad(peer_node.get(), pre_load_node, pre_data_node, attr_infos)) {
       GELOGD("cur node %s(%s) ascgraph date node %s(%s) have view op.", peer_node->GetNamePtr(),
                 peer_node->GetType().c_str(), pre_data_node->GetNamePtr(), pre_data_node->GetType().c_str());
       return false;
@@ -3170,6 +3218,17 @@ bool BackendUtils::OnlyHasTypesInAscgraph(const NodePtr &node, const std::vector
   return true;
 }
 
+// reshape（仅有reshape的AscBackend） 的 fuse type 比 pointwise 优先级低，判断只有pointwise包括pointwise和reshape
+bool BackendUtils::IsOnlyPointwise(const NodePtr &node) {
+  const auto attr = BackendUtils::GetNodeAutoFuseAttr(node);
+  GE_ASSERT_NOTNULL(attr);
+
+  uint64_t mask = (1UL << static_cast<uint64_t>(loop::FuseType::kPointwise)) |
+                  (1UL << static_cast<uint64_t>(loop::FuseType::kReshape));
+  uint64_t all_fuse_type = attr->GetAllFuseType();
+  return (all_fuse_type & ~mask) == 0;
+}
+
 void BackendUtils::SetReduceOriginalAxisInfo(AutofuseInnerAttrs &attr_new, const AutofuseInnerAttrs &attr1,
                                              const AutofuseInnerAttrs &attr2) {
   // 目前业界暂不支持融合reduce和reduce，即融合的两个节点只有一个是reduce，后期如果要融合两个reduce则需要根据reduce节点名字保存对应的原始轴信息
@@ -3185,4 +3244,105 @@ void BackendUtils::SetReduceOriginalAxisInfo(AutofuseInnerAttrs &attr_new, const
   }
 }
 
+// 融合存在轴映射之后index对应的axis变化的场景，则记录的reduce的原始axis也要相应变化
+Status BackendUtils::FlushReduceOriginalAxisIfIsReduceNode(const NodePtr &node, const NodePtr &asc_node,
+                                                           const std::vector<int64_t> axis_before_Flush,
+                                                           const std::vector<int64_t> axis_after_Flush) {
+  if (!asc_adapt::IsReduceNode(asc_node)) {
+    return SUCCESS;
+  }
+
+  if (axis_before_Flush.empty() || axis_after_Flush.empty()) {
+    return SUCCESS;
+  }
+
+  GE_ASSERT_TRUE(axis_before_Flush.size() == axis_after_Flush.size(),
+                 "axis_before_Flush size %zu must equal to axis_after_Flush size %zu", axis_before_Flush.size(),
+                 axis_after_Flush.size());
+
+  if (axis_before_Flush == axis_after_Flush) {
+    GELOGD("axis_before_Flush and axis_after_Flush are identical for asc_node %s, skip flush",
+           asc_node->GetName().c_str());
+    return SUCCESS;
+  }
+
+  auto autofuse_attr = BackendUtils::GetNodeAutoFuseAttr(node);
+  GE_ASSERT_NOTNULL(autofuse_attr);
+
+  auto reduce_original_axis = autofuse_attr->GetReduceOriginalAxis();
+  if (reduce_original_axis.empty()) {
+    return SUCCESS;
+  }
+
+  std::unordered_map<int64_t, size_t> axis_before_to_index;
+  for (size_t i = 0U; i < axis_before_Flush.size(); ++i) {
+    axis_before_to_index[axis_before_Flush[i]] = i;
+  }
+
+  std::vector<int64_t> updated_axis;
+  updated_axis.reserve(reduce_original_axis.size());
+  for (const auto &axis : reduce_original_axis) {
+    auto it = axis_before_to_index.find(axis);
+    if (it != axis_before_to_index.end()) {
+      size_t index = it->second;
+      updated_axis.push_back(axis_after_Flush[index]);
+    } else {
+      GELOGW("Axis %ld in reduce_original_axis not found in axis_before_Flush for asc_node %s, keep original value",
+             axis, asc_node->GetName().c_str());
+      updated_axis.push_back(axis);
+    }
+  }
+
+  autofuse_attr->SetReduceOriginalAxis(updated_axis);
+  GELOGD("Flush reduce original axis for asc_node %s, before: %s, after: %s", asc_node->GetName().c_str(),
+         AutofuseUtils::VectorToStr(reduce_original_axis).c_str(), AutofuseUtils::VectorToStr(updated_axis).c_str());
+
+  return SUCCESS;
+}
+
+Status GetNodeTransposeInfo(const NodePtr &node, const TensorAttrInfo &temp_graph_attr,
+                                     std::vector<std::pair<int64_t, int64_t>> &transpose_info) {
+  const auto cur_op_desc = node->GetOpDesc();
+  GE_ASSERT_NOTNULL(cur_op_desc);
+  const auto cur_output_desc = cur_op_desc->MutableOutputDesc(0);
+  GE_ASSERT_NOTNULL(cur_output_desc);
+  const auto cur_output_attr = cur_output_desc->GetAttrsGroup<AscTensorAttr>();
+  GE_ASSERT_NOTNULL(cur_output_attr);
+  int64_t swap = 0;
+  if ((node->GetType() == kLoadType) || (node->GetType() == kGatherType)) {
+    GE_ASSERT_SUCCESS(BackendUtils::MinSwapCount(cur_output_attr->axis, temp_graph_attr.axis, swap, transpose_info));
+  } else {  // if is store
+    GE_ASSERT_SUCCESS(BackendUtils::MinSwapCount(temp_graph_attr.axis, cur_output_attr->axis, swap, transpose_info));
+  }
+  return SUCCESS;
+}
+
+bool IsFallBackTransposeNode(const NodePtr &node) {
+  return (node->GetType() == kLoadType) || (node->GetType() == kStoreType) || (node->GetType() == kGatherType);
+}
+
+Status BackendUtils::GetTransposeInfos(
+    AscGraph &asc_graph, bool &has_only_one_transpose,
+    std::unordered_map<NodePtr, std::vector<std::pair<int64_t, int64_t>>> &fallback_node_to_transpose_info) {
+  TensorAttrInfo temp_graph_attr;
+  GE_ASSERT_SUCCESS(BackendUtils::GetGraphAttrInfo(asc_graph, temp_graph_attr));
+  int64_t swap_count_tal = 0;
+  for (const auto &node : asc_graph.GetAllNodes()) {
+    if (!IsFallBackTransposeNode(node)) {
+      continue;
+    }
+    std::vector<std::pair<int64_t, int64_t>> transpose_info;
+    GE_ASSERT_SUCCESS(GetNodeTransposeInfo(node, temp_graph_attr, transpose_info));
+    if (transpose_info.empty()) {
+      continue;
+    }
+    fallback_node_to_transpose_info.emplace(node, transpose_info);
+    GELOGI("node %s(%s) need to add transpose node with axis id %s in graph %s.", node->GetName().c_str(),
+           node->GetType().c_str(), AutofuseUtils::VectorPairToStr(transpose_info).c_str(),
+           asc_graph.GetName().c_str());
+    swap_count_tal += 1;
+  }
+  has_only_one_transpose = (swap_count_tal == 1);
+  return SUCCESS;
+}
 }  // namespace ge

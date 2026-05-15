@@ -167,7 +167,7 @@ Status QuantUtilImpl::PadShapeTo4Dim(const ge::Format &filter_format, const std:
       } else if (filter_format == ge::Format::FORMAT_ND) {
         (void)filter_dims4_d.emplace_back(0);
       } else {
-        GELOGE(ge::FAILED, "[GraphOpt][Quant][PadShpTo4Dim] format %s can not pad shape.",
+        GELOGE(ge::FAILED, "[GraphOpt][Quant][PadShpTo4Dim] format %s cannot pad shape.",
                ge::TypeUtils::FormatToSerialString(filter_format).c_str());
         return FAILED;
       }
@@ -330,7 +330,7 @@ Status QuantUtilImpl::UpdateBiasOutputDesc(const ge::NodePtr &cube_node, const g
   bias_output_desc.SetOriginDataType(ge::DT_INT32);
   bias_output_desc.SetDataType(ge::DT_INT32);
   if (bias_op_desc->UpdateOutputDesc(0, bias_output_desc) != ge::GRAPH_SUCCESS) {
-    GELOGE(ge::FAILED, "bias_op_desc faild");
+    GELOGE(ge::FAILED, "bias_op_desc update output desc failed.");
     return FAILED;
   }
   return SUCCESS;

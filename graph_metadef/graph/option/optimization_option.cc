@@ -95,9 +95,12 @@ graphStatus OptimizationOption::IsOptionValueValid(const std::string &opt_name, 
   if (checker == nullptr) {
     return GRAPH_SUCCESS;
   }
-  if (!checker(opt_value)) {
-    ReportParamInvalid(GetThreadLocalContext().GetReadableName(opt_name), opt_value,
-                       "Invalid optimization option value.");
+  std::string reason = "Invalid optimization option value.";
+  if (!checker(opt_value, reason)) {
+    if (reason.empty()) {
+      reason = "Invalid optimization option value.";
+    }
+    ReportParamInvalid(GetThreadLocalContext().GetReadableName(opt_name), opt_value, reason);
     return PARAM_INVALID;
   }
   return GRAPH_SUCCESS;
@@ -153,7 +156,7 @@ graphStatus OptimizationOption::SetPassSwitch(const std::string &pass_switch_str
 
     // 3. 黑名单检查：不能配置ge option，记录Warning日志
     if (forbidden_option_set.find(pass_name) != forbidden_option_set.end()) {
-      GELOGW("[Oo][SetPassSwitch] [%s] is one of ge option names, can not configured here", pass_name.c_str());
+      GELOGW("[Oo][SetPassSwitch] [%s] is one of ge option names, cannot configured here", pass_name.c_str());
       continue;
     }
 

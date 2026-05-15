@@ -9,6 +9,7 @@
  */
 
 #include "parser/common/data_op_parser.h"
+#include <cinttypes>
 #include <cstdlib>
 #include "parser/common/acl_graph_parser_util.h"
 #include "omg/parser/parser_inner_ctx.h"
@@ -16,6 +17,7 @@
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/type_utils.h"
 #include "graph/utils/type_utils_inner.h"
+#include "graph/utils/tensor_utils_ex.h"
 #include "base/err_msg.h"
 
 namespace {
@@ -59,7 +61,7 @@ FMK_FUNC_HOST_VISIBILITY Status DataOpParser::ParseShape(const std::vector<int64
     // The adjustdatanodedesc function of model_builder will process the
     // input_desc and output_desc of AIPP's data node.
     // Without AIPP, the data of input float is kept in cctranstensor implementation.
-    // The cast operator can not run in the pvmodel simulation environment,
+    // The cast operator cannot run in the pvmodel simulation environment,
     // so the input data conversion processing maintains the original state.
     // To be modified after AICPU operators support pvmodel.
     if (data_type == ge::DT_FLOAT) {
@@ -148,10 +150,10 @@ Status DataOpParser::Init5DOutputTensor(const std::vector<int64_t> &shape, ge::G
   output.SetShape(ge::GeShape(shape));
 
   int64_t output_size = 0;
-  ge::graphStatus graph_status = ge::TensorUtils::GetTensorMemorySizeInBytes(output, output_size);
+  ge::graphStatus graph_status = ge::TensorUtilsEx::GetTensorMemorySizeInBytesWithAutoPadding(output, output_size);
   if (graph_status != ge::GRAPH_SUCCESS) {
-    REPORT_INNER_ERR_MSG("E19999", "GetTensorMemorySizeInBytes failed!");
-    GELOGE(FAILED, "[Invoke][GetTensorMemorySizeInBytes] failed!");
+    REPORT_INNER_ERR_MSG("E19999", "GetTensorMemorySizeInBytesWithAutoPadding failed!");
+    GELOGE(FAILED, "[Invoke][GetTensorMemorySizeInBytesWithAutoPadding] failed!");
     return domi::FAILED;
   }
   // Set the actual occupied space size
@@ -203,18 +205,18 @@ Status DataOpParser::InitOutputTensor(const std::vector<int64_t> &shape, ge::GeT
   }
 
   if (output_size == kDynamicBatchInputSize) {
-    GELOGI("After calc tensor memory size, output_mem_size = %ld", output_size);
+    GELOGI("After calc tensor memory size, output_mem_size = %" PRId64 "", output_size);
     return SUCCESS;
   }
 
   int64_t size = output_size;
   auto valid_max_size = INT64_MAX - kTwoTimesAlign * kDataMemAlignSize;
   if (size > valid_max_size || size < 0) {
-    REPORT_INNER_ERR_MSG("E19999", "updated mem size is out of data range [0, %ld], shape:%s, format:%s, datatype:%s",
+    REPORT_INNER_ERR_MSG("E19999", "updated mem size is out of data range [0, %" PRId64 "], shape:%s, format:%s, datatype:%s",
                        valid_max_size, output_shape.ToString().c_str(),
                        ge::TypeUtils::FormatToSerialString(format).c_str(),
                        ge::TypeUtils::DataTypeToSerialString(data_type).c_str());
-    GELOGE(FAILED, "[Check][Size] updated mem size is out of data range [0, %ld], shape:%s, format:%s, datatype:%s",
+    GELOGE(FAILED, "[Check][Size] updated mem size is out of data range [0, %" PRId64 "], shape:%s, format:%s, datatype:%s",
            valid_max_size, output_shape.ToString().c_str(),
            ge::TypeUtils::FormatToSerialString(format).c_str(),
            ge::TypeUtils::DataTypeToSerialString(data_type).c_str());

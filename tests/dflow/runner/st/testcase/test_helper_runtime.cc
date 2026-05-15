@@ -198,6 +198,11 @@ class MockRuntime : public RuntimeStub {
     mbuf_tensor_desc.shape[2] = 1;
     mbuf_tensor_desc.shape[3] = 224;
     mbuf_tensor_desc.shape[4] = 224;
+    mbuf_tensor_desc.original_shape[0] = 4;
+    mbuf_tensor_desc.original_shape[1] = 1;
+    mbuf_tensor_desc.original_shape[2] = 1;
+    mbuf_tensor_desc.original_shape[3] = 224;
+    mbuf_tensor_desc.original_shape[4] = 224;
     mbuf_tensor_desc.dtype = static_cast<int64_t>(DT_INT64);
     mbuf_tensor_desc.data_addr = static_cast<int64_t>(reinterpret_cast<intptr_t>(outBuf->buffInfo->addr));
     if (memcpy_s(outBuf->buffInfo->addr, sizeof(RuntimeTensorDesc), &mbuf_tensor_desc, sizeof(RuntimeTensorDesc)) !=
@@ -2859,7 +2864,7 @@ TEST_F(STEST_helper_runtime, TestDeployWithCompileRes) {
   flow_model->SetCompileResource(compile_res1);
   ASSERT_EQ(MasterModelDeployer().DeployModel(flow_model, deploy_result), FAILED);
 
-  // host resource type is correct, can not found device
+  // host resource type is correct, cannot found device
   const auto compile_res2 = MakeShared<ModelCompileResource>();
   compile_res2->host_resource_type = ResourceManager::GetInstance().compile_resource_.host_resource_type;
   compile_res2->logic_dev_id_to_res_type["0:1:0"] = "ERROR";
@@ -2933,7 +2938,7 @@ TEST_F(STEST_helper_runtime, TestDeployWithFlow) {
   resources.device_info_map_[1][1][NPU] = &npu_device1;
 
   DeployResult deploy_result;
-  // can not transfer submodel
+  // cannot transfer submodel
   ASSERT_EQ(MasterModelDeployer().DeployModel(flow_model, deploy_result), FAILED);
   DeployerProxy::GetInstance().deployers_.clear();
   ResourceManager::GetInstance().Finalize();
@@ -3823,6 +3828,18 @@ TEST_F(STEST_helper_runtime, TestEnqueueAndDequeueSuccess) {
   // rtQueue中的Mbuf需要释放
   ASSERT_EQ(exchange_service.DequeueMbuf(0, queue_id, &dev_m_buf, control_info.timeout), SUCCESS);
   rtMbufFree(dev_m_buf);
+
+  // 清空client_queue中可能存在的残留数据，限制最多清空10次
+  rtMbufPtr_t temp_mbuf = nullptr;
+  int cleanup_count = 0;
+  const int max_cleanup = 10;
+  while (cleanup_count < max_cleanup &&
+         exchange_service.DequeueMbuf(0, client_queue_id, &temp_mbuf, 10) == SUCCESS) {
+    rtMbufFree(temp_mbuf);
+    temp_mbuf = nullptr;
+    cleanup_count++;
+  }
+
   RuntimeStub::SetInstance(std::make_shared<MockRuntime>());
   GE_MAKE_GUARD(recover, []() { MmpaStub::GetInstance().Reset(); });
   g_runtime_stub_mock = "rtCtxGetCurrent";
@@ -5518,7 +5535,7 @@ TEST_F(STEST_helper_runtime, TestDynamicSchedDeployWithFlow) {
   resources.device_info_map_[1][1][NPU] = &npu_device1;
 
   DeployResult deploy_result;
-  // can not transfer submodel
+  // cannot transfer submodel
   ASSERT_EQ(MasterModelDeployer().DeployModel(flow_model, deploy_result), FAILED);
   DeployerProxy::GetInstance().deployers_.clear();
   ResourceManager::GetInstance().Finalize();

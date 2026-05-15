@@ -10,7 +10,6 @@
 
 #include "single_op/task/op_task.h"
 #include <chrono>
-#include <thread>
 
 #include "aicpu_task_struct.h"
 #include "common/dump/dump_manager.h"
@@ -21,16 +20,16 @@
 #include "common/utils/executor_utils.h"
 #include "common/op_tiling/op_tiling_rt2.h"
 #include "graph/load/model_manager/task_info/ffts_plus/ffts_plus_proto_transfer.h"
+#include "graph/utils/tensor_utils_ex.h"
 #include "single_op/task/build_task_utils.h"
 #include "framework/common/profiling_definitions.h"
 #include "runtime/subscriber/global_profiler.h"
 #include "common/checker.h"
 #include "common/dump/kernel_tracing_utils.h"
-#include "adump_pub.h"
 #include "runtime/kernel.h"
+#include "common/aclrt_malloc_helper.h"
 #include "common/dump/dump_utils.h"
 #include "common/error_tracking/error_tracking.h"
-#include "runtime/rts/rts_stream.h"
 #include "runtime/rts/rts_kernel.h"
 
 namespace ge {
@@ -48,7 +47,7 @@ const std::string kAttrIsFFTSTask = "_is_fftsplus_task";  // fftsplus task
 
 void FreeHbm(void *const var) {
   if (var != nullptr) {
-    (void)rtFree(var);
+    (void)aclrtFree(var);
   }
 }
 }  // namespace
@@ -98,7 +97,7 @@ void OpTask::GetHostArgsAndSize(uintptr_t &args, size_t &arg_size) {
   arg_size = 0UL;
 }
 
-Status OpTask::OpenDump(rtStream_t const stream) {
+Status OpTask::OpenDump(aclrtStream const stream) {
   if (DumpManager::GetInstance().GetDumpProperties(kInferSessionId).IsSingleOpNeedDump()) {
     GELOGI("Dump is open in single op, start to set dump info");
     std::vector<uintptr_t> input_addrs;
@@ -138,10 +137,10 @@ Status OpTask::OpenDump(rtStream_t const stream) {
   return SUCCESS;
 }
 
-Status OpTask::GetTaskIdAndStreamId(rtStream_t const stream) {
+Status OpTask::GetTaskIdAndStreamId(aclrtStream const stream) {
   if (ProfilingManager::Instance().ProfilingModelLoadOn()) {
     GE_CHK_RT_RET(rtsGetThreadLastTaskId(&task_id_));
-    GE_CHK_RT_RET(rtsStreamGetId(stream, reinterpret_cast<int32_t*>(&stream_id_)));
+    GE_CHK_RT_RET(aclrtStreamGetId(stream, reinterpret_cast<int32_t*>(&stream_id_)));
   }
   return SUCCESS;
 }
@@ -155,11 +154,11 @@ void OpTask::SetTaskTag() const {
   }
 }
 
-Status OpTask::PostProcess(rtStream_t const stream) {
+Status OpTask::PostProcess(aclrtStream const stream) {
   GE_CHK_STATUS_RET(OpenDump(stream), "[Open][Dump]failed, single op:%s.",
                     GetOpdesc()->GetName().c_str());
   GE_ASSERT_RT_OK(rtsGetThreadLastTaskId(&task_id_));
-  GE_ASSERT_RT_OK(rtsStreamGetId(stream, reinterpret_cast<int32_t*>(&stream_id_)));
+  GE_ASSERT_RT_OK(aclrtStreamGetId(stream, reinterpret_cast<int32_t*>(&stream_id_)));
   ErrorTracking::GetInstance().SaveSingleOpTaskOpdescInfo(op_desc_, task_id_, stream_id_);
   GE_CHK_STATUS(SaveExceptionDumpInfo(), "Save Exception dump failed.");
   ResetDumperResource();
@@ -317,7 +316,7 @@ Status OpTask::LaunchKernel(const std::vector<GeTensorDesc> &input_desc,
                             const std::vector<DataBuffer> &input_buffers,
                             std::vector<GeTensorDesc> &output_desc,
                             std::vector<DataBuffer> &output_buffers,
-                            rtStream_t const stream) {
+                            aclrtStream const stream) {
   (void)input_desc;
   (void)input_buffers;
   (void)output_desc;
@@ -354,7 +353,7 @@ Status OpTask::UpdateHostMemInputArgs(const std::vector<DataBuffer> &inputs, con
 
 TbeOpTask::~TbeOpTask() noexcept {
   if (sm_desc_ != nullptr) {
-    (void)rtMemFreeManaged(sm_desc_);
+    (void)aclrtFree(sm_desc_);
   }
 }
 
@@ -385,7 +384,7 @@ void TbeOpTask::ResetDumperResource() {
   }
 }
 
-Status TbeOpTask::LaunchKernel(rtStream_t const stream) {
+Status TbeOpTask::LaunchKernel(aclrtStream const stream) {
   GELOGD("To invoke rtKernelLaunch. task = %s, block_dim = %u", this->stub_name_.c_str(), block_dim_);
 
   bool is_soft_sync = false;
@@ -510,7 +509,7 @@ Status TbeOpTask::CheckAndExecuteAtomic(const std::vector<GeTensorDesc> &input_d
                                         const std::vector<DataBuffer> &input_buffers,
                                         std::vector<GeTensorDesc> &output_desc,
                                         std::vector<DataBuffer> &output_buffers,
-                                        rtStream_t const stream) {
+                                        aclrtStream const stream) {
   (void)stream;
   if (clear_atomic_ && (atomic_task_ != nullptr)) {
     RT2_PROFILING_SCOPE_CONST(gert::profiling::kAtomic, gert::profiling::kOpExecute);
@@ -723,7 +722,7 @@ Status TbeOpTask::LaunchKernel(const std::vector<GeTensorDesc> &input_desc,
                                const std::vector<DataBuffer> &input_buffers,
                                std::vector<GeTensorDesc> &output_desc,
                                std::vector<DataBuffer> &output_buffers,
-                               rtStream_t const stream) {
+                               aclrtStream const stream) {
   GELOGD("[%s] Start to launch kernel", node_->GetName().c_str());
   GE_CHK_STATUS_RET(UpdateIoAddr(input_buffers, output_buffers), "[Update][IoAddr] failed.");
   GE_CHK_STATUS_RET_NOLOG(UpdateNodeByShape(input_desc, output_desc));
@@ -738,7 +737,7 @@ Status TbeOpTask::LaunchKernel(const std::vector<GeTensorDesc> &input_desc,
   return SUCCESS;
 }
 
-Status TbeOpTask::DoLaunchKernel(rtStream_t const stream) {
+Status TbeOpTask::DoLaunchKernel(aclrtStream const stream) {
   GE_PROFILING_START(kRt2tKernelLaunch);
   GE_CHK_RT_RET(static_cast<rtError_t>(DoLaunchKernelWithArgsEx(stream)));
   GE_PROFILING_END(gert::profiling::kUnknownName, gert::profiling::kStaticSingleOpKernelLaunch, kRt2tKernelLaunch);
@@ -746,7 +745,7 @@ Status TbeOpTask::DoLaunchKernel(rtStream_t const stream) {
   return SUCCESS;
 }
 
-Status TbeOpTask::DoLaunchKernelWithArgsEx(rtStream_t const stream) {
+Status TbeOpTask::DoLaunchKernelWithArgsEx(aclrtStream const stream) {
   auto *const sm_desc = PtrToPtr<void, rtSmDesc_t>(sm_desc_);
   cfg_.dumpflag = 0U;
   if (handle_ == nullptr) {
@@ -822,7 +821,7 @@ Status AtomicAddrCleanOpTask::UpdateIoAddr(const std::vector<DataBuffer> &inputs
     const auto tensor_desc = op_desc_->MutableOutputDesc(static_cast<uint32_t>(atomic_output_index));
     GE_ASSERT_NOTNULL(tensor_desc);
     int64_t size = 0;
-    const graphStatus graph_status = TensorUtils::GetTensorMemorySizeInBytes(*tensor_desc, size);
+    const graphStatus graph_status = TensorUtilsEx::GetTensorMemorySizeInBytesWithAutoPadding(*tensor_desc, size);
     if (graph_status != GRAPH_SUCCESS) {
       REPORT_INNER_ERR_MSG("E19999", "Get tensor size in bytes failed!");
       GELOGE(graph_status, "[Get][TensorMemorySize] In Bytes failed!");
@@ -884,7 +883,7 @@ Status AtomicAddrCleanOpTask::InitAtomicAddrCleanIndices() {
 
 AiCpuBaseTask::~AiCpuBaseTask() noexcept {
   if (ext_info_addr_dev_ != nullptr) {
-    (void)rtFree(ext_info_addr_dev_);
+    (void)aclrtFree(ext_info_addr_dev_);
   }
   if (rt_event_ != nullptr) {
     (void)aclrtDestroyEvent(rt_event_);
@@ -976,11 +975,10 @@ Status AiCpuBaseTask::SetExtInfoAndType(const std::string &kernel_ext_info, cons
     }
   }
 
-  GE_CHK_RT_RET(rtMalloc(&ext_info_addr_dev_, aicpu_ext_handle_->GetExtInfoLen(), RT_MEMORY_HBM,
-                         GE_MODULE_NAME_U16));
-  GE_CHK_RT_RET(rtMemcpy(ext_info_addr_dev_, aicpu_ext_handle_->GetExtInfoLen(),
-                         aicpu_ext_handle_->GetExtInfo(), aicpu_ext_handle_->GetExtInfoLen(),
-                         RT_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&ext_info_addr_dev_, aicpu_ext_handle_->GetExtInfoLen(), RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(aclrtMemcpy(ext_info_addr_dev_, aicpu_ext_handle_->GetExtInfoLen(),
+      aicpu_ext_handle_->GetExtInfo(), aicpu_ext_handle_->GetExtInfoLen(),
+      ACL_MEMCPY_HOST_TO_DEVICE));
   return SUCCESS;
 }
 
@@ -1005,7 +1003,7 @@ Status AiCpuBaseTask::SetInputConst() {
 
 Status AiCpuBaseTask::UpdateExtInfo(const std::vector<GeTensorDesc> &input_desc,
                                     const std::vector<GeTensorDesc> &output_desc,
-                                    rtStream_t const stream) {
+                                    aclrtStream const stream) {
   GELOGI("Update ext info begin, unknown_type is %d.", unknown_type_);
   GE_CHECK_NOTNULL(aicpu_ext_handle_);
   GE_CHK_STATUS_RET(aicpu_ext_handle_->UpdateExecuteMode(false), "[Update][ExecuteMode] failed.");
@@ -1048,12 +1046,9 @@ Status AiCpuBaseTask::UpdateExtInfo(const std::vector<GeTensorDesc> &input_desc,
     }
   }
   // aicpu_ext_handle_->GetExtInfoLen() 已校验过非空
-  GE_CHK_RT_RET(rtMemcpyAsync(ext_info_addr_dev_,
-                              aicpu_ext_handle_->GetExtInfoLen(), // check size
-                              aicpu_ext_handle_->GetExtInfo(),
-                              aicpu_ext_handle_->GetExtInfoLen(),
-                              RT_MEMCPY_HOST_TO_DEVICE_EX,
-                              stream));
+  GE_CHK_RT_RET(aclrtMemcpyAsync(ext_info_addr_dev_, aicpu_ext_handle_->GetExtInfoLen(), // check size
+      aicpu_ext_handle_->GetExtInfo(), aicpu_ext_handle_->GetExtInfoLen(),
+      ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stream));
 
   GELOGI("Update ext info end.");
   return SUCCESS;
@@ -1066,8 +1061,8 @@ Status AiCpuBaseTask::UpdateOutputShape(std::vector<GeTensorDesc> &output_desc) 
   }
   GELOGD("Start to update DEPEND_SHAPE_RANGE AiCpuBaseTask outputshape.");
 
-  GE_CHK_RT_RET(rtMemcpy(aicpu_ext_handle_->GetExtInfo(), aicpu_ext_handle_->GetExtInfoLen(), ext_info_addr_dev_,
-                         aicpu_ext_handle_->GetExtInfoLen(), RT_MEMCPY_DEVICE_TO_HOST));
+  GE_CHK_RT_RET(aclrtMemcpy(aicpu_ext_handle_->GetExtInfo(), aicpu_ext_handle_->GetExtInfoLen(),
+      ext_info_addr_dev_, aicpu_ext_handle_->GetExtInfoLen(), ACL_MEMCPY_DEVICE_TO_HOST));
 
   for (size_t i = 0U; i < num_outputs_; ++i) {
     GeShape shape;
@@ -1183,7 +1178,7 @@ Status AiCpuBaseTask::CheckDeviceSupportBlockingAicpuOpProcess(bool &is_support)
   return SUCCESS;
 }
 
-Status AiCpuBaseTask::DistributeWaitTaskForAicpuBlockingOp(rtStream_t const stream) {
+Status AiCpuBaseTask::DistributeWaitTaskForAicpuBlockingOp(aclrtStream const stream) {
   bool is_support = false;
   if (CheckDeviceSupportBlockingAicpuOpProcess(is_support) != SUCCESS) {
     GELOGE(FAILED, "[Call][CheckDeviceSupportBlockingAicpuOpProcess] Call CheckDeviceSupportBlockingAicpuOpProcess failed");
@@ -1241,19 +1236,19 @@ Status AiCpuTask::UpdateHostMemInputArgs(const std::vector<DataBuffer> &inputs,
   return SUCCESS;
 }
 
-Status AiCpuTask::LaunchKernel(rtStream_t const stream) {
+Status AiCpuTask::LaunchKernel(aclrtStream const stream) {
   GELOGD("Start to launch kernel. task = %s", this->op_type_.c_str());
   SetTaskTag();
-  const tagRtMemcpyKind memcpy_kind =
-      ((deploy_type_flag_ == static_cast<int32_t>(RT_KERNEL_HOST_ONLY)) ? memcpy_kind_ : RT_MEMCPY_HOST_TO_DEVICE_EX);
-  auto ret = RT_ERROR_NONE;
+  const aclrtMemcpyKind memcpy_kind =
+      ((deploy_type_flag_ == static_cast<int32_t>(RT_KERNEL_HOST_ONLY)) ? memcpy_kind_ : ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE);
+  auto ret = ACL_SUCCESS;
   if (io_addr_host_.size() > 0U) {
-    ret = rtMemcpyAsync(io_addr_, io_addr_size_, io_addr_host_.data(), io_addr_host_.size() * sizeof(void *),
-                             memcpy_kind, stream);
+    ret = aclrtMemcpyAsync(io_addr_, io_addr_size_, io_addr_host_.data(), io_addr_host_.size() * sizeof(void *),
+        memcpy_kind, stream);
   }
-  if (ret != RT_ERROR_NONE) {
+  if (ret != ACL_SUCCESS) {
     GELOGE(FAILED, "[MemcpyAsync][Date] failed. ret = %d, task = %s", ret, this->op_type_.c_str());
-    REPORT_INNER_ERR_MSG("E19999", "rtMemcpyAsync data failed, ret = %d, task = %s", ret, this->op_type_.c_str());
+    REPORT_INNER_ERR_MSG("E19999", "aclrtMemcpyAsync data failed, ret = %d, task = %s", ret, this->op_type_.c_str());
     return RT_ERROR_TO_GE_STATUS(ret);
   }
 
@@ -1311,14 +1306,14 @@ Status AiCpuBaseTask::PrepareCopyInputs(const std::vector<DataBuffer> &outputs) 
 
   const size_t copy_input_buf_len = num_outputs_ * kCopyNum * sizeof(uint64_t);
 
-  GE_CHK_RT_RET(rtMemcpy(copy_input_release_flag_dev_, copy_input_buf_len,
-                         copy_input_release_flag.data(), copy_input_buf_len, RT_MEMCPY_HOST_TO_DEVICE));
-  GE_CHK_RT_RET(rtMemcpy(copy_input_data_size_dev_, copy_input_buf_len,
-                         copy_input_data_size.data(), copy_input_buf_len, RT_MEMCPY_HOST_TO_DEVICE));
-  GE_CHK_RT_RET(rtMemcpy(copy_input_src_dev_, copy_input_buf_len,
-                         copy_input_src.data(), copy_input_buf_len, RT_MEMCPY_HOST_TO_DEVICE));
-  GE_CHK_RT_RET(rtMemcpy(copy_input_dst_dev_, copy_input_buf_len,
-                         copy_input_dst.data(), copy_input_buf_len, RT_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_RT_RET(aclrtMemcpy(copy_input_release_flag_dev_, copy_input_buf_len,
+      copy_input_release_flag.data(), copy_input_buf_len, ACL_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_RT_RET(aclrtMemcpy(copy_input_data_size_dev_, copy_input_buf_len,
+      copy_input_data_size.data(), copy_input_buf_len, ACL_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_RT_RET(aclrtMemcpy(copy_input_src_dev_, copy_input_buf_len,
+      copy_input_src.data(), copy_input_buf_len, ACL_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_RT_RET(aclrtMemcpy(copy_input_dst_dev_, copy_input_buf_len,
+      copy_input_dst.data(), copy_input_buf_len, ACL_MEMCPY_HOST_TO_DEVICE));
   return SUCCESS;
 }
 
@@ -1326,13 +1321,13 @@ Status AiCpuBaseTask::ReadResultSummaryAndPrepareMemory() {
   for (size_t i = 0U; i < num_outputs_; ++i) {
     auto &result_summary = output_summary_host_[i];
 
-    GE_CHK_RT_RET(rtMemcpy(&result_summary, sizeof(aicpu::FWKAdapter::ResultSummary),
-                           output_summary_[i], sizeof(aicpu::FWKAdapter::ResultSummary),
-                           RT_MEMCPY_DEVICE_TO_HOST));
+    GE_CHK_RT_RET(aclrtMemcpy(&result_summary, sizeof(aicpu::FWKAdapter::ResultSummary),
+        output_summary_[i], sizeof(aicpu::FWKAdapter::ResultSummary),
+        ACL_MEMCPY_DEVICE_TO_HOST));
     const size_t shape_data_size = result_summary.shape_data_size;
     void *shape_buffer = nullptr;
     if (shape_data_size > 0U) {
-      GE_CHK_RT_RET(rtMalloc(&shape_buffer, shape_data_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+      GE_CHK_RT_RET(ge::AclrtMalloc(&shape_buffer, shape_data_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
     }
     out_shape_hbm_.emplace_back(shape_buffer);
   }
@@ -1340,7 +1335,7 @@ Status AiCpuBaseTask::ReadResultSummaryAndPrepareMemory() {
 }
 
 Status AiCpuCCTask::CopyDataToHbm(std::vector<DataBuffer> &outputs,
-                                  rtStream_t const stream) {
+                                  aclrtStream const stream) {
   GE_CHK_STATUS_RET_NOLOG(PrepareCopyInputs(outputs));
   rtArgsEx_t args_ex = {};
   args_ex.args = memcpy_args_.get();
@@ -1350,17 +1345,17 @@ Status AiCpuCCTask::CopyDataToHbm(std::vector<DataBuffer> &outputs,
                                              block_dim_, &args_ex,
                                              nullptr, stream, RT_KERNEL_DEFAULT);
   GE_CHK_RT_RET(ret);
-  GE_CHK_RT_RET(rtStreamSynchronize(stream));
+  GE_CHK_RT_RET(aclrtSynchronizeStream(stream));
   return SUCCESS;
 }
 
 Status AiCpuTask::CopyDataToHbm(std::vector<DataBuffer> &outputs,
-                                rtStream_t const stream) {
+                                aclrtStream const stream) {
   GE_CHK_STATUS_RET_NOLOG(PrepareCopyInputs(outputs));
 
   GE_CHK_RT_RET(rtKernelLaunchEx(copy_task_args_buf_, static_cast<uint32_t>(sizeof(STR_FWK_OP_KERNEL)),
                                  RT_KERNEL_DEFAULT, stream));
-  GE_CHK_RT_RET(rtStreamSynchronize(stream));
+  GE_CHK_RT_RET(aclrtSynchronizeStream(stream));
   return SUCCESS;
 }
 
@@ -1374,8 +1369,8 @@ Status AiCpuBaseTask::UpdateShapeByHbmBuffer(std::vector<GeTensorDesc> &output_d
       const uint32_t dim_num = static_cast<uint32_t>(result_summary.shape_data_size / sizeof(int64_t));
       const std::unique_ptr<int64_t[]> shape_addr = MakeUnique<int64_t[]>(static_cast<size_t>(dim_num));
       GE_CHECK_NOTNULL(shape_addr);
-      GE_CHK_RT_RET(rtMemcpy(shape_addr.get(), result_summary.shape_data_size, shape_hbm,
-                             result_summary.shape_data_size, RT_MEMCPY_DEVICE_TO_HOST));
+      GE_CHK_RT_RET(aclrtMemcpy(shape_addr.get(), result_summary.shape_data_size, shape_hbm,
+          result_summary.shape_data_size, ACL_MEMCPY_DEVICE_TO_HOST));
 
       for (size_t dim_idx = 0U; dim_idx < dim_num; ++dim_idx) {
         shape_dims.emplace_back(shape_addr[dim_idx]);
@@ -1396,7 +1391,7 @@ Status AiCpuBaseTask::UpdateShapeByHbmBuffer(std::vector<GeTensorDesc> &output_d
 
 Status AiCpuBaseTask::UpdateShapeAndDataByResultSummary(std::vector<GeTensorDesc> &output_desc,
                                                         std::vector<DataBuffer> &outputs,
-                                                        rtStream_t const stream) {
+                                                        aclrtStream const stream) {
   if (num_outputs_ == 0U) {
     GELOGI("Output num is 0, there is no need to update the output and size.");
     return SUCCESS;
@@ -1435,17 +1430,17 @@ Status AiCpuTask::InitForSummaryAndCopy() {
   output_summary_.resize(num_outputs_);
   for (size_t i = 0U; i < num_outputs_; ++i) {
     constexpr size_t result_summary_size = sizeof(aicpu::FWKAdapter::ResultSummary);
-    GE_CHK_RT_RET(rtMalloc(&output_summary_[i], result_summary_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+    GE_CHK_RT_RET(ge::AclrtMalloc(&output_summary_[i], result_summary_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
   }
   output_summary_host_.resize(num_outputs_);
 
   const size_t copy_input_buf_len = num_outputs_ * kCopyNum * sizeof(uint64_t);
 
-  GE_CHK_RT_RET(rtMalloc(&copy_input_release_flag_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
-  GE_CHK_RT_RET(rtMalloc(&copy_input_data_size_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
-  GE_CHK_RT_RET(rtMalloc(&copy_input_src_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
-  GE_CHK_RT_RET(rtMalloc(&copy_input_dst_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
-  GE_CHK_RT_RET(rtMalloc(&copy_task_args_buf_, sizeof(STR_FWK_OP_KERNEL), RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&copy_input_release_flag_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&copy_input_data_size_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&copy_input_src_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&copy_input_dst_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&copy_task_args_buf_, sizeof(STR_FWK_OP_KERNEL), RT_MEMORY_HBM, GE_MODULE_NAME_U16));
 
   std::vector<uint64_t> copy_io_addr;
   copy_io_addr.emplace_back(PtrToValue(copy_input_release_flag_dev_));
@@ -1455,10 +1450,10 @@ Status AiCpuTask::InitForSummaryAndCopy() {
 
   const uint64_t copy_io_addr_size = sizeof(uint64_t) * static_cast<uint64_t>(copy_io_addr.size());
 
-  GE_CHK_RT_RET(rtMalloc(&copy_ioaddr_dev_, copy_io_addr_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&copy_ioaddr_dev_, copy_io_addr_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
 
-  GE_CHK_RT_RET(rtMemcpy(copy_ioaddr_dev_, copy_io_addr_size,
-                         copy_io_addr.data(), copy_io_addr_size, RT_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_RT_RET(aclrtMemcpy(copy_ioaddr_dev_, copy_io_addr_size,
+      copy_io_addr.data(), copy_io_addr_size, ACL_MEMCPY_HOST_TO_DEVICE));
   return SUCCESS;
 }
 
@@ -1470,12 +1465,11 @@ Status AiCpuTask::SetMemCopyTask(const domi::KernelExDef &kernel_def) {
         static_cast<uint64_t>(sizeof(STR_FWK_OP_KERNEL)), kernel_def.args_size());
     return ACL_ERROR_GE_PARAM_INVALID;
   }
-  GE_CHK_RT_RET(rtMalloc(&copy_workspace_buf_, static_cast<uint64_t>(kernel_def.task_info_size()),
-                         RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&copy_workspace_buf_, static_cast<uint64_t>(kernel_def.task_info_size()), RT_MEMORY_HBM, GE_MODULE_NAME_U16));
   GE_CHECK_GE(kernel_def.task_info().size(), static_cast<size_t>(kernel_def.task_info_size()));
-  GE_CHK_RT_RET(rtMemcpy(copy_workspace_buf_, static_cast<uint64_t>(kernel_def.task_info_size()),
-                         kernel_def.task_info().data(), static_cast<uint64_t>(kernel_def.task_info_size()),
-                         RT_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_RT_RET(aclrtMemcpy(copy_workspace_buf_, static_cast<uint64_t>(kernel_def.task_info_size()),
+      kernel_def.task_info().data(), static_cast<uint64_t>(kernel_def.task_info_size()),
+      ACL_MEMCPY_HOST_TO_DEVICE));
 
   STR_FWK_OP_KERNEL aicpu_task = {};
   const auto sec_ret = memcpy_s(&aicpu_task, sizeof(STR_FWK_OP_KERNEL),
@@ -1491,8 +1485,8 @@ Status AiCpuTask::SetMemCopyTask(const domi::KernelExDef &kernel_def) {
   aicpu_task.fwkKernelBase.fwk_kernel.extInfoAddr = 0U;
   aicpu_task.fwkKernelBase.fwk_kernel.extInfoLen = 0U;
 
-  GE_CHK_RT_RET(rtMemcpy(copy_task_args_buf_, sizeof(STR_FWK_OP_KERNEL),
-                         &aicpu_task, sizeof(STR_FWK_OP_KERNEL), RT_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_RT_RET(aclrtMemcpy(copy_task_args_buf_, sizeof(STR_FWK_OP_KERNEL),
+      &aicpu_task, sizeof(STR_FWK_OP_KERNEL), ACL_MEMCPY_HOST_TO_DEVICE));
   return SUCCESS;
 }
 
@@ -1500,7 +1494,7 @@ Status AiCpuTask::LaunchKernel(const std::vector<GeTensorDesc> &input_desc,
                                const std::vector<DataBuffer> &input_buffers,
                                std::vector<GeTensorDesc> &output_desc,
                                std::vector<DataBuffer> &output_buffers,
-                               rtStream_t const stream) {
+                               aclrtStream const stream) {
   GE_CHK_STATUS_RET_NOLOG(UpdateExtInfo(input_desc, output_desc, stream));
   if (unknown_type_ == DEPEND_COMPUTE) {
     std::vector<DataBuffer> summary_buffers;
@@ -1514,10 +1508,10 @@ Status AiCpuTask::LaunchKernel(const std::vector<GeTensorDesc> &input_desc,
 
   GE_CHK_STATUS_RET_NOLOG(LaunchKernel(stream));
   if (unknown_type_ == DEPEND_SHAPE_RANGE) {
-    GE_CHK_RT_RET(rtStreamSynchronize(stream));
+    GE_CHK_RT_RET(aclrtSynchronizeStream(stream));
     GE_CHK_STATUS_RET_NOLOG(UpdateOutputShape(output_desc));
   } else if (unknown_type_ == DEPEND_COMPUTE) {
-    GE_CHK_RT_RET(rtStreamSynchronize(stream));
+    GE_CHK_RT_RET(aclrtSynchronizeStream(stream));
     GE_CHK_STATUS_RET_NOLOG(UpdateShapeAndDataByResultSummary(output_desc, output_buffers, stream));
   } else {
     // something else
@@ -1530,7 +1524,7 @@ Status AiCpuCCTask::LaunchKernel(const std::vector<GeTensorDesc> &input_desc,
                                  const std::vector<DataBuffer> &input_buffers,
                                  std::vector<GeTensorDesc> &output_desc,
                                  std::vector<DataBuffer> &output_buffers,
-                                 rtStream_t const stream) {
+                                 aclrtStream const stream) {
   GE_CHK_STATUS_RET_NOLOG(UpdateExtInfo(input_desc, output_desc, stream));
   if (unknown_type_ == DEPEND_COMPUTE) {
     std::vector<DataBuffer> summary_buffers;
@@ -1544,10 +1538,10 @@ Status AiCpuCCTask::LaunchKernel(const std::vector<GeTensorDesc> &input_desc,
 
   GE_CHK_STATUS_RET_NOLOG(LaunchKernel(stream));
   if (unknown_type_ == DEPEND_SHAPE_RANGE) {
-    GE_CHK_RT_RET(rtStreamSynchronize(stream));
+    GE_CHK_RT_RET(aclrtSynchronizeStream(stream));
     GE_CHK_STATUS_RET_NOLOG(UpdateOutputShape(output_desc));
   } else if (unknown_type_ == DEPEND_COMPUTE) {
-    GE_CHK_RT_RET(rtStreamSynchronize(stream));
+    GE_CHK_RT_RET(aclrtSynchronizeStream(stream));
     GE_CHK_STATUS_RET_NOLOG(UpdateShapeAndDataByResultSummary(output_desc, output_buffers, stream));
   } else {
     // something else
@@ -1565,16 +1559,16 @@ Status AiCpuCCTask::InitForSummaryAndCopy() {
   output_summary_.resize(num_outputs_);
   for (size_t i = 0U; i < num_outputs_; ++i) {
     constexpr size_t result_summary_size = sizeof(aicpu::FWKAdapter::ResultSummary);
-    GE_CHK_RT_RET(rtMalloc(&output_summary_[i], result_summary_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+    GE_CHK_RT_RET(ge::AclrtMalloc(&output_summary_[i], result_summary_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
   }
   output_summary_host_.resize(num_outputs_);
 
   const size_t copy_input_buf_len = num_outputs_ * kCopyNum * sizeof(uint64_t);
 
-  GE_CHK_RT_RET(rtMalloc(&copy_input_release_flag_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
-  GE_CHK_RT_RET(rtMalloc(&copy_input_data_size_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
-  GE_CHK_RT_RET(rtMalloc(&copy_input_src_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
-  GE_CHK_RT_RET(rtMalloc(&copy_input_dst_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&copy_input_release_flag_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&copy_input_data_size_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&copy_input_src_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&copy_input_dst_dev_, copy_input_buf_len, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
 
   copy_io_addr_.emplace_back(PtrToValue(copy_input_release_flag_dev_));
   copy_io_addr_.emplace_back(PtrToValue(copy_input_data_size_dev_));
@@ -1696,7 +1690,7 @@ Status AiCpuCCTask::UpdateHostMemInputArgs(const std::vector<DataBuffer> &inputs
   return SUCCESS;
 }
 
-Status AiCpuCCTask::LaunchKernel(rtStream_t const stream) {
+Status AiCpuCCTask::LaunchKernel(aclrtStream const stream) {
   GELOGI("To invoke rtCpuKernelLaunch. block_dim = %u, so_name is %s, kernel_name is %s", block_dim_, so_name_.data(),
          kernel_name_.data());
   // sm_desc is nullptr, because l2 buffer does not support
@@ -1729,7 +1723,7 @@ void AiCpuCCTask::GetIoAddr(uintptr_t *&arg_base, size_t &arg_count) {
   arg_count = io_addr_num_;
 }
 
-Status MemcpyAsyncTask::LaunchKernel(rtStream_t const stream) {
+Status MemcpyAsyncTask::LaunchKernel(aclrtStream const stream) {
   const auto src_addr = ValueToPtr(static_cast<uint64_t>(addresses_[0]));
   const auto dst_addr = ValueToPtr(static_cast<uint64_t>(addresses_[1]));
   kind_ = (kind_ == RT_MEMCPY_ADDR_DEVICE_TO_DEVICE) ? RT_MEMCPY_DEVICE_TO_DEVICE : kind_;
@@ -1810,10 +1804,10 @@ void MixL2OpTask::GetTilingKeyAndData(uint32_t &tiling_key, std::string &tiling_
     const uintptr_t tiling_addr = host_args_[tiling_data_addr_idx];
     auto tiling_data_holder = MakeUnique<uint8_t[]>(tiling_data_size);
     GE_CHECK_NOTNULL_JUST_RETURN(tiling_data_holder);
-    const auto ret = rtMemcpy(tiling_data_holder.get(), static_cast<uint64_t>(tiling_data_size),
-                              reinterpret_cast<void *>(tiling_addr), static_cast<uint64_t>(tiling_data_size),
-                              RT_MEMCPY_DEVICE_TO_HOST);
-    if (ret == RT_ERROR_NONE) {
+    const auto ret = aclrtMemcpy(tiling_data_holder.get(), static_cast<uint64_t>(tiling_data_size),
+        reinterpret_cast<void *>(tiling_addr), static_cast<uint64_t>(tiling_data_size),
+        ACL_MEMCPY_DEVICE_TO_HOST);
+    if (ret == ACL_SUCCESS) {
       std::stringstream ss;
       gert::PrintHex(tiling_data_holder.get(), tiling_data_size, ss);
       tiling_data = ss.str();
@@ -1883,15 +1877,15 @@ Status MixL2OpTask::UpdateIoAddr(const std::vector<DataBuffer> &inputs,
   return SUCCESS;
 }
 
-Status MixL2OpTask::DoLaunchKernel(rtStream_t const stream) {
+Status MixL2OpTask::DoLaunchKernel(aclrtStream const stream) {
   return LaunchKernel(stream);
 }
 
-Status MixL2OpTask::LaunchKernel(rtStream_t const stream) {
+Status MixL2OpTask::LaunchKernel(aclrtStream const stream) {
   // single op mode
   if (!host_args_.empty()) {
-    GE_CHK_RT(rtMemcpyAsync(device_args_, arg_size_, host_args_.data(), host_args_.size() * sizeof(uintptr_t),
-                            RT_MEMCPY_HOST_TO_DEVICE_EX, stream));
+    GE_CHK_RT(aclrtMemcpyAsync(device_args_, arg_size_, host_args_.data(), host_args_.size() * sizeof(uintptr_t),
+        ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stream));
   }
 
   GELOGD("Start to call rtFftsPlusTaskLaunch.");
@@ -1902,7 +1896,7 @@ Status MixL2OpTask::LaunchKernel(rtStream_t const stream) {
 
 Status MixL2OpTask::LaunchKernel(const std::vector<GeTensorDesc> &input_desc,
                                  const std::vector<DataBuffer> &input_buffers, std::vector<GeTensorDesc> &output_desc,
-                                 std::vector<DataBuffer> &output_buffers, rtStream_t const stream) {
+                                 std::vector<DataBuffer> &output_buffers, aclrtStream const stream) {
   (void)input_desc;
   (void)input_buffers;
   (void)output_desc;
@@ -1923,9 +1917,10 @@ MixL2OpTask::~MixL2OpTask() noexcept {
   CleanRtFftsPlusTask(ffts_plus_task_info_);
 }
 
-Status NpuGetFloatStatusTask::LaunchKernel(rtStream_t const stream) {
+Status NpuGetFloatStatusTask::LaunchKernel(aclrtStream const stream) {
   GELOGD("NpuGetFloatStatusTask launch in.");
-  GE_CHK_RT_RET(rtMemcpyAsync(args_, args_size_, &output_addr_, args_size_, RT_MEMCPY_HOST_TO_DEVICE_EX, stream));
+  GE_CHK_RT_RET(aclrtMemcpyAsync(args_, args_size_, &output_addr_,
+      args_size_, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stream));
   GE_CHK_RT_RET(ge::rtNpuGetFloatStatus(args_, output_size_, mode_, stream));
   return SUCCESS;
 }
@@ -1941,15 +1936,16 @@ NpuGetFloatStatusTask::~NpuGetFloatStatusTask() noexcept {
   }
 }
 
-Status NpuClearFloatStatusTask::LaunchKernel(rtStream_t const stream) {
+Status NpuClearFloatStatusTask::LaunchKernel(aclrtStream const stream) {
   GELOGD("NpuClearFloatStatusTask launch in.");
   GE_CHK_RT_RET(ge::rtNpuClearFloatStatus(mode_, stream));
   return SUCCESS;
 }
 
-Status NpuGetFloatDebugStatusTask::LaunchKernel(rtStream_t const stream) {
+Status NpuGetFloatDebugStatusTask::LaunchKernel(aclrtStream const stream) {
   GELOGD("NpuGetFloatDebugStatusTask launch in.");
-  GE_CHK_RT_RET(rtMemcpyAsync(args_, args_size_, &output_addr_, args_size_, RT_MEMCPY_HOST_TO_DEVICE_EX, stream));
+  GE_CHK_RT_RET(aclrtMemcpyAsync(args_, args_size_, &output_addr_,
+      args_size_, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stream));
   GE_CHK_RT_RET(ge::rtNpuGetFloatDebugStatus(args_, output_size_, mode_, stream));
   return SUCCESS;
 }
@@ -1965,7 +1961,7 @@ NpuGetFloatDebugStatusTask::~NpuGetFloatDebugStatusTask() noexcept {
   }
 }
 
-Status NpuClearFloatDebugStatusTask::LaunchKernel(rtStream_t const stream) {
+Status NpuClearFloatDebugStatusTask::LaunchKernel(aclrtStream const stream) {
   GELOGD("NpuClearFloatDebugStatusTask launch in.");
   GE_CHK_RT_RET(ge::rtNpuClearFloatDebugStatus(mode_, stream));
   return SUCCESS;
@@ -1976,7 +1972,7 @@ void DsaTask::GetIoAddr(uintptr_t *&arg_base, size_t &arg_count) {
   arg_count = io_addr_.size();
 }
 
-Status DsaTask::UpdateDsaSqe(rtStream_t const stream) {
+Status DsaTask::UpdateDsaSqe(aclrtStream const stream) {
   if (io_addr_.size() != (input_size_ + output_size_ + workspace_size_)) {
     GELOGE(ACL_ERROR_GE_INTERNAL_ERROR, "io_addr size is not right");
     return ACL_ERROR_GE_INTERNAL_ERROR;
@@ -2008,14 +2004,14 @@ Status DsaTask::UpdateDsaSqe(rtStream_t const stream) {
            workspace_input_addr, sizeof(uint64_t) * 2U, input_addr.data(), sizeof(uint64_t) * input_addr.size(),
            stream);
     // 此处无需校验，可以保证原地址非空且src_size > 0
-    GE_CHK_RT_RET(rtMemcpyAsync(ValueToPtr(workspace_input_addr), sizeof(uint64_t) * 2U, input_addr.data(),
-                                sizeof(uint64_t) * input_addr.size(), RT_MEMCPY_HOST_TO_DEVICE_EX, stream));
+    GE_CHK_RT_RET(aclrtMemcpyAsync(ValueToPtr(workspace_input_addr), sizeof(uint64_t) * 2U, input_addr.data(),
+        sizeof(uint64_t) * input_addr.size(), ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stream));
   } else {
     GELOGD("Try to do async memory copy, dst_addr = %p, dst_size = %zu, src_addr = %d, src_size = %zu, stream = %p",
            workspace_input_addr, sizeof(uint64_t) * 2U, input_data_, sizeof(input_data_), stream);
     // 此处无需校验，可以保证原地址非空且src_size > 0
-    GE_CHK_RT_RET(rtMemcpyAsync(ValueToPtr(workspace_input_addr), sizeof(uint64_t) * 2U, input_data_,
-                                sizeof(input_data_), RT_MEMCPY_HOST_TO_DEVICE_EX, stream));
+    GE_CHK_RT_RET(aclrtMemcpyAsync(ValueToPtr(workspace_input_addr), sizeof(uint64_t) * 2U, input_data_,
+        sizeof(input_data_), ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stream));
   }
 
   if (seed_value_or_ptr_ == kDSASetInputAddr) {
@@ -2030,7 +2026,7 @@ Status DsaTask::UpdateDsaSqe(rtStream_t const stream) {
   return SUCCESS;
 }
 
-Status DsaTask::LaunchKernel(rtStream_t const stream) {
+Status DsaTask::LaunchKernel(aclrtStream const stream) {
   GELOGD("DSATask Distribute Start.");
   GE_CHK_STATUS_RET(UpdateDsaSqe(stream), "Update dsa sqe failed");
   GE_CHK_RT_RET(ge::rtStarsTaskLaunchWithFlag(&dsa_sqe_, static_cast<uint32_t>(sizeof(dsa_sqe_)), stream, 0U));

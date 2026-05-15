@@ -117,7 +117,7 @@ Status LoadModeldata(const flow_model::proto::SubmodelDef &flow_submodel_def,
   ge::ModelData model;
   const auto &om_data_file_name = flow_submodel_def.om_data_file_path();
   if (!om_data_file_name.empty()) {
-    GE_ASSERT_TRUE(!split_om_data_base_dir.empty(), "Split om data base can not be empty while data file path exist.");
+    GE_ASSERT_TRUE(!split_om_data_base_dir.empty(), "Split om data base cannot be empty while data file path exist.");
     const auto submodel_file_path = split_om_data_base_dir + om_data_file_name;
     GELOGI("Load submodel data by file %s.", submodel_file_path.c_str());
     GE_CHK_STATUS_RET(ModelParserBase::LoadFromFile(submodel_file_path.c_str(), 0, model),
@@ -194,7 +194,7 @@ Status LoadSerializedModel(flow_model::proto::SubmodelDef &flow_submodel_def, co
     // user define function :deployder will find saved path and set to request directly
     serialized_model->SetSavedModelPath(submodel_file_path);
     std::string normalize_model_name = GetUdfModelNameByFileName(submodel_file_path);
-    GE_ASSERT_TRUE(!normalize_model_name.empty(), "Get normalized name faield by path[%s]",
+    GE_ASSERT_TRUE(!normalize_model_name.empty(), "Get normalized name failed by path[%s]",
                    submodel_file_path.c_str());
     serialized_model->SetNormalizedModelName(normalize_model_name);
     GELOGI("set udf model cache file path: %s, normalize name: %s.",

@@ -23,6 +23,7 @@
 #include "common/ge_common/scope_guard.h"
 #include "common/ge_common/string_util.h"
 #include "common/ge_common/ge_inner_error_codes.h"
+#include "acl/acl_rt.h"
 
 using AddrGetter = std::function<const void*(size_t)>;
 
@@ -47,14 +48,21 @@ using AddrGetter = std::function<const void*(size_t)>;
 #define GE_MAKE_GUARD_RTMEM(var)  \
   GE_MAKE_GUARD(var, [&var]() { \
     if ((var) != nullptr) {       \
-      GE_CHK_RT(rtFreeHost(var)); \
+      GE_CHK_RT(aclrtFreeHost(var)); \
     }                             \
   })
 
 #define GE_MAKE_GUARD_RTSTREAM(var)    \
-  GE_MAKE_GUARD(var, [&]() {           \
+  GE_MAKE_GUARD(var, [&var]() {           \
     if ((var) != nullptr) {            \
       GE_CHK_RT(rtStreamDestroy(var)); \
+    }                                  \
+  })
+
+#define GE_MAKE_GUARD_ACLRTSTREAM(var) \
+  GE_MAKE_GUARD(var, [&var]() {           \
+    if ((var) != nullptr) {            \
+      GE_CHK_RT(aclrtDestroyStream(var)); \
     }                                  \
   })
 
@@ -208,9 +216,9 @@ using AddrGetter = std::function<const void*(size_t)>;
 #define GE_FREE_RT_LOG(addr)                                        \
   do {                                                              \
     if ((addr) != nullptr) {                                        \
-      const rtError_t error = rtFree(addr);                         \
-      if (error != RT_ERROR_NONE) {                                 \
-        GELOGE(ge::RT_FAILED, "Call rtFree failed, error: %#x", error); \
+      const aclError error = aclrtFree(addr);                         \
+      if (error != ACL_SUCCESS) {                                 \
+        GELOGE(ge::RT_FAILED, "Call aclrtFree failed, error: %#x", error); \
       }                                                             \
       (addr) = nullptr;                                             \
     }                                                               \
@@ -318,6 +326,15 @@ GE_FUNC_VISIBILITY bool ValidateStr(const std::string &file_path, const std::str
 
 GE_FUNC_VISIBILITY Status ConvertToInt32(const std::string &str, int32_t &val);
 
+inline std::string FormatErrnoReason(const int32_t error_num, const char_t *err_msg) {
+  std::string reason = "[Errno " + std::to_string(error_num) + "]";
+  if ((err_msg != nullptr) && (err_msg[0] != '\0')) {
+    reason += " ";
+    reason += err_msg;
+  }
+  return reason;
+}
+
 GE_FUNC_VISIBILITY std::string GetErrorNumStr(const int32_t errorNum);
 
 GE_FUNC_VISIBILITY void SplitStringByComma(const std::string &str, std::vector<std::string> &sub_str_vec);
@@ -340,6 +357,28 @@ GE_FUNC_VISIBILITY void ParseOutputReuseInputMemIndexes(const std::string &reuse
 GE_FUNC_VISIBILITY Status CheckIoReuseAddrPairs(const std::vector<std::pair<size_t, size_t>> &io_same_addr_pairs,
                                                 const AddrGetter& get_input_addr, size_t input_num,
                                                 const AddrGetter& get_output_addr, size_t output_num);
+
+/**
+ * @ingroup domi_common
+ * @brief brief Print options map with line length limitation
+ * @param [in] options The options map to print
+ * @param [in] prefix Log prefix (e.g., "GE option")
+ * @param [in] max_line_length max_line_length Maximum line length, values longer than this will be split
+ */
+void PrintOptionsWithLengthLimit(const std::map<std::string, std::string> &options,
+                                 const std::string &prefix,
+                                 const size_t max_line_length = 800U);
+
+/**
+ * @ingroup domi_common
+ * @brief brief Print options map with line length limitation
+ * @param [in] options The options map to print
+ * @param [in] prefix Log prefix (e.g., "GE option")
+ * @param [in] max_line_length max_line_length Maximum line length, values longer than this will be split
+ */
+void PrintOptionsWithLengthLimit(const std::map<AscendString, AscendString> &options,
+                                 const std::string &prefix,
+                                 const size_t max_line_length = 800U);
 }  // namespace ge
 
 #endif  // AIR_INC_COMMON_UTIL_H_

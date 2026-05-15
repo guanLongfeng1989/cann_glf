@@ -23,6 +23,9 @@ set(ASCGEN_COMMON_LINK_OPTION
 target_include_directories(optimize_st PRIVATE
         ${CODE_ROOT_DIR}/../../../../
         ${CODE_ROOT_DIR}/../../../../tests/autofuse/st/optimize
+        ${CODE_ROOT_DIR}/../../../../tests/autofuse/depends/runtime/src
+        ${CODE_ROOT_DIR}/../../../../tests/autofuse/framework/easy_asc_graph
+        ${CODE_ROOT_DIR}/autofuse
         ${CODE_ROOT_DIR}
 )
 
@@ -50,3 +53,6 @@ target_link_libraries(optimize_st ${ASCGEN_COMMON_LINK_OPTION}
         e2e
         GTest::gtest
 )
+
+add_test(NAME optimize_st COMMAND optimize_st --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/st/optimize_st.xml)
+set_tests_properties(optimize_st PROPERTIES LABELS "st;optimize_st")

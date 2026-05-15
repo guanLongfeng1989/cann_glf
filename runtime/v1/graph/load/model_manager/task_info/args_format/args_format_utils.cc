@@ -34,7 +34,7 @@ Status ArgsFormatUtils::GetHcomHiddenInputs(const OpDescPtr &op_desc, const Davi
   GE_ASSERT_NOTNULL(op_desc);
   shared_ptr<std::vector<void *>> rt_resource_list = MakeShared<std::vector<void *>>();
   GE_CHECK_NOTNULL(rt_resource_list);
-  const std::vector<rtStream_t> &stream_list = davinci_model.GetStreamList();
+  const std::vector<aclrtStream> &stream_list = davinci_model.GetStreamList();
   const auto stream_ids = op_desc->GetAttachedStreamIds();
   if (!stream_ids.empty()) {
     GE_ASSERT_TRUE(stream_ids.size() == 1U, "Currently only support one attached stream id but got %zu, node %s",
@@ -161,8 +161,8 @@ Status ArgsFormatUtils::SinkTilingContext(const NodePtr &node, DavinciModel &dav
   }
 
   // H2D
-  GE_CHK_RT_RET(
-      rtMemcpy(device_addr, total_plain_size, host_pointer.get(), total_plain_size, RT_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_RT_RET(aclrtMemcpy(device_addr, total_plain_size, host_pointer.get(),
+      total_plain_size, ACL_MEMCPY_HOST_TO_DEVICE));
 
   std::shared_ptr<TilingContextAddr> tiling_context_addr = MakeShared<TilingContextAddr>();
   tiling_context_addr->tiling_context_addr = tiling_context_holder.dev_context_addr_;

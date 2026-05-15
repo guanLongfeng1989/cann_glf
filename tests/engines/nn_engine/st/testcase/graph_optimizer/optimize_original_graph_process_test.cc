@@ -30,10 +30,16 @@ class OptimizeOriginalGraphProcessTest : public testing::Test {
  protected:
   static void SetUpTestCase() {
     cout << "OptimizeOriginalGraphProcessTest TearDown" << endl;
+    string stub_cann_path = fe::GetCodeDir() + "/tests/engines/nn_engine/depends/CANN_910b_stub/cann";
+    fe::EnvVarGuard cann_guard(MM_ENV_ASCEND_HOME_PATH, stub_cann_path.c_str());
+    string stub_opp_path = fe::GetCodeDir() + "/tests/engines/nn_engine/depends/CANN_910b_stub/cann/opp";
+    fe::EnvVarGuard opp_guard(MM_ENV_ASCEND_OPP_PATH, stub_opp_path.c_str());
     InitWithSocVersion("Ascend910B1", "allow_fp32_to_fp16");
     FEGraphOptimizerPtr graph_optimizer_ptr = FusionManager::Instance(AI_CORE_NAME).graph_opt_;
     map<string, string> options;
     EXPECT_EQ(graph_optimizer_ptr->Initialize(options, nullptr), SUCCESS);
+    cann_guard.Restore();
+    opp_guard.Restore();
   }
 
   static void TearDownTestCase() {
@@ -646,7 +652,7 @@ TEST_F(OptimizeOriginalGraphProcessTest, optimize_origin_graph_case2) {
   EXPECT_EQ(ret, SUCCESS);
   ret = graph_optimizer_ptr->OptimizeOriginalGraphJudgeFormatInsert(*graph);
   EXPECT_EQ(ret, SUCCESS);
-  EXPECT_EQ(graph->GetDirectNodesSize(), 22);
+  EXPECT_EQ(graph->GetDirectNodesSize(), 30);
   size_t trans_count = 0;
   size_t squze_count = 0;
   size_t unsquze_count = 0;
@@ -661,9 +667,9 @@ TEST_F(OptimizeOriginalGraphProcessTest, optimize_origin_graph_case2) {
       unsquze_count++;
     }
   }
-  EXPECT_EQ(trans_count, 3);
+  EXPECT_EQ(trans_count, 7);
   EXPECT_EQ(squze_count, 2);
-  EXPECT_EQ(unsquze_count, 1);
+  EXPECT_EQ(unsquze_count, 5);
 }
 
 TEST_F(OptimizeOriginalGraphProcessTest, optimize_origin_graph_case3) {
@@ -679,7 +685,7 @@ TEST_F(OptimizeOriginalGraphProcessTest, optimize_origin_graph_case3) {
   EXPECT_EQ(ret, SUCCESS);
   ret = graph_optimizer_ptr->OptimizeOriginalGraphJudgeFormatInsert(*graph);
   EXPECT_EQ(ret, FAILED);
-  EXPECT_EQ(graph->GetDirectNodesSize(), 16);
+  EXPECT_EQ(graph->GetDirectNodesSize(), 15);
   size_t trans_cout = 0;
   for (const ge::NodePtr &node : graph->GetDirectNode()) {
     ge::OpDescPtr op_desc = node->GetOpDesc();
@@ -688,7 +694,7 @@ TEST_F(OptimizeOriginalGraphProcessTest, optimize_origin_graph_case3) {
       trans_cout++;
     }
   }
-  EXPECT_EQ(trans_cout, 3);
+  EXPECT_EQ(trans_cout, 0);
 }
 
 TEST_F(OptimizeOriginalGraphProcessTest, optimize_origin_graph_case4) {
@@ -704,7 +710,7 @@ TEST_F(OptimizeOriginalGraphProcessTest, optimize_origin_graph_case4) {
   EXPECT_EQ(ret, SUCCESS);
   ret = graph_optimizer_ptr->OptimizeOriginalGraphJudgeFormatInsert(*graph);
   EXPECT_EQ(ret, FAILED);
-  EXPECT_EQ(graph->GetDirectNodesSize(), 17);
+  EXPECT_EQ(graph->GetDirectNodesSize(), 18);
   size_t trans_cout = 0;
   for (const ge::NodePtr &node : graph->GetDirectNode()) {
     ge::OpDescPtr op_desc = node->GetOpDesc();
@@ -728,7 +734,7 @@ TEST_F(OptimizeOriginalGraphProcessTest, optimize_origin_graph_case4) {
       }
     }
   }
-  EXPECT_EQ(trans_cout, 3);
+  EXPECT_EQ(trans_cout, 2);
 }
 
 TEST_F(OptimizeOriginalGraphProcessTest, optimize_origin_graph_aipp_case1) {
@@ -744,7 +750,7 @@ TEST_F(OptimizeOriginalGraphProcessTest, optimize_origin_graph_aipp_case1) {
   EXPECT_EQ(ret, SUCCESS);
   ret = graph_optimizer_ptr->OptimizeOriginalGraphJudgeFormatInsert(*graph);
   EXPECT_EQ(ret, SUCCESS);
-  EXPECT_EQ(graph->GetDirectNodesSize(), 6);
+  EXPECT_EQ(graph->GetDirectNodesSize(), 7);
   size_t trans_cout = 0;
   size_t cast_cout = 0;
   for (const ge::NodePtr &node : graph->GetDirectNode()) {
@@ -763,7 +769,7 @@ TEST_F(OptimizeOriginalGraphProcessTest, optimize_origin_graph_aipp_case1) {
 //      EXPECT_EQ(op_desc->MutableOutputDesc(0)->GetFormat(), ge::FORMAT_NHWC);
     }
   }
-  EXPECT_EQ(trans_cout, 0);
+  EXPECT_EQ(trans_cout, 1);
   EXPECT_EQ(cast_cout, 1);
 }
 

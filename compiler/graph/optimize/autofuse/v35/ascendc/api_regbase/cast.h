@@ -233,10 +233,10 @@ inline __simd_vf__ void CastExtendFloatToInt8(__ubuf__ OutT *dstUb, __ubuf__ InT
     uint32_t repeatTimes, uint32_t innerLoopStride)
 {
     static constexpr MicroAPI::CastTrait castTraitFloatToHalf = {MicroAPI::RegLayout::ZERO,
-        MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        MicroAPI::SatMode::NO_SAT, MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
 
     static constexpr MicroAPI::CastTrait castTraitHalfToInt8 = {MicroAPI::RegLayout::ZERO,
-        MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
+        MicroAPI::SatMode::NO_SAT, MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
 
     uint32_t sreg = static_cast<uint32_t>(count);
     MicroAPI::RegTensor<InT> srcVreg;
@@ -488,6 +488,24 @@ __simd_vf__ inline void CastExtendS64U8(__ubuf__ OutT *dstUb, __ubuf__ InT *srcU
     }
 }
 
+template <typename InT, typename OutT, AscendC::RoundMode roundMode>
+    inline __simd_vf__ void CastExtendU8S64(__ubuf__ OutT *dstUb, __ubuf__ InT *srcUb, const int64_t count,
+        uint32_t repeatTimes, uint32_t innerLoopStride)
+    {
+        uint32_t sreg = static_cast<uint32_t>(count);
+        MicroAPI::RegTensor<InT> srcVreg;
+        MicroAPI::RegTensor<uint64_t> tmpU64Vreg;
+        MicroAPI::RegTensor<OutT> dstVreg;
+        MicroAPI::MaskReg stMaskReg;
+    
+        for (uint32_t i = 0; i < repeatTimes; i++) {
+            stMaskReg = MicroAPI::UpdateMask<int64_t>(sreg);
+            MicroAPI::DataCopy<uint8_t, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(srcVreg, srcUb + innerLoopStride * i);
+            MicroAPI::UnPack<uint64_t, uint32_t>(tmpU64Vreg, (MicroAPI::RegTensor<uint32_t> &)srcVreg);
+            MicroAPI::DataCopy(dstUb + innerLoopStride * i, (MicroAPI::RegTensor<int64_t> &)tmpU64Vreg, stMaskReg);
+        }
+    }
+
 template <auto func, typename InT, typename OutT, AscendC::RoundMode roundMode, uint8_t dim>
 __aicore__ inline void CastExtendImpl(__ubuf__ OutT *dstUb, __ubuf__ InT *srcUb, const int64_t count,
     uint32_t repeatTimes, uint32_t innerLoopStride, const uint32_t (&output_dims)[dim],
@@ -562,8 +580,8 @@ __aicore__ inline void CastExtendImplOptimizeS64U8(__ubuf__ OutT *dstUb, __ubuf_
     static_assert(dim == 1 || dim == 2, "CastExtend dim exceeds maximum 2");
     const uint32_t mainBlockCount = innerLoopStride;
     uint32_t tailCount = count % innerLoopStride;
-    uint32_t repeatTimesUnRoll = count / (2 * GetVecLen());
-    uint32_t repeatTimes = (count % (2 * GetVecLen())) / innerLoopStride;
+    uint32_t repeatTimesUnRoll = count / (GetVecLen() / sizeof(InT));
+    uint32_t repeatTimes = count / (GetVecLen() / sizeof(InT));
     uint32_t tailBlockCtrl = (tailCount + count -1) / count;
     if constexpr (dim == 1) {
         func(dstUb, srcUb, count, repeatTimesUnRoll, innerLoopStride, tailCount, repeatTimes, tailBlockCtrl);
@@ -575,11 +593,12 @@ __aicore__ inline void CastExtendImplOptimizeS64U8(__ubuf__ OutT *dstUb, __ubuf_
     }
 }
 
-template <typename InT, typename OutT, uint8_t dim>
+template <typename InT, typename OutT, uint8_t dim, AscendC::RoundMode round_mode = AscendC::RoundMode::UNKNOWN>
 __aicore__ inline void CastExtend(const AscendC::LocalTensor<OutT> &dst, const AscendC::LocalTensor<InT> &src,
     const uint32_t (&output_dims)[dim], const uint32_t (&output_stride)[dim], const uint32_t (&input_stride)[dim])
 {
-    constexpr AscendC::RoundMode roundMode = GetCastRoundMode<InT, OutT>();
+    constexpr AscendC::RoundMode roundMode = (round_mode == AscendC::RoundMode::UNKNOWN) ?
+                                              GetCastRoundMode<InT, OutT>() : round_mode;
     __ubuf__ InT *srcUb = (__ubuf__ InT *)src.GetPhyAddr();
     __ubuf__ OutT *dstUb = (__ubuf__ OutT *)dst.GetPhyAddr();
 
@@ -653,6 +672,10 @@ __aicore__ inline void CastExtend(const AscendC::LocalTensor<OutT> &dst, const A
         constexpr auto func = CastExtendInt16ToUint8<InT, OutT, roundMode>;
         CastExtendImpl<func, InT, OutT, roundMode, dim>(dstUb, srcUb, count, repeatTimes, innerLoopStride,
             output_dims, output_stride, input_stride);
+    } else if constexpr (SupportType<Tuple<OutT, InT>, Tuple<int64_t, uint8_t>>()) {
+        constexpr auto func = CastExtendU8S64<InT, OutT, roundMode>;
+        CastExtendImpl<func, InT, OutT, roundMode, dim>(dstUb, srcUb, count, repeatTimes, innerLoopStride,
+            output_dims, output_stride, input_stride);
     } else {
         int64_t ctrl_value = AscendC::GetCtrlSpr<60, 60>();
         AscendC::SetCtrlSpr<60, 60>(0);
@@ -661,5 +684,12 @@ __aicore__ inline void CastExtend(const AscendC::LocalTensor<OutT> &dst, const A
             output_dims, output_stride, input_stride);
         AscendC::SetCtrlSpr<60, 60>(ctrl_value);
     }
+}
+
+template <typename InT, typename OutT, uint8_t dim>
+__aicore__ inline void Ceil2IntExtend(const AscendC::LocalTensor<OutT> &dst, const AscendC::LocalTensor<InT> &src,
+    const uint32_t (&output_dims)[dim], const uint32_t (&output_stride)[dim], const uint32_t (&input_stride)[dim])
+{
+    CastExtend<InT, OutT, dim, AscendC::RoundMode::CAST_CEIL>(dst, src, output_dims, output_stride, input_stride);
 }
 #endif

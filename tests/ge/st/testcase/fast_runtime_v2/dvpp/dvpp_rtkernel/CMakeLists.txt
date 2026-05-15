@@ -25,7 +25,6 @@ target_compile_options(st_dvpp_runtime2_test PRIVATE
         )
 
 target_compile_definitions(st_dvpp_runtime2_test PRIVATE
-        $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
         CMAKE_BINARY_DIR=\"${CMAKE_BINARY_DIR}\"
         )
 
@@ -37,6 +36,7 @@ target_include_directories(st_dvpp_runtime2_test PRIVATE
 
 target_link_libraries(st_dvpp_runtime2_test PRIVATE
         intf_llt_pub
+        unified_dlog
         ascend_dump
         gert
         -Wl,--whole-archive

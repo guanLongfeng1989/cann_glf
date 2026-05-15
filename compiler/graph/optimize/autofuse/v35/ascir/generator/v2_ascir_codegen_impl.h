@@ -28,7 +28,7 @@ class VfAscIrCodegenImpl : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiCallName() const override {
     return "VfCall";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"utils_reg_base.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -132,9 +132,9 @@ class LoadAscIrCodegenImplV2 : public AscIrCodegenV2 {
     return "LoadRegApiCall";
   }
   [[nodiscard]] std::string GetApiName() const override {
-    return "Load";
+    return "DataCopyPadExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {std::string("datacopy") + std::string("_reg_base.h")};
   }
   [[nodiscard]] std::string GetMicroApiCallName() const override {
@@ -147,6 +147,7 @@ class LoadAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
     return {
       "basic_api/reg_compute/kernel_reg_compute_intf.h",
+      "basic_api/kernel_operator_vec_gather_mask_intf.h",
     };
   }
   [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
@@ -164,7 +165,7 @@ class NddmaAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "DataCopyNddma";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"datacopy_nddma_reg_base.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -185,7 +186,7 @@ class BroadcastAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "BroadcastExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {std::string("broadcast") + std::string("_reg_base.h"), "duplicate.h"};
   }
   // 返回api call类的名称
@@ -238,7 +239,7 @@ class CastAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "CastExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {std::string("cast") + std::string("_reg_base.h")};
   }
 
@@ -398,7 +399,7 @@ class Exp2AscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Exp2";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"exp2_reg_base.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -459,7 +460,10 @@ class FmaAscIrCodegenImplV2 : public AscIrCodegenV2 {
   }
   [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>> GetConversionDtype(const ge::AscNode &node) {
     std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
-      {DT_BF16, DT_FLOAT}
+      {DT_BF16, DT_FLOAT},
+      {DT_INT8, DT_FLOAT16},
+      {DT_INT16, DT_FLOAT},
+      {DT_UINT8, DT_FLOAT16}
     };
     return GetConversionFromDtypeMap(node, dtype_conversion_map);
   }
@@ -485,7 +489,7 @@ class RemovePadAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "RemovePad";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"removepad.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -547,7 +551,7 @@ class RoundAscIrCodegenImplV2 : public AscIrCodegenV2 {
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
     return {
-      "adv_api/pad/round.h",
+      "adv_api/math/round.h",
     };
   }
   [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
@@ -598,6 +602,38 @@ class LnAscIrCodegenImplV2 : public AscIrCodegenV2 {
       "basic_api/kernel_operator_vec_unary_intf.h",
       "basic_api/reg_compute/kernel_reg_compute_intf.h",
     };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class ExpmAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "UnaryApiCall";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "ExpmExtend";
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"expm_reg_base.h"};
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "basic_api/reg_compute/kernel_reg_compute_intf.h",
+    };
+  }
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
+  GetConversionDtype(const ge::AscNode &node) {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_BF16, DT_FLOAT}
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
   }
   [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
     GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
@@ -924,7 +960,7 @@ class SignAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "SignExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"cast.h", "sign_reg_base.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -961,6 +997,12 @@ class IsnanAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "IsNan";
   }
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>> GetConversionDtype(const ge::AscNode &node) {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_BF16, DT_FLOAT}
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
     return {
       "adv_api/math/is_nan.h",
@@ -982,6 +1024,12 @@ class IsFiniteAscIrCodegenImplV2 : public AscIrCodegenV2 {
   }
   [[nodiscard]] std::string GetApiName() const override {
     return "IsFinite";
+  }
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>> GetConversionDtype(const ge::AscNode &node) {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_BF16, DT_FLOAT}
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
     return {
@@ -1005,7 +1053,7 @@ class LogicalNotAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "LogicalNotExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {std::string("logical_not") + std::string("_reg_base.h")};
   }
   [[nodiscard]] bool IsInplaceSupported(const ge::AscNode &not_node) const override {
@@ -1038,7 +1086,7 @@ class MaxAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Max";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"reduce_init_reg_base.h"};
   }
   [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>> GetConversionDtype(const ge::AscNode &node) {
@@ -1073,7 +1121,7 @@ class SumAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Sum";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"reduce_init_reg_base.h"};
   }
   [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>> GetConversionDtype(const ge::AscNode &node) {
@@ -1111,7 +1159,7 @@ class MinAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Min";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"reduce_init_reg_base.h"};
   }
   [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>> GetConversionDtype(const ge::AscNode &node) {
@@ -1146,7 +1194,7 @@ class MeanAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Mean";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"reduce_init_reg_base.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -1175,7 +1223,7 @@ class ProdAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Prod";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override{
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override{
     return {"reduce_init_reg_base.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -1204,7 +1252,7 @@ class AnyAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Any";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"reduce_init_reg_base.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -1233,7 +1281,7 @@ class AllAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "All";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"reduce_init_reg_base.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -1250,7 +1298,8 @@ class AllAscIrCodegenImplV2 : public AscIrCodegenV2 {
   }
 };
 
-class GeAscIrCodegenImplV2 : public AscIrCodegenV2 {
+/*********************************************************************************/
+class CompareAscIrCodegenImplV2 : public AscIrCodegenV2 {
  public:
   std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
     return GetCompareSizeV2(node);
@@ -1258,33 +1307,17 @@ class GeAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiCallName() const override {
     return "CompareV2ApiCall";
   }
-  [[nodiscard]] std::string GetApiName() const override {
-    return "GE";
-  }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"compare_reg_base.h"};
   }
-
   [[nodiscard]] bool IsScalarInputSupported(const std::vector<bool> &is_scalar_list) const override {
-    return OnlySecondInputSupportScalar(is_scalar_list); // 不支持调换
+    return OnlySecondInputSupportScalar(is_scalar_list);
   }
   [[nodiscard]] std::string GetMicroApiCallName() const override {
     return "MicroCompareApiCall";
   }
-  [[nodiscard]] std::string GetMicroApiName() const override {
-    return "GE";
-  }
   [[nodiscard]] bool IsVectorFunctionSupported(const ge::AscNode &node) const override {
     if (!IsAllVecAxisContinuous(node)) {
-      return false;
-    }
-    AscNodeInputs compare_inputs = node.inputs;
-    for (const auto &out_node : node.GetOutNodes()) {
-      AscNodeInputs where_inputs = std::dynamic_pointer_cast<ge::AscNode>(out_node)->inputs;
-      if (((out_node->GetType() == "Where") || (out_node->GetType() == "Select")) &&
-          (compare_inputs[0].attr.dtype == where_inputs[1].attr.dtype)) {
-        continue;
-      }
       return false;
     }
     if (node.GetInDataNodes().at(0)->GetType() == "Scalar") {
@@ -1300,95 +1333,44 @@ class GeAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
     GE_ASSERT_TRUE(!IsNodeFirstInputScalar(node), "Node %s[%s] not support first input scalar", node.GetTypePtr(),
                    node.GetNamePtr());
-    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node, {false, {1}}), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
-                      node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node, {false, {1}}),
+                      "Node %s[%s] check shape consistency failed", node.GetTypePtr(), node.GetNamePtr());
     return true;
   }
 };
 
-class EqAscIrCodegenImplV2 : public AscIrCodegenV2 {
+class GeAscIrCodegenImplV2 : public CompareAscIrCodegenImplV2 {
  public:
-  std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
-    return GetCompareSizeV2(node);
+  [[nodiscard]] std::string GetApiName() const override {
+    return "GE";
   }
-  [[nodiscard]] bool IsScalarInputSupported(const std::vector<bool> &is_scalar_list) const override {
-    return OnlySecondInputSupportScalar(is_scalar_list);
+  [[nodiscard]] std::string GetMicroApiName() const override {
+    return "GE";
   }
+};
+
+class EqAscIrCodegenImplV2 : public CompareAscIrCodegenImplV2 {
+ public:
   [[nodiscard]] bool IsScalarInputSupportedIfExchangeInputs(const std::vector<bool> &is_scalar_list) const override {
     GE_ASSERT_EQ(is_scalar_list.size(), 2UL);
     return OnlySecondInputSupportScalar({is_scalar_list[1], is_scalar_list[0]});
   }
-
-  [[nodiscard]] std::string GetApiCallName() const override {
-    return "CompareV2ApiCall";
-  }
   [[nodiscard]] std::string GetApiName() const override {
     return "EQ";
-  }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
-    return {"compare_reg_base.h"};
   }
   [[nodiscard]] std::string GetMicroApiName() const override {
     return "EQ";
   }
-  [[nodiscard]] std::string GetMicroApiCallName() const override {
-    return "MicroCompareApiCall";
-  }
-  [[nodiscard]] bool IsVectorFunctionSupported(const ge::AscNode &node) const override {
-    if (!IsAllVecAxisContinuous(node)) {
-      return false;
-    }
-    if (node.GetInDataNodes().at(0)->GetType() == "Scalar") {
-      return false;
-    }
-    AscNodeInputs compare_inputs = node.inputs;
-    for (const auto &out_node : node.GetOutNodes()) {
-      AscNodeInputs where_inputs = std::dynamic_pointer_cast<ge::AscNode>(out_node)->inputs;
-      if (((out_node->GetType() == "Where") || (out_node->GetType() == "Select")) &&
-          (compare_inputs[0].attr.dtype == where_inputs[1].attr.dtype)) {
-        continue;
-      }
-      return false;
-    }
-    return true;
-  }
-  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
-    return {
-      "basic_api/reg_compute/kernel_reg_compute_intf.h",
-    };
-  }
-  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
-    GE_ASSERT_TRUE(!IsNodeFirstInputScalar(node), "Node %s[%s] not support first input scalar", node.GetTypePtr(),
-                   node.GetNamePtr());
-    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node, {false, {1}}), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
-                      node.GetNamePtr());
-    return true;
-  }
 };
 
-class NeAscIrCodegenImplV2 : public AscIrCodegenV2 {
+class NeAscIrCodegenImplV2 : public CompareAscIrCodegenImplV2 {
  public:
-  std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
-    return GetCompareSizeV2(node);
-  }
-  [[nodiscard]] std::string GetApiCallName() const override {
-    return "CompareV2ApiCall";
-  }
-  [[nodiscard]] std::string GetApiName() const override {
-    return "NE";
-  }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
-    return {"compare_reg_base.h"};
-  }
-
-  [[nodiscard]] bool IsScalarInputSupported(const std::vector<bool> &is_scalar_list) const override {
-    return OnlySecondInputSupportScalar(is_scalar_list);
-  }
   [[nodiscard]] bool IsScalarInputSupportedIfExchangeInputs(const std::vector<bool> &is_scalar_list) const override {
     GE_ASSERT_EQ(is_scalar_list.size(), 2UL);
     return OnlySecondInputSupportScalar({is_scalar_list[1], is_scalar_list[0]});
   }
-  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>> GetConversionDtype(const ge::AscNode &node) {
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>> GetConversionDtype(
+      const ge::AscNode &node) {
     std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>> conversion_dtype;
     AscNodeInputs node_inputs = node.inputs;
     AscNodeOutputs node_outputs = node.outputs;
@@ -1404,210 +1386,41 @@ class NeAscIrCodegenImplV2 : public AscIrCodegenV2 {
     }
     return conversion_dtype;
   }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "NE";
+  }
   [[nodiscard]] std::string GetMicroApiName() const override {
     return "NE";
   }
-  [[nodiscard]] std::string GetMicroApiCallName() const override {
-    return "MicroCompareApiCall";
-  }
-  [[nodiscard]] bool IsVectorFunctionSupported(const ge::AscNode &node) const override {
-    AscNodeInputs compare_inputs = node.inputs;
-    for (const auto &out_node : node.GetOutNodes()) {
-      AscNodeInputs where_inputs = std::dynamic_pointer_cast<ge::AscNode>(out_node)->inputs;
-      if (((out_node->GetType() == "Where") || (out_node->GetType() == "Select")) &&
-          (compare_inputs[0].attr.dtype == where_inputs[1].attr.dtype)) {
-        continue;
-      }
-      return false;
-    }
-    if (!IsAllVecAxisContinuous(node)) {
-      return false;
-    }
-    if (node.GetInDataNodes().at(0)->GetType() == "Scalar") {
-      return false;
-    }
-    return true;
-  }
-  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
-    return {
-      "basic_api/reg_compute/kernel_reg_compute_intf.h",
-    };
-  }
-  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
-    GE_ASSERT_TRUE(!IsNodeFirstInputScalar(node), "Node %s[%s] not support first input scalar", node.GetTypePtr(),
-                   node.GetNamePtr());
-    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node, {false, {1}}), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
-                      node.GetNamePtr());
-    return true;
-  }
 };
 
-class GtAscIrCodegenImplV2 : public AscIrCodegenV2 {
+class GtAscIrCodegenImplV2 : public CompareAscIrCodegenImplV2 {
  public:
-  std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
-    return GetCompareSizeV2(node);
-  }
-  [[nodiscard]] std::string GetApiCallName() const override {
-    return "CompareV2ApiCall";
-  }
   [[nodiscard]] std::string GetApiName() const override {
     return "GT";
-  }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
-    return {"compare_reg_base.h"};
-  }
-
-  [[nodiscard]] bool IsScalarInputSupported(const std::vector<bool> &is_scalar_list) const override {
-    return OnlySecondInputSupportScalar(is_scalar_list); // 不支持调换
-  }
-  [[nodiscard]] std::string GetMicroApiCallName() const override {
-    return "MicroCompareApiCall";
   }
   [[nodiscard]] std::string GetMicroApiName() const override {
     return "GT";
   }
-  [[nodiscard]] bool IsVectorFunctionSupported(const ge::AscNode &node) const override {
-    AscNodeInputs compare_inputs = node.inputs;
-    for (const auto &out_node : node.GetOutNodes()) {
-      AscNodeInputs where_inputs = std::dynamic_pointer_cast<ge::AscNode>(out_node)->inputs;
-      if (((out_node->GetType() == "Select") || (out_node->GetType() == "Where")) &&
-          (compare_inputs[0].attr.dtype == where_inputs[1].attr.dtype)) {
-        continue;
-      }
-      return false;
-    }
-    if (node.GetInDataNodes().at(0)->GetType() == "Scalar") {
-      return false;
-    }
-    if (!IsAllVecAxisContinuous(node)) {
-      return false;
-    }
-    return true;
-  }
-  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
-    return {
-      "basic_api/reg_compute/kernel_reg_compute_intf.h",
-    };
-  }
-  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
-    GE_ASSERT_TRUE(!IsNodeFirstInputScalar(node), "Node %s[%s] not support first input scalar", node.GetTypePtr(),
-                   node.GetNamePtr());
-    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node, {false, {1}}), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
-                      node.GetNamePtr());
-    return true;
-  }
 };
 
-class LeAscIrCodegenImplV2 : public AscIrCodegenV2 {
+class LeAscIrCodegenImplV2 : public CompareAscIrCodegenImplV2 {
  public:
-  std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
-    return GetCompareSizeV2(node);
-  }
-  [[nodiscard]] std::string GetApiCallName() const override {
-    return "CompareV2ApiCall";
-  }
-
   [[nodiscard]] std::string GetApiName() const override {
     return "LE";
-  }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
-    return {"compare_reg_base.h"};
-  }
-
-  [[nodiscard]] bool IsScalarInputSupported(const std::vector<bool> &is_scalar_list) const override {
-    return OnlySecondInputSupportScalar(is_scalar_list); // 不支持调换
-  }
-  [[nodiscard]] std::string GetMicroApiCallName() const override {
-    return "MicroCompareApiCall";
   }
   [[nodiscard]] std::string GetMicroApiName() const override {
     return "LE";
   }
-  [[nodiscard]] bool IsVectorFunctionSupported(const ge::AscNode &node) const override {
-    if (node.GetInDataNodes().at(0)->GetType() == "Scalar") {
-      return false;
-    }
-    if (!IsAllVecAxisContinuous(node)) {
-      return false;
-    }
-    AscNodeInputs compare_inputs = node.inputs;
-    for (const auto &out_node : node.GetOutNodes()) {
-      AscNodeInputs where_inputs = std::dynamic_pointer_cast<ge::AscNode>(out_node)->inputs;
-      if (((out_node->GetType() == "Where") || (out_node->GetType() == "Select")) &&
-          (compare_inputs[0].attr.dtype == where_inputs[1].attr.dtype)) {
-        continue;
-      }
-      return false;
-    }
-    return true;
-  }
-  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
-    return {
-      "basic_api/reg_compute/kernel_reg_compute_intf.h",
-    };
-  }
-  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
-    GE_ASSERT_TRUE(!IsNodeFirstInputScalar(node), "Node %s[%s] not support first input scalar", node.GetTypePtr(),
-                   node.GetNamePtr());
-    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node, {false, {1}}), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
-                      node.GetNamePtr());
-    return true;
-  }
 };
 
-class LtAscIrCodegenImplV2 : public AscIrCodegenV2 {
+class LtAscIrCodegenImplV2 : public CompareAscIrCodegenImplV2 {
  public:
-  std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
-    return GetCompareSizeV2(node);
-  }
-  [[nodiscard]] std::string GetApiCallName() const override {
-    return "CompareV2ApiCall";
-  }
   [[nodiscard]] std::string GetApiName() const override {
     return "LT";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
-    return {"compare_reg_base.h"};
-  }
-
-  [[nodiscard]] bool IsScalarInputSupported(const std::vector<bool> &is_scalar_list) const override {
-    return OnlySecondInputSupportScalar(is_scalar_list); // 不支持调换
-  }
   [[nodiscard]] std::string GetMicroApiName() const override {
     return "LT";
-  }
-  [[nodiscard]] std::string GetMicroApiCallName() const override {
-    return "MicroCompareApiCall";
-  }
-  [[nodiscard]] bool IsVectorFunctionSupported(const ge::AscNode &node) const override {
-    if (node.GetInDataNodes().at(0)->GetType() == "Scalar") {
-      return false;
-    }
-    AscNodeInputs compare_inputs = node.inputs;
-    for (const auto &out_node : node.GetOutNodes()) {
-      AscNodeInputs where_inputs = std::dynamic_pointer_cast<ge::AscNode>(out_node)->inputs;
-      if (((out_node->GetType() == "Where") || (out_node->GetType() == "Select")) &&
-          (compare_inputs[0].attr.dtype == where_inputs[1].attr.dtype)) {
-        continue;
-      }
-      return false;
-    }
-    if (!IsAllVecAxisContinuous(node)) {
-      return false;
-    }
-    return true;
-  }
-  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
-    return {
-      "basic_api/reg_compute/kernel_reg_compute_intf.h",
-    };
-  }
-  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
-    GE_ASSERT_TRUE(!IsNodeFirstInputScalar(node), "Node %s[%s] not support first input scalar", node.GetTypePtr(),
-                   node.GetNamePtr());
-    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node, {false, {1}}), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
-                      node.GetNamePtr());
-    return true;
   }
 };
 
@@ -1647,7 +1460,7 @@ class SigmoidAscIrCodegenImplV2 : public AscIrCodegenV2 {
 class Ub2ubAscIrCodegenImplV2 : public AscIrCodegenV2 {
  public:
   [[nodiscard]] std::string GetApiCallName() const override {
-    return "UnaryApiCall";
+    return "Ub2ubApiCall";
   }
   [[nodiscard]] std::string GetApiName() const override {
     return "DataCopy";
@@ -1673,7 +1486,7 @@ class DivAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "DivExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"div_reg_base.h"};
   }
 
@@ -1727,7 +1540,7 @@ class SubAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "SubExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"sub_reg_base.h"};
   }
 
@@ -1776,11 +1589,11 @@ class AddAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Add";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"scalar_add.h"};
   }
   [[nodiscard]] std::string GetMicroApiCallName() const override {
-    return "MicroAddApiCall";
+    return "MicroBinaryScalarApiCall";
   }
 
   [[nodiscard]] std::string GetMicroApiName() const override {
@@ -1793,11 +1606,15 @@ class AddAscIrCodegenImplV2 : public AscIrCodegenV2 {
   }
 
   [[nodiscard]] bool IsVectorFunctionSupported(const ge::AscNode &node) const override {
-    // 不支持第一个输入是scalar，支持第二个输入是scalar
-    if (node.GetInDataNodes().at(0)->GetType() == "Scalar") {
-      return false;
-    }
+    (void)node;
     return true;
+  }
+  [[nodiscard]] bool IsScalarInputSupported(const std::vector<bool> &is_scalar_list) const override {
+    return OnlySecondInputSupportScalar(is_scalar_list);
+  }
+  [[nodiscard]] bool IsScalarInputSupportedIfExchangeInputs(const std::vector<bool> &is_scalar_list) const override {
+    GE_ASSERT_EQ(is_scalar_list.size(), 2UL);
+    return OnlySecondInputSupportScalar({is_scalar_list[1], is_scalar_list[0]});
   }
   [[nodiscard]] bool IsInplaceSupported(const ge::AscNode &add_node) const override {
     (void) add_node;
@@ -1825,7 +1642,7 @@ class MulAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Mul";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"scalar_mul.h"};
   }
   [[nodiscard]] std::string GetMicroApiCallName() const override {
@@ -1879,7 +1696,7 @@ class TrueDivAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "DivExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"div_reg_base.h"};
   }
 
@@ -1935,7 +1752,7 @@ class MinimumAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "AscendC::Min";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"scalar_minimum.h"};
   }
   [[nodiscard]] bool IsScalarInputSupportedIfExchangeInputs(const std::vector<bool> &is_scalar_list) const override {
@@ -1946,7 +1763,7 @@ class MinimumAscIrCodegenImplV2 : public AscIrCodegenV2 {
     return OnlySecondInputSupportScalar(is_scalar_list);
   }
   [[nodiscard]] std::string GetMicroApiCallName() const override {
-    return "MicroApiCall";
+    return "MicroBinaryScalarApiCall";
   }
 
   [[nodiscard]] std::string GetMicroApiName() const override {
@@ -1987,7 +1804,7 @@ class MaximumAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "AscendC::Max";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"scalar_maximum.h"};
   }
   [[nodiscard]] bool IsScalarInputSupported(const std::vector<bool> &is_scalar_list) const override {
@@ -1999,7 +1816,7 @@ class MaximumAscIrCodegenImplV2 : public AscIrCodegenV2 {
   }
 
   [[nodiscard]] std::string GetMicroApiCallName() const override {
-    return "MicroApiCall";
+    return "MicroBinaryScalarApiCall";
   }
 
   [[nodiscard]] std::string GetMicroApiName() const override {
@@ -2042,7 +1859,7 @@ class WhereAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "WhereExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"where_v2_reg_base.h"};
   }
   [[nodiscard]] std::string GetMicroApiCallName() const override {
@@ -2057,22 +1874,6 @@ class WhereAscIrCodegenImplV2 : public AscIrCodegenV2 {
   }
   [[nodiscard]] bool IsVectorFunctionSupported(const ge::AscNode &node) const override {
     if (!IsAllVecAxisContinuous(node)) {
-      return false;
-    }
-    auto in_node = std::dynamic_pointer_cast<ge::AscNode>(node.GetInDataNodes().at(0));
-    // 当前节点的第一个输入节点必须是比较算子
-    if (in_node->GetType() != "Ge" && in_node->GetType() != "Eq" && in_node->GetType() != "Ne" &&
-        in_node->GetType() != "Le" && in_node->GetType() != "Lt" && in_node->GetType() != "Gt") {
-      return false;
-    }
-    AscNodeInputs compare_inputs = in_node->inputs;
-    // 当前节点的第一个输入节点的所有输出节点必须全部是Where算子或Select算子，并且输入tensor类型和compare算子一致
-    for (const auto &out_node : in_node->GetOutNodes()) {
-      AscNodeInputs where_inputs = std::dynamic_pointer_cast<ge::AscNode>(out_node)->inputs;
-      if (((out_node->GetType() == "Where") || (out_node->GetType() == "Select")) &&
-          (compare_inputs[0].attr.dtype == where_inputs[1].attr.dtype)) {
-        continue;
-      }
       return false;
     }
     return true;
@@ -2104,7 +1905,7 @@ class SelectAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Select";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"duplicate.h", "where.h"};
   }
   [[nodiscard]] bool IsScalarInputSupported(const std::vector<bool> &is_scalar_list) const override {
@@ -2119,22 +1920,6 @@ class SelectAscIrCodegenImplV2 : public AscIrCodegenV2 {
   }
   [[nodiscard]] bool IsVectorFunctionSupported(const ge::AscNode &node) const override {
     if (!IsAllVecAxisContinuous(node)) {
-      return false;
-    }
-    auto in_node = node.GetInDataNodes().at(0);
-    // 当前节点的第一个输入节点必须是比较算子
-    if (in_node->GetType() != "Lt" && in_node->GetType() != "Eq" && in_node->GetType() != "Ne" &&
-        in_node->GetType() != "Le" && in_node->GetType() != "Ge" && in_node->GetType() != "Gt") {
-      return false;
-    }
-    AscNodeInputs compare_inputs = std::dynamic_pointer_cast<ge::AscNode>(in_node)->inputs;
-    // 当前节点的第一个输入节点的所有输出节点必须全部是Where算子或Select算子，并且输入tensor类型和compare算子一致
-    for (const auto &out_node : in_node->GetOutNodes()) {
-      AscNodeInputs where_inputs = std::dynamic_pointer_cast<ge::AscNode>(out_node)->inputs;
-      if (((out_node->GetType() == "Where") || (out_node->GetType() == "Select")) &&
-          (compare_inputs[0].attr.dtype == where_inputs[1].attr.dtype)) {
-        continue;
-      }
       return false;
     }
     return true;
@@ -2206,7 +1991,7 @@ class ClipByValueAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "ClipByValue";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"clipbyvalue_reg_base.h"};
   }
   [[nodiscard]] bool IsScalarInputSupported(const std::vector<bool> &is_scalar_list) const override {
@@ -2232,9 +2017,9 @@ class StoreAscIrCodegenImplV2 : public AscIrCodegenV2 {
     return "StoreRegApiCall";
   }
   [[nodiscard]] std::string GetApiName() const override {
-    return "Store";
+    return "DataCopyPadExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {std::string("datacopy") + std::string("_reg_base.h")};
   }
   [[nodiscard]] std::string GetMicroApiCallName() const override {
@@ -2268,7 +2053,7 @@ class ConcatAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Concat";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"concat_reg_base.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -2295,7 +2080,7 @@ public:
   [[nodiscard]] std::string GetApiName() const override {
     return "Split";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"split_reg_base.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -2322,7 +2107,7 @@ class GatherAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "GatherExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"gather_reg_base.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -2352,7 +2137,7 @@ class TransposeAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Transpose";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"transpose_base_type.h", "transpose.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
@@ -2380,7 +2165,7 @@ class ErfAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "ErfExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"erf_reg_base.h"};
   }
   // 如果需要插入cast节点，返回cast的目的类型
@@ -2495,6 +2280,13 @@ class AcosAscIrCodegenImplV2 : public AscIrCodegenV2 {
       "adv_api/math/acos.h",
     };
   }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
+    return true;
+  }
 };
 
 class AcoshAscIrCodegenImplV2 : public AscIrCodegenV2 {
@@ -2521,6 +2313,13 @@ class AcoshAscIrCodegenImplV2 : public AscIrCodegenV2 {
       "adv_api/math/acosh.h",
     };
   }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
+    return true;
+  }
 };
 
 class CoshAscIrCodegenImplV2 : public AscIrCodegenV2 {
@@ -2545,6 +2344,13 @@ class CoshAscIrCodegenImplV2 : public AscIrCodegenV2 {
     return {
       "adv_api/math/cosh.h",
     };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
+    return true;
   }
 };
 
@@ -2571,6 +2377,13 @@ class AsinAscIrCodegenImplV2 : public AscIrCodegenV2 {
       "adv_api/math/asin.h",
     };
   }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
+    return true;
+  }
 };
 
 class AsinhAscIrCodegenImplV2 : public AscIrCodegenV2 {
@@ -2596,6 +2409,13 @@ class AsinhAscIrCodegenImplV2 : public AscIrCodegenV2 {
       "adv_api/math/asinh.h",
     };
   }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
+    return true;
+  }
 };
 
 class AtanAscIrCodegenImplV2 : public AscIrCodegenV2 {
@@ -2615,6 +2435,18 @@ class AtanAscIrCodegenImplV2 : public AscIrCodegenV2 {
       {DT_BF16, DT_FLOAT}
     };
     return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/atan.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
+    return true;
   }
 };
 
@@ -2636,6 +2468,18 @@ class AtanhAscIrCodegenImplV2 : public AscIrCodegenV2 {
     };
     return GetConversionFromDtypeMap(node, dtype_conversion_map);
   }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/atanh.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
+    return true;
+  }
 };
 
 class DigammaAscIrCodegenImplV2 : public AscIrCodegenV2 {
@@ -2644,7 +2488,7 @@ class DigammaAscIrCodegenImplV2 : public AscIrCodegenV2 {
     return CalcDigammaTmpSizeV2(node);
   }
   [[nodiscard]] std::string GetApiCallName() const override {
-    return "DigammaRegApiCall";
+    return "UnaryApiTmpV2Call";
   }
   [[nodiscard]] std::string GetApiName() const override {
     return "Digamma";
@@ -2655,6 +2499,18 @@ class DigammaAscIrCodegenImplV2 : public AscIrCodegenV2 {
       {DT_BF16, DT_FLOAT}
     };
     return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/digamma.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
+    return true;
   }
 };
 
@@ -2676,6 +2532,139 @@ class ErfcAscIrCodegenImplV2 : public AscIrCodegenV2 {
     };
     return GetConversionFromDtypeMap(node, dtype_conversion_map);
   }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/erfc.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
+    return true;
+  }
+};
+
+class ErfcxAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
+    return CalcErfcTmpSizeV2(node);
+  }
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "UnaryApiTmpV2Call";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "ErfcxExtend";
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "basic_api/reg_compute/kernel_reg_compute_intf.h",
+      "adv_api/math/erfc.h",
+    };
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"erfcx_reg_base.h"};
+  }
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
+  GetConversionDtype(const ge::AscNode &node) override {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_BF16, DT_FLOAT}
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
+    return true;
+  }
+};
+
+class Atan2AscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
+    return CalcAtanTmpSizeV2(node);
+  }
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "BinaryTmpApiCallV2";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "Atan2Extend";
+  }
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>> GetConversionDtype(const ge::AscNode &node) override {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_BF16, DT_FLOAT}
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/atan.h",
+      "basic_api/reg_compute/kernel_reg_compute_intf.h",
+    };
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"atan2_reg_base.h"};
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
+    return true;
+  }
+};
+
+class CopySignAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "BinaryApiCallV2";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "CopySignExtend";
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"copy_sign_reg_base.h"};
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "basic_api/reg_compute/kernel_reg_compute_intf.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class Ceil2IntAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "CastV2ApiCall";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "Ceil2IntExtend";
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {std::string("cast") + std::string("_reg_base.h")};
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "basic_api/reg_compute/kernel_reg_compute_intf.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
 };
 
 class TanhAscIrCodegenImplV2 : public AscIrCodegenV2 {
@@ -2690,7 +2679,7 @@ class TanhAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "TanhExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"tanh_reg_base.h"};
   }
   // 如果需要插入cast节点，返回cast的目的类型
@@ -2749,7 +2738,7 @@ class LogicalOrAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "LogicalOrExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"logical_reg_base.h"};
   }
 
@@ -2803,7 +2792,7 @@ class LogicalAndAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "LogicalAndExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"logical_reg_base.h"};
   }
 
@@ -2944,7 +2933,7 @@ class FloorDivAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "FloorDivExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"floor_div_reg_base.h"};
   }
   [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>> GetConversionDtype(const ge::AscNode &node) {
@@ -2968,6 +2957,200 @@ class FloorDivAscIrCodegenImplV2 : public AscIrCodegenV2 {
     return true;
   }
 };
+
+class FloorToIntAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "FloorToIntApiCall";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "FloorToInt";
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "basic_api/reg_compute/kernel_reg_compute_intf.h",
+      "basic_api/kernel_operator_vec_vconv_intf.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class FmodAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
+    return CalcVoidTmpSizeV2(node);
+  }
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "BinaryTmpApiCallV2";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "Fmod";
+  }
+  // 如果需要插入cast节点，返回cast的目的类型
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
+  GetConversionDtype(const ge::AscNode &node) override {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_BF16, DT_FLOAT},
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/fmod.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class HypotAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
+    return CalcVoidTmpSizeV2(node);
+  }
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "BinaryTmpApiCallV2";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "Hypot";
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/hypot.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class LgammaAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
+    return CalcLgammaTmpSizeV2(node);
+  }
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "UnaryApiTmpV2Call";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "Lgamma";
+  }
+  // 如果需要插入cast节点，返回cast的目的类型
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
+  GetConversionDtype(const ge::AscNode &node) override {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_BF16, DT_FLOAT},
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/lgamma.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class Log10AscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "UnaryApiCall";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "Log10";
+  }
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
+  GetConversionDtype(const ge::AscNode &node) {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_BF16, DT_FLOAT}
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/log.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class LogicalXorAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "BinaryApiCallV2";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "LogicalXorExtend";
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"logical_xor_reg_base.h"};
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/logical_xor.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class Log1pAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+   [[nodiscard]] std::string GetApiCallName() const override {
+     return "UnaryApiCall";
+   }
+   [[nodiscard]] std::string GetApiName() const override {
+     return "Log1p";
+   }
+   [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
+   GetConversionDtype(const ge::AscNode &node) {
+     std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+       {DT_BF16, DT_FLOAT}
+     };
+     return GetConversionFromDtypeMap(node, dtype_conversion_map);
+   }
+   [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+     return {"log1p_reg_base.h"};
+   }
+   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+     return {
+       "basic_api/kernel_operator_vec_unary_intf.h",
+       "basic_api/kernel_operator_vec_binary_scalar_intf.h",
+       "basic_api/reg_compute/kernel_reg_compute_intf.h",
+     };
+   }
+   [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+     GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                    node.GetNamePtr());
+     GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                       node.GetNamePtr());
+     return true;
+   }
+};
 /*********************************************************************************/
 
 class PowAscIrCodegenImplV2 : public AscIrCodegenV2 {
@@ -2982,7 +3165,7 @@ class PowAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "Pow";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"pow_reg_base.h"};
   }
 
@@ -3015,7 +3198,7 @@ class AxpyAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] std::string GetApiName() const override {
     return "AxpyExtend";
   }
-  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles() const override {
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
     return {"axpy.h"};
   }
   [[nodiscard]] bool IsInplaceSupported(const ge::AscNode &axpy_node) const override {
@@ -3046,11 +3229,18 @@ class MatMulAscIrCodegenImplV2 : public AscIrCodegenV2 {
   std::string GetApiName() const override {
     return "MatMul";
   }
-  std::vector<std::string> LoadApiHeaderFiles() const override {
-    return {"mat_mul_tiling_key.h",
-            "matmul_include_headers.h",
-            "mat_mul_pingpong_basic_cmct.h",
-            "matmul.h"};
+  std::vector<std::string> LoadApiHeaderFiles(bool is_dynamic) const override {
+    if (is_dynamic) {
+      return {"mat_mul_tiling_key_dynamic.h",
+              "matmul_include_headers.h",
+              "mat_mul_pingpong_basic_cmct_dynamic.h",
+              "matmul_dynamic.h"};
+    } else {
+      return {"mat_mul_tiling_key.h",
+              "matmul_include_headers.h",
+              "mat_mul_pingpong_basic_cmct.h",
+              "matmul.h"};
+    }
   }
   std::vector<std::string> IncludeApiHeaderFiles() const override {
     return {
@@ -3075,11 +3265,18 @@ class BatchMatMulAscIrCodegenImplV2 : public AscIrCodegenV2 {
   std::string GetApiName() const override {
     return "BatchMatMul";
   }
-  std::vector<std::string> LoadApiHeaderFiles() const override {
-    return {"batch_mat_mul_v3_tiling_key.h",
-            "batch_matmul_include_headers.h",
-            "mat_mul_pingpong_basic_cmct.h",
-            "batch_matmul.h"};
+  std::vector<std::string> LoadApiHeaderFiles(bool is_dynamic) const override {
+    if (is_dynamic) {
+      return {"batch_mat_mul_v3_tiling_key_dynamic.h",
+              "batch_matmul_include_headers.h",
+              "mat_mul_pingpong_basic_cmct_dynamic.h",
+              "batch_matmul_dynamic.h"};
+    } else {
+      return {"batch_mat_mul_v3_tiling_key.h",
+              "batch_matmul_include_headers.h",
+              "mat_mul_pingpong_basic_cmct.h",
+              "batch_matmul.h"};
+    }
   }
   std::vector<std::string> IncludeApiHeaderFiles() const override {
     return {
@@ -3092,6 +3289,34 @@ class BatchMatMulAscIrCodegenImplV2 : public AscIrCodegenV2 {
   [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
     GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
                    node.GetNamePtr());
+    return true;
+  }
+};
+
+class Conv2DAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  std::string GetApiCallName() const override {
+    return "Conv2DApiCall";
+  }
+  std::string GetApiName() const override {
+    return "Conv2D";
+  }
+  std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"conv2d_include_headers.h",
+            "conv2d_v2_tilingkey_cv.h",
+            "conv_pingpong_basic_atcos.h",
+            "conv2d.h"};
+  }
+  std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {"basic_api/kernel_operator_common_intf.h"};
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    std::string node_type = node.GetType();
+    const auto &inputs = node.GetInDataNodes();
+    GE_ASSERT_TRUE(!(inputs.size() > 0 && inputs.at(0)->GetType() == "Scalar"),
+        "Node %s[%s] not support scalar input at index 0", node.GetTypePtr(), node.GetNamePtr());
+    GE_ASSERT_TRUE(!(inputs.size() > 1 && inputs.at(1)->GetType() == "Scalar"),
+        "Node %s[%s] not support scalar input at index 1", node.GetTypePtr(), node.GetNamePtr());
     return true;
   }
 };
@@ -3146,6 +3371,262 @@ class RShiftAscIrCodegenImplV2 : public AscIrCodegenV2 {
                    node.GetNamePtr());
     GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
                       node.GetNamePtr());
+    return true;
+  }
+};
+
+class RoundToIntAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
+    return CalcVoidTmpSizeV2(node);
+  }
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "RoundToIntApiCall";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "RoundToInt";
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {std::string("cast") + std::string("_reg_base.h")};
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "basic_api/kernel_operator_vec_vconv_intf.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class TruncToIntAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
+    return CalcVoidTmpSizeV2(node);
+  }
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "TruncToIntApiCall";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "TruncToInt";
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {std::string("cast") + std::string("_reg_base.h")};
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "basic_api/kernel_operator_vec_vconv_intf.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class TruncAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
+    return CalcTruncTmpSizeV2(node);
+  }
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "UnaryApiTmpV2Call";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "Trunc";
+  }
+  // 如果需要插入cast节点，返回cast的目的类型
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
+  GetConversionDtype(const ge::AscNode &node) {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_BF16, DT_FLOAT},
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/trunc.h",
+    };
+  }
+};
+
+class SinhAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
+    return CalcSinhTmpSizeV2(node);
+  }
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "UnaryApiTmpV2Call";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "Sinh";
+  }
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>> GetConversionDtype(
+      const ge::AscNode &node) override {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+        {DT_BF16, DT_FLOAT},
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/sinh.h",
+    };
+  }
+};
+
+class TanAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
+    return CalcTanTmpSizeV2(node);
+  }
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "UnaryApiTmpV2Call";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "Tan";
+  }
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
+  GetConversionDtype(const ge::AscNode &node) override {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_BF16, DT_FLOAT},
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/tan.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class XorAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "BinaryApiCallV2";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "Xor";
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "adv_api/math/xor.h",
+    };
+  }
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
+  GetConversionDtype(const ge::AscNode &node) override {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_UINT8, DT_INT16}
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] std::vector<std::unique_ptr<ge::TmpBufDesc>> CalcTmpBufSize(const ge::AscNode &node) override {
+    return CalcXorTmpSizeV2(node);
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class TruncDivAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "BinaryApiCallV2";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "TruncDivExtend";
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"trunc_div_reg_base.h"};
+  }
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
+  GetConversionDtype(const ge::AscNode &node) override {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_BF16, DT_FLOAT},
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "basic_api/reg_compute/kernel_reg_compute_intf.h",
+    };
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
+                   node.GetNamePtr());
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
+                      node.GetNamePtr());
+    return true;
+  }
+};
+
+class SquareAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "SquareApiCall";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "Square";
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"scalar_mul.h"};
+  }
+  [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
+    return {
+      "basic_api/kernel_operator_vec_binary_intf.h",
+      "basic_api/kernel_operator_vec_binary_scalar_intf.h",
+      "basic_api/reg_compute/kernel_reg_compute_intf.h",
+    };
+  }
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
+  GetConversionDtype(const ge::AscNode &node) override {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_UINT8, DT_INT16}
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node, {true, {0, 1}}), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
+    return true;
+  }
+};
+
+class RemainderAscIrCodegenImplV2 : public AscIrCodegenV2 {
+ public:
+  [[nodiscard]] std::string GetApiCallName() const override {
+    return "BinaryApiCallV2";
+  }
+  [[nodiscard]] std::string GetApiName() const override {
+    return "RemainderExtend";
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"remainder_reg_base.h"};
+  }
+  [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
+  GetConversionDtype(const ge::AscNode &node) override {
+    std::map<ge::DataType, ge::DataType> dtype_conversion_map = {
+      {DT_BF16, DT_FLOAT}
+    };
+    return GetConversionFromDtypeMap(node, dtype_conversion_map);
+  }
+  [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
+    GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node, {true, {0, 1}}), "Node %s[%s] check shape consistency failed",
+                      node.GetTypePtr(), node.GetNamePtr());
     return true;
   }
 };

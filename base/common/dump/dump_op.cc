@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -31,8 +31,8 @@
 #include "aicpu_task_struct.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/attr_utils.h"
-#include "ge/ge_error_codes.h"
 #include "common/checker.h"
+#include "common/aclrt_malloc_helper.h"
 #include "base/err_msg.h"
 
 namespace {
@@ -51,22 +51,22 @@ constexpr uint32_t kOutputBitsMask = 0x02U;
 namespace ge {
 DumpOp::~DumpOp() {
   if (proto_dev_mem_ != nullptr) {
-    (void)rtFree(proto_dev_mem_);
+    (void)aclrtFree(proto_dev_mem_);
     proto_dev_mem_ = nullptr;
   }
 
   if (proto_size_dev_mem_ != nullptr) {
-    (void)rtFree(proto_size_dev_mem_);
+    (void)aclrtFree(proto_size_dev_mem_);
     proto_size_dev_mem_ = nullptr;
   }
 
   if (dev_mem_unload_ !=nullptr) {
-    (void)rtFree(dev_mem_unload_);
+    (void)aclrtFree(dev_mem_unload_);
     dev_mem_unload_ = nullptr;
   }
 
   if (launch_kernel_args_dev_mem_ != nullptr) {
-    GE_CHK_RT(rtFree(launch_kernel_args_dev_mem_));
+    GE_CHK_RT(aclrtFree(launch_kernel_args_dev_mem_));
     launch_kernel_args_dev_mem_ = nullptr;
   }
 }
@@ -103,6 +103,49 @@ static void SetLoopAddrToOpMapping(const uintptr_t step_id, const uintptr_t loop
   if (loop_cond != 0U) {
     op_mapping_info.set_loop_cond_addr(static_cast<uint64_t>(loop_cond));
   }
+}
+
+bool DumpOp::IsInBlacklist(const std::string &op_name, const std::string &op_type, size_t index, bool is_input) const {
+  std::set<std::string> check_names;
+  if (!dynamic_model_name_.empty()) check_names.insert(dynamic_model_name_);
+  if (!root_graph_name_.empty()) check_names.insert(root_graph_name_);
+  if (!dynamic_om_name_.empty()) check_names.insert(dynamic_om_name_);
+
+  for (const auto &mn : check_names) {
+    if (is_input) {
+      if (dump_properties_.IsInputInOpNameBlacklist(mn, op_name, static_cast<uint32_t>(index)) ||
+        dump_properties_.IsInputInOpTypeBlacklist(mn, op_type, static_cast<uint32_t>(index))) {
+        GELOGI("[Dumper] Node %s input[%zu] is in blacklist for model %s, skip.",
+                op_name.c_str(), index, mn.c_str());
+        return true;
+      }
+    } else {
+      if (dump_properties_.IsOutputInOpNameBlacklist(mn, op_name, static_cast<uint32_t>(index)) ||
+        dump_properties_.IsOutputInOpTypeBlacklist(mn, op_type, static_cast<uint32_t>(index))) {
+        GELOGI("[Dumper] Node %s output[%zu] is in blacklist for model %s, skip.",
+                op_name.c_str(), index, mn.c_str());
+        return true;
+      }
+    }
+  }
+
+  if (is_input) {
+    if (dump_properties_.IsInputInOpNameBlacklist(DUMP_LAYER_OP_MODEL, op_name, static_cast<uint32_t>(index)) ||
+      dump_properties_.IsInputInOpTypeBlacklist(DUMP_LAYER_OP_MODEL, op_type, static_cast<uint32_t>(index))) {
+      GELOGI("[Dumper] Node %s input[%zu] is in global blacklist (DUMP_LAYER_OP_MODEL), skip.",
+              op_name.c_str(), index);
+      return true;
+    }
+  } else {
+    if (dump_properties_.IsOutputInOpNameBlacklist(DUMP_LAYER_OP_MODEL, op_name, static_cast<uint32_t>(index)) ||
+      dump_properties_.IsOutputInOpTypeBlacklist(DUMP_LAYER_OP_MODEL, op_type, static_cast<uint32_t>(index))) {
+      GELOGI("[Dumper] Node %s output[%zu] is in global blacklist (DUMP_LAYER_OP_MODEL), skip.",
+              op_name.c_str(), index);
+      return true;
+    }
+  }
+
+  return false;
 }
 
 void DumpOp::DumpWorkspace(toolkit::aicpu::dump::Task &task) {
@@ -142,18 +185,8 @@ Status DumpOp::DumpOutput(toolkit::aicpu::dump::Task &task, const OpDescPtr &op_
   for (size_t i = 0UL; i < output_descs.size(); ++i) {
     const std::string op_name = op_desc->GetName();
     const std::string op_type = op_desc->GetType();
-    if (dump_properties_.IsOutputInOpNameBlacklist(dump_model_name, op_name, static_cast<uint32_t>(i)) ||
-      dump_properties_.IsOutputInOpNameBlacklist(dump_om_name, op_name, static_cast<uint32_t>(i)) ||
-      dump_properties_.IsOutputInOpNameBlacklist(DUMP_LAYER_OP_MODEL, op_name, static_cast<uint32_t>(i))) {
-      GELOGI("[Dumper] Node name %s, Node type: %s, output index %zu is in opname-blacklist, skip to dump this output.",
-         op_name.c_str(), op_type.c_str(), i);
-      continue;
-    }
-    if (dump_properties_.IsOutputInOpTypeBlacklist(dump_model_name, op_type, static_cast<uint32_t>(i)) ||
-      dump_properties_.IsOutputInOpTypeBlacklist(dump_om_name, op_type, static_cast<uint32_t>(i)) ||
-      dump_properties_.IsOutputInOpTypeBlacklist(DUMP_LAYER_OP_MODEL, op_type, static_cast<uint32_t>(i))) {
-      GELOGI("[Dumper] Node name %s, Node type: %s, output index %zu is in optype-blacklist, skip to dump this output.",
-         op_name.c_str(), op_type.c_str(), i);
+        // 检查是否应该跳过该输出
+    if (IsInBlacklist(op_name, op_type, i, false)) {
       continue;
     }
     if ((i >= addrs.size()) || (!ffts_flag && addrs[i] == reinterpret_cast<uintptr_t>(nullptr))) {
@@ -202,18 +235,7 @@ Status DumpOp::DumpInput(toolkit::aicpu::dump::Task &task, const OpDescPtr &op_d
     const std::string op_name = op_desc->GetName();
     const std::string op_type = op_desc->GetType();
     GELOGI("[Dumper] Node name %s, node type %s input_descs idx %zu", op_name.c_str(), op_type.c_str(), i);
-    if (dump_properties_.IsInputInOpNameBlacklist(dump_model_name, op_name, static_cast<uint32_t>(i)) ||
-      dump_properties_.IsInputInOpNameBlacklist(dump_om_name, op_name, static_cast<uint32_t>(i)) ||
-      dump_properties_.IsInputInOpNameBlacklist(DUMP_LAYER_OP_MODEL, op_name, static_cast<uint32_t>(i))) {
-      GELOGI("[Dumper] Node name %s, Node type: %s, input index %zu is in opname-blacklist, skip to dump this input.",
-         op_name.c_str(), op_type.c_str(), i);
-      continue;
-    }
-    if (dump_properties_.IsInputInOpTypeBlacklist(dump_model_name, op_type, static_cast<uint32_t>(i)) ||
-      dump_properties_.IsInputInOpTypeBlacklist(dump_om_name, op_type, static_cast<uint32_t>(i)) ||
-      dump_properties_.IsInputInOpTypeBlacklist(DUMP_LAYER_OP_MODEL, op_type, static_cast<uint32_t>(i))) {
-      GELOGI("[Dumper] Node name %s, Node type: %s, input index %zu is in optype-blacklist, skip to dump this input.",
-         op_name.c_str(), op_type.c_str(), i);
+    if (IsInBlacklist(op_name, op_type, i, true)) {
       continue;
     }
     input_descs = op_desc->MutableInputDesc(static_cast<uint32_t>(i));
@@ -258,7 +280,7 @@ Status DumpOp::DumpInput(toolkit::aicpu::dump::Task &task, const OpDescPtr &op_d
 
 void DumpOp::SetDumpInfo(const DumpProperties &dump_properties, const OpDescPtr &op_desc,
                          const std::vector<uintptr_t> &input_addrs, const std::vector<uintptr_t> &output_addrs,
-                         rtStream_t const stream) {
+                         aclrtStream const stream) {
   dump_properties_ = dump_properties;
   op_desc_ = op_desc;
   input_addrs_ = input_addrs;
@@ -268,31 +290,31 @@ void DumpOp::SetDumpInfo(const DumpProperties &dump_properties, const OpDescPtr 
 
 Status DumpOp::ProtoMallocAndMemcpy(const size_t proto_size, const std::string &proto_msg) {
   GE_FREE_RT_LOG(proto_dev_mem_);
-  rtError_t rt_ret = rtMalloc(&proto_dev_mem_, proto_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16);
-  if (rt_ret != RT_ERROR_NONE) {
-    GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][rtMalloc]Failed, ret: %d", rt_ret);
-    REPORT_INNER_ERR_MSG("E19999", "Call rtMalloc failed, ret: %d", rt_ret);
+  aclError rt_ret = ge::AclrtMalloc(&proto_dev_mem_, proto_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16);
+  if (rt_ret != ACL_SUCCESS) {
+    GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][aclrtMalloc]Failed, ret: %d", rt_ret);
+    REPORT_INNER_ERR_MSG("E19999", "Call aclrtMalloc failed, ret: %d", rt_ret);
     return RT_ERROR_TO_GE_STATUS(rt_ret);
   }
 
-  rt_ret = rtMemcpy(proto_dev_mem_, proto_size, proto_msg.c_str(), proto_size, RT_MEMCPY_HOST_TO_DEVICE);
-  if (rt_ret != RT_ERROR_NONE) {
-    GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][rtMemcpy]Failed, ret: %d", rt_ret);
-    REPORT_INNER_ERR_MSG("E19999", "Call rtMemcpy failed, ret: %d", rt_ret);
+  rt_ret = aclrtMemcpy(proto_dev_mem_, proto_size, proto_msg.c_str(), proto_size, ACL_MEMCPY_HOST_TO_DEVICE);
+  if (rt_ret != ACL_SUCCESS) {
+    GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][aclrtMemcpy]Failed, ret: %d", rt_ret);
+    REPORT_INNER_ERR_MSG("E19999", "Call aclrtMemcpy failed, ret: %d", rt_ret);
     return RT_ERROR_TO_GE_STATUS(rt_ret);
   }
 
   GE_FREE_RT_LOG(proto_size_dev_mem_);
-  rt_ret = rtMalloc(&proto_size_dev_mem_, sizeof(size_t), RT_MEMORY_HBM, GE_MODULE_NAME_U16);
-  if (rt_ret != RT_ERROR_NONE) {
-    GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][rtMalloc]Failed, ret: %d", rt_ret);
-    REPORT_INNER_ERR_MSG("E19999", "Call rtMalloc failed, ret: %d", rt_ret);
+  rt_ret = ge::AclrtMalloc(&proto_size_dev_mem_, sizeof(size_t), RT_MEMORY_HBM, GE_MODULE_NAME_U16);
+  if (rt_ret != ACL_SUCCESS) {
+    GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][aclrtMalloc]Failed, ret: %d", rt_ret);
+    REPORT_INNER_ERR_MSG("E19999", "Call aclrtMalloc failed, ret: %d", rt_ret);
     return RT_ERROR_TO_GE_STATUS(rt_ret);
   }
-  rt_ret = rtMemcpy(proto_size_dev_mem_, sizeof(size_t), &proto_size, sizeof(size_t), RT_MEMCPY_HOST_TO_DEVICE);
-  if (rt_ret != RT_ERROR_NONE) {
-    GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][rtMemcpy]Failed, ret %d", rt_ret);
-    REPORT_INNER_ERR_MSG("E19999", "Call rtMemcpy failed, ret %d", rt_ret);
+  rt_ret = aclrtMemcpy(proto_size_dev_mem_, sizeof(size_t), &proto_size, sizeof(size_t), ACL_MEMCPY_HOST_TO_DEVICE);
+  if (rt_ret != ACL_SUCCESS) {
+    GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][aclrtMemcpy]Failed, ret %d", rt_ret);
+    REPORT_INNER_ERR_MSG("E19999", "Call aclrtMemcpy failed, ret %d", rt_ret);
     return RT_ERROR_TO_GE_STATUS(rt_ret);
   }
   return SUCCESS;
@@ -330,8 +352,8 @@ Status DumpOp::ExecutorDumpOp(bool need_device_args) {
   rtArgsEx_t args_for_launch = {};
   if (need_device_args) {
     GE_ASSERT_TRUE(launch_kernel_args_dev_mem_ == nullptr);
-    GE_CHK_RT_RET(rtMalloc(&launch_kernel_args_dev_mem_, args_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
-    GE_CHK_RT_RET(rtMemcpy(launch_kernel_args_dev_mem_, args_size, &args[0U], args_size, RT_MEMCPY_HOST_TO_DEVICE));
+    GE_CHK_RT_RET(ge::AclrtMalloc(&launch_kernel_args_dev_mem_, args_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+    GE_CHK_RT_RET(aclrtMemcpy(launch_kernel_args_dev_mem_, args_size, &args[0U], args_size, ACL_MEMCPY_HOST_TO_DEVICE));
     args_for_launch.args = launch_kernel_args_dev_mem_;
     args_for_launch.isNoNeedH2DCopy = 1U;
   } else {
@@ -359,6 +381,8 @@ Status DumpOp::SetDumpModelName() {
   std::set<std::string> model_list = dump_properties_.GetAllDumpModel();
   const bool not_find_by_omname = model_list.find(dynamic_om_name_) == model_list.end();
   const bool not_find_by_modelname = model_list.find(dynamic_model_name_) == model_list.cend();
+  const bool find_by_rootgraphname = (!root_graph_name_.empty()) &&
+                                    (model_list.find(root_graph_name_) != model_list.end());
   const std::string dump_model_name = not_find_by_omname ? dynamic_model_name_ : dynamic_om_name_;
   if ((!dump_model_name.empty()) && (dump_properties_.IsOpDebugOpen())) {
     GELOGI("Dump model name is %s", dump_model_name.c_str());
@@ -367,12 +391,13 @@ Status DumpOp::SetDumpModelName() {
   }
   if ((model_list.find(DUMP_ALL_MODEL) == model_list.end()) &&
       (model_list.find(DUMP_LAYER_OP_MODEL) == model_list.end())) {
-    if (not_find_by_omname && not_find_by_modelname) {
+    if (not_find_by_omname && not_find_by_modelname && !find_by_rootgraphname) {
       std::string model_list_str;
       for (auto &model : model_list) {
         model_list_str += "[" + model + "].";
       }
-      GELOGW("Model %s will not be set to dump, dump list: %s", dump_model_name.c_str(), model_list_str.c_str());
+      GELOGW("Model %s (root_graph: %s) will not be set to dump, dump list: %s",
+            dump_model_name.c_str(), root_graph_name_.c_str(), model_list_str.c_str());
       return FAILED;
     }
   }
@@ -420,16 +445,16 @@ Status DumpOp::UpdateAddrs(const std::vector<uintptr_t> &input_addrs,
     REPORT_INNER_ERR_MSG("E19999", "[Serialize][Protobuf]Failed, proto_size is %zu", proto_size);
     return ACL_ERROR_GE_INTERNAL_ERROR;
   }
-  auto rt_ret = rtMemcpy(proto_dev_mem_, proto_size, proto_msg.c_str(), proto_size, RT_MEMCPY_HOST_TO_DEVICE);
-  if (rt_ret != RT_ERROR_NONE) {
-    GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][rtMemcpy]Failed, ret: %d", rt_ret);
-    REPORT_INNER_ERR_MSG("E19999", "Call rtMemcpy failed, ret: %d", rt_ret);
+  auto rt_ret = aclrtMemcpy(proto_dev_mem_, proto_size, proto_msg.c_str(), proto_size, ACL_MEMCPY_HOST_TO_DEVICE);
+  if (rt_ret != ACL_SUCCESS) {
+    GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][aclrtMemcpy]Failed, ret: %d", rt_ret);
+    REPORT_INNER_ERR_MSG("E19999", "Call aclrtMemcpy failed, ret: %d", rt_ret);
     return RT_ERROR_TO_GE_STATUS(rt_ret);
   }
-  rt_ret = rtMemcpy(proto_size_dev_mem_, sizeof(size_t), &proto_size, sizeof(size_t), RT_MEMCPY_HOST_TO_DEVICE);
-  if (rt_ret != RT_ERROR_NONE) {
-    GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][rtMemcpy]Failed, ret %d", rt_ret);
-    REPORT_INNER_ERR_MSG("E19999", "Call rtMemcpy failed, ret %d", rt_ret);
+  rt_ret = aclrtMemcpy(proto_size_dev_mem_, sizeof(size_t), &proto_size, sizeof(size_t), ACL_MEMCPY_HOST_TO_DEVICE);
+  if (rt_ret != ACL_SUCCESS) {
+    GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][aclrtMemcpy]Failed, ret %d", rt_ret);
+    REPORT_INNER_ERR_MSG("E19999", "Call aclrtMemcpy failed, ret %d", rt_ret);
     return RT_ERROR_TO_GE_STATUS(rt_ret);
   }
   return SUCCESS;
@@ -560,8 +585,8 @@ Status DumpOp::GenerateFftsDump(const DumpProperties &dump_properties, void *&lo
     GE_FREE_RT_LOG(proto_dev_mem_);
   }
 
-  GE_CHK_RT_RET(rtMalloc(&proto_dev_mem_, proto_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
-  GE_CHK_RT_RET(rtMemcpy(proto_dev_mem_, proto_size, proto_msg.c_str(), proto_size, RT_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&proto_dev_mem_, proto_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_RT_RET(aclrtMemcpy(proto_dev_mem_, proto_size, proto_msg.c_str(), proto_size, ACL_MEMCPY_HOST_TO_DEVICE));
 
   load_dump_info = proto_dev_mem_;
   load_dump_len = static_cast<uint32_t>(proto_size);
@@ -601,9 +626,9 @@ Status DumpOp::BuildUnLoadFftsDumpInfo(void *&unload_dump_info, uint32_t &unload
     GE_FREE_RT_LOG(dev_mem_unload_);
   }
 
-  GE_CHK_RT_RET(rtMalloc(&dev_mem_unload_, proto_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
-  GE_PRINT_DYNAMIC_MEMORY(rtMalloc, "unload dump information.", proto_size);
-  GE_CHK_RT_RET(rtMemcpy(dev_mem_unload_, proto_size, proto_str.c_str(), proto_size, RT_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_RT_RET(ge::AclrtMalloc(&dev_mem_unload_, proto_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_PRINT_DYNAMIC_MEMORY(aclrtMalloc, "unload dump information.", proto_size);
+  GE_CHK_RT_RET(aclrtMemcpy(dev_mem_unload_, proto_size, proto_str.c_str(), proto_size, ACL_MEMCPY_HOST_TO_DEVICE));
 
   unload_dump_info = dev_mem_unload_;
   unload_dump_len = static_cast<uint32_t>(proto_size);
@@ -648,7 +673,7 @@ Status DumpOp::LaunchDumpOp(const bool is_single_op_dump, bool need_device_args)
   if ((task_id_ == 0U) || (stream_id_ == 0U)) {
     GE_CHK_RT(rtsGetThreadLastTaskId(&task_id_));
     int32_t temp_stream_id;
-    GE_CHK_RT(rtsStreamGetId(stream_, &temp_stream_id));
+    GE_CHK_RT(aclrtStreamGetId(stream_, &temp_stream_id));
     stream_id_ = static_cast<uint32_t>(temp_stream_id);
   }
   int32_t bit_width;

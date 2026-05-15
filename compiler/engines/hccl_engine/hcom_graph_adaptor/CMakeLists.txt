@@ -136,7 +136,7 @@ if(BUILD_OPEN_PROJECT)
         ${ASCEND_INSTALL_PATH}/include/msprof
         ${ASCEND_INSTALL_PATH}/include/adump/external
         ${ASCEND_INSTALL_PATH}/include/slog/toolchain
-        ${ASCEND_3RD_LIB_PATH}/json/include
+        ${CANN_3RD_LIB_PATH}/json/include
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/external
         ${METADEF_DIR}/inc
@@ -162,7 +162,7 @@ if(BUILD_OPEN_PROJECT)
         ${ASCEND_INSTALL_PATH}/include/msprof
         ${ASCEND_INSTALL_PATH}/include/adump/external
         ${ASCEND_INSTALL_PATH}/include/slog/toolchain
-        ${ASCEND_3RD_LIB_PATH}/json/include
+        ${CANN_3RD_LIB_PATH}/json/include
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/external
         ${METADEF_DIR}/inc
@@ -189,7 +189,7 @@ if(BUILD_OPEN_PROJECT)
         ${ASCEND_INSTALL_PATH}/include/msprof
         ${ASCEND_INSTALL_PATH}/include/adump/external
         ${ASCEND_INSTALL_PATH}/include/slog/toolchain
-        ${ASCEND_3RD_LIB_PATH}/json/include
+        ${CANN_3RD_LIB_PATH}/json/include
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/external
         ${METADEF_DIR}/inc
@@ -215,7 +215,7 @@ if(BUILD_OPEN_PROJECT)
         ${ASCEND_INSTALL_PATH}/include/msprof
         ${ASCEND_INSTALL_PATH}/include/adump/external
         ${ASCEND_INSTALL_PATH}/include/slog/toolchain
-        ${ASCEND_3RD_LIB_PATH}/json/include
+        ${CANN_3RD_LIB_PATH}/json/include
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/external
         ${METADEF_DIR}/inc
@@ -551,15 +551,15 @@ endif()
 add_subdirectory(ge_plugin)
 add_subdirectory(hcom_executor)
 
-install(TARGETS hcom_graph_adaptor  OPTIONAL
+install(TARGETS hcom_graph_adaptor  ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION lib
 )
-install(TARGETS hcom_executor  OPTIONAL
+install(TARGETS hcom_executor  ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION lib
 )
-install(TARGETS hcom_opskernel_builder  OPTIONAL
+install(TARGETS hcom_opskernel_builder  ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION lib
 )
-install(TARGETS hcom_gradtune_opskernel_builder  OPTIONAL
+install(TARGETS hcom_gradtune_opskernel_builder  ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION lib
 )

@@ -17,6 +17,7 @@
 #include "framework/memory/allocator_desc.h"
 #include "framework/runtime/gert_api.h"
 #include "framework/runtime/om2_model_executor.h"
+#include "framework/runtime/dump/model_dump_manager.h"
 #include "exe_graph/runtime/tensor_data.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/attr_utils.h"
@@ -79,6 +80,7 @@ public:
     virtual graphStatus SetShapeRange(const std::vector<std::pair<int64_t, int64_t>> &range);
     virtual bool ReadBytesFromBinaryFile(char const *file_name, char **buffer, int &length);
     virtual ge::Status Initialize(const std::map<std::string, std::string> &options);
+    virtual ge::Status Om2DumpGlobalInit();
     virtual ge::Status Initialize(const std::map<std::string, std::string> &options, OmgContext &omgContext);
     virtual ge::Status LoadSingleOpV2(const std::string &modelName,
                                       const ModelData &modelData,
@@ -199,7 +201,11 @@ public:
     // OM2
     virtual ge::Status LoadOm2DataFromFile(const std::string &model_path, ge::ModelData &model_data);
     virtual std::unique_ptr<gert::Om2ModelExecutor> LoadOm2ExecutorFromData(ge::ModelData &model_data,
+                                                                            const gert::Om2ModelLoadArg &load_arg,
                                                                             ge::Status &error_code);
+    virtual ge::Status GetOm2MemAndWeightSize(const std::string &path, size_t &mem_size, size_t &weight_size);
+    virtual ge::Status GetOm2MemAndWeightSize(const void *model_data, size_t model_size, size_t &mem_size,
+                                              size_t &weight_size);
     virtual ge::Status IsOm2Model(const void *data, size_t size, bool &is_support);
     virtual ge::Status IsOm2Model(const char *file_path, bool &is_support);
     virtual ge::Status GetModelDescInfo(std::vector<ge::TensorDesc> &input_desc,
@@ -330,6 +336,7 @@ public:
     MOCK_METHOD1(SetShapeRange, graphStatus(const std::vector<std::pair<int64_t, int64_t>> &range));
     MOCK_METHOD3(ReadBytesFromBinaryFile, bool(char const *file_name, char **buffer, int &length));
     MOCK_METHOD1(Initialize, ge::Status(const std::map<std::string, std::string> &options));
+    MOCK_METHOD0(Om2DumpGlobalInit, ge::Status());
     MOCK_METHOD1(GetName, graphStatus(AscendString &name));
     MOCK_METHOD2(Initialize, ge::Status(const std::map<std::string, std::string> &options, OmgContext &omgContext));
     MOCK_METHOD0(Ge_Generator_Finalize, ge::Status());
@@ -439,12 +446,19 @@ public:
 
     // OM2
     MOCK_METHOD2(LoadOm2DataFromFile, ge::Status(const std::string &model_path, ge::ModelData &model_data));
-    MOCK_METHOD2(LoadOm2ExecutorFromData,
-                 std::unique_ptr<gert::Om2ModelExecutor>(ge::ModelData &model_data, ge::Status &error_code));
+    MOCK_METHOD3(LoadOm2ExecutorFromData,
+                 std::unique_ptr<gert::Om2ModelExecutor>(ge::ModelData &model_data,
+                                                        const gert::Om2ModelLoadArg &load_arg,
+                                                        ge::Status &error_code));
+    MOCK_METHOD3(GetOm2MemAndWeightSize, ge::Status(const std::string &path, size_t &mem_size, size_t &weight_size));
+    MOCK_METHOD4(GetOm2MemAndWeightSize,
+                 ge::Status(const void *model_data, size_t model_size, size_t &mem_size, size_t &weight_size));
     MOCK_METHOD3(IsOm2Model, ge::Status(const void *data, size_t size, bool &is_support));
     MOCK_METHOD2(IsOm2Model, ge::Status(const char *file_path, bool &is_support));
     MOCK_METHOD3(GetModelDescInfo, ge::Status(std::vector<ge::TensorDesc> &input_desc,
                                               std::vector<ge::TensorDesc> &output_desc, bool new_model_desc));
+    MOCK_METHOD3(GetModelDescInfo, ge::Status(std::vector<ge::Om2TensorDesc> &input_desc,
+                                              std::vector<ge::Om2TensorDesc> &output_desc, bool new_model_desc));
 
     // fe function
     MOCK_METHOD0(InitializePlatformInfo, uint32_t());

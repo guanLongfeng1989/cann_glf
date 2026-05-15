@@ -20,6 +20,7 @@
 #include "graph_builder/bg_memory.h"
 #include "graph/ge_context.h"
 #include "graph/utils/op_desc_utils.h"
+#include "graph/utils/tensor_utils_ex.h"
 #include "graph/manager/host_mem_manager.h"
 #include "graph/types.h"
 #include "graph/manager/mem_manager.h"
@@ -204,9 +205,9 @@ std::shared_ptr<HybridModel> FakeHybridModel(const bool is_exec_on_host,
   GE_ASSERT_NOTNULL(file_constant_0);
   GE_ASSERT_NOTNULL(file_constant_1);
   int64_t aligned_mem_size = 0U;
-  ge::TensorUtils::GetTensorMemorySizeInBytes(file_constant_0->GetOpDesc()->GetOutputDesc(0U), aligned_mem_size);
+  ge::TensorUtilsEx::GetTensorMemorySizeInBytesWithAutoPadding(file_constant_0->GetOpDesc()->GetOutputDesc(0U), aligned_mem_size);
   ge::TensorUtils::SetSize(*file_constant_0->GetOpDesc()->MutableOutputDesc(0U), aligned_mem_size);
-  ge::TensorUtils::GetTensorMemorySizeInBytes(file_constant_1->GetOpDesc()->GetOutputDesc(0U), aligned_mem_size);
+  ge::TensorUtilsEx::GetTensorMemorySizeInBytesWithAutoPadding(file_constant_1->GetOpDesc()->GetOutputDesc(0U), aligned_mem_size);
   ge::TensorUtils::SetSize(*file_constant_1->GetOpDesc()->MutableOutputDesc(0U), aligned_mem_size);
   for (const auto &location : location_config) {
     GE_ASSERT_SUCCESS(CreateFileConstantFile("", location, 5 * 5 * sizeof(int32_t)));
@@ -1316,7 +1317,7 @@ TEST_F(UtestHybridRt2Executor, RunCtxInitWithDeviceFileConstants_TensorNotShared
  * 3. 输出的地址不为空指针
  */
 TEST_F(UtestHybridRt2Executor, ExecuteWithStreamAsync_execute_model_online_dynamic_shape) {
-  LoadDefaultSpaceRegistry();
+  gert::SpaceRegistryFaker::CreateDefaultSpaceRegistryImpl2();
   GertRuntimeStub runtime_stub;
 
   auto graph = ShareGraph::AicoreGraph();
@@ -2154,12 +2155,20 @@ TEST_F(UtestHybridRt2Executor, HandleResult_BatchH2dFallbackButFailed_RecycleWhe
   output_tensors[0].SetData(nullptr, 0U);
   RTS_STUB_RETURN_VALUE(rtsMemcpyBatch, rtError_t, ACL_ERROR_RT_FEATURE_NOT_SUPPORT);
   RTS_STUB_RETURN_VALUE(rtMemcpy, rtError_t, -1);
+  class MockAclRuntime: public AclRuntimeStub {
+    aclError aclrtMemcpy(void *dst, size_t dest_max, const void *src, size_t count, aclrtMemcpyKind kind) {
+      return -1;
+    }
+  };
+  MockAclRuntime mock_acl_runtime;
+  AclRuntimeStub::Install(&mock_acl_runtime);
   auto gert_inputs = InputData2GertTensors(inputs);
   ret = executor_rt_v2.ExecuteOnlineModel(gert_inputs, nullptr);
   EXPECT_EQ(RuntimeStub::GetInstance()->input_mem_copy_batch_count_, 0);
   EXPECT_NE(ret, SUCCESS);
 
   RuntimeStub::Reset();
+  AclRuntimeStub::UnInstall(&mock_acl_runtime);
   options["ge.inputBatchCpy"] = "0";
   ge::GetThreadLocalContext().SetSessionOption(options);
   ge::GetThreadLocalContext().SetGraphOption(options);
@@ -2233,10 +2242,19 @@ TEST_F(UtestHybridRt2Executor, HandleResult_BatchH2dOneInputFallbackFailed_Recyc
   HybridModelExecutor::ExecuteArgs args;
 
   RTS_STUB_RETURN_VALUE(rtMemcpy, rtError_t, -1);
+  RTS_STUB_RETURN_VALUE(rtMemcpy, rtError_t, -1);
+  class MockAclRuntime: public AclRuntimeStub {
+    aclError aclrtMemcpy(void *dst, size_t dest_max, const void *src, size_t count, aclrtMemcpyKind kind) {
+      return -1;
+    }
+  };
+  MockAclRuntime mock_acl_runtime;
+  AclRuntimeStub::Install(&mock_acl_runtime);
   ret = executor_rt_v2.Execute(inputs, args);
   EXPECT_NE(ret, SUCCESS);
   EXPECT_EQ(RuntimeStub::GetInstance()->input_mem_copy_batch_count_, 0);
   RuntimeStub::Reset();
+  AclRuntimeStub::UnInstall(&mock_acl_runtime);
   options["ge.inputBatchCpy"] = "0";
   ge::GetThreadLocalContext().SetSessionOption(options);
   ge::GetThreadLocalContext().SetGraphOption(options);
@@ -2345,3 +2363,4 @@ TEST_F(UtestHybridRt2Executor, HandleResult_RecycleWhenCopyOutputsError) {
   EXPECT_EQ(ret, INTERNAL_ERROR);
   RuntimeStub::Reset();
 }
+

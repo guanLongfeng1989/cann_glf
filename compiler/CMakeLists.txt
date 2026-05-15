@@ -71,7 +71,7 @@ target_compile_options(ge_fusion_model_protos_obj PRIVATE
     -Werror
     -Wextra
     -Wfloat-equal
-    $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-O2 -fPIC>
+    $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-fPIC>
     $<$<OR:$<STREQUAL:${PRODUCT_SIDE},host>,$<STREQUAL:${ENABLE_OPEN_SRC},True>>:-fexceptions>
     $<$<OR:$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>,$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>: -fno-common>
     $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Debug>>:/MTd>
@@ -87,13 +87,6 @@ add_library(ge_proto_common STATIC
 target_compile_definitions(ge_proto_common PRIVATE
     PROTOBUF_INLINE_NOT_IN_HEADERS=0
     google=ascend_private
-)
-
-target_compile_options(ge_proto_common PRIVATE
-    -O2
-    -fno-common
-    -Wextra
-    -Wfloat-equal
 )
 
 target_link_libraries(ge_proto_common PRIVATE
@@ -123,6 +116,13 @@ set(COMPILER_SRC_LIST
     "graph/build/stream/stream_info.cc"
     "graph/build/stream/dynamic_stream_allocator.cc"
     "graph/build/stream/stream_utils.cc"
+    "graph/build/dag/dag_node.cc"
+    "graph/build/dag/dag_edge.cc"
+    "graph/build/dag/dag_graph.cc"
+    "graph/build/dag/dag_stream_allocator.cc"
+    "graph/build/dag/dag_log.cc"
+    "graph/build/stream/dag_adapter.cc"
+    "graph/build/stream/dag_stream_allocator_pass.cc"
     "graph/build/memory/binary_block_mem_assigner.cc"
     "graph/build/memory/continuous_mem.cc"
     "graph/build/memory/block_mem_assigner.cc"
@@ -167,6 +167,11 @@ set(COMPILER_SRC_LIST
     "graph/fusion/pass/decompose_pass.cc"
     "graph/fusion/pass/pattern_fusion_pass.cc"
     "graph/fusion/pass/fusion_pass_executor.cc"
+    "graph/fusion/pass/pass_plugin_loader.cc"
+    "graph/fusion/pass/python_fusion_base_pass_adapter.cc"
+    "graph/fusion/pass/python_pass_bridge_loader.cc"
+    "graph/fusion/pass/python_decompose_pass_adapter.cc"
+    "graph/fusion/pass/python_pattern_fusion_pass_adapter.cc"
     "graph/fuzz_compile/fuzz_compile_bin_selector.cc"
     "graph/label/case_op_label_maker.cc"
     "graph/label/if_op_label_maker.cc"
@@ -252,8 +257,8 @@ set(COMPILER_SRC_LIST
     "graph/passes/multi_batch/multi_batch_clone_pass.cc"
     "graph/passes/multi_batch/multi_batch_pass.cc"
     "graph/passes/feature/net_output_pass.cc"
-    "graph/passes/feature/inner_tensor_move_add_pass.cc"
-    "graph/passes/feature/inner_tensor_move_delete_pass.cc"
+    "graph/passes/feature/inner_identity_add_pass.cc"
+    "graph/passes/feature/inner_identity_delete_pass.cc"
     "graph/passes/control_flow_and_stream/next_iteration_pass.cc"
     "graph/passes/shape_optimize/no_use_reshape_remove_pass.cc"
     "graph/passes/feature/parallel_concat_start_op_pass.cc"
@@ -311,7 +316,9 @@ set(COMPILER_SRC_LIST
     "graph/passes/feature/auto_fuse_pass.cc"
     "graph/passes/feature/algebraic_simplification_pass.cc"
     "graph/passes/variable_optimize/split_variable_into_subgraph_pass.cc"
+    "graph/passes/memory_optimize/notask_pass_base.cc"
     "graph/passes/memory_optimize/concat_notask_pass.cc"
+    "graph/passes/memory_optimize/pack_notask_pass.cc"
     "graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_util.cc"
     "graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_optimizer.cc"
     "graph/optimize/mem_layout_conflict_optimize/checker/checker.cc"
@@ -325,6 +332,7 @@ set(COMPILER_SRC_LIST
     "graph/preprocess/insert_op/insert_aipp_op_util.cc"
     "graph/preprocess/multi_batch_copy_graph.cc"
     "graph/preprocess/multi_batch_options.cc" 
+    "graph/preprocess/hccl_offline_option_builder.cc"
     "graph/preprocess/checker/graph_lint.cc"
     "host_kernels/kernel_utils.cc"
     "host_kernels/array_ops/gathershapes_kernel.cc"
@@ -399,7 +407,6 @@ target_compile_definitions(ge_compiler PRIVATE
     REUSE_MEMORY=1
     FMK_SUPPORT_DUMP
     google=ascend_private
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
     $<$<STREQUAL:${ENABLE_TEST},True>:FUNC_VISIBILITY>
 )
 
@@ -419,6 +426,7 @@ target_include_directories(ge_compiler SYSTEM PRIVATE
     ${AIR_CODE_DIR}/inc
     ${AIR_CODE_DIR}/inc/external
     ${AIR_CODE_DIR}/inc/framework
+    ${AIR_CODE_DIR}/inc/graph_metadef/external
     ${ASCGEN_DIR}/inc
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/graphengine_protos
@@ -469,6 +477,63 @@ target_link_libraries(ge_compiler
         metadef_headers
 )
 
+add_library(ge_python_pass_bridge SHARED
+    "graph/fusion/pass/python_pass_pybind_bridge.cc"
+)
+
+add_dependencies(ge_python_pass_bridge
+    graphengine_protos
+)
+
+target_compile_definitions(ge_python_pass_bridge PRIVATE
+    PROTOBUF_INLINE_NOT_IN_HEADERS=0
+    google=ascend_private
+    $<$<STREQUAL:${ENABLE_TEST},True>:FUNC_VISIBILITY>
+)
+
+target_compile_options(ge_python_pass_bridge PRIVATE
+    ${AIR_COMMON_DYNAMIC_COMPILE_OPTION}
+)
+
+target_include_directories(ge_python_pass_bridge PRIVATE
+    ${AIR_CODE_DIR}/inc/graph_metadef
+)
+
+target_include_directories(ge_python_pass_bridge SYSTEM PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${AIR_CODE_DIR}
+    ${AIR_CODE_DIR}/base
+    ${AIR_CODE_DIR}/inc
+    ${AIR_CODE_DIR}/inc/external
+    ${AIR_CODE_DIR}/inc/framework
+    ${AIR_CODE_DIR}/inc/graph_metadef/external
+    ${ASCGEN_DIR}/inc
+    ${CMAKE_BINARY_DIR}
+    ${CMAKE_BINARY_DIR}/proto/graphengine_protos
+    ${HI_PYTHON_INC}
+    ${pybind11_INCLUDE_DIR}
+    ${METADEF_DIR}/base/registry
+    ${METADEF_DIR}/register
+    ${METADEF_DIR}/pkg_inc
+    ${TOP_DIR}/metadef/inc
+    ${TOP_DIR}/runtime/include/external/
+    ${TOP_DIR}/runtime/include/external/acl/error_codes
+)
+
+target_link_libraries(ge_python_pass_bridge
+    PRIVATE
+        intf_pub
+        register
+        graph
+        unified_dlog
+        ge_python_embed
+        pybind_options
+    PUBLIC
+        ge_common
+        air_headers
+        metadef_headers
+)
+
     ###############################################################
 add_custom_target(
     engine_conf.json ALL
@@ -494,7 +559,7 @@ add_custom_command(
 ############ install ############
 install(FILES
     ${CMAKE_CURRENT_BINARY_DIR}/engine_conf.json
-    ${CMAKE_CURRENT_BINARY_DIR}/optimizer_priority.pbtxt OPTIONAL
+    ${CMAKE_CURRENT_BINARY_DIR}/optimizer_priority.pbtxt ${INSTALL_OPTIONAL}
     DESTINATION ${INSTALL_LIBRARY_DIR}
 )
 endif()

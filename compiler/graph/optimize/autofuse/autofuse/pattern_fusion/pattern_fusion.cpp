@@ -10,7 +10,7 @@
 
 #include "pattern_fusion.h"
 #include "utils/auto_fuse_config.h"
-#include "utils/autofuse_attrs.h"
+#include "fusion/autofuse_attrs.h"
 #include "common/checker.h"
 #include "decompose_large_const_pass.h"
 #include "flatten_concat_pass.h"
@@ -22,6 +22,7 @@
 #include "concat_slice_simplification_pass.h"
 #include "slice_forward_fusion_pass.h"
 #include "transpose_with_broadcast_eliminate_pass.h"
+#include "broadcast_reduce_elimination_pass.h"
 #include "cast_remove_pass.h"
 #include "redundant_control_edge_remove_pass.h"
 
@@ -44,6 +45,7 @@ graphStatus PatternFusion::RunEarlyPasses(const ComputeGraphPtr &graph, const Gr
     GE_ASSERT_GRAPH_SUCCESS(CastRemovePass().Run(graph, changed));
     GE_ASSERT_GRAPH_SUCCESS(RedundantControlEdgeRemovePass().Run(graph, changed));
     GE_ASSERT_GRAPH_SUCCESS(ConcatSliceSimplificationPass().Run(graph, graph_passes, changed));
+    GE_ASSERT_GRAPH_SUCCESS(BroadcastReduceEliminationPass().Run(graph, changed));
   }
   GE_ASSERT_GRAPH_SUCCESS(graph->TopologicalSorting());
 

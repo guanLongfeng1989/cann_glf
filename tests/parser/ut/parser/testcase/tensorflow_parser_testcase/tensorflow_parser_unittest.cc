@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <limits>
 
 #include "parser/common/op_parser_factory.h"
 #include "parser/tensorflow/tensorflow_parser.h"
@@ -16,13 +17,14 @@
 #include "graph/operator_reg.h"
 #include "graph/types.h"
 #include "register/op_registry.h"
-#include "graph_metadef/register/register.h"
+#include "graph_metadef/register/graph_register.h"
 #include "parser/common/acl_graph_parser_util.h"
 #include "ge/ge_api_types.h"
 #include "omg/parser/parser_factory.h"
 #include "common/pre_checker.h"
 #include "common/util.h"
 #include "parser/tensorflow_parser.h"
+#include <file_utils.h>
 #include "parser/tensorflow/tensorflow_custom_op_parser.h"
 #include "ut/parser/parser_ut_utils.h"
 #include "graph/model.h"
@@ -71,7 +73,6 @@
 #include "graph/ge_tensor.h"
 #include "depends/mmpa/src/parser_mmpa_stub.h"
 #include "graph_metadef/common/plugin/plugin_manager.h"
-#include <experimental/filesystem>
 #include "common/types_map.h"
 
 using namespace std;
@@ -82,7 +83,6 @@ using namespace std;
 using namespace google::protobuf;
 
 static const string GRAPH_DEFAULT_NAME = "default";
-namespace fs = std::experimental::filesystem;
 namespace ge {
 struct DelTransposeInfo {
   domi::tensorflow::NodeDef *node_def;     // transpose
@@ -288,7 +288,7 @@ namespace {
     }
   }
 
-  NodeDef *initNodeDef() {
+  NodeDef *initNodeDef(bool is_tensor_size_invalid = false) {
     NodeDef * nodeDef = new NodeDef();
     nodeDef->set_op("Const");
     ::google::protobuf::Map<std::string, tensorflow::AttrValue >* node_attr_map = nodeDef->mutable_attr();
@@ -3414,6 +3414,40 @@ TEST_F(UtestTensorflowParser, tensorflow_GetFormatTranspose_test)
   delete transpose_node;
 }
 
+TEST_F(UtestTensorflowParser, tensorflow_GetFormatTranspose_tensor_content_size_invalid)
+{
+  auto *transpose_node = new NodeDef();
+  transpose_node->set_name("transpose");
+  transpose_node->set_op(TENSORFLOWF_NODE_OP_TRANSPOSE);
+  transpose_node->add_input("data");
+  transpose_node->add_input("perm");
+
+  auto *perm_node = new NodeDef();
+  perm_node->set_name("perm");
+  perm_node->set_op(TENSORFLOWF_NODE_OP_CONST);
+  auto *attr_map = perm_node->mutable_attr();
+  domi::tensorflow::AttrValue dtype_attr_value;
+  dtype_attr_value.set_type(domi::tensorflow::DT_INT32);
+  (*attr_map)[TENSORFLOW_ATTR_DTYPE] = dtype_attr_value;
+  domi::tensorflow::AttrValue value_attr_value;
+  auto *tensor = value_attr_value.mutable_tensor();
+  tensor->set_dtype(domi::tensorflow::DT_INT32);
+  auto *tensor_shape = tensor->mutable_tensor_shape();
+  tensor_shape->add_dim()->set_size(4);
+  int32_t perm_value[3] = {0, 3, 1};
+  tensor->set_tensor_content((void *)perm_value, sizeof(perm_value));
+  (*attr_map)[TENSORFLOW_ATTR_VALUE] = value_attr_value;
+
+  TensorFlowModelParser model_parser;
+  model_parser.nodedef_map_["perm"] = perm_node;
+  TfTranspose transpose_direc = TO_NCHW;
+  Status ret = model_parser.GetFormatTranspose(transpose_node, transpose_direc);
+  EXPECT_EQ(ret, FAILED);
+  EXPECT_EQ(transpose_direc, NO_TRANSPOSE);
+  delete transpose_node;
+  delete perm_node;
+}
+
 TEST_F(UtestTensorflowParser, tensorflow_GetTensorflowGraphInOutMap_test)
 {
   TensorFlowModelParser model_parser;
@@ -4259,6 +4293,17 @@ TEST_F(UtestTensorflowParser, tensorflow_data_op_parser_test)
 
   ge::OpDescPtr op = std::make_shared<ge::OpDesc>();
   ret = opParser.ParseShape(shape, op);
+}
+
+TEST_F(UtestTensorflowParser, tensorflow_data_op_parser_Init5DOutputTensor_failed_test)
+{
+  // Test Init5DOutputTensor with overflow shape to trigger GetTensorMemorySizeInBytesWithAutoPadding failure
+  const int64_t max_val = std::numeric_limits<int64_t>::max();
+  std::vector<int64_t> overflow_shape = {max_val, max_val, max_val, max_val};
+  ge::GeTensorDesc tensor_desc;
+  DataOpParser opParser;
+  Status ret = opParser.Init5DOutputTensor(overflow_shape, tensor_desc);
+  EXPECT_EQ(ret, domi::FAILED);
 }
 
 TEST_F(UtestTensorflowParser, read_proto_from_mem_test)
@@ -6173,37 +6218,31 @@ TEST_F(UtestTensorflowCustomOpParser, ParseCustomOp_NormalCase_ReturnSuccess) {
 }
 
 TEST_F(UtestTensorflowCustomOpParser, DeleteTmpDirectoryContents_DirExists_ReturnSuccess) {
-  fs::path test_dir = fs::temp_directory_path() / "test_tmp_dir_exists";
-  fs::create_directories(test_dir);
-  fs::path test_file = test_dir / "test_file.txt";
-  std::ofstream(test_file).put('a');
-  fs::path sub_dir = test_dir / "sub_dir";
-  fs::create_directory(sub_dir);
-  EXPECT_TRUE(fs::exists(test_dir));
-  EXPECT_TRUE(fs::exists(test_file));
-  EXPECT_TRUE(fs::exists(sub_dir));
-  TensorFlowCustomOpParser parser;
-  Status ret_status = parser.DeleteTmpDirectoryContents(test_dir);
+  const std::string test_dir = std::string(CMAKE_BINARY_DIR) + "/test_tmp_dir_exists";
+  EXPECT_EQ(ge::CreateDir(test_dir), 0);
+  std::string test_file = test_dir + "/test_file.txt";
+  std::string sub_dir = test_dir + "/sub_dir";
+  EXPECT_EQ(ge::CreateDir(sub_dir), 0);
 
+  Status ret_status = TensorFlowCustomOpParser::DeleteTmpDirectoryContents(test_dir);
   EXPECT_EQ(ret_status, SUCCESS);
-  EXPECT_FALSE(fs::exists(test_dir));
-  if (fs::exists(test_dir)) {
-    fs::remove_all(test_dir);
+  EXPECT_FALSE(mmAccess(test_dir.c_str()) == EN_OK);
+  if (mmAccess(test_dir.c_str()) == EN_OK) {
+    EXPECT_EQ(TensorFlowCustomOpParser::DeleteTmpDirectoryContents(test_dir), SUCCESS);
   }
 }
 
 TEST_F(UtestTensorflowCustomOpParser, DeleteTmpDirectoryContents_DirNotExists_ReturnSuccess) {
-  fs::path non_exist_dir = fs::temp_directory_path() / "test_tmp_dir_not_exist";
-  if (fs::exists(non_exist_dir)) {
-    fs::remove_all(non_exist_dir);
+  const std::string non_exist_dir = std::string(CMAKE_BINARY_DIR) + "/test_tmp_dir_not_exist";
+  if (mmAccess(non_exist_dir.c_str()) == EN_OK) {
+    EXPECT_EQ(TensorFlowCustomOpParser::DeleteTmpDirectoryContents(non_exist_dir), SUCCESS);
   }
-  EXPECT_FALSE(fs::exists(non_exist_dir));
-  TensorFlowCustomOpParser parser;
-  Status ret_status = parser.DeleteTmpDirectoryContents(non_exist_dir);
+  EXPECT_FALSE(mmAccess(non_exist_dir.c_str()) == EN_OK);
+  Status ret_status = TensorFlowCustomOpParser::DeleteTmpDirectoryContents(non_exist_dir);
   EXPECT_EQ(ret_status, SUCCESS);
-  EXPECT_FALSE(fs::exists(non_exist_dir));
-  if (fs::exists(non_exist_dir)) {
-    fs::remove_all(non_exist_dir);
+  EXPECT_FALSE(mmAccess(non_exist_dir.c_str()) == EN_OK);
+  if (mmAccess(non_exist_dir.c_str()) == EN_OK) {
+    EXPECT_EQ(TensorFlowCustomOpParser::DeleteTmpDirectoryContents(non_exist_dir), SUCCESS);
   }
 }
 

@@ -8,7 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-include(${AIR_CODE_DIR}/cmake/build_type.cmake)
 set(SRC_LIST
     "register.cpp"
     "register_custom_pass.cpp"
@@ -105,7 +104,6 @@ target_compile_definitions(register PRIVATE
     google=ascend_private
     $<IF:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,OS_TYPE=WIN,OS_TYPE=0>
     $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:SECUREC_USING_STD_SECURE_LIB=0 NOMINMAX>
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
 )
 
 target_include_directories(register PRIVATE
@@ -118,6 +116,10 @@ target_include_directories(register PRIVATE
     ${ASCEND_INSTALL_PATH}/include/graph
     ${TOP_DIR}/runtime/pkg_inc
     ${TOP_DIR}/metadef/inc
+    ${TOP_DIR}/runtime/include/external
+    ${TOP_DIR}/runtime/include/external/acl
+    ${ASCEND_INSTALL_PATH}/include/register
+    ${ASCEND_INSTALL_PATH}/pkg_inc
 )
 
 target_link_options(register PRIVATE
@@ -175,10 +177,11 @@ target_compile_definitions(register_static PRIVATE
     google=ascend_private
     $<IF:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,OS_TYPE=WIN,OS_TYPE=0>
     $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:SECUREC_USING_STD_SECURE_LIB=0 NOMINMAX>
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
 )
 
 target_include_directories(register_static PUBLIC
+    ${TOP_DIR}/runtime/include/external
+    ${TOP_DIR}/runtime/include/external/acl
     ${ASCEND_INSTALL_PATH}/pkg_inc
     ${ASCEND_INSTALL_PATH}/pkg_inc/base
     ${ASCEND_INSTALL_PATH}/include/
@@ -240,10 +243,12 @@ target_include_directories(op_tiling_o2 PRIVATE
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
+    ${TOP_DIR}/runtime/include/external
+    ${TOP_DIR}/runtime/include/external/acl
 )
 
 target_compile_options(op_tiling_o2 PRIVATE
-    -O2
+    ${OPTIMIZE_OPTION}
     $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Debug>>:/MTd>
     $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Release>>:/MT>
     $<$<OR:$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>,$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>: -fno-common -Wextra -Wfloat-equal>
@@ -251,7 +256,6 @@ target_compile_options(op_tiling_o2 PRIVATE
 
 target_compile_definitions(op_tiling_o2 PRIVATE
     $<IF:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,OS_TYPE=WIN,OS_TYPE=0>
-    $<$<STREQUAL:${ENABLE_OPEN_SRC},True>:ONLY_COMPILE_OPEN_SRC>
     $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:SECUREC_USING_STD_SECURE_LIB=0 NOMINMAX>
 )
 
@@ -279,8 +283,6 @@ if(NOT BUILD_PKG_COMPONENT)
         ${GE_METADEF_INC_DIR}/register/op_lib_register_impl.h
         ${GE_METADEF_INC_DIR}/register/optimization_option_registry.h
         ${GE_METADEF_INC_DIR}/register/core_num_utils.h
-        ${GE_METADEF_INC_DIR}/external/register/op_def.h
-        ${GE_METADEF_INC_DIR}/external/register/op_def_factory.h
         ${GE_METADEF_INC_DIR}/external/register/op_lib_register.h
         ${GE_METADEF_INC_DIR}/external/register/register_base.h
         ${GE_METADEF_INC_DIR}/external/register/op_tiling_info.h
@@ -296,14 +298,12 @@ else()
     set(STUB_HEADER_LIST
         ${ASCEND_INSTALL_PATH}/include/register/op_impl_registry.h
         ${ASCEND_INSTALL_PATH}/include/register/tilingdata_base.h
-        ${GE_METADEF_INC_DIR}/register/register.h
+        ${GE_METADEF_INC_DIR}/register/graph_register.h
         ${GE_METADEF_INC_DIR}/register/op_lib_register_impl.h
         ${GE_METADEF_INC_DIR}/register/optimization_option_registry.h
         ${GE_METADEF_INC_DIR}/register/core_num_utils.h
         ${GE_METADEF_INC_DIR}/register/op_tiling.h
         ${GE_METADEF_INC_DIR}/register/stream_manage_func_registry.h
-        ${GE_METADEF_INC_DIR}/external/register/op_def.h
-        ${GE_METADEF_INC_DIR}/external/register/op_def_factory.h
         ${GE_METADEF_INC_DIR}/external/register/op_lib_register.h
         ${GE_METADEF_INC_DIR}/external/register/op_tiling_info.h
         ${GE_METADEF_INC_DIR}/external/register/op_tiling_registry.h
@@ -340,11 +340,13 @@ target_include_directories(stub_register PRIVATE
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
     ${AIR_CODE_DIR}/inc
+    ${TOP_DIR}/runtime/include/external
+    ${TOP_DIR}/runtime/include/external/acl
 )
 
-target_compile_options(stub_register PRIVATE
-    -Wfloat-equal
-    -fno-common
+add_library(stub_register_options INTERFACE)
+
+target_compile_options(stub_register_options INTERFACE
     -Os
     -Werror=return-type
     -Wno-unused-parameter
@@ -353,6 +355,7 @@ target_compile_options(stub_register PRIVATE
 target_link_libraries(stub_register
     PRIVATE
         intf_pub
+        stub_register_options
         slog_headers
         msprof_headers
         runtime_headers
@@ -388,9 +391,9 @@ endif ()
 
 ############ install ############
 install(TARGETS register_static
-    ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR} OPTIONAL
+    ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR} ${INSTALL_OPTIONAL}
 )
 
-install(TARGETS stub_register OPTIONAL
+install(TARGETS stub_register ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/stub
 )

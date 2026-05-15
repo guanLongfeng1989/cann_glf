@@ -31,6 +31,10 @@ class BufQueAllocator {
   static void SetGlobalMemInfo(const ge::AscTensor &tensor, int64_t tensor_id);
   void InitTensorReuseInfoAndLifeTime(const ascir::NodeView &node, const ge::AscTensor *output,
                                       TensorInfo &tensor_info, bool is_reduce_mem_reuse, bool is_cube_none_db) const;
+  void InitTensorReuseInfo(const ascir::NodeView &node, const ge::AscTensor *output, TensorInfo &tensor_info,
+                           bool is_reduce_mem_reuse, bool is_node_cached) const;
+  static void InitTensorLifeTime(const ascir::NodeView &node, const ge::AscTensor *output, TensorInfo &tensor_info,
+                                 bool is_node_cached, bool is_cube_none_db);
   static Status InitTensorMemInfo(ge::AscGraph &graph, const ge::AscTensor *output, TensorInfo &tensor_info);
   Status InitTensorInfo(ge::AscGraph &graph, TensorInfoMap &tensor_attr_to_tensor_info,
                         bool is_reduce_mem_reuse) const;
@@ -46,6 +50,7 @@ class BufQueAllocator {
   static Status ShortenVecoutLifetime(ge::AscGraph &graph, size_t max_que_num);
   static Status GetAndSetNodeTempBuffer(const ge::AscNodePtr &node);
   static Status TopoSortByLoadPriority(ge::AscGraph &graph);
+  static Status MarkUnreusableTensors(const ge::AscGraph &graph);
 
   int64_t prev_tensor_id_ = 0;
   ascir::CubeTemplateType cube_type{ascir::CubeTemplateType::kDefault};

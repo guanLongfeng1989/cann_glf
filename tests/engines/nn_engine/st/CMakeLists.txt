@@ -177,7 +177,6 @@ add_executable(fe_st
         ${FE_TEST_ROOT_PATH}/graph_constructor/ub_pass_manager.cc
         ${FE_TEST_ROOT_PATH}/graph_constructor/graph_builder_utils.cc
         ${FE_TEST_ROOT_PATH}/graph_constructor/graph_constructor.cc
-        ${TEFUSION_ST_TEST_LIST}
         ${CMAKE_CURRENT_LIST_DIR}/testcase/main.cc)
 
 target_include_directories(fe_st PRIVATE
@@ -192,9 +191,11 @@ target_include_directories(fe_st PRIVATE
         ${AIR_CODE_DIR}/compiler/opcompiler/op_compile_adapter/source
 
         #ge_compiler_depends
+        ${AIR_CODE_DIR}/
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/external
         ${AIR_CODE_DIR}/inc/framework
+        ${AIR_CODE_DIR}/inc/graph_metadef/exe_graph
         ${AIR_CODE_DIR}/compiler
         ${AIR_CODE_DIR}/compiler/opcompiler/inc
         ${AIR_CODE_DIR}/base
@@ -234,13 +235,15 @@ target_link_libraries(fe_st PRIVATE
         -Wl,--no-as-needed
         -lrt -ldl -lpthread -lgcov
         exe_graph
-        lowering
-        graph
+        lowering_pkg
+        graph_pkg
+        air_headers
+        metadef_headers
         metadef
-#        graph_base
+        register_pkg
+        graph_base_pkg
         $<BUILD_INTERFACE:atrace_headers>
         atrace_stub
-        register
         opp_registry
         op_tiling_rt2_stub
         ge_common_pkg

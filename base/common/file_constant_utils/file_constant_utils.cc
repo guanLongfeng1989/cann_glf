@@ -152,9 +152,9 @@ Status FileConstantUtils::CopyOneWeightFromFileWithFilehandler(const void *const
       copy_len_once = file_constant_size - used_memory;
     }
     if (left_size < (used_memory + copy_len_once)) {
-      GELOGE(GRAPH_FAILED, "copy failed for lack memory, free size is %zu, need memroy is %zu.", left_size,
+      GELOGE(GRAPH_FAILED, "copy failed for lack memory, free size is %zu, need memory is %zu.", left_size,
              used_memory + copy_len_once);
-      REPORT_INNER_ERR_MSG("E19999", "copy failed for lack memory, free size is %zu, need memroy is %zu.", left_size,
+      REPORT_INNER_ERR_MSG("E19999", "copy failed for lack memory, free size is %zu, need memory is %zu.", left_size,
                         used_memory + copy_len_once);
       ret = FAILED;
       break;
@@ -162,9 +162,9 @@ Status FileConstantUtils::CopyOneWeightFromFileWithFilehandler(const void *const
 
     GELOGI("copy %zu bytes to memory, path = %s.", copy_len_once, file_path.c_str());
     void *const cur_dev_ptr = reinterpret_cast<void *>(PtrToValue(curr_dev_ptr) + used_memory);
-    const rtError_t rts_error =
-      rtMemcpy(cur_dev_ptr, left_size - used_memory, &compress_nodes[0U], copy_len_once, RT_MEMCPY_HOST_TO_DEVICE);
-    if (rts_error != RT_ERROR_NONE) {
+    const aclError rts_error =
+      aclrtMemcpy(cur_dev_ptr, left_size - used_memory, &compress_nodes[0U], copy_len_once, ACL_MEMCPY_HOST_TO_DEVICE);
+    if (rts_error != ACL_SUCCESS) {
       GELOGE(GRAPH_FAILED, "copy failed, result code = %d.", rts_error);
       REPORT_INNER_ERR_MSG("E19999", "copy failed, result code = %d.", rts_error);
       ret = RT_ERROR_TO_GE_STATUS(rts_error);
@@ -622,7 +622,7 @@ Status FileConstantUtils::ConvertToFileConstants(const ConstNodeWeightHashMap &c
 Status FileConstantUtils::ConvertConstToFileConst(const ComputeGraphPtr &compute_graph, bool all_in_one) {
   const auto &const_to_weight_hash_map = GetAllConstNodesAndWeightHash(compute_graph);
   if (const_to_weight_hash_map.empty()) {
-    GELOGI("Can not find valid const nodes on graph:%s, skip conversion", compute_graph->GetName().c_str());
+    GELOGI("Cannot find valid const nodes on graph:%s, skip conversion", compute_graph->GetName().c_str());
     return SUCCESS;
   }
   const auto &external_weight_manager = ExternalWeightManagerPool::Instance().GetManager(GetContext().SessionId());
@@ -766,8 +766,8 @@ Status FileConstantUtils::MoveFilePath(const std::map<std::string, std::string> 
   for (const auto &file_path : old_file_to_new_file) {
     const auto &old_path = file_path.first;
     const auto &new_path = file_path.second;
-    GE_ASSERT_TRUE(!old_path.empty(), "Old fileconstant path can not be null");
-    GE_ASSERT_TRUE(!new_path.empty(), "New fileconstant path can not be null");
+    GE_ASSERT_TRUE(!old_path.empty(), "Old fileconstant path cannot be null");
+    GE_ASSERT_TRUE(!new_path.empty(), "New fileconstant path cannot be null");
 
     auto pos = old_path.rfind('/');
     GE_ASSERT_TRUE(pos != std::string::npos, "File path:%s is invalid.", old_path.c_str());

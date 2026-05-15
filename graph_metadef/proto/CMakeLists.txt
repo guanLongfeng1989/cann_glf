@@ -58,13 +58,6 @@ set(METADEF_GRAPH_PROTO_SRCS
         "${CMAKE_BINARY_DIR}/proto/metadef_protos/proto/task_mobile.pb.cc"
         )
 
-if(NOT (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC))
-    list(APPEND METADEF_GRAPH_PROTO_SRCS
-        "${CMAKE_BINARY_DIR}/proto/metadef_protos/proto/dump_task.pb.cc"
-        "${CMAKE_BINARY_DIR}/proto/metadef_protos/proto/op_mapping.pb.cc"
-    )
-endif()
-
 set(METADEF_TENSORFLOW_PROTO_SRCS
         "${CMAKE_BINARY_DIR}/proto/metadef_protos/proto/tensorflow/graph.pb.cc"
         "${CMAKE_BINARY_DIR}/proto/metadef_protos/proto/tensorflow/node_def.pb.cc"
@@ -96,7 +89,7 @@ target_compile_definitions(metadef_graph_protos_obj PRIVATE
         )
 target_link_libraries(metadef_graph_protos_obj PRIVATE ascend_protobuf intf_pub)
 target_compile_options(metadef_graph_protos_obj PRIVATE
-        $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-O2 -fPIC -Wextra -Wfloat-equal>
+        $<$<CONFIG:Release>:-O2>
         $<$<OR:$<STREQUAL:${PRODUCT_SIDE},host>,$<STREQUAL:${ENABLE_OPEN_SRC},True>>:-fexceptions>
         $<$<OR:$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>,$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>: -fno-common -Wextra -Wfloat-equal>
         $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Debug>>:/MTd>
@@ -110,7 +103,7 @@ target_compile_definitions(metadef_tensorflow_protos_obj PRIVATE
         )
 target_link_libraries(metadef_tensorflow_protos_obj PRIVATE ascend_protobuf intf_pub)
 target_compile_options(metadef_tensorflow_protos_obj PRIVATE
-        $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-O2 -fPIC -Wextra -Wfloat-equal>
+        $<$<CONFIG:Release>:-O2>
         $<$<OR:$<STREQUAL:${PRODUCT_SIDE},host>,$<STREQUAL:${ENABLE_OPEN_SRC},True>>:-fexceptions>
         $<$<OR:$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>,$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>: -fno-common -Wextra -Wfloat-equal>
         $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Debug>>:/MTd>
@@ -124,7 +117,7 @@ target_compile_definitions(metadef_aicpu_protos_obj PRIVATE
         )
 target_link_libraries(metadef_aicpu_protos_obj PRIVATE ascend_protobuf intf_pub)
 target_compile_options(metadef_aicpu_protos_obj PRIVATE
-        $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-O2 -fPIC -Wextra -Wfloat-equal>
+        $<$<CONFIG:Release>:-O2>
         $<$<OR:$<STREQUAL:${PRODUCT_SIDE},host>,$<STREQUAL:${ENABLE_OPEN_SRC},True>>:-fexceptions>
         $<$<OR:$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>,$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>: -fno-common -Wextra -Wfloat-equal>
         $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Debug>>:/MTd>
@@ -138,7 +131,7 @@ target_compile_definitions(metadef_attr_group_protos_obj PRIVATE
         )
 target_link_libraries(metadef_attr_group_protos_obj PRIVATE ascend_protobuf intf_pub)
 target_compile_options(metadef_attr_group_protos_obj PRIVATE
-        $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-O2 -fPIC -Wextra -Wfloat-equal>
+        $<$<CONFIG:Release>:-O2>
         $<$<OR:$<STREQUAL:${PRODUCT_SIDE},host>,$<STREQUAL:${ENABLE_OPEN_SRC},True>>:-fexceptions>
         $<$<OR:$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>,$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>: -fno-common -Wextra -Wfloat-equal>
         $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Debug>>:/MTd>
@@ -189,6 +182,6 @@ set_target_properties(stub_op_common PROPERTIES
 )
 
 ############ install ############
-install(TARGETS stub_op_common OPTIONAL
+install(TARGETS stub_op_common ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/stub
 )
