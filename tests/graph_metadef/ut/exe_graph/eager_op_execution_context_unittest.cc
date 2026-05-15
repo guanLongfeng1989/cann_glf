@@ -268,6 +268,24 @@ TEST_F(EagerOpExecutionContextUT, MallocOutputTensorReuseStaticAddr) {
   EXPECT_EQ(in_2_out_2_case_.workspace_mems->size(), 0UL);
 }
 
+TEST_F(EagerOpExecutionContextUT, MallocOutputTensorShareGtdToTd) {
+  auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
+  ASSERT_NE(context, nullptr);
+  ASSERT_EQ(in_2_out_2_case_.output_tensors[1].GetAddr(), nullptr);
+
+  auto output_tensor = context->MallocOutputTensor(1, {{2, 2}, {2, 2}},
+                                                  {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()},
+                                                  ge::DT_FLOAT16);
+  ASSERT_NE(output_tensor, nullptr);
+  EXPECT_EQ(output_tensor->GetOriginShape(), Shape({2, 2}));
+  EXPECT_EQ(output_tensor->GetStorageShape(), Shape({2, 2}));
+  EXPECT_EQ(output_tensor->GetDataType(), ge::DT_FLOAT16);
+  EXPECT_EQ(output_tensor->GetSize(), 512UL);
+  ASSERT_NE(output_tensor->GetAddr(), nullptr);
+  EXPECT_EQ(in_2_out_2_case_.workspace_mems->size(), 0UL);
+  EXPECT_EQ(output_tensor->MutableTensorData().Free(), ge::GRAPH_SUCCESS);
+}
+
 TEST_F(EagerOpExecutionContextUT, MallocFreeWorkSpaceOk) {
   auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
   ASSERT_NE(context, nullptr);
