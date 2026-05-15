@@ -61,7 +61,11 @@ class TestApiIsnan32 : public ::testing::Test, public testing::WithParamInterfac
 
 TEST_P(TestApiIsnan32, Calc) {
   const int size = this->GetParam();
-  UnaryTest<float, uint8_t>(size, IsnanExtend<float>, ExpectGen, IsnanGen, IsnanCompare);
+  UnaryTest<float, uint8_t>(size,
+    [](LocalTensor<uint8_t> &y, LocalTensor<float> &x, LocalTensor<uint8_t> &tmp, int size) {
+      IsnanExtend(y, x, size);
+    },
+    ExpectGen, IsnanGen, IsnanCompare);
 }
 
 INSTANTIATE_TEST_SUITE_P(DiffLength, TestApiIsnan32,
@@ -83,7 +87,11 @@ class TestApiIsnan16 : public testing::Test, public testing::WithParamInterface<
 
 TEST_P(TestApiIsnan16, Calc) {
   int size = this->GetParam();
-  UnaryTest<half, uint8_t>(size, IsnanExtend<half>, ExpectGen, IsnanGenHalf, IsnanCompare);
+  UnaryTest<half, uint8_t>(size,
+    [](LocalTensor<uint8_t> &y, LocalTensor<half> &x, LocalTensor<uint8_t> &tmp, int size) {
+      IsnanExtend(y, x, size);
+    },
+    ExpectGen, IsnanGenHalf, IsnanCompare);
 }
 
 INSTANTIATE_TEST_SUITE_P(DiffLength, TestApiIsnan16,

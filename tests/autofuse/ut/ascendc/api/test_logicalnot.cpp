@@ -40,8 +40,13 @@ class TestApiLogicalNot8 : public testing::Test, public testing::WithParamInterf
 
 TEST_P(TestApiLogicalNot8, Calc) {
   int size = this->GetParam();
-  UnaryTest<uint8_t, half>(size, LogicalNot<uint8_t>, LogicalNotExpectGenUInt8, LogicalNotSrcGenUInt8,
-                     LogicalNotCompareGenUInt8);
+  UnaryTest<uint8_t, half>(size,
+    [](LocalTensor<half> &y, LocalTensor<uint8_t> &x, LocalTensor<uint8_t> &tmp, int size) {
+      LocalTensor<half> ones = tmp.ReinterpretCast<half>();
+      Duplicate(ones, (half)1.0, ONE_BLK_SIZE / sizeof(half));
+      LogicalNot(y, x, ones, size, tmp);
+    },
+    LogicalNotExpectGenUInt8, LogicalNotSrcGenUInt8, LogicalNotCompareGenUInt8);
 }
 
 INSTANTIATE_TEST_SUITE_P(DiffLength, TestApiLogicalNot8,
@@ -81,8 +86,13 @@ class TestApiLogicalNotInt64 : public testing::Test, public testing::WithParamIn
 
 TEST_P(TestApiLogicalNotInt64, Calc) {
   int size = this->GetParam();
-  UnaryTest<int64_t, half>(size, LogicalNot<int64_t>, LogicalNotExpectGenInt64, LogicalNotSrcGenInt64,
-                     LogicalNotCompareGenInt64);
+  UnaryTest<int64_t, half>(size,
+    [](LocalTensor<half> &y, LocalTensor<int64_t> &x, LocalTensor<uint8_t> &tmp, int size) {
+      LocalTensor<half> ones = tmp.ReinterpretCast<half>();
+      Duplicate(ones, (half)1.0, ONE_BLK_SIZE / sizeof(half));
+      LogicalNot(y, x, ones, size, tmp);
+    },
+    LogicalNotExpectGenInt64, LogicalNotSrcGenInt64, LogicalNotCompareGenInt64);
 }
 
 INSTANTIATE_TEST_SUITE_P(DiffLength, TestApiLogicalNotInt64,
