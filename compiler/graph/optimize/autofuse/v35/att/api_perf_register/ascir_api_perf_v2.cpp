@@ -388,6 +388,39 @@ ge::Status ReduceAllApi(const std::vector<TensorShapeInfo> &input_shapes,
   return ReduceMinApi(input_shapes, output_shapes, node, perf_res);
 }
 
+bool HasReduceCodegenInfo(const NodeInfo &node)
+{
+  return node.reduce_codegen_info.mode != ReduceCodegenMode::kUnknown;
+}
+
+ge::Status MaxApi(const std::vector<TensorShapeInfo> &input_shapes, const std::vector<TensorShapeInfo> &output_shapes,
+                  const NodeInfo &node, PerfOutputInfo &perf_res)
+{
+  return HasReduceCodegenInfo(node) ? ReduceMaxApi(input_shapes, output_shapes, node, perf_res)
+                                    : ElementwiseMaxApi(input_shapes, output_shapes, node, perf_res);
+}
+
+ge::Status MinApi(const std::vector<TensorShapeInfo> &input_shapes, const std::vector<TensorShapeInfo> &output_shapes,
+                  const NodeInfo &node, PerfOutputInfo &perf_res)
+{
+  return HasReduceCodegenInfo(node) ? ReduceMinApi(input_shapes, output_shapes, node, perf_res)
+                                    : ElementwiseMinApi(input_shapes, output_shapes, node, perf_res);
+}
+
+ge::Status AnyApi(const std::vector<TensorShapeInfo> &input_shapes, const std::vector<TensorShapeInfo> &output_shapes,
+                  const NodeInfo &node, PerfOutputInfo &perf_res)
+{
+  return HasReduceCodegenInfo(node) ? ReduceAnyApi(input_shapes, output_shapes, node, perf_res)
+                                    : ElementwiseMaxApi(input_shapes, output_shapes, node, perf_res);
+}
+
+ge::Status AllApi(const std::vector<TensorShapeInfo> &input_shapes, const std::vector<TensorShapeInfo> &output_shapes,
+                  const NodeInfo &node, PerfOutputInfo &perf_res)
+{
+  return HasReduceCodegenInfo(node) ? ReduceAllApi(input_shapes, output_shapes, node, perf_res)
+                                    : ElementwiseMinApi(input_shapes, output_shapes, node, perf_res);
+}
+
 ge::Status NegApi([[maybe_unused]] const std::vector<TensorShapeInfo> &input_shapes,
                   [[maybe_unused]] const std::vector<TensorShapeInfo> &output_shapes,
                   [[maybe_unused]] const NodeInfo &node, PerfOutputInfo &perf_res) {
@@ -604,12 +637,16 @@ REGISTER_EVAL_FUNC_TAG(kRsqrt, V2, ascir_v2::RsqrtApi);
 REGISTER_EVAL_FUNC_TAG(kDiv, V2, ascir_v2::DivApi);
 REGISTER_EVAL_FUNC_TAG(kReciprocal, V2, ascir_v2::ReciprocalApi);
 REGISTER_EVAL_FUNC_TAG(kRelu, V2, ascir_v2::ReluApi);
-REGISTER_EVAL_FUNC_TAG(kMax, V2, ascir_v2::ReduceMaxApi);
-REGISTER_EVAL_FUNC_TAG(kMin, V2, ascir_v2::ReduceMinApi);
+REGISTER_EVAL_FUNC_TAG(kMax, V2, ascir_v2::MaxApi);
+REGISTER_EVAL_FUNC_TAG(kMin, V2, ascir_v2::MinApi);
 REGISTER_EVAL_FUNC_TAG(kMaximum, V2, ascir_v2::ElementwiseMaxApi);
 REGISTER_EVAL_FUNC_TAG(kMinimum, V2, ascir_v2::ElementwiseMinApi);
-REGISTER_EVAL_FUNC_TAG(kAny, V2, ascir_v2::ReduceAnyApi);
-REGISTER_EVAL_FUNC_TAG(kAll, V2, ascir_v2::ReduceAllApi);
+REGISTER_EVAL_FUNC_TAG(kAny, V2, ascir_v2::AnyApi);
+REGISTER_EVAL_FUNC_TAG(kAll, V2, ascir_v2::AllApi);
+REGISTER_EVAL_FUNC_TAG(kReduceMax, V2, ascir_v2::ReduceMaxApi);
+REGISTER_EVAL_FUNC_TAG(kReduceMin, V2, ascir_v2::ReduceMinApi);
+REGISTER_EVAL_FUNC_TAG(kReduceAny, V2, ascir_v2::ReduceAnyApi);
+REGISTER_EVAL_FUNC_TAG(kReduceAll, V2, ascir_v2::ReduceAllApi);
 REGISTER_EVAL_FUNC_TAG(kNeg, V2, ascir_v2::NegApi);
 REGISTER_EVAL_FUNC_TAG(kMean, V2, ascir_v2::MeanApi);
 REGISTER_EVAL_FUNC_TAG(kAdd, V2, ascir_v2::AddApi);
@@ -683,11 +720,14 @@ ApiPerfRegister<ApiPerf> maximum_api_perf_v2(ApiPerfRegisterV2(kMaximum, GetPerf
                                                                &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> minimum_api_perf_v2(ApiPerfRegisterV2(kMinimum, GetPerfFunc(kMinimum + "V2"), nullptr,
                                                                &perf_param_table_v2, &tiling_schedule_config_table_v2));
-ApiPerfRegister<ApiPerf> reduce_max_api_perf_v2(ApiPerfRegisterV2(kMax, GetPerfFunc(kMax + "V2"), nullptr,
+ApiPerfRegister<ApiPerf> max_api_perf_v2(ApiPerfRegisterV2(kMax, GetPerfFunc(kMax + "V2"), nullptr,
+                                                           &perf_param_table_v2, &tiling_schedule_config_table_v2));
+ApiPerfRegister<ApiPerf> reduce_max_api_perf_v2(ApiPerfRegisterV2(kReduceMax, GetPerfFunc(kReduceMax + "V2"), nullptr,
                                                                   &perf_param_table_v2, &tiling_schedule_config_table_v2));
-ApiPerfRegister<ApiPerf> reduce_min_api_perf_v2(ApiPerfRegisterV2(kMin, GetPerfFunc(kMin + "V2"), nullptr,
+ApiPerfRegister<ApiPerf> min_api_perf_v2(ApiPerfRegisterV2(kMin, GetPerfFunc(kMin + "V2"), nullptr,
+                                                           &perf_param_table_v2, &tiling_schedule_config_table_v2));
+ApiPerfRegister<ApiPerf> reduce_min_api_perf_v2(ApiPerfRegisterV2(kReduceMin, GetPerfFunc(kReduceMin + "V2"), nullptr,
                                                                   &perf_param_table_v2, &tiling_schedule_config_table_v2));
-ApiPerfRegister<ApiPerf> min_api_perf_v2(ApiPerfRegisterV2(kMin, GetPerfFunc(kMin), nullptr, &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> mul_api_perf_v2(ApiPerfRegisterV2(kMul, GetPerfFunc(kMul + "V2"), nullptr,
                                                            &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> neg_api_perf_v2(ApiPerfRegisterV2(kNeg, GetPerfFunc(kNeg + "V2"), nullptr,
@@ -743,10 +783,13 @@ ApiPerfRegister<ApiPerf> store_api_perf_v2(ApiPerfRegisterV2(kStore, GetPerfFunc
                                                              &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> nddma_api_perf_v2(ApiPerfRegisterV2(kNddma, GetPerfFunc(kNddma + "V2"), nullptr,
                                                             &perf_param_table_v2, &tiling_schedule_config_table_v2));                                                             
-// 暂时使用UnitVector，后续修改为对应Reduce的性能公式
-ApiPerfRegister<ApiPerf> reduce_all_api_perf_v2(ApiPerfRegisterV2(kAll, GetPerfFunc(kAll + "V2"), nullptr,
+ApiPerfRegister<ApiPerf> all_api_perf_v2(ApiPerfRegisterV2(kAll, GetPerfFunc(kAll + "V2"), nullptr,
+                                                           &perf_param_table_v2, &tiling_schedule_config_table_v2));
+ApiPerfRegister<ApiPerf> reduce_all_api_perf_v2(ApiPerfRegisterV2(kReduceAll, GetPerfFunc(kReduceAll + "V2"), nullptr,
                                                                   &perf_param_table_v2, &tiling_schedule_config_table_v2));
-ApiPerfRegister<ApiPerf> reduce_any_api_perf_v2(ApiPerfRegisterV2(kAny, GetPerfFunc(kAny + "V2"), nullptr,
+ApiPerfRegister<ApiPerf> any_api_perf_v2(ApiPerfRegisterV2(kAny, GetPerfFunc(kAny + "V2"), nullptr,
+                                                           &perf_param_table_v2, &tiling_schedule_config_table_v2));
+ApiPerfRegister<ApiPerf> reduce_any_api_perf_v2(ApiPerfRegisterV2(kReduceAny, GetPerfFunc(kReduceAny + "V2"), nullptr,
                                                                   &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> reduce_mean_api_perf_v2(ApiPerfRegisterV2(kMean, GetPerfFunc(kMean + +"V2"), nullptr,
                                                                    &perf_param_table_v2, &tiling_schedule_config_table_v2));
@@ -789,10 +832,6 @@ ApiPerfRegister<ApiPerf> isnan_api_perf_v2(ApiPerfRegisterV2(kIsnan, GetPerfFunc
                                                              &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> isfinite_api_perf_v2(ApiPerfRegisterV2(kIsFinite, GetPerfFunc(kUnitVector), nullptr,
                                                                 &perf_param_table_v2, &tiling_schedule_config_table_v2));
-ApiPerfRegister<ApiPerf> mean_api_perf_v2(ApiPerfRegisterV2(kMean, GetPerfFunc(kUnitVector), nullptr,
-                                                            &perf_param_table_v2, &tiling_schedule_config_table_v2));
-ApiPerfRegister<ApiPerf> prod_api_perf_v2(ApiPerfRegisterV2(kProd, GetPerfFunc(kUnitVector), nullptr,
-                                                            &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> sigmoid_api_perf_v2(ApiPerfRegisterV2(kSigmoid, GetPerfFunc(kSigmoid + "V2"), nullptr,
                                                                &perf_param_table_v2, &tiling_schedule_config_table_v2));
 ApiPerfRegister<ApiPerf> true_div_api_perf_v2(ApiPerfRegisterV2(kTrueDiv, GetPerfFunc(kDiv + "V2"), nullptr,

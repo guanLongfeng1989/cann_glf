@@ -743,7 +743,8 @@ ge::Status AscendGraphParser::GetNodeFromData(const ge::AscNodePtr &ge_node, Nod
 namespace {
 bool IsReducePerfNode(const std::string &node_type)
 {
-  static const std::set<std::string> kReduceTypes = {kMax, kMin, kMean, kProd, kSum, kAny, kAll};
+  static const std::set<std::string> kReduceTypes = {kMax,       kMin,       kMean,      kProd,     kSum, kAny,
+                                                     kAll,       kReduceMax, kReduceMin, kReduceAny, kReduceAll};
   return kReduceTypes.count(node_type) != 0U;
 }
 
@@ -821,6 +822,8 @@ ge::Status FillReduceCodegenInfo(const ge::AscNodePtr &ge_node, const ScheduleAt
   GE_ASSERT_SUCCESS(FillReduceReuseSource(ge_node, node_info.reduce_codegen_info));
   if (!IsNeedMultiReduceFromNodeInfo(node_info, attrs)) {
     node_info.reduce_codegen_info.mode = ReduceCodegenMode::kSingleReduce;
+  } else {
+    node_info.reduce_codegen_info.mode = ReduceCodegenMode::kMultiReduceCopy;
   }
   return ge::SUCCESS;
 }
