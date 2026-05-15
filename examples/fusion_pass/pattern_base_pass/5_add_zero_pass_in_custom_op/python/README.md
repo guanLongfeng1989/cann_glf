@@ -9,7 +9,6 @@
   - `Data + Const -> Identity -> TensorMove -> AddCustom -> AddCustom`
 - `meet_requirements()` 中读取匹配到的 `Const.value`，按 C++ sample 同样的规则判断零值
 - `replacement()` 用 `AddCustom(input0, input1)` 替换匹配到的加零结构
-- 当前支持与 C++ sample 一致的 `DT_FLOAT`、`DT_DOUBLE`、`DT_INT32`、`DT_FLOAT16`
 
 ## 目录结构
 
@@ -29,8 +28,11 @@ python/
 - 已安装图编译流程相关 Python 依赖：`attrs`、`decorator`、`sympy`、`numpy`、`psutil`、`scipy`
 
 run 包已包含 GE Python 运行时所需的 `ge_py` wheel，本节不需要再单独安装 `ge_py-*.whl`。
-但 run 包不会内置本样例的 `AddCustom` Python ES API，需要先根据 `cpp/proto/add_custom_proto.cc`
-生成 `es_custom` wheel 后再运行 Python pass。
+但 run 包不会内置本样例的 `AddCustom` Python ES API，需要先根据 `cpp/proto/add_custom_proto.cc` 生成 `es_custom` wheel 后再运行 Python pass。
+
+## 准备工作
+
+编写自定义算子的 Python pass 前，需要先完成自定义算子工程创建、算子实现、算子包编译部署以及算子适配开发，可参考 [C++ 样例准备工作](../cpp/README.md#准备工作)。
 
 ## 使用方式
 
@@ -41,14 +43,12 @@ run 包已包含 GE Python 运行时所需的 `ge_py` wheel，本节不需要再
    cmake --build build --target build_es_custom -j$(nproc)
    ```
 
-   本目录的 `CMakeLists.txt` 复用 C++ 样例中的 `../cpp/proto/add_custom_proto.cc`，
-   通过 `add_es_library_and_whl` 生成 `es_custom` 的 C/C++ 库和 Python wheel。
+   本目录的 `CMakeLists.txt` 复用 C++ 样例中的 `../cpp/proto/add_custom_proto.cc`，通过 `add_es_library_and_whl` 生成 `es_custom` 的 C/C++ 库和 Python wheel。
 
 2. 安装生成的 Python 包，并让当前 Python 进程能找到包和对应的动态库：
 
    ```bash
-   pip install --force-reinstall --upgrade --target ./build/whl_package \
-       ./build/es_output/whl/es_custom-1.0.0-py3-none-any.whl
+   pip install --force-reinstall --upgrade --target ./build/whl_package ./build/es_output/whl/es_custom-1.0.0-py3-none-any.whl
    export PYTHONPATH="$PWD/build/whl_package:${PYTHONPATH:-}"
    export LD_LIBRARY_PATH="$PWD/build/es_output/lib64:${LD_LIBRARY_PATH:-}"
    ```

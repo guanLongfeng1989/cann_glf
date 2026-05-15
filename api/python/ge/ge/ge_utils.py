@@ -24,6 +24,19 @@ class GeUtils:
 
     @staticmethod
     def infer_shape(graph: "Graph", input_shapes: List[List[int]]) -> None:
+        """Infer shapes for a graph with the given input shapes.
+
+        This API only runs shape inference and does not apply other graph
+        optimizations, such as constant folding or dead edge elimination.
+
+        Args:
+            graph: Graph object to run shape inference on.
+            input_shapes: Input shape list. Each element describes one graph input shape.
+
+        Raises:
+            TypeError: If input_shapes is not a list of integer shape lists.
+            RuntimeError: If shape inference fails.
+        """
         flat_dims, shape_ranks = GeUtils._normalize_input_shapes(input_shapes)
         dims_num = len(flat_dims)
         shape_num = len(shape_ranks)
@@ -37,6 +50,17 @@ class GeUtils:
 
     @staticmethod
     def check_node_support_on_aicore(node: "Node") -> Tuple[bool, str]:
+        """Check whether a node is supported on AICore.
+
+        Args:
+            node: Node object to check.
+
+        Returns:
+            Tuple of (is_supported, unsupported_reason).
+
+        Raises:
+            RuntimeError: If AICore support checking fails.
+        """
         is_supported = ctypes.c_bool(False)
         unsupported_reason = ctypes.POINTER(ctypes.c_char)()
         ret = ge_utils_lib.GeApiWrapper_GeUtils_CheckNodeSupportOnAicore(

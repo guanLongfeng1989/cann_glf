@@ -34,9 +34,12 @@ except ImportError:
     ConcatV2 = None
 
 try:
-    from ge.es.nn import Conv2DV2 as Conv2D
+    from ge.es.nn import Conv2D
 except ImportError:
-    Conv2D = None
+    try:
+        from ge.es.all import Conv2D
+    except ImportError:
+        Conv2D = None
 
 
 def _require_es_apis() -> None:
@@ -46,7 +49,7 @@ def _require_es_apis() -> None:
         )
     if Conv2D is None:
         raise RuntimeError(
-            "未找到 ge.es.nn.Conv2DV2。当前样例优先复用本地 run 包中的 ES Python API，"
+            "未找到 ge.es.nn.Conv2D。当前样例优先复用本地 run 包中的 ES Python API，"
             "请先 source CANN 环境并确认已安装 ops 包。"
         )
     if Concat is None and ConcatV2 is None:
@@ -68,8 +71,8 @@ def _infer_shape_and_check_support(matched_node: Node, graph: Graph) -> bool:
 
     try:
         GeUtils.infer_shape(graph, input_shapes)
-    except RuntimeError:
-        print("InferShape failed")
+    except RuntimeError as exc:
+        print(f"InferShape failed, reason: {exc}")
         return False
 
     for graph_node in graph.get_all_nodes():
@@ -115,7 +118,6 @@ class PythonDecomposeGroupedConvToSplitedPass(DecomposePass):
             strides = node.get_attr("strides")
             pads = node.get_attr("pads")
             dilations = node.get_attr("dilations")
-            data_format = node.get_attr("data_format")
         except RuntimeError as exc:
             raise RuntimeError("Get attributes failed") from exc
 
@@ -133,11 +135,11 @@ class PythonDecomposeGroupedConvToSplitedPass(DecomposePass):
                 filter_slice,
                 None,
                 None,
-                strides,
-                pads,
-                dilations,
-                1,
-                "NCHW",
+                strides=strides,
+                pads=pads,
+                dilations=dilations,
+                groups=1,
+                data_format="NCHW",
             )
 
             desc = TensorDesc([], Format.FORMAT_NCHW, DataType.DT_FLOAT)
@@ -158,5 +160,5 @@ class PythonDecomposeGroupedConvToSplitedPass(DecomposePass):
 
 if __name__ == "__main__":
     print("PythonDecomposeGroupedConvToSplitedPass 已注册。")
-    print("请先 source CANN 环境，并确认 ge.es.math / ge.es.nn 可导入，然后通过 ASCEND_GE_PY_PASS_PATH 指向本文件，例如：")
+    print("请先 source CANN 环境，并确认 ge.es.math / ge.es.nn / ge.es.all 可导入，然后通过 ASCEND_GE_PY_PASS_PATH 指向本文件，例如：")
     print("  export ASCEND_GE_PY_PASS_PATH=$PWD/python/src/python_decompose_pass.py")

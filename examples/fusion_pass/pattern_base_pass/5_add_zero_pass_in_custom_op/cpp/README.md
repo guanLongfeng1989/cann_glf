@@ -10,7 +10,6 @@
 ## 目录结构
 
 ```
-cpp/
 ├── README.md                     // C++ 样例说明
 ├── src
 │   ├──addcustom_zero_pass.cpp   // pass实现文件 
