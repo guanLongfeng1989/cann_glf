@@ -150,12 +150,6 @@ rtError_t rtStreamWaitEvent(rtStream_t stream, rtEvent_t event)
     return RT_ERROR_NONE;
 }
 
-rtError_t rtGetDeviceCount(int32_t* count)
-{
-    *count = 1;
-    return RT_ERROR_NONE;
-}
-
 rtError_t rtDeviceReset(int32_t device)
 {
     return RT_ERROR_NONE;
@@ -399,11 +393,6 @@ rtError_t rtMemSetRC(const void *devPtr, uint64_t size, uint32_t readCount)
 rtError_t rtStreamActive(rtStream_t active_stream, rtStream_t stream)
 {
     return RT_ERROR_NONE;
-}
-
-rtError_t rtGetAiCpuCount(uint32_t *aiCpuCnt)
-{
-  return RT_ERROR_NONE;
 }
 
 rtError_t rtGetDevice(int32_t *device)

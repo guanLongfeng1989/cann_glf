@@ -526,23 +526,24 @@ rtError_t rtEventCreateWithFlag(rtEvent_t* event, uint32_t flag)
  * @return RT_ERROR_INVALID_DEVICE for invalid device handle
  * @return ERROR_RECYCLE for switching task init failed or submit failed
  */
-rtError_t rtStreamSwitchEx(void *ptr,  rtCondition_t condition, void *value_ptr,
-                           rtStream_t true_stream, rtStream_t stream, rtSwitchDataType_t dataType)
+rtError_t aclrtSwitchStream(void *leftValue, aclrtCondition cond, void *rightValue,
+                            aclrtCompareDataType dataType, aclrtStream trueStream,
+                            aclrtStream falseStream, aclrtStream stream)
 {
     stream_class* rtstream = NULL;
-    rtstream = (stream_class*)true_stream;
+    rtstream = (stream_class*)trueStream;
     stream_class* rtstreamMain = (stream_class*)stream;
     s64 mem_value;
     s64 mem_value2;
-    if (dataType == RT_SWITCH_INT32) {
-        mem_value = *static_cast<s32*>(ptr);
-        mem_value2 = *static_cast<s32*>(value_ptr);
+    if (dataType == ACL_RT_SWITCH_INT32) {
+        mem_value = *static_cast<s32*>(leftValue);
+        mem_value2 = *static_cast<s32*>(rightValue);
     } else {
-        mem_value = *static_cast<s64*>(ptr);
-        mem_value2 = *static_cast<s64*>(value_ptr);
+        mem_value = *static_cast<s64*>(leftValue);
+        mem_value2 = *static_cast<s64*>(rightValue);
     }
-    switch (condition) {
-        case RT_EQUAL :
+    switch (cond) {
+        case ACL_RT_EQUAL :
             if (mem_value == mem_value2) {
                 rtstream->set_stream_enabled(true);
                 rtstreamMain->set_stream_enabled(false);
@@ -552,7 +553,7 @@ rtError_t rtStreamSwitchEx(void *ptr,  rtCondition_t condition, void *value_ptr,
                 rtstreamMain->set_stream_enabled(true);
             }
             break;
-        case RT_NOT_EQUAL:
+        case ACL_RT_NOT_EQUAL:
             if (mem_value != mem_value2) {
                 rtstream->set_stream_enabled(true);
                 rtstreamMain->set_stream_enabled(false);
@@ -590,32 +591,6 @@ rtError_t rtModelCreate(rtModel_t *model, uint32_t flag)
     *model = (rtModel_t)1;
     return RT_ERROR_NONE;
 }
-rtError_t rtGetDeviceCount(int32_t* count);
-
-
-/*****************************************************************************
- 函 数 名  : rtGetDeviceCount
- 功能描述  : 获取设备数量
- 输入参数  : int32_t *count
- 输出参数  : 无
- 返 回 值  : rtError_t
- 调用函数  :
- 被调函数  :
-
- 修改历史      :
-  1.日    期   : 2017年12月9日
-    作    者   : p00335137
-    修改内容   : 新生成函数
-
-*****************************************************************************/
-rtError_t rtGetDeviceCount( int32_t* count )
-{
-    /*打桩函数先默认设备上芯片数量为8*/
-    *count = 8;
-
-    return RT_ERROR_NONE;
-}
-
 rtError_t rtSetDeviceV2(int32_t device, rtDeviceMode deviceMode)
 {
     current_dev = device;
