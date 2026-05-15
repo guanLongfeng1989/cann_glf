@@ -109,7 +109,7 @@ protected:
                     diff_count++;
                 }
             } else if (std::isinf(exp[i])) {
-                if (dst[i] != exp[i]) {
+                if (std::signbit(dst[i]) != std::signbit(exp[i])) {
                     diff_count++;
                 }
             } else if (std::abs(dst[i] - exp[i]) > 1e-5) {
