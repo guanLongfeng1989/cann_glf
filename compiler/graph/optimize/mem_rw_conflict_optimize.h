@@ -11,6 +11,9 @@
 #ifndef GE_GRAPH_OPTIMIZE_MEM_RW_CONFLICT_OPTIMIZE_H_
 #define GE_GRAPH_OPTIMIZE_MEM_RW_CONFLICT_OPTIMIZE_H_
 
+#include <cstdint>
+
+#include "framework/common/ge_inner_error_codes.h"
 #include "graph/compute_graph.h"
 
 namespace ge {
