@@ -41,6 +41,8 @@ namespace {
   std::shared_ptr<std::map<std::string, OpCreatorV2>> backup_operator_creators_v2_;
   std::shared_ptr<std::map<std::string, OpCreator>> backup_operator_creators_v1_;
 }
+backup_operator_creators_v2_ = nullptr;
+backup_operator_creators_v1_ = nullptr;
 std::shared_ptr<std::map<std::string, OpCreator>> OperatorFactoryImpl::operator_creators_;
 std::shared_ptr<std::map<std::string, OpCreatorV2>> OperatorFactoryImpl::operator_creators_v2_;
 std::shared_ptr<std::map<std::string, InferShapeFunc>> OperatorFactoryImpl::operator_infershape_funcs_;
