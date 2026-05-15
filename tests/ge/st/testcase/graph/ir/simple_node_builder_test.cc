@@ -12,7 +12,7 @@
 #include <ge_running_env/ge_running_env_faker.h>
 #include <ge_running_env/fake_op.h>
 #include "api/gelib/gelib.h"
-#include "external/graph/ir_recoverable_node_builder.h"
+#include "external/graph/simple_node_builder.h"
 #include "graph/op_desc.h"
 #include "graph/utils/node_adapter.h"
 #include "graph/utils/graph_utils_ex.h"
@@ -43,7 +43,7 @@ REG_OP(STTestDynamicForIRBuilder)
     .ATTR(N, Int, 1)
     .OP_END_FACTORY_REG(STTestDynamicForIRBuilder)
 
-class IrRecoverableNodeBuilderSTTest : public testing::Test {
+class SimpleNodeBuilderSTTest : public testing::Test {
  protected:
   static void SetUpTestSuite() {
     std::map<std::string, std::string> options;
@@ -85,11 +85,11 @@ class IrRecoverableNodeBuilderSTTest : public testing::Test {
 };
 
 // ST: 基本构建 - 验证 IR 恢复在完整运行环境中正常工作
-TEST_F(IrRecoverableNodeBuilderSTTest, BuildBasicNodeInRunningEnv) {
+TEST_F(SimpleNodeBuilderSTTest, BuildBasicNodeInRunningEnv) {
   Graph graph("st_test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("STTestAddForIRBuilder")
       .Name("add_node")
       .AddInput("x1")
@@ -110,14 +110,14 @@ TEST_F(IrRecoverableNodeBuilderSTTest, BuildBasicNodeInRunningEnv) {
 }
 
 // ST: 带属性的构建 - 验证用户属性不被覆盖
-TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithUserAttrPreserved) {
+TEST_F(SimpleNodeBuilderSTTest, BuildWithUserAttrPreserved) {
   Graph graph("st_test_graph");
   AscendString error_msg;
 
   AttrValue axis_val;
   axis_val.SetAttrValue(static_cast<int64_t>(42));
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("STTestAddForIRBuilder")
       .Name("add_with_attr")
       .AddInput("x1")
@@ -135,11 +135,11 @@ TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithUserAttrPreserved) {
 }
 
 // ST: 带可选输入的算子构建
-TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithOptionalInput) {
+TEST_F(SimpleNodeBuilderSTTest, BuildWithOptionalInput) {
   Graph graph("st_test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("STTestConvForIRBuilder")
       .Name("conv_node")
       .AddInput("x")
@@ -158,11 +158,11 @@ TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithOptionalInput) {
 }
 
 // ST: 带可选输入的算子构建 - 只连接必选输入
-TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithOptionalInputSkipped) {
+TEST_F(SimpleNodeBuilderSTTest, BuildWithOptionalInputSkipped) {
   Graph graph("st_test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("STTestConvForIRBuilder")
       .Name("conv_no_bias")
       .AddInput("x")
@@ -181,11 +181,11 @@ TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithOptionalInputSkipped) {
 }
 
 // ST: 动态输入/输出
-TEST_F(IrRecoverableNodeBuilderSTTest, BuildDynamicInputOutput) {
+TEST_F(SimpleNodeBuilderSTTest, BuildDynamicInputOutput) {
   Graph graph("st_test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("STTestDynamicForIRBuilder")
       .Name("dynamic_node")
       .AddInput("x0")
@@ -205,14 +205,14 @@ TEST_F(IrRecoverableNodeBuilderSTTest, BuildDynamicInputOutput) {
 }
 
 // ST: 带描述的输入/输出
-TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithTensorDesc) {
+TEST_F(SimpleNodeBuilderSTTest, BuildWithTensorDesc) {
   Graph graph("st_test_graph");
   AscendString error_msg;
 
   TensorDesc x_desc(Shape({3, 4}), FORMAT_ND, DT_FLOAT);
   TensorDesc y_desc(Shape({3, 4}), FORMAT_ND, DT_FLOAT);
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("STTestAddForIRBuilder")
       .Name("add_with_desc")
       .AddInput("x1", x_desc)
@@ -231,11 +231,11 @@ TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithTensorDesc) {
 }
 
 // ST: 异常 - 未注册算子
-TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithUnregisteredType_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderSTTest, BuildWithUnregisteredType_ReturnsNullptr) {
   Graph graph("st_test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("NonExistentOp")
       .Name("bad_node")
       .AddInput("x")
@@ -247,11 +247,11 @@ TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithUnregisteredType_ReturnsNullptr)
 }
 
 // ST: 异常 - 缺少必选输入
-TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithMissingRequiredInput_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderSTTest, BuildWithMissingRequiredInput_ReturnsNullptr) {
   Graph graph("st_test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("STTestAddForIRBuilder")
       .Name("missing_input_node")
       .AddInput("x1")
@@ -263,11 +263,11 @@ TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithMissingRequiredInput_ReturnsNull
 }
 
 // ST: 异常 - 输入名称不匹配
-TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithIncompatibleInputName_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderSTTest, BuildWithIncompatibleInputName_ReturnsNullptr) {
   Graph graph("st_test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("STTestAddForIRBuilder")
       .Name("bad_input_node")
       .AddInput("x1")
@@ -280,11 +280,11 @@ TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithIncompatibleInputName_ReturnsNul
 }
 
 // ST: 异常 - 缺少必选输出
-TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithMissingRequiredOutput_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderSTTest, BuildWithMissingRequiredOutput_ReturnsNullptr) {
   Graph graph("st_test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("STTestAddForIRBuilder")
       .Name("missing_output_node")
       .AddInput("x1")
@@ -296,11 +296,11 @@ TEST_F(IrRecoverableNodeBuilderSTTest, BuildWithMissingRequiredOutput_ReturnsNul
 }
 
 // ST: 多节点构建 - 在同一个 graph 上构建多个节点
-TEST_F(IrRecoverableNodeBuilderSTTest, BuildMultipleNodesOnSameGraph) {
+TEST_F(SimpleNodeBuilderSTTest, BuildMultipleNodesOnSameGraph) {
   Graph graph("st_multi_node_graph");
   AscendString error_msg;
 
-  auto node1 = IrRecoverableNodeBuilder(graph)
+  auto node1 = SimpleNodeBuilder(graph)
       .Type("STTestAddForIRBuilder")
       .Name("add1")
       .AddInput("x1")
@@ -309,7 +309,7 @@ TEST_F(IrRecoverableNodeBuilderSTTest, BuildMultipleNodesOnSameGraph) {
       .Build(error_msg);
   ASSERT_NE(node1, nullptr);
 
-  auto node2 = IrRecoverableNodeBuilder(graph)
+  auto node2 = SimpleNodeBuilder(graph)
       .Type("STTestAddForIRBuilder")
       .Name("add2")
       .AddInput("x1")

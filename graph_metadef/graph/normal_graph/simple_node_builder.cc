@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "external/graph/ir_recoverable_node_builder.h"
+#include "external/graph/simple_node_builder.h"
 
 #include <exception>
 #include <new>
@@ -31,7 +31,7 @@
 
 namespace ge {
 
-class IrRecoverableNodeBuilder::Impl {
+class SimpleNodeBuilder::Impl {
  public:
   explicit Impl(Graph &graph) : graph_(graph) {}
 
@@ -78,106 +78,106 @@ class IrRecoverableNodeBuilder::Impl {
   bool built_ = false;
 };
 
-IrRecoverableNodeBuilder::IrRecoverableNodeBuilder(Graph &graph) : impl_(new (std::nothrow) Impl(graph)) {}
+SimpleNodeBuilder::SimpleNodeBuilder(Graph &graph) : impl_(new (std::nothrow) Impl(graph)) {}
 
-IrRecoverableNodeBuilder::~IrRecoverableNodeBuilder() = default;
+SimpleNodeBuilder::~SimpleNodeBuilder() = default;
 
-std::string IrRecoverableNodeBuilder::Impl::DynamicInstanceName(const std::string &ir_name, const size_t index) {
+std::string SimpleNodeBuilder::Impl::DynamicInstanceName(const std::string &ir_name, const size_t index) {
   return ir_name + std::to_string(index);
 }
 
-IrRecoverableNodeBuilder &IrRecoverableNodeBuilder::Type(const char_t *type) {
+SimpleNodeBuilder &SimpleNodeBuilder::Type(const char_t *type) {
   if (impl_ != nullptr) {
     impl_->Type(type);
   }
   return *this;
 }
 
-void IrRecoverableNodeBuilder::Impl::Type(const char_t *type) {
+void SimpleNodeBuilder::Impl::Type(const char_t *type) {
   if (type != nullptr) {
     type_ = type;
   }
 }
 
-IrRecoverableNodeBuilder &IrRecoverableNodeBuilder::Name(const char_t *name) {
+SimpleNodeBuilder &SimpleNodeBuilder::Name(const char_t *name) {
   if (impl_ != nullptr) {
     impl_->Name(name);
   }
   return *this;
 }
 
-void IrRecoverableNodeBuilder::Impl::Name(const char_t *name) {
+void SimpleNodeBuilder::Impl::Name(const char_t *name) {
   if (name != nullptr) {
     name_ = name;
   }
 }
 
-IrRecoverableNodeBuilder &IrRecoverableNodeBuilder::AddInput(const char_t *name) {
+SimpleNodeBuilder &SimpleNodeBuilder::AddInput(const char_t *name) {
   if (impl_ != nullptr) {
     impl_->AddInput(name);
   }
   return *this;
 }
 
-void IrRecoverableNodeBuilder::Impl::AddInput(const char_t *name) {
+void SimpleNodeBuilder::Impl::AddInput(const char_t *name) {
   if (name != nullptr) {
     inputs_.push_back({name, TensorDesc()});
   }
 }
 
-IrRecoverableNodeBuilder &IrRecoverableNodeBuilder::AddInput(const char_t *name, const TensorDesc &desc) {
+SimpleNodeBuilder &SimpleNodeBuilder::AddInput(const char_t *name, const TensorDesc &desc) {
   if (impl_ != nullptr) {
     impl_->AddInput(name, desc);
   }
   return *this;
 }
 
-void IrRecoverableNodeBuilder::Impl::AddInput(const char_t *name, const TensorDesc &desc) {
+void SimpleNodeBuilder::Impl::AddInput(const char_t *name, const TensorDesc &desc) {
   if (name != nullptr) {
     inputs_.push_back({name, desc});
   }
 }
 
-IrRecoverableNodeBuilder &IrRecoverableNodeBuilder::AddOutput(const char_t *name) {
+SimpleNodeBuilder &SimpleNodeBuilder::AddOutput(const char_t *name) {
   if (impl_ != nullptr) {
     impl_->AddOutput(name);
   }
   return *this;
 }
 
-void IrRecoverableNodeBuilder::Impl::AddOutput(const char_t *name) {
+void SimpleNodeBuilder::Impl::AddOutput(const char_t *name) {
   if (name != nullptr) {
     outputs_.push_back({name, TensorDesc()});
   }
 }
 
-IrRecoverableNodeBuilder &IrRecoverableNodeBuilder::AddOutput(const char_t *name, const TensorDesc &desc) {
+SimpleNodeBuilder &SimpleNodeBuilder::AddOutput(const char_t *name, const TensorDesc &desc) {
   if (impl_ != nullptr) {
     impl_->AddOutput(name, desc);
   }
   return *this;
 }
 
-void IrRecoverableNodeBuilder::Impl::AddOutput(const char_t *name, const TensorDesc &desc) {
+void SimpleNodeBuilder::Impl::AddOutput(const char_t *name, const TensorDesc &desc) {
   if (name != nullptr) {
     outputs_.push_back({name, desc});
   }
 }
 
-IrRecoverableNodeBuilder &IrRecoverableNodeBuilder::Attr(const char_t *name, const AttrValue &value) {
+SimpleNodeBuilder &SimpleNodeBuilder::Attr(const char_t *name, const AttrValue &value) {
   if (impl_ != nullptr) {
     impl_->Attr(name, value);
   }
   return *this;
 }
 
-void IrRecoverableNodeBuilder::Impl::Attr(const char_t *name, const AttrValue &value) {
+void SimpleNodeBuilder::Impl::Attr(const char_t *name, const AttrValue &value) {
   if ((name != nullptr) && (value.impl != nullptr)) {
     attrs_.emplace_back(name, value);
   }
 }
 
-std::unique_ptr<GNode> IrRecoverableNodeBuilder::Build(AscendString &error_message) {
+std::unique_ptr<GNode> SimpleNodeBuilder::Build(AscendString &error_message) {
   // impl_ 由构造函数中 new (std::nothrow) 分配，分配小对象不会失败，此分支不可达
   if (impl_ == nullptr) {
     return nullptr;
@@ -185,7 +185,7 @@ std::unique_ptr<GNode> IrRecoverableNodeBuilder::Build(AscendString &error_messa
   return impl_->Build(error_message);
 }
 
-std::unique_ptr<GNode> IrRecoverableNodeBuilder::Impl::Build(AscendString &error_message) {
+std::unique_ptr<GNode> SimpleNodeBuilder::Impl::Build(AscendString &error_message) {
   if (ValidateBuildParam(error_message) != GRAPH_SUCCESS) {
     return nullptr;
   }
@@ -222,7 +222,7 @@ std::unique_ptr<GNode> IrRecoverableNodeBuilder::Impl::Build(AscendString &error
   return node;
 }
 
-graphStatus IrRecoverableNodeBuilder::Impl::ValidateBuildParam(AscendString &error_message) const {
+graphStatus SimpleNodeBuilder::Impl::ValidateBuildParam(AscendString &error_message) const {
   if (built_) {
     error_message = AscendString("Build() has already been called on this builder");
     GELOGE(GRAPH_FAILED, "%s", error_message.GetString());
@@ -243,7 +243,7 @@ graphStatus IrRecoverableNodeBuilder::Impl::ValidateBuildParam(AscendString &err
   return GRAPH_SUCCESS;
 }
 
-OpDescPtr IrRecoverableNodeBuilder::Impl::CreateOpDesc(AscendString &error_message) const {
+OpDescPtr SimpleNodeBuilder::Impl::CreateOpDesc(AscendString &error_message) const {
   OpDescBuilder builder(name_, type_);
   for (const auto &input : inputs_) {
     const auto ge_desc = TensorAdapter::TensorDesc2GeTensorDesc(input.desc);
@@ -261,7 +261,7 @@ OpDescPtr IrRecoverableNodeBuilder::Impl::CreateOpDesc(AscendString &error_messa
   return op_desc;
 }
 
-graphStatus IrRecoverableNodeBuilder::Impl::SetAttrs(const OpDescPtr &op_desc, AscendString &error_message) const {
+graphStatus SimpleNodeBuilder::Impl::SetAttrs(const OpDescPtr &op_desc, AscendString &error_message) const {
   for (const auto &attr : attrs_) {
     const graphStatus ret = op_desc->AttrHolder::SetAttr(attr.first, attr.second.impl->MutableAnyValue());
     if (ret != GRAPH_SUCCESS) {
@@ -273,7 +273,7 @@ graphStatus IrRecoverableNodeBuilder::Impl::SetAttrs(const OpDescPtr &op_desc, A
   return GRAPH_SUCCESS;
 }
 
-graphStatus IrRecoverableNodeBuilder::Impl::RecoverIrDefinition(const OpDescPtr &op_desc,
+graphStatus SimpleNodeBuilder::Impl::RecoverIrDefinition(const OpDescPtr &op_desc,
                                                                 AscendString &error_message) const {
   const graphStatus ret = RecoverIrUtils::RecoverOpDescIrDefinition(op_desc);
   if (ret != GRAPH_SUCCESS) {
@@ -284,7 +284,7 @@ graphStatus IrRecoverableNodeBuilder::Impl::RecoverIrDefinition(const OpDescPtr 
   return GRAPH_SUCCESS;
 }
 
-graphStatus IrRecoverableNodeBuilder::Impl::ValidateIrInstance(const OpDescPtr &op_desc,
+graphStatus SimpleNodeBuilder::Impl::ValidateIrInstance(const OpDescPtr &op_desc,
                                                                AscendString &error_message) const {
   // Data 和 NetOutput 节点在 RecoverIrDefinition 中被跳过（不恢复 IR 定义），
   // 此处同步跳过校验，避免对无 IR 信息的节点做实例兼容性检查
@@ -297,7 +297,7 @@ graphStatus IrRecoverableNodeBuilder::Impl::ValidateIrInstance(const OpDescPtr &
   return ValidateIrOutputInstances(op_desc->GetIrOutputs(), error_message);
 }
 
-graphStatus IrRecoverableNodeBuilder::Impl::ValidateIrInputInstances(
+graphStatus SimpleNodeBuilder::Impl::ValidateIrInputInstances(
     const std::vector<std::pair<std::string, IrInputType>> &ir_inputs, AscendString &error_message) const {
   size_t input_index = 0U;
   for (const auto &ir_input : ir_inputs) {
@@ -335,7 +335,7 @@ graphStatus IrRecoverableNodeBuilder::Impl::ValidateIrInputInstances(
   return GRAPH_SUCCESS;
 }
 
-graphStatus IrRecoverableNodeBuilder::Impl::ValidateIrOutputInstances(
+graphStatus SimpleNodeBuilder::Impl::ValidateIrOutputInstances(
     const std::vector<std::pair<std::string, IrOutputType>> &ir_outputs, AscendString &error_message) const {
   size_t output_index = 0U;
   for (const auto &ir_output : ir_outputs) {
@@ -369,13 +369,13 @@ graphStatus IrRecoverableNodeBuilder::Impl::ValidateIrOutputInstances(
   return GRAPH_SUCCESS;
 }
 
-graphStatus IrRecoverableNodeBuilder::Impl::SetError(AscendString &error_message, const std::string &message) const {
+graphStatus SimpleNodeBuilder::Impl::SetError(AscendString &error_message, const std::string &message) const {
   error_message = AscendString(message.c_str());
   GELOGE(GRAPH_FAILED, "%s", error_message.GetString());
   return GRAPH_FAILED;
 }
 
-GNode IrRecoverableNodeBuilder::Impl::AddNode(const OpDescPtr &op_desc) const {
+GNode SimpleNodeBuilder::Impl::AddNode(const OpDescPtr &op_desc) const {
   Operator op = OpDescUtils::CreateOperatorFromOpDesc(op_desc);
   GNode gnode = graph_.AddNodeByOp(op);
   op.BreakConnect();

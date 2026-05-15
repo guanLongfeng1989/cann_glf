@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef INC_EXTERNAL_GRAPH_IR_RECOVERABLE_NODE_BUILDER_H_
-#define INC_EXTERNAL_GRAPH_IR_RECOVERABLE_NODE_BUILDER_H_
+#ifndef INC_EXTERNAL_GRAPH_SIMPLE_NODE_BUILDER_H_
+#define INC_EXTERNAL_GRAPH_SIMPLE_NODE_BUILDER_H_
 
 #include <memory>
 #include "graph/attr_value.h"
@@ -39,30 +39,30 @@ namespace ge {
  *     ir_name0, ir_name1, ... 形式的连续实例名
  *   - Builder 对象调用 Build 后不应再次使用
  *   - 本 Builder 保证返回的 GNode 携带与运行环境 IR 兼容的输入/输出 IR 元信息；
- *     不覆盖属性完备性等完备校验；如需完备校验，建议使用 ES 构图接口
+ *     不覆盖属性完备性等完备校验；如需完备校验，建议使用CompliantNodeBuilder接口
  *
  */
-class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY IrRecoverableNodeBuilder {
+class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY SimpleNodeBuilder {
  public:
-  explicit IrRecoverableNodeBuilder(Graph &graph);
-  ~IrRecoverableNodeBuilder();
+  explicit SimpleNodeBuilder(Graph &graph);
+  ~SimpleNodeBuilder();
 
-  IrRecoverableNodeBuilder(const IrRecoverableNodeBuilder &) = delete;
-  IrRecoverableNodeBuilder &operator=(const IrRecoverableNodeBuilder &) = delete;
+  SimpleNodeBuilder(const SimpleNodeBuilder &) = delete;
+  SimpleNodeBuilder &operator=(const SimpleNodeBuilder &) = delete;
 
   /**
    * @brief 设置节点类型（必填）
    * @param type 算子类型，如 "Add"、"MatMul" 等，需在 OperatorFactory 中注册
    * @return 构建器引用，支持链式调用
    */
-  IrRecoverableNodeBuilder &Type(const char_t *type);
+  SimpleNodeBuilder &Type(const char_t *type);
 
   /**
    * @brief 设置节点名称（选填）
    * @param name 节点名称
    * @return 构建器引用，支持链式调用
    */
-  IrRecoverableNodeBuilder &Name(const char_t *name);
+  SimpleNodeBuilder &Name(const char_t *name);
 
   /**
    * @brief 添加输入实例端口
@@ -82,7 +82,7 @@ class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY IrRecoverableNodeBuilder {
    *      builder.AddInput("x").AddInput("w").AddInput("bias", placeholder).AddOutput("y")
    *   无论哪种方式，可选输入最多只能提供一个实例，重复添加会导致校验失败。
    */
-  IrRecoverableNodeBuilder &AddInput(const char_t *name);
+  SimpleNodeBuilder &AddInput(const char_t *name);
 
   /**
    * @brief 添加带描述的输入实例端口
@@ -90,7 +90,7 @@ class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY IrRecoverableNodeBuilder {
    * @param desc 输入张量描述
    * @return 构建器引用，支持链式调用
    */
-  IrRecoverableNodeBuilder &AddInput(const char_t *name, const TensorDesc &desc);
+  SimpleNodeBuilder &AddInput(const char_t *name, const TensorDesc &desc);
 
   /**
    * @brief 添加输出实例端口
@@ -98,7 +98,7 @@ class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY IrRecoverableNodeBuilder {
    * 默认 TensorDesc 为 DT_FLOAT + FORMAT_ND，若需指定数据类型或格式请使用带 desc 参数的重载
    * @return 构建器引用，支持链式调用
    */
-  IrRecoverableNodeBuilder &AddOutput(const char_t *name);
+  SimpleNodeBuilder &AddOutput(const char_t *name);
 
   /**
    * @brief 添加带描述的输出实例端口
@@ -106,7 +106,7 @@ class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY IrRecoverableNodeBuilder {
    * @param desc 输出张量描述
    * @return 构建器引用，支持链式调用
    */
-  IrRecoverableNodeBuilder &AddOutput(const char_t *name, const TensorDesc &desc);
+  SimpleNodeBuilder &AddOutput(const char_t *name, const TensorDesc &desc);
 
   /**
    * @brief 设置节点属性
@@ -122,7 +122,7 @@ class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY IrRecoverableNodeBuilder {
    *
    * @return 构建器引用，支持链式调用
    */
-  IrRecoverableNodeBuilder &Attr(const char_t *name, const AttrValue &value);
+  SimpleNodeBuilder &Attr(const char_t *name, const AttrValue &value);
 
   /**
    * @brief 构建节点，执行 IR 恢复，添加到 Graph
@@ -139,4 +139,4 @@ class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY IrRecoverableNodeBuilder {
 
 }  // namespace ge
 
-#endif  // INC_EXTERNAL_GRAPH_IR_RECOVERABLE_NODE_BUILDER_H_
+#endif  // INC_EXTERNAL_GRAPH_SIMPLE_NODE_BUILDER_H_

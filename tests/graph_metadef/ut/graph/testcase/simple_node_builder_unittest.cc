@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-#include "external/graph/ir_recoverable_node_builder.h"
+#include "external/graph/simple_node_builder.h"
 #include "graph/op_desc.h"
 #include "graph/normal_graph/op_desc_impl.h"
 #include "graph/utils/node_adapter.h"
@@ -216,7 +216,7 @@ void ExpectGraphNotPolluted(const Graph &graph) {
 
 // ===== 测试类 =====
 
-class IrRecoverableNodeBuilderTest : public testing::Test {
+class SimpleNodeBuilderTest : public testing::Test {
  protected:
   void SetUp() override {}
   void TearDown() override {}
@@ -225,11 +225,11 @@ class IrRecoverableNodeBuilderTest : public testing::Test {
 // ===== 功能测试 =====
 
 // 基本构建：Type + Name + Input + Output，验证 IR 恢复成功
-TEST_F(IrRecoverableNodeBuilderTest, BuildBasic_RecoverIRSuccess) {
+TEST_F(SimpleNodeBuilderTest, BuildBasic_RecoverIRSuccess) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("add_node")
       .AddInput("x1")
@@ -255,11 +255,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildBasic_RecoverIRSuccess) {
 }
 
 // 构建成功时清空错误信息，避免调用方读到历史失败文案
-TEST_F(IrRecoverableNodeBuilderTest, BuildBasic_SuccessClearsErrorMessage) {
+TEST_F(SimpleNodeBuilderTest, BuildBasic_SuccessClearsErrorMessage) {
   Graph graph("test_graph");
   AscendString error_msg("stale error");
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("add_node")
       .AddInput("x1")
@@ -275,11 +275,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildBasic_SuccessClearsErrorMessage) {
 }
 
 // 验证 IR inputs 被正确恢复
-TEST_F(IrRecoverableNodeBuilderTest, BuildBasic_IrInputsRecovered) {
+TEST_F(SimpleNodeBuilderTest, BuildBasic_IrInputsRecovered) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("add_node")
       .AddInput("x1")
@@ -296,11 +296,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildBasic_IrInputsRecovered) {
 }
 
 // 验证 IR outputs 被正确恢复
-TEST_F(IrRecoverableNodeBuilderTest, BuildBasic_IrOutputsRecovered) {
+TEST_F(SimpleNodeBuilderTest, BuildBasic_IrOutputsRecovered) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("add_node")
       .AddInput("x1")
@@ -314,11 +314,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildBasic_IrOutputsRecovered) {
 }
 
 // 验证 IR attr names 被正确恢复
-TEST_F(IrRecoverableNodeBuilderTest, BuildBasic_IrAttrNamesRecovered) {
+TEST_F(SimpleNodeBuilderTest, BuildBasic_IrAttrNamesRecovered) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("add_node")
       .AddInput("x1")
@@ -332,11 +332,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildBasic_IrAttrNamesRecovered) {
 }
 
 // 验证默认属性被补全
-TEST_F(IrRecoverableNodeBuilderTest, BuildBasic_DefaultAttrRecovered) {
+TEST_F(SimpleNodeBuilderTest, BuildBasic_DefaultAttrRecovered) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("add_node")
       .AddInput("x1")
@@ -356,14 +356,14 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildBasic_DefaultAttrRecovered) {
 }
 
 // 用户属性设置，验证不被 Recover 覆盖
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithAttr_UserAttrPreserved) {
+TEST_F(SimpleNodeBuilderTest, BuildWithAttr_UserAttrPreserved) {
   Graph graph("test_graph");
   AscendString error_msg;
 
   AttrValue axis_val;
   axis_val.SetAttrValue(static_cast<int64_t>(42));
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("add_node")
       .AddInput("x1")
@@ -384,11 +384,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithAttr_UserAttrPreserved) {
 }
 
 // 带可选输入的算子：只连接必选输入
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithOptionalInput_OnlyRequiredConnected) {
+TEST_F(SimpleNodeBuilderTest, BuildWithOptionalInput_OnlyRequiredConnected) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestConvForIRBuilder")
       .Name("conv_node")
       .AddInput("x")
@@ -414,13 +414,13 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithOptionalInput_OnlyRequiredConnecte
 }
 
 // 带可选输入的算子：用户显式传入无效 TensorDesc 时，Builder 不改写该描述
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithOptionalInput_InvalidTensorDescPreserved) {
+TEST_F(SimpleNodeBuilderTest, BuildWithOptionalInput_InvalidTensorDescPreserved) {
   Graph graph("test_graph");
   AscendString error_msg;
 
   TensorDesc invalid_bias_desc(Shape({1}), FORMAT_RESERVED, DT_UNDEFINED);
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestConvForIRBuilder")
       .Name("conv_node")
       .AddInput("x")
@@ -445,11 +445,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithOptionalInput_InvalidTensorDescPre
 }
 
 // 带可选输入的算子：用户用实例名添加可选输入，不需要区分 optional 类型
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithOptionalInput_DefaultTensorDescConnected) {
+TEST_F(SimpleNodeBuilderTest, BuildWithOptionalInput_DefaultTensorDescConnected) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestConvForIRBuilder")
       .Name("conv_node")
       .AddInput("x")
@@ -470,11 +470,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithOptionalInput_DefaultTensorDescCon
 }
 
 // 动态输入/输出
-TEST_F(IrRecoverableNodeBuilderTest, BuildDynamicInputOutput) {
+TEST_F(SimpleNodeBuilderTest, BuildDynamicInputOutput) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestDynamicForIRBuilder")
       .Name("dynamic_node")
       .AddInput("x0")
@@ -500,14 +500,14 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildDynamicInputOutput) {
 }
 
 // 带描述的输入/输出
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithTensorDesc) {
+TEST_F(SimpleNodeBuilderTest, BuildWithTensorDesc) {
   Graph graph("test_graph");
   AscendString error_msg;
 
   TensorDesc x_desc(Shape({3, 4}), FORMAT_ND, DT_FLOAT);
   TensorDesc y_desc(Shape({3, 4}), FORMAT_ND, DT_FLOAT);
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("add_node")
       .AddInput("x1", x_desc)
@@ -528,11 +528,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithTensorDesc) {
 // ===== 异常测试 =====
 
 // Type 未设置
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithoutType_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithoutType_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Name("no_type_node")
       .AddInput("x")
       .AddOutput("y")
@@ -544,11 +544,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithoutType_ReturnsNullptr) {
 }
 
 // 未注册的算子类型：Build 返回 nullptr
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithUnregisteredType_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithUnregisteredType_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("NonExistentOp")
       .Name("bad_node")
       .AddInput("x")
@@ -561,11 +561,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithUnregisteredType_ReturnsNullptr) {
 }
 
 // 输入名称不在 IR 定义中：Build 返回 nullptr，且不向 Graph 添加节点
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithUnknownInputName_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithUnknownInputName_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("bad_input_node")
       .AddInput("x1")
@@ -580,11 +580,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithUnknownInputName_ReturnsNullptr) {
 }
 
 // 缺少必选输入实例：Build 返回 nullptr，且不向 Graph 添加节点
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithMissingRequiredInput_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithMissingRequiredInput_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("missing_input_node")
       .AddInput("x1")
@@ -598,11 +598,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithMissingRequiredInput_ReturnsNullpt
 }
 
 // 输入实例顺序需与 IR 定义一致
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithInputOutOfOrder_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithInputOutOfOrder_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestConvForIRBuilder")
       .Name("out_of_order_node")
       .AddInput("w")
@@ -617,11 +617,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithInputOutOfOrder_ReturnsNullptr) {
 }
 
 // 可选输入最多添加一个实例，重复添加会破坏 IR 实例序列
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithOptionalInputRepeated_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithOptionalInputRepeated_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestConvForIRBuilder")
       .Name("repeated_optional_node")
       .AddInput("x")
@@ -638,11 +638,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithOptionalInputRepeated_ReturnsNullp
 }
 
 // 动态输入实例名需从 ir_name0 开始连续
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithDynamicInputNotStartFromZero_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithDynamicInputNotStartFromZero_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestDynamicForIRBuilder")
       .Name("bad_dynamic_input_node")
       .AddInput("x1")
@@ -656,11 +656,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithDynamicInputNotStartFromZero_Retur
 }
 
 // 动态输入实例名需连续，不能跳过中间序号
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithDynamicInputIndexGap_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithDynamicInputIndexGap_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestDynamicForIRBuilder")
       .Name("bad_dynamic_input_node")
       .AddInput("x0")
@@ -675,11 +675,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithDynamicInputIndexGap_ReturnsNullpt
 }
 
 // 动态输出实例名同样需从 ir_name0 开始连续
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithDynamicOutputNotStartFromZero_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithDynamicOutputNotStartFromZero_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestDynamicForIRBuilder")
       .Name("bad_dynamic_output_node")
       .AddInput("x0")
@@ -693,11 +693,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithDynamicOutputNotStartFromZero_Retu
 }
 
 // 输出名称不在 IR 定义中：Build 返回 nullptr，且不向 Graph 添加节点
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithUnknownOutputName_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithUnknownOutputName_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("bad_output_node")
       .AddInput("x1")
@@ -712,11 +712,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithUnknownOutputName_ReturnsNullptr) 
 }
 
 // Build 后再次调用 Build 应返回 nullptr
-TEST_F(IrRecoverableNodeBuilderTest, BuildCalledTwice_ReturnsNullptrOnSecondCall) {
+TEST_F(SimpleNodeBuilderTest, BuildCalledTwice_ReturnsNullptrOnSecondCall) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto builder = std::make_unique<IrRecoverableNodeBuilder>(graph);
+  auto builder = std::make_unique<SimpleNodeBuilder>(graph);
   auto node1 = builder->Type("TestAddForIRBuilder")
       .Name("add_node")
       .AddInput("x1")
@@ -736,11 +736,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildCalledTwice_ReturnsNullptrOnSecondCall
 // ===== 与 torchair 状态一致性测试 =====
 
 // 验证 Build 后的 OpDesc 状态与 torchair 反序列化一致
-TEST_F(IrRecoverableNodeBuilderTest, OpDescStateMatchesTorchairPattern) {
+TEST_F(SimpleNodeBuilderTest, OpDescStateMatchesTorchairPattern) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("add_node")
       .AddInput("x1")
@@ -765,11 +765,11 @@ TEST_F(IrRecoverableNodeBuilderTest, OpDescStateMatchesTorchairPattern) {
 // ===== Data/NetOutput 跳过校验测试 =====
 
 // Data 类型节点：RecoverIrDefinition 跳过 IR 恢复，ValidateIrInstance 同步跳过校验，Build 成功
-TEST_F(IrRecoverableNodeBuilderTest, BuildDataNode_SkipsIrValidation) {
+TEST_F(SimpleNodeBuilderTest, BuildDataNode_SkipsIrValidation) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("Data")
       .Name("data_node")
       .AddOutput("y")
@@ -793,11 +793,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildDataNode_SkipsIrValidation) {
 }
 
 // 缺少必选输出实例：Build 返回 nullptr
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithMissingRequiredOutput_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithMissingRequiredOutput_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("missing_output_node")
       .AddInput("x1")
@@ -811,11 +811,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithMissingRequiredOutput_ReturnsNullp
 }
 
 // 输出名称与 IR 不匹配：Build 返回 nullptr（覆盖 ValidateIrOutputInstances 中 name 不匹配分支）
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithIncompatibleOutputName_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithIncompatibleOutputName_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("bad_output_name_node")
       .AddInput("x1")
@@ -830,11 +830,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithIncompatibleOutputName_ReturnsNull
 }
 
 // 动态输出有额外未定义输出：覆盖 output_index < outputs_.size() 分支
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithExtraOutputNotInIr_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithExtraOutputNotInIr_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestDynamicForIRBuilder")
       .Name("extra_output_node")
       .AddInput("x0")
@@ -850,11 +850,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithExtraOutputNotInIr_ReturnsNullptr)
 }
 
 // NetOutput 类型节点：RecoverIrDefinition 和 ValidateIrInstance 均跳过，Build 成功
-TEST_F(IrRecoverableNodeBuilderTest, BuildNetOutputNode_SkipsIrValidation) {
+TEST_F(SimpleNodeBuilderTest, BuildNetOutputNode_SkipsIrValidation) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("NetOutput")
       .Name("netoutput_node")
       .Build(error_msg);
@@ -875,11 +875,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildNetOutputNode_SkipsIrValidation) {
 // ===== nullptr guard 分支测试 =====
 
 // Type(nullptr)：不应设置 type_，Build 时应报 "Type must be set"
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithTypeNullptr_ReturnsNullptr) {
+TEST_F(SimpleNodeBuilderTest, BuildWithTypeNullptr_ReturnsNullptr) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type(nullptr)
       .Name("node")
       .AddInput("x1")
@@ -892,11 +892,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithTypeNullptr_ReturnsNullptr) {
 }
 
 // Name(nullptr)：不应设置 name_，但 Build 仍可成功（name_ 为空合法）
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithNameNullptr_StillSucceeds) {
+TEST_F(SimpleNodeBuilderTest, BuildWithNameNullptr_StillSucceeds) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name(nullptr)
       .AddInput("x1")
@@ -908,11 +908,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithNameNullptr_StillSucceeds) {
 }
 
 // AddInput(nullptr)：不应添加输入，导致缺少必选输入
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithAddInputNullptr_MissingInput) {
+TEST_F(SimpleNodeBuilderTest, BuildWithAddInputNullptr_MissingInput) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("node")
       .AddInput(nullptr)
@@ -926,13 +926,13 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithAddInputNullptr_MissingInput) {
 }
 
 // AddInput(nullptr, desc)：不应添加输入
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithAddInputDescNullptr_Skipped) {
+TEST_F(SimpleNodeBuilderTest, BuildWithAddInputDescNullptr_Skipped) {
   Graph graph("test_graph");
   AscendString error_msg;
 
   TensorDesc desc(Shape({3, 4}), FORMAT_ND, DT_FLOAT);
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("node")
       .AddInput(nullptr, desc)
@@ -945,11 +945,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithAddInputDescNullptr_Skipped) {
 }
 
 // AddOutput(nullptr)：不应添加输出
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithAddOutputNullptr_MissingOutput) {
+TEST_F(SimpleNodeBuilderTest, BuildWithAddOutputNullptr_MissingOutput) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("node")
       .AddInput("x1")
@@ -964,13 +964,13 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithAddOutputNullptr_MissingOutput) {
 }
 
 // AddOutput(nullptr, desc)：不应添加输出
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithAddOutputDescNullptr_Skipped) {
+TEST_F(SimpleNodeBuilderTest, BuildWithAddOutputDescNullptr_Skipped) {
   Graph graph("test_graph");
   AscendString error_msg;
 
   TensorDesc desc(Shape({3, 4}), FORMAT_ND, DT_FLOAT);
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("node")
       .AddInput("x1")
@@ -983,14 +983,14 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithAddOutputDescNullptr_Skipped) {
 }
 
 // Attr(nullptr, value)：不应添加属性
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithAttrNameNullptr_Skipped) {
+TEST_F(SimpleNodeBuilderTest, BuildWithAttrNameNullptr_Skipped) {
   Graph graph("test_graph");
   AscendString error_msg;
 
   AttrValue val;
   val.SetAttrValue(static_cast<int64_t>(42));
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("node")
       .AddInput("x1")
@@ -1009,13 +1009,13 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithAttrNameNullptr_Skipped) {
 
 // Attr(name, empty_value)：value 默认构造后 impl 不为 nullptr，但 MutableAnyValue 为空
 // 验证不会崩溃
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithAttrDefaultValue_NoCrash) {
+TEST_F(SimpleNodeBuilderTest, BuildWithAttrDefaultValue_NoCrash) {
   Graph graph("test_graph");
   AscendString error_msg;
 
   AttrValue default_val;  // impl 非 nullptr（ComGraphMakeShared），但未设置任何值
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("node")
       .AddInput("x1")
@@ -1028,13 +1028,13 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithAttrDefaultValue_NoCrash) {
 }
 
 // 带描述的 AddOutput(name, desc) 路径
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithOutputTensorDesc) {
+TEST_F(SimpleNodeBuilderTest, BuildWithOutputTensorDesc) {
   Graph graph("test_graph");
   AscendString error_msg;
 
   TensorDesc y_desc(Shape({3, 4}), FORMAT_ND, DT_FLOAT);
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .Name("add_node")
       .AddInput("x1")
@@ -1050,11 +1050,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildWithOutputTensorDesc) {
 }
 
 // 动态输入只添加一个实例
-TEST_F(IrRecoverableNodeBuilderTest, BuildDynamicInputSingle) {
+TEST_F(SimpleNodeBuilderTest, BuildDynamicInputSingle) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestDynamicForIRBuilder")
       .Name("dynamic_node")
       .AddInput("x0")
@@ -1071,11 +1071,11 @@ TEST_F(IrRecoverableNodeBuilderTest, BuildDynamicInputSingle) {
 }
 
 // 无名称构建（name_ 为空）
-TEST_F(IrRecoverableNodeBuilderTest, BuildWithoutName_Succeeds) {
+TEST_F(SimpleNodeBuilderTest, BuildWithoutName_Succeeds) {
   Graph graph("test_graph");
   AscendString error_msg;
 
-  auto node = IrRecoverableNodeBuilder(graph)
+  auto node = SimpleNodeBuilder(graph)
       .Type("TestAddForIRBuilder")
       .AddInput("x1")
       .AddInput("x2")
