@@ -2968,7 +2968,7 @@ TEST_F(ProgramGeneratorUt, GenerateKernelRegistryForCustAicpu_Ok) {
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
   const auto &kernel_reg = outputs[GeneratedFileIndex::kKernelRegistryFile];
-  std::cout << "=== kernel_reg content ===" << std::endl << kernel_reg << std::endl << "=== end ===" << std::endl;
+  // std::cout << "=== kernel_reg content ===" << std::endl << kernel_reg << std::endl << "=== end ===" << std::endl;
   ASSERT_FALSE(kernel_reg.empty());
   EXPECT_NE(kernel_reg.find("struct CustAicpuRegisterInfo"), std::string::npos);
   EXPECT_NE(kernel_reg.find("std::string file"), std::string::npos);
@@ -3047,14 +3047,11 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForKernelExTask_Ok) {
       load_run_code.find("aclError AssembleTfAicpuExExtInfo(uint8_t *kernel_ex_ext_info, size_t "
                          "kernel_ex_ext_info_len, TfAiCpuExInfo *tf_ai_cpu_ex_info, std::vector<void *> &mem_ptrs)"),
       std::string::npos);
-  EXPECT_NE(load_run_code.find("aclError AssembleTfAicpuArgs(uint8_t *kernel_ex_args, size_t kernel_ex_args_len, void "
-                               "*target_args_ptr, size_t target_args_len, TfAiCpuExInfo *tf_ai_cpu_ex_info)"),
+  EXPECT_NE(load_run_code.find("aclError AssembleTfAicpuArgs(STR_FWK_OP_KERNEL *fwk_op_kernel, TfAiCpuExInfo *tf_ai_cpu_ex_info)"),
             std::string::npos);
-  EXPECT_NE(load_run_code.find("std::vector<uint8_t> op2_args;"), std::string::npos);
-  EXPECT_NE(load_run_code.find("op2_args.resize(112);"), std::string::npos);
+  EXPECT_NE(load_run_code.find("STR_FWK_OP_KERNEL op2_args = {};"), std::string::npos);
   EXPECT_NE(load_run_code.find("void *op2_kernel_buf = nullptr;"), std::string::npos);
   EXPECT_NE(load_run_code.find("TfAiCpuExInfo op2_tf_ai_cpu_ex_info;"), std::string::npos);
-  EXPECT_NE(load_run_code.find("const char *op2_kernel_ex_args_str"), std::string::npos);
   EXPECT_NE(load_run_code.find("const char *op2_kernel_ex_task_info_str"), std::string::npos);
   EXPECT_NE(load_run_code.find("const char *op2_kernel_ex_ext_info_str"), std::string::npos);
   EXPECT_NE(load_run_code.find("OM2_CHK_STATUS(AssembleTfAicpuExSessionIdInfo"), std::string::npos);
