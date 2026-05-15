@@ -67,6 +67,8 @@ Status ProgramGenerator::GenerateInterfaceHeader(Om2CodePrinter &code_printer) {
       ast_.Include("exe_graph/runtime/tensor.h"),
       ast_.Include("rt.h"),
       ast_.Include("rts/rts_kernel.h"),
+      ast_.Include("aicpu_engine_struct.h"),
+      ast_.Include("fwk_adpt_struct.h"),
       ast_.Space(),
       ast_.StablePart(StablePartId::kInterfaceMacros),
       ast_.StablePart(StablePartId::kInterfacePointerHelpers),
@@ -199,6 +201,7 @@ CXXFLAGS := -std=c++17 -O2 -fPIC \
   -I$(CANN_ROOT)/pkg_inc/runtime \
   -I$(CANN_ROOT)/pkg_inc/runtime/runtime \
   -I$(CANN_ROOT)/pkg_inc/profiling \
+  -I$(CANN_ROOT)/pkg_inc/aicpu \
   -I$(CURDIR)/include
 
 ifeq ($(USE_STUB_LIB),1)
