@@ -15,7 +15,7 @@
 #include "graph/args_format_desc.h"
 #include "common/util.h"
 #include "common/util/log.h"
-#include "common\constant\constant.h"
+#include "common/constant/constant.h"
 #include "../../../inc/framework/common/runtime_model_ge.h"
 
 using namespace ge;
@@ -79,7 +79,7 @@ Status CmoAddrOp::AddArgsFormatDescInfo(domi::CmoAddrTaskDef *const cmoAddrDef) 
       RTS_LOGI("Cannot get NpuArch");
       return ret;
   }
-  RTS_LOGI("NpuArch is [%s]", NpuArch);
+  RTS_LOGI("NpuArch is [%s]", npuArch);
   std::string res;
   ArgsFormatDesc desc;
   if (IsDavidSeries(npuArch)) {

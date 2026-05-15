@@ -9,7 +9,7 @@
  */
 #include "memcpy_addr_async_op.h"
 #include "common/util.h"
-#include "common\constant\constant.h"
+#include "common/constant/constant.h"
 #include "op_factory.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/args_format_desc.h"
@@ -91,7 +91,7 @@ rtError_t MemcpyAddrAsyncOp::AddArgsFormatDescInfo(domi::MemcpyAsyncDef *const m
       RTS_LOGI("Cannot get NpuArch");
       return ret;
   }
-  RTS_LOGI("NpuArch is [%s]", NpuArch);
+  RTS_LOGI("NpuArch is [%s]", npuArch);
   std::string res;
   ArgsFormatDesc desc;
   if (IsDavidSeries(npuArch)) {

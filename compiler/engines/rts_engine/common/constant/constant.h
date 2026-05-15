@@ -42,18 +42,17 @@ constexpr const char_t *kMC62SocType[] = {
     "18"  // CHIP_MC32XX
 };
 
-inline bool IsMC62SocVersion(const char_t *type) {
+inline bool IsDavidSeries(const char_t *type) {
     if (type == nullptr) {
         return false;
     }
     for (const auto &soc : kMC62SocType) {
-        if ((soc != nullptr) && (strncmp(version, soc, strlen(soc)) == 0)) {
+        if ((soc != nullptr) && (strncmp(type, soc, strlen(soc)) == 0)) {
             return true;
         }
     }
     return false;
 }
- 	 
 
 }  // namespace runtime
 }  // namespace cce
