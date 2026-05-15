@@ -918,6 +918,52 @@ target_link_libraries(ut_libge_others_utest
 add_test(NAME ut_libge_others_utest COMMAND ut_libge_others_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_libge_others_utest.xml)
 set_tests_properties(ut_libge_others_utest PROPERTIES LABELS "ut;ge_common;ut_libge_others_utest" DEPENDS ut_libge_distinct_load_utest)
 
+# ut_python_pass_artifact_selector_utest
+set(PYTHON_PASS_ARTIFACT_SELECTOR_ENABLE_GCOV FALSE)
+if (ENABLE_GCOV OR CMAKE_BUILD_TYPE MATCHES GCOV)
+    set(PYTHON_PASS_ARTIFACT_SELECTOR_ENABLE_GCOV TRUE)
+endif ()
+
+add_executable(ut_python_pass_artifact_selector_utest
+    "fusion/pass/python_pass_artifact_selector_unittest.cc"
+)
+
+target_compile_options(ut_python_pass_artifact_selector_utest PRIVATE ${AIR_COMMON_COMPILE_OPTION}
+    -Werror=format
+    -Wall -Wfloat-equal -Werror
+    $<$<BOOL:${PYTHON_PASS_ARTIFACT_SELECTOR_ENABLE_GCOV}>:--coverage -fprofile-arcs -ftest-coverage>
+)
+
+target_include_directories(ut_python_pass_artifact_selector_utest PRIVATE
+    ${AIR_CODE_DIR}
+    ${JSON_INCLUDE}
+    ${ASCEND_INSTALL_PATH}/include
+    ${ASCGEN_DIR}/inc
+)
+
+target_compile_definitions(ut_python_pass_artifact_selector_utest PRIVATE
+    google=ascend_private
+    _GLIBCXX_USE_CXX11_ABI=0
+)
+
+target_link_libraries(ut_python_pass_artifact_selector_utest
+    GTest::gtest
+    GTest::gtest_main
+    -lrt
+    $<$<BOOL:${PYTHON_PASS_ARTIFACT_SELECTOR_ENABLE_GCOV}>:-lgcov>
+)
+
+target_link_options(ut_python_pass_artifact_selector_utest PRIVATE
+    $<$<BOOL:${PYTHON_PASS_ARTIFACT_SELECTOR_ENABLE_GCOV}>:-fprofile-arcs -ftest-coverage>
+)
+
+add_test(NAME ut_python_pass_artifact_selector_utest
+    COMMAND ut_python_pass_artifact_selector_utest
+            --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_python_pass_artifact_selector_utest.xml)
+set_tests_properties(ut_python_pass_artifact_selector_utest PROPERTIES
+    LABELS "ut;ge_common;ut_python_pass_artifact_selector_utest"
+)
+
 # ut_fusion_pass_executor_utest
 add_executable(ut_fusion_pass_executor_utest
     ${COMMON_TEST_FILES}
@@ -998,12 +1044,13 @@ add_custom_command(
     COMMAND ${HI_PYTHON} -m pip install --target ${FUSION_PASS_PY_INSTALL_DIR}
             ${CMAKE_BINARY_DIR}/api/python/ge/ge_py-0.0.1-py3-none-any.whl --force-reinstall
     COMMAND ${HI_PYTHON} -m pip install --target ${FUSION_PASS_PY_INSTALL_DIR}
+            ${GE_PYTHON_PASS_NATIVE_WHEEL} --force-reinstall
+    COMMAND ${HI_PYTHON} -m pip install --target ${FUSION_PASS_PY_INSTALL_DIR}
             ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/whl/es_ut_test-1.0.0-py3-none-any.whl --force-reinstall
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:eager_style_graph_builder_base> ${FUSION_PASS_PY_INSTALL_DIR}/ge/_capi/
     COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/lib64/libes_ut_test.so ${FUSION_PASS_PY_INSTALL_DIR}/ge/_capi/
-    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:_ge_pass_native> ${FUSION_PASS_PY_INSTALL_DIR}/ge/passes/
     COMMAND ${CMAKE_COMMAND} -E touch ${FUSION_PASS_PY_INSTALL_DIR}/.installed
-    DEPENDS ge_python eager_style_graph_builder_base es_ut_test _ge_pass_native
+    DEPENDS ge_python_main_wheel ge_python_native_wheel eager_style_graph_builder_base es_ut_test
     COMMENT "Installing ge-py wheel for fusion_pass_executor_utest"
 )
 
