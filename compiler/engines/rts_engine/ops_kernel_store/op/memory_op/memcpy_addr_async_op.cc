@@ -84,17 +84,17 @@ Status MemcpyAddrAsyncOp::Run(vector<TaskDef> &tasks) {
 
 rtError_t MemcpyAddrAsyncOp::AddArgsFormatDescInfo(domi::MemcpyAsyncDef *const memcpyAsyncDef, const uint64_t count) {
   constexpr uint32_t kMaxValueLen = 32U;
-  char npuArch[kMaxValueLen] = {0};
+  char chipType[kMaxValueLen] = {0};
 
-  const auto ret = rtGetSocSpec("version", "NpuArch", npuArch, kMaxValueLen);
-  if (ret != RT_ERROR_NONE) {
+  const auto retErr = rtGetSocSpec("version", "Chip_type", chipType, kMaxValueLen);
+  if (retErr != RT_ERROR_NONE) {
       RTS_LOGI("Cannot get NpuArch");
-      return ret;
+      return retErr;
   }
-  RTS_LOGI("NpuArch is [%s]", npuArch);
+  RTS_LOGI("Chip_type is [%s]", chipType);
   std::string res;
   ArgsFormatDesc desc;
-  if (IsDavidSeries(npuArch)) {
+  if (IsDavidSeries(chipType)) {
     desc.AppendPlaceholder(ArgsFormatWidth::BIT64);
     desc.AppendPlaceholder(ArgsFormatWidth::BIT64);
     desc.AppendPlaceholder(ArgsFormatWidth::BIT64);

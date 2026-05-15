@@ -72,17 +72,17 @@ Status CmoAddrOp::AddArgsFormatDescInfo(domi::CmoAddrTaskDef *const cmoAddrDef) 
   }
 
   constexpr uint32_t kMaxValueLen = 32U;
-  char npuArch[kMaxValueLen] = {0};
+  char chipType[kMaxValueLen] = {0};
 
-  const auto retErr = rtGetSocSpec("version", "NpuArch", npuArch, kMaxValueLen);
+  const auto retErr = rtGetSocSpec("version", "Chip_type", chipType, kMaxValueLen);
   if (retErr != RT_ERROR_NONE) {
       RTS_LOGI("Cannot get NpuArch");
       return retErr;
   }
-  RTS_LOGI("NpuArch is [%s]", npuArch);
+  RTS_LOGI("Chip_type is [%s]", chipType);
   std::string res;
   ArgsFormatDesc desc;
-  if (IsDavidSeries(npuArch)) {
+  if (IsDavidSeries(chipType)) {
     desc.AppendPlaceholder(ArgsFormatWidth::BIT64);
     desc.AppendPlaceholder(ArgsFormatWidth::BIT64);
     desc.AppendPlaceholder(ArgsFormatWidth::BIT64);
