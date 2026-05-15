@@ -1,7 +1,9 @@
 #include "testcases/gemm_test.h"
 #include <iostream>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <vector>
 #include "framework/timer.h"
 #include "utils/data_checker.h"
 #include "utils/data_generator.h"
@@ -32,9 +34,14 @@ static int64_t TransTypeToInt(aclTransType trans) {
 
 static aclTensor* Create2DTensor(const int64_t* shape, int64_t ndim,
                                   aclDataType dtype, void* devicePtr) {
-    // Storage dimensions match view dimensions for contiguous tensors
+    // For 2D row-major contiguous tensor, compute explicit strides
+    // stride[i] = product of shape[j] for j > i
+    int64_t strides[2];
+    strides[1] = 1;
+    strides[0] = shape[1];
+
     return aclCreateTensor(shape, ndim, dtype,
-                           nullptr,  // stride (nullptr for default)
+                           strides,
                            0,        // offset
                            ACL_FORMAT_ND,
                            shape, ndim,
@@ -46,9 +53,6 @@ static bool RunAclblasGemm(const TestCase& tc, const TensorBuffer& bufA,
                             aclrtStream stream, double& elapsedMs) {
     float alphaFloat = static_cast<float>(tc.alpha);
     float betaFloat = static_cast<float>(tc.beta);
-
-    // For int8, we need to pass alpha/beta as int32 per ACLBLAS convention
-    // but for most dtypes float is acceptable
     const void* alphaPtr = &alphaFloat;
     const void* betaPtr = &betaFloat;
 
@@ -105,6 +109,9 @@ static bool RunAclnnGemm(const TestCase& tc, const TensorBuffer& bufA,
 
     if (!tensorA || !tensorB || !tensorC) {
         std::cerr << "    [ERROR] Failed to create aclTensor objects" << std::endl;
+        if (tensorA) aclDestroyTensor(tensorA);
+        if (tensorB) aclDestroyTensor(tensorB);
+        if (tensorC) aclDestroyTensor(tensorC);
         return false;
     }
 
@@ -328,6 +335,70 @@ std::vector<TestResult> RunGemmTests(TestContext& ctx) {
         result.resultMatch = matchOk;
         result.maxError = checker.GetMaxError();
         result.meanError = checker.GetMeanError();
+
+        // Debug: dump first 8 elements for FP16 64x64 case
+        if (tc.dtypeC == ACL_FLOAT16 && tc.m == 64 && tc.n == 64 && tc.k == 64) {
+            auto fp16_to_f32 = [](const uint16_t* buf, int idx) -> float {
+                return aclFloat16ToFloat(buf[idx]);
+            };
+            auto f16_buf = static_cast<const uint16_t*>(bufCBlas.hostPtr);
+            auto f16_nn  = static_cast<const uint16_t*>(bufCnn.hostPtr);
+            std::cerr << "    [DEBUG] FP16 64x64 first 8 values:" << std::endl;
+            std::cerr << "    [DEBUG]   BLAS: ";
+            for (int i = 0; i < 8; i++) {
+                float v = fp16_to_f32(f16_buf, i);
+                std::cerr << v << " ";
+            }
+            std::cerr << std::endl;
+            std::cerr << "    [DEBUG]   NN:   ";
+            for (int i = 0; i < 8; i++) {
+                float v = fp16_to_f32(f16_nn, i);
+                std::cerr << v << " ";
+            }
+            std::cerr << std::endl;
+            // Also dump input stats
+            auto f16_a = static_cast<const uint16_t*>(bufA.hostPtr);
+            auto f16_b = static_cast<const uint16_t*>(bufB.hostPtr);
+            float a_min = 9999, a_max = -9999, b_min = 9999, b_max = -9999;
+            for (int i = 0; i < tc.m * tc.k; i++) {
+                float v = fp16_to_f32(f16_a, i);
+                if (v < a_min) a_min = v;
+                if (v > a_max) a_max = v;
+            }
+            for (int i = 0; i < tc.k * tc.n; i++) {
+                float v = fp16_to_f32(f16_b, i);
+                if (v < b_min) b_min = v;
+                if (v > b_max) b_max = v;
+            }
+            std::cerr << "    [DEBUG]   Input A range: [" << a_min << ", " << a_max << "]" << std::endl;
+            std::cerr << "    [DEBUG]   Input B range: [" << b_min << ", " << b_max << "]" << std::endl;
+            // CPU reference: compute C = A*B in FP32
+            std::vector<float> A_fp32(tc.m * tc.k), B_fp32(tc.k * tc.n), C_cpu(tc.m * tc.n, 0.0f);
+            for (int i = 0; i < tc.m * tc.k; i++) A_fp32[i] = fp16_to_f32(f16_a, i);
+            for (int i = 0; i < tc.k * tc.n; i++) B_fp32[i] = fp16_to_f32(f16_b, i);
+            for (int i = 0; i < tc.m; i++) {
+                for (int j = 0; j < tc.n; j++) {
+                    float sum = 0.0f;
+                    for (int p = 0; p < tc.k; p++) sum += A_fp32[i * tc.k + p] * B_fp32[p * tc.n + j];
+                    C_cpu[i * tc.n + j] = static_cast<float>(tc.alpha) * sum + static_cast<float>(tc.beta) * C_cpu[i * tc.n + j];
+                }
+            }
+            std::cerr << "    [DEBUG]   CPU:  ";
+            for (int i = 0; i < 8; i++) std::cerr << C_cpu[i] << " ";
+            std::cerr << std::endl;
+            // Errors vs CPU
+            float blas_err_cpu = 0, nn_err_cpu = 0;
+            for (int i = 0; i < tc.m * tc.n; i++) {
+                float bv = fp16_to_f32(f16_buf, i);
+                float nv = fp16_to_f32(f16_nn, i);
+                float be = std::fabs(bv - C_cpu[i]);
+                float ne = std::fabs(nv - C_cpu[i]);
+                if (be > blas_err_cpu) blas_err_cpu = be;
+                if (ne > nn_err_cpu) nn_err_cpu = ne;
+            }
+            std::cerr << "    [DEBUG]   BLAS max_err_vs_CPU: " << blas_err_cpu << std::endl;
+            std::cerr << "    [DEBUG]   NN   max_err_vs_CPU: " << nn_err_cpu << std::endl;
+        }
 
         std::cout << "  " << ResultToString(result) << std::endl;
         results.push_back(result);

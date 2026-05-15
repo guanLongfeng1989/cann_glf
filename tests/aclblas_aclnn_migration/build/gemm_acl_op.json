@@ -2,50 +2,235 @@
   {
     "op": "GEMM",
     "input_desc": [
-      {
-        "format": "nd",
-        "shape": [64, 64],
-        "type": "float16"
-      },
-      {
-        "format": "nd",
-        "shape": [64, 64],
-        "type": "float16"
-      },
-      {
-        "format": "nd",
-        "shape": [64, 64],
-        "type": "float16"
-      },
-      {
-        "format": "nd",
-        "shape": [],
-        "type": "float16"
-      },
-      {
-        "format": "nd",
-        "shape": [],
-        "type": "float16"
-      }
+      { "format": "nd", "shape": [64, 64], "type": "float16" },
+      { "format": "nd", "shape": [64, 64], "type": "float16" },
+      { "format": "nd", "shape": [64, 64], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" }
     ],
     "output_desc": [
-      {
-        "format": "nd",
-        "shape": [64, 64],
-        "type": "float16"
-      }
+      { "format": "nd", "shape": [64, 64], "type": "float16" }
     ],
     "attr": [
-      {
-        "name": "transpose_a",
-        "type": "bool",
-        "value": false
-      },
-      {
-        "name": "transpose_b",
-        "type": "bool",
-        "value": false
-      }
+      { "name": "transpose_a", "type": "bool", "value": false },
+      { "name": "transpose_b", "type": "bool", "value": false }
+    ]
+  },
+  {
+    "op": "GEMM",
+    "input_desc": [
+      { "format": "nd", "shape": [256, 256], "type": "float16" },
+      { "format": "nd", "shape": [256, 256], "type": "float16" },
+      { "format": "nd", "shape": [256, 256], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [256, 256], "type": "float16" }
+    ],
+    "attr": [
+      { "name": "transpose_a", "type": "bool", "value": false },
+      { "name": "transpose_b", "type": "bool", "value": false }
+    ]
+  },
+  {
+    "op": "GEMM",
+    "input_desc": [
+      { "format": "nd", "shape": [64, 64], "type": "float16" },
+      { "format": "nd", "shape": [64, 64], "type": "float16" },
+      { "format": "nd", "shape": [64, 64], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [64, 64], "type": "float16" }
+    ],
+    "attr": [
+      { "name": "transpose_a", "type": "bool", "value": true },
+      { "name": "transpose_b", "type": "bool", "value": true }
+    ]
+  },
+  {
+    "op": "GEMM",
+    "input_desc": [
+      { "format": "nd", "shape": [256, 256], "type": "float16" },
+      { "format": "nd", "shape": [256, 256], "type": "float16" },
+      { "format": "nd", "shape": [256, 256], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [256, 256], "type": "float16" }
+    ],
+    "attr": [
+      { "name": "transpose_a", "type": "bool", "value": true },
+      { "name": "transpose_b", "type": "bool", "value": true }
+    ]
+  },
+  {
+    "op": "GEMM",
+    "input_desc": [
+      { "format": "nd", "shape": [1024, 512], "type": "float16" },
+      { "format": "nd", "shape": [512, 256], "type": "float16" },
+      { "format": "nd", "shape": [1024, 256], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [1024, 256], "type": "float16" }
+    ],
+    "attr": [
+      { "name": "transpose_a", "type": "bool", "value": false },
+      { "name": "transpose_b", "type": "bool", "value": false }
+    ]
+  },
+  {
+    "op": "GEMM",
+    "input_desc": [
+      { "format": "nd", "shape": [64, 64], "type": "float" },
+      { "format": "nd", "shape": [64, 64], "type": "float" },
+      { "format": "nd", "shape": [64, 64], "type": "float" },
+      { "format": "nd", "shape": [], "type": "float" },
+      { "format": "nd", "shape": [], "type": "float" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [64, 64], "type": "float" }
+    ],
+    "attr": [
+      { "name": "transpose_a", "type": "bool", "value": false },
+      { "name": "transpose_b", "type": "bool", "value": false }
+    ]
+  },
+  {
+    "op": "GEMM",
+    "input_desc": [
+      { "format": "nd", "shape": [256, 256], "type": "float" },
+      { "format": "nd", "shape": [256, 256], "type": "float" },
+      { "format": "nd", "shape": [256, 256], "type": "float" },
+      { "format": "nd", "shape": [], "type": "float" },
+      { "format": "nd", "shape": [], "type": "float" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [256, 256], "type": "float" }
+    ],
+    "attr": [
+      { "name": "transpose_a", "type": "bool", "value": false },
+      { "name": "transpose_b", "type": "bool", "value": false }
+    ]
+  },
+  {
+    "op": "GEMM",
+    "input_desc": [
+      { "format": "nd", "shape": [64, 64], "type": "bfloat16" },
+      { "format": "nd", "shape": [64, 64], "type": "bfloat16" },
+      { "format": "nd", "shape": [64, 64], "type": "bfloat16" },
+      { "format": "nd", "shape": [], "type": "bfloat16" },
+      { "format": "nd", "shape": [], "type": "bfloat16" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [64, 64], "type": "bfloat16" }
+    ],
+    "attr": [
+      { "name": "transpose_a", "type": "bool", "value": false },
+      { "name": "transpose_b", "type": "bool", "value": false }
+    ]
+  },
+  {
+    "op": "GEMM",
+    "input_desc": [
+      { "format": "nd", "shape": [256, 256], "type": "bfloat16" },
+      { "format": "nd", "shape": [256, 256], "type": "bfloat16" },
+      { "format": "nd", "shape": [256, 256], "type": "bfloat16" },
+      { "format": "nd", "shape": [], "type": "bfloat16" },
+      { "format": "nd", "shape": [], "type": "bfloat16" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [256, 256], "type": "bfloat16" }
+    ],
+    "attr": [
+      { "name": "transpose_a", "type": "bool", "value": false },
+      { "name": "transpose_b", "type": "bool", "value": false }
+    ]
+  },
+  {
+    "op": "GEMV",
+    "input_desc": [
+      { "format": "nd", "shape": [64, 64], "type": "float16" },
+      { "format": "nd", "shape": [64], "type": "float16" },
+      { "format": "nd", "shape": [64], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [64], "type": "float16" }
+    ],
+    "attr": [
+      { "name": "transpose", "type": "bool", "value": false }
+    ]
+  },
+  {
+    "op": "GEMV",
+    "input_desc": [
+      { "format": "nd", "shape": [256, 256], "type": "float16" },
+      { "format": "nd", "shape": [256], "type": "float16" },
+      { "format": "nd", "shape": [256], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [256], "type": "float16" }
+    ],
+    "attr": [
+      { "name": "transpose", "type": "bool", "value": false }
+    ]
+  },
+  {
+    "op": "GEMV",
+    "input_desc": [
+      { "format": "nd", "shape": [64, 64], "type": "float16" },
+      { "format": "nd", "shape": [64], "type": "float16" },
+      { "format": "nd", "shape": [64], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [64], "type": "float16" }
+    ],
+    "attr": [
+      { "name": "transpose", "type": "bool", "value": true }
+    ]
+  },
+  {
+    "op": "GEMV",
+    "input_desc": [
+      { "format": "nd", "shape": [256, 256], "type": "float16" },
+      { "format": "nd", "shape": [256], "type": "float16" },
+      { "format": "nd", "shape": [256], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [256], "type": "float16" }
+    ],
+    "attr": [
+      { "name": "transpose", "type": "bool", "value": true }
+    ]
+  },
+  {
+    "op": "GEMM",
+    "input_desc": [
+      { "format": "nd", "shape": [64, 64], "type": "int8" },
+      { "format": "nd", "shape": [64, 64], "type": "int8" },
+      { "format": "nd", "shape": [64, 64], "type": "int32" },
+      { "format": "nd", "shape": [], "type": "int32" },
+      { "format": "nd", "shape": [], "type": "int32" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [64, 64], "type": "int32" }
+    ],
+    "attr": [
+      { "name": "transpose_a", "type": "bool", "value": false },
+      { "name": "transpose_b", "type": "bool", "value": false }
     ]
   }
 ]

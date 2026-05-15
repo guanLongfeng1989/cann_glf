@@ -1,0 +1,108 @@
+{
+    "graph_id": 7,
+    "op": [
+        {
+            "error_type": "infer_shape_error",
+            "input0": {
+                "data_type": "DT_BFLOAT16",
+                "layout": "ND",
+                "shape": [
+                    64,
+                    64
+                ]
+            },
+            "input1": {
+                "data_type": "DT_BFLOAT16",
+                "layout": "ND",
+                "shape": [
+                    64,
+                    64
+                ]
+            },
+            "input2": {
+                "data_type": "DT_BFLOAT16",
+                "layout": "ND",
+                "shape": [
+                    64,
+                    64
+                ]
+            },
+            "input3": {
+                "data_type": "DT_BFLOAT16",
+                "layout": "ND",
+                "shape": []
+            },
+            "input4": {
+                "data_type": "DT_BFLOAT16",
+                "layout": "ND",
+                "shape": []
+            },
+            "name": "GEMM",
+            "output0": {
+                "data_type": "DT_BFLOAT16",
+                "layout": "ND",
+                "shape": [
+                    64,
+                    64
+                ]
+            },
+            "reason": "InferShapeFailed!",
+            "type": "GEMM"
+        }
+    ],
+    "session_id": 7
+}
+{
+    "graph_id": 8,
+    "op": [
+        {
+            "error_type": "infer_shape_error",
+            "input0": {
+                "data_type": "DT_BFLOAT16",
+                "layout": "ND",
+                "shape": [
+                    256,
+                    256
+                ]
+            },
+            "input1": {
+                "data_type": "DT_BFLOAT16",
+                "layout": "ND",
+                "shape": [
+                    256,
+                    256
+                ]
+            },
+            "input2": {
+                "data_type": "DT_BFLOAT16",
+                "layout": "ND",
+                "shape": [
+                    256,
+                    256
+                ]
+            },
+            "input3": {
+                "data_type": "DT_BFLOAT16",
+                "layout": "ND",
+                "shape": []
+            },
+            "input4": {
+                "data_type": "DT_BFLOAT16",
+                "layout": "ND",
+                "shape": []
+            },
+            "name": "GEMM",
+            "output0": {
+                "data_type": "DT_BFLOAT16",
+                "layout": "ND",
+                "shape": [
+                    256,
+                    256
+                ]
+            },
+            "reason": "InferShapeFailed!",
+            "type": "GEMM"
+        }
+    ],
+    "session_id": 8
+}
