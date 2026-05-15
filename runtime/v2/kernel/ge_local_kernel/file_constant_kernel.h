@@ -31,5 +31,5 @@ enum class FileConstantUserMemKernelInput {
 
 enum class FileConstantKernelOutputIdx { kOutAddrIdx, kEnd };
 }  // namespace kernel
-}  // namesapce gert
+}  // namespace gert
 #endif  // AIR_CXX_RUNTIME_V2_KERNEL_FILE_CONSTANT_KERNEL_H

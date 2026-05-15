@@ -152,7 +152,7 @@ REGISTER_KERNEL(BuildRefTensor).RunFunc(BuildRefTensor)
  *                  |     /c
  *                  Launch
  *  如果当前在图中构造了一个Tensor并增加了Guarder(FreeMemory1)，上图场景能正常工作，因为TensorData也增加了Guarder，
- *  能保证laucnh时的地址是有效的，如果去除了SplitTensor的Guarder后：
+ *  能保证launch时的地址是有效的，如果去除了SplitTensor的Guarder后：
  *
  *                   Tensor
  *                 /   |    \
@@ -230,7 +230,7 @@ REGISTER_KERNEL(SplitConstTensor)
  * 1. SplitTensorForOutputData 会校验Shape与TensorData的匹配度（TensorData的size，需要是shape和dtype对应的大小+padding）
  * 2. SplitTensorForOutputData 不会增加Tensor的引用计数，这就意味着后面不需要跟一个FreeMemory去释放内存
  * todo 本kernel需要校验一下placement，在用户传入错误的placement时，报错退出。
- *      校验palcement时，需要把allocator传入，通过allocator获取placement与用户传入的Tensor作比较
+ *      校验placement时，需要把allocator传入，通过allocator获取placement与用户传入的Tensor作比较
  * @param context
  * @return
  */

@@ -75,7 +75,7 @@ size_t DfxCalcShapeSizeNum(const KernelContext *context,
       const auto input_shape = context->GetInputPointer<StorageShape>(io_index);
       GE_ASSERT_NOTNULL(input_shape);
       auto in_shape = input_shape->GetStorageShape();
-      shape_size_num += (in_shape.GetDimNum() + 1U);  // dim + dimnum
+      shape_size_num += (in_shape.GetDimNum() + 1U);  // dim + dim_num
     } else if (args_idx_to_io_idx_vec[i].args_role == optiling::ArgsRole::kOutput) {
       shape_size_num++;  // output shape 填0占位
     }

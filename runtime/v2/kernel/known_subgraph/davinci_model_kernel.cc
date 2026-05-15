@@ -163,8 +163,8 @@ ge::graphStatus InitParam(KernelContext *context, ge::ModelParam &param) {
   if (IsNeedMallocFixedMemoryOnInitGraph(ge::ValueToPtr(fixed_mem_addr), fixed_mem_size)) {
     const auto tensor_data = context->GetInputPointer<TensorData>(
         static_cast<size_t>(DavinciModelCreateInput::kFixedMemTensorFromInit));
-    GE_ASSERT_NOTNULL(tensor_data, "get hbm fixed_feautre_memory tensor data failed.");
-    GE_ASSERT_NOTNULL(tensor_data->GetAddr(), "get hbm fixed_feautre_memory addr failed.");
+    GE_ASSERT_NOTNULL(tensor_data, "get hbm fixed_feature_memory tensor data failed.");
+    GE_ASSERT_NOTNULL(tensor_data->GetAddr(), "get hbm fixed_feature_memory addr failed.");
     param.fixed_mem_base = ge::PtrToValue(tensor_data->GetAddr());
     param.fixed_mem_size = tensor_data->GetSize();
   }
@@ -180,8 +180,8 @@ ge::graphStatus InitParam(KernelContext *context, ge::ModelParam &param) {
   if (IsNeedMallocFixedMemoryOnInitGraph(ge::ValueToPtr(p2p_fixed_mem_addr), p2p_fixed_mem_size)) {
     const auto tensor_data = context->GetInputPointer<TensorData>(
         static_cast<size_t>(DavinciModelCreateInput::kP2pFixedMemTensorFromInit));
-    GE_ASSERT_NOTNULL(tensor_data, "get p2p fixed_feautre_memory tensor data failed.");
-    GE_ASSERT_NOTNULL(tensor_data->GetAddr(), "get p2p fixed_feautre_memory addr failed.");
+    GE_ASSERT_NOTNULL(tensor_data, "get p2p fixed_feature_memory tensor data failed.");
+    GE_ASSERT_NOTNULL(tensor_data->GetAddr(), "get p2p fixed_feature_memory addr failed.");
     param.p2p_fixed_mem_base = ge::PtrToValue(tensor_data->GetAddr());
     param.p2p_fixed_mem_size = tensor_data->GetSize();
   }
@@ -259,7 +259,7 @@ ge::graphStatus DavinciModelCreate(KernelContext *context) {
   std::string frozen_inputs(*frozen_indices_holder);
   std::unordered_set<uint32_t> valid_frozen_inputs;
   GE_ASSERT_SUCCESS(GetValidFrozenIndicies(frozen_inputs, ge_model->GetGraph(), input_index_set, valid_frozen_inputs),
-                    "Get valid frozen indicies failed");
+                    "Get valid frozen indices failed");
   davinci_model_ptr->SetNoFrozenInputIndexes(valid_frozen_inputs);
   ret = davinci_model_ptr->Init(param);
   GE_ASSERT_SUCCESS(ret, "davinci model init failed");
