@@ -35,7 +35,8 @@ struct MemTypeInfo {
 
 // Validate input parameters for shared memory allocation.
 // Returns true if the function should return early (either with error or success).
-bool ShouldEarlyExit(const char *name, uint64_t size, int32_t *fd, void **host_ptr, void **dev_ptr, aclError *err) {
+bool ShouldEarlyExit(const char *name, uint64_t size, const int32_t *fd, void **host_ptr, void **dev_ptr,
+                     aclError *err) {
   if ((name == nullptr) || (fd == nullptr) || (host_ptr == nullptr) || (dev_ptr == nullptr)) {
     GELOGE(FAILED, "[Call][AclrtMallocHostSharedMemory] invalid param, name: %p, fd: %p, host_ptr: %p, dev_ptr: %p",
            static_cast<const void *>(name), static_cast<const void *>(fd),
