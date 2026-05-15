@@ -17,9 +17,9 @@ import pytest
 
 try:
     import ge._capi.pyge_utils_wrapper as wrapper
-    import ge.ge_utils as ge_utils_module
+    import ge.utils.ge_utils as ge_utils_module
     from ge.es.graph_builder import GraphBuilder
-    from ge.ge_utils import GeUtils
+    from ge.utils import GeUtils
     from ge.graph import Graph, Node
 except (ImportError, OSError) as exc:
     pytest.skip(f"无法导入 ge 模块: {exc}", allow_module_level=True)

@@ -253,19 +253,21 @@ graph TB
 **关系**:
 - 用于描述张量形状
 
-### ge_utils 模块
+### utils 模块
 
 #### 目录结构
 ```
 
-├── ge_utils.py                 # GeUtils 公共工具接口
+├── utils/
+│   ├── __init__.py             # 导出 GeUtils
+│   └── ge_utils.py             # GeUtils 公共工具接口
 ```
 
 #### 类详细说明
 
 ##### 1. GeUtils 类
 
-**文件位置**: `ge_utils.py`
+**文件位置**: `utils/ge_utils.py`
 
 **功能**: GE 公共工具接口，面向 `Graph` / `Node` 对象提供 Shape 推导与节点 AICore 支持性校验能力。
 

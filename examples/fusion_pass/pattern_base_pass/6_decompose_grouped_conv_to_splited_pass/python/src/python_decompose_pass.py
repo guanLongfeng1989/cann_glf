@@ -13,7 +13,7 @@
 """Python DecomposePass sample for grouped Conv2D decomposition."""
 
 from ge.es import GraphBuilder, TensorHolder
-from ge.ge_utils import GeUtils
+from ge.utils import GeUtils
 from ge.graph import DataType, Format, Graph, Node, TensorDesc
 from ge.passes import DecomposePass, PassStage, register_decompose_pass
 
