@@ -446,19 +446,7 @@ void KernelExTaskInfo::PostProcess(const domi::TaskDef &task_def) {
 }
 
 Status KernelExTaskInfo::CheckDeviceSupportBlockingAicpuOpProcess(bool &is_support) const {
-  int32_t device_id = 0;
-  GE_CHK_RT_RET(aclrtGetDevice(&device_id));
-  int32_t value = 0;
-  GE_CHK_RT_RET(rtGetDeviceCapability(device_id, FEATURE_TYPE_BLOCKING_OPERATOR, RT_MODULE_TYPE_AICPU, &value));
-
-  if ((value != RT_AICPU_BLOCKING_OP_NOT_SUPPORT) && (value != RT_AICPU_BLOCKING_OP_SUPPORT)) {
-    REPORT_INNER_ERR_MSG("E19999", "Value should be %d or %d but %d",
-                       RT_AICPU_BLOCKING_OP_NOT_SUPPORT, RT_AICPU_BLOCKING_OP_SUPPORT, value);
-    GELOGE(FAILED, "[Check][Value] Value should be %d or %d but %d",
-           RT_AICPU_BLOCKING_OP_NOT_SUPPORT, RT_AICPU_BLOCKING_OP_SUPPORT, value);
-    return FAILED;
-  }
-  is_support = (value == RT_AICPU_BLOCKING_OP_SUPPORT);
+  is_support = true;
   return SUCCESS;
 }
 
