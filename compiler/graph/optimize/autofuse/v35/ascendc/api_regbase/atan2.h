@@ -92,7 +92,7 @@ __aicore__ inline void AtanPostProcess(__ubuf__ T* dst, __ubuf__ T* src0, __ubuf
 
 template <typename T>
 __aicore__ inline void Atan2Extend(const LocalTensor<T>& dst, const LocalTensor<T>& src0, const LocalTensor<T>& src1,
-                                   AscendC::LocalTensor<uint8_t> &tmp_buf, const uint32_t calc_cnt) {
+                                   const uint32_t calc_cnt, AscendC::LocalTensor<uint8_t> &tmp_buf) {
   AscendC::Div(dst, src1, src0, calc_cnt);
   AscendC::Atan(dst, dst, tmp_buf, calc_cnt);
   VF_CALL<AtanPostProcess<T>>((__ubuf__ T*)dst.GetPhyAddr(), (__ubuf__ T*)src0.GetPhyAddr(),

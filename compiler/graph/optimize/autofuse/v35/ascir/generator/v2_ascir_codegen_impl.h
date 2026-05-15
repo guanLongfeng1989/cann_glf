@@ -536,7 +536,7 @@ class RoundAscIrCodegenImplV2 : public AscIrCodegenV2 {
     return CalcVoidTmpSizeV2(node);
   }
   [[nodiscard]] std::string GetApiCallName() const override {
-    return "RoundApiCall";
+    return "UnaryApiTmpV2Call";
   }
   [[nodiscard]] std::string GetApiName() const override {
     return "Round";
@@ -705,10 +705,10 @@ class ModAscIrCodegenImplV2 : public AscIrCodegenV2 {
     return CalcModTmpSizeV2(node);
   }
   [[nodiscard]] std::string GetApiCallName() const override {
-    return "BinaryTmpApiCallV2";
+    return "BinaryTmpApiCall";
   }
   [[nodiscard]] std::string GetApiName() const override {
-    return "Fmod";
+    return "FmodExtend";
   }
   [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
   GetConversionDtype(const ge::AscNode &node) {
@@ -725,6 +725,9 @@ class ModAscIrCodegenImplV2 : public AscIrCodegenV2 {
      return {
        "adv_api/math/fmod.h"
      };
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"fmod_reg_base.h"};
   }
   [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
     GE_ASSERT_TRUE(!IsNodeHasScalarInput(node), "Node %s[%s] not support scalar input", node.GetTypePtr(),
@@ -822,10 +825,14 @@ class RsqrtAscIrCodegenImplV2 : public AscIrCodegenV2 {
 class NegAscIrCodegenImplV2 : public AscIrCodegenV2 {
  public:
   [[nodiscard]] std::string GetApiCallName() const override {
-    return "NegApiCall";
+    return "UnaryApiCall";
   }
   [[nodiscard]] std::string GetApiName() const override {
-    return "Neg";
+    return "NegExtend";
+  }
+
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"neg_reg_base.h"};
   }
 
   [[nodiscard]] std::string GetMicroApiCallName() const override {
@@ -2588,7 +2595,7 @@ class Atan2AscIrCodegenImplV2 : public AscIrCodegenV2 {
     return CalcAtanTmpSizeV2(node);
   }
   [[nodiscard]] std::string GetApiCallName() const override {
-    return "BinaryTmpApiCallV2";
+    return "BinaryTmpApiCall";
   }
   [[nodiscard]] std::string GetApiName() const override {
     return "Atan2Extend";
@@ -2985,10 +2992,10 @@ class FmodAscIrCodegenImplV2 : public AscIrCodegenV2 {
     return CalcVoidTmpSizeV2(node);
   }
   [[nodiscard]] std::string GetApiCallName() const override {
-    return "BinaryTmpApiCallV2";
+    return "BinaryTmpApiCall";
   }
   [[nodiscard]] std::string GetApiName() const override {
-    return "Fmod";
+    return "FmodExtend";
   }
   // 如果需要插入cast节点，返回cast的目的类型
   [[nodiscard]] std::pair<std::vector<ge::DataType>, std::vector<ge::DataType>>
@@ -3003,6 +3010,9 @@ class FmodAscIrCodegenImplV2 : public AscIrCodegenV2 {
       "adv_api/math/fmod.h",
     };
   }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"fmod_reg_base.h"};
+  }
   [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
     GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
                       node.GetNamePtr());
@@ -3016,15 +3026,18 @@ class HypotAscIrCodegenImplV2 : public AscIrCodegenV2 {
     return CalcVoidTmpSizeV2(node);
   }
   [[nodiscard]] std::string GetApiCallName() const override {
-    return "BinaryTmpApiCallV2";
+    return "BinaryTmpApiCall";
   }
   [[nodiscard]] std::string GetApiName() const override {
-    return "Hypot";
+    return "HypotExtend";
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
     return {
       "adv_api/math/hypot.h",
     };
+  }
+  [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
+    return {"hypot_reg_base.h"};
   }
   [[nodiscard]] bool IsNodeValid(const ge::AscNode &node) const override {
     GE_ASSERT_SUCCESS(ValidateShapeConsistencyWithSingleOutput(node), "Node %s[%s] check shape consistency failed", node.GetTypePtr(),
@@ -3577,13 +3590,13 @@ class TruncDivAscIrCodegenImplV2 : public AscIrCodegenV2 {
 class SquareAscIrCodegenImplV2 : public AscIrCodegenV2 {
  public:
   [[nodiscard]] std::string GetApiCallName() const override {
-    return "SquareApiCall";
+    return "UnaryApiCall";
   }
   [[nodiscard]] std::string GetApiName() const override {
-    return "Square";
+    return "SquareExtend";
   }
   [[nodiscard]] std::vector<std::string> LoadApiHeaderFiles([[maybe_unused]] bool is_dynamic) const override {
-    return {"scalar_mul.h"};
+    return {"square_reg_base.h"};
   }
   [[nodiscard]] std::vector<std::string> IncludeApiHeaderFiles() const override {
     return {
