@@ -36,7 +36,7 @@ const std::string ATTR_NAME_SEND_ATTR_NOTIFY_ID = "notify_id";
 const std::string ATTR_NAME_RECV_ATTR_NOTIFY_ID = "notify_id";
 
 // 芯片版本列表
-constexpr const char_t *kMC62SocType[] = {
+constexpr const char_t *kSocType[] = {
     "15", // CHIP_DAVID
     "16", // CHIP_CLOUD_V5
     "17", // CHIP_MC62XX
@@ -48,7 +48,7 @@ inline bool IsDavidSeries(const char_t *type) {
     if (type == nullptr) {
         return false;
     }
-    for (const auto &soc : kMC62SocType) {
+    for (const auto &soc : kSocType) {
         if ((soc != nullptr) && (strncmp(type, soc, strlen(soc)) == 0)) {
             return true;
         }
