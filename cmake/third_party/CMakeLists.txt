@@ -68,8 +68,6 @@ if (NOT DEFINED CMAKE_PREFIX_PATH)
         ${CANN_3RD_LIB_PATH}/protobuf_static
         ${CANN_3RD_LIB_PATH}/ascend_protobuf
         ${CANN_3RD_LIB_PATH}/ascend_protobuf_static
-        ${CANN_3RD_LIB_PATH}/symengine/lib/cmake/symengine
-        ${CANN_3RD_LIB_PATH}/boost/lib/cmake/Boost-1.87.0
     )
 endif()
 
@@ -81,8 +79,8 @@ if(CMAKE_BUILD_COMPONENT STREQUAL "ge-compiler")
     find_package(protoc MODULE REQUIRED)
     find_package(ascend_protobuf_shared MODULE REQUIRED)
     find_package(ascend_protobuf_static MODULE REQUIRED)
-    find_package(boost MODULE REQUIRED)
-    find_package(symengine MODULE REQUIRED)
+    add_cann_third_party(boost)
+    add_cann_third_party(symengine)
     add_cann_third_party(zlib)
     set(selected_targets
             ascend_protobuf_build
@@ -90,7 +88,7 @@ if(CMAKE_BUILD_COMPONENT STREQUAL "ge-compiler")
             third_party_json
             openssl_project
             protoc_build
-            boost_build
+            third_party_boost
             symengine_build
             zlib_bin_build
     )
@@ -119,8 +117,8 @@ elseif(CMAKE_BUILD_COMPONENT STREQUAL "ge-executor")
     find_package(ascend_protobuf_static MODULE REQUIRED)
     add_cann_third_party(json)
     find_package(protoc MODULE REQUIRED)
-    find_package(boost MODULE REQUIRED)
-    find_package(symengine MODULE REQUIRED)
+    add_cann_third_party(boost)
+    add_cann_third_party(symengine)
     set(selected_targets
             ascend_protobuf_build
             ascend_protobuf_static_build
@@ -130,7 +128,7 @@ elseif(CMAKE_BUILD_COMPONENT STREQUAL "ge-executor")
             protoc_build
             protoc_grpc_build
             zlib_bin_build
-            boost_build
+            third_party_boost
             symengine_build
     )
 else()
@@ -154,8 +152,8 @@ else()
     add_cann_third_party(openssl)
     # 以下独立判断是否重新编译
     set(FORCE_REBUILD_CANN_3RD false)
-    find_package(boost MODULE REQUIRED)
-    find_package(symengine MODULE REQUIRED)
+    add_cann_third_party(boost)
+    add_cann_third_party(symengine)
     find_package(ascend_protobuf_shared MODULE REQUIRED)
     find_package(ascend_protobuf_static MODULE REQUIRED)
     add_cann_third_party(json)
@@ -172,14 +170,14 @@ else()
             protoc_build
             protoc_grpc_build
             zlib_bin_build
-            boost_build
+            third_party_boost
             symengine_build
     )
 endif()
 
 if(CMAKE_BUILD_COMPONENT STREQUAL "LLT")
-    find_package(gbenchmark MODULE REQUIRED)
-    find_package(gtest_shared MODULE REQUIRED)
+    add_cann_third_party(benchmark)
+    add_cann_third_party(gtest_shared)
     set(selected_targets
         ${selected_targets}
         benchmark_build
