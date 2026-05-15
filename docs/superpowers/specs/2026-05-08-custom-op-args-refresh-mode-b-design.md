@@ -312,29 +312,29 @@ classDiagram
     }
     class EagerExecuteOp {
         <<interface>>
-        +Execute(ctx) graphStatus
+        +Execute(EagerOpExecutionContext ctx) graphStatus
     }
     class ArgsUpdateSinkableOp {
         <<interface>>
-        +UpdateHostArgs(ctx) graphStatus
+        +UpdateHostArgs(UpdateHostArgsContext ctx) graphStatus
     }
     BaseCustomOp <|-- EagerExecuteOp : virtual
     BaseCustomOp <|-- ArgsUpdateSinkableOp : virtual
     class MyModeBOp {
-        +Execute(ctx) graphStatus
-        +UpdateHostArgs(ctx) graphStatus
+        +Execute(EagerOpExecutionContext ctx) graphStatus
+        +UpdateHostArgs(UpdateHostArgsContext ctx) graphStatus
     }
     EagerExecuteOp <|-- MyModeBOp
     ArgsUpdateSinkableOp <|-- MyModeBOp
     class EagerOpExecutionContext {
         +GetStream() rtStream
-        +GetInputTensor(index) Tensor*
-        +GetOutputTensor(index) Tensor*
-        +LaunchKernel(func, dim, KernelArgs, stream) graphStatus
+        +GetInputTensor(size_t index) Tensor*
+        +GetOutputTensor(size_t index) Tensor*
+        +LaunchKernel(void func, uint32_t dim, KernelArgs args, void stream) graphStatus
     }
     class UpdateHostArgsContext {
-        +GetInputTensorAddr(index) uintptr_t
-        +GetOutputTensorAddr(index) uintptr_t
+        +GetInputTensorAddr(size_t index) uintptr_t
+        +GetOutputTensorAddr(size_t index) uintptr_t
         +GetWorkspaceAddr() uintptr_t
         +GetHostArgsBuffer() void*
         +GetHostArgsSize() size_t
@@ -343,11 +343,11 @@ classDiagram
     EagerOpExecutionContext <|-- UpdateHostArgsContext
     class KernelLauncher {
         <<interface>>
-        +Launch(func, dim, KernelArgs, stream) graphStatus
+        +Launch(void func, uint32_t dim, KernelArgs args, void stream) graphStatus
     }
     class SinkOpKernelLauncher {
         -task_info_ CustomTaskInfo*
-        +Launch(func, dim, args, stream) graphStatus
+        +Launch(void func, uint32_t dim, KernelArgs args, void stream) graphStatus
     }
     KernelLauncher <|-- SinkOpKernelLauncher
     class CustomTaskInfo {
@@ -360,8 +360,8 @@ classDiagram
         -device_args_addr_ uint64_t
         -segment_id_ uint32_t
         -args_size_ size_t
-        +DoLaunchKernel(func, dim, KernelArgs, stream) graphStatus
-        +UpdateHostArgs(addr) graphStatus
+        +DoLaunchKernel(void func, uint32_t dim, KernelArgs args, void stream) graphStatus
+        +UpdateHostArgs(uint64_t addr, size_t size) graphStatus
         +Distribute() Status
     }
     CustomTaskInfo *-- SinkOpKernelLauncher : kernel_launcher_

@@ -67,22 +67,22 @@
 classDiagram
     class EagerExecuteOp {
         <<interface>>
-        +Execute(ctx) graphStatus
+        +Execute(EagerOpExecutionContext ctx) graphStatus
     }
     class EagerOpExecutionContext {
         +GetStream() rtStream
-        +GetInputTensor(index) Tensor*
-        +GetOutputTensor(index) Tensor*
-        +MallocWorkSpace(size) void*
-        +LaunchKernel(func, dim, args, stream) graphStatus
+        +GetInputTensor(size_t index) Tensor*
+        +GetOutputTensor(size_t index) Tensor*
+        +MallocWorkSpace(size_t size) void*
+        +LaunchKernel(void func, uint32_t dim, AnnotatedKernelArgs args, void stream) graphStatus
     }
     class KernelLauncher {
         <<interface>>
-        +Launch(func, dim, AnnotatedKernelArgs, stream) graphStatus
+        +Launch(void func, uint32_t dim, AnnotatedKernelArgs args, void stream) graphStatus
     }
     class SinkOpKernelLauncher {
         -task_info_ CustomTaskInfo*
-        +Launch(func, dim, args, stream) graphStatus
+        +Launch(void func, uint32_t dim, AnnotatedKernelArgs args, void stream) graphStatus
     }
     KernelLauncher <|-- SinkOpKernelLauncher
     EagerExecuteOp ..> EagerOpExecutionContext : Execute
@@ -95,9 +95,9 @@ classDiagram
         -device_args_addr_ uint64_t
         -segment_id_ uint32_t
         -args_size_ size_t
-        +DoLaunchKernel(func, dim, args, stream) graphStatus
-        +SaveSlotDescs(descs) void
-        +GetTaskArgsRefreshInfos(infos) Status
+        +DoLaunchKernel(void func, uint32_t dim, void args, size_t size, void stream) graphStatus
+        +SaveSlotDescs(vector~ArgSlotDesc~ descs) void
+        +GetTaskArgsRefreshInfos(vector~TaskArgsRefreshInfo~ infos) Status
         +Distribute() Status
     }
     CustomTaskInfo *-- SinkOpKernelLauncher : kernel_launcher_
@@ -128,8 +128,8 @@ classDiagram
     class VaPoolManager {
         -segments_ vector~VaPoolSegment~
         -device_id_ uint32_t
-        +Init(device_id, size) Status
-        +Allocate(size, result) Status
+        +Init(uint32_t device_id, size_t size) Status
+        +Allocate(size_t size, AllocationResult result) Status
         +BindAllPhysicalMemory() Status
         +Release() void
     }
@@ -153,9 +153,9 @@ classDiagram
     VaPoolManager ..> AllocationResult : Allocate
     class ArgsIoAddrsUpdater {
         -mem_allocs vector~MemAllocationAndOffset~
-        +Init(logical_mem, addrs, types) Status
-        +GetTaskArgsRefreshInfos(infos, offset) void
-        +GetArgsMemAllocationAndOffset(result) void
+        +Init(vector~LogicalMemAllocation~ mem, vector~uint64_t~ addrs, vector~uint64_t~ types) Status
+        +GetTaskArgsRefreshInfos(vector~TaskArgsRefreshInfo~ infos, size_t offset) void
+        +GetArgsMemAllocationAndOffset(vector~MemAllocationAndOffset~ result) void
     }
     class TaskArgsRefreshInfo {
         +id uint32_t

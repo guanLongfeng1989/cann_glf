@@ -67,13 +67,13 @@
 classDiagram
     class KernelLauncher {
         <<interface>>
-        +Launch(func, dim, AnnotatedKernelArgs, stream) graphStatus
-        +Launch(func, dim, KernelArgs, stream) graphStatus
+        +Launch(void func, uint32_t dim, AnnotatedKernelArgs args, void stream) graphStatus
+        +Launch(void func, uint32_t dim, KernelArgs args, void stream) graphStatus
     }
     class SinkOpKernelLauncher {
         -task_info_ CustomTaskInfo*
-        +Launch(func, dim, AnnotatedKernelArgs, stream) graphStatus
-        +Launch(func, dim, KernelArgs, stream) graphStatus
+        +Launch(void func, uint32_t dim, AnnotatedKernelArgs args, void stream) graphStatus
+        +Launch(void func, uint32_t dim, KernelArgs args, void stream) graphStatus
     }
     KernelLauncher <|-- SinkOpKernelLauncher
     class CustomTaskInfo {
@@ -87,20 +87,20 @@ classDiagram
         -device_args_addr_ uint64_t
         -segment_id_ uint32_t
         -args_size_ size_t
-        +DoLaunchKernel(func, dim, AnnotatedKernelArgs, stream) graphStatus
-        +DoLaunchKernel(func, dim, KernelArgs, stream) graphStatus
+        +DoLaunchKernel(void func, uint32_t dim, AnnotatedKernelArgs args, void stream) graphStatus
+        +DoLaunchKernel(void func, uint32_t dim, KernelArgs args, void stream) graphStatus
         +Distribute() Status
-        +UpdateHostArgs(addr) graphStatus
+        +UpdateHostArgs(uint64_t addr) graphStatus
     }
     CustomTaskInfo *-- SinkOpKernelLauncher : launcher
     CustomTaskInfo *-- ArgsIoAddrsUpdater : updater
     CustomTaskInfo o-- ArgsMemoryInfo : args_mem
     CustomTaskInfo --> ArgsUpdateSinkableOp : update_op
     class KernelContext {
-        +GetInputPointer(index) T*
-        +GetOutputPointer(index) T*
-        +MutableInput(index) Chain*
-        +MutableOutput(index) Chain*
+        +GetInputPointer(size_t index) T*
+        +GetOutputPointer(size_t index) T*
+        +MutableInput(size_t index) Chain*
+        +MutableOutput(size_t index) Chain*
     }
     class ExtendedKernelContext {
         +GetComputeNodeInfo() ComputeNodeInfo*
@@ -109,15 +109,15 @@ classDiagram
     }
     class EagerOpExecutionContext {
         +GetStream() rtStream
-        +GetInputTensor(index) Tensor*
-        +GetOutputTensor(index) Tensor*
-        +MallocWorkSpace(size) void*
-        +LaunchKernel(func, dim, AnnotatedKernelArgs, stream) graphStatus
-        +LaunchKernel(func, dim, KernelArgs, stream) graphStatus
+        +GetInputTensor(size_t index) Tensor*
+        +GetOutputTensor(size_t index) Tensor*
+        +MallocWorkSpace(size_t size) void*
+        +LaunchKernel(void func, uint32_t dim, AnnotatedKernelArgs args, void stream) graphStatus
+        +LaunchKernel(void func, uint32_t dim, KernelArgs args, void stream) graphStatus
     }
     class UpdateHostArgsContext {
-        +GetInputTensorAddr(index) uintptr_t
-        +GetOutputTensorAddr(index) uintptr_t
+        +GetInputTensorAddr(size_t index) uintptr_t
+        +GetOutputTensorAddr(size_t index) uintptr_t
         +GetWorkspaceAddr() uintptr_t
         +GetHostArgsBuffer() void*
         +GetHostArgsSize() size_t
@@ -131,11 +131,11 @@ classDiagram
     }
     class EagerExecuteOp {
         <<interface>>
-        +Execute(ctx) graphStatus
+        +Execute(EagerOpExecutionContext ctx) graphStatus
     }
     class ArgsUpdateSinkableOp {
         <<interface>>
-        +UpdateHostArgs(ctx) graphStatus
+        +UpdateHostArgs(UpdateHostArgsContext ctx) graphStatus
     }
     BaseCustomOp <|-- EagerExecuteOp
     BaseCustomOp <|-- ArgsUpdateSinkableOp
@@ -155,8 +155,8 @@ classDiagram
     }
     class VaPoolManager {
         -segments_ vector~VaPoolSegment~
-        +Init(device_id, size) Status
-        +Allocate(size, result) Status
+        +Init(uint32_t device_id, size_t size) Status
+        +Allocate(size_t size, AllocationResult result) Status
         +BindAllPhysicalMemory() Status
         +Release() void
     }

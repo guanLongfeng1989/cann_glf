@@ -77,6 +77,12 @@ ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
    graphStatus UpdateHostArgs(uint64_t* active_mem_base_addr, size_t size);
    
    size_t GetArgsSize() const { return args_size_; }
+   
+   uint32_t GetSegmentId() const { return segment_id_; }
+   
+   uint64_t GetHostArgsAddr() const { return host_args_addr_; }
+   
+   uint64_t GetDeviceArgsAddr() const { return device_args_addr_; }
 
  private:
   void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);

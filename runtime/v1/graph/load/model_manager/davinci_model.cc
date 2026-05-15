@@ -6173,38 +6173,12 @@ Status DavinciModel::DistributeTask(const domi::ModelTaskDef &model_task_def) {
 
   hccl_task_stream_set_.clear();
 
-  if (model_task_def.task_size() != 0) {
+if (model_task_def.task_size() != 0) {
     args_manager_.GenModelArgsAaddrAfterDistributed();
   }
 
-  // Custom op args refresh integration - calculate total args from CustomTaskInfo
-  size_t custom_op_len = 0;
-  for (const auto &task_info : task_list_) {
-    auto *custom_task_info = dynamic_cast<CustomTaskInfo*>(task_info.get());
-    if (custom_task_info != nullptr) {
-      custom_op_len += custom_task_info->GetArgsSize();
-    }
-  }
-  
-  if (custom_op_len > 0) {
-    size_t built_in_len = 0;
-    const auto &model_args = args_manager_.GetModelArgs();
-    for (const auto &args : model_args) {
-      if (args.placement == ArgsPlacement::kArgsPlacementHbm) {
-        built_in_len = args.model_args_partitions.empty() ? 0U : 
-                       static_cast<size_t>(args.model_args_partitions.back().offset + args.model_args_partitions.back().len);
-        break;
-      }
-    }
-    
-    GE_ASSERT_SUCCESS(args_manager_.AppendCustomOpPartition(built_in_len, custom_op_len));
-    GE_ASSERT_SUCCESS(args_manager_.ReConstructH2DCopyParams());
-    GE_ASSERT_SUCCESS(args_manager_.RegisterCustomOpRefreshInfos());
-    GE_ASSERT_SUCCESS(va_pool_manager_->BindAllPhysicalMemory());
-    
-    GELOGI("[DistributeTask] Custom op integrated: built_in_len=%zu, custom_op_len=%zu",
-           built_in_len, custom_op_len);
-  }
+  // Integrate custom op args into unified args refresh flow
+  GE_ASSERT_SUCCESS(args_manager_.IntegrateCustomOpArgs());
 
   // launch dump kernel to aicpu
   GE_CHK_STATUS_RET(data_dumper_.LoadDumpInfo(), "[Load][DumpInfo] failed, model_id: %u.", model_id_);
@@ -8193,7 +8167,7 @@ std::string DavinciModel::GetRootGraphName() const {
   while (graph != nullptr && graph->GetParentGraph() != nullptr) {
     graph = graph->GetParentGraph();
   }
-  
+
   if (graph != nullptr) {
     std::string root_name = graph->GetName();
     GELOGD("Found root graph, name[%s]", root_name.c_str());
@@ -8216,7 +8190,7 @@ Status DavinciModel::SetDataDumperArgs(const ComputeGraphPtr &graph,
   data_dumper_.SetOmName(om_name_);
   data_dumper_.SetComputeGraph(graph);
   data_dumper_.SetRefInfo(saved_task_addrs_);
-  
+
   int32_t tmp_device_id = -1;
   GE_CHK_RT_RET(aclrtGetDevice(&tmp_device_id));
   data_dumper_.SetDeviceId(static_cast<uint32_t>(tmp_device_id));
