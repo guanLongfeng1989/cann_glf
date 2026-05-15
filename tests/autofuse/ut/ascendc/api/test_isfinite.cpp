@@ -63,7 +63,11 @@ class TestApiIsFinite32 : public ::testing::Test, public testing::WithParamInter
 
 TEST_P(TestApiIsFinite32, Calc) {
   const int size = this->GetParam();
-  UnaryTest<float, uint8_t>(size, IsFiniteExtend<float>, ExpectGen, IsFiniteGen, IsFiniteCompare);
+  UnaryTest<float, uint8_t>(size,
+    [](LocalTensor<uint8_t> &y, LocalTensor<float> &x, LocalTensor<uint8_t> &tmp, int size) {
+      IsFiniteExtend<float>(y, x, tmp, size);
+    },
+    ExpectGen, IsFiniteGen, IsFiniteCompare);
 }
 
 INSTANTIATE_TEST_SUITE_P(DiffLength, TestApiIsFinite32,
@@ -85,7 +89,11 @@ class TestApiIsFinite16 : public testing::Test, public testing::WithParamInterfa
 
 TEST_P(TestApiIsFinite16, Calc) {
   int size = this->GetParam();
-  UnaryTest<half, uint8_t>(size, IsFiniteExtend<half>, ExpectGen, IsFiniteGenHalf, IsFiniteCompare);
+  UnaryTest<half, uint8_t>(size,
+    [](LocalTensor<uint8_t> &y, LocalTensor<half> &x, LocalTensor<uint8_t> &tmp, int size) {
+      IsFiniteExtend<half>(y, x, tmp, size);
+    },
+    ExpectGen, IsFiniteGenHalf, IsFiniteCompare);
 }
 
 INSTANTIATE_TEST_SUITE_P(DiffLength, TestApiIsFinite16,
