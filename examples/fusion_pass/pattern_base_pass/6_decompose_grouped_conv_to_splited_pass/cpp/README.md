@@ -5,7 +5,7 @@
 本样例为拆分分组卷积的自定义 pass 样例，
 提供在线推理与 atc 工具离线编译模型两种方式演示框架如何调用自定义 pass 完成图优化。
 本样例使用 eager style api 和融合接口实现。
-对应的 Python V1 对照版见 [../python/README.md](../python/README.md)。
+对应的 Python 对照版见 [../python/README.md](../python/README.md)。
 
 ## 目录结构
 
@@ -23,7 +23,7 @@ cpp/
 ../python
 ├── README.md                                            // Python V1 对照版说明
 ├── src
-│   ├──test_python_decompose_pass.py                     // Python V1 decompose pass sample
+│   ├──python_decompose_pass.py                          // Python V1 decompose pass sample
 ```
 
 ## 环境要求
