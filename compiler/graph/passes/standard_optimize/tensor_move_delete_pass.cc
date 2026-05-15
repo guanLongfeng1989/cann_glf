@@ -22,6 +22,8 @@
 #include "op_type_utils.h"
 #include "common/omg_util/omg_util.h"
 #include "framework/common/util.h"
+#include "graph/optimize/mem_rw_conflict_optimize.h"
+#include "graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_util.h"
 
 namespace ge {
 namespace {
@@ -57,6 +59,24 @@ bool IsSourceNodeSpecial(const NodePtr &node) {
     GELOGI("Node %s of type %s is special node because it has ref var src name: %s",
            node->GetName().c_str(), node_type.c_str(), ref_origin_name->c_str());
     return true;
+  }
+  return false;
+}
+
+bool WouldTMSuccessorsOverwriteSource(const TensorMoveDeleteContext &ctx) {
+  const auto &tm = ctx.tensor_move;
+  const auto tm_out = tm->GetOutDataAnchor(0);
+  if (tm_out == nullptr) return true;
+
+  for (const auto *succ_in : tm_out->GetPeerInDataAnchorsPtr()) {
+    if (succ_in == nullptr) continue;
+    const auto succ = succ_in->GetOwnerNode();
+    if (succ == nullptr) continue;
+    if (WillNodeOverwriteSourceMemory(succ, succ_in->GetIdx())) {
+      GELOGI("TM %s successor %s(in:%d) overwrites source memory, cannot delete.",
+             tm->GetName().c_str(), succ->GetName().c_str(), succ_in->GetIdx());
+      return true;
+    }
   }
   return false;
 }
@@ -387,9 +407,9 @@ bool IsSiblingConsumerDeletable(const NodePtr &tensor_move_node, const InDataAnc
            sibling_node->GetName().c_str(), tensor_move_node->GetName().c_str());
     return false;
   }
-  if (IsTensorMove(sibling_node) || (sibling_node->GetType() == NETOUTPUT) ||
+  if ((sibling_node->GetType() == NETOUTPUT) ||
       NodeUtils::IsMultiBranchControlFlowOp(sibling_node)) {
-    GELOGI("Sibling consumer %s(type %s) is TensorMove/NetOutput/control-flow, not supported by "
+    GELOGI("Sibling consumer %s(type %s) is NetOutput/control-flow, not supported by "
            "multi-consumer delete rule of tensor move %s.",
            sibling_node->GetName().c_str(), sibling_node->GetType().c_str(), tensor_move_node->GetName().c_str());
     return false;
@@ -782,7 +802,12 @@ DeleteRule CheckPathToSourceNodeValid = [](const TensorMoveDeleteContext &ctx) {
   }
 
   if (IsSourceNodeSpecial(source_node)) {
-    GELOGD("Source node %s of TensorMove %s is special node, cannot delete.",
+    if (!WouldTMSuccessorsOverwriteSource(ctx)) {
+      GELOGI("Source node %s of TensorMove %s is special but no successor overwrites source, allow deletion check.",
+             source_node->GetName().c_str(), ctx.tensor_move->GetName().c_str());
+      return true;
+    }
+    GELOGD("Source node %s of TensorMove %s is special and successor overwrites source, cannot delete.",
            source_node->GetName().c_str(), ctx.tensor_move->GetName().c_str());
     return false;
   }
@@ -812,6 +837,64 @@ DeleteRule CheckSourceNodeReuse = [](const TensorMoveDeleteContext &ctx) {
 
 DeleteRule CheckSinglePath = [](TensorMoveDeleteContext &ctx) {
   return IsSourceNodeWithSinglePath(ctx.tensor_move, ctx.path_to_source_node, ctx);
+};
+
+DeleteRule CheckRWConflictOnDelete = [](const TensorMoveDeleteContext &ctx) {
+  const auto &tm = ctx.tensor_move;
+  auto *tm_in = tm->GetInDataAnchor(0);
+  auto *tm_out = tm->GetOutDataAnchor(0);
+  if ((tm_in == nullptr) || (tm_out == nullptr)) return false;
+
+  auto *peer_out = tm_in->GetPeerOutAnchor();
+  if (peer_out == nullptr) return false;
+  auto src_node = peer_out->GetOwnerNode();
+  if (src_node == nullptr) return false;
+  uint32_t src_out_idx = static_cast<uint32_t>(peer_out->GetIdx());
+
+  for (const auto *succ_in : tm_out->GetPeerInDataAnchorsPtr()) {
+    if (succ_in == nullptr) continue;
+    auto tm_succ = succ_in->GetOwnerNode();
+    if (tm_succ == nullptr) continue;
+    if (WouldDeleteTensorMoveCauseRWConflict(
+            src_node, src_out_idx, tm_succ,
+            static_cast<uint32_t>(succ_in->GetIdx()))) {
+      GELOGI("Keep TM %s: RW conflict between %s(out:%u) and %s(in:%d).",
+             tm->GetName().c_str(), src_node->GetName().c_str(), src_out_idx,
+             tm_succ->GetName().c_str(), succ_in->GetIdx());
+      return false;
+    }
+  }
+  return true;
+};
+
+DeleteRule CheckMemLayoutConflictOnDelete = [](const TensorMoveDeleteContext &ctx) {
+  const auto &tm = ctx.tensor_move;
+  auto *tm_in = tm->GetInDataAnchor(0);
+  auto *tm_out = tm->GetOutDataAnchor(0);
+  if ((tm_in == nullptr) || (tm_out == nullptr)) return false;
+
+  auto *peer_out = tm_in->GetPeerOutAnchor();
+  if (peer_out == nullptr) return false;
+  auto src_node = peer_out->GetOwnerNode();
+  if (src_node == nullptr) return false;
+  int32_t src_out_idx = peer_out->GetIdx();
+
+  auto graph = src_node->GetOwnerComputeGraph();
+  if (graph == nullptr) return false;
+
+  for (const auto *succ_in : tm_out->GetPeerInDataAnchorsPtr()) {
+    if (succ_in == nullptr) continue;
+    auto tm_succ = succ_in->GetOwnerNode();
+    if (tm_succ == nullptr) continue;
+    if (MemLayoutConflictUtil::WouldDeleteTensorMoveCauseMemConflict(
+            src_node, src_out_idx, tm_succ, succ_in->GetIdx(), graph)) {
+      GELOGI("Keep TM %s: mem layout conflict between %s(out:%d) and %s(in:%d).",
+             tm->GetName().c_str(), src_node->GetName().c_str(), src_out_idx,
+             tm_succ->GetName().c_str(), succ_in->GetIdx());
+      return false;
+    }
+  }
+  return true;
 };
 
 /**
@@ -906,7 +989,9 @@ Status TensorMoveDeletePass::Run(NodePtr &node) {
   std::vector<DeleteRule> rules = {
     CheckPathToSourceNodeValid,
     CheckSourceNodeReuse,
-    CheckSinglePath
+    CheckSinglePath,
+    CheckRWConflictOnDelete,
+    CheckMemLayoutConflictOnDelete
   };
 
   for (const auto &rule : rules) {
