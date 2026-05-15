@@ -111,6 +111,18 @@ Register::Register() {
   const std::string kAscendcRemainderRegBaseStr = {
 #include "remainder_reg_base.h"
   };
+  const std::string kAscendcFmodRegBaseStr = {
+#include "fmod_reg_base.h"
+  };
+  const std::string kAscendcHypotRegBaseStr = {
+#include "hypot_reg_base.h"
+  };
+  const std::string kAscendcNegRegBaseStr = {
+#include "neg_reg_base.h"
+  };
+  const std::string kAscendcSquareRegBaseStr = {
+#include "square_reg_base.h"
+  };
   std::unordered_map<std::string, std::string> api_to_file{
       {"cast_reg_base.h", kAscendcCastRegStr},
       {"compare_reg_base.h", kAscendcCompareRegStr},
@@ -143,6 +155,10 @@ Register::Register() {
       {"expm_reg_base.h", kAscendcExpmRegBaseStr},
       {"trunc_div_reg_base.h", kAscendcTruncDivRegBaseStr},
       {"remainder_reg_base.h", kAscendcRemainderRegBaseStr},
+      {"fmod_reg_base.h", kAscendcFmodRegBaseStr},
+      {"hypot_reg_base.h", kAscendcHypotRegBaseStr},
+      {"neg_reg_base.h", kAscendcNegRegBaseStr},
+      {"square_reg_base.h", kAscendcSquareRegBaseStr},
   };
 
   AscendCApiRegistry::GetInstance().RegisterApi(api_to_file);
