@@ -1,3 +1,0 @@
-/mnt/workspace/gitCode/lihuachao/ge_9079/tests/aclblas_aclnn_migration/build/CMakeFiles/rebuild_cache.dir
-/mnt/workspace/gitCode/lihuachao/ge_9079/tests/aclblas_aclnn_migration/build/CMakeFiles/aclblas_aclnn_test.dir
-/mnt/workspace/gitCode/lihuachao/ge_9079/tests/aclblas_aclnn_migration/build/CMakeFiles/edit_cache.dir

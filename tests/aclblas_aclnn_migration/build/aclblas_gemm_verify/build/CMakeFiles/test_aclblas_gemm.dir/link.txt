@@ -1,1 +1,0 @@
-/usr/bin/c++ -Wall -O2 CMakeFiles/test_aclblas_gemm.dir/test_aclblas_gemm.cpp.o -o test_aclblas_gemm   -L/home/developer/Ascend/cann-9.0.0/aarch64-linux/lib64  -Wl,-rpath,/home/developer/Ascend/cann-9.0.0/aarch64-linux/lib64 -lascendcl -lacl_cblas -lacl_op_executor -lnnopbase -lopapi -lopapi_nn 
