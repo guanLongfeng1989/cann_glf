@@ -47,7 +47,6 @@ typedef enum aclComputeType {
 - `type` 仅支持 `ACL_COMPUTE_HIGH_PRECISION`
 - `transC` 仅支持 `ACL_TRANS_N` 和 `ACL_TRANS_NZ`
 - `transA/transB` 不支持 `ACL_TRANS_NZ_T`
-- 当前无外部业务代码调用（仅 UT 测试使用）
 
 ### 2.4 aclnn 候选替换接口
 
@@ -76,6 +75,31 @@ typedef enum aclComputeType {
 | 第二段 | `*(workspace, workspaceSize, executor, stream)` | 实际 device 侧计算 |
 
 **executor 可复用**：第一段返回的 `aclOpExecutor*` 可在多次执行中复用（等价于 aclblas 的 handle 机制）。
+
+```c
+// 第一段：计算 workspace 大小，返回 executor
+aclnnStatus aclnnGemmGetWorkspaceSize(
+    const aclTensor* A,          // 左矩阵
+    const aclTensor* B,          // 右矩阵
+    const aclTensor* C,          // bias 矩阵
+    float alpha,                 // 标量 alpha
+    float beta,                  // 标量 beta
+    int64_t transA,              // A 是否转置: 0=不转置, 1=转置
+    int64_t transB,              // B 是否转置: 0=不转置, 1=转置
+    aclTensor* out,              // 输出矩阵
+    int8_t cubeMathType,         // Cube 计算精度: 0=KEEP_DTYPE, 1=ALLOW_FP32_DOWN_PRECISION
+    uint64_t* workspaceSize,     // 输出: workspace 大小
+    aclOpExecutor** executor     // 输出: 执行器
+);
+
+// 第二段：执行计算
+aclnnStatus aclnnGemm(
+    void* workspace,             // device 侧 workspace 地址
+    uint64_t workspaceSize,      // workspace 大小
+    aclOpExecutor* executor,     // 第一段返回的执行器
+    aclrtStream stream           // ACL 执行流
+);
+```
 
 #### 3.1.2 与 aclblas 的核心差异汇总
 
