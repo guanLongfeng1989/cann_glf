@@ -47,7 +47,7 @@ class TestApiRemainder : public testing::Test {
     GmToUb(l_x1, param.src0, param.size);
     GmToUb(l_x2, param.src1, param.size);
 
-    RemainderExtend(l_y, l_x1, l_x2, l_tmp, param.size);
+    RemainderExtend(l_y, l_x1, l_x2, param.size, l_tmp);
 
     UbToGm(param.y, l_y, param.size);
   }
@@ -71,7 +71,7 @@ class TestApiRemainder : public testing::Test {
     GmToUb(l_x1, param.src0, param.size);
     GmToUb(l_x2, param.src1, param.size);
 
-    RemainderExtend(l_y, l_x1, l_x2, l_tmp, param.size);
+    RemainderExtend(l_y, l_x1, l_x2, param.size, l_tmp);
 
     UbToGm(param.y, l_y, param.size);
   }
