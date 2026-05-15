@@ -38,7 +38,7 @@ constexpr uint32_t REMAINDER_TMP_BUF_FACTOR = 3U;  // Need 3 temp buffers for di
  */
 template <typename T, bool isReuseSource = false>
 __aicore__ inline void RemainderExtend(const AscendC::LocalTensor<T> &dst, const AscendC::LocalTensor<T> &dividend,
-                                 const AscendC::LocalTensor<T> &divisor, const AscendC::LocalTensor<uint8_t> &tmp_buf,
+                                 const AscendC::LocalTensor<T> &divisor, AscendC::LocalTensor<uint8_t> &tmp_buf,
                                  const uint32_t calCount) {
   // Static type check: only support float and int32 for input
   static_assert(AscendC::IsSameType<T, float>::value || AscendC::IsSameType<T, int32_t>::value,
