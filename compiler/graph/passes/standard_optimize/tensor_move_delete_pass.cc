@@ -63,23 +63,7 @@ bool IsSourceNodeSpecial(const NodePtr &node) {
   return false;
 }
 
-bool WouldTMSuccessorsOverwriteSource(const TensorMoveDeleteContext &ctx) {
-  const auto &tm = ctx.tensor_move;
-  const auto tm_out = tm->GetOutDataAnchor(0);
-  if (tm_out == nullptr) return true;
 
-  for (const auto *succ_in : tm_out->GetPeerInDataAnchorsPtr()) {
-    if (succ_in == nullptr) continue;
-    const auto succ = succ_in->GetOwnerNode();
-    if (succ == nullptr) continue;
-    if (WillNodeOverwriteSourceMemory(succ, succ_in->GetIdx())) {
-      GELOGI("TM %s successor %s(in:%d) overwrites source memory, cannot delete.",
-             tm->GetName().c_str(), succ->GetName().c_str(), succ_in->GetIdx());
-      return true;
-    }
-  }
-  return false;
-}
 
 /**
  * @brief 处理子图 DATA 节点的跳出逻辑，将追踪从子图内部切换到定位到父节点对应输入
@@ -447,6 +431,24 @@ bool WillNodeOverwriteSourceMemory(const NodePtr &node, const int32_t source_inp
   }
   if (HasAtomicWriteFromInput(node, source_input_idx)) {
     return true;
+  }
+  return false;
+}
+
+bool WouldTMSuccessorsOverwriteSource(const TensorMoveDeleteContext &ctx) {
+  const auto &tm = ctx.tensor_move;
+  const auto tm_out = tm->GetOutDataAnchor(0);
+  if (tm_out == nullptr) return true;
+
+  for (const auto &succ_in : tm_out->GetPeerInDataAnchors()) {
+    if (succ_in == nullptr) continue;
+    const auto succ = succ_in->GetOwnerNode();
+    if (succ == nullptr) continue;
+    if (WillNodeOverwriteSourceMemory(succ, succ_in->GetIdx())) {
+      GELOGI("TM %s successor %s(in:%d) overwrites source memory, cannot delete.",
+             tm->GetName().c_str(), succ->GetName().c_str(), succ_in->GetIdx());
+      return true;
+    }
   }
   return false;
 }
@@ -841,17 +843,17 @@ DeleteRule CheckSinglePath = [](TensorMoveDeleteContext &ctx) {
 
 DeleteRule CheckRWConflictOnDelete = [](const TensorMoveDeleteContext &ctx) {
   const auto &tm = ctx.tensor_move;
-  auto *tm_in = tm->GetInDataAnchor(0);
-  auto *tm_out = tm->GetOutDataAnchor(0);
+  const auto tm_in = tm->GetInDataAnchor(0);
+  const auto tm_out = tm->GetOutDataAnchor(0);
   if ((tm_in == nullptr) || (tm_out == nullptr)) return false;
 
-  auto *peer_out = tm_in->GetPeerOutAnchor();
+  const auto peer_out = tm_in->GetPeerOutAnchor();
   if (peer_out == nullptr) return false;
   auto src_node = peer_out->GetOwnerNode();
   if (src_node == nullptr) return false;
   uint32_t src_out_idx = static_cast<uint32_t>(peer_out->GetIdx());
 
-  for (const auto *succ_in : tm_out->GetPeerInDataAnchorsPtr()) {
+  for (const auto &succ_in : tm_out->GetPeerInDataAnchors()) {
     if (succ_in == nullptr) continue;
     auto tm_succ = succ_in->GetOwnerNode();
     if (tm_succ == nullptr) continue;
@@ -869,11 +871,11 @@ DeleteRule CheckRWConflictOnDelete = [](const TensorMoveDeleteContext &ctx) {
 
 DeleteRule CheckMemLayoutConflictOnDelete = [](const TensorMoveDeleteContext &ctx) {
   const auto &tm = ctx.tensor_move;
-  auto *tm_in = tm->GetInDataAnchor(0);
-  auto *tm_out = tm->GetOutDataAnchor(0);
+  const auto tm_in = tm->GetInDataAnchor(0);
+  const auto tm_out = tm->GetOutDataAnchor(0);
   if ((tm_in == nullptr) || (tm_out == nullptr)) return false;
 
-  auto *peer_out = tm_in->GetPeerOutAnchor();
+  const auto peer_out = tm_in->GetPeerOutAnchor();
   if (peer_out == nullptr) return false;
   auto src_node = peer_out->GetOwnerNode();
   if (src_node == nullptr) return false;
@@ -882,7 +884,7 @@ DeleteRule CheckMemLayoutConflictOnDelete = [](const TensorMoveDeleteContext &ct
   auto graph = src_node->GetOwnerComputeGraph();
   if (graph == nullptr) return false;
 
-  for (const auto *succ_in : tm_out->GetPeerInDataAnchorsPtr()) {
+  for (const auto &succ_in : tm_out->GetPeerInDataAnchors()) {
     if (succ_in == nullptr) continue;
     auto tm_succ = succ_in->GetOwnerNode();
     if (tm_succ == nullptr) continue;
