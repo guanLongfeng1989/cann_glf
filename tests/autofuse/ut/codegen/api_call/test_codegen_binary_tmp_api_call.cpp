@@ -133,7 +133,7 @@ TEST(CodegenKernel, BinaryTmpApicall) {
   std::string result;
   call.Generate(tpipe, current_axis, result);
   EXPECT_EQ(result, std::string{
-    "LogicalAnd(local_3[0], local_0[0], local_1[0], local_0_actual_size, tmp_buf_0);\n"
+    "LogicalAnd(local_3[0], local_0[0], local_1[0], tmp_buf_0, local_0_actual_size);\n"
   });
 }
 
@@ -250,7 +250,7 @@ TEST(CodegenKernel, BinaryTmpApicallLogicalOrWithFloatUbScalar) {
   std::string result;
   call.Generate(tpipe, current_axis, result);
   EXPECT_EQ(result, std::string{
-    "LogicalOrScalarExtend(local_3[0], local_0[0], (float)local_1_ub_scalar, local_0_actual_size, tmp_buf_0);\n"
+    "LogicalOrScalarExtend(local_3[0], local_0[0], (float)local_1_ub_scalar, tmp_buf_0, local_0_actual_size);\n"
   });
 }
 
@@ -367,7 +367,7 @@ TEST(CodegenKernel, BinaryTmpApicallLogicalOrWithUint8UbScalar) {
   std::string result;
   call.Generate(tpipe, current_axis, result);
   EXPECT_EQ(result, std::string{
-    "LogicalOrScalarExtend(local_3[0], local_0[0], (uint8_t)local_1_ub_scalar, local_0_actual_size, tmp_buf_0);\n"
+    "LogicalOrScalarExtend(local_3[0], local_0[0], (uint8_t)local_1_ub_scalar, tmp_buf_0, local_0_actual_size);\n"
   });
 }
 
@@ -476,7 +476,7 @@ TEST(CodegenKernel, BinaryTmpApicallLogicalOrWhenBothAreTensor) {
   std::string result;
   call.Generate(tpipe, current_axis, result);
   EXPECT_EQ(result, std::string{
-    "LogicalOr(local_3[0], local_0[0], local_1[0], local_0_actual_size, tmp_buf_0);\n"
+    "LogicalOr(local_3[0], local_0[0], local_1[0], tmp_buf_0, local_0_actual_size);\n"
   });
 }
 
@@ -585,6 +585,6 @@ TEST(CodegenKernel, BinaryTmpApicallBitwiseAnd) {
   std::string result;
   call.Generate(tpipe, current_axis, result);
   EXPECT_EQ(result, std::string{
-    "BitwiseAnd(local_3[0], local_0[0], local_1[0], local_0_actual_size, tmp_buf_0);\n"
+    "BitwiseAnd(local_3[0], local_0[0], local_1[0], tmp_buf_0, local_0_actual_size);\n"
   });
 }
