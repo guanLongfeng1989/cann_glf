@@ -28,6 +28,8 @@
 #include "graph/operator_reg.h"
 #include "external/ge_common/ge_api_types.h"
 #include "stub/gert_runtime_stub.h"
+#include "graph/optimize/mem_rw_conflict_optimize.h"
+#include "graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_util.h"
 
 using namespace std;
 using namespace testing;
@@ -162,6 +164,8 @@ TEST_F(UtestTensorMoveDeletePass, TensorMoveFromComputeNodeToNetOutput_Deleted) 
   names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
   EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
   EXPECT_EQ(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
@@ -1815,4 +1819,151 @@ TEST_F(UtestTensorMoveDeletePass, TensorMoveFromData_MemReuse_Deleted2) {
   EXPECT_EQ(builder.GetGraph()->FindNode("TensorMove"), nullptr);
 
   ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ *       Variable
+ *          |
+ *       TensorMove
+ *          |
+ *         Relu
+ *
+ * 说明：
+ * - TensorMove 源节点为 Variable（特殊数据源节点）
+ * - Relu 为只读节点，不会覆写源内存
+ *
+ * 预期：
+ * - 删除 TensorMove，Variable 直连 Relu
+ */
+TEST_F(UtestTensorMoveDeletePass, DeleteTMWhenSourceIsVariableAndSuccIsReadOnly) {
+  auto builder = ut::GraphBuilder("g1");
+  auto variable_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto relu_node = builder.AddNode("Relu", RELU, 1, 1);
+
+  GraphUtils::AddEdge(variable_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), relu_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_EQ(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+  EXPECT_TRUE(variable_node->GetOutDataAnchor(0)->IsLinkedWith(relu_node->GetInDataAnchor(0)));
+}
+
+/**
+ *       Variable
+ *          |
+ *       TensorMove
+ *          |
+ *     OverwriteNode (INPLACE_SUPPORT_INPUT_INDEX)
+ *
+ * 说明：
+ * - TensorMove 源节点为 Variable
+ * - 后继节点通过 INPLACE_SUPPORT_INPUT_INDEX 覆写源内存
+ *
+ * 预期：
+ * - 保留 TensorMove，不删除
+ */
+TEST_F(UtestTensorMoveDeletePass, KeepTMWhenSourceIsVariableAndSuccOverwritesSource) {
+  auto builder = ut::GraphBuilder("g1");
+  auto variable_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto overwrite_node = builder.AddNode("OverwriteNode", ADD, 1, 1);
+
+  SetInplaceOutput(overwrite_node, 0, 0);
+
+  GraphUtils::AddEdge(variable_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), overwrite_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ *         Relu
+ *        /    \
+ *     TM_A   TM_B
+ *       |      |
+ *   Relu_op1 Relu_op2
+ *
+ * 说明：
+ * - Relu 单输出被两个 TensorMove 同时引用
+ * - Sibling 节点为另一个 TensorMove
+ *
+ * 预期：
+ * - TM_A 被删除，Relu 直连 Relu_op1
+ * - TM_B 保留（sibling 为 TM 的特殊分支场景）
+ */
+TEST_F(UtestTensorMoveDeletePass, DeleteOneTMWhenSiblingIsTM) {
+  auto builder = ut::GraphBuilder("g1");
+  auto relu_node = builder.AddNode("Relu", RELU, 1, 1);
+  auto tm_a_node = builder.AddNode("TM_A", TENSORMOVE, 1, 1);
+  auto tm_b_node = builder.AddNode("TM_B", TENSORMOVE, 1, 1);
+  auto relu_op1_node = builder.AddNode("Relu_op1", RELU, 1, 1);
+  auto relu_op2_node = builder.AddNode("Relu_op2", RELU, 1, 1);
+
+  GraphUtils::AddEdge(relu_node->GetOutDataAnchor(0), tm_a_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tm_a_node->GetOutDataAnchor(0), relu_op1_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(relu_node->GetOutDataAnchor(0), tm_b_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tm_b_node->GetOutDataAnchor(0), relu_op2_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_EQ(builder.GetGraph()->FindNode("TM_A"), nullptr);
+  EXPECT_TRUE(relu_node->GetOutDataAnchor(0)->IsLinkedWith(relu_op1_node->GetInDataAnchor(0)));
+}
+
+/**
+ *  Variable -> Relu
+ *
+ * 说明：
+ * - Variable 输出标记为 Writeable，Relu 输入为 ReadOnly
+ * - 单独调用接口验证无 RW 冲突
+ *
+ * 预期：
+ * - WouldDeleteTensorMoveCauseRWConflict 返回 false
+ */
+TEST_F(UtestTensorMoveDeletePass, RWConflictInterfaceReportsNoConflict) {
+  auto builder = ut::GraphBuilder("g1");
+  auto variable_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto relu_node = builder.AddNode("Relu", RELU, 1, 1);
+
+  GraphUtils::AddEdge(variable_node->GetOutDataAnchor(0), relu_node->GetInDataAnchor(0));
+
+  InitRWConflictCheck(builder.GetGraph());
+  EXPECT_FALSE(WouldDeleteTensorMoveCauseRWConflict(variable_node, 0, relu_node, 0));
+}
+
+/**
+ *  Variable -> PhonyConcat
+ *
+ * 说明：
+ * - Variable 输出为 IMMUTABLE_ADDRESS_OUTPUT
+ * - PhonyConcat 输入为 CONTINUOUS_INPUT
+ *
+ * 预期：
+ * - WouldDeleteTensorMoveCauseMemConflict 返回 true（存在绝对冲突）
+ */
+TEST_F(UtestTensorMoveDeletePass, MemLayoutConflictVariableToPhonyConcat) {
+  auto builder = ut::GraphBuilder("g1");
+  auto variable_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto phony_concat_node = builder.AddNode("PhonyConcat", PHONYCONCAT, 2, 1);
+
+  AttrUtils::SetBool(phony_concat_node->GetOpDesc(), ATTR_NAME_CONTINUOUS_INPUT, true);
+
+  EXPECT_TRUE(MemLayoutConflictUtil::WouldDeleteTensorMoveCauseMemConflict(
+      variable_node, 0, phony_concat_node, 0, builder.GetGraph()));
 }
