@@ -144,7 +144,7 @@ V1 采用“两层绑定”策略，而不是把所有 Python 接口一次性迁
 
 - 版本发布策略
 - 主 wheel 负责 Python 代码、发现逻辑和运行时选择逻辑
-- `cp39-cp312` 提供预编译 `pybind11` native 子 wheel
+- `cp39-cp314` 提供预编译 `pybind11` native 子 wheel
 - 未命中预编译版本时，运行时 fallback codegen 作为最后兜底
 
 也就是说，V1 并不是“全量 pybind 化”，而是“图接口沿用现有 ctypes/C wrapper，pass bridge 采用 pybind11”。
@@ -1161,6 +1161,8 @@ V1 的设计原则是“把生命周期和并发复杂度收敛在 bridge 内部
 - `cp310`
 - `cp311`
 - `cp312`
+- `cp313`
+- `cp314`
 
 这些子 wheel 承载的是 Python pass bridge / adapter 相关的 `pybind11` 扩展，而不是替换现有 `ge.graph` 的全部 Python 封装。
 
@@ -1170,7 +1172,65 @@ V1 的设计原则是“把生命周期和并发复杂度收敛在 bridge 内部
 - 每个 job 产出对应 tag 的 native 子 wheel
 - 主 wheel 仍保持单份构建
 
-换句话说，要求的是“整体发布流水线覆盖 `cp39-cp312`”，而不是“每台开发机或构建机必须同时具备全部版本”。
+换句话说，要求的是“整体发布流水线覆盖 `cp39-cp314`”，而不是“每台开发机或构建机必须同时具备全部版本”。
+
+当前实现状态：
+
+- CMake 已声明 `GE_PYTHON_PASS_SUPPORTED_TAGS=cp39/cp310/cp311/cp312/cp313/cp314`
+- `ge_python` 正式 target 产出主 wheel，并触发 `ge_python_pass_native_wheel_matrix` 尽力构建可用 Python minor 版本的 native 子 wheel
+- `ge_python_native_wheel` 是单版本开发/矩阵子构建 target，只输出当前 `HI_PYTHON` 对应的 artifact set 和 `ge_py_pass_bridge` native 子 wheel
+- 仓内在 `python_pass_native_build` 构建工具目录下提供 `build_python_pass_native_matrix.py` 与 `ge_python_pass_native_wheel_matrix` 目标，用于在 CI/本地环境中自动嗅探可用的 `python3.9` 到 `python3.14`，并分别用独立 build dir 调用 `ge_python_native_wheel`
+- 解释器发现顺序为：显式传入的 `--python`、`PATH` 中的 `python3.9` 到 `python3.14`/`python3`/`python`、Conda 环境中的 `bin/python`；Conda 环境优先通过 `conda env list --json` 获取，失败时再扫描 `CONDA_PREFIX`/`CONDA_EXE` 推导出的 `envs` 目录以及常见 `~/miniconda3/envs`、`~/anaconda3/envs`、`~/.conda/envs`
+- matrix 子构建继承父构建的核心配置，包括 `CMAKE_BUILD_TYPE`、`ASCEND_INSTALL_PATH`、`CANN_3RD_LIB_PATH`、`CMAKE_PREFIX_PATH`、`ENABLE_OPEN_SRC`、`ENABLE_TEST`、`BUILD_OPEN_PROJECT`、`USE_CXX11_ABI`、`ENABLE_BUILD_DEVICE` 和 `CMAKE_MAKE_PROGRAM`
+- 主 wheel 只装配纯 Python 代码，不再内置当前构建 Python 的默认 native artifact set
+- native 子 wheel 通过标准 `bdist_wheel` 生成，只承载 `ge/passes/python_pass_artifacts/<python_tag>-<platform>` 下的一套 bridge/native artifact set
+- ge-compiler run 包中继续安装原有 `ge_py-0.0.1-py3-none-any.whl`，并额外把 matrix 输出目录中的 `ge_py_pass_bridge-*.whl` 安装到 `ge-compiler/lib64`
+- 运行时选择优先级为“预制 artifact set > 同目录 legacy bridge”；runtime fallback codegen 作为后续独立阶段接入
+
+#### 10.2.1 artifact set manifest 与选择机制
+
+Python pass bridge artifact set 采用固定目录布局：
+
+```text
+ge/passes/python_pass_artifacts/<python_tag>-<platform>/manifest.json
+ge/passes/python_pass_artifacts/<python_tag>-<platform>/libge_python_pass_bridge.so
+ge/passes/python_pass_artifacts/<python_tag>-<platform>/_ge_pass_native.so
+```
+
+当前 manifest 字段如下：
+
+```json
+{
+  "python_tag": "cp311",
+  "platform": "linux-x86_64",
+  "bridge_abi": 1,
+  "artifacts": {
+    "bridge": "libge_python_pass_bridge.so",
+    "native": "_ge_pass_native.so"
+  }
+}
+```
+
+字段含义：
+
+| 字段 | 含义 | 匹配方式 |
+|------|------|----------|
+| `python_tag` | artifact 绑定的 CPython minor version tag，例如 `cp39`、`cp310`、`cp311`、`cp312` | 必须与当前进程内目标 Python runtime key 一致 |
+| `platform` | artifact 绑定的平台 tag，当前由系统名和机器架构组成，例如 `linux-x86_64` | 必须与当前运行平台一致 |
+| `bridge_abi` | `ge_compiler.so` 内 loader 与 `libge_python_pass_bridge.so` 之间的 C ABI 协议版本 | 必须与 `kPythonFusionPassBridgeAbiVersion` 一致 |
+| `artifacts.bridge` | 相对 manifest 所在目录的 bridge `.so` 路径 | 必须能解析到真实文件，作为 `dlopen` 目标 |
+| `artifacts.native` | 相对 manifest 所在目录的 `_ge_pass_native.so` 路径 | 必须能解析到真实文件，并通过 `set_artifact_config` 传给 bridge，保证 Python import 使用同源 native |
+
+
+选择流程：
+
+1. loader 先解析当前进程目标 Python runtime key。若当前进程已加载 CPython C API 符号，则通过 `Py_GetVersion()` 得到 `cpXY`；若进程内尚无可见 CPython 符号，则按内部原生入口场景探测 `PATH` 中的 `python3`、`python`。
+2. loader 根据自身 `.so` 路径推导 `ge` 包目录，并扫描 `ge/passes/python_pass_artifacts` 下的 manifest。
+3. manifest 先做 JSON 结构和 artifact 文件存在性校验，再按 `python_tag`、`platform`、`bridge_abi` 过滤。
+4. 命中的 artifact set 优先进入候选列表；若没有命中，再回退到当前同目录默认 `libge_python_pass_bridge.so` 以及系统动态库搜索路径中的同名 `.so`。
+5. bridge `dlopen` 成功后，loader 再读取当前进程实际 Python runtime key，与加载前的目标 key 做一致性校验，避免同一进程中误拉起另一套 CPython minor version。
+
+`kPythonFusionPassBridgeAbiVersion` 只描述 loader 与 bridge C API 的协议版本，例如函数表字段、函数语义或调用时序出现不兼容变化时才需要滚动。项目未正式发布 Python pass bridge 前，完整功能开发期间该值保持 `1`，不因内部字段补齐或阶段性开发提交频繁变更。
 
 ### 10.3 安装策略
 
@@ -1214,7 +1274,7 @@ V1 不做安装时 codegen，也不规划单独的 `prepare` 预编译命令。�
 
 ### 10.5 本地验证约束
 
-当前开发环境中 Python 为 `3.13`，而正式矩阵为 `cp39-cp312`。因此本地验证必须依赖 fallback 或开发态本地编译能力，不能假定预编译包直接可用。
+当前开发环境中 Python 为 `3.13`，而正式矩阵为 `cp39-cp314`。因此本地验证只能覆盖当前环境可用的 Python tag；完整矩阵需要 CI 或发布流水线在具备对应 Python 版本的环境中分别构建。
 
 ### 10.6 pybind 模块边界
 
@@ -1256,7 +1316,7 @@ V1 建议把 pybind 侧内容控制在“pass bridge 必需能力”范围，不
 - 编译时的 Python include / libpython / extension suffix / rpath 等构建参数不同
 - 个别兼容宏、条件编译或生成元数据不同
 
-也就是说，后续不建议按 `cp39/cp310/cp311/cp312` 长期维护多份手写 bridge 源码分支。
+也就是说，后续不建议按 `cp39/cp310/cp311/cp312/cp313/cp314` 长期维护多份手写 bridge 源码分支。
 
 ### 10.7 pybind 子 wheel 组织建议
 
@@ -1267,7 +1327,8 @@ V1 建议把 pybind 侧内容控制在“pass bridge 必需能力”范围，不
 
 - native bridge wheel
 - 以单独包名承载，例如逻辑上可命名为 `ge_py_pass_bridge`
-- wheel tag 对应 `cp39-cp312`
+- wheel tag 对应 `cp39-cp314`
+- 采用标准 `bdist_wheel` 生成，避免手工拼装 wheel metadata / RECORD / tag
 
 主 wheel 中的 `ge.passes.runtime` 负责：
 
@@ -1333,6 +1394,226 @@ fallback codegen 建议直接生成整套 bridge artifact set，而不是只生�
 - `descriptor_key + instance_id`、adapter 回调协议、错误码翻译、holder 生命周期等核心语义保持在 compiler 侧稳定
 
 换句话说，若目标是产品化支持后续扩展，那么独立 bridge `.so` 不应作为“后面再挪”的优化项，而应作为一开始的正式架构边界。
+
+### 10.10 Python 解释器来源与 fallback 选择约束
+
+Python pass bridge 不能假设“进程里只有一种 Python 拉起方式”。后续做多版本预编译与 fallback codegen 时，必须把解释器来源、artifact 版本选择和 finalize 顺序作为同一个生命周期问题处理。
+
+当前需要覆盖以下典型场景：
+
+| 场景 | 当前进程 | Python 解释器状态 | bridge 行为 | fallback / codegen 约束 |
+|------|----------|------------------|-------------|--------------------------|
+| 外部 Python launcher，例如当前实际的 `python -m ge.pyatc` | bridge 所在进程仍是 `atc.bin` | 外层 Python 只负责拉起 `atc.bin`，不等价于 `atc.bin` 内已有解释器；实际日志显示 TBE 先在 `atc.bin` 内初始化 Python | bridge 在 `atc.bin` 内看到 `Py_IsInitialized()` 为 true 后复用 TBE 解释器，`owns_interpreter=false` | artifact 选择必须以 `atc.bin` 当前进程内解释器版本为准，不能把 launcher Python 或 TBE worker Python 直接当作 bridge 版本依据 |
+| Python 进程内通过 `ctypes` / C API 直接调用 GE/ATC 入口 | 当前 Python 主进程 | 进入 GE 前解释器已经初始化 | TBE 与 bridge 都应看到 `Py_IsInitialized()==1`，并复用当前解释器，均不拥有解释器 | artifact 选择必须以当前 Python 进程的 `sys.version_info` 为唯一权威版本；`PATH` 中的 `python3` 不参与该场景的版本选择 |
+| 内部原生入口，例如 `atc.bin`，且 Python pass 最先用 Python | `atc.bin` | bridge 进入前解释器未初始化 | bridge 可调用 `py::initialize_interpreter()`，并记录 `owns_interpreter=true` | artifact 选择必须在初始化前基于明确的目标 Python 环境完成，例如配置的 Python executable 或统一 runtime selector；不能隐式随机使用不同来源的 `python3` |
+| `atc.bin` 中 TBE 先初始化 Python | `atc.bin` | TBE 的 `TbeInitialize -> PythonAdapterManager::Initialize -> py_decouple.cc` 已初始化解释器 | bridge 必须复用现有解释器，`owns_interpreter=false` | 预编译或 fallback artifact 必须匹配 TBE 已经拉起的进程内 Python minor version；若已选 artifact 与进程内版本不一致，必须报错禁用 Python pass，不能再拉第二个解释器 |
+| TBE 并行编译 worker，例如日志中的 `TBE(pid,python3)` | 独立 `python3` 子进程 | 只影响 worker 自己的地址空间 | 与 `atc.bin` 内的 bridge 无共享解释器关系 | 不能把 worker 进程的 Python 版本作为 bridge artifact 选择依据；bridge 只看当前进程 |
+
+#### 10.10.1 外部 Python launcher 实际流程
+
+当前 `python -m ge.pyatc` 这类外部拉起场景，如果实现方式是 `subprocess` / `execve` 启动原生 `atc.bin`，应按“Python launcher 启动原生 `atc.bin`”理解，而不是“GE 直接运行在 launcher Python 进程里”。因此对 Python pass bridge 有效的当前进程仍然是 `atc.bin`。
+
+需要明确的是，`subprocess.Popen(["atc.bin", ...])` 经过 `execve` 后，`atc.bin` 子进程不会继承父 Python 进程内的解释器状态、GIL、`sys.modules`、Python object 或已加载的 libpython 句柄；它只继承环境变量、当前工作目录、部分文件描述符等进程属性。因此外层 launcher Python 版本只能通过 `PATH`、`LD_LIBRARY_PATH`、`PYTHONPATH`、`ASCEND_GE_PY_PASS_PATH` 等环境变量间接影响 `atc.bin`，不能直接作为 bridge artifact 版本依据。
+
+实际日志对应的流程是 TBE 先拉起 Python：
+
+```text
+用户 shell
+  -> python -m ge.pyatc
+      -> 外层 Python launcher 准备参数 / 环境
+      -> 启动 atc.bin
+
+atc.bin 进程
+  -> TbeInitialize()
+      -> PythonAdapterManager::Initialize()
+          -> HandleManager::Initialize()
+              -> dlsym(RTLD_DEFAULT, "Py_Initialize")
+                  -> 若能找到符号:
+                       -> LoadFuncs(RTLD_DEFAULT)
+                       -> 若 Py_IsInitialized() == 1:
+                            -> 复用已有解释器
+                       -> 若 Py_IsInitialized() == 0:
+                            -> TE_Py_Initialize()
+                  -> 若找不到符号:
+                       -> LaunchDynamicLib()
+                       -> 按 PATH 中的 python3 / python 推导 libpython
+                       -> dlopen(libpythonX.Y.so.1.0, RTLD_GLOBAL)
+                       -> TE_Py_Initialize()
+          -> import te_fusion.* / parallel_compilation
+          -> init_multi_process_env()
+          -> 拉起独立 python3 worker 子进程
+
+atc.bin 进程
+  -> LoadPassPlugins()
+      -> dlopen(libge_python_pass_bridge.so)
+      -> bridge EnsureBridgeReady()
+          -> Py_IsInitialized() == 1
+          -> 复用 TBE 已初始化的解释器
+          -> owns_interpreter = false
+          -> import ge.passes._ge_pass_native / ge.passes._bridge
+          -> 注册 Python pass descriptor
+```
+
+这个场景下，TBE 是解释器 owner，Python pass bridge 是解释器使用方。外层 launcher Python 与 TBE worker Python 都不是 bridge 所在的解释器。
+
+#### 10.10.2 Python 进程内 `ctypes` / C API 直接调用场景
+
+如果后续存在不启子进程、而是在 Python 主进程内通过 `ctypes.CDLL(...)`、C API wrapper 或类似方式直接调用 GE/ATC 入口函数的模式，GE、TBE 和 Python pass bridge 都运行在同一个 Python 进程地址空间内：
+
+```text
+python 主进程
+  -> import ge.pyatc / ctypes.CDLL(...)
+  -> 调用 main_impl / GE build 入口
+
+同一 python 进程
+  -> TbeInitialize()
+      -> dlsym(RTLD_DEFAULT, "Py_Initialize")
+          -> 应能找到当前 CPython 符号
+      -> Py_IsInitialized() == 1
+      -> TBE 复用当前 Python 解释器
+      -> pyEnvStatusBeforeTbe = true
+      -> TBE 不拥有解释器，不应 Py_Finalize
+
+同一 python 进程
+  -> LoadPassPlugins()
+      -> dlopen(libge_python_pass_bridge.so)
+      -> bridge EnsureBridgeReady()
+          -> Py_IsInitialized() == 1
+          -> 复用当前 Python 解释器
+          -> owns_interpreter = false
+          -> import ge.passes._ge_pass_native / ge.passes._bridge
+          -> 注册 Python pass descriptor
+```
+
+这个场景下，解释器 owner 是外层 Python 主进程。TBE 与 Python pass bridge 都只能作为解释器使用方，不能调用 `Py_Finalize()` / `py::finalize_interpreter()`。
+
+该模式下的版本选择最直接，核心原则是复用当前进程已有解释器：
+
+- 当前 Python 进程的 `sys.version_info` 是唯一权威版本。
+- `libge_python_pass_bridge.so` 与 `_ge_pass_native.so` 必须匹配该 Python minor version。
+- TBE 的 `py_decouple.cc` 在已能通过 `RTLD_DEFAULT` 找到 CPython 符号、且 `Py_IsInitialized()==1` 时，必须复用当前解释器；`PATH` / `python3-config` 分支只应在当前进程没有可见 CPython 符号时进入。
+- 如果发现当前进程已初始化的 Python 版本与 bridge artifact manifest 不一致，必须报错禁用 Python pass；同一进程内并存两套 CPython minor version 不属于允许的 fallback 方案。
+
+#### 10.10.3 内部 `atc.bin` 场景：TBE 先拉起
+
+`atc.bin` 原生进程内，如果 TBE 先使用 Python，则 TBE 的 `py_decouple.cc` 负责寻找和初始化 libpython：
+
+```text
+atc.bin
+  -> TbeInitialize()
+      -> dlsym(RTLD_DEFAULT, "Py_Initialize")
+          -> 已找到符号:
+               -> 说明当前进程已可见 CPython C API
+               -> 再调用 Py_IsInitialized()
+                    -> true: 复用已有解释器
+                    -> false: TBE 调 TE_Py_Initialize()
+          -> 未找到符号:
+               -> popen("python3 -V")
+               -> 失败则 popen("python -V")
+               -> 解析 Python major.minor
+               -> 拼 so 名:
+                    Python 3.7  -> libpython3.7m.so.1.0
+                    Python 3.8+ -> libpython3.X.so.1.0
+               -> popen("python3-config --prefix")
+               -> 拼 $prefix/lib/libpythonX.Y[ m ].so.1.0
+               -> mmDlopen(绝对路径, RTLD_NOW | RTLD_GLOBAL)
+               -> 若失败:
+                    -> mmDlopen("libpythonX.Y[ m ].so.1.0", RTLD_NOW | RTLD_GLOBAL)
+                    -> 依赖 LD_LIBRARY_PATH / RUNPATH / ld.so.cache / 系统 lib 路径
+               -> TE_Py_Initialize()
+
+atc.bin
+  -> LoadPassPlugins()
+      -> dlopen(libge_python_pass_bridge.so)
+      -> Py_IsInitialized() == 1
+      -> bridge 复用 TBE 解释器
+      -> owns_interpreter = false
+```
+
+这个场景下，fallback / codegen 必须匹配 TBE 已经初始化的 `atc.bin` 进程内 Python minor version。如果 bridge artifact 与该版本不一致，必须禁用 Python pass 或报清晰错误，不能再尝试加载另一套 CPython。
+
+#### 10.10.4 内部 `atc.bin` 场景：Python pass 先拉起
+
+如果某条流程中 Python pass bridge 早于 TBE 使用 Python，则解释器 owner 会变成 bridge：
+
+```text
+atc.bin
+  -> LoadPassPlugins()
+      -> 解析 bridge artifact set
+      -> dlopen(libge_python_pass_bridge.so)
+          -> libpython 由 bridge 的 ELF NEEDED / RUNPATH / LD_LIBRARY_PATH / ld.so.cache 解析
+      -> bridge EnsureBridgeReady()
+          -> Py_IsInitialized() == 0
+          -> py::initialize_interpreter()
+          -> owns_interpreter = true
+          -> import ge.passes._ge_pass_native / ge.passes._bridge
+          -> 注册 Python pass descriptor
+
+atc.bin
+  -> TbeInitialize()
+      -> dlsym(RTLD_DEFAULT, "Py_Initialize")
+          -> 能找到符号
+      -> Py_IsInitialized() == 1
+      -> TBE 复用 bridge 已初始化的解释器
+      -> pyEnvStatusBeforeTbe = true
+      -> TBE 不拥有解释器，不应 Py_Finalize
+```
+
+这个场景下要特别小心 shutdown：bridge 虽然 `owns_interpreter=true`，但如果 TBE 后续复用了该解释器，bridge 不能在 TBE 清理自己的 Python module / parallel compilation 前提前 `py::finalize_interpreter()`。因此后续设计必须把“bridge 清理 Python pass 状态”和“解释器最终 finalize”拆成两个动作，或引入统一的进程级 Python runtime manager。
+
+这里有几个必须写死的判断原则：
+
+- `Py_IsInitialized()` 只描述**当前进程**中的 CPython interpreter 状态，不描述外部 `python3` 子进程状态。
+- `Py_IsInitialized()` 返回 true 只能说明当前进程已有解释器，不能单独说明应该选择哪个 wheel；版本仍需通过进程内 `sys.version_info` 或 `Py_GetVersion()` 明确读取。
+- 能通过 `dlsym(RTLD_DEFAULT, "Py_IsInitialized")` 或 `Py_Initialize` 找到符号，只说明当前进程可见 CPython C API 符号，不等价于解释器已经初始化。
+- 同一进程只允许存在一套 CPython minor version；任何模块只要发现当前进程已有解释器，后续 Python pass artifact 选择都必须以该解释器版本为准，不能再根据 `PATH` 中另一个 `python3` 重新选择不同 minor version 的产物。
+- `libge_python_pass_bridge.so` 与 `_ge_pass_native.so` 必须匹配同一个 CPython minor version，并作为同一 manifest 描述的 artifact set 一起启用。
+- 若 bridge 自己初始化解释器，bridge 才能在进程级 shutdown 时 `py::finalize_interpreter()`；若解释器来自用户 Python 主进程或 TBE，bridge 只能清理自己持有的 module、holder 和 registry 状态，不能 finalize 解释器。
+
+因此，fallback runtime selector 的推荐策略是：
+
+1. 若当前进程内解释器已经初始化，以进程内 Python 版本作为唯一权威版本。
+2. 若当前进程内解释器尚未初始化，以显式配置的目标 Python executable 或统一 selector 结果作为目标版本，并用该版本生成 / 选择 artifact set。
+3. bridge 初始化后再次读取进程内 Python 版本，与 artifact manifest 做一致性校验。
+4. 发现版本不一致时，优先清晰报错并禁用 Python pass；同一进程混用两个 CPython minor version 不属于可接受的恢复路径。
+
+这里特别需要防止一个 shutdown 顺序问题：
+
+```text
+TBE 初始化 Python
+  -> Python pass bridge 复用解释器并缓存 py::object / holder
+  -> TBE 先 Py_Finalize
+  -> Python pass bridge 后续继续访问 py::object
+```
+
+上述顺序是非法的。更准确的原则不是“bridge 永远先 finalize”或“TBE 永远先 finalize”，而是：
+
+- 所有模块持有的 Python object、module、holder 必须在解释器 finalize 前清理完。
+- 真正调用 `Py_Finalize()` / `py::finalize_interpreter()` 的模块，必须是解释器 owner，且必须等同进程内其他 Python 使用方都完成清理后才能执行。
+- bridge 的“清理 Python pass 状态”和“finalize interpreter”必须在设计上可分离，不能把二者永久绑成一个动作。
+
+因此不同拉起顺序下的 shutdown 约束不同：
+
+```text
+TBE 先初始化 Python:
+ShutdownPassPluginsForProcess()
+  -> reset / clear Python pass holder、module、registry
+GELib::Finalize()
+  -> TBE / op store finalize
+  -> TBE 清理自己的 Python module / parallel compilation
+  -> TBE 在自己拥有解释器时 Py_Finalize
+
+Python pass bridge 先初始化 Python:
+ShutdownPassPluginsForProcess()
+  -> reset / clear Python pass holder、module、registry
+  -> 不能立即 py::finalize_interpreter，除非确认 TBE 等其他 Python 用户尚未初始化
+GELib::Finalize()
+  -> TBE / op store finalize
+  -> TBE 只清理自己的 Python module，不 Py_Finalize
+最后由 bridge owner 或进程级 Python runtime manager 再 finalize interpreter
+```
+
+后续若调整 `GEFinalize`、`GeGenerator::Finalize`、`aclgrphBuildFinalize`、TBE plugin manager 或 pass plugin loader 的顺序，必须重新检查该约束。只要 bridge 不拥有解释器，就不能假设自己能控制解释器生命周期；只要 bridge 拥有解释器但 TBE 已经复用过该解释器，就不能在 TBE 清理自身 Python module 前先 finalize 解释器。长期更稳妥的方向是引入进程级 Python runtime manager 或引用计数式 owner 协议，把“解释器初始化/复用/最终 finalize”从单个 bridge 或 TBE 模块中抽象出来。
 
 ## 11. ATC 扩展设计
 
@@ -1775,9 +2056,10 @@ V1 最终建议按以下维度做总体验收：
 
 - `CreateFusionPassFn` 如果直接改成 `std::function`，可能引入 `dlclose` 与全局析构顺序耦合风险，优先采用“函数指针 + TLS 创建上下文 + 进程级注册表”的方案。
 - `Graph` borrowed wrapper 已经落地，但后续新增运行时 wrapper 仍必须遵守“默认不接管 runtime 句柄所有权”的约束，避免再次引入双释放风险。
-- 本地开发环境是 Python 3.13，而正式 wheel 规划是 `cp39-cp312`，本地验证必须依赖 fallback 或开发态编译。
+- 本地开发环境是 Python 3.13，而正式 wheel 规划是 `cp39-cp314`，本地只能覆盖当前环境可用的 Python tag，完整矩阵需要发布流水线按 Python minor 版本分别验证。
 - V1 需要在文档和实现中明确区分两类 native 策略：`ge.graph` 继续沿用 ctypes/C wrapper，Python pass bridge 采用 `pybind11`。
 - 如果继续把更多 Python 版本敏感逻辑直接编进 `ge_compiler.so`，后续 bridge artifact set 与 fallback 的演进空间会被压缩；因此后续实现必须把版本差异收敛到可替换的 `libge_python_pass_bridge.so` / `_ge_pass_native.so` 中。
+- `atc.bin` 内可能由 TBE 先初始化 Python，也可能由 Python pass bridge 先初始化 Python；fallback 选择必须以当前进程内解释器或统一 selector 为准，并把 bridge 状态清理与解释器 finalize 拆开设计，保证所有 Python 使用方都清理完之后才由 owner finalize。
 - `PatternFusionPass` 的 Python 化不是简单函数回调，必须保证 pattern/match/replacement 三段语义与现有 C++ 框架一致。
 - 在 B 的 `_ge_pass_native` 落地前，本地验证可以先不依赖它，但这只能用于独立 bridge `.so` 拆分与 `FusionBasePass` 回归；不能替代 `PatternFusionPass` 的最终验收。
 - 9 个 sample 全部提供 Python 对照版会扩大 wrapper 覆盖面，需要优先保证主链路可用，再逐步补齐边角接口。
