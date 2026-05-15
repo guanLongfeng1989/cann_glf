@@ -2,31 +2,13 @@
 
 ## 功能描述
 
-本目录提供 [src/python_decompose_pass.py](./src/python_decompose_pass.py)，
-演示如何使用纯 Python 编写 `DecomposePass`，把 `groups != 1` 且 `data_format == "NCHW"` 的 `Conv2D`
-拆分为 `Split + groups 个 Conv2D + Concat`。
+本目录提供 `pattern_base_pass/6_decompose_grouped_conv_to_splited_pass` 的 **纯 Python** 版本示例，逻辑与 C++ 版本一致：
 
-该 sample 对照 [C++ 样例](../cpp/README.md) 的主链路，已对齐以下行为：
-
-- `op_types=["Conv2D"]`
+- `op_types=["Conv2D"]`，只匹配原图中的 `Conv2D` 节点
 - `meet_requirements()` 中检查 `groups != 1` 且 `data_format == "NCHW"`
 - `replacement()` 中按 `Split(input) + Split(filter) + 多个 Conv2D + Concat` 构造 replacement graph
-
-当前 sample 的 replacement graph 需要使用与 C++ 样例一致的 `Conv2D` 节点。
-部分 run 包只直接提供 `ge.es.nn.Conv2DV2`，该接口会生成 `Conv2DV2` 节点，无法与原图中的
-`Conv2D` 节点完全对齐。因此本 sample 通过本目录 `CMakeLists.txt` 生成 `es_all` 后导入：
-
-- `Split` / `Concat` / `Conv2D` 均来自 `ge.es.all`
-- replacement graph 后处理对齐 C++ 样例：补齐 `Conv2D` 输入/输出 `TensorDesc`
-  (`FORMAT_NCHW` / `DT_FLOAT`)，执行 `InferShape`，并对非 `Data` / `Const` 节点做 AICore 支持性校验
-
-如果需要查看 `es_all` 生成与加载方式，可直接参考仓内现有 README：
-
-- [examples/es/dynamic_output/python/README.md](../../../../es/dynamic_output/python/README.md)
-- [examples/es/transformer/python/README.md](../../../../es/transformer/python/README.md)
-
-因此当前 Python sample 已覆盖 C++ 样例中 `DecomposePass` 注册、匹配条件、replacement 拓扑、
-`TensorDesc` 更新、`InferShape` 以及 AICore 支持性校验的主链路。
+- 对 replacement graph 中每个 `Conv2D` 更新输入/输出 `TensorDesc`，设置 `FORMAT_NCHW` / `DT_FLOAT`
+- 对 replacement graph 执行 `InferShape`，并对非 `Data` / `Const` 节点做 AICore 支持性校验
 
 ## 目录结构
 

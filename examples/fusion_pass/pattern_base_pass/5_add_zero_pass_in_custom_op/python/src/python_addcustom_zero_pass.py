@@ -149,4 +149,4 @@ if __name__ == "__main__":
     print("PythonAddCustomZeroPass 已注册。")
     print("运行前请先生成 es_custom，并设置 PYTHONPATH 与 LD_LIBRARY_PATH。")
     print("请通过 ASCEND_GE_PY_PASS_PATH 指向本文件，例如：")
-    print("  export ASCEND_GE_PY_PASS_PATH=$PWD/python_addcustom_zero_pass.py")
+    print("  export ASCEND_GE_PY_PASS_PATH=$PWD/src/python_addcustom_zero_pass.py")

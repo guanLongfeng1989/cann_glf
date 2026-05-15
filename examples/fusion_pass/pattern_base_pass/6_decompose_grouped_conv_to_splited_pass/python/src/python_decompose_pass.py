@@ -17,7 +17,6 @@ from ge.ge_utils import GeUtils
 from ge.graph import DataType, Format, Graph, Node, TensorDesc
 from ge.passes import DecomposePass, PassStage, register_decompose_pass
 
-
 try:
     from ge.es.math import Split
 except ImportError:
@@ -49,8 +48,8 @@ def _require_es_apis() -> None:
         )
     if Conv2D is None:
         raise RuntimeError(
-            "未找到 ge.es.nn.Conv2D。当前样例优先复用本地 run 包中的 ES Python API，"
-            "请先 source CANN 环境并确认已安装 ops 包。"
+            "未找到 ge.es.nn.Conv2D / ge.es.all.Conv2D。当前样例优先复用本地 run 包中的 ES Python API，"
+            "请先 source CANN 环境并确认已安装 ops 包或确保 es_all 已正确生成并加载。"
         )
     if Concat is None and ConcatV2 is None:
         raise RuntimeError(
@@ -128,7 +127,7 @@ class PythonDecomposeGroupedConvToSplitedPass(DecomposePass):
         input_slices = Split(1, input_tensor, groups, num_split=groups)
         filter_slices = Split(0, filter_tensor, groups, num_split=groups)
 
-        convs: list[TensorHolder] = []
+        conv_outputs: list[TensorHolder] = []
         for input_slice, filter_slice in zip(input_slices, filter_slices):
             r_conv = Conv2D(
                 input_slice,
@@ -148,9 +147,9 @@ class PythonDecomposeGroupedConvToSplitedPass(DecomposePass):
             conv_node.update_input_desc(0, desc)
             conv_node.update_input_desc(1, desc)
             conv_node.update_output_desc(0, desc)
-            convs.append(r_conv)
+            conv_outputs.append(r_conv)
 
-        result = _concat_tensors(convs)
+        result = _concat_tensors(conv_outputs)
         replacement_graph = builder.build_and_reset([result])
         if not _infer_shape_and_check_support(node, replacement_graph):
             raise RuntimeError("InferShape or CheckNodeSupportOnAicore failed")
@@ -160,5 +159,5 @@ class PythonDecomposeGroupedConvToSplitedPass(DecomposePass):
 
 if __name__ == "__main__":
     print("PythonDecomposeGroupedConvToSplitedPass 已注册。")
-    print("请先 source CANN 环境，并确认 ge.es.math / ge.es.nn / ge.es.all 可导入，然后通过 ASCEND_GE_PY_PASS_PATH 指向本文件，例如：")
-    print("  export ASCEND_GE_PY_PASS_PATH=$PWD/python/src/python_decompose_pass.py")
+    print("请先 source CANN 环境并生成 es_all，确认 ge.es.math / ge.es.nn / ge.es.all 可导入，然后通过 ASCEND_GE_PY_PASS_PATH 指向本文件，例如：")
+    print("  export ASCEND_GE_PY_PASS_PATH=$PWD/src/python_decompose_pass.py")
