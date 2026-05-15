@@ -1677,8 +1677,8 @@ Status ModelHelper::InitRuntimePlatform() {
   GE_ASSERT_TRUE(fe::PlatformInfoManager::GeInstance().InitRuntimePlatformInfos(std::string(soc_version)) == 0U,
       "[Init][PlatformInfo]init runtime platform info failed, SocVersion = %s", soc_version);
 
-  uint32_t aicore_num = 0U;
-  GE_ASSERT_RT_OK(rtGetAiCoreCount(&aicore_num));
+  int64_t aicore_num = 0;
+  GE_ASSERT_RT_OK(aclrtGetDeviceInfo(0, ACL_DEV_ATTR_AICORE_CORE_NUM, &aicore_num));
   int64_t vec_core_num = 0U;
   // some chips has no vector core
   GE_ASSERT_RT_OK(rtGetDeviceInfo(static_cast<uint32_t>(device_id),
