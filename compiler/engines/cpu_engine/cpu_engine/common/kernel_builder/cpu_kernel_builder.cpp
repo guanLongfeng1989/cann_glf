@@ -9,7 +9,7 @@
  */
 
 #include "cpu_kernel_builder.h"
-#include <runtime/rt.h>
+#include "acl/acl_rt.h"
 #include "fwk_adpt_struct.h"
 #include "aicpu_task_struct.h"
 #include "util/constant.h"
@@ -835,11 +835,11 @@ bool CpuKernelBuilder::IsSupportBlockDim(const ge::OpDescPtr &op_desc_ptr) const
 uint32_t CpuKernelBuilder::CalcBlockDimByShapeSize(const int64_t total) const
 {
   // get aicpucount and calc blockDim
-  uint32_t ai_cpu_cnt;
-  auto ret = rtGetAiCpuCount(&ai_cpu_cnt);
-  AICPUE_LOGD("Call rtGetAiCpuCount get ai_cpu_cnt[%u].", ai_cpu_cnt);
-  if (ret != 0) {
-    AICPUE_LOGW("Call rtGetAiCpuCount get ai_cpu_cnt failed.");
+  int64_t ai_cpu_cnt = 1;
+  auto ret = aclrtGetDeviceInfo(0, ACL_DEV_ATTR_AICPU_CORE_NUM, &ai_cpu_cnt);
+  AICPUE_LOGD("Call aclrtGetDeviceInfo get ai_cpu_cnt[%ld].", ai_cpu_cnt);
+  if (ret != ACL_SUCCESS) {
+    AICPUE_LOGW("Call aclrtGetDeviceInfo get ai_cpu_cnt failed.");
     return kDefaultAicpuBlockDim;
   }
 
