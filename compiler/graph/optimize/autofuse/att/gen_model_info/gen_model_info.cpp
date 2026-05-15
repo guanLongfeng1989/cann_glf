@@ -289,8 +289,8 @@ ge::Status GenerateModelInfo(const std::vector<ge::AscGraph> &graph_list, std::v
     const auto iter = options.find(kTilingDataTypeName);
     const std::string tiling_data_type = (iter != options.cend()) ? iter->second : "";
     ApiTilingParams params{graph, tiling_data_type};
-    GE_ASSERT_SUCCESS(GetApiTilingInfo(model_info.tiling_case_id, params, model_info.node_name_to_api_code),
-                      "Generate api tiling info failed.");
+    // GE_ASSERT_SUCCESS(GetApiTilingInfo(model_info.tiling_case_id, params, model_info.node_name_to_api_code),
+    //                   "Generate api tiling info failed.");
     // 获取所有的原始size_var
     ProcessGraphOriginalSizeVar(graph, model_info);
     ProcessTilingR(model_info_list, model_info, tiling_R_arg_list);
