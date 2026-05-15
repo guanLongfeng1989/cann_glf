@@ -23,10 +23,10 @@
 #include "acl/acl_rt.h"
 #endif
 #include <dlfcn.h>
+#include <map>
 #include <mutex>
 #include <sstream>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace hccl {
@@ -71,7 +71,7 @@ struct A5AicpuGraphSyncResource {
 };
 
 std::mutex g_a5AicpuGraphSyncMutex;
-std::unordered_map<std::string, A5AicpuGraphSyncResource> g_a5AicpuGraphSyncResources;
+std::map<std::string, A5AicpuGraphSyncResource> g_a5AicpuGraphSyncResources;
 
 std::string MakeA5AicpuGraphSyncKey(s32 devId, const char *groupName) {
   return std::to_string(devId) + ":" + groupName;
@@ -204,13 +204,14 @@ bool IsA5DeviceType(const DevType devType) {
 
 HcclAllocComResourceByTilingA5Mc2Func GetA5Mc2AllocFunc() {
   static HcclAllocComResourceByTilingA5Mc2Func func = nullptr;
+  static void *handle = nullptr;
   static bool loaded = false;
   if (loaded) {
     return func;
   }
 
   loaded = true;
-  void *handle = dlopen(MC2_CLIENT_SO_NAME, RTLD_NOW | RTLD_LOCAL);
+  handle = dlopen(MC2_CLIENT_SO_NAME, RTLD_NOW | RTLD_LOCAL);
   if (handle == nullptr) {
     const char *err = dlerror();
     HCCL_ERROR("GE_MC2_A5_RESOURCE dlopen %s failed, errmsg[%s].", MC2_CLIENT_SO_NAME,
@@ -224,9 +225,12 @@ HcclAllocComResourceByTilingA5Mc2Func GetA5Mc2AllocFunc() {
   if (err != nullptr || symbol == nullptr) {
     HCCL_ERROR("GE_MC2_A5_RESOURCE dlsym %s failed, errmsg[%s].", MC2_A5_ALLOC_FUNC_NAME,
                (err == nullptr ? "unknown" : err));
+    (void)dlclose(handle);
+    handle = nullptr;
     return nullptr;
   }
 
+  // Keep the library loaded for process lifetime because func points to a symbol inside it.
   func = reinterpret_cast<HcclAllocComResourceByTilingA5Mc2Func>(symbol);
   HCCL_INFO("GE_MC2_A5_RESOURCE load %s from %s success.", MC2_A5_ALLOC_FUNC_NAME, MC2_CLIENT_SO_NAME);
   return func;
@@ -271,9 +275,13 @@ std::string FormatCommEngines(const std::vector<u8> &commEngines) {
 }
 
 bool NeedUseA5AicpuMc2Resource(const DevType devType, const u32 tilingVersion, const std::string &tilingData) {
+  const bool isA5 = IsA5DeviceType(devType);
   std::vector<u8> commEngines;
-  const bool parsed = (tilingVersion == INIT_TILING_VERSION) && ParseMc2CommEngines(tilingData, commEngines);
-  bool allAicpu = parsed && !commEngines.empty();
+  bool parsed = false;
+  if (tilingVersion == INIT_TILING_VERSION) {
+    parsed = ParseMc2CommEngines(tilingData, commEngines);
+  }
+  bool allAicpu = !commEngines.empty();
   for (const u8 commEngine : commEngines) {
     if (commEngine != COMM_ENGINE_AICPU_FOR_MC2) {
       allAicpu = false;
@@ -281,11 +289,11 @@ bool NeedUseA5AicpuMc2Resource(const DevType devType, const u32 tilingVersion, c
     }
   }
 
-  const bool useNewFlow = IsA5DeviceType(devType) && parsed && allAicpu;
+  const bool useNewFlow = isA5 && parsed && allAicpu;
   HCCL_INFO("GE_MC2_A5_RESOURCE dispatch devType[%d], tilingVersion[%u], ccTilingCnt[%zu], commEngines[%s], "
             "selected[%s].", devType, tilingVersion, commEngines.size(), FormatCommEngines(commEngines).c_str(),
             (useNewFlow ? "new/asc-devkit-aicpu" : "old/hcomm"));
-  if (IsA5DeviceType(devType) && tilingVersion == INIT_TILING_VERSION && parsed && !allAicpu) {
+  if (isA5 && parsed && !allAicpu) {
     HCCL_INFO("GE_MC2_A5_RESOURCE A5 CCU keep old flow, commEngines[%s].",
               FormatCommEngines(commEngines).c_str());
   }
