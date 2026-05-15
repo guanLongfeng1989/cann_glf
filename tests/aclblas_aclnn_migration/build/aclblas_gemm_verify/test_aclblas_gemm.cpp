@@ -84,12 +84,29 @@ int main() {
     // 4. Allocate device memory
     size_t bytes_ab = MK * 2, bytes_c = MN * 2;
     void *dA = nullptr, *dB = nullptr, *dC = nullptr;
-    aclrtMalloc(&dA, bytes_ab, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc(&dB, bytes_ab, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc(&dC, bytes_c, ACL_MEM_MALLOC_HUGE_FIRST);
+    aclrtMalloc(&dA, bytes_ab, ACL_MEM_MALLOC_NORMAL_ONLY);
+    aclrtMalloc(&dB, bytes_ab, ACL_MEM_MALLOC_NORMAL_ONLY);
+    aclrtMalloc(&dC, bytes_c, ACL_MEM_MALLOC_NORMAL_ONLY);
 
     aclrtMemcpy(dA, bytes_ab, A_h.data(), bytes_ab, ACL_MEMCPY_HOST_TO_DEVICE);
     aclrtMemcpy(dB, bytes_ab, B_h.data(), bytes_ab, ACL_MEMCPY_HOST_TO_DEVICE);
+
+    // Allocate device memory for alpha/beta (ACLBLAS expects DEVICE pointers)
+    float h_alpha = 1.0f, h_beta = 0.0f;
+    void *dAlpha = nullptr, *dBeta = nullptr;
+    aclrtMalloc(&dAlpha, sizeof(float), ACL_MEM_MALLOC_NORMAL_ONLY);
+    aclrtMalloc(&dBeta,  sizeof(float), ACL_MEM_MALLOC_NORMAL_ONLY);
+    aclrtMemcpy(dAlpha, sizeof(float), &h_alpha, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
+    aclrtMemcpy(dBeta,  sizeof(float), &h_beta,  sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
+
+    // FP16 alpha/beta for aclblasHgemm (also device pointers)
+    unsigned short h_alpha_f16 = f32_to_f16(1.0f);
+    unsigned short h_beta_f16 = f32_to_f16(0.0f);
+    void *dAlphaF16 = nullptr, *dBetaF16 = nullptr;
+    aclrtMalloc(&dAlphaF16, 2, ACL_MEM_MALLOC_NORMAL_ONLY);
+    aclrtMalloc(&dBetaF16,  2, ACL_MEM_MALLOC_NORMAL_ONLY);
+    aclrtMemcpy(dAlphaF16, 2, &h_alpha_f16, 2, ACL_MEMCPY_HOST_TO_DEVICE);
+    aclrtMemcpy(dBetaF16,  2, &h_beta_f16,  2, ACL_MEMCPY_HOST_TO_DEVICE);
 
     aclrtStream stream = nullptr;
     aclrtCreateStream(&stream);
@@ -101,13 +118,14 @@ int main() {
     std::vector<unsigned short> C_blas(MN, 0);
     aclrtMemcpy(dC, bytes_c, C_blas.data(), bytes_c, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    float alpha = 1.0f, beta = 0.0f;
+    // ACLBLAS FP16 path expects FP16 device pointers for alpha/beta
+    // (aclblasHgemm internally calls aclblasGemmEx with FP16 alpha/beta)
     aclError status = aclblasGemmEx(
         ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
         M, N, K,
-        &alpha, dA, -1, ACL_FLOAT16,
-                dB, -1, ACL_FLOAT16,
-        &beta,  dC, -1, ACL_FLOAT16,
+        dAlphaF16, dA, -1, ACL_FLOAT16,
+                   dB, -1, ACL_FLOAT16,
+        dBetaF16,  dC, -1, ACL_FLOAT16,
         ACL_COMPUTE_HIGH_PRECISION, stream);
     aclrtSynchronizeStream(stream);
 
@@ -135,14 +153,12 @@ int main() {
     std::vector<unsigned short> C_hgemm(MN, 0);
     aclrtMemcpy(dC, bytes_c, C_hgemm.data(), bytes_c, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    aclFloat16 alpha_f16 = aclFloatToFloat16(1.0f);
-    aclFloat16 beta_f16 = aclFloatToFloat16(0.0f);
     aclError status_hgemm = aclblasHgemm(
         ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
         M, N, K,
-        &alpha_f16, (const aclFloat16*)dA, -1,
+        (const aclFloat16*)dAlphaF16, (const aclFloat16*)dA, -1,
         (const aclFloat16*)dB, -1,
-        &beta_f16, (aclFloat16*)dC, -1,
+        (aclFloat16*)dBetaF16, (aclFloat16*)dC, -1,
         ACL_COMPUTE_HIGH_PRECISION, stream);
     aclrtSynchronizeStream(stream);
 
@@ -175,7 +191,7 @@ int main() {
     aclTensorDesc* descA = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeA, ACL_FORMAT_ND);
     aclTensorDesc* descB = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeB, ACL_FORMAT_ND);
     aclTensorDesc* descC = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeC, ACL_FORMAT_ND);
-    // Scalar alpha/beta
+    // Scalar alpha/beta (FP16, device address)
     aclTensorDesc* descAlpha = aclCreateTensorDesc(ACL_FLOAT16, 0, nullptr, ACL_FORMAT_ND);
     aclTensorDesc* descBeta = aclCreateTensorDesc(ACL_FLOAT16, 0, nullptr, ACL_FORMAT_ND);
 
@@ -183,10 +199,8 @@ int main() {
     aclDataBuffer* bufA = aclCreateDataBuffer(dA, bytes_ab);
     aclDataBuffer* bufB = aclCreateDataBuffer(dB, bytes_ab);
     aclDataBuffer* bufC = aclCreateDataBuffer(dC, bytes_c);
-    unsigned short alpha_val = f32_to_f16(1.0f);
-    unsigned short beta_val = f32_to_f16(0.0f);
-    aclDataBuffer* bufAlpha = aclCreateDataBuffer(&alpha_val, 2);
-    aclDataBuffer* bufBeta = aclCreateDataBuffer(&beta_val, 2);
+    aclDataBuffer* bufAlpha = aclCreateDataBuffer(dAlphaF16, 2);
+    aclDataBuffer* bufBeta = aclCreateDataBuffer(dBetaF16, 2);
 
     // Input/Output arrays for aclopExecuteV2
     // GEMM inputs: A, B, C, alpha, beta (order must match JSON)
@@ -251,6 +265,8 @@ int main() {
     aclDestroyTensorDesc(descBeta);
     aclrtDestroyStream(stream);
     aclrtFree(dA); aclrtFree(dB); aclrtFree(dC);
+    aclrtFree(dAlpha); aclrtFree(dBeta);
+    aclrtFree(dAlphaF16); aclrtFree(dBetaF16);
     aclrtResetDevice(0);
     return 0;
 }

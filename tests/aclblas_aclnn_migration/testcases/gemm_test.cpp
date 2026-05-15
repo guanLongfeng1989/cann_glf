@@ -51,10 +51,51 @@ static aclTensor* Create2DTensor(const int64_t* shape, int64_t ndim,
 static bool RunAclblasGemm(const TestCase& tc, const TensorBuffer& bufA,
                             const TensorBuffer& bufB, TensorBuffer& bufC,
                             aclrtStream stream, double& elapsedMs) {
-    float alphaFloat = static_cast<float>(tc.alpha);
-    float betaFloat = static_cast<float>(tc.beta);
-    const void* alphaPtr = &alphaFloat;
-    const void* betaPtr = &betaFloat;
+    // ACLBLAS alpha/beta must be DEVICE pointers, not host pointers.
+    // The type should match the output dtype (FP16 for FP16 GEMM, FP32 for FP32 GEMM).
+    void* dAlpha = nullptr;
+    void* dBeta = nullptr;
+
+    if (tc.dtypeC == ACL_FLOAT16) {
+        // FP16 GEMM: alpha/beta must be FP16 device pointers
+        // (aclblasHgemm internally calls aclblasGemmEx with FP16 alpha/beta)
+        float hAlpha = static_cast<float>(tc.alpha);
+        float hBeta = static_cast<float>(tc.beta);
+        unsigned short hAlphaF16 = aclFloatToFloat16(hAlpha);
+        unsigned short hBetaF16 = aclFloatToFloat16(hBeta);
+
+        aclError memStatus = aclrtMalloc(&dAlpha, 2, ACL_MEM_MALLOC_NORMAL_ONLY);
+        if (memStatus != ACL_SUCCESS) {
+            std::cerr << "    [ERROR] aclrtMalloc for dAlpha failed: " << memStatus << std::endl;
+            return false;
+        }
+        memStatus = aclrtMalloc(&dBeta, 2, ACL_MEM_MALLOC_NORMAL_ONLY);
+        if (memStatus != ACL_SUCCESS) {
+            std::cerr << "    [ERROR] aclrtMalloc for dBeta failed: " << memStatus << std::endl;
+            aclrtFree(dAlpha);
+            return false;
+        }
+        aclrtMemcpy(dAlpha, 2, &hAlphaF16, 2, ACL_MEMCPY_HOST_TO_DEVICE);
+        aclrtMemcpy(dBeta,  2, &hBetaF16,  2, ACL_MEMCPY_HOST_TO_DEVICE);
+    } else {
+        // FP32 GEMM: alpha/beta as FP32 device pointers
+        float hAlpha = static_cast<float>(tc.alpha);
+        float hBeta = static_cast<float>(tc.beta);
+
+        aclError memStatus = aclrtMalloc(&dAlpha, sizeof(float), ACL_MEM_MALLOC_NORMAL_ONLY);
+        if (memStatus != ACL_SUCCESS) {
+            std::cerr << "    [ERROR] aclrtMalloc for dAlpha failed: " << memStatus << std::endl;
+            return false;
+        }
+        memStatus = aclrtMalloc(&dBeta, sizeof(float), ACL_MEM_MALLOC_NORMAL_ONLY);
+        if (memStatus != ACL_SUCCESS) {
+            std::cerr << "    [ERROR] aclrtMalloc for dBeta failed: " << memStatus << std::endl;
+            aclrtFree(dAlpha);
+            return false;
+        }
+        aclrtMemcpy(dAlpha, sizeof(float), &hAlpha, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
+        aclrtMemcpy(dBeta,  sizeof(float), &hBeta,  sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
+    }
 
     // CANN 9.0.0 ACLBLAS only supports lda/ldb/ldc=-1 (reserved parameters)
     int lda = -1;
@@ -69,16 +110,20 @@ static bool RunAclblasGemm(const TestCase& tc, const TensorBuffer& bufA,
     aclError status = aclblasGemmEx(
         tc.transA, tc.transB, tc.transC,
         tc.m, tc.n, tc.k,
-        alphaPtr,
+        dAlpha,
         bufA.devicePtr, lda, tc.dtypeA,
         bufB.devicePtr, ldb, tc.dtypeB,
-        betaPtr,
+        dBeta,
         bufC.devicePtr, ldc, tc.dtypeC,
         computeType,
         stream);
 
     timer.Stop(stream);
     elapsedMs = timer.GetElapsedMs();
+
+    // Free device alpha/beta
+    aclrtFree(dAlpha);
+    aclrtFree(dBeta);
 
     if (status != ACL_SUCCESS) {
         std::cerr << "    [ERROR] aclblasGemmEx failed with status: "
@@ -193,6 +238,8 @@ std::vector<TestResult> RunGemmTests(TestContext& ctx) {
         if (tc.name.find("CreateHandle") != std::string::npos) continue;
         if (tc.name.find("Gemm") == std::string::npos &&
             tc.name.find("gemm") == std::string::npos) continue;
+
+        std::cout << "  [TEST] " << tc.name << " | " << tc.scenario << std::endl;
 
         TestResult result;
         result.testName = tc.name;

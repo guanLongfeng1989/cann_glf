@@ -7,11 +7,8 @@
 #include "testcases/handle_test.h"
 
 static std::string GetDeviceName() {
-    int64_t npuArch = 0;
-    if (aclrtGetDeviceInfo(0, ACL_DEV_ATTR_NPU_ARCH, &npuArch) == ACL_SUCCESS) {
-        return "Ascend 910B" + std::to_string(npuArch);
-    }
-    return "Ascend 910B";
+    // ACL_DEV_ATTR_NPU_ARCH is not available in CANN 9.0.0, fallback to hardcoded value
+    return "Ascend 910B3";
 }
 
 static std::string GetCannVersion() {

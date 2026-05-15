@@ -61,36 +61,40 @@ static bool RunAclblasGemv(const TestCase& tc, const TensorBuffer& bufA,
                                ACL_COMPUTE_HIGH_PRECISION, stream);
     } else if (tc.name.find("Hgemv") != std::string::npos ||
                tc.name.find("hgemv") != std::string::npos) {
-        // FP16 Hgemv
-        aclFloat16 alphaF16 = aclFloatToFloat16(alphaFloat);
-        aclFloat16 betaF16 = aclFloatToFloat16(betaFloat);
+        // FP16 Hgemv - alpha/beta must be device pointers
+        aclFloat16 hAlphaF16 = aclFloatToFloat16(alphaFloat);
+        aclFloat16 hBetaF16 = aclFloatToFloat16(betaFloat);
+
+        void* dAlphaF16 = nullptr;
+        void* dBetaF16 = nullptr;
+        aclrtMalloc(&dAlphaF16, sizeof(aclFloat16), ACL_MEM_MALLOC_NORMAL_ONLY);
+        aclrtMalloc(&dBetaF16, sizeof(aclFloat16), ACL_MEM_MALLOC_NORMAL_ONLY);
+        aclrtMemcpy(dAlphaF16, sizeof(aclFloat16), &hAlphaF16, sizeof(aclFloat16), ACL_MEMCPY_HOST_TO_DEVICE);
+        aclrtMemcpy(dBetaF16,  sizeof(aclFloat16), &hBetaF16,  sizeof(aclFloat16), ACL_MEMCPY_HOST_TO_DEVICE);
+
         const aclFloat16* aF16 = static_cast<const aclFloat16*>(bufA.devicePtr);
         const aclFloat16* xF16 = static_cast<const aclFloat16*>(bufX.devicePtr);
         aclFloat16* yF16 = static_cast<aclFloat16*>(bufY.devicePtr);
 
         status = aclblasHgemv(tc.transA, tc.m, tc.k,
-                              &alphaF16, aF16, -1,
+                              (const aclFloat16*)dAlphaF16, aF16, -1,
                               xF16, -1,
-                              &betaF16, yF16, -1,
+                              (const aclFloat16*)dBetaF16, yF16, -1,
                               ACL_COMPUTE_HIGH_PRECISION, stream);
+
+        aclrtFree(dAlphaF16);
+        aclrtFree(dBetaF16);
     } else {
-        // GemvEx (FP16 or FLOAT)
-        aclFloat16 alphaF16 = aclFloatToFloat16(alphaFloat);
-        aclFloat16 betaF16 = aclFloatToFloat16(betaFloat);
+        // GemvEx (FP16) - alpha/beta must be device pointers
+        aclFloat16 hAlphaF16 = aclFloatToFloat16(alphaFloat);
+        aclFloat16 hBetaF16 = aclFloatToFloat16(betaFloat);
 
-        const void* alphaPtr = nullptr;
-        const void* betaPtr = nullptr;
-        aclFloat16 alphaArr[1], betaArr[1];
-
-        if (tc.dtypeA == ACL_FLOAT16) {
-            alphaArr[0] = alphaF16;
-            betaArr[0] = betaF16;
-            alphaPtr = alphaArr;
-            betaPtr = betaArr;
-        } else {
-            alphaPtr = &alphaFloat;
-            betaPtr = &betaFloat;
-        }
+        void* dAlpha = nullptr;
+        void* dBeta = nullptr;
+        aclrtMalloc(&dAlpha, sizeof(aclFloat16), ACL_MEM_MALLOC_NORMAL_ONLY);
+        aclrtMalloc(&dBeta, sizeof(aclFloat16), ACL_MEM_MALLOC_NORMAL_ONLY);
+        aclrtMemcpy(dAlpha, sizeof(aclFloat16), &hAlphaF16, sizeof(aclFloat16), ACL_MEMCPY_HOST_TO_DEVICE);
+        aclrtMemcpy(dBeta,  sizeof(aclFloat16), &hBetaF16,  sizeof(aclFloat16), ACL_MEMCPY_HOST_TO_DEVICE);
 
         const void* aPtr = bufA.devicePtr;
         const void* xPtr = bufX.devicePtr;
@@ -99,10 +103,13 @@ static bool RunAclblasGemv(const TestCase& tc, const TensorBuffer& bufA,
         aclComputeType computeType = ACL_COMPUTE_HIGH_PRECISION;
 
         status = aclblasGemvEx(tc.transA, tc.m, tc.k,
-                               alphaPtr, aPtr, -1, tc.dtypeA,
+                               dAlpha, aPtr, -1, tc.dtypeA,
                                xPtr, -1, tc.dtypeA,
-                               betaPtr, yPtr, -1, tc.dtypeA,
+                               dBeta, yPtr, -1, tc.dtypeA,
                                computeType, stream);
+
+        aclrtFree(dAlpha);
+        aclrtFree(dBeta);
     }
 
     timer.Stop(stream);
