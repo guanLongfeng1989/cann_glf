@@ -45,15 +45,14 @@ run 包已包含 GE Python 运行时所需的 `ge_py` wheel，本节不需要再
 1. 生成 `es_all` Python ES API：
 
    ```bash
-   cmake -S python -B build
+   cmake -S . -B build
    cmake --build build --target build_es_all -j$(nproc)
    ```
 
 2. 安装生成的 Python 包，并让当前 Python 进程能找到包和对应的动态库：
 
    ```bash
-   pip install --force-reinstall --upgrade --target ./build/whl_package \
-       ./build/es_output/whl/es_all-1.0.0-py3-none-any.whl
+   pip install --force-reinstall --upgrade --target ./build/whl_package ./build/es_output/whl/es_all-1.0.0-py3-none-any.whl
    export PYTHONPATH="$PWD/build/whl_package:${PYTHONPATH:-}"
    export LD_LIBRARY_PATH="$PWD/build/es_output/lib64:${LD_LIBRARY_PATH:-}"
    ```
@@ -64,7 +63,8 @@ run 包已包含 GE Python 运行时所需的 `ge_py` wheel，本节不需要再
    export ASCEND_GE_PY_PASS_PATH="$PWD/src/python_decompose_pass.py"
    ```
 
-4. 复用 [C++ 样例 README](../cpp/README.md#程序运行) 中已有的数据准备、ATC 离线编译或在线推理步骤执行模型编译。
+4. 复用 [C++ 样例 README](../cpp/README.md#程序运行) 中已有的离线或在线推理步骤执行模型编译。
+   离线场景请将 C++ README 中的 `atc` 命令替换为 `pyatc`；两者命令行参数一致，`pyatc` 会在当前 Python 解释器进程中运行。
 
 5. 说明：
 
