@@ -16,7 +16,9 @@ if (NOT DEFINED GE_METADEF_INC_DIR)
     set(AIR_CODE_DIR ${TOP_DIR}/air)
     set(RUNTIME_CODE_DIR ${TOP_DIR}/runtime)
 else ()
-    add_library(metadef_headers INTERFACE)
+    if(NOT TARGET metadef_headers)
+        add_library(metadef_headers INTERFACE)
+    endif()
 endif ()
 
 # 影响sdk包导出cmake，增加时必须包含BUILD_INTERFACE
