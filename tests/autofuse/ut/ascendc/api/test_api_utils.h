@@ -62,7 +62,7 @@ void UbToGmGeneral(T* dst, LocalTensor<T>& src, int a, int b, int c, int d, int 
 
 template<typename T>
 void UnaryCalc(T* x, T* y, int size,
-              std::function<void(LocalTensor<T>& x, LocalTensor<T>& y, int size, LocalTensor<uint8_t>& tmp)> calc) {
+              std::function<void(LocalTensor<T>& x, LocalTensor<T>& y, LocalTensor<uint8_t>& tmp, int size)> calc) {
   TPipe tpipe;
   TBuf<TPosition::VECCALC> xbuf, ybuf, tmp;
   tpipe.InitBuffer(xbuf, sizeof(T) * size);
@@ -76,7 +76,7 @@ void UnaryCalc(T* x, T* y, int size,
   GmToUb(l_x, x, size);
   GmToUb(l_y, y, size);
 
-  calc(l_y, l_x, size, l_tmp);
+  calc(l_y, l_x, l_tmp, size);
 
   UbToGm(y, l_y, size);
 }
@@ -92,7 +92,7 @@ constexpr inline double DefaultCompare(double a, double b) {
 
 template<typename T>
 void UnaryTest(int size,
-        std::function<void(LocalTensor<T>& x, LocalTensor<T>& y, int size, LocalTensor<uint8_t>& tmp)> calc,
+        std::function<void(LocalTensor<T>& x, LocalTensor<T>& y, LocalTensor<uint8_t>& tmp, int size)> calc,
         std::function<double(double src)> expectGen,
         std::function<double(int index)> srcGen = DefaultSrcGen,
         std::function<double(double a, double b)> compare = DefaultCompare
@@ -130,8 +130,8 @@ void UnaryTest(int size,
 
 template<typename InT, typename OutT>
 void UnaryCalc(InT *x, OutT *y, int size,
-               std::function<void(LocalTensor<OutT> &y, LocalTensor<InT> &x, int size,
-                                  LocalTensor<uint8_t> &tmp)> calc) {
+               std::function<void(LocalTensor<OutT> &y, LocalTensor<InT> &x, LocalTensor<uint8_t> &tmp,
+                                  int size)> calc) {
   TPipe tpipe;
   TBuf<TPosition::VECCALC> xbuf, ybuf, tmp;
   tpipe.InitBuffer(xbuf, sizeof(InT) * size);
@@ -145,14 +145,14 @@ void UnaryCalc(InT *x, OutT *y, int size,
   GmToUb(l_x, x, size);
   GmToUb(l_y, y, size);
 
-  calc(l_y, l_x, size, l_tmp);
+  calc(l_y, l_x, l_tmp, size);
 
   UbToGm(y, l_y, size);
 }
 
 template<typename InT, typename OutT>
 void UnaryTest(int size,
-               std::function<void(LocalTensor<OutT> &y, LocalTensor<InT> &x, int size, LocalTensor<uint8_t> &tmp)> calc,
+               std::function<void(LocalTensor<OutT> &y, LocalTensor<InT> &x, LocalTensor<uint8_t> &tmp, int size)> calc,
                std::function<OutT(int index, InT src)> expectGen,
                std::function<InT(int index)> srcGen = DefaultSrcGen,
                std::function<bool(OutT a, OutT b)> compare = DefaultCompare
