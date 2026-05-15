@@ -40,7 +40,7 @@ Status LogicalNotApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::
 
   stringstream ss;
   ss << this->api_name_ << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
-     << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], local_blk_tensor_of_half_1, " << x.actual_size << ", " << tpipe.tmp_buf 
+     << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], local_blk_tensor_of_half_1, " << x.actual_size << ", " << tpipe.tmp_buf
      << "_" << std::to_string(id) << ");" << std::endl;
   result = ss.str();
   return ge::SUCCESS;
