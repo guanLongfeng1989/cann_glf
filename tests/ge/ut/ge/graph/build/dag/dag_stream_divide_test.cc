@@ -22,24 +22,24 @@ class HopcroftKarpTest : public testing::Test {
 
 TEST_F(HopcroftKarpTest, MinStream_SimpleGraph_ReturnsCorrectCover) {
   // 5 nodes, 2 edges: 1->2, 2->3
-  Hopcroft_Karp hk(5);
-  hk.add_edge(1, 2 + 5, 1);  // u -> v + node_num
-  hk.add_edge(2, 3 + 5, 1);
+  HopcroftKarp hk(5);
+  hk.AddEdge(1, 2 + 5, 1);  // u -> v + node_num
+  hk.AddEdge(2, 3 + 5, 1);
 
-  int cover = hk.min_stream();
-  std::vector<std::vector<int>> routes = hk.get_route();
+  int cover = hk.MinStreamCover();
+  std::vector<std::vector<int>> routes = hk.GetRoutes();
 
   // Minimum path cover = node_num - max_matching = 5 - 2 = 3
   EXPECT_EQ(cover, 3);
   EXPECT_EQ(routes.size(), 3);
 }
 
-TEST_F(HopcroftKarpTest, GetRoute_ReturnsValidPaths) {
-  Hopcroft_Karp hk(3);
-  hk.add_edge(1, 2 + 3, 1);
+TEST_F(HopcroftKarpTest, GetRoutes_ReturnsValidPaths) {
+  HopcroftKarp hk(3);
+  hk.AddEdge(1, 2 + 3, 1);
 
-  hk.min_stream();
-  std::vector<std::vector<int>> routes = hk.get_route();
+  hk.MinStreamCover();
+  std::vector<std::vector<int>> routes = hk.GetRoutes();
 
   // Verify paths cover all nodes
   std::set<int> covered_nodes;
@@ -52,10 +52,10 @@ TEST_F(HopcroftKarpTest, GetRoute_ReturnsValidPaths) {
 }
 
 TEST_F(HopcroftKarpTest, SingleNode_ReturnsOnePath) {
-  Hopcroft_Karp hk(1);
+  HopcroftKarp hk(1);
 
-  int cover = hk.min_stream();
-  std::vector<std::vector<int>> routes = hk.get_route();
+  int cover = hk.MinStreamCover();
+  std::vector<std::vector<int>> routes = hk.GetRoutes();
 
   EXPECT_EQ(cover, 1);
   EXPECT_EQ(routes.size(), 1);
@@ -63,10 +63,10 @@ TEST_F(HopcroftKarpTest, SingleNode_ReturnsOnePath) {
 }
 
 TEST_F(HopcroftKarpTest, EmptyGraph_NoCrash) {
-  Hopcroft_Karp hk(0);
+  HopcroftKarp hk(0);
 
-  int cover = hk.min_stream();
-  std::vector<std::vector<int>> routes = hk.get_route();
+  int cover = hk.MinStreamCover();
+  std::vector<std::vector<int>> routes = hk.GetRoutes();
 
   EXPECT_EQ(cover, 0);
   EXPECT_TRUE(routes.empty());
