@@ -23,15 +23,9 @@
 // (METADEF_CXX_ATTR_SERIALIZER_H / METADEF_CXX_ATTR_SERIALIZER_REGISTRY_H),
 // the cann versions will be silently skipped when encountered via relative include.
 
-// Pre-include local attr_serializer.h: defines ge::GeIrAttrSerializer,
-// sets guard METADEF_CXX_ATTR_SERIALIZER_H -> cann's AF_METADEF_CXX_ATTR_SERIALIZER_H skipped separately below.
+#include "graph/attr_store.h"
 #include "graph/serialization/attr_serializer.h"
-
-// Pre-include local attr_serializer_registry.h: sets guard METADEF_CXX_ATTR_SERIALIZER_REGISTRY_H
-// -> cann's same-guard version is skipped when ascendc_ir_def.h tries to include it.
 #include "graph/serialization/attr_serializer_registry.h"
 
-// Block cann's attr_serializer.h (different guard: AF_METADEF_CXX_ATTR_SERIALIZER_H).
-// cann's attr_serializer_registry.h includes it via relative path after being skipped above,
-// but a stray inclusion from elsewhere could still pull it in.
+#define AF_EXECUTE_GRAPH_ATTR_STORE_H
 #define AF_METADEF_CXX_ATTR_SERIALIZER_H

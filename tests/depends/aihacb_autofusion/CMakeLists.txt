@@ -78,9 +78,14 @@ target_include_directories(aihacb_autofusion_stub PRIVATE
         ${ASCEND_INSTALL_PATH}/include/toolchain
         )
 
+target_include_directories(aihacb_autofusion_stub INTERFACE
+        ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph
+        )
+
 add_library(aihac_codegen_toolkit SHARED IMPORTED)
 set_target_properties(aihac_codegen_toolkit PROPERTIES
-        IMPORTED_LOCATION "${ASCEND_INSTALL_PATH}/lib64/libaihac_codegen.so")
+        IMPORTED_LOCATION "${ASCEND_INSTALL_PATH}/lib64/libaihac_codegen.so"
+        INTERFACE_LINK_LIBRARIES "ascend_hal_stub;atrace_share")
 
 target_link_libraries(aihacb_autofusion_stub PRIVATE
         intf_llt_pub

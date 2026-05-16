@@ -137,7 +137,8 @@ set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
 if (NOT TARGET aihac_codegen_toolkit)
     add_library(aihac_codegen_toolkit SHARED IMPORTED)
     set_target_properties(aihac_codegen_toolkit PROPERTIES
-            IMPORTED_LOCATION "${ASCEND_INSTALL_PATH}/lib64/libaihac_codegen.so")
+            IMPORTED_LOCATION "${ASCEND_INSTALL_PATH}/lib64/libaihac_codegen.so"
+            INTERFACE_LINK_LIBRARIES "ascend_hal_stub;atrace_share")
 endif ()
 
 add_subdirectory(depends/slog)
