@@ -12,6 +12,7 @@
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "exe_graph/runtime/gert_mem_block.h"
 #include "exe_graph/runtime/kernel_args.h"
+#include "framework/runtime/kernel_launcher.h"
 
 namespace gert {
 

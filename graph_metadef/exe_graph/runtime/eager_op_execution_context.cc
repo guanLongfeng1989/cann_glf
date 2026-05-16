@@ -11,6 +11,7 @@
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/annotated_kernel_args_impl.h"
 #include "exe_graph/runtime/kernel_args.h"
+#include "framework/runtime/kernel_launcher.h"
 #include "graph/utils/op_desc_utils.h"
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "common/checker.h"
