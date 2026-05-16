@@ -983,8 +983,7 @@ main() {
     fi
     # autofuse_ascendc_api st
     if [ "X$ENABLE_ST" = "Xon" ]; then
-      export LD_LIBRARY_PATH=${ASCEND_INSTALL_PATH}/lib64:${ASCEND_INSTALL_PATH}/devlib:$LD_LIBRARY_PATH
-      bash scripts/build.sh -s -t -j $THREAD_NUM $VERBOSE $COVERAGE
+      bash scripts/build_executor_c.sh -u -j $THREAD_NUM $VERBOSE $COVERAGE
     fi
   fi
 
