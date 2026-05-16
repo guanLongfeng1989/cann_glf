@@ -64,7 +64,6 @@ if (NOT DEFINED CMAKE_PREFIX_PATH)
     set(CMAKE_PREFIX_PATH
         ${CANN_3RD_LIB_PATH}/protoc
         ${CANN_3RD_LIB_PATH}/protoc_grpc
-        ${CANN_3RD_LIB_PATH}/grpc
         ${CANN_3RD_LIB_PATH}/protobuf_static
         ${CANN_3RD_LIB_PATH}/ascend_protobuf
         ${CANN_3RD_LIB_PATH}/ascend_protobuf_static
@@ -93,8 +92,7 @@ if(CMAKE_BUILD_COMPONENT STREQUAL "ge-compiler")
             zlib_bin_build
     )
 elseif(CMAKE_BUILD_COMPONENT STREQUAL "ge-executor")
-    find_package(grpc MODULE REQUIRED)
-    find_package(protoc_grpc MODULE REQUIRED)
+    add_cann_third_party(grpc)
     # protoc_grpc_build或grpc_build需要编译则强制重新编译abseil-cpp,protobuf_static,cares,re2
     if(TARGET protoc_grpc_build OR TARGET grpc_build)
         set(FORCE_REBUILD_CANN_3RD true)
@@ -132,8 +130,7 @@ elseif(CMAKE_BUILD_COMPONENT STREQUAL "ge-executor")
             symengine_build
     )
 else()
-    find_package(grpc MODULE REQUIRED)
-    find_package(protoc_grpc MODULE REQUIRED)
+    add_cann_third_party(grpc)
     # protoc_grpc_build或grpc_build需要编译则强制重新编译abseil-cpp,protobuf_static,cares,re2
     if(TARGET protoc_grpc_build OR TARGET grpc_build)
         set(FORCE_REBUILD_CANN_3RD true)
