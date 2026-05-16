@@ -2151,11 +2151,14 @@ input1_new_addr = active_mem_base_addr[mem_allocs[1].id] + mem_allocs[1].offset
 // 更新output地址（mem_allocs[input_count..input_count+output_count)）
 output0_new_addr = active_mem_base_addr[mem_allocs[2].id] + mem_allocs[2].offset
 
-// 算子通过便捷接口获取地址（封装后的接口）
-void *input_addr = ctx->GetInputTensorAddr(0);       // 内部调用GetInputTensor(0)->GetData()
-void *output_addr = ctx->GetOutputTensorAddr(0);      // 内部调用GetOutputTensor(0)->GetData()
-void *workspace_addr = ctx->GetWorkspaceAddr(0);      // 内部从AdditionalOutput获取，地址固定不变
-void *device_args = ctx->GetDeviceArgs();            // 内部从AdditionalInput获取VA地址
+// 算子通过继承的接口获取地址
+auto* input_tensor = ctx->GetInputTensor(0);       // 继承自EagerOpExecutionContext
+uintptr_t input_addr = input_tensor ? reinterpret_cast<uintptr_t>(input_tensor->GetAddr()) : 0;
+auto* output_tensor = ctx->GetOutputTensor(0);      // 继承自EagerOpExecutionContext
+uintptr_t output_addr = output_tensor ? reinterpret_cast<uintptr_t>(output_tensor->GetAddr()) : 0;
+auto& workspace_addrs = ctx->GetWorkspaceAddr();    // 从AdditionalOutput获取vector
+const KernelArgs& host_args = ctx->GetKernelArgs(Placement::kPlacementHost);  // 从AdditionalOutput获取
+const KernelArgs& device_args = ctx->GetKernelArgs(Placement::kPlacementDevice);  // 从AdditionalOutput获取VA地址
 ```
 
 ---
@@ -2182,49 +2185,49 @@ void *device_args = ctx->GetDeviceArgs();            // 内部从AdditionalInput
   ├─ 构造 kernel_launcher_ = make_unique<SinkOpKernelLauncher>(this)
   ├─ 构造eager_context_holder（Execute和UpdateHostArgs共用）
   │    ├─ Normal Inputs: [inputs][outputs]
-│    ├─ Additional Inputs: [Allocator,Stream,KernelLauncher,ArgsMemoryInfo]
-   │    │    └─ ArgsMemoryInfo为placeholder（nullptr），DoLaunchKernel时填充
+│    ├─ Additional Inputs: [Allocator,Stream,KernelLauncher]
    │    ├─ Normal Outputs: [output_tensors]
-   │    └─ Additional Outputs: [ws_vec（workspace）]
+   │    └─ Additional Outputs: [ws_vec, kernel_args_host_, kernel_args_device_]
    ├─ args_update_op_->Execute(ctx)
    │    └─ 算子内部构造 KernelArgs args{buf, size, placement}
    │    └─ ctx->LaunchKernel(func, dim, args)
    │         └─ launcher->Launch(func, dim, args, stream)
    │              └─ CustomTaskInfo::DoLaunchKernel
    │                   ├─ VaPoolManager::Allocate(args.args_size, result) → {host_addr, va_ptr, size, segment_id}
-   │                   ├─ 根据 args.placement 选择拷贝方式:
-   │                   │    ├─ kPlacementHost: memcpy_s(host_addr, args.args_buf, args.args_size)
-   │                   │    └─ kPlacementDevice: aclrtMemcpy(host_addr, args.args_buf, ACL_MEMCPY_DEVICE_TO_HOST)
-   │                   ├─ 填充 args_memory_info_ 成员变量
+│                   ├─ 根据 args.placement 选择拷贝方式:
+   │                   │    ├─ kPlacementHost: memcpy_s(host_addr, args.args_data, args.args_size)
+   │                   │    └─ kPlacementDevice: aclrtMemcpy(host_addr, args.args_data, ACL_MEMCPY_DEVICE_TO_HOST)
+   │                   ├─ 填充 kernel_args_host_/kernel_args_device_ 成员变量
    │                   ├─ 存储 segment_id（用于后续地址合并）
-   │                   ├─ 填充placeholder（索引 3）: MutableInput(3)->Set(&args_memory_info_)
-  │                   └─ aclrtLaunchKernelWithConfig(func, dim, va_ptr, args.args_size, stream)
-  └─ args_update_op_非nullptr → 标记为Mode B
+   │                   ├─ 填充AdditionalOutput: MutableOutput(kKernelArgsHost)->Set(&kernel_args_host_)
+   │                   │                              MutableOutput(kKernelArgsDevice)->Set(&kernel_args_device_)
+   │                   └─ aclrtLaunchKernelWithConfig(func, dim, va_ptr, args.args_size, stream)
+   └─ args_update_op_非nullptr → 标记为Mode B
 
 执行期（每次NnExecute）：
-  ├─ ModelArgsManager::RefreshArgs()
-  │    ├─ CalcUpdatePolicy() → up_
-  │    ├─ 检查：up_ >= kUpdateModelIo？
-  │    │    ├─ 是 → 触发UpdateHostArgs
-  │    │    └─ 否（model_io_hit_count==0） → 零开销，不触发
-  │    └─ for each task_info: UpdateHostArgs()
-  │
-  ├─ CustomTaskInfo::UpdateHostArgs()
-  │    ├─ if (args_update_op_ == nullptr) → Mode A，返回
-  │    ├─ Context强转：UpdateHostArgsContext* ctx = reinterpret_cast<...>(eager_context_holder_.context_)
-  │    ├─ ArgsIoAddrsUpdater::GetArgsMemAllocationAndOffset(mem_allocs)
-  │    ├─ 手动更新I/O地址到ctx：
-  │    │    ├─ for (i < input_count): ctx->MutableInput(i)->Set(new_addr)
-  │    │    └─ for (i < output_count): ctx->MutableOutput(i)->Set(new_addr)
-  │    ├─ workspace不更新（地址固定，通过GetWorkspaceAddr获取）
-  │    └─ args_update_op_->UpdateHostArgs(ctx)
-  │         ├─ 算子获取地址：
-│         │    ├─ ctx->GetInputTensorAddr(i) → 最新input地址
-   │         │    ├─ ctx->GetOutputTensorAddr(i) → 最新output地址
-   │         │    ├─ ctx->GetWorkspaceAddr(0) → 固定workspace地址
-   │         │    ├─ ctx->GetHostArgsBuffer() → host args buffer
-   │         │    ├─ ctx->GetHostArgsSize() → args大小
-   │         │    └─ ctx->GetDeviceArgs() → VA地址
+   ├─ ModelArgsManager::RefreshArgs()
+   │    ├─ CalcUpdatePolicy() → up_
+   │    ├─ 检查：up_ >= kUpdateModelIo？
+   │    │    ├─ 是 → 触发UpdateHostArgs
+   │    │    └─ 否（model_io_hit_count==0） → 零开销，不触发
+   │    └─ for each task_info: UpdateHostArgs()
+   │
+   ├─ CustomTaskInfo::UpdateHostArgs()
+   │    ├─ if (args_update_op_ == nullptr) → Mode A，返回
+   │    ├─ Context强转：UpdateArgsContext* ctx = reinterpret_cast<...>(eager_context_holder_.context_)
+   │    ├─ ArgsIoAddrsUpdater::GetArgsMemAllocationAndOffset(mem_allocs)
+   │    ├─ 手动更新I/O地址到ctx：
+   │    │    ├─ for (i < input_count): ctx->MutableInput(i)->Set(new_addr)
+   │    │    └─ for (i < output_count): ctx->MutableOutput(i)->Set(new_addr)
+   │    ├─ workspace不更新（地址固定，通过GetWorkspaceAddr获取）
+   │    └─ args_update_op_->UpdateHostArgs(ctx)
+   │         ├─ 算子获取地址：
+│         │    ├─ ctx->GetInputTensor(i)->GetAddr() → 最新input地址
+   │         │    ├─ ctx->GetOutputTensor(i)->GetAddr() → 最新output地址
+   │         │    ├─ ctx->GetWorkspaceAddr() → workspace地址vector
+   │         │    ├─ ctx->GetKernelArgs(kPlacementHost).args_data → host args buffer
+   │         │    ├─ ctx->GetKernelArgs(kPlacementHost).args_size → args大小
+   │         │    └─ ctx->GetKernelArgs(kPlacementDevice).args_data → VA地址
    │         ├─ 算子填充args内容到host_args
    │         └─ return GRAPH_SUCCESS
    │
@@ -2240,9 +2243,9 @@ void *device_args = ctx->GetDeviceArgs();            // 内部从AdditionalInput
 **关键设计要点回顾**：
 1. **一个holder两用**：eager_context_holder_同时用于Execute和UpdateHostArgs
 2. **Context强转**：reinterpret_cast安全（POD约束，内存布局一致）
-3. **AdditionalInput传递信息**：HostArgsBuffer/Size/DeviceArgs通过AdditionalInput传递
+3. **AdditionalOutput传递信息**：KernelArgs通过AdditionalOutput传递（kKernelArgsHost/kKernelArgsDevice）
 4. **Workspace固定**：通过AdditionalOutput传递，地址不变
-5. **POD约束**：UpdateHostArgsContext无新增成员，所有能力通过封装接口+AdditionalInput实现
+5. **POD约束**：UpdateArgsContext无新增成员，所有能力通过继承接口+AdditionalOutput实现
 6. **H2D由ModelArgsManager负责**：按segment_id合并地址后统一H2D
 
 ---
@@ -2481,7 +2484,7 @@ enum class AdditionalOutputIndex : size_t {
 | 设计点 | 确认结果 | 关键决策 |
 |--------|---------|---------|
 | D16: 错误处理 | ✅ 已确认 | UpdateHostArgs返回GRAPH_FAILED，框架记录错误并终止后续刷新 |
-| D17: 越界处理 | ✅ 已确认 | GetInputTensorAddr/GetOutputTensorAddr越界返回0，算子需检查返回值（文档约束） |
+| D17: 越界处理 | ✅ 已确认 | GetInputTensor/GetOutputTensor越界返回nullptr，算子需检查返回值（文档约束） |
 | D18: 性能约束 | ✅ 已确认 | 每次执行调用一次，无地址变化时不调用（up<kUpdateModelIo） |
 | D19: 模式互斥 | ✅ 已确认 | Mode A和Mode B互斥，一个算子只能支持一种模式，框架在Distribute时优先判断Mode B |
 | D20: 动态路径约束 | ✅ 已确认 | UpdateHostArgs仅在静态路径调用，动态路径不调用（RT2不支持） |
@@ -2491,7 +2494,7 @@ enum class AdditionalOutputIndex : size_t {
 | 设计点 | 确认结果 | 关键决策 |
 |--------|---------|---------|
 | D21: 模式兼容 | ✅ 已确认 | **框架同时支持Mode A和Mode B**，不同算子可选择不同模式 |
-| D22: ZeroCopy交叉 | ✅ 已确认 | ZeroCopy输入通过GetInputTensorAddr获取地址，零拷贝地址变化时刷新 |
+| D22: ZeroCopy交叉 | ✅ 已确认 | ZeroCopy输入通过GetInputTensor获取Tensor，零拷贝地址变化时刷新 |
 | D23: MemoryConflict交叉 | ✅ 已确认 | Mode B算子内存排布遵循MemoryConflict约束，无需特殊处理 |
 | D24: DynamicGear交叉 | ✅ 已确认 | 动态分档场景VA池管理多档内存，Mode B刷新流程相同 |
 | D25: DataDump交叉 | ✅ 已确认 | DataDump获取算子输出地址，Mode B刷新不影响DataDump逻辑 |
@@ -2505,7 +2508,7 @@ enum class AdditionalOutputIndex : size_t {
 | 设计点 | 确认结果 | 关键决策 |
 |--------|---------|---------|
 | D26: KnownShapeExecutor交叉 | ✅ 已确认 | Mode B在静态执行器（v1）中使用，刷新流程在DavinciModel::Execute中调用 |
-| D27: UT覆盖 | ✅ 已确认 | CustomTaskInfo::UpdateHostArgs override、GetInputTensorAddr/GetOutputTensorAddr越界、算子写入后H2D |
+| D27: UT覆盖 | ✅ 已确认 | CustomTaskInfo::UpdateHostArgs override、GetInputTensor/GetOutputTensor越界、GetKernelArgs、算子写入后H2D |
 | D28: ST覆盖 | ✅ 已确认 | Mode B算子完整刷新流程、多算子刷新、错误场景 |
 | D29: API文档 | ✅ 已确认 | ArgsUpdateSinkableOp和UpdateHostArgsContext接口文档，示例代码 |
 | D30: 架构文档 | ✅ 已确认 | docs/architecture/features/custom_op_args_refresh.md新增Mode B章节 |
