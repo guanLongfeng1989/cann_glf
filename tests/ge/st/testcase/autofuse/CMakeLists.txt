@@ -65,6 +65,7 @@ target_link_libraries(autofuse_test PRIVATE
         ge_running_env
         ge_compiler
         aihacb_autofusion_stub
+        ${ASCEND_INSTALL_PATH}/lib64/libaihac_ir.so
         ge_runner
         gert
         metadef_headers
