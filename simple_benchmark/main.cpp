@@ -26,6 +26,11 @@ static bool RunGemmAclnn(int m, int n, int k,
                          const uint16_t* hostA, const uint16_t* hostB, const uint16_t* hostC,
                          uint16_t* outputC2, float& avgMs, float& prepareMs,
                          int warmupIters = 10, int timedIters = 100);
+// aclblas 两段式：CreateHandle + ExecWithHandle
+static bool RunGemmAclblasWithHandle(int m, int n, int k,
+                                      const uint16_t* hostA, const uint16_t* hostB, const uint16_t* hostC,
+                                      uint16_t* outputC, float& avgMs, float& prepareMs,
+                                      int warmupIters = 0, int timedIters = 1);
 
 // GEMV 测试
 static bool RunGemvAclblas(int m, int n,
@@ -129,11 +134,7 @@ static bool RunGemmAclblas(int m, int n, int k,
     }
     aclrtSynchronizeStream(g_stream);
 
-    aclrtEvent startEvent, endEvent;
-    aclrtCreateEvent(&startEvent);
-    aclrtCreateEvent(&endEvent);
-
-    aclrtRecordEvent(startEvent, g_stream);
+    auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < timedIters; i++) {
         aclblasGemmEx(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
                       m, n, k,
@@ -142,15 +143,10 @@ static bool RunGemmAclblas(int m, int n, int k,
                       devBeta, devC, -1, ACL_FLOAT16,
                       ACL_COMPUTE_HIGH_PRECISION, g_stream);
     }
-    aclrtRecordEvent(endEvent, g_stream);
-    aclrtSynchronizeEvent(endEvent);
-
-    float elapsedMs = 0.0f;
-    aclrtEventElapsedTime(&elapsedMs, startEvent, endEvent);
+    aclrtSynchronizeStream(g_stream);
+    auto t1 = std::chrono::steady_clock::now();
+    float elapsedMs = std::chrono::duration<float, std::milli>(t1 - t0).count();
     avgMs = (timedIters > 0) ? (elapsedMs / static_cast<float>(timedIters)) : 0.0f;
-
-    aclrtDestroyEvent(startEvent);
-    aclrtDestroyEvent(endEvent);
 
     aclrtMemcpy(outputC1, sizeC, devC, sizeC, ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtSynchronizeStream(g_stream);
@@ -239,23 +235,14 @@ static bool RunGemmAclnn(int m, int n, int k,
     }
     aclrtSynchronizeStream(g_stream);
 
-    aclrtEvent startEvent, endEvent;
-    aclrtCreateEvent(&startEvent);
-    aclrtCreateEvent(&endEvent);
-
-    aclrtRecordEvent(startEvent, g_stream);
+    auto t2 = std::chrono::steady_clock::now();
     for (int i = 0; i < timedIters; i++) {
         aclnnGemm(workspace, workspaceSize, executor, g_stream);
     }
-    aclrtRecordEvent(endEvent, g_stream);
-    aclrtSynchronizeEvent(endEvent);
-
-    float elapsedMs = 0.0f;
-    aclrtEventElapsedTime(&elapsedMs, startEvent, endEvent);
+    aclrtSynchronizeStream(g_stream);
+    auto t3 = std::chrono::steady_clock::now();
+    float elapsedMs = std::chrono::duration<float, std::milli>(t3 - t2).count();
     avgMs = (timedIters > 0) ? (elapsedMs / static_cast<float>(timedIters)) : 0.0f;
-
-    aclrtDestroyEvent(startEvent);
-    aclrtDestroyEvent(endEvent);
 
     aclrtMemcpy(outputC2, sizeC, devC, sizeC, ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtSynchronizeStream(g_stream);
@@ -267,6 +254,119 @@ static bool RunGemmAclnn(int m, int n, int k,
     aclrtFree(devA);
     aclrtFree(devB);
     aclrtFree(devC);
+
+    return true;
+}
+
+// aclblas 两段式 GEMM: CreateHandle + ExecWithHandle
+// 类似 aclnn 的 GetWorkspaceSize + Execute 模型
+static bool RunGemmAclblasWithHandle(int m, int n, int k,
+                                     const uint16_t* hostA, const uint16_t* hostB, const uint16_t* hostC,
+                                     uint16_t* outputC, float& avgMs, float& prepareMs,
+                                     int warmupIters, int timedIters) {
+    void* devA = nullptr;
+    void* devB = nullptr;
+    void* devC = nullptr;
+    void* devAlpha = nullptr;
+    void* devBeta = nullptr;
+    aclopHandle* handle = nullptr;
+
+    size_t sizeA = static_cast<size_t>(m) * k * sizeof(uint16_t);
+    size_t sizeB = static_cast<size_t>(k) * n * sizeof(uint16_t);
+    size_t sizeC = static_cast<size_t>(m) * n * sizeof(uint16_t);
+
+    if (aclrtMalloc(&devA, sizeA, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(&devB, sizeB, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(&devC, sizeC, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(&devAlpha, sizeof(uint16_t), ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(&devBeta, sizeof(uint16_t), ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS) {
+        std::cerr << "    [ERROR] aclrtMalloc failed" << std::endl;
+        if (devA) aclrtFree(devA);
+        if (devB) aclrtFree(devB);
+        if (devC) aclrtFree(devC);
+        if (devAlpha) aclrtFree(devAlpha);
+        if (devBeta) aclrtFree(devBeta);
+        return false;
+    }
+
+    uint16_t alphaFp16 = aclFloatToFloat16(1.0f);
+    uint16_t betaFp16 = aclFloatToFloat16(1.0f);
+
+    aclrtMemcpy(devA, sizeA, hostA, sizeA, ACL_MEMCPY_HOST_TO_DEVICE);
+    aclrtMemcpy(devB, sizeB, hostB, sizeB, ACL_MEMCPY_HOST_TO_DEVICE);
+    aclrtMemcpy(devC, sizeC, hostC, sizeC, ACL_MEMCPY_HOST_TO_DEVICE);
+    aclrtMemcpy(devAlpha, sizeof(uint16_t), &alphaFp16, sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE);
+    aclrtMemcpy(devBeta, sizeof(uint16_t), &betaFp16, sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE);
+
+    // ---- Phase 1: 创建 Handle（预编译） ----
+    auto t0 = std::chrono::steady_clock::now();
+    aclError ret = aclblasCreateHandleForGemmEx(
+        ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+        m, n, k,
+        ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16,
+        ACL_COMPUTE_HIGH_PRECISION, &handle);
+    if (ret != ACL_SUCCESS || handle == nullptr) {
+        std::cerr << "    [ERROR] aclblasCreateHandleForGemmEx failed, ret=" << ret << std::endl;
+        aclrtFree(devA); aclrtFree(devB); aclrtFree(devC); aclrtFree(devAlpha); aclrtFree(devBeta);
+        return false;
+    }
+    auto t1 = std::chrono::steady_clock::now();
+    prepareMs = std::chrono::duration<float, std::milli>(t1 - t0).count();
+
+    // 创建 aclDataBuffer（可复用）
+    aclDataBuffer* dataA = aclCreateDataBuffer(devA, sizeA);
+    aclDataBuffer* dataB = aclCreateDataBuffer(devB, sizeB);
+    aclDataBuffer* dataCbuf = aclCreateDataBuffer(devC, sizeC);
+    aclDataBuffer* dataAlphaBuf = aclCreateDataBuffer(devAlpha, sizeof(uint16_t));
+    aclDataBuffer* dataBetaBuf = aclCreateDataBuffer(devBeta, sizeof(uint16_t));
+    if (!dataA || !dataB || !dataCbuf || !dataAlphaBuf || !dataBetaBuf) {
+        std::cerr << "    [ERROR] aclCreateDataBuffer failed" << std::endl;
+        if (dataA) aclDestroyDataBuffer(dataA);
+        if (dataB) aclDestroyDataBuffer(dataB);
+        if (dataCbuf) aclDestroyDataBuffer(dataCbuf);
+        if (dataAlphaBuf) aclDestroyDataBuffer(dataAlphaBuf);
+        if (dataBetaBuf) aclDestroyDataBuffer(dataBetaBuf);
+        aclopDestroyHandle(handle);
+        aclrtFree(devA); aclrtFree(devB); aclrtFree(devC); aclrtFree(devAlpha); aclrtFree(devBeta);
+        return false;
+    }
+
+    const int numInputs = 5;
+    const int numOutputs = 1;
+    const aclDataBuffer* inputs[] = {dataA, dataB, dataCbuf, dataAlphaBuf, dataBetaBuf};
+    aclDataBuffer* outputs[] = {dataCbuf};
+
+    // ---- Phase 2a: Warmup ----
+    for (int i = 0; i < warmupIters; i++) {
+        aclopExecWithHandle(handle, numInputs, inputs, numOutputs, outputs, g_stream);
+    }
+    aclrtSynchronizeStream(g_stream);
+
+    // ---- Phase 2b: 计时执行 ----
+    auto t2 = std::chrono::steady_clock::now();
+    for (int i = 0; i < timedIters; i++) {
+        aclopExecWithHandle(handle, numInputs, inputs, numOutputs, outputs, g_stream);
+    }
+    aclrtSynchronizeStream(g_stream);
+    auto t3 = std::chrono::steady_clock::now();
+    float elapsedMs = std::chrono::duration<float, std::milli>(t3 - t2).count();
+    avgMs = (timedIters > 0) ? (elapsedMs / static_cast<float>(timedIters)) : 0.0f;
+
+    aclrtMemcpy(outputC, sizeC, devC, sizeC, ACL_MEMCPY_DEVICE_TO_HOST);
+    aclrtSynchronizeStream(g_stream);
+
+    // 清理
+    aclDestroyDataBuffer(dataA);
+    aclDestroyDataBuffer(dataB);
+    aclDestroyDataBuffer(dataCbuf);
+    aclDestroyDataBuffer(dataAlphaBuf);
+    aclDestroyDataBuffer(dataBetaBuf);
+    aclopDestroyHandle(handle);
+    aclrtFree(devA);
+    aclrtFree(devB);
+    aclrtFree(devC);
+    aclrtFree(devAlpha);
+    aclrtFree(devBeta);
 
     return true;
 }
@@ -316,11 +416,7 @@ static bool RunGemvAclblas(int m, int n,
     }
     aclrtSynchronizeStream(g_stream);
 
-    aclrtEvent startEvent, endEvent;
-    aclrtCreateEvent(&startEvent);
-    aclrtCreateEvent(&endEvent);
-
-    aclrtRecordEvent(startEvent, g_stream);
+    auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < 100; i++) {
         aclblasGemvEx(ACL_TRANS_N, m, n,
                       devAlpha, devA, -1, ACL_FLOAT16,
@@ -328,15 +424,9 @@ static bool RunGemvAclblas(int m, int n,
                       devBeta, devY, -1, ACL_FLOAT16,
                       ACL_COMPUTE_HIGH_PRECISION, g_stream);
     }
-    aclrtRecordEvent(endEvent, g_stream);
-    aclrtSynchronizeEvent(endEvent);
-
-    float elapsedMs = 0.0f;
-    aclrtEventElapsedTime(&elapsedMs, startEvent, endEvent);
-    avgMs = elapsedMs / 100.0f;
-
-    aclrtDestroyEvent(startEvent);
-    aclrtDestroyEvent(endEvent);
+    aclrtSynchronizeStream(g_stream);
+    auto t1 = std::chrono::steady_clock::now();
+    avgMs = std::chrono::duration<float, std::milli>(t1 - t0).count() / 100.0f;
 
     aclrtMemcpy(outputY1, sizeY, devY, sizeY, ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtSynchronizeStream(g_stream);
@@ -429,23 +519,13 @@ static bool RunGemvAclnn(int m, int n,
     }
     aclrtSynchronizeStream(g_stream);
 
-    aclrtEvent startEvent, endEvent;
-    aclrtCreateEvent(&startEvent);
-    aclrtCreateEvent(&endEvent);
-
-    aclrtRecordEvent(startEvent, g_stream);
+    auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < 100; i++) {
         aclnnAddmv(workspace, workspaceSize, executor, g_stream);
     }
-    aclrtRecordEvent(endEvent, g_stream);
-    aclrtSynchronizeEvent(endEvent);
-
-    float elapsedMs = 0.0f;
-    aclrtEventElapsedTime(&elapsedMs, startEvent, endEvent);
-    avgMs = elapsedMs / 100.0f;
-
-    aclrtDestroyEvent(startEvent);
-    aclrtDestroyEvent(endEvent);
+    aclrtSynchronizeStream(g_stream);
+    auto t1 = std::chrono::steady_clock::now();
+    avgMs = std::chrono::duration<float, std::milli>(t1 - t0).count() / 100.0f;
 
     aclrtMemcpy(outputY2, sizeY, devY, sizeY, ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtSynchronizeStream(g_stream);
@@ -464,8 +544,9 @@ static bool RunGemvAclnn(int m, int n,
     return true;
 }
 
-// ACL 初始化
-static bool InitializeAcl(const char* omModelPath) {
+// ACL 初始化，返回 aclopSetModelDir 耗时(ms)
+static bool InitializeAcl(const char* omModelPath, float& omLoadMs) {
+    omLoadMs = 0.0f;
     aclError ret = aclInit(nullptr);
     if (ret != ACL_SUCCESS) {
         std::cerr << "[ERROR] aclInit failed, ret=" << ret << std::endl;
@@ -501,7 +582,10 @@ static bool InitializeAcl(const char* omModelPath) {
 
     // 加载 ACLBLAS OM 模型目录
     if (omModelPath != nullptr && strlen(omModelPath) > 0) {
+        auto t0 = std::chrono::steady_clock::now();
         ret = aclopSetModelDir(omModelPath);
+        auto t1 = std::chrono::steady_clock::now();
+        omLoadMs = std::chrono::duration<float, std::milli>(t1 - t0).count();
         if (ret != ACL_SUCCESS) {
             std::cerr << "[ERROR] aclopSetModelDir failed, path=" << omModelPath
                       << ", ret=" << ret << std::endl;
@@ -534,7 +618,8 @@ int main(int argc, char** argv) {
 
     std::cout << "=== ACLBLAS vs ACLNN 性能对比 ===" << std::endl << std::endl;
 
-    if (!InitializeAcl(omPath.c_str())) {
+    float omLoadMs = 0.0f;
+    if (!InitializeAcl(omPath.c_str(), omLoadMs)) {
         return 1;
     }
 
@@ -549,36 +634,103 @@ int main(int argc, char** argv) {
         std::vector<uint16_t> hostC(m * n, 0);  // C 初始化为零
         std::vector<uint16_t> hostC1(m * n);
         std::vector<uint16_t> hostC2(m * n);
+        std::vector<uint16_t> hostC3(m * n);  // aclblas with handle
 
         srand(12345);
         for (size_t i = 0; i < hostA.size(); i++) hostA[i] = RandomFp16();
         for (size_t i = 0; i < hostB.size(); i++) hostB[i] = RandomFp16();
 
-        // ---- 性能测量 (单次调用, C=零, 对比算子延迟) ----
+        // ---- 冷启动测量 (单次调用, 含首次编译/加载) ----
         float aclblasMs = 0.0f;
         float aclnnMs = 0.0f;
-        float prepareMs = 0.0f;
+        float aclnnPrepareMs = 0.0f;
+        float handleMs = 0.0f;
+        float handlePrepareMs = 0.0f;
 
+        // 先测 Handle 两阶段（cold start，包含编译）
+        bool ok2 = RunGemmAclblasWithHandle(m, n, k, hostA.data(), hostB.data(), hostC.data(), hostC3.data(), handleMs, handlePrepareMs, 0, 1);
+        // 再测一阶段和 aclnn（此时算子已缓存）
         bool ok1 = RunGemmAclblas(m, n, k, hostA.data(), hostB.data(), hostC.data(), hostC1.data(), aclblasMs, 0, 1);
-        bool ok2 = RunGemmAclnn(m, n, k, hostA.data(), hostB.data(), hostC.data(), hostC2.data(), aclnnMs, prepareMs, 0, 1);
+        bool ok3 = RunGemmAclnn(m, n, k, hostA.data(), hostB.data(), hostC.data(), hostC2.data(), aclnnMs, aclnnPrepareMs, 0, 1);
 
-        std::cout << "aclblasGemmEx:  " << aclblasMs << " ms" << std::endl;
-        std::cout << "aclnnGemm:      " << aclnnMs << " ms (执行)"
-                  << ", 准备 " << prepareMs << " ms (GetWorkspaceSize+alloc)" << std::endl;
+        std::cout << "OM模型加载:               " << omLoadMs << " ms" << std::endl;
+        std::cout << "aclblasGemmEx:           " << aclblasMs << " ms (执行)" << std::endl;
+        std::cout << "aclblas(Handle+Exec):    " << handleMs << " ms (执行)"
+                  << ", 准备 " << handlePrepareMs << " ms (CreateHandle)" << std::endl;
+        std::cout << "aclnnGemm:               " << aclnnMs << " ms (执行)"
+                  << ", 准备 " << aclnnPrepareMs << " ms (GetWorkspaceSize+alloc)" << std::endl;
 
-        if (ok1 && ok2) {
-            float ratio = aclnnMs / aclblasMs;
-            float totalRatio = (aclnnMs + prepareMs) / aclblasMs;
-            std::cout << "性能比 (aclnn执行/aclblas): " << ratio << std::endl;
-            std::cout << "性能比 (aclnn含准备/aclblas): " << totalRatio << std::endl;
+        if (ok1 && ok2 && ok3) {
+            float ratioHandle = handleMs / aclblasMs;
+            float ratioAclnn = aclnnMs / aclblasMs;
+            // 含准备：对于 aclblas 路径计入 OM 加载 + 各自准备耗时
+            float totalAclnn = (aclnnMs + aclnnPrepareMs) / aclblasMs;
+            float totalHandle = (handleMs + handlePrepareMs + omLoadMs) / aclblasMs;
+            float totalAclblas = (aclblasMs + omLoadMs) / aclblasMs;
+            std::cout << "性能比 (Handle执行/aclblas): " << ratioHandle << std::endl;
+            std::cout << "性能比 (aclnn执行/aclblas):   " << ratioAclnn << std::endl;
+            std::cout << "性能比 (Handle含准备/aclblas): " << totalHandle << std::endl;
+            std::cout << "性能比 (aclnn含准备/aclblas):  " << totalAclnn << std::endl;
+            std::cout << "性能比 (aclblas含OM加载/aclblas): " << totalAclblas << std::endl;
 
-            float maxErr = CheckPrecision(hostC1.data(), hostC2.data(), m * n);
+            float maxErr = CheckPrecision(hostC1.data(), hostC3.data(), m * n);
             bool precisionOk = (maxErr < 1e-1f);
-            std::cout << "精度检查: " << (precisionOk ? "通过" : "失败")
+            std::cout << "精度检查 (aclblas vs Handle): " << (precisionOk ? "通过" : "失败")
                       << " (最大误差: " << maxErr << ")" << std::endl;
 
-            PrintFirstN(hostC1.data(), m * n, 8, "C(out) aclblas 前8元素");
-            PrintFirstN(hostC2.data(), m * n, 8, "C(out) aclnn   前8元素");
+            PrintFirstN(hostC1.data(), m * n, 8, "C(out) aclblas       前8元素");
+            PrintFirstN(hostC3.data(), m * n, 8, "C(out) aclblas(Handle) 前8元素");
+            PrintFirstN(hostC2.data(), m * n, 8, "C(out) aclnn          前8元素");
+        }
+        std::cout << std::endl;
+
+        // ---- 稳态性能测量 (多次迭代均值) ----
+        // CANN 9.1.0 限制：单次函数内多次 aclnnGemm 调用会导致段错误，
+        // 因此 aclnn 采用多次单次调用的方式（每次新 executor, 1次调用），
+        // 其中 GetWorkspaceSize 复用已编译缓存（~0.03ms）。
+        {
+            std::cout << "--- 稳态性能 (多次迭代取平均) ---" << std::endl;
+
+            const int steadyIters = 100;
+
+            // Handle 稳态：新 handle, 1次预热(触发编译), 100次计时（已验证稳定）
+            float steadyHandleMs = 0.0f;
+            float steadyHandlePrepareMs = 0.0f;
+            bool sOk2 = RunGemmAclblasWithHandle(m, n, k,
+                hostA.data(), hostB.data(), hostC.data(), hostC3.data(),
+                steadyHandleMs, steadyHandlePrepareMs, 1, steadyIters);
+
+            // aclnn 稳态：循环调用（每次新 executor, 1次调用）
+            float aclnnTotalMs = 0.0f;
+            float aclnnTotalPrepMs = 0.0f;
+            int aclnnOkCount = 0;
+            for (int i = 0; i < steadyIters; i++) {
+                float tmpMs = 0.0f, tmpPrep = 0.0f;
+                bool ok = RunGemmAclnn(m, n, k,
+                    hostA.data(), hostB.data(), hostC.data(), hostC2.data(),
+                    tmpMs, tmpPrep, 0, 1);
+                if (ok) {
+                    aclnnTotalMs += tmpMs;
+                    aclnnTotalPrepMs += tmpPrep;
+                    aclnnOkCount++;
+                }
+            }
+            bool sOk3 = (aclnnOkCount > 0);
+            float steadyAclnnMs = (aclnnOkCount > 0) ? (aclnnTotalMs / aclnnOkCount) : 0.0f;
+            float steadyAclnnPrepareMs = (aclnnOkCount > 0) ? (aclnnTotalPrepMs / aclnnOkCount) : 0.0f;
+
+            if (sOk2) {
+                std::cout << "aclblas(Handle+Exec): " << steadyHandleMs << " ms (均值, 100次)"
+                          << " (CreateHandle " << steadyHandlePrepareMs << " ms)" << std::endl;
+            }
+            if (sOk3) {
+                std::cout << "aclnnGemm:            " << steadyAclnnMs << " ms (均值, " << aclnnOkCount << "次)"
+                          << " (准备 " << steadyAclnnPrepareMs << " ms)" << std::endl;
+            }
+
+            if (sOk2 && sOk3) {
+                std::cout << "性能比 (Handle稳态/aclnn稳态): " << (steadyHandleMs / steadyAclnnMs) << std::endl;
+            }
         }
         std::cout << std::endl;
     }
