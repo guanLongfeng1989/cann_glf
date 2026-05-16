@@ -409,13 +409,16 @@ if [[ "X$ENABLE_GE_UT" = "Xon" ]] || [[ "X$ENABLE_RT2_UT" = "Xon" ]] || [[ "X$EN
       cp ${BUILD_PATH}/tests/depends/python/llm_wrapper.so ${BASEPATH}/api/python/llm_datadist_v1
       cp -r ${BASEPATH}/tests/python_tests ./
       PYTHON_ORIGINAL_PATH=$PYTHONPATH
+      LD_LIBRARY_ORIGINAL_PATH=$LD_LIBRARY_PATH
       export PYTHONPATH=$PYTHON_ORIGINAL_PATH:${BASEPATH}/api/python/llm_datadist/:${BASEPATH}/api/python/
+      export LD_LIBRARY_PATH=${ASCEND_INSTALL_PATH}/lib64:${ASCEND_INSTALL_PATH}/devlib:$LD_LIBRARY_ORIGINAL_PATH
       export LD_PRELOAD=${USE_ASAN}
       echo "----------v1 ut start----------"
 
       ASAN_OPTIONS=detect_leaks=0:detect_container_overflow=0 ${HI_PYTHON} -m coverage run --data-file=coverage_python -m unittest discover python_tests/v1/ut
       run_pyge_pytests
       export PYTHONPATH=$PYTHON_ORIGINAL_PATH:${BASEPATH}/api/python/llm_datadist/:${BASEPATH}/api/python/
+      export LD_LIBRARY_PATH=$LD_LIBRARY_ORIGINAL_PATH
       unset ASAN_OPTIONS
       unset LD_PRELOAD
     fi
@@ -576,12 +579,15 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
     if [[ "X$ENABLE_GE_ST" = "Xon" ]];then
       cp ${BUILD_PATH}/compiler/plugin/nnengine/*engine*.so ${BUILD_PATH}/compiler/plugin/opskernel/
       echo "Run tests with leaks check"
+      LD_LIBRARY_ORIGINAL_PATH=$LD_LIBRARY_PATH
+      export LD_LIBRARY_PATH=${ASCEND_INSTALL_PATH}/lib64:${ASCEND_INSTALL_PATH}/devlib:$LD_LIBRARY_ORIGINAL_PATH
       RUN_TEST_CASE="${BUILD_PATH}/tests/ge/st/testcase/graph_engine_test --gtest_output=xml:${report_dir}/st/graph_engine_test.xml" && ${RUN_TEST_CASE}
       if [[ "$?" -ne 0 ]]; then
         echo "!!! ST FAILED, PLEASE CHECK YOUR CHANGES !!!"
         echo -e "\033[31m${RUN_TEST_CASE}\033[0m"
         exit 1;
       fi
+      export LD_LIBRARY_PATH=$LD_LIBRARY_ORIGINAL_PATH
       rm -rf ${BUILD_PATH}/compiler/plugin/opskernel
       COV_DIRS+=("${BUILD_PATH}/graph_metadef")
       COV_DIRS+=("${BUILD_PATH}/compiler")
@@ -610,6 +616,8 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
 
     if [[ "X$ENABLE_RT2_ST" = "Xon" ]]; then
       echo "Run tests with leaks check"
+      LD_LIBRARY_ORIGINAL_PATH=$LD_LIBRARY_PATH
+      export LD_LIBRARY_PATH=${ASCEND_INSTALL_PATH}/lib64:${ASCEND_INSTALL_PATH}/devlib:$LD_LIBRARY_ORIGINAL_PATH
       export LD_PRELOAD=${USE_ASAN}
       export ASAN_OPTIONS=detect_container_overflow=0
       RUN_TEST_CASE="${BUILD_PATH}/tests/ge/st/hybrid_model_exec/hybrid_model_async_exec_test --gtest_output=xml:${report_dir}/st/hybrid_model_async_exec_test.xml" && ${RUN_TEST_CASE} &&
@@ -620,6 +628,7 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
           echo -e "\033[31m${RUN_TEST_CASE}\033[0m"
           exit 1;
       fi
+      export LD_LIBRARY_PATH=$LD_LIBRARY_ORIGINAL_PATH
       unset LD_PRELOAD
       unset ASAN_OPTIONS
       COV_DIRS+=("${BUILD_PATH}/runtime/v1")
@@ -631,12 +640,15 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
       cp ${BUILD_PATH}/tests/depends/python/llm_wrapper.so ${BASEPATH}/api/python/llm_datadist_v1
       cp -r ${BASEPATH}/tests/python_tests ./
       PYTHON_ORIGINAL_PATH=$PYTHONPATH
+      LD_LIBRARY_ORIGINAL_PATH=$LD_LIBRARY_PATH
       export PYTHONPATH=$PYTHON_ORIGINAL_PATH:${BASEPATH}/api/python/llm_datadist/:${BASEPATH}/api/python/
+      export LD_LIBRARY_PATH=${ASCEND_INSTALL_PATH}/lib64:${ASCEND_INSTALL_PATH}/devlib:$LD_LIBRARY_ORIGINAL_PATH
       export LD_PRELOAD=${USE_ASAN}
       echo "----------v1 st start----------"
       ASAN_OPTIONS=detect_leaks=0:detect_container_overflow=0 ${HI_PYTHON} -m coverage run --data-file=coverage_python -m unittest discover python_tests/v1/st
       run_pyge_pytests
       export PYTHONPATH=$PYTHON_ORIGINAL_PATH:${BASEPATH}/api/python/llm_datadist/:${BASEPATH}/api/python/
+      export LD_LIBRARY_PATH=$LD_LIBRARY_ORIGINAL_PATH
       unset LD_PRELOAD
     fi
 
@@ -673,6 +685,8 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
       unset PYDFLOW_BUILD_PATH
 
       echo "---------------- Dflow Udf ST Run Start ----------------"
+      LD_LIBRARY_ORIGINAL_PATH=$LD_LIBRARY_PATH
+      export LD_LIBRARY_PATH=${ASCEND_INSTALL_PATH}/lib64:${ASCEND_INSTALL_PATH}/devlib:$LD_LIBRARY_ORIGINAL_PATH
       export LD_PRELOAD=${USE_ASAN}
       export ASAN_OPTIONS=detect_container_overflow=0
       ctest --verbose -j ${THREAD_NUM} -L st -L st_dflow --test-dir ${BUILD_PATH} --no-tests=error \
@@ -682,6 +696,7 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_RT2_ST" = "Xon" ]] || [[ "X$EN
         echo -e "\033[31m${RUN_TEST_CASE}\033[0m"
         exit 1
       fi
+      export LD_LIBRARY_PATH=$LD_LIBRARY_ORIGINAL_PATH
       unset LD_PRELOAD;
       unset ASAN_OPTIONS;
       COV_DIRS+=("${BUILD_PATH}/dflow")
