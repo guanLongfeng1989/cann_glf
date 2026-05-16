@@ -65,7 +65,9 @@
 
 ## 类关系设计（Mode A）
 
-### Mode A 核心类 UML 图
+### Mode A 核心类 UML 图（仅Mode A特有类）
+
+**注**：共用类（KernelLauncher、KernelArgs、VaPoolManager等）见Mode B设计文档"共用基础设施UML类图"章节。
 
 ```mermaid
 classDiagram
@@ -80,52 +82,13 @@ classDiagram
         +MallocWorkSpace(size_t size) void*
         +LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
     }
-    class KernelLauncher {
-        <<interface>>
-        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
-        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
-    }
-    class SinkOpKernelLauncher {
-        -task_info_ CustomTaskInfo*
-        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
-        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
-    }
-    KernelLauncher <|-- SinkOpKernelLauncher
     EagerExecuteOp ..> EagerOpExecutionContext : Execute
-    class CustomTaskInfo {
-        -kernel_launcher_ unique_ptr~KernelLauncher~
-        -eager_context_holder_ KernelContextHolder
-        -args_io_addrs_updater_ ArgsIoAddrsUpdater
-        -slot_descs_ vector~ArgSlotDesc~
-        -kernel_args_host_ KernelArgs
-        -kernel_args_device_ KernelArgs
-        -segment_id_ uint32_t
-        +DoLaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
-        +DoLaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
-        +SaveSlotDescs(vector~ArgSlotDesc~ descs) void
-        +GetTaskArgsRefreshInfos(vector~TaskArgsRefreshInfo~ infos) Status
-        +Distribute() Status
-    }
-    CustomTaskInfo *-- SinkOpKernelLauncher : kernel_launcher_
-    CustomTaskInfo *-- ArgsIoAddrsUpdater : updater
-    SinkOpKernelLauncher --> CustomTaskInfo : task_info_
+    
     class AnnotatedKernelArgs {
         -impl_ AnnotatedKernelArgsImpl*
         +GetSlotDescs() vector~ArgSlotDesc~
         +GetData() void*
         +GetSize() size_t
-    }
-    class KernelArgs {
-        +args_data void*
-        +args_size size_t
-        +placement Placement
-        +reserved uint64_t[4]
-        +KernelArgs()
-    }
-    class Placement {
-        <<enumeration>>
-        kPlacementHost
-        kPlacementDevice
     }
     class AnnotatedKernelArgsImpl {
         -buffer vector~uint8_t~
@@ -145,48 +108,13 @@ classDiagram
     AnnotatedKernelArgs *-- AnnotatedKernelArgsImpl : impl_
     AnnotatedKernelArgsImpl o-- ArgSlotDesc : slot_descs
     ArgSlotDesc --> ArgSlotType : type
-    KernelArgs --> Placement : placement
-    class VaPoolManager {
-        -segments_ vector~VaPoolSegment~
-        -device_id_ uint32_t
-        +Init(uint32_t device_id, size_t size) Status
-        +Allocate(size_t size, AllocationResult result) Status
-        +BindAllPhysicalMemory() Status
-        +Release() void
+    
+    class CustomTaskInfo {
+        -slot_descs_ vector~ArgSlotDesc~ (Mode A特有)
+        +SaveSlotDescs(vector~ArgSlotDesc~ descs) void (Mode A特有)
+        +GetTaskArgsRefreshInfos(vector~TaskArgsRefreshInfo~ infos) Status (Mode A特有)
     }
-    class VaPoolSegment {
-        +va_base void*
-        +va_size size_t
-        +va_used_offset size_t
-        +host_args unique_ptr~uint8_t[]~
-        +host_args_ptr uint8_t*
-        +host_used_offset size_t
-        +physical_mem void*
-        +bound bool
-    }
-    class AllocationResult {
-        +va_ptr void*
-        +host_addr void*
-        +size size_t
-        +segment_id uint32_t
-    }
-    VaPoolManager o-- VaPoolSegment : segments_
-    VaPoolManager ..> AllocationResult : Allocate
-    class ArgsIoAddrsUpdater {
-        -mem_allocs vector~MemAllocationAndOffset~
-        +Init(vector~LogicalMemAllocation~ mem, vector~uint64_t~ addrs, vector~uint64_t~ types) Status
-        +GetTaskArgsRefreshInfos(vector~TaskArgsRefreshInfo~ infos, size_t offset) void
-        +GetArgsMemAllocationAndOffset(vector~MemAllocationAndOffset~ result) void
-    }
-    class TaskArgsRefreshInfo {
-        +id uint32_t
-        +offset uint64_t
-        +io_index uint64_t
-        +args_offset uint64_t
-        +args_host_addr uint64_t
-        +args_device_addr uint64_t
-    }
-    ArgsIoAddrsUpdater ..> TaskArgsRefreshInfo : create
+    CustomTaskInfo o-- ArgSlotDesc : slot_descs_
 ```
 
 ### Mode A 调用流程
@@ -834,6 +762,38 @@ GetTaskArgsRefreshInfos:
     映射allocation_id
     构造TaskArgsRefreshInfo
 ```
+
+---
+
+# 特性3：RegisterCustomOpRefreshInfos（Mode A特有）
+
+## 整体介绍
+
+Mode A特有流程：ModelArgsManager在Distribute后遍历task_list，dynamic_cast识别CustomTaskInfo，调用GetTaskArgsRefreshInfos并注册刷新信息。**Mode B不调用此流程，而是触发UpdateHostArgs callback。**
+
+## 功能需求
+
+遍历task_list，dynamic_cast识别CustomTaskInfo，调用GetTaskArgsRefreshInfos并注册到allocation_ids_to_model_args_refresh_infos_addr_all。
+
+```
+RegisterCustomOpRefreshInfos:
+  for (task_info in task_list):
+    custom_task_info = dynamic_cast<CustomTaskInfo*>(task_info)
+    if (custom_task_info && custom_task_info->IsModeA()):
+      infos = custom_task_info->GetTaskArgsRefreshInfos()
+      for (info in infos):
+        model_info.host_args_addr = ValueToPtr(info.args_host_addr)
+        model_info.device_args_addr = info.args_device_addr
+        allocation_ids_to_model_args_refresh_infos_addr_all[model_info.id].push_back(model_info)
+```
+
+## 与Mode B刷新机制对比
+
+| 特性 | Mode A | Mode B |
+|------|--------|--------|
+| 刷新触发 | RegisterCustomOpRefreshInfos注册后自动刷新 | UpdateHostArgs callback触发 |
+| 刷新信息来源 | GetTaskArgsRefreshInfos返回slot_descs | 手动计算allocation_id+offset |
+| ModelArgsManager参与 | 注册刷新信息，统一刷新args表 | 仅触发callback，算子自主刷新 |
 
 ---
 

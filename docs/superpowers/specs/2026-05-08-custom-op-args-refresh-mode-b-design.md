@@ -901,27 +901,11 @@ Status ModelArgsManager::AllocModelArgs(...) {
 
 ---
 
-## 特性6：ModelArgsManager刷新集成
+## 特性6：ModelArgsManager刷新集成（共用部分）
 
 ### 整体介绍
 
-ModelArgsManager在Distribute后注册自定义算子刷新信息，追加kTriggerByCustomOp分区，重构H2D范围。
-
-### RegisterCustomOpRefreshInfos
-
-遍历task_list，dynamic_cast识别CustomTaskInfo，调用GetTaskArgsRefreshInfos并注册。
-
-```
-RegisterCustomOpRefreshInfos:
-  for (task_info in task_list):
-    custom_task_info = dynamic_cast<CustomTaskInfo*>(task_info)
-    if (custom_task_info && custom_task_info->IsModeA()):
-      infos = custom_task_info->GetTaskArgsRefreshInfos()
-      for (info in infos):
-        model_info.host_args_addr = ValueToPtr(info.args_host_addr)
-        model_info.device_args_addr = info.args_device_addr
-        allocation_ids_to_model_args_refresh_infos_addr_all[model_info.id].push_back(model_info)
-```
+ModelArgsManager在Distribute后按segment_id合并地址，追加kTriggerByCustomOp分区，重构H2D范围。**RegisterCustomOpRefreshInfos是Mode A特有流程，见Mode A设计文档。**
 
 ### AppendCustomOpPartition（仅针对 args_table_segment_id 的自定义算子）
 
@@ -965,6 +949,96 @@ AppendCustomOpPartition（仅针对 args_table_segment_id 的自定义算子）:
 
 ---
 
+## 共用基础设施UML类图
+
+```mermaid
+classDiagram
+    class KernelLauncher {
+        <<interface>>
+        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+    }
+    class SinkOpKernelLauncher {
+        -task_info_ CustomTaskInfo*
+        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+    }
+    KernelLauncher <|-- SinkOpKernelLauncher
+    
+    class CustomTaskInfo {
+        -kernel_launcher_ unique_ptr~KernelLauncher~
+        -eager_context_holder_ KernelContextHolder
+        -args_io_addrs_updater_ ArgsIoAddrsUpdater
+        -kernel_args_host_ KernelArgs
+        -kernel_args_device_ KernelArgs
+        -segment_id_ uint32_t
+        +DoLaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +DoLaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +Distribute() Status
+    }
+    CustomTaskInfo *-- SinkOpKernelLauncher : kernel_launcher_
+    SinkOpKernelLauncher --> CustomTaskInfo : task_info_
+    
+    class KernelArgs {
+        +args_data void*
+        +args_size size_t
+        +placement Placement
+        +reserved uint64_t[4]
+        +KernelArgs()
+    }
+    class Placement {
+        <<enumeration>>
+        kPlacementHost
+        kPlacementDevice
+    }
+    KernelArgs --> Placement : placement
+    
+    class VaPoolManager {
+        -segments_ vector~VaPoolSegment~
+        -device_id_ uint32_t
+        +Init(uint32_t device_id, size_t size) Status
+        +Allocate(size_t size, AllocationResult result) Status
+        +BindAllPhysicalMemory() Status
+        +Release() void
+    }
+    class VaPoolSegment {
+        +va_base void*
+        +va_size size_t
+        +va_used_offset size_t
+        +host_args unique_ptr~uint8_t[]~
+        +host_args_ptr uint8_t*
+        +host_used_offset size_t
+        +physical_mem void*
+        +bound bool
+    }
+    class AllocationResult {
+        +va_ptr void*
+        +host_addr void*
+        +size size_t
+        +segment_id uint32_t
+    }
+    VaPoolManager o-- VaPoolSegment : segments_
+    VaPoolManager ..> AllocationResult : Allocate
+    
+    class ArgsIoAddrsUpdater {
+        -mem_allocs vector~MemAllocationAndOffset~
+        +Init(vector~LogicalMemAllocation~ mem, vector~uint64_t~ addrs, vector~uint64_t~ types) Status
+        +GetArgsMemAllocationAndOffset(vector~MemAllocationAndOffset~ result) void
+    }
+    class TaskArgsRefreshInfo {
+        +id uint32_t
+        +offset uint64_t
+        +io_index uint64_t
+        +args_offset uint64_t
+        +args_host_addr uint64_t
+        +args_device_addr uint64_t
+    }
+    ArgsIoAddrsUpdater ..> TaskArgsRefreshInfo : create
+    CustomTaskInfo *-- ArgsIoAddrsUpdater : updater
+```
+
+---
+
 ## 共用基础设施总结
 
 | 特性 | Mode A使用 | Mode B使用 | 共用程度 |
@@ -974,7 +1048,7 @@ AppendCustomOpPartition（仅针对 args_table_segment_id 的自定义算子）:
 | KernelArgs结构体 | ✅ AdditionalOutput传递 | ✅ Launch参数 + AdditionalOutput传递 | 100%共用 |
 | AdditionalOutput | ✅ kKernelArgsHost/kKernelArgsDevice | ✅ kKernelArgsHost/kKernelArgsDevice | 100%共用 |
 | ArgsIoAddrsUpdater | ✅ allocation_id映射（I/O） | ✅ allocation_id映射（I/O+Workspace） | 基类共用，Init参数不同 |
-| ModelArgsManager刷新集成 | ✅ RegisterCustomOpRefreshInfos | ✅ 触发UpdateHostArgs | 刷新机制共用，触发方式不同 |
+| ModelArgsManager刷新集成 | ✅ RegisterCustomOpRefreshInfos（Mode A特有） | ✅ 触发UpdateHostArgs | 地址合并/H2D共用，刷新触发方式不同 |
 
 ---
 
