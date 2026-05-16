@@ -23,6 +23,8 @@ target_link_libraries(simple_benchmark
     ascendcl
     acl_rt
     acl_cblas
+    nnopbase
+    opapi_nn
     dl
     pthread
 )

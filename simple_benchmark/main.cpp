@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <new>
 
 #include "acl/acl.h"
 #include "acl/ops/acl_cblas.h"
@@ -15,12 +16,15 @@
 aclrtStream g_stream = nullptr;
 
 // GEMM 测试：返回 aclblas 平均耗时(ms)，并输出结果到 outputC1
+// warmupIters/timedIters: 预热和计时迭代次数（精度对比时 warmupIters=0, timedIters=1）
 static bool RunGemmAclblas(int m, int n, int k,
                            const uint16_t* hostA, const uint16_t* hostB, const uint16_t* hostC,
-                           uint16_t* outputC1, float& avgMs);
+                           uint16_t* outputC1, float& avgMs,
+                           int warmupIters = 10, int timedIters = 100);
 static bool RunGemmAclnn(int m, int n, int k,
                          const uint16_t* hostA, const uint16_t* hostB, const uint16_t* hostC,
-                         uint16_t* outputC2, float& avgMs);
+                         uint16_t* outputC2, float& avgMs,
+                         int warmupIters = 10, int timedIters = 100);
 
 // GEMV 测试
 static bool RunGemvAclblas(int m, int n,
@@ -68,7 +72,8 @@ static aclTensor* Create1DFp16Tensor(int64_t dim0, void* dataPtr) {
 
 static bool RunGemmAclblas(int m, int n, int k,
                            const uint16_t* hostA, const uint16_t* hostB, const uint16_t* hostC,
-                           uint16_t* outputC1, float& avgMs) {
+                           uint16_t* outputC1, float& avgMs,
+                           int warmupIters, int timedIters) {
     void* devA = nullptr;
     void* devB = nullptr;
     void* devC = nullptr;
@@ -102,7 +107,7 @@ static bool RunGemmAclblas(int m, int n, int k,
     aclrtMemcpy(devAlpha, sizeof(uint16_t), &alphaFp16, sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE);
     aclrtMemcpy(devBeta, sizeof(uint16_t), &betaFp16, sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE);
 
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < warmupIters; i++) {
         aclblasGemmEx(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
                       m, n, k,
                       devAlpha, devA, -1, ACL_FLOAT16,
@@ -113,11 +118,11 @@ static bool RunGemmAclblas(int m, int n, int k,
     aclrtSynchronizeStream(g_stream);
 
     aclrtEvent startEvent, endEvent;
-    aclrtEventCreate(&startEvent);
-    aclrtEventCreate(&endEvent);
+    aclrtCreateEvent(&startEvent);
+    aclrtCreateEvent(&endEvent);
 
-    aclrtEventRecord(startEvent, g_stream);
-    for (int i = 0; i < 100; i++) {
+    aclrtRecordEvent(startEvent, g_stream);
+    for (int i = 0; i < timedIters; i++) {
         aclblasGemmEx(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
                       m, n, k,
                       devAlpha, devA, -1, ACL_FLOAT16,
@@ -125,15 +130,15 @@ static bool RunGemmAclblas(int m, int n, int k,
                       devBeta, devC, -1, ACL_FLOAT16,
                       ACL_COMPUTE_HIGH_PRECISION, g_stream);
     }
-    aclrtEventRecord(endEvent, g_stream);
-    aclrtEventSynchronize(endEvent);
+    aclrtRecordEvent(endEvent, g_stream);
+    aclrtSynchronizeEvent(endEvent);
 
     float elapsedMs = 0.0f;
     aclrtEventElapsedTime(&elapsedMs, startEvent, endEvent);
-    avgMs = elapsedMs / 100.0f;
+    avgMs = (timedIters > 0) ? (elapsedMs / static_cast<float>(timedIters)) : 0.0f;
 
-    aclrtEventDestroy(startEvent);
-    aclrtEventDestroy(endEvent);
+    aclrtDestroyEvent(startEvent);
+    aclrtDestroyEvent(endEvent);
 
     aclrtMemcpy(outputC1, sizeC, devC, sizeC, ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtSynchronizeStream(g_stream);
@@ -149,7 +154,8 @@ static bool RunGemmAclblas(int m, int n, int k,
 
 static bool RunGemmAclnn(int m, int n, int k,
                          const uint16_t* hostA, const uint16_t* hostB, const uint16_t* hostC,
-                         uint16_t* outputC2, float& avgMs) {
+                         uint16_t* outputC2, float& avgMs,
+                         int warmupIters, int timedIters) {
     void* devA = nullptr;
     void* devB = nullptr;
     void* devC = nullptr;
@@ -215,28 +221,28 @@ static bool RunGemmAclnn(int m, int n, int k,
         }
     }
 
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < warmupIters; i++) {
         aclnnGemm(workspace, workspaceSize, executor, g_stream);
     }
     aclrtSynchronizeStream(g_stream);
 
     aclrtEvent startEvent, endEvent;
-    aclrtEventCreate(&startEvent);
-    aclrtEventCreate(&endEvent);
+    aclrtCreateEvent(&startEvent);
+    aclrtCreateEvent(&endEvent);
 
-    aclrtEventRecord(startEvent, g_stream);
-    for (int i = 0; i < 100; i++) {
+    aclrtRecordEvent(startEvent, g_stream);
+    for (int i = 0; i < timedIters; i++) {
         aclnnGemm(workspace, workspaceSize, executor, g_stream);
     }
-    aclrtEventRecord(endEvent, g_stream);
-    aclrtEventSynchronize(endEvent);
+    aclrtRecordEvent(endEvent, g_stream);
+    aclrtSynchronizeEvent(endEvent);
 
     float elapsedMs = 0.0f;
     aclrtEventElapsedTime(&elapsedMs, startEvent, endEvent);
-    avgMs = elapsedMs / 100.0f;
+    avgMs = (timedIters > 0) ? (elapsedMs / static_cast<float>(timedIters)) : 0.0f;
 
-    aclrtEventDestroy(startEvent);
-    aclrtEventDestroy(endEvent);
+    aclrtDestroyEvent(startEvent);
+    aclrtDestroyEvent(endEvent);
 
     aclrtMemcpy(outputC2, sizeC, devC, sizeC, ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtSynchronizeStream(g_stream);
@@ -299,10 +305,10 @@ static bool RunGemvAclblas(int m, int n,
     aclrtSynchronizeStream(g_stream);
 
     aclrtEvent startEvent, endEvent;
-    aclrtEventCreate(&startEvent);
-    aclrtEventCreate(&endEvent);
+    aclrtCreateEvent(&startEvent);
+    aclrtCreateEvent(&endEvent);
 
-    aclrtEventRecord(startEvent, g_stream);
+    aclrtRecordEvent(startEvent, g_stream);
     for (int i = 0; i < 100; i++) {
         aclblasGemvEx(ACL_TRANS_N, m, n,
                       devAlpha, devA, -1, ACL_FLOAT16,
@@ -310,15 +316,15 @@ static bool RunGemvAclblas(int m, int n,
                       devBeta, devY, -1, ACL_FLOAT16,
                       ACL_COMPUTE_HIGH_PRECISION, g_stream);
     }
-    aclrtEventRecord(endEvent, g_stream);
-    aclrtEventSynchronize(endEvent);
+    aclrtRecordEvent(endEvent, g_stream);
+    aclrtSynchronizeEvent(endEvent);
 
     float elapsedMs = 0.0f;
     aclrtEventElapsedTime(&elapsedMs, startEvent, endEvent);
     avgMs = elapsedMs / 100.0f;
 
-    aclrtEventDestroy(startEvent);
-    aclrtEventDestroy(endEvent);
+    aclrtDestroyEvent(startEvent);
+    aclrtDestroyEvent(endEvent);
 
     aclrtMemcpy(outputY1, sizeY, devY, sizeY, ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtSynchronizeStream(g_stream);
@@ -344,6 +350,8 @@ static bool RunGemvAclnn(int m, int n,
     size_t sizeX = n * sizeof(uint16_t);
     size_t sizeY = m * sizeof(uint16_t);
 
+    avgMs = 0.0f;
+
     if (aclrtMalloc(&devA, sizeA, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
         aclrtMalloc(&devX, sizeX, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
         aclrtMalloc(&devY, sizeY, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS) {
@@ -363,16 +371,21 @@ static bool RunGemvAclnn(int m, int n,
     aclTensor* tensorY = Create1DFp16Tensor(m, devY);
     aclTensor* tensorOut = Create1DFp16Tensor(m, devY);
 
-    float alpha = 1.0f;
-    float beta = 1.0f;
+    float alphaVal = 1.0f;
+    float betaVal = 1.0f;
+    aclScalar* alpha = aclCreateScalar(&alphaVal, ACL_FLOAT);
+    aclScalar* beta = aclCreateScalar(&betaVal, ACL_FLOAT);
+    int8_t cubeMathType = -1;
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    aclnnStatus aclnnRet = aclnnAddmvGetWorkspaceSize(tensorA, tensorX, tensorY,
+    aclnnStatus aclnnRet = aclnnAddmvGetWorkspaceSize(tensorY, tensorA, tensorX,
                                                      alpha, beta, tensorOut,
-                                                     &workspaceSize, &executor);
+                                                     cubeMathType, &workspaceSize, &executor);
     if (aclnnRet != OK) {
         std::cerr << "    [ERROR] aclnnAddmvGetWorkspaceSize failed, ret=" << aclnnRet << std::endl;
+        aclDestroyScalar(alpha);
+        aclDestroyScalar(beta);
         aclDestroyTensor(tensorA);
         aclDestroyTensor(tensorX);
         aclDestroyTensor(tensorY);
@@ -386,6 +399,8 @@ static bool RunGemvAclnn(int m, int n,
     if (workspaceSize > 0) {
         if (aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS) {
             std::cerr << "    [ERROR] aclrtMalloc for workspace failed" << std::endl;
+            aclDestroyScalar(alpha);
+            aclDestroyScalar(beta);
             aclDestroyTensor(tensorA);
             aclDestroyTensor(tensorX);
             aclDestroyTensor(tensorY);
@@ -403,27 +418,29 @@ static bool RunGemvAclnn(int m, int n,
     aclrtSynchronizeStream(g_stream);
 
     aclrtEvent startEvent, endEvent;
-    aclrtEventCreate(&startEvent);
-    aclrtEventCreate(&endEvent);
+    aclrtCreateEvent(&startEvent);
+    aclrtCreateEvent(&endEvent);
 
-    aclrtEventRecord(startEvent, g_stream);
+    aclrtRecordEvent(startEvent, g_stream);
     for (int i = 0; i < 100; i++) {
         aclnnAddmv(workspace, workspaceSize, executor, g_stream);
     }
-    aclrtEventRecord(endEvent, g_stream);
-    aclrtEventSynchronize(endEvent);
+    aclrtRecordEvent(endEvent, g_stream);
+    aclrtSynchronizeEvent(endEvent);
 
     float elapsedMs = 0.0f;
     aclrtEventElapsedTime(&elapsedMs, startEvent, endEvent);
     avgMs = elapsedMs / 100.0f;
 
-    aclrtEventDestroy(startEvent);
-    aclrtEventDestroy(endEvent);
+    aclrtDestroyEvent(startEvent);
+    aclrtDestroyEvent(endEvent);
 
     aclrtMemcpy(outputY2, sizeY, devY, sizeY, ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtSynchronizeStream(g_stream);
 
     if (workspace) aclrtFree(workspace);
+    aclDestroyScalar(alpha);
+    aclDestroyScalar(beta);
     aclDestroyTensor(tensorA);
     aclDestroyTensor(tensorX);
     aclDestroyTensor(tensorY);
@@ -526,6 +543,7 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < hostB.size(); i++) hostB[i] = RandomFp16();
         for (size_t i = 0; i < hostC.size(); i++) hostC[i] = RandomFp16();
 
+        // ---- 性能测量 (110次累加迭代取平均) ----
         float aclblasMs = 0.0f;
         float aclnnMs = 0.0f;
 
@@ -538,13 +556,34 @@ int main(int argc, char** argv) {
         if (ok1 && ok2) {
             float ratio = aclnnMs / aclblasMs;
             std::cout << "性能比 (aclnn/aclblas): " << ratio << std::endl;
-
-            float maxErr = CheckPrecision(hostC1.data(), hostC2.data(), m * n);
-            bool precisionOk = (maxErr < 1e-3f);
-            std::cout << "精度检查: " << (precisionOk ? "通过" : "失败")
-                      << " (最大误差: " << maxErr << ")" << std::endl;
         }
         std::cout << std::endl;
+
+        // ---- 精度对比 (单次调用, C 初始化为零) ----
+        {
+            std::cout << "--- 精度检查 (单次调用, C=零) ---" << std::endl;
+
+            std::vector<uint16_t> hostCRef1(m * n, 0);  // 零初始化
+            std::vector<uint16_t> hostCRef2(m * n, 0);
+
+            float dummyMs = 0.0f;
+
+            // 单次调用: warmupIters=0, timedIters=1, C 为零
+            bool refOk1 = RunGemmAclblas(m, n, k, hostA.data(), hostB.data(), hostCRef1.data(),
+                                          hostCRef1.data(), dummyMs, 0, 1);
+            bool refOk2 = RunGemmAclnn(m, n, k, hostA.data(), hostB.data(), hostCRef2.data(),
+                                        hostCRef2.data(), dummyMs, 0, 1);
+
+            if (refOk1 && refOk2) {
+                float maxErr = CheckPrecision(hostCRef1.data(), hostCRef2.data(), m * n);
+                // FP16 精度阈值: 参考实现使用 1e-1
+                bool precisionOk = (maxErr < 1e-1f);
+                std::cout << "精度检查: " << (precisionOk ? "通过" : "失败")
+                          << " (最大误差: " << maxErr << ")" << std::endl;
+            } else {
+                std::cout << "精度检查: 跳过 (单次调用失败)" << std::endl;
+            }
+        }
     }
 
     // 执行 GEMV 测试
@@ -568,7 +607,14 @@ int main(int argc, char** argv) {
         float aclnnMs = 0.0f;
 
         bool ok1 = RunGemvAclblas(m, n, hostA.data(), hostX.data(), hostY.data(), hostY1.data(), aclblasMs);
-        bool ok2 = RunGemvAclnn(m, n, hostA.data(), hostX.data(), hostY.data(), hostY2.data(), aclnnMs);
+        bool ok2 = false;
+        try {
+            ok2 = RunGemvAclnn(m, n, hostA.data(), hostX.data(), hostY.data(), hostY2.data(), aclnnMs);
+        } catch (std::bad_alloc& e) {
+            std::cerr << "    [ERROR] aclnnAddmv memory allocation failed: " << e.what() << std::endl;
+        } catch (...) {
+            std::cerr << "    [ERROR] aclnnAddmv unexpected exception" << std::endl;
+        }
 
         std::cout << "aclblasGemvEx: 平均 " << aclblasMs << " ms" << std::endl;
         std::cout << "aclnnAddmv:    平均 " << aclnnMs << " ms" << std::endl;
@@ -581,6 +627,10 @@ int main(int argc, char** argv) {
             bool precisionOk = (maxErr < 1e-3f);
             std::cout << "精度检查: " << (precisionOk ? "通过" : "失败")
                       << " (最大误差: " << maxErr << ")" << std::endl;
+        } else if (!ok1) {
+            std::cout << "aclblasGemvEx failed, skipping precision check" << std::endl;
+        } else if (!ok2) {
+            std::cout << "aclnnAddmv failed, skipping precision check" << std::endl;
         }
         std::cout << std::endl;
     }
