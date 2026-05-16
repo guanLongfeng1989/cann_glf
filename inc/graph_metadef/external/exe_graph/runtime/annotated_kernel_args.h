@@ -58,6 +58,8 @@ class AnnotatedKernelArgs {
   AnnotatedKernelArgs &operator=(const AnnotatedKernelArgs &) = delete;
   
   const std::vector<ArgSlotDesc> &GetSlotDescs() const;
+  const void* GetData() const;
+  size_t GetSize() const;
   
  private:
   friend class EagerOpExecutionContext;

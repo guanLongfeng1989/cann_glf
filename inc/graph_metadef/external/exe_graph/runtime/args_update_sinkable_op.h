@@ -12,7 +12,7 @@
 #define METADEF_CXX_INC_EXE_GRAPH_RUNTIME_ARGS_UPDATE_SINKABLE_OP_H_
 
 #include "graph/custom_op.h"
-#include "exe_graph/runtime/update_host_args_context.h"
+#include "exe_graph/runtime/update_args_context.h"
 
 namespace ge {
 /**
@@ -36,7 +36,7 @@ class ArgsUpdateSinkableOp : virtual public BaseCustomOp {
    * Operator writes refresh content to host_args_buffer, framework performs H2D after return.
    * The host_args_buffer is managed by VaPoolManager, operator should NOT save pointer across executions.
    * 
-   * @param ctx: UpdateHostArgsContext providing:
+   * @param ctx: UpdateArgsContext providing:
    *             - Updated I/O addresses (GetInputTensorAddr/GetOutputTensorAddr)
    *             - Fixed workspace address (GetWorkspaceAddr)
    *             - Host args buffer for writing (GetHostArgsBuffer/GetHostArgsSize)
@@ -50,7 +50,7 @@ class ArgsUpdateSinkableOp : virtual public BaseCustomOp {
    * - Operator writes content freely, framework does not impose constraints
    * - Return GRAPH_FAILED terminates subsequent refresh
    */
-  virtual graphStatus UpdateHostArgs(gert::UpdateHostArgsContext *ctx) = 0;
+  virtual graphStatus UpdateHostArgs(gert::UpdateArgsContext *ctx) = 0;
   
   ~ArgsUpdateSinkableOp() override = default;
 };

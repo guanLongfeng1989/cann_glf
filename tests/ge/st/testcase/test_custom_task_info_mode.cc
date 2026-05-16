@@ -66,7 +66,7 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
     return GRAPH_SUCCESS;
   }
   
-  graphStatus UpdateHostArgs(gert::UpdateHostArgsContext* ctx) override {
+  graphStatus UpdateHostArgs(gert::UpdateArgsContext* ctx) override {
     auto input_addr = ctx->GetInputTensorAddr(0);
     auto output_addr = ctx->GetOutputTensorAddr(0);
     

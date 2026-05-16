@@ -22,13 +22,6 @@ namespace gert {
 using rtStream = void *;
 using aclrtFuncHandle = void *;
 
-/// Memory info for kernel arguments (host and device addresses)
-struct ArgsMemoryInfo {
-  void *host_addr;    ///< Host address of arguments
-  size_t args_size;   ///< Size of arguments in bytes
-  void *device_addr;  ///< Device address of arguments
-};
-
 class EagerOpExecutionContext : public ExtendedKernelContext {
  public:
   /**
@@ -104,7 +97,7 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
    */
   void *MallocWorkSpace(size_t size);
 
-  /**
+/**
    * 获取index指定的输出Tensor指针
    * @param index 输出索引
    * @return 输出Tensor指针，异常时返回空指针
@@ -113,42 +106,74 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
     return GetOutputPointer<Tensor>(index);
   }
 
-/**
-   * Launch kernel with AnnotatedKernelArgs (Mode A)
-   * @param func Kernel function handle
-   * @param block_dim Block dimension for kernel launch
-   * @param args Annotated kernel args with address slot descriptors
-   * @param stream Execution stream
-   * @return Status of kernel launch
+  /**
+   * 基于算子IR原型定义，获取`REQUIRED_OUTPUT`类型的输出Tensor指针
+   * @param ir_index IR原型定义中的index
+   * @return Tensor指针，异常时返回空指针
    */
-  ge::graphStatus LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                                AnnotatedKernelArgs &args, rtStream stream);
+  const Tensor *GetRequiredOutputTensor(size_t ir_index) const {
+    return GetDynamicOutputPointer<Tensor>(ir_index, 0);
+  }
 
   /**
-   * Launch kernel with KernelArgs (Mode B)
-   * @param func Kernel function handle
-   * @param block_dim Block dimension for kernel launch
-   * @param args Kernel args with buffer, size and placement
-   * @param stream Execution stream
-   * @return Status of kernel launch
+   * 基于算子IR原型定义，获取`OPTIONAL_OUTPUT`类型的输出Tensor指针
+   * @param ir_index IR原型定义中的index
+   * @return Tensor指针，异常时返回空指针
    */
-  ge::graphStatus LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                                const KernelArgs &args, rtStream stream);
+  const Tensor *GetOptionalOutputTensor(size_t ir_index) const {
+    return GetDynamicOutputPointer<Tensor>(ir_index, 0);
+  }
+
+  /**
+   * 基于算子IR原型定义，获取`DYNAMIC_OUTPUT`类型的输出Tensor指针
+   * @param ir_index IR原型定义中的index
+   * @param relative_index 该输出实例化后的相对index
+   * @return Tensor指针，异常时返回空指针
+   */
+  const Tensor *GetDynamicOutputTensor(size_t ir_index, size_t relative_index) const {
+    return GetDynamicOutputPointer<Tensor>(ir_index, relative_index);
+  }
+
+/**
+    * Launch kernel with AnnotatedKernelArgs (Mode A)
+    * @param func_handle Kernel function handle
+    * @param num_blocks Block dimension for kernel launch
+    * @param args Annotated kernel args with address slot descriptors
+    * @param cfg Kernel launch configuration
+    * @param stream Execution stream
+    * @return Status of kernel launch
+    */
+  ge::graphStatus LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                AnnotatedKernelArgs &args,
+                                aclrtLaunchKernelCfg *cfg, rtStream stream);
+
+  /**
+    * Launch kernel with KernelArgs (Mode B)
+    * @param func_handle Kernel function handle
+    * @param num_blocks Block dimension for kernel launch
+    * @param args Kernel args with data, size and placement
+    * @param cfg Kernel launch configuration
+    * @param stream Execution stream
+    * @return Status of kernel launch
+    */
+  ge::graphStatus LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                const KernelArgs &args,
+                                aclrtLaunchKernelCfg *cfg, rtStream stream);
 
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,
     kStream,
-    kKernelLauncher,   // Kernel launcher base class pointer
-    kArgsMemoryInfo    // Mode B: args memory info placeholder
+    kKernelLauncher   // Kernel launcher base class pointer
   };
 
   enum class AdditionalOutputIndex : uint32_t {
     kWorkSpace,
-    // add new extend output here
+    kKernelArgsHost,    // Mode B: host args vector<KernelArgs>*
+    kKernelArgsDevice,  // Mode B: device args vector<KernelArgs>*
     kNum
   };
 
-  private:
+  protected:
   int64_t GetAdditionalInputStartIndex() const {
     const auto compute_node_info = GetComputeNodeInfo();
     if (compute_node_info == nullptr) {

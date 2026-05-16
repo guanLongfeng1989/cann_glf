@@ -10,7 +10,6 @@
 
 #include "graph/load/model_manager/task_info/ge/custom_task_info.h"
 
-#include "exe_graph/runtime/annotated_kernel_args_impl.h"
 #include "common/checker.h"
 #include "graph/debug/ge_util.h"
 #include "common/tbe_handle_store/tbe_handle_store.h"
@@ -23,8 +22,8 @@
 #include "graph/custom_op.h"
 #include "graph/load/model_manager/sink_only_allocator.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
-#include "exe_graph/runtime/update_host_args_context.h"
-#include "graph/load/model_manager/task_info/ge/custom_kernel_launcher.h"
+#include "exe_graph/runtime/update_args_context.h"
+#include "graph/load/model_manager/task_info/ge/sink_op_kernel_launcher.h"
 
 namespace {
 bool IsInputDescValid(const ge::GeTensorDesc &input_desc, size_t &invalid_index_num) {
@@ -200,25 +199,32 @@ Status CustomTaskInfo::Distribute() {
 
   // Construct Context with AdditionalInput placeholders
 std::vector<void*> additional_inputs;
-kernel_launcher_ = std::make_unique<SinkOpKernelLauncher>(this);
-if (args_update_op != nullptr) {
-    // Mode B: kKernelLauncher + ArgsMemoryInfo placeholder
-    additional_inputs = {sink_only_allocator_.get(), stream_,
-                         kernel_launcher_.get(),
-                         nullptr};  // ArgsMemoryInfo placeholder
-    GELOGI("Mode B operator detected, reserving ArgsMemoryInfo placeholder: %s", op_desc_->GetName().c_str());
-  } else {
-    // Mode A: kKernelLauncher only
-    additional_inputs = {sink_only_allocator_.get(), stream_,
-                         kernel_launcher_.get()};
-  }
+ kernel_launcher_ = std::make_unique<SinkOpKernelLauncher>(this);
+ if (args_update_op != nullptr) {
+     // Mode B: kKernelLauncher only (no ArgsMemoryInfo placeholder)
+     additional_inputs = {sink_only_allocator_.get(), stream_,
+                          kernel_launcher_.get()};
+     GELOGI("Mode B operator detected: %s", op_desc_->GetName().c_str());
+   } else {
+     // Mode A: kKernelLauncher only
+     additional_inputs = {sink_only_allocator_.get(), stream_,
+                          kernel_launcher_.get()};
+   }
+ 
+   // AdditionalOutputs: workspace + kernel_args (Mode B only)
+   std::vector<void*> additional_outputs;
+   additional_outputs.push_back(&ws_vec);
+   if (args_update_op != nullptr) {
+     additional_outputs.push_back(&kernel_args_host_);
+     additional_outputs.push_back(&kernel_args_device_);
+   }
 
-  eager_context_holder_ = gert::KernelRunContextBuilder()
-      .Inputs(GetHoldersRawPtr(inputs_holder))
-      .Inputs(additional_inputs)
-      .Outputs(GetHoldersRawPtr(outputs_holder))
-      .Outputs({&ws_vec})
-      .Build(op_desc_);
+   eager_context_holder_ = gert::KernelRunContextBuilder()
+       .Inputs(GetHoldersRawPtr(inputs_holder))
+       .Inputs(additional_inputs)
+       .Outputs(GetHoldersRawPtr(outputs_holder))
+       .Outputs(additional_outputs)
+       .Build(op_desc_);
   auto eager_context = reinterpret_cast<gert::EagerOpExecutionContext *>(eager_context_holder_.context_);
   auto *eager_execute_op_ptr = dynamic_cast<ge::EagerExecuteOp*>(custom_op_ptr);
   if (eager_execute_op_ptr == nullptr) {
@@ -323,14 +329,45 @@ void CustomTaskInfo::PostProcess(const domi::TaskDef &task_def) {
   davinci_model_->SaveDfxInfo(context.op_index(), task_def, *this);
 }
 
-ge::graphStatus CustomTaskInfo::DoLaunchKernel(void *func,
-                                                 uint32_t block_dim,
-                                                 const void *args_buffer,
-                                                 size_t args_size,
-                                                 void *stream) {
+// Mode A: AnnotatedKernelArgs
+ge::graphStatus CustomTaskInfo::DoLaunchKernel(gert::aclrtFuncHandle func_handle,
+                                                  uint32_t num_blocks,
+                                                  gert::AnnotatedKernelArgs &args,
+                                                  gert::aclrtLaunchKernelCfg *cfg,
+                                                  gert::rtStream stream) {
+  GE_ASSERT_NOTNULL(args.GetData());
+  GE_ASSERT_TRUE(args.GetSize() > 0U);
+  
+  // 提取buffer并保存slot_descs（Mode A特有）
+  SaveSlotDescs(args.GetSlotDescs());
+  
+  return DoLaunchKernelImpl(func_handle, num_blocks, args.GetData(), 
+                             args.GetSize(), cfg, stream);
+}
+
+// Mode B: KernelArgs
+ge::graphStatus CustomTaskInfo::DoLaunchKernel(gert::aclrtFuncHandle func_handle,
+                                                  uint32_t num_blocks,
+                                                  const gert::KernelArgs &args,
+                                                  gert::aclrtLaunchKernelCfg *cfg,
+                                                  gert::rtStream stream) {
+  GE_ASSERT_NOTNULL(args.args_data);
+  GE_ASSERT_TRUE(args.args_size > 0U);
+  
+  return DoLaunchKernelImpl(func_handle, num_blocks, args.args_data, 
+                             args.args_size, cfg, stream);
+}
+
+// 内部实现（Mode A/B共用）
+ge::graphStatus CustomTaskInfo::DoLaunchKernelImpl(gert::aclrtFuncHandle func_handle,
+                                                      uint32_t num_blocks,
+                                                      const void *args_data,
+                                                      size_t args_size,
+                                                      gert::aclrtLaunchKernelCfg *cfg,
+                                                      gert::rtStream stream) {
   GE_ASSERT_NOTNULL(davinci_model_);
-  GE_ASSERT_NOTNULL(func);
-  GE_ASSERT_NOTNULL(args_buffer);
+  GE_ASSERT_NOTNULL(func_handle);
+  GE_ASSERT_NOTNULL(args_data);
   GE_ASSERT_TRUE(args_size > 0U);
 
   auto &va_pool = davinci_model_->GetVaPoolManager();
@@ -343,37 +380,50 @@ ge::graphStatus CustomTaskInfo::DoLaunchKernel(void *func,
   host_args_addr_ = reinterpret_cast<uint64_t>(result.host_addr);
   device_args_addr_ = reinterpret_cast<uint64_t>(result.va_ptr);
   segment_id_ = result.segment_id;
-  args_size_ = args_size;  // Store original size, not allocated size
+  args_size_ = args_size;
 
-  std::memcpy(result.host_addr, args_buffer, args_size);
+  std::memcpy(result.host_addr, args_data, args_size);
 
+  // Mode B: 填充KernelArgs到AdditionalOutput
   if (args_update_op_ != nullptr) {
-    args_memory_info_.host_addr = result.host_addr;
-    args_memory_info_.args_size = args_size;
-    args_memory_info_.device_addr = result.va_ptr;
+    kernel_args_host_.args_data = result.host_addr;
+    kernel_args_host_.args_size = args_size;
+    kernel_args_host_.placement = gert::Placement::kPlacementHost;
+    
+    kernel_args_device_.args_data = result.va_ptr;
+    kernel_args_device_.args_size = args_size;
+    kernel_args_device_.placement = gert::Placement::kPlacementDevice;
 
     auto* eager_context = reinterpret_cast<gert::EagerOpExecutionContext*>(eager_context_holder_.context_);
     if (eager_context != nullptr) {
       const auto compute_node_info = eager_context->GetComputeNodeInfo();
       if (compute_node_info != nullptr) {
-        size_t additional_input_start = static_cast<size_t>(compute_node_info->GetInputsNum());
-        size_t args_memory_info_index = additional_input_start +
-                                         static_cast<size_t>(gert::EagerOpExecutionContext::AdditionalInputIndex::kArgsMemoryInfo);
-        auto* chain_args_info = eager_context_holder_.context_->MutableInput(args_memory_info_index);
-        if (chain_args_info != nullptr) {
-          chain_args_info->Set(&args_memory_info_, nullptr);
+        size_t additional_output_start = static_cast<size_t>(compute_node_info->GetOutputsNum());
+        size_t kernel_args_host_index = additional_output_start +
+            static_cast<size_t>(gert::EagerOpExecutionContext::AdditionalOutputIndex::kKernelArgsHost);
+        auto* chain_args_host = eager_context_holder_.context_->GetOutput(kernel_args_host_index);
+        if (chain_args_host != nullptr) {
+          chain_args_host->Set(&kernel_args_host_, nullptr);
+        }
+        
+        size_t kernel_args_device_index = additional_output_start +
+            static_cast<size_t>(gert::EagerOpExecutionContext::AdditionalOutputIndex::kKernelArgsDevice);
+        auto* chain_args_device = eager_context_holder_.context_->GetOutput(kernel_args_device_index);
+        if (chain_args_device != nullptr) {
+          chain_args_device->Set(&kernel_args_device_, nullptr);
         }
       }
     }
   }
 
-  auto ret = aclrtLaunchKernelV2(func, block_dim, result.va_ptr, args_size, nullptr, stream);
+  auto ret = aclrtLaunchKernelV2(func_handle, num_blocks, result.va_ptr, args_size,
+                                 static_cast<aclrtLaunchKernelCfg*>(cfg), stream);
   if (ret != ACL_SUCCESS) {
     GELOGE(FAILED, "aclrtLaunchKernelV2 failed, ret=%d", ret);
     return ge::GRAPH_FAILED;
   }
 
-return ge::GRAPH_SUCCESS;
+  return ge::GRAPH_SUCCESS;
 }
 
 void CustomTaskInfo::SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs) {
@@ -492,8 +542,8 @@ graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_
     io_index++;
   }
 
-  // Step 3: Cast Context to UpdateHostArgsContext and call operator's UpdateHostArgs
-  auto* ctx = reinterpret_cast<gert::UpdateHostArgsContext*>(eager_context_holder_.context_);
+  // Step 3: Cast Context to UpdateArgsContext and call operator's UpdateHostArgs
+  auto* ctx = reinterpret_cast<gert::UpdateArgsContext*>(eager_context_holder_.context_);
   graphStatus ret = args_update_op_->UpdateHostArgs(ctx);
 
   if (ret != GRAPH_SUCCESS) {

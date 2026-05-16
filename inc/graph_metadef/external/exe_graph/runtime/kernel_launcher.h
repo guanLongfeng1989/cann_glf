@@ -12,11 +12,15 @@
 #define METADEF_INC_EXE_GRAPH_RUNTIME_KERNEL_LAUNCHER_H_
 
 #include <cstddef>
+#include <cstdint>
 #include "graph/ge_error_codes.h"
 
 namespace gert {
 
 class AnnotatedKernelArgs;
+using aclrtFuncHandle = void *;
+using aclrtLaunchKernelCfg = void;
+using rtStream = void *;
 
 /// Specifies memory placement for kernel arguments
 enum class Placement {
@@ -27,9 +31,11 @@ enum class Placement {
 
 /// Kernel launch arguments with memory placement info
 struct KernelArgs {
-  void *args_buf;       ///< Pointer to argument buffer
-  size_t args_size;     ///< Size of argument buffer in bytes
+  void *args_data;      ///< Pointer to argument data
+  size_t args_size;     ///< Size of argument data in bytes
   Placement placement;  ///< Memory placement (host or device)
+  uint64_t reserved[4];    ///< Reserved for future extension
+  KernelArgs() : args_data(nullptr), args_size(0U), placement(Placement::kPlacementHost), reserved{} {}
 };
 
 /// Abstract interface for launching compute kernels
@@ -38,12 +44,14 @@ class KernelLauncher {
   virtual ~KernelLauncher() = default;
 
   /// Launch kernel with AnnotatedKernelArgs (Mode A)
-  virtual ge::graphStatus Launch(void *func, uint32_t block_dim,
-                                  AnnotatedKernelArgs &args, void *stream) = 0;
+  virtual ge::graphStatus Launch(aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                  AnnotatedKernelArgs &args,
+                                  aclrtLaunchKernelCfg *cfg, rtStream stream) = 0;
 
   /// Launch kernel with KernelArgs (Mode B)
-  virtual ge::graphStatus Launch(void *func, uint32_t block_dim,
-                                  const KernelArgs &args, void *stream) = 0;
+  virtual ge::graphStatus Launch(aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                  const KernelArgs &args,
+                                  aclrtLaunchKernelCfg *cfg, rtStream stream) = 0;
 };
 
 }  // namespace gert

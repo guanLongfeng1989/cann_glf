@@ -23,7 +23,7 @@ namespace ge {
 
 class MockArgsUpdateSinkableOp : public ArgsUpdateSinkableOp {
  public:
-  graphStatus UpdateHostArgs(gert::UpdateHostArgsContext* ctx) override {
+  graphStatus UpdateHostArgs(gert::UpdateArgsContext* ctx) override {
     update_count_++;
     return GRAPH_SUCCESS;
   }
@@ -107,7 +107,8 @@ TEST_F(UtestCustomTaskInfo, GetArgsUpdateOp_NullWhenNotModeB) {
 
 TEST_F(UtestCustomTaskInfo, DoLaunchKernel_NullDavinciModel_ReturnsFailed) {
   CustomTaskInfo task_info;
-  graphStatus ret = task_info.DoLaunchKernel(nullptr, 0, nullptr, 0, nullptr);
+  gert::KernelArgs args;
+  graphStatus ret = task_info.DoLaunchKernel(nullptr, 0, args, nullptr, nullptr);
   EXPECT_NE(ret, GRAPH_SUCCESS);
 }
 

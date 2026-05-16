@@ -74,15 +74,17 @@ classDiagram
         +GetInputTensor(size_t index) Tensor*
         +GetOutputTensor(size_t index) Tensor*
         +MallocWorkSpace(size_t size) void*
-        +LaunchKernel(void func, uint32_t dim, AnnotatedKernelArgs args, void stream) graphStatus
+        +LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
     }
     class KernelLauncher {
         <<interface>>
-        +Launch(void func, uint32_t dim, AnnotatedKernelArgs args, void stream) graphStatus
+        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
     }
     class SinkOpKernelLauncher {
         -task_info_ CustomTaskInfo*
-        +Launch(void func, uint32_t dim, AnnotatedKernelArgs args, void stream) graphStatus
+        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
     }
     KernelLauncher <|-- SinkOpKernelLauncher
     EagerExecuteOp ..> EagerOpExecutionContext : Execute
@@ -91,11 +93,11 @@ classDiagram
         -eager_context_holder_ KernelContextHolder
         -args_io_addrs_updater_ ArgsIoAddrsUpdater
         -slot_descs_ vector~ArgSlotDesc~
-        -host_args_addr_ uint64_t
-        -device_args_addr_ uint64_t
+        -kernel_args_host_ KernelArgs
+        -kernel_args_device_ KernelArgs
         -segment_id_ uint32_t
-        -args_size_ size_t
-        +DoLaunchKernel(void func, uint32_t dim, void args, size_t size, void stream) graphStatus
+        +DoLaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +DoLaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
         +SaveSlotDescs(vector~ArgSlotDesc~ descs) void
         +GetTaskArgsRefreshInfos(vector~TaskArgsRefreshInfo~ infos) Status
         +Distribute() Status
@@ -106,6 +108,20 @@ classDiagram
     class AnnotatedKernelArgs {
         -impl_ AnnotatedKernelArgsImpl*
         +GetSlotDescs() vector~ArgSlotDesc~
+        +GetData() void*
+        +GetSize() size_t
+    }
+    class KernelArgs {
+        +args_data void*
+        +args_size size_t
+        +placement Placement
+        +reserved uint64_t[4]
+        +KernelArgs()
+    }
+    class Placement {
+        <<enumeration>>
+        kPlacementHost
+        kPlacementDevice
     }
     class AnnotatedKernelArgsImpl {
         -buffer vector~uint8_t~
@@ -125,6 +141,7 @@ classDiagram
     AnnotatedKernelArgs *-- AnnotatedKernelArgsImpl : impl_
     AnnotatedKernelArgsImpl o-- ArgSlotDesc : slot_descs
     ArgSlotDesc --> ArgSlotType : type
+    KernelArgs --> Placement : placement
     class VaPoolManager {
         -segments_ vector~VaPoolSegment~
         -device_id_ uint32_t
@@ -641,7 +658,8 @@ class AddOp : public EagerExecuteOp {
     rtStream stream = ctx->GetStream();
     
     // 5. 调用 LaunchKernel（框架封装 VA 分配、H2D、kernel launch）
-    graphStatus ret = ctx->LaunchKernel(func, block_dim, args, stream);
+    // cfg 参数传 nullptr（当前不使用）
+    graphStatus ret = ctx->LaunchKernel(func, block_dim, args, nullptr, stream);
     if (ret != GRAPH_SUCCESS) {
       GELOGE(ret, "LaunchKernel failed");
       return ret;
@@ -663,6 +681,8 @@ class AddOp : public EagerExecuteOp {
 3. **常量参数追加**：非地址类型直接追加，框架不刷新（如 alpha_）
 4. **框架自动刷新**：Execute 时框架捕获地址槽位置，执行时自动刷新最新地址
 5. **零改造**：算子无需关心 VA 池、地址刷新等内部机制
+6. **参数类型**：`func` 为 `aclrtFuncHandle`（前向声明），`stream` 为 `rtStream`（前向声明）
+7. **cfg参数**：新增 `aclrtLaunchKernelCfg *cfg` 参数，当前传 nullptr
 
 ### 功能需求2：LaunchKernel调用
 
@@ -705,61 +725,59 @@ Execute阶段（算子内部）:
     │
 
 LaunchKernel调用链（Context → KernelLauncher）:
-  EagerOpExecutionContext::LaunchKernel(func, dim, args, stream):
+  EagerOpExecutionContext::LaunchKernel(func, dim, args, cfg, stream):
     ├─ 从 Context 获取 KernelLauncher:
     │   - launcher = GetInputValue(kKernelLauncher)
     ├─ 提取 args.impl_->buffer 和 size
-    ├─ 调用 launcher->Launch(func, dim, args, stream)
+    ├─ 调用 launcher->Launch(func, dim, args, cfg, stream)
     │   → SinkOpKernelLauncher::Launch（虚函数）
     │   → CustomTaskInfo::DoLaunchKernel（非静态方法）
 
 CustomTaskInfo::DoLaunchKernel（非静态方法）:
   ├─ VaPoolManager::Allocate(args_size)
-  │   → host_args_addr_ = host_addr
-  │   → device_args_addr_ = va_ptr
+  │   → kernel_args_host_.args_data = host_addr
+  │   → kernel_args_host_.args_size = args_size
+  │   → kernel_args_host_.placement = kPlacementHost
+  │   → kernel_args_device_.args_data = va_ptr
+  │   → kernel_args_device_.args_size = args_size
+  │   → kernel_args_device_.placement = kPlacementDevice
   │   → segment_id_ = result.segment_id
   ├─ memcpy(host_addr, buf, args_size)
   ├─ SaveSlotDescs(args->GetSlotDescs())  // Mode A: 保存地址槽描述
-  ├─ aclrtLaunchKernelWithConfig(func, dim, va_ptr, args_size, nullptr, stream)
+  ├─ aclrtLaunchKernelV2(func, dim, va_ptr, args_size, cfg, stream)
+  │   // cfg需要static_cast<aclrtLaunchKernelCfg*>转ACL类型
   └─ return GRAPH_SUCCESS
 ```
 
-**Context 携带的 Launch 信息**：
+**CustomTaskInfo::DoLaunchKernel（非静态方法）参数**：
 
-| AdditionalInputIndex | 值 | 用途 |
-|---------------------|-----|------|
-| kDeviceAllocator (0) | sink_only_allocator_ | MallocWorkSpace分配器 |
-| kStream (1) | stream_ | 执行流（rtStream） |
-| kKernelLauncher (2) | kernel_launcher_.get() | KernelLauncher基类指针 |
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| func_handle | aclrtFuncHandle | kernel函数句柄（前向声明void*） |
+| num_blocks | uint32_t | kernel block维度 |
+| cfg | aclrtLaunchKernelCfg* | kernel launch配置（前向声明void*） |
+| args_data | const void* | args数据指针 |
+| args_size | size_t | args数据大小 |
+| stream | rtStream | 执行流（前向声明void*） |
 
-**Mode A vs Mode B AdditionalInput 差异**：
+**关键设计变更**：
+- 参数类型从 `void*` 改为 `aclrtFuncHandle`/`rtStream`，语义更清晰
+- 新增 `aclrtLaunchKernelCfg *cfg` 参数，与 aclrtLaunchKernelV2 接口一致
+- cfg 需要调用时 `static_cast<aclrtLaunchKernelCfg*>` 转换为 ACL runtime 类型
 
-| AdditionalInputIndex | Mode A | Mode B |
-|---------------------|--------|--------|
-| kDeviceAllocator (0) | sink_only_allocator_ | sink_only_allocator_ |
-| kStream (1) | stream_ | stream_ |
-| kKernelLauncher (2) | kernel_launcher_.get() | kernel_launcher_.get() |
-| kArgsMemoryInfo (3) | **不需要** | nullptr（placeholder，DoLaunchKernel时填充） |
+**AdditionalOutput 携带的信息（Mode A/B统一）**：
+
+| AdditionalOutputIndex | 值 | 用途 |
+|----------------------|-----|------|
+| kWorkSpace (0) | ws_vec | workspace地址vector |
+| kKernelArgsHost (1) | kernel_args_host_ | KernelArgs(host侧，Mode A/B统一) |
+| kKernelArgsDevice (2) | kernel_args_device_ | KernelArgs(device侧，Mode A/B统一) |
 
 **关键说明**：
-- **Mode A**：只有3个 AdditionalInput（Allocator + Stream + KernelLauncher）
-- **Mode B**：有4个 AdditionalInput，第4个为 ArgsMemoryInfo placeholder
-- ArgsMemoryInfo 封装 host_addr、args_size、device_addr，DoLaunchKernel 时填充
-
-**关键设计**：
-- KernelLauncher **基类封装** Launch 行为，Context 只需调用基类接口
-- SinkOpKernelLauncher **派生类**持有 CustomTaskInfo 指针，委托执行 DoLaunchKernel
-- Distribute 时构造 SinkOpKernelLauncher，Execute 时调用 launcher->Launch()
-- AdditionalOutput::kWorkSpace 携带 workspace 地址 vector（通过 MallocWorkSpace 填充）
-
-#### 4. 输出
-
-| 输出项 | 目标 | 说明 |
-|--------|------|------|
-| kernel执行 | device | rt model捕获VA指针 |
-| slot_descs_ | CustomTaskInfo | 地址槽描述表（Mode A刷新用） |
-| host_args_addr_ | CustomTaskInfo | host args基址（刷新写入） |
-| device_args_addr_ | CustomTaskInfo | device args基址（VA） |
+- **Mode A/B统一**：AdditionalOutput 都携带 KernelArgs（host + device）
+- KernelArgs 结构体：args_data、args_size、placement、reserved[4]
+- placement 区分 host/device：kPlacementHost / kPlacementDevice
+- UpdateArgsContext 通过 AdditionalOutput 获取 KernelArgs，算子用 GetKernelArgs(Placement) 获取
 
 ## 非功能需求
 
@@ -816,18 +834,38 @@ class AnnotatedKernelArgs {
   // 禁止拷贝
   AnnotatedKernelArgs(const AnnotatedKernelArgs &) = delete;
   AnnotatedKernelArgs &operator=(const AnnotatedKernelArgs &) = delete;
+  
+  const std::vector<ArgSlotDesc> &GetSlotDescs() const;
+  const void* GetData() const;   // 获取args buffer数据指针
+  size_t GetSize() const;        // 获取args buffer大小
 };
 }  // namespace gert
 ```
 
+**新增公共接口说明**：
+- `GetData()`: 返回 args buffer 数据指针，供 DoLaunchKernel 提取数据
+- `GetSize()`: 返回 args buffer 大小，供 DoLaunchKernel 提取大小
+- 不再直接访问 impl_ 私有成员，通过公共接口获取数据
+
 ### EagerOpExecutionContext新增接口
 
 ```cpp
+// 类型定义（前向声明）
+using aclrtFuncHandle = void *;
+using aclrtLaunchKernelCfg = void;
+using rtStream = void *;
+
 class EagerOpExecutionContext : public ExtendedKernelContext {
  public:
   // 新增（Mode A）
   graphStatus LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                            const AnnotatedKernelArgs &args, rtStream stream);
+                            const AnnotatedKernelArgs &args,
+                            aclrtLaunchKernelCfg *cfg, rtStream stream);
+  
+  // 新增（Mode B）
+  graphStatus LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
+                            const KernelArgs &args,
+                            aclrtLaunchKernelCfg *cfg, rtStream stream);
 };
 ```
 
@@ -862,13 +900,38 @@ struct AnnotatedKernelArgs::Impl {
   std::vector<SlotDesc> slot_descs;
 };
 
+// KernelArgs结构体（对外接口，用于Mode B）
+struct KernelArgs {
+  void *args_data;            ///< Pointer to argument data
+  size_t args_size;           ///< Size of argument data in bytes
+  Placement placement;        ///< Memory placement (host or device)
+  uint64_t reserved[4];       ///< Reserved for future extension
+  
+  KernelArgs() : args_data(nullptr), args_size(0U), 
+                 placement(Placement::kPlacementHost), reserved{} {}
+};
+
 // KernelLauncher 基类（新增）
 class KernelLauncher {
  public:
   virtual ~KernelLauncher() = default;
+  
+  // Mode A: AnnotatedKernelArgs
   virtual ge::graphStatus Launch(aclrtFuncHandle func, uint32_t block_dim,
-                                 const AnnotatedKernelArgs &args,
-                                 rtStream stream) = 0;
+                                  const AnnotatedKernelArgs &args,
+                                  aclrtLaunchKernelCfg *cfg, rtStream stream) = 0;
+  
+  // Mode B: KernelArgs
+  virtual ge::graphStatus Launch(aclrtFuncHandle func, uint32_t block_dim,
+                                  const KernelArgs &args,
+                                  aclrtLaunchKernelCfg *cfg, rtStream stream) = 0;
+};
+
+// Placement枚举（新增）
+enum class Placement {
+  kPlacementHost = 0,
+  kPlacementDevice = 1,
+  kPlacementEnd,
 };
 ```
 
@@ -884,15 +947,17 @@ class KernelLauncher {
 ```
 算子Execute:
   构造 AnnotatedKernelArgs(args...)
-  → ctx->LaunchKernel(func, dim, args)
+  → stream = ctx->GetStream()
+  → ctx->LaunchKernel(func, dim, args, cfg, stream)
     → EagerOpExecutionContext::LaunchKernel
       → 从Additional Inputs获取 KernelLauncher 指针
-      → 调用 launcher->Launch(func, dim, args, stream)
+      → 调用 launcher->Launch(func, dim, args, cfg, stream)
         → SinkOpKernelLauncher::Launch（虚函数）
-          → task_info_->DoLaunchKernel(func, dim, args, stream)
+          → task_info_->DoLaunchKernel(func, dim, cfg, args, stream)
             → VaPoolManager::Allocate(size)
             → memcpy(host_addr, buf, size)
-            → aclrtLaunchKernelWithConfig(func, dim, va_ptr, size, nullptr, stream)
+            → aclrtLaunchKernelV2(func, dim, va_ptr, size, 
+                                   static_cast<aclrtLaunchKernelCfg*>(cfg), stream)
             → SaveSlotDescs(args.impl_->slot_descs)
 ```
 
@@ -1020,15 +1085,35 @@ class CustomTaskInfo : public TaskInfo {
   Status GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) override;
   bool IsModeA() const { return !slot_descs_.empty(); }
   
+  // Mode A: AnnotatedKernelArgs
+  ge::graphStatus DoLaunchKernel(gert::aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                  gert::AnnotatedKernelArgs &args,
+                                  gert::aclrtLaunchKernelCfg *cfg, gert::rtStream stream);
+  
+  // Mode B: KernelArgs
+  ge::graphStatus DoLaunchKernel(gert::aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                  const gert::KernelArgs &args,
+                                  gert::aclrtLaunchKernelCfg *cfg, gert::rtStream stream);
+  
  private:
+  // 内部实现（Mode A/B共用）
+  ge::graphStatus DoLaunchKernelImpl(gert::aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                      const void *args_data, size_t args_size,
+                                      gert::aclrtLaunchKernelCfg *cfg, gert::rtStream stream);
+  
   ArgsIoAddrsUpdater args_io_addrs_updater_;
   std::vector<AnnotatedKernelArgs::Impl::SlotDesc> slot_descs_;
-  uint64_t host_args_addr_ = 0;
-  uint64_t device_args_addr_ = 0;
+  KernelArgs kernel_args_host_;   // host侧KernelArgs
+  KernelArgs kernel_args_device_; // device侧KernelArgs
   uint32_t segment_id_ = 0;
-  size_t args_size_ = 0;
 };
 ```
+
+**关键设计变更**：
+- DoLaunchKernel 有两个重载版本对应 Mode A (AnnotatedKernelArgs) 和 Mode B (KernelArgs)
+- cfg 参数位置在 args 后面、stream 前面（与 aclrtLaunchKernelV2 一致）
+- 内部实现 DoLaunchKernelImpl 被 Mode A/B 共用
+- 文件重命名：custom_kernel_launcher.h/.cc → sink_op_kernel_launcher.h/.cc（与类名一致）
 
 ### 接口检查项
 
@@ -1807,9 +1892,19 @@ Mode B（阶段2） → 在Mode A基础上叠加算子控制能力
 
 | 检查项 | 代码实现 | 状态 |
 |--------|---------|------|
-| Mode A重载 | `LaunchKernel(func, block_dim, const AnnotatedKernelArgs &args)` | ✅ 正确 |
-| Mode B重载 | `LaunchKernel(func, block_dim, void *host_buf, size_t args_size)` | ✅ 正确 |
-| 参数类型区分 | AnnotatedKernelArgs vs raw buffer | ✅ 正确 |
+| Mode A重载 | `LaunchKernel(func, block_dim, const AnnotatedKernelArgs &args, cfg, stream)` | ✅ 正确 |
+| Mode B重载 | `LaunchKernel(func, block_dim, const KernelArgs &args, cfg, stream)` | ✅ 正确 |
+| 参数类型区分 | AnnotatedKernelArgs vs KernelArgs | ✅ 正确 |
+| cfg参数位置 | 在args后面、stream前面 | ✅ 正确 |
+
+**KernelArgs结构体检查**：
+
+| 检查项 | 代码实现 | 状态 |
+|--------|---------|------|
+| args_buf→args_data | 字段命名正确 | ✅ 正确 |
+| reserved[4] | uint64_t数组，32字节保留空间 | ✅ 正确 |
+| 构造函数 | 初始化列表：args_data(nullptr), args_size(0U), placement(kPlacementHost), reserved{} | ✅ 正确 |
+| Placement枚举 | kPlacementHost/kPlacementDevice | ✅ 正确 |
 
 ---
 
@@ -1885,9 +1980,66 @@ class ModelArgsManager {
 
 ---
 
-**文档版本**：v1.3（含IntegrateCustomOpArgs封装）  
+**文档版本**：v1.5（含LaunchKernel双模式重载、文件重命名、公共接口）  
 **创建日期**：2026-05-07  
-**更新日期**：2026-05-15（添加IntegrateCustomOpArgs封装记录）
+**更新日期**：2026-05-16（DoLaunchKernel双模式重载；cfg参数位置修正；文件重命名custom_kernel_launcher→sink_op_kernel_launcher；AnnotatedKernelArgs新增GetData()/GetSize()公共接口）
+
+---
+
+# LaunchKernel 重构记录（2026-05-16）
+
+## 重构动机
+
+**原设计问题**：
+1. DoLaunchKernel 只有一个版本，没有区分 Mode A/B 重载
+2. cfg 参数位置错误：在 args 前面，应该放在 stream 前面（与 aclrtLaunchKernelV2 一致）
+3. 文件名 custom_kernel_launcher.h/.cc 与类名 SinkOpKernelLauncher 不一致
+4. 直接访问 AnnotatedKernelArgs.impl_ 私有成员
+
+**重构目标**：
+- DoLaunchKernel 有两个重载版本对应 Mode A (AnnotatedKernelArgs) 和 Mode B (KernelArgs)
+- cfg 参数位置：`func, dim, args, cfg, stream`（cfg 在 args 后、stream 前）
+- 文件重命名与类名一致：sink_op_kernel_launcher.h/.cc
+- 通过公共接口 GetData()/GetSize() 获取 args buffer 数据
+
+## 接口变更清单
+
+| 变更类型 | 原接口 | 新接口 | 说明 |
+|----------|--------|--------|------|
+| 新增 | - | `DoLaunchKernel(func, dim, AnnotatedKernelArgs, cfg, stream)` | Mode A重载 |
+| 新增 | - | `DoLaunchKernel(func, dim, KernelArgs, cfg, stream)` | Mode B重载 |
+| 删除 | `DoLaunchKernel(func, dim, cfg, args_data, args_size, stream)` | - | 单一版本改为双重载 |
+| 新增 | - | `AnnotatedKernelArgs::GetData()` | 公共接口获取数据指针 |
+| 新增 | - | `AnnotatedKernelArgs::GetSize()` | 公共接口获取数据大小 |
+| 重命名 | custom_kernel_launcher.h/.cc | sink_op_kernel_launcher.h/.cc | 文件名与类名一致 |
+
+## 调用流程
+
+```
+Mode A:
+  ctx->LaunchKernel(func, dim, AnnotatedKernelArgs, cfg, stream)
+    → SinkOpKernelLauncher::Launch(func, dim, args, cfg, stream)
+      → CustomTaskInfo::DoLaunchKernel(func, dim, args, cfg, stream)  // Mode A重载
+        → args.GetSlotDescs() 保存地址槽
+        → args.GetData() / args.GetSize() 提取数据
+        → DoLaunchKernelImpl(func, dim, data, size, cfg, stream)
+
+Mode B:
+  ctx->LaunchKernel(func, dim, KernelArgs, cfg, stream)
+    → SinkOpKernelLauncher::Launch(func, dim, args, cfg, stream)
+      → CustomTaskInfo::DoLaunchKernel(func, dim, args, cfg, stream)  // Mode B重载
+        → DoLaunchKernelImpl(func, dim, args.args_data, args.args_size, cfg, stream)
+```
+
+## 文件变更清单
+
+| 文件 | 变更 |
+|------|------|
+| sink_op_kernel_launcher.h/.cc | 文件重命名（原custom_kernel_launcher） |
+| custom_task_info.h/.cc | DoLaunchKernel双模式重载 + DoLaunchKernelImpl内部实现 |
+| annotated_kernel_args.h/.cc | 新增GetData()/GetSize()公共接口 |
+| kernel_launcher.h | Launch接口双模式重载（已更新） |
+| runtime/v1/CMakeLists.txt | 文件名更新 |
 
 ---
 

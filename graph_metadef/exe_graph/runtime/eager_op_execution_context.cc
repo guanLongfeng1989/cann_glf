@@ -123,30 +123,32 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
   return mem_block->GetAddr();
 }
 
-ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                                                          AnnotatedKernelArgs &args, rtStream stream) {
+ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                                           AnnotatedKernelArgs &args,
+                                                           aclrtLaunchKernelCfg *cfg, rtStream stream) {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
 
   auto *launcher = GetInputValue<KernelLauncher *>(
       additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kKernelLauncher));
   GE_ASSERT_NOTNULL(launcher);
-  GE_ASSERT_NOTNULL(func);
+  GE_ASSERT_NOTNULL(func_handle);
 
-  return launcher->Launch(func, block_dim, args, stream);
+  return launcher->Launch(func_handle, num_blocks, args, cfg, stream);
 }
 
-ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func, uint32_t block_dim,
-                                                          const KernelArgs &args, rtStream stream) {
+ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                                           const KernelArgs &args,
+                                                           aclrtLaunchKernelCfg *cfg, rtStream stream) {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
 
   auto *launcher = GetInputValue<KernelLauncher *>(
       additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kKernelLauncher));
   GE_ASSERT_NOTNULL(launcher);
-  GE_ASSERT_NOTNULL(func);
+  GE_ASSERT_NOTNULL(func_handle);
 
-  return launcher->Launch(func, block_dim, args, stream);
+  return launcher->Launch(func_handle, num_blocks, args, cfg, stream);
 }
 
 }  // namespace gert

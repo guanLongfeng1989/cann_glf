@@ -38,6 +38,14 @@ const std::vector<ArgSlotDesc> &AnnotatedKernelArgs::GetSlotDescs() const {
   return impl_->slot_descs;
 }
 
+const void* AnnotatedKernelArgs::GetData() const {
+  return impl_->buffer.data();
+}
+
+size_t AnnotatedKernelArgs::GetSize() const {
+  return impl_->buffer.size();
+}
+
 void AnnotatedKernelArgs::Append(const InputAddr &a) {
   impl_->slot_descs.push_back({ArgSlotType::INPUT, a.io_index, impl_->buffer.size()});
   AppendData(&a.addr, sizeof(a.addr));

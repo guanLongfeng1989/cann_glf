@@ -62,11 +62,17 @@ int64_t ParseOpIndex(const domi::TaskDef &task_def) const override;
 
 Status GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) override;
 
-ge::graphStatus DoLaunchKernel(void *func, uint32_t block_dim,
-                                 const void *args_buffer, size_t args_size,
-                                 void *stream);
+  // Mode A: AnnotatedKernelArgs
+  ge::graphStatus DoLaunchKernel(gert::aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                  gert::AnnotatedKernelArgs &args,
+                                  gert::aclrtLaunchKernelCfg *cfg, gert::rtStream stream);
 
-void SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs);
+  // Mode B: KernelArgs
+  ge::graphStatus DoLaunchKernel(gert::aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                  const gert::KernelArgs &args,
+                                  gert::aclrtLaunchKernelCfg *cfg, gert::rtStream stream);
+
+  void SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs);
 
 bool IsModeA() const { return !slot_descs_.empty(); }
   
@@ -90,6 +96,12 @@ ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
   Status ConstructCustomKernelContextInputsOutputs(const ge::OpDescPtr &op_desc,
                                                    std::vector<std::unique_ptr<uint8_t[]>> &inputs,
                                                    std::vector<std::unique_ptr<uint8_t[]>> &outputs) const;
+  
+  // 内部实现（Mode A/B共用）
+  ge::graphStatus DoLaunchKernelImpl(gert::aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                      const void *args_data, size_t args_size,
+                                      gert::aclrtLaunchKernelCfg *cfg, gert::rtStream stream);
+  
   DavinciModel *davinci_model_{};
   uint32_t task_id_{0U};
   uint32_t stream_id_{0U};
@@ -101,21 +113,22 @@ ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
   std::vector<uint64_t> workspace_addrs_;
   std::vector<uint64_t> input_mem_types_;
   std::vector<uint64_t> output_mem_types_;
-std::vector<uint64_t> workspace_mem_types_;
-gert::KernelContextHolder eager_context_holder_{};
-std::shared_ptr<gert::memory::SinkOnlyAllocator> sink_only_allocator_;
+  std::vector<uint64_t> workspace_mem_types_;
+  gert::KernelContextHolder eager_context_holder_{};
+  std::shared_ptr<gert::memory::SinkOnlyAllocator> sink_only_allocator_;
 
-ArgsIoAddrsUpdater args_io_addrs_updater_;
-std::vector<gert::ArgSlotDesc> slot_descs_;
-ArgsUpdateSinkableOp *args_update_op_ = nullptr;  // Mode B: operator pointer (nullptr if not Mode B)
-size_t input_count_ = 0;  // Input count for I/O address update
-size_t output_count_ = 0;  // Output count for I/O address update
-uint64_t host_args_addr_ = 0;
-uint64_t device_args_addr_ = 0;
-uint32_t segment_id_ = 0;
-size_t args_size_ = 0;
-std::unique_ptr<gert::KernelLauncher> kernel_launcher_;
-gert::ArgsMemoryInfo args_memory_info_;
+  ArgsIoAddrsUpdater args_io_addrs_updater_;
+  std::vector<gert::ArgSlotDesc> slot_descs_;
+  ArgsUpdateSinkableOp *args_update_op_ = nullptr;  // Mode B: operator pointer (nullptr if not Mode B)
+  size_t input_count_ = 0;  // Input count for I/O address update
+  size_t output_count_ = 0;  // Output count for I/O address update
+  uint64_t host_args_addr_ = 0;
+  uint64_t device_args_addr_ = 0;
+  uint32_t segment_id_ = 0;
+  size_t args_size_ = 0;
+  std::unique_ptr<gert::KernelLauncher> kernel_launcher_;
+  gert::KernelArgs kernel_args_host_;   // Mode B: host args for UpdateHostArgs
+  gert::KernelArgs kernel_args_device_; // Mode B: device args for H2D destination
 };
-}  // namespace ge
+ }  // namespace ge
 #endif  // CANN_GRAPH_ENGINE_EAGER_TASK_INFO_H

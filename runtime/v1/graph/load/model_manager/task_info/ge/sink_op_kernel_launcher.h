@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_CUSTOM_KERNEL_LAUNCHER_H_
-#define GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_CUSTOM_KERNEL_LAUNCHER_H_
+#ifndef GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_SINK_OP_KERNEL_LAUNCHER_H_
+#define GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_SINK_OP_KERNEL_LAUNCHER_H_
 
 #include "exe_graph/runtime/kernel_launcher.h"
 #include "exe_graph/runtime/annotated_kernel_args.h"
@@ -22,11 +22,13 @@ class SinkOpKernelLauncher : public gert::KernelLauncher {
   explicit SinkOpKernelLauncher(CustomTaskInfo *task_info);
   ~SinkOpKernelLauncher() override = default;
 
-  ge::graphStatus Launch(void *func, uint32_t block_dim,
-                           gert::AnnotatedKernelArgs &args, void *stream) override;
+  ge::graphStatus Launch(gert::aclrtFuncHandle func_handle, uint32_t num_blocks,
+                           gert::AnnotatedKernelArgs &args,
+                           gert::aclrtLaunchKernelCfg *cfg, gert::rtStream stream) override;
 
-  ge::graphStatus Launch(void *func, uint32_t block_dim,
-                           const gert::KernelArgs &args, void *stream) override;
+  ge::graphStatus Launch(gert::aclrtFuncHandle func_handle, uint32_t num_blocks,
+                           const gert::KernelArgs &args,
+                           gert::aclrtLaunchKernelCfg *cfg, gert::rtStream stream) override;
 
  private:
   CustomTaskInfo *task_info_;
@@ -34,4 +36,4 @@ class SinkOpKernelLauncher : public gert::KernelLauncher {
 
 }  // namespace ge
 
-#endif  // GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_CUSTOM_KERNEL_LAUNCHER_H_
+#endif  // GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_SINK_OP_KERNEL_LAUNCHER_H_
