@@ -55,6 +55,17 @@ static float CheckPrecision(const uint16_t* a, const uint16_t* b, int count) {
     return maxErr;
 }
 
+// 辅助函数：打印 FP16 数组的前 N 个元素（转为 float 显示）
+static void PrintFirstN(const uint16_t* data, int count, int n, const std::string& label) {
+    std::cout << "  " << label << " [";
+    int k = (n < count) ? n : count;
+    for (int i = 0; i < k; i++) {
+        std::cout << aclFloat16ToFloat(data[i]);
+        if (i < k - 1) std::cout << ", ";
+    }
+    std::cout << "]" << std::endl;
+}
+
 static aclTensor* Create2DFp16Tensor(int64_t dim0, int64_t dim1, void* dataPtr) {
     int64_t shape[2] = {dim0, dim1};
     int64_t strides[2] = {dim1, 1};
@@ -563,6 +574,8 @@ int main(int argc, char** argv) {
         if (ok1 && ok2) {
             float ratio = aclnnMs / aclblasMs;
             std::cout << "性能比 (aclnn/aclblas): " << ratio << std::endl;
+            PrintFirstN(hostC1.data(), m * n, 8, "C(out) aclblas 前8元素");
+            PrintFirstN(hostC2.data(), m * n, 8, "C(out) aclnn   前8元素");
         }
         std::cout << std::endl;
 
@@ -588,6 +601,8 @@ int main(int argc, char** argv) {
                 bool precisionOk = (maxErr < 1e-1f);
                 std::cout << "精度检查: " << (precisionOk ? "通过" : "失败")
                           << " (最大误差: " << maxErr << ")" << std::endl;
+                PrintFirstN(hostCRef1.data(), m * n, 8, "C(ref) aclblas 前8元素");
+                PrintFirstN(hostCRef2.data(), m * n, 8, "C(ref) aclnn   前8元素");
             } else {
                 std::cout << "精度检查: 跳过 (单次调用失败)" << std::endl;
             }
@@ -635,10 +650,13 @@ int main(int argc, char** argv) {
             bool precisionOk = (maxErr < 1e-3f);
             std::cout << "精度检查: " << (precisionOk ? "通过" : "失败")
                       << " (最大误差: " << maxErr << ")" << std::endl;
+            PrintFirstN(hostY1.data(), m, 8, "y(out) aclblas 前8元素");
+            PrintFirstN(hostY2.data(), m, 8, "y(out) aclnn   前8元素");
         } else if (!ok1) {
             std::cout << "aclblasGemvEx failed, skipping precision check" << std::endl;
         } else if (!ok2) {
             std::cout << "aclnnAddmv failed, skipping precision check" << std::endl;
+            PrintFirstN(hostY1.data(), m, 8, "y(out) aclblas 前8元素 (aclnn 不可用)");
         }
         std::cout << std::endl;
     }
