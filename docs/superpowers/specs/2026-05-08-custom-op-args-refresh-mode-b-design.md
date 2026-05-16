@@ -955,9 +955,11 @@ class MyOp : public EagerExecuteOp, public ArgsUpdateSinkableOp {
 
 // UpdateHostArgs 方法：执行时刷新 args 内容
   graphStatus UpdateHostArgs(UpdateArgsContext *ctx) override {
-    // 使用便捷接口获取最新I/O地址
-    uintptr_t input_addr = ctx->GetInputTensorAddr(0);
-    uintptr_t output_addr = ctx->GetOutputTensorAddr(0);
+    // 通过继承的GetInputTensor/GetOutputTensor获取Tensor，再获取地址
+    auto *input_tensor = ctx->GetInputTensor(0);
+    auto *output_tensor = ctx->GetOutputTensor(0);
+    uintptr_t input_addr = input_tensor ? reinterpret_cast<uintptr_t>(input_tensor->GetAddr()) : 0;
+    uintptr_t output_addr = output_tensor ? reinterpret_cast<uintptr_t>(output_tensor->GetAddr()) : 0;
 
     // 获取workspace地址（返回vector，取第一个元素）
     auto& workspace_addrs = ctx->GetWorkspaceAddr();
@@ -1120,9 +1122,11 @@ int64_t GetAdditionalOutputStartIndex() const {
 
 ```cpp
 graphStatus MyOp::UpdateHostArgs(UpdateArgsContext *ctx) override {
-  // 使用便捷接口获取最新I/O地址
-  uintptr_t input0_addr = ctx->GetInputTensorAddr(0);
-  uintptr_t output0_addr = ctx->GetOutputTensorAddr(0);
+  // 通过继承的GetInputTensor/GetOutputTensor获取Tensor，再获取地址
+  auto *input_tensor = ctx->GetInputTensor(0);
+  auto *output_tensor = ctx->GetOutputTensor(0);
+  uintptr_t input0_addr = input_tensor ? reinterpret_cast<uintptr_t>(input_tensor->GetAddr()) : 0;
+  uintptr_t output0_addr = output_tensor ? reinterpret_cast<uintptr_t>(output_tensor->GetAddr()) : 0;
 
   // 获取workspace地址（返回vector，取第一个元素）
   auto& workspace_addrs = ctx->GetWorkspaceAddr();
@@ -1745,33 +1749,31 @@ class ArgsUpdateSinkableOp : virtual public BaseCustomOp {
 - UpdateHostArgs为纯虚函数，算子必须实现
 - Context提供I/O地址获取接口
 
-#### UpdateHostArgsContext接口
+#### UpdateArgsContext接口
 
-**头文件**：`inc/graph_metadef/external/exe_graph/runtime/update_host_args_context.h`
+**头文件**：`inc/graph_metadef/external/exe_graph/runtime/update_args_context.h`
 
 ```cpp
-class UpdateHostArgsContext : public EagerOpExecutionContext {
+class UpdateArgsContext : public EagerOpExecutionContext {
  public:
-  // 继承EagerOpExecutionContext，新增6个便捷接口
-
-  // 新增接口：算子便捷获取地址
-  void *GetInputTensorAddr(size_t index) const;
-  void *GetOutputTensorAddr(size_t index) const;
-  void *GetWorkspaceAddr(size_t index = 0) const;
-  void *GetHostArgsBuffer() const;
-  size_t GetHostArgsSize() const;
-  void *GetDeviceArgs() const;
+  // 继承EagerOpExecutionContext，新增2个接口
+  
+  // 获取KernelArgs（用于填充args内容）
+  const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const;
+  
+  // 获取workspace地址vector
+  std::vector<uintptr_t>& GetWorkspaceAddr() const;
 };
 ```
 
 **接口说明**：
-- **新增6个接口**：封装地址获取逻辑，为算子提供便捷访问
-- `GetInputTensorAddr(index)`：获取第index个input tensor的地址（封装`GetInputTensor(i)->GetData()`）
-- `GetOutputTensorAddr(index)`：获取第index个output tensor的地址（封装`GetOutputTensor(i)->GetData()`）
-- `GetWorkspaceAddr(index)`：获取第index个workspace地址（封装AdditionalOutput获取逻辑）
-- `GetHostArgsBuffer()`：获取host args buffer地址（用于填充args内容）
-- `GetHostArgsSize()`：获取host args buffer大小
-- `GetDeviceArgs()`：获取device args地址（VA地址，特定场景使用）
+- **新增2个接口**：通过AdditionalOutput获取KernelArgs和Workspace地址
+- `GetKernelArgs(placement)`：
+  - `kPlacementHost`：获取host侧KernelArgs vector，用于填充args内容
+  - `kPlacementDevice`：获取device侧KernelArgs vector（VA地址）
+  - 返回 `const std::vector<KernelArgs>&`
+- `GetWorkspaceAddr()`：获取workspace地址vector，地址固定不变
+- **I/O地址获取**：通过继承的 `GetInputTensor(io_index)->GetAddr()` 和 `GetOutputTensor(io_index)->GetAddr()` 获取
 - **保持POD约束**：无新增成员变量（仅新增方法）
 - CustomTaskInfo内部使用父类接口：`MutableInput/MutableOutput`更新地址
 
@@ -1779,14 +1781,14 @@ class UpdateHostArgsContext : public EagerOpExecutionContext {
 
 | 检查项 | 子检查项 | 是否涉及 |
 |--------|----------|----------|
-| 接口说明 | 接口是否需要评审 | **是**，ArgsUpdateSinkableOp和UpdateHostArgsContext接口需评审（算子可见） |
-| 接口说明 | 是否需要补充资料说明 | **是**，需提供算子迁移指南（Mode A vs Mode B选择），说明新增6个便捷接口 |
-| 接口说明 | 接口文档中是否明确接口原型、功能、返回值 | **是**，6个新增接口原型、功能、返回值已明确 |
+| 接口说明 | 接口是否需要评审 | **是**，ArgsUpdateSinkableOp和UpdateArgsContext接口需评审（算子可见） |
+| 接口说明 | 是否需要补充资料说明 | **是**，需提供算子迁移指南（Mode A vs Mode B选择），说明接口使用方式 |
+| 接口说明 | 接口文档中是否明确接口原型、功能、返回值 | **是**，2个新增接口原型、功能、返回值已明确 |
 | 接口兼容 | 接口行为兼容性 | **是**，新增接口为追加式，EagerExecuteOp已有子类零改造 |
 | 接口兼容 | 接口有无兼容性 | **是**，新接口在老版本框架上编译失败（编译期可检测） |
 | 接口兼容 | 接口是否涉及使用场景、调用时序等约束 | **是**，UpdateHostArgs仅在执行时调用（静态路径） |
 | 接口约束 | 接口调用不满足约束条件时是否能清晰报错 | **是**，算子返回GRAPH_FAILED，框架记录日志 |
-| 接口约束 | 是否需要设计单独的测试用例 | **是**，需测试算子callback、6个新增接口、workspace固定 |
+| 接口约束 | 是否需要设计单独的测试用例 | **是**，需测试算子callback、GetKernelArgs、GetWorkspaceAddr、workspace固定 |
 
 ---
 
@@ -2133,7 +2135,7 @@ class CustomTaskInfoModeBTest : public testing::Test {
 ### 接口验收
 
 1. ✅ ArgsUpdateSinkableOp接口文档完整
-2. ✅ UpdateHostArgsContext接口文档完整（6个新增接口原型、功能、返回值）
+2. ✅ UpdateArgsContext接口文档完整（2个新增接口原型、功能、返回值）
 3. ✅ 算子迁移指南提供（Mode A vs Mode B选择，便捷接口使用说明）
 
 ---
@@ -2413,7 +2415,7 @@ class MyOp : public EagerExecuteOp, public ArgsUpdateSinkableOp {
 
 | 设计点 | 确认结果 | 关键决策 |
 |--------|---------|---------|
-| D4: 6个新增接口详细设计 | ✅ 已确认 | 越界处理（uintptr_t返回0，void*返回nullptr），GetWorkspaceAddr通过AdditionalOutput获取 |
+| D4: 2个新增接口详细设计 | ✅ 已确认 | GetKernelArgs和GetWorkspaceAddr，I/O地址通过继承的GetInputTensor/GetOutputTensor获取 |
 | D5: AdditionalOutput扩展 | ✅ 已确认 | 追加索引（kKernelArgsHost=1, kKernelArgsDevice=2），通过AdditionalOutput传递KernelArgs |
 | D6: Workspace传递设计 | ✅ 已确认 | 通过AdditionalOutput::kWorkSpace传递，Input布局不含workspace |
 | D7: ArgsIoAddrsUpdater设计 | ✅ 已修正 | **Mode B：建立I/O+Workspace地址映射**（logical_addrs含workspace，mem_type=kMemoryTypeFix） |
@@ -2422,38 +2424,18 @@ class MyOp : public EagerExecuteOp, public ArgsUpdateSinkableOp {
 ```cpp
 class UpdateArgsContext : public EagerOpExecutionContext {
  public:
-  // 新增inline接口（越界处理：uintptr_t返回0）
-  inline uintptr_t GetInputTensorAddr(size_t io_index) const {
-    auto* tensor = GetInputTensor(io_index);
-    return tensor ? reinterpret_cast<uintptr_t>(tensor->GetAddr()) : 0;
-  }
-
-  inline uintptr_t GetOutputTensorAddr(size_t io_index) const {
-    auto* tensor = GetOutputTensor(io_index);
-    return tensor ? reinterpret_cast<uintptr_t>(tensor->GetAddr()) : 0;
-  }
-
+  // 新增2个接口（其余通过继承获取）
+  
   // 通过AdditionalOutput获取KernelArgs
-  inline const KernelArgs& GetKernelArgs(Placement placement) const {
-    auto additional_output_start = GetAdditionalOutputStartIndex();
-    size_t index = (placement == Placement::kPlacementHost) 
-        ? static_cast<size_t>(AdditionalOutputIndex::kKernelArgsHost)
-        : static_cast<size_t>(AdditionalOutputIndex::kKernelArgsDevice);
-    
-    auto* kernel_args_vec = GetOutputPointer<std::vector<KernelArgs>>(
-        static_cast<size_t>(additional_output_start) + index);
-    return (kernel_args_vec != nullptr && !kernel_args_vec->empty()) 
-        ? kernel_args_vec->front() : empty_kernel_args;
-  }
-
-  inline std::vector<uintptr_t>& GetWorkspaceAddr() const {
-    auto additional_output_start = GetAdditionalOutputStartIndex();
-    auto* ws_vec = GetOutputPointer<std::vector<uintptr_t>>(
-        static_cast<size_t>(additional_output_start) +
-        static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
-    return ws_vec != nullptr ? *ws_vec : empty_addr_vector;
-  }
+  const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const;
+  
+  // 获取workspace地址vector
+  std::vector<uintptr_t>& GetWorkspaceAddr() const;
 };
+
+// I/O地址通过继承的接口获取：
+// auto* tensor = ctx->GetInputTensor(io_index);  // 继承自EagerOpExecutionContext
+// uintptr_t addr = tensor ? reinterpret_cast<uintptr_t>(tensor->GetAddr()) : 0;
 
 // POD约束检查
 static_assert(std::is_standard_layout<UpdateArgsContext>::value,
