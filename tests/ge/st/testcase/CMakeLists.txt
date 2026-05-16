@@ -140,6 +140,10 @@ target_include_directories(graph_engine_test PRIVATE
     ${ASCEND_INSTALL_PATH}/include/autofuse
 )
 
+target_link_options(graph_engine_test PRIVATE
+    -Wl,--disable-new-dtags
+)
+
 target_link_libraries(graph_engine_test
     intf_llt_pub
     ascendcl_stub

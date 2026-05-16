@@ -90,6 +90,9 @@ void PlatformContext::SetPlatform(const std::string &platform_name) {
   current_platform_ = platform_name;
 }
 ge::Status PlatformContext::GetCurrentPlatformString(std::string &platform_name) {
+  if (current_platform_.empty()) {
+    current_platform_ = "2201";
+  }
   platform_name = current_platform_;
   return ge::SUCCESS;
 }
