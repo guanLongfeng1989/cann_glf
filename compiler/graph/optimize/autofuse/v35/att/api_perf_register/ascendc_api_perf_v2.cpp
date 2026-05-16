@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -24,8 +24,8 @@ uint32_t GetCacheLineSize() {
 }
 
 // 初始化block_len扩展所需的参数
-ge::Status InitBlockLenExpandParams(const NodeDetail &node_info, const std::vector<Expr> &dims,
-                                     Expr &block_len, Expr &cache_line_ele_num) {
+ge::Status InitBlockLenExpandParams(const NodeDetail &node_info, const std::vector<Expr> &dims, Expr &block_len,
+                                    Expr &cache_line_ele_num) {
   const size_t dim_size = dims.size();
   block_len = dims[dim_size - 1UL];
   const int32_t kCacheLineSize = static_cast<int32_t>(GetCacheLineSize());
@@ -73,9 +73,8 @@ ge::Status GetLoadCase(const NodeDetail &node_info, Expr &blk, int32_t &use_case
   return ge::SUCCESS;
 }
 
-ge::Status InitBlockLenExpand(const NodeDetail &node_info, std::vector<Expr> &dims,
-                              Expr &block_len, Expr &cache_line_ele_num,
-                              Expr &block_len_ref, int32_t &kCacheLineSize,
+ge::Status InitBlockLenExpand(const NodeDetail &node_info, std::vector<Expr> &dims, Expr &block_len,
+                              Expr &cache_line_ele_num, Expr &block_len_ref, int32_t &kCacheLineSize,
                               int32_t &blk_len_val, int32_t &stride_val) {
   GE_ASSERT_SUCCESS(InitBlockLenExpandParams(node_info, dims, block_len, cache_line_ele_num));
   block_len_ref = dims[dims.size() - 1UL];
@@ -102,8 +101,8 @@ ge::Status TryInitStaticExpand(const NodeDetail &node_info, std::vector<Expr> &d
   Expr block_len;
   Expr block_len_ref;
   result.cache_line_size = static_cast<int32_t>(GetCacheLineSize());
-  if (InitBlockLenExpand(node_info, dims, block_len, result.cache_line_ele_num,
-                         block_len_ref, result.cache_line_size, result.blk_len_val, result.stride_val) != ge::SUCCESS) {
+  if (InitBlockLenExpand(node_info, dims, block_len, result.cache_line_ele_num, block_len_ref, result.cache_line_size,
+                         result.blk_len_val, result.stride_val) != ge::SUCCESS) {
     return ge::FAILED;
   }
   const auto &data_type_size = kDataTypeSizeMap.find(node_info.input_dtype[0]);
@@ -125,8 +124,8 @@ ge::Status ExpandLoadBlockLen(const NodeDetail &node_info, PerfOutputInfo &perf,
     auto &block_len_ref_actual = dims[dims.size() - 1UL];
     const auto &data_type_size = kDataTypeSizeMap.find(node_info.input_dtype[0]);
     Expr cache_line_ele_num_threshold = CreateExpr(kCacheLineSize) / data_type_size->second;
-    auto need_expand_checker = ge::sym::LogicalAnd(
-        {ge::sym::Gt(node_info.gm_stride, CreateExpr(0)), ge::sym::Lt(block_len_ref_actual, cache_line_ele_num_threshold)});
+    auto need_expand_checker = ge::sym::LogicalAnd({ge::sym::Gt(node_info.gm_stride, CreateExpr(0)),
+                                                    ge::sym::Lt(block_len_ref_actual, cache_line_ele_num_threshold)});
     bool need_expand{false};
     if (need_expand_checker.IsConstExpr()) {
       need_expand_checker.GetConstValue(need_expand);
@@ -137,8 +136,8 @@ ge::Status ExpandLoadBlockLen(const NodeDetail &node_info, PerfOutputInfo &perf,
       GE_ASSERT_NOTNULL(normal_case);
       auto expand_case = std::make_shared<IfCase>(static_res.cache_line_ele_num);
       GE_ASSERT_NOTNULL(expand_case);
-      TernaryOp ternary_op =
-          TernaryOp(CondType::K_EQ, need_expand_checker, CreateExpr(false), std::move(normal_case), std::move(expand_case));
+      TernaryOp ternary_op = TernaryOp(CondType::K_EQ, need_expand_checker, CreateExpr(false), std::move(normal_case),
+                                       std::move(expand_case));
       ternary_op.SetVariable(res);
       perf.ternary_ops[res] = ternary_op;
       block_len_ref_actual = res;
@@ -160,12 +159,14 @@ ge::Status LoadPerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
   std::vector<Expr> expanded_dims{node_info.input_dims};
   GE_ASSERT_SUCCESS(ExpandLoadBlockLen(node_info, perf, expanded_dims), "Expand load block len failed, node[%s]",
                     node_info.ToString().c_str());
-  GE_ASSERT_SUCCESS(GetPerf({kMoveGmToUb, node_info.input_dtype[0],node_info.output_dtype[0],
-                             expanded_dims, CreateExpr(0)}, res_normal));
-  GE_ASSERT_SUCCESS(GetPerf({kMoveGmToUb + "SmallBlk", node_info.input_dtype[0], node_info.output_dtype[0],
-                             expanded_dims, CreateExpr(0)}, res_small_blk));
-  GE_ASSERT_SUCCESS(GetPerf({kMoveGmToUb + "Stride", node_info.input_dtype[0], node_info.output_dtype[0],
-                             expanded_dims, node_info.gm_stride, node_info.block_count_idx}, res_stride));
+  GE_ASSERT_SUCCESS(GetPerf(
+      {kMoveGmToUb, node_info.input_dtype[0], node_info.output_dtype[0], expanded_dims, CreateExpr(0)}, res_normal));
+  GE_ASSERT_SUCCESS(GetPerf(
+      {kMoveGmToUb + "SmallBlk", node_info.input_dtype[0], node_info.output_dtype[0], expanded_dims, CreateExpr(0)},
+      res_small_blk));
+  GE_ASSERT_SUCCESS(GetPerf({kMoveGmToUb + "Stride", node_info.input_dtype[0], node_info.output_dtype[0], expanded_dims,
+                             node_info.gm_stride, node_info.block_count_idx},
+                            res_stride));
   GE_ASSERT_SUCCESS(GetLoadCase(node_info, blk, use_case));
   GE_ASSERT_SUCCESS(GetBlockCount(node_info, perf.cache_line_config));
   if (use_case == kCaseOne) {
@@ -195,12 +196,13 @@ ge::Status StorePerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
   GELOGD("Dma with Store: %s", node_info.ToString().c_str());
   std::vector<Expr> padded_dims{node_info.input_dims};
   // 应用MTE3场景的block_len padding（cache line大小128字节）
-  GE_ASSERT_SUCCESS(ExpandMTE3BlockLen(node_info, perf, padded_dims),
-                    "Expand MTE3 block len failed, node[%s]", node_info.ToString().c_str());
-  GE_ASSERT_SUCCESS(GetPerf({kMoveUbToGm, node_info.input_dtype[0],node_info.output_dtype[0],
-                             padded_dims, CreateExpr(0)}, res_normal));
+  GE_ASSERT_SUCCESS(ExpandMTE3BlockLen(node_info, perf, padded_dims), "Expand MTE3 block len failed, node[%s]",
+                    node_info.ToString().c_str());
+  GE_ASSERT_SUCCESS(GetPerf(
+      {kMoveUbToGm, node_info.input_dtype[0], node_info.output_dtype[0], padded_dims, CreateExpr(0)}, res_normal));
   GE_ASSERT_SUCCESS(GetPerf({kMoveUbToGm + "Stride", node_info.input_dtype[0], node_info.output_dtype[0],
-                             node_info.repeats, node_info.gm_stride, node_info.block_count_idx}, res_stride));
+                             node_info.repeats, node_info.gm_stride, node_info.block_count_idx},
+                            res_stride));
   GE_ASSERT_SUCCESS(GetBlockCount(node_info, perf.cache_line_config));
   perf.pipe_res[PipeType::AIV_MTE3] = res_normal + res_stride;
   return ge::SUCCESS;
@@ -219,8 +221,8 @@ ge::Status ExpandBlockLen(const NodeDetail &node_info, PerfOutputInfo &perf, std
   } else {
     auto &block_len_ref_actual = dims[dims.size() - 1UL];
     auto &cache_line_ele_num = static_res.cache_line_ele_num;
-    auto is_small_block_len_checker =
-        ge::sym::LogicalAnd({ge::sym::Gt(node_info.gm_stride, CreateExpr(0)), ge::sym::Lt(block_len_ref_actual, cache_line_ele_num)});
+    auto is_small_block_len_checker = ge::sym::LogicalAnd(
+        {ge::sym::Gt(node_info.gm_stride, CreateExpr(0)), ge::sym::Lt(block_len_ref_actual, cache_line_ele_num)});
     bool is_small_block_len{false};
     if (is_small_block_len_checker.IsConstExpr()) {
       is_small_block_len_checker.GetConstValue(is_small_block_len);
@@ -232,7 +234,7 @@ ge::Status ExpandBlockLen(const NodeDetail &node_info, PerfOutputInfo &perf, std
       auto small_block_len_case = std::make_shared<IfCase>(cache_line_ele_num);
       GE_ASSERT_NOTNULL(small_block_len_case);
       TernaryOp ternary_op = TernaryOp(CondType::K_EQ, is_small_block_len_checker, CreateExpr(false),
-                                    std::move(normal_case), std::move(small_block_len_case));
+                                       std::move(normal_case), std::move(small_block_len_case));
       ternary_op.SetVariable(res);
       perf.ternary_ops[res] = ternary_op;
       block_len_ref_actual = res;
@@ -259,8 +261,9 @@ ge::Status ExpandMTE3BlockLen(const NodeDetail &node_info, PerfOutputInfo &perf,
     auto &cache_line_ele_num = static_res.cache_line_ele_num;
     const auto &data_type_size = kDataTypeSizeMap.find(node_info.input_dtype[0]);
     Expr block_len_bytes = ge::sym::Mul(block_len_ref_actual, data_type_size->second);
-    auto need_padding_checker = ge::sym::LogicalAnd(
-        {ge::sym::Gt(node_info.gm_stride, CreateExpr(0)), ge::sym::Lt(block_len_bytes, CreateExpr(static_res.cache_line_size))});
+    auto need_padding_checker =
+        ge::sym::LogicalAnd({ge::sym::Gt(node_info.gm_stride, CreateExpr(0)),
+                             ge::sym::Lt(block_len_bytes, CreateExpr(static_res.cache_line_size))});
     bool need_padding{false};
     if (need_padding_checker.IsConstExpr()) {
       need_padding_checker.GetConstValue(need_padding);
@@ -271,8 +274,8 @@ ge::Status ExpandMTE3BlockLen(const NodeDetail &node_info, PerfOutputInfo &perf,
       GE_ASSERT_NOTNULL(normal_case);
       auto padding_case = std::make_shared<IfCase>(cache_line_ele_num);
       GE_ASSERT_NOTNULL(padding_case);
-      TernaryOp ternary_op = TernaryOp(CondType::K_EQ, need_padding_checker, CreateExpr(false),
-                                     std::move(normal_case), std::move(padding_case));
+      TernaryOp ternary_op = TernaryOp(CondType::K_EQ, need_padding_checker, CreateExpr(false), std::move(normal_case),
+                                       std::move(padding_case));
       ternary_op.SetVariable(res);
       perf.ternary_ops[res] = ternary_op;
       block_len_ref_actual = res;
@@ -294,8 +297,9 @@ ge::Status NddmaPerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
                     node_info.ToString().c_str());
   GE_ASSERT_SUCCESS(
       GetPerf({kNddma, node_info.input_dtype[0], node_info.output_dtype[0], dims, node_info.gm_stride}, res_normal));
-  GE_ASSERT_SUCCESS(GetPerf({kNddma + "Stride", node_info.input_dtype[0], node_info.output_dtype[0],
-                             node_info.repeats, node_info.gm_stride, node_info.block_count_idx}, res_stride));
+  GE_ASSERT_SUCCESS(GetPerf({kNddma + "Stride", node_info.input_dtype[0], node_info.output_dtype[0], node_info.repeats,
+                             node_info.gm_stride, node_info.block_count_idx},
+                            res_stride));
   GE_ASSERT_SUCCESS(GetBlockCount(node_info, perf.cache_line_config));
   perf.pipe_res[PipeType::AIV_MTE2] = res_normal + res_stride;
   return ge::SUCCESS;
@@ -311,8 +315,7 @@ constexpr double kUnalignedPenalty = 2.5;
 using RegReducePerf = ge::Status (*)(const NodeDetail &, PerfOutputInfo &);
 using ElementwisePerf = ge::Status (*)(const NodeDetail &, PerfOutputInfo &);
 
-ge::Status ValidateReduceContext(const ReduceApiPerfContext &context)
-{
+ge::Status ValidateReduceContext(const ReduceApiPerfContext &context) {
   const auto &node_detail = context.node_detail;
   GE_ASSERT_TRUE(!node_detail.input_dtype.empty(), "Reduce dtype is empty.");
   GE_ASSERT_TRUE(!node_detail.output_dtype.empty(), "Reduce output dtype is empty.");
@@ -320,52 +323,52 @@ ge::Status ValidateReduceContext(const ReduceApiPerfContext &context)
                  node_detail.ToString().c_str());
   GE_ASSERT_TRUE(kDataTypeSizeMap.find(node_detail.input_dtype[0]) != kDataTypeSizeMap.end(),
                  "Reduce dtype size missing, node[%s].", node_detail.ToString().c_str());
-  GE_ASSERT_TRUE(kBlkEleMap.find(node_detail.input_dtype[0]) != kBlkEleMap.end(),
-                 "Reduce block map missing, node[%s].", node_detail.ToString().c_str());
+  GE_ASSERT_TRUE(kBlkEleMap.find(node_detail.input_dtype[0]) != kBlkEleMap.end(), "Reduce block map missing, node[%s].",
+                 node_detail.ToString().c_str());
   return ge::SUCCESS;
 }
 
-bool IsB64Dtype(const std::string &dtype) { return dtype == kInt64 || dtype == kUInt64; }
+bool IsB64Dtype(const std::string &dtype) {
+  return dtype == kInt64 || dtype == kUInt64;
+}
 
-bool IsByteSupportedDtype(const std::string &dtype) { return dtype == kInt8 || dtype == kUInt8; }
+bool IsByteSupportedDtype(const std::string &dtype) {
+  return dtype == kInt8 || dtype == kUInt8;
+}
 
-Expr PipeBarrierVPerf() { return CreateExpr(0); }
+Expr PipeBarrierVPerf() {
+  return CreateExpr(0);
+}
 
-NodeDetail MakeMicroNode(const NodeDetail &node_detail, const Expr &count)
-{
+NodeDetail MakeMicroNode(const NodeDetail &node_detail, const Expr &count) {
   NodeDetail micro = node_detail;
   micro.input_dims = {count};
   micro.output_dims = {count};
   return micro;
 }
 
-ge::Status AddPipeCost(const PerfOutputInfo &src, PipeType pipe_type, Expr &dst)
-{
+ge::Status AddPipeCost(const PerfOutputInfo &src, PipeType pipe_type, Expr &dst) {
   const auto iter = src.pipe_res.find(pipe_type);
   GE_ASSERT_TRUE(iter != src.pipe_res.end());
   dst = dst + iter->second;
   return ge::SUCCESS;
 }
 
-Expr GetRepeatEle(const std::string &dtype)
-{
+Expr GetRepeatEle(const std::string &dtype) {
   const auto iter = kRptEleMap.find(dtype);
   return iter == kRptEleMap.end() ? kRptSizeFloat : iter->second;
 }
 
-Expr AlignUp(const Expr &value, const Expr &alignment)
-{
+Expr AlignUp(const Expr &value, const Expr &alignment) {
   return ge::sym::Ceiling(value / alignment) * alignment;
 }
 
-Expr MakeAlignKey(const Expr &last, const Expr &dtype_size, bool treat_one_as_aligned)
-{
+Expr MakeAlignKey(const Expr &last, const Expr &dtype_size, bool treat_one_as_aligned) {
   Expr mod_result = ge::sym::Mod(last * dtype_size, CreateExpr(32));
   return treat_one_as_aligned ? mod_result * (last - CreateExpr(1)) : mod_result;
 }
 
-ge::Status GetVectorCost(ElementwisePerf perf_func, const NodeDetail &node_detail, const Expr &count, Expr &cost)
-{
+ge::Status GetVectorCost(ElementwisePerf perf_func, const NodeDetail &node_detail, const Expr &count, Expr &cost) {
   PerfOutputInfo perf_out;
   GE_ASSERT_SUCCESS(perf_func(MakeMicroNode(node_detail, count), perf_out));
   cost = CreateExpr(0);
@@ -373,8 +376,7 @@ ge::Status GetVectorCost(ElementwisePerf perf_func, const NodeDetail &node_detai
   return ge::SUCCESS;
 }
 
-ge::Status GetReduceCost(RegReducePerf reduce_perf, const NodeDetail &node_detail, const Expr &count, Expr &cost)
-{
+ge::Status GetReduceCost(RegReducePerf reduce_perf, const NodeDetail &node_detail, const Expr &count, Expr &cost) {
   PerfOutputInfo perf_out;
   GE_ASSERT_SUCCESS(reduce_perf(MakeMicroNode(node_detail, count), perf_out));
   cost = CreateExpr(0);
@@ -382,28 +384,26 @@ ge::Status GetReduceCost(RegReducePerf reduce_perf, const NodeDetail &node_detai
   return ge::SUCCESS;
 }
 
-ge::Status AddNonReuseCopyCost(const ReduceApiPerfContext &context, const Expr &count, Expr &cost)
-{
+ge::Status AddNonReuseCopyCost(const ReduceApiPerfContext &context, const Expr &count, Expr &cost) {
   if (context.is_reuse_source) {
     return ge::SUCCESS;
   }
   Expr copy_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(GetPerf({kUb2ub, context.node_detail.input_dtype[0], context.node_detail.output_dtype[0], {count},
-                             CreateExpr(0)},
-                            copy_cost));
+  GE_ASSERT_SUCCESS(
+      GetPerf({kUb2ub, context.node_detail.input_dtype[0], context.node_detail.output_dtype[0], {count}, CreateExpr(0)},
+              copy_cost));
   cost = cost + copy_cost;
   return ge::SUCCESS;
 }
 
 ge::Status SelectByAlignment(const std::string &var_name, const Expr &align_key, const Expr &aligned_cost,
-                             const Expr &unaligned_cost, PerfOutputInfo &perf, Expr &cost)
-{
+                             const Expr &unaligned_cost, PerfOutputInfo &perf, Expr &cost) {
   auto aligned_case = std::make_shared<IfCase>(aligned_cost);
   GE_ASSERT_NOTNULL(aligned_case);
   auto unaligned_case = std::make_shared<IfCase>(unaligned_cost);
   GE_ASSERT_NOTNULL(unaligned_case);
-  TernaryOp ternary_op = TernaryOp(CondType::K_EQ, align_key, CreateExpr(0), std::move(aligned_case),
-                                   std::move(unaligned_case));
+  TernaryOp ternary_op =
+      TernaryOp(CondType::K_EQ, align_key, CreateExpr(0), std::move(aligned_case), std::move(unaligned_case));
   cost = CreateExpr(var_name.c_str());
   ternary_op.SetVariable(cost);
   perf.ternary_ops[cost] = ternary_op;
@@ -411,8 +411,7 @@ ge::Status SelectByAlignment(const std::string &var_name, const Expr &align_key,
 }
 
 ge::Status BuildArB64AlignedCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                                 ElementwisePerf elementwise_perf, Expr &cost)
-{
+                                 ElementwisePerf elementwise_perf, Expr &cost) {
   (void)elementwise_perf;
   const auto &nd = context.node_detail;
   const Expr first = nd.input_dims[0];
@@ -429,8 +428,7 @@ ge::Status BuildArB64AlignedCost(const ReduceApiPerfContext &context, RegReduceP
 }
 
 ge::Status BuildArB64UnalignedCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                                   ElementwisePerf elementwise_perf, Expr &cost)
-{
+                                   ElementwisePerf elementwise_perf, Expr &cost) {
   (void)elementwise_perf;
   const auto &nd = context.node_detail;
   const Expr first = nd.input_dims[0];
@@ -445,8 +443,7 @@ ge::Status BuildArB64UnalignedCost(const ReduceApiPerfContext &context, RegReduc
 }
 
 ge::Status BuildArB64Cost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                          ElementwisePerf elementwise_perf, PerfOutputInfo &perf, Expr &cost)
-{
+                          ElementwisePerf elementwise_perf, PerfOutputInfo &perf, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr last = nd.input_dims[1];
   const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
@@ -459,8 +456,7 @@ ge::Status BuildArB64Cost(const ReduceApiPerfContext &context, RegReducePerf red
 }
 
 ge::Status BuildArNormalAlignedCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                                    ElementwisePerf elementwise_perf, Expr &cost)
-{
+                                    ElementwisePerf elementwise_perf, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr first = nd.input_dims[0];
   const Expr last = nd.input_dims[1];
@@ -485,15 +481,14 @@ ge::Status BuildArNormalAlignedCost(const ReduceApiPerfContext &context, RegRedu
 }
 
 ge::Status BuildArNormalUnalignedCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                                      ElementwisePerf elementwise_perf, Expr &cost)
-{
+                                      ElementwisePerf elementwise_perf, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr first = nd.input_dims[0];
   const Expr last = nd.input_dims[1];
-  const Expr segment_first = IsByteSupportedDtype(nd.input_dtype[0]) ? ge::sym::Min(first, CreateExpr(kOneStride))
-                                                                     : first;
-  const Expr segments = IsByteSupportedDtype(nd.input_dtype[0]) ? ge::sym::Ceiling(first / CreateExpr(kOneStride))
-                                                                : CreateExpr(1);
+  const Expr segment_first =
+      IsByteSupportedDtype(nd.input_dtype[0]) ? ge::sym::Min(first, CreateExpr(kOneStride)) : first;
+  const Expr segments =
+      IsByteSupportedDtype(nd.input_dtype[0]) ? ge::sym::Ceiling(first / CreateExpr(kOneStride)) : CreateExpr(1);
   Expr reduce_cost = CreateExpr(0);
   Expr fold_cost = CreateExpr(0);
   GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, segment_first * last, reduce_cost));
@@ -504,8 +499,7 @@ ge::Status BuildArNormalUnalignedCost(const ReduceApiPerfContext &context, RegRe
 }
 
 ge::Status BuildArNormalCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                             ElementwisePerf elementwise_perf, PerfOutputInfo &perf, Expr &cost)
-{
+                             ElementwisePerf elementwise_perf, PerfOutputInfo &perf, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr last = nd.input_dims[1];
   const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
@@ -518,8 +512,7 @@ ge::Status BuildArNormalCost(const ReduceApiPerfContext &context, RegReducePerf 
 }
 
 ge::Status BuildRaAlignedCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                              ElementwisePerf elementwise_perf, bool b64, Expr &cost)
-{
+                              ElementwisePerf elementwise_perf, bool b64, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr first = nd.input_dims[0];
   const Expr last = nd.input_dims[1];
@@ -539,8 +532,7 @@ ge::Status BuildRaAlignedCost(const ReduceApiPerfContext &context, RegReducePerf
 }
 
 ge::Status BuildRaUnalignedCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                                ElementwisePerf elementwise_perf, bool b64, Expr &cost)
-{
+                                ElementwisePerf elementwise_perf, bool b64, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr first = nd.input_dims[0];
   const Expr last = nd.input_dims[1];
@@ -558,8 +550,7 @@ ge::Status BuildRaUnalignedCost(const ReduceApiPerfContext &context, RegReducePe
 }
 
 ge::Status BuildRaB64Cost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                          ElementwisePerf elementwise_perf, PerfOutputInfo &perf, Expr &cost)
-{
+                          ElementwisePerf elementwise_perf, PerfOutputInfo &perf, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr last = nd.input_dims[1];
   const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
@@ -572,8 +563,7 @@ ge::Status BuildRaB64Cost(const ReduceApiPerfContext &context, RegReducePerf red
 }
 
 ge::Status BuildRaNormalCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                             ElementwisePerf elementwise_perf, PerfOutputInfo &perf, Expr &cost)
-{
+                             ElementwisePerf elementwise_perf, PerfOutputInfo &perf, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr last = nd.input_dims[1];
   const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
@@ -586,13 +576,15 @@ ge::Status BuildRaNormalCost(const ReduceApiPerfContext &context, RegReducePerf 
 }
 
 // Multi-reduce merge cost
-ge::Status BuildMergeCost(const ReduceApiPerfContext &context, ElementwisePerf elementwise_perf, Expr &cost)
-{
+ge::Status BuildMergeCost(const ReduceApiPerfContext &context, ElementwisePerf elementwise_perf, Expr &cost) {
   cost = PipeBarrierVPerf();
   if (context.merge_mode == ReduceMergeMode::kCopy) {
     Expr ub_copy_res = CreateExpr(0);
-    GE_ASSERT_SUCCESS(GetPerf({kUb2ub, context.node_detail.input_dtype[0], context.node_detail.output_dtype[0],
-                               {context.merge_size}, CreateExpr(0)},
+    GE_ASSERT_SUCCESS(GetPerf({kUb2ub,
+                               context.node_detail.input_dtype[0],
+                               context.node_detail.output_dtype[0],
+                               {context.merge_size},
+                               CreateExpr(0)},
                               ub_copy_res));
     cost = cost + ub_copy_res;
   } else if (context.merge_mode == ReduceMergeMode::kMergeByElementwise) {
@@ -608,8 +600,7 @@ ge::Status BuildMergeCost(const ReduceApiPerfContext &context, ElementwisePerf e
 }  // namespace
 
 ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                         ElementwisePerf elementwise_perf, PerfOutputInfo &perf)
-{
+                         ElementwisePerf elementwise_perf, PerfOutputInfo &perf) {
   GE_ASSERT_SUCCESS(ValidateReduceContext(context));
   Expr total = CreateExpr(0);
   const bool is_b64 = IsB64Dtype(context.node_detail.input_dtype[0]);
@@ -632,13 +623,11 @@ ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, RegReducePerf redu
   return ge::SUCCESS;
 }
 
-ge::Status ReduceMinPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf)
-{
+ge::Status ReduceMinPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf) {
   return ReduceApiPerf(context, ascendcperf_v2::ReduceMinPerf, ascendcperf_v2::MinPerf, perf);
 }
 
-ge::Status ReduceMaxPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf)
-{
+ge::Status ReduceMaxPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf) {
   return ReduceApiPerf(context, ascendcperf_v2::ReduceMaxPerf, ascendcperf_v2::MaxPerf, perf);
 }
 }  // namespace ascendcapi_v2

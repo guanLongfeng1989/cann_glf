@@ -404,7 +404,7 @@ REG_ASC_IR(LogicalNot)
 REG_ASC_IR(Max)
     .Impl(v2_soc_versions, {ge::ascir::AscIrImplCreator<ge::ascir::MaxAscIrAttImplV2>(),
                             ge::ascir::AscIrImplCreator<ge::ascir::MaxAscIrCodegenImplV2>(),
-                            {{"T", TensorType{DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_UINT32, DT_BF16, DT_FLOAT16, DT_FLOAT, DT_INT64, DT_UINT64}}}});
+                            {{"T", TensorType{DT_INT8, DT_UINT8, DT_INT16, DT_INT32, DT_BF16, DT_FLOAT16, DT_FLOAT, DT_INT64}}}});
 
 REG_ASC_IR(Sum)
     .Impl(v2_soc_versions, {ge::ascir::AscIrImplCreator<ge::ascir::SumAscIrAttImplV2>(),
@@ -414,7 +414,7 @@ REG_ASC_IR(Sum)
 REG_ASC_IR(Min)
     .Impl(v2_soc_versions, {ge::ascir::AscIrImplCreator<ge::ascir::MinAscIrAttImplV2>(),
                             ge::ascir::AscIrImplCreator<ge::ascir::MinAscIrCodegenImplV2>(),
-                            {{"T", TensorType{DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_UINT32, DT_BF16, DT_FLOAT16, DT_FLOAT, DT_INT64, DT_UINT64}}}});
+                            {{"T", TensorType{DT_INT8, DT_UINT8, DT_INT16, DT_INT32, DT_BF16, DT_FLOAT16, DT_FLOAT, DT_INT64}}}});
 
 REG_ASC_IR(Mean)
     .Impl(v2_soc_versions, {ge::ascir::AscIrImplCreator<ge::ascir::MeanAscIrAttImplV2>(),
