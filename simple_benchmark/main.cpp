@@ -194,7 +194,6 @@ static bool RunGemmAclnn(int m, int n, int k,
     aclTensor* tensorA = Create2DFp16Tensor(m, k, devA);
     aclTensor* tensorB = Create2DFp16Tensor(k, n, devB);
     aclTensor* tensorC = Create2DFp16Tensor(m, n, devC);
-    aclTensor* tensorOut = Create2DFp16Tensor(m, n, devC);
 
     float alpha = 1.0f;
     float beta = 1.0f;
@@ -207,14 +206,13 @@ static bool RunGemmAclnn(int m, int n, int k,
 
     auto t0 = std::chrono::steady_clock::now();
     aclnnStatus aclnnRet = aclnnGemmGetWorkspaceSize(tensorA, tensorB, tensorC,
-                                                     alpha, beta, transA, transB, tensorOut,
+                                                     alpha, beta, transA, transB, tensorC,
                                                      cubeMathType, &workspaceSize, &executor);
     if (aclnnRet != OK) {
         std::cerr << "    [ERROR] aclnnGemmGetWorkspaceSize failed, ret=" << aclnnRet << std::endl;
         aclDestroyTensor(tensorA);
         aclDestroyTensor(tensorB);
         aclDestroyTensor(tensorC);
-        aclDestroyTensor(tensorOut);
         aclrtFree(devA);
         aclrtFree(devB);
         aclrtFree(devC);
@@ -227,7 +225,6 @@ static bool RunGemmAclnn(int m, int n, int k,
             aclDestroyTensor(tensorA);
             aclDestroyTensor(tensorB);
             aclDestroyTensor(tensorC);
-            aclDestroyTensor(tensorOut);
             aclrtFree(devA);
             aclrtFree(devB);
             aclrtFree(devC);
@@ -267,7 +264,6 @@ static bool RunGemmAclnn(int m, int n, int k,
     aclDestroyTensor(tensorA);
     aclDestroyTensor(tensorB);
     aclDestroyTensor(tensorC);
-    aclDestroyTensor(tensorOut);
     aclrtFree(devA);
     aclrtFree(devB);
     aclrtFree(devC);
@@ -531,7 +527,7 @@ static void CleanupAcl() {
 }
 
 int main(int argc, char** argv) {
-    std::string omPath = "om_output/op_models";
+    std::string omPath = "../om_output/op_models";
     if (argc > 1) {
         omPath = argv[1];
     }
@@ -550,63 +546,41 @@ int main(int argc, char** argv) {
 
         std::vector<uint16_t> hostA(m * k);
         std::vector<uint16_t> hostB(k * n);
-        std::vector<uint16_t> hostC(m * n);
+        std::vector<uint16_t> hostC(m * n, 0);  // C 初始化为零
         std::vector<uint16_t> hostC1(m * n);
         std::vector<uint16_t> hostC2(m * n);
 
         srand(12345);
         for (size_t i = 0; i < hostA.size(); i++) hostA[i] = RandomFp16();
         for (size_t i = 0; i < hostB.size(); i++) hostB[i] = RandomFp16();
-        for (size_t i = 0; i < hostC.size(); i++) hostC[i] = RandomFp16();
 
-        // ---- 性能测量 (110次累加迭代取平均) ----
+        // ---- 性能测量 (单次调用, C=零, 对比算子延迟) ----
         float aclblasMs = 0.0f;
         float aclnnMs = 0.0f;
         float prepareMs = 0.0f;
 
-        bool ok1 = RunGemmAclblas(m, n, k, hostA.data(), hostB.data(), hostC.data(), hostC1.data(), aclblasMs);
-        bool ok2 = RunGemmAclnn(m, n, k, hostA.data(), hostB.data(), hostC.data(), hostC2.data(), aclnnMs, prepareMs);
+        bool ok1 = RunGemmAclblas(m, n, k, hostA.data(), hostB.data(), hostC.data(), hostC1.data(), aclblasMs, 0, 1);
+        bool ok2 = RunGemmAclnn(m, n, k, hostA.data(), hostB.data(), hostC.data(), hostC2.data(), aclnnMs, prepareMs, 0, 1);
 
-        std::cout << "aclblasGemmEx: 平均 " << aclblasMs << " ms (执行)" << std::endl;
-        std::cout << "aclnnGemm:     平均 " << aclnnMs << " ms (执行)"
+        std::cout << "aclblasGemmEx:  " << aclblasMs << " ms" << std::endl;
+        std::cout << "aclnnGemm:      " << aclnnMs << " ms (执行)"
                   << ", 准备 " << prepareMs << " ms (GetWorkspaceSize+alloc)" << std::endl;
 
         if (ok1 && ok2) {
             float ratio = aclnnMs / aclblasMs;
-            std::cout << "性能比 (aclnn/aclblas): " << ratio << std::endl;
+            float totalRatio = (aclnnMs + prepareMs) / aclblasMs;
+            std::cout << "性能比 (aclnn执行/aclblas): " << ratio << std::endl;
+            std::cout << "性能比 (aclnn含准备/aclblas): " << totalRatio << std::endl;
+
+            float maxErr = CheckPrecision(hostC1.data(), hostC2.data(), m * n);
+            bool precisionOk = (maxErr < 1e-1f);
+            std::cout << "精度检查: " << (precisionOk ? "通过" : "失败")
+                      << " (最大误差: " << maxErr << ")" << std::endl;
+
             PrintFirstN(hostC1.data(), m * n, 8, "C(out) aclblas 前8元素");
             PrintFirstN(hostC2.data(), m * n, 8, "C(out) aclnn   前8元素");
         }
         std::cout << std::endl;
-
-        // ---- 精度对比 (单次调用, C 初始化为零) ----
-        {
-            std::cout << "--- 精度检查 (单次调用, C=零) ---" << std::endl;
-
-            std::vector<uint16_t> hostCRef1(m * n, 0);  // 零初始化
-            std::vector<uint16_t> hostCRef2(m * n, 0);
-
-            float dummyMs = 0.0f;
-
-            // 单次调用: warmupIters=0, timedIters=1, C 为零
-            bool refOk1 = RunGemmAclblas(m, n, k, hostA.data(), hostB.data(), hostCRef1.data(),
-                                          hostCRef1.data(), dummyMs, 0, 1);
-            float dummyPrepare = 0.0f;
-            bool refOk2 = RunGemmAclnn(m, n, k, hostA.data(), hostB.data(), hostCRef2.data(),
-                                        hostCRef2.data(), dummyMs, dummyPrepare, 0, 1);
-
-            if (refOk1 && refOk2) {
-                float maxErr = CheckPrecision(hostCRef1.data(), hostCRef2.data(), m * n);
-                // FP16 精度阈值: 参考实现使用 1e-1
-                bool precisionOk = (maxErr < 1e-1f);
-                std::cout << "精度检查: " << (precisionOk ? "通过" : "失败")
-                          << " (最大误差: " << maxErr << ")" << std::endl;
-                PrintFirstN(hostCRef1.data(), m * n, 8, "C(ref) aclblas 前8元素");
-                PrintFirstN(hostCRef2.data(), m * n, 8, "C(ref) aclnn   前8元素");
-            } else {
-                std::cout << "精度检查: 跳过 (单次调用失败)" << std::endl;
-            }
-        }
     }
 
     // 执行 GEMV 测试

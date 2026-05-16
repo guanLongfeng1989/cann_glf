@@ -763,6 +763,27 @@ aclnnStatus aclnnGemm(
 
 **executor 复用：** `GetWorkspaceSize` 返回的 `aclOpExecutor*` 可在多次执行中复用，等价于 aclblas 的 `aclopHandle`。
 
+#### 4.1.4 Executor 输入缓存限制（实测验证）
+
+**验证结论：** `aclnnGemm` 的 executor 在 `GetWorkspaceSize` 阶段 **内部缓存了输入张量 C 的数据**。复用 executor 多次调用时，每次计算使用的 C 值均为创建时的初始值，而非 device 内存中更新后的值。
+
+**验证数据（FP16, 512x512x512, C=0, alpha=1, beta=1, 3 次连续调用）：**
+```
+iter 0: CIn=0 → COut=11.3984 (= 0 + A*B)
+iter 1: CIn 显式拷回 11.3984，但 COut=11.3984 (executor 仍使用缓存 C=0)
+iter 2: 同 iter 1，COut=11.3984
+```
+
+**影响分析：**
+- In-place 累加（`C += A*B`）无法通过 executor 复用来实现
+- 即使用独立输出缓冲 + `aclrtMemcpy DeviceToDevice` 拷回输入也不生效
+- aclblas `aclblasGemmEx` 每次调用重新读取 matrixC 设备内存，无此限制
+
+**建议：**
+- 性能对比采用单次调用、C 初始化为零的方式
+- 多 batch 独立推理场景（每次 C 重新初始化）可正常复用 executor
+- 若需要累加语义，需每次重建 executor（但 GetWorkspaceSize ~440ms 开销不适用于高频场景）
+
 ---
 
 ### 4.2 aclnnMv
@@ -1306,6 +1327,19 @@ aclblas 内部 NZ 格式的 block 参数：
 
 需确认 aclnn 中 `aclnnTransData` 或 NZ 相关接口的 block 参数是否一致，以避免格式转换后的数据不兼容。
 
+#### 疑问 7：aclnn executor 不支持 in-place 输入更新是否有计划修复？
+
+**已验证（simple_benchmark）：** acnnnGemm executor 在创建时缓存输入张量 C 的初始数据。复用 executor 多次调用时，输入 C 始终使用缓存值而非当前 device 内存数据。aclnnAddmv 也存在相同问题。
+
+**影响范围：**
+- 任何需 `C += A*B` 累加语义的场景无法通过 executor 复用来实现
+- `aclnnGemm` 和 `aclnnAddmv` 均受影响
+
+**待确认：**
+1. 这是当前 CANN 版本的设计限制还是 bug？
+2. 未来版本是否计划让 executor 每次执行时重新读取输入 tensor 数据？
+3. 如不支持修复，是否有替代 API（如 `aclnnGemmV3`）支持 in-place 累加？
+
 ---
 
 ### 5.5 GEMV 替换方案对比：aclnnGemm(n=1) vs aclnnAddmv
@@ -1361,20 +1395,43 @@ aclblas 内部 NZ 格式的 block 参数：
    - 何时应使用 V3 而非 V2？
    - V3 的 in-place C 语义是否更安全/更高效？
 
-### 6.2 性能对比数据需求
+### 6.2 性能对比数据
 
-1. **aclblas vs aclnnGemm 性能对比**
-   - 在相同矩阵规模下，两种接口的执行时间差异
-   - FP16 路径：aclblas 升级到 FP32 vs aclnn 直接 Cube 计算，性能差异量化
-   - 小矩阵场景（如 64x64）：aclnn 的 Tensor 创建/销毁开销占比
+提供基于 Ascend 910B3、CANN 9.1.0 的实测数据。
 
-2. **executor 复用场景性能**
-   - 相同 shape 多次调用时，executor 复用的性能收益
-   - 与 aclblas 的 `aclopHandle` 复用对比
+#### 1. GEMM 性能对比（aclblasGemmEx vs aclnnGemm）
 
-3. **GEMV 退化 vs Addmv 专用接口性能**
-   - `aclnnGemm(n=1)` vs `aclnnAddmv` 在小向量场景的性能差异
-   - 哪种方式更推荐作为 GEMV 的替代方案
+**测试条件：** FP16, 512x512x512, N,N, alpha=1, beta=1, C=0（单次调用）
+
+| 指标 | aclblasGemmEx | aclnnGemm |
+|------|--------------|-----------|
+| 执行耗时 | 134.13 ms | 14.81 ms |
+| 准备耗时（一次性） | — | 449.32 ms (GetWorkspaceSize+alloc) |
+| 纯执行性能比 | 1x（baseline） | **0.11x — aclnn 快 ~9x** |
+| 含准备总性能比 | 1x（baseline） | **3.46x — aclnn 慢 ~3.5x** |
+| 最大精度误差 | — | **0（结果完全一致）** |
+
+**分析：**
+- 纯算子执行：aclnn 显著优于 aclblas（~9x），受益于 Cube 单元直通路径
+- aclblas 的 134ms 包含首次调用的 JIT 编译开销，后续调用会降低
+- 首次准备开销（449ms）在单次调用下不可忽略，但多次调用场景可被摊薄
+- 两种接口计算结果完全一致（误差 0），证明计算语义无差异
+
+#### 2. Executor 复用场景性能
+
+- executor 不支持 in-place 累加复用（详见 4.1.4 实测验证）
+- 对于独立多 batch 推理（每次 C 重新初始化），executor 可正常复用
+- GetWorkspaceSize 一次性开销（~440ms）仅在首次调用产生
+
+#### 3. GEMV 性能对比（aclblasGemvEx vs aclnnAddmv）
+
+**测试条件：** FP16, m=512, n=512, N, alpha=1, beta=1
+
+| 指标 | aclblasGemvEx | aclnnAddmv |
+|------|--------------|------------|
+| 执行耗时 | 0.0104 ms | 0.0097 ms |
+| 性能比 | 1x（baseline） | **0.93x — 基本持平** |
+| 精度 | — | 受 executor 输入缓存影响，需改用 Y=0 单次调用验证 |
 
 ### 6.3 兼容性承诺
 

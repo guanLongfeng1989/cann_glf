@@ -6,6 +6,7 @@
 
 1. **GEMM**: aclblasGemmEx vs aclnnGemm
    - FP16, 512x512x512, N,N, alpha=1.0, beta=1.0
+   - C 初始化为零，单次调用对比算子延迟
 
 2. **GEMV**: aclblasGemvEx vs aclnnAddmv
    - FP16, m=512,n=512, N, alpha=1.0, beta=1.0
@@ -44,14 +45,9 @@ make
 === ACLBLAS vs ACLNN 性能对比 ===
 
 --- 测试 1: GEMM (FP16, 512x512x512, N,N, alpha=1.0, beta=1.0) ---
-aclblasGemmEx: 平均 X.XXX ms
-aclnnGemm:     平均 Y.XXX ms
+aclblasGemmEx:  XXX.XXX ms
+aclnnGemm:      YY.YYY ms (执行), 准备 ZZZ.ZZZ ms (GetWorkspaceSize+alloc)
 性能比 (aclnn/aclblas): Z.ZZZ
-精度检查: 通过 (最大误差: 0.000123)
-
---- 测试 2: GEMV (FP16, m=512,n=512, N, alpha=1.0, beta=1.0) ---
-aclblasGemvEx: 平均 X.XXX ms
-aclnnAddmv:    平均 Y.XXX ms
-性能比 (aclnn/aclblas): Z.ZZZ
-精度检查: 通过 (最大误差: 0.000123)
-```
+精度检查: 通过 (最大误差: 0)
+  C(out) aclblas 前8元素 [11.3984, -7.63281, ...]
+  C(out) aclnn   前8元素 [11.3984, -7.63281, ...]
