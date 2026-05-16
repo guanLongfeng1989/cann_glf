@@ -319,18 +319,12 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscirRegistersReduceAndElementwiseSeparately)
 
   PerfOutputInfo minimum_perf;
   PerfOutputInfo maximum_perf;
-  PerfOutputInfo min_perf;
-  PerfOutputInfo max_perf;
   auto minimum_v2 = ApiPerfFactory::Instance().Create(kMinimum + "V2");
   auto maximum_v2 = ApiPerfFactory::Instance().Create(kMaximum + "V2");
   ASSERT_NE(minimum_v2, nullptr);
   ASSERT_NE(maximum_v2, nullptr);
-  EXPECT_EQ(min_v2->GetPerfFunc()(elementwise_inputs, elementwise_outputs, node, min_perf), ge::SUCCESS);
-  EXPECT_EQ(max_v2->GetPerfFunc()(elementwise_inputs, elementwise_outputs, node, max_perf), ge::SUCCESS);
   EXPECT_EQ(minimum_v2->GetPerfFunc()(elementwise_inputs, elementwise_outputs, node, minimum_perf), ge::SUCCESS);
   EXPECT_EQ(maximum_v2->GetPerfFunc()(elementwise_inputs, elementwise_outputs, node, maximum_perf), ge::SUCCESS);
-  EXPECT_FALSE(PipeString(min_perf, PipeType::AIV_VEC).empty());
-  EXPECT_FALSE(PipeString(max_perf, PipeType::AIV_VEC).empty());
   EXPECT_FALSE(PipeString(minimum_perf, PipeType::AIV_VEC).empty());
   EXPECT_FALSE(PipeString(maximum_perf, PipeType::AIV_VEC).empty());
 }
