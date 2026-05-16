@@ -45,11 +45,11 @@ GE作为CANN栈的核心组件，与以下模块交互：
 ### 核心功能
 
 1. **算子刷新控制接口**：提供ArgsUpdateSinkableOp接口，算子继承并实现UpdateHostArgs方法
-2. **Context复用机制**：UpdateHostArgsContext完全继承EagerOpExecutionContext，无新增成员
+2. **Context复用机制**：UpdateArgsContext完全继承EagerOpExecutionContext，无新增成员
 3. **I/O地址更新**：CustomTaskInfo手动更新EagerContext中的I/O地址（通过MutableInput/MutableOutput）
 4. **Workspace固定传递**：Workspace通过AdditionalOutput传递，地址固定不变
 5. **Allocation映射共用**：ArgsIoAddrsUpdater.Init建立allocation_id映射（仅I/O地址）
-6. **AdditionalInput扩展**：新增kHostArgsBuffer/kHostArgsSize/kDeviceArgs传递args信息
+6. **AdditionalOutput扩展**：新增kKernelArgsHost/kKernelArgsDevice传递KernelArgs信息
 
 ### 刷新流程差异
 
@@ -64,7 +64,7 @@ GE作为CANN栈的核心组件，与以下模块交互：
 ## 设计约束
 
 1. **一个operator只支持一种模式**：Mode A与Mode B互斥，不应同时继承AnnotatedKernelArgs和ArgsUpdateSinkableOp
-2. **POD约束**：UpdateHostArgsContext必须保持POD约束（无虚函数，无新增成员）
+2. **POD约束**：UpdateArgsContext必须保持POD约束（无虚函数，无新增成员）
 3. **Workspace固定内存**：Workspace地址运行期间不变，Mode B不刷新workspace地址
 4. **性能约束**：执行热路径禁止动态内存分配、禁止非必要日志
 5. **接口兼容**：新接口在老版本框架上编译失败（编译期可检测）
@@ -126,13 +126,11 @@ classDiagram
         +GetOutputTensor(size_t index) Tensor*
         +LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
     }
-    class UpdateHostArgsContext {
-        +GetInputTensorAddr(size_t index) uintptr_t
-        +GetOutputTensorAddr(size_t index) uintptr_t
-        +GetWorkspaceAddr() uintptr_t
-        +GetKernelArgs(Placement placement) const KernelArgs&
+    class UpdateArgsContext {
+        +GetKernelArgs(Placement placement) const std::vector~KernelArgs~
+        +GetWorkspaceAddr() std::vector~uintptr_t~
     }
-    EagerOpExecutionContext <|-- UpdateHostArgsContext
+    EagerOpExecutionContext <|-- UpdateArgsContext
     class KernelLauncher {
         <<interface>>
         +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
@@ -181,7 +179,7 @@ sequenceDiagram
     participant Launcher as SinkOpKernelLauncher
     participant TaskInfo as CustomTaskInfo
     participant VaPool as VaPoolManager
-    participant UpdateCtx as UpdateHostArgsContext
+    participant UpdateCtx as UpdateArgsContext
 
     %% Distribute phase
     rect rgb(200, 220, 240)
@@ -189,7 +187,7 @@ sequenceDiagram
         TaskInfo->>TaskInfo: args_update_op_ = dynamic_cast ArgsUpdateSinkableOp
         TaskInfo->>TaskInfo: kernel_launcher_ = make_unique SinkOpKernelLauncher this
         TaskInfo->>Ctx: construct eager_context_holder_
-        Note right of Ctx: AdditionalInputs: kKernelLauncher + kArgsMemoryInfo nullptr
+        Note right of Ctx: AdditionalInputs: kKernelLauncher + AdditionalOutput kKernelArgsHost kKernelArgsDevice
         TaskInfo->>Op: Execute eager_context
     end
 
@@ -209,9 +207,9 @@ sequenceDiagram
         TaskInfo->>VaPool: Allocate args_size
         VaPool-->>TaskInfo: return va_ptr host_addr size segment_id
         TaskInfo->>TaskInfo: select copy method based on placement
-        TaskInfo->>TaskInfo: args_memory_info_ = host_addr size va_ptr
-        TaskInfo->>Ctx: MutableInput kArgsMemoryInfo Set args_memory_info_
-        Note right of Ctx: placeholder filled
+        TaskInfo->>TaskInfo: fill kernel_args_host_ kernel_args_device_
+        TaskInfo->>Ctx: MutableOutput kKernelArgsHost kKernelArgsDevice Set
+        Note right of Ctx: AdditionalOutput filled
         TaskInfo->>TaskInfo: aclrtLaunchKernelWithConfig
     end
 
@@ -221,44 +219,44 @@ sequenceDiagram
         TaskInfo->>TaskInfo: check args_update_op_ not nullptr Mode B
         TaskInfo->>TaskInfo: ArgsIoAddrsUpdater GetArgsMemAllocationAndOffset
         TaskInfo->>TaskInfo: calculate new_addr from active_mem_base_addr
-        TaskInfo->>UpdateCtx: reinterpret_cast UpdateHostArgsContext eager_context
+        TaskInfo->>UpdateCtx: reinterpret_cast UpdateArgsContext eager_context
         TaskInfo->>UpdateCtx: MutableInput MutableOutput update IO addr
         TaskInfo->>Op: args_update_op_ UpdateHostArgs update_ctx
-        Op->>UpdateCtx: GetInputTensorAddr GetOutputTensorAddr get latest addr
-        Op->>UpdateCtx: GetHostArgsBuffer GetHostArgsSize get args buffer
+        Op->>UpdateCtx: GetInputTensor GetOutputTensor get latest addr
+        Op->>UpdateCtx: GetKernelArgs kPlacementHost get args buffer
         Op->>Op: fill args content to host_args_buffer
     end
 ```
 
-### Placeholder 机制
+### AdditionalOutput 传递机制
 
 ```mermaid
 flowchart TB
     subgraph Distribute["Distribute phase"]
         A1["construct KernelLauncher"]
         A2["construct eager_context_holder_"]
-        A3["AdditionalInputs: kKernelLauncher = launcher.get kArgsMemoryInfo = nullptr placeholder"]
+        A3["AdditionalInputs: kKernelLauncher AdditionalOutputs: kKernelArgsHost kKernelArgsDevice kWorkSpace"]
         A4["operator Execute"]
     end
 
     subgraph DoLaunch["DoLaunchKernel phase"]
         B1["VaPoolManager::Allocate"]
-        B2["fill args_memory_info_ member"]
+        B2["fill kernel_args_host_ kernel_args_device_"]
         B3["copy args buffer based on placement"]
-        B4["MutableInput kArgsMemoryInfo Set fill placeholder"]
+        B4["fill AdditionalOutput kKernelArgsHost kKernelArgsDevice"]
         B5["aclrtLaunchKernelWithConfig"]
     end
 
     subgraph Update["UpdateHostArgs phase"]
-        C1["operator call GetHostArgsBuffer"]
-        C2["get from ArgsMemoryInfo host_addr"]
+        C1["operator call GetKernelArgs kPlacementHost"]
+        C2["get from AdditionalOutput kernel_args_host_.args_data"]
         C3["operator fill args content"]
     end
 
     Distribute --> DoLaunch
     DoLaunch --> Update
 
-    A3 -.->|nullptr placeholder| B4
+    A3 -.->|AdditionalOutput slots reserved| B4
     B2 -.->|member variable| C2
     B4 -.->|fill pointer| C2
 ```
@@ -859,7 +857,7 @@ classDiagram
 ## 整体介绍
 
 Mode B提供operator-controlled refresh机制，允许算子在运行期间自主控制args内容刷新。核心设计思想：
-- **最小侵入**：UpdateHostArgsContext完全继承EagerOpExecutionContext，无新增成员
+- **最小侵入**：UpdateArgsContext完全继承EagerOpExecutionContext，无新增成员
 - **allocation映射共用**：ArgsIoAddrsUpdater.Init建立映射（Mode A+B共用）
 - **手动I/O更新**：CustomTaskInfo手动更新EagerContext中的I/O地址
 - **operator callback**：调用UpdateHostArgs让算子填充args内容
@@ -876,7 +874,7 @@ Mode B提供operator-controlled refresh机制，允许算子在运行期间自�
 
 | 输入项 | 来源 | 说明 |
 |--------|------|------|
-| UpdateHostArgsContext | CustomTaskInfo | Context提供I/O地址获取接口 |
+| UpdateArgsContext | CustomTaskInfo | Context提供I/O地址获取接口 |
 | operator类型 | BaseCustomOp | 继承ArgsUpdateSinkableOp标识为Mode B |
 
 #### 3. 处理
@@ -891,7 +889,7 @@ class ArgsUpdateSinkableOp : virtual public BaseCustomOp {
    * @param ctx Context提供I/O地址获取接口
    * @return 刷新状态码
    */
-  virtual graphStatus UpdateHostArgs(gert::UpdateHostArgsContext *ctx) = 0;
+  virtual graphStatus UpdateHostArgs(gert::UpdateArgsContext *ctx) = 0;
 
   ~ArgsUpdateSinkableOp() override = default;
 };
@@ -901,7 +899,7 @@ class ArgsUpdateSinkableOp : virtual public BaseCustomOp {
 **关键设计**：
 - `virtual public BaseCustomOp`解决菱形继承问题
 - UpdateHostArgs为纯虚函数，算子必须实现
-- 传递UpdateHostArgsContext指针（非const，允许算子获取地址）
+- 传递UpdateArgsContext指针（非const，允许算子获取地址）
 
 #### 4. 输出
 
@@ -994,58 +992,53 @@ class MyOp : public EagerExecuteOp, public ArgsUpdateSinkableOp {
 - cfg 参数：新增 `aclrtLaunchKernelCfg *cfg` 参数（在 args 后、stream 前），当前传 nullptr
 - AdditionalOutput 传递：KernelArgs 通过 AdditionalOutput（kKernelArgsHost/kKernelArgsDevice）传递，算子用 GetKernelArgs(Placement) 获取
 
-### 功能需求2：UpdateHostArgsContext实现
+### 功能需求2：UpdateArgsContext实现
 
 #### 1. 介绍
 
-UpdateHostArgsContext完全继承EagerOpExecutionContext，提供I/O地址获取接口，无新增成员。
+UpdateArgsContext完全继承EagerOpExecutionContext，新增2个接口（GetKernelArgs和GetWorkspaceAddr），无新增成员。
 
 #### 2. 输入
 
 | 输入项 | 来源 | 说明 |
 |--------|------|------|
-| EagerOpExecutionContext | 已有 | 提供MutableInput/MutableOutput/GetInputTensor/GetInputValue等接口 |
-| AdditionalInputs | Distribute构造 | kArgsMemoryInfo传递args信息（ArgsMemoryInfo结构体指针） |
+| EagerOpExecutionContext | 已有 | 提供MutableInput/MutableOutput/GetInputTensor/GetOutputTensor等接口 |
+| AdditionalOutputs | DoLaunchKernel填充 | kKernelArgsHost/kKernelArgsDevice传递KernelArgs |
 | workspace | AdditionalOutput | 通过Outputs携带（AdditionalOutputIndex::kWorkSpace） |
 
 #### 3. 处理
 
 ```cpp
-// update_host_args_context.h（重命名为 update_args_context.h）
+// update_args_context.h
 class UpdateArgsContext : public EagerOpExecutionContext {
  public:
-  // 继承EagerOpExecutionContext，新增便捷接口
-
-  // 新增接口：算子便捷获取地址
-  uintptr_t GetInputTensorAddr(size_t index) const;    // 获取input tensor地址
-  uintptr_t GetOutputTensorAddr(size_t index) const;   // 获取output tensor地址
-  uintptr_t GetWorkspaceAddr() const;                  // 获取workspace地址
-
-  // 新增接口：通过AdditionalOutput获取KernelArgs
+  // 继承EagerOpExecutionContext，新增2个接口
+  
+  // 通过AdditionalOutput获取KernelArgs
   const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const;
-  std::vector<uintptr_t>& GetWorkspaceAddr() const;  // 返回workspace地址vector
-
-  // 注：保持POD约束（无新增成员变量）
-  // KernelArgs 通过 AdditionalOutputIndex::kKernelArgsHost/kKernelArgsDevice 传递
+  
+  // 获取workspace地址vector
+  std::vector<uintptr_t>& GetWorkspaceAddr() const;
+  
+  // 注：I/O地址通过继承的GetInputTensor/GetOutputTensor获取
+  // auto* tensor = GetInputTensor(io_index); uintptr_t addr = tensor->GetAddr();
 };
+
+// 注：保持POD约束（无新增成员变量）
+static_assert(sizeof(UpdateArgsContext) == sizeof(EagerOpExecutionContext));
 ```
 
-**新增接口实现细节**：
+**I/O地址获取方式（通过继承接口）**：
 
 ```cpp
-// 1. 通过继承的GetInputTensor封装
-uintptr_t UpdateArgsContext::GetInputTensorAddr(size_t index) const {
-  auto tensor = GetInputTensor(index);  // 继承自EagerOpExecutionContext
-  return tensor != nullptr ? reinterpret_cast<uintptr_t>(tensor->GetAddr()) : 0;
-}
+// I/O地址通过继承的接口获取：
+auto* input_tensor = ctx->GetInputTensor(io_index);  // 继承自EagerOpExecutionContext
+uintptr_t input_addr = input_tensor ? reinterpret_cast<uintptr_t>(input_tensor->GetAddr()) : 0;
 
-// 2. 通过继承的GetOutputTensor封装
-uintptr_t UpdateArgsContext::GetOutputTensorAddr(size_t index) const {
-  auto tensor = GetOutputTensor(index);  // 继承自EagerOpExecutionContext
-  return tensor != nullptr ? reinterpret_cast<uintptr_t>(tensor->GetAddr()) : 0;
-}
+auto* output_tensor = ctx->GetOutputTensor(io_index);  // 继承自EagerOpExecutionContext
+uintptr_t output_addr = output_tensor ? reinterpret_cast<uintptr_t>(output_tensor->GetAddr()) : 0;
 
-// 3. 通过AdditionalOutput获取KernelArgs
+// GetKernelArgs实现：
 const std::vector<KernelArgs>& UpdateArgsContext::GetKernelArgs(Placement placement) const {
   auto additional_output_start = GetAdditionalOutputStartIndex();  // protected接口
   size_t index = (placement == Placement::kPlacementHost) 
@@ -1054,10 +1047,10 @@ const std::vector<KernelArgs>& UpdateArgsContext::GetKernelArgs(Placement placem
   
   auto* kernel_args = GetOutputPointer<std::vector<KernelArgs>>(
       static_cast<size_t>(additional_output_start) + index);
-  return kernel_args != nullptr ? *kernel_args : empty_vector;
+  return kernel_args != nullptr ? *kernel_args : empty_kernel_args;
 }
 
-// 4. 通过AdditionalOutput获取workspace地址vector
+// GetWorkspaceAddr实现：
 std::vector<uintptr_t>& UpdateArgsContext::GetWorkspaceAddr() const {
   auto additional_output_start = GetAdditionalOutputStartIndex();
   auto* ws_vec = GetOutputPointer<std::vector<uintptr_t>>(
@@ -1082,7 +1075,7 @@ int64_t GetAdditionalOutputStartIndex() const {
 // POD约束保证：
 // 1. UpdateArgsContext无新增成员变量，sizeof与EagerOpExecutionContext相同
 // 2. 所有"新增能力"通过AdditionalOutput传递（存储在KernelContext.values数组）
-// 3. 便捷接口只是"封装函数"，从KernelContext.values中索引数据
+// 3. 新增接口只是"封装函数"，从KernelContext.values中索引数据
 // 4. 可安全reinterpret_cast强转（内存布局一致）
 ```
 
@@ -1102,7 +1095,7 @@ int64_t GetAdditionalOutputStartIndex() const {
 ```
 
 **关键设计点**：
-- **GetInputTensorAddr/GetOutputTensorAddr**：直接调用继承的GetInputTensor/GetOutputTensor，封装地址转换
+- **I/O地址通过继承接口获取**：GetInputTensor(io_index)->GetAddr() / GetOutputTensor(io_index)->GetAddr()
 - **GetKernelArgs**：调用继承的GetOutputPointer，从AdditionalOutput获取KernelArgs vector
 - **GetWorkspaceAddr**：返回workspace地址vector的引用
 - **POD约束保证**：所有接口都是"封装函数"，不存储任何数据，只是调用继承接口
@@ -1283,7 +1276,7 @@ Status CustomTaskInfo::UpdateHostArgs(
   args_io_addrs_updater_.GetArgsMemAllocationAndOffset(mem_allocs);
 
   // 步骤2：手动更新Input地址到EagerContext（强转后）
-  UpdateHostArgsContext* ctx = reinterpret_cast<UpdateHostArgsContext*>(eager_context_holder_.context_);
+  UpdateArgsContext* ctx = reinterpret_cast<UpdateArgsContext*>(eager_context_holder_.context_);
 
   for (size_t i = 0; i < input_count_; i++) {
     const auto &alloc = mem_allocs[i];
@@ -1350,72 +1343,71 @@ Workspace通过AdditionalOutput（AdditionalOutputIndex::kWorkSpace）传递，�
 #### 3. 处理
 
 ```cpp
-// Distribute时构造context（需要扩展AdditionalInput）
+// Distribute时构造context
 CustomTaskInfo::Distribute() {
   // ...
 
-  // 新增：构造 KernelLauncher
+  // 构造 KernelLauncher
   kernel_launcher_ = std::make_unique<SinkOpKernelLauncher>(this);
 
-  // 构造eager_context_holder（需要扩展AdditionalInput）
+  // 构造eager_context_holder（使用AdditionalOutput）
   eager_context_holder_ = gert::KernelRunContextBuilder()
       .Inputs(GetHoldersRawPtr(inputs_holder))  // Normal inputs: [inputs][outputs]
-.Inputs({sink_only_allocator_, stream_, kernel_launcher_.get(),  // kKernelLauncher
-                nullptr})  // placeholder: kArgsMemoryInfo
+      .Inputs({sink_only_allocator_, stream_, kernel_launcher_.get()})  // AdditionalInputs
       .Outputs(GetHoldersRawPtr(outputs_holder))
-      .Outputs({&ws_vec})  // workspace通过AdditionalOutput传递
+      .Outputs({&ws_vec, &kernel_args_host_, &kernel_args_device_})  // AdditionalOutputs
       .Build(op_desc_);
 }
 
-// UpdateHostArgs时，算子通过便捷接口获取信息
-// GetHostArgsBuffer内部实现：
-//   - GetAdditionalInputStartIndex()获取additional input起始索引
-//   - GetInputValue(additional_input_index + kHostArgsBuffer)获取host_args_addr_
-```
+// DoLaunchKernel时填充AdditionalOutput
+CustomTaskInfo::DoLaunchKernel(...) {
+  // ...
+  // 填充 AdditionalOutput
+  MutableOutput(kKernelArgsHost)->Set(&kernel_args_host_);
+  MutableOutput(kKernelArgsDevice)->Set(&kernel_args_device_);
+}
 ```
 
-**Input布局（Execute和UpdateHostArgs共用）**：
+**AdditionalOutput布局（Execute和UpdateHostArgs共用）**：
 
 ```
 eager_context_holder（Execute和UpdateHostArgs共用）：
 Normal Input布局：[inputs][outputs]
 Additional Input布局：
-  [kDeviceAllocator, kStream, kKernelLauncher]  // 前三个固定
-  [kArgsMemoryInfo]                              // Mode B placeholder（索引 3）
-Output布局：[output tensors][ws_vec（AdditionalOutput）]
+  [kDeviceAllocator, kStream, kKernelLauncher]  // 3个固定
+Normal Output布局：[output tensors]
+Additional Output布局：
+  [kWorkSpace]              // workspace地址vector
+  [kKernelArgsHost]         // KernelArgs host侧
+  [kKernelArgsDevice]       // KernelArgs device侧
 
-UpdateHostArgsContext新增接口实现方式：
-- GetInputTensorAddr：调用继承的GetInputTensor()->GetData()
-- GetOutputTensorAddr：调用继承的GetOutputTensor()->GetData()
-- GetWorkspaceAddr：调用继承的GetOutputPointer<ws_vec>(kWorkSpace)->GetAddr()
-- GetHostArgsBuffer：获取 ArgsMemoryInfo->host_addr（索引 3）
-- GetHostArgsSize：获取 ArgsMemoryInfo->args_size（索引 3）
-- GetDeviceArgs：获取 ArgsMemoryInfo->device_addr（索引 3）
+UpdateArgsContext接口实现方式：
+- GetInputTensor：继承自EagerOpExecutionContext
+- GetOutputTensor：继承自EagerOpExecutionContext
+- GetWorkspaceAddr：调用继承的GetOutputPointer<std::vector<uintptr_t>>(kWorkSpace)
+- GetKernelArgs：调用继承的GetOutputPointer<std::vector<KernelArgs>>(kKernelArgsHost/kKernelArgsDevice)
 ```
 
 **Workspace地址获取（代码实现）**：
 
 ```cpp
-// UpdateHostArgsContext::GetWorkspaceAddr实现（update_host_args_context.cc）
-uintptr_t UpdateHostArgsContext::GetWorkspaceAddr() const {
+// UpdateArgsContext::GetWorkspaceAddr实现（update_args_context.cc）
+std::vector<uintptr_t>& UpdateArgsContext::GetWorkspaceAddr() const {
   auto additional_output_start = GetAdditionalOutputStartIndex();
   if (additional_output_start < 0) {
-    return 0;
+    return empty_addr_vector;
   }
 
-  auto ws_vec = GetOutputPointer<std::vector<GertMemBlock*>>(
+  auto* ws_vec = GetOutputPointer<std::vector<uintptr_t>>(
       static_cast<size_t>(additional_output_start) +
       static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
 
-  if (ws_vec == nullptr || ws_vec->empty()) {
-    return 0;
-  }
-
-  return reinterpret_cast<uintptr_t>(ws_vec->front()->GetAddr());
+  return ws_vec != nullptr ? *ws_vec : empty_addr_vector;
 }
 
-// 算子在UpdateHostArgs中获取workspace地址（调用便捷接口）
-uintptr_t workspace_addr = ctx->GetWorkspaceAddr();
+// 算子在UpdateHostArgs中获取workspace地址（调用接口）
+auto& workspace_addrs = ctx->GetWorkspaceAddr();
+uintptr_t workspace_addr = workspace_addrs.empty() ? 0 : workspace_addrs[0];
 ```
 
 #### 4. 输出
@@ -1541,10 +1533,7 @@ inline uintptr_t GetDeviceArgs() const {
 
 #### 4. 输出
 
-| 输出项 | 目标 | 说明 |
-|--------|------|------|
-| AdditionalInput扩展 | EagerOpExecutionContext | 合并为1个索引（ArgsMemoryInfo） |
-| 便捷接口数据来源 | UpdateHostArgsContext | GetHostArgsBuffer等接口从ArgsMemoryInfo获取字段 |
+### 功能需求6：ArgsIoAddrsUpdater地址映射建立
 
 #### 1. 介绍
 
@@ -1588,30 +1577,6 @@ if (args_update_op != nullptr) {
 }
 ```
 
-// Mode A刷新流程（GenArgsRefreshInfos）
-void ArgsIoAddrsUpdater::GenArgsRefreshInfos(
-    std::vector<TaskArgsRefreshInfo> &infos,
-    uint64_t host_args_base_offset) {
-
-  // 返回I/O地址槽的刷新信息（不包含workspace）
-  for (size_t i = 0; i < v_mem_allocation_id_and_offset_.size(); i++) {
-    TaskArgsRefreshInfo info;
-    info.id = v_mem_allocation_id_and_offset_[i].id;
-    info.offset = v_mem_allocation_id_and_offset_[i].offset;
-    info.io_index = i;
-    info.args_offset = host_args_base_offset + i * sizeof(uint64_t);
-    infos.emplace_back(info);
-  }
-
-  // ModelArgsManager根据infos刷新args表（仅I/O地址）
-  // workspace地址不在args表中刷新，通过AdditionalOutput传递
-}
-
-// Mode B不调用SetArgIoAddrs
-// Mode B通过GetArgsMemAllocationAndOffset获取allocation映射
-// 然后手动更新I/O地址到EagerContext
-```
-
 **关键差异**：
 - **Mode A**：GenArgsRefreshInfos返回刷新信息，ModelArgsManager统一刷新args表（仅I/O地址）
 - **Mode B**：GetArgsMemAllocationAndOffset获取映射（I/O + workspace），手动更新I/O地址
@@ -1621,8 +1586,7 @@ void ArgsIoAddrsUpdater::GenArgsRefreshInfos(
 
 | 输出项 | 目标 | 说明 |
 |--------|------|------|
-| allocation映射 | v_mem_allocation_id_and_offset_ | `{id, offset, type}`数组（仅I/O地址） |
-| 刷新信息（Mode A） | ModelArgsManager | TaskArgsRefreshInfo数组（仅I/O地址，不含workspace） |
+| allocation映射 | v_mem_allocation_id_and_offset_ | `{id, offset, type}`数组（含I/O+workspace） |
 
 ---
 
@@ -1631,7 +1595,7 @@ void ArgsIoAddrsUpdater::GenArgsRefreshInfos(
 ### 可维护性
 
 1. **接口清晰**：ArgsUpdateSinkableOp接口明确，算子只需实现UpdateHostArgs方法
-2. **Context复用**：UpdateHostArgsContext无新增成员，复用EagerOpExecutionContext接口
+2. **Context复用**：UpdateArgsContext无新增成员，复用EagerOpExecutionContext接口
 3. **职责分离**：
    - ArgsIoAddrsUpdater：建立allocation映射
    - CustomTaskInfo：判断模式，手动更新I/O地址
@@ -1639,7 +1603,7 @@ void ArgsIoAddrsUpdater::GenArgsRefreshInfos(
 
 ### 可测试性
 
-1. **接口Mock**：可Mock UpdateHostArgsContext验证算子实现
+1. **接口Mock**：可Mock UpdateArgsContext验证算子实现
 2. **刷新验证**：可通过Mock ModelArgsManager验证I/O地址更新正确性
 3. **workspace验证**：验证workspace地址固定不变
 
