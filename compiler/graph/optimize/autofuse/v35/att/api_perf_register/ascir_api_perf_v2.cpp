@@ -339,6 +339,10 @@ ge::Status BuildReduceContext(const std::vector<TensorShapeInfo> &input_shapes,
       GE_ASSERT_TRUE(false, "Reduce codegen mode is unknown, node[%s].", node.name.c_str());
   }
   context.merge_size = GetMergeSize(output_shapes);
+  GELOGD("BuildReduceContext: node[%s], pattern[%s], codegen_mode[%d], merge_mode[%d], reuse[%d], merge_size[%s].",
+         node.name.c_str(), context.pattern == ascendcapi_v2::ReducePattern::kAR ? "AR" : "RA",
+         static_cast<int32_t>(node.reduce_codegen_info.mode), static_cast<int32_t>(context.merge_mode),
+         static_cast<int32_t>(context.is_reuse_source), context.merge_size.Str().get());
   return ge::SUCCESS;
 }
 
