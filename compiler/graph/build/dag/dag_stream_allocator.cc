@@ -10,7 +10,7 @@
 
 #include "graph/build/dag/dag_stream_allocator.h"
 #include "graph/build/dag/dag_log.h"
-#include "graph/build/dag/dag_stream_divide.h"     // Hopcroft_Karp
+#include "graph/build/dag/dag_stream_divide.h"     // HopcroftKarp
 #include "graph/build/dag/dag_cv_stream_merger.h"  // CvStreamMerger
 #include <map>                                     // std::map
 
@@ -64,38 +64,38 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
   MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld",
                    graph.GetName().c_str(), graph.GetNodeCount(),
                    config.max_stream_id, config.base_stream_id);
-  // 1. 构建节点ID映射（1-based索引，适配Hopcroft_Karp）
+  // 1. 构建节点ID映射（1-based索引，适配HopcroftKarp）
   auto all_nodes = graph.GetAllNodes();
   int32_t node_num = static_cast<int32_t>(all_nodes.size());
   std::map<int32_t, std::shared_ptr<DAGNode>> id_to_node;
   std::map<std::shared_ptr<DAGNode>, int32_t> node_to_id;
-  int32_t id = 1;  // Hopcroft_Karp使用1-based索引
+  int32_t id = 1;  // HopcroftKarp使用1-based索引
   for (auto& node : all_nodes) {
     id_to_node[id] = node;
     node_to_id[node] = id++;
   }
 
-  // 2. 构建Hopcroft_Karp算法并添加边
-  Hopcroft_Karp hk(node_num);
+  // 2. 构建HopcroftKarp算法并添加边
+  HopcroftKarp hk(node_num);
   for (auto& src : all_nodes) {
     int32_t u = node_to_id[src];
     for (auto& dst : src->GetOutputNodes()) {
       int32_t v = node_to_id[dst];
-      // 适配说明：Hopcroft_Karp内部使用 u -> v+node_num 的拆点表示
-      hk.add_edge(u, v + node_num, 1);
+      // HopcroftKarp内部使用 u -> v+node_num 的拆点表示
+      hk.AddEdge(u, v + node_num, 1);
     }
   }
 
   // 3. 计算最小路径覆盖
-  hk.min_stream();
-  auto routes = hk.get_route();  // 返回1-based节点索引路由
+  hk.MinStreamCover();
+  auto routes = hk.GetRoutes();  // 返回1-based节点索引路由
 
   // 4. 转换为0-based节点索引路由（适配CvStreamMerger）
   std::vector<std::vector<int32_t>> index_routes;
   for (auto& route : routes) {
     std::vector<int32_t> converted_route;
     for (auto& node_id : route) {
-      // 适配说明：Hopcroft_Karp返回1-based索引，转换为0-based
+      // HopcroftKarp返回1-based索引，转换为0-based
       converted_route.push_back(node_id - 1);
     }
     index_routes.push_back(converted_route);

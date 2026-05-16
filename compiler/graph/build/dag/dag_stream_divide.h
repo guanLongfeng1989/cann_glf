@@ -11,73 +11,78 @@
 #ifndef GE_GRAPH_BUILD_DAG_DAG_STREAM_DIVIDE_H_
 #define GE_GRAPH_BUILD_DAG_DAG_STREAM_DIVIDE_H_
 
-#include <bits/stdc++.h>
-using namespace std;
+#include <algorithm>
+#include <cstdint>
+#include <queue>
+#include <vector>
 
-const int INF = 0x3f3f3f3f;
-const int MAX_NODE = 1e6;
+constexpr int kInf = 0x3f3f3f3f;
+constexpr int64_t kMaxNode = 1000000;
 
 struct Edge {
-  int from, to, cap, flow;
-  Edge(int u, int v, int c, int f) : from(u), to(v), cap(c), flow(f) {}
+  int from_;
+  int to_;
+  int cap_;
+  int flow_;
+  Edge(int u, int v, int c, int f) : from_(u), to_(v), cap_(c), flow_(f) {}
 };
 
-class Hopcroft_Karp {
+class HopcroftKarp {
 
 public:
-  Hopcroft_Karp(int Nnodes) {
-    node_num = Nnodes;
-    n = node_num * 2 + 2;
-    s = 0;
-    t = node_num * 2 + 1;
-    edges.clear();
-    G.resize(n + 1);
-    vis.resize(n + 1, false);
-    dis.resize(n + 1, 0);
-    cur.resize(n + 1, 0);
-    for (int i = 1; i <= node_num; i++) {
-      add_edge(s, i, 1);
-      add_edge(i + node_num, t, 1);
+  explicit HopcroftKarp(int node_count) {
+    node_num_ = node_count;
+    n_ = node_num_ * 2 + 2;
+    s_ = 0;
+    t_ = node_num_ * 2 + 1;
+    edges_.clear();
+    G_.resize(n_ + 1);
+    vis_.resize(n_ + 1, false);
+    dis_.resize(n_ + 1, 0);
+    cur_.resize(n_ + 1, 0);
+    for (int i = 1; i <= node_num_; i++) {
+      AddEdge(s_, i, 1);
+      AddEdge(i + node_num_, t_, 1);
     }
   }
 
-  void add_edge(int from, int to, int cap) {
-    edges.push_back(Edge(from, to, cap, 0));
-    edges.push_back(Edge(to, from, 0, 0));
+  void AddEdge(int from, int to, int cap) {
+    edges_.push_back(Edge(from, to, cap, 0));
+    edges_.push_back(Edge(to, from, 0, 0));
 
-    edge_num = edges.size();
-    G[from].push_back(edge_num - 2);
-    G[to].push_back(edge_num - 1);
+    edge_num_ = edges_.size();
+    G_[from].push_back(edge_num_ - 2);
+    G_[to].push_back(edge_num_ - 1);
   }
 
   bool BFS() {
-    fill(vis.begin(), vis.end(), false);
-    queue<int> Q;
-    dis[s] = 0;
-    vis[s] = true;
-    Q.push(s);
+    std::fill(vis_.begin(), vis_.end(), false);
+    std::queue<int> Q;
+    dis_[s_] = 0;
+    vis_[s_] = true;
+    Q.push(s_);
     while (!Q.empty()) {
       int x = Q.front(); Q.pop();
-      for (int i = 0; i < (int)G[x].size(); i++) {
-        Edge& e = edges[G[x][i]];
-        if (!vis[e.to] && e.cap > e.flow) {
-          vis[e.to] = true;
-          dis[e.to] = dis[x] + 1;
-          Q.push(e.to);
+      for (int i = 0; i < static_cast<int>(G_[x].size()); i++) {
+        Edge& e = edges_[G_[x][i]];
+        if (!vis_[e.to_] && e.cap_ > e.flow_) {
+          vis_[e.to_] = true;
+          dis_[e.to_] = dis_[x] + 1;
+          Q.push(e.to_);
         }
       }
     }
-    return vis[t];
+    return vis_[t_];
   }
 
   int DFS(int x, int a) {
-    if (x == t || a == 0) return a;
+    if (x == t_ || a == 0) return a;
     int flow = 0, f;
-    for (int& i = cur[x]; i < (int)G[x].size(); i++) {
-      Edge& e = edges[G[x][i]];
-      if (dis[x] + 1 == dis[e.to] && (f = DFS(e.to, min(a, e.cap - e.flow))) > 0) {
-        e.flow += f;
-        edges[G[x][i]^1].flow -= f;
+    for (int& i = cur_[x]; i < static_cast<int>(G_[x].size()); i++) {
+      Edge& e = edges_[G_[x][i]];
+      if (dis_[x] + 1 == dis_[e.to_] && (f = DFS(e.to_, std::min(a, e.cap_ - e.flow_))) > 0) {
+        e.flow_ += f;
+        edges_[G_[x][i]^1].flow_ -= f;
         flow += f;
         a -= f;
         if (a == 0) break;
@@ -86,20 +91,20 @@ public:
     return flow;
   }
 
-  int min_stream() {
+  int MinStreamCover() {
     int flow = 0;
     while (BFS()) {
-      fill(cur.begin(), cur.end(), 0);
-      flow += DFS(s, INF);
+      std::fill(cur_.begin(), cur_.end(), 0);
+      flow += DFS(s_, kInf);
     }
-    vector<int> to(n + 1, 0);
-    vector<int> from(n + 1, 0);
-    for (int i = 1; i <= node_num; i++) {
-      for (int j = 0; j < (int)G[i].size(); j++) {
-        Edge& e = edges[G[i][j]];
-        if (e.flow == 1) {
-          int nxt = e.to - node_num;
-          if (nxt >= 1 && nxt <= node_num) {
+    std::vector<int> to(n_ + 1, 0);
+    std::vector<int> from(n_ + 1, 0);
+    for (int i = 1; i <= node_num_; i++) {
+      for (int j = 0; j < static_cast<int>(G_[i].size()); j++) {
+        Edge& e = edges_[G_[i][j]];
+        if (e.flow_ == 1) {
+          int nxt = e.to_ - node_num_;
+          if (nxt >= 1 && nxt <= node_num_) {
             to[i] = nxt;
             from[nxt] = i;
           }
@@ -107,42 +112,46 @@ public:
         }
       }
     }
-    route.clear();
+    routes_.clear();
 
-    vector<bool> v(n + 1, false);
-    for (int i = 1; i <= node_num; i++) {
+    std::vector<bool> v(n_ + 1, false);
+    for (int i = 1; i <= node_num_; i++) {
       if (from[i] == 0 && !v[i]) {
         int x = i;
-        route.push_back({});
+        routes_.push_back({});
         while (x) {
           if (v[x]) break;
-          route.back().push_back(x);
+          routes_.back().push_back(x);
           v[x] = true;
           x = to[x];
         }
       }
     }
-    for (int i = 1; i <= node_num; i++) {
+    for (int i = 1; i <= node_num_; i++) {
       if (!v[i]) {
-        route.push_back({i});
+        routes_.push_back({i});
         v[i] = true;
       }
     }
-    return node_num - flow;
+    return node_num_ - flow;
   }
 
-  vector<vector<int>> get_route() {
-    return route;
+  std::vector<std::vector<int>> GetRoutes() const {
+    return routes_;
   }
 
 private:
-  int node_num, n, edge_num, s, t;
-  vector<Edge> edges;
-  vector<vector<int>> G;
-  vector<bool> vis;
-  vector<int> dis;
-  vector<int> cur;
-  vector<vector<int>> route;
+  int node_num_ = 0;
+  int n_ = 0;
+  int edge_num_ = 0;
+  int s_ = 0;
+  int t_ = 0;
+  std::vector<Edge> edges_;
+  std::vector<std::vector<int>> G_;
+  std::vector<bool> vis_;
+  std::vector<int> dis_;
+  std::vector<int> cur_;
+  std::vector<std::vector<int>> routes_;
 };
 
 #endif  // GE_GRAPH_BUILD_DAG_DAG_STREAM_DIVIDE_H_
