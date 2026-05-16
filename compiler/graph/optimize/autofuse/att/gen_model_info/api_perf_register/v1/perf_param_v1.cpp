@@ -77,7 +77,8 @@ static const std::string kParamV1Info = R"(
         "model_type": "SimpleLinear",
         "model_params": {
             "float16tofloat16": {"k": 0.0071, "b": 22.0938},
-            "float32tofloat32": {"k": 0.0141, "b": 22.0936}
+            "float32tofloat32": {"k": 0.0141, "b": 22.0936},
+            "int64toint64": {"k": 0.0282, "b": 24.0}
         }
     },
     "Add": {
@@ -98,14 +99,16 @@ static const std::string kParamV1Info = R"(
         "model_type": "SimpleLinear",
         "model_params": {
             "float16tofloat16": {"k": 0.0547, "b": 18.0042},
-            "float32tofloat32": {"k": 0.0198, "b": 16.7401}
+            "float32tofloat32": {"k": 0.0198, "b": 16.7401},
+            "int64toint64": {"k": 0.1094, "b": 24.0}
         }
     },
     "BlockReduceMin": {
         "model_type": "SimpleLinear",
         "model_params": {
             "float16tofloat16": {"k": 0.0547, "b": 18.0092},
-            "float32tofloat32": {"k": 0.0198, "b": 16.7413}
+            "float32tofloat32": {"k": 0.0198, "b": 16.7413},
+            "int64toint64": {"k": 0.1094, "b": 24.0}
         }
     },
     "Brcb": {
@@ -334,7 +337,8 @@ static const std::string kParamV1Info = R"(
         "model_type": "SimpleLinear",
         "model_params": {
             "float16tofloat16": {"k": 0.0111, "b": 20.1200},
-            "float32tofloat32": {"k": 0.0215, "b": 20.1333}
+            "float32tofloat32": {"k": 0.0215, "b": 20.1333},
+            "int64toint64": {"k": 0.0430, "b": 22.0}
         }
     },
     "Mins": {
@@ -348,7 +352,8 @@ static const std::string kParamV1Info = R"(
         "model_type": "SimpleLinear",
         "model_params": {
             "float16tofloat16": {"k": 0.0111, "b": 20.1104},
-            "float32tofloat32": {"k": 0.0215, "b": 20.1271}
+            "float32tofloat32": {"k": 0.0215, "b": 20.1271},
+            "int64toint64": {"k": 0.0430, "b": 22.0}
         }
     },
     "Muls": {
@@ -446,14 +451,16 @@ static const std::string kParamV1Info = R"(
         "model_type": "SimpleLinear",
         "model_params": {
             "float16tofloat16": {"k": 0.0547, "b": 21.0027},
-            "float32tofloat32": {"k": 0.1094, "b": 20.0051}
+            "float32tofloat32": {"k": 0.1094, "b": 20.0051},
+            "int64toint64": {"k": 0.2190, "b": 28.0}
         }
     },
     "WholeReduceMin": {
         "model_type": "SimpleLinear",
         "model_params": {
             "float16tofloat16": {"k": 0.0547, "b": 21.0056},
-            "float32tofloat32": {"k": 0.1094, "b": 20.0068}
+            "float32tofloat32": {"k": 0.1094, "b": 20.0068},
+            "int64toint64": {"k": 0.2190, "b": 28.0}
         }
     },
     "WholeReduceSum": {

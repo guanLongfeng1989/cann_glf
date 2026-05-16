@@ -867,6 +867,46 @@ ge::Status LogicalNotApi([[maybe_unused]] const std::vector<TensorShapeInfo> &in
 }
 
 /*
+ReduceMax RA模式性能公式：
+  与ReduceMin RA模式结构相同，Min替换为Max
+*/
+ge::Status ReduceMaxRAPerf([[maybe_unused]] const std::vector<TensorShapeInfo> &input_shapes,
+                           [[maybe_unused]] const std::vector<TensorShapeInfo> &output_shapes,
+                           PerfOutputInfo &perf_res) {
+  std::string data_type = input_shapes[0].data_type;
+  auto dims = input_shapes[0].dims;
+  GE_ASSERT_TRUE(dims.size() == 2U);
+  auto blk_iter = kBlkEleMap.find(data_type);
+  GE_ASSERT_TRUE(blk_iter != kBlkEleMap.end());
+  Expr ele_per_blk = blk_iter->second;
+
+  Expr dimR = dims[0];
+  Expr dimA = dims[1];
+  Expr aligned_dimA = ge::sym::Ceiling(dimA / ele_per_blk) * ele_per_blk;
+  Expr mod_val = ge::sym::Mod(dimA, ele_per_blk);
+  Expr is_unaligned = ge::sym::Ceiling(mod_val / (mod_val + ge::sym::kSymbolOne));
+
+  Expr total_max_elements = dimR * aligned_dimA;
+
+  PerfOutputInfo max_perf;
+  PerfOutputInfo blockreducemax_perf;
+  PerfOutputInfo adds_perf;
+  GE_ASSERT_SUCCESS(ascendcperf::MaxPerf(GenNodeDetail(data_type, data_type, {total_max_elements}), max_perf));
+  GE_ASSERT_SUCCESS(
+      ascendcperf::BlockReduceMaxPerf(GenNodeDetail(data_type, data_type, {aligned_dimA}), blockreducemax_perf));
+  GE_ASSERT_SUCCESS(ascendcperf::AddsPerf(GenNodeDetail(data_type, data_type, {aligned_dimA}), adds_perf));
+
+  Expr ra_vec_cost = GetPipeCost(adds_perf, PipeType::AIV_VEC) + GetPipeCost(max_perf, PipeType::AIV_VEC) +
+                     GetPipeCost(blockreducemax_perf, PipeType::AIV_VEC);
+
+  constexpr float kUnalignPenaltyFactor = 2.5f;
+  Expr penalty_cost = is_unaligned * ra_vec_cost * CreateExpr(kUnalignPenaltyFactor);
+  Expr aligned_cost = (ge::sym::kSymbolOne - is_unaligned) * ra_vec_cost;
+  perf_res.pipe_res[PipeType::AIV_VEC] = aligned_cost + penalty_cost;
+  return ge::SUCCESS;
+}
+
+/*
 ReduceMaxapi的性能公式：
   比较复杂，目前先实现AR形式且isReuseSource=false的场景
   建模时根据尾轴>32B且<256B的分支建模
@@ -907,7 +947,14 @@ ge::Status ReduceMaxApi([[maybe_unused]] const std::vector<TensorShapeInfo> &inp
                         [[maybe_unused]] const std::vector<TensorShapeInfo> &output_shapes,
                         [[maybe_unused]] const NodeInfo &node, PerfOutputInfo &perf_res) {
   GE_ASSERT_TRUE(!output_shapes.empty() && !input_shapes.empty());
-  return ReduceMaxPerf(input_shapes, perf_res);
+  bool is_ar = false;
+  if (!output_shapes[0].strides.empty()) {
+    is_ar = (output_shapes[0].strides.back() == ge::sym::kSymbolZero);
+  }
+  if (is_ar) {
+    return ReduceMaxPerf(input_shapes, perf_res);
+  }
+  return ReduceMaxRAPerf(input_shapes, output_shapes, perf_res);
 }
 
 /*
@@ -941,6 +988,49 @@ ge::Status ArgMaxMultiRPhase2Api([[maybe_unused]] const std::vector<TensorShapeI
                                   [[maybe_unused]] const NodeInfo &node, PerfOutputInfo &perf_res) {
   GE_ASSERT_TRUE(!input_shapes.empty());
   return ArgMaxPerf(input_shapes, perf_res);
+}
+
+/*
+ReduceMin RA模式性能公式：
+  dims = {dimR, dimA}, reduce沿第一轴
+  RA实现使用树形规约，总遍历元素数 ≈ dimR * dimA
+  建模：Min(dimR * aligned_dimA) + BlockReduceMin(aligned_dimA) + Adds(aligned_dimA)
+  对齐条件: dimA * sizeof(T) % 32 == 0 走Aligned路径，否则UnAligned路径更慢
+*/
+ge::Status ReduceMinRAPerf([[maybe_unused]] const std::vector<TensorShapeInfo> &input_shapes,
+                           [[maybe_unused]] const std::vector<TensorShapeInfo> &output_shapes,
+                           PerfOutputInfo &perf_res) {
+  std::string data_type = input_shapes[0].data_type;
+  auto dims = input_shapes[0].dims;
+  GE_ASSERT_TRUE(dims.size() == 2U);
+  auto blk_iter = kBlkEleMap.find(data_type);
+  GE_ASSERT_TRUE(blk_iter != kBlkEleMap.end());
+  Expr ele_per_blk = blk_iter->second;
+
+  Expr dimR = dims[0];
+  Expr dimA = dims[1];
+  Expr aligned_dimA = ge::sym::Ceiling(dimA / ele_per_blk) * ele_per_blk;
+  Expr mod_val = ge::sym::Mod(dimA, ele_per_blk);
+  Expr is_unaligned = ge::sym::Ceiling(mod_val / (mod_val + ge::sym::kSymbolOne));
+
+  Expr total_min_elements = dimR * aligned_dimA;
+
+  PerfOutputInfo min_perf;
+  PerfOutputInfo blockreducemin_perf;
+  PerfOutputInfo adds_perf;
+  GE_ASSERT_SUCCESS(ascendcperf::MinPerf(GenNodeDetail(data_type, data_type, {total_min_elements}), min_perf));
+  GE_ASSERT_SUCCESS(
+      ascendcperf::BlockReduceMinPerf(GenNodeDetail(data_type, data_type, {aligned_dimA}), blockreducemin_perf));
+  GE_ASSERT_SUCCESS(ascendcperf::AddsPerf(GenNodeDetail(data_type, data_type, {aligned_dimA}), adds_perf));
+
+  Expr ra_vec_cost = GetPipeCost(adds_perf, PipeType::AIV_VEC) + GetPipeCost(min_perf, PipeType::AIV_VEC) +
+                     GetPipeCost(blockreducemin_perf, PipeType::AIV_VEC);
+
+  constexpr float kUnalignPenaltyFactor = 2.5f;
+  Expr penalty_cost = is_unaligned * ra_vec_cost * CreateExpr(kUnalignPenaltyFactor);
+  Expr aligned_cost = (ge::sym::kSymbolOne - is_unaligned) * ra_vec_cost;
+  perf_res.pipe_res[PipeType::AIV_VEC] = aligned_cost + penalty_cost;
+  return ge::SUCCESS;
 }
 
 /*
@@ -984,7 +1074,14 @@ ge::Status ReduceMinApi([[maybe_unused]] const std::vector<TensorShapeInfo> &inp
                         [[maybe_unused]] const std::vector<TensorShapeInfo> &output_shapes,
                         [[maybe_unused]] const NodeInfo &node, PerfOutputInfo &perf_res) {
   GE_ASSERT_TRUE(!output_shapes.empty() && !input_shapes.empty());
-  return ReduceMinPerf(input_shapes, perf_res);
+  bool is_ar = false;
+  if (!output_shapes[0].strides.empty()) {
+    is_ar = (output_shapes[0].strides.back() == ge::sym::kSymbolZero);
+  }
+  if (is_ar) {
+    return ReduceMinPerf(input_shapes, perf_res);
+  }
+  return ReduceMinRAPerf(input_shapes, output_shapes, perf_res);
 }
 
 /*
@@ -995,7 +1092,14 @@ ge::Status ReduceAllApi([[maybe_unused]] const std::vector<TensorShapeInfo> &inp
                         [[maybe_unused]] const NodeInfo &node, PerfOutputInfo &perf_res) {
   GE_ASSERT_TRUE(!output_shapes.empty() && !input_shapes.empty());
   GE_ASSERT_TRUE(input_shapes[0].data_type != "uint8");
-  return ReduceMinPerf(input_shapes, perf_res);
+  bool is_ar = false;
+  if (!output_shapes[0].strides.empty()) {
+    is_ar = (output_shapes[0].strides.back() == ge::sym::kSymbolZero);
+  }
+  if (is_ar) {
+    return ReduceMinPerf(input_shapes, perf_res);
+  }
+  return ReduceMinRAPerf(input_shapes, output_shapes, perf_res);
 }
 
 /*
@@ -1006,7 +1110,14 @@ ge::Status ReduceAnyApi([[maybe_unused]] const std::vector<TensorShapeInfo> &inp
                         [[maybe_unused]] const NodeInfo &node, PerfOutputInfo &perf_res) {
   GE_ASSERT_TRUE(!output_shapes.empty() && !input_shapes.empty());
   GE_ASSERT_TRUE(input_shapes[0].data_type != "uint8");
-  return ReduceMaxPerf(input_shapes, perf_res);
+  bool is_ar = false;
+  if (!output_shapes[0].strides.empty()) {
+    is_ar = (output_shapes[0].strides.back() == ge::sym::kSymbolZero);
+  }
+  if (is_ar) {
+    return ReduceMaxPerf(input_shapes, perf_res);
+  }
+  return ReduceMaxRAPerf(input_shapes, output_shapes, perf_res);
 }
 
 /*

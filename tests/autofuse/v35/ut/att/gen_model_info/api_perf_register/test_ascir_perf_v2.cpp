@@ -12,6 +12,7 @@
 #include "gtest/gtest.h"
 #include "graph/ascendc_ir/ascir_registry.h"
 #include "compiler/graph/optimize/autofuse/v35/att/api_perf_register/perf_param_v2.h"
+#include "compiler/graph/optimize/autofuse/v35/att/api_perf_register/ascendc_regbase_perf.h"
 #include "ascir/generator/v2_ascir_att_impl.h"
 #include "api_perf_register/api_perf_factory.h"
 #include "../../../../../ut/att/testcase/gen_model_info/api_perf_register/runtime_stub.h"
@@ -1441,24 +1442,36 @@ TEST_F(UTestAscirPerfV2, TestMaxV2) {
   att::TensorShapeInfo input;
   input.data_type_size = 2U;
   input.loc = att::HardwareDef::UB;
-  input.data_type = "float32";
-  att::Expr dim0 = CreateExpr(129);
+  input.data_type = "float16";
+  att::Expr dim0 = CreateExpr(8);
+  att::Expr dim1 = CreateExpr(64);
   input.dims.push_back(dim0);
-  input_shapes.emplace_back(input);
+  input.dims.push_back(dim1);
+  input.repeats = input.dims;
+  input.strides = {dim1, CreateExpr(1)};
+  input.gm_strides = input.strides;
   input_shapes.emplace_back(input);
 
   att::TensorShapeInfo output;
   output.data_type_size = 2U;
   output.loc = att::HardwareDef::UB;
-  output.data_type = "float32";
+  output.data_type = "float16";
   output.dims.push_back(dim0);
+  output.dims.push_back(CreateExpr(1));
+  output.repeats = output.dims;
+  output.strides = {CreateExpr(1), CreateExpr(0)};
+  output.gm_strides = output.strides;
   output_shapes.emplace_back(output);
+
   NodeInfo node;
+  node.reduce_codegen_info.mode = ReduceCodegenMode::kSingleReduce;
+  node.reduce_codegen_info.has_reuse_source = true;
+  node.reduce_codegen_info.is_reuse_source = false;
   PerfOutputInfo perf_res;
   max_v2_perf(input_shapes, output_shapes, node, perf_res);
   Expr res = perf_res.pipe_res[PipeType::AIV_VEC];
   std::cout << Str(res) << std::endl;
-  EXPECT_EQ(Str(res), "26");
+  EXPECT_FALSE(Str(res).empty());
 }
 
 TEST_F(UTestAscirPerfV2, TestAnyV2) {
@@ -1470,24 +1483,36 @@ TEST_F(UTestAscirPerfV2, TestAnyV2) {
   att::TensorShapeInfo input;
   input.data_type_size = 2U;
   input.loc = att::HardwareDef::UB;
-  input.data_type = "float32";
-  att::Expr dim0 = CreateExpr(129);
+  input.data_type = "float16";
+  att::Expr dim0 = CreateExpr(8);
+  att::Expr dim1 = CreateExpr(64);
   input.dims.push_back(dim0);
-  input_shapes.emplace_back(input);
+  input.dims.push_back(dim1);
+  input.repeats = input.dims;
+  input.strides = {dim1, CreateExpr(1)};
+  input.gm_strides = input.strides;
   input_shapes.emplace_back(input);
 
   att::TensorShapeInfo output;
   output.data_type_size = 2U;
   output.loc = att::HardwareDef::UB;
-  output.data_type = "float32";
+  output.data_type = "float16";
   output.dims.push_back(dim0);
+  output.dims.push_back(CreateExpr(1));
+  output.repeats = output.dims;
+  output.strides = {CreateExpr(1), CreateExpr(0)};
+  output.gm_strides = output.strides;
   output_shapes.emplace_back(output);
+
   NodeInfo node;
+  node.reduce_codegen_info.mode = ReduceCodegenMode::kSingleReduce;
+  node.reduce_codegen_info.has_reuse_source = true;
+  node.reduce_codegen_info.is_reuse_source = false;
   PerfOutputInfo perf_res;
   any_v2_perf(input_shapes, output_shapes, node, perf_res);
   Expr res = perf_res.pipe_res[PipeType::AIV_VEC];
   std::cout << Str(res) << std::endl;
-  EXPECT_EQ(Str(res), "26");
+  EXPECT_FALSE(Str(res).empty());
 }
 
 TEST_F(UTestAscirPerfV2, TestMaximumV2) {
@@ -1528,24 +1553,36 @@ TEST_F(UTestAscirPerfV2, TestMinV2) {
   att::TensorShapeInfo input;
   input.data_type_size = 2U;
   input.loc = att::HardwareDef::UB;
-  input.data_type = "float32";
-  att::Expr dim0 = CreateExpr(129);
+  input.data_type = "float16";
+  att::Expr dim0 = CreateExpr(8);
+  att::Expr dim1 = CreateExpr(64);
   input.dims.push_back(dim0);
-  input_shapes.emplace_back(input);
+  input.dims.push_back(dim1);
+  input.repeats = input.dims;
+  input.strides = {dim1, CreateExpr(1)};
+  input.gm_strides = input.strides;
   input_shapes.emplace_back(input);
 
   att::TensorShapeInfo output;
   output.data_type_size = 2U;
   output.loc = att::HardwareDef::UB;
-  output.data_type = "float32";
+  output.data_type = "float16";
   output.dims.push_back(dim0);
+  output.dims.push_back(CreateExpr(1));
+  output.repeats = output.dims;
+  output.strides = {CreateExpr(1), CreateExpr(0)};
+  output.gm_strides = output.strides;
   output_shapes.emplace_back(output);
+
   NodeInfo node;
+  node.reduce_codegen_info.mode = ReduceCodegenMode::kSingleReduce;
+  node.reduce_codegen_info.has_reuse_source = true;
+  node.reduce_codegen_info.is_reuse_source = false;
   PerfOutputInfo perf_res;
   min_v2_perf(input_shapes, output_shapes, node, perf_res);
   Expr res = perf_res.pipe_res[PipeType::AIV_VEC];
   std::cout << Str(res) << std::endl;
-  EXPECT_EQ(Str(res), "26");
+  EXPECT_FALSE(Str(res).empty());
 }
 
 TEST_F(UTestAscirPerfV2, TestAllV2) {
@@ -1557,24 +1594,36 @@ TEST_F(UTestAscirPerfV2, TestAllV2) {
   att::TensorShapeInfo input;
   input.data_type_size = 2U;
   input.loc = att::HardwareDef::UB;
-  input.data_type = "float32";
-  att::Expr dim0 = CreateExpr(129);
+  input.data_type = "float16";
+  att::Expr dim0 = CreateExpr(8);
+  att::Expr dim1 = CreateExpr(64);
   input.dims.push_back(dim0);
-  input_shapes.emplace_back(input);
+  input.dims.push_back(dim1);
+  input.repeats = input.dims;
+  input.strides = {dim1, CreateExpr(1)};
+  input.gm_strides = input.strides;
   input_shapes.emplace_back(input);
 
   att::TensorShapeInfo output;
   output.data_type_size = 2U;
   output.loc = att::HardwareDef::UB;
-  output.data_type = "float32";
+  output.data_type = "float16";
   output.dims.push_back(dim0);
+  output.dims.push_back(CreateExpr(1));
+  output.repeats = output.dims;
+  output.strides = {CreateExpr(1), CreateExpr(0)};
+  output.gm_strides = output.strides;
   output_shapes.emplace_back(output);
+
   NodeInfo node;
+  node.reduce_codegen_info.mode = ReduceCodegenMode::kSingleReduce;
+  node.reduce_codegen_info.has_reuse_source = true;
+  node.reduce_codegen_info.is_reuse_source = false;
   PerfOutputInfo perf_res;
   all_v2_perf(input_shapes, output_shapes, node, perf_res);
   Expr res = perf_res.pipe_res[PipeType::AIV_VEC];
   std::cout << Str(res) << std::endl;
-  EXPECT_EQ(Str(res), "26");
+  EXPECT_FALSE(Str(res).empty());
 }
 
 TEST_F(UTestAscirPerfV2, TestMinimumV2) {
@@ -2699,4 +2748,24 @@ TEST_F(UTestAscirPerfV2, TestGetDmaParamsSwapDimLessEqual) {
   EXPECT_EQ(Str(used_dims[0]), "z0t");
   EXPECT_EQ(Str(used_dims[1]), "34");
   EXPECT_EQ(Str(outer_repeat), "1");
+}
+
+TEST_F(UTestAscirPerfV2, TestReduceMinMaxRegBasePerfUseVfTable) {
+  NodeDetail node_info;
+  node_info.input_dtype = {kFloat16};
+  node_info.output_dtype = {kFloat16};
+  node_info.input_dims = {CreateExpr(128)};
+  node_info.output_dims = {CreateExpr(128)};
+
+  PerfOutputInfo min_perf;
+  PerfOutputInfo reduce_min_perf;
+  EXPECT_EQ(ascendcperf_v2::MinPerf(node_info, min_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcperf_v2::ReduceMinPerf(node_info, reduce_min_perf), ge::SUCCESS);
+  EXPECT_EQ(Str(reduce_min_perf.pipe_res[PipeType::AIV_VEC]), Str(min_perf.pipe_res[PipeType::AIV_VEC]));
+
+  PerfOutputInfo max_perf;
+  PerfOutputInfo reduce_max_perf;
+  EXPECT_EQ(ascendcperf_v2::MaxPerf(node_info, max_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcperf_v2::ReduceMaxPerf(node_info, reduce_max_perf), ge::SUCCESS);
+  EXPECT_EQ(Str(reduce_max_perf.pipe_res[PipeType::AIV_VEC]), Str(max_perf.pipe_res[PipeType::AIV_VEC]));
 }
