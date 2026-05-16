@@ -322,7 +322,19 @@ ge::Status BuildReduceContext(const std::vector<TensorShapeInfo> &input_shapes,
                               ascendcapi_v2::ReduceApiPerfContext &context) {
   GE_ASSERT_TRUE(!input_shapes.empty() && !output_shapes.empty());
   GE_ASSERT_SUCCESS(SetNodeDetail(input_shapes, output_shapes, context.node_detail));
-  GE_ASSERT_TRUE(context.node_detail.input_dims.size() == 2U, "Reduce dims must be {first,last}.");
+  GE_ASSERT_TRUE(!context.node_detail.input_dims.empty(), "Reduce input dims is empty, node[%s].", node.name.c_str());
+  // Merge multi-dim into {first, last} to match codegen's RegReduceApiCall axis-collapse
+  auto &in_dims = context.node_detail.input_dims;
+  if (in_dims.size() > 2U) {
+    Expr first = CreateExpr(1);
+    for (size_t i = 0U; i < in_dims.size() - 1U; ++i) {
+      first = first * in_dims[i];
+    }
+    in_dims = {first, in_dims.back()};
+    context.node_detail.output_dims = {first};
+  }
+  GE_ASSERT_TRUE(context.node_detail.input_dims.size() == 2U, "Reduce dims must be {first,last}, node[%s].",
+                 node.name.c_str());
   GE_ASSERT_SUCCESS(GetReducePattern(output_shapes[0], context.pattern));
   GE_ASSERT_SUCCESS(TryGetReuseSource(node, context.is_reuse_source),
                     "Reduce reuse-source branch is unknown, node[%s].", node.name.c_str());
