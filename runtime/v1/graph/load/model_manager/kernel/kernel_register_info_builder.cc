@@ -33,8 +33,7 @@ Status GetBinaryMagic(const OpDescPtr &op_desc, bool is_atomic_node, int32_t &bi
   } else {
     tvm_magic_attr = TVM_ATTR_NAME_MAGIC;
   }
-  std::string magic_value;
-  (void)AttrUtils::GetStr(op_desc, tvm_magic_attr, magic_value);
+  std::string magic_value = AttrUtils::GetStr(op_desc, tvm_magic_attr);
   auto iter = binary_magics.find(magic_value);
   GE_ASSERT_TRUE(iter != binary_magics.end(),
       "[%s][%s] magic value: %s get from attr %s is invalid.",
@@ -64,9 +63,9 @@ Status GetTbeKernelId(const OpDescPtr &op_desc, bool is_atomic_node, uint32_t mo
   } else {
     kernel_id_attr = ATTR_NAME_KERNEL_BIN_ID;
   }
-  (void)AttrUtils::GetStr(op_desc, kernel_id_attr, kernel_bin_id);
+  kernel_bin_id = AttrUtils::GetStr(op_desc, kernel_id_attr);
   if (kernel_bin_id.empty()) {
-    (void)AttrUtils::GetStr(op_desc, ATTR_NAME_SESSION_GRAPH_ID, kernel_bin_id);
+    kernel_bin_id = AttrUtils::GetStr(op_desc, ATTR_NAME_SESSION_GRAPH_ID);
     kernel_bin_id += std::string("_" + std::to_string(model_id) + op_desc->GetName());
   }
   return SUCCESS;
