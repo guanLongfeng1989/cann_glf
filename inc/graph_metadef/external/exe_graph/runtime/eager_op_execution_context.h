@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -14,9 +14,17 @@
 #include <type_traits>
 #include "tensor.h"
 #include "exe_graph/runtime/extended_kernel_context.h"
+#include "exe_graph/runtime/annotated_kernel_args.h"
+#include "exe_graph/runtime/kernel_args.h"
+#include "graph/ge_error_codes.h"
 
 namespace gert {
 using rtStream = void *;
+using aclrtFuncHandle = void *;
+using aclrtLaunchKernelCfg = void;
+
+class KernelLauncher;
+
 class EagerOpExecutionContext : public ExtendedKernelContext {
  public:
   /**
@@ -92,7 +100,7 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
    */
   void *MallocWorkSpace(size_t size);
 
-  /**
+/**
    * 获取index指定的输出Tensor指针
    * @param index 输出索引
    * @return 输出Tensor指针，异常时返回空指针
@@ -101,18 +109,74 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
     return GetOutputPointer<Tensor>(index);
   }
 
- private:
+  /**
+   * 基于算子IR原型定义，获取`REQUIRED_OUTPUT`类型的输出Tensor指针
+   * @param ir_index IR原型定义中的index
+   * @return Tensor指针，异常时返回空指针
+   */
+  const Tensor *GetRequiredOutputTensor(size_t ir_index) const {
+    return GetDynamicOutputPointer<Tensor>(ir_index, 0);
+  }
+
+  /**
+   * 基于算子IR原型定义，获取`OPTIONAL_OUTPUT`类型的输出Tensor指针
+   * @param ir_index IR原型定义中的index
+   * @return Tensor指针，异常时返回空指针
+   */
+  const Tensor *GetOptionalOutputTensor(size_t ir_index) const {
+    return GetDynamicOutputPointer<Tensor>(ir_index, 0);
+  }
+
+  /**
+   * 基于算子IR原型定义，获取`DYNAMIC_OUTPUT`类型的输出Tensor指针
+   * @param ir_index IR原型定义中的index
+   * @param relative_index 该输出实例化后的相对index
+   * @return Tensor指针，异常时返回空指针
+   */
+  const Tensor *GetDynamicOutputTensor(size_t ir_index, size_t relative_index) const {
+    return GetDynamicOutputPointer<Tensor>(ir_index, relative_index);
+  }
+
+/**
+    * Launch kernel with AnnotatedKernelArgs (Mode A)
+    * @param func_handle Kernel function handle
+    * @param num_blocks Block dimension for kernel launch
+    * @param args Annotated kernel args with address slot descriptors
+    * @param cfg Kernel launch configuration
+    * @param stream Execution stream
+    * @return Status of kernel launch
+    */
+  ge::graphStatus LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                AnnotatedKernelArgs &args,
+                                aclrtLaunchKernelCfg *cfg, rtStream stream);
+
+  /**
+    * Launch kernel with KernelArgs (Mode B)
+    * @param func_handle Kernel function handle
+    * @param num_blocks Block dimension for kernel launch
+    * @param args Kernel args with data, size and placement
+    * @param cfg Kernel launch configuration
+    * @param stream Execution stream
+    * @return Status of kernel launch
+    */
+  ge::graphStatus LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks,
+                                const KernelArgs &args,
+                                aclrtLaunchKernelCfg *cfg, rtStream stream);
+
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,
     kStream,
+    kKernelLauncher   // Kernel launcher base class pointer
   };
 
   enum class AdditionalOutputIndex : uint32_t {
     kWorkSpace,
-    // add new extend output here
+    kKernelArgsHost,    // Mode B: host args vector<KernelArgs>*
+    kKernelArgsDevice,  // Mode B: device args vector<KernelArgs>*
     kNum
   };
 
+  protected:
   int64_t GetAdditionalInputStartIndex() const {
     const auto compute_node_info = GetComputeNodeInfo();
     if (compute_node_info == nullptr) {

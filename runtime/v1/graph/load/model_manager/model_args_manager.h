@@ -318,9 +318,57 @@ class ModelArgsManager {
                                          PisToArgs &pls_to_args, const NodePtr &node);
 
   Status GenAllocationToIowPaRemapInfos(TaskInfoPtr task_info, const NodePtr &node, std::vector<IowPaRemapInfo> pa_remap_infos);
+void InitForUpdate();
 
-  void InitForUpdate();
+  Status RegisterCustomOpRefreshInfos();
+
+  Status AppendCustomOpPartition(size_t built_in_len, size_t custom_op_len);
+
+  Status ReConstructH2DCopyParams();
+
+  // Register custom op args that are in different segment from built-in args
+  // These will be handled separately during I/O address change H2D
+  Status RegisterDifferentSegmentCustomArgs(uint32_t segment_id, size_t offset, size_t len,
+                                             TaskInfo* task_info);
+  
+  // Verify same-segment custom args continuity with built-in args
+  Status VerifySameSegmentCustomArgsContinuity(uint32_t segment_id, size_t built_in_args_end_offset,
+                                                const std::vector<TaskInfo*>& same_segment_custom_tasks) const;
+  
+  // Update addresses for different segment custom args (called after all Distribute)
+  Status UpdateDifferentSegmentCustomArgsAddresses();
+  
+  // Integrate custom op args into unified args refresh flow
+  // Called after all tasks distributed, handles:
+  // - Same segment: merge with built-in args, verify continuity
+  // - Different segment: register separately, verify continuity
+  Status IntegrateCustomOpArgs();
+  
+  // Custom segment args info for segment_id != args_table_segment_id_
+  struct CustomTaskArgsInfo {
+    TaskInfo* task_info;
+    uint64_t host_addr;
+    uint64_t device_addr;
+    size_t args_size;
+  };
+  struct CustomSegmentArgsInfo {
+    uint32_t segment_id;
+    uint64_t merged_host_addr;
+    uint64_t merged_device_addr;
+    size_t merged_len;
+    std::vector<CustomTaskArgsInfo> task_args_infos;
+  };
+  
+  const std::vector<CustomSegmentArgsInfo>& GetDifferentSegmentCustomArgs() const {
+    return different_segment_custom_args_;
+  }
+
  private:
+  
+  std::vector<CustomSegmentArgsInfo> different_segment_custom_args_;
+  
+  // H2D copy for different segment custom args
+  Status H2DCopyForDifferentSegmentCustomArgs(aclrtStream stm) const;
   uint32_t update_version_{2};
   std::vector<TaskInfoPtr> *task_list_ptr_{nullptr};
   DavinciModel *davinci_model_;
@@ -363,10 +411,20 @@ class ModelArgsManager {
   std::vector<std::vector<ModelArgsRefreshInfo>> allocation_ids_to_model_args_refresh_infos_addr_low_32bit;
   std::vector<std::vector<ModelArgsRefreshInfo>> allocation_ids_to_model_args_refresh_infos_addr_high_32bit;
 
-  std::vector<std::multiset<IowPaRemapInfo>> allocation_ids_to_iow_pa_remap_infos_;
-  uint64_t pa_remap_match_support_num_{0UL};
-  uint64_t pa_remap_match_nosupport_num_{0UL};
-  //  要刷新地址的device addr的host表
+std::vector<std::multiset<IowPaRemapInfo>> allocation_ids_to_iow_pa_remap_infos_;
+uint64_t pa_remap_match_support_num_{0UL};
+uint64_t pa_remap_match_nosupport_num_{0UL};
+// Mode B support: Map from UpdatePolicy to task_info pointers for Mode B operators
+  std::unordered_map<UpdatePolicy, std::vector<TaskInfo*>> custom_op_policies_to_task_infos_;
+  
+  // 内置算子Args统一分配相关成员（有自定义算子时有效）
+  bool has_custom_op_ = false;                // 是否有自定义算子
+  size_t custom_op_estimate_size_ = 0;        // 预估自定义算子args大小
+  uint32_t args_table_segment_id_ = 0;        // 内置算子args所在的segment_id
+
+  uint32_t GetArgsTableSegmentId() const { return args_table_segment_id_; }
+
+//  要刷新地址的device addr的host表
   void *model_args_device_offset_;
   void *model_args_device_index_;
   //  要刷新地址的device addr的device表
