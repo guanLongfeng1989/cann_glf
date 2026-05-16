@@ -304,7 +304,8 @@ ge::Status TryGetReuseSource(const NodeInfo &node, bool &is_reuse_source) {
   const auto &in_node = std::dynamic_pointer_cast<ge::AscNode>(peer_out_anchor->GetOwnerNode());
   GE_ASSERT_NOTNULL(in_node, "Reduce reuse-source: in_node is null, node[%s].", node.name.c_str());
   is_reuse_source = in_node->GetOutAllNodes().size() == 1UL;
-  GELOGD("Reduce reuse-source: is_reuse[%d], node[%s].", static_cast<int32_t>(is_reuse_source), node.name.c_str());
+  GELOGD("[ATT Reduce] reuse-source: is_reuse[%d], node[%s].", static_cast<int32_t>(is_reuse_source),
+         node.name.c_str());
   return ge::SUCCESS;
 }
 
@@ -339,10 +340,12 @@ ge::Status BuildReduceContext(const std::vector<TensorShapeInfo> &input_shapes,
       GE_ASSERT_TRUE(false, "Reduce codegen mode is unknown, node[%s].", node.name.c_str());
   }
   context.merge_size = GetMergeSize(output_shapes);
-  GELOGD("BuildReduceContext: node[%s], pattern[%s], codegen_mode[%d], merge_mode[%d], reuse[%d], merge_size[%s].",
-         node.name.c_str(), context.pattern == ascendcapi_v2::ReducePattern::kAR ? "AR" : "RA",
-         static_cast<int32_t>(node.reduce_codegen_info.mode), static_cast<int32_t>(context.merge_mode),
-         static_cast<int32_t>(context.is_reuse_source), context.merge_size.Str().get());
+  GELOGD(
+      "[ATT Reduce] BuildReduceContext: node[%s], pattern[%s], codegen_mode[%d], merge_mode[%d], reuse[%d], "
+      "merge_size[%s].",
+      node.name.c_str(), context.pattern == ascendcapi_v2::ReducePattern::kAR ? "AR" : "RA",
+      static_cast<int32_t>(node.reduce_codegen_info.mode), static_cast<int32_t>(context.merge_mode),
+      static_cast<int32_t>(context.is_reuse_source), context.merge_size.Str().get());
   return ge::SUCCESS;
 }
 

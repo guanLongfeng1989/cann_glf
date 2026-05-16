@@ -25,7 +25,7 @@ RepeatParams CalculateRepeatParams(const std::string &input_dtype, const Expr &c
 
 namespace {
 ge::Status RegVfPerf(const std::string &vf_instruct_type, const NodeDetail &node_info, PerfOutputInfo &perf) {
-  GELOGD("%s node info is %s.", vf_instruct_type.c_str(), node_info.ToString().c_str());
+  GELOGD("[ATT Reduce] %s node info is %s.", vf_instruct_type.c_str(), node_info.ToString().c_str());
   Expr cal_count = node_info.input_dims[kNumZero];
   RepeatParams params = CalculateRepeatParams(node_info.input_dtype[0], cal_count);
   Expr repeat_time = params.repeat_time;

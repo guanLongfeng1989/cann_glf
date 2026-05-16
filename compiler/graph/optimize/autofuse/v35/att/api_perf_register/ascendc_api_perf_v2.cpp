@@ -604,34 +604,34 @@ ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, RegReducePerf redu
   GE_ASSERT_SUCCESS(ValidateReduceContext(context));
   const auto &nd = context.node_detail;
   const bool is_b64 = IsB64Dtype(nd.input_dtype[0]);
-  GELOGD("ReduceApiPerf: dtype[%s], dims[%s], pattern[%s], b64[%d], reuse[%d], merge[%d], node[%s].",
+  GELOGD("[ATT Reduce] ReduceApiPerf: dtype[%s], dims[%s], pattern[%s], b64[%d], reuse[%d], merge[%d], node[%s].",
          nd.input_dtype[0].c_str(), nd.ToString().c_str(), context.pattern == ReducePattern::kAR ? "AR" : "RA",
          static_cast<int32_t>(is_b64), static_cast<int32_t>(context.is_reuse_source),
          static_cast<int32_t>(context.merge_mode), nd.name.c_str());
   Expr total = CreateExpr(0);
   if (context.pattern == ReducePattern::kAR && is_b64) {
-    GELOGD("ReduceApiPerf: branch AR-B64, node[%s].", nd.name.c_str());
+    GELOGD("[ATT Reduce] ReduceApiPerf: branch AR-B64, node[%s].", nd.name.c_str());
     GE_ASSERT_SUCCESS(BuildArB64Cost(context, reduce_perf, elementwise_perf, perf, total));
   } else if (context.pattern == ReducePattern::kAR) {
-    GELOGD("ReduceApiPerf: branch AR-normal, node[%s].", nd.name.c_str());
+    GELOGD("[ATT Reduce] ReduceApiPerf: branch AR-normal, node[%s].", nd.name.c_str());
     GE_ASSERT_SUCCESS(BuildArNormalCost(context, reduce_perf, elementwise_perf, perf, total));
   } else if (is_b64) {
-    GELOGD("ReduceApiPerf: branch RA-B64, node[%s].", nd.name.c_str());
+    GELOGD("[ATT Reduce] ReduceApiPerf: branch RA-B64, node[%s].", nd.name.c_str());
     GE_ASSERT_SUCCESS(BuildRaB64Cost(context, reduce_perf, elementwise_perf, perf, total));
   } else {
-    GELOGD("ReduceApiPerf: branch RA-normal, node[%s].", nd.name.c_str());
+    GELOGD("[ATT Reduce] ReduceApiPerf: branch RA-normal, node[%s].", nd.name.c_str());
     GE_ASSERT_SUCCESS(BuildRaNormalCost(context, reduce_perf, elementwise_perf, perf, total));
   }
   if (context.merge_mode != ReduceMergeMode::kNone) {
     Expr merge_cost = CreateExpr(0);
     GE_ASSERT_SUCCESS(BuildMergeCost(context, elementwise_perf, merge_cost));
-    GELOGD("ReduceApiPerf: merge_mode[%d], merge_size[%s], node[%s].", static_cast<int32_t>(context.merge_mode),
-           context.merge_size.Str().get(), nd.name.c_str());
+    GELOGD("[ATT Reduce] ReduceApiPerf: merge_mode[%d], merge_size[%s], node[%s].",
+           static_cast<int32_t>(context.merge_mode), context.merge_size.Str().get(), nd.name.c_str());
     total = total + merge_cost;
   }
   total.Simplify();
   perf.pipe_res[PipeType::AIV_VEC] = total;
-  GELOGD("ReduceApiPerf: result[%s], node[%s].", total.Str().get(), nd.name.c_str());
+  GELOGD("[ATT Reduce] ReduceApiPerf: result[%s], node[%s].", total.Str().get(), nd.name.c_str());
   return ge::SUCCESS;
 }
 
