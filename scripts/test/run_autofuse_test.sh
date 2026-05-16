@@ -361,6 +361,8 @@ build_ut() {
     "common")
       build_ut_common || { echo "test ut common failed."; exit 1; }
       ;;
+    "ascendc_api")
+      ;;
     "framework")
       build_ut_autofusion || { echo "failed to build and run autofusion ut."; exit 1; }
       build_ut_common || { echo "test ut common failed."; exit 1; }
@@ -384,6 +386,10 @@ build_st() {
       ;;
     "common")
       build_st_common || { echo "run common st failed."; exit 1; }
+      ;;
+    "e2e")
+      ;;
+    "ascendc_api")
       ;;
     "framework")
       build_st_autofuse || { echo "run autofuse st failed."; exit 1; }
