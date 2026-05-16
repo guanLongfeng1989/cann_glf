@@ -1,0 +1,35 @@
+[
+  {
+    "op": "GEMM",
+    "input_desc": [
+      { "format": "nd", "shape": [512, 512], "type": "float16" },
+      { "format": "nd", "shape": [512, 512], "type": "float16" },
+      { "format": "nd", "shape": [512, 512], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [512, 512], "type": "float16" }
+    ],
+    "attr": [
+      { "name": "transpose_a", "type": "bool", "value": false },
+      { "name": "transpose_b", "type": "bool", "value": false }
+    ]
+  },
+  {
+    "op": "GEMV",
+    "input_desc": [
+      { "format": "nd", "shape": [512, 512], "type": "float16" },
+      { "format": "nd", "shape": [512], "type": "float16" },
+      { "format": "nd", "shape": [512], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" },
+      { "format": "nd", "shape": [], "type": "float16" }
+    ],
+    "output_desc": [
+      { "format": "nd", "shape": [512], "type": "float16" }
+    ],
+    "attr": [
+      { "name": "transpose", "type": "bool", "value": false }
+    ]
+  }
+]
