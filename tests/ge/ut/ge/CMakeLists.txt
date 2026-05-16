@@ -607,6 +607,7 @@ list(APPEND COMMON_SHARED_LIBRARIES
     error_manager
     ascend_protobuf
     json
+    ascend_hal_stub
 )
 
 # build common
@@ -1195,8 +1196,17 @@ add_executable(ge_manual_test
 
 target_compile_definitions(ge_manual_test PRIVATE
         google=ascend_private
+        AUTOFUSE_USE_GE_METADEF
+        )
+target_compile_options(ge_manual_test PRIVATE
+        -include ${AIR_CODE_DIR}/tests/depends/aihacb_autofusion/src/fix_af_attr_store.h
         )
 
+target_include_directories(ge_manual_test BEFORE PRIVATE
+        ${AIR_CODE_DIR}/inc/graph_metadef
+        ${AIR_CODE_DIR}/inc/graph_metadef/graph
+        ${AIR_CODE_DIR}/graph_metadef
+)
 target_include_directories(ge_manual_test PRIVATE ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/ascir/meta
@@ -1204,6 +1214,9 @@ target_include_directories(ge_manual_test PRIVATE ${AIR_CODE_DIR}/tests/framewor
         ${CMAKE_BINARY_DIR}/graph_metadef/graph/ascendc_ir/generator/
         ${ASCEND_INSTALL_PATH}/include
         ${ASCEND_INSTALL_PATH}/include/autofuse
+        ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef
+        ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph
+        ${ASCEND_INSTALL_PATH}/include/autofuse/ascir
         ${ASCGEN_DIR}/inc
 )
 
@@ -1245,16 +1258,26 @@ target_compile_options(ut_jit_execution PRIVATE -g -O0
         -Wall -Wfloat-equal -Werror
         -Wno-write-strings
         -fno-access-control
+        -include ${AIR_CODE_DIR}/tests/depends/aihacb_autofusion/src/fix_af_attr_store.h
 )
 
 target_compile_definitions(ut_jit_execution PRIVATE
         google=ascend_private
+        AUTOFUSE_USE_GE_METADEF
 )
 
+target_include_directories(ut_jit_execution BEFORE PRIVATE
+        ${AIR_CODE_DIR}/inc/graph_metadef
+        ${AIR_CODE_DIR}/inc/graph_metadef/graph
+        ${AIR_CODE_DIR}/graph_metadef
+)
 target_include_directories(ut_jit_execution PRIVATE
         ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
         ${AIR_CODE_DIR}/tests/ge/st/stubs/utils
         ${ASCEND_INSTALL_PATH}/include
+        ${ASCEND_INSTALL_PATH}/include/autofuse
+        ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef
+        ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph
         ${ASCGEN_DIR}/inc
 )
 
