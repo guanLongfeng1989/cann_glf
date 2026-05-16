@@ -953,14 +953,15 @@ class MyOp : public EagerExecuteOp, public ArgsUpdateSinkableOp {
     return GRAPH_SUCCESS;
   }
 
-  // UpdateHostArgs 方法：执行时刷新 args 内容
-  graphStatus UpdateHostArgs(UpdateHostArgsContext *ctx) override {
+// UpdateHostArgs 方法：执行时刷新 args 内容
+  graphStatus UpdateHostArgs(UpdateArgsContext *ctx) override {
     // 使用便捷接口获取最新I/O地址
     uintptr_t input_addr = ctx->GetInputTensorAddr(0);
     uintptr_t output_addr = ctx->GetOutputTensorAddr(0);
 
-    // 获取workspace地址
-    uintptr_t workspace_addr = ctx->GetWorkspaceAddr();
+    // 获取workspace地址（返回vector，取第一个元素）
+    auto& workspace_addrs = ctx->GetWorkspaceAddr();
+    uintptr_t workspace_addr = workspace_addrs.empty() ? 0 : workspace_addrs[0];
 
     // 获取 KernelArgs（框架通过 AdditionalOutput 传递）
     const KernelArgs& host_args = ctx->GetKernelArgs(Placement::kPlacementHost);
@@ -1123,8 +1124,9 @@ graphStatus MyOp::UpdateHostArgs(UpdateArgsContext *ctx) override {
   uintptr_t input0_addr = ctx->GetInputTensorAddr(0);
   uintptr_t output0_addr = ctx->GetOutputTensorAddr(0);
 
-  // 获取workspace地址
-  uintptr_t workspace_addr = ctx->GetWorkspaceAddr();
+  // 获取workspace地址（返回vector，取第一个元素）
+  auto& workspace_addrs = ctx->GetWorkspaceAddr();
+  uintptr_t workspace_addr = workspace_addrs.empty() ? 0 : workspace_addrs[0];
 
   // 获取 KernelArgs（框架通过 AdditionalOutput 传递）
   const KernelArgs& host_args = ctx->GetKernelArgs(Placement::kPlacementHost);
