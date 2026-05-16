@@ -197,6 +197,10 @@ target_link_directories(depends INTERFACE
 add_library(aihac_codegen_toolkit SHARED IMPORTED)
 set_target_properties(aihac_codegen_toolkit PROPERTIES
     IMPORTED_LOCATION "${ASCEND_INSTALL_PATH}/lib64/libaihac_codegen.so")
+if (ENABLE_TEST STREQUAL "True")
+    set_target_properties(aihac_codegen_toolkit PROPERTIES
+        IMPORTED_LINK_DEPENDENT_LIBRARIES "ascend_hal_stub;atrace_share")
+endif ()
 
 if (DEFINED RUN_TEST)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fprofile-arcs -ftest-coverage")
