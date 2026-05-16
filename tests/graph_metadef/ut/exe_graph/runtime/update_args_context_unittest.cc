@@ -11,7 +11,7 @@
 #include <gtest/gtest.h>
 #include "exe_graph/runtime/update_args_context.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
-#include "exe_graph/runtime/kernel_launcher.h"
+#include "exe_graph/runtime/kernel_args.h"
 #include "faker/kernel_run_context_faker.h"
 #include "exe_graph/runtime/gert_mem_block.h"
 #include "exe_graph/runtime/tensor.h"

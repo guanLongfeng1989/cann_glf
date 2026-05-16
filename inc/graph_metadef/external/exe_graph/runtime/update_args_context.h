@@ -12,7 +12,7 @@
 #define METADEF_CXX_INC_EXE_GRAPH_RUNTIME_UPDATE_HOST_ARGS_CONTEXT_H_
 
 #include "exe_graph/runtime/eager_op_execution_context.h"
-#include "exe_graph/runtime/kernel_launcher.h"
+#include "exe_graph/runtime/kernel_args.h"
 
 namespace gert {
 /**

@@ -8,35 +8,19 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef METADEF_INC_EXE_GRAPH_RUNTIME_KERNEL_LAUNCHER_H_
-#define METADEF_INC_EXE_GRAPH_RUNTIME_KERNEL_LAUNCHER_H_
+#ifndef GE_INC_FRAMEWORK_RUNTIME_KERNEL_LAUNCHER_H_
+#define GE_INC_FRAMEWORK_RUNTIME_KERNEL_LAUNCHER_H_
 
-#include <cstddef>
 #include <cstdint>
+#include "exe_graph/runtime/kernel_args.h"
+#include "exe_graph/runtime/annotated_kernel_args.h"
 #include "graph/ge_error_codes.h"
 
 namespace gert {
 
-class AnnotatedKernelArgs;
 using aclrtFuncHandle = void *;
 using aclrtLaunchKernelCfg = void;
 using rtStream = void *;
-
-/// Specifies memory placement for kernel arguments
-enum class Placement {
-  kPlacementHost = 0,
-  kPlacementDevice = 1,
-  kPlacementEnd,
-};
-
-/// Kernel launch arguments with memory placement info
-struct KernelArgs {
-  void *args_data;      ///< Pointer to argument data
-  size_t args_size;     ///< Size of argument data in bytes
-  Placement placement;  ///< Memory placement (host or device)
-  uint64_t reserved[4];    ///< Reserved for future extension
-  KernelArgs() : args_data(nullptr), args_size(0U), placement(Placement::kPlacementHost), reserved{} {}
-};
 
 /// Abstract interface for launching compute kernels
 class KernelLauncher {
@@ -56,4 +40,4 @@ class KernelLauncher {
 
 }  // namespace gert
 
-#endif  // METADEF_INC_EXE_GRAPH_RUNTIME_KERNEL_LAUNCHER_H_
+#endif  // GE_INC_FRAMEWORK_RUNTIME_KERNEL_LAUNCHER_H_

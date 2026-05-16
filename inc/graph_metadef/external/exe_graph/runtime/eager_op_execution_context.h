@@ -15,12 +15,15 @@
 #include "tensor.h"
 #include "exe_graph/runtime/extended_kernel_context.h"
 #include "exe_graph/runtime/annotated_kernel_args.h"
-#include "exe_graph/runtime/kernel_launcher.h"
+#include "exe_graph/runtime/kernel_args.h"
 #include "graph/ge_error_codes.h"
 
 namespace gert {
 using rtStream = void *;
 using aclrtFuncHandle = void *;
+using aclrtLaunchKernelCfg = void;
+
+class KernelLauncher;
 
 class EagerOpExecutionContext : public ExtendedKernelContext {
  public:

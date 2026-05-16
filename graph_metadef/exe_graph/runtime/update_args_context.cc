@@ -11,7 +11,7 @@
 #include "exe_graph/runtime/update_args_context.h"
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "exe_graph/runtime/gert_mem_block.h"
-#include "exe_graph/runtime/kernel_launcher.h"
+#include "exe_graph/runtime/kernel_args.h"
 
 namespace gert {
 

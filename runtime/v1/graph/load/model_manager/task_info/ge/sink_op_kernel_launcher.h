@@ -11,7 +11,7 @@
 #ifndef GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_SINK_OP_KERNEL_LAUNCHER_H_
 #define GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_SINK_OP_KERNEL_LAUNCHER_H_
 
-#include "exe_graph/runtime/kernel_launcher.h"
+#include "framework/runtime/kernel_launcher.h"
 #include "exe_graph/runtime/annotated_kernel_args.h"
 
 namespace ge {
