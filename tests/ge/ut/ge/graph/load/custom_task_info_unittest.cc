@@ -18,6 +18,7 @@
 #include "depends/ascendcl/src/ascendcl_stub.h"
 #include "exe_graph/runtime/annotated_kernel_args.h"
 #include "exe_graph/runtime/args_update_sinkable_op.h"
+#include "framework/runtime/kernel_launcher.h"
 
 namespace ge {
 
