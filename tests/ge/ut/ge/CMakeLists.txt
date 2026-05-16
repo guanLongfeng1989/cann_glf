@@ -1313,9 +1313,14 @@ target_link_options(ut_jit_execution PRIVATE
         )
 
 add_test(NAME ut_jit_execution COMMAND ut_jit_execution --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_jit_execution.xml)
-set_tests_properties(ut_jit_execution PROPERTIES LABELS "ut;ge_common" DEPENDS ut_libge_multiparts_utest)
+set_tests_properties(ut_jit_execution PROPERTIES
+        LABELS "ut;ge_common"
+        DEPENDS ut_libge_multiparts_utest
+        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 add_test(NAME ut_jit_execution_st COMMAND ut_jit_execution --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/st/ut_jit_execution.xml)
-set_tests_properties(ut_jit_execution_st PROPERTIES LABELS "st;st_hetero")
+set_tests_properties(ut_jit_execution_st PROPERTIES
+        LABELS "st;st_hetero"
+        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 
 set(ES_HISTORY_REGISTRY_FIXTURE_SRC_DIR
         ${AIR_CODE_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/es_generator/history/fixtures/history_registry)

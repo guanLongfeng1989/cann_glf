@@ -68,7 +68,6 @@ void AttrSerializerRegistry::RegisterGeIrAttrSerializer(const GeIrAttrSerializer
   if (serializer_map_.count(obj_type) > 0U) {
     return;
   }
-  GELOGD("MarkXZX0508z Registering serializer for type[%zu]", std::hash<const void *>{}(obj_type));
   std::unique_ptr<GeIrAttrSerializer> serializer = builder();
   serializer_map_[obj_type] = serializer.get();
   deserializer_map_[proto_type] = serializer.get();
