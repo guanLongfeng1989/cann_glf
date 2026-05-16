@@ -24,6 +24,15 @@
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/update_args_context.h"
 #include "graph/load/model_manager/task_info/ge/sink_op_kernel_launcher.h"
+#include "framework/runtime/kernel_launcher.h"
+
+namespace ge {
+
+CustomTaskInfo::~CustomTaskInfo() {
+  davinci_model_ = nullptr;
+}
+
+}  // namespace ge
 
 namespace {
 bool IsInputDescValid(const ge::GeTensorDesc &input_desc, size_t &invalid_index_num) {

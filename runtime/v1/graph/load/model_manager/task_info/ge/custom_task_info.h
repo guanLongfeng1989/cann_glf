@@ -33,9 +33,7 @@ using rtStream = void *;
 class CustomTaskInfo : public TaskInfo {
  public:
   CustomTaskInfo() = default;
-  ~CustomTaskInfo() override {
-    davinci_model_ = nullptr;
-  }
+  ~CustomTaskInfo() override;
 
   Status ParseTaskRunParam(const domi::TaskDef &task_def, DavinciModel *const davinci_model,
                            TaskRunParam &task_run_param) override;
