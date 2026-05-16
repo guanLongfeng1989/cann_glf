@@ -5,6 +5,7 @@
 #include <cstring>
 #include <string>
 #include <new>
+#include <chrono>
 
 #include "acl/acl.h"
 #include "acl/ops/acl_cblas.h"
@@ -23,7 +24,7 @@ static bool RunGemmAclblas(int m, int n, int k,
                            int warmupIters = 10, int timedIters = 100);
 static bool RunGemmAclnn(int m, int n, int k,
                          const uint16_t* hostA, const uint16_t* hostB, const uint16_t* hostC,
-                         uint16_t* outputC2, float& avgMs,
+                         uint16_t* outputC2, float& avgMs, float& prepareMs,
                          int warmupIters = 10, int timedIters = 100);
 
 // GEMV 测试
@@ -154,7 +155,7 @@ static bool RunGemmAclblas(int m, int n, int k,
 
 static bool RunGemmAclnn(int m, int n, int k,
                          const uint16_t* hostA, const uint16_t* hostB, const uint16_t* hostC,
-                         uint16_t* outputC2, float& avgMs,
+                         uint16_t* outputC2, float& avgMs, float& prepareMs,
                          int warmupIters, int timedIters) {
     void* devA = nullptr;
     void* devB = nullptr;
@@ -192,6 +193,8 @@ static bool RunGemmAclnn(int m, int n, int k,
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
+
+    auto t0 = std::chrono::steady_clock::now();
     aclnnStatus aclnnRet = aclnnGemmGetWorkspaceSize(tensorA, tensorB, tensorC,
                                                      alpha, beta, transA, transB, tensorOut,
                                                      cubeMathType, &workspaceSize, &executor);
@@ -220,6 +223,8 @@ static bool RunGemmAclnn(int m, int n, int k,
             return false;
         }
     }
+    auto t1 = std::chrono::steady_clock::now();
+    prepareMs = std::chrono::duration<float, std::milli>(t1 - t0).count();
 
     for (int i = 0; i < warmupIters; i++) {
         aclnnGemm(workspace, workspaceSize, executor, g_stream);
@@ -546,12 +551,14 @@ int main(int argc, char** argv) {
         // ---- 性能测量 (110次累加迭代取平均) ----
         float aclblasMs = 0.0f;
         float aclnnMs = 0.0f;
+        float prepareMs = 0.0f;
 
         bool ok1 = RunGemmAclblas(m, n, k, hostA.data(), hostB.data(), hostC.data(), hostC1.data(), aclblasMs);
-        bool ok2 = RunGemmAclnn(m, n, k, hostA.data(), hostB.data(), hostC.data(), hostC2.data(), aclnnMs);
+        bool ok2 = RunGemmAclnn(m, n, k, hostA.data(), hostB.data(), hostC.data(), hostC2.data(), aclnnMs, prepareMs);
 
-        std::cout << "aclblasGemmEx: 平均 " << aclblasMs << " ms" << std::endl;
-        std::cout << "aclnnGemm:     平均 " << aclnnMs << " ms" << std::endl;
+        std::cout << "aclblasGemmEx: 平均 " << aclblasMs << " ms (执行)" << std::endl;
+        std::cout << "aclnnGemm:     平均 " << aclnnMs << " ms (执行)"
+                  << ", 准备 " << prepareMs << " ms (GetWorkspaceSize+alloc)" << std::endl;
 
         if (ok1 && ok2) {
             float ratio = aclnnMs / aclblasMs;
@@ -571,8 +578,9 @@ int main(int argc, char** argv) {
             // 单次调用: warmupIters=0, timedIters=1, C 为零
             bool refOk1 = RunGemmAclblas(m, n, k, hostA.data(), hostB.data(), hostCRef1.data(),
                                           hostCRef1.data(), dummyMs, 0, 1);
+            float dummyPrepare = 0.0f;
             bool refOk2 = RunGemmAclnn(m, n, k, hostA.data(), hostB.data(), hostCRef2.data(),
-                                        hostCRef2.data(), dummyMs, 0, 1);
+                                        hostCRef2.data(), dummyMs, dummyPrepare, 0, 1);
 
             if (refOk1 && refOk2) {
                 float maxErr = CheckPrecision(hostCRef1.data(), hostCRef2.data(), m * n);
