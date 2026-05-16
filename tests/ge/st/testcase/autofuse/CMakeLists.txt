@@ -24,6 +24,7 @@ target_include_directories(autofuse_test PRIVATE
         ${AIR_CODE_DIR}/tests/depends/
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/framework/
+        ${AIR_CODE_DIR}/inc/graph_metadef
         ${AIR_CODE_DIR}/tests/depends/op_stub
         ${AIR_CODE_DIR}/tests/depends/aihacb_autofusion/src
         ${AIR_CODE_DIR}/tests/framework/ge_graph_dsl/include
@@ -42,6 +43,10 @@ target_include_directories(autofuse_test PRIVATE
         ${METADEF_DIR}/base/registry
         ${METADEF_DIR}/register
         ${CMAKE_BINARY_DIR}/graph_metadef/graph/ascendc_ir/generator
+        ${ASCEND_INSTALL_PATH}/include/autofuse
+        ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef
+        ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph
+        ${ASCEND_INSTALL_PATH}/include/autofuse/ascir
 )
 
 target_link_libraries(autofuse_test PRIVATE
