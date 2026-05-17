@@ -101,7 +101,7 @@ TEST_F(DAGAdapterIntegrationTest, EndToEnd_FullPipeline) {
   EXPECT_EQ(dag->GetNodeCount(), original_node_count);
 
   StreamAllocConfig config{-1, 0};
-  DagStreamAllocator::ByTopological(*dag, config);
+  DagStreamAllocator::ByPathCover(*dag, config);
 
   ge::StreamPassContext context(config.required_streams);
   ret = DAGAdapter::RefreshStreamIdsToGE(*dag, ge_graph, context);
@@ -129,7 +129,7 @@ TEST_F(DAGAdapterIntegrationTest, EndToEnd_MultiNodeGraph) {
   EXPECT_EQ(dag->GetNodeCount(), original_node_count);
 
   StreamAllocConfig config{-1, 0};
-  DagStreamAllocator::ByTopological(*dag, config);
+  DagStreamAllocator::ByPathCover(*dag, config);
 
   ge::StreamPassContext context(config.required_streams);
   ret = DAGAdapter::RefreshStreamIdsToGE(*dag, ge_graph, context);
