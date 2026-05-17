@@ -109,12 +109,27 @@ public:
   CustomOpCreatorRegister(const AscendString &operator_type, const BaseOpCreator &op_creator);
   ~CustomOpCreatorRegister() = default;
 };
+
+class ScopedOfflineCustomOpSoLoad {
+ public:
+  ScopedOfflineCustomOpSoLoad();
+  ~ScopedOfflineCustomOpSoLoad();
+  ScopedOfflineCustomOpSoLoad(const ScopedOfflineCustomOpSoLoad &) = delete;
+  ScopedOfflineCustomOpSoLoad &operator=(const ScopedOfflineCustomOpSoLoad &) = delete;
+};
+
+bool IsOfflineCustomOpSoLoading();
 }  // namespace ge
+
+#include "graph/custom_op_pull_registry.h"
 
 #define REG_JOIN(g_register, y) g_register##y
 #define REG_AUTO_MAPPING_OP(custom_op_class) REG_AUTO_MAPPING_OP_UNIQ(__COUNTER__, custom_op_class)
-#define REG_AUTO_MAPPING_OP_UNIQ(ctr, custom_op_class)             \
-  static const ge::CustomOpCreatorRegister REG_JOIN(custom_op_register, ctr)( \
-      #custom_op_class, []() -> std::unique_ptr<ge::BaseCustomOp> { return std::make_unique<custom_op_class>(); })
+#define REG_AUTO_MAPPING_OP_UNIQ(ctr, custom_op_class)                                            \
+  static ge::BaseCustomOp *REG_JOIN(custom_op_pull_creator, ctr)() { return new custom_op_class(); } \
+  static const ge::CustomOpCreatorRegister REG_JOIN(custom_op_register, ctr)(                    \
+      #custom_op_class, []() -> std::unique_ptr<ge::BaseCustomOp> { return std::make_unique<custom_op_class>(); }); \
+  static const ge::CustomOpLocalCreatorRegister REG_JOIN(custom_op_local_register, ctr)(         \
+      #custom_op_class, REG_JOIN(custom_op_pull_creator, ctr))
 
 #endif  // METADEF_CXX_INC_GRAPH_BASE_CUSTOM_OP_H
