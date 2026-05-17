@@ -13,7 +13,13 @@
 #include "graph/custom_op_factory_impl.h"
 #include "debug/ge_log.h"
 
+#include <cstdint>
+
 namespace ge {
+namespace {
+thread_local uint32_t g_offline_custom_op_so_loading_count = 0U;
+}  // namespace
+
 graphStatus CustomOpFactory::RegisterCustomOpCreator(const AscendString &op_type, const BaseOpCreator &op_creator) {
   return CustomOpFactoryImpl::GetInstance().RegisterCustomOpCreator(op_type, op_creator);
 }
@@ -34,6 +40,23 @@ graphStatus CustomOpFactory::LoadCustomOpsPartition(const uint8_t *data, size_t 
 }
 
 CustomOpCreatorRegister::CustomOpCreatorRegister(const AscendString &operator_type, BaseOpCreator const &op_creator) {
+  if (IsOfflineCustomOpSoLoading()) {
+    return;
+  }
   CustomOpFactoryImpl::GetInstance().RegisterCustomOpCreator(operator_type, op_creator);
+}
+
+ScopedOfflineCustomOpSoLoad::ScopedOfflineCustomOpSoLoad() {
+  ++g_offline_custom_op_so_loading_count;
+}
+
+ScopedOfflineCustomOpSoLoad::~ScopedOfflineCustomOpSoLoad() {
+  if (g_offline_custom_op_so_loading_count > 0U) {
+    --g_offline_custom_op_so_loading_count;
+  }
+}
+
+bool IsOfflineCustomOpSoLoading() {
+  return g_offline_custom_op_so_loading_count > 0U;
 }
 }  // namespace ge
