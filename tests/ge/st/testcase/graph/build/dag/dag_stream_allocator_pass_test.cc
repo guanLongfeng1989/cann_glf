@@ -400,7 +400,7 @@ TEST_F(MiniDAGStreamPassTest, DirectCall_Success) {
   ASSERT_NE(ge_graph, nullptr);
 
   ge::StreamPassContext context(0);
-  auto ret = minidag::RunMiniDAGStreamPass(ge_graph, context);
+  auto ret = ge::RunMiniDAGStreamPass(ge_graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
 }
 
@@ -409,7 +409,7 @@ TEST_F(MiniDAGStreamPassTest, DirectCall_Success) {
  */
 TEST_F(MiniDAGStreamPassTest, DirectCall_NullGraph) {
   ge::StreamPassContext context(0);
-  auto ret = minidag::RunMiniDAGStreamPass(nullptr, context);
+  auto ret = ge::RunMiniDAGStreamPass(nullptr, context);
   EXPECT_EQ(ret, ge::FAILED);
 }
 
@@ -428,7 +428,7 @@ TEST_F(MiniDAGStreamPassTest, DirectCall_WithStreamContext) {
   ASSERT_NE(ge_graph, nullptr);
 
   ge::StreamPassContext context(10);
-  auto ret = minidag::RunMiniDAGStreamPass(ge_graph, context);
+  auto ret = ge::RunMiniDAGStreamPass(ge_graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
 
   int64_t current_stream = context.GetCurrMaxStreamId();
@@ -450,7 +450,7 @@ TEST_F(MiniDAGStreamPassTest, DirectCall_DataNetOutputOnly) {
   (void)graph->AddNodeByOp(netoutput_op);
 
   ge::StreamPassContext context(0);
-  auto ret = minidag::RunMiniDAGStreamPass(graph, context);
+  auto ret = ge::RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
 }
 
