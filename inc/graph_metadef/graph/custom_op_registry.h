@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "graph/ascend_string.h"
@@ -39,6 +40,7 @@ class CustomOpRegistry {
   graphStatus LoadCustomOpsPartition(const uint8_t *data, size_t len);
 
  private:
+  mutable std::mutex mu_;
   std::vector<CustomOpSoHandlePtr> so_handles_;
   std::map<AscendString, BaseOpCreator> creators_;
   std::map<AscendString, std::unique_ptr<BaseCustomOp>> custom_ops_;
