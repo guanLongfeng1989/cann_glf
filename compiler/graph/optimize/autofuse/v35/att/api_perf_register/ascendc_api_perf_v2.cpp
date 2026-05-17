@@ -384,6 +384,29 @@ ge::Status GetReduceCost(RegReducePerf reduce_perf, const NodeDetail &node_detai
   return ge::SUCCESS;
 }
 
+// 计算 repeat_time 次重复 reduce 的正确开销（单 VectorFunction 内部循环）
+// = VFHead(1次) + repeat_time * (max_latency + throughput * Ceil(per_count / repeat_ele))
+// 前置条件：reduce_perf 内部使用 RegVfPerf，且 VfPerfUtils::GetVFHeadCost() 与其 VFHead 常量一致
+ge::Status GetRepeatedReduceCost(RegReducePerf reduce_perf, const NodeDetail &node_detail,
+                                 const Expr &repeat_time, const Expr &per_count, Expr &cost) {
+  PerfOutputInfo single_perf;
+  GE_ASSERT_SUCCESS(reduce_perf(MakeMicroNode(node_detail, per_count), single_perf));
+  Expr single_cost = single_perf.pipe_res[PipeType::AIV_VEC];
+  Expr vf_head = VfPerfUtils::GetVFHeadCost();
+  cost = vf_head + repeat_time * (single_cost - vf_head);
+  return ge::SUCCESS;
+}
+
+ge::Status GetRepeatedVectorCost(ElementwisePerf perf_func, const NodeDetail &node_detail,
+                                  const Expr &repeat_time, const Expr &per_count, Expr &cost) {
+  PerfOutputInfo single_perf;
+  GE_ASSERT_SUCCESS(perf_func(MakeMicroNode(node_detail, per_count), single_perf));
+  Expr single_cost = single_perf.pipe_res[PipeType::AIV_VEC];
+  Expr vf_head = VfPerfUtils::GetVFHeadCost();
+  cost = vf_head + repeat_time * (single_cost - vf_head);
+  return ge::SUCCESS;
+}
+
 ge::Status AddNonReuseCopyCost(const ReduceApiPerfContext &context, const Expr &count, Expr &cost) {
   if (context.is_reuse_source) {
     return ge::SUCCESS;
@@ -520,11 +543,11 @@ ge::Status BuildRaAlignedCost(const ReduceApiPerfContext &context, RegReducePerf
   const Expr aligned_dim_a = AlignUp(last, align_ele);
   Expr reduce_cost = CreateExpr(0);
   Expr fold_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, first * aligned_dim_a, reduce_cost));
+  GE_ASSERT_SUCCESS(GetRepeatedReduceCost(reduce_perf, nd, first, aligned_dim_a, reduce_cost));
   if (b64) {
-    GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, first * aligned_dim_a, fold_cost));
+    GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, first, fold_cost));
   } else {
-    GE_ASSERT_SUCCESS(GetVectorCost(elementwise_perf, nd, first * aligned_dim_a, fold_cost));
+    GE_ASSERT_SUCCESS(GetVectorCost(elementwise_perf, nd, first, fold_cost));
   }
   cost = reduce_cost + fold_cost;
   GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, first * aligned_dim_a, cost));
@@ -538,11 +561,11 @@ ge::Status BuildRaUnalignedCost(const ReduceApiPerfContext &context, RegReducePe
   const Expr last = nd.input_dims[1];
   Expr reduce_cost = CreateExpr(0);
   Expr fold_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, first * last, reduce_cost));
+  GE_ASSERT_SUCCESS(GetRepeatedReduceCost(reduce_perf, nd, first, last, reduce_cost));
   if (b64) {
-    GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, first * last, fold_cost));
+    GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, first, fold_cost));
   } else {
-    GE_ASSERT_SUCCESS(GetVectorCost(elementwise_perf, nd, first * last, fold_cost));
+    GE_ASSERT_SUCCESS(GetVectorCost(elementwise_perf, nd, first, fold_cost));
   }
   cost = (reduce_cost + fold_cost) * CreateExpr(kUnalignedPenalty);
   GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, first * last, cost));
