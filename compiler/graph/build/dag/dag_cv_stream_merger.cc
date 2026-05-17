@@ -113,13 +113,13 @@ class CvStreamMergeSolver {
     }
     BuildUnitDependencyGraph();
     BuildUnitsByEarliestLevel();
-    if (options_.strategy == CvStreamMergeStrategy::kStrategy3) {
-      MINIDAG_LOG_INFO("Use kStrategy3 strategy.");
+    if (options_.strategy == CvStreamMergeStrategy::kLoadBalance) {
+      MINIDAG_LOG_INFO("Use kLoadBalance strategy.");
       return SolveStrategy3(logical_to_physical_stream);
     }
     BuildGlobalLevelLoads();
     BuildUnitSoloMass();
-    MINIDAG_LOG_INFO("Use kStrategy4 strategy.");
+    MINIDAG_LOG_INFO("Use kConflictAvoid strategy.");
     return SolveStrategy4(logical_to_physical_stream);
   }
 
@@ -998,7 +998,7 @@ graphStatus CvStreamMerger::Merge(const DAGGraph& dag,
     MINIDAG_LOG_ERROR("CV merge repair moves must be greater than or equal to 0.");
     return graphStatus::FAILED;
   }
-  if (options_.strategy == CvStreamMergeStrategy::kStrategy3) {
+  if (options_.strategy == CvStreamMergeStrategy::kLoadBalance) {
     if (options_.light_stream_limit <= 0) {
       MINIDAG_LOG_ERROR("CV strategy3 light stream limit must be greater than 0.");
       return graphStatus::FAILED;
