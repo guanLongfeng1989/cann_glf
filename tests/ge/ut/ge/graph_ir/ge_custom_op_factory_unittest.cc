@@ -43,6 +43,20 @@ class RegistryPortableOp : public PortableOp {
   std::vector<uint8_t> deserialized_buffer;
 };
 
+class FactoryCallbackPortableOp : public PortableOp {
+ public:
+  graphStatus Serialize(std::vector<uint8_t> &buffer) override {
+    buffer.clear();
+    return GRAPH_SUCCESS;
+  }
+
+  graphStatus Deserialize(const std::vector<uint8_t> &buffer) override {
+    (void)buffer;
+    const auto dependency_op = CustomOpFactory::CreateOrGetCustomOp("FactoryCallbackDependencyOp");
+    return (dependency_op == nullptr) ? GRAPH_FAILED : GRAPH_SUCCESS;
+  }
+};
+
 std::vector<uint8_t> BuildCustomOpPartition(const std::string &name, const std::vector<uint8_t> &bin) {
   ge::CustomKernelItemHeader header{ge::kCustomKernelItemMagic, static_cast<uint32_t>(name.size()),
                                     static_cast<uint32_t>(bin.size())};
@@ -160,6 +174,23 @@ TEST(UtestCustomOpFactory, facade_registers_and_creates_through_global_registry)
 
   EXPECT_EQ(true, CustomOpFactory::IsExistOp("FactoryGlobalRegistryOp"));
   EXPECT_NE(nullptr, CustomOpFactory::CreateOrGetCustomOp("FactoryGlobalRegistryOp"));
+}
+
+TEST(UtestCustomOpFactory, load_custom_ops_partition_allows_factory_callback_from_deserialize) {
+  const auto dependency_ret = CustomOpFactory::RegisterCustomOpCreator(
+      "FactoryCallbackDependencyOp", []() -> std::unique_ptr<BaseCustomOp> {
+        return std::make_unique<RegistryTestOp>();
+      });
+  EXPECT_TRUE((dependency_ret == ge::GRAPH_SUCCESS) || (dependency_ret == ge::GRAPH_FAILED));
+
+  const auto callback_ret = CustomOpFactory::RegisterCustomOpCreator(
+      "FactoryCallbackPortableOp", []() -> std::unique_ptr<BaseCustomOp> {
+        return std::make_unique<FactoryCallbackPortableOp>();
+      });
+  EXPECT_TRUE((callback_ret == ge::GRAPH_SUCCESS) || (callback_ret == ge::GRAPH_FAILED));
+
+  const auto payload = BuildCustomOpPartition("FactoryCallbackPortableOp", {0x1U});
+  EXPECT_EQ(ge::GRAPH_SUCCESS, CustomOpFactory::LoadCustomOpsPartition(payload.data(), payload.size()));
 }
 
 
