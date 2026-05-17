@@ -324,6 +324,7 @@ target_link_libraries(ge_common_base
         ascend_dump
         exe_graph
         lowering
+        crypto_static
         -Wl,--as-needed
         json
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
@@ -388,6 +389,7 @@ target_link_libraries(ge_common_static PRIVATE
     json
     ascend_dump
     c_sec
+    crypto_static
     $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
     -ldl
 )
@@ -516,6 +518,7 @@ target_link_libraries(ge_common_base
         unified_dlog
         platform
         static_mmpa
+        crypto_static
         -Wl,--as-needed
         json
         -lrt

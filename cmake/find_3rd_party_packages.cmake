@@ -19,9 +19,10 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
         find_package(ascend_protobuf_static MODULE REQUIRED)
         find_package(SymEngine CONFIG REQUIRED)
 
-        # 2. ge-compiler 或 dflow-executor
-        if("ge-compiler" IN_LIST BUILD_COMPONENT OR "dflow-executor" IN_LIST BUILD_COMPONENT)
-        add_cann_third_party(openssl)
+        # 2. ge-compiler、ge-executor 或 dflow-executor
+        if("ge-compiler" IN_LIST BUILD_COMPONENT OR "ge-executor" IN_LIST BUILD_COMPONENT OR
+            "dflow-executor" IN_LIST BUILD_COMPONENT)
+            add_cann_third_party(openssl)
         endif()
 
         # 3. ge-executor 或 dflow-executor
