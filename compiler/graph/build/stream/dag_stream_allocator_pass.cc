@@ -63,21 +63,47 @@ bool IsDynamicWhileBodyNetOutput(const ge::GNode& node) {
 
 }  // namespace
 
-namespace minidag {
+namespace ge {
 
 /**
  * MiniDAG Stream Pass 核心逻辑（独立函数，可供 UT 直接调用）
  */
-ge::Status RunMiniDAGStreamPass(const ge::ConstGraphPtr &graph, ge::StreamPassContext &context) {
+Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &context) {
     // 1. 空图检查
     if (graph == nullptr) {
-        GELOGE(ge::FAILED, "RunMiniDAGStreamPass failed: graph is nullptr");
-        return ge::FAILED;
+        GELOGE(FAILED, "RunMiniDAGStreamPass failed: graph is nullptr");
+        return FAILED;
     }
 
-    // 2. 环境变量读取（MINIDAG_STREAM_LIMIT）
-    const char* stream_limit_str = std::getenv("MINIDAG_STREAM_LIMIT");
+    // 2. 读取 ge.autoMultistreamParallelMode（主配置）
+    // 格式: 算法名:最大流数，如 "load_balance:8"、"conflict_avoid:6"
+    // 兼容旧格式 "dag_multi_stream"（仅表示开启，使用默认值）
     int64_t effective_max_stream_id = -1;  // 默认无上限
+    std::string multi_stream_mode;
+    if (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) == GRAPH_SUCCESS) {
+        auto colon_pos = multi_stream_mode.find(':');
+        if (colon_pos != std::string::npos) {
+            // 格式: 算法名:最大流数
+            std::string algo = multi_stream_mode.substr(0, colon_pos);
+            std::string max_str = multi_stream_mode.substr(colon_pos + 1);
+            GELOGI("Parse ge.autoMultistreamParallelMode: algo=%s, max=%s",
+                   algo.c_str(), max_str.c_str());
+
+            char *endptr = nullptr;
+            long max_val = std::strtol(max_str.c_str(), &endptr, 10);
+            if (endptr != max_str.c_str() && *endptr == '\0' && max_val > 0) {
+                effective_max_stream_id = max_val - 1;
+                GELOGI("Parsed max_stream_id=%ld from ge.autoMultistreamParallelMode", effective_max_stream_id);
+            } else {
+                GELOGW("Invalid max_stream value in ge.autoMultistreamParallelMode: %s", max_str.c_str());
+            }
+        } else {
+            GELOGI("ge.autoMultistreamParallelMode=%s (legacy format, use defaults)", multi_stream_mode.c_str());
+        }
+    }
+
+    // 环境变量 MINIDAG_STREAM_LIMIT 覆写流数上限（UT 使用）
+    const char* stream_limit_str = std::getenv("MINIDAG_STREAM_LIMIT");
     if (stream_limit_str != nullptr) {
         // MINIDAG_STREAM_LIMIT=8 表示8个物理流，对应max_stream_id=7（0-based）
         char *endptr = nullptr;
@@ -101,26 +127,35 @@ ge::Status RunMiniDAGStreamPass(const ge::ConstGraphPtr &graph, ge::StreamPassCo
     // 4. 构建DAG
     std::shared_ptr<minidag::DAGGraph> dag;
     auto ret = minidag::DAGAdapter::FromGEGraph(graph, dag);
-    if (ret != ge::GRAPH_SUCCESS || dag == nullptr) {
-        GELOGE(ge::FAILED, "MiniDAGStreamPass failed: FromGEGraph returned error");
-        return ge::FAILED;
+    if (ret != GRAPH_SUCCESS || dag == nullptr) {
+        GELOGE(FAILED, "MiniDAGStreamPass failed: FromGEGraph returned error");
+        return FAILED;
     }
 
     // 5. 执行ByPathCover
     minidag::StreamAllocConfig config{effective_max_stream_id, 0, base_stream_id};
+
+    // 从 ge.autoMultistreamParallelMode 解析算法名
+    auto colon_pos = multi_stream_mode.find(':');
+    std::string algo_name = (colon_pos != std::string::npos)
+        ? multi_stream_mode.substr(0UL, colon_pos)
+        : "";
+
+    // 环境变量 MINIDAG_MERGE_STRATEGY 覆写策略（UT 使用）
     const char* strategy_str = std::getenv("MINIDAG_MERGE_STRATEGY");
-    if (strategy_str != nullptr) {
-        std::string strategy_val(strategy_str);
-        if (strategy_val == "strategy4") {
-            config.merge_strategy = minidag::CvStreamMergeStrategy::kStrategy4;
-            GELOGI("Environment variable MINIDAG_MERGE_STRATEGY=strategy4 detected, using Strategy4");
-        } else if (strategy_val == "strategy3") {
-            config.merge_strategy = minidag::CvStreamMergeStrategy::kStrategy3;
-            GELOGI("Environment variable MINIDAG_MERGE_STRATEGY=strategy3 detected, using Strategy3");
-        } else {
-            config.merge_strategy = minidag::CvStreamMergeStrategy::kStrategy3;
-            GELOGW("Invalid MINIDAG_MERGE_STRATEGY value: %s, fallback to default Strategy3", strategy_val.c_str());
-        }
+    std::string effective_strategy = (strategy_str != nullptr) ? std::string(strategy_str) : algo_name;
+    if (effective_strategy == "conflict_avoid") {
+        config.merge_strategy = minidag::CvStreamMergeStrategy::kConflictAvoid;
+        GELOGI("Use ConflictAvoid merge strategy (from %s)",
+               (strategy_str != nullptr) ? "MINIDAG_MERGE_STRATEGY" : "ge.autoMultistreamParallelMode");
+    } else if (effective_strategy == "load_balance") {
+        config.merge_strategy = minidag::CvStreamMergeStrategy::kLoadBalance;
+        GELOGI("Use LoadBalance merge strategy (from %s)",
+               (strategy_str != nullptr) ? "MINIDAG_MERGE_STRATEGY" : "ge.autoMultistreamParallelMode");
+    } else {
+        config.merge_strategy = minidag::CvStreamMergeStrategy::kLoadBalance;
+        GELOGI("Use default LoadBalance merge strategy (effective_strategy=%s)",
+               effective_strategy.empty() ? "not set" : effective_strategy.c_str());
     }
     minidag::DagStreamAllocator::ByPathCover(*dag, config);
 
@@ -131,9 +166,9 @@ ge::Status RunMiniDAGStreamPass(const ge::ConstGraphPtr &graph, ge::StreamPassCo
 
     // 7. 写回GE图
     ret = minidag::DAGAdapter::RefreshStreamIdsToGE(*dag, graph, context);
-    if (ret != ge::GRAPH_SUCCESS) {
-        GELOGE(ge::FAILED, "RefreshStreamIdsToGE failed: ret=%d", ret);
-        return ge::FAILED;
+    if (ret != GRAPH_SUCCESS) {
+        GELOGE(FAILED, "RefreshStreamIdsToGE failed: ret=%d", ret);
+        return FAILED;
     }
 
     // 8. 处理动态while body的NetOutput节点（强制stream 0）
@@ -146,14 +181,14 @@ ge::Status RunMiniDAGStreamPass(const ge::ConstGraphPtr &graph, ge::StreamPassCo
         }
     }
 
-    return ge::SUCCESS;
+    return SUCCESS;
 }
 
-}  // namespace minidag
+}  // namespace ge
 
 REGISTER_CUSTOM_PASS("MiniDAGStreamPass")
     .CustomAllocateStreamPassFn([](const ge::ConstGraphPtr &graph,
                                     ge::StreamPassContext &context) -> ge::Status {
-        return minidag::RunMiniDAGStreamPass(graph, context);
+        return ge::RunMiniDAGStreamPass(graph, context);
     })
     .Stage(ge::CustomPassStage::kAfterAssignLogicStream);

@@ -27,16 +27,9 @@ struct StreamAllocConfig {
 
 class DagStreamAllocator {
  public:
-  // 内置策略：拓扑序轮询分配
-  // config.max_stream_id: -1 表示无上限，>=0 表示上限
-  // config.required_streams: 出参，返回实际使用的 stream 数量
-  static void ByTopological(DAGGraph& graph, StreamAllocConfig& config);
   // 内置策略：路径覆盖分配
   static void ByPathCover(DAGGraph& graph, StreamAllocConfig& config);
   DagStreamAllocator() = delete;
- private:
-  // 判断是否为Data或NetOutput节点（固定分配stream 0）
-  static bool IsDataOrOutputNode(const std::shared_ptr<DAGNode>& node);
 };
 }  // namespace minidag
 #endif  // GE_GRAPH_BUILD_DAG_MINIDAG_DAG_STREAM_ALLOCATOR_H_
