@@ -292,6 +292,7 @@ if("ge-executor" IN_LIST BUILD_COMPONENT)
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/kernel_launch_info.h 
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/arg_desc_info.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/custom_op.h
+        ${CMAKE_SOURCE_DIR}/inc/graph_metadef/graph/custom_op_pull_registry.h
     )
     install(FILES ${EXTERNAL_GRAPH_FILES}
             DESTINATION ${ARCH_LINUX_PATH}/include/graph COMPONENT ge-executor
