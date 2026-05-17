@@ -97,7 +97,7 @@ bool operator<(const CvLiteScore &lhs, const CvLiteScore &rhs) {
 
 class CvStreamMergeSolver {
  public:
-  // 适配说明：使用DAGGraph引用代替ComputeGraphPtr，使用节点索引代替NodePtr
+  // 构造流合并求解器，按逻辑流路由将节点分配到物理流
   CvStreamMergeSolver(const DAGGraph& dag, const std::vector<std::vector<int32_t>> &logical_stream_routes,
                       const CvStreamMergeOptions &options)
       : dag_(dag), logical_stream_routes_(logical_stream_routes), options_(options) {}
@@ -224,8 +224,7 @@ class CvStreamMergeSolver {
     return graphStatus::SUCCESS;
   }
 
-  // 适配说明：使用dag_.GetAllNodes()代替graph_->GetDirectNode()
-  // 使用GetTopoId()代替GetOpDesc()->GetId()
+  // 建立拓扑序：按 topo id 升序排列所有节点
   graphStatus BuildNodeOrder() {
     topo_nodes_.clear();
     auto all_nodes = dag_.GetAllNodes();
@@ -236,13 +235,12 @@ class CvStreamMergeSolver {
       }
       topo_nodes_.emplace_back(all_nodes[idx]);
     }
-    // 适配说明：minidag节点使用GetTopoId()代替GetOpDesc()->GetId()
     std::stable_sort(topo_nodes_.begin(), topo_nodes_.end(),
       [](const std::shared_ptr<DAGNode> &lhs, const std::shared_ptr<DAGNode> &rhs) {
         return lhs->GetTopoId() < rhs->GetTopoId();
       });
 
-    // 适配说明：使用节点名称建立索引映射，因为输入已经是节点索引
+    // 建立节点名称到索引的映射，用于快速查找前驱/后继
     node_name_to_index_.clear();
     node_name_to_index_.reserve(topo_nodes_.size());
     for (size_t idx = 0UL; idx < topo_nodes_.size(); ++idx) {
@@ -251,7 +249,7 @@ class CvStreamMergeSolver {
     return graphStatus::SUCCESS;
   }
 
-  // 适配说明：使用GetInputNodes()代替GetInAllNodes()
+  // 构建前驱/后继边表，用于拓扑排序和依赖分析
   graphStatus BuildEdges() {
     preds_.assign(topo_nodes_.size(), {});
     succs_.assign(topo_nodes_.size(), {});
@@ -260,7 +258,6 @@ class CvStreamMergeSolver {
     for (size_t node_index = 0UL; node_index < topo_nodes_.size(); ++node_index) {
       const auto &node = topo_nodes_[node_index];
       std::set<int32_t> unique_pred_indices;
-      // 适配说明：使用GetInputNodes()代替GetInAllNodes()
       for (const auto &pred_node : node->GetInputNodes()) {
         const auto pred_iter = node_name_to_index_.find(pred_node->GetName());
         if (pred_iter == node_name_to_index_.end()) {
@@ -324,7 +321,7 @@ class CvStreamMergeSolver {
     return graphStatus::SUCCESS;
   }
 
-  // 适配说明：输入已是节点索引，无需从NodePtr转换
+  // 构建CV单元（logical stream routes），记录每个单元包含的节点和各层级分布
   graphStatus BuildUnits() {
     unit_count_ = static_cast<int32_t>(logical_stream_routes_.size());
     unit_profiles_.clear();
@@ -334,7 +331,6 @@ class CvStreamMergeSolver {
     for (size_t route_id = 0UL; route_id < logical_stream_routes_.size(); ++route_id) {
       std::vector<int32_t> node_indices;
       node_indices.reserve(logical_stream_routes_[route_id].size());
-      // 适配说明：输入已是节点索引，直接使用
       for (const auto node_index : logical_stream_routes_[route_id]) {
         if (node_index < 0 || node_index >= static_cast<int32_t>(topo_nodes_.size())) {
           MINIDAG_LOG_ERROR("Node index %d is out of range [0, %zu).", node_index, topo_nodes_.size());
@@ -955,14 +951,11 @@ class CvStreamMergeSolver {
     return compact_assignment;
   }
 
-  // 适配说明：成员变量类型适配
   const DAGGraph& dag_;
   const std::vector<std::vector<int32_t>> &logical_stream_routes_;
   const CvStreamMergeOptions &options_;
 
-  // 适配说明：使用std::shared_ptr<DAGNode>代替NodePtr
   std::vector<std::shared_ptr<DAGNode>> topo_nodes_;
-  // 适配说明：使用节点名称建立索引映射（替代原node_to_index_）
   std::unordered_map<std::string, int32_t> node_name_to_index_;
   std::vector<std::vector<int32_t>> preds_;
   std::vector<std::vector<int32_t>> succs_;
@@ -985,14 +978,10 @@ class CvStreamMergeSolver {
 
 CvStreamMerger::CvStreamMerger(const CvStreamMergeOptions &options) : options_(options) {}
 
-// 适配说明：使用DAGGraph引用代替ComputeGraphPtr
-// 使用节点索引代替NodePtr
 graphStatus CvStreamMerger::Merge(const DAGGraph& dag,
                                    const std::vector<std::vector<int32_t>> &logical_stream_routes,
                                    std::vector<int32_t> &logical_to_physical_stream) const {
   logical_to_physical_stream.clear();
-  // 适配说明：DAGGraph是引用，无需检查nullptr
-
   if (options_.physical_stream_limit <= 0) {
     MINIDAG_LOG_ERROR("CV merge physical stream limit must be greater than 0.");
     return graphStatus::FAILED;
