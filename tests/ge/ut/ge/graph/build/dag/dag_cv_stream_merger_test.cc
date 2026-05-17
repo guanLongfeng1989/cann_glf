@@ -64,11 +64,11 @@ TEST_F(CvStreamMergerTest, Strategy3VsStrategy4_CompareResults) {
   std::vector<int32_t> logical_to_physical_3;
   std::vector<int32_t> logical_to_physical_4;
 
-  options_.strategy = CvStreamMergeStrategy::kStrategy3;
+  options_.strategy = CvStreamMergeStrategy::kLoadBalance;
   CvStreamMerger merger3(options_);
   merger3.Merge(*dag_, logical_routes, logical_to_physical_3);
 
-  options_.strategy = CvStreamMergeStrategy::kStrategy4;
+  options_.strategy = CvStreamMergeStrategy::kConflictAvoid;
   CvStreamMerger merger4(options_);
   merger4.Merge(*dag_, logical_routes, logical_to_physical_4);
 
@@ -220,7 +220,7 @@ TEST_F(CvStreamMergerTest, Strategy3_BasicFunctionality) {
     logical_routes.push_back({i});
   }
 
-  options_.strategy = CvStreamMergeStrategy::kStrategy3;
+  options_.strategy = CvStreamMergeStrategy::kLoadBalance;
   options_.physical_stream_limit = 4;
   CvStreamMerger merger(options_);
   std::vector<int32_t> logical_to_physical;
@@ -246,7 +246,7 @@ TEST_F(CvStreamMergerTest, Strategy4_BasicFunctionality) {
     logical_routes.push_back({i});
   }
 
-  options_.strategy = CvStreamMergeStrategy::kStrategy4;
+  options_.strategy = CvStreamMergeStrategy::kConflictAvoid;
   options_.physical_stream_limit = 4;
   CvStreamMerger merger(options_);
   std::vector<int32_t> logical_to_physical;
