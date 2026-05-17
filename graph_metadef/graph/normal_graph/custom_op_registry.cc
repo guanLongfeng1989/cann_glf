@@ -21,6 +21,7 @@ namespace ge {
 CustomOpRegistry::~CustomOpRegistry() = default;
 
 graphStatus CustomOpRegistry::RegisterCreator(const AscendString &op_type, const BaseOpCreator &creator) {
+  const std::lock_guard<std::mutex> lock(mu_);
   if (creator == nullptr) {
     GELOGE(GRAPH_PARAM_INVALID, "[Check][Param] custom op creator for %s is null.", op_type.GetString());
     return GRAPH_PARAM_INVALID;
@@ -36,10 +37,12 @@ graphStatus CustomOpRegistry::RegisterCreator(const AscendString &op_type, const
 }
 
 void CustomOpRegistry::AddSoHandles(const std::vector<CustomOpSoHandlePtr> &so_handles) {
+  const std::lock_guard<std::mutex> lock(mu_);
   so_handles_.insert(so_handles_.end(), so_handles.begin(), so_handles.end());
 }
 
 BaseCustomOp *CustomOpRegistry::CreateOrGetCustomOp(const AscendString &op_type) {
+  const std::lock_guard<std::mutex> lock(mu_);
   if (const auto it = custom_ops_.find(op_type); it != custom_ops_.cend()) {
     GELOGD("[CUSTOM OP] custom_op %s already created .", op_type.GetString());
     return it->second.get();
@@ -61,19 +64,23 @@ BaseCustomOp *CustomOpRegistry::CreateOrGetCustomOp(const AscendString &op_type)
 }
 
 BaseCustomOp *CustomOpRegistry::FindCustomOp(const AscendString &op_type) const {
+  const std::lock_guard<std::mutex> lock(mu_);
   const auto it = custom_ops_.find(op_type);
   return (it == custom_ops_.cend()) ? nullptr : it->second.get();
 }
 
 bool CustomOpRegistry::HasCreator(const AscendString &op_type) const {
+  const std::lock_guard<std::mutex> lock(mu_);
   return creators_.find(op_type) != creators_.cend();
 }
 
 bool CustomOpRegistry::HasCustomOp(const AscendString &op_type) const {
+  const std::lock_guard<std::mutex> lock(mu_);
   return custom_ops_.find(op_type) != custom_ops_.cend();
 }
 
 graphStatus CustomOpRegistry::GetAllRegisteredOps(std::vector<AscendString> &all_registered_ops) const {
+  const std::lock_guard<std::mutex> lock(mu_);
   for (const auto &op_creator : creators_) {
     all_registered_ops.push_back(op_creator.first);
   }
