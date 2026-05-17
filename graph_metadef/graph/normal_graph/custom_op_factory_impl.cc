@@ -47,7 +47,6 @@ bool CustomOpFactoryImpl::HasCustomOp(const AscendString &op_type) {
 }
 
 graphStatus CustomOpFactoryImpl::LoadCustomOpsPartition(const uint8_t *data, size_t len) {
-  const std::lock_guard<std::mutex> lock(mu_);
   return registry_.LoadCustomOpsPartition(data, len);
 }
 
