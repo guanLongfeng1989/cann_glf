@@ -30,6 +30,8 @@ struct ExtShapeInfo {
 ValueHolderPtr BuildExtInfo(const ge::NodePtr node, const std::string &ext_info,
                             const std::vector<ValueHolderPtr> &addrs, const ValueHolderPtr &session_id,
                             const BlockInfo &block_info);
+std::vector<ValueHolderPtr> ExpandAicpuOptionalInputShapes(const ge::NodePtr &node,
+                                                           const std::vector<ValueHolderPtr> &input_shapes);
 ValueHolderPtr UpdateExtInfo(const ge::OpDescPtr &op_desc, const ExtShapeInfo &ext_shape_info,
                              const ValueHolderPtr &ext_handle, const ValueHolderPtr &stream);
 } // bg
