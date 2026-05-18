@@ -76,8 +76,7 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
     }
 
     // 2. 读取 ge.autoMultistreamParallelMode（主配置）
-    // 格式: 算法名:最大流数，如 "load_balance:8"、"conflict_avoid:6"
-    // 兼容旧格式 "dag_multi_stream"（仅表示开启，使用默认值）
+    // 格式: 算法名:最大流数，如 "LoadBalance:8"、"MainStream:6"
     int64_t effective_max_stream_id = -1;  // 默认无上限
     std::string multi_stream_mode;
     if (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) == GRAPH_SUCCESS) {
@@ -144,11 +143,11 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
     // 环境变量 MINIDAG_MERGE_STRATEGY 覆写策略（UT 使用）
     const char* strategy_str = std::getenv("MINIDAG_MERGE_STRATEGY");
     std::string effective_strategy = (strategy_str != nullptr) ? std::string(strategy_str) : algo_name;
-    if (effective_strategy == "conflict_avoid") {
-        config.merge_strategy = minidag::CvStreamMergeStrategy::kConflictAvoid;
-        GELOGI("Use ConflictAvoid merge strategy (from %s)",
+    if (effective_strategy == "MainStream") {
+        config.merge_strategy = minidag::CvStreamMergeStrategy::kMainStream;
+        GELOGI("Use MainStream merge strategy (from %s)",
                (strategy_str != nullptr) ? "MINIDAG_MERGE_STRATEGY" : "ge.autoMultistreamParallelMode");
-    } else if (effective_strategy == "load_balance") {
+    } else if (effective_strategy == "LoadBalance") {
         config.merge_strategy = minidag::CvStreamMergeStrategy::kLoadBalance;
         GELOGI("Use LoadBalance merge strategy (from %s)",
                (strategy_str != nullptr) ? "MINIDAG_MERGE_STRATEGY" : "ge.autoMultistreamParallelMode");
