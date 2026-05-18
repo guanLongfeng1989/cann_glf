@@ -494,6 +494,20 @@ TEST_F(CustomNodeKernelUT, update_custom_op_output_shape_exceed_capacity_failed_
   EXPECT_NE(UpdateCustomOpOutputShapeFunc(context), GRAPH_SUCCESS);
 }
 
+TEST_F(CustomNodeKernelUT, update_custom_op_output_shape_outputs_creator_success_test) {
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs("UpdateCustomOpOutputShape");
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->outputs_creator, nullptr);
+
+  auto holder = KernelRunContextFaker().KernelIONum(0U, 2U).NodeIoNum(0U, 2U).Build();
+  auto context = holder.GetContext<KernelContext>();
+  ASSERT_NE(context, nullptr);
+
+  ASSERT_EQ(funcs->outputs_creator(nullptr, context), GRAPH_SUCCESS);
+  EXPECT_NE(context->GetOutputPointer<StorageShape>(0), nullptr);
+  EXPECT_NE(context->GetOutputPointer<StorageShape>(1), nullptr);
+}
+
 /**
  * 验证当前新增三类 CustomOp 链路已支持 25 维 shape buffer。
  * 维度值需保证总元素数可被 Tensor size 计算逻辑正常表示；这里用前 24 维为 1、最后 1 维为 2
