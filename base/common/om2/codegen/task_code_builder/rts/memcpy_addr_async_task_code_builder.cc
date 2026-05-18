@@ -49,10 +49,24 @@ Status MemcpyAddrAsyncTaskCodeBuilder::Contribute(TaskSemanticContributeContext 
   uint64_t logical_dst_mem_type = 0U;
   AddrSemantic src_addr_node;
   AddrSemantic dst_addr_node;
+  GELOGI("[OM2][MemcpyAddrAsync] op=%s, src_logic_addr=0x%" PRIx64 ", dst_logic_addr=0x%" PRIx64
+         ", internal_index=%u, op_index=%u",
+         context.op_desc->GetName().c_str(), static_cast<uint64_t>(memcpy_async.src()),
+         static_cast<uint64_t>(memcpy_async.dst()), internal_index_, memcpy_async.op_index());
   GE_ASSERT_SUCCESS(Om2ModelUtils::GetRtAddress(context, static_cast<uintptr_t>(memcpy_async.src()),
                                                 logical_src_mem_type, src_addr_node, true, internal_index_));
+  GELOGI("[OM2][MemcpyAddrAsync] src resolved: kind=%d, memory_app=%d, symbol_hint=%s, mem_offset=%" PRId64
+         ", is_reused=%d, has_tensor_info=%d",
+         static_cast<int>(src_addr_node.kind), static_cast<int>(src_addr_node.memory_app),
+         src_addr_node.symbol_hint.c_str(), src_addr_node.mem_offset,
+         src_addr_node.is_reused_from_upstream, src_addr_node.tensor_info.has_value());
   GE_ASSERT_SUCCESS(Om2ModelUtils::GetRtAddress(context, static_cast<uintptr_t>(memcpy_async.dst()),
                                                 logical_dst_mem_type, dst_addr_node, false, internal_index_));
+  GELOGI("[OM2][MemcpyAddrAsync] dst resolved: kind=%d, memory_app=%d, symbol_hint=%s, mem_offset=%" PRId64
+         ", is_reused=%d, has_tensor_info=%d",
+         static_cast<int>(dst_addr_node.kind), static_cast<int>(dst_addr_node.memory_app),
+         dst_addr_node.symbol_hint.c_str(), dst_addr_node.mem_offset,
+         dst_addr_node.is_reused_from_upstream, dst_addr_node.tensor_info.has_value());
 
   GE_ASSERT_SUCCESS(CalcArgSizes(context));
 
@@ -166,7 +180,14 @@ Status MemcpyAddrAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> 
 
 void MemcpyAddrAsyncTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &items,
                                                        std::vector<Arg> &args_vars) {
-  for (const auto &semantic : ordered_arg_values_) {
+  GELOGI("[OM2][CollectIoAddrVars] ordered_arg_values size=%zu", ordered_arg_values_.size());
+  for (size_t i = 0; i < ordered_arg_values_.size(); ++i) {
+    const auto &semantic = ordered_arg_values_[i];
+    GELOGI("[OM2][CollectIoAddrVars] [%zu] kind=%d, memory_app=%d, symbol_hint=%s, mem_offset=%" PRId64
+           ", is_reused=%d, has_tensor_info=%d",
+           i, static_cast<int>(semantic.kind), static_cast<int>(semantic.memory_app),
+           semantic.symbol_hint.c_str(), semantic.mem_offset,
+           semantic.is_reused_from_upstream, semantic.tensor_info.has_value());
     switch (semantic.kind) {
       case AddrValueKind::kInputInstance:
       case AddrValueKind::kOutputInstance:
@@ -177,6 +198,11 @@ void MemcpyAddrAsyncTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &it
             return;
           }
           const auto &tensor_info = *semantic.tensor_info;
+          GELOGI("[OM2][CollectIoAddrVars] [%zu] creating Om2Tensor: symbol=%s, mem_offset=%" PRId64
+                 ", size=%zu, data_type=%d, format=%d, shape_dims_size=%zu",
+                 i, semantic.symbol_hint.c_str(), semantic.mem_offset,
+                 tensor_info.size, static_cast<int>(tensor_info.data_type),
+                 static_cast<int>(tensor_info.format), tensor_info.shape_dims.size());
           const std::string shape_var_name = semantic.symbol_hint + "_shape";
           items.push_back(
               ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
@@ -186,10 +212,14 @@ void MemcpyAddrAsyncTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &it
               tensor_info.data_type,
               tensor_info.format,
               ast_.Var("std::vector<int64_t>", shape_var_name)})));
+        } else {
+          GELOGI("[OM2][CollectIoAddrVars] [%zu] reusing upstream: symbol=%s", i, semantic.symbol_hint.c_str());
         }
         args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
         break;
       default:
+        GELOGI("[OM2][CollectIoAddrVars] [%zu] skipped, kind=%d not InputInstance/OutputInstance",
+               i, static_cast<int>(semantic.kind));
         break;
     }
   }
