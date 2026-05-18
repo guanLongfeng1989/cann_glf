@@ -327,6 +327,8 @@ class CompliantNodeBuilder::CompliantNodeBuilderImpl {
     GE_ASSERT_SUCCESS(RegisterAttrs(op));
 
     op.BreakConnect();
+    // 同步维护op_list_，使FindOpByName/FindOpByType/GetAllOpName等接口在ES构图(AddNodeByOp)场景下可用。
+    (void)owner_graph_->AddOp(op);
     return owner_graph_->AddNodeByOp(op);
   }
 
