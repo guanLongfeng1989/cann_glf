@@ -2020,6 +2020,56 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderConcurrentSameFingerprintShouldDlopenOn
   loader.Cleanup();
 }
 
+TEST_F(UtestModelHelper, CustomOpSoLoaderConcurrentWaiterShouldTimeoutWithoutStealingOwner) {
+  std::string source_so_path;
+  ASSERT_TRUE(FindNotLoadedSystemSoForModelHelperUt(source_so_path));
+  std::vector<char_t> so_data;
+  ASSERT_TRUE(ReadSoDataForModelHelperUt(source_so_path, so_data));
+  const auto so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_concurrent_timeout_ut.so", "vendor_ut",
+                                                         so_data);
+  ASSERT_NE(so_bin, nullptr);
+
+  CustomOpSoLoader loader;
+  std::vector<CustomOpSoHandlePtr> owner_loaded_handles;
+  std::vector<CustomOpSoHandlePtr> waiter_loaded_handles;
+  Status owner_status = FAILED;
+  Status waiter_status = SUCCESS;
+  {
+    ScopedCustomOpLoaderDlopenHookForUt hook_guard;
+    std::thread owner_thread([&]() {
+      owner_status = loader.LoadCustomOpSoBins({so_bin}, owner_loaded_handles);
+    });
+
+    {
+      std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_hook_mutex);
+      ASSERT_TRUE(g_custom_op_loader_dlopen_hook_cv.wait_for(lock, std::chrono::seconds(5),
+                  [] { return g_custom_op_loader_dlopen_hook_count.load() == 1U; }));
+    }
+
+    std::thread waiter_thread([&]() {
+      waiter_status = loader.LoadCustomOpSoBins({so_bin}, waiter_loaded_handles);
+    });
+    waiter_thread.join();
+    EXPECT_NE(waiter_status, SUCCESS);
+    EXPECT_TRUE(waiter_loaded_handles.empty());
+    EXPECT_EQ(g_custom_op_loader_dlopen_hook_count.load(), 1U);
+    EXPECT_EQ(loader.loading_states_.size(), 1U);
+
+    {
+      std::lock_guard<std::mutex> lock(g_custom_op_loader_dlopen_hook_mutex);
+      g_custom_op_loader_release_dlopen_hook = true;
+    }
+    g_custom_op_loader_dlopen_hook_cv.notify_all();
+    owner_thread.join();
+  }
+
+  ASSERT_EQ(owner_status, SUCCESS);
+  ASSERT_EQ(owner_loaded_handles.size(), 1U);
+  EXPECT_EQ(loader.loaded_states_.size(), 1U);
+  EXPECT_TRUE(loader.loading_states_.empty());
+  loader.Cleanup();
+}
+
 TEST_F(UtestModelHelper, CustomOpSoLoaderEmptyBinDataShouldFailWithoutPublishingCache) {
   auto empty_so_data = std::unique_ptr<char_t[]>(new (std::nothrow) char_t[1U]);
   ASSERT_NE(empty_so_data, nullptr);
