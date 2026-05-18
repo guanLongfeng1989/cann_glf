@@ -85,6 +85,18 @@ std::string PipeString(const PerfOutputInfo &perf, PipeType pipe_type)
   return Str(pipe_expr);
 }
 
+std::string TernaryChoiceString(const PerfOutputInfo &perf, bool choice_a)
+{
+  if (perf.ternary_ops.empty()) {
+    return "";
+  }
+  auto if_case = perf.ternary_ops.begin()->second.DeepCopyIfCase();
+  auto choice = choice_a ? if_case->GetChoiceA() : if_case->GetChoiceB();
+  auto choice_expr = choice->GetExpr().Replace(ConcursiveReplaceVars(perf.ternary_ops));
+  choice_expr.Simplify();
+  return Str(choice_expr);
+}
+
 Expr ResolvedPipeExpr(const PerfOutputInfo &perf, PipeType pipe_type)
 {
   const auto iter = perf.pipe_res.find(pipe_type);
@@ -447,7 +459,7 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseMatchesReuseSource)
   EXPECT_FALSE(PipeString(reuse_perf, PipeType::AIV_VEC).empty());
   EXPECT_FALSE(PipeString(non_reuse_perf, PipeType::AIV_VEC).empty());
 
-  EXPECT_EQ(PipeString(reuse_perf, PipeType::AIV_VEC), PipeString(non_reuse_perf, PipeType::AIV_VEC));
+  EXPECT_EQ(TernaryChoiceString(reuse_perf, false), TernaryChoiceString(non_reuse_perf, false));
 }
 
 TEST_F(UTestReduceMinMaxApiPerfV2, RaTreeReductionCostIncreasesWithFirst)
@@ -506,7 +518,7 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseDoesNotAddCopyCost)
   EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(reuse_context, reuse_perf), ge::SUCCESS);
   EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(non_reuse_context, non_reuse_perf), ge::SUCCESS);
 
-  EXPECT_EQ(PipeString(reuse_perf, PipeType::AIV_VEC), PipeString(non_reuse_perf, PipeType::AIV_VEC));
+  EXPECT_EQ(TernaryChoiceString(reuse_perf, false), TernaryChoiceString(non_reuse_perf, false));
 }
 
 TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalUnalignedNonReuseDoesNotAddCopyCost)

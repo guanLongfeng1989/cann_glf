@@ -967,15 +967,79 @@ ge::Status BuildRaUnalignedCost(const ReduceApiPerfContext &context, RegReducePe
   return ge::SUCCESS;
 }
 
-ge::Status BuildRaB64Cost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                          ElementwisePerf elementwise_perf, PerfOutputInfo &perf, Expr &cost) {
+ge::Status BuildRaB64AlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, Expr &cost) {
+  const auto &nd = context.node_detail;
+  const Expr dim_r = nd.input_dims[0];
+  const Expr dim_a = nd.input_dims[1];
+  const std::string &dtype = nd.input_dtype[0];
+  const Expr repeat_ele = GetB64RepeatEle(dtype);
+  const Expr count = AlignUp(dim_a, repeat_ele);
+
+  TreeReduceParams params;
+  GE_ASSERT_SUCCESS(CalculateTreeReduceParams(dim_r, 3U, false, params));
+  if (params.mainR.IsConstExpr()) {
+    int64_t main_r = 0;
+    params.mainR.GetConstValue(main_r);
+    if (main_r == 1) {
+      GE_ASSERT_SUCCESS(BuildCopyOutCost(model, dtype, dim_a, repeat_ele, true, cost));
+      return ge::SUCCESS;
+    }
+  }
+  GE_ASSERT_SUCCESS(ApplyAlignedNonReuseAdjustment(context.is_reuse_source, 3U, false, params));
+
+  Expr inplace_add = CreateExpr(0);
+  if (IsPositiveConst(params.tailR)) {
+    Expr inplace_one = CreateExpr(0);
+    GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 2U, 1U, 1U, inplace_one));
+    inplace_add = params.tailR * inplace_one;
+  }
+
+  Expr main_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddMainFoldCost(model, dtype, count, repeat_ele, params, 3U, true, main_fold));
+  Expr tail_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddTailFoldCost(model, dtype, count, repeat_ele, params.flags, true, tail_fold));
+
+  cost = inplace_add + main_fold + tail_fold;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
+ge::Status BuildRaB64UnalignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, Expr &cost) {
+  const auto &nd = context.node_detail;
+  const Expr dim_r = nd.input_dims[0];
+  const Expr dim_a = nd.input_dims[1];
+  const std::string &dtype = nd.input_dtype[0];
+  const Expr repeat_ele = GetB64RepeatEle(dtype);
+
+  TreeReduceParams params;
+  GE_ASSERT_SUCCESS(CalculateTreeReduceParams(dim_r, 3U, false, params));
+
+  Expr inplace_add = CreateExpr(0);
+  if (IsPositiveConst(params.tailR)) {
+    Expr inplace_one = CreateExpr(0);
+    GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, dim_a, 4U, 1U, 2U, inplace_one));
+    inplace_add = params.tailR * inplace_one;
+  }
+
+  Expr main_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddMainFoldCost(model, dtype, dim_a, repeat_ele, params, 3U, true, main_fold));
+  Expr tail_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddTailFoldCost(model, dtype, dim_a, repeat_ele, params.flags, true, tail_fold));
+
+  cost = inplace_add + main_fold + tail_fold;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
+ge::Status BuildRaB64Cost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, PerfOutputInfo &perf,
+                          Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr last = nd.input_dims[1];
   const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
   Expr aligned_cost = CreateExpr(0);
   Expr unaligned_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(BuildRaAlignedCost(context, reduce_perf, elementwise_perf, true, aligned_cost));
-  GE_ASSERT_SUCCESS(BuildRaUnalignedCost(context, reduce_perf, elementwise_perf, true, unaligned_cost));
+  GE_ASSERT_SUCCESS(BuildRaB64AlignedCost(context, model, aligned_cost));
+  GE_ASSERT_SUCCESS(BuildRaB64UnalignedCost(context, model, unaligned_cost));
   return SelectByAlignment("reduce_ra_b64_align_case", MakeAlignKey(last, dtype_size, false), aligned_cost,
                            unaligned_cost, perf, cost);
 }
@@ -1035,7 +1099,7 @@ ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, const ReduceOpCost
     GE_ASSERT_SUCCESS(BuildArNormalCost(context, model.reduce_perf, model.elementwise_perf, perf, total));
   } else if (is_b64) {
     GELOGD("[ATT Reduce] ReduceApiPerf: branch RA-B64, node[%s].", nd.name.c_str());
-    GE_ASSERT_SUCCESS(BuildRaB64Cost(context, model.reduce_perf, model.elementwise_perf, perf, total));
+    GE_ASSERT_SUCCESS(BuildRaB64Cost(context, model, perf, total));
   } else {
     GELOGD("[ATT Reduce] ReduceApiPerf: branch RA-normal, node[%s].", nd.name.c_str());
     GE_ASSERT_SUCCESS(BuildRaNormalCost(context, model.reduce_perf, model.elementwise_perf, perf, total));
