@@ -65,10 +65,10 @@ TEST_F(CvStreamMergerTest, Merge_RespectsPhysicalStreamLimit) {
 }
 
 /**
- * 场景 2: Strategy3与Strategy4结果对比
+ * 场景 2: LoadBalance与MainStream结果对比
  * 验证两种策略都能正确执行并返回有效结果
  */
-TEST_F(CvStreamMergerTest, Strategy3VsStrategy4_CompareResults) {
+TEST_F(CvStreamMergerTest, LoadBalanceVsMainStream_CompareResults) {
   std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}, {2}, {3}, {4}, {5}};
   std::vector<int32_t> logical_to_physical_3;
   std::vector<int32_t> logical_to_physical_4;
@@ -220,10 +220,10 @@ TEST_F(CvStreamMergerTest, ComplexRoutePattern) {
 }
 
 /**
- * 场景 9: Strategy3 基本功能验证
- * 验证 Strategy3 策略基本功能正常
+ * 场景 9: LoadBalance 基本功能验证
+ * 验证 LoadBalance 策略基本功能正常
  */
-TEST_F(CvStreamMergerTest, Strategy3_BasicFunctionality) {
+TEST_F(CvStreamMergerTest, LoadBalance_BasicFunctionality) {
   std::vector<std::vector<int32_t>> logical_routes;
   for (int i = 0; i < 8; ++i) {
     logical_routes.push_back({i});
@@ -247,10 +247,10 @@ TEST_F(CvStreamMergerTest, Strategy3_BasicFunctionality) {
 }
 
 /**
- * 场景 10: Strategy4 基本功能验证
- * 验证 Strategy4 策略基本功能正常
+ * 场景 10: MainStream 基本功能验证
+ * 验证 MainStream 策略基本功能正常
  */
-TEST_F(CvStreamMergerTest, Strategy4_BasicFunctionality) {
+TEST_F(CvStreamMergerTest, MainStream_BasicFunctionality) {
   std::vector<std::vector<int32_t>> logical_routes;
   for (int i = 0; i < 8; ++i) {
     logical_routes.push_back({i});
