@@ -193,6 +193,7 @@ if("ge-compiler" IN_LIST BUILD_COMPONENT)
     )
     install(FILES ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/pass/decompose_pass.h
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/pass/fusion_base_pass.h
+                  ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/pass/fusion_pass_utils.h
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/pass/fusion_pass_reg.h
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/pass/pattern_fusion_pass.h
         DESTINATION ge-compiler/include/ge/fusion/pass COMPONENT ge-compiler
