@@ -24,6 +24,8 @@ bool WouldDeleteTensorMoveCauseRWConflict(
     const NodePtr &src_node, uint32_t src_out_idx,
     const NodePtr &tm_succ, uint32_t tm_succ_in_idx);
 
+bool IsNodeInputWritable(const NodePtr &node, uint32_t index);
+
 }  // namespace ge
 
 #endif  // GE_GRAPH_OPTIMIZE_MEM_RW_CONFLICT_OPTIMIZE_H_

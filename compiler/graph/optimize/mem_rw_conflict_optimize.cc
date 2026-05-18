@@ -1091,4 +1091,13 @@ bool WouldDeleteTensorMoveCauseRWConflict(
   }
   return false;
 }
+
+bool IsNodeInputWritable(const NodePtr &node, uint32_t index) {
+  if ((node == nullptr) || (node->GetOpDesc() == nullptr)) {
+    return false;
+  }
+  auto in_rw_type = GetInputRWTypeByIndex(node, index, true);
+  return (in_rw_type == InputRWType::kWriteable || in_rw_type == InputRWType::kScopeWriteable);
+}
+
 }  // namespace ge
