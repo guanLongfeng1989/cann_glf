@@ -409,6 +409,23 @@ ge::Status AddNonReuseCopyCost(const ReduceApiPerfContext &context, const Expr &
   return ge::SUCCESS;
 }
 
+// 计算指定 VF 指令类型发射 instruct_count 次的开销（含 VFHead）
+// 内部使用 AddVfInstructPerf 累加语义：latency 取 Max，throughput 累加
+__attribute__((unused))
+ge::Status VfOpCost(const std::string &vf_instruct_type, const std::string &dtype,
+                    const Expr &count, uint32_t instruct_count, Expr &cost) {
+  Expr max_latency = CreateExpr(0);
+  Expr throughput = CreateExpr(0);
+  Expr repeat_time = ge::sym::Ceiling(count / GetRepeatEle(dtype));
+  for (uint32_t i = 0; i < instruct_count; i++) {
+    GE_ASSERT_SUCCESS(VfPerfUtils::AddVfInstructPerf(vf_instruct_type, dtype,
+                                                     max_latency, throughput, repeat_time));
+  }
+  cost = VfPerfUtils::GetVFHeadCost() + max_latency + throughput;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
 ge::Status SelectByAlignment(const std::string &var_name, const Expr &align_key, const Expr &aligned_cost,
                              const Expr &unaligned_cost, PerfOutputInfo &perf, Expr &cost) {
   auto aligned_case = std::make_shared<IfCase>(aligned_cost);
