@@ -432,7 +432,8 @@ def _build_native_artifacts(args: argparse.Namespace, tag: str, python: str) -> 
 
     bridge_target = _load_target_build_info(args.build_dir, "compiler", "ge_python_pass_bridge")
     native_target = _load_target_build_info(args.build_dir, "api/python/ge/ge/passes", "_ge_pass_native")
-    header_ok, header_error = _can_compile_python_header(args, bridge_target, tag_work_dir / "header_probe", python_info)
+    header_ok, header_error = _can_compile_python_header(args, bridge_target,
+                                                         tag_work_dir / "header_probe", python_info)
     if not header_ok:
         print(f"Skip {tag}: Python development headers are not usable for {python_info.executable}:\n"
               f"{header_error}", file=sys.stderr)

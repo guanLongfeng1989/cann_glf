@@ -11,8 +11,23 @@
 # -----------------------------------------------------------------------------------------------------------
 
 """Load and re-export the selected Python pass native module."""
-
 from __future__ import annotations
+
+__all__ = [
+    "MatchResult",
+    "PassContext",
+    "Pattern",
+    "PatternMatcherConfig",
+    "PatternMatcherConfigBuilder",
+    "SubgraphInput",
+    "SubgraphOutput",
+    "SubgraphBoundary",
+    "SubgraphRewriter",
+    "borrow_match_result",
+    "borrow_node",
+    "clone_pattern_matcher_config",
+    "release_graph",
+]
 
 from ._artifact_utils import current_platform_tag
 from ._artifact_utils import current_python_tag
@@ -42,19 +57,3 @@ borrow_match_result = _native.borrow_match_result
 borrow_node = _native.borrow_node
 clone_pattern_matcher_config = _native.clone_pattern_matcher_config
 release_graph = _native.release_graph
-
-__all__ = [
-    "MatchResult",
-    "PassContext",
-    "Pattern",
-    "PatternMatcherConfig",
-    "PatternMatcherConfigBuilder",
-    "SubgraphInput",
-    "SubgraphOutput",
-    "SubgraphBoundary",
-    "SubgraphRewriter",
-    "borrow_match_result",
-    "borrow_node",
-    "clone_pattern_matcher_config",
-    "release_graph",
-]
