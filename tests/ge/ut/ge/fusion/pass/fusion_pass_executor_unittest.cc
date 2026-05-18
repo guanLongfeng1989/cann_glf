@@ -1264,7 +1264,6 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModule
   ASSERT_NE(api->register_passes, nullptr);
   ASSERT_NE(api->reset_bridge_state, nullptr);
 
-  api->reset_bridge_state();
   ForgetNativeModuleForUt();
 
   PythonFusionPassBridgeArtifactConfig config = {nullptr, native_module_path.c_str()};
@@ -1282,6 +1281,8 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModule
   EXPECT_GT(g_direct_bridge_registered_count, 0);
 
   api->reset_bridge_state();
+  PythonFusionPassBridgeArtifactConfig empty_config = {nullptr, nullptr};
+  EXPECT_EQ(api->set_artifact_config(&empty_config), SUCCESS);
 }
 
 TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunSuccess) {
