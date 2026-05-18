@@ -38,6 +38,8 @@
    - 5.2 不可替换接口及原因
    - 5.3 差异点汇总
    - 5.4 疑问与待确认事项
+   - 5.5 GEMV 替换方案对比：aclnnGemm(n=1) vs aclnnAddmv
+   - 5.6 接口使用示例
 6. [补充：与 aclnn SE 讨论的议题](#6-补充与-aclnn-se-讨论的议题)
    - 6.1 CANN 路线图
    - 6.2 性能对比数据需求
@@ -1374,6 +1376,611 @@ aclblas 内部 NZ 格式的 block 参数：
 - **数据类型 ∈ {INT8, UINT8, BOOL, INT32, INT64, DOUBLE}**：**只能用 aclnnAddmv**（aclnnGemm 不支持这些类型）
 - **transA='T'**（需转置）：**只能用 aclnnGemm(n=1)**（aclnnAddmv 不支持 transA）
 - **S8gemv 替换**：必须使用 **aclnnAddmv**（唯一可行的替换路径，Mul+ReduceSum 计算 INT8×INT8→INT32）
+
+---
+
+### 5.6 接口使用示例
+
+本节为每个 aclblas 接口及其推荐的 aclnn 替代接口提供完整的代码示例，展示从旧接口到新接口的迁移方式。
+
+#### 5.6.1 aclblasGemmEx → aclnnGemm
+
+**场景：** FP16 矩阵乘法 `C = alpha * A @ B + beta * C`，M=256, N=128, K=512。
+
+```cpp
+// ===== aclblasGemmEx（旧） =====
+float hAlpha = 1.0f, hBeta = 0.0f;
+void *dAlpha = nullptr, *dBeta = nullptr;
+aclrtMalloc(&dAlpha, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(dAlpha, sizeof(float), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(&dBeta, sizeof(float), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+void *dA = nullptr, *dB = nullptr, *dC = nullptr;
+aclrtMalloc(&dA, 256 * 512 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dB, 512 * 128 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dC, 256 * 128 * sizeof(aclFloat16), ...);
+
+aclError status = aclblasGemmEx(
+    ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+    256, 128, 512,
+    dAlpha, dA, -1, ACL_FLOAT16,
+    dB, -1, ACL_FLOAT16,
+    dBeta, dC, -1, ACL_FLOAT16,
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+
+aclrtFree(dAlpha); aclrtFree(dBeta);
+```
+
+```cpp
+// ===== aclnnGemm（新） =====
+void *dA = nullptr, *dB = nullptr, *dC = nullptr, *dOut = nullptr;
+aclrtMalloc(&dA, 256 * 512 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dB, 512 * 128 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dC, 256 * 128 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dOut, 256 * 128 * sizeof(aclFloat16), ...);
+
+auto tensorA = aclCreateTensor(
+    {256, 512}, ACL_FLOAT16,
+    nullptr,  // strides=nullptr → 连续内存
+    0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorA, dA);
+
+auto tensorB = aclCreateTensor(
+    {512, 128}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorB, dB);
+
+auto tensorC = aclCreateTensor(
+    {256, 128}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorC, dC);
+
+auto tensorOut = aclCreateTensor(
+    {256, 128}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorOut, dOut);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor *executor = nullptr;
+aclnnGemmGetWorkspaceSize(
+    tensorA, tensorB, tensorC,
+    1.0f, 0.0f,     // alpha/beta 为 host float 值，无需设备内存
+    0, 0,            // transA=0, transB=0
+    tensorOut, 0,    // cubeMathType=0 (KEEP_DTYPE)
+    &workspaceSize, &executor);
+
+void *workspace = nullptr;
+aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+aclnnGemm(workspace, workspaceSize, executor, stream);
+
+aclrtFree(workspace);
+aclDestroyTensor(tensorA); aclDestroyTensor(tensorB);
+aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
+```
+
+---
+
+#### 5.6.2 aclblasCreateHandleForGemmEx → aclnnGemmGetWorkspaceSize（Handle 复用场景）
+
+**场景：** 固定 shape 的 GEMM 在循环中多次执行不同数据。
+
+```cpp
+// ===== aclblasCreateHandleForGemmEx（旧） =====
+aclopHandle *handle = nullptr;
+aclblasCreateHandleForGemmEx(
+    ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+    256, 128, 512,
+    ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16,
+    ACL_COMPUTE_HIGH_PRECISION, &handle);
+
+// 多次执行不同数据
+for (int i = 0; i < batchCount; ++i) {
+    // 更新 dA/dB/dC 指向当前 batch 数据
+    aclError status = aclopExecWithHandle(handle, ...);  // 传入数据指针
+}
+aclopDestroyHandle(handle);
+```
+
+```cpp
+// ===== aclnnGemmGetWorkspaceSize（新） =====
+// 注意：aclnn executor 不支持数据级复用（见 4.1.4 实测验证）
+// 相同 shape 需每次重建 executor，但无需重建 Tensor 描述符
+
+auto tensorA = aclCreateTensor(...);  // 一次性创建
+auto tensorB = aclCreateTensor(...);
+auto tensorC = aclCreateTensor(...);
+auto tensorOut = aclCreateTensor(...);
+
+void *workspace = nullptr;
+uint64_t workspaceSize = 0;
+aclrtMalloc(&workspace, MAX_WORKSPACE, ...);  // 预分配最大 workspace
+
+for (int i = 0; i < batchCount; ++i) {
+    // 更新 tensor 存储地址指向当前 batch 数据
+    aclSetTensorStorageAddr(tensorA, batchA[i]);
+    aclSetTensorStorageAddr(tensorB, batchB[i]);
+    aclSetTensorStorageAddr(tensorC, batchC[i]);
+    aclSetTensorStorageAddr(tensorOut, batchOut[i]);
+
+    aclOpExecutor *executor = nullptr;
+    aclnnGemmGetWorkspaceSize(
+        tensorA, tensorB, tensorC,
+        1.0f, 0.0f, 0, 0, tensorOut, 0,
+        &workspaceSize, &executor);
+
+    aclnnGemm(workspace, workspaceSize, executor, stream);
+}
+
+aclrtFree(workspace);
+aclDestroyTensor(tensorA); aclDestroyTensor(tensorB);
+aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
+```
+
+---
+
+#### 5.6.3 aclblasHgemm → aclnnGemm
+
+**场景：** FP16 GEMM 简写接口，等价于 `aclblasGemmEx` 数据类型固定为 FP16。
+
+```cpp
+// ===== aclblasHgemm（旧） =====
+aclFloat16 hAlpha = aclFloat16(1.0f), hBeta = aclFloat16(0.0f);
+void *dAlpha, *dBeta;
+aclrtMalloc(&dAlpha, sizeof(aclFloat16), ...);
+aclrtMemcpy(dAlpha, sizeof(aclFloat16), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(&dBeta, sizeof(aclFloat16), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+aclError status = aclblasHgemm(
+    ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+    m, n, k,
+    (aclFloat16*)dAlpha, dA, -1,
+    dB, -1,
+    (aclFloat16*)dBeta, dC, -1,
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+```
+
+```cpp
+// ===== aclnnGemm（新） =====
+auto tensorA = aclCreateTensor({m, k}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorA, dA);
+auto tensorB = aclCreateTensor({k, n}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorB, dB);
+auto tensorC = aclCreateTensor({m, n}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorC, dC);
+auto tensorOut = aclCreateTensor({m, n}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorOut, dOut);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor *executor = nullptr;
+aclnnGemmGetWorkspaceSize(
+    tensorA, tensorB, tensorC,
+    1.0f, 0.0f, 0, 0, tensorOut, 0,
+    &workspaceSize, &executor);
+
+void *workspace = nullptr;
+aclrtMalloc(&workspace, workspaceSize, ...);
+aclnnGemm(workspace, workspaceSize, executor, stream);
+```
+
+> **对比 5.6.1：** 与 `aclblasGemmEx` 迁移方式完全相同，差异仅在于 Tensor 类型固定为 `ACL_FLOAT16`。aclnn 不再需要单独的 FP16 专用接口。
+
+---
+
+#### 5.6.4 aclblasCreateHandleForHgemm → aclnnGemmGetWorkspaceSize
+
+与 5.6.2 模式完全相同，仅 Tensor 类型固定为 `ACL_FLOAT16`。
+
+```cpp
+auto tensorA = aclCreateTensor({m, k}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+// ... 与 5.6.2 相同，类型固定为 ACL_FLOAT16
+```
+
+---
+
+#### 5.6.5 aclblasS8gemm → 无可替代
+
+**场景：** INT8×INT8→INT32 GEMM。
+
+```cpp
+// ===== aclblasS8gemm（旧，保留） =====
+int32_t hAlpha = 1, hBeta = 0;
+void *dAlpha, *dBeta;
+aclrtMalloc(&dAlpha, sizeof(int32_t), ...);
+aclrtMemcpy(dAlpha, sizeof(int32_t), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(&dBeta, sizeof(int32_t), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+aclError status = aclblasS8gemm(
+    ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+    m, n, k,
+    (int32_t*)dAlpha, (int8_t*)dA, -1,
+    (int8_t*)dB, -1,
+    (int32_t*)dBeta, (int32_t*)dC, -1,
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+```
+
+> **aclnnGemm 不支持 INT8**（见 4.1.3），`aclnnAddmv` 仅支持 GEMV 不支持 GEMM。此接口暂时保留，建议向 aclnn SE 确认 INT8 GEMM 路线图（见疑问 2）。
+
+---
+
+#### 5.6.6 aclblasCreateHandleForS8gemm → 无可替代
+
+与 5.6.5 相同，此接口暂时保留。
+
+---
+
+#### 5.6.7 aclblasGemvEx → aclnnAddmv（方案 A：推荐）
+
+**场景：** FP16 矩阵-向量乘法 `y = alpha * A @ x + beta * y`，M=256, N=512，无需转置。
+
+```cpp
+// ===== aclblasGemvEx（旧） =====
+float hAlpha = 1.0f, hBeta = 0.0f;
+void *dAlpha, *dBeta;
+aclrtMalloc(&dAlpha, sizeof(float), ...);
+aclrtMemcpy(dAlpha, sizeof(float), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(&dBeta, sizeof(float), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+void *dA, *dX, *dY;
+aclrtMalloc(&dA, 256 * 512 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dX, 512 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dY, 256 * sizeof(aclFloat16), ...);
+
+aclError status = aclblasGemvEx(
+    ACL_TRANS_N, 256, 512,
+    dAlpha, dA, -1, ACL_FLOAT16,
+    dX, 1, ACL_FLOAT16,
+    dBeta, dY, 1, ACL_FLOAT16,
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+```
+
+```cpp
+// ===== aclnnAddmv（方案 A，推荐） =====
+void *dA, *dX, *dY, *dOut;
+aclrtMalloc(&dA, 256 * 512 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dX, 512 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dY, 256 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dOut, 256 * sizeof(aclFloat16), ...);
+
+float hAlpha = 1.0f, hBeta = 0.0f;
+auto scalarAlpha = aclCreateScalar(&hAlpha, ACL_FLOAT);
+auto scalarBeta = aclCreateScalar(&hBeta, ACL_FLOAT);
+
+auto tensorMat = aclCreateTensor({256, 512}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorMat, dA);
+auto tensorVec = aclCreateTensor({512}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorVec, dX);
+auto tensorSelf = aclCreateTensor({256}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorSelf, dY);
+auto tensorOut = aclCreateTensor({256}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorOut, dOut);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor *executor = nullptr;
+aclnnAddmvGetWorkspaceSize(
+    tensorSelf, tensorMat, tensorVec,
+    scalarAlpha, scalarBeta,
+    tensorOut, 0,  // cubeMathType=0
+    &workspaceSize, &executor);
+
+void *workspace = nullptr;
+aclrtMalloc(&workspace, workspaceSize, ...);
+aclnnAddmv(workspace, workspaceSize, executor, stream);
+
+aclDestroyScalar(scalarAlpha); aclDestroyScalar(scalarBeta);
+aclDestroyTensor(tensorMat); aclDestroyTensor(tensorVec);
+aclDestroyTensor(tensorSelf); aclDestroyTensor(tensorOut);
+```
+
+> **要点：** aclnnAddmv 原生 1D 向量语义，无需 unsqueeze/squeeze 维度变换。alpha/beta 使用 `aclScalar*` 而非设备指针。
+
+---
+
+#### 5.6.7b aclblasGemvEx → aclnnGemm(n=1)（方案 B：需转置场景）
+
+**场景：** 同上，但需要 `transA=T` 转置支持（aclnnAddmv 不支持转置）。
+
+```cpp
+// ===== aclblasGemvEx（旧） =====
+float hAlpha = 1.0f, hBeta = 0.0f;
+void *dAlpha, *dBeta;
+aclrtMalloc(&dAlpha, sizeof(float), ...);
+aclrtMemcpy(dAlpha, sizeof(float), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(&dBeta, sizeof(float), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+void *dA, *dX, *dY;
+aclrtMalloc(&dA, 256 * 512 * sizeof(aclFloat16), ...);  // A shape: m×n
+aclrtMalloc(&dX, 256 * sizeof(aclFloat16), ...);        // x shape: n (transA=T 时 n=256)
+aclrtMalloc(&dY, 512 * sizeof(aclFloat16), ...);        // y shape: m (m=512)
+
+// transA=T: 实际计算 y = A^T @ x, 即 (256×512)^T @ 256 → 512
+aclError status = aclblasGemvEx(
+    ACL_TRANS_T, 512, 256,
+    dAlpha, dA, -1, ACL_FLOAT16,
+    dX, 1, ACL_FLOAT16,
+    dBeta, dY, 1, ACL_FLOAT16,
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+```
+
+```cpp
+// ===== aclnnGemm(n=1)（方案 B，需转置场景） =====
+void *dA, *dX, *dY, *dOut;
+aclrtMalloc(&dA, 256 * 512 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dX, 256 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dY, 512 * sizeof(aclFloat16), ...);
+aclrtMalloc(&dOut, 512 * sizeof(aclFloat16), ...);
+
+// 向量需 unsqueeze 为列向量 {n, 1}，结果再 squeeze 回 1D
+auto tensorA = aclCreateTensor({512, 256}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);  // transA=T → shape{512,256} 在 GEMM 中等价于 A^T
+aclSetTensorStorageAddr(tensorA, dA);
+auto tensorB = aclCreateTensor({256, 1}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);   // vec 列矩阵 {n,1}
+aclSetTensorStorageAddr(tensorB, dX);
+auto tensorC = aclCreateTensor({512, 1}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);   // bias {m,1}
+aclSetTensorStorageAddr(tensorC, dY);
+auto tensorOut = aclCreateTensor({512, 1}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0); // out {m,1}
+aclSetTensorStorageAddr(tensorOut, dOut);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor *executor = nullptr;
+aclnnGemmGetWorkspaceSize(
+    tensorA, tensorB, tensorC,
+    1.0f, 0.0f,
+    1, 0,     // transA=1(T), transB=0(N)
+    tensorOut, 0,
+    &workspaceSize, &executor);
+
+void *workspace = nullptr;
+aclrtMalloc(&workspace, workspaceSize, ...);
+aclnnGemm(workspace, workspaceSize, executor, stream);
+// 结果在 tensorOut 中，shape={m,1}，需 squeeze 为 1D 使用
+```
+
+> **注意：** 使用 GEMM 接口做 GEMV 降低代码可读性，且需要手动管理 2D↔1D 维度变换（vec unsqueeze 为列矩阵，out squeeze 回 1D）。优先推荐方案 A（aclnnAddmv），仅在 transA≠N 时使用此方案。
+
+---
+
+#### 5.6.8 aclblasCreateHandleForGemvEx → aclnnAddmvGetWorkspaceSize
+
+与 5.6.7 模式相同，仅创建 executor 部分。
+
+```cpp
+auto tensorMat = aclCreateTensor({m, n}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorVec = aclCreateTensor({n}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorSelf = aclCreateTensor({m}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorOut = aclCreateTensor({m}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor *executor = nullptr;
+aclnnAddmvGetWorkspaceSize(
+    tensorSelf, tensorMat, tensorVec,
+    scalarAlpha, scalarBeta, tensorOut, 0,
+    &workspaceSize, &executor);
+```
+
+**方案 B（aclnnGemm(n=1) Handle 场景）：**
+
+```cpp
+auto tensorA = aclCreateTensor({m, n}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorB = aclCreateTensor({n, 1}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);   // vec 列矩阵
+auto tensorC = aclCreateTensor({m, 1}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorOut = aclCreateTensor({m, 1}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor *executor = nullptr;
+aclnnGemmGetWorkspaceSize(
+    tensorA, tensorB, tensorC,
+    1.0f, 0.0f, 0, 0,  // transA=0, transB=0
+    tensorOut, 0,
+    &workspaceSize, &executor);
+```
+
+---
+
+#### 5.6.9 aclblasHgemv → aclnnAddmv（方案 A：推荐）
+
+**场景：** FP16 GEMV 简写接口，无需转置。
+
+```cpp
+// ===== aclblasHgemv（旧） =====
+aclFloat16 hAlpha = aclFloat16(1.0f), hBeta = aclFloat16(0.0f);
+void *dAlpha, *dBeta;
+aclrtMalloc(&dAlpha, sizeof(aclFloat16), ...);
+aclrtMemcpy(dAlpha, sizeof(aclFloat16), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(&dBeta, sizeof(aclFloat16), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+void *dA, *dX, *dY;
+aclrtMalloc(&dA, m * n * sizeof(aclFloat16), ...);
+aclrtMalloc(&dX, n * sizeof(aclFloat16), ...);
+aclrtMalloc(&dY, m * sizeof(aclFloat16), ...);
+
+aclError status = aclblasHgemv(
+    ACL_TRANS_N, m, n,
+    (aclFloat16*)dAlpha, dA, -1,
+    dX, 1,
+    (aclFloat16*)dBeta, dY, 1,
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+```
+
+```cpp
+// ===== aclnnAddmv（方案 A，推荐） =====
+float hAlpha = 1.0f, hBeta = 0.0f;
+auto scalarAlpha = aclCreateScalar(&hAlpha, ACL_FLOAT);
+auto scalarBeta = aclCreateScalar(&hBeta, ACL_FLOAT);
+
+auto tensorMat = aclCreateTensor({m, n}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorMat, dA);
+auto tensorVec = aclCreateTensor({n}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorVec, dX);
+auto tensorSelf = aclCreateTensor({m}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorSelf, dY);
+auto tensorOut = aclCreateTensor({m}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorOut, dOut);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor *executor = nullptr;
+aclnnAddmvGetWorkspaceSize(
+    tensorSelf, tensorMat, tensorVec,
+    scalarAlpha, scalarBeta, tensorOut, 0,
+    &workspaceSize, &executor);
+
+void *workspace = nullptr;
+aclrtMalloc(&workspace, workspaceSize, ...);
+aclnnAddmv(workspace, workspaceSize, executor, stream);
+```
+
+---
+
+#### 5.6.9b aclblasHgemv → aclnnGemm(n=1)（方案 B：需转置场景）
+
+当需要 `transA=T` 转置支持时，使用 GEMM 退化方式。
+
+```cpp
+// ===== aclblasHgemv with transA=T（旧） =====
+aclError status = aclblasHgemv(
+    ACL_TRANS_T, m, n,
+    (aclFloat16*)dAlpha, dA, -1,
+    dX, 1,
+    (aclFloat16*)dBeta, dY, 1,
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+```
+
+```cpp
+// ===== aclnnGemm(n=1)（方案 B，需转置） =====
+auto tensorA = aclCreateTensor({m, n}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);  // transA=T
+aclSetTensorStorageAddr(tensorA, dA);
+auto tensorB = aclCreateTensor({n, 1}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);  // vec 列矩阵
+aclSetTensorStorageAddr(tensorB, dX);
+auto tensorC = aclCreateTensor({m, 1}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorC, dY);
+auto tensorOut = aclCreateTensor({m, 1}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorOut, dOut);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor *executor = nullptr;
+aclnnGemmGetWorkspaceSize(
+    tensorA, tensorB, tensorC,
+    1.0f, 0.0f,
+    1, 0,     // transA=1, transB=0
+    tensorOut, 0,
+    &workspaceSize, &executor);
+
+void *workspace = nullptr;
+aclrtMalloc(&workspace, workspaceSize, ...);
+aclnnGemm(workspace, workspaceSize, executor, stream);
+```
+
+---
+
+#### 5.6.10 aclblasCreateHandleForHgemv → aclnnAddmvGetWorkspaceSize
+
+与 5.6.9 模式相同，仅创建 executor 部分。
+
+```cpp
+auto tensorMat = aclCreateTensor({m, n}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorVec = aclCreateTensor({n}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorSelf = aclCreateTensor({m}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorOut = aclCreateTensor({m}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor *executor = nullptr;
+aclnnAddmvGetWorkspaceSize(
+    tensorSelf, tensorMat, tensorVec,
+    scalarAlpha, scalarBeta, tensorOut, 0,
+    &workspaceSize, &executor);
+```
+
+**方案 B（aclnnGemm(n=1) Handle 场景）：**
+
+```cpp
+auto tensorA = aclCreateTensor({m, n}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorB = aclCreateTensor({n, 1}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorC = aclCreateTensor({m, 1}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorOut = aclCreateTensor({m, 1}, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, 0);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor *executor = nullptr;
+aclnnGemmGetWorkspaceSize(
+    tensorA, tensorB, tensorC,
+    1.0f, 0.0f, 0, 0,  // transA=0, transB=0
+    tensorOut, 0,
+    &workspaceSize, &executor);
+```
+
+---
+
+#### 5.6.11 aclblasS8gemv → aclnnAddmv
+
+**场景：** INT8×INT8→INT32 GEMV。这是 aclblas S8gemv 到 aclnn 的**唯一可行替换路径**（通过 aclnnAddmv 的 Mul+ReduceSum 路径）。
+
+```cpp
+// ===== aclblasS8gemv（旧） =====
+int32_t hAlpha = 1, hBeta = 0;
+void *dAlpha, *dBeta;
+aclrtMalloc(&dAlpha, sizeof(int32_t), ...);
+aclrtMemcpy(dAlpha, sizeof(int32_t), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMemcpy(&dBeta, sizeof(int32_t), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+int8_t *dA = nullptr, *dX = nullptr;
+int32_t *dY = nullptr;
+aclrtMalloc(&dA, m * n * sizeof(int8_t), ...);
+aclrtMalloc(&dX, n * sizeof(int8_t), ...);
+aclrtMalloc(&dY, m * sizeof(int32_t), ...);
+
+aclError status = aclblasS8gemv(
+    ACL_TRANS_N, m, n,
+    (int32_t*)dAlpha, dA, -1,
+    dX, 1,
+    (int32_t*)dBeta, dY, 1,
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+```
+
+```cpp
+// ===== aclnnAddmv（新，INT8 走 Mul+ReduceSum 路径） =====
+int32_t hAlpha = 1, hBeta = 0;
+auto scalarAlpha = aclCreateScalar(&hAlpha, ACL_INT32);
+auto scalarBeta = aclCreateScalar(&hBeta, ACL_INT32);
+
+// 注意：mat/vec 用 INT8，self/out 用 INT32（异构类型）
+auto tensorMat = aclCreateTensor({m, n}, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorMat, dA);
+auto tensorVec = aclCreateTensor({n}, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorVec, dX);
+auto tensorSelf = aclCreateTensor({m}, ACL_INT32, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorSelf, dY);
+auto tensorOut = aclCreateTensor({m}, ACL_INT32, nullptr, 0, ACL_FORMAT_ND, 0);
+aclSetTensorStorageAddr(tensorOut, dOut);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor *executor = nullptr;
+aclnnAddmvGetWorkspaceSize(
+    tensorSelf, tensorMat, tensorVec,
+    scalarAlpha, scalarBeta, tensorOut, 0,
+    &workspaceSize, &executor);
+
+void *workspace = nullptr;
+aclrtMalloc(&workspace, workspaceSize, ...);
+aclnnAddmv(workspace, workspaceSize, executor, stream);
+```
+
+> **要点：** aclnnAddmv 的 promote type 推导自动处理 INT8×INT8→INT32 异构类型。内部走 Mul+ReduceSum 路径（非 Cube matmul），`cubeMathType` 参数不生效。
+
+---
+
+#### 5.6.12 aclblasCreateHandleForS8gemv → aclnnAddmvGetWorkspaceSize
+
+与 5.6.11 模式相同，仅创建 executor 部分。
+
+```cpp
+auto scalarAlpha = aclCreateScalar(&hAlpha, ACL_INT32);
+auto scalarBeta = aclCreateScalar(&hBeta, ACL_INT32);
+auto tensorMat = aclCreateTensor({m, n}, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorVec = aclCreateTensor({n}, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorSelf = aclCreateTensor({m}, ACL_INT32, nullptr, 0, ACL_FORMAT_ND, 0);
+auto tensorOut = aclCreateTensor({m}, ACL_INT32, nullptr, 0, ACL_FORMAT_ND, 0);
+
+uint64_t workspaceSize = 0;
+aclOpExecutor *executor = nullptr;
+aclnnAddmvGetWorkspaceSize(
+    tensorSelf, tensorMat, tensorVec,
+    scalarAlpha, scalarBeta, tensorOut, 0,
+    &workspaceSize, &executor);
+```
 
 ---
 
