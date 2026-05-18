@@ -350,6 +350,49 @@ bool HasAtomicWriteFromInput(const NodePtr &node, const int32_t input_idx) {
 }
 
 /**
+ * @brief 判断 TensorMove 后继链路是否安全（允许删除 TensorMove 的前提条件）
+ *
+ * 逐个检查 TensorMove 输出锚点的所有直接后继节点，要求全部满足：
+ *   1. 不是 RefOp（输出不复用来自 TensorMove 的那个输入）
+ *   2. 不是 NetOutput
+ *   3. 不是 wrapper 算子（PARTITIONEDCALL/STATEFULPARTITIONEDCALL 或多分支控制流算子）
+ *
+ * @return true 所有后继都安全；false 存在不安全的后继
+ */
+bool IsSuccessorSafeAfterTensorMove(const NodePtr &tensor_move_node) {
+  GE_ASSERT_NOTNULL(tensor_move_node);
+  const auto tm_out_anchor = tensor_move_node->GetOutDataAnchor(0);
+  if (tm_out_anchor == nullptr) {
+    return true;
+  }
+  for (const auto &peer_in_anchor : tm_out_anchor->GetPeerInDataAnchors()) {
+    if (peer_in_anchor == nullptr) {
+      continue;
+    }
+    const auto succ_node = peer_in_anchor->GetOwnerNode();
+    GE_ASSERT_NOTNULL(succ_node);
+    const auto &succ_type = succ_node->GetType();
+
+    if (HasRefOutputFromInput(succ_node, peer_in_anchor->GetIdx())) {
+      GELOGI("Successor %s(type %s) of TensorMove %s is a RefOp, cannot delete.",
+             succ_node->GetName().c_str(), succ_type.c_str(), tensor_move_node->GetName().c_str());
+      return false;
+    }
+    if (succ_type == NETOUTPUT) {
+      GELOGI("Successor %s(type %s) of TensorMove %s is NetOutput, cannot delete.",
+             succ_node->GetName().c_str(), succ_type.c_str(), tensor_move_node->GetName().c_str());
+      return false;
+    }
+    if (NodeUtils::IsWrapperNode(succ_node)) {
+      GELOGI("Successor %s(type %s) of TensorMove %s is a wrapper node with subgraphs, cannot delete.",
+             succ_node->GetName().c_str(), succ_type.c_str(), tensor_move_node->GetName().c_str());
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
  * @brief 检查"旁路消费者"（sibling consumer，即除 TensorMove 外另一个读同一份源数据的消费节点）
  *        在结构上是否允许删除 TensorMove
  *
@@ -782,9 +825,18 @@ DeleteRule CheckPathToSourceNodeValid = [](const TensorMoveDeleteContext &ctx) {
   }
 
   if (IsSourceNodeSpecial(source_node)) {
-    GELOGD("Source node %s of TensorMove %s is special node, cannot delete.",
+    if (path_pairs.size() != 1U) {
+      GELOGD("Source node %s of TensorMove %s is special node, but path has %zu nodes (not directly connected), cannot delete.",
+             source_node->GetName().c_str(), ctx.tensor_move->GetName().c_str(), path_pairs.size());
+      return false;
+    }
+    if (!IsSuccessorSafeAfterTensorMove(ctx.tensor_move)) {
+      GELOGD("Source node %s of TensorMove %s is special node and directly connected, but successor is unsafe, cannot delete.",
+             source_node->GetName().c_str(), ctx.tensor_move->GetName().c_str());
+      return false;
+    }
+    GELOGI("Source node %s of TensorMove %s is special node, directly connected with safe successors, allow delete.",
            source_node->GetName().c_str(), ctx.tensor_move->GetName().c_str());
-    return false;
   }
   return true;
 };

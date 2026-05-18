@@ -1816,3 +1816,278 @@ TEST_F(UtestTensorMoveDeletePass, TensorMoveFromData_MemReuse_Deleted2) {
 
   ge::GetThreadLocalContext().SetGraphOption({});
 }
+
+/**
+ *       Variable
+ *        |
+ *     TensorMove
+ *        |
+ *       Add
+ *        |
+ *     NetOutput
+ *
+ * 说明：
+ * - Variable 是特殊源节点
+ * - Variable 直连 TensorMove（路径长度为 1）
+ * - TensorMove 后继 Add 是普通算子（非 RefOp、非 NetOutput、非 wrapper）
+ *
+ * 预期：
+ * - 删除 TensorMove，Variable 直连 Add
+ */
+TEST_F(UtestTensorMoveDeletePass, TensorMoveFromVariable_DirectConn_SafeSuccessor_Deleted) {
+  setenv("DUMP_GRAPH_LEVEL", "2", 1);
+  setenv("DUMP_GE_GRAPH", "2", 1);
+
+  auto builder = ut::GraphBuilder("g1");
+  auto var_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto tm_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto add_node = builder.AddNode("Add", ADD, 1, 1);
+  auto netoutput_node = builder.AddNode("NetOutput", NETOUTPUT, 1, 1);
+
+  GraphUtils::AddEdge(var_node->GetOutDataAnchor(0), tm_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tm_node->GetOutDataAnchor(0), add_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(add_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+  EXPECT_EQ(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ *       Constant
+ *        |
+ *     TensorMove
+ *        |
+ *       Relu
+ *        |
+ *     NetOutput
+ *
+ * 说明：
+ * - Constant 是特殊源节点
+ * - Constant 直连 TensorMove（路径长度为 1）
+ * - TensorMove 后继 Relu 是普通算子
+ *
+ * 预期：
+ * - 删除 TensorMove，Constant 直连 Relu
+ */
+TEST_F(UtestTensorMoveDeletePass, TensorMoveFromConstant_DirectConn_SafeSuccessor_Deleted) {
+  auto builder = ut::GraphBuilder("g1");
+  auto const_node = builder.AddNode("Constant", CONSTANT, 0, 1);
+  auto tm_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto relu_node = builder.AddNode("Relu", RELU, 1, 1);
+  auto netoutput_node = builder.AddNode("NetOutput", NETOUTPUT, 1, 1);
+
+  GraphUtils::AddEdge(const_node->GetOutDataAnchor(0), tm_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tm_node->GetOutDataAnchor(0), relu_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(relu_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+  EXPECT_EQ(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ *       Variable
+ *        |
+ *     TensorMove
+ *        |
+ *     RefAdd (output ref input)
+ *        |
+ *     NetOutput
+ *
+ * 说明：
+ * - Variable 是特殊源节点，直连 TensorMove
+ * - 但 TensorMove 后继 RefAdd 是 RefOp（output 复用 input）
+ *
+ * 预期：
+ * - 保留 TensorMove 不删除
+ */
+TEST_F(UtestTensorMoveDeletePass, TensorMoveFromVariable_DirectConn_RefSuccessor_Kept) {
+  auto builder = ut::GraphBuilder("g1");
+  auto var_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto tm_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto ref_add_node = builder.AddNode("RefAdd", ADD, 1, 1);
+  auto netoutput_node = builder.AddNode("NetOutput", NETOUTPUT, 1, 1);
+
+  SetRefOutput(ref_add_node, 0, 0);
+
+  GraphUtils::AddEdge(var_node->GetOutDataAnchor(0), tm_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tm_node->GetOutDataAnchor(0), ref_add_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(ref_add_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ *       Variable
+ *        |
+ *     TensorMove
+ *        |
+ *     NetOutput
+ *
+ * 说明：
+ * - Variable 是特殊源节点，直连 TensorMove
+ * - 但 TensorMove 后继是 NetOutput（代表全图输出，内存交给调用方）
+ *
+ * 预期：
+ * - 保留 TensorMove 不删除
+ */
+TEST_F(UtestTensorMoveDeletePass, TensorMoveFromVariable_DirectConn_NetOutputSucc_Kept) {
+  auto builder = ut::GraphBuilder("g1");
+  auto var_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto tm_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto netoutput_node = builder.AddNode("NetOutput", NETOUTPUT, 1, 1);
+
+  GraphUtils::AddEdge(var_node->GetOutDataAnchor(0), tm_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tm_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ *       Variable
+ *        |
+ *     TensorMove
+ *        |
+ *     PartitionedCall
+ *
+ * 说明：
+ * - Variable 是特殊源节点，直连 TensorMove
+ * - 但 TensorMove 后继是 PartitionedCall（wrapper 算子，有子图）
+ *
+ * 预期：
+ * - 保留 TensorMove 不删除
+ */
+TEST_F(UtestTensorMoveDeletePass, TensorMoveFromVariable_DirectConn_PCallSucc_Kept) {
+  const auto sub_data_cfg = OP_CFG(DATA).ParentNodeIndex(0);
+  DEF_GRAPH(sub_1) {
+    CHAIN(NODE("sub_data", sub_data_cfg)->NODE("sub_netoutput", NETOUTPUT));
+  };
+
+  DEF_GRAPH(g1) {
+    CHAIN(NODE("Variable", VARIABLE)
+              ->NODE("TensorMove", TENSORMOVE)
+              ->NODE("PartitionedCall", PARTITIONEDCALL, sub_1));
+  };
+
+  auto compute_graph = ToComputeGraph(g1);
+  const auto sub_graph_1 = compute_graph->GetSubgraph("sub_1");
+  ASSERT_NE(sub_graph_1, nullptr);
+
+  auto pcall_node = compute_graph->FindNode("PartitionedCall");
+  ASSERT_NE(pcall_node, nullptr);
+  sub_graph_1->SetParentGraph(compute_graph);
+  sub_graph_1->SetParentNode(pcall_node);
+
+  ge::GEPass pass(compute_graph);
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+  EXPECT_NE(compute_graph->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ *       Variable
+ *        |
+ *     Reshape (RefOp, output ref input)
+ *        |
+ *     TensorMove
+ *        |
+ *       Add
+ *        |
+ *     NetOutput
+ *
+ * 说明：
+ * - Variable 是特殊源节点
+ * - Variable 通过 RefOp(Reshape) 连接 TensorMove（路径长度 > 1，非直连）
+ * - 即使 TensorMove 后继是安全的普通算子，也不满足直连条件
+ *
+ * 预期：
+ * - 保留 TensorMove 不删除
+ */
+TEST_F(UtestTensorMoveDeletePass, TensorMoveFromVariable_ViaRefOp_NotDirectConn_Kept) {
+  auto builder = ut::GraphBuilder("g1");
+  auto var_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto reshape_node = builder.AddNode("Reshape", RESHAPE, 1, 1);
+  auto tm_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto add_node = builder.AddNode("Add", ADD, 1, 1);
+  auto netoutput_node = builder.AddNode("NetOutput", NETOUTPUT, 1, 1);
+
+  SetRefOutput(reshape_node, 0, 0);
+
+  GraphUtils::AddEdge(var_node->GetOutDataAnchor(0), reshape_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(reshape_node->GetOutDataAnchor(0), tm_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tm_node->GetOutDataAnchor(0), add_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(add_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ *       Variable
+ *        |
+ *     TensorMove
+ *        |
+ *        If
+ *
+ * 说明：
+ * - Variable 是特殊源节点，直连 TensorMove
+ * - 但 TensorMove 后继是 If（多分支控制流 wrapper 算子）
+ *
+ * 预期：
+ * - 保留 TensorMove 不删除
+ */
+TEST_F(UtestTensorMoveDeletePass, TensorMoveFromVariable_DirectConn_IfSucc_Kept) {
+  const auto if_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
+  DEF_GRAPH(if_sub) {
+    CHAIN(NODE("if_sub_data", if_sub_data)->NODE("if_sub_netoutput", NETOUTPUT));
+  };
+  const auto then_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
+  DEF_GRAPH(then_sub) {
+    CHAIN(NODE("then_sub_data", then_sub_data)->NODE("then_sub_netoutput", NETOUTPUT));
+  };
+
+  DEF_GRAPH(g1) {
+    CHAIN(NODE("Variable", VARIABLE)
+              ->NODE("TensorMove", TENSORMOVE)
+              ->NODE("If", IF, if_sub, then_sub));
+  };
+
+  auto compute_graph = ToComputeGraph(g1);
+  const auto if_sub_graph = compute_graph->GetSubgraph("if_sub");
+  ASSERT_NE(if_sub_graph, nullptr);
+  const auto then_sub_graph = compute_graph->GetSubgraph("then_sub");
+  ASSERT_NE(then_sub_graph, nullptr);
+
+  NetoutputParentIndexes indexes{{"if_sub_netoutput", {0}}, {"then_sub_netoutput", {0}}};
+  ASSERT_TRUE(AddParentIndexForNetoutput(compute_graph, indexes));
+
+  ge::GEPass pass(compute_graph);
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+  EXPECT_NE(compute_graph->FindNode("TensorMove"), nullptr);
+}
