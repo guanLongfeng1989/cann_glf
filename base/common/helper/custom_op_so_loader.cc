@@ -292,120 +292,155 @@ Status CustomOpSoLoader::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custo
   }
   std::vector<CustomOpSoHandlePtr> current_loaded_handles;
   for (const auto &so_bin : custom_so_bins) {
-    GE_ASSERT_NOTNULL(so_bin);
-    std::string diagnostic_so_key;
-    GE_ASSERT_SUCCESS(GetSoKey(so_bin, diagnostic_so_key));
-    std::string fingerprint_key;
-    GE_ASSERT_SUCCESS(CalculateSoBinFingerprint(so_bin, fingerprint_key));
-    CustomOpSoHandlePtr cached_handle;
-    std::shared_ptr<LoadingState> loading_state;
-    bool is_loading_owner = false;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      const auto strong_it = GetProcessStrongLeaseStore().find(fingerprint_key);
-      if (strong_it != GetProcessStrongLeaseStore().end()) {
-        cached_handle = strong_it->second;
-      }
-      if (cached_handle == nullptr) {
-        const auto loaded_state_it = loaded_states_.find(fingerprint_key);
-        if (loaded_state_it != loaded_states_.end()) {
-          cached_handle = loaded_state_it->second.lock();
-          if (cached_handle == nullptr) {
-            (void)loaded_states_.erase(loaded_state_it);
-          }
-        }
-      }
-      if (cached_handle == nullptr) {
-        const auto loading_state_it = loading_states_.find(fingerprint_key);
-        if (loading_state_it == loading_states_.end()) {
-          loading_state = std::make_shared<LoadingState>();
-          (void)loading_states_.emplace(fingerprint_key, loading_state);
-          is_loading_owner = true;
-        } else {
-          loading_state = loading_state_it->second;
-        }
-      }
-    }
-    if (cached_handle != nullptr) {
-      GELOGI("[CustomOpSoLoader] custom op so[%s] fingerprint[%s] already loaded, reuse lease.",
-             so_bin->GetSoName().c_str(), fingerprint_key.c_str());
-      current_loaded_handles.emplace_back(cached_handle);
-      continue;
-    }
-    GE_ASSERT_NOTNULL(loading_state);
-
-    if (!is_loading_owner) {
-      std::unique_lock<std::mutex> lock(mutex_);
-      const bool owner_finished = loading_state->cv.wait_for(lock, kLoadingOwnerWaitTimeout,
-                                                             [&loading_state]() { return !loading_state->loading; });
-      if (!owner_finished) {
-        GELOGE(FAILED,
-               "[CustomOpSoLoader] wait custom op so[%s] fingerprint[%s] owner loading timeout after %lld ms.",
-               so_bin->GetSoName().c_str(), fingerprint_key.c_str(),
-               static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
-                   kLoadingOwnerWaitTimeout).count()));
-        return FAILED;
-      }
-      if ((loading_state->status == SUCCESS) && (loading_state->handle != nullptr)) {
-        GELOGI("[CustomOpSoLoader] custom op so[%s] fingerprint[%s] loaded by in-flight owner, reuse lease.",
-               so_bin->GetSoName().c_str(), fingerprint_key.c_str());
-        current_loaded_handles.emplace_back(loading_state->handle);
-        continue;
-      }
-      GELOGE(FAILED, "[CustomOpSoLoader] wait custom op so[%s] fingerprint[%s] owner loading failed.",
-             so_bin->GetSoName().c_str(), fingerprint_key.c_str());
-      return FAILED;
-    }
-
-    std::map<std::string, CustomOpSoHandlePtr> preallocated_strong_node_holder;
-    std::map<std::string, std::weak_ptr<CustomOpSoHandle>> preallocated_weak_node_holder;
-    (void)preallocated_strong_node_holder.emplace(fingerprint_key, nullptr);
-    (void)preallocated_weak_node_holder.emplace(fingerprint_key, std::weak_ptr<CustomOpSoHandle>());
-    auto preallocated_strong_node = preallocated_strong_node_holder.extract(fingerprint_key);
-    auto preallocated_weak_node = preallocated_weak_node_holder.extract(fingerprint_key);
-
-    auto candidate_handle = std::make_shared<CustomOpSoHandle>(fingerprint_key, nullptr, so_bin->GetSoName(),
-                                                               so_bin->GetBinDataSize(), kInvalidFd);
-    PendingSoResource pending_resource;
-    Status load_status = CreateSoMemFd(fingerprint_key, pending_resource.MutableFd());
-    if (load_status == SUCCESS) {
-      load_status = WriteSoBinToFd(so_bin, pending_resource.GetFd());
-    }
-    if (load_status == SUCCESS) {
-      load_status = DlopenSoByFd(pending_resource.GetFd(), pending_resource.MutableHandle());
-    }
-    if (load_status != SUCCESS) {
-      {
-        std::lock_guard<std::mutex> lock(mutex_);
-        loading_state->status = load_status;
-        loading_state->handle = nullptr;
-        loading_state->loading = false;
-        (void)loading_states_.erase(fingerprint_key);
-      }
-      loading_state->cv.notify_all();
-      return load_status;
-    }
-
-    candidate_handle->AdoptResource(pending_resource.GetHandle(), pending_resource.GetFd());
-    pending_resource.Release();
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      preallocated_strong_node.mapped() = candidate_handle;
-      preallocated_weak_node.mapped() = candidate_handle;
-      (void)GetProcessStrongLeaseStore().insert(std::move(preallocated_strong_node));
-      (void)loaded_states_.erase(fingerprint_key);
-      (void)loaded_states_.insert(std::move(preallocated_weak_node));
-      loading_state->handle = candidate_handle;
-      loading_state->status = SUCCESS;
-      loading_state->loading = false;
-      (void)loading_states_.erase(fingerprint_key);
-    }
-    loading_state->cv.notify_all();
-    GELOGI("[CustomOpSoLoader] custom op so[%s] diagnostic key[%s] fingerprint[%s] loaded.",
-           so_bin->GetSoName().c_str(), diagnostic_so_key.c_str(), fingerprint_key.c_str());
-    current_loaded_handles.emplace_back(candidate_handle);
+    GE_ASSERT_SUCCESS(LoadSingleCustomOpSoBin(so_bin, current_loaded_handles));
   }
   loaded_handles.insert(loaded_handles.end(), current_loaded_handles.begin(), current_loaded_handles.end());
+  return SUCCESS;
+}
+
+Status CustomOpSoLoader::LoadSingleCustomOpSoBin(const OpSoBinPtr &so_bin,
+                                                 std::vector<CustomOpSoHandlePtr> &loaded_handles) {
+  GE_ASSERT_NOTNULL(so_bin);
+  std::string diagnostic_so_key;
+  GE_ASSERT_SUCCESS(GetSoKey(so_bin, diagnostic_so_key));
+  std::string fingerprint_key;
+  GE_ASSERT_SUCCESS(CalculateSoBinFingerprint(so_bin, fingerprint_key));
+
+  CustomOpSoHandlePtr cached_handle;
+  std::shared_ptr<LoadingState> loading_state;
+  bool is_loading_owner = false;
+  ResolveLoadingState(fingerprint_key, cached_handle, loading_state, is_loading_owner);
+  if (cached_handle != nullptr) {
+    GELOGI("[CustomOpSoLoader] custom op so[%s] fingerprint[%s] already loaded, reuse lease.",
+           so_bin->GetSoName().c_str(), fingerprint_key.c_str());
+    loaded_handles.emplace_back(cached_handle);
+    return SUCCESS;
+  }
+
+  GE_ASSERT_NOTNULL(loading_state);
+  CustomOpSoHandlePtr loaded_handle;
+  Status load_status = SUCCESS;
+  if (is_loading_owner) {
+    load_status = LoadCustomOpSoBinAsOwner(so_bin, diagnostic_so_key, fingerprint_key, loading_state, loaded_handle);
+  } else {
+    load_status = WaitForLoadingOwner(so_bin, fingerprint_key, loading_state, loaded_handle);
+  }
+  if (load_status != SUCCESS) {
+    return load_status;
+  }
+  loaded_handles.emplace_back(loaded_handle);
+  return SUCCESS;
+}
+
+void CustomOpSoLoader::ResolveLoadingState(const std::string &fingerprint_key, CustomOpSoHandlePtr &cached_handle,
+                                           std::shared_ptr<LoadingState> &loading_state,
+                                           bool &is_loading_owner) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  const auto strong_it = GetProcessStrongLeaseStore().find(fingerprint_key);
+  if (strong_it != GetProcessStrongLeaseStore().end()) {
+    cached_handle = strong_it->second;
+  }
+  if (cached_handle == nullptr) {
+    const auto loaded_state_it = loaded_states_.find(fingerprint_key);
+    if (loaded_state_it != loaded_states_.end()) {
+      cached_handle = loaded_state_it->second.lock();
+      if (cached_handle == nullptr) {
+        (void)loaded_states_.erase(loaded_state_it);
+      }
+    }
+  }
+  if (cached_handle != nullptr) {
+    return;
+  }
+
+  const auto loading_state_it = loading_states_.find(fingerprint_key);
+  if (loading_state_it == loading_states_.end()) {
+    loading_state = std::make_shared<LoadingState>();
+    (void)loading_states_.emplace(fingerprint_key, loading_state);
+    is_loading_owner = true;
+    return;
+  }
+  loading_state = loading_state_it->second;
+}
+
+Status CustomOpSoLoader::WaitForLoadingOwner(const OpSoBinPtr &so_bin, const std::string &fingerprint_key,
+                                             const std::shared_ptr<LoadingState> &loading_state,
+                                             CustomOpSoHandlePtr &loaded_handle) {
+  std::unique_lock<std::mutex> lock(mutex_);
+  const bool owner_finished = loading_state->cv.wait_for(lock, kLoadingOwnerWaitTimeout,
+                                                         [&loading_state]() { return !loading_state->loading; });
+  if (!owner_finished) {
+    GELOGE(FAILED, "[CustomOpSoLoader] wait custom op so[%s] fingerprint[%s] owner loading timeout after %lld ms.",
+           so_bin->GetSoName().c_str(), fingerprint_key.c_str(),
+           static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+               kLoadingOwnerWaitTimeout).count()));
+    return FAILED;
+  }
+  if ((loading_state->status == SUCCESS) && (loading_state->handle != nullptr)) {
+    GELOGI("[CustomOpSoLoader] custom op so[%s] fingerprint[%s] loaded by in-flight owner, reuse lease.",
+           so_bin->GetSoName().c_str(), fingerprint_key.c_str());
+    loaded_handle = loading_state->handle;
+    return SUCCESS;
+  }
+  GELOGE(FAILED, "[CustomOpSoLoader] wait custom op so[%s] fingerprint[%s] owner loading failed.",
+         so_bin->GetSoName().c_str(), fingerprint_key.c_str());
+  return FAILED;
+}
+
+void CustomOpSoLoader::PublishLoadingFailure(const std::string &fingerprint_key,
+                                             const std::shared_ptr<LoadingState> &loading_state,
+                                             const Status load_status) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  loading_state->status = load_status;
+  loading_state->handle = nullptr;
+  loading_state->loading = false;
+  (void)loading_states_.erase(fingerprint_key);
+}
+
+Status CustomOpSoLoader::LoadCustomOpSoBinAsOwner(const OpSoBinPtr &so_bin, const std::string &diagnostic_so_key,
+                                                  const std::string &fingerprint_key,
+                                                  const std::shared_ptr<LoadingState> &loading_state,
+                                                  CustomOpSoHandlePtr &loaded_handle) {
+  std::map<std::string, CustomOpSoHandlePtr> preallocated_strong_node_holder;
+  std::map<std::string, std::weak_ptr<CustomOpSoHandle>> preallocated_weak_node_holder;
+  (void)preallocated_strong_node_holder.emplace(fingerprint_key, nullptr);
+  (void)preallocated_weak_node_holder.emplace(fingerprint_key, std::weak_ptr<CustomOpSoHandle>());
+  auto preallocated_strong_node = preallocated_strong_node_holder.extract(fingerprint_key);
+  auto preallocated_weak_node = preallocated_weak_node_holder.extract(fingerprint_key);
+  auto candidate_handle = std::make_shared<CustomOpSoHandle>(fingerprint_key, nullptr, so_bin->GetSoName(),
+                                                             so_bin->GetBinDataSize(), kInvalidFd);
+  PendingSoResource pending_resource;
+  Status load_status = CreateSoMemFd(fingerprint_key, pending_resource.MutableFd());
+  if (load_status == SUCCESS) {
+    load_status = WriteSoBinToFd(so_bin, pending_resource.GetFd());
+  }
+  if (load_status == SUCCESS) {
+    load_status = DlopenSoByFd(pending_resource.GetFd(), pending_resource.MutableHandle());
+  }
+  if (load_status != SUCCESS) {
+    PublishLoadingFailure(fingerprint_key, loading_state, load_status);
+    loading_state->cv.notify_all();
+    return load_status;
+  }
+
+  candidate_handle->AdoptResource(pending_resource.GetHandle(), pending_resource.GetFd());
+  pending_resource.Release();
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    preallocated_strong_node.mapped() = candidate_handle;
+    preallocated_weak_node.mapped() = candidate_handle;
+    (void)GetProcessStrongLeaseStore().insert(std::move(preallocated_strong_node));
+    (void)loaded_states_.erase(fingerprint_key);
+    (void)loaded_states_.insert(std::move(preallocated_weak_node));
+    loading_state->handle = candidate_handle;
+    loading_state->status = SUCCESS;
+    loading_state->loading = false;
+    (void)loading_states_.erase(fingerprint_key);
+  }
+  loading_state->cv.notify_all();
+  GELOGI("[CustomOpSoLoader] custom op so[%s] diagnostic key[%s] fingerprint[%s] loaded.",
+         so_bin->GetSoName().c_str(), diagnostic_so_key.c_str(), fingerprint_key.c_str());
+  loaded_handle = candidate_handle;
   return SUCCESS;
 }
 
