@@ -436,10 +436,26 @@ GeApi.ge_finalize()
 ├── replacement.py   # replacement graph 构建辅助接口
 ├── registry.py      # Pass 注册中心与装饰器
 ├── bootstrap.py     # 插件发现与加载
-└── _bridge.py       # Bridge 运行时辅助（Pass 实例管理，供 C++ bridge .so 回调）
+├── _bridge.py       # Bridge 运行时辅助（Pass 实例管理，供 C++ bridge .so 回调）
+├── _native.py       # _ge_pass_native.so 预制选择与 fallback 装载入口
+├── _artifact_utils.py    # artifact set manifest 解析与 native 模块加载工具
+├── _artifact_codegen.py  # 预制版本未命中时的临时 artifact set 现场编译工具
+└── python_pass_artifacts/ # 预制 bridge/native artifact set
 ```
 注：下划线开头的为 Python 风格下的对内模块
 注：`PassContext`、`MatchResult`、`Pattern`、`PatternMatcherConfig` 等对象由 `_ge_pass_native.so` 提供 native-backed 实现，`base.py` / `pattern.py` 负责对外导出与少量 Python 辅助封装。
+
+#### 运行时 native artifact 选择
+
+`_ge_pass_native.so` 与 `libge_python_pass_bridge.so` 作为同一套 artifact set 成套发布，目录固定为：
+
+```text
+ge/passes/python_pass_artifacts/<python_tag>-<platform>/manifest.json
+ge/passes/python_pass_artifacts/<python_tag>-<platform>/_ge_pass_native.so
+ge/passes/python_pass_artifacts/<python_tag>-<platform>/libge_python_pass_bridge.so
+```
+
+主 wheel 保持一份纯 Python 接口和 fallback codegen 入口，不再内置当前 Python 的默认 native artifact set，也不打包 GE 内部 `.cc/.h` 源码。native 子 wheel 按 `cp39` 到 `cp314` 的 Python minor 版本矩阵分别承载预制 artifact set，并通过标准 `bdist_wheel` 生成。仓内提供矩阵 builder 入口用于自动嗅探 PATH 中可用的 Python minor 版本并分别构建。运行时优先选择与当前进程 Python tag、平台 tag、bridge ABI 匹配的预制 artifact；若没有命中，则由 `_artifact_codegen.py` 使用当前 Python、当前环境中的 `pybind11`、临时生成源码以及 CANN run 包公开头文件/运行库，在进程临时目录生成同格式 artifact set，不写入持久缓存目录。
 
 #### 类详细说明
 
