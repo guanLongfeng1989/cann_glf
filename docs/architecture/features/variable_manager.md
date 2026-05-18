@@ -507,16 +507,16 @@ VarManager 支持多设备场景。`VarResource` 通过 `device_id_to_var_dev_ad
 
 ### VarResource 主要接口
 
-| 接口 | 功能 |
-|------|------|
-| `GetVarAddr()` | 根据变量名和描述获取地址 |
-| `GetReuseAddr()` | 查找可复用的变量地址（权重去重） |
-| `SetVarAddr()` | 注册变量地址 |
-| `SaveVarAddr()` | 保存变量地址（含逻辑地址计算） |
-| `GetCurVarDesc()` | 获取变量当前 Tensor 描述 |
-| `RenewCurVarDesc()` | 更新变量描述 |
-| `CheckLogicAddrVaild()` | 校验逻辑地址合法性 |
-| `SetVarMgrDevAddr()` | 设置设备物理地址 |
+| 接口                      | 功能 |
+|-------------------------|------|
+| `GetVarAddr()`          | 根据变量名和描述获取地址 |
+| `GetReuseAddr()`        | 查找可复用的变量地址（权重去重） |
+| `SetVarAddr()`          | 注册变量地址 |
+| `SaveVarAddr()`         | 保存变量地址（含逻辑地址计算） |
+| `GetCurVarDesc()`       | 获取变量当前 Tensor 描述 |
+| `RenewCurVarDesc()`     | 更新变量描述 |
+| `CheckLogicAddrValid()` | 校验逻辑地址合法性 |
+| `SetVarMgrDevAddr()`    | 设置设备物理地址 |
 
 ## 文件索引
 
