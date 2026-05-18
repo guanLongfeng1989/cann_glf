@@ -326,6 +326,7 @@ TEST_F(GeLocalEngineTest, DynamicGraph_BitcastInt4ToInt32_SqueezeDim) {
   const ge::DataType bitcast_out_dtype = DT_INT32;
   Graph graph = GetBitcastGraph(input_shape, input_dtype, bitcast_out_shape, bitcast_out_dtype);
   auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
+  compute_graph->SetGraphUnknownFlag(true);
 
   const map<AscendString, AscendString> options;
   EXPECT_EQ(GEInitialize(options), SUCCESS);

@@ -36,46 +36,46 @@ class UtestGeLocalEngine : public testing::Test {
 };
 
 TEST_F(UtestGeLocalEngine, Initialize) {
-    auto &instance = GeLocalEngine::Instance();
-    std::map<std::string, std::string> options;
-    EXPECT_EQ(instance.Initialize(options), SUCCESS);
-    EXPECT_EQ(Initialize(options), SUCCESS);
+  auto &instance = GeLocalEngine::Instance();
+  std::map<std::string, std::string> options;
+  EXPECT_EQ(instance.Initialize(options), SUCCESS);
+  EXPECT_EQ(Initialize(options), SUCCESS);
 }
 
 TEST_F(UtestGeLocalEngine, GetOpsKernelInfoStores) {
-    auto &instance = GeLocalEngine::Instance();
-    std::map<std::string, OpsKernelInfoStorePtr> ops_kernel_map;
-    instance.GetOpsKernelInfoStores(ops_kernel_map);
-    EXPECT_NO_THROW(GetOpsKernelInfoStores(ops_kernel_map));
+  auto &instance = GeLocalEngine::Instance();
+  std::map<std::string, OpsKernelInfoStorePtr> ops_kernel_map;
+  instance.GetOpsKernelInfoStores(ops_kernel_map);
+  EXPECT_NO_THROW(GetOpsKernelInfoStores(ops_kernel_map));
 }
 
 TEST_F(UtestGeLocalEngine, GetGraphOptimizerObjs) {
-    auto &instance = GeLocalEngine::Instance();
-    std::map<std::string, GraphOptimizerPtr> grpgh_opt_map;
-    instance.GetGraphOptimizerObjs(grpgh_opt_map);
-    EXPECT_NO_THROW(GetGraphOptimizerObjs(grpgh_opt_map));
+  auto &instance = GeLocalEngine::Instance();
+  std::map<std::string, GraphOptimizerPtr> grpgh_opt_map;
+  instance.GetGraphOptimizerObjs(grpgh_opt_map);
+  EXPECT_NO_THROW(GetGraphOptimizerObjs(grpgh_opt_map));
 }
 
 TEST_F(UtestGeLocalEngine, Finalize) {
-    auto &instance = GeLocalEngine::Instance();
-    EXPECT_EQ(instance.Finalize(), SUCCESS);
-    EXPECT_EQ(Finalize(), SUCCESS);
+  auto &instance = GeLocalEngine::Instance();
+  EXPECT_EQ(instance.Finalize(), SUCCESS);
+  EXPECT_EQ(Finalize(), SUCCESS);
 }
 
 TEST_F(UtestGeLocalEngine, GeLocalGraphOptimizer_Normal) {
-    GeLocalGraphOptimizer optimizer;
-    std::map<std::string, std::string> options;
-    EXPECT_EQ(optimizer.Initialize(options, nullptr), SUCCESS);
-    
-    ComputeGraph *graph = nullptr;
-    EXPECT_EQ(optimizer.OptimizeOriginalGraph(*graph), SUCCESS);
-    EXPECT_EQ(optimizer.OptimizeFusedGraph(*graph), SUCCESS);
-    EXPECT_EQ(optimizer.OptimizeWholeGraph(*graph), SUCCESS);
+  GeLocalGraphOptimizer optimizer;
+  std::map<std::string, std::string> options;
+  EXPECT_EQ(optimizer.Initialize(options, nullptr), SUCCESS);
 
-    GraphOptimizerAttribute attrs;
-    EXPECT_EQ(optimizer.GetAttributes(attrs), SUCCESS);
+  ComputeGraph *graph = nullptr;
+  EXPECT_EQ(optimizer.OptimizeOriginalGraph(*graph), SUCCESS);
+  EXPECT_EQ(optimizer.OptimizeFusedGraph(*graph), SUCCESS);
+  EXPECT_EQ(optimizer.OptimizeWholeGraph(*graph), SUCCESS);
 
-    EXPECT_EQ(optimizer.Finalize(), SUCCESS);
+  GraphOptimizerAttribute attrs;
+  EXPECT_EQ(optimizer.GetAttributes(attrs), SUCCESS);
+
+  EXPECT_EQ(optimizer.Finalize(), SUCCESS);
 }
 
 TEST_F(UtestGeLocalEngine, GeLocalGraphOptimizer_JudegInsert) {
@@ -117,6 +117,60 @@ TEST_F(UtestGeLocalEngine, GeLocalGraphOptimizer_JudegInsert) {
   EXPECT_EQ(bool_attr, true);
   EXPECT_EQ(ge::AttrUtils::GetInt(node_phony_split->GetOpDesc(), ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, int_attr), true);
   EXPECT_EQ(int_attr, 0);
+}
+
+TEST_F(UtestGeLocalEngine, GeLocalGraphOptimizer_ReuseInput) {
+  DEF_GRAPH(test_reuse) {
+    CHAIN(NODE("data", "Data")->NODE("flatten", "Flatten")->NODE("netoutput", "NetOutput"));
+  };
+  auto graph = ToGeGraph(test_reuse);
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
+
+  compute_graph->SetGraphUnknownFlag(false);
+
+  GeLocalGraphOptimizer optimizer;
+  EXPECT_EQ(optimizer.OptimizeOriginalGraphJudgeInsert(*compute_graph.get()), SUCCESS);
+
+  auto node_flatten = compute_graph->FindNode("flatten");
+  ASSERT_NE(node_flatten, nullptr);
+  auto op_desc = node_flatten->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+  auto output_desc = op_desc->MutableOutputDesc(0);
+  ASSERT_NE(output_desc, nullptr);
+
+  bool reuse_input = false;
+  EXPECT_EQ(ge::TensorUtils::GetReuseInput(*output_desc, reuse_input), GRAPH_SUCCESS);
+  EXPECT_EQ(reuse_input, true);
+
+  uint32_t reuse_index = 999;
+  EXPECT_EQ(ge::TensorUtils::GetReuseInputIndex(*output_desc, reuse_index), GRAPH_SUCCESS);
+  EXPECT_EQ(reuse_index, 0);
+}
+
+TEST_F(UtestGeLocalEngine, GeLocalGraphOptimizer_ReuseInput_UnknownShape) {
+  DEF_GRAPH(test_unknown) {
+    CHAIN(NODE("data", "Data")->NODE("squeeze", "Squeeze")->NODE("netoutput", "NetOutput"));
+  };
+  auto graph = ToGeGraph(test_unknown);
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
+
+  compute_graph->SetGraphUnknownFlag(true);
+
+  GeLocalGraphOptimizer optimizer;
+  EXPECT_EQ(optimizer.OptimizeOriginalGraphJudgeInsert(*compute_graph.get()), SUCCESS);
+
+  auto node_squeeze = compute_graph->FindNode("squeeze");
+  ASSERT_NE(node_squeeze, nullptr);
+  auto op_desc = node_squeeze->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+  auto output_desc = op_desc->MutableOutputDesc(0);
+  ASSERT_NE(output_desc, nullptr);
+
+  bool reuse_input = true;
+  auto ret = ge::TensorUtils::GetReuseInput(*output_desc, reuse_input);
+  if (ret == GRAPH_SUCCESS) {
+    EXPECT_EQ(reuse_input, false);
+  }
 }
 
 } // namespace ge

@@ -16,6 +16,7 @@
 #include "framework/common/types.h"
 #include "macro_utils/dt_public_scope.h"
 #include "engines/local_engine/ops_kernel_store/ge_local_ops_kernel_builder.h"
+#include "engines/local_engine/engine/ge_local_graph_optimizer.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/graph_utils_ex.h"
@@ -65,6 +66,10 @@ Status TestBitcastWhenCalcOpRunningParam(const std::vector<int64_t> &input_shape
   if (graph_unknown_flag) {
     compute_graph->SetGraphUnknownFlag(true);
   }
+  // 通过 GeLocalGraphOptimizer 设置 ReuseInput（图优化阶段）
+  GeLocalGraphOptimizer optimizer;
+  GE_ASSERT_SUCCESS(optimizer.OptimizeOriginalGraphJudgeInsert(*compute_graph));
+
   auto node_bitcast = compute_graph->FindNode("bitcast");
   GE_ASSERT_NOTNULL(node_bitcast);
   auto p = std::make_shared<GeLocalOpsKernelBuilder>();

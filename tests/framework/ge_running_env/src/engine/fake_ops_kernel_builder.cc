@@ -20,39 +20,8 @@
 #include "base/err_msg.h"
 FAKE_NS_BEGIN
 
-namespace {
-graphStatus FakeCalcNodeOffsetByReuseInput(const Node &node) {
-  auto owner_graph = node.GetOwnerComputeGraphBarePtr();
-  GE_ASSERT_NOTNULL(owner_graph);
-  if (!owner_graph->GetGraphUnknownFlag()) {
-    auto op_desc = node.GetOpDescBarePtr();
-    GE_ASSERT_NOTNULL(op_desc);
-    const auto &output_desc = op_desc->MutableOutputDesc(0);
-    if (output_desc == nullptr) {
-      return ge::SUCCESS;
-    }
-    ge::TensorUtils::SetReuseInput(*output_desc, true);
-    ge::TensorUtils::SetReuseInputIndex(*output_desc, 0);
-    GELOGI("GeLocal Op %s type %s set reuse input.", node.GetName().c_str(), node.GetType().c_str());
-  }
-  return ge::SUCCESS;
-}
-}  // namespace
-
 using CalcOpParamCall = std::function<graphStatus(const Node &node)>;
-std::map<std::string, CalcOpParamCall> FakeOpsKernelBuilder::calc_op_param_call = {
-  {"Bitcast", FakeCalcNodeOffsetByReuseInput},
-  {"Flatten", FakeCalcNodeOffsetByReuseInput},
-  {"FlattenV2", FakeCalcNodeOffsetByReuseInput},
-  {"ExpandDims", FakeCalcNodeOffsetByReuseInput},
-  {"ReFormat", FakeCalcNodeOffsetByReuseInput},
-  {"Squeeze", FakeCalcNodeOffsetByReuseInput},
-  {"Unsqueeze", FakeCalcNodeOffsetByReuseInput},
-  {"SqueezeV2", FakeCalcNodeOffsetByReuseInput},
-  {"UnsqueezeV2", FakeCalcNodeOffsetByReuseInput},
-  {"SqueezeV3", FakeCalcNodeOffsetByReuseInput},
-  {"UnsqueezeV3", FakeCalcNodeOffsetByReuseInput}
-};
+std::map<std::string, CalcOpParamCall> FakeOpsKernelBuilder::calc_op_param_call = {};
 
 FakeOpsKernelBuilder::FakeOpsKernelBuilder(const std::string &info_store_name) : InfoStoreHolder(info_store_name) {}
 FakeOpsKernelBuilder::FakeOpsKernelBuilder() : InfoStoreHolder() {}

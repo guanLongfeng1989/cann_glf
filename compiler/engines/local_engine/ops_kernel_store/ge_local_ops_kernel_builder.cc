@@ -48,18 +48,7 @@ int64_t AlignOutputMemSize(const int64_t mem_size) {
 using CalcOpParamCall = std::function<graphStatus(const Node &node)>;
 std::map<std::string, CalcOpParamCall> calc_op_param_call = {
   {PHONYCONCAT, GeLocalOpsKernelBuilderCalcOpParam::CalcPhonyConcatNodeOffset},
-  {PHONYSPLIT, GeLocalOpsKernelBuilderCalcOpParam::CalcPhonySplitNodeOffset},
-  {"Bitcast", GeLocalOpsKernelBuilderCalcOpParam::CalcNodeOffsetByReuseInput},
-  {"Flatten", GeLocalOpsKernelBuilderCalcOpParam::CalcNodeOffsetByReuseInput},
-  {"FlattenV2", GeLocalOpsKernelBuilderCalcOpParam::CalcNodeOffsetByReuseInput},
-  {"ExpandDims", GeLocalOpsKernelBuilderCalcOpParam::CalcNodeOffsetByReuseInput},
-  {"ReFormat", GeLocalOpsKernelBuilderCalcOpParam::CalcNodeOffsetByReuseInput},
-  {"Squeeze", GeLocalOpsKernelBuilderCalcOpParam::CalcNodeOffsetByReuseInput},
-  {"Unsqueeze", GeLocalOpsKernelBuilderCalcOpParam::CalcNodeOffsetByReuseInput},
-  {"SqueezeV2", GeLocalOpsKernelBuilderCalcOpParam::CalcNodeOffsetByReuseInput},
-  {"UnsqueezeV2", GeLocalOpsKernelBuilderCalcOpParam::CalcNodeOffsetByReuseInput},
-  {"SqueezeV3", GeLocalOpsKernelBuilderCalcOpParam::CalcNodeOffsetByReuseInput},
-  {"UnsqueezeV3", GeLocalOpsKernelBuilderCalcOpParam::CalcNodeOffsetByReuseInput}
+  {PHONYSPLIT, GeLocalOpsKernelBuilderCalcOpParam::CalcPhonySplitNodeOffset}
 };
 }  // namespace
 
