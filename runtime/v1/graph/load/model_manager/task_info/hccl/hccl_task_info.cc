@@ -252,16 +252,13 @@ Status HcclTaskInfo::SetFollowStream(const ConstOpDescPtr &op_desc) {
 
 Status HcclTaskInfo::CreateStream(const int64_t stream_num, const int64_t main_stream_id) {
   GELOGI("Start to create %" PRId64 " hccl stream.", stream_num);
-  const bool isOverflowDetectionOpen = GetContext().IsOverflowDetectionOpen();
   GE_ASSERT_NOTNULL(davinci_model_->GetReusableStreamAllocator());
   // task num of follow stream cannot exceed that of main stream
   const int32_t task_num = davinci_model_->GetTaskNumOfStream(logic_stream_id_);
   for (int64_t i = 0; i < stream_num; ++i) {
     aclrtStream stream = nullptr;
-    uint32_t stream_flags = static_cast<uint32_t>(RT_STREAM_PERSISTENT) | static_cast<uint32_t>(RT_STREAM_FORCE_COPY);
-    if (isOverflowDetectionOpen) {
-      stream_flags |= RT_STREAM_OVERFLOW;
-    }
+    uint32_t stream_flags = static_cast<uint32_t>(ACL_STREAM_PERSISTENT);
+    GELOGI("@@@@@@@@ hccl_task_info.cc:259 flag delete: RT_STREAM_FORCE_COPY and RT_STREAM_OVERFLOW");
     davinci_model_->GetReusableStreamAllocator()->GetOrCreateRtStream(
         stream, davinci_model_->GetRuntimeModelId(), davinci_model_->Priority(), stream_flags, task_num);
     hccl_stream_list_.emplace_back(stream);

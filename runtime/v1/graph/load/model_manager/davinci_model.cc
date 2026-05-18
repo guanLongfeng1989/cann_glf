@@ -117,7 +117,7 @@ constexpr const char *kModelProfStageStr[kMdlProfStageNameEnd + 1] = {
     "InitNodes",
     "DoTaskSink",
     "CopyModelData",
-    "rtModelExecute",
+    "aclmdlRIExecuteAsync",
     "CopyOutputData",
     "unknown"};
 
@@ -1453,20 +1453,14 @@ Status DavinciModel::InitRuntimeResource() {
       TransStrToMap(split_stream_2_logical_stream_str, split_logic_stream_2_origin_logic_stream_));
   const std::set<int64_t> huge_streams(huge_stream_list.begin(), huge_stream_list.end());
 
-  const bool isOverflowDetectionOpen = GetContext().IsOverflowDetectionOpen();
   GE_CHECK_NOTNULL(reusable_stream_allocator_);
   for (uint32_t i = 0U; i < runtime_param_.stream_num; ++i) {
-    uint32_t stream_flags = RT_STREAM_PERSISTENT;
+    uint32_t stream_flags = ACL_STREAM_PERSISTENT;
     if (huge_streams.count(static_cast<int32_t>(i)) > 0U) {
       GELOGI("Stream %u is huge stream.", i);
-      stream_flags |= RT_STREAM_HUGE;
+      stream_flags |= ACL_STREAM_HUGE;
     }
-    if (hcom_streams_.count(i) > 0U || hcom_attach_streams_.count(i) > 0U) {
-      stream_flags |= RT_STREAM_FORCE_COPY;
-    }
-    if (isOverflowDetectionOpen) {
-      stream_flags |= RT_STREAM_OVERFLOW;
-    }
+    GELOGI("@@@@@@@@ davinci_model.cc:1449 flag delete: RT_STREAM_FORCE_COPY and RT_STREAM_OVERFLOW");
 
     aclrtStream stream = nullptr;
     uint32_t task_num = 0U;
@@ -3457,8 +3451,9 @@ Status DavinciModel::LoadWithHardwareQueue() {
   }
   GELOGI("this is hardware queue, use runtime api");
   // create control stream
+  GELOGI("@@@@@@@@ davinci_model.cc:3436 flag delete: RT_STREAM_DQS_CTRL");
   GE_ASSERT_SUCCESS(reusable_stream_allocator_->GetOrCreateRtStream(rt_entry_stream_, runtime_model_id_, priority_,
-                                                                    RT_STREAM_DQS_CTRL));
+                                                                    0));
   // single input or multi input
   rtDqsSchedConfig_t cfg {};
   cfg.type = static_cast<uint8_t>(RT_DQS_SCHED_TYPE_NN);
@@ -3487,7 +3482,7 @@ Status DavinciModel::LoadWithHardwareQueue() {
   GE_ASSERT_RT_OK(LaunchDqsTask(RT_DQS_TASK_PREPARE_OUT));
   GE_ASSERT_SUCCESS(LaunchOutputZeroCpyCfg());
 
-  GE_ASSERT_RT_OK(rtModelExecute(rt_model_handle_, rt_entry_stream_, 0));
+  GE_ASSERT_RT_OK(aclmdlRIExecuteAsync(rt_model_handle_, rt_entry_stream_));
   GE_ASSERT_RT_OK(LaunchDqsTask(RT_DQS_TASK_ENQUEUE));
   GE_ASSERT_RT_OK(LaunchDqsTask(RT_DQS_TASK_FREE));
   GE_ASSERT_RT_OK(LaunchDqsTask(RT_DQS_TASK_SCHED_END));
@@ -5601,17 +5596,17 @@ void DavinciModel::Run() {
     }
     GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_PRE_PROC_END));
     GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_INFER_START));
-    GE_TIMESTAMP_START(rtModelExecute);
-    GELOGI("rtModelExecute start, model id:%u.", model_id_);
+    GE_TIMESTAMP_START(aclmdlRIExecuteAsync);
+    GELOGI("aclmdlRIExecuteAsync start, model id:%u.", model_id_);
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 0U, rt_model_stream_);
-    auto rt_ret = rtModelExecute(rt_model_handle_, rt_model_stream_, 0U);
-    if (rt_ret != RT_ERROR_NONE) {
+    auto rt_ret = aclmdlRIExecuteAsync(rt_model_handle_, rt_model_stream_);
+    if (rt_ret != ACL_SUCCESS) {
       OnComputeDoneWithResultCallback(args, 0U, INTERNAL_ERROR, outputs);
       continue;
     }
-    GELOGI("rtModelExecute end, model id:%u.", model_id_);
+    GELOGI("aclmdlRIExecuteAsync end, model id:%u.", model_id_);
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 1U, rt_model_stream_);
-    GE_IF_BOOL_EXEC(is_first_execute_, GE_TIMESTAMP_EVENT_END(rtModelExecute, "rtModelExecute"));
+    GE_IF_BOOL_EXEC(is_first_execute_, GE_TIMESTAMP_EVENT_END(aclmdlRIExecuteAsync, "aclmdlRIExecuteAsync"));
     iterator_count_++;
 
     GE_TIMESTAMP_START(rtStreamSynchronizeWithTimeout);
@@ -5690,7 +5685,8 @@ Status DavinciModel::ModelRunStart() {
   run_flg_ = true;
 
   // create stream instance which rt_model_handel is running on
-  const uint32_t stream_flags = (GetContext().IsOverflowDetectionOpen()) ? RT_STREAM_OVERFLOW : RT_STREAM_DEFAULT;
+  const uint32_t stream_flags = 0;
+  GELOGI("@@@@@@@@ davinci_model.cc:5667 flag delete: RT_STREAM_OVERFLOW");
   GE_CHECK_NOTNULL(reusable_stream_allocator_);
   GE_ASSERT_SUCCESS(
       reusable_stream_allocator_->GetOrCreateRtStream(rt_model_stream_, runtime_model_id_, priority_, stream_flags));
@@ -7606,10 +7602,8 @@ Status DavinciModel::InitModelStream(aclrtStream const stream) {
   }
 
   if (rt_model_stream_ == nullptr) {
-    uint32_t stream_flags = RT_STREAM_FORBIDDEN_DEFAULT;
-    if (GetContext().IsOverflowDetectionOpen()) {
-      stream_flags |= RT_STREAM_OVERFLOW;
-    }
+    uint32_t stream_flags = 0;
+    GELOGI("@@@@@@@@ davinci_model.cc:7566 flag delete: RT_STREAM_FORBIDDEN_DEFAULT and RT_STREAM_OVERFLOW");
     // only static model need to create model stream, rt2 is certain to pass stream
     GE_CHECK_NOTNULL(reusable_stream_allocator_);
     GE_ASSERT_SUCCESS(
@@ -7688,14 +7682,14 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
     GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_INFER_START));
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 0U, rt_model_stream_);
     GetStageTimestampStart(kMdlExecute);
-    rtError_t rt_ret;
+    aclError rt_ret;
     if (is_forbidden_stream_ && is_inner_model_stream_) {
-      // MDC场景:使用的是forbidden流+模型执行时设置了超时时间时，调用rtModelExecuteSync接口，其内部会做流同步，超时会abort model
+      // MDC场景:使用的是forbidden流+模型执行时设置了超时时间时，调用aclmdlRIExecute接口，其内部会做流同步，超时会abort model
       const int32_t stream_sync_timeout_exe = GetContext().StreamSyncTimeout();
       GELOGD("[NnExecute] Get stream_sync_timeout_exe: %dms.", stream_sync_timeout_exe);
-      rt_ret = rtModelExecuteSync(rt_model_handle_, rt_model_stream_, 0U, stream_sync_timeout_exe);
+      rt_ret = aclmdlRIExecute(rt_model_handle_, stream_sync_timeout_exe);
     } else {
-      rt_ret = rtModelExecute(rt_model_handle_, rt_model_stream_, 0U);
+      rt_ret = aclmdlRIExecuteAsync(rt_model_handle_, rt_model_stream_);
     }
     GetStageTimestampEnd(kMdlExecute);
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 1U, rt_model_stream_);
@@ -7795,16 +7789,16 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 0U, rt_model_stream_);
 
     if (is_forbidden_stream_ && is_inner_model_stream_) {
-      // MDC场景:使用的是forbidden流+模型执行时设置了超时时间时，调用rtModelExecuteSync接口，其内部会做流同步，超时会abort model
+      // MDC场景:使用的是forbidden流+模型执行时设置了超时时间时，调用aclmdlRIExecute接口，其内部会做流同步，超时会abort model
       const int32_t stream_sync_timeout_exe = GetContext().StreamSyncTimeout();
       GELOGD("[NnExecute] Get stream_sync_timeout_exe: %dms.", stream_sync_timeout_exe);
       GetStageTimestampStart(kMdlExecute);
-      const rtError_t rt_ret = rtModelExecuteSync(rt_model_handle_, rt_model_stream_, 0U, stream_sync_timeout_exe);
+      const aclError rt_ret = aclmdlRIExecute(rt_model_handle_, stream_sync_timeout_exe);
       GetStageTimestampEnd(kMdlExecute);
       CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 1U, rt_model_stream_);
       GE_CHK_RT_EXEC(rt_ret, return RT_ERROR_TO_GE_STATUS(rt_ret));
     } else {
-      const rtError_t rt_ret = rtModelExecute(rt_model_handle_, rt_model_stream_, 0U);
+      const aclError rt_ret = aclmdlRIExecuteAsync(rt_model_handle_, rt_model_stream_);
       CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 1U, rt_model_stream_);
       GE_CHK_RT_EXEC(rt_ret, return RT_ERROR_TO_GE_STATUS(rt_ret));
     }
@@ -7875,6 +7869,7 @@ Status DavinciModel::AddHeadStream() {
     // Create stream which rt_model_handel running on, this is S0, TS stream.
     GELOGI("Multiple active stream: %zu, create head stream.", active_stream_list_.size());
     GE_CHECK_NOTNULL(reusable_stream_allocator_);
+    GELOGI("@@@@@@@@ davinci_model.cc:7832 no flag delete: RT_STREAM_PERSISTENT --> ACL_STREAM_PERSISTENT");
     GE_ASSERT_SUCCESS(reusable_stream_allocator_->GetOrCreateRtStream(rt_head_stream_, runtime_model_id_, priority_,
                                                                       RT_STREAM_PERSISTENT));
     GE_CHK_RT_RET(aclmdlRIBindStream(rt_model_handle_, rt_head_stream_,
@@ -7895,6 +7890,7 @@ Status DavinciModel::AddHeadStream() {
   }
 
   // Create entry stream active head stream. AICPU stream.
+  GELOGI("@@@@@@@@ davinci_model.cc:7853 no flag delete: RT_STREAM_AICPU --> ACL_STREAM_CPU_SCHEDULE | ACL_STREAM_PERSISTENT");
   GE_ASSERT_SUCCESS(reusable_stream_allocator_->GetOrCreateRtStream(rt_entry_stream_, runtime_model_id_, priority_,
                                                                     RT_STREAM_AICPU | RT_STREAM_PERSISTENT));
   GE_CHK_RT_RET(aclmdlRIBindStream(rt_model_handle_, rt_entry_stream_,
@@ -8164,7 +8160,7 @@ std::string DavinciModel::GetRootGraphName() const {
   while (graph != nullptr && graph->GetParentGraph() != nullptr) {
     graph = graph->GetParentGraph();
   }
-  
+
   if (graph != nullptr) {
     std::string root_name = graph->GetName();
     GELOGD("Found root graph, name[%s]", root_name.c_str());
