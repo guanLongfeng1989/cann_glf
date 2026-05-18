@@ -170,6 +170,104 @@ classDiagram
     KernelArgs --> Placement : placement
 ```
 
+### Mode B 补充类 UML 图（缺失类补全）
+
+```mermaid
+classDiagram
+    %% AnnotatedKernelArgs 类（Mode A核心类，但在Mode B的KernelLauncher接口中出现）
+    class AnnotatedKernelArgs {
+        -impl_ AnnotatedKernelArgsImpl*
+        +GetSlotDescs() const std::vector~ArgSlotDesc~
+        +GetData() const void*
+        +GetSize() size_t
+    }
+    class AnnotatedKernelArgsImpl {
+        <<Pimpl implementation>>
+        -slot_descs_ vector~ArgSlotDesc~
+        -data_ vector~uint8_t~
+    }
+    AnnotatedKernelArgs o-- AnnotatedKernelArgsImpl : impl_
+    
+    %% 地址槽标注结构
+    class InputAddr {
+        +io_index size_t
+        +addr const void*
+    }
+    class OutputAddr {
+        +io_index size_t
+        +addr const void*
+    }
+    class WorkspaceAddr {
+        +io_index size_t
+        +addr const void*
+    }
+    class ArgSlotDesc {
+        +type ArgSlotType
+        +io_index size_t
+        +byte_offset size_t
+    }
+    class ArgSlotType {
+        <<enumeration>>
+        INPUT
+        OUTPUT
+        WORKSPACE
+    }
+    ArgSlotDesc --> ArgSlotType : type
+    AnnotatedKernelArgs ..> InputAddr : Append
+    AnnotatedKernelArgs ..> OutputAddr : Append
+    AnnotatedKernelArgs ..> WorkspaceAddr : Append
+    AnnotatedKernelArgs --> ArgSlotDesc : GetSlotDescs
+    
+    %% ArgsIoAddrsUpdater（Mode B核心类图中缺失）
+    class ArgsIoAddrsUpdater {
+        -mem_allocs vector~MemAllocationAndOffset~
+        +Init(vector~LogicalMemAllocation~ mem, vector~uint64_t~ addrs, vector~uint64_t~ types) Status
+        +GetArgsMemAllocationAndOffset(vector~MemAllocationAndOffset~ result) void
+    }
+    class MemAllocationAndOffset {
+        +id size_t
+        +offset uint64_t
+        +type MemAllocation::Type
+    }
+    ArgsIoAddrsUpdater --> MemAllocationAndOffset : GetArgsMemAllocationAndOffset
+    CustomTaskInfo *-- ArgsIoAddrsUpdater : args_io_addrs_updater_
+    
+    %% AdditionalInputIndex 枚举（Context构造使用）
+    class AdditionalInputIndex {
+        <<enumeration>>
+        kDeviceAllocator
+        kStream
+        kKernelLauncher
+    }
+    
+    %% AdditionalOutputIndex 枚举（Mode B传递机制使用）
+    class AdditionalOutputIndex {
+        <<enumeration>>
+        kWorkSpace
+        kKernelArgsHost
+        kKernelArgsDevice
+    }
+    
+    %% KernelLauncher双模式重载（补充AnnotatedKernelArgs参数）
+    class KernelLauncher {
+        <<interface>>
+        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+    }
+    KernelLauncher ..> AnnotatedKernelArgs : Mode A Launch
+    KernelLauncher ..> KernelArgs : Mode B Launch
+```
+
+**关键补充说明**：
+
+1. **AnnotatedKernelArgs 类**：虽然主要用于 Mode A，但在 KernelLauncher 的 Launch 方法签名中出现，需要展示其定义供读者理解参数类型。
+
+2. **ArgsIoAddrsUpdater 类**：Mode B 的核心组件，用于建立 allocation_id 映射，原类图中缺失，现补充展示。
+
+3. **MemAllocationAndOffset 结构**：Mode B 的 UpdateHostArgs 流程依赖此结构计算新地址。
+
+4. **AdditionalInputIndex/AdditionalOutputIndex 枚举**：Context 构造和 AdditionalOutput 传递机制依赖这些索引。
+
 ### Mode B 调用流程
 
 ```mermaid
