@@ -25,8 +25,8 @@ set(LOWERING_SRCS
     lowering/lowering_global_data.cc
     lowering/value_holder.cc
     lowering/value_holder_utils.cc
-    runtime/eager_op_execution_context.cc
-    runtime/op_compile_context.cc
+    lowering/eager_op_execution_context.cc
+    lowering/op_compile_context.cc
 )
 
 ######### liblowering.so #############
