@@ -21,11 +21,11 @@ namespace minidag {
 
 enum class CvStreamMergeStrategy {
   kLoadBalance = 3,
-  kConflictAvoid = 4
+  kMainStream = 4
 };
 
 struct CvStreamMergeOptions {
-  CvStreamMergeStrategy strategy = CvStreamMergeStrategy::kConflictAvoid;
+  CvStreamMergeStrategy strategy = CvStreamMergeStrategy::kMainStream;
   int32_t physical_stream_limit = 8;
   int32_t window_width = 6;
   int32_t candidate_limit = 6;

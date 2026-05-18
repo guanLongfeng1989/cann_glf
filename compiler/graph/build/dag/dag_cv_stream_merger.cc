@@ -115,12 +115,12 @@ class CvStreamMergeSolver {
     BuildUnitsByEarliestLevel();
     if (options_.strategy == CvStreamMergeStrategy::kLoadBalance) {
       MINIDAG_LOG_INFO("Use kLoadBalance strategy.");
-      return SolveStrategy3(logical_to_physical_stream);
+      return SolveLoadBalance(logical_to_physical_stream);
     }
     BuildGlobalLevelLoads();
     BuildUnitSoloMass();
-    MINIDAG_LOG_INFO("Use kConflictAvoid strategy.");
-    return SolveStrategy4(logical_to_physical_stream);
+    MINIDAG_LOG_INFO("Use kMainStream strategy.");
+  return SolveMainStream(logical_to_physical_stream);
   }
 
  private:
@@ -131,7 +131,7 @@ class CvStreamMergeSolver {
     double improvement = 0.0;
   };
 
-  graphStatus SolveStrategy3(std::vector<int32_t> &logical_to_physical_stream) const {
+  graphStatus SolveLoadBalance(std::vector<int32_t> &logical_to_physical_stream) const {
     std::vector<int32_t> assignment(static_cast<size_t>(unit_count_), -1);
     std::vector<int32_t> stream_sizes;
     std::vector<std::vector<int32_t>> stream_level_loads;
@@ -144,7 +144,7 @@ class CvStreamMergeSolver {
 
       std::vector<int32_t> recent_unit_ids;
       for (const auto unit_id : level_iter->second) {
-        const auto candidate_flows = Strategy3CandidateFlows(unit_id, level, assignment, stream_sizes,
+        const auto candidate_flows = LoadBalanceCandidateFlows(unit_id, level, assignment, stream_sizes,
                                                              stream_level_loads, active_stream_count, true);
         if (candidate_flows.empty()) {
           MINIDAG_LOG_ERROR("No candidate physical stream for CV unit %d.", unit_id);
@@ -163,13 +163,13 @@ class CvStreamMergeSolver {
             best_stream = candidate_stream;
           }
         }
-        active_stream_count = ApplyUnitToStrategy3Stream(unit_id, best_stream, assignment, stream_sizes,
+        active_stream_count = ApplyUnitToLoadBalanceStream(unit_id, best_stream, assignment, stream_sizes,
                                                          stream_level_loads, active_stream_count);
         recent_unit_ids.emplace_back(unit_id);
       }
 
       if ((options_.repair_moves > 0) && (!recent_unit_ids.empty())) {
-        RepairStrategy3RecentUnits(level, recent_unit_ids, assignment, stream_sizes, stream_level_loads,
+        RepairLoadBalanceRecentUnits(level, recent_unit_ids, assignment, stream_sizes, stream_level_loads,
                                    active_stream_count);
       }
     }
@@ -178,7 +178,7 @@ class CvStreamMergeSolver {
     return graphStatus::SUCCESS;
   }
 
-  graphStatus SolveStrategy4(std::vector<int32_t> &logical_to_physical_stream) const {
+  graphStatus SolveMainStream(std::vector<int32_t> &logical_to_physical_stream) const {
     std::vector<int32_t> assignment(static_cast<size_t>(unit_count_), -1);
     std::vector<std::vector<int32_t>> stream_level_loads;
     int32_t active_stream_count = 0;
@@ -191,7 +191,7 @@ class CvStreamMergeSolver {
       std::vector<int32_t> recent_unit_ids;
       for (const auto unit_id : level_iter->second) {
         const auto candidate_flows =
-            Strategy4CandidateFlows(unit_id, level, assignment, stream_level_loads, active_stream_count, true);
+            MainStreamCandidateFlows(unit_id, level, assignment, stream_level_loads, active_stream_count, true);
         if (candidate_flows.empty()) {
           MINIDAG_LOG_ERROR("No candidate physical stream for CV unit %d.", unit_id);
           return graphStatus::FAILED;
@@ -210,13 +210,13 @@ class CvStreamMergeSolver {
             best_stream = candidate_stream;
           }
         }
-        active_stream_count = ApplyUnitToStrategy4Stream(unit_id, best_stream, assignment, stream_level_loads,
+        active_stream_count = ApplyUnitToMainStream(unit_id, best_stream, assignment, stream_level_loads,
                                                          active_stream_count);
         recent_unit_ids.emplace_back(unit_id);
       }
 
       if ((options_.repair_moves > 0) && (!recent_unit_ids.empty())) {
-        RepairStrategy4RecentUnits(level, recent_unit_ids, assignment, stream_level_loads, active_stream_count);
+        RepairMainStreamRecentUnits(level, recent_unit_ids, assignment, stream_level_loads, active_stream_count);
       }
     }
 
@@ -501,7 +501,7 @@ class CvStreamMergeSolver {
     return conflict;
   }
 
-  std::vector<int32_t> Strategy3CandidateFlows(const int32_t unit_id, const int32_t level,
+  std::vector<int32_t> LoadBalanceCandidateFlows(const int32_t unit_id, const int32_t level,
                                                const std::vector<int32_t> &assignment,
                                                const std::vector<int32_t> &stream_sizes,
                                                const std::vector<std::vector<int32_t>> &stream_level_loads,
@@ -579,7 +579,7 @@ class CvStreamMergeSolver {
     return fallback_candidates;
   }
 
-  std::vector<int32_t> Strategy4CandidateFlows(const int32_t unit_id, const int32_t level,
+  std::vector<int32_t> MainStreamCandidateFlows(const int32_t unit_id, const int32_t level,
                                                const std::vector<int32_t> &assignment,
                                                const std::vector<std::vector<int32_t>> &stream_level_loads,
                                                const int32_t active_stream_count,
@@ -745,7 +745,7 @@ class CvStreamMergeSolver {
     return score;
   }
 
-  int32_t ApplyUnitToStrategy3Stream(const int32_t unit_id, const int32_t candidate_stream,
+  int32_t ApplyUnitToLoadBalanceStream(const int32_t unit_id, const int32_t candidate_stream,
                                      std::vector<int32_t> &assignment, std::vector<int32_t> &stream_sizes,
                                      std::vector<std::vector<int32_t>> &stream_level_loads,
                                      int32_t active_stream_count) const {
@@ -765,7 +765,7 @@ class CvStreamMergeSolver {
     return active_stream_count;
   }
 
-  int32_t ApplyUnitToStrategy4Stream(const int32_t unit_id, const int32_t candidate_stream,
+  int32_t ApplyUnitToMainStream(const int32_t unit_id, const int32_t candidate_stream,
                                      std::vector<int32_t> &assignment,
                                      std::vector<std::vector<int32_t>> &stream_level_loads,
                                      int32_t active_stream_count) const {
@@ -783,7 +783,7 @@ class CvStreamMergeSolver {
     return active_stream_count;
   }
 
-  int32_t RemoveUnitFromStrategy3Stream(const int32_t unit_id, std::vector<int32_t> &assignment,
+  int32_t RemoveUnitFromLoadBalanceStream(const int32_t unit_id, std::vector<int32_t> &assignment,
                                         std::vector<int32_t> &stream_sizes,
                                         std::vector<std::vector<int32_t>> &stream_level_loads) const {
     const auto physical_stream = assignment[unit_id];
@@ -803,7 +803,7 @@ class CvStreamMergeSolver {
     return physical_stream;
   }
 
-  int32_t RemoveUnitFromStrategy4Stream(const int32_t unit_id, std::vector<int32_t> &assignment,
+  int32_t RemoveUnitFromMainStream(const int32_t unit_id, std::vector<int32_t> &assignment,
                                         std::vector<std::vector<int32_t>> &stream_level_loads) const {
     const auto physical_stream = assignment[unit_id];
     if (physical_stream < 0) {
@@ -821,7 +821,7 @@ class CvStreamMergeSolver {
     return physical_stream;
   }
 
-  void RepairStrategy3RecentUnits(const int32_t level, const std::vector<int32_t> &recent_unit_ids,
+  void RepairLoadBalanceRecentUnits(const int32_t level, const std::vector<int32_t> &recent_unit_ids,
                                   std::vector<int32_t> &assignment, std::vector<int32_t> &stream_sizes,
                                   std::vector<std::vector<int32_t>> &stream_level_loads,
                                   const int32_t active_stream_count) const {
@@ -830,11 +830,11 @@ class CvStreamMergeSolver {
       BestRepairMove best_move;
       for (const auto unit_id : recent_unit_ids) {
         const auto current_stream =
-            RemoveUnitFromStrategy3Stream(unit_id, assignment, stream_sizes, stream_level_loads);
+            RemoveUnitFromLoadBalanceStream(unit_id, assignment, stream_sizes, stream_level_loads);
         const auto current_score = EvaluateLiteScore(unit_id, current_stream, level, assignment, stream_sizes,
                                                      stream_level_loads, active_stream_count);
 
-        auto candidate_flows = Strategy3CandidateFlows(unit_id, level, assignment, stream_sizes, stream_level_loads,
+        auto candidate_flows = LoadBalanceCandidateFlows(unit_id, level, assignment, stream_sizes, stream_level_loads,
                                                        active_stream_count, false);
         if (std::find(candidate_flows.begin(), candidate_flows.end(), current_stream) == candidate_flows.end()) {
           candidate_flows.emplace_back(current_stream);
@@ -851,7 +851,7 @@ class CvStreamMergeSolver {
             best_candidate = candidate_stream;
           }
         }
-        (void)ApplyUnitToStrategy3Stream(unit_id, current_stream, assignment, stream_sizes, stream_level_loads,
+        (void)ApplyUnitToLoadBalanceStream(unit_id, current_stream, assignment, stream_sizes, stream_level_loads,
                                          active_stream_count);
 
         const auto improvement = current_score.total - best_score.total;
@@ -864,14 +864,14 @@ class CvStreamMergeSolver {
       if (best_move.unit_id < 0) {
         return;
       }
-      (void)RemoveUnitFromStrategy3Stream(best_move.unit_id, assignment, stream_sizes, stream_level_loads);
-      (void)ApplyUnitToStrategy3Stream(best_move.unit_id, best_move.to_stream, assignment, stream_sizes,
+      (void)RemoveUnitFromLoadBalanceStream(best_move.unit_id, assignment, stream_sizes, stream_level_loads);
+      (void)ApplyUnitToLoadBalanceStream(best_move.unit_id, best_move.to_stream, assignment, stream_sizes,
                                        stream_level_loads, active_stream_count);
       ++move_count;
     }
   }
 
-  void RepairStrategy4RecentUnits(const int32_t level, const std::vector<int32_t> &recent_unit_ids,
+  void RepairMainStreamRecentUnits(const int32_t level, const std::vector<int32_t> &recent_unit_ids,
                                   std::vector<int32_t> &assignment,
                                   std::vector<std::vector<int32_t>> &stream_level_loads,
                                   const int32_t active_stream_count) const {
@@ -882,12 +882,12 @@ class CvStreamMergeSolver {
         if (MustAssignToMainStream(unit_id, level)) {
           continue;
         }
-        const auto current_stream = RemoveUnitFromStrategy4Stream(unit_id, assignment, stream_level_loads);
+        const auto current_stream = RemoveUnitFromMainStream(unit_id, assignment, stream_level_loads);
         const auto current_score =
             EvaluateConcurrentScore(unit_id, current_stream, level, assignment, stream_level_loads, active_stream_count);
 
         auto candidate_flows =
-            Strategy4CandidateFlows(unit_id, level, assignment, stream_level_loads, active_stream_count, false);
+            MainStreamCandidateFlows(unit_id, level, assignment, stream_level_loads, active_stream_count, false);
         if (std::find(candidate_flows.begin(), candidate_flows.end(), current_stream) == candidate_flows.end()) {
           candidate_flows.emplace_back(current_stream);
         }
@@ -904,7 +904,7 @@ class CvStreamMergeSolver {
             best_candidate = candidate_stream;
           }
         }
-        (void)ApplyUnitToStrategy4Stream(unit_id, current_stream, assignment, stream_level_loads, active_stream_count);
+        (void)ApplyUnitToMainStream(unit_id, current_stream, assignment, stream_level_loads, active_stream_count);
 
         const auto improvement = current_score.total - best_score.total;
         if ((best_candidate != current_stream) && (improvement > kCvMergeImproveEps) &&
@@ -916,8 +916,8 @@ class CvStreamMergeSolver {
       if (best_move.unit_id < 0) {
         return;
       }
-      (void)RemoveUnitFromStrategy4Stream(best_move.unit_id, assignment, stream_level_loads);
-      (void)ApplyUnitToStrategy4Stream(best_move.unit_id, best_move.to_stream, assignment, stream_level_loads,
+      (void)RemoveUnitFromMainStream(best_move.unit_id, assignment, stream_level_loads);
+      (void)ApplyUnitToMainStream(best_move.unit_id, best_move.to_stream, assignment, stream_level_loads,
                                        active_stream_count);
       ++move_count;
     }
@@ -1000,12 +1000,12 @@ graphStatus CvStreamMerger::Merge(const DAGGraph& dag,
   }
   if (options_.strategy == CvStreamMergeStrategy::kLoadBalance) {
     if (options_.light_stream_limit <= 0) {
-      MINIDAG_LOG_ERROR("CV strategy3 light stream limit must be greater than 0.");
+      MINIDAG_LOG_ERROR("CV LoadBalance light stream limit must be greater than 0.");
       return graphStatus::FAILED;
     }
   } else {
     if (options_.low_conflict_limit <= 0) {
-      MINIDAG_LOG_ERROR("CV strategy4 low conflict limit must be greater than 0.");
+      MINIDAG_LOG_ERROR("CV MainStream low conflict limit must be greater than 0.");
       return graphStatus::FAILED;
     }
     if (options_.main_stream < 0) {
