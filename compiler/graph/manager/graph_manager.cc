@@ -420,17 +420,9 @@ Status SaveRootModel(const GeRootModelPtr &ge_root_model, ModelBufferData &model
 Status OptimizeTensorMove(ge::ComputeGraphPtr &compute_graph) {
   GE_CHK_STATUS(InitRWConflictCheck(compute_graph), "InitRWConflictCheck failed");
 
-  // Build symbol table for Rule 5 (mem layout conflict check)
-  AnchorToSymbol anchor_to_symbol;
-  SymbolToAnchors symbol_to_anchors;
-  GE_CHK_STATUS(compute_graph->TopologicalSorting(),
-                "TopologicalSorting failed before building symbol table.");
-  GE_CHK_STATUS(GraphUtils::GetRefMapping(compute_graph, symbol_to_anchors, anchor_to_symbol),
-                "GetRefMapping failed.");
-
   NamesToPass names_to_passes;
   TensorMoveDeletePass tensor_move_delete_pass;
-  tensor_move_delete_pass.SetSymbolTable(&anchor_to_symbol, &symbol_to_anchors);
+  GE_CHK_STATUS(tensor_move_delete_pass.Init(compute_graph), "TensorMoveDeletePass Init failed.");
 
   names_to_passes.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
   GE_TRACE_START(names_to_passes);

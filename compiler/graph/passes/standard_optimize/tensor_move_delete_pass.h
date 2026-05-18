@@ -49,16 +49,19 @@ class TensorMoveDeletePass : public BaseNodePass  {
   TensorMoveDeletePass() = default;
   ~TensorMoveDeletePass() override = default;
 
-  void SetSymbolTable(AnchorToSymbol *anchor_to_symbol, SymbolToAnchors *symbol_to_anchors) {
-    anchor_to_symbol_ = anchor_to_symbol;
-    symbol_to_anchors_ = symbol_to_anchors;
-  }
+  /**
+   * @brief 初始化 pass 运行上下文（构建符号表等）
+   * @param compute_graph 计算图
+   * @return SUCCESS / FAILED
+   */
+  Status Init(const ComputeGraphPtr &compute_graph);
 
   Status Run(NodePtr &node) override;
 
   private:
-  AnchorToSymbol *anchor_to_symbol_ = nullptr;
-  SymbolToAnchors *symbol_to_anchors_ = nullptr;
+  AnchorToSymbol anchor_to_symbol_;
+  SymbolToAnchors symbol_to_anchors_;
+  bool has_symbol_table_ = false;
 };
 }  // namespace ge
 

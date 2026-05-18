@@ -2114,16 +2114,9 @@ TEST_F(UtestTensorMoveDeletePass, ConstantDirectToNetOutputKept) {
   GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(0));
 
   auto graph = builder.GetGraph();
-  ASSERT_EQ(graph->TopologicalSorting(), SUCCESS);
-
-  // 构建符号表（等同 OptimizeTensorMove 中的步骤）
-  AnchorToSymbol anchor_to_symbol;
-  SymbolToAnchors symbol_to_anchors;
-  ASSERT_EQ(GraphUtils::GetRefMapping(graph, symbol_to_anchors, anchor_to_symbol), SUCCESS);
-
-  ge::GEPass pass(graph);
   TensorMoveDeletePass tensor_move_delete_pass;
-  tensor_move_delete_pass.SetSymbolTable(&anchor_to_symbol, &symbol_to_anchors);
+  ASSERT_EQ(tensor_move_delete_pass.Init(graph), SUCCESS);
+  ge::GEPass pass(graph);
   ge::NamesToPass names_to_pass;
   names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
   EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
@@ -2178,8 +2171,9 @@ TEST_F(UtestTensorMoveDeletePass, VariableToSubgraphTMDeleted) {
   auto sub_graph = compute_graph->GetSubgraph("sub");
   ASSERT_NE(sub_graph, nullptr);
 
-  ge::GEPass pass(compute_graph);
   TensorMoveDeletePass tensor_move_delete_pass;
+  ASSERT_EQ(tensor_move_delete_pass.Init(compute_graph), SUCCESS);
+  ge::GEPass pass(compute_graph);
   ge::NamesToPass names_to_pass;
   names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
   EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
@@ -2211,15 +2205,10 @@ TEST_F(UtestTensorMoveDeletePass, ConstantViaRefOpToPureReadSuccDeleted) {
   GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
 
   auto graph = builder.GetGraph();
-  ASSERT_EQ(graph->TopologicalSorting(), SUCCESS);
-
-  AnchorToSymbol anchor_to_symbol;
-  SymbolToAnchors symbol_to_anchors;
-  ASSERT_EQ(GraphUtils::GetRefMapping(graph, symbol_to_anchors, anchor_to_symbol), SUCCESS);
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ASSERT_EQ(tensor_move_delete_pass.Init(graph), SUCCESS);
 
   ge::GEPass pass(graph);
-  TensorMoveDeletePass tensor_move_delete_pass;
-  tensor_move_delete_pass.SetSymbolTable(&anchor_to_symbol, &symbol_to_anchors);
   ge::NamesToPass names_to_pass;
   names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
   EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);

@@ -33,6 +33,7 @@ struct TensorMoveDeleteContext {
   std::vector<std::pair<NodePtr, NodePtr>> pending_control_edges;
   AnchorToSymbol *anchor_to_symbol = nullptr;
   SymbolToAnchors *symbol_to_anchors = nullptr;
+  bool has_symbol_table = false;
 };
 using DeleteRule = std::function<bool(TensorMoveDeleteContext &)>;
 
@@ -366,6 +367,9 @@ bool IsSiblingConsumerDeletable(const NodePtr &tensor_move_node, const InDataAnc
   return true;
 }
 
+/**
+ * @brief 检查节点指定输入端口是否通过 inplace 机制写回输出
+ */
 bool HasInplaceWriteFromInput(const NodePtr &node, const int32_t input_idx) {
   GE_WARN_ASSERT((node) != nullptr);
   GE_WARN_ASSERT((node->GetOpDesc()) != nullptr);
@@ -379,6 +383,9 @@ bool HasInplaceWriteFromInput(const NodePtr &node, const int32_t input_idx) {
   return false;
 }
 
+/**
+ * @brief 检查节点指定输入端口是否通过 atomic 输出引用写回
+ */
 bool HasAtomicWriteFromInput(const NodePtr &node, const int32_t input_idx) {
   GE_WARN_ASSERT((node) != nullptr);
   GE_WARN_ASSERT((node->GetOpDesc()) != nullptr);
@@ -895,7 +902,7 @@ DeleteRule CheckMemLayoutConflictOnDelete = [](const TensorMoveDeleteContext &ct
   if ((tm_in == nullptr) || (tm_out == nullptr)) {
     return false;
   }
-  if ((ctx.anchor_to_symbol == nullptr) || (ctx.symbol_to_anchors == nullptr)) {
+  if (!ctx.has_symbol_table) {
     return true;
   }
 
@@ -1008,6 +1015,32 @@ Status ApplyPendingControlEdges(
   }
   return SUCCESS;
 }
+}  // anonymous namespace
+
+Status TensorMoveDeletePass::Init(const ComputeGraphPtr &compute_graph) {
+  GE_CHECK_NOTNULL(compute_graph);
+  GE_CHK_STATUS(compute_graph->TopologicalSorting(),
+                "TopologicalSorting failed before building symbol table.");
+  GE_CHK_STATUS(GraphUtils::GetRefMapping(compute_graph, symbol_to_anchors_, anchor_to_symbol_),
+                "GetRefMapping failed.");
+  has_symbol_table_ = true;
+  return SUCCESS;
+}
+
+namespace {
+/**
+ * @brief 合并 input_symbol 与 output_symbol：将 output_symbol 下的 anchor 并入 input_symbol，移除 output_symbol
+ */
+void MergeSymbol(const std::string &input_symbol, const std::string &output_symbol,
+                 AnchorToSymbol &anchor_to_symbol, SymbolToAnchors &symbol_to_anchors) {
+  for (auto &node_index_io : symbol_to_anchors[output_symbol]) {
+    anchor_to_symbol[node_index_io.ToString()] = input_symbol;
+  }
+  auto &in_vec = symbol_to_anchors[input_symbol];
+  auto &out_vec = symbol_to_anchors[output_symbol];
+  in_vec.insert(in_vec.end(), out_vec.begin(), out_vec.end());
+  symbol_to_anchors.erase(output_symbol);
+}
 }
 
 Status TensorMoveDeletePass::Run(NodePtr &node) {
@@ -1018,7 +1051,7 @@ Status TensorMoveDeletePass::Run(NodePtr &node) {
     return SUCCESS;
   }
 
-  TensorMoveDeleteContext ctx{node, {}, {}, anchor_to_symbol_, symbol_to_anchors_};
+  TensorMoveDeleteContext ctx{node, {}, {}, &anchor_to_symbol_, &symbol_to_anchors_, has_symbol_table_};
 
   GE_ASSERT_SUCCESS(TraceRealSourceNode(ctx.tensor_move, 0, ctx.path_to_source_node));
   GE_ASSERT(!ctx.path_to_source_node.empty());
@@ -1055,22 +1088,16 @@ Status TensorMoveDeletePass::Run(NodePtr &node) {
   }
 
   // Merge symbols after TM deletion: TM's input and output anchors now belong to the same symbol
-  if ((anchor_to_symbol_ != nullptr) && (symbol_to_anchors_ != nullptr)) {
+  if (has_symbol_table_) {
     NodeIndexIO in_io(node, 0, kIn);
     NodeIndexIO out_io(node, 0, kOut);
-    const auto in_iter = anchor_to_symbol_->find(in_io.ToString());
-    const auto out_iter = anchor_to_symbol_->find(out_io.ToString());
-    if ((in_iter != anchor_to_symbol_->end()) && (out_iter != anchor_to_symbol_->end())
+    const auto in_iter = anchor_to_symbol_.find(in_io.ToString());
+    const auto out_iter = anchor_to_symbol_.find(out_io.ToString());
+    if ((in_iter != anchor_to_symbol_.end()) && (out_iter != anchor_to_symbol_.end())
         && (in_iter->second != out_iter->second)) {
-      const auto &input_symbol = in_iter->second;
-      const auto &output_symbol = out_iter->second;
-      for (auto &node_index_io : (*symbol_to_anchors_)[output_symbol]) {
-        (*anchor_to_symbol_)[node_index_io.ToString()] = input_symbol;
-      }
-      auto &in_vec = (*symbol_to_anchors_)[input_symbol];
-      auto &out_vec = (*symbol_to_anchors_)[output_symbol];
-      in_vec.insert(in_vec.end(), out_vec.begin(), out_vec.end());
-      symbol_to_anchors_->erase(output_symbol);
+      GELOGI("Delete TM %s: merge symbol %s into %s.", node->GetName().c_str(),
+             out_iter->second.c_str(), in_iter->second.c_str());
+      MergeSymbol(in_iter->second, out_iter->second, anchor_to_symbol_, symbol_to_anchors_);
     }
   }
 
