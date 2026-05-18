@@ -31,6 +31,8 @@ struct TensorMoveDeleteContext {
   NodePtr tensor_move;
   std::vector<std::pair<NodePtr, OutDataAnchorPtr>> path_to_source_node;
   std::vector<std::pair<NodePtr, NodePtr>> pending_control_edges;
+  AnchorToSymbol *anchor_to_symbol = nullptr;
+  SymbolToAnchors *symbol_to_anchors = nullptr;
 };
 using DeleteRule = std::function<bool(TensorMoveDeleteContext &)>;
 
@@ -438,12 +440,18 @@ bool WillNodeOverwriteSourceMemory(const NodePtr &node, const int32_t source_inp
 bool WouldTMSuccessorsOverwriteSource(const TensorMoveDeleteContext &ctx) {
   const auto &tm = ctx.tensor_move;
   const auto tm_out = tm->GetOutDataAnchor(0);
-  if (tm_out == nullptr) return true;
+  if (tm_out == nullptr) {
+    return true;
+  }
 
   for (const auto &succ_in : tm_out->GetPeerInDataAnchors()) {
-    if (succ_in == nullptr) continue;
+    if (succ_in == nullptr) {
+      continue;
+    }
     const auto succ = succ_in->GetOwnerNode();
-    if (succ == nullptr) continue;
+    if (succ == nullptr) {
+      continue;
+    }
     if (WillNodeOverwriteSourceMemory(succ, succ_in->GetIdx())) {
       GELOGI("TM %s successor %s(in:%d) overwrites source memory, cannot delete.",
              tm->GetName().c_str(), succ->GetName().c_str(), succ_in->GetIdx());
@@ -845,18 +853,28 @@ DeleteRule CheckRWConflictOnDelete = [](const TensorMoveDeleteContext &ctx) {
   const auto &tm = ctx.tensor_move;
   const auto tm_in = tm->GetInDataAnchor(0);
   const auto tm_out = tm->GetOutDataAnchor(0);
-  if ((tm_in == nullptr) || (tm_out == nullptr)) return false;
+  if ((tm_in == nullptr) || (tm_out == nullptr)) {
+    return false;
+  }
 
   const auto peer_out = tm_in->GetPeerOutAnchor();
-  if (peer_out == nullptr) return false;
+  if (peer_out == nullptr) {
+    return false;
+  }
   auto src_node = peer_out->GetOwnerNode();
-  if (src_node == nullptr) return false;
+  if (src_node == nullptr) {
+    return false;
+  }
   uint32_t src_out_idx = static_cast<uint32_t>(peer_out->GetIdx());
 
   for (const auto &succ_in : tm_out->GetPeerInDataAnchors()) {
-    if (succ_in == nullptr) continue;
+    if (succ_in == nullptr) {
+      continue;
+    }
     auto tm_succ = succ_in->GetOwnerNode();
-    if (tm_succ == nullptr) continue;
+    if (tm_succ == nullptr) {
+      continue;
+    }
     if (WouldDeleteTensorMoveCauseRWConflict(
             src_node, src_out_idx, tm_succ,
             static_cast<uint32_t>(succ_in->GetIdx()))) {
@@ -873,28 +891,45 @@ DeleteRule CheckMemLayoutConflictOnDelete = [](const TensorMoveDeleteContext &ct
   const auto &tm = ctx.tensor_move;
   const auto tm_in = tm->GetInDataAnchor(0);
   const auto tm_out = tm->GetOutDataAnchor(0);
-  if ((tm_in == nullptr) || (tm_out == nullptr)) return false;
+  if ((tm_in == nullptr) || (tm_out == nullptr)) {
+    return false;
+  }
+  if ((ctx.anchor_to_symbol == nullptr) || (ctx.symbol_to_anchors == nullptr)) {
+    return true;
+  }
 
-  const auto peer_out = tm_in->GetPeerOutAnchor();
-  if (peer_out == nullptr) return false;
-  auto src_node = peer_out->GetOwnerNode();
-  if (src_node == nullptr) return false;
-  int32_t src_out_idx = peer_out->GetIdx();
+  NodeIndexIO in_io(tm, 0, kIn);
+  NodeIndexIO out_io(tm, 0, kOut);
+  const auto in_iter = ctx.anchor_to_symbol->find(in_io.ToString());
+  const auto out_iter = ctx.anchor_to_symbol->find(out_io.ToString());
+  if ((in_iter == ctx.anchor_to_symbol->end()) || (out_iter == ctx.anchor_to_symbol->end())) {
+    GELOGW("Symbol not found for TM %s, conservatively keep.", tm->GetName().c_str());
+    return false;
+  }
+  if (in_iter->second == out_iter->second) {
+    return true;
+  }
 
-  auto graph = src_node->GetOwnerComputeGraph();
-  if (graph == nullptr) return false;
+  AnchorToSymbol tmp_anchor_to_symbol;
+  SymbolToAnchors tmp_symbol_to_anchors;
+  MemLayoutConflictUtil::ConstructSingleNodeSymbolTable(in_iter->second, out_iter->second,
+      *ctx.anchor_to_symbol, *ctx.symbol_to_anchors,
+      tmp_anchor_to_symbol, tmp_symbol_to_anchors);
 
-  for (const auto &succ_in : tm_out->GetPeerInDataAnchors()) {
-    if (succ_in == nullptr) continue;
-    auto tm_succ = succ_in->GetOwnerNode();
-    if (tm_succ == nullptr) continue;
-    if (MemLayoutConflictUtil::WouldDeleteTensorMoveCauseMemConflict(
-            src_node, src_out_idx, tm_succ, succ_in->GetIdx(), graph)) {
-      GELOGI("Keep TM %s: mem layout conflict between %s(out:%d) and %s(in:%d).",
-             tm->GetName().c_str(), src_node->GetName().c_str(), src_out_idx,
-             tm_succ->GetName().c_str(), succ_in->GetIdx());
-      return false;
-    }
+  auto graph = tm->GetOwnerComputeGraph();
+  if (graph == nullptr) {
+    return false;
+  }
+  bool has_conflict = false;
+  if (MemLayoutConflictUtil::IsGraphExistMemConflictSymbol(
+          graph, tmp_anchor_to_symbol, tmp_symbol_to_anchors, has_conflict) != SUCCESS) {
+    GELOGW("IsGraphExistMemConflictSymbol failed for TM %s, conservatively keep.", tm->GetName().c_str());
+    return false;
+  }
+  if (has_conflict) {
+    GELOGI("Keep TM %s: mem layout conflict after merging symbols %s and %s.",
+           tm->GetName().c_str(), in_iter->second.c_str(), out_iter->second.c_str());
+    return false;
   }
   return true;
 };
@@ -982,7 +1017,7 @@ Status TensorMoveDeletePass::Run(NodePtr &node) {
     return SUCCESS;
   }
 
-  TensorMoveDeleteContext ctx{node, {}, {}};
+  TensorMoveDeleteContext ctx{node, {}, {}, anchor_to_symbol_, symbol_to_anchors_};
 
   GE_ASSERT_SUCCESS(TraceRealSourceNode(ctx.tensor_move, 0, ctx.path_to_source_node));
   GE_ASSERT(!ctx.path_to_source_node.empty());
@@ -1017,6 +1052,27 @@ Status TensorMoveDeletePass::Run(NodePtr &node) {
     GELOGE(delete_ret, "[Delete][Node] IsolateAndDeleteNode failed for node %s.", node->GetName().c_str());
     return delete_ret;
   }
+
+  // Merge symbols after TM deletion: TM's input and output anchors now belong to the same symbol
+  if ((anchor_to_symbol_ != nullptr) && (symbol_to_anchors_ != nullptr)) {
+    NodeIndexIO in_io(node, 0, kIn);
+    NodeIndexIO out_io(node, 0, kOut);
+    const auto in_iter = anchor_to_symbol_->find(in_io.ToString());
+    const auto out_iter = anchor_to_symbol_->find(out_io.ToString());
+    if ((in_iter != anchor_to_symbol_->end()) && (out_iter != anchor_to_symbol_->end())
+        && (in_iter->second != out_iter->second)) {
+      const auto &input_symbol = in_iter->second;
+      const auto &output_symbol = out_iter->second;
+      for (auto &node_index_io : (*symbol_to_anchors_)[output_symbol]) {
+        (*anchor_to_symbol_)[node_index_io.ToString()] = input_symbol;
+      }
+      auto &in_vec = (*symbol_to_anchors_)[input_symbol];
+      auto &out_vec = (*symbol_to_anchors_)[output_symbol];
+      in_vec.insert(in_vec.end(), out_vec.begin(), out_vec.end());
+      symbol_to_anchors_->erase(output_symbol);
+    }
+  }
+
   LogTensorMoveDeleted(node, added_control_edges, added_control_edge_descs);
   return SUCCESS;
 }

@@ -10,10 +10,11 @@
 - 修改 `Rule 1 (CheckPathToSourceNodeValid)`：放宽对 variable/const 等特殊源节点的硬拒绝，增加覆写判断
 - 修改 `Rule 3 (CheckSinglePath)`：移除对旁路消费者为 TensorMove 的硬拒绝
 - 新增 `Rule 4`：调用 `mem_rw_conflict_optimize` 对外接口，判断删除 TM 是否导致读写冲突
-- 新增 `Rule 5`：调用 `mem_layout_conflict_optimize` 对外接口，判断删除 TM 是否导致内存排布冲突
+- 新增 `Rule 5`：基于符号表 + `IsGraphExistMemConflictSymbol` 判断删除 TM 是否导致内存排布冲突
 - `mem_rw_conflict_optimize.cc` 新增对外接口
-- `mem_layout_conflict_util.h/.cc` 新增对外接口
-- `graph_manager.cc` 增加 RW 冲突初始化调用
+- 将 `ConstructSingleNodeSymbolTable` 从 `mem_inplace.cc` 匿名空间抽取为 `mem_layout_conflict_util` 公共函数
+- `graph_manager.cc` 增加 RW 冲突初始化调用、构建符号表并传递给 TensorMoveDeletePass
+- TM 删除后维护 `anchor_to_symbol` 和 `symbol_to_anchors`（合并输入/输出符号）
 
 **不包括**：
 - 修改现有 O3 以下优化级别的 TM 消除行为
@@ -47,7 +48,7 @@ GE (Graph Engine) 是华为 CANN 的图编译器。本需求是对现有 `Tensor
 │          ├─ Rule2 (不变)                               │
 │          ├─ Rule3 (修改)                               │
 │          ├─ Rule4 (新增) ─→ mem_rw_conflict_optimize   │
-│          └─ Rule5 (新增) ─→ mem_layout_conflict_util   │
+│          └─ Rule5 (新增) ─→ IsGraphExistMemConflictSymbol│
 │  5. MemConflictProc                                   │
 │                                                      │
 └─────────────────────────────────────────────────────┘
@@ -86,7 +87,9 @@ GE (Graph Engine) 是华为 CANN 的图编译器。本需求是对现有 `Tensor
 
 **依赖**：
 - `mem_rw_conflict_optimize.cc` 的 `GetOutputRWTypeByIndex`、`GetInputRWTypeByIndex`、`GetConflictResultBetweenNode` 等函数可复用
-- `mem_layout_conflict_util.h` 的 `GetNodeOutputTypes`/`GetNodeInputTypes` 等辅助函数可参考修改
+- `mem_layout_conflict_util.h` 的 `IsGraphExistMemConflictSymbol` 可复用为冲突判断权威来源
+- `GraphUtils::GetRefMapping` 构建 `anchor_to_symbol` 和 `symbol_to_anchors`，供 Rule5 使用
+- `mem_inplace.cc` 的 `ConstructSingleNodeSymbolTable` 逻辑抽取为公共函数
 - `tensor_move_delete_pass.cc` 现有 `WillNodeOverwriteSourceMemory`、`TryHandleBasicMultiRefBranch`、`pending_control_edges` 等机制可复用
 
 **假设**：
@@ -243,45 +246,78 @@ bool WouldDeleteTensorMoveCauseRWConflict(
 
 1. 介绍
 
-新增对外接口供 `tensor_move_delete_pass.cc` 调用，判断删除 TM 是否会导致内存排布冲突。
+判断删除 TM 是否会导致内存排布冲突。**核心原理**：内存排布冲突的本质是同一符号内的 anchor 之间存在类型对冲突。删除 TM 后，TM 输入侧和输出侧的 anchor 将合并到同一符号，需判断合并后是否引入冲突。
+
+方案不同于功能需求3（单独构建类型→冲突的枚举逻辑），而是复用现有 `Checker` 框架的注册表模式（`RegAllAbsoluteConflict` + `REGISTER_FUNC`），通过符号表合并 + `IsGraphExistMemConflictSymbol` 统一判断。新增锚点类型时仅需在注册表一处新增记录，Rule5 零修改。
 
 2. 输入
 
-```cpp
-static bool WouldDeleteTensorMoveCauseMemConflict(
-    const NodePtr &src_node, int32_t src_out_idx,
-    const NodePtr &tm_succ_node, int32_t tm_succ_in_idx,
-    const ComputeGraphPtr &graph);
-```
-
-参数含义同功能需求3。
+- `ctx.anchor_to_symbol`：原始图所有 anchor 到符号的映射（`GraphUtils::GetRefMapping` 构建，由 `OptimizeTensorMove` 传入）
+- `ctx.symbol_to_anchors`：各符号下的 anchor 列表
+- `ctx.tensor_move`：当前处理的 TensorMove 节点
+- `ctx.compute_graph`：当前图
 
 3. 处理
 
+**前置步骤**（在 `OptimizeTensorMove` 中，Rule5 开始前执行一次）：
+
 ```
-判断流程 (WouldDeleteTensorMoveCauseMemConflict):
-  1. 获取 src_node 输出端口类型: GetAnchorOutputTypes(src_node, src_out_idx, graph)
-  2. 获取 tm_succ 输入端口类型: GetAnchorInputTypes(tm_succ_node, tm_succ_in_idx, graph)
-  3. 枚举类型对，检查绝对冲突:
-     - IMMUTABLE_ADDRESS_OUTPUT × CONTINUOUS_INPUT/UNREFRESHABLE_INPUT → 冲突
-     - USER_MEMORY_INPUT × CONTINUOUS_INPUT/RTS_SPECIAL_INPUT → 冲突
-  4. 检查条件冲突:
-     - IMMUTABLE × NOPADDING_CONTINUOUS_INPUT 且 !AllRealInputsAreTheSameOutAnchor → 冲突
-     - USER_MEMORY_INPUT × NOPADDING_CONTINUOUS_INPUT 且 !AllRealInputsAreTheSameOutAnchor → 冲突
-     - USER_MEMORY_INPUT × NOPADDING_CONTINUOUS_OUTPUT 且 !is_support_user_input_... → 冲突
-  5. 检查连续输出→连续输入排列兼容性
-  6. 无冲突 → 返回 false
+1. 对 compute_graph 做一次 TopologicalSorting（如果尚未排好序）
+2. 调用 GraphUtils::GetRefMapping(compute_graph, symbol_to_anchors, anchor_to_symbol)
+   构建原始符号表
+```
+   
+**判断流程** (`CheckMemLayoutConflictOnDelete`)：
+
+```
+对 TM 的每个后继节点 tm_succ:
+  1. 获取 TM 输入锚点对应的符号: input_symbol = anchor_to_symbol[NodeIndexIO(tm, 0, kIn).ToString()]
+  2. 获取 TM 输出锚点对应的符号: output_symbol = anchor_to_symbol[NodeIndexIO(tm, 0, kOut).ToString()]
+  3. 若 input_symbol == output_symbol: 同符号，删除不引入新冲突 → 继续下一后继
+  4. 调用 ConstructSingleNodeSymbolTable(input_symbol, output_symbol,
+     anchor_to_symbol, symbol_to_anchors, tmp_anchor, tmp_symbol):
+     - 提取 input_symbol 和 output_symbol 对应的所有 anchor
+     - 将 output_symbol 下所有 anchor 合并到 input_symbol（模拟 TM 被删除）
+     - 删除 output_symbol
+  5. 调用 IsGraphExistMemConflictSymbol(compute_graph, tmp_anchor, tmp_symbol, has_conflict)
+     - 内部遍历合并后符号的所有 anchor，通过 Checker 框架（注册表）检查类型对冲突
+  6. 若 has_conflict == true: TM 不可删除
+  7. 所有后继无冲突 → 放行
+```
+
+**TM 删除后的符号维护**：
+
+```
+在 TensorMoveDeletePass::Run 中，成功删除 TM 后:
+  1. 找到 input_symbol 和 output_symbol
+  2. 若二者不同：
+     a. 遍历 anchor_to_symbol，将所有值为 output_symbol 的条目改为 input_symbol
+     b. 将 symbol_to_anchors[output_symbol] 的内容合并到 symbol_to_anchors[input_symbol]
+     c. 擦除 symbol_to_anchors[output_symbol]
+```
+
+**`ConstructSingleNodeSymbolTable` 抽取**：
+
+```
+现有位置: compiler/graph/build/memory/mem_inplace.cc 匿名命名空间 (行 53-75)
+目标位置: compiler/graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_util.h/.cc
+          公共静态方法 MemLayoutConflictUtil::ConstructSingleNodeSymbolTable
+
+签名变更: 将 MemAssistInfo 参数展开为 const AnchorToSymbol& 和 const SymbolToAnchors&
 ```
 
 4. 输出
 
-- 返回 `true`：有内存排布冲突，不可删除 TM
-- 返回 `false`：无冲突，可删除
+- Rule5 返回 `true`：允许删除 TM
+- Rule5 返回 `false`：保留 TM（存在内存排布冲突）
 
 5. 放置位置
 
-- 声明：`compiler/graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_util.h`
-- 实现：`compiler/graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_util.cc`
+- 修改：`compiler/graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_util.h`（新增 `ConstructSingleNodeSymbolTable` 声明）
+- 修改：`compiler/graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_util.cc`（新增实现）
+- 修改：`compiler/graph/build/memory/mem_inplace.cc`（删除匿名空间中的原函数，改为调用新公共函数）
+- 修改：`compiler/graph/passes/standard_optimize/tensor_move_delete_pass.cc`（Rule5 逻辑改为符号表方式）
+- 修改：`compiler/graph/manager/graph_manager.cc`（传入符号表）
 
 ## 非功能需求
 
@@ -304,6 +340,7 @@ static bool WouldDeleteTensorMoveCauseMemConflict(
 - 保守原则：任一规则判断不确定时，保留 TM（不删除）
 - `WouldDeleteTensorMoveCauseRWConflict` 在 `kInvalidRWType` 时返回 true（保守保留）
 - 新增控制边通过成环检查后方可落地
+- `IsGraphExistMemConflictSymbol` 调用失败时保守保留 TM
 
 ### 平台化要求
 
@@ -329,7 +366,7 @@ static bool WouldDeleteTensorMoveCauseMemConflict(
 |------|---------|
 | `InitRWConflictCheck` | 与现有 `HandleMemoryRWConflict` 前半部分相同：一次全图遍历 + 子图遍历，O(N) 耗时。在 O3 级别下可接受 |
 | `WouldDeleteTensorMoveCauseRWConflict` | 两次哈希查找 + 一次数组索引，O(1)，与 TM 数量成正比 |
-| `WouldDeleteTensorMoveCauseMemConflict` | 单节点属性读取 + 集合查找，O(1)，与 TM 数量成正比 |
+| `IsGraphExistMemConflictSymbol` (Rule5) | 构建临时符号表 + 遍历符号内 anchor 进行注册表查表，O(M×C) M=符号内 anchor 数 C=类型对数 |
 | Rule 1/3 修改 | 无额外遍历，只是移除硬拒绝条件，性能持平或更优（更多 TM 被删除） |
 
 **总体评估**：新增代码不改变算法复杂度层级，仅增加与 TM 候选数量成正比的开销。不会导致编译时长显著上涨。
@@ -364,15 +401,30 @@ static bool WouldDeleteTensorMoveCauseMemConflict(
 调用方: tensor_move_delete_pass.cc 的 Rule 4
 ```
 
-**接口3**：`WouldDeleteTensorMoveCauseMemConflict`
+**接口3**：`ConstructSingleNodeSymbolTable`
 ```
 文件: compiler/graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_util.h/.cc
-签名: static bool WouldDeleteTensorMoveCauseMemConflict(
-          const NodePtr &src_node, int32_t src_out_idx,
-          const NodePtr &tm_succ_node, int32_t tm_succ_in_idx,
-          const ComputeGraphPtr &graph);
-功能: 判断删除 TM 是否产生内存排布冲突
-调用方: tensor_move_delete_pass.cc 的 Rule 5
+签名: static void ConstructSingleNodeSymbolTable(
+          const std::string &input_symbol,
+          const std::string &output_symbol,
+          const AnchorToSymbol &orig_anchor_to_symbol,
+          const SymbolToAnchors &orig_symbol_to_anchors,
+          AnchorToSymbol &out_anchor_to_symbol,
+          SymbolToAnchors &out_symbol_to_anchors);
+功能: 提取 input_symbol/output_symbol 对应的 anchor，合并到 input_symbol（模拟 input→output 边被删除）
+调用方: Rule5 (CheckMemLayoutConflictOnDelete)、mem_inplace.cc (RemoveSymbolConflicts，替换原有匿名空间实现)
+```
+
+**接口4**：`IsGraphExistMemConflictSymbol`（已有，复用）
+```
+文件: compiler/graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_util.h/.cc
+签名: static Status IsGraphExistMemConflictSymbol(
+          const ComputeGraphPtr &graph,
+          const AnchorToSymbol &anchor_to_symbol,
+          const SymbolToAnchors &symbol_to_anchors,
+          bool &has_conflict);
+功能: 遍历符号表中每个符号内的 anchor，通过 Checker 注册表判断是否存在类型对冲突
+调用方: Rule5（传入合并后的临时符号表）
 ```
 
 ### 接口检查项
@@ -392,11 +444,12 @@ static bool WouldDeleteTensorMoveCauseMemConflict(
 
 ### 关键数据结构
 
-无新增数据结构。复用现有：
+无新增数据结构。复用/扩展：
 
-- `TensorMoveDeleteContext`：封装 TM 消除决策上下文（`tensor_move_delete_pass.cc:28`）
+- `TensorMoveDeleteContext`：封装 TM 消除决策上下文（`tensor_move_delete_pass.cc:28`），新增 `anchor_to_symbol` 和 `symbol_to_anchors` 引用字段
 - `NodeInputOutputRWType`：节点输入输出读写类型（`mem_rw_conflict_optimize.cc:57`）
 - `AnchorAttribute`：锚点属性枚举（`checker/checker.h`）
+- `AnchorToSymbol / SymbolToAnchors`：符号表，由 `GraphUtils::GetRefMapping` 构建，传入 `TensorMoveDeletePass`
 
 ### 关键技术/算法
 
@@ -405,7 +458,7 @@ static bool WouldDeleteTensorMoveCauseMemConflict(
 | Rule1' 覆写判断 | 遍历 TM 后继 + `WillNodeOverwriteSourceMemory`（查 Attr） | O(out_degree_of_TM) |
 | Rule3' 兄弟 TM 处理 | 移除硬拒绝条件，复用现有保序逻辑 | O(1) |
 | Rule4 RW冲突 | `GetOutputRWTypeByIndex` + `GetInputRWTypeByIndex` + 矩阵查表 | O(1) |
-| Rule5 排布冲突 | 锚点属性获取 + 绝对冲突/条件冲突查表 | O(1) |
+| Rule5 排布冲突 | `ConstructSingleNodeSymbolTable` 构造临时符号表 → `IsGraphExistMemConflictSymbol` 通过注册表判断 | O(M×C) M=符号内anchor数 C=类型对数 |
 | InitRWConflictCheck | `MarkRefRelations` + `MarkRWTypeForAllSubgraph` | O(N+M) N=节点数 M=子图数 |
 
 ### 流程设计
@@ -414,8 +467,10 @@ static bool WouldDeleteTensorMoveCauseMemConflict(
 OptimizeTensorMove(compute_graph)
   │
   ├── InitRWConflictCheck(compute_graph)  ← 新增：初始化 thread_local 缓存
+  ├── TopologicalSorting(compute_graph)   ← 新增：确保符号表构建前图已排序
+  ├── GetRefMapping → anchor_to_symbol, symbol_to_anchors  ← 新增：构建符号表
   │
-  ├── TensorMoveDeletePass::Run(node)
+  ├── TensorMoveDeletePass::Run(node)     ← 传入符号表引用
   │     │
   │     ├── IsTensorMove / HasReservedAttr → return
   │     │
@@ -442,15 +497,19 @@ OptimizeTensorMove(compute_graph)
   │     │                 ├── true → 拒绝
   │     │                 └── false → 继续
   │     │
-  │     ├── Rule 5: CheckMemLayoutConflictOnDelete (新增)
-  │     │     └── 遍历 TM 所有后继:
-  │     │           └── WouldDeleteTensorMoveCauseMemConflict(src, idx, succ, idx, graph)?
-  │     │                 ├── true → 拒绝
-  │     │                 └── false → 继续
-  │     │
-  │     ├── ApplyPendingControlEdges → 落地控制边
-  │     ├── IsolateAndDeleteNode → 删除 TM
-  │     └── LogTensorMoveDeleted → 日志
+│     ├── Rule 5: CheckMemLayoutConflictOnDelete (新增)
+│     │     └── 遍历 TM 所有后继:
+│     │           ├── 获取 TM 输入/输出 anchor 对应符号
+│     │           ├── 若同符号 → 继续
+│     │           ├── ConstructSingleNodeSymbolTable 构造临时合并符号表
+│     │           ├── IsGraphExistMemConflictSymbol 判断冲突
+│     │           │     ├── true → 拒绝
+│     │           │     └── false → 继续
+│     │
+│     ├── ApplyPendingControlEdges → 落地控制边
+│     ├── 更新 anchor_to_symbol / symbol_to_anchors（合并 input/output 符号）
+│     ├── IsolateAndDeleteNode → 删除 TM
+│     └── LogTensorMoveDeleted → 日志
 ```
 
 ### 对子模块的修改
@@ -459,8 +518,9 @@ OptimizeTensorMove(compute_graph)
 |--------|---------|
 | `tensor_move_delete_pass.cc` | 修改 Rule1/3 逻辑，新增 Rule4/5 |
 | `mem_rw_conflict_optimize.cc` | 暴露 `InitRWConflictCheck` 和 `WouldDeleteTensorMoveCauseRWConflict` |
-| `mem_layout_conflict_util.h/.cc` | 新增 `WouldDeleteTensorMoveCauseMemConflict` |
-| `graph_manager.cc` | `OptimizeTensorMove` 中增加 `InitRWConflictCheck` 调用 |
+| `mem_layout_conflict_util.h/.cc` | 抽取 `ConstructSingleNodeSymbolTable` 公共函数；删除 `WouldDeleteTensorMoveCauseMemConflict` 及其辅助函数 |
+| `mem_inplace.cc` | 删除匿名空间中的原 `ConstructSingleNodeSymbolTable`，改为调用公共版本 |
+| `graph_manager.cc` | `OptimizeTensorMove` 中构建符号表、传入 TensorMoveDeletePass |
 
 ### 错误处理
 
@@ -497,7 +557,7 @@ OptimizeTensorMove(compute_graph)
 
 - **测试入口**：`TensorMoveDeletePass::Run`
 - **测试出口**：图中 TM 节点是否被删除、新增控制边是否正确
-- **打桩模块**：`mem_rw_conflict_optimize`、`mem_layout_conflict_util` 接口可 mock
+- **打桩模块**：`mem_rw_conflict_optimize`、`IsGraphExistMemConflictSymbol` 接口可 mock
 
 ### 测试设计
 
@@ -521,7 +581,7 @@ OptimizeTensorMove(compute_graph)
 1. `variable → TM → op(纯读)` 场景：TM 被删除
 2. `variable → TM → op(INPLACE写回)` 场景：TM 保留
 3. `relu[0] → TM_A → op1, relu[0] → TM_B → op2` 场景：TM_A 可被删除（op1 纯读时）
-4. 删除 TM 后产生读写冲突 → 接口返回 true，TM 保留
-5. `variable → TM → PhonyConcat` → 接口返回 true（内存排布冲突），TM 保留
+4. 删除 TM 后产生读写冲突 → `WouldDeleteTensorMoveCauseRWConflict` 返回 true，TM 保留
+5. 删除 TM 后合并符号产生内存排布冲突 → `IsGraphExistMemConflictSymbol` 返回 true，TM 保留
 6. 非 O3 优化级别不受影响
 7. 现有 UT 全部通过，无回归

@@ -13,6 +13,7 @@
 #include "graph/node.h"
 #include "graph/passes/base_pass.h"
 #include "graph/debug/ge_attr_define.h"
+#include "graph/utils/graph_utils.h"
 
 namespace ge {
 /**
@@ -48,7 +49,16 @@ class TensorMoveDeletePass : public BaseNodePass  {
   TensorMoveDeletePass() = default;
   ~TensorMoveDeletePass() override = default;
 
+  void SetSymbolTable(AnchorToSymbol *anchor_to_symbol, SymbolToAnchors *symbol_to_anchors) {
+    anchor_to_symbol_ = anchor_to_symbol;
+    symbol_to_anchors_ = symbol_to_anchors;
+  }
+
   Status Run(NodePtr &node) override;
+
+  private:
+  AnchorToSymbol *anchor_to_symbol_ = nullptr;
+  SymbolToAnchors *symbol_to_anchors_ = nullptr;
 };
 }  // namespace ge
 

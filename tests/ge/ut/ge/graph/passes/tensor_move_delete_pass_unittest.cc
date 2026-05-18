@@ -1946,24 +1946,3 @@ TEST_F(UtestTensorMoveDeletePass, RWConflictInterfaceReportsNoConflict) {
   InitRWConflictCheck(builder.GetGraph());
   EXPECT_FALSE(WouldDeleteTensorMoveCauseRWConflict(variable_node, 0, relu_node, 0));
 }
-
-/**
- *  Variable -> PhonyConcat
- *
- * 说明：
- * - Variable 输出为 IMMUTABLE_ADDRESS_OUTPUT
- * - PhonyConcat 输入为 CONTINUOUS_INPUT
- *
- * 预期：
- * - WouldDeleteTensorMoveCauseMemConflict 返回 true（存在绝对冲突）
- */
-TEST_F(UtestTensorMoveDeletePass, MemLayoutConflictVariableToPhonyConcat) {
-  auto builder = ut::GraphBuilder("g1");
-  auto variable_node = builder.AddNode("Variable", VARIABLE, 0, 1);
-  auto phony_concat_node = builder.AddNode("PhonyConcat", PHONYCONCAT, 2, 1);
-
-  AttrUtils::SetBool(phony_concat_node->GetOpDesc(), ATTR_NAME_CONTINUOUS_INPUT, true);
-
-  EXPECT_TRUE(MemLayoutConflictUtil::WouldDeleteTensorMoveCauseMemConflict(
-      variable_node, 0, phony_concat_node, 0, builder.GetGraph()));
-}
