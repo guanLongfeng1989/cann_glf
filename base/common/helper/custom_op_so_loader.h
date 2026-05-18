@@ -68,7 +68,9 @@ class CustomOpSoLoader {
   Status WriteSoBinToFd(const OpSoBinPtr &op_so_bin, const int32_t mem_fd) const;
   Status DlopenSoByFd(const int32_t mem_fd, void *&handle) const;
   void Cleanup();
+#ifdef GE_ENABLE_UT
   static void SetDlopenHookForTest(void (*hook)());
+#endif
 
   struct LoadingState {
     std::condition_variable cv;
