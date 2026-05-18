@@ -127,8 +127,8 @@ classDiagram
         +LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
     }
     class UpdateArgsContext {
-        +GetKernelArgs(Placement placement) const : const std::vector~KernelArgs~&
-        +GetWorkspaceAddr() const : std::vector~uintptr_t~&
+        +GetKernelArgs(Placement placement) const vector_KernelArgs
+        +GetWorkspaceAddr() const vector_uintptr_t
     }
     EagerOpExecutionContext <|-- UpdateArgsContext
     class KernelLauncher {
@@ -176,15 +176,15 @@ classDiagram
 classDiagram
     %% AnnotatedKernelArgs 类（Mode A核心类，但在Mode B的KernelLauncher接口中出现）
     class AnnotatedKernelArgs {
-        -impl_ AnnotatedKernelArgsImpl*
-        +GetSlotDescs() const std::vector~ArgSlotDesc~
-        +GetData() const void*
+        -impl_ AnnotatedKernelArgsConstructorImpl_ptr
+        +GetSlotDescs() const vector_ArgSlotDesc
+        +GetData() const void_ptr
         +GetSize() size_t
     }
     class AnnotatedKernelArgsImpl {
         <<Pimpl implementation>>
-        -slot_descs_ vector~ArgSlotDesc~
-        -data_ vector~uint8_t~
+        -slot_descs_ vector_ArgSlotDesc
+        -data_ vector_uint8_t
     }
     AnnotatedKernelArgs o-- AnnotatedKernelArgsImpl : impl_
     
@@ -220,9 +220,9 @@ classDiagram
     
     %% ArgsIoAddrsUpdater（Mode B核心类图中缺失）
     class ArgsIoAddrsUpdater {
-        -mem_allocs vector~MemAllocationAndOffset~
-        +Init(vector~LogicalMemAllocation~ mem, vector~uint64_t~ addrs, vector~uint64_t~ types) Status
-        +GetArgsMemAllocationAndOffset(vector~MemAllocationAndOffset~ result) void
+        -mem_allocs vector_MemAllocationAndOffset
+        +Init(vector_LogicalMemAllocation mem, vector_uint64_t addrs, vector_uint64_t types) Status
+        +GetArgsMemAllocationAndOffset(vector_MemAllocationAndOffset result) void
     }
     class MemAllocationAndOffset {
         +id size_t
@@ -267,6 +267,12 @@ classDiagram
 3. **MemAllocationAndOffset 结构**：Mode B 的 UpdateHostArgs 流程依赖此结构计算新地址。
 
 4. **AdditionalInputIndex/AdditionalOutputIndex 枚举**：Context 构造和 AdditionalOutput 传递机制依赖这些索引。
+
+**注：Mermaid 简化语法说明**：
+- `vector_T` 表示 `std::vector<T>`
+- `void_ptr` 表示 `void*`
+- `Type_ptr` 表示 `Type*`
+- 实际代码类型更复杂（含 const、引用等），此处简化以兼容不同渲染器
 
 ### Mode B 调用流程
 
@@ -857,14 +863,14 @@ classDiagram
         +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
     }
     class SinkOpKernelLauncher {
-        -task_info_ CustomTaskInfo*
+        -task_info_ CustomTaskInfo_ptr
         +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
         +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
     }
     KernelLauncher <|-- SinkOpKernelLauncher
     
     class CustomTaskInfo {
-        -kernel_launcher_ unique_ptr~KernelLauncher~
+        -kernel_launcher_ unique_ptr_KernelLauncher
         -eager_context_holder_ KernelContextHolder
         -args_io_addrs_updater_ ArgsIoAddrsUpdater
         -kernel_args_host_ KernelArgs
@@ -892,7 +898,7 @@ classDiagram
     KernelArgs --> Placement : placement
     
     class VaPoolManager {
-        -segments_ vector~VaPoolSegment~
+        -segments_ vector_VaPoolSegment
         -device_id_ uint32_t
         +Init(uint32_t device_id, size_t size) Status
         +Allocate(size_t size, AllocationResult result) Status
@@ -900,13 +906,13 @@ classDiagram
         +Release() void
     }
     class VaPoolSegment {
-        +va_base void*
+        +va_base void_ptr
         +va_size size_t
         +va_used_offset size_t
-        +host_args unique_ptr~uint8_t[]~
-        +host_args_ptr uint8_t*
+        +host_args unique_ptr_uint8_t_array
+        +host_args_ptr uint8_t_ptr
         +host_used_offset size_t
-        +physical_mem void*
+        +physical_mem void_ptr
         +bound bool
     }
     class AllocationResult {
@@ -919,9 +925,9 @@ classDiagram
     VaPoolManager ..> AllocationResult : Allocate
     
     class ArgsIoAddrsUpdater {
-        -mem_allocs vector~MemAllocationAndOffset~
-        +Init(vector~LogicalMemAllocation~ mem, vector~uint64_t~ addrs, vector~uint64_t~ types) Status
-        +GetArgsMemAllocationAndOffset(vector~MemAllocationAndOffset~ result) void
+        -mem_allocs vector_MemAllocationAndOffset
+        +Init(vector_LogicalMemAllocation mem, vector_uint64_t addrs, vector_uint64_t types) Status
+        +GetArgsMemAllocationAndOffset(vector_MemAllocationAndOffset result) void
     }
     class TaskArgsRefreshInfo {
         +id uint32_t
