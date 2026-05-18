@@ -10,6 +10,7 @@
 
 # 设置安装目录
 set(PYGE_TEST_INSTALL_DIR ${CMAKE_CURRENT_BINARY_DIR}/ge_py_install)
+set(PYGE_TEST_NATIVE_INSTALL_DIR ${CMAKE_CURRENT_BINARY_DIR}/ge_py_native_install)
 
 # 安装 ge-py 包到指定目录
 # so需要单独拷贝，因为ge_py的安装包中没有打包此so
@@ -19,7 +20,11 @@ add_custom_command(
         COMMAND ${CMAKE_COMMAND} -E remove_directory ${PYGE_TEST_INSTALL_DIR}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${PYGE_TEST_INSTALL_DIR}
         COMMAND ${HI_PYTHON} -m pip install --target ${PYGE_TEST_INSTALL_DIR} ${CMAKE_BINARY_DIR}/api/python/ge/ge_py-0.0.1-py3-none-any.whl --force-reinstall
-        COMMAND ${HI_PYTHON} -m pip install --target ${PYGE_TEST_INSTALL_DIR} ${GE_PYTHON_PASS_NATIVE_WHEEL} --force-reinstall
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${PYGE_TEST_NATIVE_INSTALL_DIR}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${PYGE_TEST_NATIVE_INSTALL_DIR}
+        COMMAND ${HI_PYTHON} -m pip install --target ${PYGE_TEST_NATIVE_INSTALL_DIR} ${GE_PYTHON_PASS_NATIVE_WHEEL} --force-reinstall --no-deps
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${PYGE_TEST_NATIVE_INSTALL_DIR} ${PYGE_TEST_INSTALL_DIR}
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${PYGE_TEST_NATIVE_INSTALL_DIR}
         COMMAND ${HI_PYTHON} -m pip install --target ${PYGE_TEST_INSTALL_DIR} ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/whl/es_ut_test-1.0.0-py3-none-any.whl --force-reinstall
         COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:eager_style_graph_builder_base> ${PYGE_TEST_INSTALL_DIR}/ge/_capi/
         COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/lib64/libes_ut_test.so ${PYGE_TEST_INSTALL_DIR}/ge/_capi/
