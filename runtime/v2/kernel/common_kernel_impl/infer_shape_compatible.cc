@@ -48,7 +48,7 @@ ge::graphStatus UpdateInputShapeToOpDesc(KernelContext *context, ge::OpDescPtr &
   GE_ASSERT_EQ(all_valid_input_desc.size(), input_shapes_num);
   auto infer_context = reinterpret_cast<InferShapeContext *>(context);
   auto input_shape_start_pos = other_inputs_size;
-  // Refreash input shape and format
+  // Refresh input shape and format
   for (size_t i = 0U; i < input_shapes_num; ++i) {
     auto input_shape = infer_context->GetInputShape(input_shape_start_pos + i);
     GE_ASSERT_NOTNULL(input_shape);
@@ -283,13 +283,13 @@ ge::graphStatus CompatibleInferShape(KernelContext *context) {
   // 3.update output shape from operator to context
   GE_CHK_STATUS_RET(UpdateOutputShapeToContext(op_desc, context), "Fail to update output shapes to Context.");
 
-  // 4.expand dims and tranformer output shapes
+  // 4.expand dims and transformer output shapes
   auto extend_context = reinterpret_cast<ExtendedKernelContext *>(context);
   auto compute_node_info = extend_context->GetComputeNodeInfo();
   if (compute_node_info == nullptr) {
     return ge::GRAPH_FAILED;
   }
-  GE_CHK_STATUS_RET(TransformAllOutputsShape(compute_node_info, context), "Fail to transfrom output shapes.");
+  GE_CHK_STATUS_RET(TransformAllOutputsShape(compute_node_info, context), "Fail to transform output shapes.");
   return ge::GRAPH_SUCCESS;
 }
 
@@ -344,13 +344,13 @@ ge::graphStatus CompatibleInferShapeRange(KernelContext *context) {
   GE_CHK_STATUS_RET(UpdateOutputShapeRangeToContext(op_desc, context),
                     "Fail to update output shapes range to Context.");
 
-  // 4.expand dims and tranformer output shapes
+  // 4.expand dims and transformer output shapes
   auto extend_context = reinterpret_cast<ExtendedKernelContext *>(context);
   auto compute_node_info = extend_context->GetComputeNodeInfo();
   if (compute_node_info == nullptr) {
     return ge::GRAPH_FAILED;
   }
-  GE_CHK_STATUS_RET(TransformAllOutputsMaxShape(compute_node_info, context), "Fail to transfrom output shapes.");
+  GE_CHK_STATUS_RET(TransformAllOutputsMaxShape(compute_node_info, context), "Fail to transform output shapes.");
   return ge::GRAPH_SUCCESS;
 }
 
