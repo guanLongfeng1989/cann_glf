@@ -356,7 +356,7 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalAlignedTreeReduction)
   using ascendcapi_v2::ReduceMergeMode;
   using ascendcapi_v2::ReducePattern;
 
-  // float16, first=8, last=64 → mainR=8, tailR=0, folds=3, avgFolds=4, mainTimes=0, foldOne=1, foldZero=1
+  // float16, first=8, last=64 → aligned Concat subpath (dimA <= vlSize / 2), mainR=8, tailR=0
   ReduceApiPerfContext context;
   context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(64)});
   context.pattern = ReducePattern::kRA;
@@ -425,7 +425,7 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaB64AlignedTreeReduction)
   using ascendcapi_v2::ReduceMergeMode;
   using ascendcapi_v2::ReducePattern;
 
-  // int64, first=8, last=64 → aligned (64*8%32==0), mainR=8, tailR=0, folds=3, avgFolds=3, mainTimes=1, foldZero=0
+  // int64, first=8, last=64 → aligned (64*8%32==0), mainR=8, tailR=0, folds=3, avgFolds=3, mainTimes=1, foldZero=1
   ReduceApiPerfContext context;
   context.node_detail = MakeNodeDetail(kInt64, {CreateExpr(8), CreateExpr(64)});
   context.pattern = ReducePattern::kRA;
@@ -532,6 +532,49 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalUnalignedNonReuseDoesNotAddCopyCost)
   EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(non_reuse_context, non_reuse_perf), ge::SUCCESS);
 
   EXPECT_EQ(TernaryChoiceString(reuse_perf, false), TernaryChoiceString(non_reuse_perf, false));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalAlignedSubpathsProduceDistinctFormulas)
+{
+  auto concat_context = MakeRaContext(kFloat16, {CreateExpr(8), CreateExpr(32)});
+  auto less_than_vl_context = MakeRaContext(kFloat16, {CreateExpr(8), CreateExpr(96)});
+  auto over_vl_context = MakeRaContext(kFloat16, {CreateExpr(8), CreateExpr(144)});
+
+  PerfOutputInfo concat_perf;
+  PerfOutputInfo less_than_vl_perf;
+  PerfOutputInfo over_vl_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(concat_context, concat_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(less_than_vl_context, less_than_vl_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(over_vl_context, over_vl_perf), ge::SUCCESS);
+
+  EXPECT_NE(TernaryChoiceString(concat_perf, true), TernaryChoiceString(less_than_vl_perf, true));
+  EXPECT_NE(TernaryChoiceString(less_than_vl_perf, true), TernaryChoiceString(over_vl_perf, true));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaB64LargeUnalignedDoesNotCollapseToSmallFirstFormula)
+{
+  auto large_context = MakeRaContext(kInt64, {CreateExpr(1224), CreateExpr(9)});
+  auto small_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(9)});
+
+  PerfOutputInfo large_perf;
+  PerfOutputInfo small_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(large_context, large_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(small_context, small_perf), ge::SUCCESS);
+
+  EXPECT_NE(TernaryChoiceString(large_perf, false), TernaryChoiceString(small_perf, false));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaAlignedNonReuseChangesTreeStructure)
+{
+  auto reuse_context = MakeRaContext(kFloat16, {CreateExpr(16), CreateExpr(96)}, true);
+  auto non_reuse_context = MakeRaContext(kFloat16, {CreateExpr(16), CreateExpr(96)}, false);
+
+  PerfOutputInfo reuse_perf;
+  PerfOutputInfo non_reuse_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(reuse_context, reuse_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(non_reuse_context, non_reuse_perf), ge::SUCCESS);
+
+  EXPECT_NE(TernaryChoiceString(reuse_perf, true), TernaryChoiceString(non_reuse_perf, true));
 }
 
 // --- ASCIR registration tests ---
