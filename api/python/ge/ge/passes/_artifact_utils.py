@@ -76,7 +76,7 @@ def _load_manifest(manifest_path: Path) -> Optional[PythonPassArtifact]:
             bridge_path=(manifest_path.parent / artifacts["bridge"]).resolve(),
             native_path=(manifest_path.parent / artifacts["native"]).resolve(),
         )
-    except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError):
+    except (KeyError, TypeError, ValueError, OSError):
         return None
     if not artifact.bridge_path.is_file() or not artifact.native_path.is_file():
         return None
