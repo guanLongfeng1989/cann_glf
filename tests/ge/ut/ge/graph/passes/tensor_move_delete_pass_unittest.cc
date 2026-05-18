@@ -2043,3 +2043,229 @@ TEST_F(UtestTensorMoveDeletePass, DeleteTMWhenSuccIsReadOnly) {
 
   EXPECT_EQ(builder.GetGraph()->FindNode("TensorMove"), nullptr);
 }
+
+// ===== 缺口用例：Variable/Const 源 × 连接方式 × TM路径 × 覆写组合 =====
+
+/**
+ * [Gap 1] Variable -> sibling(inplace), Variable -> TM -> succ(pureRead)
+ *
+ * 预期：不删除 TM（旁路 inplace 覆写源内存）
+ */
+TEST_F(UtestTensorMoveDeletePass, VariableMultiRefInplaceSiblingKept) {
+  auto builder = ut::GraphBuilder("g1");
+  auto variable_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", RELU, 1, 1);
+  auto sibling_node = builder.AddNode("Sibling", ADD, 1, 1);
+
+  SetInplaceOutput(sibling_node, 0, 0);
+
+  GraphUtils::AddEdge(variable_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(variable_node->GetOutDataAnchor(0), sibling_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 2] Variable -> RefOp(Reshape) -> TM -> succ(pureRead)
+ *
+ * 预期：删除 TM（间接 RefOp 路径，succ 不改写输入）
+ */
+TEST_F(UtestTensorMoveDeletePass, VariableViaRefOpToPureReadSuccDeleted) {
+  auto builder = ut::GraphBuilder("g1");
+  auto variable_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  // Reshape 是 ref 节点，GE 中 Reshape 默认有 ref 关系
+  auto reshape_node = builder.AddNode("Reshape", RESHAPE, 1, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", RELU, 1, 1);
+
+  GraphUtils::AddEdge(variable_node->GetOutDataAnchor(0), reshape_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(reshape_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_EQ(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 3] Constant -> TM -> NetOutput
+ *
+ * 预期：保留 TM（Constant 是特殊源节点）
+ */
+TEST_F(UtestTensorMoveDeletePass, ConstantDirectToNetOutputKept) {
+  auto builder = ut::GraphBuilder("g1");
+  auto constant_node = builder.AddNode("Constant", CONSTANT, 0, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto netoutput_node = builder.AddNode("NetOutput", NETOUTPUT, 1, 1);
+
+  GraphUtils::AddEdge(constant_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 4] Constant -> TM -> overwrite_succ(inplace)
+ *
+ * 预期：保留 TM（双重拒绝：Constant 特殊 + 后继覆写）
+ */
+TEST_F(UtestTensorMoveDeletePass, ConstantDirectToOverwriteSuccKept) {
+  auto builder = ut::GraphBuilder("g1");
+  auto constant_node = builder.AddNode("Constant", CONSTANT, 0, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto overwrite_node = builder.AddNode("Overwrite", ADD, 1, 1);
+
+  SetInplaceOutput(overwrite_node, 0, 0);
+
+  GraphUtils::AddEdge(constant_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), overwrite_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 5] Variable(root) -> PartitionedCall(Data->TM->NetOutput)
+ *
+ * 预期：子图内 TM 被删除（Variable 直连 PCall，子图内 succ 纯读）
+ */
+TEST_F(UtestTensorMoveDeletePass, VariableToSubgraphTMDeleted) {
+  DEF_GRAPH(sub) {
+    CHAIN(NODE("sub_data", OP_CFG(DATA).ParentNodeIndex(0))
+            ->NODE("sub_tm", TENSORMOVE)
+            ->NODE("sub_netoutput", NETOUTPUT));
+  };
+
+  DEF_GRAPH(g1) {
+    CHAIN(NODE("Variable", VARIABLE)
+            ->EDGE(0, 0)->NODE("PartitionedCall_1", PARTITIONEDCALL, sub)
+            ->NODE("relu", RELU));
+  };
+
+  auto compute_graph = ToComputeGraph(g1);
+  auto sub_graph = compute_graph->GetSubgraph("sub");
+  ASSERT_NE(sub_graph, nullptr);
+
+  ge::GEPass pass(compute_graph);
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  bool has_tm = false;
+  for (const auto &node : sub_graph->GetAllNodes()) {
+    if (node->GetType() == TENSORMOVE) {
+      has_tm = true;
+      break;
+    }
+  }
+  EXPECT_FALSE(has_tm);
+}
+
+/**
+ * [Gap 6] Constant -> RefOp(Reshape) -> TM -> succ(pureRead)
+ *
+ * 预期：保留 TM（追溯源为 Constant 属特殊节点，且无后继覆写豁免）
+ */
+TEST_F(UtestTensorMoveDeletePass, ConstantViaRefOpKept) {
+  auto builder = ut::GraphBuilder("g1");
+  auto constant_node = builder.AddNode("Constant", CONSTANT, 0, 1);
+  auto reshape_node = builder.AddNode("Reshape", RESHAPE, 1, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", RELU, 1, 1);
+
+  GraphUtils::AddEdge(constant_node->GetOutDataAnchor(0), reshape_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(reshape_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 7] Data -> sibling(inplace), Data -> TM -> succ(pureRead)
+ *
+ * 预期：保留 TM（旁路 inplace 覆写源内存）
+ */
+TEST_F(UtestTensorMoveDeletePass, DataMultiRefInplaceSiblingKept) {
+  auto builder = ut::GraphBuilder("g1");
+  auto data_node = builder.AddNode("Data", DATA, 0, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", RELU, 1, 1);
+  auto sibling_node = builder.AddNode("Sibling", ADD, 1, 1);
+  auto netoutput_node = builder.AddNode("NetOutput", NETOUTPUT, 2, 1);
+
+  SetInplaceOutput(sibling_node, 0, 0);
+
+  GraphUtils::AddEdge(data_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(succ_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(data_node->GetOutDataAnchor(0), sibling_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(sibling_node->GetOutDataAnchor(0), netoutput_node->GetInDataAnchor(1));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 8] Variable -> TM_A -> overwrite_succ, Variable -> TM_B -> pure_succ
+ *
+ * 预期：TM_A 保留（后继覆写），TM_B 视情况
+ */
+TEST_F(UtestTensorMoveDeletePass, VariableMultiTMOneOverwriteKept) {
+  auto builder = ut::GraphBuilder("g1");
+  auto variable_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto tm_a_node = builder.AddNode("TM_A", TENSORMOVE, 1, 1);
+  auto tm_b_node = builder.AddNode("TM_B", TENSORMOVE, 1, 1);
+  auto overwrite_node = builder.AddNode("Overwrite", ADD, 1, 1);
+  auto pure_node = builder.AddNode("PureSucc", RELU, 1, 1);
+
+  SetInplaceOutput(overwrite_node, 0, 0);
+
+  GraphUtils::AddEdge(variable_node->GetOutDataAnchor(0), tm_a_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tm_a_node->GetOutDataAnchor(0), overwrite_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(variable_node->GetOutDataAnchor(0), tm_b_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tm_b_node->GetOutDataAnchor(0), pure_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  // TM_A -> overwrite succ: 应保留
+  EXPECT_NE(builder.GetGraph()->FindNode("TM_A"), nullptr);
+}
