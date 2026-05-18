@@ -2742,7 +2742,7 @@ TEST_F(UtestTransopWithoutReshapeFusionPass, test_cast_fusion_no_need_check_form
 {
   ge::ComputeGraphPtr graph = std::make_shared<ComputeGraph>("graph_test");
   ge::NodePtr node = NodeBuilder("Data4D", DATA)
-      .AddOutputDesc({1,2,3,4}, FORMAT_ND, DT_FLOAT16)
+      .AddOutputDesc({1,2,3,4}, FORMAT_ND, DT_BOOL)
       .Build(graph);
 
 
@@ -2773,6 +2773,39 @@ TEST_F(UtestTransopWithoutReshapeFusionPass, test_cast_fusion_no_need_check_form
   EXPECT_EQ(fusion_cast->GetType(), CAST);
   EXPECT_EQ(fusion_cast->GetOpDesc()->GetInputDesc(0).GetDataType(), DT_BOOL);
   EXPECT_EQ(fusion_cast->GetOpDesc()->GetOutputDesc(0).GetDataType(), DT_FLOAT16);
+}
+
+TEST_F(UtestTransopWithoutReshapeFusionPass, test_cast_fusion_skip_when_input_dtype_not_continuous)
+{
+  ge::ComputeGraphPtr graph = std::make_shared<ComputeGraph>("graph_test");
+  ge::NodePtr node = NodeBuilder("Data4D", DATA)
+      .AddOutputDesc({1, 2, 3, 4}, FORMAT_ND, DT_FLOAT16)
+      .Build(graph);
+
+  ge::NodePtr cast_bool_2_fp32 = NodeBuilder("cast_bool_2_fp32", CAST)
+                                .AddInputDesc({1, 2, 3, 4}, FORMAT_ND, DT_BOOL)
+                                .AddOutputDesc({1, 2, 3, 4}, FORMAT_ND, DT_FLOAT)
+                                .Build(graph);
+  ge::NodePtr cast_fp32_2_fp16 = NodeBuilder("cast_fp32_2_fp16", CAST)
+                                .AddInputDesc({1, 2, 3, 4}, FORMAT_ND, DT_FLOAT)
+                                .AddOutputDesc({1, 2, 3, 4}, FORMAT_ND, DT_FLOAT16)
+                                .Build(graph);
+  ge::NodePtr node_relu_1 = NodeBuilder("relu_1", RELU)
+                            .AddInputDesc({1, 2, 3, 4}, FORMAT_ND, DT_FLOAT16)
+                            .AddOutputDesc({1, 2, 3, 4}, FORMAT_ND, DT_FLOAT16)
+                            .Build(graph);
+
+  ge::GraphUtils::AddEdge(node->GetOutDataAnchor(0), cast_bool_2_fp32->GetInDataAnchor(0));
+  ge::GraphUtils::AddEdge(cast_bool_2_fp32->GetOutDataAnchor(0), cast_fp32_2_fp16->GetInDataAnchor(0));
+  ge::GraphUtils::AddEdge(cast_fp32_2_fp16->GetOutDataAnchor(0), node_relu_1->GetInDataAnchor(0));
+
+  EXPECT_EQ(graph->GetDirectNodesSize(), 4);
+  ge::TransOpWithoutReshapeFusionPass pass;
+  uint32_t status = pass.Run(graph);
+  EXPECT_EQ(domi::SUCCESS, status);
+  EXPECT_EQ(graph->GetDirectNodesSize(), 4);
+  EXPECT_EQ(node->GetOutDataNodes().at(0), cast_bool_2_fp32);
+  EXPECT_EQ(node_relu_1->GetInDataNodes().at(0), cast_fp32_2_fp16);
 }
 /*
 

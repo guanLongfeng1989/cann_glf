@@ -145,6 +145,53 @@ bool TransOpWithoutReshapeFusionPass::IsFormatContinuous(const OutDataAnchorPtr 
   return true;
 }
 
+bool TransOpWithoutReshapeFusionPass::IsCastDataTypeContinuous(const NodePtr &node) const {
+  if ((node == nullptr) || (node->GetType() != CAST)) {
+    return true;
+  }
+
+  const auto op_desc = node->GetOpDesc();
+  if (op_desc == nullptr) {
+    return true;
+  }
+  // Cast 删除前需要确认数据类型连续性：Cast 输入 dtype 必须等于真实上游输出 dtype。
+  // 这里不能依赖 sub_graph_nodes_ 中的节点顺序推断前驱，因为前面的融合逻辑可能已经重连部分边。
+  // 因此按当前 Cast 的输入锚点反查 peer out anchor，拿到删除前实际连接的 producer 输出描述。
+  const auto in_anchor = node->GetInDataAnchor(0);
+  if (in_anchor == nullptr) {
+    return true;
+  }
+  const auto peer_out_anchor = in_anchor->GetPeerOutAnchor();
+  if (peer_out_anchor == nullptr) {
+    return true;
+  }
+  const auto peer_node = peer_out_anchor->GetOwnerNode();
+  if (peer_node == nullptr) {
+    return true;
+  }
+  const auto peer_op_desc = peer_node->GetOpDesc();
+  if (peer_op_desc == nullptr) {
+    return true;
+  }
+
+  const auto input_desc = op_desc->GetInputDescPtr(in_anchor->GetIdx());
+  const auto peer_output_desc = peer_op_desc->GetOutputDescPtr(peer_out_anchor->GetIdx());
+  if ((input_desc == nullptr) || (peer_output_desc == nullptr)) {
+    return true;
+  }
+  // 只有能明确判断 dtype 不一致时才阻断删除；描述缺失等异常场景保持原有行为，不扩大本 pass 的影响面。
+  if (input_desc->GetDataType() == peer_output_desc->GetDataType()) {
+    return true;
+  }
+
+  GELOGD("Cast node %s(%s) input datatype %s, previous node %s(%s) output datatype %s, not continuous.",
+         op_desc->GetNamePtr(), op_desc->GetTypePtr(),
+         TypeUtils::DataTypeToSerialString(input_desc->GetDataType()).c_str(),
+         peer_op_desc->GetNamePtr(), peer_op_desc->GetTypePtr(),
+         TypeUtils::DataTypeToSerialString(peer_output_desc->GetDataType()).c_str());
+  return false;
+}
+
 bool TransOpWithoutReshapeFusionPass::HasPrecisionLoss(const OutDataAnchorPtr &out_anchor,
                                                        const InDataAnchorPtr &in_anchor) const {
   auto out_node = out_anchor->GetOwnerNode();
@@ -207,6 +254,13 @@ graphStatus TransOpWithoutReshapeFusionPass::GetSubGraphNodesInfo() {
         GELOGD("Abandoned Fusion node %s(%s) and node %s(%s) format is uncontinuous or not support.",
                out_node->GetNamePtr(),
                out_node->GetTypePtr(), in_node->GetNamePtr(), in_node->GetTypePtr());
+        sub_graph_has_reshape_node[i] = true;
+        break;
+      }
+
+      if (!IsCastDataTypeContinuous(in_node)) {
+        GELOGD("Abandoned Fusion node %s(%s) input datatype is uncontinuous.",
+               in_node->GetNamePtr(), in_node->GetTypePtr());
         sub_graph_has_reshape_node[i] = true;
         break;
       }
@@ -868,6 +922,14 @@ void TransOpWithoutReshapeFusionPass::RemoveNousedNodes(const ComputeGraphPtr &g
       GE_CHECK_NOTNULL_JUST_RETURN(op_desc);
       bool node_remain_flag = op_desc->TryGetExtAttr(kRemainNode, false);
       if (node_remain_flag) {
+        continue;
+      }
+
+      if ((node->GetType() == CAST) && !IsCastDataTypeContinuous(node)) {
+        GE_IF_BOOL_EXEC(!op_desc->SetExtAttr(kRemainNode, true),
+                        GELOGE(INTERNAL_ERROR, "[Set][ExtAttr] for op:%s failed",
+                               op_desc->GetName().c_str()); return);
+        GELOGI("Remain cast node:%s because input datatype is not continuous.", node->GetName().c_str());
         continue;
       }
 
