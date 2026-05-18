@@ -397,16 +397,6 @@ ge::Status GetRepeatedReduceCost(RegReducePerf reduce_perf, const NodeDetail &no
   return ge::SUCCESS;
 }
 
-ge::Status GetRepeatedVectorCost(ElementwisePerf perf_func, const NodeDetail &node_detail,
-                                  const Expr &repeat_time, const Expr &per_count, Expr &cost) {
-  PerfOutputInfo single_perf;
-  GE_ASSERT_SUCCESS(perf_func(MakeMicroNode(node_detail, per_count), single_perf));
-  Expr single_cost = single_perf.pipe_res[PipeType::AIV_VEC];
-  Expr vf_head = VfPerfUtils::GetVFHeadCost();
-  cost = vf_head + repeat_time * (single_cost - vf_head);
-  return ge::SUCCESS;
-}
-
 ge::Status AddNonReuseCopyCost(const ReduceApiPerfContext &context, const Expr &count, Expr &cost) {
   if (context.is_reuse_source) {
     return ge::SUCCESS;
