@@ -315,6 +315,13 @@ constexpr double kUnalignedPenalty = 2.5;
 using RegReducePerf = ge::Status (*)(const NodeDetail &, PerfOutputInfo &);
 using ElementwisePerf = ge::Status (*)(const NodeDetail &, PerfOutputInfo &);
 
+struct ReduceOpCostModel {
+  RegReducePerf reduce_perf;
+  ElementwisePerf elementwise_perf;
+  std::string reduce_op;
+  std::string binary_op;
+};
+
 ge::Status ValidateReduceContext(const ReduceApiPerfContext &context) {
   const auto &node_detail = context.node_detail;
   GE_ASSERT_TRUE(!node_detail.input_dtype.empty(), "Reduce dtype is empty.");
@@ -337,7 +344,7 @@ bool IsByteSupportedDtype(const std::string &dtype) {
 }
 
 Expr PipeBarrierVPerf() {
-  return CreateExpr(850);
+  return CreateExpr(0);
 }
 
 NodeDetail MakeMicroNode(const NodeDetail &node_detail, const Expr &count) {
@@ -416,45 +423,116 @@ ge::Status VfOpCost(const std::string &vf_instruct_type, const std::string &dtyp
   return ge::SUCCESS;
 }
 
+struct FoldFlags {
+  Expr foldZero;
+  Expr foldOne;
+  Expr foldTwo;
+  Expr foldThree;
+};
+
 struct TreeReduceParams {
   Expr mainR;       // largest power of 2 ≤ first
   Expr tailR;       // first - mainR
   Expr folds;       // log2(mainR)
   Expr mainTimes;   // folds / avgFolds
   Expr tailFolds;   // folds % avgFolds
-  Expr foldOne;     // (tailFolds >= 1) ? 1 : 0
-  Expr foldZero;    // (tailFolds >= 2) ? 1 : 0
+  FoldFlags flags;
+  Expr legacyFoldOne;
+  Expr legacyFoldZero;
 };
 
-__attribute__((unused))
-ge::Status CalculateTreeReduceParams(const Expr &first, uint32_t avgFolds, TreeReduceParams &params) {
-  if (first.IsConstExpr()) {
-    int64_t first_val = 0;
-    first.GetConstValue(first_val);
-    int64_t mainR = 1;
-    while (mainR * 2 <= first_val) { mainR *= 2; }
-    int64_t tailR = first_val - mainR;
-    int64_t folds = 0;
-    { int64_t tmp = mainR; while (tmp > 1) { tmp /= 2; folds++; } }
-    int64_t mainTimes = folds / static_cast<int64_t>(avgFolds);
-    int64_t tailFolds_val = folds % static_cast<int64_t>(avgFolds);
-    params.mainR = CreateExpr(mainR);
-    params.tailR = CreateExpr(tailR);
-    params.folds = CreateExpr(folds);
-    params.mainTimes = CreateExpr(mainTimes);
-    params.tailFolds = CreateExpr(tailFolds_val);
-    params.foldOne = CreateExpr(tailFolds_val >= 1 ? 1 : 0);
-    params.foldZero = CreateExpr(tailFolds_val >= 2 ? 1 : 0);
-  } else {
-    GELOGW("[ATT Reduce] first is symbolic, using conservative upper bound for tree reduce params.");
-    params.mainR = first;
-    params.tailR = CreateExpr(0);
-    params.folds = ge::sym::Ceiling(ge::sym::Log(first) / ge::sym::Log(CreateExpr(2)));
-    params.mainTimes = ge::sym::Ceiling(params.folds / CreateExpr(static_cast<int64_t>(avgFolds)));
-    params.tailFolds = CreateExpr(0);
-    params.foldOne = CreateExpr(0);
-    params.foldZero = CreateExpr(0);
+Expr MakeBoolExpr(bool value) {
+  return CreateExpr(value ? 1 : 0);
+}
+
+uint32_t CalculateMainRConst(uint32_t dim_r) {
+  uint32_t main_r = 1U;
+  while (main_r <= (dim_r / 2U)) {
+    main_r <<= 1U;
   }
+  return main_r;
+}
+
+uint32_t CalculateFoldsConst(uint32_t main_r) {
+  uint32_t folds = 0U;
+  while (main_r > 1U) {
+    main_r >>= 1U;
+    folds++;
+  }
+  return folds;
+}
+
+FoldFlags CalculateFoldFlagsConst(uint16_t tail_folds, bool supports_fold_three) {
+  FoldFlags flags;
+  flags.foldZero = MakeBoolExpr(tail_folds == 0U);
+  flags.foldOne = MakeBoolExpr(tail_folds == 1U);
+  flags.foldTwo = MakeBoolExpr(tail_folds == 2U);
+  flags.foldThree = MakeBoolExpr(supports_fold_three && tail_folds == 3U);
+  return flags;
+}
+
+void SetLegacyFoldFlags(uint32_t tail_folds, TreeReduceParams &params) {
+  params.legacyFoldOne = MakeBoolExpr(tail_folds >= 1U);
+  params.legacyFoldZero = MakeBoolExpr(tail_folds >= 2U);
+}
+
+ge::Status CalculateTreeReduceParams(const Expr &dim_r, uint32_t avg_folds, bool supports_fold_three,
+                                     TreeReduceParams &params) {
+  if (dim_r.IsConstExpr()) {
+    int64_t dim_r_val = 0;
+    dim_r.GetConstValue(dim_r_val);
+    GE_ASSERT_TRUE(dim_r_val > 0, "Reduce RA dimR must be positive.");
+    const uint32_t main_r = CalculateMainRConst(static_cast<uint32_t>(dim_r_val));
+    const uint32_t folds = CalculateFoldsConst(main_r);
+    const uint32_t main_times = folds / avg_folds;
+    const uint32_t tail_folds = folds % avg_folds;
+    params.mainR = CreateExpr(static_cast<int64_t>(main_r));
+    params.tailR = CreateExpr(dim_r_val - static_cast<int64_t>(main_r));
+    params.folds = CreateExpr(static_cast<int64_t>(folds));
+    params.mainTimes = CreateExpr(static_cast<int64_t>(main_times));
+    params.tailFolds = CreateExpr(static_cast<int64_t>(tail_folds));
+    params.flags = CalculateFoldFlagsConst(static_cast<uint16_t>(tail_folds), supports_fold_three);
+    SetLegacyFoldFlags(tail_folds, params);
+    return ge::SUCCESS;
+  }
+
+  GELOGW("[ATT Reduce] dim_r is symbolic, using conservative tree reduce params.");
+  params.mainR = dim_r;
+  params.tailR = CreateExpr(0);
+  params.folds = CreateExpr(0);
+  params.mainTimes = CreateExpr(0);
+  params.tailFolds = CreateExpr(0);
+  params.flags = CalculateFoldFlagsConst(0U, supports_fold_three);
+  SetLegacyFoldFlags(0U, params);
+  return ge::SUCCESS;
+}
+
+__attribute__((unused))
+ge::Status ApplyAlignedNonReuseAdjustment(bool is_reuse_source, uint32_t avg_folds, bool supports_fold_three,
+                                          TreeReduceParams &params) {
+  if (is_reuse_source || !params.tailR.IsConstExpr() || !params.mainR.IsConstExpr()) {
+    return ge::SUCCESS;
+  }
+
+  int64_t tail_r = 0;
+  int64_t main_r = 0;
+  params.tailR.GetConstValue(tail_r);
+  params.mainR.GetConstValue(main_r);
+  if (tail_r != 0 || main_r <= 1) {
+    return ge::SUCCESS;
+  }
+
+  const uint32_t adjusted_main_r = static_cast<uint32_t>(main_r / 2);
+  const uint32_t folds = CalculateFoldsConst(adjusted_main_r);
+  const uint32_t main_times = folds / avg_folds;
+  const uint32_t tail_folds = folds % avg_folds;
+  params.mainR = CreateExpr(static_cast<int64_t>(adjusted_main_r));
+  params.tailR = CreateExpr(static_cast<int64_t>(adjusted_main_r));
+  params.folds = CreateExpr(static_cast<int64_t>(folds));
+  params.mainTimes = CreateExpr(static_cast<int64_t>(main_times));
+  params.tailFolds = CreateExpr(static_cast<int64_t>(tail_folds));
+  params.flags = CalculateFoldFlagsConst(static_cast<uint16_t>(tail_folds), supports_fold_three);
+  SetLegacyFoldFlags(tail_folds, params);
   return ge::SUCCESS;
 }
 
@@ -591,7 +669,7 @@ ge::Status BuildRaAlignedCost(const ReduceApiPerfContext &context, RegReducePerf
   const uint32_t store_instructs = 1U;  // aligned: 单条
 
   TreeReduceParams params;
-  GE_ASSERT_SUCCESS(CalculateTreeReduceParams(first, avgFolds, params));
+  GE_ASSERT_SUCCESS(CalculateTreeReduceParams(first, avgFolds, false, params));
 
   // 阶段1: Inplace Add
   Expr inplace_add = CreateExpr(0);
@@ -630,9 +708,9 @@ ge::Status BuildRaAlignedCost(const ReduceApiPerfContext &context, RegReducePerf
 
   // 阶段3: Tail Fold
   Expr tail_fold = CreateExpr(0);
-  if (params.foldOne.IsConstExpr()) {
+  if (params.legacyFoldOne.IsConstExpr()) {
     int64_t foldOne_val = 0;
-    params.foldOne.GetConstValue(foldOne_val);
+    params.legacyFoldOne.GetConstValue(foldOne_val);
     if (foldOne_val > 0) {
       Expr load_cost, add_cost, store_cost;
       GE_ASSERT_SUCCESS(VfOpCost(vf_reduce_op, dtype, count, 2U, load_cost));
@@ -641,9 +719,9 @@ ge::Status BuildRaAlignedCost(const ReduceApiPerfContext &context, RegReducePerf
       tail_fold = tail_fold + load_cost + add_cost + store_cost;
     }
   }
-  if (params.foldZero.IsConstExpr()) {
+  if (params.legacyFoldZero.IsConstExpr()) {
     int64_t foldZero_val = 0;
-    params.foldZero.GetConstValue(foldZero_val);
+    params.legacyFoldZero.GetConstValue(foldZero_val);
     if (foldZero_val > 0) {
       Expr load_cost, add_cost, store_cost;
       GE_ASSERT_SUCCESS(VfOpCost(vf_reduce_op, dtype, count, 1U, load_cost));
@@ -683,7 +761,7 @@ ge::Status BuildRaUnalignedCost(const ReduceApiPerfContext &context, RegReducePe
   const std::string vf_store_op = b64 ? kReduceMax : kStore;
 
   TreeReduceParams params;
-  GE_ASSERT_SUCCESS(CalculateTreeReduceParams(first, avgFolds, params));
+  GE_ASSERT_SUCCESS(CalculateTreeReduceParams(first, avgFolds, false, params));
 
   // 阶段1: Inplace Add
   Expr inplace_add = CreateExpr(0);
@@ -722,9 +800,9 @@ ge::Status BuildRaUnalignedCost(const ReduceApiPerfContext &context, RegReducePe
 
   // 阶段3: Tail Fold
   Expr tail_fold = CreateExpr(0);
-  if (params.foldOne.IsConstExpr()) {
+  if (params.legacyFoldOne.IsConstExpr()) {
     int64_t foldOne_val = 0;
-    params.foldOne.GetConstValue(foldOne_val);
+    params.legacyFoldOne.GetConstValue(foldOne_val);
     if (foldOne_val > 0) {
       Expr load_cost, add_cost, store_cost;
       GE_ASSERT_SUCCESS(VfOpCost(vf_reduce_op, dtype, last, load_instructs, load_cost));
@@ -733,9 +811,9 @@ ge::Status BuildRaUnalignedCost(const ReduceApiPerfContext &context, RegReducePe
       tail_fold = tail_fold + load_cost + add_cost + store_cost;
     }
   }
-  if (params.foldZero.IsConstExpr()) {
+  if (params.legacyFoldZero.IsConstExpr()) {
     int64_t foldZero_val = 0;
-    params.foldZero.GetConstValue(foldZero_val);
+    params.legacyFoldZero.GetConstValue(foldZero_val);
     if (foldZero_val > 0) {
       Expr load_cost, add_cost, store_cost;
       GE_ASSERT_SUCCESS(VfOpCost(vf_reduce_op, dtype, last, 1U, load_cost));
@@ -791,6 +869,7 @@ ge::Status BuildRaNormalCost(const ReduceApiPerfContext &context, RegReducePerf 
 
 // Multi-reduce merge cost
 ge::Status BuildMergeCost(const ReduceApiPerfContext &context, ElementwisePerf elementwise_perf, Expr &cost) {
+  // First-phase reduce modeling treats vector barrier as zero globally.
   cost = PipeBarrierVPerf();
   if (context.merge_mode == ReduceMergeMode::kCopy) {
     Expr ub_copy_res = CreateExpr(0);
@@ -813,8 +892,7 @@ ge::Status BuildMergeCost(const ReduceApiPerfContext &context, ElementwisePerf e
 }
 }  // namespace
 
-ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                         ElementwisePerf elementwise_perf, PerfOutputInfo &perf) {
+ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, PerfOutputInfo &perf) {
   GE_ASSERT_SUCCESS(ValidateReduceContext(context));
   const auto &nd = context.node_detail;
   const bool is_b64 = IsB64Dtype(nd.input_dtype[0]);
@@ -825,20 +903,20 @@ ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, RegReducePerf redu
   Expr total = CreateExpr(0);
   if (context.pattern == ReducePattern::kAR && is_b64) {
     GELOGD("[ATT Reduce] ReduceApiPerf: branch AR-B64, node[%s].", nd.name.c_str());
-    GE_ASSERT_SUCCESS(BuildArB64Cost(context, reduce_perf, elementwise_perf, perf, total));
+    GE_ASSERT_SUCCESS(BuildArB64Cost(context, model.reduce_perf, model.elementwise_perf, perf, total));
   } else if (context.pattern == ReducePattern::kAR) {
     GELOGD("[ATT Reduce] ReduceApiPerf: branch AR-normal, node[%s].", nd.name.c_str());
-    GE_ASSERT_SUCCESS(BuildArNormalCost(context, reduce_perf, elementwise_perf, perf, total));
+    GE_ASSERT_SUCCESS(BuildArNormalCost(context, model.reduce_perf, model.elementwise_perf, perf, total));
   } else if (is_b64) {
     GELOGD("[ATT Reduce] ReduceApiPerf: branch RA-B64, node[%s].", nd.name.c_str());
-    GE_ASSERT_SUCCESS(BuildRaB64Cost(context, reduce_perf, elementwise_perf, perf, total));
+    GE_ASSERT_SUCCESS(BuildRaB64Cost(context, model.reduce_perf, model.elementwise_perf, perf, total));
   } else {
     GELOGD("[ATT Reduce] ReduceApiPerf: branch RA-normal, node[%s].", nd.name.c_str());
-    GE_ASSERT_SUCCESS(BuildRaNormalCost(context, reduce_perf, elementwise_perf, perf, total));
+    GE_ASSERT_SUCCESS(BuildRaNormalCost(context, model.reduce_perf, model.elementwise_perf, perf, total));
   }
   if (context.merge_mode != ReduceMergeMode::kNone) {
     Expr merge_cost = CreateExpr(0);
-    GE_ASSERT_SUCCESS(BuildMergeCost(context, elementwise_perf, merge_cost));
+    GE_ASSERT_SUCCESS(BuildMergeCost(context, model.elementwise_perf, merge_cost));
     GELOGD("[ATT Reduce] ReduceApiPerf: merge_mode[%d], merge_size[%s], node[%s].",
            static_cast<int32_t>(context.merge_mode), context.merge_size.Str().get(), nd.name.c_str());
     total = total + merge_cost;
@@ -850,11 +928,13 @@ ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, RegReducePerf redu
 }
 
 ge::Status ReduceMinPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf) {
-  return ReduceApiPerf(context, ascendcperf_v2::ReduceMinPerf, ascendcperf_v2::MinPerf, perf);
+  const ReduceOpCostModel model = {ascendcperf_v2::ReduceMinPerf, ascendcperf_v2::MinPerf, kReduceMin, kMin};
+  return ReduceApiPerf(context, model, perf);
 }
 
 ge::Status ReduceMaxPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf) {
-  return ReduceApiPerf(context, ascendcperf_v2::ReduceMaxPerf, ascendcperf_v2::MaxPerf, perf);
+  const ReduceOpCostModel model = {ascendcperf_v2::ReduceMaxPerf, ascendcperf_v2::MaxPerf, kReduceMax, kMax};
+  return ReduceApiPerf(context, model, perf);
 }
 }  // namespace ascendcapi_v2
 
