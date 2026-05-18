@@ -18,7 +18,7 @@
 #include "graph/utils/node_utils.h"
 #include "register/custom_pass_helper.h"
 #include "register/custom_pass_context_impl.h"
-#include "graph/fusion/fusion_utils.h"
+#include "ge/fusion/fusion_utils.h"
 #include "register/pass_option_utils.h"
 namespace ge {
 namespace fusion {

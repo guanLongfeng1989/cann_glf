@@ -14,10 +14,10 @@
 #include "common/checker.h"
 #include "graph/node.h"
 #include "graph/anchor.h"
-#include "graph/utils/node_adapter.h"
-#include "graph/utils/graph_utils.h"
-#include "ge/fusion/subgraph_boundary.h"
-#include "ge/fusion/match_result.h"
+#include "utils/node_adapter.h"
+#include "utils/graph_utils.h"
+#include "subgraph_boundary.h"
+#include "match_result.h"
 #include "graph_optimizer/fusion_common/fusion_statistic_recorder.h"
 
 namespace ge {

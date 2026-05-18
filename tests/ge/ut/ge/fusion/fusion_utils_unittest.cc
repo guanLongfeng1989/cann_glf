@@ -14,7 +14,7 @@
 #include <fstream>
 #include "nlohmann/json.hpp"
 #include "mmpa_api.h"
-#include "graph/fusion/fusion_utils.h"
+#include "ge/fusion/fusion_utils.h"
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/node_adapter.h"
 #include "graph/ge_local_context.h"

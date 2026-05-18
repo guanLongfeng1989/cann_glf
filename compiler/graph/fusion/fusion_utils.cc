@@ -16,7 +16,7 @@
 #include "common/util.h"
 #include "common/types.h"
 #include "nlohmann/json.hpp"
-#include "fusion_utils.h"
+#include "ge/fusion/fusion_utils.h"
 
 namespace ge {
 namespace fusion {

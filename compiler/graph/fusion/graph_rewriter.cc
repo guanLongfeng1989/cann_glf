@@ -19,7 +19,7 @@
 #include "common/util/mem_utils.h"
 #include "common/types.h"
 #include <queue>
-#include "fusion_utils.h"
+#include "ge/fusion/fusion_utils.h"
 #include "graph_metadef/common/ge_common/util.h"
 
 namespace ge {

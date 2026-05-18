@@ -13,7 +13,7 @@
 #include "framework/common/debug/ge_log.h"
 #include "common/checker.h"
 #include "common/plugin/ge_make_unique_util.h"
-#include "graph/fusion/fusion_utils.h"
+#include "ge/fusion/fusion_utils.h"
 #include "ge/fusion/subgraph_boundary.h"
 #include "ge/fusion/graph_rewriter.h"
 #include "ge/fusion/pattern_matcher.h"
