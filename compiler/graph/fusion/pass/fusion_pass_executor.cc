@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "fusion_pass_executor.h"
+#include <chrono>
 #include "pass_registry.h"
 #include "common/debug/ge_log.h"
 #include "graph_metadef/common/ge_common/util.h"
@@ -47,6 +48,11 @@ Status MergeFinalStatus(Status final_status, Status cur_pass_status) {
   }
   return cur_pass_status == NOT_CHANGED ? final_status : cur_pass_status;
 }
+
+int64_t GetElapsedUs(const std::chrono::steady_clock::time_point &begin,
+                     const std::chrono::steady_clock::time_point &end) {
+  return std::chrono::duration_cast<std::chrono::microseconds>(end - begin).count();
+}
 } // namespace
 
 Status FusionPassExecutor::RunPasses(const ComputeGraphPtr &compute_graph, CustomPassStage stage) {
@@ -60,12 +66,20 @@ Status FusionPassExecutor::RunPasses(const ComputeGraphPtr &compute_graph, Custo
   for (auto &pass_pair : names_to_fusion_passes_) {
     const auto &pass_name = pass_pair.first;
     const auto &pass = pass_pair.second;
+    const auto pass_total_begin = std::chrono::steady_clock::now();
     GELOGD("[Run][FusionPass] %s in stage %s", pass_name.c_str(), CustomPassStageToString(stage).c_str());
     GE_CHECK_NOTNULL(pass);
     TraceOwnerGuard guard("Fusion", pass_name, compute_graph->GetName());
     GE_TRACE_START(FusionPassRun);
     context.SetPassName(pass_name.c_str());
+    const auto root_graph_begin = std::chrono::steady_clock::now();
     Status status = pass->Run(graph, context);
+    const auto root_graph_end = std::chrono::steady_clock::now();
+    GELOGI("[FusionPass][Timing] pass[%s] root_graph[%s] run_cost_us[%ld] status[%u].",
+           pass_name.c_str(),
+           compute_graph->GetName().c_str(),
+           GetElapsedUs(root_graph_begin, root_graph_end),
+           static_cast<uint32_t>(status));
     final_status = MergeFinalStatus(final_status, status);
     if ((final_status != SUCCESS) && (final_status != NOT_CHANGED)) {
       GELOGE(final_status, "[%s][Run] failed on graph %s", pass_name.c_str(), compute_graph->GetName().c_str());
@@ -78,13 +92,24 @@ Status FusionPassExecutor::RunPasses(const ComputeGraphPtr &compute_graph, Custo
       GE_TRACE_START(PassRunSubgraph);
       auto subgraph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(sub_compute_graph);
       TraceOwnerGuard sub_guard("GE_SUB", subgraph_pass_name, compute_graph->GetName());
+      const auto subgraph_begin = std::chrono::steady_clock::now();
       status = pass->Run(subgraph, context);
+      const auto subgraph_end = std::chrono::steady_clock::now();
+      GELOGI("[FusionPass][Timing] pass[%s] subgraph[%s] run_cost_us[%ld] status[%u].",
+             pass_name.c_str(),
+             sub_compute_graph->GetName().c_str(),
+             GetElapsedUs(subgraph_begin, subgraph_end),
+             static_cast<uint32_t>(status));
       GE_COMPILE_TRACE_TIMESTAMP_END(PassRunSubgraph, subgraph_pass_name.c_str());
       if ((status != SUCCESS) && (status != NOT_CHANGED)) {
         GELOGE(status, "[%s][Run] failed on subgraph %s", pass_name.c_str(), sub_compute_graph->GetName().c_str());
         return status;
       }
     }
+    const auto pass_total_end = std::chrono::steady_clock::now();
+    GELOGI("[FusionPass][Timing] pass[%s] total_run_cost_us[%ld].",
+           pass_name.c_str(),
+           GetElapsedUs(pass_total_begin, pass_total_end));
     GE_COMPILE_TRACE_TIMESTAMP_END(FusionPassRun, pass_name.c_str());
   }
   return SUCCESS;

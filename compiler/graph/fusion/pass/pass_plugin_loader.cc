@@ -38,7 +38,12 @@ public:
     std::lock_guard<std::mutex> lock(mutex_);
 
     if (!cpp_pass_loaded_) {
+      auto start = std::chrono::steady_clock::now();
       const auto ret = CustomPassHelper::Instance().Load();
+      auto end = std::chrono::steady_clock::now();
+      auto us = std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
+      GELOGI("Elapsed time of CustomPassHelper::Instance().Load() is: [%lld]", us);
+
       if (ret != SUCCESS) {
         GELOGE(ret, "Load C++ custom pass plugins failed.");
         return ret;
@@ -47,7 +52,11 @@ public:
     }
 
     if ((!python_pass_loaded_) && NeedLoadPythonPasses()) {
+      auto start = std::chrono::steady_clock::now();
       const auto ret = RegisterPythonPassesFromPlugin();
+      auto end = std::chrono::steady_clock::now();
+      auto us = std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
+      GELOGI("Elapsed time of RegisterPythonPassesFromPlugin() is: [%lld]", us);
       if (ret != SUCCESS) {
         GELOGE(ret, "Load Python fusion pass plugins failed.");
         return ret;

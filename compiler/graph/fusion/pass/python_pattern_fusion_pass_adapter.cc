@@ -10,6 +10,7 @@
 
 #include "python_pass_adapter.h"
 
+#include <chrono>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -20,8 +21,15 @@
 namespace ge {
 namespace fusion {
 namespace {
+using TimePoint = std::chrono::steady_clock::time_point;
+
+
 std::unique_ptr<PatternMatcherConfig> BuildDefaultPatternMatcherConfig() {
   return PatternMatcherConfigBuilder().Build();
+}
+
+int64_t GetElapsedUs(const TimePoint &begin, const TimePoint &end) {
+  return std::chrono::duration_cast<std::chrono::microseconds>(end - begin).count();
 }
 
 std::pair<std::unique_ptr<PythonPassHolder>, std::unique_ptr<PatternMatcherConfig>>
@@ -70,7 +78,14 @@ std::vector<PatternUniqPtr> PythonPatternFusionPassAdapter::Patterns() {
   GELOGI("PythonPatternFusionPassAdapter::Patterns begin for pass[%s].",
          holder_->GetPassDescriptor().pass_name.c_str());
   std::vector<PatternUniqPtr> patterns;
+  const auto callback_begin = std::chrono::steady_clock::now();
   const auto ret = holder_->GetCallbacks().patterns(holder_->GetHolder(), patterns);
+  const auto callback_end = std::chrono::steady_clock::now();
+  GELOGI("[PythonPass][Timing] pass[%s] callback[Patterns] cost_us[%ld] ret[%u] pattern_count[%zu].",
+         holder_->GetPassDescriptor().pass_name.c_str(),
+         GetElapsedUs(callback_begin, callback_end),
+         static_cast<uint32_t>(ret),
+         patterns.size());
   if (ret != SUCCESS) {
     GELOGW("Python pattern fusion adapter Patterns callback failed, ret[%u].", static_cast<uint32_t>(ret));
     return {};
@@ -88,9 +103,15 @@ bool PythonPatternFusionPassAdapter::MeetRequirements(const std::unique_ptr<Matc
   if (holder_->GetCallbacks().meet_requirements == nullptr) {
     return PatternFusionPass::MeetRequirements(match_result);
   }
+  const auto callback_begin = std::chrono::steady_clock::now();
   const bool ret = holder_->GetCallbacks().meet_requirements(holder_->GetHolder(), match_result);
+  const auto callback_end = std::chrono::steady_clock::now();
   GELOGI("PythonPatternFusionPassAdapter::MeetRequirements for pass[%s] returned[%d].",
          holder_->GetPassDescriptor().pass_name.c_str(),
+         ret ? 1 : 0);
+  GELOGI("[PythonPass][Timing] pass[%s] callback[MeetRequirements] cost_us[%ld] returned[%d].",
+         holder_->GetPassDescriptor().pass_name.c_str(),
+         GetElapsedUs(callback_begin, callback_end),
          ret ? 1 : 0);
   return ret;
 }
@@ -102,7 +123,14 @@ GraphUniqPtr PythonPatternFusionPassAdapter::Replacement(const std::unique_ptr<M
     return nullptr;
   }
   GraphUniqPtr replacement_graph;
+  const auto callback_begin = std::chrono::steady_clock::now();
   const auto ret = holder_->GetCallbacks().replacement(holder_->GetHolder(), match_result, replacement_graph);
+  const auto callback_end = std::chrono::steady_clock::now();
+  GELOGI("[PythonPass][Timing] pass[%s] callback[Replacement] cost_us[%ld] ret[%u] graph[%p].",
+         holder_->GetPassDescriptor().pass_name.c_str(),
+         GetElapsedUs(callback_begin, callback_end),
+         static_cast<uint32_t>(ret),
+         replacement_graph.get());
   if (ret != SUCCESS) {
     GELOGW("Python pattern fusion adapter Replacement callback failed, ret[%u].", static_cast<uint32_t>(ret));
     return nullptr;
