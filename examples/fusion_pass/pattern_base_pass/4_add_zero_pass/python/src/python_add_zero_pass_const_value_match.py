@@ -64,4 +64,4 @@ class PythonAddZeroPass(PatternFusionPass):
 if __name__ == "__main__":
     print("PythonAddZeroPass 已注册。")
     print("请通过 ASCEND_GE_PY_PASS_PATH 指向本文件，例如：")
-    print("  export ASCEND_GE_PY_PASS_PATH=$PWD/test_python_pattern_pass.py")
+    print("  export ASCEND_GE_PY_PASS_PATH=$PWD/python_add_zero_pass_const_value_match.py")
