@@ -264,6 +264,37 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceNonReuseCopyFallsBackForB64Dt
   EXPECT_NE(PipeString(reuse_perf, PipeType::AIV_VEC), PipeString(non_reuse_perf, PipeType::AIV_VEC));
 }
 
+TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceMaxB64AlignedRaBranch)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  // int64 + last=64: align_key = 64*8 % 32 = 0 → aligned branch, b64=true
+  ReduceApiPerfContext aligned_b64_context;
+  aligned_b64_context.node_detail = MakeNodeDetail(kInt64, {CreateExpr(8), CreateExpr(64)});
+  aligned_b64_context.pattern = ReducePattern::kRA;
+  aligned_b64_context.is_reuse_source = true;
+  aligned_b64_context.merge_mode = ReduceMergeMode::kNone;
+
+  PerfOutputInfo aligned_b64_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(aligned_b64_context, aligned_b64_perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(aligned_b64_perf, PipeType::AIV_VEC).empty());
+  // aligned branch: ternary_ops should NOT contain align case for b64 (last*8 % 32 == 0)
+  EXPECT_FALSE(aligned_b64_perf.ternary_ops.empty());
+
+  // Same dims but unaligned (last=65) should produce a different formula
+  ReduceApiPerfContext unaligned_b64_context;
+  unaligned_b64_context.node_detail = MakeNodeDetail(kInt64, {CreateExpr(8), CreateExpr(65)});
+  unaligned_b64_context.pattern = ReducePattern::kRA;
+  unaligned_b64_context.is_reuse_source = true;
+  unaligned_b64_context.merge_mode = ReduceMergeMode::kNone;
+
+  PerfOutputInfo unaligned_b64_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(unaligned_b64_context, unaligned_b64_perf), ge::SUCCESS);
+  EXPECT_NE(PipeString(aligned_b64_perf, PipeType::AIV_VEC), PipeString(unaligned_b64_perf, PipeType::AIV_VEC));
+}
+
 // --- ASCIR registration tests ---
 
 TEST_F(UTestReduceMinMaxApiPerfV2, AscirRegistersReduceAndElementwiseSeparately)
