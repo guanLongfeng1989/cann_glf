@@ -163,6 +163,13 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   KernelTaskSemantic semantic_;
   bool has_tiling_{false};
   std::string tiling_data_{""};
+  struct ExtInfoEntryData {
+    int32_t info_type;
+    uint32_t info_len;
+    size_t offset;
+    std::vector<uint8_t> payload;
+  };
+  std::vector<ExtInfoEntryData> ext_info_entries_;
 };
 }  // namespace ge
 
