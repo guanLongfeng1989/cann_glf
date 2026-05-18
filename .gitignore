@@ -34,3 +34,9 @@ __pycache__
 
 # Log files
 *.log
+# oh-my-codex
+.omx/
+
+# Git worktrees
+.worktrees/
+.serena/
