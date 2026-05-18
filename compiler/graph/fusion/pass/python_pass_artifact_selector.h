@@ -70,8 +70,9 @@ inline bool ParseLeadingNumber(const char *&cursor, int &value) {
     return false;
   }
   int result = 0;
+  constexpr int base = 10;
   while (std::isdigit(static_cast<unsigned char>(*cursor)) != 0) {
-    result = (result * 10) + (*cursor - '0');
+    result = (result * base) + (*cursor - '0');
     ++cursor;
   }
   value = result;
