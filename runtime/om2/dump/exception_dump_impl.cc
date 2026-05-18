@@ -152,7 +152,6 @@ bool ExceptionDumpImpl::GetOpDescInfo(const OpDescInfoId& op_id, OpDescInfo& op_
          op_id.device_id);
 
   for (const auto& dump_op_info : op_info_list_) {
-
     // 打印每个条件的匹配结果
     const bool match_task_id = (dump_op_info.id.task_id == op_id.task_id) || (op_id.task_id == UINT32_MAX);
     const bool match_stream_id = (dump_op_info.id.stream_id == op_id.stream_id) || (op_id.stream_id == UINT32_MAX);
@@ -175,7 +174,7 @@ bool ExceptionDumpImpl::GetOpDescInfo(const OpDescInfoId& op_id, OpDescInfo& op_
   return false;
 }
 
-Status ExceptionDumpImpl::ReportL1ExceptionDumpInfo(const Om2TaskInfo& task_info, const OpDescInfo& op_info) {
+Status ExceptionDumpImpl::ReportL1ExceptionDumpInfo(const Om2TaskInfo& task_info, const OpDescInfo& op_info) const {
   const char* op_name = (task_info.op_name != nullptr) ? task_info.op_name : "";
   const char* op_type = (task_info.op_type != nullptr) ? task_info.op_type : "";
   GELOGD("ReportL1ExceptionDumpInfo: op_name=%s, task_id=%u", op_name, task_info.task_id);

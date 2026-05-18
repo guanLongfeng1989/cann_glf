@@ -35,7 +35,7 @@ class ExceptionDumpImpl {
   void SetDeviceId(uint32_t device_id) { device_id_ = device_id; }
 
  private:
-  Status ReportL1ExceptionDumpInfo(const Om2TaskInfo& task_info, const OpDescInfo& op_info);
+  Status ReportL1ExceptionDumpInfo(const Om2TaskInfo& task_info, const OpDescInfo& op_info) const;
 
   uint32_t device_id_{0U};
   std::vector<OpDescInfo> op_info_list_;
