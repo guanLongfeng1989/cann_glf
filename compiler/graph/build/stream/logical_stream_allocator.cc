@@ -8,8 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
+#include <cstdlib>
+
 #include "logical_stream_allocator.h"
 #include "assign_attached_stream_pass.h"
+#include "cv_stream_merger.cc"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/ge_context.h"
 #include "graph/utils/graph_utils.h"
@@ -17,6 +21,7 @@
 #include "common/compile_profiling/ge_trace_wrapper.h"
 #include "api/gelib/gelib.h"
 #include "base/err_msg.h"
+#include "stream_devide.h"
 
 namespace {
 constexpr const char_t *kHcomParallelGroupName = "-1";
@@ -887,13 +892,111 @@ Status LogicalStreamAllocator::DoAssign(const ComputeGraphPtr &graph, const Grap
       GELOGD("subgraph: %s", subgraph->name.c_str());
     }
   }
-
   GE_ASSERT_SUCCESS(RunPasses(graph, subgraphs));
   GE_ASSERT_SUCCESS(RunOptimizeByTopoPasses(graph));
   return SUCCESS;
 }
 
-Status OptimizeIneffectiveMultiStreamPass::Run(const ComputeGraphPtr &graph) {
+Status DevideOpToDifferentStreamPass::Run(const ComputeGraphPtr &graph, LogicalStreamPass::Context &context) {
+  std::map<int32_t, NodePtr> node_map;
+  std::map<NodePtr, int32_t> id_map;
+  // 给所有direct节点按1-n重新编号
+  int32_t id = 1;
+  for (auto node : graph->GetDirectNode()) {
+    node_map[id] = node;
+    id_map[node] = id++; 
+  }
+  int32_t node_num = (int32_t)graph->GetDirectNodesSize();
+  Hopcroft_Karp hk(node_num);
+  // 添加边
+  for (auto src_node : graph->GetDirectNode()) {
+    int32_t u = id_map[src_node];
+    for (auto dst_node : src_node->GetOutNodes()) {
+      int32_t v = id_map[dst_node];
+      hk.add_edge(u, v + node_num, 1);
+    }
+  }
+  int32_t flow_num = hk.min_stream();
+  GEEVENT("---mhs--- stream num:%d", flow_num);
+  auto streams = hk.get_route();
+  int stream_id = 0;
+  for (auto stream : streams) {
+    std::string str = "";
+    for (auto node : stream) {
+      str += (std::to_string(node) + " ");
+    }
+    GEEVENT("---mhs--- stream %d: %s", stream_id++, str.c_str());
+  }
+  std::vector<std::vector<NodePtr>> routes;
+  for (auto stream : streams) {
+    routes.push_back({});
+    for (auto node_id : stream) {
+      routes.back().emplace_back(node_map[node_id]);
+    }
+  }
+  routes.erase(std::remove_if(routes.begin(), routes.end(),
+                              [](const std::vector<NodePtr> &route) { return route.empty(); }),
+               routes.end());
+  if (routes.empty()) {
+    GELOGI("no route need to assign for cv stream divide pass.");
+    return NOT_CHANGED;
+  }
+
+  GELOGI("merge logical streams to physical streams.");
+  CvStreamMergeOptions merge_options;
+  
+  const char* strategy_str = std::getenv("strategy");
+  int strategy = 0;
+  if (strategy_str != nullptr) {
+    strategy = atoi(strategy_str);
+  }
+  if (strategy == 0) {
+    return SUCCESS;
+  } else if (strategy == 1) {
+    merge_options.strategy = CvStreamMergeStrategy::kStrategy3;
+  } else if (strategy == 2) {
+    merge_options.strategy = CvStreamMergeStrategy::kStrategy4;
+  }
+
+  const char* stream_num_str = std::getenv("stream");
+  if (stream_num_str != nullptr) {
+    merge_options.physical_stream_limit = atoi(stream_num_str);
+  }
+  CvStreamMerger stream_merger(merge_options);
+  std::vector<int32_t> logical_to_physical_stream;
+  GE_ASSERT_SUCCESS(stream_merger.Merge(graph, routes, logical_to_physical_stream));
+  GE_ASSERT_TRUE(logical_to_physical_stream.size() == routes.size(),
+                 "cv logical stream num %zu and physical assignment num %zu mismatch.",
+                 routes.size(), logical_to_physical_stream.size());
+
+  int32_t used_physical_stream_num = 0;
+  for (const auto physical_stream : logical_to_physical_stream) {
+    used_physical_stream_num = std::max(used_physical_stream_num, physical_stream + 1);
+  }
+  GELOGI("cv logical stream num:%zu, merged physical stream num:%d", routes.size(), used_physical_stream_num);
+
+  GELOGI("set merged stream id");
+  const int64_t base_stream_id = context.next_stream;
+  for (size_t logical_stream_idx = 0UL; logical_stream_idx < routes.size(); ++logical_stream_idx) {
+    const auto physical_stream_idx = logical_to_physical_stream[logical_stream_idx];
+    const int64_t new_stream_id = base_stream_id + physical_stream_idx;
+    std::string str = "";
+    for (const auto &node : routes[logical_stream_idx]) {
+      auto op_desc = node->GetOpDesc();
+      GE_CHECK_NOTNULL(op_desc);
+      op_desc->SetStreamId(new_stream_id);
+      str += (std::to_string(op_desc->GetId()) + " ");
+    }
+    GELOGI("logical stream %zu merged to physical stream %d, set as %ld, nodes: %s", logical_stream_idx,
+           physical_stream_idx, new_stream_id, str.c_str());
+  }
+  GELOGI("update context");
+  context.next_stream = base_stream_id + used_physical_stream_num;
+  return SUCCESS;
+}
+
+Status OptimizeIneffectiveMultiStreamPass::Run(const ComputeGraphPtr &graph, LogicalStreamPass::Context &context) {
+  (void)context;
   char disable_flag_str[MMPA_MAX_PATH] = {"0"};
   mmGetEnv(kDisableIneffectiveMultiStreamOptimize, &disable_flag_str[0], static_cast<uint32_t>(MMPA_MAX_PATH));
   int32_t disable_flag;
@@ -999,12 +1102,13 @@ Status LogicalStreamAllocator::RunOptimizeByTopoPasses(const ComputeGraphPtr &gr
     return SUCCESS;
   }
   std::vector<OptimizeByTopoPassPtr> passes;
+  passes.emplace_back(MakeShared<DevideOpToDifferentStreamPass>());
   passes.emplace_back(MakeShared<OptimizeIneffectiveMultiStreamPass>());
 
   for (auto &pass : passes) {
     GE_CHECK_NOTNULL(pass);
 
-    Status status = pass->Run(graph);
+    Status status = pass->Run(graph, context_);
     if (status == SUCCESS) {
       GELOGI("[Show][Status]Stream pass %s return SUCCESS.", pass->GetName().c_str());
     } else if (status == NOT_CHANGED) {

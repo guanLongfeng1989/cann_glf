@@ -17,6 +17,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <queue>
 
 #include "engines/manager/engine_manager/dnnengine_manager.h"
 #include "graph/manager/graph_manager_utils.h"
@@ -182,7 +183,7 @@ class OptimizeByTopoPass {
   OptimizeByTopoPass(const OptimizeByTopoPass &) = delete;
   OptimizeByTopoPass &operator=(const OptimizeByTopoPass &) = delete;
   virtual ~OptimizeByTopoPass() = default;
-  virtual Status Run(const ComputeGraphPtr &graph) = 0;
+  virtual Status Run(const ComputeGraphPtr &graph, LogicalStreamPass::Context &context) = 0;
   const std::string &GetName() const;
 
  private:
@@ -194,7 +195,13 @@ using OptimizeByTopoPassPtr = std::shared_ptr<OptimizeByTopoPass>;
 class OptimizeIneffectiveMultiStreamPass : public OptimizeByTopoPass {
  public:
   OPTIMIZE_BY_STRUCTURE_PASS_DEFAULT_FUNC(OptimizeIneffectiveMultiStreamPass);
-  Status Run(const ComputeGraphPtr &graph) override;
+  Status Run(const ComputeGraphPtr &graph, LogicalStreamPass::Context &context) override;
+};
+
+class DevideOpToDifferentStreamPass : public OptimizeByTopoPass {
+public:
+  OPTIMIZE_BY_STRUCTURE_PASS_DEFAULT_FUNC(DevideOpToDifferentStreamPass);
+  Status Run(const ComputeGraphPtr &graph, LogicalStreamPass::Context &context) override;
 };
 
 // Assign logical streams which is not limited by the number of tasks.
