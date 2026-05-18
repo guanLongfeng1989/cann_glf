@@ -426,6 +426,48 @@ ge::Status VfOpCost(const std::string &vf_instruct_type, const std::string &dtyp
   return ge::SUCCESS;
 }
 
+struct TreeReduceParams {
+  Expr mainR;       // largest power of 2 ≤ first
+  Expr tailR;       // first - mainR
+  Expr folds;       // log2(mainR)
+  Expr mainTimes;   // folds / avgFolds
+  Expr tailFolds;   // folds % avgFolds
+  Expr foldOne;     // (tailFolds >= 1) ? 1 : 0
+  Expr foldZero;    // (tailFolds >= 2) ? 1 : 0
+};
+
+__attribute__((unused))
+ge::Status CalculateTreeReduceParams(const Expr &first, uint32_t avgFolds, TreeReduceParams &params) {
+  if (first.IsConstExpr()) {
+    int64_t first_val = 0;
+    first.GetConstValue(first_val);
+    int64_t mainR = 1;
+    while (mainR * 2 <= first_val) { mainR *= 2; }
+    int64_t tailR = first_val - mainR;
+    int64_t folds = 0;
+    { int64_t tmp = mainR; while (tmp > 1) { tmp /= 2; folds++; } }
+    int64_t mainTimes = folds / static_cast<int64_t>(avgFolds);
+    int64_t tailFolds_val = folds % static_cast<int64_t>(avgFolds);
+    params.mainR = CreateExpr(mainR);
+    params.tailR = CreateExpr(tailR);
+    params.folds = CreateExpr(folds);
+    params.mainTimes = CreateExpr(mainTimes);
+    params.tailFolds = CreateExpr(tailFolds_val);
+    params.foldOne = CreateExpr(tailFolds_val >= 1 ? 1 : 0);
+    params.foldZero = CreateExpr(tailFolds_val >= 2 ? 1 : 0);
+  } else {
+    GELOGW("[ATT Reduce] first is symbolic, using conservative upper bound for tree reduce params.");
+    params.mainR = first;
+    params.tailR = CreateExpr(0);
+    params.folds = ge::sym::Ceiling(ge::sym::Log(first) / ge::sym::Log(CreateExpr(2)));
+    params.mainTimes = ge::sym::Ceiling(params.folds / CreateExpr(static_cast<int64_t>(avgFolds)));
+    params.tailFolds = CreateExpr(0);
+    params.foldOne = CreateExpr(0);
+    params.foldZero = CreateExpr(0);
+  }
+  return ge::SUCCESS;
+}
+
 ge::Status SelectByAlignment(const std::string &var_name, const Expr &align_key, const Expr &aligned_cost,
                              const Expr &unaligned_cost, PerfOutputInfo &perf, Expr &cost) {
   auto aligned_case = std::make_shared<IfCase>(aligned_cost);
