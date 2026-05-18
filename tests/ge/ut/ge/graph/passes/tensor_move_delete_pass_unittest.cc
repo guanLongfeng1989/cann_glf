@@ -114,6 +114,10 @@ void SetInplaceOutput(const NodePtr &node, const uint32_t output_idx = 0U, const
 void SetAtomicOutput(const NodePtr &node, const std::vector<int64_t> &output_indexes) {
   AttrUtils::SetListInt(node->GetOpDesc(), ATOMIC_ATTR_OUTPUT_INDEX, output_indexes);
 }
+
+void SetModifyInput(const NodePtr &node, const bool value = true) {
+  AttrUtils::SetBool(node->GetOpDesc(), "_input_mutable", value);
+}
 }
 
 class UtestTensorMoveDeletePass : public Test {
@@ -1945,4 +1949,97 @@ TEST_F(UtestTensorMoveDeletePass, RWConflictInterfaceReportsNoConflict) {
 
   InitRWConflictCheck(builder.GetGraph());
   EXPECT_FALSE(WouldDeleteTensorMoveCauseRWConflict(variable_node, 0, relu_node, 0));
+}
+
+/**
+ *  Relu -> TensorMove -> Succ (no overwrite)
+ *         \-> Sibling (modify_input, kScopeWriteable)
+ *
+ * 说明：
+ * - Sibling 设置了 _input_mutable=true，RW 类型为 kScopeWriteable
+ * - WillNodeOverwriteSourceMemory 检测到 sibling 会覆写源内存
+ *
+ * 预期：
+ * - 不删除 TensorMove（旁路会覆写源内存）
+ */
+TEST_F(UtestTensorMoveDeletePass, KeepTMWhenSiblingHasModifyInput) {
+  auto builder = ut::GraphBuilder("g1");
+  auto relu_node = builder.AddNode("Relu", RELU, 1, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", ADD, 1, 1);
+  auto sibling_node = builder.AddNode("Sibling", ADD, 1, 1);
+
+  SetModifyInput(sibling_node);
+
+  GraphUtils::AddEdge(relu_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(relu_node->GetOutDataAnchor(0), sibling_node->GetInDataAnchor(0));
+
+  InitRWConflictCheck(builder.GetGraph());
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ *  Variable -> TensorMove -> Succ (modify_input, kScopeWriteable)
+ *
+ * 说明：
+ * - Source 是 Variable（特殊源），触发 WouldTMSuccessorsOverwriteSource
+ * - TM 后继 Succ 设置了 _input_mutable=true，RW 类型为 kScopeWriteable
+ * - WillNodeOverwriteSourceMemory 应检测到后继会覆写源内存
+ *
+ * 预期：
+ * - 不删除 TensorMove
+ */
+TEST_F(UtestTensorMoveDeletePass, KeepTMWhenSuccHasModifyInputAndSourceIsSpecial) {
+  auto builder = ut::GraphBuilder("g1");
+  auto variable_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", ADD, 1, 1);
+
+  SetModifyInput(succ_node);
+
+  GraphUtils::AddEdge(variable_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+
+  InitRWConflictCheck(builder.GetGraph());
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ *  Relu -> TensorMove -> ReadOnlyNode (no overwrite)
+ * 只是纯读节点，不覆写源内存
+ *
+ * 预期：
+ * - 删除 TensorMove
+ */
+TEST_F(UtestTensorMoveDeletePass, DeleteTMWhenSuccIsReadOnly) {
+  auto builder = ut::GraphBuilder("g1");
+  auto relu_node = builder.AddNode("Relu", RELU, 1, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", RELU, 1, 1);
+
+  GraphUtils::AddEdge(relu_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_EQ(builder.GetGraph()->FindNode("TensorMove"), nullptr);
 }
