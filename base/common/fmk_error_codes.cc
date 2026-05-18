@@ -31,7 +31,7 @@ std::string StatusFactory::GetErrDesc(const uint32_t err) {
   return iter_find->second;
 }
 // General error code
-DEF_ERRORNO(SUCCESS, "Success");
+DEF_ERRORNO(SUCCESS, "Success")
 DEF_ERRORNO(FAILED, "Failed");
 
 // Common errocode
