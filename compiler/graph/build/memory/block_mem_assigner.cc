@@ -3858,7 +3858,7 @@ Status BlockMemAssigner::AssignOutputMemoryWithReuse(const NodePtr &node, std::v
   auto op_desc = node->GetOpDescBarePtr();
   std::vector<int64_t> memorys_type;
   bool has_mem_type_attr = ge::AttrUtils::GetListInt(op_desc, ATTR_NAME_OUTPUT_MEM_TYPE_LIST, memorys_type);
-  GELOGD("Assign memory node[%s], output size[%zu], output memory type size[%zu]", op_desc->GetNamePtr(),
+  GELOGI("Assign memory node[%s], output size[%zu], output memory type size[%zu]", op_desc->GetNamePtr(),
          op_desc->GetOutputsSize(), memorys_type.size());
   if (has_mem_type_attr && (memorys_type.size() != op_desc->GetOutputsSize())) {
     REPORT_INNER_ERR_MSG("E19999", "Attr[%s] size:%zu not equal to node output size:%zu, node_name:%s",
@@ -3871,7 +3871,7 @@ Status BlockMemAssigner::AssignOutputMemoryWithReuse(const NodePtr &node, std::v
         op_desc->GetOutputsSize(), op_desc->GetNamePtr());
     return INTERNAL_ERROR;
   }
-
+ GELOGI("Assign memory node[%s], continue", op_desc->GetNamePtr());
   // restore node-level flags
   is_op_reuse_mem_ = true;
 
