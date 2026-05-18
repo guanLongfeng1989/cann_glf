@@ -1176,16 +1176,31 @@ V1 的设计原则是“把生命周期和并发复杂度收敛在 bridge 内部
 
 当前实现状态：
 
-- CMake 已声明 `GE_PYTHON_PASS_SUPPORTED_TAGS=cp39/cp310/cp311/cp312/cp313/cp314`
+- `build_python_pass_native_matrix.py` 内置支持版本集合 `cp39/cp310/cp311/cp312/cp313/cp314`；CMake 不再单独维护一份版本列表，`--tag` 仅用于手工调试时过滤构建版本
 - `ge_python` 正式 target 产出主 wheel，并触发 `ge_python_pass_native_wheel_matrix` 尽力构建可用 Python minor 版本的 native 子 wheel
 - `ge_python_native_wheel` 是单版本开发 target，只输出当前 `HI_PYTHON` 对应的 artifact set 和 `ge_py_pass_bridge` native 子 wheel
 - 仓内在 `python_pass_native_build` 构建工具目录下提供 `build_python_pass_native_matrix.py` 与 `ge_python_pass_native_wheel_matrix` 目标，用于在 CI/本地环境中自动嗅探可用的 `python3.9` 到 `python3.14`；matrix 不重新配置整仓 CMake，而是复用父构建已生成的 compile/link 元数据，仅替换 Python include/lib 后重编 `libge_python_pass_bridge.so` 与 `_ge_pass_native.so`
 - 解释器发现顺序为：显式传入的 `--python`、`PATH` 中的 `python3.9` 到 `python3.14`/`python3`/`python`、Conda 环境中的 `bin/python`；Conda 环境优先通过 `conda env list --json` 获取，失败时再扫描 `CONDA_PREFIX`/`CONDA_EXE` 推导出的 `envs` 目录以及常见 `~/miniconda3/envs`、`~/anaconda3/envs`、`~/.conda/envs`
 - matrix 构建依赖父构建先完成当前 `HI_PYTHON` 的 `ge_python_native_wheel`，并复用父构建的编译器、编译选项、include/link 元数据、已构建 GE 依赖库和 `CMAKE_CXX_COMPILER_LAUNCHER`；该流程不再重新进入 `cmake/package.cmake` 或重新计算 `BUILD_COMPONENT`
 - 主 wheel 只装配纯 Python 代码，不再内置当前构建 Python 的默认 native artifact set
-- native 子 wheel 通过标准 `bdist_wheel` 生成，只承载 `ge/passes/python_pass_artifacts/<python_tag>-<platform>` 下的一套 bridge/native artifact set
+- native 子 wheel 通过标准 `bdist_wheel` 生成，承载 `ge/passes/python_pass_artifacts/<python_tag>-<platform>` 下的一套 bridge/native artifact set，并额外放置当前 tag 的 `ge/passes/_ge_pass_native.so` 兼容副本，保证默认 legacy bridge 路径仍可通过 `import ge.passes._ge_pass_native` 工作
 - ge-compiler run 包中继续安装原有 `ge_py-0.0.1-py3-none-any.whl`，并额外把 matrix 输出目录中的 `ge_py_pass_bridge-*.whl` 安装到 `ge-compiler/lib64`
 - 运行时选择优先级为“预制 artifact set > 同目录 legacy bridge”；runtime fallback codegen 作为后续独立阶段接入
+
+run 包安装脚本需要注意：run 包可以携带多个 `ge_py_pass_bridge` native 子 wheel，但单次安装只应安装一个与“执行安装脚本的 Python 解释器”兼容的子 wheel。推荐让 pip 基于 wheel tag 自动选择：
+
+```bash
+PYTHON_BIN=${PYTHON_BIN:-python3}
+LIB_DIR=<run-package>/ge-compiler/lib64
+
+"${PYTHON_BIN}" -m pip install \
+  --no-index \
+  --find-links "${LIB_DIR}" \
+  "${LIB_DIR}/ge_py-0.0.1-py3-none-any.whl" \
+  ge-py-pass-bridge
+```
+
+该方式下，`ge_py` 主 wheel 通过文件路径明确安装，`ge-py-pass-bridge` 通过 `--find-links` 在同一目录中选择当前 Python tag 与平台 tag 匹配的 native 子 wheel。例如 Python 3.11 只会选择 `cp311-cp311` wheel。安装脚本不应把 `cp39-cp314` 的所有 native wheel 文件路径一次性传给 pip，否则不兼容当前解释器的 wheel 会被判定为不可安装。
 
 #### 10.2.1 artifact set manifest 与选择机制
 
