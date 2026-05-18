@@ -53,14 +53,18 @@ Status PatternFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context) 
       GE_ASSERT_NOTNULL(boundary);
       const auto replacement = Replacement(match_result);
       GE_ASSERT_NOTNULL(replacement);
+      GELOGD("after Replacement");
       (void)FusionUtils::MarkPassNameOnReplacementNodes(replacement, boundary, pass_name);
+      GELOGD("after FusionUtils::MarkPassNameOnReplacementNodes");
       if (SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS) {
         AscendString replacement_name;
         GE_ASSERT_GRAPH_SUCCESS(replacement->GetName(replacement_name));
         GELOGE(FAILED, "Failed to replace %s to %s", match_result->ToAscendString().GetString(), replacement_name.GetString());
         return FAILED;
       }
+      GELOGD("after SubgraphRewriter::Replace");
       GE_ASSERT_SUCCESS(FusionUtils::UpdateToCycleDetector(GraphUtilsEx::GetComputeGraph(*graph), match_result, replacement));
+      GELOGD("after FusionUtils::UpdateToCycleDetector");
       if (!is_changed) {
         is_changed = true;
       }
