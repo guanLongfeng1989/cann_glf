@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <map>
 #include <vector>
 #include <string>
 using StringVector = std::vector<std::string>;
@@ -47,6 +48,7 @@ using StringVector = std::vector<std::string>;
 #include "trace_handle_manager/trace_handle_manager.h"
 #include "register/graph_optimizer/fusion_common/unknown_shape_utils.h"
 #include "register/optimization_option_registry.h"
+#include "adapter/common/op_store_adapter_manager.h"
 
 namespace fe {
 namespace {
@@ -63,6 +65,14 @@ bool NeedDisableVector(const ge::NodePtr node_ptr) {
     return true;
   }
   return false;
+}
+
+std::string RemoveFusedNodePrefix(const std::string &fused_node_name) {
+  const std::string prefix = "fused_nodes/";
+  if (fused_node_name.compare(0, prefix.size(), prefix) == 0) {
+    return fused_node_name.substr(prefix.size());
+  }
+  return fused_node_name;
 }
 }  // namespace
 
@@ -1887,6 +1897,185 @@ bool FEGraphOptimizer::CheckExportFusionResCond(ge::ComputeGraph &graph) const {
   return true;
 }
 
+Status FEGraphOptimizer::RecompileSubOpFromGraph(ge::ComputeGraph& graph) {
+  std::vector<ge::NodePtr> buff_fus_compile_failed_nodes;
+  CompileInfoParam compile_info(buff_fus_compile_failed_nodes);
+  OpStoreAdapterPtr op_store_adapter =
+        OpStoreAdapterManager::Instance(AI_CORE_NAME).GetOpStoreAdapter(EN_IMPL_HW_TBE);
+  FE_CHECK_NOTNULL(op_store_adapter);
+  auto sub_nodes = graph.GetAllNodes();
+  auto fusion_sub_nodes = sub_nodes;
+  std::vector<ge::Node *> sub_node_tmp;
+  std::vector<ge::ComputeGraphPtr> graph_ptr_tmp;
+  // fusion_nodes_map 仅存 Node*，若图侧或嵌套子图生命周期与遍历不一致会导致悬垂指针；按 scope 保留 NodePtr 直至本函数结束。
+  std::map<int64_t, std::vector<ge::NodePtr>> fusion_subgraph_nodes_keepalive;
+  std::map<int64_t, std::vector<ge::ComputeGraphPtr>> graph_ptr_keepalive;
+  std::vector<ge::NodePtr> sub_node_ptr_tmp;
+  FE_LOGI("Start RecompileSubOpFromGraph, sub node size[%zu]", sub_nodes.size());
+ 
+  for (auto &sub_node : sub_nodes) {
+    // 1. 最外层节点空指针判断
+    if (sub_node == nullptr) {
+      FE_LOGW("sub_node is nullptr, skipped.");
+      continue;
+    }
+ 
+    ge::OpDescPtr sub_op_desc = sub_node->GetOpDesc();
+    if (sub_op_desc == nullptr) {
+      FE_LOGW("sub_op_desc is nullptr, node[%s] skipped.", sub_node->GetName().c_str());
+      continue;
+    }
+ 
+    int64_t imply_type = -1;
+    if (!ge::AttrUtils::GetInt(sub_op_desc, "_fe_imply_type", imply_type)) {
+      // 安全打印，避免 nullptr 导致 coredump
+      const char* name = sub_node->GetNamePtr() ? sub_node->GetNamePtr() : "null";
+      const char* type = sub_node->GetTypePtr() ? sub_node->GetTypePtr() : "null";
+      FE_LOGW("Node[%s, %s] is not aicore op, imply_type[%ld], will be skipped.",
+              name, type, imply_type);
+      continue;
+    }
+ 
+    ge::ComputeGraphPtr graph_ptr = nullptr;
+    if (!ge::AttrUtils::GetGraph(sub_op_desc, "_original_fusion_graph", graph_ptr)) {
+      FE_LOGI("Node[%s] is the single node scenario.", sub_node->GetName().c_str());
+      sub_node_tmp.clear();
+      sub_node_ptr_tmp.clear();
+      // 安全删除属性
+      (void)sub_op_desc->DelAttr("_kernelname");
+      (void)sub_op_desc->DelAttr("compile_info_json");
+      (void)sub_op_desc->DelAttr("compile_info_key");
+
+      sub_node_tmp.push_back(sub_node.get());
+      sub_node_ptr_tmp.push_back(sub_node);
+      
+      int32_t scope_id = ScopeAllocator::Instance().AllocateNegScopeId();
+      compile_info.fusion_nodes_map[scope_id] = sub_node_tmp;
+    } else {
+      if (graph_ptr == nullptr) {
+        FE_LOGI("Node[%s] with graph_ptr as nullptr.", sub_node->GetName().c_str());
+        continue;
+      }
+ 
+      sub_node_tmp.clear();
+      sub_node_ptr_tmp.clear();
+      graph_ptr_tmp.clear();
+      fusion_sub_nodes = graph_ptr->GetAllNodes();
+      FE_LOGI("Start RecompileSubOpFromGraph, fusion sub node size[%zu]", fusion_sub_nodes.size());
+ 
+      for (auto &fusion_sub_node : fusion_sub_nodes) {
+        if (fusion_sub_node == nullptr) {
+          FE_LOGE("fusion_sub_node is nullptr, skipping.");
+          continue;
+        }
+ 
+        ge::OpDescPtr fusion_sub_op_desc = fusion_sub_node->GetOpDesc();
+        if (fusion_sub_op_desc == nullptr) {
+          FE_LOGE("fusion_sub_op_desc is nullptr, node[%s] skipped.",
+                  fusion_sub_node->GetName().c_str());
+          continue;
+        }
+ 
+        int64_t fusion_imply_type = -1;
+        
+        const char* name = fusion_sub_node->GetNamePtr() ? fusion_sub_node->GetNamePtr() : "null";
+        const char* type = fusion_sub_node->GetTypePtr() ? fusion_sub_node->GetTypePtr() : "null";
+
+        if (!ge::AttrUtils::GetInt(fusion_sub_op_desc, "_fe_imply_type", fusion_imply_type)) {
+          FE_LOGW("Node[%s, %s] is not aicore op, imply_type[%ld], will be skipped.",
+                  name, type, fusion_imply_type); // 4. 修复变量错误
+          continue;
+        }
+
+        // 安全删除属性
+        (void)fusion_sub_op_desc->DelAttr("_kernelname");
+        (void)fusion_sub_op_desc->DelAttr("compile_info_json");
+        (void)fusion_sub_op_desc->DelAttr("compile_info_key");
+        (void)fusion_sub_op_desc->DelAttr("tvm_magic");
+        fusion_sub_node.get()->SetOwnerComputeGraph(graph_ptr);
+ 
+        FE_LOGI("fusion_sub_node is valid: %s", fusion_sub_node->GetName().c_str());
+        sub_node_tmp.push_back(fusion_sub_node.get());
+        sub_node_ptr_tmp.push_back(fusion_sub_node);
+        graph_ptr_tmp.push_back(graph_ptr);
+      }
+ 
+      if (!sub_node_tmp.empty()) {
+        int32_t scope_id = ScopeAllocator::Instance().AllocateNegScopeId();
+        fusion_subgraph_nodes_keepalive[scope_id] = sub_node_ptr_tmp;
+        graph_ptr_keepalive[scope_id] = graph_ptr_tmp;
+        compile_info.fusion_nodes_map[scope_id] = sub_node_tmp;
+        FE_LOGI("Fusion node scenario: scope_id=%d, node count=%zu",
+                scope_id, sub_node_tmp.size());
+ 
+        for (auto &node : sub_node_tmp) {
+          if (node == nullptr || node->GetOpDesc() == nullptr) {
+            continue;
+          }
+        }
+      }
+    }
+  }
+ 
+  // 遍历阶段安全加固
+  for (const auto &iter : compile_info.fusion_nodes_map) {
+    FE_LOGW("TEST coming into the round with scope_id %d.", iter.first);
+    for (auto &node : iter.second) {
+      // 5. 双重空指针保护
+      if (node == nullptr) {
+        FE_LOGW("node is nullptr in scope_id %d, skipped.", iter.first);
+        continue;
+      }
+ 
+      FE_LOGW("TEST SJM come here 1.");
+      ge::OpDescPtr op_desc = node->GetOpDesc();
+      if (op_desc == nullptr) {
+        FE_LOGW("Current op_desc is nullptr, node[%s] skipped.", node->GetName().c_str());
+        continue;
+      }
+ 
+      FE_LOGW("TEST SJM come here 2.");
+      FE_LOGW("TEST SetCustomFlag is coming here1 with Node [%s].", node->GetName().c_str());
+      FE_LOGW("TEST SetCustomFlag is coming here1 with OpDesc [%s].", op_desc->GetName().c_str());
+
+      op_desc->SetName(RemoveFusedNodePrefix(node->GetName()));
+      int64_t tmp_imply_type = -1;
+      if (!ge::AttrUtils::GetInt(op_desc, "_fe_imply_type", tmp_imply_type)) {
+        FE_LOGW("Failed to get fe_imply_type for Node [%s].", op_desc->GetName().c_str());
+      }
+      FE_LOGW("TEST SetCustomFlag succeed to get fe_imply_type for Node [%s].", op_desc->GetName().c_str());
+    }
+    FE_LOGW("TEST coming into the next round with scope_id %d.", iter.first);
+  }
+ 
+  FE_LOGI("Start to RecompileSubOpFromGraph, sub nodes size is %zu", sub_nodes.size());
+  Status status = op_store_adapter->CompileOp(compile_info);
+  if (status != SUCCESS) {
+    return FAILED;
+  }
+  for (auto &fusion_item : compile_info.fusion_nodes_map) {
+    int64_t scope_id = fusion_item.first;
+    ge::Node &node = *((fusion_item.second)[0]);
+    ge::OpDescPtr op_desc_ptr = node.GetOpDesc();
+    // find the json file path according to scope id
+    CompileResultMap::const_iterator json_iter = compile_info.compile_ret_map.find(scope_id);
+    if (json_iter == compile_info.compile_ret_map.cend() || json_iter->second.empty()) {
+      REPORT_FE_ERROR("[RecompileSubOpFromGraph][Compile][CompOpGetTvmJsInfo] Node[%s, %s]: json file of scopeId %ld is not found.",
+                      op_desc_ptr->GetName().c_str(), op_desc_ptr->GetType().c_str(), scope_id);
+      return FAILED;
+    }
+ 
+    // package tvm json info
+    TbeJsonFileParsePtr parse_ptr = nullptr;
+    FE_MAKE_SHARED(parse_ptr = std::make_shared<TbeJsonFileParse>(node), return FAILED);
+    if (parse_ptr->PackageTvmJsonInfo(json_iter->second[0]) != SUCCESS) {
+      REPORT_FE_ERROR("[RecompileSubOpFromGraph][Compile][CompOpGetTvmJsInfo] Node[%s, %s]: failed to package tvm json info.",
+                      op_desc_ptr->GetName().c_str(), op_desc_ptr->GetType().c_str());
+      return FAILED;
+    }
+  }
+  return SUCCESS;
+}
 
 Status FEGraphOptimizer::OptimizeGraphBeforeBuild(ge::ComputeGraph& graph) {
   if (PlatformUtils::Instance().IsEnableL2CacheCmo()) {
@@ -1911,6 +2100,25 @@ Status FEGraphOptimizer::OptimizeGraphBeforeBuild(ge::ComputeGraph& graph) {
   op_setter_ptr_->DeleteFusionScope(graph);
   if (CheckExportFusionResCond(graph)) {
     FusionStatisticWriter::Instance().WriteAllFusionInfoToJsonFile();
+  }
+  Status ret = RecompileSubOpFromGraph(graph);
+  auto sub_nodes = graph.GetAllNodes();
+  FE_LOGI("SJMMM test the graph, sub node size[%zu]", sub_nodes.size());
+  for (auto &sub_node : sub_nodes) {
+    ge::OpDescPtr sub_op_desc = sub_node->GetOpDesc();
+ 
+    ge::OpKernelBinPtr tbe_kernel_ptr = nullptr;
+    tbe_kernel_ptr = sub_op_desc->TryGetExtAttr(ge::OP_EXTATTR_NAME_TBE_KERNEL, tbe_kernel_ptr);
+    if (tbe_kernel_ptr == nullptr) {
+      FE_LOGW("Node[%s, %s] with tbe_kernel_ptr as nullptr.", sub_node->GetNamePtr(), sub_node->GetTypePtr());
+    } else {
+      FE_LOGW("Node[%s, %s] with tbe_kernel_ptr has value.", sub_node->GetNamePtr(), sub_node->GetTypePtr());
+    }
+  }
+  
+  if (ret != SUCCESS) {
+        FE_LOGE("[Optimize][DoSubOpCompile] failed, ret:%u, graph_name:%s", ret, graph.GetName().c_str());
+        return ret;
   }
   return SUCCESS;
 }

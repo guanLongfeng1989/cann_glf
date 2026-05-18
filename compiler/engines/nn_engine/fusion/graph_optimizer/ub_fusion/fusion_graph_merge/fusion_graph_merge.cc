@@ -1761,27 +1761,27 @@ void FusionGraphMerge::DelAttrsInOriginalFusionOpGraph(ge::NodePtr &node) const 
   node_op_desc->DelAttr(COMPILE_INFO_JSON);
 }
 
-static bool IsNeedCreateOriginalFusion() {
-  std::string env_ge_graph = Configuration::Instance(AI_CORE_NAME).GetDumpGeGraph();
-  std::string env_graph_level = Configuration::Instance(AI_CORE_NAME).GetDumpGraphLevel();
-  FE_LOGD("The value of dump ge graph is [%s] and the value of dump graph level is [%s].",
-          env_ge_graph.c_str(), env_graph_level.c_str());
-  if ((env_ge_graph.empty()) || (env_graph_level.empty())) {
-    FE_LOGD("The environment variable of DUMP_GE_GRAPH or DUMP_GRAPH_LEVEL does not exist, do not need to create "
-            "original fusion graph.");
-    return true;
-  } else if (env_graph_level != kMaxDumpGraphLevel) {
-    return true;
-  }
-  return false;
-}
+// static bool IsNeedCreateOriginalFusion() {
+//   std::string env_ge_graph = Configuration::Instance(AI_CORE_NAME).GetDumpGeGraph();
+//   std::string env_graph_level = Configuration::Instance(AI_CORE_NAME).GetDumpGraphLevel();
+//   FE_LOGD("The value of dump ge graph is [%s] and the value of dump graph level is [%s].",
+//           env_ge_graph.c_str(), env_graph_level.c_str());
+//   if ((env_ge_graph.empty()) || (env_graph_level.empty())) {
+//     FE_LOGD("The environment variable of DUMP_GE_GRAPH or DUMP_GRAPH_LEVEL does not exist, do not need to create "
+//             "original fusion graph.");
+//     return true;
+//   } else if (env_graph_level != kMaxDumpGraphLevel) {
+//     return true;
+//   }
+//   return false;
+// }
 
 void FusionGraphMerge::CreateOriginalFusionOpGraph(ge::NodePtr &fus_node_ptr, vector<ge::NodePtr> &fus_nodelist) const {
-  if (!UnknownShapeUtils::IsUnknownShapeOp(*fus_node_ptr->GetOpDesc()) && IsNeedCreateOriginalFusion()) {
-    FE_LOGD("Op[name:%s] is known shape op, and do not need to create original fusion graph.",
-            fus_node_ptr->GetName().c_str());
-    return;
-  }
+  // if (!UnknownShapeUtils::IsUnknownShapeOp(*fus_node_ptr->GetOpDesc()) && IsNeedCreateOriginalFusion()) {
+  //   FE_LOGD("Op[name:%s] is known shape op, and do not need to create original fusion graph.",
+  //           fus_node_ptr->GetName().c_str());
+  //   return;
+  // }
   ge::CompleteGraphBuilder builder("fused_nodes");
   vector<std::string> node_name_list;
   for (auto &node : fus_nodelist) {

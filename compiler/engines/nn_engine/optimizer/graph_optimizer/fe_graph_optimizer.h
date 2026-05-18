@@ -219,6 +219,7 @@ class FEGraphOptimizer : public ge::GraphOptimizer {
 
   Status OptimizeSubgraphOfPrecompiledOp(ge::ComputeGraph &graph, const KernelLookup &lookup) override;
 
+  Status RecompileSubOpFromGraph(ge::ComputeGraph &graph);
  private:
   void FeedStreamCtrlMap(ge::NodePtr &node, int64_t &event_id, StreamCtrlMap &stream_ctrls) const;
 
