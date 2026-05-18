@@ -229,7 +229,7 @@ ge::graphStatus GeApiWrapper_TensorDesc_SetFormat(ge::TensorDesc *tensor_desc, C
 C_Format GeApiWrapper_TensorDesc_GetOriginFormat(const ge::TensorDesc *tensor_desc);
 ge::graphStatus GeApiWrapper_TensorDesc_SetOriginFormat(ge::TensorDesc *tensor_desc, C_Format format);
 C_DataType GeApiWrapper_TensorDesc_GetDataType(const ge::TensorDesc *tensor_desc);
-C_DataType GeApiWrapper_TensorDesc_GetDataType(const ge::TensorDesc *tensor_desc);
+// C_DataType GeApiWrapper_TensorDesc_GetDataType(const ge::TensorDesc *tensor_desc);
 ge::graphStatus GeApiWrapper_TensorDesc_SetDataType(ge::TensorDesc *tensor_desc, C_DataType dtype);
 ge::graphStatus GeApiWrapper_Graph_LoadFromAir(ge::Graph *graph, const char_t *file_name);
 ge::graphStatus GeApiWrapper_Graph_AddControlEdge(ge::Graph *graph, ge::GNode &src_node, ge::GNode &dst_node);
