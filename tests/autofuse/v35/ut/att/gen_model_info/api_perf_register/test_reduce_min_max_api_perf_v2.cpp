@@ -479,14 +479,21 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaTreeReductionCostIncreasesWithFirst)
 
 TEST_F(UTestReduceMinMaxApiPerfV2, RaPipeBarrierVPerfIsZeroInFirstPhase)
 {
-  auto context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(64)});
+  auto base_context = MakeRaContext(kFloat16, {CreateExpr(8), CreateExpr(64)});
+  auto merge_context = base_context;
+  merge_context.merge_mode = ascendcapi_v2::ReduceMergeMode::kMergeByElementwise;
+  merge_context.merge_size = CreateExpr(128);
 
-  PerfOutputInfo perf;
-  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
+  PerfOutputInfo base_perf;
+  PerfOutputInfo merge_perf;
+  PerfOutputInfo elementwise_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(base_context, base_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(merge_context, merge_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcperf_v2::MaxPerf(MakeNodeDetail(kFloat16, {CreateExpr(128)}), elementwise_perf), ge::SUCCESS);
 
-  const std::string pipe = PipeString(perf, PipeType::AIV_VEC);
-  EXPECT_FALSE(pipe.empty());
-  EXPECT_EQ(pipe.find("850"), std::string::npos);
+  Expr merge_delta = ResolvedPipeExpr(merge_perf, PipeType::AIV_VEC) - ResolvedPipeExpr(base_perf, PipeType::AIV_VEC);
+  merge_delta.Simplify();
+  EXPECT_EQ(Str(merge_delta), Str(ResolvedPipeExpr(elementwise_perf, PipeType::AIV_VEC)));
 }
 
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseDoesNotAddCopyCost)
