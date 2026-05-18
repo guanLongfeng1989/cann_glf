@@ -54,7 +54,9 @@ find_package_handle_standard_args(openssl
 
 if(OPENSSL_FOUND) 
     set(OPENSSL_INCLUDE_DIR ${OPENSSL_INCLUDE}) 
-
+    message("yyyyyyyyyyyyyyyyyyyy OPENSSL_INCLUDE: ${OPENSSL_INCLUDE}")
+    message("yyyyyyyyyyyyyyyyyyyy CRYPTO_STATIC_LIBRARY: ${CRYPTO_STATIC_LIBRARY}")
+    message("yyyyyyyyyyyyyyyyyyyy SSL_STATIC_LIBRARY: ${SSL_STATIC_LIBRARY}")
 
     add_library(crypto_static STATIC IMPORTED GLOBAL) 
     set_target_properties(crypto_static PROPERTIES 
