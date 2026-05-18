@@ -11,6 +11,7 @@
 #include "common/helper/custom_op_so_loader.h"
 
 #include <cerrno>
+#include <chrono>
 #include <cinttypes>
 #include <cstddef>
 #include <cstdint>
@@ -49,6 +50,11 @@ constexpr const char_t *kProcFdPrefix = "/proc/self/fd/";
 constexpr const char_t *kNoDiskFallbackHint = "strict no-disk-fallback is enabled.";
 constexpr const char *kReleaseOpsRegInfoSymbol = "ReleaseOpsRegInfo";
 constexpr size_t kSha256DigestSize = SHA256_DIGEST_LENGTH;
+#ifdef GE_ENABLE_UT
+constexpr auto kLoadingOwnerWaitTimeout = std::chrono::milliseconds(500);
+#else
+constexpr auto kLoadingOwnerWaitTimeout = std::chrono::seconds(300);
+#endif
 
 using ReleaseOpsRegInfoFunc = void (*)();
 
@@ -330,7 +336,16 @@ Status CustomOpSoLoader::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custo
 
     if (!is_loading_owner) {
       std::unique_lock<std::mutex> lock(mutex_);
-      loading_state->cv.wait(lock, [&loading_state]() { return !loading_state->loading; });
+      const bool owner_finished = loading_state->cv.wait_for(lock, kLoadingOwnerWaitTimeout,
+                                                             [&loading_state]() { return !loading_state->loading; });
+      if (!owner_finished) {
+        GELOGE(FAILED,
+               "[CustomOpSoLoader] wait custom op so[%s] fingerprint[%s] owner loading timeout after %lld ms.",
+               so_bin->GetSoName().c_str(), fingerprint_key.c_str(),
+               static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                   kLoadingOwnerWaitTimeout).count()));
+        return FAILED;
+      }
       if ((loading_state->status == SUCCESS) && (loading_state->handle != nullptr)) {
         GELOGI("[CustomOpSoLoader] custom op so[%s] fingerprint[%s] loaded by in-flight owner, reuse lease.",
                so_bin->GetSoName().c_str(), fingerprint_key.c_str());
