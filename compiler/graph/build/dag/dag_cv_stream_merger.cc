@@ -1009,7 +1009,7 @@ graphStatus CvStreamMerger::Merge(const DAGGraph& dag,
       return graphStatus::FAILED;
     }
     if (options_.main_stream < 0) {
-      MINIDAG_LOG_ERROR("CV strategy4 main stream must be greater than or equal to 0.");
+      MINIDAG_LOG_ERROR("CV MainStream main stream must be greater than or equal to 0.");
       return graphStatus::FAILED;
     }
   }

@@ -19,24 +19,24 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
   MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld",
                    graph.GetName().c_str(), graph.GetNodeCount(),
                    config.max_stream_id, config.base_stream_id);
-  // 1. 构建节点ID映射（1-based索引，适配HopcroftKarp）
+  // 1. 构建节点ID映射（为路径覆盖算法建立节点索引）
   auto all_nodes = graph.GetAllNodes();
   int32_t node_num = static_cast<int32_t>(all_nodes.size());
   std::map<int32_t, std::shared_ptr<DAGNode>> id_to_node;
   std::map<std::shared_ptr<DAGNode>, int32_t> node_to_id;
-  int32_t id = 1;  // HopcroftKarp使用1-based索引
+  int32_t id = 1;  // 1-based索引便于二分图匹配
   for (auto& node : all_nodes) {
     id_to_node[id] = node;
     node_to_id[node] = id++;
   }
 
-  // 2. 构建HopcroftKarp算法并添加边
+  // 2. 构建DAG边的二分图表示（用于计算最小路径覆盖）
   HopcroftKarp hk(node_num);
   for (auto& src : all_nodes) {
     int32_t u = node_to_id[src];
     for (auto& dst : src->GetOutputNodes()) {
       int32_t v = node_to_id[dst];
-      // HopcroftKarp内部使用 u -> v+node_num 的拆点表示
+      // 拆点二分图：左部为源节点，右部为目标节点（偏移node_num）
       hk.AddEdge(u, v + node_num, 1);
     }
   }
@@ -45,12 +45,12 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
   hk.MinStreamCover();
   auto routes = hk.GetRoutes();  // 返回1-based节点索引路由
 
-  // 4. 转换为0-based节点索引路由（适配CvStreamMerger）
+  // 4. 转换为0-based节点索引路由（供流合并算法使用）
   std::vector<std::vector<int32_t>> index_routes;
   for (auto& route : routes) {
     std::vector<int32_t> converted_route;
     for (auto& node_id : route) {
-      // HopcroftKarp返回1-based索引，转换为0-based
+      // 算法内部使用1-based索引，转为0-based索引与DAGGraph一致
       converted_route.push_back(node_id - 1);
     }
     index_routes.push_back(converted_route);
