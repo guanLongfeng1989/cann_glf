@@ -125,6 +125,7 @@ Status fusion::DecomposePass::Run(GraphPtr &graph, CustomPassContext &pass_conte
   return is_changed ? SUCCESS : NOT_CHANGED;
 }
 
+// 11
 bool DecomposePass::MeetRequirements(const GNode &matched_node) {
   (void)matched_node;
   return true;

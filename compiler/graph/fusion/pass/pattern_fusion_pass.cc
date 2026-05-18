@@ -77,6 +77,7 @@ Status PatternFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context) 
   return is_changed ? SUCCESS : NOT_CHANGED;
 }
 
+// 111
 bool PatternFusionPass::MeetRequirements(const unique_ptr<MatchResult> &match_result) {
   (void) match_result;
   return true;
