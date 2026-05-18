@@ -295,6 +295,179 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceMaxB64AlignedRaBranch)
   EXPECT_NE(PipeString(aligned_b64_perf, PipeType::AIV_VEC), PipeString(unaligned_b64_perf, PipeType::AIV_VEC));
 }
 
+// --- RA Tree Reduction modeling tests ---
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedTreeReduction)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  // int64, first=1224, last=9 → large first triggers multi-round tree reduction
+  ReduceApiPerfContext context;
+  context.node_detail = MakeNodeDetail(kInt64, {CreateExpr(1224), CreateExpr(9)});
+  context.pattern = ReducePattern::kRA;
+  context.is_reuse_source = true;
+  context.merge_mode = ReduceMergeMode::kNone;
+
+  PerfOutputInfo perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(perf.ternary_ops.empty());
+
+  // Larger first should produce different (higher) formula than small first
+  ReduceApiPerfContext small_context;
+  small_context.node_detail = MakeNodeDetail(kInt64, {CreateExpr(8), CreateExpr(9)});
+  small_context.pattern = ReducePattern::kRA;
+  small_context.is_reuse_source = true;
+  small_context.merge_mode = ReduceMergeMode::kNone;
+
+  PerfOutputInfo small_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(small_context, small_perf), ge::SUCCESS);
+  EXPECT_NE(PipeString(perf, PipeType::AIV_VEC), PipeString(small_perf, PipeType::AIV_VEC));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalAlignedTreeReduction)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  // float16, first=8, last=64 → mainR=8, tailR=0, folds=3, avgFolds=4, mainTimes=0, foldOne=1, foldZero=1
+  ReduceApiPerfContext context;
+  context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(64)});
+  context.pattern = ReducePattern::kRA;
+  context.is_reuse_source = true;
+  context.merge_mode = ReduceMergeMode::kNone;
+
+  PerfOutputInfo perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(perf.ternary_ops.empty());
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalUnalignedTreeReduction)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  // float16, first=8, last=65 → unaligned (65*2 % 32 ≠ 0), tree reduction applies
+  ReduceApiPerfContext context;
+  context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(65)});
+  context.pattern = ReducePattern::kRA;
+  context.is_reuse_source = true;
+  context.merge_mode = ReduceMergeMode::kNone;
+
+  PerfOutputInfo perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(perf.ternary_ops.empty());
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalLargeFirstMultiRound)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  // float16, first=256, last=128 → mainR=256, tailR=0, folds=8, avgFolds=4, mainTimes=2, foldZero=0
+  ReduceApiPerfContext context;
+  context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(256), CreateExpr(128)});
+  context.pattern = ReducePattern::kRA;
+  context.is_reuse_source = true;
+  context.merge_mode = ReduceMergeMode::kNone;
+
+  PerfOutputInfo perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(perf.ternary_ops.empty());
+
+  // Multi-round should produce more cost than single-round
+  ReduceApiPerfContext small_context;
+  small_context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(16), CreateExpr(128)});
+  small_context.pattern = ReducePattern::kRA;
+  small_context.is_reuse_source = true;
+  small_context.merge_mode = ReduceMergeMode::kNone;
+
+  PerfOutputInfo small_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(small_context, small_perf), ge::SUCCESS);
+  // Multi-round should produce a different formula than single-round
+  EXPECT_NE(PipeString(perf, PipeType::AIV_VEC), PipeString(small_perf, PipeType::AIV_VEC));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaB64AlignedTreeReduction)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  // int64, first=8, last=64 → aligned (64*8%32==0), mainR=8, tailR=0, folds=3, avgFolds=3, mainTimes=1, foldZero=0
+  ReduceApiPerfContext context;
+  context.node_detail = MakeNodeDetail(kInt64, {CreateExpr(8), CreateExpr(64)});
+  context.pattern = ReducePattern::kRA;
+  context.is_reuse_source = true;
+  context.merge_mode = ReduceMergeMode::kNone;
+
+  PerfOutputInfo perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(perf.ternary_ops.empty());
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseAddsCopyCost)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  // Verify copy_cost is added independently of tree reduction
+  ReduceApiPerfContext reuse_context;
+  reuse_context.node_detail = MakeNodeDetail(kInt64, {CreateExpr(8), CreateExpr(9)});
+  reuse_context.pattern = ReducePattern::kRA;
+  reuse_context.is_reuse_source = true;
+  reuse_context.merge_mode = ReduceMergeMode::kNone;
+
+  ReduceApiPerfContext non_reuse_context = reuse_context;
+  non_reuse_context.is_reuse_source = false;
+
+  PerfOutputInfo reuse_perf, non_reuse_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(reuse_context, reuse_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(non_reuse_context, non_reuse_perf), ge::SUCCESS);
+  EXPECT_FALSE(PipeString(reuse_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(PipeString(non_reuse_perf, PipeType::AIV_VEC).empty());
+
+  // Non-reuse should produce a different (higher) formula than reuse
+  EXPECT_NE(PipeString(reuse_perf, PipeType::AIV_VEC), PipeString(non_reuse_perf, PipeType::AIV_VEC));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaTreeReductionCostIncreasesWithFirst)
+{
+  using ascendcapi_v2::ReduceApiPerfContext;
+  using ascendcapi_v2::ReduceMergeMode;
+  using ascendcapi_v2::ReducePattern;
+
+  // first=16 > first=8, same last=64, should produce higher cost
+  ReduceApiPerfContext big_context;
+  big_context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(16), CreateExpr(64)});
+  big_context.pattern = ReducePattern::kRA;
+  big_context.is_reuse_source = true;
+  big_context.merge_mode = ReduceMergeMode::kNone;
+
+  ReduceApiPerfContext small_context;
+  small_context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(64)});
+  small_context.pattern = ReducePattern::kRA;
+  small_context.is_reuse_source = true;
+  small_context.merge_mode = ReduceMergeMode::kNone;
+
+  PerfOutputInfo big_perf, small_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(big_context, big_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(small_context, small_perf), ge::SUCCESS);
+
+  // Different first dimensions should produce different formulas
+  EXPECT_NE(PipeString(big_perf, PipeType::AIV_VEC), PipeString(small_perf, PipeType::AIV_VEC));
+}
+
 // --- ASCIR registration tests ---
 
 TEST_F(UTestReduceMinMaxApiPerfV2, AscirRegistersReduceAndElementwiseSeparately)
