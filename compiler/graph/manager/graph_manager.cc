@@ -419,8 +419,10 @@ Status SaveRootModel(const GeRootModelPtr &ge_root_model, ModelBufferData &model
 
 Status OptimizeTensorMove(ge::ComputeGraphPtr &compute_graph) {
   GE_CHK_STATUS(InitRWConflictCheck(compute_graph), "InitRWConflictCheck failed");
+
   NamesToPass names_to_passes;
   TensorMoveDeletePass tensor_move_delete_pass;
+  GE_CHK_STATUS(tensor_move_delete_pass.Init(compute_graph), "TensorMoveDeletePass Init failed.");
 
   names_to_passes.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
   GE_TRACE_START(names_to_passes);

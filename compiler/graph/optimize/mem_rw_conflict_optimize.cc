@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -1059,7 +1059,7 @@ Status InitRWConflictCheck(const ComputeGraphPtr &compute_graph) {
                 "Mark ref relations failed for %s", compute_graph->GetName().c_str());
   const auto &sub_graph_vec = compute_graph->GetAllSubgraphs();
   if (sub_graph_vec.empty()) {
-    GELOGD("No sub graph here. Ignore memory conflict handle.");
+    GELOGI("No subgraph found in graph %s. Skip RW type marking for subgraphs.", compute_graph->GetName().c_str());
     return SUCCESS;
   }
   Status ret = MarkRWTypeForAllSubgraph(sub_graph_vec);
@@ -1091,4 +1091,16 @@ bool WouldDeleteTensorMoveCauseRWConflict(
   }
   return false;
 }
+
+bool IsNodeInputWritable(const NodePtr &node, uint32_t index) {
+  if ((node == nullptr) || (node->GetOpDesc() == nullptr)) {
+    return false;
+  }
+  auto in_rw_type = GetInputRWTypeByIndex(node, index, true);
+  const bool is_writable = (in_rw_type == InputRWType::kWriteable || in_rw_type == InputRWType::kScopeWriteable);
+  GELOGI("Node %s input %u RW type: %d, writable=%s.",
+         node->GetName().c_str(), index, static_cast<int>(in_rw_type), is_writable ? "true" : "false");
+  return is_writable;
+}
+
 }  // namespace ge

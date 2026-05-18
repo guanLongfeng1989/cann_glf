@@ -31,6 +31,9 @@ struct TensorMoveDeleteContext {
   NodePtr tensor_move;
   std::vector<std::pair<NodePtr, OutDataAnchorPtr>> path_to_source_node;
   std::vector<std::pair<NodePtr, NodePtr>> pending_control_edges;
+  AnchorToSymbol *anchor_to_symbol = nullptr;
+  SymbolToAnchors *symbol_to_anchors = nullptr;
+  bool has_symbol_table = false;
 };
 using DeleteRule = std::function<bool(TensorMoveDeleteContext &)>;
 
@@ -307,52 +310,6 @@ bool HasRefOutputFromInput(const NodePtr &node, const int32_t input_idx) {
   return false;
 }
 
-bool HasInplaceWriteFromInput(const NodePtr &node, const int32_t input_idx) {
-  GE_WARN_ASSERT((node) != nullptr);
-  GE_WARN_ASSERT((node->GetOpDesc()) != nullptr);
-  for (const auto &output_desc : node->GetOpDesc()->GetAllOutputsDescPtr()) {
-    int32_t inplace_input_idx = -1;
-    if (AttrUtils::GetInt(output_desc, INPLACE_SUPPORT_INPUT_INDEX, inplace_input_idx) &&
-        (inplace_input_idx == input_idx)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool HasAtomicWriteFromInput(const NodePtr &node, const int32_t input_idx) {
-  GE_WARN_ASSERT((node) != nullptr);
-  GE_WARN_ASSERT((node->GetOpDesc()) != nullptr);
-  if (!node->GetOpDesc()->HasAttr(ATOMIC_ATTR_OUTPUT_INDEX)) {
-    return false;
-  }
-
-  std::vector<int64_t> atomic_output_indexes;
-  if (!AttrUtils::GetListInt(node->GetOpDesc(), ATOMIC_ATTR_OUTPUT_INDEX, atomic_output_indexes)) {
-    GELOGI("Node %s has attr %s but failed to parse output indexes, treat as source overwrite conservatively.",
-           node->GetName().c_str(), ATOMIC_ATTR_OUTPUT_INDEX.c_str());
-    return true;
-  }
-  for (const auto output_idx : atomic_output_indexes) {
-    if ((output_idx < 0) || (output_idx > static_cast<int64_t>(std::numeric_limits<int32_t>::max()))) {
-      GELOGI("Node %s has invalid atomic output index %ld, treat as source overwrite conservatively.",
-             node->GetName().c_str(), output_idx);
-      return true;
-    }
-    const auto out_anchor = node->GetOutDataAnchor(static_cast<int32_t>(output_idx));
-    if (out_anchor == nullptr) {
-      GELOGI("Node %s atomic output index %ld has no out anchor, treat as source overwrite conservatively.",
-             node->GetName().c_str(), output_idx);
-      return true;
-    }
-    int32_t reuse_in_idx = -1;
-    if (GraphUtils::IsRefFromInput(out_anchor, reuse_in_idx) && (reuse_in_idx == input_idx)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /**
  * @brief 检查"旁路消费者"（sibling consumer，即除 TensorMove 外另一个读同一份源数据的消费节点）
  *        在结构上是否允许删除 TensorMove
@@ -411,21 +368,74 @@ bool IsSiblingConsumerDeletable(const NodePtr &tensor_move_node, const InDataAnc
 }
 
 /**
+ * @brief 检查节点指定输入端口是否通过 inplace 机制写回输出
+ */
+bool HasInplaceWriteFromInput(const NodePtr &node, const int32_t input_idx) {
+  GE_WARN_ASSERT((node) != nullptr);
+  GE_WARN_ASSERT((node->GetOpDesc()) != nullptr);
+  for (const auto &output_desc : node->GetOpDesc()->GetAllOutputsDescPtr()) {
+    int32_t inplace_input_idx = -1;
+    if (AttrUtils::GetInt(output_desc, INPLACE_SUPPORT_INPUT_INDEX, inplace_input_idx) &&
+        (inplace_input_idx == input_idx)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * @brief 检查节点指定输入端口是否通过 atomic 输出引用写回
+ */
+bool HasAtomicWriteFromInput(const NodePtr &node, const int32_t input_idx) {
+  GE_WARN_ASSERT((node) != nullptr);
+  GE_WARN_ASSERT((node->GetOpDesc()) != nullptr);
+  if (!node->GetOpDesc()->HasAttr(ATOMIC_ATTR_OUTPUT_INDEX)) {
+    return false;
+  }
+
+  std::vector<int64_t> atomic_output_indexes;
+  if (!AttrUtils::GetListInt(node->GetOpDesc(), ATOMIC_ATTR_OUTPUT_INDEX, atomic_output_indexes)) {
+    GELOGI("Node %s has attr %s but failed to parse output indexes, treat as source overwrite conservatively.",
+           node->GetName().c_str(), ATOMIC_ATTR_OUTPUT_INDEX.c_str());
+    return true;
+  }
+  for (const auto output_idx : atomic_output_indexes) {
+    if ((output_idx < 0) || (output_idx > static_cast<int64_t>(std::numeric_limits<int32_t>::max()))) {
+      GELOGI("Node %s has invalid atomic output index %ld, treat as source overwrite conservatively.",
+             node->GetName().c_str(), output_idx);
+      return true;
+    }
+    const auto out_anchor = node->GetOutDataAnchor(static_cast<int32_t>(output_idx));
+    if (out_anchor == nullptr) {
+      GELOGI("Node %s atomic output index %ld has no out anchor, treat as source overwrite conservatively.",
+             node->GetName().c_str(), output_idx);
+      return true;
+    }
+    int32_t reuse_in_idx = -1;
+    if (GraphUtils::IsRefFromInput(out_anchor, reuse_in_idx) && (reuse_in_idx == input_idx)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * @brief 检查一个节点是否会通过指定输入端口覆写源节点的内存
  *
- * 覆盖两种写回情形：
- *   1. 声明了 inplace 写回：输出 desc 上的 INPLACE_SUPPORT_INPUT_INDEX 指向该输入端口；
- *   2. 带 atomic 输出属性，且对应 atomic 输出通过 Ref/ReuseInput 复用该输入端口。
- *
- * 这两种写回都只发生在节点自己执行的窗口内。上层既会在"旁路消费者"侧调用它（判断旁路
- * 会不会改写 source，决定是否需要外部 ctrl 保序），也会在"TM 后继"侧调用它（判断删 TM
- * 后 TM 后继会不会也盯着 source 写）。
+ * 覆盖三种覆写情形：
+ *   1. 输入读写类型为 kWriteable / kScopeWriteable（ref 输入 / while / modify_input 等）
+ *   2. 声明了 inplace 写回：输出 desc 上的 INPLACE_SUPPORT_INPUT_INDEX 指向该输入端口
+ *   3. 带 atomic 输出属性，且对应 atomic 输出通过 Ref/ReuseInput 复用该输入端口
  *
  * @return true 会覆写源内存；false 是纯读取，无覆写风险。
  */
 bool WillNodeOverwriteSourceMemory(const NodePtr &node, const int32_t source_input_idx) {
   GE_WARN_ASSERT((node) != nullptr);
   GE_WARN_ASSERT((node->GetOpDesc()) != nullptr);
+
+  if (IsNodeInputWritable(node, static_cast<uint32_t>(source_input_idx))) {
+    return true;
+  }
   if (HasInplaceWriteFromInput(node, source_input_idx)) {
     return true;
   }
@@ -438,12 +448,18 @@ bool WillNodeOverwriteSourceMemory(const NodePtr &node, const int32_t source_inp
 bool WouldTMSuccessorsOverwriteSource(const TensorMoveDeleteContext &ctx) {
   const auto &tm = ctx.tensor_move;
   const auto tm_out = tm->GetOutDataAnchor(0);
-  if (tm_out == nullptr) return true;
+  if (tm_out == nullptr) {
+    return true;
+  }
 
   for (const auto &succ_in : tm_out->GetPeerInDataAnchors()) {
-    if (succ_in == nullptr) continue;
+    if (succ_in == nullptr) {
+      continue;
+    }
     const auto succ = succ_in->GetOwnerNode();
-    if (succ == nullptr) continue;
+    if (succ == nullptr) {
+      continue;
+    }
     if (WillNodeOverwriteSourceMemory(succ, succ_in->GetIdx())) {
       GELOGI("TM %s successor %s(in:%d) overwrites source memory, cannot delete.",
              tm->GetName().c_str(), succ->GetName().c_str(), succ_in->GetIdx());
@@ -845,18 +861,28 @@ DeleteRule CheckRWConflictOnDelete = [](const TensorMoveDeleteContext &ctx) {
   const auto &tm = ctx.tensor_move;
   const auto tm_in = tm->GetInDataAnchor(0);
   const auto tm_out = tm->GetOutDataAnchor(0);
-  if ((tm_in == nullptr) || (tm_out == nullptr)) return false;
+  if ((tm_in == nullptr) || (tm_out == nullptr)) {
+    return false;
+  }
 
   const auto peer_out = tm_in->GetPeerOutAnchor();
-  if (peer_out == nullptr) return false;
+  if (peer_out == nullptr) {
+    return false;
+  }
   auto src_node = peer_out->GetOwnerNode();
-  if (src_node == nullptr) return false;
+  if (src_node == nullptr) {
+    return false;
+  }
   uint32_t src_out_idx = static_cast<uint32_t>(peer_out->GetIdx());
 
   for (const auto &succ_in : tm_out->GetPeerInDataAnchors()) {
-    if (succ_in == nullptr) continue;
+    if (succ_in == nullptr) {
+      continue;
+    }
     auto tm_succ = succ_in->GetOwnerNode();
-    if (tm_succ == nullptr) continue;
+    if (tm_succ == nullptr) {
+      continue;
+    }
     if (WouldDeleteTensorMoveCauseRWConflict(
             src_node, src_out_idx, tm_succ,
             static_cast<uint32_t>(succ_in->GetIdx()))) {
@@ -873,28 +899,45 @@ DeleteRule CheckMemLayoutConflictOnDelete = [](const TensorMoveDeleteContext &ct
   const auto &tm = ctx.tensor_move;
   const auto tm_in = tm->GetInDataAnchor(0);
   const auto tm_out = tm->GetOutDataAnchor(0);
-  if ((tm_in == nullptr) || (tm_out == nullptr)) return false;
+  if ((tm_in == nullptr) || (tm_out == nullptr)) {
+    return false;
+  }
+  if (!ctx.has_symbol_table) {
+    return true;
+  }
 
-  const auto peer_out = tm_in->GetPeerOutAnchor();
-  if (peer_out == nullptr) return false;
-  auto src_node = peer_out->GetOwnerNode();
-  if (src_node == nullptr) return false;
-  int32_t src_out_idx = peer_out->GetIdx();
+  NodeIndexIO in_io(tm, 0, kIn);
+  NodeIndexIO out_io(tm, 0, kOut);
+  const auto in_iter = ctx.anchor_to_symbol->find(in_io.ToString());
+  const auto out_iter = ctx.anchor_to_symbol->find(out_io.ToString());
+  if ((in_iter == ctx.anchor_to_symbol->end()) || (out_iter == ctx.anchor_to_symbol->end())) {
+    GELOGW("Symbol not found for TM %s, conservatively keep.", tm->GetName().c_str());
+    return false;
+  }
+  if (in_iter->second == out_iter->second) {
+    return true;
+  }
 
-  auto graph = src_node->GetOwnerComputeGraph();
-  if (graph == nullptr) return false;
+  AnchorToSymbol tmp_anchor_to_symbol;
+  SymbolToAnchors tmp_symbol_to_anchors;
+  MemLayoutConflictUtil::ConstructSingleNodeSymbolTable(in_iter->second, out_iter->second,
+      *ctx.anchor_to_symbol, *ctx.symbol_to_anchors,
+      tmp_anchor_to_symbol, tmp_symbol_to_anchors);
 
-  for (const auto &succ_in : tm_out->GetPeerInDataAnchors()) {
-    if (succ_in == nullptr) continue;
-    auto tm_succ = succ_in->GetOwnerNode();
-    if (tm_succ == nullptr) continue;
-    if (MemLayoutConflictUtil::WouldDeleteTensorMoveCauseMemConflict(
-            src_node, src_out_idx, tm_succ, succ_in->GetIdx(), graph)) {
-      GELOGI("Keep TM %s: mem layout conflict between %s(out:%d) and %s(in:%d).",
-             tm->GetName().c_str(), src_node->GetName().c_str(), src_out_idx,
-             tm_succ->GetName().c_str(), succ_in->GetIdx());
-      return false;
-    }
+  auto graph = tm->GetOwnerComputeGraph();
+  if (graph == nullptr) {
+    return false;
+  }
+  bool has_conflict = false;
+  if (MemLayoutConflictUtil::IsGraphExistMemConflictSymbol(
+          graph, tmp_anchor_to_symbol, tmp_symbol_to_anchors, has_conflict) != SUCCESS) {
+    GELOGW("IsGraphExistMemConflictSymbol failed for TM %s, conservatively keep.", tm->GetName().c_str());
+    return false;
+  }
+  if (has_conflict) {
+    GELOGI("Keep TM %s: mem layout conflict after merging symbols %s and %s.",
+           tm->GetName().c_str(), in_iter->second.c_str(), out_iter->second.c_str());
+    return false;
   }
   return true;
 };
@@ -972,6 +1015,32 @@ Status ApplyPendingControlEdges(
   }
   return SUCCESS;
 }
+}  // anonymous namespace
+
+Status TensorMoveDeletePass::Init(const ComputeGraphPtr &compute_graph) {
+  GE_CHECK_NOTNULL(compute_graph);
+  GE_CHK_STATUS(compute_graph->TopologicalSorting(),
+                "TopologicalSorting failed before building symbol table.");
+  GE_CHK_STATUS(GraphUtils::GetRefMapping(compute_graph, symbol_to_anchors_, anchor_to_symbol_),
+                "GetRefMapping failed.");
+  has_symbol_table_ = true;
+  return SUCCESS;
+}
+
+namespace {
+/**
+ * @brief 合并 input_symbol 与 output_symbol：将 output_symbol 下的 anchor 并入 input_symbol，移除 output_symbol
+ */
+void MergeSymbol(const std::string &input_symbol, const std::string &output_symbol,
+                 AnchorToSymbol &anchor_to_symbol, SymbolToAnchors &symbol_to_anchors) {
+  for (auto &node_index_io : symbol_to_anchors[output_symbol]) {
+    anchor_to_symbol[node_index_io.ToString()] = input_symbol;
+  }
+  auto &in_vec = symbol_to_anchors[input_symbol];
+  auto &out_vec = symbol_to_anchors[output_symbol];
+  in_vec.insert(in_vec.end(), out_vec.begin(), out_vec.end());
+  symbol_to_anchors.erase(output_symbol);
+}
 }
 
 Status TensorMoveDeletePass::Run(NodePtr &node) {
@@ -982,7 +1051,7 @@ Status TensorMoveDeletePass::Run(NodePtr &node) {
     return SUCCESS;
   }
 
-  TensorMoveDeleteContext ctx{node, {}, {}};
+  TensorMoveDeleteContext ctx{node, {}, {}, &anchor_to_symbol_, &symbol_to_anchors_, has_symbol_table_};
 
   GE_ASSERT_SUCCESS(TraceRealSourceNode(ctx.tensor_move, 0, ctx.path_to_source_node));
   GE_ASSERT(!ctx.path_to_source_node.empty());
@@ -1017,6 +1086,21 @@ Status TensorMoveDeletePass::Run(NodePtr &node) {
     GELOGE(delete_ret, "[Delete][Node] IsolateAndDeleteNode failed for node %s.", node->GetName().c_str());
     return delete_ret;
   }
+
+  // Merge symbols after TM deletion: TM's input and output anchors now belong to the same symbol
+  if (has_symbol_table_) {
+    NodeIndexIO in_io(node, 0, kIn);
+    NodeIndexIO out_io(node, 0, kOut);
+    const auto in_iter = anchor_to_symbol_.find(in_io.ToString());
+    const auto out_iter = anchor_to_symbol_.find(out_io.ToString());
+    if ((in_iter != anchor_to_symbol_.end()) && (out_iter != anchor_to_symbol_.end())
+        && (in_iter->second != out_iter->second)) {
+      GELOGI("Delete TM %s: merge symbol %s into %s.", node->GetName().c_str(),
+             out_iter->second.c_str(), in_iter->second.c_str());
+      MergeSymbol(in_iter->second, out_iter->second, anchor_to_symbol_, symbol_to_anchors_);
+    }
+  }
+
   LogTensorMoveDeleted(node, added_control_edges, added_control_edge_descs);
   return SUCCESS;
 }

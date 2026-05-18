@@ -130,70 +130,6 @@ bool IsSameOrPartialSame(const std::vector<OutDataAnchorPtr> &lh, const std::vec
 bool IsRefFromRefData(const Node &node) {
   return node.GetOpDesc()->HasAttr(REF_VAR_SRC_VAR_NAME);
 }
-
-// Lightweight: get anchor attribute types for a single output port
-TypeVector GetAnchorOutputTypes(const NodePtr &node, int32_t out_idx,
-                                 const ComputeGraphPtr &graph) {
-  TypeVector types;
-  if (node == nullptr || graph == nullptr) return types;
-
-  // Root graph DATA node → user memory input
-  if (node->GetType() == DATA && NodeUtils::IsNodeInRootGraph(node)) {
-    types.emplace_back(ANCHOR_ATTR_USER_MEMORY_INPUT);
-  }
-
-  // Immutable address output (variable, const, etc.)
-  if (MemLayoutConflictUtil::IsConst(node) || OpTypeUtils::IsVariableNode(node->GetType())) {
-    types.emplace_back(ANCHOR_ATTR_IMMUTABLE_ADDRESS_OUTPUT);
-  }
-
-  // Continuous output
-  if (MemLayoutConflictUtil::IsContinuousOutput(node)) {
-    types.emplace_back(ANCHOR_ATTR_CONTINUOUS_OUTPUT);
-  }
-  if (MemLayoutConflictUtil::IsNoPaddingContinuousOutput(node)) {
-    types.emplace_back(ANCHOR_ATTR_NOPADDING_CONTINUOUS_OUTPUT);
-  }
-
-  if (types.empty()) {
-    types.emplace_back(ANCHOR_ATTR_NORMAL_OUTPUT);
-  }
-  return types;
-}
-
-// Lightweight: get anchor attribute types for a single input port
-TypeVector GetAnchorInputTypes(const NodePtr &node, int32_t in_idx,
-                                const ComputeGraphPtr &graph) {
-  TypeVector types;
-  if (node == nullptr || graph == nullptr) return types;
-
-  // Root graph NetOutput → user memory output
-  if (node->GetType() == NETOUTPUT && NodeUtils::IsNodeInRootGraph(node)) {
-    types.emplace_back(ANCHOR_ATTR_USER_MEMORY_OUTPUT);
-  }
-
-  // Continuous input
-  if (MemLayoutConflictUtil::IsContinuousInput(node)) {
-    types.emplace_back(ANCHOR_ATTR_CONTINUOUS_INPUT);
-  }
-  if (MemLayoutConflictUtil::IsNoPaddingContinuousInput(node)) {
-    types.emplace_back(ANCHOR_ATTR_NOPADDING_CONTINUOUS_INPUT);
-  }
-
-  if (types.empty()) {
-    types.emplace_back(ANCHOR_ATTR_NORMAL_INPUT);
-  }
-  return types;
-}
-
-// Absolute conflict pairs
-bool IsAbsoluteConflict(const AnchorAttribute src_type, const AnchorAttribute succ_type) {
-  static const std::set<std::pair<int, int>> kAbsoluteConflicts = {
-    {ANCHOR_ATTR_IMMUTABLE_ADDRESS_OUTPUT, ANCHOR_ATTR_CONTINUOUS_INPUT},
-    {ANCHOR_ATTR_USER_MEMORY_INPUT, ANCHOR_ATTR_CONTINUOUS_INPUT},
-  };
-  return kAbsoluteConflicts.count({static_cast<int>(src_type), static_cast<int>(succ_type)}) > 0;
-}
 }
 
 using SubGraphSolveConflictCall =
@@ -1512,71 +1448,31 @@ bool MemLayoutConflictUtil::IsCtrlNodeSubgraphExistMemConflictSymbol(const Compu
   return false;
 }
 
-bool MemLayoutConflictUtil::WouldDeleteTensorMoveCauseMemConflict(
-    const NodePtr &src_node, int32_t src_out_idx,
-    const NodePtr &tm_succ_node, int32_t tm_succ_in_idx,
-    const ComputeGraphPtr &graph) {
-  if ((src_node == nullptr) || (tm_succ_node == nullptr) || (graph == nullptr)) {
-    GELOGW("WouldDeleteTensorMoveCauseMemConflict got null input, conservatively report conflict.");
-    return true;
-  }
-
-  auto src_types  = GetAnchorOutputTypes(src_node, src_out_idx, graph);
-  auto succ_types = GetAnchorInputTypes(tm_succ_node, tm_succ_in_idx, graph);
-
-  // Step 1: Check absolute conflicts
-  for (const auto &st : src_types) {
-    for (const auto &tt : succ_types) {
-      if (IsAbsoluteConflict(st, tt)) {
-        GELOGI("Mem layout conflict (absolute): %s(out:%d type:%d) -> %s(in:%d type:%d).",
-               src_node->GetName().c_str(), src_out_idx, static_cast<int>(st),
-               tm_succ_node->GetName().c_str(), tm_succ_in_idx, static_cast<int>(tt));
-        return true;
+void MemLayoutConflictUtil::ConstructSingleNodeSymbolTable(
+    const std::string &input_symbol,
+    const std::string &output_symbol,
+    const AnchorToSymbol &orig_anchor_to_symbol,
+    const SymbolToAnchors &orig_symbol_to_anchors,
+    AnchorToSymbol &out_anchor_to_symbol,
+    SymbolToAnchors &out_symbol_to_anchors) {
+  // 直接从 symbol_to_anchors 精确提取，不遍历整个 anchor_to_symbol
+  auto copy_symbol_anchors = [&](const std::string &symbol, const std::string &target_symbol) {
+    auto sym_iter = orig_symbol_to_anchors.find(symbol);
+    if (sym_iter == orig_symbol_to_anchors.end()) {
+      return;
+    }
+    for (const auto &io : sym_iter->second) {
+      const auto &key = io.ToString();
+      auto anchor_iter = orig_anchor_to_symbol.find(key);
+      if (anchor_iter != orig_anchor_to_symbol.end()) {
+        out_anchor_to_symbol[key] = target_symbol;
       }
+      out_symbol_to_anchors[target_symbol].push_back(io);
     }
-  }
+  };
 
-  // Step 2: IMMUTABLE × NOPADDING_CONTINUOUS_INPUT
-  bool src_is_immutable = std::any_of(src_types.begin(), src_types.end(), [](AnchorAttribute t) {
-    return t == ANCHOR_ATTR_IMMUTABLE_ADDRESS_OUTPUT;
-  });
-  bool succ_is_nopadding_continuous_in = std::any_of(succ_types.begin(), succ_types.end(), [](AnchorAttribute t) {
-    return t == ANCHOR_ATTR_NOPADDING_CONTINUOUS_INPUT;
-  });
-  if (src_is_immutable && succ_is_nopadding_continuous_in) {
-    if (!AllRealInputsAreTheSameOutAnchor(tm_succ_node)) {
-      GELOGI("Mem layout conflict: immutable -> nopadding continuous input, not all inputs from same anchor.");
-      return true;
-    }
-  }
-
-  // Step 3: USER_MEMORY_INPUT × NOPADDING_CONTINUOUS_INPUT
-  bool src_is_user_input = std::any_of(src_types.begin(), src_types.end(), [](AnchorAttribute t) {
-    return t == ANCHOR_ATTR_USER_MEMORY_INPUT;
-  });
-  if (src_is_user_input && succ_is_nopadding_continuous_in) {
-    if (!AllRealInputsAreTheSameOutAnchor(tm_succ_node)) {
-      GELOGI("Mem layout conflict: user input -> nopadding continuous input, not all inputs from same anchor.");
-      return true;
-    }
-  }
-
-  // Step 4: Continuous output → continuous input arrangement compatibility
-  bool src_is_continuous_out = std::any_of(src_types.begin(), src_types.end(), [](AnchorAttribute t) {
-    return t == ANCHOR_ATTR_CONTINUOUS_OUTPUT || t == ANCHOR_ATTR_NOPADDING_CONTINUOUS_OUTPUT;
-  });
-  bool succ_is_continuous_in = std::any_of(succ_types.begin(), succ_types.end(), [](AnchorAttribute t) {
-    return t == ANCHOR_ATTR_CONTINUOUS_INPUT || t == ANCHOR_ATTR_NOPADDING_CONTINUOUS_INPUT;
-  });
-  if (src_is_continuous_out && succ_is_continuous_in) {
-    if (!IsSameOrPartialSame(GetAllOutAnchors(src_node),
-                              GetAllRealInPeer(tm_succ_node))) {
-      GELOGI("Mem layout conflict: continuous output -> continuous input, arrangement mismatch.");
-      return true;
-    }
-  }
-
-  return false;
+  copy_symbol_anchors(input_symbol, input_symbol);
+  copy_symbol_anchors(output_symbol, input_symbol);
 }
 
 }  // namespace ge
