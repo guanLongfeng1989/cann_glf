@@ -127,8 +127,8 @@ classDiagram
         +LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
     }
     class UpdateArgsContext {
-        +GetKernelArgs(Placement placement) const std::vector~KernelArgs~
-        +GetWorkspaceAddr() std::vector~uintptr_t~
+        +GetKernelArgs(Placement placement) const : const std::vector~KernelArgs~&
+        +GetWorkspaceAddr() const : std::vector~uintptr_t~&
     }
     EagerOpExecutionContext <|-- UpdateArgsContext
     class KernelLauncher {
