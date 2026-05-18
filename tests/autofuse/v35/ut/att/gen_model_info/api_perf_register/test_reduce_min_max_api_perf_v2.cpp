@@ -642,6 +642,25 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscirRegistersReduceAndElementwiseSeparately)
   EXPECT_FALSE(PipeString(maximum_perf, PipeType::AIV_VEC).empty());
 }
 
+TEST_F(UTestReduceMinMaxApiPerfV2, AscirMaxMinAnyAllFallbackToElementwiseWhenReduceInfoUnknown)
+{
+  const std::vector<TensorShapeInfo> inputs = {
+      MakeTensorShape(kFloat32, 2U, {CreateExpr(129)}, {CreateExpr(1)}),
+      MakeTensorShape(kFloat32, 2U, {CreateExpr(129)}, {CreateExpr(1)})};
+  const std::vector<TensorShapeInfo> outputs = {
+      MakeTensorShape(kFloat32, 2U, {CreateExpr(129)}, {CreateExpr(1)})};
+  const std::vector<std::string> tags = {kMax, kMin, kAny, kAll};
+
+  NodeInfo node;
+  for (const auto &tag : tags) {
+    PerfOutputInfo perf;
+    auto api_perf = ApiPerfFactory::Instance().Create(tag + "V2");
+    ASSERT_NE(api_perf, nullptr) << tag;
+    EXPECT_EQ(api_perf->GetPerfFunc()(inputs, outputs, node, perf), ge::SUCCESS) << tag;
+    EXPECT_EQ(PipeString(perf, PipeType::AIV_VEC), "26") << tag;
+  }
+}
+
 TEST_F(UTestReduceMinMaxApiPerfV2, AscirReduceFailsWhenCodegenModeUnknown)
 {
   const std::vector<TensorShapeInfo> reduce_inputs = {

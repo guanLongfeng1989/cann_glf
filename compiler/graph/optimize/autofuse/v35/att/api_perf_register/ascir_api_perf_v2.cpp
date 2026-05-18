@@ -391,24 +391,32 @@ ge::Status ReduceAllApi(const std::vector<TensorShapeInfo> &input_shapes,
   return ReduceMinApi(input_shapes, output_shapes, node, perf_res);
 }
 
+bool HasReduceCodegenInfo(const NodeInfo &node) {
+  return node.reduce_codegen_info.mode != ReduceCodegenMode::kUnknown;
+}
+
 ge::Status MaxApi(const std::vector<TensorShapeInfo> &input_shapes, const std::vector<TensorShapeInfo> &output_shapes,
                   const NodeInfo &node, PerfOutputInfo &perf_res) {
-  return ReduceMaxApi(input_shapes, output_shapes, node, perf_res);
+  return HasReduceCodegenInfo(node) ? ReduceMaxApi(input_shapes, output_shapes, node, perf_res)
+                                    : ElementwiseMaxApi(input_shapes, output_shapes, node, perf_res);
 }
 
 ge::Status MinApi(const std::vector<TensorShapeInfo> &input_shapes, const std::vector<TensorShapeInfo> &output_shapes,
                   const NodeInfo &node, PerfOutputInfo &perf_res) {
-  return ReduceMinApi(input_shapes, output_shapes, node, perf_res);
+  return HasReduceCodegenInfo(node) ? ReduceMinApi(input_shapes, output_shapes, node, perf_res)
+                                    : ElementwiseMinApi(input_shapes, output_shapes, node, perf_res);
 }
 
 ge::Status AnyApi(const std::vector<TensorShapeInfo> &input_shapes, const std::vector<TensorShapeInfo> &output_shapes,
                   const NodeInfo &node, PerfOutputInfo &perf_res) {
-  return ReduceAnyApi(input_shapes, output_shapes, node, perf_res);
+  return HasReduceCodegenInfo(node) ? ReduceAnyApi(input_shapes, output_shapes, node, perf_res)
+                                    : ElementwiseMaxApi(input_shapes, output_shapes, node, perf_res);
 }
 
 ge::Status AllApi(const std::vector<TensorShapeInfo> &input_shapes, const std::vector<TensorShapeInfo> &output_shapes,
                   const NodeInfo &node, PerfOutputInfo &perf_res) {
-  return ReduceAllApi(input_shapes, output_shapes, node, perf_res);
+  return HasReduceCodegenInfo(node) ? ReduceAllApi(input_shapes, output_shapes, node, perf_res)
+                                    : ElementwiseMinApi(input_shapes, output_shapes, node, perf_res);
 }
 
 ge::Status NegApi([[maybe_unused]] const std::vector<TensorShapeInfo> &input_shapes,
