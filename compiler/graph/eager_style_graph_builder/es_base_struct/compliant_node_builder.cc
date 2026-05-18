@@ -327,6 +327,7 @@ class CompliantNodeBuilder::CompliantNodeBuilderImpl {
     GE_ASSERT_SUCCESS(RegisterAttrs(op));
 
     op.BreakConnect();
+    (void)owner_graph_->AddOp(op);
     return owner_graph_->AddNodeByOp(op);
   }
 
