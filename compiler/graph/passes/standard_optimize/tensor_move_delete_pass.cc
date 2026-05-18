@@ -366,33 +366,26 @@ bool IsSiblingConsumerDeletable(const NodePtr &tensor_move_node, const InDataAnc
   return true;
 }
 
-/**
- * @brief 检查一个节点是否会通过指定输入端口覆写源节点的内存
- *
- * 覆盖三种覆写情形：
- *   1. 输入读写类型为 kWriteable / kScopeWriteable（ref 输入 / while / modify_input 等）
- *   2. 声明了 inplace 写回：输出 desc 上的 INPLACE_SUPPORT_INPUT_INDEX 指向该输入端口
- *   3. 带 atomic 输出属性，且对应 atomic 输出通过 Ref/ReuseInput 复用该输入端口
- *
- * @return true 会覆写源内存；false 是纯读取，无覆写风险。
- */
-bool WillNodeOverwriteSourceMemory(const NodePtr &node, const int32_t source_input_idx) {
+bool HasInplaceWriteFromInput(const NodePtr &node, const int32_t input_idx) {
   GE_WARN_ASSERT((node) != nullptr);
   GE_WARN_ASSERT((node->GetOpDesc()) != nullptr);
-
-  if (IsNodeInputWritable(node, static_cast<uint32_t>(source_input_idx))) {
-    return true;
-  }
   for (const auto &output_desc : node->GetOpDesc()->GetAllOutputsDescPtr()) {
     int32_t inplace_input_idx = -1;
     if (AttrUtils::GetInt(output_desc, INPLACE_SUPPORT_INPUT_INDEX, inplace_input_idx) &&
-        (inplace_input_idx == source_input_idx)) {
+        (inplace_input_idx == input_idx)) {
       return true;
     }
   }
+  return false;
+}
+
+bool HasAtomicWriteFromInput(const NodePtr &node, const int32_t input_idx) {
+  GE_WARN_ASSERT((node) != nullptr);
+  GE_WARN_ASSERT((node->GetOpDesc()) != nullptr);
   if (!node->GetOpDesc()->HasAttr(ATOMIC_ATTR_OUTPUT_INDEX)) {
     return false;
   }
+
   std::vector<int64_t> atomic_output_indexes;
   if (!AttrUtils::GetListInt(node->GetOpDesc(), ATOMIC_ATTR_OUTPUT_INDEX, atomic_output_indexes)) {
     GELOGI("Node %s has attr %s but failed to parse output indexes, treat as source overwrite conservatively.",
@@ -412,9 +405,35 @@ bool WillNodeOverwriteSourceMemory(const NodePtr &node, const int32_t source_inp
       return true;
     }
     int32_t reuse_in_idx = -1;
-    if (GraphUtils::IsRefFromInput(out_anchor, reuse_in_idx) && (reuse_in_idx == source_input_idx)) {
+    if (GraphUtils::IsRefFromInput(out_anchor, reuse_in_idx) && (reuse_in_idx == input_idx)) {
       return true;
     }
+  }
+  return false;
+}
+
+/**
+ * @brief 检查一个节点是否会通过指定输入端口覆写源节点的内存
+ *
+ * 覆盖三种覆写情形：
+ *   1. 输入读写类型为 kWriteable / kScopeWriteable（ref 输入 / while / modify_input 等）
+ *   2. 声明了 inplace 写回：输出 desc 上的 INPLACE_SUPPORT_INPUT_INDEX 指向该输入端口
+ *   3. 带 atomic 输出属性，且对应 atomic 输出通过 Ref/ReuseInput 复用该输入端口
+ *
+ * @return true 会覆写源内存；false 是纯读取，无覆写风险。
+ */
+bool WillNodeOverwriteSourceMemory(const NodePtr &node, const int32_t source_input_idx) {
+  GE_WARN_ASSERT((node) != nullptr);
+  GE_WARN_ASSERT((node->GetOpDesc()) != nullptr);
+
+  if (IsNodeInputWritable(node, static_cast<uint32_t>(source_input_idx))) {
+    return true;
+  }
+  if (HasInplaceWriteFromInput(node, source_input_idx)) {
+    return true;
+  }
+  if (HasAtomicWriteFromInput(node, source_input_idx)) {
+    return true;
   }
   return false;
 }
