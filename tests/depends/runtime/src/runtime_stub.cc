@@ -482,6 +482,7 @@ rtError_t RuntimeStub::rtBinarySetExceptionCallback(rtBinHandle binHandle, rtOpE
   return RT_ERROR_NONE;
 }
 
+
 rtError_t RuntimeStub::rtsSetStreamResLimit(rtStream_t stm, const rtDevResLimitType_t type, const uint32_t value) {
   (void) stm;
   (void) type;
