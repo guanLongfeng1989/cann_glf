@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
-#include "register/op_def.h"
+#include "register/register_op_def.h"
 #include "base/asc/opdef/op_def_impl.h"
 #include "register/op_def_factory.h"
 #include "base/asc/opdef/op_def_factory_impl.h"

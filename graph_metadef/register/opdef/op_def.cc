@@ -11,7 +11,7 @@
 #include <vector>
 #include "base/asc/opdef/op_def_impl.h"
 #include "framework/common/debug/ge_log.h"
-#include "register/op_def.h"
+#include "register/register_op_def.h"
 #include "register/op_config_registry.h"
 
 namespace ops {

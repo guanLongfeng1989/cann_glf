@@ -20,7 +20,7 @@
 #include "graph/ascend_string.h"
 #include "graph/operator.h"
 #include "graph/ge_error_codes.h"
-#include "register/op_def.h"
+#include "register/register_op_def.h"
 
 namespace ge {
   class Operator;

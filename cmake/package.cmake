@@ -365,6 +365,7 @@ if("dflow-executor" IN_LIST BUILD_COMPONENT)
     )
     install(FILES
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/ascend_string.h
+            ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flowfunc_ascend_string.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/balance_config.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flow_func_log.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flow_msg_queue.h
@@ -372,6 +373,7 @@ if("dflow-executor" IN_LIST BUILD_COMPONENT)
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/meta_params.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/out_options.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/attr_value.h
+            ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flowfunc_attr_value.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flow_func_defines.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flow_msg.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/meta_context.h

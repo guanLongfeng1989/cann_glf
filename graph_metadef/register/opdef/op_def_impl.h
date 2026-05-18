@@ -11,7 +11,7 @@
 #ifndef OP_DEF_IMPL_H
 #define OP_DEF_IMPL_H
 
-#include "register/op_def.h"
+#include "register/register_op_def.h"
 #include "register/op_impl_registry.h"
 #include "register/op_check_register.h"
 #include "graph/operator_reg.h"

@@ -11,7 +11,7 @@
 #include <vector>
 #include <string>
 #include <sstream>
-#include "register/op_def.h"
+#include "register/register_op_def.h"
 #include "base/asc/opdef/op_def_impl.h"
 #include "framework/common/debug/ge_log.h"
 
