@@ -777,196 +777,6 @@ ge::Status BuildArNormalCost(const ReduceApiPerfContext &context, RegReducePerf 
                            unaligned_cost, perf, cost);
 }
 
-ge::Status BuildRaAlignedCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                              ElementwisePerf elementwise_perf, bool b64, Expr &cost) {
-  (void)reduce_perf;
-  (void)elementwise_perf;
-  const auto &nd = context.node_detail;
-  const Expr first = nd.input_dims[0];
-  const Expr last = nd.input_dims[1];
-  const Expr align_ele = b64 ? GetRepeatEle(nd.input_dtype[0]) * kSymTwo : kBlkEleMap.at(nd.input_dtype[0]);
-  const Expr count = AlignUp(last, align_ele);
-  const uint32_t avgFolds = b64 ? 3U : 4U;
-  const std::string &dtype = nd.input_dtype[0];
-  const std::string vf_reduce_op = b64 ? kReduceMax : kLoad;
-  const std::string vf_add_op = b64 ? kReduceMax : kAdd;
-  const std::string vf_store_op = b64 ? kReduceMax : kStore;
-  const uint32_t load_instructs = 1U;   // aligned: 单条
-  const uint32_t store_instructs = 1U;  // aligned: 单条
-
-  TreeReduceParams params;
-  GE_ASSERT_SUCCESS(CalculateTreeReduceParams(first, avgFolds, false, params));
-
-  // 阶段1: Inplace Add
-  Expr inplace_add = CreateExpr(0);
-  bool has_tail = true;
-  if (params.tailR.IsConstExpr()) {
-    int64_t tailR_val = 0;
-    params.tailR.GetConstValue(tailR_val);
-    has_tail = (tailR_val > 0);
-  }
-  if (has_tail) {
-    Expr load_cost, add_cost, store_cost;
-    GE_ASSERT_SUCCESS(VfOpCost(vf_reduce_op, dtype, count, load_instructs, load_cost));
-    GE_ASSERT_SUCCESS(VfOpCost(vf_add_op, dtype, count, 1U, add_cost));
-    GE_ASSERT_SUCCESS(VfOpCost(vf_store_op, dtype, count, store_instructs, store_cost));
-    inplace_add = params.tailR * (load_cost + add_cost + store_cost);
-  }
-
-  // 阶段2: Main Fold
-  Expr main_fold = CreateExpr(0);
-  Expr load_per_group, add_per_group, store_per_group;
-  GE_ASSERT_SUCCESS(VfOpCost(vf_reduce_op, dtype, count, (1U << avgFolds), load_per_group));
-  GE_ASSERT_SUCCESS(VfOpCost(vf_add_op, dtype, count, (1U << avgFolds) - 1U, add_per_group));
-  GE_ASSERT_SUCCESS(VfOpCost(vf_store_op, dtype, count, store_instructs, store_per_group));
-  Expr per_group_cost = load_per_group + add_per_group + store_per_group;
-  if (params.mainTimes.IsConstExpr()) {
-    int64_t mainTimes_val = 0;
-    params.mainTimes.GetConstValue(mainTimes_val);
-    Expr currentR = params.mainR;
-    for (int64_t r = 0; r < mainTimes_val; r++) {
-      currentR = currentR / CreateExpr(static_cast<int64_t>(1ULL << avgFolds));
-      main_fold = main_fold + currentR * per_group_cost;
-    }
-  } else {
-    main_fold = params.mainR * per_group_cost;
-  }
-
-  // 阶段3: Tail Fold
-  Expr tail_fold = CreateExpr(0);
-  if (params.legacyFoldOne.IsConstExpr()) {
-    int64_t foldOne_val = 0;
-    params.legacyFoldOne.GetConstValue(foldOne_val);
-    if (foldOne_val > 0) {
-      Expr load_cost, add_cost, store_cost;
-      GE_ASSERT_SUCCESS(VfOpCost(vf_reduce_op, dtype, count, 2U, load_cost));
-      GE_ASSERT_SUCCESS(VfOpCost(vf_add_op, dtype, count, 1U, add_cost));
-      GE_ASSERT_SUCCESS(VfOpCost(vf_store_op, dtype, count, store_instructs, store_cost));
-      tail_fold = tail_fold + load_cost + add_cost + store_cost;
-    }
-  }
-  if (params.legacyFoldZero.IsConstExpr()) {
-    int64_t foldZero_val = 0;
-    params.legacyFoldZero.GetConstValue(foldZero_val);
-    if (foldZero_val > 0) {
-      Expr load_cost, add_cost, store_cost;
-      GE_ASSERT_SUCCESS(VfOpCost(vf_reduce_op, dtype, count, 1U, load_cost));
-      GE_ASSERT_SUCCESS(VfOpCost(vf_add_op, dtype, count, 1U, add_cost));
-      GE_ASSERT_SUCCESS(VfOpCost(vf_store_op, dtype, count, 1U, store_cost));
-      tail_fold = tail_fold + load_cost + add_cost + store_cost;
-    }
-  }
-
-  // PipeBarrier
-  Expr barrier_count = CreateExpr(has_tail ? 1 : 0) + params.mainTimes;
-  Expr pipe_barrier = barrier_count * PipeBarrierVPerf();
-
-  // 汇总
-  cost = inplace_add + main_fold + tail_fold + pipe_barrier;
-  cost.Simplify();
-  GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, first * count, cost));
-  return ge::SUCCESS;
-}
-
-ge::Status BuildRaUnalignedCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                                ElementwisePerf elementwise_perf, bool b64, Expr &cost) {
-  (void)reduce_perf;
-  (void)elementwise_perf;
-  const auto &nd = context.node_detail;
-  const Expr first = nd.input_dims[0];
-  const Expr last = nd.input_dims[1];
-  const uint32_t avgFolds = b64 ? 3U : 4U;
-  const std::string &dtype = nd.input_dtype[0];
-
-  // B64: UnalignedLoad/Store = 2 条指令, 使用 kReduceMax
-  // Normal: 使用 kLoad/kAdd/kStore, 最后乘以 kUnalignedPenalty
-  const uint32_t load_instructs = b64 ? 2U : 1U;
-  const uint32_t store_instructs = b64 ? 2U : 1U;
-  const std::string vf_reduce_op = b64 ? kReduceMax : kLoad;
-  const std::string vf_add_op = b64 ? kReduceMax : kAdd;
-  const std::string vf_store_op = b64 ? kReduceMax : kStore;
-
-  TreeReduceParams params;
-  GE_ASSERT_SUCCESS(CalculateTreeReduceParams(first, avgFolds, false, params));
-
-  // 阶段1: Inplace Add
-  Expr inplace_add = CreateExpr(0);
-  bool has_tail = true;
-  if (params.tailR.IsConstExpr()) {
-    int64_t tailR_val = 0;
-    params.tailR.GetConstValue(tailR_val);
-    has_tail = (tailR_val > 0);
-  }
-  if (has_tail) {
-    Expr load_cost, add_cost, store_cost;
-    GE_ASSERT_SUCCESS(VfOpCost(vf_reduce_op, dtype, last, load_instructs, load_cost));
-    GE_ASSERT_SUCCESS(VfOpCost(vf_add_op, dtype, last, 1U, add_cost));
-    GE_ASSERT_SUCCESS(VfOpCost(vf_store_op, dtype, last, store_instructs, store_cost));
-    inplace_add = params.tailR * (load_cost + add_cost + store_cost);
-  }
-
-  // 阶段2: Main Fold
-  Expr main_fold = CreateExpr(0);
-  Expr load_per_group, add_per_group, store_per_group;
-  GE_ASSERT_SUCCESS(VfOpCost(vf_reduce_op, dtype, last, (1U << avgFolds), load_per_group));
-  GE_ASSERT_SUCCESS(VfOpCost(vf_add_op, dtype, last, (1U << avgFolds) - 1U, add_per_group));
-  GE_ASSERT_SUCCESS(VfOpCost(vf_store_op, dtype, last, store_instructs, store_per_group));
-  Expr per_group_cost = load_per_group + add_per_group + store_per_group;
-  if (params.mainTimes.IsConstExpr()) {
-    int64_t mainTimes_val = 0;
-    params.mainTimes.GetConstValue(mainTimes_val);
-    Expr currentR = params.mainR;
-    for (int64_t r = 0; r < mainTimes_val; r++) {
-      currentR = currentR / CreateExpr(static_cast<int64_t>(1ULL << avgFolds));
-      main_fold = main_fold + currentR * per_group_cost;
-    }
-  } else {
-    main_fold = params.mainR * per_group_cost;
-  }
-
-  // 阶段3: Tail Fold
-  Expr tail_fold = CreateExpr(0);
-  if (params.legacyFoldOne.IsConstExpr()) {
-    int64_t foldOne_val = 0;
-    params.legacyFoldOne.GetConstValue(foldOne_val);
-    if (foldOne_val > 0) {
-      Expr load_cost, add_cost, store_cost;
-      GE_ASSERT_SUCCESS(VfOpCost(vf_reduce_op, dtype, last, load_instructs, load_cost));
-      GE_ASSERT_SUCCESS(VfOpCost(vf_add_op, dtype, last, 1U, add_cost));
-      GE_ASSERT_SUCCESS(VfOpCost(vf_store_op, dtype, last, store_instructs, store_cost));
-      tail_fold = tail_fold + load_cost + add_cost + store_cost;
-    }
-  }
-  if (params.legacyFoldZero.IsConstExpr()) {
-    int64_t foldZero_val = 0;
-    params.legacyFoldZero.GetConstValue(foldZero_val);
-    if (foldZero_val > 0) {
-      Expr load_cost, add_cost, store_cost;
-      GE_ASSERT_SUCCESS(VfOpCost(vf_reduce_op, dtype, last, 1U, load_cost));
-      GE_ASSERT_SUCCESS(VfOpCost(vf_add_op, dtype, last, 1U, add_cost));
-      GE_ASSERT_SUCCESS(VfOpCost(vf_store_op, dtype, last, 1U, store_cost));
-      tail_fold = tail_fold + load_cost + add_cost + store_cost;
-    }
-  }
-
-  // PipeBarrier
-  Expr barrier_count = CreateExpr(has_tail ? 1 : 0) + params.mainTimes;
-  Expr pipe_barrier = barrier_count * PipeBarrierVPerf();
-
-  // 汇总
-  Expr compute_cost = inplace_add + main_fold + tail_fold;
-  if (b64) {
-    // B64: Unaligned 已通过 instruct_count=2 建模，无需额外惩罚
-    cost = compute_cost + pipe_barrier;
-  } else {
-    // Normal: 整体乘以 unaligned 惩罚系数（PipeBarrier 不受对齐影响）
-    cost = compute_cost * CreateExpr(kUnalignedPenalty) + pipe_barrier;
-  }
-  cost.Simplify();
-  GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, first * last, cost));
-  return ge::SUCCESS;
-}
-
 ge::Status BuildRaB64AlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr dim_r = nd.input_dims[0];
@@ -1044,15 +854,222 @@ ge::Status BuildRaB64Cost(const ReduceApiPerfContext &context, const ReduceOpCos
                            unaligned_cost, perf, cost);
 }
 
-ge::Status BuildRaNormalCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                             ElementwisePerf elementwise_perf, PerfOutputInfo &perf, Expr &cost) {
+Expr GetNormalVlSize(const std::string &dtype) {
+  return GetRepeatEle(dtype);
+}
+
+ge::Status BuildRaNormalConcatAlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                          Expr &cost) {
+  const auto &nd = context.node_detail;
+  const Expr dim_r = nd.input_dims[0];
+  const Expr dim_a = nd.input_dims[1];
+  const std::string &dtype = nd.input_dtype[0];
+  const Expr repeat_ele = GetNormalVlSize(dtype);
+  if (dim_r.IsConstExpr()) {
+    int64_t dim_r_val = 0;
+    dim_r.GetConstValue(dim_r_val);
+    if (dim_r_val == 1) {
+      return BuildCopyOutCost(model, dtype, dim_a, repeat_ele, false, cost);
+    }
+    if (dim_r_val == 2) {
+      return BuildVfGroupCost(model, dtype, dim_a, repeat_ele, 2U, 1U, 1U, cost);
+    }
+  }
+
+  TreeReduceParams params;
+  GE_ASSERT_SUCCESS(CalculateTreeReduceParams(dim_r, 1U, false, params));
+  GE_ASSERT_SUCCESS(ApplyAlignedNonReuseAdjustment(context.is_reuse_source, 1U, false, params));
+  Expr inplace_add = CreateExpr(0);
+  if (IsPositiveConst(params.tailR)) {
+    Expr inplace_one = CreateExpr(0);
+    GE_ASSERT_SUCCESS(BuildVfGroupCost(model, dtype, params.tailR * dim_a, repeat_ele, 2U, 1U, 1U, inplace_one));
+    inplace_add = inplace_one;
+  }
+
+  Expr fold_cost = CreateExpr(0);
+  if (params.folds.IsConstExpr()) {
+    int64_t fold_time = 0;
+    params.folds.GetConstValue(fold_time);
+    Expr current_r = params.mainR;
+    for (int64_t idx = 1; idx < fold_time; idx++) {
+      current_r = current_r / kSymTwo;
+      Expr fold_one = CreateExpr(0);
+      GE_ASSERT_SUCCESS(BuildVfGroupCost(model, dtype, current_r * dim_a, repeat_ele, 2U, 1U, 1U, fold_one));
+      fold_cost = fold_cost + fold_one;
+    }
+  }
+
+  Expr final_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(BuildVfGroupCost(model, dtype, dim_a, repeat_ele, 2U, 1U, 1U, final_fold));
+  cost = inplace_add + fold_cost + final_fold;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
+ge::Status BuildRaNormalLessThanVlAlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                              Expr &cost) {
+  const auto &nd = context.node_detail;
+  const Expr dim_r = nd.input_dims[0];
+  const Expr dim_a = nd.input_dims[1];
+  const std::string &dtype = nd.input_dtype[0];
+  const Expr repeat_ele = GetNormalVlSize(dtype);
+  if (dim_r.IsConstExpr()) {
+    int64_t dim_r_val = 0;
+    dim_r.GetConstValue(dim_r_val);
+    if (dim_r_val == 1) {
+      return BuildCopyOutCost(model, dtype, dim_a, repeat_ele, false, cost);
+    }
+  }
+
+  TreeReduceParams params;
+  GE_ASSERT_SUCCESS(CalculateTreeReduceParams(dim_r, 4U, true, params));
+  GE_ASSERT_SUCCESS(ApplyAlignedNonReuseAdjustment(context.is_reuse_source, 4U, true, params));
+  Expr inplace_add = CreateExpr(0);
+  if (IsPositiveConst(params.tailR)) {
+    Expr inplace_one = CreateExpr(0);
+    GE_ASSERT_SUCCESS(BuildVfGroupCost(model, dtype, params.tailR * dim_a, repeat_ele, 2U, 1U, 1U, inplace_one));
+    inplace_add = inplace_one;
+  }
+
+  Expr main_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddMainFoldCost(model, dtype, dim_a, repeat_ele, params, 4U, false, main_fold));
+  Expr tail_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddTailFoldCost(model, dtype, dim_a, repeat_ele, params.flags, false, tail_fold));
+  cost = inplace_add + main_fold + tail_fold;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
+ge::Status BuildRaNormalOverVlAlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                          Expr &cost) {
+  const auto &nd = context.node_detail;
+  const Expr dim_r = nd.input_dims[0];
+  const Expr dim_a = nd.input_dims[1];
+  const std::string &dtype = nd.input_dtype[0];
+  const Expr repeat_ele = GetNormalVlSize(dtype);
+  const Expr count = AlignUp(dim_a, repeat_ele);
+
+  TreeReduceParams params;
+  GE_ASSERT_SUCCESS(CalculateTreeReduceParams(dim_r, 4U, true, params));
+  if (params.mainR.IsConstExpr()) {
+    int64_t main_r = 0;
+    params.mainR.GetConstValue(main_r);
+    if (main_r == 1) {
+      return BuildCopyOutCost(model, dtype, dim_a, repeat_ele, false, cost);
+    }
+  }
+  GE_ASSERT_SUCCESS(ApplyAlignedNonReuseAdjustment(context.is_reuse_source, 4U, true, params));
+
+  Expr inplace_add = CreateExpr(0);
+  if (IsPositiveConst(params.tailR)) {
+    Expr inplace_one = CreateExpr(0);
+    GE_ASSERT_SUCCESS(BuildVfGroupCost(model, dtype, count, repeat_ele, 2U, 1U, 1U, inplace_one));
+    inplace_add = params.tailR * inplace_one;
+  }
+
+  Expr main_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddMainFoldCost(model, dtype, count, repeat_ele, params, 4U, false, main_fold));
+  Expr tail_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddTailFoldCost(model, dtype, count, repeat_ele, params.flags, false, tail_fold));
+  cost = inplace_add + main_fold + tail_fold;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
+ge::Status BuildRaNormalAlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, Expr &cost) {
+  const auto &nd = context.node_detail;
+  const Expr dim_a = nd.input_dims[1];
+  const Expr vl_size = GetNormalVlSize(nd.input_dtype[0]);
+  if (!dim_a.IsConstExpr()) {
+    return BuildRaNormalOverVlAlignedCost(context, model, cost);
+  }
+
+  int64_t dim_a_val = 0;
+  int64_t vl_size_val = 0;
+  dim_a.GetConstValue(dim_a_val);
+  vl_size.GetConstValue(vl_size_val);
+  if (dim_a_val <= vl_size_val / 2 || dim_a_val > 65535) {
+    return BuildRaNormalConcatAlignedCost(context, model, cost);
+  }
+  if (dim_a_val <= vl_size_val) {
+    return BuildRaNormalLessThanVlAlignedCost(context, model, cost);
+  }
+  return BuildRaNormalOverVlAlignedCost(context, model, cost);
+}
+
+ge::Status AddNormalUnalignedMainFoldCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &dim_a,
+                                          const Expr &repeat_ele, const TreeReduceParams &params, Expr &cost) {
+  Expr per_group = CreateExpr(0);
+  GE_ASSERT_SUCCESS(BuildVfGroupCost(model, dtype, dim_a, repeat_ele, 32U, 15U, 2U, per_group));
+  if (!params.mainTimes.IsConstExpr()) {
+    cost = params.mainR * per_group;
+    return ge::SUCCESS;
+  }
+
+  cost = CreateExpr(0);
+  int64_t main_times = 0;
+  params.mainTimes.GetConstValue(main_times);
+  Expr current_r = params.mainR;
+  for (int64_t idx = 0; idx < main_times; idx++) {
+    current_r = current_r / CreateExpr(16);
+    cost = cost + current_r * per_group;
+  }
+  return ge::SUCCESS;
+}
+
+ge::Status AddNormalUnalignedTailFoldCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &dim_a,
+                                          const Expr &repeat_ele, const FoldFlags &flags, Expr &cost) {
+  cost = CreateExpr(0);
+  if (IsPositiveConst(flags.foldOne)) {
+    GE_ASSERT_SUCCESS(AddTailFoldCaseCost(model, dtype, dim_a, repeat_ele, false, 4U, 1U, 2U, cost));
+  }
+  if (IsPositiveConst(flags.foldTwo)) {
+    GE_ASSERT_SUCCESS(AddTailFoldCaseCost(model, dtype, dim_a, repeat_ele, false, 8U, 3U, 2U, cost));
+  }
+  if (IsPositiveConst(flags.foldThree)) {
+    GE_ASSERT_SUCCESS(AddTailFoldCaseCost(model, dtype, dim_a, repeat_ele, false, 16U, 7U, 2U, cost));
+  }
+  if (IsPositiveConst(flags.foldZero)) {
+    GE_ASSERT_SUCCESS(AddTailFoldCaseCost(model, dtype, dim_a, repeat_ele, false, 2U, 0U, 2U, cost));
+  }
+  return ge::SUCCESS;
+}
+
+ge::Status BuildRaNormalUnalignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                      Expr &cost) {
+  const auto &nd = context.node_detail;
+  const Expr dim_r = nd.input_dims[0];
+  const Expr dim_a = nd.input_dims[1];
+  const std::string &dtype = nd.input_dtype[0];
+  const Expr repeat_ele = GetNormalVlSize(dtype);
+
+  TreeReduceParams params;
+  GE_ASSERT_SUCCESS(CalculateTreeReduceParams(dim_r, 4U, true, params));
+  Expr inplace_add = CreateExpr(0);
+  if (IsPositiveConst(params.tailR)) {
+    Expr inplace_one = CreateExpr(0);
+    GE_ASSERT_SUCCESS(BuildVfGroupCost(model, dtype, dim_a, repeat_ele, 4U, 1U, 2U, inplace_one));
+    inplace_add = params.tailR * inplace_one;
+  }
+
+  Expr main_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddNormalUnalignedMainFoldCost(model, dtype, dim_a, repeat_ele, params, main_fold));
+  Expr tail_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddNormalUnalignedTailFoldCost(model, dtype, dim_a, repeat_ele, params.flags, tail_fold));
+  cost = inplace_add + main_fold + tail_fold;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
+ge::Status BuildRaNormalCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, PerfOutputInfo &perf,
+                             Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr last = nd.input_dims[1];
   const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
   Expr aligned_cost = CreateExpr(0);
   Expr unaligned_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(BuildRaAlignedCost(context, reduce_perf, elementwise_perf, false, aligned_cost));
-  GE_ASSERT_SUCCESS(BuildRaUnalignedCost(context, reduce_perf, elementwise_perf, false, unaligned_cost));
+  GE_ASSERT_SUCCESS(BuildRaNormalAlignedCost(context, model, aligned_cost));
+  GE_ASSERT_SUCCESS(BuildRaNormalUnalignedCost(context, model, unaligned_cost));
   return SelectByAlignment("reduce_ra_normal_align_case", MakeAlignKey(last, dtype_size, false), aligned_cost,
                            unaligned_cost, perf, cost);
 }
@@ -1102,7 +1119,7 @@ ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, const ReduceOpCost
     GE_ASSERT_SUCCESS(BuildRaB64Cost(context, model, perf, total));
   } else {
     GELOGD("[ATT Reduce] ReduceApiPerf: branch RA-normal, node[%s].", nd.name.c_str());
-    GE_ASSERT_SUCCESS(BuildRaNormalCost(context, model.reduce_perf, model.elementwise_perf, perf, total));
+    GE_ASSERT_SUCCESS(BuildRaNormalCost(context, model, perf, total));
   }
   if (context.merge_mode != ReduceMergeMode::kNone) {
     Expr merge_cost = CreateExpr(0);

@@ -531,7 +531,7 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalUnalignedNonReuseDoesNotAddCopyCost)
   EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(reuse_context, reuse_perf), ge::SUCCESS);
   EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(non_reuse_context, non_reuse_perf), ge::SUCCESS);
 
-  EXPECT_EQ(PipeString(reuse_perf, PipeType::AIV_VEC), PipeString(non_reuse_perf, PipeType::AIV_VEC));
+  EXPECT_EQ(TernaryChoiceString(reuse_perf, false), TernaryChoiceString(non_reuse_perf, false));
 }
 
 // --- ASCIR registration tests ---
