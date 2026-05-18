@@ -102,7 +102,7 @@ void LoweringUtils::PrintReadableAscGraph(const AscGraph &asc_graph) {
   GELOGI("AscGraph(%s, axis=%s)", asc_graph.GetName().c_str(), kAxisStr(asc_graph.GetAllAxis()).c_str());
   for (const auto &node : asc_graph.GetAllNodes()) {
     std::vector<std::string> input_names;
-    for (const auto &anchor : node->GetAllInDataAnchors()) {
+    for (const auto &anchor : node->GetAllInDataAnchorsPtr()) {
       const auto peer = anchor->GetPeerOutAnchor();
       if (peer != nullptr) {
         input_names.emplace_back(anchor_name[peer]);
@@ -156,7 +156,7 @@ bool LoweringUtils::IsNodeCoreNumDif(const NodePtr &node) {
     GE_ASSERT_GRAPH_SUCCESS(TransCoreNumToInt(aiv_cnt_value, cur_node_aiv_cnt));
   }
   int32_t preorder_node_aiv_cnt = -1;
-  for (auto &anchor : node->GetAllInDataAnchors()) {
+  for (auto &anchor : node->GetAllInDataAnchorsPtr()) {
     if ((anchor != nullptr) && (anchor->GetPeerOutAnchor() != nullptr)) {
       OutDataAnchorPtr peer_out_anchor = anchor->GetPeerOutAnchor();
       NodePtr input_node = peer_out_anchor->GetOwnerNode();
