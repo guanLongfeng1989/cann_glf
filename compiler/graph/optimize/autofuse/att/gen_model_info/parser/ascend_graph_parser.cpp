@@ -796,17 +796,30 @@ void CountReduceAxis(const TensorPtr &input, const TensorPtr &output, const SubA
   }
 }
 
-bool IsNeedMultiReduceFromNodeInfo(const NodeInfo &node_info, const ScheduleAttr &attrs) {
+const SubAxis *FindLoopAxis(const NodeInfo &node_info, const ScheduleAttr &attrs) {
   const auto axis_iter =
       std::find_if(node_info.loop_axes.begin(), node_info.loop_axes.end(),
                    [&attrs](const SubAxis *axis) { return axis != nullptr && axis->id == attrs.loop_axis_id; });
-  if (axis_iter == node_info.loop_axes.end() || node_info.inputs.empty() || node_info.outputs.empty()) {
+  return axis_iter == node_info.loop_axes.end() ? nullptr : *axis_iter;
+}
+
+Expr GetReduceMergeTimes(const NodeInfo &node_info, const ScheduleAttr &attrs) {
+  const auto *loop_axis = FindLoopAxis(node_info, attrs);
+  if (loop_axis == nullptr || !loop_axis->repeat.IsValid()) {
+    return CreateExpr(1);
+  }
+  return loop_axis->repeat;
+}
+
+bool IsNeedMultiReduceFromNodeInfo(const NodeInfo &node_info, const ScheduleAttr &attrs) {
+  const auto *loop_axis = FindLoopAxis(node_info, attrs);
+  if (loop_axis == nullptr || node_info.inputs.empty() || node_info.outputs.empty()) {
     return true;
   }
   int64_t total_count = 0;
   int64_t valid_count = 0;
   std::set<const SubAxis *> visited;
-  CountReduceAxis(node_info.inputs[0], node_info.outputs[0], *axis_iter, visited, total_count, valid_count);
+  CountReduceAxis(node_info.inputs[0], node_info.outputs[0], loop_axis, visited, total_count, valid_count);
   return total_count == valid_count;
 }
 
@@ -817,8 +830,10 @@ ge::Status FillReduceCodegenInfo(const ge::AscNodePtr &ge_node, const ScheduleAt
   GE_ASSERT_SUCCESS(FillReduceReuseSource(ge_node, node_info.reduce_codegen_info));
   if (!IsNeedMultiReduceFromNodeInfo(node_info, attrs)) {
     node_info.reduce_codegen_info.mode = ReduceCodegenMode::kSingleReduce;
+    node_info.reduce_codegen_info.merge_times = CreateExpr(1);
   } else {
     node_info.reduce_codegen_info.mode = ReduceCodegenMode::kMultiReduceCopy;
+    node_info.reduce_codegen_info.merge_times = GetReduceMergeTimes(node_info, attrs);
   }
   return ge::SUCCESS;
 }

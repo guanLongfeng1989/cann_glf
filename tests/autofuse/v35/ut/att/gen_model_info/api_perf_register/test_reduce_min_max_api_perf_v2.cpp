@@ -508,6 +508,33 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaPipeBarrierVPerfIsZeroInFirstPhase)
   EXPECT_EQ(Str(merge_delta), Str(ResolvedPipeExpr(elementwise_perf, PipeType::AIV_VEC)));
 }
 
+TEST_F(UTestReduceMinMaxApiPerfV2, MultiReduceCopyMergeUsesAlignedTempSizeAndElementwiseTail)
+{
+  auto base_context = MakeRaContext(kInt64, {CreateExpr(1224), CreateExpr(12)});
+  auto merge_context = base_context;
+  merge_context.merge_mode = ascendcapi_v2::ReduceMergeMode::kCopy;
+  merge_context.merge_size = CreateExpr(9);
+  merge_context.merge_times = CreateExpr(9);
+
+  PerfOutputInfo base_perf;
+  PerfOutputInfo merge_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(base_context, base_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(merge_context, merge_perf), ge::SUCCESS);
+
+  Expr ub_copy_res = CreateExpr(0);
+  EXPECT_EQ(GetPerf({kUb2ub, kInt64, kInt64, {CreateExpr(12)}, CreateExpr(0)}, ub_copy_res), ge::SUCCESS);
+
+  PerfOutputInfo elementwise_perf;
+  EXPECT_EQ(ascendcperf_v2::MaxPerf(MakeNodeDetail(kInt64, {CreateExpr(12)}), elementwise_perf), ge::SUCCESS);
+
+  Expr merge_delta = ResolvedPipeExpr(merge_perf, PipeType::AIV_VEC) - ResolvedPipeExpr(base_perf, PipeType::AIV_VEC);
+  merge_delta.Simplify();
+  Expr expected = (ub_copy_res + CreateExpr(8) * ResolvedPipeExpr(elementwise_perf, PipeType::AIV_VEC)) /
+                  CreateExpr(9);
+  expected.Simplify();
+  EXPECT_EQ(Str(merge_delta), Str(expected));
+}
+
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseDoesNotAddCopyCost)
 {
   auto reuse_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(9)}, true);

@@ -33,6 +33,7 @@ struct ReduceApiPerfContext {
   bool is_reuse_source{false};
   ReduceMergeMode merge_mode{ReduceMergeMode::kNone};
   Expr merge_size{CreateExpr(0)};
+  Expr merge_times{CreateExpr(1)};
 };
 
 ge::Status ReduceMinPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf);

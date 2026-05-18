@@ -332,6 +332,8 @@ ge::Status ValidateReduceContext(const ReduceApiPerfContext &context) {
                  "Reduce dtype size missing, node[%s].", node_detail.ToString().c_str());
   GE_ASSERT_TRUE(kBlkEleMap.find(node_detail.input_dtype[0]) != kBlkEleMap.end(), "Reduce block map missing, node[%s].",
                  node_detail.ToString().c_str());
+  GE_ASSERT_TRUE(context.merge_times.IsValid(), "Reduce merge times is invalid, node[%s].",
+                 node_detail.ToString().c_str());
   return ge::SUCCESS;
 }
 
@@ -1074,26 +1076,52 @@ ge::Status BuildRaNormalCost(const ReduceApiPerfContext &context, const ReduceOp
                            unaligned_cost, perf, cost);
 }
 
-// Multi-reduce merge cost
+Expr GetMergeTempSize(const ReduceApiPerfContext &context) {
+  const Expr dtype_size = kDataTypeSizeMap.at(context.node_detail.input_dtype[0]);
+  return AlignUp(context.merge_size, CreateExpr(32) / dtype_size);
+}
+
+ge::Status BuildMergeCopyCost(const ReduceApiPerfContext &context, const Expr &temp_size, Expr &cost) {
+  GE_ASSERT_SUCCESS(GetPerf({kUb2ub,
+                             context.node_detail.input_dtype[0],
+                             context.node_detail.output_dtype[0],
+                             {temp_size},
+                             CreateExpr(0)},
+                            cost));
+  return ge::SUCCESS;
+}
+
+ge::Status BuildMergeElementwiseCost(const ReduceApiPerfContext &context, ElementwisePerf elementwise_perf,
+                                     const Expr &temp_size, Expr &cost) {
+  PerfOutputInfo elem_perf;
+  NodeDetail elem_nd = context.node_detail;
+  elem_nd.input_dims = {temp_size};
+  elem_nd.output_dims = {temp_size};
+  GE_ASSERT_SUCCESS(elementwise_perf(elem_nd, elem_perf));
+  GE_ASSERT_SUCCESS(AddPipeCost(elem_perf, PipeType::AIV_VEC, cost));
+  return ge::SUCCESS;
+}
+
+ge::Status BuildMultiReduceCopyMergeCost(const ReduceApiPerfContext &context, ElementwisePerf elementwise_perf,
+                                         const Expr &temp_size, Expr &cost) {
+  Expr copy_cost = CreateExpr(0);
+  Expr elementwise_cost = CreateExpr(0);
+  GE_ASSERT_SUCCESS(BuildMergeCopyCost(context, temp_size, copy_cost));
+  GE_ASSERT_SUCCESS(BuildMergeElementwiseCost(context, elementwise_perf, temp_size, elementwise_cost));
+  cost = (copy_cost + (context.merge_times - CreateExpr(1)) * elementwise_cost) / context.merge_times;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
 ge::Status BuildMergeCost(const ReduceApiPerfContext &context, ElementwisePerf elementwise_perf, Expr &cost) {
-  // First-phase reduce modeling treats vector barrier as zero globally.
   cost = PipeBarrierVPerf();
+  const Expr temp_size = GetMergeTempSize(context);
   if (context.merge_mode == ReduceMergeMode::kCopy) {
-    Expr ub_copy_res = CreateExpr(0);
-    GE_ASSERT_SUCCESS(GetPerf({kUb2ub,
-                               context.node_detail.input_dtype[0],
-                               context.node_detail.output_dtype[0],
-                               {context.merge_size},
-                               CreateExpr(0)},
-                              ub_copy_res));
-    cost = cost + ub_copy_res;
+    Expr merge_cost = CreateExpr(0);
+    GE_ASSERT_SUCCESS(BuildMultiReduceCopyMergeCost(context, elementwise_perf, temp_size, merge_cost));
+    cost = cost + merge_cost;
   } else if (context.merge_mode == ReduceMergeMode::kMergeByElementwise) {
-    PerfOutputInfo elem_perf;
-    NodeDetail elem_nd = context.node_detail;
-    elem_nd.input_dims = {context.merge_size};
-    elem_nd.output_dims = {context.merge_size};
-    GE_ASSERT_SUCCESS(elementwise_perf(elem_nd, elem_perf));
-    GE_ASSERT_SUCCESS(AddPipeCost(elem_perf, PipeType::AIV_VEC, cost));
+    GE_ASSERT_SUCCESS(BuildMergeElementwiseCost(context, elementwise_perf, temp_size, cost));
   }
   return ge::SUCCESS;
 }
@@ -1103,10 +1131,11 @@ ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, const ReduceOpCost
   GE_ASSERT_SUCCESS(ValidateReduceContext(context));
   const auto &nd = context.node_detail;
   const bool is_b64 = IsB64Dtype(nd.input_dtype[0]);
-  GELOGD("[ATT Reduce] ReduceApiPerf: dtype[%s], dims[%s], pattern[%s], b64[%d], reuse[%d], merge[%d], node[%s].",
+  GELOGD("[ATT Reduce] ReduceApiPerf: dtype[%s], dims[%s], pattern[%s], b64[%d], reuse[%d], merge[%d], "
+         "merge_times[%s], node[%s].",
          nd.input_dtype[0].c_str(), nd.ToString().c_str(), context.pattern == ReducePattern::kAR ? "AR" : "RA",
          static_cast<int32_t>(is_b64), static_cast<int32_t>(context.is_reuse_source),
-         static_cast<int32_t>(context.merge_mode), nd.name.c_str());
+         static_cast<int32_t>(context.merge_mode), context.merge_times.Str().get(), nd.name.c_str());
   Expr total = CreateExpr(0);
   if (context.pattern == ReducePattern::kAR && is_b64) {
     GELOGD("[ATT Reduce] ReduceApiPerf: branch AR-B64, node[%s].", nd.name.c_str());
@@ -1124,8 +1153,9 @@ ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, const ReduceOpCost
   if (context.merge_mode != ReduceMergeMode::kNone) {
     Expr merge_cost = CreateExpr(0);
     GE_ASSERT_SUCCESS(BuildMergeCost(context, model.elementwise_perf, merge_cost));
-    GELOGD("[ATT Reduce] ReduceApiPerf: merge_mode[%d], merge_size[%s], node[%s].",
-           static_cast<int32_t>(context.merge_mode), context.merge_size.Str().get(), nd.name.c_str());
+    GELOGD("[ATT Reduce] ReduceApiPerf: merge_mode[%d], merge_size[%s], merge_times[%s], node[%s].",
+           static_cast<int32_t>(context.merge_mode), context.merge_size.Str().get(), context.merge_times.Str().get(),
+           nd.name.c_str());
     total = total + merge_cost;
   }
   total.Simplify();

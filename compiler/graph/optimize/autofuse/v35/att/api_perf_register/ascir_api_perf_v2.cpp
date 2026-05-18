@@ -317,6 +317,10 @@ Expr GetMergeSize(const std::vector<TensorShapeInfo> &output_shapes) {
                          [](const Expr &lhs, const Expr &rhs) { return lhs * rhs; });
 }
 
+Expr GetReduceMergeTimes(const NodeInfo &node) {
+  return node.reduce_codegen_info.merge_times.IsValid() ? node.reduce_codegen_info.merge_times : CreateExpr(1);
+}
+
 ge::Status BuildReduceContext(const std::vector<TensorShapeInfo> &input_shapes,
                               const std::vector<TensorShapeInfo> &output_shapes, const NodeInfo &node,
                               ascendcapi_v2::ReduceApiPerfContext &context) {
@@ -352,12 +356,13 @@ ge::Status BuildReduceContext(const std::vector<TensorShapeInfo> &input_shapes,
       GE_ASSERT_TRUE(false, "Reduce codegen mode is unknown, node[%s].", node.name.c_str());
   }
   context.merge_size = GetMergeSize(output_shapes);
+  context.merge_times = GetReduceMergeTimes(node);
   GELOGD(
       "[ATT Reduce] BuildReduceContext: node[%s], pattern[%s], codegen_mode[%d], merge_mode[%d], reuse[%d], "
-      "merge_size[%s].",
+      "merge_size[%s], merge_times[%s].",
       node.name.c_str(), context.pattern == ascendcapi_v2::ReducePattern::kAR ? "AR" : "RA",
       static_cast<int32_t>(node.reduce_codegen_info.mode), static_cast<int32_t>(context.merge_mode),
-      static_cast<int32_t>(context.is_reuse_source), context.merge_size.Str().get());
+      static_cast<int32_t>(context.is_reuse_source), context.merge_size.Str().get(), context.merge_times.Str().get());
   return ge::SUCCESS;
 }
 

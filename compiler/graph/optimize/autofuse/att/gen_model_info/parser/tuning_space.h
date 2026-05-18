@@ -202,6 +202,7 @@ struct ReduceCodegenInfo {
   ReduceCodegenMode mode{ReduceCodegenMode::kUnknown};
   bool has_reuse_source{false};
   bool is_reuse_source{false};
+  Expr merge_times{CreateExpr(1)};
 };
 
 struct NodeInfo {
