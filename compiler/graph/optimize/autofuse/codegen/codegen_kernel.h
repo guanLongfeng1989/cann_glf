@@ -413,7 +413,8 @@ class Kernel {
   std::string GenCubeTilingFuncCall(const ascir::ImplGraph &impl_graph) const;
   std::string GenCubeTilingSingleFuncCall(const bool is_batch, const bool is_cv_fuse, bool is_bias,
                                           bool is_offset_w, bool is_conv2d) const;
-  ge::Status GenCubeCommonTiling(std::stringstream &ss, const bool is_batch, bool is_conv2d = false) const;
+  ge::Status GenCubeCommonTiling(std::stringstream &ss, const bool is_batch, bool is_conv2d = false,
+                                 bool is_ub_fusion = false) const;
   std::string GenCubeCommonTilingSingleFuncCall(const ascir::ImplGraph &impl_graph) const;
   static std::string KernelFuncDeclare(const std::string &graph_name,
                                        const ascir::FusedScheduledResult &fused_schedule_result,

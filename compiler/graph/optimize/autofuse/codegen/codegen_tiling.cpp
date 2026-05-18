@@ -209,7 +209,14 @@ TilingLib::TilingLib(const std::string &lib_path, const std::string &codegen_sym
 }
 
 std::map<std::string, std::string> TilingLib::GenerateForInductor(
-    const ascir::FusedScheduledResult &fused_schedule_result) const {
+     const ascir::FusedScheduledResult &fused_schedule_result) const {
+  // CV Fusion场景需要特殊处理：生成Cube kernel tiling + Vector tiling
+  if (ascgen_utils::IsCubeFusedScheduled(fused_schedule_result) &&
+      !ascgen_utils::IsJustCubeFixpip(fused_schedule_result)) {
+    return GenerateCVFusionForInductor(fused_schedule_result);
+  }
+
+  // 非CV Fusion场景，直接生成tiling
   std::map<std::string, std::string> tiling_file_name_to_content = GetTilingHeaders(fused_schedule_result, true);
   GE_CHK_BOOL_RET_STATUS_NOLOG(CheckTilingHeadersValid(tiling_file_name_to_content), tiling_file_name_to_content);
   std::stringstream ss;
@@ -240,6 +247,119 @@ std::map<std::string, std::string> TilingLib::GenerateForInductor(
   ss << GenAscirTilingAndLaunchFunc(fused_schedule_result) << std::endl;
   tiling_file_name_to_content[kTilingDefAndConstIdentify] += ss.str();
 
+  return tiling_file_name_to_content;
+}
+
+std::map<std::string, std::string> TilingLib::GenerateCVFusionForInductor(
+     const ascir::FusedScheduledResult &fused_schedule_result) const {
+  // Inductor CV Fusion: 生成Cube kernel tiling + Vector tiling (使用处理后的数据)
+  ascir::FusedScheduledResult elemwise_schedule_result = fused_schedule_result;
+  if (ascgen_utils::IsCubeUBFusedScheduled(elemwise_schedule_result)) {
+    GE_ASSERT_SUCCESS(ascgen_utils::CreateCVFusionResult(elemwise_schedule_result));
+  } else if (ascgen_utils::IsCubeCommonFusedScheduled(elemwise_schedule_result)) {
+    GE_ASSERT_SUCCESS(ascgen_utils::CreateCVFusionCommonResult(elemwise_schedule_result));
+  }
+
+  // is_cv=true 以声明 get_g_basen_basem_align 等函数
+  std::map<std::string, std::string> tiling_file_name_to_content = GetTilingHeaders(elemwise_schedule_result, true, true);
+  GE_CHK_BOOL_RET_STATUS_NOLOG(CheckTilingHeadersValid(tiling_file_name_to_content), tiling_file_name_to_content);
+
+  std::stringstream ss;
+  AppendCommonTilingHeaders(ss);
+
+  // 添加 CV Fusion 必要的头文件 (包含 CompileInfo, TensorInfo 等定义)
+  // Inductor场景不使用include，直接嵌入wrapper.h和wrapper.cpp内容
+  // 注意：AppendCommonTilingHeaders已经添加了__CCE_KT_TEST__保护，不要重复添加
+  ss << kCubeKernelTilingWrapperHppValue << std::endl;  // wrapper.h内容（类声明）
+  // 嵌入wrapper.cpp内容，去掉#include "cube_kernel_tiling_wrapper.h"
+  std::string wrapper_cpp = kCubeKernelTilingWrapperCppValue;
+  const std::string include_to_remove = "#include \"cube_kernel_tiling_wrapper.h\"";
+  std::cerr << "[GenerateCVFusionForInductor] wrapper_cpp length before: " << wrapper_cpp.length() << std::endl;
+  size_t pos = wrapper_cpp.find(include_to_remove);
+  std::cerr << "[GenerateCVFusionForInductor] find include at pos: " << pos << std::endl;
+  size_t count = 0;
+  while (pos != std::string::npos) {
+    count++;
+    // 找到该行的开始和结束位置
+    size_t line_start = pos;
+    size_t line_end = pos + include_to_remove.length();
+    // 跳过行首可能的前导字符（换行符等）
+    while (line_start > 0 && (wrapper_cpp[line_start - 1] == '\n' || wrapper_cpp[line_start - 1] == '\r')) {
+      line_start--;
+    }
+    // 跳过行尾可能的换行符
+    while (line_end < wrapper_cpp.length() && (wrapper_cpp[line_end] == '\n' || wrapper_cpp[line_end] == '\r')) {
+      line_end++;
+    }
+    wrapper_cpp.erase(line_start, line_end - line_start);
+    pos = wrapper_cpp.find(include_to_remove);
+  }
+  std::cerr << "[GenerateCVFusionForInductor] removed " << count << " includes, wrapper_cpp length after: " << wrapper_cpp.length() << std::endl;
+  // 移除arch35/mat_mul_tiling_data.h，Inductor编译环境不包含此路径
+  const std::string arch_include = "#include \"arch35/mat_mul_tiling_data.h\"";
+  size_t arch_pos = ss.str().find(arch_include);
+  if (arch_pos != std::string::npos) {
+    std::string ss_str = ss.str();
+    size_t line_start = arch_pos;
+    while (line_start > 0 && (ss_str[line_start - 1] == '\n' || ss_str[line_start - 1] == '\r')) {
+      line_start--;
+    }
+    size_t line_end = arch_pos + arch_include.length();
+    while (line_end < ss_str.length() && (ss_str[line_end] == '\n' || ss_str[line_end] == '\r')) {
+      line_end++;
+    }
+    ss_str.erase(line_start, line_end - line_start);
+    ss.str(ss_str);
+    std::cerr << "[GenerateCVFusionForInductor] removed arch35/mat_mul_tiling_data.h include" << std::endl;
+  }
+  ss << kTilingHeadEndGuard << std::endl;
+
+  // 生成 Cube kernel tiling 函数 (CallCubeTiling)
+  ss << R"(
+static int32_t g_basen_basem_align = 0;
+
+int32_t get_g_basen_basem_align() {
+  return g_basen_basem_align;
+}
+
+void set_g_basen_basem_align(int32_t value) {
+  g_basen_basem_align = value;
+}
+
+extern "C" void CallCubeTiling(uint32_t M, uint32_t N, uint32_t K, uint32_t Ka, uint32_t Nb,
+                               int64_t &ws_size, uint32_t &cube_block_dim, int64_t &tiling_key,
+                               uint32_t &basem, uint32_t &basen, CVAutofuseTilingData *tiling_data) {
+)" << std::endl;
+  ss << ProcessCubeKernelTilingFromFusedResult(fused_schedule_result) << std::endl;
+  ss << "}" << std::endl;
+
+  // 生成 Vector tiling 函数 (使用处理后的elemwise_schedule_result)
+  ss << "#pragma GCC diagnostic push\n";
+  ss << "#pragma GCC diagnostic ignored \"-Wreturn-type-c-linkage\"\n";
+  ss << "extern \"C\" std::string GetTilingDataRepr(const AutofuseTilingData *tiling_data);\n";
+  ss << "#pragma GCC diagnostic pop\n";
+  ss << TilingFuncDefForInductor(elemwise_schedule_result) << std::endl;
+  ss << this->GenCandidateSolutionProtocolForInductor("AutofuseTilingData") << std::endl;
+  ss << this->GenTopnSelectorHelpersForInductor() << std::endl;
+  ss << this->GenBuiltinTfPgoConfigsForInductor() << std::endl;
+  ss << this->GenInductorConfigParserForInductor() << std::endl;
+  ss << GenGetTilingKeyCount(elemwise_schedule_result) << std::endl;
+  if (!ascgen_utils::IsSingleGroup(elemwise_schedule_result)) {
+    ss << GenUpdateCurPerfAndBlockByGroupHelper() << std::endl;
+  }
+  ss << this->GenEvaluateModeledPerfForInductor("AutofuseTilingData", elemwise_schedule_result) << std::endl;
+  ss << "extern \"C\" double GetModeledPerfForTesting(const AutofuseTilingData *tiling_data) {\n"
+     << "  if (tiling_data == nullptr) { return 0.0; }\n"
+     << "  double modeled_perf = EvaluateModeledPerf(*tiling_data);\n"
+     << "  return std::isfinite(modeled_perf) ? modeled_perf : DBL_MAX;\n"
+     << "}\n" << std::endl;
+  ss << this->GenGetTopnSolutionsFuncForInductor(elemwise_schedule_result, "AutofuseTilingData") << std::endl;
+  ss << this->GenGetTilingDataReprFuncForInductor(elemwise_schedule_result, "AutofuseTilingData") << std::endl;
+  ss << TilingData("Autofuse").GenerateConst(elemwise_schedule_result) << std::endl;
+  ss << GenAscirTilingAndLaunchFunc(elemwise_schedule_result) << std::endl;
+
+  tiling_file_name_to_content[kTilingDefAndConstIdentify] += ss.str();
+  // 注意：wrapper内容已经嵌入到ss中，不再需要单独的wrapper文件条目
   return tiling_file_name_to_content;
 }
 

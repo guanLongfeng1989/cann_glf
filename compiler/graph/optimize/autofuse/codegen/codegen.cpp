@@ -75,9 +75,9 @@ Status CombineTilings(const std::map<std::string, std::string> &tiling_file_name
                          "tiling_file_name_to_content has no tiling head");
   result += RemoveAutoFuseTilingHeadGuards(tiling_file_name_to_content.at(kTilingHeadIdentify));  // 删除头文件的宏保护，cpp文件不需要
 
-  // 遍历所有非 TilingHead 和 TilingData 的条目，去掉第一行后拼接
+  // 遍历所有非 TilingHead 的条目，去掉第一行后拼接
   for (const auto &[key, value] : tiling_file_name_to_content) {
-    if (key == kTilingHeadIdentify || key.find(kTilingDataIdentify) != std::string::npos) {
+    if (key == kTilingHeadIdentify) {
       continue;
     }
 
@@ -265,7 +265,7 @@ Status Codegen::Generate(const ascir::FusedScheduledResult &fused_schedule_resul
 
 // inductor路径不做tiling func文件拆分,把拆分的文件合一
 Status Codegen::GenerateForInductor(const ascir::FusedScheduledResult &fused_schedule_result,
-                                    CodegenResult &result) const {
+                                     CodegenResult &result) const {
   GE_CHK_STATUS_RET(GenerateKernel(fused_schedule_result, result.kernel, true), "Codegen generate kernel failed");
   result.tiling_data = GenerateTilingData(fused_schedule_result);
   std::map<std::string, std::string> tiling_file_name_to_content;

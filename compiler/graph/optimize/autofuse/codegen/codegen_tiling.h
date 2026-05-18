@@ -92,6 +92,9 @@ struct CompileInfo {
     std::map<std::string, std::string> GenerateForInductor(
         const ::ascir::FusedScheduledResult &fused_schedule_result) const;
 
+    std::map<std::string, std::string> GenerateCVFusionForInductor(
+        const ::ascir::FusedScheduledResult &fused_schedule_result) const;
+
     std::string GenerateForPgo(const ::ascir::FusedScheduledResult &fused_schedule_result, const std::string& pgo_dir) const;
     std::string GetTilingIncludeHead(bool is_cv = false) const;
    protected:

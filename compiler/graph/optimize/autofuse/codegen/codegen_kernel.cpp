@@ -2421,7 +2421,7 @@ Status Kernel::GenCubeCommonFuncForScheduleGroup(const ascir::FusedScheduledResu
   }
   return ge::SUCCESS;
 }
-
+ 
 Status Kernel::GenCubeCommonFuncForAIV(const ascir::FusedScheduledResult &fused_schedule_result, const size_t graph_id,
                                        const size_t common_index, const size_t group_index, const CodegenConfig &config,
                                        std::stringstream &ss, std::stringstream &vec_ss, const bool use_list_tensor,
@@ -2644,7 +2644,8 @@ int64_t Kernel::GetMaxGroupPerCompileUnit(bool enable_parallel_compile) {
   return max_group_per_compile_unit;
 }
 
-ge::Status Kernel::GenCubeCommonTiling(std::stringstream &ss, const bool is_batch, bool is_conv2d) const {
+ge::Status Kernel::GenCubeCommonTiling(std::stringstream &ss, const bool is_batch, bool is_conv2d,
+                                        bool is_ub_fusion) const {
   if (is_conv2d) {
     // conv2d
     ss << "AscendC::TPipe pipe;" << std::endl;
@@ -2653,19 +2654,20 @@ ge::Status Kernel::GenCubeCommonTiling(std::stringstream &ss, const bool is_batc
           "WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous>(";
   } else {
     if (is_batch) {
-      ss << "  batch_mat_mul_v3<";
+      ss << "  batch_mat_mul_v3";
     } else {
-      ss << "  mat_mul_v3<";
+      ss << "  mat_mul_v3";
     }
-    ss << "API_LEVEL, A_TRANS, B_TRANS, BATCH_MODEL, MODEL, FULL_LOAD, L0C2OUT_MODEL>(";
+    ss << (is_ub_fusion ? "_fusion" : "");
+    ss << "<API_LEVEL, A_TRANS, B_TRANS, BATCH_MODEL, MODEL, FULL_LOAD, L0C2OUT_MODEL>(";
   }
   return ge::SUCCESS;
 }
 
 std::string Kernel::GenCubeTilingSingleFuncCall(const bool is_batch, const bool is_cv_fuse, bool is_bias,
-                                                bool is_offset_w, bool is_conv2d) const {
+                                                 bool is_offset_w, bool is_conv2d) const {
   std::stringstream ss;
-  GE_CHK_STATUS(GenCubeCommonTiling(ss, is_batch, is_conv2d), "GenCubeCommonTilingHead failed");
+  GE_CHK_STATUS(GenCubeCommonTiling(ss, is_batch, is_conv2d, is_cv_fuse), "GenCubeCommonTilingHead failed");
 
   if (use_list_tensor_) {
     ss << kInputTensorDescName << ", " << kOutputTensorDescName << ", ";
@@ -2701,6 +2703,7 @@ std::string Kernel::GenCubeCommonTilingSingleFuncCall(const ascir::ImplGraph &im
   bool has_bias = false;
   bool has_offset_w = false;
   bool is_conv2d = IsConv2DGraphType(impl_graph);
+  bool is_ub_fusion = (this->tpipe.cv_fusion_type == ascir::CubeTemplateType::kUBFuse);
   if (is_conv2d) {
     has_bias = ascgen_utils::IsConv2DTypeWithBias(impl_graph);
     has_offset_w = ascgen_utils::IsConv2DTypeWithOffsetW(impl_graph);
@@ -2710,7 +2713,7 @@ std::string Kernel::GenCubeCommonTilingSingleFuncCall(const ascir::ImplGraph &im
     has_offset_w = ascgen_utils::IsMatMulTypeWithOffsetW(impl_graph);
   }
   std::stringstream ss;
-  GE_CHK_STATUS(GenCubeCommonTiling(ss, is_batch, is_conv2d), "GenCubeCommonTilingHead failed");
+  GE_CHK_STATUS(GenCubeCommonTiling(ss, is_batch, is_conv2d, is_ub_fusion), "GenCubeCommonTilingHead failed");
   if (use_list_tensor_) {
     ss << kInputTensorDescName << ", " << kOutputTensorDescName << ", ";
   } else {
@@ -2737,7 +2740,11 @@ std::string Kernel::GenCubeCommonTilingSingleFuncCall(const ascir::ImplGraph &im
   }
   ss << this->workspace_arg.Str();
   // cube workspace的位置需要计算 workspace + vector的偏移
-  ss << " + vec_wss, gm_tiling_data);" << std::endl;
+  ss << " + vec_wss, gm_tiling_data";
+  if (is_ub_fusion) {
+    ss << ", &CV_FUSION_ADDR";
+  }
+  ss << ");" << std::endl;
   return ss.str();
 }
 

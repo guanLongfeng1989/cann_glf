@@ -127,8 +127,6 @@ std::string codegen::TilingData::pgo_perf_struct = {
 ge::Status codegen::TilingData::ProcessCubeFusionResult(ascir::FusedScheduledResult &schedule_result) {
   if (ascgen_utils::IsCubeUBFusedScheduled(schedule_result)) {
     GE_ASSERT_SUCCESS(ascgen_utils::CreateCVFusionResult(schedule_result));
-  } else if (ascgen_utils::IsCubeCommonFusedScheduled(schedule_result)) {
-    GE_ASSERT_SUCCESS(ascgen_utils::CreateCVFusionCommonResult(schedule_result));
   }
   return ge::SUCCESS;
 }

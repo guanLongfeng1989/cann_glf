@@ -153,8 +153,8 @@ bool GenTilingImpl(const std::string &op_name, const std::vector<ge::AscGraph> &
 }
 
 bool GenTilingImplAutoFuseV3(const std::string &op_name, const ascir::FusedScheduledResult &fused_schedule_result,
-                             std::map<std::string, std::string> &options, std::map<std::string, std::string> &tiling_func,
-                             bool is_inductor_scene) {
+                              std::map<std::string, std::string> &options, std::map<std::string, std::string> &tiling_func,
+                              bool is_inductor_scene) {
   TRACING_PERF_SCOPE(ge::TracingModule::kModelCompile, "GenTilingImpl", op_name);
   GE_ASSERT_TRUE(!fused_schedule_result.node_idx_to_scheduled_results.empty(), "fused schedule results of %s empty.",
                  op_name.c_str());

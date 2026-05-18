@@ -15,9 +15,19 @@ void TilingDataGenUtils::AddElementDefinition(ge::CodePrinter &printer, const st
   printer.AddLine(("    TILING_DATA_FIELD_DEF(" + type_name + ", ") + var_name + ")");
 }
 
+void TilingDataGenUtils::AddElementDefinitionT(ge::CodePrinter &printer, const std::string &type_name,
+  const std::string &var_name) {
+  printer.AddLine(("  TILING_DATA_FIELD_DEF_T(" + type_name + ", ") + var_name + ")");
+}
+
 void TilingDataGenUtils::AddStructElementDefinition(ge::CodePrinter &printer, const std::string &type_name,
   const std::string &var_name) {
   printer.AddLine(("    TILING_DATA_FIELD_DEF_STRUCT(" + type_name + ", ") + var_name + ")");
+}
+
+void TilingDataGenUtils::AddStructElementDefinitionT(ge::CodePrinter &printer, const std::string &type_name,
+  const std::string &var_name) {
+  printer.AddLine(("  TILING_DATA_FIELD_DEF_T_STRUCT(" + type_name + ", ") + var_name + ")");
 }
 
 std::string TilingDataGenUtils::WriteTilingDataElement(std::set<std::string> &tiling_data_vars,
@@ -38,6 +48,13 @@ std::string TilingDataGenUtils::StructElementDefine(const std::string &type_name
   std::string struct_define("BEGIN_TILING_DATA_DEF(" + type_name + ")\n");
   struct_define += details;
   struct_define += "END_TILING_DATA_DEF";
+  return struct_define;
+}
+
+std::string TilingDataGenUtils::StructElementDefineT(const std::string &type_name, const std::string &details) {
+  std::string struct_define("BEGIN_TILING_DATA_DEF_T(" + type_name + ")\n");
+  struct_define += details;
+  struct_define += "END_TILING_DATA_DEF_T";
   return struct_define;
 }
 }  // namespace att

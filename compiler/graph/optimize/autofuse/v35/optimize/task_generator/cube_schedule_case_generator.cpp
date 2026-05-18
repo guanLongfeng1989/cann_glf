@@ -499,7 +499,8 @@ Status CubeFusionCaseGenerator::GeneratorTask(ascir::HintGraph &optimize_graph, 
                            ReduceTemplateType::kDefault, ascir::CubeTemplateType::kUBFuse};
       GE_ASSERT_SUCCESS(GeneratorUbTask(task.grouped_graphs, ub_task, tasks), "Generator ub task failed.");
     }
-    tasks.emplace_back(std::move(task));
+    // TODO: 临时注释，当前流程只需要UB模板，不需要common模板
+    // tasks.emplace_back(std::move(task));
   }
   return ge::GRAPH_SUCCESS;
 }

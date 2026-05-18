@@ -404,15 +404,15 @@ private:
             switch (c) {
                 case '"': result += "\\\""; break;
                 case '\\': result += "\\\\"; break;
-                case '\b': result += "\\b"; break;
-                case '\f': result += "\\f"; break;
-                case '\n': result += "\\n"; break;
-                case '\r': result += "\\r"; break;
-                case '\t': result += "\\t"; break;
+                case '\\b': result += "\\b"; break;
+                case '\\f': result += "\\f"; break;
+                case '\\n': result += "\\n"; break;
+                case '\\r': result += "\\r"; break;
+                case '\\t': result += "\\t"; break;
                 default:
                     if (static_cast<unsigned char>(c) < 0x20) {
                         char buf[7];
-                        snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned char>(c));
+                        snprintf(buf, sizeof(buf), "\\\\u%04x", static_cast<unsigned char>(c));
                         result += buf;
                     } else {
                         result += c;
@@ -441,19 +441,19 @@ private:
         size_t pos_;
         
         void SkipWhitespace() {
-            while (pos_ < str_.size() && (str_[pos_] == ' ' || str_[pos_] == '\t' || 
-                                          str_[pos_] == '\n' || str_[pos_] == '\r')) {
+            while (pos_ < str_.size() && (str_[pos_] == ' ' || str_[pos_] == '\\t' || 
+                                          str_[pos_] == '\\n' || str_[pos_] == '\\r')) {
                 ++pos_;
             }
         }
         
         char Peek() const {
-            if (pos_ >= str_.size()) return '\0';
+            if (pos_ >= str_.size()) return '\\0';
             return str_[pos_];
         }
         
         char Consume() {
-            if (pos_ >= str_.size()) return '\0';
+            if (pos_ >= str_.size()) return '\\0';
             return str_[pos_++];
         }
         

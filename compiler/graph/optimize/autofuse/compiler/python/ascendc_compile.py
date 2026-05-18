@@ -76,6 +76,7 @@ def compile_host_obj(args: argparse.Namespace, temp_dir):
         "-I", f"{ASCEND_PATH}/{machine}-linux/pkg_inc/base",
         "-I", f"{ASCEND_PATH}/{machine}-linux/include",
         "-I", f"{ASCEND_PATH}/{machine}-linux/ascendc/include/highlevel_api/tiling/platform",
+        "-I", f"{ASCEND_PATH}/{machine}-linux/ascendc/include/highlevel_api",
         "-fPIC", f"--npu-arch={soc_version}", "-O2", "-fno-common", "-Wextra", "-Wfloat-equal", "-fvisibility=default",
         *args.compile_options.split(),
         "-D", "LOG_CPP", "-o",

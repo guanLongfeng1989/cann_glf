@@ -25,7 +25,12 @@ BasePlatform *PlatformFactory::GetPlatform() {
   std::string platform_name;
   GE_ASSERT_SUCCESS(ge::PlatformContext::GetInstance().GetCurrentPlatformString(platform_name),
                    "Failed to get platform info.");
-  GELOGD("Current platform info is %s", platform_name.c_str());
+  GELOGD("Original platform info is %s", platform_name.c_str());
+  
+  // 强制使用3510流程（PlatformV2），用于测试和最终部署环境
+  platform_name = "3510";
+  GELOGI("Force platform to 3510 (PlatformV2) for testing");
+  
   auto it = platform_name_to_instances_.find(platform_name);
   if (it != platform_name_to_instances_.end()) {
     return it->second.get();

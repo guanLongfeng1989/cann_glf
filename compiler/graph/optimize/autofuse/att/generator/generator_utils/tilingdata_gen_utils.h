@@ -50,11 +50,16 @@ class TilingDataGenUtils {
   }
   static void AddElementDefinition(ge::CodePrinter &printer,
     const std::string &type_name, const std::string &var_name);
+  static void AddElementDefinitionT(ge::CodePrinter &printer,
+    const std::string &type_name, const std::string &var_name);
   static void AddStructElementDefinition(ge::CodePrinter &printer, const std::string &type_name,
+    const std::string &var_name);
+  static void AddStructElementDefinitionT(ge::CodePrinter &printer, const std::string &type_name,
     const std::string &var_name);
   static std::string WriteTilingDataElement(std::set<std::string> &tiling_data_vars,
     const std::map<std::string, std::pair<std::string, std::string>> &var_names);
   static std::string StructElementDefine(const std::string &type_name, const std::string &details);
+  static std::string StructElementDefineT(const std::string &type_name, const std::string &details);
 };
 }
 #endif  // ATT_TILINGDATA_GEN_UTILS_H_

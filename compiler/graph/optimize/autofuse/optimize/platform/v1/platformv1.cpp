@@ -75,18 +75,41 @@ const PlatformConfig &PlatformV1::GetPlatformConfig() const {
 
 Status PlatformV1::GenerateTasks(ascir::ImplGraph &optimize_graph, const OptimizerOptions &options,
                                  std::vector<ScheduleTask> &tasks) const {
-  GE_CHK_STATUS_RET(SplitFusionCaseGenerator().GeneratorTask(optimize_graph, tasks, options),
+  GELOGI("[DEBUG] PlatformV1::GenerateTasks: Start generating tasks");
+  
+  std::vector<ScheduleTask> split_tasks;
+  GE_CHK_STATUS_RET(SplitFusionCaseGenerator().GeneratorTask(optimize_graph, split_tasks, options),
                     "Failed to generate tasks for split");
-  GE_CHK_STATUS_RET(ConcatFusionCaseGenerator().GeneratorTask(optimize_graph, tasks, options),
+  GELOGI("[DEBUG] SplitFusionCaseGenerator: generated %zu tasks", split_tasks.size());
+  tasks.insert(tasks.end(), split_tasks.begin(), split_tasks.end());
+  
+  std::vector<ScheduleTask> concat_tasks;
+  GE_CHK_STATUS_RET(ConcatFusionCaseGenerator().GeneratorTask(optimize_graph, concat_tasks, options),
                     "Failed to generate tasks for concat");
-  GE_CHK_STATUS_RET(TransposeFusionCaseGenerator().GeneratorTask(optimize_graph, tasks, options),
+  GELOGI("[DEBUG] ConcatFusionCaseGenerator: generated %zu tasks", concat_tasks.size());
+  tasks.insert(tasks.end(), concat_tasks.begin(), concat_tasks.end());
+  
+  std::vector<ScheduleTask> transpose_tasks;
+  GE_CHK_STATUS_RET(TransposeFusionCaseGenerator().GeneratorTask(optimize_graph, transpose_tasks, options),
                     "Failed to generate tasks for Transpose");
-  GE_CHK_STATUS_RET(ReducePartitionCaseGenerator().GeneratorTask(optimize_graph, tasks, options),
+  GELOGI("[DEBUG] TransposeFusionCaseGenerator: generated %zu tasks", transpose_tasks.size());
+  tasks.insert(tasks.end(), transpose_tasks.begin(), transpose_tasks.end());
+  
+  std::vector<ScheduleTask> reduce_tasks;
+  GE_CHK_STATUS_RET(ReducePartitionCaseGenerator().GeneratorTask(optimize_graph, reduce_tasks, options),
                     "Failed to generate tasks for Reduce");
+  GELOGI("[DEBUG] ReducePartitionCaseGenerator: generated %zu tasks", reduce_tasks.size());
+  tasks.insert(tasks.end(), reduce_tasks.begin(), reduce_tasks.end());
+  
+  GELOGI("[DEBUG] Total tasks before recompute check: %zu", tasks.size());
+  
   if (tasks.empty()) {
+    GELOGI("[DEBUG] tasks.empty(), calling RecomputeCaseGenerator");
     GE_CHK_STATUS_RET(RecomputeCaseGenerator().GeneratorTask(optimize_graph, tasks, options),
                       "Failed to generate recomputation tasks for graph[%s].", optimize_graph.GetName().c_str());
   }
+  
+  GELOGI("[DEBUG] PlatformV1::GenerateTasks: Final tasks count = %zu", tasks.size());
   return ge::SUCCESS;
 }
 
