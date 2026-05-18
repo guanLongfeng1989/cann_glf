@@ -562,7 +562,6 @@ void EagerOpExecutionContextFaker::UpdateInputs() {
   }
   inputs.push_back(allocator_);
   inputs.push_back(stream_);
-  inputs.push_back(op_desc_);
   inputs.push_back(execute_func_);
   base_faker_.Inputs(std::move(inputs));
 }

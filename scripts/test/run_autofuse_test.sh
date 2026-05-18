@@ -16,6 +16,8 @@ BASEPATH=$(cd "$(dirname $0)"; pwd)/../../
 # Source common lcov version detection functions
 source ${BASEPATH}/scripts/support_multiple_versions_of_lcov.sh
 
+# Detect lcov version and set appropriate ignore-errors flag
+detect_lcov_ignore_errors
 BUILD_RELATIVE_PATH="build"
 BUILD_PATH="${BASEPATH}/${BUILD_RELATIVE_PATH}/"
 OUTPUT_PATH="${BASEPATH}/output"
@@ -337,19 +339,12 @@ get_coverage() {
 
     lcov -c \
       -d ${BUILD_RELATIVE_PATH}/ \
-      ${lcov_ignore_params} \
-      ${lcov_rc_param} \
-      ${lcov_parallel_params} \
+      ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS}} \
       -o cov/tmp.info
 
     echo ${ASCEND_INSTALL_PATH}
-    # 注意：使用双引号以展开变量，添加 unused 错误处理
-    lcov -r cov/tmp.info "${ASCEND_INSTALL_PATH}/*" '*/output/*' '*/base/metadef/*' '*/nlohmann/*' \
-        "*/${BUILD_RELATIVE_PATH}/opensrc/*" "*/${BUILD_RELATIVE_PATH}/proto/*" '*/third_party/*' '/usr/*' \
-        ${lcov_ignore_params} --ignore-errors unused \
-        ${lcov_rc_param} \
-        -o cov/coverage.info
-    genhtml cov/coverage.info --output-directory cov/coverage_report ${genhtml_ignore_errors}
+    lcov -r cov/tmp.info '${ASCEND_INSTALL_PATH}/*' '*/output/*' '*/base/metadef/*' '*/nlohmann/*' '*/${BUILD_RELATIVE_PATH}/opensrc/*' '*/${BUILD_RELATIVE_PATH}/proto/*' '*/third_party/*' '/usr/*' ${LCOV_IGNORE_ERRORS:+--ignore-errors ${LCOV_IGNORE_ERRORS},unused} -o cov/coverage.info
+    genhtml cov/coverage.info --output-directory cov/coverage_report
 }
 
 build_ut() {
