@@ -302,6 +302,21 @@ def _compiler_command(args: argparse.Namespace) -> List[str]:
     return command
 
 
+def _can_compile_python_header(args: argparse.Namespace, target: TargetBuildInfo,
+                               output_dir: Path, python_info: PythonBuildInfo) -> Tuple[bool, str]:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    source = output_dir / "check_python_header.cc"
+    obj = output_dir / "check_python_header.o"
+    source.write_text("#include <Python.h>\nint ge_python_header_probe() { return PY_MAJOR_VERSION; }\n",
+                      encoding="utf-8")
+    command = _compiler_command(args) + target.defines + _python_include_args(target, python_info) + \
+        ["-c", os.fspath(source), "-o", os.fspath(obj)]
+    completed = _run(command, cwd=target.cwd)
+    if completed.returncode == 0:
+        return True, ""
+    return False, completed.stdout.strip()
+
+
 def _compile_sources(args: argparse.Namespace, target: TargetBuildInfo, sources: Sequence[Path],
                      output_dir: Path, python_info: PythonBuildInfo) -> List[Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -417,6 +432,11 @@ def _build_native_artifacts(args: argparse.Namespace, tag: str, python: str) -> 
 
     bridge_target = _load_target_build_info(args.build_dir, "compiler", "ge_python_pass_bridge")
     native_target = _load_target_build_info(args.build_dir, "api/python/ge/ge/passes", "_ge_pass_native")
+    header_ok, header_error = _can_compile_python_header(args, bridge_target, tag_work_dir / "header_probe", python_info)
+    if not header_ok:
+        print(f"Skip {tag}: Python development headers are not usable for {python_info.executable}:\n"
+              f"{header_error}", file=sys.stderr)
+        return None
     bridge_objects = _compile_sources(args, bridge_target, [args.source_dir / BRIDGE_SOURCE],
                                       tag_work_dir / "bridge_obj", python_info)
     native_sources = [args.source_dir / source for source in NATIVE_SOURCES]
