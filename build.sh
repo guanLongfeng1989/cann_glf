@@ -39,7 +39,7 @@ usage() {
   echo "Options:"
   echo "    -h, --help        Print usage"
   echo "    -v, --verbose     Show detailed build commands during the build process"
-  echo "    -j<N>             Set the number of threads used for building AIR, default is 8"
+  echo "    -j<N>             Set the number of threads used for building GE, default is 8"
   echo "    --ge_compiler   Build ge-compiler run package with kernel bin"
   echo "    --ge_executor   Build ge-executor run package with kernel bin"
   echo "    --dflow         Build dflow-executor run package with kernel bin"
@@ -274,7 +274,7 @@ checkopts() {
   python_full_path=$(which ${PYTHON_PATH})
   set -e
   if [ -z "${python_full_path}" ]; then
-    echo "Error: python_path=${PYTHON_PATH} is not exist"
+    echo "Error: python_path=${PYTHON_PATH} does not exist"
     exit 1
   else
     PYTHON_PATH=${python_full_path}
@@ -362,7 +362,7 @@ copy_pkg() {
       ubuntu_version="ubuntu${ubuntu_version}"
       mv ${BUILD_PATH}_CPack_Packages/cann-*.run ${BUILD_OUT_PATH}/cann-${MDC_BUILD_COMPONENT}-${VERSION_INFO}-${ubuntu_version}.x86_64.run
     else
-      echo "Error: operate enviroment is not ubuntu."
+      echo "Error: operate environment is not ubuntu."
       exit 1
     fi
   else
@@ -380,9 +380,9 @@ execute_command() {
 }
 
 build_pkg() {
-  echo "Create build directory and build AIR";
+  echo "Create build directory and build GE";
   mk_dir "${BUILD_PATH}"
-  echo "---------------- Build AIR package:  ${BUILD_COMPONENT} ----------------"
+  echo "---------------- Build GE package:  ${BUILD_COMPONENT} ----------------"
   cd "${BUILD_PATH}"
   execute_command "cmake -D BUILD_OPEN_PROJECT=True \
         -D ENABLE_OPEN_SRC=True \
