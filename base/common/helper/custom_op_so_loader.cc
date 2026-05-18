@@ -102,12 +102,14 @@ std::map<std::string, CustomOpSoHandlePtr> &GetProcessStrongLeaseStore() {
   return *strong_lease_store;
 }
 
+#ifdef GE_ENABLE_UT
 using DlopenHookForTest = void (*)();
 
 DlopenHookForTest &GetDlopenHookForTest() {
   static DlopenHookForTest hook = nullptr;
   return hook;
 }
+#endif
 
 std::string CalculateSha256Hex(const uint8_t *data, const size_t data_len) {
   unsigned char sha256[kSha256DigestSize] = {};
@@ -260,18 +262,22 @@ Status CustomOpSoLoader::DlopenSoByFd(const int32_t mem_fd, void *&handle) const
   const int32_t open_flag =
       static_cast<int32_t>(static_cast<uint32_t>(MMPA_RTLD_NOW) | static_cast<uint32_t>(MMPA_RTLD_GLOBAL));
   ScopedOfflineCustomOpSoLoad offline_custom_op_so_load;
+#ifdef GE_ENABLE_UT
   if (GetDlopenHookForTest() != nullptr) {
     GetDlopenHookForTest()();
   }
+#endif
   handle = mmDlopen(so_path.c_str(), open_flag);
   GE_ASSERT_TRUE(handle != nullptr, "dlopen custom op so[%s] failed, errmsg:%s", so_path.c_str(), mmDlerror());
   GELOGI("[CustomOpSoLoader] dlopen custom op so[%s] success.", so_path.c_str());
   return SUCCESS;
 }
 
+#ifdef GE_ENABLE_UT
 void CustomOpSoLoader::SetDlopenHookForTest(void (* const hook)()) {
   GetDlopenHookForTest() = hook;
 }
+#endif
 
 Status CustomOpSoLoader::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custom_so_bins,
                                             std::vector<CustomOpSoHandlePtr> &loaded_handles) {
