@@ -15,36 +15,64 @@
 #include "common/util/mem_utils.h"
 #include "framework/common/types.h"
 
+extern "C" {
+void ReleaseCustomOpsRegInfo();
+}
+
+void ReleaseCustomOpsRegInfo() {
+  ge::CustomOpFactoryImpl::custom_ops_ = nullptr;
+  ge::CustomOpFactoryImpl::custom_op_creators_ = nullptr;
+  GELOGI("Release custom ops reg info success.");
+}
+
 namespace ge {
+std::mutex CustomOpFactoryImpl::mu_;
+std::shared_ptr<std::map<AscendString, BaseOpCreator>> CustomOpFactoryImpl::custom_op_creators_;
+std::shared_ptr<std::map<AscendString, std::unique_ptr<BaseCustomOp>>> CustomOpFactoryImpl::custom_ops_;
+
 Status CustomOpFactoryImpl::RegisterCustomOpCreator(const AscendString &op_type, const BaseOpCreator &op_creator) {
   const std::lock_guard<std::mutex> lock(mu_);
+  if (custom_op_creators_ == nullptr) {
+    custom_op_creators_ = MakeShared<std::map<AscendString, BaseOpCreator>>();
+    GE_CHECK_NOTNULL(custom_op_creators_);
+  }
   if (op_creator == nullptr) {
     GELOGE(GRAPH_PARAM_INVALID, "[Check][Param] custom op creator for %s is null.", op_type.GetString());
     return GRAPH_PARAM_INVALID;
   }
-  const auto it = custom_op_creators_.find(op_type);
-  if (it != custom_op_creators_.cend()) {
+  const auto it = custom_op_creators_->find(op_type);
+  if (it != custom_op_creators_->cend()) {
     GELOGW("[CUSTOM OP] custom op creator for %s already exist.", op_type.GetString());
     return GRAPH_FAILED;
   }
-  (void)custom_op_creators_.emplace(op_type, op_creator);
+  (void)custom_op_creators_->emplace(op_type, op_creator);
   GELOGI("[CUSTOM OP] register custom operator creator for %s.", op_type.GetString());
   return GRAPH_SUCCESS;
 }
 
 BaseCustomOp *CustomOpFactoryImpl::CreateOrGetCustomOp(const AscendString &op_type) {
   const std::lock_guard<std::mutex> lock(mu_);
-  if (const auto it = custom_ops_.find(op_type); it != custom_ops_.cend()) {
+  if (custom_ops_ == nullptr) {
+    custom_ops_ = MakeShared<std::map<AscendString, std::unique_ptr<BaseCustomOp>>>();
+    if (custom_ops_ == nullptr) {
+      return nullptr;
+    }
+  }
+  if (const auto it = custom_ops_->find(op_type); it != custom_ops_->cend()) {
     GELOGD("[CUSTOM OP] custom_op %s already created .", op_type.GetString());
     return it->second.get();
   }
-  if (const auto op_creator_it = custom_op_creators_.find(op_type); op_creator_it != custom_op_creators_.cend()) {
+  if (custom_op_creators_ == nullptr) {
+    GELOGW("[CUSTOM OP] custom op creators not initialized for %s.", op_type.GetString());
+    return nullptr;
+  }
+  if (const auto op_creator_it = custom_op_creators_->find(op_type); op_creator_it != custom_op_creators_->cend()) {
     if (op_creator_it->second == nullptr) {
       GELOGE(GRAPH_PARAM_INVALID, "[Check][Param] custom op creator for %s is null.", op_type.GetString());
       return nullptr;
     }
     auto base_custom_op = op_creator_it->second();
-    auto [ops_it, success] = custom_ops_.emplace(op_type, std::move(base_custom_op));
+    auto [ops_it, success] = custom_ops_->emplace(op_type, std::move(base_custom_op));
     if (success) {
       return ops_it->second.get();
     }
@@ -56,7 +84,10 @@ BaseCustomOp *CustomOpFactoryImpl::CreateOrGetCustomOp(const AscendString &op_ty
 
 Status CustomOpFactoryImpl::GetAllRegisteredOps(std::vector<AscendString> &all_registered_ops) {
   const std::lock_guard<std::mutex> lock(mu_);
-  for (const auto &op_creator : custom_op_creators_) {
+  if (custom_op_creators_ == nullptr) {
+    return GRAPH_SUCCESS;
+  }
+  for (const auto &op_creator : *custom_op_creators_) {
     all_registered_ops.push_back(op_creator.first);
   }
   return GRAPH_SUCCESS;
@@ -64,7 +95,10 @@ Status CustomOpFactoryImpl::GetAllRegisteredOps(std::vector<AscendString> &all_r
 
 bool CustomOpFactoryImpl::IsExistOp(const AscendString &op_type) {
   const std::lock_guard<std::mutex> lock(mu_);
-  return custom_op_creators_.find(op_type) != custom_op_creators_.end();
+  if (custom_op_creators_ == nullptr) {
+    return false;
+  }
+  return custom_op_creators_->find(op_type) != custom_op_creators_->end();
 }
 
 graphStatus CustomOpFactoryImpl::LoadCustomOpsPartition(const uint8_t *data, size_t len) {
@@ -136,5 +170,7 @@ graphStatus CustomOpFactoryImpl::LoadCustomOpsPartition(const uint8_t *data, siz
   return GRAPH_SUCCESS;
 }
 
-CustomOpFactoryImpl::CustomOpFactoryImpl() = default;
-} // namespace ge
+void CustomOpFactoryImpl::ReleaseRegInfo() {
+  ReleaseCustomOpsRegInfo();
+}
+}  // namespace ge

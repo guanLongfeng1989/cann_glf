@@ -47,8 +47,10 @@ constexpr int32_t kInvalidFd = -1;
 constexpr const char_t *kProcFdPrefix = "/proc/self/fd/";
 constexpr const char_t *kNoDiskFallbackHint = "strict no-disk-fallback is enabled.";
 constexpr const char *kReleaseOpsRegInfoSymbol = "ReleaseOpsRegInfo";
+constexpr const char *kReleaseCustomOpsRegInfoSymbol = "ReleaseCustomOpsRegInfo";
 
 using ReleaseOpsRegInfoFunc = void (*)();
+using ReleaseCustomOpsRegInfoFunc = void (*)();
 
 uint64_t CalculateFnv1a64(const uint8_t *data, const size_t data_len) {
   uint64_t hash = kFnvOffsetBasis;
@@ -72,6 +74,11 @@ int32_t CreateMemFdBySyscall(const std::string &name) {
 ReleaseOpsRegInfoFunc GetReleaseOpsRegInfoFunc() {
   return reinterpret_cast<ReleaseOpsRegInfoFunc>(mmDlsym(RTLD_DEFAULT, kReleaseOpsRegInfoSymbol));
 }
+
+ReleaseCustomOpsRegInfoFunc GetReleaseCustomOpsRegInfoFunc() {
+  return reinterpret_cast<ReleaseCustomOpsRegInfoFunc>(
+      mmDlsym(RTLD_DEFAULT, kReleaseCustomOpsRegInfoSymbol));
+}
 }
 
 CustomOpSoLoader &CustomOpSoLoader::GetInstance() {
@@ -84,6 +91,10 @@ CustomOpSoLoader::~CustomOpSoLoader() {
     const auto release_ops_reg_info = GetReleaseOpsRegInfoFunc();
     if (release_ops_reg_info != nullptr) {
       release_ops_reg_info();
+    }
+    const auto release_custom_ops_reg_info = GetReleaseCustomOpsRegInfoFunc();
+    if (release_custom_ops_reg_info != nullptr) {
+      release_custom_ops_reg_info();
     }
   }
   Cleanup();

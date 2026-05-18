@@ -17,15 +17,35 @@
 #include "framework/common/types.h"
 #include "../graph/custom_ops_stub.h"
 #include "graph/custom_op_factory.h"
+#include "graph/custom_op_factory_impl.h"
 #include "ge/ge_api_error_codes.h"
 #include "macro_utils/dt_public_scope.h"
 #include "macro_utils/dt_public_unscope.h"
 #include "securec.h"
 
 using namespace ge;
+namespace {
+void ExpectRegisterSuccessOrDuplicate(const graphStatus ret) {
+  EXPECT_TRUE((ret == ge::SUCCESS) || (ret == ge::GRAPH_FAILED));
+}
+
+void RegisterDefaultCustomOps() {
+  ExpectRegisterSuccessOrDuplicate(CustomOpFactory::RegisterCustomOpCreator(
+      "MyEagerExecuteOp", []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<MyEagerExecuteOp>(); }));
+  ExpectRegisterSuccessOrDuplicate(CustomOpFactory::RegisterCustomOpCreator(
+      "MyCompilableOp", []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<MyCompilableOp>(); }));
+  ExpectRegisterSuccessOrDuplicate(CustomOpFactory::RegisterCustomOpCreator(
+      "MyPortableOp", []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<MyPortableOp>(); }));
+  ExpectRegisterSuccessOrDuplicate(CustomOpFactory::RegisterCustomOpCreator(
+      "MyPortableOpFailed", []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<MyPortableOpFailed>(); }));
+}
+}  // namespace
+
 class UtestCustomOpFactory : public testing::Test {
  protected:
-  void SetUp() {}
+  void SetUp() {
+    RegisterDefaultCustomOps();
+  }
 
   void TearDown() {}
 };
@@ -159,4 +179,20 @@ TEST(UtestCustomOpFactory, load_custom_kernels_partition_deserialize_fail_propag
   (void)memcpy_s(payload.data() + sizeof(header), payload.size() - sizeof(header), name.data(), name.size());
   payload.back() = 0x9U;
   EXPECT_EQ(ge::GRAPH_FAILED, CustomOpFactory::LoadCustomOpsPartition(payload.data(), payload.size()));
+}
+
+TEST(UtestCustomOpFactory, release_reg_info_clears_tables_and_allows_re_register) {
+  CustomOpFactoryImpl::ReleaseRegInfo();
+
+  EXPECT_EQ(false, CustomOpFactory::IsExistOp("MyEagerExecuteOp"));
+  std::vector<AscendString> all_registered_ops;
+  EXPECT_EQ(ge::SUCCESS, CustomOpFactory::GetAllRegisteredOps(all_registered_ops));
+  EXPECT_EQ(true, all_registered_ops.empty());
+  EXPECT_EQ(nullptr, CustomOpFactory::CreateOrGetCustomOp("MyEagerExecuteOp"));
+
+  EXPECT_EQ(ge::SUCCESS, CustomOpFactory::RegisterCustomOpCreator(
+                             "MyEagerExecuteOp",
+                             []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<MyEagerExecuteOp>(); }));
+  EXPECT_NE(nullptr, CustomOpFactory::CreateOrGetCustomOp("MyEagerExecuteOp"));
+  RegisterDefaultCustomOps();
 }
