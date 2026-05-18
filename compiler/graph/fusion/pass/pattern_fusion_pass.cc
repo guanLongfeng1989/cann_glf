@@ -40,7 +40,7 @@ Status PatternFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context) 
     std::unique_ptr<MatchResult> match_result;
     while (match_result = matcher.MatchNext(), match_result != nullptr) {
       match_times++;
-      if (!MeetRequirements(match_result)) {
+      if (!(MeetRequirements(match_result) && MeetRequirements(match_result, pass_context))) {
         GELOGD("Match result[%s] is not meet requirements, skip replace.", match_result->ToAscendString().GetString());
         continue;
       }
@@ -51,7 +51,8 @@ Status PatternFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context) 
       }
       auto boundary = match_result->ToSubgraphBoundary();
       GE_ASSERT_NOTNULL(boundary);
-      const auto replacement = Replacement(match_result);
+      auto temp_replacement = Replacement(match_result);
+      const auto replacement = temp_replacement == nullptr ? Replacement(match_result, pass_context) : std::make_unique<Graph>(std::move(*temp_replacement));
       GE_ASSERT_NOTNULL(replacement);
       (void)FusionUtils::MarkPassNameOnReplacementNodes(replacement, boundary, pass_name);
       if (SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS) {
@@ -81,5 +82,23 @@ bool PatternFusionPass::MeetRequirements(const unique_ptr<MatchResult> &match_re
   (void) match_result;
   return true;
 }
+
+bool PatternFusionPass::MeetRequirements(const unique_ptr<MatchResult> &match_result, CustomPassContext &pass_context) {
+  (void) match_result;
+  (void) pass_context;
+  return true;
+}
+
+GraphUniqPtr PatternFusionPass::Replacement(const std::unique_ptr<MatchResult> &match_result) {
+  (void) match_result;
+  return nullptr;
+}
+
+GraphUniqPtr PatternFusionPass::Replacement(const std::unique_ptr<MatchResult> &match_result, CustomPassContext &pass_context) {
+  (void) match_result;
+  (void) pass_context;
+  return nullptr;
+}
+
 } // namespace fusion
 }  // namespace ge

@@ -59,13 +59,29 @@ class PatternFusionPass : public FusionBasePass {
    * @return
    */
   virtual bool MeetRequirements(const std::unique_ptr<MatchResult> &match_result);
-
+  /**
+ * 通过对匹配到的node进行条件判断，符合条件返回true
+ * 该函数为匹配节点的过滤器
+ *
+ * 若子类不重新实现，默认返回true
+ * @param match_result
+ * @param pass_context
+ * @return
+ */
+  virtual bool MeetRequirements(const std::unique_ptr<MatchResult> &match_result, CustomPassContext &pass_context);
   /**
    * 定义替换结构，入参中传入的match_result可以用于获取输入shape，子类可对replacement进行shape推导或checksupport
    * @param match_result
    * @return
    */
-  virtual GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result) = 0;
+  virtual GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result);
+  /**
+   * 定义替换结构，入参中传入的match_result可以用于获取输入shape，子类可对replacement进行shape推导或checksupport
+   * @param match_result
+   * @param pass_context
+   * @return
+   */
+  virtual GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result, CustomPassContext &pass_context);
 
  private:
   std::unique_ptr<PatternMatcherConfig> match_config_;

@@ -42,11 +42,28 @@ class DecomposePass : public FusionBasePass {
    */
   virtual bool MeetRequirements(const GNode &matched_node);
   /**
+  * 通过对匹配到的node进行条件判断，符合条件返回true
+  * 该函数为匹配节点的过滤器
+  *
+  * 若子类不重新实现，默认返回true
+  * @param matched_node
+  * @param pass_context
+  * @return
+  */
+  virtual bool MeetRequirements(const GNode &matched_node, CustomPassContext &pass_context);
+  /**
    * 定义替换结构
    * @param matched_node 目标图中匹配到的真实节点，携带shape/format等信息
    * @return
    */
-  virtual GraphUniqPtr Replacement(const GNode &matched_node) = 0;
+  virtual GraphUniqPtr Replacement(const GNode &matched_node);
+  /**
+   * 定义替换结构
+   * @param matched_node  目标图中匹配到的真实节点，携带shape/format等信息
+   * @param pass_context
+   * @return
+   */
+  virtual GraphUniqPtr Replacement(const GNode &matched_node, CustomPassContext &pass_context);
 
  private:
   std::vector<AscendString> op_types_;

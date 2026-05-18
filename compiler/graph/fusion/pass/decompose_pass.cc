@@ -98,14 +98,15 @@ Status fusion::DecomposePass::Run(GraphPtr &graph, CustomPassContext &pass_conte
     auto it_fusion_info = fusion_info_map.find(g_node_type);
     GE_ASSERT_TRUE(it_fusion_info != fusion_info_map.end());
     it_fusion_info->second.first++;
-    if (!MeetRequirements(g_node)) {
+    if (!(MeetRequirements(g_node) && MeetRequirements(g_node, pass_context))) {
       GELOGD("Node [%s][%s] is not match requires", node->GetNamePtr(), node->GetTypePtr());
       continue;
     }
 
     auto boundary = BuildSubgraphBoundary(node);
     GE_ASSERT_NOTNULL(boundary, "Failed to build boundary for node [%s][%s]", node->GetNamePtr(), node->GetTypePtr());
-    auto replacement = Replacement(g_node);
+    auto temp_replacement = Replacement(g_node);
+    const auto replacement = temp_replacement == nullptr ? Replacement(g_node, pass_context) : std::make_unique<Graph>(std::move(*temp_replacement));
     GE_ASSERT_NOTNULL(replacement, "Got null replacement graph");
     (void)FusionUtils::MarkPassNameOnReplacementNodes(replacement, boundary, pass_name);
     GE_ASSERT_SUCCESS(SubgraphRewriter::Replace(*boundary, *replacement), "Failed to replace node [%s][%s] with replacement graph",
@@ -128,6 +129,23 @@ Status fusion::DecomposePass::Run(GraphPtr &graph, CustomPassContext &pass_conte
 bool DecomposePass::MeetRequirements(const GNode &matched_node) {
   (void)matched_node;
   return true;
+}
+
+bool DecomposePass::MeetRequirements(const GNode &matched_node, CustomPassContext &pass_contex) {
+  (void)matched_node;
+  (void)pass_contex;
+  return true;
+}
+
+GraphUniqPtr DecomposePass::Replacement(const GNode &matched_node) {
+  (void) matched_node;
+  return nullptr;
+}
+
+GraphUniqPtr DecomposePass::Replacement(const GNode &matched_node, CustomPassContext &pass_context) {
+  (void) matched_node;
+  (void) pass_context;
+  return nullptr;
 }
 } // namespace fusion
 }  // namespace ge
