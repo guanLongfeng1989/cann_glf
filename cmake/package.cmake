@@ -106,9 +106,6 @@ if("ge-compiler" IN_LIST BUILD_COMPONENT)
         install(TARGETS gen_esb ${INSTALL_OPTIONAL}
                 RUNTIME DESTINATION ${ARCH_LINUX_PATH}/bin COMPONENT ge-compiler
         )
-        install(TARGETS pyautofuse
-                LIBRARY DESTINATION python/site-packages/autofuse COMPONENT ge-compiler
-        )
         install(TARGETS fwk_atc.bin ${INSTALL_OPTIONAL}
                 RUNTIME DESTINATION ${ARCH_LINUX_PATH}/bin COMPONENT ge-compiler
         )
@@ -194,14 +191,6 @@ if("ge-compiler" IN_LIST BUILD_COMPONENT)
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/eager_style_graph_builder/cpp/es_tensor_holder.h
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/eager_style_graph_builder/cpp/es_tensor_like.h
             DESTINATION ${ARCH_LINUX_PATH}/include/ge COMPONENT ge-compiler
-    )
-    install(FILES ${CMAKE_SOURCE_DIR}/compiler/graph/optimize/autofuse/compiler/python/ascbc_kernel_compile.py
-                  ${CMAKE_SOURCE_DIR}/compiler/graph/optimize/autofuse/compiler/python/asc_codegen_compile.py
-                  ${CMAKE_SOURCE_DIR}/compiler/graph/optimize/autofuse/compiler/python/ascendc_compile.py
-                  ${CMAKE_SOURCE_DIR}/compiler/graph/optimize/autofuse/compiler/python/compile_adapter.py
-                  ${CMAKE_SOURCE_DIR}/compiler/graph/optimize/autofuse/compiler/python/ascir_api.py
-                  ${CMAKE_SOURCE_DIR}/compiler/graph/optimize/autofuse/compiler/python/__init__.py
-            DESTINATION python/site-packages/autofuse COMPONENT ge-compiler
     )
     install(FILES ${CMAKE_SOURCE_DIR}/compiler/engines/manager/engine_manager/engine_conf.json
             DESTINATION ${ARCH_LINUX_PATH}/lib64/plugin/nnengine/ge_config COMPONENT ge-compiler
