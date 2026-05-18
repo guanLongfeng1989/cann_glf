@@ -9,11 +9,15 @@
  */
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <dlfcn.h>
+#include <sys/stat.h>
 #include <fstream>
 #include <mutex>
 #include <sstream>
 #include <cstdio>
+#include <cstdlib>
 #include <unistd.h>
+#include <vector>
 #include "common/share_graph.h"
 #include "es_ge_test_ops.h"
 #include "graph/debug/ge_attr_define.h"
@@ -37,6 +41,7 @@
 #include "ge/fusion/pass/decompose_pass.h"
 #undef private
 #include "compiler/graph/fusion/pass/python_pass_adapter.h"
+#include "compiler/graph/fusion/pass/python_pass_bridge_c_api.h"
 #include "compiler/graph/fusion/pass/python_pass_pybind_bridge.h"
 
 namespace ge {
@@ -355,6 +360,87 @@ PatternFusionPassRuntimeSnapshot g_pattern_fusion_runtime_snapshot;
 
 void ResetPatternFusionRuntimeSnapshot() {
   g_pattern_fusion_runtime_snapshot = {};
+}
+
+std::vector<std::string> SplitPathList(const char *path_list) {
+  std::vector<std::string> paths;
+  if (path_list == nullptr) {
+    return paths;
+  }
+  std::string content = path_list;
+  size_t start = 0U;
+  while (start <= content.size()) {
+    const auto end = content.find(':', start);
+    const auto path = content.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    if (!path.empty()) {
+      paths.push_back(path);
+    }
+    if (end == std::string::npos) {
+      break;
+    }
+    start = end + 1U;
+  }
+  return paths;
+}
+
+std::string FindInstalledNativeModulePath() {
+  for (const auto &python_path : SplitPathList(getenv("PYTHONPATH"))) {
+    const auto native_module_path = python_path + "/ge/passes/_ge_pass_native.so";
+    if (access(native_module_path.c_str(), F_OK) == 0) {
+      return native_module_path;
+    }
+  }
+  return "";
+}
+
+const PythonFusionPassBridgeApi *LoadBridgeApiForUt() {
+  using GetApiFn = const PythonFusionPassBridgeApi *(*)();
+  static void *handle = nullptr;
+  static const PythonFusionPassBridgeApi *api = nullptr;
+  if (api != nullptr) {
+    return api;
+  }
+  handle = dlopen("libge_python_pass_bridge.so", RTLD_NOW | RTLD_GLOBAL);
+  if (handle == nullptr) {
+    return nullptr;
+  }
+  auto *get_api = reinterpret_cast<GetApiFn>(dlsym(handle, kPythonFusionPassBridgeGetApiSymbol));
+  if (get_api == nullptr) {
+    return nullptr;
+  }
+  api = get_api();
+  return api;
+}
+
+void ForgetNativeModuleForUt() {
+  using PyIsInitializedFn = int (*)();
+  using PyGILStateEnsureFn = int (*)();
+  using PyGILStateReleaseFn = void (*)(int);
+  using PyRunSimpleStringFn = int (*)(const char *);
+  auto *py_is_initialized = reinterpret_cast<PyIsInitializedFn>(dlsym(RTLD_DEFAULT, "Py_IsInitialized"));
+  if ((py_is_initialized == nullptr) || (py_is_initialized() == 0)) {
+    return;
+  }
+  auto *gil_ensure = reinterpret_cast<PyGILStateEnsureFn>(dlsym(RTLD_DEFAULT, "PyGILState_Ensure"));
+  auto *gil_release = reinterpret_cast<PyGILStateReleaseFn>(dlsym(RTLD_DEFAULT, "PyGILState_Release"));
+  auto *py_run = reinterpret_cast<PyRunSimpleStringFn>(dlsym(RTLD_DEFAULT, "PyRun_SimpleString"));
+  if ((gil_ensure == nullptr) || (gil_release == nullptr) || (py_run == nullptr)) {
+    return;
+  }
+  const auto state = gil_ensure();
+  (void)py_run("import sys\nsys.modules.pop('ge.passes._ge_pass_native', None)\n");
+  gil_release(state);
+}
+
+int g_direct_bridge_registered_count = 0;
+
+bool RecordPythonPassFromDirectBridge(const PythonPassDescriptor *pass_desc,
+                                      const PythonFusionPassCallbacks *callbacks) {
+  if ((pass_desc == nullptr) || (callbacks == nullptr)) {
+    return false;
+  }
+  ++g_direct_bridge_registered_count;
+  return true;
 }
 
 void *CreatePatternFusionPassHolderForUt(const PythonPassDescriptor *pass_desc) {
@@ -1119,6 +1205,83 @@ TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_Run_Failed) {
     EXPECT_EQ(g_python_fusion_base_runtime_snapshot.run_count, 1);
   }
   EXPECT_EQ(g_python_fusion_base_runtime_snapshot.destroy_count, 1);
+}
+
+TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_ProbesPathPythonRuntime) {
+  ScopedTempDir temp_dir;
+  const auto fake_python3 = temp_dir.CreateFilePath("python3");
+  WriteFile(fake_python3, "#!/bin/sh\nprintf '\\n3.99.0\\n'\n");
+  ASSERT_EQ(chmod(fake_python3.c_str(), 0700), 0);
+  const auto fake_python = temp_dir.CreateFilePath("python");
+  WriteFile(fake_python, "#!/bin/sh\nprintf 'cp399\\n3.99.0\\n'\n");
+  ASSERT_EQ(chmod(fake_python.c_str(), 0700), 0);
+
+  ScopedEnvVar scoped_path("PATH", temp_dir.FilePath(""));
+  EXPECT_EQ(RegisterPythonPassesFromPlugin(), FAILED);
+}
+
+TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_ConfiguredNativeModulePathFailures) {
+  EnsureSharedPybindPassFile();
+  ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
+  const auto *api = LoadBridgeApiForUt();
+  ASSERT_NE(api, nullptr);
+  ASSERT_NE(api->set_artifact_config, nullptr);
+  ASSERT_NE(api->register_passes, nullptr);
+  ASSERT_NE(api->reset_bridge_state, nullptr);
+
+  api->reset_bridge_state();
+  ForgetNativeModuleForUt();
+
+  PythonFusionPassRegistrar registrar = {&RecordPythonPassFromDirectBridge};
+  ScopedTempDir temp_dir;
+  const auto invalid_spec_path = temp_dir.FilePath("native_without_so_suffix");
+  PythonFusionPassBridgeArtifactConfig invalid_spec_config = {nullptr, invalid_spec_path.c_str()};
+  ASSERT_EQ(api->set_artifact_config(&invalid_spec_config), SUCCESS);
+  g_direct_bridge_registered_count = 0;
+  EXPECT_EQ(api->register_passes(&registrar), FAILED);
+  EXPECT_EQ(g_direct_bridge_registered_count, 0);
+
+  const auto broken_so_path = temp_dir.CreateFilePath("broken_native.so");
+  WriteFile(broken_so_path, "not a shared library");
+  PythonFusionPassBridgeArtifactConfig broken_so_config = {nullptr, broken_so_path.c_str()};
+  ASSERT_EQ(api->set_artifact_config(&broken_so_config), SUCCESS);
+  g_direct_bridge_registered_count = 0;
+  EXPECT_EQ(api->register_passes(&registrar), FAILED);
+  EXPECT_EQ(g_direct_bridge_registered_count, 0);
+
+  PythonFusionPassBridgeArtifactConfig empty_config = {nullptr, nullptr};
+  EXPECT_EQ(api->set_artifact_config(&empty_config), SUCCESS);
+}
+
+TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModulePath) {
+  EnsureSharedPybindPassFile();
+  ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
+  const auto native_module_path = FindInstalledNativeModulePath();
+  ASSERT_FALSE(native_module_path.empty());
+  const auto *api = LoadBridgeApiForUt();
+  ASSERT_NE(api, nullptr);
+  ASSERT_NE(api->set_artifact_config, nullptr);
+  ASSERT_NE(api->register_passes, nullptr);
+  ASSERT_NE(api->reset_bridge_state, nullptr);
+
+  api->reset_bridge_state();
+  ForgetNativeModuleForUt();
+
+  PythonFusionPassBridgeArtifactConfig config = {nullptr, native_module_path.c_str()};
+  ASSERT_EQ(api->set_artifact_config(&config), SUCCESS);
+  PythonFusionPassRegistrar registrar = {&RecordPythonPassFromDirectBridge};
+  g_direct_bridge_registered_count = 0;
+  ASSERT_EQ(api->register_passes(&registrar), SUCCESS);
+  EXPECT_GT(g_direct_bridge_registered_count, 0);
+
+  EXPECT_EQ(api->set_artifact_config(&config), FAILED);
+
+  api->reset_bridge_state();
+  g_direct_bridge_registered_count = 0;
+  ASSERT_EQ(api->register_passes(&registrar), SUCCESS);
+  EXPECT_GT(g_direct_bridge_registered_count, 0);
+
+  api->reset_bridge_state();
 }
 
 TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunSuccess) {

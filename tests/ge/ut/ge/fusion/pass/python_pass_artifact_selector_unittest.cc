@@ -18,11 +18,13 @@
 #include <vector>
 
 #include "compiler/graph/fusion/pass/python_pass_artifact_selector.h"
+#include "compiler/graph/fusion/pass/python_pass_bridge_loader_helper.h"
 
 namespace ge {
 namespace fusion {
 namespace {
 namespace selector = python_pass_artifact;
+namespace loader_helper = python_pass_bridge_loader;
 
 class ScopedTempTree {
  public:
@@ -110,6 +112,103 @@ void PrepareArtifactSet(ScopedTempTree &tree, const std::string &artifact_dir,
   tree.WriteFile(selector::JoinPath(artifact_dir, "_ge_pass_native.so"), "native");
   tree.WriteFile(selector::JoinPath(artifact_dir, "manifest.json"),
                  MakeManifest(python_tag, platform_tag, bridge_abi));
+}
+
+struct FakeBridgeLoadState {
+  std::string real_path;
+  bool open_succeeds{true};
+  bool symbol_exists{true};
+  Status set_config_status{SUCCESS};
+  selector::PythonRuntimeKey loaded_key;
+  PythonFusionPassBridgeApi api{};
+  const PythonFusionPassBridgeApi *api_to_return{nullptr};
+  int close_count{0};
+  std::string config_artifact_root;
+  std::string config_native_module_path;
+  std::string looked_up_symbol;
+};
+
+int g_fake_handle = 0;
+FakeBridgeLoadState g_fake_state;
+
+Status FakeSetArtifactConfig(const PythonFusionPassBridgeArtifactConfig *config) {
+  g_fake_state.config_artifact_root =
+      ((config == nullptr) || (config->artifact_root == nullptr)) ? "" : config->artifact_root;
+  g_fake_state.config_native_module_path =
+      ((config == nullptr) || (config->native_module_path == nullptr)) ? "" : config->native_module_path;
+  return g_fake_state.set_config_status;
+}
+
+Status FakeRegisterPasses(const PythonFusionPassRegistrar *) {
+  return SUCCESS;
+}
+
+void FakeResetBridgeState() {}
+
+void FakeShutdownBridge() {}
+
+const PythonFusionPassBridgeApi *GetFakeBridgeApi() {
+  return g_fake_state.api_to_return;
+}
+
+std::string FakeRealPath(const char *) {
+  return g_fake_state.real_path;
+}
+
+void *FakeOpenLibrary(const char *, int) {
+  return g_fake_state.open_succeeds ? static_cast<void *>(&g_fake_handle) : nullptr;
+}
+
+int FakeCloseLibrary(void *) {
+  ++g_fake_state.close_count;
+  return 0;
+}
+
+void *FakeLookupSymbol(void *, const char *symbol) {
+  g_fake_state.looked_up_symbol = (symbol == nullptr) ? "" : symbol;
+  if (!g_fake_state.symbol_exists) {
+    return nullptr;
+  }
+  return reinterpret_cast<void *>(&GetFakeBridgeApi);
+}
+
+selector::PythonRuntimeKey FakeResolveLoadedRuntimeKey() {
+  return g_fake_state.loaded_key;
+}
+
+loader_helper::BridgeLoadDependencies MakeFakeBridgeLoadDependencies() {
+  return loader_helper::BridgeLoadDependencies{
+      &FakeRealPath,
+      &FakeOpenLibrary,
+      &FakeCloseLibrary,
+      &FakeLookupSymbol,
+      &FakeResolveLoadedRuntimeKey,
+      "FakeGetApi",
+      1U,
+      0,
+  };
+}
+
+void ResetFakeBridgeLoadState() {
+  g_fake_state = FakeBridgeLoadState {};
+  g_fake_state.real_path = "/tmp/libge_python_pass_bridge.so";
+  g_fake_state.loaded_key.python_tag = "cp313";
+  g_fake_state.api = PythonFusionPassBridgeApi{
+      1U,
+      &FakeSetArtifactConfig,
+      &FakeRegisterPasses,
+      &FakeResetBridgeState,
+      &FakeShutdownBridge,
+  };
+  g_fake_state.api_to_return = &g_fake_state.api;
+}
+
+selector::BridgeLibraryCandidate MakeBridgeCandidate() {
+  return selector::BridgeLibraryCandidate{
+      "libge_python_pass_bridge.so",
+      "/tmp/ge/passes/python_pass_artifacts/cp313-linux-x86_64",
+      "/tmp/ge/passes/python_pass_artifacts/cp313-linux-x86_64/_ge_pass_native.so",
+  };
 }
 
 TEST(PythonPassArtifactSelectorTest, ParsePythonTagSupportsSupportedMinorVersions) {
@@ -269,6 +368,133 @@ TEST(PythonPassArtifactSelectorTest, AppendMatchedArtifactCandidateRejectsPlatfo
   std::vector<selector::BridgeLibraryCandidate> candidates;
   selector::AppendMatchedArtifactCandidate(runtime_key, artifact, selector::CurrentPlatformTag(), 1U, candidates);
   EXPECT_TRUE(candidates.empty());
+}
+
+TEST(PythonPassBridgeLoaderHelperTest, LineHelpersParseProbeOutput) {
+  EXPECT_EQ(loader_helper::FirstLine("cp313\n3.13.2\n"), "cp313");
+  EXPECT_EQ(loader_helper::FirstLine("cp313"), "cp313");
+  EXPECT_EQ(loader_helper::SecondLine("cp313\n3.13.2\n"), "3.13.2");
+  EXPECT_EQ(loader_helper::SecondLine("cp313\n3.13.2"), "3.13.2");
+  EXPECT_EQ(loader_helper::SecondLine("cp313"), "");
+}
+
+TEST(PythonPassBridgeLoaderHelperTest, RuntimeKeyCompatibilityAllowsUnknownAndRejectsMismatch) {
+  selector::PythonRuntimeKey expected_key;
+  selector::PythonRuntimeKey loaded_key;
+  EXPECT_TRUE(loader_helper::IsRuntimeKeyCompatible(expected_key, loaded_key));
+
+  expected_key.python_tag = "cp313";
+  EXPECT_TRUE(loader_helper::IsRuntimeKeyCompatible(expected_key, loaded_key));
+
+  loaded_key.python_tag = "cp313";
+  EXPECT_TRUE(loader_helper::IsRuntimeKeyCompatible(expected_key, loaded_key));
+
+  loaded_key.python_tag = "cp312";
+  EXPECT_FALSE(loader_helper::IsRuntimeKeyCompatible(expected_key, loaded_key));
+}
+
+TEST(PythonPassBridgeLoaderHelperTest, BridgeApiValidationChecksAbiAndRequiredCallbacks) {
+  ResetFakeBridgeLoadState();
+  EXPECT_TRUE(loader_helper::IsBridgeApiValid(&g_fake_state.api, 1U));
+  EXPECT_FALSE(loader_helper::IsBridgeApiValid(nullptr, 1U));
+
+  auto invalid_api = g_fake_state.api;
+  invalid_api.abi_version = 2U;
+  EXPECT_FALSE(loader_helper::IsBridgeApiValid(&invalid_api, 1U));
+
+  invalid_api = g_fake_state.api;
+  invalid_api.register_passes = nullptr;
+  EXPECT_FALSE(loader_helper::IsBridgeApiValid(&invalid_api, 1U));
+}
+
+TEST(PythonPassBridgeLoaderHelperTest, BuildArtifactConfigKeepsEmptyFallbackConfig) {
+  const selector::BridgeLibraryCandidate legacy_candidate{"libge_python_pass_bridge.so", "", ""};
+  const auto legacy_config = loader_helper::BuildArtifactConfig(legacy_candidate);
+  EXPECT_EQ(legacy_config.artifact_root, nullptr);
+  EXPECT_EQ(legacy_config.native_module_path, nullptr);
+
+  const auto candidate = MakeBridgeCandidate();
+  const auto config = loader_helper::BuildArtifactConfig(candidate);
+  ASSERT_NE(config.artifact_root, nullptr);
+  ASSERT_NE(config.native_module_path, nullptr);
+  EXPECT_STREQ(config.artifact_root, candidate.artifact_root.c_str());
+  EXPECT_STREQ(config.native_module_path, candidate.native_module_path.c_str());
+}
+
+TEST(PythonPassBridgeLoaderHelperTest, TryLoadBridgeCandidateSucceedsAndSetsArtifactConfig) {
+  ResetFakeBridgeLoadState();
+  selector::PythonRuntimeKey expected_key;
+  expected_key.python_tag = "cp313";
+  loader_helper::LoadedBridgeCandidate loaded_bridge;
+
+  const auto status = loader_helper::TryLoadBridgeCandidate(
+      expected_key, MakeBridgeCandidate(), MakeFakeBridgeLoadDependencies(), loaded_bridge);
+
+  EXPECT_EQ(status, loader_helper::BridgeLoadStatus::kSuccess);
+  EXPECT_EQ(loaded_bridge.handle, static_cast<void *>(&g_fake_handle));
+  EXPECT_EQ(loaded_bridge.api, &g_fake_state.api);
+  EXPECT_EQ(loaded_bridge.real_path, g_fake_state.real_path);
+  EXPECT_EQ(g_fake_state.looked_up_symbol, "FakeGetApi");
+  EXPECT_EQ(g_fake_state.close_count, 0);
+  EXPECT_NE(g_fake_state.config_artifact_root.find("cp313-linux"), std::string::npos);
+  EXPECT_EQ(selector::BaseName(g_fake_state.config_native_module_path), "_ge_pass_native.so");
+}
+
+TEST(PythonPassBridgeLoaderHelperTest, TryLoadBridgeCandidateCoversFailureStatuses) {
+  selector::PythonRuntimeKey expected_key;
+  expected_key.python_tag = "cp313";
+  loader_helper::LoadedBridgeCandidate loaded_bridge;
+  const auto candidate = MakeBridgeCandidate();
+
+  ResetFakeBridgeLoadState();
+  auto deps = MakeFakeBridgeLoadDependencies();
+  deps.open_library = nullptr;
+  EXPECT_EQ(loader_helper::TryLoadBridgeCandidate(expected_key, candidate, deps, loaded_bridge),
+            loader_helper::BridgeLoadStatus::kInvalidDependency);
+
+  ResetFakeBridgeLoadState();
+  g_fake_state.real_path.clear();
+  EXPECT_EQ(loader_helper::TryLoadBridgeCandidate(
+                expected_key, candidate, MakeFakeBridgeLoadDependencies(), loaded_bridge),
+            loader_helper::BridgeLoadStatus::kInvalidPath);
+  EXPECT_EQ(g_fake_state.close_count, 0);
+
+  ResetFakeBridgeLoadState();
+  g_fake_state.open_succeeds = false;
+  EXPECT_EQ(loader_helper::TryLoadBridgeCandidate(
+                expected_key, candidate, MakeFakeBridgeLoadDependencies(), loaded_bridge),
+            loader_helper::BridgeLoadStatus::kOpenFailed);
+  EXPECT_EQ(g_fake_state.close_count, 0);
+
+  ResetFakeBridgeLoadState();
+  g_fake_state.loaded_key.python_tag = "cp312";
+  EXPECT_EQ(loader_helper::TryLoadBridgeCandidate(
+                expected_key, candidate, MakeFakeBridgeLoadDependencies(), loaded_bridge),
+            loader_helper::BridgeLoadStatus::kRuntimeMismatch);
+  EXPECT_EQ(g_fake_state.close_count, 1);
+
+  ResetFakeBridgeLoadState();
+  g_fake_state.symbol_exists = false;
+  EXPECT_EQ(loader_helper::TryLoadBridgeCandidate(
+                expected_key, candidate, MakeFakeBridgeLoadDependencies(), loaded_bridge),
+            loader_helper::BridgeLoadStatus::kMissingApiSymbol);
+  EXPECT_EQ(g_fake_state.close_count, 1);
+
+  ResetFakeBridgeLoadState();
+  auto invalid_api = g_fake_state.api;
+  invalid_api.shutdown_bridge = nullptr;
+  g_fake_state.api_to_return = &invalid_api;
+  EXPECT_EQ(loader_helper::TryLoadBridgeCandidate(
+                expected_key, candidate, MakeFakeBridgeLoadDependencies(), loaded_bridge),
+            loader_helper::BridgeLoadStatus::kInvalidApi);
+  EXPECT_EQ(g_fake_state.close_count, 1);
+
+  ResetFakeBridgeLoadState();
+  g_fake_state.set_config_status = FAILED;
+  EXPECT_EQ(loader_helper::TryLoadBridgeCandidate(
+                expected_key, candidate, MakeFakeBridgeLoadDependencies(), loaded_bridge),
+            loader_helper::BridgeLoadStatus::kSetArtifactConfigFailed);
+  EXPECT_EQ(g_fake_state.close_count, 1);
 }
 
 }  // namespace
