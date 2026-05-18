@@ -5032,7 +5032,9 @@ Status DavinciModel::CopyOutputForNoZeroCopy(const std::vector<GeTensor> &output
     }
 
     if (is_async_mode_) {
-      GE_CHK_RT_RET(aclrtMemcpyAsync(data, buffer_length, src_addr, data_size, kind, rt_model_stream_));
+      // GE_CHK_RT_RET(aclrtMemcpyAsync(data, buffer_length, src_addr, data_size, kind, rt_model_stream_));
+      const auto kind = (buffer_placement == kPlaceHostData) ? RT_MEMCPY_DEVICE_TO_HOST : RT_MEMCPY_DEVICE_TO_DEVICE;
+      GE_CHK_RT_RET(rtMemcpyAsyncWithoutCheckKind(data, buffer_length, src_addr, data_size, kind, rt_model_stream_));
     } else {
       GE_CHK_RT_RET(aclrtMemcpy(data, buffer_length, src_addr, data_size, kind));
     }
@@ -5086,7 +5088,9 @@ Status DavinciModel::CopyOutputForNoZeroCopy(const std::vector<gert::Tensor> &ou
     }
 
     if (is_async_mode_) {
-      GE_CHK_RT_RET(aclrtMemcpyAsync(data, buffer_length, src_addr, data_size, kind, rt_model_stream_));
+      // GE_CHK_RT_RET(aclrtMemcpyAsync(data, buffer_length, src_addr, data_size, kind, rt_model_stream_));
+      const auto kind = (buffer_placement == static_cast<uint32_t>(gert::kOnDeviceHbm)) ? RT_MEMCPY_DEVICE_TO_DEVICE : RT_MEMCPY_DEVICE_TO_HOST;
+      GE_CHK_RT_RET(rtMemcpyAsyncWithoutCheckKind(data, buffer_length, src_addr, data_size, kind, rt_model_stream_));
     } else {
       GE_CHK_RT_RET(aclrtMemcpy(data, buffer_length, src_addr, data_size, kind));
     }

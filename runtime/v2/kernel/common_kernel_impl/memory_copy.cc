@@ -410,8 +410,11 @@ ge::graphStatus CopyD2D(KernelContext *context) {
     return ge::GRAPH_FAILED;
   }
   if (tensor_size > 0U) {
-    GE_CHK_RT_RET(aclrtMemcpyAsync(dst_tensor_data->GetAddr(), tensor_size,
-        src_tensor_data->GetAddr(), tensor_size, ACL_MEMCPY_DEVICE_TO_DEVICE, stream));
+    // GE_CHK_RT_RET(aclrtMemcpyAsync(dst_tensor_data->GetAddr(), tensor_size,
+    //     src_tensor_data->GetAddr(), tensor_size, ACL_MEMCPY_DEVICE_TO_DEVICE, stream));
+    GE_CHK_RT_RET(rtMemcpyAsyncWithoutCheckKind(dst_tensor_data->GetAddr(), tensor_size,
+                                                src_tensor_data->GetAddr(), tensor_size,
+                                                RT_MEMCPY_DEVICE_TO_DEVICE, stream));
   }
 
   dst_tensor_data->SetPlacement(kOnDeviceHbm);
@@ -436,6 +439,24 @@ static auto g_copy_type = TableDriven2<kTensorPlacementEnd, kTensorPlacementEnd,
     .Add(kOnDeviceP2p, kOnHost, ACL_MEMCPY_DEVICE_TO_HOST)
     .Add(kOnDeviceP2p, kFollowing, ACL_MEMCPY_DEVICE_TO_HOST)
     .Add(kOnDeviceP2p, kOnDeviceP2p, ACL_MEMCPY_DEVICE_TO_DEVICE);
+
+static auto g_copy_type_RT = TableDriven2<kTensorPlacementEnd, kTensorPlacementEnd, tagRtMemcpyKind>(RT_MEMCPY_RESERVED)
+   .Add(kOnHost, kOnDeviceHbm, RT_MEMCPY_HOST_TO_DEVICE_EX)
+   .Add(kOnHost, kOnHost, RT_MEMCPY_HOST_TO_HOST)
+   .Add(kOnHost, kFollowing, RT_MEMCPY_HOST_TO_HOST)
+   .Add(kOnHost, kOnDeviceP2p, RT_MEMCPY_HOST_TO_DEVICE_EX)
+   .Add(kFollowing, kOnDeviceHbm, RT_MEMCPY_HOST_TO_DEVICE_EX)
+   .Add(kFollowing, kOnHost, RT_MEMCPY_HOST_TO_HOST)
+   .Add(kFollowing, kFollowing, RT_MEMCPY_HOST_TO_HOST)
+   .Add(kFollowing, kOnDeviceP2p, RT_MEMCPY_HOST_TO_DEVICE_EX)
+   .Add(kOnDeviceHbm, kOnDeviceHbm, RT_MEMCPY_DEVICE_TO_DEVICE)
+   .Add(kOnDeviceHbm, kOnHost, RT_MEMCPY_DEVICE_TO_HOST)
+   .Add(kOnDeviceHbm, kFollowing, RT_MEMCPY_DEVICE_TO_HOST)
+   .Add(kOnDeviceHbm, kOnDeviceP2p, RT_MEMCPY_DEVICE_TO_DEVICE)
+   .Add(kOnDeviceP2p, kOnDeviceHbm, RT_MEMCPY_DEVICE_TO_DEVICE)
+   .Add(kOnDeviceP2p, kOnHost, RT_MEMCPY_DEVICE_TO_HOST)
+   .Add(kOnDeviceP2p, kFollowing, RT_MEMCPY_DEVICE_TO_HOST)
+   .Add(kOnDeviceP2p, kOnDeviceP2p, RT_MEMCPY_DEVICE_TO_DEVICE);
 
 ge::graphStatus TensorToOut(const StorageShape &shape, GertTensorData &tensor_data,
                             const BuildTensorAttr *tensor_attr, aclrtStream stream, Tensor &out_tensor) {
@@ -501,8 +522,9 @@ ge::graphStatus TensorToOut(const StorageShape &shape, GertTensorData &tensor_da
           src_address, copy_size, copy_type));
       return ge::GRAPH_SUCCESS;
     }
-    GE_ASSERT_RT_OK(aclrtMemcpyAsync(dst_address, out_tensor.GetTensorData().GetSize(),
-        src_address, copy_size, copy_type, stream));
+    auto copy_type_RT = g_copy_type_RT.Find(tensor_data.GetPlacement(), out_tensor.GetPlacement());
+    GE_ASSERT_RT_OK(rtMemcpyAsyncWithoutCheckKind(dst_address, out_tensor.GetTensorData().GetSize(),
+                                                       src_address, copy_size, copy_type_RT, stream));
   }
 
   return ge::GRAPH_SUCCESS;
