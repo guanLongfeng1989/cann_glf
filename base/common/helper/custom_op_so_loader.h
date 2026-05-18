@@ -62,22 +62,34 @@ class CustomOpSoLoader {
   CustomOpSoLoader(const CustomOpSoLoader &) = delete;
   CustomOpSoLoader &operator=(const CustomOpSoLoader &) = delete;
 
-  Status GetSoKey(const OpSoBinPtr &op_so_bin, std::string &so_key) const;
-  Status CalculateSoBinFingerprint(const OpSoBinPtr &op_so_bin, std::string &fingerprint_key) const;
-  Status CreateSoMemFd(const std::string &so_key, int32_t &mem_fd) const;
-  Status WriteSoBinToFd(const OpSoBinPtr &op_so_bin, const int32_t mem_fd) const;
-  Status DlopenSoByFd(const int32_t mem_fd, void *&handle) const;
-  void Cleanup();
-#ifdef GE_ENABLE_UT
-  static void SetDlopenHookForTest(void (*hook)());
-#endif
-
   struct LoadingState {
     std::condition_variable cv;
     bool loading = true;
     Status status = FAILED;
     CustomOpSoHandlePtr handle;
   };
+
+  Status GetSoKey(const OpSoBinPtr &op_so_bin, std::string &so_key) const;
+  Status CalculateSoBinFingerprint(const OpSoBinPtr &op_so_bin, std::string &fingerprint_key) const;
+  Status CreateSoMemFd(const std::string &so_key, int32_t &mem_fd) const;
+  Status WriteSoBinToFd(const OpSoBinPtr &op_so_bin, const int32_t mem_fd) const;
+  Status DlopenSoByFd(const int32_t mem_fd, void *&handle) const;
+  Status LoadSingleCustomOpSoBin(const OpSoBinPtr &so_bin, std::vector<CustomOpSoHandlePtr> &loaded_handles);
+  void ResolveLoadingState(const std::string &fingerprint_key, CustomOpSoHandlePtr &cached_handle,
+                           std::shared_ptr<LoadingState> &loading_state, bool &is_loading_owner);
+  Status WaitForLoadingOwner(const OpSoBinPtr &so_bin, const std::string &fingerprint_key,
+                             const std::shared_ptr<LoadingState> &loading_state,
+                             CustomOpSoHandlePtr &loaded_handle);
+  Status LoadCustomOpSoBinAsOwner(const OpSoBinPtr &so_bin, const std::string &diagnostic_so_key,
+                                  const std::string &fingerprint_key,
+                                  const std::shared_ptr<LoadingState> &loading_state,
+                                  CustomOpSoHandlePtr &loaded_handle);
+  void PublishLoadingFailure(const std::string &fingerprint_key, const std::shared_ptr<LoadingState> &loading_state,
+                             Status load_status);
+  void Cleanup();
+#ifdef GE_ENABLE_UT
+  static void SetDlopenHookForTest(void (*hook)());
+#endif
 
   mutable std::mutex mutex_;
   std::map<std::string, std::weak_ptr<CustomOpSoHandle>> loaded_states_;
