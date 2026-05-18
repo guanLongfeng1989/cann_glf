@@ -99,5 +99,5 @@ else()
                         EXCLUDE_FROM_ALL TRUE
     )
 
-    add_dependencies(grpc_build openssl_project re2_build zlib_bin_build cares_build abseil_build protobuf_static_build)
+    add_dependencies(grpc_build openssl_build re2_build zlib_bin_build cares_build abseil_build protobuf_static_build)
 endif()
