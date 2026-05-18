@@ -337,7 +337,7 @@ bool IsByteSupportedDtype(const std::string &dtype) {
 }
 
 Expr PipeBarrierVPerf() {
-  return CreateExpr(0);
+  return CreateExpr(850);
 }
 
 NodeDetail MakeMicroNode(const NodeDetail &node_detail, const Expr &count) {
