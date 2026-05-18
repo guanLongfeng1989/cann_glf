@@ -38,12 +38,17 @@ Status PatternFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context) 
     GE_ASSERT_NOTNULL(match_config);
     PatternMatcher matcher(std::move(pattern), graph, std::move(match_config));
     std::unique_ptr<MatchResult> match_result;
+    auto dump_file_idx = 0;
     while (match_result = matcher.MatchNext(), match_result != nullptr) {
       match_times++;
       if (!MeetRequirements(match_result)) {
         GELOGD("Match result[%s] is not meet requirements, skip replace.", match_result->ToAscendString().GetString());
         continue;
       }
+      std::string str_name = "dump_before_cyclecheck" + std::to_string(dump_file_idx);
+      ++ dump_file_idx;
+      graph->DumpToFile(Graph::DumpFormat::kOnnx, str_name.c_str());
+      GELOGD("dump_before_cyclecheck name: [%s]", str_name.c_str());
       if (FusionUtils::WillCauseCycleIfFuse(match_result)) {
         GELOGI("[Replace]Skip to replace match result [%s] in case of causing cycle after fusion.",
                match_result->ToAscendString().GetString());

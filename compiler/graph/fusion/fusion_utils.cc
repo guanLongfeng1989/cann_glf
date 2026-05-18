@@ -162,6 +162,7 @@ void FusionUtils::ResetCycleDetectors() {
 CycleDetectorSharedPtr FusionUtils::GetOrCreateCycleDetector(const ComputeGraphPtr &curr_graph) {
   auto iter = graph_2_cycle_detectors_.find(curr_graph);
   if (iter != graph_2_cycle_detectors_.end()) {
+    GELOGD("Get detector success");
     return iter->second;
   }
   GE_ASSERT_SUCCESS(curr_graph->TopologicalSorting());
@@ -177,6 +178,8 @@ bool FusionUtils::WillCauseCycleIfFuse(const std::unique_ptr<MatchResult> &match
   }
 
   const auto owner_graph = (*matched_nodes.begin())->GetOwnerComputeGraph();
+  GELOGD("Origin Address: %p", static_cast<void*>(owner_graph.get()));
+  GELOGD("Shared_ptr Address: %p", static_cast<const void*>(&owner_graph));
   GE_ASSERT_NOTNULL(owner_graph);
   auto detector = GetOrCreateCycleDetector(owner_graph);
   GE_ASSERT_NOTNULL(detector);
