@@ -36,8 +36,13 @@
 #include "all_ops_cpp.h"
 #include "compliant_op_desc_builder.h"
 #include "esb_graph.h"
-#include "base/att_const_values.h"
 #include "graph/ascendc_ir/utils/asc_graph_utils.h"
+
+namespace att {
+inline constexpr const char *kLoad = "Load";
+inline constexpr const char *kBroadcast = "Broadcast";
+inline constexpr const char *kTranspose = "Transpose";
+}  // namespace att
 
 using namespace std;
 using namespace testing;
@@ -227,7 +232,7 @@ class LoweringAndCanfuseUT : public testing::Test {
       if (attr == nullptr || attr->GetAscGraph() == nullptr) {
         continue;
       }
-      auto sub_graph = AscGraphUtils::GetComputeGraph(*(attr->GetAscGraph()));
+      auto sub_graph = af::AscGraphUtils::GetComputeGraph(*(attr->GetAscGraph()));
       if (sub_graph == nullptr) {
         continue;
       }
@@ -1485,7 +1490,7 @@ void VerifyAscBackendNode(const NodePtr &node, size_t &broadcast_cnt, bool &foun
   const auto attr = op_desc->GetAttrsGroup<AutoFuseAttrs>();
   EXPECT_NE(attr, nullptr);
   EXPECT_NE(attr->GetAscGraph(), nullptr);
-  for (auto asc_node : AscGraphUtils::GetComputeGraph(*(attr->GetAscGraph()))->GetDirectNode()) {
+  for (auto asc_node : af::AscGraphUtils::GetComputeGraph(*(attr->GetAscGraph()))->GetDirectNode()) {
     asc_adapt::TensorInfo tensor_desc;
     ASSERT_EQ(asc_adapt::GetTensorInfo(asc_node, tensor_desc), SUCCESS);
     cout << "ascgraph node: " << asc_node->GetName() << AutofuseUtils::VectorToStr(tensor_desc.repeats).c_str() << endl;
@@ -1513,11 +1518,11 @@ void VerifyBroadcastAndReduceNodes(const ComputeGraphPtr &cg, const Symbol &s0, 
       VerifyAscBackendNode(node, broadcast_cnt, found_reduce, reduce_node, broadcast_node);
 
       ASSERT_TRUE(found_reduce);
-      // 支持reduce后接broadcast ASSERT_EQ(broadcast_cnt, 3);
+      ASSERT_EQ(broadcast_cnt, 3);
       ASSERT_NE(broadcast_node, nullptr);
 
-      // 支持reduce后接broadcast VerifyBroadcastNode(broadcast_node, s0, s1, s2);
-      // 支持reduce后接broadcast VerifyReduceNode(reduce_node, ONE, s1, s2);
+      VerifyBroadcastNode(broadcast_node, s0, s1, s2);
+      VerifyReduceNode(reduce_node, ONE, s1, s2);
     }
   }
 }
@@ -1552,8 +1557,8 @@ TEST_F(LoweringAndCanfuseUT, BroadcastWithReduceInSameAxis) {
   }();
   auto shape_env = ShapeEnvAttr(ShapeEnvSetting(false, DynamicMode::kDynamic));
   SetCurShapeEnvContext(&shape_env);
-  auto s0 = shape_env.CreateSymbol(64, MakeShared<GraphInputShapeSourceStub>(0, 0));
-  auto s1 = shape_env.CreateSymbol(64, MakeShared<GraphInputShapeSourceStub>(0, 1));
+  auto s0 = shape_env.CreateSymbol(16, MakeShared<GraphInputShapeSourceStub>(0, 0));
+  auto s1 = shape_env.CreateSymbol(32, MakeShared<GraphInputShapeSourceStub>(0, 1));
   auto s2 = shape_env.CreateSymbol(64, MakeShared<GraphInputShapeSourceStub>(0, 2));
   auto graph = es_graph_->Build();
   auto cg = GraphUtilsEx::GetComputeGraph(*graph);
@@ -1585,8 +1590,8 @@ TEST_F(LoweringAndCanfuseUT, BroadcastWithReduceInSameAxis2) {
   }();
   auto shape_env = ShapeEnvAttr(ShapeEnvSetting(false, DynamicMode::kDynamic));
   SetCurShapeEnvContext(&shape_env);
-  auto s0 = shape_env.CreateSymbol(64, MakeShared<GraphInputShapeSourceStub>(0, 0));
-  auto s1 = shape_env.CreateSymbol(64, MakeShared<GraphInputShapeSourceStub>(0, 1));
+  auto s0 = shape_env.CreateSymbol(16, MakeShared<GraphInputShapeSourceStub>(0, 0));
+  auto s1 = shape_env.CreateSymbol(32, MakeShared<GraphInputShapeSourceStub>(0, 1));
   auto s2 = shape_env.CreateSymbol(64, MakeShared<GraphInputShapeSourceStub>(0, 2));
   auto graph = es_graph_->Build();
   auto cg = GraphUtilsEx::GetComputeGraph(*graph);
