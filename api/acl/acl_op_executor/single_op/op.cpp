@@ -219,7 +219,7 @@ aclError aclopExecuteImpl(const char *opType,
         ACL_LOG_INFO("all output tensor are empty");
         return ACL_SUCCESS;
     }
-
+    ACL_LOG_INFO("start to CheckPtrArray aclDataBuffer");
     ACL_REQUIRES_OK(acl::array_utils::CheckPtrArray(numInputs, inputs));
     ACL_REQUIRES_OK(acl::array_utils::CheckPtrArray(numOutputs, outputs));
 
