@@ -410,10 +410,14 @@ ge::Status AddNonReuseCopyCost(const ReduceApiPerfContext &context, const Expr &
 // 内部使用 AddVfInstructPerf 累加语义：latency 取 Max，throughput 累加
 __attribute__((unused))
 ge::Status VfOpCost(const std::string &vf_instruct_type, const std::string &dtype,
-                    const Expr &count, uint32_t instruct_count, Expr &cost) {
+                    const Expr &count, const Expr &repeat_ele, uint32_t instruct_count, Expr &cost) {
+  if (instruct_count == 0U) {
+    cost = CreateExpr(0);
+    return ge::SUCCESS;
+  }
   Expr max_latency = CreateExpr(0);
   Expr throughput = CreateExpr(0);
-  Expr repeat_time = ge::sym::Ceiling(count / GetRepeatEle(dtype));
+  Expr repeat_time = ge::sym::Ceiling(count / repeat_ele);
   for (uint32_t i = 0; i < instruct_count; i++) {
     GE_ASSERT_SUCCESS(VfPerfUtils::AddVfInstructPerf(vf_instruct_type, dtype,
                                                      max_latency, throughput, repeat_time));
@@ -421,6 +425,66 @@ ge::Status VfOpCost(const std::string &vf_instruct_type, const std::string &dtyp
   cost = VfPerfUtils::GetVFHeadCost() + max_latency + throughput;
   cost.Simplify();
   return ge::SUCCESS;
+}
+
+__attribute__((unused))
+ge::Status VfOpCost(const std::string &vf_instruct_type, const std::string &dtype,
+                    const Expr &count, uint32_t instruct_count, Expr &cost) {
+  return VfOpCost(vf_instruct_type, dtype, count, GetRepeatEle(dtype), instruct_count, cost);
+}
+
+__attribute__((unused))
+Expr GetB64RepeatEle(const std::string &dtype) {
+  return GetRepeatEle(dtype) * kSymTwo;
+}
+
+__attribute__((unused))
+ge::Status BuildVfGroupCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &count,
+                            const Expr &repeat_ele, uint32_t load_count, uint32_t binary_count,
+                            uint32_t store_count, Expr &cost) {
+  Expr load_cost = CreateExpr(0);
+  Expr binary_cost = CreateExpr(0);
+  Expr store_cost = CreateExpr(0);
+  GE_ASSERT_SUCCESS(VfOpCost(kLoad, dtype, count, repeat_ele, load_count, load_cost));
+  GE_ASSERT_SUCCESS(VfOpCost(model.binary_op, dtype, count, repeat_ele, binary_count, binary_cost));
+  GE_ASSERT_SUCCESS(VfOpCost(kStore, dtype, count, repeat_ele, store_count, store_cost));
+  cost = load_cost + binary_cost + store_cost;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
+__attribute__((unused))
+ge::Status BuildB64VfGroupCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &count,
+                               uint32_t load_count, uint32_t binary_count, uint32_t store_count, Expr &cost) {
+  const Expr repeat_ele = GetB64RepeatEle(dtype);
+  Expr load_cost = CreateExpr(0);
+  Expr binary_cost = CreateExpr(0);
+  Expr store_cost = CreateExpr(0);
+  GE_ASSERT_SUCCESS(VfOpCost(kLoad, dtype, count, repeat_ele, load_count, load_cost));
+  GE_ASSERT_SUCCESS(VfOpCost(model.reduce_op, dtype, count, repeat_ele, binary_count, binary_cost));
+  GE_ASSERT_SUCCESS(VfOpCost(kStore, dtype, count, repeat_ele, store_count, store_cost));
+  cost = load_cost + binary_cost + store_cost;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
+__attribute__((unused))
+ge::Status BuildCopyOutCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &count,
+                            const Expr &repeat_ele, bool b64, Expr &cost) {
+  if (b64) {
+    return BuildB64VfGroupCost(model, dtype, count, 1U, 0U, 1U, cost);
+  }
+  return BuildVfGroupCost(model, dtype, count, repeat_ele, 1U, 0U, 1U, cost);
+}
+
+__attribute__((unused))
+bool IsPositiveConst(const Expr &value) {
+  if (!value.IsConstExpr()) {
+    return true;
+  }
+  int64_t const_value = 0;
+  value.GetConstValue(const_value);
+  return const_value > 0;
 }
 
 struct FoldFlags {
@@ -533,6 +597,68 @@ ge::Status ApplyAlignedNonReuseAdjustment(bool is_reuse_source, uint32_t avg_fol
   params.tailFolds = CreateExpr(static_cast<int64_t>(tail_folds));
   params.flags = CalculateFoldFlagsConst(static_cast<uint16_t>(tail_folds), supports_fold_three);
   SetLegacyFoldFlags(tail_folds, params);
+  return ge::SUCCESS;
+}
+
+__attribute__((unused))
+ge::Status AddMainFoldCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &count,
+                           const Expr &repeat_ele, const TreeReduceParams &params, uint32_t avg_folds, bool b64,
+                           Expr &cost) {
+  const uint32_t load_count = 1U << avg_folds;
+  const uint32_t binary_count = load_count - 1U;
+  Expr per_group = CreateExpr(0);
+  if (b64) {
+    GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, load_count, binary_count, 1U, per_group));
+  } else {
+    GE_ASSERT_SUCCESS(BuildVfGroupCost(model, dtype, count, repeat_ele, load_count, binary_count, 1U, per_group));
+  }
+
+  if (!params.mainTimes.IsConstExpr()) {
+    cost = cost + params.mainR * per_group;
+    return ge::SUCCESS;
+  }
+
+  int64_t main_times_val = 0;
+  params.mainTimes.GetConstValue(main_times_val);
+  Expr current_r = params.mainR;
+  const Expr group_width = CreateExpr(static_cast<int64_t>(1ULL << avg_folds));
+  for (int64_t i = 0; i < main_times_val; i++) {
+    current_r = current_r / group_width;
+    cost = cost + current_r * per_group;
+  }
+  return ge::SUCCESS;
+}
+
+__attribute__((unused))
+ge::Status AddTailFoldCaseCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &count,
+                               const Expr &repeat_ele, bool b64, uint32_t load_count, uint32_t binary_count,
+                               uint32_t store_count, Expr &cost) {
+  Expr case_cost = CreateExpr(0);
+  if (b64) {
+    GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, load_count, binary_count, store_count, case_cost));
+  } else {
+    GE_ASSERT_SUCCESS(BuildVfGroupCost(model, dtype, count, repeat_ele, load_count, binary_count, store_count,
+                                       case_cost));
+  }
+  cost = cost + case_cost;
+  return ge::SUCCESS;
+}
+
+__attribute__((unused))
+ge::Status AddTailFoldCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &count,
+                           const Expr &repeat_ele, const FoldFlags &flags, bool b64, Expr &cost) {
+  if (IsPositiveConst(flags.foldOne)) {
+    GE_ASSERT_SUCCESS(AddTailFoldCaseCost(model, dtype, count, repeat_ele, b64, 2U, 1U, 1U, cost));
+  }
+  if (IsPositiveConst(flags.foldTwo)) {
+    GE_ASSERT_SUCCESS(AddTailFoldCaseCost(model, dtype, count, repeat_ele, b64, 4U, 3U, 1U, cost));
+  }
+  if (!b64 && IsPositiveConst(flags.foldThree)) {
+    GE_ASSERT_SUCCESS(AddTailFoldCaseCost(model, dtype, count, repeat_ele, b64, 8U, 7U, 1U, cost));
+  }
+  if (IsPositiveConst(flags.foldZero)) {
+    GE_ASSERT_SUCCESS(AddTailFoldCaseCost(model, dtype, count, repeat_ele, b64, 1U, 0U, 1U, cost));
+  }
   return ge::SUCCESS;
 }
 
