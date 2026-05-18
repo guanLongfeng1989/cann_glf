@@ -20,8 +20,6 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     find_package_if_target_not_exists(unified_dlog MODULE REQUIRED)
     find_package_if_target_not_exists(platform MODULE REQUIRED)
     find_package_if_target_not_exists(ascendcl MODULE REQUIRED)
-    find_package_if_target_not_exists(ascend_hal MODULE REQUIRED)
-    find_package_if_target_not_exists(atrace MODULE REQUIRED)
     if(NOT MDC_COMPILE_RUNTIME) # MDC运行态不需要下列依赖
         find_package_if_target_not_exists(cce MODULE REQUIRED)
         find_package_if_target_not_exists(datagw MODULE REQUIRED)
