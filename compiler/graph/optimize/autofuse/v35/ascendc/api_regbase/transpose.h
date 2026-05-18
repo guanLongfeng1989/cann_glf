@@ -19,9 +19,8 @@ using RangeType = std::conditional_t<sizeof(T) <= sizeof(int16_t), int16_t, int3
 template <typename T>
 using IdxType = std::conditional_t<sizeof(T) <= sizeof(int16_t), uint16_t, uint32_t>;
 
-template <typename T, uint8_t dim>
-__aicore__ inline void GenOneDimTransposeIndex(__ubuf__ T *dst_idx, const T (&dst_dims)[dim],
-                                               const T (&src_strides)[dim], const RangeType<T>& count) {
+template <typename T>
+inline __simd_vf__ void GenOneDimTransposeIndex(__ubuf__ T *dst_idx, const T src_stride0, RangeType<T> count) {
   uint16_t vl_size = static_cast<uint16_t>(GetVecLen() / sizeof(T));
   uint32_t cal_cnt = static_cast<uint32_t>(count);
   uint16_t repeat_time = static_cast<uint16_t>(AscendC::CeilDivision(cal_cnt, vl_size));
@@ -31,15 +30,15 @@ __aicore__ inline void GenOneDimTransposeIndex(__ubuf__ T *dst_idx, const T (&ds
   MicroAPI::MaskReg mask;
   for (uint16_t i = 0U; i < repeat_time; i++) {
     mask = MicroAPI::UpdateMask<T>(cal_cnt);
-    MicroAPI::Muls(dst_reg, idx_reg, src_strides[0], mask);
+    MicroAPI::Muls(dst_reg, idx_reg, src_stride0, mask);
     MicroAPI::DataCopy(dst_idx + i * vl_size, dst_reg, mask);
     MicroAPI::Adds(idx_reg, idx_reg, vl_size, mask);
   }
 }
 
-template <typename T, uint8_t dim>
-__aicore__ inline void GenTwoDimTransposeIndex(__ubuf__ T *dst_idx, const T (&dst_dims)[dim],
-                                               const T (&src_strides)[dim], const RangeType<T>& count) {
+template <typename T>
+inline __simd_vf__ void GenTwoDimTransposeIndex(__ubuf__ T *dst_idx, const T dst_dim1, const T src_stride0,
+                                                const T src_stride1, RangeType<T> count) {
   uint16_t vl_size = static_cast<uint16_t>(GetVecLen() / sizeof(T));
   uint32_t cal_cnt = static_cast<uint32_t>(count);
   uint16_t repeat_time = static_cast<uint16_t>(AscendC::CeilDivision(cal_cnt, vl_size));
@@ -50,27 +49,28 @@ __aicore__ inline void GenTwoDimTransposeIndex(__ubuf__ T *dst_idx, const T (&ds
   MicroAPI::MaskReg mask;
   for (uint16_t i = 0U; i < repeat_time; i++) {
     mask = MicroAPI::UpdateMask<T>(cal_cnt);
-    MicroAPI::Duplicate(dim1_reg, dst_dims[1]);
+    MicroAPI::Duplicate(dim1_reg, dst_dim1);
     MicroAPI::Div(dim1_reg, idx_reg, dim1_reg, mask);
     MicroAPI::Copy(dim0_reg, dim1_reg);
-    MicroAPI::Muls(dim1_reg, dim1_reg, dst_dims[1], mask);
+    MicroAPI::Muls(dim1_reg, dim1_reg, dst_dim1, mask);
     MicroAPI::Sub(dim1_reg, idx_reg, dim1_reg, mask);
     // index: index_dim0 * dim0_in_offset + index_dim1 * dim1_in_offset
-    MicroAPI::Muls(dim1_reg, dim1_reg, src_strides[1], mask);
-    MicroAPI::Muls(dim0_reg, dim0_reg, src_strides[0], mask);
+    MicroAPI::Muls(dim1_reg, dim1_reg, src_stride1, mask);
+    MicroAPI::Muls(dim0_reg, dim0_reg, src_stride0, mask);
     MicroAPI::Add(dst_reg, dim1_reg, dim0_reg, mask);
     MicroAPI::DataCopy(dst_idx + i * vl_size, dst_reg, mask);
     MicroAPI::Adds(idx_reg, idx_reg, vl_size, mask);
   }
 }
 
-template <typename T, uint8_t dim>
-__aicore__ inline void GenThreeDimTransposeIndex(__ubuf__ T *dst_idx, const T (&dst_dims)[dim],
-                                                 const T (&src_strides)[dim], const RangeType<T>& count) {
+template <typename T>
+inline __simd_vf__ void GenThreeDimTransposeIndex(__ubuf__ T *dst_idx, const T dst_dim1, const T dst_dim2,
+                                                  const T src_stride0, const T src_stride1, const T src_stride2,
+                                                  RangeType<T> count) {
   uint16_t vl_size = static_cast<uint16_t>(GetVecLen() / sizeof(T));
   uint32_t cal_cnt = static_cast<uint32_t>(count);
   uint16_t repeat_time = static_cast<uint16_t>(AscendC::CeilDivision(cal_cnt, vl_size));
-  auto last_two_dim_size = dst_dims[1] * dst_dims[2];
+  auto last_two_dim_size = dst_dim1 * dst_dim2;
 
   MicroAPI::RegTensor<T> idx_reg, dst_reg, dim0_reg, dim1_reg, dim2_reg, tmp_reg;
   // idx_reg init: 0~(VL-1)
@@ -78,23 +78,23 @@ __aicore__ inline void GenThreeDimTransposeIndex(__ubuf__ T *dst_idx, const T (&
   MicroAPI::MaskReg mask;
   for (uint16_t i = 0U; i < repeat_time; i++) {
     mask = MicroAPI::UpdateMask<T>(cal_cnt);
-    MicroAPI::Duplicate(dim2_reg, dst_dims[2]);
+    MicroAPI::Duplicate(dim2_reg, dst_dim2);
     MicroAPI::Div(dim2_reg, idx_reg, dim2_reg, mask);
     MicroAPI::Copy(dim1_reg, dim2_reg);
-    MicroAPI::Muls(dim2_reg, dim2_reg, dst_dims[2], mask);
+    MicroAPI::Muls(dim2_reg, dim2_reg, dst_dim2, mask);
     MicroAPI::Sub(dim2_reg, idx_reg, dim2_reg, mask);
 
-    MicroAPI::Duplicate(tmp_reg, dst_dims[1]);
+    MicroAPI::Duplicate(tmp_reg, dst_dim1);
     MicroAPI::Div(tmp_reg, dim1_reg, tmp_reg, mask);
-    MicroAPI::Muls(tmp_reg, tmp_reg, dst_dims[1], mask);
+    MicroAPI::Muls(tmp_reg, tmp_reg, dst_dim1, mask);
     MicroAPI::Sub(dim1_reg, dim1_reg, tmp_reg, mask);
 
     MicroAPI::Duplicate(dim0_reg, last_two_dim_size);
     MicroAPI::Div(dim0_reg, idx_reg, dim0_reg, mask);
     // index: index_dim0 * dim0_in_offset + index_dim1 * dim1_in_offset + index_dim2 * dim2_in_offset
-    MicroAPI::Muls(dim2_reg, dim2_reg, src_strides[2], mask);
-    MicroAPI::Muls(dim1_reg, dim1_reg, src_strides[1], mask);
-    MicroAPI::Muls(dim0_reg, dim0_reg, src_strides[0], mask);
+    MicroAPI::Muls(dim2_reg, dim2_reg, src_stride2, mask);
+    MicroAPI::Muls(dim1_reg, dim1_reg, src_stride1, mask);
+    MicroAPI::Muls(dim0_reg, dim0_reg, src_stride0, mask);
     MicroAPI::Add(dst_reg, dim2_reg, dim1_reg, mask);
     MicroAPI::Add(dst_reg, dst_reg, dim0_reg, mask);
     MicroAPI::DataCopy(dst_idx + i * vl_size, dst_reg, mask);
@@ -102,13 +102,14 @@ __aicore__ inline void GenThreeDimTransposeIndex(__ubuf__ T *dst_idx, const T (&
   }
 }
 
-template <typename T, uint8_t dim>
-__aicore__ inline void GenFourDimTransposeIndex(__ubuf__ T *dst_idx, const T (&dst_dims)[dim],
-                                                const T (&src_strides)[dim], const RangeType<T>& count) {
+template <typename T>
+inline __simd_vf__ void GenFourDimTransposeIndex(__ubuf__ T *dst_idx, const T dst_dim1, const T dst_dim2,
+                                                 const T dst_dim3, const T src_stride0, const T src_stride1,
+                                                 const T src_stride2, const T src_stride3, RangeType<T> count) {
   uint16_t vl_size = static_cast<uint16_t>(GetVecLen() / sizeof(T));
   uint32_t cal_cnt = static_cast<uint32_t>(count);
   uint16_t repeat_time = static_cast<uint16_t>(AscendC::CeilDivision(cal_cnt, vl_size));
-  auto last_three_dim_size = dst_dims[1] * dst_dims[2] * dst_dims[3];
+  auto last_three_dim_size = dst_dim1 * dst_dim2 * dst_dim3;
 
   MicroAPI::RegTensor<T> idx_reg, dst_reg, dim0_reg, dim1_reg, dim2_reg, dim3_reg, tmp_reg;
   // idx_reg init: 0~(VL-1)
@@ -116,30 +117,30 @@ __aicore__ inline void GenFourDimTransposeIndex(__ubuf__ T *dst_idx, const T (&d
   MicroAPI::MaskReg mask;
   for (uint16_t i = 0U; i < repeat_time; i++) {
     mask = MicroAPI::UpdateMask<T>(cal_cnt);
-    MicroAPI::Duplicate(dim3_reg, dst_dims[3]);
+    MicroAPI::Duplicate(dim3_reg, dst_dim3);
     MicroAPI::Div(dim3_reg, idx_reg, dim3_reg, mask);
     MicroAPI::Copy(dim2_reg, dim3_reg);
-    MicroAPI::Muls(dim3_reg, dim3_reg, dst_dims[3], mask);
+    MicroAPI::Muls(dim3_reg, dim3_reg, dst_dim3, mask);
     MicroAPI::Sub(dim3_reg, idx_reg, dim3_reg, mask);
 
-    MicroAPI::Duplicate(tmp_reg, dst_dims[2]);
+    MicroAPI::Duplicate(tmp_reg, dst_dim2);
     MicroAPI::Div(tmp_reg, dim2_reg, tmp_reg, mask);
     MicroAPI::Copy(dim1_reg, tmp_reg);
-    MicroAPI::Muls(tmp_reg, tmp_reg, dst_dims[2], mask);
+    MicroAPI::Muls(tmp_reg, tmp_reg, dst_dim2, mask);
     MicroAPI::Sub(dim2_reg, dim2_reg, tmp_reg, mask);
 
-    MicroAPI::Duplicate(tmp_reg, dst_dims[1]);
+    MicroAPI::Duplicate(tmp_reg, dst_dim1);
     MicroAPI::Div(tmp_reg, dim1_reg, tmp_reg, mask);
-    MicroAPI::Muls(tmp_reg, tmp_reg, dst_dims[1], mask);
+    MicroAPI::Muls(tmp_reg, tmp_reg, dst_dim1, mask);
     MicroAPI::Sub(dim1_reg, dim1_reg, tmp_reg, mask);
 
     MicroAPI::Duplicate(dim0_reg, last_three_dim_size);
     MicroAPI::Div(dim0_reg, idx_reg, dim0_reg, mask);
     // index: index_dim0 * dim0_in_offset + index_dim1 * dim1_in_offset + index_dim2 * dim2_in_offset
-    MicroAPI::Muls(dim3_reg, dim3_reg, src_strides[3], mask);
-    MicroAPI::Muls(dim2_reg, dim2_reg, src_strides[2], mask);
-    MicroAPI::Muls(dim1_reg, dim1_reg, src_strides[1], mask);
-    MicroAPI::Muls(dim0_reg, dim0_reg, src_strides[0], mask);
+    MicroAPI::Muls(dim3_reg, dim3_reg, src_stride3, mask);
+    MicroAPI::Muls(dim2_reg, dim2_reg, src_stride2, mask);
+    MicroAPI::Muls(dim1_reg, dim1_reg, src_stride1, mask);
+    MicroAPI::Muls(dim0_reg, dim0_reg, src_stride0, mask);
     MicroAPI::Add(dst_reg, dim3_reg, dim2_reg, mask);
     MicroAPI::Add(tmp_reg, dim1_reg, dim0_reg, mask);
     MicroAPI::Add(dst_reg, dst_reg, tmp_reg, mask);
@@ -148,13 +149,15 @@ __aicore__ inline void GenFourDimTransposeIndex(__ubuf__ T *dst_idx, const T (&d
   }
 }
 
-template <typename T, uint8_t dim>
-__aicore__ inline void GenFiveDimTransposeIndex(__ubuf__ T *dst_idx, const T (&dst_dims)[dim],
-                                                const T (&src_strides)[dim], const RangeType<T>& count) {
+template <typename T>
+inline __simd_vf__ void GenFiveDimTransposeIndex(__ubuf__ T *dst_idx, const T dst_dim1, const T dst_dim2,
+                                                 const T dst_dim3, const T dst_dim4, const T src_stride0,
+                                                 const T src_stride1, const T src_stride2, const T src_stride3,
+                                                 const T src_stride4, RangeType<T> count) {
   uint16_t vl_size = static_cast<uint16_t>(GetVecLen() / sizeof(T));
   uint32_t cal_cnt = static_cast<uint32_t>(count);
   uint16_t repeat_time = static_cast<uint16_t>(AscendC::CeilDivision(cal_cnt, vl_size));
-  auto last_four_dim_size = dst_dims[1] * dst_dims[2] * dst_dims[3] * dst_dims[4];
+  auto last_four_dim_size = dst_dim1 * dst_dim2 * dst_dim3 * dst_dim4;
 
   MicroAPI::RegTensor<T> idx_reg, dst_reg, dim0_reg, dim1_reg, dim2_reg, dim3_reg, dim4_reg, tmp_reg;
   // idx_reg init: 0~(VL-1)
@@ -162,38 +165,38 @@ __aicore__ inline void GenFiveDimTransposeIndex(__ubuf__ T *dst_idx, const T (&d
   MicroAPI::MaskReg mask;
   for (uint16_t i = 0U; i < repeat_time; i++) {
     mask = MicroAPI::UpdateMask<T>(cal_cnt);
-    MicroAPI::Duplicate(dim4_reg, dst_dims[4]);
+    MicroAPI::Duplicate(dim4_reg, dst_dim4);
     MicroAPI::Div(dim4_reg, idx_reg, dim4_reg, mask);
     MicroAPI::Copy(dim3_reg, dim4_reg);
-    MicroAPI::Muls(dim4_reg, dim4_reg, dst_dims[4], mask);
+    MicroAPI::Muls(dim4_reg, dim4_reg, dst_dim4, mask);
     MicroAPI::Sub(dim4_reg, idx_reg, dim4_reg, mask);
 
-    MicroAPI::Duplicate(tmp_reg, dst_dims[3]);
+    MicroAPI::Duplicate(tmp_reg, dst_dim3);
     MicroAPI::Div(tmp_reg, dim3_reg, tmp_reg, mask);
     MicroAPI::Copy(dim2_reg, tmp_reg);
-    MicroAPI::Muls(tmp_reg, tmp_reg, dst_dims[3], mask);
+    MicroAPI::Muls(tmp_reg, tmp_reg, dst_dim3, mask);
     MicroAPI::Sub(dim3_reg, dim3_reg, tmp_reg, mask);
 
-    MicroAPI::Duplicate(tmp_reg, dst_dims[2]);
+    MicroAPI::Duplicate(tmp_reg, dst_dim2);
     MicroAPI::Div(tmp_reg, dim2_reg, tmp_reg, mask);
     MicroAPI::Copy(dim1_reg, tmp_reg);
-    MicroAPI::Muls(tmp_reg, tmp_reg, dst_dims[2], mask);
+    MicroAPI::Muls(tmp_reg, tmp_reg, dst_dim2, mask);
     MicroAPI::Sub(dim2_reg, dim2_reg, tmp_reg, mask);
 
-    MicroAPI::Duplicate(tmp_reg, dst_dims[1]);
+    MicroAPI::Duplicate(tmp_reg, dst_dim1);
     MicroAPI::Div(tmp_reg, dim1_reg, tmp_reg, mask);
     MicroAPI::Copy(dim0_reg, tmp_reg);
-    MicroAPI::Muls(tmp_reg, tmp_reg, dst_dims[1], mask);
+    MicroAPI::Muls(tmp_reg, tmp_reg, dst_dim1, mask);
     MicroAPI::Sub(dim1_reg, dim1_reg, tmp_reg, mask);
 
     MicroAPI::Duplicate(dim0_reg, last_four_dim_size);
     MicroAPI::Div(dim0_reg, idx_reg, dim0_reg, mask);
     // index: index_dim0 * dim0_in_offset + index_dim1 * dim1_in_offset + index_dim2 * dim2_in_offset
-    MicroAPI::Muls(dim4_reg, dim4_reg, src_strides[4], mask);
-    MicroAPI::Muls(dim3_reg, dim3_reg, src_strides[3], mask);
-    MicroAPI::Muls(dim2_reg, dim2_reg, src_strides[2], mask);
-    MicroAPI::Muls(dim1_reg, dim1_reg, src_strides[1], mask);
-    MicroAPI::Muls(dim0_reg, dim0_reg, src_strides[0], mask);
+    MicroAPI::Muls(dim4_reg, dim4_reg, src_stride4, mask);
+    MicroAPI::Muls(dim3_reg, dim3_reg, src_stride3, mask);
+    MicroAPI::Muls(dim2_reg, dim2_reg, src_stride2, mask);
+    MicroAPI::Muls(dim1_reg, dim1_reg, src_stride1, mask);
+    MicroAPI::Muls(dim0_reg, dim0_reg, src_stride0, mask);
     MicroAPI::Add(dst_reg, dim4_reg, dim3_reg, mask);
     MicroAPI::Add(tmp_reg, dim2_reg, dim1_reg, mask);
     MicroAPI::Add(dst_reg, dst_reg, tmp_reg, mask);
@@ -205,23 +208,26 @@ __aicore__ inline void GenFiveDimTransposeIndex(__ubuf__ T *dst_idx, const T (&d
 
 template <typename T, uint8_t dim>
 __aicore__ inline void GenTransposeIndex(__ubuf__ T* dst_idx, const T (&dst_dims)[dim], const T (&src_strides)[dim],
-                                         const RangeType<T>& cal_cnt) {
+                                         RangeType<T> cal_cnt) {
   if constexpr (dim == 1) {
-    GenOneDimTransposeIndex<T, dim>(dst_idx, dst_dims, src_strides, cal_cnt);
+    GenOneDimTransposeIndex(dst_idx, src_strides[0], cal_cnt);
   } else if constexpr (dim == 2) {
-    GenTwoDimTransposeIndex<T, dim>(dst_idx, dst_dims, src_strides, cal_cnt);
+    GenTwoDimTransposeIndex(dst_idx, dst_dims[1], src_strides[0], src_strides[1], cal_cnt);
   } else if constexpr (dim == 3) {
-    GenThreeDimTransposeIndex<T, dim>(dst_idx, dst_dims, src_strides, cal_cnt);
+    GenThreeDimTransposeIndex(dst_idx, dst_dims[1], dst_dims[2], src_strides[0], src_strides[1], src_strides[2],
+                              cal_cnt);
   } else if constexpr (dim == 4) {
-    GenFourDimTransposeIndex<T, dim>(dst_idx, dst_dims, src_strides, cal_cnt);
+    GenFourDimTransposeIndex(dst_idx, dst_dims[1], dst_dims[2], dst_dims[3], src_strides[0], src_strides[1],
+                             src_strides[2], src_strides[3], cal_cnt);
   } else if constexpr (dim == 5) {
-    GenFiveDimTransposeIndex<T, dim>(dst_idx, dst_dims, src_strides, cal_cnt);
+    GenFiveDimTransposeIndex(dst_idx, dst_dims[1], dst_dims[2], dst_dims[3], dst_dims[4], src_strides[0],
+                             src_strides[1], src_strides[2], src_strides[3], src_strides[4], cal_cnt);
   }
 }
 
 template <typename T>
-__aicore__ inline void TransposeExtendImpl(__ubuf__ T* dst, __ubuf__ T* src, __ubuf__ RangeType<T>* index,
-                                           RangeType<T>& count) {
+inline __simd_vf__ void TransposeExtendImpl(__ubuf__ T* dst, __ubuf__ T* src, __ubuf__ RangeType<T>* index,
+                                            RangeType<T> count) {
   uint16_t vl_size = static_cast<uint16_t>(GetVecLen() / sizeof(T));
   uint32_t cal_cnt = static_cast<uint32_t>(count);
   uint16_t repeat_time = static_cast<uint16_t>(AscendC::CeilDivision(cal_cnt, vl_size));
@@ -249,38 +255,35 @@ __aicore__ inline void TransposeExtend(const LocalTensor<T> &dst, const LocalTen
     cal_cnt *= dst_dims[i];
   }
   if constexpr (dim == 6) {
-    RangeType<T> out_dims[5] = {dst_dims[1], dst_dims[2], dst_dims[3], dst_dims[4], dst_dims[5]};
-    RangeType<T> in_strides[5] = {src_strides[1], src_strides[2], src_strides[3], src_strides[4], src_strides[5]};
-    GenFiveDimTransposeIndex<RangeType<T>, 5>(index_buf, out_dims, in_strides, cal_cnt);
+    GenFiveDimTransposeIndex(index_buf, dst_dims[2], dst_dims[3], dst_dims[4], dst_dims[5], src_strides[1],
+                             src_strides[2], src_strides[3], src_strides[4], src_strides[5], cal_cnt);
     for (RangeType<T> i = 0; i < dst_dims[0]; i++) {
-      TransposeExtendImpl<T>(dst_buf + i * dst_strides[0], src_buf + i * src_strides[0], index_buf, cal_cnt);
+      TransposeExtendImpl(dst_buf + i * dst_strides[0], src_buf + i * src_strides[0], index_buf, cal_cnt);
     }
   } else if constexpr (dim == 7) {
-    RangeType<T> out_dims[5] = {dst_dims[2], dst_dims[3], dst_dims[4], dst_dims[5], dst_dims[6]};
-    RangeType<T> in_strides[5] = {src_strides[2], src_strides[3], src_strides[4], src_strides[5], src_strides[6]};
-    GenFiveDimTransposeIndex<RangeType<T>, 5>(index_buf, out_dims, in_strides, cal_cnt);
+    GenFiveDimTransposeIndex(index_buf, dst_dims[3], dst_dims[4], dst_dims[5], dst_dims[6], src_strides[2],
+                             src_strides[3], src_strides[4], src_strides[5], src_strides[6], cal_cnt);
     for (RangeType<T> i = 0; i < dst_dims[0]; i++) {
       for (RangeType<T> j = 0; j < dst_dims[1]; j++) {
-        TransposeExtendImpl<T>(dst_buf + i * dst_strides[0] + j * dst_strides[1],
-                               src_buf + i * src_strides[0] + j * src_strides[1], index_buf, cal_cnt);
+        TransposeExtendImpl(dst_buf + i * dst_strides[0] + j * dst_strides[1],
+                            src_buf + i * src_strides[0] + j * src_strides[1], index_buf, cal_cnt);
       }
     }
   } else if constexpr (dim == 8) {
-    RangeType<T> out_dims[5] = {dst_dims[3], dst_dims[4], dst_dims[5], dst_dims[6], dst_dims[7]};
-    RangeType<T> in_strides[5] = {src_strides[3], src_strides[4], src_strides[5], src_strides[6], src_strides[7]};
-    GenFiveDimTransposeIndex<RangeType<T>, 5>(index_buf, out_dims, in_strides, cal_cnt);
+    GenFiveDimTransposeIndex(index_buf, dst_dims[4], dst_dims[5], dst_dims[6], dst_dims[7], src_strides[3],
+                             src_strides[4], src_strides[5], src_strides[6], src_strides[7], cal_cnt);
     for (RangeType<T> i = 0; i < dst_dims[0]; i++) {
       for (RangeType<T> j = 0; j < dst_dims[1]; j++) {
         for (RangeType<T> k = 0; k < dst_dims[2]; k++) {
-          TransposeExtendImpl<T>(dst_buf + i * dst_strides[0] + j * dst_strides[1] + k * dst_strides[2],
-                                 src_buf + i * src_strides[0] + j * src_strides[1] + k * src_strides[2],
-                                 index_buf, cal_cnt);
+          TransposeExtendImpl(dst_buf + i * dst_strides[0] + j * dst_strides[1] + k * dst_strides[2],
+                              src_buf + i * src_strides[0] + j * src_strides[1] + k * src_strides[2], index_buf,
+                              cal_cnt);
         }
       }
     }
   } else {
     GenTransposeIndex<RangeType<T>, dim>(index_buf, dst_dims, src_strides, cal_cnt);
-    TransposeExtendImpl<T>(dst_buf, src_buf, index_buf, cal_cnt);
+    TransposeExtendImpl(dst_buf, src_buf, index_buf, cal_cnt);
   }
 }
 #endif
