@@ -48,6 +48,9 @@ struct ShareGraph {
   static ge::ComputeGraphPtr CastCastReciprocalFusedGraph(size_t dims_size, ge::DataType in_dtype, ge::DataType out_dtype);
   static ge::ComputeGraphPtr LoadLeakyReluStoreFusedGraph(size_t dims_size);
   static ge::ComputeGraphPtr LoadSigmoidStoreFusedGraph(size_t dims_size);
+  static ge::ComputeGraphPtr LoadReciprocalStoreFusedGraph(size_t dims_size);
+  static ge::ComputeGraphPtr LoadSignStoreFusedGraph(size_t dims_size);
+  static ge::ComputeGraphPtr LoadRemainderStoreFusedGraph(size_t dims_size);
   static ge::ComputeGraphPtr LoadErfStoreFusedGraph(size_t dims_size);
   static ge::ComputeGraphPtr AddExp2FusedGraph(size_t dims_size);
   static ge::ComputeGraphPtr AddFloorFusedGraph(size_t dims_size);
@@ -63,6 +66,7 @@ struct ShareGraph {
   static ge::ComputeGraphPtr UbScalarBrcAbsAddFusedGraph(size_t dims_size);
   static ge::ComputeGraphPtr BrcReduceFusedGraph(size_t dims_size);
   static ge::ComputeGraphPtr FloorDivMulLessEqualSelectFusedGraph(size_t dims_size);
+  static ge::ComputeGraphPtr FloorDivFusedGraph(size_t dims_size);
   static ge::ComputeGraphPtr IsfiniteBf16FusedGraph(size_t dims_size);
   static ge::ComputeGraphPtr IsnanBf16FusedGraph(size_t dims_size);
   static ge::ComputeGraphPtr FmaInt8FusedGraph(size_t dims_size);
@@ -97,6 +101,8 @@ struct ShareGraph {
   static ge::ComputeGraphPtr AbsBf16FusedGraph(size_t dims_size);
   static ge::ComputeGraphPtr AbsUint8FusedGraph(size_t dims_size);
   static ge::ComputeGraphPtr ErfBf16FusedGraph(size_t dims_size);
+  static ge::ComputeGraphPtr GeluBf16FusedGraph(size_t dims_size);
+  static ge::ComputeGraphPtr NegBf16FusedGraph(size_t dims_size);
   static ge::ComputeGraphPtr LoadBitwiseNotStoreFusedGraph(size_t dims_size, ge::DataType in_dtype,
                                                            ge::DataType out_dtype);
   static ge::ComputeGraphPtr LoadBitwiseOrStoreFusedGraph(size_t dims_size, ge::DataType in_dtype,
