@@ -11,7 +11,8 @@
 - 修改 `Rule 3 (CheckSinglePath)`：移除对旁路消费者为 TensorMove 的硬拒绝
 - 新增 `Rule 4`：调用 `mem_rw_conflict_optimize` 对外接口，判断删除 TM 是否导致读写冲突
 - 新增 `Rule 5`：基于符号表 + `IsGraphExistMemConflictSymbol` 判断删除 TM 是否导致内存排布冲突
-- `mem_rw_conflict_optimize.cc` 新增对外接口
+- `mem_rw_conflict_optimize.cc` 新增对外接口 `InitRWConflictCheck`、`WouldDeleteTensorMoveCauseRWConflict`、`IsNodeInputWritable`
+- `WillNodeOverwriteSourceMemory` 叠加 RW 类型判定（`IsNodeInputWritable`），原有 `HasInplaceWriteFromInput` + `HasAtomicWriteFromInput` 保留
 - 将 `ConstructSingleNodeSymbolTable` 从 `mem_inplace.cc` 匿名空间抽取为 `mem_layout_conflict_util` 公共函数
 - `graph_manager.cc` 增加 RW 冲突初始化调用、构建符号表并传递给 TensorMoveDeletePass
 - TM 删除后维护 `anchor_to_symbol` 和 `symbol_to_anchors`（合并输入/输出符号）
@@ -90,7 +91,7 @@ GE (Graph Engine) 是华为 CANN 的图编译器。本需求是对现有 `Tensor
 - `mem_layout_conflict_util.h` 的 `IsGraphExistMemConflictSymbol` 可复用为冲突判断权威来源
 - `GraphUtils::GetRefMapping` 构建 `anchor_to_symbol` 和 `symbol_to_anchors`，供 Rule5 使用
 - `mem_inplace.cc` 的 `ConstructSingleNodeSymbolTable` 逻辑抽取为公共函数
-- `tensor_move_delete_pass.cc` 现有 `WillNodeOverwriteSourceMemory`、`TryHandleBasicMultiRefBranch`、`pending_control_edges` 等机制可复用
+- `tensor_move_delete_pass.cc` 现有 `WillNodeOverwriteSourceMemory`（叠加 `IsNodeInputWritable` + `HasInplaceWriteFromInput` + `HasAtomicWriteFromInput`）、`TryHandleBasicMultiRefBranch`、`pending_control_edges` 等机制可复用
 
 **假设**：
 - TensorMove 只有单个输入和单个输出（index=0），这是现有 Pass 已依赖的假设
@@ -131,15 +132,16 @@ GE (Graph Engine) 是华为 CANN 的图编译器。本需求是对现有 `Tensor
   2. 源节点是多分支控制流算子 → 拒绝
   3. 源节点是特殊节点 (IsSourceNodeSpecial)：
      a. 遍历 TM 的所有后继节点
-     b. 对每个后继，检查 WillNodeOverwriteSourceMemory(succ, input_idx)
-        - INPLACE_SUPPORT_INPUT_INDEX 指向该输入端口 → 覆写
-        - ATOMIC_ATTR_OUTPUT_INDEX 且输出引用该输入端口 → 覆写
-     c. 任一后继会覆写 → 拒绝删除
-     d. 所有后继都不会覆写 → 放行，由后续 Rule4/Rule5 进一步把关
-  4. 其他情况 → 放行
+     b. 对每个后继，检查三种覆写情形：
+         - `IsNodeInputWritable`：RW 类型为 kWriteable / kScopeWriteable → 覆写
+         - `HasInplaceWriteFromInput`：INPLACE_SUPPORT_INPUT_INDEX 指向该输入端口 → 覆写
+         - `HasAtomicWriteFromInput`：ATOMIC_ATTR_OUTPUT_INDEX 且输出引用该输入端口 → 覆写
+      c. 任一后继会覆写 → 拒绝删除
+      d. 所有后继都不会覆写 → 放行，由后续 Rule4/Rule5 进一步把关
+   4. 其他情况 → 放行
 ```
 
-关键函数复用现有 `WillNodeOverwriteSourceMemory`（`tensor_move_delete_pass.cc:422`），该函数覆盖 Inplace 写回和 Atomic 写回两种情形。
+关键函数复用现有 `WillNodeOverwriteSourceMemory`（`tensor_move_delete_pass.cc:379`），该函数依次调用 `IsNodeInputWritable`、`HasInplaceWriteFromInput`、`HasAtomicWriteFromInput` 做短路判断。
 
 4. 输出
 
@@ -239,8 +241,17 @@ bool WouldDeleteTensorMoveCauseRWConflict(
 
 5. 放置位置
 
-- 声明：`compiler/graph/optimize/mem_rw_conflict_optimize.h`（新建）
+- 声明：`compiler/graph/optimize/mem_rw_conflict_optimize.h`
 - 实现：`compiler/graph/optimize/mem_rw_conflict_optimize.cc`
+
+**辅助接口 `IsNodeInputWritable`**：
+
+```
+文件: compiler/graph/optimize/mem_rw_conflict_optimize.h/.cc
+签名: bool IsNodeInputWritable(const NodePtr &node, uint32_t index);
+功能: 封装 GetInputRWTypeByIndex，返回 true 当输入 RW 类型为 kWriteable 或 kScopeWriteable
+调用方: tensor_move_delete_pass.cc 的 WillNodeOverwriteSourceMemory
+```
 
 ### 功能需求4：内存排布冲突检查接口
 
@@ -401,6 +412,15 @@ bool WouldDeleteTensorMoveCauseRWConflict(
 调用方: tensor_move_delete_pass.cc 的 Rule 4
 ```
 
+**接口2.1**：`IsNodeInputWritable`
+```
+文件: compiler/graph/optimize/mem_rw_conflict_optimize.h/.cc
+签名: bool IsNodeInputWritable(const NodePtr &node, uint32_t index);
+功能: 封装 GetInputRWTypeByIndex，判断节点指定输入端口的 RW 类型是否为
+      kWriteable 或 kScopeWriteable
+调用方: tensor_move_delete_pass.cc 的 WillNodeOverwriteSourceMemory
+```
+
 **接口3**：`ConstructSingleNodeSymbolTable`
 ```
 文件: compiler/graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_util.h/.cc
@@ -455,7 +475,7 @@ bool WouldDeleteTensorMoveCauseRWConflict(
 
 | 模块 | 算法 | 复杂度 |
 |------|------|--------|
-| Rule1' 覆写判断 | 遍历 TM 后继 + `WillNodeOverwriteSourceMemory`（查 Attr） | O(out_degree_of_TM) |
+| Rule1' 覆写判断 | `WillNodeOverwriteSourceMemory`：`IsNodeInputWritable` → `HasInplaceWriteFromInput` → `HasAtomicWriteFromInput` 短路 | O(out_degree_of_TM) |
 | Rule3' 兄弟 TM 处理 | 移除硬拒绝条件，复用现有保序逻辑 | O(1) |
 | Rule4 RW冲突 | `GetOutputRWTypeByIndex` + `GetInputRWTypeByIndex` + 矩阵查表 | O(1) |
 | Rule5 排布冲突 | `ConstructSingleNodeSymbolTable` 构造临时符号表 → `IsGraphExistMemConflictSymbol` 通过注册表判断 | O(M×C) M=符号内anchor数 C=类型对数 |
@@ -517,7 +537,8 @@ OptimizeTensorMove(compute_graph)
 | 子模块 | 修改内容 |
 |--------|---------|
 | `tensor_move_delete_pass.cc` | 修改 Rule1/3 逻辑，新增 Rule4/5 |
-| `mem_rw_conflict_optimize.cc` | 暴露 `InitRWConflictCheck` 和 `WouldDeleteTensorMoveCauseRWConflict` |
+| `mem_rw_conflict_optimize.cc` | 暴露 `InitRWConflictCheck`、`WouldDeleteTensorMoveCauseRWConflict`、`IsNodeInputWritable` |
+| `mem_rw_conflict_optimize.h` | 新增上述三个函数声明 |
 | `mem_layout_conflict_util.h/.cc` | 抽取 `ConstructSingleNodeSymbolTable` 公共函数；删除 `WouldDeleteTensorMoveCauseMemConflict` 及其辅助函数 |
 | `mem_inplace.cc` | 删除匿名空间中的原 `ConstructSingleNodeSymbolTable`，改为调用公共版本 |
 | `graph_manager.cc` | `OptimizeTensorMove` 中构建符号表、传入 TensorMoveDeletePass |
@@ -566,8 +587,9 @@ OptimizeTensorMove(compute_graph)
 | **功能** | variable→TM→纯读后继，TM 可消除 | 构造图，运行 Pass，验证 TM 被删除 | UT |
 | **功能** | variable→TM→Inplace 后继，TM 保留 | 构造图，运行 Pass，验证 TM 未被删除 | UT |
 | **功能** | relu[0]→TM_A→op1, relu[0]→TM_B→op2，TM_A 可消除 | 构造图，运行 Pass，验证 TM_A 被删除 | UT |
-| **功能** | 删除 TM 后 src(ReadOnly)→succ(Writeable) 读写给检查拒绝 | 构造冲突图，调用接口，验证返回 true | UT |
-| **功能** | variable→TM→PhonyConcat 内存排布冲突检查拒绝 | 构造冲突图，调用接口，验证返回 true | UT |
+| **功能** | 删除 TM 后 src(ReadOnly)→succ(Writeable) 读写冲突检查拒绝 | 构造冲突图，调用接口，验证返回 true | UT |
+| **功能** | variable→TM→PhonyConcat 内存排布冲突检查拒绝 | 构造冲突图，调用 IsGraphExistMemConflictSymbol，验证返回 true | UT |
+| **功能** | 后继 `_input_mutable=true` 阻止 TM 删除 | 构造 kScopeWriteable 后继图，运行 Pass，验证 TM 保留 | UT |
 | **性能** | 编译时长不显著增加 | 构造大图（含大量 TM），对比优化前后编译耗时 | ST |
 | **兼容性** | 不改变非 O3 级别行为 | O2 级别运行验证 TM 数目不变 | UT |
 | **特性交叉** | 子图内 TM 消除 | 构造含 PartitionedCall 的图，验证跨子图 TM 被正确处理 | UT |
@@ -582,6 +604,7 @@ OptimizeTensorMove(compute_graph)
 2. `variable → TM → op(INPLACE写回)` 场景：TM 保留
 3. `relu[0] → TM_A → op1, relu[0] → TM_B → op2` 场景：TM_A 可被删除（op1 纯读时）
 4. 删除 TM 后产生读写冲突 → `WouldDeleteTensorMoveCauseRWConflict` 返回 true，TM 保留
-5. 删除 TM 后合并符号产生内存排布冲突 → `IsGraphExistMemConflictSymbol` 返回 true，TM 保留
-6. 非 O3 优化级别不受影响
-7. 现有 UT 全部通过，无回归
+5. 后继 `_input_mutable=true`（kScopeWriteable）→ `WillNodeOverwriteSourceMemory` 返回 true，TM 保留
+6. 删除 TM 后合并符号产生内存排布冲突 → `IsGraphExistMemConflictSymbol` 返回 true，TM 保留
+7. 非 O3 优化级别不受影响
+8. 现有 UT 全部通过，无回归
