@@ -870,17 +870,58 @@ Status KernelTaskCodeBuilder::AppendAicpuArgsCode(Arg iow_addr, const VarRef &ar
   GELOGD("[OM2] args size %u, ext info size %zu.", aicpu_args.args_size, aicpu_ext_info.total_len);
 
   const std::string args_str = SerializeBytesToOctalString(aicpu_args.args_buffer);
-  const std::string ext_info_str = SerializeBytesToOctalString(aicpu_ext_info.serialized_bytes);
   const std::string &args_str_var_name = "op" + std::to_string(header_.op_index) + "_args_str";
-  const std::string &ext_info_str_var_name = "op" + std::to_string(header_.op_index) + "_ext_info_str";
   auto args_str_var = ast_.Var("const char *", args_str_var_name);
-  auto ext_info_str_var = ast_.Var("const char *", ext_info_str_var_name);
   items.emplace_back(ast_.VarDecl(args_str_var, Arg::StringLiteral(args_str)));
-  items.emplace_back(ast_.VarDecl(ext_info_str_var, Arg::StringLiteral(ext_info_str)));
   items.emplace_back(ast_.VarDecl(args_var));
   items.emplace_back(args_var.Resize(static_cast<int64_t>(aicpu_args.args_size)));
+
+  // Ext info: per-entry TLV structure with direct field assignment
+  const std::string ext_info_data_var_name = "op" + std::to_string(header_.op_index) + "_ext_info_data";
+  auto ext_info_data_var = ast_.Var("std::vector<uint8_t>", ext_info_data_var_name);
+  items.emplace_back(ast_.VarDecl(ext_info_data_var));
+  if (!ext_info_entries_.empty()) {
+    items.emplace_back(ext_info_data_var.Resize(static_cast<int64_t>(aicpu_ext_info.total_len)));
+    for (size_t ei = 0; ei < ext_info_entries_.size(); ++ei) {
+      const auto &entry = ext_info_entries_[ei];
+      static const std::map<int32_t, std::string> kExtInfoTypeNames = {
+        {0, "shape_type"}, {1, "input_shape"}, {2, "output_shape"},
+        {3, "update_addr"}, {4, "op_name"}, {5, "session_info"},
+        {6, "bitmap"}, {7, "topic_type"}, {8, "async_wait"},
+        {9, "unknown_shape_input_idx"}, {10, "unknown_shape_output_idx"},
+        {11, "workspace_info"}
+      };
+      const auto type_it = kExtInfoTypeNames.find(entry.info_type);
+      const std::string type_name = (type_it != kExtInfoTypeNames.end()) ? type_it->second : "unknown";
+      const std::string entry_prefix = "op" + std::to_string(header_.op_index) + "_ext_" + type_name;
+      auto hdr_var = ast_.Var("AicpuExtInfo", entry_prefix + "_hdr");
+      items.emplace_back(ast_.VarDecl(hdr_var, ast_.InitList({})));
+      items.emplace_back(ast_.Assign(hdr_var.Attr("infoType"),
+        ast_.StaticCast("aicpu::FWKAdapter::FWKTaskExtInfoType", static_cast<int>(entry.info_type))));
+      items.emplace_back(ast_.Assign(hdr_var.Attr("infoLen"), static_cast<uint32_t>(entry.info_len)));
+      items.emplace_back(ChkStatus(ast_.Call("memcpy_s", {
+        ext_info_data_var.Data() + static_cast<int64_t>(entry.offset),
+        static_cast<int64_t>(aicpu_ext_info.total_len - entry.offset),
+        hdr_var.Addr(),
+        ast_.Sizeof("AicpuExtInfo")
+      })));
+      if (entry.info_len > 0U) {
+        const size_t payload_offset = entry.offset + sizeof(AicpuExtInfo);
+        auto data_var = ast_.Var("const char *", entry_prefix + "_data");
+        items.emplace_back(ast_.VarDecl(data_var,
+          Arg::StringLiteral(SerializeBytesToOctalString(entry.payload))));
+        items.emplace_back(ChkStatus(ast_.Call("memcpy_s", {
+          ext_info_data_var.Data() + static_cast<int64_t>(payload_offset),
+          static_cast<int64_t>(aicpu_ext_info.total_len - payload_offset),
+          ast_.ReinterpretCast("const void *", ast_.ConstCast("char *", data_var)),
+          static_cast<int64_t>(entry.info_len)
+        })));
+      }
+    }
+  }
+
   items.emplace_back(ast_.Call("AssembleAicpuExtInfo", {
-      ast_.ReinterpretCast("uint8_t *", ast_.ConstCast("char *", ext_info_str_var)),
+      ext_info_data_var.Data(),
       static_cast<int64_t>(aicpu_ext_info.total_len),
       static_cast<int64_t>(aicpu_ext_info.session_info_offset),
       session_id_,
@@ -1644,6 +1685,25 @@ Status KernelTaskCodeBuilder::BuildAicpuExtInfoSemantic(const TaskSemanticContri
   int32_t session_info_offset = -1;
   GE_ASSERT_SUCCESS(
       InitAicpuTaskExtInfo(ext_info_buffer.data(), ext_info_buffer.size(), context.op_desc, session_info_offset));
+
+  ext_info_entries_.clear();
+  size_t tlv_offset = 0UL;
+  while ((tlv_offset + sizeof(AicpuExtInfo)) <= ext_info_buffer.size()) {
+    const auto *hdr = reinterpret_cast<const AicpuExtInfo *>(ext_info_buffer.data() + tlv_offset);
+    ExtInfoEntryData entry;
+    entry.info_type = hdr->infoType;
+    entry.info_len = hdr->infoLen;
+    entry.offset = tlv_offset;
+    const size_t payload_offset = tlv_offset + sizeof(AicpuExtInfo);
+    if (payload_offset + hdr->infoLen > ext_info_buffer.size()) {
+      break;
+    }
+    entry.payload.assign(ext_info_buffer.begin() + payload_offset,
+                         ext_info_buffer.begin() + payload_offset + hdr->infoLen);
+    ext_info_entries_.emplace_back(std::move(entry));
+    tlv_offset = payload_offset + hdr->infoLen;
+  }
+
   semantic_.aicpu_ext_info.emplace();
   semantic_.aicpu_ext_info->total_len = ext_info_buffer.size();
   semantic_.aicpu_ext_info->session_info_offset = session_info_offset;
