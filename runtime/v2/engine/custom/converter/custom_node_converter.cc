@@ -36,14 +36,14 @@ bg::ValueHolderPtr FindCustomExecutorFunc(const ge::NodePtr &node, const LowerIn
 ge::graphStatus BuildInputTensors(const ge::NodePtr &node, const LowerInput &lower_input,
   std::vector<bg::ValueHolderPtr> &input_tensor_holders, std::vector<bg::ValueHolderPtr> &input_addr_holders) {
   const ge::OpDescPtr op_desc = node->GetOpDesc();
-  for (const ge::InDataAnchorPtr &in_data_anchor : node->GetAllInDataAnchors()) {
+  for (const auto &in_data_anchor : node->GetAllInDataAnchorsPtr()) {
     GE_ASSERT_NOTNULL(in_data_anchor);
     // optional场景
     ge::OutDataAnchorPtr out_data_anchor = in_data_anchor->GetPeerOutAnchor();
     if (out_data_anchor == nullptr) {
       continue;
     }
-    ge::NodePtr peer_node = out_data_anchor->GetOwnerNode();
+    ge::Node *peer_node = out_data_anchor->GetOwnerNodeBarePtr();
     GE_ASSERT_NOTNULL(peer_node);
     const auto *const_lower_result = peer_node->GetOpDesc()->GetExtAttr<PlacedLoweringResult>(kLoweringResult);
     GE_ASSERT_NOTNULL(const_lower_result, "Lowering result of node [%s, %s] is not found.", peer_node->GetNamePtr(),
