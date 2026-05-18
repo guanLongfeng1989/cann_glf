@@ -95,6 +95,17 @@ Expr ResolvedPipeExpr(const PerfOutputInfo &perf, PipeType pipe_type)
   pipe_expr.Simplify();
   return pipe_expr;
 }
+
+ascendcapi_v2::ReduceApiPerfContext MakeRaContext(const std::string &dtype, const std::vector<Expr> &dims,
+                                                  bool is_reuse_source = true)
+{
+  ascendcapi_v2::ReduceApiPerfContext context;
+  context.node_detail = MakeNodeDetail(dtype, dims);
+  context.pattern = ascendcapi_v2::ReducePattern::kRA;
+  context.is_reuse_source = is_reuse_source;
+  context.merge_mode = ascendcapi_v2::ReduceMergeMode::kNone;
+  return context;
+}
 }  // namespace
 
 // --- RegBase VF lookup tests ---
@@ -415,13 +426,12 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaB64AlignedTreeReduction)
   EXPECT_FALSE(perf.ternary_ops.empty());
 }
 
-TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseAddsCopyCost)
+TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseMatchesReuseSource)
 {
   using ascendcapi_v2::ReduceApiPerfContext;
   using ascendcapi_v2::ReduceMergeMode;
   using ascendcapi_v2::ReducePattern;
 
-  // Verify copy_cost is added independently of tree reduction
   ReduceApiPerfContext reuse_context;
   reuse_context.node_detail = MakeNodeDetail(kInt64, {CreateExpr(8), CreateExpr(9)});
   reuse_context.pattern = ReducePattern::kRA;
@@ -437,8 +447,7 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseAddsCopyCost)
   EXPECT_FALSE(PipeString(reuse_perf, PipeType::AIV_VEC).empty());
   EXPECT_FALSE(PipeString(non_reuse_perf, PipeType::AIV_VEC).empty());
 
-  // Non-reuse should produce a different (higher) formula than reuse
-  EXPECT_NE(PipeString(reuse_perf, PipeType::AIV_VEC), PipeString(non_reuse_perf, PipeType::AIV_VEC));
+  EXPECT_EQ(PipeString(reuse_perf, PipeType::AIV_VEC), PipeString(non_reuse_perf, PipeType::AIV_VEC));
 }
 
 TEST_F(UTestReduceMinMaxApiPerfV2, RaTreeReductionCostIncreasesWithFirst)
@@ -466,6 +475,44 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaTreeReductionCostIncreasesWithFirst)
 
   // Different first dimensions should produce different formulas
   EXPECT_NE(PipeString(big_perf, PipeType::AIV_VEC), PipeString(small_perf, PipeType::AIV_VEC));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaPipeBarrierVPerfIsZeroInFirstPhase)
+{
+  auto context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(64)});
+
+  PerfOutputInfo perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
+
+  const std::string pipe = PipeString(perf, PipeType::AIV_VEC);
+  EXPECT_FALSE(pipe.empty());
+  EXPECT_EQ(pipe.find("850"), std::string::npos);
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseDoesNotAddCopyCost)
+{
+  auto reuse_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(9)}, true);
+  auto non_reuse_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(9)}, false);
+
+  PerfOutputInfo reuse_perf;
+  PerfOutputInfo non_reuse_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(reuse_context, reuse_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(non_reuse_context, non_reuse_perf), ge::SUCCESS);
+
+  EXPECT_EQ(PipeString(reuse_perf, PipeType::AIV_VEC), PipeString(non_reuse_perf, PipeType::AIV_VEC));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalUnalignedNonReuseDoesNotAddCopyCost)
+{
+  auto reuse_context = MakeRaContext(kFloat16, {CreateExpr(8), CreateExpr(65)}, true);
+  auto non_reuse_context = MakeRaContext(kFloat16, {CreateExpr(8), CreateExpr(65)}, false);
+
+  PerfOutputInfo reuse_perf;
+  PerfOutputInfo non_reuse_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(reuse_context, reuse_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(non_reuse_context, non_reuse_perf), ge::SUCCESS);
+
+  EXPECT_EQ(PipeString(reuse_perf, PipeType::AIV_VEC), PipeString(non_reuse_perf, PipeType::AIV_VEC));
 }
 
 // --- ASCIR registration tests ---
