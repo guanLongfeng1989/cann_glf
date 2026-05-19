@@ -1,0 +1,20 @@
+# Example Codex project settings
+#
+# Codex does not currently read this file as an authoritative permission policy.
+# Runtime permissions are controlled by the active Codex session and the user's
+# global config, typically ~/.codex/config.toml.
+#
+# Keep this file as documentation for the intended project shape only. Do not
+# store tokens, personal paths, logs, or generated runtime state here.
+
+[project]
+instructions = "../AGENTS.md"
+skills_dir = "skills"
+
+[skills]
+default_installer = "skills/default-skills/scripts/install-default-skills.sh"
+remote_cache = "skills/_remote"
+
+[permissions]
+source = "runtime"
+note = "Use Codex sandbox and approval settings; this file is not a permission allowlist."
