@@ -487,11 +487,29 @@ Status KernelExTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items)
                                                                        {9, "unknown_shape_input_idx"},
                                                                        {10, "unknown_shape_output_idx"},
                                                                        {11, "workspace_info"}};
+      static const std::map<int32_t, std::string> kExtInfoTypeEnumNames = {
+          {aicpu::FWKAdapter::FWK_ADPT_EXT_SHAPE_TYPE, "aicpu::FWKAdapter::FWK_ADPT_EXT_SHAPE_TYPE"},
+          {aicpu::FWKAdapter::FWK_ADPT_EXT_INPUT_SHAPE, "aicpu::FWKAdapter::FWK_ADPT_EXT_INPUT_SHAPE"},
+          {aicpu::FWKAdapter::FWK_ADPT_EXT_OUTPUT_SHAPE, "aicpu::FWKAdapter::FWK_ADPT_EXT_OUTPUT_SHAPE"},
+          {aicpu::FWKAdapter::FWK_ADPT_EXT_UPDATE_ADDR, "aicpu::FWKAdapter::FWK_ADPT_EXT_UPDATE_ADDR"},
+          {aicpu::FWKAdapter::FWK_ADPT_EXT_OP_NAME, "aicpu::FWKAdapter::FWK_ADPT_EXT_OP_NAME"},
+          {aicpu::FWKAdapter::FWK_ADPT_EXT_SESSION_INFO, "aicpu::FWKAdapter::FWK_ADPT_EXT_SESSION_INFO"},
+          {aicpu::FWKAdapter::FWK_ADPT_EXT_BITMAP, "aicpu::FWKAdapter::FWK_ADPT_EXT_BITMAP"},
+          {aicpu::FWKAdapter::FWK_ADPT_EXT_TOPIC_TYPE, "aicpu::FWKAdapter::FWK_ADPT_EXT_TOPIC_TYPE"},
+          {aicpu::FWKAdapter::FWK_ADPT_EXT_ASYNCWAIT, "aicpu::FWKAdapter::FWK_ADPT_EXT_ASYNCWAIT"},
+          {aicpu::FWKAdapter::FWK_ADPT_EXT_UNKNOWN_SHAPE_INPUT_INDEX,
+           "aicpu::FWKAdapter::FWK_ADPT_EXT_UNKNOWN_SHAPE_INPUT_INDEX"},
+          {aicpu::FWKAdapter::FWK_ADPT_EXT_UNKNOWN_SHAPE_OUTPUT_INDEX,
+           "aicpu::FWKAdapter::FWK_ADPT_EXT_UNKNOWN_SHAPE_OUTPUT_INDEX"},
+          {aicpu::FWKAdapter::FWK_ADPT_EXT_WORKSPACE_INFO, "aicpu::FWKAdapter::FWK_ADPT_EXT_WORKSPACE_INFO"}};
       const auto type_it = kExtInfoTypeNames.find(entry.info_type);
       const std::string type_name = (type_it != kExtInfoTypeNames.end()) ? type_it->second : "unknown";
       const std::string entry_prefix = "op" + std::to_string(op_index) + "_ext_" + type_name;
       auto entry_var = entries_var[static_cast<int64_t>(ei)];
-      items.emplace_back(ast_.Assign(entry_var.Attr("info_type"), static_cast<int32_t>(entry.info_type)));
+      const auto enum_it = kExtInfoTypeEnumNames.find(entry.info_type);
+      const std::string enum_name =
+          (enum_it != kExtInfoTypeEnumNames.end()) ? enum_it->second : std::to_string(entry.info_type);
+      items.emplace_back(ast_.Assign(entry_var.Attr("info_type"), enum_name));
       items.emplace_back(ast_.Assign(entry_var.Attr("info_len"), static_cast<uint32_t>(entry.info_len)));
       items.emplace_back(ast_.Assign(entry_var.Attr("offset"), static_cast<int64_t>(entry.offset)));
       if (entry.info_len > 0U) {

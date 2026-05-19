@@ -1460,7 +1460,7 @@ void AssembleLaunchConfig(LaunchKernelCfgHolder &holder, const LaunchKernelConfi
 }
 
 struct ExtInfoEntryDesc {
-  int32_t info_type{0};
+  aicpu::FWKAdapter::FWKTaskExtInfoType info_type{static_cast<aicpu::FWKAdapter::FWKTaskExtInfoType>(0)};
   uint32_t info_len{0U};
   size_t offset{0UL};
   const char *payload{nullptr};
@@ -1469,7 +1469,7 @@ struct ExtInfoEntryDesc {
 aclError FillExtInfoBuffer(uint8_t *buf, size_t buf_len, const ExtInfoEntryDesc *entries, size_t count) {
   for (size_t i = 0UL; i < count; i++) {
     aicpu::FWKAdapter::ExtInfo hdr = {};
-    hdr.infoType = static_cast<aicpu::FWKAdapter::FWKTaskExtInfoType>(entries[i].info_type);
+    hdr.infoType = entries[i].info_type;
     hdr.infoLen = entries[i].info_len;
     OM2_CHK_STATUS(memcpy_s(buf + entries[i].offset, buf_len - entries[i].offset, &hdr, sizeof(aicpu::FWKAdapter::ExtInfo)));
     if ((entries[i].info_len != 0U)) {
@@ -1481,7 +1481,7 @@ aclError FillExtInfoBuffer(uint8_t *buf, size_t buf_len, const ExtInfoEntryDesc 
 }
 
 struct ExtInfoEntryDesc {
-  int32_t info_type{0};
+  aicpu::FWKAdapter::FWKTaskExtInfoType info_type{static_cast<aicpu::FWKAdapter::FWKTaskExtInfoType>(0)};
   uint32_t info_len{0U};
   size_t offset{0UL};
   const char *payload{nullptr};
@@ -1490,7 +1490,7 @@ struct ExtInfoEntryDesc {
 aclError FillExtInfoBuffer(uint8_t *buf, size_t buf_len, const ExtInfoEntryDesc *entries, size_t count) {
   for (size_t i = 0UL; i < count; i++) {
     aicpu::FWKAdapter::ExtInfo hdr = {};
-    hdr.infoType = static_cast<aicpu::FWKAdapter::FWKTaskExtInfoType>(entries[i].info_type);
+    hdr.infoType = entries[i].info_type;
     hdr.infoLen = entries[i].info_len;
     OM2_CHK_STATUS(memcpy_s(buf + entries[i].offset, buf_len - entries[i].offset, &hdr, sizeof(aicpu::FWKAdapter::ExtInfo)));
     if ((entries[i].info_len != 0U)) {
@@ -1737,7 +1737,7 @@ void AssembleLaunchConfig(LaunchKernelCfgHolder &holder, const LaunchKernelConfi
 }
 
 struct ExtInfoEntryDesc {
-  int32_t info_type{0};
+  aicpu::FWKAdapter::FWKTaskExtInfoType info_type{static_cast<aicpu::FWKAdapter::FWKTaskExtInfoType>(0)};
   uint32_t info_len{0U};
   size_t offset{0UL};
   const char *payload{nullptr};
@@ -1746,7 +1746,7 @@ struct ExtInfoEntryDesc {
 aclError FillExtInfoBuffer(uint8_t *buf, size_t buf_len, const ExtInfoEntryDesc *entries, size_t count) {
   for (size_t i = 0UL; i < count; i++) {
     aicpu::FWKAdapter::ExtInfo hdr = {};
-    hdr.infoType = static_cast<aicpu::FWKAdapter::FWKTaskExtInfoType>(entries[i].info_type);
+    hdr.infoType = entries[i].info_type;
     hdr.infoLen = entries[i].info_len;
     OM2_CHK_STATUS(memcpy_s(buf + entries[i].offset, buf_len - entries[i].offset, &hdr, sizeof(aicpu::FWKAdapter::ExtInfo)));
     if ((entries[i].info_len != 0U)) {
