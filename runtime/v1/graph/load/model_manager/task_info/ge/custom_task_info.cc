@@ -195,17 +195,12 @@ Status CustomTaskInfo::Distribute() {
 
   args_handler_ = std::make_unique<SinkOpArgsHandler>(this);
 
-  std::vector<void*> additional_inputs;
+  std::vector<void*> additional_inputs = {sink_only_allocator_.get(), stream_, args_handler_.get()};
   if (args_update_op != nullptr) {
-      additional_inputs = {sink_only_allocator_.get(), stream_,
-                           args_handler_.get()};
-      GELOGI("Mode B operator detected: %s", op_desc_->GetName().c_str());
-    } else {
-      additional_inputs = {sink_only_allocator_.get(), stream_,
-                           args_handler_.get()};
-    }
+    GELOGI("Mode B operator detected: %s", op_desc_->GetName().c_str());
+  }
 
-    std::vector<void*> additional_outputs;
+  std::vector<void*> additional_outputs;
     additional_outputs.push_back(&ws_vec_);
     additional_outputs.push_back(&ws_addr_vec_);
 
