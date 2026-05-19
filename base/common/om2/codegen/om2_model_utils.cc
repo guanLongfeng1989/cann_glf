@@ -26,9 +26,37 @@ namespace ge {
 constexpr int32_t kSessionNoReuse = 1;
 constexpr uint32_t kAlign8B = 8U;
 
+const std::map<int32_t, std::string> kExtInfoTypeNames = {{0, "shape_type"},
+                                                          {1, "input_shape"},
+                                                          {2, "output_shape"},
+                                                          {3, "update_addr"},
+                                                          {4, "op_name"},
+                                                          {5, "session_info"},
+                                                          {6, "bitmap"},
+                                                          {7, "topic_type"},
+                                                          {8, "async_wait"},
+                                                          {9, "unknown_shape_input_idx"},
+                                                          {10, "unknown_shape_output_idx"},
+                                                          {11, "workspace_info"}};
+
+const std::map<int32_t, std::string> kExtInfoTypeEnumNames = {
+    {aicpu::FWKAdapter::FWK_ADPT_EXT_SHAPE_TYPE, "aicpu::FWKAdapter::FWK_ADPT_EXT_SHAPE_TYPE"},
+    {aicpu::FWKAdapter::FWK_ADPT_EXT_INPUT_SHAPE, "aicpu::FWKAdapter::FWK_ADPT_EXT_INPUT_SHAPE"},
+    {aicpu::FWKAdapter::FWK_ADPT_EXT_OUTPUT_SHAPE, "aicpu::FWKAdapter::FWK_ADPT_EXT_OUTPUT_SHAPE"},
+    {aicpu::FWKAdapter::FWK_ADPT_EXT_UPDATE_ADDR, "aicpu::FWKAdapter::FWK_ADPT_EXT_UPDATE_ADDR"},
+    {aicpu::FWKAdapter::FWK_ADPT_EXT_OP_NAME, "aicpu::FWKAdapter::FWK_ADPT_EXT_OP_NAME"},
+    {aicpu::FWKAdapter::FWK_ADPT_EXT_SESSION_INFO, "aicpu::FWKAdapter::FWK_ADPT_EXT_SESSION_INFO"},
+    {aicpu::FWKAdapter::FWK_ADPT_EXT_BITMAP, "aicpu::FWKAdapter::FWK_ADPT_EXT_BITMAP"},
+    {aicpu::FWKAdapter::FWK_ADPT_EXT_TOPIC_TYPE, "aicpu::FWKAdapter::FWK_ADPT_EXT_TOPIC_TYPE"},
+    {aicpu::FWKAdapter::FWK_ADPT_EXT_ASYNCWAIT, "aicpu::FWKAdapter::FWK_ADPT_EXT_ASYNCWAIT"},
+    {aicpu::FWKAdapter::FWK_ADPT_EXT_UNKNOWN_SHAPE_INPUT_INDEX,
+     "aicpu::FWKAdapter::FWK_ADPT_EXT_UNKNOWN_SHAPE_INPUT_INDEX"},
+    {aicpu::FWKAdapter::FWK_ADPT_EXT_UNKNOWN_SHAPE_OUTPUT_INDEX,
+     "aicpu::FWKAdapter::FWK_ADPT_EXT_UNKNOWN_SHAPE_OUTPUT_INDEX"},
+    {aicpu::FWKAdapter::FWK_ADPT_EXT_WORKSPACE_INFO, "aicpu::FWKAdapter::FWK_ADPT_EXT_WORKSPACE_INFO"}};
+
 uint64_t Om2ModelUtils::GetWorkspaceMemTypeByPriority(const bool is_p2p_memory, const bool is_l1_memory,
-                                                      const bool is_ub_memory,
-                                                      const bool session_scope_memory) {
+                                                      const bool is_ub_memory, const bool session_scope_memory) {
   if (is_p2p_memory) {
     return RT_MEMORY_P2P_DDR;
   }
@@ -82,12 +110,14 @@ bool Om2ModelUtils::ValidateMemRange(const ConstOpDescPtr &op_desc, const uint64
   }
   const int64_t mem_range = offset + size;
   if (total_size < static_cast<uint64_t>(mem_range)) {
-    REPORT_INNER_ERR_MSG("E19999", "Node:%s(%s) memory out of range, offset:%" PRId64 ", size:%" PRId64
-                       ", exceed total size:%" PRIu64 ".", op_desc->GetName().c_str(), op_desc->GetType().c_str(),
-                       offset, size, total_size);
-    GELOGE(OUT_OF_MEMORY, "[OM2][Check][Param]Node:%s(%s) memory out of range, offset:%" PRId64 ", size:%" PRId64
-           ", exceed total size:%" PRIu64 ".", op_desc->GetName().c_str(), op_desc->GetType().c_str(), offset, size,
-           total_size);
+    REPORT_INNER_ERR_MSG("E19999",
+                         "Node:%s(%s) memory out of range, offset:%" PRId64 ", size:%" PRId64
+                         ", exceed total size:%" PRIu64 ".",
+                         op_desc->GetName().c_str(), op_desc->GetType().c_str(), offset, size, total_size);
+    GELOGE(OUT_OF_MEMORY,
+           "[OM2][Check][Param]Node:%s(%s) memory out of range, offset:%" PRId64 ", size:%" PRId64
+           ", exceed total size:%" PRIu64 ".",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str(), offset, size, total_size);
     return false;
   }
   return true;
@@ -114,21 +144,21 @@ Status Om2ModelUtils::GetValidatedTensorMemType(const GeTensorDescPtr &tensor_de
 }
 
 Status Om2ModelUtils::ResolveInputVarName(std::unordered_map<int64_t, OpInputEdges> &op_id_to_input_edges,
-                                          const ConstOpDescPtr &op_desc, const int64_t op_index,
-                                          const size_t input_idx, const size_t non_const_idx,
-                                          std::string &input_ptr_name, bool &is_reused_from_upstream) {
+                                          const ConstOpDescPtr &op_desc, const int64_t op_index, const size_t input_idx,
+                                          const size_t non_const_idx, std::string &input_ptr_name,
+                                          bool &is_reused_from_upstream) {
   GE_ASSERT_NOTNULL(op_desc);
   const int64_t current_op_id = op_desc->GetId();
   GE_ASSERT_TRUE(op_id_to_input_edges.find(current_op_id) != op_id_to_input_edges.end(),
                  "[OM2] Current op_id %" PRId64 " not found in op_id_to_input_edges", current_op_id);
   const OpInputEdges &current_edges = op_id_to_input_edges.at(current_op_id);
-  GE_ASSERT_TRUE(input_idx < current_edges.input_op_ids.size(),
-                 "[OM2] Input index %zu out of range for op_id %" PRId64, input_idx, current_op_id);
+  GE_ASSERT_TRUE(input_idx < current_edges.input_op_ids.size(), "[OM2] Input index %zu out of range for op_id %" PRId64,
+                 input_idx, current_op_id);
   const int64_t src_op_id = current_edges.input_op_ids[input_idx];
   const int32_t src_anchor_idx = current_edges.input_anchor_indices[input_idx];
   if (src_op_id == kInvalidOpId) {
-    GELOGE(FAILED, "[OM2] Input %zu of op %s(%" PRId64 ") is unconnected optional input, not supported",
-           input_idx, op_desc->GetName().c_str(), current_op_id);
+    GELOGE(FAILED, "[OM2] Input %zu of op %s(%" PRId64 ") is unconnected optional input, not supported", input_idx,
+           op_desc->GetName().c_str(), current_op_id);
     return FAILED;
   }
   GE_ASSERT_TRUE(op_id_to_input_edges.find(src_op_id) != op_id_to_input_edges.end(),
@@ -148,8 +178,7 @@ Status Om2ModelUtils::ResolveInputVarName(std::unordered_map<int64_t, OpInputEdg
 }
 
 bool Om2ModelUtils::GetFileConstInputVarName(
-    const int64_t input_offset,
-    const std::unordered_map<int64_t, std::string> &fileconst_output_offset_to_varname,
+    const int64_t input_offset, const std::unordered_map<int64_t, std::string> &fileconst_output_offset_to_varname,
     std::string &input_ptr_name) {
   const auto iter = fileconst_output_offset_to_varname.find(input_offset);
   if (iter == fileconst_output_offset_to_varname.end()) {
@@ -159,9 +188,9 @@ bool Om2ModelUtils::GetFileConstInputVarName(
   return true;
 }
 
-Status Om2ModelUtils::ConstructAddrSemanticForInputConst(
-                      const TaskSemanticContributeContext &context, AddrSemantic &input_addr,
-                      const GeTensorDescPtr &tensor_desc, size_t index) {
+Status Om2ModelUtils::ConstructAddrSemanticForInputConst(const TaskSemanticContributeContext &context,
+                                                         AddrSemantic &input_addr, const GeTensorDescPtr &tensor_desc,
+                                                         size_t index) {
   int64_t data_offset = 0;
   GE_CHK_STATUS(TensorUtils::GetDataOffset(*tensor_desc, data_offset));
   int64_t weight_size = 0;
@@ -170,8 +199,8 @@ Status Om2ModelUtils::ConstructAddrSemanticForInputConst(
                   return FAILED);
   const auto var_name_it = context.weight_offset_to_varname->find(data_offset);
   GE_ASSERT_TRUE(var_name_it != context.weight_offset_to_varname->end(),
-                  "[OM2] Const input offset %" PRId64 " not found, op %s, index %zu", data_offset,
-                  context.op_desc->GetName().c_str(), index);
+                 "[OM2] Const input offset %" PRId64 " not found, op %s, index %zu", data_offset,
+                 context.op_desc->GetName().c_str(), index);
   input_addr.kind = AddrValueKind::kConstTensor;
   input_addr.symbol_hint = var_name_it->second;
   input_addr.mem_offset = data_offset;
@@ -179,19 +208,18 @@ Status Om2ModelUtils::ConstructAddrSemanticForInputConst(
   return SUCCESS;
 }
 
-Status Om2ModelUtils::ConstructAddrSemanticForCommon(
-                      const TaskSemanticContributeContext &context, AddrSemantic &input_addr,
-                      const GeTensorDescPtr &tensor_desc, size_t &input_offset_index,
-                      const std::vector<int64_t> &input_offsets, size_t index) {
+Status Om2ModelUtils::ConstructAddrSemanticForCommon(const TaskSemanticContributeContext &context,
+                                                     AddrSemantic &input_addr, const GeTensorDescPtr &tensor_desc,
+                                                     size_t &input_offset_index,
+                                                     const std::vector<int64_t> &input_offsets, size_t index) {
   uint64_t memory_type = RT_MEMORY_DEFAULT;
   std::vector<int64_t> v_memory_type;
   (void)AttrUtils::GetListInt(context.op_desc, ATTR_NAME_INPUT_MEM_TYPE_LIST, v_memory_type);
   GE_ASSERT_SUCCESS(GetValidatedTensorMemType(tensor_desc, v_memory_type, index, memory_type));
   GE_ASSERT_TRUE(input_offset_index < input_offsets.size(), "[OM2] Input offset index %zu out of range, op=%s",
-                  input_offset_index, context.op_desc->GetName().c_str());
+                 input_offset_index, context.op_desc->GetName().c_str());
   const int64_t input_offset = input_offsets[input_offset_index];
-  GE_IF_BOOL_EXEC(!ValidateMemRange(context.op_desc, context.runtime->total_mem_size, input_offset, 0),
-                  return FAILED);
+  GE_IF_BOOL_EXEC(!ValidateMemRange(context.op_desc, context.runtime->total_mem_size, input_offset, 0), return FAILED);
   input_addr.mem_offset = input_offset;
   if (context.model_io->io_offsets.find(input_offset) != context.model_io->io_offsets.end()) {
     input_addr.memory_app = MemoryAppType::kModelIo;
@@ -239,8 +267,7 @@ Status Om2ModelUtils::ResolveInputAddrs(const TaskSemanticContributeContext &con
 
     if (input_offset_index < input_offsets.size()) {
       const int64_t input_offset = input_offsets[input_offset_index];
-      if (GetFileConstInputVarName(input_offset, *context.fileconst_output_offset_to_varname,
-                                   input_addr.symbol_hint)) {
+      if (GetFileConstInputVarName(input_offset, *context.fileconst_output_offset_to_varname, input_addr.symbol_hint)) {
         input_addr.kind = AddrValueKind::kConstTensor;
         input_addr.mem_offset = input_offset;
         input_addr.is_reused_from_upstream = true;
@@ -251,8 +278,8 @@ Status Om2ModelUtils::ResolveInputAddrs(const TaskSemanticContributeContext &con
         continue;
       }
     }
-    GE_ASSERT_SUCCESS(ConstructAddrSemanticForCommon(context, input_addr, tensor_desc, input_offset_index,
-                                                     input_offsets, i));
+    GE_ASSERT_SUCCESS(
+        ConstructAddrSemanticForCommon(context, input_addr, tensor_desc, input_offset_index, input_offsets, i));
     input_addr.tensor_info.emplace();
     GE_ASSERT_SUCCESS(BuildInputTensorInfo(tensor_desc, *input_addr.tensor_info));
     input_addrs.push_back(std::move(input_addr));
@@ -261,14 +288,14 @@ Status Om2ModelUtils::ResolveInputAddrs(const TaskSemanticContributeContext &con
   return SUCCESS;
 }
 
-Status Om2ModelUtils::ConstructOutputAddrForCommon(
-                      const TaskSemanticContributeContext &context, AddrSemantic &output_addr,
-                      const GeTensorDescPtr &tensor_desc, std::vector<int64_t> &v_memory_type,
-                      const std::vector<int64_t> &v_output_offset, size_t index) {
+Status Om2ModelUtils::ConstructOutputAddrForCommon(const TaskSemanticContributeContext &context,
+                                                   AddrSemantic &output_addr, const GeTensorDescPtr &tensor_desc,
+                                                   std::vector<int64_t> &v_memory_type,
+                                                   const std::vector<int64_t> &v_output_offset, size_t index) {
   uint64_t memory_type = RT_MEMORY_DEFAULT;
   GE_ASSERT_SUCCESS(GetValidatedTensorMemType(tensor_desc, v_memory_type, index, memory_type));
   GE_ASSERT_TRUE(index < v_output_offset.size(), "[OM2] Output offset index %zu out of range, op=%s", index,
-                  context.op_desc->GetName().c_str());
+                 context.op_desc->GetName().c_str());
   GE_IF_BOOL_EXEC(!ValidateMemRange(context.op_desc, context.runtime->total_mem_size, v_output_offset[index], 0),
                   return FAILED);
   output_addr.mem_offset = v_output_offset[index];
@@ -279,8 +306,7 @@ Status Om2ModelUtils::ConstructOutputAddrForCommon(
   return SUCCESS;
 }
 
-Status Om2ModelUtils::ResolveOutputAddrs(const TaskSemanticContributeContext &context,
-                                         const bool has_optional_addr,
+Status Om2ModelUtils::ResolveOutputAddrs(const TaskSemanticContributeContext &context, const bool has_optional_addr,
                                          std::vector<AddrSemantic> &output_addrs) {
   GE_ASSERT_NOTNULL(context.op_desc);
   GE_ASSERT_NOTNULL(context.runtime);
@@ -319,8 +345,8 @@ Status Om2ModelUtils::ResolveOutputAddrs(const TaskSemanticContributeContext &co
       }
       continue;
     }
-    GE_ASSERT_SUCCESS(ConstructOutputAddrForCommon(context, output_addr, tensor_desc, v_memory_type, v_output_offset,
-                                                   i));
+    GE_ASSERT_SUCCESS(
+        ConstructOutputAddrForCommon(context, output_addr, tensor_desc, v_memory_type, v_output_offset, i));
     output_addr.tensor_info.emplace();
     GE_ASSERT_SUCCESS(BuildOutputTensorInfo(tensor_desc, *output_addr.tensor_info));
     current_edges.output_var_names[i] = output_addr.symbol_hint;
@@ -336,7 +362,8 @@ Status Om2ModelUtils::ResolveWorkspaceAddrs(const TaskSemanticContributeContext 
   const auto &v_workspace_offset = context.op_desc->GetWorkspace();
   const auto &v_workspace_bytes = context.op_desc->GetWorkspaceBytes();
   GE_ASSERT_TRUE(v_workspace_offset.size() == v_workspace_bytes.size(),
-                 "[OM2] workspace offset size %zu != bytes size %zu", v_workspace_offset.size(), v_workspace_bytes.size());
+                 "[OM2] workspace offset size %zu != bytes size %zu", v_workspace_offset.size(),
+                 v_workspace_bytes.size());
 
   WorkspaceMemAttrs attrs;
   GE_ASSERT_SUCCESS(CollectWorkspaceMemAttrs(context.op_desc, attrs));
@@ -352,7 +379,8 @@ Status Om2ModelUtils::ResolveWorkspaceAddrs(const TaskSemanticContributeContext 
 Status Om2ModelUtils::CollectWorkspaceMemAttrs(const ConstOpDescPtr &op_desc, WorkspaceMemAttrs &attrs) {
   attrs.has_reuse_flag = AttrUtils::GetListBool(op_desc, "workspace_reuse_flag", attrs.reuse_flag);
   attrs.has_mem_type_attr = AttrUtils::GetListInt(op_desc, TVM_ATTR_NAME_WORKSPACE_TYPE, attrs.v_memory_type);
-  attrs.has_mem_type_workspace = AttrUtils::GetListInt(op_desc, ATTR_NAME_WORKSPACE_TYPE_LIST, attrs.workspace_memory_type);
+  attrs.has_mem_type_workspace =
+      AttrUtils::GetListInt(op_desc, ATTR_NAME_WORKSPACE_TYPE_LIST, attrs.workspace_memory_type);
   attrs.has_no_reuse_scope =
       AttrUtils::GetListInt(op_desc, ATTR_NAME_WORKSPACE_MEMORY_NO_REUSE_SCOPE, attrs.no_reuse_scope);
   return SUCCESS;
@@ -361,24 +389,25 @@ Status Om2ModelUtils::CollectWorkspaceMemAttrs(const ConstOpDescPtr &op_desc, Wo
 Status Om2ModelUtils::ConstructWorkspaceAddr(const TaskSemanticContributeContext &context,
                                              const WorkspaceMemAttrs &attrs,
                                              const std::vector<int64_t> &v_workspace_offset,
-                                             const std::vector<int64_t> &v_workspace_bytes,
-                                             size_t index, AddrSemantic &workspace_addr) {
-  const bool aicpu_work_space =
-      attrs.has_reuse_flag && (index < attrs.reuse_flag.size()) && (!attrs.reuse_flag[index]);
+                                             const std::vector<int64_t> &v_workspace_bytes, size_t index,
+                                             AddrSemantic &workspace_addr) {
+  const bool aicpu_work_space = attrs.has_reuse_flag && (index < attrs.reuse_flag.size()) && (!attrs.reuse_flag[index]);
   if (aicpu_work_space) {
     GELOGE(FAILED, "[OM2] Aicpu task not support append workspace addrs for now.");
     return FAILED;
   }
-  const bool session_scope_memory =
-      attrs.has_no_reuse_scope && (index < attrs.no_reuse_scope.size()) &&
-      (attrs.no_reuse_scope[index] == kSessionNoReuse);
+  const bool session_scope_memory = attrs.has_no_reuse_scope && (index < attrs.no_reuse_scope.size()) &&
+                                    (attrs.no_reuse_scope[index] == kSessionNoReuse);
   const bool is_p2p_memory =
       attrs.has_mem_type_workspace && (static_cast<uint64_t>(attrs.workspace_memory_type[index]) == RT_MEMORY_P2P_DDR);
-  const bool is_l1_memory = attrs.has_mem_type_attr && (static_cast<uint64_t>(attrs.v_memory_type[index]) == RT_MEMORY_L1);
-  const bool is_ub_memory = attrs.has_mem_type_attr && (static_cast<uint64_t>(attrs.v_memory_type[index]) == kRtMemoryUB);
+  const bool is_l1_memory =
+      attrs.has_mem_type_attr && (static_cast<uint64_t>(attrs.v_memory_type[index]) == RT_MEMORY_L1);
+  const bool is_ub_memory =
+      attrs.has_mem_type_attr && (static_cast<uint64_t>(attrs.v_memory_type[index]) == kRtMemoryUB);
   const uint64_t memory_type =
       GetWorkspaceMemTypeByPriority(is_p2p_memory, is_l1_memory, is_ub_memory, session_scope_memory);
-  GELOGI("[OM2] Workspace[%zu] mem_type[%" PRIu64 "], is_p2p[%d], is_l1[%d], is_ub[%d], session_scope[%d], "
+  GELOGI("[OM2] Workspace[%zu] mem_type[%" PRIu64
+         "], is_p2p[%d], is_l1[%d], is_ub[%d], session_scope[%d], "
          "workspace_memory_type[%" PRIu64 "], v_memory_type[%" PRIu64 "].",
          index, memory_type, is_p2p_memory, is_l1_memory, is_ub_memory, session_scope_memory,
          attrs.has_mem_type_workspace ? static_cast<uint64_t>(attrs.workspace_memory_type[index]) : 0UL,
@@ -404,8 +433,8 @@ Status Om2ModelUtils::ConstructWorkspaceAddr(const TaskSemanticContributeContext
 Status Om2ModelUtils::GetRtInputAddress(const TaskSemanticContributeContext &context, const int64_t logical_offset,
                                         AddrSemantic &addr_node, uint32_t index) {
   const GeTensorDescPtr tensor_desc = context.op_desc->MutableInputDesc(static_cast<uint32_t>(index));
-  GE_ASSERT_TRUE(tensor_desc != nullptr, "[OM2] Op: %s, Index: %u, has no input",
-                  context.op_desc->GetName().c_str(), index);
+  GE_ASSERT_TRUE(tensor_desc != nullptr, "[OM2] Op: %s, Index: %u, has no input", context.op_desc->GetName().c_str(),
+                 index);
   int64_t tensor_size = 0;
   GE_CHK_STATUS_EXEC(TensorUtils::GetSize(*tensor_desc, tensor_size), return FAILED);
 
@@ -420,14 +449,13 @@ Status Om2ModelUtils::GetRtInputAddress(const TaskSemanticContributeContext &con
     addr_node.compile_state_io_addr_offset = logical_offset;
   }
 
-  GE_ASSERT_SUCCESS(ResolveInputVarName(*context.op_id_to_input_edges, context.op_desc, context.op_index, index,
-                                        index, addr_node.symbol_hint,
-                                        addr_node.is_reused_from_upstream));
+  GE_ASSERT_SUCCESS(ResolveInputVarName(*context.op_id_to_input_edges, context.op_desc, context.op_index, index, index,
+                                        addr_node.symbol_hint, addr_node.is_reused_from_upstream));
   return SUCCESS;
 }
 
 Status Om2ModelUtils::GetRtAddress(const TaskSemanticContributeContext &context, const uintptr_t logic_addr,
-                                    uint64_t &mem_type, AddrSemantic &addr_node, bool isInput, uint32_t index) {
+                                   uint64_t &mem_type, AddrSemantic &addr_node, bool isInput, uint32_t index) {
   GE_ASSERT_NOTNULL(context.runtime);
   GE_ASSERT_NOTNULL(context.op_desc);
   GE_ASSERT_NOTNULL(context.model_io);
@@ -442,13 +470,13 @@ Status Om2ModelUtils::GetRtAddress(const TaskSemanticContributeContext &context,
 
   if ((context.runtime->logic_mem_base <= logic_addr) &&
       (logic_addr < (context.runtime->logic_mem_base + context.runtime->total_mem_size))) {
-    return GetRtFmAddress(context, static_cast<int64_t>(logic_addr - context.runtime->logic_mem_base),
-                          mem_type, addr_node, isInput, index);
+    return GetRtFmAddress(context, static_cast<int64_t>(logic_addr - context.runtime->logic_mem_base), mem_type,
+                          addr_node, isInput, index);
   }
   if ((context.runtime->logic_weight_base <= logic_addr) &&
       (logic_addr < (context.runtime->logic_weight_base + context.runtime->total_weight_size))) {
-    return GetRtWeightAddress(context, static_cast<int64_t>(logic_addr - context.runtime->logic_weight_base),
-                              mem_type, addr_node, index);
+    return GetRtWeightAddress(context, static_cast<int64_t>(logic_addr - context.runtime->logic_weight_base), mem_type,
+                              addr_node, index);
   }
   if (is_check_var_manager && (context.runtime->logic_var_base <= logic_addr) &&
       (logic_addr < (context.runtime->logic_var_base + max_var_mem_size))) {
@@ -460,9 +488,8 @@ Status Om2ModelUtils::GetRtAddress(const TaskSemanticContributeContext &context,
   return GetRtEmptyAddress(context, addr_node, isInput, index);
 }
 
-Status Om2ModelUtils::GetRtFmAddress(const TaskSemanticContributeContext &context,
-                                     const int64_t logical_offset, uint64_t &mem_type,
-                                     AddrSemantic &addr_node, bool is_input, uint32_t index) {
+Status Om2ModelUtils::GetRtFmAddress(const TaskSemanticContributeContext &context, const int64_t logical_offset,
+                                     uint64_t &mem_type, AddrSemantic &addr_node, bool is_input, uint32_t index) {
   mem_type = kFmMemType;
   GELOGI("logical_offset %" PRId64 ", index %u", logical_offset, index);
   if (is_input) {
@@ -471,8 +498,8 @@ Status Om2ModelUtils::GetRtFmAddress(const TaskSemanticContributeContext &contex
   return GetRtOutputAddress(context, logical_offset, addr_node, index);
 }
 
-Status Om2ModelUtils::GetRtOutputAddress(const TaskSemanticContributeContext &context,
-                                         const int64_t logical_offset, AddrSemantic &addr_node, uint32_t index) {
+Status Om2ModelUtils::GetRtOutputAddress(const TaskSemanticContributeContext &context, const int64_t logical_offset,
+                                         AddrSemantic &addr_node, uint32_t index) {
   const GeTensorDescPtr tensor_desc = context.op_desc->MutableOutputDesc(static_cast<uint32_t>(index));
   GE_ASSERT_TRUE(tensor_desc != nullptr, "[OM2] Op: %s, Index: %u, Tensor Desc is null",
                  context.op_desc->GetName().c_str(), index);
@@ -494,35 +521,33 @@ Status Om2ModelUtils::GetRtOutputAddress(const TaskSemanticContributeContext &co
   GE_ASSERT_TRUE(context.op_id_to_input_edges->find(current_op_id) != context.op_id_to_input_edges->end(),
                  "[OM2] Current op_id %" PRId64 " not found in op_id_to_input_edges", current_op_id);
   OpInputEdges &current_edges = context.op_id_to_input_edges->at(current_op_id);
-  GE_ASSERT_TRUE(index < current_edges.output_var_names.size(),
-                 "[OM2] Output index %u out of range for op_id %" PRId64, index, current_op_id);
+  GE_ASSERT_TRUE(index < current_edges.output_var_names.size(), "[OM2] Output index %u out of range for op_id %" PRId64,
+                 index, current_op_id);
   current_edges.output_var_names[index] = addr_node.symbol_hint;
   return SUCCESS;
 }
 
-Status Om2ModelUtils::GetRtWeightAddress(const TaskSemanticContributeContext &context,
-                                         const int64_t logical_offset, uint64_t &mem_type,
-                                         AddrSemantic &addr_node, uint32_t index) {
+Status Om2ModelUtils::GetRtWeightAddress(const TaskSemanticContributeContext &context, const int64_t logical_offset,
+                                         uint64_t &mem_type, AddrSemantic &addr_node, uint32_t index) {
   const auto var_name_it = context.weight_offset_to_varname->find(logical_offset);
   GE_ASSERT_TRUE(var_name_it != context.weight_offset_to_varname->end(),
-                  "[OM2] Const input offset %" PRId64 " not found, op %s, index %u", logical_offset,
-                  context.op_desc->GetName().c_str(), index);
+                 "[OM2] Const input offset %" PRId64 " not found, op %s, index %u", logical_offset,
+                 context.op_desc->GetName().c_str(), index);
   addr_node.kind = AddrValueKind::kConstTensor;
   addr_node.symbol_hint = var_name_it->second;
   addr_node.mem_offset = logical_offset;
   addr_node.is_reused_from_upstream = true;
   const GeTensorDescPtr tensor_desc = context.op_desc->MutableInputDesc(index);
-  GE_ASSERT_TRUE(tensor_desc != nullptr, "[OM2] Op: %s, Index: %u, has no input",
-                 context.op_desc->GetName().c_str(), index);
+  GE_ASSERT_TRUE(tensor_desc != nullptr, "[OM2] Op: %s, Index: %u, has no input", context.op_desc->GetName().c_str(),
+                 index);
   addr_node.tensor_info.emplace();
   GE_ASSERT_SUCCESS(BuildInputTensorInfo(tensor_desc, *addr_node.tensor_info));
   mem_type = kWeightMemType;
   return SUCCESS;
 }
 
-Status Om2ModelUtils::GetRtVarAddress(const TaskSemanticContributeContext &context,
-                                      const uintptr_t logic_addr, uint64_t &mem_type,
-                                      AddrSemantic &addr_node) {
+Status Om2ModelUtils::GetRtVarAddress(const TaskSemanticContributeContext &context, const uintptr_t logic_addr,
+                                      uint64_t &mem_type, AddrSemantic &addr_node) {
   const auto iter = context.fileconst_output_offset_to_varname->find(logic_addr);
   if (iter != context.fileconst_output_offset_to_varname->end()) {
     addr_node.symbol_hint = iter->second;
@@ -539,8 +564,8 @@ Status Om2ModelUtils::GetRtVarAddress(const TaskSemanticContributeContext &conte
   return PARAM_INVALID;
 }
 
-Status Om2ModelUtils::GetRtUnknownAddress(const TaskSemanticContributeContext &context,
-                                          const uintptr_t logic_addr, uint64_t &mem_type) {
+Status Om2ModelUtils::GetRtUnknownAddress(const TaskSemanticContributeContext &context, const uintptr_t logic_addr,
+                                          uint64_t &mem_type) {
   for (const auto &iter : context.runtime->memory_infos) {
     const auto &mem_info = iter.second;
     GE_ASSERT_TRUE(mem_info.logic_memory_base >= 0);
@@ -560,12 +585,11 @@ Status Om2ModelUtils::GetRtUnknownAddress(const TaskSemanticContributeContext &c
   return PARAM_INVALID;
 }
 
-Status Om2ModelUtils::GetRtEmptyAddress(const TaskSemanticContributeContext &context,
-                                        AddrSemantic &addr_node, bool is_input, uint32_t index) {
+Status Om2ModelUtils::GetRtEmptyAddress(const TaskSemanticContributeContext &context, AddrSemantic &addr_node,
+                                        bool is_input, uint32_t index) {
   addr_node.kind = AddrValueKind::kEmptyAddr;
-  addr_node.symbol_hint = is_input
-      ? "op" + std::to_string(context.op_index) + "_input" + std::to_string(index)
-      : "op" + std::to_string(context.op_index) + "_output" + std::to_string(index);
+  addr_node.symbol_hint = is_input ? "op" + std::to_string(context.op_index) + "_input" + std::to_string(index)
+                                   : "op" + std::to_string(context.op_index) + "_output" + std::to_string(index);
   addr_node.mem_offset = 0;
   addr_node.is_reused_from_upstream = false;
   return SUCCESS;

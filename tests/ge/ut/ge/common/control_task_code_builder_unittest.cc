@@ -331,6 +331,8 @@ const std::string expected_header = R"(#include <iostream>
 #include "exe_graph/runtime/tensor.h"
 #include "rt.h"
 #include "rts/rts_kernel.h"
+#include "aicpu_engine_struct.h"
+#include "fwk_adpt_struct.h"
 
 #define OM2_CHK_STATUS(expr, ...)            \
 do {                                       \
