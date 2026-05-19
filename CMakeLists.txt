@@ -10,6 +10,7 @@
 
 cmake_minimum_required(VERSION 3.16)
 include(cmake/fetch_cann_cmake.cmake)
+
 project(CANN-GRAPH-ENGINE)
 
 init_cann_project()
