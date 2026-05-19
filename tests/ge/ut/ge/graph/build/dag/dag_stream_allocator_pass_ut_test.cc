@@ -110,4 +110,113 @@ TEST(DagStreamAllocatorPassTest, RunPass_EmptyDAG) {
   EXPECT_EQ(ret, ge::SUCCESS);
 }
 
+// --------------------
+// 场景 B：环境变量配置测试
+// --------------------
+
+/**
+ * 场景 B1: MINIDAG_STREAM_LIMIT 环境变量覆写流数上限
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithMINIDAG_STREAM_LIMIT_Override) {
+  setenv("MINIDAG_STREAM_LIMIT", "4", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_STREAM_LIMIT");
+}
+
+/**
+ * 场景 B2: MINIDAG_STREAM_LIMIT 非法值使用默认值
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_InvalidMINIDAG_STREAM_LIMIT) {
+  setenv("MINIDAG_STREAM_LIMIT", "invalid", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_STREAM_LIMIT");
+}
+
+/**
+ * 场景 B3: MINIDAG_MERGE_STRATEGY 设置 MainStream
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_MERGE_STRATEGY_MainStream) {
+  setenv("MINIDAG_MERGE_STRATEGY", "MainStream", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_MERGE_STRATEGY");
+}
+
+/**
+ * 场景 B4: MINIDAG_MERGE_STRATEGY 设置 LoadBalance
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_MERGE_STRATEGY_LoadBalance) {
+  setenv("MINIDAG_MERGE_STRATEGY", "LoadBalance", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_MERGE_STRATEGY");
+}
+
+/**
+ * 场景 B5: MINIDAG_STREAM_LIMIT 零值
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_Zero) {
+  setenv("MINIDAG_STREAM_LIMIT", "0", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_STREAM_LIMIT");
+}
+
+/**
+ * 场景 B6: MINIDAG_STREAM_LIMIT 超大值
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_LargeValue) {
+  setenv("MINIDAG_STREAM_LIMIT", "99999999999999999999", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_STREAM_LIMIT");
+}
+
+/**
+ * 场景 B7: MINIDAG_MERGE_STRATEGY 未知策略使用默认 LoadBalance
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_MERGE_STRATEGY_Unknown) {
+  setenv("MINIDAG_MERGE_STRATEGY", "UnknownStrategy", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_MERGE_STRATEGY");
+}
+
 }  // namespace minidag
