@@ -14,6 +14,7 @@
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
 #include "rts/rts_kernel.h"
 #include "fwk_adpt_struct.h"
+#include "aicpu_engine_struct.h"
 #include "ge/ge_error_codes.h"
 #include "graph/utils/args_format_desc_utils.h"
 #include "framework/common/taskdown_common.h"
@@ -168,6 +169,14 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
     uint32_t info_len;
     size_t offset;
     std::vector<uint8_t> payload;
+    int32_t shape_type_val{0};
+    std::vector<AicpuShapeAndType> shapes;
+    uint32_t update_addr_val{0U};
+    SessionInfo session_info_val{};
+    uint64_t bitmap_val{0ULL};
+    int32_t topic_type_val{0};
+    aicpu::FWKAdapter::AsyncWait async_wait_val{};
+    aicpu::FWKAdapter::WorkSpaceInfo workspace_info_val{};
   };
   std::vector<ExtInfoEntryData> ext_info_entries_;
 };

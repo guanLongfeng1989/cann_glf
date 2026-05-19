@@ -903,10 +903,106 @@ Status KernelTaskCodeBuilder::AppendAicpuArgsCode(Arg iow_addr, const VarRef &ar
       items.emplace_back(ast_.Assign(entry_var.Attr("info_len"), static_cast<uint32_t>(entry.info_len)));
       items.emplace_back(ast_.Assign(entry_var.Attr("offset"), static_cast<int64_t>(entry.offset)));
       if (entry.info_len > 0U) {
-        auto payload_var = ast_.Var("const char *", entry_prefix + "_data");
-        items.emplace_back(ast_.VarDecl(payload_var,
-          Arg::StringLiteral(SerializeBytesToOctalString(entry.payload))));
-        items.emplace_back(ast_.Assign(entry_var.Attr("payload"), payload_var));
+        switch (entry.info_type) {
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_SHAPE_TYPE: {
+            auto val_var = ast_.Var("int32_t", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, static_cast<int32_t>(entry.shape_type_val)));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_INPUT_SHAPE:
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_OUTPUT_SHAPE: {
+            const auto &shapes = entry.shapes;
+            const std::string shapes_name = entry_prefix + "_shapes[" + std::to_string(shapes.size()) + "]";
+            items.emplace_back(ast_.VarDecl("aicpu::FWKAdapter::ShapeAndType", shapes_name, ast_.InitList({})));
+            auto shapes_var = ast_.Var("aicpu::FWKAdapter::ShapeAndType", entry_prefix + "_shapes");
+            for (size_t si = 0U; si < shapes.size(); ++si) {
+              auto shape_var = shapes_var[static_cast<int64_t>(si)];
+              items.emplace_back(ast_.Assign(shape_var.Attr("type"), static_cast<int32_t>(shapes[si].type)));
+              for (uint32_t di = 0U; di < aicpu::FWKAdapter::kMaxShapeDims; ++di) {
+                items.emplace_back(ast_.Assign(shape_var.Attr("dims")[static_cast<int64_t>(di)],
+                  static_cast<int64_t>(shapes[si].dims[di])));
+              }
+            }
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", shapes_var)));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_UPDATE_ADDR: {
+            auto val_var = ast_.Var("uint32_t", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, static_cast<uint32_t>(entry.update_addr_val)));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_OP_NAME: {
+            auto payload_var = ast_.Var("const char *", entry_prefix + "_data");
+            items.emplace_back(ast_.VarDecl(payload_var,
+              Arg::StringLiteral(SerializeBytesToOctalString(entry.payload))));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"), payload_var));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_SESSION_INFO: {
+            auto val_var = ast_.Var("SessionInfo", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, ast_.InitList({})));
+            items.emplace_back(ast_.Assign(val_var.Attr("sessionId"),
+              static_cast<uint64_t>(entry.session_info_val.sessionId)));
+            items.emplace_back(ast_.Assign(val_var.Attr("kernelId"),
+              static_cast<uint64_t>(entry.session_info_val.kernelId)));
+            items.emplace_back(ast_.Assign(val_var.Attr("sessFlag"), entry.session_info_val.sessFlag));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_BITMAP: {
+            auto val_var = ast_.Var("uint64_t", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, static_cast<uint64_t>(entry.bitmap_val)));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_TOPIC_TYPE: {
+            auto val_var = ast_.Var("int32_t", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, static_cast<int32_t>(entry.topic_type_val)));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_ASYNCWAIT: {
+            auto val_var = ast_.Var("aicpu::FWKAdapter::AsyncWait", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, ast_.InitList({})));
+            items.emplace_back(ast_.Assign(val_var.Attr("waitType"),
+              static_cast<uint8_t>(entry.async_wait_val.waitType)));
+            items.emplace_back(ast_.Assign(val_var.Attr("waitId"),
+              static_cast<uint32_t>(entry.async_wait_val.waitId)));
+            items.emplace_back(ast_.Assign(val_var.Attr("timeOut"),
+              static_cast<uint32_t>(entry.async_wait_val.timeOut)));
+            items.emplace_back(ast_.Assign(val_var.Attr("reserved"),
+              static_cast<uint64_t>(entry.async_wait_val.reserved)));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          case aicpu::FWKAdapter::FWK_ADPT_EXT_WORKSPACE_INFO: {
+            auto val_var = ast_.Var("aicpu::FWKAdapter::WorkSpaceInfo", entry_prefix + "_val");
+            items.emplace_back(ast_.VarDecl(val_var, ast_.InitList({})));
+            items.emplace_back(ast_.Assign(val_var.Attr("size"),
+              static_cast<uint64_t>(entry.workspace_info_val.size)));
+            items.emplace_back(ast_.Assign(val_var.Attr("addr"),
+              static_cast<uint64_t>(entry.workspace_info_val.addr)));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"),
+              ast_.ReinterpretCast("const char *", val_var.Addr())));
+            break;
+          }
+          default: {
+            auto payload_var = ast_.Var("const char *", entry_prefix + "_data");
+            items.emplace_back(ast_.VarDecl(payload_var,
+              Arg::StringLiteral(SerializeBytesToOctalString(entry.payload))));
+            items.emplace_back(ast_.Assign(entry_var.Attr("payload"), payload_var));
+            break;
+          }
+        }
       }
     }
     items.emplace_back(ChkStatus(ast_.Call("FillExtInfoBuffer", {
@@ -1696,6 +1792,41 @@ Status KernelTaskCodeBuilder::BuildAicpuExtInfoSemantic(const TaskSemanticContri
     }
     entry.payload.assign(ext_info_buffer.begin() + payload_offset,
                          ext_info_buffer.begin() + payload_offset + hdr->infoLen);
+    // Parse structured payload by type
+    if (!entry.payload.empty()) {
+      switch (entry.info_type) {
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_SHAPE_TYPE:
+          entry.shape_type_val = *reinterpret_cast<const int32_t *>(entry.payload.data());
+          break;
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_INPUT_SHAPE:
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_OUTPUT_SHAPE: {
+          const size_t count = entry.payload.size() / sizeof(AicpuShapeAndType);
+          const auto *shapes = reinterpret_cast<const AicpuShapeAndType *>(entry.payload.data());
+          entry.shapes.assign(shapes, shapes + count);
+          break;
+        }
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_UPDATE_ADDR:
+          entry.update_addr_val = *reinterpret_cast<const uint32_t *>(entry.payload.data());
+          break;
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_SESSION_INFO:
+          (void)memcpy(&entry.session_info_val, entry.payload.data(), sizeof(SessionInfo));
+          break;
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_BITMAP:
+          entry.bitmap_val = *reinterpret_cast<const uint64_t *>(entry.payload.data());
+          break;
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_TOPIC_TYPE:
+          entry.topic_type_val = *reinterpret_cast<const int32_t *>(entry.payload.data());
+          break;
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_ASYNCWAIT:
+          (void)memcpy(&entry.async_wait_val, entry.payload.data(), sizeof(aicpu::FWKAdapter::AsyncWait));
+          break;
+        case aicpu::FWKAdapter::FWK_ADPT_EXT_WORKSPACE_INFO:
+          (void)memcpy(&entry.workspace_info_val, entry.payload.data(), sizeof(aicpu::FWKAdapter::WorkSpaceInfo));
+          break;
+        default:
+          break;
+      }
+    }
     ext_info_entries_.emplace_back(std::move(entry));
     tlv_offset = payload_offset + hdr->infoLen;
   }
