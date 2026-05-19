@@ -310,6 +310,10 @@ ge::Status NddmaPerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
 namespace ascendcapi_v2 {
 namespace {
 constexpr int64_t kOneStride = 32768;
+constexpr int64_t kB64SymbolicTailRDivisor = 8;
+constexpr int64_t kB64SymbolicFoldWidth = 8;
+constexpr int64_t kB64SymbolicFoldWidth2 = 64;
+constexpr int64_t kB64SymbolicFoldWidth3 = 512;
 constexpr double kUnalignedPenalty = 2.5;
 
 using RegReducePerf = ge::Status (*)(const NodeDetail &, PerfOutputInfo &);
@@ -779,6 +783,42 @@ ge::Status BuildArNormalCost(const ReduceApiPerfContext &context, RegReducePerf 
                            unaligned_cost, perf, cost);
 }
 
+Expr BuildSymbolicB64MainFoldTimes(const Expr &dim_r) {
+  return ge::sym::Ceiling(dim_r / CreateExpr(kB64SymbolicFoldWidth)) +
+         ge::sym::Ceiling(dim_r / CreateExpr(kB64SymbolicFoldWidth2)) +
+         ge::sym::Ceiling(dim_r / CreateExpr(kB64SymbolicFoldWidth3));
+}
+
+ge::Status BuildRaB64AlignedSymbolicCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &dim_r,
+                                         const Expr &count, Expr &cost) {
+  Expr inplace_one = CreateExpr(0);
+  Expr main_fold_one = CreateExpr(0);
+  Expr tail_fold_one = CreateExpr(0);
+  GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 2U, 1U, 1U, inplace_one));
+  GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 8U, 7U, 1U, main_fold_one));
+  GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 2U, 1U, 1U, tail_fold_one));
+
+  cost = ge::sym::Ceiling(dim_r / CreateExpr(kB64SymbolicTailRDivisor)) * inplace_one +
+         BuildSymbolicB64MainFoldTimes(dim_r) * main_fold_one + tail_fold_one;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
+ge::Status BuildRaB64UnalignedSymbolicCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &dim_r,
+                                           const Expr &count, Expr &cost) {
+  Expr inplace_one = CreateExpr(0);
+  Expr main_fold_one = CreateExpr(0);
+  Expr tail_fold_one = CreateExpr(0);
+  GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 4U, 1U, 2U, inplace_one));
+  GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 8U, 7U, 1U, main_fold_one));
+  GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 2U, 1U, 1U, tail_fold_one));
+
+  cost = ge::sym::Ceiling(dim_r / CreateExpr(kB64SymbolicTailRDivisor)) * inplace_one +
+         BuildSymbolicB64MainFoldTimes(dim_r) * main_fold_one + tail_fold_one;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
 ge::Status BuildRaB64AlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr dim_r = nd.input_dims[0];
@@ -786,6 +826,9 @@ ge::Status BuildRaB64AlignedCost(const ReduceApiPerfContext &context, const Redu
   const std::string &dtype = nd.input_dtype[0];
   const Expr repeat_ele = GetB64RepeatEle(dtype);
   const Expr count = AlignUp(dim_a, repeat_ele);
+  if (!dim_r.IsConstExpr()) {
+    return BuildRaB64AlignedSymbolicCost(model, dtype, dim_r, count, cost);
+  }
 
   TreeReduceParams params;
   GE_ASSERT_SUCCESS(CalculateTreeReduceParams(dim_r, 3U, false, params));
@@ -822,6 +865,9 @@ ge::Status BuildRaB64UnalignedCost(const ReduceApiPerfContext &context, const Re
   const Expr dim_a = nd.input_dims[1];
   const std::string &dtype = nd.input_dtype[0];
   const Expr repeat_ele = GetB64RepeatEle(dtype);
+  if (!dim_r.IsConstExpr()) {
+    return BuildRaB64UnalignedSymbolicCost(model, dtype, dim_r, dim_a, cost);
+  }
 
   TreeReduceParams params;
   GE_ASSERT_SUCCESS(CalculateTreeReduceParams(dim_r, 3U, false, params));

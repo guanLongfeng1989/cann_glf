@@ -438,6 +438,18 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaB64AlignedTreeReduction)
   EXPECT_FALSE(perf.ternary_ops.empty());
 }
 
+TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SymbolicDimRIncludesTreeReduceCost)
+{
+  const Expr z0t_size = CreateExpr("z0t_size");
+  auto context = MakeRaContext(kInt64, {CreateExpr(136) * z0t_size, CreateExpr(12)});
+
+  PerfOutputInfo perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
+
+  const std::string perf_expr = PipeString(perf, PipeType::AIV_VEC);
+  EXPECT_NE(perf_expr.find("z0t_size"), std::string::npos);
+}
+
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseMatchesReuseSource)
 {
   using ascendcapi_v2::ReduceApiPerfContext;
