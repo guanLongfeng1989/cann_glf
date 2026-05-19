@@ -124,37 +124,44 @@ classDiagram
         +GetStream() rtStream
         +GetInputTensor(size_t index) Tensor*
         +GetOutputTensor(size_t index) Tensor*
-        +LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +MallocAndSetDevArgs(AnnotatedKernelArgs args) KernelArgs&
+        +MallocAndSetDevArgs(void host_args, size_t args_size) KernelArgs&
     }
     class UpdateArgsContext {
-        +GetKernelArgs(Placement placement) const vector_KernelArgs
-        +GetWorkspaceAddr() const vector_uintptr_t
+        +GetKernelArgs(Placement placement) const vector_KernelArgs&
+        +GetWorkspaceAddr() const vector_uintptr_t&
     }
     EagerOpExecutionContext <|-- UpdateArgsContext
-    class KernelLauncher {
+    class ArgsHandler {
         <<interface>>
-        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +MallocAndSetDevArgs(AnnotatedKernelArgs args) KernelArgs&
+        +MallocAndSetDevArgs(void host_args, size_t args_size) KernelArgs&
+        +GetKernelArgs(Placement placement) const vector_KernelArgs&
     }
-    class SinkOpKernelLauncher {
+    class SinkOpArgsHandler {
         -task_info_ CustomTaskInfo*
-        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +MallocAndSetDevArgs(AnnotatedKernelArgs args) KernelArgs&
+        +MallocAndSetDevArgs(void host_args, size_t args_size) KernelArgs&
+        +GetKernelArgs(Placement placement) const vector_KernelArgs&
     }
-    KernelLauncher <|-- SinkOpKernelLauncher
+    ArgsHandler <|-- SinkOpArgsHandler
     class CustomTaskInfo {
-        -kernel_launcher_ unique_ptr~KernelLauncher~
+        -args_handler_ unique_ptr~ArgsHandler~
         -eager_context_holder_ KernelContextHolder
         -args_io_addrs_updater_ ArgsIoAddrsUpdater
         -args_update_op_ ArgsUpdateSinkableOp*
-        -kernel_args_host_ KernelArgs
-        -kernel_args_device_ KernelArgs
-        -segment_id_ uint32_t
-        +DoLaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        -kernel_args_host_vec_ vector_KernelArgs
+        -kernel_args_device_vec_ vector_KernelArgs
+        -segment_id_vec_ vector_uint32_t
+        -annotated_args_vec_ vector_AnnotatedKernelArgs_ptr
+        +MallocAndSetDevArgsImpl(AnnotatedKernelArgs args) KernelArgs&
+        +MallocAndSetDevArgsImpl(void host_args, size_t args_size) KernelArgs&
         +UpdateHostArgs(uint64_t addr, size_t size) graphStatus
         +Distribute() Status
     }
-    CustomTaskInfo *-- SinkOpKernelLauncher : kernel_launcher_
+    CustomTaskInfo *-- SinkOpArgsHandler : args_handler_
     CustomTaskInfo --> ArgsUpdateSinkableOp : args_update_op_
-    SinkOpKernelLauncher --> CustomTaskInfo : task_info_
+    SinkOpArgsHandler --> CustomTaskInfo : task_info_
     class KernelArgs {
         +args_data void*
         +args_size size_t
@@ -168,6 +175,7 @@ classDiagram
         kPlacementDevice
     }
     KernelArgs --> Placement : placement
+    CustomTaskInfo *-- KernelArgs : kernel_args_host_vec_ kernel_args_device_vec_
 ```
 
 ### Mode B 补充类 UML 图（缺失类补全）
@@ -280,7 +288,8 @@ classDiagram
 sequenceDiagram
     participant Op as ModeB operator
     participant Ctx as EagerOpExecutionContext
-    participant Launcher as SinkOpKernelLauncher
+    participant Handler as ArgsHandler
+    participant SinkHandler as SinkOpArgsHandler
     participant TaskInfo as CustomTaskInfo
     participant VaPool as VaPoolManager
     participant UpdateCtx as UpdateArgsContext
@@ -289,32 +298,30 @@ sequenceDiagram
     rect rgb(200, 220, 240)
         Note over TaskInfo: Distribute phase
         TaskInfo->>TaskInfo: args_update_op_ = dynamic_cast ArgsUpdateSinkableOp
-        TaskInfo->>TaskInfo: kernel_launcher_ = make_unique SinkOpKernelLauncher this
+        TaskInfo->>TaskInfo: args_handler_ = make_unique SinkOpArgsHandler this
         TaskInfo->>Ctx: construct eager_context_holder_
-        Note right of Ctx: AdditionalInputs: kKernelLauncher + AdditionalOutput kKernelArgsHost kKernelArgsDevice
+        Note right of Ctx: AdditionalInputs: kArgsHandler
         TaskInfo->>Op: Execute eager_context
     end
 
     %% Execute phase
     rect rgb(240, 220, 200)
         Note over Op: Execute phase
-        Op->>Op: construct KernelArgs buf size placement
-        Op->>Ctx: GetStream to stream
-        Op->>Ctx: LaunchKernel with func dim args stream
-        Ctx->>Launcher: Launch with func dim args stream
-        Launcher->>TaskInfo: DoLaunchKernel
-    end
-
-    %% DoLaunchKernel phase
-    rect rgb(220, 240, 220)
-        Note over TaskInfo: DoLaunchKernel phase
+        Op->>Op: construct args buffer buf size
+        Op->>Ctx: MallocAndSetDevArgs buf size
+        Ctx->>Handler: MallocAndSetDevArgs buf size
+        Handler->>SinkHandler: MallocAndSetDevArgs
+        SinkHandler->>TaskInfo: MallocAndSetDevArgsImpl buf size
         TaskInfo->>VaPool: Allocate args_size
         VaPool-->>TaskInfo: return va_ptr host_addr size segment_id
-        TaskInfo->>TaskInfo: select copy method based on placement
-        TaskInfo->>TaskInfo: fill kernel_args_host_ kernel_args_device_
-        TaskInfo->>Ctx: MutableOutput kKernelArgsHost kKernelArgsDevice Set
-        Note right of Ctx: AdditionalOutput filled
-        TaskInfo->>TaskInfo: aclrtLaunchKernelWithConfig
+        TaskInfo->>TaskInfo: memcpy_s host_addr buf size
+        TaskInfo->>TaskInfo: push_back to kernel_args vectors
+        TaskInfo-->>SinkHandler: return device_args_ref
+        SinkHandler-->>Handler: return device_args_ref
+        Handler-->>Ctx: return device_args_ref
+        Ctx-->>Op: return device_args_ref
+        Op->>Ctx: GetStream to stream
+        Op->>Op: aclrtLaunchKernelV2 func dim dev_args.args_data size cfg stream
     end
 
     %% UpdateHostArgs phase execution time
@@ -327,42 +334,47 @@ sequenceDiagram
         TaskInfo->>UpdateCtx: MutableInput MutableOutput update IO addr
         TaskInfo->>Op: args_update_op_ UpdateHostArgs update_ctx
         Op->>UpdateCtx: GetInputTensor GetOutputTensor get latest addr
-        Op->>UpdateCtx: GetKernelArgs kPlacementHost get args buffer
-        Op->>Op: fill args content to host_args_buffer
+        Op->>UpdateCtx: GetKernelArgs kPlacementHost
+        UpdateCtx->>Handler: GetKernelArgs kPlacementHost
+        Handler->>TaskInfo: GetKernelArgsVec kPlacementHost
+        TaskInfo-->>Handler: return kernel_args_host_vec_
+        Handler-->>UpdateCtx: return kernel_args_host_vec_
+        UpdateCtx-->>Op: return kernel_args_host_vec_
+        Op->>Op: iterate args_vec fill args content
     end
 ```
 
-### AdditionalOutput 传递机制
+### ArgsHandler 传递机制
 
 ```mermaid
 flowchart TB
     subgraph Distribute["Distribute phase"]
-        A1["construct KernelLauncher"]
+        A1["construct ArgsHandler"]
         A2["construct eager_context_holder_"]
-        A3["AdditionalInputs: kKernelLauncher AdditionalOutputs: kKernelArgsHost kKernelArgsDevice kWorkSpace"]
+        A3["AdditionalInputs: kArgsHandler"]
         A4["operator Execute"]
     end
 
-    subgraph DoLaunch["DoLaunchKernel phase"]
+    subgraph Malloc["MallocAndSetDevArgs phase"]
         B1["VaPoolManager::Allocate"]
-        B2["fill kernel_args_host_ kernel_args_device_"]
-        B3["copy args buffer based on placement"]
-        B4["fill AdditionalOutput kKernelArgsHost kKernelArgsDevice"]
-        B5["aclrtLaunchKernelWithConfig"]
+        B2["memcpy_s host_addr buf size"]
+        B3["push_back to kernel_args_host_vec_ kernel_args_device_vec_"]
+        B4["return device_args_ref"]
+        B5["operator aclrtLaunchKernelV2"]
     end
 
     subgraph Update["UpdateHostArgs phase"]
         C1["operator call GetKernelArgs kPlacementHost"]
-        C2["get from AdditionalOutput kernel_args_host_.args_data"]
-        C3["operator fill args content"]
+        C2["ArgsHandler GetKernelArgs"]
+        C3["return kernel_args_host_vec_"]
+        C4["operator iterate args_vec fill args content"]
     end
 
-    Distribute --> DoLaunch
-    DoLaunch --> Update
+    Distribute --> Malloc
+    Malloc --> Update
 
-    A3 -.->|AdditionalOutput slots reserved| B4
-    B2 -.->|member variable| C2
-    B4 -.->|fill pointer| C2
+    A3 -.->|ArgsHandler via AdditionalInput| B1
+    B3 -.->|vector stored in CustomTaskInfo| C3
 ```
 
 ---
@@ -528,60 +540,59 @@ struct AllocationResult {
 
 ---
 
-## 特性2：KernelLauncher基类与双模式重载
+## 特性2：ArgsHandler基类与双模式重载
 
 ### 整体介绍
 
-KernelLauncher是封装Launch行为的基类，提供双模式重载（Mode A: AnnotatedKernelArgs，Mode B: KernelArgs）。SinkOpKernelLauncher继承基类，委托执行CustomTaskInfo::DoLaunchKernel。
+ArgsHandler是封装args管理行为的基类，提供双模式重载（Mode A: AnnotatedKernelArgs，Mode B: void* + size）。SinkOpArgsHandler继承基类，委托执行CustomTaskInfo::MallocAndSetDevArgsImpl。
 
-### KernelLauncher接口定义
+**与KernelLauncher的区别**：
+- KernelLauncher封装Launch行为（VA申请 + H2D + aclrtLaunchKernelV2）
+- ArgsHandler只管理args内存（VA申请 + H2D），不封装kernel launch
+- 算子拿到device args后自己调用aclrtLaunchKernelV2
+
+### ArgsHandler接口定义
 
 ```cpp
-// 类型定义（前向声明）
-using aclrtFuncHandle = void *;
-using aclrtLaunchKernelCfg = void;
-using rtStream = void *;
-
-class KernelLauncher {
+class ArgsHandler {
  public:
-  virtual ~KernelLauncher() = default;
+  virtual ~ArgsHandler() = default;
   
-  // Mode A: AnnotatedKernelArgs
-  virtual ge::graphStatus Launch(aclrtFuncHandle func_handle, uint32_t num_blocks,
-                                  const AnnotatedKernelArgs &args,
-                                  aclrtLaunchKernelCfg *cfg, rtStream stream) = 0;
+  // Mode A: AnnotatedKernelArgs（框架记录slot信息，ModelArgsManager刷新）
+  virtual KernelArgs& MallocAndSetDevArgs(AnnotatedKernelArgs &args) = 0;
   
-  // Mode B: KernelArgs
-  virtual ge::graphStatus Launch(aclrtFuncHandle func_handle, uint32_t num_blocks,
-                                  const KernelArgs &args,
-                                  aclrtLaunchKernelCfg *cfg, rtStream stream) = 0;
+  // Mode B: void* + size（算子自主管理args内容）
+  virtual KernelArgs& MallocAndSetDevArgs(void *host_args, size_t args_size) = 0;
+  
+  // 获取所有KernelArgs（UpdateHostArgs时使用）
+  virtual const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const = 0;
 };
 ```
 
 **关键设计**：
-- 参数类型从 `void*` 改为 `aclrtFuncHandle`/`rtStream`（前向声明），语义更清晰
-- cfg 参数位置：在 args 后面、stream 前面（与 aclrtLaunchKernelV2 API 一致）
-- 双模式重载：Mode A 使用 AnnotatedKernelArgs，Mode B 使用 KernelArgs
+- 返回`KernelArgs&`引用，框架管理args生命周期
+- 支持多次malloc，内部用vector存储
+- GetKernelArgs返回vector引用（UpdateHostArgs遍历所有args）
 
-### SinkOpKernelLauncher实现
+### SinkOpArgsHandler实现
 
 ```cpp
-class SinkOpKernelLauncher : public KernelLauncher {
+class SinkOpArgsHandler : public ArgsHandler {
  public:
-  explicit SinkOpKernelLauncher(CustomTaskInfo *task_info) : task_info_(task_info) {}
+  explicit SinkOpArgsHandler(CustomTaskInfo *task_info) : task_info_(task_info) {}
   
   // Mode A重载
-  ge::graphStatus Launch(aclrtFuncHandle func_handle, uint32_t num_blocks,
-                          const AnnotatedKernelArgs &args,
-                          aclrtLaunchKernelCfg *cfg, rtStream stream) override {
-    return task_info_->DoLaunchKernel(func_handle, num_blocks, args, cfg, stream);
+  KernelArgs& MallocAndSetDevArgs(AnnotatedKernelArgs &args) override {
+    return task_info_->MallocAndSetDevArgsImpl(args);
   }
   
   // Mode B重载
-  ge::graphStatus Launch(aclrtFuncHandle func_handle, uint32_t num_blocks,
-                          const KernelArgs &args,
-                          aclrtLaunchKernelCfg *cfg, rtStream stream) override {
-    return task_info_->DoLaunchKernel(func_handle, num_blocks, args, cfg, stream);
+  KernelArgs& MallocAndSetDevArgs(void *host_args, size_t args_size) override {
+    return task_info_->MallocAndSetDevArgsImpl(host_args, args_size);
+  }
+  
+  const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const override {
+    return task_info_->GetKernelArgsVec(placement);
   }
   
  private:
@@ -589,50 +600,59 @@ class SinkOpKernelLauncher : public KernelLauncher {
 };
 ```
 
-**文件命名**：sink_op_kernel_launcher.h/.cc（与类名一致）
+**文件命名**：sink_op_args_handler.h/.cc（与类名一致）
 
-### CustomTaskInfo::DoLaunchKernel双模式实现
+### CustomTaskInfo::MallocAndSetDevArgsImpl双模式实现
 
 ```cpp
 class CustomTaskInfo : public TaskInfo {
  public:
   // Mode A重载
-  ge::graphStatus DoLaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks,
-                                  AnnotatedKernelArgs &args,
-                                  aclrtLaunchKernelCfg *cfg, rtStream stream);
+  KernelArgs& MallocAndSetDevArgsImpl(AnnotatedKernelArgs &args);
   
   // Mode B重载
-  ge::graphStatus DoLaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks,
-                                  const KernelArgs &args,
-                                  aclrtLaunchKernelCfg *cfg, rtStream stream);
+  KernelArgs& MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
+  
+  // 获取KernelArgs vector
+  const std::vector<KernelArgs>& GetKernelArgsVec(Placement placement) const;
   
  private:
-  // 内部实现（Mode A/B共用）
-  ge::graphStatus DoLaunchKernelImpl(aclrtFuncHandle func_handle, uint32_t num_blocks,
-                                      const void *args_data, size_t args_size,
-                                      aclrtLaunchKernelCfg *cfg, rtStream stream);
+  std::unique_ptr<ArgsHandler> args_handler_;
   
-  KernelArgs kernel_args_host_;   // host侧KernelArgs
-  KernelArgs kernel_args_device_; // device侧KernelArgs
-  uint32_t segment_id_ = 0;
+  // KernelArgs存储（支持多次malloc）
+  std::vector<KernelArgs> kernel_args_host_vec_;
+  std::vector<KernelArgs> kernel_args_device_vec_;
+  
+  // Segment ID存储（支持多次malloc）
+  std::vector<uint32_t> segment_id_vec_;
+  
+  // AnnotatedKernelArgs指针存储（Mode A专用）
+  std::vector<AnnotatedKernelArgs*> annotated_args_vec_;
 };
 ```
 
 **调用流程**：
 ```
 Mode A:
-  ctx->LaunchKernel(func, dim, AnnotatedKernelArgs, cfg, stream)
-    → SinkOpKernelLauncher::Launch(func, dim, args, cfg, stream)
-      → CustomTaskInfo::DoLaunchKernel(func, dim, args, cfg, stream)  // Mode A重载
-        → args.GetSlotDescs() 保存地址槽
-        → args.GetData() / args.GetSize() 提取数据
-        → DoLaunchKernelImpl(func, dim, data, size, cfg, stream)
+  ctx->MallocAndSetDevArgs(AnnotatedKernelArgs)
+    → SinkOpArgsHandler::MallocAndSetDevArgs(args)
+      → CustomTaskInfo::MallocAndSetDevArgsImpl(args)  // Mode A重载
+        → VaPoolManager::Allocate(args.GetSize(), result)
+        → memcpy_s(result.host_addr, args.GetData(), args.GetSize())
+        → push_back to vectors
+        → annotated_args_vec_.push_back(&args)  // 记录AnnotatedKernelArgs
+        → return kernel_args_device_vec_.back()
+  算子拿到device args后调用aclrtLaunchKernelV2
 
 Mode B:
-  ctx->LaunchKernel(func, dim, KernelArgs, cfg, stream)
-    → SinkOpKernelLauncher::Launch(func, dim, args, cfg, stream)
-      → CustomTaskInfo::DoLaunchKernel(func, dim, args, cfg, stream)  // Mode B重载
-        → DoLaunchKernelImpl(func, dim, args.args_data, args.args_size, cfg, stream)
+  ctx->MallocAndSetDevArgs(buf, size)
+    → SinkOpArgsHandler::MallocAndSetDevArgs(buf, size)
+      → CustomTaskInfo::MallocAndSetDevArgsImpl(buf, size)  // Mode B重载
+        → VaPoolManager::Allocate(size, result)
+        → memcpy_s(result.host_addr, buf, size)
+        → push_back to vectors
+        → return kernel_args_device_vec_.back()
+  算子拿到device args后调用aclrtLaunchKernelV2
 ```
 
 ---
@@ -679,38 +699,30 @@ struct KernelArgs {
 
 ---
 
-## 特性4：AdditionalOutput扩展（kKernelArgsHost/kKernelArgsDevice）
+## 特性4：AdditionalOutput简化（仅保留kWorkSpace）
 
 ### 整体介绍
 
-KernelArgs 通过 AdditionalOutput 传递（kKernelArgsHost/kKernelArgsDevice），不再使用 ArgsMemoryInfo 和 placeholder 机制。UpdateArgsContext 通过 GetKernelArgs(Placement) 获取。
+KernelArgs不再通过AdditionalOutput传递，改为通过ArgsHandler统一管理。AdditionalOutput仅保留kWorkSpace传递workspace地址。
 
-### AdditionalOutputIndex扩展
+### AdditionalOutputIndex简化
 
 ```cpp
 enum class AdditionalOutputIndex : size_t {
-  kWorkSpace = 0,          // workspace地址vector
-  kKernelArgsHost = 1,     // KernelArgs host侧
-  kKernelArgsDevice = 2    // KernelArgs device侧
+  kWorkSpace = 0  // 仅保留workspace地址vector
 };
 ```
 
-### KernelArgs传递路径
+### KernelArgs管理路径
 
 ```
-DoLaunchKernel:
+MallocAndSetDevArgsImpl:
   ├─ VaPoolManager::Allocate(args_size, result)
-  ├─ kernel_args_host_.args_data = result.host_addr
-  ├─ kernel_args_host_.args_size = args_size
-  ├─ kernel_args_host_.placement = kPlacementHost
-  ├─ kernel_args_device_.args_data = result.va_ptr
-  ├─ kernel_args_device_.args_size = args_size
-  ├─ kernel_args_device_.placement = kPlacementDevice
-  ├─ segment_id_ = result.segment_id
-  ├─ 填充 AdditionalOutput:
-  │    ├─ MutableOutput(kKernelArgsHost)->Set(&kernel_args_host_)
-  │    ├─ MutableOutput(kKernelArgsDevice)->Set(&kernel_args_device_)
-  └─ aclrtLaunchKernelV2(...)
+  ├─ memcpy_s(result.host_addr, host_args, args_size)
+  ├─ kernel_args_host_vec_.push_back({result.host_addr, args_size, kPlacementHost})
+  ├─ kernel_args_device_vec_.push_back({result.va_ptr, args_size, kPlacementDevice})
+  ├─ segment_id_vec_.push_back(result.segment_id)
+  └─ return kernel_args_device_vec_.back()
 ```
 
 ### UpdateArgsContext::GetKernelArgs接口
@@ -718,36 +730,32 @@ DoLaunchKernel:
 ```cpp
 class UpdateArgsContext : public EagerOpExecutionContext {
  public:
-  // 通过AdditionalOutput获取KernelArgs
-  inline const KernelArgs& GetKernelArgs(Placement placement) const {
-    auto additional_output_start = GetAdditionalOutputStartIndex();
-    size_t index = (placement == Placement::kPlacementHost) 
-        ? static_cast<size_t>(AdditionalOutputIndex::kKernelArgsHost)
-        : static_cast<size_t>(AdditionalOutputIndex::kKernelArgsDevice);
-    
-    auto* kernel_args_vec = GetOutputPointer<std::vector<KernelArgs>>(
-        static_cast<size_t>(additional_output_start) + index);
-    return (kernel_args_vec != nullptr && !kernel_args_vec->empty()) 
-        ? kernel_args_vec->front() : empty_kernel_args;
+  // 通过ArgsHandler获取KernelArgs vector
+  inline const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const {
+    ArgsHandler* handler = GetInputValue<ArgsHandler>(AdditionalInputIndex::kArgsHandler);
+    return handler->GetKernelArgs(placement);
   }
+  
+  // GetWorkspaceAddr保持不变（通过AdditionalOutput获取）
+  const std::vector<uintptr_t>& GetWorkspaceAddr() const;
 };
 ```
 
 **使用示例**：
 ```cpp
-// 算子在UpdateHostArgs中获取KernelArgs
-const KernelArgs& host_args = ctx->GetKernelArgs(Placement::kPlacementHost);
-void *args_buf = host_args.args_data;
-size_t args_size = host_args.args_size;
-
-const KernelArgs& device_args = ctx->GetKernelArgs(Placement::kPlacementDevice);
-void *device_addr = device_args.args_data;  // VA地址（特定场景使用）
+// 算子在UpdateHostArgs中获取KernelArgs vector（支持多次malloc）
+const std::vector<KernelArgs>& host_args_vec = ctx->GetKernelArgs(Placement::kPlacementHost);
+for (size_t i = 0; i < host_args_vec.size(); ++i) {
+  void *args_buf = host_args_vec[i].args_data;
+  size_t args_size = host_args_vec[i].args_size;
+  // 填充args内容
+}
 ```
 
 **关键设计变更**：
-- GetHostArgsBuffer/GetHostArgsSize/GetDeviceArgs → GetKernelArgs(Placement)（合并为单一接口）
-- 返回类型从 `void*` 改为 `const KernelArgs&`（通过 AdditionalOutput 获取）
-- 不再使用 ArgsMemoryInfo 结构体和 placeholder 机制
+- GetKernelArgs返回类型从 `const KernelArgs&` 改为 `const std::vector<KernelArgs>&`
+- KernelArgs不再通过AdditionalOutput传递，改为ArgsHandler统一管理
+- AdditionalOutput仅保留kWorkSpace
 
 ---
 
@@ -857,31 +865,35 @@ AppendCustomOpPartition（仅针对 args_table_segment_id 的自定义算子）:
 
 ```mermaid
 classDiagram
-    class KernelLauncher {
+    class ArgsHandler {
         <<interface>>
-        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
-        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +MallocAndSetDevArgs(AnnotatedKernelArgs args) KernelArgs&
+        +MallocAndSetDevArgs(void host_args, size_t args_size) KernelArgs&
+        +GetKernelArgs(Placement placement) const vector_KernelArgs&
     }
-    class SinkOpKernelLauncher {
+    class SinkOpArgsHandler {
         -task_info_ CustomTaskInfo_ptr
-        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
-        +Launch(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        +MallocAndSetDevArgs(AnnotatedKernelArgs args) KernelArgs&
+        +MallocAndSetDevArgs(void host_args, size_t args_size) KernelArgs&
+        +GetKernelArgs(Placement placement) const vector_KernelArgs&
     }
-    KernelLauncher <|-- SinkOpKernelLauncher
+    ArgsHandler <|-- SinkOpArgsHandler
     
     class CustomTaskInfo {
-        -kernel_launcher_ unique_ptr_KernelLauncher
+        -args_handler_ unique_ptr_ArgsHandler
         -eager_context_holder_ KernelContextHolder
         -args_io_addrs_updater_ ArgsIoAddrsUpdater
-        -kernel_args_host_ KernelArgs
-        -kernel_args_device_ KernelArgs
-        -segment_id_ uint32_t
-        +DoLaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, AnnotatedKernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
-        +DoLaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks, KernelArgs args, aclrtLaunchKernelCfg cfg, rtStream stream) graphStatus
+        -kernel_args_host_vec_ vector_KernelArgs
+        -kernel_args_device_vec_ vector_KernelArgs
+        -segment_id_vec_ vector_uint32_t
+        -annotated_args_vec_ vector_AnnotatedKernelArgs_ptr
+        +MallocAndSetDevArgsImpl(AnnotatedKernelArgs args) KernelArgs&
+        +MallocAndSetDevArgsImpl(void host_args, size_t args_size) KernelArgs&
+        +GetKernelArgsVec(Placement placement) const vector_KernelArgs&
         +Distribute() Status
     }
-    CustomTaskInfo *-- SinkOpKernelLauncher : kernel_launcher_
-    SinkOpKernelLauncher --> CustomTaskInfo : task_info_
+    CustomTaskInfo *-- SinkOpArgsHandler : args_handler_
+    SinkOpArgsHandler --> CustomTaskInfo : task_info_
     
     class KernelArgs {
         +args_data void*
@@ -948,9 +960,9 @@ classDiagram
 | 特性 | Mode A使用 | Mode B使用 | 共用程度 |
 |------|-----------|-----------|---------|
 | VaPoolManager | ✅ VA池分配 | ✅ VA池分配 | 100%共用 |
-| KernelLauncher | ✅ AnnotatedKernelArgs重载 | ✅ KernelArgs重载 | 基类共用，子类行为不同 |
-| KernelArgs结构体 | ✅ AdditionalOutput传递 | ✅ Launch参数 + AdditionalOutput传递 | 100%共用 |
-| AdditionalOutput | ✅ kKernelArgsHost/kKernelArgsDevice | ✅ kKernelArgsHost/kKernelArgsDevice | 100%共用 |
+| ArgsHandler | ✅ AnnotatedKernelArgs重载 | ✅ void* + size重载 | 基类共用，子类行为不同 |
+| KernelArgs结构体 | ✅ MallocAndSetDevArgs返回 | ✅ MallocAndSetDevArgs返回 | 100%共用 |
+| AdditionalOutput | ✅ kWorkSpace | ✅ kWorkSpace | 100%共用（仅workspace） |
 | ArgsIoAddrsUpdater | ✅ allocation_id映射（I/O） | ✅ allocation_id映射（I/O+Workspace） | 基类共用，Init参数不同 |
 | ModelArgsManager刷新集成 | ✅ RegisterCustomOpRefreshInfos（Mode A特有） | ✅ 触发UpdateHostArgs | 地址合并/H2D共用，刷新触发方式不同 |
 
@@ -1017,7 +1029,7 @@ class ArgsUpdateSinkableOp : virtual public BaseCustomOp {
 // 算子继承示例（Mode B）
 class MyOp : public EagerExecuteOp, public ArgsUpdateSinkableOp {
  public:
-  // Execute 方法：构造 args 并调用 LaunchKernel
+  // Execute 方法：构造 args 并调用 MallocAndSetDevArgs，然后自己launch
   graphStatus Execute(EagerOpExecutionContext *ctx) override {
     // 1. 获取输入输出 Tensor
     auto *x = ctx->GetInputTensor(0);  // 输入 x
@@ -1035,21 +1047,19 @@ class MyOp : public EagerExecuteOp, public ArgsUpdateSinkableOp {
     void *buf = PrepareArgsBuffer();  // 算子自定义方法
     size_t size = GetArgsSize();      // args 大小
 
-    // 4. 构造 KernelArgs（必须指定 placement）
-    KernelArgs args;  // 使用默认构造函数
-    args.args_data = buf;
-    args.args_size = size;
-    args.placement = Placement::kPlacementHost;  // args 在 host 内存
-
+    // 4. 调用 MallocAndSetDevArgs（框架分配VA + H2D拷贝）
+    KernelArgs& dev_args = ctx->MallocAndSetDevArgs(buf, size);
+    
     // 5. 获取执行流
     rtStream stream = ctx->GetStream();
 
-    // 6. 调用 LaunchKernel（框架封装 VA 分配、拷贝、kernel launch）
-    // cfg 参数传 nullptr（当前不使用）
-    graphStatus ret = ctx->LaunchKernel(func, block_dim, args, nullptr, stream);
-    if (ret != GRAPH_SUCCESS) {
-      GELOGE(ret, "LaunchKernel failed");
-      return ret;
+    // 6. 算子自己调用 aclrtLaunchKernelV2
+    graphStatus ret = aclrtLaunchKernelV2(func, block_dim, 
+                                           dev_args.args_data, size, 
+                                           nullptr, stream);
+    if (ret != ACL_SUCCESS) {
+      GELOGE(ret, "Launch kernel failed");
+      return GRAPH_FAILED;
     }
 
     return GRAPH_SUCCESS;
@@ -1067,17 +1077,17 @@ class MyOp : public EagerExecuteOp, public ArgsUpdateSinkableOp {
     auto& workspace_addrs = ctx->GetWorkspaceAddr();
     uintptr_t workspace_addr = workspace_addrs.empty() ? 0 : workspace_addrs[0];
 
-    // 获取 KernelArgs（框架通过 AdditionalOutput 传递）
-    const KernelArgs& host_args = ctx->GetKernelArgs(Placement::kPlacementHost);
-    void *args_buf = host_args.args_data;
-    size_t args_size = host_args.args_size;
+    // 获取所有 host args buffer（支持多次malloc）
+    const std::vector<KernelArgs>& host_args_vec = ctx->GetKernelArgs(Placement::kPlacementHost);
     
-    const KernelArgs& device_args = ctx->GetKernelArgs(Placement::kPlacementDevice);
-    void *device_addr = device_args.args_data;  // VA地址（特定场景使用）
-
-    // 填充 args 内容到 args_buf
-    // 算子根据新的 I/O 地址自主更新 args 内容
-    // ...
+    // 遍历所有args buffer，填充内容
+    for (size_t i = 0; i < host_args_vec.size(); ++i) {
+      void *args_buf = host_args_vec[i].args_data;
+      size_t args_size = host_args_vec[i].args_size;
+      
+      // 算子根据新的 I/O 地址自主更新 args 内容
+      FillArgsContent(args_buf, args_size, input_addr, output_addr);
+    }
 
     return GRAPH_SUCCESS;
   }
@@ -1087,14 +1097,14 @@ class MyOp : public EagerExecuteOp, public ArgsUpdateSinkableOp {
   uint32_t CalcBlockDim(const Shape &shape) { /* ... */ }
   void *PrepareArgsBuffer() { /* 算子自主准备 args buffer */ }
   size_t GetArgsSize() { /* 返回 args 大小 */ }
+  void FillArgsContent(void *buf, size_t size, uintptr_t input_addr, uintptr_t output_addr) { /* ... */ }
 };
 ```
 
 **关键变更说明**：
-- 参数类型：func 为 `aclrtFuncHandle`，stream 为 `rtStream`（前向声明）
-- KernelArgs 结构体：args_buf → args_data，新增 reserved[4] 和构造函数
-- cfg 参数：新增 `aclrtLaunchKernelCfg *cfg` 参数（在 args 后、stream 前），当前传 nullptr
-- AdditionalOutput 传递：KernelArgs 通过 AdditionalOutput（kKernelArgsHost/kKernelArgsDevice）传递，算子用 GetKernelArgs(Placement) 获取
+- Execute方法：调用MallocAndSetDevArgs获取device args，然后自己调用aclrtLaunchKernelV2
+- UpdateHostArgs方法：GetKernelArgs返回vector（支持多次malloc），算子遍历填充所有args buffer
+- 框架不再封装kernel launch，算子获得更多launch控制权
 
 ### 功能需求2：UpdateArgsContext实现
 
@@ -1107,7 +1117,7 @@ UpdateArgsContext完全继承EagerOpExecutionContext，新增2个接口（GetKer
 | 输入项 | 来源 | 说明 |
 |--------|------|------|
 | EagerOpExecutionContext | 已有 | 提供MutableInput/MutableOutput/GetInputTensor/GetOutputTensor等接口 |
-| AdditionalOutputs | DoLaunchKernel填充 | kKernelArgsHost/kKernelArgsDevice传递KernelArgs |
+| ArgsHandler | AdditionalInput | kArgsHandler传递ArgsHandler指针 |
 | workspace | AdditionalOutput | 通过Outputs携带（AdditionalOutputIndex::kWorkSpace） |
 
 #### 3. 处理
@@ -1118,11 +1128,11 @@ class UpdateArgsContext : public EagerOpExecutionContext {
  public:
   // 继承EagerOpExecutionContext，新增2个接口
   
-  // 通过AdditionalOutput获取KernelArgs
+  // 通过ArgsHandler获取KernelArgs vector
   const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const;
   
   // 获取workspace地址vector
-  std::vector<uintptr_t>& GetWorkspaceAddr() const;
+  const std::vector<uintptr_t>& GetWorkspaceAddr() const;
   
   // 注：I/O地址通过继承的GetInputTensor/GetOutputTensor获取
   // auto* tensor = GetInputTensor(io_index); uintptr_t addr = tensor->GetAddr();
@@ -1144,18 +1154,12 @@ uintptr_t output_addr = output_tensor ? reinterpret_cast<uintptr_t>(output_tenso
 
 // GetKernelArgs实现：
 const std::vector<KernelArgs>& UpdateArgsContext::GetKernelArgs(Placement placement) const {
-  auto additional_output_start = GetAdditionalOutputStartIndex();  // protected接口
-  size_t index = (placement == Placement::kPlacementHost) 
-      ? static_cast<size_t>(AdditionalOutputIndex::kKernelArgsHost)
-      : static_cast<size_t>(AdditionalOutputIndex::kKernelArgsDevice);
-  
-  auto* kernel_args = GetOutputPointer<std::vector<KernelArgs>>(
-      static_cast<size_t>(additional_output_start) + index);
-  return kernel_args != nullptr ? *kernel_args : empty_kernel_args;
+  ArgsHandler* handler = GetInputValue<ArgsHandler>(AdditionalInputIndex::kArgsHandler);
+  return handler->GetKernelArgs(placement);
 }
 
 // GetWorkspaceAddr实现：
-std::vector<uintptr_t>& UpdateArgsContext::GetWorkspaceAddr() const {
+const std::vector<uintptr_t>& UpdateArgsContext::GetWorkspaceAddr() const {
   auto additional_output_start = GetAdditionalOutputStartIndex();
   auto* ws_vec = GetOutputPointer<std::vector<uintptr_t>>(
       static_cast<size_t>(additional_output_start) +
@@ -1178,41 +1182,38 @@ int64_t GetAdditionalOutputStartIndex() const {
 
 // POD约束保证：
 // 1. UpdateArgsContext无新增成员变量，sizeof与EagerOpExecutionContext相同
-// 2. 所有"新增能力"通过AdditionalOutput传递（存储在KernelContext.values数组）
-// 3. 新增接口只是"封装函数"，从KernelContext.values中索引数据
+// 2. GetKernelArgs通过ArgsHandler获取（不依赖AdditionalOutput存储）
+// 3. 新增接口只是"封装函数"，从ArgsHandler或AdditionalOutput索引数据
 // 4. 可安全reinterpret_cast强转（内存布局一致）
 ```
 
-**KernelContext.values数组布局（已重构）**：
+**KernelContext.values数组布局（已简化）**：
 
 ```
 [0, input_count)                         → Normal Inputs（tensor数据）
 [input_count, input_count+output_count)  → Outputs作为Inputs传递
-[input_count+output_count, additional_start) → Additional Inputs（Allocator/Stream/KernelLauncher）
+[input_count+output_count, additional_start) → Additional Inputs（Allocator/Stream/ArgsHandler）
 [additional_start+0]                     → kDeviceAllocator
 [additional_start+1]                     → kStream
-[additional_start+2]                     → kKernelLauncher
+[additional_start+2]                     → kArgsHandler
 [output_start, output_start+output_count) → Normal Outputs
-[output_start+output_count]              → kWorkSpace（workspace地址vector）
-[output_start+output_count+1]            → kKernelArgsHost（KernelArgs host侧）
-[output_start+output_count+2]            → kKernelArgsDevice（KernelArgs device侧）
+[output_start+output_count]              → kWorkSpace（仅workspace地址vector）
 ```
 
 **关键设计点**：
 - **I/O地址通过继承接口获取**：GetInputTensor(io_index)->GetAddr() / GetOutputTensor(io_index)->GetAddr()
-- **GetKernelArgs**：调用继承的GetOutputPointer，从AdditionalOutput获取KernelArgs vector
-- **GetWorkspaceAddr**：返回workspace地址vector的引用
-- **POD约束保证**：所有接口都是"封装函数"，不存储任何数据，只是调用继承接口
+- **GetKernelArgs**：调用ArgsHandler->GetKernelArgs，返回vector引用（支持多次malloc）
+- **GetWorkspaceAddr**：返回workspace地址vector的引用（通过AdditionalOutput获取）
+- **POD约束保证**：所有接口都是"封装函数"，不存储任何数据，只是调用继承接口或ArgsHandler
 - **文件重命名**：update_host_args_context.h → update_args_context.h（去掉Host）
 
 #### 4. 输出
 
 | 输出项 | 目标 | 说明 |
 |--------|------|------|
-| 地址获取能力 | 算子 | 通过便捷接口GetInputTensorAddr/GetOutputTensorAddr获取最新I/O地址 |
+| 地址获取能力 | 算子 | 通过便捷接口GetInputTensor/GetOutputTensor获取最新I/O地址 |
 | Workspace地址 | 算子 | 通过GetWorkspaceAddr便捷接口获取固定workspace地址 |
-| Host args buffer | 算子 | 通过GetHostArgsBuffer/GetHostArgsSize获取args buffer信息 |
-| Device args地址 | 算子 | 通过GetDeviceArgs获取VA地址（特定场景使用） |
+| Host args buffer vector | 算子 | 通过GetKernelArgs(kPlacementHost)获取所有args buffer信息 |
 
 ---
 #### 5. 算子伪码示例
@@ -1229,16 +1230,17 @@ graphStatus MyOp::UpdateHostArgs(UpdateArgsContext *ctx) override {
   auto& workspace_addrs = ctx->GetWorkspaceAddr();
   uintptr_t workspace_addr = workspace_addrs.empty() ? 0 : workspace_addrs[0];
 
-  // 获取 KernelArgs（框架通过 AdditionalOutput 传递）
-  const KernelArgs& host_args = ctx->GetKernelArgs(Placement::kPlacementHost);
-  void *args_buf = host_args.args_data;
-  size_t args_size = host_args.args_size;
-
-  const KernelArgs& device_args = ctx->GetKernelArgs(Placement::kPlacementDevice);
-  void *device_addr = device_args.args_data;  // VA地址（特定场景使用）
-
-  // 填充args内容到 args_buf
-  // ...
+  // 获取所有 host args buffer（支持多次malloc）
+  const std::vector<KernelArgs>& host_args_vec = ctx->GetKernelArgs(Placement::kPlacementHost);
+  
+  // 遍历所有args buffer，填充内容
+  for (size_t i = 0; i < host_args_vec.size(); ++i) {
+    void *args_buf = host_args_vec[i].args_data;
+    size_t args_size = host_args_vec[i].args_size;
+    
+    // 算子根据新的 I/O 地址自主更新 args 内容
+    FillArgsContent(args_buf, args_size, input0_addr, output0_addr);
+  }
 
   return GRAPH_SUCCESS;
 }
@@ -1246,86 +1248,77 @@ graphStatus MyOp::UpdateHostArgs(UpdateArgsContext *ctx) override {
 
 **关键变更说明**：
 - UpdateHostArgsContext → UpdateArgsContext（去掉Host）
-- GetHostArgsBuffer/GetHostArgsSize/GetDeviceArgs → GetKernelArgs(Placement)（合并为一个接口）
-- 返回类型从 `void*` 改为 `const KernelArgs&`（通过 AdditionalOutput 获取）
-### 功能需求3：LaunchKernel与Context交互流程（Mode B）
+- GetKernelArgs返回类型从 `const KernelArgs&` 改为 `const std::vector<KernelArgs>&`（支持多次malloc）
+- KernelArgs通过ArgsHandler管理，不再依赖AdditionalOutput传递
+### 功能需求3：MallocAndSetDevArgs与Context交互流程（Mode B）
 
 #### 1. 介绍
 
-Mode B算子通过 `LaunchKernel(func, dim, args, cfg, stream)` 调用 KernelLauncher，args 为 KernelArgs 结构体（包含 args_data、args_size、placement），cfg 为 kernel launch 配置，stream 为执行流。Context通过AdditionalOutput携带KernelArgs信息。
+Mode B算子通过 `MallocAndSetDevArgs(buf, size)` 调用 ArgsHandler，返回 `KernelArgs&` 引用（device args）。算子拿到device args后自己调用aclrtLaunchKernelV2。
 
 #### 2. 输入
 
 | 输入项 | 来源 | 说明 |
 |--------|------|------|
-| func | 算子 | kernel函数句柄（aclrtFuncHandle类型） |
-| block_dim | 算子 | kernel block维度 |
-| args | 算子 | KernelArgs结构体（args_data + args_size + placement） |
-| cfg | 算子 | kernel launch配置（aclrtLaunchKernelCfg*，当前传nullptr） |
-| stream | 算子 | 执行流（rtStream类型） |
-| Context AdditionalInputs | Distribute构造 | kDeviceAllocator, kStream, kKernelLauncher |
+| host_args | 算子 | host侧args buffer指针 |
+| args_size | 算子 | args buffer大小 |
+| Context AdditionalInputs | Distribute构造 | kDeviceAllocator, kStream, kArgsHandler |
 
 #### 3. 处理
 
-**完整交互流程（Distribute → Execute → LaunchKernel）**：
+**完整交互流程（Distribute → Execute → MallocAndSetDevArgs → aclrtLaunchKernelV2）**：
 
 ```
 Distribute阶段:
   CustomTaskInfo::Distribute():
     ├─ dynamic_cast<ArgsUpdateSinkableOp*>检测Mode B
-    ├─ 构造 kernel_launcher_ = make_unique<SinkOpKernelLauncher>(this)
+    ├─ 构造 args_handler_ = make_unique<SinkOpArgsHandler>(this)
     ├─ 构造 eager_context_holder_
     │   Inputs: [input tensors][output tensors]
-    │   AdditionalInputs: {sink_only_allocator_, stream_, kernel_launcher_.get()}
-    │   Outputs: [output tensors][ws_vec, kernel_args_host_, kernel_args_device_]
+    │   AdditionalInputs: {sink_only_allocator_, stream_, args_handler_.get()}
+    │   Outputs: [output tensors][ws_vec]  // 仅workspace
     ├─ 调用 eager_execute_op_ptr->Execute(eager_context)
     │
 
 Execute阶段（算子内部）:
   算子Execute():
-    ├─ 构造 KernelArgs args（args_data, args_size, placement）
+    ├─ 准备 args buffer（buf, size）
+    ├─ 调用 ctx->MallocAndSetDevArgs(buf, size)
+    │   → 返回 KernelArgs& dev_args（device args引用）
     ├─ stream = ctx->GetStream()
-    ├─ ctx->LaunchKernel(func, block_dim, args, cfg, stream)
+    ├─ aclrtLaunchKernelV2(func, dim, dev_args.args_data, size, cfg, stream)
     │
 
-LaunchKernel调用链（Context → KernelLauncher）:
-  EagerOpExecutionContext::LaunchKernel(func, dim, args, cfg, stream):
-    ├─ 从 Context 获取 KernelLauncher:
-    │   - launcher = GetInputValue(kKernelLauncher)
-    ├─ 调用 launcher->Launch(func, dim, args, cfg, stream)
-    │   → SinkOpKernelLauncher::Launch（虚函数）
-    │   → CustomTaskInfo::DoLaunchKernel（非静态方法）
+MallocAndSetDevArgs调用链（Context → ArgsHandler）:
+  EagerOpExecutionContext::MallocAndSetDevArgs(buf, size):
+    ├─ 从 Context 获取 ArgsHandler:
+    │   - handler = GetInputValue(kArgsHandler)
+    ├─ 调用 handler->MallocAndSetDevArgs(buf, size)
+    │   → SinkOpArgsHandler::MallocAndSetDevArgs（虚函数）
+    │   → CustomTaskInfo::MallocAndSetDevArgsImpl（非静态方法）
     │
 
-CustomTaskInfo::DoLaunchKernel（Mode B重载）:
-  ├─ VaPoolManager::Allocate(args.args_size, result)
-  │   → kernel_args_host_.args_data = result.host_addr
-  │   → kernel_args_host_.args_size = args.args_size
-  │   → kernel_args_host_.placement = Placement::kPlacementHost
-  │   → kernel_args_device_.args_data = result.va_ptr
-  │   → kernel_args_device_.args_size = args.args_size
-  │   → kernel_args_device_.placement = Placement::kPlacementDevice
-  │   → segment_id_ = result.segment_id
-  ├─ 根据 args.placement 选择拷贝方式:
-  │   ├─ kPlacementHost: memcpy_s(host_addr, args.args_data, args.args_size)
-  │   ├─ kPlacementDevice: aclrtMemcpy(host_addr, args.args_data, ACL_MEMCPY_DEVICE_TO_HOST)
-  ├─ 填充 AdditionalOutput:
-  │   ├─ MutableOutput(kKernelArgsHost)->Set(&kernel_args_host_)
-  │   ├─ MutableOutput(kKernelArgsDevice)->Set(&kernel_args_device_)
-  ├─ aclrtLaunchKernelV2(func, dim, va_ptr, args.args_size, cfg, stream)
-  │   // cfg需要static_cast<aclrtLaunchKernelCfg*>转ACL类型
-  └─ return GRAPH_SUCCESS
+CustomTaskInfo::MallocAndSetDevArgsImpl（Mode B重载）:
+  ├─ VaPoolManager::Allocate(args_size, result)
+  │   → kernel_args_host_vec_.push_back({result.host_addr, args_size, kPlacementHost})
+  │   → kernel_args_device_vec_.push_back({result.va_ptr, args_size, kPlacementDevice})
+  │   → segment_id_vec_.push_back(result.segment_id)
+  ├─ memcpy_s(result.host_addr, buf, args_size)  // H2D拷贝
+  └─ return kernel_args_device_vec_.back()  // 返回device args引用
 ```
 
-**Context 携带的 AdditionalOutput 信息（Mode B）**：
+**Context 携带的 AdditionalInput 信息（Mode B）**：
 
-| AdditionalOutputIndex | 值 | 用途 |
+| AdditionalInputIndex | 值 | 用途 |
 |----------------------|-----|------|
-| kWorkSpace (0) | ws_vec | workspace地址vector |
-| kKernelArgsHost (1) | kernel_args_host_ | KernelArgs host侧 |
-| kKernelArgsDevice (2) | kernel_args_device_ | KernelArgs device侧 |
+| kDeviceAllocator (0) | allocator | 内存分配器 |
+| kStream (1) | stream | 执行流 |
+| kArgsHandler (2) | args_handler_ | Args管理器 |
 
 **关键设计变更**：
+- 框架不再封装aclrtLaunchKernelV2，算子自己调用
+- ArgsHandler只负责args内存管理（VA申请 + H2D）
+- 支持多次malloc，返回vector存储所有KernelArgs
 - KernelArgs 通过 AdditionalOutput 传递（kKernelArgsHost/kKernelArgsDevice）
 - UpdateArgsContext 通过 GetKernelArgs(Placement) 获取
 - 不再使用 ArgsMemoryInfo 结构体和 placeholder 机制
@@ -2624,64 +2617,98 @@ enum class AdditionalOutputIndex : size_t {
 
 ---
 
-# LaunchKernel 重构记录（2026-05-16）
+# LaunchKernel重构为MallocAndSetDevArgs记录（2026-05-19）
 
 ## 重构动机
 
 **原设计问题**：
-1. DoLaunchKernel 参数类型语义不清（void*）
-2. cfg 参数位置错误：应该在 args 后、stream 前（与 aclrtLaunchKernelV2 一致）
-3. 文件名 custom_kernel_launcher.h/.cc 与类名 SinkOpKernelLauncher 不一致
-4. KernelArgs 结构体字段命名 args_buf 语义不清
-5. ArgsMemoryInfo 和 placeholder 机制复杂
+1. KernelLauncher封装Launch行为（VA申请 + H2D + aclrtLaunchKernelV2），算子无法控制launch流程
+2. HCCL算子等特殊场景需要自主控制kernel launch（如特殊launch配置、多次launch等）
+3. 框架职责过重：args管理与kernel launch耦合
 
 **重构目标**：
-- 参数类型语义清晰：aclrtFuncHandle、rtStream（前向声明）
-- cfg 参数位置正确：`func, dim, args, cfg, stream`
-- 文件名与类名一致：sink_op_kernel_launcher.h/.cc
-- KernelArgs 结构体：args_buf → args_data，新增 reserved[4] 和构造函数
-- AdditionalOutput 传递 KernelArgs：不再使用 ArgsMemoryInfo 和 placeholder
+- **Args管理与Launch分离**：ArgsHandler只负责args内存管理（VA申请 + H2D）
+- **算子自主launch**：算子拿到device args后自己调用aclrtLaunchKernelV2
+- **简化框架职责**：框架不再封装kernel launch
+- **支持多次malloc**：一个算子可多次调用MallocAndSetDevArgs
+
+## 核心变更
+
+| 项目 | 原方案 | 新方案 |
+|------|--------|--------|
+| Context接口 | `LaunchKernel(func, dim, args, cfg, stream)` | `MallocAndSetDevArgs(AnnotatedKernelArgs&)` 或 `MallocAndSetDevArgs(void*, size)` |
+| Kernel launch | 框架调用aclrtLaunchKernelV2 | 算子自己调用 |
+| Args管理类 | KernelLauncher | ArgsHandler |
+| 实现类 | SinkOpKernelLauncher | SinkOpArgsHandler |
+| AdditionalInput | kKernelLauncher | kArgsHandler |
+| AdditionalOutput | kWorkSpace + kKernelArgsHost + kKernelArgsDevice | kWorkSpace（仅保留） |
+| KernelArgs存储 | 单个KernelArgs | vector<KernelArgs>（支持多次malloc） |
+| GetKernelArgs返回 | `const KernelArgs&` | `const std::vector<KernelArgs>&` |
 
 ## 接口变更清单
 
 | 变更类型 | 原接口 | 新接口 | 说明 |
 |----------|--------|--------|------|
-| 修改 | `DoLaunchKernel(void* func, ...)` | `DoLaunchKernel(aclrtFuncHandle func, ...)` | 参数类型语义清晰 |
-| 新增 | - | `cfg` 参数 | aclrtLaunchKernelCfg*，在 args 后、stream 前 |
-| 重命名 | args_buf | args_data | 语义更清晰 |
-| 新增 | - | `reserved[4]` | 32字节保留空间 |
-| 新增 | - | KernelArgs() 构造函数 | 默认初始化 |
-| 修改 | ArgsMemoryInfo + placeholder | AdditionalOutput 传递 KernelArgs | 简化机制 |
-| 修改 | GetHostArgsBuffer/GetHostArgsSize/GetDeviceArgs | GetKernelArgs(Placement) | 合并为单一接口 |
-| 重命名 | UpdateHostArgsContext | UpdateArgsContext | 去掉Host |
-| 重命名 | update_host_args_context.h | update_args_context.h | 文件名同步 |
-| 重命名 | custom_kernel_launcher.h/.cc | sink_op_kernel_launcher.h/.cc | 文件名与类名一致 |
+| 新增 | - | `ArgsHandler` | Args管理抽象接口 |
+| 新增 | - | `SinkOpArgsHandler` | ArgsHandler实现类 |
+| 新增 | - | `MallocAndSetDevArgs(AnnotatedKernelArgs&)` | Mode A重载 |
+| 新增 | - | `MallocAndSetDevArgs(void*, size)` | Mode B重载 |
+| 删除 | `KernelLauncher` | - | 废弃 |
+| 删除 | `SinkOpKernelLauncher` | - | 废弃 |
+| 删除 | `LaunchKernel(...)` | - | 废弃 |
+| 修改 | kKernelLauncher | kArgsHandler | AdditionalInput变更 |
+| 删除 | kKernelArgsHost/kKernelArgsDevice | 仅保留kWorkSpace | AdditionalOutput简化 |
+| 修改 | `GetKernelArgs() → KernelArgs&` | `GetKernelArgs() → vector<KernelArgs>&` | 支持多次malloc |
+| 修改 | CustomTaskInfo成员 | 新增vector存储 + annotated_args_vec_ | 支持多次malloc |
 
 ## 调用流程
 
 ```
 Mode B:
-  ctx->LaunchKernel(func, dim, KernelArgs, cfg, stream)
-    → SinkOpKernelLauncher::Launch(func, dim, args, cfg, stream)
-      → CustomTaskInfo::DoLaunchKernel(func, dim, args, cfg, stream)  // Mode B重载
-        → DoLaunchKernelImpl(func, dim, args.args_data, args.args_size, cfg, stream)
-          → VaPoolManager::Allocate(args_size, result)
-          → kernel_args_host_.args_data = result.host_addr
-          → kernel_args_device_.args_data = result.va_ptr
-          → 填充 AdditionalOutput（kKernelArgsHost/kKernelArgsDevice）
+  ctx->MallocAndSetDevArgs(buf, size)
+    → SinkOpArgsHandler::MallocAndSetDevArgs(buf, size)
+      → CustomTaskInfo::MallocAndSetDevArgsImpl(buf, size)
+        → VaPoolManager::Allocate(size, result)
+        → memcpy_s(result.host_addr, buf, size)
+        → kernel_args_host_vec_.push_back({...})
+        → kernel_args_device_vec_.push_back({...})
+        → segment_id_vec_.push_back(result.segment_id)
+        → return kernel_args_device_vec_.back()
+  → aclrtLaunchKernelV2(func, dim, dev_args.args_data, size, cfg, stream)
 
 UpdateHostArgs:
   args_update_op_->UpdateHostArgs(ctx)
-    → ctx->GetKernelArgs(Placement::kPlacementHost)  // 获取 host KernelArgs
-    → ctx->GetKernelArgs(Placement::kPlacementDevice) // 获取 device KernelArgs
+    → ctx->GetKernelArgs(Placement::kPlacementHost)  // 返回vector
+    → 遍历vector填充每个args内容
 ```
 
 ## 文件变更清单
 
 | 文件 | 变更 |
 |------|------|
-| sink_op_kernel_launcher.h/.cc | 文件重命名（原custom_kernel_launcher） |
-| custom_task_info.h/.cc | DoLaunchKernel参数类型改名 + AdditionalOutput传递KernelArgs |
-| update_args_context.h/.cc | 文件重命名 + GetKernelArgs接口合并 |
-| kernel_launcher.h | Launch接口参数类型改名 + cfg参数 |
+| args_handler.h | 新增（ArgsHandler抽象接口） |
+| sink_op_args_handler.h/.cc | 新增（ArgsHandler实现类） |
+| kernel_launcher.h | 删除 |
+| sink_op_kernel_launcher.h/.cc | 删除 |
+| eager_op_execution_context.h | LaunchKernel改为MallocAndSetDevArgs |
+| update_args_context.h | GetKernelArgs返回vector |
+| custom_task_info.h/.cc | 新增vector存储 + ArgsHandler成员 |
+| additional_input_index.h | kKernelLauncher → kArgsHandler |
+| additional_output_index.h | 删除kKernelArgsHost/kKernelArgsDevice |
+
+## 跨特性交叉分析
+
+| 场景 | 适用性 | 分析说明 |
+|------|--------|----------|
+| 静态Shape | 适用 | MallocAndSetDevArgs在Execute阶段调用，属于加载阶段（不在执行热路径） |
+| 动态Shape | 不适用 | Mode A/B都不支持动态shape |
+| 动态Shape静态子图 | 适用 | ArgsHandler通过AdditionalInput传递，与原KernelLauncher一致 |
+| 离线场景 | 适用 | ArgsHandler不序列化到OM，加载时构造 |
+| 在线场景 | 适用 | 算子调用方式变化，需同步更新 |
+
+---
+
+**重构日期**：2026-05-19
+**重构人**：Agent + 用户
+**重构结论**：Args管理与Launch分离，算子获得更多launch控制权，框架职责简化
 | kernel_args结构体 | args_buf→args_data + reserved[4] + 构造函数 |
