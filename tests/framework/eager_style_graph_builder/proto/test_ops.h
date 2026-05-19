@@ -1322,7 +1322,25 @@ REG_OP(FusedInferAttentionScore)
     .ATTR(pse_type, Int, 0)
     .ATTR(out_dtype, Int, 0)
     .OP_END_FACTORY_REG(FusedInferAttentionScore)
-    
+
+REG_OP(CustomOp1)
+    .INPUT(x, TensorType::ALL())
+    .INPUT(shape, TensorType({DT_INT32, DT_INT64}))
+    .OUTPUT(y, TensorType::ALL())
+    .OP_END_FACTORY_REG(CustomOp1)
+
+REG_OP(CustomOp2)
+    .INPUT(x, TensorType::ALL())
+    .INPUT(shape, TensorType({DT_INT32, DT_INT64}))
+    .OUTPUT(y, TensorType::ALL())
+    .OP_END_FACTORY_REG(CustomOp2)
+
+REG_OP(CustomOp3)
+    .INPUT(x, TensorType::ALL())
+    .INPUT(shape, TensorType({DT_INT32, DT_INT64}))
+    .OUTPUT(y, TensorType::ALL())
+    .OP_END_FACTORY_REG(CustomOp3)
+
 }  // namespace ge 
 
 #endif  // GE_TESTS_FRAMEWORK_ESB_TEST_OPS_H_
