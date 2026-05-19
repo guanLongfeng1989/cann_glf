@@ -192,7 +192,7 @@ TEST_F(UtestPatternFusionPass, SingleNode_1Input_1Output_AfterInfershape) {
     }
     std::unique_ptr<Graph> Replacement(const unique_ptr<MatchResult> &match_result) override {
       auto replacement_graph = BuildReluReplacementWithStubInfer();
-      GE_ASSERT_SUCCESS(GeUtils::InferShape(*replacement_graph, *match_result->ToSubgraphBoundary()));
+      GE_ASSERT_SUCCESS(InferShapeForReplacementGraph(*replacement_graph, *match_result));
       return replacement_graph;
     }
   };
