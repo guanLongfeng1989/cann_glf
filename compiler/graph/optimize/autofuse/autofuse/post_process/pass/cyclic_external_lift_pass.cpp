@@ -60,6 +60,19 @@ Status GetBroadcastAxis(const AscGraph &graph, std::set<int64_t> &broadcast_axis
   return SUCCESS;
 }
 
+Status ReduceNodeExist(const AscGraph &graph){
+  for (const auto &node : graph.GetAllNodes()) {
+    auto node_name = node->GetName();
+    // auto node_name1 = node->GetNamePtr();
+    GELOGD("[line 66] node name:%s, node name1:%s",node->GetName().c_str(), node->GetNamePtr());
+    GELOGD("[line 67] graph name:%s", graph.GetName());
+    if (node_name.find("reduction") != std::string::npos || node_name.find("reduce") != std::string::npos) {
+      return SUCCESS;
+    }
+  }
+  return FAILED;
+}
+
 Status GetBroadcastAxisIndexAndRepeats(const AscGraph &graph, const std::set<int64_t> &broadcast_axis,
                                        std::set<size_t> &axis_index, std::vector<Expression> &graph_repeats) {
   const auto compute_graph = AscGraphUtils::GetComputeGraph(graph);
@@ -221,6 +234,12 @@ Status CheckBroadcastAxisInputRepeat(const AscGraph &graph, const std::set<size_
 // 4. 更新除Broadcast外轴repeat合strides
 // 5. 移动Broadcast到store，并且跟新topo id
 Status CyclicExternalLift(AscGraph &graph, [[maybe_unused]] const NodePtr &asc_node) {
+  // 如果有reduce,不做循环外提
+  if (ReduceNodeExist(graph) == SUCCESS) {
+    GELOGI("Graph %s does not need CyclicExternalLift cause of reduce.", graph.GetName().c_str());
+    return SUCCESS;
+  }
+
   std::set<int64_t> broadcast_axis;
   if (GetBroadcastAxis(graph, broadcast_axis) != SUCCESS) {
     GELOGI("Graph %s does not need CyclicExternalLift.", graph.GetName().c_str());
