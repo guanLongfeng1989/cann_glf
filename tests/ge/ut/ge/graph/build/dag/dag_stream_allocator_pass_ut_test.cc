@@ -219,4 +219,114 @@ TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_MERGE_STRATEGY_Unknown) {
   unsetenv("MINIDAG_MERGE_STRATEGY");
 }
 
+// --------------------
+// 场景 C：配置解析测试
+// --------------------
+
+/**
+ * 场景 C1: MINIDAG_STREAM_LIMIT 负值
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_Negative) {
+  setenv("MINIDAG_STREAM_LIMIT", "-1", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_STREAM_LIMIT");
+}
+
+/**
+ * 场景 C2: MINIDAG_STREAM_LIMIT 合理值
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_ValidValue) {
+  setenv("MINIDAG_STREAM_LIMIT", "16", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_STREAM_LIMIT");
+}
+
+/**
+ * 场景 C3: MINIDAG_STREAM_LIMIT 空字符串
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_EmptyString) {
+  setenv("MINIDAG_STREAM_LIMIT", "", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_STREAM_LIMIT");
+}
+
+/**
+ * 场景 C4: 同时设置多个环境变量
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MultipleEnvVars) {
+  setenv("MINIDAG_STREAM_LIMIT", "4", 1);
+  setenv("MINIDAG_MERGE_STRATEGY", "LoadBalance", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_STREAM_LIMIT");
+  unsetenv("MINIDAG_MERGE_STRATEGY");
+}
+
+/**
+ * 场景 C5: 空图多次执行
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_EmptyGraphMultipleTimes) {
+  auto graph = BuildGraphWithNodes();
+  ASSERT_NE(graph, nullptr);
+
+  for (int i = 0; i < 3; ++i) {
+    ge::StreamPassContext context(i);
+    auto ret = RunMiniDAGStreamPass(graph, context);
+    EXPECT_EQ(ret, ge::SUCCESS);
+  }
+}
+
+/**
+ * 场景 C6: 带 Data 节点的图
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithDataNode) {
+  auto graph = std::make_shared<ge::Graph>("data_test_graph");
+  ge::Operator data_op("data1", "Data");
+  ge::Operator add_op("add1", "Add");
+  (void)graph->AddNodeByOp(data_op);
+  (void)graph->AddNodeByOp(add_op);
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+}
+
+/**
+ * 场景 C7: 仅 NetOutput 节点
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_OnlyNetOutput) {
+  auto graph = std::make_shared<ge::Graph>("netoutput_only_graph");
+  ge::Operator netoutput_op("NetOutput", "NetOutput");
+  (void)graph->AddNodeByOp(netoutput_op);
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+}
+
 }  // namespace minidag
