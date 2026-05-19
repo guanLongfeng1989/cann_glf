@@ -84,8 +84,7 @@ third_class_where_custom
 ├── README.md
 ├── run.sh
 ├── ge
-│   ├── custom_op.cpp                    // EagerExecuteOp + CompilableOp 主流程实现
-│   ├── custom_op_compile_context_utils.cpp
+│   ├── custom_op.cpp                    // EagerExecuteOp + ShapeInferOp 主流程实现
 │   ├── where_like_custom.h              // WhereLikeCustom proto 定义
 │   └── where_like_custom_kernel.asc     // Ascend C kernel 源码
 └── session_run
@@ -95,7 +94,7 @@ third_class_where_custom
 重点文件：
 
 - `ge/custom_op.cpp`
-  自定义算子的核心主流程，实现 `Compile`、`Execute`、`InferShape` 和 `InferDataType`；其中 `Compile` 仅保留上下文信息打印，`Execute` 负责申请最大输出、shape buffer、调用 `.asc` 中导出的 launch wrapper，并在 kernel 完成后自行回读 shape buffer 更新输出 shape，`InferShape` / `InferDataType` 负责编译期输出 shape / dtype 推导。
+  自定义算子的核心主流程，实现 `Execute`、`InferShape` 和 `InferDataType`；其中 `Execute` 负责申请最大输出、shape buffer、调用 `.asc` 中导出的 launch wrapper，并在 kernel 完成后自行回读 shape buffer 更新输出 shape，`InferShape` / `InferDataType` 负责编译期输出 shape / dtype 推导。
 - `ge/where_like_custom_kernel.asc`
   device kernel 和 host 侧 launch wrapper 实现，负责写输出数据和 shape buffer。
 - `session_run/main.cc`

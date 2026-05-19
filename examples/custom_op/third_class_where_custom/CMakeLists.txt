@@ -61,7 +61,6 @@ endif()
 
 if(THIRD_CLASS_WHERE_BUILD_CUSTOM_OP)
   add_library(cust_opapi SHARED
-    ge/custom_op_compile_context_utils.cpp
     ge/custom_op.cpp
     ge/where_like_custom_kernel.asc
   )
@@ -69,7 +68,6 @@ if(THIRD_CLASS_WHERE_BUILD_CUSTOM_OP)
   target_compile_options(cust_opapi PRIVATE $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201>)
   target_compile_definitions(cust_opapi PRIVATE
     _GLIBCXX_USE_CXX11_ABI=0
-    $<$<COMPILE_LANGUAGE:ASC>:__ASCEND_C__>
   )
 
   if(ASCEND_HOME_PATH)

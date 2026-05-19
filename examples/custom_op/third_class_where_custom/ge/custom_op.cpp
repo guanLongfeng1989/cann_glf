@@ -8,22 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "where_like_custom.h"
-
-#include <cstdint>
 #include <iostream>
-
 #include "acl/acl_rt.h"
 #include "graph/custom_op.h"
+#include "where_like_custom.h"
 
 extern "C" void LaunchWhereLikeCustom(const void *x, void *y, void *shape_buffer, uint64_t element_count,
                                       void *stream);
-
-namespace custom_op_compile_context_utils {
-void DumpComputeNodeInfo(gert::OpCompileContext *ctx);
-void DumpCompileOption(gert::OpCompileContext *ctx, const char *option_key);
-void DumpPlatformInfos(gert::OpCompileContext *ctx);
-}  // namespace custom_op_compile_context_utils
 
 #define CHECK_ACL(x)                                                                  \
   do {                                                                                \
@@ -35,8 +26,6 @@ void DumpPlatformInfos(gert::OpCompileContext *ctx);
   } while (0)
 
 namespace {
-constexpr const char *kCompileOptionDeviceId = "ge.exec.deviceId";
-constexpr const char *kCompileOptionJitCompile = "ge.jit_compile";
 constexpr size_t kInputIndex = 0U;
 constexpr size_t kOutputIndex = 0U;
 constexpr int64_t kUnknownDim = -1;
@@ -99,7 +88,7 @@ ge::graphStatus UpdateOutputShapeFromDeviceBuffer(gert::Tensor *output, const vo
 }  // namespace
 
 namespace ge {
-class WhereLikeCustom : public EagerExecuteOp, public CompilableOp, public ShapeInferOp {
+class WhereLikeCustom : public EagerExecuteOp, public ShapeInferOp {
  public:
   graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
     if (ctx == nullptr) {
@@ -133,18 +122,6 @@ class WhereLikeCustom : public EagerExecuteOp, public CompilableOp, public Shape
                           static_cast<uint64_t>(element_count), ctx->GetStream());
     CHECK_ACL(aclrtSynchronizeStream(ctx->GetStream()));
     return UpdateOutputShapeFromDeviceBuffer(output_y, shape_buffer);
-  }
-
-  graphStatus Compile(gert::OpCompileContext *ctx) override {
-    if (ctx == nullptr) {
-      std::cerr << __FILE__ << ":" << __LINE__ << " Compile context is null" << std::endl;
-      return GRAPH_FAILED;
-    }
-    custom_op_compile_context_utils::DumpCompileOption(ctx, kCompileOptionDeviceId);
-    custom_op_compile_context_utils::DumpCompileOption(ctx, kCompileOptionJitCompile);
-    custom_op_compile_context_utils::DumpComputeNodeInfo(ctx);
-    custom_op_compile_context_utils::DumpPlatformInfos(ctx);
-    return GRAPH_SUCCESS;
   }
 
   graphStatus InferShape(gert::InferShapeContext *ctx) override {
