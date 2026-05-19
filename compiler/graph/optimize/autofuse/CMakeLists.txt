@@ -60,7 +60,6 @@ if (NOT DEFINED CMAKE_MODULE_PATH)
     set(CMAKE_MODULE_PATH
         ${CANN_3RD_LIB_PATH}/cmake/modules
         ${GE_METADEF_DIR}/cmake/modules
-        ${CODE_ROOT_DIR}/cmake/third_party/scripts/modules
     )
 endif()
 
