@@ -129,5 +129,13 @@ bool DecomposePass::MeetRequirements(const GNode &matched_node) {
   (void)matched_node;
   return true;
 }
+
+Status DecomposePass::InferShapeForReplacementGraph(const Graph &replacement_graph, const GNode &matched_node) {
+  auto node_ptr = NodeAdapter::GNode2Node(matched_node);
+  GE_ASSERT_NOTNULL(node_ptr);
+  auto boundary = BuildSubgraphBoundary(node_ptr);
+  GE_ASSERT_NOTNULL(boundary);
+  return FusionBasePass::InferShapeForReplacementGraph(replacement_graph, *boundary);
+}
 } // namespace fusion
 }  // namespace ge
