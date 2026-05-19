@@ -329,4 +329,146 @@ TEST(DagStreamAllocatorPassTest, RunPass_OnlyNetOutput) {
   EXPECT_EQ(ret, ge::SUCCESS);
 }
 
+/**
+ * 场景 C8: MINIDAG_STREAM_LIMIT 极小值
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_MinValue) {
+  setenv("MINIDAG_STREAM_LIMIT", "1", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_STREAM_LIMIT");
+}
+
+/**
+ * 场景 C9: MINIDAG_MERGE_STRATEGY 空字符串
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_MERGE_STRATEGY_Empty) {
+  setenv("MINIDAG_MERGE_STRATEGY", "", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_MERGE_STRATEGY");
+}
+
+/**
+ * 场景 C10: 多节点复杂图
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_ComplexMultiNodeGraph) {
+  auto graph = std::make_shared<ge::Graph>("complex_graph");
+
+  ge::Operator data1("data1", "Data");
+  ge::Operator data2("data2", "Data");
+  ge::Operator add1("add1", "Add");
+  ge::Operator add2("add2", "Add");
+  ge::Operator mul1("mul1", "Mul");
+  ge::Operator netoutput("NetOutput", "NetOutput");
+
+  (void)graph->AddNodeByOp(data1);
+  (void)graph->AddNodeByOp(data2);
+  (void)graph->AddNodeByOp(add1);
+  (void)graph->AddNodeByOp(add2);
+  (void)graph->AddNodeByOp(mul1);
+  (void)graph->AddNodeByOp(netoutput);
+
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+}
+
+/**
+ * 场景 C11: 带 Relu 节点的图
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithReluNode) {
+  auto graph = std::make_shared<ge::Graph>("relu_graph");
+
+  ge::Operator data("data", "Data");
+  ge::Operator relu("relu", "Relu");
+  ge::Operator netoutput("NetOutput", "NetOutput");
+
+  (void)graph->AddNodeByOp(data);
+  (void)graph->AddNodeByOp(relu);
+  (void)graph->AddNodeByOp(netoutput);
+
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+}
+
+/**
+ * 场景 C12: 不同 context stream id
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_DifferentStreamId) {
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  for (int stream_id = 0; stream_id < 5; ++stream_id) {
+    ge::StreamPassContext context(stream_id);
+    auto ret = RunMiniDAGStreamPass(graph, context);
+    EXPECT_EQ(ret, ge::SUCCESS);
+  }
+}
+
+/**
+ * 场景 C13: 带 Sigmoid 节点的图
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithSigmoidNode) {
+  auto graph = std::make_shared<ge::Graph>("sigmoid_graph");
+
+  ge::Operator data("data", "Data");
+  ge::Operator sigmoid("sigmoid", "Sigmoid");
+  ge::Operator netoutput("NetOutput", "NetOutput");
+
+  (void)graph->AddNodeByOp(data);
+  (void)graph->AddNodeByOp(sigmoid);
+  (void)graph->AddNodeByOp(netoutput);
+
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+}
+
+/**
+ * 场景 C14: MINIDAG_STREAM_LIMIT 超大整数
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_HugeInt) {
+  setenv("MINIDAG_STREAM_LIMIT", "2147483647", 1);
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_STREAM_LIMIT");
+}
+
+/**
+ * 场景 C15: 仅 Data 节点
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_OnlyDataNode) {
+  auto graph = std::make_shared<ge::Graph>("data_only_graph");
+  ge::Operator data_op("data_only", "Data");
+  (void)graph->AddNodeByOp(data_op);
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+}
+
 }  // namespace minidag
