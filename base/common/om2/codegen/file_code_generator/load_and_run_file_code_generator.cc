@@ -260,7 +260,8 @@ FunctionDef *LoadAndRunFileCodeGenerator::BuildAssembleLaunchConfig() const {
 
 StructDecl *LoadAndRunFileCodeGenerator::BuildExtInfoEntryDesc() const {
   return ast_.Struct("ExtInfoEntryDesc", {
-                                             ast_.Field("aicpu::FWKAdapter::FWKTaskExtInfoType", "info_type{aicpu::FWKAdapter::FWK_ADPT_EXT_SHAPE_TYPE}"),
+                                             ast_.Field("aicpu::FWKAdapter::FWKTaskExtInfoType",
+                                                        "info_type{aicpu::FWKAdapter::FWK_ADPT_EXT_SHAPE_TYPE}"),
                                              ast_.Field("uint32_t", "info_len{0U}"),
                                              ast_.Field("size_t", "offset{0UL}"),
                                              ast_.Field("const char *", "payload{nullptr}"),

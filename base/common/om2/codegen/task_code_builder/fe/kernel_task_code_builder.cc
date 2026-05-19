@@ -487,7 +487,6 @@ Status KernelTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
 }
 
 Status KernelTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
-  items.push_back(ast_.Field("constexpr int64_t", "kDImEndFlag = std::numeric_limits<int64_t>::min()"));
   items.push_back(BuildKernelTaskDistribute());
   items.push_back(
       ast_.Field("constexpr uint32_t", "kAicpuArgsExtInfoAddrOffset", ast_.UInt(kAicpuArgsExtInfoAddrOffset)));
@@ -920,8 +919,13 @@ Status KernelTaskCodeBuilder::AppendAicpuArgsCode(Arg iow_addr, const std::strin
               auto shape_var = shapes_var[static_cast<int64_t>(si)];
               items.emplace_back(ast_.Assign(shape_var.Attr("type"), static_cast<int32_t>(shapes[si].type)));
               for (uint32_t di = 0U; di < aicpu::FWKAdapter::kMaxShapeDims; ++di) {
-                items.emplace_back(ast_.Assign(shape_var.Attr("dims")[static_cast<int64_t>(di)],
-                                               static_cast<int64_t>(shapes[si].dims[di])));
+                const int64_t dim_value = shapes[si].dims[di];
+                if (dim_value == kDimEndFlag) {
+                  items.emplace_back(ast_.Assign(shape_var.Attr("dims")[static_cast<int64_t>(di)], "kDimEndFlag"));
+                } else {
+                  items.emplace_back(
+                      ast_.Assign(shape_var.Attr("dims")[static_cast<int64_t>(di)], static_cast<int64_t>(dim_value)));
+                }
               }
             }
             items.emplace_back(

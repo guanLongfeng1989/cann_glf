@@ -23,6 +23,7 @@ const std::string kAttrAicpuAllshape = "_AllShape";
 const std::string kTfSessionTask = "TfSessionTask";
 const int64_t kOffset = 8;
 const int32_t kWidthPerChar = 3;
+constexpr int64_t kDimEndFlag = std::numeric_limits<int64_t>::min();
 }  // namespace
 
 std::string KernelExTaskCodeBuilder::SerializeBytesToOctalString(const std::vector<uint8_t> &buffer) {
@@ -531,8 +532,13 @@ Status KernelExTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items)
               auto shape_var = shapes_var[static_cast<int64_t>(si)];
               items.emplace_back(ast_.Assign(shape_var.Attr("type"), static_cast<int32_t>(shapes[si].type)));
               for (uint32_t di = 0U; di < aicpu::FWKAdapter::kMaxShapeDims; ++di) {
-                items.emplace_back(ast_.Assign(shape_var.Attr("dims")[static_cast<int64_t>(di)],
-                                               static_cast<int64_t>(shapes[si].dims[di])));
+                const int64_t dim_value = shapes[si].dims[di];
+                if (dim_value == kDimEndFlag) {
+                  items.emplace_back(ast_.Assign(shape_var.Attr("dims")[static_cast<int64_t>(di)], "kDimEndFlag"));
+                } else {
+                  items.emplace_back(
+                      ast_.Assign(shape_var.Attr("dims")[static_cast<int64_t>(di)], static_cast<int64_t>(dim_value)));
+                }
               }
             }
             items.emplace_back(
