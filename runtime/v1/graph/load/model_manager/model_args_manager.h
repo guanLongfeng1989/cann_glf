@@ -198,6 +198,13 @@ class ModelArgsManager {
   void GenModelArgsAaddrAfterDistributed();
   Status ReportKernelLaunchOpProfilingData(const uint64_t begin_time) const;
   Status OnTaskDistributed(const size_t task_index, const TaskInfo *task_info);
+
+  // Integrate custom op args into unified args refresh flow
+  // Called after all tasks distributed, handles:
+  // - Same segment: merge with built-in args, verify continuity
+  // - Different segment: register separately, verify continuity
+  Status IntegrateCustomOpArgs();
+
   void SetAllocationHitCount(const uint64_t fm_hit_count, const uint64_t model_io_hit_count) {
     fm_hit_count_ = fm_hit_count;
     model_io_hit_count_ = model_io_hit_count;
@@ -337,12 +344,6 @@ void InitForUpdate();
   
   // Update addresses for different segment custom args (called after all Distribute)
   Status UpdateDifferentSegmentCustomArgsAddresses();
-  
-  // Integrate custom op args into unified args refresh flow
-  // Called after all tasks distributed, handles:
-  // - Same segment: merge with built-in args, verify continuity
-  // - Different segment: register separately, verify continuity
-  Status IntegrateCustomOpArgs();
   
   // Custom segment args info for segment_id != args_table_segment_id_
   struct CustomTaskArgsInfo {
