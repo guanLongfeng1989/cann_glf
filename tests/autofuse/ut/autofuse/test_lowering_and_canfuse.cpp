@@ -1898,4 +1898,64 @@ TEST_F(LoweringAndCanfuseUT, SliceWithMixedLoadTypes) {
   SetCurShapeEnvContext(nullptr);
 }
 
+// 构建Split后接Reshape-Add-Reshape再Concat的图
+// 输入: (4, 22, 15120) -> Split -> 4个(1, 22, 15120)
+// 每个分支: Reshape(22, 15120) -> Add(1, 15120) -> Reshape(22, 15120, 1)
+// 最后Concat成(22, 15120, 4)
+void BuildSplitReshapeAddConcatGraph() {
+  auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
+  data0.SetSymbolShape({"4", "22", "15120"});
+  auto size_splits = CreateConst(*es_graph_, ge::DT_INT64, {1}, std::vector<int64_t>{1, 1, 1, 1});
+  size_splits.SetSymbolShape({"4"});
+  auto split_dim = CreateConst(*es_graph_, ge::DT_INT64, {1}, std::vector<int64_t>{0});
+  split_dim.SetSymbolShape({"1"});
+  auto split_outputs = es::SplitV(data0, size_splits, split_dim, 4);
+
+  auto add_input = es_graph_->CreateInput(1, "add_input", nullptr);
+  add_input.SetSymbolShape({"1", "15120"});
+  auto shape1 = es_graph_->CreateInput(2, "shape1", nullptr);
+  shape1.SetSymbolShape({"2"});
+  auto shape2 = es_graph_->CreateInput(3, "shape2", nullptr);
+  shape2.SetSymbolShape({"3"});
+
+  std::vector<es::Tensor> reshape_outputs;
+  for (size_t i = 0U; i < split_outputs.size(); ++i) {
+    split_outputs[i].SetSymbolShape({"1", "22", "15120"});
+    auto reshape1 = es::Reshape(split_outputs[i], shape1);
+    reshape1.SetSymbolShape({"22", "15120"});
+    auto add = es::Add(reshape1, add_input);
+    add.SetSymbolShape({"22", "15120"});
+    auto reshape2 = es::Reshape(add, shape2);
+    reshape2.SetSymbolShape({"22", "15120", "1"});
+    reshape_outputs.push_back(reshape2);
+  }
+  auto concat = es::ConcatD(reshape_outputs, 2);
+  concat.SetSymbolShape({"22", "15120", "4"});
+  es_graph_->SetOutput(concat, 0);
+}
+
+// 测试Split后接Reshape-Add-Reshape再Concat的融合场景
+TEST_F(LoweringAndCanfuseUT, SplitReshapeAddConcat) {
+  BuildSplitReshapeAddConcatGraph();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(
+      std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  SetCurShapeEnvContext(nullptr);
+}
+
 }  // namespace ge

@@ -15,6 +15,42 @@
 
 namespace ge {
 namespace asc_adapt {
+inline bool IsLoadNodeNextToSplit(const NodePtr &node) {
+  if (node->GetType() != kLoadType) {
+    return false;
+  }
+  const auto out_anchor = node->GetOutDataAnchor(0);
+  if (out_anchor == nullptr) {
+    return false;
+  }
+  for (const auto &peer_in_anchor : out_anchor->GetPeerInDataAnchors()) {
+    const auto peer_in_node = peer_in_anchor->GetOwnerNode();
+    if ((peer_in_node != nullptr) && (peer_in_node->GetType() == kSplitType)) {
+      GELOGD("load node %s next node is split.", node->GetName().c_str());
+      return true;
+    }
+  }
+  return false;
+}
+
+inline bool IsDataNodeNextToSplit(const NodePtr &node) {
+  if (node->GetType() != kDataType) {
+    return false;
+  }
+  const auto out_anchor = node->GetOutDataAnchor(0);
+  if (out_anchor == nullptr) {
+    return false;
+  }
+  for (const auto &peer_in_anchor : out_anchor->GetPeerInDataAnchors()) {
+    const auto peer_in_node = peer_in_anchor->GetOwnerNode();
+    if ((peer_in_node != nullptr) && (peer_in_node->GetType() == kLoadType) && IsLoadNodeNextToSplit(peer_in_node)) {
+      GELOGD("data node %s next node is load which is next to split.", node->GetName().c_str());
+      return true;
+    }
+  }
+  return false;
+}
+
 inline Status UpdateStridesByReapeats(const std::vector<ge::Expression> &repeats,
                                       std::vector<ge::Expression> &strides) {
   strides.clear();
@@ -266,6 +302,45 @@ inline Status GetInvalidAxis(AscGraph &asc_graph, std::vector<int64_t> &graph_in
   return SUCCESS;
 }
 
+inline Status GetInvalidAxisWithoutSplit(AscGraph &asc_graph, std::vector<int64_t> &graph_invalid_axis_id) {
+  const auto graph_attr = AscGraphUtils::GetComputeGraph(asc_graph)->GetAttrsGroup<AscGraphAttr>();
+  GE_ASSERT_NOTNULL(graph_attr);
+  auto size_t = graph_attr->axis.size();
+  if (size_t <= 1U) {
+    GELOGI("graph axis size <= 1, no need to del invalid axis, in graph %s.", asc_graph.GetName().c_str());
+    return SUCCESS;
+  }
+  for (auto idx = 0U; idx < size_t; idx++) {
+    const auto &axis_info = graph_attr->axis[idx];
+    if (!BackendUtils::IsEqOne(axis_info->size)) { // 仅处理非1repeat的轴经过split后变成1repeat的轴，原本是1repeat的轴走统一的无效轴删除
+      // 有transpose节点，transpose节点可能改变该轴的index，所以不能直接用index，需要用axis id
+      graph_invalid_axis_id.push_back(axis_info->id);
+    }
+  }
+  GELOGI("before update with node tensor info, graph invalid axis id %s in graph %s.",
+         (AutofuseUtils::VectorToStr(graph_invalid_axis_id)).c_str(), asc_graph.GetName().c_str());
+
+  for (const auto &node : AscGraphUtils::GetComputeGraph(asc_graph)->GetAllNodes()) {
+    if (graph_invalid_axis_id.empty()) {
+      return SUCCESS;
+    }
+    // torch data 没有任何轴或者node属性信息，直接跳过
+    if (BackendUtils::IsOutputNode(node) || (node->GetType() == kScalarType) || (node->GetType() == kDataType) ||
+        (node->GetType() == kSplitType)) {
+      continue;
+    }
+    // load节点后面是split则跳过
+    if (IsLoadNodeNextToSplit(node)) {
+      GELOGD("load node %s next node is split, skip update invalid indices.", node->GetName().c_str());
+      continue;
+    }
+    GE_ASSERT_SUCCESS(UpdateInvalidIndices(node, graph_invalid_axis_id));
+  }
+  GELOGI("after update with node tensor info for non-split nodes, graph invalid axis id %s in graph %s.",
+         (AutofuseUtils::VectorToStr(graph_invalid_axis_id)).c_str(), asc_graph.GetName().c_str());
+  return SUCCESS;
+}
+
 inline Status FlashContinueNodeAxis(std::vector<int64_t> &axis, const std::vector<int64_t> &graph_invalid_axis_id) {
   for (const auto &deleted_axis_id : graph_invalid_axis_id) {
     for (auto &axis_id : axis) {
@@ -371,6 +446,33 @@ inline Status RemoveInvalidAxis(AscGraph &asc_graph, const std::vector<int64_t> 
   for (const auto &node : AscGraphUtils::GetComputeGraph(asc_graph)->GetAllNodes()) {
     // torch data 没有任何轴或者node属性信息，直接跳过； gather data在前面特殊处理了
     if (IsTorchDataType(node)) {
+      continue;
+    }
+    GE_ASSERT_SUCCESS(RemoveNodeInvalidAxis(node, graph_invalid_axis_id));
+  }
+  return SUCCESS;
+}
+
+inline Status RemoveInvalidAxisWithoutSplit(AscGraph &asc_graph, const std::vector<int64_t> &graph_invalid_axis_id) {
+  if (graph_invalid_axis_id.empty()) {
+    return SUCCESS;
+  }
+  for (const auto &node : AscGraphUtils::GetComputeGraph(asc_graph)->GetAllNodes()) {
+    // torch data 没有任何轴或者node属性信息，直接跳过； gather data在前面特殊处理了
+    if (IsTorchDataType(node)) {
+      continue;
+    }
+    if ((node->GetType() == kSplitType)) {
+      continue;
+    }
+    // load节点后面是split则跳过
+    if (IsLoadNodeNextToSplit(node)) {
+      GELOGD("load node %s next node is split, skip update remove indices.", node->GetName().c_str());
+      continue;
+    }
+    // data节点后面是连着split的load则跳过
+    if (IsDataNodeNextToSplit(node)) {
+      GELOGD("data node %s next node is split, skip update remove indices.", node->GetName().c_str());
       continue;
     }
     GE_ASSERT_SUCCESS(RemoveNodeInvalidAxis(node, graph_invalid_axis_id));
@@ -573,6 +675,13 @@ inline Status GetAndRemoveInvalidAxis(AscGraph &asc_graph, const NodePtr &asc_no
     if (fallback_node_to_transpose_info.empty()) {
       GELOGI("graph %s fuse type has no transpose, don't RemoveInvalidAxis.", asc_graph.GetName().c_str());
       return SUCCESS;
+    }
+    // 0.3、有轴交换的split原本非repeat为1的轴但是非链接split的load和data外的其他节点对应的split的轴均为1场景无效轴删除
+    if (autofuse_attr->HasFuseType(loop::FuseType::kSplit)) {
+      GELOGI("graph %s fuse type is split, do RemoveInvalidAxis.", asc_graph.GetName().c_str());
+      std::vector<int64_t> graph_invalid_axis_id_without_split;
+      GE_ASSERT_SUCCESS(GetInvalidAxisWithoutSplit(asc_graph, graph_invalid_axis_id_without_split));
+      GE_ASSERT_SUCCESS(RemoveInvalidAxisWithoutSplit(asc_graph, graph_invalid_axis_id_without_split));
     }
   }
   // 1、无效轴处理流程前需要把gather的data1和data2特殊补轴处理,并找出data2节点
