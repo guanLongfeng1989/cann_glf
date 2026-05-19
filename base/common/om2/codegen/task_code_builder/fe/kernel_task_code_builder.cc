@@ -733,21 +733,10 @@ Status KernelTaskCodeBuilder::BuildAddrGenInfoForInstance(const AddrSemantic &se
 Status KernelTaskCodeBuilder::BuildAddrGenInfoForIoTensor(const AddrSemantic &semantic,
                                                           RenderedAddrInfo &addr_gen_info) const {
   GE_ASSERT_TRUE(semantic.tensor_info.has_value(), "[OM2] Tensor info is required for io tensor render.");
-  const auto &tensor_info = *semantic.tensor_info;
-  const std::string shape_var_name = semantic.symbol_hint + "_shape";
   auto &base_ptr = (semantic.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM))
                        ? session_scope_mem_ptr_ : total_dev_mem_ptr_;
   addr_gen_info.tensor_var_name = semantic.symbol_hint;
-  addr_gen_info.nodes.emplace_back(
-      ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
-  addr_gen_info.nodes.emplace_back(
-      ast_.VarDecl("Om2Tensor", semantic.symbol_hint, ast_.Call("BuildOm2Tensor", {
-          GetAddr(base_ptr, semantic.mem_offset),
-          ast_.ULong(tensor_info.size),
-          tensor_info.data_type,
-          tensor_info.format,
-          ast_.Var("std::vector<int64_t>", shape_var_name)})));
-  return SUCCESS;
+  return AppendGertTensorDecl(semantic, GetAddr(base_ptr, semantic.mem_offset), addr_gen_info.nodes);
 }
 
 Status KernelTaskCodeBuilder::BuildAddrGenInfoForFftsAddr(const AddrSemantic &semantic,
@@ -817,7 +806,7 @@ Expr *KernelTaskCodeBuilder::BuildTaskIoEntries(const std::vector<AddrSemantic> 
       continue;
     }
     entries.emplace_back(std::vector<Arg>{
-        ast_.Var("Om2Tensor", addr.symbol_hint).Addr(),
+        GertTensorAsVoidPtr(addr.symbol_hint),
         std::to_string(addr.tensor_info->args_offset) + "U"});
   }
   return ast_.InitList(entries);

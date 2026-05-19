@@ -11,6 +11,7 @@
 #include "framework/runtime/dump/exception_dump_impl.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/runtime/dump/dump_config.h"
+#include "exe_graph/runtime/tensor.h"
 #include <dump/adump_api.h>
 #include "common/dump/adump_opinfo_builder.h"
 #include "runtime/kernel.h"
@@ -46,13 +47,14 @@ void BuildInputTensorInfos(const Om2TaskInfo& task_info, std::vector<Adx::Tensor
   for (uint32_t i = 0; i < task_info.input_num; ++i) {
     if (task_info.inputs != nullptr && task_info.inputs[i].tensor != nullptr) {
       Adx::TensorInfoV2 tensor_info{};
-      tensor_info.tensorSize = task_info.inputs[i].tensor->size;
-      tensor_info.dataType = static_cast<ge::DataType>(task_info.inputs[i].tensor->data_type);
-      tensor_info.format = static_cast<ge::Format>(task_info.inputs[i].tensor->format);
+      const auto *tensor = static_cast<const gert::Tensor *>(task_info.inputs[i].tensor);
+      tensor_info.tensorSize = tensor->GetSize();
+      tensor_info.dataType = tensor->GetDataType();
+      tensor_info.format = tensor->GetStorageFormat();
       tensor_info.placement = gert::TensorPlacement::kOnDeviceHbm;
       tensor_info.type = Adx::TensorType::INPUT;
       tensor_info.argsOffSet = task_info.inputs[i].offset;
-      tensor_info.tensorAddr = reinterpret_cast<int64_t*>(static_cast<uintptr_t>(task_info.inputs[i].tensor->device_address));
+      tensor_info.tensorAddr = static_cast<int64_t *>(const_cast<void *>(tensor->GetAddr()));
       tensor_infos.push_back(tensor_info);
     }
   }
@@ -62,13 +64,14 @@ void BuildOutputTensorInfos(const Om2TaskInfo& task_info, std::vector<Adx::Tenso
   for (uint32_t i = 0; i < task_info.output_num; ++i) {
     if (task_info.outputs != nullptr && task_info.outputs[i].tensor != nullptr) {
       Adx::TensorInfoV2 tensor_info{};
-      tensor_info.tensorSize = task_info.outputs[i].tensor->size;
-      tensor_info.dataType = static_cast<ge::DataType>(task_info.outputs[i].tensor->data_type);
-      tensor_info.format = static_cast<ge::Format>(task_info.outputs[i].tensor->format);
+      const auto *tensor = static_cast<const gert::Tensor *>(task_info.outputs[i].tensor);
+      tensor_info.tensorSize = tensor->GetSize();
+      tensor_info.dataType = tensor->GetDataType();
+      tensor_info.format = tensor->GetStorageFormat();
       tensor_info.placement = gert::TensorPlacement::kOnDeviceHbm;
       tensor_info.type = Adx::TensorType::OUTPUT;
       tensor_info.argsOffSet = task_info.outputs[i].offset;
-      tensor_info.tensorAddr = reinterpret_cast<int64_t*>(static_cast<uintptr_t>(task_info.outputs[i].tensor->device_address));
+      tensor_info.tensorAddr = static_cast<int64_t *>(const_cast<void *>(tensor->GetAddr()));
       tensor_infos.push_back(tensor_info);
     }
   }
@@ -89,6 +92,15 @@ void BuildWorkspaceTensorInfos(const Om2TaskInfo& task_info, std::vector<Adx::Te
       tensor_infos.push_back(tensor_info);
     }
   }
+}
+
+std::vector<int64_t> GetDimsFromGertShape(const gert::Shape &shape) {
+  std::vector<int64_t> dims;
+  dims.reserve(shape.GetDimNum());
+  for (size_t i = 0U; i < shape.GetDimNum(); ++i) {
+    dims.emplace_back(shape.GetDim(i));
+  }
+  return dims;
 }
 }  // namespace
 
@@ -125,21 +137,12 @@ Status ExceptionDumpImpl::SaveOpInfo(const Om2TaskInfo& task_info) {
       GELOGE(PARAM_INVALID, "[Check][Param] OM2 task input tensor is null, index=%u.", i);
       return PARAM_INVALID;
     }
-    const auto &tensor = *entry.tensor;
-    if ((tensor.shape_dims_num > 0U) && (tensor.shape_dims == nullptr)) {
-      GELOGE(PARAM_INVALID, "[Check][Param] OM2 task input tensor shape dims is null, index=%u, dims_num=%u.",
-             i, tensor.shape_dims_num);
-      return PARAM_INVALID;
-    }
-    op_info.input_addrs.emplace_back(reinterpret_cast<void*>(tensor.device_address));
-    op_info.input_size.emplace_back(tensor.size);
-    op_info.input_data_type.emplace_back(static_cast<ge::DataType>(tensor.data_type));
-    op_info.input_format.emplace_back(static_cast<ge::Format>(tensor.format));
-    std::vector<int64_t> shape;
-    for (uint32_t j = 0; j < tensor.shape_dims_num; ++j) {
-      shape.emplace_back(tensor.shape_dims[j]);
-    }
-    op_info.input_shape.emplace_back(shape);
+    const auto *tensor = static_cast<const gert::Tensor *>(entry.tensor);
+    op_info.input_addrs.emplace_back(const_cast<void *>(tensor->GetAddr()));
+    op_info.input_size.emplace_back(tensor->GetSize());
+    op_info.input_data_type.emplace_back(tensor->GetDataType());
+    op_info.input_format.emplace_back(tensor->GetStorageFormat());
+    op_info.input_shape.emplace_back(GetDimsFromGertShape(tensor->GetStorageShape()));
   }
 
   if ((task_info.output_num > 0U) && (task_info.outputs == nullptr)) {
@@ -152,21 +155,12 @@ Status ExceptionDumpImpl::SaveOpInfo(const Om2TaskInfo& task_info) {
       GELOGE(PARAM_INVALID, "[Check][Param] OM2 task output tensor is null, index=%u.", i);
       return PARAM_INVALID;
     }
-    const auto &tensor = *entry.tensor;
-    if ((tensor.shape_dims_num > 0U) && (tensor.shape_dims == nullptr)) {
-      GELOGE(PARAM_INVALID, "[Check][Param] OM2 task output tensor shape dims is null, index=%u, dims_num=%u.",
-             i, tensor.shape_dims_num);
-      return PARAM_INVALID;
-    }
-    op_info.output_addrs.emplace_back(reinterpret_cast<void*>(tensor.device_address));
-    op_info.output_size.emplace_back(tensor.size);
-    op_info.output_data_type.emplace_back(static_cast<ge::DataType>(tensor.data_type));
-    op_info.output_format.emplace_back(static_cast<ge::Format>(tensor.format));
-    std::vector<int64_t> shape;
-    for (uint32_t j = 0; j < tensor.shape_dims_num; ++j) {
-      shape.push_back(tensor.shape_dims[j]);
-    }
-    op_info.output_shape.push_back(shape);
+    const auto *tensor = static_cast<const gert::Tensor *>(entry.tensor);
+    op_info.output_addrs.emplace_back(const_cast<void *>(tensor->GetAddr()));
+    op_info.output_size.emplace_back(tensor->GetSize());
+    op_info.output_data_type.emplace_back(tensor->GetDataType());
+    op_info.output_format.emplace_back(tensor->GetStorageFormat());
+    op_info.output_shape.push_back(GetDimsFromGertShape(tensor->GetStorageShape()));
   }
 
   // 保存 workspace 信息
