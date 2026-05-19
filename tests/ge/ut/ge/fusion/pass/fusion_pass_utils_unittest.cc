@@ -13,6 +13,8 @@
 #include <vector>
 #include "ge/fusion/pass/fusion_pass_utils.h"
 #include "graph/op_desc.h"
+#include "graph/utils/attr_utils.h"
+#include "graph/debug/ge_attr_define.h"
 #include "graph/utils/node_adapter.h"
 #include "graph_builder_utils.h"
 #include "graph/fusion/fusion_utils.h"
@@ -62,6 +64,32 @@ std::vector<GNode> ToGNodes(const std::vector<NodePtr> &nodes) {
   }
   return g_nodes;
 }
+
+ComputeGraphPtr BuildTwoGraphs(std::vector<NodePtr> &graph1_nodes, std::vector<NodePtr> &graph2_nodes) {
+  graph1_nodes.clear();
+  graph2_nodes.clear();
+  ut::GraphBuilder builder1("graph_1");
+  const auto data1 = builder1.AddNode("data1", "Data", 0, 1);
+  const auto add1 = builder1.AddNode("add1", "Add", 1, 1);
+  const auto netoutput1 = builder1.AddNode("netoutput1", "NetOutput", 1, 0);
+  builder1.AddDataEdge(data1, 0, add1, 0);
+  builder1.AddDataEdge(add1, 0, netoutput1, 0);
+  const auto graph1 = builder1.GetGraph();
+  graph1_nodes = {add1};
+
+  ut::GraphBuilder builder2("graph_2");
+  const auto data2 = builder2.AddNode("data2", "Data", 0, 1);
+  const auto add2 = builder2.AddNode("add2", "Add", 1, 1);
+  const auto netoutput2 = builder2.AddNode("netoutput2", "NetOutput", 1, 0);
+  builder2.AddDataEdge(data2, 0, add2, 0);
+  builder2.AddDataEdge(add2, 0, netoutput2, 0);
+  const auto graph2 = builder2.GetGraph();
+  graph2_nodes = {add2};
+
+  // return graph1 for convenience; callers can use both node vectors.
+  (void)graph2;
+  return graph1;
+}
 }  // namespace
 
 class UtestFusionPassUtils : public testing::Test {
@@ -89,6 +117,57 @@ TEST_F(UtestFusionPassUtils, CanFuseFailedWhenWillCauseCycle) {
   EXPECT_THAT(std::string(reason), testing::HasSubstr("cycle"));
 }
 
+TEST_F(UtestFusionPassUtils, CanFuseFailedOnEmptyNodesBeforeFuse) {
+  AscendString failed_reason;
+  EXPECT_FALSE(FusionPassUtils::CanFuse({}, failed_reason));
+  const auto *reason = failed_reason.GetString();
+  ASSERT_NE(reason, nullptr);
+  EXPECT_THAT(std::string(reason), testing::HasSubstr("empty"));
+}
+
+TEST_F(UtestFusionPassUtils, CanFuseFailedOnInvalidGNode) {
+  AscendString failed_reason;
+  EXPECT_FALSE(FusionPassUtils::CanFuse({GNode()}, failed_reason));
+  const auto *reason = failed_reason.GetString();
+  ASSERT_NE(reason, nullptr);
+  EXPECT_THAT(std::string(reason), testing::HasSubstr("convert"));
+}
+
+TEST_F(UtestFusionPassUtils, CanFuseFailedOnNodesBelongToDifferentGraphs) {
+  std::vector<NodePtr> graph1_nodes;
+  std::vector<NodePtr> graph2_nodes;
+  const auto graph1 = BuildTwoGraphs(graph1_nodes, graph2_nodes);
+  ASSERT_NE(graph1, nullptr);
+  ASSERT_EQ(graph1_nodes.size(), 1U);
+  ASSERT_EQ(graph2_nodes.size(), 1U);
+
+  AscendString failed_reason;
+  EXPECT_FALSE(FusionPassUtils::CanFuse(ToGNodes({graph1_nodes[0], graph2_nodes[0]}), failed_reason));
+  const auto *reason = failed_reason.GetString();
+  ASSERT_NE(reason, nullptr);
+  EXPECT_THAT(std::string(reason), testing::HasSubstr("different graphs"));
+}
+
+TEST_F(UtestFusionPassUtils, CanFuseFailedOnIsSupportFuseFailed) {
+  std::vector<NodePtr> before_nodes;
+  const auto graph = BuildLinearGraph(before_nodes);
+  ASSERT_NE(graph, nullptr);
+  ASSERT_EQ(before_nodes.size(), 2U);
+  ASSERT_NE(before_nodes[0], nullptr);
+  ASSERT_NE(before_nodes[1], nullptr);
+
+  // Trigger ComputeGraphImpl::IsSupportFuse failure by conflicting USER_STREAM_LABEL.
+  (void)AttrUtils::SetStr(before_nodes[0]->GetOpDesc(), public_attr::USER_STREAM_LABEL, "stream_a");
+  (void)AttrUtils::SetStr(before_nodes[1]->GetOpDesc(), public_attr::USER_STREAM_LABEL, "stream_b");
+
+  AscendString failed_reason;
+  EXPECT_FALSE(FusionPassUtils::CanFuse(ToGNodes(before_nodes), failed_reason));
+  const auto *reason = failed_reason.GetString();
+  ASSERT_NE(reason, nullptr);
+  EXPECT_THAT(std::string(reason), testing::HasSubstr("stream_a"));
+  EXPECT_THAT(std::string(reason), testing::HasSubstr("stream_b"));
+}
+
 TEST_F(UtestFusionPassUtils, ReportFuseWithoutAfterFuseUseUpdate) {
   std::vector<NodePtr> before_nodes;
   const auto graph = BuildLinearGraph(before_nodes);
@@ -99,6 +178,25 @@ TEST_F(UtestFusionPassUtils, ReportFuseWithoutAfterFuseUseUpdate) {
 
   EXPECT_TRUE(FusionPassUtils::ReportFuse(ToGNodes(before_nodes), AscendString("ut_pass")));
   EXPECT_EQ(detector->connectivity_->impl_->used_, used_before);
+}
+
+TEST_F(UtestFusionPassUtils, ReportFuseFailedOnEmptyNodesBeforeFuse) {
+  EXPECT_FALSE(FusionPassUtils::ReportFuse({}, AscendString("ut_pass")));
+}
+
+TEST_F(UtestFusionPassUtils, ReportFuseFailedOnInvalidGNode) {
+  EXPECT_FALSE(FusionPassUtils::ReportFuse({GNode()}, AscendString("ut_pass")));
+}
+
+TEST_F(UtestFusionPassUtils, ReportFuseFailedOnNodesBelongToDifferentGraphs) {
+  std::vector<NodePtr> graph1_nodes;
+  std::vector<NodePtr> graph2_nodes;
+  const auto graph1 = BuildTwoGraphs(graph1_nodes, graph2_nodes);
+  ASSERT_NE(graph1, nullptr);
+  ASSERT_EQ(graph1_nodes.size(), 1U);
+  ASSERT_EQ(graph2_nodes.size(), 1U);
+
+  EXPECT_FALSE(FusionPassUtils::ReportFuse(ToGNodes({graph1_nodes[0], graph2_nodes[0]}), AscendString("ut_pass")));
 }
 
 TEST_F(UtestFusionPassUtils, ReportFuseWithAfterFuseUseExpandAndUpdate) {
@@ -117,6 +215,34 @@ TEST_F(UtestFusionPassUtils, ReportFuseWithAfterFuseUseExpandAndUpdate) {
 
   EXPECT_TRUE(FusionPassUtils::ReportFuse(ToGNodes(before_nodes), after_fuse, AscendString("ut_pass")));
   EXPECT_EQ(detector->connectivity_->impl_->used_, used_before + 1U);
+}
+
+TEST_F(UtestFusionPassUtils, ReportFuseWithAfterFuseFailedOnEmptyAfterFuse) {
+  std::vector<NodePtr> before_nodes;
+  const auto graph = BuildLinearGraph(before_nodes);
+  ASSERT_NE(graph, nullptr);
+  EXPECT_FALSE(FusionPassUtils::ReportFuse(ToGNodes(before_nodes), {}, AscendString("ut_pass")));
+}
+
+TEST_F(UtestFusionPassUtils, ReportFuseWithAfterFuseFailedOnInvalidAfterFuseGNode) {
+  std::vector<NodePtr> before_nodes;
+  const auto graph = BuildLinearGraph(before_nodes);
+  ASSERT_NE(graph, nullptr);
+  EXPECT_FALSE(FusionPassUtils::ReportFuse(ToGNodes(before_nodes), {GNode()}, AscendString("ut_pass")));
+}
+
+TEST_F(UtestFusionPassUtils, ReportFuseWithAfterFuseFailedOnNodesBelongToDifferentGraphs) {
+  std::vector<NodePtr> graph1_nodes;
+  std::vector<NodePtr> graph2_nodes;
+  const auto graph1 = BuildTwoGraphs(graph1_nodes, graph2_nodes);
+  ASSERT_NE(graph1, nullptr);
+  ASSERT_EQ(graph1_nodes.size(), 1U);
+  ASSERT_EQ(graph2_nodes.size(), 1U);
+
+  // before in graph1, after in graph2 -> should fail
+  EXPECT_FALSE(FusionPassUtils::ReportFuse(ToGNodes({graph1_nodes[0]}),
+                                          ToGNodes({graph2_nodes[0]}),
+                                          AscendString("ut_pass")));
 }
 }  // namespace fusion
 }  // namespace ge
