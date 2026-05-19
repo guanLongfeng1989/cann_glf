@@ -60,6 +60,28 @@ Status GetBroadcastAxis(const AscGraph &graph, std::set<int64_t> &broadcast_axis
   return SUCCESS;
 }
 
+Status ReduceNodeExist(const AscGraph &graph){
+  for (const auto &node : graph.GetAllNodes()) {
+    // auto node_name = node->GetName();
+    // auto node_name1 = node->GetNamePtr();
+    GELOGD("[line 66] node name:%s, node name1:%s",node->GetName().c_str(), node->GetNamePtr());
+    GELOGD("[line 67] graph name:%s", graph.GetName().c_str());
+    if (strstr(node->GetName().c_str(),"Mean") != nullptr || strstr(node->GetName().c_str(),"Max") != nullptr) {
+      GELOGD("line[70] reduce exist");
+      return SUCCESS;
+    }
+    if (strstr(node->GetNamePtr(),"Mean") != nullptr || strstr(node->GetNamePtr(),"Max") != nullptr) {
+      GELOGD("line[74] reduce exist");
+      return SUCCESS;
+    }
+    if (node->GetName().find("Mean") != std::string::npos || node->GetName().find("Max") != std::string::npos) {
+      GELOGD("line[77] reduce exist");
+      return SUCCESS;
+    }
+  }
+  return FAILED;
+}
+
 Status GetBroadcastAxisIndexAndRepeats(const AscGraph &graph, const std::set<int64_t> &broadcast_axis,
                                        std::set<size_t> &axis_index, std::vector<Expression> &graph_repeats) {
   const auto compute_graph = AscGraphUtils::GetComputeGraph(graph);
@@ -221,6 +243,12 @@ Status CheckBroadcastAxisInputRepeat(const AscGraph &graph, const std::set<size_
 // 4. 更新除Broadcast外轴repeat合strides
 // 5. 移动Broadcast到store，并且跟新topo id
 Status CyclicExternalLift(AscGraph &graph, [[maybe_unused]] const NodePtr &asc_node) {
+  // 如果有reduce,不做循环外提
+  if (ReduceNodeExist(graph) == SUCCESS) {
+    GELOGI("Graph %s does not need CyclicExternalLift cause of reduce.", graph.GetName().c_str());
+    return SUCCESS;
+  }
+
   std::set<int64_t> broadcast_axis;
   if (GetBroadcastAxis(graph, broadcast_axis) != SUCCESS) {
     GELOGI("Graph %s does not need CyclicExternalLift.", graph.GetName().c_str());
