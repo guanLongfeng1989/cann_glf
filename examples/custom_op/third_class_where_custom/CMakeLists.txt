@@ -1,5 +1,6 @@
-cmake_minimum_required(VERSION 3.14)
-project(third_class_where_custom LANGUAGES CXX)
+cmake_minimum_required(VERSION 3.16)
+find_package(ASC REQUIRED)
+project(third_class_where_custom LANGUAGES ASC CXX)
 
 option(THIRD_CLASS_WHERE_BUILD_CUSTOM_OP "Build libcust_opapi.so for GE" ON)
 option(THIRD_CLASS_WHERE_BUILD_SESSION_RUN "Build direct Session::RunGraph demo" ON)
@@ -42,9 +43,7 @@ set(CUSTOM_OP_OUTPUT_DIR "${PROJECT_OUTPUT_DIR}/op_graph/lib/${OPP_OS_TYPE}/${OP
 file(MAKE_DIRECTORY "${CUSTOM_OP_OUTPUT_DIR}")
 set(CUSTOM_OP_INCLUDE_DIR "${PROJECT_OUTPUT_DIR}/op_graph/include")
 file(MAKE_DIRECTORY "${CUSTOM_OP_INCLUDE_DIR}")
-set(KERNEL_SOURCE_FILE "${CMAKE_SOURCE_DIR}/ge/where_like_custom_kernel.asc")
 set(OP_PROTO_HEADER_SOURCE_FILE "${CMAKE_SOURCE_DIR}/ge/where_like_custom.h")
-configure_file("${KERNEL_SOURCE_FILE}" "${CUSTOM_OP_OUTPUT_DIR}/where_like_custom_kernel.asc" COPYONLY)
 configure_file("${OP_PROTO_HEADER_SOURCE_FILE}" "${CUSTOM_OP_INCLUDE_DIR}/where_like_custom.h" COPYONLY)
 
 set(ASCEND_HOME_PATH_OVERRIDE "" CACHE PATH "Optional ASCEND_HOME_PATH override")
@@ -64,9 +63,14 @@ if(THIRD_CLASS_WHERE_BUILD_CUSTOM_OP)
   add_library(cust_opapi SHARED
     ge/custom_op_compile_context_utils.cpp
     ge/custom_op.cpp
+    ge/where_like_custom_kernel.asc
   )
   target_compile_options(cust_opapi PRIVATE ${COMMON_COMPILE_OPTIONS})
-  target_compile_definitions(cust_opapi PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
+  target_compile_options(cust_opapi PRIVATE $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201>)
+  target_compile_definitions(cust_opapi PRIVATE
+    _GLIBCXX_USE_CXX11_ABI=0
+    $<$<COMPILE_LANGUAGE:ASC>:__ASCEND_C__>
+  )
 
   if(ASCEND_HOME_PATH)
     target_include_directories(cust_opapi PRIVATE
@@ -80,7 +84,7 @@ if(THIRD_CLASS_WHERE_BUILD_CUSTOM_OP)
     target_link_libraries(cust_opapi PRIVATE
       -Wl,--no-as-needed
       ascendcl
-      acl_rtc
+      ascendc_runtime
       lowering
       register
       gert
@@ -96,7 +100,6 @@ if(THIRD_CLASS_WHERE_BUILD_CUSTOM_OP)
     ARCHIVE_OUTPUT_DIRECTORY "${CUSTOM_OP_OUTPUT_DIR}"
   )
 
-  install(FILES "${KERNEL_SOURCE_FILE}" DESTINATION "${CUSTOM_OP_OUTPUT_DIR}")
   install(FILES "${OP_PROTO_HEADER_SOURCE_FILE}" DESTINATION "${CUSTOM_OP_INCLUDE_DIR}")
 endif()
 
