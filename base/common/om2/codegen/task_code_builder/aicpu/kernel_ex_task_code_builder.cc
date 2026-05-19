@@ -466,12 +466,16 @@ Status KernelExTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items)
   items.emplace_back(ast_.VarDecl(kernel_ex_task_info_str_var,
     Arg::StringLiteral(SerializeBytesToOctalString(kernel_ex_task_info_buffer))));
 
-  // Ext info: per-entry TLV structure with direct field assignment
+  // Ext info: declare buffer + ExtInfoEntryDesc array, then call FillExtInfoBuffer
   const std::string ext_info_data_var_name = "op" + std::to_string(op_index) + "_ext_info_data";
   auto ext_info_data_var = ast_.Var("std::vector<uint8_t>", ext_info_data_var_name);
   items.emplace_back(ast_.VarDecl(ext_info_data_var));
   if (!ext_info_entries_.empty()) {
     items.emplace_back(ext_info_data_var.Resize(static_cast<int64_t>(ext_info_len_)));
+    const std::string entries_base_name = "op" + std::to_string(op_index) + "_ext_entries";
+    items.emplace_back(ast_.VarDecl("ExtInfoEntryDesc",
+      entries_base_name + "[" + std::to_string(ext_info_entries_.size()) + "]", ast_.InitList({})));
+    auto entries_var = ast_.Var("ExtInfoEntryDesc", entries_base_name);
     for (size_t ei = 0; ei < ext_info_entries_.size(); ++ei) {
       const auto &entry = ext_info_entries_[ei];
       static const std::map<int32_t, std::string> kExtInfoTypeNames = {
@@ -484,34 +488,22 @@ Status KernelExTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items)
       const auto type_it = kExtInfoTypeNames.find(entry.info_type);
       const std::string type_name = (type_it != kExtInfoTypeNames.end()) ? type_it->second : "unknown";
       const std::string entry_prefix = "op" + std::to_string(op_index) + "_ext_" + type_name;
-      // Declare AicpuExtInfo header
-      auto hdr_var = ast_.Var("aicpu::FWKAdapter::ExtInfo", entry_prefix + "_hdr");
-      items.emplace_back(ast_.VarDecl(hdr_var, ast_.InitList({})));
-      items.emplace_back(ast_.Assign(hdr_var.Attr("infoType"),
-        ast_.StaticCast("aicpu::FWKAdapter::FWKTaskExtInfoType", static_cast<int>(entry.info_type))));
-      items.emplace_back(ast_.Assign(hdr_var.Attr("infoLen"), static_cast<uint32_t>(entry.info_len)));
-      // Copy header to buffer
-      items.emplace_back(ChkStatus(ast_.Call("memcpy_s", {
-        ext_info_data_var.Data() + static_cast<int64_t>(entry.offset),
-        static_cast<int64_t>(ext_info_len_ - entry.offset),
-        hdr_var.Addr(),
-        ast_.Sizeof("aicpu::FWKAdapter::ExtInfo")
-      })));
-      // Copy payload to buffer
+      auto entry_var = entries_var[static_cast<int64_t>(ei)];
+      items.emplace_back(ast_.Assign(entry_var.Attr("info_type"), static_cast<int32_t>(entry.info_type)));
+      items.emplace_back(ast_.Assign(entry_var.Attr("info_len"), static_cast<uint32_t>(entry.info_len)));
+      items.emplace_back(ast_.Assign(entry_var.Attr("offset"), static_cast<int64_t>(entry.offset)));
       if (entry.info_len > 0U) {
-        const size_t payload_offset = entry.offset + sizeof(om2::AicpuExtInfo);
-        std::vector<uint8_t> data(entry.payload.begin(), entry.payload.end());
-        auto data_var = ast_.Var("const char *", entry_prefix + "_data");
-        items.emplace_back(ast_.VarDecl(data_var,
-          Arg::StringLiteral(SerializeBytesToOctalString(data))));
-        items.emplace_back(ChkStatus(ast_.Call("memcpy_s", {
-          ext_info_data_var.Data() + static_cast<int64_t>(payload_offset),
-          static_cast<int64_t>(ext_info_len_ - payload_offset),
-          ast_.ReinterpretCast("const void *", ast_.ConstCast("char *", data_var)),
-          static_cast<int64_t>(entry.info_len)
-        })));
+        auto payload_var = ast_.Var("const char *", entry_prefix + "_data");
+        items.emplace_back(ast_.VarDecl(payload_var,
+          Arg::StringLiteral(SerializeBytesToOctalString(entry.payload))));
+        items.emplace_back(ast_.Assign(entry_var.Attr("payload"), payload_var));
       }
     }
+    items.emplace_back(ChkStatus(ast_.Call("FillExtInfoBuffer", {
+      ext_info_data_var.Data(),
+      static_cast<int64_t>(ext_info_len_),
+      entries_var,
+      static_cast<int64_t>(ext_info_entries_.size())})));
   }
 
   auto cfg_holder = AppendLaunchConfigSetup(op_index, items);
