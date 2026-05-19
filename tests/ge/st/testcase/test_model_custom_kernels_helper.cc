@@ -34,6 +34,7 @@
 #include "graph/ge_local_context.h"
 #include "graph/custom_op.h"
 #include "graph/custom_op_factory.h"
+#include "graph/custom_op_registry.h"
 #include "mmpa/mmpa_api.h"
 
 namespace ge {
@@ -49,6 +50,7 @@ constexpr const char *kSaveEmptySubType = "StModelHelperSaveEmptySubPortableOp";
 constexpr const char *kSaveSuccessRootType = "StModelHelperSaveSuccessRootPortableOp";
 constexpr const char *kSaveSuccessSubType = "StModelHelperSaveSuccessSubPortableOp";
 constexpr const char *kLoadSuccessType = "StModelHelperLoadSuccessPortableOp";
+constexpr const char *kLoadToRegistryType = "StModelHelperLoadToRegistryPortableOp";
 
 const std::vector<uint8_t> kPortableKernelBin = {0x11U, 0x22U, 0x33U};
 size_t g_deserialize_called_count = 0U;
@@ -494,6 +496,25 @@ TEST_F(TestModelCustomOpsHelper, load_custom_kernels_loads_non_empty_partition_s
   EXPECT_EQ(model_helper.LoadCustomOps(load_helper), SUCCESS);
   EXPECT_EQ(g_deserialize_called_count, 1U);
   EXPECT_EQ(g_last_deserialize_bin_size, serialized_bin.size());
+}
+
+TEST_F(TestModelCustomOpsHelper, load_custom_ops_to_registry_uses_given_registry_only) {
+  const std::vector<uint8_t> serialized_bin = {0x44U, 0x55U};
+  const auto payload = BuildCustomKernelPartitionPayload(kLoadToRegistryType, serialized_bin);
+  auto registry = std::make_shared<CustomOpRegistry>();
+  ASSERT_EQ(registry->RegisterCreator(kLoadToRegistryType, []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<PortableOpForDeserializeRecord>();
+  }), GRAPH_SUCCESS);
+  ASSERT_FALSE(CustomOpFactory::IsExistOp(kLoadToRegistryType));
+
+  g_deserialize_called_count = 0U;
+  g_last_deserialize_bin_size = 0U;
+  EXPECT_EQ(LoadCustomOpsToRegistry(payload.data(), payload.size(), registry), SUCCESS);
+
+  EXPECT_EQ(g_deserialize_called_count, 1U);
+  EXPECT_EQ(g_last_deserialize_bin_size, serialized_bin.size());
+  EXPECT_NE(registry->FindCustomOp(kLoadToRegistryType), nullptr);
+  EXPECT_FALSE(CustomOpFactory::IsExistOp(kLoadToRegistryType));
 }
 
 TEST_F(TestModelCustomOpsHelper, custom_op_so_loader_load_success_repeat_and_conflict_are_stable) {
