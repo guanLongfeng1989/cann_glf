@@ -288,6 +288,11 @@ classDiagram
 
 这个设计保证了 `FusionPassExecutor`、`PassRegistry`、`PatternFusionPass` 和 `DecomposePass` 的既有执行语义不需要为 Python 另起一套平行调度框架。
 
+为了降低自定义 `FusionBasePass` 的接入成本，`ge/fusion/pass/fusion_pass_utils.h` 增加了 `FusionPassUtils` 对外工具类。它将原来分散在 `ComputeGraph::IsSupportFuse`、`FusionUtils::WillCauseCycleIfFuse`、`FusionUtils::UpdateToCycleDetector` 与融合统计逻辑中的关键步骤收敛成两个开放能力：
+
+- `CanFuse(nodes_before_fuse, failed_reason)`：统一执行可融合性校验（属性一致性 + 成环检测）
+- `ReportFuse(...)`：统一上报融合结果、更新成环检测器并记录融合维测。无 `after_fuse` 参数时走 `CycleDetector::Update`；传入 `after_fuse`（约定为新节点）时走 `CycleDetector::ExpandAndUpdate`
+
 ### 3.4 自动融合（AutofuseOptimize）
 
 自动融合在精度调整后、格式调整前执行，时机选择很关键：精度已经确定（不会再插入 Cast），但格式尚未固定（还有变换的空间）。
