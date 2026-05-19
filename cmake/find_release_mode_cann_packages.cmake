@@ -30,8 +30,5 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     
     # 使用medadef发布包编译
     find_cann_package(metadef MODULE REQUIRED)
-    if(BUILD_METADEF)
-        set(METADEF_DIR ${CMAKE_CURRENT_LIST_DIR}/../base/metadef)
-    endif()
     set(PARSER_DIR ${CMAKE_CURRENT_LIST_DIR}/parser)
 endif ()
