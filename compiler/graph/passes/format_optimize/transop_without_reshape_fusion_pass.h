@@ -31,6 +31,7 @@ class TransOpWithoutReshapeFusionPass : public GraphPass {
   bool CheckIfHasSameOutControlEdge(const NodePtr node, const NodePtr out_node);
   void SetRemainNode(const std::vector<std::pair<OutDataAnchorPtr, InDataAnchorPtr>> &nodes_anchor);
   bool IsFormatContinuous(const OutDataAnchorPtr &out_anchor, const InDataAnchorPtr &in_anchor) const;
+  bool IsTransOpDataTypeContinuous(const NodePtr &node) const;
   bool HasPrecisionLoss(const OutDataAnchorPtr &out_anchor, const InDataAnchorPtr &in_anchor) const;
   void RemoveNousedNodes(const ComputeGraphPtr &graph);
   void GetBeginOutDescAndEndInDesc(const int32_t index, GeTensorDesc &out_desc, GeTensorDesc &in_desc);
@@ -149,4 +150,3 @@ class TransOpWithoutReshapeFusionPass : public GraphPass {
 }  // namespace ge
 
 #endif  // GE_GRAPH_PASSES_TRANSOP_WITHOUT_RESHAPE_FUSION_PASS_H_
-
