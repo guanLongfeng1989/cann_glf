@@ -471,7 +471,7 @@ graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_
     }
 
     if (tensor != nullptr) {
-      tensor->SetData(gert::TensorData(reinterpret_cast<void*>(new_addr)));
+      tensor->MutableTensorData().SetAddr(reinterpret_cast<void*>(new_addr), nullptr);
       GELOGD("UpdateHostArgs: io_index=%zu, allocation_id=%lu, offset=%lu, new_addr=0x%lx",
              io_index, allocation_id, offset, new_addr);
     }
