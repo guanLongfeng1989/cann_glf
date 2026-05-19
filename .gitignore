@@ -21,6 +21,13 @@
 .claude/skills/gitcode-pr
 .claude/skills/gitcode-issue
 
+# Auto-downloaded remote skills for Codex
+.codex/skills/_remote/
+.codex/skills/gitcode-pr
+.codex/skills/gitcode-issue
+.codex/skills/api-doc-generator
+.codex/skills/gitcode-pipeline
+
 # IDE
 .vscode
 .idea
