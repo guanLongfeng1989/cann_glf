@@ -19,6 +19,8 @@
 
 #include "ge/fusion/pass/decompose_pass.h"
 #include "ge/fusion/pattern.h"
+#include "graph/passes/base_pass.h"
+#include "graph/shape_refiner.h"
 
 #include "common/topo_checker.h"
 #include "register/custom_pass_context_impl.h"
@@ -160,6 +162,55 @@ TEST_F(UtestDecomposePass, ReplacementInvalid_Failed) {
   auto ret = transdata_2_relu_pass.Run(target_graph, context);
   EXPECT_NE(ret, NOT_CHANGED);
   EXPECT_NE(ret, SUCCESS);
+}
+
+TEST_F(UtestDecomposePass, InferShapeForReplacementGraph_BasicShapeDtypeInfer) {
+  class TransDataInferShapePass : public DecomposePass {
+   public:
+    TransDataInferShapePass(const std::vector<AscendString> &op_types) : DecomposePass(op_types) {}
+   protected:
+    std::unique_ptr<Graph> Replacement(const GNode &matched_node) override {
+      auto replace_graph = ge::es::EsGraphBuilder("replacement");
+      auto esb_graph = replace_graph.GetCGraphBuilder();
+      auto data = EsCreateGraphInput(esb_graph, 0);
+      auto relu = EsRelu(data);
+      esb_graph->SetGraphOutput(relu, 0);
+      auto replacement = replace_graph.BuildAndReset();
+      EXPECT_EQ(InferShapeForReplacementGraph(*replacement, matched_node), SUCCESS);
+      return replacement;
+    }
+  };
+
+  auto target_compute_graph = gert::ShareGraph::AicoreGraph();
+  auto data1 = target_compute_graph->FindNode("data1");
+  ASSERT_NE(data1, nullptr);
+  GeTensorDesc data1_desc(GeShape({1, 2, 3}), FORMAT_ND, DT_FLOAT16);
+  data1->GetOpDesc()->MutableOutputDesc(0)->SetShape(GeShape({1, 2, 3}));
+  data1->GetOpDesc()->MutableOutputDesc(0)->SetDataType(DT_FLOAT16);
+  data1->GetOpDesc()->MutableOutputDesc(0)->SetFormat(FORMAT_ND);
+
+  auto target_graph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(target_compute_graph);
+  CustomPassContext context;
+  context.SetPassName("TransDataInferShapePass");
+  TransDataInferShapePass pass({"Add"});
+  EXPECT_EQ(pass.Run(target_graph, context), SUCCESS);
+
+  NodePtr relu_node_after_replace = nullptr;
+  for (const auto &node : target_compute_graph->GetDirectNode()) {
+    if (node->GetType() == "Relu") {
+      relu_node_after_replace = node;
+      break;
+    }
+  }
+  ASSERT_NE(relu_node_after_replace, nullptr);
+
+  auto relu_out_desc = relu_node_after_replace->GetOpDesc()->GetOutputDesc(0);
+  auto relu_shape = relu_out_desc.GetShape();
+  EXPECT_EQ(relu_shape.GetDimNum(), 3U);
+  EXPECT_EQ(relu_shape.GetDim(0), 1);
+  EXPECT_EQ(relu_shape.GetDim(1), 2);
+  EXPECT_EQ(relu_shape.GetDim(2), 3);
+  EXPECT_EQ(relu_out_desc.GetDataType(), DT_FLOAT16);
 }
 } // namespace fusion
 } // namespace ge
