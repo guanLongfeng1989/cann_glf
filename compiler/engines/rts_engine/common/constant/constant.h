@@ -44,7 +44,7 @@ constexpr const char_t *kSocType[] = {
   "19"  // CHIP_ASCEND_350
 };
 
-inline bool IsDavidSeries(const char_t *type) {
+inline bool IsStarsV2Series(const char_t *type) {
   if (type == nullptr) {
     return false;
   }

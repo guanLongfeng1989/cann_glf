@@ -94,7 +94,7 @@ rtError_t MemcpyAddrAsyncOp::AddArgsFormatDescInfo(domi::MemcpyAsyncDef *const m
   RTS_LOGI("Chip_type is [%s]", chipType);
   std::string res;
   ArgsFormatDesc desc;
-  if (IsDavidSeries(chipType)) {
+  if (IsStarsV2Series(chipType)) {
     desc.AppendPlaceholder(ArgsFormatWidth::BIT64);
     desc.AppendPlaceholder(ArgsFormatWidth::BIT64);
     desc.AppendPlaceholder(ArgsFormatWidth::BIT64);
