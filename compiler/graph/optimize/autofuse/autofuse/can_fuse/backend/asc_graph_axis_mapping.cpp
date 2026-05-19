@@ -809,7 +809,7 @@ bool AscGraphAxisMapping::CanLoopMerge(const NodePtr &node1, const NodePtr &node
             node2->GetType().c_str(), AutofuseUtils::VectorToStr(axis2).c_str());
 
   if (axis1.empty() || axis2.empty()) {
-    GELOGI("sched axis convert failed, can't merge.");
+    GELOGI("Sched axis conversion unavailable, skip merge.");
     return false;
   }
 
