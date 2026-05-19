@@ -444,6 +444,10 @@ Expr GetB64RepeatEle(const std::string &dtype) {
   return GetRepeatEle(dtype) * kSymTwo;
 }
 
+Expr GetRaB64VectorBlockCount(const Expr &dim_a, const std::string &dtype) {
+  return AlignUp(dim_a, GetB64RepeatEle(dtype));
+}
+
 __attribute__((unused))
 ge::Status BuildVfGroupCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &count,
                             const Expr &repeat_ele, uint32_t load_count, uint32_t binary_count,
@@ -825,7 +829,7 @@ ge::Status BuildRaB64AlignedCost(const ReduceApiPerfContext &context, const Redu
   const Expr dim_a = nd.input_dims[1];
   const std::string &dtype = nd.input_dtype[0];
   const Expr repeat_ele = GetB64RepeatEle(dtype);
-  const Expr count = AlignUp(dim_a, repeat_ele);
+  const Expr count = GetRaB64VectorBlockCount(dim_a, dtype);
   if (!dim_r.IsConstExpr()) {
     return BuildRaB64AlignedSymbolicCost(model, dtype, dim_r, count, cost);
   }
@@ -865,8 +869,9 @@ ge::Status BuildRaB64UnalignedCost(const ReduceApiPerfContext &context, const Re
   const Expr dim_a = nd.input_dims[1];
   const std::string &dtype = nd.input_dtype[0];
   const Expr repeat_ele = GetB64RepeatEle(dtype);
+  const Expr count = GetRaB64VectorBlockCount(dim_a, dtype);
   if (!dim_r.IsConstExpr()) {
-    return BuildRaB64UnalignedSymbolicCost(model, dtype, dim_r, dim_a, cost);
+    return BuildRaB64UnalignedSymbolicCost(model, dtype, dim_r, count, cost);
   }
 
   TreeReduceParams params;
@@ -875,14 +880,14 @@ ge::Status BuildRaB64UnalignedCost(const ReduceApiPerfContext &context, const Re
   Expr inplace_add = CreateExpr(0);
   if (IsPositiveConst(params.tailR)) {
     Expr inplace_one = CreateExpr(0);
-    GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, dim_a, 4U, 1U, 2U, inplace_one));
+    GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 4U, 1U, 2U, inplace_one));
     inplace_add = params.tailR * inplace_one;
   }
 
   Expr main_fold = CreateExpr(0);
-  GE_ASSERT_SUCCESS(AddMainFoldCost(model, dtype, dim_a, repeat_ele, params, 3U, true, main_fold));
+  GE_ASSERT_SUCCESS(AddMainFoldCost(model, dtype, count, repeat_ele, params, 3U, true, main_fold));
   Expr tail_fold = CreateExpr(0);
-  GE_ASSERT_SUCCESS(AddTailFoldCost(model, dtype, dim_a, repeat_ele, params.flags, true, tail_fold));
+  GE_ASSERT_SUCCESS(AddTailFoldCost(model, dtype, count, repeat_ele, params.flags, true, tail_fold));
 
   cost = inplace_add + main_fold + tail_fold;
   cost.Simplify();

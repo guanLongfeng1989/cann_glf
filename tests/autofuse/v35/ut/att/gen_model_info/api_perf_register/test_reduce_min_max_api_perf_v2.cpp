@@ -450,6 +450,40 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SymbolicDimRIncludesTreeReduceCost)
   EXPECT_NE(perf_expr.find("z0t_size"), std::string::npos);
 }
 
+TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SmallLastUsesOneVectorBlock)
+{
+  auto aligned_small_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(12)});
+  auto aligned_full_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(64)});
+  auto unaligned_small_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(9)});
+  auto unaligned_full_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(63)});
+
+  PerfOutputInfo aligned_small_perf;
+  PerfOutputInfo aligned_full_perf;
+  PerfOutputInfo unaligned_small_perf;
+  PerfOutputInfo unaligned_full_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(aligned_small_context, aligned_small_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(aligned_full_context, aligned_full_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(unaligned_small_context, unaligned_small_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(unaligned_full_context, unaligned_full_perf), ge::SUCCESS);
+
+  EXPECT_EQ(TernaryChoiceString(aligned_small_perf, true), TernaryChoiceString(aligned_full_perf, true));
+  EXPECT_EQ(TernaryChoiceString(unaligned_small_perf, false), TernaryChoiceString(unaligned_full_perf, false));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SymbolicAlignedLastUsesVectorBlockCeil)
+{
+  const Expr z0t_size = CreateExpr("z0t_size");
+  const Expr z5t_size = CreateExpr("z5t_size");
+  auto aligned_last = CreateExpr(4) * ge::sym::Ceiling(z5t_size / CreateExpr(4));
+  auto context = MakeRaContext(kInt64, {CreateExpr(136) * z0t_size, aligned_last});
+
+  PerfOutputInfo perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
+  const std::string aligned_formula = TernaryChoiceString(perf, true);
+  EXPECT_NE(aligned_formula.find("z5t_size"), std::string::npos);
+  EXPECT_NE(aligned_formula.find("Rational(1 , 16)"), std::string::npos);
+}
+
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseMatchesReuseSource)
 {
   using ascendcapi_v2::ReduceApiPerfContext;
