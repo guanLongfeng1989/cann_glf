@@ -23,7 +23,7 @@ using rtStream = void *;
 using aclrtFuncHandle = void *;
 using aclrtLaunchKernelCfg = void;
 
-class KernelLauncher;
+class ArgsHandler;
 
 class EagerOpExecutionContext : public ExtendedKernelContext {
  public:
@@ -138,30 +138,19 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
   }
 
 /**
-    * Launch kernel with AnnotatedKernelArgs (Mode A)
-    * @param func_handle Kernel function handle
-    * @param num_blocks Block dimension for kernel launch
-    * @param args Annotated kernel args with address slot descriptors
-    * @param cfg Kernel launch configuration
-    * @param stream Execution stream
-    * @return Status of kernel launch
-    */
-  ge::graphStatus LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks,
-                                AnnotatedKernelArgs &args,
-                                aclrtLaunchKernelCfg *cfg, rtStream stream);
+     * Malloc args memory and set device args for AnnotatedKernelArgs (Mode A)
+     * @param args Annotated kernel args with address slot descriptors
+     * @return Reference to device KernelArgs (VA address)
+     */
+  KernelArgs& MallocAndSetDevArgs(AnnotatedKernelArgs &args);
 
   /**
-    * Launch kernel with KernelArgs (Mode B)
-    * @param func_handle Kernel function handle
-    * @param num_blocks Block dimension for kernel launch
-    * @param args Kernel args with data, size and placement
-    * @param cfg Kernel launch configuration
-    * @param stream Execution stream
-    * @return Status of kernel launch
-    */
-  ge::graphStatus LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks,
-                                const KernelArgs &args,
-                                aclrtLaunchKernelCfg *cfg, rtStream stream);
+     * Malloc args memory and set device args for void* buffer (Mode B)
+     * @param host_args Host args buffer pointer
+     * @param args_size Args buffer size in bytes
+     * @return Reference to device KernelArgs (VA address)
+     */
+  KernelArgs& MallocAndSetDevArgs(void *host_args, size_t args_size);
 
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,

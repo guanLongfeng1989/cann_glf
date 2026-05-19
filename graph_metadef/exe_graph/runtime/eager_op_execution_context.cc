@@ -11,7 +11,7 @@
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/annotated_kernel_args_impl.h"
 #include "exe_graph/runtime/kernel_args.h"
-#include "framework/runtime/kernel_launcher.h"
+#include "framework/runtime/args_handler.h"
 #include "graph/utils/op_desc_utils.h"
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "common/checker.h"
@@ -124,32 +124,26 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
   return mem_block->GetAddr();
 }
 
-ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks,
-                                                           AnnotatedKernelArgs &args,
-                                                           aclrtLaunchKernelCfg *cfg, rtStream stream) {
+KernelArgs& EagerOpExecutionContext::MallocAndSetDevArgs(AnnotatedKernelArgs &args) {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
 
-  auto *launcher = GetInputValue<KernelLauncher *>(
-      additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kKernelLauncher));
-  GE_ASSERT_NOTNULL(launcher);
-  GE_ASSERT_NOTNULL(func_handle);
+  auto *handler = GetInputValue<ArgsHandler *>(
+      additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kArgsHandler));
+  GE_ASSERT_NOTNULL(handler);
 
-  return launcher->Launch(func_handle, num_blocks, args, cfg, stream);
+  return handler->MallocAndSetDevArgs(args);
 }
 
-ge::graphStatus EagerOpExecutionContext::LaunchKernel(aclrtFuncHandle func_handle, uint32_t num_blocks,
-                                                           const KernelArgs &args,
-                                                           aclrtLaunchKernelCfg *cfg, rtStream stream) {
+KernelArgs& EagerOpExecutionContext::MallocAndSetDevArgs(void *host_args, size_t args_size) {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
 
-  auto *launcher = GetInputValue<KernelLauncher *>(
-      additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kKernelLauncher));
-  GE_ASSERT_NOTNULL(launcher);
-  GE_ASSERT_NOTNULL(func_handle);
+  auto *handler = GetInputValue<ArgsHandler *>(
+      additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kArgsHandler));
+  GE_ASSERT_NOTNULL(handler);
 
-  return launcher->Launch(func_handle, num_blocks, args, cfg, stream);
+  return handler->MallocAndSetDevArgs(host_args, args_size);
 }
 
 }  // namespace gert

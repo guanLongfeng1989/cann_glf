@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -23,8 +23,8 @@
 #include "graph/load/model_manager/sink_only_allocator.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/update_args_context.h"
-#include "graph/load/model_manager/task_info/ge/sink_op_kernel_launcher.h"
-#include "framework/runtime/kernel_launcher.h"
+#include "graph/load/model_manager/task_info/ge/sink_op_args_handler.h"
+#include "framework/runtime/args_handler.h"
 
 namespace ge {
 
@@ -53,7 +53,6 @@ void GetStorageShape(const ge::GeTensorDesc &input_desc, gert::StorageShape &sto
     (void)storage_shape.MutableStorageShape().AppendDim(dim);
   }
 }
-// inputs layout is input tensors
 std::vector<void *> GetHoldersRawPtr(const std::vector<std::unique_ptr<uint8_t[]>> &holders) {
   std::vector<void *> holderRawPtr;
   holderRawPtr.reserve(holders.size());
@@ -123,7 +122,6 @@ Status CustomTaskInfo::Init(const domi::TaskDef &task_def, DavinciModel *const d
 }
 
 void CustomTaskInfo::UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs) {
-  // todo: model args manager功能适配完毕后, 此处新增input_data_addrs_和iow_addrs.input_logic_addrs相等的校验
   for (size_t i = 0UL; i < input_data_addrs_.size(); i++) {
     input_data_addrs_[i] = (iow_addrs.input_logic_addrs.empty())
                            ? input_data_addrs_[i] : iow_addrs.input_logic_addrs[i].logic_addr;
@@ -158,7 +156,6 @@ Status CustomTaskInfo::ConstructCustomKernelContextInputsOutputs(
     auto input_desc = op_desc->MutableInputDesc(i);
     GE_ASSERT_NOTNULL(input_desc);
     GetStorageShape(*input_desc, storage_shape);
-    // init tensor address, if can not get const tensor input, set it to nullptr
     const size_t instance_index = i - invalid_index_num;
     GE_ASSERT_TRUE((input_data_addrs_.size() > instance_index),
                    "instance_index %zu is invalid, %zu - %zu, total input size %zu",
@@ -198,7 +195,6 @@ Status CustomTaskInfo::Distribute() {
   auto custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(op_type);
   GE_ASSERT_NOTNULL(custom_op_ptr);
 
-  // Mode B detection before Context construction
   auto* args_update_op = dynamic_cast<ArgsUpdateSinkableOp*>(custom_op_ptr);
   std::vector<std::unique_ptr<uint8_t[]>> inputs_holder;
   std::vector<std::unique_ptr<uint8_t[]>> outputs_holder;
@@ -206,34 +202,27 @@ Status CustomTaskInfo::Distribute() {
 
   std::vector<void *> ws_vec;
 
-  // Construct Context with AdditionalInput placeholders
-std::vector<void*> additional_inputs;
- kernel_launcher_ = std::make_unique<SinkOpKernelLauncher>(this);
- if (args_update_op != nullptr) {
-     // Mode B: kKernelLauncher only (no ArgsMemoryInfo placeholder)
-     additional_inputs = {sink_only_allocator_.get(), stream_,
-                          kernel_launcher_.get()};
-     GELOGI("Mode B operator detected: %s", op_desc_->GetName().c_str());
-   } else {
-     // Mode A: kKernelLauncher only
-     additional_inputs = {sink_only_allocator_.get(), stream_,
-                          kernel_launcher_.get()};
-   }
- 
-   // AdditionalOutputs: workspace + kernel_args (Mode B only)
-   std::vector<void*> additional_outputs;
-   additional_outputs.push_back(&ws_vec);
-   if (args_update_op != nullptr) {
-     additional_outputs.push_back(&kernel_args_host_);
-     additional_outputs.push_back(&kernel_args_device_);
-   }
+  args_handler_ = std::make_unique<SinkOpArgsHandler>(this);
 
-   eager_context_holder_ = gert::KernelRunContextBuilder()
-       .Inputs(GetHoldersRawPtr(inputs_holder))
-       .Inputs(additional_inputs)
-       .Outputs(GetHoldersRawPtr(outputs_holder))
-       .Outputs(additional_outputs)
-       .Build(op_desc_);
+  std::vector<void*> additional_inputs;
+  if (args_update_op != nullptr) {
+      additional_inputs = {sink_only_allocator_.get(), stream_,
+                           args_handler_.get()};
+      GELOGI("Mode B operator detected: %s", op_desc_->GetName().c_str());
+    } else {
+      additional_inputs = {sink_only_allocator_.get(), stream_,
+                           args_handler_.get()};
+    }
+
+    std::vector<void*> additional_outputs;
+    additional_outputs.push_back(&ws_vec);
+
+    eager_context_holder_ = gert::KernelRunContextBuilder()
+        .Inputs(GetHoldersRawPtr(inputs_holder))
+        .Inputs(additional_inputs)
+        .Outputs(GetHoldersRawPtr(outputs_holder))
+        .Outputs(additional_outputs)
+        .Build(op_desc_);
   auto eager_context = reinterpret_cast<gert::EagerOpExecutionContext *>(eager_context_holder_.context_);
   auto *eager_execute_op_ptr = dynamic_cast<ge::EagerExecuteOp*>(custom_op_ptr);
   if (eager_execute_op_ptr == nullptr) {
@@ -242,17 +231,14 @@ std::vector<void*> additional_inputs;
   }
   GE_ASSERT_SUCCESS(eager_execute_op_ptr->Execute(eager_context));
 
-  // Init ArgsIoAddrsUpdater after Execute (slot_descs_ filled for Mode A)
   ArgsIoAddrsUpdater::OpInfo op_info{op_desc_->GetName(), op_desc_->GetType()};
-  
-  // Get workspace address from ws_vec (filled by Execute's MallocWorkSpace calls)
+
   uint64_t workspace_addr = 0U;
   if (!ws_vec.empty()) {
     workspace_addr = reinterpret_cast<uint64_t>(ws_vec.front());
   }
 
   if (args_update_op != nullptr) {
-    // Mode B: ArgsIoAddrsUpdater for allocation mapping only (no refresh)
     std::vector<uint64_t> logical_addrs;
     logical_addrs.insert(logical_addrs.end(), input_data_addrs_.begin(), input_data_addrs_.end());
     logical_addrs.insert(logical_addrs.end(), output_data_addrs_.begin(), output_data_addrs_.end());
@@ -272,7 +258,6 @@ std::vector<void*> additional_inputs;
     args_update_op_ = args_update_op;
     GELOGI("Mode B operator stored: %s", op_desc_->GetName().c_str());
   } else if (!slot_descs_.empty()) {
-    // Mode A: ArgsIoAddrsUpdater for framework auto-refresh, ordered by slot_descs_
     std::vector<uint64_t> logical_addrs;
     std::vector<uint64_t> mem_types;
 
@@ -338,101 +323,78 @@ void CustomTaskInfo::PostProcess(const domi::TaskDef &task_def) {
   davinci_model_->SaveDfxInfo(context.op_index(), task_def, *this);
 }
 
-// Mode A: AnnotatedKernelArgs
-ge::graphStatus CustomTaskInfo::DoLaunchKernel(gert::aclrtFuncHandle func_handle,
-                                                  uint32_t num_blocks,
-                                                  gert::AnnotatedKernelArgs &args,
-                                                  gert::aclrtLaunchKernelCfg *cfg,
-                                                  gert::rtStream stream) {
+gert::KernelArgs& CustomTaskInfo::MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args) {
   GE_ASSERT_NOTNULL(args.GetData());
   GE_ASSERT_TRUE(args.GetSize() > 0U);
-  
-  // 提取buffer并保存slot_descs（Mode A特有）
-  SaveSlotDescs(args.GetSlotDescs());
-  
-  return DoLaunchKernelImpl(func_handle, num_blocks, args.GetData(), 
-                             args.GetSize(), cfg, stream);
-}
-
-// Mode B: KernelArgs
-ge::graphStatus CustomTaskInfo::DoLaunchKernel(gert::aclrtFuncHandle func_handle,
-                                                  uint32_t num_blocks,
-                                                  const gert::KernelArgs &args,
-                                                  gert::aclrtLaunchKernelCfg *cfg,
-                                                  gert::rtStream stream) {
-  GE_ASSERT_NOTNULL(args.args_data);
-  GE_ASSERT_TRUE(args.args_size > 0U);
-  
-  return DoLaunchKernelImpl(func_handle, num_blocks, args.args_data, 
-                             args.args_size, cfg, stream);
-}
-
-// 内部实现（Mode A/B共用）
-ge::graphStatus CustomTaskInfo::DoLaunchKernelImpl(gert::aclrtFuncHandle func_handle,
-                                                      uint32_t num_blocks,
-                                                      const void *args_data,
-                                                      size_t args_size,
-                                                      gert::aclrtLaunchKernelCfg *cfg,
-                                                      gert::rtStream stream) {
   GE_ASSERT_NOTNULL(davinci_model_);
-  GE_ASSERT_NOTNULL(func_handle);
-  GE_ASSERT_NOTNULL(args_data);
+
+  SaveSlotDescs(args.GetSlotDescs());
+
+  auto &va_pool = davinci_model_->GetVaPoolManager();
+  AllocationResult result;
+  Status st = va_pool.Allocate(args.GetSize(), result);
+  GE_ASSERT_TRUE(st == SUCCESS, "VaPoolManager Allocate failed");
+
+  std::memcpy(result.host_addr, args.GetData(), args.GetSize());
+
+  gert::KernelArgs host_args;
+  host_args.args_data = result.host_addr;
+  host_args.args_size = args.GetSize();
+  host_args.placement = gert::Placement::kPlacementHost;
+  kernel_args_host_vec_.push_back(host_args);
+
+  gert::KernelArgs device_args;
+  device_args.args_data = result.va_ptr;
+  device_args.args_size = args.GetSize();
+  device_args.placement = gert::Placement::kPlacementDevice;
+  kernel_args_device_vec_.push_back(device_args);
+
+  segment_id_vec_.push_back(result.segment_id);
+  annotated_args_vec_.push_back(&args);
+
+  args_size_ += args.GetSize();
+
+  return kernel_args_device_vec_.back();
+}
+
+gert::KernelArgs& CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_t args_size) {
+  GE_ASSERT_NOTNULL(host_args);
   GE_ASSERT_TRUE(args_size > 0U);
+  GE_ASSERT_NOTNULL(davinci_model_);
 
   auto &va_pool = davinci_model_->GetVaPoolManager();
   AllocationResult result;
   Status st = va_pool.Allocate(args_size, result);
-  if (st != SUCCESS) {
-    return static_cast<ge::graphStatus>(st);
+  GE_ASSERT_TRUE(st == SUCCESS, "VaPoolManager Allocate failed");
+
+  std::memcpy(result.host_addr, host_args, args_size);
+
+  gert::KernelArgs host_args_entry;
+  host_args_entry.args_data = result.host_addr;
+  host_args_entry.args_size = args_size;
+  host_args_entry.placement = gert::Placement::kPlacementHost;
+  kernel_args_host_vec_.push_back(host_args_entry);
+
+  gert::KernelArgs device_args;
+  device_args.args_data = result.va_ptr;
+  device_args.args_size = args_size;
+  device_args.placement = gert::Placement::kPlacementDevice;
+  kernel_args_device_vec_.push_back(device_args);
+
+  segment_id_vec_.push_back(result.segment_id);
+  annotated_args_vec_.push_back(nullptr);
+
+  args_size_ += args_size;
+
+  return kernel_args_device_vec_.back();
+}
+
+const std::vector<gert::KernelArgs>& CustomTaskInfo::GetKernelArgsVec(gert::Placement placement) const {
+  if (placement == gert::Placement::kPlacementHost) {
+    return kernel_args_host_vec_;
+  } else {
+    return kernel_args_device_vec_;
   }
-
-  host_args_addr_ = reinterpret_cast<uint64_t>(result.host_addr);
-  device_args_addr_ = reinterpret_cast<uint64_t>(result.va_ptr);
-  segment_id_ = result.segment_id;
-  args_size_ = args_size;
-
-  std::memcpy(result.host_addr, args_data, args_size);
-
-  // Mode B: 填充KernelArgs到AdditionalOutput
-  if (args_update_op_ != nullptr) {
-    kernel_args_host_.args_data = result.host_addr;
-    kernel_args_host_.args_size = args_size;
-    kernel_args_host_.placement = gert::Placement::kPlacementHost;
-    
-    kernel_args_device_.args_data = result.va_ptr;
-    kernel_args_device_.args_size = args_size;
-    kernel_args_device_.placement = gert::Placement::kPlacementDevice;
-
-    auto* eager_context = reinterpret_cast<gert::EagerOpExecutionContext*>(eager_context_holder_.context_);
-    if (eager_context != nullptr) {
-      const auto compute_node_info = eager_context->GetComputeNodeInfo();
-      if (compute_node_info != nullptr) {
-        size_t additional_output_start = static_cast<size_t>(compute_node_info->GetOutputsNum());
-        size_t kernel_args_host_index = additional_output_start +
-            static_cast<size_t>(gert::EagerOpExecutionContext::AdditionalOutputIndex::kKernelArgsHost);
-        auto* chain_args_host = eager_context_holder_.context_->GetOutput(kernel_args_host_index);
-        if (chain_args_host != nullptr) {
-          chain_args_host->Set(&kernel_args_host_, nullptr);
-        }
-        
-        size_t kernel_args_device_index = additional_output_start +
-            static_cast<size_t>(gert::EagerOpExecutionContext::AdditionalOutputIndex::kKernelArgsDevice);
-        auto* chain_args_device = eager_context_holder_.context_->GetOutput(kernel_args_device_index);
-        if (chain_args_device != nullptr) {
-          chain_args_device->Set(&kernel_args_device_, nullptr);
-        }
-      }
-    }
-  }
-
-  auto ret = aclrtLaunchKernelV2(func_handle, num_blocks, result.va_ptr, args_size,
-                                 static_cast<aclrtLaunchKernelCfg*>(cfg), stream);
-  if (ret != ACL_SUCCESS) {
-    GELOGE(FAILED, "aclrtLaunchKernelV2 failed, ret=%d", ret);
-    return ge::GRAPH_FAILED;
-  }
-
-  return ge::GRAPH_SUCCESS;
 }
 
 void CustomTaskInfo::SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs) {
@@ -440,7 +402,7 @@ void CustomTaskInfo::SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs) 
 }
 
 Status CustomTaskInfo::GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) {
-  if (slot_descs_.empty()) {
+  if (slot_descs_.empty() || kernel_args_host_vec_.empty()) {
     infos.clear();
     return SUCCESS;
   }
@@ -454,18 +416,20 @@ Status CustomTaskInfo::GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> 
     return FAILED;
   }
 
-  // Generate base refresh infos (id, offset, args_offset from ArgsIoAddrsUpdater)
   args_io_addrs_updater_.GenArgsRefreshInfos(infos, 0, ArgsPlacement::kArgsPlacementHbm);
 
-  // Fix args_host_addr, args_device_addr using args_offset
-  for (size_t i = 0U; i < infos.size(); i++) {
-    infos[i].args_host_addr = host_args_addr_ + infos[i].args_offset;
-    infos[i].args_device_addr = device_args_addr_ + infos[i].args_offset;
+  if (!kernel_args_host_vec_.empty() && !kernel_args_device_vec_.empty()) {
+    uint64_t host_args_addr = reinterpret_cast<uint64_t>(kernel_args_host_vec_[0].args_data);
+    uint64_t device_args_addr = reinterpret_cast<uint64_t>(kernel_args_device_vec_[0].args_data);
+    for (size_t i = 0U; i < infos.size(); i++) {
+      infos[i].args_host_addr = host_args_addr + infos[i].args_offset;
+      infos[i].args_device_addr = device_args_addr + infos[i].args_offset;
 
-    GELOGI("[GetTaskArgsRefreshInfos] slot[%zu]: id=%u, mem_offset=0x%" PRIx64 ", "
-           "args_offset=%zu, args_host=0x%" PRIx64 ", args_dev=0x%" PRIx64,
-           i, infos[i].id, infos[i].offset, infos[i].args_offset,
-           infos[i].args_host_addr, infos[i].args_device_addr);
+      GELOGI("[GetTaskArgsRefreshInfos] slot[%zu]: id=%u, mem_offset=0x%" PRIx64 ", "
+             "args_offset=%zu, args_host=0x%" PRIx64 ", args_dev=0x%" PRIx64,
+             i, infos[i].id, infos[i].offset, infos[i].args_offset,
+             infos[i].args_host_addr, infos[i].args_device_addr);
+    }
   }
 
   return SUCCESS;
@@ -482,7 +446,6 @@ graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_
     return GRAPH_FAILED;
   }
 
-  // Step 1: Get MemAllocationAndOffset for all I/O
   std::vector<MemAllocationAndOffset> mem_allocs;
   args_io_addrs_updater_.GetArgsMemAllocationAndOffset(mem_allocs);
 
@@ -491,8 +454,6 @@ graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_
     return GRAPH_FAILED;
   }
 
-  // Step 2: Update I/O addresses in Context
-  // mem_allocs layout: [input_addrs][output_addrs][workspace_addr(optional)]
   size_t io_index = 0;
   for (const auto &mem_alloc : mem_allocs) {
     uint64_t allocation_id = mem_alloc.id;
@@ -504,13 +465,9 @@ graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_
       return GRAPH_FAILED;
     }
 
-    // Calculate new address
     uint64_t new_addr = active_mem_base_addr[allocation_id] + offset;
 
-    // Update Context I/O addresses
-    // Context stores Tensor objects, need to update Tensor's internal address
     if (io_index < input_count_) {
-      // Update input address
       auto* chain = eager_context_holder_.context_->MutableInput(io_index);
       if (chain != nullptr) {
         auto* tensor = chain->GetPointer<gert::Tensor>();
@@ -519,14 +476,9 @@ graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_
           tensor->SetData(std::move(new_tensor_data));
           GELOGD("UpdateHostArgs: input io_index=%zu, allocation_id=%lu, offset=%lu, new_addr=0x%lx",
                  io_index, allocation_id, offset, new_addr);
-        } else {
-          GELOGW("UpdateHostArgs: input tensor nullptr, io_index=%zu, skip update", io_index);
         }
-      } else {
-        GELOGW("UpdateHostArgs: input chain nullptr, io_index=%zu, skip update", io_index);
       }
     } else if (io_index < input_count_ + output_count_) {
-      // Update output address
       size_t output_index = io_index - input_count_;
       auto* chain = eager_context_holder_.context_->GetOutput(output_index);
       if (chain != nullptr) {
@@ -536,27 +488,18 @@ graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_
           tensor->SetData(std::move(new_tensor_data));
           GELOGD("UpdateHostArgs: output io_index=%zu (output_index=%zu), allocation_id=%lu, offset=%lu, new_addr=0x%lx",
                  io_index, output_index, allocation_id, offset, new_addr);
-        } else {
-          GELOGW("UpdateHostArgs: output tensor nullptr, output_index=%zu, skip update", output_index);
         }
-      } else {
-        GELOGW("UpdateHostArgs: output chain nullptr, output_index=%zu, skip update", output_index);
       }
-    } else {
-      // Workspace - address is fixed, skip update
-      GELOGD("UpdateHostArgs: workspace io_index=%zu, allocation_id=%lu, offset=%lu, skip address update",
-             io_index, allocation_id, offset);
     }
 
     io_index++;
   }
 
-  // Step 3: Cast Context to UpdateArgsContext and call operator's UpdateHostArgs
   auto* ctx = reinterpret_cast<gert::UpdateArgsContext*>(eager_context_holder_.context_);
   graphStatus ret = args_update_op_->UpdateHostArgs(ctx);
 
   if (ret != GRAPH_SUCCESS) {
-    GELOGE(ret, "Operator UpdateHostArgs failed, task_id=%u, operator will terminate refresh", task_id_);
+    GELOGE(ret, "Operator UpdateHostArgs failed, task_id=%u", task_id_);
     return ret;
   }
 

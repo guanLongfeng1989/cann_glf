@@ -24,8 +24,9 @@
 #include "graph/load/model_manager/sink_only_allocator.h"
 #include "register/op_tiling_registry.h"
 #include "exe_graph/runtime/annotated_kernel_args.h"
-#include "exe_graph/runtime/args_update_sinkable_op.h"  // Mode B support
+#include "exe_graph/runtime/args_update_sinkable_op.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
+#include "framework/runtime/args_handler.h"
 
 namespace ge {
 using aclrtFuncHandle = void *;
@@ -60,45 +61,32 @@ int64_t ParseOpIndex(const domi::TaskDef &task_def) const override;
 
 Status GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) override;
 
-  // Mode A: AnnotatedKernelArgs
-  ge::graphStatus DoLaunchKernel(gert::aclrtFuncHandle func_handle, uint32_t num_blocks,
-                                  gert::AnnotatedKernelArgs &args,
-                                  gert::aclrtLaunchKernelCfg *cfg, gert::rtStream stream);
-
-  // Mode B: KernelArgs
-  ge::graphStatus DoLaunchKernel(gert::aclrtFuncHandle func_handle, uint32_t num_blocks,
-                                  const gert::KernelArgs &args,
-                                  gert::aclrtLaunchKernelCfg *cfg, gert::rtStream stream);
-
   void SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs);
 
 bool IsModeA() const { return !slot_descs_.empty(); }
   
   bool IsModeB() const { return args_update_op_ != nullptr; }
   
-ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
+  ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
    
    graphStatus UpdateHostArgs(uint64_t* active_mem_base_addr, size_t size);
    
    size_t GetArgsSize() const { return args_size_; }
    
-   uint32_t GetSegmentId() const { return segment_id_; }
+   const std::vector<uint32_t>& GetSegmentIdVec() const { return segment_id_vec_; }
    
-   uint64_t GetHostArgsAddr() const { return host_args_addr_; }
-   
-   uint64_t GetDeviceArgsAddr() const { return device_args_addr_; }
+   const std::vector<gert::KernelArgs>& GetKernelArgsVec(gert::Placement placement) const;
 
- private:
+private:
   void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);
 
   Status ConstructCustomKernelContextInputsOutputs(const ge::OpDescPtr &op_desc,
                                                    std::vector<std::unique_ptr<uint8_t[]>> &inputs,
                                                    std::vector<std::unique_ptr<uint8_t[]>> &outputs) const;
   
-  // 内部实现（Mode A/B共用）
-  ge::graphStatus DoLaunchKernelImpl(gert::aclrtFuncHandle func_handle, uint32_t num_blocks,
-                                      const void *args_data, size_t args_size,
-                                      gert::aclrtLaunchKernelCfg *cfg, gert::rtStream stream);
+  gert::KernelArgs& MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args);
+  
+  gert::KernelArgs& MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
   
   DavinciModel *davinci_model_{};
   uint32_t task_id_{0U};
@@ -117,16 +105,15 @@ ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
 
   ArgsIoAddrsUpdater args_io_addrs_updater_;
   std::vector<gert::ArgSlotDesc> slot_descs_;
-  ArgsUpdateSinkableOp *args_update_op_ = nullptr;  // Mode B: operator pointer (nullptr if not Mode B)
-  size_t input_count_ = 0;  // Input count for I/O address update
-  size_t output_count_ = 0;  // Output count for I/O address update
-  uint64_t host_args_addr_ = 0;
-  uint64_t device_args_addr_ = 0;
-  uint32_t segment_id_ = 0;
+  ArgsUpdateSinkableOp *args_update_op_ = nullptr;
+  size_t input_count_ = 0;
+  size_t output_count_ = 0;
+  std::unique_ptr<gert::ArgsHandler> args_handler_;
+  std::vector<gert::KernelArgs> kernel_args_host_vec_;
+  std::vector<gert::KernelArgs> kernel_args_device_vec_;
+  std::vector<uint32_t> segment_id_vec_;
+  std::vector<gert::AnnotatedKernelArgs*> annotated_args_vec_;
   size_t args_size_ = 0;
-  std::unique_ptr<gert::KernelLauncher> kernel_launcher_;
-  gert::KernelArgs kernel_args_host_;   // Mode B: host args for UpdateHostArgs
-  gert::KernelArgs kernel_args_device_; // Mode B: device args for H2D destination
 };
  }  // namespace ge
 #endif  // CANN_GRAPH_ENGINE_EAGER_TASK_INFO_H

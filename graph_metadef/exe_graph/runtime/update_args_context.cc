@@ -12,35 +12,25 @@
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "exe_graph/runtime/gert_mem_block.h"
 #include "exe_graph/runtime/kernel_args.h"
-#include "framework/runtime/kernel_launcher.h"
+#include "framework/runtime/args_handler.h"
 
 namespace gert {
 
 const std::vector<KernelArgs>& UpdateArgsContext::GetKernelArgs(Placement placement) const {
-  auto additional_output_start = GetAdditionalOutputStartIndex();
-  if (additional_output_start < 0) {
+  auto additional_start_index = GetAdditionalInputStartIndex();
+  if (additional_start_index < 0) {
     static const std::vector<KernelArgs> empty_args;
     return empty_args;
   }
-  
-  auto idx = static_cast<size_t>(additional_output_start);
-  if (placement == Placement::kPlacementHost) {
-    auto *args_vec = GetOutputPointer<std::vector<KernelArgs>>(
-        idx + static_cast<size_t>(AdditionalOutputIndex::kKernelArgsHost));
-    if (args_vec == nullptr) {
-      static const std::vector<KernelArgs> empty_args;
-      return empty_args;
-    }
-    return *args_vec;
-  } else {
-    auto *args_vec = GetOutputPointer<std::vector<KernelArgs>>(
-        idx + static_cast<size_t>(AdditionalOutputIndex::kKernelArgsDevice));
-    if (args_vec == nullptr) {
-      static const std::vector<KernelArgs> empty_args;
-      return empty_args;
-    }
-    return *args_vec;
+
+  auto *handler = GetInputValue<ArgsHandler *>(
+      additional_start_index + static_cast<int64_t>(EagerOpExecutionContext::AdditionalInputIndex::kArgsHandler));
+  if (handler == nullptr) {
+    static const std::vector<KernelArgs> empty_args;
+    return empty_args;
   }
+
+  return handler->GetKernelArgs(placement);
 }
 
 std::vector<uintptr_t>& UpdateArgsContext::GetWorkspaceAddr() const {
