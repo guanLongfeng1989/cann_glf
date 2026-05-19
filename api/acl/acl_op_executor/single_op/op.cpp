@@ -382,7 +382,7 @@ static aclError GetOppPluginVendors(const std::string &vendorsConfig, std::vecto
     ACL_LOG_DEBUG("Enter get opp plugin vendors schedule, config file is '%s'", vendorsConfig.c_str());
     std::ifstream config(vendorsConfig);
     if (!config.good()) {
-        ACL_LOG_INFO("Cannot open file '%s', %s", vendorsConfig.c_str(), strerror(errno));
+        ACL_LOG_WARN("Cannot open file '%s', %s", vendorsConfig.c_str(), strerror(errno));
         return ACL_ERROR_FAILURE;
     }
     std::string content;
