@@ -350,6 +350,36 @@ TEST_F(UtestFileConstantUtilTransfer, GetAllConstNodesAndWeightHash_ReturnsOrder
   EXPECT_EQ(ordered_hashes, expected_hashes);
 }
 
+TEST_F(UtestFileConstantUtilTransfer, GetAllConstNodesAndWeightHash_OrdersSameNameNodesByOwnerGraph) {
+  ge::ut::GraphBuilder root_builder("z_graph");
+  const auto root_const = root_builder.AddNode("same_const", "Const", 0, 1);
+  (void)root_builder.AddNode("partitioned_call", "PartitionedCall", 0, 0);
+  const auto root_graph = root_builder.GetGraph();
+
+  ge::ut::GraphBuilder subgraph_builder("a_graph");
+  const auto subgraph_const = subgraph_builder.AddNode("same_const", "Const", 0, 1);
+  const auto subgraph = subgraph_builder.GetGraph();
+  ge::ut::GraphBuilder::AddPartitionedCall(root_graph, "partitioned_call", subgraph);
+
+  ge::GeTensorPtr tensor = std::make_shared<GeTensor>();
+  std::vector<uint8_t> value(4 * 8 * 8);
+  std::vector<int64_t> shape{1, 4, 8, 8};
+  tensor->MutableTensorDesc().SetShape(GeShape(shape));
+  tensor->SetData(value);
+  tensor->MutableTensorDesc().SetDataType(DT_UINT8);
+
+  ConstantUtils::SetWeight(root_const->GetOpDesc(), 0, tensor);
+  ConstantUtils::SetWeight(subgraph_const->GetOpDesc(), 0, tensor);
+  (void)AttrUtils::SetStr(root_const->GetOpDesc(), ATTR_NAME_WEIGHT_SHA256, "root_hash");
+  (void)AttrUtils::SetStr(subgraph_const->GetOpDesc(), ATTR_NAME_WEIGHT_SHA256, "subgraph_hash");
+
+  const auto const_to_weight_hash_list = FileConstantUtils::GetAllConstNodesAndWeightHash(root_graph);
+
+  ASSERT_EQ(const_to_weight_hash_list.size(), 2U);
+  EXPECT_EQ(const_to_weight_hash_list[0].second.second, "subgraph_hash");
+  EXPECT_EQ(const_to_weight_hash_list[1].second.second, "root_hash");
+}
+
 TEST_F(UtestFileConstantUtilTransfer, GetAllConstNodesAndWeightHash_SkipsEmptyAndMissingHashNodes) {
   const auto empty_graph = MakeShared<ComputeGraph>("empty_graph");
   ASSERT_NE(empty_graph, nullptr);
