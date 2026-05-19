@@ -610,8 +610,16 @@ Status AtomicAddrCleanPass::CallCompileOp(const std::vector<NodePtr> &atomic_nod
 Status AtomicAddrCleanPass::LinkToHcomPeerInNode(NodePtr &atomic_clean_node) const {
   for (const auto &node : hcom_node_vec_) {
     for (auto &in_anchor : node->GetAllInDataAnchors()) {
-      GE_CHECK_NOTNULL(in_anchor->GetPeerOutAnchor());
-      NodePtr peer_in_node = in_anchor->GetPeerOutAnchor()->GetOwnerNode();
+      if (in_anchor == nullptr) {
+        GELOGW("in_anchor is null.");
+        continue;
+      }
+      auto peer_out_anchor = in_anchor->GetPeerOutAnchor();
+      if (peer_out_anchor == nullptr) {
+        GELOGW("peer_out_anchor is null for node %s.", node->GetName().c_str());
+        continue;
+      }
+      NodePtr peer_in_node = peer_out_anchor->GetOwnerNode();
       auto ret = LinkToAtomicNode(peer_in_node, atomic_clean_node);
       if (ret != SUCCESS) {
         GELOGE(ret, "[Link][ControlAnchor] from node:%s to node:%s failed",
