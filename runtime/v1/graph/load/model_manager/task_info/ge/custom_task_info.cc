@@ -218,6 +218,25 @@ Status CustomTaskInfo::Distribute() {
   }
   GE_ASSERT_SUCCESS(eager_execute_op_ptr->Execute(eager_context));
 
+  GE_ASSERT_SUCCESS(InitArgsIoAddrsUpdater(args_update_op));
+
+  input_count_ = input_data_addrs_.size();
+  output_count_ = output_data_addrs_.size();
+
+  GELOGI(
+      "CustomTaskInfo Distribute Success, node: %s, stream_id: %u, stream: %p, task_id: %u",
+      op_desc_->GetName().c_str(), stream_id_, stream_, task_id_);
+  return SUCCESS;
+}
+
+Status CustomTaskInfo::Release() {
+  rtContext_t ctx = nullptr;
+  GE_CHK_RT(rtCtxGetCurrent(&ctx));
+  sink_only_allocator_.reset();
+  return SUCCESS;
+}
+
+Status CustomTaskInfo::InitArgsIoAddrsUpdater(ArgsUpdateSinkableOp *args_update_op) {
   ArgsIoAddrsUpdater::OpInfo op_info{op_desc_->GetName(), op_desc_->GetType()};
 
   if (args_update_op != nullptr) {
@@ -239,7 +258,10 @@ Status CustomTaskInfo::Distribute() {
                                                    logical_addrs, mem_types, op_info));
     args_update_op_ = args_update_op;
     GELOGI("Mode B operator stored: %s", op_desc_->GetName().c_str());
-  } else if (!slot_descs_.empty()) {
+    return SUCCESS;
+  }
+
+  if (!slot_descs_.empty()) {
     std::vector<uint64_t> logical_addrs;
     std::vector<uint64_t> mem_types;
 
@@ -282,19 +304,6 @@ Status CustomTaskInfo::Distribute() {
     GELOGI("Mode A ArgsIoAddrsUpdater initialized: %zu slots", slot_descs_.size());
   }
 
-  input_count_ = input_data_addrs_.size();
-  output_count_ = output_data_addrs_.size();
-
-  GELOGI(
-      "CustomTaskInfo Distribute Success, node: %s, stream_id: %u, stream: %p, task_id: %u",
-      op_desc_->GetName().c_str(), stream_id_, stream_, task_id_);
-  return SUCCESS;
-}
-
-Status CustomTaskInfo::Release() {
-  rtContext_t ctx = nullptr;
-  GE_CHK_RT(rtCtxGetCurrent(&ctx));
-  sink_only_allocator_.reset();
   return SUCCESS;
 }
 

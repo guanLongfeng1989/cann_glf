@@ -78,15 +78,17 @@ bool IsModeA() const { return !slot_descs_.empty(); }
    const std::vector<gert::KernelArgs>& GetKernelArgsVec(gert::Placement placement) const;
 
 private:
-  void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);
+   void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);
 
-  Status ConstructCustomKernelContextInputsOutputs(const ge::OpDescPtr &op_desc,
-                                                   std::vector<std::unique_ptr<uint8_t[]>> &inputs,
-                                                   std::vector<std::unique_ptr<uint8_t[]>> &outputs) const;
-  
-  gert::KernelArgs* MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args);
-  
-  gert::KernelArgs* MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
+   Status ConstructCustomKernelContextInputsOutputs(const ge::OpDescPtr &op_desc,
+                                                    std::vector<std::unique_ptr<uint8_t[]>> &inputs,
+                                                    std::vector<std::unique_ptr<uint8_t[]>> &outputs) const;
+   
+   Status InitArgsIoAddrsUpdater(ArgsUpdateSinkableOp *args_update_op);
+   
+   gert::KernelArgs* MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args);
+   
+   gert::KernelArgs* MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
   
   DavinciModel *davinci_model_{};
   uint32_t task_id_{0U};
