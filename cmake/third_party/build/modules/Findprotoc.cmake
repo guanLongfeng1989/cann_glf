@@ -29,6 +29,7 @@ endif()
 
 if(protoc_FOUND)
     message(STATUS "[protoc] protoc found, skip compiling.")
+    add_custom_target(protoc_build)
 else()
     message(STATUS "[protoc] protoc not found, finding binary file.")
 
