@@ -857,6 +857,7 @@ TEST_F(UtestGeGenerator, CheckForSingleOp) {
 }
 
 TEST_F(UtestGeGenerator, GenerateModelAndDumpBuildGraph) {
+  dlog_setlevel(GE_MODULE_NAME, DLOG_DEBUG, 0);
   InitGeLib();
   auto &instance = GeGenerator::GetInstance();
   std::map<std::string, std::string> options;
@@ -875,6 +876,7 @@ TEST_F(UtestGeGenerator, GenerateModelAndDumpBuildGraph) {
   GetThreadLocalContext().SetGraphOption(graph_option);
   EXPECT_EQ(instance.Finalize(), SUCCESS);
   FinalizeGeLib();
+  dlog_setlevel(GE_MODULE_NAME, 3, 1);
 }
 
 TEST_F(UtestGeGenerator, GenerateFlowModelSetOmSysInfo_fail) {
