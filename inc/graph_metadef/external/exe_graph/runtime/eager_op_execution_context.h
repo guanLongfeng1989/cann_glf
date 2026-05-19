@@ -170,10 +170,7 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
   };
 
   enum class AdditionalOutputIndex : uint32_t {
-    kWorkSpace,
-    kKernelArgsHost,    // Mode B: host args vector<KernelArgs>*
-    kKernelArgsDevice,  // Mode B: device args vector<KernelArgs>*
-    kNum
+    kWorkSpace = 0
   };
 
   protected:
