@@ -1851,9 +1851,14 @@ Status ModelArgsManager::VerifySameSegmentCustomArgsContinuity(uint32_t segment_
   std::vector<CustomArgsEntry> custom_args_info;
   for (const auto *task_info : same_segment_tasks) {
     auto *custom_task = static_cast<const CustomTaskInfo*>(task_info);
-    custom_args_info.push_back({custom_task->GetHostArgsAddr(),
-                                custom_task->GetDeviceArgsAddr(),
-                                custom_task->GetArgsSize(),
+    const auto& host_args_vec = custom_task->GetKernelArgsVec(gert::Placement::kPlacementHost);
+    const auto& device_args_vec = custom_task->GetKernelArgsVec(gert::Placement::kPlacementDevice);
+    if (host_args_vec.empty() || device_args_vec.empty()) {
+      continue;
+    }
+    custom_args_info.push_back({reinterpret_cast<uint64_t>(host_args_vec[0].args_data),
+                                reinterpret_cast<uint64_t>(device_args_vec[0].args_data),
+                                host_args_vec[0].args_size,
                                 custom_task->GetTaskID()});
   }
 
@@ -1903,10 +1908,17 @@ Status ModelArgsManager::VerifySameSegmentCustomArgsContinuity(uint32_t segment_
 Status ModelArgsManager::RegisterDifferentSegmentCustomArgs(uint32_t segment_id, size_t offset, size_t len,
                                                              TaskInfo* task_info) {
   auto *custom_task = static_cast<CustomTaskInfo*>(task_info);
+  const auto& host_args_vec = custom_task->GetKernelArgsVec(gert::Placement::kPlacementHost);
+  const auto& device_args_vec = custom_task->GetKernelArgsVec(gert::Placement::kPlacementDevice);
   CustomTaskArgsInfo task_args;
   task_args.task_info = task_info;
-  task_args.host_addr = custom_task->GetHostArgsAddr();
-  task_args.device_addr = custom_task->GetDeviceArgsAddr();
+  if (!host_args_vec.empty() && !device_args_vec.empty()) {
+    task_args.host_addr = reinterpret_cast<uint64_t>(host_args_vec[0].args_data);
+    task_args.device_addr = reinterpret_cast<uint64_t>(device_args_vec[0].args_data);
+  } else {
+    task_args.host_addr = 0U;
+    task_args.device_addr = 0U;
+  }
   task_args.args_size = len;
 
   // Find existing segment or create new one
@@ -2018,7 +2030,8 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
       continue;
     }
 
-    uint32_t custom_segment_id = custom_task_info->GetSegmentId();
+    const auto& segment_id_vec = custom_task_info->GetSegmentIdVec();
+    uint32_t custom_segment_id = segment_id_vec.empty() ? 0U : segment_id_vec[0];
     size_t custom_args_size = custom_task_info->GetArgsSize();
 
     if (custom_segment_id == args_table_segment_id) {

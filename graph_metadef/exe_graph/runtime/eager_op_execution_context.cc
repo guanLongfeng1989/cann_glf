@@ -126,22 +126,38 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
 
 KernelArgs& EagerOpExecutionContext::MallocAndSetDevArgs(AnnotatedKernelArgs &args) {
   auto additional_start_index = GetAdditionalInputStartIndex();
-  GE_ASSERT_TRUE(additional_start_index >= 0);
+  if (additional_start_index < 0) {
+    static KernelArgs null_args;
+    GELOGE(ge::FAILED, "GetAdditionalInputStartIndex failed");
+    return null_args;
+  }
 
   auto *handler = GetInputValue<ArgsHandler *>(
       additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kArgsHandler));
-  GE_ASSERT_NOTNULL(handler);
+  if (handler == nullptr) {
+    static KernelArgs null_args;
+    GELOGE(ge::FAILED, "Get ArgsHandler failed");
+    return null_args;
+  }
 
   return handler->MallocAndSetDevArgs(args);
 }
 
 KernelArgs& EagerOpExecutionContext::MallocAndSetDevArgs(void *host_args, size_t args_size) {
   auto additional_start_index = GetAdditionalInputStartIndex();
-  GE_ASSERT_TRUE(additional_start_index >= 0);
+  if (additional_start_index < 0) {
+    static KernelArgs null_args;
+    GELOGE(ge::FAILED, "GetAdditionalInputStartIndex failed");
+    return null_args;
+  }
 
   auto *handler = GetInputValue<ArgsHandler *>(
       additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kArgsHandler));
-  GE_ASSERT_NOTNULL(handler);
+  if (handler == nullptr) {
+    static KernelArgs null_args;
+    GELOGE(ge::FAILED, "Get ArgsHandler failed");
+    return null_args;
+  }
 
   return handler->MallocAndSetDevArgs(host_args, args_size);
 }
