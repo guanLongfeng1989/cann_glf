@@ -138,19 +138,19 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
   }
 
 /**
-     * Malloc args memory and set device args for AnnotatedKernelArgs (Mode A)
-     * @param args Annotated kernel args with address slot descriptors
-     * @return Reference to device KernelArgs (VA address)
-     */
-  KernelArgs& MallocAndSetDevArgs(AnnotatedKernelArgs &args);
+   * Malloc args memory and set device args for AnnotatedKernelArgs (Mode A)
+   * @param args Annotated kernel args with address slot descriptors
+   * @return Pointer to device KernelArgs (VA address), nullptr on failure
+   */
+  KernelArgs* MallocAndSetDevArgs(AnnotatedKernelArgs &args);
 
   /**
-     * Malloc args memory and set device args for void* buffer (Mode B)
-     * @param host_args Host args buffer pointer
-     * @param args_size Args buffer size in bytes
-     * @return Reference to device KernelArgs (VA address)
-     */
-  KernelArgs& MallocAndSetDevArgs(void *host_args, size_t args_size);
+   * Malloc args memory and set device args for void* buffer (Mode B)
+   * @param host_args Host args buffer pointer
+   * @param args_size Args buffer size in bytes
+   * @return Pointer to device KernelArgs (VA address), nullptr on failure
+   */
+  KernelArgs* MallocAndSetDevArgs(void *host_args, size_t args_size);
 
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,
@@ -159,7 +159,8 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
   };
 
   enum class AdditionalOutputIndex : uint32_t {
-    kWorkSpace = 0
+    kWorkSpace = 0,
+    kWorkSpaceRawAddr
   };
 
   protected:

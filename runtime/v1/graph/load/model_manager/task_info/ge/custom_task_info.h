@@ -24,7 +24,7 @@
 #include "graph/load/model_manager/sink_only_allocator.h"
 #include "register/op_tiling_registry.h"
 #include "exe_graph/runtime/annotated_kernel_args.h"
-#include "exe_graph/runtime/args_update_sinkable_op.h"
+#include "graph/custom_op.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "framework/runtime/args_handler.h"
 
@@ -34,7 +34,7 @@ using rtStream = void *;
 class CustomTaskInfo : public TaskInfo {
  public:
   CustomTaskInfo() = default;
-  ~CustomTaskInfo() override;
+  ~CustomTaskInfo() override { davinci_model_ = nullptr; }
 
   Status ParseTaskRunParam(const domi::TaskDef &task_def, DavinciModel *const davinci_model,
                            TaskRunParam &task_run_param) override;
@@ -84,9 +84,9 @@ private:
                                                    std::vector<std::unique_ptr<uint8_t[]>> &inputs,
                                                    std::vector<std::unique_ptr<uint8_t[]>> &outputs) const;
   
-  gert::KernelArgs& MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args);
+  gert::KernelArgs* MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args);
   
-  gert::KernelArgs& MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
+  gert::KernelArgs* MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
   
   DavinciModel *davinci_model_{};
   uint32_t task_id_{0U};
@@ -114,6 +114,8 @@ private:
   std::vector<uint32_t> segment_id_vec_;
   std::vector<gert::AnnotatedKernelArgs*> annotated_args_vec_;
   size_t args_size_ = 0;
+  std::vector<void *> ws_vec_;
+  std::vector<uintptr_t> ws_addr_vec_;
 };
  }  // namespace ge
 #endif  // CANN_GRAPH_ENGINE_EAGER_TASK_INFO_H

@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -13,20 +13,31 @@
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/kernel_args.h"
 #include "faker/kernel_run_context_faker.h"
-#include "exe_graph/runtime/gert_mem_block.h"
 #include "exe_graph/runtime/tensor.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "framework/runtime/args_handler.h"
 
 namespace gert {
 namespace {
 
-class MockGertMemBlock : public GertMemBlock {
+class MockArgsHandler : public ArgsHandler {
  public:
-  explicit MockGertMemBlock(void* addr) : addr_(addr) {}
-  void Free(int64_t stream_id) override {}
-  void* GetAddr() override { return addr_; }
+  KernelArgs* MallocAndSetDevArgs(AnnotatedKernelArgs &args) override { return nullptr; }
+  KernelArgs* MallocAndSetDevArgs(void *host_args, size_t args_size) override { return nullptr; }
+  
+  const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const override {
+    if (placement == Placement::kPlacementHost) {
+      return host_args_;
+    }
+    return device_args_;
+  }
+  
+  void SetHostArgs(const std::vector<KernelArgs>& args) { host_args_ = args; }
+  void SetDeviceArgs(const std::vector<KernelArgs>& args) { device_args_ = args; }
+  
  private:
-  void* addr_;
+  std::vector<KernelArgs> host_args_;
+  std::vector<KernelArgs> device_args_;
 };
 
 class UtestUpdateArgsContext : public testing::Test {
@@ -105,92 +116,91 @@ TEST_F(UtestUpdateArgsContext, GetOutputTensor_Success) {
 }
 
 TEST_F(UtestUpdateArgsContext, GetKernelArgs_Host_Success) {
+  MockArgsHandler handler;
   std::vector<KernelArgs> host_args;
   host_args.resize(1);
   host_args[0].args_data = reinterpret_cast<void*>(0xBBBB0000ULL);
   host_args[0].args_size = 2048ULL;
   host_args[0].placement = Placement::kPlacementHost;
+  handler.SetHostArgs(host_args);
   
-  std::vector<KernelArgs> device_args;
-  device_args.resize(1);
-  device_args[0].args_data = reinterpret_cast<void*>(0xCCCC0000ULL);
-  device_args[0].args_size = 2048ULL;
-  device_args[0].placement = Placement::kPlacementDevice;
+  std::vector<void*> inputs;
+  inputs.push_back(reinterpret_cast<void*>(&handler));
   
+  std::vector<uintptr_t> ws_addr_vec;
   std::vector<void*> outputs;
-  void* ws_placeholder = nullptr;
-  outputs.push_back(ws_placeholder);
-  outputs.push_back(reinterpret_cast<void*>(&host_args));
-  outputs.push_back(reinterpret_cast<void*>(&device_args));
+  outputs.push_back(nullptr);
+  outputs.push_back(reinterpret_cast<void*>(&ws_addr_vec));
   
   auto context_holder = KernelRunContextFaker()
-                             .KernelIONum(0, 3)
-                             .NodeIoNum(0, 3)
-                             .IrInputNum(0)
+                             .KernelIONum(1, 2)
+                             .NodeIoNum(1, 2)
+                             .IrInputNum(1)
                              .IrOutputNum(0)
-                             .Inputs({})
+                             .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                             .Inputs(inputs)
                              .Outputs(outputs)
                              .Build();
   
   auto* ctx = context_holder.template GetContext<UpdateArgsContext>();
   ASSERT_NE(ctx, nullptr);
   
-  const auto& args = ctx->GetKernelArgs(Placement::kPlacementHost);
-  EXPECT_EQ(args.size(), 1U);
-  EXPECT_EQ(reinterpret_cast<uintptr_t>(args[0].args_data), 0xBBBB0000ULL);
-  EXPECT_EQ(args[0].args_size, 2048ULL);
-  EXPECT_EQ(args[0].placement, Placement::kPlacementHost);
+  const auto* args = ctx->GetKernelArgs(Placement::kPlacementHost);
+  ASSERT_NE(args, nullptr);
+  EXPECT_EQ(args->size(), 1U);
+  EXPECT_EQ(reinterpret_cast<uintptr_t>(args->at(0).args_data), 0xBBBB0000ULL);
+  EXPECT_EQ(args->at(0).args_size, 2048ULL);
+  EXPECT_EQ(args->at(0).placement, Placement::kPlacementHost);
 }
 
 TEST_F(UtestUpdateArgsContext, GetKernelArgs_Device_Success) {
-  std::vector<KernelArgs> host_args;
-  host_args.resize(1);
-  host_args[0].args_data = reinterpret_cast<void*>(0xBBBB0000ULL);
-  host_args[0].args_size = 2048ULL;
-  host_args[0].placement = Placement::kPlacementHost;
-  
+  MockArgsHandler handler;
   std::vector<KernelArgs> device_args;
   device_args.resize(1);
   device_args[0].args_data = reinterpret_cast<void*>(0xCCCC0000ULL);
   device_args[0].args_size = 2048ULL;
   device_args[0].placement = Placement::kPlacementDevice;
+  handler.SetDeviceArgs(device_args);
   
+  std::vector<void*> inputs;
+  inputs.push_back(reinterpret_cast<void*>(&handler));
+  
+  std::vector<uintptr_t> ws_addr_vec;
   std::vector<void*> outputs;
-  void* ws_placeholder = nullptr;
-  outputs.push_back(ws_placeholder);
-  outputs.push_back(reinterpret_cast<void*>(&host_args));
-  outputs.push_back(reinterpret_cast<void*>(&device_args));
+  outputs.push_back(nullptr);
+  outputs.push_back(reinterpret_cast<void*>(&ws_addr_vec));
   
   auto context_holder = KernelRunContextFaker()
-                             .KernelIONum(0, 3)
-                             .NodeIoNum(0, 3)
-                             .IrInputNum(0)
+                             .KernelIONum(1, 2)
+                             .NodeIoNum(1, 2)
+                             .IrInputNum(1)
                              .IrOutputNum(0)
-                             .Inputs({})
+                             .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                             .Inputs(inputs)
                              .Outputs(outputs)
                              .Build();
   
   auto* ctx = context_holder.template GetContext<UpdateArgsContext>();
   ASSERT_NE(ctx, nullptr);
   
-  const auto& args = ctx->GetKernelArgs(Placement::kPlacementDevice);
-  EXPECT_EQ(args.size(), 1U);
-  EXPECT_EQ(reinterpret_cast<uintptr_t>(args[0].args_data), 0xCCCC0000ULL);
-  EXPECT_EQ(args[0].args_size, 2048ULL);
-  EXPECT_EQ(args[0].placement, Placement::kPlacementDevice);
+  const auto* args = ctx->GetKernelArgs(Placement::kPlacementDevice);
+  ASSERT_NE(args, nullptr);
+  EXPECT_EQ(args->size(), 1U);
+  EXPECT_EQ(reinterpret_cast<uintptr_t>(args->at(0).args_data), 0xCCCC0000ULL);
+  EXPECT_EQ(args->at(0).args_size, 2048ULL);
+  EXPECT_EQ(args->at(0).placement, Placement::kPlacementDevice);
 }
 
 TEST_F(UtestUpdateArgsContext, GetWorkspaceAddr_Success) {
-  MockGertMemBlock block1(reinterpret_cast<void*>(0xAAAA0000ULL));
-  MockGertMemBlock block2(reinterpret_cast<void*>(0xBBBB0000ULL));
-  std::vector<GertMemBlock*> ws_vec = {&block1, &block2};
+  std::vector<uintptr_t> ws_addr_vec = {0xAAAA0000ULL, 0xBBBB0000ULL};
   
   std::vector<void*> outputs;
-  outputs.push_back(reinterpret_cast<void*>(&ws_vec));
+  outputs.push_back(nullptr);
+  outputs.push_back(reinterpret_cast<void*>(&ws_addr_vec));
   
   auto context_holder = KernelRunContextFaker()
-                             .KernelIONum(0, 1)
-                             .NodeIoNum(0, 1)
+                             .KernelIONum(0, 2)
+                             .NodeIoNum(0, 2)
                              .IrInputNum(0)
                              .IrOutputNum(0)
                              .Inputs({})
@@ -200,21 +210,23 @@ TEST_F(UtestUpdateArgsContext, GetWorkspaceAddr_Success) {
   auto* ctx = context_holder.template GetContext<UpdateArgsContext>();
   ASSERT_NE(ctx, nullptr);
   
-  auto& addr_vec = ctx->GetWorkspaceAddr();
-  EXPECT_EQ(addr_vec.size(), 2U);
-  EXPECT_EQ(addr_vec[0], 0xAAAA0000ULL);
-  EXPECT_EQ(addr_vec[1], 0xBBBB0000ULL);
+  const auto* addr_vec = ctx->GetWorkspaceAddr();
+  ASSERT_NE(addr_vec, nullptr);
+  EXPECT_EQ(addr_vec->size(), 2U);
+  EXPECT_EQ(addr_vec->at(0), 0xAAAA0000ULL);
+  EXPECT_EQ(addr_vec->at(1), 0xBBBB0000ULL);
 }
 
 TEST_F(UtestUpdateArgsContext, GetWorkspaceAddr_Empty) {
-  std::vector<GertMemBlock*> ws_vec;
+  std::vector<uintptr_t> ws_addr_vec;
   
   std::vector<void*> outputs;
-  outputs.push_back(reinterpret_cast<void*>(&ws_vec));
+  outputs.push_back(nullptr);
+  outputs.push_back(reinterpret_cast<void*>(&ws_addr_vec));
   
   auto context_holder = KernelRunContextFaker()
-                             .KernelIONum(0, 1)
-                             .NodeIoNum(0, 1)
+                             .KernelIONum(0, 2)
+                             .NodeIoNum(0, 2)
                              .IrInputNum(0)
                              .IrOutputNum(0)
                              .Inputs({})
@@ -224,8 +236,9 @@ TEST_F(UtestUpdateArgsContext, GetWorkspaceAddr_Empty) {
   auto* ctx = context_holder.template GetContext<UpdateArgsContext>();
   ASSERT_NE(ctx, nullptr);
   
-  auto& addr_vec = ctx->GetWorkspaceAddr();
-  EXPECT_EQ(addr_vec.size(), 0U);
+  const auto* addr_vec = ctx->GetWorkspaceAddr();
+  ASSERT_NE(addr_vec, nullptr);
+  EXPECT_EQ(addr_vec->size(), 0U);
 }
 
 TEST_F(UtestUpdateArgsContext, PODConstraintCheck) {

@@ -23,7 +23,7 @@
 #include "ge_graph_dsl/graph_dsl.h"
 #include "ge_graph_dsl/op_desc/op_desc_cfg_box.h"
 #include "exe_graph/runtime/annotated_kernel_args.h"
-#include "exe_graph/runtime/args_update_sinkable_op.h"
+#include "graph/custom_op.h"
 #include "utils/taskdef_builder.h"
 #include "utils/mock_ops_kernel_builder.h"
 #include "init_ge.h"

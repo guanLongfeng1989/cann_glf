@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,53 +9,32 @@
  */
 
 #include "exe_graph/runtime/update_args_context.h"
-#include "exe_graph/runtime/gert_mem_allocator.h"
-#include "exe_graph/runtime/gert_mem_block.h"
 #include "exe_graph/runtime/kernel_args.h"
 #include "framework/runtime/args_handler.h"
+#include "common/checker.h"
 
 namespace gert {
 
-const std::vector<KernelArgs>& UpdateArgsContext::GetKernelArgs(Placement placement) const {
+const std::vector<KernelArgs>* UpdateArgsContext::GetKernelArgs(Placement placement) const {
   auto additional_start_index = GetAdditionalInputStartIndex();
-  if (additional_start_index < 0) {
-    static const std::vector<KernelArgs> empty_args;
-    return empty_args;
-  }
+  GE_ASSERT_TRUE(additional_start_index >= 0);
 
   auto *handler = GetInputValue<ArgsHandler *>(
       additional_start_index + static_cast<int64_t>(EagerOpExecutionContext::AdditionalInputIndex::kArgsHandler));
-  if (handler == nullptr) {
-    static const std::vector<KernelArgs> empty_args;
-    return empty_args;
-  }
+  GE_ASSERT_NOTNULL(handler);
 
-  return handler->GetKernelArgs(placement);
+  return &handler->GetKernelArgs(placement);
 }
 
-std::vector<uintptr_t>& UpdateArgsContext::GetWorkspaceAddr() const {
+const std::vector<uintptr_t>* UpdateArgsContext::GetWorkspaceAddr() const {
   auto additional_output_start = GetAdditionalOutputStartIndex();
-  if (additional_output_start < 0) {
-    static std::vector<uintptr_t> empty_vec;
-    return empty_vec;
-  }
+  GE_ASSERT_TRUE(additional_output_start >= 0);
   
-  auto ws_vec = GetOutputPointer<std::vector<GertMemBlock*>>(
+  auto addr_vec = GetOutputPointer<std::vector<uintptr_t>>(
       static_cast<size_t>(additional_output_start) +
-      static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
+      static_cast<size_t>(AdditionalOutputIndex::kWorkSpaceRawAddr));
+  GE_ASSERT_NOTNULL(addr_vec);
   
-  if (ws_vec == nullptr) {
-    static std::vector<uintptr_t> empty_vec;
-    return empty_vec;
-  }
-  
-  static std::vector<uintptr_t> addr_vec;
-  addr_vec.clear();
-  for (auto *block : *ws_vec) {
-    if (block != nullptr) {
-      addr_vec.push_back(reinterpret_cast<uintptr_t>(block->GetAddr()));
-    }
-  }
   return addr_vec;
 }
 }  // namespace gert

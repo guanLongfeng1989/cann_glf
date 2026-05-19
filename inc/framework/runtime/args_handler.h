@@ -26,14 +26,14 @@ class ArgsHandler {
 
   /// Mode A: Allocate args for AnnotatedKernelArgs (framework records slot info)
   /// @param args AnnotatedKernelArgs instance
-  /// @return Reference to device KernelArgs (VA address)
-  virtual KernelArgs& MallocAndSetDevArgs(AnnotatedKernelArgs &args) = 0;
+  /// @return Pointer to device KernelArgs (VA address), nullptr on failure
+  virtual KernelArgs* MallocAndSetDevArgs(AnnotatedKernelArgs &args) = 0;
 
   /// Mode B: Allocate args for void* buffer (operator manages args content)
   /// @param host_args Host args buffer pointer
   /// @param args_size Args buffer size in bytes
-  /// @return Reference to device KernelArgs (VA address)
-  virtual KernelArgs& MallocAndSetDevArgs(void *host_args, size_t args_size) = 0;
+  /// @return Pointer to device KernelArgs (VA address), nullptr on failure
+  virtual KernelArgs* MallocAndSetDevArgs(void *host_args, size_t args_size) = 0;
 
   /// Get all KernelArgs (for UpdateHostArgs)
   /// @param placement kPlacementHost or kPlacementDevice

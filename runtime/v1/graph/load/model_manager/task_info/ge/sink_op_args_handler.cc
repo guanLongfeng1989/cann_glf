@@ -16,11 +16,11 @@ namespace ge {
 
 SinkOpArgsHandler::SinkOpArgsHandler(CustomTaskInfo *task_info) : task_info_(task_info) {}
 
-gert::KernelArgs& SinkOpArgsHandler::MallocAndSetDevArgs(gert::AnnotatedKernelArgs &args) {
+gert::KernelArgs* SinkOpArgsHandler::MallocAndSetDevArgs(gert::AnnotatedKernelArgs &args) {
   return task_info_->MallocAndSetDevArgsImpl(args);
 }
 
-gert::KernelArgs& SinkOpArgsHandler::MallocAndSetDevArgs(void *host_args, size_t args_size) {
+gert::KernelArgs* SinkOpArgsHandler::MallocAndSetDevArgs(void *host_args, size_t args_size) {
   return task_info_->MallocAndSetDevArgsImpl(host_args, args_size);
 }
 

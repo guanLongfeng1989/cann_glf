@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef METADEF_CXX_INC_EXE_GRAPH_RUNTIME_UPDATE_HOST_ARGS_CONTEXT_H_
-#define METADEF_CXX_INC_EXE_GRAPH_RUNTIME_UPDATE_HOST_ARGS_CONTEXT_H_
+#ifndef METADEF_CXX_INC_EXE_GRAPH_RUNTIME_UPDATE_ARGS_CONTEXT_H_
+#define METADEF_CXX_INC_EXE_GRAPH_RUNTIME_UPDATE_ARGS_CONTEXT_H_
 
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/kernel_args.h"
@@ -28,26 +28,26 @@ namespace gert {
  */
 class UpdateArgsContext : public EagerOpExecutionContext {
  public:
-  /**
-   * GetKernelArgs: Get kernel args buffer for specified placement
-   * @param placement Memory placement (kPlacementHost for host buffer, kPlacementDevice for device buffer)
-   * @return Reference to vector of KernelArgs
-   * 
-   * Usage: 
-   * - Operator calls GetKernelArgs(kPlacementHost) to get host buffer for writing
-   * - Operator calls GetKernelArgs(kPlacementDevice) to get device buffer address (H2D destination)
-   * - host_args[i].args_data is host memory, device_args[i].args_data is device memory
-   * - host_args[i].args_size == device_args[i].args_size
-   */
-  const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const;
+/**
+    * GetKernelArgs: Get kernel args buffer for specified placement
+    * @param placement Memory placement (kPlacementHost for host buffer, kPlacementDevice for device buffer)
+    * @return Pointer to vector of KernelArgs, nullptr on failure
+    * 
+    * Usage: 
+    * - Operator calls GetKernelArgs(kPlacementHost) to get host buffer for writing
+    * - Operator calls GetKernelArgs(kPlacementDevice) to get device buffer address (H2D destination)
+    * - host_args[i].args_data is host memory, device_args[i].args_data is device memory
+    * - host_args[i].args_size == device_args[i].args_size
+    */
+  const std::vector<KernelArgs>* GetKernelArgs(Placement placement) const;
   
   /**
-   * GetWorkspaceAddr: Get all workspace addresses
-   * @return Reference to vector of workspace addresses (uintptr_t)
-   * 
-   * Note: Workspace addresses are fixed during execution, passed via AdditionalOutput::kWorkSpace
-   */
-  std::vector<uintptr_t>& GetWorkspaceAddr() const;
+    * GetWorkspaceAddr: Get all workspace addresses
+    * @return Pointer to vector of workspace addresses (uintptr_t), nullptr on failure
+    * 
+    * Note: Workspace addresses are fixed during execution, passed via AdditionalOutput::kWorkSpaceRawAddr
+    */
+  const std::vector<uintptr_t>* GetWorkspaceAddr() const;
 };
 
 // POD constraint: Ensure no new member variables
@@ -57,4 +57,4 @@ static_assert(sizeof(UpdateArgsContext) == sizeof(EagerOpExecutionContext),
               "POD constraint violated: UpdateArgsContext must not add member variables");
 }  // namespace gert
 
-#endif  // METADEF_CXX_INC_EXE_GRAPH_RUNTIME_UPDATE_HOST_ARGS_CONTEXT_H_
+#endif  // METADEF_CXX_INC_EXE_GRAPH_RUNTIME_UPDATE_ARGS_CONTEXT_H_

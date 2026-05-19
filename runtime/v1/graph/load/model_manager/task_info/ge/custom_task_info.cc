@@ -28,12 +28,6 @@
 
 namespace ge {
 
-CustomTaskInfo::~CustomTaskInfo() {
-  davinci_model_ = nullptr;
-}
-
-}  // namespace ge
-
 namespace {
 bool IsInputDescValid(const ge::GeTensorDesc &input_desc, size_t &invalid_index_num) {
   if (input_desc.IsValid() != ge::GRAPH_SUCCESS) {
@@ -63,7 +57,6 @@ std::vector<void *> GetHoldersRawPtr(const std::vector<std::unique_ptr<uint8_t[]
 }
 }
 
-namespace ge {
 Status CustomTaskInfo::ParseTaskRunParam(const domi::TaskDef &task_def, DavinciModel *const davinci_model,
                                               TaskRunParam &task_run_param) {
   GELOGI("CustomTaskInfo  ParseTaskRunParam start");
@@ -200,8 +193,6 @@ Status CustomTaskInfo::Distribute() {
   std::vector<std::unique_ptr<uint8_t[]>> outputs_holder;
   GE_ASSERT_SUCCESS(ConstructCustomKernelContextInputsOutputs(op_desc_, inputs_holder, outputs_holder));
 
-  std::vector<void *> ws_vec;
-
   args_handler_ = std::make_unique<SinkOpArgsHandler>(this);
 
   std::vector<void*> additional_inputs;
@@ -215,7 +206,8 @@ Status CustomTaskInfo::Distribute() {
     }
 
     std::vector<void*> additional_outputs;
-    additional_outputs.push_back(&ws_vec);
+    additional_outputs.push_back(&ws_vec_);
+    additional_outputs.push_back(&ws_addr_vec_);
 
     eager_context_holder_ = gert::KernelRunContextBuilder()
         .Inputs(GetHoldersRawPtr(inputs_holder))
@@ -234,8 +226,8 @@ Status CustomTaskInfo::Distribute() {
   ArgsIoAddrsUpdater::OpInfo op_info{op_desc_->GetName(), op_desc_->GetType()};
 
   uint64_t workspace_addr = 0U;
-  if (!ws_vec.empty()) {
-    workspace_addr = reinterpret_cast<uint64_t>(ws_vec.front());
+  if (!ws_vec_.empty()) {
+    workspace_addr = reinterpret_cast<uint64_t>(ws_vec_.front());
   }
 
   if (args_update_op != nullptr) {
@@ -323,23 +315,14 @@ void CustomTaskInfo::PostProcess(const domi::TaskDef &task_def) {
   davinci_model_->SaveDfxInfo(context.op_index(), task_def, *this);
 }
 
-gert::KernelArgs& CustomTaskInfo::MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args) {
-  if (args.GetData() == nullptr || args.GetSize() == 0U || davinci_model_ == nullptr) {
-    static gert::KernelArgs null_args;
-    GELOGE(FAILED, "Invalid args or davinci_model");
-    return null_args;
-  }
+gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args) {
+  GE_ASSERT_TRUE(args.GetData() != nullptr && args.GetSize() != 0U && davinci_model_ != nullptr);
 
   SaveSlotDescs(args.GetSlotDescs());
 
   auto &va_pool = davinci_model_->GetVaPoolManager();
   AllocationResult result;
-  Status st = va_pool.Allocate(args.GetSize(), result);
-  if (st != SUCCESS) {
-    static gert::KernelArgs null_args;
-    GELOGE(FAILED, "VaPoolManager Allocate failed");
-    return null_args;
-  }
+  GE_ASSERT_SUCCESS(va_pool.Allocate(args.GetSize(), result));
 
   std::memcpy(result.host_addr, args.GetData(), args.GetSize());
 
@@ -360,24 +343,15 @@ gert::KernelArgs& CustomTaskInfo::MallocAndSetDevArgsImpl(gert::AnnotatedKernelA
 
   args_size_ += args.GetSize();
 
-  return kernel_args_device_vec_.back();
+  return &kernel_args_device_vec_.back();
 }
 
-gert::KernelArgs& CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_t args_size) {
-  if (host_args == nullptr || args_size == 0U || davinci_model_ == nullptr) {
-    static gert::KernelArgs null_args;
-    GELOGE(FAILED, "Invalid host_args or davinci_model");
-    return null_args;
-  }
+gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_t args_size) {
+  GE_ASSERT_TRUE(host_args != nullptr && args_size != 0U && davinci_model_ != nullptr);
 
   auto &va_pool = davinci_model_->GetVaPoolManager();
   AllocationResult result;
-  Status st = va_pool.Allocate(args_size, result);
-  if (st != SUCCESS) {
-    static gert::KernelArgs null_args;
-    GELOGE(FAILED, "VaPoolManager Allocate failed");
-    return null_args;
-  }
+  GE_ASSERT_SUCCESS(va_pool.Allocate(args_size, result));
 
   std::memcpy(result.host_addr, host_args, args_size);
 
@@ -398,7 +372,7 @@ gert::KernelArgs& CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_
 
   args_size_ += args_size;
 
-  return kernel_args_device_vec_.back();
+  return &kernel_args_device_vec_.back();
 }
 
 const std::vector<gert::KernelArgs>& CustomTaskInfo::GetKernelArgsVec(gert::Placement placement) const {
