@@ -188,18 +188,17 @@ Status CustomTaskInfo::Distribute() {
   auto custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(op_type);
   GE_ASSERT_NOTNULL(custom_op_ptr);
 
-  auto* args_update_op = dynamic_cast<ArgsUpdateSinkableOp*>(custom_op_ptr);
-  args_update_op_ = args_update_op;
+  args_update_op_ = dynamic_cast<ArgsUpdateSinkableOp*>(custom_op_ptr);
+   if (args_update_op_ != nullptr) {
+    GELOGI("Mode B operator detected: %s", op_desc_->GetName().c_str());
+  }
+
   std::vector<std::unique_ptr<uint8_t[]>> inputs_holder;
   std::vector<std::unique_ptr<uint8_t[]>> outputs_holder;
   GE_ASSERT_SUCCESS(ConstructCustomKernelContextInputsOutputs(op_desc_, inputs_holder, outputs_holder));
 
   args_handler_ = std::make_unique<SinkOpArgsHandler>(this);
-
   std::vector<void*> additional_inputs = {sink_only_allocator_.get(), stream_, args_handler_.get()};
-  if (args_update_op_ != nullptr) {
-    GELOGI("Mode B operator detected: %s", op_desc_->GetName().c_str());
-  }
 
   std::vector<void*> additional_outputs;
   additional_outputs.push_back(&ws_vec_);
@@ -234,76 +233,6 @@ Status CustomTaskInfo::Release() {
   rtContext_t ctx = nullptr;
   GE_CHK_RT(rtCtxGetCurrent(&ctx));
   sink_only_allocator_.reset();
-  return SUCCESS;
-}
-
-Status CustomTaskInfo::InitArgsIoAddrsUpdater() {
-  ArgsIoAddrsUpdater::OpInfo op_info{op_desc_->GetName(), op_desc_->GetType()};
-
-  if (args_update_op_ != nullptr) {
-    std::vector<uint64_t> logical_addrs;
-    logical_addrs.insert(logical_addrs.end(), input_data_addrs_.begin(), input_data_addrs_.end());
-    logical_addrs.insert(logical_addrs.end(), output_data_addrs_.begin(), output_data_addrs_.end());
-    for (const auto &ws_addr : ws_addr_vec_) {
-      logical_addrs.push_back(static_cast<uint64_t>(ws_addr));
-    }
-
-    std::vector<uint64_t> mem_types;
-    mem_types.insert(mem_types.end(), input_mem_types_.begin(), input_mem_types_.end());
-    mem_types.insert(mem_types.end(), output_mem_types_.begin(), output_mem_types_.end());
-    for (size_t i = 0U; i < ws_addr_vec_.size(); i++) {
-      mem_types.push_back(static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix));
-    }
-
-    GE_ASSERT_SUCCESS(args_io_addrs_updater_.Init(davinci_model_->GetLogicalMemAllocation(),
-                                                   logical_addrs, mem_types, op_info));
-    GELOGI("Mode B operator stored: %s", op_desc_->GetName().c_str());
-    return SUCCESS;
-  }
-
-  if (!slot_descs_.empty()) {
-    std::vector<uint64_t> logical_addrs;
-    std::vector<uint64_t> mem_types;
-
-    for (const auto &slot : slot_descs_) {
-      uint64_t addr = 0U;
-      uint64_t mem_type = static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix);
-
-      if (slot.type == gert::ArgSlotType::INPUT) {
-        if (slot.io_index >= input_data_addrs_.size()) {
-          GELOGE(FAILED, "INPUT slot.io_index(%zu) >= input_data_addrs size(%zu), task_id=%u",
-                 slot.io_index, input_data_addrs_.size(), task_id_);
-          return FAILED;
-        }
-        addr = input_data_addrs_[slot.io_index];
-        mem_type = input_mem_types_[slot.io_index];
-      } else if (slot.type == gert::ArgSlotType::OUTPUT) {
-        if (slot.io_index >= output_data_addrs_.size()) {
-          GELOGE(FAILED, "OUTPUT slot.io_index(%zu) >= output_data_addrs size(%zu), task_id=%u",
-                 slot.io_index, output_data_addrs_.size(), task_id_);
-          return FAILED;
-        }
-        addr = output_data_addrs_[slot.io_index];
-        mem_type = output_mem_types_[slot.io_index];
-      } else if (slot.type == gert::ArgSlotType::WORKSPACE) {
-        if (slot.io_index >= ws_addr_vec_.size()) {
-          GELOGE(FAILED, "WORKSPACE slot.io_index(%zu) >= ws_addr_vec size(%zu), task_id=%u",
-                 slot.io_index, ws_addr_vec_.size(), task_id_);
-          return FAILED;
-        }
-        addr = static_cast<uint64_t>(ws_addr_vec_[slot.io_index]);
-        mem_type = static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix);
-      }
-
-      logical_addrs.push_back(addr);
-      mem_types.push_back(mem_type);
-    }
-
-    GE_ASSERT_SUCCESS(args_io_addrs_updater_.Init(davinci_model_->GetLogicalMemAllocation(),
-                                                   logical_addrs, mem_types, op_info));
-    GELOGI("Mode A ArgsIoAddrsUpdater initialized: %zu slots", slot_descs_.size());
-  }
-
   return SUCCESS;
 }
 
@@ -391,6 +320,76 @@ void CustomTaskInfo::SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs) 
   slot_descs_ = descs;
 }
 
+Status CustomTaskInfo::InitArgsIoAddrsUpdater() {
+  ArgsIoAddrsUpdater::OpInfo op_info{op_desc_->GetName(), op_desc_->GetType()};
+
+  if (args_update_op_ != nullptr) {
+    std::vector<uint64_t> logical_addrs;
+    logical_addrs.insert(logical_addrs.end(), input_data_addrs_.begin(), input_data_addrs_.end());
+    logical_addrs.insert(logical_addrs.end(), output_data_addrs_.begin(), output_data_addrs_.end());
+    for (const auto &ws_addr : ws_addr_vec_) {
+      logical_addrs.push_back(static_cast<uint64_t>(ws_addr));
+    }
+
+    std::vector<uint64_t> mem_types;
+    mem_types.insert(mem_types.end(), input_mem_types_.begin(), input_mem_types_.end());
+    mem_types.insert(mem_types.end(), output_mem_types_.begin(), output_mem_types_.end());
+    for (size_t i = 0U; i < ws_addr_vec_.size(); i++) {
+      mem_types.push_back(static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix));
+    }
+
+    GE_ASSERT_SUCCESS(args_io_addrs_updater_.Init(davinci_model_->GetLogicalMemAllocation(),
+                                                   logical_addrs, mem_types, op_info));
+    GELOGI("Mode B operator stored: %s", op_desc_->GetName().c_str());
+    return SUCCESS;
+  }
+
+  if (!slot_descs_.empty()) {
+    std::vector<uint64_t> logical_addrs;
+    std::vector<uint64_t> mem_types;
+
+    for (const auto &slot : slot_descs_) {
+      uint64_t addr = 0U;
+      uint64_t mem_type = static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix);
+
+      if (slot.type == gert::ArgSlotType::INPUT) {
+        if (slot.io_index >= input_data_addrs_.size()) {
+          GELOGE(FAILED, "INPUT slot.io_index(%zu) >= input_data_addrs size(%zu), task_id=%u",
+                 slot.io_index, input_data_addrs_.size(), task_id_);
+          return FAILED;
+        }
+        addr = input_data_addrs_[slot.io_index];
+        mem_type = input_mem_types_[slot.io_index];
+      } else if (slot.type == gert::ArgSlotType::OUTPUT) {
+        if (slot.io_index >= output_data_addrs_.size()) {
+          GELOGE(FAILED, "OUTPUT slot.io_index(%zu) >= output_data_addrs size(%zu), task_id=%u",
+                 slot.io_index, output_data_addrs_.size(), task_id_);
+          return FAILED;
+        }
+        addr = output_data_addrs_[slot.io_index];
+        mem_type = output_mem_types_[slot.io_index];
+      } else if (slot.type == gert::ArgSlotType::WORKSPACE) {
+        if (slot.io_index >= ws_addr_vec_.size()) {
+          GELOGE(FAILED, "WORKSPACE slot.io_index(%zu) >= ws_addr_vec size(%zu), task_id=%u",
+                 slot.io_index, ws_addr_vec_.size(), task_id_);
+          return FAILED;
+        }
+        addr = static_cast<uint64_t>(ws_addr_vec_[slot.io_index]);
+        mem_type = static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix);
+      }
+
+      logical_addrs.push_back(addr);
+      mem_types.push_back(mem_type);
+    }
+
+    GE_ASSERT_SUCCESS(args_io_addrs_updater_.Init(davinci_model_->GetLogicalMemAllocation(),
+                                                   logical_addrs, mem_types, op_info));
+    GELOGI("Mode A ArgsIoAddrsUpdater initialized: %zu slots", slot_descs_.size());
+  }
+
+  return SUCCESS;
+}
+
 Status CustomTaskInfo::GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) {
   if (slot_descs_.empty() || kernel_args_host_vec_.empty()) {
     infos.clear();
@@ -457,29 +456,24 @@ graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_
 
     uint64_t new_addr = active_mem_base_addr[allocation_id] + offset;
 
+    gert::Tensor* tensor = nullptr;
     if (io_index < input_count_) {
       auto* chain = eager_context_holder_.context_->MutableInput(io_index);
       if (chain != nullptr) {
-        auto* tensor = chain->GetPointer<gert::Tensor>();
-        if (tensor != nullptr) {
-          gert::TensorData new_tensor_data(reinterpret_cast<void*>(new_addr));
-          tensor->SetData(std::move(new_tensor_data));
-          GELOGD("UpdateHostArgs: input io_index=%zu, allocation_id=%lu, offset=%lu, new_addr=0x%lx",
-                 io_index, allocation_id, offset, new_addr);
-        }
+        tensor = chain->GetPointer<gert::Tensor>();
       }
     } else if (io_index < input_count_ + output_count_) {
       size_t output_index = io_index - input_count_;
       auto* chain = eager_context_holder_.context_->GetOutput(output_index);
       if (chain != nullptr) {
-        auto* tensor = chain->GetPointer<gert::Tensor>();
-        if (tensor != nullptr) {
-          gert::TensorData new_tensor_data(reinterpret_cast<void*>(new_addr));
-          tensor->SetData(std::move(new_tensor_data));
-          GELOGD("UpdateHostArgs: output io_index=%zu (output_index=%zu), allocation_id=%lu, offset=%lu, new_addr=0x%lx",
-                 io_index, output_index, allocation_id, offset, new_addr);
-        }
+        tensor = chain->GetPointer<gert::Tensor>();
       }
+    }
+
+    if (tensor != nullptr) {
+      tensor->SetData(gert::TensorData(reinterpret_cast<void*>(new_addr)));
+      GELOGD("UpdateHostArgs: io_index=%zu, allocation_id=%lu, offset=%lu, new_addr=0x%lx",
+             io_index, allocation_id, offset, new_addr);
     }
 
     io_index++;
@@ -496,7 +490,6 @@ graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_
   GELOGD("UpdateHostArgs succeeded, task_id=%u, updated %zu I/O addresses", task_id_, io_index);
   return GRAPH_SUCCESS;
 }
-
 
 REGISTER_TASK_INFO(MODEL_TASK_CUSTOM_KERNEL, CustomTaskInfo);
 }  // namespace ge
