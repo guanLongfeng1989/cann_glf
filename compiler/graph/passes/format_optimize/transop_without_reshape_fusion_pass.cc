@@ -142,7 +142,54 @@ bool TransOpWithoutReshapeFusionPass::IsFormatContinuous(const OutDataAnchorPtr 
       return false;
     }
   }
+
   return true;
+}
+
+bool TransOpWithoutReshapeFusionPass::IsTransOpDataTypeContinuous(const NodePtr &node) const {
+  if ((node == nullptr) || !IsTransOp(node)) {
+    return true;
+  }
+
+  const auto op_desc = node->GetOpDesc();
+  if (op_desc == nullptr) {
+    return true;
+  }
+  const auto data_index = TransOpUtil::GetTransOpDataIndex(node);
+  auto in_anchor = node->GetInDataAnchor(data_index);
+  if (in_anchor == nullptr) {
+    return true;
+  }
+  auto peer_out_anchor = in_anchor->GetPeerOutAnchor();
+  if (peer_out_anchor == nullptr) {
+    return true;
+  }
+  const auto peer_node = peer_out_anchor->GetOwnerNode();
+  if (peer_node == nullptr) {
+    return true;
+  }
+  const auto peer_op_desc = peer_node->GetOpDesc();
+  if (peer_op_desc == nullptr) {
+    return true;
+  }
+
+  // 转换链融合前需要确认数据类型连续性：当前 TransOp 输入 dtype 必须等于真实上游输出 dtype。
+  const auto input_desc = op_desc->GetInputDescPtr(data_index);
+  const auto peer_output_desc = peer_op_desc->GetOutputDescPtr(peer_out_anchor->GetIdx());
+  if ((input_desc == nullptr) || (peer_output_desc == nullptr)) {
+    return true;
+  }
+  if (input_desc->GetDataType() == peer_output_desc->GetDataType()) {
+    return true;
+  }
+
+  GELOGD("[Check][DataType] Trans op fusion is skipped, node:%s(%s), input idx:%d, input datatype:%s, "
+         "prev node:%s(%s), output idx:%d, output datatype:%s.",
+         op_desc->GetNamePtr(), op_desc->GetTypePtr(), data_index,
+         TypeUtils::DataTypeToSerialString(input_desc->GetDataType()).c_str(),
+         peer_op_desc->GetNamePtr(), peer_op_desc->GetTypePtr(), peer_out_anchor->GetIdx(),
+         TypeUtils::DataTypeToSerialString(peer_output_desc->GetDataType()).c_str());
+  return false;
 }
 
 bool TransOpWithoutReshapeFusionPass::HasPrecisionLoss(const OutDataAnchorPtr &out_anchor,
@@ -160,74 +207,113 @@ bool TransOpWithoutReshapeFusionPass::HasPrecisionLoss(const OutDataAnchorPtr &o
   return false;
 }
 
+graphStatus TransOpWithoutReshapeFusionPass::IsTransposeNoNeedFusion(const NodePtr &node, bool &no_need_fusion) const {
+  no_need_fusion = false;
+  if ((node->GetType() != TRANSPOSE) && (node->GetType() != TRANSPOSED)) {
+    return GRAPH_SUCCESS;
+  }
+
+  GE_CHECK_NOTNULL(node->GetOpDesc());
+  GE_ASSERT_NOTNULL(node->GetOpDesc()->GetInputDescPtr(0));
+  auto input_format = node->GetOpDesc()->GetInputDescPtr(0)->GetFormat();
+  GE_ASSERT_NOTNULL(node->GetOpDesc()->GetOutputDescPtr(0));
+  auto output_format = node->GetOpDesc()->GetOutputDescPtr(0)->GetFormat();
+  bool is_unknown = false;
+  // No need to fusion when input and output format is same or is unknown shape
+  if ((input_format == output_format) ||
+      ((NodeUtils::GetNodeUnknownShapeStatus(*node, is_unknown) == GRAPH_SUCCESS) && is_unknown)) {
+    GELOGD("Abandoned Fusion node %s(%s) is unknown shape.", node->GetNamePtr(), node->GetTypePtr());
+    no_need_fusion = true;
+  }
+  return GRAPH_SUCCESS;
+}
+
+graphStatus TransOpWithoutReshapeFusionPass::NeedRemainNode(const OutDataAnchorPtr &out_anchor,
+                                                            const InDataAnchorPtr &in_anchor,
+                                                            bool &need_remain) const {
+  need_remain = false;
+  GE_CHECK_NOTNULL(in_anchor);
+  auto in_node = in_anchor->GetOwnerNode();
+  GE_CHECK_NOTNULL(in_node);
+  if (in_node->GetType() == RESHAPE) {
+    GELOGD("Abandoned Fusion node %s type: RESHAPE", in_node->GetNamePtr());
+    need_remain = true;
+    return GRAPH_SUCCESS;
+  }
+
+  GE_CHK_STATUS_RET(IsTransposeNoNeedFusion(in_node, need_remain));
+  if (need_remain) {
+    return GRAPH_SUCCESS;
+  }
+
+  GE_CHECK_NOTNULL(out_anchor);
+  auto out_node = out_anchor->GetOwnerNode();
+  GE_CHECK_NOTNULL(out_node);
+  if (!IsFormatContinuous(out_anchor, in_anchor)) {
+    GELOGD("Abandoned Fusion node %s(%s) and node %s(%s) format is uncontinuous or not support.",
+           out_node->GetNamePtr(), out_node->GetTypePtr(), in_node->GetNamePtr(), in_node->GetTypePtr());
+    need_remain = true;
+    return GRAPH_SUCCESS;
+  }
+
+  if (!IsTransOpDataTypeContinuous(in_node)) {
+    GELOGD("Abandoned Fusion node %s(%s) input datatype is uncontinuous.", in_node->GetNamePtr(),
+           in_node->GetTypePtr());
+    need_remain = true;
+    return GRAPH_SUCCESS;
+  }
+
+  if (HasPrecisionLoss(out_anchor, in_anchor)) {
+    GELOGD("Abandoned Fusion node %s(%s) and node %s(%s) has precision loss.", out_node->GetNamePtr(),
+           out_node->GetTypePtr(), in_node->GetNamePtr(), in_node->GetTypePtr());
+    need_remain = true;
+  }
+  return GRAPH_SUCCESS;
+}
+
+graphStatus TransOpWithoutReshapeFusionPass::GetSubGraphNodesInfo(const size_t index, bool &has_remain_node,
+                                                                  int32_t &transop_num_count,
+                                                                  std::vector<NodePtr> &sub_graph_nodes) const {
+  has_remain_node = false;
+  transop_num_count = 0;
+  auto nodes_anchor = sub_graph_anchors_[index];
+  auto iter = nodes_anchor.begin();
+  auto first_out_anchor = iter->first;
+  if (first_out_anchor == nullptr) {
+    return GRAPH_SUCCESS;
+  }
+  sub_graph_nodes.push_back(first_out_anchor->GetOwnerNode());
+
+  while (iter != nodes_anchor.end()) {
+    auto in_anchor = iter->second;
+    bool need_remain = false;
+    GE_CHK_STATUS_RET(NeedRemainNode(iter->first, in_anchor, need_remain));
+    if (need_remain) {
+      has_remain_node = true;
+      break;
+    }
+
+    auto in_node = in_anchor->GetOwnerNode();
+    GE_CHECK_NOTNULL(in_node);
+    sub_graph_nodes.push_back(in_node);
+    if (IsTransOp(in_node)) {
+      ++transop_num_count;
+    }
+    ++iter;
+  }
+  return GRAPH_SUCCESS;
+}
+
 graphStatus TransOpWithoutReshapeFusionPass::GetSubGraphNodesInfo() {
   std::vector<bool> sub_graph_has_reshape_node(sub_graph_anchors_.size(), false);
   std::vector<int32_t> transop_num_count(sub_graph_anchors_.size(), 0);
   std::vector<std::vector<NodePtr>> sub_graph_nodes(sub_graph_anchors_.size());
   for (size_t i = 0; i < sub_graph_anchors_.size(); ++i) {
-    auto nodes_anchor = sub_graph_anchors_[i];
     std::vector<NodePtr> nodes_tmp;
-    auto iter = nodes_anchor.begin();
-    auto first_out_anchor = iter->first;
-    if (first_out_anchor == nullptr) {
-      continue;
-    }
-    nodes_tmp.push_back(first_out_anchor->GetOwnerNode());
-    while (iter != nodes_anchor.end()) {
-      auto in_anchor = iter->second;
-      GE_CHECK_NOTNULL(in_anchor);
-      auto in_node = in_anchor->GetOwnerNode();
-      GE_CHECK_NOTNULL(in_node);
-      if (in_node->GetType() == RESHAPE) {
-        GELOGD("Abandoned Fusion node %s type: RESHAPE", in_node->GetNamePtr());
-        sub_graph_has_reshape_node[i] = true;
-        break;
-      }
-      if ((in_node->GetType() == TRANSPOSE) || (in_node->GetType() == TRANSPOSED)) {
-        GE_CHECK_NOTNULL(in_node->GetOpDesc());
-        GE_ASSERT_NOTNULL(in_node->GetOpDesc()->GetInputDescPtr(0));
-        auto input_format = in_node->GetOpDesc()->GetInputDescPtr(0)->GetFormat();
-        GE_ASSERT_NOTNULL(in_node->GetOpDesc()->GetOutputDescPtr(0));
-        auto output_format = in_node->GetOpDesc()->GetOutputDescPtr(0)->GetFormat();
-        bool is_unknown = false;
-        // No need to fusion when input and output format is same or is unknown shape
-        if ((input_format == output_format) ||
-            ((NodeUtils::GetNodeUnknownShapeStatus(*in_node, is_unknown) == GRAPH_SUCCESS) && is_unknown)) {
-          GELOGD("Abandoned Fusion node %s(%s) is unknown shape.", in_node->GetNamePtr(), in_node->GetTypePtr());
-          sub_graph_has_reshape_node[i] = true;
-          break;
-        }
-      }
-
-      auto out_anchor = iter->first;
-      GE_CHECK_NOTNULL(out_anchor);
-      auto out_node = out_anchor->GetOwnerNode();
-      GE_CHECK_NOTNULL(out_node);
-      if (!IsFormatContinuous(out_anchor, in_anchor)) {
-        GELOGD("Abandoned Fusion node %s(%s) and node %s(%s) format is uncontinuous or not support.",
-               out_node->GetNamePtr(),
-               out_node->GetTypePtr(), in_node->GetNamePtr(), in_node->GetTypePtr());
-        sub_graph_has_reshape_node[i] = true;
-        break;
-      }
-
-      if (HasPrecisionLoss(out_anchor, in_anchor)) {
-        GELOGD("Abandoned Fusion node %s(%s) and node %s(%s) has precision loss.", out_node->GetNamePtr(),
-               out_node->GetTypePtr(), in_node->GetNamePtr(), in_node->GetTypePtr());
-        sub_graph_has_reshape_node[i] = true;
-        break;
-      }
-
-      nodes_tmp.push_back(in_node);
-      if (IsTransOp(in_node)) {
-        // count transop num
-        transop_num_count[i]++;
-      }
-      ++iter;
-    }
+    GE_CHK_STATUS_RET(GetSubGraphNodesInfo(i, sub_graph_has_reshape_node[i], transop_num_count[i], nodes_tmp));
     sub_graph_nodes[i].swap(nodes_tmp);
     if (sub_graph_has_reshape_node[i]) {
-      SetRemainNode(nodes_anchor);
+      SetRemainNode(sub_graph_anchors_[i]);
     }
   }
 
