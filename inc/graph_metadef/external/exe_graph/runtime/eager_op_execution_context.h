@@ -166,7 +166,7 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,
     kStream,
-    kKernelLauncher   // Kernel launcher base class pointer
+    kArgsHandler   // Args handler base class pointer
   };
 
   enum class AdditionalOutputIndex : uint32_t {
