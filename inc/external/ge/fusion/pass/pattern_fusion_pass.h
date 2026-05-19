@@ -65,9 +65,28 @@ class PatternFusionPass : public FusionBasePass {
    * @param match_result
    * @return
    */
-  virtual GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result) = 0;
+virtual GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result) = 0;
 
- private:
+  /**
+   * 在融合 pass 的 Replacement 阶段，对新构建的 replacement graph 做 shape/dtype 推导。
+   *
+   * 【使用场景】
+   *   PatternFusionPass 子类在 Replacement() 中构建完 replacement graph 后，
+   *   调用本接口做 shape 推导，使得 replacement graph 中各算子 output desc
+   *   携带正确 shape/dtype，便于后续做 CheckSupport 等。
+   *
+   * 【接口行为】
+   *   本接口通过 match_result 自动构建 SubgraphBoundary，然后调用
+   *   FusionBasePass::InferShapeForReplacementGraph 完成推导。
+   *   详细推导机制见 FusionBasePass::InferShapeForReplacementGraph 文档。
+   *
+   * @param replacement_graph  待做 shape 推导的 replacement graph
+   * @param match_result       匹配结果，用于自动构建子图边界
+   * @return SUCCESS 或错误码
+   */
+  static Status InferShapeForReplacementGraph(const Graph &replacement_graph, const MatchResult &match_result);
+
+  private:
   std::unique_ptr<PatternMatcherConfig> match_config_;
 };
 

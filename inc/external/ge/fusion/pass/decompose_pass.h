@@ -48,7 +48,26 @@ class DecomposePass : public FusionBasePass {
    */
   virtual GraphUniqPtr Replacement(const GNode &matched_node) = 0;
 
- private:
+  /**
+   * 在分解 pass 的 Replacement 阶段，对新构建的 replacement graph 做 shape/dtype 推导。
+   *
+   * 【使用场景】
+   *   DecomposePass 子类在 Replacement() 中构建完 replacement graph 后，
+   *   调用本接口做 shape 推导，使得 replacement graph 中各算子 output desc
+   *   携带正确 shape/dtype，便于后续做 CheckSupport 等。
+   *
+   * 【接口行为】
+   *   本接口通过 matched_node 自动构建 SubgraphBoundary（以该节点为边界），
+   *   然后调用 FusionBasePass::InferShapeForReplacementGraph 完成推导。
+   *   详细推导机制见 FusionBasePass::InferShapeForReplacementGraph 文档。
+   *
+   * @param replacement_graph  待做 shape 推导的 replacement graph
+   * @param matched_node       原图中匹配到的节点，携带 shape/format 等信息
+   * @return SUCCESS 或错误码
+   */
+  static Status InferShapeForReplacementGraph(const Graph &replacement_graph, const GNode &matched_node);
+
+  private:
   std::vector<AscendString> op_types_;
 };
 
