@@ -273,5 +273,379 @@ TEST_F(CvStreamMergerTest, MainStream_BasicFunctionality) {
   }
 }
 
+/**
+ * 场景 11: 非法物理流限制验证
+ * 验证 physical_stream_limit <= 0 时返回 FAILED
+ */
+TEST_F(CvStreamMergerTest, Merge_InvalidPhysicalStreamLimit_ReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{0}};
+  AddNodes(1);
+
+  options_.physical_stream_limit = 0;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::FAILED);
+  EXPECT_TRUE(logical_to_physical.empty());
+}
+
+/**
+ * 场景 12: 非法窗口宽度验证
+ * 验证 window_width <= 0 时返回 FAILED
+ */
+TEST_F(CvStreamMergerTest, Merge_InvalidWindowWidth_ReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{0}};
+  AddNodes(1);
+
+  options_.window_width = 0;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
+/**
+ * 场景 13: 非法候选流限制验证
+ * 验证 candidate_limit <= 0 时返回 FAILED
+ */
+TEST_F(CvStreamMergerTest, Merge_InvalidCandidateLimit_ReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{0}};
+  AddNodes(1);
+
+  options_.candidate_limit = 0;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
+/**
+ * 场景 14: 非法修复步数验证
+ * 验证 repair_moves < 0 时返回 FAILED
+ */
+TEST_F(CvStreamMergerTest, Merge_InvalidRepairMoves_ReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{0}};
+  AddNodes(1);
+
+  options_.repair_moves = -1;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
+/**
+ * 场景 15: LoadBalance 非法轻量流限制验证
+ * 验证 LoadBalance 策略下 light_stream_limit <= 0 时返回 FAILED
+ */
+TEST_F(CvStreamMergerTest, Merge_InvalidLightStreamLimit_ReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{0}};
+  AddNodes(1);
+
+  options_.strategy = CvStreamMergeStrategy::kLoadBalance;
+  options_.light_stream_limit = 0;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
+/**
+ * 场景 16: MainStream 非法低冲突限制验证
+ * 验证 MainStream 策略下 low_conflict_limit <= 0 时返回 FAILED
+ */
+TEST_F(CvStreamMergerTest, Merge_InvalidLowConflictLimit_ReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{0}};
+  AddNodes(1);
+
+  options_.strategy = CvStreamMergeStrategy::kMainStream;
+  options_.low_conflict_limit = 0;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
+/**
+ * 场景 17: MainStream 非法主流索引验证
+ * 验证 MainStream 策略下 main_stream < 0 时返回 FAILED
+ */
+TEST_F(CvStreamMergerTest, Merge_InvalidMainStream_ReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{0}};
+  AddNodes(1);
+
+  options_.strategy = CvStreamMergeStrategy::kMainStream;
+  options_.main_stream = -1;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
+/**
+ * 场景 18: LoadBalance 策略带修复步数
+ * 验证 repair_moves > 0 时 repair 逻辑正常执行
+ */
+TEST_F(CvStreamMergerTest, Merge_WithRepairMoves_LoadBalance) {
+  std::vector<std::vector<int32_t>> logical_routes;
+  for (int i = 0; i < 8; ++i) {
+    logical_routes.push_back({i});
+  }
+  AddNodes(8);
+
+  options_.strategy = CvStreamMergeStrategy::kLoadBalance;
+  options_.physical_stream_limit = 4;
+  options_.repair_moves = 3;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 8);
+
+  for (auto idx : logical_to_physical) {
+    EXPECT_GE(idx, 0);
+    EXPECT_LT(idx, options_.physical_stream_limit);
+  }
+}
+
+/**
+ * 场景 19: MainStream 策略带修复步数
+ * 验证 repair_moves > 0 时 repair 逻辑正常执行
+ */
+TEST_F(CvStreamMergerTest, Merge_WithRepairMoves_MainStream) {
+  std::vector<std::vector<int32_t>> logical_routes;
+  for (int i = 0; i < 8; ++i) {
+    logical_routes.push_back({i});
+  }
+  AddNodes(8);
+
+  options_.strategy = CvStreamMergeStrategy::kMainStream;
+  options_.physical_stream_limit = 4;
+  options_.repair_moves = 3;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 8);
+
+  for (auto idx : logical_to_physical) {
+    EXPECT_GE(idx, 0);
+    EXPECT_LT(idx, options_.physical_stream_limit);
+  }
+}
+
+/**
+ * 场景 20: DAG 图带边结构
+ * 验证复杂 DAG 图（带边）正确处理
+ */
+TEST_F(CvStreamMergerTest, Merge_DAGWithEdges_LoadBalance) {
+  auto n0 = dag_->AddNode("n0", "Data");
+  auto n1 = dag_->AddNode("n1", "Add");
+  auto n2 = dag_->AddNode("n2", "Relu");
+  auto n3 = dag_->AddNode("n3", "Mul");
+  auto n4 = dag_->AddNode("n4", "NetOutput");
+
+  n0->SetTopoId(0);
+  n1->SetTopoId(1);
+  n2->SetTopoId(2);
+  n3->SetTopoId(3);
+  n4->SetTopoId(4);
+
+  dag_->AddEdge(n0, 0, n1, 0);
+  dag_->AddEdge(n1, 0, n2, 0);
+  dag_->AddEdge(n2, 0, n3, 0);
+  dag_->AddEdge(n3, 0, n4, 0);
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0, 1}, {2, 3, 4}};
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = CvStreamMergeStrategy::kLoadBalance;
+  options_.physical_stream_limit = 4;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 2);
+}
+
+/**
+ * 场景 21: DAG 图带边结构 MainStream 策略
+ * 验证复杂 DAG 图 MainStream 策略正确处理
+ */
+TEST_F(CvStreamMergerTest, Merge_DAGWithEdges_MainStream) {
+  auto n0 = dag_->AddNode("n0", "Data");
+  auto n1 = dag_->AddNode("n1", "Add");
+  auto n2 = dag_->AddNode("n2", "Relu");
+  auto n3 = dag_->AddNode("n3", "Mul");
+  auto n4 = dag_->AddNode("n4", "NetOutput");
+
+  n0->SetTopoId(0);
+  n1->SetTopoId(1);
+  n2->SetTopoId(2);
+  n3->SetTopoId(3);
+  n4->SetTopoId(4);
+
+  dag_->AddEdge(n0, 0, n1, 0);
+  dag_->AddEdge(n1, 0, n2, 0);
+  dag_->AddEdge(n2, 0, n3, 0);
+  dag_->AddEdge(n3, 0, n4, 0);
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0, 1}, {2, 3, 4}};
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = CvStreamMergeStrategy::kMainStream;
+  options_.physical_stream_limit = 4;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 2);
+}
+
+/**
+ * 场景 22: 多分支 DAG 图
+ * 验证多分支 DAG 图正确处理
+ */
+TEST_F(CvStreamMergerTest, Merge_MultiBranchDAG_LoadBalance) {
+  auto n0 = dag_->AddNode("n0", "Data");
+  auto n1 = dag_->AddNode("n1", "Add");
+  auto n2 = dag_->AddNode("n2", "Relu");
+  auto n3 = dag_->AddNode("n3", "Mul");
+  auto n4 = dag_->AddNode("n4", "NetOutput");
+
+  n0->SetTopoId(0);
+  n1->SetTopoId(1);
+  n2->SetTopoId(2);
+  n3->SetTopoId(3);
+  n4->SetTopoId(4);
+
+  dag_->AddEdge(n0, 0, n1, 0);
+  dag_->AddEdge(n0, 0, n2, 0);
+  dag_->AddEdge(n1, 0, n3, 0);
+  dag_->AddEdge(n2, 0, n3, 0);
+  dag_->AddEdge(n3, 0, n4, 0);
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0, 1, 3, 4}, {2}};
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = CvStreamMergeStrategy::kLoadBalance;
+  options_.physical_stream_limit = 4;
+  options_.repair_moves = 2;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 2);
+}
+
+/**
+ * 场景 23: 多分支 DAG 图 MainStream 策略
+ * 验证多分支 DAG 图 MainStream 策略正确处理
+ */
+TEST_F(CvStreamMergerTest, Merge_MultiBranchDAG_MainStream) {
+  auto n0 = dag_->AddNode("n0", "Data");
+  auto n1 = dag_->AddNode("n1", "Add");
+  auto n2 = dag_->AddNode("n2", "Relu");
+  auto n3 = dag_->AddNode("n3", "Mul");
+  auto n4 = dag_->AddNode("n4", "NetOutput");
+
+  n0->SetTopoId(0);
+  n1->SetTopoId(1);
+  n2->SetTopoId(2);
+  n3->SetTopoId(3);
+  n4->SetTopoId(4);
+
+  dag_->AddEdge(n0, 0, n1, 0);
+  dag_->AddEdge(n0, 0, n2, 0);
+  dag_->AddEdge(n1, 0, n3, 0);
+  dag_->AddEdge(n2, 0, n3, 0);
+  dag_->AddEdge(n3, 0, n4, 0);
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0, 1, 3, 4}, {2}};
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = CvStreamMergeStrategy::kMainStream;
+  options_.physical_stream_limit = 4;
+  options_.repair_moves = 2;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 2);
+}
+
+/**
+ * 场景 24: 节点超出索引范围
+ * 验证节点索引超出范围时返回 FAILED
+ */
+TEST_F(CvStreamMergerTest, Merge_NodeIndexOutOfRange_ReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{100}};
+  AddNodes(1);
+
+  options_.physical_stream_limit = 4;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
+/**
+ * 场景 25: 节点重复分配
+ * 验证节点出现在多个逻辑流中时返回 FAILED
+ */
+TEST_F(CvStreamMergerTest, Merge_NodeInMultipleRoutes_ReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {0}};
+  AddNodes(2);
+
+  options_.physical_stream_limit = 4;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
+/**
+ * 场景 26: 空逻辑流路由
+ * 验证空逻辑流路由返回 FAILED
+ */
+TEST_F(CvStreamMergerTest, Merge_EmptyLogicalRoute_ReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {}};
+  AddNodes(2);
+
+  options_.physical_stream_limit = 4;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
+/**
+ * 场景 27: 节点未分配到逻辑流
+ * 验证节点未分配到任何逻辑流时返回 FAILED
+ */
+TEST_F(CvStreamMergerTest, Merge_NodeNotAssigned_ReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{0}};
+  AddNodes(2);
+
+  options_.physical_stream_limit = 4;
+  CvStreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
 }  // namespace test
 }  // namespace minidag
