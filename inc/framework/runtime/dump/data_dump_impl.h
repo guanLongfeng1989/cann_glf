@@ -46,7 +46,9 @@ class DataDumpImpl {
     uint64_t size;
     int32_t data_type;
     int32_t format;
+    int32_t origin_format;
     std::vector<int64_t> shape_dims;
+    std::vector<int64_t> origin_shape_dims;
   };
 
   struct InnerDumpInfo {

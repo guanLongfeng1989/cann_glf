@@ -15,6 +15,7 @@
 
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
 #include "graph/debug/ge_attr_define.h"
+#include "graph/utils/type_utils.h"
 #include "common/om2/codegen/om2_codegen_utils.h"
 
 namespace ge {
@@ -30,6 +31,14 @@ std::vector<Arg> ConvertToArgs(const std::vector<int64_t> &values) {
     args.emplace_back(value);
   }
   return args;
+}
+
+Arg DataTypeCode(const ge::DataType data_type) {
+  return "ge::" + ge::TypeUtils::DataTypeToSerialString(data_type);
+}
+
+Arg FormatCode(const ge::Format format) {
+  return "ge::" + ge::TypeUtils::FormatToSerialString(format);
 }
 }  // namespace
 
@@ -68,15 +77,20 @@ Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, c
   for (const auto &entry : codegen_model.const_inputs) {
     const auto &tensor_info = entry.tensor_info;
     const std::string shape_var_name = entry.var_name + "_shape";
+    const std::string origin_shape_var_name = entry.var_name + "_origin_shape";
     body.push_back(
         ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
-    body.push_back(ast_.VarDecl("Om2Tensor", entry.var_name,
-                                ast_.Call("BuildOm2Tensor",
+    body.push_back(ast_.VarDecl("std::vector<int64_t>", origin_shape_var_name,
+                                ast_.InitList(ConvertToArgs(tensor_info.origin_shape_dims))));
+    body.push_back(ast_.VarDecl("gert::Tensor", entry.var_name,
+                                ast_.Call("BuildGertTensor",
                                           {constants_[static_cast<int64_t>(entry.const_index)],
                                            ast_.ULong(tensor_info.size),
-                                           tensor_info.data_type,
-                                           tensor_info.format,
-                                           ast_.Var("std::vector<int64_t>", shape_var_name)})));
+                                           DataTypeCode(tensor_info.data_type),
+                                           FormatCode(tensor_info.format),
+                                           FormatCode(tensor_info.origin_format),
+                                           ast_.Var("std::vector<int64_t>", shape_var_name),
+                                           ast_.Var("std::vector<int64_t>", origin_shape_var_name)})));
   }
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
