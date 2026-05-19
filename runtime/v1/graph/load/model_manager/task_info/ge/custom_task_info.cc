@@ -324,16 +324,22 @@ void CustomTaskInfo::PostProcess(const domi::TaskDef &task_def) {
 }
 
 gert::KernelArgs& CustomTaskInfo::MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args) {
-  GE_ASSERT_NOTNULL(args.GetData());
-  GE_ASSERT_TRUE(args.GetSize() > 0U);
-  GE_ASSERT_NOTNULL(davinci_model_);
+  if (args.GetData() == nullptr || args.GetSize() == 0U || davinci_model_ == nullptr) {
+    static gert::KernelArgs null_args;
+    GELOGE(FAILED, "Invalid args or davinci_model");
+    return null_args;
+  }
 
   SaveSlotDescs(args.GetSlotDescs());
 
   auto &va_pool = davinci_model_->GetVaPoolManager();
   AllocationResult result;
   Status st = va_pool.Allocate(args.GetSize(), result);
-  GE_ASSERT_TRUE(st == SUCCESS, "VaPoolManager Allocate failed");
+  if (st != SUCCESS) {
+    static gert::KernelArgs null_args;
+    GELOGE(FAILED, "VaPoolManager Allocate failed");
+    return null_args;
+  }
 
   std::memcpy(result.host_addr, args.GetData(), args.GetSize());
 
@@ -358,14 +364,20 @@ gert::KernelArgs& CustomTaskInfo::MallocAndSetDevArgsImpl(gert::AnnotatedKernelA
 }
 
 gert::KernelArgs& CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_t args_size) {
-  GE_ASSERT_NOTNULL(host_args);
-  GE_ASSERT_TRUE(args_size > 0U);
-  GE_ASSERT_NOTNULL(davinci_model_);
+  if (host_args == nullptr || args_size == 0U || davinci_model_ == nullptr) {
+    static gert::KernelArgs null_args;
+    GELOGE(FAILED, "Invalid host_args or davinci_model");
+    return null_args;
+  }
 
   auto &va_pool = davinci_model_->GetVaPoolManager();
   AllocationResult result;
   Status st = va_pool.Allocate(args_size, result);
-  GE_ASSERT_TRUE(st == SUCCESS, "VaPoolManager Allocate failed");
+  if (st != SUCCESS) {
+    static gert::KernelArgs null_args;
+    GELOGE(FAILED, "VaPoolManager Allocate failed");
+    return null_args;
+  }
 
   std::memcpy(result.host_addr, host_args, args_size);
 
