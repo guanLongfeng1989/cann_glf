@@ -61,7 +61,6 @@ endif()
 
 if(THIRD_CLASS_WHERE_BUILD_CUSTOM_OP)
   add_library(cust_opapi SHARED
-    ge/custom_op_compile_context_utils.cpp
     ge/custom_op.cpp
     ge/where_like_custom_kernel.asc
   )
