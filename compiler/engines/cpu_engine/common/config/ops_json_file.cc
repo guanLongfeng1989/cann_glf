@@ -622,8 +622,7 @@ void from_json(const json &json_read, OpFullInfo &op_info) {
   iter = json_read.find(kKernelConfigSrcType);
   if (iter != json_read.end()) {
     json src_type_json = iter.value();
-    for (json::iterator it = src_type_json.begin(); it != src_type_json.end();
-         ++it) {
+    for (json::iterator it = src_type_json.begin(); it != src_type_json.end(); ++it) {
       string input_name = it.key();
       string input_src_type = it.value().get<string>();
       op_info.castSrcType[input_name] = input_src_type;

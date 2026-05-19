@@ -68,19 +68,19 @@ ge::Status HostCpuOpsKernelBuilder::CalcOpRunningParam(ge::Node &node) {
 
   FACTORY_ENGINE::FactoryType engine_ptr = FACTORY_ENGINE::Produce(engine_name_);
   AICPU_CHECK_NOTNULL_ERRCODE(engine_ptr, ErrorCode::INPUT_PARAM_NULL)
-  AicpuOpsKernelInfoStorePtr aicpu_ops_kernel_info_store_ptr = engine_ptr->GetAicpuOpsKernelInfoStore();
-  AICPU_CHECK_NOTNULL_ERRCODE(aicpu_ops_kernel_info_store_ptr, ErrorCode::INPUT_PARAM_NULL)
+  AicpuOpsKernelInfoStorePtr host_ops_kernel_info_store_ptr = engine_ptr->GetAicpuOpsKernelInfoStore();
+  AICPU_CHECK_NOTNULL_ERRCODE(host_ops_kernel_info_store_ptr, ErrorCode::INPUT_PARAM_NULL)
   std::map<std::string, OpFullInfo> all_op_info;
-  aicpu_ops_kernel_info_store_ptr->GetAllOpsFullKernelInfo(all_op_info);
-  bool optional_input_placeholder = all_op_info[op_type].optionalInputPlaceholder;
-  if (optional_input_placeholder) {
-    AICPU_CHECK_FALSE_EXEC(ge::AttrUtils::SetBool(op_desc_ptr, kOptionalInputPlaceholder, optional_input_placeholder),
+  host_ops_kernel_info_store_ptr->GetAllOpsFullKernelInfo(all_op_info);
+  bool optional_input = all_op_info[op_type].optionalInputPlaceholder;
+  if (optional_input) {
+    AICPU_CHECK_FALSE_EXEC(ge::AttrUtils::SetBool(op_desc_ptr, kOptionalInputPlaceholder, optional_input),
         AICPU_REPORT_INNER_ERR_MSG(
             "Call ge::AttrUtils::SetBool Failed to set attr[%s], op[%s].",
             kOptionalInputPlaceholder.c_str(), node.GetName().c_str());
             return ErrorCode::ADD_ATTR_FAILED)
     AICPUE_LOGI("Node[%s] set attr optional_input_placeholder is [%s]",
-                node.GetName().c_str(), optional_input_placeholder ? "true" : "false");
+                node.GetName().c_str(), optional_input ? "true" : "false");
   }
 
   const KernelBuilderPtr &kernel_builder = kernel_builder_map_["HOSTCPUBuilder"];

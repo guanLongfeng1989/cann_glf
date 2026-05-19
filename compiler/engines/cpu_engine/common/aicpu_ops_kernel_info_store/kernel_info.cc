@@ -193,8 +193,7 @@ Status KernelInfo::CompileOp(ge::NodePtr &node) {
   (void)ge::AttrUtils::SetBool(op_desc_ptr, kSupportBlockDim, support_block_flag);
   (void)ge::AttrUtils::SetInt(op_desc_ptr, kBlockDimByIndex, block_dim_index);
 
-  AICPU_CHECK_RES_WITH_LOG(CheckAndSetUnknowType(op_desc_ptr, all_op_info),
-      "Call CheckAndSetUnknowType function failed. op[%s].", node->GetName().c_str())
+  AICPU_CHECK_RES_WITH_LOG(CheckAndSetUnknowType(op_desc_ptr, all_op_info), "Call CheckAndSetUnknowType function failed. op[%s].", node->GetName().c_str())
 
   aicpuops::NodeDef node_def;
   Status status = BuildAicpuNodeDef(op_desc_ptr, node_def);
