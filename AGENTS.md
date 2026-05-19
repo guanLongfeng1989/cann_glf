@@ -145,6 +145,7 @@ rm -rf build_ut/ build_st/ output/ build/ build_out/ cov/ build_cmake_gcov/
 
 ### 代码风格
 - 遵循 Google 开源代码规范
+- if 语句和循环语句必须使用大括号，即使只有一条语句
 
 ## 语言
 使用中文回答问题
