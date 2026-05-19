@@ -16,6 +16,7 @@
 #include "common/checker.h"
 #include "graph/utils/node_utils.h"
 #include "utils/autofuse_utils.h"
+#include "graph/ascendc_ir/ascendc_ir_core/ascendc_ir.h"
 #include "graph/utils/graph_utils.h"
 #include "post_process/post_process_util.h"
 #include "post_process/scheduler_adapter/adaption_fallback_load.h"
@@ -220,6 +221,14 @@ Status CheckBroadcastAxisInputRepeat(const AscGraph &graph, const std::set<size_
 // 4. 更新除Broadcast外轴repeat合strides
 // 5. 移动Broadcast到store，并且跟新topo id
 Status CyclicExternalLift(AscGraph &graph, [[maybe_unused]] const NodePtr &asc_node) {
+  // 如果有reduce,不做循环外提
+  for (const auto &node : graph.GetAllNodes()) {
+    if (asc_adapt::IsReduceNode(node)){
+      GELOGI("Graph %s does not need CyclicExternalLift cause of reduce.", graph.GetName().c_str());
+      return SUCCESS;
+    }
+  }
+
   std::set<int64_t> broadcast_axis;
   if (GetBroadcastAxis(graph, broadcast_axis) != SUCCESS) {
     GELOGI("Graph %s does not need CyclicExternalLift.", graph.GetName().c_str());
