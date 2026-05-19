@@ -51,8 +51,8 @@ constexpr size_t kInputIndex = 0U;
 constexpr size_t kOutputIndex = 0U;
 constexpr int64_t kUnknownDim = -1;
 constexpr int64_t kIndexRank = 1;
-// 需与 runtime/v2/engine/custom/kernel/custom_op_kernel.cc 中三类 CustomOp 的 shape buffer 协议保持一致。
 constexpr size_t kShapeBufferSlots = 26U;
+constexpr uint64_t kShapeBufferDtypeFlag = 1ULL << 31U;
 
 bool IsUnknownRank(const gert::Shape *shape) {
   return (shape == nullptr) || (shape->GetDimNum() == 0U);
@@ -72,6 +72,39 @@ void SetWhereOutputShape(gert::Shape *shape, int64_t first_dim) {
   shape->SetDimNum(0U);
   shape->AppendDim(first_dim);
   shape->AppendDim(kIndexRank);
+}
+
+ge::graphStatus UpdateOutputShapeFromDeviceBuffer(gert::Tensor *output, const void *shape_buffer) {
+  if ((output == nullptr) || (shape_buffer == nullptr)) {
+    return ge::GRAPH_FAILED;
+  }
+
+  uint64_t host_shape_buffer[kShapeBufferSlots] = {};
+  CHECK_ACL(aclrtMemcpy(host_shape_buffer, sizeof(host_shape_buffer), shape_buffer, sizeof(host_shape_buffer),
+                        ACL_MEMCPY_DEVICE_TO_HOST));
+
+  const uint64_t dim_num = host_shape_buffer[0] & ~kShapeBufferDtypeFlag;
+  if (dim_num >= kShapeBufferSlots) {
+    std::cerr << __FILE__ << ":" << __LINE__ << " invalid output dim num: " << dim_num << std::endl;
+    return ge::GRAPH_FAILED;
+  }
+
+  gert::Shape actual_shape;
+  for (uint64_t i = 0U; i < dim_num; ++i) {
+    actual_shape.AppendDim(static_cast<int64_t>(host_shape_buffer[i + 1U]));
+  }
+
+  const int64_t actual_size = ge::GetSizeInBytes(actual_shape.GetShapeSize(), output->GetDataType());
+  if ((actual_size < 0) || (static_cast<size_t>(actual_size) > output->GetSize())) {
+    std::cerr << __FILE__ << ":" << __LINE__ << " invalid actual output size: " << actual_size
+              << ", max output size: " << output->GetSize() << std::endl;
+    return ge::GRAPH_FAILED;
+  }
+
+  output->MutableOriginShape() = actual_shape;
+  output->MutableStorageShape() = actual_shape;
+  output->MutableTensorData().SetSize(static_cast<size_t>(actual_size));
+  return ge::GRAPH_SUCCESS;
 }
 
 std::string LoadTextFromFile(const std::string &file_path) {
@@ -168,8 +201,10 @@ class WhereLikeCustom : public EagerExecuteOp, public CompilableOp, public Shape
     constexpr uint32_t kBlockNum = 1U;
     CHECK_ACL(aclrtLaunchKernelWithHostArgs(func_handle, kBlockNum, ctx->GetStream(), nullptr,
                                             static_cast<void *>(&args), sizeof(args), nullptr, 0U));
+    CHECK_ACL(aclrtSynchronizeStream(ctx->GetStream()));
+    const graphStatus update_shape_ret = UpdateOutputShapeFromDeviceBuffer(output_y, shape_buffer);
     CHECK_ACL(aclrtBinaryUnLoad(bin_handle));
-    return GRAPH_SUCCESS;
+    return update_shape_ret;
   }
 
   graphStatus Compile(gert::OpCompileContext *ctx) override {
@@ -226,10 +261,6 @@ class WhereLikeCustom : public EagerExecuteOp, public CompilableOp, public Shape
 
   graphStatus InferDataType(gert::InferDataTypeContext *ctx) override {
     return ctx->SetOutputDataType(kOutputIndex, DT_INT64);
-  }
-
-  bool IsOutputShapeDependOnCompute(size_t index) const override {
-    return index == kOutputIndex;
   }
 
  private:

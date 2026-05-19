@@ -16,7 +16,7 @@
 ## 适用场景
 
 - 想看三类自定义算子在 `Session::RunGraph` 动态执行链路中的最小实现方式。
-- 想参考 `OutputShapeDependOnCompute`、shape buffer 和 `unknown graph` 的配合方式。
+- 想参考用户在 `Execute` 内自行同步 stream、回读 shape buffer 并更新输出 shape 的方式。
 - 想看在线编译 Ascend C kernel 并直接发起执行的完整流程。
 - 不适合用于了解 `ATC离线编译 -> om离线模型` 下沉链路。
 
@@ -95,7 +95,7 @@ third_class_where_custom
 重点文件：
 
 - `ge/custom_op.cpp`
-  自定义算子的核心主流程，实现 `Compile`、`Execute`、`InferShape`、`InferDataType` 和 `IsOutputShapeDependOnCompute`；其中 `Compile` 负责在线编译 Ascend C kernel，`Execute` 负责申请最大输出、shape buffer 并发起 kernel 调用，`InferShape` / `InferDataType` 负责编译期输出 shape / dtype 推导。
+  自定义算子的核心主流程，实现 `Compile`、`Execute`、`InferShape` 和 `InferDataType`；其中 `Compile` 负责在线编译 Ascend C kernel，`Execute` 负责申请最大输出、shape buffer、发起 kernel 调用，并在 kernel 完成后自行回读 shape buffer 更新输出 shape，`InferShape` / `InferDataType` 负责编译期输出 shape / dtype 推导。
 - `ge/where_like_custom_kernel.asc`
   device kernel 实现，负责写输出数据和 shape buffer。
 - `session_run/main.cc`
@@ -106,11 +106,12 @@ third_class_where_custom
 ## 核心链路
 
 1. `session_run/main.cc` 构建包含 `Data -> WhereLikeCustom` 的最小图，并把输入/输出描述设置为动态 shape，使整图走 `unknown graph` 执行链路。
-2. `ge/custom_op.cpp` 中的 `InferShape` / `InferDataType` 在构图阶段给出输出 shape / dtype，其中 `IsOutputShapeDependOnCompute(0)` 会把输出 0 标记为第三类自定义算子输出。
+2. `ge/custom_op.cpp` 中的 `InferShape` / `InferDataType` 在构图阶段给出输出 shape / dtype；本样例不依赖框架 lowering 插入 shape 回写节点。
 3. `ge/custom_op.cpp` 在 `Compile` 回调中读取 `where_like_custom_kernel.asc`，通过 `aclrtc` 完成 Ascend C kernel 的算子运行时编译。
 4. `ge/custom_op.cpp` 在 `Execute` 回调中按最大 shape 调用 `ctx->MallocOutputTensor(...)` 申请输出，再通过第一次 `ctx->MallocWorkSpace(...)` 申请 shape buffer。
 5. `ge/where_like_custom_kernel.asc` 在 device 侧写入输出索引和 shape buffer，其中 shape buffer 用于回传实际输出 shape。
-6. 执行完成后，`session_run/main.cc` 读取输出 tensor，打印实际 shape 和输出值。
+6. `ge/custom_op.cpp` 的 `Execute` 在 launch 后同步当前 stream，将 shape buffer 拷回 host，解析真实 shape 并更新输出 tensor 的 logical shape 和有效 size。
+7. 执行完成后，`session_run/main.cc` 读取输出 tensor，打印实际 shape 和输出值。
 
 ## 构建产物
 
@@ -142,7 +143,7 @@ third_class_where_custom
 
 ## 注意事项 / 限制
 
-- 本样例依赖三类 custom op 的 shape buffer 协议，当前 `shape buffer` 槽位数固定为 `26`，需与 `runtime/v2/engine/custom/kernel/custom_op_kernel.cc` 中协议保持一致。
+- 本样例将 shape 回写逻辑放在用户 `Execute` 内，当前 `shape buffer` 槽位数固定为 `26`，device kernel 与 host 侧解析逻辑必须保持一致。
 - `WhereLikeCustom` 当前样例输入为一维 `bool[8]`，因此实际输出为匹配位置索引，shape 为 `[true_count, 1]`。
 - 样例通过 `Session::RunGraph` 直接执行，不涉及 `AIR -> ATC -> OM -> aclmdlExecute`。
 - `Compile` 阶段要求交付件所在目录中可访问 `where_like_custom_kernel.asc`。
