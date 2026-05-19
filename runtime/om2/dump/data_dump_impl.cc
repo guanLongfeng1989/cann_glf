@@ -12,6 +12,7 @@
 #include "framework/runtime/dump/dump_config.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/types.h"
+#include "exe_graph/runtime/tensor.h"
 #include "runtime/rt.h"
 #include "acl/acl_rt.h"
 
@@ -24,6 +25,15 @@ constexpr uint64_t kOpDebugShape = 2048U;
 constexpr uint64_t kOpDebugSize = 2048U;
 const std::string OP_DEBUG_NAME = "Node_OpDebug";
 const std::string OP_DEBUG_TYPE = "Opdebug";
+
+std::vector<int64_t> GetDimsFromGertShape(const gert::Shape &shape) {
+  std::vector<int64_t> dims;
+  dims.reserve(shape.GetDimNum());
+  for (size_t i = 0U; i < shape.GetDimNum(); ++i) {
+    dims.emplace_back(shape.GetDim(i));
+  }
+  return dims;
+}
 }  // namespace
 
 DataDumpImpl::DataDumpImpl() = default;
@@ -66,22 +76,17 @@ Status DataDumpImpl::SaveTask(const Om2TaskInfo& task_info, ModelTaskType task_t
         GELOGE(PARAM_INVALID, "[Check][Param] OM2 task io tensor is null, index=%u.", i);
         return PARAM_INVALID;
       }
-      const auto &tensor = *entry.tensor;
-      if ((tensor.shape_dims_num > 0U) && (tensor.shape_dims == nullptr)) {
-        GELOGE(PARAM_INVALID, "[Check][Param] OM2 task io tensor shape dims is null, index=%u, dims_num=%u.",
-               i, tensor.shape_dims_num);
-        return PARAM_INVALID;
-      }
+      const auto *tensor = static_cast<const gert::Tensor *>(entry.tensor);
 
       InnerTensorInfo inner_tensor{};
       inner_tensor.offset = entry.offset;
-      inner_tensor.device_address = tensor.device_address;
-      inner_tensor.size = tensor.size;
-      inner_tensor.data_type = tensor.data_type;
-      inner_tensor.format = tensor.format;
-      if (tensor.shape_dims_num > 0U) {
-        inner_tensor.shape_dims.assign(tensor.shape_dims, tensor.shape_dims + tensor.shape_dims_num);
-      }
+      inner_tensor.device_address = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(tensor->GetAddr()));
+      inner_tensor.size = tensor->GetSize();
+      inner_tensor.data_type = static_cast<int32_t>(tensor->GetDataType());
+      inner_tensor.format = static_cast<int32_t>(tensor->GetStorageFormat());
+      inner_tensor.origin_format = static_cast<int32_t>(tensor->GetOriginFormat());
+      inner_tensor.shape_dims = GetDimsFromGertShape(tensor->GetStorageShape());
+      inner_tensor.origin_shape_dims = GetDimsFromGertShape(tensor->GetOriginShape());
       inner_tensors.push_back(inner_tensor);
     }
     return SUCCESS;
@@ -244,6 +249,9 @@ void DataDumpImpl::BuildTaskInputs(const InnerDumpInfo& dump_info, toolkit::aicp
     for (const auto dim : tensor.shape_dims) {
       input_tensor->mutable_shape()->add_dim(static_cast<uint64_t>(dim));
     }
+    for (const auto dim : tensor.origin_shape_dims) {
+      input_tensor->mutable_origin_shape()->add_dim(static_cast<uint64_t>(dim));
+    }
   }
 }
 
@@ -282,6 +290,10 @@ void DataDumpImpl::BuildTaskOutputs(const InnerDumpInfo& dump_info, toolkit::aic
     for (const auto dim : tensor.shape_dims) {
       output_tensor->mutable_shape()->add_dim(static_cast<uint64_t>(dim));
     }
+    for (const auto dim : tensor.origin_shape_dims) {
+      output_tensor->mutable_origin_shape()->add_dim(static_cast<uint64_t>(dim));
+    }
+    output_tensor->set_original_output_format(tensor.origin_format);
   }
 }
 
