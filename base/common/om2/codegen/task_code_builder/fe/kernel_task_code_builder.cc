@@ -446,6 +446,7 @@ Status KernelTaskCodeBuilder::AppendDistributionForAicpu(const std::vector<Arg> 
       static_cast<int64_t>(semantic_.launch.block_dim),
       stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)],
       cfg_holder.Attr("cfg").Addr()})));
+  items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
   return SUCCESS;
 }
 
