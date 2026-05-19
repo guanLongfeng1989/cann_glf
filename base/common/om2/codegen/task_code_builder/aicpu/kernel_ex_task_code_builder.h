@@ -14,6 +14,7 @@
 #include "common/om2/codegen/om2_aicpu_ext_info_handler.h"
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
 #include "aicpu_engine_struct.h"
+#include "fwk_adpt_struct.h"
 
 namespace ge {
 class KernelExTaskCodeBuilder : public TaskCodeBuilder {
@@ -61,6 +62,14 @@ private:
     uint32_t info_len;
     size_t offset;
     std::vector<uint8_t> payload;
+    int32_t shape_type_val{0};
+    std::vector<om2::AicpuShapeAndType> shapes;
+    uint32_t update_addr_val{0U};
+    om2::AicpuSessionInfo session_info_val{};
+    uint64_t bitmap_val{0ULL};
+    int32_t topic_type_val{0};
+    om2::AsyncWaitInfo async_wait_val{};
+    om2::WorkSpaceInfo workspace_info_val{};
   };
   std::vector<ExtInfoEntryData> ext_info_entries_;
 };
