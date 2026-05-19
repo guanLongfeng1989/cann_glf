@@ -70,6 +70,12 @@ rm -rf build_ut/ build_st/ output/ build/ build_out/ cov/ build_cmake_gcov/
 
 **使用技能**: `superpower brainstorming skill`
 
+### 需求/特性结构化设计（需求分析、竞品调研、实现设计三段式）
+> **触发词**：需求设计、特性预研、特性方案、写设计文档、设计 spec、设计方案、技术方案、TDD、架构设计、竞品分析、对标 TensorRT/Inductor/XLA
+
+**使用技能**: `ge-requirement-design`
+**适用场景**: 在 brainstorming 收敛后或直接对新特性做结构化产出。输出三份 JSON 中间产物（需求分析 / 竞品调研 / 实现设计），并自动衔接 `api-doc-generator`、`docs/guidelines/cross_feature_check.md`、`docs/guidelines/design_document_template.md`。
+
 ## 架构文档加载
 
 **重要**： 在探索仓库/项目、回答问题、修改代码、输出设计文档、需求Spec或做代码检视时，根据下表加载对应文档。每个文档只需加载一次，匹配触发词、涉及目录或场景中任意一条即加载。同时，修改了代码后，要更新`docs/architecture/features/`和`docs/architecture/modules`下的对应文档。
