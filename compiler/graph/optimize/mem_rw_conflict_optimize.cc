@@ -1059,7 +1059,7 @@ Status InitRWConflictCheck(const ComputeGraphPtr &compute_graph) {
                 "Mark ref relations failed for %s", compute_graph->GetName().c_str());
   const auto &sub_graph_vec = compute_graph->GetAllSubgraphs();
   if (sub_graph_vec.empty()) {
-    GELOGD("No sub graph here. Ignore memory conflict handle.");
+    GELOGI("No subgraph found in graph %s. Skip RW type marking for subgraphs.", compute_graph->GetName().c_str());
     return SUCCESS;
   }
   Status ret = MarkRWTypeForAllSubgraph(sub_graph_vec);
@@ -1097,7 +1097,10 @@ bool IsNodeInputWritable(const NodePtr &node, uint32_t index) {
     return false;
   }
   auto in_rw_type = GetInputRWTypeByIndex(node, index, true);
-  return (in_rw_type == InputRWType::kWriteable || in_rw_type == InputRWType::kScopeWriteable);
+  const bool is_writable = (in_rw_type == InputRWType::kWriteable || in_rw_type == InputRWType::kScopeWriteable);
+  GELOGI("Node %s input %u RW type: %d, writable=%s.",
+         node->GetName().c_str(), index, static_cast<int>(in_rw_type), is_writable ? "true" : "false");
+  return is_writable;
 }
 
 }  // namespace ge
