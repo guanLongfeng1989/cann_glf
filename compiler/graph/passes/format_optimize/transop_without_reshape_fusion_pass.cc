@@ -142,7 +142,54 @@ bool TransOpWithoutReshapeFusionPass::IsFormatContinuous(const OutDataAnchorPtr 
       return false;
     }
   }
+
   return true;
+}
+
+bool TransOpWithoutReshapeFusionPass::IsTransOpDataTypeContinuous(const NodePtr &node) const {
+  if ((node == nullptr) || !IsTransOp(node)) {
+    return true;
+  }
+
+  const auto op_desc = node->GetOpDesc();
+  if (op_desc == nullptr) {
+    return true;
+  }
+  const auto data_index = TransOpUtil::GetTransOpDataIndex(node);
+  auto in_anchor = node->GetInDataAnchor(data_index);
+  if (in_anchor == nullptr) {
+    return true;
+  }
+  auto peer_out_anchor = in_anchor->GetPeerOutAnchor();
+  if (peer_out_anchor == nullptr) {
+    return true;
+  }
+  const auto peer_node = peer_out_anchor->GetOwnerNode();
+  if (peer_node == nullptr) {
+    return true;
+  }
+  const auto peer_op_desc = peer_node->GetOpDesc();
+  if (peer_op_desc == nullptr) {
+    return true;
+  }
+
+  // 转换链融合前需要确认数据类型连续性：当前 TransOp 输入 dtype 必须等于真实上游输出 dtype。
+  const auto input_desc = op_desc->GetInputDescPtr(data_index);
+  const auto peer_output_desc = peer_op_desc->GetOutputDescPtr(peer_out_anchor->GetIdx());
+  if ((input_desc == nullptr) || (peer_output_desc == nullptr)) {
+    return true;
+  }
+  if (input_desc->GetDataType() == peer_output_desc->GetDataType()) {
+    return true;
+  }
+
+  GELOGD("[Check][DataType] Trans op fusion is skipped, node:%s(%s), input idx:%d, input datatype:%s, "
+         "prev node:%s(%s), output idx:%d, output datatype:%s.",
+         op_desc->GetNamePtr(), op_desc->GetTypePtr(), data_index,
+         TypeUtils::DataTypeToSerialString(input_desc->GetDataType()).c_str(),
+         peer_op_desc->GetNamePtr(), peer_op_desc->GetTypePtr(), peer_out_anchor->GetIdx(),
+         TypeUtils::DataTypeToSerialString(peer_output_desc->GetDataType()).c_str());
+  return false;
 }
 
 bool TransOpWithoutReshapeFusionPass::HasPrecisionLoss(const OutDataAnchorPtr &out_anchor,
@@ -207,6 +254,13 @@ graphStatus TransOpWithoutReshapeFusionPass::GetSubGraphNodesInfo() {
         GELOGD("Abandoned Fusion node %s(%s) and node %s(%s) format is uncontinuous or not support.",
                out_node->GetNamePtr(),
                out_node->GetTypePtr(), in_node->GetNamePtr(), in_node->GetTypePtr());
+        sub_graph_has_reshape_node[i] = true;
+        break;
+      }
+
+      if (!IsTransOpDataTypeContinuous(in_node)) {
+        GELOGD("Abandoned Fusion node %s(%s) input datatype is uncontinuous.",
+               in_node->GetNamePtr(), in_node->GetTypePtr());
         sub_graph_has_reshape_node[i] = true;
         break;
       }
