@@ -189,6 +189,7 @@ Status CustomTaskInfo::Distribute() {
   GE_ASSERT_NOTNULL(custom_op_ptr);
 
   auto* args_update_op = dynamic_cast<ArgsUpdateSinkableOp*>(custom_op_ptr);
+  args_update_op_ = args_update_op;
   std::vector<std::unique_ptr<uint8_t[]>> inputs_holder;
   std::vector<std::unique_ptr<uint8_t[]>> outputs_holder;
   GE_ASSERT_SUCCESS(ConstructCustomKernelContextInputsOutputs(op_desc_, inputs_holder, outputs_holder));
@@ -196,7 +197,7 @@ Status CustomTaskInfo::Distribute() {
   args_handler_ = std::make_unique<SinkOpArgsHandler>(this);
 
   std::vector<void*> additional_inputs = {sink_only_allocator_.get(), stream_, args_handler_.get()};
-  if (args_update_op != nullptr) {
+  if (args_update_op_ != nullptr) {
     GELOGI("Mode B operator detected: %s", op_desc_->GetName().c_str());
   }
 
@@ -218,7 +219,7 @@ Status CustomTaskInfo::Distribute() {
   }
   GE_ASSERT_SUCCESS(eager_execute_op_ptr->Execute(eager_context));
 
-  GE_ASSERT_SUCCESS(InitArgsIoAddrsUpdater(args_update_op));
+  GE_ASSERT_SUCCESS(InitArgsIoAddrsUpdater());
 
   input_count_ = input_data_addrs_.size();
   output_count_ = output_data_addrs_.size();
@@ -236,10 +237,10 @@ Status CustomTaskInfo::Release() {
   return SUCCESS;
 }
 
-Status CustomTaskInfo::InitArgsIoAddrsUpdater(ArgsUpdateSinkableOp *args_update_op) {
+Status CustomTaskInfo::InitArgsIoAddrsUpdater() {
   ArgsIoAddrsUpdater::OpInfo op_info{op_desc_->GetName(), op_desc_->GetType()};
 
-  if (args_update_op != nullptr) {
+  if (args_update_op_ != nullptr) {
     std::vector<uint64_t> logical_addrs;
     logical_addrs.insert(logical_addrs.end(), input_data_addrs_.begin(), input_data_addrs_.end());
     logical_addrs.insert(logical_addrs.end(), output_data_addrs_.begin(), output_data_addrs_.end());
@@ -256,7 +257,6 @@ Status CustomTaskInfo::InitArgsIoAddrsUpdater(ArgsUpdateSinkableOp *args_update_
 
     GE_ASSERT_SUCCESS(args_io_addrs_updater_.Init(davinci_model_->GetLogicalMemAllocation(),
                                                    logical_addrs, mem_types, op_info));
-    args_update_op_ = args_update_op;
     GELOGI("Mode B operator stored: %s", op_desc_->GetName().c_str());
     return SUCCESS;
   }

@@ -84,7 +84,7 @@ private:
                                                     std::vector<std::unique_ptr<uint8_t[]>> &inputs,
                                                     std::vector<std::unique_ptr<uint8_t[]>> &outputs) const;
    
-   Status InitArgsIoAddrsUpdater(ArgsUpdateSinkableOp *args_update_op);
+   Status InitArgsIoAddrsUpdater();
    
    gert::KernelArgs* MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args);
    
