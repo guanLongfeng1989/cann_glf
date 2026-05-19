@@ -419,7 +419,7 @@ bool ExpandDimension::GenerateReshapeTypeByMask(const ge::Format &origin_format,
       return true;
     } else {
       failed_reason = "Can not generate reshape type for ND format.";
-      GELOGI("%s", failed_reason.c_str());
+      GELOGW("%s", failed_reason.c_str());
       return false;
     }
   }
@@ -428,7 +428,7 @@ bool ExpandDimension::GenerateReshapeTypeByMask(const ge::Format &origin_format,
   size_t full_size = 0;
   if (!GetFormatFullSize(origin_format, full_size)) {
     failed_reason = origin_format_str + " is not supported for expanding dims.";
-    GELOGI("%s", failed_reason.c_str());
+    GELOGW("%s", failed_reason.c_str());
     return false;
   }
 
@@ -441,7 +441,7 @@ bool ExpandDimension::GenerateReshapeTypeByMask(const ge::Format &origin_format,
   if (full_size != full_size_mask) {
     failed_reason = "Full size[" + std::to_string(full_size_mask) + "] from reshape mask is not correct,";
     failed_reason += " it should be[" + std::to_string(full_size) + "].";
-    GELOGI("%s", failed_reason.c_str());
+    GELOGW("%s", failed_reason.c_str());
     return false;
   }
 
@@ -457,7 +457,7 @@ bool ExpandDimension::GenerateReshapeTypeByMask(const ge::Format &origin_format,
   if (dim_count != origin_dim_size) {
     std::string bit_str = std::bitset<kBitSetDisplaySize>(reshape_type_mask).to_string();
     failed_reason = "[" + bit_str + "] is not correct when dim size is [" + std::to_string(origin_dim_size) + "].";
-    GELOGI("%s", failed_reason.c_str());
+    GELOGW("%s", failed_reason.c_str());
     return false;
   }
   return true;

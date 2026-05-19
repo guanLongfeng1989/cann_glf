@@ -400,7 +400,7 @@ Status TryMergeSubgraph(const NodePtr &node1, const NodePtr &node2, const NodeFu
       GELOGI("sched axis diffrent and not subset relation, try tuning subgraph transpose axis.");
       // 如果不是循序子集尝试做transpose轴变换
       if (BackendUtils::TuningSubgraphBeforeMerge(node1, node2, compute_graph1, compute_graph2, fuse_info) != SUCCESS) {
-        GELOGI("tuning subgraph transpose axis failed, can fuse false.");
+        GELOGI("Transpose axis tuning skipped, fusion not applicable.");
         return FAILED;
       }
     }

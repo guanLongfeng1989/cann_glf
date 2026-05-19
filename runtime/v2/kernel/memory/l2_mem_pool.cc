@@ -87,7 +87,7 @@ ge::MemBlock *L2MemPool::MoveL2ToL1(ge::MemBlock *block) {
 BlockAddr MultiStreamL1Allocator::Alloc(const MemSize size) {
   auto block = l1_allocator_->Malloc(size);
   if ((block == nullptr) && (all_l2_mem_pool_ != nullptr) && !is_rt2_multi_thread_) {
-    GELOGI("malloc memory failed, try to free l2 mem pool and malloc again");
+    GELOGW("malloc memory failed, try to free l2 mem pool and malloc again");
     for (size_t i = 0U; i < all_l2_mem_pool_->GetSize(); ++i) {
       auto l2_mem_pool = all_l2_mem_pool_->MutableData()[i];
       GE_ASSERT_NOTNULL(l2_mem_pool);
