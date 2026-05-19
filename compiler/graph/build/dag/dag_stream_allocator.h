@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 
 #include "graph/build/dag/dag_cv_stream_merger.h"  // CvStreamMergeStrategy
 #include "graph/build/dag/dag_graph.h"
@@ -23,6 +24,7 @@ struct StreamAllocConfig {
     int64_t required_streams = 0;    // 出参：策略实际使用的 stream 数量
     int64_t base_stream_id = 0;      // 入参：基准流ID（新增，默认0保持向后兼容）
     CvStreamMergeStrategy merge_strategy = CvStreamMergeStrategy::kLoadBalance;  // 策略选择，默认LoadBalance
+    std::string runtime_json_path;   // 方案五新增画像 JSON 路径，仅 kWeightedLoadBalance 使用
 };
 
 class DagStreamAllocator {

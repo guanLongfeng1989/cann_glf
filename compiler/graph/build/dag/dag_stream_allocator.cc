@@ -12,6 +12,7 @@
 #include "graph/build/dag/dag_log.h"
 #include "graph/build/dag/dag_stream_divide.h"     // HopcroftKarp
 #include "graph/build/dag/dag_cv_stream_merger.h"  // CvStreamMerger
+#include "graph/build/dag/dag_weighted_stream_merger.h"
 #include <map>                                     // std::map
 
 namespace minidag {
@@ -56,18 +57,35 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
     index_routes.push_back(converted_route);
   }
 
-  // 5. 配置并运行CvStreamMerger
-  CvStreamMergeOptions options;
-  options.physical_stream_limit = (config.max_stream_id >= 0)
-                                   ? static_cast<int32_t>(config.max_stream_id + 1)
-                                   : 8;  // 默认8个物理流
-  options.strategy = config.merge_strategy;
-  CvStreamMerger merger(options);
   std::vector<int32_t> logical_to_physical;
-  auto status = merger.Merge(graph, index_routes, logical_to_physical);
-  if (status != graphStatus::SUCCESS) {
-    MINIDAG_LOG_ERROR("CvStreamMerger failed, ByPathCover abort");
-    return;
+  const int32_t physical_stream_limit =
+      (config.max_stream_id >= 0) ? static_cast<int32_t>(config.max_stream_id + 1) : 8;
+  graphStatus status = graphStatus::FAILED;
+
+  if (config.merge_strategy == CvStreamMergeStrategy::kWeightedLoadBalance) {
+    if (config.runtime_json_path.empty()) {
+      MINIDAG_LOG_ERROR("WeightedLoadBalance requires runtime_json_path, but it is empty.");
+      return;
+    }
+    WeightedStreamMergeOptions options;
+    options.runtime_json_path = config.runtime_json_path;
+    options.physical_stream_limit = physical_stream_limit;
+    WeightedStreamMerger merger(options);
+    status = merger.Merge(graph, index_routes, logical_to_physical);
+    if (status != graphStatus::SUCCESS) {
+      MINIDAG_LOG_ERROR("WeightedStreamMerger failed, ByPathCover abort");
+      return;
+    }
+  } else {
+    CvStreamMergeOptions options;
+    options.physical_stream_limit = physical_stream_limit;
+    options.strategy = config.merge_strategy;
+    CvStreamMerger merger(options);
+    status = merger.Merge(graph, index_routes, logical_to_physical);
+    if (status != graphStatus::SUCCESS) {
+      MINIDAG_LOG_ERROR("CvStreamMerger failed, ByPathCover abort");
+      return;
+    }
   }
 
   // 6. 分配stream_id（base_stream_id + physical_stream_idx）+ 详细日志

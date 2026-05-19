@@ -21,7 +21,8 @@ namespace minidag {
 
 enum class CvStreamMergeStrategy {
   kLoadBalance = 3,
-  kMainStream = 4
+  kMainStream = 4,
+  kWeightedLoadBalance = 5
 };
 
 struct CvStreamMergeOptions {

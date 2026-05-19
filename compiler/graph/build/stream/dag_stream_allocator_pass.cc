@@ -132,7 +132,10 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
     }
 
     // 5. 执行ByPathCover
-    minidag::StreamAllocConfig config{effective_max_stream_id, 0, base_stream_id};
+    minidag::StreamAllocConfig config;
+    config.max_stream_id = effective_max_stream_id;
+    config.required_streams = 0;
+    config.base_stream_id = base_stream_id;
 
     // 从 ge.autoMultistreamParallelMode 解析算法名
     auto colon_pos = multi_stream_mode.find(':');
@@ -143,7 +146,11 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
     // 环境变量 MINIDAG_MERGE_STRATEGY 覆写策略（UT 使用）
     const char* strategy_str = std::getenv("MINIDAG_MERGE_STRATEGY");
     std::string effective_strategy = (strategy_str != nullptr) ? std::string(strategy_str) : algo_name;
-    if (effective_strategy == "MainStream") {
+    if (effective_strategy == "WeightedLoadBalance") {
+        config.merge_strategy = minidag::CvStreamMergeStrategy::kWeightedLoadBalance;
+        GELOGI("Use WeightedLoadBalance merge strategy (from %s)",
+               (strategy_str != nullptr) ? "MINIDAG_MERGE_STRATEGY" : "ge.autoMultistreamParallelMode");
+    } else if (effective_strategy == "MainStream") {
         config.merge_strategy = minidag::CvStreamMergeStrategy::kMainStream;
         GELOGI("Use MainStream merge strategy (from %s)",
                (strategy_str != nullptr) ? "MINIDAG_MERGE_STRATEGY" : "ge.autoMultistreamParallelMode");
@@ -156,6 +163,14 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
         GELOGI("Use default LoadBalance merge strategy (effective_strategy=%s)",
                effective_strategy.empty() ? "not set" : effective_strategy.c_str());
     }
+
+    // 环境变量 MINIDAG_RUNTIME_JSON 提供方案五新增的运行时画像 JSON 路径
+    const char *runtime_json_str = std::getenv("MINIDAG_RUNTIME_JSON");
+    if (runtime_json_str != nullptr) {
+        config.runtime_json_path = runtime_json_str;
+        GELOGI("Use weighted runtime json from MINIDAG_RUNTIME_JSON: %s", config.runtime_json_path.c_str());
+    }
+
     minidag::DagStreamAllocator::ByPathCover(*dag, config);
 
     // 6. 分配物理流并更新context
