@@ -182,8 +182,7 @@ ge::Status CpuOptimizer::OptimizeOriginalGraph(ge::ComputeGraph &graph,
 }
 
 ge::Status CpuOptimizer::OptimizeFusedGraph(
-    ge::ComputeGraph &graph,
-    const std::map<string, OpFullInfo> &all_op_info) const {
+    ge::ComputeGraph &graph, const std::map<string, OpFullInfo> &all_op_info) const {
   ge::TraceManager::GetInstance().SetTraceOwner(kModuleName, kTraceCpuFusedOptimizer, graph.GetName());
   uint32_t graph_id = 0;
   bool exist_graph_id = true;
@@ -191,23 +190,18 @@ ge::Status CpuOptimizer::OptimizeFusedGraph(
     exist_graph_id = false;
     AICPUE_LOGW("Failed to get attr _root_graph_id from subgraph.");
   }
-  AICPUE_LOGI("Success to get attr[%s] from subgraph[%u].",
-              kAttrNameRootGraphId.c_str(), graph_id);
+  AICPUE_LOGI("Success to get attr[%s] from subgraph[%u].", kAttrNameRootGraphId.c_str(), graph_id);
 
   for (ge::NodePtr &node : graph.GetDirectNode()) {
     AICPU_CHECK_NOTNULL(node)
     ge::OpDescPtr op_desc_ptr = node->GetOpDesc();
     AICPU_CHECK_NOTNULL(op_desc_ptr)
     std::string op_type = op_desc_ptr->GetType();
-    AICPU_IF_BOOL_EXEC(
-        ((op_type == kPlaceholderOpType) || (op_type == kEndOpType)),
-        AICPUE_LOGD("Current op type is [%s]. Don't need to fuse.",
-                    op_type.c_str());
+    AICPU_IF_BOOL_EXEC(((op_type == kPlaceholderOpType) || (op_type == kEndOpType)),
+        AICPUE_LOGD("Current op type is [%s]. Don't need to fuse.", op_type.c_str());
         continue)
     // if op type is framework_op, get original op
-    AICPU_IF_BOOL_EXEC(
-        (op_type == kFrameworkOp),
-        AICPU_CHECK_RES(GetFrameworkOpType(op_desc_ptr, op_type)))
+    AICPU_IF_BOOL_EXEC((op_type == kFrameworkOp), AICPU_CHECK_RES(GetFrameworkOpType(op_desc_ptr, op_type)))
 
     // now only fuse aicpu op
     std::string kernel_lib_name =
@@ -219,8 +213,7 @@ ge::Status CpuOptimizer::OptimizeFusedGraph(
     }
     auto iter = all_op_info.find(op_type);
     AICPU_IF_BOOL_EXEC(iter == all_op_info.end(),
-                       AICPU_REPORT_INNER_ERR_MSG(
-                           "Can't find op type[%s] in op info store, op[%s].",
+                       AICPU_REPORT_INNER_ERR_MSG("Can't find op type[%s] in op info store, op[%s].",
                            op_type.c_str(), node->GetName().c_str());
                        return ErrorCode::CREATE_NODEDEF_FAILED)
     OpFullInfo op_full_info = iter->second;
@@ -232,7 +225,11 @@ ge::Status CpuOptimizer::OptimizeFusedGraph(
     std::string resource = op_full_info.resource;
     bool support_block_flag = op_full_info.flagSupportBlockDim;
     int block_dim_index = op_full_info.blockDimByIndex;
-
+    bool optional_input_placeholder = op_full_info.optionalInputPlaceholder;
+    if (optional_input_placeholder) {
+      (void)ge::AttrUtils::SetBool(op_desc_ptr, kOptionalInputPlaceholder, optional_input_placeholder);
+      AICPUE_LOGI("Success to set attr[%s] for node[%s] to true.", kOptionalInputPlaceholder.c_str(), op_desc_ptr->GetName().c_str());
+    }
     bool user_defined = op_full_info.userDefined;
     if (kernel_lib_name != kHostCpuKernelInfoChoice) {
       (void)ge::AttrUtils::SetStr(op_desc_ptr, "kernelSo", kernel_so);
@@ -248,14 +245,12 @@ ge::Status CpuOptimizer::OptimizeFusedGraph(
     (void)ge::AttrUtils::SetBool(op_desc_ptr, kSupportBlockDim, support_block_flag);
     (void)ge::AttrUtils::SetInt(op_desc_ptr, kBlockDimByIndex, block_dim_index);
 
-    if ((op_check_mode_) && (!user_defined) &&
-        (kernel_so == kLibAicpuKernelsSoName)) {
+    if ((op_check_mode_) && (!user_defined) && (kernel_so == kLibAicpuKernelsSoName)) {
       (void)ge::AttrUtils::SetStr(op_desc_ptr, "needCheckCpu", op_type);
     }
     AICPU_CHECK_RES_WITH_LOG(
         CheckAndSetUnknowType(op_desc_ptr, all_op_info),
-        "Call CheckAndSetUnknowType function failed. op[%s].",
-        node->GetName().c_str())
+        "Call CheckAndSetUnknowType function failed. op[%s].", node->GetName().c_str())
     if (kernel_lib_name != kHostCpuKernelInfoChoice) {
       AICPU_CHECK_RES(SetCustKernelBinFile(op_desc_ptr, all_op_info, graph_id, exist_graph_id))
     }
