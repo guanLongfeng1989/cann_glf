@@ -1245,7 +1245,7 @@ TEST_F(Om2CodegenModelBuilderUt, RenderDistribution_UsesSemanticLaunchAndArgs_Ai
   EmitCodeFromNodes(nodes, output);
   const auto code = output.str();
   EXPECT_NE(code.find("std::vector<int64_t> op2_input0_shape = {1, 1, 224, 224};"), std::string::npos);
-  EXPECT_NE(code.find("Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), "
+  EXPECT_NE(code.find("gert::Tensor op2_input0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), "
                       "200704UL, 1, 0, op2_input0_shape);"),
             std::string::npos);
   EXPECT_NE(code.find("FlattenHostArgs(op2_input0, op2_input1, op2_output0, op2_ws0)"),
@@ -1345,7 +1345,7 @@ TEST_F(Om2CodegenModelBuilderUt, RenderDistribution_UsesTensorAndDeviceAddress_M
   std::vector<BodyItem> items;
   ASSERT_EQ(memcpy_async_builder->RenderDistribution(items), SUCCESS);
   const auto code = EmitCodeFromBodyItems(items);
-  EXPECT_NE(code.find("Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
+  EXPECT_NE(code.find("gert::Tensor op2_output0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
             std::string::npos);
   EXPECT_NE(code.find("FlattenHostArgs(op2_input0, op2_output0)"), std::string::npos);
   EXPECT_NE(code.find("memcpy_s(args_table_.GetArgsInfo(1)->host_addr"), std::string::npos);
@@ -1365,12 +1365,12 @@ TEST_F(Om2CodegenModelBuilderUt, RenderDistribution_UsesTensorAndDeviceAddress_S
   std::vector<BodyItem> items;
   ASSERT_EQ(stream_switch_builder->RenderDistribution(items), SUCCESS);
   const auto code = EmitCodeFromBodyItems(items);
-  EXPECT_NE(code.find("Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
+  EXPECT_NE(code.find("gert::Tensor op2_input0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
             std::string::npos);
-  EXPECT_NE(code.find("Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
+  EXPECT_NE(code.find("gert::Tensor op2_input1 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
             std::string::npos);
-  EXPECT_NE(code.find("ValueToPtr(op2_input0.device_address)"), std::string::npos);
-  EXPECT_NE(code.find("ValueToPtr(op2_input1.device_address)"), std::string::npos);
+  EXPECT_NE(code.find("op2_input0.GetAddr()"), std::string::npos);
+  EXPECT_NE(code.find("op2_input1.GetAddr()"), std::string::npos);
   EXPECT_NE(code.find("KernelStreamSwitchDistribute"), std::string::npos);
 }
 

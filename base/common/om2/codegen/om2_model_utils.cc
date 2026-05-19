@@ -14,7 +14,6 @@
 #include "common/checker.h"
 #include "common/om2/codegen/ast/ast_nodes.h"
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
-#include "common/plugin/datatype_util.h"
 #include "common/ge_common/debug/ge_log.h"
 #include "common/math/math_util.h"
 #include "graph/utils/tensor_utils.h"
@@ -44,7 +43,7 @@ uint64_t Om2ModelUtils::GetWorkspaceMemTypeByPriority(const bool is_p2p_memory, 
   return RT_MEMORY_HBM;
 }
 
-Status Om2ModelUtils::BuildInputTensorInfo(const GeTensorDescPtr &tensor_desc, Om2TensorInfo &tensor_info) {
+Status Om2ModelUtils::BuildInputTensorInfo(const GeTensorDescPtr &tensor_desc, GertTensorInfo &tensor_info) {
   GE_ASSERT_NOTNULL(tensor_desc);
   int64_t tensor_size = 0;
   if (!AttrUtils::GetInt(tensor_desc, ATTR_NAME_INPUT_ORIGIN_SIZE, tensor_size)) {
@@ -54,13 +53,15 @@ Status Om2ModelUtils::BuildInputTensorInfo(const GeTensorDescPtr &tensor_desc, O
   }
   tensor_info.args_offset = 0U;
   tensor_info.size = static_cast<uint64_t>(tensor_size);
-  tensor_info.data_type = DataTypeUtil::GetIrDataType(tensor_desc->GetDataType());
-  tensor_info.format = static_cast<int32_t>(tensor_desc->GetFormat());
+  tensor_info.data_type = tensor_desc->GetDataType();
+  tensor_info.format = tensor_desc->GetFormat();
+  tensor_info.origin_format = tensor_desc->GetOriginFormat();
   tensor_info.shape_dims = tensor_desc->GetShape().GetDims();
+  tensor_info.origin_shape_dims = tensor_desc->GetOriginShape().GetDims();
   return SUCCESS;
 }
 
-Status Om2ModelUtils::BuildOutputTensorInfo(const GeTensorDescPtr &tensor_desc, Om2TensorInfo &tensor_info) {
+Status Om2ModelUtils::BuildOutputTensorInfo(const GeTensorDescPtr &tensor_desc, GertTensorInfo &tensor_info) {
   GE_ASSERT_NOTNULL(tensor_desc);
   int64_t tensor_size = 0;
   if (TensorUtils::GetTensorSizeInBytes(*tensor_desc, tensor_size) != SUCCESS) {
@@ -68,9 +69,11 @@ Status Om2ModelUtils::BuildOutputTensorInfo(const GeTensorDescPtr &tensor_desc, 
   }
   tensor_info.args_offset = 0U;
   tensor_info.size = static_cast<uint64_t>(tensor_size);
-  tensor_info.data_type = DataTypeUtil::GetIrDataType(tensor_desc->GetDataType());
-  tensor_info.format = static_cast<int32_t>(tensor_desc->GetFormat());
+  tensor_info.data_type = tensor_desc->GetDataType();
+  tensor_info.format = tensor_desc->GetFormat();
+  tensor_info.origin_format = tensor_desc->GetOriginFormat();
   tensor_info.shape_dims = tensor_desc->GetShape().GetDims();
+  tensor_info.origin_shape_dims = tensor_desc->GetOriginShape().GetDims();
   return SUCCESS;
 }
 

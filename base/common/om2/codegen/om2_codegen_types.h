@@ -25,6 +25,7 @@
 #include "framework/common/taskdown_common.h"
 #include "proto/task.pb.h"
 #include "common/math/math_util.h"
+#include "graph/types.h"
 
 namespace ge {
 constexpr int64_t kInvalidOpIndex = -1;
@@ -137,18 +138,20 @@ struct ModelIoSemantic {
   uint32_t output_count{0U};
 };
 
-struct Om2TensorInfo {
+struct GertTensorInfo {
   uint64_t args_offset{0U};
   uint64_t size{0U};
-  int32_t data_type{0};
-  int32_t format{0};
+  ge::DataType data_type{ge::DT_FLOAT};
+  ge::Format format{ge::FORMAT_ND};
+  ge::Format origin_format{ge::FORMAT_ND};
   std::vector<int64_t> shape_dims;
+  std::vector<int64_t> origin_shape_dims;
 };
 
 struct ConstInputEntry {
   size_t const_index{0U};
   std::string var_name;
-  Om2TensorInfo tensor_info;
+  GertTensorInfo tensor_info;
 };
 
 struct Om2ConstMeta {
@@ -246,7 +249,7 @@ struct AddrSemantic {
   std::optional<std::vector<int64_t>> shape_info;
   std::optional<uint64_t> level1_target_offset;
   uint64_t memory_type{RT_MEMORY_HBM};
-  std::optional<Om2TensorInfo> tensor_info;
+  std::optional<GertTensorInfo> tensor_info;
 };
 
 struct ArgsTableEntrySemantic {
