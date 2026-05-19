@@ -221,6 +221,8 @@ Status CheckBroadcastAxisInputRepeat(const AscGraph &graph, const std::set<size_
 // 4. 更新除Broadcast外轴repeat合strides
 // 5. 移动Broadcast到store，并且跟新topo id
 Status CyclicExternalLift(AscGraph &graph, [[maybe_unused]] const NodePtr &asc_node) {
+  GELOGD("[line 224]:reduce start");
+  return SUCCESS;
   std::set<int64_t> broadcast_axis;
   if (GetBroadcastAxis(graph, broadcast_axis) != SUCCESS) {
     GELOGI("Graph %s does not need CyclicExternalLift.", graph.GetName().c_str());
