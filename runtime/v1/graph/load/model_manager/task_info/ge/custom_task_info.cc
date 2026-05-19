@@ -201,15 +201,15 @@ Status CustomTaskInfo::Distribute() {
   }
 
   std::vector<void*> additional_outputs;
-    additional_outputs.push_back(&ws_vec_);
-    additional_outputs.push_back(&ws_addr_vec_);
+  additional_outputs.push_back(&ws_vec_);
+  additional_outputs.push_back(&ws_addr_vec_);
 
-    eager_context_holder_ = gert::KernelRunContextBuilder()
-        .Inputs(GetHoldersRawPtr(inputs_holder))
-        .Inputs(additional_inputs)
-        .Outputs(GetHoldersRawPtr(outputs_holder))
-        .Outputs(additional_outputs)
-        .Build(op_desc_);
+  eager_context_holder_ = gert::KernelRunContextBuilder()
+      .Inputs(GetHoldersRawPtr(inputs_holder))
+      .Inputs(additional_inputs)
+      .Outputs(GetHoldersRawPtr(outputs_holder))
+      .Outputs(additional_outputs)
+      .Build(op_desc_);
   auto eager_context = reinterpret_cast<gert::EagerOpExecutionContext *>(eager_context_holder_.context_);
   auto *eager_execute_op_ptr = dynamic_cast<ge::EagerExecuteOp*>(custom_op_ptr);
   if (eager_execute_op_ptr == nullptr) {
@@ -220,23 +220,18 @@ Status CustomTaskInfo::Distribute() {
 
   ArgsIoAddrsUpdater::OpInfo op_info{op_desc_->GetName(), op_desc_->GetType()};
 
-  uint64_t workspace_addr = 0U;
-  if (!ws_vec_.empty()) {
-    workspace_addr = reinterpret_cast<uint64_t>(ws_vec_.front());
-  }
-
   if (args_update_op != nullptr) {
     std::vector<uint64_t> logical_addrs;
     logical_addrs.insert(logical_addrs.end(), input_data_addrs_.begin(), input_data_addrs_.end());
     logical_addrs.insert(logical_addrs.end(), output_data_addrs_.begin(), output_data_addrs_.end());
-    if (workspace_addr != 0U) {
-      logical_addrs.push_back(workspace_addr);
+    for (const auto &ws_addr : ws_addr_vec_) {
+      logical_addrs.push_back(static_cast<uint64_t>(ws_addr));
     }
 
     std::vector<uint64_t> mem_types;
     mem_types.insert(mem_types.end(), input_mem_types_.begin(), input_mem_types_.end());
     mem_types.insert(mem_types.end(), output_mem_types_.begin(), output_mem_types_.end());
-    if (workspace_addr != 0U) {
+    for (size_t i = 0U; i < ws_addr_vec_.size(); i++) {
       mem_types.push_back(static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix));
     }
 
@@ -269,7 +264,12 @@ Status CustomTaskInfo::Distribute() {
         addr = output_data_addrs_[slot.io_index];
         mem_type = output_mem_types_[slot.io_index];
       } else if (slot.type == gert::ArgSlotType::WORKSPACE) {
-        addr = workspace_addr;
+        if (slot.io_index >= ws_addr_vec_.size()) {
+          GELOGE(FAILED, "WORKSPACE slot.io_index(%zu) >= ws_addr_vec size(%zu), task_id=%u",
+                 slot.io_index, ws_addr_vec_.size(), task_id_);
+          return FAILED;
+        }
+        addr = static_cast<uint64_t>(ws_addr_vec_[slot.io_index]);
         mem_type = static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix);
       }
 
