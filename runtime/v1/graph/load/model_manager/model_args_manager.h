@@ -325,7 +325,7 @@ class ModelArgsManager {
                                          PisToArgs &pls_to_args, const NodePtr &node);
 
   Status GenAllocationToIowPaRemapInfos(TaskInfoPtr task_info, const NodePtr &node, std::vector<IowPaRemapInfo> pa_remap_infos);
-void InitForUpdate();
+  void InitForUpdate();
 
   Status RegisterCustomOpRefreshInfos();
 
@@ -413,11 +413,12 @@ void InitForUpdate();
   std::vector<std::vector<ModelArgsRefreshInfo>> allocation_ids_to_model_args_refresh_infos_addr_high_32bit;
 
 std::vector<std::multiset<IowPaRemapInfo>> allocation_ids_to_iow_pa_remap_infos_;
-uint64_t pa_remap_match_support_num_{0UL};
-uint64_t pa_remap_match_nosupport_num_{0UL};
-// Mode B support: Map from UpdatePolicy to task_info pointers for Mode B operators
+  uint64_t pa_remap_match_support_num_{0UL};
+  uint64_t pa_remap_match_nosupport_num_{0UL};
+
+  // Mode B support: Map from UpdatePolicy to task_info pointers for Mode B operators
   std::unordered_map<UpdatePolicy, std::vector<TaskInfo*>> custom_op_policies_to_task_infos_;
-  
+
   // 内置算子Args统一分配相关成员（有自定义算子时有效）
   bool has_custom_op_ = false;                // 是否有自定义算子
   size_t custom_op_estimate_size_ = 0;        // 预估自定义算子args大小
@@ -425,7 +426,7 @@ uint64_t pa_remap_match_nosupport_num_{0UL};
 
   uint32_t GetArgsTableSegmentId() const { return args_table_segment_id_; }
 
-//  要刷新地址的device addr的host表
+  //  要刷新地址的device addr的host表
   void *model_args_device_offset_;
   void *model_args_device_index_;
   //  要刷新地址的device addr的device表
