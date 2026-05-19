@@ -15,7 +15,6 @@
 #include <vector>
 #include "exe_graph/runtime/kernel_args.h"
 #include "exe_graph/runtime/annotated_kernel_args.h"
-#include "exe_graph/runtime/placement.h"
 
 namespace gert {
 
