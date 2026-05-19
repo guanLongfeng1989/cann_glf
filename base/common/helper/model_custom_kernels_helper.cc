@@ -11,8 +11,19 @@
 #include "framework/common/helper/model_helper.h"
 #include "external/graph/custom_op.h"
 #include "graph/custom_op_factory.h"
+#include "graph/custom_op_registry.h"
 
 namespace ge {
+Status LoadCustomOpsToRegistry(const uint8_t *data, const size_t len, const CustomOpRegistryPtr &registry) {
+  if (registry == nullptr) {
+    GELOGE(FAILED, "[CUSTOM OP] model custom op registry is null.");
+    return FAILED;
+  }
+  GE_CHK_STATUS_RET(registry->LoadCustomOpsPartition(data, len),
+                    "[CUSTOM OP] Load custom ops partition to model registry failed.");
+  return SUCCESS;
+}
+
 Status ModelHelper::CollectUsedCustomOpTypes(const GeRootModelPtr &ge_root_model,
                                              std::set<std::string> &used_custom_op_types) const {
   if (ge_root_model->GetRootGraph() != nullptr) {

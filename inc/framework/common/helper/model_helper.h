@@ -21,9 +21,12 @@
 #include "platform/platform_info.h"
 #include "common/op_so_store/op_so_store.h"
 #include "common/host_resource_center/host_resource_serializer.h"
+#include "graph/custom_op_registry.h"
 
 namespace ge {
 using NodeRefreshInfo = std::map<NodePtr, std::map<NodePtr, std::vector<std::pair<size_t, int64_t>>>>;
+Status LoadCustomOpsToRegistry(const uint8_t *data, size_t len, const CustomOpRegistryPtr &registry);
+
 class GeModel;
 class GeRootModel;
 class PortableOp;
