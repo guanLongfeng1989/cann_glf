@@ -168,6 +168,18 @@ TEST_F(UtestFusionPassUtils, CanFuseFailedOnIsSupportFuseFailed) {
   EXPECT_THAT(std::string(reason), testing::HasSubstr("stream_b"));
 }
 
+TEST_F(UtestFusionPassUtils, CanFuseSuccessOnValidNodes) {
+  std::vector<NodePtr> before_nodes;
+  const auto graph = BuildLinearGraph(before_nodes);
+  ASSERT_NE(graph, nullptr);
+  ASSERT_EQ(before_nodes.size(), 2U);
+  ASSERT_NE(before_nodes[0], nullptr);
+  ASSERT_NE(before_nodes[1], nullptr);
+
+  AscendString failed_reason;
+  EXPECT_TRUE(FusionPassUtils::CanFuse(ToGNodes(before_nodes), failed_reason));
+}
+
 TEST_F(UtestFusionPassUtils, ReportFuseWithoutAfterFuseUseUpdate) {
   std::vector<NodePtr> before_nodes;
   const auto graph = BuildLinearGraph(before_nodes);

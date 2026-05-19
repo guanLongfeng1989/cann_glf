@@ -44,10 +44,7 @@ bool CheckOwnerGraph(const std::vector<NodePtr> &nodes, ComputeGraphPtr &owner_g
     return false;
   }
   for (const auto &node : nodes) {
-    if (node == nullptr) {
-      error_msg = "node is null";
-      return false;
-    }
+    GE_ASSERT_NOTNULL(node);
     if (node->GetOwnerComputeGraph() != owner_graph) {
       error_msg = "nodes belong to different graphs";
       return false;
@@ -59,13 +56,9 @@ bool CheckOwnerGraph(const std::vector<NodePtr> &nodes, ComputeGraphPtr &owner_g
 std::vector<NodePtr> FilterDetectorNodes(const std::vector<NodePtr> &nodes) {
   std::vector<NodePtr> filtered_nodes;
   for (const auto &node : nodes) {
-    if (node == nullptr) {
-      continue;
+    if (!OpTypeUtils::IsDataNode(node->GetType()) && !OpTypeUtils::IsGraphOutputNode(node->GetType())) {
+      filtered_nodes.emplace_back(node);
     }
-    if (OpTypeUtils::IsDataNode(node->GetType()) || OpTypeUtils::IsGraphOutputNode(node->GetType())) {
-      continue;
-    }
-    filtered_nodes.emplace_back(node);
   }
   return filtered_nodes;
 }
@@ -74,13 +67,11 @@ bool RecordPassName(const std::vector<NodePtr> &nodes_before_fuse,
                     const std::vector<NodePtr> &after_fuse,
                     const std::string &pass_name) {
   for (const auto &node : after_fuse) {
-    if (node == nullptr || node->GetOpDesc() == nullptr) {
-      GELOGW("failed to mark pass name because node/op_desc is null");
-      return false;
-    }
+    GE_ASSERT_NOTNULL(node);
+    GE_ASSERT_NOTNULL(node->GetOpDesc());
     const auto ret =
-        fe::GraphPassUtil::StoreAndUpdataOriginFusionPassName(node->GetOpDesc(), nodes_before_fuse, pass_name);
-    if (ret != ge::SUCCESS) {
+      fe::GraphPassUtil::StoreAndUpdataOriginFusionPassName(node->GetOpDesc(), nodes_before_fuse, pass_name);
+    if (ret != SUCCESS) {
       GELOGW("failed to mark pass name on node %s", node->GetName().c_str());
       return false;
     }
@@ -110,10 +101,7 @@ bool FusionPassUtils::CanFuse(const std::vector<GNode> &nodes_before_fuse, Ascen
   }
 
   auto detector = FusionUtils::GetOrCreateCycleDetector(owner_graph);
-  if (detector == nullptr) {
-    failed_reason = "failed to get cycle detector";
-    return false;
-  }
+  GE_ASSERT_NOTNULL(detector);
   if (detector->HasDetectedCycle({nodes})) {
     failed_reason = "it will create cycle after fuse";
     return false;
@@ -136,10 +124,7 @@ bool FusionPassUtils::ReportFuse(const std::vector<GNode> &nodes_before_fuse, co
   }
 
   auto detector = FusionUtils::GetOrCreateCycleDetector(owner_graph);
-  if (detector == nullptr) {
-    GELOGW("failed to get cycle detector");
-    return false;
-  }
+  GE_ASSERT_NOTNULL(detector);
   const auto filtered_before_nodes = FilterDetectorNodes(before_nodes);
   detector->Update(owner_graph, filtered_before_nodes);
 
@@ -191,10 +176,7 @@ bool FusionPassUtils::ReportFuse(const std::vector<GNode> &nodes_before_fuse,
   }
 
   auto detector = FusionUtils::GetOrCreateCycleDetector(owner_graph);
-  if (detector == nullptr) {
-    GELOGW("failed to get cycle detector");
-    return false;
-  }
+  GE_ASSERT_NOTNULL(detector);
   const auto filtered_before_nodes = FilterDetectorNodes(before_nodes);
   const auto filtered_after_nodes = FilterDetectorNodes(after_nodes);
   for (const auto &node : filtered_after_nodes) {
