@@ -647,5 +647,223 @@ TEST_F(CvStreamMergerTest, Merge_NodeNotAssigned_ReturnsFailed) {
   EXPECT_EQ(status, graphStatus::FAILED);
 }
 
+/**
+ * 场景 28: 空单元数量测试
+ * 验证 logical_routes 为空但 dag 有节点时返回空结果
+ */
+TEST_F(CvStreamMergerTest, Merge_EmptyRoutesWithNodes_ReturnsEmpty) {
+  AddNodes(3);
+
+  std::vector<std::vector<int32_t>> logical_routes;
+  std::vector<int32_t> logical_to_physical;
+
+  options_.physical_stream_limit = 4;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_TRUE(logical_to_physical.empty());
+}
+
+/**
+ * 场景 29: 跨流依赖图 LoadBalance
+ * 验证跨流依赖的复杂图结构 LoadBalance 策略
+ */
+TEST_F(CvStreamMergerTest, Merge_CrossStreamDependency_LoadBalance) {
+  auto n0 = dag_->AddNode("n0", "Data");
+  auto n1 = dag_->AddNode("n1", "Add");
+  auto n2 = dag_->AddNode("n2", "Relu");
+  auto n3 = dag_->AddNode("n3", "Mul");
+  auto n4 = dag_->AddNode("n4", "Sub");
+  auto n5 = dag_->AddNode("n5", "NetOutput");
+
+  for (int i = 0; i < 6; ++i) {
+    dag_->GetAllNodes()[i]->SetTopoId(i);
+  }
+
+  dag_->AddEdge(n0, 0, n1, 0);
+  dag_->AddEdge(n0, 0, n2, 0);
+  dag_->AddEdge(n1, 0, n3, 0);
+  dag_->AddEdge(n2, 0, n4, 0);
+  dag_->AddEdge(n3, 0, n5, 0);
+  dag_->AddEdge(n4, 0, n5, 0);
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0, 1, 3, 5}, {2, 4}};
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = CvStreamMergeStrategy::kLoadBalance;
+  options_.physical_stream_limit = 3;
+  options_.repair_moves = 5;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 2);
+}
+
+/**
+ * 场景 30: 跨流依赖图 MainStream
+ * 验证跨流依赖的复杂图结构 MainStream 策略
+ */
+TEST_F(CvStreamMergerTest, Merge_CrossStreamDependency_MainStream) {
+  auto n0 = dag_->AddNode("n0", "Data");
+  auto n1 = dag_->AddNode("n1", "Add");
+  auto n2 = dag_->AddNode("n2", "Relu");
+  auto n3 = dag_->AddNode("n3", "Mul");
+  auto n4 = dag_->AddNode("n4", "Sub");
+  auto n5 = dag_->AddNode("n5", "NetOutput");
+
+  for (int i = 0; i < 6; ++i) {
+    dag_->GetAllNodes()[i]->SetTopoId(i);
+  }
+
+  dag_->AddEdge(n0, 0, n1, 0);
+  dag_->AddEdge(n0, 0, n2, 0);
+  dag_->AddEdge(n1, 0, n3, 0);
+  dag_->AddEdge(n2, 0, n4, 0);
+  dag_->AddEdge(n3, 0, n5, 0);
+  dag_->AddEdge(n4, 0, n5, 0);
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0, 1, 3, 5}, {2, 4}};
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = CvStreamMergeStrategy::kMainStream;
+  options_.physical_stream_limit = 3;
+  options_.repair_moves = 5;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 2);
+}
+
+/**
+ * 场景 31: 大规模节点测试 LoadBalance
+ * 验证大规模节点正确处理
+ */
+TEST_F(CvStreamMergerTest, Merge_LargeScaleNodes_LoadBalance) {
+  const int node_count = 50;
+  for (int i = 0; i < node_count; ++i) {
+    auto node = dag_->AddNode("node" + std::to_string(i), "Op");
+    node->SetTopoId(i);
+  }
+
+  std::vector<std::vector<int32_t>> logical_routes;
+  for (int i = 0; i < node_count; i += 5) {
+    logical_routes.push_back({i, i+1, i+2, i+3, i+4});
+  }
+
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = CvStreamMergeStrategy::kLoadBalance;
+  options_.physical_stream_limit = 8;
+  options_.repair_moves = 10;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 10);
+
+  for (auto idx : logical_to_physical) {
+    EXPECT_GE(idx, 0);
+    EXPECT_LT(idx, 8);
+  }
+}
+
+/**
+ * 场景 32: 大规模节点测试 MainStream
+ * 验证大规模节点 MainStream 策略正确处理
+ */
+TEST_F(CvStreamMergerTest, Merge_LargeScaleNodes_MainStream) {
+  const int node_count = 50;
+  for (int i = 0; i < node_count; ++i) {
+    auto node = dag_->AddNode("node" + std::to_string(i), "Op");
+    node->SetTopoId(i);
+  }
+
+  std::vector<std::vector<int32_t>> logical_routes;
+  for (int i = 0; i < node_count; i += 5) {
+    logical_routes.push_back({i, i+1, i+2, i+3, i+4});
+  }
+
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = CvStreamMergeStrategy::kMainStream;
+  options_.physical_stream_limit = 8;
+  options_.repair_moves = 10;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 10);
+
+  for (auto idx : logical_to_physical) {
+    EXPECT_GE(idx, 0);
+    EXPECT_LT(idx, 8);
+  }
+}
+
+/**
+ * 场景 33: 单流限制测试
+ * 验证物理流限制为 1 时所有单元分配到同一流
+ */
+TEST_F(CvStreamMergerTest, Merge_SinglePhysicalStream) {
+  AddNodes(10);
+
+  std::vector<std::vector<int32_t>> logical_routes;
+  for (int i = 0; i < 10; ++i) {
+    logical_routes.push_back({i});
+  }
+
+  std::vector<int32_t> logical_to_physical;
+
+  options_.physical_stream_limit = 1;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 10);
+
+  for (auto idx : logical_to_physical) {
+    EXPECT_EQ(idx, 0);
+  }
+}
+
+/**
+ * 场景 34: 多层级 DAG 测试
+ * 验证多层级 DAG 结构正确处理
+ */
+TEST_F(CvStreamMergerTest, Merge_MultiLevelDAG) {
+  auto n0 = dag_->AddNode("n0", "Data");
+  auto n1 = dag_->AddNode("n1", "Op1");
+  auto n2 = dag_->AddNode("n2", "Op2");
+  auto n3 = dag_->AddNode("n3", "Op3");
+  auto n4 = dag_->AddNode("n4", "Op4");
+  auto n5 = dag_->AddNode("n5", "Op5");
+  auto n6 = dag_->AddNode("n6", "NetOutput");
+
+  for (int i = 0; i < 7; ++i) {
+    dag_->GetAllNodes()[i]->SetTopoId(i);
+  }
+
+  dag_->AddEdge(n0, 0, n1, 0);
+  dag_->AddEdge(n1, 0, n2, 0);
+  dag_->AddEdge(n2, 0, n3, 0);
+  dag_->AddEdge(n3, 0, n4, 0);
+  dag_->AddEdge(n4, 0, n5, 0);
+  dag_->AddEdge(n5, 0, n6, 0);
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0, 1, 2}, {3, 4, 5, 6}};
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = CvStreamMergeStrategy::kLoadBalance;
+  options_.physical_stream_limit = 4;
+  options_.repair_moves = 3;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+}
+
 }  // namespace test
 }  // namespace minidag
