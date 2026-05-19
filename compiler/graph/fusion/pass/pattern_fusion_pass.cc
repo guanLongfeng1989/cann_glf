@@ -81,5 +81,11 @@ bool PatternFusionPass::MeetRequirements(const unique_ptr<MatchResult> &match_re
   (void) match_result;
   return true;
 }
+
+Status PatternFusionPass::InferShapeForReplacementGraph(const Graph &replacement_graph, const MatchResult &match_result) {
+  auto boundary = match_result.ToSubgraphBoundary();
+  GE_ASSERT_NOTNULL(boundary);
+  return FusionBasePass::InferShapeForReplacementGraph(replacement_graph, *boundary);
+}
 } // namespace fusion
 }  // namespace ge
