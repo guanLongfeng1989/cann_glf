@@ -121,7 +121,7 @@ std::string GetFakeExtInfo() {
 std::string GetInterfaceDumpApisExpected() {
   return R"(
 struct Om2TaskIoEntry {
-  const struct Om2Tensor *tensor;
+  const void *tensor;
   uint64_t offset;
 };
 
@@ -161,16 +161,23 @@ __attribute__((weak)) int32_t IsDataDumpEnabled(uint32_t model_id,
 }
 
 std::string GetLoadAndRunDumpHelpersExpected() {
-  return R"(Om2Tensor BuildOm2Tensor(void *device_address, uint64_t size, int32_t data_type,
-                         int32_t format, std::vector<int64_t> &shape_dims) {
-  Om2Tensor tensor{};
-  tensor.device_address = PtrToU64(device_address);
-  tensor.size = size;
-  tensor.data_type = data_type;
-  tensor.format = format;
-  tensor.shape_dims = shape_dims.data();
-  tensor.shape_dims_num = static_cast<uint64_t>(shape_dims.size());
-  return tensor;
+  return R"(gert::Shape BuildGertShape(const int64_t *dims, uint64_t dims_num) {
+  gert::Shape shape;
+  for (uint64_t i = 0U; i < dims_num; ++i) {
+    (void)shape.AppendDim(dims[i]);
+  }
+  return shape;
+}
+
+gert::Tensor BuildGertTensor(void *device_address, uint64_t size, ge::DataType data_type,
+                            ge::Format format, ge::Format origin_format,
+                            const std::vector<int64_t> &shape_dims,
+                            const std::vector<int64_t> &origin_shape_dims) {
+  gert::StorageShape storage_shape;
+  storage_shape.MutableStorageShape() = BuildGertShape(shape_dims.data(), shape_dims.size());
+  storage_shape.MutableOriginShape() = BuildGertShape(origin_shape_dims.data(), origin_shape_dims.size());
+  return gert::Tensor(storage_shape, {origin_format, format, {}}, data_type,
+                      gert::TensorData(device_address, nullptr, size, gert::kOnDeviceHbm));
 }
 
 aclError AssembleOm2TaskInfo(Om2TaskInfo *task_info, const char *op_name, const char *op_type,
@@ -1051,17 +1058,6 @@ inline uint64_t PtrToU64(const void *ptr) {
   return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(ptr));
 }
 
-extern "C" {
-struct Om2Tensor {
-  uint64_t device_address;
-  uint64_t size;
-  int32_t data_type;
-  int32_t format;
-  const int64_t* shape_dims;
-  uint64_t shape_dims_num;
-};
-}
-
 template<typename... Args>
 inline std::vector<uint64_t> FlattenHostArgs(Args&&... args) {
   std::vector<uint64_t> buf;
@@ -1069,8 +1065,8 @@ inline std::vector<uint64_t> FlattenHostArgs(Args&&... args) {
     using T = std::decay_t<decltype(arg)>;
     if constexpr (std::is_pointer_v<T>) {
       buf.push_back(reinterpret_cast<uint64_t>(arg));
-    } else if constexpr (std::is_same_v<T, Om2Tensor>) {
-      buf.push_back(arg.device_address);
+    } else if constexpr (std::is_same_v<T, gert::Tensor>) {
+      buf.push_back(PtrToU64(arg.GetAddr()));
     } else if constexpr (std::is_same_v<T, std::vector<int64_t>>) {
       for (auto d : arg) buf.push_back(static_cast<uint64_t>(d));
     } else if constexpr (std::is_integral_v<T>) {
@@ -1521,11 +1517,11 @@ aclError Om2Model::Load() {
   dev_ext_info_mem_ptrs_.resize(0);
   // ============================= add1 ===============================
   std::vector<int64_t> op2_input0_shape = {1, 1, 224, 224};
-  Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input0_shape);
+  gert::Tensor op2_input0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input0_shape);
   std::vector<int64_t> op2_input1_shape = {1, 1, 224, 224};
-  Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input1_shape);
+  gert::Tensor op2_input1 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input1_shape);
   std::vector<int64_t> op2_output0_shape = {1, 1, 224, 224};
-  Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
+  gert::Tensor op2_output0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
   auto op2_ws0 = GET_ADDR(total_dev_mem_ptr_, 0);
   LaunchKernelCfgHolder op2_cfg_holder;
   AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
@@ -1756,11 +1752,11 @@ aclError Om2Model::Load() {
   dev_ext_info_mem_ptrs_.resize(0);
   // ============================= add1 ===============================
   std::vector<int64_t> op2_input0_shape = {1, 1, 224, 224};
-  Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input0_shape);
+  gert::Tensor op2_input0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input0_shape);
   std::vector<int64_t> op2_input1_shape = {1, 1, 224, 224};
-  Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input1_shape);
+  gert::Tensor op2_input1 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input1_shape);
   std::vector<int64_t> op2_output0_shape = {1, 1, 224, 224};
-  Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
+  gert::Tensor op2_output0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
   auto op2_ws0 = GET_ADDR(total_dev_mem_ptr_, 0);
   LaunchKernelCfgHolder op2_cfg_holder;
   AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
@@ -1859,7 +1855,7 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource_ConstInputTensor_Ok) {
 
   const auto &source = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
   EXPECT_NE(source.find("std::vector<int64_t> const_0_shape = {1, 1, 224, 224};"), std::string::npos);
-  EXPECT_NE(source.find("Om2Tensor const_0 = BuildOm2Tensor(constants_[0], 200704UL, 1, 0, const_0_shape);"),
+  EXPECT_NE(source.find("gert::Tensor const_0 = BuildGertTensor(constants_[0], 200704UL, 1, 0, const_0_shape);"),
             std::string::npos);
   EXPECT_NE(source.find("FlattenHostArgs(const_0, op2_input1, op2_output0, op2_ws0)"), std::string::npos);
   EXPECT_NE(source.find("ReportLaunchedOm2Task(\"add1\", \"Add\", 2U, "
@@ -2010,11 +2006,11 @@ aclError Om2Model::Load() {
   dev_ext_info_mem_ptrs_.resize(2);
   // ============================= add1 ===============================
   std::vector<int64_t> op2_input0_shape = {-1, -1, -1, -1};
-  Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 0UL, 1, 2, op2_input0_shape);
+  gert::Tensor op2_input0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 0UL, 1, 2, op2_input0_shape);
   std::vector<int64_t> op2_input1_shape = {-1, -1, -1, -1};
-  Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 0UL, 1, 2, op2_input1_shape);
+  gert::Tensor op2_input1 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 0UL, 1, 2, op2_input1_shape);
   std::vector<int64_t> op2_output0_shape = {-1, -1, -1, -1};
-  Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 0UL, 1, 2, op2_output0_shape);
+  gert::Tensor op2_output0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 0UL, 1, 2, op2_output0_shape);
   std::vector<uint64_t> op2_iow_addr = FlattenHostArgs(op2_input0, op2_input1, op2_output0);
   const char *op2_args_str = "\104\000\000\000\003\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000";
   const char *op2_ext_info_str = "\001\000\000\000\210\000\000\000\000\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\002\000\000\000\104\000\000\000\000\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\005\000\000\000\021\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\006\000\000\000\010\000\000\000\001\000\000\000\000\000\000\000\003\000\000\000\004\000\000\000\001\000\000\000\007\000\000\000\004\000\000\000\001\000\000\000";
@@ -2028,7 +2024,7 @@ aclError Om2Model::Load() {
 
   // ============================= add2 ===============================
   std::vector<int64_t> op3_output0_shape = {-1, -1, -1, -1};
-  Om2Tensor op3_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 0UL, 1, 2, op3_output0_shape);
+  gert::Tensor op3_output0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 0UL, 1, 2, op3_output0_shape);
   std::vector<uint64_t> op3_iow_addr = FlattenHostArgs(op2_input0, op2_output0, op3_output0);
   const char *op3_args_str = "\104\000\000\000\003\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000";
   const char *op3_ext_info_str = "\001\000\000\000\210\000\000\000\000\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\002\000\000\000\104\000\000\000\000\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\005\000\000\000\021\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\006\000\000\000\010\000\000\000\001\000\000\000\000\000\000\000\003\000\000\000\004\000\000\000\001\000\000\000\007\000\000\000\004\000\000\000\001\000\000\000";
@@ -2271,13 +2267,13 @@ aclError Om2Model::Load() {
   OM2_CHK_NOTNULL(op2_io_desc2);
   std::vector<int64_t> op2_shape_info0 = {48, 4294967300, 1, 1, 224, 224};
   std::vector<int64_t> op2_input0_shape = {1, 1, 224, 224};
-  Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input0_shape);
+  gert::Tensor op2_input0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input0_shape);
   std::vector<int64_t> op2_shape_info1 = {48, 4294967300, 1, 1, 224, 224};
   std::vector<int64_t> op2_input1_shape = {1, 1, 224, 224};
-  Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input1_shape);
+  gert::Tensor op2_input1 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input1_shape);
   std::vector<int64_t> op2_shape_info2 = {48, 4294967300, 1, 1, 224, 224};
   std::vector<int64_t> op2_output0_shape = {1, 1, 224, 224};
-  Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
+  gert::Tensor op2_output0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
   LaunchKernelCfgHolder op2_cfg_holder;
   AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
   OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_io_desc0, op2_io_desc1, op2_io_desc2, op2_shape_info0, op2_input0, op2_shape_info1, op2_input1, op2_shape_info2, op2_output0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
@@ -2439,7 +2435,7 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForMemcpyAsync_Ok) {
             std::string::npos);
   // IO refresh path still materializes tensors, then flattens refreshed addresses into args table.
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
-                "Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
+                "gert::Tensor op2_output0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
             std::string::npos);
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("FlattenHostArgs(op2_input0, op2_output0)"),
             std::string::npos);
@@ -2537,16 +2533,16 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForDsa_Ok) {
   EXPECT_NE(load_run.find("// ============================= random_normal ==============================="),
             std::string::npos);
   // Input address declarations (4 inputs)
-  EXPECT_NE(load_run.find("Om2Tensor op4_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
+  EXPECT_NE(load_run.find("gert::Tensor op4_input0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
             std::string::npos);
-  EXPECT_NE(load_run.find("Om2Tensor op4_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
+  EXPECT_NE(load_run.find("gert::Tensor op4_input1 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
             std::string::npos);
-  EXPECT_NE(load_run.find("Om2Tensor op4_input2 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
+  EXPECT_NE(load_run.find("gert::Tensor op4_input2 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
             std::string::npos);
-  EXPECT_NE(load_run.find("Om2Tensor op4_input3 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
+  EXPECT_NE(load_run.find("gert::Tensor op4_input3 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 1024),"),
             std::string::npos);
   // Output address declaration
-  EXPECT_NE(load_run.find("Om2Tensor op4_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
+  EXPECT_NE(load_run.find("gert::Tensor op4_output0 = BuildGertTensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
             std::string::npos);
   // Workspace address declarations (ws0 normal, ws1 session scope)
   EXPECT_NE(load_run.find("auto op4_ws0 = GET_ADDR(total_dev_mem_ptr_, 0);"), std::string::npos);
@@ -2565,7 +2561,7 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForDsa_Ok) {
   // dsaCfgResultAddr (output_addrs_[0])
   EXPECT_NE(load_run.find("op4_dsa_sqe.dsaCfgResultAddrLow"), std::string::npos);
   EXPECT_NE(load_run.find("op4_dsa_sqe.dsaCfgResultAddrHigh"), std::string::npos);
-  EXPECT_NE(load_run.find("ValueToPtr(op4_output0.device_address)"), std::string::npos);
+  EXPECT_NE(load_run.find("op4_output0.GetAddr()"), std::string::npos);
   // dsaCfgStateAddr (workspace_addrs_[0])
   EXPECT_NE(load_run.find("op4_dsa_sqe.dsaCfgStateAddrLow"), std::string::npos);
   EXPECT_NE(load_run.find("op4_dsa_sqe.dsaCfgStateAddrHigh"), std::string::npos);
@@ -3050,9 +3046,9 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForKernelExTask_Ok) {
   EXPECT_NE(load_run_code.find("const char *op2_kernel_ex_task_info_str"), std::string::npos);
   EXPECT_NE(load_run_code.find("const char *op2_kernel_ex_ext_info_str"), std::string::npos);
   EXPECT_NE(load_run_code.find("std::vector<int64_t> op2_input0_shape"), std::string::npos);
-  EXPECT_NE(load_run_code.find("Om2Tensor op2_input0 = BuildOm2Tensor("), std::string::npos);
-  EXPECT_NE(load_run_code.find("Om2Tensor op2_input1 = BuildOm2Tensor("), std::string::npos);
-  EXPECT_NE(load_run_code.find("Om2Tensor op2_output0 = BuildOm2Tensor("), std::string::npos);
+  EXPECT_NE(load_run_code.find("gert::Tensor op2_input0 = BuildGertTensor("), std::string::npos);
+  EXPECT_NE(load_run_code.find("gert::Tensor op2_input1 = BuildGertTensor("), std::string::npos);
+  EXPECT_NE(load_run_code.find("gert::Tensor op2_output0 = BuildGertTensor("), std::string::npos);
   EXPECT_NE(load_run_code.find("FlattenHostArgs(op2_input0, op2_input1, op2_output0)"), std::string::npos);
   EXPECT_NE(load_run_code.find("OM2_CHK_STATUS(AssembleTfAicpuExSessionIdInfo"), std::string::npos);
   EXPECT_NE(load_run_code.find("OM2_CHK_STATUS(AssembleTfAicpuExKernelIdInfo"), std::string::npos);

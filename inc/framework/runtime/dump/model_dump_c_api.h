@@ -24,18 +24,8 @@
 extern "C" {
 #endif
 
-// ============ Tensor信息 ============
-struct Om2Tensor {
-    uint64_t device_address;     // 保留字段，暂时填 0
-    uint64_t size;
-    int32_t data_type;
-    int32_t format;
-    const int64_t* shape_dims;
-    uint64_t shape_dims_num;
-};
-
 struct Om2TaskIoEntry {
-    const struct Om2Tensor* tensor;
+    const void* tensor;
     uint64_t offset;             // 这个 tensor 的地址在 args buffer 中的偏移（字节）
 };
 
