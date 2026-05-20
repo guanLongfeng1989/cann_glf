@@ -529,6 +529,9 @@ def main() -> None:
         args.dist_dir.mkdir(parents=True, exist_ok=True)
         for wheel in args.dist_dir.glob("ge_py_pass_bridge-*.whl"):
             wheel.unlink()
+        for build_dir in args.dist_dir.glob("_build_ge_py_pass_bridge_*"):
+            if build_dir.is_dir():
+                shutil.rmtree(build_dir)
     built_wheels: List[Path] = []
     built_tags: List[str] = []
     for tag in SUPPORTED_TAGS:

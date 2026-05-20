@@ -107,7 +107,7 @@ def build_wheel(args: argparse.Namespace) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     artifact_set_name = f"{args.python_tag}-{args.platform_tag}"
-    project_dir = output_dir / f"_build_{DIST_NAME}_{artifact_set_name}"
+    project_dir = output_dir.parent / f"_build_{DIST_NAME}_{artifact_set_name}"
     if project_dir.exists():
         shutil.rmtree(project_dir)
     artifact_root = project_dir / "ge" / "passes" / "python_pass_artifacts" / artifact_set_name
@@ -115,7 +115,10 @@ def build_wheel(args: argparse.Namespace) -> Path:
     _copy_artifact_files(artifact_dir, artifact_root)
     _copy_compat_native_module(artifact_dir, project_dir)
     _write_setup_py(project_dir, args.version)
-    _run_bdist_wheel(project_dir, output_dir, args.python_tag, args.wheel_platform)
+    try:
+        _run_bdist_wheel(project_dir, output_dir, args.python_tag, args.wheel_platform)
+    finally:
+        shutil.rmtree(project_dir, ignore_errors=True)
 
     wheel_name = f"{DIST_NAME}-{args.version}-{args.python_tag}-{args.python_tag}-{args.wheel_platform}.whl"
     wheel_path = output_dir / wheel_name
