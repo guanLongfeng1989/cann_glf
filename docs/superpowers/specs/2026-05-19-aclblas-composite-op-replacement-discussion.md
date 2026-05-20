@@ -33,13 +33,18 @@ libaclnn_base.so        // aclTensor, aclScalar
 
 ## 1. aclblasGemmEx
 
-### 基本信息
+### 信息表
 
-| 项目 | 内容 |
-|------|------|
-| 数据类型 | FP16 / FP32 / BF16 |
-| 公式 | C = alpha × op(A) × op(B) + beta × C |
-| 组合方案 | aclnnMatmul → aclnnMuls(alpha) → aclnnMuls(beta) → aclnnAdd |
+| 项目 | aclblas | aclnn 组合方案 |
+|------|---------|---------------|
+| **接口名称** | aclblasGemmEx | aclnnMatmul + aclnnMuls + aclnnAdd |
+| **数据类型** | FP16 / FP32 / BF16 | FP16 / FP32 / BF16 |
+| **公式** | C = alpha × op(A) × op(B) + beta × C | 四步：Matmul → Muls(alpha) → Muls(beta) → Add |
+| **alpha/beta** | 设备指针，需 H2D 拷贝 | host aclScalar，直接传值 |
+| **trans 处理** | ACL_TRANS_* 枚举 | stride/shape 交换（N:连续，T:交换shape） |
+| **NZ 格式** | 支持 ACL_TRANS_NZ | 需 TransData NZ→ND 转换，开销 5-15% |
+| **兼容性** | 单次调用，内部内存管理 | 四段式，需 3 个中间缓冲区 |
+| **约束** | 支持多种 dtype | 仅 FORMAT_ND，executor 无法累加复用 |
 
 ### 代码对比
 
@@ -241,13 +246,18 @@ aclDestroyScalar(scalarOne);
 
 ## 2. aclblasHgemm
 
-### 基本信息
+### 信息表
 
-| 项目 | 内容 |
-|------|------|
-| 数据类型 | FP16（固定） |
-| 公式 | C = alpha × op(A) × op(B) + beta × C |
-| 组合方案 | aclnnMatmul → aclnnMuls → aclnnMuls → aclnnAdd |
+| 项目 | aclblas | aclnn 组合方案 |
+|------|---------|---------------|
+| **接口名称** | aclblasHgemm | aclnnMatmul + aclnnMuls + aclnnAdd |
+| **数据类型** | FP16（固定） | FP16（固定） |
+| **公式** | C = alpha × op(A) × op(B) + beta × C | 四步：Matmul → Muls(alpha) → Muls(beta) → Add |
+| **alpha/beta** | aclFloat16 设备指针，需 H2D 拷贝 | host float aclScalar，直接传值 |
+| **trans 处理** | ACL_TRANS_* 枚举 | stride/shape 交换 |
+| **NZ 格式** | 支持 ACL_TRANS_NZ | 需 TransData NZ→ND 转换 |
+| **兼容性** | aclblasGemmEx 的 FP16 特化 | 同 aclblasGemmEx 方案，dtype 固定 ACL_FLOAT16 |
+| **约束** | FP16 专用 | 同 aclblasGemmEx |
 
 ### 代码对比
 
@@ -310,13 +320,18 @@ aclScalar *scalarAlpha = aclCreateScalar(&hAlpha, ACL_FLOAT);
 
 ## 3. aclblasS8gemm
 
-### 基本信息
+### 信息表
 
-| 项目 | 内容 |
-|------|------|
-| 数据类型 | INT8 × INT8 → INT32 |
-| 公式 | C(INT32) = alpha(INT32) × A(INT8) × B(INT8) + beta(INT32) × C(INT32) |
-| 组合方案 | aclnnQuantMatmulV5 → aclnnMuls → aclnnMuls → aclnnAdd |
+| 项目 | aclblas | aclnn 组合方案 |
+|------|---------|---------------|
+| **接口名称** | aclblasS8gemm | aclnnQuantMatmulV5 + aclnnMuls + aclnnAdd |
+| **数据类型** | INT8 × INT8 → INT32 | INT8 输入 → INT32 输出 |
+| **公式** | C = alpha × A × B + beta × C | 四步：QuantMatmulV5 → Muls(INT32) → Muls(INT32) → Add |
+| **alpha/beta** | INT32 设备指针 | host INT32 aclScalar |
+| **trans 处理** | ACL_TRANS_* 枚举 | bool transposeX1/transposeX2 参数直接传入 |
+| **NZ 格式** | 支持 ACL_TRANS_NZ | 需 TransData，INT8 block=32 |
+| **兼容性** | aclopExecuteV2("GEMM") | 新增 scale/offset/groupSize 参数 |
+| **约束** | INT8 专用 | scale 参数需配置，无量化场景传 nullptr |
 
 ### 代码对比
 
@@ -473,13 +488,19 @@ aclnnAddGetWorkspaceSize(tensorMulsOut1, tensorMulsOut2, scalarOne, tensorC, ...
 
 ## 4. aclblasGemvEx
 
-### 基本信息
+### 信息表
 
-| 项目 | 内容 |
-|------|------|
-| 数据类型 | FP16 / FP32 / BF16 |
-| 公式 | y = alpha × op(A) × x + beta × y |
-| 组合方案 | aclnnMatmul(n=1) → aclnnMuls → aclnnMuls → aclnnAdd |
+| 项目 | aclblas | aclnn 组合方案 |
+|------|---------|---------------|
+| **接口名称** | aclblasGemvEx | aclnnMatmul(n=1) + aclnnMuls + aclnnAdd |
+| **数据类型** | FP16 / FP32 / BF16 | FP16 / FP32 / BF16 |
+| **公式** | y = alpha × op(A) × x + beta × y | 四步：Matmul → Muls → Muls → Add |
+| **alpha/beta** | 设备指针，需 H2D 拷贝 | host aclScalar，直接传值 |
+| **trans 处理** | ACL_TRANS_* 枚举 | transA=T 时 shape 变化（A{n,m}，x{m}，y{n}） |
+| **NZ 格式** | 支持 ACL_TRANS_NZ | 需 TransData NZ→ND 转换 |
+| **向量处理** | 1D 向量，支持 incx/incy | 2D 列矩阵（unsqueeze {n,1}/{m,1}），仅连续 |
+| **兼容性** | 单次调用 | 四段式，incx/incy 仅支持 1（连续） |
+| **约束** | 支持 incx/incy stride | 不支持非连续向量，需先 Contiguous |
 
 ### 代码对比
 
@@ -626,13 +647,19 @@ aclnnAddGetWorkspaceSize(tensorMulsOut1, tensorMulsOut2, scalarOne, tensorY_mat,
 
 ## 5. aclblasHgemv
 
-### 基本信息
+### 信息表
 
-| 项目 | 内容 |
-|------|------|
-| 数据类型 | FP16（固定） |
-| 公式 | y = alpha × op(A) × x + beta × y |
-| 组合方案 | aclnnMatmul(n=1) → aclnnMuls → aclnnMuls → aclnnAdd |
+| 项目 | aclblas | aclnn 组合方案 |
+|------|---------|---------------|
+| **接口名称** | aclblasHgemv | aclnnMatmul(n=1) + aclnnMuls + aclnnAdd |
+| **数据类型** | FP16（固定） | FP16（固定） |
+| **公式** | y = alpha × op(A) × x + beta × y | 四步：Matmul → Muls → Muls → Add |
+| **alpha/beta** | aclFloat16 设备指针 | host float aclScalar |
+| **trans 处理** | ACL_TRANS_* 枚举 | stride/shape 交换 |
+| **NZ 格式** | 支持 ACL_TRANS_NZ | 需 TransData NZ→ND 转换 |
+| **向量处理** | 1D 向量，FP16 专用 | 2D 列矩阵 unsqueeze，dtype 固定 ACL_FLOAT16 |
+| **兼容性** | aclblasGemvEx 的 FP16 特化 | 同 aclblasGemvEx 方案 |
+| **约束** | FP16 专用向量 | 同 aclblasGemvEx（incx/incy 仅连续） |
 
 ### 代码对比
 
@@ -688,13 +715,19 @@ aclScalar *scalarAlpha = aclCreateScalar(&hAlpha, ACL_FLOAT);
 
 ## 6. aclblasS8gemv
 
-### 基本信息
+### 信息表
 
-| 项目 | 内容 |
-|------|------|
-| 数据类型 | INT8 × INT8 → INT32 |
-| 公式 | y(INT32) = alpha(INT32) × A(INT8) × x(INT8) + beta(INT32) × y(INT32) |
-| 组合方案 | aclnnQuantMatmulV5(n=1) → aclnnMuls → aclnnMuls → aclnnAdd |
+| 项目 | aclblas | aclnn 组合方案 |
+|------|---------|---------------|
+| **接口名称** | aclblasS8gemv | aclnnQuantMatmulV5(n=1) + aclnnMuls + aclnnAdd |
+| **数据类型** | INT8 × INT8 → INT32 | INT8 输入 → INT32 输出 |
+| **公式** | y = alpha × A × x + beta × y | 四步：QuantMatmulV5 → Muls(INT32) → Muls(INT32) → Add |
+| **alpha/beta** | INT32 设备指针 | host INT32 aclScalar |
+| **trans 处理** | ACL_TRANS_* 枚举 | bool transposeX1 参数直接传入 |
+| **NZ 格式** | 支持 ACL_TRANS_NZ | 需 TransData，INT8 block=32 |
+| **向量处理** | 1D 向量 INT8 输入 INT32 输出 | 2D 列矩阵 unsqueeze，INT8→INT32 |
+| **兼容性** | INT8 专用 GEMV | 同 aclblasGemvEx + INT8 特化 |
+| **约束** | INT8 向量运算 | scale 参数需配置，无量化传 nullptr |
 
 ### 代码对比
 
@@ -785,13 +818,19 @@ INT8 block=32，需 TransData
 
 ## 7-12. aclblasCreateHandleFor* 系列
 
-### 基本信息
+### 信息表
 
-| 项目 | 内容 |
-|------|------|
-| 接口列表 | aclblasCreateHandleForGemmEx, aclblasCreateHandleForHgemm, aclblasCreateHandleForS8gemm, aclblasCreateHandleForGemvEx, aclblasCreateHandleForHgemv, aclblasCreateHandleForS8gemv |
-| 公式 | 预编译 handle，多组数据复用 |
-| 组合方案 | executor 复用受限（每次需重建 GetWorkspaceSize） |
+| 项目 | aclblas Handle | aclnn Executor |
+|------|----------------|-----------------|
+| **接口列表** | aclblasCreateHandleForGemmEx/Hgemm/S8gemm/GemvEx/Hgemv/S8gemv | 对应执行接口的 executor |
+| **公式** | 预编译 handle，多组数据复用 | executor 复用受限 |
+| **复用能力** | 完全复用（多组数据，aclopExecWithHandle） | 受限，每次重建 GetWorkspaceSize |
+| **累加语义** | 支持 C += A*B | 不支持（executor 缓存输入 C 值） |
+| **性能开销** | Handle 创建一次，复用无额外开销 | 每次 GetWorkspaceSize 约 440ms |
+| **alpha/beta** | Handle 不含参数，执行时传入 | 每次重建时通过 aclScalar 传入 |
+| **trans/NZ** | Handle 创建时固定 | 每次重建时重新配置 |
+| **兼容性** | 完全复用语义 | 无法完全替代 Handle 语义 |
+| **约束** | 完整复用模型 | executor 缓存问题，无法数据级复用 |
 
 ### 代码对比
 
