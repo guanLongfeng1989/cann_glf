@@ -11,6 +11,7 @@
 #include <base/err_msg.h>
 #include "framework/common/helper/model_helper.h"
 #include "common/checker.h"
+#include "common/helper/custom_op_registry_builder.h"
 #include "common/helper/model_parser_base.h"
 #include "common/helper/custom_op_so_loader.h"
 #include "common/model/ge_model.h"
@@ -1335,8 +1336,7 @@ Status ModelHelper::GenerateGeRootModel(const OmFileLoadHelper &om_load_helper, 
     GE_CHECK_NOTNULL(model_);
     GE_ASSERT_SUCCESS(root_model_->Initialize(model_->GetGraph()));
     root_model_->SetModelName(model_->GetName());
-    GE_CHK_STATUS_RET(LoadOpSoBin(om_load_helper, root_model_), "[Generate][LoadOpSoBin]Failed");
-    GE_CHK_STATUS_RET(LoadCustomOps(om_load_helper), "[Generate][LoadCustomOps]Failed");
+    GE_CHK_STATUS_RET(LoadCustomOpRegistry(om_load_helper, root_model_), "[Generate][LoadCustomOpRegistry]Failed");
     GE_CHK_STATUS_RET(LoadTilingData(om_load_helper, root_model_), "[Generate][LoadTilingData]Failed");
     root_model_->SetSubgraphInstanceNameToModel(model_->GetGraph()->GetName(), model_);
     return SUCCESS;
@@ -1349,8 +1349,7 @@ Status ModelHelper::GenerateGeRootModel(const OmFileLoadHelper &om_load_helper, 
       GE_ASSERT_SUCCESS(root_model_->Initialize(cur_model->GetGraph()));
       root_model_->SetModelName(cur_model->GetName());
       model_ = cur_model;
-      GE_CHK_STATUS_RET(LoadOpSoBin(om_load_helper, root_model_), "[Generate][LoadOpSoBin]Failed");
-      GE_CHK_STATUS_RET(LoadCustomOps(om_load_helper), "[Generate][LoadCustomOps]Failed");
+      GE_CHK_STATUS_RET(LoadCustomOpRegistry(om_load_helper, root_model_), "[Generate][LoadCustomOpRegistry]Failed");
       GE_CHK_STATUS_RET(LoadTilingData(om_load_helper, root_model_), "[Generate][LoadTilingData]Failed");
       if (IsPartitionedGraph(cur_model)) {
         if (!gert::GraphUnfolder::IsGraphNeedUnfold(cur_model->GetGraph())) {
@@ -1497,8 +1496,28 @@ Status ModelHelper::LoadCustAICPUKernelStore(const OmFileLoadHelper &om_load_hel
   return SUCCESS;
 }
 
+Status ModelHelper::LoadCustomOpRegistry(const OmFileLoadHelper &om_load_helper,
+                                         const GeRootModelPtr &ge_root_model) const {
+  GE_ASSERT_NOTNULL(ge_root_model);
+  auto registry = std::make_shared<CustomOpRegistry>();
+  GE_ASSERT_NOTNULL(registry);
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  GE_CHK_STATUS_RET(LoadOpSoBin(om_load_helper, ge_root_model, loaded_handles), "[CUSTOM OP] Load so bins failed.");
+  GE_CHK_STATUS_RET(CustomOpRegistryBuilder::AddCreatorsFromSoHandles(loaded_handles, registry),
+                    "[CUSTOM OP] Build model custom op registry failed.");
+  GE_CHK_STATUS_RET(LoadCustomOps(om_load_helper, registry), "[CUSTOM OP] Load custom ops to registry failed.");
+  ge_root_model->SetCustomOpRegistry(registry);
+  return SUCCESS;
+}
+
 Status ModelHelper::LoadOpSoBin(const OmFileLoadHelper &om_load_helper,
                                 const GeRootModelPtr &ge_root_model) const {
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  return LoadOpSoBin(om_load_helper, ge_root_model, loaded_handles);
+}
+
+Status ModelHelper::LoadOpSoBin(const OmFileLoadHelper &om_load_helper, const GeRootModelPtr &ge_root_model,
+                                std::vector<CustomOpSoHandlePtr> &loaded_handles) const {
   ModelPartition partition_kernel_def;
   if (om_load_helper.GetModelPartition(ModelPartitionType::SO_BINS, partition_kernel_def, 0U)
       == SUCCESS) {
@@ -1525,7 +1544,7 @@ Status ModelHelper::LoadOpSoBin(const OmFileLoadHelper &om_load_helper,
       if (!bin_file_buffer.empty()) {
         root_graph->SetExtAttr<std::map<std::string, ge::OpSoBinPtr>>("bin_file_buffer", bin_file_buffer);
       }
-      GE_ASSERT_SUCCESS(LoadCustomOpSoBins(custom_op_so_bins));
+      GE_ASSERT_SUCCESS(LoadCustomOpSoBins(custom_op_so_bins, loaded_handles));
       SaveOpSoInfo(ge_root_model);
       GELOGD("Load so bin store success");
     } else {
@@ -1539,10 +1558,15 @@ Status ModelHelper::LoadOpSoBin(const OmFileLoadHelper &om_load_helper,
 }
 
 Status ModelHelper::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custom_so_bins) const {
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  return LoadCustomOpSoBins(custom_so_bins, loaded_handles);
+}
+
+Status ModelHelper::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custom_so_bins,
+                                       std::vector<CustomOpSoHandlePtr> &loaded_handles) const {
   if (custom_so_bins.empty()) {
     return SUCCESS;
   }
-  std::vector<CustomOpSoHandlePtr> loaded_handles;
   GE_ASSERT_SUCCESS(CustomOpSoLoader::GetInstance().LoadCustomOpSoBins(custom_so_bins, loaded_handles),
                     "Load custom op so bins from SO_BINS failed.");
   return SUCCESS;
