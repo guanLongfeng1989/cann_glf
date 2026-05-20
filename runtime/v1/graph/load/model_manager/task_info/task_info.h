@@ -379,6 +379,9 @@ struct IowPaRemapInfo {
 using PisToArgs = std::array<ArgAddrAndLen, static_cast<size_t>(ArgsPlacement::kEnd)>;
 using PisToPersistentWorkspace = std::array<ArgAddrAndLen, static_cast<size_t>(ArgsPlacement::kEnd)>;
 
+// Forward declaration for ArgsAllocationResult (defined in model_args_manager.h)
+struct ArgsAllocationResult;
+
 class TaskInfo {
  public:
   TaskInfo() {}
@@ -418,6 +421,11 @@ class TaskInfo {
   virtual const std::vector<VaPoolArgsInfo>& GetVaPoolArgsInfo() const {
     static const std::vector<VaPoolArgsInfo> empty;
     return empty;
+  }
+
+  virtual const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const {
+    static const std::vector<ArgsAllocationResult> empty_results;
+    return empty_results;
   }
 
   virtual bool NeedArgsRefresh() const { return false; }
