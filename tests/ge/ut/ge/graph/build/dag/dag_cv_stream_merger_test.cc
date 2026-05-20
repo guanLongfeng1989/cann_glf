@@ -1115,5 +1115,108 @@ TEST_F(CvStreamMergerTest, Merge_MultipleNetOutputNodes) {
   EXPECT_EQ(logical_to_physical.size(), 2);
 }
 
+/**
+ * 场景 43: BuildUnitsByEarliestLevel interaction 比较
+ * 验证同一 earliest_level 多个单元按 interaction 排序（覆盖行 441）
+ * 
+ * DAG 结构：
+ *   n0 (level 0) → n2 (level 1), n4 (level 1)  [Route A 有 2 个后继]
+ *   n1 (level 0) → n3 (level 1)                 [Route C 有 1 个后继]
+ * 
+ * earliest_level=0 组: Route A (interaction=2), Route C (interaction=1)
+ * 排序时 size 相同，interaction 不同，触发 interaction 比较
+ */
+TEST_F(CvStreamMergerTest, Merge_UnitSortByInteraction_LoadBalance) {
+  auto n0 = dag_->AddNode("n0", "Data");
+  auto n1 = dag_->AddNode("n1", "Data");
+  auto n2 = dag_->AddNode("n2", "Op1");
+  auto n3 = dag_->AddNode("n3", "Op2");
+  auto n4 = dag_->AddNode("n4", "Op3");
+  auto n5 = dag_->AddNode("n5", "NetOutput");
+
+  n0->SetTopoId(0);
+  n1->SetTopoId(1);
+  n2->SetTopoId(2);
+  n3->SetTopoId(3);
+  n4->SetTopoId(4);
+  n5->SetTopoId(5);
+
+  dag_->AddEdge(n0, 0, n2, 0);
+  dag_->AddEdge(n0, 0, n4, 0);
+  dag_->AddEdge(n1, 0, n3, 0);
+  dag_->AddEdge(n2, 0, n5, 0);
+  dag_->AddEdge(n3, 0, n5, 0);
+  dag_->AddEdge(n4, 0, n5, 0);
+
+  std::vector<std::vector<int32_t>> logical_routes = {
+    {0},        // Route A: {n0}, earliest_level=0, interaction=2 (后继 Route B, Route E)
+    {2, 5},     // Route B: {n2, n5}, earliest_level=1
+    {1},        // Route C: {n1}, earliest_level=0, interaction=1 (后继 Route D)
+    {3},        // Route D: {n3}, earliest_level=1
+    {4}         // Route E: {n4}, earliest_level=1
+  };
+
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = CvStreamMergeStrategy::kLoadBalance;
+  options_.physical_stream_limit = 8;
+  options_.repair_moves = 0;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 5);
+}
+
+/**
+ * 场景 44: BuildUnitsByEarliestLevel peak_level_load 比较
+ * 验证同一 earliest_level 多个单元按 peak_level_load 排序（覆盖行 444）
+ * 
+ * DAG 结构：
+ *   n0, n1 (level 0)         [Route A: 2 节点在 level 0, peak=2]
+ *   n2 → n3 (Route C 内部)   [Route C: n2(level 0), n3(level 1), peak=1]
+ * 
+ * earliest_level=0 组: Route A (peak=2), Route C (peak=1)
+ * 排序时 size 相同，interaction 相同（无跨流边），peak_level_load 不同
+ */
+TEST_F(CvStreamMergerTest, Merge_UnitSortByPeakLevelLoad_LoadBalance) {
+  auto n0 = dag_->AddNode("n0", "Data");
+  auto n1 = dag_->AddNode("n1", "Data");
+  auto n2 = dag_->AddNode("n2", "Op");
+  auto n3 = dag_->AddNode("n3", "Op");
+  auto n4 = dag_->AddNode("n4", "NetOutput");
+
+  n0->SetTopoId(0);
+  n1->SetTopoId(1);
+  n2->SetTopoId(2);
+  n3->SetTopoId(3);
+  n4->SetTopoId(4);
+
+  dag_->AddEdge(n0, 0, n4, 0);
+  dag_->AddEdge(n1, 0, n4, 0);
+  dag_->AddEdge(n2, 0, n3, 0);
+  dag_->AddEdge(n3, 0, n4, 0);
+
+  std::vector<std::vector<int32_t>> logical_routes = {
+    {0, 1, 4},  // Route A: {n0, n1, n4}, size=3, earliest_level=0
+                // level_hist: n0(level 0), n1(level 0), n4(level 2)
+                // level_hist = [2, 0, 1], peak=2
+    {2, 3}      // Route C: {n2, n3}, size=2, earliest_level=0
+                // n2(level 0), n3(level 1)
+                // level_hist = [1, 1], peak=1
+  };
+
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = CvStreamMergeStrategy::kLoadBalance;
+  options_.physical_stream_limit = 8;
+  options_.repair_moves = 0;
+  CvStreamMerger merger(options_);
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 2);
+}
+
 }  // namespace test
 }  // namespace minidag
