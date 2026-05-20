@@ -1205,7 +1205,8 @@ TEST_F(CvStreamMergerTest, Merge_UnitSortByPeakLevelLoad_LoadBalance) {
 
   std::vector<std::vector<int32_t>> logical_routes = {
     {0, 3},  // Route A: {n0, n3}, size=2
-    {1, 2}   // Route C: {n1, n2}, size=2
+    {1, 2},  // Route C: {n1, n2}, size=2
+    {4}      // Route B: {n4} - NetOutput单独成流
   };
 
   std::vector<int32_t> logical_to_physical;
@@ -1217,7 +1218,7 @@ TEST_F(CvStreamMergerTest, Merge_UnitSortByPeakLevelLoad_LoadBalance) {
 
   auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
   EXPECT_EQ(status, graphStatus::SUCCESS);
-  EXPECT_EQ(logical_to_physical.size(), 2);
+  EXPECT_EQ(logical_to_physical.size(), 3);
 }
 
 }  // namespace test
