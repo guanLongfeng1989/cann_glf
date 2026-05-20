@@ -10,10 +10,10 @@
 
 #ifndef CANN_GRAPH_ENGINE_CUSTOM_OP_FACTORY_IMPL_H
 #define CANN_GRAPH_ENGINE_CUSTOM_OP_FACTORY_IMPL_H
-#include <map>
-#include <memory>
 #include <mutex>
+
 #include "graph/custom_op_factory.h"
+#include "graph/custom_op_registry.h"
 
 namespace ge {
 class CustomOpFactoryImpl {
@@ -26,6 +26,10 @@ public:
 
   bool IsExistOp(const AscendString &op_type);
 
+  BaseCustomOp *FindCustomOp(const AscendString &op_type);
+
+  bool HasCustomOp(const AscendString &op_type);
+
   graphStatus LoadCustomOpsPartition(const uint8_t *data, size_t len);
 
   static CustomOpFactoryImpl &GetInstance() {
@@ -35,8 +39,7 @@ public:
 
 private:
   std::mutex mu_;
-  std::map<AscendString, BaseOpCreator> custom_op_creators_;
-  std::map<AscendString, std::unique_ptr<BaseCustomOp>> custom_ops_;
+  CustomOpRegistry registry_;
   CustomOpFactoryImpl();
 };
 }  // namespace ge
