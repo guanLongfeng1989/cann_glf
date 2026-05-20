@@ -763,7 +763,7 @@ EsCTensorHolder *EsConcatD(EsCTensorHolder ** x, int64_t x_num, int64_t concat_d
 
 ```C++
 REG_FOR_ESB(ConcatD)
-.InferableAttr("N", "x_num"); // 注册推导代码，认为属性 N 是“可推导”的，推到逻辑为等于 x_num
+.InferableAttr("N", "x_num"); // 注册推导代码，认为属性 N 是"可推导"的，推导逻辑为等于 x_num
 ```
 
 此机制与动态输出个数的推导逻辑类似，生成的推导版本 API 会被优先采用，原型及逻辑如下：
@@ -1158,7 +1158,7 @@ inline std::vector<EsCTensorHolder> Case(
 > [!Note]
 > 
 > **资源管理说明**
-> 子图`vecotr`的生命周期会在函数内部转移，最终由`EsCGraphBuilder`进行管理。
+> 子图`vector`的生命周期会在函数内部转移，最终由`EsCGraphBuilder`进行管理。
 > 
 
 #### 运算符重载
