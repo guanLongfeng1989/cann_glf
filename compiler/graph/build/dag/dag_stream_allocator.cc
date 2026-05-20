@@ -28,6 +28,7 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
   int32_t id = 1;  // 1-based索引便于二分图匹配
   for (auto& node : all_nodes) {
     id_to_node[id] = node;
+    MINIDAG_LOG_INFO("---mhs--- node %d: %s", id, node->GetName().c_str());
     node_to_id[node] = id++;
   }
 
@@ -43,8 +44,18 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
   }
 
   // 3. 计算最小路径覆盖
-  hk.MinStreamCover();
+  int32_t stream_num = hk.MinStreamCover();
+  MINIDAG_LOG_INFO("---mhs--- stream num: %d", stream_num);
+
   auto routes = hk.GetRoutes();  // 返回1-based节点索引路由
+  int stream_id = 0;
+  for (auto stream : routes) {
+    std::string str = "";
+    for (auto node : stream) {
+      str += (std::to_string(node) + " ");
+    }
+    MINIDAG_LOG_INFO("---mhs--- stream %d: %s", stream_id++, str.c_str());
+  }
 
   // 4. 转换为0-based节点索引路由（供流合并算法使用）
   std::vector<std::vector<int32_t>> index_routes;
