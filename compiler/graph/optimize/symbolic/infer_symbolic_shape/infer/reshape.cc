@@ -70,7 +70,10 @@ graphStatus ReshapeInferCommon(const gert::InferSymbolShapeContext *context, con
   Expression out_shape_size = out_shape->GetSymbolShapeSize();
   if (unknown_dim_idx == std::numeric_limits<size_t>::max()) {
     // 添加guard out_shape_size == in_shape_size
-    ASSERT_SYMBOL_EQ(in_shape_size, out_shape_size);
+    // 使用 EXPECT 而非 ASSERT：跨 source 场景下 in_shape_size 和 out_shape_size
+    // 可能来自不同符号源（shape 符号 vs value 符号），hint 不匹配时不应阻断推理，
+    // 而是注册 Guard 交由运行时校验。参考 symbol_checker.h 的语义说明。
+    (void)EXPECT_SYMBOL_EQ(in_shape_size, out_shape_size);
   } else {
     // todo 添加guard dynamic_dim为整数, 依赖mod运算
     // 计算不确定的维度
