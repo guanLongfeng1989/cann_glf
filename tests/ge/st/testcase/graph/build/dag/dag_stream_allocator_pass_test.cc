@@ -64,9 +64,6 @@ class MiniDAGStreamPassTest : public testing::Test {
   static void TearDownTestSuite() {
     GeRunningEnvFaker().Reset();
     GELib::GetInstance()->Finalize();
-    unsetenv("MINIDAG_LOG_FILE");
-    unsetenv("MINIDAG_LOG_LEVEL");
-    minidag::DagLogger::GetInstance().Reset();
   }
 
   void SetUp() override {
@@ -211,15 +208,6 @@ TEST_F(MiniDAGStreamPassTest, EndToEnd_DAGNodeProperties) {
  * 场景 2-2: 端到端 DAGEdge 属性验证
  */
 TEST_F(MiniDAGStreamPassTest, EndToEnd_DAGEdgeProperties) {
-  setenv("MINIDAG_LOG_LEVEL", "0", 1);
-  char tmp_log[] = "/tmp/minidag_st_coverage.log";
-  setenv("MINIDAG_LOG_FILE", tmp_log, 1);
-  auto& logger = minidag::DagLogger::GetInstance();
-  logger.Reset();
-  logger.Log(minidag::DagLogLevel::INFO, "st_test.cc", 1, "Coverage", "ST coverage test");
-  unsetenv("MINIDAG_LOG_FILE");
-  logger.Reset();
-
   std::map<std::string, std::string> options;
   options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
