@@ -84,6 +84,8 @@ HcclResult HcceSetOpParamGraphModeDataCount(OpParamGraphModePtr opParam, const u
 HcclResult HcceSetOpParamGraphModeDataType(OpParamGraphModePtr opParam, HcclDataType dataType);
 HcclResult HcceSetOpParamGraphModeRankSize(OpParamGraphModePtr opParam, const u32 *rankSize);
 HcclResult HcceSetOpParamGraphModeHCCLBufferSize(OpParamGraphModePtr opParam, const u64 *hcclBufferSize);
+// HcclResult HcceSetOpParamGraphModeGroup(OpParamGraphModePtr opParam, const char *group);
+// HcclResult HcceSetOpParamGraphModeReduceOp(OpParamGraphModePtr opParam, HcclReduceOp reduceOp);
 
 // 图模式算子函数
 HcclResult HcceAllGatherGraphMode(void *sendBuf, void *recvBuf, uint64_t sendCount, HcclDataType dataType, const char *group, void *stream, const char *tag, void **streams, size_t streamCount, void *scratchMemAddr, uint64_t scratchMemSize);
@@ -113,6 +115,8 @@ HcclResult HcceReduceGraphMode(void *sendBuf, void *recvBuf, uint64_t count, Hcc
 HcclResult HcceReduceScatterGraphMode(void *sendBuf, void *recvBuf, uint64_t recvCount, HcclDataType dataType,
  	                                    HcclReduceOp op, const char *group, void *stream, const char *tag, void **streams,
  	                                    size_t streamCount, void *scratchMemAddr, uint64_t scratchMemSize);
+HcclResult HcceSelectAlgGraphMode(const char *group, u64 count, HcclDataType dataType, HcclReduceOp op, HcclCMDType opType,
+                                  int32_t aivCoreLimit, bool *ifAiv, char **algName);
 HcclResult HcceSetAivCoreLimitGraphMode(const char *group, u32 aivCoreLimit);
 #ifdef __cplusplus
 }

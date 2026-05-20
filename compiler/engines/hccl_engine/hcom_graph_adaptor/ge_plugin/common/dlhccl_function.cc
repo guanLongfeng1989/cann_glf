@@ -136,6 +136,12 @@ HcclResult DlHcclFunction::initHcclGraphModeFunctions() {
   dlHcclSetOpParamGraphModeDataTypeFunc = (HcclResult (*)(OpParamGraphModePtr opParam, const HcclDataType dataType))dlsym(dl_hccl_handle, "HcclSetOpParamGraphModeDataType");
   CHK_PTR_NULL(dlHcclSetOpParamGraphModeDataTypeFunc);
 
+  // dlHcclSetOpParamGraphModeGroupFunc = (HcclResult (*)(OpParamGraphModePtr opParam, const char *group))dlsym(dl_hccl_handle, "HcclSetOpParamGraphModeGroup");
+  // CHK_PTR_NULL(dlHcclSetOpParamGraphModeGroupFunc);
+
+  // dlHcclSetOpParamGraphModeReduceOpFunc = (HcclResult (*)(OpParamGraphModePtr opParam, HcclReduceOp reduceOp))dlsym(dl_hccl_handle, "HcclSetOpParamGraphModeReduceOp");
+  // CHK_PTR_NULL(dlHcclSetOpParamGraphModeReduceOpFunc);
+
   dlHcclSetAivSelectOpParamGraphModeFunc = (HcclResult (*)(OpParamGraphModePtr opParam, u32 aivCoreLimit))dlsym(dl_hccl_handle, "HcclSetAivSelectOpParamGraphMode");
  	CHK_PTR_NULL(dlHcclSetAivSelectOpParamGraphModeFunc);
 
@@ -215,6 +221,10 @@ HcclResult DlHcclFunction::initHcclGraphModeFunctions() {
 
   dlHcclSetAivCoreLimitGraphModeFunc = (HcclResult (*)(const char *group, u32 aivCoreLimit))dlsym(dl_hccl_handle, "HcclSetAivCoreLimitGraphMode");
   CHK_PTR_NULL(dlHcclSetAivCoreLimitGraphModeFunc);
+
+  dlHcclSelectAlgGraphModeFunc = (HcclResult (*)(const char *group, u64 count, HcclDataType dataType, HcclReduceOp op, HcclCMDType opType,
+      int32_t aivCoreLimit, bool *ifAiv, char **algName))dlsym(dl_hccl_handle, "HcclSelectAlgGraphMode");
+  CHK_PTR_NULL(dlHcclSelectAlgGraphModeFunc);
   return HCCL_SUCCESS;
 }
 
@@ -335,6 +345,14 @@ HcclResult DlHcclFunction::dlHcclSetOpParamGraphModeDataType(OpParamGraphModePtr
   return dlHcclSetOpParamGraphModeDataTypeFunc(opParam, dataType);
 }
 
+// HcclResult DlHcclFunction::dlHcclSetOpParamGraphModeGroup(OpParamGraphModePtr opParam, const char *group) {
+//   return dlHcclSetOpParamGraphModeGroupFunc(opParam, group);
+// }
+
+// HcclResult DlHcclFunction::dlHcclSetOpParamGraphModeReduceOp(OpParamGraphModePtr opParam, HcclReduceOp reduceOp) {
+//   return dlHcclSetOpParamGraphModeReduceOpFunc(opParam, reduceOp);
+// }
+
 HcclResult DlHcclFunction::dlHcclSetAivSelectOpParamGraphMode(OpParamGraphModePtr opParam, u32 aivCoreLimit) {
   return dlHcclSetAivSelectOpParamGraphModeFunc(opParam, aivCoreLimit);
 }
@@ -407,4 +425,9 @@ HcclResult DlHcclFunction::dlHcclReduceScatterGraphMode(void *sendBuf, void *rec
 
 HcclResult DlHcclFunction::dlHcclSetAivCoreLimitGraphMode(const char *group, u32 aivCoreLimit) {
     return dlHcclSetAivCoreLimitGraphModeFunc(group, aivCoreLimit);
+}
+
+HcclResult DlHcclFunction::dlHcclSelectAlgGraphMode(const char *group, u64 count, HcclDataType dataType, HcclReduceOp op, HcclCMDType opType,
+                           int32_t aivCoreLimit, bool *ifAiv, char **algName) {
+    return dlHcclSelectAlgGraphModeFunc(group, count, dataType, op, opType, aivCoreLimit, ifAiv, algName);
 }

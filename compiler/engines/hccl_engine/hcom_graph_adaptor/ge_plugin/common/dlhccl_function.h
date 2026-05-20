@@ -78,6 +78,8 @@ class DlHcclFunction {
   HcclResult dlHcclSetOpParamGraphModeDataType(OpParamGraphModePtr opParam, const HcclDataType dataType);
   HcclResult dlHcclSetOpParamGraphModeRankSize(OpParamGraphModePtr opParam, const u32 *rankSize);
   HcclResult dlHcclSetOpParamGraphModeHCCLBufferSize(OpParamGraphModePtr opParam, const u64 *hcclBufferSize);
+//   HcclResult dlHcclSetOpParamGraphModeGroup(OpParamGraphModePtr opParam, const char *group);
+//   HcclResult dlHcclSetOpParamGraphModeReduceOp(OpParamGraphModePtr opParam, HcclReduceOp reduceOp);
   HcclResult dlHcclSetAivSelectOpParamGraphMode(OpParamGraphModePtr opParam, u32 aivCoreLimit);
   HcclResult dlHcclCalcOpResOfflineGraphMode(OpParamGraphModePtr opParam, u64 *opMemSize, u32 *streamNum, u32 *taskNum, u32 *aivCoreNum);
   HcclResult dlHcclCalcOpResOnlineGraphMode(OpParamGraphModePtr opParam, u64 *opMemSize, u32 *streamNum, u32 *taskNum, u32 *aivCoreNum);
@@ -101,6 +103,8 @@ class DlHcclFunction {
                                    void *scratchMemAddr, uint64_t scratchMemSize);
   HcclResult dlHcclReduceScatterGraphMode(void *sendBuf, void *recvBuf, uint64_t recvCount, HcclDataType dataType, HcclReduceOp op, const char *group, void *stream, const char *optag, void **streams, size_t streamCount, void *scratchMemAddr, uint64_t scratchMemSize);
   HcclResult dlHcclSetAivCoreLimitGraphMode(const char *group, u32 aivCoreLimit);
+  HcclResult dlHcclSelectAlgGraphMode(const char *group, u64 count, HcclDataType dataType, HcclReduceOp op, HcclCMDType opType,
+    int32_t aivCoreLimit, bool *ifAiv, char **algName);
 
  private:
   DlHcclFunction();
@@ -183,6 +187,10 @@ class DlHcclFunction {
       dlHcclSetOpParamGraphModeHCCLBufferSizeFunc;
   std::function<HcclResult(OpParamGraphModePtr, const HcclDataType)>
       dlHcclSetOpParamGraphModeDataTypeFunc;
+//   std::function<HcclResult(OpParamGraphModePtr, const char *)>
+//       dlHcclSetOpParamGraphModeGroupFunc;
+//   std::function<HcclResult(OpParamGraphModePtr, HcclReduceOp)>
+//       dlHcclSetOpParamGraphModeReduceOpFunc;
   std::function<HcclResult(OpParamGraphModePtr, u64 *, u32 *, u32 *, u32 *)>
       dlHcclCalcOpResOfflineGraphModeFunc;
   std::function<HcclResult(OpParamGraphModePtr opParam, u64 *opMemSize, u32 *streamNum, u32 *taskNum, u32 *aivCoreNum)>
@@ -213,6 +221,8 @@ class DlHcclFunction {
       dlHcclReduceScatterGraphModeFunc;
   std::function<HcclResult(const char *, u32)>
       dlHcclSetAivCoreLimitGraphModeFunc;
+  std::function<HcclResult(const char *, u64, HcclDataType, HcclReduceOp, HcclCMDType, int32_t, bool *, char **)>
+      dlHcclSelectAlgGraphModeFunc;
 
 };
 

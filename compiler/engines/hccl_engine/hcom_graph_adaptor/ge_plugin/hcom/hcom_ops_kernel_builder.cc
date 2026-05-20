@@ -844,6 +844,35 @@ HcclResult HcomOpsKernelBuilder::CalcOpRunningResources(const ge::Node &node, st
       CHK_RET(HcceCalcOpResOnlineGraphMode(opParamPtr, &opMemSize, &streamNum, &taskNum, &aivCoreNum));
     }
     
+    // 算法是否为aiv
+    bool ifAiv = false;
+    int64_t hcomComm = 0;
+    std::string sGroup;
+    u32 rankSize = 0;
+    u64 count = 0;
+    std::vector<int64_t> counts;
+    HcclDataType dataType = HCCL_DATA_TYPE_RESERVED;
+    HcclCMDType opType = HcclCMDType::HCCL_CMD_INVALID;
+    HcclReduceOp reduction = HcclReduceOp::HCCL_REDUCE_SUM;
+    u32 aivCoreLimit = 0;
+    char algName[ALG_NAME_MAX_LEN];
+    char *pAlgName = algName;
+    
+    // 用于判断是否走 Aiv 的参数准备
+    CHK_RET(PrepareSelectAivParam(node, sCollectiveType, hcomComm, sGroup, rankSize,
+            count, counts, dataType, opType, reduction, aivCoreLimit)); 
+    CHK_RET(HcceSelectAlgGraphMode(sGroup.c_str(), count, dataType, reduction, opType, aivCoreLimit, &ifAiv, &pAlgName));
+    strncpy_s(algName, ALG_NAME_MAX_LEN, pAlgName, ALG_NAME_MAX_LEN - 1);
+    algName[ALG_NAME_MAX_LEN - 1] = '\0';
+    free(pAlgName);
+
+    if (ifAiv) {
+      HCCL_INFO("[HcomOpsKernelBuilder][HcomCalcOpRunningParam] Aiv mode no need for substream.");
+      streamNum = 0;
+      opMemSize = 0;
+      taskNum = 3;
+    }
+
     if (!ge::AttrUtils::SetInt(node.GetOpDesc(), "hccl_aiv_core_num", static_cast<int64_t>(aivCoreNum))) {
       HCCL_ERROR("[Calc][OpRunningParam]errNo[0x%016llx] op[%s]: set aivCore number[%llu] to OpDesc failed.", 
                  HCOM_ERROR_CODE(HCCL_E_PARA), hcomOpParam.opType, aivCoreNum);
@@ -1910,6 +1939,18 @@ HcclResult HcomOpsKernelBuilder::SetHcclOpParam(const ge::Node &node, HcomOpPara
       HCCL_ERROR("[Calc][OpRunningParam]errNo[0x%016llx] set data type failed.", HCOM_ERROR_CODE(ret)),
       ret);
 
+  // // 设置reduceop
+  // if (sCollectiveType == HCCL_KERNEL_OP_TYPE_ALLREDUCE || sCollectiveType == HCCL_KERNEL_OP_TYPE_REDUCESCATTER ||
+  //     sCollectiveType == HCCL_KERNEL_OP_TYPE_REDUCESCATTERV || sCollectiveType == HCCL_KERNEL_OP_TYPE_REDUCE) {
+  //   HcclReduceOp reduction = HcclReduceOp::HCCL_REDUCE_SUM;
+  //   CHK_RET(HcomOpUtils::GetReduction(node.GetOpDesc(), reduction));
+  //   ret = HcceSetOpParamGraphModeReduceOp(opParamPtr, reduction);
+  //   CHK_PRT_RET(
+  //       ret != HCCL_SUCCESS,
+  //       HCCL_ERROR("[Calc][OpRunningParam]errNo[0x%016llx] set reduceop failed.", HCOM_ERROR_CODE(ret)),
+  //       ret);
+  // }
+
   // 设置 rankSize
   int64_t hcomComm = 0;
   std::string sGroup;
@@ -1923,6 +1964,11 @@ HcclResult HcomOpsKernelBuilder::SetHcclOpParam(const ge::Node &node, HcomOpPara
   } else {
     hcomOpParam->group = const_cast<char *>(sGroup.c_str());
   }
+  // ret = HcceSetOpParamGraphModeGroup(opParamPtr, hcomOpParam->group);
+  // CHK_PRT_RET(
+  //     ret != HCCL_SUCCESS,
+  //     HCCL_ERROR("[Calc][OpRunningParam]errNo[0x%016llx] set group failed.", HCOM_ERROR_CODE(ret)),
+  //     ret);
 
   u32 rankSize = 0;
   if (!IsOfflineCompilation()) {

@@ -1427,6 +1427,18 @@ HcclResult HcomGraphOptimizer::SetHcclOpParam(const ge::Node &node, HcomOpParam 
       HCCL_ERROR("[Calc][OpRunningParam]errNo[0x%016llx] set data type failed.", ret),
       ret);
 
+  // // 设置reduceop
+  // if (sCollectiveType == HCCL_KERNEL_OP_TYPE_ALLREDUCE || sCollectiveType == HCCL_KERNEL_OP_TYPE_REDUCESCATTER ||
+  //     sCollectiveType == HCCL_KERNEL_OP_TYPE_REDUCESCATTERV || sCollectiveType == HCCL_KERNEL_OP_TYPE_REDUCE) {
+  //   HcclReduceOp reduction = HcclReduceOp::HCCL_REDUCE_SUM;
+  //   CHK_RET(HcomOpUtils::GetReduction(node.GetOpDesc(), reduction));
+  //   ret = HcceSetOpParamGraphModeReduceOp(opParamPtr, reduction);
+  //   CHK_PRT_RET(
+  //       ret != HCCL_SUCCESS,
+  //       HCCL_ERROR("[Calc][OpRunningParam]errNo[0x%016llx] set reduceop failed.", HCOM_ERROR_CODE(ret)),
+  //       ret);
+  // }
+
   // 设置 rankSize
   int64_t hcomComm = 0;
   std::string sGroup;
@@ -1440,6 +1452,11 @@ HcclResult HcomGraphOptimizer::SetHcclOpParam(const ge::Node &node, HcomOpParam 
   } else {
     hcomOpParam->group = const_cast<char *>(sGroup.c_str());
   }
+  // ret = HcceSetOpParamGraphModeGroup(opParamPtr, hcomOpParam->group);
+  // CHK_PRT_RET(
+  //     ret != HCCL_SUCCESS,
+  //     HCCL_ERROR("[Calc][OpRunningParam]errNo[0x%016llx] set group failed.", HCOM_ERROR_CODE(ret)),
+  //     ret);
 
   u32 rankSize = 0;
   if (!IsOfflineCompilation()) {
