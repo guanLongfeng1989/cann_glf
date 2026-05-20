@@ -446,6 +446,7 @@ Status KernelTaskCodeBuilder::AppendDistributionForAicpu(const std::vector<Arg> 
       static_cast<int64_t>(semantic_.launch.block_dim),
       stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)],
       cfg_holder.Attr("cfg").Addr()})));
+  items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
   return SUCCESS;
 }
 
@@ -844,20 +845,22 @@ Expr *KernelTaskCodeBuilder::BuildWorkspaceSizes(const std::vector<AddrSemantic>
 ExprRef KernelTaskCodeBuilder::BuildReportLaunchedTaskCall() const {
   const auto table_index = static_cast<int64_t>(semantic_.args_table_entry->table_index);
   auto args_info = args_table_.Attr("GetArgsInfo")(table_index);
-  return ast_.Call("ReportLaunchedOm2Task", {
-      Arg::StringLiteral(header_.op_name),
-      Arg::StringLiteral(header_.op_type),
-      std::to_string(header_.op_desc_id) + "U",
-      ast_.ReinterpretCast("uintptr_t", args_info.Arrow("dev_addr")),
-      args_info.Arrow("size"),
-      BuildTaskIoEntries(semantic_.input_addrs),
-      BuildTaskIoEntries(semantic_.output_addrs),
-      BuildWorkspaceAddrs(semantic_.workspace_addrs),
-      BuildWorkspaceSizes(semantic_.workspace_addrs),
-      ast_.UInt(static_cast<uint32_t>(semantic_.task_type)),
-      stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)],
-      model_id_,
-      instance_handle_});
+  std::vector<Arg> args;
+  args.reserve(12U);
+  args.emplace_back(Arg::StringLiteral(header_.op_name));
+  args.emplace_back(Arg::StringLiteral(header_.op_type));
+  args.emplace_back(std::to_string(header_.op_desc_id) + "U");
+  args.emplace_back(ast_.ReinterpretCast("uintptr_t", args_info.Arrow("dev_addr")));
+  args.emplace_back(args_info.Arrow("size"));
+  args.emplace_back(BuildTaskIoEntries(semantic_.input_addrs));
+  args.emplace_back(BuildTaskIoEntries(semantic_.output_addrs));
+  args.emplace_back(BuildWorkspaceAddrs(semantic_.workspace_addrs));
+  args.emplace_back(BuildWorkspaceSizes(semantic_.workspace_addrs));
+  args.emplace_back(ast_.UInt(static_cast<uint32_t>(semantic_.task_type)));
+  args.emplace_back(stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)]);
+  args.emplace_back(model_id_);
+  args.emplace_back(instance_handle_);
+  return ast_.Call("ReportLaunchedOm2Task", args);
 }
 
 Status KernelTaskCodeBuilder::AppendAicpuArgsCode(Arg iow_addr, const VarRef &args_var,
