@@ -865,21 +865,15 @@ DeleteRule CheckRWConflictOnDelete = [](const TensorMoveDeleteContext &ctx) {
     return false;
   }
 
-  const auto peer_out = tm_in->GetPeerOutAnchor();
-  if (peer_out == nullptr) {
-    return false;
-  }
-  auto src_node = peer_out->GetOwnerNode();
+  auto peer_out = tm_in->GetPeerOutAnchor();
+  auto src_node = (peer_out != nullptr) ? peer_out->GetOwnerNode() : nullptr;
   if (src_node == nullptr) {
     return false;
   }
   uint32_t src_out_idx = static_cast<uint32_t>(peer_out->GetIdx());
 
   for (const auto &succ_in : tm_out->GetPeerInDataAnchors()) {
-    if (succ_in == nullptr) {
-      continue;
-    }
-    auto tm_succ = succ_in->GetOwnerNode();
+    auto tm_succ = (succ_in != nullptr) ? succ_in->GetOwnerNode() : nullptr;
     if (tm_succ == nullptr) {
       continue;
     }

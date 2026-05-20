@@ -2593,3 +2593,54 @@ TEST_F(UtestTensorMoveDeletePass, KeepTMWhenSuccHasAtomicRefToInput) {
 
   EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
 }
+
+/**
+ * [Gap 19] CheckMemLayoutConflictOnDelete — MemLayout merge causes memory conflict (lines 932-934)
+ *
+ * 说明：
+ * - var1 → TM1 → PhonyConcat, var2 → TM2 → PhonyConcat
+ * - PhonyConcat: nopadding_continuous_input + output_ref_input
+ * - Init 建立符号表，CheckMemLayoutConflictOnDelete 调用
+ *   ConstructSingleNodeSymbolTable → IsGraphExistMemConflictSymbol
+ * - 两根不同 Variable 链被合并到同一个连续内存 PhonyConcat → has_conflict = true
+ *
+ * 预期：保留 TM1（内存布局冲突阻止删除）
+ */
+TEST_F(UtestTensorMoveDeletePass, KeepTMWhenMemLayoutConflictAfterSymbolMerge) {
+  auto builder = ut::GraphBuilder("g1");
+  auto var1 = builder.AddNode("Var1", VARIABLE, 0, 1);
+  auto var2 = builder.AddNode("Var2", VARIABLE, 0, 1);
+  auto tm1 = builder.AddNode("TM1", TENSORMOVE, 1, 1);
+  auto tm2 = builder.AddNode("TM2", TENSORMOVE, 1, 1);
+  auto phony_concat = builder.AddNode("PhonyConcat", PHONYCONCAT, 2, 1);
+
+  // PhonyConcat: nopadding_continuous_input + output refs input
+  AttrUtils::SetBool(phony_concat->GetOpDesc(), ATTR_NAME_NOPADDING_CONTINUOUS_INPUT, true);
+  AttrUtils::SetBool(phony_concat->GetOpDesc(), ATTR_NAME_OUTPUT_REUSE_INPUT, true);
+  AttrUtils::SetInt(phony_concat->GetOpDesc(), ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, 0);
+  auto pc_out_desc = phony_concat->GetOpDescBarePtr()->MutableOutputDesc(0);
+  TensorUtils::SetReuseInput(*pc_out_desc, true);
+  TensorUtils::SetReuseInputIndex(*pc_out_desc, 0U);
+
+  // Variables: mark with ref_var_src to establish ref chain origins
+  AttrUtils::SetStr(var1->GetOpDescBarePtr()->MutableOutputDesc(0), REF_VAR_SRC_VAR_NAME, "Var1");
+  AttrUtils::SetStr(var2->GetOpDescBarePtr()->MutableOutputDesc(0), REF_VAR_SRC_VAR_NAME, "Var2");
+
+  // var1 → TM1 → PhonyConcat(in 0)
+  GraphUtils::AddEdge(var1->GetOutDataAnchor(0), tm1->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tm1->GetOutDataAnchor(0), phony_concat->GetInDataAnchor(0));
+  // var2 → TM2 → PhonyConcat(in 1)
+  GraphUtils::AddEdge(var2->GetOutDataAnchor(0), tm2->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tm2->GetOutDataAnchor(0), phony_concat->GetInDataAnchor(1));
+
+  auto graph = builder.GetGraph();
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ASSERT_EQ(tensor_move_delete_pass.Init(graph), SUCCESS);
+
+  ge::GEPass pass(graph);
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(graph->FindNode("TM1"), nullptr);
+}
