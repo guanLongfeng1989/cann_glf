@@ -28,7 +28,6 @@ void RuntimeStubImpl::Clear() {
   cpu_launch_args_.clear();
   rt_memcpy_args_.clear();
   rt_memcpy_sync_args_.clear();
-  all_launch_sqe_update_records_.clear();
   events_to_record_records_.clear();
   const std::lock_guard<std::mutex> lk(global_mtx_);
   launch_with_handle_args_.clear();
@@ -268,9 +267,14 @@ rtError_t RuntimeStubImpl::rtMemcpyAsyncPtr(void *memcpy_addr_info, uint64_t dst
 
 rtError_t RuntimeStubImpl::rtMemGetInfoEx(rtMemInfoType_t memInfoType, size_t *free, size_t *total) {
   *free = 128UL * 1024UL * 1024UL;
-  *total = 128UL * 1024UL * 1024UL;
+  *total = 256UL * 1024UL * 1024UL;
   return RT_ERROR_NONE;
 }
+
+rtError_t RuntimeStubImpl::rtSetTaskTag(const char *taskTag) {
+  return RT_ERROR_NONE;
+}
+
 rtError_t RuntimeStubImpl::rtMalloc(void **dev_ptr, uint64_t size, rtMemType_t type, uint16_t moduleId) {
   const std::lock_guard<std::mutex> lk(global_mtx_);
   auto ret = RuntimeStub::rtMalloc(dev_ptr, size, type, moduleId);
@@ -286,33 +290,6 @@ rtError_t RuntimeStubImpl::rtFree(void *dev_ptr) {
     addrs_to_mem_info_.erase(iter);
   }
   return RuntimeStub::rtFree(dev_ptr);
-}
-rtError_t RuntimeStubImpl::rtLaunchSqeUpdateTask(uint32_t streamId, uint32_t taskId, void *src, uint64_t cnt,
-                                                 rtStream_t stm) {
-  const std::lock_guard<std::mutex> lk(global_mtx_);
-  all_launch_sqe_update_records_.emplace_back(ge::GeLaunchSqeUpdateTaskArgs{streamId, taskId, src, cnt, stm});
-  stream_stub_.LaunchTaskToStream(TaskTypeOnStream::rtLaunchSqeUpdateTask, stm);
-  for (auto &launch_arg : all_launch_args_) {
-    if (launch_arg.GetStreamId() != streamId || launch_arg.GetTaskId() != taskId ||
-        launch_arg.GetType() != RT_GNL_CTRL_TYPE_STARS_TSK_FLAG) {
-      continue;
-    }
-    launch_arg.SetArgsAddr(src);
-  }
-  return RT_ERROR_NONE;
-}
-
-rtError_t RuntimeStubImpl::rtSetTaskTag(const char *taskTag) {
-  last_tag_ = std::make_unique<std::string>(taskTag);
-  return RT_ERROR_NONE;
-}
-
-const std::list<ge::GeFakeLaunchArgs> &RuntimeStubImpl::GetAllLaunchArgs() const {
-  return all_launch_args_;
-}
-
-const std::list<ge::GetAllSwitchArgs> &RuntimeStubImpl::GetAllSwitchArgs() const {
-  return all_switch_args_;
 }
 
 rtError_t RuntimeStubImpl::rtModelCreate(rtModel_t *model, uint32_t flag) {
@@ -534,7 +511,6 @@ void AclRuntimeStubImpl::Clear() {
   cpu_launch_args_.clear();
   rt_memcpy_args_.clear();
   rt_memcpy_sync_args_.clear();
-  all_launch_sqe_update_records_.clear();
   stream_res_limit_records_.clear();
   use_stream_res_records_.clear();
   not_use_stream_res_records_.clear();

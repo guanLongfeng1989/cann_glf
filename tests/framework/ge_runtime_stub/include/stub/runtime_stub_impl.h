@@ -32,7 +32,6 @@ enum class TaskTypeOnStream {
   rtAicpuKernelLaunchWithFlag,
   rtCpuKernelLaunch,
   rtMemcpyAsync,
-  rtLaunchSqeUpdateTask,
   rtEventRecord,
   rtStreamWaitEvent,
   rtModelExecute,
@@ -129,9 +128,6 @@ class RuntimeStubImpl : public ge::RuntimeStub {
   const std::unordered_map<void *, MemoryInfo> &GetAllocatedRtsMemory() const {
     return addrs_to_mem_info_;
   }
-  const std::list<ge::GeLaunchSqeUpdateTaskArgs> &GetLaunchSqeUpdateTaskArgs() const {
-    return all_launch_sqe_update_records_;
-  }
   const std::vector<uintptr_t> &GetLiteEceptionArgs() const {
     return lite_exception_args_;
   }
@@ -182,7 +178,6 @@ class RuntimeStubImpl : public ge::RuntimeStub {
 
   rtError_t rtMalloc(void **dev_ptr, uint64_t size, rtMemType_t type, uint16_t moduleId) override;
   rtError_t rtFree(void *dev_ptr) override;
-  rtError_t rtLaunchSqeUpdateTask(uint32_t streamId, uint32_t taskId, void *src, uint64_t cnt, rtStream_t stm) override;
   rtError_t rtModelCreate(rtModel_t *model, uint32_t flag) override;
   rtError_t rtModelGetTaskId(void *handle, uint32_t *task_id, uint32_t *stream_id) override;
   rtError_t rtsStreamGetId(void *stm, int32_t *streamId) override;
@@ -246,7 +241,6 @@ class RuntimeStubImpl : public ge::RuntimeStub {
   std::vector<ge::GeFakeRtMemcpyArgs> rt_memcpy_sync_args_;
   std::list<ge::GetAllSwitchArgs> all_switch_args_;
   std::unordered_map<void *, MemoryInfo> addrs_to_mem_info_;
-  std::list<ge::GeLaunchSqeUpdateTaskArgs> all_launch_sqe_update_records_;
   std::unique_ptr<std::string> last_tag_;
   // uint32_t task_id_{0}; // 同一个模型的task在一条流上分配，只用来区分不同task
   std::map<uint64_t, uint32_t> stream_to_task_id_;

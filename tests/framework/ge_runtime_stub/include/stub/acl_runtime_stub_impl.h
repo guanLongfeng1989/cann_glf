@@ -54,9 +54,6 @@ class AclRuntimeStubImpl : public ge::AclRuntimeStub {
   const std::unordered_map<void *, MemoryInfo> &GetAllocatedRtsMemory() const {
     return addrs_to_mem_info_;
   }
-  const std::list<ge::GeLaunchSqeUpdateTaskArgs> &GetLaunchSqeUpdateTaskArgs() const {
-    return all_launch_sqe_update_records_;
-  }
   const std::vector<StreamResLimitRecord> &GetStreamResLimitRecords() const {
     return stream_res_limit_records_;
   }
@@ -168,7 +165,6 @@ class AclRuntimeStubImpl : public ge::AclRuntimeStub {
   std::vector<ge::GeFakeRtMemcpyArgs> rt_memcpy_sync_args_;
   std::list<ge::GetAllSwitchArgs> all_switch_args_;
   std::unordered_map<void *, MemoryInfo> addrs_to_mem_info_;
-  std::list<ge::GeLaunchSqeUpdateTaskArgs> all_launch_sqe_update_records_;
   std::vector<StreamResLimitRecord> stream_res_limit_records_;
   std::vector<aclrtStream> use_stream_res_records_;
   std::vector<aclrtStream> not_use_stream_res_records_;
