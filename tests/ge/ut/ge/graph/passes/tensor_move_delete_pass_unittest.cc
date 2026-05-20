@@ -2275,3 +2275,188 @@ TEST_F(UtestTensorMoveDeletePass, VariableMultiTMOneOverwriteKept) {
   // TM_A -> overwrite succ: 应保留
   EXPECT_NE(builder.GetGraph()->FindNode("TM_A"), nullptr);
 }
+
+/**
+ * [Gap 9] ConstructSingleNodeSymbolTable — symbol 不存在于 orig_symbol_to_anchors
+ *
+ * 说明:
+ * - 调用 ConstructSingleNodeSymbolTable，传入不存在的 symbol
+ * - 应进入 `sym_iter == orig_symbol_to_anchors.end()` 分支，安全 return
+ *
+ * 预期：不崩溃，输出表为空
+ */
+TEST_F(UtestTensorMoveDeletePass, ConstructSingleNodeSymbolTableNotFound) {
+  AnchorToSymbol orig_anchor_to_symbol;
+  SymbolToAnchors orig_symbol_to_anchors;
+  // 预先放入一个无关 symbol，确保遍历主路径不受影响
+  NodeIndexIO dummy_io(nullptr, 0, kIn);
+  orig_anchor_to_symbol[dummy_io.ToString()] = "exist_sym";
+  orig_symbol_to_anchors["exist_sym"].push_back(dummy_io);
+
+  AnchorToSymbol out_anchor_to_symbol;
+  SymbolToAnchors out_symbol_to_anchors;
+
+  MemLayoutConflictUtil::ConstructSingleNodeSymbolTable(
+      "not_found_input", "not_found_output",
+      orig_anchor_to_symbol, orig_symbol_to_anchors,
+      out_anchor_to_symbol, out_symbol_to_anchors);
+
+  // 预期输出表保持为空（所有 copy_symbol_anchors 调用都是 no-op）
+  EXPECT_TRUE(out_anchor_to_symbol.empty());
+  EXPECT_TRUE(out_symbol_to_anchors.empty());
+}
+
+/**
+ * [Gap 10] HasAtomicWriteFromInput — Atomic output index 为负数，保守返回 true
+ *
+ * 说明：
+ * - 旁路节点设置 ATOMIC_ATTR_OUTPUT_INDEX = {-1}
+ * - WillNodeOverwriteSourceMemory -> HasAtomicWriteFromInput 遇到负数 index
+ * - 因为 index 非法，保守认为它会覆写源内存 → 保留 TM
+ *
+ * 预期：不删除 TensorMove
+ */
+TEST_F(UtestTensorMoveDeletePass, KeepTMWhenSiblingAtomicOutputHasNegativeIdx) {
+  auto builder = ut::GraphBuilder("g1");
+  auto src_node = builder.AddNode("Src", RELU, 1, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", RELU, 1, 1);
+  auto sibling_node = builder.AddNode("Sibling", ADD, 1, 1);
+
+  SetAtomicOutput(sibling_node, {-1});
+
+  GraphUtils::AddEdge(src_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(src_node->GetOutDataAnchor(0), sibling_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 11] HasAtomicWriteFromInput — Atomic output index 超出 INT32_MAX
+ *
+ * 说明：
+ * - 旁路节点设置 ATOMIC_ATTR_OUTPUT_INDEX 为超出 int32_t 的值
+ * - 保守认为覆写源内存，保留 TM
+ *
+ * 预期：不删除 TensorMove
+ */
+TEST_F(UtestTensorMoveDeletePass, KeepTMWhenSiblingAtomicOutputHasOverflowIdx) {
+  auto builder = ut::GraphBuilder("g1");
+  auto src_node = builder.AddNode("Src", RELU, 1, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", RELU, 1, 1);
+  auto sibling_node = builder.AddNode("Sibling", ADD, 1, 1);
+
+  SetAtomicOutput(sibling_node, {static_cast<int64_t>(std::numeric_limits<int32_t>::max()) + 1});
+
+  GraphUtils::AddEdge(src_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(src_node->GetOutDataAnchor(0), sibling_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 12] HasAtomicWriteFromInput — Atomic output index 对应的 out_anchor 为空
+ *
+ * 说明：
+ * - 旁路节点只有 1 个输出 anchor，但 ATOMIC_ATTR_OUTPUT_INDEX = {5}
+ * - GetOutDataAnchor(5) 返回 nullptr → 保守返回 true
+ *
+ * 预期：不删除 TensorMove
+ */
+TEST_F(UtestTensorMoveDeletePass, KeepTMWhenSiblingAtomicOutputAnchorIsNull) {
+  auto builder = ut::GraphBuilder("g1");
+  auto src_node = builder.AddNode("Src", RELU, 1, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", RELU, 1, 1);
+  auto sibling_node = builder.AddNode("Sibling", ADD, 1, 1);
+
+  SetAtomicOutput(sibling_node, {5});  // 远大于 sibling 的输出数量(1)
+
+  GraphUtils::AddEdge(src_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(src_node->GetOutDataAnchor(0), sibling_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 13] HasAtomicWriteFromInput — atomic 输出通过 IsRefFromInput 真正复用对应输入
+ *
+ * 说明：
+ * - 旁路节点设置 ATOMIC_ATTR_OUTPUT_INDEX={0} + output 0 通过 ReuseInput 引用 input 0
+ * - IsRefFromInput 返回 true 且 reuse_in_idx == 0 → 返回 true（覆写源内存）
+ *
+ * 预期：不删除 TensorMove
+ */
+TEST_F(UtestTensorMoveDeletePass, KeepTMWhenSiblingAtomicRefReuseInput) {
+  auto builder = ut::GraphBuilder("g1");
+  auto src_node = builder.AddNode("Src", RELU, 1, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", RELU, 1, 1);
+  auto sibling_node = builder.AddNode("Sibling", ADD, 1, 1);
+
+  SetAtomicOutput(sibling_node, {0});
+  SetRefOutput(sibling_node, 0, 0);  // output 0 refs input 0
+
+  GraphUtils::AddEdge(src_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(src_node->GetOutDataAnchor(0), sibling_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 14] CheckMultiConsumerDeleteRule — sibling 是 NetOutput 时返回 false
+ *
+ * 说明：
+ * - 旁路消费者是 NetOutput 类型时，不支持多消费者删除规则
+ * - 这覆盖了移除 IsTensorMove 检查后的 NetOutput 判断分支
+ *
+ * 预期：保留 TensorMove
+ */
+TEST_F(UtestTensorMoveDeletePass, KeepTMWhenSiblingIsNetOutput) {
+  auto builder = ut::GraphBuilder("g1");
+  auto src_node = builder.AddNode("Src", RELU, 1, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", RELU, 1, 1);
+  auto sibling_node = builder.AddNode("SiblingNetOutput", NETOUTPUT, 1, 1);
+
+  GraphUtils::AddEdge(src_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(src_node->GetOutDataAnchor(0), sibling_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
