@@ -73,14 +73,16 @@ bool IsModeA() const { return !slot_descs_.empty(); }
     
   const std::vector<VaPoolArgsInfo>& GetVaPoolArgsInfo() const override;
   
+  const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const override {
+    return args_allocation_results_;
+  }
+  
   bool NeedArgsRefresh() const override { return args_update_op_ != nullptr; }
   
   Status UpdateHostArgs(void* base_addr, size_t mem_size) override;
     
   size_t GetArgsSize() const { return args_size_; }
-    
-  const std::vector<uint32_t>& GetSegmentIdVec() const { return segment_id_vec_; }
-    
+
   const std::vector<gert::KernelArgs>& GetKernelArgsVec(gert::Placement placement) const;
 
 private:
@@ -123,7 +125,7 @@ private:
   std::unique_ptr<gert::ArgsHandler> args_handler_;
   std::vector<gert::KernelArgs> kernel_args_host_vec_;
   std::vector<gert::KernelArgs> kernel_args_device_vec_;
-  std::vector<uint32_t> segment_id_vec_;
+  std::vector<ArgsAllocationResult> args_allocation_results_;
   std::vector<gert::AnnotatedKernelArgs*> annotated_args_vec_;
   size_t args_size_ = 0;
   std::vector<void *> ws_vec_;
