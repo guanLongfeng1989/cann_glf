@@ -580,6 +580,65 @@ Status Om2ModelUtils::GetRtEmptyAddress(const TaskSemanticContributeContext &con
   return SUCCESS;
 }
 
+Status Om2ModelUtils::GetRtAddressFlat(const RuntimeResourceSemantic &runtime, const uintptr_t logic_addr,
+                                        uint64_t &mem_type, AddrSemantic &addr_node) {
+  if (logic_addr == std::numeric_limits<uintptr_t>::max()) {
+    GELOGI("[OM2][GetRtAddressFlat] Got placeholder logic addr.");
+    return SUCCESS;
+  }
+
+  const uint64_t max_var_mem_size = kMemoryVarAddressSize;
+  const bool is_check_var_manager = (runtime.var_size > 0U);
+
+  if ((runtime.logic_mem_base <= logic_addr) &&
+      (logic_addr < (runtime.logic_mem_base + runtime.total_mem_size))) {
+    GELOGI("[OM2][GetRtAddressFlat] logic_addr 0x%" PRIxPTR " falls into FM range", logic_addr);
+    mem_type = kFmMemType;
+    addr_node.kind = AddrValueKind::kInputInstance;
+    addr_node.mem_offset = static_cast<int64_t>(logic_addr - runtime.logic_mem_base);
+    return SUCCESS;
+  }
+  if ((runtime.logic_weight_base <= logic_addr) &&
+      (logic_addr < (runtime.logic_weight_base + runtime.total_weight_size))) {
+    GELOGI("[OM2][GetRtAddressFlat] logic_addr 0x%" PRIxPTR " falls into Weight range", logic_addr);
+    mem_type = kWeightMemType;
+    addr_node.kind = AddrValueKind::kConstTensor;
+    addr_node.mem_offset = static_cast<int64_t>(logic_addr - runtime.logic_weight_base);
+    return SUCCESS;
+  }
+  if (is_check_var_manager && (runtime.logic_var_base <= logic_addr) &&
+      (logic_addr < (runtime.logic_var_base + max_var_mem_size))) {
+    GELOGI("[OM2][GetRtAddressFlat] logic_addr 0x%" PRIxPTR " falls into Var range", logic_addr);
+    GELOGE(FAILED, "[OM2][GetRtAddressFlat] Var range not supported without op_desc, logic_addr=0x%" PRIxPTR ".",
+           logic_addr);
+    return FAILED;
+  }
+  if (logic_addr != 0U) {
+    if (!runtime.memory_infos.empty()) {
+      for (const auto &iter : runtime.memory_infos) {
+        const auto &mem_info = iter.second;
+        GE_ASSERT_TRUE(mem_info.logic_memory_base >= 0);
+        const uint64_t logic_begin = mem_info.memory_type == RT_MEMORY_P2P_DDR
+                                         ? runtime.logic_mem_base + runtime.total_mem_size
+                                         : static_cast<uint64_t>(mem_info.logic_memory_base);
+        GE_ASSERT_TRUE(mem_info.memory_size >= 0);
+        if ((logic_begin <= logic_addr) &&
+            (logic_addr < logic_begin + static_cast<uint64_t>(mem_info.memory_size))) {
+          mem_type = mem_info.memory_type;
+          GELOGE(PARAM_INVALID, "[OM2][GetRtAddressFlat] mem_type %" PRIu64 " is not supported.", mem_type);
+          return PARAM_INVALID;
+        }
+      }
+    }
+    GELOGE(PARAM_INVALID, "[OM2][GetRtAddressFlat] Unexpected logic addr 0x%" PRIxPTR ".", logic_addr);
+    return PARAM_INVALID;
+  }
+
+  addr_node.kind = AddrValueKind::kEmptyAddr;
+  addr_node.mem_offset = 0;
+  return SUCCESS;
+}
+
 uint32_t Om2ModelUtils::ArgsSizeAlign8(uint32_t args_size) {
   return (args_size + kAlign8B - 1) / kAlign8B * kAlign8B;
 }

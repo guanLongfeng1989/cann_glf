@@ -49,6 +49,11 @@ class Om2ModelUtils {
   static Status GetRtAddress(const TaskSemanticContributeContext &context, const uintptr_t logic_addr,
                                     uint64_t &mem_type, AddrSemantic &addr_node, bool isInput, uint32_t index);
 
+  // Simplified address resolution that does NOT depend on op_desc.
+  // Suitable for tasks (e.g. CMO) that have no op_index and thus no op_desc.
+  static Status GetRtAddressFlat(const RuntimeResourceSemantic &runtime, const uintptr_t logic_addr,
+                                        uint64_t &mem_type, AddrSemantic &addr_node);
+
   static uint32_t ArgsSizeAlign8(uint32_t args_size);
 
  private:
