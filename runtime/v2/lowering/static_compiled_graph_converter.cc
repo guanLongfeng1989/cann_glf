@@ -200,6 +200,16 @@ bg::ValueHolderPtr FileConstantMemToContinuousVecHolder(LoweringGlobalData &glob
   return bg::CreateContVecHolder(name_and_mems);
 }
 
+bg::ValueHolderPtr CreateCustomOpRegistryHolder(LoweringGlobalData &global_data) {
+  ge::CustomOpRegistry *custom_op_registry = global_data.GetCustomOpRegistry().get();
+  return bg::ValueHolder::CreateConst(&custom_op_registry, sizeof(custom_op_registry));
+}
+
+bg::ValueHolderPtr CreateUseModelCustomOpRegistryHolder(LoweringGlobalData &global_data) {
+  const bool use_model_custom_op_registry = global_data.UseModelCustomOpRegistry();
+  return bg::ValueHolder::CreateConst(&use_model_custom_op_registry, sizeof(use_model_custom_op_registry));
+}
+
 std::vector<bg::ValueHolderPtr> CreateDavinciModelOnInitRoot(const ge::ComputeGraphPtr &graph, ge::GeModel *ge_model,
                                                              LoweringGlobalData &global_data) {
   // construct DavinciModel Init weight info
@@ -233,6 +243,8 @@ std::vector<bg::ValueHolderPtr> CreateDavinciModelOnInitRoot(const ge::ComputeGr
   std::vector<bg::ValueHolderPtr> fixed_holder;
   GE_ASSERT_SUCCESS(MallocFixedFeatureMemOnInitRootIfNeed(global_data, fixed_holder));
   const auto file_constant_mem_holder = FileConstantMemToContinuousVecHolder(global_data);
+  const auto custom_op_registry_holder = CreateCustomOpRegistryHolder(global_data);
+  const auto use_model_custom_op_registry_holder = CreateUseModelCustomOpRegistryHolder(global_data);
   if (is_addr_fixed_opt.empty()) {
     return bg::ValueHolder::CreateDataOutput(
         "DavinciModelCreate",
@@ -242,7 +254,8 @@ std::vector<bg::ValueHolderPtr> CreateDavinciModelOnInitRoot(const ge::ComputeGr
          bg::HolderOnInit(bg::ReusableStreamAllocator(global_data)), fixed_holder[kHbmFixedAddrIndex],
          fixed_holder[kHbmFixedSizeIndex], bg::HolderOnInit(fixed_holder[kHbmFixedTensorDataIndex]),
          fixed_holder[kP2pFixedAddrIndex], fixed_holder[kP2pFixedSizeIndex],
-         bg::HolderOnInit(fixed_holder[kP2pFixedTensorDataIndex]), frozen_holder, file_constant_mem_holder},
+         bg::HolderOnInit(fixed_holder[kP2pFixedTensorDataIndex]), frozen_holder, file_constant_mem_holder,
+         custom_op_registry_holder, use_model_custom_op_registry_holder},
         1U);
   }
 
@@ -274,7 +287,8 @@ std::vector<bg::ValueHolderPtr> CreateDavinciModelOnInitRoot(const ge::ComputeGr
           {model_holder, session_id, assign_mem_holder, step_id, root_graph_id_holder,
            bg::HolderOnInit(bg::GetSpaceRegistries(global_data)),
            bg::HolderOnInit(bg::GetFileConstantWeightDir(global_data)),
-           bg::HolderOnInit(bg::ReusableStreamAllocator(global_data)), bg::HolderOnInit(init_outputs[0U])},
+           bg::HolderOnInit(bg::ReusableStreamAllocator(global_data)), bg::HolderOnInit(init_outputs[0U]),
+           custom_op_registry_holder, use_model_custom_op_registry_holder},
           1U);
 }
 
