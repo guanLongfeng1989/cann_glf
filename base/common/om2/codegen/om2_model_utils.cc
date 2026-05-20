@@ -431,11 +431,12 @@ Status Om2ModelUtils::GetRtInputAddress(const TaskSemanticContributeContext &con
 Status Om2ModelUtils::GetRtAddress(const TaskSemanticContributeContext &context, const uintptr_t logic_addr,
                                     uint64_t &mem_type, AddrSemantic &addr_node, bool isInput, uint32_t index) {
   GE_ASSERT_NOTNULL(context.runtime);
-  GE_ASSERT_NOTNULL(context.op_desc);
   GE_ASSERT_NOTNULL(context.model_io);
   GE_ASSERT_NOTNULL(context.op_id_to_input_edges);
-  GELOGI("[OM2][GetRtAddress] op=%s, logic_addr=0x%" PRIxPTR ", isInput=%d, index=%u",
-         context.op_desc->GetName().c_str(), logic_addr, isInput, index);
+  if (context.op_desc != nullptr) {
+    GELOGI("[OM2][GetRtAddress] op=%s, logic_addr=0x%" PRIxPTR ", isInput=%d, index=%u",
+           context.op_desc->GetName().c_str(), logic_addr, isInput, index);
+  }
   if (logic_addr == std::numeric_limits<uintptr_t>::max()) {
     GELOGI("Got placeholder logic addr.");
     return SUCCESS;
@@ -446,12 +447,14 @@ Status Om2ModelUtils::GetRtAddress(const TaskSemanticContributeContext &context,
 
   if ((context.runtime->logic_mem_base <= logic_addr) &&
       (logic_addr < (context.runtime->logic_mem_base + context.runtime->total_mem_size))) {
+    GE_ASSERT_NOTNULL(context.op_desc);
     GELOGI("[OM2][GetRtAddress] logic_addr 0x%" PRIxPTR " falls into FM range, isInput=%d", logic_addr, isInput);
     return GetRtFmAddress(context, static_cast<int64_t>(logic_addr - context.runtime->logic_mem_base),
                           mem_type, addr_node, isInput, index);
   }
   if ((context.runtime->logic_weight_base <= logic_addr) &&
       (logic_addr < (context.runtime->logic_weight_base + context.runtime->total_weight_size))) {
+    GE_ASSERT_NOTNULL(context.op_desc);
     GELOGI("[OM2][GetRtAddress] logic_addr 0x%" PRIxPTR " falls into Weight range", logic_addr);
     return GetRtWeightAddress(context, static_cast<int64_t>(logic_addr - context.runtime->logic_weight_base),
                               mem_type, addr_node, index);
