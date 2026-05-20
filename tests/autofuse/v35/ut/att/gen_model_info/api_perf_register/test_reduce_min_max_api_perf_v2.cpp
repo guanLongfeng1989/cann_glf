@@ -459,6 +459,25 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SymbolicDimRIncludesTreeReduceCost)
   EXPECT_NE(perf_expr.find("z0t_size"), std::string::npos);
 }
 
+TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalSymbolicDimRIncludesTreeReduceCost)
+{
+  const Expr z0t_size = CreateExpr("z0t_size");
+  auto concat_context = MakeRaContext(kFloat16, {CreateExpr(136) * z0t_size, CreateExpr(64)});
+  auto over_vl_context = MakeRaContext(kFloat16, {CreateExpr(136) * z0t_size, CreateExpr(144)});
+  auto unaligned_context = MakeRaContext(kFloat16, {CreateExpr(136) * z0t_size, CreateExpr(65)});
+
+  PerfOutputInfo concat_perf;
+  PerfOutputInfo over_vl_perf;
+  PerfOutputInfo unaligned_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(concat_context, concat_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(over_vl_context, over_vl_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(unaligned_context, unaligned_perf), ge::SUCCESS);
+
+  EXPECT_NE(TernaryChoiceString(concat_perf, true).find("z0t_size"), std::string::npos);
+  EXPECT_NE(TernaryChoiceString(over_vl_perf, true).find("z0t_size"), std::string::npos);
+  EXPECT_NE(TernaryChoiceString(unaligned_perf, false).find("z0t_size"), std::string::npos);
+}
+
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SmallLastUsesOneVectorBlock)
 {
   auto aligned_small_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(12)});
