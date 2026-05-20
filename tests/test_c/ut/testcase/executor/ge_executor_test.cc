@@ -14,7 +14,7 @@
 #include <string>
 #include "ge_executor.h"
 #include "exe_model_builder.h"
-#include "types.h"
+#include "framework_types_internal.h"
 #include "model_desc.h"
 #include "maintain_manager.h"
 #include "ge/ge_error_codes.h"

@@ -14,7 +14,7 @@
 #include "graph.h"
 #include "ops_proto_legacy.h"
 #include "tensor.h"
-#include "types.h"
+#include "framework_types_internal.h"
 
 using ge::Operator;
 

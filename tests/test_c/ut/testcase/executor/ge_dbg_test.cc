@@ -17,7 +17,7 @@
 #include <cstdio>
 #include "json_parser.h"
 #include "ge_executor.h"
-#include "types.h"
+#include "framework_types_internal.h"
 #include "dump.h"
 #include "dump_thread_manager.h"
 #include "parse_dbg_file.h"

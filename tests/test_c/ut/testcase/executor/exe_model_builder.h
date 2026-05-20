@@ -16,7 +16,7 @@
 #include <map>
 #include <algorithm>
 #include "securec.h"
-#include "types.h"
+#include "framework_types_internal.h"
 
 namespace ge {
 class ExeModelBuilder {

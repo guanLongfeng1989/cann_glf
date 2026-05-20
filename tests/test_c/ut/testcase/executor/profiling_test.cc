@@ -10,7 +10,7 @@
 
 #include <gtest/gtest.h>
 #include "ge_executor.h"
-#include "types.h"
+#include "framework_types_internal.h"
 #include "profiling.h"
 #include "toolchain/prof_api.h"
 #include "dbg_main.h"
