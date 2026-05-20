@@ -1902,7 +1902,7 @@ HcclResult HcomOpsKernelBuilder::SetHcclOpParam(const ge::Node &node, HcomOpPara
   ret = HcomOpUtils::ConversionOpDataType(node.GetOpDesc(), sCollectiveType, dataType);
   CHK_PRT_RET(
       ret != HCCL_SUCCESS,
-      HCCL_ERROR("[Get][OpWorkspaceMemSize]op[%s]: get data type failed. ret[%d]", sCollectiveType.c_str(), ret), ret);
+      HCCL_ERROR("[Get][OpRunningParam]op[%s]: get data type failed. ret[%d]", sCollectiveType.c_str(), ret), ret);
 
   ret = HcceSetOpParamGraphModeDataType(opParamPtr, dataType);
   CHK_PRT_RET(
@@ -1910,19 +1910,36 @@ HcclResult HcomOpsKernelBuilder::SetHcclOpParam(const ge::Node &node, HcomOpPara
       HCCL_ERROR("[Calc][OpRunningParam]errNo[0x%016llx] set data type failed.", HCOM_ERROR_CODE(ret)),
       ret);
 
+  // 设置reduceop
+  if (sCollectiveType == HCCL_KERNEL_OP_TYPE_ALLREDUCE || sCollectiveType == HCCL_KERNEL_OP_TYPE_REDUCESCATTER ||
+      sCollectiveType == HCCL_KERNEL_OP_TYPE_REDUCESCATTERV || sCollectiveType == HCCL_KERNEL_OP_TYPE_REDUCE) {
+    HcclReduceOp reduction = HcclReduceOp::HCCL_REDUCE_SUM;
+    CHK_RET(HcomOpUtils::GetReduction(node.GetOpDesc(), reduction));
+    ret = HcceSetOpParamGraphModeReduceOp(opParamPtr, reduction);
+    CHK_PRT_RET(
+        ret != HCCL_SUCCESS,
+        HCCL_ERROR("[Calc][OpRunningParam]errNo[0x%016llx] set reduceop failed.", HCOM_ERROR_CODE(ret)),
+        ret);
+  }
+
   // 设置 rankSize
   int64_t hcomComm = 0;
   std::string sGroup;
   ret = GetCommFromOpDesc(node.GetOpDesc(), hcomComm, sGroup);
   CHK_PRT_RET(
       ret != HCCL_SUCCESS,
-      HCCL_ERROR("[Get][OpWorkspaceMemSize]op[%s]: GetGroupFromOpDesc failed. ret[%d]", sCollectiveType.c_str(), ret),
+      HCCL_ERROR("[Get][OpRunningParam]op[%s]: GetCommFromOpDesc failed. ret[%d]", sCollectiveType.c_str(), ret),
       ret);
   if (hcomComm != static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
     CHK_RET(HcomGetGroupNameByOpBase(hcomComm, &(hcomOpParam->group)));
   } else {
     hcomOpParam->group = const_cast<char *>(sGroup.c_str());
   }
+  ret = HcceSetOpParamGraphModeGroup(opParamPtr, hcomOpParam->group);
+  CHK_PRT_RET(
+      ret != HCCL_SUCCESS,
+      HCCL_ERROR("[Calc][OpRunningParam]errNo[0x%016llx] set group failed.", HCOM_ERROR_CODE(ret)),
+      ret);
 
   u32 rankSize = 0;
   if (!IsOfflineCompilation()) {

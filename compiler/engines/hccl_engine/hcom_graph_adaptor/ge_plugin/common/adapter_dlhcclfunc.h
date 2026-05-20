@@ -84,6 +84,8 @@ HcclResult HcceSetOpParamGraphModeDataCount(OpParamGraphModePtr opParam, const u
 HcclResult HcceSetOpParamGraphModeDataType(OpParamGraphModePtr opParam, HcclDataType dataType);
 HcclResult HcceSetOpParamGraphModeRankSize(OpParamGraphModePtr opParam, const u32 *rankSize);
 HcclResult HcceSetOpParamGraphModeHCCLBufferSize(OpParamGraphModePtr opParam, const u64 *hcclBufferSize);
+HcclResult HcceSetOpParamGraphModeGroup(OpParamGraphMode *opParam, const char *group);
+HcclResult HcceSetOpParamGraphModeReduceOp(OpParamGraphMode *opParam, HcclReduceOp reduceOp);
 
 // 图模式算子函数
 HcclResult HcceAllGatherGraphMode(void *sendBuf, void *recvBuf, uint64_t sendCount, HcclDataType dataType, const char *group, void *stream, const char *tag, void **streams, size_t streamCount, void *scratchMemAddr, uint64_t scratchMemSize);
