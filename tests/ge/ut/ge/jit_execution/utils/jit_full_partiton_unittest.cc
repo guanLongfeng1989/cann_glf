@@ -473,3 +473,175 @@ TEST_F(JitFullPartitionUT, return_partition_second_graph_can_infer_success_when_
     ASSERT_EQ(infered_nodes.at(i)->GetName(), uninfered_nodes.at(i)->GetName());
   }
 }
+
+/**
+ * 场景：reshape 处于边界，shape 输入来自 data（非 const）。
+ * 优化：为值依赖算子的 Data 输入创建 per-element value 符号，使 Reshape 能确定输出 shape，不再断图。
+ *
+ * ==================== 原始模型结构 ====================
+ *
+ *       data0        data1
+ *       (输入0)      (输入1, shape)
+ *         |             |
+ *        abs            |
+ *         |             |
+ *         +-----+-------+
+ *               |
+ *           reshape
+ *               |
+ *              relu
+ *               |
+ *           netoutput
+ *
+ * ==================== 推导结果（优化后） ====================
+ * data1 被标记为 SYMBOLIZE_VALUE_TYPE_ONLY → 创建 per-element value 符号
+ * → Reshape 拿到 shape 符号 → 输出有效 SymbolicDescAttr
+ * → Relu、NetOutput 全部推导成功
+ * infered_nodes = [data0, data1, abs, reshape, relu, netoutput] (6个节点)
+ *
+ * ==================== 切图结果（优化后） ====================
+ * 全图单 EP，无 remaining_graph。
+ *
+ * ==================== ExecutionPoint 流程 ====================
+ * EP0 (Last): 整图编译执行，无 remaining_graph
+ */
+TEST_F(JitFullPartitionUT, ReshapeAtBoundaryShouldNotBreakGraph) {
+  // ========== 1. 构造模型：Data0 → Abs → Reshape ← Data1(shape), Reshape → Relu → NetOutput ==========
+  auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
+
+  const auto data0 = EsCreateGraphInput(graph.get(), 0);
+  const auto data1 = EsCreateGraphInput(graph.get(), 1);
+  std::vector<int64_t> shape_data = {-1, -1, -1};
+  std::vector<int64_t> shape_shape = {-1};
+  EsSetShape(data0, shape_data.data(), static_cast<int64_t>(shape_data.size()));
+  EsSetShape(data1, shape_shape.data(), static_cast<int64_t>(shape_shape.size()));
+
+  const auto abs = EsAbs(data0);
+  const auto reshape = EsReshape(abs, data1, 0, -1);
+  const auto relu = EsRelu(reshape);
+  EsSetGraphOutput(relu, 0);
+
+  const auto ge_graph = std::unique_ptr<Graph>(static_cast<Graph *>(static_cast<void *>(EsBuildGraphAndReset(graph.get()))));
+  ASSERT_NE(ge_graph, nullptr);
+  const auto computerGraph = GraphUtilsEx::GetComputeGraph(*ge_graph);
+  ASSERT_NE(computerGraph, nullptr);
+
+  std::vector<GeTensor> inputs;
+  GeTensorDesc td_data;
+  td_data.SetShape((GeShape({4, 5, 6})));
+  td_data.SetOriginShape((GeShape({4, 5, 6})));
+  td_data.SetDataType(ge::DT_INT32);
+  inputs.emplace_back(td_data);
+  // data1 是 Reshape 的 shape 输入，1D 张量包含 [4,5,6] 三个目标维度值
+  GeTensorDesc td_shape;
+  td_shape.SetShape((GeShape({3})));
+  td_shape.SetOriginShape((GeShape({3})));
+  td_shape.SetDataType(ge::DT_INT32);
+  std::vector<int32_t> target_shape = {4, 5, 6};
+  GeTensor shape_tensor(td_shape, reinterpret_cast<const uint8_t *>(target_shape.data()),
+                        target_shape.size() * sizeof(int32_t));
+  inputs.emplace_back(std::move(shape_tensor));
+
+  // ========== 2. 验证推导结果（优化后：所有节点均可推导，不再断图） ==========
+  std::vector<NodePtr> infered_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(computerGraph, inputs, infered_nodes), SUCCESS);
+  ASSERT_EQ(infered_nodes.size(), 6);  // data0, data1, abs, reshape, relu, netoutput
+
+  // ========== 3. 验证切图结构（优化后：单 EP，无 remaining_graph） ==========
+  PartionResult partition_result;
+  ASSERT_EQ(BinaryPartitioner::Partition(computerGraph, infered_nodes, partition_result), SUCCESS);
+
+  EXPECT_GE(partition_result.sliced_graph->GetAllNodes().size(), 6);
+  EXPECT_EQ(partition_result.remaining_graph, nullptr);
+  EXPECT_EQ(partition_result.out_idx_2_in_idxs.size(), 0);
+
+  // 验证sliced_graph可推导（单EP场景，sliced_graph即为完整图）
+  infered_nodes.clear();
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.sliced_graph, inputs, infered_nodes), SUCCESS);
+  ASSERT_GE(infered_nodes.size(), 6);
+}
+
+TEST_F(JitFullPartitionUT, ThreeCustomOpsShouldSliceAndCreateExecutionPoints) {
+  auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
+
+  const auto data0 = EsCreateGraphInput(graph.get(), 0);
+  const auto data1 = EsCreateGraphInput(graph.get(), 1);
+  const auto data2 = EsCreateGraphInput(graph.get(), 2);
+  const auto data3 = EsCreateGraphInput(graph.get(), 3);
+
+  std::vector<int64_t> shape = {-1, -1, -1};
+  EsSetShape(data0, shape.data(), static_cast<int64_t>(shape.size()));
+  EsSetShape(data1, shape.data(), static_cast<int64_t>(shape.size()));
+  EsSetShape(data2, shape.data(), static_cast<int64_t>(shape.size()));
+  EsSetShape(data3, shape.data(), static_cast<int64_t>(shape.size()));
+
+  const auto identity0 = EsIdentity(data0);
+  const auto identity1 = EsIdentity(data1);
+  const auto identity2 = EsIdentity(data2);
+  const auto identity3 = EsIdentity(data3);
+
+  const auto customop1 = EsCustomOp1(identity0, identity1);
+  const auto customop2 = EsCustomOp2(customop1, identity2);
+  const auto customop3 = EsCustomOp3(customop2, identity3);
+  EsSetGraphOutput(customop3, 0);
+
+  const auto ge_graph = std::unique_ptr<Graph>(static_cast<Graph *>(static_cast<void *>(EsBuildGraphAndReset(graph.get()))));
+  ASSERT_NE(ge_graph, nullptr);
+  const auto computerGraph = GraphUtilsEx::GetComputeGraph(*ge_graph);
+  ASSERT_NE(computerGraph, nullptr);
+
+  for (auto &node : computerGraph->GetAllNodes()) {
+    if (node->GetType() == "Identity") {
+      auto op_desc = node->GetOpDesc();
+      for (size_t i = 0; i < op_desc->GetAllOutputsDescPtr().size(); ++i) {
+        op_desc->MutableOutputDesc(i)->SetShape(GeShape({-1, -1, -1}));
+        op_desc->MutableOutputDesc(i)->SetOriginShape(GeShape({-1, -1, -1}));
+      }
+    }
+    if (node->GetType() == "CustomOp1" || node->GetType() == "CustomOp2" || node->GetType() == "CustomOp3") {
+      auto op_desc = node->GetOpDesc();
+      for (size_t i = 0; i < op_desc->GetAllOutputsDescPtr().size(); ++i) {
+        op_desc->MutableOutputDesc(i)->SetShape(GeShape({-1, -1, -1}));
+        op_desc->MutableOutputDesc(i)->SetOriginShape(GeShape({-1, -1, -1}));
+      }
+    }
+  }
+
+  std::vector<GeTensor> inputs;
+  GeTensorDesc td;
+  td.SetShape((GeShape({4, 5, 6})));
+  td.SetOriginShape((GeShape({4, 5, 6})));
+  inputs.emplace_back(td);
+  inputs.emplace_back(td);
+  inputs.emplace_back(td);
+  inputs.emplace_back(td);
+
+  std::vector<NodePtr> infered_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(computerGraph, inputs, infered_nodes), SUCCESS);
+  ASSERT_EQ(infered_nodes.size(), 9);
+
+  PartionResult partition_result;
+  ASSERT_EQ(BinaryPartitioner::Partition(computerGraph, infered_nodes, partition_result), SUCCESS);
+
+  EXPECT_EQ(partition_result.sliced_graph->GetAllNodes().size(), 10);
+  EXPECT_EQ(partition_result.remaining_graph->GetAllNodes().size(), 6);
+  EXPECT_EQ(partition_result.out_idx_2_in_idxs.size(), 3);
+
+  auto sliced_data_nodes = partition_result.sliced_graph->GetInputNodes();
+  EXPECT_EQ(sliced_data_nodes.size(), 4);
+
+  auto remaining_data_nodes = partition_result.remaining_graph->GetInputNodes();
+  EXPECT_EQ(remaining_data_nodes.size(), 3);
+
+  int customop_count = 0;
+  for (auto node : partition_result.remaining_graph->GetAllNodes()) {
+    if (node->GetType() == "CustomOp1" || node->GetType() == "CustomOp2" || node->GetType() == "CustomOp3") {
+      customop_count++;
+    }
+  }
+  EXPECT_EQ(customop_count, 2);
+
+  auto io_mapping = partition_result.out_idx_2_in_idxs[0];
+  EXPECT_EQ(io_mapping.first, 0);
+  EXPECT_EQ(io_mapping.second, 0);
+}
