@@ -298,17 +298,36 @@ void SetReduceDims(const Expr &first, const Expr &last, ascendcapi_v2::ReducePat
   node_detail.output_dims = {pattern == ascendcapi_v2::ReducePattern::kRA ? last : first};
 }
 
+std::string ExprVectorToStr(const std::vector<Expr> &exprs) {
+  std::string result = "[";
+  for (size_t i = 0U; i < exprs.size(); ++i) {
+    if (i != 0U) {
+      result += ",";
+    }
+    result += exprs[i].Str().get();
+  }
+  result += "]";
+  return result;
+}
+
 bool TrySetCodegenMergedReduceDims(const TensorShapeInfo &input_shape, const TensorShapeInfo &output_shape,
                                    ascendcapi_v2::ReducePattern pattern, NodeDetail &node_detail) {
+  GELOGD("[ATT Reduce] codegen merge input: node[%s], dtype_size[%u], repeats[%s], input_strides[%s], "
+         "output_strides[%s].",
+         node_detail.name.c_str(), input_shape.data_type_size, ExprVectorToStr(input_shape.repeats).c_str(),
+         ExprVectorToStr(input_shape.strides).c_str(), ExprVectorToStr(output_shape.strides).c_str());
   const auto shape =
       codegen::BuildReduceMergedShape(input_shape.repeats, input_shape.strides, output_shape.strides,
                                       input_shape.data_type_size);
   if (!shape.valid) {
+    GELOGD("[ATT Reduce] codegen merge input invalid, fallback to last-axis merge: node[%s].",
+           node_detail.name.c_str());
     return false;
   }
   SetReduceDims(shape.first, shape.last, pattern, node_detail);
-  GELOGD("[ATT Reduce] codegen merged dims: first[%s], last[%s], node[%s].", shape.first.Str().get(),
-         shape.last.Str().get(), node_detail.name.c_str());
+  GELOGD("[ATT Reduce] codegen merged dims: node[%s], pattern[%s], first[%s], last[%s].",
+         node_detail.name.c_str(), pattern == ascendcapi_v2::ReducePattern::kAR ? "AR" : "RA",
+         shape.first.Str().get(), shape.last.Str().get());
   return true;
 }
 
@@ -321,6 +340,9 @@ void MergeReduceDimsByLastAxis(ascendcapi_v2::ReducePattern pattern, NodeDetail 
   for (size_t i = 0U; i < in_dims.size() - 1U; ++i) {
     first = first * in_dims[i];
   }
+  GELOGD("[ATT Reduce] fallback merged dims by last axis: node[%s], pattern[%s], first[%s], last[%s].",
+         node_detail.name.c_str(), pattern == ascendcapi_v2::ReducePattern::kAR ? "AR" : "RA", first.Str().get(),
+         in_dims.back().Str().get());
   SetReduceDims(first, in_dims.back(), pattern, node_detail);
 }
 
