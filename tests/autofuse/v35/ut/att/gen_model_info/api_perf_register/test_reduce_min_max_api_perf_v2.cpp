@@ -127,6 +127,17 @@ ascendcapi_v2::ReduceApiPerfContext MakeRaContext(const std::string &dtype, cons
   context.merge_mode = ascendcapi_v2::ReduceMergeMode::kNone;
   return context;
 }
+
+ascendcapi_v2::ReduceApiPerfContext MakeArContext(const std::string &dtype, const std::vector<Expr> &dims,
+                                                  bool is_reuse_source = true)
+{
+  ascendcapi_v2::ReduceApiPerfContext context;
+  context.node_detail = MakeNodeDetail(dtype, dims);
+  context.pattern = ascendcapi_v2::ReducePattern::kAR;
+  context.is_reuse_source = is_reuse_source;
+  context.merge_mode = ascendcapi_v2::ReduceMergeMode::kNone;
+  return context;
+}
 }  // namespace
 
 // --- RegBase VF lookup tests ---
@@ -481,11 +492,11 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalSymbolicDimRIncludesTreeReduceCost)
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SmallLastUsesOneVectorBlock)
 {
   auto aligned_small_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(12)});
-  auto aligned_one_block_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(32)});
-  auto aligned_two_blocks_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(64)});
+  auto aligned_one_block_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(64)});
+  auto aligned_two_blocks_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(128)});
   auto unaligned_small_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(9)});
-  auto unaligned_one_block_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(31)});
-  auto unaligned_two_blocks_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(63)});
+  auto unaligned_one_block_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(63)});
+  auto unaligned_two_blocks_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(65)});
 
   PerfOutputInfo aligned_small_perf;
   PerfOutputInfo aligned_one_block_perf;
@@ -506,6 +517,40 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SmallLastUsesOneVectorBlock)
   EXPECT_NE(TernaryChoiceString(unaligned_small_perf, false), TernaryChoiceString(unaligned_two_blocks_perf, false));
 }
 
+TEST_F(UTestReduceMinMaxApiPerfV2, ArB64UnalignedSmallLastUsesOneVectorBlock)
+{
+  auto small_context = MakeArContext(kInt64, {CreateExpr(8), CreateExpr(9)});
+  auto one_block_context = MakeArContext(kInt64, {CreateExpr(8), CreateExpr(63)});
+  auto two_blocks_context = MakeArContext(kInt64, {CreateExpr(8), CreateExpr(65)});
+
+  PerfOutputInfo small_perf;
+  PerfOutputInfo one_block_perf;
+  PerfOutputInfo two_blocks_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(small_context, small_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(one_block_context, one_block_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(two_blocks_context, two_blocks_perf), ge::SUCCESS);
+
+  EXPECT_EQ(TernaryChoiceString(small_perf, false), TernaryChoiceString(one_block_perf, false));
+  EXPECT_NE(TernaryChoiceString(small_perf, false), TernaryChoiceString(two_blocks_perf, false));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, ArNormalUnalignedSmallLastUsesOneVectorBlock)
+{
+  auto small_context = MakeArContext(kFloat16, {CreateExpr(8), CreateExpr(65)});
+  auto one_block_context = MakeArContext(kFloat16, {CreateExpr(8), CreateExpr(127)});
+  auto two_blocks_context = MakeArContext(kFloat16, {CreateExpr(8), CreateExpr(129)});
+
+  PerfOutputInfo small_perf;
+  PerfOutputInfo one_block_perf;
+  PerfOutputInfo two_blocks_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(small_context, small_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(one_block_context, one_block_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(two_blocks_context, two_blocks_perf), ge::SUCCESS);
+
+  EXPECT_EQ(TernaryChoiceString(small_perf, false), TernaryChoiceString(one_block_perf, false));
+  EXPECT_NE(TernaryChoiceString(small_perf, false), TernaryChoiceString(two_blocks_perf, false));
+}
+
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SymbolicAlignedLastUsesVectorBlockCeil)
 {
   const Expr z0t_size = CreateExpr("z0t_size");
@@ -517,8 +562,8 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SymbolicAlignedLastUsesVectorBlockCeil)
   EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
   const std::string aligned_formula = TernaryChoiceString(perf, true);
   EXPECT_NE(aligned_formula.find("z5t_size"), std::string::npos);
-  EXPECT_NE(aligned_formula.find("Rational(1 , 8)"), std::string::npos);
-  EXPECT_EQ(aligned_formula.find("Rational(1 , 16)"), std::string::npos);
+  EXPECT_NE(aligned_formula.find("Rational(1 , 16)"), std::string::npos);
+  EXPECT_EQ(aligned_formula.find("Rational(1 , 8)"), std::string::npos);
 }
 
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseMatchesReuseSource)
@@ -736,7 +781,7 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscirRaReduceUsesCodegenMergedShapeForMultiAA
   EXPECT_EQ(formula.find("272 * z1t_size * z2t_size"), std::string::npos) << formula;
   EXPECT_NE(formula.find("Rational(17 , 8) * z2t_size"), std::string::npos) << formula;
   EXPECT_NE(formula.find("Ceiling((6 * z1t_size))"), std::string::npos) << formula;
-  EXPECT_EQ(formula.find("Ceiling((3 * z1t_size))"), std::string::npos) << formula;
+  EXPECT_NE(formula.find("Ceiling((3 * z1t_size))"), std::string::npos) << formula;
   EXPECT_EQ(formula.find("Ceiling((48 * z1t_size))"), std::string::npos) << formula;
 }
 

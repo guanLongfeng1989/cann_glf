@@ -317,6 +317,7 @@ constexpr int64_t kB64SymbolicFoldWidth3 = 512;
 constexpr uint32_t kNormalSymbolicAvgFolds = 4U;
 constexpr uint32_t kNormalSymbolicFoldRounds = 4U;
 constexpr int64_t kVectorBlockBytes = 256;
+constexpr int64_t kB64RegTraitNumTwoElements = 64;
 constexpr double kUnalignedPenalty = 2.5;
 
 using RegReducePerf = ge::Status (*)(const NodeDetail &, PerfOutputInfo &);
@@ -448,11 +449,16 @@ ge::Status VfOpCost(const std::string &vf_instruct_type, const std::string &dtyp
 
 __attribute__((unused))
 Expr GetB64RepeatEle(const std::string &dtype) {
-  return GetVectorBlockEle(dtype);
+  (void)dtype;
+  return CreateExpr(kB64RegTraitNumTwoElements);
 }
 
 Expr GetRaB64VectorBlockCount(const Expr &dim_a, const std::string &dtype) {
   return AlignUp(dim_a, GetB64RepeatEle(dtype));
+}
+
+Expr GetPerInnerAxisVfCount(const Expr &outer, const Expr &inner, const Expr &repeat_ele) {
+  return outer * AlignUp(inner, repeat_ele);
 }
 
 __attribute__((unused))
@@ -710,14 +716,13 @@ ge::Status BuildArB64AlignedCost(const ReduceApiPerfContext &context, RegReduceP
   const auto &nd = context.node_detail;
   const Expr first = nd.input_dims[0];
   const Expr last = nd.input_dims[1];
-  const Expr b64_fold_width = GetRepeatEle(nd.input_dtype[0]) * kSymTwo;
-  const Expr aligned_last = AlignUp(last, b64_fold_width);
+  const Expr count = GetPerInnerAxisVfCount(first, last, GetB64RepeatEle(nd.input_dtype[0]));
   Expr reduce_cost = CreateExpr(0);
   Expr fold_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, first * aligned_last, reduce_cost));
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, first * aligned_last, fold_cost));
+  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, count, reduce_cost));
+  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, count, fold_cost));
   cost = reduce_cost + fold_cost;
-  GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, first * aligned_last, cost));
+  GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, count, cost));
   return ge::SUCCESS;
 }
 
@@ -727,12 +732,13 @@ ge::Status BuildArB64UnalignedCost(const ReduceApiPerfContext &context, RegReduc
   const auto &nd = context.node_detail;
   const Expr first = nd.input_dims[0];
   const Expr last = nd.input_dims[1];
+  const Expr count = GetPerInnerAxisVfCount(first, last, GetB64RepeatEle(nd.input_dtype[0]));
   Expr reduce_cost = CreateExpr(0);
   Expr fold_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, first * last, reduce_cost));
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, first * last, fold_cost));
+  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, count, reduce_cost));
+  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, count, fold_cost));
   cost = (reduce_cost + fold_cost) * CreateExpr(kUnalignedPenalty);
-  GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, first * last, cost));
+  GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, count, cost));
   return ge::SUCCESS;
 }
 
@@ -783,12 +789,13 @@ ge::Status BuildArNormalUnalignedCost(const ReduceApiPerfContext &context, RegRe
       IsByteSupportedDtype(nd.input_dtype[0]) ? ge::sym::Min(first, CreateExpr(kOneStride)) : first;
   const Expr segments =
       IsByteSupportedDtype(nd.input_dtype[0]) ? ge::sym::Ceiling(first / CreateExpr(kOneStride)) : CreateExpr(1);
+  const Expr count = GetPerInnerAxisVfCount(segment_first, last, GetRepeatEle(nd.input_dtype[0]));
   Expr reduce_cost = CreateExpr(0);
   Expr fold_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, segment_first * last, reduce_cost));
-  GE_ASSERT_SUCCESS(GetVectorCost(elementwise_perf, nd, segment_first * last, fold_cost));
+  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, count, reduce_cost));
+  GE_ASSERT_SUCCESS(GetVectorCost(elementwise_perf, nd, count, fold_cost));
   cost = segments * (reduce_cost + fold_cost) * CreateExpr(kUnalignedPenalty);
-  GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, segment_first * last, cost));
+  GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, count, cost));
   return ge::SUCCESS;
 }
 
