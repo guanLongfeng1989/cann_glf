@@ -122,7 +122,7 @@ if("ge-compiler" IN_LIST BUILD_COMPONENT)
                 DESTINATION ${ARCH_LINUX_PATH}/lib64 COMPONENT ge-compiler
         )
         install(DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api/python/ge/native_wheel_matrix_dist/
-            DESTINATION ge-compiler/lib64 COMPONENT ge-compiler
+            DESTINATION ${ARCH_LINUX_PATH}/lib64 COMPONENT ge-compiler
             FILES_MATCHING PATTERN "ge_py_pass_bridge-*.whl"
         )
         install(FILES ${CMAKE_CURRENT_BINARY_DIR}/dflow/pydflow/dataflow-0.0.1-py3-none-any.whl

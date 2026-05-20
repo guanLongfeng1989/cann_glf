@@ -948,6 +948,7 @@ target_link_libraries(ut_python_pass_artifact_selector_utest
     json
     GTest::gtest
     GTest::gtest_main
+    ge_common_base
 )
 
 target_link_options(ut_python_pass_artifact_selector_utest PRIVATE
