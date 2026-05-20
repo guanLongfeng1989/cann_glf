@@ -2460,3 +2460,136 @@ TEST_F(UtestTensorMoveDeletePass, KeepTMWhenSiblingIsNetOutput) {
 
   EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
 }
+
+/**
+ * [Gap 15] HasAtomicWriteFromInput — GetListInt 解析失败，保守返回 true（lines 398-400）
+ *
+ * 说明：
+ * - 将 ATOMIC_ATTR_OUTPUT_INDEX 设置为非 list 类型（plain int）
+ * - 使 AttrUtils::GetListInt 解析失败
+ * - 保守认为覆写源内存 → 保留 TM
+ *
+ * 预期：不删除 TensorMove
+ */
+TEST_F(UtestTensorMoveDeletePass, KeepTMWhenSiblingAtomicAttrParseFails) {
+  auto builder = ut::GraphBuilder("g1");
+  auto src_node = builder.AddNode("Src", RELU, 1, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", RELU, 1, 1);
+  auto sibling_node = builder.AddNode("Sibling", ADD, 1, 1);
+
+  // 设置为 plain int 而非 list，使 GetListInt 解析失败
+  AttrUtils::SetInt(sibling_node->GetOpDesc(), ATOMIC_ATTR_OUTPUT_INDEX, 0);
+
+  GraphUtils::AddEdge(src_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(src_node->GetOutDataAnchor(0), sibling_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 16] 走 CheckRWConflictOnDelete 的 RW 冲突路径（lines 889-892）
+ *
+ * 说明：
+ * - Variable (writable) → TensorMove → Succ(modify_input)
+ * - InitRWConflictCheck + Init 建立符号表
+ * - 触发 CheckRWConflictOnDelete 中 WouldDeleteTensorMoveCauseRWConflict 返回 true
+ *
+ * 预期：保留 TensorMove
+ */
+TEST_F(UtestTensorMoveDeletePass, KeepTMWhenRWConflictDetected) {
+  auto builder = ut::GraphBuilder("g1");
+  auto variable_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", ADD, 1, 1);
+
+  SetModifyInput(succ_node);
+
+  GraphUtils::AddEdge(variable_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+
+  InitRWConflictCheck(builder.GetGraph());
+
+  auto graph = builder.GetGraph();
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ASSERT_EQ(tensor_move_delete_pass.Init(graph), SUCCESS);
+
+  ge::GEPass pass(graph);
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(graph->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 17] CheckMemLayoutConflictOnDelete — TM 两端符号相同，允许删除（line 918）
+ *
+ * 说明：
+ * - 通过 Ref 链确保 TM 输入/输出锚点被映射到同一个 symbol
+ * - CheckMemLayoutConflictOnDelete 中 in_iter->second == out_iter->second → return true
+ *
+ * 预期：删除 TensorMove
+ */
+TEST_F(UtestTensorMoveDeletePass, DeleteTMWhenAnchorsShareSameSymbol) {
+  auto builder = ut::GraphBuilder("g1");
+  auto relu_node = builder.AddNode("Relu", RELU, 1, 1);
+  auto reshape_node = builder.AddNode("Reshape", RESHAPE, 1, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", RELU, 1, 1);
+
+  // Reshape 是 ref 节点，这条链在 GetRefMapping 时会连成同一个 symbol
+  GraphUtils::AddEdge(relu_node->GetOutDataAnchor(0), reshape_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(reshape_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+
+  auto graph = builder.GetGraph();
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ASSERT_EQ(tensor_move_delete_pass.Init(graph), SUCCESS);
+
+  ge::GEPass pass(graph);
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_EQ(graph->FindNode("TensorMove"), nullptr);
+}
+
+/**
+ * [Gap 18] HasAtomicWriteFromInput — 通过 WouldTMSuccessorsOverwriteSource 路径触发（line 416）
+ *
+ * 说明：
+ * - Source 是 Variable（特殊源），触发 WouldTMSuccessorsOverwriteSource
+ * - TM successor 有 atomic output {0} + ref output 0→0，但不设 inplace
+ * - WillNodeOverwriteSourceMemory: IsNodeInputWritable→false → HasInplace→false
+ *   → HasAtomicWriteFromInput → IsRefFromInput matches → return true
+ *
+ * 预期：保留 TensorMove
+ */
+TEST_F(UtestTensorMoveDeletePass, KeepTMWhenSuccHasAtomicRefToInput) {
+  auto builder = ut::GraphBuilder("g1");
+  auto variable_node = builder.AddNode("Variable", VARIABLE, 0, 1);
+  auto tensor_move_node = builder.AddNode("TensorMove", TENSORMOVE, 1, 1);
+  auto succ_node = builder.AddNode("Succ", ADD, 1, 1);
+
+  SetAtomicOutput(succ_node, {0});
+  SetRefOutput(succ_node, 0, 0);
+
+  GraphUtils::AddEdge(variable_node->GetOutDataAnchor(0), tensor_move_node->GetInDataAnchor(0));
+  GraphUtils::AddEdge(tensor_move_node->GetOutDataAnchor(0), succ_node->GetInDataAnchor(0));
+
+  ge::GEPass pass(builder.GetGraph());
+  TensorMoveDeletePass tensor_move_delete_pass;
+  ge::NamesToPass names_to_pass;
+  names_to_pass.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
+  EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
+
+  EXPECT_NE(builder.GetGraph()->FindNode("TensorMove"), nullptr);
+}
