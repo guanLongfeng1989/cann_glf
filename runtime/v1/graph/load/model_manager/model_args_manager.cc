@@ -1564,11 +1564,26 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
   task_list_ptr_->resize(task_size);
 
   has_custom_op_ = false;
+  for (size_t i = 0UL; i < static_cast<size_t>(ArgsPlacement::kEnd); ++i) {
+    reserved_segments_[i].total_size = 0UL;
+    reserved_segments_[i].start_offset = 0UL;
+    reserved_segments_[i].current_offset = 0UL;
+  }
   davinci_model_->ResetDumpFsmState();
   for (size_t i = 0UL; i < task_size; ++i) {
     domi::TaskDef *const task_def = model_task_def.mutable_task(static_cast<int32_t>(i));
     if (static_cast<ModelTaskType>(task_def->type()) == ModelTaskType::MODEL_TASK_CUSTOM_KERNEL) {
       has_custom_op_ = true;
+      const domi::KernelDef &kernel_def = task_def->kernel();
+      const domi::KernelContext &context = kernel_def.context();
+      const uint32_t custom_op_index = context.op_index();
+      const OpDescPtr custom_op_desc = davinci_model_->GetOpByIndex(custom_op_index);
+      if (custom_op_desc != nullptr) {
+        const size_t input_count = custom_op_desc->GetInputsSize();
+        const size_t output_count = custom_op_desc->GetOutputsSize();
+        const size_t args_size = (input_count + output_count + 16UL) * 8UL;
+        reserved_segments_[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].total_size += args_size;
+      }
     }
 
     auto &task_info = task_list_ptr_->at(i);
@@ -1681,24 +1696,19 @@ Status ModelArgsManager::OnTaskDistributed(const size_t task_index, const TaskIn
 }
 ModelArgsManager::TriggerTypesToPolicies ModelArgsManager::GenerateTriggerTypesToCorrespondingUpdatePolicies() const {
   if (davinci_model_->IsFeatureBaseRefreshable()) {
-    return {
-        // kNoNeedUpdate 不管哪种trigger type，在初始化时总要被初始化一次，因此kInitOneTime是在所有trigger types中都有的
-        SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kInitOneTime},
-
-        // kTriggerByFm：仅在kUpdateFmAndModelIo策略中被使用
-        SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdateFmAndModelIo, kInitOneTime},
-
-        // kTriggerByFmAndIo：在kUpdateModelIo和kUpdateFmAndModelIo两种策略中被使用
-        SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime},
-
-        // KTriggerByHostInput: 在kUpdateModelIo和kUpdateFmAndModelIo和KUpdateHostInput三种策略中被使用
-        SmallVector<UpdatePolicy, kUpdatePolicyEnd>{KUpdateHostInput, kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime}};
+    TriggerTypesToPolicies result;
+    result[static_cast<uint32_t>(UpdateTriggerType::kNoNeedUpdate)] = {kInitOneTime};
+    result[static_cast<uint32_t>(UpdateTriggerType::kTriggerByFm)] = {kUpdateFmAndModelIo, kInitOneTime};
+    result[static_cast<uint32_t>(UpdateTriggerType::kTriggerByFmAndIo)] = {kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime};
+    result[static_cast<uint32_t>(UpdateTriggerType::KTriggerByHostInput)] = {KUpdateHostInput, kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime};
+    return result;
   } else {
-    return {SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kInitOneTime},
-            // kTriggerByFm： 在fm不支持刷新时，不可能出现，给一个错误值，如果出现了在外层报错
-            SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdatePolicyEnd},
-            SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdateModelIo, kInitOneTime},
-            SmallVector<UpdatePolicy, kUpdatePolicyEnd>{KUpdateHostInput, kUpdateModelIo, kInitOneTime}};
+    TriggerTypesToPolicies result;
+    result[static_cast<uint32_t>(UpdateTriggerType::kNoNeedUpdate)] = {kInitOneTime};
+    result[static_cast<uint32_t>(UpdateTriggerType::kTriggerByFm)] = {kUpdatePolicyEnd};
+    result[static_cast<uint32_t>(UpdateTriggerType::kTriggerByFmAndIo)] = {kUpdateModelIo, kInitOneTime};
+    result[static_cast<uint32_t>(UpdateTriggerType::KTriggerByHostInput)] = {KUpdateHostInput, kUpdateModelIo, kInitOneTime};
+    return result;
   }
 }
 

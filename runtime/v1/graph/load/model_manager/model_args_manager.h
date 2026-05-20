@@ -143,15 +143,6 @@ class ModelArgsManager {
   }
   };
 
-  struct ArgsAllocationResult {
-    void *host_addr;           // host args address
-    uint64_t device_addr;      // device args address
-    size_t size;               // args size
-    ArgsPlacement placement;   // args placement
-    bool is_from_reserved;     // whether allocated from reserved segment
-    uint32_t extra_pool_index; // extra memory pool index (valid when is_from_reserved=false)
-  };
-
   struct ExtraArgsPool {
     std::unique_ptr<uint8_t[]> host_addr;  // host memory
     uint64_t device_addr;                   // device memory address

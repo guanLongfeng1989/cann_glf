@@ -379,8 +379,14 @@ struct IowPaRemapInfo {
 using PisToArgs = std::array<ArgAddrAndLen, static_cast<size_t>(ArgsPlacement::kEnd)>;
 using PisToPersistentWorkspace = std::array<ArgAddrAndLen, static_cast<size_t>(ArgsPlacement::kEnd)>;
 
-// Forward declaration for ArgsAllocationResult (defined in model_args_manager.h)
-struct ArgsAllocationResult;
+struct ArgsAllocationResult {
+  void *host_addr;
+  uint64_t device_addr;
+  size_t size;
+  ArgsPlacement placement;
+  bool is_from_reserved;
+  uint32_t extra_pool_index;
+};
 
 class TaskInfo {
  public:
