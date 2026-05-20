@@ -82,6 +82,13 @@ rtMemType_t GetRtsMemoryType(const ArgsPlacement placement, const int64_t size) 
   }
 }
 
+ArgsPlacement GetArgsPlacementFromOpDesc(const OpDescPtr &op_desc) {
+  if (op_desc == nullptr) {
+    return ArgsPlacement::kArgsPlacementHbm;
+  }
+  return ArgsPlacement::kArgsPlacementHbm;
+}
+
 namespace {
 Status PlanFixedMemoryLayout(const TaskNodeMap &task_node_map,
                              const TaskArgsRefreshTypeClassifier::FixedAddrs &fixed_addrs, int64_t &total_len,
@@ -1582,7 +1589,8 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
         const size_t input_count = custom_op_desc->GetInputsSize();
         const size_t output_count = custom_op_desc->GetOutputsSize();
         const size_t args_size = (input_count + output_count + 16UL) * 8UL;
-        reserved_segments_[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].total_size += args_size;
+        const ArgsPlacement placement = GetArgsPlacementFromOpDesc(custom_op_desc);
+        reserved_segments_[static_cast<size_t>(placement)].total_size += args_size;
       }
     }
 
@@ -1696,19 +1704,16 @@ Status ModelArgsManager::OnTaskDistributed(const size_t task_index, const TaskIn
 }
 ModelArgsManager::TriggerTypesToPolicies ModelArgsManager::GenerateTriggerTypesToCorrespondingUpdatePolicies() const {
   if (davinci_model_->IsFeatureBaseRefreshable()) {
-    TriggerTypesToPolicies result;
-    result[static_cast<uint32_t>(UpdateTriggerType::kNoNeedUpdate)] = {kInitOneTime};
-    result[static_cast<uint32_t>(UpdateTriggerType::kTriggerByFm)] = {kUpdateFmAndModelIo, kInitOneTime};
-    result[static_cast<uint32_t>(UpdateTriggerType::kTriggerByFmAndIo)] = {kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime};
-    result[static_cast<uint32_t>(UpdateTriggerType::KTriggerByHostInput)] = {KUpdateHostInput, kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime};
-    return result;
+    return {
+        SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kInitOneTime},
+        SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdateFmAndModelIo, kInitOneTime},
+        SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime},
+        SmallVector<UpdatePolicy, kUpdatePolicyEnd>{KUpdateHostInput, kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime}};
   } else {
-    TriggerTypesToPolicies result;
-    result[static_cast<uint32_t>(UpdateTriggerType::kNoNeedUpdate)] = {kInitOneTime};
-    result[static_cast<uint32_t>(UpdateTriggerType::kTriggerByFm)] = {kUpdatePolicyEnd};
-    result[static_cast<uint32_t>(UpdateTriggerType::kTriggerByFmAndIo)] = {kUpdateModelIo, kInitOneTime};
-    result[static_cast<uint32_t>(UpdateTriggerType::KTriggerByHostInput)] = {KUpdateHostInput, kUpdateModelIo, kInitOneTime};
-    return result;
+    return {SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kInitOneTime},
+            SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdatePolicyEnd},
+            SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdateModelIo, kInitOneTime},
+            SmallVector<UpdatePolicy, kUpdatePolicyEnd>{KUpdateHostInput, kUpdateModelIo, kInitOneTime}};
   }
 }
 

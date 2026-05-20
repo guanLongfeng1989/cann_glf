@@ -453,6 +453,7 @@ std::vector<std::multiset<IowPaRemapInfo>> allocation_ids_to_iow_pa_remap_infos_
 };
 
 rtMemType_t GetRtsMemoryType(const ArgsPlacement placement, const int64_t size);
+ArgsPlacement GetArgsPlacementFromOpDesc(const OpDescPtr &op_desc);
 
 }  // namespace ge
 #endif  // AIR_CXX_EXECUTOR_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_MODEL_ARGS_MANAGER_H_
