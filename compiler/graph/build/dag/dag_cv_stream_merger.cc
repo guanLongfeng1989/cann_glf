@@ -9,7 +9,6 @@
  */
 
 #include "graph/build/dag/dag_cv_stream_merger.h"
-
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -18,7 +17,6 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-
 #include "graph/build/dag/dag_log.h"
 
 namespace minidag {
@@ -120,7 +118,7 @@ class CvStreamMergeSolver {
     BuildGlobalLevelLoads();
     BuildUnitSoloMass();
     MINIDAG_LOG_INFO("Use kMainStream strategy.");
-  return SolveMainStream(logical_to_physical_stream);
+    return SolveMainStream(logical_to_physical_stream);
   }
 
  private:

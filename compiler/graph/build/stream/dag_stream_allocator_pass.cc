@@ -22,51 +22,10 @@
 #include "graph/utils/node_utils.h"
 #include "graph/utils/node_adapter.h"
 
-namespace {
-
-// 判断是否是动态while body的NetOutput节点
-// 动态图上的while算子的静态body子图的NetOutput需要在stream id 0上
-bool IsDynamicWhileBodyNetOutput(const ge::GNode& node) {
-    ge::AscendString type;
-    if (node.GetType(type) != ge::GRAPH_SUCCESS || type != "NetOutput") {
-        return false;
-    }
-
-    // 转换GNode为NodePtr以使用ComputeGraph API
-    ge::NodePtr node_ptr = ge::NodeAdapter::GNode2Node(node);
-    if (node_ptr == nullptr) {
-        return false;
-    }
-
-    const auto owner_graph = node_ptr->GetOwnerComputeGraph();
-    if (owner_graph == nullptr) {
-        return false;
-    }
-
-    const auto parent_node = owner_graph->GetParentNode();
-    if (parent_node == nullptr || parent_node->GetType() != "While") {
-        return false;
-    }
-
-    // index of body_subgraph is 1
-    constexpr uint32_t kWhileBodyIndex = 1;
-    auto body_graph = ge::NodeUtils::GetSubgraph(*parent_node, kWhileBodyIndex);
-    ge::ComputeGraphPtr origin_owner_graph = owner_graph->TryGetExtAttr("part_src_graph", ge::ComputeGraphPtr());
-    auto while_owner_graph = parent_node->GetOwnerComputeGraph();
-    if (while_owner_graph == nullptr) {
-        return false;
-    }
-
-    // 动态图且来源是body子图
-    return while_owner_graph->GetGraphUnknownFlag() && (origin_owner_graph == body_graph);
-}
-
-}  // namespace
-
 namespace ge {
 
 /**
- * MiniDAG Stream Pass 核心逻辑（独立函数，可供 UT 直接调用）
+ * MiniDAG Stream Pass 核心逻辑
  */
 Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &context) {
     // 1. 空图检查
@@ -101,7 +60,7 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
         }
     }
 
-    // 环境变量 MINIDAG_STREAM_LIMIT 覆写流数上限（UT 使用）
+    // 环境变量 MINIDAG_STREAM_LIMIT 覆写流数上限
     const char* stream_limit_str = std::getenv("MINIDAG_STREAM_LIMIT");
     if (stream_limit_str != nullptr) {
         // MINIDAG_STREAM_LIMIT=8 表示8个物理流，对应max_stream_id=7（0-based）
@@ -140,7 +99,7 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
         ? multi_stream_mode.substr(0UL, colon_pos)
         : "";
 
-    // 环境变量 MINIDAG_MERGE_STRATEGY 覆写策略（UT 使用）
+    // 环境变量 MINIDAG_MERGE_STRATEGY 覆写策略
     const char* strategy_str = std::getenv("MINIDAG_MERGE_STRATEGY");
     std::string effective_strategy = (strategy_str != nullptr) ? std::string(strategy_str) : algo_name;
     if (effective_strategy == "MainStream") {
@@ -168,16 +127,6 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
     if (ret != GRAPH_SUCCESS) {
         GELOGE(FAILED, "RefreshStreamIdsToGE failed: ret=%d", ret);
         return FAILED;
-    }
-
-    // 8. 处理动态while body的NetOutput节点（强制stream 0）
-    // 动态图上的while算子的静态body子图的NetOutput需要在stream id 0上
-    for (const auto& node : graph->GetDirectNode()) {
-        if (IsDynamicWhileBodyNetOutput(node)) {
-            int64_t old_stream_id = context.GetStreamId(node);
-            context.SetStreamId(node, 0);  // 强制设置到main stream (stream 0)
-            GELOGI("Dynamic while body NetOutput node: stream_id changed from %ld to 0", old_stream_id);
-        }
     }
 
     return SUCCESS;
