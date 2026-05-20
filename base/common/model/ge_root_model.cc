@@ -605,6 +605,7 @@ std::shared_ptr<GeRootModel> GeRootModel::Fork() {
   ge_root_model->op_master_device_so_set_ = this->op_master_device_so_set_;
   ge_root_model->autofuse_so_set_ = this->autofuse_so_set_;
   ge_root_model->custom_op_so_set_ = this->custom_op_so_set_;
+  ge_root_model->custom_op_registry_ = this->custom_op_registry_;
   return ge_root_model;
 }
 }  // namespace ge
