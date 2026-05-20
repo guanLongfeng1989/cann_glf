@@ -16,7 +16,7 @@
 #include <map>
 #include <functional>
 
-#include "op.h"
+#include "rts_op.h"
 
 namespace cce {
 namespace runtime {

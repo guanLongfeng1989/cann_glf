@@ -11,7 +11,7 @@
 #ifndef RTS_ENGINE_OP_CMO_ADDR_OP_H
 #define RTS_ENGINE_OP_CMO_ADDR_OP_H
 
-#include "../op.h"
+#include "../rts_op.h"
 
 using namespace ge;
 using namespace std;

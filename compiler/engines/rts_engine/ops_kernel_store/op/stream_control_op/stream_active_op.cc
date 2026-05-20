@@ -10,7 +10,7 @@
 #include "stream_active_op.h"
 
 #include "graph/debug/ge_attr_define.h"
-#include "op_factory.h"
+#include "rts_op_factory.h"
 #include "common/util/log.h"
 #include "../../../inc/framework/common/runtime_model_ge.h"
 
