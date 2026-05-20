@@ -18,7 +18,7 @@
 #include "ge_tensor_cache.h"
 #include "single_op/executor/stream_executor.h"
 #include "error_codes_inner.h"
-#include "utils/string_utils.h"
+#include "utils/acl_string_utils.h"
 #include "utils/array_utils.h"
 #include "framework/runtime/gert_api.h"
 #include "framework/runtime/subscriber/global_profiler.h"
