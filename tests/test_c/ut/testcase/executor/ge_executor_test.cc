@@ -195,7 +195,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseLoadModelFromData) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -206,18 +206,18 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseLoadModelFromData) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
-    }).AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, 101, model);
-    }).AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, 102, model);
-    }).AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, 103, model);
-    }).AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, 301, model);
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op2", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).Build();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op2", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).Build();
 
   EXPECT_CALL(MmpaStubMock::GetInstance(), mmMalloc(_)).WillRepeatedly(Invoke(mmMalloc_Normal_Invoke));
   GeInitialize();
@@ -297,7 +297,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseModelExec) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -308,19 +308,19 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseModelExec) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionNormal(model); })
-      .AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionNormal(model); })
+      .AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
-    }).AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, 101, model);
-    }).AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, 102, model);
-    }).AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, 103, model);
-    }).AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, 301, model);
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op2", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).Build();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op2", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).Build();
 
   GeInitialize();
   int test = 1;
@@ -443,7 +443,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseModelExecErr) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -454,18 +454,18 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseModelExecErr) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
-    }).AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, 101, model);
-    }).AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, 102, model);
-    }).AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, 103, model);
-    }).AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, 301, model);
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op2", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).Build();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op2", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).Build();
 
   GeInitialize();
   uint32_t model_id = 0;
@@ -535,7 +535,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseModelExecErr_InvalidInputNums) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -546,19 +546,19 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseModelExecErr_InvalidInputNums) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
-    }).AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, 101, model);
-    }).AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, 102, model);
-    }).AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, 103, model);
-    }).AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, 301, model);
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddInputDesc("op2", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op3", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).Build();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddInputDesc("op2", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op3", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).Build();
 
   GeInitialize();
   uint32_t model_id = 0;
@@ -619,7 +619,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseModelExecErr_ExecModelFail) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -630,19 +630,19 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseModelExecErr_ExecModelFail) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
-    }).AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, 101, model);
-    }).AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, 102, model);
-    }).AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, 103, model);
-    }).AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, 301, model);
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddInputDesc("op2", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op3", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).Build();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddInputDesc("op2", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op3", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).Build();
 
   GeInitialize();
   uint32_t model_id = 0;
@@ -712,7 +712,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCase_ModelExecuteInner) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -723,8 +723,8 @@ TEST_F(UtestGEExecutorTest, GeExecutorCase_ModelExecuteInner) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op2", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).Build();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op2", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).Build();
 
   GeInitialize();
   int test = 1;
@@ -827,7 +827,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCase2LoadModelFromData) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -838,18 +838,18 @@ TEST_F(UtestGEExecutorTest, GeExecutorCase2LoadModelFromData) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
-    }).AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, 101, model);
-    }).AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, 102, model);
-    }).AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, 103, model);
-    }).AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, 301, model);
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op2", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).BuildMdlErr();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op2", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).BuildMdlErr();
 
   GeInitialize();
   uint32_t model_id = 0;
@@ -881,7 +881,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCase1LoadModelFromDataErr) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -892,18 +892,18 @@ TEST_F(UtestGEExecutorTest, GeExecutorCase1LoadModelFromDataErr) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
-    }).AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, 101, model);
-    }).AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, 102, model);
-    }).AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, 103, model);
-    }).AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, 301, model);
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op2", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).Build();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op2", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).Build();
 
   GeInitialize();
   int test = 1;
@@ -945,7 +945,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCase2LoadModelFromDataErr) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -956,18 +956,18 @@ TEST_F(UtestGEExecutorTest, GeExecutorCase2LoadModelFromDataErr) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
-    }).AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, 101, model);
-    }).AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, 102, model);
-    }).AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, 103, model);
-    }).AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, 301, model);
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op2", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).Build();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op2", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).Build();
 
   GeInitialize();
   int test = 1;
@@ -1046,7 +1046,7 @@ TEST_F(UtestGEExecutorTest, LoadDataFromFile_fileLen_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -1057,18 +1057,18 @@ TEST_F(UtestGEExecutorTest, LoadDataFromFile_fileLen_Abnormal) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
-    }).AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, 101, model);
-    }).AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, 102, model);
-    }).AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, 103, model);
-    }).AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, 301, model);
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op2", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).Build();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op2", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).Build();
 
   // write modelBuilder to file
   std::string fileName;
@@ -1089,7 +1089,7 @@ TEST_F(UtestGEExecutorTest, LoadDataFromFile_file_path_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -1100,18 +1100,18 @@ TEST_F(UtestGEExecutorTest, LoadDataFromFile_file_path_Abnormal) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
-    }).AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, 101, model);
-    }).AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, 102, model);
-    }).AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, 103, model);
-    }).AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, 301, model);
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op2", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).Build();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op2", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).Build();
 
   // write modelBuilder to file
   std::string fileName;
@@ -1133,7 +1133,7 @@ TEST_F(UtestGEExecutorTest, PRE_MODEL_DESC_rtMalloc_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -1169,7 +1169,7 @@ TEST_F(UtestGEExecutorTest, PRE_MODEL_DESC_rtMemcpy_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -1205,7 +1205,7 @@ TEST_F(UtestGEExecutorTest, DYNAMIC_TASK_DESC_rtMalloc_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, MALLOC_SIZE_INVALID, model);
     }).Build();
 
@@ -1232,7 +1232,7 @@ TEST_F(UtestGEExecutorTest, DYNAMIC_TASK_DESC_rtMemcpy_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, MEMCPY_SIZE_INVALID, model);
     }).Build();
 
@@ -1259,7 +1259,7 @@ TEST_F(UtestGEExecutorTest, TBE_KERNELS_rtMalloc_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, MALLOC_SIZE_INVALID, model);
     }).Build();
 
@@ -1286,7 +1286,7 @@ TEST_F(UtestGEExecutorTest, TBE_KERNELS_rtMemcpy_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, MEMCPY_SIZE_INVALID, model);
     }).Build();
 
@@ -1313,7 +1313,7 @@ TEST_F(UtestGEExecutorTest, TASK_PARAM_rtMalloc_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, MALLOC_SIZE_INVALID, model);
     }).Build();
 
@@ -1340,7 +1340,7 @@ TEST_F(UtestGEExecutorTest, TASK_PARAM_rtMemcpy_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, MEMCPY_SIZE_INVALID, model);
     }).Build();
 
@@ -1367,7 +1367,7 @@ TEST_F(UtestGEExecutorTest, WEIGHTS_DATA_rtMalloc_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, MALLOC_SIZE_INVALID, model);
     }).Build();
 
@@ -1394,7 +1394,7 @@ TEST_F(UtestGEExecutorTest, WEIGHTS_DATA_rtMemcpy_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, MEMCPY_SIZE_INVALID, model);
     }).Build();
 
@@ -1421,7 +1421,7 @@ TEST_F(UtestGEExecutorTest, STATIC_TASK_DESC_rtMalloc_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, MALLOC_SIZE_INVALID, model);
     }).Build();
 
@@ -1448,7 +1448,7 @@ TEST_F(UtestGEExecutorTest, STATIC_TASK_DESC_rtMemcpy_Abnormal) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, MEMCPY_SIZE_INVALID, model);
     }).Build();
 
@@ -1475,7 +1475,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseGetPartitionSize) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -1486,18 +1486,18 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseGetPartitionSize) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
-    }).AddPartition(TBE_KERNELS, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TBE_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(101, 101, model);
-    }).AddPartition(TASK_PARAM, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::TASK_PARAM, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(201, 102, model);
-    }).AddPartition(WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::WEIGHTS_DATA, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(31, 103, model);
-    }).AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(45, 301, model);
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op2", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).Build();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op2", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).Build();
 
   // write modelBuilder to file
   std::string fileName;
@@ -1529,7 +1529,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseGetPartitionSize) {
 
 TEST_F(UtestGEExecutorTest, GeExecutorNoPartition) {
   ExeModelBuilder modelBuilder;
-  modelBuilder.AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
     }).Build();
 
@@ -1555,7 +1555,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorNoPartition) {
 
 TEST_F(UtestGEExecutorTest, GeExecutorPartitionSizeInvalid) {
   ExeModelBuilder modelBuilder;
-  modelBuilder.AddPartition(DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::DYNAMIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
     (void)model;
     }).Build();
 
@@ -1637,7 +1637,7 @@ TEST_F(UtestGEExecutorTest, PartitionInfo_mem_size_is_zero) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -1673,7 +1673,7 @@ TEST_F(UtestGEExecutorTest, PartitionInfo_type_not_exist) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -1684,7 +1684,7 @@ TEST_F(UtestGEExecutorTest, PartitionInfo_type_not_exist) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(CUST_AICPU_KERNELS, [] (std::vector<uint8_t> &model) {
+    }).AddPartition(ge::CUST_AICPU_KERNELS, [] (std::vector<uint8_t> &model) {
       GenerateEleForModel(0, 100, model);
     }).Build();
 
@@ -1729,7 +1729,7 @@ void StubModelInOutPartitionAbnormal1(std::vector<uint8_t> &model) {
 TEST_F(UtestGEExecutorTest, ParseModelIoDescInfo_WithMemoryErr) {
   ExeModelBuilder modelBuilder;
 
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -1740,7 +1740,7 @@ TEST_F(UtestGEExecutorTest, ParseModelIoDescInfo_WithMemoryErr) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(MODEL_INOUT_INFO, [] (std::vector<uint8_t> &model) { StubModelInOutPartitionAbnormal1(model); })
+    }).AddPartition(ge::MODEL_INOUT_INFO, [] (std::vector<uint8_t> &model) { StubModelInOutPartitionAbnormal1(model); })
       .Build();
 
   std::string fileName;
@@ -1783,7 +1783,7 @@ void StubModelInOutPartitionAbnormal2(std::vector<uint8_t> &model) {
 TEST_F(UtestGEExecutorTest, ParseModelIoDescInfo_WithInternalErr) {
   ExeModelBuilder modelBuilder;
 
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -1794,7 +1794,7 @@ TEST_F(UtestGEExecutorTest, ParseModelIoDescInfo_WithInternalErr) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddPartition(MODEL_INOUT_INFO, [] (std::vector<uint8_t> &model) { StubModelInOutPartitionAbnormal2(model); })
+    }).AddPartition(ge::MODEL_INOUT_INFO, [] (std::vector<uint8_t> &model) { StubModelInOutPartitionAbnormal2(model); })
       .Build();
 
   std::string fileName;
@@ -1820,7 +1820,7 @@ void *CreatModelDbgHandleMock1() {
 
 TEST_F(UtestGEExecutorTest, CreateModelDbgHandle_NotNULL) {
   ExeModelBuilder modelBuilder;
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -1864,7 +1864,7 @@ TEST_F(UtestGEExecutorTest, CreateModelDbgHandle_NotNULL) {
 
 TEST_F(UtestGEExecutorTest, Parse_IO_Size_WithSmallerSize) {
   ExeModelBuilder modelBuilder;
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -1874,7 +1874,7 @@ TEST_F(UtestGEExecutorTest, Parse_IO_Size_WithSmallerSize) {
       .model_interrupt = 0,
     };
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-  }).AddPartition(MODEL_INOUT_INFO, [] (std::vector<uint8_t> &model) {
+  }).AddPartition(ge::MODEL_INOUT_INFO, [] (std::vector<uint8_t> &model) {
     GenerateEleForModel(0, 6, model);
   }).Build();
 
@@ -1890,7 +1890,7 @@ TEST_F(UtestGEExecutorTest, Parse_IO_Size_WithSmallerSize) {
 
 TEST_F(UtestGEExecutorTest, Parse_IO_Size_Abnormal_WithBiggerSize) {
   ExeModelBuilder modelBuilder;
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -1900,7 +1900,7 @@ TEST_F(UtestGEExecutorTest, Parse_IO_Size_Abnormal_WithBiggerSize) {
       .model_interrupt = 0,
     };
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-  }).AddPartition(MODEL_INOUT_INFO, [] (std::vector<uint8_t> &model) {
+  }).AddPartition(ge::MODEL_INOUT_INFO, [] (std::vector<uint8_t> &model) {
     GenerateEleForModel(0, 206, model);
   }).Build();
 
@@ -1917,7 +1917,7 @@ TEST_F(UtestGEExecutorTest, Parse_IO_Size_Abnormal_WithBiggerSize) {
 TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendNormal) {
   ExeModelBuilder modelBuilder;
   modelBuilder
-      .AddPartition(PRE_MODEL_DESC,
+      .AddPartition(ge::PRE_MODEL_DESC,
                     [](std::vector<uint8_t> &model) {
                       ModelDesc desc = {
                           .task_num = 1,
@@ -1929,7 +1929,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendNormal) {
                       };
                       std::copy_n((uint8_t *)(&desc), sizeof(ModelDesc), std::back_inserter(model));
                     })
-      .AddPartition(PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionNormal(model); })
+      .AddPartition(ge::PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionNormal(model); })
       .Build();
 
   GeInitialize();
@@ -1957,7 +1957,7 @@ void StubExtendPartitionAbnormal01(std::vector<uint8_t> &model) {
 TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendInvalidModelExtendHead) {
   ExeModelBuilder modelBuilder;
   modelBuilder
-      .AddPartition(PRE_MODEL_DESC,
+      .AddPartition(ge::PRE_MODEL_DESC,
                     [](std::vector<uint8_t> &model) {
                       ModelDesc desc = {
                           .task_num = 1,
@@ -1969,7 +1969,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendInvalidModelExtend
                       };
                       std::copy_n((uint8_t *)(&desc), sizeof(ModelDesc), std::back_inserter(model));
                     })
-      .AddPartition(PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal01(model); })
+      .AddPartition(ge::PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal01(model); })
       .Build();
 
   GeInitialize();
@@ -1995,7 +1995,7 @@ void StubExtendPartitionAbnormal02(std::vector<uint8_t> &model) {
 TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendAbnormalInvalidMagicNumber) {
   ExeModelBuilder modelBuilder;
   modelBuilder
-      .AddPartition(PRE_MODEL_DESC,
+      .AddPartition(ge::PRE_MODEL_DESC,
                     [](std::vector<uint8_t> &model) {
                       ModelDesc desc = {
                           .task_num = 1,
@@ -2007,7 +2007,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendAbnormalInvalidMag
                       };
                       std::copy_n((uint8_t *)(&desc), sizeof(ModelDesc), std::back_inserter(model));
                     })
-      .AddPartition(PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal02(model); })
+      .AddPartition(ge::PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal02(model); })
       .Build();
 
   GeInitialize();
@@ -2041,7 +2041,7 @@ void StubExtendPartitionAbnormal03(std::vector<uint8_t> &model) {
 TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendAbnormalInvalidTotalSize) {
   ExeModelBuilder modelBuilder;
   modelBuilder
-      .AddPartition(PRE_MODEL_DESC,
+      .AddPartition(ge::PRE_MODEL_DESC,
                     [](std::vector<uint8_t> &model) {
                       ModelDesc desc = {
                           .task_num = 1,
@@ -2053,7 +2053,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendAbnormalInvalidTot
                       };
                       std::copy_n((uint8_t *)(&desc), sizeof(ModelDesc), std::back_inserter(model));
                     })
-      .AddPartition(PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal03(model); })
+      .AddPartition(ge::PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal03(model); })
       .Build();
 
   GeInitialize();
@@ -2087,7 +2087,7 @@ void StubExtendPartitionAbnormal04(std::vector<uint8_t> &model) {
 TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendAbnormalInvalidTlvLen) {
   ExeModelBuilder modelBuilder;
   modelBuilder
-      .AddPartition(PRE_MODEL_DESC,
+      .AddPartition(ge::PRE_MODEL_DESC,
                     [](std::vector<uint8_t> &model) {
                       ModelDesc desc = {
                           .task_num = 1,
@@ -2099,7 +2099,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendAbnormalInvalidTlv
                       };
                       std::copy_n((uint8_t *)(&desc), sizeof(ModelDesc), std::back_inserter(model));
                     })
-      .AddPartition(PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal04(model); })
+      .AddPartition(ge::PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal04(model); })
       .Build();
 
   GeInitialize();
@@ -2133,7 +2133,7 @@ void StubExtendPartitionAbnormal05(std::vector<uint8_t> &model) {
 TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendAbnormalInvalidTlvListLen) {
   ExeModelBuilder modelBuilder;
   modelBuilder
-      .AddPartition(PRE_MODEL_DESC,
+      .AddPartition(ge::PRE_MODEL_DESC,
                     [](std::vector<uint8_t> &model) {
                       ModelDesc desc = {
                           .task_num = 1,
@@ -2145,7 +2145,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendAbnormalInvalidTlv
                       };
                       std::copy_n((uint8_t *)(&desc), sizeof(ModelDesc), std::back_inserter(model));
                     })
-      .AddPartition(PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal05(model); })
+      .AddPartition(ge::PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal05(model); })
       .Build();
 
   GeInitialize();
@@ -2179,7 +2179,7 @@ void StubExtendPartitionAbnormal06(std::vector<uint8_t> &model) {
 TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendAbnormalInvalidTotalSizeZero) {
   ExeModelBuilder modelBuilder;
   modelBuilder
-      .AddPartition(PRE_MODEL_DESC,
+      .AddPartition(ge::PRE_MODEL_DESC,
                     [](std::vector<uint8_t> &model) {
                       ModelDesc desc = {
                           .task_num = 1,
@@ -2191,7 +2191,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendAbnormalInvalidTot
                       };
                       std::copy_n((uint8_t *)(&desc), sizeof(ModelDesc), std::back_inserter(model));
                     })
-      .AddPartition(PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal06(model); })
+      .AddPartition(ge::PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal06(model); })
       .Build();
 
   GeInitialize();
@@ -2225,7 +2225,7 @@ void StubExtendPartitionAbnormal07(std::vector<uint8_t> &model) {
 TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendAbnormalInvalidLen) {
   ExeModelBuilder modelBuilder;
   modelBuilder
-      .AddPartition(PRE_MODEL_DESC,
+      .AddPartition(ge::PRE_MODEL_DESC,
                     [](std::vector<uint8_t> &model) {
                       ModelDesc desc = {
                           .task_num = 1,
@@ -2237,7 +2237,7 @@ TEST_F(UtestGEExecutorTest, GeExecutorCaseParseModelDescExtendAbnormalInvalidLen
                       };
                       std::copy_n((uint8_t *)(&desc), sizeof(ModelDesc), std::back_inserter(model));
                     })
-      .AddPartition(PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal07(model); })
+      .AddPartition(ge::PRE_MODEL_DESC_EXTEND, [](std::vector<uint8_t> &model) { StubExtendPartitionAbnormal07(model); })
       .Build();
 
   GeInitialize();
@@ -2259,7 +2259,7 @@ TEST_F(UtestGEExecutorTest, GeExecutor_mmMallocFailed) {
   std::vector<uint64_t> dims1 = {1, 2, 3};
   std::vector<uint64_t> dims2 = {};
   std::vector<std::pair<uint64_t, uint64_t>> shapeRange = {{1, 2}, {2, 5}};
-  modelBuilder.AddPartition(PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::PRE_MODEL_DESC, [] (std::vector<uint8_t> &model) {
     ModelDesc desc = {
       .task_num = 1,
       .workspace_size = 100,
@@ -2270,8 +2270,8 @@ TEST_F(UtestGEExecutorTest, GeExecutor_mmMallocFailed) {
     };
 
   std::copy_n((uint8_t*)(&desc), sizeof(ModelDesc), std::back_inserter(model));
-    }).AddInputDesc("op1", 10, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange
-     ).AddOutputDesc("op2", 8, FORMAT_CHWN, DT_FLOAT, dims1, dims2, shapeRange).Build();
+    }).AddInputDesc("op1", 10, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange
+     ).AddOutputDesc("op2", 8, ge::FORMAT_CHWN, ge::DT_FLOAT, dims1, dims2, shapeRange).Build();
   GeInitialize();
   uint32_t model_id = 0;
   ModelData model_data;
@@ -2296,7 +2296,7 @@ TEST_F(UtestGEExecutorTest, GeExecutor_mmMallocFailed) {
 
 TEST_F(UtestGEExecutorTest, ForDump_StaticTaskSize_Set_Normal) {
   ExeModelBuilder modelBuilder;
-  modelBuilder.AddPartition(STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
+  modelBuilder.AddPartition(ge::STATIC_TASK_DESC, [] (std::vector<uint8_t> &model) {
     GenerateEleForModel(45, 301, model);
   }).Build();
 
