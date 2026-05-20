@@ -178,6 +178,20 @@ HcclResult HcceSetOpParamGraphModeDataType(OpParamGraphModePtr opParam, HcclData
   return DlHcclFunction::get_instance().dlHcclSetOpParamGraphModeDataType(opParam, dataType);
 }
 
+HcclResult HcceSetOpParamGraphModeGroup(OpParamGraphModePtr opParam, const char *group) {
+  CHK_PRT_RET(DlHcclFunction::get_instance().init() != HCCL_SUCCESS, HCCL_ERROR("DlHcclFunction::get_instance().init() fail \n"),
+              HCCL_E_PARA);
+
+  return DlHcclFunction::get_instance().dlHcclSetOpParamGraphModeGroup(opParam, group);
+}
+
+HcclResult HcceSetOpParamGraphModeReduceOp(OpParamGraphModePtr opParam, HcclReduceOp reduceOp) {
+  CHK_PRT_RET(DlHcclFunction::get_instance().init() != HCCL_SUCCESS, HCCL_ERROR("DlHcclFunction::get_instance().init() fail \n"),
+              HCCL_E_PARA);
+
+  return DlHcclFunction::get_instance().dlHcclSetOpParamGraphModeReduceOp(opParam, reduceOp);
+}
+
 HcclResult HcceSetAivSelectOpParamGraphMode(OpParamGraphModePtr opParam, u32 aivCoreLimit) {
   CHK_PRT_RET(DlHcclFunction::get_instance().init() != HCCL_SUCCESS, HCCL_ERROR("DlHcclFunction::get_instance().init() fail \n"),
               HCCL_E_PARA);
