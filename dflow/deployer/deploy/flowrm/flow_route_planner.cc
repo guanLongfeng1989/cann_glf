@@ -12,7 +12,7 @@
 #include "common/checker.h"
 #include "graph/ge_context.h"
 #include "deploy/flowrm/network_manager.h"
-#include "deploy/resource/resource_manager.h"
+#include "deploy/resource/deployer_resource_manager.h"
 #include "dflow/flow_graph/data_flow_attr_define.h"
 
 namespace ge {

@@ -12,7 +12,7 @@
 #include <fstream>
 #include <regex>
 #include <set>
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "common/udf_log.h"
 #include "common/scope_guard.h"
 #include "mmpa/mmpa_api.h"

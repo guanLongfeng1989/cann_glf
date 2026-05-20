@@ -9,9 +9,9 @@
  */
 
 #include "common/debug/log.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "common/plugin/ge_make_unique_util.h"
-#include "deploy/resource/resource_manager.h"
+#include "deploy/resource/deployer_resource_manager.h"
 #include "deploy/deployer/deployer_proxy.h"
 
 namespace ge {

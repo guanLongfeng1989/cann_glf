@@ -15,7 +15,7 @@
 #include "flow_func/meta_multi_func.h"
 #include "flow_func/meta_params.h"
 #include "flow_func/meta_run_context.h"
-#include "llm_common/cache_manager.h"
+#include "llm_common/udf_cache_manager.h"
 #include "llm_common/cluster_manager.h"
 
 namespace FlowFunc {

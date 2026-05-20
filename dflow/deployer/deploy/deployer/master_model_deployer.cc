@@ -17,7 +17,7 @@
 #include "deploy/deployer/heterogeneous_model_deployer.h"
 #include "deploy/flowrm/network_manager.h"
 #include "deploy/flowrm/heterogeneous_exchange_deployer.h"
-#include "deploy/resource/resource_manager.h"
+#include "deploy/resource/deployer_resource_manager.h"
 #include "deploy/resource/heterogeneous_deploy_planner.h"
 #include "deploy/resource/deployer_port_distributor.h"
 #include "dflow/base/exec_runtime/execution_runtime.h"
@@ -31,7 +31,7 @@
 #include "common/data_flow/queue/heterogeneous_exchange_service.h"
 #include "deploy/deployer/deployer_authentication.h"
 #include "deploy/abnormal_status_handler/device_abnormal_status_handler.h"
-#include "common/utils/memory_statistic_manager.h"
+#include "common/utils/deployer_memory_statistic_manager.h"
 #include "common/profiling/profiling_properties.h"
 
 namespace ge {

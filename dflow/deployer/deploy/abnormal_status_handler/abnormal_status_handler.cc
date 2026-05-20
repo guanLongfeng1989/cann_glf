@@ -15,7 +15,7 @@
 #include "mmpa/mmpa_api.h"
 #include "framework/common/util.h"
 #include "deploy/deployer/heterogeneous_model_deployer.h"
-#include "deploy/resource/resource_manager.h"
+#include "deploy/resource/deployer_resource_manager.h"
 #include "securec.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
 

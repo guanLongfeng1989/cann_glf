@@ -17,7 +17,7 @@
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "model_deploy_resource.h"
 #include "endpoint.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "common/checker.h"
 #include "proto/flow_model.pb.h"
 #include "graph/utils/graph_utils.h"

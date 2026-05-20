@@ -24,7 +24,7 @@
 #include "deploy/flowrm/flow_route_planner.h"
 #include "common/data_flow/queue/heterogeneous_exchange_service.h"
 #include "dflow/base/utils/process_utils.h"
-#include "deploy/resource/resource_manager.h"
+#include "deploy/resource/deployer_resource_manager.h"
 #include "deploy/flowrm/flow_route_manager.h"
 #include "deploy/resource/heterogeneous_deploy_planner.h"
 #include "executor/executor_context.h"

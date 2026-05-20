@@ -17,7 +17,7 @@
 #include "common/thread_pool/thread_pool.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
 #include "deploy/deployer/deploy_context.h"
-#include "deploy/resource/resource_manager.h"
+#include "deploy/resource/deployer_resource_manager.h"
 #include "deploy/flowrm/flow_route_manager.h"
 #include "deploy/flowrm/flow_route_planner.h"
 #include "deploy/model_send/flow_model_sender.h"
