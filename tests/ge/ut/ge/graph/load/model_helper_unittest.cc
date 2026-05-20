@@ -14,7 +14,13 @@
 #include <algorithm>
 #include <cstring>
 #include <cstdlib>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <fstream>
+#include <mutex>
+#include <set>
+#include <thread>
 #include <utility>
 #include "mmpa/mmpa_api.h"
 #include "macro_utils/dt_public_scope.h"
@@ -67,6 +73,37 @@ constexpr const char *kPortableOpSerializeFailTypeForModelHelper = "ModelHelperP
 constexpr const char *kNonPortableOpTypeForModelHelper = "ModelHelperNonPortableOpForUt";
 constexpr const char *kUnregisteredPortableOpTypeForModelHelper = "ModelHelperUnregisteredPortableOpForUt";
 const std::vector<uint8_t> kPortableKernelBinForModelHelper = {0x11U, 0x22U, 0x33U};
+std::atomic<size_t> g_custom_op_loader_dlopen_hook_count{0U};
+std::mutex g_custom_op_loader_dlopen_hook_mutex;
+std::condition_variable g_custom_op_loader_dlopen_hook_cv;
+bool g_custom_op_loader_release_dlopen_hook = false;
+
+void BlockingCustomOpLoaderDlopenHookForUt() {
+  {
+    std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_hook_mutex);
+    ++g_custom_op_loader_dlopen_hook_count;
+    g_custom_op_loader_dlopen_hook_cv.notify_all();
+    g_custom_op_loader_dlopen_hook_cv.wait(lock, [] { return g_custom_op_loader_release_dlopen_hook; });
+  }
+}
+
+class ScopedCustomOpLoaderDlopenHookForUt {
+ public:
+  ScopedCustomOpLoaderDlopenHookForUt() {
+    g_custom_op_loader_dlopen_hook_count = 0U;
+    g_custom_op_loader_release_dlopen_hook = false;
+    CustomOpSoLoader::SetDlopenHookForTest(BlockingCustomOpLoaderDlopenHookForUt);
+  }
+
+  ~ScopedCustomOpLoaderDlopenHookForUt() {
+    {
+      std::lock_guard<std::mutex> lock(g_custom_op_loader_dlopen_hook_mutex);
+      g_custom_op_loader_release_dlopen_hook = true;
+    }
+    g_custom_op_loader_dlopen_hook_cv.notify_all();
+    CustomOpSoLoader::SetDlopenHookForTest(nullptr);
+  }
+};
 
 static bool FindNotLoadedSystemSoForModelHelperUt(std::string &so_path) {
   const std::vector<std::string> so_dirs = {"/lib/aarch64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/lib/x86_64-linux-gnu",
@@ -81,6 +118,31 @@ static bool FindNotLoadedSystemSoForModelHelperUt(std::string &so_path) {
       }
       so_path = candidate;
       return true;
+    }
+  }
+  return false;
+}
+
+static bool FindTwoReadableSystemSosForModelHelperUt(std::string &first_so_path, std::string &second_so_path) {
+  const std::vector<std::string> so_dirs = {"/lib/aarch64-linux-gnu", "/usr/lib/aarch64-linux-gnu",
+                                            "/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu",
+                                            "/lib64", "/usr/lib64"};
+  const std::vector<std::string> so_names = {"libz.so.1", "liblzma.so.5", "libbz2.so.1.0", "libuuid.so.1",
+                                             "libffi.so.8", "libcrypt.so.1", "libm.so.6"};
+  std::set<std::string> found_paths;
+  for (const auto &so_dir : so_dirs) {
+    for (const auto &so_name : so_names) {
+      const std::string candidate = so_dir + "/" + so_name;
+      if ((found_paths.find(candidate) != found_paths.end()) || (mmAccess2(candidate.c_str(), M_R_OK) != EN_OK)) {
+        continue;
+      }
+      if (first_so_path.empty()) {
+        first_so_path = candidate;
+      } else {
+        second_so_path = candidate;
+        return true;
+      }
+      (void)found_paths.emplace(candidate);
     }
   }
   return false;
@@ -1706,17 +1768,22 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderLoadSuccessAndCleanupShouldReleaseHandl
   std::string fd_path;
   {
     CustomOpSoLoader loader;
-    ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}), SUCCESS);
+    std::vector<CustomOpSoHandlePtr> loaded_handles;
+    ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}, loaded_handles), SUCCESS);
+    ASSERT_EQ(loaded_handles.size(), 1U);
     ASSERT_EQ(loader.loaded_states_.size(), 1U);
     so_key = loader.loaded_states_.begin()->first;
-    const auto &state = loader.loaded_states_.begin()->second;
-    ASSERT_NE(state.handle, nullptr);
-    ASSERT_NE(state.mem_fd, -1);
-    fd_path = BuildProcFdPathForModelHelperUt(state.mem_fd);
+    EXPECT_EQ(so_key, loaded_handles[0]->GetFingerprintKey());
+    EXPECT_EQ(loaded_handles[0]->GetSoName(), "libcustom_op_loader_fallback_ut.so");
+    ASSERT_NE(loaded_handles[0]->GetHandle(), nullptr);
+    ASSERT_NE(loaded_handles[0]->mem_fd_, -1);
+    fd_path = BuildProcFdPathForModelHelperUt(loaded_handles[0]->mem_fd_);
     ASSERT_EQ(mmAccess2(fd_path.c_str(), M_F_OK), EN_OK);
 
     loader.Cleanup();
     EXPECT_TRUE(loader.loaded_states_.empty());
+    EXPECT_EQ(mmAccess2(fd_path.c_str(), M_F_OK), EN_OK);
+    loaded_handles.clear();
   }
 
   EXPECT_FALSE(so_key.empty());
@@ -1741,7 +1808,9 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderShouldIgnoreLegacyCacheDirEnvAndNeverWr
   const std::string expected_disk_so_path = cache_dir + "/vendor_ut_libcustom_op_loader_cache_env_ut.so";
   {
     CustomOpSoLoader loader;
-    ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}), SUCCESS);
+    std::vector<CustomOpSoHandlePtr> loaded_handles;
+    ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}, loaded_handles), SUCCESS);
+    ASSERT_EQ(loaded_handles.size(), 1U);
     ASSERT_EQ(loader.loaded_states_.size(), 1U);
     EXPECT_NE(mmAccess2(expected_disk_so_path.c_str(), M_F_OK), EN_OK);
     loader.Cleanup();
@@ -1753,7 +1822,7 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderShouldIgnoreLegacyCacheDirEnvAndNeverWr
   (void)mmRmdir(cache_dir.c_str());
 }
 
-TEST_F(UtestModelHelper, CustomOpSoLoaderLoadSamePathSameContentSkipsReload) {
+TEST_F(UtestModelHelper, CustomOpSoLoaderLoadSameContentReturnsSameLeaseFromWeakCache) {
   std::string source_so_path;
   ASSERT_TRUE(FindNotLoadedSystemSoForModelHelperUt(source_so_path));
   std::vector<char_t> so_data;
@@ -1763,65 +1832,233 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderLoadSamePathSameContentSkipsReload) {
 
   {
     CustomOpSoLoader loader;
-    ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}), SUCCESS);
+    std::vector<CustomOpSoHandlePtr> first_loaded_handles;
+    ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}, first_loaded_handles), SUCCESS);
+    ASSERT_EQ(first_loaded_handles.size(), 1U);
     ASSERT_EQ(loader.loaded_states_.size(), 1U);
     const auto first_it = loader.loaded_states_.begin();
     const auto first_key = first_it->first;
-    const auto first_state = first_it->second;
-    ASSERT_NE(first_state.handle, nullptr);
-    ASSERT_NE(first_state.mem_fd, -1);
-    ASSERT_EQ(mmAccess2(BuildProcFdPathForModelHelperUt(first_state.mem_fd).c_str(), M_F_OK), EN_OK);
+    ASSERT_FALSE(first_key.empty());
+    ASSERT_EQ(first_key.size(), 64U);
+    ASSERT_NE(first_loaded_handles[0]->GetHandle(), nullptr);
+    ASSERT_NE(first_loaded_handles[0]->mem_fd_, -1);
+    ASSERT_EQ(mmAccess2(BuildProcFdPathForModelHelperUt(first_loaded_handles[0]->mem_fd_).c_str(), M_F_OK), EN_OK);
 
-    ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}), SUCCESS);
+    std::vector<CustomOpSoHandlePtr> second_loaded_handles;
+    ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}, second_loaded_handles), SUCCESS);
+    ASSERT_EQ(second_loaded_handles.size(), 1U);
     ASSERT_EQ(loader.loaded_states_.size(), 1U);
     const auto second_it = loader.loaded_states_.find(first_key);
     ASSERT_NE(second_it, loader.loaded_states_.end());
-    EXPECT_EQ(second_it->second.handle, first_state.handle);
-    EXPECT_EQ(second_it->second.mem_fd, first_state.mem_fd);
-    EXPECT_EQ(second_it->second.fingerprint.bin_size, first_state.fingerprint.bin_size);
-    EXPECT_EQ(second_it->second.fingerprint.content_hash, first_state.fingerprint.content_hash);
+    EXPECT_EQ(second_loaded_handles[0], first_loaded_handles[0]);
+    EXPECT_EQ(second_it->second.lock(), first_loaded_handles[0]);
 
     loader.Cleanup();
     EXPECT_TRUE(loader.loaded_states_.empty());
   }
 }
 
-TEST_F(UtestModelHelper, CustomOpSoLoaderLoadSamePathDifferentContentShouldFail) {
-  std::string source_so_path;
-  ASSERT_TRUE(FindNotLoadedSystemSoForModelHelperUt(source_so_path));
-  std::vector<char_t> so_data;
-  ASSERT_TRUE(ReadSoDataForModelHelperUt(source_so_path, so_data));
-  ASSERT_FALSE(so_data.empty());
-
-  const auto so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_conflict_ut.so", "vendor_ut", so_data);
+TEST_F(UtestModelHelper, CustomOpSoLoaderFingerprintShouldUseSha256HexOnly) {
+  const std::vector<char_t> so_data = {'a', 'b', 'c'};
+  const auto so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_sha256_ut.so", "vendor_ut", so_data);
   ASSERT_NE(so_bin, nullptr);
 
-  std::vector<char_t> modified_so_data = so_data;
-  modified_so_data[0U] = static_cast<char_t>(modified_so_data[0U] ^ 0x1);
-  const auto modified_so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_conflict_ut.so", "vendor_ut",
-                                                                   modified_so_data);
-  ASSERT_NE(modified_so_bin, nullptr);
+  CustomOpSoLoader loader;
+  std::string fingerprint_key;
+  ASSERT_EQ(loader.CalculateSoBinFingerprint(so_bin, fingerprint_key), SUCCESS);
+  EXPECT_EQ(fingerprint_key, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+}
+
+TEST_F(UtestModelHelper, CustomOpSoLoaderLoadSameNameDifferentContentShouldReturnIndependentLeases) {
+  std::string first_so_path;
+  std::string second_so_path;
+  ASSERT_TRUE(FindTwoReadableSystemSosForModelHelperUt(first_so_path, second_so_path));
+  std::vector<char_t> first_so_data;
+  std::vector<char_t> second_so_data;
+  ASSERT_TRUE(ReadSoDataForModelHelperUt(first_so_path, first_so_data));
+  ASSERT_TRUE(ReadSoDataForModelHelperUt(second_so_path, second_so_data));
+  ASSERT_NE(first_so_data, second_so_data);
+
+  const auto first_so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_same_name_ut.so", "vendor_ut",
+                                                               first_so_data);
+  const auto second_so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_same_name_ut.so", "vendor_ut",
+                                                                second_so_data);
+  ASSERT_NE(first_so_bin, nullptr);
+  ASSERT_NE(second_so_bin, nullptr);
 
   {
     CustomOpSoLoader loader;
-    ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}), SUCCESS);
-    ASSERT_EQ(loader.loaded_states_.size(), 1U);
-    const auto first_it = loader.loaded_states_.begin();
-    const auto first_key = first_it->first;
-    const auto first_state = first_it->second;
-
-    EXPECT_NE(loader.LoadCustomOpSoBins({modified_so_bin}), SUCCESS);
-    ASSERT_EQ(loader.loaded_states_.size(), 1U);
-    const auto second_it = loader.loaded_states_.find(first_key);
-    ASSERT_NE(second_it, loader.loaded_states_.end());
-    EXPECT_EQ(second_it->second.handle, first_state.handle);
-    EXPECT_EQ(second_it->second.mem_fd, first_state.mem_fd);
-    EXPECT_EQ(second_it->second.fingerprint.bin_size, first_state.fingerprint.bin_size);
-    EXPECT_EQ(second_it->second.fingerprint.content_hash, first_state.fingerprint.content_hash);
+    std::vector<CustomOpSoHandlePtr> loaded_handles;
+    ASSERT_EQ(loader.LoadCustomOpSoBins({first_so_bin, second_so_bin}, loaded_handles), SUCCESS);
+    ASSERT_EQ(loaded_handles.size(), 2U);
+    ASSERT_EQ(loader.loaded_states_.size(), 2U);
+    EXPECT_EQ(loaded_handles[0]->GetSoName(), loaded_handles[1]->GetSoName());
+    EXPECT_NE(loaded_handles[0], loaded_handles[1]);
+    EXPECT_NE(loaded_handles[0]->GetHandle(), loaded_handles[1]->GetHandle());
+    EXPECT_NE(loaded_handles[0]->GetFingerprintKey(), loaded_handles[1]->GetFingerprintKey());
+    EXPECT_EQ(loaded_handles[0]->GetFingerprintKey().size(), 64U);
+    EXPECT_EQ(loaded_handles[1]->GetFingerprintKey().size(), 64U);
 
     loader.Cleanup();
     EXPECT_TRUE(loader.loaded_states_.empty());
   }
+}
+
+TEST_F(UtestModelHelper, CustomOpSoLoaderInternalLeaseShouldKeepWeakCacheAliveAfterReturnedHandlesRelease) {
+  std::string source_so_path;
+  ASSERT_TRUE(FindNotLoadedSystemSoForModelHelperUt(source_so_path));
+  std::vector<char_t> so_data;
+  ASSERT_TRUE(ReadSoDataForModelHelperUt(source_so_path, so_data));
+  const auto so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_internal_lease_ut.so", "vendor_ut",
+                                                         so_data);
+  ASSERT_NE(so_bin, nullptr);
+
+  CustomOpSoLoader loader;
+  CustomOpSoHandlePtr first_handle;
+  {
+    std::vector<CustomOpSoHandlePtr> loaded_handles;
+    ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}, loaded_handles), SUCCESS);
+    ASSERT_EQ(loaded_handles.size(), 1U);
+    first_handle = loaded_handles[0];
+    ASSERT_EQ(loader.loaded_states_.size(), 1U);
+    ASSERT_FALSE(loader.loaded_states_.begin()->second.expired());
+  }
+  ASSERT_EQ(loader.loaded_states_.size(), 1U);
+  ASSERT_FALSE(loader.loaded_states_.begin()->second.expired());
+  first_handle.reset();
+  ASSERT_FALSE(loader.loaded_states_.begin()->second.expired());
+  const auto kept_alive_handle = loader.loaded_states_.begin()->second.lock();
+  ASSERT_NE(kept_alive_handle, nullptr);
+
+  std::vector<CustomOpSoHandlePtr> reloaded_handles;
+  ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}, reloaded_handles), SUCCESS);
+  ASSERT_EQ(reloaded_handles.size(), 1U);
+  EXPECT_EQ(reloaded_handles[0], kept_alive_handle);
+  ASSERT_EQ(loader.loaded_states_.size(), 1U);
+  EXPECT_EQ(loader.loaded_states_.begin()->second.lock(), reloaded_handles[0]);
+
+  loader.Cleanup();
+  EXPECT_TRUE(loader.loaded_states_.empty());
+}
+
+TEST_F(UtestModelHelper, CustomOpSoLoaderBatchFailureShouldKeepPreviouslyDlopenLeaseAliveInternally) {
+  std::string source_so_path;
+  ASSERT_TRUE(FindNotLoadedSystemSoForModelHelperUt(source_so_path));
+  std::vector<char_t> valid_so_data;
+  ASSERT_TRUE(ReadSoDataForModelHelperUt(source_so_path, valid_so_data));
+  const auto valid_so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_batch_valid_ut.so", "vendor_ut",
+                                                               valid_so_data);
+  ASSERT_NE(valid_so_bin, nullptr);
+
+  const std::vector<char_t> invalid_so_data = {'n', 'o', 't', '_', 'e', 'l', 'f'};
+  const auto invalid_so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_batch_invalid_ut.so",
+                                                                 "vendor_ut", invalid_so_data);
+  ASSERT_NE(invalid_so_bin, nullptr);
+
+  CustomOpSoLoader loader;
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  EXPECT_NE(loader.LoadCustomOpSoBins({valid_so_bin, invalid_so_bin}, loaded_handles), SUCCESS);
+  EXPECT_TRUE(loaded_handles.empty());
+  ASSERT_EQ(loader.loaded_states_.size(), 1U);
+  ASSERT_FALSE(loader.loaded_states_.begin()->second.expired());
+  const auto kept_alive_handle = loader.loaded_states_.begin()->second.lock();
+  ASSERT_NE(kept_alive_handle, nullptr);
+  ASSERT_NE(kept_alive_handle->mem_fd_, -1);
+  EXPECT_EQ(mmAccess2(BuildProcFdPathForModelHelperUt(kept_alive_handle->mem_fd_).c_str(), M_F_OK), EN_OK);
+
+  loader.Cleanup();
+  EXPECT_TRUE(loader.loaded_states_.empty());
+}
+
+TEST_F(UtestModelHelper, CustomOpSoLoaderConcurrentSameFingerprintShouldDlopenOnlyOnce) {
+  std::string source_so_path;
+  ASSERT_TRUE(FindNotLoadedSystemSoForModelHelperUt(source_so_path));
+  std::vector<char_t> so_data;
+  ASSERT_TRUE(ReadSoDataForModelHelperUt(source_so_path, so_data));
+  const auto so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_concurrent_once_ut.so", "vendor_ut",
+                                                         so_data);
+  ASSERT_NE(so_bin, nullptr);
+
+  CustomOpSoLoader loader;
+  std::vector<CustomOpSoHandlePtr> first_loaded_handles;
+  std::vector<CustomOpSoHandlePtr> second_loaded_handles;
+  Status first_status = FAILED;
+  Status second_status = FAILED;
+  {
+    ScopedCustomOpLoaderDlopenHookForUt hook_guard;
+    std::thread first_thread([&]() {
+      first_status = loader.LoadCustomOpSoBins({so_bin}, first_loaded_handles);
+    });
+
+    {
+      std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_hook_mutex);
+      ASSERT_TRUE(g_custom_op_loader_dlopen_hook_cv.wait_for(lock, std::chrono::seconds(5),
+                  [] { return g_custom_op_loader_dlopen_hook_count.load() == 1U; }));
+    }
+
+    std::thread second_thread([&]() {
+      second_status = loader.LoadCustomOpSoBins({so_bin}, second_loaded_handles);
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    EXPECT_EQ(g_custom_op_loader_dlopen_hook_count.load(), 1U);
+    {
+      std::lock_guard<std::mutex> lock(g_custom_op_loader_dlopen_hook_mutex);
+      g_custom_op_loader_release_dlopen_hook = true;
+    }
+    g_custom_op_loader_dlopen_hook_cv.notify_all();
+
+    first_thread.join();
+    second_thread.join();
+  }
+
+  ASSERT_EQ(first_status, SUCCESS);
+  ASSERT_EQ(second_status, SUCCESS);
+  ASSERT_EQ(first_loaded_handles.size(), 1U);
+  ASSERT_EQ(second_loaded_handles.size(), 1U);
+  EXPECT_EQ(first_loaded_handles[0], second_loaded_handles[0]);
+  EXPECT_EQ(loader.loaded_states_.size(), 1U);
+  loader.Cleanup();
+}
+
+TEST_F(UtestModelHelper, CustomOpSoLoaderEmptyBinDataShouldFailWithoutPublishingCache) {
+  auto empty_so_data = std::unique_ptr<char_t[]>(new (std::nothrow) char_t[1U]);
+  ASSERT_NE(empty_so_data, nullptr);
+  const auto empty_so_bin = std::make_shared<OpSoBin>("libcustom_op_loader_empty_ut.so", "vendor_ut",
+                                                      std::move(empty_so_data), 0U, SoBinType::kCustomOp);
+  ASSERT_NE(empty_so_bin, nullptr);
+
+  CustomOpSoLoader loader;
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  EXPECT_NE(loader.LoadCustomOpSoBins({empty_so_bin}, loaded_handles), SUCCESS);
+  EXPECT_TRUE(loaded_handles.empty());
+  EXPECT_TRUE(loader.loaded_states_.empty());
+}
+
+TEST_F(UtestModelHelper, CustomOpSoLoaderDlopenFailureShouldNotPoisonWeakCache) {
+  const std::vector<char_t> invalid_so_data = {'n', 'o', 't', '_', 'e', 'l', 'f'};
+  const auto invalid_so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_invalid_ut.so", "vendor_ut",
+                                                                 invalid_so_data);
+  ASSERT_NE(invalid_so_bin, nullptr);
+
+  CustomOpSoLoader loader;
+  std::vector<CustomOpSoHandlePtr> invalid_loaded_handles;
+  EXPECT_NE(loader.LoadCustomOpSoBins({invalid_so_bin}, invalid_loaded_handles), SUCCESS);
+  EXPECT_TRUE(invalid_loaded_handles.empty());
+  EXPECT_TRUE(loader.loaded_states_.empty());
+
+  std::string source_so_path;
+  ASSERT_TRUE(FindNotLoadedSystemSoForModelHelperUt(source_so_path));
+  std::vector<char_t> valid_so_data;
+  ASSERT_TRUE(ReadSoDataForModelHelperUt(source_so_path, valid_so_data));
+  const auto valid_so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_invalid_ut.so", "vendor_ut",
+                                                               valid_so_data);
+  ASSERT_NE(valid_so_bin, nullptr);
+
+  std::vector<CustomOpSoHandlePtr> valid_loaded_handles;
+  EXPECT_EQ(loader.LoadCustomOpSoBins({valid_so_bin}, valid_loaded_handles), SUCCESS);
+  EXPECT_EQ(valid_loaded_handles.size(), 1U);
+  EXPECT_EQ(loader.loaded_states_.size(), 1U);
+  loader.Cleanup();
 }
 
 TEST_F(UtestModelHelper, LoadOpSoBinDataFail)
