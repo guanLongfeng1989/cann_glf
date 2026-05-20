@@ -179,27 +179,30 @@ Expr *MemcpyAsyncTaskCodeBuilder::BuildSingleIoEntry(const AddrSemantic &addr) c
 }
 
 ExprRef MemcpyAsyncTaskCodeBuilder::BuildReportLaunchedTaskCall() const {
-  ExprRef args_base_expr = ast_.UInt(0U);
-  uint64_t args_size = 0U;
+  std::vector<Arg> args;
+  args.reserve(12U);
+  args.emplace_back(Arg::StringLiteral(header_.op_name));
+  args.emplace_back(Arg::StringLiteral(header_.op_type));
+  args.emplace_back(std::to_string(header_.op_desc_id) + "U");
+
   if (entry_.has_value()) {
-    args_base_expr = ast_.ReinterpretCast("uintptr_t",
-        args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("dev_addr"));
-    args_size = entry_->args_size;
+    args.emplace_back(ast_.ReinterpretCast("uintptr_t",
+        args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("dev_addr")));
+    args.emplace_back(std::to_string(entry_->args_size) + "U");
+  } else {
+    args.emplace_back(ast_.UInt(0U));
+    args.emplace_back("0U");
   }
-  return ast_.Call("ReportLaunchedOm2Task", {
-      Arg::StringLiteral(header_.op_name),
-      Arg::StringLiteral(header_.op_type),
-      std::to_string(header_.op_desc_id) + "U",
-      args_base_expr,
-      std::to_string(args_size) + "U",
-      BuildSingleIoEntry(input_addr_node_),
-      BuildSingleIoEntry(output_addr_node_),
-      ast_.InitList({}),
-      ast_.InitList({}),
-      ast_.UInt(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_MEMCPY_ASYNC)),
-      stream_list_[static_cast<int64_t>(header_.stream_id)],
-      model_id_,
-      instance_handle_});
+
+  args.emplace_back(BuildSingleIoEntry(input_addr_node_));
+  args.emplace_back(BuildSingleIoEntry(output_addr_node_));
+  args.emplace_back(ast_.InitList({}));
+  args.emplace_back(ast_.InitList({}));
+  args.emplace_back(ast_.UInt(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_MEMCPY_ASYNC)));
+  args.emplace_back(stream_list_[static_cast<int64_t>(header_.stream_id)]);
+  args.emplace_back(model_id_);
+  args.emplace_back(instance_handle_);
+  return ast_.Call("ReportLaunchedOm2Task", args);
 }
 
 Status MemcpyAsyncTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
