@@ -22,6 +22,7 @@ enum class UpdateTriggerType : int32_t {
   kTriggerByFm,       // fm地址变化时，需要被刷新
   kTriggerByFmAndIo,  // fm、输入输出变化时，需要被刷新
   KTriggerByHostInput, // 存在host输入随路拷贝时，需要被刷新
+  kTriggerByCustomOp,  // 自定义算子args刷新
   kEnd
 };
 

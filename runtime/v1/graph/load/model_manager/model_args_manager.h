@@ -198,6 +198,13 @@ class ModelArgsManager {
   void GenModelArgsAaddrAfterDistributed();
   Status ReportKernelLaunchOpProfilingData(const uint64_t begin_time) const;
   Status OnTaskDistributed(const size_t task_index, const TaskInfo *task_info);
+
+  // Integrate custom op args into unified args refresh flow
+  // Called after all tasks distributed, handles:
+  // - Same segment: merge with built-in args, verify continuity
+  // - Different segment: register separately, verify continuity
+  Status IntegrateCustomOpArgs();
+
   void SetAllocationHitCount(const uint64_t fm_hit_count, const uint64_t model_io_hit_count) {
     fm_hit_count_ = fm_hit_count;
     model_io_hit_count_ = model_io_hit_count;
@@ -318,9 +325,35 @@ class ModelArgsManager {
                                          PisToArgs &pls_to_args, const NodePtr &node);
 
   Status GenAllocationToIowPaRemapInfos(TaskInfoPtr task_info, const NodePtr &node, std::vector<IowPaRemapInfo> pa_remap_infos);
-
   void InitForUpdate();
+
+  Status RegisterCustomOpRefreshInfos();
+
+  Status AppendCustomOpPartition(size_t built_in_len, size_t custom_op_len);
+
+  Status ReConstructH2DCopyParams();
+
+  // Verify args continuity (args must be sorted by host_addr)
+  Status VerifyArgsContinuity(const std::vector<VaPoolArgsInfo>& sorted_args,
+                              size_t built_in_args_end_offset) const;
+  
+  // Register extend segment custom args (precompute merged info for H2D copy)
+  Status RegisterExtendSegmentCustomArgs(uint32_t segment_id,
+                                         const std::vector<VaPoolArgsInfo>& args_vec);
+
  private:
+  // Extend segment merged info for H2D copy (precomputed in IntegrateCustomOpArgs)
+  // 同一个 segment_id 可能有多个不连续的内存区域，每个连续段生成一条记录
+  struct ExtendSegmentMergedInfo {
+    uint32_t segment_id;
+    uint64_t merged_host_addr;
+    uint64_t merged_device_addr;
+    size_t merged_len;
+  };
+  std::vector<ExtendSegmentMergedInfo> extend_segment_merged_infos_;
+  
+  // H2D copy for extend segment custom args
+  Status H2DCopyForExtendSegmentCustomArgs(aclrtStream stm) const;
   uint32_t update_version_{2};
   std::vector<TaskInfoPtr> *task_list_ptr_{nullptr};
   DavinciModel *davinci_model_;
@@ -363,9 +396,26 @@ class ModelArgsManager {
   std::vector<std::vector<ModelArgsRefreshInfo>> allocation_ids_to_model_args_refresh_infos_addr_low_32bit;
   std::vector<std::vector<ModelArgsRefreshInfo>> allocation_ids_to_model_args_refresh_infos_addr_high_32bit;
 
-  std::vector<std::multiset<IowPaRemapInfo>> allocation_ids_to_iow_pa_remap_infos_;
+std::vector<std::multiset<IowPaRemapInfo>> allocation_ids_to_iow_pa_remap_infos_;
   uint64_t pa_remap_match_support_num_{0UL};
   uint64_t pa_remap_match_nosupport_num_{0UL};
+
+  // Mode B support: Map from UpdatePolicy to task_info pointers for Mode B operators
+  std::unordered_map<UpdatePolicy, std::vector<TaskInfo*>> custom_op_policies_to_task_infos_;
+
+  // 内置算子Args统一分配相关成员（有自定义算子时有效）
+  bool has_custom_op_ = false;                // 是否有自定义算子
+  size_t custom_op_estimate_size_ = 0;        // 预估自定义算子args大小
+  uint32_t args_table_segment_id_ = std::numeric_limits<uint32_t>::max();  // 内置算子args所在的segment_id，max表示无内置算子
+  size_t hbm_args_index_ = std::numeric_limits<size_t>::max();  // HBM args 在 model_args_ 中的 index，max 表示未设置
+  // 每个 policy 中 HBM args 在 h2d_copy_datas 的 index，初始值为 max 表示未设置
+  std::array<size_t, kUpdatePolicyEnd> hbm_h2d_indices_{std::numeric_limits<size_t>::max()};
+  
+  // 按 segment_id 分组的 VaPoolArgsInfo，插入时已按 host_addr 排序
+  std::map<uint32_t, std::vector<VaPoolArgsInfo>> segment_to_args_;
+
+  uint32_t GetArgsTableSegmentId() const { return args_table_segment_id_; }
+
   //  要刷新地址的device addr的host表
   void *model_args_device_offset_;
   void *model_args_device_index_;

@@ -1,15 +1,16 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include "graph/load/model_manager/model_args_manager.h"
 
+#include <algorithm>
 #include <numeric>
 
 #include "common/checker.h"
@@ -29,6 +30,7 @@
 #include "graph/utils/tensor_utils_ex.h"
 #include "memory_app_type_classifier.h"
 #include "model_args_layout_planner.h"
+#include "graph/load/model_manager/va_pool_manager.h"  // VaPoolManager for unified args allocation
 #include "runtime/mem.h"
 #include "task_args_refresh_type_classifier.h"
 #include "task_node_map.h"
@@ -56,6 +58,7 @@ namespace {
   const std::string kAddrRefreshOpName = "UpdateModelParam_static_bin";
   const std::string kAddrRefreshOpType = "Data";
   constexpr uint32_t kModelLoadStage = 0;
+  constexpr int64_t kMaxArgsTableSize = 1 * 1024 * 1024;
 }
 namespace ge {
 rtMemType_t GetRtsMemoryType(const ArgsPlacement placement, const int64_t size) {
@@ -611,6 +614,7 @@ Status ModelArgsManager::InitTaskInfoV2(domi::ModelTaskDef &model_task_def) {
   ModelArgsLayoutPlannedResult planned_model_args_layout_result;
   GE_ASSERT_SUCCESS(ModelArgsLayoutPlanner(task_indexes_to_refresh_type, task_indexes_to_run_param, host_input_size_)
                         .Plan(planned_model_args_layout_result, AddrUseFor::kAddrUseForArgs));
+
   GE_ASSERT_SUCCESS(AllocModelArgs(planned_model_args_layout_result, model_args_, model_args_len_, op_refresh_placement_));
   std::vector<PisToArgs> task_indexes_to_args;
   GE_ASSERT_SUCCESS(ConstructUpdateData(task_node_map, planned_model_args_layout_result, task_indexes_to_run_param,
@@ -912,6 +916,25 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
       UpdateHostArgs(active_mem_base_addr);
     }
     up_ = ((model_io_hit_count_ == 0U) && (up_ == kUpdateModelIo)) ? kNoNeedUpdate : up_;
+
+    // Mode B: Trigger UpdateHostArgs for custom operators when I/O addresses change
+    if ((up_ >= kUpdateModelIo) && (!custom_op_policies_to_task_infos_.empty())) {
+      for (auto& [policy, task_infos] : custom_op_policies_to_task_infos_) {
+        if (policy <= up_) {
+          for (TaskInfo* task_info : task_infos) {
+            Status ret = task_info->UpdateHostArgs(
+                active_mem_base_addr,
+                davinci_model_->GetLogicalMemAllocation().size());
+            if (ret != SUCCESS) {
+              GELOGE(ret, "TaskInfo::UpdateHostArgs failed, task_id=%u", task_info->GetTaskID());
+              return ret;
+            }
+            GELOGD("Mode B UpdateHostArgs succeeded, task_id=%u", task_info->GetTaskID());
+          }
+        }
+      }
+    }
+
     if (logLevel_ <= DLOG_INFO) {
       GELOGI("Begin to update model args, policy %s, fm_hit_count 0x%" PRIx64 ", model_io_hit_count:0x%" PRIx64
         ", update_addr_num:%" PRIu64 ", va_2_pa:%d.", GetUpdatePolicyStr(up_), fm_hit_count_, model_io_hit_count_,
@@ -1050,6 +1073,11 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
         GE_ASSERT_RT_OK(rtDevVA2PA(cp_data.device_addr, cp_data.len, stm, davinci_model_->GetAsyncMode()));
       }
     }
+
+    // H2D copy for extend segment custom args
+    if ((up_ >= kUpdateModelIo) && (!extend_segment_merged_infos_.empty())) {
+      GE_ASSERT_SUCCESS(H2DCopyForExtendSegmentCustomArgs(stm));
+    }
   }
 
   GetStageTimeInfo(kStageUpdateDsaSqeBegin);
@@ -1180,18 +1208,36 @@ Status ModelArgsManager::AllocModelArgs(const ModelArgsLayoutPlannedResult &layo
     placed_model_args.model_args_host_addr = ge::MakeUnique<uint8_t[]>(static_cast<size_t>(len));
     GE_ASSERT_NOTNULL(placed_model_args.model_args_host_addr, "Failed to alloc args %d at host, size %lld", pli, len);
 
-    const auto memory_type = GetRtsMemoryType(placed_model_args.placement, len);
-    const auto model_args_device_addr = davinci_model_->MallocDynamicMemory(static_cast<size_t>(len), memory_type);
-    GE_ASSERT_NOTNULL(model_args_device_addr);
-    placed_model_args.model_args_device_addr = PtrToValue(model_args_device_addr);
+    // 新增：根据has_custom_op_选择device memory分配方式
+    if (has_custom_op_ && pli == static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)) {
+      // 有自定义算子：从VaPoolManager申请
+      auto &va_pool = davinci_model_->GetVaPoolManager();
+      GE_ASSERT_SUCCESS(va_pool.Init(davinci_model_->GetDeviceId(), std::max(len, kMaxArgsTableSize)));
+      AllocationResult va_result;
+      GE_ASSERT_SUCCESS(va_pool.Allocate(static_cast<size_t>(len), va_result));
+      placed_model_args.model_args_device_addr = PtrToValue(va_result.va_ptr);
+      args_table_segment_id_ = va_result.segment_id;
+      GELOGI("Alloc model args from VaPool: len=%lld, placement=%s, addr=0x%llx, seg_id=%u",
+             len, GetArgsPlacementStr(placed_model_args.placement),
+             placed_model_args.model_args_device_addr, va_result.segment_id);
+    } else {
+      // 无自定义算子或非Hbm placement：原有流程
+      const auto memory_type = GetRtsMemoryType(placed_model_args.placement, len);
+      const auto model_args_device_addr = davinci_model_->MallocDynamicMemory(static_cast<size_t>(len), memory_type);
+      GE_ASSERT_NOTNULL(model_args_device_addr);
+      placed_model_args.model_args_device_addr = PtrToValue(model_args_device_addr);
 
-    GELOGI("Alloc model args len %lld, placement %s, addr 0x%llx for model %u(%s)", len,
-           GetArgsPlacementStr(placed_model_args.placement), placed_model_args.model_args_device_addr,
-           davinci_model_->GetModelId(), davinci_model_->GetOmName().c_str());
+      GELOGI("Alloc model args len %lld, placement %s, addr 0x%llx for model %u(%s)", len,
+             GetArgsPlacementStr(placed_model_args.placement), placed_model_args.model_args_device_addr,
+             davinci_model_->GetModelId(), davinci_model_->GetOmName().c_str());
+    }
 
     model_args.emplace_back(std::move(placed_model_args));
     model_args_len.emplace_back(len);
     pls = placed_model_args.placement;
+    if (pli == static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)) {
+      hbm_args_index_ = model_args.size() - 1U;
+    }
   }
 
   return SUCCESS;
@@ -1250,6 +1296,9 @@ Status ModelArgsManager::ConstructUpdateData(const TaskNodeMap &task_node_map,
         continue;
       } else if (ret == SUCCESS) {
         model_update_data->h2d_copy_datas.emplace_back(cp_arg);
+        if (model_arg.placement == ArgsPlacement::kArgsPlacementHbm) {
+          hbm_h2d_indices_[static_cast<size_t>(i)] = model_update_data->h2d_copy_datas.size() - 1U;
+        }
       } else {
         return ret;
       }
@@ -1508,16 +1557,21 @@ Status ModelArgsManager::ValidateTaskRunParam(const std::vector<TaskArgsDesc> &a
   return SUCCESS;
 }
 Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
-                                           std::vector<TaskRunParam> &task_indexes_to_run_param,
-                                           TaskNodeMap &task_node_map) {
+                                            std::vector<TaskRunParam> &task_indexes_to_run_param,
+                                            TaskNodeMap &task_node_map) {
   const auto need_log = IsLogEnable(GE_MODULE_NAME, DLOG_DEBUG);
   const size_t task_size = static_cast<size_t>(model_task_def.task_size());
   task_list_ptr_->resize(task_size);
 
+  has_custom_op_ = false;
   davinci_model_->ResetDumpFsmState();
   for (size_t i = 0UL; i < task_size; ++i) {
     domi::TaskDef *const task_def = model_task_def.mutable_task(static_cast<int32_t>(i));
-    auto &task_info = task_list_ptr_->at(i);  
+    if (static_cast<ModelTaskType>(task_def->type()) == ModelTaskType::MODEL_TASK_CUSTOM_KERNEL) {
+      has_custom_op_ = true;
+    }
+
+    auto &task_info = task_list_ptr_->at(i);
     task_info = TaskInfoFactory::Instance().Create(static_cast<ModelTaskType>(task_def->type()));
     GE_ASSERT_NOTNULL(task_info, "Failed to create task info from type %d, task index %zu", task_def->type(), i);
     GE_ASSERT_SUCCESS(task_info->ParseTaskRunParam(*task_def, davinci_model_, task_indexes_to_run_param[i]),
@@ -1541,6 +1595,10 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
   }
   if (!has_args_) {
     GELOGW("There no args need be managed in model");
+  }
+
+  if (has_custom_op_) {
+    GELOGI("[ModelArgsManager] Detected custom op");
   }
   return SUCCESS;
 }
@@ -1604,6 +1662,21 @@ Status ModelArgsManager::OnTaskDistributed(const size_t task_index, const TaskIn
       func(task_info);
     }
   }
+
+  // 收集 VaPool 分配的 args 到 segment_to_args_
+  const auto& va_pool_args = task_info->GetVaPoolArgsInfo();
+  for (const auto& args : va_pool_args) {
+    segment_to_args_[args.segment_id].push_back(args);
+  }
+
+  // Mode B: 需要单独刷新回调
+  if (task_info->NeedArgsRefresh()) {
+    UpdatePolicy policy = kUpdateModelIo;
+    custom_op_policies_to_task_infos_[policy].push_back(const_cast<TaskInfo*>(task_info));
+    GELOGI("Mode B operator detected in OnTaskDistributed: task_index=%zu, task_id=%u",
+           task_index, task_info->GetTaskID());
+  }
+
   return SUCCESS;
 }
 ModelArgsManager::TriggerTypesToPolicies ModelArgsManager::GenerateTriggerTypesToCorrespondingUpdatePolicies() const {
@@ -1649,7 +1722,6 @@ Status ModelArgsManager::GetHostInputMem(uint64_t &host_addr, uint64_t &device_a
     device_addr = model_update_data->h2d_copy_datas[0].device_addr;
     GE_ASSERT_TRUE(host_input_size_ <= model_update_data->h2d_copy_datas[0].len,
       "host_input_size:%" PRIu64 ", update len:%" PRIu64, host_input_size_, model_update_data->h2d_copy_datas[0].len);
-    // 使用active membase里的长度
     len = host_input_size_;
     host_addr = PtrToValue(host_input_host_ptr_);
     GELOGI("host input mem from model args table, model_id:%u, "
@@ -1664,6 +1736,262 @@ Status ModelArgsManager::GetHostInputMem(uint64_t &host_addr, uint64_t &device_a
   }
 
   GE_ASSERT_TRUE((host_addr != 0U) && (device_addr != 0U));
+  return SUCCESS;
+}
+
+Status ModelArgsManager::RegisterCustomOpRefreshInfos() {
+  for (const auto &task_info_ptr : *task_list_ptr_) {
+    const auto& va_pool_args = task_info_ptr->GetVaPoolArgsInfo();
+    if (va_pool_args.empty()) {
+      continue;
+    }
+
+    std::vector<TaskArgsRefreshInfo> infos;
+    GE_ASSERT_SUCCESS(task_info_ptr->GetTaskArgsRefreshInfos(infos));
+
+    for (const auto &info : infos) {
+      ModelArgsRefreshInfo model_info;
+      model_info.id = info.id;
+      model_info.offset = info.offset;
+      model_info.host_args_addr = ValueToPtr(info.args_host_addr);
+      model_info.device_args_addr = info.args_device_addr;
+
+      allocation_ids_to_model_args_refresh_infos_addr_all[model_info.id].push_back(model_info);
+      GELOGI("[RegisterCustomOp] id=%u, offset=0x%" PRIx64 ", host=0x%" PRIx64 ", dev=0x%" PRIx64,
+             model_info.id, model_info.offset, PtrToValue(model_info.host_args_addr), model_info.device_args_addr);
+    }
+  }
+  return SUCCESS;
+}
+
+Status ModelArgsManager::AppendCustomOpPartition(size_t built_in_offset, size_t custom_op_len) {
+  ModelArgPartition partition;
+  partition.partition_type = UpdateTriggerType::kTriggerByCustomOp;
+  partition.offset = static_cast<int64_t>(built_in_offset);
+  partition.len = static_cast<int64_t>(custom_op_len);
+
+  model_args_[hbm_args_index_].model_args_partitions.push_back(partition);
+  model_args_len_[hbm_args_index_] += custom_op_len;
+
+  GELOGI("[AppendCustomOpPartition] offset=%zu, len=%zu, total_len=%zu",
+         built_in_offset, custom_op_len, model_args_len_[hbm_args_index_]);
+  return SUCCESS;
+}
+
+Status ModelArgsManager::VerifyArgsContinuity(const std::vector<VaPoolArgsInfo>& sorted_args,
+                                               size_t built_in_args_end_offset) const {
+  if (sorted_args.empty()) {
+    return SUCCESS;
+  }
+
+  uint64_t built_in_host_base = PtrToValue(model_args_[hbm_args_index_].model_args_host_addr.get());
+  uint64_t built_in_device_base = model_args_[hbm_args_index_].model_args_device_addr;
+
+  if (built_in_host_base == 0U || built_in_device_base == 0U) {
+    GELOGE(FAILED, "[VerifyArgsContinuity] Built-in args base address is zero");
+    return FAILED;
+  }
+
+  uint64_t expected_host_start = built_in_host_base + built_in_args_end_offset;
+  uint64_t expected_device_start = built_in_device_base + built_in_args_end_offset;
+
+  // 验证第一个 args 地址
+  uint64_t first_host = reinterpret_cast<uint64_t>(sorted_args[0].host_addr);
+  uint64_t first_device = reinterpret_cast<uint64_t>(sorted_args[0].device_addr);
+  if (first_host != expected_host_start || first_device != expected_device_start) {
+    GELOGE(FAILED, "[VerifyArgsContinuity] First args address mismatch: "
+           "expected_host=0x%" PRIx64 " expected_dev=0x%" PRIx64 ", "
+           "actual_host=0x%" PRIx64 " actual_dev=0x%" PRIx64,
+           expected_host_start, expected_device_start, first_host, first_device);
+    return FAILED;
+  }
+
+  // 验证连续性
+  for (size_t i = 1U; i < sorted_args.size(); ++i) {
+    uint64_t prev_host = reinterpret_cast<uint64_t>(sorted_args[i - 1].host_addr);
+    uint64_t prev_device = reinterpret_cast<uint64_t>(sorted_args[i - 1].device_addr);
+    uint64_t expected_host = prev_host + sorted_args[i - 1].args_size;
+    uint64_t expected_device = prev_device + sorted_args[i - 1].args_size;
+
+    uint64_t curr_host = reinterpret_cast<uint64_t>(sorted_args[i].host_addr);
+    uint64_t curr_device = reinterpret_cast<uint64_t>(sorted_args[i].device_addr);
+
+    if (curr_host != expected_host || curr_device != expected_device) {
+      GELOGE(FAILED, "[VerifyArgsContinuity] Address discontinuity at index %zu: "
+             "prev host=0x%" PRIx64 " dev=0x%" PRIx64 " size=%zu, "
+             "curr host=0x%" PRIx64 " dev=0x%" PRIx64 ", "
+             "expected_host=0x%" PRIx64 " expected_dev=0x%" PRIx64,
+             i, prev_host, prev_device, sorted_args[i - 1].args_size,
+             curr_host, curr_device, expected_host, expected_device);
+      return FAILED;
+    }
+  }
+
+  GELOGI("[VerifyArgsContinuity] Verified %zu args, all continuous, start host=0x%" PRIx64 " dev=0x%" PRIx64,
+         sorted_args.size(), expected_host_start, expected_device_start);
+  return SUCCESS;
+}
+
+Status ModelArgsManager::RegisterExtendSegmentCustomArgs(uint32_t segment_id,
+                                                          const std::vector<VaPoolArgsInfo>& args_vec) {
+  if (args_vec.empty()) {
+    return SUCCESS;
+  }
+
+  // args_vec 已按 host_addr 排序，验证连续性并预计算 merged 信息
+  for (size_t i = 1U; i < args_vec.size(); ++i) {
+    uint64_t prev_host = reinterpret_cast<uint64_t>(args_vec[i - 1].host_addr);
+    uint64_t prev_device = reinterpret_cast<uint64_t>(args_vec[i - 1].device_addr);
+    uint64_t expected_host = prev_host + args_vec[i - 1].args_size;
+    uint64_t expected_device = prev_device + args_vec[i - 1].args_size;
+    uint64_t curr_host = reinterpret_cast<uint64_t>(args_vec[i].host_addr);
+    uint64_t curr_device = reinterpret_cast<uint64_t>(args_vec[i].device_addr);
+
+    if (curr_host != expected_host || curr_device != expected_device) {
+      GELOGE(FAILED, "[RegisterExtendSegment] Address discontinuity in segment_id=%u at index %zu",
+             segment_id, i);
+      return FAILED;
+    }
+  }
+
+  // 预计算 merged 信息
+  ExtendSegmentMergedInfo merged_info;
+  merged_info.segment_id = segment_id;
+  merged_info.merged_host_addr = reinterpret_cast<uint64_t>(args_vec[0].host_addr);
+  merged_info.merged_device_addr = reinterpret_cast<uint64_t>(args_vec[0].device_addr);
+  merged_info.merged_len = 0U;
+  for (const auto& args : args_vec) {
+    merged_info.merged_len += args.args_size;
+  }
+  extend_segment_merged_infos_.push_back(merged_info);
+
+  GELOGI("[RegisterExtendSegment] segment_id=%u, merged_host=0x%" PRIx64 ", merged_dev=0x%" PRIx64
+         ", merged_len=%zu, count=%zu",
+         segment_id, merged_info.merged_host_addr, merged_info.merged_device_addr,
+         merged_info.merged_len, args_vec.size());
+  return SUCCESS;
+}
+
+Status ModelArgsManager::H2DCopyForExtendSegmentCustomArgs(aclrtStream stm) const {
+  for (const auto& merged_info : extend_segment_merged_infos_) {
+    if (merged_info.merged_len == 0U || merged_info.merged_host_addr == 0U ||
+        merged_info.merged_device_addr == 0U) {
+      continue;
+    }
+
+    if (davinci_model_->GetAsyncMode()) {
+      GE_ASSERT_RT_OK(aclrtMemcpyAsync(ValueToPtr(merged_info.merged_device_addr), merged_info.merged_len,
+                                       ValueToPtr(merged_info.merged_host_addr), merged_info.merged_len,
+                                       ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stm));
+    } else {
+      GE_ASSERT_RT_OK(aclrtMemcpy(ValueToPtr(merged_info.merged_device_addr), merged_info.merged_len,
+                                  ValueToPtr(merged_info.merged_host_addr), merged_info.merged_len,
+                                  ACL_MEMCPY_HOST_TO_DEVICE));
+    }
+
+    GELOGI("[H2DExtendSegment] segment_id=%u, merged_len=%zu, merged_host=0x%" PRIx64
+           ", merged_dev=0x%" PRIx64,
+           merged_info.segment_id, merged_info.merged_len, merged_info.merged_host_addr,
+           merged_info.merged_device_addr);
+  }
+  return SUCCESS;
+}
+
+Status ModelArgsManager::IntegrateCustomOpArgs() {
+  // 按 host_addr 排序每个 segment 的 args
+  for (auto& [seg_id, args_vec] : segment_to_args_) {
+    std::sort(args_vec.begin(), args_vec.end(),
+              [](const VaPoolArgsInfo& a, const VaPoolArgsInfo& b) {
+                return reinterpret_cast<uint64_t>(a.host_addr) < reinterpret_cast<uint64_t>(b.host_addr);
+              });
+  }
+
+  constexpr uint32_t kInvalidSegmentId = std::numeric_limits<uint32_t>::max();
+
+  if (args_table_segment_id_ == kInvalidSegmentId) {
+    // 没有内置算子：所有 segment 都是 extend segment
+    for (auto& [seg_id, args_vec] : segment_to_args_) {
+      GE_ASSERT_SUCCESS(RegisterExtendSegmentCustomArgs(seg_id, args_vec));
+      GELOGI("[IntegrateCustomArgs] No built-in args, treated as extend segment: segment_id=%u, count=%zu",
+             seg_id, args_vec.size());
+    }
+  } else {
+    // 有内置算子：区分 extend/default
+    uint32_t args_table_segment_id = args_table_segment_id_;
+
+    // 处理扩展段 args (extend segment)
+    for (auto& [seg_id, args_vec] : segment_to_args_) {
+      if (seg_id != args_table_segment_id && !args_vec.empty()) {
+        GE_ASSERT_SUCCESS(RegisterExtendSegmentCustomArgs(seg_id, args_vec));
+        GELOGI("[IntegrateCustomArgs] Extend segment: segment_id=%u, count=%zu",
+               seg_id, args_vec.size());
+      }
+    }
+
+    // 处理默认段 args (default segment)
+    auto iter = segment_to_args_.find(args_table_segment_id);
+    if (iter != segment_to_args_.end() && !iter->second.empty()) {
+      const auto& default_segment_args = iter->second;
+      size_t default_segment_len = 0U;
+      for (const auto& args : default_segment_args) {
+        default_segment_len += args.args_size;
+      }
+
+      size_t built_in_args_end_offset = model_args_[hbm_args_index_].model_args_partitions.empty() ? 0U :
+          static_cast<size_t>(model_args_[hbm_args_index_].model_args_partitions.back().offset +
+                              model_args_[hbm_args_index_].model_args_partitions.back().len);
+
+      GE_ASSERT_SUCCESS(VerifyArgsContinuity(default_segment_args, built_in_args_end_offset));
+      GE_ASSERT_SUCCESS(AppendCustomOpPartition(built_in_args_end_offset, default_segment_len));
+      GE_ASSERT_SUCCESS(ReConstructH2DCopyParams());
+
+      GELOGI("[IntegrateCustomArgs] Default segment integrated: built_in_args_end_offset=%zu, custom_len=%zu, segment_id=%u",
+             built_in_args_end_offset, default_segment_len, args_table_segment_id);
+    } else {
+      GELOGI("[IntegrateCustomArgs] No default segment args to integrate");
+    }
+  }
+
+  // 注册刷新信息（默认段和扩展段都需要）
+  GE_ASSERT_SUCCESS(RegisterCustomOpRefreshInfos());
+
+  // 绑定物理内存（所有 VaPool args 都需要）
+  GE_ASSERT_SUCCESS(davinci_model_->GetVaPoolManager().BindAllPhysicalMemory());
+
+  GELOGI("[IntegrateCustomArgs] Done, extend_segment_count=%zu",
+         extend_segment_merged_infos_.size());
+
+  return SUCCESS;
+}
+
+Status ModelArgsManager::ReConstructH2DCopyParams() {
+  constexpr size_t kInvalidIndex = std::numeric_limits<size_t>::max();
+  for (size_t policy = 0; policy < kUpdatePolicyEnd; policy++) {
+    auto &model_update_data = update_policies_to_model_data_[policy];
+    if (model_update_data == nullptr) {
+      continue;
+    }
+
+    size_t hbm_h2d_idx = hbm_h2d_indices_[policy];
+    if (hbm_h2d_idx == kInvalidIndex) {
+      GELOGI("[ReConstructH2D] hbm_h2d_idx not initialized for policy=%zu, skip", policy);
+      continue;
+    }
+
+    if (hbm_h2d_idx >= model_update_data->h2d_copy_datas.size()) {
+      GELOGI("[ReConstructH2D] hbm_h2d_idx=%zu exceeds h2d_copy_datas.size()=%zu for policy=%zu, skip",
+             hbm_h2d_idx, model_update_data->h2d_copy_datas.size(), policy);
+      continue;
+    }
+
+    H2DCopyArg cp_arg;
+    GE_ASSERT_SUCCESS(ConstructH2DCopyParams(model_args_[hbm_args_index_],
+                                             static_cast<UpdatePolicy>(policy), cp_arg));
+
+    model_update_data->h2d_copy_datas[hbm_h2d_idx] = cp_arg;
+    GELOGI("[ReConstructH2D] policy=%zu, len=%zu, dev_addr=0x%" PRIx64 ", host_addr=0x%" PRIx64,
+           policy, cp_arg.len, cp_arg.device_addr, PtrToValue(cp_arg.host_addr));
+  }
   return SUCCESS;
 }
 

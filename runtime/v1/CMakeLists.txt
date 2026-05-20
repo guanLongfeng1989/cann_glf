@@ -51,6 +51,7 @@ set(DAVINCI_SRC_LIST
     graph/load/model_manager/task_node_map.cc
     graph/load/model_manager/model_args_layout_planner.cc
     graph/load/model_manager/model_args_manager.cc
+    graph/load/model_manager/va_pool_manager.cc
     graph/load/model_manager/aicpu_resources.cc
     graph/load/model_manager/model_utils.cc
     graph/load/model_manager/sink_only_allocator.cc
@@ -92,6 +93,7 @@ set(DAVINCI_SRC_LIST
     graph/load/model_manager/task_info/rts/memcpy_async_task_info.cc
     graph/load/model_manager/task_info/ge/profiler_trace_task_info.cc
     graph/load/model_manager/task_info/ge/custom_task_info.cc
+    graph/load/model_manager/task_info/ge/sink_op_args_handler.cc
     graph/load/model_manager/task_info/rts/stream_active_task_info.cc
     graph/load/model_manager/task_info/rts/stream_switch_task_info.cc
     graph/load/model_manager/task_info/task_info.cc
