@@ -300,25 +300,30 @@ Expr *DSATaskCodeBuilder::BuildWorkspaceSizes(const std::vector<AddrSemantic> &a
 }
 
 ExprRef DSATaskCodeBuilder::BuildReportLaunchedTaskCall() const {
-  const uint64_t args_size = hbm_entry_.has_value() ? hbm_entry_->args_size : 0U;
-  auto args_base_expr = hbm_entry_.has_value()
-      ? ast_.ReinterpretCast("uintptr_t", args_table_.Attr("GetArgsInfo")(
-          static_cast<int64_t>(hbm_entry_->table_index)).Arrow("dev_addr"))
-      : ast_.UInt(0U);
-  return ast_.Call("ReportLaunchedOm2Task", {
-      Arg::StringLiteral(header_.op_name),
-      Arg::StringLiteral(header_.op_type),
-      std::to_string(header_.op_desc_id) + "U",
-      args_base_expr,
-      std::to_string(args_size) + "U",
-      BuildTaskIoEntries(input_addrs_),
-      BuildTaskIoEntries(output_addrs_),
-      BuildWorkspaceAddrs(workspace_addrs_),
-      BuildWorkspaceSizes(workspace_addrs_),
-      ast_.UInt(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_DSA)),
-      stream_list_[static_cast<int64_t>(header_.stream_id)],
-      model_id_,
-      instance_handle_});
+  std::vector<Arg> args;
+  args.reserve(12U);
+  args.emplace_back(Arg::StringLiteral(header_.op_name));
+  args.emplace_back(Arg::StringLiteral(header_.op_type));
+  args.emplace_back(std::to_string(header_.op_desc_id) + "U");
+
+  if (hbm_entry_.has_value()) {
+    args.emplace_back(ast_.ReinterpretCast("uintptr_t", args_table_.Attr("GetArgsInfo")(
+        static_cast<int64_t>(hbm_entry_->table_index)).Arrow("dev_addr")));
+    args.emplace_back(std::to_string(hbm_entry_->args_size) + "U");
+  } else {
+    args.emplace_back(ast_.UInt(0U));
+    args.emplace_back("0U");
+  }
+
+  args.emplace_back(BuildTaskIoEntries(input_addrs_));
+  args.emplace_back(BuildTaskIoEntries(output_addrs_));
+  args.emplace_back(BuildWorkspaceAddrs(workspace_addrs_));
+  args.emplace_back(BuildWorkspaceSizes(workspace_addrs_));
+  args.emplace_back(ast_.UInt(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_DSA)));
+  args.emplace_back(stream_list_[static_cast<int64_t>(header_.stream_id)]);
+  args.emplace_back(model_id_);
+  args.emplace_back(instance_handle_);
+  return ast_.Call("ReportLaunchedOm2Task", args);
 }
 
 Status DSATaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
