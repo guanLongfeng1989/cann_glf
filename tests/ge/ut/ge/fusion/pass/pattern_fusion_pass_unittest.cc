@@ -21,6 +21,7 @@
 
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "ge/fusion/pattern.h"
+#include "ge/fusion/infer_shape_util.h"
 
 #include "common/topo_checker.h"
 #include "register/custom_pass_context_impl.h"
