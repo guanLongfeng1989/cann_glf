@@ -316,6 +316,7 @@ constexpr int64_t kB64SymbolicFoldWidth2 = 64;
 constexpr int64_t kB64SymbolicFoldWidth3 = 512;
 constexpr uint32_t kNormalSymbolicAvgFolds = 4U;
 constexpr uint32_t kNormalSymbolicFoldRounds = 4U;
+constexpr int64_t kVectorBlockBytes = 256;
 constexpr double kUnalignedPenalty = 2.5;
 
 using RegReducePerf = ge::Status (*)(const NodeDetail &, PerfOutputInfo &);
@@ -376,6 +377,10 @@ Expr GetRepeatEle(const std::string &dtype) {
 
 Expr AlignUp(const Expr &value, const Expr &alignment) {
   return ge::sym::Ceiling(value / alignment) * alignment;
+}
+
+Expr GetVectorBlockEle(const std::string &dtype) {
+  return CreateExpr(kVectorBlockBytes) / kDataTypeSizeMap.at(dtype);
 }
 
 Expr MakeAlignKey(const Expr &last, const Expr &dtype_size, bool treat_one_as_aligned) {
@@ -443,7 +448,7 @@ ge::Status VfOpCost(const std::string &vf_instruct_type, const std::string &dtyp
 
 __attribute__((unused))
 Expr GetB64RepeatEle(const std::string &dtype) {
-  return GetRepeatEle(dtype) * kSymTwo;
+  return GetVectorBlockEle(dtype);
 }
 
 Expr GetRaB64VectorBlockCount(const Expr &dim_a, const std::string &dtype) {
@@ -946,6 +951,9 @@ ge::Status BuildRaB64Cost(const ReduceApiPerfContext &context, const ReduceOpCos
   const auto &nd = context.node_detail;
   const Expr last = nd.input_dims[1];
   const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
+  GELOGD("[ATT Reduce] RA-B64 vector block: last[%s], vector_block_ele[%s], perf_count[%s], node[%s].",
+         last.Str().get(), GetB64RepeatEle(nd.input_dtype[0]).Str().get(),
+         GetRaB64VectorBlockCount(last, nd.input_dtype[0]).Str().get(), nd.name.c_str());
   Expr aligned_cost = CreateExpr(0);
   Expr unaligned_cost = CreateExpr(0);
   GE_ASSERT_SUCCESS(BuildRaB64AlignedCost(context, model, aligned_cost));
@@ -1196,8 +1204,7 @@ ge::Status BuildRaNormalCost(const ReduceApiPerfContext &context, const ReduceOp
 }
 
 Expr GetMergeTempSize(const ReduceApiPerfContext &context) {
-  const Expr dtype_size = kDataTypeSizeMap.at(context.node_detail.input_dtype[0]);
-  return AlignUp(context.merge_size, CreateExpr(32) / dtype_size);
+  return AlignUp(context.merge_size, GetVectorBlockEle(context.node_detail.input_dtype[0]));
 }
 
 ge::Status BuildMergeCopyCost(const ReduceApiPerfContext &context, const Expr &temp_size, Expr &cost) {
@@ -1235,6 +1242,9 @@ ge::Status BuildMultiReduceCopyMergeCost(const ReduceApiPerfContext &context, El
 ge::Status BuildMergeCost(const ReduceApiPerfContext &context, ElementwisePerf elementwise_perf, Expr &cost) {
   cost = PipeBarrierVPerf();
   const Expr temp_size = GetMergeTempSize(context);
+  GELOGD("[ATT Reduce] merge perf size: merge_size[%s], vector_block_ele[%s], temp_size[%s], node[%s].",
+         context.merge_size.Str().get(), GetVectorBlockEle(context.node_detail.input_dtype[0]).Str().get(),
+         temp_size.Str().get(), context.node_detail.name.c_str());
   if (context.merge_mode == ReduceMergeMode::kCopy) {
     Expr merge_cost = CreateExpr(0);
     GE_ASSERT_SUCCESS(BuildMultiReduceCopyMergeCost(context, elementwise_perf, temp_size, merge_cost));

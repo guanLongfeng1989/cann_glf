@@ -481,21 +481,29 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalSymbolicDimRIncludesTreeReduceCost)
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SmallLastUsesOneVectorBlock)
 {
   auto aligned_small_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(12)});
-  auto aligned_full_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(64)});
+  auto aligned_one_block_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(32)});
+  auto aligned_two_blocks_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(64)});
   auto unaligned_small_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(9)});
-  auto unaligned_full_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(63)});
+  auto unaligned_one_block_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(31)});
+  auto unaligned_two_blocks_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(63)});
 
   PerfOutputInfo aligned_small_perf;
-  PerfOutputInfo aligned_full_perf;
+  PerfOutputInfo aligned_one_block_perf;
+  PerfOutputInfo aligned_two_blocks_perf;
   PerfOutputInfo unaligned_small_perf;
-  PerfOutputInfo unaligned_full_perf;
+  PerfOutputInfo unaligned_one_block_perf;
+  PerfOutputInfo unaligned_two_blocks_perf;
   EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(aligned_small_context, aligned_small_perf), ge::SUCCESS);
-  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(aligned_full_context, aligned_full_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(aligned_one_block_context, aligned_one_block_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(aligned_two_blocks_context, aligned_two_blocks_perf), ge::SUCCESS);
   EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(unaligned_small_context, unaligned_small_perf), ge::SUCCESS);
-  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(unaligned_full_context, unaligned_full_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(unaligned_one_block_context, unaligned_one_block_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(unaligned_two_blocks_context, unaligned_two_blocks_perf), ge::SUCCESS);
 
-  EXPECT_EQ(TernaryChoiceString(aligned_small_perf, true), TernaryChoiceString(aligned_full_perf, true));
-  EXPECT_EQ(TernaryChoiceString(unaligned_small_perf, false), TernaryChoiceString(unaligned_full_perf, false));
+  EXPECT_EQ(TernaryChoiceString(aligned_small_perf, true), TernaryChoiceString(aligned_one_block_perf, true));
+  EXPECT_NE(TernaryChoiceString(aligned_small_perf, true), TernaryChoiceString(aligned_two_blocks_perf, true));
+  EXPECT_EQ(TernaryChoiceString(unaligned_small_perf, false), TernaryChoiceString(unaligned_one_block_perf, false));
+  EXPECT_NE(TernaryChoiceString(unaligned_small_perf, false), TernaryChoiceString(unaligned_two_blocks_perf, false));
 }
 
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SymbolicAlignedLastUsesVectorBlockCeil)
@@ -509,7 +517,8 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SymbolicAlignedLastUsesVectorBlockCeil)
   EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
   const std::string aligned_formula = TernaryChoiceString(perf, true);
   EXPECT_NE(aligned_formula.find("z5t_size"), std::string::npos);
-  EXPECT_NE(aligned_formula.find("Rational(1 , 16)"), std::string::npos);
+  EXPECT_NE(aligned_formula.find("Rational(1 , 8)"), std::string::npos);
+  EXPECT_EQ(aligned_formula.find("Rational(1 , 16)"), std::string::npos);
 }
 
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseMatchesReuseSource)
@@ -596,10 +605,10 @@ TEST_F(UTestReduceMinMaxApiPerfV2, MultiReduceCopyMergeUsesAlignedTempSizeAndEle
   EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(merge_context, merge_perf), ge::SUCCESS);
 
   Expr ub_copy_res = CreateExpr(0);
-  EXPECT_EQ(GetPerf({kUb2ub, kInt64, kInt64, {CreateExpr(12)}, CreateExpr(0)}, ub_copy_res), ge::SUCCESS);
+  EXPECT_EQ(GetPerf({kUb2ub, kInt64, kInt64, {CreateExpr(32)}, CreateExpr(0)}, ub_copy_res), ge::SUCCESS);
 
   PerfOutputInfo elementwise_perf;
-  EXPECT_EQ(ascendcperf_v2::MaxPerf(MakeNodeDetail(kInt64, {CreateExpr(12)}), elementwise_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcperf_v2::MaxPerf(MakeNodeDetail(kInt64, {CreateExpr(32)}), elementwise_perf), ge::SUCCESS);
 
   Expr merge_delta = ResolvedPipeExpr(merge_perf, PipeType::AIV_VEC) - ResolvedPipeExpr(base_perf, PipeType::AIV_VEC);
   merge_delta.Simplify();
@@ -607,6 +616,27 @@ TEST_F(UTestReduceMinMaxApiPerfV2, MultiReduceCopyMergeUsesAlignedTempSizeAndEle
                   CreateExpr(9);
   expected.Simplify();
   EXPECT_EQ(Str(merge_delta), Str(expected));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, MultiReduceCopyMergeSymbolicTailUsesVectorBlock)
+{
+  const Expr z5t_size = CreateExpr("z5t_size");
+  auto base_context = MakeRaContext(kInt64, {CreateExpr(2176), CreateExpr(4) * ge::sym::Ceiling(z5t_size / kSymFour)});
+  auto merge_context = base_context;
+  merge_context.merge_mode = ascendcapi_v2::ReduceMergeMode::kCopy;
+  merge_context.merge_size = z5t_size;
+  merge_context.merge_times = CreateExpr("z0z1z5Tb_size");
+
+  PerfOutputInfo base_perf;
+  PerfOutputInfo merge_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(base_context, base_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(merge_context, merge_perf), ge::SUCCESS);
+
+  Expr merge_delta = ResolvedPipeExpr(merge_perf, PipeType::AIV_VEC) - ResolvedPipeExpr(base_perf, PipeType::AIV_VEC);
+  merge_delta.Simplify();
+  const std::string merge_formula = Str(merge_delta);
+  EXPECT_NE(merge_formula.find("Rational(1 , 32)"), std::string::npos);
+  EXPECT_EQ(merge_formula.find("Rational(1 , 4)"), std::string::npos);
 }
 
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UnalignedNonReuseDoesNotAddCopyCost)
@@ -705,8 +735,9 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscirRaReduceUsesCodegenMergedShapeForMultiAA
   const std::string formula = PipeString(perf, PipeType::AIV_VEC);
   EXPECT_EQ(formula.find("272 * z1t_size * z2t_size"), std::string::npos) << formula;
   EXPECT_NE(formula.find("Rational(17 , 8) * z2t_size"), std::string::npos) << formula;
-  EXPECT_NE(formula.find("Ceiling((3 * z1t_size))"), std::string::npos) << formula;
-  EXPECT_NE(formula.find("Ceiling((48 * z1t_size))"), std::string::npos) << formula;
+  EXPECT_NE(formula.find("Ceiling((6 * z1t_size))"), std::string::npos) << formula;
+  EXPECT_EQ(formula.find("Ceiling((3 * z1t_size))"), std::string::npos) << formula;
+  EXPECT_EQ(formula.find("Ceiling((48 * z1t_size))"), std::string::npos) << formula;
 }
 
 // --- ASCIR registration tests ---
