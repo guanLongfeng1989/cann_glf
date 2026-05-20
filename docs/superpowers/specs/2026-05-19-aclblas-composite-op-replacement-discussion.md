@@ -1,0 +1,926 @@
+# aclblas 组合算子替换方案 - 与 aclnn SE 讨论文档
+
+## 依赖说明
+
+### aclblas 依赖
+
+```cpp
+// 头文件
+#include "acl/ops/acl_cblas.h"
+
+// 动态库
+libacl_cblas.so
+```
+
+### aclnn 组合方案依赖
+
+```cpp
+// 头文件
+#include "aclnn/op_api/aclnn_matmul.h"      // aclnnMatmul
+#include "aclnn/op_api/aclnn_quant_matmul_v5.h"  // aclnnQuantMatmulV5
+#include "aclnn/math/aclnn_mul.h"           // aclnnMuls
+#include "aclnn/math/aclnn_add.h"           // aclnnAdd
+#include "aclnn/aclnn_base.h"               // aclTensor, aclScalar
+#include "acl/acl_base.h"                   // aclDataType, aclFormat
+
+// 动态库
+libaclnn_op_infer.so    // aclnnMatmul, aclnnQuantMatmulV5
+libaclnn_math.so        // aclnnMuls, aclnnAdd
+libaclnn_base.so        // aclTensor, aclScalar
+```
+
+---
+
+## 1. aclblasGemmEx
+
+### 基本信息
+
+| 项目 | 内容 |
+|------|------|
+| 数据类型 | FP16 / FP32 / BF16 |
+| 公式 | C = alpha × op(A) × op(B) + beta × C |
+| 组合方案 | aclnnMatmul → aclnnMuls(alpha) → aclnnMuls(beta) → aclnnAdd |
+
+### 代码对比
+
+#### aclblas 旧接口
+
+```cpp
+#include "acl/ops/acl_cblas.h"
+
+// ========== 数据准备 ==========
+int64_t m = 256, n = 128, k = 512;
+float hAlpha = 1.0f, hBeta = 0.5f;
+
+// alpha/beta 需分配设备内存并拷贝
+void *dAlpha = nullptr, *dBeta = nullptr;
+aclrtMalloc(&dAlpha, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(dAlpha, sizeof(float), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMalloc(&dBeta, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(dBeta, sizeof(float), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+// 矩阵内存分配
+void *dA = nullptr, *dB = nullptr, *dC = nullptr;
+aclrtMalloc(&dA, m * k * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dB, k * n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dC, m * n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+
+// ========== 单次调用执行 ==========
+aclError ret = aclblasGemmEx(
+    ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,    // transA, transB, transC
+    m, n, k,                                   // 矩阵维度
+    dAlpha, dA, -1, ACL_FLOAT16,               // alpha, A, lda, dtypeA
+    dB, -1, ACL_FLOAT16,                       // B, ldb, dtypeB
+    dBeta, dC, -1, ACL_FLOAT16,                // beta, C, ldc, dtypeC
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+
+// ========== 资源释放 ==========
+aclrtFree(dAlpha);
+aclrtFree(dBeta);
+```
+
+#### aclnn 组合方案新接口
+
+```cpp
+#include "aclnn/op_api/aclnn_matmul.h"
+#include "aclnn/math/aclnn_mul.h"
+#include "aclnn/math/aclnn_add.h"
+#include "aclnn/aclnn_base.h"
+
+// ========== 数据准备 ==========
+int64_t m = 256, n = 128, k = 512;
+float hAlpha = 1.0f, hBeta = 0.5f;
+aclDataType dtype = ACL_FLOAT16;
+
+// 矩阵内存分配
+void *dA = nullptr, *dB = nullptr, *dC = nullptr;
+aclrtMalloc(&dA, m * k * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dB, k * n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dC, m * n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+
+// 中间结果缓冲区（新增）
+void *dMatmulOut = nullptr, *dMulsOut1 = nullptr, *dMulsOut2 = nullptr;
+aclrtMalloc(&dMatmulOut, m * n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dMulsOut1, m * n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dMulsOut2, m * n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+
+// ========== Step 1: aclnnMatmul - A × B ==========
+int64_t shapeA[] = {m, k};        // {256, 512}
+int64_t shapeB[] = {k, n};        // {512, 128}
+int64_t shapeMatmulOut[] = {m, n}; // {256, 128}
+
+aclTensor *tensorA = aclCreateTensor(shapeA, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeA, 2, dA);
+aclTensor *tensorB = aclCreateTensor(shapeB, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeB, 2, dB);
+aclTensor *tensorMatmulOut = aclCreateTensor(shapeMatmulOut, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeMatmulOut, 2, dMatmulOut);
+
+aclOpExecutor *executor1 = nullptr;
+uint64_t workspaceSize1 = 0;
+aclnnMatmulGetWorkspaceSize(tensorA, tensorB, tensorMatmulOut, 0, &workspaceSize1, &executor1);
+
+void *workspace1 = nullptr;
+if (workspaceSize1 > 0) {
+    aclrtMalloc(&workspace1, workspaceSize1, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+aclnnMatmul(workspace1, workspaceSize1, executor1, stream);
+
+// ========== Step 2: aclnnMuls - alpha × matmulOut ==========
+aclScalar *scalarAlpha = aclCreateScalar(&hAlpha, ACL_FLOAT);
+aclTensor *tensorMulsOut1 = aclCreateTensor(shapeMatmulOut, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeMatmulOut, 2, dMulsOut1);
+
+aclOpExecutor *executor2 = nullptr;
+uint64_t workspaceSize2 = 0;
+aclnnMulsGetWorkspaceSize(tensorMatmulOut, scalarAlpha, tensorMulsOut1, &workspaceSize2, &executor2);
+
+void *workspace2 = nullptr;
+if (workspaceSize2 > 0) {
+    aclrtMalloc(&workspace2, workspaceSize2, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+aclnnMuls(workspace2, workspaceSize2, executor2, stream);
+
+// ========== Step 3: aclnnMuls - beta × C ==========
+int64_t shapeC[] = {m, n};
+aclScalar *scalarBeta = aclCreateScalar(&hBeta, ACL_FLOAT);
+aclTensor *tensorC = aclCreateTensor(shapeC, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeC, 2, dC);
+aclTensor *tensorMulsOut2 = aclCreateTensor(shapeC, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeC, 2, dMulsOut2);
+
+aclOpExecutor *executor3 = nullptr;
+uint64_t workspaceSize3 = 0;
+aclnnMulsGetWorkspaceSize(tensorC, scalarBeta, tensorMulsOut2, &workspaceSize3, &executor3);
+
+void *workspace3 = nullptr;
+if (workspaceSize3 > 0) {
+    aclrtMalloc(&workspace3, workspaceSize3, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+aclnnMuls(workspace3, workspaceSize3, executor3, stream);
+
+// ========== Step 4: aclnnAdd - alpha×A×B + beta×C ==========
+float hOne = 1.0f;
+aclScalar *scalarOne = aclCreateScalar(&hOne, ACL_FLOAT);
+// 输出指向 dC，实现原地写
+aclTensor *tensorOut = aclCreateTensor(shapeC, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeC, 2, dC);
+
+aclOpExecutor *executor4 = nullptr;
+uint64_t workspaceSize4 = 0;
+aclnnAddGetWorkspaceSize(tensorMulsOut1, tensorMulsOut2, scalarOne, tensorOut, &workspaceSize4, &executor4);
+
+void *workspace4 = nullptr;
+if (workspaceSize4 > 0) {
+    aclrtMalloc(&workspace4, workspaceSize4, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+aclnnAdd(workspace4, workspaceSize4, executor4, stream);
+
+// ========== 资源释放 ==========
+aclrtFree(workspace1);
+aclrtFree(workspace2);
+aclrtFree(workspace3);
+aclrtFree(workspace4);
+aclrtFree(dMatmulOut);
+aclrtFree(dMulsOut1);
+aclrtFree(dMulsOut2);
+
+aclDestroyTensor(tensorA);
+aclDestroyTensor(tensorB);
+aclDestroyTensor(tensorMatmulOut);
+aclDestroyTensor(tensorMulsOut1);
+aclDestroyTensor(tensorC);
+aclDestroyTensor(tensorMulsOut2);
+aclDestroyTensor(tensorOut);
+
+aclDestroyScalar(scalarAlpha);
+aclDestroyScalar(scalarBeta);
+aclDestroyScalar(scalarOne);
+```
+
+### 替换方案详情
+
+#### alpha/beta 映射
+- **aclblas**: 设备指针，需 `aclrtMalloc` + `aclrtMemcpy` H2D 拷贝
+- **aclnn**: host `aclScalar`，直接传值，无需设备内存分配
+- **动态值场景**: 若 alpha/beta 为设备侧动态计算值，需 D2H 拷贝读取 host 值（同步操作）
+
+#### trans 处理
+- **ACL_TRANS_N**: `stride=nullptr`（连续 Tensor）
+- **ACL_TRANS_T**: 交换 shape 或设置 `stride={1, k}`
+- **ACL_TRANS_NZ**: 需 `aclnnTransData` NZ→ND 转换
+- **ACL_TRANS_NZ_T**: 不支持
+
+#### NZ 格式处理
+- aclnnMatmul 仅支持 `FORMAT_ND`
+- NZ 场景需 `aclnnTransData` 转换：NZ→ND → 组合方案 → ND→NZ
+- 性能开销：约 5-15%
+
+#### 兼容性分析
+- 对外接口签名不变
+- 内部实现替换
+- profiling 类型保留兼容
+- 精度差异需验证（FP16/BF16 计算路径变化）
+
+#### 约束条件
+- aclnnMatmul 仅支持 FP16/FP32/BF16，不支持 INT8
+- 仅支持 `FORMAT_ND` 格式
+- `cubeMathType=0`（KEEP_DTYPE）
+- executor 无法实现累加复用（输入 C 被缓存）
+
+#### 差异项汇总
+| 维度 | aclblas | aclnn 组合方案 |
+|------|---------|---------------|
+| 执行模型 | 单段式（1次调用） | 四段式（4个算子） |
+| 内存管理 | 内部管理 | 调用方管理（新增3个中间缓冲区） |
+| alpha/beta | 设备指针 | host scalar |
+| trans 参数 | ACL_TRANS_* 枚举 | stride/shape 交换 |
+| workspace | 内部处理 | 调用方管理（4个 workspace） |
+
+### 待 SE 确认事项
+
+1. aclnnMatmul 性能是否等价 aclblas（单算子 vs 组合方案）？
+2. executor 缓存输入 C 问题是否计划修复？
+3. 组合方案（4次调用）性能开销实测数据？
+4. NZ 格式转换性能开销实测数据？
+
+---
+
+## 2. aclblasHgemm
+
+### 基本信息
+
+| 项目 | 内容 |
+|------|------|
+| 数据类型 | FP16（固定） |
+| 公式 | C = alpha × op(A) × op(B) + beta × C |
+| 组合方案 | aclnnMatmul → aclnnMuls → aclnnMuls → aclnnAdd |
+
+### 代码对比
+
+#### aclblas 旧接口
+
+```cpp
+#include "acl/ops/acl_cblas.h"
+
+// ========== 数据准备 ==========
+int64_t m = 256, n = 128, k = 512;
+aclFloat16 hAlpha = aclFloat16(1.0f);
+aclFloat16 hBeta = aclFloat16(0.5f);
+
+// alpha/beta 设备指针
+void *dAlpha = nullptr, *dBeta = nullptr;
+aclrtMalloc(&dAlpha, sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(dAlpha, sizeof(aclFloat16), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMalloc(&dBeta, sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(dBeta, sizeof(aclFloat16), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+// ========== 调用执行 ==========
+aclError ret = aclblasHgemm(
+    ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+    m, n, k,
+    (aclFloat16*)dAlpha, dA, -1,
+    dB, -1,
+    (aclFloat16*)dBeta, dC, -1,
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+
+aclrtFree(dAlpha);
+aclrtFree(dBeta);
+```
+
+#### aclnn 组合方案新接口
+
+```cpp
+// aclblasHgemm 是 aclblasGemmEx 的 FP16 特化版本
+// 组合方案代码完全相同，仅 dtype 固定为 ACL_FLOAT16
+
+aclDataType dtype = ACL_FLOAT16;  // 固定 FP16
+
+// alpha/beta 直接使用 host float（无需 FP16 设备指针）
+float hAlpha = 1.0f;
+aclScalar *scalarAlpha = aclCreateScalar(&hAlpha, ACL_FLOAT);
+
+// 其余代码同 aclblasGemmEx
+```
+
+### 替换方案详情
+
+- **alpha/beta 映射**: aclFloat16 设备指针 → host float aclScalar
+- **trans/NZ/兼容性/约束**: 同 aclblasGemmEx
+- **差异项**: 与 aclblasGemmEx 相同，无需单独特化接口
+
+### 待 SE 确认事项
+
+无特殊事项
+
+---
+
+## 3. aclblasS8gemm
+
+### 基本信息
+
+| 项目 | 内容 |
+|------|------|
+| 数据类型 | INT8 × INT8 → INT32 |
+| 公式 | C(INT32) = alpha(INT32) × A(INT8) × B(INT8) + beta(INT32) × C(INT32) |
+| 组合方案 | aclnnQuantMatmulV5 → aclnnMuls → aclnnMuls → aclnnAdd |
+
+### 代码对比
+
+#### aclblas 旧接口
+
+```cpp
+#include "acl/ops/acl_cblas.h"
+
+// ========== 数据准备 ==========
+int64_t m = 256, n = 128, k = 512;
+int32_t hAlpha = 1, hBeta = 0;
+
+// alpha/beta 设备指针
+void *dAlpha = nullptr, *dBeta = nullptr;
+aclrtMalloc(&dAlpha, sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(dAlpha, sizeof(int32_t), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMalloc(&dBeta, sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(dBeta, sizeof(int32_t), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+// INT8 输入，INT32 输出
+int8_t *dA = nullptr, *dB = nullptr;
+int32_t *dC = nullptr;
+aclrtMalloc(&dA, m * k * sizeof(int8_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dB, k * n * sizeof(int8_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dC, m * n * sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+
+// ========== 调用执行 ==========
+aclError ret = aclblasS8gemm(
+    ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+    m, n, k,
+    (int32_t*)dAlpha, (int8_t*)dA, -1,
+    (int8_t*)dB, -1,
+    (int32_t*)dBeta, (int32_t*)dC, -1,
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+
+aclrtFree(dAlpha);
+aclrtFree(dBeta);
+```
+
+#### aclnn 组合方案新接口
+
+```cpp
+#include "aclnn/op_api/aclnn_quant_matmul_v5.h"
+#include "aclnn/math/aclnn_mul.h"
+#include "aclnn/math/aclnn_add.h"
+
+// ========== 数据准备 ==========
+int64_t m = 256, n = 128, k = 512;
+int32_t hAlpha = 1, hBeta = 0;
+
+int8_t *dA = nullptr, *dB = nullptr;
+int32_t *dC = nullptr;
+aclrtMalloc(&dA, m * k * sizeof(int8_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dB, k * n * sizeof(int8_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dC, m * n * sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+
+// 中间缓冲区（INT32）
+void *dMatmulOut = nullptr, *dMulsOut1 = nullptr, *dMulsOut2 = nullptr;
+aclrtMalloc(&dMatmulOut, m * n * sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dMulsOut1, m * n * sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dMulsOut2, m * n * sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+
+// ========== Step 1: aclnnQuantMatmulV5 ==========
+int64_t shapeA[] = {m, k};
+int64_t shapeB[] = {k, n};
+int64_t shapeMatmulOut[] = {m, n};
+
+aclTensor *tensorA = aclCreateTensor(shapeA, 2, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, shapeA, 2, dA);
+aclTensor *tensorB = aclCreateTensor(shapeB, 2, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, shapeB, 2, dB);
+aclTensor *tensorMatmulOut = aclCreateTensor(shapeMatmulOut, 2, ACL_INT32, nullptr, 0, ACL_FORMAT_ND, shapeMatmulOut, 2, dMatmulOut);
+
+// scale/offset 参数（无量化配置时为 nullptr）
+aclTensor *x1Scale = nullptr;
+aclTensor *x2Scale = nullptr;
+aclTensor *yScale = nullptr;
+aclTensor *x1Offset = nullptr;
+aclTensor *x2Offset = nullptr;
+aclTensor *yOffset = nullptr;
+aclTensor *bias = nullptr;
+int64_t groupSize = 0;
+
+aclOpExecutor *executor1 = nullptr;
+uint64_t workspaceSize1 = 0;
+aclnnQuantMatmulV5GetWorkspaceSize(
+    tensorA, tensorB,
+    x1Scale, x2Scale, yScale,
+    x1Offset, x2Offset, yOffset,
+    bias,
+    false, false,    // transposeX1, transposeX2（直接传 bool）
+    groupSize,
+    tensorMatmulOut,
+    &workspaceSize1, &executor1);
+
+void *workspace1 = nullptr;
+if (workspaceSize1 > 0) {
+    aclrtMalloc(&workspace1, workspaceSize1, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+aclnnQuantMatmulV5(workspace1, workspaceSize1, executor1, stream);
+
+// ========== Step 2-4: aclnnMuls + aclnnAdd（dtype=INT32）==========
+aclScalar *scalarAlpha = aclCreateScalar(&hAlpha, ACL_INT32);
+aclScalar *scalarBeta = aclCreateScalar(&hBeta, ACL_INT32);
+int32_t hOne = 1;
+aclScalar *scalarOne = aclCreateScalar(&hOne, ACL_INT32);
+
+aclnnMulsGetWorkspaceSize(tensorMatmulOut, scalarAlpha, tensorMulsOut1, ...);
+aclnnMulsGetWorkspaceSize(tensorC, scalarBeta, tensorMulsOut2, ...);
+aclnnAddGetWorkspaceSize(tensorMulsOut1, tensorMulsOut2, scalarOne, tensorC, ...);
+```
+
+### 替换方案详情
+
+#### alpha/beta 映射
+- **aclblas**: INT32 设备指针
+- **aclnn**: host INT32 `aclScalar`
+- aclnnMuls 支持 INT32 类型
+
+#### trans 处理
+- **aclnnQuantMatmulV5 直接支持 `transposeX1/transposeX2` bool 参数**
+- 无需 stride/shape 交换
+- 直接传入 `true/false`
+
+#### NZ 格式处理
+- INT8 场景 block 参数 = 32
+- 需 `aclnnTransData` 转换
+
+#### 兼容性分析
+- 对外签名不变
+- scale 参数新增需配置
+- 输出 INT32 兼容
+
+#### 约束条件
+- 仅 INT8 输入 × INT8
+- 输出 INT32
+- scale 参数需正确配置
+- `transposeX` 为 bool 参数
+
+#### 差异项汇总
+| 维度 | aclblas | aclnn 组合方案 |
+|------|---------|---------------|
+| 核心算子 | aclopExecuteV2("GEMM") | aclnnQuantMatmulV5 |
+| trans 参数 | ACL_TRANS_* 枚举 | bool transposeX1/X2 |
+| 新增参数 | 无 | scale/offset/groupSize |
+| bias 处理 | 通过 C 输入 | tensorBias 或组合 Add |
+
+### 待 SE 确认事项
+
+1. scale 参数如何配置（无量化场景）？
+2. aclnnQuantMatmulV5 INT8 性能是否优于 aclblas？
+3. QuantMatmulV5 与 Matmul 行为差异？
+4. transposeX bool 参数语义确认（ACL_TRANS_T 对应 true 还是 false）？
+
+---
+
+## 4. aclblasGemvEx
+
+### 基本信息
+
+| 项目 | 内容 |
+|------|------|
+| 数据类型 | FP16 / FP32 / BF16 |
+| 公式 | y = alpha × op(A) × x + beta × y |
+| 组合方案 | aclnnMatmul(n=1) → aclnnMuls → aclnnMuls → aclnnAdd |
+
+### 代码对比
+
+#### aclblas 旧接口
+
+```cpp
+#include "acl/ops/acl_cblas.h"
+
+// ========== 数据准备 ==========
+int64_t m = 256, n = 512;
+float hAlpha = 1.0f, hBeta = 0.5f;
+
+// alpha/beta 设备指针
+void *dAlpha = nullptr, *dBeta = nullptr;
+aclrtMalloc(&dAlpha, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(dAlpha, sizeof(float), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMalloc(&dBeta, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(dBeta, sizeof(float), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+// 矩阵 A(m×n)，向量 x(n)，向量 y(m)
+void *dA = nullptr, *dX = nullptr, *dY = nullptr;
+aclrtMalloc(&dA, m * n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dX, n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dY, m * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+
+// ========== 调用执行 ==========
+aclError ret = aclblasGemvEx(
+    ACL_TRANS_N, m, n,
+    dAlpha, dA, -1, ACL_FLOAT16,       // alpha, A, lda, dtypeA
+    dX, 1, ACL_FLOAT16,                // x, incx, dtypeX
+    dBeta, dY, 1, ACL_FLOAT16,         // beta, y, incy, dtypeY
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+
+aclrtFree(dAlpha);
+aclrtFree(dBeta);
+```
+
+#### aclnn 组合方案新接口
+
+```cpp
+#include "aclnn/op_api/aclnn_matmul.h"
+#include "aclnn/math/aclnn_mul.h"
+#include "aclnn/math/aclnn_add.h"
+
+// ========== 数据准备 ==========
+int64_t m = 256, n = 512;
+float hAlpha = 1.0f, hBeta = 0.5f;
+aclDataType dtype = ACL_FLOAT16;
+
+void *dA = nullptr, *dX = nullptr, *dY = nullptr;
+aclrtMalloc(&dA, m * n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dX, n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dY, m * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+
+// 中间缓冲区（向量维度）
+void *dMatmulOut = nullptr, *dMulsOut1 = nullptr, *dMulsOut2 = nullptr;
+aclrtMalloc(&dMatmulOut, m * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dMulsOut1, m * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dMulsOut2, m * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+
+// ========== 关键：向量 unsqueeze 为列矩阵 ==========
+// x: {n} → {n, 1}   （列矩阵）
+// y: {m} → {m, 1}   （列矩阵）
+int64_t shapeA[] = {m, n};
+int64_t shapeX_mat[] = {n, 1};   // unsqueeze: 向量→列矩阵
+int64_t shapeY_mat[] = {m, 1};   // unsqueeze
+
+aclTensor *tensorA = aclCreateTensor(shapeA, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeA, 2, dA);
+aclTensor *tensorX_mat = aclCreateTensor(shapeX_mat, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeX_mat, 2, dX);
+aclTensor *tensorY_mat = aclCreateTensor(shapeY_mat, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeY_mat, 2, dY);
+aclTensor *tensorMatmulOut = aclCreateTensor(shapeY_mat, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeY_mat, 2, dMatmulOut);
+
+// ========== Step 1: aclnnMatmul(n=1) - A × x_mat ==========
+aclOpExecutor *executor1 = nullptr;
+uint64_t workspaceSize1 = 0;
+aclnnMatmulGetWorkspaceSize(tensorA, tensorX_mat, tensorMatmulOut, 0, &workspaceSize1, &executor1);
+
+void *workspace1 = nullptr;
+if (workspaceSize1 > 0) {
+    aclrtMalloc(&workspace1, workspaceSize1, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+aclnnMatmul(workspace1, workspaceSize1, executor1, stream);
+
+// ========== Step 2-4: aclnnMuls + aclnnAdd ==========
+aclScalar *scalarAlpha = aclCreateScalar(&hAlpha, ACL_FLOAT);
+aclScalar *scalarBeta = aclCreateScalar(&hBeta, ACL_FLOAT);
+float hOne = 1.0f;
+aclScalar *scalarOne = aclCreateScalar(&hOne, ACL_FLOAT);
+
+aclTensor *tensorMulsOut1 = aclCreateTensor(shapeY_mat, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeY_mat, 2, dMulsOut1);
+aclTensor *tensorMulsOut2 = aclCreateTensor(shapeY_mat, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeY_mat, 2, dMulsOut2);
+
+aclnnMulsGetWorkspaceSize(tensorMatmulOut, scalarAlpha, tensorMulsOut1, ...);
+aclnnMulsGetWorkspaceSize(tensorY_mat, scalarBeta, tensorMulsOut2, ...);
+aclnnAddGetWorkspaceSize(tensorMulsOut1, tensorMulsOut2, scalarOne, tensorY_mat, ...);
+
+// 输出 shape={m,1}, 结果在 dY 中
+// 可视需要 squeeze 回 {m} 向量
+```
+
+### 替换方案详情
+
+#### alpha/beta 映射
+同 aclblasGemmEx
+
+#### trans 处理
+- **ACL_TRANS_T**: shape 变化
+  - transA=N: A{m,n}, x{n}, y{m}
+  - transA=T: A原{m,n}, 使用 A^T{n,m}, x{m}, y{n}
+
+#### NZ 格式处理
+同 aclblasGemmEx
+
+#### 向量处理（GEMV 特有）
+- **x 从 {n} unsqueeze 为列矩阵 {n,1}**
+- **y 视为 {m,1} 列矩阵**
+- **输出可 squeeze 回向量 {m}**
+
+#### 兼容性分析
+- 对外签名不变
+- **incx/incy 仅支持连续（值为1）**
+- 非连续需先 `Contiguous` 转换
+
+#### 约束条件
+- incx/incy 不支持非连续
+- 仅支持连续 Tensor
+- 向量需 unsqueeze 维度变换
+
+#### 差异项汇总
+| 维度 | aclblas | aclnn 组合方案 |
+|------|---------|---------------|
+| 执行模型 | 单段式 | 四段式 |
+| 维度处理 | 1D 向量 | 2D 列矩阵（unsqueeze） |
+| incx/incy | 支持（但仅支持1/-1） | 不支持，仅连续 Tensor |
+
+### 待 SE 确认事项
+
+1. incx 非连续（如 -1）如何处理？
+2. unsqueeze 维度变换性能开销？
+3. transA=T 时 shape 映射正确性？
+4. GEMV vs GEMM(n=1) 性能对比？
+
+---
+
+## 5. aclblasHgemv
+
+### 基本信息
+
+| 项目 | 内容 |
+|------|------|
+| 数据类型 | FP16（固定） |
+| 公式 | y = alpha × op(A) × x + beta × y |
+| 组合方案 | aclnnMatmul(n=1) → aclnnMuls → aclnnMuls → aclnnAdd |
+
+### 代码对比
+
+#### aclblas 旧接口
+
+```cpp
+#include "acl/ops/acl_cblas.h"
+
+// FP16 固定版本
+aclFloat16 hAlpha = aclFloat16(1.0f);
+aclFloat16 hBeta = aclFloat16(0.5f);
+
+void *dAlpha, *dBeta;
+aclrtMalloc(&dAlpha, sizeof(aclFloat16), ...);
+aclrtMemcpy(dAlpha, sizeof(aclFloat16), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMalloc(&dBeta, sizeof(aclFloat16), ...);
+aclrtMemcpy(dBeta, sizeof(aclFloat16), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+aclError ret = aclblasHgemv(
+    ACL_TRANS_N, m, n,
+    (aclFloat16*)dAlpha, dA, -1,
+    dX, 1,
+    (aclFloat16*)dBeta, dY, 1,
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+```
+
+#### aclnn 组合方案新接口
+
+```cpp
+// aclblasHgemv 是 aclblasGemvEx 的 FP16 特化版本
+// 组合方案代码同 aclblasGemvEx
+// 仅 dtype 固定为 ACL_FLOAT16
+
+aclDataType dtype = ACL_FLOAT16;
+int64_t shapeX_mat[] = {n, 1};
+aclTensor *tensorX_mat = aclCreateTensor(shapeX_mat, 2, ACL_FLOAT16, nullptr, 0, ACL_FORMAT_ND, shapeX_mat, 2, dX);
+
+// alpha/beta 直接用 host float
+float hAlpha = 1.0f;
+aclScalar *scalarAlpha = aclCreateScalar(&hAlpha, ACL_FLOAT);
+```
+
+### 替换方案详情
+
+- **alpha/beta 映射**: aclFloat16 设备指针 → host float aclScalar
+- **其余**: 同 aclblasGemvEx
+
+### 待 SE 确认事项
+
+无特殊事项
+
+---
+
+## 6. aclblasS8gemv
+
+### 基本信息
+
+| 项目 | 内容 |
+|------|------|
+| 数据类型 | INT8 × INT8 → INT32 |
+| 公式 | y(INT32) = alpha(INT32) × A(INT8) × x(INT8) + beta(INT32) × y(INT32) |
+| 组合方案 | aclnnQuantMatmulV5(n=1) → aclnnMuls → aclnnMuls → aclnnAdd |
+
+### 代码对比
+
+#### aclblas 旧接口
+
+```cpp
+#include "acl/ops/acl_cblas.h"
+
+int32_t hAlpha = 1, hBeta = 0;
+
+void *dAlpha, *dBeta;
+aclrtMalloc(&dAlpha, sizeof(int32_t), ...);
+aclrtMemcpy(dAlpha, sizeof(int32_t), &hAlpha, ACL_MEMCPY_HOST_TO_DEVICE);
+aclrtMalloc(&dBeta, sizeof(int32_t), ...);
+aclrtMemcpy(dBeta, sizeof(int32_t), &hBeta, ACL_MEMCPY_HOST_TO_DEVICE);
+
+int8_t *dA = nullptr, *dX = nullptr;
+int32_t *dY = nullptr;
+aclrtMalloc(&dA, m * n * sizeof(int8_t), ...);
+aclrtMalloc(&dX, n * sizeof(int8_t), ...);
+aclrtMalloc(&dY, m * sizeof(int32_t), ...);
+
+aclError ret = aclblasS8gemv(
+    ACL_TRANS_N, m, n,
+    (int32_t*)dAlpha, (int8_t*)dA, -1,
+    (int8_t*)dX, 1,
+    (int32_t*)dBeta, (int32_t*)dY, 1,
+    ACL_COMPUTE_HIGH_PRECISION, stream);
+```
+
+#### aclnn 组合方案新接口
+
+```cpp
+#include "aclnn/op_api/aclnn_quant_matmul_v5.h"
+
+int32_t hAlpha = 1, hBeta = 0;
+
+int8_t *dA, *dX;
+int32_t *dY;
+aclrtMalloc(&dA, m * n * sizeof(int8_t), ...);
+aclrtMalloc(&dX, n * sizeof(int8_t), ...);
+aclrtMalloc(&dY, m * sizeof(int32_t), ...);
+
+// ========== 向量 unsqueeze ==========
+int64_t shapeX_mat[] = {n, 1};  // INT8
+int64_t shapeY_mat[] = {m, 1};  // INT32 输出
+
+aclTensor *tensorA = aclCreateTensor({m, n}, 2, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, {m, n}, 2, dA);
+aclTensor *tensorX_mat = aclCreateTensor(shapeX_mat, 2, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, shapeX_mat, 2, dX);
+aclTensor *tensorMatmulOut = aclCreateTensor(shapeY_mat, 2, ACL_INT32, nullptr, 0, ACL_FORMAT_ND, shapeY_mat, 2, nullptr);
+
+// ========== aclnnQuantMatmulV5(n=1) ==========
+aclnnQuantMatmulV5GetWorkspaceSize(
+    tensorA, tensorX_mat,
+    nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+    false, false, 0,
+    tensorMatmulOut, &workspaceSize1, &executor1);
+aclnnQuantMatmulV5(workspace1, workspaceSize1, executor1, stream);
+
+// ========== Muls(INT32) + Add ==========
+aclScalar *scalarAlpha = aclCreateScalar(&hAlpha, ACL_INT32);
+aclScalar *scalarBeta = aclCreateScalar(&hBeta, ACL_INT32);
+aclnnMulsGetWorkspaceSize(...);
+aclnnMulsGetWorkspaceSize(...);
+aclnnAddGetWorkspaceSize(...);
+```
+
+### 替换方案详情
+
+#### alpha/beta 映射
+INT32 设备指针 → host INT32 aclScalar
+
+#### trans 处理
+`transposeX1` bool 参数直接传入
+
+#### NZ 格式处理
+INT8 block=32，需 TransData
+
+#### 向量处理
+同 aclblasGemvEx，INT8 输入 INT32 输出
+
+### 待 SE 确认事项
+
+1. scale 参数如何配置？
+2. INT8 GEMV 性能对比 aclblas？
+
+---
+
+## 7-12. aclblasCreateHandleFor* 系列
+
+### 基本信息
+
+| 项目 | 内容 |
+|------|------|
+| 接口列表 | aclblasCreateHandleForGemmEx, aclblasCreateHandleForHgemm, aclblasCreateHandleForS8gemm, aclblasCreateHandleForGemvEx, aclblasCreateHandleForHgemv, aclblasCreateHandleForS8gemv |
+| 公式 | 预编译 handle，多组数据复用 |
+| 组合方案 | executor 复用受限（每次需重建 GetWorkspaceSize） |
+
+### 代码对比
+
+#### aclblas 旧接口
+
+```cpp
+#include "acl/ops/acl_cblas.h"
+
+// ========== 创建 Handle ==========
+aclopHandle *handle = nullptr;
+aclblasCreateHandleForGemmEx(
+    ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+    m, n, k,
+    ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16,
+    ACL_COMPUTE_HIGH_PRECISION, &handle);
+
+// ========== 多次执行（数据复用）==========
+for (int i = 0; i < batchCount; ++i) {
+    // 更新 dA/dB/dC 指向当前 batch 数据
+    aclError ret = aclopExecWithHandle(handle, numInputs, inputDescs, inputs,
+                                       numOutputs, outputDescs, outputs,
+                                       attrs, stream);
+}
+
+// ========== 销毁 Handle ==========
+aclopDestroyHandle(handle);
+```
+
+#### aclnn 组合方案新接口
+
+```cpp
+// ========== Handle 无法完全复用 ==========
+
+// 重要限制：
+// aclnn executor 在 GetWorkspaceSize 时缓存输入 Tensor C
+// 复用时，输入 C 值始终为创建时的初始值
+// 无法实现累加语义 C += A*B
+
+// ========== 方案：每次重建 executor ==========
+void *workspace = nullptr;
+aclrtMalloc(&workspace, MAX_WORKSPACE_SIZE, ACL_MEM_MALLOC_HUGE_FIRST);
+
+for (int i = 0; i < batchCount; i++) {
+    // 每次重建 executor
+    aclOpExecutor *executor = nullptr;
+    uint64_t workspaceSize = 0;
+    
+    aclnnMatmulGetWorkspaceSize(tensorA, tensorB, tensorOut, 0, &workspaceSize, &executor);
+    aclnnMatmul(workspace, workspaceSize, executor, stream);
+    
+    // 注意：GetWorkspaceSize 开销约 440ms
+    // 高频场景性能影响显著
+}
+
+aclrtFree(workspace);
+
+// ========== workspace 预分配策略 ==========
+// 可预分配最大 workspace，仅重建 executor
+// executor 创建开销仍存在
+```
+
+### 替换方案详情
+
+#### alpha/beta 映射
+- Handle 不含 alpha/beta 参数
+- 执行时通过 `aclScalar` 传入
+
+#### trans/NZ/向量处理
+同对应执行接口
+
+#### 兼容性分析
+- Handle 接口签名不变
+- executor 复用方式变化
+- 无法完全替代 Handle 语义
+
+#### 约束条件
+- **executor 缓存输入 Tensor 值**
+- 无法实现数据级复用
+- 无法实现累加语义 C += A*B
+- GetWorkspaceSize 重建开销约 440ms
+
+#### 差异项汇总
+| 维度 | aclblas Handle | aclnn Executor |
+|------|----------------|-----------------|
+| 复用能力 | 完全复用（多组数据） | 受限（每次重建） |
+| 累加语义 | 支持 C += A*B | 不支持（C 值被缓存） |
+| 开销 | Handle 创建一次 | 每次 GetWorkspaceSize ~440ms |
+| 调用方式 | aclopExecWithHandle | 每次重建 executor |
+
+### 待 SE 确认事项
+
+1. executor 缓存输入 C 问题何时修复？
+2. 累加语义替代方案？
+3. GetWorkspaceSize 性能开销优化？
+4. workspace 复用策略建议？
+
+---
+
+## 总结：差异项汇总表
+
+| 维度 | aclblas | aclnn 组合方案 | 影响 |
+|------|---------|---------------|------|
+| 执行模型 | 单段式（1次调用） | 四段式（4个算子） | 性能需实测 |
+| 内存管理 | 内部管理 | 调用方管理（3个中间缓冲） | 代码复杂度增加 |
+| alpha/beta | 设备指针（H2D 拷贝） | host scalar（直接传值） | 简化内存管理 |
+| trans 参数 | ACL_TRANS_* 枚举 | stride/shape 交换或 bool | 需理解 stride 语义 |
+| NZ 格式 | 支持 ACL_TRANS_NZ | 需 TransData 转换 | 性能开销 5-15% |
+| executor 复用 | Handle 完全复用 | 受限，每次重建 | 累加语义不支持 |
+| workspace | 内部处理 | 调用方管理（4个） | 内存管理复杂 |
+
+---
+
+## 待 SE 确认事项汇总
+
+### 性能相关
+1. aclnnMatmul 性能是否等价 aclblas（单算子 vs 组合方案）？
+2. 组合方案（4次调用）性能开销实测数据？
+3. aclnnQuantMatmulV5 INT8 性能对比 aclblas？
+4. NZ 格式转换性能开销实测数据？
+5. GetWorkspaceSize 性能开销优化？
+
+### 功能相关
+1. executor 缓存输入 C 问题何时修复？
+2. 累加语义替代方案？
+3. incx 非连续（如 -1）如何处理？
+4. scale 参数如何配置（无量化场景）？
+5. transposeX bool 参数语义确认？
+
+### 其他
+1. workspace 复用策略建议？
+2. unsqueeze 维度变换性能开销？
+3. transA=T 时 shape 映射正确性？
