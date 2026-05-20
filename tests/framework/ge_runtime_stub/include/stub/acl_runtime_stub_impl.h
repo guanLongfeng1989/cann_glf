@@ -142,6 +142,9 @@ class AclRuntimeStubImpl : public ge::AclRuntimeStub {
       aclrtStream stream, aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
       aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum) override;
 
+  aclError aclrtTaskUpdateAsync(aclrtStream taskStream, uint32_t taskId, aclrtTaskUpdateInfo *info,
+                                aclrtStream execStream);
+
  private:
   using BinHandle = uint64_t;
   std::map<std::string, BinHandle> stub_names_to_handles_;
@@ -168,7 +171,6 @@ class AclRuntimeStubImpl : public ge::AclRuntimeStub {
   std::vector<ge::GeFakeRtMemcpyArgs> rt_memcpy_sync_args_;
   std::list<ge::GetAllSwitchArgs> all_switch_args_;
   std::unordered_map<void *, MemoryInfo> addrs_to_mem_info_;
-  std::list<ge::GeLaunchSqeUpdateTaskArgs> all_launch_sqe_update_records_;
   std::vector<StreamResLimitRecord> stream_res_limit_records_;
   std::vector<aclrtStream> use_stream_res_records_;
   std::vector<aclrtStream> not_use_stream_res_records_;
@@ -179,6 +181,7 @@ class AclRuntimeStubImpl : public ge::AclRuntimeStub {
   std::map<rtEvent_t, std::vector<rtStream_t>> events_to_record_records_;
   GertStreamStub stream_stub_;
   GertEventStub event_stub_;
+  std::list<ge::GeLaunchSqeUpdateTaskArgs> all_launch_sqe_update_records_;
 };
 }  // namespace gert
 

@@ -106,7 +106,7 @@ class ModelArgsManager {
     void *host_addr;
   };
   struct SqeUpdateArg {
-    uint32_t stream_id;
+    void *stream;
     uint32_t task_id;
     uint64_t dev_addr;
     uint64_t len;

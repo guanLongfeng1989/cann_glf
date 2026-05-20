@@ -204,10 +204,6 @@ class RuntimeStub {
   virtual rtError_t rtDeviceReset(int32_t device);
   virtual rtError_t rtModelCheckCompatibility(const char_t *OmSoCVersion, const char_t *OMArchVersion);
 
-  virtual rtError_t rtLaunchSqeUpdateTask(uint32_t streamId, uint32_t taskId, void *src, uint64_t cnt,
-                                          rtStream_t stm) {
-    return RT_ERROR_NONE;
-  }
   virtual rtError_t rtSetExceptionExtInfo(const rtArgsSizeInfo_t *const sizeInfo) {
     return RT_ERROR_NONE;
   }
