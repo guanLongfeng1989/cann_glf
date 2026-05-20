@@ -17,9 +17,9 @@ add_library(acl_op_compiler SHARED
     ../common/log_inner.cpp
     ../common/json_parser.cpp
     ../common/prof_api_reg.cpp
-    ../utils/attr_utils.cpp
-    ../utils/array_utils.cpp
-    ../utils/hash_utils.cpp
+../utils/acl_attr_utils.cpp
+../utils/array_utils.cpp
+../utils/acl_hash_utils.cpp
 )
 
 target_include_directories(acl_op_compiler PRIVATE

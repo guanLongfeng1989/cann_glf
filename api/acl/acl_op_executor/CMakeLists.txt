@@ -32,11 +32,11 @@ add_library(acl_op_executor_impl SHARED
     ../common/common_inner.cpp
     ../common/log_inner.cpp
     ../common/json_parser.cpp
-    ../utils/attr_utils.cpp
-    ../utils/array_utils.cpp
-    ../utils/hash_utils.cpp
-    ../utils/string_utils.cpp
-    ../utils/file_utils.cpp
+../utils/acl_attr_utils.cpp
+../utils/array_utils.cpp
+../utils/acl_hash_utils.cpp
+../utils/acl_string_utils.cpp
+../utils/acl_file_utils.cpp
     ../common/prof_api_reg.cpp
 )
 
