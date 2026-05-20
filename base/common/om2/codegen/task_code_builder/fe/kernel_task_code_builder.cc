@@ -177,6 +177,12 @@ Status KernelTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context)
     GE_ASSERT_SUCCESS(Om2ModelUtils::ResolveInputAddrs(context, semantic_.input_addrs));
     GE_ASSERT_SUCCESS(Om2ModelUtils::ResolveOutputAddrs(context, true, semantic_.output_addrs));
   }
+  if (IsAllKernelTask(semantic_)) {
+    const auto tiling_info = context.op_desc->GetExtAttr<std::shared_ptr<optiling::utils::OpRunInfo>>(ge::ATTR_NAME_OP_RUN_INFO);
+    if ((tiling_info != nullptr) && (*tiling_info != nullptr)) {
+      semantic_.tiling_key = (*tiling_info)->GetTilingKey();
+    }
+  }
 
   GE_ASSERT_SUCCESS(BuildLaunchSemantic(context));
 
@@ -226,8 +232,14 @@ Status KernelTaskCodeBuilder::BuildLaunchSemantic(const TaskSemanticContributeCo
     }
   }
   const std::string kernel_name = context.task_def.kernel().kernel_name();
-  const std::string func_handle_key = (IsAicpuTask(semantic_) || IsCustAicpuTask(semantic_))
-                                       ? context.op_desc->GetType() + kernel_name : kernel_name;
+  std::string func_handle_key;
+  if (IsAicpuTask(semantic_) || IsCustAicpuTask(semantic_)) {
+    func_handle_key = context.op_desc->GetType() + kernel_name;
+  } else if (IsAllKernelTask(semantic_)) {
+    func_handle_key = kernel_name + "#" + std::to_string(semantic_.tiling_key);
+  } else {
+    func_handle_key = kernel_name;
+  }
   const auto func_handle_it = context.func_handle_indices->find(func_handle_key);
   GE_ASSERT_TRUE(func_handle_it != context.func_handle_indices->end(),
                  "[OM2] Func handle key %s not found.", func_handle_key.c_str());

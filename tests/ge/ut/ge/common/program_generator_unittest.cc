@@ -1241,6 +1241,8 @@ struct BinaryBuffer {
 
 struct AicoreRegisterInfo {
   uint32_t magic;
+  bool use_tiling_key = false;
+  uint64_t tiling_key = 0U;
   const char *kernel_name;
   std::string file;
 };
@@ -1323,7 +1325,11 @@ aclError RegisterAicoreKernel(aclrtBinHandle &bin_handle, aclrtFuncHandle &func_
   option.type = ACL_RT_BINARY_LOAD_OPT_MAGIC;
   option.value.magic = register_info.magic;
   OM2_CHK_STATUS(aclrtBinaryLoadFromData(bin_info.data, bin_info.size, &load_options, &bin_handle));
-  OM2_CHK_STATUS(aclrtBinaryGetFunction(bin_handle, register_info.kernel_name, &func_handle));
+  if (register_info.use_tiling_key) {
+    OM2_CHK_STATUS(aclrtBinaryGetFunctionByEntry(bin_handle, register_info.tiling_key, &func_handle));
+  } else {
+    OM2_CHK_STATUS(aclrtBinaryGetFunction(bin_handle, register_info.kernel_name, &func_handle));
+  }
   return ACL_SUCCESS;
 }
 
@@ -1359,7 +1365,7 @@ aclError RegisterCustAicpuKernel(aclrtBinHandle &bin_handle, aclrtFuncHandle &fu
 }
 } // namespace
 aclError Om2Model::RegisterKernels() {
-  OM2_CHK_STATUS(RegisterAicoreKernel(bin_handles_[0], func_handles_[0], {ACL_RT_BINARY_MAGIC_ELF_VECTOR_CORE, "name", "name.o"}, bin_info_map_));
+  OM2_CHK_STATUS(RegisterAicoreKernel(bin_handles_[0], func_handles_[0], {ACL_RT_BINARY_MAGIC_ELF_VECTOR_CORE, false, 0U, "name", "name.o"}, bin_info_map_));
   return ACL_SUCCESS;
 }
 } // namespace om2
