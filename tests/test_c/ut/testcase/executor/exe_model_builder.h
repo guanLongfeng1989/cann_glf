@@ -111,7 +111,7 @@ class ExeModelBuilder {
 
   void AddModelIoDescPartition() {
     if (!inputsDesc_.empty() || !outputsDesc_.empty()) {
-      AddPartition(MODEL_INOUT_INFO, [this](std::vector<uint8_t> &data) {
+      AddPartition(ge::MODEL_INOUT_INFO, [this](std::vector<uint8_t> &data) {
         auto fillIoTlv = [this, &data](uint32_t tlvType, const std::vector<IoDescInfo> &ioInfo) {
           uint64_t maxLen = sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t);
           for (auto it : ioInfo) {
