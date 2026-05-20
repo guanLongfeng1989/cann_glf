@@ -153,6 +153,7 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &ite
       ast_.StaticCast("rtMemcpyKind_t", static_cast<int64_t>(kind_)),
       stream_list_[static_cast<int>(header_.stream_id)],
       0})));
+    items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
     return SUCCESS;
   }
   items.push_back(ChkStatus(ast_.Call("KernelMemcpyAsyncDistribute", {
@@ -164,7 +165,41 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &ite
       ast_.StaticCast("rtMemcpyKind_t", static_cast<int64_t>(kind_)),
       stream_list_[static_cast<int>(header_.stream_id)],
       0})));
+  items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
   return SUCCESS;
+}
+
+Expr *MemcpyAsyncTaskCodeBuilder::BuildSingleIoEntry(const AddrSemantic &addr) const {
+  if (!addr.tensor_info.has_value()) {
+    return ast_.InitList({});
+  }
+  return ast_.InitList({std::vector<Arg>{
+      ast_.Var("Om2Tensor", addr.symbol_hint).Addr(),
+      std::to_string(addr.tensor_info->args_offset) + "U"}});
+}
+
+ExprRef MemcpyAsyncTaskCodeBuilder::BuildReportLaunchedTaskCall() const {
+  ExprRef args_base_expr = ast_.UInt(0U);
+  uint64_t args_size = 0U;
+  if (entry_.has_value()) {
+    args_base_expr = ast_.ReinterpretCast("uintptr_t",
+        args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("dev_addr"));
+    args_size = entry_->args_size;
+  }
+  return ast_.Call("ReportLaunchedOm2Task", {
+      Arg::StringLiteral(header_.op_name),
+      Arg::StringLiteral(header_.op_type),
+      std::to_string(header_.op_desc_id) + "U",
+      args_base_expr,
+      std::to_string(args_size) + "U",
+      BuildSingleIoEntry(input_addr_node_),
+      BuildSingleIoEntry(output_addr_node_),
+      ast_.InitList({}),
+      ast_.InitList({}),
+      ast_.UInt(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_MEMCPY_ASYNC)),
+      stream_list_[static_cast<int64_t>(header_.stream_id)],
+      model_id_,
+      instance_handle_});
 }
 
 Status MemcpyAsyncTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {

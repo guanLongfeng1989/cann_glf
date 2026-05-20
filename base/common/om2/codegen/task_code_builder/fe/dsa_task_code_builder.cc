@@ -265,6 +265,60 @@ void DSATaskCodeBuilder::RenderHbmArgsCopy(const VarRef &sqe_var, std::vector<Bo
       ast_.StaticCast("uint32_t", ast_.Sizeof("rtStarsDsaSqe_t")),
       stream_list_[static_cast<int>(header_.stream_id)],
       0})));
+  items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
+}
+
+Expr *DSATaskCodeBuilder::BuildTaskIoEntries(const std::vector<AddrSemantic> &addrs) const {
+  std::vector<Arg> entries;
+  for (const auto &addr : addrs) {
+    if (!addr.tensor_info.has_value()) {
+      continue;
+    }
+    entries.emplace_back(std::vector<Arg>{
+        ast_.Var("Om2Tensor", addr.symbol_hint).Addr(),
+        std::to_string(addr.tensor_info->args_offset) + "U"});
+  }
+  return ast_.InitList(entries);
+}
+
+Expr *DSATaskCodeBuilder::BuildWorkspaceAddrs(const std::vector<AddrSemantic> &addrs) const {
+  std::vector<Arg> entries;
+  entries.reserve(addrs.size());
+  for (const auto &addr : addrs) {
+    entries.emplace_back(ast_.ReinterpretCast("uint64_t", ast_.Var("void *", addr.symbol_hint)));
+  }
+  return ast_.InitList(entries);
+}
+
+Expr *DSATaskCodeBuilder::BuildWorkspaceSizes(const std::vector<AddrSemantic> &addrs) const {
+  std::vector<Arg> entries;
+  entries.reserve(addrs.size());
+  for (const auto &addr : addrs) {
+    entries.emplace_back(std::to_string(addr.byte_size) + "U");
+  }
+  return ast_.InitList(entries);
+}
+
+ExprRef DSATaskCodeBuilder::BuildReportLaunchedTaskCall() const {
+  const uint64_t args_size = hbm_entry_.has_value() ? hbm_entry_->args_size : 0U;
+  auto args_base_expr = hbm_entry_.has_value()
+      ? ast_.ReinterpretCast("uintptr_t", args_table_.Attr("GetArgsInfo")(
+          static_cast<int64_t>(hbm_entry_->table_index)).Arrow("dev_addr"))
+      : ast_.UInt(0U);
+  return ast_.Call("ReportLaunchedOm2Task", {
+      Arg::StringLiteral(header_.op_name),
+      Arg::StringLiteral(header_.op_type),
+      std::to_string(header_.op_desc_id) + "U",
+      args_base_expr,
+      std::to_string(args_size) + "U",
+      BuildTaskIoEntries(input_addrs_),
+      BuildTaskIoEntries(output_addrs_),
+      BuildWorkspaceAddrs(workspace_addrs_),
+      BuildWorkspaceSizes(workspace_addrs_),
+      ast_.UInt(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_DSA)),
+      stream_list_[static_cast<int64_t>(header_.stream_id)],
+      model_id_,
+      instance_handle_});
 }
 
 Status DSATaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {

@@ -56,6 +56,10 @@ class DSATaskCodeBuilder : public TaskCodeBuilder {
   void BuildIoArgsVars(std::vector<Arg> &io_args_vars, std::vector<BodyItem> &items);
   void RenderAddrLowHigh(const ExprRef &sqe_attr_low, const ExprRef &sqe_attr_high,
                          const std::string &addr_expr, std::vector<BodyItem> &items);
+  ExprRef BuildReportLaunchedTaskCall() const;
+  Expr *BuildTaskIoEntries(const std::vector<AddrSemantic> &addrs) const;
+  Expr *BuildWorkspaceAddrs(const std::vector<AddrSemantic> &addrs) const;
+  Expr *BuildWorkspaceSizes(const std::vector<AddrSemantic> &addrs) const;
 
   DsaSqeSemantic dsa_sqe_;
 

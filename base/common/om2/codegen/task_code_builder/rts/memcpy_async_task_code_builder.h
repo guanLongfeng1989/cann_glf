@@ -26,6 +26,8 @@ class MemcpyAsyncTaskCodeBuilder : public TaskCodeBuilder {
   void ResolveInternalIndex(TaskSemanticContributeContext &context);
   void CheckIoRefresh(TaskSemanticContributeContext &context);
   void SetupIoAddrRefresh(TaskSemanticContributeContext &context);
+  ExprRef BuildReportLaunchedTaskCall() const;
+  Expr *BuildSingleIoEntry(const AddrSemantic &addr) const;
 
   AddrSemantic input_addr_node_;
   AddrSemantic output_addr_node_;
