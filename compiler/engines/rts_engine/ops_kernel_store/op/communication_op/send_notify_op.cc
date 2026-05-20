@@ -10,7 +10,7 @@
 #include "send_notify_op.h"
 
 #include "common/constant/constant.h"
-#include "op_factory.h"
+#include "rts_op_factory.h"
 #include "common/util/log.h"
 #include "../../../inc/framework/common/runtime_model_ge.h"
 

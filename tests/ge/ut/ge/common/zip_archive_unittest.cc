@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "file_utils.h"
+#include "acl_file_utils.h"
 #include "common/helper/om2/zip_archive_writer.h"
 #include "ge/ge_ir_build.h"
 #include "runtime/om2/zip_archive_reader.h"

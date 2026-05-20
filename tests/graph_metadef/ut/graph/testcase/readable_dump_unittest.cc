@@ -19,7 +19,7 @@
 #include "ge_ir.pb.h"
 #include "node_adapter.h"
 #include "tensor_adapter.h"
-#include "tensor_utils.h"
+#include "v2_tensor_utils.h"
 #include "debug/ge_attr_define.h"
 #include "graph/debug/ge_op_types.h"
 #include "graph/ge_context.h"

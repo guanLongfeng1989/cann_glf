@@ -10,7 +10,7 @@
 
 #include "memcpy_async_op.h"
 
-#include "op_factory.h"
+#include "rts_op_factory.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/util/log.h"

@@ -17,7 +17,7 @@
 #include "types/acl_op_inner.h"
 #include "op_executor.h"
 #include "utils/array_utils.h"
-#include "utils/string_utils.h"
+#include "utils/acl_string_utils.h"
 #include "single_op/acl_op_resource_manager.h"
 #include "single_op/compile/op_kernel_registry.h"
 #include "single_op/compile/op_kernel_selector.h"

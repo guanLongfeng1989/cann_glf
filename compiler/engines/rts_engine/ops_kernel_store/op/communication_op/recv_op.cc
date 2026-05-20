@@ -10,7 +10,7 @@
 #include "recv_op.h"
 
 #include "common/constant/constant.h"
-#include "op_factory.h"
+#include "rts_op_factory.h"
 #include "graph/args_format_desc.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/util/log.h"

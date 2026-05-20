@@ -9,7 +9,7 @@
  */
 #ifndef _RTS_ENGINE_OP_RECV_OP_H_
 #define _RTS_ENGINE_OP_RECV_OP_H_
-#include "../op.h"
+#include "../rts_op.h"
 
 using namespace ge;
 using namespace std;

@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "tensor_utils.h"
+#include "v2_tensor_utils.h"
 
 #include <gtest/gtest.h>
 #include "common/memory/tensor_trans_utils.h"

@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "memory_statistic_manager.h"
+#include "deployer_memory_statistic_manager.h"
 #include <fstream>
 #include <unistd.h>
 #include <securec.h>

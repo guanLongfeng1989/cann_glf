@@ -20,7 +20,7 @@
 #include "common/helper/om2/json_file.h"
 #include "common/helper/om2/om2_package_contants.h"
 #include "common/model/ge_model.h"
-#include "file_utils.h"
+#include "acl_file_utils.h"
 #include <algorithm>
 #include <gtest/gtest.h>
 #include <filesystem>

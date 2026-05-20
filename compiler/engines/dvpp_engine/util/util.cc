@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "util.h"
+#include "dvpp_util.h"
 #include "util/dvpp_constexpr.h"
 #include "util/dvpp_define.h"
 #include "util/dvpp_error_code.h"

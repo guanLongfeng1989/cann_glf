@@ -11,7 +11,7 @@
 #ifndef AIR_RUNTIME_SESSION_H
 #define AIR_RUNTIME_SESSION_H
 #include "rt_var_manager.h"
-#include "stream_allocator.h"
+#include "compiler_stream_allocator.h"
 #include "event_allocator.h"
 #include "notify_allocator.h"
 
