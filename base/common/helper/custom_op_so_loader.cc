@@ -38,7 +38,8 @@
  *   1) 生成稳定标识：使用 so 二进制内容的 SHA-256 hex 字符串作为 fingerprint key。
  *   2) 内存加载：通过 memfd_create 创建匿名 fd，写入 so 数据，再以 /proc/self/fd/<fd> 调用 mmDlopen。
  *   3) 状态去重：以 fingerprint key 缓存 weak lease；同内容复用存活 lease，同名不同内容互不冲突。
- *   4) 生命周期管理：CustomOpSoHandle 析构执行 mmDlclose + mmClose，loader 维护 weak cache 与内部强引用保活。
+ *   4) 生命周期管理：CustomOpSoHandle 析构执行 mmDlclose + mmClose，loader 仅维护 weak cache，
+ *      长期强引用由模型级 CustomOpRegistry 持有。
  *
  * 设计约束：
  *   严格禁止任何“回退落盘”路径；当 memfd_create 或 /proc/self/fd 路径不可用时，直接返回失败。
@@ -100,13 +101,6 @@ class PendingSoResource {
   int32_t mem_fd_ = kInvalidFd;
   void *handle_ = nullptr;
 };
-
-std::map<std::string, CustomOpSoHandlePtr> &GetProcessStrongLeaseStore() {
-  // Offline custom-op SO static registration has process-global side effects that cannot be rolled back safely here.
-  // Keep loaded leases alive at process scope until Task4 moves ownership to model-level registries.
-  static auto *const strong_lease_store = new std::map<std::string, CustomOpSoHandlePtr>();
-  return *strong_lease_store;
-}
 
 #ifdef GE_ENABLE_UT
 using DlopenHookForTest = void (*)();
@@ -189,7 +183,7 @@ CustomOpSoLoader &CustomOpSoLoader::GetInstance() {
 }
 
 CustomOpSoLoader::~CustomOpSoLoader() {
-  if ((!loaded_states_.empty()) || (!GetProcessStrongLeaseStore().empty())) {
+  if (!loaded_states_.empty()) {
     const auto release_ops_reg_info = GetReleaseOpsRegInfoFunc();
     if (release_ops_reg_info != nullptr) {
       release_ops_reg_info();
@@ -336,17 +330,11 @@ void CustomOpSoLoader::ResolveLoadingState(const std::string &fingerprint_key, C
                                            std::shared_ptr<LoadingState> &loading_state,
                                            bool &is_loading_owner) {
   std::lock_guard<std::mutex> lock(mutex_);
-  const auto strong_it = GetProcessStrongLeaseStore().find(fingerprint_key);
-  if (strong_it != GetProcessStrongLeaseStore().end()) {
-    cached_handle = strong_it->second;
-  }
-  if (cached_handle == nullptr) {
-    const auto loaded_state_it = loaded_states_.find(fingerprint_key);
-    if (loaded_state_it != loaded_states_.end()) {
-      cached_handle = loaded_state_it->second.lock();
-      if (cached_handle == nullptr) {
-        (void)loaded_states_.erase(loaded_state_it);
-      }
+  const auto loaded_state_it = loaded_states_.find(fingerprint_key);
+  if (loaded_state_it != loaded_states_.end()) {
+    cached_handle = loaded_state_it->second.lock();
+    if (cached_handle == nullptr) {
+      (void)loaded_states_.erase(loaded_state_it);
     }
   }
   if (cached_handle != nullptr) {
@@ -401,11 +389,8 @@ Status CustomOpSoLoader::LoadCustomOpSoBinAsOwner(const OpSoBinPtr &so_bin, cons
                                                   const std::string &fingerprint_key,
                                                   const std::shared_ptr<LoadingState> &loading_state,
                                                   CustomOpSoHandlePtr &loaded_handle) {
-  std::map<std::string, CustomOpSoHandlePtr> preallocated_strong_node_holder;
   std::map<std::string, std::weak_ptr<CustomOpSoHandle>> preallocated_weak_node_holder;
-  (void)preallocated_strong_node_holder.emplace(fingerprint_key, nullptr);
   (void)preallocated_weak_node_holder.emplace(fingerprint_key, std::weak_ptr<CustomOpSoHandle>());
-  auto preallocated_strong_node = preallocated_strong_node_holder.extract(fingerprint_key);
   auto preallocated_weak_node = preallocated_weak_node_holder.extract(fingerprint_key);
   auto candidate_handle = std::make_shared<CustomOpSoHandle>(fingerprint_key, nullptr, so_bin->GetSoName(),
                                                              so_bin->GetBinDataSize(), kInvalidFd);
@@ -427,9 +412,7 @@ Status CustomOpSoLoader::LoadCustomOpSoBinAsOwner(const OpSoBinPtr &so_bin, cons
   pending_resource.Release();
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    preallocated_strong_node.mapped() = candidate_handle;
     preallocated_weak_node.mapped() = candidate_handle;
-    (void)GetProcessStrongLeaseStore().insert(std::move(preallocated_strong_node));
     (void)loaded_states_.erase(fingerprint_key);
     (void)loaded_states_.insert(std::move(preallocated_weak_node));
     loading_state->handle = candidate_handle;
@@ -448,6 +431,5 @@ void CustomOpSoLoader::Cleanup() {
   std::lock_guard<std::mutex> lock(mutex_);
   loaded_states_.clear();
   loading_states_.clear();
-  GetProcessStrongLeaseStore().clear();
 }
 }  // namespace ge
