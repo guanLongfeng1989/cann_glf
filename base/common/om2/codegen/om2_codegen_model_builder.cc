@@ -23,6 +23,7 @@
 #include "graph/utils/tensor_utils.h"
 #include "framework/common/types.h"
 #include "graph/op_kernel_bin.h"
+#include "common/op_tiling/op_tiling_rt2.h"
 
 namespace ge {
 namespace {
@@ -580,11 +581,20 @@ Status Om2CodegenModelBuilder::BuildKernelRegistry(const GeModelPtr &model,
                                                                : task_def.kernel().context().kernel_type();
     if (Om2CodegenUtils::IsAllKernel(task_type) ||
         Om2CodegenUtils::IsAICoreKernel(static_cast<ge::ccKernelType>(kernel_type))) {
-      if (codegen_model.kernel_registry.func_handle_indices.find(kernel_name) !=
+      uint64_t tiling_key = 0U;
+      if (Om2CodegenUtils::IsAllKernel(task_type)) {
+        const auto tiling_info = op_desc->GetExtAttr<std::shared_ptr<optiling::utils::OpRunInfo>>(ge::ATTR_NAME_OP_RUN_INFO);
+        if ((tiling_info != nullptr) && (*tiling_info != nullptr)) {
+          tiling_key = (*tiling_info)->GetTilingKey();
+        }
+      }
+      const std::string aicore_sign = (tiling_key != 0U)
+          ? kernel_name + "#" + std::to_string(tiling_key) : kernel_name;
+      if (codegen_model.kernel_registry.func_handle_indices.find(aicore_sign) !=
           codegen_model.kernel_registry.func_handle_indices.end()) {
         continue;
       }
-      GE_ASSERT_SUCCESS(BuildKernelRegistryForAicore(codegen_model, op_desc, kernel_name));
+      GE_ASSERT_SUCCESS(BuildKernelRegistryForAicore(codegen_model, op_desc, kernel_name, tiling_key));
       continue;
     }
 
@@ -624,14 +634,17 @@ Status Om2CodegenModelBuilder::BuildKernelRegistry(const GeModelPtr &model,
 }
 
 Status Om2CodegenModelBuilder::BuildKernelRegistryForAicore(Om2CodegenModel &codegen_model, const OpDescPtr &op_desc,
-                                                            const std::string &kernel_name) {
+                                                            const std::string &kernel_name, uint64_t tiling_key) {
   std::string magic;
   GE_CHK_STATUS(Om2CodegenUtils::GetMagic(op_desc, magic));
   const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
+  const auto kind = (tiling_key != 0U) ? KernelBinaryKind::kAllKernel : KernelBinaryKind::kAicore;
   codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{
-      KernelBinaryKind::kAicore, kernel_name, Om2CodegenUtils::GetKernelNameWithExtension(kernel_name), "", "", "",
-      magic, func_handle_index});
-  codegen_model.kernel_registry.func_handle_indices.emplace(kernel_name, func_handle_index);
+      kind, kernel_name, Om2CodegenUtils::GetKernelNameWithExtension(kernel_name), "", "", "",
+      magic, tiling_key, func_handle_index});
+  const std::string aicore_sign = (tiling_key != 0U)
+      ? kernel_name + "#" + std::to_string(tiling_key) : kernel_name;
+  codegen_model.kernel_registry.func_handle_indices.emplace(aicore_sign, func_handle_index);
   return SUCCESS;
 }
 
@@ -642,7 +655,7 @@ Status Om2CodegenModelBuilder::BuildKernelRegistryForAicpu(Om2CodegenModel &code
   const std::string op_kernel_lib = "AICPUKernel";
   const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
   codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{
-      KernelBinaryKind::kAicpu, kernel_name, "", op_type, so_name, op_kernel_lib, "", func_handle_index});
+      KernelBinaryKind::kAicpu, kernel_name, "", op_type, so_name, op_kernel_lib, "", 0U, func_handle_index});
   codegen_model.kernel_registry.func_handle_indices.emplace(aicpu_kernel_sign, func_handle_index);
   return SUCCESS;
 }
@@ -658,7 +671,7 @@ Status Om2CodegenModelBuilder::BuildKernelRegistryForCustAicpu(Om2CodegenModel &
   const std::string file_name = std::to_string(hash_id) + "_CustAicpuKernel";
   const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
   codegen_model.kernel_registry.binaries.push_back(
-      KernelBinaryRecord{KernelBinaryKind::kCustAicpu, kernel_name, file_name, op_type, "", "", "", func_handle_index});
+      KernelBinaryRecord{KernelBinaryKind::kCustAicpu, kernel_name, file_name, op_type, "", "", "", 0U, func_handle_index});
   codegen_model.kernel_registry.func_handle_indices.emplace(kernel_sign, func_handle_index);
   return SUCCESS;
 }
@@ -667,7 +680,7 @@ Status Om2CodegenModelBuilder::BuildKernelRegistryForTFAicpu(Om2CodegenModel &co
                                                              const std::string &tf_aicpu_kernel_sign) {
   const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
   codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{
-      KernelBinaryKind::kAicpu, "TFOperateAPI", "", op_type, "libtf_kernels.so", "TFKernel", "", func_handle_index});
+      KernelBinaryKind::kAicpu, "TFOperateAPI", "", op_type, "libtf_kernels.so", "TFKernel", "", 0U, func_handle_index});
   codegen_model.kernel_registry.func_handle_indices.emplace(tf_aicpu_kernel_sign, func_handle_index);
   return SUCCESS;
 }
@@ -677,7 +690,7 @@ Status Om2CodegenModelBuilder::BuildKernelRegistryForTFAicpuSession(Om2CodegenMo
                                                                     const std::string &tf_aicpu_kernel_sign) {
   const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
   codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{
-      KernelBinaryKind::kAicpu, "TFOperateAPI", "", op_type, "libtf_kernels.so", "TFKernel", "", func_handle_index});
+      KernelBinaryKind::kAicpu, "TFOperateAPI", "", op_type, "libtf_kernels.so", "TFKernel", "", 0U, func_handle_index});
   codegen_model.kernel_registry.func_handle_indices.emplace(tf_aicpu_kernel_sign, func_handle_index);
   return SUCCESS;
 }
