@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "graph/custom_op.h"
+#include "graph/custom_op_registry.h"
 #include "graph/ascend_string.h"
 #include "graph/ge_error_codes.h"
 
@@ -30,6 +31,9 @@ public:
   static bool IsExistOp(const AscendString &op_type);
 
   static graphStatus LoadCustomOpsPartition(const uint8_t *data, size_t len);
+
+ private:
+  static CustomOpRegistry &GetGlobalRegistry();
 };
 } // namespace ge
 #endif  // CANN_GRAPH_ENGINE_CUSTOM_OP_REGISTRY_H

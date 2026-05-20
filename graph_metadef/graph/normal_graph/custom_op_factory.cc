@@ -10,7 +10,7 @@
 
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op.h"
-#include "graph/custom_op_factory_impl.h"
+#include "graph/custom_op_registry.h"
 #include "debug/ge_log.h"
 
 #include <cstdint>
@@ -20,30 +20,35 @@ namespace {
 thread_local uint32_t g_offline_custom_op_so_loading_count = 0U;
 }  // namespace
 
+CustomOpRegistry &CustomOpFactory::GetGlobalRegistry() {
+  static CustomOpRegistry registry;
+  return registry;
+}
+
 graphStatus CustomOpFactory::RegisterCustomOpCreator(const AscendString &op_type, const BaseOpCreator &op_creator) {
-  return CustomOpFactoryImpl::GetInstance().RegisterCustomOpCreator(op_type, op_creator);
+  return GetGlobalRegistry().RegisterCreator(op_type, op_creator);
 }
 
 BaseCustomOp *CustomOpFactory::CreateOrGetCustomOp(const AscendString &op_type) {
-  return CustomOpFactoryImpl::GetInstance().CreateOrGetCustomOp(op_type);
+  return GetGlobalRegistry().CreateOrGetCustomOp(op_type);
 }
 
 graphStatus CustomOpFactory::GetAllRegisteredOps(std::vector<AscendString> &all_registered_ops) {
-  return CustomOpFactoryImpl::GetInstance().GetAllRegisteredOps(all_registered_ops);
+  return GetGlobalRegistry().GetAllRegisteredOps(all_registered_ops);
 }
 bool CustomOpFactory::IsExistOp(const AscendString &op_type) {
-  return CustomOpFactoryImpl::GetInstance().IsExistOp(op_type);
+  return GetGlobalRegistry().HasCreator(op_type);
 }
 
 graphStatus CustomOpFactory::LoadCustomOpsPartition(const uint8_t *data, size_t len) {
-  return CustomOpFactoryImpl::GetInstance().LoadCustomOpsPartition(data, len);
+  return GetGlobalRegistry().LoadCustomOpsPartition(data, len);
 }
 
 CustomOpCreatorRegister::CustomOpCreatorRegister(const AscendString &operator_type, BaseOpCreator const &op_creator) {
   if (IsOfflineCustomOpSoLoading()) {
     return;
   }
-  CustomOpFactoryImpl::GetInstance().RegisterCustomOpCreator(operator_type, op_creator);
+  CustomOpFactory::RegisterCustomOpCreator(operator_type, op_creator);
 }
 
 ScopedOfflineCustomOpSoLoad::ScopedOfflineCustomOpSoLoad() {
