@@ -9,7 +9,7 @@
  */
 #include "npu_clear_float_status_op.hpp"
 
-#include "op_factory.h"
+#include "rts_op_factory.h"
 #include "graph/utils/tensor_utils.h"
 #include "common/util/log.h"
 

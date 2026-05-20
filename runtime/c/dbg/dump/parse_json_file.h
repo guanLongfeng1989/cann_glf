@@ -11,7 +11,7 @@
 #ifndef GE_EXECUTOR_C_DBG_PARSE_JSON_FILE_H_
 #define GE_EXECUTOR_C_DBG_PARSE_JSON_FILE_H_
 #include <stdbool.h>
-#include "json_parser.h"
+#include "executor_c_json_parser.h"
 #include "framework/executor_c/ge_executor_types.h"
 #ifdef __cplusplus
 extern "C" {

@@ -10,7 +10,7 @@
 #ifndef _RTS_ENGINE_OP_NPU_CLEAR_FLOAT_DEBUG_STATUS_OP_H_
 #define _RTS_ENGINE_OP_NPU_CLEAR_FLOAT_DEBUG_STATUS_OP_H_
 
-#include "../op.h"
+#include "../rts_op.h"
 
 namespace cce {
 namespace runtime {

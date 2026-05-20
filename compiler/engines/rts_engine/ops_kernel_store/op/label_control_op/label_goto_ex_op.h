@@ -10,7 +10,7 @@
 
 #ifndef RTS_ENGINE_OP_LABEL_GOTO_EX_OP_H
 #define RTS_ENGINE_OP_LABEL_GOTO_EX_OP_H
-#include "../op.h"
+#include "../rts_op.h"
 
 namespace cce {
 namespace runtime {

@@ -10,7 +10,7 @@
 #ifndef RTS_ENGINE_OP_STREAM_SWITCH_OP_H
 #define RTS_ENGINE_OP_STREAM_SWITCH_OP_H
 #include "../acl_rt_compare_data_type.h"
-#include "../op.h"
+#include "../rts_op.h"
 #include "../acl_rt_condition.h"
 
 namespace cce {
