@@ -412,7 +412,8 @@ TEST_F(TestModelCustomOpsHelper, serialize_custom_op_kernel_covers_all_target_br
 
   std::vector<uint8_t> empty_bin_merged_kernels = {0xD4U};
   PortableOpForSerializeEmpty portable_op_empty;
-  EXPECT_EQ(model_helper.SerializeCustomOpKernel(&portable_op_empty, kSerializeEmptyType, empty_bin_merged_kernels), SUCCESS);
+  EXPECT_NE(model_helper.SerializeCustomOpKernel(&portable_op_empty, kSerializeEmptyType, empty_bin_merged_kernels),
+            SUCCESS);
   EXPECT_EQ(empty_bin_merged_kernels, std::vector<uint8_t>({0xD4U}));
 
   std::vector<uint8_t> success_merged_kernels = {0xE5U};
@@ -432,7 +433,7 @@ TEST_F(TestModelCustomOpsHelper, serialize_custom_op_kernel_covers_all_target_br
   EXPECT_EQ(header.bin_len, kPortableKernelBin.size());
 }
 
-TEST_F(TestModelCustomOpsHelper, save_custom_kernels_partition_skips_when_merged_kernels_empty_after_loop) {
+TEST_F(TestModelCustomOpsHelper, save_custom_kernels_partition_fails_when_serialized_kernel_bin_empty) {
   RegisterCustomOpCreatorForSt(kSaveEmptyRootType, []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<PortableOpForSerializeEmpty>();
   });
@@ -445,7 +446,7 @@ TEST_F(TestModelCustomOpsHelper, save_custom_kernels_partition_skips_when_merged
 
   auto om_file_save_helper = std::make_shared<OmFileSaveHelper>();
   TestableModelHelper model_helper;
-  EXPECT_EQ(model_helper.SaveCustomOpsPartition(om_file_save_helper, ge_root_model), SUCCESS);
+  EXPECT_NE(model_helper.SaveCustomOpsPartition(om_file_save_helper, ge_root_model), SUCCESS);
 }
 
 TEST_F(TestModelCustomOpsHelper, save_custom_kernels_partition_success_with_non_empty_used_custom_op_types) {

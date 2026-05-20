@@ -232,6 +232,8 @@ class GE_FUNC_VISIBILITY ModelHelper : public ModelSaveHelper {
   Status LoadOpSoBin(const OmFileLoadHelper &om_load_helper, const GeRootModelPtr &ge_root_model) const;
   Status LoadOpSoBin(const OmFileLoadHelper &om_load_helper, const GeRootModelPtr &ge_root_model,
                      std::vector<CustomOpSoHandlePtr> &loaded_handles) const;
+  Status ValidateCustomOpsDeserialized(const GeRootModelPtr &ge_root_model,
+                                       const CustomOpRegistryPtr &registry) const;
   Status LoadCustomOps(const OmFileLoadHelper &om_load_helper) const;
   Status LoadCustomOps(const OmFileLoadHelper &om_load_helper, const CustomOpRegistryPtr &registry) const;
   Status LoadTilingData(const OmFileLoadHelper &om_load_helper, const GeRootModelPtr &ge_root_model) const;
