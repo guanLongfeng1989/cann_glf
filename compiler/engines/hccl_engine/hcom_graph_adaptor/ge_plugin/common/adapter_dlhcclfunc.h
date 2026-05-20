@@ -113,6 +113,8 @@ HcclResult HcceReduceGraphMode(void *sendBuf, void *recvBuf, uint64_t count, Hcc
 HcclResult HcceReduceScatterGraphMode(void *sendBuf, void *recvBuf, uint64_t recvCount, HcclDataType dataType,
  	                                    HcclReduceOp op, const char *group, void *stream, const char *tag, void **streams,
  	                                    size_t streamCount, void *scratchMemAddr, uint64_t scratchMemSize);
+HcclResult HcceSelectAlgGraphMode(const char *group, u64 count, HcclDataType dataType, HcclReduceOp op, HcclCMDType opType,
+                                  int32_t aivCoreLimit, bool *ifAiv, char **algName);
 HcclResult HcceSetAivCoreLimitGraphMode(const char *group, u32 aivCoreLimit);
 #ifdef __cplusplus
 }

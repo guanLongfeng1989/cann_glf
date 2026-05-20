@@ -101,6 +101,8 @@ class DlHcclFunction {
                                    void *scratchMemAddr, uint64_t scratchMemSize);
   HcclResult dlHcclReduceScatterGraphMode(void *sendBuf, void *recvBuf, uint64_t recvCount, HcclDataType dataType, HcclReduceOp op, const char *group, void *stream, const char *optag, void **streams, size_t streamCount, void *scratchMemAddr, uint64_t scratchMemSize);
   HcclResult dlHcclSetAivCoreLimitGraphMode(const char *group, u32 aivCoreLimit);
+  HcclResult dlHcclSelectAlgGraphMode(const char *group, u64 count, HcclDataType dataType, HcclReduceOp op, HcclCMDType opType,
+    int32_t aivCoreLimit, bool *ifAiv, char **algName);
 
  private:
   DlHcclFunction();
@@ -213,6 +215,8 @@ class DlHcclFunction {
       dlHcclReduceScatterGraphModeFunc;
   std::function<HcclResult(const char *, u32)>
       dlHcclSetAivCoreLimitGraphModeFunc;
+  std::function<HcclResult(const char *, u64, HcclDataType, HcclReduceOp, HcclCMDType, int32_t, bool *, char **)>
+      dlHcclSelectAlgGraphModeFunc;
 
 };
 
