@@ -19,7 +19,7 @@
 #include "utils/array_utils.h"
 #include "utils/acl_string_utils.h"
 #include "single_op/acl_op_resource_manager.h"
-#include "single_op/compile/op_kernel_registry.h"
+#include "single_op/compile/acl_op_kernel_registry.h"
 #include "single_op/compile/op_kernel_selector.h"
 #include "error_codes_inner.h"
 #include "common/prof_api_reg.h"

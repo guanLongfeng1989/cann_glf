@@ -12,7 +12,7 @@
 #include <map>
 #include <memory>
 #include "common/log_inner.h"
-#include "op_kernel_registry.h"
+#include "acl_op_kernel_registry.h"
 #include "utils/acl_attr_utils.h"
 
 namespace {
