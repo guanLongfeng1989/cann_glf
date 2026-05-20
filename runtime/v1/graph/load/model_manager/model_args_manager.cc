@@ -1054,8 +1054,11 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
 
   GetStageTimeInfo(kStageUpdateDsaSqeBegin);
   for (const auto &sqe_ud : model_update_data->seq_update_datas) {
-    GE_ASSERT_RT_OK(
-        rtLaunchSqeUpdateTask(sqe_ud.stream_id, sqe_ud.task_id, ValueToPtr(sqe_ud.dev_addr), sqe_ud.len, stm));
+    aclrtTaskUpdateInfo updateInfo = {};
+    updateInfo.id = ACL_RT_UPDATE_RANDOM_TASK;
+    updateInfo.val.randomTaskAttr.srcAddr = ValueToPtr(sqe_ud.dev_addr);
+    updateInfo.val.randomTaskAttr.size = sqe_ud.len;
+    GE_ASSERT_RT_OK(aclrtTaskUpdateAsync(sqe_ud.stream, sqe_ud.task_id, &updateInfo, stm));
   }
   return SUCCESS;
 }
@@ -1310,7 +1313,7 @@ Status ModelArgsManager::ConstructOneTaskUpdateData(
       GE_ASSERT_TRUE(!task_update_data.has_sqe_placement,
                      "More than one placement-sqe tasks found in task %zu, not support yet", task_index);
       task_update_data.has_sqe_placement = true;
-      task_update_data.sqe_update_arg.stream_id = std::numeric_limits<uint32_t>::max();  // update in OnTaskDistributed
+      task_update_data.sqe_update_arg.stream = nullptr;  // update in OnTaskDistributed
       task_update_data.sqe_update_arg.task_id = std::numeric_limits<uint32_t>::max();    // update in OnTaskDistributed
       task_update_data.sqe_update_arg.dev_addr = device_addr;
       task_update_data.sqe_update_arg.len = static_cast<uint64_t>(args_desc.args_len);
@@ -1339,7 +1342,7 @@ Status ModelArgsManager::AddToTaskUpdateDataToPolicies(
       const auto sqe_index = model_update_data->seq_update_datas.size();
       task_indexes_to_update_data_appenders_on_distributed_[task_index].emplace_back(
           [&sqe_update_datas, sqe_index](const TaskInfo *task_info) {
-            sqe_update_datas[sqe_index].stream_id = task_info->GetStreamId();
+            sqe_update_datas[sqe_index].stream = const_cast<void *>(task_info->GetStream());
             sqe_update_datas[sqe_index].task_id = task_info->GetTaskID();
           });
       sqe_update_datas.emplace_back(one_task_update_data.sqe_update_arg);

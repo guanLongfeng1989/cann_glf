@@ -429,6 +429,8 @@ class TaskInfo {
 
   virtual uint32_t GetStreamId() const { return 0xFFFFFFFFU; }
 
+  virtual const void *GetStream() const { return stream_; }
+
   virtual uintptr_t GetDumpArgs() const { return 0U; }
 
   virtual uint32_t GetSktTaskID() const { return 0xFFFFFFFFU; }

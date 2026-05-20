@@ -1331,11 +1331,6 @@ rtError_t rtAicpuInfoLoad(const void *aicpuInfo, uint32_t length) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtModelTaskUpdate(rtStream_t desStm, uint32_t desTaskId, rtStream_t sinkStm,
-                            rtMdlTaskUpdateInfo_t *para) {
-  return RT_ERROR_NONE;
-}
-
 rtError_t rtNopTask(rtStream_t stm) {
   return RT_ERROR_NONE;
 }
@@ -1888,10 +1883,6 @@ rtError_t rtModelCheckCompatibility(const char_t *OmSoCVersion, const char_t *OM
     return -1;
   }
   return ge::RuntimeStub::GetInstance()->rtModelCheckCompatibility(OmSoCVersion, OMArchVersion);
-}
-rtError_t rtLaunchSqeUpdateTask(uint32_t streamId, uint32_t taskId, void *src, uint64_t cnt,
-                                rtStream_t stm) {
-  return ge::RuntimeStub::GetInstance()->rtLaunchSqeUpdateTask(streamId, taskId, src, cnt, stm);
 }
 
 rtError_t rtReserveMemAddress(void** devPtr, size_t size, size_t alignment, void *devAddr, uint64_t flags) {
