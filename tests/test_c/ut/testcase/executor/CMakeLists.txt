@@ -92,6 +92,7 @@ target_compile_definitions(ut_ge_executor_c_utest PRIVATE
 )
 
 target_link_libraries(ut_ge_executor_c_utest
+    air_headers
     c_sec
     msprof_headers
     runtime_headers
@@ -163,6 +164,7 @@ target_compile_definitions(ut_ge_executor_c_liteos_utest PRIVATE
 )
 
 target_link_libraries(ut_ge_executor_c_liteos_utest
+    air_headers
     c_sec
     msprof_headers
     runtime_headers
@@ -223,6 +225,7 @@ target_compile_definitions(ut_dbg_liteos_static_utest PRIVATE
 )
 
 target_link_libraries(ut_dbg_liteos_static_utest
+    air_headers
     c_sec
     msprof_headers
     runtime_headers
