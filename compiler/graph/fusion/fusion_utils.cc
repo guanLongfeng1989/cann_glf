@@ -201,7 +201,13 @@ Status FusionUtils::UpdateToCycleDetector(const ComputeGraphPtr &curr_graph,
 
   auto detector = GetOrCreateCycleDetector(curr_graph);
   GE_ASSERT_NOTNULL(detector);
-  detector->Update(curr_graph, replacement_nodes);
+  // 如果融合成一个新节点，使用ExpandAndUpdate，其他情况还是Update
+  if (replacement_nodes.size() == 1) {
+    auto new_node_name = replacement_nodes[0]->GetName();
+    detector->ExpandAndUpdate(replacement_nodes, new_node_name);
+  }else {
+    detector->Update(curr_graph, replacement_nodes);
+  }
   return SUCCESS;
 }
 
