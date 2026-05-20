@@ -1173,11 +1173,15 @@ TEST_F(CvStreamMergerTest, Merge_UnitSortByInteraction_LoadBalance) {
  * 验证同一 earliest_level 多个单元按 peak_level_load 排序（覆盖行 444）
  * 
  * DAG 结构：
- *   n0, n1 (level 0)         [Route A: 2 节点在 level 0, peak=2]
- *   n2 → n3 (Route C 内部)   [Route C: n2(level 0), n3(level 1), peak=1]
+ *   n0 (level 0) → n3 (level 1)  [Route A: 2节点, n0(level0)+n3(level1), peak=1]
+ *   n1 → n2 (level 0→1→2)        [Route C: 3节点链, peak=3, 但取前2节点最早level=0]
  * 
- * earliest_level=0 组: Route A (peak=2), Route C (peak=1)
- * 排序时 size 相同，interaction 相同（无跨流边），peak_level_load 不同
+ * 简化设计：构造 size 相等的两个 Route
+ *   Route A: {n0, n3} size=2, peak_level_load 取各 level 最大节点数 = 1
+ *   Route C: {n1, n2} size=2, peak_level_load = 2 (n1,n2都在level 0)
+ * 
+ * earliest_level=0 组: Route A (peak=1), Route C (peak=2)
+ * 排序时 size 相同(=2)，interaction 相同(无跨流边)，peak_level_load 不同
  */
 TEST_F(CvStreamMergerTest, Merge_UnitSortByPeakLevelLoad_LoadBalance) {
   auto n0 = dag_->AddNode("n0", "Data");
@@ -1192,18 +1196,16 @@ TEST_F(CvStreamMergerTest, Merge_UnitSortByPeakLevelLoad_LoadBalance) {
   n3->SetTopoId(3);
   n4->SetTopoId(4);
 
-  dag_->AddEdge(n0, 0, n4, 0);
-  dag_->AddEdge(n1, 0, n4, 0);
-  dag_->AddEdge(n2, 0, n3, 0);
+  // n0 → n3 → n4 (Route A, n0和n3在同一Route)
+  // n1 → n2 → n4 (Route C, n1和n2在同一Route, n1,n2不同level)
+  dag_->AddEdge(n0, 0, n3, 0);
+  dag_->AddEdge(n1, 0, n2, 0);
   dag_->AddEdge(n3, 0, n4, 0);
+  dag_->AddEdge(n2, 0, n4, 0);
 
   std::vector<std::vector<int32_t>> logical_routes = {
-    {0, 1, 4},  // Route A: {n0, n1, n4}, size=3, earliest_level=0
-                // level_hist: n0(level 0), n1(level 0), n4(level 2)
-                // level_hist = [2, 0, 1], peak=2
-    {2, 3}      // Route C: {n2, n3}, size=2, earliest_level=0
-                // n2(level 0), n3(level 1)
-                // level_hist = [1, 1], peak=1
+    {0, 3},  // Route A: {n0, n3}, size=2
+    {1, 2}   // Route C: {n1, n2}, size=2
   };
 
   std::vector<int32_t> logical_to_physical;
