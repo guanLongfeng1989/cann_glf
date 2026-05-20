@@ -38,6 +38,10 @@
 namespace gert {
 namespace kernel {
 namespace {
+constexpr size_t kDavinciModelCreateV2OuterFmMemIndex = 8U;
+constexpr size_t kDavinciModelCreateV2CustomOpRegistryIndex = 9U;
+constexpr size_t kDavinciModelCreateV2UseModelCustomOpRegistryIndex = 10U;
+
 uintptr_t GetRunMemory(const ge::DavinciModel &davinci_model, const MemoryBaseTypeOffset &type_offset_pair) {
   const ge::RuntimeParam &param = davinci_model.GetRuntimeParam();
   switch (type_offset_pair.base_type) {
@@ -68,6 +72,16 @@ ge::GeModelPtr GetGeModel(const KernelContext *const context) {
   const auto ge_model_holder = context->GetInputValue<ge::GeModel *>(0U);
   GE_ASSERT_NOTNULL(ge_model_holder);
   return ge_model_holder->shared_from_this();
+}
+
+void SetCustomOpRegistryFromInput(KernelContext *context, const size_t input_index, ge::DavinciModel &davinci_model) {
+  const auto custom_op_registry = context->GetInputValue<ge::CustomOpRegistry *>(input_index);
+  davinci_model.SetCustomOpRegistryRaw(custom_op_registry);
+}
+
+void SetUseModelCustomOpRegistryFromInput(KernelContext *context, const size_t input_index,
+                                          ge::DavinciModel &davinci_model) {
+  davinci_model.SetUseModelCustomOpRegistry(context->GetInputValue<bool>(input_index));
 }
 
 ge::Status UpdateModelGraphInputIndex(const ge::ComputeGraphPtr &graph, std::set<uint32_t> &input_index_set) {
@@ -201,6 +215,11 @@ ge::graphStatus DavinciModelCreate(KernelContext *context) {
   GE_CHECK_NOTNULL(davinci_model_ptr);
   davinci_model_ptr->Assign(ge_model);
   SetDaviciModel(*davinci_model_ptr.get(), ge_model);
+  SetCustomOpRegistryFromInput(context, static_cast<size_t>(DavinciModelCreateInput::kCustomOpRegistry),
+                               *davinci_model_ptr);
+  SetUseModelCustomOpRegistryFromInput(context,
+                                       static_cast<size_t>(DavinciModelCreateInput::kUseModelCustomOpRegistry),
+                                       *davinci_model_ptr);
   const size_t session_id_index = 1U;
   const auto session_id_ptr = context->GetInputPointer<uint64_t>(session_id_index);
   GE_CHECK_NOTNULL(session_id_ptr);
@@ -462,6 +481,9 @@ ge::graphStatus DavinciModelCreateV2(KernelContext *context) {
   GE_CHECK_NOTNULL(davinci_model_ptr);
   davinci_model_ptr->Assign(ge_model);
   SetDaviciModel(*davinci_model_ptr.get(), ge_model);
+  SetCustomOpRegistryFromInput(context, kDavinciModelCreateV2CustomOpRegistryIndex, *davinci_model_ptr);
+  SetUseModelCustomOpRegistryFromInput(context, kDavinciModelCreateV2UseModelCustomOpRegistryIndex,
+                                       *davinci_model_ptr);
   const size_t session_id_index = 1U;
   const auto session_id_ptr = context->GetInputPointer<uint64_t>(session_id_index);
   GE_CHECK_NOTNULL(session_id_ptr);
@@ -499,7 +521,7 @@ ge::graphStatus DavinciModelCreateV2(KernelContext *context) {
   ge::ModelParam param{};
   param.weight_base = ge::PtrToValue(weight_tensor->GetAddr());
   param.weight_size = weight_tensor->GetSize();
-  const auto outer_fm_mem = context->GetInputPointer<TensorData>(8U);
+  const auto outer_fm_mem = context->GetInputPointer<TensorData>(kDavinciModelCreateV2OuterFmMemIndex);
   GE_ASSERT_NOTNULL(outer_fm_mem);
   GE_ASSERT_SUCCESS(davinci_model_ptr->Init(param, outer_fm_mem->GetAddr()));
 

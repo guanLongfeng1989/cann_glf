@@ -1488,6 +1488,8 @@ Status ModelManager::LoadModelOffline(const ModelData &model, const ModelParam &
   davinci_model->SetOmName(model.om_name);
   const auto &ge_root_model = model_helper.GetGeRootModel();
   GE_CHECK_NOTNULL(ge_root_model);
+  davinci_model->SetCustomOpRegistry(ge_root_model->GetCustomOpRegistry());
+  davinci_model->SetUseModelCustomOpRegistry(ge_root_model->UseModelCustomOpRegistry());
   davinci_model->SetFileConstantWeightDir(ge_root_model->GetFileConstantWeightDir());
   const DumpProperties &dump_properties = DumpManager::GetInstance().GetDumpProperties(kOfflineSessionId);
   davinci_model->SetDumpProperties(dump_properties);
@@ -1579,6 +1581,8 @@ Status ModelManager::LoadModelWithQueueParam(uint32_t &model_id,
   const auto davinci_model = MakeShared<DavinciModel>(priority, nullptr);
   GE_CHECK_NOTNULL(davinci_model);
   davinci_model->Assign(ge_model);
+  davinci_model->SetCustomOpRegistry(root_model->GetCustomOpRegistry());
+  davinci_model->SetUseModelCustomOpRegistry(root_model->UseModelCustomOpRegistry());
 
   Status ret = SUCCESS;
   if (need_update_session_id) {
@@ -1664,6 +1668,8 @@ Status ModelManager::LoadModelWithoutQ(uint32_t &model_id, const GeRootModelPtr 
   const auto davinci_model = MakeShared<DavinciModel>(priority, nullptr);
   GE_CHECK_NOTNULL(davinci_model);
   davinci_model->Assign(ge_model);
+  davinci_model->SetCustomOpRegistry(root_model->GetCustomOpRegistry());
+  davinci_model->SetUseModelCustomOpRegistry(root_model->UseModelCustomOpRegistry());
 
   GenModelId(model_id);
   davinci_model->SetId(model_id);

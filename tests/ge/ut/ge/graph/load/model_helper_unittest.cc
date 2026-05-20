@@ -1308,11 +1308,14 @@ TEST_F(UtestModelHelper, GeRootModelCustomOpRegistryShouldBeSharedByFork) {
   auto registry = std::make_shared<CustomOpRegistry>();
   GeRootModel root_model;
   root_model.SetCustomOpRegistry(registry);
+  root_model.SetUseModelCustomOpRegistry(true);
 
   EXPECT_EQ(root_model.GetCustomOpRegistry(), registry);
+  EXPECT_TRUE(root_model.UseModelCustomOpRegistry());
   const auto forked_model = root_model.Fork();
   ASSERT_NE(forked_model, nullptr);
   EXPECT_EQ(forked_model->GetCustomOpRegistry(), registry);
+  EXPECT_TRUE(forked_model->UseModelCustomOpRegistry());
 }
 
 TEST_F(UtestModelHelper, LoadCustomOpsWithRegistryShouldNotUseGlobalFactory) {
