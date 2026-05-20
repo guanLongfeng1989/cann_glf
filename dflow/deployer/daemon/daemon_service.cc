@@ -14,14 +14,14 @@
 #include <regex>
 #include "ge/ge_api_error_codes.h"
 #include "base/err_msg.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "dflow/base/utils/process_utils.h"
 #include "common/config/configurations.h"
 #include "daemon/daemon_client_manager.h"
 #include "common/utils/rts_api_utils.h"
 #include "deploy/deployer/deployer_service_impl.h"
 #include "deploy/deployer/deployer_proxy.h"
-#include "deploy/resource/resource_manager.h"
+#include "deploy/resource/deployer_resource_manager.h"
 #include "deploy/resource/deployer_port_distributor.h"
 #include "deploy/deployer/deployer_authentication.h"
 

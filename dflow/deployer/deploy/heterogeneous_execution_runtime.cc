@@ -18,7 +18,7 @@
 #include "deploy/deployer/master_model_deployer.h"
 #include "dflow/base/exec_runtime/execution_runtime.h"
 #include "common/config/numa_config_manager.h"
-#include "deploy/resource/resource_manager.h"
+#include "deploy/resource/deployer_resource_manager.h"
 
 namespace ge {
 class HeterogeneousExecutionRuntime : public ExecutionRuntime {

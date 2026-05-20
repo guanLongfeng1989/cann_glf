@@ -13,7 +13,7 @@
 #include "common/common_define.h"
 #include "common/udf_log.h"
 #include "common/rw_lock.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "flow_func_config_manager.h"
 
 namespace FlowFunc {

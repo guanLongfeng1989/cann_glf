@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "deploy/resource/resource_manager.h"
+#include "deploy/resource/deployer_resource_manager.h"
 #include "deploy/deployer/deployer_proxy.h"
 #include "common/debug/log.h"
 #include "dflow/base/utils/process_utils.h"

@@ -9,7 +9,7 @@
  */
 
 #include "deploy/resource/resource_allocator.h"
-#include "deploy/resource/resource_manager.h"
+#include "deploy/resource/deployer_resource_manager.h"
 
 namespace ge {
 Status ResourceAllocator::AllocateResources(const FlowModelPtr &flow_model,

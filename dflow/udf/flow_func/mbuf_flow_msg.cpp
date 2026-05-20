@@ -12,7 +12,7 @@
 #include <iomanip>
 #include "securec.h"
 #include "common/udf_log.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "common/data_utils.h"
 #include "flow_func_config_manager.h"
 

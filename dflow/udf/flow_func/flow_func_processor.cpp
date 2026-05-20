@@ -16,7 +16,7 @@
 #include "flow_func_config_manager.h"
 #include "common/inner_error_codes.h"
 #include "common/udf_log.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "common/common_define.h"
 #include "common/scope_guard.h"
 #include "reader_writer/queue_wrapper.h"

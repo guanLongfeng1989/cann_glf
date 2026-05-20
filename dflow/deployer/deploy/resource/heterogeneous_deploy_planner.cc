@@ -13,7 +13,7 @@
 #include "ge/ge_api_types.h"
 #include "graph/ge_context.h"
 #include "dflow/base/model/model_deploy_resource.h"
-#include "deploy/resource/resource_manager.h"
+#include "deploy/resource/deployer_resource_manager.h"
 #include "deploy/resource/device_info.h"
 #include "deploy/deployer/deployer_proxy.h"
 

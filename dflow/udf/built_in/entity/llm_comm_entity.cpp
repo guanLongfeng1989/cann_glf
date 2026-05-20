@@ -18,7 +18,7 @@
 #include "fsm/state_define.h"
 #include "fsm/state_manager.h"
 #include "llm_common/kv_cache_manager.h"
-#include "llm_common/cache_manager.h"
+#include "llm_common/udf_cache_manager.h"
 #include "llm_common/llm_common.h"
 #include "llm_common/statistic_manager.h"
 #include "llm_common/hccl_proxy.h"
