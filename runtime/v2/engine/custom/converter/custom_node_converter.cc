@@ -15,7 +15,7 @@
 #include "common/checker.h"
 #include "exe_graph/lowering/frame_selector.h"
 #include "kernel/common_kernel_impl/build_tensor.h"
-#include "graph/custom_op_factory.h"
+#include "graph/custom_op_registry.h"
 #include "lowering/placement/placed_lowering_result.h"
 #include "exe_graph/lowering/lowering_definitions.h"
 #include "common/ge_common/ge_types.h"
@@ -40,10 +40,16 @@ bool NeedCustomOpInferShape(const ge::NodePtr &node) {
 }
 
 bg::ValueHolderPtr FindCustomExecutorFunc(const ge::NodePtr &node, const LowerInput &lower_input) {
-  auto builder = [&node]() -> std::vector<bg::ValueHolderPtr> {
-    return bg::FrameSelector::OnInitRoot([&]() -> std::vector<bg::ValueHolderPtr> {
+  auto builder = [&node, &lower_input]() -> std::vector<bg::ValueHolderPtr> {
+    return bg::FrameSelector::OnInitRoot([&node, &lower_input]() -> std::vector<bg::ValueHolderPtr> {
       auto node_type = bg::ValueHolder::CreateConst(node->GetTypePtr(), node->GetType().size() + 1, true);
-      return {bg::ValueHolder::CreateSingleDataOutput("FindCustomOp", {node_type})};
+      ge::CustomOpRegistry *custom_op_registry = lower_input.global_data->GetCustomOpRegistry().get();
+      auto registry_holder = bg::ValueHolder::CreateConst(&custom_op_registry, sizeof(custom_op_registry));
+      const bool use_model_custom_op_registry = lower_input.global_data->UseModelCustomOpRegistry();
+      auto use_model_registry_holder =
+          bg::ValueHolder::CreateConst(&use_model_custom_op_registry, sizeof(use_model_custom_op_registry));
+      return {bg::ValueHolder::CreateSingleDataOutput("FindCustomOp",
+                                                      {node_type, registry_holder, use_model_registry_holder})};
     });
   };
   return lower_input.global_data->GetOrCreateUniqueValueHolder(node->GetType() + "_FindCustomOp_", builder)[0];

@@ -17,8 +17,9 @@
 #include "graph/load/model_manager/model_utils.h"
 #include "graph/manager/graph_var_manager.h"
 #include "graph/utils/node_utils.h"
-#include "graph/custom_op_factory.h"
 #include "graph/custom_op.h"
+#include "graph/custom_op_factory.h"
+#include "graph/custom_op_registry.h"
 #include "graph/load/model_manager/sink_only_allocator.h"
 
 namespace {
@@ -185,8 +186,19 @@ Status CustomTaskInfo::Distribute() {
   const TaskProfGuarder prof_guarder(this);
 
   AscendString op_type(op_desc_->GetType().c_str());
-  auto custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(op_type);
-  GE_ASSERT_NOTNULL(custom_op_ptr);
+  GE_ASSERT_NOTNULL(davinci_model_);
+  BaseCustomOp *custom_op_ptr = nullptr;
+  if (davinci_model_->UseModelCustomOpRegistry()) {
+    const auto &custom_op_registry = davinci_model_->GetCustomOpRegistry();
+    GE_ASSERT_NOTNULL(custom_op_registry, "[CUSTOM OP] custom op registry is nullptr for op %s.",
+                      op_desc_->GetName().c_str());
+    custom_op_ptr = custom_op_registry->FindCustomOp(op_type);
+    GE_ASSERT_NOTNULL(custom_op_ptr, "[CUSTOM OP] custom op %s is not found in model registry.",
+                      op_desc_->GetType().c_str());
+  } else {
+    custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(op_type);
+    GE_ASSERT_NOTNULL(custom_op_ptr);
+  }
   std::vector<std::unique_ptr<uint8_t[]>> inputs_holder;
   std::vector<std::unique_ptr<uint8_t[]>> outputs_holder;
   GE_ASSERT_SUCCESS(ConstructCustomKernelContextInputsOutputs(op_desc_, inputs_holder, outputs_holder));

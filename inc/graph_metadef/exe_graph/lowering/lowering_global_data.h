@@ -19,6 +19,7 @@
 #include "base/registry/op_impl_space_registry_v2.h"
 #include "exe_graph/lowering/lowering_opt.h"
 #include "common/ge_common/ge_types.h"
+#include "graph/custom_op_registry.h"
 
 namespace gert {
 constexpr int64_t kRtMemoryTypeHbm = 0x2;
@@ -170,6 +171,22 @@ class LoweringGlobalData {
     return host_resource_center_;
   }
 
+  void SetCustomOpRegistry(const ge::CustomOpRegistryPtr &registry) {
+    custom_op_registry_ = registry;
+  }
+
+  const ge::CustomOpRegistryPtr &GetCustomOpRegistry() const {
+    return custom_op_registry_;
+  }
+
+  void SetUseModelCustomOpRegistry(const bool use_model_custom_op_registry) {
+    use_model_custom_op_registry_ = use_model_custom_op_registry;
+  }
+
+  bool UseModelCustomOpRegistry() const {
+    return use_model_custom_op_registry_;
+  }
+
  private:
   struct HolderByGraphs {
     bg::ValueHolderPtr holders[static_cast<size_t>(ExecuteGraphType::kNum)];
@@ -197,6 +214,8 @@ class LoweringGlobalData {
   std::map<int64_t, std::pair<const void *, size_t>> fixed_feature_mem_;
   bool is_single_stream_scene_{true};
   void *host_resource_center_{nullptr};
+  ge::CustomOpRegistryPtr custom_op_registry_{nullptr};
+  bool use_model_custom_op_registry_{false};
   // user set file constant device memory, key is file name
   std::map<std::string, ge::FileConstantMem> file_constant_mems_;
 };
