@@ -1054,8 +1054,12 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
 
   GetStageTimeInfo(kStageUpdateDsaSqeBegin);
   for (const auto &sqe_ud : model_update_data->seq_update_datas) {
-    GE_ASSERT_RT_OK(
-        rtLaunchSqeUpdateTask(sqe_ud.stream_id, sqe_ud.task_id, ValueToPtr(sqe_ud.dev_addr), sqe_ud.len, stm));
+    aclrtStream taskStream = davinci_model_->GetStreamList()[sqe_ud.stream_id];
+    aclrtTaskUpdateInfo updateInfo = {};
+    updateInfo.id = ACL_RT_UPDATE_RANDOM_TASK;
+    updateInfo.val.randomTaskAttr.srcAddr = ValueToPtr(sqe_ud.dev_addr);
+    updateInfo.val.randomTaskAttr.size = sqe_ud.len;
+    GE_ASSERT_RT_OK(aclrtTaskUpdateAsync(taskStream, sqe_ud.task_id, &updateInfo, stm));
   }
   return SUCCESS;
 }

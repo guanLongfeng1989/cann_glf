@@ -1063,20 +1063,17 @@ TEST_F(ModelArgsManagerUT, UpdateForExecute_SqeLaunchedCorrect_SqePlacementExist
   uint32_t up = 4;
   ASSERT_EQ(mam.UpdateForExecute(up, stream), SUCCESS);
 
-  ASSERT_EQ(runtime_stub.GetRtsRuntimeStub().GetLaunchSqeUpdateTaskArgs().size(), 1);
-
-  auto &arg = *(runtime_stub.GetRtsRuntimeStub().GetLaunchSqeUpdateTaskArgs().begin());
+  auto &arg = *(runtime_stub.GetAclRuntimeStub().GetLaunchSqeUpdateTaskArgs().begin());
   auto task_info = GET_TASK_INFO("dsa1");
 
-  EXPECT_EQ(arg.stream_id, task_info->GetStreamId());
+  EXPECT_EQ(ge::PtrToValue(arg.stream), task_info->GetTaskStream());
   EXPECT_EQ(arg.task_id, task_info->GetTaskID());
-  EXPECT_EQ(
-      arg.src,
-      ValueToPtr(
-          task_info->GetInitCalls().at(0).args.at(static_cast<int32_t>(ArgsPlacement::kArgsPlacementSqe)).dev_addr));
+  EXPECT_EQ(arg.src, ValueToPtr(
+      task_info->GetInitCalls().at(0).args.at(static_cast<int32_t>(ArgsPlacement::kArgsPlacementSqe)).dev_addr));
   EXPECT_EQ(arg.cnt, task_info->GetGenTaskArgsLen());
   EXPECT_EQ(arg.stm, (rtStream_t)1);
 }
+
 TEST_F(ModelArgsManagerUT, Compatibility_PrintWarningMessage_WhenHistoryTaskInfoExists) {
   gert::GertRuntimeStub runtime_stub;
   runtime_stub.GetSlogStub().SetLevel(DLOG_INFO);

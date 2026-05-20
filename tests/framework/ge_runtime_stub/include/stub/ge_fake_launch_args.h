@@ -137,11 +137,11 @@ struct GeFakeLaunchArgs {
 };
 
 struct GeLaunchSqeUpdateTaskArgs {
-  uint32_t stream_id;
+  aclrtStream stream;
   uint32_t task_id;
   void *src;
   uint64_t cnt;
-  rtStream_t stm;
+  aclrtStream stm;
 };
 }  // namespace gert
 
