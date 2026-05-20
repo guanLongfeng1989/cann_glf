@@ -9,7 +9,7 @@
  */
 
 #include <gtest/gtest.h>
-#include "file_utils.h"
+#include "acl_file_utils.h"
 #include "parser/common/op_parser_factory.h"
 #include "parser/tensorflow/tensorflow_parser.h"
 #include "graph/operator_reg.h"

@@ -11,7 +11,7 @@
 #ifndef AIR_CXX_RUNTIME_V2_LOWERING_ZERO_COPY_MODEL_OUT_TENSOR_ZERO_COPY_H_
 #define AIR_CXX_RUNTIME_V2_LOWERING_ZERO_COPY_MODEL_OUT_TENSOR_ZERO_COPY_H_
 #include "graph/compute_graph.h"
-#include "pass.h"
+#include "v2_pass.h"
 namespace gert {
 namespace bg {
 class ModelOutTensorZeroCopy : public Pass {

@@ -10,7 +10,7 @@
 
 #include "cmo_addr_op.h"
 
-#include "op_factory.h"
+#include "rts_op_factory.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/args_format_desc.h"
 #include "common/util.h"

@@ -26,7 +26,7 @@
 #include "single_op/op_model_cache.h"
 #include "single_op/compile/op_compiler.h"
 #include "utils/acl_op_map.h"
-#include "utils/string_utils.h"
+#include "utils/acl_string_utils.h"
 #include "framework/runtime/mem_allocator.h"
 #include "framework/runtime/model_v2_executor.h"
 #include "framework/runtime/stream_executor.h"

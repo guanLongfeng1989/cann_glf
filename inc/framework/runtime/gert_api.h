@@ -15,7 +15,7 @@
 #include "common/ge_types.h"
 #include "memory/allocator_desc.h"
 #include "exe_graph/lowering/lowering_opt.h"
-#include "stream_allocator.h"
+#include "compiler_stream_allocator.h"
 #include "event_allocator.h"
 #include "rt_session.h"
 

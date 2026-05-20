@@ -9,7 +9,7 @@
  */
 #include "npu_get_float_debug_status_op.h"
 
-#include "op_factory.h"
+#include "rts_op_factory.h"
 #include "graph/utils/tensor_utils.h"
 #include "common/util/log.h"
 #include "../../../inc/framework/common/runtime_model_ge.h"

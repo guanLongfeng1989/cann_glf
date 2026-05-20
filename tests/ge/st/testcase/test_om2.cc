@@ -13,7 +13,7 @@
 #include "common/helper/om2/json_file.h"
 #include "framework/runtime/om2_model_executor.h"
 #include "ge/ge_ir_build.h"
-#include "file_utils.h"
+#include "acl_file_utils.h"
 #include "runtime/om2/zip_archive_reader.h"
 #include <gtest/gtest.h>
 #include <algorithm>

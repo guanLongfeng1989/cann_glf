@@ -9,7 +9,7 @@
  */
 #include "stream_switch_op.h"
 #include "graph/debug/ge_attr_define.h"
-#include "op_factory.h"
+#include "rts_op_factory.h"
 #include "common/util/log.h"
 #include "../acl_rt_compare_data_type.h"
 #include "../acl_rt_condition.h"
