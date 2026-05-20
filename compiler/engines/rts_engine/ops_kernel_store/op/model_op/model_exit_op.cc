@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "model_exit_op.h"
-#include "op_factory.h"
+#include "rts_op_factory.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/compute_graph.h"
 #include "common/util/log.h"

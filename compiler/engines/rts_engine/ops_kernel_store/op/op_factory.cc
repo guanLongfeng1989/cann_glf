@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "op_factory.h"
+#include "rts_op_factory.h"
 
 #include "graph/op_desc.h"
 #include "model_op/end_graph_op.h"
