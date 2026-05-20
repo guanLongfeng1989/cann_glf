@@ -52,6 +52,7 @@
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "graph/custom_op.h"
 #include "graph/custom_op_factory.h"
+#include "graph/custom_op_registry.h"
 
 using namespace std;
 extern std::string g_runtime_stub_mock;
@@ -72,6 +73,7 @@ constexpr const char *kPortableOpEmptyTypeForModelHelper = "ModelHelperPortableO
 constexpr const char *kPortableOpSerializeFailTypeForModelHelper = "ModelHelperPortableOpSerializeFailForUt";
 constexpr const char *kNonPortableOpTypeForModelHelper = "ModelHelperNonPortableOpForUt";
 constexpr const char *kUnregisteredPortableOpTypeForModelHelper = "ModelHelperUnregisteredPortableOpForUt";
+constexpr const char *kRegistryOnlyPortableOpTypeForModelHelper = "ModelHelperRegistryOnlyPortableOpForUt";
 const std::vector<uint8_t> kPortableKernelBinForModelHelper = {0x11U, 0x22U, 0x33U};
 std::atomic<size_t> g_custom_op_loader_dlopen_hook_count{0U};
 std::mutex g_custom_op_loader_dlopen_hook_mutex;
@@ -1302,6 +1304,94 @@ TEST_F(UtestModelHelper, LoadCustomOpsEmptyPartitionSuccess) {
   EXPECT_EQ(model_helper.LoadCustomOps(load_helper), SUCCESS);
 }
 
+TEST_F(UtestModelHelper, GeRootModelCustomOpRegistryShouldBeSharedByFork) {
+  auto registry = std::make_shared<CustomOpRegistry>();
+  GeRootModel root_model;
+  root_model.SetCustomOpRegistry(registry);
+
+  EXPECT_EQ(root_model.GetCustomOpRegistry(), registry);
+  const auto forked_model = root_model.Fork();
+  ASSERT_NE(forked_model, nullptr);
+  EXPECT_EQ(forked_model->GetCustomOpRegistry(), registry);
+}
+
+TEST_F(UtestModelHelper, LoadCustomOpsWithRegistryShouldNotUseGlobalFactory) {
+  OmFileLoadHelper load_helper;
+  load_helper.is_inited_ = true;
+
+  const auto payload = BuildExpectedCustomOpsDataForModelHelperUt(kRegistryOnlyPortableOpTypeForModelHelper,
+                                                                  kPortableKernelBinForModelHelper);
+  OmFileContext cur_ctx;
+  ModelPartition custom_partition;
+  custom_partition.type = ModelPartitionType::CUSTOM_OPS;
+  custom_partition.data = payload.data();
+  custom_partition.size = payload.size();
+  cur_ctx.partition_datas_.push_back(custom_partition);
+  load_helper.model_contexts_.push_back(cur_ctx);
+
+  auto registry = std::make_shared<CustomOpRegistry>();
+  ASSERT_EQ(registry->RegisterCreator(kRegistryOnlyPortableOpTypeForModelHelper,
+                                      []() -> std::unique_ptr<BaseCustomOp> {
+                                        return std::make_unique<ModelHelperPortableOpForUt>();
+                                      }), GRAPH_SUCCESS);
+  ASSERT_FALSE(CustomOpFactory::IsExistOp(kRegistryOnlyPortableOpTypeForModelHelper));
+
+  ModelHelper model_helper;
+  EXPECT_EQ(model_helper.LoadCustomOps(load_helper, registry), SUCCESS);
+  EXPECT_TRUE(registry->HasCustomOp(kRegistryOnlyPortableOpTypeForModelHelper));
+  EXPECT_FALSE(CustomOpFactory::IsExistOp(kRegistryOnlyPortableOpTypeForModelHelper));
+}
+
+TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldAttachEmptyRegistryWhenNoSoBinsOrCustomOps) {
+  OmFileLoadHelper load_helper;
+  load_helper.is_inited_ = true;
+  load_helper.model_contexts_.emplace_back(OmFileContext{});
+
+  auto graph = std::make_shared<ComputeGraph>("task5_empty_custom_op_registry_graph");
+  auto ge_root_model = std::make_shared<GeRootModel>();
+  ASSERT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+  ASSERT_EQ(ge_root_model->GetCustomOpRegistry(), nullptr);
+
+  ModelHelper model_helper;
+  EXPECT_EQ(model_helper.LoadCustomOpRegistry(load_helper, ge_root_model), SUCCESS);
+  ASSERT_NE(ge_root_model->GetCustomOpRegistry(), nullptr);
+  EXPECT_FALSE(ge_root_model->GetCustomOpRegistry()->HasCreator(kRegistryOnlyPortableOpTypeForModelHelper));
+}
+
+TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldFailAndReleaseLeaseWhenPullSymbolsMissing) {
+  CustomOpSoLoader::GetInstance().Cleanup();
+  std::string source_so_path;
+  ASSERT_TRUE(FindNotLoadedSystemSoForModelHelperUt(source_so_path));
+  std::vector<char_t> so_data;
+  ASSERT_TRUE(ReadSoDataForModelHelperUt(source_so_path, so_data));
+  const auto custom_op_so_bin = BuildCustomOpSoBinForModelHelperUt("libtask5_missing_pull_symbols.so", "vendor_ut",
+                                                                   so_data);
+  ASSERT_NE(custom_op_so_bin, nullptr);
+
+  std::vector<uint8_t> so_payload;
+  ASSERT_TRUE(BuildSoBinsPayloadForModelHelperUt({custom_op_so_bin}, so_payload));
+  OmFileLoadHelper load_helper;
+  load_helper.is_inited_ = true;
+  OmFileContext cur_ctx;
+  ModelPartition so_partition;
+  so_partition.type = ModelPartitionType::SO_BINS;
+  so_partition.data = so_payload.data();
+  so_partition.size = so_payload.size();
+  cur_ctx.partition_datas_.push_back(so_partition);
+  load_helper.model_contexts_.push_back(cur_ctx);
+
+  auto graph = std::make_shared<ComputeGraph>("task5_missing_pull_symbols_graph");
+  auto ge_root_model = std::make_shared<GeRootModel>();
+  ASSERT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+
+  ModelHelper model_helper;
+  EXPECT_NE(model_helper.LoadCustomOpRegistry(load_helper, ge_root_model), SUCCESS);
+  EXPECT_EQ(ge_root_model->GetCustomOpRegistry(), nullptr);
+  ASSERT_EQ(CustomOpSoLoader::GetInstance().loaded_states_.size(), 1U);
+  EXPECT_TRUE(CustomOpSoLoader::GetInstance().loaded_states_.begin()->second.expired());
+  CustomOpSoLoader::GetInstance().Cleanup();
+}
+
 TEST_F(UtestModelHelper, SerializeCustomOpKernelNullPortableOpReturnsFailed) {
   ModelHelper model_helper;
   std::vector<uint8_t> merged_kernels = {0xB0U};
@@ -1904,7 +1994,7 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderLoadSameNameDifferentContentShouldRetur
   }
 }
 
-TEST_F(UtestModelHelper, CustomOpSoLoaderInternalLeaseShouldKeepWeakCacheAliveAfterReturnedHandlesRelease) {
+TEST_F(UtestModelHelper, CustomOpSoLoaderWeakCacheShouldExpireAfterReturnedHandlesRelease) {
   std::string source_so_path;
   ASSERT_TRUE(FindNotLoadedSystemSoForModelHelperUt(source_so_path));
   std::vector<char_t> so_data;
@@ -1926,14 +2016,11 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderInternalLeaseShouldKeepWeakCacheAliveAf
   ASSERT_EQ(loader.loaded_states_.size(), 1U);
   ASSERT_FALSE(loader.loaded_states_.begin()->second.expired());
   first_handle.reset();
-  ASSERT_FALSE(loader.loaded_states_.begin()->second.expired());
-  const auto kept_alive_handle = loader.loaded_states_.begin()->second.lock();
-  ASSERT_NE(kept_alive_handle, nullptr);
+  ASSERT_TRUE(loader.loaded_states_.begin()->second.expired());
 
   std::vector<CustomOpSoHandlePtr> reloaded_handles;
   ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}, reloaded_handles), SUCCESS);
   ASSERT_EQ(reloaded_handles.size(), 1U);
-  EXPECT_EQ(reloaded_handles[0], kept_alive_handle);
   ASSERT_EQ(loader.loaded_states_.size(), 1U);
   EXPECT_EQ(loader.loaded_states_.begin()->second.lock(), reloaded_handles[0]);
 
@@ -1941,7 +2028,7 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderInternalLeaseShouldKeepWeakCacheAliveAf
   EXPECT_TRUE(loader.loaded_states_.empty());
 }
 
-TEST_F(UtestModelHelper, CustomOpSoLoaderBatchFailureShouldKeepPreviouslyDlopenLeaseAliveInternally) {
+TEST_F(UtestModelHelper, CustomOpSoLoaderBatchFailureShouldReleasePreviouslyDlopenLeaseWithoutOwner) {
   std::string source_so_path;
   ASSERT_TRUE(FindNotLoadedSystemSoForModelHelperUt(source_so_path));
   std::vector<char_t> valid_so_data;
@@ -1960,11 +2047,7 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderBatchFailureShouldKeepPreviouslyDlopenL
   EXPECT_NE(loader.LoadCustomOpSoBins({valid_so_bin, invalid_so_bin}, loaded_handles), SUCCESS);
   EXPECT_TRUE(loaded_handles.empty());
   ASSERT_EQ(loader.loaded_states_.size(), 1U);
-  ASSERT_FALSE(loader.loaded_states_.begin()->second.expired());
-  const auto kept_alive_handle = loader.loaded_states_.begin()->second.lock();
-  ASSERT_NE(kept_alive_handle, nullptr);
-  ASSERT_NE(kept_alive_handle->mem_fd_, -1);
-  EXPECT_EQ(mmAccess2(BuildProcFdPathForModelHelperUt(kept_alive_handle->mem_fd_).c_str(), M_F_OK), EN_OK);
+  ASSERT_TRUE(loader.loaded_states_.begin()->second.expired());
 
   loader.Cleanup();
   EXPECT_TRUE(loader.loaded_states_.empty());
