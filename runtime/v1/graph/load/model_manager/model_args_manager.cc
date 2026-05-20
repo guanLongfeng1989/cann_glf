@@ -1207,36 +1207,43 @@ Status ModelArgsManager::AllocModelArgs(const ModelArgsLayoutPlannedResult &layo
       GE_ASSERT_TRUE(!AddOverflow(len, partition_len, len));
     }
 
-    if (len == 0) {
+    const size_t built_in_len = static_cast<size_t>(len);
+    const size_t reserved_len = has_custom_op_ ? reserved_segments_[pli].total_size : 0UL;
+
+    if ((built_in_len == 0UL) && (reserved_len == 0UL)) {
       continue;
     }
 
-    // host and device memory allocation and assignment
-    placed_model_args.model_args_host_addr = ge::MakeUnique<uint8_t[]>(static_cast<size_t>(len));
-    GE_ASSERT_NOTNULL(placed_model_args.model_args_host_addr, "Failed to alloc args %d at host, size %lld", pli, len);
+    size_t total_len = 0UL;
+    GE_ASSERT_TRUE(!AddOverflow(built_in_len, reserved_len, total_len));
 
-    // 新增：根据has_custom_op_选择device memory分配方式
+    placed_model_args.model_args_host_addr = ge::MakeUnique<uint8_t[]>(total_len);
+    GE_ASSERT_NOTNULL(placed_model_args.model_args_host_addr, "Failed to alloc args %zu at host, total_len %zu", pli, total_len);
+
     if (has_custom_op_ && pli == static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)) {
-      // 有自定义算子：从VaPoolManager申请
       auto &va_pool = davinci_model_->GetVaPoolManager();
-      GE_ASSERT_SUCCESS(va_pool.Init(davinci_model_->GetDeviceId(), std::max(len, kMaxArgsTableSize)));
+      GE_ASSERT_SUCCESS(va_pool.Init(davinci_model_->GetDeviceId(), std::max(static_cast<int64_t>(total_len), kMaxArgsTableSize)));
       AllocationResult va_result;
-      GE_ASSERT_SUCCESS(va_pool.Allocate(static_cast<size_t>(len), va_result));
+      GE_ASSERT_SUCCESS(va_pool.Allocate(total_len, va_result));
       placed_model_args.model_args_device_addr = PtrToValue(va_result.va_ptr);
       args_table_segment_id_ = va_result.segment_id;
-      GELOGI("Alloc model args from VaPool: len=%lld, placement=%s, addr=0x%llx, seg_id=%u",
-             len, GetArgsPlacementStr(placed_model_args.placement),
+      GELOGI("Alloc model args from VaPool: built_in=%zu, reserved=%zu, placement=%s, addr=0x%llx, seg_id=%u",
+             built_in_len, reserved_len, GetArgsPlacementStr(placed_model_args.placement),
              placed_model_args.model_args_device_addr, va_result.segment_id);
     } else {
-      // 无自定义算子或非Hbm placement：原有流程
-      const auto memory_type = GetRtsMemoryType(placed_model_args.placement, len);
-      const auto model_args_device_addr = davinci_model_->MallocDynamicMemory(static_cast<size_t>(len), memory_type);
+      const auto memory_type = GetRtsMemoryType(placed_model_args.placement, static_cast<int64_t>(total_len));
+      const auto model_args_device_addr = davinci_model_->MallocDynamicMemory(total_len, memory_type);
       GE_ASSERT_NOTNULL(model_args_device_addr);
       placed_model_args.model_args_device_addr = PtrToValue(model_args_device_addr);
 
-      GELOGI("Alloc model args len %lld, placement %s, addr 0x%llx for model %u(%s)", len,
-             GetArgsPlacementStr(placed_model_args.placement), placed_model_args.model_args_device_addr,
-             davinci_model_->GetModelId(), davinci_model_->GetOmName().c_str());
+      GELOGI("Alloc model args built_in=%zu, reserved=%zu, placement=%s, addr=0x%llx for model %u(%s)",
+             built_in_len, reserved_len, GetArgsPlacementStr(placed_model_args.placement),
+             placed_model_args.model_args_device_addr, davinci_model_->GetModelId(), davinci_model_->GetOmName().c_str());
+    }
+
+    if (reserved_len > 0UL) {
+      reserved_segments_[pli].start_offset = built_in_len;
+      reserved_segments_[pli].current_offset = built_in_len;
     }
 
     model_args.emplace_back(std::move(placed_model_args));
@@ -1249,6 +1256,90 @@ Status ModelArgsManager::AllocModelArgs(const ModelArgsLayoutPlannedResult &layo
 
   return SUCCESS;
 }
+
+Status ModelArgsManager::AllocateArgsTable(size_t size, ArgsPlacement placement, ArgsAllocationResult &result) {
+  GE_ASSERT_TRUE(size > 0UL, "AllocateArgsTable size must be positive");
+  GE_ASSERT_TRUE(placement < ArgsPlacement::kEnd, "Invalid placement");
+
+  const size_t placement_idx = static_cast<size_t>(placement);
+
+  ReservedSegmentInfo &info = reserved_segments_[placement_idx];
+  if (info.current_offset + size <= info.start_offset + info.total_size) {
+    ModelArgs *args = nullptr;
+    for (auto &model_arg : model_args_) {
+      if (model_arg.placement == placement) {
+        args = &model_arg;
+        break;
+      }
+    }
+    GE_ASSERT_NOTNULL(args, "ModelArgs not found for placement %d", static_cast<int32_t>(placement));
+
+    result.host_addr = args->model_args_host_addr.get() + info.current_offset;
+    result.device_addr = args->model_args_device_addr + info.current_offset;
+    info.current_offset += size;
+    result.size = size;
+    result.placement = placement;
+    result.is_from_reserved = true;
+    result.extra_pool_index = std::numeric_limits<uint32_t>::max();
+
+    GELOGD("Allocated args from reserved: size=%zu, placement=%s, host=0x%llx, device=0x%llx",
+           size, GetArgsPlacementStr(placement), PtrToValue(result.host_addr), result.device_addr);
+    return SUCCESS;
+  }
+
+  for (size_t pool_idx = 0UL; pool_idx < extra_args_pools_.size(); ++pool_idx) {
+    ExtraArgsPool &pool = extra_args_pools_[pool_idx];
+    if (pool.placement != placement) {
+      continue;
+    }
+    if (pool.allocated_offset + size <= pool.total_size) {
+      result.host_addr = pool.host_addr.get() + pool.allocated_offset;
+      result.device_addr = pool.device_addr + pool.allocated_offset;
+      pool.allocated_offset += size;
+      result.size = size;
+      result.placement = placement;
+      result.is_from_reserved = false;
+      result.extra_pool_index = static_cast<uint32_t>(pool_idx);
+
+      GELOGD("Allocated args from existing extra pool: pool_idx=%zu, size=%zu, placement=%s",
+             pool_idx, size, GetArgsPlacementStr(placement));
+      return SUCCESS;
+    }
+  }
+
+  constexpr size_t kMinExtraPoolSize = 4096UL;
+  const size_t pool_size = std::max(size, kMinExtraPoolSize);
+
+  ExtraArgsPool new_pool;
+  new_pool.host_addr = ge::MakeUnique<uint8_t[]>(pool_size);
+  GE_ASSERT_NOTNULL(new_pool.host_addr, "Failed to alloc extra args pool at host, size %zu", pool_size);
+
+  const auto memory_type = GetRtsMemoryType(placement, static_cast<int64_t>(pool_size));
+  void *device_ptr = davinci_model_->MallocDynamicMemory(pool_size, memory_type);
+  GE_ASSERT_NOTNULL(device_ptr);
+  new_pool.device_addr = PtrToValue(device_ptr);
+  new_pool.total_size = pool_size;
+  new_pool.allocated_offset = 0UL;
+  new_pool.placement = placement;
+
+  extra_args_pools_.emplace_back(std::move(new_pool));
+  const uint32_t new_pool_idx = static_cast<uint32_t>(extra_args_pools_.size() - 1UL);
+
+  ExtraArgsPool &pool = extra_args_pools_[new_pool_idx];
+  result.host_addr = pool.host_addr.get() + pool.allocated_offset;
+  result.device_addr = pool.device_addr + pool.allocated_offset;
+  pool.allocated_offset += size;
+  result.size = size;
+  result.placement = placement;
+  result.is_from_reserved = false;
+  result.extra_pool_index = new_pool_idx;
+
+  GELOGI("Created new extra args pool: pool_idx=%u, size=%zu, placement=%s, host=0x%llx, device=0x%llx",
+         new_pool_idx, pool_size, GetArgsPlacementStr(placement),
+         PtrToValue(pool.host_addr.get()), pool.device_addr);
+  return SUCCESS;
+}
+
 Status ModelArgsManager::ConstructUpdateData(const TaskNodeMap &task_node_map,
                                              const ModelArgsLayoutPlannedResult &layout,
                                              const std::vector<TaskRunParam> &task_indexes_to_param,
