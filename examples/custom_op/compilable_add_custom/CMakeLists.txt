@@ -71,7 +71,6 @@ if(COMPILABLE_ADD_BUILD_CUSTOM_OP)
     ge/utils/compile_utils.cpp
     ge/custom_op.cpp
     ge/utils/kernel_binary_map_utils.cpp
-    ge/infershape.cpp
   )
   target_compile_options(cust_opapi PRIVATE ${COMMON_COMPILE_OPTIONS})
   target_compile_definitions(cust_opapi PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
