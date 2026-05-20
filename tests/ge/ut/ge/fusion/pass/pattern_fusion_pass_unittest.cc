@@ -21,6 +21,7 @@
 
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "ge/fusion/pattern.h"
+#include "ge/fusion/infer_shape_util.h"
 
 #include "common/topo_checker.h"
 #include "register/custom_pass_context_impl.h"
@@ -192,7 +193,7 @@ TEST_F(UtestPatternFusionPass, SingleNode_1Input_1Output_AfterInfershape) {
     }
     std::unique_ptr<Graph> Replacement(const unique_ptr<MatchResult> &match_result) override {
       auto replacement_graph = BuildReluReplacementWithStubInfer();
-      GE_ASSERT_SUCCESS(InferShapeForReplacementGraph(*replacement_graph, *match_result));
+      GE_ASSERT_SUCCESS(InferShapeUtil::InferShape(*replacement_graph, *match_result));
       return replacement_graph;
     }
   };
