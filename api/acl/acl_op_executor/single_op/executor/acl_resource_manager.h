@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef TRUNK_PROJ_RESOURCE_MANAGER_H
-#define TRUNK_PROJ_RESOURCE_MANAGER_H
+#ifndef ACL_RESOURCE_MANAGER_H
+#define ACL_RESOURCE_MANAGER_H
 
 #include <vector>
 #include "acl/acl_base.h"
