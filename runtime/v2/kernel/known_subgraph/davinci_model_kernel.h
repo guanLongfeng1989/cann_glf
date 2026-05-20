@@ -69,6 +69,8 @@ enum class DavinciModelCreateInput {
   kP2pFixedMemTensorFromInit,
   kFrozenInputIndicies,
   kFileConstantUserMem,
+  kCustomOpRegistry,
+  kUseModelCustomOpRegistry,
   kDavinciModelCreateInputEnd
 };
 
