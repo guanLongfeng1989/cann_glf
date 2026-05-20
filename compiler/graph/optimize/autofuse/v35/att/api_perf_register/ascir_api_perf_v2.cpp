@@ -12,6 +12,7 @@
 #include "v35/att/api_perf_register/ascendc_api_perf_v2.h"
 #include "api_perf_register/api_perf_factory.h"
 #include "api_perf_register/ascendc_api_perf.h"
+#include "codegen_api_param/codegen_api_param.h"
 #include <numeric>
 namespace att {
 namespace {
@@ -291,6 +292,38 @@ ge::Status GetReducePattern(const TensorShapeInfo &output_shape, ascendcapi_v2::
   return ge::SUCCESS;
 }
 
+void SetReduceDims(const Expr &first, const Expr &last, ascendcapi_v2::ReducePattern pattern,
+                   NodeDetail &node_detail) {
+  node_detail.input_dims = {first, last};
+  node_detail.output_dims = {pattern == ascendcapi_v2::ReducePattern::kRA ? last : first};
+}
+
+bool TrySetCodegenMergedReduceDims(const TensorShapeInfo &input_shape, const TensorShapeInfo &output_shape,
+                                   ascendcapi_v2::ReducePattern pattern, NodeDetail &node_detail) {
+  const auto shape =
+      codegen::BuildReduceMergedShape(input_shape.repeats, input_shape.strides, output_shape.strides,
+                                      input_shape.data_type_size);
+  if (!shape.valid) {
+    return false;
+  }
+  SetReduceDims(shape.first, shape.last, pattern, node_detail);
+  GELOGD("[ATT Reduce] codegen merged dims: first[%s], last[%s], node[%s].", shape.first.Str().get(),
+         shape.last.Str().get(), node_detail.name.c_str());
+  return true;
+}
+
+void MergeReduceDimsByLastAxis(ascendcapi_v2::ReducePattern pattern, NodeDetail &node_detail) {
+  auto &in_dims = node_detail.input_dims;
+  if (in_dims.size() <= 2U) {
+    return;
+  }
+  Expr first = CreateExpr(1);
+  for (size_t i = 0U; i < in_dims.size() - 1U; ++i) {
+    first = first * in_dims[i];
+  }
+  SetReduceDims(first, in_dims.back(), pattern, node_detail);
+}
+
 ge::Status TryGetReuseSource(const NodeInfo &node, bool &is_reuse_source) {
   if (node.reduce_codegen_info.has_reuse_source) {
     is_reuse_source = node.reduce_codegen_info.is_reuse_source;
@@ -327,19 +360,12 @@ ge::Status BuildReduceContext(const std::vector<TensorShapeInfo> &input_shapes,
   GE_ASSERT_TRUE(!input_shapes.empty() && !output_shapes.empty());
   GE_ASSERT_SUCCESS(SetNodeDetail(input_shapes, output_shapes, context.node_detail));
   GE_ASSERT_TRUE(!context.node_detail.input_dims.empty(), "Reduce input dims is empty, node[%s].", node.name.c_str());
-  // Merge multi-dim into {first, last} to match codegen's RegReduceApiCall axis-collapse
-  auto &in_dims = context.node_detail.input_dims;
-  if (in_dims.size() > 2U) {
-    Expr first = CreateExpr(1);
-    for (size_t i = 0U; i < in_dims.size() - 1U; ++i) {
-      first = first * in_dims[i];
-    }
-    in_dims = {first, in_dims.back()};
-    context.node_detail.output_dims = {first};
+  GE_ASSERT_SUCCESS(GetReducePattern(output_shapes[0], context.pattern));
+  if (!TrySetCodegenMergedReduceDims(input_shapes[0], output_shapes[0], context.pattern, context.node_detail)) {
+    MergeReduceDimsByLastAxis(context.pattern, context.node_detail);
   }
   GE_ASSERT_TRUE(context.node_detail.input_dims.size() == 2U, "Reduce dims must be {first,last}, node[%s].",
                  node.name.c_str());
-  GE_ASSERT_SUCCESS(GetReducePattern(output_shapes[0], context.pattern));
   GE_ASSERT_SUCCESS(TryGetReuseSource(node, context.is_reuse_source),
                     "Reduce reuse-source branch is unknown, node[%s].", node.name.c_str());
   switch (node.reduce_codegen_info.mode) {

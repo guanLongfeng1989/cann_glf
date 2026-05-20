@@ -74,6 +74,15 @@ TensorShapeInfo MakeTensorShape(const std::string &dtype, uint32_t type_size, co
   return shape;
 }
 
+TensorShapeInfo MakeTensorShape(const std::string &dtype, uint32_t type_size, const std::vector<Expr> &dims,
+                                const std::vector<Expr> &repeats, const std::vector<Expr> &strides)
+{
+  TensorShapeInfo shape = MakeTensorShape(dtype, type_size, dims, strides);
+  shape.repeats = repeats;
+  shape.origin_repeats = repeats;
+  return shape;
+}
+
 std::string PipeString(const PerfOutputInfo &perf, PipeType pipe_type)
 {
   const auto iter = perf.pipe_res.find(pipe_type);
@@ -648,6 +657,37 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaAlignedNonReuseChangesTreeStructure)
   EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(non_reuse_context, non_reuse_perf), ge::SUCCESS);
 
   EXPECT_NE(TernaryChoiceString(reuse_perf, true), TernaryChoiceString(non_reuse_perf, true));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, AscirRaReduceUsesCodegenMergedShapeForMultiAAxes)
+{
+  const Expr z1t_size = CreateExpr("z1t_size");
+  const Expr z2t_size = CreateExpr("z2t_size");
+  const std::vector<Expr> repeats = {z2t_size, CreateExpr(17), z1t_size, CreateExpr(16), CreateExpr(9)};
+  const std::vector<Expr> input_strides = {CreateExpr(3264) * z1t_size, CreateExpr(192) * z1t_size,
+                                           CreateExpr(192), CreateExpr(12), CreateExpr(1)};
+  const std::vector<Expr> output_strides = {CreateExpr(0), CreateExpr(0), CreateExpr(192), CreateExpr(12),
+                                            CreateExpr(1)};
+  const std::vector<TensorShapeInfo> inputs = {MakeTensorShape(
+      kInt64, 8U, {CreateExpr(272) * z1t_size * z2t_size, CreateExpr(12)}, repeats, input_strides)};
+  const std::vector<TensorShapeInfo> outputs = {
+      MakeTensorShape(kInt64, 8U, {CreateExpr(192) * z1t_size}, repeats, output_strides)};
+
+  NodeInfo reduce_node;
+  reduce_node.reduce_codegen_info.mode = ReduceCodegenMode::kMultiReduceCopy;
+  reduce_node.reduce_codegen_info.merge_times = CreateExpr("z0z2Tt_size");
+  reduce_node.reduce_codegen_info.has_reuse_source = true;
+  reduce_node.reduce_codegen_info.is_reuse_source = true;
+  PerfOutputInfo perf;
+  auto max_v2 = ApiPerfFactory::Instance().Create(kMax + "V2");
+  ASSERT_NE(max_v2, nullptr);
+  EXPECT_EQ(max_v2->GetPerfFunc()(inputs, outputs, reduce_node, perf), ge::SUCCESS);
+
+  const std::string formula = PipeString(perf, PipeType::AIV_VEC);
+  EXPECT_EQ(formula.find("272 * z1t_size * z2t_size"), std::string::npos) << formula;
+  EXPECT_NE(formula.find("Rational(17 , 8) * z2t_size"), std::string::npos) << formula;
+  EXPECT_NE(formula.find("Ceiling((3 * z1t_size))"), std::string::npos) << formula;
+  EXPECT_NE(formula.find("Ceiling((48 * z1t_size))"), std::string::npos) << formula;
 }
 
 // --- ASCIR registration tests ---

@@ -11,6 +11,8 @@
 #ifndef __CODEGEN_API_PARAM_H__
 #define __CODEGEN_API_PARAM_H__
 
+#include <cstddef>
+#include <cstdint>
 #include <variant>
 #include <string>
 #include <vector>
@@ -53,6 +55,30 @@ struct ReduceSpecificParams {
 struct BroadcastSpecificParams {
   std::string broadcast_type;
 };
+
+struct ReduceMergedAxisPlan {
+  bool valid{false};
+  bool is_all_axis_reduce{false};
+  bool align_last_axis{false};
+  bool use_last_non_zero_stride{false};
+  size_t aligned_axis_index{0U};
+  size_t last_non_zero_stride_index{0U};
+  std::vector<size_t> first_axis_indices;
+  std::vector<size_t> last_axis_indices;
+};
+
+struct ReduceMergedShape {
+  bool valid{false};
+  ge::Expression first{ge::Symbol(1U)};
+  ge::Expression last{ge::Symbol(1U)};
+};
+
+ReduceMergedAxisPlan BuildReduceMergedAxisPlan(const std::vector<bool> &src_stride_zero,
+                                               const std::vector<bool> &dst_stride_zero);
+ReduceMergedShape BuildReduceMergedShape(const std::vector<ge::Expression> &src_repeats,
+                                         const std::vector<ge::Expression> &src_strides,
+                                         const std::vector<ge::Expression> &dst_strides,
+                                         uint32_t dtype_size);
 
 struct CodegenApiParam;
 using CodegenApiParamPtr = std::shared_ptr<CodegenApiParam>;

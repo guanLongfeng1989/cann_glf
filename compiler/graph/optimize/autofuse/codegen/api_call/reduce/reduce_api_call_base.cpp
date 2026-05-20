@@ -16,6 +16,7 @@
 #include "graph/ascendc_ir/utils/asc_tensor_utils.h"
 #include "api_call/utils/api_call_factory.h"
 #include "api_call/utils/api_call_utils.h"
+#include "codegen_api_param/codegen_api_param.h"
 
 namespace reduce_base {
 using namespace codegen;
@@ -44,16 +45,45 @@ static void ReplaceSSWithSwappingFirstAndLast(std::string firstAndFirst_actual, 
   return;
 }
 
-size_t GetAxesNumExceptZeroTail(const Tensor &src, const Tensor &dst)
-{
-  size_t num_axes = src.vectorized_axis.size();
-  for (; num_axes > 0; num_axes--) {
-    if (src.vectorized_strides[num_axes - 1] != 0 || dst.vectorized_strides[num_axes - 1] != 0) {
-      break;
-    }
+std::vector<bool> GetStrideZeroFlags(const std::vector<ascir::SizeExpr> &strides) {
+  std::vector<bool> zero_flags;
+  zero_flags.reserve(strides.size());
+  for (const auto &stride : strides) {
+    zero_flags.emplace_back(stride == ge::ops::Zero);
   }
-  return num_axes;
+  return zero_flags;
 }
+
+struct ReduceSizeStreams {
+  std::stringstream &size_ss;
+  std::stringstream &actual_ss;
+};
+
+void AppendAxisProducts(const TPipe &tpipe, const Tensor &src, const std::vector<size_t> &indices,
+                        const ReduceSizeStreams &streams) {
+  for (const auto index : indices) {
+    const auto axis = tpipe.tiler.GetAxis(src.vectorized_axis[index]);
+    const auto axis_size = tpipe.tiler.AxisSize(src.vectorized_axis[index]);
+    streams.size_ss << " * " << axis_size;
+    streams.actual_ss << " * " << axis.actual_size;
+  }
+}
+
+void AppendAlignedAxisProduct(const TPipe &tpipe, const Tensor &src, size_t index, const std::string &dtype_name,
+                              const ReduceSizeStreams &streams) {
+  const auto axis = tpipe.tiler.GetAxis(src.vectorized_axis[index]);
+  const auto axis_size = tpipe.tiler.AxisSize(src.vectorized_axis[index]);
+  streams.size_ss << " * " << KernelUtils::SizeAlign() << "(" << axis_size << ", 32/sizeof(" << dtype_name << "))";
+  streams.actual_ss << " * " << KernelUtils::SizeAlign() << "(" << axis.actual_size << ", 32/sizeof(" << dtype_name
+                    << "))";
+}
+
+void AppendStrideProduct(const TPipe &tpipe, const Tensor &src, size_t index, const ReduceSizeStreams &streams) {
+  const auto stride_size = tpipe.tiler.Size(src.vectorized_strides[index]);
+  streams.size_ss << " * " << stride_size;
+  streams.actual_ss << " * " << stride_size;
+}
+
 /*  
   返回AR或者RA的fist_size和last_size；
   为了避免由于存在src[i].axis_size=1(此时strides=0)导致误判为R轴，所以在遍历过程中过滤掉了src[i].axis_size为1的情况；
@@ -71,48 +101,26 @@ void ReduceMergedSizeCodeGen(const TPipe &tpipe, std::stringstream &ss, const Te
   last_actual << "uint32_t " << (is_tail ? "last_tail_actual" : "last_actual") << " = 1";
   std::string dtype_name;
   Tensor::DtypeName(dst.dtype, dtype_name);
-  bool is_first = true;
-  const size_t num_axes = GetAxesNumExceptZeroTail(src, dst); // 从后往前过滤无效轴，防止{R, 1} + {A, B}水平融合时没有尾轴对齐
-  ascir::SizeExpr lastNonZeroStride = Zero;
-  size_t last_not_1_axis_size_index = 0xFFFFFFFF;
-  bool isAllAxisReduce = true;
-  for (size_t i = 0; i < num_axes; ++i) {
-    isAllAxisReduce = isAllAxisReduce && (dst.vectorized_strides[i] == 0);
-    const auto axis      = tpipe.tiler.GetAxis(src.vectorized_axis[i]);
-    const auto axis_size = tpipe.tiler.AxisSize(src.vectorized_axis[i]);
-    if (i == num_axes - 1U) {
-      if (is_first && !isAllAxisReduce) {
-        last << " * " << KernelUtils::SizeAlign() << "(" << axis_size << ", 32/sizeof(" << dtype_name << "))";
-        last_actual << " * " << KernelUtils::SizeAlign() << "(" << axis.actual_size << ", 32/sizeof(" << dtype_name << "))";
-      } else if (is_first && isAllAxisReduce) { // 这种情况最后会统一替换为last
-        first << " * " << KernelUtils::SizeAlign() << "(" << axis_size << ", 32/sizeof(" << dtype_name << "))";
-        first_actual << " * " << KernelUtils::SizeAlign() << "(" << axis.actual_size << ", 32/sizeof(" << dtype_name << "))";
-      } else {
-        last << " * " << tpipe.tiler.Size(lastNonZeroStride);
-        last_actual << " * " << tpipe.tiler.Size(lastNonZeroStride);
-      }
-      break;
-    }
-    if (src.vectorized_strides[i] == 0 && dst.vectorized_strides[i] == 0) {
-      continue;
-    }
-    if (is_first && last_not_1_axis_size_index != 0xFFFFFFFF) {
-      is_first = !((dst.vectorized_strides[i] == 0 && dst.vectorized_strides[last_not_1_axis_size_index] != 0) ||
-                (dst.vectorized_strides[i] != 0 && dst.vectorized_strides[last_not_1_axis_size_index] == 0));
-    }
-    if (!is_first) {
-      if (src.vectorized_strides[i] != Zero) {
-        lastNonZeroStride = src.vectorized_strides[i];
-      }
-      last << " * " << axis_size;
-      last_actual << " * " << axis.actual_size;
-    } else {
-      first << " * " << axis_size;
-      first_actual << " * " << axis.actual_size;
-      last_not_1_axis_size_index = i;
-    }
+  const auto plan = codegen::BuildReduceMergedAxisPlan(GetStrideZeroFlags(src.vectorized_strides),
+                                                       GetStrideZeroFlags(dst.vectorized_strides));
+  if (!plan.valid) {
+    ss << first.str() << ";\n" << first_actual.str() << ";\n" << last.str() << ";\n" << last_actual.str() << ";\n";
+    return;
   }
-  ReplaceSSWithSwappingFirstAndLast(first.str() + ";\n" + first_actual.str(), last.str() + ";\n" + last_actual.str(), isAllAxisReduce, ss);
+  const ReduceSizeStreams first_streams = {first, first_actual};
+  const ReduceSizeStreams last_streams = {last, last_actual};
+  AppendAxisProducts(tpipe, src, plan.first_axis_indices, first_streams);
+  AppendAxisProducts(tpipe, src, plan.last_axis_indices, last_streams);
+  if (plan.align_last_axis && plan.is_all_axis_reduce) {
+    AppendAlignedAxisProduct(tpipe, src, plan.aligned_axis_index, dtype_name, first_streams);
+  } else if (plan.align_last_axis) {
+    AppendAlignedAxisProduct(tpipe, src, plan.aligned_axis_index, dtype_name, last_streams);
+  }
+  if (plan.use_last_non_zero_stride) {
+    AppendStrideProduct(tpipe, src, plan.last_non_zero_stride_index, last_streams);
+  }
+  ReplaceSSWithSwappingFirstAndLast(first.str() + ";\n" + first_actual.str(), last.str() + ";\n" + last_actual.str(),
+                                    plan.is_all_axis_reduce, ss);
 }
 
 bool IsNeedMultiReduce(const Tiler &tiler, const Tensor &input, const Tensor &output, ascir::AxisId axis_id) {
