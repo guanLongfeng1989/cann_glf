@@ -21,8 +21,8 @@
 #include "single_op/shape_range_utils.h"
 #include "single_op/executor/stream_executor.h"
 #include "single_op/compile/op_compile_service.h"
-#include "utils/attr_utils.h"
-#include "utils/file_utils.h"
+#include "utils/acl_attr_utils.h"
+#include "utils/acl_file_utils.h"
 #include "framework/runtime/subscriber/global_profiler.h"
 #include "ge/ge_allocator.h"
 

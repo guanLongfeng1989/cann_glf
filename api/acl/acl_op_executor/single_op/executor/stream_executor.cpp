@@ -14,7 +14,7 @@
 #include "op_task.h"
 #include "securec.h"
 #include "utils/math_utils.h"
-#include "utils/attr_utils.h"
+#include "utils/acl_attr_utils.h"
 #include "graph/utils/tensor_utils_ex.h"
 
 namespace acl {

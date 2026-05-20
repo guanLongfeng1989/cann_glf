@@ -10,7 +10,7 @@
 
 #include "op_kernel_registry.h"
 #include "framework/common/util.h"
-#include "utils/file_utils.h"
+#include "utils/acl_file_utils.h"
 #include "common/log_inner.h"
 #include "error_codes_inner.h"
 
