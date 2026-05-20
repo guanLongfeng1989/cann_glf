@@ -315,7 +315,8 @@ GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result) overr
 ```
 
 > **注意！**
-> 如果pass注册阶段在InferShape后，需要在`Replacement`中自行调用`GeUtils::InferShape`，
+> 如果pass注册阶段在InferShape后，需要在`Replacement`中自行调用`ge::fusion::InferShapeUtil::InferShape`
+> （PatternFusionPass 传入 `match_result`，DecomposePass 传入 `matched_node`），头文件为 `ge/fusion/infer_shape_util.h`。
 > 此外如果要使用`GeUtils::CheckNodeSupportOnAicore`判断目标结构是否支持，该函数的调用需要在InferShape之后。
 
 ---
