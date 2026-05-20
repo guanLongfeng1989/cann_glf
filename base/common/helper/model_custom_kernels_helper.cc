@@ -141,6 +141,10 @@ Status ModelHelper::SaveCustomOpsPartition(std::shared_ptr<OmFileSaveHelper> &om
 }
 
 Status ModelHelper::LoadCustomOps(const OmFileLoadHelper &om_load_helper) const {
+  return LoadCustomOps(om_load_helper, nullptr);
+}
+
+Status ModelHelper::LoadCustomOps(const OmFileLoadHelper &om_load_helper, const CustomOpRegistryPtr &registry) const {
   ModelPartition custom_ops_partition;
   if (om_load_helper.GetModelPartition(ModelPartitionType::CUSTOM_OPS, custom_ops_partition, 0U) != SUCCESS) {
     GELOGI("[CUSTOM OP] custom ops partition not found, skip load.");
@@ -152,9 +156,14 @@ Status ModelHelper::LoadCustomOps(const OmFileLoadHelper &om_load_helper) const 
     return SUCCESS;
   }
 
-  GE_CHK_STATUS_RET(CustomOpFactory::LoadCustomOpsPartition(custom_ops_partition.data,
-                                                                 custom_ops_partition.size),
-                    "[CUSTOM OP] Load custom ops partition failed.");
+  if (registry == nullptr) {
+    GE_CHK_STATUS_RET(CustomOpFactory::LoadCustomOpsPartition(custom_ops_partition.data,
+                                                              custom_ops_partition.size),
+                      "[CUSTOM OP] Load custom ops partition failed.");
+  } else {
+    GE_CHK_STATUS_RET(LoadCustomOpsToRegistry(custom_ops_partition.data, custom_ops_partition.size, registry),
+                      "[CUSTOM OP] Load custom ops partition to model registry failed.");
+  }
   return SUCCESS;
 }
 }  // namespace ge
