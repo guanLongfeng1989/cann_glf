@@ -1,0 +1,32 @@
+# autofuse支持离线推理需求
+
+## 一、背景
+
+当前autofuse已经支持了在线场景，即session这套接口。通过session接口调用下来时，在模型编译期间可以通过编译时传入tensor的shape进行符号泛化。
+
+同时当出现二三类算子等打断符号推导过程的场景，支持了基于guard机制的断图调度。
+
+## 二、目标
+
+autofuse支持离线场景（atc+acl）
+
+当前在atc的命令行参数已经支持传入hint_shape，因此atc过程中，可以做符号泛化。
+
+1、autofuse在模型编译过程中产生的so，需要打包到om中。且当atc的目标架构为arm时，这些so需要支持交叉编译后再打包进om
+
+2、当出现二三类算子的时候，需要分析如何将断图调度的机制复用到离线场景。这里还没有详细思路。
+
+​      需要注意：最终atc的产物还是1个om。
+
+## 三、参考
+
+1、so进om时，参考/home/hugo/code/ge_open/inc/graph_metadef/graph/op_so_bin.h中SoBinType的枚举，其中kAutofuse是该需求所需的枚举。
+
+2、断图调度机制：/home/hugo/code/ge_open/api/session/jit_execution
+
+3、autofuse整体代码仓：/home/hugo/code/graph-autofusion/
+
+4、主要竞品：autofuse对标inductor
+
+​                         ge的离线场景对标aot inductor和tensorrt
+
