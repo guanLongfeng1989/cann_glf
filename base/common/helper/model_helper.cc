@@ -1507,6 +1507,7 @@ Status ModelHelper::LoadCustomOpRegistry(const OmFileLoadHelper &om_load_helper,
                     "[CUSTOM OP] Build model custom op registry failed.");
   GE_CHK_STATUS_RET(LoadCustomOps(om_load_helper, registry), "[CUSTOM OP] Load custom ops to registry failed.");
   ge_root_model->SetCustomOpRegistry(registry);
+  ge_root_model->SetUseModelCustomOpRegistry(true);
   return SUCCESS;
 }
 
