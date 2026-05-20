@@ -21,6 +21,7 @@
 #include "framework/common/types.h"
 #include "graph/utils/op_desc_utils.h"
 #include "graph/utils/type_utils.h"
+#include "base/registry/op_impl_space_registry_v2.h"
 #include "symbolic_infer_util.h"
 #include "symbolic_shape_symbolizer.h"
 #include "graph/optimize/symbolic/shape_env_guarder.h"
@@ -104,6 +105,48 @@ Status MarkSymbolizeRepeatInputValue(const ComputeGraphPtr &graph) {
   return GRAPH_SUCCESS;
 }
 
+Status MarkSymbolizeValueDependencyInput(const ComputeGraphPtr &graph) {
+  auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
+  GE_ASSERT_NOTNULL(space_registry);
+  for (const auto &node : graph->GetAllNodes()) {
+    if (node == nullptr || node->GetOpDesc() == nullptr) continue;
+
+    auto op_impl = space_registry->GetOpImpl(node->GetType().c_str());
+    // 算子未注册 或 注册了但无值依赖输入 → 跳过
+    if (op_impl == nullptr || !op_impl->HasDataDependency()) continue;
+
+    auto op_desc = node->GetOpDesc();
+    size_t invalid_index_num = 0UL;
+    for (size_t i = 0UL; i < op_desc->GetAllInputsSize(); i++) {
+      // 跳过无效输入（如可选输入未设置），对齐 ConstructInferSymbolShapeContextInputs 的逻辑
+      if (op_desc->GetInputDesc(i).IsValid() != GRAPH_SUCCESS) {
+        invalid_index_num++;
+        continue;
+      }
+      const size_t instance_index = i - invalid_index_num;
+      size_t ir_index;
+      if (ge::OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, instance_index, ir_index) != GRAPH_SUCCESS) {
+        continue;
+      }
+
+      // 精确判断：仅值依赖的输入位置才需要创建 value 符号
+      if (!op_impl->IsInputDataDependency(ir_index)) continue;
+
+      // 追溯输入源节点，仅标记边缘 Data 节点（Const 已有 GetInputConstData 通路）
+      auto in_anchor = node->GetInDataAnchor(i);
+      if (in_anchor == nullptr) continue;
+      auto peer_out = in_anchor->GetPeerOutAnchor();
+      if (peer_out == nullptr) continue;
+      auto src = peer_out->GetOwnerNode();
+      if (src != nullptr && OpTypeUtils::IsDataNode(src->GetType())) {
+        (void)AttrUtils::SetInt(src->GetOpDesc(), kSymbolizeValueType,
+                                SYMBOLIZE_VALUE_TYPE_ONLY);
+      }
+    }
+  }
+  return GRAPH_SUCCESS;
+}
+
 // 使用tensor里面的值求和，造一个symbol
 template <typename T>
 typename std::enable_if<std::is_integral<T>::value, std::unique_ptr<std::vector<Expression>>>::type CreateSymbolValueSum(
@@ -153,7 +196,55 @@ Status SymbolizeInputValueForRepeat(const GeTensor &tensor, SymbolicDescAttr *at
   return GRAPH_SUCCESS;
 }
 
-bool SupportSymbolizeValueSum(const GeTensor &ge_tensor) {
+// 使用tensor里面的每个元素值，造symbol
+template <typename T>
+typename std::enable_if<std::is_integral<T>::value, std::unique_ptr<std::vector<Expression>>>::type
+CreateSymbolValueElements(ShapeEnvAttr *shape_env_attr, const GeTensor &tensor, int32_t data_index) {
+  GE_ASSERT_NOTNULL(shape_env_attr);
+  std::unique_ptr<std::vector<Expression>> result = MakeUnique<std::vector<Expression>>();
+  GE_ASSERT_NOTNULL(result);
+  const T *const data = reinterpret_cast<const T *>(tensor.GetData().GetData());
+  GE_ASSERT_NOTNULL(data);
+  const size_t element_count = tensor.GetData().size() / sizeof(T);
+  auto dtype = tensor.GetTensorDesc().GetDataType();
+  for (size_t i = 0UL; i < element_count; i++) {
+    auto value_source = MakeShared<InputValueSource>(data_index, i, dtype);
+    GE_ASSERT_NOTNULL(value_source);
+    auto symbol = shape_env_attr->CreateSymbol<T>(data[i], value_source);
+    result->emplace_back(symbol);
+    GELOGI("data_index %d, element %zu, symbolize value %s success, hint %lld, source %s", data_index, i,
+           symbol.Str().get(), static_cast<int64_t>(data[i]), value_source->GetSourceStr().c_str());
+  }
+  return result;
+}
+
+Status SymbolizeInputValueForValueDependency(const GeTensor &tensor, SymbolicDescAttr *attr,
+                                              ShapeEnvAttr *shape_env_attr, int32_t data_index) {
+  GE_ASSERT_NOTNULL(attr);
+  switch (tensor.GetTensorDesc().GetDataType()) {
+    case DT_INT32:
+      attr->symbolic_tensor.SetSymbolicValue(CreateSymbolValueElements<int32_t>(shape_env_attr, tensor, data_index));
+      break;
+    case DT_INT64:
+      attr->symbolic_tensor.SetSymbolicValue(CreateSymbolValueElements<int64_t>(shape_env_attr, tensor, data_index));
+      break;
+    case DT_UINT32:
+      attr->symbolic_tensor.SetSymbolicValue(CreateSymbolValueElements<uint32_t>(shape_env_attr, tensor, data_index));
+      break;
+    case DT_UINT64:
+      attr->symbolic_tensor.SetSymbolicValue(CreateSymbolValueElements<uint64_t>(shape_env_attr, tensor, data_index));
+      break;
+    default:
+      GELOGE(ge::PARAM_INVALID, "symbolic value generalize and compute not support data type %s",
+             TypeUtils::DataTypeToSerialString(tensor.GetTensorDesc().GetDataType()).c_str());
+      return FAILED;
+  }
+  GELOGI("Symbolize value elements success, %s",
+         SymbolicInferUtil::VectorExpressionToStr(*attr->symbolic_tensor.GetSymbolicValue()).c_str());
+  return GRAPH_SUCCESS;
+}
+
+bool SupportSymbolizeValue(const GeTensor &ge_tensor) {
  const auto& tensor_desc = ge_tensor.GetTensorDesc();
  if (tensor_desc.GetPlacement() != kPlacementHost) {
     GELOGI("tensor data is on %d, Current we do not support symbolize tensor data value which is not on host",
@@ -341,12 +432,17 @@ Status SymbolizeRootGraph(const ComputeGraphPtr &graph, const std::vector<GeTens
     GE_ASSERT_SUCCESS(SymbolizeShape(info, op_desc, shape_env_attr, symbolic_desc_attr, ge_shape));
 
     int64_t symbolize_value_type = SYMBOLIZE_VALUE_TYPE_NONE;
+    if (!AttrUtils::GetInt(op_desc, kSymbolizeValueType, symbolize_value_type)) continue;
     const auto &tensor = graph_inputs.at(data_index);
-    if (AttrUtils::GetInt(op_desc, kSymbolizeValueType, symbolize_value_type) &&
-      symbolize_value_type == static_cast<ino64_t>(SYMBOLIZE_VALUE_TYPE_SUM) &&
-      SupportSymbolizeValueSum(tensor)) {
+    if (!SupportSymbolizeValue(tensor)) continue;
+
+    if (symbolize_value_type == static_cast<int64_t>(SYMBOLIZE_VALUE_TYPE_SUM)) {
       GELOGI("Symbolize value sum for node %s[%s]", op_desc->GetNamePtr(), op_desc->GetTypePtr());
       GE_ASSERT_SUCCESS(SymbolizeInputValueForRepeat(tensor, symbolic_desc_attr, shape_env_attr, data_index));
+    } else if (symbolize_value_type == static_cast<int64_t>(SYMBOLIZE_VALUE_TYPE_ONLY)) {
+      GELOGI("Symbolize value elements for node %s[%s]", op_desc->GetNamePtr(), op_desc->GetTypePtr());
+      GE_ASSERT_SUCCESS(SymbolizeInputValueForValueDependency(tensor, symbolic_desc_attr,
+                                                              shape_env_attr, data_index));
     }
   }
   return SUCCESS;
@@ -378,6 +474,18 @@ std::string InputValueSumSource::GetSourceStr() const {
         )";
 }
 
+std::string InputValueSource::GetSourceStr() const {
+  return R"([&]() -> int64_t {
+              const auto* tensor = context->GetGraphInputTensor()" + std::to_string(input_data_idx_) + R"();
+                if (tensor == nullptr) {
+                  return -1;
+                }
+                const auto* data = tensor->GetData<)" + kGeDType2CppDtype[dtype_] + R"(>();
+                return static_cast<int64_t>(data[)" + std::to_string(element_idx_) + R"(]);
+            }()
+        )";
+}
+
 std::string InputRankSource::GetSourceStr() const {
   return R"([&]() -> size_t {
       const auto *tensor = context->GetGraphInputTensor()" + std::to_string(input_data_idx_) + R"();
@@ -392,6 +500,8 @@ Status SymbolicShapeSymbolizer::Symbolize(const ComputeGraphPtr &graph, const st
   GELOGD("Start symbolize graph: %s", graph->GetName().c_str());
   // 对repeat算子特殊处理，Repeat算子需要对value的sum做symbolize处理，给repeat的data节点打上标签
   MarkSymbolizeRepeatInputValue(graph);
+  // 对值依赖算子（Reshape/Tile等）处理，为边缘Data节点创建per-element value符号
+  MarkSymbolizeValueDependencyInput(graph);
   if (graph->DeleteAttrsGroup<ShapeEnvAttr>()) {
     GELOGI("graph [%s] has ShapeEnv, do reset for symbolic shape symbolizer!", graph->GetName().c_str());
   }
