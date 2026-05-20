@@ -74,6 +74,7 @@ Status PatternFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context) 
       pass_name, match_times, effect_times);
     GELOGD("GraphId[%d], GraphFusionPass[%s]: pattern=%s, matched_times=%d, effected_times=%d", compute_graph->GetGraphID(), pass_name.c_str(), pattern_name.GetString(), match_times, effect_times);
   }
+  graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_layernorm_test");
   return is_changed ? SUCCESS : NOT_CHANGED;
 }
 
