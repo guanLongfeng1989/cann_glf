@@ -695,6 +695,7 @@ HcclResult HcomOpsKernelInfoStore::CleanIntervalMemoryOpKernel(const ge::GETaskI
     CHK_RET(GetDataTypeFromTaskInfo(task, dataType));
     CHK_RET(GetReduceTypeFromTaskInfo(hcclInfo, reduceType));
     bool openSourceTag = false;
+    char *pAlgName = algName;
     CHK_RET(IsUsingOpenSource(openSourceTag));
     if (openSourceTag) {
       CHK_RET(HcceSelectAlgGraphMode(group.c_str(), count, dataType, reduceType, opType, MAX_BLOCK_DIM, &ifAiv,
