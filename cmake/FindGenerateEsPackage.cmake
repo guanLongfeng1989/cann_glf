@@ -8,7 +8,7 @@
 #   add_es_library_and_whl(...)
 #
 # 前提：
-#   - 查找的camke在同一路径
+#   - 查找的cmake在同一路径
 
 # 获取当前查找脚本所在的目录
 get_filename_component(_FIND_GENERATE_ES_PACKAGE_DIR "${CMAKE_CURRENT_LIST_FILE}" DIRECTORY)

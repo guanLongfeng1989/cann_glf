@@ -187,7 +187,7 @@ bash scripts/check_env.sh
   rm -rf build_ut/ build_st/ output/ build/ build_out/ cov/
   ```
 
-> [!NOTE]说明
+> [!NOTE] 说明
 > `tests/run_test.sh`脚本支持的详细命令参数可通过`bash tests/run_test.sh -h`查看。
 
 ### 4.5 安装与卸载
@@ -200,7 +200,7 @@ bash scripts/check_env.sh
   ./cann-<component>_<version>_<arch>.run --full --install-path=${install_path}
   ```
 
-  > [!CAUTION]注意
+  > [!CAUTION] 注意
   > * 此处的安装路径（无论默认还是指定）需与前面安装toolkit包时的路径保持一致。安装完成后，用户编译生成的`GE`软件包会替换已安装CANN开发套件包中的`GE`相关软件。
   > * `cann-dflow-executor_<version>_<arch>.run`软件包仅在使用[dflow特性](https://hiascend.com/document/redirect/CannCommunityDataflow)时需要，若仅使用GE图编译和执行功能，可选择不安装。该包中含有`cann-udf-compat.tar.gz`(UDF兼容升级包)，会在业务启动时加载至Device侧，加载过程中驱动默认会进行安全验签，以确保包的可信性。开发者通过本仓源码自行编译产生的`cann-udf-compat.tar.gz`不含签名头，因此必须关闭驱动的安全验签机制才能使用。  
       关闭验签方式：  
