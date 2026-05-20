@@ -1906,38 +1906,50 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
               });
   }
 
-  uint32_t args_table_segment_id = args_table_segment_id_;
+  constexpr uint32_t kInvalidSegmentId = std::numeric_limits<uint32_t>::max();
 
-  // 处理扩展段 args (extend segment)
-  for (auto& [seg_id, args_vec] : segment_to_args_) {
-    if (seg_id != args_table_segment_id && !args_vec.empty()) {
+  if (args_table_segment_id_ == kInvalidSegmentId) {
+    // 没有内置算子：所有 segment 都是 extend segment
+    for (auto& [seg_id, args_vec] : segment_to_args_) {
       GE_ASSERT_SUCCESS(RegisterExtendSegmentCustomArgs(seg_id, args_vec));
-      GELOGI("[IntegrateCustomArgs] Extend segment: segment_id=%u, count=%zu",
+      GELOGI("[IntegrateCustomArgs] No built-in args, treated as extend segment: segment_id=%u, count=%zu",
              seg_id, args_vec.size());
     }
-  }
+  } else {
+    // 有内置算子：区分 extend/default
+    uint32_t args_table_segment_id = args_table_segment_id_;
 
-  // 处理默认段 args (default segment)
-  auto iter = segment_to_args_.find(args_table_segment_id);
-  if (iter != segment_to_args_.end() && !iter->second.empty()) {
-    const auto& default_segment_args = iter->second;
-    size_t default_segment_len = 0U;
-    for (const auto& args : default_segment_args) {
-      default_segment_len += args.args_size;
+    // 处理扩展段 args (extend segment)
+    for (auto& [seg_id, args_vec] : segment_to_args_) {
+      if (seg_id != args_table_segment_id && !args_vec.empty()) {
+        GE_ASSERT_SUCCESS(RegisterExtendSegmentCustomArgs(seg_id, args_vec));
+        GELOGI("[IntegrateCustomArgs] Extend segment: segment_id=%u, count=%zu",
+               seg_id, args_vec.size());
+      }
     }
 
-    size_t built_in_args_end_offset = model_args_[hbm_args_index_].model_args_partitions.empty() ? 0U :
-        static_cast<size_t>(model_args_[hbm_args_index_].model_args_partitions.back().offset +
-                            model_args_[hbm_args_index_].model_args_partitions.back().len);
+    // 处理默认段 args (default segment)
+    auto iter = segment_to_args_.find(args_table_segment_id);
+    if (iter != segment_to_args_.end() && !iter->second.empty()) {
+      const auto& default_segment_args = iter->second;
+      size_t default_segment_len = 0U;
+      for (const auto& args : default_segment_args) {
+        default_segment_len += args.args_size;
+      }
 
-    GE_ASSERT_SUCCESS(VerifyArgsContinuity(default_segment_args, built_in_args_end_offset));
-    GE_ASSERT_SUCCESS(AppendCustomOpPartition(built_in_args_end_offset, default_segment_len));
-    GE_ASSERT_SUCCESS(ReConstructH2DCopyParams());
+      size_t built_in_args_end_offset = model_args_[hbm_args_index_].model_args_partitions.empty() ? 0U :
+          static_cast<size_t>(model_args_[hbm_args_index_].model_args_partitions.back().offset +
+                              model_args_[hbm_args_index_].model_args_partitions.back().len);
 
-    GELOGI("[IntegrateCustomArgs] Default segment integrated: built_in_args_end_offset=%zu, custom_len=%zu, segment_id=%u",
-           built_in_args_end_offset, default_segment_len, args_table_segment_id);
-  } else {
-    GELOGI("[IntegrateCustomArgs] No default segment args to integrate");
+      GE_ASSERT_SUCCESS(VerifyArgsContinuity(default_segment_args, built_in_args_end_offset));
+      GE_ASSERT_SUCCESS(AppendCustomOpPartition(built_in_args_end_offset, default_segment_len));
+      GE_ASSERT_SUCCESS(ReConstructH2DCopyParams());
+
+      GELOGI("[IntegrateCustomArgs] Default segment integrated: built_in_args_end_offset=%zu, custom_len=%zu, segment_id=%u",
+             built_in_args_end_offset, default_segment_len, args_table_segment_id);
+    } else {
+      GELOGI("[IntegrateCustomArgs] No default segment args to integrate");
+    }
   }
 
   // 注册刷新信息（默认段和扩展段都需要）
@@ -1953,6 +1965,7 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
 }
 
 Status ModelArgsManager::ReConstructH2DCopyParams() {
+  constexpr size_t kInvalidIndex = std::numeric_limits<size_t>::max();
   for (size_t policy = 0; policy < kUpdatePolicyEnd; policy++) {
     auto &model_update_data = update_policies_to_model_data_[policy];
     if (model_update_data == nullptr) {
@@ -1960,6 +1973,11 @@ Status ModelArgsManager::ReConstructH2DCopyParams() {
     }
 
     size_t hbm_h2d_idx = hbm_h2d_indices_[policy];
+    if (hbm_h2d_idx == kInvalidIndex) {
+      GELOGI("[ReConstructH2D] hbm_h2d_idx not initialized for policy=%zu, skip", policy);
+      continue;
+    }
+
     if (hbm_h2d_idx >= model_update_data->h2d_copy_datas.size()) {
       GELOGI("[ReConstructH2D] hbm_h2d_idx=%zu exceeds h2d_copy_datas.size()=%zu for policy=%zu, skip",
              hbm_h2d_idx, model_update_data->h2d_copy_datas.size(), policy);
