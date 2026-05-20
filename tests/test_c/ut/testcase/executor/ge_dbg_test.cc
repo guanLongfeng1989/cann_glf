@@ -15,7 +15,7 @@
 #include <fstream>
 #include <string>
 #include <cstdio>
-#include "json_parser.h"
+#include "executor_c_json_parser.h"
 #include "ge_executor.h"
 #include "types.h"
 #include "dump.h"

@@ -13,7 +13,7 @@
 
 #include "graph/node.h"
 #include "graph/compute_graph.h"
-#include "connection_matrix.h"
+#include "register_connection_matrix.h"
 
 namespace ge {
 class CycleDetector {
