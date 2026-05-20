@@ -37,7 +37,7 @@
 #include "acl/acl.h"
 #include "acl/acl_mdl.h"
 #include "single_op/op_model_parser.h"
-#include "single_op/executor/resource_manager.h"
+#include "single_op/executor/acl_resource_manager.h"
 #include "utils/math_utils.h"
 #include "common/ge_types.h"
 #include "acl_stub.h"
