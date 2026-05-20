@@ -10,7 +10,7 @@
 
 ## 函数功能
 
-初始化LLMDataDist。通过单边建链，即Client向Server发起建链，Prompt作为Server，Decode作为Client；限制只能从Decode往Prompt拉取KV。
+初始化LLM-DataDist。通过单边建链，即Client向Server发起建链，Prompt作为Server，Decode作为Client；限制只能从Decode往Prompt拉取KV。
 
 ## 函数原型
 

@@ -50,7 +50,7 @@ gen_esb --es_mode=extract_history --release_version=VER [--output_dir=DIR] [--re
   - python文件不感知此参数，同名场景通过不同的路径避免冲突
 - --exclude_ops：可选参数，控制排除代码生成的算子
   - 根据 `,` 分隔算子名
-- --history_registry：可选参数，指定代码生产的历史原型库目录
+- --history_registry：可选参数，指定代码生成的历史原型库目录
   - 如果不指定，默认不启用历史原型库
   - 指定时，生成的C++接口会包含历史原型库中兼容的版本信息
 - --release_version：

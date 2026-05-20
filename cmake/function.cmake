@@ -47,7 +47,7 @@ function(protobuf_generate comp c_var h_var)
     set(${c_var})
     set(${h_var})
     set(_add_target FALSE)
-    set(_protoc_grogram ${PROTOC_PROGRAM})
+    set(_protoc_program ${PROTOC_PROGRAM})
 
     set(extra_option "")
     foreach (arg ${ARGN})
@@ -58,7 +58,7 @@ function(protobuf_generate comp c_var h_var)
             set(_add_target TRUE)
         endif ()
         if ("${arg}" STREQUAL "TENSORFLOW_PROTOC")
-            set(_protoc_grogram ${PROTOC_TENSORFLOW_PROGRAM})
+            set(_protoc_program ${PROTOC_TENSORFLOW_PROGRAM})
         endif ()
     endforeach ()
 
@@ -93,7 +93,7 @@ function(protobuf_generate comp c_var h_var)
                 WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${proto_output_path}"
                 COMMAND ${CMAKE_COMMAND} -E echo "generate proto cpp_out ${comp} by ${abs_file}"
-                COMMAND ${_protoc_grogram} -I${file_dir} ${extra_option} --cpp_out=${proto_output_path} ${abs_file}
+                COMMAND ${_protoc_program} -I${file_dir} ${extra_option} --cpp_out=${proto_output_path} ${abs_file}
                 DEPENDS ${abs_file}
                 COMMENT "Running C++ protocol buffer compiler on ${file}" VERBATIM)
     endforeach ()
@@ -149,7 +149,7 @@ function(protobuf_generate_grpc comp c_var h_var)
                 COMMAND ${PROTOC_PROGRAM} -I${file_dir} ${extra_option} --cpp_out=${proto_output_path} ${abs_file}
                 COMMAND ${PROTOC_PROGRAM} -I${file_dir} ${extra_option} --grpc_out=${proto_output_path} --plugin=protoc-gen-grpc=${GRPC_CPP_PLUGIN_PROGRAM} ${abs_file}
                 DEPENDS ${abs_file}
-                COMMENT "Running C++ protocol buffer complier on ${file}" VERBATIM)
+                COMMENT "Running C++ protocol buffer compiler on ${file}" VERBATIM)
     endforeach ()
 
     set_source_files_properties(${${c_var}} ${${h_var}} PROPERTIES GENERATED TRUE)
@@ -243,28 +243,11 @@ function(to_absolute_path input_sources source_dir out_arg)
 endfunction()
 
 
-function(target_clone_compile_and_link_options original_library target_library)
-    get_target_property(linkOpts ${original_library} LINK_OPTIONS)
-    get_target_property(compileOptions ${original_library} COMPILE_OPTIONS)
-
-
-    if (linkOpts)
-        target_link_options(${target_library} PRIVATE
-                ${linkOpts}
-                )
-    endif()
-    if (compileOptions)
-        target_compile_options(${target_library} PRIVATE
-                ${compileOptions}
-                )
-    endif()
-endfunction()
-
-function(target_clone original_library target_library libray_type)
+function(target_clone original_library target_library library_type)
     get_target_property(sourceFiles ${original_library} SOURCES)
     get_target_property(sourceDir ${original_library} SOURCE_DIR)
     to_absolute_path(sourceFiles sourceDir absolute_sources_files)
-    add_library(${target_library} ${libray_type}
+    add_library(${target_library} ${library_type}
             ${absolute_sources_files}
             )
 
