@@ -9,11 +9,51 @@
  */
 
 #include "framework/common/helper/model_helper.h"
+
+#include <set>
+#include <string>
+
 #include "external/graph/custom_op.h"
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op_registry.h"
 
 namespace ge {
+namespace {
+Status ValidateCustomOpNodeDeserialized(const NodePtr &node, const CustomOpRegistryPtr &registry) {
+  if (node == nullptr) {
+    return SUCCESS;
+  }
+
+  const std::string op_type = node->GetType();
+  const AscendString ascend_op_type(op_type.c_str());
+  if (!registry->HasCreator(ascend_op_type)) {
+    GELOGD("[CUSTOM OP] op %s is not found in registry.", op_type.c_str());
+    return SUCCESS;
+  }
+
+  if (!registry->HasCustomOp(ascend_op_type)) {
+    GELOGE(FAILED, "[CUSTOM OP] custom op %s is used by model but not deserialized.", op_type.c_str());
+    return FAILED;
+  }
+  return SUCCESS;
+}
+
+Status ValidateCustomOpsInGraphDeserialized(const ComputeGraphPtr &graph, const CustomOpRegistryPtr &registry,
+                                            std::set<ComputeGraph *> &visited_graphs) {
+  if (graph == nullptr) {
+    return SUCCESS;
+  }
+  if (!visited_graphs.insert(graph.get()).second) {
+    return SUCCESS;
+  }
+
+  for (const auto &node : graph->GetAllNodes()) {
+    GE_ASSERT_SUCCESS(ValidateCustomOpNodeDeserialized(node, registry));
+  }
+  return SUCCESS;
+}
+}  // namespace
+
 Status LoadCustomOpsToRegistry(const uint8_t *data, const size_t len, const CustomOpRegistryPtr &registry) {
   if (registry == nullptr) {
     GELOGE(FAILED, "[CUSTOM OP] model custom op registry is null.");
@@ -75,8 +115,8 @@ Status ModelHelper::SerializeCustomOpKernel(PortableOp *serializable_op, const s
   }
 
   if (buffer.empty()) {
-    GELOGW("[CUSTOM OP] serialized buffer is empty, skip, op_type:%s", op_type_str.c_str());
-    return SUCCESS;
+    GELOGE(FAILED, "[CUSTOM OP] serialized buffer is empty, op_type:%s", op_type_str.c_str());
+    return FAILED;
   }
 
   CustomKernelItemHeader header;
@@ -138,6 +178,25 @@ Status ModelHelper::SaveCustomOpsPartition(std::shared_ptr<OmFileSaveHelper> &om
 
   GELOGI("[CUSTOM OP] custom ops partition size:%zu", merged_buffers.size());
   return om_file_save_helper->AddOwnedPartition(ModelPartitionType::CUSTOM_OPS, std::move(merged_buffers), 0U);
+}
+
+Status ModelHelper::ValidateCustomOpsDeserialized(const GeRootModelPtr &ge_root_model,
+                                                  const CustomOpRegistryPtr &registry) const {
+  GE_ASSERT_NOTNULL(ge_root_model);
+  GE_ASSERT_NOTNULL(registry);
+
+  std::set<ComputeGraph *> visited_graphs;
+  GE_ASSERT_SUCCESS(ValidateCustomOpsInGraphDeserialized(ge_root_model->GetRootGraph(), registry, visited_graphs));
+
+  const auto &subgraph_map = ge_root_model->GetSubgraphInstanceNameToModel();
+  for (const auto &subgraph_pair : subgraph_map) {
+    const auto &ge_model = subgraph_pair.second;
+    if (ge_model == nullptr) {
+      continue;
+    }
+    GE_ASSERT_SUCCESS(ValidateCustomOpsInGraphDeserialized(ge_model->GetGraph(), registry, visited_graphs));
+  }
+  return SUCCESS;
 }
 
 Status ModelHelper::LoadCustomOps(const OmFileLoadHelper &om_load_helper) const {
