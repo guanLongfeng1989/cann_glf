@@ -261,7 +261,12 @@ Status ConstructInferSymbolShapeContextInputs(const NodePtr &node, const gert::O
     GE_ASSERT_GRAPH_SUCCESS(ge::OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, instance_index, ir_index),
                               "[Get][InputIrIndexByInstanceIndex] failed, op[%s], instance index[%zu], input_index[%zu]",
                               op_desc->GetName().c_str(), instance_index, i);
-    auto holder = GetInputSymbolTensorHolder(op, op_desc, i, func.IsInputDataDependency(ir_index));
+    const bool is_data_dep = func.IsInputDataDependency(ir_index);
+    if (is_data_dep) {
+      GELOGI("Input data dependency: op[%s] input[%zu] ir_index[%zu] requires value",
+             op_desc->GetNamePtr(), i, ir_index);
+    }
+    auto holder = GetInputSymbolTensorHolder(op, op_desc, i, is_data_dep);
     inputs.emplace_back(std::move(holder));
   }
   return ge::GRAPH_SUCCESS;
