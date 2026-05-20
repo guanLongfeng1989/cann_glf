@@ -16,6 +16,8 @@
 #include "external/graph/graph.h"
 #include "external/graph/operator.h"
 #include "register/custom_pass_context_impl.h"
+#include "graph/ge_context.h"
+#include "graph/ge_local_context.h"
 
 namespace minidag {
 
@@ -469,6 +471,219 @@ TEST(DagStreamAllocatorPassTest, RunPass_OnlyDataNode) {
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
+}
+
+// --------------------
+// 场景 D：ge.autoMultistreamParallelMode 解析测试
+// --------------------
+
+/**
+ * 场景 D1: 设置 ge.autoMultistreamParallelMode="LoadBalance:8" - 解析冒号格式
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_LoadBalance) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 D2: 设置 ge.autoMultistreamParallelMode="MainStream:6" - 解析冒号格式+MainStream策略
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_MainStream) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "MainStream:6";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 D3: 设置 ge.autoMultistreamParallelMode="LoadBalance:invalid" - 无效max_stream值
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_InvalidMax) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:invalid";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 D4: 设置 ge.autoMultistreamParallelMode="LoadBalance" - legacy格式（无冒号）
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_LegacyFormat) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 D5: 设置 ge.autoMultistreamParallelMode="LoadBalance:0" - max_val <= 0
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ZeroMax) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:0";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 D6: 设置 ge.autoMultistreamMode="LoadBalance:-5" - max_val为负数
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_NegativeMax) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:-5";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 D7: 环境变量覆盖 ge.autoMultistreamParallelMode 策略
+ * 设置 ge.autoMultistreamParallelMode="LoadBalance:8"，但环境变量 MINIDAG_MERGE_STRATEGY=MainStream
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_EnvOverrideStrategy) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  setenv("MINIDAG_MERGE_STRATEGY", "MainStream", 1);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_MERGE_STRATEGY");
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 D8: ge.autoMultistreamParallelMode="LoadBalance:8" + MINIDAG_STREAM_LIMIT=4
+ * 环境变量同时覆盖流数上限
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamModeAndEnvOverride) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  setenv("MINIDAG_STREAM_LIMIT", "4", 1);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_STREAM_LIMIT");
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 D9: ge.autoMultistreamParallelMode="MainStream:16" + MINIDAG_STREAM_LIMIT=4
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_MainStreamWithStreamLimit) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "MainStream:16";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  setenv("MINIDAG_STREAM_LIMIT", "4", 1);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  unsetenv("MINIDAG_STREAM_LIMIT");
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 D10: ge.autoMultistreamParallelMode 超大 max_stream 值
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_HugeMax) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:99999999999999999999";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 D11: ge.autoMultistreamParallelMode 合法值边界测试
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ValidBoundary) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:1";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 }  // namespace minidag
