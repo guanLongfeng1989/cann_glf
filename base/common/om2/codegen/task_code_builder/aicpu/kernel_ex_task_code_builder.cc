@@ -34,37 +34,6 @@ std::string KernelExTaskCodeBuilder::SerializeBytesToOctalString(const std::vect
   return code_stream.str();
 }
 
-Expr *KernelExTaskCodeBuilder::BuildTaskIoEntries(const std::vector<AddrSemantic> &addrs) const {
-  std::vector<Arg> entries;
-  for (const auto &addr : addrs) {
-    if (!addr.tensor_info.has_value()) {
-      continue;
-    }
-    entries.emplace_back(std::vector<Arg>{
-        ast_.Var("Om2Tensor", addr.symbol_hint).Addr(),
-        std::to_string(addr.tensor_info->args_offset) + "U"});
-  }
-  return ast_.InitList(entries);
-}
-
-Expr *KernelExTaskCodeBuilder::BuildWorkspaceAddrs(const std::vector<AddrSemantic> &addrs) const {
-  std::vector<Arg> entries;
-  entries.reserve(addrs.size());
-  for (const auto &addr : addrs) {
-    entries.emplace_back(ast_.ReinterpretCast("uint64_t", ast_.Var("void *", addr.symbol_hint)));
-  }
-  return ast_.InitList(entries);
-}
-
-Expr *KernelExTaskCodeBuilder::BuildWorkspaceSizes(const std::vector<AddrSemantic> &addrs) const {
-  std::vector<Arg> entries;
-  entries.reserve(addrs.size());
-  for (const auto &addr : addrs) {
-    entries.emplace_back(std::to_string(addr.byte_size) + "U");
-  }
-  return ast_.InitList(entries);
-}
-
 ExprRef KernelExTaskCodeBuilder::BuildReportLaunchedTaskCall() const {
   const auto table_index = static_cast<int64_t>(semantic_.args_table_entry->table_index);
   auto args_info = args_table_.Attr("GetArgsInfo")(table_index);

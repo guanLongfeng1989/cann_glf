@@ -268,37 +268,6 @@ void DSATaskCodeBuilder::RenderHbmArgsCopy(const VarRef &sqe_var, std::vector<Bo
   items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
 }
 
-Expr *DSATaskCodeBuilder::BuildTaskIoEntries(const std::vector<AddrSemantic> &addrs) const {
-  std::vector<Arg> entries;
-  for (const auto &addr : addrs) {
-    if (!addr.tensor_info.has_value()) {
-      continue;
-    }
-    entries.emplace_back(std::vector<Arg>{
-        ast_.Var("Om2Tensor", addr.symbol_hint).Addr(),
-        std::to_string(addr.tensor_info->args_offset) + "U"});
-  }
-  return ast_.InitList(entries);
-}
-
-Expr *DSATaskCodeBuilder::BuildWorkspaceAddrs(const std::vector<AddrSemantic> &addrs) const {
-  std::vector<Arg> entries;
-  entries.reserve(addrs.size());
-  for (const auto &addr : addrs) {
-    entries.emplace_back(ast_.ReinterpretCast("uint64_t", ast_.Var("void *", addr.symbol_hint)));
-  }
-  return ast_.InitList(entries);
-}
-
-Expr *DSATaskCodeBuilder::BuildWorkspaceSizes(const std::vector<AddrSemantic> &addrs) const {
-  std::vector<Arg> entries;
-  entries.reserve(addrs.size());
-  for (const auto &addr : addrs) {
-    entries.emplace_back(std::to_string(addr.byte_size) + "U");
-  }
-  return ast_.InitList(entries);
-}
-
 ExprRef DSATaskCodeBuilder::BuildReportLaunchedTaskCall() const {
   std::vector<Arg> args;
   args.reserve(12U);
