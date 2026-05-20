@@ -10,12 +10,12 @@
 
 #include "graph/build/dag/dag_stream_allocator.h"
 #include "graph/build/dag/dag_log.h"
-#include "graph/build/dag/dag_stream_divide.h"     // HopcroftKarp
-#include "graph/build/dag/dag_cv_stream_merger.h"  // CvStreamMerger
-#include <map>                                     // std::map
+#include "graph/build/dag/dag_stream_divide.h"
+#include "graph/build/dag/dag_cv_stream_merger.h"
+#include <map>
 
 namespace minidag {
-void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config) {
+void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config) {
   MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld",
                    graph.GetName().c_str(), graph.GetNodeCount(),
                    config.max_stream_id, config.base_stream_id);
@@ -25,16 +25,16 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
   std::map<int32_t, std::shared_ptr<DAGNode>> id_to_node;
   std::map<std::shared_ptr<DAGNode>, int32_t> node_to_id;
   int32_t id = 1;  // 1-based索引便于二分图匹配
-  for (auto& node : all_nodes) {
+  for (auto &node : all_nodes) {
     id_to_node[id] = node;
     node_to_id[node] = id++;
   }
 
   // 2. 构建DAG边的二分图表示（用于计算最小路径覆盖）
   HopcroftKarp hk(node_num);
-  for (auto& src : all_nodes) {
+  for (auto &src : all_nodes) {
     int32_t u = node_to_id[src];
-    for (auto& dst : src->GetOutputNodes()) {
+    for (auto &dst : src->GetOutputNodes()) {
       int32_t v = node_to_id[dst];
       // 拆点二分图：左部为源节点，右部为目标节点（偏移node_num）
       hk.AddEdge(u, v + node_num, 1);
@@ -47,9 +47,9 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
 
   // 4. 转换为0-based节点索引路由（供流合并算法使用）
   std::vector<std::vector<int32_t>> index_routes;
-  for (auto& route : routes) {
+  for (auto &route : routes) {
     std::vector<int32_t> converted_route;
-    for (auto& node_id : route) {
+    for (auto &node_id : route) {
       // 算法内部使用1-based索引，转为0-based索引与DAGGraph一致
       converted_route.push_back(node_id - 1);
     }
@@ -70,7 +70,7 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
     return;
   }
 
-  // 6. 分配stream_id（base_stream_id + physical_stream_idx）+ 详细日志
+  // 6. 分配stream_id（base_stream_id + physical_stream_idx）
   for (size_t logical_stream_idx = 0; logical_stream_idx < routes.size(); ++logical_stream_idx) {
     int32_t physical_stream_idx = logical_to_physical[logical_stream_idx];
     int64_t new_stream_id = config.base_stream_id + physical_stream_idx;
@@ -79,7 +79,6 @@ void DagStreamAllocator::ByPathCover(DAGGraph& graph, StreamAllocConfig& config)
     for (auto& node_id : routes[logical_stream_idx]) {
       auto node = id_to_node[node_id];
       node_ids_str += (std::to_string(node->GetTopoId()) + " ");
-      // 所有节点（包括Data/NetOutput）都按路径覆盖算法分配
       node->SetStreamId(new_stream_id);
     }
     MINIDAG_LOG_INFO("logical stream %zu merged to physical stream %d, set as %ld, nodes: %s",

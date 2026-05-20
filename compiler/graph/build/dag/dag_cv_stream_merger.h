@@ -47,7 +47,7 @@ class CvStreamMerger {
   ~CvStreamMerger() = default;
 
   // 将逻辑流路由映射到物理流，根据策略优化负载均衡或主流优先分配
-  graphStatus Merge(const DAGGraph& dag,
+  graphStatus Merge(const DAGGraph &dag,
                     const std::vector<std::vector<int32_t>> &logical_stream_routes,
                     std::vector<int32_t> &logical_to_physical_stream) const;
 
