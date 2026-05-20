@@ -19,6 +19,7 @@
 
 #include "ge/fusion/pass/decompose_pass.h"
 #include "ge/fusion/pattern.h"
+#include "ge/fusion/infer_shape_util.h"
 #include "graph/passes/base_pass.h"
 #include "graph/shape_refiner.h"
 
@@ -176,7 +177,7 @@ TEST_F(UtestDecomposePass, InferShapeForReplacementGraph_BasicShapeDtypeInfer) {
       auto relu = EsRelu(data);
       esb_graph->SetGraphOutput(relu, 0);
       auto replacement = replace_graph.BuildAndReset();
-      EXPECT_EQ(InferShapeForReplacementGraph(*replacement, matched_node), SUCCESS);
+      EXPECT_EQ(InferShapeUtil::InferShape(*replacement, matched_node), SUCCESS);
       return replacement;
     }
   };
