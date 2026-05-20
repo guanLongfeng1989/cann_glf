@@ -93,6 +93,37 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     return args;
   }
 
+  Expr *BuildTaskIoEntries(const std::vector<AddrSemantic> &addrs) const {
+    std::vector<Arg> entries;
+    for (const auto &addr : addrs) {
+      if (!addr.tensor_info.has_value()) {
+        continue;
+      }
+      entries.emplace_back(std::vector<Arg>{
+          ast_.Var("Om2Tensor", addr.symbol_hint).Addr(),
+          std::to_string(addr.tensor_info->args_offset) + "U"});
+    }
+    return ast_.InitList(entries);
+  }
+
+  Expr *BuildWorkspaceAddrs(const std::vector<AddrSemantic> &addrs) const {
+    std::vector<Arg> entries;
+    entries.reserve(addrs.size());
+    for (const auto &addr : addrs) {
+      entries.emplace_back(ast_.Call("PtrToU64", {ast_.Var("auto", addr.symbol_hint)}));
+    }
+    return ast_.InitList(entries);
+  }
+
+  Expr *BuildWorkspaceSizes(const std::vector<AddrSemantic> &addrs) const {
+    std::vector<Arg> entries;
+    entries.reserve(addrs.size());
+    for (const auto &addr : addrs) {
+      entries.emplace_back(std::to_string(addr.byte_size) + "U");
+    }
+    return ast_.InitList(entries);
+  }
+
   TaskSemanticHeader header_;
   const ArgsTableEntrySemantic *args_table_entry_{nullptr};
   std::vector<IoAddrRefreshRecord> io_addr_refresh_records_;

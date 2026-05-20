@@ -34,9 +34,6 @@ private:
   Status AppendOm2TensorAddrInfo(const AddrSemantic &addr, const char *addr_type, std::vector<BodyItem> &items,
                                  std::vector<Arg> &args) const;
   ExprRef BuildReportLaunchedTaskCall() const;
-  Expr *BuildTaskIoEntries(const std::vector<AddrSemantic> &addrs) const;
-  Expr *BuildWorkspaceAddrs(const std::vector<AddrSemantic> &addrs) const;
-  Expr *BuildWorkspaceSizes(const std::vector<AddrSemantic> &addrs) const;
   Expr *BuildLaunchConfigExpr(const LaunchConfigSemantic &launch_config) const;
   VarRef AppendLaunchConfigSetup(size_t op_index, std::vector<BodyItem> &items) const;
   FunctionDef *BuildAssembleTfAicpuArgs() const;
