@@ -1,0 +1,153 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include "graph/custom_op_registry.h"
+
+#include <limits>
+#include <string>
+#include <utility>
+
+#include "debug/ge_log.h"
+#include "framework/common/types.h"
+
+namespace ge {
+CustomOpRegistry::~CustomOpRegistry() = default;
+
+graphStatus CustomOpRegistry::RegisterCreator(const AscendString &op_type, const BaseOpCreator &creator) {
+  if (creator == nullptr) {
+    GELOGE(GRAPH_PARAM_INVALID, "[Check][Param] custom op creator for %s is null.", op_type.GetString());
+    return GRAPH_PARAM_INVALID;
+  }
+  const auto it = creators_.find(op_type);
+  if (it != creators_.cend()) {
+    GELOGW("[CUSTOM OP] custom op creator for %s already exist.", op_type.GetString());
+    return GRAPH_FAILED;
+  }
+  (void)creators_.emplace(op_type, creator);
+  GELOGI("[CUSTOM OP] register custom operator creator for %s.", op_type.GetString());
+  return GRAPH_SUCCESS;
+}
+
+void CustomOpRegistry::AddSoHandles(const std::vector<CustomOpSoHandlePtr> &so_handles) {
+  so_handles_.insert(so_handles_.end(), so_handles.begin(), so_handles.end());
+}
+
+BaseCustomOp *CustomOpRegistry::CreateOrGetCustomOp(const AscendString &op_type) {
+  if (const auto it = custom_ops_.find(op_type); it != custom_ops_.cend()) {
+    GELOGD("[CUSTOM OP] custom_op %s already created .", op_type.GetString());
+    return it->second.get();
+  }
+  if (const auto op_creator_it = creators_.find(op_type); op_creator_it != creators_.cend()) {
+    if (op_creator_it->second == nullptr) {
+      GELOGE(GRAPH_PARAM_INVALID, "[Check][Param] custom op creator for %s is null.", op_type.GetString());
+      return nullptr;
+    }
+    auto base_custom_op = op_creator_it->second();
+    auto [ops_it, success] = custom_ops_.emplace(op_type, std::move(base_custom_op));
+    if (success) {
+      return ops_it->second.get();
+    }
+    GELOGW("[CUSTOM OP] custom op instance found, get failed for %s.", op_type.GetString());
+  }
+  GELOGW("[CUSTOM OP] get custom operator creator failed for %s.", op_type.GetString());
+  return nullptr;
+}
+
+BaseCustomOp *CustomOpRegistry::FindCustomOp(const AscendString &op_type) const {
+  const auto it = custom_ops_.find(op_type);
+  return (it == custom_ops_.cend()) ? nullptr : it->second.get();
+}
+
+bool CustomOpRegistry::HasCreator(const AscendString &op_type) const {
+  return creators_.find(op_type) != creators_.cend();
+}
+
+bool CustomOpRegistry::HasCustomOp(const AscendString &op_type) const {
+  return custom_ops_.find(op_type) != custom_ops_.cend();
+}
+
+graphStatus CustomOpRegistry::GetAllRegisteredOps(std::vector<AscendString> &all_registered_ops) const {
+  for (const auto &op_creator : creators_) {
+    all_registered_ops.push_back(op_creator.first);
+  }
+  return GRAPH_SUCCESS;
+}
+
+graphStatus CustomOpRegistry::LoadCustomOpsPartition(const uint8_t *data, size_t len) {
+  if ((data == nullptr) || (len == 0U)) {
+    GELOGE(GRAPH_PARAM_INVALID, "[CUSTOM OP] custom ops partition data is invalid, data %p, len %zu.", data, len);
+    return GRAPH_PARAM_INVALID;
+  }
+
+  size_t offset = 0U;
+  while (offset < len) {
+    const size_t header_size = sizeof(CustomKernelItemHeader);
+    if (header_size > (len - offset)) {
+      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Insufficient data for CustomKernelItemHeader at offset %zu", offset);
+      return GRAPH_FAILED;
+    }
+
+    const auto *header = reinterpret_cast<const CustomKernelItemHeader *>(data + offset);
+    if (header->magic != kCustomKernelItemMagic) {
+      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Invalid magic in CustomKernelItemHeader: 0x%X, expected 0x%X",
+             header->magic, kCustomKernelItemMagic);
+      return GRAPH_FAILED;
+    }
+
+    const size_t name_len = static_cast<size_t>(header->name_len);
+    const size_t bin_len = static_cast<size_t>(header->bin_len);
+    if ((name_len > (std::numeric_limits<size_t>::max() - header_size)) ||
+        (bin_len > (std::numeric_limits<size_t>::max() - header_size - name_len))) {
+      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Invalid kernel entry size at offset %zu, name len %zu, bin len %zu", offset,
+             name_len, bin_len);
+      return GRAPH_FAILED;
+    }
+
+    const size_t entry_size = header_size + name_len + bin_len;
+    if (entry_size > (len - offset)) {
+      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Insufficient data for kernel entry at offset %zu, need %zu bytes", offset,
+             entry_size);
+      return GRAPH_FAILED;
+    }
+
+    const char *op_type_ptr = reinterpret_cast<const char *>(data + offset + header_size);
+    const std::string op_type(op_type_ptr, name_len);
+
+    auto op = CreateOrGetCustomOp(AscendString(op_type.c_str()));
+    if (op == nullptr) {
+      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Custom op '%s' not found in registry, environment mismatch detected",
+             op_type.c_str());
+      return GRAPH_FAILED;
+    }
+
+    auto *serializable_op = dynamic_cast<PortableOp *>(op);
+    if (serializable_op == nullptr) {
+      GELOGE(GRAPH_FAILED,
+             "[CUSTOM OP] Custom op '%s' is not PortableOp, type mismatch or version inconsistency detected",
+             op_type.c_str());
+      return GRAPH_FAILED;
+    }
+
+    const uint8_t *kernel_bin = data + offset + header_size + name_len;
+    const std::vector<uint8_t> kernel_bin_buffer(kernel_bin, kernel_bin + bin_len);
+    const auto ret = serializable_op->Deserialize(kernel_bin_buffer);
+    if (ret != GRAPH_SUCCESS) {
+      GELOGE(ret, "[CUSTOM OP] Failed to deserialize custom op '%s'", op_type.c_str());
+      return ret;
+    }
+
+    GELOGI("[CUSTOM OP] Successfully deserialized custom op '%s'", op_type.c_str());
+    offset += entry_size;
+  }
+
+  GELOGI("[CUSTOM OP] load custom ops partition success.");
+  return GRAPH_SUCCESS;
+}
+}  // namespace ge

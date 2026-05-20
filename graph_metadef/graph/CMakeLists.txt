@@ -98,6 +98,7 @@ SET(GRAPH_SOURCE_LIST
     "type/axis_type_info.cc"
     "normal_graph/custom_op_factory.cc"
     "normal_graph/custom_op_factory_impl.cc"
+    "normal_graph/custom_op_registry.cc"
     "normal_graph/operator_factory.cc"
     "normal_graph/operator_factory_impl.cc"
     "normal_graph/graph.cc"
@@ -342,6 +343,7 @@ set(STUB_HEADER_LIST
     ${GE_METADEF_INC_DIR}/external/graph/operator_factory.h
     ${GE_METADEF_INC_DIR}/external/hcom/hcom_topo_info.h
     ${GE_METADEF_INC_DIR}/graph/custom_op_factory.h
+    ${GE_METADEF_INC_DIR}/graph/custom_op_registry.h
     ${GE_METADEF_INC_DIR}/graph/utils/op_desc_utils.h
     ${GE_METADEF_INC_DIR}/graph/utils/op_desc_utils_ex.h
     ${GE_METADEF_INC_DIR}/graph/utils/node_utils_ex.h
