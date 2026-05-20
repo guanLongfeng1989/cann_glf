@@ -483,9 +483,9 @@ ge::Status BuildB64VfGroupCost(const ReduceOpCostModel &model, const std::string
   Expr load_cost = CreateExpr(0);
   Expr binary_cost = CreateExpr(0);
   Expr store_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(VfOpCost(kLoad, dtype, count, repeat_ele, load_count, load_cost));
+  GE_ASSERT_SUCCESS(VfOpCost(model.reduce_op, dtype, count, repeat_ele, load_count, load_cost));
   GE_ASSERT_SUCCESS(VfOpCost(model.reduce_op, dtype, count, repeat_ele, binary_count, binary_cost));
-  GE_ASSERT_SUCCESS(VfOpCost(kStore, dtype, count, repeat_ele, store_count, store_cost));
+  GE_ASSERT_SUCCESS(VfOpCost(model.reduce_op, dtype, count, repeat_ele, store_count, store_cost));
   cost = load_cost + binary_cost + store_cost;
   cost.Simplify();
   return ge::SUCCESS;

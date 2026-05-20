@@ -517,6 +517,16 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SmallLastUsesOneVectorBlock)
   EXPECT_NE(TernaryChoiceString(unaligned_small_perf, false), TernaryChoiceString(unaligned_two_blocks_perf, false));
 }
 
+TEST_F(UTestReduceMinMaxApiPerfV2, RaB64UsesReduceOpForLoadStoreCost)
+{
+  auto aligned_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(64)});
+
+  PerfOutputInfo perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(aligned_context, perf), ge::SUCCESS);
+
+  EXPECT_EQ(TernaryChoiceString(perf, true), "133");
+}
+
 TEST_F(UTestReduceMinMaxApiPerfV2, ArB64UnalignedSmallLastUsesOneVectorBlock)
 {
   auto small_context = MakeArContext(kInt64, {CreateExpr(8), CreateExpr(9)});
