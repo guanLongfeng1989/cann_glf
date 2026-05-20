@@ -1241,6 +1241,8 @@ struct BinaryBuffer {
 
 struct AicoreRegisterInfo {
   uint32_t magic;
+  bool use_tiling_key = false;
+  uint64_t tiling_key = 0;
   const char *kernel_name;
   std::string file;
 };
@@ -1323,7 +1325,11 @@ aclError RegisterAicoreKernel(aclrtBinHandle &bin_handle, aclrtFuncHandle &func_
   option.type = ACL_RT_BINARY_LOAD_OPT_MAGIC;
   option.value.magic = register_info.magic;
   OM2_CHK_STATUS(aclrtBinaryLoadFromData(bin_info.data, bin_info.size, &load_options, &bin_handle));
-  OM2_CHK_STATUS(aclrtBinaryGetFunction(bin_handle, register_info.kernel_name, &func_handle));
+  if (register_info.use_tiling_key) {
+    OM2_CHK_STATUS(aclrtBinaryGetFunctionByEntry(bin_handle, register_info.tiling_key, &func_handle));
+  } else {
+    OM2_CHK_STATUS(aclrtBinaryGetFunction(bin_handle, register_info.kernel_name, &func_handle));
+  }
   return ACL_SUCCESS;
 }
 
@@ -1359,7 +1365,7 @@ aclError RegisterCustAicpuKernel(aclrtBinHandle &bin_handle, aclrtFuncHandle &fu
 }
 } // namespace
 aclError Om2Model::RegisterKernels() {
-  OM2_CHK_STATUS(RegisterAicoreKernel(bin_handles_[0], func_handles_[0], {ACL_RT_BINARY_MAGIC_ELF_VECTOR_CORE, "name", "name.o"}, bin_info_map_));
+  OM2_CHK_STATUS(RegisterAicoreKernel(bin_handles_[0], func_handles_[0], {ACL_RT_BINARY_MAGIC_ELF_VECTOR_CORE, false, 0, "add1_faked_kernel", "add1_faked_kernel.o"}, bin_info_map_));
   return ACL_SUCCESS;
 }
 } // namespace om2
@@ -2983,9 +2989,11 @@ TEST_F(ProgramGeneratorUt, GenerateKernelRegistryForCustAicpu_Ok) {
   EXPECT_NE(kernel_reg.find("OM2_CHK_STATUS(aclrtRegisterCpuFunc(bin_handle, register_info.func_name, "
                             "register_info.op_type, &func_handle));"),
             std::string::npos);
-  EXPECT_NE(kernel_reg.find("OM2_CHK_STATUS(RegisterCustAicpuKernel(bin_handles_[0], func_handles_[0], {\"add1\", "
-                            "\"Add\", \"name\"}, bin_info_map_));"),
-            std::string::npos);
+  const size_t cust_aicpu_hash_id = std::hash<std::string>{}(std::string(64, '\0'));
+  const std::string cust_aicpu_file_name = std::to_string(cust_aicpu_hash_id) + "_CustAicpuKernel";
+  const std::string expected_reg_call = "OM2_CHK_STATUS(RegisterCustAicpuKernel(bin_handles_[0], func_handles_[0], {\"" +
+                                        cust_aicpu_file_name + "\", \"Add\", \"name\"}, bin_info_map_));";
+  EXPECT_NE(kernel_reg.find(expected_reg_call), std::string::npos);
 
   const auto &load_and_run = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
   // std::cout << "=== load_and_run content ===" << std::endl << load_and_run << std::endl << "=== end ===" <<
