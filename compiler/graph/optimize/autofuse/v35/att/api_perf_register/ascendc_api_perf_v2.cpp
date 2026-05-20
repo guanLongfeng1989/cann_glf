@@ -447,6 +447,26 @@ ge::Status VfOpCost(const std::string &vf_instruct_type, const std::string &dtyp
   return VfOpCost(vf_instruct_type, dtype, count, GetRepeatEle(dtype), instruct_count, cost);
 }
 
+struct VfCostAccumulator {
+  Expr max_latency = CreateExpr(0);
+  Expr throughput = CreateExpr(0);
+};
+
+ge::Status AddVfInstructCost(const std::string &vf_instruct_type, const std::string &dtype,
+                             const Expr &repeat_time, uint32_t instruct_count, VfCostAccumulator &acc) {
+  for (uint32_t i = 0; i < instruct_count; ++i) {
+    GE_ASSERT_SUCCESS(VfPerfUtils::AddVfInstructPerf(vf_instruct_type, dtype, acc.max_latency,
+                                                     acc.throughput, repeat_time));
+  }
+  return ge::SUCCESS;
+}
+
+Expr GetVfGroupCost(const VfCostAccumulator &acc) {
+  Expr cost = VfPerfUtils::GetVFHeadCost() + acc.max_latency + acc.throughput;
+  cost.Simplify();
+  return cost;
+}
+
 __attribute__((unused))
 Expr GetB64RepeatEle(const std::string &dtype) {
   (void)dtype;
@@ -476,6 +496,30 @@ ge::Status BuildVfGroupCost(const ReduceOpCostModel &model, const std::string &d
   return ge::SUCCESS;
 }
 
+ge::Status BuildB64BinaryFuncCost(const ReduceOpCostModel &model, const Expr &repeat_time, Expr &cost) {
+  VfCostAccumulator acc;
+  const std::string compare_op = (model.binary_op == kMin) ? kLt : kGt;
+  GE_ASSERT_SUCCESS(AddVfInstructCost(kEq, kUInt32, repeat_time, 1U, acc));
+  GE_ASSERT_SUCCESS(AddVfInstructCost(compare_op, kUInt32, repeat_time, 2U, acc));
+  GE_ASSERT_SUCCESS(AddVfInstructCost(kSelect, kUInt32, repeat_time, 5U, acc));
+  GE_ASSERT_SUCCESS(AddVfInstructCost(kDuplicate, kUInt32, repeat_time, 2U, acc));
+  cost = GetVfGroupCost(acc);
+  return ge::SUCCESS;
+}
+
+ge::Status BuildB64BinaryCost(const ReduceOpCostModel &model, const Expr &count, const Expr &repeat_ele,
+                              uint32_t binary_count, Expr &cost) {
+  if (binary_count == 0U) {
+    cost = CreateExpr(0);
+    return ge::SUCCESS;
+  }
+  Expr binary_func_cost = CreateExpr(0);
+  GE_ASSERT_SUCCESS(BuildB64BinaryFuncCost(model, ge::sym::Ceiling(count / repeat_ele), binary_func_cost));
+  cost = binary_func_cost * CreateExpr(static_cast<int64_t>(binary_count));
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
 __attribute__((unused))
 ge::Status BuildB64VfGroupCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &count,
                                uint32_t load_count, uint32_t binary_count, uint32_t store_count, Expr &cost) {
@@ -483,9 +527,9 @@ ge::Status BuildB64VfGroupCost(const ReduceOpCostModel &model, const std::string
   Expr load_cost = CreateExpr(0);
   Expr binary_cost = CreateExpr(0);
   Expr store_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(VfOpCost(model.reduce_op, dtype, count, repeat_ele, load_count, load_cost));
-  GE_ASSERT_SUCCESS(VfOpCost(model.reduce_op, dtype, count, repeat_ele, binary_count, binary_cost));
-  GE_ASSERT_SUCCESS(VfOpCost(model.reduce_op, dtype, count, repeat_ele, store_count, store_cost));
+  GE_ASSERT_SUCCESS(VfOpCost(kLoad, dtype, count, repeat_ele, load_count, load_cost));
+  GE_ASSERT_SUCCESS(BuildB64BinaryCost(model, count, repeat_ele, binary_count, binary_cost));
+  GE_ASSERT_SUCCESS(VfOpCost(kStore, dtype, count, repeat_ele, store_count, store_cost));
   cost = load_cost + binary_cost + store_cost;
   cost.Simplify();
   return ge::SUCCESS;
