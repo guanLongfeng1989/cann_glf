@@ -918,7 +918,7 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
     up_ = ((model_io_hit_count_ == 0U) && (up_ == kUpdateModelIo)) ? kNoNeedUpdate : up_;
 
     // Mode B: Trigger UpdateHostArgs for custom operators when I/O addresses change
-    if ((up_ >= kUpdateModelIo) && (model_io_hit_count_ != 0U)) {
+    if ((up_ >= kUpdateModelIo) && (!custom_op_policies_to_task_infos_.empty())) {
       for (auto& [policy, task_infos] : custom_op_policies_to_task_infos_) {
         if (policy <= up_) {
           for (TaskInfo* task_info : task_infos) {
@@ -1075,7 +1075,7 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
     }
 
     // H2D copy for extend segment custom args
-    if ((up_ >= kUpdateModelIo) && (model_io_hit_count_ != 0U)) {
+    if ((up_ >= kUpdateModelIo) && (!extend_segment_merged_infos_.empty())) {
       GE_ASSERT_SUCCESS(H2DCopyForExtendSegmentCustomArgs(stm));
     }
   }
