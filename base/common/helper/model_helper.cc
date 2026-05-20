@@ -1506,6 +1506,8 @@ Status ModelHelper::LoadCustomOpRegistry(const OmFileLoadHelper &om_load_helper,
   GE_CHK_STATUS_RET(CustomOpRegistryBuilder::AddCreatorsFromSoHandles(loaded_handles, registry),
                     "[CUSTOM OP] Build model custom op registry failed.");
   GE_CHK_STATUS_RET(LoadCustomOps(om_load_helper, registry), "[CUSTOM OP] Load custom ops to registry failed.");
+  GE_CHK_STATUS_RET(ValidateCustomOpsDeserialized(ge_root_model, registry),
+                    "[CUSTOM OP] Validate model custom ops deserialized failed.");
   ge_root_model->SetCustomOpRegistry(registry);
   ge_root_model->SetUseModelCustomOpRegistry(true);
   return SUCCESS;
