@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -327,7 +327,7 @@ struct TaskArgsRefreshInfo {
   uint64_t args_offset;     // offset of the task args base addr
   ArgsPlacement placement;  // hbm, ts, sqe, host_svm, end
   ArgsFormatPolicy args_format_policy; // Args use active addr whole value or low 32-bit value or high 32-bit value
-  
+
   uint64_t args_host_addr = 0;     // host args accurate address
   uint64_t args_device_addr = 0;   // device args accurate address (VA)
 
@@ -339,6 +339,13 @@ struct TaskArgsRefreshInfo {
     ", args_host_addr:0x" << &(std::hex) << args_host_addr << ", args_device_addr:0x" << args_device_addr;
   return ss.str();
   }
+};
+
+struct VaPoolArgsInfo {
+  uint32_t segment_id = 0U;
+  size_t args_size = 0U;
+  void* host_addr = nullptr;
+  void* device_addr = nullptr;
 };
 
 enum class PaRemapPolicy : int32_t {
@@ -406,6 +413,19 @@ class TaskInfo {
     }
     auto &arg = host_args.at(0);
     return UpdateHostArgs(active_mem_base_addr, arg.addr, static_cast<size_t>(arg.len));
+  }
+
+  virtual const std::vector<VaPoolArgsInfo>& GetVaPoolArgsInfo() const {
+    static const std::vector<VaPoolArgsInfo> empty;
+    return empty;
+  }
+
+  virtual bool NeedArgsRefresh() const { return false; }
+
+  virtual Status UpdateHostArgs(void* base_addr, size_t mem_size) {
+    (void)base_addr;
+    (void)mem_size;
+    return SUCCESS;
   }
 
   virtual Status UpdateDumpInfos(void *const host_args, const size_t host_args_max_len) {

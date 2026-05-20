@@ -333,43 +333,27 @@ class ModelArgsManager {
 
   Status ReConstructH2DCopyParams();
 
-  // Register custom op args that are in different segment from built-in args
-  // These will be handled separately during I/O address change H2D
-  Status RegisterDifferentSegmentCustomArgs(uint32_t segment_id, size_t offset, size_t len,
-                                             TaskInfo* task_info);
+  // Verify args continuity (args must be sorted by host_addr)
+  Status VerifyArgsContinuity(const std::vector<VaPoolArgsInfo>& sorted_args,
+                              size_t built_in_args_end_offset) const;
   
-  // Verify same-segment custom args continuity with built-in args
-  Status VerifySameSegmentCustomArgsContinuity(uint32_t segment_id, size_t built_in_args_end_offset,
-                                                const std::vector<TaskInfo*>& same_segment_custom_tasks) const;
-  
-  // Update addresses for different segment custom args (called after all Distribute)
-  Status UpdateDifferentSegmentCustomArgsAddresses();
-  
-  // Custom segment args info for segment_id != args_table_segment_id_
-  struct CustomTaskArgsInfo {
-    TaskInfo* task_info;
-    uint64_t host_addr;
-    uint64_t device_addr;
-    size_t args_size;
-  };
-  struct CustomSegmentArgsInfo {
+  // Register extend segment custom args (precompute merged info for H2D copy)
+  Status RegisterExtendSegmentCustomArgs(uint32_t segment_id,
+                                         const std::vector<VaPoolArgsInfo>& args_vec);
+
+ private:
+  // Extend segment merged info for H2D copy (precomputed in IntegrateCustomOpArgs)
+  // 同一个 segment_id 可能有多个不连续的内存区域，每个连续段生成一条记录
+  struct ExtendSegmentMergedInfo {
     uint32_t segment_id;
     uint64_t merged_host_addr;
     uint64_t merged_device_addr;
     size_t merged_len;
-    std::vector<CustomTaskArgsInfo> task_args_infos;
   };
+  std::vector<ExtendSegmentMergedInfo> extend_segment_merged_infos_;
   
-  const std::vector<CustomSegmentArgsInfo>& GetDifferentSegmentCustomArgs() const {
-    return different_segment_custom_args_;
-  }
-
- private:
-  
-  std::vector<CustomSegmentArgsInfo> different_segment_custom_args_;
-  
-  // H2D copy for different segment custom args
-  Status H2DCopyForDifferentSegmentCustomArgs(aclrtStream stm) const;
+  // H2D copy for extend segment custom args
+  Status H2DCopyForExtendSegmentCustomArgs(aclrtStream stm) const;
   uint32_t update_version_{2};
   std::vector<TaskInfoPtr> *task_list_ptr_{nullptr};
   DavinciModel *davinci_model_;
@@ -423,6 +407,11 @@ std::vector<std::multiset<IowPaRemapInfo>> allocation_ids_to_iow_pa_remap_infos_
   bool has_custom_op_ = false;                // 是否有自定义算子
   size_t custom_op_estimate_size_ = 0;        // 预估自定义算子args大小
   uint32_t args_table_segment_id_ = 0;        // 内置算子args所在的segment_id
+  size_t hbm_args_index_ = 0U;                // HBM args 在 model_args_ 中的 index
+  std::array<size_t, kUpdatePolicyEnd> hbm_h2d_indices_{}; // 每个 policy 中 HBM args 在 h2d_copy_datas 的 index
+  
+  // 按 segment_id 分组的 VaPoolArgsInfo，插入时已按 host_addr 排序
+  std::map<uint32_t, std::vector<VaPoolArgsInfo>> segment_to_args_;
 
   uint32_t GetArgsTableSegmentId() const { return args_table_segment_id_; }
 

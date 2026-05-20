@@ -220,6 +220,8 @@ Status CustomTaskInfo::Distribute() {
 
   GE_ASSERT_SUCCESS(InitArgsIoAddrsUpdater());
 
+  PopulateVaPoolArgsInfo();
+
   input_count_ = input_data_addrs_.size();
   output_count_ = output_data_addrs_.size();
 
@@ -314,6 +316,31 @@ const std::vector<gert::KernelArgs>& CustomTaskInfo::GetKernelArgsVec(gert::Plac
   } else {
     return kernel_args_device_vec_;
   }
+}
+
+const std::vector<VaPoolArgsInfo>& CustomTaskInfo::GetVaPoolArgsInfo() const {
+  return va_pool_args_info_;
+}
+
+void CustomTaskInfo::PopulateVaPoolArgsInfo() {
+  for (size_t i = 0U; i < kernel_args_host_vec_.size(); ++i) {
+    VaPoolArgsInfo info;
+    info.segment_id = segment_id_vec_[i];
+    info.args_size = kernel_args_host_vec_[i].args_size;
+    info.host_addr = kernel_args_host_vec_[i].args_data;
+    info.device_addr = kernel_args_device_vec_[i].args_data;
+    va_pool_args_info_.push_back(info);
+  }
+}
+
+Status CustomTaskInfo::UpdateHostArgs(void* base_addr, size_t mem_size) {
+  if (args_update_op_ == nullptr) {
+    GELOGE(FAILED, "UpdateHostArgs called on non-Mode B operator, task_id=%u", task_id_);
+    return FAILED;
+  }
+  auto* active_mem_base_addr = reinterpret_cast<uint64_t*>(base_addr);
+  graphStatus ret = UpdateHostArgsImpl(active_mem_base_addr, mem_size);
+  return (ret == GRAPH_SUCCESS) ? SUCCESS : FAILED;
 }
 
 void CustomTaskInfo::SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs) {
@@ -424,7 +451,7 @@ Status CustomTaskInfo::GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> 
   return SUCCESS;
 }
 
-graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_t size) {
+graphStatus CustomTaskInfo::UpdateHostArgsImpl(uint64_t* active_mem_base_addr, size_t size) {
   if (args_update_op_ == nullptr) {
     GELOGE(GRAPH_FAILED, "UpdateHostArgs called on non-Mode B operator, task_id=%u", task_id_);
     return GRAPH_FAILED;
@@ -472,7 +499,7 @@ graphStatus CustomTaskInfo::UpdateHostArgs(uint64_t* active_mem_base_addr, size_
 
     if (tensor != nullptr) {
       tensor->MutableTensorData().SetAddr(reinterpret_cast<void*>(new_addr), nullptr);
-      GELOGD("UpdateHostArgs: io_index=%zu, allocation_id=%lu, offset=%lu, new_addr=0x%lx",
+      GELOGI("UpdateHostArgs: io_index=%zu, allocation_id=%lu, offset=%lu, new_addr=0x%lx",
              io_index, allocation_id, offset, new_addr);
     }
 

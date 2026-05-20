@@ -31,7 +31,9 @@
 namespace ge {
 using aclrtFuncHandle = void *;
 using rtStream = void *;
+class SinkOpArgsHandler;
 class CustomTaskInfo : public TaskInfo {
+  friend class SinkOpArgsHandler;
  public:
   CustomTaskInfo() = default;
   ~CustomTaskInfo() override { davinci_model_ = nullptr; }
@@ -68,14 +70,18 @@ bool IsModeA() const { return !slot_descs_.empty(); }
   bool IsModeB() const { return args_update_op_ != nullptr; }
   
   ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
-   
-   graphStatus UpdateHostArgs(uint64_t* active_mem_base_addr, size_t size);
-   
-   size_t GetArgsSize() const { return args_size_; }
-   
-   const std::vector<uint32_t>& GetSegmentIdVec() const { return segment_id_vec_; }
-   
-   const std::vector<gert::KernelArgs>& GetKernelArgsVec(gert::Placement placement) const;
+    
+  const std::vector<VaPoolArgsInfo>& GetVaPoolArgsInfo() const override;
+  
+  bool NeedArgsRefresh() const override { return args_update_op_ != nullptr; }
+  
+  Status UpdateHostArgs(void* base_addr, size_t mem_size) override;
+    
+  size_t GetArgsSize() const { return args_size_; }
+    
+  const std::vector<uint32_t>& GetSegmentIdVec() const { return segment_id_vec_; }
+    
+  const std::vector<gert::KernelArgs>& GetKernelArgsVec(gert::Placement placement) const;
 
 private:
    void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);
@@ -89,6 +95,10 @@ private:
    gert::KernelArgs* MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args);
    
    gert::KernelArgs* MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
+   
+   void PopulateVaPoolArgsInfo();
+   
+   graphStatus UpdateHostArgsImpl(uint64_t* active_mem_base_addr, size_t size);
   
   DavinciModel *davinci_model_{};
   uint32_t task_id_{0U};
@@ -118,6 +128,7 @@ private:
   size_t args_size_ = 0;
   std::vector<void *> ws_vec_;
   std::vector<uintptr_t> ws_addr_vec_;
+  std::vector<VaPoolArgsInfo> va_pool_args_info_;
 };
  }  // namespace ge
 #endif  // CANN_GRAPH_ENGINE_EAGER_TASK_INFO_H
