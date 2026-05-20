@@ -112,10 +112,53 @@ ge_compiler_install_package() {
     fi
 }
 
+ge_compiler_install_ge_package() {
+    local _ge_package="$1"
+    local _wheel_dir="$2"
+    local _pythonlocalpath="$3"
+    local _bridge_requirement="ge-py-pass-bridge==0.0.1"
+    log "INFO" "install python module packages in ${_ge_package} and ${_bridge_requirement}"
+    if ! command -v pip3 >/dev/null 2>&1; then
+        log "ERROR" "install ${_ge_package} failed, pip3 is not installed."
+        exit 1
+    fi
+    if [ ! -f "$_ge_package" ]; then
+        log "ERROR" "ERR_NO:0x0080;ERR_DES:install ${_ge_package} faied, can not find the matched package for this platform."
+        exit 1
+    fi
+    if ! ls "${_wheel_dir}"/ge_py_pass_bridge-*.whl >/dev/null 2>&1; then
+        log "WARNING" "can not find native wheel packages in ${_wheel_dir}, install ${_ge_package} only."
+        ge_compiler_install_package "${_ge_package}" "${_pythonlocalpath}"
+        return 0
+    fi
+
+    if [ "$pylocal" = "y" ]; then
+        pip3 install --disable-pip-version-check --upgrade --no-index --find-links "${_wheel_dir}" --no-deps \
+            --force-reinstall "${_ge_package}" "${_bridge_requirement}" -t "${_pythonlocalpath}" 1> /dev/null
+    else
+        if [ $(id -u) -ne 0 ]; then
+            pip3 install --disable-pip-version-check --upgrade --no-index --find-links "${_wheel_dir}" --no-deps \
+                --force-reinstall "${_ge_package}" "${_bridge_requirement}" --user 1> /dev/null
+        else
+            pip3 install --disable-pip-version-check --upgrade --no-index --find-links "${_wheel_dir}" --no-deps \
+                --force-reinstall "${_ge_package}" "${_bridge_requirement}" 1> /dev/null
+        fi
+    fi
+    local ret=$?
+    if [ $ret -ne 0 ]; then
+        log "WARNING" "install ${_bridge_requirement} failed, error code: $ret. Install ${_ge_package} only."
+        ge_compiler_install_package "${_ge_package}" "${_pythonlocalpath}"
+        return 0
+    else
+        log "INFO" "install ${_ge_package} and ${_bridge_requirement} successfully!"
+    fi
+}
+
 WHL_INSTALL_DIR_PATH="${common_parse_dir}/python/site-packages"
 PYTHON_LLM_DATADIST_WHL="${sourcedir}/${pkg_arch_name}-linux/lib64/llm_datadist_v1-0.0.1-py3-none-any.whl"
 PYTHON_DATAFLOW_WHL="${sourcedir}/${pkg_arch_name}-linux/lib64/dataflow-0.0.1-py3-none-any.whl"
 PYTHON_GE_WHL="${sourcedir}/${pkg_arch_name}-linux/lib64/ge_py-0.0.1-py3-none-any.whl"
+PYTHON_GE_WHL_DIR="${sourcedir}/${pkg_arch_name}-linux/lib64"
 
 custom_install() {
     if [ -z "$common_parse_dir/share/info/ge-compiler" ]; then
@@ -127,7 +170,7 @@ custom_install() {
         log "INFO" "install ge-compiler extension module begin..."
         ge_compiler_install_package "${PYTHON_LLM_DATADIST_WHL}" "${WHL_INSTALL_DIR_PATH}"
         ge_compiler_install_package "${PYTHON_DATAFLOW_WHL}" "${WHL_INSTALL_DIR_PATH}"
-        ge_compiler_install_package "${PYTHON_GE_WHL}" "${WHL_INSTALL_DIR_PATH}"
+        ge_compiler_install_ge_package "${PYTHON_GE_WHL}" "${PYTHON_GE_WHL_DIR}" "${WHL_INSTALL_DIR_PATH}"
         log "INFO" "the ge-compiler extension module installed successfully!"
 
         if [ "${pylocal}" = "y" ]; then
