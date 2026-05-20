@@ -104,6 +104,7 @@ class ModelArgsManager {
     uint64_t len;
     uint64_t device_addr;
     void *host_addr;
+    ArgsPlacement placement;  // identifies which placement this h2d_copy_arg belongs to
   };
   struct SqeUpdateArg {
     uint32_t stream_id;
@@ -140,6 +141,29 @@ class ModelArgsManager {
       &std::hex << PtrToValue(host_args_addr) << ", device_args_addr:0x" << &std::hex << device_args_addr;
     return ss.str();
   }
+  };
+
+  struct ArgsAllocationResult {
+    void *host_addr;           // host args address
+    uint64_t device_addr;      // device args address
+    size_t size;               // args size
+    ArgsPlacement placement;   // args placement
+    bool is_from_reserved;     // whether allocated from reserved segment
+    uint32_t extra_pool_index; // extra memory pool index (valid when is_from_reserved=false)
+  };
+
+  struct ExtraArgsPool {
+    std::unique_ptr<uint8_t[]> host_addr;  // host memory
+    uint64_t device_addr;                   // device memory address
+    size_t total_size;                      // total size
+    size_t allocated_offset;                // allocated offset
+    ArgsPlacement placement;                // memory placement
+  };
+
+  struct ReservedSegmentInfo {
+    size_t start_offset;      // reserved segment start offset (relative to model_args base address)
+    size_t total_size;        // reserved segment total size (capacity)
+    size_t current_offset;    // reserved segment current allocation offset (next allocation start position)
   };
 
   enum AllocForType : int32_t {
@@ -204,6 +228,9 @@ class ModelArgsManager {
   // - Same segment: merge with built-in args, verify continuity
   // - Different segment: register separately, verify continuity
   Status IntegrateCustomOpArgs();
+
+  // Allocate args table memory: reserved first, extra fallback
+  Status AllocateArgsTable(size_t size, ArgsPlacement placement, ArgsAllocationResult &result);
 
   void SetAllocationHitCount(const uint64_t fm_hit_count, const uint64_t model_io_hit_count) {
     fm_hit_count_ = fm_hit_count;
@@ -413,6 +440,15 @@ std::vector<std::multiset<IowPaRemapInfo>> allocation_ids_to_iow_pa_remap_infos_
   
   // 按 segment_id 分组的 VaPoolArgsInfo，插入时已按 host_addr 排序
   std::map<uint32_t, std::vector<VaPoolArgsInfo>> segment_to_args_;
+
+  // Reserved segment info (by placement)
+  std::array<ReservedSegmentInfo, static_cast<size_t>(ArgsPlacement::kEnd)> reserved_segments_;
+
+  // Extra memory pools
+  std::vector<ExtraArgsPool> extra_args_pools_;
+
+  // Extra segment refresh data (unified kUpdateModelIo policy)
+  std::unordered_map<UpdatePolicy, std::vector<ArgsUpdateData>> extra_policy_to_update_datas_;
 
   uint32_t GetArgsTableSegmentId() const { return args_table_segment_id_; }
 
