@@ -19,6 +19,7 @@
 
 #include "ge/fusion/pass/decompose_pass.h"
 #include "ge/fusion/pattern.h"
+#include "ge/fusion/infer_shape_util.h"
 #include "graph/passes/base_pass.h"
 #include "graph/shape_refiner.h"
 
@@ -164,10 +165,40 @@ TEST_F(UtestDecomposePass, ReplacementInvalid_Failed) {
   EXPECT_NE(ret, SUCCESS);
 }
 
+namespace {
+graphStatus StubPropagateInferFunc(Operator &op) {
+  if (op.GetInputsSize() == 0U || op.GetOutputsSize() == 0U) {
+    return GRAPH_SUCCESS;
+  }
+  auto in_desc = op.GetInputDesc(0U);
+  auto out_desc = op.GetOutputDesc(0U);
+  out_desc.SetShape(in_desc.GetShape());
+  out_desc.SetDataType(in_desc.GetDataType());
+  (void) op.UpdateOutputDesc(0U, out_desc);
+  return GRAPH_SUCCESS;
+}
+
+// UT 环境下 Space_registry 未初始化，给 replacement 内仍未挂 InferFunc 的节点补一个 V1 stub，
+// 使 InferShape 走 V1 路径，避免在 Data/Relu 等节点上调用 V2 时因 Space_registry 为空而失败。
+void AttachStubInferFuncIfMissing(const std::unique_ptr<Graph> &replacement) {
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(*replacement);
+  ASSERT_NE(compute_graph, nullptr);
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc == nullptr) {
+      continue;
+    }
+    if (op_desc->GetInferFunc() == nullptr) {
+      op_desc->AddInferFunc(StubPropagateInferFunc);
+    }
+  }
+}
+}  // namespace
+
 TEST_F(UtestDecomposePass, InferShapeForReplacementGraph_BasicShapeDtypeInfer) {
-  class TransDataInferShapePass : public DecomposePass {
+  class CastInferShapePass : public DecomposePass {
    public:
-    TransDataInferShapePass(const std::vector<AscendString> &op_types) : DecomposePass(op_types) {}
+    CastInferShapePass(const std::vector<AscendString> &op_types) : DecomposePass(op_types) {}
    protected:
     std::unique_ptr<Graph> Replacement(const GNode &matched_node) override {
       auto replace_graph = ge::es::EsGraphBuilder("replacement");
@@ -176,23 +207,29 @@ TEST_F(UtestDecomposePass, InferShapeForReplacementGraph_BasicShapeDtypeInfer) {
       auto relu = EsRelu(data);
       esb_graph->SetGraphOutput(relu, 0);
       auto replacement = replace_graph.BuildAndReset();
-      EXPECT_EQ(InferShapeForReplacementGraph(*replacement, matched_node), SUCCESS);
+      AttachStubInferFuncIfMissing(replacement);
+      EXPECT_EQ(InferShapeUtil::InferShape(*replacement, matched_node), SUCCESS);
       return replacement;
     }
   };
 
-  auto target_compute_graph = gert::ShareGraph::AicoreGraph();
-  auto data1 = target_compute_graph->FindNode("data1");
-  ASSERT_NE(data1, nullptr);
-  GeTensorDesc data1_desc(GeShape({1, 2, 3}), FORMAT_ND, DT_FLOAT16);
-  data1->GetOpDesc()->MutableOutputDesc(0)->SetShape(GeShape({1, 2, 3}));
-  data1->GetOpDesc()->MutableOutputDesc(0)->SetDataType(DT_FLOAT16);
-  data1->GetOpDesc()->MutableOutputDesc(0)->SetFormat(FORMAT_ND);
+  auto target_compute_graph = gert::ShareGraph::SingleInputAicoreGraph();
+  auto data = target_compute_graph->FindNode("data");
+  ASSERT_NE(data, nullptr);
+  // 同步设置 current 与 origin 的 shape/format/dtype，避免 V1 InferShape 流程中
+  // NodeShapeTransUtils 因 current 与 origin 不一致而把 shape 还原为 origin shape。
+  auto data_out_desc = data->GetOpDesc()->MutableOutputDesc(0);
+  data_out_desc->SetShape(GeShape({1, 2, 3}));
+  data_out_desc->SetOriginShape(GeShape({1, 2, 3}));
+  data_out_desc->SetDataType(DT_FLOAT16);
+  data_out_desc->SetOriginDataType(DT_FLOAT16);
+  data_out_desc->SetFormat(FORMAT_ND);
+  data_out_desc->SetOriginFormat(FORMAT_ND);
 
   auto target_graph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(target_compute_graph);
   CustomPassContext context;
-  context.SetPassName("TransDataInferShapePass");
-  TransDataInferShapePass pass({"Add"});
+  context.SetPassName("CastInferShapePass");
+  CastInferShapePass pass({"Cast"});
   EXPECT_EQ(pass.Run(target_graph, context), SUCCESS);
 
   NodePtr relu_node_after_replace = nullptr;
