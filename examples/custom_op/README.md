@@ -32,11 +32,11 @@ GE 原生构图场景还需要提供 `REG_OP` proto 头文件，描述算子的�
 
 接口组合按场景选择：
 
-| 场景                     | 推荐实现                                                          |
-|------------------------|---------------------------------------------------------------|
-| 动态图在线执行                | `EagerExecuteOp` + `ShapeInferOp`                             |
-| 动态图在线执行 + 算子在线编译       | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp` |
-| 静态图离线下沉OM模型执行 + 算子在线编译 | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp` + `PortableOp` |
+| 场景                     | 推荐实现                                                            |
+|------------------------|-----------------------------------------------------------------|
+| 动态图在线执行                | `EagerExecuteOp` + `ShapeInferOp(可选)`                           |
+| 动态图在线执行 + 算子在线编译       | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp(可选)`          |
+| 静态图离线下沉OM模型执行 + 算子在线编译 | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp(可选)` + `PortableOp` |
 
 交付件命名可以按样例自行选择，但需要保证算子类型、注册类名和构图侧使用的 op type 对齐。
 
@@ -64,7 +64,7 @@ GE构图
 export ASCEND_CUSTOM_OPP_PATH="<custom_opp_root>:$ASCEND_CUSTOM_OPP_PATH"
 ```
 
-`<os>/<arch>` 按运行或目标环境选择，例如 `linux/x86_64`、`linux/aarch64`。离线保存 OM 时，如果模型需要携带自定义算子 so，GE会基于目标环境读取 `<custom_opp_root>/op_graph/lib/<os>/<arch>/` 下的 `.so` 交付件。
+`<os>/<arch>` 按运行环境选择，例如 `linux/x86_64`、`linux/aarch64`。离线保存 OM 时，如果模型需要携带自定义算子 so，GE会基于运行环境读取 `<custom_opp_root>/op_graph/lib/<os>/<arch>/` 下的 `.so` 交付件。
 
 ### 3. 构图和前端接入
 
