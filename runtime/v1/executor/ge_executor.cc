@@ -12,6 +12,7 @@
 #include <ctime>
 #include "framework/common/debug/log.h"
 #include "common/plugin/ge_make_unique_util.h"
+#include "common/compile_profiling/ge_call_wrapper.h"
 #include "common/profiling/profiling_manager.h"
 #include "common/profiling/profiling_properties.h"
 #include "common/dump/dump_manager.h"
@@ -969,6 +970,7 @@ Status GeExecutor::GetMaxUsedMemory(const uint32_t model_id, uint32_t &max_size)
  * @return SUCCESS handle successfully / others handle failed
  */
 Status GeExecutor::LoadDataFromFile(const std::string &path, ModelData &model_data) {
+  ge::FuncPerfScope perf_scope("OMLoad::GeExecutor", "LoadDataFromFile");
   GELOGI("Load data from file begin.");
   if (!is_inited_) {
     REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
@@ -987,7 +989,11 @@ Status GeExecutor::LoadDataFromFile(const std::string &path, ModelData &model_da
   }
   GELOGI("load modelData from file: %s.", path.c_str());
   constexpr int32_t priority = 0;
-  const auto ret = GraphLoader::LoadDataFromFile(path, priority, model_data);
+  Status ret = SUCCESS;
+  {
+    ge::FuncPerfScope load_data_perf_scope("OMLoad::GeExecutor", "GraphLoader::LoadDataFromFile");
+    ret = GraphLoader::LoadDataFromFile(path, priority, model_data);
+  }
   if (ret != SUCCESS) {
     if (model_data.model_data != nullptr) {
       delete[] static_cast<char_t *>(model_data.model_data);
@@ -1024,6 +1030,7 @@ Status GeExecutor::LoadModelFromData(uint32_t &model_id, const ModelData &model_
 
 Status GeExecutor::LoadModelFromDataWithArgs(uint32_t &model_id, const ModelData &model_data,
                                              const ModelLoadArg &load_arg) {
+  ge::FuncPerfScope perf_scope("OMLoad::GeExecutor", "LoadModelFromDataWithArgs");
   if (!is_inited_) {
     REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not inited yet!");
@@ -1039,6 +1046,7 @@ Status GeExecutor::LoadModelFromDataWithArgs(uint32_t &model_id, const ModelData
                                reinterpret_cast<uintptr_t>(load_arg.weight_ptr), load_arg.weight_size,
                                &load_arg.file_constant_mems, external_var_addr, external_var_size,
                                load_arg.need_clear_dfx_cache};
+  ge::FuncPerfScope load_model_perf_scope("OMLoad::GeExecutor", "ModelManager::LoadModelOffline");
   return ModelManager::GetInstance().LoadModelOffline(model_data, model_param, model_id, load_arg.rt_session);
 }
 
