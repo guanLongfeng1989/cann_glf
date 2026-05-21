@@ -33,7 +33,7 @@ using StringVector = std::vector<std::string>;
 #include "common/util/trace_manager/trace_manager.h"
 #include "framework/common/ge_types.h"
 #include "ops_store/op_kernel_info.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "ge/ge_api_types.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/ge_context.h"
@@ -1840,8 +1840,8 @@ Status FEGraphOptimizer::OptimizeWholeGraph(ge::ComputeGraph& graph) {
             build_mode.c_str());
     return SUCCESS;
   }
-  // æ¢å¤æ‰©å±•å±žæ€§sub_node_workspace_info
-  // è§£å†³é—®é¢˜: aoe sgatä¼šè·³è¿‡å­å›¾ä¼˜åŒ–ï¼Œå¯¼è‡´memsetæ‰©å±•å±žæ€§ä¸¢å¤±ï¼Œæœªä½œé›†ä¸­æ¸…é›¶ã€ç²¾åº¦å¼‚å¸¸ã€‚
+  // »Ö¸´À©Õ¹ÊôÐÔsub_node_workspace_info
+  // ½â¾öÎÊÌâ: aoe sgat»áÌø¹ý×ÓÍ¼ÓÅ»¯£¬µ¼ÖÂmemsetÀ©Õ¹ÊôÐÔ¶ªÊ§£¬Î´×÷¼¯ÖÐÇåÁã¡¢¾«¶ÈÒì³£¡£
   bool atomic_node_flag = false;
   for (auto &node : graph.GetAllNodes()) {
     auto op_desc = node->GetOpDesc();

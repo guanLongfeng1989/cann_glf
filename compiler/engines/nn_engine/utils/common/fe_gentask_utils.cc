@@ -302,11 +302,11 @@ Status ProcessFftsPlusTask(const gert::ExeResGenerationContext* context, domi::T
         arg_descs[insert_idx + 1].addr_type = ge::AddrType::TILING_CONTEXT;
         arg_descs[insert_idx + 1].ir_idx = static_cast<int32_t>(ge::TilingContextSubType::TILING_DATA);
       } else {
-        // æ’å…¥ä¸€ä¸ªæ–°çš„
+        // ²åÈëÒ»¸öĞÂµÄ
         FE_LOGD("Node [%s, %s] inserted new after workspace", op_name, op_type);
         arg_descs.insert(arg_descs.begin() + insert_idx + 1,
           {ge::AddrType::TILING_CONTEXT, static_cast<int32_t>(ge::TilingContextSubType::TILING_DATA), false, {0}});
-        // åˆ·æ–°args size
+        // Ë¢ĞÂargs size
         mixl2_task_ctx->add_task_addr(0x0);
         mixl2_task_def->set_addr_size(mixl2_task_def->addr_size() + 1);
       }
@@ -343,7 +343,7 @@ Status ProcessMixAicoreTask(const gert::ExeResGenerationContext* context, domi::
         arg_descs[insert_idx + 1].addr_type = ge::AddrType::TILING_CONTEXT;
         arg_descs[insert_idx + 1].ir_idx = static_cast<int32_t>(ge::TilingContextSubType::TILING_DATA);
       } else {
-        // æ’å…¥ä¸€ä¸ªæ–°çš„
+        // ²åÈëÒ»¸öĞÂµÄ
         FE_LOGD("Node [%s, %s] inserted into new workspace.", op_name, op_type);
         arg_descs.insert(arg_descs.begin() + insert_idx + 1,
           {ge::AddrType::TILING_CONTEXT, static_cast<int32_t>(ge::TilingContextSubType::TILING_DATA), false, {0}});
@@ -368,11 +368,11 @@ Status PreProcessTasks(const gert::ExeResGenerationContext* context, std::vector
   for (; i < tasks.size(); ++i) {
     if (tasks[i].type() == RT_MODEL_TASK_FFTS_PLUS_TASK) {
       if (ProcessFftsPlusTask(context, tasks[i]) == FAILED) return FAILED;
-      break; // æ‰¾åˆ°å½“å‰aicoretaskï¼Œç›´æ¥break
+      break; // ÕÒµ½µ±Ç°aicoretask£¬Ö±½Óbreak
     }
     if (tasks[i].type() == RT_MODEL_TASK_ALL_KERNEL || tasks[i].type() == RT_MODEL_TASK_VECTOR_ALL_KERNEL) {
       if (ProcessMixAicoreTask(context, tasks[i]) == FAILED) return FAILED;
-      break; // æ‰¾åˆ°å½“å‰aicoretaskï¼Œç›´æ¥break
+      break; // ÕÒµ½µ±Ç°aicoretask£¬Ö±½Óbreak
     }
   }
   if (i == tasks.size()) {
@@ -558,10 +558,10 @@ Status GenerateTaskForSinkOp(const gert::ExeResGenerationContext* context, const
   std::string nop_num_str;
   platform_infos.GetPlatformResWithLock("SoCInfo", "prefetch_num", nop_num_str);
   uint32_t nop_num = atoi(nop_num_str.c_str());
-  // 910båº”è¯¥ä¸º8ï¼Œ310påº”è¯¥ä¸º5
+  // 910bÓ¦¸ÃÎª8£¬310pÓ¦¸ÃÎª5
   FE_LOGD("Node [%s, %s] finished generating tasks for the tiling sink, with prefetch_num=%u.", op_name, op_type, nop_num);
 
-  // ç¡¬ä»¶é¢„å–æŒ‡ä»¤ä¸notifyæœ‰æ—¶é—´å·®ï¼Œæ ¹æ®GEç»éªŒæ’å…¥ç©ºtask
+  // Ó²¼şÔ¤È¡Ö¸ÁîÓënotifyÓĞÊ±¼ä²î£¬¸ù¾İGE¾­Ñé²åÈë¿Õtask
   for(uint32_t j = 0; j < nop_num; ++j) {
     tasks.insert(tasks.begin() + i, nop_task);
   }

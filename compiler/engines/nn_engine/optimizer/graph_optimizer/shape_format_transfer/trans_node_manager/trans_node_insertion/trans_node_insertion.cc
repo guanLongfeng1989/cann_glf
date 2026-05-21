@@ -14,7 +14,7 @@
 #include "common/fe_inner_attr_define.h"
 #include "common/fe_utils.h"
 #include "common/fe_op_info_common.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "graph/debug/ge_attr_define.h"
 #include "register/graph_optimizer/fusion_common/unknown_shape_utils.h"
 #include "common/platform_utils.h"
