@@ -31,6 +31,7 @@
 #include "aicore/converter/autofuse_node_converter.h"
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op.h"
+#include "graph/custom_op_registry.h"
 
 namespace gert {
 namespace bg {
@@ -59,6 +60,18 @@ bool IsInferShapeRegistered(const std::string &type, const gert::OpImplSpaceRegi
 
 bool NeedSymbolInferShape(const ge::NodePtr &node) {
   return ge::OpTypeUtils::IsAutofuseNode(node->GetOpDesc());
+}
+
+ge::ShapeInferOp *FindShapeInferOpForLowering(const ge::AscendString &op_type,
+                                              const LoweringGlobalData &global_data) {
+  ge::BaseCustomOp *custom_op = nullptr;
+  if (global_data.UseModelCustomOpRegistry()) {
+    const auto &custom_op_registry = global_data.GetCustomOpRegistry();
+    custom_op = (custom_op_registry == nullptr) ? nullptr : custom_op_registry->FindCustomOp(op_type);
+  } else {
+    custom_op = ge::CustomOpFactory::CreateOrGetCustomOp(op_type);
+  }
+  return dynamic_cast<ge::ShapeInferOp *>(custom_op);
 }
 
 std::vector<ValueHolderPtr> BuildCompatibleInferShapeGraph(const ge::NodePtr &node,
@@ -118,6 +131,31 @@ std::vector<ValueHolderPtr> BuildInferShapeGraph(const ge::NodePtr &node,
   auto inputs = input_shapes;
   inputs.emplace_back(infer_func);
   return ValueHolder::CreateDataOutput("InferShape", inputs, node->GetAllOutDataAnchorsSize());
+}
+
+bg::ValueHolderPtr FindCustomOpFunc(const ge::NodePtr &node, LoweringGlobalData &global_data) {
+  auto builder = [&node, &global_data]() -> std::vector<bg::ValueHolderPtr> {
+    return bg::FrameSelector::OnInitRoot([&node, &global_data]() -> std::vector<bg::ValueHolderPtr> {
+      auto node_type = ValueHolder::CreateConst(node->GetTypePtr(), node->GetType().size() + 1, true);
+      ge::CustomOpRegistry *custom_op_registry = global_data.GetCustomOpRegistry().get();
+      auto registry_holder = ValueHolder::CreateConst(&custom_op_registry, sizeof(custom_op_registry));
+      const bool use_model_custom_op_registry = global_data.UseModelCustomOpRegistry();
+      auto use_model_registry_holder =
+          ValueHolder::CreateConst(&use_model_custom_op_registry, sizeof(use_model_custom_op_registry));
+      return {ValueHolder::CreateSingleDataOutput("FindCustomOp",
+                                                  {node_type, registry_holder, use_model_registry_holder})};
+    });
+  };
+  return global_data.GetOrCreateUniqueValueHolder(node->GetType() + "_FindCustomOp_", builder)[0];
+}
+
+std::vector<ValueHolderPtr> BuildCustomOpInferShapeGraph(const ge::NodePtr &node,
+                                                         const std::vector<ValueHolderPtr> &input_shapes,
+                                                         LoweringGlobalData &global_data) {
+  auto custom_op_func = FindCustomOpFunc(node, global_data);
+  auto inputs = input_shapes;
+  inputs.emplace_back(custom_op_func);
+  return ValueHolder::CreateDataOutput("InferCustomOpShape", inputs, node->GetAllOutDataAnchorsSize());
 }
 
 /*
@@ -244,10 +282,8 @@ std::vector<ValueHolderPtr> InferCustomOpShape(const ge::NodePtr &node,
   }
   const auto op_desc = node->GetOpDesc();
   GE_ASSERT_NOTNULL(op_desc);
-  auto custom_op = ge::CustomOpFactory::CreateOrGetCustomOp(node->GetTypePtr());
-  auto shape_infer_op = dynamic_cast<ge::ShapeInferOp *>(custom_op);
-  if (shape_infer_op != nullptr) {
-    return BuildInferShapeGraph(node, input_shapes, global_data);
+  if (FindShapeInferOpForLowering(node->GetTypePtr(), global_data) != nullptr) {
+    return BuildCustomOpInferShapeGraph(node, input_shapes, global_data);
   }
   const std::string infer_rule = ge::InferenceRule::GetInferenceRule(op_desc);
   if (!infer_rule.empty()) {
