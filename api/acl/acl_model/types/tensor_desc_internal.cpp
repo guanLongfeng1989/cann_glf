@@ -17,8 +17,6 @@
 #include "common/prof_api_reg.h"
 #include "common/error_codes_inner.h"
 #include "model/acl_model_impl.h"
-#include "model/acl_model_impl_om2.h"
-#include "model/acl_resource_manager_om2.h"
 
 namespace acl {
     void ConvertSvecToVec(const ge::SmallVector<int64_t, static_cast<size_t>(ge::kDefaultMaxInputNum)> &svec,
@@ -38,6 +36,90 @@ namespace acl {
             svec[i] = vec[i];
         }
     }
+}
+
+aclTensorDesc::aclTensorDesc(const aclDataType aclTensorDataType,
+    const std::initializer_list<int64_t> shape, const aclFormat aclTensorFormat) :
+    dataType(aclTensorDataType),
+    format(aclTensorFormat),
+    dims(shape)
+{
+    if (acl::AclResourceManager::GetInstance().IsRuntimeV2Enable(false)) { // how to deal with it for model?
+        this->storageDims = dims;
+    }
+}
+
+aclTensorDesc::aclTensorDesc(const aclDataType aclTensorDataType,
+    const size_t numDims, const int64_t *const aclTensorDims, const aclFormat aclTensorFormat) :
+    dataType(aclTensorDataType),
+    format(aclTensorFormat)
+{
+    for (size_t i = 0U; i < numDims; ++i) {
+        this->dims.push_back(*(aclTensorDims + i));
+    }
+    if (acl::AclResourceManager::GetInstance().IsRuntimeV2Enable(false)) { // how to deal with it for model?
+        this->storageDims = dims;
+    }
+}
+
+void aclTensorDesc::Init(const aclTensorDesc &tensorDesc)
+{
+    this->dataType = tensorDesc.dataType;
+    this->storageFormat = tensorDesc.storageFormat;
+    this->format = tensorDesc.format;
+    this->dims = tensorDesc.dims;
+    this->dimsBackup = tensorDesc.dimsBackup;
+    this->storageDims = tensorDesc.storageDims;
+    this->storageDimsBackup = tensorDesc.storageDimsBackup;
+    this->name = tensorDesc.name;
+    this->shapeRange = tensorDesc.shapeRange;
+    this->shapeRangeBackup = tensorDesc.shapeRangeBackup;
+    this->address = tensorDesc.address;
+    this->isConst = tensorDesc.isConst;
+    this->isConstBackup = tensorDesc.isConstBackup;
+    this->constDataLen = tensorDesc.constDataLen;
+    this->constDataLenBackup = tensorDesc.constDataLenBackup;
+    this->constDataBuf = tensorDesc.constDataBuf;
+    this->constDataBufBackup=tensorDesc.constDataBufBackup;
+    this->cachedKey = tensorDesc.cachedKey;
+    this->cachedShapeKey = tensorDesc.cachedShapeKey;
+    this->memtype = tensorDesc.memtype;
+    for (const auto &it : tensorDesc.valueRange) {
+        this->valueRange[it.first] = it.second.Copy();
+    }
+}
+
+aclTensorDesc::aclTensorDesc(const aclTensorDesc &tensorDesc)
+{
+    Init(tensorDesc);
+}
+
+aclTensorDesc &aclTensorDesc::operator=(const aclTensorDesc &tensorDesc)
+{
+    Init(tensorDesc);
+    return *this;
+}
+
+std::string aclTensorDesc::DebugString() const
+{
+    std::stringstream ss;
+    ss << "[TensorDesc] ";
+    ss << "DataType = " << dataType;
+    ss << ", Format = " << format;
+    ss << ", StorageFormat = " << storageFormat;
+    ss << ", Shape = " << acl::StringUtils::VectorToString(dims);
+    ss << ", StorageShape = " << acl::StringUtils::VectorToString(storageDims);
+    ss << ", shapeRange = " << acl::StringUtils::VectorToString(shapeRange);
+    ss << ", memtype = " << memtype;
+    ss << ", isConst = " << isConst;
+    if (isConst) {
+        ss << " , isConst = true, Const Len = " << (constDataLen / sizeof(int32_t)) << " , Const data = ";
+        for (size_t i = 0U; i < (constDataLen / sizeof(int32_t)); ++i) {
+            ss <<  *(static_cast<const int32_t*>(constDataBuf.get()) + i);
+            ss << ",";
+        }
+    }
+    return ss.str();
 }
 
 bool aclTensorDesc::IsDynamicTensor() const
@@ -138,6 +220,19 @@ bool aclTensorDesc::IsSameTensor(const aclTensorDesc *const other) const
     return true;
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 aclError aclTransTensorDescFormatImpl(const aclTensorDesc *srcDesc, aclFormat dstFormat, aclTensorDesc **dstDesc)
 {
     ACL_PROFILING_REG(acl::AclProfType::AclTransTensorDescFormat);
@@ -159,7 +254,7 @@ aclError aclTransTensorDescFormatImpl(const aclTensorDesc *srcDesc, aclFormat ds
         return ACL_GET_ERRCODE_GE(geRet);
     }
 
-    *dstDesc = aclCreateTensorDescImplOm2(srcDesc->dataType, static_cast<int32_t>(dstShape.size()),
+    *dstDesc = aclCreateTensorDesc(srcDesc->dataType, static_cast<int32_t>(dstShape.size()),
                                    dstShape.data(), srcDesc->format);
     if (*dstDesc == nullptr) {
         ACL_LOG_INNER_ERROR("[Create][Desc]aclCreateTensorDesc failed.");
@@ -168,6 +263,16 @@ aclError aclTransTensorDescFormatImpl(const aclTensorDesc *srcDesc, aclFormat ds
 
     return ACL_SUCCESS;
 }
+
+
+
+
+
+
+
+
+
+
 
 void aclTensorDesc::BackupDimsAndShapeRanges()
 {
