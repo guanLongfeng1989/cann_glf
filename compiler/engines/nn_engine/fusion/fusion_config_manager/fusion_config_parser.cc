@@ -14,7 +14,7 @@
 #include "common/configuration.h"
 #include "common/fe_context_utils.h"
 #include "common/fe_error_code.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "common/fusion_pass_util.h"
 #include "common/fe_report_error.h"
 #include "base/err_msg.h"

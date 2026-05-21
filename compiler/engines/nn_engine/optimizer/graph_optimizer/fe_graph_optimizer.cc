@@ -33,7 +33,7 @@ using StringVector = std::vector<std::string>;
 #include "common/util/trace_manager/trace_manager.h"
 #include "framework/common/ge_types.h"
 #include "ops_store/op_kernel_info.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "ge/ge_api_types.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/ge_context.h"

@@ -12,7 +12,7 @@
 #include <string>
 #include "mmpa/mmpa_api.h"
 #include "graph/debug/ge_attr_define.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "graph_optimizer/graph_fusion/fusion_pass_manager/fusion_pass_registry.h"
 
 namespace fe {

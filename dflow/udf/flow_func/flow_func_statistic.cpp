@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <sstream>
 #include "common/udf_log.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 
 namespace FlowFunc {
 namespace {
