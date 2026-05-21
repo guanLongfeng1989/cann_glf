@@ -48,8 +48,6 @@ int64_t ParseMaxStreamFromConfig(const std::string &multi_stream_mode) {
     return effective_max_stream_id;
 }
 
-}
-
 minidag::StreamMergeStrategy ParseMergeStrategy(const std::string &multi_stream_mode) {
     auto colon_pos = multi_stream_mode.find(':');
     std::string algo_name = (colon_pos != std::string::npos)
