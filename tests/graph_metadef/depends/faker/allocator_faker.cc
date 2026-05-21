@@ -11,7 +11,7 @@
 #include "allocator_faker.h"
 namespace gert {
   GertMemBlock *AllocatorFaker::Malloc(size_t size) {
-    auto block = new (std::nothrow) GertMemBlockFaker(malloc(size));
+    auto block = new (std::nothrow) GertMemBlockFaker(malloc(size), size, true);
     block_pool_.emplace_back(block);
     return block;
   }
