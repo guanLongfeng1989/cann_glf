@@ -15,9 +15,9 @@
 #include <string>
 #include <vector>
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/opskernel/ge_task_info.h"
-#include "framework/common/string_util.h"
+#include "framework/common/framework_string_util.h"
 #include "graph/op_desc.h"
 #include "hccl/hcom.h"
 #include "engines/hccl_engine/inc/hcom_executor.h"

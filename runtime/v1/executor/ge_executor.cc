@@ -10,7 +10,7 @@
 
 #include "framework/executor/ge_executor.h"
 #include <ctime>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "common/profiling/profiling_manager.h"
 #include "common/profiling/profiling_properties.h"

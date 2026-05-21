@@ -11,13 +11,13 @@
 #include "transpose_kernel.h"
 #include <memory>
 #include <vector>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "formats/format_transfers/format_transfer_transpose.h"
 #include "formats/formats.h"
 #include "formats/utils/formats_trans_utils.h"
 #include "framework/common/op/ge_op_utils.h"
 #include "framework/common/types.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "host_kernels/kernel_utils.h"

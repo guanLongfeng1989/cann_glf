@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/profiling_definitions.h"
 #include "common/tbe_handle_store/tbe_handle_store.h"
 #include "common/op_tiling/op_tiling_rt2.h"

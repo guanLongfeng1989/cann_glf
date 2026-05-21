@@ -11,7 +11,7 @@
 #include "graph/load/model_manager/aipp_utils.h"
 
 #include <sstream>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/op/ge_op_utils.h"
 #include "graph/utils/type_utils.h"
 #include "graph/utils/tensor_utils.h"

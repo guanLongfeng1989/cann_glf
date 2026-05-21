@@ -21,7 +21,7 @@
 #include "node_utils.h"
 #include "op_type_utils.h"
 #include "common/omg_util/omg_util.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 
 namespace ge {
 namespace {

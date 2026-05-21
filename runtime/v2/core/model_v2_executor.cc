@@ -13,7 +13,7 @@
 
 #include <utility>
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "builder/model_v2_executor_builder.h"
 #include "register/kernel_registry.h"
 #include "common/model/ge_root_model.h"

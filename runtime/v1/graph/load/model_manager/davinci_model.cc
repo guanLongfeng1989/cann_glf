@@ -56,7 +56,7 @@
 #include "graph/load/model_manager/kernel/kernel_register_info_builder.h"
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "graph/debug/ge_attr_define.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "acl/acl_mdl.h"
 
 namespace ge {

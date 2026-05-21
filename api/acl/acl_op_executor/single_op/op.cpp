@@ -30,7 +30,7 @@
 #include "graph/opsproto_manager.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/debug/ge_attr_define.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "acl_op_executor_impl.h"
 
 namespace {

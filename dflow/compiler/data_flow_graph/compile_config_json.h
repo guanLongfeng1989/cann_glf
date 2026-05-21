@@ -14,7 +14,7 @@
 #include <map>
 #include <string>
 #include <vector>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/ge_tensor.h"
 #include "nlohmann/json.hpp"
 

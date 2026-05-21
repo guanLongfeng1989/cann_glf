@@ -13,7 +13,7 @@
 #include <cstdint>
 
 #include "formats/utils/formats_definitions.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/utils/type_utils.h"
 
 namespace ge {

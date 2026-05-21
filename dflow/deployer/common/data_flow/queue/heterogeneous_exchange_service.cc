@@ -15,7 +15,7 @@
 #include "framework/runtime/subscriber/global_profiler.h"
 #include "framework/common/runtime_tensor_desc.h"
 #include "dflow/base/exec_runtime/execution_runtime.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "common/utils/rts_api_utils.h"
 #include "graph/utils/tensor_utils.h"

@@ -9,7 +9,7 @@
  */
 
 #include "executor/cpu_sched_model.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 
 namespace ge {
 void CpuSchedModel::LogModelDesc() const {

@@ -9,7 +9,7 @@
  */
 
 #include "hybrid/node_executor/aicore/aicore_task_builder.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "hybrid/node_executor/aicore/aicore_node_executor.h"
 #include "hybrid/node_executor/aicpu/aicpu_node_executor.h"
 #include "hybrid/node_executor/controlop/control_op_executor.h"

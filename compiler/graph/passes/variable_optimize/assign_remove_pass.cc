@@ -9,7 +9,7 @@
  */
 
 #include "graph/passes/variable_optimize/assign_remove_pass.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/checker.h"

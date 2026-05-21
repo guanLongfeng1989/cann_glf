@@ -12,7 +12,7 @@
 #include "common/checker.h"
 #include "common/util/mem_utils.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "securec.h"
 #include "graph/utils/math_util.h"
 #include "graph/utils/tensor_adapter.h"

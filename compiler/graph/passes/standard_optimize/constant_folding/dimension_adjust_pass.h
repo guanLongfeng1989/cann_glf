@@ -11,7 +11,7 @@
 #ifndef GE_GRAPH_PASSES_DIMENSION_ADJUST_PASS_H_
 #define GE_GRAPH_PASSES_DIMENSION_ADJUST_PASS_H_
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "framework/common/types.h"
