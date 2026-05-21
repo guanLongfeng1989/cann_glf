@@ -40,9 +40,8 @@ libaclnn_base.so        // aclTensor, aclScalar
 | **接口名称** | aclblasGemmEx | aclnnMatmul + aclnnMuls + aclnnAdd |
 | **数据类型** | FP16 / FP32 / BF16 | FP16 / FP32 / BF16 |
 | **公式** | C = alpha × op(A) × op(B) + beta × C | 四步：Matmul → Muls(alpha) → Muls(beta) → Add |
-| **alpha/beta** | 设备指针，需 H2D 拷贝 | host aclScalar，直接传值 |
 | **trans 处理** | ACL_TRANS_* 枚举 | stride/shape 交换（N:连续，T:交换shape） |
-| **NZ 格式** | 支持 ACL_TRANS_NZ | 需 TransData NZ→ND 转换，开销 5-15% |
+| **NZ 格式** | 支持 ACL_TRANS_NZ | 需 TransData NZ→ND 转换 |
 | **兼容性** | 单次调用，内部内存管理 | 四段式，需 3 个中间缓冲区 |
 | **约束** | 支持多种 dtype | 仅 FORMAT_ND，executor 无法累加复用 |
 
@@ -212,13 +211,6 @@ aclDestroyScalar(scalarOne);
 #### NZ 格式处理
 - aclnnMatmul 仅支持 `FORMAT_ND`
 - NZ 场景需 `aclnnTransData` 转换：NZ→ND → 组合方案 → ND→NZ
-- 性能开销：约 5-15%
-
-#### 兼容性分析
-- 对外接口签名不变
-- 内部实现替换
-- profiling 类型保留兼容
-- 精度差异需验证（FP16/BF16 计算路径变化）
 
 #### 约束条件
 - aclnnMatmul 仅支持 FP16/FP32/BF16，不支持 INT8
@@ -458,11 +450,6 @@ aclnnAddGetWorkspaceSize(tensorMulsOut1, tensorMulsOut2, scalarOne, tensorC, ...
 - INT8 场景 block 参数 = 32
 - 需 `aclnnTransData` 转换
 
-#### 兼容性分析
-- 对外签名不变
-- scale 参数新增需配置
-- 输出 INT32 兼容
-
 #### 约束条件
 - 仅 INT8 输入 × INT8
 - 输出 INT32
@@ -498,9 +485,6 @@ aclnnAddGetWorkspaceSize(tensorMulsOut1, tensorMulsOut2, scalarOne, tensorC, ...
 | **alpha/beta** | 设备指针，需 H2D 拷贝 | host aclScalar，直接传值 |
 | **trans 处理** | ACL_TRANS_* 枚举 | transA=T 时 shape 变化（A{n,m}，x{m}，y{n}） |
 | **NZ 格式** | 支持 ACL_TRANS_NZ | 需 TransData NZ→ND 转换 |
-| **向量处理** | 1D 向量，支持 incx/incy | 2D 列矩阵（unsqueeze {n,1}/{m,1}），仅连续 |
-| **兼容性** | 单次调用 | 四段式，incx/incy 仅支持 1（连续） |
-| **约束** | 支持 incx/incy stride | 不支持非连续向量，需先 Contiguous |
 
 ### 代码对比
 
