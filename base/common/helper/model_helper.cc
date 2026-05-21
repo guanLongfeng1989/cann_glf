@@ -1542,7 +1542,8 @@ Status ModelHelper::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custom_so_
   if (custom_so_bins.empty()) {
     return SUCCESS;
   }
-  GE_ASSERT_SUCCESS(CustomOpSoLoader::GetInstance().LoadCustomOpSoBins(custom_so_bins),
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  GE_ASSERT_SUCCESS(CustomOpSoLoader::GetInstance().LoadCustomOpSoBins(custom_so_bins, loaded_handles),
                     "Load custom op so bins from SO_BINS failed.");
   return SUCCESS;
 }

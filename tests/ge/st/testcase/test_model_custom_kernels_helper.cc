@@ -506,10 +506,15 @@ TEST_F(TestModelCustomOpsHelper, custom_op_so_loader_load_success_repeat_and_con
   CustomOpSoLoader loader;
   const auto so_bin = BuildCustomOpSoBinForSt("libst_custom_loader_conflict.so", "st_vendor", so_data);
   ASSERT_NE(so_bin, nullptr);
-  ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}), SUCCESS);
+  std::vector<CustomOpSoHandlePtr> first_loaded_handles;
+  ASSERT_EQ(loader.LoadCustomOpSoBins({so_bin}, first_loaded_handles), SUCCESS);
+  ASSERT_EQ(first_loaded_handles.size(), 1U);
   ASSERT_EQ(loader.loaded_states_.size(), 1U);
 
-  EXPECT_EQ(loader.LoadCustomOpSoBins({so_bin}), SUCCESS);
+  std::vector<CustomOpSoHandlePtr> second_loaded_handles;
+  EXPECT_EQ(loader.LoadCustomOpSoBins({so_bin}, second_loaded_handles), SUCCESS);
+  ASSERT_EQ(second_loaded_handles.size(), 1U);
+  EXPECT_EQ(first_loaded_handles[0], second_loaded_handles[0]);
   EXPECT_EQ(loader.loaded_states_.size(), 1U);
 
   std::vector<char_t> modified_so_data = so_data;
@@ -517,7 +522,9 @@ TEST_F(TestModelCustomOpsHelper, custom_op_so_loader_load_success_repeat_and_con
   const auto modified_so_bin = BuildCustomOpSoBinForSt("libst_custom_loader_conflict.so", "st_vendor",
                                                         modified_so_data);
   ASSERT_NE(modified_so_bin, nullptr);
-  EXPECT_NE(loader.LoadCustomOpSoBins({modified_so_bin}), SUCCESS);
+  std::vector<CustomOpSoHandlePtr> invalid_loaded_handles;
+  EXPECT_NE(loader.LoadCustomOpSoBins({modified_so_bin}, invalid_loaded_handles), SUCCESS);
+  EXPECT_TRUE(invalid_loaded_handles.empty());
   EXPECT_EQ(loader.loaded_states_.size(), 1U);
 
   loader.Cleanup();
@@ -526,7 +533,9 @@ TEST_F(TestModelCustomOpsHelper, custom_op_so_loader_load_success_repeat_and_con
 
 TEST_F(TestModelCustomOpsHelper, custom_op_so_loader_get_instance_and_empty_input_success) {
   auto &loader = CustomOpSoLoader::GetInstance();
-  EXPECT_EQ(loader.LoadCustomOpSoBins({}), SUCCESS);
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  EXPECT_EQ(loader.LoadCustomOpSoBins({}, loaded_handles), SUCCESS);
+  EXPECT_TRUE(loaded_handles.empty());
   loader.Cleanup();
 }
 
