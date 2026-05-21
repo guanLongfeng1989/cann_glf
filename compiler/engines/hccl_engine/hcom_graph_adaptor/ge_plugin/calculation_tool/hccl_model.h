@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef AUTO_TUNING_SPLIT_MODEL_H
-#define AUTO_TUNING_SPLIT_MODEL_H
+#ifndef HCCL_MODEL_H
+#define HCCL_MODEL_H
 #include <iostream>
 #include <vector>
 #include "layers.h"
@@ -48,4 +48,4 @@ class Model {
   float mLimit_;
 };
 
-#endif
+#endif // HCCL_MODEL_H

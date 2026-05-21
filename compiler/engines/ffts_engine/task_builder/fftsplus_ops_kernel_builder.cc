@@ -13,7 +13,7 @@
 #include "inc/ffts_utils.h"
 #include "framework/common/ge_types.h"
 #include "graph/utils/attr_utils.h"
-#include "engine/engine_manager.h"
+#include "engine/ffts_engine_manager.h"
 #include "graph/debug/ge_attr_define.h"
 #include "register/ops_kernel_builder_registry.h"
 #include "fftsplus_task_builder.h"

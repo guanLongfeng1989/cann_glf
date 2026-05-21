@@ -18,7 +18,7 @@
 #include "aicpu_task_struct.h"
 #include "engine/aicore/fe_rt2_common.h"
 #include "framework/common/ge_inner_error_codes.h"
-#include "ffts_plus_proto_transfer.h"
+#include "runtime_v2_ffts_plus_proto_transfer.h"
 
 namespace {
 constexpr int32_t kSrcSlotNum = 4;

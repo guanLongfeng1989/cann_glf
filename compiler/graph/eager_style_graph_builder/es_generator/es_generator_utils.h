@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef AIR_CXX_COMPILER_GRAPH_EAGER_STYLE_EAGER_STYLE_GRAPH_BUILDER_GENERATOR_UTILS_H_
-#define AIR_CXX_COMPILER_GRAPH_EAGER_STYLE_EAGER_STYLE_GRAPH_BUILDER_GENERATOR_UTILS_H_
+#ifndef ES_GENERATOR_UTILS_H_
+#define ES_GENERATOR_UTILS_H_
 #include <sstream>
 #include <chrono>
 #include <fstream>
@@ -386,4 +386,4 @@ void WritePerUtilFiles(const std::string &output_dir, const std::vector<std::str
 }
 }  // namespace es
 }  // namespace ge
-#endif  // AIR_CXX_COMPILER_GRAPH_EAGER_STYLE_EAGER_STYLE_GRAPH_BUILDER_GENERATOR_UTILS_H_
+#endif  // ES_GENERATOR_UTILS_H_

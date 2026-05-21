@@ -8,20 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef RUNTIME_COMMON_JSON_PARSER_H_
-#define RUNTIME_COMMON_JSON_PARSER_H_
+#ifndef LLM_LLM_COMMON_H
+#define LLM_LLM_COMMON_H
 
-#include <string>
-#include "nlohmann/json.hpp"
-#include "ge/ge_api_error_codes.h"
+#include "ge/ge_api_types.h"
 
-namespace ge {
-class JsonParser {
- public:
-  static Status ReadConfigFile(const std::string &file_path, nlohmann::json &js);
-
- private:
-  static bool CheckFilePath(const std::string &file_path);
-};
-}  // namespace ge
-#endif  // RUNTIME_COMMON_JSON_PARSER_H_
+namespace llm {
+ge::Status TransRetToLlmCodes(const ge::Status &ret);
+}  // namespace llm
+#endif  // LLM_LLM_COMMON_H

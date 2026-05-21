@@ -10,7 +10,7 @@
 
 #include "op_dtype_selection_strategy_allow_mix_precision_bf16.h"
 #include "common/configuration.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 
 namespace fe {
 const string KMixPrecisionType = "Bf16";

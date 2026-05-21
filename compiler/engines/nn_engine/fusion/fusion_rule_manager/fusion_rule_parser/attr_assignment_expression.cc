@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 #include "common/util/op_info_util.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "fusion_rule_manager/fusion_rule_parser/fusion_rule_parser_utils.h"
 
 using std::map;

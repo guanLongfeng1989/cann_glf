@@ -12,7 +12,7 @@
 #include <functional>
 #include "common/udf_log.h"
 #include "common/scope_guard.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "flow_func/mbuf_flow_msg.h"
 #include "config/global_config.h"
 #include "reader_writer/queue_wrapper.h"

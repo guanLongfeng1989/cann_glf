@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "host_mem_allocator.h"
+#include "runtime_v2_host_mem_allocator.h"
 #include "multi_stream_mem_block_helper.h"
 #include "common/checker.h"
 #include "common/plugin/ge_make_unique_util.h"

@@ -35,7 +35,7 @@
 #include "graph/utils/node_utils_ex.h"
 #include "register/graph_optimizer/fusion_common/unknown_shape_utils.h"
 #include "graph_optimizer/json_parser/tbe_json_parse.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "param_calculate/tensorsize_calculator.h"
 #include "adapter/common/op_store_adapter_manager.h"
 #include "graph_optimizer/dynamic_shape_optimizer/fuzzy_compiler/fuzzy_generalize.h"

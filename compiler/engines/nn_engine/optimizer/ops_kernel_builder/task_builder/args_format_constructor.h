@@ -18,7 +18,7 @@
 #include "graph/compute_graph.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/args_format_desc.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 
 namespace fe {
 class ArgsFormatConstructor {

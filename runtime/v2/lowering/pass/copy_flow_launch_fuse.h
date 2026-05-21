@@ -10,7 +10,7 @@
 
 #ifndef AIR_CXX_RUNTIME_V2_LOWERING_PASS_COPY_FLOW_LAUNCH_FUSE_H_
 #define AIR_CXX_RUNTIME_V2_LOWERING_PASS_COPY_FLOW_LAUNCH_FUSE_H_
-#include "pass.h"
+#include "runtime_v2_pass.h"
 namespace gert {
 namespace bg {
 /*
