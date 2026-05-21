@@ -55,23 +55,23 @@ ExprRef KernelExTaskCodeBuilder::BuildReportLaunchedTaskCall() const {
   return ast_.Call("ReportLaunchedOm2Task", args);
 }
 
-Expr *KernelExTaskCodeBuilder::BuildLaunchConfigExpr(const LaunchConfigSemantic &launch_config) const {
+Expr *KernelExTaskCodeBuilder::BuildLaunchConfigExpr(const LaunchConfigSemantic &launch_config, Arg is_data_dump) const {
   return ast_.InitList({
       ast_.UInt(launch_config.schedule_mode),
       launch_config.engine_type,
       ast_.UInt(launch_config.block_dim_offset),
       launch_config.is_block_task_prefetch,
-      launch_config.is_data_dump,
+      is_data_dump.Empty() ? Arg(ast_.UInt(launch_config.is_data_dump)) : is_data_dump,
       ast_.UInt(launch_config.time_out)});
 }
 
-VarRef KernelExTaskCodeBuilder::AppendLaunchConfigSetup(size_t op_index, std::vector<BodyItem> &items) const {
+VarRef KernelExTaskCodeBuilder::AppendLaunchConfigSetup(size_t op_index, std::vector<BodyItem> &items, Arg is_data_dump) const {
   const std::string cfg_holder_var_name = "op" + std::to_string(op_index) + "_cfg_holder";
   auto cfg_holder = ast_.Var("LaunchKernelCfgHolder", cfg_holder_var_name);
   items.emplace_back(ast_.VarDecl(cfg_holder));
   items.emplace_back(ast_.Call("AssembleLaunchConfig",{
     cfg_holder,
-    BuildLaunchConfigExpr(semantic_.launch.config)}));
+    BuildLaunchConfigExpr(semantic_.launch.config, is_data_dump)}));
   return cfg_holder;
 }
 
@@ -447,7 +447,8 @@ Status KernelExTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items)
   items.emplace_back(ast_.VarDecl(kernel_ex_ext_info_str_var,
     Arg::StringLiteral(SerializeBytesToOctalString(ext_info_buffer_))));
 
-  auto cfg_holder = AppendLaunchConfigSetup(op_index, items);
+  auto cfg_holder = AppendLaunchConfigSetup(op_index, items,
+                                            ast_.Call("GetIsDataDump", {Arg::StringLiteral(header_.op_name), model_id_, instance_handle_}));
   auto mem_ptrs = ast_.Var("std::vector<void *>", "dev_dynamic_mem_ptrs_");
   items.emplace_back(ChkStatus(ast_.Call("AssembleTfAicpuExSessionIdInfo", {
     session_id_,

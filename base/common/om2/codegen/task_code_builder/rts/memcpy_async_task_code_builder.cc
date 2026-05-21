@@ -152,7 +152,7 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &ite
       ast_.UInt(count_),
       ast_.StaticCast("rtMemcpyKind_t", static_cast<int64_t>(kind_)),
       stream_list_[static_cast<int>(header_.stream_id)],
-      0})));
+      ast_.Call("GetIsDataDump", {Arg::StringLiteral(header_.op_name), model_id_, instance_handle_})})));
     items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
     return SUCCESS;
   }
@@ -164,7 +164,7 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &ite
       ast_.UInt(count_),
       ast_.StaticCast("rtMemcpyKind_t", static_cast<int64_t>(kind_)),
       stream_list_[static_cast<int>(header_.stream_id)],
-      0})));
+      ast_.Call("GetIsDataDump", {Arg::StringLiteral(header_.op_name), model_id_, instance_handle_})})));
   items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
   return SUCCESS;
 }

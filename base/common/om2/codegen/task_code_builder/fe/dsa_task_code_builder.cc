@@ -260,11 +260,19 @@ void DSATaskCodeBuilder::RenderHbmArgsCopy(const VarRef &sqe_var, std::vector<Bo
 
   items.push_back(ChkRt(RtSetTaskTag(ast_.Str(header_.op_name))));
 
+  // 根据GetIsDataDump结果设置dump flag: true -> 2, false -> 0
+  auto is_data_dump_var = ast_.Var("const uint8_t", "is_data_dump");
+  items.emplace_back(ast_.VarDecl(is_data_dump_var,
+      ast_.Call("GetIsDataDump", {Arg::StringLiteral(header_.op_name), model_id_, instance_handle_})));
+  auto dump_flag_var = ast_.Var("const uint32_t", "dump_flag");
+  items.emplace_back(ast_.VarDecl(dump_flag_var,
+      ast_.TernaryOp(is_data_dump_var, ast_.UInt(2U), ast_.UInt(0U))));
+
   items.push_back(ChkStatus(ast_.Call("KernelDsaTaskDistribute", {
       sqe_var.Ref().Addr(),
       ast_.StaticCast("uint32_t", ast_.Sizeof("rtStarsDsaSqe_t")),
       stream_list_[static_cast<int>(header_.stream_id)],
-      0})));
+      dump_flag_var})));
   items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
 }
 
