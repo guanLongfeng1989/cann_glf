@@ -15,6 +15,8 @@
 
 namespace {
 
+using minidag::HopcroftKarp;
+
 class HopcroftKarpTest : public testing::Test {
  protected:
   void SetUp() override {}

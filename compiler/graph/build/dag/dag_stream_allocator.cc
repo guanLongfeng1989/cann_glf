@@ -16,6 +16,7 @@
 
 namespace minidag {
 namespace {
+
 static constexpr int32_t kDefaultMaxPhysicalStreams = 8;
 void BuildNodeIdMaps(DAGGraph &graph,
                       std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node,
