@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.14)
 include(../fetch_cann_cmake.cmake)
-project (ThirdPartyPkg[CXX])
+project (GE-THRID-PARTY)
 
 set(CMAKE_VERBOSE_MAKEFILE True)
 set(CMAKE_MODULE_PATH
@@ -74,18 +74,16 @@ if(CMAKE_BUILD_COMPONENT STREQUAL "ge-compiler")
     add_cann_third_party(json)
     add_cann_third_party(openssl)
     add_cann_third_party(abseil-cpp)
-    find_package(protoc MODULE REQUIRED)
-    find_package(ascend_protobuf_shared MODULE REQUIRED)
-    find_package(ascend_protobuf_static MODULE REQUIRED)
+    add_cann_third_party(protobuf)
     add_cann_third_party(boost)
     add_cann_third_party(symengine)
     add_cann_third_party(zlib)
     set(selected_targets
-        ascend_protobuf_build
-        ascend_protobuf_static_build
+        protobuf_shared_build
+        protobuf_static_build
         third_party_json
         openssl_project
-        protoc_build
+        protobuf_host_build
         third_party_boost
         symengine_build
         zlib_bin_build
@@ -93,24 +91,21 @@ if(CMAKE_BUILD_COMPONENT STREQUAL "ge-compiler")
 elseif(CMAKE_BUILD_COMPONENT STREQUAL "ge-executor")
     add_cann_third_party(grpc)
     add_cann_third_party(abseil-cpp)
-    find_package(protobuf_static MODULE REQUIRED)
+    add_cann_third_party(protobuf)
     add_cann_third_party(cares)
     add_cann_third_party(re2)
     add_cann_third_party(zlib)
     add_cann_third_party(openssl)
-    find_package(ascend_protobuf_shared MODULE REQUIRED)
-    find_package(ascend_protobuf_static MODULE REQUIRED)
     add_cann_third_party(json)
-    find_package(protoc MODULE REQUIRED)
     add_cann_third_party(boost)
     add_cann_third_party(symengine)
     set(selected_targets
-        ascend_protobuf_build
-        ascend_protobuf_static_build
+        protobuf_shared_build
+        protobuf_static_build
         grpc_build
         third_party_json
-        protobuf_static_build
-        protoc_build
+        protobuf_host_static_build
+        protobuf_host_build
         protoc_grpc_build
         zlib_bin_build
         third_party_boost
@@ -119,26 +114,23 @@ elseif(CMAKE_BUILD_COMPONENT STREQUAL "ge-executor")
 else()
     add_cann_third_party(grpc)
     add_cann_third_party(abseil-cpp)
-    find_package(protobuf_static MODULE REQUIRED)
+    add_cann_third_party(protobuf)
     add_cann_third_party(cares)
     add_cann_third_party(re2)
     add_cann_third_party(zlib)
     add_cann_third_party(openssl)
     add_cann_third_party(boost)
     add_cann_third_party(symengine)
-    find_package(ascend_protobuf_shared MODULE REQUIRED)
-    find_package(ascend_protobuf_static MODULE REQUIRED)
     add_cann_third_party(json)
-    find_package(protoc MODULE REQUIRED)
     # abseil_build,cares_build,re2_build只在被依赖时编译,不主动编译
     set(selected_targets
-        ascend_protobuf_build
-        ascend_protobuf_static_build
+        protobuf_shared_build
+        protobuf_static_build
         grpc_build
         third_party_json
         openssl_project
-        protobuf_static_build
-        protoc_build
+        protobuf_host_static_build
+        protobuf_host_build
         protoc_grpc_build
         zlib_bin_build
         third_party_boost
