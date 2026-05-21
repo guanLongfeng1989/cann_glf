@@ -405,8 +405,9 @@ class DavinciModel {
   // get updated task info list
   const std::vector<TaskInfoPtr> &GetTaskList() const { return task_list_; }
 
-  ModelArgsManager &GetModelArgsManager() { return args_manager_; }
-  const ModelArgsManager &GetModelArgsManager() const { return args_manager_; }
+  Status AllocateArgsTable(size_t size, ArgsPlacement placement, ArgsAllocationResult &result) {
+    return args_manager_.AllocateArgsTable(size, placement, result);
+  }
 
     // MDC特定形态下多单流模型加载保证串行，需要加锁保证不同流之间不串
   Status SetStreamLockOrUnlocK(aclrtStream stm, const bool is_lock) const;

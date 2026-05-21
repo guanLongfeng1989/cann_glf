@@ -253,7 +253,7 @@ gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(gert::AnnotatedKernelA
   SaveSlotDescs(args.GetSlotDescs());
 
   ArgsAllocationResult result;
-  GE_ASSERT_SUCCESS(davinci_model_->GetModelArgsManager().AllocateArgsTable(
+  GE_ASSERT_SUCCESS(davinci_model_->AllocateArgsTable(
       args.GetSize(), args_placement_, result));
 
   std::memcpy(result.host_addr, args.GetData(), args.GetSize());
@@ -282,7 +282,7 @@ gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_
   GE_ASSERT_TRUE(host_args != nullptr && args_size != 0U && davinci_model_ != nullptr);
 
   ArgsAllocationResult result;
-  GE_ASSERT_SUCCESS(davinci_model_->GetModelArgsManager().AllocateArgsTable(
+  GE_ASSERT_SUCCESS(davinci_model_->AllocateArgsTable(
       args_size, args_placement_, result));
 
   std::memcpy(result.host_addr, host_args, args_size);
