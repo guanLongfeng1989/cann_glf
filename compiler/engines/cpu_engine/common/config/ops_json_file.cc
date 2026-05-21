@@ -163,6 +163,12 @@ bool OpsJsonFile::ConvertJsonFormat(json &json_read) const {
     AICPU_IF_BOOL_EXEC((!CheckAndGetImplementType(buff, op_name, implement_type)), return true);
     new_json[kKernelConfigOpInfo][kKernelConfigImplementType] = implement_type;
 
+    // ops support optional input placeholder flag
+    bool optional_input_placeholder = false;
+    buff = new_json[kKernelConfigOpInfo][kKernelConfigOptionalInputPlaceholder];
+    AICPU_IF_BOOL_EXEC((!CheckAndGetBoolValue(buff, op_name, "optionalInputPlaceholder", optional_input_placeholder, true)),
+                       return true);
+    new_json[kKernelConfigOpInfo][kKernelConfigOptionalInputPlaceholder] = optional_input_placeholder;
     op_infos.push_back(new_json);
   }
 
@@ -576,6 +582,8 @@ void from_json(const json &json_read, OpFullInfo &op_info) {
 
   Assignment(op_info.implementType, kKernelConfigImplementType, json_read);
 
+  Assignment(op_info.optionalInputPlaceholder, kKernelConfigOptionalInputPlaceholder, json_read);
+  
   // param[inOutputFormat]
   auto iter = json_read.find(kKernelConfigFormat);
   if (iter != json_read.end()) {
@@ -614,8 +622,7 @@ void from_json(const json &json_read, OpFullInfo &op_info) {
   iter = json_read.find(kKernelConfigSrcType);
   if (iter != json_read.end()) {
     json src_type_json = iter.value();
-    for (json::iterator it = src_type_json.begin(); it != src_type_json.end();
-         ++it) {
+    for (json::iterator it = src_type_json.begin(); it != src_type_json.end(); ++it) {
       string input_name = it.key();
       string input_src_type = it.value().get<string>();
       op_info.castSrcType[input_name] = input_src_type;
