@@ -9,9 +9,9 @@
  */
 
 #include "graph/passes/pass_manager.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/types.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/ge_context.h"
 #include "graph/passes/pass_utils.h"
 #include "graph/utils/node_utils.h"

@@ -9,7 +9,7 @@
  */
 
 #include "ast_context.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 
 #include <checker.h>
 

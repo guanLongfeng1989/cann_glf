@@ -16,7 +16,7 @@
 #include <vector>
 #include "graph/types.h"
 #include "graph_metadef/common/ge_common/util.h"
-#include "framework/common/string_util.h"
+#include "framework/common/framework_string_util.h"
 
 namespace ge {
 class DeviceInfo {

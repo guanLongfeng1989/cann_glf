@@ -13,7 +13,7 @@
 #include <queue>
 #include "graph/utils/graph_utils.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/types.h"
 
 namespace ge {

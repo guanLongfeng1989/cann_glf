@@ -15,7 +15,7 @@
 #include <string>
 #include "nlohmann/json.hpp"
 #include "ge/ge_api_error_codes.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 
 namespace ge {
 struct HcomRank {

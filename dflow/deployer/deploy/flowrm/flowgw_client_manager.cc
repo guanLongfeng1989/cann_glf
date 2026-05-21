@@ -9,7 +9,7 @@
  */
 
 #include "deploy/flowrm/flowgw_client_manager.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/subprocess/subprocess_manager.h"
 
 namespace ge {

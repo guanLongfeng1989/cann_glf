@@ -11,10 +11,10 @@
 #include "graph/passes/control_flow_and_stream/switch_data_edges_bypass.h"
 
 #include <atomic>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "framework/common/op/ge_op_utils.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/utils/node_utils.h"
 #include "common/checker.h"
 

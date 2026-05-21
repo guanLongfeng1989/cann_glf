@@ -11,7 +11,7 @@
 #include "graph/passes/standard_optimize/permute_pass.h"
 #include <queue>
 #include <vector>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/types.h"
 #include "graph/utils/attr_utils.h"
 #include "graph/utils/op_desc_utils.h"

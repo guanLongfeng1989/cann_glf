@@ -12,7 +12,7 @@
 
 #include "formats/utils/formats_definitions.h"
 #include "formats/utils/formats_trans_utils.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 
 namespace ge {
 namespace formats {

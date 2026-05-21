@@ -15,7 +15,7 @@
 #include <vector>
 
 #include "framework/common/ge_inner_error_codes.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "graph/compute_graph.h"
 #include "common/plugin/ge_make_unique_util.h"

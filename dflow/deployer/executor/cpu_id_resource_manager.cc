@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/debug/ge_log.h"
 #include "graph/def_types.h"
 #include "common/checker.h"

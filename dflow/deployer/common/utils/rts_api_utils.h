@@ -10,7 +10,7 @@
 
 #ifndef AIR_RUNTIME_COMMON_UTILS_RTS_API_UTILS_H_
 #define AIR_RUNTIME_COMMON_UTILS_RTS_API_UTILS_H_
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "runtime/rt.h"
 #include "acl/acl.h"
 #include "common/df_chk.h"
