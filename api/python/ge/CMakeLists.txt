@@ -17,6 +17,11 @@ execute_process(
          OUTPUT_VARIABLE GE_PYTHON_PASS_PYTHON_TAG
          OUTPUT_STRIP_TRAILING_WHITESPACE
 )
+execute_process(
+         COMMAND ${HI_PYTHON} -c "import sys; print(sys.version.split()[0])"
+         OUTPUT_VARIABLE GE_PYTHON_PASS_PYTHON_VERSION
+         OUTPUT_STRIP_TRAILING_WHITESPACE
+)
 string(TOLOWER "${CMAKE_SYSTEM_NAME}" GE_PYTHON_PASS_SYSTEM_NAME)
 set(GE_PYTHON_PASS_PLATFORM_TAG "${GE_PYTHON_PASS_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
 string(REPLACE "-" "_" GE_PYTHON_PASS_WHEEL_PLATFORM "${GE_PYTHON_PASS_PLATFORM_TAG}")
@@ -39,8 +44,17 @@ endif()
 file(WRITE ${GE_PYTHON_PASS_ARTIFACT_MANIFEST}
         "{\n"
         "  \"python_tag\": \"${GE_PYTHON_PASS_PYTHON_TAG}\",\n"
+        "  \"python_version\": \"${GE_PYTHON_PASS_PYTHON_VERSION}\",\n"
         "  \"platform\": \"${GE_PYTHON_PASS_PLATFORM_TAG}\",\n"
         "  \"bridge_abi\": ${GE_PYTHON_PASS_BRIDGE_ABI_VERSION},\n"
+        "  \"build_python\": {\n"
+        "    \"executable\": \"${HI_PYTHON}\",\n"
+        "    \"version\": \"${GE_PYTHON_PASS_PYTHON_VERSION}\",\n"
+        "    \"include\": \"${HI_PYTHON_INC}\",\n"
+        "    \"libpython\": \"${HI_PYTHON_EMBED_LIBRARIES}\",\n"
+        "    \"pybind11_include\": \"${pybind11_INCLUDE_DIR}\",\n"
+        "    \"link_python\": false\n"
+        "  },\n"
         "  \"artifacts\": {\n"
         "    \"bridge\": \"libge_python_pass_bridge.so\",\n"
         "    \"native\": \"_ge_pass_native.so\"\n"
@@ -94,6 +108,7 @@ add_custom_command(
 add_custom_command(
          OUTPUT ${GE_PYTHON_PASS_NATIVE_WHEEL}
          COMMAND echo "Start to build ge-py-pass-bridge native wheel package"
+         && echo "Build ${GE_PYTHON_PASS_PYTHON_TAG} native artifacts with python[${HI_PYTHON}], version[${GE_PYTHON_PASS_PYTHON_VERSION}], include[${HI_PYTHON_INC}], libpython[${HI_PYTHON_EMBED_LIBRARIES}], pybind11[${pybind11_INCLUDE_DIR}], link_python[no]"
          && rm -rf ${GE_PYTHON_PASS_ARTIFACT_DIR}
          && mkdir -p ${GE_PYTHON_PASS_ARTIFACT_DIR}
          && cp ${GE_PYTHON_PASS_ARTIFACT_MANIFEST} ${GE_PYTHON_PASS_ARTIFACT_DIR}/manifest.json

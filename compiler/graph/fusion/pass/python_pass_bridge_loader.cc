@@ -12,7 +12,6 @@
 
 #include <dlfcn.h>
 
-#include <cstdio>
 #include <mutex>
 #include <string>
 
@@ -31,8 +30,6 @@ namespace {
 constexpr const char *kPythonFusionPassBridgeLibName = "libge_python_pass_bridge.so";
 constexpr const char *kPyIsInitializedSymbol = "Py_IsInitialized";
 constexpr const char *kPyGetVersionSymbol = "Py_GetVersion";
-constexpr const char *kPythonRuntimeProbeScript =
-    " -c \"import sys; print('cp%d%d' % sys.version_info[:2]); print(sys.version.split()[0])\" 2>/dev/null";
 
 using python_pass_artifact::BuildBridgeLibraryCandidates;
 using python_pass_artifact::ParsePythonTag;
@@ -55,47 +52,6 @@ PythonRuntimeKey ResolveLoadedPythonRuntimeKey() {
   const char *version = py_get_version();
   runtime_key.version = (version == nullptr) ? "" : version;
   runtime_key.python_tag = ParsePythonTag(version);
-  return runtime_key;
-}
-
-bool ReadCommandOutput(const std::string &command, std::string &output) {
-  FILE *fp = popen(command.c_str(), "r");
-  if (fp == nullptr) {
-    return false;
-  }
-  char buffer[256] = {0};
-  while (fgets(buffer, sizeof(buffer), fp) != nullptr) {
-    output += buffer;
-  }
-  const auto ret = pclose(fp);
-  return (ret == 0) && (!output.empty());
-}
-
-bool ProbePythonRuntimeFromCommand(const char *python_command, PythonRuntimeKey &runtime_key) {
-  std::string output;
-  if (!ReadCommandOutput(std::string(python_command) + kPythonRuntimeProbeScript, output)) {
-    return false;
-  }
-  const auto python_tag = loader_helper::FirstLine(output);
-  if (python_tag.empty()) {
-    return false;
-  }
-  runtime_key = PythonRuntimeKey {};
-  runtime_key.python_tag = python_tag;
-  runtime_key.version = loader_helper::SecondLine(output);
-  runtime_key.source = std::string("PATH command[") + python_command + "]";
-  return true;
-}
-
-PythonRuntimeKey ResolveTargetPythonRuntimeKey() {
-  auto runtime_key = ResolveLoadedPythonRuntimeKey();
-  if (!runtime_key.python_tag.empty()) {
-    return runtime_key;
-  }
-  PythonRuntimeKey probed_key;
-  if (ProbePythonRuntimeFromCommand("python3", probed_key) || ProbePythonRuntimeFromCommand("python", probed_key)) {
-    return probed_key;
-  }
   return runtime_key;
 }
 
@@ -188,8 +144,13 @@ class PythonFusionPassBridgeLoader {
       return SUCCESS;
     }
 
-    const auto runtime_key = ResolveTargetPythonRuntimeKey();
+    const auto runtime_key = ResolveLoadedPythonRuntimeKey();
     GELOGI("Python pass runtime key before loading bridge: %s.", runtime_key.ToString().c_str());
+    if (!runtime_key.has_python_symbols || !runtime_key.is_initialized || runtime_key.python_tag.empty()) {
+      GELOGE(FAILED, "Load python pass bridge requires an initialized Python runtime in current process, "
+             "current runtime key: %s.", runtime_key.ToString().c_str());
+      return FAILED;
+    }
     const auto candidates = BuildBridgeLibraryCandidates(runtime_key, GetLoaderLibraryPath(),
         kPythonFusionPassBridgeLibName, kPythonFusionPassBridgeAbiVersion);
     const auto deps = BuildBridgeLoadDependencies();

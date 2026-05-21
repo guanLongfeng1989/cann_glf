@@ -53,8 +53,9 @@ class TargetBuildInfo:
 class PythonBuildInfo:
     tag: str
     executable: str
+    version: str
     include_dir: Path
-    library: Path
+    library: Optional[Path]
     pybind_include: Optional[Path]
 
 
@@ -223,6 +224,7 @@ for candidate in candidates:
 matches = [os.path.join(libdir, item) for item in seen if libdir and os.path.exists(os.path.join(libdir, item))]
 shared = next((item for item in matches if ".so" in os.path.basename(item)), "")
 print(json.dumps({
+    "version": sys.version.split()[0],
     "include": sysconfig.get_path("include") or sysconfig.get_config_var("INCLUDEPY") or "",
     "library": shared or (matches[0] if matches else ""),
     "pybind_include": pybind_include,
@@ -237,11 +239,15 @@ print(json.dumps({
     except json.JSONDecodeError:
         return None
     include_dir = Path(info.get("include", ""))
-    library = Path(info.get("library", ""))
+    library_value = info.get("library", "")
+    library = Path(library_value) if library_value else None
     pybind_include = Path(info["pybind_include"]) if info.get("pybind_include") else None
-    if not include_dir.is_dir() or not library.is_file():
+    if not include_dir.is_dir():
         return None
-    return PythonBuildInfo(tag=tag, executable=info.get("executable", python), include_dir=include_dir,
+    if library is not None and not library.is_file():
+        library = None
+    return PythonBuildInfo(tag=tag, executable=info.get("executable", python),
+                           version=info.get("version", ""), include_dir=include_dir,
                            library=library, pybind_include=pybind_include)
 
 
@@ -291,7 +297,45 @@ def _python_include_args(target: TargetBuildInfo, python_info: PythonBuildInfo) 
     if pybind_include is None or not pybind_include.is_dir():
         raise RuntimeError(f"Cannot find pybind11 include for {python_info.executable}. "
                            "Please install pybind11 for this Python or provide it in the parent build.")
-    return ["-isystem", os.fspath(python_info.include_dir), "-isystem", os.fspath(pybind_include)]
+    # Keep the selected Python/pybind11 includes ahead of the parent build includes. Otherwise a matrix build can
+    # accidentally pick the parent build Python headers when compiling another cp tag.
+    return ["-I", os.fspath(python_info.include_dir), "-I", os.fspath(pybind_include)]
+
+
+def _is_python_or_pybind_include(path: str) -> bool:
+    parts = Path(path).parts
+    return any(part.startswith("python3.") for part in parts) or ("pybind11" in parts)
+
+
+def _filter_python_related_includes(tokens: Sequence[str]) -> List[str]:
+    filtered: List[str] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token in ("-I", "-isystem") and index + 1 < len(tokens):
+            path = tokens[index + 1]
+            if _is_python_or_pybind_include(path):
+                index += 2
+                continue
+            filtered.extend([token, path])
+            index += 2
+            continue
+        if token.startswith("-I") and len(token) > 2 and _is_python_or_pybind_include(token[2:]):
+            index += 1
+            continue
+        filtered.append(token)
+        index += 1
+    return filtered
+
+
+def _compile_base_args(target: TargetBuildInfo, python_info: PythonBuildInfo) -> List[str]:
+    return target.defines + _python_include_args(target, python_info) + \
+        _filter_python_related_includes(target.includes) + target.flags
+
+
+def _version_from_tag(tag: str) -> Tuple[int, int]:
+    version = tag[2:]
+    return int(version[0]), int(version[1:])
 
 
 def _compiler_command(args: argparse.Namespace) -> List[str]:
@@ -307,9 +351,15 @@ def _can_compile_python_header(args: argparse.Namespace, target: TargetBuildInfo
     output_dir.mkdir(parents=True, exist_ok=True)
     source = output_dir / "check_python_header.cc"
     obj = output_dir / "check_python_header.o"
-    source.write_text("#include <Python.h>\nint ge_python_header_probe() { return PY_MAJOR_VERSION; }\n",
-                      encoding="utf-8")
-    command = _compiler_command(args) + target.defines + _python_include_args(target, python_info) + \
+    major, minor = _version_from_tag(python_info.tag)
+    source.write_text(textwrap.dedent(f"""
+        #include <Python.h>
+        #if PY_MAJOR_VERSION != {major} || PY_MINOR_VERSION != {minor}
+        #error "Python header version does not match target tag"
+        #endif
+        int ge_python_header_probe() {{ return PY_MAJOR_VERSION; }}
+        """), encoding="utf-8")
+    command = _compiler_command(args) + _compile_base_args(target, python_info) + \
         ["-c", os.fspath(source), "-o", os.fspath(obj)]
     completed = _run(command, cwd=target.cwd)
     if completed.returncode == 0:
@@ -330,7 +380,7 @@ def _compile_sources(args: argparse.Namespace, target: TargetBuildInfo, sources:
         "TMPDIR": os.fspath(temp_dir),
     }
     objects: List[Path] = []
-    base_args = target.defines + _python_include_args(target, python_info) + target.includes + target.flags
+    base_args = _compile_base_args(target, python_info)
     for index, source in enumerate(sources):
         obj = output_dir / f"{index}_{source.stem}.o"
         command = _compiler_command(args) + base_args + ["-c", os.fspath(source), "-o", os.fspath(obj)]
@@ -349,23 +399,42 @@ def _is_libpython_arg(token: str) -> bool:
     return "libpython" in os.path.basename(token) or token.startswith("-lpython")
 
 
-def _add_rpath(token: str, lib_dir: Path) -> str:
+def _looks_like_python_lib_dir(path: str) -> bool:
+    normalized = path.replace("\\", "/").lower()
+    if ("/python-" in normalized or "/python3." in normalized) and normalized.endswith("/lib"):
+        return True
+    path_obj = Path(path)
+    return path_obj.is_dir() and any(path_obj.glob("libpython*.so*"))
+
+
+def _filter_rpath(token: str, removed_paths: List[str]) -> Optional[str]:
     prefix = "-Wl,-rpath,"
     if not token.startswith(prefix):
         return token
-    paths = token[len(prefix):].split(":")
-    lib_path = os.fspath(lib_dir)
-    if lib_path not in paths:
-        paths.insert(0, lib_path)
-    return prefix + ":".join(paths)
+    kept_paths = []
+    for path in token[len(prefix):].split(":"):
+        if _looks_like_python_lib_dir(path):
+            removed_paths.append(path)
+        else:
+            kept_paths.append(path)
+    if not kept_paths:
+        return None
+    return prefix + ":".join(kept_paths)
+
+
+@dataclass
+class LinkRewriteReport:
+    removed_libpython_args: List[str]
+    removed_python_paths: List[str]
 
 
 def _rewrite_link_args(target: TargetBuildInfo, output: Path, objects: Sequence[Path],
-                       python_info: PythonBuildInfo) -> List[str]:
+                       python_info: PythonBuildInfo) -> Tuple[List[str], LinkRewriteReport]:
     args = target.link_args[1:] if target.link_args else []
     rewritten: List[str] = []
+    removed_libpython_args: List[str] = []
+    removed_python_paths: List[str] = []
     objects_inserted = False
-    rpath_seen = False
     index = 0
     while index < len(args):
         token = args[index]
@@ -380,37 +449,79 @@ def _rewrite_link_args(target: TargetBuildInfo, output: Path, objects: Sequence[
             index += 1
             continue
         if _is_libpython_arg(token):
-            rewritten.append(os.fspath(python_info.library))
+            removed_libpython_args.append(token)
+            index += 1
+            continue
+        if token == "-L" and index + 1 < len(args):
+            path = args[index + 1]
+            if _looks_like_python_lib_dir(path):
+                removed_python_paths.append(path)
+                index += 2
+                continue
+            rewritten.extend([token, path])
+            index += 2
+            continue
+        if token.startswith("-L") and len(token) > 2 and _looks_like_python_lib_dir(token[2:]):
+            removed_python_paths.append(token[2:])
             index += 1
             continue
         if token.startswith("-Wl,-rpath,"):
-            rewritten.append(_add_rpath(token, python_info.library.parent))
-            rpath_seen = True
+            rewritten_rpath = _filter_rpath(token, removed_python_paths)
+            if rewritten_rpath is not None:
+                rewritten.append(rewritten_rpath)
             index += 1
             continue
         rewritten.append(token)
         index += 1
     if not objects_inserted:
         rewritten.extend(os.fspath(obj) for obj in objects)
-    if not rpath_seen:
-        rewritten.append(f"-Wl,-rpath,{python_info.library.parent}")
-    return rewritten
+    return rewritten, LinkRewriteReport(removed_libpython_args, removed_python_paths)
+
+
+def _format_list(values: Sequence[str]) -> str:
+    return ",".join(values) if values else "none"
+
+
+def _format_optional_path(path: Optional[Path]) -> str:
+    return os.fspath(path) if path is not None else "not-found"
+
+
+def _link_command_has_python(command: Sequence[str]) -> bool:
+    return any(_is_libpython_arg(token) for token in command) or \
+        any(token.startswith("-L") and _looks_like_python_lib_dir(token[2:]) for token in command if len(token) > 2) or \
+        any(token.startswith("-Wl,-rpath,") and
+            any(_looks_like_python_lib_dir(path) for path in token[len("-Wl,-rpath,"):].split(":"))
+            for token in command)
 
 
 def _link_shared(args: argparse.Namespace, target: TargetBuildInfo, output: Path, objects: Sequence[Path],
                  python_info: PythonBuildInfo) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
-    command = [args.cxx_compiler] + _rewrite_link_args(target, output, objects, python_info)
+    link_args, report = _rewrite_link_args(target, output, objects, python_info)
+    command = [args.cxx_compiler] + link_args
     completed = _run(command, cwd=target.cwd)
     if completed.returncode != 0:
         raise RuntimeError(f"Link failed for {output} with {python_info.executable}:\n{completed.stdout}")
+    print(f"Linked {python_info.tag} {output.name}: output[{output}], "
+          f"python_link[{'yes' if _link_command_has_python(command) else 'no'}], "
+          f"stripped_libpython[{_format_list(report.removed_libpython_args)}], "
+          f"stripped_python_paths[{_format_list(report.removed_python_paths)}]")
 
 
-def _write_manifest(artifact_dir: Path, tag: str, platform_tag: str, bridge_abi: int) -> None:
+def _write_manifest(artifact_dir: Path, python_info: PythonBuildInfo, platform_tag: str, bridge_abi: int) -> None:
     manifest = {
-        "python_tag": tag,
+        "python_tag": python_info.tag,
+        "python_version": python_info.version,
         "platform": platform_tag,
         "bridge_abi": bridge_abi,
+        "build_python": {
+            "executable": python_info.executable,
+            "version": python_info.version,
+            "include": os.fspath(python_info.include_dir),
+            "libpython": _format_optional_path(python_info.library),
+            "pybind11_include": _format_optional_path(python_info.pybind_include),
+            "link_python": False,
+        },
         "artifacts": {
             "bridge": "libge_python_pass_bridge.so",
             "native": "_ge_pass_native.so",
@@ -419,12 +530,15 @@ def _write_manifest(artifact_dir: Path, tag: str, platform_tag: str, bridge_abi:
     (artifact_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
-def _build_native_artifacts(args: argparse.Namespace, tag: str, python: str) -> Optional[Path]:
-    python_info = _query_python_build_info(tag, python)
-    if python_info is None:
-        print(f"Skip {tag}: cannot resolve Python include or libpython for {python}", file=sys.stderr)
-        return None
-    tag_work_dir = args.work_dir / tag
+def _log_python_build_info(python_info: PythonBuildInfo) -> None:
+    print(f"Build {python_info.tag} native artifacts with python[{python_info.executable}], "
+          f"version[{python_info.version}], include[{python_info.include_dir}], "
+          f"libpython[{_format_optional_path(python_info.library)}], "
+          f"pybind11[{_format_optional_path(python_info.pybind_include)}], link_python[no]")
+
+
+def _build_native_artifacts(args: argparse.Namespace, python_info: PythonBuildInfo) -> Optional[Path]:
+    tag_work_dir = args.work_dir / python_info.tag
     if args.fresh and tag_work_dir.exists():
         shutil.rmtree(tag_work_dir)
     artifact_dir = tag_work_dir / "artifact"
@@ -435,7 +549,7 @@ def _build_native_artifacts(args: argparse.Namespace, tag: str, python: str) -> 
     header_ok, header_error = _can_compile_python_header(args, bridge_target,
                                                          tag_work_dir / "header_probe", python_info)
     if not header_ok:
-        print(f"Skip {tag}: Python development headers are not usable for {python_info.executable}:\n"
+        print(f"Skip {python_info.tag}: Python development headers are not usable for {python_info.executable}:\n"
               f"{header_error}", file=sys.stderr)
         return None
     bridge_objects = _compile_sources(args, bridge_target, [args.source_dir / BRIDGE_SOURCE],
@@ -445,7 +559,7 @@ def _build_native_artifacts(args: argparse.Namespace, tag: str, python: str) -> 
 
     _link_shared(args, bridge_target, artifact_dir / "libge_python_pass_bridge.so", bridge_objects, python_info)
     _link_shared(args, native_target, artifact_dir / "_ge_pass_native.so", native_objects, python_info)
-    _write_manifest(artifact_dir, tag, args.platform_tag, args.bridge_abi)
+    _write_manifest(artifact_dir, python_info, args.platform_tag, args.bridge_abi)
     return artifact_dir
 
 
@@ -482,10 +596,16 @@ def _build_one(args: argparse.Namespace, tag: str, python: str) -> List[Path]:
     if args.dry_run:
         print(f"{tag}: {python} -> {args.work_dir / tag}")
         return []
+    python_info = _query_python_build_info(tag, python)
+    if python_info is None:
+        print(f"Skip {tag}: cannot resolve Python development include for {python}", file=sys.stderr)
+        return []
+    _log_python_build_info(python_info)
     copied = _copy_current_wheel(args, tag)
     if copied is not None:
+        print(f"Reuse current native wheel for {tag}: wheel[{copied}], link_result[parent ge_python_native_wheel]")
         return [copied]
-    artifact_dir = _build_native_artifacts(args, tag, python)
+    artifact_dir = _build_native_artifacts(args, python_info)
     if artifact_dir is None:
         return []
     return [_build_wheel(args, tag, artifact_dir)]
