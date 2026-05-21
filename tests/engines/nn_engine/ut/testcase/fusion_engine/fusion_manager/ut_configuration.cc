@@ -45,10 +45,7 @@ class configuration_ut: public testing::Test
 {
 protected:
   static void SetUpTestCase() {
-    std::string soc_version = "Ascend910B1";
-    PlatformInfoManager::Instance().opti_compilation_info_.soc_version = soc_version;
-    PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion(soc_version);
-    PlatformUtils::Instance().soc_version_ = soc_version;
+    fe::InitPlatformInfo("Ascend910B1", true);
     PlatformUtils::Instance().pm_item_vec_[static_cast<size_t>(PlatformUtils::PlatformInfoItem::IsaArchVersion)] = static_cast<int64_t>(ISAArchVersion::EN_ISA_ARCH_V300);
   }
   void SetUp() {
@@ -1828,7 +1825,7 @@ TEST_F(configuration_ut, precision_mode_case1) {
   EXPECT_EQ(precision_mode.empty(), true);
   Status ret = FEContextUtils::GetPrecisionMode(precision_mode);
   EXPECT_EQ(ret, SUCCESS);
-  EXPECT_EQ(precision_mode, "allow_fp32_to_fp16");
+  EXPECT_EQ(precision_mode, "must_keep_origin_dtype");
 
   options.emplace(ge::PRECISION_MODE, "None");
   ge::GetThreadLocalContext().SetGraphOption(options);
