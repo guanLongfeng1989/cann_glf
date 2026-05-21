@@ -16,6 +16,8 @@
 namespace att {
 namespace ascendcapi_v2 {
 
+// Reduce API perf is exposed as a typed call because the model depends on structured codegen context.
+// Plain API formulas without such context should use ApiPerfFactory registration instead.
 enum class ReducePattern {
   kAR,
   kRA,

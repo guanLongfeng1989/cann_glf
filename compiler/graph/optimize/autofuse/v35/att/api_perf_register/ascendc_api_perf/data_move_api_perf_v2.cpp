@@ -308,6 +308,7 @@ ge::Status NddmaPerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
 }  // namespace ascendcapi_v2
 
 namespace {
+// Data movement APIs only need NodeDetail, so keep them registered for generic ApiPerfFactory lookup.
 REGISTER_ASCENDC_EVAL_FUNC_TAG(kLoad, V2, ascendcapi_v2::LoadPerf);
 REGISTER_ASCENDC_EVAL_FUNC_TAG(kStore, V2, ascendcapi_v2::StorePerf);
 REGISTER_ASCENDC_EVAL_FUNC_TAG(kNddma, V2, ascendcapi_v2::NddmaPerf);

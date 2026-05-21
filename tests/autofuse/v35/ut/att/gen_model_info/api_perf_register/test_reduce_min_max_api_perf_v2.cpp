@@ -13,7 +13,7 @@
 #include "api_perf_register/api_perf_factory.h"
 #include "api_perf_register/utils/api_perf_utils.h"
 #include "common/platform_context.h"
-#include "compiler/graph/optimize/autofuse/v35/att/api_perf_register/ascendc_api_perf_v2.h"
+#include "compiler/graph/optimize/autofuse/v35/att/api_perf_register/ascendc_api_perf/reduce_api_perf_v2.h"
 #include "compiler/graph/optimize/autofuse/v35/att/api_perf_register/ascendc_regbase_perf.h"
 #include "compiler/graph/optimize/autofuse/v35/att/api_perf_register/perf_param_v2.h"
 #include "graph/ascendc_ir/ascir_registry.h"

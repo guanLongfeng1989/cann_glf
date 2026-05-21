@@ -9,7 +9,9 @@
  */
 #include "perf_param_v2.h"
 #include "v35/att/api_perf_register/ascendc_regbase_perf.h"
-#include "v35/att/api_perf_register/ascendc_api_perf_v2.h"
+// Reduce needs codegen-derived pattern, reuse, and merge context, so ASCIR calls the typed API model directly.
+// Context-free AscendC APIs should still be resolved through ApiPerfFactory registration.
+#include "v35/att/api_perf_register/ascendc_api_perf/reduce_api_perf_v2.h"
 #include "api_perf_register/api_perf_factory.h"
 #include "api_perf_register/ascendc_api_perf.h"
 #include "codegen_api_param/codegen_api_param.h"
