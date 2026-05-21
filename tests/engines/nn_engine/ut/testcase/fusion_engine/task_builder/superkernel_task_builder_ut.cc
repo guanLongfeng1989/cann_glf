@@ -14,6 +14,7 @@
 #include "common/fe_op_info_common.h"
 #include "common/scope_allocator.h"
 #include "adapter/common/op_store_adapter_manager.h"
+#include "common/configuration.h"
 #include "ops_kernel_builder/aicore_ops_kernel_builder.h"
 #include "graph/utils/tensor_utils.h"
 #include "ops_kernel_builder/task_builder/superkernel_task_builder.h"
@@ -45,8 +46,9 @@ protected:
     OpStoreAdapterManager::Instance(AI_CORE_NAME).Finalize();
     map<string, string> options;
     OpStoreAdapterManager::Instance(AI_CORE_NAME).Initialize(options);
-    fe::PlatformInfoManager::Instance().InitializePlatformInfo();
+    fe::InitPlatformInfo("Ascend910B", true);
     PlatformUtils::Instance().short_soc_version_ = "Ascend910B";
+    PlatformUtils::Instance().soc_version_ = "Ascend910B";
     cout << "SuperkernelTaskBuilderUT SetUp" << endl;
   }
 
