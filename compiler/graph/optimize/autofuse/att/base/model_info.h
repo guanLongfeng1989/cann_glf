@@ -184,10 +184,17 @@ struct TilingScheduleConfig {
   }
 };
 
+enum class CacheLineDirection : uint8_t {
+  kUnknown = 0,
+  kGmToUb = 1,
+  kUbToGm = 2,
+};
+
 struct CacheLineConfig {
   std::string node_name;
   Expr cache_line_expr;
   uint32_t cache_line_size;
+  CacheLineDirection direction{CacheLineDirection::kUnknown};
   std::string ToString() const {
     return "node: " + node_name + ", expr: " + Str(cache_line_expr) + ", size: " + std::to_string(cache_line_size);
   }
