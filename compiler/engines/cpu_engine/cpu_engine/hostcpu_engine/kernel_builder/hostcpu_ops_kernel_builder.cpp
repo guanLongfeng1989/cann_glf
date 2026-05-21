@@ -13,7 +13,7 @@
 #include <vector>
 #include "common/config/config_file.h"
 #include "base/err_msg.h"
-#include "common/util/util.h"
+#include "common/util/cpu_util.h"
 #include "error_code/error_code.h"
 #include "ge/ge_api_types.h"
 #include "register/ops_kernel_builder_registry.h"

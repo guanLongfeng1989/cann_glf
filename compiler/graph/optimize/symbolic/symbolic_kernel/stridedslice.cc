@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <numeric>
-#include "common/util/mem_utils.h"
-#include "common/util.h"
+#include "common/util/ge_common_mem_utils.h"
+#include "common/framework_util.h"
 #include "common/checker.h"
 #include "framework/common/framework_types_internal.h"
 #include "graph/optimize/symbolic/symbol_compute_context.h"

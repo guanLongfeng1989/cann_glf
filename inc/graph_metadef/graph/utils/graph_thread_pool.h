@@ -23,7 +23,7 @@
 
 #include "framework/common/debug/ge_log.h"
 #include "external/ge_common/ge_api_error_codes.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 
 namespace ge {
 using ThreadTask = std::function<void()>;

@@ -21,7 +21,7 @@
 #include "acl/acl_rt.h"
 #include "common/dump/dump_properties.h"
 #include "common/dump/dump_manager.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/helper/model_helper.h"
 #include "graph/ge_context.h"

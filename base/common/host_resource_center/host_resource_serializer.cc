@@ -10,7 +10,7 @@
 
 #include "framework/common/host_resource_center/host_resource_serializer.h"
 #include "framework/common/host_resource_center/tiling_resource_manager.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph/node.h"
 #include "graph/op_desc.h"
 #include "graph/compute_graph.h"

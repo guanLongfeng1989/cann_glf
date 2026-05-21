@@ -12,7 +12,7 @@
 #include <condition_variable>
 #include <mutex>
 #include "common/plugin/ge_make_unique_util.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "daemon/deployer_service_impl.h"
 
 namespace ge {

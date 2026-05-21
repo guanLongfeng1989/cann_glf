@@ -31,7 +31,7 @@
 #include "graph/serialization/attr_serializer_registry.h"
 #include "graph/utils/graph_utils.h"
 #include "debug/ge_op_types.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/checker.h"
 #include "graph/attribute_group/attr_group_serialize.h"
 

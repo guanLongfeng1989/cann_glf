@@ -13,7 +13,7 @@
 
 #include "graph/node.h"
 #include "framework/common/framework_types_internal.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/checker.h"
 #include "graph/utils/constant_utils.h"
 namespace ge {

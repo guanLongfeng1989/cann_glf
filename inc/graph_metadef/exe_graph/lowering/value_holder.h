@@ -25,7 +25,7 @@
 #include "graph_frame.h"
 #include "exe_graph/runtime/tensor.h"
 #include "common/checker.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph/fast_graph/execute_graph.h"
 
 namespace gert {

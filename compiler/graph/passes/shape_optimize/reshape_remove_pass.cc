@@ -13,7 +13,7 @@
 #include  <map>
 #include  <string>
 
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "framework/common/framework_types_internal.h"
 #include "graph/passes/pass_utils.h"
 #include "graph/utils/node_utils.h"

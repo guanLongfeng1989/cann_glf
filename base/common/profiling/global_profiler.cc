@@ -18,7 +18,7 @@
 #include "framework/runtime/device_memory_recorder.h"
 #include "runtime/dev.h"
 #include "common/scope_guard.h"
-#include "common/util.h"
+#include "common/framework_util.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "utils/extern_math_util.h"

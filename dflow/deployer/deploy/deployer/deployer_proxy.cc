@@ -9,7 +9,7 @@
  */
 
 #include "common/debug/log.h"
-#include "common/util.h"
+#include "common/framework_util.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "deploy/resource/resource_manager.h"
 #include "deploy/deployer/deployer_proxy.h"

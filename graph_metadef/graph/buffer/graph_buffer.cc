@@ -10,7 +10,7 @@
 
 #include "graph/graph_buffer.h"
 #include "graph/buffer.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 
 namespace ge {
 GraphBuffer::GraphBuffer() : buffer_(MakeShared<Buffer>()) {}

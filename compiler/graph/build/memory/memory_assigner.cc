@@ -11,7 +11,7 @@
 #include "framework/memory/memory_assigner.h"
 #include <memory>
 #include "framework/common/debug/ge_log.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "checker.h"
 
 namespace ge {

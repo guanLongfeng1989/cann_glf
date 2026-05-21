@@ -19,7 +19,7 @@
 #include "common/checker.h"
 #include "engines/custom_engine/custom_ops_kernel_info_store.h"
 #include "engines/custom_engine/custom_graph_optimizer.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/ge_common/ge_types.h"
 
 namespace ge {

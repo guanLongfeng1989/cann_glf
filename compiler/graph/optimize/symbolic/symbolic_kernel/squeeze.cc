@@ -9,7 +9,7 @@
  */
 #include "attribute_group/attr_group_symbolic_desc.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph/optimize/symbolic/symbol_compute_context.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"
 #include "graph/optimize/symbolic/symbolic_kernel_factory.h"

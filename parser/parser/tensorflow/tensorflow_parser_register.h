@@ -15,7 +15,7 @@
 #include <functional>
 #include <memory>
 #include <string>
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "framework/omg/parser/op_parser.h"
 #include "parser/common/op_def/ir_pb_converter.h"
 #include "parser/common/op_def/parser_operator_internal.h"

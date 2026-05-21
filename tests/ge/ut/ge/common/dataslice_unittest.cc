@@ -22,7 +22,7 @@
 #include "register/infer_axis_slice_registry.h"
 #include "framework/common/debug/ge_log.h"
 #include "graph/operator_factory_impl.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/node_utils.h"
 #include "graph/utils/type_utils.h"

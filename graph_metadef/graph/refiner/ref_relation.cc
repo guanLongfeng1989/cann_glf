@@ -14,7 +14,7 @@
 #include <set>
 #include <unordered_map>
 
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/checker.h"
 #include "framework/common/debug/ge_log.h"
 #include "debug/ge_op_types.h"

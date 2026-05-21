@@ -11,7 +11,7 @@
 #include "onnx_data_parser.h"
 #include <cinttypes>
 #include <unordered_map>
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/def_types.h"
 #include "parser/common/op_parser_factory.h"

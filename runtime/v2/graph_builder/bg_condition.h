@@ -16,7 +16,7 @@
 #include "common/checker.h"
 #include "common/debug/ge_log.h"
 #include "common/ge_inner_attrs.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "core/builder/node_types.h"
 #include "exe_graph/lowering/value_holder.h"
 #include "graph/utils/graph_utils.h"

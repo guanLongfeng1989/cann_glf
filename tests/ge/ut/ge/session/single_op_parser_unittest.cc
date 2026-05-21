@@ -14,7 +14,7 @@
 
 #include "common/single_op_parser.h"
 #include "framework/common/ge_inner_error_codes.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/type_utils.h"
 #include "graph/utils/op_desc_utils.h"

@@ -12,7 +12,7 @@
 #include "framework/common/debug/ge_log.h"
 #include "graph/utils/type_utils.h"
 #include "parser/common/op_parser_factory.h"
-#include "parser/common/util.h"
+#include "parser/common/parser_util.h"
 #include "parser/tensorflow/tensorflow_util.h"
 #include "parser/common/acl_graph_parser_util.h"
 #include "parser/common/parser_utils.h"

@@ -14,7 +14,7 @@
 #include <stack>
 #include "common/checker.h"
 #include "exe_graph/lowering/exe_graph_attrs.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph/utils/node_utils.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/graph_dump_utils.h"

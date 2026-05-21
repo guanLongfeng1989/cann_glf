@@ -15,7 +15,7 @@
 #include <mutex>
 #include "common/convert/message2operator.h"
 #include "common/convert/pb2json.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "base/err_msg.h"
 #include "graph/operator_factory.h"
 #include "register/register_error_codes.h"

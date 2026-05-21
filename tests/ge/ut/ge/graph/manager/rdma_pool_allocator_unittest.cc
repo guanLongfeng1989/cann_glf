@@ -13,7 +13,7 @@
 
 #include "macro_utils/dt_public_scope.h"
 #include "graph/manager/rdma_pool_allocator.h"
-#include <framework/common/debug/log.h>
+#include <framework/common/debug/framework_log.h>
 #include "framework/common/debug/ge_log.h"
 #include "graph/ge_context.h"
 #include "runtime/dev.h"

@@ -14,7 +14,7 @@
 #include "mmpa/mmpa_api.h"
 #include "base/err_msg.h"
 #include "common/plugin/ge_make_unique_util.h"
-#include "common/util.h"
+#include "common/framework_util.h"
 #include "common/config/configurations.h"
 #include "dflow/base/utils/process_utils.h"
 #include "common/compile_profiling/ge_call_wrapper.h"

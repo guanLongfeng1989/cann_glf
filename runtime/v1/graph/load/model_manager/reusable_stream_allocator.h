@@ -15,7 +15,7 @@
 #include <set>
 
 #include "common/checker.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "acl/acl_rt.h"
 
 namespace ge {

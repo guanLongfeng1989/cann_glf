@@ -11,7 +11,7 @@
 #include "flow_model_om_loader.h"
 #include <regex>
 #include "framework/common/helper/model_helper.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/file_constant_utils/file_constant_utils.h"
 #include "common/thread_pool/thread_pool.h"
 #include "common/math/math_util.h"

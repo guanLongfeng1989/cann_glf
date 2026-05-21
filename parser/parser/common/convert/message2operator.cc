@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "common/convert/pb2json.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "base/err_msg.h"
 

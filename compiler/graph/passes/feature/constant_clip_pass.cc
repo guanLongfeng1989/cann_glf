@@ -20,7 +20,7 @@
 #include "common/checker.h"
 #include "graph/ge_context.h"
 #include "graph/utils/graph_utils.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph/utils/type_utils.h"
 
 namespace {

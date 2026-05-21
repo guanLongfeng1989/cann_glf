@@ -9,7 +9,7 @@
  */
 
 #include "graph/partition/optimizer/dynamic_data_flow_partitioner_pass.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "framework/common/framework_types_internal.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/node_utils.h"

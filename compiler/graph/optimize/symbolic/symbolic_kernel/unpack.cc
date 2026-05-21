@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "common/plugin/ge_make_unique_util.h"
-#include "common/util/mem_utils.h"
-#include "common/util.h"
+#include "common/util/ge_common_mem_utils.h"
+#include "common/framework_util.h"
 #include "graph/utils/attr_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/optimize/symbolic/symbol_compute_context.h"

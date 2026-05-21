@@ -13,7 +13,7 @@
 #include <cstdlib>
 #include "parser/common/acl_graph_parser_util.h"
 #include "omg/parser/parser_inner_ctx.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/type_utils.h"
 #include "graph/utils/type_utils_inner.h"

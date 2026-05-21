@@ -14,7 +14,7 @@
 #include <string>
 #include <unordered_set>
 #include <vector>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/framework_types_internal.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/ge_inner_error_codes.h"

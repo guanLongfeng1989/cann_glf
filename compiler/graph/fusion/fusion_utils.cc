@@ -13,7 +13,7 @@
 #include "graph/utils/op_type_utils.h"
 #include "register/graph_optimizer/fusion_common/graph_pass_util.h"
 #include "graph/ge_context.h"
-#include "common/util.h"
+#include "common/framework_util.h"
 #include "common/framework_types_internal.h"
 #include "nlohmann/json.hpp"
 #include "fusion_utils.h"

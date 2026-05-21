@@ -19,7 +19,7 @@
 #include "graph/utils/fast_node_utils.h"
 #include "graph/utils/op_desc_utils_ex.h"
 #include "graph/utils/graph_dump_utils.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 
 #include "utils/pruner.h"
 #include "utils/resource_guarder.h"

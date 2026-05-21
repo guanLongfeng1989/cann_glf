@@ -11,7 +11,7 @@
 #include "task_node_map.h"
 #include "common/checker.h"
 #include "framework/common/debug/ge_log.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph/compute_graph.h"
 namespace ge {
 namespace {

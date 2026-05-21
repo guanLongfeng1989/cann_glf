@@ -11,7 +11,7 @@
 #include "graph/load/model_manager/cpu_queue_schedule.h"
 #include "securec.h"
 #include "framework/common/runtime_tensor_desc.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/aclrt_malloc_helper.h"
 
 namespace {

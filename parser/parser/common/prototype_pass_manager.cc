@@ -10,7 +10,7 @@
 
 #include "prototype_pass_manager.h"
 
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "framework/common/debug/ge_log.h"
 
 namespace ge {

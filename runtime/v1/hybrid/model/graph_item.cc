@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "hybrid/model/graph_item.h"
 #include "base/err_msg.h"
 

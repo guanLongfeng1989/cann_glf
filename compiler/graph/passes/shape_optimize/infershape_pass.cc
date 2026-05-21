@@ -13,9 +13,9 @@
 
 #include "common/checker.h"
 #include "base/err_msg.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "analyzer/analyzer.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/shape_refiner.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/node_utils.h"

@@ -10,7 +10,7 @@
 
 #include "ffts_plus_args_helper.h"
 #include "framework/common/debug/ge_log.h"
-#include "common/util.h"
+#include "common/framework_util.h"
 #include "graph/load/model_manager/davinci_model.h"
 #include "graph/load/model_manager/task_info/ffts_plus/ffts_plus_proto_transfer.h"
 namespace {

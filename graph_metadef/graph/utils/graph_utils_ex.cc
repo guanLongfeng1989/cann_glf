@@ -22,7 +22,7 @@
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/transformer_utils.h"
 #include "graph/utils/node_utils_ex.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph/utils/op_type_utils.h"
 #include "graph/operator_factory.h"
 

@@ -12,7 +12,7 @@
 
 #include "external/graph/custom_op.h"
 #include "debug/ge_log.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "framework/common/framework_types_internal.h"
 
 namespace ge {

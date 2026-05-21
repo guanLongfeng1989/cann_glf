@@ -12,7 +12,7 @@
 #include "common/plugin/ge_make_unique_util.h"
 #include "endpoint.h"
 #include "framework/common/framework_types_internal.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/checker.h"
 #include "graph/utils/op_type_utils.h"

@@ -11,7 +11,7 @@
 #include "graph/ir/ir_data_type_symbol_store.h"
 #include "framework/common/debug/ge_log.h"
 #include "common/ge_common/string_util.h"
-#include "common/util/mem_utils.h"
+#include "graph_metadef/common/util/ge_common_mem_utils.h"
 #include "common/checker.h"
 #include "graph/utils/type_utils.h"
 #include "graph/utils/op_desc_utils.h"

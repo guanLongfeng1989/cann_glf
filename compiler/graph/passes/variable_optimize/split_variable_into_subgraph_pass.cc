@@ -15,7 +15,7 @@
 #include "graph/utils/attr_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/checker.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 namespace ge {
 namespace {
 bool IsNodeWithoutSubgraph(const NodePtr &node) {

@@ -14,7 +14,7 @@
 #include <pthread.h>
 
 #include "framework/common/debug/ge_log.h"
-#include "common/util.h"
+#include "common/framework_util.h"
 
 /*lint --emacro((773),GE_TIMESTAMP_START)*/
 /*lint -esym(773,GE_TIMESTAMP_START)*/

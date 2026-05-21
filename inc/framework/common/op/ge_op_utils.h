@@ -15,7 +15,7 @@
 #include <vector>
 
 #include "graph/debug/ge_attr_define.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/attr_value.h"
 #include "graph/ge_tensor.h"
 #include "graph/node.h"

@@ -13,7 +13,7 @@
 #include <openssl/sha.h>
 #include <sstream>
 #include "common/compile_profiling/ge_trace_wrapper.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/checker.h"
 #include "framework/common/framework_types_internal.h"
 #include "dflow/inc/data_flow/model/pne_model.h"

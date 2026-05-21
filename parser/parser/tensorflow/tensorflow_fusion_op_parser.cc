@@ -11,7 +11,7 @@
 #include "parser/tensorflow/tensorflow_fusion_op_parser.h"
 #include <memory>
 #include "parser/common/acl_graph_parser_util.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "parser/common/parser_fp16_t.h"
 #include "parser/tensorflow/tensorflow_op_parser.h"

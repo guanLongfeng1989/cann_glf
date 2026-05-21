@@ -16,7 +16,7 @@
 #include <fcntl.h>
 
 #include "framework/common/debug/ge_log.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "base/err_msg.h"
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "mmpa/mmpa_api.h"

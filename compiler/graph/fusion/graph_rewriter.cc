@@ -16,7 +16,7 @@
 #include "graph/ir_definitions_recover.h"
 #include "register/graph_optimizer/fusion_common/graph_pass_util.h"
 #include "common/checker.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/framework_types_internal.h"
 #include <queue>
 #include "fusion_utils.h"

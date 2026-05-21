@@ -12,7 +12,7 @@
 
 #include "base/err_msg.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/util/trace_manager/trace_manager.h"
 #include "framework/common/debug/ge_log.h"
 #include "graph/utils/graph_utils.h"

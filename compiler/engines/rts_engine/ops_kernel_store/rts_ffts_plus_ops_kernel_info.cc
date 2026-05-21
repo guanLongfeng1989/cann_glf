@@ -9,7 +9,7 @@
  */
 #include "rts_ffts_plus_ops_kernel_info.h"
 #include <string>
-#include "common/util.h"
+#include "common/rts_util.h"
 
 #include "common/constant/constant.h"
 #include "graph/utils/tensor_utils.h"
@@ -17,7 +17,7 @@
 #include "graph/utils/node_utils.h"
 #include "op/op_ffts_plus_factory.h"
 #include "proto/task.pb.h"
-#include "common/util/log.h"
+#include "common/rts_engine_log.h"
 
 using namespace ge;
 namespace cce {

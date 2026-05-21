@@ -13,7 +13,7 @@
 #include "framework/common/debug/ge_log.h"
 #include "parser/common/op_parser_factory.h"
 #include "parser/common/op_def/shape_n_operator.h"
-#include "parser/common/util.h"
+#include "parser/common/parser_util.h"
 
 using domi::TENSORFLOW;
 using domi::tensorflow::AttrValue;

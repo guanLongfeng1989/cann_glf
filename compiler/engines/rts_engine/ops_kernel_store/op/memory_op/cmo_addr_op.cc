@@ -13,8 +13,8 @@
 #include "op_factory.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/args_format_desc.h"
-#include "common/util.h"
-#include "common/util/log.h"
+#include "common/rts_util.h"
+#include "common/rts_engine_log.h"
 #include "../../../inc/framework/common/runtime_model_ge.h"
 
 using namespace ge;

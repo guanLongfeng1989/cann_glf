@@ -11,7 +11,7 @@
 #include "profiling_init.h"
 
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/profiling/profiling_properties.h"
 #include "runtime/base.h"
 #include "common/profiling/command_handle.h"

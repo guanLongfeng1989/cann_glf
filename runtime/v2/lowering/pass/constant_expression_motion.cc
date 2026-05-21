@@ -16,7 +16,7 @@
 #include <map>
 
 #include "common/checker.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "exe_graph/lowering/exe_graph_attrs.h"
 #include "exe_graph/lowering/builtin_node_types.h"
 #include "graph/utils/fast_node_utils.h"
