@@ -22,7 +22,7 @@
 #include "utils/graph_utils.h"
 #include "graph/passes/graph_builder_utils.h"
 
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/label/label_maker.h"
 

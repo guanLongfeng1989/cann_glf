@@ -14,9 +14,9 @@
 #include "common/helper/file_saver.h"
 #include "common/math/math_util.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/ge_inner_error_codes.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/def_types.h"
 #include "macro_utils/dt_public_unscope.h"
 
