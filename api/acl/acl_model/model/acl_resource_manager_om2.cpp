@@ -8,11 +8,33 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <chrono>
+
 #include "acl_resource_manager_om2.h"
 #include "common/log_inner.h"
 #include "runtime/rt_session.h"
 #include "framework/runtime/om2_model_executor.h"
 #include "model_desc_internal.h"
+
+namespace {
+class Om2ResourcePerfScope {
+public:
+    Om2ResourcePerfScope(const char_t *const module, const char_t *const stage)
+        : module_(module), stage_(stage), start_(std::chrono::high_resolution_clock::now()) {}
+
+    ~Om2ResourcePerfScope() {
+        const auto end = std::chrono::high_resolution_clock::now();
+        const auto cost = static_cast<unsigned long>(
+            std::chrono::duration_cast<std::chrono::microseconds>(end - start_).count());
+        ACL_LOG_EVENT("[GEPERFTRACE] The time cost of %s::%s is [%lu] micro seconds.", module_, stage_, cost);
+    }
+
+private:
+    const char_t *const module_;
+    const char_t *const stage_;
+    const std::chrono::high_resolution_clock::time_point start_;
+};
+}  // namespace
 
 namespace acl {
 
@@ -229,6 +251,7 @@ bool AclResourceManagerOm2::IsOm2ModelByConfig(const aclmdlConfigHandle *handle)
 
 bool AclResourceManagerOm2::IsOm2ModelByPath(const char *file_path) const
 {
+    Om2ResourcePerfScope perf_scope("OM2AclLoad", "AclResourceManagerOm2::IsOm2ModelByPath");
     if (file_path == nullptr) {
         ACL_LOG_WARN("file_path is nullptr, return false");
         return false;
