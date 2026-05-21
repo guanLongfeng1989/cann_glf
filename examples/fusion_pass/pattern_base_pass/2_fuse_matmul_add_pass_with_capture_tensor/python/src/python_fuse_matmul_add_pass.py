@@ -89,7 +89,9 @@ class PythonFuseMatMulAndAddCaptureTensorPass(PatternFusionPass):
         add_input0_dt = add_node.get_input_desc(0).get_data_type()
         add_input1_dt = add_node.get_input_desc(1).get_data_type()
         if add_input0_dt != DataType.DT_FLOAT or add_input1_dt != DataType.DT_FLOAT:
-            print("Only support Add inputs are fp32")
+            print(
+                f"Only support Add inputs are fp32, got input0={add_input0_dt}, input1={add_input1_dt}"
+            )
             return False
         return True
 
