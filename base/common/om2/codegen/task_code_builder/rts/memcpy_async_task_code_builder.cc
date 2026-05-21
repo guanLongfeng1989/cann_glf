@@ -153,7 +153,6 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &ite
       ast_.StaticCast("rtMemcpyKind_t", static_cast<int64_t>(kind_)),
       stream_list_[static_cast<int>(header_.stream_id)],
       0})));
-    items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
     return SUCCESS;
   }
   items.push_back(ChkStatus(ast_.Call("KernelMemcpyAsyncDistribute", {
@@ -165,44 +164,7 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &ite
       ast_.StaticCast("rtMemcpyKind_t", static_cast<int64_t>(kind_)),
       stream_list_[static_cast<int>(header_.stream_id)],
       0})));
-  items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
   return SUCCESS;
-}
-
-Expr *MemcpyAsyncTaskCodeBuilder::BuildSingleIoEntry(const AddrSemantic &addr) const {
-  if (!addr.tensor_info.has_value()) {
-    return ast_.InitList({});
-  }
-  return ast_.InitList({std::vector<Arg>{
-      ast_.Var("Om2Tensor", addr.symbol_hint).Addr(),
-      std::to_string(addr.tensor_info->args_offset) + "U"}});
-}
-
-ExprRef MemcpyAsyncTaskCodeBuilder::BuildReportLaunchedTaskCall() const {
-  std::vector<Arg> args;
-  args.reserve(12U);
-  args.emplace_back(Arg::StringLiteral(header_.op_name));
-  args.emplace_back(Arg::StringLiteral(header_.op_type));
-  args.emplace_back(std::to_string(header_.op_desc_id) + "U");
-
-  if (entry_.has_value()) {
-    args.emplace_back(ast_.ReinterpretCast("uintptr_t",
-        args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("dev_addr")));
-    args.emplace_back(std::to_string(entry_->args_size) + "U");
-  } else {
-    args.emplace_back(ast_.UInt(0U));
-    args.emplace_back("0U");
-  }
-
-  args.emplace_back(BuildSingleIoEntry(input_addr_node_));
-  args.emplace_back(BuildSingleIoEntry(output_addr_node_));
-  args.emplace_back(ast_.InitList({}));
-  args.emplace_back(ast_.InitList({}));
-  args.emplace_back(ast_.UInt(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_MEMCPY_ASYNC)));
-  args.emplace_back(stream_list_[static_cast<int64_t>(header_.stream_id)]);
-  args.emplace_back(model_id_);
-  args.emplace_back(instance_handle_);
-  return ast_.Call("ReportLaunchedOm2Task", args);
 }
 
 Status MemcpyAsyncTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
