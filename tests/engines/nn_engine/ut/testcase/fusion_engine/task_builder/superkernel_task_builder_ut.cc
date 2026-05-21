@@ -45,8 +45,9 @@ protected:
     OpStoreAdapterManager::Instance(AI_CORE_NAME).Finalize();
     map<string, string> options;
     OpStoreAdapterManager::Instance(AI_CORE_NAME).Initialize(options);
-    fe::PlatformInfoManager::Instance().InitializePlatformInfo();
+    fe::InitPlatformInfo("Ascend910B", true);
     PlatformUtils::Instance().short_soc_version_ = "Ascend910B";
+    PlatformUtils::Instance().soc_version_ = "Ascend910B";
     cout << "SuperkernelTaskBuilderUT SetUp" << endl;
   }
 
