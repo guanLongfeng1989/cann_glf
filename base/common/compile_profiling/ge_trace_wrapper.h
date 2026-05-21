@@ -12,7 +12,7 @@
 #define GE_GE_TRACE_WRAPPER_H_
 
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
 #include "common/scope_tracing_recorder.h"
 

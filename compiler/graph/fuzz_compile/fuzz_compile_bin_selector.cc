@@ -11,7 +11,7 @@
 #include "fuzz_compile_bin_selector.h"
 
 #include "common/profiling_definitions.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/def_types.h"
 #include "api/gelib/gelib.h"
 #include "engines/manager/opskernel_manager/ops_kernel_builder_manager.h"

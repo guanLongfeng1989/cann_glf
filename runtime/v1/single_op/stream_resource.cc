@@ -10,7 +10,7 @@
 
 #include "single_op/stream_resource.h"
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "runtime/rt.h"
 #include "common/aclrt_malloc_helper.h"
 #include "single_op/single_op_model.h"

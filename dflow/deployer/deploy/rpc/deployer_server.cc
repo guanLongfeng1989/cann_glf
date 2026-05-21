@@ -10,7 +10,7 @@
 
 #include "deploy/rpc/deployer_server.h"
 #include "common/plugin/ge_make_unique_util.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/config/configurations.h"
 #include "grpc++/grpc++.h"
 #include "proto/deployer.grpc.pb.h"

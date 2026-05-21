@@ -17,7 +17,7 @@
 #include <iostream>
 
 #include "graph_metadef/common/plugin/plugin_manager.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "framework/generator/ge_generator.h"
 #include "framework/omg/omg.h"
 #include "framework/omg/parser/parser_factory.h"

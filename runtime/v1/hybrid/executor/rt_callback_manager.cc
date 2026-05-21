@@ -14,7 +14,7 @@
 #include "base/err_msg.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "common/profiling_definitions.h"
 #include "graph/def_types.h"

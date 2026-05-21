@@ -16,7 +16,7 @@
 #include <gtest/gtest.h>
 
 #include "framework/common/profiling_definitions.h"
-#include "framework/common/string_util.h"
+#include "framework/common/framework_string_util.h"
 
 namespace ge {
 inline std::vector<std::string> SplitLines(const std::string &str) {

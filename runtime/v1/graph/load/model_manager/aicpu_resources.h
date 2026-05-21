@@ -16,7 +16,7 @@
 #include "ge/ge_api_types.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "graph/node.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 
 namespace ge {
 class AiCpuResources {

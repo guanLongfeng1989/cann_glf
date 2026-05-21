@@ -24,7 +24,7 @@
 #include "framework/runtime/mem_allocator.h"
 #include "framework/memory/allocator_desc.h"
 
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "common/helper/om_file_helper.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/attr_utils.h"

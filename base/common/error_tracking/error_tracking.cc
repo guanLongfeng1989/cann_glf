@@ -10,7 +10,7 @@
 
 #include "error_tracking.h"
 #include "runtime/rt.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/attr_utils.h"
 #include "rt_error_codes.h"

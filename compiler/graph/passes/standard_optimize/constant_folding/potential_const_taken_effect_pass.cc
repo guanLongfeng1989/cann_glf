@@ -11,7 +11,7 @@
 #include <vector>
 #include "graph/passes/standard_optimize/constant_folding/potential_const_taken_effect_pass.h"
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "graph/utils/attr_utils.h"

@@ -15,7 +15,7 @@
 #include "graph/ge_error_codes.h"
 #include "graph/def_types.h"
 #include "register/kernel_registry.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "core/debug/kernel_tracing.h"
 #include "common/dump/kernel_tracing_utils.h"
 #include "common/checker.h"

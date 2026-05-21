@@ -16,7 +16,7 @@
 #include "graph/def_types.h"
 #include "exe_graph/runtime/tensor.h"
 #include "register/kernel_registry.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "kernel/memory/mem_block.h"
 #include "common/checker.h"
 #include "graph/load/model_manager/davinci_model.h"

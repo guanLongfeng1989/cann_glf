@@ -9,7 +9,7 @@
  */
 
 #include "udf_attr_utils.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/types.h"
 #include "graph_metadef/common/ge_common/util.h"
 

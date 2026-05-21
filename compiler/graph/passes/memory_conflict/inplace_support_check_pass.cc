@@ -9,7 +9,7 @@
  */
 
 #include "graph/passes/memory_conflict/inplace_support_check_pass.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/op_type_utils.h"
 #include "graph/debug/ge_attr_define.h"

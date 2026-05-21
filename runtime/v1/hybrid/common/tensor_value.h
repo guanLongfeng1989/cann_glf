@@ -13,7 +13,7 @@
 
 #include <atomic>
 #include "framework/memory/memory_api.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "hybrid/common/npu_memory_allocator.h"
 
 namespace ge {

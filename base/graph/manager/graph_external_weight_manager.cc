@@ -10,7 +10,7 @@
 
 #include "graph/manager/graph_external_weight_manager.h"
 #include <fstream>
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "common/file_constant_utils/file_constant_utils.h"
 #include "mmpa/mmpa_api.h"

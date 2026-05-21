@@ -13,7 +13,7 @@
 
 #include <memory>
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/ge_types.h"
 #include "framework/common/framework_types_internal.h"
 #include "framework/common/ge_model_inout_types.h"
