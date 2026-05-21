@@ -36,7 +36,7 @@
 #include "ge/ge_api_types.h"
 #include "ge/ge_graph_compile_summary.h"
 #include "graph/types.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "ge/ge_allocator.h"
 #include "graph/ge_tensor.h"
 

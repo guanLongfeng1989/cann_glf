@@ -13,7 +13,7 @@
 #include <memory>
 #include <vector>
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "formats/utils/formats_trans_utils.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "framework/common/op/ge_op_utils.h"

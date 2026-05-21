@@ -11,7 +11,7 @@
 #include "graph/passes/format_optimize/transop_symmetry_elimination_pass.h"
 #include "formats/utils/formats_trans_utils.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "common/op/transop_util.h"
 #include "common/checker.h"
 #include "graph/debug/ge_attr_define.h"

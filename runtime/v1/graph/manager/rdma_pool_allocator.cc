@@ -11,7 +11,7 @@
 #include "graph/manager/rdma_pool_allocator.h"
 
 #include "graph/types.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/debug/ge_log.h"
 #include "graph/def_types.h"
 #include "graph/ge_context.h"

@@ -13,7 +13,7 @@
 #include "runtime/rt_external.h"
 #include "aicpu_task_struct.h"
 #include "graph/def_types.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "common/df_chk.h"
 

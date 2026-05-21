@@ -15,7 +15,7 @@
 #include <vector>
 
 #include "framework/common/framework_types_internal.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/node.h"
 
 namespace ge {

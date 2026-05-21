@@ -11,7 +11,7 @@
 #include "parser_operator_internal.h"
 #include <utility>
 #include "framework/common/fmk_types.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "framework/common/debug/ge_log.h"
 
 using ge::BoolTuple;

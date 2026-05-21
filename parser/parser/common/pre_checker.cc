@@ -15,7 +15,7 @@
 #include <nlohmann/json.hpp>
 #include "common/model_saver.h"
 #include "common/op_map.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "base/err_msg.h"
 #include "framework/common/debug/ge_log.h"
 #include "parser/common/op_parser_factory.h"

@@ -10,8 +10,8 @@
 
 #include "tf_engine.h"
 #include <mutex>
-#include "common/util/log.h"
-#include "common/util/util.h"
+#include "common/cpu_engine_log.h"
+#include "common/util/cpu_util.h"
 #include "common/aicpu_ops_kernel_info_store/aicpu_ops_kernel_info_store.h"
 #include "common/aicpu_graph_optimizer/aicpu_graph_optimizer.h"
 #include "common/aicpu_ops_kernel_builder/aicpu_ops_kernel_builder.h"

@@ -12,7 +12,7 @@
 #include <string>
 #include "framework/common/ge_inner_error_codes.h"
 #include "common/constant/constant.h"
-#include "common/util.h"
+#include "common/rts_util.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/tensor_utils_ex.h"
 #include "graph/utils/type_utils.h"
@@ -23,7 +23,7 @@
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/attr_utils.h"
 #include "graph/args_format_desc.h"
-#include "common/util/log.h"
+#include "common/rts_engine_log.h"
 
 using namespace ge;
 namespace cce {

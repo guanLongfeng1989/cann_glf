@@ -10,7 +10,7 @@
 
 #include "local_compiler.h"
 #include <iomanip>
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "ge/ge_api.h"
 #include "op_compile_service.h"
 #include "error_codes_inner.h"

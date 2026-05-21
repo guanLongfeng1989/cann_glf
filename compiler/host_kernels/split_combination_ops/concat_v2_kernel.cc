@@ -13,7 +13,7 @@
 #include <memory>
 #include <set>
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/op/ge_op_utils.h"
 #include "framework/common/debug/ge_log.h"
 #include "host_kernels/kernel_utils.h"

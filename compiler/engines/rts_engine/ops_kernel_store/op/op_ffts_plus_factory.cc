@@ -14,8 +14,8 @@
 #include "label_control_op/label_switch_by_index_op.h"
 #include "label_control_op/label_switch_op.h"
 #include "memory_op/memcpy_async_op.h"
-#include "common/util.h"
-#include "common/util/log.h"
+#include "common/rts_util.h"
+#include "common/rts_engine_log.h"
 
 using namespace ge;
 namespace cce {

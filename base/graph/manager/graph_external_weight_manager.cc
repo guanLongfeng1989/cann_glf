@@ -10,12 +10,12 @@
 
 #include "graph/manager/graph_external_weight_manager.h"
 #include <fstream>
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "common/file_constant_utils/file_constant_utils.h"
 #include "mmpa/mmpa_api.h"
 #include "common/checker.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph/ge_local_context.h"
 #include "base/err_msg.h"
 

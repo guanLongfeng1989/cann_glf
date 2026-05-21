@@ -11,7 +11,7 @@
 #include "exe_graph/lowering/dev_mem_value_holder.h"
 
 #include "common/checker.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "exe_graph/lowering/builtin_node_types.h"
 #include "exe_graph/lowering/exe_graph_attrs.h"
 

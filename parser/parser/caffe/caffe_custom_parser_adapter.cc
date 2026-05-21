@@ -12,7 +12,7 @@
 #include <memory>
 #include <vector>
 #include "parser/common/acl_graph_parser_util.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/omg/omg_inner_types.h"
 #include "framework/omg/parser/parser_types.h"

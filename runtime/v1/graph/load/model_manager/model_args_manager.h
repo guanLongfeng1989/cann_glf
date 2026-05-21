@@ -34,7 +34,7 @@
 #include "framework/common/ge_types.h"
 #include "framework/common/helper/model_helper.h"
 #include "framework/common/helper/om_file_helper.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "framework/runtime/subscriber/global_profiler.h"
 #include "graph/load/model_manager/aicpu_resources.h"
 #include "graph/load/model_manager/aipp_utils.h"

@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 #include <mutex>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/compute_graph.h"
 #include "dflow/inc/data_flow/model/flow_model.h"
 #include "proto/dflow.pb.h"

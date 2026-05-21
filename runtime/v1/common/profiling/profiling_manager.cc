@@ -15,7 +15,7 @@
 #include <thread>
 
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/profiling_definitions.h"
 #include "graph/utils/type_utils.h"
 #include "acl/acl_rt.h"

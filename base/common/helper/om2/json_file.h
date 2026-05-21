@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <string>
 #include <fstream>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 
 namespace ge {
 class JsonFile {
