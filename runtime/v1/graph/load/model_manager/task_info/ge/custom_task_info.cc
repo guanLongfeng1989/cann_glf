@@ -315,11 +315,6 @@ const std::vector<gert::KernelArgs>& CustomTaskInfo::GetKernelArgsVec(gert::Plac
   }
 }
 
-const std::vector<VaPoolArgsInfo>& CustomTaskInfo::GetVaPoolArgsInfo() const {
-  static const std::vector<VaPoolArgsInfo> empty_info;
-  return empty_info;
-}
-
 Status CustomTaskInfo::UpdateHostArgs(void* base_addr, size_t mem_size) {
   if (args_update_op_ == nullptr) {
     GELOGE(FAILED, "UpdateHostArgs called on non-Mode B operator, task_id=%u", task_id_);

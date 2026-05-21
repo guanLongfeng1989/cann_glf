@@ -69,11 +69,9 @@ bool IsModeA() const { return !slot_descs_.empty(); }
   
   bool IsModeB() const { return args_update_op_ != nullptr; }
   
-  ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
-    
-  const std::vector<VaPoolArgsInfo>& GetVaPoolArgsInfo() const override;
-  
-  const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const override {
+ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
+
+const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const override {
     return args_allocation_results_;
   }
   

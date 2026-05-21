@@ -341,13 +341,6 @@ struct TaskArgsRefreshInfo {
   }
 };
 
-struct VaPoolArgsInfo {
-  uint32_t segment_id = 0U;
-  size_t args_size = 0U;
-  void* host_addr = nullptr;
-  void* device_addr = nullptr;
-};
-
 enum class PaRemapPolicy : int32_t {
   KSupport = 0,
   KConditionSupport = 1,
@@ -422,11 +415,6 @@ class TaskInfo {
     }
     auto &arg = host_args.at(0);
     return UpdateHostArgs(active_mem_base_addr, arg.addr, static_cast<size_t>(arg.len));
-  }
-
-  virtual const std::vector<VaPoolArgsInfo>& GetVaPoolArgsInfo() const {
-    static const std::vector<VaPoolArgsInfo> empty;
-    return empty;
   }
 
   virtual const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const {
