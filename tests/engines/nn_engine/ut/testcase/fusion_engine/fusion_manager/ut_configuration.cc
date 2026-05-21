@@ -1828,7 +1828,7 @@ TEST_F(configuration_ut, precision_mode_case1) {
   EXPECT_EQ(precision_mode.empty(), true);
   Status ret = FEContextUtils::GetPrecisionMode(precision_mode);
   EXPECT_EQ(ret, SUCCESS);
-  EXPECT_EQ(precision_mode, "allow_fp32_to_fp16");
+  EXPECT_EQ(precision_mode, "must_keep_origin_dtype");
 
   options.emplace(ge::PRECISION_MODE, "None");
   ge::GetThreadLocalContext().SetGraphOption(options);
