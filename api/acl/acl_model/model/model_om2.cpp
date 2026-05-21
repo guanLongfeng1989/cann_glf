@@ -15,6 +15,7 @@
 #include "common/prof_api_reg.h"
 #include "common/log_inner.h"
 #include "common/error_codes_inner.h"
+#include "common/compile_profiling/ge_call_wrapper.h"
 #include "acl_resource_manager_om2.h"
 #include "framework/runtime/om2_context.h"
 #include "framework/runtime/om2_model_executor.h"
@@ -224,8 +225,13 @@ aclError ConstructOm2ModelLoadArg(void* workPtr, size_t workSize, void* weightPt
 
 aclError Om2ModelLoadFromFileWithMem(const char_t* const modelPath, uint32_t* const modelId,
                                      const gert::Om2ModelLoadArg& loadArgs) {
+    ge::FuncPerfScope perf_scope("OM2AclLoad", "Om2ModelLoadFromFileWithMem");
     ge::ModelData modelData;
-    auto ret = gert::LoadOm2DataFromFile(modelPath, modelData);
+    ge::Status ret = ge::SUCCESS;
+    {
+        ge::FuncPerfScope load_file_perf_scope("OM2AclLoad", "LoadOm2DataFromFile");
+        ret = gert::LoadOm2DataFromFile(modelPath, modelData);
+    }
     std::shared_ptr<void> dataGuarder;
     dataGuarder.reset(modelData.model_data, [](const void* const p) {
         if (p != nullptr) {
@@ -240,20 +246,27 @@ aclError Om2ModelLoadFromFileWithMem(const char_t* const modelPath, uint32_t* co
     auto loadArgsWithModelId = loadArgs;
     *modelId = acl::AclResourceManagerOm2::GetInstance().GenerateModelId();
     loadArgsWithModelId.model_id = *modelId;
-    std::unique_ptr<gert::Om2ModelExecutor> executor =
-        gert::LoadOm2ExecutorFromData(modelData, loadArgsWithModelId, ret);
+    std::unique_ptr<gert::Om2ModelExecutor> executor;
+    {
+        ge::FuncPerfScope load_executor_perf_scope("OM2AclLoad", "LoadOm2ExecutorFromData");
+        executor = gert::LoadOm2ExecutorFromData(modelData, loadArgsWithModelId, ret);
+    }
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Model][FromData]call gert::LoadOm2ExecutorFromData failed, ge result[%u]", ret);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
     }
     ACL_REQUIRES_NOT_NULL(executor);
-    acl::AclResourceManagerOm2::GetInstance().AddOm2ExecutorWithModelId(*modelId, std::move(executor));
+    {
+        ge::FuncPerfScope add_executor_perf_scope("OM2AclLoad", "AddOm2ExecutorWithModelId");
+        acl::AclResourceManagerOm2::GetInstance().AddOm2ExecutorWithModelId(*modelId, std::move(executor));
+    }
     return ACL_SUCCESS;
 }
 
 aclError Om2ModelLoadFromMemWithMem(const void* const model, const size_t modelSize,
                                     uint32_t* const modelId, const gert::Om2ModelLoadArg& loadArgs,
                                     const char_t* const weightPath) {
+    ge::FuncPerfScope perf_scope("OM2AclLoad", "Om2ModelLoadFromMemWithMem");
     ge::ModelData modelData = {};
     modelData.model_data = const_cast<void*>(model);
     modelData.model_len = static_cast<uint64_t>(modelSize);
@@ -265,14 +278,20 @@ aclError Om2ModelLoadFromMemWithMem(const void* const model, const size_t modelS
     auto loadArgsWithModelId = loadArgs;
     *modelId = acl::AclResourceManagerOm2::GetInstance().GenerateModelId();
     loadArgsWithModelId.model_id = *modelId;
-    std::unique_ptr<gert::Om2ModelExecutor> executor =
-        gert::LoadOm2ExecutorFromData(modelData, loadArgsWithModelId, errorStatus);
+    std::unique_ptr<gert::Om2ModelExecutor> executor;
+    {
+        ge::FuncPerfScope load_executor_perf_scope("OM2AclLoad", "LoadOm2ExecutorFromData");
+        executor = gert::LoadOm2ExecutorFromData(modelData, loadArgsWithModelId, errorStatus);
+    }
     if (errorStatus != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Model][FromData]call gert::LoadOm2ExecutorFromData failed, ge result[%u]", errorStatus);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(errorStatus));
     }
     ACL_REQUIRES_NOT_NULL(executor);
-    acl::AclResourceManagerOm2::GetInstance().AddOm2ExecutorWithModelId(*modelId, std::move(executor));
+    {
+        ge::FuncPerfScope add_executor_perf_scope("OM2AclLoad", "AddOm2ExecutorWithModelId");
+        acl::AclResourceManagerOm2::GetInstance().AddOm2ExecutorWithModelId(*modelId, std::move(executor));
+    }
     return ACL_SUCCESS;
 }
 
