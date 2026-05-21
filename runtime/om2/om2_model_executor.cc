@@ -833,8 +833,8 @@ ge::Status Om2ModelExecutor::GetOpAttr(std::map<std::string, std::map<std::strin
   return impl_->GetOpAttr(op_attr_map);
 }
 
-ge::Status Om2ModelExecutor::GetOpDescInfo(const uint32_t device_id, const uint32_t stream_id,
-                                           const uint32_t task_id, ge::OpDescInfo &op_desc_info) const {
+ge::Status Om2ModelExecutor::GetOpDescInfo(uint32_t device_id, uint32_t stream_id,
+                                           uint32_t task_id, ge::OpDescInfo &op_desc_info) const {
   return impl_->GetOpDescInfo(device_id, stream_id, task_id, op_desc_info);
 }
 

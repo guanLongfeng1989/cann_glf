@@ -265,8 +265,8 @@ aclError GetDynamicTensorInfoHelp(aclmdlDesc *const modelDesc, const int32_t dyn
     return ACL_SUCCESS;
 }
 
-aclError GetDimsFromModelDesc(const aclmdlDesc *const modelDesc, const TensorType tensorType,
-                              const DimsType dimsType, const size_t idx, aclmdlIODims *const dims)
+aclError GetDimsFromModelDesc(const aclmdlDesc *modelDesc, TensorType tensorType,
+                              DimsType dimsType, size_t idx, aclmdlIODims *dims)
 {
     ACL_REQUIRES_NOT_NULL(dims);
     std::vector<aclmdlTensorDesc> desc;
