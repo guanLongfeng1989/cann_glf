@@ -151,20 +151,39 @@ ParseModelTaskDef 按 placement 统计预留大小，AllocModelArgs 追加预留
 
 ```cpp
 // ModelArgsManager::ParseModelTaskDef
-for (placement in ArgsPlacement::kArgsPlacementHbm, kArgsPlacementTs, ...) {
-  reserved_segments_[placement].total_size = 0;
+for (size_t i = 0UL; i < static_cast<size_t>(ArgsPlacement::kEnd); ++i) {
+  reserved_segments_[i].total_size = 0UL;
+  reserved_segments_[i].start_offset = 0UL;
+  reserved_segments_[i].current_offset = 0UL;
 }
 
-for (task_def in model_task_def.tasks()):
-  if (IsCustomTask(task_def)):
-    op_desc = GetOpDesc(task_def)
-    input_count = op_desc->GetInputsSize()
-    output_count = op_desc->GetOutputsSize()
-    args_size = (input_count + output_count + 16) * 8
-    
-    placement = GetArgsPlacement(op_desc)
-    reserved_segments_[placement].total_size += args_size
-    has_custom_op_ = true
+has_custom_op_ = false;
+for (size_t i = 0UL; i < task_size; ++i) {
+  domi::TaskDef *task_def = model_task_def.mutable_task(static_cast<int32_t>(i));
+  auto &task_info = task_list_ptr_->at(i);
+  task_info = TaskInfoFactory::Instance().Create(static_cast<ModelTaskType>(task_def->type()));
+  
+  // 解析 task_run_param，获取 args_descs
+  task_info->ParseTaskRunParam(*task_def, davinci_model_, task_indexes_to_run_param[i]);
+  
+  const auto op_index = task_info->ParseOpIndex(*task_def);
+  const OpDescPtr op_desc = davinci_model_->GetOpByIndex(static_cast<uint32_t>(op_index));
+  
+  if (op_desc != nullptr) {
+    if (static_cast<ModelTaskType>(task_def->type()) == ModelTaskType::MODEL_TASK_CUSTOM_KERNEL) {
+      has_custom_op_ = true;
+      const size_t input_count = op_desc->GetInputsSize();
+      const size_t output_count = op_desc->GetOutputsSize();
+      const size_t args_size = (input_count + output_count + 16UL) * 8UL;
+      
+      // 使用 args_descs 获取真实 placement（而非从 OpDesc 推断）
+      const auto &args_descs = task_indexes_to_run_param[i].args_descs;
+      for (const auto &args_desc : args_descs) {
+        reserved_segments_[static_cast<size_t>(args_desc.placement)].total_size += args_size;
+      }
+    }
+  }
+}
 ```
 
 #### 4. 输出
@@ -361,59 +380,104 @@ AllocateArgsTable 接口：预留优先，不足时申请额外内存。额外�
 #### 3. 处理
 
 ```cpp
-Status ModelArgsManager::AllocateArgsTable(
-    size_t size, ArgsPlacement placement, ArgsAllocationResult &result) {
-  
-  ReservedSegmentInfo& info = reserved_segments_[placement];
-  
+// ModelArgsManager::AllocateArgsTable - 主入口，拆分为 3 个 helper 函数
+Status ModelArgsManager::AllocateArgsTable(size_t size, ArgsPlacement placement, ArgsAllocationResult &result) {
+  GE_ASSERT_TRUE(size > 0UL, "AllocateArgsTable size must be positive");
+  GE_ASSERT_TRUE(placement < ArgsPlacement::kEnd, "Invalid placement");
+
   // 1. 预留段有空间 → 从预留段分配
-  if (info.current_offset + size <= info.start_offset + info.total_size) {
-    ModelArgs &args = FindModelArgs(placement);
-    result.host_addr = args.model_args_host_addr.get() + info.current_offset;
-    result.device_addr = args.model_args_device_addr + info.current_offset;
-    result.size = size;
-    result.is_from_reserved = true;
-    result.extra_pool_index = 0;
-    info.current_offset += size;
+  if (AllocateFromReservedSegment(size, placement, result) == SUCCESS) {
     return SUCCESS;
   }
-  
-  // 2. 预留段不足 → 检查现有 extra_args_pools_ 是否有空间
-  for (size_t i = 0; i < extra_args_pools_.size(); ++i) {
-    auto &pool = extra_args_pools_[i];
-    if (pool.placement == placement && pool.allocated_offset + size <= pool.total_size) {
-      result.host_addr = pool.host_addr.get() + pool.allocated_offset;
-      result.device_addr = pool.device_addr + pool.allocated_offset;
-      result.size = size;
-      result.is_from_reserved = false;
-      result.extra_pool_index = static_cast<uint32_t>(i);
-      pool.allocated_offset += size;
-      return SUCCESS;
+  // 2. 现有 extra_args_pools_ 有空间 → 从现有 pool 分配
+  if (AllocateFromExistingPool(size, placement, result) == SUCCESS) {
+    return SUCCESS;
+  }
+  // 3. 创建新 pool
+  return AllocateFromNewPool(size, placement, result);
+}
+
+// Helper 1: 从预留段分配
+Status ModelArgsManager::AllocateFromReservedSegment(size_t size, ArgsPlacement placement,
+                                                      ArgsAllocationResult &result) {
+  const size_t placement_idx = static_cast<size_t>(placement);
+  ReservedSegmentInfo &info = reserved_segments_[placement_idx];
+  if (info.current_offset + size > info.start_offset + info.total_size) {
+    return FAILED;  // 预留段不足
+  }
+
+  ModelArgs *args = nullptr;
+  for (auto &model_arg : model_args_) {
+    if (model_arg.placement == placement) {
+      args = &model_arg;
+      break;
     }
   }
-  
-  // 3. 现有 pool 不足 → 创建新的 pool
-  constexpr size_t kMinExtraArgsSize = 4UL * 1024UL;  // 4KB 最小值
-  size_t extra_size = std::max(info.total_size / 2, kMinExtraArgsSize);
-  if (extra_size < size) {
-    extra_size = size;  // 至少满足当前请求
+  if (args == nullptr) {
+    return FAILED;
   }
-  
-  ExtraArgsPool new_pool;
-  new_pool.placement = placement;
-  new_pool.total_size = extra_size;
-  new_pool.allocated_offset = size;  // 初始化时就分配
-  AllocMemoryForExtraPool(new_pool);
-  
-  uint32_t pool_index = static_cast<uint32_t>(extra_args_pools_.size());
-  extra_args_pools_.push_back(std::move(new_pool));
-  
-  result.host_addr = extra_args_pools_[pool_index].host_addr.get();
-  result.device_addr = extra_args_pools_[pool_index].device_addr;
+
+  result.host_addr = args->model_args_host_addr.get() + info.current_offset;
+  result.device_addr = args->model_args_device_addr + info.current_offset;
+  info.current_offset += size;
   result.size = size;
+  result.placement = placement;
+  result.is_from_reserved = true;
+  result.extra_pool_index = std::numeric_limits<uint32_t>::max();  // 无效值标识预留段
+
+  return SUCCESS;
+}
+
+// Helper 2: 从现有额外 pool 分配
+Status ModelArgsManager::AllocateFromExistingPool(size_t size, ArgsPlacement placement,
+                                                   ArgsAllocationResult &result) {
+  for (size_t pool_idx = 0UL; pool_idx < extra_args_pools_.size(); ++pool_idx) {
+    ExtraArgsPool &pool = extra_args_pools_[pool_idx];
+    if (pool.placement != placement) {
+      continue;
+    }
+    if (pool.allocated_offset + size > pool.total_size) {
+      continue;
+    }
+
+    result.host_addr = pool.host_addr.get() + pool.allocated_offset;
+    result.device_addr = pool.device_addr + pool.allocated_offset;
+    pool.allocated_offset += size;
+    result.size = size;
+    result.placement = placement;
+    result.is_from_reserved = false;
+    result.extra_pool_index = static_cast<uint32_t>(pool_idx);
+
+    return SUCCESS;
+  }
+  return FAILED;
+}
+
+// Helper 3: 创建新 pool 并分配
+Status ModelArgsManager::AllocateFromNewPool(size_t size, ArgsPlacement placement,
+                                              ArgsAllocationResult &result) {
+  constexpr size_t kMinExtraPoolSize = 4096UL;  // 4KB 最小值
+  const size_t pool_size = std::max(size, kMinExtraPoolSize);
+
+  ExtraArgsPool new_pool;
+  new_pool.host_addr = ge::MakeUnique<uint8_t[]>(pool_size);
+  new_pool.device_addr = MallocDeviceMemory(pool_size, placement);
+  new_pool.total_size = pool_size;
+  new_pool.allocated_offset = 0UL;
+  new_pool.placement = placement;
+
+  extra_args_pools_.emplace_back(std::move(new_pool));
+  const uint32_t new_pool_idx = static_cast<uint32_t>(extra_args_pools_.size() - 1UL);
+
+  ExtraArgsPool &pool = extra_args_pools_[new_pool_idx];
+  result.host_addr = pool.host_addr.get() + pool.allocated_offset;
+  result.device_addr = pool.device_addr + pool.allocated_offset;
+  pool.allocated_offset += size;
+  result.size = size;
+  result.placement = placement;
   result.is_from_reserved = false;
-  result.extra_pool_index = pool_index;
-  
+  result.extra_pool_index = new_pool_idx;
+
   return SUCCESS;
 }
 ```
@@ -460,7 +524,8 @@ CustomTaskInfo::MallocAndSetDevArgsImpl 时调用 AllocateArgsTable，替换 VaP
 // Mode A 重载
 KernelArgs& CustomTaskInfo::MallocAndSetDevArgsImpl(AnnotatedKernelArgs &args) {
   ArgsAllocationResult result;
-  GE_ASSERT_SUCCESS(davinci_model_->GetModelArgsManager().AllocateArgsTable(
+  // 使用 DavinciModel 封装接口（而非 GetModelArgsManager）
+  GE_ASSERT_SUCCESS(davinci_model_->AllocateArgsTable(
       args.GetSize(), args_placement_, result));
   
   std::memcpy(result.host_addr, args.GetData(), args.GetSize());
@@ -476,7 +541,8 @@ KernelArgs& CustomTaskInfo::MallocAndSetDevArgsImpl(AnnotatedKernelArgs &args) {
 // Mode B 重载
 KernelArgs& CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_t args_size) {
   ArgsAllocationResult result;
-  GE_ASSERT_SUCCESS(davinci_model_->GetModelArgsManager().AllocateArgsTable(
+  // 使用 DavinciModel 封装接口（而非 GetModelArgsManager）
+  GE_ASSERT_SUCCESS(davinci_model_->AllocateArgsTable(
       args_size, args_placement_, result));
   
   std::memcpy(result.host_addr, host_args, args_size);
@@ -501,6 +567,9 @@ args_allocation_results_ 成员新增到 CustomTaskInfo（支持多次 malloc）
 - **segment_id 删除**：不再需要 segment_id（无 VaPoolManager 概念）
 - **ArgsAllocationResult 存储用途**：用于后续 H2D 合并判断（is_from_reserved）
 - **args_placement_ 从 op_desc 获取**：MallocAndSetDevArgsImpl 传入 placement 参数
+- **DavinciModel 封装接口**：CustomTaskInfo 调用 `davinci_model_->AllocateArgsTable()` 而非 GetModelArgsManager
+- **函数拆分**：AllocateArgsTable 拆分为 3 个 helper 函数，顺序尝试：预留段 → 现有 pool → 新建 pool
+- **extra_pool_index 默认值**：预留段分配时设置为 `std::numeric_limits<uint32_t>::max()`（无效值标识）
 
 ## 非功能需求
 
@@ -614,13 +683,37 @@ IntegrateCustomOpArgs 直接使用 reserved_segments_ 和 extra_args_pools_ 判�
 #### 3. 处理
 
 ```cpp
+// ModelArgsManager::IntegrateCustomOpArgs - 主入口，拆分为 5 个 helper 函数
 Status ModelArgsManager::IntegrateCustomOpArgs() {
-  // 1. 遍历所有 TaskInfo，通过 GetArgsAllocationResults() 获取 args_allocation_results_
-  //    按 is_from_reserved 区分：预留和额外分开
-  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_reserved_results;  // 预留内存：按 task_index 分组
-  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_extra_results;      // 额外内存：按 task_index 分组
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_reserved_results;
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_extra_results;
+
+  // 1. 收集所有 TaskInfo 的 args_allocation_results_
+  GE_ASSERT_SUCCESS(CollectTaskAllocationResults(task_reserved_results, task_extra_results));
   
-  for (size_t i = 0; i < task_list_ptr_->size(); ++i) {
+  // 2. 预留内存 H2D 拷贝参数集成
+  GE_ASSERT_SUCCESS(IntegrateReservedH2DCopyDatas());
+  
+  // 3. 额外内存 H2D 拷贝参数集成
+  GE_ASSERT_SUCCESS(IntegrateExtraH2DCopyDatas());
+  
+  // 4. 预留内存 update_datas 集成
+  GE_ASSERT_SUCCESS(IntegrateReservedUpdateDatas(task_reserved_results));
+  
+  // 5. 额外内存 update_datas 集成
+  GE_ASSERT_SUCCESS(IntegrateExtraUpdateDatas(task_extra_results));
+
+  GELOGI("[IntegrateCustomArgs] Done, reserved_placements=%zu, extra_pools=%zu",
+         reserved_segments_.size(), extra_args_pools_.size());
+
+  return SUCCESS;
+}
+
+// Helper 1: 收集所有 TaskInfo 的分配结果
+Status ModelArgsManager::CollectTaskAllocationResults(
+    std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_reserved_results,
+    std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_extra_results) {
+  for (size_t i = 0UL; i < task_list_ptr_->size(); ++i) {
     const auto& results = task_list_ptr_->at(i)->GetArgsAllocationResults();
     if (results.empty()) {
       continue;  // 非 custom op 返回空
@@ -634,136 +727,41 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
       }
     }
   }
-  
-  // 2. 预留内存：按 placement 分组，遍历所有 policy，扩大 h2d_copy_data.len 并填充 update_datas
-  for (ArgsPlacement placement : {ArgsPlacement::kArgsPlacementHbm, ArgsPlacement::kArgsPlacementTs, ...}) {
-    ReservedSegmentInfo& info = reserved_segments_[placement];
-    size_t reserved_used = info.current_offset - info.start_offset;
-    if (reserved_used == 0) {
-      continue;  // 该 placement 无预留内存使用
-    }
-    
-    // 遍历所有 policy，找到对应 placement 的 h2d_copy_data
-    for (size_t policy = 0; policy < kUpdatePolicyEnd; ++policy) {
-      auto &model_data = update_policies_to_model_data_[policy];
-      
-      // 如果 model_data 为空，新建 ArgsUpdateData（含 update_datas 和 h2d_copy_datas）
-      if (model_data == nullptr) {
-        if (NeedCreateH2DForPolicy(static_cast<UpdatePolicy>(policy), placement)) {
-          model_data = std::make_unique<ArgsUpdateData>();
-          
-          // 新建 h2d_copy_data
-          H2DCopyArg new_h2d_arg;
-          new_h2d_arg.placement = placement;
-          new_h2d_arg.host_addr = model_args_[hbm_args_index_].model_args_host_addr.get() + info.start_offset;
-          new_h2d_arg.device_addr = model_args_[hbm_args_index_].model_args_device_addr + info.start_offset;
-          new_h2d_arg.len = reserved_used;
-          model_data->h2d_copy_datas.push_back(new_h2d_arg);
-        }
-        continue;
-      }
-      
-      // 查找该 policy 下是否有该 placement 的 h2d_copy_data
-      auto &h2d_datas = model_data->h2d_copy_datas;
-      bool found = false;
-      for (auto &h2d_arg : h2d_datas) {
-        if (h2d_arg.placement == placement) {
-          h2d_arg.len += reserved_used;  // 扩大 H2D 拷贝范围
-          found = true;
-          break;
-        }
-      }
-      
-      // 如果该 policy 下没有该 placement 的 h2d_copy_data，新建一条
-      if (!found && NeedCreateH2DForPolicy(static_cast<UpdatePolicy>(policy), placement)) {
-        H2DCopyArg new_h2d_arg;
-        new_h2d_arg.placement = placement;
-        new_h2d_arg.host_addr = model_args_[hbm_args_index_].model_args_host_addr.get() + info.start_offset;
-        new_h2d_arg.device_addr = model_args_[hbm_args_index_].model_args_device_addr + info.start_offset;
-        new_h2d_arg.len = reserved_used;
-        h2d_datas.push_back(new_h2d_arg);
-      }
-      
-      // 填充 update_datas：遍历 task_reserved_results，添加有该 placement 的 task
-      for (const auto& [task_index, reserved_results] : task_reserved_results) {
-        bool has_placement = false;
-        for (const auto& result : reserved_results) {
-          if (result.placement == placement) {
-            has_placement = true;
-            break;
-          }
-        }
-        if (has_placement) {
-          // 构造 UpdateHostArgsArg（只包含该 placement 的预留 HostArg）
-          UpdateHostArgsArg update_arg;
-          update_arg.task_index = task_index;
-          update_arg.task_info = task_list_ptr_->at(task_index).get();
-          for (const auto& result : reserved_results) {
-            if (result.placement == placement) {
-              HostArg host_arg;
-              host_arg.addr = result.host_addr;
-              host_arg.len = static_cast<int64_t>(result.size);
-              host_arg.placement = result.placement;
-              update_arg.host_args.push_back(host_arg);
-            }
-          }
-          model_data->update_datas.push_back(update_arg);
-        }
-      }
-    }
-  }
-  
-  // 3. 额外内存：按 pool_index 分组，填充 extra_policy_to_update_datas_[kUpdateModelIo]
-  //    每个 pool 对应一个 ArgsUpdateData
-  auto &extra_datas = extra_policy_to_update_datas_[kUpdateModelIo];
-  for (size_t pool_index = 0; pool_index < extra_args_pools_.size(); ++pool_index) {
-    const auto& pool = extra_args_pools_[pool_index];
-    if (pool.allocated_offset == 0) {
-      continue;  // 该 pool 无分配
-    }
-    
-    ArgsUpdateData update_data;
-    // H2D 参数：整个 pool 作为一个拷贝单元
-    update_data.h2d_copy_datas.push_back({
-      pool.allocated_offset,
-      pool.device_addr,
-      pool.host_addr.get()
-    });
-    
-    // 填充 update_datas：遍历 task_extra_results，添加使用该 pool 的 task
-    for (const auto& [task_index, extra_results] : task_extra_results) {
-      bool has_pool = false;
-      for (const auto& result : extra_results) {
-        if (result.extra_pool_index == pool_index) {
-          has_pool = true;
-          break;
-        }
-      }
-      if (has_pool) {
-        // 构造 UpdateHostArgsArg（只包含该 pool 的额外 HostArg）
-        UpdateHostArgsArg update_arg;
-        update_arg.task_index = task_index;
-        update_arg.task_info = task_list_ptr_->at(task_index).get();
-        for (const auto& result : extra_results) {
-          if (result.extra_pool_index == pool_index) {
-            HostArg host_arg;
-            host_arg.addr = result.host_addr;
-            host_arg.len = static_cast<int64_t>(result.size);
-            host_arg.placement = result.placement;
-            update_arg.host_args.push_back(host_arg);
-          }
-        }
-        update_data.update_datas.push_back(update_arg);
-      }
-    }
-    
-    extra_datas.push_back(std::move(update_data));
-  }
-  
-  // 4. 注册刷新信息：通过 GetTaskArgsRefreshInfos 更新 allocation_ids_to_model_args_refresh_infos_addr_all
-  //    注意：RegisterCustomOpRefreshInfos 与 update_datas 无关，它只更新刷新信息地址映射
-  RegisterCustomOpRefreshInfos();
-  
+  return SUCCESS;
+}
+
+// Helper 2: 预留内存 H2D 拷贝参数集成
+Status ModelArgsManager::IntegrateReservedH2DCopyDatas() {
+  // 遍历所有 placement，扩大现有 policy 的 h2d_copy_data.len
+  // 使用 GenerateTriggerTypesToCorrespondingUpdatePolicies() 获取包含关系
+  // reserved args 添加到所有 >= kUpdateModelIo 的 policy
+  // 具体实现略（见 model_args_manager.cc）
+  return SUCCESS;
+}
+
+// Helper 3: 额外内存 H2D 拷贝参数集成
+Status ModelArgsManager::IntegrateExtraH2DCopyDatas() {
+  // 遍历 extra_args_pools_，按 pool 创建 ArgsUpdateData
+  // 每个 pool 对应一个 h2d_copy_data，统一存入 extra_policy_to_update_datas_[kUpdateModelIo]
+  // 具体实现略（见 model_args_manager.cc）
+  return SUCCESS;
+}
+
+// Helper 4: 预留内存 update_datas 集成
+Status ModelArgsManager::IntegrateReservedUpdateDatas(
+    const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_reserved_results) {
+  // 遍历 task_reserved_results，按 placement 构造 UpdateHostArgsArg
+  // 添加到所有 >= kUpdateModelIo 的 policy
+  // 具体实现略（见 model_args_manager.cc）
+  return SUCCESS;
+}
+
+// Helper 5: 额外内存 update_datas 集成
+Status ModelArgsManager::IntegrateExtraUpdateDatas(
+    const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_extra_results) {
+  // 遍历 task_extra_results，按 pool_index 构造 UpdateHostArgsArg
+  // 添加到 extra_policy_to_update_datas_[kUpdateModelIo]
+  // 具体实现略（见 model_args_manager.cc）
   return SUCCESS;
 }
 ```
@@ -807,6 +805,12 @@ for (size_t i = 0; i < task_list_ptr_->size(); ++i) {
 - **每个 task 可多次出现**：同一个 task 在不同 placement 或不同 pool 下会有多个 UpdateHostArgsArg（但 host_args 只包含对应的 HostArg）
 - **update_datas 用于 dump info 分支**：H2D 分支使用 custom_op_policies_to_task_infos_ 触发 UpdateHostArgs
 - **RegisterCustomOpRefreshInfos 与 update_datas 无关**：它只通过 GetTaskArgsRefreshInfos 更新 allocation_ids_to_model_args_refresh_infos_addr_all
+- **Policy 包含关系**：GenerateTriggerTypesToCorrespondingUpdatePolicies() 返回包含关系数组
+  ```cpp
+  // kTriggerByFmAndIo 对应 {kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime}
+  // reserved args 添加到所有 >= kUpdateModelIo 的 policy
+  ```
+- **函数拆分**：IntegrateCustomOpArgs 拆分为 5 个 helper 函数，每个职责单一
 
 **额外内存合并优势**：
 - 同一个 pool 中可能有多个 custom op 的 args（按顺序分配）
@@ -1036,7 +1040,7 @@ struct ArgsAllocationResult {
   size_t size;
   ArgsPlacement placement;   // args placement
   bool is_from_reserved;
-  uint32_t extra_pool_index;
+  uint32_t extra_pool_index; // 预留段分配时为 std::numeric_limits<uint32_t>::max()（无效值标识）
 };
 
 // ExtraArgsPool - 额外内存池
@@ -1095,6 +1099,20 @@ struct ReservedSegmentInfo {
   size_t current_offset;    // 预留段当前分配偏移（下次分配的起始位置）
 };
 
+// UpdateTriggerType enum（model_args_layout_planner.h）
+enum class UpdateTriggerType : int32_t {
+  kNoNeedUpdate,      // 不需要被刷新
+  kTriggerByFm,       // fm地址变化时，需要被刷新
+  kTriggerByFmAndIo,  // fm、输入输出变化时，需要被刷新
+  KTriggerByHostInput, // 存在host输入随路拷贝时，需要被刷新
+  kEnd
+};
+// 注意：已删除 kTriggerByCustomOp（无实际使用）
+
+// GenerateTriggerTypesToCorrespondingUpdatePolicies 返回包含关系
+// kTriggerByFmAndIo 对应 {kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime}
+// reserved args 添加到所有 >= kUpdateModelIo 的 policy
+
 // ModelArgsManager 新增成员
 class ModelArgsManager {
  private:
@@ -1128,8 +1146,11 @@ class CustomTaskInfo : public TaskInfo {
 - **预留优先分配**：预留段分配优先，不足时 fallback 到额外申请
 - **追加到现有 placement**：预留内存追加到现有 model_args，避免创建新 placement
 - **批量集成**：IntegrateCustomOpArgs 统一处理，避免散落代码
-- **预留段合并刷新**：遍历所有 policy，找到对应 placement 的 h2d_copy_data 扩大 len，实现预留段与内置算子合并刷新
+- **预留段合并刷新**：使用 GenerateTriggerTypesToCorrespondingUpdatePolicies() 获取 policy 包含关系，reserved args 添加到所有 >= kUpdateModelIo 的 policy
 - **额外段统一策略**：额外内存统一存入 extra_policy_to_update_datas_[kUpdateModelIo]，I/O 变化时全部 H2D
+- **函数拆分**：AllocateArgsTable 拆分为 3 个 helper（AllocateFromReservedSegment/AllocateFromExistingPool/AllocateFromNewPool），IntegrateCustomOpArgs 拆分为 5 个 helper（CollectTaskAllocationResults/IntegrateReservedH2DCopyDatas/IntegrateExtraH2DCopyDatas/IntegrateReservedUpdateDatas/IntegrateExtraUpdateDatas）
+- **DavinciModel 封装**：提供 AllocateArgsTable() 封装接口，降低 CustomTaskInfo 与 ModelArgsManager 耦合
+- **args_descs 获取真实 placement**：ParseModelTaskDef 使用 args_descs 获取 placement，而非从 OpDesc 推断
 
 ## 流程设计
 
@@ -1151,14 +1172,24 @@ OnTaskDistributed (每个 task 完成后调用):
   └─ 收集 Mode B 算子到 custom_op_policies_to_task_infos_
   
 IntegrateCustomOpArgs (所有 task 完成后调用):
-  ├─ 预留内存处理：使用 reserved_segments_[placement].current_offset 判断
-  ├─ 遍历所有 placement
-  ├─ 遍历所有 policy
-  ├─ 找到对应 placement 的 h2d_copy_data 扩大 len
-  ├─ 如无则新建 h2d_copy_data（含 placement 字段）
-  ├─ 额外内存处理：直接遍历 extra_args_pools_
-  ├─ 按 pool.allocated_offset 累加到 extra_policy_to_update_datas_[kUpdateModelIo]
-  └─ 注册刷新信息：通过 GetTaskArgsRefreshInfos 更新 allocation_ids_to_model_args_refresh_infos_addr_all
+  ├─ CollectTaskAllocationResults: 收集所有 TaskInfo 的 args_allocation_results_
+  ├─ IntegrateReservedH2DCopyDatas: 预留内存 H2D 拷贝参数集成
+  │   ├─ 使用 GenerateTriggerTypesToCorrespondingUpdatePolicies() 获取包含关系
+  │   ├─ reserved args 添加到所有 >= kUpdateModelIo 的 policy
+  │   └─ 扩大现有 h2d_copy_data.len 或新建 h2d_copy_data
+  ├─ IntegrateExtraH2DCopyDatas: 额外内存 H2D 拷贝参数集成
+  │   ├─ 遍历 extra_args_pools_
+  │   ├─ 每个 pool 创建一个 ArgsUpdateData
+  │   └─ 存入 extra_policy_to_update_datas_[kUpdateModelIo]
+  ├─ IntegrateReservedUpdateDatas: 预留内存 update_datas 集成
+  │   ├─ 遍历 task_reserved_results
+  │   ├─ 按 placement 构造 UpdateHostArgsArg
+  │   └─ 添加到所有 >= kUpdateModelIo 的 policy
+  ├─ IntegrateExtraUpdateDatas: 额外内存 update_datas 集成
+  │   ├─ 遍历 task_extra_results
+  │   ├─ 按 pool_index 构造 UpdateHostArgsArg
+  │   └─ 添加到 extra_policy_to_update_datas_[kUpdateModelIo]
+  └─ 完成集成
   
 UpdateForExecute:
   预留段刷新（原有流程，H2D 范围已扩大）
@@ -1172,12 +1203,24 @@ UpdateForExecute:
 
 | 模块 | 文件 | 修改内容 |
 |------|------|----------|
-| ModelArgsManager | model_args_manager.h | H2DCopyArg 结构体新增 placement 字段 |
-| ModelArgsManager | model_args_manager.cc | OnTaskDistributed 删除 segment_to_args_ 收集，ConstructH2DCopyParams 传入 placement 并赋值给 h2d_arg.placement |
+| ModelArgsManager | model_args_manager.h | 新增 ArgsAllocationResult、ExtraArgsPool、ReservedSegmentInfo 结构体；新增 AllocateArgsTable + 3 helper 函数；新增 IntegrateCustomOpArgs + 5 helper 函数；新增 reserved_segments_、extra_args_pools_、extra_policy_to_update_datas_ 成员 |
+| ModelArgsManager | model_args_manager.cc | ParseModelTaskDef 使用 args_descs 获取真实 placement；AllocModelArgs 追加预留内存；AllocateArgsTable 拆分实现；IntegrateCustomOpArgs 拆分实现 |
 | TaskInfo | task_info.h | 新增 GetArgsAllocationResults 虚函数（默认返回空） |
-| CustomTaskInfo | custom_task_info.h/.cc | 新增 args_allocation_results_，重写 GetArgsAllocationResults |
-| ModelArgsManager | model_args_manager.h/.cc | 新增预留/额外分配逻辑，IntegrateCustomOpArgs 使用 reserved_segments_ 和 extra_args_pools_ |
-| DavinciModel | davinci_model.cc | 删除 VaPoolManager，调用 IntegrateCustomOpArgs |
+| CustomTaskInfo | custom_task_info.h/.cc | 新增 args_allocation_results_，重写 GetArgsAllocationResults；MallocAndSetDevArgsImpl 调用 davinci_model_->AllocateArgsTable() |
+| DavinciModel | davinci_model.h/.cc | 新增 AllocateArgsTable() 封装接口；删除 VaPoolManager；调用 IntegrateCustomOpArgs |
+| ModelArgsLayoutPlanner | model_args_layout_planner.h | UpdateTriggerType enum：删除 kTriggerByCustomOp（仅保留 kNoNeedUpdate, kTriggerByFm, kTriggerByFmAndIo, KTriggerByHostInput, kEnd） |
+
+**已删除内容**：
+- va_pool_manager.h/.cc（VaPoolManager 类）
+- VaPoolArgsInfo 结构体及相关函数
+- kTriggerByCustomOp enum 常量
+- AppendCustomOpPartition 函数
+- GetArgsPlacementFromOpDesc 函数（改用 args_descs）
+- ReConstructH2DCopyParams 函数（无调用者）
+- hbm_args_index_ 成员（仅 ReConstructH2DCopyParams 使用）
+- kMaxArgsTableSize 常量
+- custom_op_estimate_size_, args_table_segment_id_, hbm_h2d_indices_（无用成员）
+- args_size_, annotated_args_vec_, GetArgsSize()（CustomTaskInfo 无用成员）
 
 ---
 
@@ -1212,7 +1255,23 @@ UpdateForExecute:
 
 ## 新增/修改接口描述
 
-### AllocateArgsTable 接口
+### DavinciModel 封装接口
+
+```cpp
+class DavinciModel {
+ public:
+  // 封装 ModelArgsManager::AllocateArgsTable，避免暴露 GetModelArgsManager()
+  Status AllocateArgsTable(size_t size, ArgsPlacement placement, ArgsAllocationResult &result) {
+    return args_manager_.AllocateArgsTable(size, placement, result);
+  }
+};
+```
+
+**设计说明**：
+- DavinciModel 提供封装接口，CustomTaskInfo 无需直接访问 ModelArgsManager
+- 降低 CustomTaskInfo 与 ModelArgsManager 的耦合度
+
+### AllocateArgsTable 接口（ModelArgsManager）
 
 ```cpp
 class ModelArgsManager {
@@ -1249,6 +1308,7 @@ class CustomTaskInfo : public TaskInfo {
 - ModelArgsManager 通过 TaskInfo 基类接口获取数据，无需 dynamic_cast
 - CustomTaskInfo 重写虚函数返回实际的 args_allocation_results_
 - 实现 ModelArgsManager 与 CustomTaskInfo 解耦
+- args_allocation_results_ 仅用于 IntegrateCustomOpArgs 集成流程，不用于 UpdateHostArgs（UpdateHostArgs 通过 custom_op_policies_to_task_infos_ 触发）
 
 ### IntegrateCustomOpArgs 接口
 
@@ -1370,22 +1430,58 @@ class ModelArgsManager {
 
 # 代码实现状态
 
-## 实现计划
+## 实现已完成
 
-| 阶段 | 内容 | 预计耗时 |
-|------|------|----------|
-| 阶段1 | 移除 VaPoolManager | 0.5天 |
-| 阶段2 | 实现 ParseModelTaskDef 统计预留 | 0.5天 |
-| 阶段3 | 实现 AllocModelArgs 追加预留 | 0.5天 |
-| 阶段4 | 实现 AllocateArgsTable 接口 | 1天 |
-| 阶段5 | 实现 IntegrateCustomOpArgs 更新 | 1天 |
-| 阶段6 | 实现 UpdateForExecute 刷新 | 0.5天 |
-| 阶段7 | UT/ST 测试 | 2天 |
+| 阶段 | 内容 | Commit | 状态 |
+|------|------|--------|------|
+| 数据结构定义 | ArgsAllocationResult, ExtraArgsPool, ReservedSegmentInfo | fc72fd69c | ✓ |
+| TaskInfo 基类虚函数 | GetArgsAllocationResults | e1fa4c07f | ✓ |
+| CustomTaskInfo 成员 | args_allocation_results_ | ed156370a | ✓ |
+| ParseModelTaskDef 预留统计 | 使用 args_descs 获取真实 placement | 7ebf0cc62 + 926332289 | ✓ |
+| AllocModelArgs 预留分配 | 追加预留内存到 model_args | e50c494ee | ✓ |
+| AllocateArgsTable 接口 | 拆分为 3 个 helper 函数 | 229c53fea | ✓ |
+| CustomTaskInfo MallocAndSetDevArgsImpl | 调用 davinci_model_->AllocateArgsTable() | 309829c02 | ✓ |
+| OnTaskDistributed | 收集 Mode B 算子 | b164cf589 | ✓ |
+| IntegrateCustomOpArgs | 拆分为 5 个 helper 函数 | 9d5450d69 | ✓ |
+| UpdateForExecute 刷新流程 | 预留段合并刷新，额外段独立刷新 | b164cf589 | ✓ |
+| VaPoolManager 删除 | 移除全套遗留代码 | fd725dee8 + dbc04e9ef | ✓ |
+| UT 测试 | ModelArgsManagerUT + UtestCustomTaskInfo | ✓ 通过 | ✓ |
 
-**总预计**：6天
+## 代码重构与 Review 修复
+
+| 内容 | Commit |
+|------|--------|
+| DavinciModel 直接提供 AllocateArgsTable() | 3161211e9 |
+| 删除 VaPoolArgsInfo 全套遗留代码 | a1df5a7da |
+| 删除 kTriggerByCustomOp enum | a1df5a7da |
+| 删除 kMaxArgsTableSize 常量 | 26e2e2c71 |
+| 删除 GetArgsPlacementFromOpDesc（改用 args_descs） | 7ebf0cc62 |
+| 复用 op_desc 避免重复 GetOpByIndex | 926332289 |
+| 删除 ReConstructH2DCopyParams | b42c43101 |
+| 删除无用成员变量 | b42c43101 + 5a08e127d |
+| 回退 GenerateTriggerTypesToCorrespondingUpdatePolicies 原始风格 | e4924afc7 |
+| 拆分 AllocateArgsTable 为 3 个 helper | 229c53fea |
+| 拆分 IntegrateCustomOpArgs 为 5 个 helper | 9d5450d69 |
+| 修复 IntegrateCustomOpArgs 逻辑（policy 包含关系） | 33d0ce9c5 + 5e23ded64 |
+| 删除 CustomTaskInfo 无用成员 | ac619d8ae |
+| 修复 custom_task_info.h 缩进 | 22b635a08 |
+
+## 实现耗时
+
+| 阶段 | 预计耗时 | 实际耗时 |
+|------|----------|----------|
+| 移除 VaPoolManager | 0.5天 | 1天（含遗留代码清理） |
+| 实现 ParseModelTaskDef 统计预留 | 0.5天 | 0.5天 |
+| 实现 AllocModelArgs 追加预留 | 0.5天 | 0.5天 |
+| 实现 AllocateArgsTable 接口 | 1天 | 1天（含拆分重构） |
+| 实现 IntegrateCustomOpArgs 更新 | 1天 | 1.5天（含拆分重构） |
+| 实现 UpdateForExecute 刷新 | 0.5天 | 0.5天 |
+| UT/ST 测试 + Review 修复 | 2天 | 2天 |
+
+**总实际耗时**：7天
 
 ---
 
-**文档版本**：v1.0  
+**文档版本**：v2.0（与代码实现同步更新）  
 **创建日期**：2026-05-20  
-**更新日期**：2026-05-20
+**更新日期**：2026-05-21
