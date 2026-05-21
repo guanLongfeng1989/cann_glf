@@ -4556,6 +4556,18 @@ std::pair<std::string, bool> TilingCodeGenImpl::GenConflictExprContextCode(
       code += "    auto " + symbol_name + " = group_tiling_data.get_" + symbol_name + "();\n";
       continue;
     }
+
+    bool is_arg_list_var = false;
+    for (const auto &axis : model_info.arg_list) {
+      if (axis->name == symbol_name) {
+        code += "    auto " + symbol_name + " = group_tiling_data.get_" + symbol_name + "();\n";
+        is_arg_list_var = true;
+        break;
+      }
+    }
+    if (is_arg_list_var) {
+      continue;
+    }
     return {"", false};
   }
   return {code, true};
