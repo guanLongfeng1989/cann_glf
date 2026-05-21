@@ -1866,15 +1866,48 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
 
     for (size_t policy = 0; policy < kUpdatePolicyEnd; ++policy) {
       auto &model_data = update_policies_to_model_data_[policy];
-      if (model_data == nullptr) {
+
+      const ModelArgs *model_arg = nullptr;
+      for (const auto &arg : model_args_) {
+        if (arg.placement == static_cast<ArgsPlacement>(placement_idx)) {
+          model_arg = &arg;
+          break;
+        }
+      }
+      if (model_arg == nullptr) {
         continue;
       }
 
-      for (auto &h2d_arg : model_data->h2d_copy_datas) {
-        if (h2d_arg.placement == static_cast<ArgsPlacement>(placement_idx)) {
-          h2d_arg.len += reserved_used;
-          GELOGI("[IntegrateCustomArgs] Expanded reserved h2d_copy: policy=%zu, placement=%zu, len=%zu",
-                 policy, placement_idx, h2d_arg.len);
+      if (model_data == nullptr) {
+        model_data = MakeUnique<ArgsUpdateData>();
+        H2DCopyArg h2d_arg;
+        h2d_arg.len = reserved_used;
+        h2d_arg.device_addr = model_arg->model_args_device_addr + info.start_offset;
+        h2d_arg.host_addr = model_arg->model_args_host_addr.get() + info.start_offset;
+        h2d_arg.placement = static_cast<ArgsPlacement>(placement_idx);
+        model_data->h2d_copy_datas.push_back(std::move(h2d_arg));
+        GELOGI("[IntegrateCustomArgs] Created reserved h2d_copy: policy=%zu, placement=%zu, len=%zu",
+               policy, placement_idx, reserved_used);
+      } else {
+        bool found = false;
+        for (auto &h2d_arg : model_data->h2d_copy_datas) {
+          if (h2d_arg.placement == static_cast<ArgsPlacement>(placement_idx)) {
+            h2d_arg.len += reserved_used;
+            found = true;
+            GELOGI("[IntegrateCustomArgs] Expanded reserved h2d_copy: policy=%zu, placement=%zu, len=%zu",
+                   policy, placement_idx, h2d_arg.len);
+            break;
+          }
+        }
+        if (!found) {
+          H2DCopyArg h2d_arg;
+          h2d_arg.len = reserved_used;
+          h2d_arg.device_addr = model_arg->model_args_device_addr + info.start_offset;
+          h2d_arg.host_addr = model_arg->model_args_host_addr.get() + info.start_offset;
+          h2d_arg.placement = static_cast<ArgsPlacement>(placement_idx);
+          model_data->h2d_copy_datas.push_back(std::move(h2d_arg));
+          GELOGI("[IntegrateCustomArgs] Added reserved h2d_copy: policy=%zu, placement=%zu, len=%zu",
+                 policy, placement_idx, reserved_used);
         }
       }
     }
