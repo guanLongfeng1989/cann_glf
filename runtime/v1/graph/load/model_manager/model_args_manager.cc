@@ -57,7 +57,6 @@ namespace {
   const std::string kAddrRefreshOpName = "UpdateModelParam_static_bin";
   const std::string kAddrRefreshOpType = "Data";
   constexpr uint32_t kModelLoadStage = 0;
-  constexpr int64_t kMaxArgsTableSize = 1 * 1024 * 1024;
 }
 namespace ge {
 rtMemType_t GetRtsMemoryType(const ArgsPlacement placement, const int64_t size) {
