@@ -39,14 +39,14 @@
 #include "subscriber/subscriber_utils.h"
 #include "runtime/gert_const_types.h"
 #include "graph/load/model_manager/davinci_model.h"
-#include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"
+#include "engine/ffts_plus/converter/runtime_v2_ffts_plus_proto_transfer.h"
 #include "engine/aicore/kernel/aicore_update_kernel.h"
 #include "register/ffts_node_calculater_registry.h"
 #include "graph/utils/tensor_utils.h"
 #include "utils/utils.h"
 #include "engine/aicore/kernel/mixl2_update_kernel.h" // todo: to be deleted
 #include "engine/aicpu/kernel/ffts_plus/aicpu_update_kernel.h" // todo: to be deleted
-#include "core/utils/executor_utils.h"
+#include "core/utils/runtime_v2_executor_utils.h"
 #include "kernel/known_subgraph/davinci_model_kernel.h"
 #include "graph/utils/attr_utils.h"
 #include "exe_graph/lowering/value_holder_utils.h"

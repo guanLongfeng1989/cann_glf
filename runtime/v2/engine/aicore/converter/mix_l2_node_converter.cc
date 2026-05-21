@@ -14,7 +14,7 @@
 #include "engine/ffts_plus/converter/ffts_plus_common.h"
 #include "engine/aicore/kernel/aicore_update_kernel.h"
 #include "register/ffts_node_calculater_registry.h"
-#include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"
+#include "engine/ffts_plus/converter/runtime_v2_ffts_plus_proto_transfer.h"
 #include "engine/aicore/fe_rt2_common.h"
 #include "graph_builder/bg_memory.h"
 #include "graph_builder/bg_tiling.h"

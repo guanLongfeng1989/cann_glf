@@ -22,7 +22,7 @@
 #include "common/math/math_util.h"
 #include "common/sgt_slice_type.h"
 #include "exe_graph/runtime/tensor.h"
-#include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"
+#include "engine/ffts_plus/converter/runtime_v2_ffts_plus_proto_transfer.h"
 #include "core/executor/multi_thread_topological/executor/schedule/producer/producers/kernel_tags/critical_section_config.h"
 namespace gert {
 namespace kernel {

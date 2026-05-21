@@ -15,7 +15,7 @@
 #include <vector>
 #include <queue>
 #include <stack>
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 namespace {

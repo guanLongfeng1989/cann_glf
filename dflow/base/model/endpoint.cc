@@ -12,7 +12,7 @@
 #include <iomanip>
 #include <google/protobuf/text_format.h>
 #include "common/types.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "common/util/mem_utils.h"
 #include "dflow/inc/data_flow/model/pne_model.h"
 #include "common/checker.h"

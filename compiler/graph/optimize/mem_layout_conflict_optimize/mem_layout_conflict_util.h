@@ -16,7 +16,7 @@
 #include <bitset>
 #include "mem_layout_conflict_optimizer.h"
 #include "graph/graph.h"
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 #include "graph/node.h"
 #include "framework/common/ge_types.h"
 

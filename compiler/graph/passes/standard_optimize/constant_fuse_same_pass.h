@@ -17,7 +17,7 @@
 #include <vector>
 #include "graph_metadef/graph/aligned_ptr.h"
 #include "graph/types.h"
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 struct SameConstKey {

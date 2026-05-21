@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 #include "graph/utils/cycle_detector.h"
 
 namespace ge {

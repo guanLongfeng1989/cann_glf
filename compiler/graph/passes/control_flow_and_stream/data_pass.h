@@ -12,7 +12,7 @@
 #define GE_GRAPH_PASSES_DATA_PASS_H_
 
 #include "graph/graph.h"
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 class DataPass : public GraphPass {

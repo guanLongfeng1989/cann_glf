@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef FUSION_ENGINE_UTILS_COMMON_PLUGIN_MANAGER_H_
-#define FUSION_ENGINE_UTILS_COMMON_PLUGIN_MANAGER_H_
+#ifndef NN_PLUGIN_MANAGER_H_
+#define NN_PLUGIN_MANAGER_H_
 
 #include <functional>
 #include <iostream>
@@ -87,4 +87,4 @@ class PluginManager {
 };
 using PluginManagerPtr = std::shared_ptr<fe::PluginManager>;
 }  // namespace fe
-#endif  // FUSION_ENGINE_UTILS_COMMON_PLUGIN_MANAGER_H_
+#endif  // NN_PLUGIN_MANAGER_H_

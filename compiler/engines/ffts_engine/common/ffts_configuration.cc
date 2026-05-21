@@ -16,7 +16,7 @@
 #include "inc/ffts_log.h"
 #include "inc/ffts_type.h"
 #include "common/fe_type_utils.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "common/aicore_util_constants.h"
 #include "ge/ge_api_types.h"
 #include "graph/ge_context.h"

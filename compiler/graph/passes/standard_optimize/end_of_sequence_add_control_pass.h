@@ -12,7 +12,7 @@
 #define GE_GRAPH_PASSES_END_OF_SEQUENCE_ADD_CONTROL_EDGE_PASS_H_
 
 #include "graph/graph.h"
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 class EndOfSequenceAddControlPass : public GraphPass {

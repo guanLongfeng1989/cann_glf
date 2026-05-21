@@ -14,7 +14,7 @@
 #include "runtime/rt_ffts_plus.h"
 #include "runtime/rt_ffts_plus_define.h"
 #include "register/kernel_registry_impl.h"
-#include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"
+#include "engine/ffts_plus/converter/runtime_v2_ffts_plus_proto_transfer.h"
 #include "graph/ge_error_codes.h"
 #include "graph/types.h"
 #include "common/checker.h"

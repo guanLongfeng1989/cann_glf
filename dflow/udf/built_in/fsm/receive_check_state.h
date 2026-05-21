@@ -12,7 +12,7 @@
 #define UDF_BUILT_IN_FSM_RECEIVE_CHECK_STATE_H
 
 #include "fsm/base_state.h"
-#include "llm_common/llm_common.h"
+#include "llm_common/llm_llm_common.h"
 
 namespace FlowFunc {
 class ReceiveCheckState : public BaseState {

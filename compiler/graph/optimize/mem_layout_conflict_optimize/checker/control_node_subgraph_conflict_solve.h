@@ -12,7 +12,7 @@
 #define GE_GRAPH_CONTROL_NODE_SUBGRAPH_CONFLICT_SOLVE_H_
 
 #include "graph/graph.h"
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 #include "framework/common/ge_types.h"
 
 namespace ge {

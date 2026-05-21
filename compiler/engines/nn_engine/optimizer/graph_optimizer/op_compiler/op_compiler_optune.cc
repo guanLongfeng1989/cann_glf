@@ -10,7 +10,7 @@
 
 #include "graph_optimizer/op_compiler/op_compiler_optune.h"
 #include "graph_optimizer/op_compiler/op_format_tune.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "graph/compute_graph.h"
 
 namespace fe {

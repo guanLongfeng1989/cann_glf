@@ -12,7 +12,7 @@
 #include "caching_mem_allocator.h"
 #include "common/checker.h"
 #include "common/plugin/ge_make_unique_util.h"
-#include "core/utils/tensor_utils.h"
+#include "core/utils/runtime_v2_tensor_utils.h"
 #include "utils/utils.h"
 #include "core/debug/kernel_tracing.h"
 #include "multi_stream_mem_block_helper.h"

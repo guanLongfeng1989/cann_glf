@@ -12,7 +12,7 @@
 #define UDF_BUILT_IN_FSM_SEND_STATE_H
 
 #include "fsm/base_state.h"
-#include "llm_common/llm_common.h"
+#include "llm_common/llm_llm_common.h"
 #include "flow_func/flow_msg.h"
 
 namespace FlowFunc {

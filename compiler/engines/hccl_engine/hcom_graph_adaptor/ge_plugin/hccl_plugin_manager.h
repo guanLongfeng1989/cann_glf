@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef HCOM_PLUGIN_MANAGER_H
-#define HCOM_PLUGIN_MANAGER_H
+#ifndef HCCL_PLUGIN_MANAGER_H_
+#define HCCL_PLUGIN_MANAGER_H_
 
-#endif
+#endif  // HCCL_PLUGIN_MANAGER_H_

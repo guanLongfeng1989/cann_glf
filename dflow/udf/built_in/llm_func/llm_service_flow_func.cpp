@@ -12,7 +12,7 @@
 #include "flow_func/flow_func_log.h"
 #include "flow_func/meta_flow_func.h"
 #include "llm_common/statistic_manager.h"
-#include "llm_common/llm_common.h"
+#include "llm_common/llm_llm_common.h"
 #include "flow_func/flow_func_timer.h"
 #include "entity/llm_comm_entity_mgr.h"
 

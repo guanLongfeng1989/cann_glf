@@ -16,7 +16,7 @@
 #include <vector>
 #include "entity/llm_comm_entity.h"
 #include "fsm/state_define.h"
-#include "llm_common/llm_common.h"
+#include "llm_common/llm_llm_common.h"
 
 namespace FlowFunc {
 class LlmCommEntityMgr {

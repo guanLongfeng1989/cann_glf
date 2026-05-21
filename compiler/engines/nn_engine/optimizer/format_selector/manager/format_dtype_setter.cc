@@ -11,7 +11,7 @@
 #include "format_selector/manager/format_dtype_setter.h"
 #include "common/configuration.h"
 #include "common/fe_thread_pool.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "register/graph_optimizer/fusion_common/fusion_turbo.h"
 namespace fe {
 namespace {

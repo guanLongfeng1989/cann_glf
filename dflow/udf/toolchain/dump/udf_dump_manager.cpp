@@ -14,7 +14,7 @@
 #include <thread>
 #include "flow_func/flow_func_dumper.h"
 #include "common/udf_log.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "udf_dump.h"
 
 namespace FlowFunc {

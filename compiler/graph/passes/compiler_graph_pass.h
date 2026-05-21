@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef GE_INC_GRAPH_PASS_H_
-#define GE_INC_GRAPH_PASS_H_
+#ifndef COMPILER_GRAPH_PASS_H_
+#define COMPILER_GRAPH_PASS_H_
 
 #include <string>
 
@@ -19,7 +19,7 @@
 #include "graph/compute_graph.h"
 #include "register/optimization_option_registry.h"
 #include "graph/utils/graph_utils.h"
-#include "graph/passes/pass.h"
+#include "graph/passes/compiler_pass.h"
 #include "base/err_msg.h"
 
 namespace ge {
@@ -47,4 +47,4 @@ struct ComputeGraphCompareKey
 };
 }  // namespace ge
 
-#endif  // GE_INC_GRAPH_PASS_H_
+#endif  // COMPILER_GRAPH_PASS_H_
