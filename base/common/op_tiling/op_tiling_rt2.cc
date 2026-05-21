@@ -14,7 +14,7 @@
 #include "common/checker.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "common/sgt_slice_type.h"
-#include "common/util.h"
+#include "common/framework_util.h"
 #include "graph/def_types.h"
 #include "graph/op_desc.h"
 #include "graph/compute_graph.h"

@@ -12,7 +12,7 @@
 #define GE_COMMON_DUMP_OPDEBUG_REGISTER_H_
 
 #include <map>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/dump/data_dumper.h"
 
 namespace ge {

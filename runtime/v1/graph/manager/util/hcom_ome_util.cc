@@ -12,9 +12,9 @@
 
 #include <set>
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/framework_types_internal.h"
-#include "common/math/math_util.h"
+#include "common/math/base_math_util.h"
 #include "framework/common/op/ge_op_utils.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/type_utils.h"

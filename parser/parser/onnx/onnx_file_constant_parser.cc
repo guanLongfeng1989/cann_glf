@@ -15,7 +15,7 @@
 #include "graph/ge_tensor.h"
 #include "parser/common/op_parser_factory.h"
 #include "parser/onnx/onnx_util.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "framework/common/framework_types_internal.h"
 #include "base/err_msg.h"
 

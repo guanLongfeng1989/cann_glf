@@ -17,12 +17,12 @@
 #include <iostream>
 #include <array>
 #include "common/checker.h"
-#include "common/math/math_util.h"
+#include "common/math/base_math_util.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "common/screen_printer.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
-#include "framework/common/util.h"
+#include "framework/common/debug/framework_log.h"
+#include "framework/common/framework_util.h"
 #include "graph/def_types.h"
 #include "base/err_msg.h"
 

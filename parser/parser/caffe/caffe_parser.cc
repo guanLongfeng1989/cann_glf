@@ -27,7 +27,7 @@
 #include "parser/common/acl_graph_parser_util.h"
 #include "common/op_map.h"
 #include "base/err_msg.h"
-#include "common/string_util.h"
+#include "common/framework_string_util.h"
 #include "graph/operator_factory.h"
 #include "parser/caffe_parser.h"
 
@@ -51,7 +51,7 @@
 #include "register/register_fmk_types.h"
 #include "mmpa/mmpa_api.h"
 #include "parser/common/parser_utils.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "common/checker.h"
 #include "base/err_msg.h"
 

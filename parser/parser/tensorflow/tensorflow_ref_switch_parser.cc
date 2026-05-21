@@ -13,7 +13,7 @@
 #include "parser/common/op_def/ir_pb_converter.h"
 #include "parser/common/op_def/ref_switch_operator.h"
 #include "parser/common/op_parser_factory.h"
-#include "parser/common/util.h"
+#include "parser/common/parser_util.h"
 
 using domi::tensorflow::DataType;
 using domi::tensorflow::DT_FLOAT;

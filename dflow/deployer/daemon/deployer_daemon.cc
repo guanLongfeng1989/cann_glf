@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/config/configurations.h"
 #include "daemon/model_deployer_daemon.h"
 

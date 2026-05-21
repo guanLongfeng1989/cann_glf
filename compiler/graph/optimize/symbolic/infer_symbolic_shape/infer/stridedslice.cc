@@ -9,8 +9,8 @@
  */
 
 #include <numeric>
-#include "common/util/mem_utils.h"
-#include "common/util.h"
+#include "common/util/ge_common_mem_utils.h"
+#include "common/framework_util.h"
 #include "common/checker.h"
 #include "framework/common/framework_types_internal.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"

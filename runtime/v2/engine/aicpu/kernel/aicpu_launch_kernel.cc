@@ -15,7 +15,7 @@
 #include "aicpu_ext_info_handle.h"
 #include "graph/ge_error_codes.h"
 #include "register/kernel_registry.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "exe_graph/runtime/tensor.h"
 #include "kernel/memory/mem_block.h"
 #include "aicpu_engine_struct.h"

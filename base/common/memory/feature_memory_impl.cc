@@ -12,7 +12,7 @@
 
 #include "ge/ge_feature_memory.h"
 #include "common/checker.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 
 namespace ge {
 FeatureMemory::~FeatureMemory() = default;

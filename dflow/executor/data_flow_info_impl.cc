@@ -10,7 +10,7 @@
 
 #include "ge/ge_data_flow_api.h"
 #include "common/checker.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "framework/common/debug/ge_log.h"
 #include "securec.h"
 #include "data_flow_info_utils.h"

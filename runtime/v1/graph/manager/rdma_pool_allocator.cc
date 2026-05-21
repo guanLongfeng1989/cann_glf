@@ -11,13 +11,13 @@
 #include "graph/manager/rdma_pool_allocator.h"
 
 #include "graph/types.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/debug/ge_log.h"
 #include "graph/def_types.h"
 #include "graph/ge_context.h"
 #include "runtime/dev.h"
 #include "graph/manager/mem_manager.h"
-#include "common/math/math_util.h"
+#include "common/math/base_math_util.h"
 #include "graph_metadef/common/ge_common/util.h"
  #include "acl/acl_rt.h"
 

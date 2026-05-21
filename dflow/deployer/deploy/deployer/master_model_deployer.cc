@@ -11,7 +11,7 @@
 #include "deploy/deployer/master_model_deployer.h"
 #include <algorithm>
 #include <future>
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
 #include "common/thread_pool/thread_pool.h"
 #include "deploy/deployer/heterogeneous_model_deployer.h"

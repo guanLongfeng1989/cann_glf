@@ -15,7 +15,7 @@
 #include "graph/ge_error_codes.h"
 #include "graph/def_types.h"
 #include "register/kernel_registry.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "exe_graph/runtime/tensor.h"
 #include "kernel/memory/mem_block.h"
 #include "kernel/memory/multi_stream_mem_block.h"

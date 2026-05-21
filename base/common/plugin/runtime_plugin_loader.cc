@@ -10,7 +10,7 @@
 
 #include "common/plugin/runtime_plugin_loader.h"
 #include "mmpa/mmpa_api.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "common/plugin/ge_make_unique_util.h"
 
 namespace ge {

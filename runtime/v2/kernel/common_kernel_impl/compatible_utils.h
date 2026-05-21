@@ -13,7 +13,7 @@
 #include "graph/op_desc.h"
 #include "graph/detail/model_serialize_imp.h"
 #include "proto/ge_ir.pb.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph_metadef/common/ge_common/util.h"
 
 namespace gert {

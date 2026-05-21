@@ -18,11 +18,11 @@
 #include <memory>
 #include <vector>
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/ge_types.h"
-#include "framework/common/string_util.h"
+#include "framework/common/framework_string_util.h"
 #include "framework/common/framework_types_internal.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "ge/ge_api_types.h"
 #include "graph/compute_graph.h"
 #include "graph/manager/graph_manager_utils.h"

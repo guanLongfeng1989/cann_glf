@@ -10,7 +10,7 @@
 
 #include "executor/cpu_sched_model_builder.h"
 #include "securec.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/debug/ge_log.h"
 #include "graph/def_types.h"
 #include "common/dump/dump_manager.h"

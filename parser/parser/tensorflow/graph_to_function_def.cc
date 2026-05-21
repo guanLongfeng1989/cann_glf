@@ -30,7 +30,7 @@ limitations under the License.
 #include "framework/omg/parser/parser_types.h"
 #include "parser/common/acl_graph_parser_util.h"
 #include "common/types_map.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "graph/op_desc.h"
 #include "base/err_msg.h"
 #include "graph/utils/attr_utils.h"

@@ -27,7 +27,7 @@
 #include "common/ge_common/string_util.h"
 #include "common/ge_common/ge_types.h"
 #include "graph/utils/tensor_utils.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph/utils/op_type_utils.h"
 #include <ge_local_context.h>
 

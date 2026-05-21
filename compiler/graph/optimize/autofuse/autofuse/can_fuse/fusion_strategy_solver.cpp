@@ -11,7 +11,7 @@
 #include "fusion_strategy_solver.h"
 #include "utils/auto_fuse_config.h"
 
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/checker.h"
 #include "common/ge_common/ge_types.h"
 #include "attribute_group/attr_group_symbolic_desc.h"

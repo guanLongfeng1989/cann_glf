@@ -22,7 +22,7 @@
 #include "framework/common/ge_inner_error_codes.h"
 #include "framework/omg/omg_inner_types.h"
 #include "graph/preprocess/multi_batch_options.h"
-#include "framework/common/string_util.h"
+#include "framework/common/framework_string_util.h"
 #include "graph/gnode.h"
 
 namespace ge {

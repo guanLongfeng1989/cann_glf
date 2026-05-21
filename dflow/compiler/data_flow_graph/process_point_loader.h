@@ -11,7 +11,7 @@
 #ifndef AIR_COMPILER_PNE_DATA_FLOW_GRAPH_PROCESS_POINT_LOADER_H
 #define AIR_COMPILER_PNE_DATA_FLOW_GRAPH_PROCESS_POINT_LOADER_H
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "dflow/compiler/data_flow_graph/compile_config_json.h"
 #include "dflow/compiler/data_flow_graph/data_flow_graph.h"
 #include "dflow/compiler/data_flow_graph/function_compile.h"

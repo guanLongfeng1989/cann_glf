@@ -17,7 +17,7 @@
 #include "exe_graph/runtime/atomic_clean_tiling_context.h"
 #include "common/share_graph.h"
 #include "platform/platform_infos_def.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 
 namespace gert {
 class TilingContextBuilderUT : public testing::Test {};

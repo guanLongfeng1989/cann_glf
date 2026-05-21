@@ -15,7 +15,7 @@
 #include "graph/ge_error_codes.h"
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "graph/load/model_manager/model_manager.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "runtime/dev.h"
 #include "runtime/context.h"
 

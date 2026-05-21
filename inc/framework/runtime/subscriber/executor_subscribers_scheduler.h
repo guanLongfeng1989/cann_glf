@@ -20,7 +20,7 @@
 #include "global_tracer.h"
 #include "graph/any_value.h"
 #include "framework/runtime/exe_graph_executor.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 
 namespace gert {
 class VISIBILITY_EXPORT ExecutorSubscribersScheduler {
