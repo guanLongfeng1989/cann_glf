@@ -9,6 +9,9 @@
  */
 
 #include "exe_graph/runtime/eager_op_execution_context.h"
+#include "exe_graph/runtime/annotated_kernel_args_impl.h"
+#include "exe_graph/runtime/kernel_args.h"
+#include "framework/runtime/args_handler.h"
 #include "graph/utils/op_desc_utils.h"
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "common/checker.h"
@@ -109,16 +112,44 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
   GE_ASSERT_NOTNULL(gert_allocator);
 
   auto additional_output_start = GetAdditionalOutputStartIndex();
-  auto memory_vec =
-      GetOutputPointer<std::vector<GertMemBlock *>>(additional_output_start + static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
+  GE_ASSERT_TRUE(additional_output_start >= 0);
+  auto memory_vec = GetOutputPointer<std::vector<GertMemBlock *>>(
+      static_cast<size_t>(additional_output_start) + static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
   GE_ASSERT_NOTNULL(memory_vec);
+
+  auto raw_addr_vec = GetOutputPointer<std::vector<uintptr_t>>(
+      static_cast<size_t>(additional_output_start) + static_cast<size_t>(AdditionalOutputIndex::kWorkSpaceRawAddr));
+  GE_ASSERT_NOTNULL(raw_addr_vec);
 
   size_t aligned_size = size;
   GE_ASSERT_TRUE(!ge::RoundUpOverflow(size, kMemAlignment, aligned_size));
   auto mem_block = gert_allocator->Malloc(aligned_size);
   GE_ASSERT_NOTNULL(mem_block);
   (void)memory_vec->emplace_back(mem_block);
+  (void)raw_addr_vec->emplace_back(reinterpret_cast<uintptr_t>(mem_block->GetAddr()));
   return mem_block->GetAddr();
+}
+
+KernelArgs* EagerOpExecutionContext::MallocAndSetDevArgs(AnnotatedKernelArgs &args) {
+  auto additional_start_index = GetAdditionalInputStartIndex();
+  GE_ASSERT_TRUE(additional_start_index >= 0);
+
+  auto *handler = GetInputValue<ArgsHandler *>(
+      additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kArgsHandler));
+  GE_ASSERT_NOTNULL(handler);
+
+  return handler->MallocAndSetDevArgs(args);
+}
+
+KernelArgs* EagerOpExecutionContext::MallocAndSetDevArgs(void *host_args, size_t args_size) {
+  auto additional_start_index = GetAdditionalInputStartIndex();
+  GE_ASSERT_TRUE(additional_start_index >= 0);
+
+  auto *handler = GetInputValue<ArgsHandler *>(
+      additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kArgsHandler));
+  GE_ASSERT_NOTNULL(handler);
+
+  return handler->MallocAndSetDevArgs(host_args, args_size);
 }
 
 }  // namespace gert
