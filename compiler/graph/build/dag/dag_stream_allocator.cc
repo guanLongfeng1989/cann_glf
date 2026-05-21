@@ -29,12 +29,15 @@ void BuildNodeIdMaps(DAGGraph &graph,
 
 void BuildHopcroftKarpGraph(const std::map<std::shared_ptr<DAGNode>, int32_t> &node_to_id,
                              HopcroftKarp &hk, int32_t node_num) {
-  for (auto &entry : node_to_id) {
-    auto &src = entry.first;
+  for (const auto &entry : node_to_id) {
+    const auto &src = entry.first;
     int32_t u = entry.second;
-    for (auto &dst : src->GetOutputNodes()) {
-      int32_t v = node_to_id[dst];
-      hk.AddEdge(u, v + node_num, 1);
+    for (const auto &dst : src->GetOutputNodes()) {
+      auto it = node_to_id.find(dst);
+      if (it != node_to_id.end()) {
+        int32_t v = it->second;
+        hk.AddEdge(u, v + node_num, 1);
+      }
     }
   }
 }
@@ -52,8 +55,7 @@ std::vector<std::vector<int32_t>> ConvertRoutesToIndexRoutes(
   return index_routes;
 }
 
-void AssignStreamIds(DAGGraph &graph,
-                     const std::vector<std::vector<int32_t>> &routes,
+void AssignStreamIds(const std::vector<std::vector<int32_t>> &routes,
                      const std::vector<int32_t> &logical_to_physical,
                      const std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node,
                      StreamAllocConfig &config) {
@@ -61,18 +63,21 @@ void AssignStreamIds(DAGGraph &graph,
     int32_t physical_stream_idx = logical_to_physical[logical_stream_idx];
     int64_t new_stream_id = config.base_stream_id + physical_stream_idx;
 
-    std::string node_ids_str = "";
-    for (auto& node_id : routes[logical_stream_idx]) {
-      auto node = id_to_node[node_id];
-      node_ids_str += (std::to_string(node->GetTopoId()) + " ");
-      node->SetStreamId(new_stream_id);
+    std::string node_ids_str;
+    for (const auto node_id : routes[logical_stream_idx]) {
+      auto it = id_to_node.find(node_id);
+      if (it != id_to_node.end()) {
+        const auto &node = it->second;
+        node_ids_str += (std::to_string(node->GetTopoId()) + " ");
+        node->SetStreamId(new_stream_id);
+      }
     }
     MINIDAG_LOG_INFO("logical stream %zu merged to physical stream %d, set as %ld, nodes: %s",
            logical_stream_idx, physical_stream_idx, new_stream_id, node_ids_str.c_str());
   }
 
   int32_t max_stream = 0;
-  for (auto stream : logical_to_physical) {
+  for (const auto stream : logical_to_physical) {
     max_stream = std::max(max_stream, stream + 1);
   }
   config.required_streams = max_stream;
@@ -110,7 +115,7 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
     return;
   }
 
-  AssignStreamIds(graph, routes, logical_to_physical, id_to_node, config);
+  AssignStreamIds(routes, logical_to_physical, id_to_node, config);
   MINIDAG_LOG_INFO("cv logical stream num:%zu, merged physical stream num:%ld",
          routes.size(), config.required_streams);
 }

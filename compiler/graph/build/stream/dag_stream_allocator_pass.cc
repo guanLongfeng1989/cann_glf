@@ -150,43 +150,6 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
 
     return SUCCESS;
 }
-    auto colon_pos = multi_stream_mode.find(':');
-    std::string algo_name = (colon_pos != std::string::npos)
-        ? multi_stream_mode.substr(0UL, colon_pos)
-        : "";
-
-    // 环境变量 MINIDAG_MERGE_STRATEGY 覆写策略
-    const char* strategy_str = std::getenv("MINIDAG_MERGE_STRATEGY");
-    std::string effective_strategy = (strategy_str != nullptr) ? std::string(strategy_str) : algo_name;
-    if (effective_strategy == "MainStream") {
-        config.merge_strategy = minidag::CvStreamMergeStrategy::kMainStream;
-        GELOGI("Use MainStream merge strategy (from %s)",
-               (strategy_str != nullptr) ? "MINIDAG_MERGE_STRATEGY" : "ge.autoMultistreamParallelMode");
-    } else if (effective_strategy == "LoadBalance") {
-        config.merge_strategy = minidag::CvStreamMergeStrategy::kLoadBalance;
-        GELOGI("Use LoadBalance merge strategy (from %s)",
-               (strategy_str != nullptr) ? "MINIDAG_MERGE_STRATEGY" : "ge.autoMultistreamParallelMode");
-    } else {
-        config.merge_strategy = minidag::CvStreamMergeStrategy::kLoadBalance;
-        GELOGI("Use default LoadBalance merge strategy (effective_strategy=%s)",
-               effective_strategy.empty() ? "not set" : effective_strategy.c_str());
-    }
-    minidag::DagStreamAllocator::ByPathCover(*dag, config);
-
-    // 6. 分配物理流并更新context
-    for (int64_t i = 0; i < config.required_streams; ++i) {
-        (void)context.AllocateNextStreamId();
-    }
-
-    // 7. 写回GE图
-    ret = minidag::DAGAdapter::RefreshStreamIdsToGE(*dag, graph, context);
-    if (ret != GRAPH_SUCCESS) {
-        GELOGE(FAILED, "RefreshStreamIdsToGE failed: ret=%d", ret);
-        return FAILED;
-    }
-
-return SUCCESS;
-}
 
 }  // namespace ge
 
