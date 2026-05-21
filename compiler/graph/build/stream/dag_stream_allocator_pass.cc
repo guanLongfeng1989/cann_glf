@@ -79,7 +79,6 @@ minidag::CvStreamMergeStrategy ParseMergeStrategy(const std::string &multi_strea
 
     const char* strategy_str = std::getenv("MINIDAG_MERGE_STRATEGY");
     std::string effective_strategy = (strategy_str != nullptr) ? std::string(strategy_str) : algo_name;
-
     if (effective_strategy == "MainStream") {
         GELOGI("Use MainStream merge strategy (from %s)",
                (strategy_str != nullptr) ? "MINIDAG_MERGE_STRATEGY" : "ge.autoMultistreamParallelMode");

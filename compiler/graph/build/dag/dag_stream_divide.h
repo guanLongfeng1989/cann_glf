@@ -18,6 +18,12 @@
 
 constexpr int kInf = 0x3f3f3f3f;
 constexpr int64_t kMaxNode = 1000000;
+static constexpr int kSourceNodeId = 0;
+static constexpr int kNodeSplitFactor = 2;
+static constexpr int kSinkOffset = 1;
+static constexpr int kEdgePairSize = 2;
+static constexpr int kForwardEdgeOffset = 2;
+static constexpr int kBackwardEdgeOffset = 1;
 
 struct Edge {
   int from_;
@@ -28,13 +34,12 @@ struct Edge {
 };
 
 class HopcroftKarp {
-
 public:
   explicit HopcroftKarp(int node_count) {
     node_num_ = node_count;
-    n_ = node_num_ * 2 + 2;
-    s_ = 0;
-    t_ = node_num_ * 2 + 1;
+    n_ = node_num_ * kNodeSplitFactor + kEdgePairSize;
+    s_ = kSourceNodeId;
+    t_ = node_num_ * kNodeSplitFactor + kSinkOffset;
     edges_.clear();
     G_.resize(n_ + 1);
     vis_.resize(n_ + 1, false);
@@ -51,8 +56,8 @@ public:
     edges_.push_back(Edge(to, from, 0, 0));
 
     edge_num_ = edges_.size();
-    G_[from].push_back(edge_num_ - 2);
-    G_[to].push_back(edge_num_ - 1);
+    G_[from].push_back(edge_num_ - kForwardEdgeOffset);
+    G_[to].push_back(edge_num_ - kBackwardEdgeOffset);
   }
 
   bool BFS() {

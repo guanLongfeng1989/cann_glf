@@ -16,6 +16,7 @@
 
 namespace minidag {
 namespace {
+static constexpr int32_t kDefaultMaxPhysicalStreams = 8;
 void BuildNodeIdMaps(DAGGraph &graph,
                       std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node,
                       std::map<std::shared_ptr<DAGNode>, int32_t> &node_to_id) {
@@ -106,7 +107,7 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
 
   CvStreamMergeOptions options;
   options.physical_stream_limit = (config.max_stream_id >= 0)
-                                   ? static_cast<int32_t>(config.max_stream_id + 1) : 8;
+                                   ? static_cast<int32_t>(config.max_stream_id + 1) : kDefaultMaxPhysicalStreams;
   options.strategy = config.merge_strategy;
   CvStreamMerger merger(options);
   std::vector<int32_t> logical_to_physical;
