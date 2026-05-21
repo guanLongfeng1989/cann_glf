@@ -2,7 +2,7 @@
 
 ## 样例概述
 
-- 构图入口：`GE构图 + Session::RunGraph`
+- 构图入口：`GE`
 - 算子编成语言：`Ascend C`
 - 编译方式：`.asc` 与 `.cpp` 同 target 编译`
 - 模型下沉能力：`不涉及`
