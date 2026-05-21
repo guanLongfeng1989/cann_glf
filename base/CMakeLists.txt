@@ -330,6 +330,7 @@ target_link_libraries(ge_common_base
         exe_graph
         lowering
         $<$<AND:$<NOT:$<BOOL:${MDC_COMPILE_RUNTIME}>>,$<NOT:$<STREQUAL:${PRODUCT},ascend031>>,$<NOT:$<STREQUAL:${ENABLE_TEST},True>>>:atrace_share>
+        crypto_static
         -Wl,--as-needed
         json
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
@@ -395,6 +396,7 @@ target_link_libraries(ge_common_static PRIVATE
     json
     ascend_dump
     c_sec
+    crypto_static
     $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
     -ldl
 )
@@ -524,6 +526,7 @@ target_link_libraries(ge_common_base
         platform
         static_mmpa
         $<$<AND:$<NOT:$<BOOL:${MDC_COMPILE_RUNTIME}>>,$<NOT:$<STREQUAL:${PRODUCT},ascend031>>,$<NOT:$<STREQUAL:${ENABLE_TEST},True>>>:atrace_share>
+        crypto_static
         -Wl,--as-needed
         json
         -lrt
