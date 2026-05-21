@@ -15,62 +15,48 @@
 #include <map>
 
 namespace minidag {
-void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config) {
-  MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld",
-                   graph.GetName().c_str(), graph.GetNodeCount(),
-                   config.max_stream_id, config.base_stream_id);
-  // 1. 构建节点ID映射（为路径覆盖算法建立节点索引）
+namespace {
+void BuildNodeIdMaps(DAGGraph &graph,
+                      std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node,
+                      std::map<std::shared_ptr<DAGNode>, int32_t> &node_to_id) {
   auto all_nodes = graph.GetAllNodes();
-  int32_t node_num = static_cast<int32_t>(all_nodes.size());
-  std::map<int32_t, std::shared_ptr<DAGNode>> id_to_node;
-  std::map<std::shared_ptr<DAGNode>, int32_t> node_to_id;
-  int32_t id = 1;  // 1-based索引便于二分图匹配
+  int32_t id = 1;
   for (auto &node : all_nodes) {
     id_to_node[id] = node;
     node_to_id[node] = id++;
   }
+}
 
-  // 2. 构建DAG边的二分图表示（用于计算最小路径覆盖）
-  HopcroftKarp hk(node_num);
-  for (auto &src : all_nodes) {
-    int32_t u = node_to_id[src];
+void BuildHopcroftKarpGraph(const std::map<std::shared_ptr<DAGNode>, int32_t> &node_to_id,
+                             HopcroftKarp &hk, int32_t node_num) {
+  for (auto &entry : node_to_id) {
+    auto &src = entry.first;
+    int32_t u = entry.second;
     for (auto &dst : src->GetOutputNodes()) {
       int32_t v = node_to_id[dst];
-      // 拆点二分图：左部为源节点，右部为目标节点（偏移node_num）
       hk.AddEdge(u, v + node_num, 1);
     }
   }
+}
 
-  // 3. 计算最小路径覆盖
-  hk.MinStreamCover();
-  auto routes = hk.GetRoutes();  // 返回1-based节点索引路由
-
-  // 4. 转换为0-based节点索引路由（供流合并算法使用）
+std::vector<std::vector<int32_t>> ConvertRoutesToIndexRoutes(
+    const std::vector<std::vector<int32_t>> &routes) {
   std::vector<std::vector<int32_t>> index_routes;
   for (auto &route : routes) {
     std::vector<int32_t> converted_route;
     for (auto &node_id : route) {
-      // 算法内部使用1-based索引，转为0-based索引与DAGGraph一致
       converted_route.push_back(node_id - 1);
     }
     index_routes.push_back(converted_route);
   }
+  return index_routes;
+}
 
-  // 5. 配置并运行CvStreamMerger
-  CvStreamMergeOptions options;
-  options.physical_stream_limit = (config.max_stream_id >= 0)
-                                   ? static_cast<int32_t>(config.max_stream_id + 1)
-                                   : 8;  // 默认8个物理流
-  options.strategy = config.merge_strategy;
-  CvStreamMerger merger(options);
-  std::vector<int32_t> logical_to_physical;
-  auto status = merger.Merge(graph, index_routes, logical_to_physical);
-  if (status != graphStatus::SUCCESS) {
-    MINIDAG_LOG_ERROR("CvStreamMerger failed, ByPathCover abort");
-    return;
-  }
-
-  // 6. 分配stream_id（base_stream_id + physical_stream_idx）
+void AssignStreamIds(DAGGraph &graph,
+                     const std::vector<std::vector<int32_t>> &routes,
+                     const std::vector<int32_t> &logical_to_physical,
+                     const std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node,
+                     StreamAllocConfig &config) {
   for (size_t logical_stream_idx = 0; logical_stream_idx < routes.size(); ++logical_stream_idx) {
     int32_t physical_stream_idx = logical_to_physical[logical_stream_idx];
     int64_t new_stream_id = config.base_stream_id + physical_stream_idx;
@@ -85,12 +71,46 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
            logical_stream_idx, physical_stream_idx, new_stream_id, node_ids_str.c_str());
   }
 
-  // 7. 计算required_streams
   int32_t max_stream = 0;
   for (auto stream : logical_to_physical) {
     max_stream = std::max(max_stream, stream + 1);
   }
   config.required_streams = max_stream;
+}
+}  // namespace
+
+void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config) {
+  MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld",
+                   graph.GetName().c_str(), graph.GetNodeCount(),
+                   config.max_stream_id, config.base_stream_id);
+
+  auto all_nodes = graph.GetAllNodes();
+  int32_t node_num = static_cast<int32_t>(all_nodes.size());
+
+  std::map<int32_t, std::shared_ptr<DAGNode>> id_to_node;
+  std::map<std::shared_ptr<DAGNode>, int32_t> node_to_id;
+  BuildNodeIdMaps(graph, id_to_node, node_to_id);
+
+  HopcroftKarp hk(node_num);
+  BuildHopcroftKarpGraph(node_to_id, hk, node_num);
+
+  hk.MinStreamCover();
+  auto routes = hk.GetRoutes();
+
+  auto index_routes = ConvertRoutesToIndexRoutes(routes);
+
+  CvStreamMergeOptions options;
+  options.physical_stream_limit = (config.max_stream_id >= 0)
+                                   ? static_cast<int32_t>(config.max_stream_id + 1) : 8;
+  options.strategy = config.merge_strategy;
+  CvStreamMerger merger(options);
+  std::vector<int32_t> logical_to_physical;
+  if (merger.Merge(graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
+    MINIDAG_LOG_ERROR("CvStreamMerger failed, ByPathCover abort");
+    return;
+  }
+
+  AssignStreamIds(graph, routes, logical_to_physical, id_to_node, config);
   MINIDAG_LOG_INFO("cv logical stream num:%zu, merged physical stream num:%ld",
          routes.size(), config.required_streams);
 }
