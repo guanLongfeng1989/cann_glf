@@ -53,7 +53,7 @@ file(WRITE ${GE_PYTHON_PASS_ARTIFACT_MANIFEST}
         "    \"include\": \"${HI_PYTHON_INC}\",\n"
         "    \"libpython\": \"${HI_PYTHON_EMBED_LIBRARIES}\",\n"
         "    \"pybind11_include\": \"${pybind11_INCLUDE_DIR}\",\n"
-        "    \"link_python\": false\n"
+        "    \"link_python\": true\n"
         "  },\n"
         "  \"artifacts\": {\n"
         "    \"bridge\": \"libge_python_pass_bridge.so\",\n"
@@ -108,7 +108,7 @@ add_custom_command(
 add_custom_command(
          OUTPUT ${GE_PYTHON_PASS_NATIVE_WHEEL}
          COMMAND echo "Start to build ge-py-pass-bridge native wheel package"
-         && echo "Build ${GE_PYTHON_PASS_PYTHON_TAG} native artifacts with python[${HI_PYTHON}], version[${GE_PYTHON_PASS_PYTHON_VERSION}], include[${HI_PYTHON_INC}], libpython[${HI_PYTHON_EMBED_LIBRARIES}], pybind11[${pybind11_INCLUDE_DIR}], link_python[no]"
+         && echo "Build ${GE_PYTHON_PASS_PYTHON_TAG} native artifacts with python[${HI_PYTHON}], version[${GE_PYTHON_PASS_PYTHON_VERSION}], include[${HI_PYTHON_INC}], libpython[${HI_PYTHON_EMBED_LIBRARIES}], pybind11[${pybind11_INCLUDE_DIR}], link_python[yes], rpath_python[no]"
          && rm -rf ${GE_PYTHON_PASS_ARTIFACT_DIR}
          && mkdir -p ${GE_PYTHON_PASS_ARTIFACT_DIR}
          && cp ${GE_PYTHON_PASS_ARTIFACT_MANIFEST} ${GE_PYTHON_PASS_ARTIFACT_DIR}/manifest.json

@@ -525,6 +525,7 @@ target_link_libraries(ge_python_pass_bridge
         register
         graph
         unified_dlog
+        ge_python_embed
         pybind_options
     PUBLIC
         ge_common

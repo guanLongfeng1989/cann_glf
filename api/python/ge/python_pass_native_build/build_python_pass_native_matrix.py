@@ -424,7 +424,7 @@ def _filter_rpath(token: str, removed_paths: List[str]) -> Optional[str]:
 
 @dataclass
 class LinkRewriteReport:
-    removed_libpython_args: List[str]
+    replaced_libpython_args: List[str]
     removed_python_paths: List[str]
 
 
@@ -432,7 +432,7 @@ def _rewrite_link_args(target: TargetBuildInfo, output: Path, objects: Sequence[
                        python_info: PythonBuildInfo) -> Tuple[List[str], LinkRewriteReport]:
     args = target.link_args[1:] if target.link_args else []
     rewritten: List[str] = []
-    removed_libpython_args: List[str] = []
+    replaced_libpython_args: List[str] = []
     removed_python_paths: List[str] = []
     objects_inserted = False
     index = 0
@@ -449,7 +449,9 @@ def _rewrite_link_args(target: TargetBuildInfo, output: Path, objects: Sequence[
             index += 1
             continue
         if _is_libpython_arg(token):
-            removed_libpython_args.append(token)
+            if python_info.library is not None:
+                rewritten.append(os.fspath(python_info.library))
+                replaced_libpython_args.append(token)
             index += 1
             continue
         if token == "-L" and index + 1 < len(args):
@@ -475,7 +477,7 @@ def _rewrite_link_args(target: TargetBuildInfo, output: Path, objects: Sequence[
         index += 1
     if not objects_inserted:
         rewritten.extend(os.fspath(obj) for obj in objects)
-    return rewritten, LinkRewriteReport(removed_libpython_args, removed_python_paths)
+    return rewritten, LinkRewriteReport(replaced_libpython_args, removed_python_paths)
 
 
 def _format_list(values: Sequence[str]) -> str:
@@ -504,7 +506,8 @@ def _link_shared(args: argparse.Namespace, target: TargetBuildInfo, output: Path
         raise RuntimeError(f"Link failed for {output} with {python_info.executable}:\n{completed.stdout}")
     print(f"Linked {python_info.tag} {output.name}: output[{output}], "
           f"python_link[{'yes' if _link_command_has_python(command) else 'no'}], "
-          f"stripped_libpython[{_format_list(report.removed_libpython_args)}], "
+          f"selected_libpython[{_format_optional_path(python_info.library)}], "
+          f"replaced_libpython[{_format_list(report.replaced_libpython_args)}], "
           f"stripped_python_paths[{_format_list(report.removed_python_paths)}]")
 
 
@@ -520,7 +523,7 @@ def _write_manifest(artifact_dir: Path, python_info: PythonBuildInfo, platform_t
             "include": os.fspath(python_info.include_dir),
             "libpython": _format_optional_path(python_info.library),
             "pybind11_include": _format_optional_path(python_info.pybind_include),
-            "link_python": False,
+            "link_python": True,
         },
         "artifacts": {
             "bridge": "libge_python_pass_bridge.so",
@@ -534,7 +537,7 @@ def _log_python_build_info(python_info: PythonBuildInfo) -> None:
     print(f"Build {python_info.tag} native artifacts with python[{python_info.executable}], "
           f"version[{python_info.version}], include[{python_info.include_dir}], "
           f"libpython[{_format_optional_path(python_info.library)}], "
-          f"pybind11[{_format_optional_path(python_info.pybind_include)}], link_python[no]")
+          f"pybind11[{_format_optional_path(python_info.pybind_include)}], link_python[yes], rpath_python[no]")
 
 
 def _build_native_artifacts(args: argparse.Namespace, python_info: PythonBuildInfo) -> Optional[Path]:
@@ -599,6 +602,9 @@ def _build_one(args: argparse.Namespace, tag: str, python: str) -> List[Path]:
     python_info = _query_python_build_info(tag, python)
     if python_info is None:
         print(f"Skip {tag}: cannot resolve Python development include for {python}", file=sys.stderr)
+        return []
+    if python_info.library is None:
+        print(f"Skip {tag}: cannot resolve libpython for {python_info.executable}", file=sys.stderr)
         return []
     _log_python_build_info(python_info)
     copied = _copy_current_wheel(args, tag)

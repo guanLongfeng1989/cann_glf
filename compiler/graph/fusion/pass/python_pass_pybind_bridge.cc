@@ -151,11 +151,23 @@ class PythonFusionPassPybindBridge {
 
   void Shutdown() {
     std::lock_guard<std::mutex> lock(mutex_);
-    GELOGI("Shutting down python pybind bridge, py_initialized[%d].", Py_IsInitialized() != 0 ? 1 : 0);
+    GELOGI("Shutting down python pybind bridge, owns_interpreter[%d], py_initialized[%d].",
+           owns_interpreter_ ? 1 : 0,
+           Py_IsInitialized() != 0 ? 1 : 0);
     if (Py_IsInitialized() != 0) {
       py::gil_scoped_acquire gil;
       ResetBridgeStateUnlocked();
     }
+    if (owns_interpreter_ && (Py_IsInitialized() != 0)) {
+      try {
+        // 只有 bridge 自己拉起了解释器，才在进程级 shutdown 时回收它；
+        // 如果解释器来自进程中的其他 Python 用户，这里只清理 bridge 自己的状态。
+        py::finalize_interpreter();
+      } catch (const std::exception &err) {
+        GELOGW("Finalize python pybind bridge interpreter failed: %s", err.what());
+      }
+    }
+    owns_interpreter_ = false;
   }
 
   void *CreateHolder(const PythonPassDescriptor &pass_desc) {
@@ -225,8 +237,13 @@ class PythonFusionPassPybindBridge {
   Status EnsureBridgeReady() {
     std::lock_guard<std::mutex> lock(mutex_);
     if (Py_IsInitialized() == 0) {
-      GELOGE(FAILED, "Python pybind bridge requires an initialized Python interpreter.");
-      return FAILED;
+      try {
+        py::initialize_interpreter();
+        owns_interpreter_ = true;
+      } catch (const std::exception &err) {
+        GELOGW("Python interpreter initialization failed: %s", err.what());
+        return FAILED;
+      }
     }
     py::gil_scoped_acquire gil;
     try {
@@ -655,6 +672,7 @@ class PythonFusionPassPybindBridge {
   py::object bridge_module_;
   std::string artifact_root_;
   std::string native_module_path_;
+  bool owns_interpreter_{false};
 };
 }  // namespace
 
