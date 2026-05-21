@@ -47,31 +47,31 @@ class CustomTaskInfo : public TaskInfo {
 
   Status Distribute() override;
 
-Status Release() override;
+  Status Release() override;
 
-uint32_t GetTaskID() const override {
-  return task_id_;
-}
+  uint32_t GetTaskID() const override {
+    return task_id_;
+  }
 
-uint32_t GetStreamId() const override {
-  return stream_id_;
-}
+  uint32_t GetStreamId() const override {
+    return stream_id_;
+  }
 
-void PostProcess(const domi::TaskDef &task_def) override;
+  void PostProcess(const domi::TaskDef &task_def) override;
 
 int64_t ParseOpIndex(const domi::TaskDef &task_def) const override;
 
 Status GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) override;
 
-  void SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs);
+void SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs);
 
-bool IsModeA() const { return !slot_descs_.empty(); }
-  
+  bool IsModeA() const { return !slot_descs_.empty(); }
+
   bool IsModeB() const { return args_update_op_ != nullptr; }
-  
-ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
 
-const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const override {
+  ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
+
+  const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const override {
     return args_allocation_results_;
   }
   
@@ -82,20 +82,20 @@ const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const overri
   const std::vector<gert::KernelArgs>& GetKernelArgsVec(gert::Placement placement) const;
 
 private:
-   void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);
+  void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);
 
-   Status ConstructCustomKernelContextInputsOutputs(const ge::OpDescPtr &op_desc,
+  Status ConstructCustomKernelContextInputsOutputs(const ge::OpDescPtr &op_desc,
                                                     std::vector<std::unique_ptr<uint8_t[]>> &inputs,
                                                     std::vector<std::unique_ptr<uint8_t[]>> &outputs) const;
-   
-   Status InitArgsIoAddrsUpdater();
-   
-   gert::KernelArgs* MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args);
-   
-   gert::KernelArgs* MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
-   
-graphStatus UpdateHostArgsImpl(uint64_t* active_mem_base_addr, size_t size);
-  
+
+  Status InitArgsIoAddrsUpdater();
+
+  gert::KernelArgs* MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args);
+
+  gert::KernelArgs* MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
+
+  graphStatus UpdateHostArgsImpl(uint64_t* active_mem_base_addr, size_t size);
+
   DavinciModel *davinci_model_{};
   uint32_t task_id_{0U};
   uint32_t stream_id_{0U};
