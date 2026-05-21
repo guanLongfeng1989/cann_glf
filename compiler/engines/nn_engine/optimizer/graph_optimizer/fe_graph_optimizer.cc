@@ -33,7 +33,7 @@ using StringVector = std::vector<std::string>;
 #include "common/util/trace_manager/trace_manager.h"
 #include "framework/common/ge_types.h"
 #include "ops_store/op_kernel_info.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "ge/ge_api_types.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/ge_context.h"
@@ -1841,7 +1841,7 @@ Status FEGraphOptimizer::OptimizeWholeGraph(ge::ComputeGraph& graph) {
     return SUCCESS;
   }
   // 恢复扩展属性sub_node_workspace_info
-  // 解决问题: aoe sgat会跳过子图优化，导致memset扩展属性丢失，未作集中清零、精度异常。
+  // 解决问题: aoe sgat会跳过子图优化，导致memset扩展属性丢失，未作集中清零、精度异常�?
   bool atomic_node_flag = false;
   for (auto &node : graph.GetAllNodes()) {
     auto op_desc = node->GetOpDesc();

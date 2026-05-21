@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef FUSION_ENGINE_INC_COMMON_STRING_UTILS_H_
-#define FUSION_ENGINE_INC_COMMON_STRING_UTILS_H_
+#ifndef NN_STRING_UTILS_H_
+#define NN_STRING_UTILS_H_
 
 #include <algorithm>
 #include <cstdio>
@@ -166,7 +166,7 @@ class StringUtils {
   static string &Trim(string &s) { return Ltrim(Rtrim(s)); }
 
   /** @ingroup domi_common
-  *  @brief whether a string is start with a specific string（prefix）
+  *  @brief whether a string is start with a specific string（prefix�?
   *  @param [in] str    : a string to be compared
   *  @param [in] prefix : a string prefix
   *  @return true else false
@@ -300,4 +300,4 @@ class StringUtils {
   }
 };
 }  // namespace fe
-#endif  // FUSION_ENGINE_INC_COMMON_STRING_UTILS_H_
+#endif  // NN_STRING_UTILS_H_

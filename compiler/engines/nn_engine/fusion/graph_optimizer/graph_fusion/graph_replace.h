@@ -23,7 +23,7 @@
 #include "graph_optimizer/graph_fusion/graph_matcher.h"
 #include "common/opskernel/ops_kernel_info_store.h"
 #include "common/opskernel/ops_kernel_info_types.h"
-#include "common/math_util.h"
+#include "common/nn_math_util.h"
 
 namespace fe {
 using std::map;
@@ -106,8 +106,8 @@ class GraphReplace {
    corresponds to fusion node
    * @param   [out] fusion_rule_pattern, fusion rule
    * @param   [int/out] graph, origin graph
-   * @return  SUCCESS or GRAPH_REPLACE_REPLACE_INPUT_FAILED„ÄÅ
-              GRAPH_REPLACE_REPLACE_OUTPUT_FAILED„ÄÅ
+   * @return  SUCCESS or GRAPH_REPLACE_REPLACE_INPUT_FAILED„Ä?
+              GRAPH_REPLACE_REPLACE_OUTPUT_FAILED„Ä?
               GRAPH_REPLACE_DELETE_NODE_FAILED
 */
   Status Replace(GraphMatchResult &match_result, const FusionRuleNodeMapping &fusion_sub_graph,

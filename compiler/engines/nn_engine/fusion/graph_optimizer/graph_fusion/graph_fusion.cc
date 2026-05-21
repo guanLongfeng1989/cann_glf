@@ -43,7 +43,7 @@ using std::vector;
 namespace fe {
 namespace {
 
-// 从 PassRegistry 获取 kCompatibleInherited 阶段注册的融合 pass，构建 name -> CreateFusionPassFn 映射
+// �?PassRegistry 获取 kCompatibleInherited 阶段注册的融�?pass，构�?name -> CreateFusionPassFn 映射
 std::map<std::string, ge::fusion::CreateFusionPassFn> GetGePassMapFromRegistry() {
   std::map<std::string, ge::fusion::CreateFusionPassFn> ge_pass_map;
   auto reg_data_vec =

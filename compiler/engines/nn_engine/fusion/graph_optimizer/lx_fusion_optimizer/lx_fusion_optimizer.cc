@@ -10,7 +10,7 @@
 
 #include "graph_optimizer/lx_fusion_optimizer/lx_fusion_optimizer.h"
 #include "common/fe_log.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "common/aicore_util_constants.h"
 #include "common/aicore_util_attr_define.h"
 #include "common/fe_context_utils.h"

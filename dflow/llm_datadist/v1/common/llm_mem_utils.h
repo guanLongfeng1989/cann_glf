@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef AIR_RUNTIME_LLM_ENGINE_COMMON_MEM_UTILS_H_
-#define AIR_RUNTIME_LLM_ENGINE_COMMON_MEM_UTILS_H_
+#ifndef LLM_MEM_UTILS_H_
+#define LLM_MEM_UTILS_H_
 
 #include <memory>
 #include <utility>
@@ -52,4 +52,4 @@ template <typename T, typename... Args>
 static inline typename MakeUniq<T>::invalid_type MakeUnique(Args &&...) = delete;
 }
 
-#endif  // AIR_RUNTIME_LLM_ENGINE_COMMON_MEM_UTILS_H_
+#endif  // LLM_MEM_UTILS_H_

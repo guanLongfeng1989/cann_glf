@@ -19,7 +19,7 @@
 #include "expand_dimension.h"
 #include "common/platform_utils.h"
 #include "graph_optimizer/graph_fusion/fusion_pass_manager/fusion_pass_registry.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "ops_store/ops_kernel_common.h"
 
 namespace {
