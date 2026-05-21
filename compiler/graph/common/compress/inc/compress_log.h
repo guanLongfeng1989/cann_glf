@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef LOG_H
-#define LOG_H
+#ifndef COMPRESS_LOG_H
+#define COMPRESS_LOG_H
 #include <iostream>
 #include <sstream>
 #include <iomanip>
@@ -82,4 +82,4 @@ void LogCharBuffer(const char* input, size_t len);
 void LogHexBuffer(const char* input, size_t len);
 const std::string GetProcessName(const pid_t& pid);
 
-#endif  // LOG_H
+#endif  // COMPRESS_LOG_H

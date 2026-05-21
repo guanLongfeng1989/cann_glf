@@ -8,24 +8,20 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef GE_INC_PASS_H_
-#define GE_INC_PASS_H_
+#ifndef DFLOW_DEPLOYER_JSON_PARSER_H_
+#define DFLOW_DEPLOYER_JSON_PARSER_H_
 
-#include <memory>
-
-#include "framework/common/fmk_error_codes.h"
+#include <string>
+#include "nlohmann/json.hpp"
+#include "ge/ge_api_error_codes.h"
 
 namespace ge {
-/// @ingroup domi_omg
-/// @brief pass
-template <typename T>
-class Pass {
+class JsonParser {
  public:
-  virtual ~Pass() {}
+  static Status ReadConfigFile(const std::string &file_path, nlohmann::json &js);
 
-  /// run pass
-  virtual Status Run(std::shared_ptr<T>) = 0;
+ private:
+  static bool CheckFilePath(const std::string &file_path);
 };
 }  // namespace ge
-
-#endif  // GE_INC_PASS_H_
+#endif  // DFLOW_DEPLOYER_JSON_PARSER_H_

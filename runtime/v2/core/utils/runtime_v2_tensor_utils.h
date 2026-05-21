@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef AIR_CXX_RUNTIME_V2_CORE_UTILS_TENSOR_UTILS_H_
-#define AIR_CXX_RUNTIME_V2_CORE_UTILS_TENSOR_UTILS_H_
+#ifndef RUNTIME_V2_TENSOR_UTILS_H_
+#define RUNTIME_V2_TENSOR_UTILS_H_
 #include "exe_graph/runtime/shape.h"
 #include "runtime/model_desc.h"
 #include "kernel/memory/mem_block.h"
@@ -69,4 +69,4 @@ class TensorUtils {
   static void ShareGtdToTd(GertTensorData &gtd, TensorData &td);
 };
 }  // namespace gert
-#endif  // AIR_CXX_RUNTIME_V2_CORE_UTILS_TENSOR_UTILS_H_
+#endif  // RUNTIME_V2_TENSOR_UTILS_H_

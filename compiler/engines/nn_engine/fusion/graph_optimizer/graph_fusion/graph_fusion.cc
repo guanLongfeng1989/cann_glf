@@ -43,7 +43,7 @@ using std::vector;
 namespace fe {
 namespace {
 
-// ‰ªé PassRegistry Ëé∑Âèñ kCompatibleInherited Èò∂ÊÆµÊ≥®ÂÜåÁöÑËûçÂêà passÔºåÊûÑÂª∫ name -> CreateFusionPassFn Êò†Â∞Ñ
+// ¥” PassRegistry ªÒ»° kCompatibleInherited Ω◊∂Œ◊¢≤·µƒ»⁄∫œ pass£¨ππΩ® name -> CreateFusionPassFn ”≥…‰
 std::map<std::string, ge::fusion::CreateFusionPassFn> GetGePassMapFromRegistry() {
   std::map<std::string, ge::fusion::CreateFusionPassFn> ge_pass_map;
   auto reg_data_vec =

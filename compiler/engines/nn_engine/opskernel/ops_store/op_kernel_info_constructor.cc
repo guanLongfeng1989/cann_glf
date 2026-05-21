@@ -14,7 +14,7 @@
 #include "common/aicore_util_types.h"
 #include "common/aicore_util_constants.h"
 #include "common/fe_type_utils.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "ops_store/ops_kernel_constants.h"
 #include "ops_store/ops_kernel_utils.h"
 #include "ops_store/ops_kernel_error_codes.h"

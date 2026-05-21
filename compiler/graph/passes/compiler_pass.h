@@ -8,28 +8,24 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef FLOW_MODEL_H
-#define FLOW_MODEL_H
+#ifndef COMPILER_PASS_H_
+#define COMPILER_PASS_H_
 
-#include <vector>
 #include <memory>
-#include "flow_func/flow_msg.h"
 
-namespace FlowFunc {
-class FLOW_FUNC_VISIBILITY FlowModel {
-public:
-    FlowModel() = default;
+#include "framework/common/fmk_error_codes.h"
 
-    virtual ~FlowModel() = default;
+namespace ge {
+/// @ingroup domi_omg
+/// @brief pass
+template <typename T>
+class Pass {
+ public:
+  virtual ~Pass() {}
 
-    virtual int32_t Init() = 0;
-
-    virtual int32_t Run(const std::vector<std::shared_ptr<FlowMsg>> &input_msgs,
-        std::vector<std::shared_ptr<FlowMsg>> &output_msgs, int32_t timeout) = 0;
-
-    virtual void AddExceptionTransId(uint64_t trans_id) = 0;
-
-    virtual void DeleteExceptionTransId(uint64_t trans_id) = 0;
+  /// run pass
+  virtual Status Run(std::shared_ptr<T>) = 0;
 };
-}
-#endif // FLOW_MODEL_H
+}  // namespace ge
+
+#endif  // COMPILER_PASS_H_

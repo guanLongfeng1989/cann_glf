@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef UTILS_H_
-#define UTILS_H_
+#ifndef PYDFLOW_UTILS_H_
+#define PYDFLOW_UTILS_H_
 
 #include <algorithm>
 #include <cmath>
@@ -49,4 +49,4 @@ inline std::string ComputeStrides(ssize_t item_size, const std::vector<int64_t> 
   return "";
 }
 }  // namespace wrapper
-#endif  // UTILS_H_
+#endif  // PYDFLOW_UTILS_H_

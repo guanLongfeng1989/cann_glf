@@ -17,7 +17,7 @@
 #include "framework/common/types.h"
 #include "common/fe_log.h"
 #include "common/constants_define.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "common/aicore_util_constants.h"
 #include "common/aicore_util_attr_define.h"
 #include "common/fe_inner_attr_define.h"

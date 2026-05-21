@@ -14,7 +14,7 @@
 #include "util/dvpp_define.h"
 #include "util/dvpp_error_code.h"
 #include "util/dvpp_log.h"
-#include "util/util.h"
+#include "util/dvpp_util.h"
 #include "ge/ge_api_types.h"
 
 namespace dvpp {

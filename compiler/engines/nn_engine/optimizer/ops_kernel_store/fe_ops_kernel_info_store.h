@@ -17,7 +17,7 @@
 #include <unordered_map>
 #include <vector>
 #include "adapter/tbe_adapter/tbe_info/tbe_info_assembler.h"
-#include "common/math_util.h"
+#include "common/nn_math_util.h"
 #include "common/fe_op_info_common.h"
 #include "common/opskernel/ops_kernel_info_store.h"
 #include "common/opskernel/ops_kernel_info_types.h"
@@ -91,7 +91,7 @@ class FEOpsKernelInfoStore : public ge::OpsKernelInfoStore, public std::enable_s
   /*
    * @ingroup fe
    * @brief : get the specified op info from the FEOpsKernelInfoStore;
-   * @param[in] infos ï¼š a struct containing the wanted fields of op info;
+   * @param[in] infos £º a struct containing the wanted fields of op info;
    * @return: SUCCESS/FAILED
    */
   void GetAllOpsKernelInfo(std::map<std::string, ge::OpInfo> &infos) const override;

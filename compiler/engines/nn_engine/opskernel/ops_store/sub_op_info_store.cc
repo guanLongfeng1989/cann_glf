@@ -14,7 +14,7 @@
 #include <algorithm>
 #include "common/fe_log.h"
 #include "common/aicore_util_types.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "common/fe_type_utils.h"
 #include "common/configuration.h"
 #include "ops_store/ops_kernel_utils.h"
@@ -110,7 +110,7 @@ Status SubOpInfoStore::LoadOpInfo(const string &real_path) {
   }
 
   auto CompareByLength = [](const std::string &a, const std::string &b) {
-    // å…ˆè¯»å…¨é‡ï¼Œå†è¯»åˆ†åŒ…
+    // ÏÈ¶ÁÈ«Á¿£¬ÔÙ¶Á·Ö°ü
     if (a.find("legacy") != std::string::npos) return true; 
     if (b.find("legacy") != std::string::npos) return false; 
     return a.length() < b.length();

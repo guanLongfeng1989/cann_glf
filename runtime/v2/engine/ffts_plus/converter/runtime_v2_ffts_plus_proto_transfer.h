@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef AIR_CXX_RUNTIME_V2_ENGINE_FFTS_PLUS_FFTS_PLUS_PROTO_TRANSFER_H_
-#define AIR_CXX_RUNTIME_V2_ENGINE_FFTS_PLUS_FFTS_PLUS_PROTO_TRANSFER_H_
+#ifndef RUNTIME_V2_FFTS_PLUS_PROTO_TRANSFER_H_
+#define RUNTIME_V2_FFTS_PLUS_PROTO_TRANSFER_H_
 
 #include <vector>
 #include <functional>
@@ -140,4 +140,4 @@ struct TransTaskInfo {
   uint8_t args[1];
 };
 }  // namespace gert
-#endif  // AIR_CXX_RUNTIME_V2_ENGINE_FFTS_PLUS_FFTS_PLUS_PROTO_TRANSFER_H_
+#endif  // RUNTIME_V2_FFTS_PLUS_PROTO_TRANSFER_H_

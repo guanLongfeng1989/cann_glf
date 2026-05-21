@@ -13,7 +13,7 @@
 #include "common/util/op_info_util.h"
 #include "graph_optimizer/graph_fusion/fusion_pass_manager/fusion_pass_registry.h"
 #include "register/graph_optimizer/fusion_common/fusion_turbo.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "register/graph_optimizer/fusion_common/unknown_shape_utils.h"
 
 namespace fe {
