@@ -12,7 +12,7 @@
 #include "common/profiling/profiling_manager.h"
 
 #include "runtime/rt.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/load/graph_loader.h"
 #include "graph/ge_context.h"
 #include "framework/common/ge_types.h"

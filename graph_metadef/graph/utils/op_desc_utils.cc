@@ -12,7 +12,7 @@
 
 #include <queue>
 
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/checker.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/debug/ge_op_types.h"

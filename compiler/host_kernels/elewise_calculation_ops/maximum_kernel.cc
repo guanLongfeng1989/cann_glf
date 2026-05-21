@@ -13,10 +13,10 @@
 #include <memory>
 #include <set>
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/fp16_t/fp16_t.h"
 #include "framework/common/types.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "common/b_cast/b_cast.h"

@@ -19,8 +19,8 @@
 #include <atomic>
 
 #include "common/checker.h"
-#include "common/string_util.h"
-#include "common/util.h"
+#include "common/framework_string_util.h"
+#include "common/parser_util.h"
 #include "base/err_msg.h"
 #include "ge/ge_api_types.h"
 #include "framework/common/debug/ge_log.h"

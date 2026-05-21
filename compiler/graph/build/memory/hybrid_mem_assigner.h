@@ -18,7 +18,7 @@
 #include "graph/ge_local_context.h"
 
 #include "framework/common/types.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "checker/reuse_checker.h"
 
 namespace ge {

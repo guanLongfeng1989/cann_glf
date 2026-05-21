@@ -13,9 +13,9 @@
 #include <fstream>
 
 #include "common/plugin/ge_make_unique_util.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/ge_types.h"
 #include "framework/common/types.h"
 #include "graph/debug/ge_attr_define.h"

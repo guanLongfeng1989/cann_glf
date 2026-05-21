@@ -11,7 +11,7 @@
 #include "tensorflow_auto_mapping_parser_adapter.h"
 
 #include "framework/omg/parser/parser_types.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "graph/def_types.h"
 #include "parser/common/op_parser_factory.h"

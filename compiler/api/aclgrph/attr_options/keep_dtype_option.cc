@@ -15,7 +15,7 @@
 #include <regex>
 #include "api/aclgrph/attr_options/attr_options.h"
 #include "graph/debug/ge_attr_define.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "base/err_msg.h"
 
 namespace ge {

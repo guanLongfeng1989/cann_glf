@@ -13,11 +13,11 @@
 #include <algorithm>
 #include <iomanip>
 #include <fstream>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/types.h"
 #include "common/helper/file_saver.h"
 #include "common/plugin/ge_make_unique_util.h"
-#include "common/math/math_util.h"
+#include "common/math/base_math_util.h"
 #include "common/checker.h"
 #include "common/thread_pool/thread_pool.h"
 #include "graph/compute_graph.h"

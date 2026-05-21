@@ -24,7 +24,7 @@
 #include "exe_graph/lowering/kernel_run_context_builder.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "common/checker.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "register/op_check_register.h"
 #include "register/tilingdata_base.h"
 

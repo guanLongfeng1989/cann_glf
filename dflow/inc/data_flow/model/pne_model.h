@@ -17,7 +17,7 @@
 #include <mutex>
 
 #include "graph/compute_graph.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "common/ge_common/ge_types.h"
 #include "ge/ge_ir_build.h"

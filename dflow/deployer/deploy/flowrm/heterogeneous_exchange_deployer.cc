@@ -11,7 +11,7 @@
 #include "deploy/flowrm/heterogeneous_exchange_deployer.h"
 #include "common/data_flow/queue/heterogeneous_exchange_service.h"
 #include "common/utils/rts_api_utils.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "securec.h"
 #include "dflow/base/deploy/exchange_service.h"
 

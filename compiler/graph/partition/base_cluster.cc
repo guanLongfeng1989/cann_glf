@@ -20,7 +20,7 @@
 #include "graph_metadef/common/ge_common/util.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/types.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/graph_utils.h"

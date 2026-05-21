@@ -17,7 +17,7 @@
 #include "mmpa/mmpa_api.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
 #include "graph/def_types.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "google/protobuf/io/coded_stream.h"
 #include "google/protobuf/io/zero_copy_stream_impl.h"
 #include "common/checker.h"

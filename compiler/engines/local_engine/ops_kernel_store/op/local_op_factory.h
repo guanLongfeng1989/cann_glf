@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 #include "common/plugin/ge_make_unique_util.h"
-#include "engines/local_engine/ops_kernel_store/op/op.h"
+#include "engines/local_engine/ops_kernel_store/op/local_op.h"
 
 namespace ge {
 namespace ge_local {

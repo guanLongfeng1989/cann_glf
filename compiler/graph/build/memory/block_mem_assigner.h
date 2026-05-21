@@ -22,7 +22,7 @@
 #include "runtime/rt.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "framework/common/types.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/build/memory/mem_assigner.h"
 #include "graph/manager/graph_var_manager.h"
 #include "graph/compute_graph.h"

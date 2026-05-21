@@ -20,7 +20,7 @@
 #include "graph/utils/fast_node_utils.h"
 #include "graph/utils/execute_graph_utils.h"
 #include "graph/debug/ge_attr_define.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 
 namespace gert {
 namespace bg {

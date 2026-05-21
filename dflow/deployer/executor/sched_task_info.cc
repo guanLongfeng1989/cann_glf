@@ -12,7 +12,7 @@
 #include "acl/acl.h"
 #include "runtime/rt_external.h"
 #include "graph/def_types.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "common/df_chk.h"
 
 namespace ge {

@@ -18,7 +18,7 @@
 #include "framework/common/types.h"
 #include "common/plugin/datatype_util.h"
 #include "common/sgt_slice_type.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/load/model_manager/model_utils.h"
 #include "graph/utils/tensor_utils.h"

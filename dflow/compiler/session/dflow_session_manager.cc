@@ -12,7 +12,7 @@
 #include <cinttypes>
 #include <memory>
 #include <utility>
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph/manager/session_id_manager.h"
 
 namespace ge {

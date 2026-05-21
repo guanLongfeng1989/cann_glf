@@ -10,7 +10,7 @@
 
 #include "hybrid/executor/node_state.h"
 #include <chrono>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/compute_graph.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/op_desc_utils.h"

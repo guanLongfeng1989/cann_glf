@@ -10,7 +10,7 @@
 
 #include "framework/omg/parser/parser_api.h"
 
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "common/acl_graph_parser_util.h"
 #include "tbe_plugin_loader.h"
 #include "framework/common/debug/ge_log.h"
