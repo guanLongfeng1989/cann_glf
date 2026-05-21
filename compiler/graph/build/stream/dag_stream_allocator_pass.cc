@@ -37,9 +37,8 @@ int64_t ParseMaxStreamFromConfig(const std::string &multi_stream_mode) {
     std::string max_str = multi_stream_mode.substr(colon_pos + 1);
     GELOGI("Parse ge.autoMultistreamParallelMode: algo=%s, max=%s", algo.c_str(), max_str.c_str());
 
-    char *endptr = nullptr;
-    long max_val = std::strtol(max_str.c_str(), &endptr, 10);
-    if (endptr != max_str.c_str() && *endptr == '\0' && max_val > 0) {
+    long max_val = std::strtol(max_str.c_str(), nullptr, 10);
+    if (max_val > 0) {
         effective_max_stream_id = max_val - 1;
         GELOGI("Parsed max_stream_id=%ld from ge.autoMultistreamParallelMode", effective_max_stream_id);
     } else {
@@ -52,7 +51,6 @@ minidag::StreamMergeStrategy ParseMergeStrategy(const std::string &multi_stream_
     auto colon_pos = multi_stream_mode.find(':');
     std::string algo_name = (colon_pos != std::string::npos)
         ? multi_stream_mode.substr(0UL, colon_pos) : "";
-
     if (algo_name == "MainStream") {
         GELOGI("Use MainStream merge strategy (from ge.autoMultistreamParallelMode)");
         return minidag::StreamMergeStrategy::kMainStream;

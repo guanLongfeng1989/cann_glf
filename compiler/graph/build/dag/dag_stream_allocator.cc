@@ -74,7 +74,7 @@ void AssignStreamIds(const std::vector<std::vector<int32_t>> &routes,
         node->SetStreamId(new_stream_id);
       }
     }
-    MINIDAG_LOG_INFO("logical stream %zu merged to physical stream %d, set as %ld, nodes: %s",
+    MINIDAG_LOG_DEBUG("logical stream %zu merged to physical stream %d, set as %ld, nodes: %s",
            logical_stream_idx, physical_stream_idx, new_stream_id, node_ids_str.c_str());
   }
 
