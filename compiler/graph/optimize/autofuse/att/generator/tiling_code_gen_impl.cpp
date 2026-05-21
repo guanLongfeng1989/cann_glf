@@ -4510,28 +4510,13 @@ ge::Status TilingCodeGenImpl::ValidateGroupModeForceTilingCase(
 // ======================== Cache line conflict helper functions ========================
 
 bool TilingCodeGenImpl::IsWriteBackCacheLineConfig(const CacheLineConfig &cfg) {
-  return cfg.direction == CacheLineDirection::kUbToGm;
-}
-
-const ModelInfo *TilingCodeGenImpl::FindModelInfoByGroupAndFinalTilingKey(
-    size_t asc_graph_id, size_t impl_graph_id, size_t group_id, uint32_t final_tiling_key) const {
-  for (const auto &model_info : tiling_model_info_) {
-    const auto &ident = model_info.schedule_group_ident;
-    if (ident.asc_graph_id == asc_graph_id &&
-        ident.impl_graph_id == impl_graph_id &&
-        ident.group_id == group_id &&
-        static_cast<uint32_t>(model_info.tiling_case_id) == final_tiling_key) {
-      return &model_info;
-    }
-  }
-  return nullptr;
+  return cfg.IsWriteBack();
 }
 
 std::pair<std::string, bool> TilingCodeGenImpl::GenConflictExprContextCode(
-    const ModelInfo &model_info, const std::string &group_item_prefix,
+    const ModelInfo &model_info,
     const ge::Expression &expr) const {
   std::string code;
-  code += "    auto &group_tiling_data = tiling_data." + group_item_prefix + "_tiling_data;\n";
   for (const auto &symbol : expr.FreeSymbols()) {
     const std::string symbol_name = Str(symbol);
     if (symbol_name == "block_dim") {
@@ -4590,12 +4575,13 @@ ge::Status TilingCodeGenImpl::GenConflictGroupHelper(const ModelInfo &model_info
     return ge::SUCCESS;
   }
   const uint32_t cache_line_size = model_info.tiling_schedule_config_table->GetCacheLineSize();
+  tiling_func_.AddLine("    auto &group_tiling_data = tiling_data." + group_item_prefix + "_tiling_data;");
   bool has_valid_write_expr = false;
   for (const auto &cfg : model_info.cache_line_config) {
     if (!IsWriteBackCacheLineConfig(cfg)) {
       continue;
     }
-    const auto [context_code, ok] = GenConflictExprContextCode(model_info, group_item_prefix, cfg.cache_line_expr);
+    const auto [context_code, ok] = GenConflictExprContextCode(model_info, cfg.cache_line_expr);
     if (!ok) {
       tiling_func_.AddLine("    OP_LOGD(OP_NAME, \"cache line expr is not codegenable, fallback to normal group\");");
       tiling_func_.AddLine("    return false;");
@@ -4693,28 +4679,25 @@ std::string TilingCodeGenImpl::GenMixedPerfUpdateCode(const std::vector<std::str
     // conflict group: sum the perf directly
     code += indent + "  OP_LOGD(OP_NAME, \"Conflict group perf %lf\", " + groups_perf[id] + ");\n";
     code += indent + "  conflict_perf_sum += " + groups_perf[id] + ";\n";
+    code += indent + "} else if (!has_normal_group) {\n";
+    // first normal group: initialize cur_tmp_perf and cur_block
+    code += indent + "  cur_tmp_perf = " + groups_perf[id] + ";\n";
+    code += indent + "  cur_block = " + groups_block_num[id] + ";\n";
+    code += indent + "  has_normal_group = true;\n";
     code += indent + "} else {\n";
-    if (id == 0UL) {
-      // first normal group: initialize cur_tmp_perf and cur_block
-      code += indent + "  cur_tmp_perf = " + groups_perf[id] + ";\n";
-      code += indent + "  cur_block = " + groups_block_num[id] + ";\n";
-      code += indent + "  has_normal_group = true;\n";
-    } else {
-      // subsequent normal group: inline parallel merge logic
-      code += indent + "  const auto new_block = " + groups_block_num[id] + ";\n";
-      code += indent + "  const auto new_perf = " + groups_perf[id] + ";\n";
-      code += indent + "  if (cur_block + new_block <= ori_block_dim) {\n";
-      code += indent + "    OP_LOGD(OP_NAME, \"Parallel group perf %lf vs cur %lf\", new_perf, cur_tmp_perf);\n";
-      code += indent + "    cur_tmp_perf = std::max(cur_tmp_perf, new_perf);\n";
-      code += indent + "    cur_block += new_block;\n";
-      code += indent + "  } else {\n";
-      code += indent + "    OP_LOGD(OP_NAME, \"Block overflow, accumulate normal perf %lf\", cur_tmp_perf);\n";
-      code += indent + "    normal_perf_merged += cur_tmp_perf;\n";
-      code += indent + "    cur_tmp_perf = new_perf;\n";
-      code += indent + "    cur_block = new_block;\n";
-      code += indent + "  }\n";
-      code += indent + "  has_normal_group = true;\n";
-    }
+    // subsequent normal group: inline parallel merge logic
+    code += indent + "  const auto new_block = " + groups_block_num[id] + ";\n";
+    code += indent + "  const auto new_perf = " + groups_perf[id] + ";\n";
+    code += indent + "  if (cur_block + new_block <= ori_block_dim) {\n";
+    code += indent + "    OP_LOGD(OP_NAME, \"Parallel group perf %lf vs cur %lf\", new_perf, cur_tmp_perf);\n";
+    code += indent + "    cur_tmp_perf = std::max(cur_tmp_perf, new_perf);\n";
+    code += indent + "    cur_block += new_block;\n";
+    code += indent + "  } else {\n";
+    code += indent + "    OP_LOGD(OP_NAME, \"Block overflow, accumulate normal perf %lf\", cur_tmp_perf);\n";
+    code += indent + "    normal_perf_merged += cur_tmp_perf;\n";
+    code += indent + "    cur_tmp_perf = new_perf;\n";
+    code += indent + "    cur_block = new_block;\n";
+    code += indent + "  }\n";
     code += indent + "}\n";
   }
 

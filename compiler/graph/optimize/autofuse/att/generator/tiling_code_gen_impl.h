@@ -304,11 +304,6 @@ class TilingCodeGenImpl {
                              const std::vector<std::string> &assign_max_block_num,
                              const std::string &indent);
 
-  // 查找指定group和final_tiling_key对应的ModelInfo
-  const ModelInfo *FindModelInfoByGroupAndFinalTilingKey(size_t asc_graph_id,
-                                                         size_t impl_graph_id,
-                                                         size_t group_id,
-                                                         uint32_t final_tiling_key) const;
   // 为所有group生成cache line冲突检测helper函数
   ge::Status GenConflictGroupHelpers(const size_t asc_graph_id,
                                      const size_t impl_graph_id,
@@ -321,9 +316,8 @@ class TilingCodeGenImpl {
                                      const size_t impl_graph_id,
                                      size_t group_id,
                                      const std::string &group_item_prefix) const;
-  // 生成冲突表达式上下文代码（返回{code, has_write_back}）
+  // 生成冲突表达式上下文代码（返回{code, ok}）
   std::pair<std::string, bool> GenConflictExprContextCode(const ModelInfo &model_info,
-                                                          const std::string &group_item_prefix,
                                                           const ge::Expression &expr) const;
   // 生成混合perf聚合更新代码（含冲突标志）
   static std::string GenMixedPerfUpdateCode(const std::vector<std::string> &groups_perf,
