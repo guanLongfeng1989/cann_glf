@@ -1239,9 +1239,6 @@ Status ModelArgsManager::AllocModelArgs(const ModelArgsLayoutPlannedResult &layo
     model_args.emplace_back(std::move(placed_model_args));
     model_args_len.emplace_back(len);
     pls = placed_model_args.placement;
-    if (pli == static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)) {
-      hbm_args_index_ = model_args.size() - 1U;
-    }
   }
 
   return SUCCESS;
@@ -1898,37 +1895,6 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
   GELOGI("[IntegrateCustomArgs] Done, reserved_placements=%zu, extra_pools=%zu, extra_update_datas=%zu",
          reserved_segments_.size(), extra_args_pools_.size(), extra_datas.size());
 
-  return SUCCESS;
-}
-
-Status ModelArgsManager::ReConstructH2DCopyParams() {
-  constexpr size_t kInvalidIndex = std::numeric_limits<size_t>::max();
-  for (size_t policy = 0; policy < kUpdatePolicyEnd; policy++) {
-    auto &model_update_data = update_policies_to_model_data_[policy];
-    if (model_update_data == nullptr) {
-      continue;
-    }
-
-    size_t hbm_h2d_idx = hbm_h2d_indices_[policy];
-    if (hbm_h2d_idx == kInvalidIndex) {
-      GELOGI("[ReConstructH2D] hbm_h2d_idx not initialized for policy=%zu, skip", policy);
-      continue;
-    }
-
-    if (hbm_h2d_idx >= model_update_data->h2d_copy_datas.size()) {
-      GELOGI("[ReConstructH2D] hbm_h2d_idx=%zu exceeds h2d_copy_datas.size()=%zu for policy=%zu, skip",
-             hbm_h2d_idx, model_update_data->h2d_copy_datas.size(), policy);
-      continue;
-    }
-
-    H2DCopyArg cp_arg;
-    GE_ASSERT_SUCCESS(ConstructH2DCopyParams(model_args_[hbm_args_index_],
-                                             static_cast<UpdatePolicy>(policy), cp_arg));
-
-    model_update_data->h2d_copy_datas[hbm_h2d_idx] = cp_arg;
-    GELOGI("[ReConstructH2D] policy=%zu, len=%zu, dev_addr=0x%" PRIx64 ", host_addr=0x%" PRIx64,
-           policy, cp_arg.len, cp_arg.device_addr, PtrToValue(cp_arg.host_addr));
-  }
   return SUCCESS;
 }
 

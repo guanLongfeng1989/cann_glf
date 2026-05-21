@@ -345,8 +345,6 @@ class ModelArgsManager {
   Status GenAllocationToIowPaRemapInfos(TaskInfoPtr task_info, const NodePtr &node, std::vector<IowPaRemapInfo> pa_remap_infos);
   void InitForUpdate();
 
-  Status ReConstructH2DCopyParams();
-
  private:
   uint32_t update_version_{2};
   std::vector<TaskInfoPtr> *task_list_ptr_{nullptr};
@@ -401,7 +399,6 @@ std::vector<std::multiset<IowPaRemapInfo>> allocation_ids_to_iow_pa_remap_infos_
   bool has_custom_op_ = false;                // 是否有自定义算子
   size_t custom_op_estimate_size_ = 0;        // 预估自定义算子args大小
   uint32_t args_table_segment_id_ = std::numeric_limits<uint32_t>::max();  // 内置算子args所在的segment_id，max表示无内置算子
-  size_t hbm_args_index_ = std::numeric_limits<size_t>::max();  // HBM args 在 model_args_ 中的 index，max 表示未设置
   // 每个 policy 中 HBM args 在 h2d_copy_datas 的 index，初始值为 max 表示未设置
   std::array<size_t, kUpdatePolicyEnd> hbm_h2d_indices_{std::numeric_limits<size_t>::max()};
 
