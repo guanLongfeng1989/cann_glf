@@ -9,14 +9,17 @@
 ## 范围
 
 **包括**：
-- 三种 TaskCodeBuilder 的完整实现
-- args_format 动态生成机制
-- 地址刷新机制
-- 代码生成逻辑
+- **CmoTaskCodeBuilder**（MODEL_TASK_CMO）：新增，实现 CmoTaskDef 语义解析与 `rtGeneralCtrl` 代码生成
+- **BarrierTaskCodeBuilder**（MODEL_TASK_BARRIER）：新增，实现 CmoBarrierTaskDef 语义解析与 `rtGeneralCtrl` 代码生成
+- **CmoAddrTaskCodeBuilder**（MODEL_TASK_CMO_ADDR）：补全现有空实现，实现 args_format 动态生成、args_table 地址刷新机制与 `rtCmoAddrTaskLaunch` 代码生成
+- **ParseOpIndex 适配**：CMO/Barrier 返回 `kInvalidOpIndex`（无 op_index），CMO_ADDR 返回 `op_index`（需获取 OpDesc 用于 args_format 生成）
+- **辅助函数生成**：`KernelCmoTaskDistribute`、`KernelBarrierTaskDistribute`、`KernelCmoAddrTaskDistribute` 的声明与实现
 
 **不包括**：
 - 编译侧 TaskDef 生成逻辑（已有实现）
-- 运行侧 TaskInfo 执行逻辑（已有实现）
+- 运行侧 TaskInfo 执行逻辑（已有实现，包括 CmoTaskInfo、CmoBarrierTaskInfo、CmoAddrTaskInfo）
+- RTS 底层接口实现（`rtGeneralCtrl`、`rtCmoAddrTaskLaunch` 由 runtime 提供）
+- TaskCodeBuilderFactory 修改（通过 REGISTER 宏自动注册，无需修改工厂代码）
 
 # 总体概述
 
@@ -54,7 +57,7 @@ OM2 是 GE 的离线模型代码生成框架，将 OM 模型转换为可编译�
 
 **关键说明**：
 - CMO/Barrier Task：OM2 直接生成 `rtGeneralCtrl` 调用代码，不依赖 GE 包装函数
-- CMO_ADDR Task：使用 runtime stub 中已定义的 `rtCmoAddrTaskLaunch`
+- CMO_ADDR Task：使用 runtime 中已定义的 `rtCmoAddrTaskLaunch`
 - **ParseOpIndex 行为差异**：
   - CMO/Barrier Task：返回 `kInvalidOpIndex`（无 op_index 字段，`RequireBinaryKernel` 返回 false，不会被拦截）
   - CMO_ADDR Task：返回 `task_def.cmo_addr_task().op_index()`（有 op_index 字段，需要获取 OpDesc 用于 args_format 生成）
