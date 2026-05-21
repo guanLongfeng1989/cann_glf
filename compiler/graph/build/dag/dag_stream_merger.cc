@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "graph/build/dag/dag_cv_stream_merger.h"
+#include "graph/build/dag/dag_stream_merger.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -21,17 +21,17 @@
 
 namespace minidag {
 namespace {
-constexpr double kCvMergeImproveEps = 1e-9;
+constexpr double kMergeImproveEps = 1e-9;
 
 int32_t CompareDouble(const double lhs, const double rhs) {
   const auto diff = lhs - rhs;
-  if (std::fabs(diff) <= kCvMergeImproveEps) {
+  if (std::fabs(diff) <= kMergeImproveEps) {
     return 0;
   }
   return (diff < 0.0) ? -1 : 1;
 }
 
-struct CvUnitProfile {
+struct UnitProfile {
   int32_t unit_id = -1;
   std::vector<int32_t> node_indices;
   int32_t size = 0;
@@ -42,7 +42,7 @@ struct CvUnitProfile {
   int32_t interaction = 0;
 };
 
-struct CvConcurrentScore {
+struct ConcurrentScore {
   double total = 0.0;
   int32_t event_local = 0;
   int32_t parallel_conflict = 0;
@@ -50,7 +50,7 @@ struct CvConcurrentScore {
   int32_t main_stream_bonus = 0;
 };
 
-bool operator<(const CvConcurrentScore &lhs, const CvConcurrentScore &rhs) {
+bool operator<(const ConcurrentScore &lhs, const ConcurrentScore &rhs) {
   const auto total_cmp = CompareDouble(lhs.total, rhs.total);
   if (total_cmp != 0) {
     return lhs.total < rhs.total;
@@ -67,7 +67,7 @@ bool operator<(const CvConcurrentScore &lhs, const CvConcurrentScore &rhs) {
   return lhs.main_stream_bonus < rhs.main_stream_bonus;
 }
 
-struct CvLiteScore {
+struct LiteScore {
   double total = 0.0;
   int32_t event_local = 0;
   double window_balance = 0.0;
@@ -75,7 +75,7 @@ struct CvLiteScore {
   int32_t candidate_stream = 0;
 };
 
-bool operator<(const CvLiteScore &lhs, const CvLiteScore &rhs) {
+bool operator<(const LiteScore &lhs, const LiteScore &rhs) {
   const auto total_cmp = CompareDouble(lhs.total, rhs.total);
   if (total_cmp != 0) {
     return lhs.total < rhs.total;
@@ -93,11 +93,11 @@ bool operator<(const CvLiteScore &lhs, const CvLiteScore &rhs) {
   return lhs.candidate_stream < rhs.candidate_stream;
 }
 
-class CvStreamMergeSolver {
+class StreamMergeSolver {
  public:
   // 构造流合并求解器，按逻辑流路由将节点分配到物理流
-  CvStreamMergeSolver(const DAGGraph& dag, const std::vector<std::vector<int32_t>> &logical_stream_routes,
-                      const CvStreamMergeOptions &options)
+  StreamMergeSolver(const DAGGraph& dag, const std::vector<std::vector<int32_t>> &logical_stream_routes,
+                      const StreamMergeOptions &options)
       : dag_(dag), logical_stream_routes_(logical_stream_routes), options_(options) {}
 
   graphStatus Solve(std::vector<int32_t> &logical_to_physical_stream) {
@@ -111,7 +111,7 @@ class CvStreamMergeSolver {
     }
     BuildUnitDependencyGraph();
     BuildUnitsByEarliestLevel();
-    if (options_.strategy == CvStreamMergeStrategy::kLoadBalance) {
+    if (options_.strategy == StreamMergeStrategy::kLoadBalance) {
       MINIDAG_LOG_INFO("Use kLoadBalance strategy.");
       return SolveLoadBalance(logical_to_physical_stream);
     }
@@ -145,7 +145,7 @@ class CvStreamMergeSolver {
         const auto candidate_flows = LoadBalanceCandidateFlows(unit_id, level, assignment, stream_sizes,
                                                              stream_level_loads, active_stream_count, true);
         if (candidate_flows.empty()) {
-          MINIDAG_LOG_ERROR("No candidate physical stream for CV unit %d.", unit_id);
+          MINIDAG_LOG_ERROR("No candidate physical stream for unit %d.", unit_id);
           return graphStatus::FAILED;
         }
 
@@ -191,7 +191,7 @@ class CvStreamMergeSolver {
         const auto candidate_flows =
             MainStreamCandidateFlows(unit_id, level, assignment, stream_level_loads, active_stream_count, true);
         if (candidate_flows.empty()) {
-          MINIDAG_LOG_ERROR("No candidate physical stream for CV unit %d.", unit_id);
+          MINIDAG_LOG_ERROR("No candidate physical stream for unit %d.", unit_id);
           return graphStatus::FAILED;
         }
 
@@ -299,7 +299,7 @@ class CvStreamMergeSolver {
       }
     }
     if (topo_order_.size() != topo_nodes_.size()) {
-      MINIDAG_LOG_ERROR("CV merge only supports DAG graphs.");
+      MINIDAG_LOG_ERROR("Merge only supports DAG graphs.");
       return graphStatus::FAILED;
     }
 
@@ -336,7 +336,7 @@ class CvStreamMergeSolver {
     }
 
     if (node_indices.empty()) {
-      MINIDAG_LOG_ERROR("CV logical stream %zu should not be empty.", route_id);
+      MINIDAG_LOG_ERROR("Logical stream %zu should not be empty.", route_id);
       return graphStatus::FAILED;
     }
     std::sort(node_indices.begin(), node_indices.end(), [this](const int32_t lhs, const int32_t rhs) {
@@ -374,7 +374,7 @@ class CvStreamMergeSolver {
     return graphStatus::SUCCESS;
   }
 
-  // 构建CV单元（logical stream routes），记录每个单元包含的节点和各层级分布
+  // 构建logical stream routes，记录每个单元包含的节点和各层级分布
   graphStatus BuildUnits() {
     unit_count_ = static_cast<int32_t>(logical_stream_routes_.size());
     unit_profiles_.clear();
@@ -500,7 +500,7 @@ class CvStreamMergeSolver {
     return flow_weights;
   }
 
-int32_t ParallelConflictValue(const std::vector<int32_t> &unit_hist, const std::vector<int32_t> &stream_hist,
+  int32_t ParallelConflictValue(const std::vector<int32_t> &unit_hist, const std::vector<int32_t> &stream_hist,
                                  const int32_t start_level) const {
     int32_t conflict = 0;
     const auto end_level = WindowEnd(start_level);
@@ -543,7 +543,7 @@ int32_t ParallelConflictValue(const std::vector<int32_t> &unit_hist, const std::
     return fallback_candidates;
   }
 
-std::vector<int32_t> LoadBalanceCandidateFlows(const int32_t unit_id, const int32_t level,
+  std::vector<int32_t> LoadBalanceCandidateFlows(const int32_t unit_id, const int32_t level,
                                                 const std::vector<int32_t> &assignment,
                                                 const std::vector<int32_t> &stream_sizes,
                                                 const std::vector<std::vector<int32_t>> &stream_level_loads,
@@ -615,7 +615,7 @@ std::vector<int32_t> LoadBalanceCandidateFlows(const int32_t unit_id, const int3
     });
     for (int32_t idx = 0; (idx < options_.low_conflict_limit) && (idx < static_cast<int32_t>(low_conflict_flows.size()));
          ++idx) {
-candidates.emplace_back(low_conflict_flows[idx].second);
+      candidates.emplace_back(low_conflict_flows[idx].second);
     }
   }
 
@@ -669,20 +669,18 @@ candidates.emplace_back(low_conflict_flows[idx].second);
     if (MustAssignToMainStream(unit_id, level)) {
       return {options_.main_stream};
     }
-
     std::vector<int32_t> candidates;
     AddMainStreamCandidate(candidates, active_stream_count, include_new_flow);
     AddAdjacentFlowCandidates(candidates, unit_id, assignment);
     AddLowConflictCandidates(candidates, unit_id, level, stream_level_loads, active_stream_count);
-
     return DeduplicateCandidates(candidates, active_stream_count, include_new_flow);
   }
 
-CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_stream, const int32_t level,
+LiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_stream, const int32_t level,
                                  const std::vector<int32_t> &assignment, const std::vector<int32_t> &stream_sizes,
                                  const std::vector<std::vector<int32_t>> &stream_level_loads,
                                  const int32_t active_stream_count) const {
-    CvLiteScore score;
+    LiteScore score;
     const auto &unit = unit_profiles_[unit_id];
     const bool opens_new_stream = (candidate_stream == active_stream_count);
     const auto projected_stream_count = active_stream_count + (opens_new_stream ? 1 : 0);
@@ -724,11 +722,11 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
     return score;
   }
 
-  CvConcurrentScore EvaluateConcurrentScore(const int32_t unit_id, const int32_t candidate_stream,
+  ConcurrentScore EvaluateConcurrentScore(const int32_t unit_id, const int32_t candidate_stream,
                                             const int32_t level, const std::vector<int32_t> &assignment,
                                             const std::vector<std::vector<int32_t>> &stream_level_loads,
                                             const int32_t active_stream_count) const {
-    CvConcurrentScore score;
+    ConcurrentScore score;
     const bool opens_new_stream = (candidate_stream == active_stream_count);
     score.event_local = CalcEventLocal(unit_id, candidate_stream, assignment);
     if (!opens_new_stream) {
@@ -787,7 +785,7 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
                                         std::vector<std::vector<int32_t>> &stream_level_loads) const {
     const auto physical_stream = assignment[unit_id];
     if (physical_stream < 0) {
-      MINIDAG_LOG_ERROR("Try to remove unassigned CV unit %d.", unit_id);
+      MINIDAG_LOG_ERROR("Try to remove unassigned unit %d.", unit_id);
       return -1;
     }
 
@@ -806,7 +804,7 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
                                         std::vector<std::vector<int32_t>> &stream_level_loads) const {
     const auto physical_stream = assignment[unit_id];
     if (physical_stream < 0) {
-      MINIDAG_LOG_ERROR("Try to remove unassigned CV unit %d.", unit_id);
+      MINIDAG_LOG_ERROR("Try to remove unassigned unit %d.", unit_id);
       return -1;
     }
 
@@ -854,7 +852,7 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
                                          active_stream_count);
 
         const auto improvement = current_score.total - best_score.total;
-        if ((best_candidate != current_stream) && (improvement > kCvMergeImproveEps) &&
+        if ((best_candidate != current_stream) && (improvement > kMergeImproveEps) &&
             (improvement > best_move.improvement)) {
           best_move = {unit_id, current_stream, best_candidate, improvement};
         }
@@ -906,7 +904,7 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
         (void)ApplyUnitToMainStream(unit_id, current_stream, assignment, stream_level_loads, active_stream_count);
 
         const auto improvement = current_score.total - best_score.total;
-        if ((best_candidate != current_stream) && (improvement > kCvMergeImproveEps) &&
+        if ((best_candidate != current_stream) && (improvement > kMergeImproveEps) &&
             (improvement > best_move.improvement)) {
           best_move = {unit_id, current_stream, best_candidate, improvement};
         }
@@ -926,13 +924,13 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
     std::set<int32_t> used_streams;
     for (const auto stream : assignment) {
       if (stream < 0) {
-        MINIDAG_LOG_ERROR("There is still an unassigned CV unit when compacting assignment.");
+        MINIDAG_LOG_ERROR("There is still an unassigned unit when compacting assignment.");
         return {};
       }
       used_streams.insert(stream);
     }
     if (used_streams.empty()) {
-      MINIDAG_LOG_ERROR("CV merge should produce at least one physical stream.");
+      MINIDAG_LOG_ERROR("Merge should produce at least one physical stream.");
       return {};
     }
 
@@ -952,7 +950,7 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
 
   const DAGGraph& dag_;
   const std::vector<std::vector<int32_t>> &logical_stream_routes_;
-  const CvStreamMergeOptions &options_;
+  const StreamMergeOptions &options_;
 
   std::vector<std::shared_ptr<DAGNode>> topo_nodes_;
   std::unordered_map<std::string, int32_t> node_name_to_index_;
@@ -964,7 +962,7 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
   int32_t max_level_ = 0;
   std::vector<std::pair<int32_t, int32_t>> edge_pairs_;
 
-  std::vector<CvUnitProfile> unit_profiles_;
+  std::vector<UnitProfile> unit_profiles_;
   std::vector<int32_t> node_to_unit_;
   int32_t unit_count_ = 0;
   std::vector<int32_t> global_level_loads_;
@@ -975,40 +973,40 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
 };
 }  // namespace
 
-CvStreamMerger::CvStreamMerger(const CvStreamMergeOptions &options) : options_(options) {}
+StreamMerger::StreamMerger(const StreamMergeOptions &options) : options_(options) {}
 
-graphStatus CvStreamMerger::Merge(const DAGGraph& dag,
+graphStatus StreamMerger::Merge(const DAGGraph& dag,
                                    const std::vector<std::vector<int32_t>> &logical_stream_routes,
                                    std::vector<int32_t> &logical_to_physical_stream) const {
   logical_to_physical_stream.clear();
   if (options_.physical_stream_limit <= 0) {
-    MINIDAG_LOG_ERROR("CV merge physical stream limit must be greater than 0.");
+    MINIDAG_LOG_ERROR("Merge physical stream limit must be greater than 0.");
     return graphStatus::FAILED;
   }
   if (options_.window_width <= 0) {
-    MINIDAG_LOG_ERROR("CV merge window width must be greater than 0.");
+    MINIDAG_LOG_ERROR("Merge window width must be greater than 0.");
     return graphStatus::FAILED;
   }
   if (options_.candidate_limit <= 0) {
-    MINIDAG_LOG_ERROR("CV merge candidate limit must be greater than 0.");
+    MINIDAG_LOG_ERROR("Merge candidate limit must be greater than 0.");
     return graphStatus::FAILED;
   }
   if (options_.repair_moves < 0) {
-    MINIDAG_LOG_ERROR("CV merge repair moves must be greater than or equal to 0.");
+    MINIDAG_LOG_ERROR("Merge repair moves must be greater than or equal to 0.");
     return graphStatus::FAILED;
   }
-  if (options_.strategy == CvStreamMergeStrategy::kLoadBalance) {
+  if (options_.strategy == StreamMergeStrategy::kLoadBalance) {
     if (options_.light_stream_limit <= 0) {
-      MINIDAG_LOG_ERROR("CV LoadBalance light stream limit must be greater than 0.");
+      MINIDAG_LOG_ERROR("LoadBalance light stream limit must be greater than 0.");
       return graphStatus::FAILED;
     }
   } else {
     if (options_.low_conflict_limit <= 0) {
-      MINIDAG_LOG_ERROR("CV MainStream low conflict limit must be greater than 0.");
+      MINIDAG_LOG_ERROR("MainStream low conflict limit must be greater than 0.");
       return graphStatus::FAILED;
     }
     if (options_.main_stream < 0) {
-      MINIDAG_LOG_ERROR("CV MainStream main stream must be greater than or equal to 0.");
+      MINIDAG_LOG_ERROR("MainStream main stream must be greater than or equal to 0.");
       return graphStatus::FAILED;
     }
   }
@@ -1016,7 +1014,7 @@ graphStatus CvStreamMerger::Merge(const DAGGraph& dag,
     return graphStatus::SUCCESS;
   }
 
-  CvStreamMergeSolver solver(dag, logical_stream_routes, options_);
+  StreamMergeSolver solver(dag, logical_stream_routes, options_);
   return solver.Solve(logical_to_physical_stream);
 }
 }  // namespace minidag
