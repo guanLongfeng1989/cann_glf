@@ -340,6 +340,7 @@ class Om2ModelExecutor::Impl {
  public:
   ge::Status ParseModel(ge::ModelData &model_data, ge::ReadonlyByteBuffer &weight_buf,
                         std::vector<KernelBinInfo> &kernel_bin_info) {
+    ge::FuncPerfScope perf_scope("OM2Load", "ParseModel");
     has_model_ = false;
     CloseMemFd(run_model_info_.so_fd);
     run_model_info_ = RunModelInfo();
@@ -379,6 +380,7 @@ class Om2ModelExecutor::Impl {
   ge::Status ParseArchiveFiles(ge::RAIIZipArchive &archive, const std::vector<std::string> &file_names,
                                ge::ReadonlyByteBuffer &weight_buf,
                                std::vector<KernelBinInfo> &kernel_bin_info) {
+    ge::FuncPerfScope perf_scope("OM2Load", "ParseArchiveFiles");
     for (const auto &file_name : file_names) {
       if (IsFileNameEndsWith(file_name, "manifest.json") || IsFileNameEndsWith(file_name, "model_meta.json")) {
         continue;
@@ -386,6 +388,7 @@ class Om2ModelExecutor::Impl {
 
       size_t buff_size = 0UL;
       if (std::regex_search(file_name, std::regex("constant_\\d+$"))) {
+        ge::FuncPerfScope extract_constant_perf_scope("OM2Load", "ExtractInternalConstant");
         GELOGI("file name:%s is constant file.", file_name.c_str());
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
         GE_ASSERT_TRUE(buff_data != nullptr && buff_size != 0U);
@@ -393,6 +396,7 @@ class Om2ModelExecutor::Impl {
         continue;
       }
       if (IsFileNameEndsWith(file_name, "_constants_config.json")) {
+        ge::FuncPerfScope extract_constants_config_perf_scope("OM2Load", "ExtractConstantsConfig");
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
         GE_ASSERT_TRUE(buff_data != nullptr && buff_size != 0U);
         run_model_info_.constants_json = ge::JsonFile(buff_data.get(), buff_size);
@@ -400,6 +404,7 @@ class Om2ModelExecutor::Impl {
         continue;
       }
       if (IsFileNameEndsWith(file_name, "op_attr.json")) {
+        ge::FuncPerfScope extract_op_attr_perf_scope("OM2Load", "ExtractOpAttrJson");
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
         if (buff_data == nullptr || buff_size == 0U) {
           GELOGW("[OM2] op_attr.json not found, using empty json content.");
@@ -414,6 +419,7 @@ class Om2ModelExecutor::Impl {
         continue;
       }
       if (IsFileNameEndsWith(file_name, ".o")) {
+        ge::FuncPerfScope extract_kernel_bin_perf_scope("OM2Load", "ExtractKernelBin");
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
         GE_ASSERT_TRUE(buff_data != nullptr && buff_size != 0U);
         auto file_info = ExtractParentDirAndFileName(file_name);
@@ -421,10 +427,14 @@ class Om2ModelExecutor::Impl {
         continue;
       }
       if (IsFileNameEndsWith(file_name, "lib" + run_model_info_.model_name + "_om2.so")) {
+        ge::FuncPerfScope extract_so_perf_scope("OM2Load", "ExtractSharedObject");
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
         GE_ASSERT_TRUE(buff_data != nullptr && buff_size != 0U);
-        GE_ASSERT_SUCCESS(CreateSoMemFd(file_name, buff_data.get(), buff_size, run_model_info_.so_file,
-                                        run_model_info_.so_fd));
+        {
+          ge::FuncPerfScope create_so_memfd_perf_scope("OM2Load", "CreateSoMemFd");
+          GE_ASSERT_SUCCESS(CreateSoMemFd(file_name, buff_data.get(), buff_size, run_model_info_.so_file,
+                                          run_model_info_.so_fd));
+        }
       }
     }
     return ge::SUCCESS;
@@ -433,6 +443,7 @@ class Om2ModelExecutor::Impl {
  public:
 
   ge::Status LoadSharedObject() {
+    ge::FuncPerfScope perf_scope("OM2Load", "LoadSharedObject");
     GELOGI("[OM2] Begin loading so file %s", run_model_info_.so_file.c_str());
     GE_ASSERT_TRUE(!run_model_info_.so_file.empty());
     run_model_info_.so_handle = mmDlopen(run_model_info_.so_file.c_str(), MMPA_RTLD_NOW);
@@ -447,6 +458,7 @@ class Om2ModelExecutor::Impl {
   }
 
   ge::Status ResolveSymbols() {
+    ge::FuncPerfScope perf_scope("OM2Load", "ResolveSymbols");
     GE_ASSERT_TRUE(run_model_info_.so_handle != nullptr);
     run_model_info_.create_func = reinterpret_cast<CreateFunc>(mmDlsym(run_model_info_.so_handle, "Om2ModelCreate"));
     GE_ASSERT_NOTNULL(run_model_info_.create_func);
@@ -466,6 +478,7 @@ class Om2ModelExecutor::Impl {
   ge::Status CreateModel(ge::ModelData &model_data, ge::ReadonlyByteBuffer &weight_buf,
                          std::vector<KernelBinInfo> &kernel_bin_info, const Om2ModelLoadArg &load_arg,
                          uint64_t session_id, std::vector<void *> &constants) {
+    ge::FuncPerfScope perf_scope("OM2Load", "CreateModel");
     GE_ASSERT_TRUE(has_model_);
     GE_ASSERT_TRUE(load_arg.device_id >= 0, "[OM2][Check] Invalid device id.");
     device_id_ = load_arg.device_id;
@@ -481,17 +494,21 @@ class Om2ModelExecutor::Impl {
     session_id_ = session_id;
     GE_ASSERT_SUCCESS(PrepareWorkPtr(load_arg, work_ptr));
     GE_ASSERT_SUCCESS(PrepareConstants(model_data, weight_buf, load_arg, constants));
-    GE_ASSERT_SUCCESS(run_model_info_.create_func(&run_model_info_.model_handle, &run_model_info_.rt_model_handle,
-                                                  bin_files.data(), bin_data.data(),
-                                                  bin_sizes.data(), static_cast<int>(bin_data.size()),
-                                                  constants.empty() ? nullptr : constants.data(), work_ptr,
-                                                  &session_id_, load_arg.model_id, dump_manager_.get()));
+    {
+      ge::FuncPerfScope create_func_perf_scope("OM2Load", "Om2ModelCreate");
+      GE_ASSERT_SUCCESS(run_model_info_.create_func(&run_model_info_.model_handle, &run_model_info_.rt_model_handle,
+                                                    bin_files.data(), bin_data.data(),
+                                                    bin_sizes.data(), static_cast<int>(bin_data.size()),
+                                                    constants.empty() ? nullptr : constants.data(), work_ptr,
+                                                    &session_id_, load_arg.model_id, dump_manager_.get()));
+    }
     return ge::GRAPH_SUCCESS;
   }
 
   ge::Status CreateAndLoadModel(ge::ModelData &model_data, ge::ReadonlyByteBuffer &weight_buf,
                                 std::vector<KernelBinInfo> &kernel_bin_info, const Om2ModelLoadArg &load_arg,
                                 uint64_t session_id) {
+    ge::FuncPerfScope perf_scope("OM2Load", "CreateAndLoadModel");
     std::vector<void *> constants;
     GE_ASSERT_SUCCESS(CreateModel(model_data, weight_buf, kernel_bin_info, load_arg, session_id, constants));
     GE_ASSERT_SUCCESS(InitModelDumpInfo(load_arg));
@@ -503,6 +520,7 @@ class Om2ModelExecutor::Impl {
   }
 
   ge::Status CreateDumpManager(const Om2ModelLoadArg &load_arg) {
+    ge::FuncPerfScope perf_scope("OM2Load", "CreateDumpManager");
     model_id_ = load_arg.model_id;
     dump_manager_ = std::unique_ptr<ge::dump::ModelDumpManager>(
         new (std::nothrow) ge::dump::ModelDumpManager(load_arg.model_id));
@@ -511,6 +529,7 @@ class Om2ModelExecutor::Impl {
   }
 
   ge::Status InitModelDumpInfo(const Om2ModelLoadArg &load_arg) {
+    ge::FuncPerfScope perf_scope("OM2Load", "InitModelDumpInfo");
     GE_ASSERT_NOTNULL(run_model_info_.rt_model_handle);
     GE_ASSERT_TRUE(dump_manager_ != nullptr);
     ge::dump::ModelDumpInfo model_dump_info{};
@@ -534,6 +553,7 @@ class Om2ModelExecutor::Impl {
   }
 
   ge::Status LoadModel() {
+    ge::FuncPerfScope perf_scope("OM2Load", "Om2ModelLoad");
     GE_ASSERT_NOTNULL(run_model_info_.load_func);
     GE_ASSERT_NOTNULL(run_model_info_.model_handle);
     GE_ASSERT_SUCCESS(run_model_info_.load_func(&run_model_info_.model_handle));
@@ -541,6 +561,7 @@ class Om2ModelExecutor::Impl {
   }
 
   ge::Status DispatchDumpInfo() {
+    ge::FuncPerfScope perf_scope("OM2Load", "DispatchDumpInfo");
     GE_ASSERT_TRUE(dump_manager_ != nullptr);
     GELOGI("[OM2][Dump] Dispatch dump info begin, model_id=%u, model_name=%s, root_graph_name=%s.",
            model_id_, run_model_info_.model_name.c_str(), run_model_info_.root_graph_name.c_str());
@@ -659,6 +680,7 @@ class Om2ModelExecutor::Impl {
 
  private:
   ge::Status PrepareWorkPtr(const Om2ModelLoadArg &load_arg, void *&work_ptr) {
+    ge::FuncPerfScope perf_scope("OM2Load", "PrepareWorkPtr");
     size_t required_work_size = 0U;
     GE_ASSERT_SUCCESS(GetModelJsonValue("work_size", required_work_size, run_model_info_.model_meta_json));
     if (load_arg.work_ptr != nullptr) {
@@ -677,6 +699,7 @@ class Om2ModelExecutor::Impl {
 
   ge::Status PrepareConstants(const ge::ModelData &model_data, const ge::ReadonlyByteBuffer &weight_buf,
                               const Om2ModelLoadArg &load_arg, std::vector<void *> &constants) {
+    ge::FuncPerfScope perf_scope("OM2Load", "PrepareConstants");
     std::vector<Om2ConstItem> const_items;
     size_t internal_weight_size = 0U;
     GE_ASSERT_SUCCESS(ParseConstItems(run_model_info_.constants_json, const_items, internal_weight_size));
@@ -700,6 +723,7 @@ class Om2ModelExecutor::Impl {
   ge::Status PrepareInternalConsts(const ge::ReadonlyByteBuffer &weight_buf, const Om2ModelLoadArg &load_arg,
                                    const std::vector<Om2ConstItem> &const_items, size_t internal_weight_size,
                                    std::vector<void *> &constants) {
+    ge::FuncPerfScope perf_scope("OM2Load", "PrepareInternalConsts");
     if (const_items.empty()) {
       return ge::SUCCESS;
     }
@@ -727,6 +751,7 @@ class Om2ModelExecutor::Impl {
   ge::Status PrepareCombinedConsts(const ge::ModelData &model_data,
                                    const std::map<std::string, ge::FileConstantMem> &user_file_const_mems,
                                    const std::vector<Om2ConstItem> &const_items, std::vector<void *> &constants) {
+    ge::FuncPerfScope perf_scope("OM2Load", "PrepareCombinedConsts");
     if (const_items.empty()) {
       return ge::SUCCESS;
     }
@@ -745,6 +770,7 @@ class Om2ModelExecutor::Impl {
   ge::Status PrepareIndividualConsts(const ge::ModelData &model_data,
                                      const std::map<std::string, ge::FileConstantMem> &user_file_const_mems,
                                      const std::vector<Om2ConstItem> &const_items, std::vector<void *> &constants) {
+    ge::FuncPerfScope perf_scope("OM2Load", "PrepareIndividualConsts");
     if (const_items.empty()) {
       return ge::SUCCESS;
     }
@@ -791,6 +817,7 @@ Om2ModelExecutor::~Om2ModelExecutor() {
 
 ge::Status Om2ModelExecutor::Load(ge::ModelData &model_data, const Om2ModelLoadArg &load_arg,
                                   const uint64_t session_id) const {
+  ge::FuncPerfScope perf_scope("OM2Load", "Total");
   ge::ReadonlyByteBuffer weight_buf;
   std::vector<KernelBinInfo> kernel_bin_info;
   GE_CHK_STATUS_RET(impl_->ParseModel(model_data, weight_buf, kernel_bin_info),
@@ -839,8 +866,13 @@ ge::Status Om2ModelExecutor::GetOpDescInfo(const uint32_t device_id, const uint3
 }
 
 ge::Status LoadOm2DataFromFile(const std::string &model_path, ge::ModelData &model_data) {
+  ge::FuncPerfScope perf_scope("OM2LoadFromFile", "Total");
   GELOGI("Begin to load om2 model data from file, path: [%s]", model_path.c_str());
-  const std::string file_path = ge::om2::RealPath(model_path.c_str());
+  std::string file_path;
+  {
+    ge::FuncPerfScope real_path_perf_scope("OM2LoadFromFile", "RealPath");
+    file_path = ge::om2::RealPath(model_path.c_str());
+  }
   if (file_path.empty()) {
     REPORT_PREDEFINED_ERR_MSG(
         "E13026", std::vector<const char_t *>({"pathname", "reason"}),
@@ -850,7 +882,11 @@ ge::Status LoadOm2DataFromFile(const std::string &model_path, ge::ModelData &mod
     return ACL_ERROR_GE_EXEC_MODEL_PATH_INVALID;
   }
 
-  std::ifstream fs(file_path, std::ios::binary);
+  std::ifstream fs;
+  {
+    ge::FuncPerfScope open_file_perf_scope("OM2LoadFromFile", "OpenFile");
+    fs.open(file_path, std::ios::binary);
+  }
   if (!fs.is_open()) {
     std::array<char_t, kMaxErrorStringLen + 1U> err_buf = {};
     const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrorStringLen);
@@ -860,18 +896,23 @@ ge::Status LoadOm2DataFromFile(const std::string &model_path, ge::ModelData &mod
     return ACL_ERROR_GE_EXEC_MODEL_PATH_INVALID;
   }
 
-  (void)fs.seekg(0, std::ifstream::end);
-  const int64_t len = fs.tellg();
-  GE_ASSERT_TRUE(len > 1U);
-  (void)fs.seekg(0, std::ifstream::beg);
+  int64_t len = 0;
+  char_t *buffer = nullptr;
+  {
+    ge::FuncPerfScope read_file_perf_scope("OM2LoadFromFile", "ReadFile");
+    (void)fs.seekg(0, std::ifstream::end);
+    len = fs.tellg();
+    GE_ASSERT_TRUE(len > 1U);
+    (void)fs.seekg(0, std::ifstream::beg);
 
-  auto *buffer = new (std::nothrow) char_t[static_cast<size_t>(len)];
-  if (buffer == nullptr) {
-    GELOGE(ge::FAILED, "[Alloc][Mem] Failed to alloc memory for om2, size: %lld", len);
-    return ge::FAILED;
+    buffer = new (std::nothrow) char_t[static_cast<size_t>(len)];
+    if (buffer == nullptr) {
+      GELOGE(ge::FAILED, "[Alloc][Mem] Failed to alloc memory for om2, size: %lld", len);
+      return ge::FAILED;
+    }
+
+    (void)fs.read(buffer, len);
   }
-
-  (void)fs.read(buffer, len);
 
   model_data.model_data = buffer;
   model_data.model_len = len;
@@ -941,7 +982,12 @@ ge::Status IsOm2Model(const void *data, size_t size, bool &is_support) {
 }
 
 ge::Status IsOm2Model(const char *file_path, bool &is_support) {
-  const std::string real_path = ge::om2::RealPath(file_path);
+  ge::FuncPerfScope perf_scope("OM2Load::IsOm2ModelByPath");
+  std::string real_path;
+  {
+    ge::FuncPerfScope real_path_perf_scope("OM2Load::IsOm2ModelByPath::RealPath");
+    real_path = ge::om2::RealPath(file_path);
+  }
   if (real_path.empty()) {
     std::array<char_t, kMaxErrorStringLen + 1U> err_buf = {};
     const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), err_buf.data(), kMaxErrorStringLen);
@@ -952,19 +998,27 @@ ge::Status IsOm2Model(const char *file_path, bool &is_support) {
     return ACL_ERROR_GE_EXEC_MODEL_PATH_INVALID;
   }
 
-  std::ifstream file(file_path, std::ios::binary);
-  if (!file.is_open()) {
-    std::array<char_t, kMaxErrorStringLen + 1U> err_buf = {};
-    const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrorStringLen);
-    const std::string reason = ge::FormatErrnoReason(mmGetErrorCode(), err_msg);
-    GELOGE(ACL_ERROR_GE_EXEC_MODEL_PATH_INVALID, "[Open][File]Failed, file %s, error %s", file_path, err_msg);
-    REPORT_INNER_ERR_MSG("E19999", "Open file %s failed, reason:%s", file_path, reason.c_str());
-    return ACL_ERROR_GE_EXEC_MODEL_PATH_INVALID;
+  std::ifstream file;
+  {
+    ge::FuncPerfScope open_file_perf_scope("OM2Load::IsOm2ModelByPath::OpenFile");
+    file.open(file_path, std::ios::binary);
+    if (!file.is_open()) {
+      std::array<char_t, kMaxErrorStringLen + 1U> err_buf = {};
+      const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrorStringLen);
+      const std::string reason = ge::FormatErrnoReason(mmGetErrorCode(), err_msg);
+      GELOGE(ACL_ERROR_GE_EXEC_MODEL_PATH_INVALID, "[Open][File]Failed, file %s, error %s", file_path, err_msg);
+      REPORT_INNER_ERR_MSG("E19999", "Open file %s failed, reason:%s", file_path, reason.c_str());
+      return ACL_ERROR_GE_EXEC_MODEL_PATH_INVALID;
+    }
   }
 
-  (void)file.seekg(0, std::ifstream::end);
-  const size_t len = static_cast<size_t>(file.tellg());
-  (void)file.seekg(0, std::ifstream::beg);
+  size_t len = 0U;
+  {
+    ge::FuncPerfScope get_file_size_perf_scope("OM2Load::IsOm2ModelByPath::GetFileSize");
+    (void)file.seekg(0, std::ifstream::end);
+    len = static_cast<size_t>(file.tellg());
+    (void)file.seekg(0, std::ifstream::beg);
+  }
   if (len < FILE_MAGIC_HEADER_SIZE) {
     const std::string reason = "Invalid om2 file. The model data size " + std::to_string(len) + " is smaller than " +
                                std::to_string(FILE_MAGIC_HEADER_SIZE) + ".";
@@ -977,8 +1031,12 @@ ge::Status IsOm2Model(const char *file_path, bool &is_support) {
   }
 
   uint8_t magic[FILE_MAGIC_HEADER_SIZE] = {};
-  file.read(reinterpret_cast<char *>(magic), FILE_MAGIC_HEADER_SIZE);
-  const auto read_len = static_cast<size_t>(file.gcount());
+  size_t read_len = 0U;
+  {
+    ge::FuncPerfScope read_magic_perf_scope("OM2Load::IsOm2ModelByPath::ReadMagic");
+    file.read(reinterpret_cast<char *>(magic), FILE_MAGIC_HEADER_SIZE);
+    read_len = static_cast<size_t>(file.gcount());
+  }
 
   GE_ASSERT_SUCCESS(IsOm2Model(magic, read_len, is_support));
   return ge::SUCCESS;
