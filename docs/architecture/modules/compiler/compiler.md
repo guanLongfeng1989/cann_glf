@@ -294,6 +294,8 @@ classDiagram
 
 自动融合子系统（`compiler/graph/optimize/autofuse/`）包含完整的子目录结构：`ascendc/`（AscendC 算子融合）、`ascir/`、`att/`、`codegen/`、`compiler/`、`optimize/` 等，表明它不仅做融合决策，还涉及融合后算子的代码生成——这是一条从算子分类到代码生成的完整路径。
 
+`common/codegen_api_param/` 承载 codegen 与 ATT 性能建模共享的 API 参数派生逻辑，用于保持生成 API 参数和性能公式输入的一致性。
+
 ## 4. 引擎分区
 
 ### 4.1 引擎分区的必要性

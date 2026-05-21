@@ -370,7 +370,8 @@ ge::Status PipePerfExpr::GetNodePerf(const NodeInfo &node, std::map<PipeType, Ex
                     node_unit.c_str());
 
   if (perf_func(inputs, outputs, node, perf_res) != ge::SUCCESS) {
-    node_perf.clear();
+    GELOGE(ge::FAILED, "Perf func failed for node[%s, %s], perf_res may be incomplete.", node.name.c_str(),
+           node.node_type.c_str());
   }
   GELOGD("node[%s, %s] perf res: {%s}", node.name.c_str(), node.node_type.c_str(), perf_res.ToString().c_str());
   GE_ASSERT_SUCCESS(UpdatePerfRes(node, perf_res, node_perf, ternary_ops, tail_shape));
