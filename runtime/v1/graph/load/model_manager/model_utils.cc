@@ -596,12 +596,12 @@ std::vector<void *> ModelUtils::GetInputDataAddrs(const RuntimeParam &model_para
     const GeTensorDescPtr tensor_desc = op_desc->MutableInputDesc(static_cast<uint32_t>(i));
     if (tensor_desc == nullptr) {
       if (has_optional_addr) {
-        v_output_data_addr.push_back(nullptr);
+        v_input_data_addr.push_back(nullptr);
         mem_type.push_back(kFixMemType);
       }
       GELOGD(
         "Op: %s, Index: %zu, has no input, is optional holder: %d", op_desc->GetName().c_str(), i, has_optional_addr);
-      continue;;
+      continue;
     }
 
     int64_t tensor_size = 0;

@@ -2320,10 +2320,10 @@ Status KernelTaskInfo::InitAicpuTaskExtInfo(const std::string &ext_info) {
   bool all_shape = false;
   (void)AttrUtils::GetBool(op_desc_, kAllShapeInAicpu, all_shape);
   if (all_shape) {
-    size_t input_size = is_optional_inut_placeholder_ ? op_desc_->GetAllInputsSize() : op_desc_->GetInputsSize();
+    size_t input_size = is_optional_input_placeholder_ ? op_desc_->GetAllInputsSize() : op_desc_->GetInputsSize();
     for (uint32_t i = 0U; i < static_cast<uint32_t>(input_size); i++) {
       const auto input_desc = op_desc_->MutableInputDesc(i);
-      if (is_optional_inut_placeholder_ && (input_desc == nullpr)) continue;
+      if (is_optional_input_placeholder_ && (input_desc == nullptr)) continue;
       GE_CHECK_NOTNULL(input_desc);
       GE_CHK_STATUS_RET(ex_handle->UpdateInputShapeAndType(i, *input_desc),
                         "[Call][UpdateInputShapeAndType] Input[%u] update input shape failed, op:%s.",
