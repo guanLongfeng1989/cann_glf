@@ -16,6 +16,8 @@
 #include <queue>
 #include <vector>
 
+namespace minidag {
+
 constexpr int kInf = 0x3f3f3f3f;
 constexpr int64_t kMaxNode = 1000000;
 static constexpr int kSourceNodeId = 0;
@@ -158,5 +160,7 @@ private:
   std::vector<int> current_edge_idx_;
   std::vector<std::vector<int>> routes_;
 };
+
+}  // namespace minidag
 
 #endif  // GE_GRAPH_BUILD_DAG_DAG_STREAM_DIVIDE_H_
