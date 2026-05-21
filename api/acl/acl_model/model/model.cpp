@@ -7,6 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <chrono>
 #include <vector>
 #include <mutex>
 #include <string>
@@ -60,6 +61,24 @@ constexpr const char_t *OPTION_EXEC_REUSE_ZERO_COPY_MEMORY = "ge.exec.reuseZeroC
 std::mutex aclmdlGetOpAttrMutex;
 std::mutex aclmdlBundleMutex;
 
+class OmLoadPerfScope {
+public:
+    OmLoadPerfScope(const char_t *const module, const char_t *const stage)
+        : module_(module), stage_(stage), start_(std::chrono::high_resolution_clock::now()) {}
+
+    ~OmLoadPerfScope() {
+        const auto end = std::chrono::high_resolution_clock::now();
+        const auto cost = static_cast<unsigned long>(
+            std::chrono::duration_cast<std::chrono::microseconds>(end - start_).count());
+        ACL_LOG_EVENT("[GEPERFTRACE] The time cost of %s::%s is [%lu] micro seconds.", module_, stage_, cost);
+    }
+
+private:
+    const char_t *const module_;
+    const char_t *const stage_;
+    const std::chrono::high_resolution_clock::time_point start_;
+};
+
 aclError aclmdlCheckQueueParam(const uint32_t *const inputQ, const size_t inputQNum, const uint32_t *const outputQ,
                                const size_t outputQNum) {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(inputQ);
@@ -75,6 +94,7 @@ aclError aclmdlCheckQueueParam(const uint32_t *const inputQ, const size_t inputQ
 ge::ModelLoadArg ConstructGeModelLoadArg(void *devPtr, size_t memSize, void *weightPtr, size_t weightSize,
     gert::RtSession *rtSession = nullptr, const std::vector<ge::FileConstantMem> &fileConstantMems = {},
     const bool need_clear_dfx_cache = false) {
+    OmLoadPerfScope perf_scope("OMAclLoad", "ConstructGeModelLoadArg");
     ge::ModelLoadArg loadArgs;
     loadArgs.dev_ptr = devPtr;
     loadArgs.mem_size = memSize;
@@ -266,6 +286,7 @@ static aclError RuntimeV2GetModelOutputShapeInfo(aclmdlDesc *const modelDesc, co
 static aclError ModelLoadFromFileWithMem(const char_t *const modelPath, uint32_t *const modelId,
     const ge::ModelLoadArg &loadArgs, const int32_t priority)
 {
+    OmLoadPerfScope perf_scope("OMAclLoad", "ModelLoadFromFileWithMem");
     ACL_LOG_INFO("start to execute ModelLoadFromFileWithMem, modelPath[%s], "
         "workSize[%zu], weightSize[%zu], priority[%d]", modelPath, loadArgs.mem_size, loadArgs.weight_size, priority);
 
@@ -276,7 +297,11 @@ static aclError ModelLoadFromFileWithMem(const char_t *const modelPath, uint32_t
     data.om_path = path;
     ACL_LOG_INFO("call ge interface executor.LoadDataFromFile, workSize[%zu], weightSize[%zu]",
         loadArgs.mem_size, loadArgs.weight_size);
-    ge::Status ret = executor.LoadDataFromFile(path, data);
+    ge::Status ret = ge::SUCCESS;
+    {
+        OmLoadPerfScope load_data_perf_scope("OMAclLoad", "GeExecutor::LoadDataFromFile");
+        ret = executor.LoadDataFromFile(path, data);
+    }
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Model][FromFile]load model from file[%s] failed, ge result[%u]", modelPath, ret);
         ACL_DELETE_ARRAY(data.model_data);
@@ -285,7 +310,10 @@ static aclError ModelLoadFromFileWithMem(const char_t *const modelPath, uint32_t
     data.priority = priority;
     ACL_LOG_INFO("call ge interface executor.LoadModelFromDataWithArgs, workSize[%zu], weightSize[%zu]",
                  loadArgs.mem_size, loadArgs.weight_size);
-    ret = executor.LoadModelFromDataWithArgs(id, data, loadArgs);
+    {
+        OmLoadPerfScope load_model_perf_scope("OMAclLoad", "GeExecutor::LoadModelFromDataWithArgs");
+        ret = executor.LoadModelFromDataWithArgs(id, data, loadArgs);
+    }
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Model][FromData]load model from data failed, ge result[%u]", ret);
         ACL_DELETE_ARRAY(data.model_data);
@@ -1648,11 +1676,15 @@ aclError aclmdlBundleLoadFromMemImpl(const void *model,  size_t modelSize, uint3
 aclError aclmdlLoadFromFileImpl(const char *modelPath, uint32_t *modelId)
 {
     ACL_PROFILING_REG(acl::AclProfType::AclmdlLoadFromFile);
+    OmLoadPerfScope perf_scope("OMAclLoad", "aclmdlLoadFromFileImpl");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelPath);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
     aclError ret = ACL_SUCCESS;
     bool isSupportRT2 = false;
-    ACL_REQUIRES_OK(acl::IsSupportRuntimeV2WithModelPath(modelPath, isSupportRT2));
+    {
+        OmLoadPerfScope check_rt2_perf_scope("OMAclLoad", "IsSupportRuntimeV2WithModelPath");
+        ACL_REQUIRES_OK(acl::IsSupportRuntimeV2WithModelPath(modelPath, isSupportRT2));
+    }
     if (isSupportRT2) {
         ret = acl::RuntimeV2ModelLoadFromFileWithMem(modelPath, modelId, nullptr, 0U, 0);
     } else {
@@ -1672,13 +1704,17 @@ aclError aclmdlLoadFromFileWithMemImpl(const char *modelPath, uint32_t *modelId,
                                        void *weightPtr, size_t weightSize)
 {
     ACL_PROFILING_REG(acl::AclProfType::AclmdlLoadFromFileWithMem);
+    OmLoadPerfScope perf_scope("OMAclLoad", "aclmdlLoadFromFileWithMemImpl");
     ACL_LOG_INFO("start to execute aclmdlLoadFromFileWithMem, workSize[%zu], weightSize[%zu]", workSize, weightSize);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelPath);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
 
     aclError ret = ACL_SUCCESS;
     bool isSupportRT2 = false;
-    ACL_REQUIRES_OK(acl::IsSupportRuntimeV2WithModelPath(modelPath, isSupportRT2));
+    {
+        OmLoadPerfScope check_rt2_perf_scope("OMAclLoad", "IsSupportRuntimeV2WithModelPath");
+        ACL_REQUIRES_OK(acl::IsSupportRuntimeV2WithModelPath(modelPath, isSupportRT2));
+    }
     if (isSupportRT2) {
         ret = acl::RuntimeV2ModelLoadFromFileWithMem(modelPath, modelId, weightPtr, weightSize, 0);
     } else {

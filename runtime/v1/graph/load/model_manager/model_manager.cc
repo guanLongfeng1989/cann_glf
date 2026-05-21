@@ -1429,22 +1429,36 @@ Status ModelManager::GetAippType(const uint32_t model_id, const uint32_t index,
 
 Status ModelManager::LoadModelOffline(const ModelData &model, const ModelParam &model_param, uint32_t &model_id,
                                       const gert::RtSession *rt_session) {
+  ge::FuncPerfScope perf_scope("OMLoad::ModelManager", "LoadModelOffline");
   domi::GetContext().is_online_model = false;
   ProfilingProperties::Instance().SetProfilingLoadOfflineFlag(true);
-  GenModelId(model_id);
+  {
+    ge::FuncPerfScope gen_model_id_perf_scope("OMLoad::ModelManager", "GenModelId");
+    GenModelId(model_id);
+  }
 
   ModelHelper model_helper;
   // offline load can share weight, no need to copy
   model_helper.SetSharedWeightFlag(true);
-  Status ret = model_helper.LoadRootModel(model);
+  Status ret = SUCCESS;
+  {
+    ge::FuncPerfScope load_root_model_perf_scope("OMLoad::ModelManager", "LoadRootModel");
+    ret = model_helper.LoadRootModel(model);
+  }
   if (ret != SUCCESS) {
     GELOGE(ret, "[Load][RootModel] failed, ret:%d, model_id:%u.", ret, model_id);
     return ret;
   }
-  GE_CHK_STATUS_RET(FileConstantUtils::RefreshRelativePath(model_helper.GetGeRootModel()->GetRootGraph()),
-                    "Failed to refresh relative path, model_id:%u.", model_id);
+  {
+    ge::FuncPerfScope refresh_relative_path_perf_scope("OMLoad::ModelManager", "RefreshRelativePath");
+    GE_CHK_STATUS_RET(FileConstantUtils::RefreshRelativePath(model_helper.GetGeRootModel()->GetRootGraph()),
+                      "Failed to refresh relative path, model_id:%u.", model_id);
+  }
   int32_t device_id = -1;
-  GE_CHK_RT_RET(aclrtGetDevice(&device_id));
+  {
+    ge::FuncPerfScope get_device_perf_scope("OMLoad::ModelManager", "aclrtGetDevice");
+    GE_CHK_RT_RET(aclrtGetDevice(&device_id));
+  }
   (void)MsprofSetDeviceIdByGeModelIdx(model_id, static_cast<uint32_t>(device_id));
   /// In multi-threaded inference,  using the same session_id among multiple threads may cause some threads to fail.
   /// These session_ids come from the same model, so the values of session_id are the same.
@@ -1460,19 +1474,26 @@ Status ModelManager::LoadModelOffline(const ModelData &model, const ModelParam &
   ProfilingManager::Instance().SetGraphIdToModelMap(model_id, model_id);
   GELOGI("Set graph id to model map, model_id: %u, runtime session_id: %" PRIu64 ".", model_id, new_session_id);
 
-  GE_ASSERT_SUCCESS(InitOpMasterDeviceSo(model_id, model_helper.GetGeRootModel()),
-                    "Init model [%u] op master device failed", model_id);
+  {
+    ge::FuncPerfScope init_op_master_device_so_perf_scope("OMLoad::ModelManager", "InitOpMasterDeviceSo");
+    GE_ASSERT_SUCCESS(InitOpMasterDeviceSo(model_id, model_helper.GetGeRootModel()),
+                      "Init model [%u] op master device failed", model_id);
+  }
 
   if (model_helper.GetModelType()) {
     bool is_shape_unknown = false;
-    GE_CHK_STATUS_RET(model_helper.GetGeRootModel()->CheckIsUnknownShape(is_shape_unknown),
-                      "[Check][IsUnknownShape] failed, model id:%u", model_id);
+    {
+      ge::FuncPerfScope check_unknown_shape_perf_scope("OMLoad::ModelManager", "CheckIsUnknownShape");
+      GE_CHK_STATUS_RET(model_helper.GetGeRootModel()->CheckIsUnknownShape(is_shape_unknown),
+                        "[Check][IsUnknownShape] failed, model id:%u", model_id);
+    }
     if (is_shape_unknown || GetContext().GetHostExecFlag()) {
       const auto &ge_models = model_helper.GetGeRootModel()->GetSubgraphInstanceNameToModel();
       for (auto iter = ge_models.begin(); iter != ge_models.end(); ++iter) {
         (void)AttrUtils::SetInt(iter->second, MODEL_ATTR_SESSION_ID, static_cast<int64_t>(new_session_id));
       }
 
+      ge::FuncPerfScope load_hybrid_model_perf_scope("OMLoad::ModelManager", "DoLoadHybridModelOnline");
       return DoLoadHybridModelOnline(model_id, model, static_cast<uint32_t>(device_id), model_helper.GetGeRootModel(),
                                      nullptr);
     }
@@ -1496,9 +1517,18 @@ Status ModelManager::LoadModelOffline(const ModelData &model, const ModelParam &
   }
   davinci_model->SetClearDfxCacheFlagAfterInit(model_param.need_clear_dfx_cache_);
 
-  GE_CHK_STATUS_RET(davinci_model->UpdateSessionId(new_session_id), "Update SessionId failed");
-  GE_CHK_STATUS_RET(davinci_model->InitSpaceRegistry(model_helper.GetGeRootModel()), "Get space registry failed!");
-  ret = davinci_model->Init(model_param);
+  {
+    ge::FuncPerfScope update_session_id_perf_scope("OMLoad::ModelManager", "DavinciModel::UpdateSessionId");
+    GE_CHK_STATUS_RET(davinci_model->UpdateSessionId(new_session_id), "Update SessionId failed");
+  }
+  {
+    ge::FuncPerfScope init_space_registry_perf_scope("OMLoad::ModelManager", "DavinciModel::InitSpaceRegistry");
+    GE_CHK_STATUS_RET(davinci_model->InitSpaceRegistry(model_helper.GetGeRootModel()), "Get space registry failed!");
+  }
+  {
+    ge::FuncPerfScope davinci_model_init_perf_scope("OMLoad::ModelManager", "DavinciModel::Init");
+    ret = davinci_model->Init(model_param);
+  }
   if (ret != SUCCESS) {
     GELOGE(FAILED, "[Init][DavinciModel] failed, ret:%d.", ret);
     return ret;
@@ -1506,8 +1536,14 @@ Status ModelManager::LoadModelOffline(const ModelData &model, const ModelParam &
   // avoid wild pointer
   ge_model->ClearWeightDataBuf();
 
-  InsertModel(model_id, davinci_model);
-  TryAutoDumpDebugJson(davinci_model, model_id);
+  {
+    ge::FuncPerfScope insert_model_perf_scope("OMLoad::ModelManager", "InsertModel");
+    InsertModel(model_id, davinci_model);
+  }
+  {
+    ge::FuncPerfScope try_auto_dump_perf_scope("OMLoad::ModelManager", "TryAutoDumpDebugJson");
+    TryAutoDumpDebugJson(davinci_model, model_id);
+  }
   GELOGI("Parse model %u success.", model_id);
   return SUCCESS;
 }

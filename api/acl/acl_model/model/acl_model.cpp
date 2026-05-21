@@ -9,6 +9,7 @@
  */
 
 #include <chrono>
+#include <cstdio>
 #include <ctime>
 
 #include "acl_model_impl.h"
@@ -19,7 +20,7 @@
 #include "common/log_inner.h"
 
 namespace {
-void PrintAclmdlLoadFromFileEnterTime()
+void PrintAclmdlLoadEnterTime(const char_t *const apiName)
 {
     const auto now = std::chrono::system_clock::now();
     const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) %
@@ -27,9 +28,9 @@ void PrintAclmdlLoadFromFileEnterTime()
     const auto seconds = std::chrono::system_clock::to_time_t(now);
     std::tm localTime = {};
     (void)localtime_r(&seconds, &localTime);
-    printf("[GEPERFTRACE] aclmdlLoadFromFile enter time %02d:%02d::%02d:%03ld",
-                  localTime.tm_hour, localTime.tm_min, localTime.tm_sec,
-                  static_cast<long>(milliseconds.count()));
+    printf("[GEPERFTRACE] %s enter time %02d:%02d::%02d:%03ld\n", apiName,
+           localTime.tm_hour, localTime.tm_min, localTime.tm_sec, static_cast<long>(milliseconds.count()));
+    (void)fflush(stdout);
 }
 }  // namespace
 
@@ -135,7 +136,7 @@ aclDataBuffer *aclmdlGetDatasetBuffer(const aclmdlDataset *dataset, size_t index
 
 aclError aclmdlLoadFromFile(const char *modelPath, uint32_t *modelId)
 {
-    PrintAclmdlLoadFromFileEnterTime();
+    PrintAclmdlLoadEnterTime("aclmdlLoadFromFile");
     return AclIsOm2ModelByPath(modelPath) ?
         aclmdlLoadFromFileImplOm2(modelPath, modelId) :
         aclmdlLoadFromFileImpl(modelPath, modelId);
@@ -265,6 +266,7 @@ aclError aclmdlBundleUnloadModel(uint32_t bundleId, uint32_t modelId)
 
 aclError aclmdlLoadFromMem(const void *model,  size_t modelSize, uint32_t *modelId)
 {
+    PrintAclmdlLoadEnterTime("aclmdlLoadFromMem");
     return AclIsOm2ModelByData(model, modelSize) ?
         aclmdlLoadFromMemImplOm2(model, modelSize, modelId) :
         aclmdlLoadFromMemImpl(model, modelSize, modelId);
@@ -633,6 +635,7 @@ aclError aclmdlCreateAndGetOpDesc(uint32_t deviceId, uint32_t streamId,
 
 aclError aclmdlLoadWithConfig(const aclmdlConfigHandle *handle, uint32_t *modelId)
 {
+    PrintAclmdlLoadEnterTime("aclmdlLoadWithConfig");
     return AclIsOm2ModelByConfig(handle) ?
         aclmdlLoadWithConfigImplOm2(handle, modelId) :
         aclmdlLoadWithConfigImpl(handle, modelId);
