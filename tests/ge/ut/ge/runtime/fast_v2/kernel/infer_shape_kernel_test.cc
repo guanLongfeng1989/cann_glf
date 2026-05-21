@@ -276,6 +276,43 @@ TEST_F(InferShapeKernelTest, test_custom_InferCustomOpShape_shape_infer_op_is_nu
   ASSERT_EQ(infer_fun(infer_context.GetContext<InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
+TEST_F(InferShapeKernelTest, infer_custom_op_shape_uses_input_custom_op) {
+  Rt2CustomShapeInferOp custom_op;
+  StorageShape input{{2, 3, 4}, {2, 3, 4}};
+  Tensor output;
+  auto run_context = InferShapeContextFaker().NodeIoNum(1, 1)
+                                            .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                                            .InputShapes({&input})
+                                            .OutputShapes({&output})
+                                            .Build();
+  run_context.value_holder[0].Set(&input, nullptr);
+  run_context.value_holder[1].Set(static_cast<ge::BaseCustomOp *>(&custom_op), nullptr);
+  run_context.value_holder[2].Set(&output, nullptr);
+
+  const auto funcs = registry.FindKernelFuncs("InferCustomOpShape");
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+  ASSERT_EQ(output.GetOriginShape(), Shape({2, 3, 4}));
+}
+
+TEST_F(InferShapeKernelTest, infer_custom_op_shape_fails_when_custom_op_has_no_shape_infer) {
+  Rt2CustomNoShapeInferOp custom_op;
+  StorageShape input{{2, 3, 4}, {2, 3, 4}};
+  Tensor output;
+  auto run_context = InferShapeContextFaker().NodeIoNum(1, 1)
+                                            .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                                            .InputShapes({&input})
+                                            .OutputShapes({&output})
+                                            .Build();
+  run_context.value_holder[0].Set(&input, nullptr);
+  run_context.value_holder[1].Set(static_cast<ge::BaseCustomOp *>(&custom_op), nullptr);
+  run_context.value_holder[2].Set(&output, nullptr);
+
+  const auto funcs = registry.FindKernelFuncs("InferCustomOpShape");
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+}
+
 TEST_F(InferShapeKernelTest, test_build_infershape_output_success) {
   auto run_context = KernelRunContextFaker().KernelIONum(1, 1).NodeIoNum(1, 1).IrInputNum(1).Build();
   ASSERT_EQ(registry.FindKernelFuncs("InferShape")->outputs_creator(nullptr, run_context), ge::GRAPH_SUCCESS);
