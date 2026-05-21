@@ -1,6 +1,6 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -37,17 +37,17 @@ class HopcroftKarp {
 public:
   explicit HopcroftKarp(int node_count) {
     node_num_ = node_count;
-    n_ = node_num_ * kNodeSplitFactor + kEdgePairSize;
-    s_ = kSourceNodeId;
-    t_ = node_num_ * kNodeSplitFactor + kSinkOffset;
+    total_node_count_ = node_num_ * kNodeSplitFactor + kEdgePairSize;
+    source_node_ = kSourceNodeId;
+    sink_node_ = node_num_ * kNodeSplitFactor + kSinkOffset;
     edges_.clear();
-    G_.resize(n_ + 1);
-    vis_.resize(n_ + 1, false);
-    dis_.resize(n_ + 1, 0);
-    cur_.resize(n_ + 1, 0);
+    adjacency_list_.resize(total_node_count_ + 1);
+    visited_.resize(total_node_count_ + 1, false);
+    distance_.resize(total_node_count_ + 1, 0);
+    current_edge_idx_.resize(total_node_count_ + 1, 0);
     for (int i = 1; i <= node_num_; i++) {
-      AddEdge(s_, i, 1);
-      AddEdge(i + node_num_, t_, 1);
+      AddEdge(source_node_, i, 1);
+      AddEdge(i + node_num_, sink_node_, 1);
     }
   }
 
@@ -56,38 +56,38 @@ public:
     edges_.push_back(Edge(to, from, 0, 0));
 
     edge_num_ = edges_.size();
-    G_[from].push_back(edge_num_ - kForwardEdgeOffset);
-    G_[to].push_back(edge_num_ - kBackwardEdgeOffset);
+    adjacency_list_[from].push_back(edge_num_ - kForwardEdgeOffset);
+    adjacency_list_[to].push_back(edge_num_ - kBackwardEdgeOffset);
   }
 
   bool BFS() {
-    std::fill(vis_.begin(), vis_.end(), false);
+    std::fill(visited_.begin(), visited_.end(), false);
     std::queue<int> Q;
-    dis_[s_] = 0;
-    vis_[s_] = true;
-    Q.push(s_);
+    distance_[source_node_] = 0;
+    visited_[source_node_] = true;
+    Q.push(source_node_);
     while (!Q.empty()) {
       int x = Q.front(); Q.pop();
-      for (int i = 0; i < static_cast<int>(G_[x].size()); i++) {
-        Edge& e = edges_[G_[x][i]];
-        if (!vis_[e.to_] && e.cap_ > e.flow_) {
-          vis_[e.to_] = true;
-          dis_[e.to_] = dis_[x] + 1;
+      for (int i = 0; i < static_cast<int>(adjacency_list_[x].size()); i++) {
+        Edge& e = edges_[adjacency_list_[x][i]];
+        if (!visited_[e.to_] && e.cap_ > e.flow_) {
+          visited_[e.to_] = true;
+          distance_[e.to_] = distance_[x] + 1;
           Q.push(e.to_);
         }
       }
     }
-    return vis_[t_];
+    return visited_[sink_node_];
   }
 
   int DFS(int x, int a) {
-    if (x == t_ || a == 0) return a;
+    if (x == sink_node_ || a == 0) return a;
     int flow = 0, f;
-    for (int& i = cur_[x]; i < static_cast<int>(G_[x].size()); i++) {
-      Edge& e = edges_[G_[x][i]];
-      if (dis_[x] + 1 == dis_[e.to_] && (f = DFS(e.to_, std::min(a, e.cap_ - e.flow_))) > 0) {
+    for (int& i = current_edge_idx_[x]; i < static_cast<int>(adjacency_list_[x].size()); i++) {
+      Edge& e = edges_[adjacency_list_[x][i]];
+      if (distance_[x] + 1 == distance_[e.to_] && (f = DFS(e.to_, std::min(a, e.cap_ - e.flow_))) > 0) {
         e.flow_ += f;
-        edges_[G_[x][i]^1].flow_ -= f;
+        edges_[adjacency_list_[x][i]^1].flow_ -= f;
         flow += f;
         a -= f;
         if (a == 0) break;
@@ -99,14 +99,14 @@ public:
   int MinStreamCover() {
     int flow = 0;
     while (BFS()) {
-      std::fill(cur_.begin(), cur_.end(), 0);
-      flow += DFS(s_, kInf);
+      std::fill(current_edge_idx_.begin(), current_edge_idx_.end(), 0);
+      flow += DFS(source_node_, kInf);
     }
-    std::vector<int> to(n_ + 1, 0);
-    std::vector<int> from(n_ + 1, 0);
+    std::vector<int> to(total_node_count_ + 1, 0);
+    std::vector<int> from(total_node_count_ + 1, 0);
     for (int i = 1; i <= node_num_; i++) {
-      for (int j = 0; j < static_cast<int>(G_[i].size()); j++) {
-        Edge& e = edges_[G_[i][j]];
+      for (int j = 0; j < static_cast<int>(adjacency_list_[i].size()); j++) {
+        Edge& e = edges_[adjacency_list_[i][j]];
         if (e.flow_ == 1) {
           int nxt = e.to_ - node_num_;
           if (nxt >= 1 && nxt <= node_num_) {
@@ -119,7 +119,7 @@ public:
     }
     routes_.clear();
 
-    std::vector<bool> v(n_ + 1, false);
+    std::vector<bool> v(total_node_count_ + 1, false);
     for (int i = 1; i <= node_num_; i++) {
       if (from[i] == 0 && !v[i]) {
         int x = i;
@@ -147,15 +147,15 @@ public:
 
 private:
   int node_num_ = 0;
-  int n_ = 0;
+  int total_node_count_ = 0;
   int edge_num_ = 0;
-  int s_ = 0;
-  int t_ = 0;
+  int source_node_ = 0;
+  int sink_node_ = 0;
   std::vector<Edge> edges_;
-  std::vector<std::vector<int>> G_;
-  std::vector<bool> vis_;
-  std::vector<int> dis_;
-  std::vector<int> cur_;
+  std::vector<std::vector<int>> adjacency_list_;
+  std::vector<bool> visited_;
+  std::vector<int> distance_;
+  std::vector<int> current_edge_idx_;
   std::vector<std::vector<int>> routes_;
 };
 

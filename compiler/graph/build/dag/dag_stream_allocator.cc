@@ -11,7 +11,7 @@
 #include "graph/build/dag/dag_stream_allocator.h"
 #include "graph/build/dag/dag_log.h"
 #include "graph/build/dag/dag_stream_divide.h"
-#include "graph/build/dag/dag_cv_stream_merger.h"
+#include "graph/build/dag/dag_stream_merger.h"
 #include <map>
 
 namespace minidag {
@@ -105,14 +105,14 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
 
   auto index_routes = ConvertRoutesToIndexRoutes(routes);
 
-  CvStreamMergeOptions options;
+  StreamMergeOptions options;
   options.physical_stream_limit = (config.max_stream_id >= 0)
                                    ? static_cast<int32_t>(config.max_stream_id + 1) : kDefaultMaxPhysicalStreams;
   options.strategy = config.merge_strategy;
-  CvStreamMerger merger(options);
+  StreamMerger merger(options);
   std::vector<int32_t> logical_to_physical;
   if (merger.Merge(graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
-    MINIDAG_LOG_ERROR("CvStreamMerger failed, ByPathCover abort");
+    MINIDAG_LOG_ERROR("StreamMerger failed, ByPathCover abort");
     return;
   }
 

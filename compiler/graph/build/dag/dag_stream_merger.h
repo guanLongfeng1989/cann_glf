@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef GE_GRAPH_BUILD_DAG_DAG_CV_STREAM_MERGER_H_
-#define GE_GRAPH_BUILD_DAG_DAG_CV_STREAM_MERGER_H_
+#ifndef GE_GRAPH_BUILD_DAG_DAG_STREAM_MERGER_H_
+#define GE_GRAPH_BUILD_DAG_DAG_STREAM_MERGER_H_
 
 #include <cstdint>
 #include <vector>
@@ -19,13 +19,13 @@
 
 namespace minidag {
 
-enum class CvStreamMergeStrategy {
-  kLoadBalance = 3,
-  kMainStream = 4
+enum class StreamMergeStrategy {
+  kLoadBalance = 0,
+  kMainStream = 1
 };
 
-struct CvStreamMergeOptions {
-  CvStreamMergeStrategy strategy = CvStreamMergeStrategy::kMainStream;
+struct StreamMergeOptions {
+  StreamMergeStrategy strategy = StreamMergeStrategy::kMainStream;
   int32_t physical_stream_limit = 8;
   int32_t window_width = 6;
   int32_t candidate_limit = 6;
@@ -41,20 +41,19 @@ struct CvStreamMergeOptions {
   int32_t main_stream = 0;
 };
 
-class CvStreamMerger {
+class StreamMerger {
  public:
-  explicit CvStreamMerger(const CvStreamMergeOptions &options = CvStreamMergeOptions());
-  ~CvStreamMerger() = default;
+  explicit StreamMerger(const StreamMergeOptions &options = StreamMergeOptions());
+  ~StreamMerger() = default;
 
-  // 将逻辑流路由映射到物理流，根据策略优化负载均衡或主流优先分配
   graphStatus Merge(const DAGGraph &dag,
                     const std::vector<std::vector<int32_t>> &logical_stream_routes,
                     std::vector<int32_t> &logical_to_physical_stream) const;
 
  private:
-  CvStreamMergeOptions options_;
+  StreamMergeOptions options_;
 };
 
 }  // namespace minidag
 
-#endif  // GE_GRAPH_BUILD_DAG_DAG_CV_STREAM_MERGER_H_
+#endif  // GE_GRAPH_BUILD_DAG_DAG_STREAM_MERGER_H_

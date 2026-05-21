@@ -48,51 +48,25 @@ int64_t ParseMaxStreamFromConfig(const std::string &multi_stream_mode) {
     return effective_max_stream_id;
 }
 
-int64_t ParseMaxStreamFromEnv() {
-    const char* stream_limit_str = std::getenv("MINIDAG_STREAM_LIMIT");
-    if (stream_limit_str == nullptr) {
-        return -1;
-    }
-
-    char *endptr = nullptr;
-    errno = 0;
-    long stream_limit_val = std::strtol(stream_limit_str, &endptr, 10);
-    if (errno != 0 || endptr == stream_limit_str || *endptr != '\0') {
-        GELOGW("Invalid MINIDAG_STREAM_LIMIT value: %s, using default (no limit)", stream_limit_str);
-        return -1;
-    }
-    if (stream_limit_val <= 0 || stream_limit_val > INT_MAX) {
-        GELOGW("MINIDAG_STREAM_LIMIT out of range: %ld, using default (no limit)", stream_limit_val);
-        return -1;
-    }
-
-    int64_t effective_max_stream_id = stream_limit_val - 1;
-    GELOGI("Environment variable MINIDAG_STREAM_LIMIT=%ld detected, override max_stream_id to %ld",
-           stream_limit_val, effective_max_stream_id);
-    return effective_max_stream_id;
 }
 
-minidag::CvStreamMergeStrategy ParseMergeStrategy(const std::string &multi_stream_mode) {
+minidag::StreamMergeStrategy ParseMergeStrategy(const std::string &multi_stream_mode) {
     auto colon_pos = multi_stream_mode.find(':');
     std::string algo_name = (colon_pos != std::string::npos)
         ? multi_stream_mode.substr(0UL, colon_pos) : "";
 
-    const char* strategy_str = std::getenv("MINIDAG_MERGE_STRATEGY");
-    std::string effective_strategy = (strategy_str != nullptr) ? std::string(strategy_str) : algo_name;
-    if (effective_strategy == "MainStream") {
-        GELOGI("Use MainStream merge strategy (from %s)",
-               (strategy_str != nullptr) ? "MINIDAG_MERGE_STRATEGY" : "ge.autoMultistreamParallelMode");
-        return minidag::CvStreamMergeStrategy::kMainStream;
+    if (algo_name == "MainStream") {
+        GELOGI("Use MainStream merge strategy (from ge.autoMultistreamParallelMode)");
+        return minidag::StreamMergeStrategy::kMainStream;
     }
-    if (effective_strategy == "LoadBalance") {
-        GELOGI("Use LoadBalance merge strategy (from %s)",
-               (strategy_str != nullptr) ? "MINIDAG_MERGE_STRATEGY" : "ge.autoMultistreamParallelMode");
-        return minidag::CvStreamMergeStrategy::kLoadBalance;
+    if (algo_name == "LoadBalance") {
+        GELOGI("Use LoadBalance merge strategy (from ge.autoMultistreamParallelMode)");
+        return minidag::StreamMergeStrategy::kLoadBalance;
     }
 
-    GELOGI("Use default LoadBalance merge strategy (effective_strategy=%s)",
-           effective_strategy.empty() ? "not set" : effective_strategy.c_str());
-    return minidag::CvStreamMergeStrategy::kLoadBalance;
+    GELOGI("Use default LoadBalance merge strategy (algo_name=%s)",
+           algo_name.empty() ? "not set" : algo_name.c_str());
+    return minidag::StreamMergeStrategy::kLoadBalance;
 }
 }  // namespace
 
@@ -113,13 +87,7 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
         effective_max_stream_id = ParseMaxStreamFromConfig(multi_stream_mode);
     }
 
-    // 3. 环境变量 MINIDAG_STREAM_LIMIT 覆写流数上限
-    int64_t env_max_stream_id = ParseMaxStreamFromEnv();
-    if (env_max_stream_id >= 0) {
-        effective_max_stream_id = env_max_stream_id;
-    }
-
-    // 4. 获取base_stream_id
+    // 3. 获取base_stream_id
     const int64_t base_stream_id = context.AllocateNextStreamId();
 
     // 5. 构建DAG

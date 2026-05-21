@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "graph/build/dag/dag_cv_stream_merger.h"
+#include "graph/build/dag/dag_stream_merger.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -21,17 +21,17 @@
 
 namespace minidag {
 namespace {
-constexpr double kCvMergeImproveEps = 1e-9;
+constexpr double kMergeImproveEps = 1e-9;
 
 int32_t CompareDouble(const double lhs, const double rhs) {
   const auto diff = lhs - rhs;
-  if (std::fabs(diff) <= kCvMergeImproveEps) {
+  if (std::fabs(diff) <= kMergeImproveEps) {
     return 0;
   }
   return (diff < 0.0) ? -1 : 1;
 }
 
-struct CvUnitProfile {
+struct UnitProfile {
   int32_t unit_id = -1;
   std::vector<int32_t> node_indices;
   int32_t size = 0;
@@ -42,7 +42,7 @@ struct CvUnitProfile {
   int32_t interaction = 0;
 };
 
-struct CvConcurrentScore {
+struct ConcurrentScore {
   double total = 0.0;
   int32_t event_local = 0;
   int32_t parallel_conflict = 0;
@@ -50,7 +50,7 @@ struct CvConcurrentScore {
   int32_t main_stream_bonus = 0;
 };
 
-bool operator<(const CvConcurrentScore &lhs, const CvConcurrentScore &rhs) {
+bool operator<(const ConcurrentScore &lhs, const ConcurrentScore &rhs) {
   const auto total_cmp = CompareDouble(lhs.total, rhs.total);
   if (total_cmp != 0) {
     return lhs.total < rhs.total;
@@ -67,7 +67,7 @@ bool operator<(const CvConcurrentScore &lhs, const CvConcurrentScore &rhs) {
   return lhs.main_stream_bonus < rhs.main_stream_bonus;
 }
 
-struct CvLiteScore {
+struct LiteScore {
   double total = 0.0;
   int32_t event_local = 0;
   double window_balance = 0.0;
@@ -75,7 +75,7 @@ struct CvLiteScore {
   int32_t candidate_stream = 0;
 };
 
-bool operator<(const CvLiteScore &lhs, const CvLiteScore &rhs) {
+bool operator<(const LiteScore &lhs, const LiteScore &rhs) {
   const auto total_cmp = CompareDouble(lhs.total, rhs.total);
   if (total_cmp != 0) {
     return lhs.total < rhs.total;
@@ -93,11 +93,11 @@ bool operator<(const CvLiteScore &lhs, const CvLiteScore &rhs) {
   return lhs.candidate_stream < rhs.candidate_stream;
 }
 
-class CvStreamMergeSolver {
+class StreamMergeSolver {
  public:
   // 构造流合并求解器，按逻辑流路由将节点分配到物理流
-  CvStreamMergeSolver(const DAGGraph& dag, const std::vector<std::vector<int32_t>> &logical_stream_routes,
-                      const CvStreamMergeOptions &options)
+  StreamMergeSolver(const DAGGraph& dag, const std::vector<std::vector<int32_t>> &logical_stream_routes,
+                      const StreamMergeOptions &options)
       : dag_(dag), logical_stream_routes_(logical_stream_routes), options_(options) {}
 
   graphStatus Solve(std::vector<int32_t> &logical_to_physical_stream) {
@@ -111,7 +111,7 @@ class CvStreamMergeSolver {
     }
     BuildUnitDependencyGraph();
     BuildUnitsByEarliestLevel();
-    if (options_.strategy == CvStreamMergeStrategy::kLoadBalance) {
+    if (options_.strategy == StreamMergeStrategy::kLoadBalance) {
       MINIDAG_LOG_INFO("Use kLoadBalance strategy.");
       return SolveLoadBalance(logical_to_physical_stream);
     }
@@ -678,11 +678,11 @@ candidates.emplace_back(low_conflict_flows[idx].second);
     return DeduplicateCandidates(candidates, active_stream_count, include_new_flow);
   }
 
-CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_stream, const int32_t level,
+LiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_stream, const int32_t level,
                                  const std::vector<int32_t> &assignment, const std::vector<int32_t> &stream_sizes,
                                  const std::vector<std::vector<int32_t>> &stream_level_loads,
                                  const int32_t active_stream_count) const {
-    CvLiteScore score;
+    LiteScore score;
     const auto &unit = unit_profiles_[unit_id];
     const bool opens_new_stream = (candidate_stream == active_stream_count);
     const auto projected_stream_count = active_stream_count + (opens_new_stream ? 1 : 0);
@@ -724,11 +724,11 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
     return score;
   }
 
-  CvConcurrentScore EvaluateConcurrentScore(const int32_t unit_id, const int32_t candidate_stream,
+  ConcurrentScore EvaluateConcurrentScore(const int32_t unit_id, const int32_t candidate_stream,
                                             const int32_t level, const std::vector<int32_t> &assignment,
                                             const std::vector<std::vector<int32_t>> &stream_level_loads,
                                             const int32_t active_stream_count) const {
-    CvConcurrentScore score;
+    ConcurrentScore score;
     const bool opens_new_stream = (candidate_stream == active_stream_count);
     score.event_local = CalcEventLocal(unit_id, candidate_stream, assignment);
     if (!opens_new_stream) {
@@ -854,7 +854,7 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
                                          active_stream_count);
 
         const auto improvement = current_score.total - best_score.total;
-        if ((best_candidate != current_stream) && (improvement > kCvMergeImproveEps) &&
+        if ((best_candidate != current_stream) && (improvement > kMergeImproveEps) &&
             (improvement > best_move.improvement)) {
           best_move = {unit_id, current_stream, best_candidate, improvement};
         }
@@ -906,7 +906,7 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
         (void)ApplyUnitToMainStream(unit_id, current_stream, assignment, stream_level_loads, active_stream_count);
 
         const auto improvement = current_score.total - best_score.total;
-        if ((best_candidate != current_stream) && (improvement > kCvMergeImproveEps) &&
+        if ((best_candidate != current_stream) && (improvement > kMergeImproveEps) &&
             (improvement > best_move.improvement)) {
           best_move = {unit_id, current_stream, best_candidate, improvement};
         }
@@ -952,7 +952,7 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
 
   const DAGGraph& dag_;
   const std::vector<std::vector<int32_t>> &logical_stream_routes_;
-  const CvStreamMergeOptions &options_;
+  const StreamMergeOptions &options_;
 
   std::vector<std::shared_ptr<DAGNode>> topo_nodes_;
   std::unordered_map<std::string, int32_t> node_name_to_index_;
@@ -964,7 +964,7 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
   int32_t max_level_ = 0;
   std::vector<std::pair<int32_t, int32_t>> edge_pairs_;
 
-  std::vector<CvUnitProfile> unit_profiles_;
+  std::vector<UnitProfile> unit_profiles_;
   std::vector<int32_t> node_to_unit_;
   int32_t unit_count_ = 0;
   std::vector<int32_t> global_level_loads_;
@@ -975,9 +975,9 @@ CvLiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_str
 };
 }  // namespace
 
-CvStreamMerger::CvStreamMerger(const CvStreamMergeOptions &options) : options_(options) {}
+StreamMerger::StreamMerger(const StreamMergeOptions &options) : options_(options) {}
 
-graphStatus CvStreamMerger::Merge(const DAGGraph& dag,
+graphStatus StreamMerger::Merge(const DAGGraph& dag,
                                    const std::vector<std::vector<int32_t>> &logical_stream_routes,
                                    std::vector<int32_t> &logical_to_physical_stream) const {
   logical_to_physical_stream.clear();
@@ -997,7 +997,7 @@ graphStatus CvStreamMerger::Merge(const DAGGraph& dag,
     MINIDAG_LOG_ERROR("CV merge repair moves must be greater than or equal to 0.");
     return graphStatus::FAILED;
   }
-  if (options_.strategy == CvStreamMergeStrategy::kLoadBalance) {
+  if (options_.strategy == StreamMergeStrategy::kLoadBalance) {
     if (options_.light_stream_limit <= 0) {
       MINIDAG_LOG_ERROR("CV LoadBalance light stream limit must be greater than 0.");
       return graphStatus::FAILED;
@@ -1016,7 +1016,7 @@ graphStatus CvStreamMerger::Merge(const DAGGraph& dag,
     return graphStatus::SUCCESS;
   }
 
-  CvStreamMergeSolver solver(dag, logical_stream_routes, options_);
+  StreamMergeSolver solver(dag, logical_stream_routes, options_);
   return solver.Solve(logical_to_physical_stream);
 }
 }  // namespace minidag
