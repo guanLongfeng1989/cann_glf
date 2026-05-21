@@ -47,6 +47,7 @@ TEST_F(PlatFormUtilsUT, init_success_case_cloud)
   options.emplace(ge::AICORE_NUM, "10");
   options.emplace(ge::BUFFER_OPTIMIZE, "l2_optimize");
   options.emplace(ge::SOC_VERSION, "Ascend910B");
+  fe::InitPlatformInfo("Ascend910B", true);
   Status status = instance.Initialize(options);
   ASSERT_EQ(status, SUCCESS);
   EXPECT_EQ(instance.GetSocVersion(), "Ascend910B");
