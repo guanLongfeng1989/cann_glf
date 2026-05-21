@@ -345,7 +345,7 @@ class ModelArgsManager {
   Status GenAllocationToIowPaRemapInfos(TaskInfoPtr task_info, const NodePtr &node, std::vector<IowPaRemapInfo> pa_remap_infos);
   void InitForUpdate();
 
-Status ReConstructH2DCopyParams();
+  Status ReConstructH2DCopyParams();
 
  private:
   uint32_t update_version_{2};
