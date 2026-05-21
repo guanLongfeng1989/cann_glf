@@ -1670,24 +1670,6 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
                       "task index %zu occurred multiple placement, task_type is %d", i, task_def->type());
     has_args_ = (has_args_) || (!task_indexes_to_run_param[i].args_descs.empty());
 
-    if (static_cast<ModelTaskType>(task_def->type()) == ModelTaskType::MODEL_TASK_CUSTOM_KERNEL) {
-      has_custom_op_ = true;
-      const domi::KernelDef &kernel_def = task_def->kernel();
-      const domi::KernelContext &context = kernel_def.context();
-      const uint32_t custom_op_index = context.op_index();
-      const OpDescPtr custom_op_desc = davinci_model_->GetOpByIndex(custom_op_index);
-      if (custom_op_desc != nullptr) {
-        const size_t input_count = custom_op_desc->GetInputsSize();
-        const size_t output_count = custom_op_desc->GetOutputsSize();
-        const size_t args_size = (input_count + output_count + 16UL) * 8UL;
-
-        const auto &args_descs = task_indexes_to_run_param[i].args_descs;
-        for (const auto &args_desc : args_descs) {
-          reserved_segments_[static_cast<size_t>(args_desc.placement)].total_size += args_size;
-        }
-      }
-    }
-
     const auto op_index = task_info->ParseOpIndex(*task_def);
     GE_ASSERT_SUCCESS(task_node_map.AddRelation(i, op_index));  // logged in function when error
 
@@ -1695,6 +1677,18 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
     if (op_desc != nullptr) {
       GE_ASSERT_SUCCESS(
         davinci_model_->SetDumpFsmState(op_desc->GetName(),static_cast<ModelTaskType>(task_def->type())));
+
+      if (static_cast<ModelTaskType>(task_def->type()) == ModelTaskType::MODEL_TASK_CUSTOM_KERNEL) {
+        has_custom_op_ = true;
+        const size_t input_count = op_desc->GetInputsSize();
+        const size_t output_count = op_desc->GetOutputsSize();
+        const size_t args_size = (input_count + output_count + 16UL) * 8UL;
+
+        const auto &args_descs = task_indexes_to_run_param[i].args_descs;
+        for (const auto &args_desc : args_descs) {
+          reserved_segments_[static_cast<size_t>(args_desc.placement)].total_size += args_size;
+        }
+      }
     }
 
     if (need_log) {
