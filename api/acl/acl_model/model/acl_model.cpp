@@ -8,9 +8,27 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <chrono>
+#include <ctime>
+
 #include "acl_model_impl.h"
 #include "acl_model_impl_om2.h"
 #include "acl_model_router.h"
+
+namespace {
+void PrintAclmdlLoadFromFileEnterTime()
+{
+    const auto now = std::chrono::system_clock::now();
+    const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) %
+        std::chrono::seconds(1);
+    const auto seconds = std::chrono::system_clock::to_time_t(now);
+    std::tm localTime = {};
+    (void)localtime_r(&seconds, &localTime);
+    printf("[GEPERFTRACE] aclmdlLoadFromFile enter time %02d:%02d::%02d:%03ld",
+                  localTime.tm_hour, localTime.tm_min, localTime.tm_sec,
+                  static_cast<long>(milliseconds.count()));
+}
+}  // namespace
 
 #ifdef __cplusplus
 extern "C" {
@@ -129,6 +147,7 @@ aclDataBuffer *aclmdlGetDatasetBuffer(const aclmdlDataset *dataset, size_t index
 
 aclError aclmdlLoadFromFile(const char *modelPath, uint32_t *modelId)
 {
+    PrintAclmdlLoadFromFileEnterTime();
     bool isOm2 = false;
     aclError ret = AclIsOm2ModelByPath(modelPath, &isOm2);
     if (ret != ACL_ERROR_NONE) {
