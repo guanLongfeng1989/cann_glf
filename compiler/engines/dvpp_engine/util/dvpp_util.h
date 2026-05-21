@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef DVPP_ENGINE_UTIL_UTIL_H_
-#define DVPP_ENGINE_UTIL_UTIL_H_
+#ifndef DVPP_UTIL_H_
+#define DVPP_UTIL_H_
 
 #include <set>
 #include <sstream>
@@ -106,4 +106,4 @@ void GetShapeRangeByDataFormat(std::vector<std::pair<int64_t, int64_t>>& range,
 std::string RealPath(const std::string &path);
 } // namespace dvpp
 
-#endif // DVPP_ENGINE_UTIL_UTIL_H_
+#endif // DVPP_UTIL_H_

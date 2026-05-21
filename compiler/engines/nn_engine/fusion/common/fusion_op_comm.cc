@@ -37,7 +37,7 @@
 #include "proto/ge_ir.pb.h"
 #include "register/graph_optimizer/buffer_fusion/buffer_fusion_constant.h"
 #include "register/graph_optimizer/fusion_common/graph_pass_util.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "ops_store/ops_kernel_common.h"
 using ge::AnchorPtr;
 using ge::AttrUtils;

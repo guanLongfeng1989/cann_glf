@@ -10,7 +10,7 @@
 
 #include "graph_optimizer/op_judge/imply_type/op_impl_type_judge.h"
 #include "graph/debug/ge_attr_define.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "common/fe_thread_pool.h"
 #include "graph/utils/op_type_utils.h"
 

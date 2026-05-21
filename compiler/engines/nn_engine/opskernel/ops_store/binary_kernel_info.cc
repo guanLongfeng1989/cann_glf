@@ -10,7 +10,7 @@
 
 #include "ops_store/binary_kernel_info.h"
 #include <nlohmann/json.hpp>
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "common/fe_log.h"
 #include "ops_store/ops_kernel_utils.h"
 #include "ops_store/ops_kernel_error_codes.h"

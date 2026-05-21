@@ -9,7 +9,7 @@
  */
 
 #include "graph_optimizer/op_compiler/op_format_tune.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "common/graph/fe_graph_utils.h"
 #include "adapter/common/op_store_adapter_manager.h"
 #include "graph/compute_graph.h"

@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef AIR_RUNTIME_LLM_ENGINE_COMMON_CACHE_MANAGER_H_
-#define AIR_RUNTIME_LLM_ENGINE_COMMON_CACHE_MANAGER_H_
+#ifndef LLM_CACHE_MANAGER_H_
+#define LLM_CACHE_MANAGER_H_
 
 #include <map>
 #include <mutex>
@@ -51,4 +51,4 @@ private:
 };
 }  // namespace llm
 
-#endif  // AIR_RUNTIME_LLM_ENGINE_COMMON_CACHE_MANAGER_H_
+#endif  // LLM_CACHE_MANAGER_H_

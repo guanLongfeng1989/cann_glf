@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef AIR_RUNTIME_COMMON_MEMORY_STATISTIC_MANAGER_H
-#define AIR_RUNTIME_COMMON_MEMORY_STATISTIC_MANAGER_H
+#ifndef DEPLOYER_MEMORY_STATISTIC_MANAGER_H
+#define DEPLOYER_MEMORY_STATISTIC_MANAGER_H
 #include <cstdint>
 #include <mutex>
 #include <thread>
@@ -55,4 +55,4 @@ class MemoryStatisticManager {
   volatile uint32_t xsmem_statistic_count_{0};
 };
 }  // namespace ge
-#endif  // AIR_RUNTIME_COMMON_MEMORY_STATISTIC_MANAGER_H
+#endif  // DEPLOYER_MEMORY_STATISTIC_MANAGER_H

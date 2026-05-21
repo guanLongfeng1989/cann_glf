@@ -11,7 +11,7 @@
 #include "heterogeneous_profiler.h"
 #include "mmpa/mmpa_api.h"
 #include "graph/types.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 
 namespace ge {
 namespace {

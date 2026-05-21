@@ -10,7 +10,7 @@
 
 #ifndef AIR_CXX_RUNTIME_V2_LOWERING_PASS_CONSTANT_EXPRESSION_MOTION_H_
 #define AIR_CXX_RUNTIME_V2_LOWERING_PASS_CONSTANT_EXPRESSION_MOTION_H_
-#include "pass.h"
+#include "runtime_v2_pass.h"
 #include "lowering/lowering_global_data.h"
 #include "graph/fast_graph/edge.h"
 namespace gert {

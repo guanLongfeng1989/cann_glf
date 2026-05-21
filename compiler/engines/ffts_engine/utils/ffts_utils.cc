@@ -16,7 +16,7 @@
 #include <cmath>
 #include <numeric>
 #include "inc/ffts_error_codes.h"
-#include "engine/engine_manager.h"
+#include "engine/ffts_engine_manager.h"
 #include "base/err_msg.h"
 #include "platform/platform_info.h"
 #include "graph/utils/graph_utils.h"
