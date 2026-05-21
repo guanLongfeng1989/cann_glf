@@ -353,6 +353,7 @@ ge::Status TryGetReuseSource(const NodeInfo &node, bool &is_reuse_source) {
     is_reuse_source = node.reduce_codegen_info.is_reuse_source;
     return ge::SUCCESS;
   }
+  GELOGW("[ATT Reduce] reuse-source fallback by input fanout, node[%s].", node.name.c_str());
   GE_ASSERT_NOTNULL(node.node_ptr, "Reduce reuse-source: node_ptr is null, node[%s].", node.name.c_str());
   auto node_in_anchor = node.node_ptr->GetInDataAnchor(0);
   GE_ASSERT_NOTNULL(node_in_anchor, "Reduce reuse-source: in_anchor is null, node[%s].", node.name.c_str());
@@ -437,13 +438,19 @@ ge::Status ReduceMinApi([[maybe_unused]] const std::vector<TensorShapeInfo> &inp
 ge::Status ReduceAnyApi(const std::vector<TensorShapeInfo> &input_shapes,
                         const std::vector<TensorShapeInfo> &output_shapes, const NodeInfo &node,
                         PerfOutputInfo &perf_res) {
-  return ReduceMaxApi(input_shapes, output_shapes, node, perf_res);
+  ascendcapi_v2::ReduceApiPerfContext context;
+  GE_ASSERT_SUCCESS(BuildReduceContext(input_shapes, output_shapes, node, context));
+  GE_ASSERT_SUCCESS(ascendcapi_v2::ReduceAnyPerf(context, perf_res));
+  return ge::SUCCESS;
 }
 
 ge::Status ReduceAllApi(const std::vector<TensorShapeInfo> &input_shapes,
                         const std::vector<TensorShapeInfo> &output_shapes, const NodeInfo &node,
                         PerfOutputInfo &perf_res) {
-  return ReduceMinApi(input_shapes, output_shapes, node, perf_res);
+  ascendcapi_v2::ReduceApiPerfContext context;
+  GE_ASSERT_SUCCESS(BuildReduceContext(input_shapes, output_shapes, node, context));
+  GE_ASSERT_SUCCESS(ascendcapi_v2::ReduceAllPerf(context, perf_res));
+  return ge::SUCCESS;
 }
 
 bool HasReduceCodegenInfo(const NodeInfo &node) {

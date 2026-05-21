@@ -1481,9 +1481,9 @@ TEST_F(UTestAscirPerfV2, TestAnyV2) {
   std::vector<att::TensorShapeInfo> input_shapes;
   std::vector<att::TensorShapeInfo> output_shapes;
   att::TensorShapeInfo input;
-  input.data_type_size = 2U;
+  input.data_type_size = 4U;
   input.loc = att::HardwareDef::UB;
-  input.data_type = "float16";
+  input.data_type = "float32";
   att::Expr dim0 = CreateExpr(8);
   att::Expr dim1 = CreateExpr(64);
   input.dims.push_back(dim0);
@@ -1494,9 +1494,9 @@ TEST_F(UTestAscirPerfV2, TestAnyV2) {
   input_shapes.emplace_back(input);
 
   att::TensorShapeInfo output;
-  output.data_type_size = 2U;
+  output.data_type_size = 4U;
   output.loc = att::HardwareDef::UB;
-  output.data_type = "float16";
+  output.data_type = "float32";
   output.dims.push_back(dim0);
   output.dims.push_back(CreateExpr(1));
   output.repeats = output.dims;
@@ -1592,9 +1592,9 @@ TEST_F(UTestAscirPerfV2, TestAllV2) {
   std::vector<att::TensorShapeInfo> input_shapes;
   std::vector<att::TensorShapeInfo> output_shapes;
   att::TensorShapeInfo input;
-  input.data_type_size = 2U;
+  input.data_type_size = 4U;
   input.loc = att::HardwareDef::UB;
-  input.data_type = "float16";
+  input.data_type = "float32";
   att::Expr dim0 = CreateExpr(8);
   att::Expr dim1 = CreateExpr(64);
   input.dims.push_back(dim0);
@@ -1605,9 +1605,9 @@ TEST_F(UTestAscirPerfV2, TestAllV2) {
   input_shapes.emplace_back(input);
 
   att::TensorShapeInfo output;
-  output.data_type_size = 2U;
+  output.data_type_size = 4U;
   output.loc = att::HardwareDef::UB;
-  output.data_type = "float16";
+  output.data_type = "float32";
   output.dims.push_back(dim0);
   output.dims.push_back(CreateExpr(1));
   output.repeats = output.dims;

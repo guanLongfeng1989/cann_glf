@@ -40,6 +40,8 @@ struct ReduceApiPerfContext {
 
 ge::Status ReduceMinPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf);
 ge::Status ReduceMaxPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf);
+ge::Status ReduceAnyPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf);
+ge::Status ReduceAllPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf);
 
 }  // namespace ascendcapi_v2
 }  // namespace att

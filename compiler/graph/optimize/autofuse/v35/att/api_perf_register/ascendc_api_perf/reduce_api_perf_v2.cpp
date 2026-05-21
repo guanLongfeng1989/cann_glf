@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
+#include <functional>
 #include <string>
 #include <numeric>
 #include "common/checker.h"
@@ -20,24 +22,38 @@ namespace att {
 namespace ascendcapi_v2 {
 namespace {
 constexpr int64_t kOneStride = 32768;
-constexpr int64_t kB64SymbolicTailRDivisor = 8;
-constexpr int64_t kB64SymbolicFoldWidth = 8;
-constexpr int64_t kB64SymbolicFoldWidth2 = 64;
-constexpr int64_t kB64SymbolicFoldWidth3 = 512;
-constexpr uint32_t kNormalSymbolicAvgFolds = 4U;
-constexpr uint32_t kNormalSymbolicFoldRounds = 4U;
 constexpr int64_t kVectorBlockBytes = 256;
 constexpr int64_t kB64RegTraitNumTwoElements = 64;
-constexpr double kUnalignedPenalty = 2.5;
+constexpr uint32_t kReduceMaxMainRPower = 15U;
 
 using RegReducePerf = ge::Status (*)(const NodeDetail &, PerfOutputInfo &);
 using ElementwisePerf = ge::Status (*)(const NodeDetail &, PerfOutputInfo &);
+
+enum class ReduceLogicalOp {
+  kMin,
+  kMax,
+  kAny,
+  kAll,
+};
 
 struct ReduceOpCostModel {
   RegReducePerf reduce_perf;
   ElementwisePerf elementwise_perf;
   std::string reduce_op;
   std::string binary_op;
+  ReduceLogicalOp logical_op;
+};
+
+struct VfGroupCounts {
+  uint32_t load_count;
+  uint32_t binary_count;
+  uint32_t store_count;
+};
+
+struct ReduceVfGroupCounts {
+  uint32_t load_count;
+  uint32_t reduce_count;
+  uint32_t store_count;
 };
 
 ge::Status ValidateReduceContext(const ReduceApiPerfContext &context) {
@@ -57,6 +73,32 @@ ge::Status ValidateReduceContext(const ReduceApiPerfContext &context) {
 
 bool IsB64Dtype(const std::string &dtype) {
   return dtype == kInt64 || dtype == kUInt64;
+}
+
+bool IsMinMaxReduceDtype(const std::string &dtype) {
+  return dtype == kInt8 || dtype == kUInt8 || dtype == kInt16 || dtype == kUInt16 || dtype == kFloat16 ||
+         dtype == kBfloat16 || dtype == kInt32 || dtype == kUInt32 || dtype == kFloat32 || dtype == kInt64 ||
+         dtype == kUInt64;
+}
+
+bool IsLogicalReduceDtype(const std::string &dtype) {
+  return dtype == kUInt8 || dtype == kFloat32;
+}
+
+bool IsLogicalReduce(const ReduceOpCostModel &model) {
+  return model.logical_op == ReduceLogicalOp::kAny || model.logical_op == ReduceLogicalOp::kAll;
+}
+
+ge::Status ValidateReduceDtype(const ReduceApiPerfContext &context, const ReduceOpCostModel &model) {
+  const std::string &dtype = context.node_detail.input_dtype[0];
+  if (IsLogicalReduce(model)) {
+    GE_ASSERT_TRUE(IsLogicalReduceDtype(dtype), "Reduce logical dtype[%s] is unsupported, node[%s].", dtype.c_str(),
+                   context.node_detail.name.c_str());
+    return ge::SUCCESS;
+  }
+  GE_ASSERT_TRUE(IsMinMaxReduceDtype(dtype), "Reduce Min/Max dtype[%s] is unsupported, node[%s].", dtype.c_str(),
+                 context.node_detail.name.c_str());
+  return ge::SUCCESS;
 }
 
 bool IsByteSupportedDtype(const std::string &dtype) {
@@ -245,6 +287,19 @@ ge::Status BuildB64VfGroupCost(const ReduceOpCostModel &model, const std::string
   return ge::SUCCESS;
 }
 
+ge::Status BuildReduceVfGroupCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &count,
+                                  const Expr &repeat_ele, const ReduceVfGroupCounts &counts, Expr &cost) {
+  Expr load_cost = CreateExpr(0);
+  Expr reduce_cost = CreateExpr(0);
+  Expr store_cost = CreateExpr(0);
+  GE_ASSERT_SUCCESS(VfOpCost(kLoad, dtype, count, repeat_ele, counts.load_count, load_cost));
+  GE_ASSERT_SUCCESS(VfOpCost(model.reduce_op, dtype, count, repeat_ele, counts.reduce_count, reduce_cost));
+  GE_ASSERT_SUCCESS(VfOpCost(kStore, dtype, count, repeat_ele, counts.store_count, store_cost));
+  cost = load_cost + reduce_cost + store_cost;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
 __attribute__((unused))
 ge::Status BuildCopyOutCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &count,
                             const Expr &repeat_ele, bool b64, Expr &cost) {
@@ -291,7 +346,12 @@ struct NormalSymbolicTreeSpec {
   uint32_t main_load_count;
   uint32_t tail_load_count;
   uint32_t store_count;
+  uint32_t inplace_store_count = 0U;
+  uint32_t main_store_count = 0U;
+  uint32_t tail_store_count = 0U;
 };
+
+using TreeCostBuilder = std::function<ge::Status(uint32_t, const Expr &, Expr &)>;
 
 Expr MakeBoolExpr(bool value) {
   return CreateExpr(value ? 1 : 0);
@@ -326,6 +386,89 @@ FoldFlags CalculateFoldFlagsConst(uint16_t tail_folds, bool supports_fold_three)
 void SetLegacyFoldFlags(uint32_t tail_folds, TreeReduceParams &params) {
   params.legacyFoldOne = MakeBoolExpr(tail_folds >= 1U);
   params.legacyFoldZero = MakeBoolExpr(tail_folds >= 2U);
+}
+
+TreeReduceParams MakeTreeReduceParams(uint32_t main_r, const Expr &tail_r, uint32_t avg_folds,
+                                      bool supports_fold_three) {
+  const uint32_t folds = CalculateFoldsConst(main_r);
+  const uint32_t tail_folds = folds % avg_folds;
+  TreeReduceParams params;
+  params.mainR = CreateExpr(static_cast<int64_t>(main_r));
+  params.tailR = tail_r;
+  params.folds = CreateExpr(static_cast<int64_t>(folds));
+  params.mainTimes = CreateExpr(static_cast<int64_t>(folds / avg_folds));
+  params.tailFolds = CreateExpr(static_cast<int64_t>(tail_folds));
+  params.flags = CalculateFoldFlagsConst(static_cast<uint16_t>(tail_folds), supports_fold_three);
+  SetLegacyFoldFlags(tail_folds, params);
+  return params;
+}
+
+std::shared_ptr<IfCase> MakeLeafCase(const Expr &expr) {
+  return std::make_shared<IfCase>(expr);
+}
+
+ge::Status BuildSymbolicTreeCurrentCase(const Expr &dim_r, const TreeCostBuilder &builder, uint32_t main_r,
+                                        bool split_exact_power, std::shared_ptr<IfCase> &case_expr) {
+  Expr normal_cost = CreateExpr(0);
+  GE_ASSERT_SUCCESS(builder(main_r, dim_r - CreateExpr(static_cast<int64_t>(main_r)), normal_cost));
+  if (!split_exact_power || main_r <= 1U) {
+    case_expr = MakeLeafCase(normal_cost);
+    return ge::SUCCESS;
+  }
+
+  Expr exact_power_cost = CreateExpr(0);
+  GE_ASSERT_SUCCESS(builder(main_r / 2U, CreateExpr(static_cast<int64_t>(main_r / 2U)), exact_power_cost));
+  case_expr = std::make_shared<IfCase>(CondType::K_EQ, dim_r, CreateExpr(static_cast<int64_t>(main_r)),
+                                       MakeLeafCase(exact_power_cost), MakeLeafCase(normal_cost));
+  return ge::SUCCESS;
+}
+
+ge::Status BuildSymbolicTreeCostCase(const Expr &dim_r, const TreeCostBuilder &builder, uint32_t power,
+                                     bool split_exact_power,
+                                     std::shared_ptr<IfCase> &case_expr) {
+  const uint32_t main_r = 1U << power;
+  std::shared_ptr<IfCase> cur_case;
+  GE_ASSERT_SUCCESS(BuildSymbolicTreeCurrentCase(dim_r, builder, main_r, split_exact_power, cur_case));
+  if (power == kReduceMaxMainRPower) {
+    case_expr = std::move(cur_case);
+    return ge::SUCCESS;
+  }
+
+  std::shared_ptr<IfCase> next_case;
+  GE_ASSERT_SUCCESS(BuildSymbolicTreeCostCase(dim_r, builder, power + 1U, split_exact_power, next_case));
+  case_expr = std::make_shared<IfCase>(CondType::K_LT, dim_r, CreateExpr(static_cast<int64_t>(1U << (power + 1U))),
+                                       std::move(cur_case), std::move(next_case));
+  return ge::SUCCESS;
+}
+
+std::vector<Expr> GetFreeSymbols(const Expr &expr) {
+  std::vector<Expr> symbols;
+  for (const auto &arg : expr.FreeSymbols()) {
+    symbols.emplace_back(arg);
+  }
+  return symbols;
+}
+
+ge::Status SelectSymbolicTreeCost(const std::string &var_name, const Expr &dim_r, const TreeCostBuilder &builder,
+                                  PerfOutputInfo &perf, Expr &cost, bool split_exact_power = false) {
+  std::shared_ptr<IfCase> root_case;
+  GE_ASSERT_SUCCESS(BuildSymbolicTreeCostCase(dim_r, builder, 0U, split_exact_power, root_case));
+  cost = CreateExpr(var_name.c_str());
+  TernaryOp ternary_op(cost, std::move(root_case), GetFreeSymbols(dim_r));
+  perf.ternary_ops[cost] = ternary_op;
+  return ge::SUCCESS;
+}
+
+uint32_t GetInplaceStoreCount(const NormalSymbolicTreeSpec &spec) {
+  return spec.inplace_store_count == 0U ? spec.store_count : spec.inplace_store_count;
+}
+
+uint32_t GetMainStoreCount(const NormalSymbolicTreeSpec &spec) {
+  return spec.main_store_count == 0U ? spec.store_count : spec.main_store_count;
+}
+
+uint32_t GetTailStoreCount(const NormalSymbolicTreeSpec &spec) {
+  return spec.tail_store_count == 0U ? spec.store_count : spec.tail_store_count;
 }
 
 ge::Status CalculateTreeReduceParams(const Expr &dim_r, uint32_t avg_folds, bool supports_fold_three,
@@ -464,179 +607,333 @@ ge::Status SelectByAlignment(const std::string &var_name, const Expr &align_key,
   return ge::SUCCESS;
 }
 
-ge::Status BuildArB64AlignedCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                                 ElementwisePerf elementwise_perf, Expr &cost) {
-  (void)elementwise_perf;
-  const auto &nd = context.node_detail;
-  const Expr first = nd.input_dims[0];
-  const Expr last = nd.input_dims[1];
-  const Expr count = GetPerInnerAxisVfCount(first, last, GetB64RepeatEle(nd.input_dtype[0]));
-  Expr reduce_cost = CreateExpr(0);
-  Expr fold_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, count, reduce_cost));
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, count, fold_cost));
-  cost = reduce_cost + fold_cost;
-  GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, count, cost));
+ge::Status SelectByLessEqual(const std::string &var_name, const Expr &left, const Expr &right, const Expr &true_cost,
+                             const Expr &false_cost, PerfOutputInfo &perf, Expr &cost) {
+  auto true_case = std::make_shared<IfCase>(true_cost);
+  GE_ASSERT_NOTNULL(true_case);
+  auto false_case = std::make_shared<IfCase>(false_cost);
+  GE_ASSERT_NOTNULL(false_case);
+  TernaryOp ternary_op =
+      TernaryOp(CondType::K_LE, left, right, std::move(true_case), std::move(false_case));
+  cost = CreateExpr(var_name.c_str());
+  ternary_op.SetVariable(cost);
+  perf.ternary_ops[cost] = ternary_op;
   return ge::SUCCESS;
 }
 
-ge::Status BuildArB64UnalignedCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                                   ElementwisePerf elementwise_perf, Expr &cost) {
-  (void)elementwise_perf;
+Expr GetNormalVlSize(const std::string &dtype);
+
+Expr GetArSegmentFirst(const NodeDetail &node_detail) {
+  return IsByteSupportedDtype(node_detail.input_dtype[0]) ? ge::sym::Min(node_detail.input_dims[0],
+                                                                         CreateExpr(kOneStride))
+                                                          : node_detail.input_dims[0];
+}
+
+Expr GetArSegments(const NodeDetail &node_detail) {
+  return IsByteSupportedDtype(node_detail.input_dtype[0]) ? ge::sym::Ceiling(node_detail.input_dims[0] /
+                                                                             CreateExpr(kOneStride))
+                                                          : CreateExpr(1);
+}
+
+ge::Status BuildArLessThanVlCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, bool b64,
+                                 bool unaligned, Expr &cost) {
   const auto &nd = context.node_detail;
-  const Expr first = nd.input_dims[0];
-  const Expr last = nd.input_dims[1];
-  const Expr count = GetPerInnerAxisVfCount(first, last, GetB64RepeatEle(nd.input_dtype[0]));
-  Expr reduce_cost = CreateExpr(0);
-  Expr fold_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, count, reduce_cost));
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, count, fold_cost));
-  cost = (reduce_cost + fold_cost) * CreateExpr(kUnalignedPenalty);
-  GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, count, cost));
+  const std::string &dtype = nd.input_dtype[0];
+  const Expr first = GetArSegmentFirst(nd);
+  const Expr segments = GetArSegments(nd);
+  const Expr repeat_ele = b64 ? GetB64RepeatEle(dtype) : GetNormalVlSize(dtype);
+  const Expr count = GetPerInnerAxisVfCount(first, nd.input_dims[1], repeat_ele);
+  const ReduceVfGroupCounts counts = unaligned ? ReduceVfGroupCounts{2U, 1U, 2U} : ReduceVfGroupCounts{1U, 1U, 1U};
+  GE_ASSERT_SUCCESS(BuildReduceVfGroupCost(model, dtype, count, repeat_ele, counts, cost));
+  cost = segments * cost;
+  cost.Simplify();
   return ge::SUCCESS;
 }
 
-ge::Status BuildArB64Cost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                          ElementwisePerf elementwise_perf, PerfOutputInfo &perf, Expr &cost) {
+ge::Status AddArMainFoldCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &count,
+                             const TreeReduceParams &params, uint32_t avg_folds, bool b64, Expr &cost) {
+  TreeReduceParams base_params = params;
+  const Expr repeat_ele = b64 ? GetB64RepeatEle(dtype) : GetNormalVlSize(dtype);
+  GE_ASSERT_SUCCESS(AddMainFoldCost(model, dtype, count, repeat_ele, base_params, avg_folds, b64, cost));
+  return ge::SUCCESS;
+}
+
+ge::Status BuildArTailInplaceCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, bool b64,
+                                  bool unaligned, const TreeReduceParams &params, Expr &cost) {
+  cost = CreateExpr(0);
+  if (!IsPositiveConst(params.tailR)) {
+    return ge::SUCCESS;
+  }
+  const auto &nd = context.node_detail;
+  const std::string &dtype = nd.input_dtype[0];
+  const Expr repeat_ele = b64 ? GetB64RepeatEle(dtype) : GetNormalVlSize(dtype);
+  const Expr count = GetArSegmentFirst(nd) * repeat_ele;
+  const Expr repeats = ge::sym::Ceiling(params.tailR / repeat_ele);
+  const VfGroupCounts counts = unaligned ? VfGroupCounts{4U, 1U, 2U} : VfGroupCounts{2U, 1U, 1U};
+  if (b64) {
+    GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, counts.load_count, counts.binary_count,
+                                          counts.store_count, cost));
+  } else {
+    GE_ASSERT_SUCCESS(BuildVfGroupCost(model, dtype, count, repeat_ele, counts.load_count, counts.binary_count,
+                                       counts.store_count, cost));
+  }
+  cost = repeats * cost;
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
+ge::Status CalculateArTreeReduceParams(const ReduceApiPerfContext &context, uint32_t avg_folds,
+                                       bool supports_fold_three, Expr vl_size, bool apply_non_reuse,
+                                       TreeReduceParams &params) {
+  const auto &nd = context.node_detail;
+  if (!nd.input_dims[1].IsConstExpr() || !vl_size.IsConstExpr()) {
+    params.mainR = nd.input_dims[1];
+    params.tailR = CreateExpr(0);
+    params.folds = ge::sym::Ceiling(nd.input_dims[1] / vl_size);
+    params.mainTimes = ge::sym::Ceiling(params.folds / CreateExpr(static_cast<int64_t>(avg_folds)));
+    params.tailFolds = CreateExpr(0);
+    params.flags = CalculateFoldFlagsConst(0U, supports_fold_three);
+    SetLegacyFoldFlags(0U, params);
+    return ge::SUCCESS;
+  }
+  int64_t dim_r = 0;
+  int64_t vl_size_value = 0;
+  nd.input_dims[1].GetConstValue(dim_r);
+  vl_size.GetConstValue(vl_size_value);
+  GE_ASSERT_TRUE(dim_r > 0 && vl_size_value > 0, "Reduce AR dimR or vlSize is invalid.");
+  uint32_t main_r = CalculateMainRConst(static_cast<uint32_t>(dim_r));
+  uint32_t tail_r = static_cast<uint32_t>(dim_r) - main_r;
+  if (apply_non_reuse && !context.is_reuse_source) {
+    main_r = tail_r > 0U ? main_r : main_r / 2U;
+    tail_r = tail_r > 0U ? tail_r : main_r;
+  }
+  const uint32_t base = std::max<uint32_t>(1U, main_r / static_cast<uint32_t>(vl_size_value));
+  const uint32_t folds = CalculateFoldsConst(base);
+  const uint32_t main_times = folds / avg_folds;
+  const uint32_t tail_folds = folds % avg_folds;
+  params.mainR = CreateExpr(static_cast<int64_t>(base));
+  params.tailR = CreateExpr(static_cast<int64_t>(tail_r));
+  params.folds = CreateExpr(static_cast<int64_t>(folds));
+  params.mainTimes = CreateExpr(static_cast<int64_t>(main_times));
+  params.tailFolds = CreateExpr(static_cast<int64_t>(tail_folds));
+  params.flags = CalculateFoldFlagsConst(static_cast<uint16_t>(tail_folds), supports_fold_three);
+  SetLegacyFoldFlags(tail_folds, params);
+  return ge::SUCCESS;
+}
+
+ge::Status BuildArOverVlCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, bool b64,
+                             bool unaligned, PerfOutputInfo &perf, Expr &cost) {
+  const auto &nd = context.node_detail;
+  const std::string &dtype = nd.input_dtype[0];
+  const Expr repeat_ele = b64 ? GetB64RepeatEle(dtype) : GetNormalVlSize(dtype);
+  const uint32_t avg_folds = b64 ? 3U : 4U;
+  const bool supports_fold_three = !b64;
+  if (!nd.input_dims[1].IsConstExpr()) {
+    int64_t vl_size = 0;
+    repeat_ele.GetConstValue(vl_size);
+    GE_ASSERT_TRUE(vl_size > 0, "Reduce AR vlSize must be positive.");
+    const Expr count = GetArSegmentFirst(nd) * repeat_ele;
+    const std::string var_name = b64 ? (unaligned ? "reduce_ar_b64_unaligned_tree_cost" :
+                                                    "reduce_ar_b64_aligned_tree_cost")
+                                     : (unaligned ? "reduce_ar_normal_unaligned_tree_cost" :
+                                                    "reduce_ar_normal_aligned_tree_cost");
+    TreeCostBuilder builder = [&context, &model, dtype, count, repeat_ele, avg_folds, supports_fold_three, b64,
+                               unaligned, vl_size](uint32_t main_r, const Expr &tail_r,
+                                                   Expr &case_cost) -> ge::Status {
+      const uint32_t base = std::max<uint32_t>(1U, main_r / static_cast<uint32_t>(vl_size));
+      TreeReduceParams params = MakeTreeReduceParams(base, tail_r, avg_folds, supports_fold_three);
+      Expr inplace_cost = CreateExpr(0);
+      GE_ASSERT_SUCCESS(BuildArTailInplaceCost(context, model, b64, unaligned, params, inplace_cost));
+      Expr main_fold = CreateExpr(0);
+      GE_ASSERT_SUCCESS(AddArMainFoldCost(model, dtype, count, params, avg_folds, b64, main_fold));
+      Expr tail_fold = CreateExpr(0);
+      GE_ASSERT_SUCCESS(AddTailFoldCost(model, dtype, count, repeat_ele, params.flags, b64, tail_fold));
+      case_cost = GetArSegments(context.node_detail) * (inplace_cost + main_fold + tail_fold);
+      case_cost.Simplify();
+      return ge::SUCCESS;
+    };
+    return SelectSymbolicTreeCost(var_name, nd.input_dims[1], builder, perf, cost,
+                                  !unaligned && !context.is_reuse_source);
+  }
+  TreeReduceParams params;
+  GE_ASSERT_SUCCESS(CalculateArTreeReduceParams(context, avg_folds, supports_fold_three, repeat_ele, !unaligned,
+                                                params));
+  const Expr count = GetArSegmentFirst(nd) * repeat_ele;
+  Expr inplace_cost = CreateExpr(0);
+  GE_ASSERT_SUCCESS(BuildArTailInplaceCost(context, model, b64, unaligned, params, inplace_cost));
+  Expr main_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddArMainFoldCost(model, dtype, count, params, avg_folds, b64, main_fold));
+  Expr tail_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddTailFoldCost(model, dtype, count, repeat_ele, params.flags, b64, tail_fold));
+  cost = GetArSegments(nd) * (inplace_cost + main_fold + tail_fold);
+  cost.Simplify();
+  return ge::SUCCESS;
+}
+
+bool IsConstLe(const Expr &lhs, const Expr &rhs) {
+  if (!lhs.IsConstExpr() || !rhs.IsConstExpr()) {
+    return false;
+  }
+  int64_t lhs_value = 0;
+  int64_t rhs_value = 0;
+  lhs.GetConstValue(lhs_value);
+  rhs.GetConstValue(rhs_value);
+  return lhs_value <= rhs_value;
+}
+
+ge::Status BuildArReduceCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, bool b64,
+                             bool unaligned, PerfOutputInfo &perf, Expr &cost) {
+  const auto &nd = context.node_detail;
+  const Expr vl_size = b64 ? GetB64RepeatEle(nd.input_dtype[0]) : GetNormalVlSize(nd.input_dtype[0]);
+  if (!nd.input_dims[1].IsConstExpr()) {
+    Expr less_cost = CreateExpr(0);
+    Expr over_cost = CreateExpr(0);
+    GE_ASSERT_SUCCESS(BuildArLessThanVlCost(context, model, b64, unaligned, less_cost));
+    GE_ASSERT_SUCCESS(BuildArOverVlCost(context, model, b64, unaligned, perf, over_cost));
+    const std::string var_name = b64 ? (unaligned ? "reduce_ar_b64_unaligned_vl_case" :
+                                                    "reduce_ar_b64_aligned_vl_case")
+                                     : (unaligned ? "reduce_ar_normal_unaligned_vl_case" :
+                                                    "reduce_ar_normal_aligned_vl_case");
+    return SelectByLessEqual(var_name, nd.input_dims[1], vl_size, less_cost, over_cost, perf, cost);
+  }
+  if (IsConstLe(nd.input_dims[1], vl_size)) {
+    return BuildArLessThanVlCost(context, model, b64, unaligned, cost);
+  }
+  return BuildArOverVlCost(context, model, b64, unaligned, perf, cost);
+}
+
+ge::Status BuildArB64AlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                 PerfOutputInfo &perf, Expr &cost) {
+  return BuildArReduceCost(context, model, true, false, perf, cost);
+}
+
+ge::Status BuildArB64UnalignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                   PerfOutputInfo &perf, Expr &cost) {
+  return BuildArReduceCost(context, model, true, true, perf, cost);
+}
+
+ge::Status BuildArB64Cost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, PerfOutputInfo &perf,
+                          Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr last = nd.input_dims[1];
   const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
   Expr aligned_cost = CreateExpr(0);
   Expr unaligned_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(BuildArB64AlignedCost(context, reduce_perf, elementwise_perf, aligned_cost));
-  GE_ASSERT_SUCCESS(BuildArB64UnalignedCost(context, reduce_perf, elementwise_perf, unaligned_cost));
+  GE_ASSERT_SUCCESS(BuildArB64AlignedCost(context, model, perf, aligned_cost));
+  GE_ASSERT_SUCCESS(BuildArB64UnalignedCost(context, model, perf, unaligned_cost));
   return SelectByAlignment("reduce_ar_b64_align_case", MakeAlignKey(last, dtype_size, false), aligned_cost,
                            unaligned_cost, perf, cost);
 }
 
-ge::Status BuildArNormalAlignedCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                                    ElementwisePerf elementwise_perf, Expr &cost) {
-  const auto &nd = context.node_detail;
-  const Expr first = nd.input_dims[0];
-  const Expr last = nd.input_dims[1];
-  const Expr ele_per_blk = kBlkEleMap.at(nd.input_dtype[0]);
-  Expr blk_count = last / ele_per_blk;
-  Expr blk_tail = last - blk_count * ele_per_blk;
-  Expr blk_pad = ge::sym::Ceiling(blk_tail / (blk_tail + CreateExpr(1)));
-  Expr first_repeat = first / kMaxRepeatTime;
-  Expr repeat_tail = first - first_repeat * kMaxRepeatTime;
-  Expr block_reduce_cost = CreateExpr(0);
-  Expr block_fold_cost = CreateExpr(0);
-  Expr repeat_fold_cost = CreateExpr(0);
-  Expr tail_fold_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, first * ele_per_blk, block_reduce_cost));
-  GE_ASSERT_SUCCESS(GetVectorCost(elementwise_perf, nd, first * ele_per_blk, block_fold_cost));
-  GE_ASSERT_SUCCESS(GetVectorCost(elementwise_perf, nd, kMaxRepeatTime, repeat_fold_cost));
-  GE_ASSERT_SUCCESS(GetVectorCost(elementwise_perf, nd, repeat_tail, tail_fold_cost));
-  cost = blk_count * block_fold_cost + blk_pad * first_repeat * repeat_fold_cost + blk_pad * tail_fold_cost +
-         block_reduce_cost;
-  GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, first * last, cost));
-  return ge::SUCCESS;
+ge::Status BuildArNormalAlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                    PerfOutputInfo &perf, Expr &cost) {
+  return BuildArReduceCost(context, model, false, false, perf, cost);
 }
 
-ge::Status BuildArNormalUnalignedCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                                      ElementwisePerf elementwise_perf, Expr &cost) {
-  const auto &nd = context.node_detail;
-  const Expr first = nd.input_dims[0];
-  const Expr last = nd.input_dims[1];
-  const Expr segment_first =
-      IsByteSupportedDtype(nd.input_dtype[0]) ? ge::sym::Min(first, CreateExpr(kOneStride)) : first;
-  const Expr segments =
-      IsByteSupportedDtype(nd.input_dtype[0]) ? ge::sym::Ceiling(first / CreateExpr(kOneStride)) : CreateExpr(1);
-  const Expr count = GetPerInnerAxisVfCount(segment_first, last, GetRepeatEle(nd.input_dtype[0]));
-  Expr reduce_cost = CreateExpr(0);
-  Expr fold_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(GetReduceCost(reduce_perf, nd, count, reduce_cost));
-  GE_ASSERT_SUCCESS(GetVectorCost(elementwise_perf, nd, count, fold_cost));
-  cost = segments * (reduce_cost + fold_cost) * CreateExpr(kUnalignedPenalty);
-  GE_ASSERT_SUCCESS(AddNonReuseCopyCost(context, count, cost));
-  return ge::SUCCESS;
+ge::Status BuildArNormalUnalignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                      PerfOutputInfo &perf, Expr &cost) {
+  return BuildArReduceCost(context, model, false, true, perf, cost);
 }
 
-ge::Status BuildArNormalCost(const ReduceApiPerfContext &context, RegReducePerf reduce_perf,
-                             ElementwisePerf elementwise_perf, PerfOutputInfo &perf, Expr &cost) {
+ge::Status BuildArNormalCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, PerfOutputInfo &perf,
+                             Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr last = nd.input_dims[1];
   const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
   Expr aligned_cost = CreateExpr(0);
   Expr unaligned_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(BuildArNormalAlignedCost(context, reduce_perf, elementwise_perf, aligned_cost));
-  GE_ASSERT_SUCCESS(BuildArNormalUnalignedCost(context, reduce_perf, elementwise_perf, unaligned_cost));
+  GE_ASSERT_SUCCESS(BuildArNormalAlignedCost(context, model, perf, aligned_cost));
+  GE_ASSERT_SUCCESS(BuildArNormalUnalignedCost(context, model, perf, unaligned_cost));
   return SelectByAlignment("reduce_ar_normal_align_case", MakeAlignKey(last, dtype_size, true), aligned_cost,
                            unaligned_cost, perf, cost);
 }
 
-Expr BuildSymbolicB64MainFoldTimes(const Expr &dim_r) {
-  return ge::sym::Ceiling(dim_r / CreateExpr(kB64SymbolicFoldWidth)) +
-         ge::sym::Ceiling(dim_r / CreateExpr(kB64SymbolicFoldWidth2)) +
-         ge::sym::Ceiling(dim_r / CreateExpr(kB64SymbolicFoldWidth3));
-}
-
-Expr BuildSymbolicMainFoldTimes(const Expr &dim_r, uint32_t avg_folds, uint32_t rounds) {
-  Expr fold_width = CreateExpr(static_cast<int64_t>(1ULL << avg_folds));
-  Expr divisor = fold_width;
-  Expr times = CreateExpr(0);
-  for (uint32_t i = 0U; i < rounds; ++i) {
-    times = times + ge::sym::Ceiling(dim_r / divisor);
-    divisor = divisor * fold_width;
+ge::Status AddSymbolicMainFoldCost(const ReduceOpCostModel &model, const NormalSymbolicTreeSpec &spec,
+                                   const TreeReduceParams &params, uint32_t avg_folds, bool b64, Expr &cost) {
+  Expr per_group = CreateExpr(0);
+  const uint32_t store_count = GetMainStoreCount(spec);
+  if (b64) {
+    GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, spec.dtype, spec.count, spec.main_load_count,
+                                          spec.main_load_count - 1U, store_count, per_group));
+  } else {
+    GE_ASSERT_SUCCESS(BuildVfGroupCost(model, spec.dtype, spec.count, spec.repeat_ele, spec.main_load_count,
+                                       spec.main_load_count - 1U, store_count, per_group));
   }
-  return times;
+
+  Expr current_r = params.mainR;
+  const Expr group_width = CreateExpr(static_cast<int64_t>(1ULL << avg_folds));
+  int64_t main_times = 0;
+  params.mainTimes.GetConstValue(main_times);
+  cost = CreateExpr(0);
+  for (int64_t i = 0; i < main_times; ++i) {
+    current_r = current_r / group_width;
+    cost = cost + current_r * per_group;
+  }
+  return ge::SUCCESS;
 }
 
-Expr BuildSymbolicTailTimes(const Expr &dim_r, uint32_t avg_folds) {
-  return ge::sym::Ceiling(dim_r / CreateExpr(static_cast<int64_t>(1ULL << avg_folds)));
+ge::Status AddSymbolicTailFoldCost(const ReduceOpCostModel &model, const NormalSymbolicTreeSpec &spec,
+                                   const FoldFlags &flags, bool b64, Expr &cost) {
+  cost = CreateExpr(0);
+  const uint32_t store_count = GetTailStoreCount(spec);
+  if (IsPositiveConst(flags.foldOne)) {
+    GE_ASSERT_SUCCESS(AddTailFoldCaseCost(model, spec.dtype, spec.count, spec.repeat_ele, b64, spec.tail_load_count,
+                                          1U, store_count, cost));
+  }
+  if (IsPositiveConst(flags.foldTwo)) {
+    GE_ASSERT_SUCCESS(AddTailFoldCaseCost(model, spec.dtype, spec.count, spec.repeat_ele, b64,
+                                          spec.tail_load_count * 2U, 3U, store_count, cost));
+  }
+  if (!b64 && IsPositiveConst(flags.foldThree)) {
+    GE_ASSERT_SUCCESS(AddTailFoldCaseCost(model, spec.dtype, spec.count, spec.repeat_ele, false,
+                                          spec.tail_load_count * 4U, 7U, store_count, cost));
+  }
+  if (IsPositiveConst(flags.foldZero)) {
+    GE_ASSERT_SUCCESS(AddTailFoldCaseCost(model, spec.dtype, spec.count, spec.repeat_ele, b64, store_count, 0U,
+                                          store_count, cost));
+  }
+  return ge::SUCCESS;
 }
 
-ge::Status BuildRaB64AlignedSymbolicCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &dim_r,
-                                         const Expr &count, Expr &cost) {
+ge::Status BuildTreeBodyCost(const ReduceOpCostModel &model, const NormalSymbolicTreeSpec &spec,
+                             uint32_t avg_folds, bool supports_fold_three, bool b64,
+                             const TreeReduceParams &params, Expr &cost) {
   Expr inplace_one = CreateExpr(0);
-  Expr main_fold_one = CreateExpr(0);
-  Expr tail_fold_one = CreateExpr(0);
-  GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 2U, 1U, 1U, inplace_one));
-  GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 8U, 7U, 1U, main_fold_one));
-  GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 2U, 1U, 1U, tail_fold_one));
+  const uint32_t inplace_store_count = GetInplaceStoreCount(spec);
+  if (b64) {
+    GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, spec.dtype, spec.count, spec.inplace_load_count, 1U,
+                                          inplace_store_count, inplace_one));
+  } else {
+    GE_ASSERT_SUCCESS(BuildVfGroupCost(model, spec.dtype, spec.count, spec.repeat_ele, spec.inplace_load_count, 1U,
+                                       inplace_store_count, inplace_one));
+  }
 
-  cost = ge::sym::Ceiling(dim_r / CreateExpr(kB64SymbolicTailRDivisor)) * inplace_one +
-         BuildSymbolicB64MainFoldTimes(dim_r) * main_fold_one + tail_fold_one;
+  Expr main_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddSymbolicMainFoldCost(model, spec, params, avg_folds, b64, main_fold));
+  Expr tail_fold = CreateExpr(0);
+  GE_ASSERT_SUCCESS(AddSymbolicTailFoldCost(model, spec, params.flags, b64, tail_fold));
+  cost = params.tailR * inplace_one + main_fold + tail_fold;
   cost.Simplify();
   return ge::SUCCESS;
 }
 
-ge::Status BuildRaB64UnalignedSymbolicCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &dim_r,
-                                           const Expr &count, Expr &cost) {
-  Expr inplace_one = CreateExpr(0);
-  Expr main_fold_one = CreateExpr(0);
-  Expr tail_fold_one = CreateExpr(0);
-  GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 4U, 1U, 2U, inplace_one));
-  GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 8U, 7U, 1U, main_fold_one));
-  GE_ASSERT_SUCCESS(BuildB64VfGroupCost(model, dtype, count, 2U, 1U, 1U, tail_fold_one));
-
-  cost = ge::sym::Ceiling(dim_r / CreateExpr(kB64SymbolicTailRDivisor)) * inplace_one +
-         BuildSymbolicB64MainFoldTimes(dim_r) * main_fold_one + tail_fold_one;
-  cost.Simplify();
-  return ge::SUCCESS;
+TreeCostBuilder MakeTreeCostBuilder(const ReduceOpCostModel &model, const NormalSymbolicTreeSpec &spec,
+                                    uint32_t avg_folds, bool supports_fold_three, bool b64) {
+  return [&model, spec, avg_folds, supports_fold_three, b64](uint32_t main_r, const Expr &tail_r, Expr &case_cost) {
+    TreeReduceParams params = MakeTreeReduceParams(main_r, tail_r, avg_folds, supports_fold_three);
+    return BuildTreeBodyCost(model, spec, avg_folds, supports_fold_three, b64, params, case_cost);
+  };
 }
 
-ge::Status BuildRaNormalSymbolicTreeCost(const ReduceOpCostModel &model, const NormalSymbolicTreeSpec &spec,
-                                         Expr &cost) {
-  Expr inplace_one = CreateExpr(0);
-  Expr main_fold_one = CreateExpr(0);
-  Expr tail_fold_one = CreateExpr(0);
-  GE_ASSERT_SUCCESS(BuildVfGroupCost(model, spec.dtype, spec.count, spec.repeat_ele, spec.inplace_load_count, 1U,
-                                     spec.store_count, inplace_one));
-  GE_ASSERT_SUCCESS(BuildVfGroupCost(model, spec.dtype, spec.count, spec.repeat_ele, spec.main_load_count,
-                                     spec.main_load_count - 1U, spec.store_count, main_fold_one));
-  GE_ASSERT_SUCCESS(BuildVfGroupCost(model, spec.dtype, spec.count, spec.repeat_ele, spec.tail_load_count,
-                                     spec.tail_load_count - 1U, spec.store_count, tail_fold_one));
-
-  cost = BuildSymbolicTailTimes(spec.dim_r, kNormalSymbolicAvgFolds) * inplace_one +
-         BuildSymbolicMainFoldTimes(spec.dim_r, kNormalSymbolicAvgFolds, kNormalSymbolicFoldRounds) * main_fold_one +
-         tail_fold_one;
-  cost.Simplify();
-  return ge::SUCCESS;
+TreeCostBuilder MakeAlignedTreeCostBuilder(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                           const NormalSymbolicTreeSpec &spec, uint32_t avg_folds,
+                                           bool supports_fold_three, bool b64) {
+  (void)context;
+  return MakeTreeCostBuilder(model, spec, avg_folds, supports_fold_three, b64);
 }
 
-ge::Status BuildRaB64AlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, Expr &cost) {
+ge::Status BuildRaB64AlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                 PerfOutputInfo &perf, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr dim_r = nd.input_dims[0];
   const Expr dim_a = nd.input_dims[1];
@@ -644,7 +941,10 @@ ge::Status BuildRaB64AlignedCost(const ReduceApiPerfContext &context, const Redu
   const Expr repeat_ele = GetB64RepeatEle(dtype);
   const Expr count = GetRaB64VectorBlockCount(dim_a, dtype);
   if (!dim_r.IsConstExpr()) {
-    return BuildRaB64AlignedSymbolicCost(model, dtype, dim_r, count, cost);
+    NormalSymbolicTreeSpec spec{dtype, dim_r, count, repeat_ele, 2U, 8U, 2U, 1U};
+    return SelectSymbolicTreeCost("reduce_ra_b64_aligned_tree_cost", dim_r,
+                                  MakeAlignedTreeCostBuilder(context, model, spec, 3U, false, true), perf, cost,
+                                  !context.is_reuse_source);
   }
 
   TreeReduceParams params;
@@ -676,7 +976,8 @@ ge::Status BuildRaB64AlignedCost(const ReduceApiPerfContext &context, const Redu
   return ge::SUCCESS;
 }
 
-ge::Status BuildRaB64UnalignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, Expr &cost) {
+ge::Status BuildRaB64UnalignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                   PerfOutputInfo &perf, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr dim_r = nd.input_dims[0];
   const Expr dim_a = nd.input_dims[1];
@@ -684,7 +985,9 @@ ge::Status BuildRaB64UnalignedCost(const ReduceApiPerfContext &context, const Re
   const Expr repeat_ele = GetB64RepeatEle(dtype);
   const Expr count = GetRaB64VectorBlockCount(dim_a, dtype);
   if (!dim_r.IsConstExpr()) {
-    return BuildRaB64UnalignedSymbolicCost(model, dtype, dim_r, count, cost);
+    NormalSymbolicTreeSpec spec{dtype, dim_r, count, repeat_ele, 4U, 8U, 2U, 1U, 2U, 1U, 1U};
+    return SelectSymbolicTreeCost("reduce_ra_b64_unaligned_tree_cost", dim_r,
+                                  MakeTreeCostBuilder(model, spec, 3U, false, true), perf, cost);
   }
 
   TreeReduceParams params;
@@ -717,8 +1020,8 @@ ge::Status BuildRaB64Cost(const ReduceApiPerfContext &context, const ReduceOpCos
          GetRaB64VectorBlockCount(last, nd.input_dtype[0]).Str().get(), nd.name.c_str());
   Expr aligned_cost = CreateExpr(0);
   Expr unaligned_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(BuildRaB64AlignedCost(context, model, aligned_cost));
-  GE_ASSERT_SUCCESS(BuildRaB64UnalignedCost(context, model, unaligned_cost));
+  GE_ASSERT_SUCCESS(BuildRaB64AlignedCost(context, model, perf, aligned_cost));
+  GE_ASSERT_SUCCESS(BuildRaB64UnalignedCost(context, model, perf, unaligned_cost));
   return SelectByAlignment("reduce_ra_b64_align_case", MakeAlignKey(last, dtype_size, false), aligned_cost,
                            unaligned_cost, perf, cost);
 }
@@ -786,7 +1089,7 @@ ge::Status BuildRaNormalConcatAlignedCost(const ReduceApiPerfContext &context, c
 }
 
 ge::Status BuildRaNormalLessThanVlAlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
-                                              Expr &cost) {
+                                              PerfOutputInfo &perf, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr dim_r = nd.input_dims[0];
   const Expr dim_a = nd.input_dims[1];
@@ -800,7 +1103,9 @@ ge::Status BuildRaNormalLessThanVlAlignedCost(const ReduceApiPerfContext &contex
     }
   } else {
     NormalSymbolicTreeSpec spec{dtype, dim_r, dim_a, repeat_ele, 2U, 16U, 2U, 1U};
-    return BuildRaNormalSymbolicTreeCost(model, spec, cost);
+    return SelectSymbolicTreeCost("reduce_ra_normal_less_tree_cost", dim_r,
+                                  MakeAlignedTreeCostBuilder(context, model, spec, 4U, true, false), perf, cost,
+                                  !context.is_reuse_source);
   }
 
   TreeReduceParams params;
@@ -823,7 +1128,7 @@ ge::Status BuildRaNormalLessThanVlAlignedCost(const ReduceApiPerfContext &contex
 }
 
 ge::Status BuildRaNormalOverVlAlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
-                                          Expr &cost) {
+                                          PerfOutputInfo &perf, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr dim_r = nd.input_dims[0];
   const Expr dim_a = nd.input_dims[1];
@@ -832,7 +1137,9 @@ ge::Status BuildRaNormalOverVlAlignedCost(const ReduceApiPerfContext &context, c
   const Expr count = AlignUp(dim_a, repeat_ele);
   if (!dim_r.IsConstExpr()) {
     NormalSymbolicTreeSpec spec{dtype, dim_r, count, repeat_ele, 2U, 16U, 2U, 1U};
-    return BuildRaNormalSymbolicTreeCost(model, spec, cost);
+    return SelectSymbolicTreeCost("reduce_ra_normal_over_tree_cost", dim_r,
+                                  MakeAlignedTreeCostBuilder(context, model, spec, 4U, true, false), perf, cost,
+                                  !context.is_reuse_source);
   }
 
   TreeReduceParams params;
@@ -862,12 +1169,13 @@ ge::Status BuildRaNormalOverVlAlignedCost(const ReduceApiPerfContext &context, c
   return ge::SUCCESS;
 }
 
-ge::Status BuildRaNormalAlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, Expr &cost) {
+ge::Status BuildRaNormalAlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                    PerfOutputInfo &perf, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr dim_a = nd.input_dims[1];
   const Expr vl_size = GetNormalVlSize(nd.input_dtype[0]);
   if (!dim_a.IsConstExpr()) {
-    return BuildRaNormalOverVlAlignedCost(context, model, cost);
+    return BuildRaNormalOverVlAlignedCost(context, model, perf, cost);
   }
 
   int64_t dim_a_val = 0;
@@ -878,9 +1186,9 @@ ge::Status BuildRaNormalAlignedCost(const ReduceApiPerfContext &context, const R
     return BuildRaNormalConcatAlignedCost(context, model, cost);
   }
   if (dim_a_val <= vl_size_val) {
-    return BuildRaNormalLessThanVlAlignedCost(context, model, cost);
+    return BuildRaNormalLessThanVlAlignedCost(context, model, perf, cost);
   }
-  return BuildRaNormalOverVlAlignedCost(context, model, cost);
+  return BuildRaNormalOverVlAlignedCost(context, model, perf, cost);
 }
 
 ge::Status AddNormalUnalignedMainFoldCost(const ReduceOpCostModel &model, const std::string &dtype, const Expr &dim_a,
@@ -922,7 +1230,7 @@ ge::Status AddNormalUnalignedTailFoldCost(const ReduceOpCostModel &model, const 
 }
 
 ge::Status BuildRaNormalUnalignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
-                                      Expr &cost) {
+                                      PerfOutputInfo &perf, Expr &cost) {
   const auto &nd = context.node_detail;
   const Expr dim_r = nd.input_dims[0];
   const Expr dim_a = nd.input_dims[1];
@@ -930,7 +1238,8 @@ ge::Status BuildRaNormalUnalignedCost(const ReduceApiPerfContext &context, const
   const Expr repeat_ele = GetNormalVlSize(dtype);
   if (!dim_r.IsConstExpr()) {
     NormalSymbolicTreeSpec spec{dtype, dim_r, dim_a, repeat_ele, 4U, 32U, 4U, 2U};
-    return BuildRaNormalSymbolicTreeCost(model, spec, cost);
+    return SelectSymbolicTreeCost("reduce_ra_normal_unaligned_tree_cost", dim_r,
+                                  MakeTreeCostBuilder(model, spec, 4U, true, false), perf, cost);
   }
 
   TreeReduceParams params;
@@ -958,8 +1267,8 @@ ge::Status BuildRaNormalCost(const ReduceApiPerfContext &context, const ReduceOp
   const Expr dtype_size = kDataTypeSizeMap.at(nd.input_dtype[0]);
   Expr aligned_cost = CreateExpr(0);
   Expr unaligned_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(BuildRaNormalAlignedCost(context, model, aligned_cost));
-  GE_ASSERT_SUCCESS(BuildRaNormalUnalignedCost(context, model, unaligned_cost));
+  GE_ASSERT_SUCCESS(BuildRaNormalAlignedCost(context, model, perf, aligned_cost));
+  GE_ASSERT_SUCCESS(BuildRaNormalUnalignedCost(context, model, perf, unaligned_cost));
   return SelectByAlignment("reduce_ra_normal_align_case", MakeAlignKey(last, dtype_size, false), aligned_cost,
                            unaligned_cost, perf, cost);
 }
@@ -1015,10 +1324,19 @@ ge::Status BuildMergeCost(const ReduceApiPerfContext &context, ElementwisePerf e
   }
   return ge::SUCCESS;
 }
+
+ge::Status BuildLogicalReduceCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
+                                  PerfOutputInfo &perf, Expr &cost) {
+  if (context.pattern == ReducePattern::kAR) {
+    return BuildArNormalAlignedCost(context, model, perf, cost);
+  }
+  return BuildRaNormalAlignedCost(context, model, perf, cost);
+}
 }  // namespace
 
 ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, const ReduceOpCostModel &model, PerfOutputInfo &perf) {
   GE_ASSERT_SUCCESS(ValidateReduceContext(context));
+  GE_ASSERT_SUCCESS(ValidateReduceDtype(context, model));
   const auto &nd = context.node_detail;
   const bool is_b64 = IsB64Dtype(nd.input_dtype[0]);
   GELOGD("[ATT Reduce] ReduceApiPerf: dtype[%s], dims[%s], pattern[%s], b64[%d], reuse[%d], merge[%d], "
@@ -1027,12 +1345,16 @@ ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, const ReduceOpCost
          static_cast<int32_t>(is_b64), static_cast<int32_t>(context.is_reuse_source),
          static_cast<int32_t>(context.merge_mode), context.merge_times.Str().get(), nd.name.c_str());
   Expr total = CreateExpr(0);
-  if (context.pattern == ReducePattern::kAR && is_b64) {
+  if (IsLogicalReduce(model)) {
+    GELOGD("[ATT Reduce] ReduceApiPerf: branch logical-%s, node[%s].",
+           context.pattern == ReducePattern::kAR ? "AR" : "RA", nd.name.c_str());
+    GE_ASSERT_SUCCESS(BuildLogicalReduceCost(context, model, perf, total));
+  } else if (context.pattern == ReducePattern::kAR && is_b64) {
     GELOGD("[ATT Reduce] ReduceApiPerf: branch AR-B64, node[%s].", nd.name.c_str());
-    GE_ASSERT_SUCCESS(BuildArB64Cost(context, model.reduce_perf, model.elementwise_perf, perf, total));
+    GE_ASSERT_SUCCESS(BuildArB64Cost(context, model, perf, total));
   } else if (context.pattern == ReducePattern::kAR) {
     GELOGD("[ATT Reduce] ReduceApiPerf: branch AR-normal, node[%s].", nd.name.c_str());
-    GE_ASSERT_SUCCESS(BuildArNormalCost(context, model.reduce_perf, model.elementwise_perf, perf, total));
+    GE_ASSERT_SUCCESS(BuildArNormalCost(context, model, perf, total));
   } else if (is_b64) {
     GELOGD("[ATT Reduce] ReduceApiPerf: branch RA-B64, node[%s].", nd.name.c_str());
     GE_ASSERT_SUCCESS(BuildRaB64Cost(context, model, perf, total));
@@ -1055,12 +1377,26 @@ ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, const ReduceOpCost
 }
 
 ge::Status ReduceMinPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf) {
-  const ReduceOpCostModel model = {ascendcperf_v2::ReduceMinPerf, ascendcperf_v2::MinPerf, kReduceMin, kMin};
+  const ReduceOpCostModel model = {
+      ascendcperf_v2::ReduceMinPerf, ascendcperf_v2::MinPerf, kReduceMin, kMin, ReduceLogicalOp::kMin};
   return ReduceApiPerf(context, model, perf);
 }
 
 ge::Status ReduceMaxPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf) {
-  const ReduceOpCostModel model = {ascendcperf_v2::ReduceMaxPerf, ascendcperf_v2::MaxPerf, kReduceMax, kMax};
+  const ReduceOpCostModel model = {
+      ascendcperf_v2::ReduceMaxPerf, ascendcperf_v2::MaxPerf, kReduceMax, kMax, ReduceLogicalOp::kMax};
+  return ReduceApiPerf(context, model, perf);
+}
+
+ge::Status ReduceAnyPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf) {
+  const ReduceOpCostModel model = {
+      ascendcperf_v2::ReduceMaxPerf, ascendcperf_v2::MaxPerf, kReduceAny, kMax, ReduceLogicalOp::kAny};
+  return ReduceApiPerf(context, model, perf);
+}
+
+ge::Status ReduceAllPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf) {
+  const ReduceOpCostModel model = {
+      ascendcperf_v2::ReduceMinPerf, ascendcperf_v2::MinPerf, kReduceAll, kMin, ReduceLogicalOp::kAll};
   return ReduceApiPerf(context, model, perf);
 }
 }  // namespace ascendcapi_v2

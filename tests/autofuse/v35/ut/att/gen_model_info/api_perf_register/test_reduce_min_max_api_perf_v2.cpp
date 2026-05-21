@@ -243,7 +243,7 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceReuseSourceChangesFormula)
   using ascendcapi_v2::ReducePattern;
 
   ReduceApiPerfContext reuse_context;
-  reuse_context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(64)});
+  reuse_context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(256)});
   reuse_context.pattern = ReducePattern::kAR;
   reuse_context.is_reuse_source = true;
   reuse_context.merge_mode = ReduceMergeMode::kNone;
@@ -265,7 +265,7 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceArAlignedNonReuseGreaterThanR
   using ascendcapi_v2::ReducePattern;
 
   ReduceApiPerfContext reuse_context;
-  reuse_context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(64)});
+  reuse_context.node_detail = MakeNodeDetail(kFloat16, {CreateExpr(8), CreateExpr(256)});
   reuse_context.pattern = ReducePattern::kAR;
   reuse_context.is_reuse_source = true;
   reuse_context.merge_mode = ReduceMergeMode::kNone;
@@ -489,6 +489,65 @@ TEST_F(UTestReduceMinMaxApiPerfV2, RaNormalSymbolicDimRIncludesTreeReduceCost)
   EXPECT_NE(TernaryChoiceString(unaligned_perf, false).find("z0t_size"), std::string::npos);
 }
 
+TEST_F(UTestReduceMinMaxApiPerfV2, SymbolicDimRUsesFiniteTreeCases)
+{
+  const Expr z0t_size = CreateExpr("z0t_size");
+  auto ra_context = MakeRaContext(kInt64, {CreateExpr(136) * z0t_size, CreateExpr(12)});
+  auto ar_context = MakeArContext(kFloat16, {CreateExpr(16), z0t_size});
+
+  PerfOutputInfo ra_perf;
+  PerfOutputInfo ar_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(ra_context, ra_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(ar_context, ar_perf), ge::SUCCESS);
+
+  const std::string ra_formula = PipeString(ra_perf, PipeType::AIV_VEC);
+  const std::string ar_formula = PipeString(ar_perf, PipeType::AIV_VEC);
+  EXPECT_NE(ra_formula.find("< 32768"), std::string::npos) << ra_formula;
+  EXPECT_NE(ar_formula.find("z0t_size <= 128"), std::string::npos) << ar_formula;
+  EXPECT_NE(ar_formula.find("< 32768"), std::string::npos) << ar_formula;
+  EXPECT_EQ(ra_formula.find("Ceiling(((136 * z0t_size) * Rational(1 , 8)))"), std::string::npos) << ra_formula;
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, SymbolicDimRNonReuseExactPowerUsesSplitBranch)
+{
+  const Expr z0t_size = CreateExpr("z0t_size");
+  auto reuse_ra_context = MakeRaContext(kFloat16, {z0t_size, CreateExpr(144)}, true);
+  auto non_reuse_ra_context = MakeRaContext(kFloat16, {z0t_size, CreateExpr(144)}, false);
+  auto reuse_ar_context = MakeArContext(kFloat16, {CreateExpr(16), z0t_size}, true);
+  auto non_reuse_ar_context = MakeArContext(kFloat16, {CreateExpr(16), z0t_size}, false);
+
+  PerfOutputInfo reuse_ra_perf;
+  PerfOutputInfo non_reuse_ra_perf;
+  PerfOutputInfo reuse_ar_perf;
+  PerfOutputInfo non_reuse_ar_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(reuse_ra_context, reuse_ra_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(non_reuse_ra_context, non_reuse_ra_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(reuse_ar_context, reuse_ar_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(non_reuse_ar_context, non_reuse_ar_perf), ge::SUCCESS);
+
+  const std::string reuse_ra_formula = PipeString(reuse_ra_perf, PipeType::AIV_VEC);
+  const std::string non_reuse_ra_formula = PipeString(non_reuse_ra_perf, PipeType::AIV_VEC);
+  const std::string reuse_ar_formula = PipeString(reuse_ar_perf, PipeType::AIV_VEC);
+  const std::string non_reuse_ar_formula = PipeString(non_reuse_ar_perf, PipeType::AIV_VEC);
+  EXPECT_EQ(reuse_ra_formula.find("IsEqual(z0t_size, 16)"), std::string::npos) << reuse_ra_formula;
+  EXPECT_NE(non_reuse_ra_formula.find("IsEqual(z0t_size, 16)"), std::string::npos) << non_reuse_ra_formula;
+  EXPECT_EQ(reuse_ar_formula.find("IsEqual(z0t_size, 256)"), std::string::npos) << reuse_ar_formula;
+  EXPECT_NE(non_reuse_ar_formula.find("IsEqual(z0t_size, 256)"), std::string::npos) << non_reuse_ar_formula;
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, Bfloat16NormalReduceUsesHalfVectorRepeat)
+{
+  const Expr z1t_size = CreateExpr("z1t_size");
+  auto context = MakeRaContext(kBfloat16, {CreateExpr(136), z1t_size});
+
+  PerfOutputInfo perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
+
+  const std::string aligned_formula = TernaryChoiceString(perf, true);
+  EXPECT_NE(aligned_formula.find("Rational(1 , 128)"), std::string::npos) << aligned_formula;
+  EXPECT_EQ(aligned_formula.find("Rational(1 , 64)"), std::string::npos) << aligned_formula;
+}
+
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SmallLastUsesOneVectorBlock)
 {
   auto aligned_small_context = MakeRaContext(kInt64, {CreateExpr(8), CreateExpr(12)});
@@ -559,6 +618,35 @@ TEST_F(UTestReduceMinMaxApiPerfV2, ArNormalUnalignedSmallLastUsesOneVectorBlock)
 
   EXPECT_EQ(TernaryChoiceString(small_perf, false), TernaryChoiceString(one_block_perf, false));
   EXPECT_NE(TernaryChoiceString(small_perf, false), TernaryChoiceString(two_blocks_perf, false));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, ArUnalignedNonReuseDoesNotAddCopyCost)
+{
+  auto reuse_context = MakeArContext(kInt64, {CreateExpr(8), CreateExpr(65)}, true);
+  auto non_reuse_context = MakeArContext(kInt64, {CreateExpr(8), CreateExpr(65)}, false);
+
+  PerfOutputInfo reuse_perf;
+  PerfOutputInfo non_reuse_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(reuse_context, reuse_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(non_reuse_context, non_reuse_perf), ge::SUCCESS);
+
+  EXPECT_EQ(TernaryChoiceString(reuse_perf, false), TernaryChoiceString(non_reuse_perf, false));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, ArUnalignedDoesNotUseGlobalPenalty)
+{
+  auto b64_context = MakeArContext(kInt64, {CreateExpr(8), CreateExpr(65)});
+  auto normal_context = MakeArContext(kFloat16, {CreateExpr(8), CreateExpr(129)});
+
+  PerfOutputInfo b64_perf;
+  PerfOutputInfo normal_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(b64_context, b64_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceMinPerf(normal_context, normal_perf), ge::SUCCESS);
+
+  const std::string b64_unaligned = TernaryChoiceString(b64_perf, false);
+  const std::string normal_unaligned = TernaryChoiceString(normal_perf, false);
+  EXPECT_EQ(b64_unaligned.find("2.5"), std::string::npos) << b64_unaligned;
+  EXPECT_EQ(normal_unaligned.find("2.5"), std::string::npos) << normal_unaligned;
 }
 
 TEST_F(UTestReduceMinMaxApiPerfV2, RaB64SymbolicAlignedLastUsesVectorBlockCeil)
@@ -789,7 +877,8 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscirRaReduceUsesCodegenMergedShapeForMultiAA
 
   const std::string formula = PipeString(perf, PipeType::AIV_VEC);
   EXPECT_EQ(formula.find("272 * z1t_size * z2t_size"), std::string::npos) << formula;
-  EXPECT_NE(formula.find("Rational(17 , 8) * z2t_size"), std::string::npos) << formula;
+  EXPECT_NE(formula.find("17 * z2t_size"), std::string::npos) << formula;
+  EXPECT_EQ(formula.find("Rational(17 , 8) * z2t_size"), std::string::npos) << formula;
   EXPECT_NE(formula.find("Ceiling((6 * z1t_size))"), std::string::npos) << formula;
   EXPECT_NE(formula.find("Ceiling((3 * z1t_size))"), std::string::npos) << formula;
   EXPECT_EQ(formula.find("Ceiling((48 * z1t_size))"), std::string::npos) << formula;
@@ -831,16 +920,24 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscirRegistersReduceAndElementwiseSeparately)
   EXPECT_EQ(PipeString(reduce_min_perf, PipeType::AIV_VEC), PipeString(min_reduce_alias_perf, PipeType::AIV_VEC));
   EXPECT_EQ(PipeString(reduce_max_perf, PipeType::AIV_VEC), PipeString(max_reduce_alias_perf, PipeType::AIV_VEC));
 
+  const std::vector<TensorShapeInfo> logical_reduce_inputs = {
+      MakeTensorShape(kFloat32, 4U, {CreateExpr(8), CreateExpr(64)}, {CreateExpr(64), CreateExpr(1)})};
+  const std::vector<TensorShapeInfo> logical_reduce_outputs = {
+      MakeTensorShape(kFloat32, 4U, {CreateExpr(8), CreateExpr(1)}, {CreateExpr(1), CreateExpr(0)})};
   PerfOutputInfo reduce_all_perf;
   PerfOutputInfo reduce_any_perf;
   auto all_v2 = ApiPerfFactory::Instance().Create(kReduceAll + "V2");
   auto any_v2 = ApiPerfFactory::Instance().Create(kReduceAny + "V2");
   ASSERT_NE(all_v2, nullptr);
   ASSERT_NE(any_v2, nullptr);
-  EXPECT_EQ(all_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, reduce_all_perf), ge::SUCCESS);
-  EXPECT_EQ(any_v2->GetPerfFunc()(reduce_inputs, reduce_outputs, reduce_node, reduce_any_perf), ge::SUCCESS);
+  EXPECT_EQ(all_v2->GetPerfFunc()(logical_reduce_inputs, logical_reduce_outputs, reduce_node, reduce_all_perf),
+            ge::SUCCESS);
+  EXPECT_EQ(any_v2->GetPerfFunc()(logical_reduce_inputs, logical_reduce_outputs, reduce_node, reduce_any_perf),
+            ge::SUCCESS);
   EXPECT_FALSE(PipeString(reduce_all_perf, PipeType::AIV_VEC).empty());
   EXPECT_FALSE(PipeString(reduce_any_perf, PipeType::AIV_VEC).empty());
+  EXPECT_EQ(PipeString(reduce_all_perf, PipeType::AIV_VEC).find("reduce_ar_normal_align_case"), std::string::npos);
+  EXPECT_EQ(PipeString(reduce_any_perf, PipeType::AIV_VEC).find("reduce_ar_normal_align_case"), std::string::npos);
 
   const std::vector<TensorShapeInfo> elementwise_inputs = {
       MakeTensorShape(kFloat16, 2U, {CreateExpr(128)}, {CreateExpr(1)}),
@@ -858,6 +955,26 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscirRegistersReduceAndElementwiseSeparately)
   EXPECT_EQ(maximum_v2->GetPerfFunc()(elementwise_inputs, elementwise_outputs, node, maximum_perf), ge::SUCCESS);
   EXPECT_FALSE(PipeString(minimum_perf, PipeType::AIV_VEC).empty());
   EXPECT_FALSE(PipeString(maximum_perf, PipeType::AIV_VEC).empty());
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, ReduceAnyAllUseLogicalReduceEntrypoints)
+{
+  auto any_context = MakeRaContext(kUInt8, {CreateExpr(8), CreateExpr(64)});
+  auto all_context = MakeArContext(kFloat32, {CreateExpr(8), CreateExpr(64)});
+
+  PerfOutputInfo any_perf;
+  PerfOutputInfo all_perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceAnyPerf(any_context, any_perf), ge::SUCCESS);
+  EXPECT_EQ(ascendcapi_v2::ReduceAllPerf(all_context, all_perf), ge::SUCCESS);
+
+  EXPECT_FALSE(PipeString(any_perf, PipeType::AIV_VEC).empty());
+  EXPECT_FALSE(PipeString(all_perf, PipeType::AIV_VEC).empty());
+  EXPECT_EQ(PipeString(any_perf, PipeType::AIV_VEC).find("reduce_ra_normal_align_case"), std::string::npos);
+  EXPECT_EQ(PipeString(all_perf, PipeType::AIV_VEC).find("reduce_ar_normal_align_case"), std::string::npos);
+
+  auto unsupported_context = MakeArContext(kInt64, {CreateExpr(8), CreateExpr(64)});
+  PerfOutputInfo unsupported_perf;
+  EXPECT_NE(ascendcapi_v2::ReduceAnyPerf(unsupported_context, unsupported_perf), ge::SUCCESS);
 }
 
 TEST_F(UTestReduceMinMaxApiPerfV2, AscirMaxMinAnyAllFallbackToElementwiseWhenReduceInfoUnknown)
