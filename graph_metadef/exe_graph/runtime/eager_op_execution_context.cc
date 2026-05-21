@@ -15,10 +15,69 @@
 #include "graph/operator_factory.h"
 #include "graph/utils/math_util.h"
 #include "graph/op_desc.h"
+#include <new>
 
 namespace gert {
 namespace {
 constexpr size_t kMemAlignment = 512U;
+
+// TensorData 在 manager 非空时会把 addr_ 当作 manager 上下文。
+// 这里接管 GertTensorData 持有的 GertMemBlock，避免临时 GertTensorData 析构后释放底层内存，
+// 导致后续 MallocWorkSpace 从 allocator 中复用到同一块地址。
+struct TensorDataOwner {
+  GertMemBlock *block;
+  int64_t stream_id;
+  size_t ref_count;
+};
+
+ge::graphStatus OutputTensorDataManager(void *owner_addr, TensorOperateType operate_type, void **out) {
+  auto *owner = reinterpret_cast<TensorDataOwner *>(owner_addr);
+  if ((owner == nullptr) || (owner->block == nullptr)) {
+    return ge::GRAPH_FAILED;
+  }
+  switch (operate_type) {
+    case kGetTensorAddress:
+      if (out == nullptr) {
+        return ge::GRAPH_PARAM_INVALID;
+      }
+      *out = owner->block->GetAddr();
+      return ge::GRAPH_SUCCESS;
+    case kFreeTensor:
+      if (owner->ref_count == 0U) {
+        return ge::GRAPH_FAILED;
+      }
+      --owner->ref_count;
+      if (owner->ref_count == 0U) {
+        owner->block->Free(owner->stream_id);
+        delete owner;
+      }
+      return ge::GRAPH_SUCCESS;
+    case kPlusShareCount:
+      ++owner->ref_count;
+      return ge::GRAPH_SUCCESS;
+    default:
+      return ge::GRAPH_PARAM_INVALID;
+  }
+}
+
+ge::graphStatus ShareGtdToTd(GertTensorData &gert_tensor_data, TensorData &tensor_data) {
+  auto *block = gert_tensor_data.Release();
+  if (block == nullptr) {
+    tensor_data = TensorData{gert_tensor_data.GetAddr(), nullptr, gert_tensor_data.GetSize(),
+                             gert_tensor_data.GetPlacement()};
+    return ge::GRAPH_SUCCESS;
+  }
+
+  auto *owner = new (std::nothrow) TensorDataOwner{block, gert_tensor_data.GetStreamId(), 1U};
+  if (owner == nullptr) {
+    block->Free(gert_tensor_data.GetStreamId());
+    GELOGE(ge::MEMALLOC_FAILED, "Malloc TensorDataOwner failed.");
+    return ge::GRAPH_FAILED;
+  }
+  tensor_data = TensorData{owner, OutputTensorDataManager, gert_tensor_data.GetSize(), gert_tensor_data.GetPlacement()};
+  return ge::GRAPH_SUCCESS;
+}
+
 void SetTensorDesc(const StorageShape &shape, const StorageFormat &format, ge::DataType dtype, Tensor *dst) {
   auto &storage_shape = dst->MutableStorageShape();
   storage_shape = shape.GetStorageShape();
@@ -77,7 +136,7 @@ Tensor *EagerOpExecutionContext::MallocOutputTensor(size_t index, const StorageS
     return output_tensor;
   }
   auto gert_tensor_data = gert_allocator->MallocTensorData(aligned_tensor_size);
-  output_tensor->SetData(std::move(gert_tensor_data.MutableTensorData()));
+  GE_ASSERT_SUCCESS(ShareGtdToTd(gert_tensor_data, output_tensor->MutableTensorData()));
   return output_tensor;
 }
 
