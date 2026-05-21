@@ -135,7 +135,7 @@ static aclError ParseBatchInfo(aclmdlDesc * const modelDesc, const int32_t dynam
     return ACL_SUCCESS;
 }
 
-static aclError GetDynamicTensorInfoHelp(aclmdlDesc * const modelDesc, const int32_t dynamicType,
+ aclError GetDynamicTensorInfoHelp(aclmdlDesc * const modelDesc, const int32_t dynamicType,
     const std::vector<std::vector<int64_t>> &batchInfo)
 {
     if (batchInfo.empty()) {
@@ -779,9 +779,9 @@ static aclError RuntimeV2ModelExecute(const uint32_t modelId, const aclmdlDatase
     }
     for (size_t i = 0UL; i < output->blobs.size(); ++i) {
         if (output->blobs[i].tensorDesc != nullptr) {
-            aclDestroyTensorDesc(output->blobs[i].tensorDesc);
+            aclDestroyTensorDescImplOm2(output->blobs[i].tensorDesc);
         }
-        output->blobs[i].tensorDesc = aclCreateTensorDesc(ACL_DT_UNDEFINED, 0, nullptr, ACL_FORMAT_UNDEFINED);
+        output->blobs[i].tensorDesc = aclCreateTensorDescImplOm2(ACL_DT_UNDEFINED, 0, nullptr, ACL_FORMAT_UNDEFINED);
     }
 
     for (size_t i = 0UL; i < outputTensor.size(); ++i) {
@@ -926,9 +926,9 @@ static aclError ModelExecute(const uint32_t modelId, const aclmdlDataset *const 
     if (dynamicFlag) {
         for (size_t i = 0U; i < output->blobs.size(); ++i) {
             if (output->blobs[i].tensorDesc != nullptr) {
-                aclDestroyTensorDesc(output->blobs[i].tensorDesc);
+                aclDestroyTensorDescImplOm2(output->blobs[i].tensorDesc);
             }
-            output->blobs[i].tensorDesc = aclCreateTensorDesc(ACL_DT_UNDEFINED, 0, nullptr, ACL_FORMAT_UNDEFINED);
+            output->blobs[i].tensorDesc = aclCreateTensorDescImplOm2(ACL_DT_UNDEFINED, 0, nullptr, ACL_FORMAT_UNDEFINED);
         }
     }
     ACL_REQUIRES_LE(outputGeDesc.size(), output->blobs.size());
@@ -967,7 +967,7 @@ static aclError ModelExecute(const uint32_t modelId, const aclmdlDataset *const 
 }
 
 // get real tensor name from modelDesc, it will return nullptr if tensorName isn't in modelDesc
-static const char_t *GetRealTensorName(const aclmdlDesc *const modelDesc, const std::string &tensorName)
+ const char_t *GetRealTensorName(const aclmdlDesc *const modelDesc, const std::string &tensorName)
 {
     for (size_t idx = 0U; idx < modelDesc->inputDesc.size(); ++idx) {
         if (modelDesc->inputDesc[idx].name == tensorName) {
@@ -989,7 +989,7 @@ static bool IsConvertTensorNameLegal(const aclmdlDesc *const modelDesc, const st
 }
 
 // current conversion tensor name illegal needs to be transformed
-static bool TransConvertTensorNameToLegal(const aclmdlDesc *const modelDesc, std::string &tensorName)
+bool TransConvertTensorNameToLegal(const aclmdlDesc *const modelDesc, std::string &tensorName)
 {
     size_t depth = 0U;
     tensorName = tensorName + "_";
@@ -1022,7 +1022,7 @@ static bool TransConvertTensorNameToLegal(const aclmdlDesc *const modelDesc, std
 }
 
 // convert params to convertName
-static void GetConvertTensorName(const aclmdlDesc *const modelDesc, const size_t idx,
+ void GetConvertTensorName(const aclmdlDesc *const modelDesc, const size_t idx,
     const TensorType tensorType, std::string &convertName)
 {
     convertName = std::string(TENSOR_NAME_PREFIX) + "_" +
@@ -1037,7 +1037,7 @@ static void GetConvertTensorName(const aclmdlDesc *const modelDesc, const size_t
 }
 
 // get tensor name to dims with or without realname
-static aclError GetTensorDescNameToDims(const aclmdlDesc *const modelDesc, const std::string &realName,
+ aclError GetTensorDescNameToDims(const aclmdlDesc *const modelDesc, const std::string &realName,
     const TensorType tensorType, const size_t idx, aclmdlIODims *const dims)
 {
     const size_t dimsNameLen = sizeof(dims->name);
@@ -1064,7 +1064,7 @@ static aclError GetTensorDescNameToDims(const aclmdlDesc *const modelDesc, const
     return ACL_SUCCESS;
 }
 
-static aclError GetDims(const aclmdlDesc *const modelDesc, const TensorType tensorType, const DimsType dimsType,
+ aclError GetDims(const aclmdlDesc *const modelDesc, const TensorType tensorType, const DimsType dimsType,
     const size_t idx, aclmdlIODims *const dims)
 {
     ACL_REQUIRES_NOT_NULL(dims);
@@ -2160,7 +2160,7 @@ aclError aclmdlSetDynamicBatchSizeImpl(uint32_t modelId, aclmdlDataset *dataset,
         return ACL_ERROR_INVALID_PARAM;
     }
 
-    const aclDataBuffer *const buf = aclmdlGetDatasetBuffer(dataset, index);
+    const aclDataBuffer *const buf = aclmdlGetDatasetBufferImplOm2(dataset, index);
     if (buf == nullptr) {
         ACL_LOG_INNER_ERROR("[Check][buf]failed to get data buffer by index[%zu], dataset buffer is null", index);
         return ACL_ERROR_INVALID_PARAM;
@@ -2202,7 +2202,7 @@ aclError aclmdlSetDynamicHWSizeImpl(uint32_t modelId, aclmdlDataset *dataset, si
         return ACL_ERROR_INVALID_PARAM;
     }
 
-    aclDataBuffer *const buffer = aclmdlGetDatasetBuffer(dataset, index);
+    aclDataBuffer *const buffer = aclmdlGetDatasetBufferImplOm2(dataset, index);
     if (buffer == nullptr) {
         ACL_LOG_INNER_ERROR("[Check][buffer]get data buffer by index[%zu] failed, dataset buffer cannot be null",
             index);
@@ -2248,7 +2248,7 @@ aclError aclmdlSetInputDynamicDimsImpl(uint32_t modelId, aclmdlDataset *dataset,
 
     ACL_LOG_INFO("start to execute aclmdlSetInputDynamicDims, modelId[%u], index[%zu], dimCount[%zu]",
                  modelId, index, dims->dimCount);
-    aclDataBuffer *const buffer = aclmdlGetDatasetBuffer(dataset, index);
+    aclDataBuffer *const buffer = aclmdlGetDatasetBufferImplOm2(dataset, index);
     ACL_CHECK_WITH_INNER_MESSAGE_AND_RETURN(buffer != nullptr, ACL_ERROR_INVALID_PARAM,
         "[Check][buffer]get data buffer by index[%zu] failed, dataset buffer cannot be null", index);
 
