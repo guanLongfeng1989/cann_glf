@@ -1248,52 +1248,75 @@ Status ModelArgsManager::AllocateArgsTable(size_t size, ArgsPlacement placement,
   GE_ASSERT_TRUE(size > 0UL, "AllocateArgsTable size must be positive");
   GE_ASSERT_TRUE(placement < ArgsPlacement::kEnd, "Invalid placement");
 
-  const size_t placement_idx = static_cast<size_t>(placement);
-
-  ReservedSegmentInfo &info = reserved_segments_[placement_idx];
-  if (info.current_offset + size <= info.start_offset + info.total_size) {
-    ModelArgs *args = nullptr;
-    for (auto &model_arg : model_args_) {
-      if (model_arg.placement == placement) {
-        args = &model_arg;
-        break;
-      }
-    }
-    GE_ASSERT_NOTNULL(args, "ModelArgs not found for placement %d", static_cast<int32_t>(placement));
-
-    result.host_addr = args->model_args_host_addr.get() + info.current_offset;
-    result.device_addr = args->model_args_device_addr + info.current_offset;
-    info.current_offset += size;
-    result.size = size;
-    result.placement = placement;
-    result.is_from_reserved = true;
-    result.extra_pool_index = std::numeric_limits<uint32_t>::max();
-
-    GELOGD("Allocated args from reserved: size=%zu, placement=%s, host=0x%llx, device=0x%llx",
-           size, GetArgsPlacementStr(placement), PtrToValue(result.host_addr), result.device_addr);
+  if (AllocateFromReservedSegment(size, placement, result) == SUCCESS) {
     return SUCCESS;
   }
+  if (AllocateFromExistingPool(size, placement, result) == SUCCESS) {
+    return SUCCESS;
+  }
+  return AllocateFromNewPool(size, placement, result);
+}
 
+Status ModelArgsManager::AllocateFromReservedSegment(size_t size, ArgsPlacement placement,
+                                                      ArgsAllocationResult &result) {
+  const size_t placement_idx = static_cast<size_t>(placement);
+  ReservedSegmentInfo &info = reserved_segments_[placement_idx];
+  if (info.current_offset + size > info.start_offset + info.total_size) {
+    return FAILED;
+  }
+
+  ModelArgs *args = nullptr;
+  for (auto &model_arg : model_args_) {
+    if (model_arg.placement == placement) {
+      args = &model_arg;
+      break;
+    }
+  }
+  if (args == nullptr) {
+    return FAILED;
+  }
+
+  result.host_addr = args->model_args_host_addr.get() + info.current_offset;
+  result.device_addr = args->model_args_device_addr + info.current_offset;
+  info.current_offset += size;
+  result.size = size;
+  result.placement = placement;
+  result.is_from_reserved = true;
+  result.extra_pool_index = std::numeric_limits<uint32_t>::max();
+
+  GELOGD("Allocated args from reserved: size=%zu, placement=%s, host=0x%llx, device=0x%llx",
+         size, GetArgsPlacementStr(placement), PtrToValue(result.host_addr), result.device_addr);
+  return SUCCESS;
+}
+
+Status ModelArgsManager::AllocateFromExistingPool(size_t size, ArgsPlacement placement,
+                                                   ArgsAllocationResult &result) {
   for (size_t pool_idx = 0UL; pool_idx < extra_args_pools_.size(); ++pool_idx) {
     ExtraArgsPool &pool = extra_args_pools_[pool_idx];
     if (pool.placement != placement) {
       continue;
     }
-    if (pool.allocated_offset + size <= pool.total_size) {
-      result.host_addr = pool.host_addr.get() + pool.allocated_offset;
-      result.device_addr = pool.device_addr + pool.allocated_offset;
-      pool.allocated_offset += size;
-      result.size = size;
-      result.placement = placement;
-      result.is_from_reserved = false;
-      result.extra_pool_index = static_cast<uint32_t>(pool_idx);
-
-      GELOGD("Allocated args from existing extra pool: pool_idx=%zu, size=%zu, placement=%s",
-             pool_idx, size, GetArgsPlacementStr(placement));
-      return SUCCESS;
+    if (pool.allocated_offset + size > pool.total_size) {
+      continue;
     }
-  }
 
+    result.host_addr = pool.host_addr.get() + pool.allocated_offset;
+    result.device_addr = pool.device_addr + pool.allocated_offset;
+    pool.allocated_offset += size;
+    result.size = size;
+    result.placement = placement;
+    result.is_from_reserved = false;
+    result.extra_pool_index = static_cast<uint32_t>(pool_idx);
+
+    GELOGD("Allocated args from existing extra pool: pool_idx=%zu, size=%zu, placement=%s",
+           pool_idx, size, GetArgsPlacementStr(placement));
+    return SUCCESS;
+  }
+  return FAILED;
+}
+
+Status ModelArgsManager::AllocateFromNewPool(size_t size, ArgsPlacement placement,
+                                              ArgsAllocationResult &result) {
   constexpr size_t kMinExtraPoolSize = 4096UL;
   const size_t pool_size = std::max(size, kMinExtraPoolSize);
 

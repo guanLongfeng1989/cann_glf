@@ -345,6 +345,11 @@ class ModelArgsManager {
   Status GenAllocationToIowPaRemapInfos(TaskInfoPtr task_info, const NodePtr &node, std::vector<IowPaRemapInfo> pa_remap_infos);
   void InitForUpdate();
 
+  // AllocateArgsTable helper functions
+  Status AllocateFromReservedSegment(size_t size, ArgsPlacement placement, ArgsAllocationResult &result);
+  Status AllocateFromExistingPool(size_t size, ArgsPlacement placement, ArgsAllocationResult &result);
+  Status AllocateFromNewPool(size_t size, ArgsPlacement placement, ArgsAllocationResult &result);
+
  private:
   uint32_t update_version_{2};
   std::vector<TaskInfoPtr> *task_list_ptr_{nullptr};
