@@ -109,13 +109,6 @@ Expr PipeBarrierVPerf() {
   return CreateExpr(0);
 }
 
-NodeDetail MakeMicroNode(const NodeDetail &node_detail, const Expr &count) {
-  NodeDetail micro = node_detail;
-  micro.input_dims = {count};
-  micro.output_dims = {count};
-  return micro;
-}
-
 ge::Status AddPipeCost(const PerfOutputInfo &src, PipeType pipe_type, Expr &dst) {
   const auto iter = src.pipe_res.find(pipe_type);
   GE_ASSERT_TRUE(iter != src.pipe_res.end());
@@ -139,37 +132,6 @@ Expr GetVectorBlockEle(const std::string &dtype) {
 Expr MakeAlignKey(const Expr &last, const Expr &dtype_size, bool treat_one_as_aligned) {
   Expr mod_result = ge::sym::Mod(last * dtype_size, CreateExpr(32));
   return treat_one_as_aligned ? mod_result * (last - CreateExpr(1)) : mod_result;
-}
-
-ge::Status GetVectorCost(ElementwisePerf perf_func, const NodeDetail &node_detail, const Expr &count, Expr &cost) {
-  PerfOutputInfo perf_out;
-  GE_ASSERT_SUCCESS(perf_func(MakeMicroNode(node_detail, count), perf_out));
-  cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(AddPipeCost(perf_out, PipeType::AIV_VEC, cost));
-  return ge::SUCCESS;
-}
-
-ge::Status GetReduceCost(RegReducePerf reduce_perf, const NodeDetail &node_detail, const Expr &count, Expr &cost) {
-  PerfOutputInfo perf_out;
-  GE_ASSERT_SUCCESS(reduce_perf(MakeMicroNode(node_detail, count), perf_out));
-  cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(AddPipeCost(perf_out, PipeType::AIV_VEC, cost));
-  return ge::SUCCESS;
-}
-
-// 计算 repeat_time 次重复 reduce 的正确开销（单 VectorFunction 内部循环）
-// = VFHead(1次) + repeat_time * (max_latency + throughput * Ceil(per_count / repeat_ele))
-// 前置条件：reduce_perf 内部使用 RegVfPerf，且 VfPerfUtils::GetVFHeadCost() 与其 VFHead 常量一致
-ge::Status AddNonReuseCopyCost(const ReduceApiPerfContext &context, const Expr &count, Expr &cost) {
-  if (context.is_reuse_source) {
-    return ge::SUCCESS;
-  }
-  Expr copy_cost = CreateExpr(0);
-  GE_ASSERT_SUCCESS(
-      GetPerf({kUb2ub, context.node_detail.input_dtype[0], context.node_detail.output_dtype[0], {count}, CreateExpr(0)},
-              copy_cost));
-  cost = cost + copy_cost;
-  return ge::SUCCESS;
 }
 
 // 计算指定 VF 指令类型发射 instruct_count 次的开销（含 VFHead）
@@ -896,7 +858,7 @@ ge::Status AddSymbolicTailFoldCost(const ReduceOpCostModel &model, const NormalS
 }
 
 ge::Status BuildTreeBodyCost(const ReduceOpCostModel &model, const NormalSymbolicTreeSpec &spec,
-                             uint32_t avg_folds, bool supports_fold_three, bool b64,
+                             uint32_t avg_folds, bool b64,
                              const TreeReduceParams &params, Expr &cost) {
   Expr inplace_one = CreateExpr(0);
   const uint32_t inplace_store_count = GetInplaceStoreCount(spec);
@@ -921,7 +883,7 @@ TreeCostBuilder MakeTreeCostBuilder(const ReduceOpCostModel &model, const Normal
                                     uint32_t avg_folds, bool supports_fold_three, bool b64) {
   return [&model, spec, avg_folds, supports_fold_three, b64](uint32_t main_r, const Expr &tail_r, Expr &case_cost) {
     TreeReduceParams params = MakeTreeReduceParams(main_r, tail_r, avg_folds, supports_fold_three);
-    return BuildTreeBodyCost(model, spec, avg_folds, supports_fold_three, b64, params, case_cost);
+    return BuildTreeBodyCost(model, spec, avg_folds, b64, params, case_cost);
   };
 }
 
