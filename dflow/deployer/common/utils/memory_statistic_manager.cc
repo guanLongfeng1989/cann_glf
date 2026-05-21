@@ -13,7 +13,7 @@
 #include <unistd.h>
 #include <securec.h>
 #include "common/debug/ge_log.h"
-#include "common/util.h"
+#include "common/framework_util.h"
 #include "common/checker.h"
 #include "acl/acl.h"
 

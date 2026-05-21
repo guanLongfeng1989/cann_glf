@@ -11,7 +11,7 @@
 #include "dflow/inc/data_flow/deploy/npu_sched_model.h"
 #include "acl/acl.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "executor/npu_sched_model_loader.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "common/df_chk.h"

@@ -11,7 +11,7 @@
 #include "parser/caffe/caffe_reshape_parser.h"
 #include <vector>
 #include "parser/common/acl_graph_parser_util.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "graph/utils/graph_utils.h"
 #include "parser/common/op_parser_factory.h"

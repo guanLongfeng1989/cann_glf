@@ -19,7 +19,7 @@
 #include "common/math/hif8_t.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/utils/type_utils.h"
 #include "securec.h"
 

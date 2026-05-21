@@ -8,17 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef INC_GRAPH_OPTIMIZER_GRAPH_PASS_H
-#define INC_GRAPH_OPTIMIZER_GRAPH_PASS_H
+#ifndef PARSER_COMMON_UTIL_H_
+#define PARSER_COMMON_UTIL_H_
 
-#include "pass.h"
-#include "graph/compute_graph.h"
+#include "framework/common/framework_util.h"
+#include "framework/common/debug/ge_log.h"
+#include "mmpa/mmpa_api.h"
+#include "base/err_msg.h"
 
-namespace aicpu {
-class GraphPass : public Pass<ge::ComputeGraph> {
- public:
-  virtual Status Run(ge::ComputeGraph &graph) override = 0;
-};
-}  // namespace aicpu
-
-#endif  // INC_GRAPH_OPTIMIZER_GRAPH_PASS_H
+#endif  // PARSER_COMMON_UTIL_H_

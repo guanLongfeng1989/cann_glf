@@ -22,7 +22,7 @@
 #include "graph/utils/node_utils.h"
 #include "register/register_fmk_types.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "base/err_msg.h"
 
 namespace ge {

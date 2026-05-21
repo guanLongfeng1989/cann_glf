@@ -14,7 +14,7 @@
 #include <utility>
 #include "common/plugin/ge_make_unique_util.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/ge_context.h"
 #include "graph/manager/util/rt_context_util.h"
 #include "graph/manager/session_id_manager.h"

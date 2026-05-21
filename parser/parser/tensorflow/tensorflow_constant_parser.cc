@@ -15,7 +15,7 @@
 #include "parser/common/acl_graph_parser_util.h"
 #include "parser/common/op_def/constant_operator.h"
 #include "parser/common/op_def/ir_pb_converter.h"
-#include "parser/common/util.h"
+#include "parser/common/parser_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "graph/ge_tensor.h"
 #include "graph/utils/attr_utils.h"

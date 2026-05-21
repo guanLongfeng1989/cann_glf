@@ -10,7 +10,7 @@
 
 #include "parser/tensorflow/scope/scope_pass_manager.h"
 #include "parser/common/acl_graph_parser_util.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "base/err_msg.h"
 #include "framework/common/debug/ge_log.h"
 #include "register/scope/scope_graph_impl.h"

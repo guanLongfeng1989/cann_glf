@@ -10,7 +10,7 @@
 
 #include "op_model.h"
 #include <sstream>
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "utils/attr_utils.h"
 
 namespace acl {

@@ -20,7 +20,7 @@
 #include <vector>
 
 #include "common/checker.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/utils/file_utils.h"
 #include "mmpa/mmpa_api.h"
 

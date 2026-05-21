@@ -12,7 +12,7 @@
 #define GE_COMMON_PRELOAD_PRE_DAVINCI_MODEL_H_
 #include "common/preload/model/pre_model_types.h"
 #include "common/preload/model/pre_model_utils.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "ge/ge_api_types.h"
 #include "proto/task.pb.h"
 #include "common/model/ge_model.h"

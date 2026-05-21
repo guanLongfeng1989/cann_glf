@@ -10,7 +10,7 @@
 
 #include "hybrid/node_executor/task_context.h"
 #include "framework/common/ge_inner_error_codes.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/types.h"
 #include "graph/debug/ge_attr_define.h"

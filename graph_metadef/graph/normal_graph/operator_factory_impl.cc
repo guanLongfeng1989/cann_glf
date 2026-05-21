@@ -14,7 +14,7 @@
 #include <mutex>
 
 #include "framework/common/debug/ge_log.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "graph/debug/ge_util.h"
 

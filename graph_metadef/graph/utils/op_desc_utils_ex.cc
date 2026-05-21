@@ -22,7 +22,7 @@
 #include "graph/utils/transformer_utils.h"
 #include "graph/utils/node_utils_ex.h"
 #include "graph/utils/recover_ir_utils.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/checker.h"
 #include "debug/ge_op_types.h"
 #include "mmpa/mmpa_api.h"

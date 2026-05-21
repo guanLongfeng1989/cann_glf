@@ -16,7 +16,7 @@
 #include "common/kernel_handles_manager/aicpu_kernel_handles_manager.h"
 #include "common/kernel_handles_manager/aicore_kernel_handles_manager.h"
 #include "common/kernel_handles_manager/cust_aicpu_kernel_handles_manager.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 
 namespace ge {
 enum class KernelHandleType : int32_t {

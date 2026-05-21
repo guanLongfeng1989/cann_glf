@@ -7,14 +7,14 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "op.h"
+#include "rts_op.h"
 
 #include "graph/debug/ge_attr_define.h"
 #include "graph/op_desc.h"
 #include "graph/utils/anchor_utils.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/compute_graph.h"
-#include "common/util/log.h"
+#include "common/rts_engine_log.h"
 #include "../../../inc/framework/common/runtime_model_ge.h"
 #include "acl_rt_memcpy_kind.h"
 

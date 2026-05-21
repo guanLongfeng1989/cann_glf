@@ -15,10 +15,10 @@
 #include <memory>
 #include <utility>
 
-#include "common/math/math_util.h"
+#include "common/math/base_math_util.h"
 #include "graph/utils/math_util.h"
 #include "framework/common/framework_types_internal.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/passes/pass_utils.h"
 #include "graph/utils/attr_utils.h"

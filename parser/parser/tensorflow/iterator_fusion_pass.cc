@@ -13,7 +13,7 @@
 #include <memory>
 
 #include "framework/omg/parser/parser_types.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "parser_graph_optimizer.h"
 #include "framework/common/ge_inner_error_codes.h"
 

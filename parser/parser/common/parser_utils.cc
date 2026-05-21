@@ -11,7 +11,7 @@
 #include "parser_utils.h"
 #include "ge/ge_api_types.h"
 #include "framework/common/debug/ge_log.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "framework/omg/parser/parser_types.h"
 #include "graph/anchor.h"
 #include "common/checker.h"
