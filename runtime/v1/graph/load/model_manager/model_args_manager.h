@@ -395,14 +395,10 @@ std::vector<std::multiset<IowPaRemapInfo>> allocation_ids_to_iow_pa_remap_infos_
   // Mode B support: Map from UpdatePolicy to task_info pointers for Mode B operators
   std::unordered_map<UpdatePolicy, std::vector<TaskInfo*>> custom_op_policies_to_task_infos_;
 
-  // 内置算子Args统一分配相关成员（有自定义算子时有效）
+// 内置算子Args统一分配相关成员（有自定义算子时有效）
   bool has_custom_op_ = false;                // 是否有自定义算子
-  size_t custom_op_estimate_size_ = 0;        // 预估自定义算子args大小
-  uint32_t args_table_segment_id_ = std::numeric_limits<uint32_t>::max();  // 内置算子args所在的segment_id，max表示无内置算子
-  // 每个 policy 中 HBM args 在 h2d_copy_datas 的 index，初始值为 max 表示未设置
-  std::array<size_t, kUpdatePolicyEnd> hbm_h2d_indices_{std::numeric_limits<size_t>::max()};
 
- // Reserved segment info (by placement)
+  // Reserved segment info (by placement)
   std::array<ReservedSegmentInfo, static_cast<size_t>(ArgsPlacement::kEnd)> reserved_segments_;
 
   // Extra memory pools
@@ -410,8 +406,6 @@ std::vector<std::multiset<IowPaRemapInfo>> allocation_ids_to_iow_pa_remap_infos_
 
   // Extra segment refresh data (unified kUpdateModelIo policy)
   std::unordered_map<UpdatePolicy, std::vector<ArgsUpdateData>> extra_policy_to_update_datas_;
-
-  uint32_t GetArgsTableSegmentId() const { return args_table_segment_id_; }
 
   //  要刷新地址的device addr的host表
   void *model_args_device_offset_;

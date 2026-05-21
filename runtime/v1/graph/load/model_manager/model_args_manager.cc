@@ -1379,14 +1379,9 @@ Status ModelArgsManager::ConstructUpdateData(const TaskNodeMap &task_node_map,
       const auto ret = ConstructH2DCopyParams(model_arg, static_cast<UpdatePolicy>(i), cp_arg);
       if (ret == GE_GRAPH_GRAPH_NOT_EXIST) {
         continue;
-      } else if (ret == SUCCESS) {
-        model_update_data->h2d_copy_datas.emplace_back(cp_arg);
-        if (model_arg.placement == ArgsPlacement::kArgsPlacementHbm) {
-          hbm_h2d_indices_[static_cast<size_t>(i)] = model_update_data->h2d_copy_datas.size() - 1U;
-        }
-      } else {
-        return ret;
       }
+      GE_ASSERT_SUCCESS(ret);
+      model_update_data->h2d_copy_datas.emplace_back(cp_arg);
     }
   }
 
