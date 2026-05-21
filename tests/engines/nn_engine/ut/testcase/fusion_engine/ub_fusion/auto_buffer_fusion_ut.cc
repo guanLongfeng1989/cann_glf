@@ -533,7 +533,7 @@ TEST_F(UB_FUSION_UT_AUTO_FUSION_PASS_RUNNER, singel_reduce_fusion_01) {
   string real_path = fe::RealPath(path);
   fe::PlatformInfoManager::Instance().platform_info_map_.clear();
   fe::PlatformInfoManager::Instance().platform_infos_map_.clear();
-  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadConfigFile(real_path);
+  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadIniFile(real_path);
   EXPECT_EQ(init_ret, ge::GRAPH_SUCCESS);
   fe::PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend910B1");
 
@@ -567,7 +567,7 @@ TEST_F(UB_FUSION_UT_AUTO_FUSION_PASS_RUNNER, singel_norm_fusion_01) {
   string real_path = fe::RealPath(path);
   fe::PlatformInfoManager::Instance().platform_info_map_.clear();
   fe::PlatformInfoManager::Instance().platform_infos_map_.clear();
-  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadConfigFile(real_path);
+  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadIniFile(real_path);
   EXPECT_EQ(init_ret, ge::GRAPH_SUCCESS);
   fe::PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend310P3");
 
@@ -602,7 +602,7 @@ TEST_F(UB_FUSION_UT_AUTO_FUSION_PASS_RUNNER, multiple_reduce_fusion_01) {
   string real_path = fe::RealPath(path);
   fe::PlatformInfoManager::Instance().platform_info_map_.clear();
   fe::PlatformInfoManager::Instance().platform_infos_map_.clear();
-  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadConfigFile(real_path);
+  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadIniFile(real_path);
   EXPECT_EQ(init_ret, ge::GRAPH_SUCCESS);
   fe::PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend910B1");
 
@@ -636,7 +636,7 @@ TEST_F(UB_FUSION_UT_AUTO_FUSION_PASS_RUNNER, multiple_norm_fusion_02) {
   string real_path = fe::RealPath(path);
   fe::PlatformInfoManager::Instance().platform_info_map_.clear();
   fe::PlatformInfoManager::Instance().platform_infos_map_.clear();
-  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadConfigFile(real_path);
+  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadIniFile(real_path);
   EXPECT_EQ(init_ret, ge::GRAPH_SUCCESS);
   fe::PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend910B1");
 
@@ -670,7 +670,7 @@ TEST_F(UB_FUSION_UT_AUTO_FUSION_PASS_RUNNER, multiple_reduce_fusion_03) {
   string real_path = fe::RealPath(path);
   fe::PlatformInfoManager::Instance().platform_info_map_.clear();
   fe::PlatformInfoManager::Instance().platform_infos_map_.clear();
-  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadConfigFile(real_path);
+  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadIniFile(real_path);
   EXPECT_EQ(init_ret, ge::GRAPH_SUCCESS);
   fe::PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend910B1");
 
@@ -713,7 +713,7 @@ TEST_F(UB_FUSION_UT_AUTO_FUSION_PASS_RUNNER, multiple_reduce_and_dataaccess_fusi
   string real_path = fe::RealPath(path);
   fe::PlatformInfoManager::Instance().platform_info_map_.clear();
   fe::PlatformInfoManager::Instance().platform_infos_map_.clear();
-  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadConfigFile(real_path);
+  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadIniFile(real_path);
   EXPECT_EQ(init_ret, ge::GRAPH_SUCCESS);
   fe::PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend910B1");
 
@@ -744,7 +744,7 @@ TEST_F(UB_FUSION_UT_AUTO_FUSION_PASS_RUNNER, multiple_reduce_and_dataaccess_fusi
   string real_path = fe::RealPath(path);
   fe::PlatformInfoManager::Instance().platform_info_map_.clear();
   fe::PlatformInfoManager::Instance().platform_infos_map_.clear();
-  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadConfigFile(real_path);
+  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadIniFile(real_path);
   EXPECT_EQ(init_ret, ge::GRAPH_SUCCESS);
   fe::PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend910B1");
 
@@ -778,7 +778,7 @@ TEST_F(UB_FUSION_UT_AUTO_FUSION_PASS_RUNNER, multiple_reduce_and_dataaccess_fusi
   string real_path = fe::RealPath(path);
   fe::PlatformInfoManager::Instance().platform_info_map_.clear();
   fe::PlatformInfoManager::Instance().platform_infos_map_.clear();
-  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadConfigFile(real_path);
+  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadIniFile(real_path);
   EXPECT_EQ(init_ret, ge::GRAPH_SUCCESS);
   fe::PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend910B1");
 

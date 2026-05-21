@@ -838,7 +838,7 @@ TEST_F(FFTSPlusOpsKernelBuilderSTest, Initialize_SUCCESS) {
   std::string real_path = RealPath(path);
   fe::PlatformInfoManager::Instance().platform_info_map_.clear();
   fe::PlatformInfoManager::Instance().platform_infos_map_.clear();
-  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadConfigFile(real_path);
+  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadIniFile(real_path);
 
   std::map<std::string, std::vector<std::string>> a;
   std::map<std::string, std::vector<std::string>> b;
@@ -869,7 +869,7 @@ TEST_F(FFTSPlusOpsKernelBuilderSTest, Initialize_FAILED) {
   std::string real_path = RealPath(path);
   fe::PlatformInfoManager::Instance().platform_info_map_.clear();
   fe::PlatformInfoManager::Instance().platform_infos_map_.clear();
-  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadConfigFile(real_path);
+  uint32_t init_ret = fe::PlatformInfoManager::Instance().LoadIniFile(real_path);
 
   std::map<std::string, std::vector<std::string>> a;
   std::map<std::string, std::vector<std::string>> b;
