@@ -186,6 +186,7 @@ class ModelUtils {
   static Status GetInputOutputDescAddrs(const RuntimeParam &model_param, const ConstOpDescPtr &op_desc,
                                         const OpDesc::Vistor<GeTensorDescPtr> &tensor_desc_visitor,
                                         std::vector<void *> &v_addrs,
+                                        const bool is_input,
                                         const bool has_optional_addr = false);
 
   /// @ingroup ge
