@@ -1110,12 +1110,12 @@ MallocAndSetDevArgs调用链（Context → ArgsHandler）:
     │
 
 CustomTaskInfo::MallocAndSetDevArgsImpl（Mode B重载）:
-  ├─ VaPoolManager::Allocate(args_size, result)
+  ├─ davinci_model_->AllocateArgsTable(args_size, args_placement_, result)
   │   → kernel_args_host_vec_.push_back({result.host_addr, args_size, kPlacementHost})
-  │   → kernel_args_device_vec_.push_back({result.va_ptr, args_size, kPlacementDevice})
-  │   → segment_id_vec_.push_back(result.segment_id)
+  │   → kernel_args_device_vec_.push_back({result.device_addr, args_size, kPlacementDevice})
+  │   → args_allocation_results_.push_back(result)
   ├─ memcpy_s(result.host_addr, buf, args_size)  // H2D拷贝
-  └─ return kernel_args_device_vec_.back()  // 返回device args引用
+  └─ return &kernel_args_device_vec_.back()  // 返回device args指针
 ```
 
 **Context 携带的 AdditionalInput 信息（Mode B）**：
@@ -1128,11 +1128,10 @@ CustomTaskInfo::MallocAndSetDevArgsImpl（Mode B重载）:
 
 **关键设计变更**：
 - 框架不再封装aclrtLaunchKernelV2，算子自己调用
-- ArgsHandler只负责args内存管理（VA申请 + H2D）
+- ArgsHandler只负责args内存管理（AllocateArgsTable + H2D）
 - 支持多次malloc，返回vector存储所有KernelArgs
-- KernelArgs 通过 AdditionalOutput 传递（kKernelArgsHost/kKernelArgsDevice）
-- UpdateArgsContext 通过 GetKernelArgs(Placement) 获取
-- 不再使用 ArgsMemoryInfo 结构体和 placeholder 机制
+- KernelArgs 通过 ArgsHandler 管理，不依赖 AdditionalOutput
+- UpdateArgsContext 通过 GetKernelArgs(Placement) 获取（调用 ArgsHandler）
 - cfg 参数位置：在 args 后面、stream 前面（与 aclrtLaunchKernelV2 一致）
 - 参数类型：func 为 aclrtFuncHandle，stream 为 rtStream
 
@@ -1141,10 +1140,9 @@ CustomTaskInfo::MallocAndSetDevArgsImpl（Mode B重载）:
 | 输出项 | 目标 | 说明 |
 |--------|------|------|
 | kernel执行 | device | rt model捕获VA指针 |
-| KernelArgs填充 | Context AdditionalOutputs | host/device KernelArgs已填充 |
-| kernel_args_host_ | CustomTaskInfo | host args KernelArgs |
-| kernel_args_device_ | CustomTaskInfo | device args KernelArgs |
-| segment_id_ | CustomTaskInfo | 所属segment（用于地址合并） |
+| kernel_args_host_vec_ | CustomTaskInfo | host args KernelArgs vector |
+| kernel_args_device_vec_ | CustomTaskInfo | device args KernelArgs vector |
+| args_allocation_results_ | CustomTaskInfo | 分配结果（用于 IntegrateCustomOpArgs） |
 
 ---
 
@@ -1625,48 +1623,46 @@ for (size_t i = 0; i < input_count_; i++) {
 CustomTaskInfo::Distribute():
   ├─ dynamic_cast<ArgsUpdateSinkableOp*>(custom_op_ptr) → args_update_op_
   ├─ 从op_desc获取input_count_, output_count_
-  ├─ 构造 kernel_launcher_ = make_unique<SinkOpKernelLauncher>(this)
+  ├─ 构造 args_handler_ = make_unique<SinkOpArgsHandler>(this)
   ├─ 构造 inputs_holder 和 outputs_holder（Tensor holders）
   ├─ 构造 ws_vec（workspace vector，初始为空）
   ├─ if (args_update_op_ != nullptr):  // Mode B分支
-  │    ├─ 构造 additional_inputs（placeholder机制）:
-  │    │    {sink_only_allocator_.get(), stream_, kernel_launcher_.get(),
-  │    │     nullptr}  // kArgsMemoryInfo placeholder（索引 3）
+  │    ├─ 构造 additional_inputs:
+  │    │    {sink_only_allocator_.get(), stream_, args_handler_.get()}
   │    ├─ 构造 eager_context_holder（Execute和UpdateHostArgs共用）
-  │    │    Inputs: [inputs][outputs][allocator,stream,launcher,placeholder]
-│    │    Outputs: [output_tensors][ws_vec（AdditionalOutput）]
-   │    ├─ 调用 args_update_op_ptr->Execute(eager_context_holder_.context_)
-   │    │    → Execute内部：算子构造 KernelArgs args{buf, size, placement}
-   │    │    → Execute内部：ctx->LaunchKernel(func, dim, args)
-   │    │    → LaunchKernel内部：
-   │    │         ├─ 从Context获取 KernelLauncher 指针、stream
-   │    │         ├─ 调用 launcher->Launch(func, dim, args, stream)
-   │    │         ├─ SinkOpKernelLauncher::Launch → task_info_->DoLaunchKernel
-   │    │         ├─ VaPoolManager::Allocate(args.args_size, result)
-   │    │         ├─ 根据 args.placement 选择拷贝方式:
-   │    │         │    kPlacementHost: memcpy_s(host_addr, args.args_buf, args.args_size)
-   │    │         │    kPlacementDevice: aclrtMemcpy D2H(host_addr, args.args_buf)
-   │    │         ├─ 填充 args_memory_info_ 成员变量
-   │    │         ├─ 存储 segment_id（用于后续地址合并）
-   │    │         ├─ 填充placeholder（索引 3）:
-   │    │         │    MutableInput(additional_start+3)->Set(&args_memory_info_)
-   │    │         ├─ aclrtLaunchKernelWithConfig(...)
-   │    ├─ ArgsIoAddrsUpdater::Init（Execute后）
-   │    │    - logical_addrs: [inputs][outputs][workspace（可选）]
-   │    │    - mem_types: [input_types][output_types][kMemoryTypeFix（workspace）]
-   │    │    - workspace_addr加入logical_addrs，但mem_type=kMemoryTypeFix标记固定
+  │    │    Inputs: [inputs][outputs][allocator,stream,args_handler]
+  │    │    Outputs: [output_tensors][ws_vec（AdditionalOutput）]
+  │    ├─ 调用 args_update_op_ptr->Execute(eager_context_holder_.context_)
+  │    │    → Execute内部：算子准备 args buffer（buf, size）
+  │    │    → Execute内部：ctx->MallocAndSetDevArgs(buf, size)
+  │    │    → MallocAndSetDevArgs内部：
+  │    │         ├─ 从Context获取 ArgsHandler 指针
+  │    │         ├─ 调用 handler->MallocAndSetDevArgs(buf, size)
+  │    │         ├─ SinkOpArgsHandler::MallocAndSetDevArgs → task_info_->MallocAndSetDevArgsImpl
+  │    │         ├─ davinci_model_->AllocateArgsTable(size, args_placement_, result)
+  │    │         ├─ memcpy_s(result.host_addr, buf, size)  // H2D拷贝
+  │    │         ├─ kernel_args_host_vec_.push_back({result.host_addr, size, kPlacementHost})
+  │    │         ├─ kernel_args_device_vec_.push_back({result.device_addr, size, kPlacementDevice})
+  │    │         ├─ args_allocation_results_.push_back(result)
+  │    │         ├─ return &kernel_args_device_vec_.back()
+  │    │    → 算子调用 aclrtLaunchKernelV2(func, dim, dev_args->args_data, size, cfg, stream)
+  │    ├─ ArgsIoAddrsUpdater::Init（Execute后）
+  │    │    - logical_addrs: [inputs][outputs][workspace（可选）]
+  │    │    - mem_types: [input_types][output_types][kMemoryTypeFix（workspace）]
+  │    │    - workspace_addr加入logical_addrs，但mem_type=kMemoryTypeFix标记固定
   │    ├─ args_update_op_非nullptr标识为Mode B
   └─ else:  // Mode A分支（已在Mode A文档描述）
        └─ ...
 ```
 
 **关键设计**：
-- **Placeholder机制**：Distribute时预留nullptr占位，DoLaunchKernel时填充 ArgsMemoryInfo 指针
+- **ArgsHandler传递**：通过 AdditionalInput (kArgsHandler) 传递 ArgsHandler 指针
 - **一个holder两用**：eager_context_holder_用于Execute和UpdateHostArgs
 - **Context强转**：UpdateHostArgs时直接强转eager_context_holder_.context_为UpdateHostArgsContext*
 - **节省内存**：不需要重新构造holder（UpdateHostArgsContext无新增成员，内存布局一致）
-- **args_memory_info_生命周期**：为CustomTaskInfo成员变量，Graph级生命周期，保证UpdateHostArgs时指针有效
-- **Placement拷贝**：根据 args.placement 选择 memcpy_s（host）或 aclrtMemcpy D2H（device）
+- **ArgsHandler管理KernelArgs**：kernel_args_host_vec_ 和 kernel_args_device_vec_ 存储在 CustomTaskInfo
+- **args_allocation_results_用于集成**：IntegrateCustomOpArgs 时通过 GetArgsAllocationResults() 获取
+- **算子自主launch**：算子拿到 device args 后自己调用 aclrtLaunchKernelV2
 
 #### UpdateHostArgs流程（Mode B分支）
 
@@ -1751,9 +1747,8 @@ CustomTaskInfo::UpdateHostArgs():
 
 | 错误场景 | 处理方式 | 错误码 |
 |----------|----------|--------|
-| VA allocation failure | VaPoolManager::Allocate失败，LaunchKernel返回FAILED | FAILED |
+| Args allocation failure | AllocateArgsTable失败，MallocAndSetDevArgs返回nullptr | FAILED |
 | workspace地址获取失败 | GetWorkspaceAddr返回nullptr（index越界或ws_vec为空），算子需检查 | - |
-| GetHostArgsBuffer返回nullptr | 非静态路径或buffer未分配，算子不应写入 | - |
 | ArgsIoAddrsUpdater.Init失败 | Init返回FAILED，模型加载失败 | FAILED |
 
 #### 接口错误
@@ -1962,73 +1957,70 @@ const KernelArgs& device_args = ctx->GetKernelArgs(Placement::kPlacementDevice);
 
 加载期（CustomTaskInfo::Distribute）：
   ├─ dynamic_cast<ArgsUpdateSinkableOp*> → args_update_op_
-  │    ├─ 成功 → Mode B
+│    ├─ 成功 → Mode B
   │    └─ 失败 → Mode A或不支持
-  ├─ 构造 kernel_launcher_ = make_unique<SinkOpKernelLauncher>(this)
+  ├─ 构造 args_handler_ = make_unique<SinkOpArgsHandler>(this)
   ├─ 构造eager_context_holder（Execute和UpdateHostArgs共用）
   │    ├─ Normal Inputs: [inputs][outputs]
-│    ├─ Additional Inputs: [Allocator,Stream,KernelLauncher]
-   │    ├─ Normal Outputs: [output_tensors]
-   │    └─ Additional Outputs: [ws_vec, kernel_args_host_, kernel_args_device_]
-   ├─ args_update_op_->Execute(ctx)
-   │    └─ 算子内部构造 KernelArgs args{buf, size, placement}
-   │    └─ ctx->LaunchKernel(func, dim, args)
-   │         └─ launcher->Launch(func, dim, args, stream)
-   │              └─ CustomTaskInfo::DoLaunchKernel
-   │                   ├─ VaPoolManager::Allocate(args.args_size, result) → {host_addr, va_ptr, size, segment_id}
-│                   ├─ 根据 args.placement 选择拷贝方式:
-   │                   │    ├─ kPlacementHost: memcpy_s(host_addr, args.args_data, args.args_size)
-   │                   │    └─ kPlacementDevice: aclrtMemcpy(host_addr, args.args_data, ACL_MEMCPY_DEVICE_TO_HOST)
-   │                   ├─ 填充 kernel_args_host_/kernel_args_device_ 成员变量
-   │                   ├─ 存储 segment_id（用于后续地址合并）
-   │                   ├─ 填充AdditionalOutput: MutableOutput(kKernelArgsHost)->Set(&kernel_args_host_)
-   │                   │                              MutableOutput(kKernelArgsDevice)->Set(&kernel_args_device_)
-   │                   └─ aclrtLaunchKernelWithConfig(func, dim, va_ptr, args.args_size, stream)
-   └─ args_update_op_非nullptr → 标记为Mode B
+  │    ├─ Additional Inputs: [Allocator,Stream,ArgsHandler]
+  │    ├─ Normal Outputs: [output_tensors]
+  │    └─ Additional Outputs: [ws_vec]  // 仅workspace
+  ├─ args_update_op_->Execute(ctx)
+  │    └─ 算子内部准备 args buffer（buf, size）
+  │    └─ ctx->MallocAndSetDevArgs(buf, size)
+  │         └─ handler->MallocAndSetDevArgs(buf, size)
+  │              └─ CustomTaskInfo::MallocAndSetDevArgsImpl
+  │                   ├─ davinci_model_->AllocateArgsTable(size, args_placement_, result)
+  │                   ├─ memcpy_s(result.host_addr, buf, size)  // H2D拷贝
+  │                   ├─ kernel_args_host_vec_.push_back({result.host_addr, size, kPlacementHost})
+  │                   ├─ kernel_args_device_vec_.push_back({result.device_addr, size, kPlacementDevice})
+  │                   ├─ args_allocation_results_.push_back(result)
+  │                   └─ return &kernel_args_device_vec_.back()
+  │    └─ 算子调用 aclrtLaunchKernelV2(func, dim, dev_args->args_data, size, cfg, stream)
+  └─ args_update_op_非nullptr → 标记为Mode B
 
 执行期（每次NnExecute）：
-   ├─ ModelArgsManager::RefreshArgs()
-   │    ├─ CalcUpdatePolicy() → up_
-   │    ├─ 检查：up_ >= kUpdateModelIo？
-   │    │    ├─ 是 → 触发UpdateHostArgs
-   │    │    └─ 否（model_io_hit_count==0） → 零开销，不触发
-   │    └─ for each task_info: UpdateHostArgs()
-   │
-   ├─ CustomTaskInfo::UpdateHostArgs()
-   │    ├─ if (args_update_op_ == nullptr) → Mode A，返回
-   │    ├─ Context强转：UpdateArgsContext* ctx = reinterpret_cast<...>(eager_context_holder_.context_)
-   │    ├─ ArgsIoAddrsUpdater::GetArgsMemAllocationAndOffset(mem_allocs)
-   │    ├─ 手动更新I/O地址到ctx：
-   │    │    ├─ for (i < input_count): ctx->MutableInput(i)->Set(new_addr)
-   │    │    └─ for (i < output_count): ctx->MutableOutput(i)->Set(new_addr)
-   │    ├─ workspace不更新（地址固定，通过GetWorkspaceAddr获取）
-   │    └─ args_update_op_->UpdateHostArgs(ctx)
-   │         ├─ 算子获取地址：
-│         │    ├─ ctx->GetInputTensor(i)->GetAddr() → 最新input地址
-   │         │    ├─ ctx->GetOutputTensor(i)->GetAddr() → 最新output地址
-   │         │    ├─ ctx->GetWorkspaceAddr() → workspace地址vector
-   │         │    ├─ ctx->GetKernelArgs(kPlacementHost).args_data → host args buffer
-   │         │    ├─ ctx->GetKernelArgs(kPlacementHost).args_size → args大小
-   │         │    └─ ctx->GetKernelArgs(kPlacementDevice).args_data → VA地址
-   │         ├─ 算子填充args内容到host_args
-   │         └─ return GRAPH_SUCCESS
-   │
-   └─ ModelArgsManager按segment_id合并地址并H2D
-        └─ rtDevVA2PA(device_args_addr) → VA→PA刷新
+  ├─ ModelArgsManager::RefreshArgs()
+  │    ├─ CalcUpdatePolicy() → up_
+  │    ├─ 检查：up_ >= kUpdateModelIo？
+  │    │    ├─ 是 → 触发UpdateHostArgs
+  │    │    └─ 否（model_io_hit_count==0） → 零开销，不触发
+  │    └─ for each task_info: UpdateHostArgs()
+  │
+  ├─ CustomTaskInfo::UpdateHostArgs()
+  │    ├─ if (args_update_op_ == nullptr) → Mode A，返回
+  │    ├─ Context强转：UpdateArgsContext* ctx = reinterpret_cast<...>(eager_context_holder_.context_)
+  │    ├─ ArgsIoAddrsUpdater::GetArgsMemAllocationAndOffset(mem_allocs)
+  │    ├─ 手动更新I/O地址到ctx：
+  │    │    ├─ for (i < input_count): ctx->MutableInput(i)->Set(new_addr)
+  │    │    └─ for (i < output_count): ctx->MutableOutput(i)->Set(new_addr)
+  │    ├─ workspace不更新（地址固定，通过GetWorkspaceAddr获取）
+  │    └─ args_update_op_->UpdateHostArgs(ctx)
+  │         ├─ 算子获取地址：
+  │         │    ├─ ctx->GetInputTensor(i)->GetAddr() → 最新input地址
+  │         │    ├─ ctx->GetOutputTensor(i)->GetAddr() → 最新output地址
+  │         │    ├─ ctx->GetWorkspaceAddr() → workspace地址vector
+  │         │    ├─ ctx->GetKernelArgs(kPlacementHost) → host args vector
+  │         │    └─ ctx->GetKernelArgs(kPlacementDevice) → device args vector
+  │         ├─ 算子填充args内容到host_args_vec
+  │         └─ return GRAPH_SUCCESS
+  │
+  └─ ModelArgsManager预留/额外内存H2D
+       └─ 预留段合并到model_args刷新，额外段独立H2D
 
 卸载期：
-   ├─ VaPoolManager::Release() → 释放VA池
-   ├─ eager_context_holder_.reset() → 清理context
-   └─ args_update_op_ = nullptr（析构）
+  ├─ extra_args_pools_释放（ModelArgsManager析构）
+  ├─ eager_context_holder_.reset() → 清理context
+  └─ args_update_op_ = nullptr（析构）
 ```
 
 **关键设计要点回顾**：
 1. **一个holder两用**：eager_context_holder_同时用于Execute和UpdateHostArgs
 2. **Context强转**：reinterpret_cast安全（POD约束，内存布局一致）
-3. **AdditionalOutput传递信息**：KernelArgs通过AdditionalOutput传递（kKernelArgsHost/kKernelArgsDevice）
+3. **ArgsHandler管理KernelArgs**：KernelArgs存储在CustomTaskInfo，不依赖AdditionalOutput
 4. **Workspace固定**：通过AdditionalOutput传递，地址不变
-5. **POD约束**：UpdateArgsContext无新增成员，所有能力通过继承接口+AdditionalOutput实现
-6. **H2D由ModelArgsManager负责**：按segment_id合并地址后统一H2D
+5. **POD约束**：UpdateArgsContext无新增成员，所有能力通过继承接口+ArgsHandler实现
+6. **H2D由ModelArgsManager负责**：预留段合并刷新，额外段独立H2D
 
 ---
 
@@ -2165,7 +2157,7 @@ class MyOp : public EagerExecuteOp, public ArgsUpdateSinkableOp {
 | 设计点 | 确认结果 | 关键决策 |
 |--------|---------|---------|
 | D4: 2个新增接口详细设计 | ✅ 已确认 | GetKernelArgs和GetWorkspaceAddr，I/O地址通过继承的GetInputTensor/GetOutputTensor获取 |
-| D5: AdditionalOutput扩展 | ✅ 已确认 | 追加索引（kKernelArgsHost=1, kKernelArgsDevice=2），通过AdditionalOutput传递KernelArgs |
+| D5: ArgsHandler传递 | ✅ 已确认 | 通过 AdditionalInput::kArgsHandler 传递，ArgsHandler 管理 KernelArgs（不依赖 AdditionalOutput） |
 | D6: Workspace传递设计 | ✅ 已确认 | 通过AdditionalOutput::kWorkSpace传递，Input布局不含workspace |
 | D7: ArgsIoAddrsUpdater设计 | ✅ 已修正 | **Mode B：建立I/O+Workspace地址映射**（logical_addrs含workspace，mem_type=kMemoryTypeFix） |
 
@@ -2175,7 +2167,7 @@ class UpdateArgsContext : public EagerOpExecutionContext {
  public:
   // 新增2个接口（其余通过继承获取）
   
-  // 通过AdditionalOutput获取KernelArgs
+  // 通过ArgsHandler获取KernelArgs
   const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const;
   
   // 获取workspace地址vector
@@ -2195,17 +2187,15 @@ static_assert(sizeof(UpdateArgsContext) == sizeof(EagerOpExecutionContext),
 
 **D5详细设计**：
 ```cpp
-// AdditionalOutputIndex扩展（已重构）
+// AdditionalOutputIndex简化（仅保留workspace）
 enum class AdditionalOutputIndex : size_t {
-  kWorkSpace = 0,          // workspace地址vector
-  kKernelArgsHost = 1,     // KernelArgs host侧
-  kKernelArgsDevice = 2    // KernelArgs device侧
+  kWorkSpace = 0          // workspace地址vector
 };
 
-// KernelArgs传递路径：
-// 1. Distribute时构造EagerOpExecutionContext，预留AdditionalOutput slot
-// 2. DoLaunchKernel时填充kernel_args_host_/kernel_args_device_成员变量
-// 3. UpdateHostArgs时算子通过GetKernelArgs(Placement)获取
+// KernelArgs管理路径：
+// 1. Distribute时构造 ArgsHandler，通过 AdditionalInput::kArgsHandler 传递
+// 2. MallocAndSetDevArgs 时分配内存，存储到 kernel_args_host_vec_/kernel_args_device_vec_
+// 3. UpdateHostArgs时算子通过 ArgsHandler->GetKernelArgs(Placement) 获取
 ```
 
 **D6-D7关键要点**：
@@ -2252,7 +2242,7 @@ enum class AdditionalOutputIndex : size_t {
 | D12: CustomTaskInfo成员 | ✅ 已确认 | 新增args_update_op_成员（ArgsUpdateSinkableOp指针），Distribute时dynamic_cast判断并存储 |
 | D13: Context复用 | ✅ 已确认 | 不新增update_host_args_ctx_holder_，复用eager_context_holder_（一个holder两用） |
 | D14: ModelArgsManager成员 | ✅ 已确认 | 新增custom_op_policies_to_task_infos_成员，存储Mode B算子的task_info指针 |
-| D15: 内存管理 | ✅ 已确认 | host_args_buffer生命周期由VaPoolManager管理，算子不保存指针跨次使用 |
+| D15: 内存管理 | ✅ 已确认 | KernelArgs生命周期由CustomTaskInfo管理（Graph级），算子不保存指针跨次使用 |
 
 **D13关键设计**：
 ```cpp
@@ -2300,12 +2290,6 @@ enum class AdditionalOutputIndex : size_t {
 **确认日期**：2026-05-08
 **确认方式**：用户逐一确认（D1-D30，共30个设计点）
 
----
-
-**文档版本**：v2.0（删除 VaPoolManager，使用 AllocateArgsTable）
-**创建日期**：2026-05-08
-**更新日期**：2026-05-21（同步代码实现：删除 VaPoolManager，使用 ModelArgsManager::AllocateArgsTable）
-| kernel_args结构体 | args_buf→args_data + reserved[4] + 构造函数 |
 ---
 
 **文档版本**：v2.0（删除 VaPoolManager，使用 AllocateArgsTable）
