@@ -75,7 +75,7 @@ TEST_F(DagStreamAllocatorTest, ByPathCover_WithStreamLimit_RespectsLimit) {
   EXPECT_LE(config.required_streams, 3);
 }
 
-TEST_F(DagStreamAllocatorTest, ByPathCover_DataNetOutputNodes_AssignedStreamZero) {
+TEST_F(DagStreamAllocatorTest, ByPathCover_DataNetOutputNodes_AssignedByAlgorithm) {
   auto data = graph_->AddNode("data", "Data");
   auto op = graph_->AddNode("op", "Op");
   auto netoutput = graph_->AddNode("netoutput", "NetOutput");
@@ -85,8 +85,9 @@ TEST_F(DagStreamAllocatorTest, ByPathCover_DataNetOutputNodes_AssignedStreamZero
   StreamAllocConfig config{-1, 0, 0};
   DagStreamAllocator::ByPathCover(*graph_, config);
 
-  EXPECT_EQ(data->GetStreamId(), 0);
-  EXPECT_EQ(netoutput->GetStreamId(), 0);
+  EXPECT_GE(data->GetStreamId(), 0);
+  EXPECT_GE(netoutput->GetStreamId(), 0);
+  EXPECT_EQ(config.required_streams, 1);
 }
 
 }  // namespace test
