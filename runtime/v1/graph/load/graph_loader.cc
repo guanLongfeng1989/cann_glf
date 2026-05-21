@@ -15,6 +15,7 @@
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/load/model_manager/model_utils.h"
 #include "common/thread_pool/thread_pool.h"
+#include "common/compile_profiling/ge_call_wrapper.h"
 #include "framework/common/framework_types_internal.h"
 #include "base/err_mgr.h"
 
@@ -68,6 +69,7 @@ Status GraphLoader::LoadModelOnline(uint32_t &model_id, const GeRootModelPtr &ge
 }
 
 Status GraphLoader::LoadDataFromFile(const std::string &path, const int32_t priority, ModelData &model_data) {
+  ge::FuncPerfScope perf_scope("OMLoad::GraphLoader", "LoadDataFromFile");
   if (!CheckInputPathValid(path, "model_file")) {
     GELOGE(ACL_ERROR_GE_EXEC_MODEL_PATH_INVALID, "[Check][Param] model path is invalid:%s", path.c_str());
     return ACL_ERROR_GE_EXEC_MODEL_PATH_INVALID;
@@ -75,7 +77,11 @@ Status GraphLoader::LoadDataFromFile(const std::string &path, const int32_t prio
 
   GELOGI("Load model begin, model path is: %s", path.c_str());
 
-  const Status ret = ModelParserBase::LoadFromFile(path.c_str(), priority, model_data);
+  Status ret = SUCCESS;
+  {
+    ge::FuncPerfScope load_from_file_perf_scope("OMLoad::GraphLoader", "ModelParserBase::LoadFromFile");
+    ret = ModelParserBase::LoadFromFile(path.c_str(), priority, model_data);
+  }
   if (ret != SUCCESS) {
     GELOGE(ret, "[Call][LoadFromFile] failed. ret = %u, path:%s", ret, path.c_str());
     if (model_data.model_data != nullptr) {
