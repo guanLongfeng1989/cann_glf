@@ -16,6 +16,7 @@
 #include "faker/ge_model_builder.h"
 #include "lowering/model_converter.h"
 #include "faker/fake_value.h"
+#include "faker/kernel_run_context_facker.h"
 #include "framework/runtime/executor_option/multi_thread_executor_option.h"
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op.h"
