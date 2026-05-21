@@ -1081,9 +1081,20 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
       }
     }
 
-    // H2D copy for extend segment custom args
-    if ((up_ >= kUpdateModelIo) && (!extend_segment_merged_infos_.empty())) {
-      GE_ASSERT_SUCCESS(H2DCopyForExtendSegmentCustomArgs(stm));
+    if (up_ >= kUpdateModelIo) {
+      auto &extra_datas = extra_policy_to_update_datas_[kUpdateModelIo];
+      for (auto &update_data : extra_datas) {
+        for (auto &h2d_arg : update_data.h2d_copy_datas) {
+          if (davinci_model_->GetAsyncMode()) {
+            GE_ASSERT_RT_OK(aclrtMemcpyAsync(ValueToPtr(h2d_arg.device_addr), h2d_arg.len, h2d_arg.host_addr,
+                                             h2d_arg.len, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stm));
+          } else {
+            GE_ASSERT_RT_OK(aclrtMemcpy(ValueToPtr(h2d_arg.device_addr), h2d_arg.len, h2d_arg.host_addr,
+                                        h2d_arg.len, ACL_MEMCPY_HOST_TO_DEVICE));
+          }
+          GELOGD("Extra memory H2D refresh: len=%zu, device_addr=0x%" PRIx64, h2d_arg.len, h2d_arg.device_addr);
+        }
+      }
     }
   }
 
@@ -1777,12 +1788,6 @@ Status ModelArgsManager::OnTaskDistributed(const size_t task_index, const TaskIn
     }
   }
 
-  // 收集 VaPool 分配的 args 到 segment_to_args_
-  const auto& va_pool_args = task_info->GetVaPoolArgsInfo();
-  for (const auto& args : va_pool_args) {
-    segment_to_args_[args.segment_id].push_back(args);
-  }
-
   // Mode B: 需要单独刷新回调
   if (task_info->NeedArgsRefresh()) {
     UpdatePolicy policy = kUpdateModelIo;
@@ -2014,68 +2019,65 @@ Status ModelArgsManager::H2DCopyForExtendSegmentCustomArgs(aclrtStream stm) cons
 }
 
 Status ModelArgsManager::IntegrateCustomOpArgs() {
-  // 按 host_addr 排序每个 segment 的 args
-  for (auto& [seg_id, args_vec] : segment_to_args_) {
-    std::sort(args_vec.begin(), args_vec.end(),
-              [](const VaPoolArgsInfo& a, const VaPoolArgsInfo& b) {
-                return reinterpret_cast<uint64_t>(a.host_addr) < reinterpret_cast<uint64_t>(b.host_addr);
-              });
-  }
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_reserved_results;
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_extra_results;
 
-  constexpr uint32_t kInvalidSegmentId = std::numeric_limits<uint32_t>::max();
-
-  if (args_table_segment_id_ == kInvalidSegmentId) {
-    // 没有内置算子：所有 segment 都是 extend segment
-    for (auto& [seg_id, args_vec] : segment_to_args_) {
-      GE_ASSERT_SUCCESS(RegisterExtendSegmentCustomArgs(seg_id, args_vec));
-      GELOGI("[IntegrateCustomArgs] No built-in args, treated as extend segment: segment_id=%u, count=%zu",
-             seg_id, args_vec.size());
-    }
-  } else {
-    // 有内置算子：区分 extend/default
-    uint32_t args_table_segment_id = args_table_segment_id_;
-
-    // 处理扩展段 args (extend segment)
-    for (auto& [seg_id, args_vec] : segment_to_args_) {
-      if (seg_id != args_table_segment_id && !args_vec.empty()) {
-        GE_ASSERT_SUCCESS(RegisterExtendSegmentCustomArgs(seg_id, args_vec));
-        GELOGI("[IntegrateCustomArgs] Extend segment: segment_id=%u, count=%zu",
-               seg_id, args_vec.size());
+  for (size_t i = 0; i < task_list_ptr_->size(); ++i) {
+    const auto &results = task_list_ptr_->at(i)->GetArgsAllocationResults();
+    for (const auto &result : results) {
+      if (result.is_from_reserved) {
+        task_reserved_results[i].push_back(result);
+      } else {
+        task_extra_results[i].push_back(result);
       }
-    }
-
-    // 处理默认段 args (default segment)
-    auto iter = segment_to_args_.find(args_table_segment_id);
-    if (iter != segment_to_args_.end() && !iter->second.empty()) {
-      const auto& default_segment_args = iter->second;
-      size_t default_segment_len = 0U;
-      for (const auto& args : default_segment_args) {
-        default_segment_len += args.args_size;
-      }
-
-      size_t built_in_args_end_offset = model_args_[hbm_args_index_].model_args_partitions.empty() ? 0U :
-          static_cast<size_t>(model_args_[hbm_args_index_].model_args_partitions.back().offset +
-                              model_args_[hbm_args_index_].model_args_partitions.back().len);
-
-      GE_ASSERT_SUCCESS(VerifyArgsContinuity(default_segment_args, built_in_args_end_offset));
-      GE_ASSERT_SUCCESS(AppendCustomOpPartition(built_in_args_end_offset, default_segment_len));
-      GE_ASSERT_SUCCESS(ReConstructH2DCopyParams());
-
-      GELOGI("[IntegrateCustomArgs] Default segment integrated: built_in_args_end_offset=%zu, custom_len=%zu, segment_id=%u",
-             built_in_args_end_offset, default_segment_len, args_table_segment_id);
-    } else {
-      GELOGI("[IntegrateCustomArgs] No default segment args to integrate");
     }
   }
 
-  // 注册刷新信息（默认段和扩展段都需要）
-  GE_ASSERT_SUCCESS(RegisterCustomOpRefreshInfos());
+  for (size_t placement_idx = 0; placement_idx < static_cast<size_t>(ArgsPlacement::kEnd); ++placement_idx) {
+    ReservedSegmentInfo &info = reserved_segments_[placement_idx];
+    size_t reserved_used = info.current_offset - info.start_offset;
+    if (reserved_used == 0) {
+      continue;
+    }
 
-  // 绑定物理内存（所有 VaPool args 都需要）
-  GE_ASSERT_SUCCESS(davinci_model_->GetVaPoolManager().BindAllPhysicalMemory());
+    for (size_t policy = 0; policy < kUpdatePolicyEnd; ++policy) {
+      auto &model_data = update_policies_to_model_data_[policy];
+      if (model_data == nullptr) {
+        continue;
+      }
 
-  GELOGI("[IntegrateCustomArgs] Done, extend_segment_count=%zu",
-         extend_segment_merged_infos_.size());
+      for (auto &h2d_arg : model_data->h2d_copy_datas) {
+        if (h2d_arg.placement == static_cast<ArgsPlacement>(placement_idx)) {
+          h2d_arg.len += reserved_used;
+          GELOGI("[IntegrateCustomArgs] Expanded reserved h2d_copy: policy=%zu, placement=%zu, len=%zu",
+                 policy, placement_idx, h2d_arg.len);
+        }
+      }
+    }
+  }
+
+  auto &extra_datas = extra_policy_to_update_datas_[kUpdateModelIo];
+  for (size_t pool_index = 0; pool_index < extra_args_pools_.size(); ++pool_index) {
+    const auto &pool = extra_args_pools_[pool_index];
+    if (pool.allocated_offset == 0) {
+      continue;
+    }
+
+    ArgsUpdateData update_data;
+    H2DCopyArg h2d_arg;
+    h2d_arg.len = pool.allocated_offset;
+    h2d_arg.device_addr = pool.device_addr;
+    h2d_arg.host_addr = pool.host_addr.get();
+    h2d_arg.placement = pool.placement;
+    update_data.h2d_copy_datas.push_back(std::move(h2d_arg));
+    extra_datas.push_back(std::move(update_data));
+
+    GELOGI("[IntegrateCustomArgs] Created extra pool h2d_copy: pool_index=%zu, placement=%s, len=%zu, dev_addr=0x%" PRIx64,
+           pool_index, GetArgsPlacementStr(pool.placement), pool.allocated_offset, pool.device_addr);
+  }
+
+  GELOGI("[IntegrateCustomArgs] Done, reserved_placements=%zu, extra_pools=%zu, extra_update_datas=%zu",
+         reserved_segments_.size(), extra_args_pools_.size(), extra_datas.size());
 
   return SUCCESS;
 }
