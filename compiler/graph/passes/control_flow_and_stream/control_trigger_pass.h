@@ -16,7 +16,7 @@
 #include <unordered_map>
 #include <utility>
 
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 enum ControlNodeType {

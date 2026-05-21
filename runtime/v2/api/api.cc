@@ -18,7 +18,7 @@
 #include "graph/utils/attr_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "exe_graph/runtime/allocator.h"
-#include "kernel/memory/host_mem_allocator.h"
+#include "kernel/memory/runtime_v2_host_mem_allocator.h"
 #include "kernel/memory/caching_mem_allocator.h"
 #include "kernel/memory/external_allocator.h"
 #include "runtime/mem.h"

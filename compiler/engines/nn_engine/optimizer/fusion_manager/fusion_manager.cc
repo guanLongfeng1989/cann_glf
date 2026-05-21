@@ -16,7 +16,7 @@
 #include "common/fe_error_code.h"
 #include "common/fe_log.h"
 #include "common/fe_utils.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "common/util/op_info_util.h"
 #include "common/sgt_slice_type.h"
 #include "common/cmo_id_gen_strategy.h"

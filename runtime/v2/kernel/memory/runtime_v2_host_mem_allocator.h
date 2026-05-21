@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef AIR_HOST_MEM_ALLOCATOR_H
-#define AIR_HOST_MEM_ALLOCATOR_H
+#ifndef RUNTIME_V2_HOST_MEM_ALLOCATOR_H
+#define RUNTIME_V2_HOST_MEM_ALLOCATOR_H
 
 #include <vector>
 #include <iostream>
@@ -34,4 +34,4 @@ class HostGertMemAllocator : public SingleStreamL2Allocator {
 };
 }  // namespace memory
 }  // namespace gert
-#endif  // AIR_HOST_MEM_ALLOCATOR_H
+#endif  // RUNTIME_V2_HOST_MEM_ALLOCATOR_H

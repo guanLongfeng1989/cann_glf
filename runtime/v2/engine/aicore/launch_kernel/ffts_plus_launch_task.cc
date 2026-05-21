@@ -20,7 +20,7 @@
 #include "kernel/memory/mem_block.h"
 #include "kernel/memory/multi_stream_mem_block.h"
 #include "common/checker.h"
-#include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"
+#include "engine/ffts_plus/converter/runtime_v2_ffts_plus_proto_transfer.h"
 #include "engine/aicore/fe_rt2_common.h"
 #include "aprof_pub.h"
 

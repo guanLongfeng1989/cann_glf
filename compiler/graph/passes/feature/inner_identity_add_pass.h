@@ -11,7 +11,7 @@
 #ifndef CANN_GRAPH_ENGINE_IDENTITY_ADD_PASS_H
 #define CANN_GRAPH_ENGINE_IDENTITY_ADD_PASS_H
 
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 /**

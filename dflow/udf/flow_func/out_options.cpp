@@ -10,7 +10,7 @@
 
 #include "flow_func/out_options.h"
 #include "flow_func/out_options_impl.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 
 namespace FlowFunc {
 namespace {

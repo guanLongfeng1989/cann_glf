@@ -11,7 +11,7 @@
 #ifndef AIR_CXX_RUNTIME_V2_ENGINE_AICPU_PASS_AICPU_HOST_INPUTS_FUSE_PASS_H_
 #define AIR_CXX_RUNTIME_V2_ENGINE_AICPU_PASS_AICPU_HOST_INPUTS_FUSE_PASS_H_
 
-#include "lowering/pass/pass.h"
+#include "lowering/pass/runtime_v2_pass.h"
 #include "graph/utils/fast_node_utils.h"
 #include "graph/utils/execute_graph_utils.h"
 

@@ -14,7 +14,7 @@
 #include "util/dvpp_constexpr.h"
 #include "util/dvpp_define.h"
 #include "util/dvpp_log.h"
-#include "util/util.h"
+#include "util/dvpp_util.h"
 
 namespace dvpp {
 bool DvppOpsChecker::CheckInputSupported(const DvppOpInfo& dvpp_op_info,

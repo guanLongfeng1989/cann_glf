@@ -16,7 +16,7 @@
 #include "fsm/state_define.h"
 #include "flow_func/flow_msg.h"
 #include "flow_func/meta_run_context.h"
-#include "llm_common/llm_common.h"
+#include "llm_common/llm_llm_common.h"
 
 namespace FlowFunc {
 constexpr uint64_t kHashShiftLeft = 32UL;

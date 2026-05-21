@@ -12,7 +12,7 @@
 #include <fstream>
 #include "common/fe_log.h"
 #include "common/fe_type_utils.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "common/fe_report_error.h"
 #include "ge/ge_api_types.h"
 

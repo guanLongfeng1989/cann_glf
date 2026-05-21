@@ -8,17 +8,29 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef AIR_CXX_SHAPE_UTILS_H
-#define AIR_CXX_SHAPE_UTILS_H
+#ifndef RUNTIME_V2_PASS_H_
+#define RUNTIME_V2_PASS_H_
+#include "graph/compute_graph.h"
+#include "graph/fast_graph/execute_graph.h"
+#include "runtime/gert_api.h"
+namespace gert {
+namespace bg {
+class Pass {
+ public:
+  virtual ~Pass() = default;
+  virtual ge::graphStatus Run(ge::ExecuteGraph *const graph, bool &changed) = 0;
 
-#include "ge/ge_api_error_codes.h"
+  const LoweringOption &GetLoweringOption() const {
+    return optimize_option_;
+  }
+  void SetLoweringOption(const LoweringOption &optimize_option) {
+    optimize_option_ = optimize_option;
+  }
 
-namespace ge {
-class GeTensorDesc;
-namespace hybrid {
-  struct ShapeUtils{
-    static Status CopyShapeAndTensorSize(const GeTensorDesc &from, GeTensorDesc &to);
-  };
-}
-} // namespace ge
-#endif  // AIR_CXX_SHAPE_UTILS_H
+ private:
+  LoweringOption optimize_option_;
+};
+}  // namespace bg
+}  // namespace gert
+
+#endif  // RUNTIME_V2_PASS_H_

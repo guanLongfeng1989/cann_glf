@@ -26,7 +26,7 @@
 #include "runtime/rt_ffts_plus.h"
 #include "runtime/mem.h"
 #include "engine/aicore/kernel/rt_ffts_plus_launch_args.h"
-#include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"
+#include "engine/ffts_plus/converter/runtime_v2_ffts_plus_proto_transfer.h"
 #include "common/dump/exception_dumper.h"
 #include "framework/runtime/subscriber/global_dumper.h"
 #include "graph/small_vector.h"

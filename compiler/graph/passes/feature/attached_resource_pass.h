@@ -11,7 +11,7 @@
 #ifndef GE_GRAPH_PASSES_ATTACHED_RESOURCE_PASS_H_
 #define GE_GRAPH_PASSES_ATTACHED_RESOURCE_PASS_H_
 
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 class AttachedResourcePass : public GraphPass {

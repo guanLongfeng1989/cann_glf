@@ -10,7 +10,7 @@
 
 #include "collection_ops_manual_task_builder.h"
 #include "inc/ffts_utils.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 
 namespace ffts {
 namespace {

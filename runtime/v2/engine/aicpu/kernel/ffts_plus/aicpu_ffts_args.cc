@@ -25,7 +25,7 @@
 #include "engine/aicpu/kernel/aicpu_ext_info_handle.h"
 #include "aicpu_task_struct.h"
 #include "engine/aicpu/kernel/ffts_plus/aicpu_update_kernel.h"
-#include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"
+#include "engine/ffts_plus/converter/runtime_v2_ffts_plus_proto_transfer.h"
 
 namespace {
   constexpr int32_t kSoNameAddrLIndex = 0;

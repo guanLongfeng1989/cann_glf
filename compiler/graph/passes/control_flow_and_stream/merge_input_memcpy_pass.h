@@ -11,7 +11,7 @@
 #ifndef GE_GRAPH_PASSES_MERGE_ADD_INPUT_MEMCPY_PASS_H_
 #define GE_GRAPH_PASSES_MERGE_ADD_INPUT_MEMCPY_PASS_H_
 
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 class MergeInputMemcpyPass : public GraphPass {

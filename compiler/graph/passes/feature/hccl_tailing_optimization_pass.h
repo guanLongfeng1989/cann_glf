@@ -13,7 +13,7 @@
 
 #include <string>
 
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 class HcclTailingOptimizationPass : public GraphPass {

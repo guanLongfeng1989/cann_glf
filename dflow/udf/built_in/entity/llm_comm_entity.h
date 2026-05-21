@@ -19,7 +19,7 @@
 #include "ascend_hal.h"
 #include "flow_func/flow_msg.h"
 #include "fsm/state_define.h"
-#include "llm_common/llm_common.h"
+#include "llm_common/llm_llm_common.h"
 #include "llm_common/statistic_manager.h"
 
 namespace FlowFunc {

@@ -19,7 +19,7 @@
 #include "graph/node.h"
 #include "graph/utils/type_utils.h"
 #include "graph/utils/math_util.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 
 namespace ffts {
 #if defined(_MSC_VER)

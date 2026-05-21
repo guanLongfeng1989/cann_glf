@@ -21,7 +21,7 @@
 #include "utils/extern_math_util.h"
 #include "exe_graph/runtime/tensor.h"
 #include "exe_graph/lowering/shape_utils.h"
-#include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"
+#include "engine/ffts_plus/converter/runtime_v2_ffts_plus_proto_transfer.h"
 namespace {
 const size_t kMaxDimNum = 8U;
 const size_t kShapeBufferNum = kMaxDimNum + 1U;

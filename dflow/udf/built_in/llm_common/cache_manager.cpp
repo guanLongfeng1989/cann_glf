@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "llm_common/cache_manager.h"
+#include "llm_common/udf_cache_manager.h"
 #include <numeric>
 #include "flow_func/flow_func_log.h"
 #include "flow_func/meta_flow_func.h"

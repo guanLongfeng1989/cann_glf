@@ -17,7 +17,7 @@
 #include "builder/model_v2_executor_builder.h"
 #include "register/kernel_registry.h"
 #include "common/model/ge_root_model.h"
-#include "core/utils/tensor_utils.h"
+#include "core/utils/runtime_v2_tensor_utils.h"
 #include "executor_error_code.h"
 #include "framework/runtime/gert_const_types.h"
 #include "core/executor/sequential/execution_data/sequential_execution_data.h"

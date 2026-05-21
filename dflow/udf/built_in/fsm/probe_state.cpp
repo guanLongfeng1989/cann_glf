@@ -10,7 +10,7 @@
 
 #include "fsm/probe_state.h"
 #include "entity/llm_comm_entity_mgr.h"
-#include "llm_common/llm_common.h"
+#include "llm_common/llm_llm_common.h"
 #include "llm_common/hccl_proxy.h"
 
 namespace FlowFunc {

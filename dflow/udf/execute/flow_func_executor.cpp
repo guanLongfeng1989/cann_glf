@@ -14,7 +14,7 @@
 #include "common/common_define.h"
 #include "common/inner_error_codes.h"
 #include "common/udf_log.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "common/scope_guard.h"
 #include "config/global_config.h"
 #include "flow_func/flow_func_timer.h"
@@ -22,7 +22,7 @@
 #include "flow_func/flow_func_manager.h"
 #include "flow_model_impl.h"
 #include "flow_func_drv_manager.h"
-#include "memory_statistic_manager.h"
+#include "udf_memory_statistic_manager.h"
 
 namespace FlowFunc {
 namespace {

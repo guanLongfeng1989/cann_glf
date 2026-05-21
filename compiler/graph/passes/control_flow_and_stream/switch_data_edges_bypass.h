@@ -11,7 +11,7 @@
 #ifndef GE_SWITCH_DATA_EDGES_BYPASS_H_
 #define GE_SWITCH_DATA_EDGES_BYPASS_H_
 
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 class SwitchDataEdgesBypass : public GraphPass {

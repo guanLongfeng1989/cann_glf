@@ -17,7 +17,7 @@
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/framework_types_internal.h"
 #include "graph/graph.h"
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 #include "graph/optimize/mem_layout_conflict_optimize/checker/checker.h"
 
 namespace ge {

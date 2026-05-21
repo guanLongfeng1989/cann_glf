@@ -15,7 +15,7 @@
 #include "ascend_hal.h"
 #include "fsm/state_define.h"
 #include "llm_common/hccl_proxy.h"
-#include "llm_common/llm_common.h"
+#include "llm_common/llm_llm_common.h"
 #include "common/scope_guard.h"
 
 namespace FlowFunc {

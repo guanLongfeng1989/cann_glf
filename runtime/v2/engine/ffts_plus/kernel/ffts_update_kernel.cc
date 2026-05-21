@@ -22,7 +22,7 @@
 #include "common/checker.h"
 #include "common/sgt_slice_type.h"
 #include "engine/aicore/fe_rt2_common.h"
-#include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"
+#include "engine/ffts_plus/converter/runtime_v2_ffts_plus_proto_transfer.h"
 #include "engine/ffts_plus/converter/ffts_plus_common.h"
 namespace gert {
 namespace kernel {

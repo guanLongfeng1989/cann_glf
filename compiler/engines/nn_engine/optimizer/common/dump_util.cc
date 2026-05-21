@@ -13,7 +13,7 @@
 #include "common/fe_log.h"
 #include "common/aicore_util_types.h"
 #include "common/aicore_util_attr_define.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "graph/debug/ge_attr_define.h"
 
 namespace fe {

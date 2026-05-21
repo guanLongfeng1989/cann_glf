@@ -12,7 +12,7 @@
 #define AIR_CXX_RUNTIME_V2_LOWERING_PASS_BASE_OPTIMIZER_H_
 #include <memory>
 #include <vector>
-#include "pass.h"
+#include "runtime_v2_pass.h"
 #include "graph/fast_graph/execute_graph.h"
 
 namespace gert {

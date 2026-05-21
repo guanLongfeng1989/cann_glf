@@ -14,7 +14,7 @@
 #include "inc/ffts_error_codes.h"
 #include "inc/ffts_log.h"
 #include "graph/compute_graph.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 
 namespace ffts {
 struct FftsPlusContextPath {
