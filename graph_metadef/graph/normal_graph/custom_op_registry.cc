@@ -15,7 +15,7 @@
 #include <utility>
 
 #include "debug/ge_log.h"
-#include "framework/common/framework_types_internal.h"
+#include "framework/common/types.h"
 
 namespace ge {
 CustomOpRegistry::~CustomOpRegistry() = default;
