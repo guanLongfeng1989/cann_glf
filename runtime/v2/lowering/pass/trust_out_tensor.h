@@ -11,7 +11,7 @@
 #ifndef AIR_CXX_RUNTIME_V2_LOWERING_PASS_TRUST_OUT_TENSOR_H_
 #define AIR_CXX_RUNTIME_V2_LOWERING_PASS_TRUST_OUT_TENSOR_H_
 #include "graph/compute_graph.h"
-#include "pass.h"
+#include "runtime_v2_pass.h"
 
 namespace gert {
 namespace bg {

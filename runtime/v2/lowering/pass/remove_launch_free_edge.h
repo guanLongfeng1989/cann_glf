@@ -10,7 +10,7 @@
 
 #ifndef CANN_GRAPH_ENGINE_REMOVE_LAUNCH_FREE_EDGE_H
 #define CANN_GRAPH_ENGINE_REMOVE_LAUNCH_FREE_EDGE_H
-#include "pass.h"
+#include "runtime_v2_pass.h"
 namespace gert {
 namespace bg {
 class RemoveLaunchFreeEdge : public Pass{

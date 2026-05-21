@@ -14,7 +14,7 @@
 #include <algorithm>
 #include "common/fe_log.h"
 #include "common/aicore_util_types.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "common/fe_type_utils.h"
 #include "common/configuration.h"
 #include "ops_store/ops_kernel_utils.h"

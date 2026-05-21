@@ -16,7 +16,7 @@
 #include <unordered_set>
 #include <set>
 #include "common/util/json_util.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "register/graph_optimizer/graph_fusion/fusion_pass_manager/fusion_pass_registry.h"
 
 namespace fe {

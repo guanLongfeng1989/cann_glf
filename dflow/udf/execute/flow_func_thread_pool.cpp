@@ -23,7 +23,7 @@
 #include "flow_func/flow_func_defines.h"
 #include "common/udf_log.h"
 #include "common/bind_cpu_utils.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "config/global_config.h"
 
 namespace FlowFunc {

@@ -19,7 +19,7 @@
 #include "common/fe_log.h"
 #include "common/fe_utils.h"
 #include "common/util/op_info_util.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "format_selector/builtin/process/format_process_registry.h"
 #include "format_selector/common/format_dtype_selector_base.h"
 #include "graph/compute_graph.h"

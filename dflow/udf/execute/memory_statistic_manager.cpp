@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "memory_statistic_manager.h"
+#include "udf_memory_statistic_manager.h"
 #include <cstring>
 #include <string>
 #include <fstream>
@@ -17,7 +17,7 @@
 #include "securec.h"
 #include "common/udf_log.h"
 #include "common/data_utils.h"
-#include "common/util.h"
+#include "common/udf_util.h"
 #include "ascend_hal.h"
 
 namespace FlowFunc {
