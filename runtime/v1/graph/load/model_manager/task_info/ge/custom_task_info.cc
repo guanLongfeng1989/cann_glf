@@ -271,9 +271,6 @@ gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(gert::AnnotatedKernelA
   kernel_args_device_vec_.push_back(device_args);
 
   args_allocation_results_.push_back(result);
-  annotated_args_vec_.push_back(&args);
-
-  args_size_ += args.GetSize();
 
   return &kernel_args_device_vec_.back();
 }
@@ -300,9 +297,6 @@ gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_
   kernel_args_device_vec_.push_back(device_args);
 
   args_allocation_results_.push_back(result);
-  annotated_args_vec_.push_back(nullptr);
-
-  args_size_ += args_size;
 
   return &kernel_args_device_vec_.back();
 }

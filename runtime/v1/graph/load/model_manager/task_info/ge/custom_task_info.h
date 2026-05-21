@@ -78,8 +78,6 @@ const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const overri
   bool NeedArgsRefresh() const override { return args_update_op_ != nullptr; }
   
   Status UpdateHostArgs(void* base_addr, size_t mem_size) override;
-    
-  size_t GetArgsSize() const { return args_size_; }
 
   const std::vector<gert::KernelArgs>& GetKernelArgsVec(gert::Placement placement) const;
 
@@ -122,8 +120,6 @@ graphStatus UpdateHostArgsImpl(uint64_t* active_mem_base_addr, size_t size);
   std::vector<gert::KernelArgs> kernel_args_host_vec_;
   std::vector<gert::KernelArgs> kernel_args_device_vec_;
   std::vector<ArgsAllocationResult> args_allocation_results_;
-  std::vector<gert::AnnotatedKernelArgs*> annotated_args_vec_;
-  size_t args_size_ = 0;
   std::vector<void *> ws_vec_;
   std::vector<uintptr_t> ws_addr_vec_;
 };
