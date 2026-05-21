@@ -1864,7 +1864,7 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
       continue;
     }
 
-    for (size_t policy = 0; policy < kUpdatePolicyEnd; ++policy) {
+    for (size_t policy = static_cast<size_t>(kUpdateModelIo); policy < kUpdatePolicyEnd; ++policy) {
       auto &model_data = update_policies_to_model_data_[policy];
 
       const ModelArgs *model_arg = nullptr;
@@ -1933,40 +1933,42 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
            pool_index, GetArgsPlacementStr(pool.placement), pool.allocated_offset, pool.device_addr);
   }
 
-  // Collect update_datas: reserved -> model_update_data->update_datas
-  auto &model_update_data = update_policies_to_model_data_[kUpdateModelIo];
-  if (model_update_data == nullptr) {
-    model_update_data = MakeUnique<ArgsUpdateData>();
-  }
-
-  for (const auto &[task_index, results] : task_reserved_results) {
-    UpdateHostArgsArg *update_arg = nullptr;
-    for (auto &arg : model_update_data->update_datas) {
-      if (arg.task_index == task_index) {
-        update_arg = &arg;
-        break;
-      }
+  // Collect update_datas: reserved -> all policies >= kUpdateModelIo
+  for (size_t policy = static_cast<size_t>(kUpdateModelIo); policy < kUpdatePolicyEnd; ++policy) {
+    auto &model_update_data = update_policies_to_model_data_[policy];
+    if (model_update_data == nullptr) {
+      model_update_data = MakeUnique<ArgsUpdateData>();
     }
 
-    if (update_arg == nullptr) {
-      UpdateHostArgsArg new_arg;
-      new_arg.task_index = task_index;
-      new_arg.task_info = task_list_ptr_->at(task_index).get();
-      for (const auto &result : results) {
-        HostArg host_arg;
-        host_arg.addr = result.host_addr;
-        host_arg.len = static_cast<int64_t>(result.size);
-        host_arg.placement = result.placement;
-        new_arg.host_args.push_back(host_arg);
+    for (const auto &[task_index, results] : task_reserved_results) {
+      UpdateHostArgsArg *update_arg = nullptr;
+      for (auto &arg : model_update_data->update_datas) {
+        if (arg.task_index == task_index) {
+          update_arg = &arg;
+          break;
+        }
       }
-      model_update_data->update_datas.push_back(std::move(new_arg));
-    } else {
-      for (const auto &result : results) {
-        HostArg host_arg;
-        host_arg.addr = result.host_addr;
-        host_arg.len = static_cast<int64_t>(result.size);
-        host_arg.placement = result.placement;
-        update_arg->host_args.push_back(host_arg);
+
+      if (update_arg == nullptr) {
+        UpdateHostArgsArg new_arg;
+        new_arg.task_index = task_index;
+        new_arg.task_info = task_list_ptr_->at(task_index).get();
+        for (const auto &result : results) {
+          HostArg host_arg;
+          host_arg.addr = result.host_addr;
+          host_arg.len = static_cast<int64_t>(result.size);
+          host_arg.placement = result.placement;
+          new_arg.host_args.push_back(host_arg);
+        }
+        model_update_data->update_datas.push_back(std::move(new_arg));
+      } else {
+        for (const auto &result : results) {
+          HostArg host_arg;
+          host_arg.addr = result.host_addr;
+          host_arg.len = static_cast<int64_t>(result.size);
+          host_arg.placement = result.placement;
+          update_arg->host_args.push_back(host_arg);
+        }
       }
     }
   }
@@ -2008,8 +2010,8 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
     }
   }
 
-  GELOGI("[IntegrateCustomArgs] Done, reserved_placements=%zu, extra_pools=%zu, extra_update_datas=%zu, update_datas=%zu",
-         reserved_segments_.size(), extra_args_pools_.size(), extra_datas.size(), model_update_data->update_datas.size());
+  GELOGI("[IntegrateCustomArgs] Done, reserved_placements=%zu, extra_pools=%zu, extra_update_datas=%zu",
+         reserved_segments_.size(), extra_args_pools_.size(), extra_datas.size());
 
   return SUCCESS;
 }
