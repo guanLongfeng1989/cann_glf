@@ -1699,7 +1699,7 @@ ModelArgsManager::RefreshArgs():
    │    │      │      ├─ 算子填充args内容到host_args_buffer
    │    │      │      └─ return GRAPH_SUCCESS
    │    │      └─ return SUCCESS
-   │    └─ ModelArgsManager按segment_id合并地址并H2D  // H2D由ModelArgsManager负责
+   │    └─ ModelArgsManager预留/额外内存H2D刷新  // H2D由ModelArgsManager负责
    └─ else (up_ == kNoNeedUpdate):
         └─ 不触发UpdateHostArgs（零开销）
 ```
@@ -1709,17 +1709,17 @@ ModelArgsManager::RefreshArgs():
 ```
 CustomTaskInfo::UpdateHostArgs():
   ├─ **复用 eager_context_holder_**（与Execute共用）
-  │   - Distribute时构造：Inputs含placeholder
-  │   - LaunchKernel时填充：placeholder → 真实值
-  │   - UpdateHostArgs时使用：算子获取已填充的值
+  │   - Distribute时构造：Inputs含 ArgsHandler 指针
+  │   - Execute时调用：ArgsHandler->MallocAndSetDevArgs 分配内存
+  │   - UpdateHostArgs时使用：ArgsHandler->GetKernelArgs 获取 args
   ├─ **更新I/O Tensor地址**:
   │   - Context中存储Tensor对象，Tensor内部有地址字段
   │   - 通过MutableInput/MutableOutput获取Chain
   │   - Chain->GetPointer<Tensor>()获取Tensor指针
   │   - Tensor->SetData(new_addr)更新地址
-  ├─ **强转为UpdateHostArgsContext**:
+  ├─ **强转为UpdateArgsContext**:
   │   - reinterpret_cast强转（内存布局完全一致）
-  │   - UpdateHostArgsContext无新增成员，只是新增便捷接口
+  │   - UpdateArgsContext无新增成员，只是新增便捷接口
   │   - 算子调用便捷接口获取已更新的地址和args信息
   └─ **算子UpdateHostArgs callback**:
       - Context已包含最新I/O地址和args buffer信息
@@ -1730,7 +1730,7 @@ CustomTaskInfo::UpdateHostArgs():
 - **Context复用**：Execute和UpdateHostArgs共用同一个eager_context_holder_，节省内存
 - **地址更新在callback前**：框架先更新I/O地址，算子在callback中获取已更新的地址
 - **workspace固定**：workspace地址不变，不参与地址更新（mem_type=kMemoryTypeFix）
-- **args buffer已填充**：LaunchKernel时填充placeholder，UpdateHostArgs时算子直接获取
+- **ArgsHandler管理args**：MallocAndSetDevArgs时分配内存，UpdateHostArgs时通过 ArgsHandler->GetKernelArgs 获取
 
 ### 对子模块的修改
 
@@ -2097,7 +2097,7 @@ if (custom_task_info != nullptr && custom_task_info->GetArgsUpdateOp() != nullpt
 **Mode B完整流程现已打通**：
 1. ✅ Distribute → CustomTaskInfo检测并存储args_update_op_
 2. ✅ Distribute → ModelArgsManager::OnTaskDistributed存储task_info指针（新增修复）
-3. ✅ LaunchKernel → VA池分配 + 填充AdditionalInput占位 + 跳过SaveSlotDescs
+3. ✅ Execute → 算子调用 MallocAndSetDevArgs → AllocateArgsTable 分配内存
 4. ✅ UpdateForExecute → 遍历custom_op_policies_to_task_infos_触发UpdateHostArgs
 5. ✅ UpdateHostArgs → 更新Tensor地址 + 回调算子::UpdateHostArgs
 
@@ -2107,9 +2107,9 @@ if (custom_task_info != nullptr && custom_task_info->GetArgsUpdateOp() != nullpt
 
 ---
 
-**文档版本**：v1.5（LaunchKernel重构同步更新）
-**创建日期**：2026-05-07
-**更新日期**：2026-05-16（DoLaunchKernel参数类型改名；cfg参数位置修正；文件重命名；KernelArgs结构体更新；AdditionalOutput传递KernelArgs；UpdateArgsContext接口合并）
+**文档版本**：v2.0（删除 VaPoolManager，使用 AllocateArgsTable）
+**创建日期**：2026-05-08
+**更新日期**：2026-05-21（同步代码实现：删除 VaPoolManager，使用 ModelArgsManager::AllocateArgsTable）
 **作者**：GE框架开发团队
 
 ---
@@ -2201,7 +2201,7 @@ enum class AdditionalOutputIndex : size_t {
 **D6-D7关键要点**：
 - Workspace通过AdditionalOutput::kWorkSpace传递，不在Input布局中
 - **ArgsIoAddrsUpdater建立I/O+Workspace映射**（Mode B：workspace_addr加入logical_addrs，mem_type=kMemoryTypeFix）
-- GetArgsMemAllocationAndOffset返回`<allocation_id, offset, type>`，算子通过allocation_id查VA池获取base_addr
+- GetArgsMemAllocationAndOffset返回`<allocation_id, offset, type>`，框架通过allocation_id获取base_addr，计算新地址并更新Context
 - workspace的mem_type=kMemoryTypeFix，地址不变，不参与刷新
 
 ## D8-D10: 刷新流程
@@ -2268,7 +2268,7 @@ enum class AdditionalOutputIndex : size_t {
 | D21: 模式兼容 | ✅ 已确认 | **框架同时支持Mode A和Mode B**，不同算子可选择不同模式 |
 | D22: ZeroCopy交叉 | ✅ 已确认 | ZeroCopy输入通过GetInputTensor获取Tensor，零拷贝地址变化时刷新 |
 | D23: MemoryConflict交叉 | ✅ 已确认 | Mode B算子内存排布遵循MemoryConflict约束，无需特殊处理 |
-| D24: DynamicGear交叉 | ✅ 已确认 | 动态分档场景VA池管理多档内存，Mode B刷新流程相同 |
+| D24: DynamicGear交叉 | ✅ 已确认 | 动态分档场景预留/额外内存管理多档内存，Mode B刷新流程相同 |
 | D25: DataDump交叉 | ✅ 已确认 | DataDump获取算子输出地址，Mode B刷新不影响DataDump逻辑 |
 
 **D21重要澄清**：
