@@ -463,10 +463,12 @@ std::vector<void *> ModelUtils::GetInputAddrs(const RuntimeParam &model_param, c
 }
 
 std::vector<void *> ModelUtils::GetInputAddrs(const RuntimeParam &model_param, const ConstOpDescPtr &op_desc,
-                                              std::vector<uint64_t> &mem_type) {
+                                              std::vector<uint64_t> &mem_type,
+                                              const bool has_optional_addr) {
   GELOGD("Start GetInputAddrs: op_name[%s].", op_desc->GetName().c_str());
-  auto v_input_addr = GetInputDataAddrs(model_param, op_desc, mem_type);
-  if (GetInputOutputDescAddrs(model_param, op_desc, op_desc->GetAllInputsDescPtr(), v_input_addr) != SUCCESS) {
+  auto v_input_addr = GetInputDataAddrs(model_param, op_desc, mem_type, has_optional_addr);
+  if (GetInputOutputDescAddrs(
+    model_param, op_desc, op_desc->GetAllInputsDescPtr(), v_input_addr, true, has_optional_addr) != SUCCESS) {
     GELOGE(PARAM_INVALID, "[Check] GetInputOutputDescAddrs failed: op_name[%s]", op_desc->GetName().c_str());
     return {};
   }
@@ -485,9 +487,10 @@ std::vector<uint64_t> ModelUtils::GetInputAddrsValue(const RuntimeParam &model_p
 }
 
 std::vector<uint64_t> ModelUtils::GetInputAddrsValue(const RuntimeParam &model_param, const ConstOpDescPtr &op_desc,
-                                                     std::vector<uint64_t> &mem_type) {
+                                                     std::vector<uint64_t> &mem_type,
+                                                     const bool has_optional_addr) {
   GELOGD("Start GetInputAddrsValue: op_name[%s]", op_desc->GetName().c_str());
-  return VPtrToValue(GetInputAddrs(model_param, op_desc, mem_type));
+  return VPtrToValue(GetInputAddrs(model_param, op_desc, mem_type, has_optional_addr));
 }
 
 Status ModelUtils::RefreshAddressByMemType(const RuntimeParam &model_param, const NodeMemInfo &node_mem_info,
@@ -547,8 +550,9 @@ std::vector<uint64_t> ModelUtils::GetInputDataAddrsValue(const RuntimeParam &mod
 
 std::vector<uint64_t> ModelUtils::GetInputDataAddrsValue(const RuntimeParam &model_param,
                                                          const ConstOpDescPtr &op_desc,
-                                                         std::vector<uint64_t> &mem_type) {
-  return VPtrToValue(GetInputDataAddrs(model_param, op_desc, mem_type));
+                                                         std::vector<uint64_t> &mem_type,
+                                                         const bool has_optional_addr) {
+  return VPtrToValue(GetInputDataAddrs(model_param, op_desc, mem_type, has_optional_addr));
 }
 
 ///
@@ -562,7 +566,8 @@ std::vector<void *> ModelUtils::GetInputDataAddrs(const RuntimeParam &model_para
 }
 
 std::vector<void *> ModelUtils::GetInputDataAddrs(const RuntimeParam &model_param, const ConstOpDescPtr &op_desc,
-                                                  std::vector<uint64_t> &mem_type) {
+                                                  std::vector<uint64_t> &mem_type,
+                                                  const bool has_optional_addr) {
   std::vector<void *> v_input_data_addr;  // init as:buf_base + op_def_->input(i));
   GE_CHECK_NOTNULL_EXEC(op_desc, return v_input_data_addr);
   const uint64_t session_id = model_param.session_id;
@@ -589,8 +594,16 @@ std::vector<void *> ModelUtils::GetInputDataAddrs(const RuntimeParam &model_para
   v_input_data_addr.reserve(inputs_size);
   for (size_t i = 0U; i < op_desc->GetAllInputsSize(); ++i) {
     const GeTensorDescPtr tensor_desc = op_desc->MutableInputDesc(static_cast<uint32_t>(i));
-    GE_IF_BOOL_EXEC(tensor_desc == nullptr, GELOGD("Op: %s, Index: %zu, has no input", op_desc->GetName().c_str(), i);
-                    continue);
+    if (tensor_desc == nullptr) {
+      if (has_optional_addr) {
+        v_input_data_addr.push_back(nullptr);
+        mem_type.push_back(kFixMemType);
+      }
+      GELOGD(
+        "Op: %s, Index: %zu, has no input, is optional holder: %d", op_desc->GetName().c_str(), i, has_optional_addr);
+      continue;
+    }
+
     int64_t tensor_size = 0;
     GE_CHK_STATUS_EXEC(TensorUtils::GetSize(*tensor_desc, tensor_size), return {});
     if ((i < v_is_input_const.size()) && v_is_input_const[i]) {
@@ -725,7 +738,7 @@ std::vector<void *> ModelUtils::GetOutputAddrs(const RuntimeParam &model_param, 
   GELOGD("Start GetOutputAddrs: op_name[%s].", op_desc->GetName().c_str());
   auto v_output_addr = GetOutputDataAddrs(model_param, op_desc, mem_type, has_optional_addr);
   if (GetInputOutputDescAddrs(
-    model_param, op_desc, op_desc->GetAllOutputsDescPtr(), v_output_addr, has_optional_addr) != SUCCESS) {
+    model_param, op_desc, op_desc->GetAllOutputsDescPtr(), v_output_addr, false, has_optional_addr) != SUCCESS) {
     GELOGE(PARAM_INVALID, "[Check] GetInputOutputDescAddrs failed: op_name[%s]", op_desc->GetName().c_str());
     return {};
   }
@@ -908,11 +921,18 @@ static Status FillSinkTensorDesc(RuntimeTensorDesc &sink_tensor_desc, const GeTe
 Status ModelUtils::GetInputOutputDescAddrs(const RuntimeParam &model_param, const ConstOpDescPtr &op_desc,
                                            const OpDesc::Vistor<GeTensorDescPtr> &tensor_desc_visitor,
                                            std::vector<void *> &v_addrs,
+                                           const bool is_input,
                                            const bool has_optional_addr) {
   std::vector<int64_t> v_data_mem_type;
   (void) AttrUtils::GetListInt(op_desc, ATTR_NAME_OUTPUT_MEM_TYPE_LIST, v_data_mem_type);
   size_t tensor_cnt = 0UL;
   for (const auto &tensor_desc : tensor_desc_visitor) {
+    if (tensor_desc == nullptr) {
+      if (has_optional_addr && is_input) {
+        tensor_cnt++;
+      }
+      continue;
+    }
     if (TensorUtils::IsMemorySizeCalcTypeAlwaysEmpty(*tensor_desc)) {
       if (has_optional_addr) {
         tensor_cnt++;
