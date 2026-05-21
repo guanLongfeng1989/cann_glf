@@ -4553,7 +4553,9 @@ std::pair<std::string, bool> TilingCodeGenImpl::GenConflictExprContextCode(
     if (is_arg_list_var) {
       continue;
     }
-    return {"", false};
+
+    // Origin axis input variables (e.g., s18, s1, s20) are at top-level tiling_data
+    code += "    auto " + symbol_name + " = tiling_data.get_" + symbol_name + "();\n";
   }
   return {code, true};
 }
