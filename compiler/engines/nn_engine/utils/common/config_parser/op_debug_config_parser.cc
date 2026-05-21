@@ -13,7 +13,7 @@
 #include <sstream>
 #include <string>
 #include "common/fe_log.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "common/fe_type_utils.h"
 #include "common/platform_utils.h"
 #include "common/fe_report_error.h"

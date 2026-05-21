@@ -15,7 +15,7 @@
 #include "util/dvpp_define.h"
 #include "util/dvpp_error_code.h"
 #include "util/dvpp_log.h"
-#include "util/util.h"
+#include "util/dvpp_util.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/op_desc_utils.h"

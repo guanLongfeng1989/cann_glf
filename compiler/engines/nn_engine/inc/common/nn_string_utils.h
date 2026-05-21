@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef FUSION_ENGINE_INC_COMMON_STRING_UTILS_H_
-#define FUSION_ENGINE_INC_COMMON_STRING_UTILS_H_
+#ifndef NN_STRING_UTILS_H_
+#define NN_STRING_UTILS_H_
 
 #include <algorithm>
 #include <cstdio>
@@ -300,4 +300,4 @@ class StringUtils {
   }
 };
 }  // namespace fe
-#endif  // FUSION_ENGINE_INC_COMMON_STRING_UTILS_H_
+#endif  // NN_STRING_UTILS_H_

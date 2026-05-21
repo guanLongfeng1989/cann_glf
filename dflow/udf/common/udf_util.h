@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef COMMON_UTIL_H
-#define COMMON_UTIL_H
+#ifndef UDF_UTIL_H
+#define UDF_UTIL_H
 
 #include <string>
 #include <memory>
@@ -52,4 +52,4 @@ inline std::string GetErrorNoStr(int32_t error_no) {
     return strerror_r(error_no, err_buf, sizeof(err_buf));
 }
 }
-#endif // COMMON_UTIL_H
+#endif // UDF_UTIL_H

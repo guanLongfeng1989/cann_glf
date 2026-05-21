@@ -14,7 +14,7 @@
 #include "common/fe_type_utils.h"
 #include "common/fe_op_info_common.h"
 #include "common/platform_utils.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 
 namespace fe {
 OpAxisUpdateDesc::OpAxisUpdateDesc(const std::string &engine_name) : engine_name_(engine_name) {}
