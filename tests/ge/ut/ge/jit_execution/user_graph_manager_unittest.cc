@@ -185,7 +185,7 @@ TEST_F(UserGraphsManagerlUT, IsGraphNeedRebuild_False) {
   uint32_t user_graph_id = 0u;
   auto graph = JitShareGraph::AllNormalNodes();
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
-  const std::map<std::string, std::string> options;
+  const std::map<std::string, std::string> options = {{ge::INPUT_HINT_SHAPE, "0:[2,3,4,5]"}};
   EXPECT_EQ(user_graph_manager.AddGraph(user_graph_id, *graph, options), SUCCESS);
 
   // prepare run task
@@ -222,7 +222,7 @@ TEST_F(UserGraphsManagerlUT, ExecuteGraphWithStreamAsync_Success) {
   uint32_t user_graph_id = 0u;
   auto graph = JitShareGraph::AllNormalNodes();
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
-  const std::map<std::string, std::string> options;
+  const std::map<std::string, std::string> options = {{ge::INPUT_HINT_SHAPE, "0:[2,3,4,5]"}};
   EXPECT_EQ(user_graph_manager.AddGraph(user_graph_id, *graph, options), SUCCESS);
 
   // prepare run task
@@ -316,7 +316,7 @@ TEST_F(UserGraphsManagerlUT, return_compile_load_summary_not_null_execute_succes
   auto graph = JitShareGraph::OneReshapeNode({1, 2, 3, 4}, {4});
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
 
-  const std::map<std::string, std::string> options;
+  const std::map<std::string, std::string> options = {{ge::INPUT_HINT_SHAPE, "0:[2,3,4,5]; 1:[4]"}};
   dlog_setlevel(GE_MODULE_NAME, 0, 1);
   EXPECT_EQ(user_graph_manager.AddGraph(user_graph_id, *graph, options), SUCCESS);
   
