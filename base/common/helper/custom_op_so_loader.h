@@ -21,6 +21,7 @@
 #include <mutex>
 
 #include "external/ge_common/ge_api_types.h"
+#include "ge/ge_api_error_codes.h"
 #include "graph/op_so_bin.h"
 
 namespace ge {
