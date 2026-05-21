@@ -17,7 +17,7 @@
 #include "graph_metadef/graph/debug/ge_util.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/ascendc_ir/ascendc_ir_core/ascendc_ir.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "mmpa/mmpa_api.h"
 #include "utils/autofuse_utils.h"
 #include "graph/ascendc_ir/ascendc_ir_core/ascendc_ir.h"

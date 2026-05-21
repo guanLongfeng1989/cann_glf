@@ -26,7 +26,7 @@
 #include "api/gelib/gelib.h"
 #include "assign_attached_notify_pass.h"
 #include "assign_attached_event_pass.h"
-#include "common/util.h"
+#include "common/framework_util.h"
 
 namespace {
 constexpr int64_t kTaskNumPerNormalNode = 3;

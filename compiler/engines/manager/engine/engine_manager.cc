@@ -17,7 +17,7 @@
 #include "common/plugin/ge_make_unique_util.h"
 #include "securec.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/string_util.h"
+#include "framework/common/framework_string_util.h"
 #include "engines/manager/engine/dnnengines.h"
 #include "common/ge_common/ge_types.h"
 #include "base/err_msg.h"

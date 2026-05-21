@@ -11,7 +11,7 @@
 #include <fstream>
 #include "executor/ge_executor.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "adump_api.h"
 #include "adump_pub.h"
 #include "mmpa/mmpa_api.h"

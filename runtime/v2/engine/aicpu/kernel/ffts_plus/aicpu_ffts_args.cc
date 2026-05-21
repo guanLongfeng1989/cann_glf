@@ -16,7 +16,7 @@
 #include "register/ffts_node_calculater_registry.h"
 #include "kernel/memory/ffts_mem_allocator.h"
 #include "exe_graph/runtime/gert_tensor_data.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "exe_graph/runtime/tensor.h"
 #include "common/dump/kernel_tracing_utils.h"
 #include "runtime/mem.h"

@@ -17,7 +17,7 @@
 
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/ge_inner_error_codes.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/utils/op_type_utils.h"
 #include "base/err_msg.h"
 

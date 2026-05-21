@@ -28,7 +28,7 @@
 #include "runtime/mem.h"
 #include "runtime/mem_allocator.h"
 #include "graph/manager/mem_manager.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "common/checker.h"
 #include "acl/acl_rt.h"

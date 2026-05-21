@@ -14,7 +14,7 @@
 #include <string>
 #include <mutex>
 #include "external/ge_common/ge_api_types.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "ge/ge_api_error_codes.h"
 #include "common/config/configurations.h"
 

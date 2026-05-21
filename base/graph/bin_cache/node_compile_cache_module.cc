@@ -12,7 +12,7 @@
 #include <securec.h>
 #include "ge/ge_api_error_codes.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/cache_policy/policy_register.h"
 #include "graph/operator_factory.h"
 #include "graph/utils/op_desc_utils.h"

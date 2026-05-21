@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "graph/utils/math_util.h"
-#include "common/util.h"
+#include "common/framework_util.h"
 #include "base/err_msg.h"
 
 namespace ge {

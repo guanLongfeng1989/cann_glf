@@ -12,7 +12,7 @@
 
 #include "ge/ge_external_weight_desc.h"
 #include "common/checker.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 
 namespace ge {
 ExternalWeightDesc::~ExternalWeightDesc() = default;

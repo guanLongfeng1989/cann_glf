@@ -9,7 +9,7 @@
  */
 
 #include "graph_metadef/graph/aligned_ptr.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "common/ge_common/debug/ge_log.h"
 #include "graph/def_types.h"
 

@@ -12,7 +12,7 @@
 #include <cinttypes>
 #include "common/omg_util/omg_util.h"
 #include "graph/utils/tensor_utils.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/compute_graph.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/math/math_util.h"

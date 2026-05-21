@@ -10,9 +10,9 @@
 
 #include "aicpu_engine.h"
 #include <mutex>
-#include "common/util/log.h"
+#include "common/cpu_engine_log.h"
 #include "platform/platform_info.h"
-#include "common/util/util.h"
+#include "common/util/cpu_util.h"
 
 using fe::PlatformInfoManager;
 using namespace ge;

@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/fmk_types.h"
 #include "framework/common/ge_types.h"
 #include "graph/compute_graph.h"

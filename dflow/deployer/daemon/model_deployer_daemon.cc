@@ -14,7 +14,7 @@
 #include <csignal>
 #include "mmpa/mmpa_api.h"
 #include "dflow/base/exec_runtime/execution_runtime.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/scope_guard.h"
 #include "common/mem_grp/memory_group_manager.h"
 #include "common/subprocess/subprocess_manager.h"

@@ -11,7 +11,7 @@
 #include "parser_graph_optimizer.h"
 #include "graph/op_types.h"
 #include "common/types_map.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "framework/omg/parser/parser_inner_ctx.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/type_utils.h"
