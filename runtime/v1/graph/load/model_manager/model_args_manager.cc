@@ -80,13 +80,6 @@ rtMemType_t GetRtsMemoryType(const ArgsPlacement placement, const int64_t size) 
   }
 }
 
-ArgsPlacement GetArgsPlacementFromOpDesc(const OpDescPtr &op_desc) {
-  if (op_desc == nullptr) {
-    return ArgsPlacement::kArgsPlacementHbm;
-  }
-  return ArgsPlacement::kArgsPlacementHbm;
-}
-
 namespace {
 Status PlanFixedMemoryLayout(const TaskNodeMap &task_node_map,
                              const TaskArgsRefreshTypeClassifier::FixedAddrs &fixed_addrs, int64_t &total_len,
@@ -1667,6 +1660,16 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
   davinci_model_->ResetDumpFsmState();
   for (size_t i = 0UL; i < task_size; ++i) {
     domi::TaskDef *const task_def = model_task_def.mutable_task(static_cast<int32_t>(i));
+
+    auto &task_info = task_list_ptr_->at(i);
+    task_info = TaskInfoFactory::Instance().Create(static_cast<ModelTaskType>(task_def->type()));
+    GE_ASSERT_NOTNULL(task_info, "Failed to create task info from type %d, task index %zu", task_def->type(), i);
+    GE_ASSERT_SUCCESS(task_info->ParseTaskRunParam(*task_def, davinci_model_, task_indexes_to_run_param[i]),
+                      "task index:%zu ParseTaskRunParam failed", i);
+    GE_ASSERT_SUCCESS(ValidateTaskRunParam(task_indexes_to_run_param[i].args_descs),
+                      "task index %zu occurred multiple placement, task_type is %d", i, task_def->type());
+    has_args_ = (has_args_) || (!task_indexes_to_run_param[i].args_descs.empty());
+
     if (static_cast<ModelTaskType>(task_def->type()) == ModelTaskType::MODEL_TASK_CUSTOM_KERNEL) {
       has_custom_op_ = true;
       const domi::KernelDef &kernel_def = task_def->kernel();
@@ -1677,19 +1680,13 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
         const size_t input_count = custom_op_desc->GetInputsSize();
         const size_t output_count = custom_op_desc->GetOutputsSize();
         const size_t args_size = (input_count + output_count + 16UL) * 8UL;
-        const ArgsPlacement placement = GetArgsPlacementFromOpDesc(custom_op_desc);
-        reserved_segments_[static_cast<size_t>(placement)].total_size += args_size;
+
+        const auto &args_descs = task_indexes_to_run_param[i].args_descs;
+        for (const auto &args_desc : args_descs) {
+          reserved_segments_[static_cast<size_t>(args_desc.placement)].total_size += args_size;
+        }
       }
     }
-
-    auto &task_info = task_list_ptr_->at(i);
-    task_info = TaskInfoFactory::Instance().Create(static_cast<ModelTaskType>(task_def->type()));
-    GE_ASSERT_NOTNULL(task_info, "Failed to create task info from type %d, task index %zu", task_def->type(), i);
-    GE_ASSERT_SUCCESS(task_info->ParseTaskRunParam(*task_def, davinci_model_, task_indexes_to_run_param[i]),
-                      "task index:%zu ParseTaskRunParam failed", i);
-    GE_ASSERT_SUCCESS(ValidateTaskRunParam(task_indexes_to_run_param[i].args_descs),
-                      "task index %zu occurred multiple placement, task_type is %d", i, task_def->type());
-    has_args_ = (has_args_) || (!task_indexes_to_run_param[i].args_descs.empty());
 
     const auto op_index = task_info->ParseOpIndex(*task_def);
     GE_ASSERT_SUCCESS(task_node_map.AddRelation(i, op_index));  // logged in function when error
