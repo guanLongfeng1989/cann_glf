@@ -714,7 +714,8 @@ TEST(GeneratorUT, GroupParallelCacheLine_FirstConflictSecondNormal_InitFromFirst
 
   using testing::HasSubstr;
   EXPECT_THAT(all_code, HasSubstr("has_normal_group"));
-  EXPECT_THAT(all_code, HasSubstr("if (has_normal_group) { normal_perf_merged += cur_tmp_perf; }"));
+  EXPECT_THAT(all_code, HasSubstr("normal_perf_merged += cur_tmp_perf;"));
+  EXPECT_THAT(all_code, HasSubstr("Final normal perf"));
   EXPECT_THAT(all_code, HasSubstr("conflict_perf_sum +="));
 }
 
