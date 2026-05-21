@@ -159,12 +159,9 @@ class OptimizeUtilityStubST: public ge::OptimizeUtility {
 
 class FEOpsKernelInfoStoreTest : public testing::Test{
  protected:
-    static void SetUpTestCase() {
-      cout << "FEOpsKernelInfoStoreTest SetUP" << endl;
-      std::string soc_version = "Ascend310P3";
-      PlatformInfoManager::Instance().opti_compilation_info_.soc_version = soc_version;
-      PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion(soc_version);
-      PlatformUtils::Instance().soc_version_ = soc_version;
+static void SetUpTestCase() {
+      fe::InitPlatformInfo("Ascend310P3", true);
+      PlatformUtils::Instance().soc_version_ = "Ascend310P3";
     }
     static void TearDownTestCase() {
         cout << "FEOpsKernelInfoStoreTest SetUP" << endl;

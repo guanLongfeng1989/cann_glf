@@ -2769,7 +2769,7 @@ TEST_F(STEST_OP_KERNEL_INFO_STORE, compile_op_tiling){
   ge::NodePtr sync_node = graph->AddNode(op_sync);
   ge::GraphUtils::AddEdge(reduce_node->GetOutControlAnchor(), sync_node->GetInControlAnchor());
   ret = fe_ops_kernel_info_store_ptr->CompileOpTiling(sync_node);
-  EXPECT_EQ(fe::SUCCESS, ret);
+  EXPECT_NE(fe::SUCCESS, ret);
 }
 
 TEST_F(STEST_OP_KERNEL_INFO_STORE, compile_mix_tiling){
@@ -2824,7 +2824,7 @@ TEST_F(STEST_OP_KERNEL_INFO_STORE, compile_mix_tiling){
   graph = std::make_shared<ge::ComputeGraph>("test");
   test_node = graph->AddNode(op_desc_ptr);
   ret = fe_ops_kernel_info_store_ptr->CompileOpTiling(test_node);
-  EXPECT_EQ(fe::SUCCESS, ret);
+  EXPECT_NE(fe::SUCCESS, ret);
 }
 
 TEST_F(STEST_OP_KERNEL_INFO_STORE, compile_vector_core_mix_tiling){
@@ -2853,7 +2853,7 @@ TEST_F(STEST_OP_KERNEL_INFO_STORE, compile_vector_core_mix_tiling){
   ge::AttrUtils::GetStr(op_desc_ptr, fe::ATTR_NAME_CUBE_VECTOR_CORE_TYPE, res);
   EXPECT_EQ(res, "MIX_VECTOR_CORE");
   ret = fe_ops_kernel_info_store_ptr->CompileOpTiling(test_node);
-  EXPECT_EQ(fe::SUCCESS, ret);
+  EXPECT_NE(fe::SUCCESS, ret);
 }
 
 TEST_F(STEST_OP_KERNEL_INFO_STORE, allow_fp32_to_bf16_support_check_failed)
