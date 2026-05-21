@@ -75,6 +75,156 @@ TEST_F(ExecutionOrderUT, no_slice_tests) {
   EXPECT_EQ(next_ep, nullptr);
 }
 
+// ===== graph_options 分区与传递测试 =====
+
+// SeperateGraphOptions: 空选项
+TEST_F(ExecutionOrderUT, test_seperate_graph_options_empty) {
+  std::map<std::string, std::string> graph_options;
+  UserGraph user_graph {0, nullptr, graph_options};
+  ExecutionOrder eo(user_graph);
+
+  EXPECT_TRUE(eo.first_ep_options_.empty());
+  EXPECT_TRUE(eo.middle_ep_options_.empty());
+  EXPECT_TRUE(eo.last_ep_options_.empty());
+}
+
+// SeperateGraphOptions: 仅 kFirstEPOptions 中的选项（如 INPUT_HINT_SHAPE），只保留在 first
+TEST_F(ExecutionOrderUT, test_seperate_graph_options_first_only) {
+  std::map<std::string, std::string> graph_options = {
+      {"ge.inputHintShape", "0:[2,3,4,5]"},
+      {"ge.inputShape", "0:[2,3,4,5]"},
+  };
+  UserGraph user_graph {0, nullptr, graph_options};
+  ExecutionOrder eo(user_graph);
+
+  EXPECT_EQ(eo.first_ep_options_.size(), 2U);
+  EXPECT_NE(eo.first_ep_options_.find("ge.inputHintShape"), eo.first_ep_options_.end());
+  EXPECT_NE(eo.first_ep_options_.find("ge.inputShape"), eo.first_ep_options_.end());
+  EXPECT_TRUE(eo.middle_ep_options_.empty());
+  EXPECT_TRUE(eo.last_ep_options_.empty());
+}
+
+// SeperateGraphOptions: 仅 kLastEPOptions 中的选项（如 OUTPUT_MAX_SIZE），在 first 和 last 中出现
+TEST_F(ExecutionOrderUT, test_seperate_graph_options_last_only) {
+  std::map<std::string, std::string> graph_options = {
+      {"ge.outputMaxSize", "100"},
+      {"ge.outputDatatype", "DT_FLOAT"},
+  };
+  UserGraph user_graph {0, nullptr, graph_options};
+  ExecutionOrder eo(user_graph);
+
+  EXPECT_EQ(eo.first_ep_options_.size(), 2U);
+  EXPECT_TRUE(eo.middle_ep_options_.empty());
+  EXPECT_EQ(eo.last_ep_options_.size(), 2U);
+  EXPECT_NE(eo.last_ep_options_.find("ge.outputMaxSize"), eo.last_ep_options_.end());
+  EXPECT_NE(eo.last_ep_options_.find("ge.outputDatatype"), eo.last_ep_options_.end());
+}
+
+// SeperateGraphOptions: 混合选项（first-only + last-only + 通用选项）
+TEST_F(ExecutionOrderUT, test_seperate_graph_options_mixed) {
+  std::map<std::string, std::string> graph_options = {
+      {"ge.inputHintShape", "0:[2,3,4,5]"},  // kFirstEPOptions
+      {"ge.outputMaxSize", "100"},            // kLastEPOptions
+      {"custom.option", "value"},             // 通用选项，既不在 first 也不在 last
+  };
+  UserGraph user_graph {0, nullptr, graph_options};
+  ExecutionOrder eo(user_graph);
+
+  EXPECT_EQ(eo.first_ep_options_.size(), 3U);
+  EXPECT_EQ(eo.middle_ep_options_.size(), 1U);
+  EXPECT_NE(eo.middle_ep_options_.find("custom.option"), eo.middle_ep_options_.end());
+  EXPECT_FALSE(eo.middle_ep_options_.count("ge.inputHintShape"));
+  EXPECT_FALSE(eo.middle_ep_options_.count("ge.outputMaxSize"));
+  EXPECT_EQ(eo.last_ep_options_.size(), 2U);
+  EXPECT_NE(eo.last_ep_options_.find("ge.outputMaxSize"), eo.last_ep_options_.end());
+  EXPECT_NE(eo.last_ep_options_.find("custom.option"), eo.last_ep_options_.end());
+  EXPECT_FALSE(eo.last_ep_options_.count("ge.inputHintShape"));
+}
+
+// SelectEpOption: slice_graphs_ 为空 → first_ep_options_
+TEST_F(ExecutionOrderUT, test_select_ep_option_first) {
+  std::map<std::string, std::string> graph_options = {
+      {"ge.inputHintShape", "0:[2]"},
+      {"ge.outputMaxSize", "100"},
+      {"custom.option", "val"},
+  };
+  UserGraph user_graph {0, nullptr, graph_options};
+  ExecutionOrder eo(user_graph);
+
+  PartionResult ret;
+  const auto &opts = eo.SelectEpOption(ret);
+  EXPECT_EQ(opts.size(), 3U);
+  EXPECT_TRUE(opts.count("ge.inputHintShape"));
+  EXPECT_TRUE(opts.count("ge.outputMaxSize"));
+  EXPECT_TRUE(opts.count("custom.option"));
+}
+
+// SelectEpOption: remaining_graph == nullptr → last_ep_options_
+TEST_F(ExecutionOrderUT, test_select_ep_option_last) {
+  std::map<std::string, std::string> graph_options = {
+      {"ge.inputHintShape", "0:[2]"},
+      {"ge.outputMaxSize", "100"},
+      {"custom.option", "val"},
+  };
+  UserGraph user_graph {0, nullptr, graph_options};
+  ExecutionOrder eo(user_graph);
+
+  std::map<std::string, std::string> empty_opts;
+  auto dummy_ep = MakeUnique<ExecutionPoint>(0, nullptr, nullptr, empty_opts);
+  eo.slice_graphs_.emplace_back(std::move(dummy_ep));
+
+  PartionResult ret;
+  ret.remaining_graph = nullptr;
+  const auto &opts = eo.SelectEpOption(ret);
+  EXPECT_EQ(opts.size(), 2U);
+  EXPECT_TRUE(opts.count("ge.outputMaxSize"));
+  EXPECT_TRUE(opts.count("custom.option"));
+  EXPECT_FALSE(opts.count("ge.inputHintShape"));
+}
+
+// SelectEpOption: remaining_graph != nullptr → middle_ep_options_
+TEST_F(ExecutionOrderUT, test_select_ep_option_middle) {
+  std::map<std::string, std::string> graph_options = {
+      {"ge.inputHintShape", "0:[2]"},
+      {"ge.outputMaxSize", "100"},
+      {"custom.option", "val"},
+  };
+  UserGraph user_graph {0, nullptr, graph_options};
+  ExecutionOrder eo(user_graph);
+
+  std::map<std::string, std::string> empty_opts;
+  auto dummy_ep = MakeUnique<ExecutionPoint>(0, nullptr, nullptr, empty_opts);
+  eo.slice_graphs_.emplace_back(std::move(dummy_ep));
+
+  auto remaining = MakeShared<ComputeGraph>("rem");
+  PartionResult ret;
+  ret.remaining_graph = remaining;
+  const auto &opts = eo.SelectEpOption(ret);
+  EXPECT_EQ(opts.size(), 1U);
+  EXPECT_TRUE(opts.count("custom.option"));
+  EXPECT_FALSE(opts.count("ge.inputHintShape"));
+  EXPECT_FALSE(opts.count("ge.outputMaxSize"));
+}
+
+// ExecutionPoint 构造和 GetEpGraphOptions: 验证选项存入 EP 并能取回
+TEST_F(ExecutionOrderUT, test_ep_stores_and_returns_options) {
+  std::map<std::string, std::string> graph_options = {
+      {"ge.inputHintShape", "0:[2]"},
+      {"custom.option", "val"},
+  };
+  auto compute_graph = MakeShared<ComputeGraph>("test");
+  auto ep = MakeUnique<ExecutionPoint>(0, compute_graph, nullptr, graph_options);
+
+  ASSERT_NE(ep, nullptr);
+  EXPECT_TRUE(ep->IsLast());
+  EXPECT_EQ(ep->GetId(), 0);
+
+  const auto &opts = ep->GetEpGraphOptions();
+  EXPECT_EQ(opts.size(), 2U);
+  EXPECT_TRUE(opts.count("ge.inputHintShape"));
+  EXPECT_TRUE(opts.count("custom.option"));
+}
+
 TEST_F(ExecutionOrderUT, test_has_next_ep) {
   // prepare graph
   [this]() {

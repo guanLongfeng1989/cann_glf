@@ -328,4 +328,25 @@ TEST_F(ExecutionPointUT, OneGraphMultiThread_Success) {
   delete ep;
   dlog_setlevel(0, 3, 0);
 }
+
+// GetEpGraphOptions: 验证 EP 构造时存入的 options 能正确取回
+TEST_F(ExecutionPointUT, test_get_ep_graph_options) {
+  auto ge_graph = std::unique_ptr<Graph>(static_cast<Graph *>(static_cast<void *>(EsBuildGraphAndReset(graph_))));
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(*ge_graph);
+
+  std::map<std::string, std::string> graph_options = {
+      {"ge.inputHintShape", "0:[2,3,4,5]"},
+      {"ge.outputMaxSize", "100"},
+      {"custom.option", "value"},
+  };
+  ep = new ExecutionPoint(1, compute_graph, nullptr, graph_options);
+
+  const auto &opts = ep->GetEpGraphOptions();
+  EXPECT_EQ(opts.size(), 3U);
+  EXPECT_TRUE(opts.count("ge.inputHintShape"));
+  EXPECT_TRUE(opts.count("ge.outputMaxSize"));
+  EXPECT_TRUE(opts.count("custom.option"));
+
+  delete ep;
+}
 }
