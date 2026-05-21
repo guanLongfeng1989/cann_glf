@@ -41,6 +41,11 @@ def main(unused_argv):
     config.graph_options.rewrite_options.memory_optimization = RewriterConfig.OFF
     # custom_op.parameter_map["compile_dynamic_mode"].b = True  # 动态或静态shape配置（默认走静态，添加配置走动态）
 
+    # 静态Shape开启自定义算子dump data能力
+    # custom_op.parameter_map["enable_dump"].b = True
+    # custom_op.parameter_map["dump_mode"].s = tf.compat.as_bytes("all")
+    # custom_op.parameter_map["dump_path"].s = tf.compat.as_bytes("/home/test/output")
+
     with tf.Session(config=config) as sess:
         sess.run(tf.global_variables_initializer())
         tf_golden = sess.run(tf_z, feed_dict={x: x_data, y: y_data})
