@@ -113,182 +113,11 @@ TEST(DagStreamAllocatorPassTest, RunPass_EmptyDAG) {
 }
 
 // --------------------
-// 场景 B：环境变量配置测试
+// 场景 B：基础功能测试
 // --------------------
 
 /**
- * 场景 B1: MINIDAG_STREAM_LIMIT 环境变量覆写流数上限
- */
-TEST(DagStreamAllocatorPassTest, RunPass_WithMINIDAG_STREAM_LIMIT_Override) {
-  setenv("MINIDAG_STREAM_LIMIT", "4", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_STREAM_LIMIT");
-}
-
-/**
- * 场景 B2: MINIDAG_STREAM_LIMIT 非法值使用默认值
- */
-TEST(DagStreamAllocatorPassTest, RunPass_InvalidMINIDAG_STREAM_LIMIT) {
-  setenv("MINIDAG_STREAM_LIMIT", "invalid", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_STREAM_LIMIT");
-}
-
-/**
- * 场景 B3: MINIDAG_MERGE_STRATEGY 设置 MainStream
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_MERGE_STRATEGY_MainStream) {
-  setenv("MINIDAG_MERGE_STRATEGY", "MainStream", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_MERGE_STRATEGY");
-}
-
-/**
- * 场景 B4: MINIDAG_MERGE_STRATEGY 设置 LoadBalance
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_MERGE_STRATEGY_LoadBalance) {
-  setenv("MINIDAG_MERGE_STRATEGY", "LoadBalance", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_MERGE_STRATEGY");
-}
-
-/**
- * 场景 B5: MINIDAG_STREAM_LIMIT 零值
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_Zero) {
-  setenv("MINIDAG_STREAM_LIMIT", "0", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_STREAM_LIMIT");
-}
-
-/**
- * 场景 B6: MINIDAG_STREAM_LIMIT 超大值
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_LargeValue) {
-  setenv("MINIDAG_STREAM_LIMIT", "99999999999999999999", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_STREAM_LIMIT");
-}
-
-/**
- * 场景 B7: MINIDAG_MERGE_STRATEGY 未知策略使用默认 LoadBalance
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_MERGE_STRATEGY_Unknown) {
-  setenv("MINIDAG_MERGE_STRATEGY", "UnknownStrategy", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_MERGE_STRATEGY");
-}
-
-// --------------------
-// 场景 C：配置解析测试
-// --------------------
-
-/**
- * 场景 C1: MINIDAG_STREAM_LIMIT 负值
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_Negative) {
-  setenv("MINIDAG_STREAM_LIMIT", "-1", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_STREAM_LIMIT");
-}
-
-/**
- * 场景 C2: MINIDAG_STREAM_LIMIT 合理值
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_ValidValue) {
-  setenv("MINIDAG_STREAM_LIMIT", "16", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_STREAM_LIMIT");
-}
-
-/**
- * 场景 C3: MINIDAG_STREAM_LIMIT 空字符串
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_EmptyString) {
-  setenv("MINIDAG_STREAM_LIMIT", "", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_STREAM_LIMIT");
-}
-
-/**
- * 场景 C4: 同时设置多个环境变量
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MultipleEnvVars) {
-  setenv("MINIDAG_STREAM_LIMIT", "4", 1);
-  setenv("MINIDAG_MERGE_STRATEGY", "LoadBalance", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_STREAM_LIMIT");
-  unsetenv("MINIDAG_MERGE_STRATEGY");
-}
-
-/**
- * 场景 C5: 空图多次执行
+ * 场景 B1: 空图多次执行
  */
 TEST(DagStreamAllocatorPassTest, RunPass_EmptyGraphMultipleTimes) {
   auto graph = BuildGraphWithNodes();
@@ -302,7 +131,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_EmptyGraphMultipleTimes) {
 }
 
 /**
- * 场景 C6: 带 Data 节点的图
+ * 场景 B2: 带 Data 节点的图
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithDataNode) {
   auto graph = std::make_shared<ge::Graph>("data_test_graph");
@@ -318,7 +147,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithDataNode) {
 }
 
 /**
- * 场景 C7: 仅 NetOutput 节点
+ * 场景 B3: 仅 NetOutput 节点
  */
 TEST(DagStreamAllocatorPassTest, RunPass_OnlyNetOutput) {
   auto graph = std::make_shared<ge::Graph>("netoutput_only_graph");
@@ -332,37 +161,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_OnlyNetOutput) {
 }
 
 /**
- * 场景 C8: MINIDAG_STREAM_LIMIT 极小值
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_MinValue) {
-  setenv("MINIDAG_STREAM_LIMIT", "1", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_STREAM_LIMIT");
-}
-
-/**
- * 场景 C9: MINIDAG_MERGE_STRATEGY 空字符串
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_MERGE_STRATEGY_Empty) {
-  setenv("MINIDAG_MERGE_STRATEGY", "", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_MERGE_STRATEGY");
-}
-
-/**
- * 场景 C10: 多节点复杂图
+ * 场景 B4: 多节点复杂图
  */
 TEST(DagStreamAllocatorPassTest, RunPass_ComplexMultiNodeGraph) {
   auto graph = std::make_shared<ge::Graph>("complex_graph");
@@ -389,7 +188,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_ComplexMultiNodeGraph) {
 }
 
 /**
- * 场景 C11: 带 Relu 节点的图
+ * 场景 B5: 带 Relu 节点的图
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithReluNode) {
   auto graph = std::make_shared<ge::Graph>("relu_graph");
@@ -410,7 +209,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithReluNode) {
 }
 
 /**
- * 场景 C12: 不同 context stream id
+ * 场景 B6: 不同 context stream id
  */
 TEST(DagStreamAllocatorPassTest, RunPass_DifferentStreamId) {
   auto graph = BuildGraphWithControlEdge();
@@ -424,7 +223,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_DifferentStreamId) {
 }
 
 /**
- * 场景 C13: 带 Sigmoid 节点的图
+ * 场景 B7: 带 Sigmoid 节点的图
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithSigmoidNode) {
   auto graph = std::make_shared<ge::Graph>("sigmoid_graph");
@@ -445,22 +244,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithSigmoidNode) {
 }
 
 /**
- * 场景 C14: MINIDAG_STREAM_LIMIT 超大整数
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MINIDAG_STREAM_LIMIT_HugeInt) {
-  setenv("MINIDAG_STREAM_LIMIT", "2147483647", 1);
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_STREAM_LIMIT");
-}
-
-/**
- * 场景 C15: 仅 Data 节点
+ * 场景 B8: 仅 Data 节点
  */
 TEST(DagStreamAllocatorPassTest, RunPass_OnlyDataNode) {
   auto graph = std::make_shared<ge::Graph>("data_only_graph");
@@ -474,11 +258,11 @@ TEST(DagStreamAllocatorPassTest, RunPass_OnlyDataNode) {
 }
 
 // --------------------
-// 场景 D：ge.autoMultistreamParallelMode 解析测试
+// 场景 C：ge.autoMultistreamParallelMode 配置测试
 // --------------------
 
 /**
- * 场景 D1: 设置 ge.autoMultistreamParallelMode="LoadBalance:8" - 解析冒号格式
+ * 场景 C1: 设置 ge.autoMultistreamParallelMode="LoadBalance:8" - 解析冒号格式
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_LoadBalance) {
   std::map<std::string, std::string> options;
@@ -496,7 +280,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_LoadBalance) {
 }
 
 /**
- * 场景 D2: 设置 ge.autoMultistreamParallelMode="MainStream:6" - 解析冒号格式+MainStream策略
+ * 场景 C2: 设置 ge.autoMultistreamParallelMode="MainStream:6" - 解析冒号格式+MainStream策略
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_MainStream) {
   std::map<std::string, std::string> options;
@@ -514,7 +298,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_MainStream) {
 }
 
 /**
- * 场景 D3: 设置 ge.autoMultistreamParallelMode="LoadBalance:invalid" - 无效max_stream值
+ * 场景 C3: 设置 ge.autoMultistreamParallelMode="LoadBalance:invalid" - 无效max_stream值
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_InvalidMax) {
   std::map<std::string, std::string> options;
@@ -532,7 +316,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_InvalidMax) {
 }
 
 /**
- * 场景 D4: 设置 ge.autoMultistreamParallelMode="LoadBalance" - legacy格式（无冒号）
+ * 场景 C4: 设置 ge.autoMultistreamParallelMode="LoadBalance" - legacy格式（无冒号）
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_LegacyFormat) {
   std::map<std::string, std::string> options;
@@ -550,7 +334,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_LegacyFormat) {
 }
 
 /**
- * 场景 D5: 设置 ge.autoMultistreamParallelMode="LoadBalance:0" - max_val <= 0
+ * 场景 C5: 设置 ge.autoMultistreamParallelMode="LoadBalance:0" - max_val <= 0
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ZeroMax) {
   std::map<std::string, std::string> options;
@@ -568,7 +352,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ZeroMax) {
 }
 
 /**
- * 场景 D6: 设置 ge.autoMultistreamMode="LoadBalance:-5" - max_val为负数
+ * 场景 C6: 设置 ge.autoMultistreamParallelMode="LoadBalance:-5" - max_val为负数
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_NegativeMax) {
   std::map<std::string, std::string> options;
@@ -586,72 +370,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_NegativeMax) {
 }
 
 /**
- * 场景 D7: 环境变量覆盖 ge.autoMultistreamParallelMode 策略
- * 设置 ge.autoMultistreamParallelMode="LoadBalance:8"，但环境变量 MINIDAG_MERGE_STRATEGY=MainStream
- */
-TEST(DagStreamAllocatorPassTest, RunPass_EnvOverrideStrategy) {
-  std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
-  ge::GetThreadLocalContext().SetGraphOption(options);
-
-  setenv("MINIDAG_MERGE_STRATEGY", "MainStream", 1);
-
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_MERGE_STRATEGY");
-  ge::GetThreadLocalContext().SetGraphOption({});
-}
-
-/**
- * 场景 D8: ge.autoMultistreamParallelMode="LoadBalance:8" + MINIDAG_STREAM_LIMIT=4
- * 环境变量同时覆盖流数上限
- */
-TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamModeAndEnvOverride) {
-  std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
-  ge::GetThreadLocalContext().SetGraphOption(options);
-
-  setenv("MINIDAG_STREAM_LIMIT", "4", 1);
-
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_STREAM_LIMIT");
-  ge::GetThreadLocalContext().SetGraphOption({});
-}
-
-/**
- * 场景 D9: ge.autoMultistreamParallelMode="MainStream:16" + MINIDAG_STREAM_LIMIT=4
- */
-TEST(DagStreamAllocatorPassTest, RunPass_MainStreamWithStreamLimit) {
-  std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "MainStream:16";
-  ge::GetThreadLocalContext().SetGraphOption(options);
-
-  setenv("MINIDAG_STREAM_LIMIT", "4", 1);
-
-  auto graph = BuildGraphWithControlEdge();
-  ASSERT_NE(graph, nullptr);
-
-  ge::StreamPassContext context(0);
-  auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
-
-  unsetenv("MINIDAG_STREAM_LIMIT");
-  ge::GetThreadLocalContext().SetGraphOption({});
-}
-
-/**
- * 场景 D10: ge.autoMultistreamParallelMode 超大 max_stream 值
+ * 场景 C9: ge.autoMultistreamParallelMode 超大 max_stream 值
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_HugeMax) {
   std::map<std::string, std::string> options;
@@ -669,7 +388,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_HugeMax) {
 }
 
 /**
- * 场景 D11: ge.autoMultistreamParallelMode 合法值边界测试
+ * 场景 C10: ge.autoMultistreamParallelMode 合法值边界测试
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ValidBoundary) {
   std::map<std::string, std::string> options;
