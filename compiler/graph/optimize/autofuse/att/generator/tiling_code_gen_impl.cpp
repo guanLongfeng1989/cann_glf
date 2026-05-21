@@ -3265,6 +3265,9 @@ ge::Status TilingCodeGenImpl::GenGetScheduleResult(
     // ========== 二次Tiling ==========
     GenGroupParallelSecondTiling(impl_graph_id, graph_info);
 
+    // ========== cache line conflict helpers ==========
+    GE_ASSERT_SUCCESS(GenConflictGroupHelpers(asc_graph_id, impl_graph_id, graph_info));
+
     // ========== perf计算和更新 ==========
     tiling_func_.AddLine("  // ========== perf计算和更新 ==========");
     GenGetScheduleResultPerfAndTail(asc_graph_id, impl_graph_id, graph_info);
@@ -4498,5 +4501,159 @@ ge::Status TilingCodeGenImpl::ValidateGroupModeForceTilingCase(
    }
    return false;
  }
+// ======================== Cache line conflict helper functions ========================
+
+bool TilingCodeGenImpl::IsWriteBackCacheLineConfig(const CacheLineConfig &cfg) {
+  return cfg.direction == CacheLineDirection::kUbToGm;
+}
+
+const ModelInfo *TilingCodeGenImpl::FindModelInfoByGroupAndFinalTilingKey(
+    size_t asc_graph_id, size_t impl_graph_id, size_t group_id, uint32_t final_tiling_key) const {
+  for (const auto &model_info : tiling_model_info_) {
+    const auto &ident = model_info.schedule_group_ident;
+    if (ident.asc_graph_id == asc_graph_id &&
+        ident.impl_graph_id == impl_graph_id &&
+        ident.group_id == group_id &&
+        static_cast<uint32_t>(model_info.tiling_case_id) == final_tiling_key) {
+      return &model_info;
+    }
+  }
+  return nullptr;
+}
+
+std::pair<std::string, bool> TilingCodeGenImpl::GenConflictExprContextCode(
+    const ModelInfo &model_info, const std::string &group_item_prefix,
+    const ge::Expression &expr) const {
+  std::string code;
+  code += "    auto &group_tiling_data = tiling_data." + group_item_prefix + "_tiling_data;\n";
+  for (const auto &symbol : expr.FreeSymbols()) {
+    const std::string symbol_name = Str(symbol);
+    if (symbol_name == "block_dim") {
+      code += "    auto block_dim = tiling_data.get_block_dim();\n";
+      continue;
+    }
+
+    bool is_hardware_symbol = false;
+    for (const auto &hardware_pair : model_info.hardware_cons) {
+      if (BaseTypeUtils::DumpHardware(hardware_pair.first) == symbol_name) {
+        is_hardware_symbol = true;
+        break;
+      }
+    }
+    if (is_hardware_symbol) {
+      code += "    auto " + symbol_name + " = tiling_data.get_" + symbol_name + "();\n";
+      continue;
+    }
+
+    if (model_info.container_exprs.find(symbol_name) != model_info.container_exprs.end() ||
+        model_info.tensor_exprs.find(symbol_name) != model_info.tensor_exprs.end()) {
+      code += "    auto " + symbol_name + " = group_tiling_data.get_" + symbol_name + "();\n";
+      continue;
+    }
+    return {"", false};
+  }
+  return {code, true};
+}
+
+ge::Status TilingCodeGenImpl::GenConflictGroupHelper(const ModelInfo &model_info,
+                                                      const std::string &group_item_prefix) {
+  const auto &ident = model_info.schedule_group_ident;
+  const std::string helper_name = "IsConflictGroup_" + std::to_string(ident.asc_graph_id) + "_" +
+                                  std::to_string(ident.impl_graph_id) + "_" +
+                                  std::to_string(ident.group_id) + "_" +
+                                  std::to_string(model_info.tiling_case_id);
+  tiling_func_.AddLine("  auto " + helper_name + " = [&]() -> bool {");
+  if (model_info.tiling_schedule_config_table == nullptr ||
+      !model_info.tiling_schedule_config_table->IsEnableCacheLineCheck()) {
+    tiling_func_.AddLine("    OP_LOGD(OP_NAME, \"cache line size is unavailable, fallback to normal group\");");
+    tiling_func_.AddLine("    return false;");
+    tiling_func_.AddLine("  };");
+    tiling_func_.AddLine("");
+    return ge::SUCCESS;
+  }
+  const uint32_t cache_line_size = model_info.tiling_schedule_config_table->GetCacheLineSize();
+  bool has_valid_write_expr = false;
+  for (const auto &cfg : model_info.cache_line_config) {
+    if (!IsWriteBackCacheLineConfig(cfg)) {
+      continue;
+    }
+    const auto [context_code, ok] = GenConflictExprContextCode(model_info, group_item_prefix, cfg.cache_line_expr);
+    if (!ok) {
+      tiling_func_.AddLine("    OP_LOGD(OP_NAME, \"cache line expr is not codegenable, fallback to normal group\");");
+      tiling_func_.AddLine("    return false;");
+      tiling_func_.AddLine("  };");
+      tiling_func_.AddLine("");
+      return ge::SUCCESS;
+    }
+    has_valid_write_expr = true;
+    tiling_func_.AddLine(context_code);
+    tiling_func_.AddLine("    if (" + Str(cfg.cache_line_expr) + " < " + std::to_string(cache_line_size) + ") {");
+    tiling_func_.AddLine("      return true;");
+    tiling_func_.AddLine("    }");
+  }
+  if (!has_valid_write_expr) {
+    tiling_func_.AddLine("    OP_LOGD(OP_NAME, \"no valid ub->gm cache line expr, fallback to normal group\");");
+    tiling_func_.AddLine("    return false;");
+    tiling_func_.AddLine("  };");
+    tiling_func_.AddLine("");
+    return ge::SUCCESS;
+  }
+  tiling_func_.AddLine("    return false;");
+  tiling_func_.AddLine("  };");
+  tiling_func_.AddLine("");
+  return ge::SUCCESS;
+}
+
+ge::Status TilingCodeGenImpl::GenConflictGroupHelpers(
+    const size_t asc_graph_id, const size_t impl_graph_id,
+    const std::map<size_t, std::pair<std::string, std::string>> &graph_info) {
+  for (const auto &[group_id, group_info] : graph_info) {
+    for (const auto &model_info : tiling_model_info_) {
+      const auto &ident = model_info.schedule_group_ident;
+      if (ident.asc_graph_id == asc_graph_id &&
+          ident.impl_graph_id == impl_graph_id &&
+          ident.group_id == group_id) {
+        GE_ASSERT_SUCCESS(GenConflictGroupHelper(model_info, group_info.second));
+      }
+    }
+  }
+  return ge::SUCCESS;
+}
+
+std::string TilingCodeGenImpl::GenConflictGroupInvoke(const size_t asc_graph_id,
+                                                      const size_t impl_graph_id,
+                                                      size_t group_id,
+                                                      const std::string &group_item_prefix) const {
+  std::map<uint32_t, std::string> key_to_helper;
+  for (const auto &model_info : tiling_model_info_) {
+    const auto &ident = model_info.schedule_group_ident;
+    if (ident.asc_graph_id == asc_graph_id && ident.impl_graph_id == impl_graph_id &&
+        ident.group_id == group_id) {
+      const uint32_t final_tiling_key = static_cast<uint32_t>(model_info.tiling_case_id);
+      const std::string helper_name = "IsConflictGroup_" + std::to_string(asc_graph_id) + "_" +
+                                      std::to_string(impl_graph_id) + "_" +
+                                      std::to_string(group_id) + "_" +
+                                      std::to_string(model_info.tiling_case_id);
+      if (key_to_helper.count(final_tiling_key) != 0U) {
+        return "([&]() -> bool { OP_LOGD(OP_NAME, \"duplicate final tiling key mapping, fallback to normal group\"); "
+               "return false; })()";
+      }
+      key_to_helper.emplace(final_tiling_key, helper_name);
+    }
+  }
+
+  std::string code;
+  code += "([&]() -> bool {\n";
+  code += "  const uint32_t final_tiling_key = tiling_data." + group_item_prefix + "_tiling_data.get_tiling_key();\n";
+  code += "  switch (final_tiling_key) {\n";
+  for (const auto &[final_tiling_key, helper_name] : key_to_helper) {
+    code += "    case " + std::to_string(final_tiling_key) + ": return " + helper_name + "();\n";
+  }
+  code += "    default: OP_LOGD(OP_NAME, \"no conflict helper matched final tiling key, fallback to normal group\"); "
+          "return false;\n";
+  code += "  }\n";
+  code += "})()";
+  return code;
+}
  }  // namespace att
  
