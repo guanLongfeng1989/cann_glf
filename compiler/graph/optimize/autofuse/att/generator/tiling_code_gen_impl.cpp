@@ -3295,8 +3295,14 @@ ge::Status TilingCodeGenImpl::GenGetScheduleResult(
       groups_block_num.emplace_back(GenGetCurBlockDim(group_info.second.second));
     }
 
-    // 使用公共函数生成perf更新代码
-    tiling_func_.AddLine(GenPerfUpdateCode(groups_perf, groups_block_num, "  "));
+    // 收集每个group的冲突标志
+    std::vector<std::string> groups_conflict_flags;
+    for (const auto &group_info : graph_info) {
+      groups_conflict_flags.emplace_back(
+          GenConflictGroupInvoke(asc_graph_id, impl_graph_id, group_info.first, group_info.second.second));
+    }
+    // 使用混合聚合生成perf更新代码（冲突组求和 + 普通组并行合并）
+    tiling_func_.AddLine(GenMixedPerfUpdateCode(groups_perf, groups_block_num, groups_conflict_flags, "  "));
     // 使用公共函数生成best perf更新代码
     GenBestPerfUpdateCode(asc_graph_id, impl_graph_id, assign_max_block_num, "  ");
     tiling_func_.AddLine("}");  // 闭合 GetScheduleResult 函数
@@ -4653,6 +4659,61 @@ std::string TilingCodeGenImpl::GenConflictGroupInvoke(const size_t asc_graph_id,
           "return false;\n";
   code += "  }\n";
   code += "})()";
+  return code;
+}
+
+std::string TilingCodeGenImpl::GenMixedPerfUpdateCode(const std::vector<std::string> &groups_perf,
+                                                       const std::vector<std::string> &groups_block_num,
+                                                       const std::vector<std::string> &groups_conflict_flags,
+                                                       const std::string &indent) {
+  if (groups_perf.size() == 1UL) {
+    return indent + "cur_perf = " + groups_perf[0] + ";\n";
+  }
+  std::string code;
+  code += indent + "double conflict_perf_sum = 0.0;\n";
+  code += indent + "double normal_perf_merged = 0.0;\n";
+  code += indent + "bool has_normal_group = false;\n";
+  code += indent + "double cur_tmp_perf = 0.0;\n";
+  code += indent + "uint32_t cur_block = 0U;\n";
+
+  for (size_t id = 0UL; id < groups_perf.size(); ++id) {
+    code += indent + "if (" + groups_conflict_flags[id] + ") {\n";
+    // conflict group: sum the perf directly
+    code += indent + "  OP_LOGD(OP_NAME, \"Conflict group perf %lf\", " + groups_perf[id] + ");\n";
+    code += indent + "  conflict_perf_sum += " + groups_perf[id] + ";\n";
+    code += indent + "} else {\n";
+    if (id == 0UL) {
+      // first normal group: initialize cur_tmp_perf and cur_block
+      code += indent + "  cur_tmp_perf = " + groups_perf[id] + ";\n";
+      code += indent + "  cur_block = " + groups_block_num[id] + ";\n";
+      code += indent + "  has_normal_group = true;\n";
+    } else {
+      // subsequent normal group: inline parallel merge logic
+      code += indent + "  const auto new_block = " + groups_block_num[id] + ";\n";
+      code += indent + "  const auto new_perf = " + groups_perf[id] + ";\n";
+      code += indent + "  if (cur_block + new_block <= ori_block_dim) {\n";
+      code += indent + "    OP_LOGD(OP_NAME, \"Parallel group perf %lf vs cur %lf\", new_perf, cur_tmp_perf);\n";
+      code += indent + "    cur_tmp_perf = std::max(cur_tmp_perf, new_perf);\n";
+      code += indent + "    cur_block += new_block;\n";
+      code += indent + "  } else {\n";
+      code += indent + "    OP_LOGD(OP_NAME, \"Block overflow, accumulate normal perf %lf\", cur_tmp_perf);\n";
+      code += indent + "    normal_perf_merged += cur_tmp_perf;\n";
+      code += indent + "    cur_tmp_perf = new_perf;\n";
+      code += indent + "    cur_block = new_block;\n";
+      code += indent + "  }\n";
+      code += indent + "  has_normal_group = true;\n";
+    }
+    code += indent + "}\n";
+  }
+
+  // flush remaining normal perf
+  code += indent + "if (has_normal_group) {\n";
+  code += indent + "  OP_LOGD(OP_NAME, \"Final normal perf %lf\", cur_tmp_perf);\n";
+  code += indent + "  normal_perf_merged += cur_tmp_perf;\n";
+  code += indent + "}\n";
+
+  code += indent + "OP_LOGD(OP_NAME, \"Mixed perf: conflict=%lf, normal=%lf\", conflict_perf_sum, normal_perf_merged);\n";
+  code += indent + "cur_perf = conflict_perf_sum + normal_perf_merged;\n";
   return code;
 }
  }  // namespace att
