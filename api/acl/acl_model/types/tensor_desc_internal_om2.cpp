@@ -76,7 +76,9 @@ void aclTensorDesc::Init(const aclTensorDesc &tensorDesc)
     this->cachedShapeKey = tensorDesc.cachedShapeKey;
     this->memtype = tensorDesc.memtype;
     for (const auto &it : tensorDesc.valueRange) {
-        this->valueRange.emplace(it);
+        // this->valueRange.emplace(it);
+        this->valueRange[it.first] = it.second.Copy();
+
     }
 }
 
