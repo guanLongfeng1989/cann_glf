@@ -190,6 +190,13 @@ enum class CacheLineDirection : uint8_t {
   kUbToGm = 2,
 };
 
+// Contract: In non-PGO group-parallel path, GenGetTilingbyCaseId generates
+// tiling_data.set_tiling_key(tiling_case_id), so runtime get_tiling_key()
+// returns the case_id used at codegen time. This allows mapping final_key -> helper.
+// Trace: GenGetScheduleResult -> group-parallel branch -> GenGroupParallelFirstTiling
+//   (uses tiling_case_id) -> DoGroupTiling stores group tiling_key via
+//   group_var.get_tiling_key(). GenGetTilingbyCaseId calls GenerateInputParamsAndTiling
+//   which emits tiling_data.set_tiling_key(tiling_case_id).
 struct CacheLineConfig {
   std::string node_name;
   Expr cache_line_expr;
@@ -197,6 +204,11 @@ struct CacheLineConfig {
   CacheLineDirection direction{CacheLineDirection::kUnknown};
   std::string ToString() const {
     return "node: " + node_name + ", expr: " + Str(cache_line_expr) + ", size: " + std::to_string(cache_line_size);
+  }
+  // Returns true if this config represents a UB->GM (write-back/store) transfer.
+  // Configs with kUnknown direction are conservatively treated as write-back.
+  [[nodiscard]] bool IsWriteBack() const {
+    return direction != CacheLineDirection::kGmToUb;
   }
 };
 
