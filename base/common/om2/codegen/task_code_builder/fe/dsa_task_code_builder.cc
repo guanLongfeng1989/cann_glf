@@ -264,7 +264,7 @@ void DSATaskCodeBuilder::RenderHbmArgsCopy(const VarRef &sqe_var, std::vector<Bo
       sqe_var.Ref().Addr(),
       ast_.StaticCast("uint32_t", ast_.Sizeof("rtStarsDsaSqe_t")),
       stream_list_[static_cast<int>(header_.stream_id)],
-      0})));
+      ast_.Call("GetIsDataDump", {Arg::StringLiteral(header_.op_name), model_id_, instance_handle_})})));
   items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
 }
 
