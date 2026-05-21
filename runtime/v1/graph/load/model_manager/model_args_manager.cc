@@ -30,7 +30,6 @@
 #include "graph/utils/tensor_utils_ex.h"
 #include "memory_app_type_classifier.h"
 #include "model_args_layout_planner.h"
-#include "graph/load/model_manager/va_pool_manager.h"  // VaPoolManager for unified args allocation
 #include "runtime/mem.h"
 #include "task_args_refresh_type_classifier.h"
 #include "task_node_map.h"
@@ -1231,26 +1230,14 @@ Status ModelArgsManager::AllocModelArgs(const ModelArgsLayoutPlannedResult &layo
     placed_model_args.model_args_host_addr = ge::MakeUnique<uint8_t[]>(total_len);
     GE_ASSERT_NOTNULL(placed_model_args.model_args_host_addr, "Failed to alloc args %zu at host, total_len %zu", pli, total_len);
 
-    if (has_custom_op_ && pli == static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)) {
-      auto &va_pool = davinci_model_->GetVaPoolManager();
-      GE_ASSERT_SUCCESS(va_pool.Init(davinci_model_->GetDeviceId(), std::max(static_cast<int64_t>(total_len), kMaxArgsTableSize)));
-      AllocationResult va_result;
-      GE_ASSERT_SUCCESS(va_pool.Allocate(total_len, va_result));
-      placed_model_args.model_args_device_addr = PtrToValue(va_result.va_ptr);
-      args_table_segment_id_ = va_result.segment_id;
-      GELOGI("Alloc model args from VaPool: built_in=%zu, reserved=%zu, placement=%s, addr=0x%llx, seg_id=%u",
-             built_in_len, reserved_len, GetArgsPlacementStr(placed_model_args.placement),
-             placed_model_args.model_args_device_addr, va_result.segment_id);
-    } else {
-      const auto memory_type = GetRtsMemoryType(placed_model_args.placement, static_cast<int64_t>(total_len));
-      const auto model_args_device_addr = davinci_model_->MallocDynamicMemory(total_len, memory_type);
-      GE_ASSERT_NOTNULL(model_args_device_addr);
-      placed_model_args.model_args_device_addr = PtrToValue(model_args_device_addr);
+    const auto memory_type = GetRtsMemoryType(placed_model_args.placement, static_cast<int64_t>(total_len));
+    const auto model_args_device_addr = davinci_model_->MallocDynamicMemory(total_len, memory_type);
+    GE_ASSERT_NOTNULL(model_args_device_addr);
+    placed_model_args.model_args_device_addr = PtrToValue(model_args_device_addr);
 
-      GELOGI("Alloc model args built_in=%zu, reserved=%zu, placement=%s, addr=0x%llx for model %u(%s)",
-             built_in_len, reserved_len, GetArgsPlacementStr(placed_model_args.placement),
-             placed_model_args.model_args_device_addr, davinci_model_->GetModelId(), davinci_model_->GetOmName().c_str());
-    }
+    GELOGI("Alloc model args built_in=%zu, reserved=%zu, placement=%s, addr=0x%llx for model %u(%s)",
+           built_in_len, reserved_len, GetArgsPlacementStr(placed_model_args.placement),
+           placed_model_args.model_args_device_addr, davinci_model_->GetModelId(), davinci_model_->GetOmName().c_str());
 
     if (reserved_len > 0UL) {
       reserved_segments_[pli].start_offset = built_in_len;

@@ -19,7 +19,6 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
-#include "graph/load/model_manager/va_pool_manager.h"
 
 #include "framework/common/helper/model_helper.h"
 #include "framework/common/helper/om_file_helper.h"
@@ -405,13 +404,6 @@ class DavinciModel {
   uintptr_t GetLoopCond() const { return loop_cond_addr_; }
   // get updated task info list
   const std::vector<TaskInfoPtr> &GetTaskList() const { return task_list_; }
-
-  VaPoolManager &GetVaPoolManager() {
-    if (va_pool_manager_ == nullptr) {
-      va_pool_manager_ = std::make_unique<VaPoolManager>();
-    }
-    return *va_pool_manager_;
-  }
 
   ModelArgsManager &GetModelArgsManager() { return args_manager_; }
   const ModelArgsManager &GetModelArgsManager() const { return args_manager_; }
@@ -1704,7 +1696,6 @@ class DavinciModel {
   uint32_t GetThreadId(const domi::FftsPlusCtxDef &ctx_def) const;
   uint32_t GetBlockDim(const ModelTaskType type, const domi::TaskDef &task_def, const OpDescPtr &op_desc) const;
   ModelArgsManager args_manager_;
-  std::unique_ptr<VaPoolManager> va_pool_manager_;
   size_t logical_fm_mem_allocations_size_{0U};
   std::vector<MemAllocation> logical_mem_allocations_;
   uint64_t fm_hit_count_{0U};

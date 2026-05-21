@@ -15,7 +15,6 @@
 #include "common/tbe_handle_store/tbe_handle_store.h"
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/load/model_manager/model_utils.h"
-#include "graph/load/model_manager/va_pool_manager.h"
 #include "graph/manager/graph_var_manager.h"
 #include "graph/utils/node_utils.h"
 #include "graph/custom_op_factory.h"
