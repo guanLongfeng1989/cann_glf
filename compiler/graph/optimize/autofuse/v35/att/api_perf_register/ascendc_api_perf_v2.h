@@ -11,35 +11,6 @@
 #ifndef AUTOFUSE_ASCENDC_API_PERF_V2_H_
 #define AUTOFUSE_ASCENDC_API_PERF_V2_H_
 
-#include "api_perf_register/utils/api_perf_utils.h"
-
-namespace att {
-namespace ascendcapi_v2 {
-
-enum class ReducePattern {
-  kAR,
-  kRA,
-};
-
-enum class ReduceMergeMode {
-  kNone,
-  kCopy,
-  kMergeByElementwise,
-};
-
-struct ReduceApiPerfContext {
-  NodeDetail node_detail;
-  ReducePattern pattern{ReducePattern::kAR};
-  bool is_reuse_source{false};
-  ReduceMergeMode merge_mode{ReduceMergeMode::kNone};
-  Expr merge_size{CreateExpr(0)};
-  Expr merge_times{CreateExpr(1)};
-};
-
-ge::Status ReduceMinPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf);
-ge::Status ReduceMaxPerf(const ReduceApiPerfContext &context, PerfOutputInfo &perf);
-
-}  // namespace ascendcapi_v2
-}  // namespace att
+#include "v35/att/api_perf_register/ascendc_api_perf/reduce_api_perf_v2.h"
 
 #endif  // AUTOFUSE_ASCENDC_API_PERF_V2_H_
