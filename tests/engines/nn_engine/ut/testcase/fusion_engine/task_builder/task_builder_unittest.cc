@@ -116,6 +116,9 @@ ge::graphStatus GenTaskKernelFunc(const gert::ExeResGenerationContext *context,
 class UTEST_TaskBuilder : public testing::Test
 {
 protected:
+    static void SetUpTestCase() {
+        fe::InitPlatformInfo("Ascend910B1", true);
+    }
     static void SetOpDecSize(NodePtr& node){
         OpDesc::Vistor<GeTensorDesc> tensors = node->GetOpDesc()->GetAllInputsDesc();
         for (int i = 0; i < node->GetOpDesc()->GetAllInputsDesc().size(); i++){
