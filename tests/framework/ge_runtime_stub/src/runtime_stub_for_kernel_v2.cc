@@ -30,7 +30,7 @@ aclError RuntimeStubForKernelV2::aclrtBinaryLoadFromData(const void *data, size_
 
 aclError RuntimeStubForKernelV2::aclrtRegisterCpuFunc(const aclrtBinHandle handle, const char *funcName,
                                                       const char *kernelName, aclrtFuncHandle *funcHandle) {
-  if (bin_handle_store_.find(funcHandle) != bin_handle_store_.end()) {
+  if (bin_handle_store_.find(handle) != bin_handle_store_.end()) {
     *funcHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_func_addr_));
     stub_func_addr_++;
     return ACL_SUCCESS;
