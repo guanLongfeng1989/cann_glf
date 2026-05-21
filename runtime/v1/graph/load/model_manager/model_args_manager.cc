@@ -1842,10 +1842,9 @@ Status ModelArgsManager::GetHostInputMem(uint64_t &host_addr, uint64_t &device_a
   return SUCCESS;
 }
 
-Status ModelArgsManager::IntegrateCustomOpArgs() {
-  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_reserved_results;
-  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_extra_results;
-
+Status ModelArgsManager::CollectTaskAllocationResults(
+    std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_reserved_results,
+    std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_extra_results) {
   for (size_t i = 0; i < task_list_ptr_->size(); ++i) {
     const auto &results = task_list_ptr_->at(i)->GetArgsAllocationResults();
     for (const auto &result : results) {
@@ -1856,7 +1855,10 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
       }
     }
   }
+  return SUCCESS;
+}
 
+Status ModelArgsManager::IntegrateReservedH2DCopyDatas() {
   for (size_t placement_idx = 0; placement_idx < static_cast<size_t>(ArgsPlacement::kEnd); ++placement_idx) {
     ReservedSegmentInfo &info = reserved_segments_[placement_idx];
     size_t reserved_used = info.current_offset - info.start_offset;
@@ -1864,19 +1866,19 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
       continue;
     }
 
+    const ModelArgs *model_arg = nullptr;
+    for (const auto &arg : model_args_) {
+      if (arg.placement == static_cast<ArgsPlacement>(placement_idx)) {
+        model_arg = &arg;
+        break;
+      }
+    }
+    if (model_arg == nullptr) {
+      continue;
+    }
+
     for (size_t policy = static_cast<size_t>(kUpdateModelIo); policy < kUpdatePolicyEnd; ++policy) {
       auto &model_data = update_policies_to_model_data_[policy];
-
-      const ModelArgs *model_arg = nullptr;
-      for (const auto &arg : model_args_) {
-        if (arg.placement == static_cast<ArgsPlacement>(placement_idx)) {
-          model_arg = &arg;
-          break;
-        }
-      }
-      if (model_arg == nullptr) {
-        continue;
-      }
 
       if (model_data == nullptr) {
         model_data = MakeUnique<ArgsUpdateData>();
@@ -1886,16 +1888,14 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
         h2d_arg.host_addr = model_arg->model_args_host_addr.get() + info.start_offset;
         h2d_arg.placement = static_cast<ArgsPlacement>(placement_idx);
         model_data->h2d_copy_datas.push_back(std::move(h2d_arg));
-        GELOGI("[IntegrateCustomArgs] Created reserved h2d_copy: policy=%zu, placement=%zu, len=%zu",
-               policy, placement_idx, reserved_used);
+        GELOGI("[IntegrateReservedH2D] Created: policy=%zu, placement=%zu, len=%zu", policy, placement_idx, reserved_used);
       } else {
         bool found = false;
         for (auto &h2d_arg : model_data->h2d_copy_datas) {
           if (h2d_arg.placement == static_cast<ArgsPlacement>(placement_idx)) {
             h2d_arg.len += reserved_used;
             found = true;
-            GELOGI("[IntegrateCustomArgs] Expanded reserved h2d_copy: policy=%zu, placement=%zu, len=%zu",
-                   policy, placement_idx, h2d_arg.len);
+            GELOGI("[IntegrateReservedH2D] Expanded: policy=%zu, placement=%zu, len=%zu", policy, placement_idx, h2d_arg.len);
             break;
           }
         }
@@ -1906,13 +1906,15 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
           h2d_arg.host_addr = model_arg->model_args_host_addr.get() + info.start_offset;
           h2d_arg.placement = static_cast<ArgsPlacement>(placement_idx);
           model_data->h2d_copy_datas.push_back(std::move(h2d_arg));
-          GELOGI("[IntegrateCustomArgs] Added reserved h2d_copy: policy=%zu, placement=%zu, len=%zu",
-                 policy, placement_idx, reserved_used);
+          GELOGI("[IntegrateReservedH2D] Added: policy=%zu, placement=%zu, len=%zu", policy, placement_idx, reserved_used);
         }
       }
     }
   }
+  return SUCCESS;
+}
 
+Status ModelArgsManager::IntegrateExtraH2DCopyDatas() {
   auto &extra_datas = extra_policy_to_update_datas_[kUpdateModelIo];
   for (size_t pool_index = 0; pool_index < extra_args_pools_.size(); ++pool_index) {
     const auto &pool = extra_args_pools_[pool_index];
@@ -1929,11 +1931,14 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
     update_data.h2d_copy_datas.push_back(std::move(h2d_arg));
     extra_datas.push_back(std::move(update_data));
 
-    GELOGI("[IntegrateCustomArgs] Created extra pool h2d_copy: pool_index=%zu, placement=%s, len=%zu, dev_addr=0x%" PRIx64,
+    GELOGI("[IntegrateExtraH2D] pool_index=%zu, placement=%s, len=%zu, dev_addr=0x%" PRIx64,
            pool_index, GetArgsPlacementStr(pool.placement), pool.allocated_offset, pool.device_addr);
   }
+  return SUCCESS;
+}
 
-  // Collect update_datas: reserved -> all policies >= kUpdateModelIo
+Status ModelArgsManager::IntegrateReservedUpdateDatas(
+    const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_reserved_results) {
   for (size_t policy = static_cast<size_t>(kUpdateModelIo); policy < kUpdatePolicyEnd; ++policy) {
     auto &model_update_data = update_policies_to_model_data_[policy];
     if (model_update_data == nullptr) {
@@ -1972,8 +1977,12 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
       }
     }
   }
+  return SUCCESS;
+}
 
-  // Collect update_datas: extra -> extra_datas[pool_idx].update_datas
+Status ModelArgsManager::IntegrateExtraUpdateDatas(
+    const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_extra_results) {
+  auto &extra_datas = extra_policy_to_update_datas_[kUpdateModelIo];
   if (extra_datas.size() < extra_args_pools_.size()) {
     extra_datas.resize(extra_args_pools_.size());
   }
@@ -2009,9 +2018,21 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
       }
     }
   }
+  return SUCCESS;
+}
 
-  GELOGI("[IntegrateCustomArgs] Done, reserved_placements=%zu, extra_pools=%zu, extra_update_datas=%zu",
-         reserved_segments_.size(), extra_args_pools_.size(), extra_datas.size());
+Status ModelArgsManager::IntegrateCustomOpArgs() {
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_reserved_results;
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_extra_results;
+
+  GE_ASSERT_SUCCESS(CollectTaskAllocationResults(task_reserved_results, task_extra_results));
+  GE_ASSERT_SUCCESS(IntegrateReservedH2DCopyDatas());
+  GE_ASSERT_SUCCESS(IntegrateExtraH2DCopyDatas());
+  GE_ASSERT_SUCCESS(IntegrateReservedUpdateDatas(task_reserved_results));
+  GE_ASSERT_SUCCESS(IntegrateExtraUpdateDatas(task_extra_results));
+
+  GELOGI("[IntegrateCustomArgs] Done, reserved_placements=%zu, extra_pools=%zu",
+         reserved_segments_.size(), extra_args_pools_.size());
 
   return SUCCESS;
 }

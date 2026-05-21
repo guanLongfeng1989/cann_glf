@@ -350,6 +350,17 @@ class ModelArgsManager {
   Status AllocateFromExistingPool(size_t size, ArgsPlacement placement, ArgsAllocationResult &result);
   Status AllocateFromNewPool(size_t size, ArgsPlacement placement, ArgsAllocationResult &result);
 
+  // IntegrateCustomOpArgs helper functions
+  Status CollectTaskAllocationResults(
+      std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_reserved_results,
+      std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_extra_results);
+  Status IntegrateReservedH2DCopyDatas();
+  Status IntegrateExtraH2DCopyDatas();
+  Status IntegrateReservedUpdateDatas(
+      const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_reserved_results);
+  Status IntegrateExtraUpdateDatas(
+      const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_extra_results);
+
  private:
   uint32_t update_version_{2};
   std::vector<TaskInfoPtr> *task_list_ptr_{nullptr};
