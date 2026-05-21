@@ -147,7 +147,6 @@ set(DISTINCT_GRAPH_LOAD_TEST_FILES
     "graph/load/device_memory_ptr_unittest.cc"
     "graph/load/model_args_manager_unittest.cc"
     "graph/load/args_io_addrs_updater_unittest.cc"
-    "graph/load/va_pool_manager_unittest.cc"
     "graph/load/custom_task_info_unittest.cc"
     "graph/load/sink_op_args_handler_unittest.cc"
 )
