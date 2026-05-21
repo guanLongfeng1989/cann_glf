@@ -9,6 +9,7 @@
  */
 
 #include <chrono>
+#include <cstdio>
 #include <ctime>
 
 #include "acl_model_impl.h"
@@ -16,7 +17,7 @@
 #include "acl_model_router.h"
 
 namespace {
-void PrintAclmdlLoadFromFileEnterTime()
+void PrintAclmdlLoadEnterTime(const char_t *const apiName)
 {
     const auto now = std::chrono::system_clock::now();
     const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) %
@@ -24,9 +25,9 @@ void PrintAclmdlLoadFromFileEnterTime()
     const auto seconds = std::chrono::system_clock::to_time_t(now);
     std::tm localTime = {};
     (void)localtime_r(&seconds, &localTime);
-    printf("[GEPERFTRACE] aclmdlLoadFromFile enter time %02d:%02d::%02d:%03ld",
-                  localTime.tm_hour, localTime.tm_min, localTime.tm_sec,
-                  static_cast<long>(milliseconds.count()));
+    printf("[GEPERFTRACE] %s enter time %02d:%02d::%02d:%03ld\n", apiName,
+           localTime.tm_hour, localTime.tm_min, localTime.tm_sec, static_cast<long>(milliseconds.count()));
+    (void)fflush(stdout);
 }
 }  // namespace
 
@@ -147,7 +148,7 @@ aclDataBuffer *aclmdlGetDatasetBuffer(const aclmdlDataset *dataset, size_t index
 
 aclError aclmdlLoadFromFile(const char *modelPath, uint32_t *modelId)
 {
-    PrintAclmdlLoadFromFileEnterTime();
+    PrintAclmdlLoadEnterTime("aclmdlLoadFromFile");
     bool isOm2 = false;
     aclError ret = AclIsOm2ModelByPath(modelPath, &isOm2);
     if (ret != ACL_ERROR_NONE) {
@@ -347,6 +348,7 @@ aclError aclmdlBundleUnloadModel(uint32_t bundleId, uint32_t modelId)
 
 aclError aclmdlLoadFromMem(const void *model,  size_t modelSize, uint32_t *modelId)
 {
+    PrintAclmdlLoadEnterTime("aclmdlLoadFromMem");
     bool isOm2 = false;
     aclError ret = AclIsOm2ModelByData(model, modelSize, &isOm2);
     if (ret != ACL_ERROR_NONE) {
@@ -817,6 +819,7 @@ aclError aclmdlCreateAndGetOpDesc(uint32_t deviceId, uint32_t streamId,
 
 aclError aclmdlLoadWithConfig(const aclmdlConfigHandle *handle, uint32_t *modelId)
 {
+    PrintAclmdlLoadEnterTime("aclmdlLoadWithConfig");
     bool isOm2 = false;
     aclError ret = AclIsOm2ModelByConfig(handle, &isOm2);
     if (ret != ACL_ERROR_NONE) {
