@@ -114,6 +114,40 @@ ge::graphStatus InferCustomOpShape(InferShapeContext *context) {
   return ret;
 }
 
+ge::graphStatus InferCustomOpShapeKernel(KernelContext *context) {
+  const auto input_num = context->GetInputNum();
+  GE_ASSERT(input_num > 0U);
+  auto custom_op = context->GetInputValue<ge::BaseCustomOp *>(input_num - 1U);
+  GE_ASSERT_NOTNULL(custom_op);
+  auto shape_infer_op = dynamic_cast<ge::ShapeInferOp *>(custom_op);
+  if (shape_infer_op == nullptr) {
+    auto extend_context = reinterpret_cast<ExtendedKernelContext *>(context);
+    GE_ASSERT_NOTNULL(extend_context);
+    KLOGE("Failed to find custom ShapeInferOp for node %s(%s)", extend_context->GetNodeName(),
+          extend_context->GetNodeType());
+    return ge::GRAPH_FAILED;
+  }
+  auto ret = shape_infer_op->InferShape(reinterpret_cast<InferShapeContext *>(context));
+  if (ret != ge::GRAPH_SUCCESS) {
+    auto extend_context = reinterpret_cast<ExtendedKernelContext *>(context);
+    GE_ASSERT_NOTNULL(extend_context);
+    KLOGE("Infer custom op shape failed for node %s(%s), error-code %u", extend_context->GetNodeName(),
+          extend_context->GetNodeType(), ret);
+    return ret;
+  }
+  auto extend_context = reinterpret_cast<ExtendedKernelContext *>(context);
+  GE_ASSERT_NOTNULL(extend_context);
+  const auto compute_node_info = extend_context->GetComputeNodeInfo();
+  GE_ASSERT_NOTNULL(compute_node_info);
+  ret = TransformAllOutputsShape(compute_node_info, context);
+  if (ret != ge::GRAPH_SUCCESS) {
+    KLOGE("Failed to transfer custom op output shape for node %s(%s), error-code %u",
+          extend_context->GetNodeName(), extend_context->GetNodeType(), ret);
+    return ret;
+  }
+  return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus LoadShapeRuleFromJson(KernelContext *context) {
   const auto input_num = context->GetInputNum();
   GE_ASSERT_EQ(input_num, 1U);
@@ -301,6 +335,9 @@ ge::graphStatus InferShape(KernelContext *context) {
 }
 
 REGISTER_KERNEL(InferShape).RunFunc(InferShape).OutputsCreator(BuildInferShapeOutputs)
+    .TracePrinter(InferShapeKernelTrace);
+
+REGISTER_KERNEL(InferCustomOpShape).RunFunc(InferCustomOpShapeKernel).OutputsCreator(BuildInferShapeOutputs)
     .TracePrinter(InferShapeKernelTrace);
 
 inline ge::graphStatus BuildLoadShapeRuleOutputs(const ge::FastNode *node, KernelContext *context) {
