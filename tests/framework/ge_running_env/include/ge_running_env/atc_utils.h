@@ -13,6 +13,8 @@
 #include <gtest/gtest.h>
 #include "api/atc/cmd_flag_info.h"
 #include "common/context/local_context.h"
+#include "graph/ge_local_context.h"
+#include "graph/ge_global_options.h"
 
 // 这些选项的值是定义在main_impl.cc的全局变量，全局变量的值会影响到每个用例的执行，所以如果用例里面有
 // 新用到的选项，需要在TearDown()函数里面恢复到main_impl.cc中定义的默认值； 注；TearDown是每个用例执行
@@ -65,6 +67,9 @@ DECLARE_string(tiling_schedule_optimize);
 DECLARE_string(atomic_clean_policy);
 DECLARE_string(status_check);
 DECLARE_string(input_shape_range);
+
+DECLARE_string(oo_level);
+DECLARE_string(cluster_config);
 
 // Atc基类，涉及atc入口的可以继承此类
 class AtcTest : public testing::Test {
@@ -123,6 +128,15 @@ class AtcTest : public testing::Test {
     FLAGS_atomic_clean_policy = "0";
     FLAGS_status_check = "0";
     FLAGS_input_shape_range = "";
+    FLAGS_oo_level = "O3";
+    FLAGS_cluster_config = "";
+    // 清理通过 GELib::InnerInitialize 累积的全局选项
+    // GELib::InnerInitialize 在 GetMutableGlobalOptions() 中 MERGE 而非替换
+    // GELib::Finalize 仅擦除 ENABLE_SINGLE_STREAM，其余残留导致跨测试干扰
+    ge::GetMutableGlobalOptions().clear();
+    ge::GetThreadLocalContext().SetGlobalOption({});
+    ge::GetThreadLocalContext().SetSessionOption({});
+    ge::GetThreadLocalContext().SetGraphOption({});
   }
 };
 #endif  // AIR_CXX_TESTS_FRAMEWORK_GE_RUNNING_ENV_INCLUDE_GE_RUNNING_ENV_ATC_UTILS_H_
