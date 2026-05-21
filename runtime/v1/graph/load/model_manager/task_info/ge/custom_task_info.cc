@@ -220,8 +220,6 @@ Status CustomTaskInfo::Distribute() {
 
   GE_ASSERT_SUCCESS(InitArgsIoAddrsUpdater());
 
-  PopulateVaPoolArgsInfo();
-
   input_count_ = input_data_addrs_.size();
   output_count_ = output_data_addrs_.size();
 
@@ -255,9 +253,9 @@ gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(gert::AnnotatedKernelA
 
   SaveSlotDescs(args.GetSlotDescs());
 
-  auto &va_pool = davinci_model_->GetVaPoolManager();
-  AllocationResult result;
-  GE_ASSERT_SUCCESS(va_pool.Allocate(args.GetSize(), result));
+  ArgsAllocationResult result;
+  GE_ASSERT_SUCCESS(davinci_model_->GetModelArgsManager().AllocateArgsTable(
+      args.GetSize(), args_placement_, result));
 
   std::memcpy(result.host_addr, args.GetData(), args.GetSize());
 
@@ -268,12 +266,12 @@ gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(gert::AnnotatedKernelA
   kernel_args_host_vec_.push_back(host_args);
 
   gert::KernelArgs device_args;
-  device_args.args_data = result.va_ptr;
+  device_args.args_data = reinterpret_cast<void*>(result.device_addr);
   device_args.args_size = args.GetSize();
   device_args.placement = gert::Placement::kPlacementDevice;
   kernel_args_device_vec_.push_back(device_args);
 
-  segment_id_vec_.push_back(result.segment_id);
+  args_allocation_results_.push_back(result);
   annotated_args_vec_.push_back(&args);
 
   args_size_ += args.GetSize();
@@ -284,9 +282,9 @@ gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(gert::AnnotatedKernelA
 gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_t args_size) {
   GE_ASSERT_TRUE(host_args != nullptr && args_size != 0U && davinci_model_ != nullptr);
 
-  auto &va_pool = davinci_model_->GetVaPoolManager();
-  AllocationResult result;
-  GE_ASSERT_SUCCESS(va_pool.Allocate(args_size, result));
+  ArgsAllocationResult result;
+  GE_ASSERT_SUCCESS(davinci_model_->GetModelArgsManager().AllocateArgsTable(
+      args_size, args_placement_, result));
 
   std::memcpy(result.host_addr, host_args, args_size);
 
@@ -297,12 +295,12 @@ gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_
   kernel_args_host_vec_.push_back(host_args_entry);
 
   gert::KernelArgs device_args;
-  device_args.args_data = result.va_ptr;
+  device_args.args_data = reinterpret_cast<void*>(result.device_addr);
   device_args.args_size = args_size;
   device_args.placement = gert::Placement::kPlacementDevice;
   kernel_args_device_vec_.push_back(device_args);
 
-  segment_id_vec_.push_back(result.segment_id);
+  args_allocation_results_.push_back(result);
   annotated_args_vec_.push_back(nullptr);
 
   args_size_ += args_size;
@@ -319,18 +317,8 @@ const std::vector<gert::KernelArgs>& CustomTaskInfo::GetKernelArgsVec(gert::Plac
 }
 
 const std::vector<VaPoolArgsInfo>& CustomTaskInfo::GetVaPoolArgsInfo() const {
-  return va_pool_args_info_;
-}
-
-void CustomTaskInfo::PopulateVaPoolArgsInfo() {
-  for (size_t i = 0U; i < kernel_args_host_vec_.size(); ++i) {
-    VaPoolArgsInfo info;
-    info.segment_id = segment_id_vec_[i];
-    info.args_size = kernel_args_host_vec_[i].args_size;
-    info.host_addr = kernel_args_host_vec_[i].args_data;
-    info.device_addr = kernel_args_device_vec_[i].args_data;
-    va_pool_args_info_.push_back(info);
-  }
+  static const std::vector<VaPoolArgsInfo> empty_info;
+  return empty_info;
 }
 
 Status CustomTaskInfo::UpdateHostArgs(void* base_addr, size_t mem_size) {

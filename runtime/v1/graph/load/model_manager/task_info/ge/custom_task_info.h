@@ -98,9 +98,7 @@ private:
    
    gert::KernelArgs* MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
    
-   void PopulateVaPoolArgsInfo();
-   
-   graphStatus UpdateHostArgsImpl(uint64_t* active_mem_base_addr, size_t size);
+graphStatus UpdateHostArgsImpl(uint64_t* active_mem_base_addr, size_t size);
   
   DavinciModel *davinci_model_{};
   uint32_t task_id_{0U};
@@ -130,7 +128,6 @@ private:
   size_t args_size_ = 0;
   std::vector<void *> ws_vec_;
   std::vector<uintptr_t> ws_addr_vec_;
-  std::vector<VaPoolArgsInfo> va_pool_args_info_;
 };
 }  // namespace ge
 #endif  // CANN_GRAPH_ENGINE_EAGER_TASK_INFO_H

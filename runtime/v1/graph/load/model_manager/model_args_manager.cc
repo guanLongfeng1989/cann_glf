@@ -1794,18 +1794,28 @@ Status ModelArgsManager::OnTaskDistributed(const size_t task_index, const TaskIn
   return SUCCESS;
 }
 ModelArgsManager::TriggerTypesToPolicies ModelArgsManager::GenerateTriggerTypesToCorrespondingUpdatePolicies() const {
+  TriggerTypesToPolicies result;
   if (davinci_model_->IsFeatureBaseRefreshable()) {
-    return {
-        SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kInitOneTime},
-        SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdateFmAndModelIo, kInitOneTime},
-        SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime},
-        SmallVector<UpdatePolicy, kUpdatePolicyEnd>{KUpdateHostInput, kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime}};
+    result[0].push_back(kInitOneTime);
+    result[1].push_back(kUpdateFmAndModelIo);
+    result[1].push_back(kInitOneTime);
+    result[2].push_back(kUpdateModelIo);
+    result[2].push_back(kUpdateFmAndModelIo);
+    result[2].push_back(kInitOneTime);
+    result[3].push_back(KUpdateHostInput);
+    result[3].push_back(kUpdateModelIo);
+    result[3].push_back(kUpdateFmAndModelIo);
+    result[3].push_back(kInitOneTime);
   } else {
-    return {SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kInitOneTime},
-            SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdatePolicyEnd},
-            SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdateModelIo, kInitOneTime},
-            SmallVector<UpdatePolicy, kUpdatePolicyEnd>{KUpdateHostInput, kUpdateModelIo, kInitOneTime}};
+    result[0].push_back(kInitOneTime);
+    result[1].push_back(kUpdatePolicyEnd);
+    result[2].push_back(kUpdateModelIo);
+    result[2].push_back(kInitOneTime);
+    result[3].push_back(KUpdateHostInput);
+    result[3].push_back(kUpdateModelIo);
+    result[3].push_back(kInitOneTime);
   }
+  return result;
 }
 
 Status ModelArgsManager::GetHostInputMem(uint64_t &host_addr, uint64_t &device_addr, uint64_t &len) {
