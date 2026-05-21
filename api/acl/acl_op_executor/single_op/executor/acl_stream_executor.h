@@ -15,7 +15,7 @@
 #include <map>
 
 #include "types/acl_op_inner.h"
-#include "acl_resource_manager.h"
+#include "acl_op_exec_resource_manager.h"
 #include "single_op/compile/op_kernel_selector.h"
 #include "acl_op_task.h"
 
