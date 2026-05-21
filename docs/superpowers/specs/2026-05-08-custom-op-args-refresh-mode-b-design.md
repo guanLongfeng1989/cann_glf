@@ -16,7 +16,6 @@
 
 **不包括**：
 - Mode A（AnnotatedKernelArgs自动刷新）设计（已在Mode A文档中描述）
-- VaPoolManager实现细节（已在Mode A文档中描述）
 - ModelArgsManager统一刷新机制（已有实现）
 
 ---
@@ -74,13 +73,12 @@ GE作为CANN栈的核心组件，与以下模块交互：
 ### 依赖关系
 
 1. **Mode A基础设施复用**：
-   - VaPoolManager（VA池管理）
+   - ArgsHandler（args内存管理）
    - ArgsIoAddrsUpdater（allocation_id映射建立）
    - ModelArgsManager（刷新策略管理）
 
 2. **Runtime依赖**：
-   - aclrtReserveMemAddress（VA地址预留）
-   - aclrtMapMem（VA→PA映射）
+   - aclrtLaunchKernelV2（kernel launch）
    - rtDevVA2PA（动态刷新PA）
 
 3. **Compiler依赖**：
@@ -152,10 +150,9 @@ classDiagram
         -args_update_op_ ArgsUpdateSinkableOp*
         -kernel_args_host_vec_ vector_KernelArgs
         -kernel_args_device_vec_ vector_KernelArgs
-        -segment_id_vec_ vector_uint32_t
-        -annotated_args_vec_ vector_AnnotatedKernelArgs_ptr
-        +MallocAndSetDevArgsImpl(AnnotatedKernelArgs args) KernelArgs&
-        +MallocAndSetDevArgsImpl(void host_args, size_t args_size) KernelArgs&
+        -args_allocation_results_ vector_ArgsAllocationResult
+        +MallocAndSetDevArgsImpl(AnnotatedKernelArgs args) KernelArgs*
+        +MallocAndSetDevArgsImpl(void host_args, size_t args_size) KernelArgs*
         +UpdateHostArgs(uint64_t addr, size_t size) graphStatus
         +Distribute() Status
     }
@@ -304,7 +301,7 @@ sequenceDiagram
         TaskInfo->>Op: Execute eager_context
     end
 
-    %% Execute phase
+%% Execute phase
     rect rgb(240, 220, 200)
         Note over Op: Execute phase
         Op->>Op: construct args buffer buf size
@@ -312,16 +309,13 @@ sequenceDiagram
         Ctx->>Handler: MallocAndSetDevArgs buf size
         Handler->>SinkHandler: MallocAndSetDevArgs
         SinkHandler->>TaskInfo: MallocAndSetDevArgsImpl buf size
-        TaskInfo->>VaPool: Allocate args_size
-        VaPool-->>TaskInfo: return va_ptr host_addr size segment_id
-        TaskInfo->>TaskInfo: memcpy_s host_addr buf size
-        TaskInfo->>TaskInfo: push_back to kernel_args vectors
-        TaskInfo-->>SinkHandler: return device_args_ref
-        SinkHandler-->>Handler: return device_args_ref
-        Handler-->>Ctx: return device_args_ref
-        Ctx-->>Op: return device_args_ref
+        TaskInfo->>TaskInfo: davinci_model AllocateArgsTable
+        TaskInfo-->>SinkHandler: return device_args_ptr
+        SinkHandler-->>Handler: return device_args_ptr
+        Handler-->>Ctx: return device_args_ptr
+        Ctx-->>Op: return device_args_ptr
         Op->>Ctx: GetStream to stream
-        Op->>Op: aclrtLaunchKernelV2 func dim dev_args.args_data size cfg stream
+        Op->>Op: aclrtLaunchKernelV2 func dim dev_args args_data size cfg stream
     end
 
     %% UpdateHostArgs phase execution time
@@ -355,11 +349,11 @@ flowchart TB
         A4["operator Execute"]
     end
 
-    subgraph Malloc["MallocAndSetDevArgs phase"]
-        B1["VaPoolManager::Allocate"]
+subgraph Malloc["MallocAndSetDevArgs phase"]
+        B1["davinci_model AllocateArgsTable"]
         B2["memcpy_s host_addr buf size"]
-        B3["push_back to kernel_args_host_vec_ kernel_args_device_vec_"]
-        B4["return device_args_ref"]
+        B3["push_back to kernel_args_host_vec_ kernel_args_device_vec_ args_allocation_results_"]
+        B4["return device_args_ptr"]
         B5["operator aclrtLaunchKernelV2"]
     end
 
@@ -381,166 +375,9 @@ flowchart TB
 
 # 共用基础设施（Mode A/B共用）
 
-本章节描述 Mode A 和 Mode B 共用的基础设施，包括 VaPoolManager、KernelLauncher、KernelArgs、AdditionalOutput 等。这些特性在 Mode A 文档中首次设计，Mode B 复用并扩展。
+本章节描述 Mode A 和 Mode B 共用的基础设施，包括 ArgsHandler、KernelArgs、AdditionalOutput 等。
 
-## 特性1：VaPoolManager基础设施
-
-### 整体介绍
-
-VaPoolManager负责管理VA池的生命周期，**功能单一**：只负责地址分配，不区分default/extended segment，所有segment地位相同。H2D由外部（ModelArgsManager）负责。
-
-### 功能需求
-
-#### 功能需求1：VA池预留与初始化
-
-**介绍**：在ModelArgsManager::ParseModelTaskDef中检测自定义算子后，调用VaPoolManager::Init预留初始VA空间。Init不再需要built_in_total_len参数。**所有args（内置算子+自定义算子）统一从VaPoolManager申请**。
-
-**输入**：
-| 输入项 | 来源 | 说明 |
-|--------|------|------|
-| device_id | DavinciModel | 当前设备ID |
-| initial_pool_size | 框架配置 | 初始VA池大小（由外部指定） |
-
-**处理**：
-```
-ParseModelTaskDef:
-  检测 task.type == MODEL_TASK_CUSTOM_KERNEL
-  if (有custom op):
-    davinci_model_->GetVaPoolManager().Init(device_id, initial_pool_size)
-      → aclrtReserveMemAddress(initial_pool_size) → va_base
-      → MakeUnique<uint8_t[]>(initial_pool_size) → host_args
-      → va_used_offset = 0
-      → host_used_offset = 0
-```
-
-**输出**：
-| 输出项 | 目标 | 说明 |
-|--------|------|------|
-| VA基址 | VaPoolManager | 连续VA空间，不消耗物理内存 |
-| host buffer | VaPoolManager | 对应host侧args buffer |
-| args_table_segment_id | ModelArgsManager | **内置算子args所在的segment_id（ParseModelTaskDef时获取，用于后续地址合并判断）** |
-
-**args_table_segment_id定义**：
-- ParseModelTaskDef阶段，VaPoolManager初始化并分配内置算子args
-- 此时获取的segment_id（通常是0）即为args_table_segment_id
-- args_table_segment_id用于ModelArgsManager判断哪些自定义算子地址需要合并到args_table H2D流程
-- 判断逻辑：segment_id == args_table_segment_id → AppendCustomOpPartition
-
-#### 功能需求2：VA地址分配
-
-**介绍**：所有args（内置算子+自定义算子）统一通过VaPoolManager::Allocate申请。Allocate返回host_addr、device_addr、size、segment_id，外部通过segment_id管理和合并地址。
-
-**输入**：
-| 输入项 | 来源 | 说明 |
-|--------|------|------|
-| size | ModelArgsManager/CustomTaskInfo | 申请的字节大小 |
-
-**处理**：
-```
-VaPoolManager::Allocate(size, result):
-  → 当前段剩余空间检查
-  → if (不够): ExpandWithNewSegment(size)
-  → result.va_ptr = va_base + va_used_offset
-  → result.host_addr = host_args_ptr + host_used_offset
-  → result.size = size
-  → result.segment_id = segments_.size() - 1
-  → va_used_offset += size
-  → host_used_offset += size
-  → return SUCCESS
-```
-
-**输出**：
-| 输出项 | 目标 | 说明 |
-|--------|------|------|
-| va_ptr | AllocationResult | device侧地址（rt model捕获） |
-| host_addr | AllocationResult | host侧地址（刷新写入） |
-| size | AllocationResult | 分配的大小（记录分配实际大小，便于后续扩展如对齐） |
-| segment_id | AllocationResult | 所属segment（用于外部合并地址） |
-
-**AllocationResult.size字段说明**：
-- 记录VaPoolManager分配的实际大小（当前与请求大小相同）
-- 便于后续扩展（如对齐、内存池管理等）
-- CustomTaskInfo可通过size字段确认分配大小，无需额外存储args_size
-
-#### 功能需求3：PA绑定
-
-**介绍**：所有算子Distribute完成后，调用BindAllPhysicalMemory统一绑定PA。绑定所有segment的已分配部分（va_used_offset），不区分default/extended。
-
-**处理**：
-```
-DavinciModel::DistributeTask后:
-  VaPoolManager::BindAllPhysicalMemory()
-    → 遍历所有segment:
-      → aclrtMallocPhysical(va_used_offset)
-      → aclrtMapMem(va_base, physical_mem)
-```
-
-**输出**：
-| 输出项 | 目标 | 说明 |
-|--------|------|------|
-| 物理内存绑定 | VaPoolManager | VA→PA映射完成，地址可访问 |
-
-### VaPoolManager核心接口（重构后）
-
-```cpp
-class VaPoolManager {
- public:
-  VaPoolManager() = default;
-  ~VaPoolManager();
-  
-  // 初始化：预留初始VA空间
-  Status Init(uint32_t device_id, size_t initial_pool_size);
-  
-  // 统一分配接口
-  struct AllocationResult {
-    void *va_ptr = nullptr;      // device地址
-    void *host_addr = nullptr;   // host地址
-    size_t size = 0;             // 分配的大小
-    uint32_t segment_id = 0;     // 所属segment（用于外部合并地址）
-  };
-  Status Allocate(size_t size, AllocationResult &result);
-  
-  // 绑定所有segment的物理内存
-  Status BindAllPhysicalMemory();
-  
-  // 释放资源
-  void Release();
-};
-```
-
-**删除的接口（重构移除）**：
-- `GetDefaultSegInfo()` - 不暴露segment概念
-- `GetSegDefaultUsedOffset()` - 不暴露segment偏移概念
-- `GetBuiltInTotalLen()` - 不感知built_in vs custom_op
-- `H2DExtendedSegments()` - H2D由外部负责
-- `HasCustomOp()` - 不感知是否有custom_op
-
-### 关键数据结构
-
-```cpp
-struct VaPoolSegment {
-  void *va_base = nullptr;
-  size_t va_size = 0;
-  size_t va_used_offset = 0;
-  std::unique_ptr<uint8_t[]> host_args;
-  uint8_t *host_args_ptr = nullptr;
-  size_t host_args_size = 0;
-  size_t host_used_offset = 0;
-  void *physical_mem = nullptr;
-  bool bound = false;
-};
-
-struct AllocationResult {
-  void *va_ptr = nullptr;      // device地址
-  void *host_addr = nullptr;   // host地址
-  size_t size = 0;             // 分配的大小
-  uint32_t segment_id = 0;     // 所属segment
-};
-```
-
----
-
-## 特性2：ArgsHandler基类与双模式重载
+## 特性1：ArgsHandler基类与双模式重载
 
 ### 整体介绍
 
@@ -559,10 +396,10 @@ class ArgsHandler {
   virtual ~ArgsHandler() = default;
   
   // Mode A: AnnotatedKernelArgs（框架记录slot信息，ModelArgsManager刷新）
-  virtual KernelArgs& MallocAndSetDevArgs(AnnotatedKernelArgs &args) = 0;
+  virtual KernelArgs* MallocAndSetDevArgs(AnnotatedKernelArgs &args) = 0;
   
   // Mode B: void* + size（算子自主管理args内容）
-  virtual KernelArgs& MallocAndSetDevArgs(void *host_args, size_t args_size) = 0;
+  virtual KernelArgs* MallocAndSetDevArgs(void *host_args, size_t args_size) = 0;
   
   // 获取所有KernelArgs（UpdateHostArgs时使用）
   virtual const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const = 0;
@@ -570,7 +407,7 @@ class ArgsHandler {
 ```
 
 **关键设计**：
-- 返回`KernelArgs&`引用，框架管理args生命周期
+- 返回`KernelArgs*`指针，框架管理args生命周期
 - 支持多次malloc，内部用vector存储
 - GetKernelArgs返回vector引用（UpdateHostArgs遍历所有args）
 
@@ -582,12 +419,12 @@ class SinkOpArgsHandler : public ArgsHandler {
   explicit SinkOpArgsHandler(CustomTaskInfo *task_info) : task_info_(task_info) {}
   
   // Mode A重载
-  KernelArgs& MallocAndSetDevArgs(AnnotatedKernelArgs &args) override {
+  KernelArgs* MallocAndSetDevArgs(AnnotatedKernelArgs &args) override {
     return task_info_->MallocAndSetDevArgsImpl(args);
   }
   
   // Mode B重载
-  KernelArgs& MallocAndSetDevArgs(void *host_args, size_t args_size) override {
+  KernelArgs* MallocAndSetDevArgs(void *host_args, size_t args_size) override {
     return task_info_->MallocAndSetDevArgsImpl(host_args, args_size);
   }
   
@@ -608,10 +445,10 @@ class SinkOpArgsHandler : public ArgsHandler {
 class CustomTaskInfo : public TaskInfo {
  public:
   // Mode A重载
-  KernelArgs& MallocAndSetDevArgsImpl(AnnotatedKernelArgs &args);
+  KernelArgs* MallocAndSetDevArgsImpl(AnnotatedKernelArgs &args);
   
   // Mode B重载
-  KernelArgs& MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
+  KernelArgs* MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
   
   // 获取KernelArgs vector
   const std::vector<KernelArgs>& GetKernelArgsVec(Placement placement) const;
@@ -623,11 +460,8 @@ class CustomTaskInfo : public TaskInfo {
   std::vector<KernelArgs> kernel_args_host_vec_;
   std::vector<KernelArgs> kernel_args_device_vec_;
   
-  // Segment ID存储（支持多次malloc）
-  std::vector<uint32_t> segment_id_vec_;
-  
-  // AnnotatedKernelArgs指针存储（Mode A专用）
-  std::vector<AnnotatedKernelArgs*> annotated_args_vec_;
+  // Args分配结果（用于 IntegrateCustomOpArgs）
+  std::vector<ArgsAllocationResult> args_allocation_results_;
 };
 ```
 
@@ -637,22 +471,21 @@ Mode A:
   ctx->MallocAndSetDevArgs(AnnotatedKernelArgs)
     → SinkOpArgsHandler::MallocAndSetDevArgs(args)
       → CustomTaskInfo::MallocAndSetDevArgsImpl(args)  // Mode A重载
-        → VaPoolManager::Allocate(args.GetSize(), result)
+        → davinci_model_->AllocateArgsTable(args.GetSize(), args_placement_, result)
         → memcpy_s(result.host_addr, args.GetData(), args.GetSize())
-        → push_back to vectors
-        → annotated_args_vec_.push_back(&args)  // 记录AnnotatedKernelArgs
-        → return kernel_args_device_vec_.back()
-  算子拿到device args后调用aclrtLaunchKernelV2
+        → push_back to vectors + args_allocation_results_
+        → return &kernel_args_device_vec_.back()
+  算子拿到device args指针后调用aclrtLaunchKernelV2
 
 Mode B:
   ctx->MallocAndSetDevArgs(buf, size)
     → SinkOpArgsHandler::MallocAndSetDevArgs(buf, size)
       → CustomTaskInfo::MallocAndSetDevArgsImpl(buf, size)  // Mode B重载
-        → VaPoolManager::Allocate(size, result)
+        → davinci_model_->AllocateArgsTable(size, args_placement_, result)
         → memcpy_s(result.host_addr, buf, size)
-        → push_back to vectors
-        → return kernel_args_device_vec_.back()
-  算子拿到device args后调用aclrtLaunchKernelV2
+        → push_back to vectors + args_allocation_results_
+        → return &kernel_args_device_vec_.back()
+  算子拿到device args指针后调用aclrtLaunchKernelV2
 ```
 
 ---
@@ -759,61 +592,7 @@ for (size_t i = 0; i < host_args_vec.size(); ++i) {
 
 ---
 
-## 特性5：内置算子Args统一分配流程（架构补全）
-
-### 整体介绍
-
-本特性补全架构缺失：**有自定义算子时，所有args（内置算子+自定义算子）统一从VaPoolManager申请**；无自定义算子时保持原有流程。
-
-### ParseModelTaskDef检测自定义算子
-
-```cpp
-Status ModelArgsManager::ParseModelTaskDef(...) {
-  // 新增：检测是否有自定义算子
-  has_custom_op_ = false;
-  custom_op_estimate_size_ = 0;
-  
-  for (size_t i = 0; i < task_size; ++i) {
-    if (task_def.type() == MODEL_TASK_CUSTOM_KERNEL) {
-      has_custom_op_ = true;
-      custom_op_estimate_size_ += 4UL * 1024UL;  // 预估每个算子4KB
-    }
-  }
-  // 原有逻辑...
-}
-```
-
-### AllocModelArgs分配方式选择
-
-```cpp
-Status ModelArgsManager::AllocModelArgs(...) {
-  for (pli in ArgsPlacement::kEnd) {
-    // host allocation（不变）
-    placed_model_args.model_args_host_addr = MakeUnique<uint8_t[]>(len);
-    
-    // device allocation（新增分支）
-    if (has_custom_op_ && pli == kArgsPlacementHbm) {
-      // 从VaPoolManager申请
-      AllocationResult va_result;
-      va_pool.Allocate(len, va_result);
-      placed_model_args.model_args_device_addr = va_result.va_ptr;
-      
-      // 记录args_table_segment_id
-      if (args_table_segment_id_ == 0) {
-        args_table_segment_id_ = va_result.segment_id;
-      }
-    } else {
-      // 原有流程：MallocDynamicMemory
-      model_args_device_addr = MallocDynamicMemory(len, memory_type);
-      placed_model_args.model_args_device_addr = model_args_device_addr;
-    }
-  }
-}
-```
-
----
-
-## 特性6：ModelArgsManager刷新集成（共用部分）
+## 特性4：ModelArgsManager刷新集成（共用部分）
 
 ### 整体介绍
 
@@ -885,11 +664,10 @@ classDiagram
         -args_io_addrs_updater_ ArgsIoAddrsUpdater
         -kernel_args_host_vec_ vector_KernelArgs
         -kernel_args_device_vec_ vector_KernelArgs
-        -segment_id_vec_ vector_uint32_t
-        -annotated_args_vec_ vector_AnnotatedKernelArgs_ptr
-        +MallocAndSetDevArgsImpl(AnnotatedKernelArgs args) KernelArgs&
-        +MallocAndSetDevArgsImpl(void host_args, size_t args_size) KernelArgs&
-        +GetKernelArgsVec(Placement placement) const vector_KernelArgs&
+        -args_allocation_results_ vector_ArgsAllocationResult
+        +MallocAndSetDevArgsImpl(AnnotatedKernelArgs args) KernelArgs*
+        +MallocAndSetDevArgsImpl(void host_args, size_t args_size) KernelArgs*
+        +GetKernelArgsVec(Placement placement) const vector_KernelArgs*
         +Distribute() Status
     }
     CustomTaskInfo *-- SinkOpArgsHandler : args_handler_
@@ -908,33 +686,6 @@ classDiagram
         kPlacementDevice
     }
     KernelArgs --> Placement : placement
-    
-    class VaPoolManager {
-        -segments_ vector_VaPoolSegment
-        -device_id_ uint32_t
-        +Init(uint32_t device_id, size_t size) Status
-        +Allocate(size_t size, AllocationResult result) Status
-        +BindAllPhysicalMemory() Status
-        +Release() void
-    }
-    class VaPoolSegment {
-        +va_base void_ptr
-        +va_size size_t
-        +va_used_offset size_t
-        +host_args unique_ptr_uint8_t_array
-        +host_args_ptr uint8_t_ptr
-        +host_used_offset size_t
-        +physical_mem void_ptr
-        +bound bool
-    }
-    class AllocationResult {
-        +va_ptr void*
-        +host_addr void*
-        +size size_t
-        +segment_id uint32_t
-    }
-    VaPoolManager o-- VaPoolSegment : segments_
-    VaPoolManager ..> AllocationResult : Allocate
     
     class ArgsIoAddrsUpdater {
         -mem_allocs vector_MemAllocationAndOffset
@@ -959,12 +710,11 @@ classDiagram
 
 | 特性 | Mode A使用 | Mode B使用 | 共用程度 |
 |------|-----------|-----------|---------|
-| VaPoolManager | ✅ VA池分配 | ✅ VA池分配 | 100%共用 |
 | ArgsHandler | ✅ AnnotatedKernelArgs重载 | ✅ void* + size重载 | 基类共用，子类行为不同 |
 | KernelArgs结构体 | ✅ MallocAndSetDevArgs返回 | ✅ MallocAndSetDevArgs返回 | 100%共用 |
 | AdditionalOutput | ✅ kWorkSpace | ✅ kWorkSpace | 100%共用（仅workspace） |
 | ArgsIoAddrsUpdater | ✅ allocation_id映射（I/O） | ✅ allocation_id映射（I/O+Workspace） | 基类共用，Init参数不同 |
-| ModelArgsManager刷新集成 | ✅ RegisterCustomOpRefreshInfos（Mode A特有） | ✅ 触发UpdateHostArgs | 地址合并/H2D共用，刷新触发方式不同 |
+| ModelArgsManager刷新集成 | ✅ IntegrateCustomOpArgs集成 | ✅ 触发UpdateHostArgs | 预留/额外分配共用，刷新触发方式不同 |
 
 ---
 
@@ -1047,15 +797,15 @@ class MyOp : public EagerExecuteOp, public ArgsUpdateSinkableOp {
     void *buf = PrepareArgsBuffer();  // 算子自定义方法
     size_t size = GetArgsSize();      // args 大小
 
-    // 4. 调用 MallocAndSetDevArgs（框架分配VA + H2D拷贝）
-    KernelArgs& dev_args = ctx->MallocAndSetDevArgs(buf, size);
+    // 4. 调用 MallocAndSetDevArgs（框架分配内存 + H2D拷贝）
+    KernelArgs* dev_args = ctx->MallocAndSetDevArgs(buf, size);
     
     // 5. 获取执行流
     rtStream stream = ctx->GetStream();
 
     // 6. 算子自己调用 aclrtLaunchKernelV2
     graphStatus ret = aclrtLaunchKernelV2(func, block_dim, 
-                                           dev_args.args_data, size, 
+                                           dev_args->args_data, size, 
                                            nullptr, stream);
     if (ret != ACL_SUCCESS) {
       GELOGE(ret, "Launch kernel failed");
@@ -1254,7 +1004,7 @@ graphStatus MyOp::UpdateHostArgs(UpdateArgsContext *ctx) override {
 
 #### 1. 介绍
 
-Mode B算子通过 `MallocAndSetDevArgs(buf, size)` 调用 ArgsHandler，返回 `KernelArgs&` 引用（device args）。算子拿到device args后自己调用aclrtLaunchKernelV2。
+Mode B算子通过 `MallocAndSetDevArgs(buf, size)` 调用 ArgsHandler，返回 `KernelArgs*` 指针（device args）。算子拿到device args指针后自己调用aclrtLaunchKernelV2。
 
 #### 2. 输入
 
@@ -2712,3 +2462,9 @@ UpdateHostArgs:
 **重构人**：Agent + 用户
 **重构结论**：Args管理与Launch分离，算子获得更多launch控制权，框架职责简化
 | kernel_args结构体 | args_buf→args_data + reserved[4] + 构造函数 |
+---
+
+**文档版本**：v2.0（删除 VaPoolManager，使用 AllocateArgsTable）
+**创建日期**：2026-05-08
+**更新日期**：2026-05-21（同步代码实现：删除 VaPoolManager，使用 ModelArgsManager::AllocateArgsTable）
+
