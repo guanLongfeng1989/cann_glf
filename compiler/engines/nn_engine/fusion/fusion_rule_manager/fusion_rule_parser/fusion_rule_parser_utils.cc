@@ -14,7 +14,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 
 using std::string;
 using std::vector;

@@ -17,7 +17,7 @@
 #include "common/fe_inner_error_codes.h"
 #include "common/fe_log.h"
 #include "common/fe_utils.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "ops_store/op_kernel_info.h"
 #include "graph/types.h"
 #include "transfer_shape_according_to_format.h"

@@ -14,7 +14,7 @@
 #include "util/dvpp_error_code.h"
 #include "util/dvpp_log.h"
 #include "util/json_file_operator.h"
-#include "util/util.h"
+#include "util/dvpp_util.h"
 #include "graph/types.h"
 #include "yuv_subformat.h"
 #include "graph/utils/op_desc_utils_ex.h"

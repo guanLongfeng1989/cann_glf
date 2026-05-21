@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef FUSION_ENGINE_INC_OPS_STORE_OPS_KERNEL_MANAGER_H_
-#define FUSION_ENGINE_INC_OPS_STORE_OPS_KERNEL_MANAGER_H_
+#ifndef NN_OPS_KERNEL_MANAGER_H_
+#define NN_OPS_KERNEL_MANAGER_H_
 
 #include <string>
 #include <map>
@@ -69,4 +69,4 @@ private:
   std::mutex ops_kernel_manager_lock_;
 };
 }  // namespace fe
-#endif  // FUSION_ENGINE_INC_OPS_STORE_OPS_KERNEL_MANAGER_H_
+#endif  // NN_OPS_KERNEL_MANAGER_H_

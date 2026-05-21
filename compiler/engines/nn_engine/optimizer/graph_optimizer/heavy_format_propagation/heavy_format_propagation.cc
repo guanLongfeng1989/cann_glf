@@ -18,7 +18,7 @@
 #include "common/platform_utils.h"
 #include "graph/utils/node_utils.h"
 #include "expand_dimension.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "graph_optimizer/dynamic_shape_optimizer/fuzzy_compiler/input_node_generalize.h"
 #include "graph_optimizer/graph_fusion/fusion_pass_manager/builtin_pass/refresh_cube_c0_fusion_pass.h"
 #include "register/graph_optimizer/fusion_common/unknown_shape_utils.h"

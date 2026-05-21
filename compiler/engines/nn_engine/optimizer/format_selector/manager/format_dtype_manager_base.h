@@ -14,7 +14,7 @@
 #include "common/fe_utils.h"
 #include "common/fe_op_info_common.h"
 #include "common/util/op_info_util.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "format_selector/builtin/format_dtype_op_builtin_selector.h"
 #include "format_selector/op_customize/format_dtype_op_customize_selector.h"
 #include "format_selector/op_kernel/format_dtype_op_kernel_selector.h"

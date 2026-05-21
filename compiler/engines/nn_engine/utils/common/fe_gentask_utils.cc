@@ -302,7 +302,7 @@ Status ProcessFftsPlusTask(const gert::ExeResGenerationContext* context, domi::T
         arg_descs[insert_idx + 1].addr_type = ge::AddrType::TILING_CONTEXT;
         arg_descs[insert_idx + 1].ir_idx = static_cast<int32_t>(ge::TilingContextSubType::TILING_DATA);
       } else {
-        // 插入一个新的
+        // 插入一个新�?
         FE_LOGD("Node [%s, %s] inserted new after workspace", op_name, op_type);
         arg_descs.insert(arg_descs.begin() + insert_idx + 1,
           {ge::AddrType::TILING_CONTEXT, static_cast<int32_t>(ge::TilingContextSubType::TILING_DATA), false, {0}});
@@ -343,7 +343,7 @@ Status ProcessMixAicoreTask(const gert::ExeResGenerationContext* context, domi::
         arg_descs[insert_idx + 1].addr_type = ge::AddrType::TILING_CONTEXT;
         arg_descs[insert_idx + 1].ir_idx = static_cast<int32_t>(ge::TilingContextSubType::TILING_DATA);
       } else {
-        // 插入一个新的
+        // 插入一个新�?
         FE_LOGD("Node [%s, %s] inserted into new workspace.", op_name, op_type);
         arg_descs.insert(arg_descs.begin() + insert_idx + 1,
           {ge::AddrType::TILING_CONTEXT, static_cast<int32_t>(ge::TilingContextSubType::TILING_DATA), false, {0}});
@@ -558,7 +558,7 @@ Status GenerateTaskForSinkOp(const gert::ExeResGenerationContext* context, const
   std::string nop_num_str;
   platform_infos.GetPlatformResWithLock("SoCInfo", "prefetch_num", nop_num_str);
   uint32_t nop_num = atoi(nop_num_str.c_str());
-  // 910b应该为8，310p应该为5
+  // 910b应该�?�?10p应该�?
   FE_LOGD("Node [%s, %s] finished generating tasks for the tiling sink, with prefetch_num=%u.", op_name, op_type, nop_num);
 
   // 硬件预取指令与notify有时间差，根据GE经验插入空task

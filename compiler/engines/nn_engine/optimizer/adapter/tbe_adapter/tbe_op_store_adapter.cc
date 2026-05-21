@@ -30,7 +30,7 @@
 #include "graph/ge_context.h"
 #include "common/ffts_plus_type.h"
 #include "common/tile_fwk_op_info.h"
-#include "ops_store/ops_kernel_manager.h"
+#include "ops_store/nn_ops_kernel_manager.h"
 #include "framework/common/ge_types.h"
 #include "trace_handle_manager/trace_handle_manager.h"
 #include "trace_handle_manager/trace_msg/compile_process_trace_msg.h"

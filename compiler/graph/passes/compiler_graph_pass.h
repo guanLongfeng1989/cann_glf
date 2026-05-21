@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef GE_INC_GRAPH_PASS_H_
-#define GE_INC_GRAPH_PASS_H_
+#ifndef COMPILER_GRAPH_PASS_H_
+#define COMPILER_GRAPH_PASS_H_
 
 #include <string>
 
@@ -47,4 +47,4 @@ struct ComputeGraphCompareKey
 };
 }  // namespace ge
 
-#endif  // GE_INC_GRAPH_PASS_H_
+#endif  // COMPILER_GRAPH_PASS_H_
