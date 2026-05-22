@@ -22,36 +22,6 @@
 namespace ge {
 namespace fusion {
 namespace {
-std::unique_ptr<SubgraphBoundary> BuildSubgraphBoundary(const NodePtr &node) {
-  std::vector<SubgraphInput> subgraph_inputs;
-  std::map<OutDataAnchorPtr, size_t> out_anchor_2_idx;
-  for (const auto &in_anchor : node->GetAllInDataAnchors()) {
-    GE_ASSERT_NOTNULL(in_anchor);
-    const auto peer_out_anchor = in_anchor->GetPeerOutAnchor();
-    if (peer_out_anchor == nullptr) {
-      continue;
-    }
-    NodeIo node_input = {NodeAdapter::Node2GNode(node), in_anchor->GetIdx()};
-    const auto iter = out_anchor_2_idx.find(peer_out_anchor);
-    if (iter == out_anchor_2_idx.cend()) {
-      SubgraphInput subgraph_input({node_input});
-      subgraph_inputs.emplace_back(subgraph_input);
-      out_anchor_2_idx.emplace(peer_out_anchor, subgraph_inputs.size() - 1);
-    } else {
-      auto idx = iter->second;
-      GE_ASSERT_TRUE(idx < subgraph_inputs.size());
-      subgraph_inputs[idx].AddInput(node_input);
-    }
-  }
-  std::vector<SubgraphOutput> subgraph_outputs;
-  for (const auto &out_anchor : node->GetAllOutDataAnchors()) {
-    GE_ASSERT_NOTNULL(out_anchor);
-    NodeIo node_output = {NodeAdapter::Node2GNode(node), out_anchor->GetIdx()};
-    subgraph_outputs.emplace_back(node_output);
-  }
-  return ge::MakeUnique<SubgraphBoundary>(subgraph_inputs, subgraph_outputs);
-}
-
 bool IsMatchAnyOfType(const std::string &op_type, const std::vector<AscendString> &matched_op_types) {
   return std::any_of(
       matched_op_types.cbegin(), matched_op_types.cend(),
@@ -103,7 +73,7 @@ Status RunDecomposePass(GraphPtr &graph,
       continue;
     }
 
-    auto boundary = BuildSubgraphBoundary(node);
+    auto boundary = FusionUtils::BuildSubgraphBoundaryFromNode(node);
     GE_ASSERT_NOTNULL(boundary, "Failed to build boundary for node [%s][%s]", node->GetNamePtr(), node->GetTypePtr());
     auto replacement_graph = replacement(g_node);
     GE_ASSERT_NOTNULL(replacement_graph, "Got null replacement graph");
