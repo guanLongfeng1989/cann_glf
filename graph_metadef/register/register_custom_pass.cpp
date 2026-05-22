@@ -19,6 +19,7 @@
 #include "register/custom_pass_context_impl.h"
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/graph_utils.h"
+#include "graph/ge_context.h"
 
 namespace ge {
 const std::set<CustomPassStage> kConstGraphStages = {CustomPassStage::kAfterAssignLogicStream};
@@ -50,6 +51,25 @@ Status RunAllocateStreamPass(const PassRegistrationData &reg_data, const GraphPt
     (void) REPORT_PREDEFINED_ERR_MSG("E13030", std::vector<const char_t *>({"passname", "reason"}),
                               std::vector<const char_t *>({reg_data.GetPassName().c_str(), reason.str().c_str()}));
     return FAILED;
+  }
+
+  // DAG 模块开关判断：对于 MiniDAGStreamPass，先判断 option
+  // 后续 DAG 迁移出去后，外部无法访问 GE 的 Options，所以在框架层判断
+  // 支持格式：LoadBalance:x 或 MainStream:x（x 为流上限）
+  if (reg_data.GetPassName() == "MiniDAGStreamPass") {
+    std::string multi_stream_mode;
+    if (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) != GRAPH_SUCCESS ||
+        multi_stream_mode.empty()) {
+      GELOGI("MiniDAGStreamPass skipped: ge.autoMultistreamParallelMode not set");
+      return SUCCESS;
+    }
+    const size_t prefix_len = multi_stream_mode.find(':');
+    const std::string algo = (prefix_len != std::string::npos) ? multi_stream_mode.substr(0UL, prefix_len) : "";
+    if (algo != "LoadBalance" && algo != "MainStream") {
+      GELOGI("MiniDAGStreamPass skipped: ge.autoMultistreamParallelMode=%s (require LoadBalance:x or MainStream:x)",
+             multi_stream_mode.c_str());
+      return SUCCESS;
+    }
   }
 
   const auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph);
