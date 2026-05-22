@@ -117,6 +117,18 @@ Expr ResolvedPipeExpr(const PerfOutputInfo &perf, PipeType pipe_type)
   return pipe_expr;
 }
 
+const PerfBreakdownItem *FindBreakdownItem(const PerfOutputInfo &perf, const std::string &name)
+{
+  for (const auto &group : perf.perf_breakdowns) {
+    for (const auto &item : group.items) {
+      if (item.name == name) {
+        return &item;
+      }
+    }
+  }
+  return nullptr;
+}
+
 ascendcapi_v2::ReduceApiPerfContext MakeRaContext(const std::string &dtype, const std::vector<Expr> &dims,
                                                   bool is_reuse_source = true)
 {
@@ -201,6 +213,31 @@ TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceMinMaxArRaBranches)
   EXPECT_FALSE(ra_min_perf.ternary_ops.empty());
   EXPECT_FALSE(ra_max_perf.ternary_ops.empty());
   EXPECT_NE(PipeString(ar_max_perf, PipeType::AIV_VEC), PipeString(ra_max_perf, PipeType::AIV_VEC));
+}
+
+TEST_F(UTestReduceMinMaxApiPerfV2, ReducePerfProvidesReadableBreakdownItems)
+{
+  auto context = MakeRaContext(kInt64, {CreateExpr(16), CreateExpr(4)}, true);
+  context.merge_mode = ascendcapi_v2::ReduceMergeMode::kCopy;
+  context.merge_size = CreateExpr(4);
+  context.merge_times = CreateExpr(2);
+
+  PerfOutputInfo perf;
+  EXPECT_EQ(ascendcapi_v2::ReduceMaxPerf(context, perf), ge::SUCCESS);
+
+  const auto *body_item = FindBreakdownItem(perf, "reduce_body_perf");
+  const auto *merge_item = FindBreakdownItem(perf, "reduce_merge_perf");
+  const auto *total_item = FindBreakdownItem(perf, "reduce_total_perf");
+  ASSERT_NE(body_item, nullptr);
+  ASSERT_NE(merge_item, nullptr);
+  ASSERT_NE(total_item, nullptr);
+  EXPECT_NE(body_item->desc.find("single Reduce API body"), std::string::npos);
+  EXPECT_NE(merge_item->desc.find("multi-reduce merge"), std::string::npos);
+  EXPECT_NE(total_item->desc.find("Reduce API total"), std::string::npos);
+
+  Expr total_expr = total_item->expr.Replace(ConcursiveReplaceVars(perf.ternary_ops));
+  total_expr.Simplify();
+  EXPECT_EQ(Str(total_expr), PipeString(perf, PipeType::AIV_VEC));
 }
 
 TEST_F(UTestReduceMinMaxApiPerfV2, AscendCApiReduceMaxB64AndMergeBranches)

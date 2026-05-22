@@ -56,6 +56,21 @@ struct ReduceVfGroupCounts {
   uint32_t store_count;
 };
 
+PerfBreakdownGroup &GetReduceBreakdownGroup(PerfOutputInfo &perf) {
+  constexpr char kReduceBreakdownTitle[] = "Reduce perf breakdown";
+  if (perf.perf_breakdowns.empty() || perf.perf_breakdowns.back().title != kReduceBreakdownTitle) {
+    PerfBreakdownGroup group;
+    group.title = kReduceBreakdownTitle;
+    perf.perf_breakdowns.emplace_back(std::move(group));
+  }
+  return perf.perf_breakdowns.back();
+}
+
+void AddReduceBreakdown(PerfOutputInfo &perf, const std::string &name, const Expr &expr, const std::string &desc,
+                        uint32_t indent = 0U) {
+  GetReduceBreakdownGroup(perf).items.emplace_back(PerfBreakdownItem{name, expr, desc, indent});
+}
+
 ge::Status ValidateReduceContext(const ReduceApiPerfContext &context) {
   const auto &node_detail = context.node_detail;
   GE_ASSERT_TRUE(!node_detail.input_dtype.empty(), "Reduce dtype is empty.");
@@ -783,8 +798,10 @@ ge::Status BuildArB64Cost(const ReduceApiPerfContext &context, const ReduceOpCos
   Expr unaligned_cost = CreateExpr(0);
   GE_ASSERT_SUCCESS(BuildArB64AlignedCost(context, model, perf, aligned_cost));
   GE_ASSERT_SUCCESS(BuildArB64UnalignedCost(context, model, perf, unaligned_cost));
-  return SelectByAlignment("reduce_ar_b64_align_case", MakeAlignKey(last, dtype_size, false), aligned_cost,
-                           unaligned_cost, perf, cost);
+  GE_ASSERT_SUCCESS(SelectByAlignment("reduce_ar_b64_align_case", MakeAlignKey(last, dtype_size, false), aligned_cost,
+                                      unaligned_cost, perf, cost));
+  AddReduceBreakdown(perf, "reduce_ar_b64_align_perf", cost, "AR B64 32B alignment selected branch", 1U);
+  return ge::SUCCESS;
 }
 
 ge::Status BuildArNormalAlignedCost(const ReduceApiPerfContext &context, const ReduceOpCostModel &model,
@@ -806,8 +823,10 @@ ge::Status BuildArNormalCost(const ReduceApiPerfContext &context, const ReduceOp
   Expr unaligned_cost = CreateExpr(0);
   GE_ASSERT_SUCCESS(BuildArNormalAlignedCost(context, model, perf, aligned_cost));
   GE_ASSERT_SUCCESS(BuildArNormalUnalignedCost(context, model, perf, unaligned_cost));
-  return SelectByAlignment("reduce_ar_normal_align_case", MakeAlignKey(last, dtype_size, true), aligned_cost,
-                           unaligned_cost, perf, cost);
+  GE_ASSERT_SUCCESS(SelectByAlignment("reduce_ar_normal_align_case", MakeAlignKey(last, dtype_size, true), aligned_cost,
+                                      unaligned_cost, perf, cost));
+  AddReduceBreakdown(perf, "reduce_ar_normal_align_perf", cost, "AR normal 32B alignment selected branch", 1U);
+  return ge::SUCCESS;
 }
 
 ge::Status AddSymbolicMainFoldCost(const ReduceOpCostModel &model, const NormalSymbolicTreeSpec &spec,
@@ -984,8 +1003,10 @@ ge::Status BuildRaB64Cost(const ReduceApiPerfContext &context, const ReduceOpCos
   Expr unaligned_cost = CreateExpr(0);
   GE_ASSERT_SUCCESS(BuildRaB64AlignedCost(context, model, perf, aligned_cost));
   GE_ASSERT_SUCCESS(BuildRaB64UnalignedCost(context, model, perf, unaligned_cost));
-  return SelectByAlignment("reduce_ra_b64_align_case", MakeAlignKey(last, dtype_size, false), aligned_cost,
-                           unaligned_cost, perf, cost);
+  GE_ASSERT_SUCCESS(SelectByAlignment("reduce_ra_b64_align_case", MakeAlignKey(last, dtype_size, false), aligned_cost,
+                                      unaligned_cost, perf, cost));
+  AddReduceBreakdown(perf, "reduce_ra_b64_align_perf", cost, "RA B64 32B alignment selected branch", 1U);
+  return ge::SUCCESS;
 }
 
 Expr GetNormalVlSize(const std::string &dtype) {
@@ -1231,8 +1252,10 @@ ge::Status BuildRaNormalCost(const ReduceApiPerfContext &context, const ReduceOp
   Expr unaligned_cost = CreateExpr(0);
   GE_ASSERT_SUCCESS(BuildRaNormalAlignedCost(context, model, perf, aligned_cost));
   GE_ASSERT_SUCCESS(BuildRaNormalUnalignedCost(context, model, perf, unaligned_cost));
-  return SelectByAlignment("reduce_ra_normal_align_case", MakeAlignKey(last, dtype_size, false), aligned_cost,
-                           unaligned_cost, perf, cost);
+  GE_ASSERT_SUCCESS(SelectByAlignment("reduce_ra_normal_align_case", MakeAlignKey(last, dtype_size, false),
+                                      aligned_cost, unaligned_cost, perf, cost));
+  AddReduceBreakdown(perf, "reduce_ra_normal_align_perf", cost, "RA normal 32B alignment selected branch", 1U);
+  return ge::SUCCESS;
 }
 
 Expr GetMergeTempSize(const ReduceApiPerfContext &context) {
@@ -1324,15 +1347,21 @@ ge::Status ReduceApiPerf(const ReduceApiPerfContext &context, const ReduceOpCost
     GELOGD("[ATT Reduce] ReduceApiPerf: branch RA-normal, node[%s].", nd.name.c_str());
     GE_ASSERT_SUCCESS(BuildRaNormalCost(context, model, perf, total));
   }
+  const Expr body_cost = total;
+  AddReduceBreakdown(perf, "reduce_body_perf", body_cost, "single Reduce API body perf", 0U);
   if (context.merge_mode != ReduceMergeMode::kNone) {
     Expr merge_cost = CreateExpr(0);
     GE_ASSERT_SUCCESS(BuildMergeCost(context, model.elementwise_perf, merge_cost));
     GELOGD("[ATT Reduce] ReduceApiPerf: merge_mode[%d], merge_size[%s], merge_times[%s], node[%s].",
            static_cast<int32_t>(context.merge_mode), context.merge_size.Str().get(), context.merge_times.Str().get(),
            nd.name.c_str());
+    AddReduceBreakdown(perf, "reduce_merge_perf", merge_cost, "multi-reduce merge perf", 0U);
     total = total + merge_cost;
+  } else {
+    AddReduceBreakdown(perf, "reduce_merge_perf", CreateExpr(0), "multi-reduce merge perf, disabled", 0U);
   }
   total.Simplify();
+  AddReduceBreakdown(perf, "reduce_total_perf", total, "Reduce API total perf = body + merge", 0U);
   perf.pipe_res[PipeType::AIV_VEC] = total;
   GELOGD("[ATT Reduce] ReduceApiPerf: result[%s], node[%s].", total.Str().get(), nd.name.c_str());
   return ge::SUCCESS;
