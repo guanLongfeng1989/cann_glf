@@ -31,6 +31,7 @@ namespace python_pass_artifact {
 constexpr const char *kArtifactManifestName = "manifest.json";
 constexpr const char *kGePackageRelativePath = "python/site-packages/ge";
 constexpr const char *kPythonPassArtifactsRelativePath = "passes/python_pass_artifacts";
+constexpr const char *kPythonPathEnvName = "PYTHONPATH";
 
 struct BridgeLibraryCandidate {
   std::string bridge_path;
@@ -262,21 +263,53 @@ inline void AppendUniquePath(const std::string &path, std::vector<std::string> &
   paths.emplace_back(real_path);
 }
 
-inline std::vector<std::string> BuildGePackageDirCandidates(const std::string &loader_library_path) {
-  std::vector<std::string> ge_package_dirs;
-  if (loader_library_path.empty()) {
-    return ge_package_dirs;
+inline void AppendPythonPathGePackageDirCandidate(const std::string &python_path_entry,
+                                                  std::vector<std::string> &ge_package_dirs) {
+  if (python_path_entry.empty()) {
+    return;
+  }
+  if (BaseName(python_path_entry) == "ge") {
+    AppendUniquePath(python_path_entry, ge_package_dirs);
+  }
+  AppendUniquePath(JoinPath(python_path_entry, "ge"), ge_package_dirs);
+}
+
+inline void AppendPythonPathGePackageDirCandidates(std::vector<std::string> &ge_package_dirs) {
+  const char *python_path = std::getenv(kPythonPathEnvName);
+  if ((python_path == nullptr) || (python_path[0] == '\0')) {
+    return;
   }
 
-  const auto lib_dir = DirName(loader_library_path);
-  const auto install_root = DirName(lib_dir);
-  AppendUniquePath(JoinPath(install_root, kGePackageRelativePath), ge_package_dirs);
-  if (BaseName(lib_dir) == "_capi") {
-    AppendUniquePath(DirName(lib_dir), ge_package_dirs);
+  const std::string paths(python_path);
+  size_t start = 0U;
+  while (start <= paths.size()) {
+    const auto end = paths.find(':', start);
+    AppendPythonPathGePackageDirCandidate(paths.substr(start, end - start), ge_package_dirs);
+    if (end == std::string::npos) {
+      break;
+    }
+    start = end + 1U;
   }
-  if (BaseName(lib_dir) == "ge") {
-    AppendUniquePath(lib_dir, ge_package_dirs);
+}
+
+inline std::vector<std::string> BuildGePackageDirCandidates(const std::string &loader_library_path) {
+  std::vector<std::string> ge_package_dirs;
+  if (!loader_library_path.empty()) {
+    const auto lib_dir = DirName(loader_library_path);
+    const auto install_root = DirName(lib_dir);
+    AppendUniquePath(JoinPath(install_root, kGePackageRelativePath), ge_package_dirs);
+    if (BaseName(lib_dir) == "lib64") {
+      // GE run packages put C++ libs under <cann>/<arch>/lib64 and Python packages under <cann>/python.
+      AppendUniquePath(JoinPath(DirName(install_root), kGePackageRelativePath), ge_package_dirs);
+    }
+    if (BaseName(lib_dir) == "_capi") {
+      AppendUniquePath(DirName(lib_dir), ge_package_dirs);
+    }
+    if (BaseName(lib_dir) == "ge") {
+      AppendUniquePath(lib_dir, ge_package_dirs);
+    }
   }
+  AppendPythonPathGePackageDirCandidates(ge_package_dirs);
   return ge_package_dirs;
 }
 

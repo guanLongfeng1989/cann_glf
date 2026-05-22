@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -90,6 +91,31 @@ class ScopedTempTree {
   std::string root_;
   std::vector<std::string> dirs_;
   std::vector<std::string> files_;
+};
+
+class ScopedEnvVar {
+ public:
+  ScopedEnvVar(const char *name, const std::string &value) : name_(name) {
+    const char *old_value = std::getenv(name_.c_str());
+    if (old_value != nullptr) {
+      has_old_value_ = true;
+      old_value_ = old_value;
+    }
+    (void)setenv(name_.c_str(), value.c_str(), 1);
+  }
+
+  ~ScopedEnvVar() {
+    if (has_old_value_) {
+      (void)setenv(name_.c_str(), old_value_.c_str(), 1);
+    } else {
+      (void)unsetenv(name_.c_str());
+    }
+  }
+
+ private:
+  std::string name_;
+  bool has_old_value_{false};
+  std::string old_value_;
 };
 
 std::string MakeManifest(const std::string &python_tag, const std::string &platform_tag,
@@ -285,9 +311,11 @@ TEST(PythonPassArtifactSelectorTest, LoadArtifactManifestRejectsBrokenManifest) 
 }
 
 TEST(PythonPassArtifactSelectorTest, BuildGePackageDirCandidatesSupportsRunPackageAndWheelLayout) {
+  const ScopedEnvVar python_path(selector::kPythonPathEnvName, "");
   ScopedTempTree tree;
   ASSERT_FALSE(tree.Root().empty());
   tree.MakeDir("run/lib64");
+  tree.MakeDir("run/x86_64-linux/lib64");
   tree.MakeDir("run/python/site-packages/ge");
   tree.MakeDir("wheel/ge/_capi");
   tree.MakeDir("inplace/ge");
@@ -295,6 +323,11 @@ TEST(PythonPassArtifactSelectorTest, BuildGePackageDirCandidatesSupportsRunPacka
   const auto run_dirs = selector::BuildGePackageDirCandidates(tree.Path("run/lib64/libge_compiler.so"));
   ASSERT_EQ(run_dirs.size(), 1U);
   EXPECT_EQ(run_dirs[0], tree.Path("run/python/site-packages/ge"));
+
+  const auto arch_run_dirs =
+      selector::BuildGePackageDirCandidates(tree.Path("run/x86_64-linux/lib64/libge_compiler.so"));
+  ASSERT_EQ(arch_run_dirs.size(), 1U);
+  EXPECT_EQ(arch_run_dirs[0], tree.Path("run/python/site-packages/ge"));
 
   const auto wheel_dirs = selector::BuildGePackageDirCandidates(tree.Path("wheel/ge/_capi/graph.so"));
   ASSERT_EQ(wheel_dirs.size(), 1U);
@@ -307,7 +340,21 @@ TEST(PythonPassArtifactSelectorTest, BuildGePackageDirCandidatesSupportsRunPacka
   EXPECT_TRUE(selector::BuildGePackageDirCandidates("").empty());
 }
 
+TEST(PythonPassArtifactSelectorTest, BuildGePackageDirCandidatesUsesPythonPathFallback) {
+  ScopedTempTree tree;
+  ASSERT_FALSE(tree.Root().empty());
+  tree.MakeDir("py/site-packages/ge");
+  const std::string python_path = tree.Path("missing") + ":" + tree.Path("py/site-packages") + ":" +
+                                  tree.Path("py/site-packages/ge");
+  const ScopedEnvVar scoped_python_path(selector::kPythonPathEnvName, python_path);
+
+  const auto dirs = selector::BuildGePackageDirCandidates("");
+  ASSERT_EQ(dirs.size(), 1U);
+  EXPECT_EQ(dirs[0], tree.Path("py/site-packages/ge"));
+}
+
 TEST(PythonPassArtifactSelectorTest, BuildBridgeLibraryCandidatesPrefersMatchingPrebuiltArtifact) {
+  const ScopedEnvVar python_path(selector::kPythonPathEnvName, "");
   ScopedTempTree tree;
   ASSERT_FALSE(tree.Root().empty());
   tree.MakeDir("run/lib64");
@@ -330,6 +377,7 @@ TEST(PythonPassArtifactSelectorTest, BuildBridgeLibraryCandidatesPrefersMatching
 }
 
 TEST(PythonPassArtifactSelectorTest, BuildBridgeLibraryCandidatesFallsBackWhenRuntimeTagIsUnknown) {
+  const ScopedEnvVar python_path(selector::kPythonPathEnvName, "");
   ScopedTempTree tree;
   ASSERT_FALSE(tree.Root().empty());
   tree.MakeDir("run/lib64");
@@ -344,6 +392,7 @@ TEST(PythonPassArtifactSelectorTest, BuildBridgeLibraryCandidatesFallsBackWhenRu
 }
 
 TEST(PythonPassArtifactSelectorTest, BuildPrebuiltBridgeLibraryCandidatesSkipsInvalidManifest) {
+  const ScopedEnvVar python_path(selector::kPythonPathEnvName, "");
   ScopedTempTree tree;
   ASSERT_FALSE(tree.Root().empty());
   tree.MakeDir("run/lib64");
