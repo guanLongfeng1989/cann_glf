@@ -149,13 +149,23 @@ Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph
   SymbolicShapeInference symbolic_shape_inference;
   GE_ASSERT_SUCCESS(symbolic_shape_inference.Infer(graph));
   std::vector<NodePtr> uninfered_nodes;
+  std::map<std::string, size_t> uninfer_type_cnt;
   for (auto &node : graph->GetDirectNode()) {
     if (IsUnInferedNode(node)) {
       GELOGD("[%s][%s] add to uninfered_nodes.", node->GetNamePtr(), node->GetTypePtr());
       uninfered_nodes.push_back(node);
+      uninfer_type_cnt[node->GetType()]++;
       continue;
     }
     infered_nodes.push_back(node);
+  }
+  if (!uninfer_type_cnt.empty()) {
+    std::string type_str;
+    for (auto &p : uninfer_type_cnt) {
+      type_str += p.first + ":" + std::to_string(p.second) + " ";
+    }
+    GELOGW("Blocking diagnosis: total_uninfer=%zu by_type=[%s]",
+           uninfered_nodes.size(), type_str.c_str());
   }
   if (uninfered_nodes.size() == 1 && uninfered_nodes[0]->GetType() == "NetOutput") {
     infered_nodes.push_back(uninfered_nodes[0]);
@@ -164,7 +174,13 @@ Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph
   // 如果全是data/variable/const节点，清除vector
   ClearInferedNodesWithAllDataNodes(infered_nodes);
 
+  size_t before_cascade = infered_nodes.size();
   DeleteNodesWithoutParentNode(infered_nodes);
+  size_t cascade_removed = before_cascade - infered_nodes.size();
+  if (cascade_removed > 0) {
+    GELOGW("Cascade removal: %zu nodes removed because parent not inferred, remaining inferred=%zu",
+           cascade_removed, infered_nodes.size());
+  }
 
   GELOGD("Infer node size: %d", infered_nodes.size());
   return SUCCESS;
