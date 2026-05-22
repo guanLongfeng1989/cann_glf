@@ -572,7 +572,7 @@ TEST_F(Om2PackageHelperUt, Om2CodegenAndCompile_Fail_DumpGeneratedFiles) {
 
   std::string kernel_reg_content;
   ASSERT_TRUE(ReadOm2DumpFile("g1_kernel_reg.cpp", kernel_reg_content));
-  EXPECT_NE(kernel_reg_content.find("bad\"kernel_name"), std::string::npos);
+  EXPECT_NE(kernel_reg_content.find("bad\\\"kernel_name"), std::string::npos);
   EXPECT_NE(kernel_reg_content.find("struct AicoreRegisterInfo"), std::string::npos);
   EXPECT_NE(kernel_reg_content.find("aclError Om2Model::RegisterKernels()"), std::string::npos);
 
