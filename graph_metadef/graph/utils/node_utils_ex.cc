@@ -22,7 +22,7 @@
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/op_desc_utils.h"
 #include "graph/utils/tensor_utils.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph/utils/op_type_utils.h"
 #include "graph/utils/op_desc_utils_ex.h"
 #include "base/err_msg.h"

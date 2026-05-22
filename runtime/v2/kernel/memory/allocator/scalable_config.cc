@@ -12,7 +12,7 @@
 #include "runtime/dev.h"
 #include "common/debug/log.h"
 #include "graph/ge_local_context.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "acl/acl_rt.h"
 
 namespace gert {

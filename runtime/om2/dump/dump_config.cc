@@ -10,7 +10,7 @@
 
 #include "framework/runtime/dump/dump_config.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include <ctime>
 
 namespace ge {

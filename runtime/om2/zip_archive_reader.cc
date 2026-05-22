@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "common/checker.h"
-#include "common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/scope_guard.h"
 #include "graph_metadef/graph/utils/math_util.h"
 #include "mmpa/mmpa_api.h"

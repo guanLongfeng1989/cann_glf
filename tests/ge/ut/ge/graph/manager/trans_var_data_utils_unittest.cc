@@ -13,7 +13,7 @@
 
 #include "macro_utils/dt_public_scope.h"
 #include "graph/manager/trans_var_data_utils.h"
-#include <framework/common/debug/log.h>
+#include <framework/common/debug/framework_log.h>
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/types.h"
 #include "graph/compute_graph.h"

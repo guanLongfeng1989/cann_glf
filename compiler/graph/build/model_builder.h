@@ -21,7 +21,7 @@
 #include "common/tbe_handle_store/tbe_kernel_store.h"
 #include "common/tbe_handle_store/cust_aicpu_kernel_store.h"
 #include "framework/common/types.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/compute_graph.h"
 #include "graph/manager/graph_manager_utils.h"
 #include "graph/manager/graph_var_manager.h"

@@ -13,8 +13,8 @@
 #include <cstdlib>
 #include <iostream>
 #include <memory>
-#include "common/string_util.h"
-#include "common/util.h"
+#include "common/framework_string_util.h"
+#include "common/parser_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/omg/parser/parser_types.h"
 #include "graph/debug/ge_attr_define.h"

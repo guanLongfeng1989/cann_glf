@@ -8,12 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "util/log.h"
+#include "util/cpu_engine_log.h"
 #include "error_code/error_code.h"
 #include "base/err_msg.h"
 #include "ge/ge_api_types.h"
 #include "register/ops_kernel_builder_registry.h"
-#include "common/util/util.h"
+#include "common/util/cpu_util.h"
 #include "common/config/config_file.h"
 #include "tf_kernel_builder/tf_ops_kernel_builder.h"
 #include "graph/utils/op_desc_utils_ex.h"

@@ -11,7 +11,7 @@
 #ifndef DIM1_TRANSPOSE_TO_SQUEEZE_PASS_H
 #define DIM1_TRANSPOSE_TO_SQUEEZE_PASS_H
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph/passes/base_pass.h"
 #include "attribute_group/attr_group_symbolic_desc.h"
 

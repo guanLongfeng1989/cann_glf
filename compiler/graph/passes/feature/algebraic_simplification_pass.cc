@@ -23,7 +23,7 @@
 #include "op_desc_utils.h"
 #include "operator_factory.h"
 #include "register/custom_pass_context_impl.h"
-#include "util/mem_utils.h"
+#include "util/ge_common_mem_utils.h"
 
 namespace ge {
 namespace {

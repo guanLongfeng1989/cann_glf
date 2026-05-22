@@ -24,7 +24,7 @@
 #include "graph/debug/ge_attr_define.h"
 #include "graph/anchor.h"
 #include "graph_optimizer/graph_fusion/fusion_pass_manager/fusion_pass_registry.h"
-#include "common/string_util.h"
+#include "common/framework_string_util.h"
 #include "platform/platform_info.h"
 #include "common/math_util.h"
 #include "register/graph_optimizer/fusion_common/unknown_shape_utils.h"

@@ -22,7 +22,7 @@
 #include "base/err_msg.h"
 #include "debug/ge_attr_define.h"
 #include "lowering/lowerings.h"
-#include "util/mem_utils.h"
+#include "util/ge_common_mem_utils.h"
 
 namespace ge {
 namespace {

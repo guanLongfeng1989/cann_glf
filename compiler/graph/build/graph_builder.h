@@ -16,10 +16,10 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "framework/common/debug/log.h"
-#include "framework/common/string_util.h"
+#include "framework/common/debug/framework_log.h"
+#include "framework/common/framework_string_util.h"
 #include "framework/common/types.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/build/model_builder.h"
 #include "graph/build/task_generator.h"
 #include "graph/compute_graph.h"

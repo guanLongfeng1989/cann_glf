@@ -11,7 +11,7 @@
 #include "graph/label/label_maker.h"
 
 #include <set>
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "framework/common/types.h"
 #include "framework/common/op/ge_op_utils.h"
 #include "graph/utils/graph_utils.h"

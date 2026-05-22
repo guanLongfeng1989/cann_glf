@@ -12,9 +12,9 @@
 
 #include "runtime/rt.h"
 #include "common/plugin/ge_make_unique_util.h"
-#include "common/util.h"
+#include "common/framework_util.h"
 #include "common/tbe_handle_store/kernel_store.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/tbe_handle_store/tbe_handle_store.h"
 #include "graph/utils/attr_utils.h"
 #include "graph/debug/ge_attr_define.h"

@@ -12,7 +12,7 @@
 #include "common/checker.h"
 #include "register/op_tiling_info.h"
 #include "graph/debug/ge_attr_define.h"
-#include "common/util/mem_utils.h"
+#include "common/util/ge_common_mem_utils.h"
 #include "graph/compute_graph.h"
 
 namespace {

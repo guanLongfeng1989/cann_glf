@@ -11,7 +11,7 @@
 #include "hybrid/node_executor/ge_local/ge_local_node_executor.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/op_type_utils.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "hybrid/model/hybrid_model.h"
 #include "host_kernels/kernel.h"
 #include "host_kernels/kernel_factory.h"

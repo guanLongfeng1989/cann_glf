@@ -13,7 +13,7 @@
 #include "common/global_variables/diagnose_switch.h"
 #include "graph/types.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "framework/common/types.h"
 #include "mmpa/mmpa_api.h"
 #include "adump_api.h"

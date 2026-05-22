@@ -17,7 +17,7 @@
 #include "executor_builder.h"
 #include "common/types.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "runtime/model_v2_executor.h"
 #include "equivalent_data_edges.h"
 #include "exe_graph/runtime/continuous_buffer.h"

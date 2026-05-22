@@ -15,11 +15,11 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "common/helper/model_parser_base.h"
-#include "framework/common/string_util.h"
+#include "framework/common/framework_string_util.h"
 #include "framework/common/types.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "graph/compute_graph.h"
 #include "graph/manager/graph_manager_utils.h"
 #include "graph/manager/util/graph_rebuild_state_ctrl.h"

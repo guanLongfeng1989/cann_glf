@@ -10,7 +10,7 @@
 
 #include "op_model_cache.h"
 
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "executor/ge_executor.h"
 
 namespace acl {

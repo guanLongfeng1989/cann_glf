@@ -18,7 +18,7 @@
 #include <vector>
 #include <mutex>
 
-#include "framework/common/debug/log.h"
+#include "framework/common/debug/framework_log.h"
 #include "graph_metadef/common/plugin/plugin_manager.h"
 #include "common/plugin/op_tiling_manager.h"
 #include "framework/common/ge_inner_error_codes.h"

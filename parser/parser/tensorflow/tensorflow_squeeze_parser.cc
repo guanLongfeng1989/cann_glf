@@ -12,7 +12,7 @@
 #include <memory>
 #include <vector>
 #include "framework/common/debug/ge_log.h"
-#include "common/util.h"
+#include "common/parser_util.h"
 #include "framework/omg/parser/parser_inner_ctx.h"
 #include "graph/utils/type_utils.h"
 #include "parser/common/op_parser_factory.h"

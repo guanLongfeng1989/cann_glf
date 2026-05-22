@@ -20,7 +20,7 @@
 
 #include "common/dynamic_aipp.h"
 #include "common/plugin/ge_make_unique_util.h"
-#include "framework/common/util.h"
+#include "framework/common/framework_util.h"
 #include "framework/common/op/ge_op_utils.h"
 #include "framework/omg/omg_inner_types.h"
 #include "graph/utils/graph_utils.h"

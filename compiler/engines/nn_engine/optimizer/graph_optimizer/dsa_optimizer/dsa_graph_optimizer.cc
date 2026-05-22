@@ -11,7 +11,7 @@
 #include "graph_optimizer/dsa_optimizer/dsa_graph_optimizer.h"
 #include <memory>
 #include <vector>
-#include "common/string_util.h"
+#include "common/framework_string_util.h"
 #include "graph/ge_context.h"
 #include "common/fe_utils.h"
 #include "common/aicore_util_constants.h"
