@@ -141,8 +141,7 @@ void *ResolveMissingCreatorNum(void *handle, const char *symbol) {
 }
 
 CustomOpSoHandlePtr MakeFakeSoHandle(void *handle, const std::string &name) {
-  return CustomOpSoHandlePtr(new CustomOpSoHandle(name, handle, name, 0U, -1),
-                             [](CustomOpSoHandle *) {});
+  return std::make_shared<CustomOpSoHandle>(name, handle, name, 0U, -1);
 }
 
 CustomOpTypeToCreator MakeCreator(const char *op_type, const CustomOpCreateFunc creator) {
