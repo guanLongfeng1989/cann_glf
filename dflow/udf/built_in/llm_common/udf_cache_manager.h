@@ -8,15 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef BUILT_IN_LLM_COMMON_CACHE_MANAGER_H_
-#define BUILT_IN_LLM_COMMON_CACHE_MANAGER_H_
+#ifndef UDF_CACHE_MANAGER_H_
+#define UDF_CACHE_MANAGER_H_
 
 #include <mutex>
 #include "flow_func/meta_multi_func.h"
 #include "flow_func/meta_params.h"
 #include "flow_func/meta_run_context.h"
 #include "flow_func/tensor_data_type.h"
-#include "llm_common/llm_common.h"
+#include "llm_common/llm_llm_common.h"
 #include "llm_common/cluster_manager.h"
 
 namespace FlowFunc {
@@ -70,4 +70,4 @@ private:
 };
 }  // namespace FlowFunc
 
-#endif  // BUILT_IN_LLM_COMMON_CACHE_MANAGER_H_
+#endif  // UDF_CACHE_MANAGER_H_

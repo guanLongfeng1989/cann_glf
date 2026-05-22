@@ -11,7 +11,7 @@
 #ifndef GE_GRAPH_PASSES_NOTASK_PASS_BASE_H
 #define GE_GRAPH_PASSES_NOTASK_PASS_BASE_H
 #include "graph/graph.h"
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 #include "exe_graph/runtime/shape.h"
 #include "transfer_shape_utils.h"
 

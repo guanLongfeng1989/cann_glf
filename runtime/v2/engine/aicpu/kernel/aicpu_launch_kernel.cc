@@ -34,8 +34,8 @@
 #include "block_op_utils.h"
 #include "kernel/kernel_log.h"
 #include "kernel/memory/mem_block.h"
-#include "kernel/memory/host_mem_allocator.h"
-#include "core/utils/tensor_utils.h"
+#include "kernel/memory/runtime_v2_host_mem_allocator.h"
+#include "core/utils/runtime_v2_tensor_utils.h"
 #include "graph/load/model_manager/model_manager.h"
 #include "aicpu_bin_handler.h"
 

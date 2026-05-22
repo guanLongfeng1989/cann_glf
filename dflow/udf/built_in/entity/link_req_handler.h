@@ -16,7 +16,7 @@
 #include "flow_func/flow_msg.h"
 #include "fsm/state_define.h"
 #include "hccl/base.h"
-#include "llm_common/llm_common.h"
+#include "llm_common/llm_llm_common.h"
 
 namespace FlowFunc {
 constexpr size_t kUpdateLinkMaxCount = 16UL;

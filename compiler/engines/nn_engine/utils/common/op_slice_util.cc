@@ -11,7 +11,7 @@
 #include "common/op_slice_util.h"
 #include <cmath>
 #include "common/lxfusion_json_util.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "common/sgt_slice_type.h"
 #include "graph/utils/attr_utils.h"
 #include "graph/utils/type_utils.h"

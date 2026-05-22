@@ -16,7 +16,7 @@
 #include "graph/graph.h"
 #include "graph/manager/graph_var_manager.h"
 #include "graph/manager/util/graph_rebuild_state_ctrl.h"
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 struct SameVariable {

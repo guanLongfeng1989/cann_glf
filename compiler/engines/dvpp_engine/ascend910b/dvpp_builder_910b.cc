@@ -13,7 +13,7 @@
 #include "util/dvpp_define.h"
 #include "util/dvpp_error_code.h"
 #include "util/dvpp_log.h"
-#include "util/util.h"
+#include "util/dvpp_util.h"
 
 namespace dvpp {
 DvppErrorCode DvppBuilder910B::BuildDvppTask(

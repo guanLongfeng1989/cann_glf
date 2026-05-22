@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef TE_FUSION_OP_H
-#define TE_FUSION_OP_H
+#ifndef COMPILER_FUSION_MANAGER_H
+#define COMPILER_FUSION_MANAGER_H
 
 #include <Python.h>
 #include <vector>
@@ -300,4 +300,4 @@ private:
 bool SetNodeCompileInfoAttr(const ge::OpDescPtr &opDesc, const OpBuildTaskResultPtr &opRes);
 } // namespace fusion
 } // namespace te
-#endif
+#endif // COMPILER_FUSION_MANAGER_H

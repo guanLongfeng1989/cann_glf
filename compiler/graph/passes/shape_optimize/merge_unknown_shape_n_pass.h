@@ -14,7 +14,7 @@
 #include <unordered_map>
 #include <string>
 
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 class MergeUnknownShapeNPass : public GraphPass {

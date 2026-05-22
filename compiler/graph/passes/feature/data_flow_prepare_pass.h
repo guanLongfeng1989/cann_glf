@@ -13,7 +13,7 @@
 
 #include <unordered_set>
 #include <map>
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 class DataFlowPreparePass : public GraphPass {

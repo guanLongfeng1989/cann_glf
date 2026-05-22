@@ -26,7 +26,7 @@
 #include "register/op_tiling.h"
 #include "common/math/math_util.h"
 #include "exe_graph/runtime/tensor.h"
-#include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"
+#include "engine/ffts_plus/converter/runtime_v2_ffts_plus_proto_transfer.h"
 #include "exe_graph/lowering/shape_utils.h"
 namespace gert {
 namespace kernel {

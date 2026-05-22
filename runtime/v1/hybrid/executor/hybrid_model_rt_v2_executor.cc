@@ -34,7 +34,7 @@
 #include "common/profiling/profiling_manager.h"
 #include "ge/ge_api_types.h"
 #include "utils/utils.h"
-#include "core/utils/tensor_utils.h"
+#include "core/utils/runtime_v2_tensor_utils.h"
 #include "common/global_variables/diagnose_switch.h"
 #include "runtime/subscriber/built_in_subscriber_definitions.h"
 #include "common/compile_profiling/ge_call_wrapper.h"

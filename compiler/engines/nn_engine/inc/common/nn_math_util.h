@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef AIR_COMPILER_GRAPHCOMPILER_ENGINES_NNENG_INC_COMMON_MATH_UTIL_H_
-#define AIR_COMPILER_GRAPHCOMPILER_ENGINES_NNENG_INC_COMMON_MATH_UTIL_H_
+#ifndef NN_MATH_UTIL_H_
+#define NN_MATH_UTIL_H_
 
 #include <securec.h>
 #include <algorithm>
@@ -403,4 +403,4 @@ inline bool CompareValue(const T &a, const T &b) {
   return a == b;
 }
 }  // namespace fe
-#endif  // AIR_COMPILER_GRAPHCOMPILER_ENGINES_NNENG_INC_COMMON_MATH_UTIL_H_
+#endif  // NN_MATH_UTIL_H_

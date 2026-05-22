@@ -31,7 +31,7 @@
 #include "common/data_flow/queue/heterogeneous_exchange_service.h"
 #include "deploy/deployer/deployer_authentication.h"
 #include "deploy/abnormal_status_handler/device_abnormal_status_handler.h"
-#include "common/utils/memory_statistic_manager.h"
+#include "common/utils/deployer_memory_statistic_manager.h"
 #include "common/profiling/profiling_properties.h"
 
 namespace ge {

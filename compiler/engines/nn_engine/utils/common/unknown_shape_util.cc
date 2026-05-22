@@ -15,7 +15,7 @@
 #include "graph/ge_context.h"
 #include "register/graph_optimizer/fusion_common/unknown_shape_utils.h"
 #include "transfer_range_according_to_format.h"
-#include "common/string_utils.h"
+#include "common/nn_string_utils.h"
 #include "external/ge_common/ge_api_types.h"
 
 namespace fe {

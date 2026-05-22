@@ -14,7 +14,7 @@
 #include <map>
 #include <vector>
 #include "graph/graph.h"
-#include "graph/passes/graph_pass.h"
+#include "graph/passes/compiler_graph_pass.h"
 
 namespace ge {
 using Node2Indexs = std::unordered_map<const Node *, std::vector<uint32_t>>;

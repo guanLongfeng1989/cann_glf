@@ -10,7 +10,7 @@
 
 #include <iomanip>
 #include "ascend_hal.h"
-#include "llm_common/llm_common.h"
+#include "llm_common/llm_llm_common.h"
 #include "llm_common/statistic_manager.h"
 
 namespace FlowFunc {
