@@ -159,12 +159,12 @@ void FusionUtils::ResetCycleDetectors() {
   graph_2_cycle_detectors_.clear();
 }
 
-bool FusionUtils::ReCreateCycleDetector(const ComputeGraphPtr &curr_graph) {
+Status FusionUtils::ReCreateCycleDetector(const ComputeGraphPtr &curr_graph) {
   GELOGD("ReCreate CycleDetector start");
   GE_ASSERT_SUCCESS(curr_graph->TopologicalSorting());
   auto detector = GraphUtils::CreateSharedCycleDetector(curr_graph);
   graph_2_cycle_detectors_[curr_graph] = detector;
-  return true;
+  return SUCCESS;
 }
 
 CycleDetectorSharedPtr FusionUtils::GetOrCreateCycleDetector(const ComputeGraphPtr &curr_graph) {
@@ -215,10 +215,7 @@ Status FusionUtils::UpdateToCycleDetector(const ComputeGraphPtr &curr_graph,
   }else if(replacement_nodes.size() == 0){
     detector->Update(curr_graph, replacement_nodes);
   }else {
-    if (!ReCreateCycleDetector(curr_graph)) {
-      GELOGD("ReCreateCycleDetector failed");
-      return FAILED;
-    }
+    return ReCreateCycleDetector(curr_graph);
   }
   return SUCCESS;
 }
