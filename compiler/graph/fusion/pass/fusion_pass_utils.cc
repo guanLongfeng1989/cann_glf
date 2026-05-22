@@ -179,8 +179,13 @@ bool FusionPassUtils::ReportFuse(const std::vector<GNode> &nodes_before_fuse,
   GE_ASSERT_NOTNULL(detector);
   const auto filtered_before_nodes = FilterDetectorNodes(before_nodes);
   const auto filtered_after_nodes = FilterDetectorNodes(after_nodes);
-  for (const auto &node : filtered_after_nodes) {
-    detector->ExpandAndUpdate(filtered_before_nodes, node->GetName());
+  if (filtered_after_nodes.size() == 1) {
+    auto new_node_name = filtered_after_nodes[0]->GetName();
+    detector->ExpandAndUpdate(filtered_after_nodes, new_node_name);
+  }else if(filtered_after_nodes.size() == 0){
+    detector->Update(owner_graph, filtered_after_nodes);
+  }else {
+    return FusionUtils::ReCreateCycleDetector(owner_graph);
   }
 
   FusionUtils::RecordFusionStatistic(owner_graph->GetSessionID(),
