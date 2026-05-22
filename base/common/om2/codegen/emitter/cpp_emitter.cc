@@ -21,6 +21,22 @@ void AppendStringRef(StringRef value, std::string &output) {
   }
 }
 
+void AppendEscapedString(StringRef value, std::string &output) {
+  if (value.Empty()) {
+    return;
+  }
+  const char *data = value.Data();
+  const size_t length = value.Length();
+  for (size_t i = 0; i < length; ++i) {
+    char c = data[i];
+    if (c == '"') {
+      output.append("\\\"");
+    } else {
+      output.push_back(c);
+    }
+  }
+}
+
 void AppendTypeNameSeparator(StringRef type_spec, std::string &output) {
   if (type_spec.Empty()) {
     return;
@@ -510,7 +526,7 @@ Status CppEmitter::Emit(const LiteralExpr &node, std::string &output) {
       return SUCCESS;
     case LiteralExpr::Kind::kString:
       output.push_back('"');
-      AppendStringRef(node.GetStringValue(), output);
+      AppendEscapedString(node.GetStringValue(), output);
       output.push_back('"');
       return SUCCESS;
     case LiteralExpr::Kind::kNullptr:

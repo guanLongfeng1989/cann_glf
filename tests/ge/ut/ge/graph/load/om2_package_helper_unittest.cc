@@ -559,7 +559,10 @@ TEST_F(Om2PackageHelperUt, Om2CodegenAndCompile_Fail_DumpGeneratedFiles) {
   ASSERT_GT(ge_model->GetModelTaskDefPtr()->task_size(), 0);
   auto *kernel_def = ge_model->GetModelTaskDefPtr()->mutable_task(0)->mutable_kernel();
   ASSERT_NE(kernel_def, nullptr);
-  kernel_def->set_kernel_name("bad\"kernel_name");
+  // Use newline to cause C++ syntax error in generated code (literal newline in string),
+  // triggering compilation failure. This tests the dump generated files functionality when
+  // codegen/compile fails
+  kernel_def->set_kernel_name("bad\nkernel_name");
 
   Om2CodegenArtifacts artifacts;
   Om2ConstMetas const_metas;
@@ -572,7 +575,7 @@ TEST_F(Om2PackageHelperUt, Om2CodegenAndCompile_Fail_DumpGeneratedFiles) {
 
   std::string kernel_reg_content;
   ASSERT_TRUE(ReadOm2DumpFile("g1_kernel_reg.cpp", kernel_reg_content));
-  EXPECT_NE(kernel_reg_content.find("bad\"kernel_name"), std::string::npos);
+  EXPECT_NE(kernel_reg_content.find("bad\nkernel_name"), std::string::npos);
   EXPECT_NE(kernel_reg_content.find("struct AicoreRegisterInfo"), std::string::npos);
   EXPECT_NE(kernel_reg_content.find("aclError Om2Model::RegisterKernels()"), std::string::npos);
 
