@@ -399,10 +399,18 @@ aclError aclblasS8gemm_Composite_Example() {
     auto tensorB = aclCreateTensor(shapeB, 2, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, shapeB, 2, dB);
     auto tensorMatmulOut = aclCreateTensor(shapeMatmulOut, 2, ACL_INT32, nullptr, 0, ACL_FORMAT_ND, shapeMatmulOut, 2, dMatmulOut);
 
-    // QuantMatmulV5 需要的 scale/offset 参数（根据实际量化配置）
-    // 若无量化配置，使用 nullptr 或默认值
+    // QuantMatmulV5 需要的 scale/offset 参数
+    // 注意：x2Scale 是必填参数（文档标注"不支持空Tensor"）
+    // 对于纯 INT8->INT32 matmul，scale 不参与计算（公式: out = x1@x2）
+    // 但 API 仍需传入有效的 x2Scale tensor（FLOAT32, shape=[1], value=1.0）
+    float scaleVal = 1.0f;
+    void *dX2Scale = nullptr;
+    aclrtMalloc(&dX2Scale, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+    aclrtMemcpy(dX2Scale, sizeof(float), &scaleVal, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
+    int64_t scaleShape[] = {1};
+    aclTensor *tensorX2Scale = aclCreateTensor(scaleShape, 1, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, scaleShape, 1, dX2Scale);
+
     aclTensor *tensorX1Scale = nullptr;
-    aclTensor *tensorX2Scale = nullptr;
     aclTensor *tensorYScale = nullptr;
     aclTensor *tensorX1Offset = nullptr;
     aclTensor *tensorX2Offset = nullptr;
@@ -414,14 +422,14 @@ aclError aclblasS8gemm_Composite_Example() {
     aclOpExecutor *executor1 = nullptr;
     aclnnQuantMatmulV5GetWorkspaceSize(
         tensorA, tensorB,
-        tensorX1Scale, tensorX2Scale, tensorYScale,
+        tensorX1Scale, tensorX2Scale, tensorYScale,  // x2Scale 必须非空
         tensorX1Offset, tensorX2Offset, tensorYOffset,
         tensorBias,
         false, false,  // transposeX1=false, transposeX2=false
         groupSize,
         tensorMatmulOut,
         &wsSize1, &executor1);
-    
+
     void *ws1 = nullptr;
     if (wsSize1 > 0) {
         aclrtMalloc(&ws1, wsSize1, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -476,12 +484,14 @@ aclError aclblasS8gemm_Composite_Example() {
     // ========== 释放资源 ==========
     aclrtFree(ws1); aclrtFree(ws2); aclrtFree(ws3); aclrtFree(ws4);
     aclrtFree(dMatmulOut); aclrtFree(dMulsOut1); aclrtFree(dMulsOut2);
-    
+    aclrtFree(dX2Scale);
+
     aclDestroyTensor(tensorA); aclDestroyTensor(tensorB);
     aclDestroyTensor(tensorMatmulOut); aclDestroyTensor(tensorMulsOut1);
     aclDestroyTensor(tensorC); aclDestroyTensor(tensorMulsOut2);
     aclDestroyTensor(tensorOut);
-    
+    aclDestroyTensor(tensorX2Scale);
+
     aclDestroyScalar(scalarAlpha); aclDestroyScalar(scalarBeta); aclDestroyScalar(scalarOne);
 
     return ACL_SUCCESS;
@@ -495,7 +505,7 @@ aclError aclblasS8gemm_Composite_Example() {
 | 输入类型 | INT8 × INT8 | INT8 × INT8 |
 | 输出类型 | INT32 | INT32（可配置） |
 | trans 参数 | ACL_TRANS_N/T | transposeX1/X2 bool 参数 |
-| scale 参数 | 无 | 需配置 x1Scale/x2Scale/yScale |
+| scale 参数 | 无 | **x2Scale 必填**（FLOAT32=[1], value=1.0），其余 nullptr |
 | bias 参数 | 通过 C 输入 | tensorBias 参数 |
 
 #### trans 处理
@@ -760,9 +770,16 @@ aclError aclblasS8gemv_Composite_Example() {
     auto tensorX_mat = aclCreateTensor(shapeX_mat, 2, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, shapeX_mat, 2, dX);
     auto tensorMatmulOut = aclCreateTensor(shapeMatmulOut, 2, ACL_INT32, nullptr, 0, ACL_FORMAT_ND, shapeMatmulOut, 2, dMatmulOut);
 
-    // scale/offset 参数
+    // scale/offset 参数 — 注意：x2Scale 是必填参数（不支持空Tensor）
+    // 纯 INT8->INT32 场景 scale 不参与计算，但需传入有效 tensor
+    float scaleVal = 1.0f;
+    void *dX2Scale = nullptr;
+    aclrtMalloc(&dX2Scale, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+    aclrtMemcpy(dX2Scale, sizeof(float), &scaleVal, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
+    int64_t scaleShape[] = {1};
+    aclTensor *tensorX2Scale = aclCreateTensor(scaleShape, 1, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, scaleShape, 1, dX2Scale);
+
     aclTensor *tensorX1Scale = nullptr;
-    aclTensor *tensorX2Scale = nullptr;
     aclTensor *tensorYScale = nullptr;
     aclTensor *tensorX1Offset = nullptr;
     aclTensor *tensorX2Offset = nullptr;
@@ -774,7 +791,7 @@ aclError aclblasS8gemv_Composite_Example() {
     aclOpExecutor *executor1 = nullptr;
     aclnnQuantMatmulV5GetWorkspaceSize(
         tensorA, tensorX_mat,
-        tensorX1Scale, tensorX2Scale, tensorYScale,
+        tensorX1Scale, tensorX2Scale, tensorYScale,  // x2Scale 必须非空
         tensorX1Offset, tensorX2Offset, tensorYOffset,
         tensorBias,
         false, false,
@@ -910,10 +927,23 @@ aclrtFree(ws);
 
 ### Q3: executor 缓存问题如何解决？
 
-**A**: 
+**A**:
 - 独立 batch 场景：每次重建 executor
 - 累加场景：无法通过 executor 复用实现，需每次重新创建
 - 性能优化：预分配 workspace，仅重建 executor
+
+### Q5: aclnnQuantMatmulV5 纯 INT8 场景 scale 如何配置？
+
+**A**: x2Scale 是必填参数（文档明确标注"不支持空Tensor"）。纯 INT8×INT8→INT32 场景下 scale 不参与计算（公式: out = x1@x2），但仍需传入：
+```cpp
+float scaleVal = 1.0f;
+void *dX2Scale = nullptr;
+aclrtMalloc(&dX2Scale, sizeof(float), ...);
+aclrtMemcpy(dX2Scale, sizeof(float), &scaleVal, sizeof(float), ...);
+int64_t scaleShape[] = {1};
+aclTensor *x2Scale = aclCreateTensor(scaleShape, 1, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, scaleShape, 1, dX2Scale);
+// 调用时: x1Scale=nullptr, x2Scale=tensorX2Scale, yScale=nullptr, groupSize=0
+```
 
 ### Q4: alpha/beta 为设备侧动态值怎么办？
 

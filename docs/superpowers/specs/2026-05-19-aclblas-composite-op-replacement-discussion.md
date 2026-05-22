@@ -323,7 +323,7 @@ aclScalar *scalarAlpha = aclCreateScalar(&hAlpha, ACL_FLOAT);
 | **trans 处理** | ACL_TRANS_* 枚举 | bool transposeX1/transposeX2 参数直接传入 |
 | **NZ 格式** | 支持 ACL_TRANS_NZ | 需 TransData，INT8 block=32 |
 | **兼容性** | aclopExecuteV2("GEMM") | 新增 scale/offset/groupSize 参数 |
-| **约束** | INT8 专用 | scale 参数需配置，无量化场景传 nullptr |
+| **约束** | INT8 专用 | **x2Scale 必填（FLOAT32=[1], value=1.0）**，无量化场景其他 scale 传 nullptr |
 
 ### 代码对比
 
@@ -395,9 +395,17 @@ aclTensor *tensorA = aclCreateTensor(shapeA, 2, ACL_INT8, nullptr, 0, ACL_FORMAT
 aclTensor *tensorB = aclCreateTensor(shapeB, 2, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, shapeB, 2, dB);
 aclTensor *tensorMatmulOut = aclCreateTensor(shapeMatmulOut, 2, ACL_INT32, nullptr, 0, ACL_FORMAT_ND, shapeMatmulOut, 2, dMatmulOut);
 
-// scale/offset 参数（无量化配置时为 nullptr）
+// scale/offset 参数（无量化配置时大部分为 nullptr）
+// 注意：x2Scale 是必填参数（文档标注"不支持空Tensor"）
+// 对于纯 INT8->INT32 matmul，scale 不参与计算但 API 仍需有效 tensor
+float scaleVal = 1.0f;
+void *dX2Scale = nullptr;
+aclrtMalloc(&dX2Scale, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(dX2Scale, sizeof(float), &scaleVal, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
+int64_t scaleShape[] = {1};
+aclTensor *x2Scale = aclCreateTensor(scaleShape, 1, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, scaleShape, 1, dX2Scale);
+
 aclTensor *x1Scale = nullptr;
-aclTensor *x2Scale = nullptr;
 aclTensor *yScale = nullptr;
 aclTensor *x1Offset = nullptr;
 aclTensor *x2Offset = nullptr;
@@ -409,7 +417,7 @@ aclOpExecutor *executor1 = nullptr;
 uint64_t workspaceSize1 = 0;
 aclnnQuantMatmulV5GetWorkspaceSize(
     tensorA, tensorB,
-    x1Scale, x2Scale, yScale,
+    x1Scale, x2Scale, yScale,      // x2Scale 必须非空
     x1Offset, x2Offset, yOffset,
     bias,
     false, false,    // transposeX1, transposeX2（直接传 bool）
@@ -453,7 +461,7 @@ aclnnAddGetWorkspaceSize(tensorMulsOut1, tensorMulsOut2, scalarOne, tensorC, ...
 #### 约束条件
 - 仅 INT8 输入 × INT8
 - 输出 INT32
-- scale 参数需正确配置
+- **x2Scale 是必填参数**（文档标注"不支持空Tensor"），纯 INT8->INT32 场景传入 FLOAT32=[1], value=1.0 即可（不参与计算）
 - `transposeX` 为 bool 参数
 
 #### 差异项汇总
@@ -466,7 +474,7 @@ aclnnAddGetWorkspaceSize(tensorMulsOut1, tensorMulsOut2, scalarOne, tensorC, ...
 
 ### 待 SE 确认事项
 
-1. scale 参数如何配置（无量化场景）？
+1. ~~scale 参数如何配置（无量化场景）？~~ **已验证**：纯 INT8->INT32 场景 x2Scale 必填（FLOAT32=[1], value=1.0），其他 scale/offset 为 nullptr，groupSize=0
 2. aclnnQuantMatmulV5 INT8 性能是否优于 aclblas？
 3. QuantMatmulV5 与 Matmul 行为差异？
 4. transposeX bool 参数语义确认（ACL_TRANS_T 对应 true 还是 false）？
@@ -761,12 +769,20 @@ int64_t shapeY_mat[] = {m, 1};  // INT32 输出
 
 aclTensor *tensorA = aclCreateTensor({m, n}, 2, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, {m, n}, 2, dA);
 aclTensor *tensorX_mat = aclCreateTensor(shapeX_mat, 2, ACL_INT8, nullptr, 0, ACL_FORMAT_ND, shapeX_mat, 2, dX);
-aclTensor *tensorMatmulOut = aclCreateTensor(shapeY_mat, 2, ACL_INT32, nullptr, 0, ACL_FORMAT_ND, shapeY_mat, 2, nullptr);
+aclTensor *tensorMatmulOut = aclCreateTensor(shapeY_mat, 2, ACL_INT32, nullptr, 0, ACL_FORMAT_ND, shapeY_mat, 2, dMatmulOut);
+
+// x2Scale 必填（FLOAT32=[1], value=1.0）
+float scaleVal = 1.0f;
+void *dX2Scale = nullptr;
+aclrtMalloc(&dX2Scale, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMemcpy(dX2Scale, sizeof(float), &scaleVal, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
+int64_t scaleShape[] = {1};
+aclTensor *x2Scale = aclCreateTensor(scaleShape, 1, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, scaleShape, 1, dX2Scale);
 
 // ========== aclnnQuantMatmulV5(n=1) ==========
 aclnnQuantMatmulV5GetWorkspaceSize(
     tensorA, tensorX_mat,
-    nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+    nullptr, x2Scale, nullptr, nullptr, nullptr, nullptr, nullptr,
     false, false, 0,
     tensorMatmulOut, &workspaceSize1, &executor1);
 aclnnQuantMatmulV5(workspace1, workspaceSize1, executor1, stream);
@@ -795,7 +811,7 @@ INT8 block=32，需 TransData
 
 ### 待 SE 确认事项
 
-1. scale 参数如何配置？
+1. ~~scale 参数如何配置？~~ **已验证**：同 aclblasS8gemm，x2Scale 必填（FLOAT32=[1], value=1.0）
 2. INT8 GEMV 性能对比 aclblas？
 
 ---
@@ -940,7 +956,7 @@ aclrtFree(workspace);
 1. executor 缓存输入 C 问题何时修复？
 2. 累加语义替代方案？
 3. incx 非连续（如 -1）如何处理？
-4. scale 参数如何配置（无量化场景）？
+4. ~~scale 参数如何配置（无量化场景）？~~ **已验证**：x2Scale 必填（FLOAT32=[1], value=1.0），groupSize=0
 5. transposeX bool 参数语义确认？
 
 ### 其他
