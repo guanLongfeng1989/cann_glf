@@ -284,6 +284,7 @@ set(PASS_TEST_FILES
     "fusion/pass/decompose_pass_unittest.cc"
     "fusion/pass/decompose_pass_v2_unittest.cc"
     "fusion/pass/reg_pass_unittest.cc"
+    "fusion/pass/fusion_pass_utils_unittest.cc"
 )
 
 set(KERNEL_TEST_FILES

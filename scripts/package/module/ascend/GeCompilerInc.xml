@@ -59,6 +59,7 @@
     <file_info value="include" copy_type="source" dst_path="include/ge/fusion/pass" install_path="$(TARGET_ENV)/include/ge/fusion/pass" install_type="devel" install_mod="440">
         <file value="decompose_pass.h"/>
         <file value="fusion_base_pass.h"/>
+        <file value="fusion_pass_utils.h"/>
         <file value="fusion_pass_reg.h"/>
         <file value="pattern_fusion_pass.h"/>
     </file_info>
