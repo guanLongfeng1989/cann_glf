@@ -32,12 +32,12 @@ Status HcclOfflineOptionBuilder::Initialize(const std::string &soc_version,
 
   // 如果logic_topo_config与hccl_sub_comm_config均为空，则认为当前离线模型不包含hcom算子，也不需要开启算法切分模型的功能，因此直接返回成功。
   if (logic_topo_config.empty() && hccl_sub_comm_config.empty()) {
-    GELOGI("cluster config and hccl_sub_comm_config are both empty, skip parse config.");
+    GELOGI("cluster_config and hccl_sub_comm_config are both empty, skip parse config.");
     return SUCCESS;
   }
   // 如果logic_topo_config为空但是hccl_sub_comm_config不为空，则认为当前离线模型包含hcom算子，但是缺少cluster config，需要报错。
   if (logic_topo_config.empty() && !hccl_sub_comm_config.empty()) {
-    GELOGE(FAILED, "Current offline model contains hcom ops but missing cluster config.");
+    GELOGE(FAILED, "missing parameter: cluster_config.");
     REPORT_PREDEFINED_ERR_MSG("E10058", std::vector<const char *>({"parameter"}),
                               std::vector<const char *>({"cluster config"}));
     return FAILED;
