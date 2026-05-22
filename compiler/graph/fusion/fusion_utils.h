@@ -36,7 +36,7 @@ class FusionUtils {
   // 使用detector前后需要重置状态，确保当前detector掌握图的最新状态
   static void ResetCycleDetectors();
 
-  static void ReCreateCycleDetector(const ComputeGraphPtr &curr_graph);
+  static bool ReCreateCycleDetector(const ComputeGraphPtr &curr_graph);
 
   static CycleDetectorSharedPtr GetOrCreateCycleDetector(const ComputeGraphPtr &curr_graph);
 
