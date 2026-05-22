@@ -930,4 +930,47 @@ TEST(GeneratorUT, GroupParallelCacheLine_DuplicateFinalKey_FallbackToNormalWithL
   EXPECT_THAT(all_code, HasSubstr("duplicate final tiling key mapping, fallback to normal group"));
 }
 
+TEST(GeneratorUT, GroupParallelCacheLine_DynamicInputSizeSymbols_GenerateContext) {
+  FusedParsedScheduleResult fused_schedule_result;
+  auto &schedule_result = fused_schedule_result[0][0];
+  schedule_result.impl_graph_id = 0;
+  schedule_result.enable_group_parallel = true;
+
+  Expr s1 = CreateExpr("s1");
+  Expr s20 = CreateExpr("s20");
+  auto info0 = CreateGroupParallelCacheLineModelInfo(
+      0, 0, s1 * s20 * CreateExpr(4), 128, CacheLineDirection::kUbToGm);
+  info0.sizes = {s1, s20};
+  auto info1 = CreateGroupParallelCacheLineModelInfo(
+      1, 1, CreateExpr(256), 128, CacheLineDirection::kUbToGm);
+
+  schedule_result.groups_tiling_model_info[0] = {info0};
+  schedule_result.groups_tiling_model_info[1] = {info1};
+
+  for (auto &[group_id, infos] : schedule_result.groups_tiling_model_info) {
+    ASSERT_EQ(ReuseGroupUtils::InitReuseScheduleGroup({0UL, 0UL, group_id}, infos), ge::SUCCESS);
+  }
+
+  TilingCodeGenConfig config;
+  config.path = "./";
+  config.type = TilingImplType::HIGH_PERF;
+  config.tiling_data_type_name = "OpTestTilingData";
+  config.gen_tiling_data = false;
+  config.gen_extra_infos = false;
+  std::map<std::string, std::string> tiling_res;
+  TilingCodeGenerator generator;
+  ASSERT_EQ(generator.GenTilingCode(op_name, fused_schedule_result, config, tiling_res), ge::SUCCESS);
+
+  std::string all_code;
+  for (const auto &[key, value] : tiling_res) {
+    all_code += value;
+  }
+
+  using testing::HasSubstr;
+  using testing::Not;
+  EXPECT_THAT(all_code, HasSubstr("auto s1 = group_tiling_data.get_s1();"));
+  EXPECT_THAT(all_code, HasSubstr("auto s20 = group_tiling_data.get_s20();"));
+  EXPECT_THAT(all_code, Not(HasSubstr("cache line expr is not codegenable, fallback to normal group")));
+}
+
 }  // namespace att

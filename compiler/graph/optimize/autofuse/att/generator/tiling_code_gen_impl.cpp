@@ -4517,6 +4517,13 @@ std::pair<std::string, bool> TilingCodeGenImpl::GenConflictExprContextCode(
     const ModelInfo &model_info,
     const ge::Expression &expr) const {
   std::string code;
+  std::set<std::string> input_var_names;
+  ArgsManager args_manager(model_info);
+  if (args_manager.Process(false)) {
+    auto input_vars = GetVarsNames(args_manager.GetInputVars());
+    input_var_names.insert(input_vars.begin(), input_vars.end());
+  }
+
   for (const auto &symbol : expr.FreeSymbols()) {
     const std::string symbol_name = Str(symbol);
     if (symbol_name == "block_dim") {
@@ -4538,6 +4545,11 @@ std::pair<std::string, bool> TilingCodeGenImpl::GenConflictExprContextCode(
 
     if (model_info.container_exprs.find(symbol_name) != model_info.container_exprs.end() ||
         model_info.tensor_exprs.find(symbol_name) != model_info.tensor_exprs.end()) {
+      code += "    auto " + symbol_name + " = group_tiling_data.get_" + symbol_name + "();\n";
+      continue;
+    }
+
+    if (input_var_names.find(symbol_name) != input_var_names.end()) {
       code += "    auto " + symbol_name + " = group_tiling_data.get_" + symbol_name + "();\n";
       continue;
     }
