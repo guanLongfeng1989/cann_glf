@@ -242,10 +242,8 @@ TEST_F(CustomNodeConverterUT, custom_op_convert_with_model_registry_shape_infer_
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_NE(ge::ExecuteGraphUtils::FindFirstNodeMatchType(exe_graph, "InferCustomOpShape"), nullptr);
   ASSERT_NE(ge::ExecuteGraphUtils::FindFirstNodeMatchType(exe_graph, "ExecuteCustomOpWithInferShape"), nullptr);
-  ASSERT_EQ(ge::ExecuteGraphUtils::FindFirstNodeMatchType(init_frame_->GetExecuteGraph().get(), "FindInferShapeFunc"),
-            nullptr);
-  ASSERT_NE(ge::ExecuteGraphUtils::FindFirstNodeMatchType(init_frame_->GetExecuteGraph().get(), "FindCustomOp"),
-            nullptr);
+  ASSERT_EQ(ge::ExecuteGraphUtils::FindFirstNodeMatchType(init_frame_->GetExecuteGraph().get(), "FindInferShapeFunc"), nullptr);
+  ASSERT_NE(ge::ExecuteGraphUtils::FindFirstNodeMatchType(init_frame_->GetExecuteGraph().get(), "FindCustomOp"), nullptr);
 }
 
 TEST_F(CustomNodeConverterUT, custom_op_convert_with_shape_infer_op_and_rule_prefer_shape_infer_op_test) {
