@@ -11,9 +11,7 @@
 #include <base/err_msg.h>
 #include "framework/common/helper/model_helper.h"
 #include "common/checker.h"
-#include "common/helper/custom_op_registry_builder.h"
 #include "common/helper/model_parser_base.h"
-#include "common/helper/custom_op_so_loader.h"
 #include "common/model/ge_model.h"
 #include "common/model/ge_root_model.h"
 #include "common/op_so_store/op_so_store_utils.h"
@@ -1496,85 +1494,6 @@ Status ModelHelper::LoadCustAICPUKernelStore(const OmFileLoadHelper &om_load_hel
   return SUCCESS;
 }
 
-Status ModelHelper::LoadCustomOpRegistry(const OmFileLoadHelper &om_load_helper,
-                                         const GeRootModelPtr &ge_root_model) const {
-  GE_ASSERT_NOTNULL(ge_root_model);
-  auto registry = std::make_shared<CustomOpRegistry>();
-  GE_ASSERT_NOTNULL(registry);
-  std::vector<CustomOpSoHandlePtr> loaded_handles;
-  GE_CHK_STATUS_RET(LoadOpSoBin(om_load_helper, ge_root_model, loaded_handles), "[CUSTOM OP] Load so bins failed.");
-  GE_CHK_STATUS_RET(CustomOpRegistryBuilder::AddCreatorsFromSoHandles(loaded_handles, registry),
-                    "[CUSTOM OP] Build model custom op registry failed.");
-  GE_CHK_STATUS_RET(LoadCustomOps(om_load_helper, registry), "[CUSTOM OP] Load custom ops to registry failed.");
-  GE_CHK_STATUS_RET(ValidateCustomOpsDeserialized(ge_root_model, registry),
-                    "[CUSTOM OP] Validate model custom ops deserialized failed.");
-  ge_root_model->SetCustomOpRegistry(registry);
-  ge_root_model->SetUseModelCustomOpRegistry(true);
-  return SUCCESS;
-}
-
-Status ModelHelper::LoadOpSoBin(const OmFileLoadHelper &om_load_helper,
-                                const GeRootModelPtr &ge_root_model) const {
-  std::vector<CustomOpSoHandlePtr> loaded_handles;
-  return LoadOpSoBin(om_load_helper, ge_root_model, loaded_handles);
-}
-
-Status ModelHelper::LoadOpSoBin(const OmFileLoadHelper &om_load_helper, const GeRootModelPtr &ge_root_model,
-                                std::vector<CustomOpSoHandlePtr> &loaded_handles) const {
-  ModelPartition partition_kernel_def;
-  if (om_load_helper.GetModelPartition(ModelPartitionType::SO_BINS, partition_kernel_def, 0U)
-      == SUCCESS) {
-    GELOGD("Kernels partition size:%" PRIu64 "", partition_kernel_def.size);
-    if (ge_root_model->LoadSoBinData(partition_kernel_def.data, partition_kernel_def.size)) {
-      // 取出AutofuseSo并存放到扩展属性
-      auto root_graph = ge_root_model->GetRootGraph();
-      GE_ASSERT_NOTNULL(root_graph);
-      std::map<std::string, ge::OpSoBinPtr> bin_file_buffer;
-      auto all_so_bin = ge_root_model->GetAllSoBin();
-      std::vector<OpSoBinPtr> custom_op_so_bins;
-      for (const auto &op_so_bin_ptr : all_so_bin) {
-        if (op_so_bin_ptr == nullptr) {
-          continue;
-        }
-        if (op_so_bin_ptr->GetSoBinType() == SoBinType::kAutofuse) {
-          std::string so_path = op_so_bin_ptr->GetVendorName() + "/" + op_so_bin_ptr->GetSoName();
-          bin_file_buffer[so_path] = op_so_bin_ptr;
-          GELOGD("Added autofuse so_path:%s", so_path.c_str());
-        } else if (op_so_bin_ptr->GetSoBinType() == SoBinType::kCustomOp) {
-          custom_op_so_bins.emplace_back(op_so_bin_ptr);
-        }
-      }
-      if (!bin_file_buffer.empty()) {
-        root_graph->SetExtAttr<std::map<std::string, ge::OpSoBinPtr>>("bin_file_buffer", bin_file_buffer);
-      }
-      GE_ASSERT_SUCCESS(LoadCustomOpSoBins(custom_op_so_bins, loaded_handles));
-      SaveOpSoInfo(ge_root_model);
-      GELOGD("Load so bin store success");
-    } else {
-      GELOGW("Load so bin store unsuccessful");
-      GE_ASSERT_TRUE(partition_kernel_def.size == 0U,
-                     "Load so bin store failed when SO_BINS partition is non-empty, size:%" PRIu64,
-                     partition_kernel_def.size);
-    }
-  }
-  return SUCCESS;
-}
-
-Status ModelHelper::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custom_so_bins) const {
-  std::vector<CustomOpSoHandlePtr> loaded_handles;
-  return LoadCustomOpSoBins(custom_so_bins, loaded_handles);
-}
-
-Status ModelHelper::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custom_so_bins,
-                                       std::vector<CustomOpSoHandlePtr> &loaded_handles) const {
-  if (custom_so_bins.empty()) {
-    return SUCCESS;
-  }
-  GE_ASSERT_SUCCESS(CustomOpSoLoader::GetInstance().LoadCustomOpSoBins(custom_so_bins, loaded_handles),
-                    "Load custom op so bins from SO_BINS failed.");
-  return SUCCESS;
-}
-
 Status ModelHelper::LoadTilingData(const OmFileLoadHelper &om_load_helper, const GeRootModelPtr &ge_root_model) const {
   ModelPartition partition_kernel_def;
   (void)om_load_helper.GetModelPartition(ModelPartitionType::TILING_DATA, partition_kernel_def, 0U);
@@ -1589,18 +1508,6 @@ Status ModelHelper::LoadTilingData(const OmFileLoadHelper &om_load_helper, const
         HostResourceSerializer::RecoverOpRunInfoToExtAttrs(*host_resource_center, ge_root_model->GetRootGraph()));
   }
   return SUCCESS;
-}
-
-void ModelHelper::SaveOpSoInfo(const GeRootModelPtr &ge_root_model) const {
-  SoInOmInfo so_info;
-  (void) ge::AttrUtils::GetStr(*(model_.get()), "host_env_os", so_info.os_info);
-  (void) ge::AttrUtils::GetStr(*(model_.get()), "host_env_cpu", so_info.cpu_info);
-  (void) ge::AttrUtils::GetStr(*(model_.get()), ATTR_MODEL_OPP_VERSION, so_info.opp_version);
-  (void) ge::AttrUtils::GetStr(*(model_.get()), ATTR_MODEL_COMPILER_VERSION, so_info.compiler_version);
-  GELOGD("Save so info with host_env_os:%s, host_env_cpu:%s, opp_version:%s, compiler_version:%s",
-         so_info.os_info.c_str(), so_info.cpu_info.c_str(), so_info.opp_version.c_str(),
-         so_info.compiler_version.c_str());
-  ge_root_model->SetSoInOmInfo(so_info);
 }
 
 GeModelPtr ModelHelper::GetGeModel() {

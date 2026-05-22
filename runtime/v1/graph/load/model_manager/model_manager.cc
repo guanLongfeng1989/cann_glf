@@ -159,6 +159,20 @@ Status BindOutputMemBlock(const size_t tensor_size, ge::MemBlock *const mem_bloc
   ge_tensor.MutableTensorDesc().SetPlacement(ge::kPlacementDevice);
   return SUCCESS;
 }
+
+std::shared_ptr<DavinciModel> CreateDavinciModelFromRootModel(const GeRootModelPtr &root_model,
+                                                              const GeModelPtr &ge_model,
+                                                              const int32_t priority) {
+  const auto davinci_model = MakeShared<DavinciModel>(priority, nullptr);
+  if ((davinci_model == nullptr) || (root_model == nullptr) || (ge_model == nullptr)) {
+    return davinci_model;
+  }
+
+  davinci_model->Assign(ge_model);
+  davinci_model->SetCustomOpRegistry(root_model->GetCustomOpRegistry());
+  davinci_model->SetUseModelCustomOpRegistry(root_model->UseModelCustomOpRegistry());
+  return davinci_model;
+}
 }  // namespace
 
 Status SetNetOutputTensorInfo(const GraphId &graph_id, const GraphNodePtr &graph_node) {
@@ -1578,11 +1592,8 @@ Status ModelManager::LoadModelWithQueueParam(uint32_t &model_id,
   GE_ASSERT_SUCCESS(InitOpMasterDeviceSo(model_id, root_model), "Init model [%u] op master device failed", model_id);
   const auto &ge_model = it->second;
   GE_CHECK_NOTNULL(ge_model);
-  const auto davinci_model = MakeShared<DavinciModel>(priority, nullptr);
+  const auto davinci_model = CreateDavinciModelFromRootModel(root_model, ge_model, priority);
   GE_CHECK_NOTNULL(davinci_model);
-  davinci_model->Assign(ge_model);
-  davinci_model->SetCustomOpRegistry(root_model->GetCustomOpRegistry());
-  davinci_model->SetUseModelCustomOpRegistry(root_model->UseModelCustomOpRegistry());
 
   Status ret = SUCCESS;
   if (need_update_session_id) {
@@ -1665,11 +1676,8 @@ Status ModelManager::LoadModelWithoutQ(uint32_t &model_id, const GeRootModelPtr 
   GE_ASSERT_SUCCESS(InitOpMasterDeviceSo(model_id, root_model), "Init model [%u] op master device failed", model_id);
   const auto &ge_model = it->second;
   GE_CHECK_NOTNULL(ge_model);
-  const auto davinci_model = MakeShared<DavinciModel>(priority, nullptr);
+  const auto davinci_model = CreateDavinciModelFromRootModel(root_model, ge_model, priority);
   GE_CHECK_NOTNULL(davinci_model);
-  davinci_model->Assign(ge_model);
-  davinci_model->SetCustomOpRegistry(root_model->GetCustomOpRegistry());
-  davinci_model->SetUseModelCustomOpRegistry(root_model->UseModelCustomOpRegistry());
 
   GenModelId(model_id);
   davinci_model->SetId(model_id);
