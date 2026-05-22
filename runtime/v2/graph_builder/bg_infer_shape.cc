@@ -35,6 +35,18 @@
 
 namespace gert {
 namespace bg {
+ge::ShapeInferOp *FindShapeInferOpForLowering(const ge::AscendString &op_type,
+                                              const LoweringGlobalData &global_data) {
+  ge::BaseCustomOp *custom_op = nullptr;
+  if (global_data.UseModelCustomOpRegistry()) {
+    const auto &custom_op_registry = global_data.GetCustomOpRegistry();
+    custom_op = (custom_op_registry == nullptr) ? nullptr : custom_op_registry->FindCustomOp(op_type);
+  } else {
+    custom_op = ge::CustomOpFactory::CreateOrGetCustomOp(op_type);
+  }
+  return dynamic_cast<ge::ShapeInferOp *>(custom_op);
+}
+
 namespace {
 constexpr char const *kRetValType  = "_RetVal";
 struct LowerIOShapes {
@@ -60,18 +72,6 @@ bool IsInferShapeRegistered(const std::string &type, const gert::OpImplSpaceRegi
 
 bool NeedSymbolInferShape(const ge::NodePtr &node) {
   return ge::OpTypeUtils::IsAutofuseNode(node->GetOpDesc());
-}
-
-ge::ShapeInferOp *FindShapeInferOpForLowering(const ge::AscendString &op_type,
-                                              const LoweringGlobalData &global_data) {
-  ge::BaseCustomOp *custom_op = nullptr;
-  if (global_data.UseModelCustomOpRegistry()) {
-    const auto &custom_op_registry = global_data.GetCustomOpRegistry();
-    custom_op = (custom_op_registry == nullptr) ? nullptr : custom_op_registry->FindCustomOp(op_type);
-  } else {
-    custom_op = ge::CustomOpFactory::CreateOrGetCustomOp(op_type);
-  }
-  return dynamic_cast<ge::ShapeInferOp *>(custom_op);
 }
 
 std::vector<ValueHolderPtr> BuildCompatibleInferShapeGraph(const ge::NodePtr &node,
