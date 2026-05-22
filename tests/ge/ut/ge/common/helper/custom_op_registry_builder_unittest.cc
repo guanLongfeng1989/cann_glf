@@ -21,6 +21,7 @@
 #define private public
 #include "common/helper/custom_op_registry_builder.h"
 #undef private
+#include "depends/mmpa/src/mmpa_stub.h"
 #include "framework/common/helper/model_helper.h"
 #include "framework/common/types.h"
 #include "graph/custom_op_factory.h"
@@ -43,6 +44,16 @@ struct FakeSoCreators {
 
 FakeSoCreators g_fake_so_a;
 FakeSoCreators g_fake_so_b;
+
+class FakeSoHandleMmpaStub : public MmpaStubApiGe {
+ public:
+  int32_t DlClose(void *handle) override {
+    if ((handle == reinterpret_cast<void *>(0xA001U)) || (handle == reinterpret_cast<void *>(0xB001U))) {
+      return 0;
+    }
+    return MmpaStubApiGe::DlClose(handle);
+  }
+};
 
 class BuilderTestOpA : public BaseCustomOp {};
 class BuilderTestOpB : public BaseCustomOp {};
@@ -167,11 +178,13 @@ class UtestCustomOpRegistryBuilder : public testing::Test {
   void SetUp() override {
     g_fake_so_a = FakeSoCreators{};
     g_fake_so_b = FakeSoCreators{};
+    MmpaStub::GetInstance().SetImpl(std::make_shared<FakeSoHandleMmpaStub>());
   }
 
   void TearDown() override {
     g_fake_so_a = FakeSoCreators{};
     g_fake_so_b = FakeSoCreators{};
+    MmpaStub::GetInstance().Reset();
   }
 };
 
