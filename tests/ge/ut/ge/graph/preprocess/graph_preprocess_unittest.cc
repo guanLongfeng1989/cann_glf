@@ -1964,5 +1964,17 @@ TEST_F(UtestGraphPreproces, hccl_offline_option_builder_failed_when_cluster_conf
   builder.Finalize();
   (void)std::remove(hccl_sub_comm_config.c_str());
 }
+
+TEST_F(UtestGraphPreproces, hccl_offline_option_builder_failed_when_soc_version_empty) {
+  const std::string logic_topo_config = "./hccl_offline_option_builder_soc_empty_ut.json";
+  ASSERT_TRUE(WriteTextFile(logic_topo_config,
+                            R"({"RankTable":[{"rank_id":"0"}],"HcclCommConfig":{"graph_mode":"0"}})"));
+  auto &builder = HcclOfflineOptionBuilder::Instance();
+  builder.Finalize();
+  EXPECT_EQ(builder.Initialize("", logic_topo_config, ""), FAILED);
+  EXPECT_FALSE(builder.IsInitialized());
+  builder.Finalize();
+  (void)std::remove(logic_topo_config.c_str());
+}
 // test storage format end
 }
