@@ -218,14 +218,14 @@ ge::graphStatus ExpandAicpuOptionalInputAddrs(KernelContext *context) {
     GE_ASSERT_NOTNULL(out_tensor_data);
     if ((ins_info == nullptr) || (ins_info->GetInstanceNum() == 0U)) {
       GE_ASSERT_SUCCESS(out_tensor_data->ShareFrom(gert::GertTensorData(nullptr, 0U, empty_input_placement, -1)));
-      GELOGD("Kernel %s expand optional input index %zu to nullptr.", node_name, input_index);
+      GELOGI("Kernel %s expand optional input index %zu to nullptr.", node_name, input_index);
       continue;
     }
 
     GE_ASSERT_TRUE(actual_input_index < actual_input_num);
     auto in_tensor_data = context->GetInputPointer<gert::GertTensorData>(actual_input_index);
     GE_ASSERT_NOTNULL(in_tensor_data);
-    GELOGD("Kernel %s tensor data info is: input index %zu, addr is %p, size is %zu.",
+    GELOGI("Kernel %s tensor data info is: input index %zu, addr is %p, size is %zu.",
            node_name,
            input_index,
            static_cast<void *>(in_tensor_data->GetAddr()),
