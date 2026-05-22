@@ -13,9 +13,10 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <mutex>
 #include <vector>
+
+#include "securec.h"
 
 #ifdef __GNUC__
 #define CUSTOM_OP_PULL_REGISTRY_VISIBILITY __attribute__((visibility("default")))
@@ -83,7 +84,9 @@ extern "C" CUSTOM_OP_PULL_REGISTRY_VISIBILITY CUSTOM_OP_PULL_REGISTRY_USED inlin
   }
   for (size_t i = 0U; i < local_creators.size(); ++i) {
     auto *creator_addr = reinterpret_cast<uint8_t *>(creators) + (i * creator_struct_size);
-    std::memcpy(creator_addr, &local_creators[i], sizeof(ge::CustomOpTypeToCreator));
+    if (memcpy_s(creator_addr, creator_struct_size, &local_creators[i], sizeof(ge::CustomOpTypeToCreator)) != EOK) {
+      return -1;
+    }
   }
   return 0;
 }
