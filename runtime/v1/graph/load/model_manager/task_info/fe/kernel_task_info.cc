@@ -1796,7 +1796,7 @@ Status KernelTaskInfo::ParseTaskRunParam(const domi::TaskDef &task_def, DavinciM
   task_run_param.args_descs.push_back({static_cast<int64_t>(MemSizeAlign(static_cast<size_t>(args_size_),
       static_cast<uint32_t>(sizeof(uintptr_t))) + append_size), args_placement_});
   const bool is_wsp_addr_folded = IsWspAddrFolded(op_desc_);
-  GELOGD(
+  GELOGI(
       "Get args size[%u] of op[%s], is_wsp_addr_folded[%d], is known node[%d], "
       "task_type[%d], placement[%d], is_optional_inut_placeholder[%d].",
       args_size_, op_desc_->GetName().c_str(), static_cast<int32_t>(is_wsp_addr_folded),
