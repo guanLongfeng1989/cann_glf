@@ -813,24 +813,7 @@ Status KernelTaskCodeBuilder::BuildAddrGenInfoForShapeInfoBuffer(const AddrSeman
 }
 
 ExprRef KernelTaskCodeBuilder::BuildReportLaunchedTaskCall() const {
-  const auto table_index = static_cast<int64_t>(semantic_.args_table_entry->table_index);
-  auto args_info = args_table_.Attr("GetArgsInfo")(table_index);
-  std::vector<Arg> args;
-  args.reserve(12U);
-  args.emplace_back(Arg::StringLiteral(header_.op_name));
-  args.emplace_back(Arg::StringLiteral(header_.op_type));
-  args.emplace_back(std::to_string(header_.op_desc_id) + "U");
-  args.emplace_back(ast_.ReinterpretCast("uintptr_t", args_info.Arrow("dev_addr")));
-  args.emplace_back(args_info.Arrow("size"));
-  args.emplace_back(BuildTaskIoEntries(semantic_.input_addrs));
-  args.emplace_back(BuildTaskIoEntries(semantic_.output_addrs));
-  args.emplace_back(BuildWorkspaceAddrs(semantic_.workspace_addrs));
-  args.emplace_back(BuildWorkspaceSizes(semantic_.workspace_addrs));
-  args.emplace_back(ast_.UInt(static_cast<uint32_t>(semantic_.task_type)));
-  args.emplace_back(stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)]);
-  args.emplace_back(model_id_);
-  args.emplace_back(instance_handle_);
-  return ast_.Call("ReportLaunchedOm2Task", args);
+  return TaskCodeBuilder::BuildReportLaunchedTaskCall(semantic_);
 }
 
 Status KernelTaskCodeBuilder::AppendAicpuArgsCode(Arg iow_addr, const VarRef &args_var,
