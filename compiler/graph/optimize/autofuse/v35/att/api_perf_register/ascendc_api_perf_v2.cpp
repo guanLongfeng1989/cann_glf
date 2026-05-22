@@ -9,7 +9,6 @@
  */
 
 #include <string>
-#include <numeric>
 #include "common/checker.h"
 #include "perf_param_v2.h"
 #include "api_perf_register/ascendc_api_perf.h"
@@ -34,16 +33,17 @@ ge::Status InitBlockLenExpandParams(const NodeDetail &node_info, const std::vect
   return ge::SUCCESS;
 }
 
-ge::Status GetBlockCount(const NodeDetail &node_info, vector<CacheLineConfig> *cache_line_config) {
+ge::Status AppendCacheLineConfig(const NodeDetail &node_info, CacheLineDirection direction,
+                                 vector<CacheLineConfig> *cache_line_config) {
   if (cache_line_config != nullptr) {
-    auto dims = node_info.input_dims;
-    Expr dim_product = accumulate(dims.begin(), dims.end(), CreateExpr(1), [](Expr a, Expr b) { return a * b; });
-    auto iter1 = kDataTypeSizeMap.find(node_info.input_dtype[0]);
-    GE_ASSERT_TRUE(iter1 != kDataTypeSizeMap.end());
-    Expr dim_product_byte = ge::sym::Mul(dim_product, iter1->second);
-    if (!dim_product_byte.IsConstExpr()) {
-      cache_line_config->push_back({node_info.name, dim_product_byte, GetCacheLineSize()});
-    }
+    GE_ASSERT_TRUE(!node_info.input_dims.empty(), "Check cache line dims failed, node[%s]",
+                   node_info.ToString().c_str());
+    auto data_type_size = kDataTypeSizeMap.find(node_info.input_dtype[0]);
+    GE_ASSERT_TRUE(data_type_size != kDataTypeSizeMap.end(), "Check data type size failed, node[%s]",
+                   node_info.ToString().c_str());
+    const Expr &transfer_len = node_info.repeats.empty() ? node_info.input_dims.back() : node_info.repeats.back();
+    Expr cache_line_expr = ge::sym::Mul(transfer_len, data_type_size->second);
+    cache_line_config->push_back({node_info.name, cache_line_expr, GetCacheLineSize(), direction});
   }
   return ge::SUCCESS;
 }
@@ -165,7 +165,7 @@ ge::Status LoadPerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
   GE_ASSERT_SUCCESS(GetPerf({kMoveGmToUb + "Stride", node_info.input_dtype[0], node_info.output_dtype[0],
                              expanded_dims, node_info.gm_stride, node_info.block_count_idx}, res_stride));
   GE_ASSERT_SUCCESS(GetLoadCase(node_info, blk, use_case));
-  GE_ASSERT_SUCCESS(GetBlockCount(node_info, perf.cache_line_config));
+  GE_ASSERT_SUCCESS(AppendCacheLineConfig(node_info, CacheLineDirection::kGmToUb, perf.cache_line_config));
   if (use_case == kCaseOne) {
     perf.pipe_res[PipeType::AIV_MTE2] = res_normal + res_stride;
   } else if (use_case == kCaseTwo) {
@@ -199,7 +199,7 @@ ge::Status StorePerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
                              padded_dims, CreateExpr(0)}, res_normal));
   GE_ASSERT_SUCCESS(GetPerf({kMoveUbToGm + "Stride", node_info.input_dtype[0], node_info.output_dtype[0],
                              node_info.repeats, node_info.gm_stride, node_info.block_count_idx}, res_stride));
-  GE_ASSERT_SUCCESS(GetBlockCount(node_info, perf.cache_line_config));
+  GE_ASSERT_SUCCESS(AppendCacheLineConfig(node_info, CacheLineDirection::kUbToGm, perf.cache_line_config));
   perf.pipe_res[PipeType::AIV_MTE3] = res_normal + res_stride;
   return ge::SUCCESS;
 }
@@ -294,7 +294,7 @@ ge::Status NddmaPerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
       GetPerf({kNddma, node_info.input_dtype[0], node_info.output_dtype[0], dims, node_info.gm_stride}, res_normal));
   GE_ASSERT_SUCCESS(GetPerf({kNddma + "Stride", node_info.input_dtype[0], node_info.output_dtype[0],
                              node_info.repeats, node_info.gm_stride, node_info.block_count_idx}, res_stride));
-  GE_ASSERT_SUCCESS(GetBlockCount(node_info, perf.cache_line_config));
+  GE_ASSERT_SUCCESS(AppendCacheLineConfig(node_info, CacheLineDirection::kGmToUb, perf.cache_line_config));
   perf.pipe_res[PipeType::AIV_MTE2] = res_normal + res_stride;
   return ge::SUCCESS;
 }
