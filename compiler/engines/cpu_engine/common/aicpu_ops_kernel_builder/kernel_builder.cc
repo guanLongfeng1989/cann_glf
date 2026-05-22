@@ -184,7 +184,7 @@ void KernelBuilder::GetInOutPutsShape(const ge::OpDescPtr &op_desc_ptr,
 
     auto input_desc = op_desc_ptr->MutableInputDesc(i);
     if (input_desc == nullptr) {
-      AICPUE_LOGD("Node %s has optional input %zu", op_desc_ptr->GetName().c_str(), i);
+      AICPUE_LOGI("Node %s has optional input %zu", op_desc_ptr->GetName().c_str(), i);
       inputs_shape.emplace_back(std::vector<int64_t>{});
       continue;
     }
