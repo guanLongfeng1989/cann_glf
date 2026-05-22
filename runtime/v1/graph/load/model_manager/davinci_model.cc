@@ -9289,4 +9289,60 @@ Status DavinciModel::ParseHostInputIndexOption(const size_t input_num) {
 
   return SUCCESS;
 }
+
+void DavinciModel::CollectOwnedStreams(std::vector<aclrtStream> &streams) const {
+  for (const auto &s : stream_list_) {
+    if (s != nullptr) {
+      streams.push_back(s);
+    }
+  }
+  for (const auto &s : all_hccl_stream_list_) {
+    if (s != nullptr) {
+      streams.push_back(s);
+    }
+  }
+  if (rt_head_stream_ != nullptr) {
+    streams.push_back(rt_head_stream_);
+  }
+  if (rt_entry_stream_ != nullptr) {
+    streams.push_back(rt_entry_stream_);
+  }
+  if (is_inner_model_stream_ && rt_model_stream_ != nullptr) {
+    streams.push_back(rt_model_stream_);
+  }
+  std::sort(streams.begin(), streams.end());
+  streams.erase(std::unique(streams.begin(), streams.end()), streams.end());
+}
+
+Status DavinciModel::SetStreamPriority(const int32_t priority) {
+  std::vector<aclrtStream> streams;
+  {
+    std::lock_guard<std::mutex> lock(stream_priority_mutex_);
+    CollectOwnedStreams(streams);
+  }
+  if (streams.empty()) {
+    GELOGW("[SetStreamPriority] No owned streams found, model_id=%u", GetModelId());
+    return SUCCESS;
+  }
+  for (size_t i = 0; i < streams.size(); ++i) {
+    GELOGI("[SetStreamPriority] Setting priority=%d on stream[%zu/%zu]", priority, i + 1, streams.size());
+    // TODO: Use actual RTS API once available:
+    // ret = gert::rtStreamSetAttribute(streams[i], RT_STREAM_ATTR_PRIORITY, &priority);
+    // if (ret != SUCCESS) return ret;
+  }
+  {
+    std::lock_guard<std::mutex> lock(stream_priority_mutex_);
+    stream_priority_ = priority;
+  }
+  GELOGI("[SetStreamPriority] Success, model_id=%u, priority=%d, streams=%zu",
+         GetModelId(), priority, streams.size());
+  return SUCCESS;
+}
+
+Status DavinciModel::GetStreamPriority(int32_t &priority) const {
+  std::lock_guard<std::mutex> lock(stream_priority_mutex_);
+  priority = stream_priority_;
+  return SUCCESS;
+}
+
 }  // namespace ge

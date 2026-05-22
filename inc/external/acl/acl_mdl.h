@@ -110,6 +110,11 @@ typedef enum {
 } aclmdlConfigAttr;
 
 typedef enum {
+    ACL_MDL_ATTR_PRIORITY = 0,
+    ACL_MDL_ATTR_RESERVED  // keep last
+} aclmdlAttr;
+
+typedef enum {
     ACL_MDL_STREAM_SYNC_TIMEOUT = 0,
     ACL_MDL_EVENT_SYNC_TIMEOUT,
     ACL_MDL_WORK_ADDR_PTR, /**< param */
@@ -888,6 +893,40 @@ ACL_FUNC_VISIBILITY aclError aclmdlExecuteAsync(uint32_t modelId, const aclmdlDa
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclmdlUnload(uint32_t modelId);
+
+/**
+ * @ingroup AscendCL
+ * @brief Set model attribute by model id
+ *
+ * @param modelId [IN]     model id
+ * @param attr [IN]        model attribute to set
+ * @param attrValue [IN]   pointer to attribute value
+ * @param valueSize [IN]   size of attribute value
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclmdlSetAttr(const uint32_t *modelId,
+                                           aclmdlAttr attr,
+                                           const void *attrValue,
+                                           size_t valueSize);
+
+/**
+ * @ingroup AscendCL
+ * @brief Get model attribute by model id
+ *
+ * @param modelId [IN]     model id
+ * @param attr [IN]        model attribute to get
+ * @param attrValue [OUT]  pointer to buffer for attribute value
+ * @param valueSize [IN]   size of attribute value buffer
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclmdlGetAttr(const uint32_t *modelId,
+                                           aclmdlAttr attr,
+                                           void *attrValue,
+                                           size_t valueSize);
 
 /**
  * @ingroup AscendCL

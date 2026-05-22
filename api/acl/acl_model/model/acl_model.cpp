@@ -12,6 +12,11 @@
 #include "acl_model_impl_om2.h"
 #include "acl_model_router.h"
 
+extern aclError AclMdlSetAttrHelper(const uint32_t *modelId, aclmdlAttr attr,
+                                    const void *attrValue, size_t valueSize);
+extern aclError AclMdlGetAttrHelper(const uint32_t *modelId, aclmdlAttr attr,
+                                    void *attrValue, size_t valueSize);
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -986,6 +991,18 @@ aclError aclSetTensorPlaceMent(aclTensorDesc *desc, aclMemType memType)
 void *aclGetTensorDescAddress(const aclTensorDesc *desc)
 {
     return aclGetTensorDescAddressImplOm2(desc);
+}
+
+aclError aclmdlSetAttr(const uint32_t *modelId, aclmdlAttr attr,
+                       const void *attrValue, size_t valueSize)
+{
+    return AclMdlSetAttrHelper(modelId, attr, attrValue, valueSize);
+}
+
+aclError aclmdlGetAttr(const uint32_t *modelId, aclmdlAttr attr,
+                       void *attrValue, size_t valueSize)
+{
+    return AclMdlGetAttrHelper(modelId, attr, attrValue, valueSize);
 }
 
 #ifdef __cplusplus

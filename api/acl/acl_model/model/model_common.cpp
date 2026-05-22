@@ -19,6 +19,15 @@
 #include "framework/common/framework_types_internal.h"
 #include "securec.h"
 
+namespace ge {
+class ModelManager {
+ public:
+  static ModelManager &GetInstance();
+  Status SetModelStreamPriority(const uint32_t model_id, const int32_t priority);
+  Status GetModelStreamPriority(const uint32_t model_id, int32_t &priority);
+};
+}  // namespace ge
+
 namespace {
 constexpr size_t DYNAMIC_BATCH_SIZE = 1U;
 constexpr size_t DYNAMIC_HW_SIZE = 2U;
@@ -386,6 +395,112 @@ ACL_FUNC_VISIBILITY aclError GetDims(const aclmdlDesc *const modelDesc, const Te
     }
 
     return ACL_SUCCESS;
+}
+
+namespace {
+constexpr int32_t kMinStreamPriority = 0;
+constexpr int32_t kMaxStreamPriority = 7;
+}  // namespace
+
+static aclError AclMdlCheckPrioritySet(const void *value, size_t size) {
+  ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(value);
+  if (size != sizeof(int32_t)) {
+    ACL_LOG_ERROR("[SetAttr][Priority] priority valueSize must be sizeof(int32_t), got %zu", size);
+    acl::AclErrorLogManager::ReportInputError(acl::INVALID_PARAM_MSG,
+        std::vector<const char *>({"param", "value", "reason"}),
+        std::vector<const char *>({"valueSize", std::to_string(size).c_str(),
+         "valueSize must be sizeof(int32_t)"}));
+    return ACL_ERROR_INVALID_PARAM;
+  }
+  int32_t priority = *static_cast<const int32_t *>(value);
+  if (priority < kMinStreamPriority || priority > kMaxStreamPriority) {
+    ACL_LOG_ERROR("[SetAttr][Priority] Priority %d out of range [%d, %d]",
+                  priority, kMinStreamPriority, kMaxStreamPriority);
+    return ACL_ERROR_INVALID_PARAM;
+  }
+  return ACL_SUCCESS;
+}
+
+static aclError AclMdlCheckPriorityGet(void *value, size_t size) {
+  ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(value);
+  if (size != sizeof(int32_t)) {
+    ACL_LOG_ERROR("[GetAttr][Priority] priority valueSize must be sizeof(int32_t), got %zu", size);
+    return ACL_ERROR_INVALID_PARAM;
+  }
+  return ACL_SUCCESS;
+}
+
+static aclError AclMdlSetPriority(uint32_t model_id, const void *value, size_t size) {
+  (void)size;
+  int32_t priority = *static_cast<const int32_t *>(value);
+  ge::Status ret = ge::ModelManager::GetInstance().SetModelStreamPriority(model_id, priority);
+  if (ret != ge::SUCCESS) {
+    ACL_LOG_ERROR("[SetAttr][Priority] SetModelStreamPriority failed, model_id=%u, ret=%u", model_id, ret);
+    return ACL_ERROR_GE_EXEC_MODEL_ID_INVALID;
+  }
+  return ACL_SUCCESS;
+}
+
+static aclError AclMdlGetPriority(uint32_t model_id, void *value, size_t size) {
+  (void)size;
+  int32_t priority = 0;
+  ge::Status ret = ge::ModelManager::GetInstance().GetModelStreamPriority(model_id, priority);
+  if (ret != ge::SUCCESS) {
+    ACL_LOG_ERROR("[GetAttr][Priority] GetModelStreamPriority failed, model_id=%u, ret=%u", model_id, ret);
+    return ACL_ERROR_GE_EXEC_MODEL_ID_INVALID;
+  }
+  *static_cast<int32_t *>(value) = priority;
+  return ACL_SUCCESS;
+}
+
+static const AclMdlAttrHandler g_acl_mdl_attr_handlers[] = {
+  {ACL_MDL_ATTR_PRIORITY,
+   AclMdlCheckPrioritySet, AclMdlCheckPriorityGet,
+   AclMdlSetPriority, AclMdlGetPriority},
+};
+
+static const size_t g_acl_mdl_attr_handler_count =
+    sizeof(g_acl_mdl_attr_handlers) / sizeof(g_acl_mdl_attr_handlers[0]);
+
+const AclMdlAttrHandler *AclMdlGetAttrHandler(aclmdlAttr attr) {
+  for (size_t i = 0; i < g_acl_mdl_attr_handler_count; ++i) {
+    if (g_acl_mdl_attr_handlers[i].attr == attr) {
+      return &g_acl_mdl_attr_handlers[i];
+    }
+  }
+  return nullptr;
+}
+
+aclError AclMdlSetAttrHelper(const uint32_t *modelId, aclmdlAttr attr,
+                              const void *attrValue, size_t valueSize)
+{
+    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
+    const AclMdlAttrHandler *handler = AclMdlGetAttrHandler(attr);
+    if (handler == nullptr) {
+        ACL_LOG_ERROR("[SetAttr] Unsupported attr=%d", attr);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    aclError ret = handler->check_set(attrValue, valueSize);
+    if (ret != ACL_SUCCESS) {
+        return ret;
+    }
+    return handler->set(*modelId, attrValue, valueSize);
+}
+
+aclError AclMdlGetAttrHelper(const uint32_t *modelId, aclmdlAttr attr,
+                              void *attrValue, size_t valueSize)
+{
+    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
+    const AclMdlAttrHandler *handler = AclMdlGetAttrHandler(attr);
+    if (handler == nullptr) {
+        ACL_LOG_ERROR("[GetAttr] Unsupported attr=%d", attr);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    aclError ret = handler->check_get(attrValue, valueSize);
+    if (ret != ACL_SUCCESS) {
+        return ret;
+    }
+    return handler->get(*modelId, attrValue, valueSize);
 }
 
 } // namespace acl

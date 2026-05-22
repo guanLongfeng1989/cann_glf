@@ -150,7 +150,6 @@ target_include_directories(acl_mdl_impl_om2 PRIVATE
     ${ASCEND_INSTALL_PATH}/include/external
     ${ASCEND_INSTALL_PATH}/include/external/ge_common
 
-
     ${TOP_DIR}/air/inc
     ${TOP_DIR}/air/inc/framework
     ${TOP_DIR}/air/inc/external
