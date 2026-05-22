@@ -427,6 +427,24 @@ TEST(PythonPassBridgeLoaderHelperTest, LineHelpersParseProbeOutput) {
   EXPECT_EQ(loader_helper::SecondLine("cp313"), "");
 }
 
+TEST(PythonPassBridgeLoaderHelperTest, BridgeLoadStatusToStringCoversAllStatuses) {
+  EXPECT_STREQ(loader_helper::BridgeLoadStatusToString(loader_helper::BridgeLoadStatus::kSuccess), "success");
+  EXPECT_STREQ(loader_helper::BridgeLoadStatusToString(loader_helper::BridgeLoadStatus::kInvalidDependency),
+               "invalid dependency");
+  EXPECT_STREQ(loader_helper::BridgeLoadStatusToString(loader_helper::BridgeLoadStatus::kInvalidPath),
+               "invalid path");
+  EXPECT_STREQ(loader_helper::BridgeLoadStatusToString(loader_helper::BridgeLoadStatus::kOpenFailed), "open failed");
+  EXPECT_STREQ(loader_helper::BridgeLoadStatusToString(loader_helper::BridgeLoadStatus::kRuntimeMismatch),
+               "runtime mismatch");
+  EXPECT_STREQ(loader_helper::BridgeLoadStatusToString(loader_helper::BridgeLoadStatus::kMissingApiSymbol),
+               "missing api symbol");
+  EXPECT_STREQ(loader_helper::BridgeLoadStatusToString(loader_helper::BridgeLoadStatus::kInvalidApi), "invalid api");
+  EXPECT_STREQ(loader_helper::BridgeLoadStatusToString(loader_helper::BridgeLoadStatus::kSetArtifactConfigFailed),
+               "set artifact config failed");
+  EXPECT_STREQ(loader_helper::BridgeLoadStatusToString(static_cast<loader_helper::BridgeLoadStatus>(999)),
+               "unknown");
+}
+
 TEST(PythonPassBridgeLoaderHelperTest, RuntimeKeyCompatibilityAllowsUnknownAndRejectsMismatch) {
   selector::PythonRuntimeKey expected_key;
   selector::PythonRuntimeKey loaded_key;

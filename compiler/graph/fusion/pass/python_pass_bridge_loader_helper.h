@@ -55,6 +55,29 @@ enum class BridgeLoadStatus {
   kSetArtifactConfigFailed,
 };
 
+inline const char *BridgeLoadStatusToString(const BridgeLoadStatus status) {
+  switch (status) {
+    case BridgeLoadStatus::kSuccess:
+      return "success";
+    case BridgeLoadStatus::kInvalidDependency:
+      return "invalid dependency";
+    case BridgeLoadStatus::kInvalidPath:
+      return "invalid path";
+    case BridgeLoadStatus::kOpenFailed:
+      return "open failed";
+    case BridgeLoadStatus::kRuntimeMismatch:
+      return "runtime mismatch";
+    case BridgeLoadStatus::kMissingApiSymbol:
+      return "missing api symbol";
+    case BridgeLoadStatus::kInvalidApi:
+      return "invalid api";
+    case BridgeLoadStatus::kSetArtifactConfigFailed:
+      return "set artifact config failed";
+    default:
+      return "unknown";
+  }
+}
+
 inline std::string FirstLine(const std::string &content) {
   const auto pos = content.find('\n');
   return (pos == std::string::npos) ? content : content.substr(0U, pos);

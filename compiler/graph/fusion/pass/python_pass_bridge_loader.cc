@@ -122,29 +122,6 @@ loader_helper::BridgeLoadDependencies BuildBridgeLoadDependencies() {
   };
 }
 
-const char *BridgeLoadStatusToString(const loader_helper::BridgeLoadStatus status) {
-  switch (status) {
-    case loader_helper::BridgeLoadStatus::kSuccess:
-      return "success";
-    case loader_helper::BridgeLoadStatus::kInvalidDependency:
-      return "invalid dependency";
-    case loader_helper::BridgeLoadStatus::kInvalidPath:
-      return "invalid path";
-    case loader_helper::BridgeLoadStatus::kOpenFailed:
-      return "open failed";
-    case loader_helper::BridgeLoadStatus::kRuntimeMismatch:
-      return "runtime mismatch";
-    case loader_helper::BridgeLoadStatus::kMissingApiSymbol:
-      return "missing api symbol";
-    case loader_helper::BridgeLoadStatus::kInvalidApi:
-      return "invalid api";
-    case loader_helper::BridgeLoadStatus::kSetArtifactConfigFailed:
-      return "set artifact config failed";
-    default:
-      return "unknown";
-  }
-}
-
 bool RegisterPythonPassFromBridge(const PythonPassDescriptor *pass_desc,
                                             const PythonFusionPassCallbacks *callbacks) {
   if ((pass_desc == nullptr) || (callbacks == nullptr)) {
@@ -229,7 +206,7 @@ class PythonFusionPassBridgeLoader {
         }
         GELOGW("Skip python pass bridge candidate[%s], artifact_root[%s], native_module[%s], status[%s]%s.",
                candidate.bridge_path.c_str(), candidate.artifact_root.c_str(), candidate.native_module_path.c_str(),
-               BridgeLoadStatusToString(status), dl_error_message.c_str());
+               loader_helper::BridgeLoadStatusToString(status), dl_error_message.c_str());
         continue;
       }
       handle_ = loaded_bridge.handle;
