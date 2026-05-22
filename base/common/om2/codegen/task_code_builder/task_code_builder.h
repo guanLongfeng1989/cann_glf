@@ -93,6 +93,58 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     return args;
   }
 
+  Expr *BuildTaskIoEntries(const std::vector<AddrSemantic> &addrs) const {
+    std::vector<Arg> entries;
+    for (const auto &addr : addrs) {
+      if (!addr.tensor_info.has_value()) {
+        continue;
+      }
+      entries.emplace_back(std::vector<Arg>{
+          ast_.Var("Om2Tensor", addr.symbol_hint).Addr(),
+          std::to_string(addr.tensor_info->args_offset) + "U"});
+    }
+    return ast_.InitList(entries);
+  }
+
+  Expr *BuildWorkspaceAddrs(const std::vector<AddrSemantic> &addrs) const {
+    std::vector<Arg> entries;
+    entries.reserve(addrs.size());
+    for (const auto &addr : addrs) {
+      entries.emplace_back(ast_.Call("PtrToU64", {ast_.Var("auto", addr.symbol_hint)}));
+    }
+    return ast_.InitList(entries);
+  }
+
+  Expr *BuildWorkspaceSizes(const std::vector<AddrSemantic> &addrs) const {
+    std::vector<Arg> entries;
+    entries.reserve(addrs.size());
+    for (const auto &addr : addrs) {
+      entries.emplace_back(std::to_string(addr.byte_size) + "U");
+    }
+    return ast_.InitList(entries);
+  }
+
+  ExprRef BuildReportLaunchedTaskCall(const KernelTaskSemantic &semantic) const {
+    const auto table_index = static_cast<int64_t>(semantic.args_table_entry->table_index);
+    auto args_info = args_table_.Attr("GetArgsInfo")(table_index);
+    std::vector<Arg> args;
+    args.reserve(12U);
+    args.emplace_back(Arg::StringLiteral(header_.op_name));
+    args.emplace_back(Arg::StringLiteral(header_.op_type));
+    args.emplace_back(std::to_string(header_.op_desc_id) + "U");
+    args.emplace_back(ast_.ReinterpretCast("uintptr_t", args_info.Arrow("dev_addr")));
+    args.emplace_back(args_info.Arrow("size"));
+    args.emplace_back(BuildTaskIoEntries(semantic.input_addrs));
+    args.emplace_back(BuildTaskIoEntries(semantic.output_addrs));
+    args.emplace_back(BuildWorkspaceAddrs(semantic.workspace_addrs));
+    args.emplace_back(BuildWorkspaceSizes(semantic.workspace_addrs));
+    args.emplace_back(ast_.UInt(static_cast<uint32_t>(semantic.task_type)));
+    args.emplace_back(stream_list_[static_cast<int64_t>(semantic.launch.stream_id)]);
+    args.emplace_back(model_id_);
+    args.emplace_back(instance_handle_);
+    return ast_.Call("ReportLaunchedOm2Task", args);
+  }
+
   TaskSemanticHeader header_;
   const ArgsTableEntrySemantic *args_table_entry_{nullptr};
   std::vector<IoAddrRefreshRecord> io_addr_refresh_records_;
