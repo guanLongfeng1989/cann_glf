@@ -101,7 +101,7 @@ std::vector<DevMemValueHolderPtr> ExpandAicpuOptionalInputAddrs(
   const auto input_num = node->GetOpDescBarePtr()->GetAllInputsSize();
   GE_ASSERT_TRUE(input_addrs.size() <= input_num);
   if (input_addrs.size() == input_num) {
-    GELOGD("Op[%s] input addrs size %zu already matches all input size %zu, no need expand optional inputs.",
+    GELOGI("Op[%s] input addrs size %zu already matches all input size %zu, no need expand optional inputs.",
            node->GetName().c_str(), input_addrs.size(), input_num);
     return input_addrs;
   }
