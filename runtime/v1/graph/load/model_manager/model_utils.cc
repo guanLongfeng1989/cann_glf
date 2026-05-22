@@ -578,6 +578,7 @@ std::vector<void *> ModelUtils::GetInputDataAddrs(const RuntimeParam &model_para
   const vector_bit_t &v_is_input_const = op_desc->GetIsInputConst();
 
   size_t non_const_index = 0UL;
+  size_t valid_input_index = 0UL;
   std::vector<int64_t> v_memory_type;
   const bool has_mem_type_attr = AttrUtils::GetListInt(op_desc, ATTR_NAME_INPUT_MEM_TYPE_LIST, v_memory_type);
   const bool check_failed = has_mem_type_attr && (v_memory_type.size() != inputs_size);
@@ -604,6 +605,7 @@ std::vector<void *> ModelUtils::GetInputDataAddrs(const RuntimeParam &model_para
       continue;
     }
 
+    valid_input_index++;
     int64_t tensor_size = 0;
     GE_CHK_STATUS_EXEC(TensorUtils::GetSize(*tensor_desc, tensor_size), return {});
     if ((i < v_is_input_const.size()) && v_is_input_const[i]) {
@@ -660,8 +662,8 @@ std::vector<void *> ModelUtils::GetInputDataAddrs(const RuntimeParam &model_para
     uint64_t memory_type(RT_MEMORY_DEFAULT);
     if (tensor_has_mem_type) {
       memory_type = static_cast<uint64_t>(tensor_mem_type);
-    } else if (v_memory_type.size() > i) {
-      memory_type = static_cast<uint64_t>(v_memory_type[i]);
+    } else if (v_memory_type.size() > valid_input_index) {
+      memory_type = static_cast<uint64_t>(v_memory_type[valid_input_index]);
     } else {  // do nothing, use default type
     }
     const NodeMemInfo node_mem_info{memory_type, op_desc, i, "input", tensor_size, input_offset};
