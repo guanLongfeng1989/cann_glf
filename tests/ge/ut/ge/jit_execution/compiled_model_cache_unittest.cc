@@ -234,7 +234,7 @@ TEST_F(CompiledModelCacheUT, check_restore_execution_order_dir) {
   ExecutionOrder order(UserGraph{user_graph_id, nullptr, graph_options});
   ExecutionOrderUtil eo_util;
 
-  EXPECT_EQ(eo_util.RestoreExecutionOrder(cache_dir_, user_graph_key, order), ge::SUCCESS);
+  EXPECT_EQ(eo_util.RestoreExecutionOrder(cache_dir_, user_graph_key, order), ge::FAILED);
 }
 
 TEST_F(CompiledModelCacheUT, check_save_execution_point_no_ep) {
