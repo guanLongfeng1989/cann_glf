@@ -221,61 +221,6 @@ ACL_FUNC_VISIBILITY bool CheckMdlConfigHandle(const aclmdlConfigHandle *const ha
     return true;
 }
 
-} // namespace acl
-
-ACL_FUNC_VISIBILITY aclError GetDimsFromModelDesc(const aclmdlDesc *const modelDesc, const TensorType tensorType,
-                              const DimsType dimsType, const size_t idx, aclmdlIODims *const dims)
-{
-    ACL_REQUIRES_NOT_NULL(dims);
-    std::vector<aclmdlTensorDesc> desc;
-    if (tensorType == TensorType::INPUT_TENSOR_TYPE) {
-        desc = modelDesc->inputDesc;
-    } else {
-        desc = modelDesc->outputDesc;
-    }
-
-    const size_t descSize = desc.size();
-    if (idx >= descSize) {
-        ACL_LOG_INNER_ERROR("[Check][Params]GetDims failed, index[%zu] can not greater than or equal to tensor "
-            "size[%zu]", idx, descSize);
-        return ACL_ERROR_INVALID_PARAM;
-    }
-
-    const aclmdlTensorDesc &tensorDesc = desc[idx];
-    std::vector<int64_t> tensorDims;
-    if (dimsType == DimsType::DIMS_TYPE_V1) {
-        tensorDims = tensorDesc.dims;
-    } else if (dimsType == DimsType::DIMS_TYPE_V2) {
-        tensorDims = tensorDesc.dimsV2;
-    } else {
-        ACL_LOG_INNER_ERROR("[Check][dimsType]dims type[%d] is invalid", static_cast<int32_t>(dimsType));
-        return ACL_ERROR_FAILURE;
-    }
-
-    const size_t dimSize = tensorDims.size();
-    if (dimSize > static_cast<size_t>(ACL_MAX_DIM_CNT)) {
-        ACL_LOG_INNER_ERROR("[Check][dimSize]get dims failed, dims count[%zu] can not larger than max[%d]",
-            dims->dimCount, ACL_MAX_DIM_CNT);
-        return ACL_ERROR_STORAGE_OVER_LIMIT;
-    }
-    dims->dimCount = dimSize;
-
-    for (size_t i = 0U; i < dimSize; ++i) {
-        dims->dims[i] = tensorDims[i];
-    }
-
-    // Copy tensor name
-    const auto ret = strncpy_s(dims->name, ACL_MAX_TENSOR_NAME_LEN, tensorDesc.name.c_str(), tensorDesc.name.size());
-    if (ret != EOK) {
-        ACL_LOG_INNER_ERROR("[Copy][Str]call strncpy_s failed, result = %d", ret);
-        return ACL_ERROR_FAILURE;
-    }
-
-    return ACL_SUCCESS;
-}
-
-namespace acl {
-
 ACL_FUNC_VISIBILITY aclError GetDynamicTensorInfoHelp(aclmdlDesc *const modelDesc, const int32_t dynamicType,
                                   const std::vector<std::vector<int64_t>> &batchInfo)
 {
@@ -435,6 +380,10 @@ ACL_FUNC_VISIBILITY aclError GetDims(const aclmdlDesc *const modelDesc, const Te
         return ACL_ERROR_STORAGE_OVER_LIMIT;
     }
     dims->dimCount = dimSize;
+
+    for (size_t i = 0U; i < dimSize; ++i) {
+        dims->dims[i] = tensorDims[i];
+    }
 
     return ACL_SUCCESS;
 }

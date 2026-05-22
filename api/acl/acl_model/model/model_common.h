@@ -30,18 +30,6 @@ enum class DimsType : std::uint8_t {
     DIMS_TYPE_V2
 };
 
-/**
- * @brief Get dims from model description
- * @param modelDesc Model description
- * @param tensorType Tensor type (input/output)
- * @param dimsType Dims type (v1/v2)
- * @param idx Index
- * @param dims Output dims
- * @return ACL_SUCCESS on success, error code otherwise
- */
-aclError GetDimsFromModelDesc(const aclmdlDesc* const modelDesc, const TensorType tensorType,
-                              const DimsType dimsType, const size_t idx, aclmdlIODims* const dims);
-
 namespace acl {
 aclError GetDynamicTensorInfoHelp(aclmdlDesc* const modelDesc, const int32_t dynamicType,
                                   const std::vector<std::vector<int64_t>>& batchInfo);

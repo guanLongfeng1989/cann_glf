@@ -1338,7 +1338,7 @@ aclError aclmdlGetCurOutputDimsImplOm2(const aclmdlDesc* modelDesc, size_t index
 
     // OM2 currently only supports static models, directly return static dims
     ACL_LOG_DEBUG("[OM2] OM2 model detected, using static dims, modelId[%u]", modelDesc->modelId);
-    aclError aclRet = GetDimsFromModelDesc(modelDesc, TensorType::OUTPUT_TENSOR_TYPE, DimsType::DIMS_TYPE_V1, index,
+    aclError aclRet = acl::GetDims(modelDesc, TensorType::OUTPUT_TENSOR_TYPE, DimsType::DIMS_TYPE_V1, index,
                                            dims);
     ACL_REQUIRES_OK_WITH_INNER_MESSAGE(aclRet,
                                        "[Get][Dims]get output dims failed for OM2 model, result[%d], index[%zu], modelId[%u]",
