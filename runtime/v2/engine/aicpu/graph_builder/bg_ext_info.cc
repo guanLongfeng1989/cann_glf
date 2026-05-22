@@ -73,7 +73,7 @@ std::vector<ValueHolderPtr> ExpandAicpuOptionalInputShapes(const ge::NodePtr &no
   const auto input_num = op_desc->GetAllInputsSize();
   GE_ASSERT_TRUE(input_shapes.size() <= input_num);
   if (input_shapes.size() == input_num) {
-    GELOGD("Op[%s] input shapes size %zu already matches all input size %zu, no need expand optional inputs.",
+    GELOGI("Op[%s] input shapes size %zu already matches all input size %zu, no need expand optional inputs.",
            node->GetName().c_str(), input_shapes.size(), input_num);
     return input_shapes;
   }
