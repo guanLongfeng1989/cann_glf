@@ -698,7 +698,12 @@ static ge::graphStatus AutofuseNodeTiling(const ge::Operator &op, const fe::Plat
       static_cast<void *>(workspace_size.get());
 
   // 获取tiling函数
-  const std::string get_tiling_data_size_func_name("GetTilingDataSize");
+  std::string get_tiling_data_size_func_name;
+  if (is_cube) {
+    get_tiling_data_size_func_name = "GetTilingDataSizeVec";
+  } else {
+    get_tiling_data_size_func_name = "GetTilingDataSize";
+  }
   GetTilingDataFunc const get_tiling_data_size_func =
       reinterpret_cast<GetTilingDataFunc>(mmDlsym(handle, get_tiling_data_size_func_name.c_str()));
   GE_ASSERT_NOTNULL(get_tiling_data_size_func, "Failed to Dlsym function: %s", get_tiling_data_size_func_name.c_str());
