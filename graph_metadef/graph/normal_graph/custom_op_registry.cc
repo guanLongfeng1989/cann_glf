@@ -18,6 +18,81 @@
 #include "framework/common/types.h"
 
 namespace ge {
+namespace {
+struct ParsedCustomKernelItem {
+  std::string op_type;
+  const uint8_t *kernel_bin;
+  size_t bin_len;
+  size_t entry_size;
+};
+
+graphStatus ParseCustomKernelItem(const uint8_t *data, const size_t len, const size_t offset,
+                                  ParsedCustomKernelItem &item) {
+  const size_t header_size = sizeof(CustomKernelItemHeader);
+  if (header_size > (len - offset)) {
+    GELOGE(GRAPH_FAILED, "[CUSTOM OP] Insufficient data for CustomKernelItemHeader at offset %zu", offset);
+    return GRAPH_FAILED;
+  }
+
+  const auto *header = reinterpret_cast<const CustomKernelItemHeader *>(data + offset);
+  if (header->magic != kCustomKernelItemMagic) {
+    GELOGE(GRAPH_FAILED, "[CUSTOM OP] Invalid magic in CustomKernelItemHeader: 0x%X, expected 0x%X",
+           header->magic, kCustomKernelItemMagic);
+    return GRAPH_FAILED;
+  }
+
+  const size_t name_len = static_cast<size_t>(header->name_len);
+  const size_t bin_len = static_cast<size_t>(header->bin_len);
+  if ((name_len > (std::numeric_limits<size_t>::max() - header_size)) ||
+      (bin_len > (std::numeric_limits<size_t>::max() - header_size - name_len))) {
+    GELOGE(GRAPH_FAILED, "[CUSTOM OP] Invalid kernel entry size at offset %zu, name len %zu, bin len %zu", offset,
+           name_len, bin_len);
+    return GRAPH_FAILED;
+  }
+
+  const size_t entry_size = header_size + name_len + bin_len;
+  if (entry_size > (len - offset)) {
+    GELOGE(GRAPH_FAILED, "[CUSTOM OP] Insufficient data for kernel entry at offset %zu, need %zu bytes", offset,
+           entry_size);
+    return GRAPH_FAILED;
+  }
+
+  const char *op_type_ptr = reinterpret_cast<const char *>(data + offset + header_size);
+  item.op_type = std::string(op_type_ptr, name_len);
+  item.kernel_bin = data + offset + header_size + name_len;
+  item.bin_len = bin_len;
+  item.entry_size = entry_size;
+  return GRAPH_SUCCESS;
+}
+
+graphStatus DeserializeCustomKernelItem(CustomOpRegistry &registry, const ParsedCustomKernelItem &item) {
+  auto op = registry.CreateOrGetCustomOp(AscendString(item.op_type.c_str()));
+  if (op == nullptr) {
+    GELOGE(GRAPH_FAILED, "[CUSTOM OP] Custom op '%s' not found in registry, environment mismatch detected",
+           item.op_type.c_str());
+    return GRAPH_FAILED;
+  }
+
+  auto *serializable_op = dynamic_cast<PortableOp *>(op);
+  if (serializable_op == nullptr) {
+    GELOGE(GRAPH_FAILED,
+           "[CUSTOM OP] Custom op '%s' is not PortableOp, type mismatch or version inconsistency detected",
+           item.op_type.c_str());
+    return GRAPH_FAILED;
+  }
+
+  const std::vector<uint8_t> kernel_bin_buffer(item.kernel_bin, item.kernel_bin + item.bin_len);
+  const auto ret = serializable_op->Deserialize(kernel_bin_buffer);
+  if (ret != GRAPH_SUCCESS) {
+    GELOGE(ret, "[CUSTOM OP] Failed to deserialize custom op '%s'", item.op_type.c_str());
+    return ret;
+  }
+
+  GELOGI("[CUSTOM OP] Successfully deserialized custom op '%s'", item.op_type.c_str());
+  return GRAPH_SUCCESS;
+}
+}  // namespace
+
 CustomOpRegistry::~CustomOpRegistry() = default;
 
 graphStatus CustomOpRegistry::RegisterCreator(const AscendString &op_type, const BaseOpCreator &creator) {
@@ -95,63 +170,16 @@ graphStatus CustomOpRegistry::LoadCustomOpsPartition(const uint8_t *data, size_t
 
   size_t offset = 0U;
   while (offset < len) {
-    const size_t header_size = sizeof(CustomKernelItemHeader);
-    if (header_size > (len - offset)) {
-      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Insufficient data for CustomKernelItemHeader at offset %zu", offset);
-      return GRAPH_FAILED;
+    ParsedCustomKernelItem item{};
+    const auto parse_ret = ParseCustomKernelItem(data, len, offset, item);
+    if (parse_ret != GRAPH_SUCCESS) {
+      return parse_ret;
     }
-
-    const auto *header = reinterpret_cast<const CustomKernelItemHeader *>(data + offset);
-    if (header->magic != kCustomKernelItemMagic) {
-      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Invalid magic in CustomKernelItemHeader: 0x%X, expected 0x%X",
-             header->magic, kCustomKernelItemMagic);
-      return GRAPH_FAILED;
+    const auto deserialize_ret = DeserializeCustomKernelItem(*this, item);
+    if (deserialize_ret != GRAPH_SUCCESS) {
+      return deserialize_ret;
     }
-
-    const size_t name_len = static_cast<size_t>(header->name_len);
-    const size_t bin_len = static_cast<size_t>(header->bin_len);
-    if ((name_len > (std::numeric_limits<size_t>::max() - header_size)) ||
-        (bin_len > (std::numeric_limits<size_t>::max() - header_size - name_len))) {
-      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Invalid kernel entry size at offset %zu, name len %zu, bin len %zu", offset,
-             name_len, bin_len);
-      return GRAPH_FAILED;
-    }
-
-    const size_t entry_size = header_size + name_len + bin_len;
-    if (entry_size > (len - offset)) {
-      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Insufficient data for kernel entry at offset %zu, need %zu bytes", offset,
-             entry_size);
-      return GRAPH_FAILED;
-    }
-
-    const char *op_type_ptr = reinterpret_cast<const char *>(data + offset + header_size);
-    const std::string op_type(op_type_ptr, name_len);
-
-    auto op = CreateOrGetCustomOp(AscendString(op_type.c_str()));
-    if (op == nullptr) {
-      GELOGE(GRAPH_FAILED, "[CUSTOM OP] Custom op '%s' not found in registry, environment mismatch detected",
-             op_type.c_str());
-      return GRAPH_FAILED;
-    }
-
-    auto *serializable_op = dynamic_cast<PortableOp *>(op);
-    if (serializable_op == nullptr) {
-      GELOGE(GRAPH_FAILED,
-             "[CUSTOM OP] Custom op '%s' is not PortableOp, type mismatch or version inconsistency detected",
-             op_type.c_str());
-      return GRAPH_FAILED;
-    }
-
-    const uint8_t *kernel_bin = data + offset + header_size + name_len;
-    const std::vector<uint8_t> kernel_bin_buffer(kernel_bin, kernel_bin + bin_len);
-    const auto ret = serializable_op->Deserialize(kernel_bin_buffer);
-    if (ret != GRAPH_SUCCESS) {
-      GELOGE(ret, "[CUSTOM OP] Failed to deserialize custom op '%s'", op_type.c_str());
-      return ret;
-    }
-
-    GELOGI("[CUSTOM OP] Successfully deserialized custom op '%s'", op_type.c_str());
-    offset += entry_size;
+    offset += item.entry_size;
   }
 
   GELOGI("[CUSTOM OP] load custom ops partition success.");
