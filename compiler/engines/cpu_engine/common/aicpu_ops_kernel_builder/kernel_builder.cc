@@ -70,7 +70,7 @@ void CollectNoTilingInputIndex(const ge::OpDescPtr &op_desc_ptr, vector<uint32_t
     if (optional_input_placeholder) {
       auto input_desc = op_desc_ptr->MutableInputDesc(i);
       if (input_desc == nullptr) {
-        AICPUE_LOGD("Node %s has optional input %zu", op_desc_ptr->GetName().c_str(), i);
+        AICPUE_LOGI("Node %s has optional input %zu", op_desc_ptr->GetName().c_str(), i);
         continue;
       }
       (void)AttrUtils::GetBool(*input_desc, AICPU_ATTR_NAME_TENSOR_NO_TILING_MEM_TYPE, tiling_mem_type);
