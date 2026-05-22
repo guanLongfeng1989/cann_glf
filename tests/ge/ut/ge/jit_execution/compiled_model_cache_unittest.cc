@@ -225,6 +225,18 @@ TEST_F(CompiledModelCacheUT, check_restore_execution_order_dir_not_exist) {
   EXPECT_EQ(eo_util.RestoreExecutionOrder(cache_dir_ + "/not_exist_dir", user_graph_key, order), ge::SUCCESS);
 }
 
+TEST_F(CompiledModelCacheUT, check_restore_execution_order_dir) {
+  uint32_t user_graph_id = user_graph_id_ + 1;
+
+  std::string user_graph_key = "user_graph_key";
+  std::map<std::string, std::string> graph_options = {{"ge.graph_key", user_graph_key}};
+
+  ExecutionOrder order(UserGraph{user_graph_id, nullptr, graph_options});
+  ExecutionOrderUtil eo_util;
+
+  EXPECT_EQ(eo_util.RestoreExecutionOrder(cache_dir_, user_graph_key, order), ge::SUCCESS);
+}
+
 TEST_F(CompiledModelCacheUT, check_save_execution_point_no_ep) {
   uint32_t user_graph_id = user_graph_id_ + 2;
   const string user_graph_key = "";
