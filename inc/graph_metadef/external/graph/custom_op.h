@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -11,6 +11,8 @@
 #ifndef METADEF_CXX_INC_GRAPH_BASE_CUSTOM_OP_H
 #define METADEF_CXX_INC_GRAPH_BASE_CUSTOM_OP_H
 #include "exe_graph/runtime/eager_op_execution_context.h"
+#include "exe_graph/runtime/op_compile_context.h"
+#include "exe_graph/runtime/update_args_context.h"
 #include <functional>
 #include <memory>
 #include "graph/ge_error_codes.h"
@@ -69,18 +71,58 @@ class CompilableOp : virtual public BaseCustomOp {
  * 适用于算子基于运行时上下文执行的场景。
  */
 class EagerExecuteOp : virtual public BaseCustomOp {
+  public:
+  /**
+    * 自定义算子的执行函数
+    * @param ctx 执行时上下文，可通过上下文获取input tensor，分配输出内存，分配workspace等
+    * @return 状态码
+    */
+  virtual graphStatus Execute(gert::EagerOpExecutionContext *ctx) = 0;
+};
+
+/**
+ * ArgsUpdateSinkableOp: Mode B 算子的 Args 刷新能力接口。
+ *
+ * 继承此接口的算子会在执行时被框架回调 UpdateHostArgs，
+ * 用于在 H2D 拷贝前更新 args 内容（地址、参数等）。
+ *
+ * 使用方式：
+ * - 算子同时继承 ArgsUpdateSinkableOp 和 EagerExecuteOp（均为虚继承）
+ * - 实现 UpdateHostArgs 方法写入刷新内容
+ * - 框架在 I/O 地址变化时调用（up >= kUpdateModelIo）
+ *
+ * 注意：Mode A 和 Mode B 互斥，算子只能支持一种模式。
+ */
+class ArgsUpdateSinkableOp : virtual public BaseCustomOp {
  public:
   /**
-   * 自定义算子的执行函数
-   * @param ctx 执行时上下文，可通过上下文获取input tensor，分配输出内存，分配workspace等
-   * @return 状态码
-   */
-  virtual graphStatus Execute(gert::EagerOpExecutionContext *ctx) = 0;
+    * UpdateHostArgs: I/O 地址变化时的回调（up >= kUpdateModelIo）
+    *
+    * 算子将刷新内容写入 host_args_buffer，框架在返回后执行 H2D。
+    * host_args_buffer 由 VaPoolManager 管理，算子不应跨执行保存指针。
+    *
+    * @param ctx: UpdateArgsContext 提供：
+    *             - 更新后的 I/O 地址（GetInputTensorAddr/GetOutputTensorAddr）
+    *             - 固定 workspace 地址（GetWorkspaceAddr）
+    *             - 用于写入的 host args buffer（GetHostArgsBuffer/GetHostArgsSize）
+    *             - device args 指针（GetDeviceArgs）
+    * @return: GRAPH_SUCCESS 成功
+    *          GRAPH_FAILED 失败（框架终止刷新）
+    *
+    * 约束：
+    * - 仅在静态执行路径（v1 executor）中调用
+    * - 触发条件：up >= kUpdateModelIo && model_io_hit_count != 0
+    * - 返回 GRAPH_FAILED 将终止后续刷新
+    */
+  virtual graphStatus UpdateHostArgs(gert::UpdateArgsContext *ctx) = 0;
+
+  ~ArgsUpdateSinkableOp() override = default;
 };
 
 /**
  * 自定义算子的 Shape 推理接口。
  * 适用于算子基于推理上下文执行形状和数据类型推导的场景。
+ * 自定义算子实例创建函数类型。
  */
 class ShapeInferOp : virtual public BaseCustomOp {
  public:
