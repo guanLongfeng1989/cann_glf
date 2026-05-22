@@ -598,7 +598,7 @@ std::vector<void *> ModelUtils::GetInputDataAddrs(const RuntimeParam &model_para
         v_input_data_addr.push_back(nullptr);
         mem_type.push_back(kFixMemType);
       }
-      GELOGD(
+      GELOGI(
         "Op: %s, Index: %zu, has no input, is optional holder: %d", op_desc->GetName().c_str(), i, has_optional_addr);
       continue;
     }
