@@ -108,7 +108,9 @@ Status ExecutionPointUtil::RestoreExecutionPoint(const std::string root_dir, con
   }
 
   /* construct the ExecutionPoint, EP */
-  exec_point_ptr = MakeUnique<ExecutionPoint>(slice_graph_info.slice_graph_id, slice_graph, remaining_graph);
+  // todo get option from somewhere
+  std::map<std::string, std::string> graph_options;
+  exec_point_ptr = MakeUnique<ExecutionPoint>(slice_graph_info.slice_graph_id, slice_graph, remaining_graph, graph_options);
   GE_ASSERT_NOTNULL(exec_point_ptr, "Failed to create execution point.");
 
   // restore the GEPs in this EP
