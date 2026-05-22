@@ -23,7 +23,6 @@
 #include "framework/common/types.h"
 #include "graph/load/model_manager/sink_only_allocator.h"
 #include "register/op_tiling_registry.h"
-#include "exe_graph/runtime/annotated_kernel_args.h"
 #include "graph/custom_op.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "framework/runtime/args_handler.h"
@@ -63,10 +62,6 @@ int64_t ParseOpIndex(const domi::TaskDef &task_def) const override;
 
 Status GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) override;
 
-void SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs);
-
-  bool IsModeA() const { return !slot_descs_.empty(); }
-
   bool IsModeB() const { return args_update_op_ != nullptr; }
 
   ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
@@ -90,8 +85,6 @@ private:
 
   Status InitArgsIoAddrsUpdater();
 
-  gert::KernelArgs* MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args);
-
   gert::KernelArgs* MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
 
   graphStatus UpdateHostArgsImpl(uint64_t* active_mem_base_addr, size_t size);
@@ -112,7 +105,6 @@ private:
   std::shared_ptr<gert::memory::SinkOnlyAllocator> sink_only_allocator_;
 
   ArgsIoAddrsUpdater args_io_addrs_updater_;
-  std::vector<gert::ArgSlotDesc> slot_descs_;
   ArgsUpdateSinkableOp *args_update_op_ = nullptr;
   size_t input_count_ = 0;
   size_t output_count_ = 0;

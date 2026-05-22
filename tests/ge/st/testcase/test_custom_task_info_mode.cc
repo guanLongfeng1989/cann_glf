@@ -22,7 +22,6 @@
 #include "graph/custom_op_factory.h"
 #include "ge_graph_dsl/graph_dsl.h"
 #include "ge_graph_dsl/op_desc/op_desc_cfg_box.h"
-#include "exe_graph/runtime/annotated_kernel_args.h"
 #include "graph/custom_op.h"
 #include "utils/taskdef_builder.h"
 #include "utils/mock_ops_kernel_builder.h"
@@ -44,21 +43,6 @@ Status GenerateTaskForCustomOp(const Node &node,
   tasks.push_back(task_def);
   return SUCCESS;
 }
-
-class TestModeACustomOp : public EagerExecuteOp {
- public:
-  graphStatus Execute(gert::EagerOpExecutionContext* ctx) override {
-    auto* input_tensor = ctx->GetInputTensor(0);
-    if (input_tensor == nullptr) {
-      return GRAPH_FAILED;
-    }
-    
-    gert::AnnotatedKernelArgs args(gert::InputAddr{0, input_tensor->GetAddr()});
-    ctx->LaunchKernel(nullptr, 1, args);
-    
-    return GRAPH_SUCCESS;
-  }
-};
 
 class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
  public:
@@ -97,20 +81,6 @@ class CustomTaskInfoModeTest : public testing::Test {
   }
 };
 
-TEST_F(CustomTaskInfoModeTest, ModeA_Detection_ViaSlotDescs) {
-  CustomTaskInfo task_info;
-  
-  std::vector<gert::ArgSlotDesc> slot_descs = {
-    {gert::ArgSlotType::INPUT, 0, 0},
-    {gert::ArgSlotType::OUTPUT, 0, sizeof(void*)}
-  };
-  
-  task_info.SaveSlotDescs(slot_descs);
-  
-  EXPECT_TRUE(task_info.IsModeA());
-  EXPECT_FALSE(task_info.IsModeB());
-}
-
 TEST_F(CustomTaskInfoModeTest, ModeB_Detection_ViaArgsUpdateOp) {
   CustomOpFactory::RegisterCustomOpCreator("ModeBTestOp", []()->std::unique_ptr<BaseCustomOp> {
     return std::make_unique<TestModeBCustomOp>();
@@ -123,64 +93,6 @@ TEST_F(CustomTaskInfoModeTest, ModeB_Detection_ViaArgsUpdateOp) {
   ASSERT_NE(args_update_op, nullptr);
 }
 
-TEST_F(CustomTaskInfoModeTest, AnnotatedKernelArgs_ModeA_Construction) {
-  void* input_addr = reinterpret_cast<void*>(0x1000ULL);
-  void* output_addr = reinterpret_cast<void*>(0x2000ULL);
-  int32_t param = 42;
-  
-  gert::AnnotatedKernelArgs args(gert::InputAddr{0, input_addr},
-                                  gert::OutputAddr{0, output_addr},
-                                  param);
-  
-  const auto& slot_descs = args.GetSlotDescs();
-  EXPECT_EQ(slot_descs.size(), 2UL);
-  
-  EXPECT_EQ(slot_descs[0].type, gert::ArgSlotType::INPUT);
-  EXPECT_EQ(slot_descs[0].io_index, 0UL);
-  EXPECT_EQ(slot_descs[0].byte_offset, 0UL);
-  
-  EXPECT_EQ(slot_descs[1].type, gert::ArgSlotType::OUTPUT);
-  EXPECT_EQ(slot_descs[1].io_index, 0UL);
-  EXPECT_EQ(slot_descs[1].byte_offset, sizeof(void*));  // after InputAddr (8 bytes)
-}
-
-TEST_F(CustomTaskInfoModeTest, AnnotatedKernelArgs_MultipleInputs_Success) {
-  void* input0 = reinterpret_cast<void*>(0x1000ULL);
-  void* input1 = reinterpret_cast<void*>(0x2000ULL);
-  void* output0 = reinterpret_cast<void*>(0x3000ULL);
-  
-  gert::AnnotatedKernelArgs args(gert::InputAddr{0, input0},
-                                  gert::InputAddr{1, input1},
-                                  gert::OutputAddr{0, output0});
-  
-  const auto& slot_descs = args.GetSlotDescs();
-  EXPECT_EQ(slot_descs.size(), 3UL);
-  
-  EXPECT_EQ(slot_descs[0].type, gert::ArgSlotType::INPUT);
-  EXPECT_EQ(slot_descs[0].io_index, 0UL);
-  
-  EXPECT_EQ(slot_descs[1].type, gert::ArgSlotType::INPUT);
-  EXPECT_EQ(slot_descs[1].io_index, 1UL);
-  
-  EXPECT_EQ(slot_descs[2].type, gert::ArgSlotType::OUTPUT);
-  EXPECT_EQ(slot_descs[2].io_index, 0UL);
-}
-
-TEST_F(CustomTaskInfoModeTest, CustomOpFactory_RegisterModeA_Success) {
-  CustomOpFactory::RegisterCustomOpCreator("ModeATestOp", []()->std::unique_ptr<BaseCustomOp> {
-    return std::make_unique<TestModeACustomOp>();
-  });
-  
-  auto custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(AscendString("ModeATestOp"));
-  ASSERT_NE(custom_op_ptr, nullptr);
-  
-  auto* eager_execute_op = dynamic_cast<EagerExecuteOp*>(custom_op_ptr);
-  ASSERT_NE(eager_execute_op, nullptr);
-  
-  auto* args_update_op = dynamic_cast<ArgsUpdateSinkableOp*>(custom_op_ptr);
-  EXPECT_EQ(args_update_op, nullptr);  // Mode A does not implement ArgsUpdateSinkableOp
-}
-
 TEST_F(CustomTaskInfoModeTest, CustomOpFactory_RegisterModeB_Success) {
   CustomOpFactory::RegisterCustomOpCreator("ModeBTestOp2", []()->std::unique_ptr<BaseCustomOp> {
     return std::make_unique<TestModeBCustomOp>();
@@ -190,30 +102,10 @@ TEST_F(CustomTaskInfoModeTest, CustomOpFactory_RegisterModeB_Success) {
   ASSERT_NE(custom_op_ptr, nullptr);
   
   auto* eager_execute_op = dynamic_cast<EagerExecuteOp*>(custom_op_ptr);
-  ASSERT_NE(eager_execute_op, nullptr);  // Mode B also implements EagerExecuteOp
+  ASSERT_NE(eager_execute_op, nullptr);
   
   auto* args_update_op = dynamic_cast<ArgsUpdateSinkableOp*>(custom_op_ptr);
-  ASSERT_NE(args_update_op, nullptr);  // Mode B implements ArgsUpdateSinkableOp
-}
-
-TEST_F(CustomTaskInfoModeTest, SlotDescs_Empty_NotModeA) {
-  CustomTaskInfo task_info;
-  
-  EXPECT_FALSE(task_info.IsModeA());
-}
-
-TEST_F(CustomTaskInfoModeTest, AnnotatedKernelArgs_WorkspaceAddr_Success) {
-  void* input_addr = reinterpret_cast<void*>(0x1000ULL);
-  void* workspace_addr = reinterpret_cast<void*>(0x5000ULL);
-  
-  gert::AnnotatedKernelArgs args(gert::InputAddr{0, input_addr},
-                                  gert::WorkspaceAddr{0, workspace_addr});
-  
-  const auto& slot_descs = args.GetSlotDescs();
-  EXPECT_EQ(slot_descs.size(), 2UL);
-  
-  EXPECT_EQ(slot_descs[0].type, gert::ArgSlotType::INPUT);
-  EXPECT_EQ(slot_descs[1].type, gert::ArgSlotType::WORKSPACE);
+  ASSERT_NE(args_update_op, nullptr);
 }
 
 TEST_F(CustomTaskInfoModeTest, TaskDef_Generation_Success) {

@@ -16,7 +16,6 @@
 #include "ffts_plus_proto_tools.h"
 #include "depends/runtime/src/runtime_stub.h"
 #include "depends/ascendcl/src/ascendcl_stub.h"
-#include "exe_graph/runtime/annotated_kernel_args.h"
 #include "graph/custom_op.h"
 #include "framework/runtime/args_handler.h"
 
@@ -46,49 +45,9 @@ class UtestCustomTaskInfo : public testing::Test {
   }
 };
 
-TEST_F(UtestCustomTaskInfo, IsModeA_EmptySlotDescs_ReturnsFalse) {
-  CustomTaskInfo task_info;
-  EXPECT_FALSE(task_info.IsModeA());
-}
-
-TEST_F(UtestCustomTaskInfo, IsModeA_NonEmptySlotDescs_ReturnsTrue) {
-  CustomTaskInfo task_info;
-  std::vector<gert::ArgSlotDesc> descs = {
-    {gert::ArgSlotType::INPUT, 0, 0}
-  };
-  task_info.SaveSlotDescs(descs);
-  EXPECT_TRUE(task_info.IsModeA());
-}
-
 TEST_F(UtestCustomTaskInfo, IsModeB_NullArgsUpdateOp_ReturnsFalse) {
   CustomTaskInfo task_info;
   EXPECT_FALSE(task_info.IsModeB());
-}
-
-TEST_F(UtestCustomTaskInfo, SaveSlotDescs_Success) {
-  CustomTaskInfo task_info;
-  
-  std::vector<gert::ArgSlotDesc> slot_descs = {
-    {gert::ArgSlotType::INPUT, 0, 0},
-    {gert::ArgSlotType::OUTPUT, 0, sizeof(void*)},
-    {gert::ArgSlotType::WORKSPACE, 0, 2 * sizeof(void*)}
-  };
-  
-  task_info.SaveSlotDescs(slot_descs);
-  EXPECT_TRUE(task_info.IsModeA());
-}
-
-TEST_F(UtestCustomTaskInfo, SaveSlotDescs_MultipleSlots_Success) {
-  CustomTaskInfo task_info;
-  
-  std::vector<gert::ArgSlotDesc> slot_descs = {
-    {gert::ArgSlotType::INPUT, 0, 0},
-    {gert::ArgSlotType::INPUT, 1, sizeof(void*)},
-    {gert::ArgSlotType::OUTPUT, 0, 2 * sizeof(void*)}
-  };
-  
-  task_info.SaveSlotDescs(slot_descs);
-  EXPECT_TRUE(task_info.IsModeA());
 }
 
 TEST_F(UtestCustomTaskInfo, GetTaskID_Success) {
@@ -128,15 +87,6 @@ TEST_F(UtestCustomTaskInfo, UpdateHostArgs_ZeroSize_ReturnsFailed) {
   
   graphStatus ret = task_info.UpdateHostArgs(active_mem_base_addr, 0);
   EXPECT_NE(ret, GRAPH_SUCCESS);
-}
-
-TEST_F(UtestCustomTaskInfo, GetTaskArgsRefreshInfos_EmptySlotDescs_ReturnsEmpty) {
-  CustomTaskInfo task_info;
-  std::vector<TaskArgsRefreshInfo> infos;
-  
-  Status ret = task_info.GetTaskArgsRefreshInfos(infos);
-  EXPECT_EQ(ret, SUCCESS);
-  EXPECT_EQ(infos.size(), 0UL);
 }
 
 TEST_F(UtestCustomTaskInfo, ParseOpIndex_Success) {

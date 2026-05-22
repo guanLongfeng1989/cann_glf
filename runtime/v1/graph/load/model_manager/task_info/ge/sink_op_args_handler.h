@@ -13,7 +13,6 @@
 #define GE_RUNTIME_V1_GRAPH_LOAD_MODEL_MANAGER_TASK_INFO_GE_SINK_OP_ARGS_HANDLER_H_
 
 #include "framework/runtime/args_handler.h"
-#include "exe_graph/runtime/annotated_kernel_args.h"
 
 namespace ge {
 class CustomTaskInfo;
@@ -23,7 +22,6 @@ class SinkOpArgsHandler : public gert::ArgsHandler {
   explicit SinkOpArgsHandler(CustomTaskInfo *task_info);
   ~SinkOpArgsHandler() override = default;
 
-  gert::KernelArgs* MallocAndSetDevArgs(gert::AnnotatedKernelArgs &args) override;
   gert::KernelArgs* MallocAndSetDevArgs(void *host_args, size_t args_size) override;
   const std::vector<gert::KernelArgs>& GetKernelArgs(gert::Placement placement) const override;
 

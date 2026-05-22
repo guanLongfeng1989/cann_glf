@@ -14,7 +14,6 @@
 
 #include <vector>
 #include "exe_graph/runtime/kernel_args.h"
-#include "exe_graph/runtime/annotated_kernel_args.h"
 
 namespace gert {
 
@@ -24,12 +23,7 @@ class ArgsHandler {
  public:
   virtual ~ArgsHandler() = default;
 
-  /// Mode A: Allocate args for AnnotatedKernelArgs (framework records slot info)
-  /// @param args AnnotatedKernelArgs instance
-  /// @return Pointer to device KernelArgs (VA address), nullptr on failure
-  virtual KernelArgs* MallocAndSetDevArgs(AnnotatedKernelArgs &args) = 0;
-
-  /// Mode B: Allocate args for void* buffer (operator manages args content)
+  /// Allocate args for void* buffer (operator manages args content)
   /// @param host_args Host args buffer pointer
   /// @param args_size Args buffer size in bytes
   /// @return Pointer to device KernelArgs (VA address), nullptr on failure

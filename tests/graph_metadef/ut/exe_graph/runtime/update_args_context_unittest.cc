@@ -22,7 +22,6 @@ namespace {
 
 class MockArgsHandler : public ArgsHandler {
  public:
-  KernelArgs* MallocAndSetDevArgs(AnnotatedKernelArgs &args) override { return nullptr; }
   KernelArgs* MallocAndSetDevArgs(void *host_args, size_t args_size) override { return nullptr; }
   
   const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const override {

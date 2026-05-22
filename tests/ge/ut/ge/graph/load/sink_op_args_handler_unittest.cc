@@ -11,7 +11,6 @@
 #include <gtest/gtest.h>
 #include "graph/load/model_manager/task_info/ge/sink_op_args_handler.h"
 #include "graph/load/model_manager/task_info/ge/custom_task_info.h"
-#include "exe_graph/runtime/annotated_kernel_args.h"
 #include "exe_graph/runtime/kernel_args.h"
 #include "ffts_plus_proto_tools.h"
 

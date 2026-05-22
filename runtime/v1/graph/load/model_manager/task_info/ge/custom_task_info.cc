@@ -247,34 +247,6 @@ void CustomTaskInfo::PostProcess(const domi::TaskDef &task_def) {
   davinci_model_->SaveDfxInfo(context.op_index(), task_def, *this);
 }
 
-gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(gert::AnnotatedKernelArgs &args) {
-  GE_ASSERT_TRUE(args.GetData() != nullptr && args.GetSize() != 0U && davinci_model_ != nullptr);
-
-  SaveSlotDescs(args.GetSlotDescs());
-
-  ArgsAllocationResult result;
-  GE_ASSERT_SUCCESS(davinci_model_->AllocateArgsTable(
-      args.GetSize(), args_placement_, result));
-
-  std::memcpy(result.host_addr, args.GetData(), args.GetSize());
-
-  gert::KernelArgs host_args;
-  host_args.args_data = result.host_addr;
-  host_args.args_size = args.GetSize();
-  host_args.placement = gert::Placement::kPlacementHost;
-  kernel_args_host_vec_.push_back(host_args);
-
-  gert::KernelArgs device_args;
-  device_args.args_data = reinterpret_cast<void*>(result.device_addr);
-  device_args.args_size = args.GetSize();
-  device_args.placement = gert::Placement::kPlacementDevice;
-  kernel_args_device_vec_.push_back(device_args);
-
-  args_allocation_results_.push_back(result);
-
-  return &kernel_args_device_vec_.back();
-}
-
 gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_t args_size) {
   GE_ASSERT_TRUE(host_args != nullptr && args_size != 0U && davinci_model_ != nullptr);
 
@@ -319,10 +291,6 @@ Status CustomTaskInfo::UpdateHostArgs(void* base_addr, size_t mem_size) {
   return (ret == GRAPH_SUCCESS) ? SUCCESS : FAILED;
 }
 
-void CustomTaskInfo::SaveSlotDescs(const std::vector<gert::ArgSlotDesc> &descs) {
-  slot_descs_ = descs;
-}
-
 Status CustomTaskInfo::InitArgsIoAddrsUpdater() {
   ArgsIoAddrsUpdater::OpInfo op_info{op_desc_->GetName(), op_desc_->GetType()};
 
@@ -344,68 +312,15 @@ Status CustomTaskInfo::InitArgsIoAddrsUpdater() {
     GE_ASSERT_SUCCESS(args_io_addrs_updater_.Init(davinci_model_->GetLogicalMemAllocation(),
                                                    logical_addrs, mem_types, op_info));
     GELOGI("Mode B operator stored: %s", op_desc_->GetName().c_str());
-    return SUCCESS;
-  }
-
-  if (!slot_descs_.empty()) {
-    std::vector<uint64_t> logical_addrs;
-    std::vector<uint64_t> mem_types;
-
-    for (const auto &slot : slot_descs_) {
-      uint64_t addr = 0U;
-      uint64_t mem_type = static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix);
-
-      if (slot.type == gert::ArgSlotType::INPUT) {
-        if (slot.io_index >= input_data_addrs_.size()) {
-          GELOGE(FAILED, "INPUT slot.io_index(%zu) >= input_data_addrs size(%zu), task_id=%u",
-                 slot.io_index, input_data_addrs_.size(), task_id_);
-          return FAILED;
-        }
-        addr = input_data_addrs_[slot.io_index];
-        mem_type = input_mem_types_[slot.io_index];
-      } else if (slot.type == gert::ArgSlotType::OUTPUT) {
-        if (slot.io_index >= output_data_addrs_.size()) {
-          GELOGE(FAILED, "OUTPUT slot.io_index(%zu) >= output_data_addrs size(%zu), task_id=%u",
-                 slot.io_index, output_data_addrs_.size(), task_id_);
-          return FAILED;
-        }
-        addr = output_data_addrs_[slot.io_index];
-        mem_type = output_mem_types_[slot.io_index];
-      } else if (slot.type == gert::ArgSlotType::WORKSPACE) {
-        if (slot.io_index >= ws_addr_vec_.size()) {
-          GELOGE(FAILED, "WORKSPACE slot.io_index(%zu) >= ws_addr_vec size(%zu), task_id=%u",
-                 slot.io_index, ws_addr_vec_.size(), task_id_);
-          return FAILED;
-        }
-        addr = static_cast<uint64_t>(ws_addr_vec_[slot.io_index]);
-        mem_type = static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix);
-      }
-
-      logical_addrs.push_back(addr);
-      mem_types.push_back(mem_type);
-    }
-
-    GE_ASSERT_SUCCESS(args_io_addrs_updater_.Init(davinci_model_->GetLogicalMemAllocation(),
-                                                   logical_addrs, mem_types, op_info));
-    GELOGI("Mode A ArgsIoAddrsUpdater initialized: %zu slots", slot_descs_.size());
   }
 
   return SUCCESS;
 }
 
 Status CustomTaskInfo::GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) {
-  if (slot_descs_.empty() || kernel_args_host_vec_.empty()) {
+  if (args_update_op_ == nullptr) {
     infos.clear();
     return SUCCESS;
-  }
-
-  std::vector<MemAllocationAndOffset> mem_allocs;
-  args_io_addrs_updater_.GetArgsMemAllocationAndOffset(mem_allocs);
-
-  if (mem_allocs.size() != slot_descs_.size()) {
-    GELOGE(FAILED, "mem_allocs size(%zu) != slot_descs size(%zu), task_id=%u",
-           mem_allocs.size(), slot_descs_.size(), task_id_);
-    return FAILED;
   }
 
   args_io_addrs_updater_.GenArgsRefreshInfos(infos, 0, ArgsPlacement::kArgsPlacementHbm);

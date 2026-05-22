@@ -14,7 +14,6 @@
 #include <type_traits>
 #include "tensor.h"
 #include "exe_graph/runtime/extended_kernel_context.h"
-#include "exe_graph/runtime/annotated_kernel_args.h"
 #include "exe_graph/runtime/kernel_args.h"
 #include "graph/ge_error_codes.h"
 
@@ -138,14 +137,7 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
   }
 
 /**
-   * Malloc args memory and set device args for AnnotatedKernelArgs (Mode A)
-   * @param args Annotated kernel args with address slot descriptors
-   * @return Pointer to device KernelArgs (VA address), nullptr on failure
-   */
-  KernelArgs* MallocAndSetDevArgs(AnnotatedKernelArgs &args);
-
-  /**
-   * Malloc args memory and set device args for void* buffer (Mode B)
+   * Malloc args memory and set device args for void* buffer
    * @param host_args Host args buffer pointer
    * @param args_size Args buffer size in bytes
    * @return Pointer to device KernelArgs (VA address), nullptr on failure
