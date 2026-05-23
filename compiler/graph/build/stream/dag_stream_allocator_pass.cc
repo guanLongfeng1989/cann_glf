@@ -29,20 +29,20 @@ int64_t ParseMaxStreamFromConfig(const std::string &multi_stream_mode) {
     int64_t effective_max_stream_id = -1;
     auto colon_pos = multi_stream_mode.find(':');
     if (colon_pos == std::string::npos) {
-        GELOGI("ge.autoMultistreamParallelMode=%s (legacy format, use defaults)", multi_stream_mode.c_str());
+        GELOGI("%s=%s (legacy format, use defaults)", GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), multi_stream_mode.c_str());
         return effective_max_stream_id;
     }
 
     std::string algo = multi_stream_mode.substr(0, colon_pos);
     std::string max_str = multi_stream_mode.substr(colon_pos + 1);
-    GELOGI("Parse ge.autoMultistreamParallelMode: algo=%s, max=%s", algo.c_str(), max_str.c_str());
+    GELOGI("Parse %s: algo=%s, max=%s", GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), algo.c_str(), max_str.c_str());
 
     long max_val = std::strtol(max_str.c_str(), nullptr, 10);
     if (max_val > 0) {
         effective_max_stream_id = max_val - 1;
-        GELOGI("Parsed max_stream_id=%ld from ge.autoMultistreamParallelMode", effective_max_stream_id);
+        GELOGI("Parsed max_stream_id=%ld from %s", effective_max_stream_id, GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str());
     } else {
-        GELOGW("Invalid max_stream value in ge.autoMultistreamParallelMode: %s", max_str.c_str());
+        GELOGW("Invalid max_stream value in %s: %s", GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), max_str.c_str());
     }
     return effective_max_stream_id;
 }
@@ -52,11 +52,11 @@ minidag::StreamMergeStrategy ParseMergeStrategy(const std::string &multi_stream_
     std::string algo_name = (colon_pos != std::string::npos)
         ? multi_stream_mode.substr(0UL, colon_pos) : "";
     if (algo_name == "MainStream") {
-        GELOGI("Use MainStream merge strategy (from ge.autoMultistreamParallelMode)");
+        GELOGI("Use MainStream merge strategy (from '" + GetContext().GetReadableName("ge.autoMultistreamParallelMode") + "')");
         return minidag::StreamMergeStrategy::kMainStream;
     }
     if (algo_name == "LoadBalance") {
-        GELOGI("Use LoadBalance merge strategy (from ge.autoMultistreamParallelMode)");
+        GELOGI("Use LoadBalance merge strategy (from '" + GetContext().GetReadableName("ge.autoMultistreamParallelMode") + "')");
         return minidag::StreamMergeStrategy::kLoadBalance;
     }
 

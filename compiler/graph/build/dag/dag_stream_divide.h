@@ -20,19 +20,19 @@ namespace minidag {
 
 constexpr int kInf = 0x3f3f3f3f;
 constexpr int64_t kMaxNode = 1000000;
-static constexpr int kSourceNodeId = 0;
-static constexpr int kNodeSplitFactor = 2;
-static constexpr int kSinkOffset = 1;
-static constexpr int kEdgePairSize = 2;
-static constexpr int kForwardEdgeOffset = 2;
-static constexpr int kBackwardEdgeOffset = 1;
+constexpr int kSourceNodeId = 0;
+constexpr int kNodeSplitFactor = 2;
+constexpr int kSinkOffset = 1;
+constexpr int kEdgePairSize = 2;
+constexpr int kForwardEdgeOffset = 2;
+constexpr int kBackwardEdgeOffset = 1;
 
 struct Edge {
-  int from_;
-  int to_;
-  int cap_;
-  int flow_;
-  Edge(int u, int v, int c, int f) : from_(u), to_(v), cap_(c), flow_(f) {}
+  int from;
+  int to;
+  int cap;  // capacity: maximum flow allowed through this edge
+  int flow; // current flow through this edge
+  Edge(int u, int v, int c, int f) : from(u), to(v), cap(c), flow(f) {}
 };
 
 class HopcroftKarp {
@@ -72,27 +72,28 @@ public:
       int x = Q.front(); Q.pop();
       for (int i = 0; i < static_cast<int>(adjacency_list_[x].size()); i++) {
         Edge& e = edges_[adjacency_list_[x][i]];
-        if (!visited_[e.to_] && e.cap_ > e.flow_) {
-          visited_[e.to_] = true;
-          distance_[e.to_] = distance_[x] + 1;
-          Q.push(e.to_);
+        if (!visited_[e.to] && e.cap > e.flow) {
+          visited_[e.to] = true;
+          distance_[e.to] = distance_[x] + 1;
+          Q.push(e.to);
         }
       }
     }
     return visited_[sink_node_];
   }
 
-  int DFS(int x, int a) {
-    if (x == sink_node_ || a == 0) return a;
+  int DFS(int current_node, int remaining_flow) {
+    if (current_node == sink_node_ || remaining_flow == 0) return remaining_flow;
     int flow = 0, f;
-    for (int& i = current_edge_idx_[x]; i < static_cast<int>(adjacency_list_[x].size()); i++) {
-      Edge& e = edges_[adjacency_list_[x][i]];
-      if (distance_[x] + 1 == distance_[e.to_] && (f = DFS(e.to_, std::min(a, e.cap_ - e.flow_))) > 0) {
-        e.flow_ += f;
-        edges_[adjacency_list_[x][i]^1].flow_ -= f;
+    for (int& i = current_edge_idx_[current_node]; i < static_cast<int>(adjacency_list_[current_node].size()); i++) {
+      Edge& e = edges_[adjacency_list_[current_node][i]];
+      if (distance_[current_node] + 1 == distance_[e.to] &&
+          (f = DFS(e.to, std::min(remaining_flow, e.cap - e.flow))) > 0) {
+        e.flow += f;
+        edges_[adjacency_list_[current_node][i]^1].flow -= f;
         flow += f;
-        a -= f;
-        if (a == 0) break;
+        remaining_flow -= f;
+        if (remaining_flow == 0) break;
       }
     }
     return flow;
@@ -109,8 +110,8 @@ public:
     for (int i = 1; i <= node_num_; i++) {
       for (int j = 0; j < static_cast<int>(adjacency_list_[i].size()); j++) {
         Edge& e = edges_[adjacency_list_[i][j]];
-        if (e.flow_ == 1) {
-          int nxt = e.to_ - node_num_;
+        if (e.flow == 1) {
+          int nxt = e.to - node_num_;
           if (nxt >= 1 && nxt <= node_num_) {
             to[i] = nxt;
             from[nxt] = i;
