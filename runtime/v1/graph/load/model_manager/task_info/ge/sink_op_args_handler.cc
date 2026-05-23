@@ -20,7 +20,7 @@ gert::KernelArgs* SinkOpArgsHandler::MallocAndSetDevArgs(void *host_args, size_t
   return task_info_->MallocAndSetDevArgsImpl(host_args, args_size);
 }
 
-const std::vector<gert::KernelArgs>& SinkOpArgsHandler::GetKernelArgs(gert::Placement placement) const {
+const std::deque<gert::KernelArgs>& SinkOpArgsHandler::GetKernelArgs(gert::Placement placement) const {
   return task_info_->GetKernelArgsVec(placement);
 }
 

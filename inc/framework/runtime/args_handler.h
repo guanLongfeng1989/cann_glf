@@ -12,7 +12,7 @@
 #ifndef GE_INC_FRAMEWORK_RUNTIME_ARGS_HANDLER_H_
 #define GE_INC_FRAMEWORK_RUNTIME_ARGS_HANDLER_H_
 
-#include <vector>
+#include <deque>
 #include "exe_graph/runtime/kernel_args.h"
 
 namespace gert {
@@ -31,8 +31,8 @@ class ArgsHandler {
 
   /// Get all KernelArgs (for UpdateHostArgs)
   /// @param placement kPlacementHost or kPlacementDevice
-  /// @return Reference to vector of KernelArgs (supports multiple malloc)
-  virtual const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const = 0;
+  /// @return Reference to deque of KernelArgs (supports multiple malloc, deque push_back does not invalidate existing element pointers)
+  virtual const std::deque<KernelArgs>& GetKernelArgs(Placement placement) const = 0;
 };
 
 }  // namespace gert

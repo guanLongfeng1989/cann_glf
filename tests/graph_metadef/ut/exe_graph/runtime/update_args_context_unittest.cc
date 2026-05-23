@@ -23,20 +23,20 @@ namespace {
 class MockArgsHandler : public ArgsHandler {
  public:
   KernelArgs* MallocAndSetDevArgs(void *host_args, size_t args_size) override { return nullptr; }
-  
-  const std::vector<KernelArgs>& GetKernelArgs(Placement placement) const override {
+
+  const std::deque<KernelArgs>& GetKernelArgs(Placement placement) const override {
     if (placement == Placement::kPlacementHost) {
       return host_args_;
     }
     return device_args_;
   }
-  
-  void SetHostArgs(const std::vector<KernelArgs>& args) { host_args_ = args; }
-  void SetDeviceArgs(const std::vector<KernelArgs>& args) { device_args_ = args; }
-  
+
+  void SetHostArgs(const std::deque<KernelArgs>& args) { host_args_ = args; }
+  void SetDeviceArgs(const std::deque<KernelArgs>& args) { device_args_ = args; }
+
  private:
-  std::vector<KernelArgs> host_args_;
-  std::vector<KernelArgs> device_args_;
+  std::deque<KernelArgs> host_args_;
+  std::deque<KernelArgs> device_args_;
 };
 
 class UtestUpdateArgsContext : public testing::Test {
@@ -116,7 +116,7 @@ TEST_F(UtestUpdateArgsContext, GetOutputTensor_Success) {
 
 TEST_F(UtestUpdateArgsContext, GetKernelArgs_Host_Success) {
   MockArgsHandler handler;
-  std::vector<KernelArgs> host_args;
+  std::deque<KernelArgs> host_args;
   host_args.resize(1);
   host_args[0].args_data = reinterpret_cast<void*>(0xBBBB0000ULL);
   host_args[0].args_size = 2048ULL;
@@ -154,7 +154,7 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_Host_Success) {
 
 TEST_F(UtestUpdateArgsContext, GetKernelArgs_Device_Success) {
   MockArgsHandler handler;
-  std::vector<KernelArgs> device_args;
+  std::deque<KernelArgs> device_args;
   device_args.resize(1);
   device_args[0].args_data = reinterpret_cast<void*>(0xCCCC0000ULL);
   device_args[0].args_size = 2048ULL;

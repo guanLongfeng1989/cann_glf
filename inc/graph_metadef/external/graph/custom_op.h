@@ -122,7 +122,6 @@ class ArgsUpdateSinkableOp : virtual public BaseCustomOp {
 /**
  * 自定义算子的 Shape 推理接口。
  * 适用于算子基于推理上下文执行形状和数据类型推导的场景。
- * 自定义算子实例创建函数类型。
  */
 class ShapeInferOp : virtual public BaseCustomOp {
  public:

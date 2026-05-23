@@ -23,7 +23,7 @@ class SinkOpArgsHandler : public gert::ArgsHandler {
   ~SinkOpArgsHandler() override = default;
 
   gert::KernelArgs* MallocAndSetDevArgs(void *host_args, size_t args_size) override;
-  const std::vector<gert::KernelArgs>& GetKernelArgs(gert::Placement placement) const override;
+  const std::deque<gert::KernelArgs>& GetKernelArgs(gert::Placement placement) const override;
 
  private:
   CustomTaskInfo *task_info_;

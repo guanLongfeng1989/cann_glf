@@ -25,6 +25,7 @@
 #include "register/op_tiling_registry.h"
 #include "graph/custom_op.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
+#include <deque>
 #include "framework/runtime/args_handler.h"
 
 namespace ge {
@@ -58,9 +59,9 @@ class CustomTaskInfo : public TaskInfo {
 
   void PostProcess(const domi::TaskDef &task_def) override;
 
-int64_t ParseOpIndex(const domi::TaskDef &task_def) const override;
+  int64_t ParseOpIndex(const domi::TaskDef &task_def) const override;
 
-Status GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) override;
+  Status GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) override;
 
   bool IsModeB() const { return args_update_op_ != nullptr; }
 
@@ -74,7 +75,7 @@ Status GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) override
   
   Status UpdateHostArgs(void* base_addr, size_t mem_size) override;
 
-  const std::vector<gert::KernelArgs>& GetKernelArgsVec(gert::Placement placement) const;
+  const std::deque<gert::KernelArgs>& GetKernelArgsVec(gert::Placement placement) const;
 
 private:
   void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);
@@ -109,8 +110,8 @@ private:
   size_t input_count_ = 0;
   size_t output_count_ = 0;
   std::unique_ptr<gert::ArgsHandler> args_handler_;
-  std::vector<gert::KernelArgs> kernel_args_host_vec_;
-  std::vector<gert::KernelArgs> kernel_args_device_vec_;
+  std::deque<gert::KernelArgs> kernel_args_host_vec_;
+  std::deque<gert::KernelArgs> kernel_args_device_vec_;
   std::vector<ArgsAllocationResult> args_allocation_results_;
   std::vector<void *> ws_vec_;
   std::vector<uintptr_t> ws_addr_vec_;

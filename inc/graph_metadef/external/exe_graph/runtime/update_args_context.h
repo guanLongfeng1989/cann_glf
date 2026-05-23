@@ -39,7 +39,7 @@ class UpdateArgsContext : public EagerOpExecutionContext {
     * - host_args[i].args_data is host memory, device_args[i].args_data is device memory
     * - host_args[i].args_size == device_args[i].args_size
     */
-  const std::vector<KernelArgs>* GetKernelArgs(Placement placement) const;
+  const std::deque<KernelArgs>* GetKernelArgs(Placement placement) const;
   
   /**
     * GetWorkspaceAddr: Get all workspace addresses

@@ -10,6 +10,8 @@
 
 #include "graph/load/model_manager/task_info/ge/custom_task_info.h"
 
+#include <cinttypes>
+
 #include "common/checker.h"
 #include "graph/debug/ge_util.h"
 #include "common/tbe_handle_store/tbe_handle_store.h"
@@ -193,7 +195,7 @@ Status CustomTaskInfo::Distribute() {
   GE_ASSERT_NOTNULL(custom_op_ptr);
 
   args_update_op_ = dynamic_cast<ArgsUpdateSinkableOp*>(custom_op_ptr);
-   if (args_update_op_ != nullptr) {
+  if (args_update_op_ != nullptr) {
     GELOGI("Mode B operator detected: %s", op_desc_->GetName().c_str());
   }
 
@@ -236,6 +238,7 @@ Status CustomTaskInfo::Distribute() {
 Status CustomTaskInfo::Release() {
   rtContext_t ctx = nullptr;
   GE_CHK_RT(rtCtxGetCurrent(&ctx));
+  args_update_op_ = nullptr;
   sink_only_allocator_.reset();
   return SUCCESS;
 }
@@ -278,7 +281,7 @@ gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_
   return &kernel_args_device_vec_.back();
 }
 
-const std::vector<gert::KernelArgs>& CustomTaskInfo::GetKernelArgsVec(gert::Placement placement) const {
+const std::deque<gert::KernelArgs>& CustomTaskInfo::GetKernelArgsVec(gert::Placement placement) const {
   if (placement == gert::Placement::kPlacementHost) {
     return kernel_args_host_vec_;
   } else {
@@ -372,7 +375,7 @@ graphStatus CustomTaskInfo::UpdateHostArgsImpl(uint64_t* active_mem_base_addr, s
     uint64_t offset = mem_alloc.offset;
 
     if (allocation_id >= size) {
-      GELOGE(GRAPH_FAILED, "allocation_id %lu out-of-bounds (max %lu), io_index=%zu, task_id=%u",
+      GELOGE(GRAPH_FAILED, "allocation_id %" PRIu64 " out-of-bounds (max %" PRIu64 "), io_index=%zu, task_id=%u",
              allocation_id, size - 1, io_index, task_id_);
       return GRAPH_FAILED;
     }
@@ -395,7 +398,7 @@ graphStatus CustomTaskInfo::UpdateHostArgsImpl(uint64_t* active_mem_base_addr, s
 
     if (tensor != nullptr) {
       tensor->MutableTensorData().SetAddr(reinterpret_cast<void*>(new_addr), nullptr);
-      GELOGI("UpdateHostArgs: io_index=%zu, allocation_id=%lu, offset=%lu, new_addr=0x%lx",
+      GELOGI("UpdateHostArgs: io_index=%zu, allocation_id=%" PRIu64 ", offset=%" PRIu64 ", new_addr=0x%" PRIx64,
              io_index, allocation_id, offset, new_addr);
     }
 

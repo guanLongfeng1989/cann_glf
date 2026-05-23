@@ -15,7 +15,7 @@
 
 namespace gert {
 
-const std::vector<KernelArgs>* UpdateArgsContext::GetKernelArgs(Placement placement) const {
+const std::deque<KernelArgs>* UpdateArgsContext::GetKernelArgs(Placement placement) const {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
 
