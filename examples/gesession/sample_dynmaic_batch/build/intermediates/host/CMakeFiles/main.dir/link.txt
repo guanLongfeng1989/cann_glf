@@ -1,0 +1,1 @@
+/usr/bin/g++ CMakeFiles/main.dir/main.cpp.o CMakeFiles/main.dir/sample_dynamic_batch.cpp.o -o /mnt/workspace/gitCode/lihuachao/ge_9079/examples/gesession/sample_dynmaic_batch/out/main   -L/home/developer/Ascend/cann-9.1.0/devlib  -lacl_rt -lgraph -lge_runner_v2 -lfmk_onnx_parser -lstdc++ 
