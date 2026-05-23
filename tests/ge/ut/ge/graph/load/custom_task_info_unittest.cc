@@ -747,4 +747,74 @@ TEST_F(UtestCustomTaskInfoE2E, AllocateArgsTable_InvalidSizeOrPlacement_ReturnsF
   model.runtime_param_.mem_base = 0U;
 }
 
+TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ModeB_SupportRefreshTrue) {
+  std::string op_type = GenerateUniqueOpType();
+  CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
+      []() -> std::unique_ptr<BaseCustomOp> {
+        return std::make_unique<TestModeBCustomOp>();
+      });
+
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc(op_type, op_type, 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  domi::TaskDef task_def;
+  task_def.set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  task_def.set_stream_id(0);
+  domi::KernelDef *kernel_def = task_def.mutable_kernel();
+  kernel_def->mutable_context()->set_op_index(op_desc->GetId());
+
+  CustomTaskInfo task_info;
+  TaskRunParam task_run_param;
+  EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+
+  // Mode B (ArgsUpdateSinkableOp) → support_refresh = true
+  for (const auto &addr : task_run_param.parsed_input_addrs) {
+    EXPECT_TRUE(addr.support_refresh);
+  }
+  for (const auto &addr : task_run_param.parsed_output_addrs) {
+    EXPECT_TRUE(addr.support_refresh);
+  }
+  for (const auto &addr : task_run_param.parsed_workspace_addrs) {
+    EXPECT_TRUE(addr.support_refresh);
+  }
+
+  model.runtime_param_.mem_base = 0U;
+}
+
+TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ModeA_SupportRefreshFalse) {
+  std::string op_type = GenerateUniqueOpType();
+  CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
+      []() -> std::unique_ptr<BaseCustomOp> {
+        return std::make_unique<TestModeACustomOp>();
+      });
+
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc(op_type, op_type, 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  domi::TaskDef task_def;
+  task_def.set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  task_def.set_stream_id(0);
+  domi::KernelDef *kernel_def = task_def.mutable_kernel();
+  kernel_def->mutable_context()->set_op_index(op_desc->GetId());
+
+  CustomTaskInfo task_info;
+  TaskRunParam task_run_param;
+  EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+
+  // Mode A (EagerExecuteOp only) → support_refresh = false
+  for (const auto &addr : task_run_param.parsed_input_addrs) {
+    EXPECT_FALSE(addr.support_refresh);
+  }
+  for (const auto &addr : task_run_param.parsed_output_addrs) {
+    EXPECT_FALSE(addr.support_refresh);
+  }
+  for (const auto &addr : task_run_param.parsed_workspace_addrs) {
+    EXPECT_FALSE(addr.support_refresh);
+  }
+
+  model.runtime_param_.mem_base = 0U;
+}
+
 }  // namespace ge

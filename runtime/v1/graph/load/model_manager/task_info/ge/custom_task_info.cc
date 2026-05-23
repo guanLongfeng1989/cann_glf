@@ -76,14 +76,18 @@ Status CustomTaskInfo::ParseTaskRunParam(const domi::TaskDef &task_def, DavinciM
   input_data_addrs_ = ModelUtils::GetInputAddrsValue(rts_param, op_desc_, input_mem_types_);
   output_data_addrs_ = ModelUtils::GetOutputAddrsValue(rts_param, op_desc_, output_mem_types_);
   workspace_addrs_ = ModelUtils::GetWorkspaceDataAddrsValue(rts_param, op_desc_, workspace_mem_types_);
+
+  AscendString op_type(op_desc_->GetType().c_str());
+  const bool is_refreshable = CustomOpFactory::IsAddressRefreshable(op_type);
+
   for (size_t i = 0UL; i < input_data_addrs_.size(); i++) {
-    task_run_param.parsed_input_addrs.push_back({input_data_addrs_[i], input_mem_types_[i], false, {0}});
+    task_run_param.parsed_input_addrs.push_back({input_data_addrs_[i], input_mem_types_[i], is_refreshable, {0}});
   }
   for (size_t i = 0UL; i < output_data_addrs_.size(); i++) {
-    task_run_param.parsed_output_addrs.push_back({output_data_addrs_[i], output_mem_types_[i], false, {0}});
+    task_run_param.parsed_output_addrs.push_back({output_data_addrs_[i], output_mem_types_[i], is_refreshable, {0}});
   }
   for (size_t i = 0UL; i < workspace_addrs_.size(); i++) {
-    task_run_param.parsed_workspace_addrs.push_back({workspace_addrs_[i], workspace_mem_types_[i], false, {0}});
+    task_run_param.parsed_workspace_addrs.push_back({workspace_addrs_[i], workspace_mem_types_[i], is_refreshable, {0}});
   }
   const auto mem_size = input_data_addrs_.size() + output_data_addrs_.size() + workspace_addrs_.size();
   task_run_param.args_descs.push_back(

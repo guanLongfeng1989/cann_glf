@@ -30,6 +30,9 @@ public:
   static bool IsExistOp(const AscendString &op_type);
 
   static graphStatus LoadCustomOpsPartition(const uint8_t *data, size_t len);
+
+  /// Check if a custom op supports address refresh (i.e. inherits ArgsUpdateSinkableOp)
+  static bool IsAddressRefreshable(const AscendString &op_type);
 };
 } // namespace ge
 #endif  // CANN_GRAPH_ENGINE_CUSTOM_OP_REGISTRY_H
