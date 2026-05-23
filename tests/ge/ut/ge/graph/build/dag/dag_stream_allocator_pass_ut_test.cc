@@ -65,12 +65,18 @@ ge::ConstGraphPtr BuildGraphWithControlEdge() {
  * 场景 A1: 正常图执行返回 SUCCESS
  */
 TEST(DagStreamAllocatorPassTest, RunPass_Success) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto graph = BuildGraphWithControlEdge();
   ASSERT_NE(graph, nullptr);
 
   ge::StreamPassContext context(0);  // current_max_stream_id = 0
   auto ret = RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
@@ -86,6 +92,10 @@ TEST(DagStreamAllocatorPassTest, RunPass_NullGraph) {
  * 场景 A3: 多次执行均返回 SUCCESS
  */
 TEST(DagStreamAllocatorPassTest, RunPass_MultipleExecution) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto graph1 = BuildGraphWithNodes();
   auto graph2 = BuildGraphWithControlEdge();
   ASSERT_NE(graph1, nullptr);
@@ -98,18 +108,26 @@ TEST(DagStreamAllocatorPassTest, RunPass_MultipleExecution) {
 
   EXPECT_EQ(ret1, ge::SUCCESS);
   EXPECT_EQ(ret2, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
  * 场景 A4: 仅包含 Data/NetOutput 的图返回 SUCCESS（空 DAG）
  */
 TEST(DagStreamAllocatorPassTest, RunPass_EmptyDAG) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto graph = BuildGraphWithNodes();
   ASSERT_NE(graph, nullptr);
 
   ge::StreamPassContext context(0);  // current_max_stream_id = 0
   auto ret = RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 // --------------------
@@ -120,6 +138,10 @@ TEST(DagStreamAllocatorPassTest, RunPass_EmptyDAG) {
  * 场景 B1: 空图多次执行
  */
 TEST(DagStreamAllocatorPassTest, RunPass_EmptyGraphMultipleTimes) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto graph = BuildGraphWithNodes();
   ASSERT_NE(graph, nullptr);
 
@@ -128,12 +150,18 @@ TEST(DagStreamAllocatorPassTest, RunPass_EmptyGraphMultipleTimes) {
     auto ret = RunMiniDAGStreamPass(graph, context);
     EXPECT_EQ(ret, ge::SUCCESS);
   }
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
  * 场景 B2: 带 Data 节点的图
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithDataNode) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto graph = std::make_shared<ge::Graph>("data_test_graph");
   ge::Operator data_op("data1", "Data");
   ge::Operator add_op("add1", "Add");
@@ -144,12 +172,18 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithDataNode) {
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
  * 场景 B3: 仅 NetOutput 节点
  */
 TEST(DagStreamAllocatorPassTest, RunPass_OnlyNetOutput) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto graph = std::make_shared<ge::Graph>("netoutput_only_graph");
   ge::Operator netoutput_op("NetOutput", "NetOutput");
   (void)graph->AddNodeByOp(netoutput_op);
@@ -158,12 +192,18 @@ TEST(DagStreamAllocatorPassTest, RunPass_OnlyNetOutput) {
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
  * 场景 B4: 多节点复杂图
  */
 TEST(DagStreamAllocatorPassTest, RunPass_ComplexMultiNodeGraph) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto graph = std::make_shared<ge::Graph>("complex_graph");
 
   ge::Operator data1("data1", "Data");
@@ -185,12 +225,18 @@ TEST(DagStreamAllocatorPassTest, RunPass_ComplexMultiNodeGraph) {
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
  * 场景 B5: 带 Relu 节点的图
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithReluNode) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto graph = std::make_shared<ge::Graph>("relu_graph");
 
   ge::Operator data("data", "Data");
@@ -206,12 +252,18 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithReluNode) {
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
  * 场景 B6: 不同 context stream id
  */
 TEST(DagStreamAllocatorPassTest, RunPass_DifferentStreamId) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto graph = BuildGraphWithControlEdge();
   ASSERT_NE(graph, nullptr);
 
@@ -220,12 +272,18 @@ TEST(DagStreamAllocatorPassTest, RunPass_DifferentStreamId) {
     auto ret = RunMiniDAGStreamPass(graph, context);
     EXPECT_EQ(ret, ge::SUCCESS);
   }
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
  * 场景 B7: 带 Sigmoid 节点的图
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithSigmoidNode) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto graph = std::make_shared<ge::Graph>("sigmoid_graph");
 
   ge::Operator data("data", "Data");
@@ -241,12 +299,18 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithSigmoidNode) {
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
  * 场景 B8: 仅 Data 节点
  */
 TEST(DagStreamAllocatorPassTest, RunPass_OnlyDataNode) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto graph = std::make_shared<ge::Graph>("data_only_graph");
   ge::Operator data_op("data_only", "Data");
   (void)graph->AddNodeByOp(data_op);
@@ -255,6 +319,8 @@ TEST(DagStreamAllocatorPassTest, RunPass_OnlyDataNode) {
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 // --------------------

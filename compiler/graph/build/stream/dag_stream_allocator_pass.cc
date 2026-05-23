@@ -52,8 +52,10 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
     }
 
     std::string max_str = multi_stream_mode.substr(colon_pos + 1);
-    long max_val = std::strtol(max_str.c_str(), nullptr, 10);
-    if (max_val <= 0) {
+    char *end_ptr = nullptr;
+    errno = 0;
+    long max_val = std::strtol(max_str.c_str(), &end_ptr, 10);
+    if (errno == ERANGE || end_ptr == max_str.c_str() || *end_ptr != '\0' || max_val <= 0) {
         GELOGE(FAILED, "Invalid max_stream value in %s: %s",
                GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), max_str.c_str());
         return false;
