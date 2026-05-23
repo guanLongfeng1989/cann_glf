@@ -103,10 +103,12 @@ graphStatus InferShape4Reshape(gert::InferSymbolShapeContext *context) {
   GE_ASSERT_NOTNULL(out_shape);
   // 输入为空列表不需要进行reshape
   if (shape_tensor->GetSymbolicValue() == nullptr || shape_tensor->GetSymbolicValue()->empty()) {
-    GELOGW("Symbol Infer unsupported, get symbolic value is nullptr or empty, node %s[%s]", context->GetNodeName(),
-           context->GetNodeType());
+    GELOGW("[VALUE_TRACE] InferShape4Reshape node[%s]: shape_tensor valid but symbolic_value is nullptr_or_empty",
+           context->GetNodeName());
     return UNSUPPORTED;
   }
+  GELOGW("[VALUE_TRACE] InferShape4Reshape node[%s]: SUCCESS has_value_size=%zu",
+         context->GetNodeName(), shape_tensor->GetSymbolicValue()->size());
   auto shape_desc = context->GetInputDesc(1);
   GE_ASSERT_NOTNULL(shape_desc);
   auto dt = shape_desc->GetDataType();
