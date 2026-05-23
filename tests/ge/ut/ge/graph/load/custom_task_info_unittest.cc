@@ -134,6 +134,8 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
     const auto* in_tensor = ctx->GetInputTensor(0);
     if (in_tensor != nullptr) {
       in_tensor_accessible_ = true;
+      auto &in_origin = in_tensor->GetOriginShape();
+      in_shape_dim_num_ = in_origin.GetDimNum();
     }
 
     // Call MallocAndSetDevArgs: allocate device args and copy host content
@@ -159,6 +161,12 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
     const auto* out_tensor = ctx->GetOutputTensor(0);
     if (out_tensor != nullptr) {
       out_tensor_accessible_in_update_ = true;
+      auto &out_origin = out_tensor->GetOriginShape();
+      updated_out_shape_dim_num_ = out_origin.GetDimNum();
+      if (out_origin.GetDimNum() >= 2) {
+        updated_out_shape_dim0_ = out_origin.GetDim(0);
+        updated_out_shape_dim1_ = out_origin.GetDim(1);
+      }
     }
 
     // Verify device args address from MallocAndSetDevArgs is accessible via GetKernelArgs
@@ -186,7 +194,11 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
 
   bool out_shape_set_ = false;
   bool in_tensor_accessible_ = false;
+  size_t in_shape_dim_num_ = 0;
   bool out_tensor_accessible_in_update_ = false;
+  size_t updated_out_shape_dim_num_ = 0;
+  int64_t updated_out_shape_dim0_ = 0;
+  int64_t updated_out_shape_dim1_ = 0;
 };
 
 class TestModeACustomOp : public EagerExecuteOp {
@@ -328,8 +340,7 @@ TEST_F(UtestCustomTaskInfoE2E, Distribute_ExecuteCallsMallocAndSetDevArgs) {
 
   ASSERT_NE(op_instance, nullptr);
   EXPECT_TRUE(op_instance->execute_called_);
-  // MallocOutputTensor may fail in stub environment if allocator is unavailable
-  // out_shape_set_ being true proves MallocOutputTensor succeeded
+  EXPECT_TRUE(op_instance->out_shape_set_);
   EXPECT_NE(op_instance->malloc_and_set_dev_args_result_, nullptr);
   EXPECT_TRUE(op_instance->malloc_args_valid_);
   EXPECT_EQ(op_instance->malloc_dev_args_size_, sizeof(uint64_t) * 4);
@@ -431,8 +442,11 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_CallsOpCallbackWithValidContext) {
   EXPECT_GE(op_instance->kernel_args_host_->size(), 1U);
   EXPECT_GE(op_instance->kernel_args_device_->size(), 1U);
 
-  // Verify output tensor is accessible in UpdateHostArgs context
+  // Verify output tensor origin shape is {2, 3} after UpdateHostArgs
   EXPECT_TRUE(op_instance->out_tensor_accessible_in_update_);
+  EXPECT_EQ(op_instance->updated_out_shape_dim_num_, 2U);
+  EXPECT_EQ(op_instance->updated_out_shape_dim0_, 2);
+  EXPECT_EQ(op_instance->updated_out_shape_dim1_, 3);
 
   // MallocAndSetDevArgs device addr must match GetKernelArgs(kPlacementDevice) addr
   EXPECT_NE(op_instance->malloc_dev_args_addr_via_update_, nullptr);

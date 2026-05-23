@@ -114,6 +114,8 @@ private:
   std::vector<ArgsAllocationResult> args_allocation_results_;
   std::vector<void *> ws_vec_;
   std::vector<uintptr_t> ws_addr_vec_;
+  std::vector<std::unique_ptr<uint8_t[]>> inputs_holder_;
+  std::vector<std::unique_ptr<uint8_t[]>> outputs_holder_;
 };
 }  // namespace ge
 #endif  // CANN_GRAPH_ENGINE_EAGER_TASK_INFO_H

@@ -199,9 +199,7 @@ Status CustomTaskInfo::Distribute() {
     GELOGI("Mode B operator detected: %s", op_desc_->GetName().c_str());
   }
 
-  std::vector<std::unique_ptr<uint8_t[]>> inputs_holder;
-  std::vector<std::unique_ptr<uint8_t[]>> outputs_holder;
-  GE_ASSERT_SUCCESS(ConstructCustomKernelContextInputsOutputs(op_desc_, inputs_holder, outputs_holder));
+  GE_ASSERT_SUCCESS(ConstructCustomKernelContextInputsOutputs(op_desc_, inputs_holder_, outputs_holder_));
 
   args_handler_ = std::make_unique<SinkOpArgsHandler>(this);
   std::vector<void*> additional_inputs = {sink_only_allocator_.get(), stream_, args_handler_.get()};
@@ -211,9 +209,9 @@ Status CustomTaskInfo::Distribute() {
   additional_outputs.push_back(&ws_addr_vec_);
 
   eager_context_holder_ = gert::KernelRunContextBuilder()
-      .Inputs(GetHoldersRawPtr(inputs_holder))
+      .Inputs(GetHoldersRawPtr(inputs_holder_))
       .Inputs(additional_inputs)
-      .Outputs(GetHoldersRawPtr(outputs_holder))
+      .Outputs(GetHoldersRawPtr(outputs_holder_))
       .Outputs(additional_outputs)
       .Build(op_desc_);
   auto eager_context = reinterpret_cast<gert::EagerOpExecutionContext *>(eager_context_holder_.context_);
