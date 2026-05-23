@@ -228,6 +228,11 @@ std::unique_ptr<gert::SymbolTensor> GetInputSymbolTensorHolder(const Operator &o
       symbolic_value = ge::ComGraphMakeUnique<std::vector<ge::Expression>>(*attr->symbolic_tensor.GetSymbolicValue());
       GE_ASSERT_NOTNULL(symbolic_value);
     } else {
+      GELOGW("[VALUE_TRACE] GetInputSymbolTensorHolder node[%s] input[%zu] data-dep FAIL: "
+             "GetInputConstData failed, attr_notnull=%d has_value=%d",
+             op_desc->GetName().c_str(), idx,
+             attr != nullptr,
+             (attr != nullptr && attr->symbolic_tensor.GetSymbolicValue() != nullptr) ? 1 : 0);
       return nullptr;
     }
 
@@ -261,7 +266,12 @@ Status ConstructInferSymbolShapeContextInputs(const NodePtr &node, const gert::O
     GE_ASSERT_GRAPH_SUCCESS(ge::OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, instance_index, ir_index),
                               "[Get][InputIrIndexByInstanceIndex] failed, op[%s], instance index[%zu], input_index[%zu]",
                               op_desc->GetName().c_str(), instance_index, i);
-    auto holder = GetInputSymbolTensorHolder(op, op_desc, i, func.IsInputDataDependency(ir_index));
+    const bool is_data_dep = func.IsInputDataDependency(ir_index);
+    if (is_data_dep) {
+      GELOGI("Input data dependency: op[%s] input[%zu] ir_index[%zu] requires value",
+             op_desc->GetNamePtr(), i, ir_index);
+    }
+    auto holder = GetInputSymbolTensorHolder(op, op_desc, i, is_data_dep);
     inputs.emplace_back(std::move(holder));
   }
   return ge::GRAPH_SUCCESS;
@@ -339,6 +349,12 @@ Status ClearOutputSymbol(const OpDesc &op_desc) {
   for (size_t index = 0UL; index < op_desc.GetOutputsSize(); index++) {
     auto output_desc = op_desc.MutableOutputDesc(index);
     GE_ASSERT_NOTNULL(output_desc);
+    auto attr = output_desc->GetAttrsGroup<SymbolicDescAttr>();
+    if (attr != nullptr) {
+      GELOGW("[VALUE_TRACE] ClearOutputSymbol node[%s] out[%zu]: deleting attr has_value=%d",
+             op_desc.GetName().c_str(), index,
+             attr->symbolic_tensor.GetSymbolicValue() != nullptr ? 1 : 0);
+    }
     (void)output_desc->DeleteAttrsGroup<SymbolicDescAttr>();
   }
   return ge::GRAPH_SUCCESS;
@@ -589,10 +605,15 @@ graphStatus SymbolicShapeInference::UpdateSymbolShapeAndDtypeToPeerInputs(const 
         GE_ASSERT_NOTNULL(dst_attr);
         dst_attr->symbolic_tensor.MutableOriginSymbolShape() = src_attr->symbolic_tensor.GetOriginSymbolShape();
         std::unique_ptr<std::vector<Expression> > symbolic_value = nullptr;
-        if (src_attr->symbolic_tensor.GetSymbolicValue() != nullptr) {
+        bool src_has_value = (src_attr->symbolic_tensor.GetSymbolicValue() != nullptr);
+        if (src_has_value) {
           symbolic_value = ge::MakeUnique<std::vector<Expression>>(*src_attr->symbolic_tensor.GetSymbolicValue());
         }
         dst_attr->symbolic_tensor.SetSymbolicValue(std::move(symbolic_value));
+        if (OpTypeUtils::IsDataNode(op_desc->GetType()) && src_has_value) {
+          GELOGW("[VALUE_TRACE] Propagate from Data[%s] to dst[%s]: value_propagated=1",
+                 op_desc->GetName().c_str(), peer_anchor_opdesc->GetName().c_str());
+        }
         GELOGD(
             "UpdatePeerInputDesc from src Node: [%s], origin symbol shape %s, "
             "To dst Node [%s]: origin symbol shape %s.",
