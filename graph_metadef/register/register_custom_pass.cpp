@@ -58,14 +58,11 @@ Status RunAllocateStreamPass(const PassRegistrationData &reg_data, const GraphPt
     std::string multi_stream_mode;
     if (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) != GRAPH_SUCCESS ||
         multi_stream_mode.empty()) {
-      GELOGI("MiniDAGStreamPass skipped: ge.autoMultistreamParallelMode not set");
+      GELOGI("MiniDAGStreamPass skipped: ge.autoMultistreamParallelMode not set.");
       return SUCCESS;
     }
-    // CV parallel mode is handled elsewhere (model_builder.cc)
-    auto colon_pos = multi_stream_mode.find(':');
-    std::string algo = (colon_pos != std::string::npos) ? multi_stream_mode.substr(0, colon_pos) : multi_stream_mode;
-    if (algo == "cv" || algo == "CV") {
-      GELOGI("MiniDAGStreamPass skipped: CV parallel mode handled elsewhere");
+    if (multi_stream_mode == "cv") {
+      GELOGI("MiniDAGStreamPass skipped: MiniDAGStreamPass not handle cv parallel.");
       return SUCCESS;
     }
   }

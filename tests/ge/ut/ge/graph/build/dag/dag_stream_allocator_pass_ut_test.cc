@@ -454,9 +454,9 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_HugeMax) {
 }
 
 /**
- * 场景 C10: ge.autoMultistreamParallelMode 合法值边界测试
+ * 场景 C10: ge.autoMultistreamParallelMode="LoadBalance:1" - 合法值下边界测试
  */
-TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ValidBoundary) {
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ValidLowerBoundary) {
   std::map<std::string, std::string> options;
   options["ge.autoMultistreamParallelMode"] = "LoadBalance:1";
   ge::GetThreadLocalContext().SetGraphOption(options);
@@ -472,11 +472,11 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ValidBoundary) 
 }
 
 /**
- * 场景 C11: ge.autoMultistreamParallelMode="cv:8" - CV 模式跳过，返回 SUCCESS
+ * 场景 C11: ge.autoMultistreamParallelMode="LoadBalance:64" - 合法值上边界测试
  */
-TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_CV) {
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ValidUpperBoundary) {
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "cv:8";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:64";
   ge::GetThreadLocalContext().SetGraphOption(options);
 
   auto graph = BuildGraphWithControlEdge();
@@ -485,6 +485,24 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_CV) {
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 C12: ge.autoMultistreamParallelMode="LoadBalance:65" - 超过上限64，返回FAILED
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ExceedsMax) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:65";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::FAILED);
 
   ge::GetThreadLocalContext().SetGraphOption({});
 }
