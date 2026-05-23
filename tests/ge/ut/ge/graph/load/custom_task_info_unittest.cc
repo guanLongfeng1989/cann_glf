@@ -130,12 +130,16 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
         ge::DT_INT64);
     out_shape_set_ = (out_tensor != nullptr);
 
-    // Verify input tensor accessible via context
+    // Verify input tensor accessible via context and record shape
     const auto* in_tensor = ctx->GetInputTensor(0);
     if (in_tensor != nullptr) {
       in_tensor_accessible_ = true;
       auto &in_origin = in_tensor->GetOriginShape();
       in_shape_dim_num_ = in_origin.GetDimNum();
+      if (in_origin.GetDimNum() >= 2) {
+        in_shape_dim0_ = in_origin.GetDim(0);
+        in_shape_dim1_ = in_origin.GetDim(1);
+      }
     }
 
     // Call MallocAndSetDevArgs: allocate device args and copy host content
@@ -169,6 +173,18 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
       }
     }
 
+    // Verify input tensor shape persists in UpdateHostArgs context
+    const auto* in_tensor = ctx->GetInputTensor(0);
+    if (in_tensor != nullptr) {
+      in_tensor_accessible_in_update_ = true;
+      auto &in_origin = in_tensor->GetOriginShape();
+      updated_in_shape_dim_num_ = in_origin.GetDimNum();
+      if (in_origin.GetDimNum() >= 2) {
+        updated_in_shape_dim0_ = in_origin.GetDim(0);
+        updated_in_shape_dim1_ = in_origin.GetDim(1);
+      }
+    }
+
     // Verify device args address from MallocAndSetDevArgs is accessible via GetKernelArgs
     if (kernel_args_device_ != nullptr && !kernel_args_device_->empty()) {
       malloc_dev_args_addr_via_update_ = kernel_args_device_->at(0).args_data;
@@ -195,10 +211,16 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
   bool out_shape_set_ = false;
   bool in_tensor_accessible_ = false;
   size_t in_shape_dim_num_ = 0;
+  int64_t in_shape_dim0_ = 0;
+  int64_t in_shape_dim1_ = 0;
   bool out_tensor_accessible_in_update_ = false;
   size_t updated_out_shape_dim_num_ = 0;
   int64_t updated_out_shape_dim0_ = 0;
   int64_t updated_out_shape_dim1_ = 0;
+  bool in_tensor_accessible_in_update_ = false;
+  size_t updated_in_shape_dim_num_ = 0;
+  int64_t updated_in_shape_dim0_ = 0;
+  int64_t updated_in_shape_dim1_ = 0;
 };
 
 class TestModeACustomOp : public EagerExecuteOp {
@@ -230,6 +252,13 @@ std::string GenerateUniqueOpType() {
 }
 
 void SetUpMinimalDavinciModel(DavinciModel &model, const OpDescPtr &op_desc) {
+  // Set input shape {2, 3} so input tensor has verifiable origin shape
+  auto in_desc = op_desc->MutableInputDesc(0);
+  if (in_desc != nullptr) {
+    in_desc->SetShape(GeShape({2, 3}));
+    in_desc->SetOriginShape(GeShape({2, 3}));
+  }
+
   model.runtime_param_.mem_size = 2048U;
   std::vector<uint8_t> memory_holder(model.runtime_param_.mem_size);
   model.runtime_param_.mem_base = reinterpret_cast<uintptr_t>(memory_holder.data());
@@ -341,6 +370,11 @@ TEST_F(UtestCustomTaskInfoE2E, Distribute_ExecuteCallsMallocAndSetDevArgs) {
   ASSERT_NE(op_instance, nullptr);
   EXPECT_TRUE(op_instance->execute_called_);
   EXPECT_TRUE(op_instance->out_shape_set_);
+  // Verify input tensor accessible and origin shape is {2, 3}
+  EXPECT_TRUE(op_instance->in_tensor_accessible_);
+  EXPECT_EQ(op_instance->in_shape_dim_num_, 2U);
+  EXPECT_EQ(op_instance->in_shape_dim0_, 2);
+  EXPECT_EQ(op_instance->in_shape_dim1_, 3);
   EXPECT_NE(op_instance->malloc_and_set_dev_args_result_, nullptr);
   EXPECT_TRUE(op_instance->malloc_args_valid_);
   EXPECT_EQ(op_instance->malloc_dev_args_size_, sizeof(uint64_t) * 4);
@@ -447,6 +481,12 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_CallsOpCallbackWithValidContext) {
   EXPECT_EQ(op_instance->updated_out_shape_dim_num_, 2U);
   EXPECT_EQ(op_instance->updated_out_shape_dim0_, 2);
   EXPECT_EQ(op_instance->updated_out_shape_dim1_, 3);
+
+  // Verify input tensor origin shape is still {2, 3} after UpdateHostArgs
+  EXPECT_TRUE(op_instance->in_tensor_accessible_in_update_);
+  EXPECT_EQ(op_instance->updated_in_shape_dim_num_, 2U);
+  EXPECT_EQ(op_instance->updated_in_shape_dim0_, 2);
+  EXPECT_EQ(op_instance->updated_in_shape_dim1_, 3);
 
   // MallocAndSetDevArgs device addr must match GetKernelArgs(kPlacementDevice) addr
   EXPECT_NE(op_instance->malloc_dev_args_addr_via_update_, nullptr);
