@@ -8,9 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <cerrno>
 #include <climits>
-#include <cstdlib>
 #include <set>
 
 #include "graph/build/stream/dag_stream_allocator_pass.h"
@@ -21,23 +19,30 @@
 #include "framework/common/debug/ge_log.h"
 #include "graph/utils/node_utils.h"
 #include "graph/utils/node_adapter.h"
+#include "graph/utils/graph_utils_ex.h"
 
 namespace ge {
 
 namespace {
 bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_stream_id,
                        minidag::StreamMergeStrategy &out_strategy) {
+    auto readable = GetContext().GetReadableName("ge.autoMultistreamParallelMode");
+
     auto colon_pos = multi_stream_mode.find(':');
     if (colon_pos == std::string::npos) {
-        GELOGE(FAILED, "%s format error: missing colon separator, value=%s",
-               GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), multi_stream_mode.c_str());
+        (void) REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"parameter", "value", "reason"}),
+                                std::vector<const char_t *>({readable.c_str(), multi_stream_mode.c_str(),
+                                                             "Format error: missing colon separator"}));
+        GELOGE(FAILED, "%s format error: missing colon separator, value=%s", readable.c_str(), multi_stream_mode.c_str());
         return false;
     }
 
     std::string algo = multi_stream_mode.substr(0, colon_pos);
     if (algo.empty()) {
-        GELOGE(FAILED, "%s format error: algo name is empty",
-               GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str());
+        (void) REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"parameter", "value", "reason"}),
+                                std::vector<const char_t *>({readable.c_str(), multi_stream_mode.c_str(),
+                                                             "Format error: algo name is empty"}));
+        GELOGE(FAILED, "%s format error: algo name is empty", readable.c_str());
         return false;
     }
 
@@ -46,22 +51,25 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
     } else if (algo == "LoadBalance") {
         out_strategy = minidag::StreamMergeStrategy::kLoadBalance;
     } else {
+        (void) REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"parameter", "value", "reason"}),
+                                std::vector<const char_t *>({readable.c_str(), algo.c_str(),
+                                                             "Unknown merge strategy, expected LoadBalance or MainStream"}));
         GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s (expected LoadBalance or MainStream)",
-               GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), algo.c_str());
+               readable.c_str(), algo.c_str());
         return false;
     }
 
     std::string max_str = multi_stream_mode.substr(colon_pos + 1);
-    char *end_ptr = nullptr;
-    errno = 0;
-    long max_val = std::strtol(max_str.c_str(), &end_ptr, 10);
-    if (errno == ERANGE || end_ptr == max_str.c_str() || *end_ptr != '\0' || max_val <= 0) {
-        GELOGE(FAILED, "Invalid max_stream value in %s: %s",
-               GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), max_str.c_str());
+    int32_t max_val_int32 = 0;
+    if (ge::ConvertToInt32(max_str, max_val_int32) != SUCCESS || max_val_int32 <= 0) {
+        (void) REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"parameter", "value", "reason"}),
+                                std::vector<const char_t *>({readable.c_str(), max_str.c_str(),
+                                                             "Invalid max_stream value, must be a positive integer"}));
+        GELOGE(FAILED, "Invalid max_stream value in %s: %s", readable.c_str(), max_str.c_str());
         return false;
     }
 
-    out_max_stream_id = max_val - 1;
+    out_max_stream_id = static_cast<int64_t>(max_val_int32) - 1;
     GELOGI("Parsed config: strategy=%s, max_stream_id=%ld",
            (out_strategy == minidag::StreamMergeStrategy::kMainStream ? "MainStream" : "LoadBalance"),
            out_max_stream_id);
@@ -84,6 +92,14 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
     if (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) != GRAPH_SUCCESS) {
         GELOGE(FAILED, "Failed to get ge.autoMultistreamParallelMode option");
         return FAILED;
+    }
+
+    // CV parallel mode is handled elsewhere (model_builder.cc), skip here
+    auto colon_pos = multi_stream_mode.find(':');
+    std::string algo = (colon_pos != std::string::npos) ? multi_stream_mode.substr(0, colon_pos) : multi_stream_mode;
+    if (algo == "cv" || algo == "CV") {
+        GELOGI("CV parallel mode, skipping MiniDAG stream allocation");
+        return SUCCESS;
     }
 
     // 3. 解析配置（解析失败直接返回 FAILED）

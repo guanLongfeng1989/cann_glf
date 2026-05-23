@@ -471,4 +471,22 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ValidBoundary) 
   ge::GetThreadLocalContext().SetGraphOption({});
 }
 
+/**
+ * 场景 C11: ge.autoMultistreamParallelMode="cv:8" - CV 模式跳过，返回 SUCCESS
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_CV) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "cv:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
 }  // namespace minidag
