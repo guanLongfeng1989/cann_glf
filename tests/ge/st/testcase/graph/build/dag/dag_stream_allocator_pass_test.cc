@@ -119,9 +119,9 @@ TEST_F(MiniDAGStreamPassTest, Enable_WithLoadBalanceMode) {
 }
 
 /**
- * 场景 1-2: 设置其他值，pass 跳过
+ * 场景 1-2: 设置其他值，解析失败返回FAILED
  */
-TEST_F(MiniDAGStreamPassTest, Skip_WithOtherValue) {
+TEST_F(MiniDAGStreamPassTest, Fail_WithOtherValue) {
   std::map<std::string, std::string> options;
   options["ge.autoMultistreamParallelMode"] = "other_value";
   GetThreadLocalContext().SetGraphOption(options);
@@ -129,19 +129,12 @@ TEST_F(MiniDAGStreamPassTest, Skip_WithOtherValue) {
   auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
   ASSERT_NE(compute_graph, nullptr);
 
-  std::map<std::string, int32_t> max_parallel_num;
-  LogicalStreamAllocator allocator(max_parallel_num);
-  int64_t total_stream_num = 0;
-  int64_t main_stream_num = 0;
+  auto ge_graph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
 
-  EnginePartitioner partitioner;
-  AttrUtils::SetStr(compute_graph, ATTR_NAME_SESSION_GRAPH_ID, "0");
-  EXPECT_EQ(partitioner.Partition(compute_graph, EnginePartitioner::Mode::kSecondPartitioning), SUCCESS);
-
-  const auto &graph_2_subgraphlist = partitioner.GetSubGraphMap();
-  EXPECT_EQ(allocator.Assign(compute_graph, graph_2_subgraphlist, total_stream_num, main_stream_num), SUCCESS);
-
-  EXPECT_LE(total_stream_num, 2);
+  ge::StreamPassContext context(0);
+  auto ret = ge::RunMiniDAGStreamPass(ge_graph, context);
+  EXPECT_EQ(ret, ge::FAILED);
 }
 
 /**

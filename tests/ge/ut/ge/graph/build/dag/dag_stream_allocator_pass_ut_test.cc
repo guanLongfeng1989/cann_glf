@@ -298,7 +298,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_MainStream) {
 }
 
 /**
- * 场景 C3: 设置 ge.autoMultistreamParallelMode="LoadBalance:invalid" - 无效max_stream值
+ * 场景 C3: 设置 ge.autoMultistreamParallelMode="LoadBalance:invalid" - 无效max_stream值，返回FAILED
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_InvalidMax) {
   std::map<std::string, std::string> options;
@@ -310,13 +310,13 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_InvalidMax) {
 
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
+  EXPECT_EQ(ret, ge::FAILED);
 
   ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
- * 场景 C4: 设置 ge.autoMultistreamParallelMode="LoadBalance" - legacy格式（无冒号）
+ * 场景 C4: 设置 ge.autoMultistreamParallelMode="LoadBalance" - 无冒号格式，返回FAILED
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_LegacyFormat) {
   std::map<std::string, std::string> options;
@@ -328,13 +328,13 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_LegacyFormat) {
 
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
+  EXPECT_EQ(ret, ge::FAILED);
 
   ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
- * 场景 C5: 设置 ge.autoMultistreamParallelMode="LoadBalance:0" - max_val <= 0
+ * 场景 C5: 设置 ge.autoMultistreamParallelMode="LoadBalance:0" - max_val <= 0，返回FAILED
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ZeroMax) {
   std::map<std::string, std::string> options;
@@ -346,13 +346,13 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_ZeroMax) {
 
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
+  EXPECT_EQ(ret, ge::FAILED);
 
   ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
- * 场景 C6: 设置 ge.autoMultistreamParallelMode="LoadBalance:-5" - max_val为负数
+ * 场景 C6: 设置 ge.autoMultistreamParallelMode="LoadBalance:-5" - max_val为负数，返回FAILED
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_NegativeMax) {
   std::map<std::string, std::string> options;
@@ -364,13 +364,13 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_NegativeMax) {
 
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
+  EXPECT_EQ(ret, ge::FAILED);
 
   ge::GetThreadLocalContext().SetGraphOption({});
 }
 
 /**
- * 场景 C9: ge.autoMultistreamParallelMode 超大 max_stream 值
+ * 场景 C9: ge.autoMultistreamParallelMode 超大 max_stream 值，strtol 溢出返回FAILED
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_HugeMax) {
   std::map<std::string, std::string> options;
@@ -382,7 +382,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_HugeMax) {
 
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
+  EXPECT_EQ(ret, ge::FAILED);
 
   ge::GetThreadLocalContext().SetGraphOption({});
 }

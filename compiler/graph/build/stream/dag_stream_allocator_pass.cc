@@ -25,44 +25,45 @@
 namespace ge {
 
 namespace {
-int64_t ParseMaxStreamFromConfig(const std::string &multi_stream_mode) {
-    int64_t effective_max_stream_id = -1;
+bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_stream_id,
+                       minidag::StreamMergeStrategy &out_strategy) {
     auto colon_pos = multi_stream_mode.find(':');
     if (colon_pos == std::string::npos) {
-        GELOGI("%s=%s (legacy format, use defaults)", GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), multi_stream_mode.c_str());
-        return effective_max_stream_id;
+        GELOGE(FAILED, "%s format error: missing colon separator, value=%s",
+               GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), multi_stream_mode.c_str());
+        return false;
     }
 
     std::string algo = multi_stream_mode.substr(0, colon_pos);
-    std::string max_str = multi_stream_mode.substr(colon_pos + 1);
-    GELOGI("Parse %s: algo=%s, max=%s", GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), algo.c_str(), max_str.c_str());
+    if (algo.empty()) {
+        GELOGE(FAILED, "%s format error: algo name is empty",
+               GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str());
+        return false;
+    }
 
-    long max_val = std::strtol(max_str.c_str(), nullptr, 10);
-    if (max_val > 0) {
-        effective_max_stream_id = max_val - 1;
-        GELOGI("Parsed max_stream_id=%ld from %s", effective_max_stream_id, GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str());
+    if (algo == "MainStream") {
+        out_strategy = minidag::StreamMergeStrategy::kMainStream;
+    } else if (algo == "LoadBalance") {
+        out_strategy = minidag::StreamMergeStrategy::kLoadBalance;
     } else {
-        GELOGW("Invalid max_stream value in %s: %s", GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), max_str.c_str());
-    }
-    return effective_max_stream_id;
-}
-
-minidag::StreamMergeStrategy ParseMergeStrategy(const std::string &multi_stream_mode) {
-    auto colon_pos = multi_stream_mode.find(':');
-    std::string algo_name = (colon_pos != std::string::npos)
-        ? multi_stream_mode.substr(0UL, colon_pos) : "";
-    if (algo_name == "MainStream") {
-        GELOGI("Use MainStream merge strategy (from '" + GetContext().GetReadableName("ge.autoMultistreamParallelMode") + "')");
-        return minidag::StreamMergeStrategy::kMainStream;
-    }
-    if (algo_name == "LoadBalance") {
-        GELOGI("Use LoadBalance merge strategy (from '" + GetContext().GetReadableName("ge.autoMultistreamParallelMode") + "')");
-        return minidag::StreamMergeStrategy::kLoadBalance;
+        GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s (expected LoadBalance or MainStream)",
+               GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), algo.c_str());
+        return false;
     }
 
-    GELOGI("Use default LoadBalance merge strategy (algo_name=%s)",
-           algo_name.empty() ? "not set" : algo_name.c_str());
-    return minidag::StreamMergeStrategy::kLoadBalance;
+    std::string max_str = multi_stream_mode.substr(colon_pos + 1);
+    long max_val = std::strtol(max_str.c_str(), nullptr, 10);
+    if (max_val <= 0) {
+        GELOGE(FAILED, "Invalid max_stream value in %s: %s",
+               GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), max_str.c_str());
+        return false;
+    }
+
+    out_max_stream_id = max_val - 1;
+    GELOGI("Parsed config: strategy=%s, max_stream_id=%ld",
+           (out_strategy == minidag::StreamMergeStrategy::kMainStream ? "MainStream" : "LoadBalance"),
+           out_max_stream_id);
+    return true;
 }
 }  // namespace
 
@@ -78,12 +79,19 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
 
     // 2. 读取 ge.autoMultistreamParallelMode（主配置）
     std::string multi_stream_mode;
-    int64_t effective_max_stream_id = -1;
-    if (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) == GRAPH_SUCCESS) {
-        effective_max_stream_id = ParseMaxStreamFromConfig(multi_stream_mode);
+    if (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) != GRAPH_SUCCESS) {
+        GELOGE(FAILED, "Failed to get ge.autoMultistreamParallelMode option");
+        return FAILED;
     }
 
-    // 3. 获取base_stream_id
+    // 3. 解析配置（解析失败直接返回 FAILED）
+    int64_t effective_max_stream_id = -1;
+    minidag::StreamMergeStrategy strategy;
+    if (!ParseStreamConfig(multi_stream_mode, effective_max_stream_id, strategy)) {
+        return FAILED;
+    }
+
+    // 4. 获取base_stream_id
     const int64_t base_stream_id = context.AllocateNextStreamId();
 
     // 5. 构建DAG
@@ -96,7 +104,7 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
 
     // 6. 执行ByPathCover
     minidag::StreamAllocConfig config{effective_max_stream_id, 0, base_stream_id};
-    config.merge_strategy = ParseMergeStrategy(multi_stream_mode);
+    config.merge_strategy = strategy;
     minidag::DagStreamAllocator::ByPathCover(*dag, config);
 
     // 7. 分配物理流并更新context
