@@ -21,6 +21,13 @@ else ()
     endif()
 endif ()
 
+# 当 metadef_headers 为 IMPORTED target（来自 Findmetadef.cmake）时，
+# 其 INTERFACE_INCLUDE_DIRECTORIES 会变为 -isystem，gcc 在所有 -I 之后搜索。
+# GE LOCAL 头文件路径必须保持 -I 才能在 autofuse 路径之前被搜索到。
+get_target_property(_mh_imported metadef_headers IMPORTED)
+if(_mh_imported)
+    set_property(TARGET metadef_headers APPEND PROPERTY INTERFACE_LINK_LIBRARIES ge_metadef_headers)
+else()
 # 影响sdk包导出cmake，增加时必须包含BUILD_INTERFACE
 target_include_directories(metadef_headers INTERFACE
     $<BUILD_INTERFACE:${METADEF_DIR}/inc/external>
@@ -65,6 +72,47 @@ target_include_directories(metadef_headers INTERFACE
     $<BUILD_INTERFACE:${GE_METADEF_DIR}/register/op_tiling>
     # ---------------------end-----------------------
 )
+endif()
+
+# ge_metadef_headers 始终为 LOCAL INTERFACE target，提供 GE LOCAL 路径作为 -I。
+# 当 metadef_headers 为 IMPORTED 时，这是 GE LOCAL 路径的唯一来源。
+if(NOT TARGET ge_metadef_headers)
+    add_library(ge_metadef_headers INTERFACE)
+    target_link_libraries(ge_metadef_headers INTERFACE metadef_headers)
+    target_include_directories(ge_metadef_headers INTERFACE
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/graph>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/common>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/exe_graph>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external/graph>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external/exe_graph>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external/op_common>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/graph/utils>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/register>
+        $<BUILD_INTERFACE:${AIR_CODE_DIR}/inc>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/third_party/transformer>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/third_party/transformer/inc>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/third_party/transformer/src>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/exe_graph>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/graph>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/register>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/register/op_tiling>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/base>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/graph>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/common>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/common/ge_common>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/external>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/base>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/graph>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/exe_graph>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/experiment/metadef>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/register>
+    )
+endif()
 
 message(STATUS "inc graph_metadef")
 get_target_property(INCLUDE_PATHS metadef_headers INTERFACE_INCLUDE_DIRECTORIES)
