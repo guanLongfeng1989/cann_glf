@@ -24,6 +24,8 @@
 namespace ge {
 
 namespace {
+constexpr int32_t kMaxStreamLimit = 64;
+
 bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_stream_id,
                        minidag::StreamMergeStrategy &out_strategy) {
     auto readable = GetContext().GetReadableName("ge.autoMultistreamParallelMode");
@@ -61,11 +63,11 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
 
     std::string max_str = multi_stream_mode.substr(colon_pos + 1);
     int32_t max_val_int32 = 0;
-    if (ge::ConvertToInt32(max_str, max_val_int32) != SUCCESS || max_val_int32 <= 0 || max_val_int32 > 64) {
+    std::string range_msg = "Invalid max_stream value, must be in range [1, " + std::to_string(kMaxStreamLimit) + "].";
+    if (ge::ConvertToInt32(max_str, max_val_int32) != SUCCESS || max_val_int32 <= 0 || max_val_int32 > kMaxStreamLimit) {
         (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
-                                std::vector<const char_t *>({max_str.c_str(), readable.c_str(),
-                                                             "Invalid max_stream value, must be in range [1, 64]".}));
-        GELOGE(FAILED, "Invalid max_stream value in %s: %s (must be in range [1, 64]).", readable.c_str(), max_str.c_str());
+                                std::vector<const char_t *>({max_str.c_str(), readable.c_str(), range_msg.c_str()}));
+        GELOGE(FAILED, "Invalid max_stream value in %s: %s (must be in range [1, %d]).", readable.c_str(), max_str.c_str(), kMaxStreamLimit);
         return false;
     }
 
