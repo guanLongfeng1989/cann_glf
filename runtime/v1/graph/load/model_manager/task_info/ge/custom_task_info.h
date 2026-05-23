@@ -29,7 +29,6 @@
 #include "framework/runtime/args_handler.h"
 
 namespace ge {
-using aclrtFuncHandle = void *;
 using rtStream = void *;
 class SinkOpArgsHandler;
 class CustomTaskInfo : public TaskInfo {

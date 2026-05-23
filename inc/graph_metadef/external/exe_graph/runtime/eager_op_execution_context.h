@@ -19,10 +19,6 @@
 
 namespace gert {
 using rtStream = void *;
-using aclrtFuncHandle = void *;
-using aclrtLaunchKernelCfg = void;
-
-class ArgsHandler;
 
 class EagerOpExecutionContext : public ExtendedKernelContext {
  public:
