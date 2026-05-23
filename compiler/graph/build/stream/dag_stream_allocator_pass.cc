@@ -30,8 +30,8 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
 
     auto colon_pos = multi_stream_mode.find(':');
     if (colon_pos == std::string::npos) {
-        (void) REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"parameter", "value", "reason"}),
-                                std::vector<const char_t *>({readable.c_str(), multi_stream_mode.c_str(),
+        (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
+                                std::vector<const char_t *>({multi_stream_mode.c_str(), readable.c_str(),
                                                              "Format error: missing colon separator"}));
         GELOGE(FAILED, "%s format error: missing colon separator, value=%s", readable.c_str(), multi_stream_mode.c_str());
         return false;
@@ -39,8 +39,8 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
 
     std::string algo = multi_stream_mode.substr(0, colon_pos);
     if (algo.empty()) {
-        (void) REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"parameter", "value", "reason"}),
-                                std::vector<const char_t *>({readable.c_str(), multi_stream_mode.c_str(),
+        (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
+                                std::vector<const char_t *>({multi_stream_mode.c_str(), readable.c_str(),
                                                              "Format error: algo name is empty"}));
         GELOGE(FAILED, "%s format error: algo name is empty", readable.c_str());
         return false;
@@ -51,8 +51,8 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
     } else if (algo == "LoadBalance") {
         out_strategy = minidag::StreamMergeStrategy::kLoadBalance;
     } else {
-        (void) REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"parameter", "value", "reason"}),
-                                std::vector<const char_t *>({readable.c_str(), algo.c_str(),
+        (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
+                                std::vector<const char_t *>({algo.c_str(), readable.c_str(),
                                                              "Unknown merge strategy, expected LoadBalance or MainStream"}));
         GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s (expected LoadBalance or MainStream)",
                readable.c_str(), algo.c_str());
@@ -62,8 +62,8 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
     std::string max_str = multi_stream_mode.substr(colon_pos + 1);
     int32_t max_val_int32 = 0;
     if (ge::ConvertToInt32(max_str, max_val_int32) != SUCCESS || max_val_int32 <= 0) {
-        (void) REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"parameter", "value", "reason"}),
-                                std::vector<const char_t *>({readable.c_str(), max_str.c_str(),
+        (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
+                                std::vector<const char_t *>({max_str.c_str(), readable.c_str(),
                                                              "Invalid max_stream value, must be a positive integer"}));
         GELOGE(FAILED, "Invalid max_stream value in %s: %s", readable.c_str(), max_str.c_str());
         return false;
