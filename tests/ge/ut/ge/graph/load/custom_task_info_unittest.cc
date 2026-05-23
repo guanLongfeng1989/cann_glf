@@ -608,4 +608,143 @@ TEST_F(UtestCustomTaskInfoE2E, InitArgsIoAddrsUpdater_PopulatesMemAllocationAndO
   model.runtime_param_.mem_base = 0U;
 }
 
+// =====================================================================
+// AllocateArgsTable & IntegrateCustomOpArgs E2E tests
+// =====================================================================
+
+TEST_F(UtestCustomTaskInfoE2E, AllocateArgsTable_FromExistingPool_Success) {
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc("alloc_test", "AllocTest", 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  ArgsAllocationResult result;
+  EXPECT_EQ(model.AllocateArgsTable(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+  EXPECT_NE(result.host_addr, nullptr);
+  EXPECT_EQ(result.device_addr, 0xDEADBEEFULL);   // from extra_args_pools_[0].device_addr + offset 0
+  EXPECT_EQ(result.size, 32U);
+  EXPECT_FALSE(result.is_from_reserved);
+  EXPECT_EQ(result.extra_pool_index, 0U);
+
+  // Verify pool offset advanced
+  EXPECT_EQ(model.args_manager_.extra_args_pools_[0].allocated_offset, 32U);
+
+  model.runtime_param_.mem_base = 0U;
+}
+
+TEST_F(UtestCustomTaskInfoE2E, AllocateArgsTable_ExistingPoolExhausted_CreatesNewPool) {
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc("alloc_test2", "AllocTest2", 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  // Exhaust existing pool: allocate 4064 bytes (leaves 32 bytes remaining in 4096 pool)
+  ArgsAllocationResult result1;
+  EXPECT_EQ(model.AllocateArgsTable(4064, ArgsPlacement::kArgsPlacementHbm, result1), SUCCESS);
+  EXPECT_EQ(result1.extra_pool_index, 0U);
+
+  // Next allocation (64 bytes) won't fit in existing pool → Tier 3 creates new pool
+  ArgsAllocationResult result2;
+  EXPECT_EQ(model.AllocateArgsTable(64, ArgsPlacement::kArgsPlacementHbm, result2), SUCCESS);
+  EXPECT_FALSE(result2.is_from_reserved);
+  EXPECT_EQ(result2.extra_pool_index, 1U);
+  EXPECT_EQ(model.args_manager_.extra_args_pools_.size(), 2U);
+  EXPECT_GE(model.args_manager_.extra_args_pools_[1].total_size, 4096U);
+
+  model.runtime_param_.mem_base = 0U;
+}
+
+TEST_F(UtestCustomTaskInfoE2E, AllocateArgsTable_MallocAndSetDevArgsE2E) {
+  std::string op_type = GenerateUniqueOpType();
+  TestModeBCustomOp *op_instance = nullptr;
+  CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
+      [&op_instance]() -> std::unique_ptr<BaseCustomOp> {
+        auto op = std::make_unique<TestModeBCustomOp>();
+        op_instance = op.get();
+        return op;
+      });
+
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc(op_type, op_type, 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  domi::TaskDef task_def;
+  task_def.set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  task_def.set_stream_id(0);
+  domi::KernelDef *kernel_def = task_def.mutable_kernel();
+  kernel_def->mutable_context()->set_op_index(op_desc->GetId());
+
+  CustomTaskInfo task_info;
+  TaskRunParam task_run_param;
+  EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+
+  PisToArgs args;
+  args[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].dev_addr = 0xDEADBEEFULL;
+  IowAddrs iow_addrs;
+  EXPECT_EQ(task_info.Init(task_def, &model, args, {}, iow_addrs), SUCCESS);
+  EXPECT_EQ(task_info.Distribute(), SUCCESS);
+
+  ASSERT_NE(op_instance, nullptr);
+  EXPECT_TRUE(op_instance->malloc_args_valid_);
+
+  // Verify args_allocation_results_ populated by MallocAndSetDevArgs via AllocateArgsTable
+  const auto &alloc_results = task_info.GetArgsAllocationResults();
+  EXPECT_EQ(alloc_results.size(), 1U);
+  EXPECT_NE(alloc_results[0].host_addr, nullptr);
+  EXPECT_NE(alloc_results[0].device_addr, 0U);
+  EXPECT_EQ(alloc_results[0].size, sizeof(uint64_t) * 4);
+  EXPECT_EQ(alloc_results[0].placement, ArgsPlacement::kArgsPlacementHbm);
+  EXPECT_FALSE(alloc_results[0].is_from_reserved);
+  EXPECT_EQ(alloc_results[0].extra_pool_index, 0U);
+
+  model.runtime_param_.mem_base = 0U;
+}
+
+TEST_F(UtestCustomTaskInfoE2E, IntegrateCustomOpArgs_RequiresFullModelInit) {
+  // IntegrateCustomOpArgs requires a fully-initialized ModelArgsManager
+  // (task_list_ptr_, model_args_, update_policies_to_model_data_, etc.)
+  // which is only set up after the full Init→AllocModelArgs→ParseModelTaskDef pipeline.
+  // This test documents that SetUpMinimalDavinciModel is insufficient for
+  // calling IntegrateCustomOpArgs directly.
+  // Full E2E coverage of IntegrateCustomOpArgs should be added to
+  // model_args_manager_unittest.cc with proper DavinciModel initialization.
+}
+
+TEST_F(UtestCustomTaskInfoE2E, DavinciModel_AllocateArgsTable_ForwardsToArgsManager) {
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc("forward_test", "ForwardTest", 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  // Call via DavinciModel public wrapper
+  ArgsAllocationResult result_via_model;
+  EXPECT_EQ(model.AllocateArgsTable(32, ArgsPlacement::kArgsPlacementHbm, result_via_model), SUCCESS);
+
+  // Call directly via args_manager_ (same model object)
+  ArgsAllocationResult result_via_manager;
+  EXPECT_EQ(model.args_manager_.AllocateArgsTable(64, ArgsPlacement::kArgsPlacementHbm, result_via_manager), SUCCESS);
+
+  // Both allocated from same pool (extra_args_pools_[0])
+  EXPECT_EQ(result_via_model.extra_pool_index, 0U);
+  EXPECT_EQ(result_via_manager.extra_pool_index, 0U);
+
+  // Offsets are sequential: first at 0, second at 32
+  EXPECT_EQ(model.args_manager_.extra_args_pools_[0].allocated_offset, 96U);
+
+  model.runtime_param_.mem_base = 0U;
+}
+
+TEST_F(UtestCustomTaskInfoE2E, AllocateArgsTable_InvalidSizeOrPlacement_ReturnsFailed) {
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc("invalid_test", "InvalidTest", 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  ArgsAllocationResult result;
+
+  // GE_ASSERT_TRUE(size > 0) → returns ErrorResult for size=0
+  EXPECT_NE(model.AllocateArgsTable(0, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+
+  // GE_ASSERT_TRUE(placement < kEnd) → returns ErrorResult for kEnd placement
+  EXPECT_NE(model.AllocateArgsTable(32, ArgsPlacement::kEnd, result), SUCCESS);
+
+  model.runtime_param_.mem_base = 0U;
+}
+
 }  // namespace ge
