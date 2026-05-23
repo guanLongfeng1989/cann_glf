@@ -85,7 +85,7 @@ ge::graphStatus GetOrCreateWeightMem(KernelContext *context) {
   GE_ASSERT_NOTNULL(gert_allocator);
   if ((appointed_weight->weight_ptr == nullptr) || (appointed_weight->weight_size < requred_size)) {
     // if given weight size is null or small than required, then malloc by self
-    GELOGI("appointed weight info is invalid, given_size[%zu], requred_size[%zu], need to alloc inner.",
+    GELOGI("appointed weight info is invalid, given_size[%zu], required_size[%zu], need to alloc inner.",
            appointed_weight->weight_size, requred_size);
     auto block = gert_allocator->Malloc(requred_size);
     KERNEL_CHECK_NOTNULL(block);
