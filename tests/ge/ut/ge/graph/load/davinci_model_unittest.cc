@@ -11443,4 +11443,43 @@ TEST_F(UtestDavinciModel, OpNeedDump_WithRootGraphConfig) {
   EXPECT_FALSE(model.OpNeedDump("other_op"));
 }
 
+TEST_F(UtestDavinciModel, AllocateArgsTable_ForwardsToArgsManager) {
+  DavinciModel model(0, nullptr);
+  model.runtime_param_.mem_size = 2048U;
+  std::vector<uint8_t> memory_holder(model.runtime_param_.mem_size);
+  model.runtime_param_.mem_base = reinterpret_cast<uintptr_t>(memory_holder.data());
+
+  // Set up extra pool in args_manager_
+  ModelArgsManager::ExtraArgsPool pool;
+  pool.host_addr = ge::MakeUnique<uint8_t[]>(4096);
+  pool.device_addr = 0xDEADBEEFULL;
+  pool.total_size = 4096UL;
+  pool.allocated_offset = 0UL;
+  pool.placement = ArgsPlacement::kArgsPlacementHbm;
+  model.args_manager_.extra_args_pools_.emplace_back(std::move(pool));
+  model.args_manager_.davinci_model_ = &model;
+
+  ArgsAllocationResult result;
+  ASSERT_EQ(model.AllocateArgsTable(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+
+  EXPECT_NE(result.host_addr, nullptr);
+  EXPECT_EQ(result.device_addr, 0xDEADBEEFULL);
+  EXPECT_EQ(result.size, 32UL);
+  EXPECT_FALSE(result.is_from_reserved);
+  EXPECT_EQ(result.extra_pool_index, 0U);
+
+  // Verify pool offset advanced
+  EXPECT_EQ(model.args_manager_.extra_args_pools_[0].allocated_offset, 32UL);
+
+  model.runtime_param_.mem_base = 0U;
+}
+
+TEST_F(UtestDavinciModel, AllocateArgsTable_InvalidArgs_ReturnsFailed) {
+  DavinciModel model(0, nullptr);
+
+  ArgsAllocationResult result;
+  EXPECT_NE(model.AllocateArgsTable(0, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+  EXPECT_NE(model.AllocateArgsTable(32, ArgsPlacement::kEnd, result), SUCCESS);
+}
+
 }  // namespace ge

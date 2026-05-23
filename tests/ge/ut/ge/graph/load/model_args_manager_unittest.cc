@@ -155,6 +155,22 @@ ge::NodePtr BuildTestNode() {
   } while (0)
 
 }  // namespace
+
+class MockTaskInfoWithAllocResults : public TaskInfo {
+ public:
+  explicit MockTaskInfoWithAllocResults(const std::vector<ArgsAllocationResult> &results)
+      : results_(results) {}
+  Status Init(const domi::TaskDef &, DavinciModel *, const PisToArgs &, const PisToPersistentWorkspace &,
+              const IowAddrs &) override { return SUCCESS; }
+  Status Distribute() override { return SUCCESS; }
+  Status Release() override { return SUCCESS; }
+  int64_t ParseOpIndex(const domi::TaskDef &) const override { return 0; }
+  Status ParseTaskRunParam(const domi::TaskDef &, DavinciModel *, TaskRunParam &) override { return SUCCESS; }
+  const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const override { return results_; }
+ private:
+  std::vector<ArgsAllocationResult> results_;
+};
+
 class ModelArgsManagerUT : public testing::Test {};
 /**
  * 预置条件：
@@ -2116,4 +2132,452 @@ TEST_F(ModelArgsManagerUT, UpdateForExecute_AclrtMemcpy_SyncMode) {
 
   ge::AclRuntimeStub::Reset();
 };
+
+// =====================================================================
+// Mode B: AllocateArgsTable Tier 1 (reserved segment) tests
+// =====================================================================
+
+TEST_F(ModelArgsManagerUT, AllocateArgsTable_FromReservedSegment_Success) {
+  // Set up model_args_ with HBM placement
+  ModelArgsManager::ModelArgs model_arg;
+  model_arg.placement = ArgsPlacement::kArgsPlacementHbm;
+  model_arg.model_args_host_addr = ge::MakeUnique<uint8_t[]>(256);
+  model_arg.model_args_device_addr = 0xABCD0000ULL;
+  ModelArgsManager mam(nullptr);
+  mam.model_args_.push_back(std::move(model_arg));
+
+  // Set up reserved segment: 128 bytes capacity starting at offset 64
+  const size_t hbm_idx = static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm);
+  mam.reserved_segments_[hbm_idx].start_offset = 64UL;
+  mam.reserved_segments_[hbm_idx].current_offset = 64UL;
+  mam.reserved_segments_[hbm_idx].total_size = 128UL;
+
+  ArgsAllocationResult result;
+  ASSERT_EQ(mam.AllocateArgsTable(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+
+  EXPECT_TRUE(result.is_from_reserved);
+  EXPECT_EQ(result.host_addr, mam.model_args_[0].model_args_host_addr.get() + 64UL);
+  EXPECT_EQ(result.device_addr, 0xABCD0000ULL + 64UL);
+  EXPECT_EQ(result.size, 32UL);
+  EXPECT_EQ(result.placement, ArgsPlacement::kArgsPlacementHbm);
+  EXPECT_EQ(result.extra_pool_index, std::numeric_limits<uint32_t>::max());
+
+  // Verify offset advanced
+  EXPECT_EQ(mam.reserved_segments_[hbm_idx].current_offset, 96UL);
+}
+
+TEST_F(ModelArgsManagerUT, AllocateArgsTable_ReservedSegmentExhausted_FallsToExistingPool) {
+  // Set up model_args_ with HBM placement
+  ModelArgsManager::ModelArgs model_arg;
+  model_arg.placement = ArgsPlacement::kArgsPlacementHbm;
+  model_arg.model_args_host_addr = ge::MakeUnique<uint8_t[]>(256);
+  model_arg.model_args_device_addr = 0xABCD0000ULL;
+  ModelArgsManager mam(nullptr);
+  mam.model_args_.push_back(std::move(model_arg));
+
+  // Exhausted reserved: only 8 bytes left (capacity=8, offset already at start+0)
+  const size_t hbm_idx = static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm);
+  mam.reserved_segments_[hbm_idx].start_offset = 0UL;
+  mam.reserved_segments_[hbm_idx].current_offset = 0UL;
+  mam.reserved_segments_[hbm_idx].total_size = 8UL;
+
+  // Set up extra pool as fallback (Tier 2)
+  ModelArgsManager::ExtraArgsPool pool;
+  pool.host_addr = ge::MakeUnique<uint8_t[]>(4096);
+  pool.device_addr = 0xDEADBEEFULL;
+  pool.total_size = 4096UL;
+  pool.allocated_offset = 0UL;
+  pool.placement = ArgsPlacement::kArgsPlacementHbm;
+  mam.extra_args_pools_.emplace_back(std::move(pool));
+
+  ArgsAllocationResult result;
+  // Requesting 32 bytes exceeds 8-byte reserved → falls to Tier 2 (existing pool)
+  ASSERT_EQ(mam.AllocateArgsTable(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+
+  EXPECT_FALSE(result.is_from_reserved);
+  EXPECT_EQ(result.extra_pool_index, 0U);
+  EXPECT_NE(result.host_addr, nullptr);
+  EXPECT_EQ(result.size, 32UL);
+}
+
+TEST_F(ModelArgsManagerUT, AllocateArgsTable_ReservedSegmentNoModelArg_FallsToExistingPool) {
+  ModelArgsManager mam(nullptr);
+  // No model_args_ at all — reserved segment exists but no ModelArg to reference
+
+  const size_t hbm_idx = static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm);
+  mam.reserved_segments_[hbm_idx].start_offset = 0UL;
+  mam.reserved_segments_[hbm_idx].current_offset = 0UL;
+  mam.reserved_segments_[hbm_idx].total_size = 256UL;
+
+  // Set up extra pool as fallback
+  ModelArgsManager::ExtraArgsPool pool;
+  pool.host_addr = ge::MakeUnique<uint8_t[]>(4096);
+  pool.device_addr = 0xF000ULL;
+  pool.total_size = 4096UL;
+  pool.allocated_offset = 0UL;
+  pool.placement = ArgsPlacement::kArgsPlacementHbm;
+  mam.extra_args_pools_.emplace_back(std::move(pool));
+
+  ArgsAllocationResult result;
+  ASSERT_EQ(mam.AllocateArgsTable(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+
+  EXPECT_FALSE(result.is_from_reserved);
+  EXPECT_EQ(result.extra_pool_index, 0U);
+}
+
+TEST_F(ModelArgsManagerUT, AllocateArgsTable_MultipleReservedAllocations_OffsetAdvances) {
+  ModelArgsManager::ModelArgs model_arg;
+  model_arg.placement = ArgsPlacement::kArgsPlacementHbm;
+  model_arg.model_args_host_addr = ge::MakeUnique<uint8_t[]>(256);
+  model_arg.model_args_device_addr = 0xBEEF0000ULL;
+  ModelArgsManager mam(nullptr);
+  mam.model_args_.push_back(std::move(model_arg));
+
+  const size_t hbm_idx = static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm);
+  mam.reserved_segments_[hbm_idx].start_offset = 64UL;
+  mam.reserved_segments_[hbm_idx].current_offset = 64UL;
+  mam.reserved_segments_[hbm_idx].total_size = 80UL;  // Only 80 bytes: can hold 32+48=80 but not another 48
+
+  ArgsAllocationResult result1, result2;
+  ASSERT_EQ(mam.AllocateArgsTable(32, ArgsPlacement::kArgsPlacementHbm, result1), SUCCESS);
+  EXPECT_TRUE(result1.is_from_reserved);
+  EXPECT_EQ(result1.host_addr, mam.model_args_[0].model_args_host_addr.get() + 64UL);
+  EXPECT_EQ(result1.device_addr, 0xBEEF0000ULL + 64UL);
+
+  ASSERT_EQ(mam.AllocateArgsTable(48, ArgsPlacement::kArgsPlacementHbm, result2), SUCCESS);
+  EXPECT_TRUE(result2.is_from_reserved);
+  EXPECT_EQ(result2.host_addr, mam.model_args_[0].model_args_host_addr.get() + 96UL);
+  EXPECT_EQ(result2.device_addr, 0xBEEF0000ULL + 96UL);
+
+  // Third allocation (48 bytes) exceeds remaining reserved capacity → falls to extra pool
+  ModelArgsManager::ExtraArgsPool pool;
+  pool.host_addr = ge::MakeUnique<uint8_t[]>(4096);
+  pool.device_addr = 0xEEEEULL;
+  pool.total_size = 4096UL;
+  pool.allocated_offset = 0UL;
+  pool.placement = ArgsPlacement::kArgsPlacementHbm;
+  mam.extra_args_pools_.emplace_back(std::move(pool));
+
+  ArgsAllocationResult result3;
+  ASSERT_EQ(mam.AllocateArgsTable(48, ArgsPlacement::kArgsPlacementHbm, result3), SUCCESS);
+  EXPECT_FALSE(result3.is_from_reserved);
+}
+
+// =====================================================================
+// Mode B: IntegrateCustomOpArgs pipeline tests
+// =====================================================================
+
+TEST_F(ModelArgsManagerUT, CollectTaskAllocationResults_ClassifiesReservedAndExtra) {
+  ModelArgsManager mam(nullptr);
+
+  std::vector<TaskInfoPtr> task_list;
+  mam.task_list_ptr_ = &task_list;
+
+  // Task 0: 2 reserved results, 1 extra result
+  ArgsAllocationResult reserved_result1;
+  reserved_result1.host_addr = reinterpret_cast<void*>(0x1000ULL);
+  reserved_result1.device_addr = 0xA000ULL;
+  reserved_result1.size = 32;
+  reserved_result1.placement = ArgsPlacement::kArgsPlacementHbm;
+  reserved_result1.is_from_reserved = true;
+  reserved_result1.extra_pool_index = std::numeric_limits<uint32_t>::max();
+
+  ArgsAllocationResult reserved_result2;
+  reserved_result2.host_addr = reinterpret_cast<void*>(0x1020ULL);
+  reserved_result2.device_addr = 0xA020ULL;
+  reserved_result2.size = 48;
+  reserved_result2.placement = ArgsPlacement::kArgsPlacementHbm;
+  reserved_result2.is_from_reserved = true;
+  reserved_result2.extra_pool_index = std::numeric_limits<uint32_t>::max();
+
+  ArgsAllocationResult extra_result;
+  extra_result.host_addr = reinterpret_cast<void*>(0x2000ULL);
+  extra_result.device_addr = 0xD000ULL;
+  extra_result.size = 64;
+  extra_result.placement = ArgsPlacement::kArgsPlacementHbm;
+  extra_result.is_from_reserved = false;
+  extra_result.extra_pool_index = 0U;
+
+  mam.task_list_ptr_->push_back(
+      std::make_shared<MockTaskInfoWithAllocResults>(
+          std::vector<ArgsAllocationResult>{reserved_result1, reserved_result2, extra_result}));
+
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_reserved_results;
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_extra_results;
+
+  ASSERT_EQ(mam.CollectTaskAllocationResults(task_reserved_results, task_extra_results), SUCCESS);
+
+  // Task 0 has 2 reserved results
+  ASSERT_EQ(task_reserved_results.size(), 1U);
+  ASSERT_EQ(task_reserved_results[0].size(), 2U);
+  EXPECT_TRUE(task_reserved_results[0][0].is_from_reserved);
+  EXPECT_TRUE(task_reserved_results[0][1].is_from_reserved);
+
+  // Task 0 has 1 extra result
+  ASSERT_EQ(task_extra_results.size(), 1U);
+  ASSERT_EQ(task_extra_results[0].size(), 1U);
+  EXPECT_FALSE(task_extra_results[0][0].is_from_reserved);
+  EXPECT_EQ(task_extra_results[0][0].extra_pool_index, 0U);
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateReservedH2DCopyDatas_CreatesH2DForReservedSegment) {
+  ModelArgsManager mam(nullptr);
+
+  // Set up model_args_ with HBM placement (128 bytes total)
+  ModelArgsManager::ModelArgs model_arg;
+  model_arg.placement = ArgsPlacement::kArgsPlacementHbm;
+  model_arg.model_args_host_addr = ge::MakeUnique<uint8_t[]>(256);
+  model_arg.model_args_device_addr = 0xBEEF0000ULL;
+  mam.model_args_.push_back(std::move(model_arg));
+
+  // Reserved segment: used 64 bytes (current_offset=128, start=64, total=128 → used=64)
+  const size_t hbm_idx = static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm);
+  mam.reserved_segments_[hbm_idx].start_offset = 64UL;
+  mam.reserved_segments_[hbm_idx].current_offset = 128UL;
+  mam.reserved_segments_[hbm_idx].total_size = 128UL;
+
+  // Initialize update_policies_to_model_data_ for ModelArgsManager::kUpdateModelIo (existing from built-in args)
+  mam.update_policies_to_model_data_[ModelArgsManager::kUpdateModelIo] = ge::MakeUnique<ModelArgsManager::ArgsUpdateData>();
+  ModelArgsManager::H2DCopyArg existing_h2d;
+  existing_h2d.len = 64UL;
+  existing_h2d.device_addr = 0xBEEF0000ULL;
+  existing_h2d.host_addr = mam.model_args_[0].model_args_host_addr.get();
+  existing_h2d.placement = ArgsPlacement::kArgsPlacementHbm;
+  mam.update_policies_to_model_data_[ModelArgsManager::kUpdateModelIo]->h2d_copy_datas.push_back(std::move(existing_h2d));
+
+  ASSERT_EQ(mam.IntegrateReservedH2DCopyDatas(), SUCCESS);
+
+  // Verify H2D copy expanded for ModelArgsManager::kUpdateModelIo HBM placement
+  auto &model_data = mam.update_policies_to_model_data_[ModelArgsManager::kUpdateModelIo];
+  ASSERT_NE(model_data, nullptr);
+  ASSERT_EQ(model_data->h2d_copy_datas.size(), 1U);
+  // len should be expanded from 64 (built-in) + 64 (reserved used)
+  EXPECT_EQ(model_data->h2d_copy_datas[0].len, 128UL);
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateReservedH2DCopyDatas_NoReservedUsed_Skips) {
+  ModelArgsManager mam(nullptr);
+
+  // No reserved usage (current_offset == start_offset means 0 bytes used)
+  const size_t hbm_idx = static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm);
+  mam.reserved_segments_[hbm_idx].start_offset = 0UL;
+  mam.reserved_segments_[hbm_idx].current_offset = 0UL;
+  mam.reserved_segments_[hbm_idx].total_size = 128UL;
+
+  ASSERT_EQ(mam.IntegrateReservedH2DCopyDatas(), SUCCESS);
+
+  // No update_policies_to_model_data_ created since nothing used
+  for (size_t i = 0; i < ModelArgsManager::kUpdatePolicyEnd; ++i) {
+    EXPECT_EQ(mam.update_policies_to_model_data_[i], nullptr);
+  }
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateExtraH2DCopyDatas_CreatesH2DForPools) {
+  ModelArgsManager mam(nullptr);
+
+  // Set up 2 extra pools with allocated content
+  ModelArgsManager::ExtraArgsPool pool1;
+  pool1.host_addr = ge::MakeUnique<uint8_t[]>(4096);
+  pool1.device_addr = 0xD000ULL;
+  pool1.total_size = 4096UL;
+  pool1.allocated_offset = 64UL;  // 64 bytes allocated
+  pool1.placement = ArgsPlacement::kArgsPlacementHbm;
+  mam.extra_args_pools_.emplace_back(std::move(pool1));
+
+  ModelArgsManager::ExtraArgsPool pool2;
+  pool2.host_addr = ge::MakeUnique<uint8_t[]>(4096);
+  pool2.device_addr = 0xE000ULL;
+  pool2.total_size = 4096UL;
+  pool2.allocated_offset = 128UL;  // 128 bytes allocated
+  pool2.placement = ArgsPlacement::kArgsPlacementHbm;
+  mam.extra_args_pools_.emplace_back(std::move(pool2));
+
+  ASSERT_EQ(mam.IntegrateExtraH2DCopyDatas(), SUCCESS);
+
+  // Verify extra_policy_to_update_datas_ has entries for ModelArgsManager::kUpdateModelIo
+  auto &extra_datas = mam.extra_policy_to_update_datas_[ModelArgsManager::kUpdateModelIo];
+  ASSERT_EQ(extra_datas.size(), 2U);
+
+  EXPECT_EQ(extra_datas[0].h2d_copy_datas.size(), 1U);
+  EXPECT_EQ(extra_datas[0].h2d_copy_datas[0].len, 64UL);
+  EXPECT_EQ(extra_datas[0].h2d_copy_datas[0].device_addr, 0xD000ULL);
+
+  EXPECT_EQ(extra_datas[1].h2d_copy_datas.size(), 1U);
+  EXPECT_EQ(extra_datas[1].h2d_copy_datas[0].len, 128UL);
+  EXPECT_EQ(extra_datas[1].h2d_copy_datas[0].device_addr, 0xE000ULL);
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateExtraH2DCopyDatas_EmptyPool_Skips) {
+  ModelArgsManager mam(nullptr);
+
+  // Pool with 0 allocated offset → skipped
+  ModelArgsManager::ExtraArgsPool pool;
+  pool.host_addr = ge::MakeUnique<uint8_t[]>(4096);
+  pool.device_addr = 0xD000ULL;
+  pool.total_size = 4096UL;
+  pool.allocated_offset = 0UL;  // Nothing allocated
+  pool.placement = ArgsPlacement::kArgsPlacementHbm;
+  mam.extra_args_pools_.emplace_back(std::move(pool));
+
+  ASSERT_EQ(mam.IntegrateExtraH2DCopyDatas(), SUCCESS);
+
+  auto &extra_datas = mam.extra_policy_to_update_datas_[ModelArgsManager::kUpdateModelIo];
+  EXPECT_EQ(extra_datas.size(), 0U);
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateReservedUpdateDatas_PopulatesUpdateHostArgsArg) {
+  ModelArgsManager mam(nullptr);
+  std::vector<TaskInfoPtr> task_list;
+  mam.task_list_ptr_ = &task_list;
+
+  ArgsAllocationResult reserved_result;
+  reserved_result.host_addr = reinterpret_cast<void*>(0x1000ULL);
+  reserved_result.device_addr = 0xA000ULL;
+  reserved_result.size = 64;
+  reserved_result.placement = ArgsPlacement::kArgsPlacementHbm;
+  reserved_result.is_from_reserved = true;
+  reserved_result.extra_pool_index = std::numeric_limits<uint32_t>::max();
+
+  mam.task_list_ptr_->push_back(
+      std::make_shared<MockTaskInfoWithAllocResults>(
+          std::vector<ArgsAllocationResult>{reserved_result}));
+
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_reserved_results;
+  task_reserved_results[0] = {reserved_result};
+
+  ASSERT_EQ(mam.IntegrateReservedUpdateDatas(task_reserved_results), SUCCESS);
+
+  // Verify update_policies_to_model_data_ populated for ModelArgsManager::kUpdateModelIo
+  auto &model_data = mam.update_policies_to_model_data_[ModelArgsManager::kUpdateModelIo];
+  ASSERT_NE(model_data, nullptr);
+  ASSERT_EQ(model_data->update_datas.size(), 1U);
+  EXPECT_EQ(model_data->update_datas[0].task_index, 0UL);
+  ASSERT_NE(model_data->update_datas[0].task_info, nullptr);
+  EXPECT_EQ(model_data->update_datas[0].host_args.size(), 1U);
+  EXPECT_EQ(model_data->update_datas[0].host_args[0].addr, reinterpret_cast<void*>(0x1000ULL));
+  EXPECT_EQ(model_data->update_datas[0].host_args[0].len, 64);
+  EXPECT_EQ(model_data->update_datas[0].host_args[0].placement, ArgsPlacement::kArgsPlacementHbm);
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateExtraUpdateDatas_PopulatesPoolUpdateDatas) {
+  ModelArgsManager mam(nullptr);
+  std::vector<TaskInfoPtr> task_list;
+  mam.task_list_ptr_ = &task_list;
+
+  ArgsAllocationResult extra_result;
+  extra_result.host_addr = reinterpret_cast<void*>(0x2000ULL);
+  extra_result.device_addr = 0xD000ULL;
+  extra_result.size = 32;
+  extra_result.placement = ArgsPlacement::kArgsPlacementHbm;
+  extra_result.is_from_reserved = false;
+  extra_result.extra_pool_index = 0U;
+
+  mam.task_list_ptr_->push_back(
+      std::make_shared<MockTaskInfoWithAllocResults>(
+          std::vector<ArgsAllocationResult>{extra_result}));
+
+  // Set up extra pool
+  ModelArgsManager::ExtraArgsPool pool;
+  pool.host_addr = ge::MakeUnique<uint8_t[]>(4096);
+  pool.device_addr = 0xD000ULL;
+  pool.total_size = 4096UL;
+  pool.allocated_offset = 32UL;
+  pool.placement = ArgsPlacement::kArgsPlacementHbm;
+  mam.extra_args_pools_.emplace_back(std::move(pool));
+
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_extra_results;
+  task_extra_results[0] = {extra_result};
+
+  ASSERT_EQ(mam.IntegrateExtraUpdateDatas(task_extra_results), SUCCESS);
+
+  auto &extra_datas = mam.extra_policy_to_update_datas_[ModelArgsManager::kUpdateModelIo];
+  ASSERT_EQ(extra_datas.size(), 1U);  // resized to match pools count
+  ASSERT_EQ(extra_datas[0].update_datas.size(), 1U);
+  EXPECT_EQ(extra_datas[0].update_datas[0].task_index, 0UL);
+  EXPECT_EQ(extra_datas[0].update_datas[0].host_args.size(), 1U);
+  EXPECT_EQ(extra_datas[0].update_datas[0].host_args[0].addr, reinterpret_cast<void*>(0x2000ULL));
+  EXPECT_EQ(extra_datas[0].update_datas[0].host_args[0].len, 32);
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateCustomOpArgs_FullPipeline_ReservedAndExtra) {
+  ModelArgsManager mam(nullptr);
+  std::vector<TaskInfoPtr> task_list;
+  mam.task_list_ptr_ = &task_list;
+
+  // Task 0: 1 reserved + 1 extra
+  ArgsAllocationResult reserved_result;
+  reserved_result.host_addr = reinterpret_cast<void*>(0x1000ULL);
+  reserved_result.device_addr = 0xBEEF0040ULL;
+  reserved_result.size = 32;
+  reserved_result.placement = ArgsPlacement::kArgsPlacementHbm;
+  reserved_result.is_from_reserved = true;
+  reserved_result.extra_pool_index = std::numeric_limits<uint32_t>::max();
+
+  ArgsAllocationResult extra_result;
+  extra_result.host_addr = reinterpret_cast<void*>(0x2000ULL);
+  extra_result.device_addr = 0xD000ULL;
+  extra_result.size = 64;
+  extra_result.placement = ArgsPlacement::kArgsPlacementHbm;
+  extra_result.is_from_reserved = false;
+  extra_result.extra_pool_index = 0U;
+
+  mam.task_list_ptr_->push_back(
+      std::make_shared<MockTaskInfoWithAllocResults>(
+          std::vector<ArgsAllocationResult>{reserved_result, extra_result}));
+
+  // Set up model_args_ with HBM placement
+  ModelArgsManager::ModelArgs model_arg;
+  model_arg.placement = ArgsPlacement::kArgsPlacementHbm;
+  model_arg.model_args_host_addr = ge::MakeUnique<uint8_t[]>(256);
+  model_arg.model_args_device_addr = 0xBEEF0000ULL;
+  mam.model_args_.push_back(std::move(model_arg));
+
+  // Reserved segment: 32 bytes used
+  const size_t hbm_idx = static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm);
+  mam.reserved_segments_[hbm_idx].start_offset = 64UL;
+  mam.reserved_segments_[hbm_idx].current_offset = 96UL;  // 32 bytes used
+  mam.reserved_segments_[hbm_idx].total_size = 128UL;
+
+  // Extra pool
+  ModelArgsManager::ExtraArgsPool pool;
+  pool.host_addr = ge::MakeUnique<uint8_t[]>(4096);
+  pool.device_addr = 0xD000ULL;
+  pool.total_size = 4096UL;
+  pool.allocated_offset = 64UL;
+  pool.placement = ArgsPlacement::kArgsPlacementHbm;
+  mam.extra_args_pools_.emplace_back(std::move(pool));
+
+  // Existing built-in update data for ModelArgsManager::kUpdateModelIo
+  mam.update_policies_to_model_data_[ModelArgsManager::kUpdateModelIo] = ge::MakeUnique<ModelArgsManager::ArgsUpdateData>();
+  ModelArgsManager::H2DCopyArg existing_h2d;
+  existing_h2d.len = 64UL;
+  existing_h2d.device_addr = 0xBEEF0000ULL;
+  existing_h2d.host_addr = mam.model_args_[0].model_args_host_addr.get();
+  existing_h2d.placement = ArgsPlacement::kArgsPlacementHbm;
+  mam.update_policies_to_model_data_[ModelArgsManager::kUpdateModelIo]->h2d_copy_datas.push_back(std::move(existing_h2d));
+
+  ASSERT_EQ(mam.IntegrateCustomOpArgs(), SUCCESS);
+
+  // Verify reserved H2D expanded
+  auto &model_data = mam.update_policies_to_model_data_[ModelArgsManager::kUpdateModelIo];
+  ASSERT_NE(model_data, nullptr);
+  ASSERT_EQ(model_data->h2d_copy_datas.size(), 1U);
+  EXPECT_EQ(model_data->h2d_copy_datas[0].len, 96UL);  // 64 (built-in) + 32 (reserved used)
+
+  // Verify reserved update data populated
+  ASSERT_EQ(model_data->update_datas.size(), 1U);
+  EXPECT_EQ(model_data->update_datas[0].task_index, 0UL);
+
+  // Verify extra H2D created
+  auto &extra_datas = mam.extra_policy_to_update_datas_[ModelArgsManager::kUpdateModelIo];
+  ASSERT_EQ(extra_datas.size(), 1U);
+  ASSERT_EQ(extra_datas[0].h2d_copy_datas.size(), 1U);
+  EXPECT_EQ(extra_datas[0].h2d_copy_datas[0].len, 64UL);
+
+  // Verify extra update data populated
+  ASSERT_EQ(extra_datas[0].update_datas.size(), 1U);
+  EXPECT_EQ(extra_datas[0].update_datas[0].task_index, 0UL);
+  EXPECT_EQ(extra_datas[0].update_datas[0].host_args.size(), 1U);
+}
+
 }  // namespace ge
