@@ -64,7 +64,7 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
     if (ge::ConvertToInt32(max_str, max_val_int32) != SUCCESS || max_val_int32 <= 0 || max_val_int32 > 64) {
         (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
                                 std::vector<const char_t *>({max_str.c_str(), readable.c_str(),
-                                                             "Invalid max_stream value, must be in range [1, 64]".}));
+                                                             "Invalid max_stream value, must be in range [1, 64]."}));
         GELOGE(FAILED, "Invalid max_stream value in %s: %s (must be in range [1, 64]).", readable.c_str(), max_str.c_str());
         return false;
     }
