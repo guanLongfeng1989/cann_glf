@@ -9,6 +9,7 @@
  */
 
 #include "binary_partitioner.h"
+#include "attribute_group/attr_group_symbolic_desc.h"
 #include "framework/common/debug/ge_log.h"
 #include "common/checker.h"
 #include "graph/utils/op_type_utils.h"
@@ -40,6 +41,15 @@ Status BinaryPartitioner::Partition(const ComputeGraphPtr &graph,
   auto compute_graph = graph_builder_.BuildGraph(infered_nodes, SLICED_GRAPH_NAME);
   GE_ASSERT_NOTNULL(compute_graph, "BuildGraph failed! graph name:%s", graph->GetName().c_str());
   p_ret.sliced_graph = compute_graph;
+  // [VALUE_TRACE] BuildGraph之后立即检查Data节点的attr是否被CopyOpDesc保留
+  for (const auto &node : compute_graph->GetAllNodes()) {
+    if (!ge::OpTypeUtils::IsDataNode(node->GetType())) { continue; }
+    auto attr = node->GetOpDesc()->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
+    GELOGW("[VALUE_TRACE] AfterBuildGraph sliced_graph Data[%s]: has_attr=%d has_value=%d",
+           node->GetName().c_str(),
+           attr != nullptr,
+           (attr != nullptr && attr->symbolic_tensor.GetSymbolicValue() != nullptr) ? 1 : 0);
+  }
 
   compute_graph = graph_builder_.BuildGraph(uninfer_nodes, REMAINING_GRAPH_NAME);
   GE_ASSERT_NOTNULL(compute_graph, "BuildGraph failed! graph name:%s", graph->GetName().c_str());
