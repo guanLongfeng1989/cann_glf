@@ -18,6 +18,7 @@
 
 #include "graph/custom_op.h"
 #include "graph/custom_op_factory.h"
+#include "graph/custom_op_load_context.h"
 #include "graph/custom_op_pull_registry.h"
 
 using namespace ge;
@@ -91,25 +92,27 @@ TEST(UtestCustomOpPullRegistry, offline_guard_is_thread_local) {
 
 TEST(UtestCustomOpPullRegistry, local_pull_registration_is_returned_by_c_abi) {
   const auto before_num = GetRegisteredCustomOpCreatorNum();
-  CustomOpLocalCreatorRegister register_creator("PullRegistryLocalOp", CreatePullRegistryCreatorOp);
+  CustomOpCreatorRegister register_creator("PullRegistryLocalOp", CreatePullRegistryCreatorOp);
 
   EXPECT_EQ(kCustomOpCreatorPullAbiVersion, GetRegisteredCustomOpCreatorAbiVersion());
   EXPECT_EQ(before_num + 1U, GetRegisteredCustomOpCreatorNum());
   EXPECT_EQ(true, HasRegisteredCreator("PullRegistryLocalOp"));
+  EXPECT_EQ(true, CustomOpFactory::IsExistOp("PullRegistryLocalOp"));
 }
 
 TEST(UtestCustomOpPullRegistry, offline_guard_does_not_suppress_local_pull_registration) {
   const auto before_num = GetRegisteredCustomOpCreatorNum();
   {
     ScopedOfflineCustomOpSoLoad guard;
-    CustomOpLocalCreatorRegister register_creator("PullRegistryOfflineLocalOp", CreatePullRegistryCreatorOp);
+    CustomOpCreatorRegister register_creator("PullRegistryOfflineLocalOp", CreatePullRegistryCreatorOp);
     EXPECT_EQ(before_num + 1U, GetRegisteredCustomOpCreatorNum());
     EXPECT_EQ(true, HasRegisteredCreator("PullRegistryOfflineLocalOp"));
   }
+  EXPECT_EQ(false, CustomOpFactory::IsExistOp("PullRegistryOfflineLocalOp"));
 }
 
 TEST(UtestCustomOpPullRegistry, pull_creator_can_create_instance) {
-  CustomOpLocalCreatorRegister register_creator("PullRegistryCreatesInstanceOp", CreatePullRegistryCreatorOp);
+  CustomOpCreatorRegister register_creator("PullRegistryCreatesInstanceOp", CreatePullRegistryCreatorOp);
   std::vector<CustomOpTypeToCreator> creators(GetRegisteredCustomOpCreatorNum());
   ASSERT_EQ(0, GetRegisteredCustomOpCreators(creators.data(), creators.size(), sizeof(CustomOpTypeToCreator)));
   const auto iter = std::find_if(creators.begin(), creators.end(), [](const CustomOpTypeToCreator &creator) {

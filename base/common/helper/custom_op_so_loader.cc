@@ -26,7 +26,7 @@
 
 #include "common/checker.h"
 #include "framework/common/debug/log.h"
-#include "graph/custom_op.h"
+#include "graph/custom_op_load_context.h"
 #include "graph/utils/file_utils.h"
 #include "mmpa/mmpa_api.h"
 

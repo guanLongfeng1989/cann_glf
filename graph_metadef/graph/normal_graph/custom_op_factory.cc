@@ -10,6 +10,7 @@
 
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op.h"
+#include "graph/custom_op_load_context.h"
 #include "graph/custom_op_registry.h"
 #include "debug/ge_log.h"
 
