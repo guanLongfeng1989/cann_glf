@@ -207,10 +207,6 @@ Status ModelHelper::ValidateCustomOpsDeserialized(const GeRootModelPtr &ge_root_
   return SUCCESS;
 }
 
-Status ModelHelper::LoadCustomOps(const OmFileLoadHelper &om_load_helper) const {
-  return LoadCustomOps(om_load_helper, nullptr);
-}
-
 Status ModelHelper::LoadCustomOps(const OmFileLoadHelper &om_load_helper, const CustomOpRegistryPtr &registry) const {
   ModelPartition custom_ops_partition;
   if (om_load_helper.GetModelPartition(ModelPartitionType::CUSTOM_OPS, custom_ops_partition, 0U) != SUCCESS) {
@@ -251,12 +247,6 @@ Status ModelHelper::LoadCustomOpRegistry(const OmFileLoadHelper &om_load_helper,
   return SUCCESS;
 }
 
-Status ModelHelper::LoadOpSoBin(const OmFileLoadHelper &om_load_helper,
-                                const GeRootModelPtr &ge_root_model) const {
-  std::vector<CustomOpSoHandlePtr> loaded_handles;
-  return LoadOpSoBin(om_load_helper, ge_root_model, loaded_handles);
-}
-
 Status ModelHelper::LoadOpSoBin(const OmFileLoadHelper &om_load_helper, const GeRootModelPtr &ge_root_model,
                                 std::vector<CustomOpSoHandlePtr> &loaded_handles) const {
   ModelPartition partition_kernel_def;
@@ -294,11 +284,6 @@ Status ModelHelper::LoadOpSoBin(const OmFileLoadHelper &om_load_helper, const Ge
     }
   }
   return SUCCESS;
-}
-
-Status ModelHelper::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custom_so_bins) const {
-  std::vector<CustomOpSoHandlePtr> loaded_handles;
-  return LoadCustomOpSoBins(custom_so_bins, loaded_handles);
 }
 
 Status ModelHelper::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custom_so_bins,
