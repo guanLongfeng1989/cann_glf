@@ -8042,7 +8042,17 @@ void* DavinciModel::MallocDynamicMemory(const size_t size, const rtMemType_t mem
   return ptr;
 }
 
+void DavinciModel::FreeOutputMemory() {
+  if (output_mem_allocator_ != nullptr) {
+    output_mem_allocator_->Release();
+    output_mem_allocator_ = nullptr;
+  }
+  pre_allocated_output_addrs_.clear();
+  output_memory_allocated_ = false;
+}
+
 void DavinciModel::FreeDynamicWorkspaceMemory() {
+  FreeOutputMemory();
   for (auto &iter : mem_type_to_allocator_) {
     if (iter.second != nullptr) {
       iter.second->Release();
@@ -8050,6 +8060,33 @@ void DavinciModel::FreeDynamicWorkspaceMemory() {
   }
   mem_type_to_allocator_.clear();
   GELOGI("free dynamic memory.");
+}
+Status DavinciModel::MallocOutputMemory(const std::vector<size_t> &ret_tensor_size) {
+  if (output_memory_allocated_) {
+    return SUCCESS;
+  }
+  if (output_mem_allocator_ == nullptr) {
+    output_mem_allocator_ = ge::MakeShared<MemoryBlockManager>(RT_MEMORY_HBM, kHugePagesize);
+    GE_ASSERT_NOTNULL(output_mem_allocator_);
+  }
+  const std::string kOutputMemPurpose = "output memory for RunGraphWithStreamAsync";
+  pre_allocated_output_addrs_.reserve(ret_tensor_size.size());
+  for (size_t i = 0UL; i < ret_tensor_size.size(); i++) {
+    void *addr = output_mem_allocator_->Malloc(kOutputMemPurpose, ret_tensor_size[i]);
+    GE_ASSERT_NOTNULL(addr, "malloc output memory failed, output index:%zu, size:%zu.", i, ret_tensor_size[i]);
+    pre_allocated_output_addrs_.push_back(addr);
+    GELOGI("Malloc output memory success, output index:%zu, addr:%p, size:%zu.", i, addr, ret_tensor_size[i]);
+  }
+  output_memory_allocated_ = true;
+  return SUCCESS;
+}
+
+const std::vector<void *> &DavinciModel::GetPreAllocatedOutputAddrs() const {
+  return pre_allocated_output_addrs_;
+}
+
+bool DavinciModel::IsOutputMemoryAllocated() const {
+  return output_memory_allocated_;
 }
 
 uint8_t *DavinciModel::MallocWeightsMem(const size_t weights_size) const {
