@@ -389,7 +389,9 @@ void HcomPlugin::HcomUnsetGroupToTopoInfo(const char *group) {
     return;
   }
   HCCL_INFO("[Unset][GroupTopoInfo]group[%s].", group);
+#ifndef HCOM_EXECUTOR
   ReleaseA5AicpuGraphSyncResource(group);
+#endif
   ge::HcomTopoInfo::Instance().UnsetGroupTopoInfo(group);
 }
 }  // namespace hccl
