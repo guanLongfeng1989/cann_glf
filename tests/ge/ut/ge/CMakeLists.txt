@@ -665,6 +665,7 @@ target_link_libraries(ge_ut_common PRIVATE
 
 target_link_libraries(ge_ut_common PUBLIC
     ge_graph_dsl
+    custom_op_pull_registry_static
     ascendcl_stub)
 
 # ut binary
