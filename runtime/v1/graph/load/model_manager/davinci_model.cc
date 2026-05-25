@@ -9325,9 +9325,13 @@ Status DavinciModel::SetStreamPriority(const int32_t priority) {
   }
   for (size_t i = 0; i < streams.size(); ++i) {
     GELOGI("[SetStreamPriority] Setting priority=%d on stream[%zu/%zu]", priority, i + 1, streams.size());
-    // TODO: Use actual RTS API once available:
-    // ret = gert::rtStreamSetAttribute(streams[i], RT_STREAM_ATTR_PRIORITY, &priority);
-    // if (ret != SUCCESS) return ret;
+    aclrtStreamAttrValue attr_value = {};
+    attr_value.streamPriority = static_cast<uint32_t>(priority);
+    aclError acl_ret = aclrtSetStreamAttribute(streams[i], ACL_STREAM_ATTR_PRIORITY, &attr_value);
+    if (acl_ret != ACL_SUCCESS) {
+      GELOGE(FAILED, "[SetStreamPriority] aclrtSetStreamAttribute failed, stream[%zu], ret=%d", i, acl_ret);
+      return FAILED;
+    }
   }
   {
     std::lock_guard<std::mutex> lock(stream_priority_mutex_);
