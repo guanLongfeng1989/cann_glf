@@ -123,7 +123,7 @@ Status ExecutionOrder::AddNewSlice(const ComputeGraphPtr &graph, const std::vect
   GE_ASSERT_NOTNULL(slice_graphs_.back());
   new_ep = slice_graphs_.back().get();
   GE_ASSERT_NOTNULL(new_ep);
-  GELOGI("Add new slice graph[%ld] of user graph [%u], options:%s", new_ep->GetId(), user_graph_.user_graph_id,
+  GELOGW("Add new slice graph[%ld] of user graph [%u], options:%s", new_ep->GetId(), user_graph_.user_graph_id,
          EpOptionsToString(ep_options).c_str());
   return SUCCESS;
 }

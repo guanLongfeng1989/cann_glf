@@ -18,6 +18,9 @@
 #include "opt_info/ge_opt_info.h"
 
 #include <stdbool.h>
+#include <algorithm>
+#include <deque>
+#include <unordered_set>
 
 namespace ge {
 namespace {
@@ -104,31 +107,27 @@ static void ClearInferedNodesWithAllDataNodes(std::vector<NodePtr> &infered_node
   }
 }
 
-static bool ParentNodeInfered(const NodePtr &node, std::vector<NodePtr> &infered_nodes) {
-  if (!node->GetInDataNodes().empty()) {
-    for (auto &in_data_node : node->GetInDataNodes()) {
-      // check parents data nodes
-      if (std::find(infered_nodes.begin(), infered_nodes.end(),in_data_node) == infered_nodes.end()) {
-          return false;
-      }
-    }
-  }
-  if (!node->GetInControlNodes().empty()) {
-    for (auto &in_control_node : node->GetInControlNodes()) {
-      // check parents control nodes
-      if (std::find(infered_nodes.begin(), infered_nodes.end(),in_control_node) == infered_nodes.end()) {
-          return false;
-      }
-    }
-  }
-  return true;
-}
-
 static void DeleteNodesWithoutParentNode(std::vector<NodePtr> &infered_nodes) {
-  // delete nodes whose parents node not infered
+  std::unordered_set<NodePtr> infered_set(infered_nodes.begin(), infered_nodes.end());
   for (auto it = infered_nodes.begin(); it != infered_nodes.end();) {
-    if (!ParentNodeInfered(*it, infered_nodes)) {
+    bool parent_infered = true;
+    for (auto &in_data : (*it)->GetInDataNodes()) {
+      if (infered_set.find(in_data) == infered_set.end()) {
+        parent_infered = false;
+        break;
+      }
+    }
+    if (parent_infered) {
+      for (auto &in_ctrl : (*it)->GetInControlNodes()) {
+        if (infered_set.find(in_ctrl) == infered_set.end()) {
+          parent_infered = false;
+          break;
+        }
+      }
+    }
+    if (!parent_infered) {
       GELOGD("Infer node:%s. Parent node uninfered", (*it)->GetName().c_str());
+      infered_set.erase(*it);
       it = infered_nodes.erase(it);
     } else {
       ++it;
@@ -149,14 +148,114 @@ Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph
   SymbolicShapeInference symbolic_shape_inference;
   GE_ASSERT_SUCCESS(symbolic_shape_inference.Infer(graph));
   std::vector<NodePtr> uninfered_nodes;
+  std::map<std::string, size_t> uninfer_type_cnt;
   for (auto &node : graph->GetDirectNode()) {
     if (IsUnInferedNode(node)) {
       GELOGD("[%s][%s] add to uninfered_nodes.", node->GetNamePtr(), node->GetTypePtr());
       uninfered_nodes.push_back(node);
+      uninfer_type_cnt[node->GetType()]++;
       continue;
     }
     infered_nodes.push_back(node);
   }
+  if (!uninfer_type_cnt.empty()) {
+    std::string type_str;
+    for (auto &p : uninfer_type_cnt) {
+      type_str += p.first + ":" + std::to_string(p.second) + " ";
+    }
+    GELOGW("Blocking diagnosis: total_uninfer=%zu by_type=[%s]",
+           uninfered_nodes.size(), type_str.c_str());
+  }
+
+  // === Root-cause analysis for minimizing slice count ===
+  // Classify each uninferred node as "root cause" (all inputs inferred, own inference
+  // failed) vs "cascading" (failed because upstream node failed). For each root cause,
+  // BFS downstream to measure how many nodes it drags into the uninferred set.
+  if (!uninfered_nodes.empty()) {
+    std::unordered_set<NodePtr> infered_set(infered_nodes.begin(), infered_nodes.end());
+    std::unordered_set<NodePtr> uninfered_set(uninfered_nodes.begin(), uninfered_nodes.end());
+
+    struct RootCauseInfo {
+      NodePtr node;
+      size_t cascade_count;
+      bool is_if_case;
+    };
+    std::vector<RootCauseInfo> root_causes;
+    std::unordered_set<NodePtr> all_cascade_nodes;
+
+    for (auto &node : uninfered_nodes) {
+      bool all_inputs_inferred = true;
+      for (auto &in_data : node->GetInDataNodes()) {
+        if (infered_set.find(in_data) == infered_set.end()) {
+          all_inputs_inferred = false;
+          break;
+        }
+      }
+      if (all_inputs_inferred) {
+        for (auto &in_ctrl : node->GetInControlNodes()) {
+          if (infered_set.find(in_ctrl) == infered_set.end()) {
+            all_inputs_inferred = false;
+            break;
+          }
+        }
+      }
+
+      if (all_inputs_inferred) {
+        // BFS downstream through uninferred subgraph to measure blast radius
+        size_t cascade = 0;
+        std::unordered_set<NodePtr> visited;
+        std::deque<NodePtr> queue;
+        queue.push_back(node);
+        visited.insert(node);
+        while (!queue.empty()) {
+          auto cur = queue.front();
+          queue.pop_front();
+          for (auto &out_data : cur->GetOutDataNodes()) {
+            if (uninfered_set.count(out_data) && visited.insert(out_data).second) {
+              ++cascade;
+              all_cascade_nodes.insert(out_data);
+              queue.push_back(out_data);
+            }
+          }
+          for (auto &out_ctrl : cur->GetOutControlNodes()) {
+            if (uninfered_set.count(out_ctrl) && visited.insert(out_ctrl).second) {
+              ++cascade;
+              all_cascade_nodes.insert(out_ctrl);
+              queue.push_back(out_ctrl);
+            }
+          }
+        }
+
+        bool is_if_case = (node->GetType() == "If" || node->GetType() == "Case");
+        root_causes.push_back({node, cascade, is_if_case});
+      }
+    }
+
+    if (!root_causes.empty()) {
+      std::sort(root_causes.begin(), root_causes.end(),
+                [](const RootCauseInfo &a, const RootCauseInfo &b) {
+                  return a.cascade_count > b.cascade_count;
+                });
+
+      GELOGW("=== Slice root-cause analysis: %zu root causes, %zu total uninferred ===",
+             root_causes.size(), uninfered_nodes.size());
+
+      size_t show_count = std::min(root_causes.size(), size_t(10));
+      for (size_t i = 0; i < show_count; ++i) {
+        auto &rc = root_causes[i];
+        const char *reason = rc.is_if_case ? "If/Case-pruning" : "no-kernel/dynamic-shape";
+        GELOGW("  #%zu [%s] %s | reason=%s | cascade=%zu downstream",
+               i + 1, rc.node->GetTypePtr(), rc.node->GetNamePtr(), reason, rc.cascade_count);
+      }
+
+      size_t explained = root_causes.size() + all_cascade_nodes.size();
+      if (explained < uninfered_nodes.size()) {
+        GELOGW("  Note: %zu/%zu uninferred not reachable from root causes (multi-source or cycle)",
+               uninfered_nodes.size() - explained, uninfered_nodes.size());
+      }
+    }
+  }
+
   if (uninfered_nodes.size() == 1 && uninfered_nodes[0]->GetType() == "NetOutput") {
     infered_nodes.push_back(uninfered_nodes[0]);
   }
@@ -164,7 +263,13 @@ Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph
   // 如果全是data/variable/const节点，清除vector
   ClearInferedNodesWithAllDataNodes(infered_nodes);
 
+  size_t before_cascade = infered_nodes.size();
   DeleteNodesWithoutParentNode(infered_nodes);
+  size_t cascade_removed = before_cascade - infered_nodes.size();
+  if (cascade_removed > 0) {
+    GELOGW("Cascade removal: %zu nodes removed because parent not inferred, remaining inferred=%zu",
+           cascade_removed, infered_nodes.size());
+  }
 
   GELOGD("Infer node size: %d", infered_nodes.size());
   return SUCCESS;
