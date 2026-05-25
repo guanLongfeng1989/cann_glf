@@ -26,7 +26,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
-
 SUPPORTED_TAGS = ("cp39", "cp310", "cp311", "cp312", "cp313", "cp314")
 BRIDGE_SOURCE = "compiler/graph/fusion/pass/python_pass_pybind_bridge.cc"
 NATIVE_SOURCES = (
@@ -242,12 +241,9 @@ print(json.dumps({
     library_value = info.get("library", "")
     library = Path(library_value) if library_value else None
     pybind_include = Path(info["pybind_include"]) if info.get("pybind_include") else None
-    if not include_dir.is_dir():
-        return None
-    if library is not None and not library.is_file():
-        library = None
-    if pybind_include is not None and not pybind_include.is_dir():
-        pybind_include = None
+    if not include_dir.is_dir(): return None
+    if library is not None and not library.is_file(): library = None
+    if pybind_include is not None and not pybind_include.is_dir(): pybind_include = None
     return PythonBuildInfo(tag=tag, executable=info.get("executable", python),
                            version=info.get("version", ""), include_dir=include_dir,
                            library=library, pybind_include=pybind_include)
@@ -344,7 +340,7 @@ def _can_compile_python_header(args: argparse.Namespace, target: TargetBuildInfo
         int ge_python_header_probe() {{ return PY_MAJOR_VERSION; }}
         """), encoding="utf-8")
     command = _compiler_command(args) + _compile_base_args(target, python_info) + \
-        ["-c", os.fspath(source), "-o", os.fspath(obj)]
+              ["-c", os.fspath(source), "-o", os.fspath(obj)]
     completed = _run(command, cwd=target.cwd)
     if completed.returncode == 0:
         return True, ""
@@ -473,11 +469,22 @@ def _format_optional_path(path: Optional[Path]) -> str:
 
 
 def _link_command_has_python(command: Sequence[str]) -> bool:
-    return any(_is_libpython_arg(token) for token in command) or \
-        any(token.startswith("-L") and _looks_like_python_lib_dir(token[2:]) for token in command if len(token) > 2) or \
-        any(token.startswith("-Wl,-rpath,") and
-            any(_looks_like_python_lib_dir(path) for path in token[len("-Wl,-rpath,"):].split(":"))
-            for token in command)
+    return (
+        any(_is_libpython_arg(token) for token in command)
+        or any(
+            token.startswith("-L") and _looks_like_python_lib_dir(token[2:])
+            for token in command
+            if len(token) > 2
+        )
+        or any(
+            token.startswith("-Wl,-rpath,")
+            and any(
+                _looks_like_python_lib_dir(path)
+                for path in token[len("-Wl,-rpath,"):].split(":")
+            )
+            for token in command
+        )
+    )
 
 
 def _link_shared(args: argparse.Namespace, target: TargetBuildInfo, output: Path, objects: Sequence[Path],

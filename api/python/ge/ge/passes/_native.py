@@ -11,9 +11,7 @@
 # -----------------------------------------------------------------------------------------------------------
 
 """Load and re-export the selected Python pass native module."""
-from __future__ import annotations
 
-import sys
 
 __all__ = [
     "MatchResult",
@@ -30,6 +28,9 @@ __all__ = [
     "clone_pattern_matcher_config",
     "release_graph",
 ]
+
+from __future__ import annotations
+import sys
 
 from ._artifact_utils import current_platform_tag
 from ._artifact_utils import current_python_tag
