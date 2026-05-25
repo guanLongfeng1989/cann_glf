@@ -77,6 +77,55 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
            out_max_stream_id);
     return true;
 }
+
+int64_t ParseMaxStreamFromEnv() {
+    const char* stream_limit_str = std::getenv("MINIDAG_STREAM_LIMIT");
+    if (stream_limit_str == nullptr) {
+        return -1;
+    }
+
+    char *endptr = nullptr;
+    errno = 0;
+    long stream_limit_val = std::strtol(stream_limit_str, &endptr, 10);
+    // if (errno != 0 || endptr == stream_limit_str || *endptr != '\0') {
+    //     GELOGW("Invalid MINIDAG_STREAM_LIMIT value: %s, using default (no limit)", stream_limit_str);
+    //     return -1;
+    // }
+    // if (stream_limit_val <= 0 || stream_limit_val > INT_MAX) {
+    //     GELOGW("MINIDAG_STREAM_LIMIT out of range: %ld, using default (no limit)", stream_limit_val);
+    //     return -1;
+    // }
+
+    int64_t effective_max_stream_id = stream_limit_val - 1;
+    GELOGI("Environment variable MINIDAG_STREAM_LIMIT=%ld detected, override max_stream_id to %ld",
+           stream_limit_val, effective_max_stream_id);
+    return effective_max_stream_id;
+}
+
+int64_t ParseStrategyFromEnv() {
+    const char* stream_limit_str = std::getenv("MINIDAG_STRATEGY");
+    if (stream_limit_str == nullptr) {
+        return -1;
+    }
+
+    char *endptr = nullptr;
+    errno = 0;
+    long stream_limit_val = std::strtol(stream_limit_str, &endptr, 10);
+    // if (errno != 0 || endptr == stream_limit_str || *endptr != '\0') {
+    //     GELOGW("Invalid MINIDAG_STREAM_LIMIT value: %s, using default (no limit)", stream_limit_str);
+    //     return -1;
+    // }
+    // if (stream_limit_val <= 0 || stream_limit_val > INT_MAX) {
+    //     GELOGW("MINIDAG_STREAM_LIMIT out of range: %ld, using default (no limit)", stream_limit_val);
+    //     return -1;
+    // }
+
+    int64_t effective_max_stream_id = stream_limit_val - 1;
+    GELOGI("Environment variable MINIDAG_STREAM_LIMIT=%ld detected, override max_stream_id to %ld",
+           stream_limit_val, effective_max_stream_id);
+    return stream_limit_val;
+}
+
 }  // namespace
 
 /**
@@ -92,15 +141,32 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
     // 2. 读取 ge.autoMultistreamParallelMode（主配置）
     std::string multi_stream_mode;
     if (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) != GRAPH_SUCCESS) {
-        GELOGE(FAILED, "Failed to get ge.autoMultistreamParallelMode option");
-        return FAILED;
+        // GELOGE(FAILED, "Failed to get ge.autoMultistreamParallelMode option");
+        // return FAILED;
     }
 
     // 3. 解析配置（解析失败直接返回 FAILED）
     int64_t effective_max_stream_id = -1;
-    minidag::StreamMergeStrategy strategy;
-    if (!ParseStreamConfig(multi_stream_mode, effective_max_stream_id, strategy)) {
-        return FAILED;
+    minidag::StreamMergeStrategy strategy = minidag::StreamMergeStrategy::kLoadBalance;
+    // if (!ParseStreamConfig(multi_stream_mode, effective_max_stream_id, strategy)) {
+    //     return FAILED;
+    // }
+    (void)ParseStreamConfig(multi_stream_mode, effective_max_stream_id, strategy);
+
+    // 3.1 环境变量 MINIDAG_STREAM_LIMIT 覆写流数上限
+    int64_t env_max_stream_id = ParseMaxStreamFromEnv();
+    if (env_max_stream_id >= 0) {
+        effective_max_stream_id = env_max_stream_id;
+    }
+    if (effective_max_stream_id > 64) {
+        return SUCCESS;
+    }
+    int64_t env_strategy = ParseStrategyFromEnv();
+    if (env_strategy == 0) {
+        strategy = minidag::StreamMergeStrategy::kLoadBalance;
+    }
+    if (env_strategy == 1) {
+        strategy = minidag::StreamMergeStrategy::kMainStream;
     }
 
     // 4. 获取base_stream_id
