@@ -11,9 +11,8 @@
 # -----------------------------------------------------------------------------------------------------------
 
 """Load and re-export the selected Python pass native module."""
-from __future__ import annotations
 
-import sys
+from __future__ import annotations
 
 __all__ = [
     "MatchResult",
@@ -31,6 +30,7 @@ __all__ = [
     "release_graph",
 ]
 
+import sys
 from ._artifact_utils import current_platform_tag
 from ._artifact_utils import current_python_tag
 from ._artifact_utils import find_prebuilt_artifact
