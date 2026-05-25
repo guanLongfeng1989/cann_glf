@@ -78,6 +78,13 @@ inline const char *BridgeLoadStatusToString(const BridgeLoadStatus status) {
   }
 }
 
+inline std::string BuildBridgeLoadErrorSuffix(const BridgeLoadStatus status, const char *open_error) {
+  if ((status != BridgeLoadStatus::kOpenFailed) || (open_error == nullptr) || (open_error[0] == '\0')) {
+    return "";
+  }
+  return std::string(", dlerror[") + open_error + "]";
+}
+
 inline std::string FirstLine(const std::string &content) {
   const auto pos = content.find('\n');
   return (pos == std::string::npos) ? content : content.substr(0U, pos);

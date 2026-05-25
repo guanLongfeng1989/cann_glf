@@ -1389,6 +1389,11 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_SkipsBrokenPrebuiltCandid
       runtime_key, candidates.front(), BuildFailingBridgeLoadDepsForUt(), loaded_bridge);
   EXPECT_EQ(status, python_pass_bridge_loader::BridgeLoadStatus::kOpenFailed);
   EXPECT_EQ(std::string(python_pass_bridge_loader::BridgeLoadStatusToString(status)), "open failed");
+  EXPECT_EQ(python_pass_bridge_loader::BuildBridgeLoadErrorSuffix(status, "broken shared object"),
+            ", dlerror[broken shared object]");
+  EXPECT_TRUE(python_pass_bridge_loader::BuildBridgeLoadErrorSuffix(status, nullptr).empty());
+  EXPECT_TRUE(python_pass_bridge_loader::BuildBridgeLoadErrorSuffix(
+      python_pass_bridge_loader::BridgeLoadStatus::kInvalidPath, "ignored").empty());
   EXPECT_EQ(loaded_bridge.handle, nullptr);
 }
 
@@ -1417,6 +1422,14 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_ConfiguredNativeModulePathF
   WriteFile(broken_so_path, "not a shared library");
   PythonFusionPassBridgeArtifactConfig broken_so_config = {nullptr, broken_so_path.c_str()};
   ASSERT_EQ(api->set_artifact_config(&broken_so_config), SUCCESS);
+  g_direct_bridge_registered_count = 0;
+  EXPECT_EQ(api->register_passes(&registrar), FAILED);
+  EXPECT_EQ(g_direct_bridge_registered_count, 0);
+
+  const auto raising_py_path = temp_dir.CreateFilePath("raising_native.py");
+  WriteFile(raising_py_path, "raise RuntimeError('native load failed')\n");
+  PythonFusionPassBridgeArtifactConfig raising_py_config = {nullptr, raising_py_path.c_str()};
+  ASSERT_EQ(api->set_artifact_config(&raising_py_config), SUCCESS);
   g_direct_bridge_registered_count = 0;
   EXPECT_EQ(api->register_passes(&registrar), FAILED);
   EXPECT_EQ(g_direct_bridge_registered_count, 0);
