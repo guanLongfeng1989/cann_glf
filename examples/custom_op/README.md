@@ -4,12 +4,12 @@
 
 ## 样例总览
 
-| 样例 | 场景                            | 构图入口 | 算子编成语言 | 算子编译方式        | 模型下沉能力 | 链接 |
-| --- |-------------------------------| -- | --- |---------------| --- | --- |
-| `ascendc_add_custom` | Ascend C 算子通过 GE 入图           | PyTorch + TorchAir | Ascend C | CMake编译       | 不涉及 | [README](./ascendc_add_custom/README.md) |
-| `triton_add_custom` | Triton 算子通过 GE 入图             | TensorFlow    | Triton | 预编译为 `npubin` | 不涉及 | [README](./triton_add_custom/README.md) |
+| 样例 | 场景                          | 构图入口 | 算子编成语言 | 算子编译方式        | 模型下沉能力 | 链接 |
+| --- |-----------------------------| -- | --- |---------------| --- | --- |
+| `ascendc_add_custom` | Ascend C 算子通过 GE 入图         | PyTorch + TorchAir | Ascend C | CMake编译       | 不涉及 | [README](./ascendc_add_custom/README.md) |
+| `triton_add_custom` | Triton 算子通过 GE 入图           | TensorFlow    | Triton | 预编译为 `npubin` | 不涉及 | [README](./triton_add_custom/README.md) |
 | `compilable_add_custom` | Ascend C 算子通过 GE 入图并生成 om离线模型 | GE + ATC离线编译 | Ascend C | RTC算子运行时编译    | 支持模型下沉到 om离线模型 | [README](./compilable_add_custom/README.md) |
-| `third_class_where_custom` | 三类算子入图                        | GE | Ascend C | CMake编译       | 不涉及 | [README](./third_class_where_custom/README.md) |
+| `data_dependent_shape_custom` | 数据依赖 shape 算子             | GE | Ascend C | CMake编译       | 不涉及 | [README](third_class_where_custom/README.md) |
 
 ## 通用开发流程
 
@@ -27,15 +27,15 @@ GE 原生构图场景还需要提供 `REG_OP` proto 头文件，描述算子的�
 | `class ShapeInferOp`   | Shape / DataType 推导能力，用于在编译或构图阶段设置输出描述。                      |
 | `class CompilableOp`   | 在线编译能力，适合在 GE/ATC 编译过程中读取输入元信息、编译 kernel 或准备编译产物。            |
 | `class PortableOp`     | 序列化 / 反序列化能力，用于在 OM 保存和加载阶段序列化 / 反序列化自定义算子kernel bin。        |
-| `REG_OP`               | 定义 GE 原生构图可见的算子 proto，通常随交付件复制到 `op_graph/include/`。                 |
+| `REG_OP`               | 定义 GE 原生构图可见的算子 proto，通常随交付件复制到 `op_graph/include/`。         |
 | `REG_AUTO_MAPPING_OP`  | 静态注册自定义算子类型和创建宏，GE 按算子类型创建对应实现类。                             |
 
 接口组合按场景选择：
 
-| 场景                     | 推荐实现                                                            |
-|------------------------|-----------------------------------------------------------------|
-| 动态图在线执行                | `EagerExecuteOp` + `ShapeInferOp(可选)`                           |
-| 动态图在线执行 + 算子在线编译       | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp(可选)`          |
+| 场景                     | 推荐实现                                                                  |
+|------------------------|-----------------------------------------------------------------------|
+| 动态图在线执行                | `EagerExecuteOp` + `ShapeInferOp(可选)`                                 |
+| 动态图在线执行 + 算子在线编译       | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp(可选)`                |
 | 静态图离线下沉OM模型执行 + 算子在线编译 | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp(可选)` + `PortableOp` |
 
 交付件命名可以按样例自行选择，但需要保证算子类型、注册类名和构图侧使用的 op type 对齐。
@@ -55,7 +55,7 @@ GE 原生构图场景还需要提供 `REG_OP` proto 头文件，描述算子的�
 │               └── libxxx_custom_op.so
 └── framework
     └── tensorflow
-        └── npu_supported_ops.json  // TF 入图相关
+        └── npu_supported_ops.json  // Tensorflow入图时需要
 ```
 GE构图
 配置方式：
@@ -68,7 +68,7 @@ export ASCEND_CUSTOM_OPP_PATH="<custom_opp_root>:$ASCEND_CUSTOM_OPP_PATH"
 
 ### 3. 构图和前端接入
 
-GE 原生构图时，构图侧需要能看到 `REG_OP` proto 头文件，并在图中创建与 `REG_AUTO_MAPPING_OP` 注册名一致的 op type。参考 `compilable_add_custom` 和 `third_class_where_custom`。
+GE 原生构图时，构图侧需要能看到 `REG_OP` proto 头文件，并在图中创建与 `REG_AUTO_MAPPING_OP` 注册名一致的 op type。参考 `compilable_add_custom` 和 `data_dependent_shape_custom`。
 
 PyTorch / TorchAir 入图时，除了 GE 侧自定义算子 `.so`，还需要 Python / PyTorch 侧的注册和转换逻辑：
 

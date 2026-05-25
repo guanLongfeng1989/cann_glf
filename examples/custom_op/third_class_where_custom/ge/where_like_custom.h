@@ -8,16 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef EXAMPLES_CUSTOM_OP_THIRD_CLASS_WHERE_CUSTOM_GE_WHERE_LIKE_CUSTOM_H_
-#define EXAMPLES_CUSTOM_OP_THIRD_CLASS_WHERE_CUSTOM_GE_WHERE_LIKE_CUSTOM_H_
+#ifndef EXAMPLES_CUSTOM_OP_DATA_DEPENDENT_SHAPE_CUSTOM_GE_WHERE_LIKE_CUSTOM_H_
+#define EXAMPLES_CUSTOM_OP_DATA_DEPENDENT_SHAPE_CUSTOM_GE_WHERE_LIKE_CUSTOM_H_
 
 #include "graph/operator_reg.h"
 
 namespace ge {
+// 当前算子为自定义 Where 算子，输入类型只接受 DT_BOOL 作为示例。
 REG_OP(WhereLikeCustom)
     .INPUT(x, TensorType({DT_BOOL}))
     .OUTPUT(y, TensorType({DT_INT64}))
     .OP_END_FACTORY_REG(WhereLikeCustom);
 }  // namespace ge
 
-#endif  // EXAMPLES_CUSTOM_OP_THIRD_CLASS_WHERE_CUSTOM_GE_WHERE_LIKE_CUSTOM_H_
+#endif  // EXAMPLES_CUSTOM_OP_DATA_DEPENDENT_SHAPE_CUSTOM_GE_WHERE_LIKE_CUSTOM_H_
