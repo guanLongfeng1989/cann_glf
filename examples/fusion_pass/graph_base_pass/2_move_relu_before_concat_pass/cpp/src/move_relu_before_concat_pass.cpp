@@ -17,6 +17,7 @@
 #include <iostream>
 #include <algorithm>
 #include "ge/fusion/pass/pattern_fusion_pass.h"
+#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
 #include "ge/fusion/graph_rewriter.h"
 #include "es_all_ops.h"
 

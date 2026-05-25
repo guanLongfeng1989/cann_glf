@@ -80,7 +80,7 @@ bool RecordPassName(const std::vector<NodePtr> &nodes_before_fuse,
 }
 }  // namespace
 
-bool FusionPassUtils::CanFuse(const std::vector<GNode> &nodes_before_fuse, AscendString &failed_reason) {
+bool GraphFuseInspectorUtils::CanFuse(const std::vector<GNode> &nodes_before_fuse, AscendString &failed_reason) {
   std::vector<NodePtr> nodes;
   std::string reason;
   if (!ConvertGNodes(nodes_before_fuse, nodes, reason)) {
@@ -109,7 +109,7 @@ bool FusionPassUtils::CanFuse(const std::vector<GNode> &nodes_before_fuse, Ascen
   return true;
 }
 
-bool FusionPassUtils::ReportFuse(const std::vector<GNode> &nodes_before_fuse,
+bool GraphFuseInspectorUtils::ReportFuse(const std::vector<GNode> &nodes_before_fuse,
                                  const std::vector<GNode> &after_fuse,
                                  const AscendString &pass_name) {
   std::vector<NodePtr> before_nodes;

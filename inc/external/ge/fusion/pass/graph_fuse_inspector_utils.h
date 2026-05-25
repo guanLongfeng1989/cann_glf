@@ -17,7 +17,7 @@
 
 namespace ge {
 namespace fusion {
-class FusionPassUtils {
+class GraphFuseInspectorUtils {
  public:
   /**
    * 判断待融合节点集合是否可融合
