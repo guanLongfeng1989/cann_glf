@@ -711,6 +711,7 @@ target_link_libraries(ut_libge_multiparts_utest
     -Wl,-z,muldefs
     symengine
     unified_dlog
+    custom_op_pull_registry_static
     graph
     graph_base
     ge_executor_shared
