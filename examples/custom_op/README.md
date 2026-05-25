@@ -4,12 +4,12 @@
 
 ## 样例总览
 
-| 样例 | 场景                            | 构图入口 | 算子编成语言 | 算子编译方式        | 模型下沉能力 | 链接 |
-| --- |-------------------------------| -- | --- |---------------| --- | --- |
-| `ascendc_add_custom` | Ascend C 算子通过 GE 入图           | PyTorch + TorchAir | Ascend C | CMake编译       | 不涉及 | [README](./ascendc_add_custom/README.md) |
-| `triton_add_custom` | Triton 算子通过 GE 入图             | TensorFlow    | Triton | 预编译为 `npubin` | 不涉及 | [README](./triton_add_custom/README.md) |
+| 样例 | 场景                          | 构图入口 | 算子编成语言 | 算子编译方式        | 模型下沉能力 | 链接 |
+| --- |-----------------------------| -- | --- |---------------| --- | --- |
+| `ascendc_add_custom` | Ascend C 算子通过 GE 入图         | PyTorch + TorchAir | Ascend C | CMake编译       | 不涉及 | [README](./ascendc_add_custom/README.md) |
+| `triton_add_custom` | Triton 算子通过 GE 入图           | TensorFlow    | Triton | 预编译为 `npubin` | 不涉及 | [README](./triton_add_custom/README.md) |
 | `compilable_add_custom` | Ascend C 算子通过 GE 入图并生成 om离线模型 | GE + ATC离线编译 | Ascend C | RTC算子运行时编译    | 支持模型下沉到 om离线模型 | [README](./compilable_add_custom/README.md) |
-| `third_class_where_custom` | 三类算子入图                        | GE | Ascend C | CMake编译       | 不涉及 | [README](./third_class_where_custom/README.md) |
+| `data_dependent_shape_custom` | 数据依赖 shape 算子             | GE | Ascend C | CMake编译       | 不涉及 | [README](third_class_where_custom/README.md) |
 
 ## 通用开发流程
 
@@ -68,7 +68,7 @@ export ASCEND_CUSTOM_OPP_PATH="<custom_opp_root>:$ASCEND_CUSTOM_OPP_PATH"
 
 ### 3. 构图和前端接入
 
-GE 原生构图时，构图侧需要能看到 `REG_OP` proto 头文件，并在图中创建与 `REG_AUTO_MAPPING_OP` 注册名一致的 op type。参考 `compilable_add_custom` 和 `third_class_where_custom`。
+GE 原生构图时，构图侧需要能看到 `REG_OP` proto 头文件，并在图中创建与 `REG_AUTO_MAPPING_OP` 注册名一致的 op type。参考 `compilable_add_custom` 和 `data_dependent_shape_custom`。
 
 PyTorch / TorchAir 入图时，除了 GE 侧自定义算子 `.so`，还需要 Python / PyTorch 侧的注册和转换逻辑：
 
