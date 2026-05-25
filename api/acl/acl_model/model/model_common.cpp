@@ -473,7 +473,7 @@ ACL_FUNC_VISIBILITY const AclMdlAttrHandler *AclMdlGetAttrHandler(aclmdlAttr att
   return nullptr;
 }
 
-aclError aclmdlSetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
+ACL_FUNC_VISIBILITY aclError aclmdlSetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
                             const void *attrValue, size_t valueSize)
 {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
@@ -489,7 +489,7 @@ aclError aclmdlSetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
     return handler->set(*modelId, attrValue, valueSize);
 }
 
-aclError aclmdlGetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
+ACL_FUNC_VISIBILITY aclError aclmdlGetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
                             void *attrValue, size_t valueSize)
 {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
