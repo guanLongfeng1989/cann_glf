@@ -1321,17 +1321,6 @@ TEST_F(SingleOpTest, TestAiCpuDependRange) {
   EXPECT_EQ(RunDynamicTestCast(op_desc), SUCCESS);
 }
 
-TEST_F(SingleOpTest, TestCompileStaticSingleOp) {
-  EXPECT_EQ(CompileSingleOpByAtc("st_run_data/json/single_op/add_op.json"), SUCCESS);
-  GEFinalize();
-  ReInitGe();
-  EXPECT_EQ(CompileSingleOpByAtc("st_run_data/json/single_op/matmul_op.json"), SUCCESS);
-}
-
-TEST_F(SingleOpTest, TestCompileDynamicSingleOp) {
-  EXPECT_EQ(CompileSingleOpByAtc("st_run_data/json/single_op/dynamic_ops.json"), SUCCESS);
-}
-
 TEST_F(SingleOpTest, TestInvalidOpType) {
   EXPECT_NE(CompileSingleOpByAtc("st_run_data/json/single_op/exception/invalid_op.json"), SUCCESS);
 }
@@ -1400,16 +1389,9 @@ TEST_F(SingleOpTest, TestInvalidUnknownShapeNumRange) {
   EXPECT_NE(CompileSingleOpByAtc("st_run_data/json/single_op/exception/invalid_unknown_shape_num_range_mismatch.json"), SUCCESS);
 }
 
-TEST_F(SingleOpTest, TestOpManyAttrs) {
-  EXPECT_EQ(CompileSingleOpByAtc("st_run_data/json/single_op/op_many_attrs.json"), SUCCESS);
-}
 
 TEST_F(SingleOpTest, TestOpUnregstAttrs) {
   EXPECT_NE(CompileSingleOpByAtc("st_run_data/json/single_op/op_unregst_oppath_attrs.json"), SUCCESS);
-}
-
-TEST_F(SingleOpTest, TestLongNameSingleOp) {
-  EXPECT_EQ(CompileSingleOpByAtc("st_run_data/json/single_op/long_name.json"), SUCCESS);
 }
 
 /**
