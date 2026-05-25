@@ -55,7 +55,7 @@ TEST(UtestCustomOpPullRegistry, creator_register_enters_global_registry_in_norma
 
 TEST(UtestCustomOpPullRegistry, offline_guard_suppresses_global_registry_push) {
   {
-    ScopedOfflineCustomOpSoLoad guard;
+    ScopedOfflineCustomOpSoLoadGuard guard;
     CustomOpCreatorRegister("PullRegistryOfflineSuppressedOp",
                             []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<PullRegistryTestOp>(); });
   }
@@ -67,10 +67,10 @@ TEST(UtestCustomOpPullRegistry, offline_guard_suppresses_global_registry_push) {
 TEST(UtestCustomOpPullRegistry, nested_offline_guards_keep_suppress_until_outer_guard_exits) {
   EXPECT_EQ(false, IsOfflineCustomOpSoLoading());
   {
-    ScopedOfflineCustomOpSoLoad outer_guard;
+    ScopedOfflineCustomOpSoLoadGuard outer_guard;
     EXPECT_EQ(true, IsOfflineCustomOpSoLoading());
     {
-      ScopedOfflineCustomOpSoLoad inner_guard;
+      ScopedOfflineCustomOpSoLoadGuard inner_guard;
       EXPECT_EQ(true, IsOfflineCustomOpSoLoading());
     }
     EXPECT_EQ(true, IsOfflineCustomOpSoLoading());
@@ -79,7 +79,7 @@ TEST(UtestCustomOpPullRegistry, nested_offline_guards_keep_suppress_until_outer_
 }
 
 TEST(UtestCustomOpPullRegistry, offline_guard_is_thread_local) {
-  ScopedOfflineCustomOpSoLoad guard;
+  ScopedOfflineCustomOpSoLoadGuard guard;
   bool is_loading_in_another_thread = true;
   std::thread query_thread([&is_loading_in_another_thread]() {
     is_loading_in_another_thread = IsOfflineCustomOpSoLoading();
@@ -103,7 +103,7 @@ TEST(UtestCustomOpPullRegistry, local_pull_registration_is_returned_by_c_abi) {
 TEST(UtestCustomOpPullRegistry, offline_guard_does_not_suppress_local_pull_registration) {
   const auto before_num = GetRegisteredCustomOpCreatorNum();
   {
-    ScopedOfflineCustomOpSoLoad guard;
+    ScopedOfflineCustomOpSoLoadGuard guard;
     CustomOpCreatorRegister register_creator("PullRegistryOfflineLocalOp", CreatePullRegistryCreatorOp);
     EXPECT_EQ(before_num + 1U, GetRegisteredCustomOpCreatorNum());
     EXPECT_EQ(true, HasRegisteredCreator("PullRegistryOfflineLocalOp"));
