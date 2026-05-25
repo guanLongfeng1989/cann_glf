@@ -115,7 +115,7 @@ fi
 info "Step 2/2: run Session::RunGraph sample"
 (
   cd "${BUILD_DIR}"
-  ./third_class_where_session_run
+  ./data_dependent_shape_custom_session_run
 )
 
 info "Sample pipeline finished."
