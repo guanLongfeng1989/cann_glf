@@ -468,6 +468,10 @@ Status MallocOutputsMemory(const GraphId &graph_id, const GraphNodePtr &graph_no
 
 Status MallocOutputsMemory(const GraphId &graph_id, const GraphNodePtr &graph_node,
                            const AllocatorPtr external_allocator, std::vector<gert::Tensor> &outputs);
+Status MallocOutputsMemoryWithBuiltInAllocator(const uint32_t model_id, const GraphNodePtr &graph_node,
+                                                std::vector<gert::Tensor> &outputs);
+Status MallocOutputsMemoryWithBuiltInAllocator(const uint32_t model_id, const GraphNodePtr &graph_node,
+                                                std::vector<GeTensor> &outputs);
 Status CreateGertTensor(const GeTensorDescPtr ge_tensor_desc, gert::Tensor &gert_tensor);
 void FreeFeatureMemory(const ge::GraphNodePtr &graph_node);
 }  // namespace ge
