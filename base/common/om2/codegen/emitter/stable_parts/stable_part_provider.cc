@@ -353,6 +353,7 @@ Status ResolveStablePart(StablePartId id, std::string &output) {
           "  uint32_t task_type;\n"
           "  void* stream;\n"
           "  uint32_t is_raw_address;\n"
+          "  uint32_t need_assert_or_printf;\n"
           "};\n"
           "\n"
           "__attribute__((weak)) int32_t ReportTaskInfo(uint32_t model_id,\n"
@@ -364,7 +365,13 @@ Status ResolveStablePart(StablePartId id, std::string &output) {
           "__attribute__((weak)) int32_t IsDataDumpEnabled(uint32_t model_id,\n"
           "                                                      void* instance_handle,\n"
           "                                                      const char* op_name,\n"
-          "                                                      uint8_t* is_data_dump);\n";
+          "                                                      uint8_t* is_data_dump);\n"
+          "\n"
+          "__attribute__((weak)) int32_t ReportL0ExceptionDumpInfo(uint32_t model_id,\n"
+          "                                                           void* instance_handle,\n"
+          "                                                           const struct Om2TaskInfo* task_info,\n"
+          "                                                           const void* extended_attrs,\n"
+          "                                                           size_t extended_attrs_size);\n";
       return SUCCESS;
     case StablePartId::kLoadAndRunDumpHelpers:
       output =
@@ -407,6 +414,7 @@ Status ResolveStablePart(StablePartId id, std::string &output) {
           "  task_info->task_type = task_type;\n"
           "  task_info->stream = stream;\n"
           "  task_info->is_raw_address = is_raw_address;\n"
+          "  task_info->need_assert_or_printf = 0U;\n"
           "  return ACL_SUCCESS;\n"
           "}\n"
           "\n"

@@ -53,4 +53,28 @@ int32_t OM2_C_API_EXPORT IsDataDumpEnabled(uint32_t model_id,
   return static_cast<int32_t>(manager->IsDataDumpEnabled(op_name, is_data_dump));
 }
 
+int32_t OM2_C_API_EXPORT ReportL0ExceptionDumpInfo(uint32_t model_id,
+                                                   void* instance_handle,
+                                                   const struct Om2TaskInfo* task_info,
+                                                   const void* extended_attrs,
+                                                   size_t extended_attrs_size) {
+  (void)model_id;
+  if ((instance_handle == nullptr) || (task_info == nullptr)) {
+    GELOGW("ModelDumpManager handle or task_info is null, skip");
+    return PARAM_INVALID;
+  }
+  if ((extended_attrs_size % sizeof(uint64_t)) != 0U) {
+    GELOGW("Invalid L0 exception dump attrs size[%zu]", extended_attrs_size);
+    return PARAM_INVALID;
+  }
+  if ((extended_attrs_size > 0U) && (extended_attrs == nullptr)) {
+    GELOGW("L0 exception dump attrs is null, attr_size[%zu]", extended_attrs_size);
+    return PARAM_INVALID;
+  }
+
+  auto* manager = static_cast<ge::dump::ModelDumpManager*>(instance_handle);
+  return static_cast<int32_t>(manager->ReportOm2L0ExceptionDumpInfo(
+      *task_info, static_cast<const uint64_t*>(extended_attrs), extended_attrs_size / sizeof(uint64_t)));
+}
+
 }  // extern "C"

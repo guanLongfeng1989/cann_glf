@@ -12,20 +12,68 @@
 #include "framework/common/debug/ge_log.h"
 #include "framework/runtime/dump/dump_config.h"
 #include <dump/adump_api.h>
+#include "common/checker.h"
 #include "common/dump/adump_opinfo_builder.h"
 #include "runtime/kernel.h"
-#include <limits>
+#include <cinttypes>
+#include <sstream>
 #include <cstdint>
 
 namespace ge {
 namespace dump {
 namespace {
-constexpr uint64_t kBit8Shift = 56UL;
-constexpr uint8_t kCustomLevel2AddrFlag = 0x1U;
-constexpr uint8_t kShapeLevel2AddrFlag = 0x2U;
-constexpr uint8_t kTilingDataAddrFlag = 0x3U;
-constexpr size_t kAtomicIndex = 0UL;
-constexpr size_t kSizeNumIndex = 1UL;
+constexpr uint64_t kOm2L0RtsFlagShift = 56UL;
+constexpr uint8_t kOm2L0RtsCustomLevel2AddrFlag = 0x1U;
+constexpr uint8_t kOm2L0RtsShapeLevel2AddrFlag = 0x2U;
+constexpr uint8_t kOm2L0RtsTilingDataAddrFlag = 0x3U;
+constexpr uint64_t kOm2L0RtsAssertWorkFlag = 4U;
+constexpr uint16_t kOm2L0RtsDumpTypeBitNum = 56U;
+constexpr size_t kOm2L0RtsAtomicIndex = 0UL;
+constexpr size_t kOm2L0RtsSizeNumIndex = 1UL;
+constexpr uint64_t kL0DescTypeShift = 56UL;
+constexpr uint64_t kL0DescValueMask = 0x00FFFFFFFFFFFFFFUL;
+constexpr uint8_t kL0DescPlainSize = 0x0U;
+constexpr uint8_t kL0DescPlaceholder = 0x1U;
+constexpr uint8_t kL0DescWorkspaceSize = 0x2U;
+constexpr uint8_t kL0DescShape = 0x3U;
+constexpr uint8_t kL0DescTilingData = 0x4U;
+constexpr uint8_t kL0DescFoldedCustom = 0x5U;
+
+bool IsL0ExceptionDumpEnabled() {
+  const auto &dump_scene = DumpConfig::Instance().GetDumpScene();
+  return (dump_scene == GE_DUMP_LITE_EXCEPTION) || (dump_scene == GE_DUMP_EXCEPTION_AIC_ERR_BRIEF);
+}
+
+uint64_t MakeLevel2Desc(uint64_t value, uint8_t flag) {
+  return (value & kL0DescValueMask) | (static_cast<uint64_t>(flag) << kOm2L0RtsFlagShift);
+}
+
+uint64_t ConvertL0ArgDesc(uint64_t desc, bool need_assert_or_printf, bool &assert_workspace_marked) {
+  const auto type = static_cast<uint8_t>((desc >> kL0DescTypeShift) & 0xFFU);
+  const uint64_t value = desc & kL0DescValueMask;
+  switch (type) {
+    case kL0DescPlainSize:
+      return value;
+    case kL0DescPlaceholder:
+      return 0UL;
+    case kL0DescWorkspaceSize: {
+      uint64_t workspace_size = value;
+      if (need_assert_or_printf && !assert_workspace_marked) {
+        workspace_size |= (kOm2L0RtsAssertWorkFlag << kOm2L0RtsDumpTypeBitNum);
+        assert_workspace_marked = true;
+      }
+      return workspace_size;
+    }
+    case kL0DescShape:
+      return MakeLevel2Desc(value, kOm2L0RtsShapeLevel2AddrFlag);
+    case kL0DescTilingData:
+      return MakeLevel2Desc(value, kOm2L0RtsTilingDataAddrFlag);
+    case kL0DescFoldedCustom:
+      return MakeLevel2Desc(value, kOm2L0RtsCustomLevel2AddrFlag);
+    default:
+      return 0UL;
+  }
+}
 
 // 辅助函数：序列化 vector 成字符串
 template<typename T>
@@ -192,6 +240,42 @@ Status ExceptionDumpImpl::SaveOpInfo(const Om2TaskInfo& task_info) {
     }
   }
 
+  return SUCCESS;
+}
+
+Status ExceptionDumpImpl::ReportL0ExceptionDumpInfo(const Om2TaskInfo& task_info,
+                                                       const uint64_t* arg_descs,
+                                                       size_t arg_desc_num) const {
+  if (arg_desc_num == 0U) {
+    return SUCCESS;
+  }
+  const char* op_name = (task_info.op_name != nullptr) ? task_info.op_name : "";
+  const bool need_assert_or_printf = task_info.need_assert_or_printf != 0U;
+  if (!IsL0ExceptionDumpEnabled() && !need_assert_or_printf) {
+    return SUCCESS;
+  }
+  GELOGD("ReportL0ExceptionDumpInfo: op_name=%s, arg_num=%zu, need_assert_or_printf=%u",
+         op_name, arg_desc_num, static_cast<uint32_t>(need_assert_or_printf));
+  GE_ASSERT_NOTNULL(arg_descs);
+
+  const size_t limit_adx_size = (Adx::MAX_TENSOR_NUM - Adx::ADUMP_ARGS_EXCEPTION_HEAD);
+  const size_t io_nums = (arg_desc_num > limit_adx_size) ? limit_adx_size : arg_desc_num;
+  rtArgsSizeInfo_t rt_args_size{};
+  rt_args_size.infoAddr = Adx::AdumpGetSizeInfoAddr(static_cast<uint32_t>(io_nums + Adx::ADUMP_ARGS_EXCEPTION_HEAD),
+                                                    rt_args_size.atomicIndex);
+  GE_ASSERT_NOTNULL(rt_args_size.infoAddr);
+  auto *adump_addr = reinterpret_cast<uint64_t *>(rt_args_size.infoAddr);
+  adump_addr[kOm2L0RtsAtomicIndex] = static_cast<uint64_t>(rt_args_size.atomicIndex);
+  adump_addr[kOm2L0RtsSizeNumIndex] = static_cast<uint64_t>(io_nums);
+
+  bool assert_workspace_marked = false;
+  for (size_t i = 0U; i < io_nums; ++i) {
+    adump_addr[Adx::ADUMP_ARGS_EXCEPTION_HEAD + i] =
+        ConvertL0ArgDesc(arg_descs[i], need_assert_or_printf, assert_workspace_marked);
+    GELOGD("ReportL0ExceptionDumpInfo: op_name=%s, idx=%zu, desc=%" PRIu64 ", size=%" PRIu64, op_name, i,
+           arg_descs[i], adump_addr[Adx::ADUMP_ARGS_EXCEPTION_HEAD + i]);
+  }
+  GE_CHK_RT_RET(rtSetExceptionExtInfo(&rt_args_size));
   return SUCCESS;
 }
 

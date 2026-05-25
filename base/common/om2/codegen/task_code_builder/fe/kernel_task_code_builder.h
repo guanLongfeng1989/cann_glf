@@ -132,6 +132,8 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   Status BuildAddrGenInfoForFftsAddr(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
   Status BuildAddrGenInfoForEventAddr(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
   Status BuildAddrGenInfoForTiling(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
+  Arg BuildL0ArgDesc(const AddrSemantic &semantic) const;
+  Expr *BuildL0ArgDescListExpr() const;
   ExprRef BuildReportLaunchedTaskCall() const;
   Status CheckTaskSupport() const;
   Status GetKernelTaskMeta(const domi::TaskDef &task_def, domi::KernelContext &kernel_context,
@@ -155,6 +157,7 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   std::vector<size_t> materialized_output_indices_;
   std::string kernel_name_;
   bool op_need_print_{false};
+  bool op_need_assert_or_printf_{false};
   bool is_soft_sync_op_{false};
   bool is_separately_clean_task_{false};
   bool is_blocking_aicpu_op_{false};

@@ -233,6 +233,7 @@ struct Om2TaskInfo {
   uint32_t task_type;
   void* stream;
   uint32_t is_raw_address;
+  uint32_t need_assert_or_printf;
 };
 
 __attribute__((weak)) int32_t ReportTaskInfo(uint32_t model_id,
@@ -245,6 +246,12 @@ __attribute__((weak)) int32_t IsDataDumpEnabled(uint32_t model_id,
                                                       void* instance_handle,
                                                       const char* op_name,
                                                       uint8_t* is_data_dump);
+
+__attribute__((weak)) int32_t ReportL0ExceptionDumpInfo(uint32_t model_id,
+                                                           void* instance_handle,
+                                                           const struct Om2TaskInfo* task_info,
+                                                           const void* extended_attrs,
+                                                           size_t extended_attrs_size);
 )";
 }
 
