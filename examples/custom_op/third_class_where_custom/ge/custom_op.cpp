@@ -14,7 +14,7 @@
 #include "where_like_custom.h"
 
 extern "C" void LaunchWhereLikeCustom(const void *x, void *y, void *shape_buffer, uint64_t element_count,
-                                      void *stream);
+                                            void *stream);
 
 #define CHECK_ACL(x)                                                                  \
   do {                                                                                \
@@ -42,15 +42,6 @@ int64_t GetIndexRank(const gert::Shape *shape) {
     return kUnknownDim;
   }
   return static_cast<int64_t>(shape->GetDimNum());
-}
-
-void SetWhereOutputShape(gert::Shape *shape, int64_t first_dim) {
-  if (shape == nullptr) {
-    return;
-  }
-  shape->SetDimNum(0U);
-  shape->AppendDim(first_dim);
-  shape->AppendDim(kIndexRank);
 }
 
 ge::graphStatus UpdateOutputShapeFromDeviceBuffer(gert::Tensor *output, const void *shape_buffer) {
@@ -124,6 +115,8 @@ class WhereLikeCustom : public EagerExecuteOp, public ShapeInferOp {
     return UpdateOutputShapeFromDeviceBuffer(output_y, shape_buffer);
   }
 
+  // 编译期 shape 推导：Where 输出为二维索引张量，第 0 维依赖输入数据内容，需由 Execute 阶段通过
+  // shape buffer 回写实际值；这里只能给出 unknown 维和可静态确定的输入 rank。
   graphStatus InferShape(gert::InferShapeContext *ctx) override {
     const auto *const input_shape = ctx->GetInputShape(kInputIndex);
     auto *const output_shape = ctx->GetOutputShape(kOutputIndex);
@@ -131,8 +124,11 @@ class WhereLikeCustom : public EagerExecuteOp, public ShapeInferOp {
       return GRAPH_FAILED;
     }
 
-    // The exact number of matched indices depends on runtime data, so dim[0] always stays unknown.
-    SetWhereOutputShape(output_shape, kUnknownDim);
+    // 输出为二维索引张量，形状为 [命中元素个数, 输入rank]。
+    // 命中元素个数依赖运行时输入数据，编译期无法确定，因此第0维保持 unknown。
+    output_shape->SetDimNum(0U);
+    output_shape->AppendDim(kUnknownDim);
+    output_shape->AppendDim(kIndexRank);
     output_shape->SetDim(1U, GetIndexRank(input_shape));
     return GRAPH_SUCCESS;
   }
