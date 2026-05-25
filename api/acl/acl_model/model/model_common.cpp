@@ -14,20 +14,10 @@
 #include <cstring>
 #include <queue>
 #include <vector>
-#include "acl/acl_rt.h"
 #include "common/log_inner.h"
 #include "model_desc_internal.h"
 #include "framework/common/types.h"
 #include "securec.h"
-
-namespace ge {
-class ModelManager {
- public:
-  static ModelManager &GetInstance();
-  Status SetModelStreamPriority(const uint32_t model_id, const int32_t priority);
-  Status GetModelStreamPriority(const uint32_t model_id, int32_t &priority);
-};
-}  // namespace ge
 
 namespace {
 constexpr size_t DYNAMIC_BATCH_SIZE = 1U;
@@ -396,81 +386,6 @@ ACL_FUNC_VISIBILITY aclError GetDims(const aclmdlDesc *const modelDesc, const Te
     }
 
     return ACL_SUCCESS;
-}
-
-static aclError AclMdlCheckPrioritySet(const void *value, size_t size) {
-  ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(value);
-  if (size != sizeof(int32_t)) {
-    ACL_LOG_ERROR("[SetAttr][Priority] priority valueSize must be sizeof(int32_t), got %zu", size);
-    acl::AclErrorLogManager::ReportInputError(acl::INVALID_PARAM_MSG,
-        std::vector<const char *>({"param", "value", "reason"}),
-        std::vector<const char *>({"valueSize", std::to_string(size).c_str(),
-         "valueSize must be sizeof(int32_t)"}));
-    return ACL_ERROR_INVALID_PARAM;
-  }
-  int32_t priority = *static_cast<const int32_t *>(value);
-  int32_t min_priority = 0;
-  int32_t max_priority = 0;
-  aclError ret = aclrtDeviceGetStreamPriorityRange(&min_priority, &max_priority);
-  if (ret != ACL_SUCCESS) {
-    ACL_LOG_ERROR("[SetAttr][Priority] Failed to get priority range, ret=%d", ret);
-    return ret;
-  }
-  if (priority < min_priority || priority > max_priority) {
-    ACL_LOG_ERROR("[SetAttr][Priority] Priority %d out of range [%d, %d]", priority, min_priority, max_priority);
-    return ACL_ERROR_INVALID_PARAM;
-  }
-  return ACL_SUCCESS;
-}
-
-static aclError AclMdlCheckPriorityGet(void *value, size_t size) {
-  ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(value);
-  if (size != sizeof(int32_t)) {
-    ACL_LOG_ERROR("[GetAttr][Priority] priority valueSize must be sizeof(int32_t), got %zu", size);
-    return ACL_ERROR_INVALID_PARAM;
-  }
-  return ACL_SUCCESS;
-}
-
-static aclError AclMdlSetPriority(uint32_t model_id, const void *value, size_t size) {
-  (void)size;
-  int32_t priority = *static_cast<const int32_t *>(value);
-  ge::Status ret = ge::ModelManager::GetInstance().SetModelStreamPriority(model_id, priority);
-  if (ret != ge::SUCCESS) {
-    ACL_LOG_ERROR("[SetAttr][Priority] SetModelStreamPriority failed, model_id=%u, ret=%u", model_id, ret);
-    return ACL_ERROR_GE_EXEC_MODEL_ID_INVALID;
-  }
-  return ACL_SUCCESS;
-}
-
-static aclError AclMdlGetPriority(uint32_t model_id, void *value, size_t size) {
-  (void)size;
-  int32_t priority = 0;
-  ge::Status ret = ge::ModelManager::GetInstance().GetModelStreamPriority(model_id, priority);
-  if (ret != ge::SUCCESS) {
-    ACL_LOG_ERROR("[GetAttr][Priority] GetModelStreamPriority failed, model_id=%u, ret=%u", model_id, ret);
-    return ACL_ERROR_GE_EXEC_MODEL_ID_INVALID;
-  }
-  *static_cast<int32_t *>(value) = priority;
-  return ACL_SUCCESS;
-}
-
-static const AclMdlAttrHandler g_acl_mdl_attr_handlers[] = {
-  {ACL_MDL_ATTR_PRIORITY,
-   AclMdlCheckPrioritySet, AclMdlCheckPriorityGet,
-   AclMdlSetPriority, AclMdlGetPriority},
-};
-
-static const size_t g_acl_mdl_attr_handler_count =
-    sizeof(g_acl_mdl_attr_handlers) / sizeof(g_acl_mdl_attr_handlers[0]);
-
-ACL_FUNC_VISIBILITY const AclMdlAttrHandler *AclMdlGetAttrHandler(aclmdlAttr attr) {
-  for (size_t i = 0; i < g_acl_mdl_attr_handler_count; ++i) {
-    if (g_acl_mdl_attr_handlers[i].attr == attr) {
-      return &g_acl_mdl_attr_handlers[i];
-    }
-  }
-  return nullptr;
 }
 
 } // namespace acl

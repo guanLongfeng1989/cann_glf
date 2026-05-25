@@ -143,8 +143,6 @@ struct AclMdlAttrHandler {
   aclError (*set)(uint32_t model_id, const void *value, size_t size);
   aclError (*get)(uint32_t model_id, void *value, size_t size);
 };
-
-const AclMdlAttrHandler *AclMdlGetAttrHandler(aclmdlAttr attr);
 } // namespace acl
 
 #endif // ACL_MODEL_SRC_MODEL_MODEL_COMMON_H_
