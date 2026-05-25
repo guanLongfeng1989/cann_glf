@@ -15,6 +15,7 @@
 #include <queue>
 #include <vector>
 #include "acl/acl_rt.h"
+#include "acl_model_impl_om2.h"
 #include "common/log_inner.h"
 #include "model_desc_internal.h"
 #include "framework/common/types.h"
@@ -473,8 +474,8 @@ ACL_FUNC_VISIBILITY const AclMdlAttrHandler *AclMdlGetAttrHandler(aclmdlAttr att
   return nullptr;
 }
 
-ACL_FUNC_VISIBILITY aclError AclMdlSetAttrHelper(uint32_t *modelId, aclmdlAttr attr,
-                              const void *attrValue, size_t valueSize)
+aclError aclmdlSetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
+                            const void *attrValue, size_t valueSize)
 {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
     const AclMdlAttrHandler *handler = AclMdlGetAttrHandler(attr);
@@ -489,8 +490,8 @@ ACL_FUNC_VISIBILITY aclError AclMdlSetAttrHelper(uint32_t *modelId, aclmdlAttr a
     return handler->set(*modelId, attrValue, valueSize);
 }
 
-ACL_FUNC_VISIBILITY aclError AclMdlGetAttrHelper(uint32_t *modelId, aclmdlAttr attr,
-                              void *attrValue, size_t valueSize)
+aclError aclmdlGetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
+                            void *attrValue, size_t valueSize)
 {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
     const AclMdlAttrHandler *handler = AclMdlGetAttrHandler(attr);

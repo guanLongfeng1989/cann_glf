@@ -355,6 +355,12 @@ ACL_FUNC_VISIBILITY aclError aclSetTensorConstImplOm2(aclTensorDesc *desc, void 
 
 ACL_FUNC_VISIBILITY aclError aclSetTensorPlaceMentImplOm2(aclTensorDesc *desc, aclMemType memType);
 
+ACL_FUNC_VISIBILITY aclError aclmdlSetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
+                                                const void *attrValue, size_t valueSize);
+
+ACL_FUNC_VISIBILITY aclError aclmdlGetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
+                                                void *attrValue, size_t valueSize);
+
 #ifdef __cplusplus
 }
 #endif
