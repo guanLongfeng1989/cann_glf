@@ -246,6 +246,8 @@ print(json.dumps({
         return None
     if library is not None and not library.is_file():
         library = None
+    if pybind_include is not None and not pybind_include.is_dir():
+        pybind_include = None
     return PythonBuildInfo(tag=tag, executable=info.get("executable", python),
                            version=info.get("version", ""), include_dir=include_dir,
                            library=library, pybind_include=pybind_include)
@@ -274,29 +276,11 @@ def _load_target_build_info(build_dir: Path, relative_dir: str, target_name: str
     )
 
 
-def _extract_include_path(tokens: Sequence[str], marker: str) -> Optional[Path]:
-    index = 0
-    while index < len(tokens):
-        token = tokens[index]
-        path = ""
-        if token in ("-I", "-isystem") and index + 1 < len(tokens):
-            path = tokens[index + 1]
-            index += 2
-        elif token.startswith("-I") and len(token) > 2:
-            path = token[2:]
-            index += 1
-        else:
-            index += 1
-        if marker in path:
-            return Path(path)
-    return None
-
-
-def _python_include_args(target: TargetBuildInfo, python_info: PythonBuildInfo) -> List[str]:
-    pybind_include = python_info.pybind_include or _extract_include_path(target.includes, "pybind11")
-    if pybind_include is None or not pybind_include.is_dir():
+def _python_include_args(_target: TargetBuildInfo, python_info: PythonBuildInfo) -> List[str]:
+    pybind_include = python_info.pybind_include
+    if pybind_include is None:
         raise RuntimeError(f"Cannot find pybind11 include for {python_info.executable}. "
-                           "Please install pybind11 for this Python or provide it in the parent build.")
+                           "Please install pybind11 for this Python.")
     # Keep the selected Python/pybind11 includes ahead of the parent build includes. Otherwise a matrix build can
     # accidentally pick the parent build Python headers when compiling another cp tag.
     return ["-I", os.fspath(python_info.include_dir), "-I", os.fspath(pybind_include)]
@@ -605,6 +589,10 @@ def _build_one(args: argparse.Namespace, tag: str, python: str) -> List[Path]:
         return []
     if python_info.library is None:
         print(f"Skip {tag}: cannot resolve libpython for {python_info.executable}", file=sys.stderr)
+        return []
+    if python_info.pybind_include is None:
+        print(f"Skip {tag}: cannot resolve pybind11 include for {python_info.executable}. "
+              f"Please install pybind11 for this Python.", file=sys.stderr)
         return []
     _log_python_build_info(python_info)
     copied = _copy_current_wheel(args, tag)

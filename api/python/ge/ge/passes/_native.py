@@ -13,6 +13,8 @@
 """Load and re-export the selected Python pass native module."""
 from __future__ import annotations
 
+import sys
+
 __all__ = [
     "MatchResult",
     "PassContext",
@@ -36,6 +38,7 @@ from ._artifact_utils import artifacts_root
 from ._artifact_utils import BRIDGE_ABI_VERSION
 from ._artifact_utils import iter_artifacts
 from ._artifact_utils import load_native_module
+from ._artifact_utils import NATIVE_MODULE_NAME
 
 
 def _format_missing_artifact_error() -> str:
@@ -59,11 +62,12 @@ def _format_missing_artifact_error() -> str:
     )
 
 
-_artifact = find_prebuilt_artifact()
-if _artifact is None:
-    raise ImportError(_format_missing_artifact_error())
-
-_native = load_native_module(_artifact.native_path)
+_native = sys.modules.get(NATIVE_MODULE_NAME)
+if _native is None:
+    _artifact = find_prebuilt_artifact()
+    if _artifact is None:
+        raise ImportError(_format_missing_artifact_error())
+    _native = load_native_module(_artifact.native_path)
 
 MatchResult = _native.MatchResult
 PassContext = _native.PassContext
