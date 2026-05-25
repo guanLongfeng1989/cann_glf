@@ -239,6 +239,7 @@ target_include_directories(graph PRIVATE
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
+    ${AIR_CODE_DIR}/inc/graph_metadef/external
     ${ASCEND_INSTALL_PATH}/include/graph
     ${ASCEND_INSTALL_PATH}/include
     ${TOP_DIR}/runtime/include/external
@@ -284,6 +285,7 @@ target_include_directories(custom_op_pull_registry_static PRIVATE
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
+    ${AIR_CODE_DIR}/inc/graph_metadef/external
     ${ASCEND_INSTALL_PATH}/include/graph
     ${ASCEND_INSTALL_PATH}/include
     ${TOP_DIR}/runtime/include/external
