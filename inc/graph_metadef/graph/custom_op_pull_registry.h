@@ -16,16 +16,6 @@
 
 #include "graph/custom_op.h"
 
-#ifdef __GNUC__
-#ifdef CUSTOM_OP_PULL_REGISTRY_HIDDEN_EXPORT
-#define CUSTOM_OP_PULL_REGISTRY_VISIBILITY __attribute__((visibility("hidden")))
-#else
-#define CUSTOM_OP_PULL_REGISTRY_VISIBILITY __attribute__((visibility("default")))
-#endif
-#else
-#define CUSTOM_OP_PULL_REGISTRY_VISIBILITY
-#endif
-
 namespace ge {
 constexpr uint32_t kCustomOpCreatorPullAbiVersion = 1U;
 
@@ -38,13 +28,11 @@ struct CustomOpTypeToCreator {
 void RegisterCustomOpLocalCreator(const char *op_type, CustomOpCreateFunc creator);
 }  // namespace ge
 
-extern "C" CUSTOM_OP_PULL_REGISTRY_VISIBILITY uint32_t GetRegisteredCustomOpCreatorAbiVersion();
+extern "C" uint32_t GetRegisteredCustomOpCreatorAbiVersion();
 
-extern "C" CUSTOM_OP_PULL_REGISTRY_VISIBILITY size_t GetRegisteredCustomOpCreatorNum();
+extern "C" size_t GetRegisteredCustomOpCreatorNum();
 
-extern "C" CUSTOM_OP_PULL_REGISTRY_VISIBILITY int32_t GetRegisteredCustomOpCreators(
+extern "C" int32_t GetRegisteredCustomOpCreators(
     ge::CustomOpTypeToCreator *creators, size_t creator_num, size_t creator_struct_size);
-
-#undef CUSTOM_OP_PULL_REGISTRY_VISIBILITY
 
 #endif  // CANN_GRAPH_ENGINE_CUSTOM_OP_PULL_REGISTRY_H

@@ -12,12 +12,12 @@
 #define CANN_GRAPH_ENGINE_CUSTOM_OP_LOAD_CONTEXT_H
 
 namespace ge {
-class ScopedOfflineCustomOpSoLoad {
+class ScopedOfflineCustomOpSoLoadGuard {
  public:
-  ScopedOfflineCustomOpSoLoad();
-  ~ScopedOfflineCustomOpSoLoad();
-  ScopedOfflineCustomOpSoLoad(const ScopedOfflineCustomOpSoLoad &) = delete;
-  ScopedOfflineCustomOpSoLoad &operator=(const ScopedOfflineCustomOpSoLoad &) = delete;
+  ScopedOfflineCustomOpSoLoadGuard();
+  ~ScopedOfflineCustomOpSoLoadGuard();
+  ScopedOfflineCustomOpSoLoadGuard(const ScopedOfflineCustomOpSoLoadGuard &) = delete;
+  ScopedOfflineCustomOpSoLoadGuard &operator=(const ScopedOfflineCustomOpSoLoadGuard &) = delete;
 };
 
 bool IsOfflineCustomOpSoLoading();
