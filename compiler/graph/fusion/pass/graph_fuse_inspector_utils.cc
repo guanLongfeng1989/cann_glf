@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "ge/fusion/pass/fusion_pass_utils.h"
+#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
 #include <string>
 #include <vector>
 #include "common/ge_common/debug/ge_log.h"

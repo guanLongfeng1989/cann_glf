@@ -21,20 +21,31 @@ class FusionPassUtils {
  public:
   /**
    * 判断待融合节点集合是否可融合
-   * 判断条件：1.流标签是否统一；2.融合后是否成环
-   * @param nodes_before_fuse 融合前节点集合
-   * @param failed_reason 融合失败原因
+   * 判断条件：
+   * 1.节点上的stream lable表达图上的分流策略，当传入节点stream label不一致时，
+   *   无法确定用户意图，即无法确定新节点该继承谁的标签，因此传入节点列表的stream label
+   *   不一致时，判断为无法融合。
+   * 2.如果传入节点列表融合成单个节点出现环，判断为无法融合，
+   *   注意传入节点替换为多个节点等其他场景不在此处的成环检测范围内。
+   *
+   * @param nodes_before_fuse 融合前节点列表（列表内所有节点需连通）
+   * @param failed_reason 不支持融合的原因
    * @return true: 可融合; false: 不可融合
    */
   static bool CanFuse(const std::vector<GNode> &nodes_before_fuse, AscendString &failed_reason);
 
   /**
-   * 上报融合结果（包含新节点场景）
-   * 约束：after_fuse 中传入新节点，如果长度为0，走删除原有节点逻辑。
-   * 行为：1.新节点opdesc记录pass name；2.更新成环矩阵；3.记录匹配次数与生效次数
-   * @param nodes_before_fuse 融合前节点集合
-   * @param after_fuse 融合后新节点集合
-   * @param pass_name pass 名称
+   * 上报融合结果
+   * 在完成对图的修改后，需要上报融合结果以完成图连接矩阵的更新、维测信息记录等操作。
+   * 约束：after_fuse 中传入新节点，如果长度为0，表示没有新节点，即为把传入节点删除的场景。
+   * 行为：
+   * 1.新节点的opdesc记录pass name。
+   * 2.更新在CanFuse中用于检测成环的连接矩阵。
+   * 3.记录匹配次数与生效次数，对应信息落盘至fusion_result.json。
+   *
+   * @param nodes_before_fuse 融合前节点列表（列表内所有节点需连通）
+   * @param after_fuse 融合后新节点列表（列表内所有节点需连通）
+   * @param pass_name pass 名称，用于记录在新节点的op_desc上
    * @return true: 上报成功; false: 上报失败
    */
   static bool ReportFuse(const std::vector<GNode> &nodes_before_fuse,
