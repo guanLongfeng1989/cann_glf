@@ -453,7 +453,10 @@ void ForgetNativeModuleForUt() {
     return;
   }
   const auto state = gil_ensure();
-  (void)py_run("import sys\nsys.modules.pop('ge.passes._ge_pass_native', None)\n");
+  (void)py_run("import sys\n"
+               "for name in list(sys.modules):\n"
+               "    if name == 'ge.passes' or name.startswith('ge.passes.'):\n"
+               "        sys.modules.pop(name, None)\n");
   gil_release(state);
 }
 
@@ -1311,7 +1314,7 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_ConfiguredNativeModulePathF
 
   PythonFusionPassBridgeArtifactConfig empty_config = {nullptr, nullptr};
   EXPECT_EQ(api->set_artifact_config(&empty_config), SUCCESS);
-  api->reset_bridge_state();
+  ForgetNativeModuleForUt();
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModulePath) {
@@ -1325,6 +1328,9 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModule
   ASSERT_NE(api->register_passes, nullptr);
   ASSERT_NE(api->reset_bridge_state, nullptr);
 
+  api->reset_bridge_state();
+  PythonFusionPassBridgeArtifactConfig empty_config = {nullptr, nullptr};
+  ASSERT_EQ(api->set_artifact_config(&empty_config), SUCCESS);
   ForgetNativeModuleForUt();
 
   PythonFusionPassBridgeArtifactConfig config = {nullptr, native_module_path.c_str()};
@@ -1342,8 +1348,8 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModule
   EXPECT_GT(g_direct_bridge_registered_count, 0);
 
   api->reset_bridge_state();
-  PythonFusionPassBridgeArtifactConfig empty_config = {nullptr, nullptr};
   EXPECT_EQ(api->set_artifact_config(&empty_config), SUCCESS);
+  ForgetNativeModuleForUt();
 }
 
 TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunSuccess) {
