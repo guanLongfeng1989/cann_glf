@@ -18,7 +18,7 @@
 
 namespace ge {
 namespace {
-thread_local uint32_t g_offline_custom_op_so_loading_count = 0U;
+thread_local uint32_t g_offline_custom_op_so_loading_depth = 0U;
 }  // namespace
 
 CustomOpRegistry &CustomOpFactory::GetGlobalRegistry() {
@@ -52,17 +52,17 @@ CustomOpCreatorRegister::CustomOpCreatorRegister(const AscendString &operator_ty
   CustomOpFactory::RegisterCustomOpCreator(operator_type, op_creator);
 }
 
-ScopedOfflineCustomOpSoLoad::ScopedOfflineCustomOpSoLoad() {
-  ++g_offline_custom_op_so_loading_count;
+ScopedOfflineCustomOpSoLoadGuard::ScopedOfflineCustomOpSoLoadGuard() {
+  ++g_offline_custom_op_so_loading_depth;
 }
 
-ScopedOfflineCustomOpSoLoad::~ScopedOfflineCustomOpSoLoad() {
-  if (g_offline_custom_op_so_loading_count > 0U) {
-    --g_offline_custom_op_so_loading_count;
+ScopedOfflineCustomOpSoLoadGuard::~ScopedOfflineCustomOpSoLoadGuard() {
+  if (g_offline_custom_op_so_loading_depth > 0U) {
+    --g_offline_custom_op_so_loading_depth;
   }
 }
 
 bool IsOfflineCustomOpSoLoading() {
-  return g_offline_custom_op_so_loading_count > 0U;
+  return g_offline_custom_op_so_loading_depth > 0U;
 }
 }  // namespace ge
