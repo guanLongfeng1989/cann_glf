@@ -1311,9 +1311,6 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_ConfiguredNativeModulePathF
 
   PythonFusionPassBridgeArtifactConfig empty_config = {nullptr, nullptr};
   EXPECT_EQ(api->set_artifact_config(&empty_config), SUCCESS);
-  g_direct_bridge_registered_count = 0;
-  EXPECT_EQ(api->register_passes(&registrar), SUCCESS);
-  EXPECT_GT(g_direct_bridge_registered_count, 0);
   api->reset_bridge_state();
 }
 

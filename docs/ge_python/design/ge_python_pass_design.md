@@ -1176,7 +1176,7 @@ V1 的设计原则是“把生命周期和并发复杂度收敛在 bridge 内部
 
 当前实现状态：
 
-- `build_python_pass_native_matrix.py` 内置支持版本集合 `cp39/cp310/cp311/cp312/cp313/cp314`；CMake 不再单独维护一份版本列表，`--tag` 仅用于手工调试时过滤构建版本
+- `build_python_pass_native_matrix.py` 内置支持版本集合 `cp39/cp310/cp311/cp312/cp313/cp314`；CMake 不再单独维护一份版本列表，`--tag` 仅用于手工调用指定构建版本
 - `ge_python` 正式 target 产出主 wheel，并触发 `ge_python_pass_native_wheel_matrix` 尽力构建可用 Python minor 版本的 native 子 wheel
 - `ge_python_native_wheel` 是单版本开发 target，只输出当前 `HI_PYTHON` 对应的 artifact set 和 `ge_py_pass_bridge` native 子 wheel
 - 仓内在 `python_pass_native_build` 构建工具目录下提供 `build_python_pass_native_matrix.py` 与 `ge_python_pass_native_wheel_matrix` 目标，用于在 CI/本地环境中自动嗅探可用的 `python3.9` 到 `python3.14`；matrix 不重新配置整仓 CMake，而是复用父构建已生成的 compile/link 元数据，仅替换 Python include/lib 后重编 `libge_python_pass_bridge.so` 与 `_ge_pass_native.so`
