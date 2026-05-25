@@ -29,16 +29,6 @@ class FusionPassUtils {
   static bool CanFuse(const std::vector<GNode> &nodes_before_fuse, AscendString &failed_reason);
 
   /**
-   * 上报融合结果（不包含新节点场景）
-   * 约束：仅删除原有节点，不引入新节点
-   * 行为：1.更新成环矩阵；2.记录匹配次数与生效次数
-   * @param nodes_before_fuse 融合前节点集合
-   * @param pass_name pass 名称
-   * @return true: 上报成功; false: 上报失败
-   */
-  static bool ReportFuse(const std::vector<GNode> &nodes_before_fuse, const AscendString &pass_name);
-
-  /**
    * 上报融合结果（包含新节点场景）
    * 约束：after_fuse 中传入新节点，如果长度为0，走删除原有节点逻辑。
    * 行为：1.新节点opdesc记录pass name；2.更新成环矩阵；3.记录匹配次数与生效次数

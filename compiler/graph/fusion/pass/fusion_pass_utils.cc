@@ -109,35 +109,6 @@ bool FusionPassUtils::CanFuse(const std::vector<GNode> &nodes_before_fuse, Ascen
   return true;
 }
 
-bool FusionPassUtils::ReportFuse(const std::vector<GNode> &nodes_before_fuse, const AscendString &pass_name) {
-  std::vector<NodePtr> before_nodes;
-  std::string error_msg;
-  if (!ConvertGNodes(nodes_before_fuse, before_nodes, error_msg)) {
-    GELOGW("%s", error_msg.c_str());
-    return false;
-  }
-
-  ComputeGraphPtr owner_graph = nullptr;
-  if (!CheckOwnerGraph(before_nodes, owner_graph, error_msg)) {
-    GELOGW("%s", error_msg.c_str());
-    return false;
-  }
-
-  auto detector = FusionUtils::GetOrCreateCycleDetector(owner_graph);
-  GE_ASSERT_NOTNULL(detector);
-  const auto filtered_before_nodes = FilterDetectorNodes(before_nodes);
-  detector->Update(owner_graph, filtered_before_nodes);
-
-  const auto *pass_name_cstr = pass_name.GetString();
-  const std::string pass_name_str = (pass_name_cstr == nullptr) ? "" : pass_name_cstr;
-  FusionUtils::RecordFusionStatistic(owner_graph->GetSessionID(),
-                                     std::to_string(owner_graph->GetGraphID()),
-                                     pass_name_str,
-                                     1,
-                                     1);
-  return true;
-}
-
 bool FusionPassUtils::ReportFuse(const std::vector<GNode> &nodes_before_fuse,
                                  const std::vector<GNode> &after_fuse,
                                  const AscendString &pass_name) {
