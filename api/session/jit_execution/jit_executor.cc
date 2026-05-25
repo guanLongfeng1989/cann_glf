@@ -290,12 +290,14 @@ Status JitExecutor::Execute(UserGraphExecution &&task) {
   auto first_ep = order_.GetFirstPoint();
   std::vector<GeTensor> ge_tensors;
   if (first_ep == nullptr) {
+    GELOGD("[xxx debug]first_ep is NOT found.");
     std::vector<Tensor> tensors;
     GE_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToTensor(*task.external_rt_inputs, tensors, true));
     for (auto &t : tensors) {
       ge_tensors.emplace_back(TensorAdapter::AsGeTensor(t));
     }
   } else {
+    GELOGD("[xxx debug]first_ep is found.");
     GE_ASSERT_SUCCESS(TensorTransUtils::GertTensors2GeTensors(*task.external_rt_inputs, ge_tensors));
   }
   GE_ASSERT_SUCCESS(order_.FirstPoint(ge_tensors, ep));
