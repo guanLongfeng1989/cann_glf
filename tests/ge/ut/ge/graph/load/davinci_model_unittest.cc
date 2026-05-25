@@ -8308,18 +8308,17 @@ TEST_F(UtestDavinciModel, expandable_memory_allocator) {
 }
 
 TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GSuccess_CheckPgType) {
-  class AclRuntimeMock : public ge::AclRuntimeStub {
+  class RuntimeMock : public ge::RuntimeStub {
    public:
-    rtError_t aclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrtPhysicalMemProp *prop,
-                                  uint64_t flags) {
+    rtError_t rtMallocPhysical(rtDrvMemHandle* handle, size_t size, rtDrvMemProp_t* prop, uint64_t flags) {
       *handle = (rtDrvMemHandle) new uint8_t[8];
-      pg_type_local = prop->memAttr;
+      pg_type_local = prop->pg_type;
       return 0;
     }
     uint32_t pg_type_local = 0U;
   };
-  auto alc_runtime_stub = std::make_shared<AclRuntimeMock>();
-  ge::AclRuntimeStub::SetInstance(alc_runtime_stub);
+  auto alc_runtime_stub = std::make_shared<RuntimeMock>();
+  ge::RuntimeStub::SetInstance(alc_runtime_stub);
 
   auto mem_allocator1 =
       SessionMemAllocator<ExpandableActiveMemoryAllocator>::Instance().GetMemAllocator(0, 1, RT_MEMORY_HBM, kDrv1GPageSize);
@@ -8337,7 +8336,7 @@ TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GSuccess_CheckPgTy
   EXPECT_EQ(alc_runtime_stub->pg_type_local, ACL_MEM_HUGE);
 
   EXPECT_EQ(mem_allocator2->FreeMemory(), ge::SUCCESS);
-  ge::AclRuntimeStub::Reset();
+  ge::RuntimeStub::Reset();
 }
 
 TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GMallocSuccessThenFailed) {
@@ -8353,16 +8352,6 @@ TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GMallocSuccessThen
     aclError aclrtGetMemInfo(aclrtMemAttr attr, size_t *free_size, size_t *total) {
       *free_size = 64UL * 1024U * 1024U * 1024U;
       *total = 64UL * 1024U * 1024U * 1024U;
-      return 0;
-    }
-    rtError_t aclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrtPhysicalMemProp *prop,
-                                  uint64_t flags) {
-      pg_type_local = prop->memAttr;
-      ++call_count;
-      if (call_count == 2 && prop->memAttr == ACL_MEM_HUGE1G) {
-        return -1;
-      }
-      *handle = (rtDrvMemHandle) new uint8_t[8];
       return 0;
     }
     uint32_t call_count = 0U;
@@ -8404,17 +8393,6 @@ TEST_F(UtestDavinciModel, ExpandableActiveMemoryAllocator_Use1GMallocFailed_NotS
     aclError aclrtGetMemInfo(aclrtMemAttr attr, size_t *free_size, size_t *total) {
       *free_size = 64UL * 1024U * 1024U * 1024U;
       *total = 64UL * 1024U * 1024U * 1024U;
-      return 0;
-    }
-    rtError_t aclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrtPhysicalMemProp *prop,
-                                  uint64_t flags) {
-      pg_type_local = prop->memAttr;
-      size_local = size;
-      ++call_count;
-      if (prop->memAttr == ACL_MEM_HUGE1G) {
-        return -1;
-      }
-      *handle = (rtDrvMemHandle) new uint8_t[8];
       return 0;
     }
     uint32_t call_count = 0U;
