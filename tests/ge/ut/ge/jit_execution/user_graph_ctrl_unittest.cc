@@ -64,7 +64,8 @@ TEST_F(UserGraphControlUT, AddGraphInstance_Success) {
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
   CompileContext compile_context(graph_manager);
 
-  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager);
+  std::map<std::string, std::string> graph_options;
+  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager, graph_options);
   EXPECT_NE(ctrl, nullptr);
   EXPECT_EQ(ctrl->AddGraphInstance(), SUCCESS);
 
@@ -83,7 +84,8 @@ TEST_F(UserGraphControlUT, GetSetCompiledFlag_Success) {
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
   CompileContext compile_context(graph_manager);
 
-  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager);
+  std::map<std::string, std::string> graph_options;
+  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager, graph_options);
   EXPECT_NE(ctrl, nullptr);
   EXPECT_EQ(ctrl->AddGraphInstance(), SUCCESS);
 
@@ -104,7 +106,8 @@ TEST_F(UserGraphControlUT, AddGraphInstance_MultiThread_Success) {
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
   CompileContext compile_context(graph_manager);
 
-  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager);
+  std::map<std::string, std::string> graph_options;
+  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager, graph_options);
   EXPECT_NE(ctrl, nullptr);
   ThreadPool thread_pool("tset", 8);
   std::vector<std::future<Status>> futs;
@@ -136,7 +139,8 @@ TEST_F(UserGraphControlUT, RunGraphAsync_Success) {
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
   CompileContext compile_context(graph_manager);
 
-  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager);
+  std::map<std::string, std::string> graph_options;
+  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager, graph_options);
   EXPECT_NE(ctrl, nullptr);
   EXPECT_EQ(ctrl->AddGraphInstance(), SUCCESS);
 
@@ -169,7 +173,8 @@ TEST_F(UserGraphControlUT, RunGraphAsync_Failed) {
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
   CompileContext compile_context(graph_manager);
 
-  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager);
+  std::map<std::string, std::string> graph_options;
+  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager, graph_options);
   EXPECT_NE(ctrl, nullptr);
   EXPECT_EQ(ctrl->AddGraphInstance(), SUCCESS);
 
@@ -211,7 +216,8 @@ TEST_F(UserGraphControlUT, RunGraphAsync_MultiThread_MultiJitInstance_Success) {
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
   CompileContext compile_context(graph_manager);
 
-  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager);
+  std::map<std::string, std::string> graph_options;
+  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager, graph_options);
   EXPECT_NE(ctrl, nullptr);
   ThreadPool thread_pool("tset", 8);
   std::vector<std::future<Status>> futs;
@@ -288,7 +294,8 @@ TEST_F(UserGraphControlUT, RunGraphAsync_MultiThread_OneJitInstance_Success) {
   CompileContext compile_context(graph_manager);
 
   // one jit instance
-  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager);
+  std::map<std::string, std::string> graph_options;
+  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager, graph_options);
   EXPECT_NE(ctrl, nullptr);
   EXPECT_EQ(ctrl->AddGraphInstance(), SUCCESS);
 
@@ -355,7 +362,8 @@ TEST_F(UserGraphControlUT, RunGraphAsync_StaticShape_Success) {
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
   CompileContext compile_context(graph_manager);
 
-  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager);
+  std::map<std::string, std::string> graph_options;
+  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager, graph_options);
   EXPECT_NE(ctrl, nullptr);
   EXPECT_EQ(ctrl->AddGraphInstance(), SUCCESS);
 
@@ -387,7 +395,8 @@ TEST_F(UserGraphControlUT, RunGraphAsync_StaticShape_MultiThread_Success) {
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
   CompileContext compile_context(graph_manager);
 
-  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager);
+  std::map<std::string, std::string> graph_options;
+  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager, graph_options);
   EXPECT_NE(ctrl, nullptr);
   ThreadPool thread_pool("tset", 8);
   std::vector<std::future<Status>> futs;
