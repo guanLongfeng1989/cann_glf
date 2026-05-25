@@ -83,11 +83,11 @@ class MiniDAGStreamPassTest : public testing::Test {
 // --------------------
 
 /**
- * 场景 1-1: 设置 dag_multi_stream，pass 执行
+ * 场景 1-1: 设置 LoadBalance:8，pass 执行
  */
-TEST_F(MiniDAGStreamPassTest, Enable_WithDagMultiStream) {
+TEST_F(MiniDAGStreamPassTest, Enable_WithLoadBalanceMode) {
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "dag_multi_stream";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
 
   auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
@@ -178,7 +178,7 @@ TEST_F(MiniDAGStreamPassTest, Skip_WithoutOption) {
  */
 TEST_F(MiniDAGStreamPassTest, EndToEnd_DAGNodeProperties) {
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "dag_multi_stream";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
 
   auto compute_graph = gert::ShareGraph::BuildStaticAbsReluExpAddNodeGraph();
@@ -221,7 +221,7 @@ TEST_F(MiniDAGStreamPassTest, EndToEnd_DAGEdgeProperties) {
   logger.Reset();
 
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "dag_multi_stream";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
 
   auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
@@ -253,7 +253,7 @@ TEST_F(MiniDAGStreamPassTest, EndToEnd_DAGEdgeProperties) {
  */
 TEST_F(MiniDAGStreamPassTest, EndToEnd_DAGNodeEdgeRelations) {
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "dag_multi_stream";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
 
   auto compute_graph = gert::ShareGraph::BuildStaticAbsReluExpAddNodeGraph();
@@ -288,7 +288,7 @@ TEST_F(MiniDAGStreamPassTest, EndToEnd_DAGNodeEdgeRelations) {
  */
 TEST_F(MiniDAGStreamPassTest, EndToEnd_DAGNodeCostProperties) {
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "dag_multi_stream";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
 
   auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
@@ -326,7 +326,7 @@ TEST_F(MiniDAGStreamPassTest, EndToEnd_DAGNodeCostProperties) {
  */
 TEST_F(MiniDAGStreamPassTest, EndToEnd_CompleteGraphStructure) {
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "dag_multi_stream";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
 
   auto compute_graph = gert::ShareGraph::BuildStaticAbsReluExpAddNodeGraph();
@@ -359,7 +359,7 @@ TEST_F(MiniDAGStreamPassTest, EndToEnd_CompleteGraphStructure) {
  */
 TEST_F(MiniDAGStreamPassTest, EndToEnd_RefreshStreamIdsToGE) {
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "dag_multi_stream";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
 
   auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
@@ -390,7 +390,7 @@ TEST_F(MiniDAGStreamPassTest, EndToEnd_RefreshStreamIdsToGE) {
  */
 TEST_F(MiniDAGStreamPassTest, DirectCall_Success) {
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "dag_multi_stream";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
 
   auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
@@ -400,7 +400,7 @@ TEST_F(MiniDAGStreamPassTest, DirectCall_Success) {
   ASSERT_NE(ge_graph, nullptr);
 
   ge::StreamPassContext context(0);
-  auto ret = minidag::RunMiniDAGStreamPass(ge_graph, context);
+  auto ret = ge::RunMiniDAGStreamPass(ge_graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
 }
 
@@ -409,7 +409,7 @@ TEST_F(MiniDAGStreamPassTest, DirectCall_Success) {
  */
 TEST_F(MiniDAGStreamPassTest, DirectCall_NullGraph) {
   ge::StreamPassContext context(0);
-  auto ret = minidag::RunMiniDAGStreamPass(nullptr, context);
+  auto ret = ge::RunMiniDAGStreamPass(nullptr, context);
   EXPECT_EQ(ret, ge::FAILED);
 }
 
@@ -418,7 +418,7 @@ TEST_F(MiniDAGStreamPassTest, DirectCall_NullGraph) {
  */
 TEST_F(MiniDAGStreamPassTest, DirectCall_WithStreamContext) {
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "dag_multi_stream";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
 
   auto compute_graph = gert::ShareGraph::BuildStaticAbsReluExpAddNodeGraph();
@@ -428,7 +428,7 @@ TEST_F(MiniDAGStreamPassTest, DirectCall_WithStreamContext) {
   ASSERT_NE(ge_graph, nullptr);
 
   ge::StreamPassContext context(10);
-  auto ret = minidag::RunMiniDAGStreamPass(ge_graph, context);
+  auto ret = ge::RunMiniDAGStreamPass(ge_graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
 
   int64_t current_stream = context.GetCurrMaxStreamId();
@@ -440,7 +440,7 @@ TEST_F(MiniDAGStreamPassTest, DirectCall_WithStreamContext) {
  */
 TEST_F(MiniDAGStreamPassTest, DirectCall_DataNetOutputOnly) {
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "dag_multi_stream";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
 
   auto graph = std::make_shared<ge::Graph>("data_netoutput_only");
@@ -450,7 +450,7 @@ TEST_F(MiniDAGStreamPassTest, DirectCall_DataNetOutputOnly) {
   (void)graph->AddNodeByOp(netoutput_op);
 
   ge::StreamPassContext context(0);
-  auto ret = minidag::RunMiniDAGStreamPass(graph, context);
+  auto ret = ge::RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
 }
 
@@ -463,7 +463,7 @@ TEST_F(MiniDAGStreamPassTest, DirectCall_DataNetOutputOnly) {
  */
 TEST_F(MiniDAGStreamPassTest, Adapter_ControlEdgeConversion) {
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "dag_multi_stream";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
 
   auto graph = std::make_shared<ge::Graph>("control_edge_test");
@@ -500,7 +500,7 @@ TEST_F(MiniDAGStreamPassTest, Adapter_ControlEdgeConversion) {
  */
 TEST_F(MiniDAGStreamPassTest, Adapter_ControlEdgeNodeRelation) {
   std::map<std::string, std::string> options;
-  options["ge.autoMultistreamParallelMode"] = "dag_multi_stream";
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
   GetThreadLocalContext().SetGraphOption(options);
 
   auto graph = std::make_shared<ge::Graph>("control_edge_relation");
