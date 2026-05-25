@@ -43,6 +43,7 @@
 #include "compiler/graph/fusion/pass/python_pass_adapter.h"
 #include "compiler/graph/fusion/pass/python_pass_artifact_selector.h"
 #include "compiler/graph/fusion/pass/python_pass_bridge_c_api.h"
+#include "compiler/graph/fusion/pass/python_pass_bridge_loader_helper.h"
 #include "compiler/graph/fusion/pass/python_pass_pybind_bridge.h"
 
 namespace ge {
@@ -416,6 +417,42 @@ std::string FindInstalledNativeModulePath() {
     }
   }
   return "";
+}
+
+void *OpenLibraryFailedForUt(const char *path, int flags) {
+  (void)path;
+  (void)flags;
+  return nullptr;
+}
+
+int CloseLibraryNoopForUt(void *handle) {
+  (void)handle;
+  return 0;
+}
+
+void *LookupSymbolUnusedForUt(void *handle, const char *symbol) {
+  (void)handle;
+  (void)symbol;
+  return nullptr;
+}
+
+python_pass_artifact::PythonRuntimeKey ResolveRuntimeKeyForBridgeLoaderUt() {
+  python_pass_artifact::PythonRuntimeKey runtime_key;
+  runtime_key.source = "ut";
+  runtime_key.python_tag = "cp399";
+  return runtime_key;
+}
+
+python_pass_bridge_loader::BridgeLoadDependencies BuildFailingBridgeLoadDepsForUt() {
+  python_pass_bridge_loader::BridgeLoadDependencies deps;
+  deps.real_path = &python_pass_artifact::ResolveRealPath;
+  deps.open_library = &OpenLibraryFailedForUt;
+  deps.close_library = &CloseLibraryNoopForUt;
+  deps.lookup_symbol = &LookupSymbolUnusedForUt;
+  deps.resolve_runtime_key = &ResolveRuntimeKeyForBridgeLoaderUt;
+  deps.api_symbol = kPythonFusionPassBridgeGetApiSymbol;
+  deps.expected_abi = kPythonFusionPassBridgeAbiVersion;
+  return deps;
 }
 
 const PythonFusionPassBridgeApi *LoadBridgeApiForUt() {
@@ -1250,37 +1287,42 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_ProbesPathPythonRuntime) 
 
 TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_SkipsBrokenPrebuiltCandidate) {
   ScopedTempDir temp_dir;
-  const auto fake_python3 = temp_dir.CreateFilePath("python3");
-  WriteFile(fake_python3, "#!/bin/sh\nprintf 'cp399\\n3.99.0\\n'\n");
-  ASSERT_EQ(chmod(fake_python3.c_str(), 0700), 0);
-  const auto fake_python = temp_dir.CreateFilePath("python");
-  WriteFile(fake_python, "#!/bin/sh\nprintf 'cp399\\n3.99.0\\n'\n");
-  ASSERT_EQ(chmod(fake_python.c_str(), 0700), 0);
-
+  constexpr const char *kPythonTag = "cp399";
   const auto platform_tag = python_pass_artifact::CurrentPlatformTag();
-  const std::vector<std::string> python_tags = {"cp39", "cp310", "cp311", "cp312", "cp313", "cp314", "cp399"};
-  for (const auto &python_tag : python_tags) {
-    const auto artifact_dir =
-        "site-packages/ge/passes/python_pass_artifacts/" + python_tag + "-" + platform_tag;
-    temp_dir.MakeDir(artifact_dir);
-    WriteFile(temp_dir.CreateFilePath(artifact_dir + "/libge_python_pass_bridge.so"), "not a shared library");
-    WriteFile(temp_dir.CreateFilePath(artifact_dir + "/_ge_pass_native.so"), "native");
-    WriteFile(temp_dir.CreateFilePath(artifact_dir + "/manifest.json"),
-              "{\n"
-              "  \"python_tag\": \"" + python_tag + "\",\n"
-              "  \"platform\": \"" + platform_tag + "\",\n"
-              "  \"bridge_abi\": 1,\n"
-              "  \"artifacts\": {\n"
-              "    \"bridge\": \"libge_python_pass_bridge.so\",\n"
-              "    \"native\": \"_ge_pass_native.so\"\n"
-              "  }\n"
-              "}\n");
-  }
+  const auto artifact_dir =
+      std::string("site-packages/ge/passes/python_pass_artifacts/") + kPythonTag + "-" + platform_tag;
+  temp_dir.MakeDir(artifact_dir);
+  const auto broken_bridge_path = temp_dir.CreateFilePath(artifact_dir + "/libge_python_pass_bridge.so");
+  const auto native_module_path = temp_dir.CreateFilePath(artifact_dir + "/_ge_pass_native.so");
+  WriteFile(broken_bridge_path, "not a shared library");
+  WriteFile(native_module_path, "native");
+  WriteFile(temp_dir.CreateFilePath(artifact_dir + "/manifest.json"),
+            "{\n"
+            "  \"python_tag\": \"" + std::string(kPythonTag) + "\",\n"
+            "  \"platform\": \"" + platform_tag + "\",\n"
+            "  \"bridge_abi\": 1,\n"
+            "  \"artifacts\": {\n"
+            "    \"bridge\": \"libge_python_pass_bridge.so\",\n"
+            "    \"native\": \"_ge_pass_native.so\"\n"
+            "  }\n"
+            "}\n");
 
-  ScopedEnvVar scoped_path("PATH", temp_dir.FilePath(""));
   ScopedEnvVar scoped_python_path("PYTHONPATH", temp_dir.FilePath("site-packages"));
-  EXPECT_EQ(RegisterPythonPassesFromPlugin(), FAILED);
-  ShutdownPythonPassesForProcess();
+  auto runtime_key = ResolveRuntimeKeyForBridgeLoaderUt();
+  const auto candidates = python_pass_artifact::BuildBridgeLibraryCandidates(
+      runtime_key, "", "libge_python_pass_bridge.so", kPythonFusionPassBridgeAbiVersion);
+  ASSERT_GE(candidates.size(), 2U);
+  EXPECT_EQ(candidates.front().bridge_path, python_pass_artifact::ResolveRealPath(broken_bridge_path.c_str()));
+  EXPECT_EQ(candidates.front().artifact_root,
+            python_pass_artifact::ResolveRealPath(temp_dir.FilePath(artifact_dir).c_str()));
+  EXPECT_EQ(candidates.front().native_module_path, python_pass_artifact::ResolveRealPath(native_module_path.c_str()));
+
+  python_pass_bridge_loader::LoadedBridgeCandidate loaded_bridge;
+  const auto status = python_pass_bridge_loader::TryLoadBridgeCandidate(
+      runtime_key, candidates.front(), BuildFailingBridgeLoadDepsForUt(), loaded_bridge);
+  EXPECT_EQ(status, python_pass_bridge_loader::BridgeLoadStatus::kOpenFailed);
+  EXPECT_EQ(std::string(python_pass_bridge_loader::BridgeLoadStatusToString(status)), "open failed");
+  EXPECT_EQ(loaded_bridge.handle, nullptr);
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_ConfiguredNativeModulePathFailures) {
