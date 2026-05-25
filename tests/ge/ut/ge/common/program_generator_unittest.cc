@@ -147,6 +147,12 @@ struct Om2TaskInfo {
   uint32_t is_raw_address;
 };
 
+struct Om2L0ExceptionDumpInfo {
+  const char* op_name;
+  uint32_t need_assert_or_printf;
+  uint32_t arg_num;
+};
+
 __attribute__((weak)) int32_t ReportTaskInfo(uint32_t model_id,
                                               void* instance_handle,
                                               const struct Om2TaskInfo* task_info,
@@ -157,6 +163,12 @@ __attribute__((weak)) int32_t IsDataDumpEnabled(uint32_t model_id,
                                                       void* instance_handle,
                                                       const char* op_name,
                                                       uint8_t* is_data_dump);
+
+__attribute__((weak)) int32_t ReportL0ExceptionDumpInfo(uint32_t model_id,
+                                                           void* instance_handle,
+                                                           const struct Om2L0ExceptionDumpInfo* l0_info,
+                                                           const void* extended_attrs,
+                                                           size_t extended_attrs_size);
 )";
 }
 
@@ -200,6 +212,53 @@ aclError AssembleOm2TaskInfo(Om2TaskInfo *task_info, const char *op_name, const 
   task_info->task_type = task_type;
   task_info->stream = stream;
   task_info->is_raw_address = is_raw_address;
+  return ACL_SUCCESS;
+}
+
+constexpr uint64_t kOm2L0DescTypeShift = 56UL;
+constexpr uint64_t kOm2L0DescValueMask = 0x00FFFFFFFFFFFFFFUL;
+constexpr uint64_t kOm2L0DescPlaceholder = 1UL;
+constexpr uint64_t kOm2L0DescWorkspaceSize = 2UL;
+constexpr uint64_t kOm2L0DescShape = 3UL;
+constexpr uint64_t kOm2L0DescTilingData = 4UL;
+constexpr uint64_t kOm2L0DescFoldedCustom = 5UL;
+
+uint64_t BuildL0TensorSizeDesc(uint64_t size) {
+  return size & kOm2L0DescValueMask;
+}
+
+uint64_t BuildL0WorkspaceSizeDesc(uint64_t size) {
+  return (kOm2L0DescWorkspaceSize << kOm2L0DescTypeShift) | (size & kOm2L0DescValueMask);
+}
+
+uint64_t BuildL0PlaceholderDesc() {
+  return kOm2L0DescPlaceholder << kOm2L0DescTypeShift;
+}
+
+uint64_t BuildL0ShapeDesc(uint64_t value) {
+  return (kOm2L0DescShape << kOm2L0DescTypeShift) | (value & kOm2L0DescValueMask);
+}
+
+uint64_t BuildL0TilingDataDesc(uint64_t value) {
+  return (kOm2L0DescTilingData << kOm2L0DescTypeShift) | (value & kOm2L0DescValueMask);
+}
+
+uint64_t BuildL0FoldedCustomDesc(uint64_t value) {
+  return (kOm2L0DescFoldedCustom << kOm2L0DescTypeShift) | (value & kOm2L0DescValueMask);
+}
+
+aclError ReportOm2L0ExceptionDump(const char *op_name, uint32_t need_assert_or_printf,
+                                  const std::vector<uint64_t> &l0_arg_descs,
+                                  uint32_t model_id, void *instance_handle) {
+  if (ReportL0ExceptionDumpInfo == nullptr || instance_handle == nullptr || l0_arg_descs.empty()) {
+    return ACL_SUCCESS;
+  }
+  Om2L0ExceptionDumpInfo l0_info{};
+  l0_info.op_name = op_name;
+  l0_info.need_assert_or_printf = need_assert_or_printf;
+  l0_info.arg_num = static_cast<uint32_t>(l0_arg_descs.size());
+  OM2_CHK_STATUS(ReportL0ExceptionDumpInfo(model_id, instance_handle, &l0_info, l0_arg_descs.data(),
+                                           l0_arg_descs.size() * sizeof(uint64_t)));
   return ACL_SUCCESS;
 }
 
@@ -1514,9 +1573,10 @@ void AssembleLaunchConfig(LaunchKernelCfgHolder &holder, const LaunchKernelConfi
   holder.cfg.numAttrs = actual_cfg_num;
 }
 constexpr int64_t kDImEndFlag = std::numeric_limits<int64_t>::min();
-aclError KernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo *args_info, aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config) {
+aclError KernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo *args_info, aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config, const char *op_name, uint32_t need_assert_or_printf, const std::vector<uint64_t> &l0_arg_descs, uint32_t model_id, void *instance_handle) {
   OM2_CHK_NOTNULL(args_info);
   OM2_CHK_STATUS(memcpy_s(args_info->host_addr, args_info->size, io_addrs.data(), (io_addrs.size() * sizeof(uint64_t))));
+  OM2_CHK_STATUS(ReportOm2L0ExceptionDump(op_name, need_assert_or_printf, l0_arg_descs, model_id, instance_handle));
   OM2_CHK_STATUS(aclrtLaunchKernelV2(func_handle, block_dim, args_info->dev_addr, args_info->size, config, stream));
   return ACL_SUCCESS;
 }
@@ -1592,7 +1652,8 @@ aclError Om2Model::Load() {
   auto op2_ws0 = GET_ADDR(total_dev_mem_ptr_, 0);
   LaunchKernelCfgHolder op2_cfg_holder;
   AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
-  OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_input0, op2_input1, op2_output0, op2_ws0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
+  std::vector<uint64_t> op2_l0_arg_descs = {BuildL0TensorSizeDesc(200704UL), BuildL0TensorSizeDesc(200704UL), BuildL0TensorSizeDesc(200704UL), BuildL0WorkspaceSizeDesc(64UL)};
+  OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_input0, op2_input1, op2_output0, op2_ws0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg, "add1", 0U, op2_l0_arg_descs, model_id_, instance_handle_));
   OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 0U}, {&op2_input1, 8U}}, {{&op2_output0, 16U}}, {PtrToU64(op2_ws0)}, {64U}, 0U, stream_list_[0], model_id_, instance_handle_));
 
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
@@ -1749,9 +1810,10 @@ void AssembleLaunchConfig(LaunchKernelCfgHolder &holder, const LaunchKernelConfi
   holder.cfg.numAttrs = actual_cfg_num;
 }
 constexpr int64_t kDImEndFlag = std::numeric_limits<int64_t>::min();
-aclError KernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo *args_info, aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config) {
+aclError KernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo *args_info, aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config, const char *op_name, uint32_t need_assert_or_printf, const std::vector<uint64_t> &l0_arg_descs, uint32_t model_id, void *instance_handle) {
   OM2_CHK_NOTNULL(args_info);
   OM2_CHK_STATUS(memcpy_s(args_info->host_addr, args_info->size, io_addrs.data(), (io_addrs.size() * sizeof(uint64_t))));
+  OM2_CHK_STATUS(ReportOm2L0ExceptionDump(op_name, need_assert_or_printf, l0_arg_descs, model_id, instance_handle));
   OM2_CHK_STATUS(aclrtLaunchKernelV2(func_handle, block_dim, args_info->dev_addr, args_info->size, config, stream));
   return ACL_SUCCESS;
 }
@@ -1827,7 +1889,8 @@ aclError Om2Model::Load() {
   auto op2_ws0 = GET_ADDR(total_dev_mem_ptr_, 0);
   LaunchKernelCfgHolder op2_cfg_holder;
   AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
-  OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_input0, op2_input1, op2_output0, op2_ws0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
+  std::vector<uint64_t> op2_l0_arg_descs = {BuildL0TensorSizeDesc(200704UL), BuildL0TensorSizeDesc(200704UL), BuildL0TensorSizeDesc(200704UL), BuildL0WorkspaceSizeDesc(64UL)};
+  OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_input0, op2_input1, op2_output0, op2_ws0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg, "add1", 0U, op2_l0_arg_descs, model_id_, instance_handle_));
   OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 0U}, {&op2_input1, 8U}}, {{&op2_output0, 16U}}, {PtrToU64(op2_ws0)}, {64U}, 0U, stream_list_[0], model_id_, instance_handle_));
 
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
@@ -2003,9 +2066,10 @@ void AssembleLaunchConfig(LaunchKernelCfgHolder &holder, const LaunchKernelConfi
   holder.cfg.numAttrs = actual_cfg_num;
 }
 constexpr int64_t kDImEndFlag = std::numeric_limits<int64_t>::min();
-aclError KernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo *args_info, aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config) {
+aclError KernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo *args_info, aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config, const char *op_name, uint32_t need_assert_or_printf, const std::vector<uint64_t> &l0_arg_descs, uint32_t model_id, void *instance_handle) {
   OM2_CHK_NOTNULL(args_info);
   OM2_CHK_STATUS(memcpy_s(args_info->host_addr, args_info->size, io_addrs.data(), (io_addrs.size() * sizeof(uint64_t))));
+  OM2_CHK_STATUS(ReportOm2L0ExceptionDump(op_name, need_assert_or_printf, l0_arg_descs, model_id, instance_handle));
   OM2_CHK_STATUS(aclrtLaunchKernelV2(func_handle, block_dim, args_info->dev_addr, args_info->size, config, stream));
   return ACL_SUCCESS;
 }
@@ -2259,9 +2323,10 @@ void AssembleLaunchConfig(LaunchKernelCfgHolder &holder, const LaunchKernelConfi
   holder.cfg.numAttrs = actual_cfg_num;
 }
 constexpr int64_t kDImEndFlag = std::numeric_limits<int64_t>::min();
-aclError KernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo *args_info, aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config) {
+aclError KernelTaskDistribute(const std::vector<uint64_t> &io_addrs, ArgsInfo *args_info, aclrtFuncHandle func_handle, uint32_t block_dim, aclrtStream stream, aclrtLaunchKernelCfg *config, const char *op_name, uint32_t need_assert_or_printf, const std::vector<uint64_t> &l0_arg_descs, uint32_t model_id, void *instance_handle) {
   OM2_CHK_NOTNULL(args_info);
   OM2_CHK_STATUS(memcpy_s(args_info->host_addr, args_info->size, io_addrs.data(), (io_addrs.size() * sizeof(uint64_t))));
+  OM2_CHK_STATUS(ReportOm2L0ExceptionDump(op_name, need_assert_or_printf, l0_arg_descs, model_id, instance_handle));
   OM2_CHK_STATUS(aclrtLaunchKernelV2(func_handle, block_dim, args_info->dev_addr, args_info->size, config, stream));
   return ACL_SUCCESS;
 }
@@ -2345,7 +2410,8 @@ aclError Om2Model::Load() {
   Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
   LaunchKernelCfgHolder op2_cfg_holder;
   AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
-  OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_io_desc0, op2_io_desc1, op2_io_desc2, op2_shape_info0, op2_input0, op2_shape_info1, op2_input1, op2_shape_info2, op2_output0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
+  std::vector<uint64_t> op2_l0_arg_descs = {BuildL0PlaceholderDesc(), BuildL0PlaceholderDesc(), BuildL0PlaceholderDesc(), BuildL0ShapeDesc(6UL), BuildL0TensorSizeDesc(200704UL), BuildL0ShapeDesc(6UL), BuildL0TensorSizeDesc(200704UL), BuildL0ShapeDesc(6UL), BuildL0TensorSizeDesc(200704UL)};
+  OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_io_desc0, op2_io_desc1, op2_io_desc2, op2_shape_info0, op2_input0, op2_shape_info1, op2_input1, op2_shape_info2, op2_output0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg, "add1", 0U, op2_l0_arg_descs, model_id_, instance_handle_));
   OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 72U}, {&op2_input1, 128U}}, {{&op2_output0, 184U}}, {}, {}, 0U, stream_list_[0], model_id_, instance_handle_));
 
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));

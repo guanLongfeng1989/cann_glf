@@ -457,16 +457,14 @@ TEST(ExceptionDumpImplTest, BasicTest) {
     EXPECT_EQ(ret, SUCCESS);
 
     OpDescInfo opInfo{};
-    ret = impl.GetOpDescInfo(1, 1, opInfo);
-    EXPECT_EQ(ret, SUCCESS);
+    EXPECT_TRUE(impl.GetOpDescInfo(OpDescInfoId(1U, 1U), opInfo));
     EXPECT_EQ(std::string(opInfo.op_name), "test_op");
 }
 
 TEST(ExceptionDumpImplTest, GetOpDescInfoNotFoundTest) {
     ExceptionDumpImpl impl;
     OpDescInfo opInfo{};
-    Status ret = impl.GetOpDescInfo(999, 999, opInfo);  // 不存在的 task_id, stream_id
-    EXPECT_EQ(ret, FAILED);
+    EXPECT_FALSE(impl.GetOpDescInfo(OpDescInfoId(999U, 999U), opInfo));
 }
 
 TEST(ExceptionDumpImplTest, ClearTest) {
@@ -480,8 +478,27 @@ TEST(ExceptionDumpImplTest, ClearTest) {
     impl.Clear();
 
     OpDescInfo opInfo{};
-    Status ret = impl.GetOpDescInfo(1, 1, opInfo);
-    EXPECT_EQ(ret, FAILED);
+    EXPECT_FALSE(impl.GetOpDescInfo(OpDescInfoId(1U, 1U), opInfo));
+}
+
+TEST(ExceptionDumpImplTest, ReportL0ExceptionDumpInfoArgNumZeroSuccess) {
+    ModelDumpManager manager(1);
+    Om2L0ExceptionDumpInfo info{};
+    info.op_name = "test_op";
+    info.arg_num = 0U;
+
+    EXPECT_EQ(::ReportL0ExceptionDumpInfo(1U, &manager, &info, nullptr, 0U), SUCCESS);
+}
+
+TEST(ExceptionDumpImplTest, ReportL0ExceptionDumpInfoInvalidParamFailed) {
+    ModelDumpManager manager(1);
+    Om2L0ExceptionDumpInfo info{};
+    info.op_name = "test_op";
+    info.arg_num = 1U;
+
+    EXPECT_NE(::ReportL0ExceptionDumpInfo(1U, nullptr, &info, nullptr, 0U), SUCCESS);
+    EXPECT_NE(::ReportL0ExceptionDumpInfo(1U, &manager, nullptr, nullptr, 0U), SUCCESS);
+    EXPECT_NE(::ReportL0ExceptionDumpInfo(1U, &manager, &info, nullptr, 0U), SUCCESS);
 }
 
 // DataDumpImpl 测试

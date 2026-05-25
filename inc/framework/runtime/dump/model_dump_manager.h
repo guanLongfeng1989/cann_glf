@@ -34,6 +34,7 @@ class OverflowDumpImpl;
 using Om2Tensor = ::Om2Tensor;
 using Om2TaskIoEntry = ::Om2TaskIoEntry;
 using Om2TaskInfo = ::Om2TaskInfo;
+using Om2L0ExceptionDumpInfo = ::Om2L0ExceptionDumpInfo;
 
 // ============================================================
 //                  ModelDumpManager 内部结构体
@@ -80,6 +81,10 @@ class VISIBILITY_EXPORT ModelDumpManager {
   // Task 级信息接口
   // ========================================================================
   Status AddOm2TaskInfo(const Om2TaskInfo& task_info);
+
+  Status ReportOm2L0ExceptionDumpInfo(const Om2L0ExceptionDumpInfo& l0_info,
+                                      const uint64_t* arg_descs,
+                                      size_t arg_desc_num) const;
 
   Status IsDataDumpEnabled(const char* op_name, uint8_t* is_data_dump) const;
 
