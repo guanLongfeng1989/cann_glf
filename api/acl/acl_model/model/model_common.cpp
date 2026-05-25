@@ -14,6 +14,7 @@
 #include <cstring>
 #include <queue>
 #include <vector>
+#include "acl/acl_rt.h"
 #include "common/log_inner.h"
 #include "model_desc_internal.h"
 #include "framework/common/framework_types_internal.h"
@@ -397,11 +398,6 @@ ACL_FUNC_VISIBILITY aclError GetDims(const aclmdlDesc *const modelDesc, const Te
     return ACL_SUCCESS;
 }
 
-namespace {
-constexpr int32_t kMinStreamPriority = 0;
-constexpr int32_t kMaxStreamPriority = 7;
-}  // namespace
-
 static aclError AclMdlCheckPrioritySet(const void *value, size_t size) {
   ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(value);
   if (size != sizeof(int32_t)) {
@@ -413,9 +409,15 @@ static aclError AclMdlCheckPrioritySet(const void *value, size_t size) {
     return ACL_ERROR_INVALID_PARAM;
   }
   int32_t priority = *static_cast<const int32_t *>(value);
-  if (priority < kMinStreamPriority || priority > kMaxStreamPriority) {
-    ACL_LOG_ERROR("[SetAttr][Priority] Priority %d out of range [%d, %d]",
-                  priority, kMinStreamPriority, kMaxStreamPriority);
+  int32_t min_priority = 0;
+  int32_t max_priority = 0;
+  aclError ret = aclrtDeviceGetStreamPriorityRange(&min_priority, &max_priority);
+  if (ret != ACL_SUCCESS) {
+    ACL_LOG_ERROR("[SetAttr][Priority] Failed to get priority range, ret=%d", ret);
+    return ret;
+  }
+  if (priority < min_priority || priority > max_priority) {
+    ACL_LOG_ERROR("[SetAttr][Priority] Priority %d out of range [%d, %d]", priority, min_priority, max_priority);
     return ACL_ERROR_INVALID_PARAM;
   }
   return ACL_SUCCESS;
@@ -471,7 +473,7 @@ const AclMdlAttrHandler *AclMdlGetAttrHandler(aclmdlAttr attr) {
   return nullptr;
 }
 
-aclError AclMdlSetAttrHelper(const uint32_t *modelId, aclmdlAttr attr,
+aclError AclMdlSetAttrHelper(uint32_t *modelId, aclmdlAttr attr,
                               const void *attrValue, size_t valueSize)
 {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
@@ -487,7 +489,7 @@ aclError AclMdlSetAttrHelper(const uint32_t *modelId, aclmdlAttr attr,
     return handler->set(*modelId, attrValue, valueSize);
 }
 
-aclError AclMdlGetAttrHelper(const uint32_t *modelId, aclmdlAttr attr,
+aclError AclMdlGetAttrHelper(uint32_t *modelId, aclmdlAttr attr,
                               void *attrValue, size_t valueSize)
 {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);

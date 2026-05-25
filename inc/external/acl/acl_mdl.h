@@ -110,8 +110,8 @@ typedef enum {
 } aclmdlConfigAttr;
 
 typedef enum {
-    ACL_MDL_ATTR_PRIORITY = 0,
-    ACL_MDL_ATTR_RESERVED  // keep last
+    ACL_MDL_ATTR_PRIORITY = 1,
+    ACL_MDL_ATTR_END
 } aclmdlAttr;
 
 typedef enum {
@@ -906,7 +906,7 @@ ACL_FUNC_VISIBILITY aclError aclmdlUnload(uint32_t modelId);
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
-ACL_FUNC_VISIBILITY aclError aclmdlSetAttr(const uint32_t *modelId,
+ACL_FUNC_VISIBILITY aclError aclmdlSetAttr(uint32_t *modelId,
                                            aclmdlAttr attr,
                                            const void *attrValue,
                                            size_t valueSize);
@@ -923,7 +923,7 @@ ACL_FUNC_VISIBILITY aclError aclmdlSetAttr(const uint32_t *modelId,
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
-ACL_FUNC_VISIBILITY aclError aclmdlGetAttr(const uint32_t *modelId,
+ACL_FUNC_VISIBILITY aclError aclmdlGetAttr(uint32_t *modelId,
                                            aclmdlAttr attr,
                                            void *attrValue,
                                            size_t valueSize);
