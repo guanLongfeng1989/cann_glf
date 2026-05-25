@@ -470,7 +470,7 @@ TEST_F(TestModelCustomOpsHelper, load_custom_kernels_returns_success_when_partit
   OmFileLoadHelper load_helper;
   load_helper.is_inited_ = true;
   load_helper.model_contexts_.emplace_back(OmFileContext{});
-  EXPECT_EQ(model_helper.LoadCustomOps(load_helper), SUCCESS);
+  EXPECT_EQ(model_helper.LoadCustomOps(load_helper, nullptr), SUCCESS);
 }
 
 TEST_F(TestModelCustomOpsHelper, load_custom_kernels_loads_non_empty_partition_successfully) {
@@ -494,7 +494,7 @@ TEST_F(TestModelCustomOpsHelper, load_custom_kernels_loads_non_empty_partition_s
   g_deserialize_called_count = 0U;
   g_last_deserialize_bin_size = 0U;
   TestableModelHelper model_helper;
-  EXPECT_EQ(model_helper.LoadCustomOps(load_helper), SUCCESS);
+  EXPECT_EQ(model_helper.LoadCustomOps(load_helper, nullptr), SUCCESS);
   EXPECT_EQ(g_deserialize_called_count, 1U);
   EXPECT_EQ(g_last_deserialize_bin_size, serialized_bin.size());
 }
