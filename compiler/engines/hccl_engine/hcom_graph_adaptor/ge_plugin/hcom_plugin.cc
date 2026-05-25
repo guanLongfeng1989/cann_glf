@@ -24,7 +24,9 @@
 #include "op_hcom_comm.h"
 #include "hcom_log.h"
 #include "hcom_executor.h"
+#ifndef HCOM_EXECUTOR
 #include "hcom/hcom_graph_mc2.h"
+#endif
 
 namespace hccl {
 HcomPlugin::HcomPlugin()
