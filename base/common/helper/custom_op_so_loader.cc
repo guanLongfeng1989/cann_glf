@@ -261,7 +261,7 @@ Status CustomOpSoLoader::DlopenSoByFd(const int32_t mem_fd, void *&handle) const
   const std::string so_path = std::string(kProcFdPrefix) + std::to_string(mem_fd);
   const int32_t open_flag =
       static_cast<int32_t>(static_cast<uint32_t>(MMPA_RTLD_NOW) | static_cast<uint32_t>(MMPA_RTLD_GLOBAL));
-  ScopedOfflineCustomOpSoLoad offline_custom_op_so_load;
+  ScopedOfflineCustomOpSoLoadGuard offline_custom_op_so_load_guard;
 #ifdef GE_ENABLE_UT
   if (GetDlopenHookForTest() != nullptr) {
     GetDlopenHookForTest()();
