@@ -1,26 +1,32 @@
 # 静态 Shape 输入 H2D 分批并行拷贝设计
 
-## 设计文档检查结果
-
-- [x] 已按 `docs/guidelines/design_document_template.md` 覆盖目的、范围、需求、设计、性能、接口、兼容性、测试设计。
-- [x] 已按 `docs/guidelines/cross_feature_check.md` 分析静态 Shape、动态 Shape、动态 Shape 静态子图、离线、在线场景。
-- [x] 已加载并检查 `known_shape_executor.md`、`known_shape_runtime.md`、`zero_copy.md`、`stream_allocator.md`、`memory-constraints.md`、`rt2_runtime.md`，方案与现有静态执行、流分配、内存和 RT2 约束一致。
-
 ## 简介
 
 ### 目的
 
-本文描述静态 Shape 模型输入 H2D 分批并行拷贝的需求和设计，用于外部方案评审。目标是在模型存在大量 host 输入时，减少 `DavinciModel` 执行前全量输入拷贝导致的串行耗时。
+本文描述静态 Shape 模型输入 H2D 分批并行拷贝的需求和设计，用于外部方案评审。目标是在模型存在大量 host 输入时，减少模型执行前全量输入拷贝导致的串行耗时。
 
 ### 范围
 
-首期仅支持离线和在线静态 Shape v1 `DavinciModel` 执行流程，且仅处理 host 输入。动态 Shape 执行流程不在首期范围内，但编译期输入依赖分析需要设计为可复用模块，便于后续 RT2 lowering 或动态 Shape 静态子图消费。
+首期仅支持离线和在线静态 Shape v1 `DavinciModel` 执行流程，且仅处理 host 输入；该限制的背景见 [host-only 范围说明](#host-only-范围说明)。动态 Shape 执行流程不在首期范围内，但编译期输入依赖分析需要设计为可复用模块，便于后续 RT2 lowering 或动态 Shape 静态子图消费。
+
+### 概念说明
+
+- planned H2D：本特性接管并按计划调度的 host 输入到 device 输入内存的 H2D 拷贝；未纳入计划的输入仍走原有输入准备流程。
+- 拷贝批次（copy group）：运行时 H2D 调度和 record event 的基本单位，对应结构体中的 `InputCopyGroup`。一个批次可以包含多个模型输入，这些输入在同一阶段先发起 H2D；首期每个输入仍是独立 H2D，不要求输入之间的 host buffer 连续，也不要求目标 device slice 连续。它不是图上的 node group，也不是 stream 分组，也不是一次合并 memcpy。
+- copy stream：编译期追加的一条无模型 task stream，计入 `ATTR_MODEL_STREAM_NUM`，加载期进入 `stream_list_`，执行期由 host 侧 `LaunchPlannedInputH2D` 使用。它不承载模型 task，也不由 `rtModelExecute` 触发。
+- wait point：模型内部插入 `EventWait` 的位置，放在某个输入的 first consumer 之前，保证计算 task 真正读该输入前 H2D 已完成。
+- 一对多消费：同一个 Data/RefData 输出被多个下游节点读取。若这些下游节点最终落在多个 compute stream 上，每条 stream 都需要在本 stream 的最早读取 task 前插入 wait point。
+- feature OM：携带 `InputCopyPlanDef`、模型内 wait task 和显式 required feature 标记的 OM。没有任何输入进入优化计划时不生成 feature OM。
+- required feature 标记：写入 OM 的必需特性声明。加载器不支持该特性时必须拒绝加载，避免旧 runtime 只执行模型内 wait task、却不下发 planned H2D 和 record event。
+- 目标内存 slice：一个输入在模型 device 内存中的目标区域，用 `allocation_id + allocation_offset + size` 描述；这里的 offset 是 device 侧目标内存偏移，不是用户 host buffer 偏移。
+- 目标内存连续性：只用于后续性能优化判断，不是首期正确性条件。若同一批次内多个输入的目标 device slice 属于同一 `allocation_id`，且 `allocation_offset + size` 首尾相接，则认为目标 device slice 连续；但只要 host 侧输入 buffer 不连续，仍不能合成一次普通 H2D memcpy。首期不依赖连续性做合并拷贝。
 
 ## 总体概述
 
 ### 软件概述
 
-GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 task，执行阶段通过 `rtModelExecute` 触发设备侧任务链。当前 `DavinciModel::NnExecute` 在 `rtModelExecute` 前先调用 `CopyModelData` 完成输入 H2D，导致所有非零拷贝输入串行拷贝完成后才开始计算。
+GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 task，执行阶段通过 `rtModelExecute` 触发设备侧任务链。当前 `DavinciModel::NnExecute` 在 `rtModelExecute` 前先调用 `CopyModelData` 完成非 zero-copy 输入拷贝；对 host 输入表现为 H2D 串行拷贝，导致所有待拷贝 host 输入完成后才开始计算。
 
 ### 软件功能
 
@@ -28,25 +34,32 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 
 1. 编译期分析每个模型输入的 first consumer。
 2. 生成可序列化的 `InputCopyPlanDef`，记录每个输入要拷贝到的模型内存位置，以及模型内哪些计算流需要等待该输入就绪。
-3. 运行时把输入按最早被消费的时机划分为若干拷贝批次，在 GE 内部 copy stream 上异步发起 H2D。
+3. 编译期按最早被消费的时机划分拷贝批次；运行时按 `InputCopyPlanDef` 在 copy stream 上异步发起 planned H2D。
 4. 模型内部在 first consumer 前等待对应 event，使后续输入拷贝可与前序计算并行。
 
 ### 设计约束
 
-- 默认关闭，通过编译期 option 开启；加载执行阶段根据 OM 中的能力标记和 `InputCopyPlanDef` 决定是否启用。
+- 默认关闭，通过编译期 option 开启；加载执行阶段根据 OM 中的显式 required feature 标记和 `InputCopyPlanDef` 决定是否启用。
+- 编译期 option 表示允许生成 H2D overlap 优化计划，不表示强制优化所有输入；不满足优化条件的输入保留原有输入准备流程。
 - 不新增用户 API，不要求用户传入额外 stream。
-- 执行热路径不动态创建 stream/event，不做非必要日志和内存分配。
-- copy stream、event、plan 在模型加载阶段准备，随 `DavinciModel` 生命周期释放。
-- 首期不采用 H2D copy task 全下沉方案。当前 RTS 地址模式 memcpy 只支持 D2D 语义，不能把本次执行的用户 host 输入地址作为模型内 copy task 的 refresh src 直接完成 H2D。
-- 运行期 planned H2D 使用普通 `rtMemcpyAsync`/`rtMemcpyAsyncWithCfg` 的 `RT_MEMCPY_HOST_TO_DEVICE` 路径，由 GE 内部 copy stream 承载，不使用 `rtMemcpyAsyncPtr` 地址模式。
-- 若用户输入是普通 pageable host 内存，RT 可能把异步 H2D 退化为 stream 同步加同步拷贝，导致无法与计算 overlap，甚至引入额外同步开销；性能收益需要依赖输入内存可被 RT 识别为适合异步 H2D 的 host/pinned 内存。
-- 首期不支持 device 输入、zero-copy 输入、no-tiling 输入、控制流。对每个 host 输入，编译期必须能从图和 task 信息确认首个读取该输入 device 数据的下沉 task，并能在该 task 前插入参与 GenTask 和流分配的模型内 `EventWait`；否则直接编译失败，不生成带 wait task 的 OM。
+- `NnExecute` 每次调用不创建或销毁 stream/event，不做非必要日志和内存分配。
+- copy stream 和 event 在编译期进入模型资源计数，加载阶段通过现有 stream/event 创建流程统一创建，随 `DavinciModel` 生命周期释放。
+- 首期采用外部 copy stream + 模型内 `EventWait`，不采用 H2D copy task 全下沉方案；RTS 地址模式限制见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
+- 运行期 planned H2D 使用普通 H2D 异步拷贝路径，由 `InputCopyPlanDef` 中 `copy_stream_id` 对应的 stream 承载，不使用地址模式 memcpy。每次执行由 host 代码从本次 `InputData` 取得 host src，并根据当前模型输入 device 内存计算 device dst 后下发 H2D；接口细节见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
+- host 输入内存类型会影响异步 H2D 效果；普通 pageable/unregistered host 内存不作为预期收益场景，背景见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
+- 首期优化范围不覆盖 device 输入、zero-copy 输入、no-tiling 输入、控制流；device 输入与 zero-copy/copy-only 输入路径的关系见 [host-only 范围说明](#host-only-范围说明)。
+- 未纳入优化计划的输入继续走原有输入准备流程，不插入 `EventWait`，不写入 `InputCopyPlanDef`。对纳入计划的 host 输入，编译期必须确认首个读取该输入 device 数据的下沉 task，并能在该 task 前插入参与 GenTask 和流分配的模型内 `EventWait`；否则该输入不进入优化计划。若没有任何输入可纳入计划，则不生成 feature OM，模型保持原有输入准备流程。
 
 ### 假设和依赖关系
 
-- 用户输入均为 host 输入，且在模型执行完成前不会释放。
-- 允许在 feature OM 的模型 task 列表中新增 `EventWait` task，并配套 required feature/version 标记，避免旧 runtime 误加载。
-- 运行时可创建 GE 内部 copy stream，并通过 event 与模型内部 compute stream 建立依赖。
+- 纳入本特性优化计划的用户输入均为 host 输入，且在模型执行完成前不会释放。
+- 允许在 feature OM 的模型 task 列表中新增 `EventWait` task，并配套显式 required feature 标记；加载器必须先校验该标记，不支持时拒绝加载，避免旧 runtime 误加载。现有 version 字段不作为唯一兼容性保护。
+- 编译期可追加一条不承载模型 task 的 copy stream 资源，并将对应 stream 数、event 数和 wait task 一并写入 OM；加载期通过现有 `ATTR_MODEL_STREAM_NUM`、`ATTR_MODEL_EVENT_NUM` 资源流程统一创建 stream/event。
+
+## 评审项
+
+1. 编译期 option 名称、是否支持 `auto|force` 策略、阈值 option 名称和默认阈值属于接口评审项；本文暂按 `ge.compile.inputH2DOverlap` 和 `ge.compile.inputH2DOverlapMaxEvents` 描述。
+2. `required_feature` 和 `input_copy_plan` 的字段号、最终命名属于接口/序列化评审项；设计语义固定为“加载期先校验，不支持即失败”。
 
 ## 特性需求分析与设计
 
@@ -57,7 +70,7 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 ```text
 NnExecute
   -> CopyModelData
-     -> CopyInputForNoZeroCopy: 全量输入 H2D
+     -> CopyInputForNoZeroCopy: 非 zero-copy 输入拷贝，host 输入为 H2D，device 输入为 D2D
   -> rtModelExecute
   -> CopyOutputData
 ```
@@ -69,17 +82,19 @@ Build:
   -> 生成 InputCopyPlanBuilder 草案和 wait point
   -> 通过 StreamAllocator 分配 event 并插入 wait 节点
   -> wait 节点参与 GenTask 和后续流拆分
-  -> RefreshRealStream 后生成 InputCopyPlanDef
+  -> RefreshRealStream 后追加 copy stream 资源并生成 InputCopyPlanDef
   -> 模型序列化
 
 Load:
+  -> 检查显式 required feature 标记
+  -> 按模型 stream/event 资源计数统一创建 stream 和 event
   -> DavinciModel 解析 InputCopyPlanDef 为 InputCopyRuntimePlan
-  -> DavinciModel 创建内部 copy stream
 
 Execute:
   -> 刷新模型参数
-  -> 在 copy stream 上按拷贝批次 enqueue H2D
-  -> 每个拷贝批次的 H2D 后继续 enqueue record event
+  -> 原有输入准备路径处理未纳入 plan 的输入
+  -> 在 copy stream 上按拷贝批次 enqueue planned H2D
+  -> 每个 planned H2D 拷贝批次后继续 enqueue record event
   -> rtModelExecute
   -> compute stream 在 first consumer 前 wait event
 ```
@@ -88,32 +103,22 @@ Execute:
 
 #### Host 侧执行时序
 
-copy stream 不属于 `rtModelExecute` 触发的模型 stream 集合，因此 host 侧必须保证如下固定顺序：
+copy stream 占用一个模型 stream id，并由加载期统一创建到 `stream_list_` 中；但它不承载模型 task，不进入 `stream_to_first_task_id_`，也不应被 `aclmdlRIBindStream` 绑定为 `rtModelExecute` 触发的模型执行流。因此 host 侧必须保证如下固定顺序：
 
-1. `NnExecute` 先完成模型参数和地址刷新。
-2. `LaunchPlannedInputH2D` 在内部 copy stream 上按拷贝批次 enqueue H2D。copy stream 首期只有一个，同一批次内的 H2D 按输入顺序串行入队；该批次所有 H2D 入队后，再为需要等待该批次的 compute stream 逐个调用 `aclrtRecordEvent(event, copy_stream)`。
-3. 只有所有 H2D 和 record event 都成功入队后，才允许调用 `rtModelExecute`。
+1. `NnExecute` 先完成现有模型参数刷新；planned H2D 不依赖模型内 H2D copy task 地址刷新，而是在执行期由 host 代码获取本次 host src 和 device dst。
+2. 原有输入准备路径只处理未纳入 plan 的输入，保证这些输入在 `rtModelExecute` 前已就绪；纳入 plan 的输入必须从原有路径跳过，避免重复拷贝。
+3. `LaunchPlannedInputH2D` 根据 `copy_stream_id` 从 `stream_list_` 取得 copy stream，并按拷贝批次 enqueue planned H2D。一个批次可以包含多个模型输入；首期不把这些输入合成一次 memcpy，而是对每个输入分别用本次 `InputData` 的 host src 和该输入对应的 device dst 发起独立 H2D。copy stream 首期只有一个，同一批次内的 H2D 按输入顺序串行入队；该批次所有 planned H2D 入队后，再为需要等待该批次的 compute stream 逐个调用 `aclrtRecordEvent(event, copy_stream)`。
+4. 只有未纳入 plan 的输入拷贝完成，且所有 planned H2D 和 record event 都成功入队后，才允许调用 `rtModelExecute`。
 
-`rtModelExecute` 不插入到 copy stream 队列中间。host 侧先把所有 H2D 和 record event 入队到 copy stream，再调用一次 `rtModelExecute` 触发模型 stream。设备侧执行时，copy stream 和模型 compute stream 独立调度：compute stream 执行到某批次对应的 `EventWait` 前会阻塞；该批次 record event 完成后 wait 放行；copy stream 则继续执行后续批次 H2D。因此，首期收益来自“后续批次 H2D 与已放行 compute 的并行”，不是来自多个 H2D 之间并行。
+`rtModelExecute` 不插入到 copy stream 队列中间。host 侧先让未纳入 plan 的输入走完原有输入准备流程，再把所有 planned H2D 和 record event 入队到 copy stream，最后调用一次 `rtModelExecute` 触发模型 stream。设备侧执行时，copy stream 和模型 compute stream 独立调度：compute stream 执行到某批次对应的 `EventWait` 前会阻塞；该批次 record event 完成后 wait 放行；copy stream 则继续执行后续批次 H2D。因此，首期收益来自“后续批次 H2D 与已放行 compute 的并行”，不是来自多个 H2D 之间并行。
 
-模型 task 仍然在 build/GenTask 阶段确定，本方案只新增模型内的 `EventWait` task。这里的 record event 不作为 `EventRecordTaskInfo` 写入模型 task 列表，而是和本次 H2D 一样，在每次 `NnExecute` 中由 host 调用 `aclrtRecordEvent(event, copy_stream)` 入队到内部 copy stream。这样做的原因是 record 必须排在本次 H2D 之后，而 H2D 的源地址来自本次执行的用户输入，只能在执行期确定。设备侧 compute stream 如果先执行到模型内 `EventWait`，会等待 copy stream 上对应 record event 完成，不会读取未完成拷贝的数据。
+模型 task 仍然在 build/GenTask 阶段确定，本方案只新增模型内的 `EventWait` task。这里的 record event 不作为 `EventRecordTaskInfo` 写入模型 task 列表，而是和本次 H2D 一样，在每次 `NnExecute` 中由 host 调用 `aclrtRecordEvent(event, copy_stream)` 入队到 copy stream。这样做的原因是 record 必须排在本次 H2D 之后，而 H2D 的源地址来自本次执行的用户输入，只能在执行期确定。设备侧 compute stream 如果先执行到模型内 `EventWait`，会等待 copy stream 上对应 record event 完成，不会读取未完成拷贝的数据。
 
 如果任一 H2D 或 record event 入队失败，`NnExecute` 不调用 `rtModelExecute`，模型计算不会启动。此时需要清理本次已经入队到 copy stream 的 H2D/record event，见“错误处理”。
 
-#### RTS 接口限制与方案选择
+#### 方案选择边界
 
-首期选择“外部 copy stream + 模型内 EventWait”的原因是 RTS 当前缺少可直接下沉的 refreshable H2D copy task 语义。
-
-GE 现有 `MemcpyAsyncTaskInfo` 的地址刷新能力是面向逻辑地址刷新建立的。当 task 进入地址刷新模式时，GE 会把 memcpy kind 切换为 `RT_MEMCPY_ADDR_DEVICE_TO_DEVICE`，即 RTS 地址模式 memcpy。RTS 侧 `rtMemcpyAsyncPtr` 只接受 `RT_MEMCPY_ADDR_DEVICE_TO_DEVICE`，内部 copy type 是 `RT_MEMCPY_ADDR_D2D_SDMA`，能力位和代码路径均按 D2D addr async 处理；该模式要求二级地址描述符位于 device 内存，不能表达“src 是本次执行用户传入的 host 指针、dst 是模型 device 输入 slice”的 H2D 拷贝。
-
-因此，全下沉方案在当前 RTS 能力下有两个问题：
-
-1. 若直接把用户 host 指针写入地址模式 memcpy 描述符，RTS 语义不匹配，不能作为可靠设计。
-2. 若为了适配地址模式先把用户输入拷到 GE 管理的 host staging buffer 或 device 可见中转区，再由模型内 copy task 拷贝，会新增一次 H2H 或中转拷贝，可能抵消本特性的性能收益。
-
-本设计采用普通 H2D 异步拷贝接口：ACL 层对应 `aclrtMemcpyAsync(..., ACL_MEMCPY_HOST_TO_DEVICE, copy_stream)`，RTS 层对应 `rtMemcpyAsync`/`rtMemcpyAsyncWithCfg(..., RT_MEMCPY_HOST_TO_DEVICE, copy_stream)`。该路径语义上支持 host src 和 device dst，适合在执行期直接使用用户本次输入地址。模型内只下沉 `EventWait`，等待 copy stream 上本次 H2D 后 record 的 event。
-
-后续如果 RTS 提供 `ADDR_HOST_TO_DEVICE` 或等价的 refreshable H2D 地址模式，并明确支持用户 host 指针作为源地址，则可以重新评估全下沉 copy task 方案。
+首期选择“外部 copy stream + 模型内 `EventWait`”：H2D 由 `DavinciModel` 在执行期根据本次 host 输入地址下发，模型 task 只负责在 first consumer 前等待。H2D copy task 全下沉、device copy-only 输入 D2D 下沉等扩展方向见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制) 和 [host-only 范围说明](#host-only-范围说明)。
 
 #### 编译落点与任务生成时序
 
@@ -139,9 +144,10 @@ GraphBuilder:
 1. `InputCopyPlanBuilder` 草案和 wait point 请求放在 `BuildModelForGetTask` 中 `CompileSingleOp` 之后、`InsertSyncNodesByLogicStream` 之前。此时逻辑流、输入输出 offset 和算子 task 属性已基本稳定，可以分析 first consumer；analyzer 只登记外部 copy wait 请求，不直接分配 event id。
 2. 模型侧只生成 `EventWait` task，不在首版生成 H2D copy task。wait 节点必须在第一次 `GetTaskInfo` 前进入图，保证对应 task 参与正常 GenTask 和后续物理流拆分计数。
 3. 外部 copy wait 请求交给 `StreamAllocator` 统一生成 wait 节点和 event id，并标记为不可被普通同步 event 复用。这样 event id 连续性、`ATTR_MODEL_EVENT_NUM` 和现有同步节点生成流程保持一致。
-4. `InputCopyPlanDef` 生成放在 `RefreshRealStream` 之后、模型序列化之前。物理流拆分可能刷新 stream/event 信息，序列化 plan 时必须通过 wait 节点回查最终 event id、stream id 和 wait 节点绑定关系。
+4. `RefreshRealStream` 后追加一条无模型 task 的 copy stream 资源，更新 `ATTR_MODEL_STREAM_NUM`，并在 `InputCopyPlanDef` 中记录 `copy_stream_id`。该 stream 不参与 GenTask，不进入模型 first task 绑定关系，只用于 `NnExecute` host 侧下发 H2D 和 record event。
+5. `InputCopyPlanDef` 生成放在 `RefreshRealStream` 之后、模型序列化之前。物理流拆分可能刷新 stream/event 信息，序列化 plan 时必须通过 wait 节点回查最终 event id、stream id 和 wait 节点绑定关系，并写入最终 `copy_stream_id`。
 
-因此，插入点不是逻辑流分配之前，也不是 GenTask 之后。前者会扰动流分配结果；后者会绕过流拆分的 task 计数，带来单流 task 数、`op_index`、`event_num` 与最终模型不一致的风险。
+因此，wait 插入点不是逻辑流分配之前，也不是 GenTask 之后。前者会扰动流分配结果；后者会绕过流拆分的 task 计数，带来单流 task 数、`op_index`、`event_num` 与最终模型不一致的风险。copy stream 只在物理 stream 稳定后追加资源计数，不反向参与流拆分。
 
 ### 功能需求
 
@@ -154,16 +160,16 @@ GraphBuilder:
 1. 从每个模型输入节点的输出 anchor 向后遍历。
 2. 对无 device task 的 GE Local/NoTask 节点、仅改元数据节点、已确认不读取输入 device 数据的透传节点继续向后追踪，不能把这类节点直接当作 first consumer。
 3. 对生成 device task 的节点，结合最终 task 信息确认该 task 是否会读取该输入数据；只要会读取，就按真实 consumer 处理。
-4. 若一个输入 fanout 到多个 consumer stream，则分别找到每条 stream 上最早读取该输入的 task，并为每条 stream 生成 wait point；同一 stream 上只保留最早 consumer。
+4. 若一个输入被多个下游节点消费，并且这些消费者落在多个 consumer stream 上，则分别找到每条 stream 上最早读取该输入的 task，并为每条 stream 生成 wait point；同一 stream 上只保留最早 consumer。
 5. 生成 `InputCopyPlanBuilder` 草案，记录 input、目标内存 slice、拷贝批次和 wait point。
 
 输出：编译产物中的 `InputCopyPlanDef`，以及模型 task 中新增的 wait event 信息。分析结果先以 wait 节点绑定关系保存，待 `RefreshRealStream` 后再落最终 stream/event id。
 
-首期不按算子 type 做宽泛透传白名单。`Identity`、`Reshape` 只有在已被优化成无 device task 或明确不读输入 device 数据时才跳过；`Cast`、`Transpose` 等只要生成 device task，就按真实 consumer 处理。单输出多引用、多 stream 并发消费属于必须支持的正常 fanout 场景，不属于不支持场景。
+首期不按算子 type 做宽泛透传白名单。`Identity`、`Reshape` 只有在已被优化成无 device task 或明确不读输入 device 数据时才跳过；`Cast`、`Transpose` 等只要生成 device task，就按真实 consumer 处理。单输出多引用、多 stream 并发消费属于必须支持的正常一对多消费场景，不属于不支持场景。
 
-首期也不限定 first consumer 必须是 AICore 节点。只要 analyzer 能确认某个 task 会读取该输入的 device 数据，并且能在该 task 所在 stream 的消费点前插入 `EventWait`，就可以作为 first consumer。AICPU、HCCL 或其他系统 task 不按类型直接排除；只有在完成上述追踪后仍无法把输入依赖映射到确定的模型 task，或无法保证 `EventWait` 插在该 task 读取输入之前时，才按“不支持路径”处理并编译失败。
+首期也不限定 first consumer 必须是 AICore 节点。只要 analyzer 能确认某个 task 会读取该输入的 device 数据，并且能在该 task 所在 stream 的消费点前插入 `EventWait`，就可以作为 first consumer。AICPU、HCCL 或其他系统 task 不按类型直接排除；只有在完成上述追踪后仍无法把输入依赖映射到确定的模型 task，或无法保证 `EventWait` 插在该 task 读取输入之前时，才把该输入排除在优化计划外，保持原有输入准备流程。
 
-无法映射或无法保证 wait 位置的场景是兜底保护，不包括常规 fanout、透传或融合。典型场景包括：
+无法映射或无法保证 wait 位置的场景是兜底保护，不包括常规一对多消费、透传或融合。典型场景包括：
 
 - 输入进入 opaque 子图、自定义 engine cluster 或外部编译产物，外层图无法获取内部首个读取输入的模型 task，且内部没有回传可用于插 wait 的 consumer 信息。
 - 某个模型 task 由多个原图节点合并生成，但 task 信息中缺少可回溯的 op/node 标识或输入读集合，无法证明它是否读取该模型输入。
@@ -177,14 +183,18 @@ GraphBuilder:
 
 处理：
 
-1. 对 plan 中支持优化的输入，按拷贝批次在内部 copy stream 上发起异步 H2D。
-2. 批次内输入逐个或批量提交 H2D；小输入的合并或批量化作为性能优化策略，不影响正确性。
-3. 在每个拷贝批次的 H2D 之后 enqueue 对应的 record event。
-4. 编译期开关开启后要求目标输入均可被 plan 覆盖；加载或执行阶段发现 plan 与模型不一致时直接报错。
+1. 每个输入必须且只能有一个准备责任方：纳入 plan 的输入由 planned H2D 负责，未纳入 plan 的输入由原有输入准备路径负责，不能漏处理，也不能重复拷贝。
+2. 对未纳入 plan 的输入，沿用原有输入准备路径，保证没有 wait 保护的 consumer 在 `rtModelExecute` 后也能直接读取已就绪数据。
+3. 对 plan 中支持优化的输入，跳过原有输入准备路径中的 H2D 拷贝，按拷贝批次在 `copy_stream_id` 对应的 stream 上发起异步 H2D。
+4. 同一个 `input_index` 在 `InputCopyPlanDef` 中只能归属一个拷贝批次，执行期只发起一次 planned H2D；单输出多引用只增加 wait point/event，不增加 H2D 次数。
+5. 批次是调度单位，不是连续内存拷贝单位。批次内每个输入默认独立 H2D：host src 来自该输入本次用户传入的 buffer，device dst 来自该输入在模型 feature map 内的目标 slice。输入之间的 host buffer 和 device slice 都不要求连续。
+6. 在每个拷贝批次的 H2D 之后 enqueue 对应的 record event。
+7. 加载或执行阶段发现 plan 与模型不一致时直接报错，不能静默忽略已经下沉的 wait task。
+8. 每次执行在 copy stream 上 enqueue 的 H2D 和 record event 总数必须满足资源上限；该上限在编译期作为 plan 准入条件检查，执行期 enqueue 失败时按运行时错误处理。
 
 输出：模型输入数据按依赖就绪，供模型内部 first consumer 消费。
 
-RTS 通过指针属性判断 host 输入是否适合异步 H2D：`aclrtMallocHost` 申请的 host 内存，以及通过 `aclrtHostRegister`/`aclrtHostRegisterV2` 注册后的 host 内存，会被识别为 host/registered 内存；普通 `malloc/new` 内存可能被识别为 unregistered/pageable；`aclrtMalloc` 申请的是 device 内存，不属于 host 输入 H2D 场景。如果 RT 在执行期判断用户 host 输入属于 pageable/unregistered 内存，普通 H2D 异步接口可能退化为同步拷贝以避免异步访问 pageable 内存风险。该场景下 copy stream 上的 H2D 无法与模型计算有效 overlap，且可能额外引入 stream 同步开销。首期不在 GE 内部额外 staging 普通 host 内存，性能基准和用户资料需要明确建议使用 RT 可识别的 pinned/registered host 输入内存。
+host 输入内存需要适合异步 H2D 才能稳定获得 overlap；pageable/unregistered host 内存的退化风险见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
 
 #### 拷贝批次划分策略
 
@@ -192,11 +202,13 @@ RTS 通过指针属性判断 host 输入是否适合异步 H2D：`aclrtMallocHos
 
 1. 对每个输入计算 `earliest_consumer_topo_id`，即该输入所有 first consumer 中最早的拓扑位置。
 2. 按 `earliest_consumer_topo_id` 从小到大排序输入。
-3. 初始批次按相同 `earliest_consumer_topo_id` 归并；若 event 数量超限或批次过碎，再合并相邻批次。
-4. 合并批次只能让部分输入更早 enqueue H2D 或让较早输入的 ready event 变晚，不能改变正确性；合并后仍按最终批次顺序在 copy stream 上入队。
-5. 首批次为最早 consumer 对应的批次。若首批次字节数占 planned input 总字节数比例过高，或首个 consumer 离模型入口过近，则认为 overlap 收益不足，编译期直接报错，不生成 feature OM。
+3. 初始批次按相同 `earliest_consumer_topo_id` 归并；若 event 数量超限或批次过碎，再合并相邻批次。这里的“合并批次”只是把多个调度批次合成一个更大的调度批次，不表示把多个输入合成一次连续 memcpy。
+4. 合并批次只能让部分输入更早 enqueue H2D 或让较早输入的 ready event 变晚，不能改变正确性；合并后仍按最终批次顺序在 copy stream 上入队，批次内每个输入仍独立下发 H2D。
+5. 首批次为最早 consumer 对应的批次。若首批次字节数占 planned input 总字节数比例过高，或首批次的 wait point 对应模型最前面的可执行 task，则认为 overlap 收益不足，不生成 feature OM，模型保持原有输入准备流程。
 
-阈值使用编译期可获得的代理指标，例如 input 字节数、首批次字节占比、first consumer 拓扑距离、批次数和新增 event 数。具体默认值需在接口评审和性能基准后确定。
+这里的“最前面的可执行 task”不是指图上的 Data 输入节点，而是指模型 task list 中 `rtModelExecute` 触发后最早会执行的计算或系统 task。Data/RefData 本身通常不生成设备 task；如果首个 wait point 已经挡在模型最早的可执行 task 前，模型启动后会立即等待首批 H2D，缺少可用于遮盖首批拷贝的前序计算。
+
+阈值使用编译期可获得的代理指标，例如 input 字节数、首批次字节占比、first consumer 对应 task index、批次数和新增 event 数。默认值不影响正确性，按接口评审和性能基准结论落入实现和用户资料。
 
 #### 局部等待
 
@@ -210,14 +222,94 @@ RTS 通过指针属性判断 host 输入是否适合异步 H2D：`aclrtMallocHos
 
 输出：compute stream 在使用输入前等待对应 H2D 完成。
 
-由于 `EventWaitTaskInfo` wait 后会 reset event，不能让多个 compute stream 共享同一个被 wait/reset 的 event。新增 event 数量按下式估算：
+批次 event 的语义是“这个批次内所有 planned H2D 都已完成”，不是“某一个 input 已完成”。因此同一个 compute stream 上，若一个批次包含 `input0/input1/input2`，且这些输入最终都在 stream 0 上被消费，首期可以只在该 stream 最早读取这批输入的位置插入一个 wait：
 
 ```text
-new_event_count = sum(distinct consumer streams per copy batch)
-new_event_count <= copy_batch_count * model_stream_num
+copy stream:
+  h2d(input0)
+  h2d(input1)
+  h2d(input2)
+  record(event_g0_s0)
+
+compute stream 0:
+  wait(event_g0_s0)
+  task_a(read input0)
+  ...
+  task_b(read input1)
+  ...
+  task_c(read input2)
 ```
 
-编译期需要设置硬上限，例如 `ge.compile.inputH2DOverlapMaxEvents`。当批次合并后仍超过上限时，编译失败。
+这里一个 `record(event_g0_s0)` 就够，是因为它排在三个 H2D 之后；`wait(event_g0_s0)` 通过后可以证明 `input0/input1/input2` 都已 ready。`task_b`、`task_c` 在同一条 compute stream 上晚于 `task_a`，由 stream 顺序保证它们也晚于这个 wait，不需要再各自插 wait。
+
+如果不做批次合并，而是每个 input 独立成组，同一条流上会变成：
+
+```text
+copy stream:
+  h2d(input0)
+  record(event_0_s0)
+  h2d(input1)
+  record(event_1_s0)
+  h2d(input2)
+  record(event_2_s0)
+
+compute stream 0:
+  wait(event_0_s0)
+  task_a(read input0)
+  ...
+  wait(event_1_s0)
+  task_b(read input1)
+  ...
+  wait(event_2_s0)
+  task_c(read input2)
+```
+
+这样 event record 和 EventWait 数量都更高。批次合并减少的是同步点数量，不减少 H2D 次数；组内输入仍然是独立 H2D。
+
+这个优化也有代价：第一个例子里 `task_a` 只读取 `input0`，但它会被 `input1/input2` 的 H2D 一起阻塞。因此只有当这些输入的 first consumer 足够接近、输入较小、或 event/wait 数量需要受控时才合并批次；否则会降低 overlap。收益准入和批次合并阈值就是为了避免把不该等在一起的输入强行放进同一个 group。
+
+如果一个批次被多个 compute stream 消费，则每个 consumer stream 仍需要自己的 event 和 wait：
+
+```text
+copy stream:
+  h2d(input0)
+  h2d(input1)
+  record(event_g0_s0)
+  record(event_g0_s1)
+
+compute stream 0:
+  wait(event_g0_s0)
+  task_a(read input0)
+
+compute stream 1:
+  wait(event_g0_s1)
+  task_b(read input1)
+```
+
+这里不能让 stream 0 和 stream 1 共享同一个 event，原因见下文 `EventWaitTaskInfo::Distribute` 的 reset 语义。
+
+当前 `EventWaitTaskInfo::Distribute` 会在等待流上依次下发 `aclrtStreamWaitEvent(event)` 和 `aclrtResetEvent(event, stream)`，因此模型内一个 `EventWait` task 实际包含 wait 和 reset 两个运行时动作。这里不需要额外新增 reset task，也不是要求设计 record/wait/reset 三类模型 task。
+
+但这个语义要求同一个 event 不能被多个 compute stream 共享：如果多个 stream 等同一个 event，其中一个 stream 的 wait 通过后可能先执行 reset，另一个 stream 后续再 wait 同一个 event 时就可能等待不到本次 record。为避免跨 stream reset 竞争，同一拷贝批次被多个 compute stream 消费时，需要在 copy stream 上为每个 consumer stream 分别 record 一个独立 event。新增 event 数量按下式估算：
+
+```text
+new_event_count = sum(|unique_wait_streams(group)| for group in copy_groups)
+new_event_count <= copy_group_count * compute_stream_num
+```
+
+含义是：每个拷贝批次 `group` 可能被一个或多个 compute stream 首次消费；由于每个 consumer stream 需要独立 event，所以该批次新增 event 数等于这个批次涉及的去重 consumer stream 数。所有批次求和就是本特性新增 event 数。上界里 `compute_stream_num` 表示承载模型 task 的 stream 数，不包含 copy stream；一个批次最多被所有 compute stream 消费，因此得到 `copy_group_count * compute_stream_num`。
+
+编译期可以知道是否超限。原因是 wait point 在 `RefreshRealStream` 后回填最终 stream/event 信息，序列化 `InputCopyPlanDef` 前已经知道 copy group 数、每个 group 的 consumer stream 集合、已有 `ATTR_MODEL_EVENT_NUM` 和本特性新增 event 数。编译期用 `new_event_count` 以及最终 event 总数对比实现硬上限和 option 上限，例如 `ge.compile.inputH2DOverlapMaxEvents`；超限时先合并相邻批次，合并后仍超限则不生成 feature OM，模型保持原有输入准备流程。
+
+copy stream 上的 H2D 和 record event 不属于模型 task list，也不参与 `StreamAllocator` 基于模型 task 数的单流拆分。因此还需要单独控制每次执行在 copy stream 上的动态入队数量：
+
+```text
+planned_h2d_call_count = sum(|inputs(group)| for group in copy_groups)
+record_event_count = new_event_count
+copy_stream_enqueue_count = planned_h2d_call_count + record_event_count
+```
+
+首期每个 planned input 对应一次 H2D，所以 `planned_h2d_call_count` 等于纳入 plan 的输入数；每个独立 event 需要在 copy stream 上 record 一次，所以 `record_event_count` 等于 `new_event_count`。编译期需要用 `copy_stream_enqueue_count` 对比保守硬上限和配置上限。实现上优先复用现有 normal stream task 上限查询能力，例如 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 的同源结果；若编译期无法获得可靠上限，则使用保守默认值或不生成 feature OM。若超过上限，先合并相邻批次以减少 record event 数；合并后仍超限，或仅 H2D 调用数已经超过上限，则不生成 feature OM，模型保持原有输入准备流程。`force` 策略也不能绕过这类资源硬上限。
 
 ### 非功能需求
 
@@ -231,11 +323,11 @@ analyzer、plan 序列化、runtime H2D 调度、event wait 插入分别测试�
 
 #### 可移植性
 
-不按芯片类型分支。若 RTS/ACL 接口能力存在平台差异，编译或加载阶段通过能力检测直接报错，不生成或不执行不完整的优化模型。
+不按芯片类型分支。若 RTS/ACL 接口能力存在平台差异，编译阶段能力不足时不生成 feature OM，普通模型仍走原有输入准备流程；加载阶段遇到当前 runtime 不支持的 feature OM 时必须加载失败，不能降级成普通 OM 执行。
 
 #### 可靠性
 
-stream/event 创建失败、feature OM 缺少 plan、unsupported 输入、H2D enqueue 失败均直接报错。异步执行要求输入生命周期覆盖模型执行全过程。
+携带本特性 required feature 或 wait task 的 OM，如果 `InputCopyPlanDef` 缺失、`copy_stream_id` 或 event 索引非法、stream/event 创建失败，加载阶段直接报错；planned H2D enqueue 失败时执行阶段直接报错。单个输入不满足优化条件不属于错误，该输入继续走原有输入准备流程。异步执行要求输入生命周期覆盖模型执行全过程。
 
 ### 特性交叉分析
 
@@ -243,8 +335,8 @@ stream/event 创建失败、feature OM 缺少 plan、unsupported 输入、H2D en
 | --- | --- | --- |
 | 静态 Shape | 适用 | 首期主场景，影响 v1 `DavinciModel` 输入 H2D 和模型内部 event wait。 |
 | 动态 Shape | 不适用 | 首期不改 runtime/v2 执行，仅要求编译期 analyzer 可复用。 |
-| 动态 Shape 静态子图 | 暂不适用 | 后续若启用，需确认 `DavinciModelCreate`/`DavinciModelCreateV2` 是否传递 plan。 |
-| 离线场景（atc 编译） | 适用 | 编译期 option 开启后 OM 需携带 plan、wait event 信息和 required feature/version 标记。 |
+| 动态 Shape 静态子图 | 暂不适用 | 首期不传递 plan；后续扩展时由 RT2 静态子图加载路径补充 plan 传递和 wait 语义。 |
+| 离线场景（atc 编译） | 适用 | 编译期 option 开启后 OM 需携带 plan、wait event 信息和显式 required feature 标记。 |
 | 在线场景（框架适配） | 适用 | 通过编译期 GE option 控制，Adapter 无接口变更；加载执行仍以 OM 内容为准。 |
 
 ## 性能
@@ -255,16 +347,74 @@ stream/event 创建失败、feature OM 缺少 plan、unsupported 输入、H2D en
 
 ### OM 大小和加载占用内存
 
-编译期 option 开启时 OM 增加轻量 `InputCopyPlanDef` 元数据和 event/wait task 信息。加载阶段将该元数据解析为 `DavinciModel` 内部 runtime plan，并新增 copy stream、event 等常驻资源。默认关闭，不增加现有模型内存。
+编译期 option 开启时 OM 增加轻量 `InputCopyPlanDef` 元数据、event/wait task 信息，以及一条 copy stream 资源计数。加载阶段将该元数据解析为 `DavinciModel` 内部 runtime plan，copy stream 和 event 通过现有模型资源流程统一创建。默认关闭，不增加现有模型内存。
 
 ### 执行性能
 
 收益来自后续输入 H2D 与前序 compute overlap。风险来自额外 event、copy stream 调度和拷贝批次管理开销。需要设置启用阈值：
 
-- 输入数量和 H2D 总量不足时不生成 feature OM；若用户显式开启编译期 option，则编译报错。
-- first consumer 过早、首批次字节占比过高，或全部输入汇聚到首个算子时不生成 feature OM；若用户显式开启编译期 option，则编译报错。
-- event 数量超限或拷贝批次过碎时编译报错或合并批次，不能生成不一致的 feature OM。
-- 用户输入若为普通 pageable host 内存，RT 可能将异步 H2D 转为同步 stream + 同步拷贝，导致 overlap 不成立并增加同步开销；该场景应在启用说明和性能测试中单独标注，不作为预期收益场景。
+- 输入数量和 H2D 总量不足时不生成 feature OM，模型保持原有输入准备流程。
+- first consumer 过早、首批次字节占比过高，或全部输入汇聚到首个算子时不生成 feature OM，模型保持原有输入准备流程。
+- event 数量超限或拷贝批次过碎时，优先合并批次；合并后仍超过上限则不生成 feature OM，不能生成不一致的优化模型。
+- copy stream 每次执行的 H2D 和 record event 入队数量超限时，优先合并批次减少 record event；合并后仍超限则不生成 feature OM。
+- 用户输入内存不适合异步 H2D 时不作为预期收益场景；pageable/unregistered host 内存风险见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
+
+### 收益保护与退化场景
+
+本特性的目标是性能优化，不是改变正确性路径。因此编译期 option 只表示“允许尝试生成优化计划”，不能理解为只要 analyzer 找到 first consumer 就一定生成 `InputCopyPlanDef`。首期采用保守准入：收益不明确或额外开销过高时不生成 feature OM，模型保持原有输入准备流程。
+
+典型可能退化的场景如下：
+
+| 场景 | 退化原因 | 首期处理 |
+| --- | --- | --- |
+| 大部分输入都被首个可执行 task 消费 | planned H2D 基本都落在首批次，模型启动后马上 wait，后续可 overlap 的 H2D 很少 | 不生成 feature OM |
+| 首批次字节数占比过高 | 即使后续还有批次，主要拷贝耗时仍发生在模型计算前或第一个 wait 前 | 超过阈值时不生成 feature OM |
+| 输入很多但单个输入很小 | H2D API 调用、event record、wait task 的固定开销可能超过 overlap 收益 | 合并调度批次；合并后仍过碎则不生成 feature OM |
+| 同一个输入被很多 compute stream 消费 | 同一批次需要多个独立 event，EventWait 数量增加，调度开销上升 | 设置新增 event 和 wait task 上限；超限先合并批次，仍超限则不生成 feature OM |
+| copy group 数量过多 | copy stream 串行提交大量小拷贝和 record event，host 下发和设备调度开销上升 | 设置 copy group 上限和最小 group 字节数 |
+| copy stream 入队数量过多 | H2D 和 record event 都在 copy stream 上执行期入队，不参与模型 task 拆流，数量过大可能触发 runtime 资源限制 | 设置 `copy_stream_enqueue_count` 硬上限；超限先合并批次，仍超限则不生成 feature OM |
+| 用户输入是 pageable/unregistered host 内存 | 异步 H2D 可能无法稳定 overlap，详见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制) | 正确性仍成立，但不作为预期收益场景；资料中要求使用 pinned/registered host 输入 |
+
+编译期可以做一组明确的收益准入检查，只有全部满足才序列化 `InputCopyPlanDef`：
+
+1. `planned_input_count` 和 `planned_total_bytes` 达到最小阈值，否则拷贝总量太小。
+2. `copy_group_count >= 2`，且非首批次字节数达到最小阈值，否则没有足够的后续 H2D 可与计算并行。
+3. `first_group_bytes / planned_total_bytes` 低于阈值，否则主要拷贝集中在首批次。
+4. 首批次 wait point 不能挡在模型最前面的可执行 task 前，或者 first consumer 对应 task index 必须超过最小距离阈值。
+5. `new_event_count`、新增 `EventWait` task 数和最终 `ATTR_MODEL_EVENT_NUM` 不超过硬上限。
+6. copy group 数、planned H2D 调用数和平均单次 H2D 字节数满足阈值，避免把大量小输入拆成高开销的小拷贝。
+7. `copy_stream_enqueue_count` 不超过 copy stream 动态入队上限；该上限属于资源硬约束，不能被 `force` 策略覆盖。
+
+收益准入指标说明如下：
+
+| 指标 | 含义 | 编译期来源 | 性能意义 |
+| --- | --- | --- | --- |
+| `planned_input_count` | 纳入 plan 的输入个数 | 输入依赖分析结果 | 输入过少时，额外 stream/event/wait 开销难以被摊薄。 |
+| `planned_total_bytes` | 纳入 plan 的输入总字节数 | 模型输入描述和内存分配结果 | 总拷贝量太小时，优化空间有限。 |
+| `copy_group_count` | planned H2D 拆成的拷贝批次数 | 拷贝批次划分结果 | 过少表示缺少后续批次可并行，过多表示 record/wait 和小拷贝开销过大。 |
+| `first_group_bytes` | 首批次输入总字节数 | 拷贝批次划分结果 | 首批次通常会阻塞模型最早消费点，字节数过大时难以被计算遮盖。 |
+| `non_first_group_bytes` | 除首批次外的输入总字节数 | `planned_total_bytes - first_group_bytes` | 这是最可能与前序计算 overlap 的 H2D 规模，太小时收益不足。 |
+| `first_group_bytes / planned_total_bytes` | 首批次字节占比 | 由前两个字节数计算 | 占比越高，越接近“仍然在模型开始前拷完大部分输入”。 |
+| `first_consumer_task_index` | 首批次最早 wait point 对应的模型 task 位置 | wait 节点插入和 GenTask 结果 | 位置越靠前，模型启动后越早等待 H2D，可用于遮盖首批次的计算越少。 |
+| `new_event_count` | 本特性新增 event 数 | 每个 copy group 的去重 consumer stream 集合 | event 多会增加 record/wait/reset 开销，并消耗模型 event 资源。 |
+| `new_wait_task_count` | 新增 `EventWait` task 数 | wait point 数量 | wait task 多会增加模型 task 数和调度开销。 |
+| `planned_h2d_call_count` | 执行期 planned H2D 调用次数 | plan 中输入数和合并策略 | 调用次数过多时，host 下发和 runtime 调度固定开销变高。 |
+| `record_event_count` | 执行期 copy stream 上 record event 调用次数 | `new_event_count` | record 太多会增加 copy stream 动态入队数量和 event 调度开销。 |
+| `copy_stream_enqueue_count` | 每次执行向 copy stream 入队的 H2D 和 record event 总数 | `planned_h2d_call_count + record_event_count` | 需要受资源硬上限控制；过大时可能触发 runtime 队列或 task 资源限制。 |
+| `avg_h2d_bytes` | 平均单次 planned H2D 字节数 | `planned_total_bytes / planned_h2d_call_count` | 平均值过小表示大量小拷贝，容易被 API 调用和 event 开销抵消。 |
+
+这些指标在编译期可获得：输入大小来自模型输入描述和内存分配结果，first consumer 和 wait point 来自依赖分析，最终 stream/event/task 信息在 `RefreshRealStream` 后回填，copy group、新增 event 数、planned H2D 调用数和 copy stream 入队数量在序列化 plan 前已经确定。
+
+首期不能给出“生成 plan 必然收益”的绝对保证，因为实际收益还受用户 host 内存类型、PCIe/HCCS 带宽竞争、算子真实执行时长和运行时调度影响；其中用户 host 内存类型只有执行期才能判断。设计目标是通过保守阈值把明显不收益的模型排除掉，使生成 feature OM 的场景大概率满足：拷贝总量足够大、后续批次占比足够高、first consumer 分布足够靠后、同步开销受控。最终阈值需要用 msprof timeline 和端到端耗时做基准校准，并作为接口评审项固化。
+
+#### 策略备选：强制生成
+
+接口评审可以考虑增加策略选项，例如 `auto` 和 `force`：
+
+- `auto`：推荐默认策略。编译期同时检查正确性和收益准入，收益不明确时不生成 feature OM。优点是默认更接近“开启后大概率有收益”，缺点是实现需要维护少量启发式阈值。
+- `force`：专家策略。只要 correctness 条件满足就生成 `InputCopyPlanDef`，不承诺性能收益；用户需要通过 profiling 自行判断是否保留。优点是实现逻辑更简单、控制权交给用户，缺点是可能把首批次过大、小拷贝过碎、event/wait 过多等模型编成更慢的 feature OM。
+
+首期建议以 `auto` 作为默认语义，`force` 最多作为实验或调试选项。原因是该特性面向性能优化，若普通开启路径不做收益保护，线上用户很难仅凭 option 名称判断是否会退化；一旦生成 feature OM，加载执行阶段又不能再回退到原有输入准备流程。因此把“不保证收益”的能力显式命名为 `force` 更清晰。
 
 ## 接口设计
 
@@ -276,16 +426,22 @@ stream/event 创建失败、feature OM 缺少 plan、unsupported 输入、H2D en
 ge.compile.inputH2DOverlap=1
 ```
 
-备选名称为 `ge.inputH2DOverlap`。最终名称和是否需要配套阈值 option 由接口评审确认。
+首版建议 `1` 对应收益保护策略中的 `auto` 语义。若接口评审决定开放专家强制模式，可选择扩展为枚举值：
 
-加载执行阶段不再通过运行期 option 关闭已生成的能力，而是根据 OM 是否携带 `InputCopyPlanDef`、wait task 和 required feature/version 标记决定是否启用。
+```text
+ge.compile.inputH2DOverlap=auto|force
+```
+
+也可以保持主开关为 bool，并新增策略 option。备选名称为 `ge.inputH2DOverlap`。本文按 `ge.compile.inputH2DOverlap` 描述后续流程；最终名称、是否支持 `force`、配套阈值 option 名称以接口评审结论为准，不影响本文的默认 `auto` 启用语义。
+
+加载执行阶段不再通过运行期 option 关闭已生成的能力，而是根据 OM 是否携带 `InputCopyPlanDef`、wait task 和显式 required feature 标记决定是否启用。
 
 内部新增：
 
 - `InputCopyPlanBuilder`：编译期临时对象，只用于依赖分析和 wait point 生成。
-- `InputCopyPlanDef`：模型序列化元数据，保存 input index、目标 slice、拷贝批次和最终 wait event id。
+- `InputCopyPlanDef`：模型序列化元数据，保存 input index、目标 slice、拷贝批次、copy stream id 和最终 wait event id。
 - `InputCopyRuntimePlan`：`DavinciModel` 加载期从 `InputCopyPlanDef` 解析出的执行期描述，供每次执行调度 H2D 使用。
-- `DavinciModel` 内部 copy stream 管理。
+- `DavinciModel` planned H2D 调度逻辑：根据 `copy_stream_id` 从 `stream_list_` 获取 copy stream。
 - `DavinciModel` 输入 H2D plan 调度入口，例如 `LaunchPlannedInputH2D`。
 
 ### 接口检查项
@@ -293,17 +449,11 @@ ge.compile.inputH2DOverlap=1
 | 检查项 | 结论 |
 | --- | --- |
 | 是否需要接口评审 | 需要，新增编译期 option 和 OM 内部数据。 |
-| 是否影响接口兼容 | 默认关闭，不影响现有用户 API；新 OM 老 runtime 必须通过 OM 版本或 required feature 保护，不能静默加载。 |
+| 是否影响接口兼容 | 默认关闭，不影响现有用户 API；携带本特性的 OM 必须通过显式 required feature 标记保护，不支持该 feature 的 runtime 不能静默加载。 |
 | 是否需要补充资料说明 | 需要说明 async 执行时输入生命周期约束。 |
 | 是否需要测试用例 | 需要覆盖 option 开关、错误场景、同步/异步执行。 |
 
 ## 软件设计
-
-### 核心概念
-
-- 拷贝批次：运行时 H2D 调度的基本单位，对应结构体中的 `InputCopyGroup`。一个批次包含若干模型输入，这些输入可以在同一阶段先发起 H2D；该批次的 H2D 入队后，在 copy stream 上继续入队 record event，模型内的 wait point 等这些 event。它不是图上的 node group，也不是 stream 分组。
-- wait point：模型内部插入的 `EventWait` 位置，放在某个输入的 first consumer 之前，保证计算 task 真正读该输入前 H2D 已完成。
-- 目标内存连续性：只用于性能优化判断，不是正确性条件。若同一批次内多个输入的目标 device slice 属于同一 `allocation_id`，且 `allocation_offset + size` 首尾相接，则认为目标内存连续；这表示后续可以考虑 batch/merge 优化。它不表示用户传入的 host input buffer 连续，也不要求 host 侧输入连续。
 
 ### 关键数据结构
 
@@ -317,8 +467,8 @@ struct InputCopyItem {
 
 struct WaitPoint {
   uint32_t stream_id;
-  uint32_t consumer_op_id;
   uint32_t event_id;
+  uint32_t wait_task_id;
 };
 
 struct InputCopyGroup {
@@ -328,6 +478,7 @@ struct InputCopyGroup {
 
 struct InputCopyPlanDef {
   uint32_t version;
+  uint32_t copy_stream_id;
   std::vector<InputCopyGroup> groups;
 };
 ```
@@ -338,36 +489,86 @@ struct InputCopyPlanDef {
 
 #### 序列化方式
 
-建议在 `graph_metadef/proto/task.proto` 的 `ModelTaskDef` 中新增 typed proto 字段保存 `InputCopyPlanDef`，并同步更新移动端/镜像 proto（如适用）。不建议仅放入 `ModelTaskDef.attr` 字符串字段，避免二进制编码、版本和必选字段校验不清晰。
+首版在 `graph_metadef/proto/task.proto` 的 `ModelTaskDef` 中新增 typed proto 字段保存 `InputCopyPlanDef`。本仓当前还存在同构的 `graph_metadef/proto/task_mobile.proto` 和 `compiler/engines/hccl_engine/hcom_graph_adaptor/proto/task.proto`；如果这些路径需要解析 feature OM，需要同步新增字段或明确拒绝携带本特性的 OM。不建议仅放入 `ModelTaskDef.attr` 字符串字段，避免二进制编码、版本和必选字段校验不清晰。
+
+proto 增量草案如下，字段号按当前仓内 `ModelTaskDef` 已占用字段避让，实际提交前按 proto 评审确认：
+
+```proto
+message ModelTaskDef {
+    string version = 1;
+
+    map<string, string> attr = 9;
+    repeated TaskDef task = 10;
+
+    uint64 memory_size = 11;
+    uint32 stream_num = 12;
+    uint32 event_num = 13;
+    uint64 weight_size = 14;
+    repeated bytes op = 15;
+    uint64 base_addr = 16;
+    uint64 weight_addr = 17;
+    uint32 batch_num = 18;
+
+    repeated string required_feature = 60;
+    InputCopyPlanDef input_copy_plan = 61;
+}
+
+message InputCopyPlanDef {
+    uint32 version = 1;
+    uint32 copy_stream_id = 2;
+    repeated InputCopyGroup group = 3;
+}
+
+message InputCopyGroup {
+    repeated InputCopyItem input = 1;
+    repeated InputCopyWaitPoint wait_point = 2;
+}
+
+message InputCopyItem {
+    uint32 input_index = 1;
+    uint32 allocation_id = 2;
+    uint64 allocation_offset = 3;
+    uint64 size = 4;
+}
+
+message InputCopyWaitPoint {
+    uint32 stream_id = 1;
+    uint32 event_id = 2;
+    uint32 wait_task_id = 3;
+}
+```
 
 `InputCopyPlanDef` 至少包含：
 
 - plan version。
+- `copy_stream_id`，必须小于 `ATTR_MODEL_STREAM_NUM`，且对应 stream 不承载模型 task。
 - 拷贝批次列表。
 - 每个输入的 `input_index`、`allocation_id`、`allocation_offset`、`size`。
-- 每个 wait point 的最终 `event_id`、`stream_id` 和关联的 wait 节点标识。
+- 每个 wait point 的最终 `event_id`、`stream_id` 和关联的 `wait_task_id`。
 
-带 `InputCopyPlanDef` 和 wait task 的 OM 必须同时写入 required feature/version 标记。加载期先检查 required feature/version，再解析 plan；不支持该 feature 的 runtime 必须拒绝加载，不能忽略 plan 后继续执行 wait task。
+带 `InputCopyPlanDef` 和 wait task 的 OM 必须同时写入显式 required feature 标记。加载期先校验该标记，再解析 `InputCopyPlanDef`；不支持该 feature 的 runtime 必须拒绝加载，不能忽略 plan 后继续执行模型内 `EventWait`。
+
+现有代码中 `ModelTaskDef` 有 `string version`，`ModelDef` 有 `uint32 version`，OM 文件头也有 `version/om_ir_version`；但当前 `ModelTaskDef` 生成路径未设置 `version`，已有 OM 版本字段主要用于序列化和动态模型判断，当前代码中未看到对“高于当前支持版本”的统一拒绝校验。因此首版不把现有 version 字段作为唯一兼容性保护；可以同步记录版本用于诊断和演进，但兼容性拒绝以显式 required feature 标记的加载期校验为准。基于当前代码，首版实现必须先补齐可靠的 required feature 拒绝机制；补齐前离线场景不得生成 feature OM。
 
 #### 生命周期
 
 编译期 `InputCopyPlanBuilder` 不作为对象跨到加载执行态：
 
 1. 编译期：`InputCopyPlanBuilder` 基于稳定后的 `ComputeGraph` 做依赖分析，请求插入 wait 节点，并在 `RefreshRealStream` 后拿到最终 event/stream 信息。
-2. 序列化：只把执行需要的字段写入 `InputCopyPlanDef`。该结构不保存 `NodePtr`、`OpDescPtr`、拓扑边等编译期对象。
-3. 加载期：`DavinciModel::Init` 在 `Shrink` 释放 `GeModel` 前解析 `InputCopyPlanDef`，生成 `InputCopyRuntimePlan` 成员，并创建 copy stream/event 资源。
-4. 执行期：`DavinciModel::NnExecute` 根据用户本次传入的 host 输入地址和 `InputCopyRuntimePlan` 发起异步 H2D，并在 copy stream 上 enqueue record event；模型 task 中的 `EventWait` 只负责等待这些 event。
-5. 卸载期：随 `DavinciModel` 释放 runtime plan、copy stream 和 event 资源。
+2. 序列化：只把执行需要的字段写入 `InputCopyPlanDef`，并把 copy stream 和 wait event 计入模型 stream/event 资源。该结构不保存 `NodePtr`、`OpDescPtr`、拓扑边等编译期对象。
+3. 加载期：先检查显式 required feature 标记；`DavinciModel::Init` 按 `ATTR_MODEL_STREAM_NUM` 和 `ATTR_MODEL_EVENT_NUM` 统一创建 stream/event；在 `Shrink` 释放 `GeModel` 前解析 `InputCopyPlanDef`，校验 `copy_stream_id`、`event_id` 索引，生成 `InputCopyRuntimePlan` 成员。
+4. 执行期：`DavinciModel::NnExecute` 根据用户本次传入的 host 输入地址和 `InputCopyRuntimePlan` 发起异步 H2D，并在 `stream_list_[copy_stream_id]` 上 enqueue H2D 和 record event；模型 task 中的 `EventWait` 只负责等待这些 event。
+5. 卸载期：随 `DavinciModel` 释放 runtime plan；copy stream 和 event 随现有 `stream_list_`、`event_list_` 统一释放。
 
 因此加载执行侧不是继续消费编译期 plan。它只看到已下沉的 `EventWait` task，以及一份 host 侧拷贝调度必须使用的模型元数据。如果严格要求执行侧只能依赖 task list，则首版方案无法完成分批 H2D，因为 task 中没有本次用户输入 host 地址，也无法表达拷贝批次到 input index 的映射。
 
 #### 一次加载多次执行
 
-该方案支持模型加载一次后多次顺序执行。`InputCopyRuntimePlan`、copy stream 和 event 在加载期创建后复用；每次 `NnExecute` 都重新从本次 `InputData` 取 host src，重新计算当前 active base 对应的 device dst，并在 copy stream 上重新 enqueue H2D 和 record event。
+该方案支持模型加载一次后多次顺序执行。`InputCopyRuntimePlan`、copy stream 和 event 在加载期准备后复用；每次 `NnExecute` 都重新从本次 `InputData` 取 host src，重新计算当前 active base 对应的 device dst，并在 copy stream 上重新 enqueue H2D 和 record event。
 
 同一组 event 可在多次顺序执行间复用：每次执行都会重新 record event，模型内的 `EventWait` 在消费前等待本次 record 的 event。模型实例按当前执行语义顺序复用 runtime plan、copy stream、event 和模型输入 device 内存。
 
-首期每个 `DavinciModel` 实例创建一个内部 copy stream，且该 stream 与模型 compute stream 位于同一 device context。多模型并发时不引入全局 copy stream 池，PCIe/HCCS 带宽竞争交给运行时调度和性能阈值控制；是否需要全局 copy stream 池作为后续性能优化评估。
+首期每个 feature OM 追加一条 copy stream 资源，加载期由现有 `ReusableStreamAllocator` 创建或复用，对 `DavinciModel` 表现为 `stream_list_[copy_stream_id]`。多模型并发时不新增额外的跨模型 copy 调度机制，行为与现有多 stream 模型一致。
 
 #### 在线/离线与跨进程
 
@@ -377,6 +578,7 @@ struct InputCopyPlanDef {
 
 - 用户可见的 `input_index`。
 - 目标 device 内存的逻辑描述，例如 allocation id、allocation offset、size；不能保存编译进程中的 host/device 指针。
+- `copy_stream_id`，只表示加载后 `stream_list_` 中的索引，不能保存运行期 stream handle。
 - 拷贝批次顺序和批次内输入列表。
 - wait event 的 event id 索引，必须与模型 task 中 `EventWait` 使用的 event id 以及 `ATTR_MODEL_EVENT_NUM` 保持一致；不能保存运行期 event handle。
 
@@ -384,14 +586,14 @@ struct InputCopyPlanDef {
 
 - 根据当前模型内存基址和 allocation offset 计算每次执行的 device dst。
 - 根据用户本次传入的 `InputData` 取得 host src。
+- 根据 `copy_stream_id` 从 `stream_list_` 取得运行期 copy stream handle。
 - 根据 event id 从 `DavinciModel` 创建的 `event_list_` 取得运行期 event handle。
-- 创建内部 copy stream，并在模型卸载时释放。
 
-兼容性上不能把带 wait task 的新 OM 当作普通旧 OM 加载。旧 runtime 如果只执行 `EventWait` 而不解析 `InputCopyPlanDef`、不 record event，模型可能死等。因此需要确认并使用现有 OM 版本或 required feature 机制；如果没有可靠机制，离线场景下该特性不能默认产出带 wait task 的 OM，只能先限制为在线同版本路径或引入可让旧 runtime 明确拒绝的新能力标记。
+兼容性上不能把 feature OM 当作普通 OM 加载。旧 runtime 如果只执行 `EventWait` 而不解析 `InputCopyPlanDef`、不 record event，模型可能死等。因此 feature OM 必须携带显式 required feature 标记，加载入口必须在解析 plan 和分发 task 前完成校验；未实现可靠拒绝机制前，离线场景不得产出 feature OM。
 
 ### 关键技术/算法
 
-输入依赖分析按 Data 输出向后遍历，找到各 compute stream 的 first consumer。分批策略优先保证正确性，再基于输入大小和目标内存连续性优化 copy 粒度。
+输入依赖分析按 Data 输出向后遍历，找到各 compute stream 的 first consumer。分批策略优先保证正确性，再基于输入大小和 first consumer 位置决定调度批次。首期不把目标内存连续性作为合并 H2D 的依据；连续性只作为后续优化可评估信息。
 
 ### 流程设计
 
@@ -401,39 +603,41 @@ compiler:
     -> InputCopyPlanBuilder 草案
     -> 通过 StreamAllocator 插入 wait 节点
     -> GetTaskInfo 生成 EventWait task
-    -> RefreshRealStream 后生成 InputCopyPlanDef
+    -> RefreshRealStream 后追加 copy stream 资源并生成 InputCopyPlanDef
     -> model serialization
 
 runtime load:
+  检查显式 required feature 标记
+  按 ATTR_MODEL_STREAM_NUM/ATTR_MODEL_EVENT_NUM 统一创建 stream 和 event
   DavinciModel 解析 InputCopyPlanDef 为 InputCopyRuntimePlan
-  创建 copy stream 和 events
 
 runtime execute:
   刷新模型参数
-  LaunchPlannedInputH2D: enqueue all H2D and record events
+  原有输入准备路径处理未纳入 plan 的输入
+  LaunchPlannedInputH2D: enqueue planned H2D and record events
   rtModelExecute
 ```
 
 ### 对子模块的修改
 
 - `compiler/graph`：新增输入依赖 analyzer 和 plan 生成。
-- `compiler/graph/build/stream`：复用 event id 管理，插入 first consumer wait，并将外部 copy wait event 标记为不可被普通同步 event 复用。
-- `runtime/v1/graph/load/model_manager`：`DavinciModel` 解析 plan、管理 copy stream/event、执行 planned H2D。
-- `graph_metadef/proto/task.proto`：建议在 `ModelTaskDef` 中新增 typed plan 字段，并配套 required feature/version 标记。
+- `compiler/graph/build/stream`：复用 event id 管理，插入 first consumer wait，将外部 copy wait event 标记为不可被普通同步 event 复用，并在物理 stream 稳定后追加 copy stream 资源计数。
+- `runtime/v1/graph/load/model_manager`：`DavinciModel` 解析 plan，校验 `copy_stream_id` 和 event 索引，并执行 planned H2D。
+- `graph_metadef/proto/task.proto`：在 `ModelTaskDef` 中新增 typed plan 字段，并配套显式 required feature 标记；同步处理 `task_mobile.proto` 和 HCCL adaptor 的同构 proto。
 
 ### 错误处理
 
 #### 系统错误
 
-编译期 option 开启后发现不支持场景时直接编译失败，不生成带 wait task 的 OM。加载期发现 feature OM 的 `InputCopyPlanDef` 缺失、解析失败、required feature 不支持，或 copy stream/event 创建失败时直接加载失败。
+编译期 option 开启后，单个输入不满足优化条件时，该输入不进入优化计划，不插入 wait task，也不写入 `InputCopyPlanDef`，执行期仍由原有输入准备路径处理。若没有任何输入进入优化计划，则不生成带 wait task 的 feature OM，模型沿用原有输入准备流程。加载期发现携带本特性 required feature 或 wait task 的 OM 存在 `InputCopyPlanDef` 缺失、解析失败、required feature 标记不支持、`copy_stream_id` 或 event 索引非法，或统一 stream/event 资源创建失败时直接加载失败；这类错误不能回退，否则模型内已有 wait task 可能死等或读取未完成拷贝的数据。
 
-执行期 `LaunchPlannedInputH2D` 必须在 `rtModelExecute` 前完成所有 H2D 和 record event 入队。若某个批次的 H2D 或 record event 入队失败，直接返回现有 runtime 错误，且不调用 `rtModelExecute`。在允许下一次执行前，需要 drain copy stream，并 reset 本 plan 涉及的所有 event；如果 drain 或 reset 失败，则该模型实例进入不可继续执行状态，需要卸载后重新加载。
+执行期 `LaunchPlannedInputH2D` 必须在 `rtModelExecute` 前完成所有 planned H2D 和 record event 入队。若某个 planned H2D 批次或 record event 入队失败，直接返回现有 runtime 错误，且不调用 `rtModelExecute`。在允许下一次执行前，需要 drain copy stream，并 reset 本 plan 涉及的所有 event；如果 drain 或 reset 失败，则该模型实例进入不可继续执行状态，需要卸载后重新加载。
 
 由于 `rtModelExecute` 只在全部入队成功后调用，不存在“模型已启动后后续批次才入队失败”的场景。若 H2D 已成功入队但设备侧异步执行异常，按现有 ACL/RT 异步错误和模型执行错误处理。
 
 #### 接口错误
 
-编译期 option 非法值按未开启处理或返回配置错误，待接口评审确定。异步输入生命周期不满足属于用户调用约束，文档明确说明。
+编译期 option 非法值按现有 GE option 规则返回配置错误。异步输入生命周期不满足属于用户调用约束，文档明确说明。
 
 ## 安全检查
 
@@ -441,14 +645,14 @@ runtime execute:
 
 | 检查项 | 是否涉及 | 说明 |
 | --- | --- | --- |
-| 资源生命周期管理 | 是 | copy stream/event 随 `DavinciModel` 生命周期创建和释放。 |
+| 资源生命周期管理 | 是 | copy stream/event 通过现有 `stream_list_`、`event_list_` 生命周期创建和释放。 |
 | 是否创建新线程 | 否 | 不新增线程。 |
-| 高频日志 | 是 | 执行热路径不新增逐 input INFO 日志，必要信息使用 DLOG 或一次性日志。 |
+| 高频日志 | 是 | `NnExecute` 每次调用路径不新增逐 input INFO 日志，必要信息使用 DLOG 或一次性日志。 |
 
 ## 兼容性检查
 
 - 老 OM + 新 runtime：保持旧路径执行。
-- 新 OM + 老 runtime：不强制兼容，需要模型版本或 required feature 标记避免误加载。
+- feature OM + 不支持该 required feature 的 runtime：必须加载失败，不能静默按普通 OM 执行。
 - 编译期 option 默认关闭，现有行为不变。
 
 ## DT 设计
@@ -459,13 +663,73 @@ runtime execute:
 
 ### 测试设计
 
-- Analyzer UT：单输入、多输入、多 consumer、多 stream、无 task 节点、device task 节点、unsupported 节点、event 数量超限。
-- Runtime UT：plan 解析、copy stream/event 创建、planned input 跳过旧 H2D、H2D/record 入队失败清理、event reset、多次顺序执行。
-- ST：同步执行、异步执行、同一模型多次顺序执行、小输入 batch/merge、大输入、多 stream first consumer。
-- 性能测试：构造多输入分阶段消费模型，比较开启/关闭 option 的端到端耗时和 msprof timeline。
+- Analyzer UT：单输入、多输入、多 consumer、多 stream、无 task 节点、device task 节点、unsupported 节点、event 数量超限、copy stream 入队数量超限、收益准入不满足时不生成 plan。
+- Runtime UT：plan 解析、`copy_stream_id` 校验、统一 stream/event 创建、planned input 跳过原有路径 H2D、H2D/record 入队失败清理、event reset、多次顺序执行。
+- ST：同步执行、异步执行、同一模型多次顺序执行、小输入批次合并、大输入、多 stream first consumer。
+- 性能测试：构造多输入分阶段消费模型，比较开启/关闭 option 的端到端耗时和 msprof timeline；同时构造首批次占比过高、小输入过碎、全部输入首个 task 消费等负向场景，验证不会生成 feature OM 或不会被纳入收益用例。
 
-## 开放问题
+## 附录
 
-1. 编译期 option 名称、阈值 option 名称和默认阈值需要接口评审确认。
-2. OM required feature/version 机制需要实现前确认；若现有机制无法保证旧 runtime 拒绝 feature OM，离线场景不能启用该特性。
-3. `EventWaitTaskInfo` wait 后 reset event，因此多 consumer stream 首期使用独立 event；后续可评估 RTS 是否支持无需 reset 的 wait 语义以减少 event 数量。
+### host-only 范围说明
+
+#### 现有输入路径
+
+GE 静态 Shape 当前不是按“用户传入 device 地址即零拷贝”判断输入路径，而是先看模型输入是否具备可刷新的 model-io 地址关系。
+
+支持零拷贝的 device 输入需要在加载期被规划为独立输入 allocation，并进入 `refreshable_input_index_and_allocation_ids_` 等刷新列表。执行期如果用户传入 device placement，`DavinciModel` 将该输入 allocation 的 active base 更新为用户本次传入的 device 地址，再通过参数刷新让模型 task 直接读取该地址。这类输入不需要执行前 D2D 拷贝，也不属于本特性的 H2D 优化目标。
+
+不支持零拷贝的输入会记录到 `input_indexes_to_copy_info_`，该信息只描述目标模型内存位置：`allocation_id + offset + size`。执行期 `CopyInputForNoZeroCopy` 根据用户输入 placement 选择拷贝方向：host 输入走 H2D，device 输入走 D2D，目标地址是当前 active base 加 offset。典型原因是 Data 逻辑地址已经落在已有 feature map allocation 内，只能作为该 allocation 的一个 slice 使用；当前实现不会为这个 slice 建立独立的输入地址刷新关系，因此必须把用户输入拷贝到该 slice 后再执行模型。
+
+部分 task 或模型场景也会主动禁用零拷贝，例如未标记 `ATTR_IS_ZERO_COPY_BLOCK` 的复用零拷贝块、部分不支持 zero-copy flag 的 HCCL 输入输出、非地址刷新模式的 memcpy task、控制流相关条件地址等。这些场景进入 copy-only 路径后，同样由原有输入准备流程保证数据在模型执行前就绪。
+
+GE 侧代码证据：
+
+- `runtime/v1/graph/load/model_manager/davinci_model.cc:2452-2458`：Data 逻辑地址命中已有 allocation 时写入 `input_indexes_to_copy_info_`，日志直接标记 `not support zero copy`。
+- `runtime/v1/graph/load/model_manager/davinci_model.cc:2474-2493`：未命中已有 allocation 时创建 `MemAllocation::Type::INPUT`，写入 `refreshable_input_index_and_allocation_ids_` 和 `zero_copy_input_indexes_`。
+- `runtime/v1/graph/load/model_manager/davinci_model.cc:6716-6728`：`CopyInputForNoZeroCopy` 按 placement 选择 `ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE` 或 `ACL_MEMCPY_DEVICE_TO_DEVICE`，并执行 `aclrtMemcpyAsync/aclrtMemcpy`。
+- `runtime/v1/graph/load/model_manager/davinci_model.cc:6868-6870`：device placement 的 zero-copy 输入将 active base 更新为用户传入的 device 地址。
+- `runtime/v1/graph/load/model_manager/davinci_model.cc:6483-6504`：`SetZeroCopyAddr` 记录 task args 中引用 IO 逻辑地址的位置，供执行期地址刷新。
+
+#### 首期仅处理 host 输入的原因
+
+本特性的目标是减少大量 host 输入的 H2D 串行耗时，并让后续 H2D 与前序计算并行。host 输入的 src 地址来自每次执行的用户输入，且是 host 指针；首期采用“执行期 host 侧下发普通 H2D + 模型内 `EventWait`”方案，而不是把 H2D copy task 全下沉。相关 RTS 能力限制见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
+
+device 输入不属于 H2D 场景。device zero-copy 输入已经消除了输入拷贝；device copy-only 输入虽然仍有 D2D 拷贝，但它需要的是另一类优化：在模型内生成可刷新 src 的 D2D copy task，并保证该 copy task 在真实 consumer 前完成。这个方向可以复用 `RT_MEMCPY_ADDR_DEVICE_TO_DEVICE` 的地址刷新能力，但需要新增执行约束和序列化信息，包括：
+
+1. 明确纳入该路径的输入执行期必须为 device placement，不能在不同执行间切换为 host placement。
+2. 为用户本次 device 输入地址建立可刷新的外部 src 地址槽位，而不是只记录目标 `allocation_id + offset + size`。
+3. 生成模型内 D2D copy task，dst 指向原 copy-only slice，并让该 task 参与 GenTask、流分配和 first consumer 前同步。
+4. 明确用户 device 输入的生命周期和生产 stream 同步责任，避免 copy task 读取尚未就绪或已释放的 device buffer。
+
+上述 D2D copy-only 输入优化和本特性的 host H2D overlap 目标不同。首期跳过 device 输入，继续由原有输入准备流程处理，既避免一个 OM 同时承载 host/device 两类互斥拷贝语义，也避免把 D2D copy task 刷新能力误用于 host H2D。
+
+### RTS 能力与 host 内存限制
+
+GE 现有 `MemcpyAsyncTaskInfo` 的地址刷新能力是面向逻辑地址刷新建立的。当 task 进入地址刷新模式时，GE 会把 memcpy kind 切换为 `RT_MEMCPY_ADDR_DEVICE_TO_DEVICE`。`MemcpyAddrAsyncTaskInfo` 最终调用 `rtMemcpyAsyncPtr`，该路径只表达地址模式 D2D 拷贝，要求二级地址描述符位于 device 内存，不能表达“src 是本次执行用户传入的 host 指针、dst 是模型 device 输入 slice”的 H2D 拷贝。
+
+因此首期 H2D 的地址处理边界是：
+
+1. device dst 由 `DavinciModel` 按当前 active base 和 `InputCopyPlanDef` 中的目标 slice 在执行期计算。
+2. host src 从本次 `InputData` 取得，并作为普通 H2D 接口参数传入。
+3. 模型内 task 不保存本次用户 host src，也不负责发起 H2D。
+
+全下沉 H2D copy task 在当前 RTS 能力下不作为首期方案，原因是直接把用户 host 指针写入地址模式 memcpy 描述符语义不匹配；若先拷到 GE 管理的 host staging buffer 或 device 可见中转区，再由模型内 copy task 拷贝，又会新增 H2H 或中转拷贝，可能抵消收益。
+
+首期使用普通 H2D 异步拷贝接口：ACL 层对应 `aclrtMemcpyAsync(..., ACL_MEMCPY_HOST_TO_DEVICE, copy_stream)`，RTS 层对应 `rtMemcpyAsync`/`rtMemcpyAsyncWithCfg(..., RT_MEMCPY_HOST_TO_DEVICE, copy_stream)`。模型内只下沉 `EventWait`，等待 copy stream 上本次 H2D 后 record 的 event。后续如果 RTS 提供 `ADDR_HOST_TO_DEVICE` 或等价 refreshable H2D 地址模式，并明确支持用户 host 指针作为源地址，可以重新评估全下沉 copy task 方案。
+
+host 内存类型会影响异步 H2D 是否真正与计算 overlap。`aclrtMallocHost` 申请的 host 内存，以及通过 `aclrtHostRegister`/`aclrtHostRegisterV2` 注册后的 host 内存，会被 RT 识别为 host/registered 内存；普通 `malloc/new` 内存可能被识别为 unregistered/pageable。若执行期判断用户 host 输入属于 pageable/unregistered 内存，普通 H2D 异步接口可能退化为同步拷贝以避免异步访问 pageable 内存风险。该场景正确性仍成立，但 copy stream 上的 H2D 难以与模型计算有效 overlap，且可能引入额外同步开销。首期不在 GE 内部额外 staging 普通 host 内存，性能基准和用户资料需要明确建议使用 RT 可识别的 pinned/registered host 输入内存。
+
+代码证据：
+
+- GE `runtime/v1/graph/load/model_manager/task_info/rts/memcpy_async_task_info.cc:51-65`：`MemcpyAsyncTaskInfo` 进入地址刷新模式时将 `kind_` 固定为 `RT_MEMCPY_ADDR_DEVICE_TO_DEVICE`，并通过 `SetZeroCopyAddr` 登记可刷新 IO 地址。
+- GE `runtime/v1/graph/load/model_manager/task_info/rts/memcpy_addr_async_task_info.cc:142-143`：`MemcpyAddrAsyncTaskInfo` 下发 `rtMemcpyAsyncPtr`。
+- RTS `/home/gengc/code/open_source/runtime/runtime/src/runtime/api/api_c.cc:1131-1139`：`rtMemcpyAsyncPtr` 入口校验 `kind != RT_MEMCPY_ADDR_DEVICE_TO_DEVICE` 时直接返回 `RT_ERROR_FEATURE_NOT_SUPPORT`。
+- RTS `/home/gengc/code/open_source/runtime/runtime/src/runtime/api/api_c.cc:1165-1173`：`rtMemcpyAsyncPtrV2` 入口同样只接受 `RT_MEMCPY_ADDR_DEVICE_TO_DEVICE`。
+- RTS `/home/gengc/code/open_source/runtime/runtime/src/runtime/core/inc/task/task_base.hpp:59-66`：`RT_MEMCPY_ADDR_D2D_SDMA` 枚举注释为 D2D zero-copy used。
+- RTS `/home/gengc/code/open_source/runtime/runtime/src/runtime/core/src/task/task_info/memory/memory_task.cc:409-435`：`RT_MEMCPY_ADDR_DEVICE_TO_DEVICE` 被转换为 `RT_MEMCPY_ADDR_D2D_SDMA`，`MemcpyAsyncPtr` task 初始化也固定使用 `RT_MEMCPY_ADDR_D2D_SDMA`。
+
+## 设计文档检查结果
+
+- [x] 已按 `docs/guidelines/design_document_template.md` 覆盖目的、范围、需求、设计、性能、接口、兼容性、测试设计。
+- [x] 已按 `docs/guidelines/cross_feature_check.md` 分析静态 Shape、动态 Shape、动态 Shape 静态子图、离线、在线场景。
+- [x] 已加载并检查 `known_shape_executor.md`、`known_shape_runtime.md`、`zero_copy.md`、`stream_allocator.md`、`memory-constraints.md`、`rt2_runtime.md`，方案与现有静态执行、流分配、内存和 RT2 约束一致。
