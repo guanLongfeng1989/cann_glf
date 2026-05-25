@@ -464,7 +464,7 @@ static const AclMdlAttrHandler g_acl_mdl_attr_handlers[] = {
 static const size_t g_acl_mdl_attr_handler_count =
     sizeof(g_acl_mdl_attr_handlers) / sizeof(g_acl_mdl_attr_handlers[0]);
 
-const AclMdlAttrHandler *AclMdlGetAttrHandler(aclmdlAttr attr) {
+ACL_FUNC_VISIBILITY const AclMdlAttrHandler *AclMdlGetAttrHandler(aclmdlAttr attr) {
   for (size_t i = 0; i < g_acl_mdl_attr_handler_count; ++i) {
     if (g_acl_mdl_attr_handlers[i].attr == attr) {
       return &g_acl_mdl_attr_handlers[i];
@@ -473,7 +473,7 @@ const AclMdlAttrHandler *AclMdlGetAttrHandler(aclmdlAttr attr) {
   return nullptr;
 }
 
-aclError AclMdlSetAttrHelper(uint32_t *modelId, aclmdlAttr attr,
+ACL_FUNC_VISIBILITY aclError AclMdlSetAttrHelper(uint32_t *modelId, aclmdlAttr attr,
                               const void *attrValue, size_t valueSize)
 {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
@@ -489,7 +489,7 @@ aclError AclMdlSetAttrHelper(uint32_t *modelId, aclmdlAttr attr,
     return handler->set(*modelId, attrValue, valueSize);
 }
 
-aclError AclMdlGetAttrHelper(uint32_t *modelId, aclmdlAttr attr,
+ACL_FUNC_VISIBILITY aclError AclMdlGetAttrHelper(uint32_t *modelId, aclmdlAttr attr,
                               void *attrValue, size_t valueSize)
 {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
