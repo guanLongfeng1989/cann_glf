@@ -14,9 +14,10 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "graph/custom_op.h"
-
 namespace ge {
+class BaseCustomOp;
+using CustomOpCreateFunc = BaseCustomOp *(*)();
+
 constexpr uint32_t kCustomOpCreatorPullAbiVersion = 1U;
 
 struct CustomOpTypeToCreator {
