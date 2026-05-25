@@ -69,6 +69,13 @@ struct Om2TaskInfo {
     uint32_t is_raw_address;
 };
 
+// ============ L0 Exception Dump 信息 ============
+struct Om2L0ExceptionDumpInfo {
+    const char* op_name;
+    uint32_t need_assert_or_printf;
+    uint32_t arg_num;
+};
+
 // ============ 弱符号接口 ============
 /**
  * @brief 添加 Task Dump 信息
@@ -97,6 +104,21 @@ int32_t OM2_C_API_EXPORT IsDataDumpEnabled(uint32_t model_id,
                                             void* instance_handle,
                                             const char* op_name,
                                             uint8_t* is_data_dump);
+
+/**
+ * @brief 上报 L0 Exception Dump 信息
+ * @param model_id 模型 ID（预留，暂时不用）
+ * @param instance_handle ModelDumpManager 实例指针
+ * @param l0_info L0 Exception Dump 基础信息
+ * @param extended_attrs L0 args size 描述数组，类型为 const uint64_t*
+ * @param extended_attrs_size extended_attrs 字节数
+ * @return Status 状态码
+ */
+int32_t OM2_C_API_EXPORT ReportL0ExceptionDumpInfo(uint32_t model_id,
+                                                   void* instance_handle,
+                                                   const struct Om2L0ExceptionDumpInfo* l0_info,
+                                                   const void* extended_attrs,
+                                                   size_t extended_attrs_size);
 
 #ifdef __cplusplus
 }

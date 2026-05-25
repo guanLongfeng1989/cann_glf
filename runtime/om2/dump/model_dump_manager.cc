@@ -89,6 +89,12 @@ Status ModelDumpManager::IsDataDumpEnabled(const char* op_name, uint8_t* is_data
   return SUCCESS;
 }
 
+Status ModelDumpManager::ReportOm2L0ExceptionDumpInfo(const Om2L0ExceptionDumpInfo& l0_info,
+                                                         const uint64_t* arg_descs,
+                                                         size_t arg_desc_num) const {
+  return exception_impl_->ReportL0ExceptionDumpInfo(l0_info, arg_descs, arg_desc_num);
+}
+
 Status ModelDumpManager::AddOm2TaskInfo(const Om2TaskInfo& task_info) {
   const char* op_name = (task_info.op_name != nullptr) ? task_info.op_name : "";
   GELOGD("AddOm2TaskInfo: op_name=%s, task_id=%u, stream_id=%u",

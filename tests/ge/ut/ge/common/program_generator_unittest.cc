@@ -147,6 +147,12 @@ struct Om2TaskInfo {
   uint32_t is_raw_address;
 };
 
+struct Om2L0ExceptionDumpInfo {
+  const char* op_name;
+  uint32_t need_assert_or_printf;
+  uint32_t arg_num;
+};
+
 __attribute__((weak)) int32_t ReportTaskInfo(uint32_t model_id,
                                               void* instance_handle,
                                               const struct Om2TaskInfo* task_info,
@@ -157,6 +163,12 @@ __attribute__((weak)) int32_t IsDataDumpEnabled(uint32_t model_id,
                                                       void* instance_handle,
                                                       const char* op_name,
                                                       uint8_t* is_data_dump);
+
+__attribute__((weak)) int32_t ReportL0ExceptionDumpInfo(uint32_t model_id,
+                                                           void* instance_handle,
+                                                           const struct Om2L0ExceptionDumpInfo* l0_info,
+                                                           const void* extended_attrs,
+                                                           size_t extended_attrs_size);
 )";
 }
 
@@ -200,6 +212,53 @@ aclError AssembleOm2TaskInfo(Om2TaskInfo *task_info, const char *op_name, const 
   task_info->task_type = task_type;
   task_info->stream = stream;
   task_info->is_raw_address = is_raw_address;
+  return ACL_SUCCESS;
+}
+
+constexpr uint64_t kOm2L0DescTypeShift = 56UL;
+constexpr uint64_t kOm2L0DescValueMask = 0x00FFFFFFFFFFFFFFUL;
+constexpr uint64_t kOm2L0DescPlaceholder = 1UL;
+constexpr uint64_t kOm2L0DescWorkspaceSize = 2UL;
+constexpr uint64_t kOm2L0DescShape = 3UL;
+constexpr uint64_t kOm2L0DescTilingData = 4UL;
+constexpr uint64_t kOm2L0DescFoldedCustom = 5UL;
+
+uint64_t BuildL0TensorSizeDesc(uint64_t size) {
+  return size & kOm2L0DescValueMask;
+}
+
+uint64_t BuildL0WorkspaceSizeDesc(uint64_t size) {
+  return (kOm2L0DescWorkspaceSize << kOm2L0DescTypeShift) | (size & kOm2L0DescValueMask);
+}
+
+uint64_t BuildL0PlaceholderDesc() {
+  return kOm2L0DescPlaceholder << kOm2L0DescTypeShift;
+}
+
+uint64_t BuildL0ShapeDesc(uint64_t value) {
+  return (kOm2L0DescShape << kOm2L0DescTypeShift) | (value & kOm2L0DescValueMask);
+}
+
+uint64_t BuildL0TilingDataDesc(uint64_t value) {
+  return (kOm2L0DescTilingData << kOm2L0DescTypeShift) | (value & kOm2L0DescValueMask);
+}
+
+uint64_t BuildL0FoldedCustomDesc(uint64_t value) {
+  return (kOm2L0DescFoldedCustom << kOm2L0DescTypeShift) | (value & kOm2L0DescValueMask);
+}
+
+aclError ReportOm2L0ExceptionDump(const char *op_name, uint32_t need_assert_or_printf,
+                                  const std::vector<uint64_t> &l0_arg_descs,
+                                  uint32_t model_id, void *instance_handle) {
+  if (ReportL0ExceptionDumpInfo == nullptr || instance_handle == nullptr || l0_arg_descs.empty()) {
+    return ACL_SUCCESS;
+  }
+  Om2L0ExceptionDumpInfo l0_info{};
+  l0_info.op_name = op_name;
+  l0_info.need_assert_or_printf = need_assert_or_printf;
+  l0_info.arg_num = static_cast<uint32_t>(l0_arg_descs.size());
+  OM2_CHK_STATUS(ReportL0ExceptionDumpInfo(model_id, instance_handle, &l0_info, l0_arg_descs.data(),
+                                           l0_arg_descs.size() * sizeof(uint64_t)));
   return ACL_SUCCESS;
 }
 

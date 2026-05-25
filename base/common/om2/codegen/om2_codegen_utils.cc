@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
 #include <regex>
 #include "om2_codegen_utils.h"
 #include "common/ge_common/debug/ge_log.h"
@@ -149,6 +150,16 @@ bool Om2CodegenUtils::OpNeedPrint(const OpDescPtr &op_desc) {
     return false;
   }
   return true;
+}
+
+bool Om2CodegenUtils::OpNeedAssertOrPrint(const OpDescPtr &op_desc) {
+  const std::string kOpDfxOptions = "_op_dfx_options";
+  const std::string kOpDfxAssert = "assert";
+  const std::string kOpDfxPrintf = "printf";
+  std::vector<std::string> dfx_opts;
+  (void)ge::AttrUtils::GetListStr(op_desc, kOpDfxOptions, dfx_opts);
+  return (std::find(dfx_opts.begin(), dfx_opts.end(), kOpDfxAssert) != dfx_opts.end()) ||
+         (std::find(dfx_opts.begin(), dfx_opts.end(), kOpDfxPrintf) != dfx_opts.end());
 }
 
 bool Om2CodegenUtils::IsSoftSyncOp(const OpDescPtr &op_desc) {
