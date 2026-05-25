@@ -833,6 +833,10 @@ class DavinciModel {
   Status MallocExMem();
   void *MallocDynamicMemory(const size_t size, const rtMemType_t mem_type = RT_MEMORY_HBM);
   void FreeDynamicWorkspaceMemory();
+  Status MallocOutputMemory(const std::vector<size_t> &ret_tensor_size);
+  const std::vector<void *> &GetPreAllocatedOutputAddrs() const;
+  bool IsOutputMemoryAllocated() const;
+  void FreeOutputMemory();
 
   Status InitSpaceRegistry(const GeRootModelPtr &root_model);
   std::shared_ptr<gert::OpImplSpaceRegistryV2Array> GetSpaceRegistries() const {
@@ -1781,6 +1785,9 @@ class DavinciModel {
   std::vector<CopyHostInputInfo> copy_host_input_infos_;
   uint64_t host_input_size_{0UL};
   std::map<uint32_t, std::shared_ptr<MemoryBlockManager>> mem_type_to_allocator_;
+  std::shared_ptr<MemoryBlockManager> output_mem_allocator_;
+  std::vector<void *> pre_allocated_output_addrs_;
+  bool output_memory_allocated_ = false;
 
   std::map<uint32_t, std::vector<ArgDesc>> tiling_sink_task_arg_descs_list_;
 
