@@ -136,13 +136,6 @@ inline void Fp16Normalize(int16_t& expo, uint16_t& man) {
     }
 }
 
-struct AclMdlAttrHandler {
-  aclmdlAttr attr;
-  aclError (*check_set)(const void *value, size_t size);
-  aclError (*check_get)(void *value, size_t size);
-  aclError (*set)(uint32_t model_id, const void *value, size_t size);
-  aclError (*get)(uint32_t model_id, void *value, size_t size);
-};
 } // namespace acl
 
 #endif // ACL_MODEL_SRC_MODEL_MODEL_COMMON_H_
