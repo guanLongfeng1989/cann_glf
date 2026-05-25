@@ -207,9 +207,9 @@ void DataDumper::SetWorkSpaceAddrForPrint(const std::shared_ptr<OpDesc> &op_desc
         if (ret != SUCCESS) {
             GELOGE(ret, "[DumpOpWithAdump] for print op %s", op_desc->GetName().c_str());
         }
-      }      
+      }
     }
-  } 
+  }
 }
 
 std::vector<Adx::DumpAttr> DataDumper::BuildDumpAttrs() const {
@@ -267,8 +267,8 @@ void DataDumper::SaveDumpTask(const OpDescInfoId &id, const std::shared_ptr<OpDe
          static_cast<int32_t>(is_op_debug));
 
   // 主算子直接推入列表
-  op_list_.push_back({id.task_id, id.stream_id, context_id, id.thread_id, op_desc, args, true, 0, 0, {}, 0,	 
-                      first_level_address_info.address_type, first_level_address_info.address, {},	 
+  op_list_.push_back({id.task_id, id.stream_id, context_id, id.thread_id, op_desc, args, true, 0, 0, {}, 0,
+                      first_level_address_info.address_type, first_level_address_info.address, {},
                       cust_to_relevant_offset, task_type, is_op_debug, stream});
 
   // 如果满足条件，立即调用 Adump
@@ -307,15 +307,15 @@ void DataDumper::SaveDumpTask(const OpDescInfoId &id, const std::shared_ptr<OpDe
       }
     }
 
-    GELOGI("Save input dump task: %s, id: %u, stream id: %u, data size: %" PRId64 ", input index: %d, output index: %d",	 
-          data_op->GetName().c_str(), id.task_id, id.stream_id, data_size, inner_input_mapping.input_anchor_index,	 
+    GELOGI("Save input dump task: %s, id: %u, stream id: %u, data size: %" PRId64 ", input index: %d, output index: %d",
+          data_op->GetName().c_str(), id.task_id, id.stream_id, data_size, inner_input_mapping.input_anchor_index,
           inner_input_mapping.output_anchor_index);
 
     // 输入节点推入列表
-    op_list_.push_back({id.task_id, id.stream_id, 0U, id.thread_id, data_op, args, false,	 
-                        inner_input_mapping.input_anchor_index, inner_input_mapping.output_anchor_index,	 
-                        input_tensor->GetShape().GetDims(), data_size,	 
-                        first_level_address_info.address_type, first_level_address_info.address, {},	 
+    op_list_.push_back({id.task_id, id.stream_id, 0U, id.thread_id, data_op, args, false,
+                        inner_input_mapping.input_anchor_index, inner_input_mapping.output_anchor_index,
+                        input_tensor->GetShape().GetDims(), data_size,
+                        first_level_address_info.address_type, first_level_address_info.address, {},
                         cust_to_relevant_offset, task_type, is_op_debug, stream});
     if (IsDumpOpWithAdump()) {
       const auto &input_info = op_list_.back();
@@ -338,12 +338,12 @@ void DataDumper::SavePrintDumpTask(const OpDescInfoId &id, const std::shared_ptr
   uint32_t context_id = 0U;
   (void)AttrUtils::GetInt(op_desc, "current_context_id", context_id);
   if ((op_desc->GetType() != "SuperKernel") || (task_type == ModelTaskType::MODEL_TASK_SUPER_KERNEL)) {
-    GELOGI("Save ascendc printf dump task %s, task id: %u, stream id: %u, context id: %u, thread id: %u.",	 
+    GELOGI("Save ascendc printf dump task %s, task id: %u, stream id: %u, context id: %u, thread id: %u.",
            op_desc->GetName().c_str(), id.task_id, id.stream_id, context_id, id.thread_id);
-    
+
     // 推入打印列表
-    op_print_list_.push_back({id.task_id, id.stream_id, context_id, id.thread_id, op_desc, args, true, 0, 0, {}, 0,	 
-                              first_level_address_info.address_type, first_level_address_info.address, {}, {},	 
+    op_print_list_.push_back({id.task_id, id.stream_id, context_id, id.thread_id, op_desc, args, true, 0, 0, {}, 0,
+                              first_level_address_info.address_type, first_level_address_info.address, {}, {},
                               task_type, false, stream});
   }
 }
@@ -1263,7 +1263,7 @@ Status DataDumper::FillRawTensorInfos(const InnerDumpInfo &dump_info, std::vecto
       }
       tensors.push_back(info);
     }
-  }  
+  }
 
   // 输出张量
   if (dump_output) {
@@ -1294,7 +1294,7 @@ Status DataDumper::FillRawTensorInfos(const InnerDumpInfo &dump_info, std::vecto
       }
       tensors.push_back(info);
     }
-  }  
+  }
 
   // 工作空间
   FillWorkspaceTensorInfos(dump_info, tensors);
@@ -1317,16 +1317,18 @@ Status DataDumper::DumpOpWithAdump(const InnerDumpInfo &dump_info) {
   dumpCfg.attrs = attrs.data();
   dumpCfg.numAttrs = attrs.size();
 
+  const auto dump_mode = dump_properties_.GetDumpMode();
+  const bool is_op_debug = dump_info.is_op_debug;
   // 打印 dumpCfg 内容
-  GELOGD("[Adump] Dump config for op %s: model_name=%s, model_id=%u, step_id_addr=0x%lx, dump_step=%s",
+  GELOGE(PARAM_INVALID, "[Adump] Dump config for op %s: model_name=%s, model_id=%u, step_id_addr=0x%lx, dump_step=%s, dump_model=%s, is_op_debug=%d",
          op_name.c_str(),
          model_name_.c_str(),
          model_id_,
          global_step_,
-         dump_properties_.GetDumpStep().c_str());
+         dump_properties_.GetDumpStep().c_str(),
+         dump_mode.c_str(),
+         is_op_debug);
 
-  const auto dump_mode = dump_properties_.GetDumpMode();
-  const bool is_op_debug = dump_info.is_op_debug;
   bool dump_input = (dump_mode == kDumpInput || dump_mode == kDumpAll) || is_op_debug;
   bool dump_output = (dump_mode == kDumpOutput || dump_mode == kDumpAll) || is_op_debug;
 
@@ -1339,21 +1341,27 @@ Status DataDumper::DumpOpWithAdump(const InnerDumpInfo &dump_info) {
       GELOGE(ret, "[Adump] FillRawTensorInfos failed for op %s", op_name.c_str());
       return ret;
     }
-    GELOGD("[Adump] Raw address mode: op %s, raw address list size=%zu", 
+    GELOGD("[Adump] Raw address mode: op %s, raw address list size=%zu",
            op_name.c_str(), dump_info.address.size());
   } else {
     size_t input_count = dump_info.op->GetInputsSize();
-    GELOGD("[Adump] Normal mode: op %s, inputs=%zu, outputs=%zu, args_base=0x%lx",
+    GELOGE(PARAM_INVALID, "[Adump] Normal mode: op %s, inputs=%zu, outputs=%zu, args_base=0x%lx",
            op_name.c_str(), input_count, dump_info.op->GetOutputsSize(), dump_info.args);
-    
+
     if (dump_input) {
       FillInputTensorInfos(op_desc, dump_info.args, dump_info.cust_to_relevant_offset_, tensors);
+      GELOGE(PARAM_INVALID, "[Adump] input Normal mode: op %s, inputs=%zu, outputs=%zu, args_base=0x%lx",
+            op_name.c_str(), input_count, dump_info.op->GetOutputsSize(), dump_info.args);
     }
     if (dump_output) {
       FillOutputTensorInfos(op_desc, dump_info.args, input_count, dump_info.cust_to_relevant_offset_, tensors);
+      GELOGE(PARAM_INVALID, "[Adump] output Normal mode: op %s, inputs=%zu, outputs=%zu, args_base=0x%lx",
+            op_name.c_str(), input_count, dump_info.op->GetOutputsSize(), dump_info.args);
     }
     if (is_op_debug) {
       FillWorkspaceTensorInfos(dump_info, tensors);
+      GELOGE(PARAM_INVALID, "[Adump] op debug Normal mode: op %s, inputs=%zu, outputs=%zu, args_base=0x%lx",
+            op_name.c_str(), input_count, dump_info.op->GetOutputsSize(), dump_info.args);
     }
   }
 
