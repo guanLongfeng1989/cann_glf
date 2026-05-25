@@ -1,17 +1,17 @@
-# 三类 Where 自定义算子样例
+# Data Dependent Shape 自定义算子(三类算子)样例
 
 ## 样例概述
 
 - 构图入口：`GE`
 - 算子编成语言：`Ascend C`
-- 编译方式：`.asc` 与 `.cpp` 同 target 编译`
+- 编译方式：`.asc` 与 `.cpp` 同 target 编译
 - 模型下沉能力：`不涉及`
 - 核心链路：`Ascend C kernel 与 host 侧 custom op 同库编译 -> GE 交付件 -> 进程内构图 -> Session::RunGraph -> hybrid/RT2 动态执行`
 - 与其他 sample 的区别：本样例聚焦三类自定义算子在 `unknown graph` 动态执行场景下的 shape buffer 用法。
 
 本样例展示一条最小可运行的三类自定义算子执行链路：在进程内构图后直接调用 `Session::RunGraph`，由 CMake 将 Ascend C kernel 和 host 侧 custom op 编译到同一个 `libwhere_like_custom_op.so`，再由 `WhereLikeCustom::Execute()` 申请最大输出和 shape buffer，最终在 device 侧写回实际输出 shape。
 
-`WhereLikeCustom` 输入为 `bool[N]`，输出为 `int64[true_count, rank]`。由于 `true_count` 依赖运行时输入数据，编译期只能确定输出上界，实际 shape 需要通过三类 custom op 的 shape buffer 协议在执行后回传。
+`WhereLikeCustom` 输入为 `bool[N]`，用于返回输入中值为 `true` 的元素下标，输出为 `int64[true_count, rank]`。由于 `true_count` 依赖运行时输入数据，编译期只能确定输出上界，实际 shape 需要通过三类 custom op 的 shape buffer 协议在执行后回传。
 
 ## 适用场景
 
@@ -44,7 +44,7 @@
 
 ## 快速运行
 
-在 `examples/custom_op/third_class_where_custom` 目录下执行：
+在 `examples/custom_op/data_dependent_shape_custom` 目录下执行：
 
 ### 推荐方式
 
@@ -70,7 +70,7 @@ cmake --install build
 export ASCEND_CUSTOM_OPP_PATH="$(pwd)/output:$ASCEND_CUSTOM_OPP_PATH"
 
 cd build
-./third_class_where_session_run
+./data_dependent_shape_custom_session_run
 cd ..
 ```
 
@@ -79,14 +79,14 @@ cd ..
 ## 目录结构与关键文件
 
 ```text
-third_class_where_custom
+data_dependent_shape_custom
 ├── CMakeLists.txt
 ├── README.md
 ├── run.sh
 ├── ge
 │   ├── custom_op.cpp                    // EagerExecuteOp + ShapeInferOp 主流程实现
-│   ├── where_like_custom.h              // WhereLikeCustom proto 定义
-│   └── where_like_custom_kernel.asc     // Ascend C kernel 源码
+│   ├── where_like_custom.h       // WhereLikeCustom proto 定义
+│   └── where_like_custom_kernel.asc // Ascend C kernel 源码
 └── session_run
     └── main.cc                          // 进程内构图并直接调用 Session::RunGraph
 ```
@@ -118,7 +118,7 @@ third_class_where_custom
   Linux x86_64 环境下 GE 使用的自定义算子交付件；aarch64 环境对应 `output/op_graph/lib/linux/aarch64/libwhere_like_custom_op.so`。
 - `output/op_graph/include/where_like_custom.h`
   构图侧可直接使用的算子 proto 头文件。
-- `build/third_class_where_session_run`
+- `build/data_dependent_shape_custom_session_run`
   直接 `Session::RunGraph` 的执行程序。
 
 ## 结果校验
