@@ -245,6 +245,18 @@ __attribute__((weak)) int32_t IsDataDumpEnabled(uint32_t model_id,
                                                       void* instance_handle,
                                                       const char* op_name,
                                                       uint8_t* is_data_dump);
+
+struct Om2L0ExceptionDumpInfo {
+  const char* op_name;
+  uint32_t need_assert_or_printf;
+  uint32_t arg_num;
+};
+
+__attribute__((weak)) int32_t ReportL0ExceptionDumpInfo(uint32_t model_id,
+                                                         void* instance_handle,
+                                                         const struct Om2L0ExceptionDumpInfo* l0_info,
+                                                         const void* extended_attrs,
+                                                         size_t extended_attrs_size);
 )";
 }
 

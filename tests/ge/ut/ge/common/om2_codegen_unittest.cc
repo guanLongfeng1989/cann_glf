@@ -693,7 +693,9 @@ TEST_F(Om2CodegenUt, InterfaceDumpApis_EmitInCLinkageAndPtrToU64Outside_Ok) {
       "inline uint64_t PtrToU64(const void *ptr) {\n",
       "extern \"C\" {\n",
       "struct Om2Tensor {\n",
+      "struct Om2L0ExceptionDumpInfo {\n",
       "__attribute__((weak)) int32_t ReportTaskInfo(uint32_t model_id,\n",
+      "__attribute__((weak)) int32_t ReportL0ExceptionDumpInfo(uint32_t model_id,\n",
   });
   EXPECT_LT(output.find("inline uint64_t PtrToU64"), output.find("extern \"C\" {"));
   EXPECT_GT(output.find("struct Om2Tensor"), output.find("extern \"C\" {"));
@@ -715,6 +717,11 @@ TEST_F(Om2CodegenUt, LoadAndRunDumpHelpers_EmitInAnonymousNamespace_Ok) {
       "namespace om2 {\n",
       "namespace {\n",
       "Om2Tensor BuildOm2Tensor(void *device_address, uint64_t size, int32_t data_type,\n",
+      "uint64_t BuildL0TensorSizeDesc(uint64_t size) {\n",
+      "uint64_t BuildL0WorkspaceSizeDesc(uint64_t size) {\n",
+      "uint64_t BuildL0PlaceholderDesc() {\n",
+      "aclError ReportOm2L0ExceptionDump(const char *op_name, uint32_t need_assert_or_printf,\n",
+      "OM2_CHK_STATUS(ReportL0ExceptionDumpInfo(model_id, instance_handle, &l0_info, l0_arg_descs.data(),\n",
       "aclError ReportLaunchedOm2Task(const char *op_name, const char *op_type, uint64_t op_desc_id,\n",
       "const std::vector<uint64_t> &workspace_addrs,\n",
       "OM2_CHK_TRUE(workspace_addrs.size() == workspace_sizes.size());\n",
@@ -823,8 +830,8 @@ TEST_F(Om2CodegenUt, StablePartProvider_AllIds_Ok) {
       {StablePartId::kScopeGuard, "class ScopeGuard"},
       {StablePartId::kReadBinaryFileToBuffer, "BinaryBuffer ReadBinaryFileToBuffer"},
       {StablePartId::kGenerateJsonFile, "aclError GenerateJsonFile"},
-      {StablePartId::kInterfaceDumpApis, "struct Om2TaskInfo"},
-      {StablePartId::kLoadAndRunDumpHelpers, "aclError ReportLaunchedOm2Task"},
+      {StablePartId::kInterfaceDumpApis, "struct Om2L0ExceptionDumpInfo"},
+      {StablePartId::kLoadAndRunDumpHelpers, "aclError ReportOm2L0ExceptionDump"},
   };
 
   for (const auto &test_case : cases) {

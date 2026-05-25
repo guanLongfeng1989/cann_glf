@@ -161,6 +161,7 @@ Status KernelTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context)
   GE_ASSERT_SUCCESS(ResolveKernelName(semantic_, context.op_desc, context.task_def, kernel_name_));
   GE_ASSERT_NOTNULL(context.op_desc);
   op_need_print_ = Om2CodegenUtils::OpNeedPrint(context.op_desc);
+  op_need_assert_or_printf_ = Om2CodegenUtils::OpNeedAssertOrPrint(context.op_desc);
   is_soft_sync_op_ = IsAllKernelTask(semantic_) && Om2CodegenUtils::IsSoftSyncOp(context.op_desc);
   is_separately_clean_task_ = (!IsAllKernelTask(semantic_)) &&
                               Om2CodegenUtils::IsSeparatelyCleanTask(context.op_desc, kernel_name_);
@@ -501,13 +502,17 @@ Status KernelTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
     auto cfg_holder = AppendLaunchConfigSetup(op_index, items,
                                               ast_.Call("GetIsDataDump", {
                                                   Arg::StringLiteral(header_.op_name), model_id_, instance_handle_}));
+    const std::string l0_desc_var_name = "op" + std::to_string(op_index) + "_l0_arg_descs";
+    auto l0_descs = ast_.Var("std::vector<uint64_t>", l0_desc_var_name);
+    items.emplace_back(ast_.VarDecl(l0_descs, BuildL0ArgDescListExpr()));
     items.emplace_back(ChkStatus(ast_.Call("KernelTaskDistribute", {
         FlattenHostArgs(args_vars),
         args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(semantic_.args_table_entry->table_index)),
         func_handles_[static_cast<int64_t>(semantic_.launch.func_handle_index)],
         static_cast<int64_t>(semantic_.launch.block_dim),
         stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)],
-        cfg_holder.Attr("cfg").Addr()})));
+        cfg_holder.Attr("cfg").Addr(), Arg::StringLiteral(header_.op_name),
+        ast_.UInt(op_need_assert_or_printf_ ? 1U : 0U), l0_descs, model_id_, instance_handle_})));
     items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
   } else if (IsAicpuTask(semantic_) || IsCustAicpuTask(semantic_)) {
     GE_ASSERT_SUCCESS(AppendDistributionForAicpu(args_vars, items));
@@ -544,11 +549,21 @@ FunctionDef *KernelTaskCodeBuilder::BuildKernelTaskDistribute() const {
   auto block_dim = ast_.Var("uint32_t", "block_dim");
   auto stream = ast_.Var("aclrtStream", "stream");
   auto config = ast_.Var("aclrtLaunchKernelCfg *", "config");
-  return ast_.DefineFunction("KernelTaskDistribute", {io_addrs, args_info, func_handle, block_dim, stream, config},
+  auto op_name = ast_.Var("const char *", "op_name");
+  auto need_assert_or_printf = ast_.Var("uint32_t", "need_assert_or_printf");
+  auto l0_arg_descs = ast_.Var("const std::vector<uint64_t> &", "l0_arg_descs");
+  auto model_id = ast_.Var("uint32_t", "model_id");
+  auto instance_handle = ast_.Var("void *", "instance_handle");
+  return ast_.DefineFunction("KernelTaskDistribute", {io_addrs, args_info, func_handle, block_dim, stream, config,
+                                                       op_name, need_assert_or_printf, l0_arg_descs, model_id,
+                                                       instance_handle},
                              "aclError", {
                                  ChkNotNull(args_info),
                                  ChkStatus(MemcpyS(args_info.Arrow("host_addr"), args_info.Arrow("size"),
                                                    io_addrs.Data(), io_addrs.Size() * ast_.Sizeof("uint64_t"))),
+                                 ChkStatus(ast_.Call("ReportOm2L0ExceptionDump", {op_name, need_assert_or_printf,
+                                                                                  l0_arg_descs, model_id,
+                                                                                  instance_handle})),
                                  ChkStatus(AclrtLaunchKernelV2(func_handle, block_dim, args_info.Arrow("dev_addr"),
                                                               args_info.Arrow("size"), config, stream)),
                                  ast_.Return("ACL_SUCCESS"),
@@ -841,6 +856,43 @@ Status KernelTaskCodeBuilder::BuildAddrGenInfoForShapeInfoBuffer(const AddrSeman
   addr_gen_info.nodes.emplace_back(
       ast_.VarDecl("std::vector<int64_t>", semantic.symbol_hint, ast_.InitList(ConvertToArgs(*semantic.shape_info))));
   return SUCCESS;
+}
+
+Arg KernelTaskCodeBuilder::BuildL0ArgDesc(const AddrSemantic &semantic) const {
+  switch (semantic.kind) {
+    case AddrValueKind::kInputInstance:
+    case AddrValueKind::kOutputInstance: {
+      const uint64_t size = semantic.tensor_info.has_value() ? semantic.tensor_info->size : semantic.byte_size;
+      return ast_.Call("BuildL0TensorSizeDesc", {ast_.ULong(size)});
+    }
+    case AddrValueKind::kWorkspace:
+      return ast_.Call("BuildL0WorkspaceSizeDesc", {ast_.ULong(semantic.byte_size)});
+    case AddrValueKind::kTiling:
+      return ast_.Call("BuildL0TilingDataDesc", {ast_.ULong(tiling_data_.size())});
+    case AddrValueKind::kShapeInfoBuffer:
+      return ast_.Call("BuildL0ShapeDesc", {
+          ast_.ULong(static_cast<uint64_t>(semantic.shape_info.has_value() ? semantic.shape_info->size() : 0U))});
+    case AddrValueKind::kConstTensor:
+      return ast_.Call("BuildL0TensorSizeDesc", {ast_.ULong(semantic.byte_size)});
+    case AddrValueKind::kLevel1DescPtr:
+    case AddrValueKind::kCustomValue:
+    case AddrValueKind::kPlaceholder:
+    case AddrValueKind::kOptionalEmpty:
+    case AddrValueKind::kFftsAddr:
+    case AddrValueKind::kEventAddr:
+    case AddrValueKind::kOverflowAddr:
+    case AddrValueKind::kEmptyAddr:
+    default:
+      return ast_.Call("BuildL0PlaceholderDesc", {});
+  }
+}
+
+Expr *KernelTaskCodeBuilder::BuildL0ArgDescListExpr() const {
+  std::vector<Arg> descs;
+  for (const auto &ordered_arg : semantic_.ordered_arg_values) {
+    descs.emplace_back(BuildL0ArgDesc(ordered_arg));
+  }
+  return ast_.InitList(descs);
 }
 
 ExprRef KernelTaskCodeBuilder::BuildReportLaunchedTaskCall() const {
