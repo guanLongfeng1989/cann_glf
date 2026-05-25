@@ -56,7 +56,6 @@ std::string GetCodeDir() {
 }
 
 constexpr const char *kEnvPythonPassPath = "ASCEND_GE_PY_PASS_PATH";
-constexpr const char *kEnvUtPythonPath = "GE_UT_PYTHON_PATH";
 
 class PythonPassProcessShutdownEnvironment final : public ::testing::Environment {
  public:
@@ -464,33 +463,98 @@ void RunPythonSnippetForUt(const char *snippet) {
   gil_release(state);
 }
 
-void PrependPythonPathFromEnvForUt() {
-  RunPythonSnippetForUt("import sys\n"
-                        "import os\n"
-                        "path = os.environ.get('GE_UT_PYTHON_PATH', '')\n"
-                        "if path:\n"
-                        "    while path in sys.path:\n"
-                        "        sys.path.remove(path)\n"
-                        "    sys.path.insert(0, path)\n");
+void RemovePythonPathForUt(const std::string &path) {
+  using PyIsInitializedFn = int (*)();
+  using PyGILStateEnsureFn = int (*)();
+  using PyGILStateReleaseFn = void (*)(int);
+  using PySysGetObjectFn = void *(*)(const char *);
+  using PyUnicodeFromStringFn = void *(*)(const char *);
+  using PySequenceIndexFn = ssize_t (*)(void *, void *);
+  using PySequenceDelItemFn = int (*)(void *, ssize_t);
+  using PyErrClearFn = void (*)();
+  using PyDecRefFn = void (*)(void *);
+  auto *py_is_initialized = reinterpret_cast<PyIsInitializedFn>(dlsym(RTLD_DEFAULT, "Py_IsInitialized"));
+  if ((py_is_initialized == nullptr) || (py_is_initialized() == 0)) {
+    return;
+  }
+  auto *gil_ensure = reinterpret_cast<PyGILStateEnsureFn>(dlsym(RTLD_DEFAULT, "PyGILState_Ensure"));
+  auto *gil_release = reinterpret_cast<PyGILStateReleaseFn>(dlsym(RTLD_DEFAULT, "PyGILState_Release"));
+  auto *py_sys_get_object = reinterpret_cast<PySysGetObjectFn>(dlsym(RTLD_DEFAULT, "PySys_GetObject"));
+  auto *py_unicode_from_string = reinterpret_cast<PyUnicodeFromStringFn>(dlsym(RTLD_DEFAULT, "PyUnicode_FromString"));
+  auto *py_sequence_index = reinterpret_cast<PySequenceIndexFn>(dlsym(RTLD_DEFAULT, "PySequence_Index"));
+  auto *py_sequence_del_item = reinterpret_cast<PySequenceDelItemFn>(dlsym(RTLD_DEFAULT, "PySequence_DelItem"));
+  auto *py_err_clear = reinterpret_cast<PyErrClearFn>(dlsym(RTLD_DEFAULT, "PyErr_Clear"));
+  auto *py_dec_ref = reinterpret_cast<PyDecRefFn>(dlsym(RTLD_DEFAULT, "Py_DecRef"));
+  if ((gil_ensure == nullptr) || (gil_release == nullptr) || (py_sys_get_object == nullptr) ||
+      (py_unicode_from_string == nullptr) || (py_sequence_index == nullptr) || (py_sequence_del_item == nullptr) ||
+      (py_err_clear == nullptr) || (py_dec_ref == nullptr)) {
+    return;
+  }
+  const auto state = gil_ensure();
+  void *sys_path = py_sys_get_object("path");
+  void *py_path = py_unicode_from_string(path.c_str());
+  if ((sys_path != nullptr) && (py_path != nullptr)) {
+    while (true) {
+      const ssize_t index = py_sequence_index(sys_path, py_path);
+      if (index < 0) {
+        py_err_clear();
+        break;
+      }
+      (void)py_sequence_del_item(sys_path, index);
+    }
+  }
+  if (py_path != nullptr) {
+    py_dec_ref(py_path);
+  }
+  gil_release(state);
 }
 
-void RemovePythonPathFromEnvForUt() {
-  RunPythonSnippetForUt("import sys\n"
-                        "import os\n"
-                        "path = os.environ.get('GE_UT_PYTHON_PATH', '')\n"
-                        "if path:\n"
-                        "    while path in sys.path:\n"
-                        "        sys.path.remove(path)\n");
+void PrependPythonPathForUt(const std::string &path) {
+  using PyIsInitializedFn = int (*)();
+  using PyGILStateEnsureFn = int (*)();
+  using PyGILStateReleaseFn = void (*)(int);
+  using PySysGetObjectFn = void *(*)(const char *);
+  using PyUnicodeFromStringFn = void *(*)(const char *);
+  using PyListInsertFn = int (*)(void *, ssize_t, void *);
+  using PyDecRefFn = void (*)(void *);
+  auto *py_is_initialized = reinterpret_cast<PyIsInitializedFn>(dlsym(RTLD_DEFAULT, "Py_IsInitialized"));
+  if ((py_is_initialized == nullptr) || (py_is_initialized() == 0)) {
+    return;
+  }
+  RemovePythonPathForUt(path);
+  auto *gil_ensure = reinterpret_cast<PyGILStateEnsureFn>(dlsym(RTLD_DEFAULT, "PyGILState_Ensure"));
+  auto *gil_release = reinterpret_cast<PyGILStateReleaseFn>(dlsym(RTLD_DEFAULT, "PyGILState_Release"));
+  auto *py_sys_get_object = reinterpret_cast<PySysGetObjectFn>(dlsym(RTLD_DEFAULT, "PySys_GetObject"));
+  auto *py_unicode_from_string = reinterpret_cast<PyUnicodeFromStringFn>(dlsym(RTLD_DEFAULT, "PyUnicode_FromString"));
+  auto *py_list_insert = reinterpret_cast<PyListInsertFn>(dlsym(RTLD_DEFAULT, "PyList_Insert"));
+  auto *py_dec_ref = reinterpret_cast<PyDecRefFn>(dlsym(RTLD_DEFAULT, "Py_DecRef"));
+  if ((gil_ensure == nullptr) || (gil_release == nullptr) || (py_sys_get_object == nullptr) ||
+      (py_unicode_from_string == nullptr) || (py_list_insert == nullptr) || (py_dec_ref == nullptr)) {
+    return;
+  }
+  const auto state = gil_ensure();
+  void *sys_path = py_sys_get_object("path");
+  void *py_path = py_unicode_from_string(path.c_str());
+  if ((sys_path != nullptr) && (py_path != nullptr)) {
+    (void)py_list_insert(sys_path, 0, py_path);
+  }
+  if (py_path != nullptr) {
+    py_dec_ref(py_path);
+  }
+  gil_release(state);
 }
 
 class ScopedPythonPathForUt {
  public:
-  ScopedPythonPathForUt() {
-    PrependPythonPathFromEnvForUt();
+  explicit ScopedPythonPathForUt(const std::string &path) : path_(path) {
+    PrependPythonPathForUt(path_);
   }
   ~ScopedPythonPathForUt() {
-    RemovePythonPathFromEnvForUt();
+    RemovePythonPathForUt(path_);
   }
+
+ private:
+  std::string path_;
 };
 
 void ForgetNativeModuleForUt() {
@@ -1399,8 +1463,7 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModule
   PythonFusionPassBridgeArtifactConfig empty_config = {nullptr, nullptr};
   ASSERT_EQ(api->set_artifact_config(&empty_config), SUCCESS);
   ScopedEnvVar scoped_python_path("PYTHONPATH", temp_dir.FilePath(""));
-  ScopedEnvVar scoped_ut_python_path(kEnvUtPythonPath, temp_dir.FilePath(""));
-  ScopedPythonPathForUt scoped_sys_path;
+  ScopedPythonPathForUt scoped_sys_path(temp_dir.FilePath(""));
   ForgetNativeModuleForUt();
 
   PythonFusionPassBridgeArtifactConfig config = {nullptr, native_module_path.c_str()};
