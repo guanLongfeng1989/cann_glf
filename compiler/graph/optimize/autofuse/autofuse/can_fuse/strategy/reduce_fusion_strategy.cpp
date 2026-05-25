@@ -17,7 +17,35 @@
 #include "can_fuse/backend/asc_graph_axis_mapping.h"
 
 namespace ge {
+void CheckAndInitReduceAllLoadState(const NodePtr &node, AutoFuseAttrs *attr, const std::string &node_desc) {
+  if (attr->HasFuseType(loop::FuseType::kReduction) &&
+      attr->GetReduceAllLoadState() == REDUCE_ALL_LOAD_INIT) {
+    if (BackendUtils::IfNormLikeReduce(node)) {
+      attr->SetReduceAllLoadState(REDUCE_ALL_LOAD_ALL);
+      GELOGI("%s is norm-like reduce, all loads satisfy conditions (R axis <= 65536, A axis >= 16)", node_desc.c_str());
+    } else {
+      attr->SetReduceAllLoadState(REDUCE_ALL_LOAD_NOT_ALL);
+      GELOGI("%s is not norm-like reduce, not all loads satisfy conditions", node_desc.c_str());
+    }
+  }
+}
+
 bool ReduceFusionStrategy::CanFuse(const NodePtr &node1, const NodePtr &node2) {
+  const auto attr1 = BackendUtils::GetNodeAutoFuseAttr(node1);
+  GE_ASSERT_NOTNULL(attr1);
+  const auto attr2 = BackendUtils::GetNodeAutoFuseAttr(node2);
+  GE_ASSERT_NOTNULL(attr2);
+
+  std::string node1_desc = std::string("node1 ") + node1->GetNamePtr() + "(" + node1->GetType().c_str() + ")";
+  std::string node2_desc = std::string("node2 ") + node2->GetNamePtr() + "(" + node2->GetType().c_str() + ")";
+
+  CheckAndInitReduceAllLoadState(node1, attr1, node1_desc);
+  CheckAndInitReduceAllLoadState(node2, attr2, node2_desc);
+
+  if (attr1->GetReduceAllLoadState() != REDUCE_ALL_LOAD_NOT_ALL && attr2->GetReduceAllLoadState() != REDUCE_ALL_LOAD_NOT_ALL) {
+    return true;
+  }
+
   // reduce不支持水平融合
   if (BackendUtils::IsHorizontal(node1, node2)) {
     GELOGI(
@@ -25,6 +53,7 @@ bool ReduceFusionStrategy::CanFuse(const NodePtr &node1, const NodePtr &node2) {
         "node is Reduce]", node1->GetNamePtr(), node1->GetType().c_str(), node2->GetNamePtr(),
         node2->GetType().c_str(), ge::NotFuseReasonCode(ge::NotFuseReason::kReduceCanNotFuseHorizontal));
     return false;
+    }
   }
 
   const auto attr1 = BackendUtils::GetNodeAutoFuseAttr(node1);
