@@ -368,6 +368,11 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
                     graphtuner_executor)
         endif ()
 
+        if (ENABLE_GE_COMMON_ST)
+            add_dependencies(select_targets ge_common_test
+                    graphtuner_executor)
+        endif ()
+
         if (ENABLE_PARSER_ST)
             add_dependencies(select_targets graphtuner_executor st_parser graph_engine_compile_test)
         endif ()
