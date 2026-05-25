@@ -1240,7 +1240,8 @@ TEST_F(UtestModelHelper, LoadOpSoBinSuccess)
   so_patition.size = so_payload.size();
   cur_ctx.partition_datas_.push_back(so_patition);
   load_helper.model_contexts_.push_back(cur_ctx);
-  EXPECT_EQ(model_helper.LoadOpSoBin(load_helper, ge_root_model), SUCCESS);
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  EXPECT_EQ(model_helper.LoadOpSoBin(load_helper, ge_root_model, loaded_handles), SUCCESS);
 }
 
 TEST_F(UtestModelHelper, LoadTilingDataSuccess) {
@@ -1285,7 +1286,7 @@ TEST_F(UtestModelHelper, LoadCustomOpsPartitionMissingSuccess) {
   load_helper.model_contexts_.emplace_back(OmFileContext{});
 
   ModelHelper model_helper;
-  EXPECT_EQ(model_helper.LoadCustomOps(load_helper), SUCCESS);
+  EXPECT_EQ(model_helper.LoadCustomOps(load_helper, nullptr), SUCCESS);
 }
 
 TEST_F(UtestModelHelper, LoadCustomOpsEmptyPartitionSuccess) {
@@ -1301,7 +1302,7 @@ TEST_F(UtestModelHelper, LoadCustomOpsEmptyPartitionSuccess) {
   load_helper.model_contexts_.push_back(cur_ctx);
 
   ModelHelper model_helper;
-  EXPECT_EQ(model_helper.LoadCustomOps(load_helper), SUCCESS);
+  EXPECT_EQ(model_helper.LoadCustomOps(load_helper, nullptr), SUCCESS);
 }
 
 TEST_F(UtestModelHelper, GeRootModelCustomOpRegistryShouldBeSharedByFork) {
@@ -1890,7 +1891,8 @@ TEST_F(UtestModelHelper, LoadOpSoBinCustomTypeInvalidPayloadShouldFail) {
 
   ModelHelper model_helper;
   model_helper.model_ = ge_model;
-  EXPECT_NE(model_helper.LoadOpSoBin(load_helper, ge_root_model), SUCCESS);
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  EXPECT_NE(model_helper.LoadOpSoBin(load_helper, ge_root_model, loaded_handles), SUCCESS);
 }
 
 TEST_F(UtestModelHelper, CustomOpSoLoaderLoadSuccessAndCleanupShouldReleaseHandleAndFd) {
@@ -2262,7 +2264,8 @@ TEST_F(UtestModelHelper, LoadOpSoBinDataFail)
   cur_ctx.partition_datas_.push_back(so_patition);
   load_helper.model_contexts_.push_back(cur_ctx);
   model_helper.model_ = ge_model;
-  EXPECT_EQ(model_helper.LoadOpSoBin(load_helper, ge_root_model), SUCCESS);
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  EXPECT_EQ(model_helper.LoadOpSoBin(load_helper, ge_root_model, loaded_handles), SUCCESS);
 }
 
 TEST_F(UtestModelHelper, LoadOpSoBinDataNonEmptyInvalidPayloadShouldFail) {
@@ -2286,7 +2289,8 @@ TEST_F(UtestModelHelper, LoadOpSoBinDataNonEmptyInvalidPayloadShouldFail) {
 
   ModelHelper model_helper;
   model_helper.model_ = ge_model;
-  EXPECT_NE(model_helper.LoadOpSoBin(load_helper, ge_root_model), SUCCESS);
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  EXPECT_NE(model_helper.LoadOpSoBin(load_helper, ge_root_model, loaded_handles), SUCCESS);
 }
 
 TEST_F(UtestModelHelper, GetBinDataSuccess) {
@@ -2677,7 +2681,8 @@ TEST_F(UtestModelHelper, SaveAndLoadOfflineAutofuseSo) {
   OmFileLoadHelper load_helper;
   std::vector<uint8_t> so_payload;
   ASSERT_TRUE(BuildOfflineAutofuseSoBinsForModelHelperUt(load_helper, so_payload));
-  EXPECT_EQ(model_helper.LoadOpSoBin(load_helper, ge_root_model), SUCCESS);
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  EXPECT_EQ(model_helper.LoadOpSoBin(load_helper, ge_root_model, loaded_handles), SUCCESS);
 
   const auto &root_model = model_helper.GetGeRootModel();
   const auto &so_list = root_model->GetAllSoBin();
