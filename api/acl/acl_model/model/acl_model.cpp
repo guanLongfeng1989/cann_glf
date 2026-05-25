@@ -11,11 +11,7 @@
 #include "acl_model_impl.h"
 #include "acl_model_impl_om2.h"
 #include "acl_model_router.h"
-
-extern aclError AclMdlSetAttrHelper(uint32_t *modelId, aclmdlAttr attr,
-                                    const void *attrValue, size_t valueSize);
-extern aclError AclMdlGetAttrHelper(uint32_t *modelId, aclmdlAttr attr,
-                                    void *attrValue, size_t valueSize);
+#include "model_common.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -996,13 +992,33 @@ void *aclGetTensorDescAddress(const aclTensorDesc *desc)
 aclError aclmdlSetAttr(uint32_t *modelId, aclmdlAttr attr,
                        const void *attrValue, size_t valueSize)
 {
-    return AclMdlSetAttrHelper(modelId, attr, attrValue, valueSize);
+    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
+    const acl::AclMdlAttrHandler *handler = acl::AclMdlGetAttrHandler(attr);
+    if (handler == nullptr) {
+        ACL_LOG_ERROR("[SetAttr] Unsupported attr=%d", attr);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    aclError ret = handler->check_set(attrValue, valueSize);
+    if (ret != ACL_SUCCESS) {
+        return ret;
+    }
+    return handler->set(*modelId, attrValue, valueSize);
 }
 
 aclError aclmdlGetAttr(uint32_t *modelId, aclmdlAttr attr,
                        void *attrValue, size_t valueSize)
 {
-    return AclMdlGetAttrHelper(modelId, attr, attrValue, valueSize);
+    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
+    const acl::AclMdlAttrHandler *handler = acl::AclMdlGetAttrHandler(attr);
+    if (handler == nullptr) {
+        ACL_LOG_ERROR("[GetAttr] Unsupported attr=%d", attr);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    aclError ret = handler->check_get(attrValue, valueSize);
+    if (ret != ACL_SUCCESS) {
+        return ret;
+    }
+    return handler->get(*modelId, attrValue, valueSize);
 }
 
 #ifdef __cplusplus
