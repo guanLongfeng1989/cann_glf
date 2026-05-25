@@ -17,7 +17,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <utility>
 #include <vector>
 #include "common/share_graph.h"
 #include "es_ge_test_ops.h"
@@ -57,6 +56,7 @@ std::string GetCodeDir() {
 }
 
 constexpr const char *kEnvPythonPassPath = "ASCEND_GE_PY_PASS_PATH";
+constexpr const char *kEnvUtPythonPath = "GE_UT_PYTHON_PATH";
 
 class PythonPassProcessShutdownEnvironment final : public ::testing::Environment {
  public:
@@ -444,7 +444,7 @@ const PythonFusionPassBridgeApi *LoadBridgeApiForUt() {
   return api;
 }
 
-void RunPythonSnippetForUt(const std::string &snippet) {
+void RunPythonSnippetForUt(const char *snippet) {
   using PyIsInitializedFn = int (*)();
   using PyGILStateEnsureFn = int (*)();
   using PyGILStateReleaseFn = void (*)(int);
@@ -460,50 +460,37 @@ void RunPythonSnippetForUt(const std::string &snippet) {
     return;
   }
   const auto state = gil_ensure();
-  (void)py_run(snippet.c_str());
+  (void)py_run(snippet);
   gil_release(state);
 }
 
-std::string PythonStringLiteral(const std::string &value) {
-  std::string literal = "'";
-  for (const char ch : value) {
-    if ((ch == '\\') || (ch == '\'')) {
-      literal.push_back('\\');
-    }
-    literal.push_back(ch);
-  }
-  literal.push_back('\'');
-  return literal;
+void PrependPythonPathFromEnvForUt() {
+  RunPythonSnippetForUt("import sys\n"
+                        "import os\n"
+                        "path = os.environ.get('GE_UT_PYTHON_PATH', '')\n"
+                        "if path:\n"
+                        "    while path in sys.path:\n"
+                        "        sys.path.remove(path)\n"
+                        "    sys.path.insert(0, path)\n");
 }
 
-void PrependPythonPathForUt(const std::string &path) {
-  const auto literal = PythonStringLiteral(path);
+void RemovePythonPathFromEnvForUt() {
   RunPythonSnippetForUt("import sys\n"
-                        "path = " + literal + "\n"
-                        "if path in sys.path:\n"
-                        "    sys.path.remove(path)\n"
-                        "sys.path.insert(0, path)\n");
-}
-
-void RemovePythonPathForUt(const std::string &path) {
-  const auto literal = PythonStringLiteral(path);
-  RunPythonSnippetForUt("import sys\n"
-                        "path = " + literal + "\n"
-                        "while path in sys.path:\n"
-                        "    sys.path.remove(path)\n");
+                        "import os\n"
+                        "path = os.environ.get('GE_UT_PYTHON_PATH', '')\n"
+                        "if path:\n"
+                        "    while path in sys.path:\n"
+                        "        sys.path.remove(path)\n");
 }
 
 class ScopedPythonPathForUt {
  public:
-  explicit ScopedPythonPathForUt(std::string path) : path_(std::move(path)) {
-    PrependPythonPathForUt(path_);
+  ScopedPythonPathForUt() {
+    PrependPythonPathFromEnvForUt();
   }
   ~ScopedPythonPathForUt() {
-    RemovePythonPathForUt(path_);
+    RemovePythonPathFromEnvForUt();
   }
-
- private:
-  std::string path_;
 };
 
 void ForgetNativeModuleForUt() {
@@ -1412,7 +1399,8 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModule
   PythonFusionPassBridgeArtifactConfig empty_config = {nullptr, nullptr};
   ASSERT_EQ(api->set_artifact_config(&empty_config), SUCCESS);
   ScopedEnvVar scoped_python_path("PYTHONPATH", temp_dir.FilePath(""));
-  ScopedPythonPathForUt scoped_sys_path(temp_dir.FilePath(""));
+  ScopedEnvVar scoped_ut_python_path(kEnvUtPythonPath, temp_dir.FilePath(""));
+  ScopedPythonPathForUt scoped_sys_path;
   ForgetNativeModuleForUt();
 
   PythonFusionPassBridgeArtifactConfig config = {nullptr, native_module_path.c_str()};
