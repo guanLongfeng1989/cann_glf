@@ -1459,7 +1459,6 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModule
   ASSERT_NE(api->register_passes, nullptr);
   ASSERT_NE(api->reset_bridge_state, nullptr);
 
-  api->reset_bridge_state();
   PythonFusionPassBridgeArtifactConfig empty_config = {nullptr, nullptr};
   ASSERT_EQ(api->set_artifact_config(&empty_config), SUCCESS);
   ScopedEnvVar scoped_python_path("PYTHONPATH", temp_dir.FilePath(""));
