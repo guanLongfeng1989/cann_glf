@@ -191,36 +191,37 @@ class UtestCustomOpRegistryBuilder : public testing::Test {
 TEST_F(UtestCustomOpRegistryBuilder, add_creators_from_so_handles_registers_valid_pull_creators) {
   g_fake_so_a.creators = {MakeCreator(kBuilderOpA, CreateBuilderOpA), MakeCreator(kBuilderOpB, CreateBuilderOpB)};
   auto registry = std::make_shared<CustomOpRegistry>();
+  std::vector<CustomOpSoHandlePtr> so_handles = {MakeFakeSoHandle(reinterpret_cast<void *>(0xA001U), "fake_a")};
 
-  EXPECT_EQ(SUCCESS,
-            CustomOpRegistryBuilder::AddCreatorsFromSoHandles(
-                {MakeFakeSoHandle(reinterpret_cast<void *>(0xA001U), "fake_a")}, registry, ResolveFakeSymbols));
+  EXPECT_EQ(SUCCESS, CustomOpRegistryBuilder::AddCreatorsFromSoHandles(so_handles, registry, ResolveFakeSymbols));
 
   EXPECT_TRUE(registry->HasCreator(kBuilderOpA));
   EXPECT_TRUE(registry->HasCreator(kBuilderOpB));
   EXPECT_NE(nullptr, dynamic_cast<BuilderTestOpA *>(registry->CreateOrGetCustomOp(kBuilderOpA)));
   EXPECT_NE(nullptr, dynamic_cast<BuilderTestOpB *>(registry->CreateOrGetCustomOp(kBuilderOpB)));
+  registry.reset();
+  so_handles.clear();
 }
 
 TEST_F(UtestCustomOpRegistryBuilder, add_creators_from_so_handles_fails_when_required_symbol_missing) {
   g_fake_so_a.creators = {MakeCreator(kBuilderOpA, CreateBuilderOpA)};
   auto registry = std::make_shared<CustomOpRegistry>();
+  std::vector<CustomOpSoHandlePtr> so_handles = {MakeFakeSoHandle(reinterpret_cast<void *>(0xA001U), "fake_a")};
 
-  EXPECT_NE(SUCCESS,
-            CustomOpRegistryBuilder::AddCreatorsFromSoHandles(
-                {MakeFakeSoHandle(reinterpret_cast<void *>(0xA001U), "fake_a")}, registry, ResolveMissingCreatorNum));
+  EXPECT_NE(SUCCESS, CustomOpRegistryBuilder::AddCreatorsFromSoHandles(so_handles, registry, ResolveMissingCreatorNum));
   EXPECT_FALSE(registry->HasCreator(kBuilderOpA));
+  so_handles.clear();
 }
 
 TEST_F(UtestCustomOpRegistryBuilder, add_creators_from_so_handles_fails_on_abi_version_mismatch) {
   g_fake_so_a.abi_version = kCustomOpCreatorPullAbiVersion + 1U;
   g_fake_so_a.creators = {MakeCreator(kBuilderOpA, CreateBuilderOpA)};
   auto registry = std::make_shared<CustomOpRegistry>();
+  std::vector<CustomOpSoHandlePtr> so_handles = {MakeFakeSoHandle(reinterpret_cast<void *>(0xA001U), "fake_a")};
 
-  EXPECT_NE(SUCCESS,
-            CustomOpRegistryBuilder::AddCreatorsFromSoHandles(
-                {MakeFakeSoHandle(reinterpret_cast<void *>(0xA001U), "fake_a")}, registry, ResolveFakeSymbols));
+  EXPECT_NE(SUCCESS, CustomOpRegistryBuilder::AddCreatorsFromSoHandles(so_handles, registry, ResolveFakeSymbols));
   EXPECT_FALSE(registry->HasCreator(kBuilderOpA));
+  so_handles.clear();
 }
 
 TEST_F(UtestCustomOpRegistryBuilder, add_creators_from_so_handles_fails_on_invalid_creator_entry) {
@@ -233,10 +234,10 @@ TEST_F(UtestCustomOpRegistryBuilder, add_creators_from_so_handles_fails_on_inval
 
   for (const auto &invalid_creator : invalid_creators) {
     g_fake_so_a.creators = {invalid_creator};
-    EXPECT_NE(SUCCESS,
-              CustomOpRegistryBuilder::AddCreatorsFromSoHandles(
-                  {MakeFakeSoHandle(reinterpret_cast<void *>(0xA001U), "fake_a")}, registry, ResolveFakeSymbols));
+    std::vector<CustomOpSoHandlePtr> so_handles = {MakeFakeSoHandle(reinterpret_cast<void *>(0xA001U), "fake_a")};
+    EXPECT_NE(SUCCESS, CustomOpRegistryBuilder::AddCreatorsFromSoHandles(so_handles, registry, ResolveFakeSymbols));
     EXPECT_FALSE(registry->HasCreator(kBuilderOpA));
+    so_handles.clear();
   }
 }
 
@@ -244,13 +245,13 @@ TEST_F(UtestCustomOpRegistryBuilder, add_creators_from_so_handles_fails_on_dupli
   g_fake_so_a.creators = {MakeCreator(kBuilderOpA, CreateBuilderOpA)};
   g_fake_so_b.creators = {MakeCreator(kBuilderOpA, CreateBuilderOpB)};
   auto registry = std::make_shared<CustomOpRegistry>();
+  std::vector<CustomOpSoHandlePtr> so_handles = {
+      MakeFakeSoHandle(reinterpret_cast<void *>(0xA001U), "fake_a"),
+      MakeFakeSoHandle(reinterpret_cast<void *>(0xB001U), "fake_b")};
 
-  EXPECT_NE(SUCCESS,
-            CustomOpRegistryBuilder::AddCreatorsFromSoHandles(
-                {MakeFakeSoHandle(reinterpret_cast<void *>(0xA001U), "fake_a"),
-                 MakeFakeSoHandle(reinterpret_cast<void *>(0xB001U), "fake_b")},
-                registry, ResolveFakeSymbols));
+  EXPECT_NE(SUCCESS, CustomOpRegistryBuilder::AddCreatorsFromSoHandles(so_handles, registry, ResolveFakeSymbols));
   EXPECT_FALSE(registry->HasCreator(kBuilderOpA));
+  so_handles.clear();
 }
 
 TEST_F(UtestCustomOpRegistryBuilder, load_custom_ops_to_registry_uses_given_registry_without_global_pollution) {
