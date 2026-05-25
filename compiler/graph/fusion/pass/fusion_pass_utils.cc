@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -20,13 +20,13 @@
 namespace ge {
 namespace fusion {
 namespace {
-bool ConvertGNodes(const std::vector<GNode> &g_nodes, std::vector<NodePtr> &nodes, std::string &error_msg) {
+bool ConvertGNodes(const std::vector<GNode> &gnodes, std::vector<NodePtr> &nodes, std::string &error_msg) {
   nodes.clear();
-  if (g_nodes.empty()) {
+  if (gnodes.empty()) {
     error_msg = "nodes_before_fuse is empty";
     return false;
   }
-  for (const auto &g_node : g_nodes) {
+  for (const auto &g_node : gnodes) {
     auto node = NodeAdapter::GNode2Node(g_node);
     if (node == nullptr) {
       error_msg = "failed to convert GNode to NodePtr";
@@ -46,7 +46,7 @@ bool CheckOwnerGraph(const std::vector<NodePtr> &nodes, ComputeGraphPtr &owner_g
   for (const auto &node : nodes) {
     GE_ASSERT_NOTNULL(node);
     if (node->GetOwnerComputeGraph() != owner_graph) {
-      error_msg = "nodes belong to different graphs";
+      error_msg = "nodes belong to different graphs, node: " + node->GetName();
       return false;
     }
   }
@@ -179,8 +179,13 @@ bool FusionPassUtils::ReportFuse(const std::vector<GNode> &nodes_before_fuse,
   GE_ASSERT_NOTNULL(detector);
   const auto filtered_before_nodes = FilterDetectorNodes(before_nodes);
   const auto filtered_after_nodes = FilterDetectorNodes(after_nodes);
-  for (const auto &node : filtered_after_nodes) {
-    detector->ExpandAndUpdate(filtered_before_nodes, node->GetName());
+  if (filtered_after_nodes.size() == 1) {
+    auto new_node_name = filtered_after_nodes[0]->GetName();
+    detector->ExpandAndUpdate(filtered_after_nodes, new_node_name);
+  }else if(filtered_after_nodes.size() == 0){
+    detector->Update(owner_graph, filtered_after_nodes);
+  }else {
+    return FusionUtils::ReCreateCycleDetector(owner_graph);
   }
 
   FusionUtils::RecordFusionStatistic(owner_graph->GetSessionID(),
