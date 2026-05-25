@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 #include "common/share_graph.h"
 #include "es_ge_test_ops.h"
@@ -388,37 +389,6 @@ void ResetPatternFusionRuntimeSnapshot() {
   g_pattern_fusion_runtime_snapshot = {};
 }
 
-std::vector<std::string> SplitPathList(const char *path_list) {
-  std::vector<std::string> paths;
-  if (path_list == nullptr) {
-    return paths;
-  }
-  std::string content = path_list;
-  size_t start = 0U;
-  while (start <= content.size()) {
-    const auto end = content.find(':', start);
-    const auto path = content.substr(start, end == std::string::npos ? std::string::npos : end - start);
-    if (!path.empty()) {
-      paths.push_back(path);
-    }
-    if (end == std::string::npos) {
-      break;
-    }
-    start = end + 1U;
-  }
-  return paths;
-}
-
-std::string FindInstalledNativeModulePath() {
-  for (const auto &python_path : SplitPathList(getenv("PYTHONPATH"))) {
-    const auto native_module_path = python_path + "/ge/passes/_ge_pass_native.so";
-    if (access(native_module_path.c_str(), F_OK) == 0) {
-      return native_module_path;
-    }
-  }
-  return "";
-}
-
 void *OpenLibraryFailedForUt(const char *path, int flags) {
   (void)path;
   (void)flags;
@@ -474,7 +444,7 @@ const PythonFusionPassBridgeApi *LoadBridgeApiForUt() {
   return api;
 }
 
-void ForgetNativeModuleForUt() {
+void RunPythonSnippetForUt(const std::string &snippet) {
   using PyIsInitializedFn = int (*)();
   using PyGILStateEnsureFn = int (*)();
   using PyGILStateReleaseFn = void (*)(int);
@@ -490,11 +460,57 @@ void ForgetNativeModuleForUt() {
     return;
   }
   const auto state = gil_ensure();
-  (void)py_run("import sys\n"
-               "for name in list(sys.modules):\n"
-               "    if name == 'ge.passes' or name.startswith('ge.passes.'):\n"
-               "        sys.modules.pop(name, None)\n");
+  (void)py_run(snippet.c_str());
   gil_release(state);
+}
+
+std::string PythonStringLiteral(const std::string &value) {
+  std::string literal = "'";
+  for (const char ch : value) {
+    if ((ch == '\\') || (ch == '\'')) {
+      literal.push_back('\\');
+    }
+    literal.push_back(ch);
+  }
+  literal.push_back('\'');
+  return literal;
+}
+
+void PrependPythonPathForUt(const std::string &path) {
+  const auto literal = PythonStringLiteral(path);
+  RunPythonSnippetForUt("import sys\n"
+                        "path = " + literal + "\n"
+                        "if path in sys.path:\n"
+                        "    sys.path.remove(path)\n"
+                        "sys.path.insert(0, path)\n");
+}
+
+void RemovePythonPathForUt(const std::string &path) {
+  const auto literal = PythonStringLiteral(path);
+  RunPythonSnippetForUt("import sys\n"
+                        "path = " + literal + "\n"
+                        "while path in sys.path:\n"
+                        "    sys.path.remove(path)\n");
+}
+
+class ScopedPythonPathForUt {
+ public:
+  explicit ScopedPythonPathForUt(std::string path) : path_(std::move(path)) {
+    PrependPythonPathForUt(path_);
+  }
+  ~ScopedPythonPathForUt() {
+    RemovePythonPathForUt(path_);
+  }
+
+ private:
+  std::string path_;
+};
+
+void ForgetNativeModuleForUt() {
+  RunPythonSnippetForUt("import sys\n"
+                        "for name in list(sys.modules):\n"
+                        "    if name == 'ge' or name == 'ge.passes' or name.startswith('ge.passes.'):\n"
+                        "        sys.modules.pop(name, None)\n");
 }
 
 int g_direct_bridge_registered_count = 0;
@@ -1362,8 +1378,30 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_ConfiguredNativeModulePathF
 TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModulePath) {
   EnsureSharedPybindPassFile();
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
-  const auto native_module_path = FindInstalledNativeModulePath();
-  ASSERT_FALSE(native_module_path.empty());
+  ScopedTempDir temp_dir;
+  temp_dir.MakeDir("ge/passes");
+  WriteFile(temp_dir.CreateFilePath("ge/__init__.py"), "");
+  WriteFile(temp_dir.CreateFilePath("ge/passes/__init__.py"), "");
+  const auto native_module_path = temp_dir.CreateFilePath("ge/passes/fake_native.py");
+  WriteFile(native_module_path, "configured_native_loaded = True\n");
+  WriteFile(temp_dir.CreateFilePath("ge/passes/_bridge.py"),
+            "def load_and_get_pass_descriptors():\n"
+            "    return [{\n"
+            "        'descriptor_key': 'ut.configured:ConfiguredNativePass:ConfiguredNativePass',\n"
+            "        'pass_name': 'ConfiguredNativePass',\n"
+            "        'module_name': 'ut.configured',\n"
+            "        'class_name': 'ConfiguredNativePass',\n"
+            "        'stage': 'BeforeInferShape',\n"
+            "        'kind': 'fusion_base',\n"
+            "        'op_types': [],\n"
+            "    }]\n"
+            "\n"
+            "def clear_pass_holders():\n"
+            "    pass\n"
+            "\n"
+            "def clear_loaded_pass_modules():\n"
+            "    pass\n");
+
   const auto *api = LoadBridgeApiForUt();
   ASSERT_NE(api, nullptr);
   ASSERT_NE(api->set_artifact_config, nullptr);
@@ -1373,6 +1411,8 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModule
   api->reset_bridge_state();
   PythonFusionPassBridgeArtifactConfig empty_config = {nullptr, nullptr};
   ASSERT_EQ(api->set_artifact_config(&empty_config), SUCCESS);
+  ScopedEnvVar scoped_python_path("PYTHONPATH", temp_dir.FilePath(""));
+  ScopedPythonPathForUt scoped_sys_path(temp_dir.FilePath(""));
   ForgetNativeModuleForUt();
 
   PythonFusionPassBridgeArtifactConfig config = {nullptr, native_module_path.c_str()};
