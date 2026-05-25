@@ -732,4 +732,68 @@ TEST_F(UtestModelUtils, GetInputDataAddrs_with_optional_input_placeholder) {
   EXPECT_EQ(mem_type.size(), 2);
 }
 
+TEST_F(UtestModelUtils, GetInputOutputDescAddrs_with_optional_input_placeholder) {
+  RuntimeParam runtime_param;
+  runtime_param.session_id = 0;
+  runtime_param.mem_size = 0x20002000u;
+  uint8_t mem_base_addr = 0;
+  runtime_param.mem_base = reinterpret_cast<uintptr_t>(&mem_base_addr);
+
+  ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test");
+  NodePtr add_node = CreateNode(*graph, "add", ADD, 2, 1);
+  auto op_desc = add_node->GetOpDesc();
+  EXPECT_NE(op_desc, nullptr);
+
+  AttrUtils::SetBool(op_desc, "optional_input_placeholder", true);
+
+  // Add optional input at position 2 (nullptr desc)
+  op_desc->AddOptionalInputDesc("optional_input", GeTensorDesc(GeShape(), FORMAT_RESERVED, DT_UNDEFINED));
+
+  const vector<int64_t> v_memory_type{RT_MEMORY_HBM, RT_MEMORY_L1};
+  AttrUtils::SetListInt(op_desc, ATTR_NAME_INPUT_MEM_TYPE_LIST, v_memory_type);
+  op_desc->SetInputOffset({0x10001000, 0x10002000});
+
+  { // first input: valid
+    auto tensor_desc = op_desc->MutableInputDesc(0);
+    EXPECT_NE(tensor_desc, nullptr);
+    TensorUtils::SetSize(*tensor_desc, 64);
+    TensorUtils::SetDataOffset(*tensor_desc, 0x10001000);
+  }
+
+  { // second input: valid
+    auto tensor_desc = op_desc->MutableInputDesc(1);
+    EXPECT_NE(tensor_desc, nullptr);
+    TensorUtils::SetSize(*tensor_desc, 64);
+    TensorUtils::SetDataOffset(*tensor_desc, 0x10002000);
+  }
+
+  { // third input: optional placeholder (nullptr desc)
+    auto tensor_desc = op_desc->MutableInputDesc(2);
+    EXPECT_EQ(tensor_desc, nullptr);
+  }
+
+  EXPECT_EQ(op_desc->GetInputsSize(), 2);
+  EXPECT_EQ(op_desc->GetAllInputsSize(), 3);
+
+  // has_optional_addr=true: GetInputAddrs → GetInputDataAddrs (nullptr → nullptr addr + kFixMemType)
+  // → GetInputOutputDescAddrs(is_input=true, has_optional_addr=true, nullptr increments tensor_cnt)
+  // Final result: 3 addresses (2 valid + 1 nullptr placeholder)
+  std::vector<uint64_t> mem_type;
+  const vector<uint64_t> input_data_addr = ModelUtils::GetInputAddrsValue(runtime_param, op_desc, mem_type, true);
+  EXPECT_EQ(input_data_addr.size(), 3);
+  EXPECT_EQ(mem_type.at(0), RT_MEMORY_HBM);
+  EXPECT_EQ(mem_type.at(1), RT_MEMORY_L1);
+  EXPECT_EQ(mem_type.at(2), kFixMemType);
+
+  // has_optional_addr=false: GetInputAddrs → GetInputDataAddrs (nullptr desc skipped)
+  // → GetInputOutputDescAddrs(is_input=true, has_optional_addr=false, nullptr does NOT increment tensor_cnt)
+  // Final result: 2 addresses (only valid inputs)
+  mem_type.clear();
+  const vector<uint64_t> input_data_addr_no_placeholder =
+    ModelUtils::GetInputAddrsValue(runtime_param, op_desc, mem_type, false);
+  EXPECT_EQ(input_data_addr_no_placeholder.size(), 2);
+  EXPECT_EQ(mem_type.at(0), RT_MEMORY_HBM);
+  EXPECT_EQ(mem_type.at(1), RT_MEMORY_L1);
+}
+
 }  // namespace ge
