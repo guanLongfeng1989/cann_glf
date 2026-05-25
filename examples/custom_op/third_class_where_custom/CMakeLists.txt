@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 find_package(ASC REQUIRED)
-project(third_class_where_custom LANGUAGES ASC CXX)
+project(data_dependent_shape_custom LANGUAGES ASC CXX)
 
-option(THIRD_CLASS_WHERE_BUILD_CUSTOM_OP "Build libwhere_like_custom_op.so for GE" ON)
-option(THIRD_CLASS_WHERE_BUILD_SESSION_RUN "Build direct Session::RunGraph demo" ON)
+option(DATA_DEPENDENT_SHAPE_CUSTOM_BUILD_CUSTOM_OP "Build libwhere_like_custom_op.so for GE" ON)
+option(DATA_DEPENDENT_SHAPE_CUSTOM_BUILD_SESSION_RUN "Build direct Session::RunGraph demo" ON)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -59,7 +59,7 @@ else()
   message(WARNING "ASCEND_HOME_PATH is empty. Configure succeeds, but compilation requires a valid CANN toolkit path.")
 endif()
 
-if(THIRD_CLASS_WHERE_BUILD_CUSTOM_OP)
+if(DATA_DEPENDENT_SHAPE_CUSTOM_BUILD_CUSTOM_OP)
   add_library(where_like_custom_op SHARED
     ge/custom_op.cpp
     ge/where_like_custom_kernel.asc
@@ -100,23 +100,23 @@ if(THIRD_CLASS_WHERE_BUILD_CUSTOM_OP)
   install(FILES "${OP_PROTO_HEADER_SOURCE_FILE}" DESTINATION "${CUSTOM_OP_INCLUDE_DIR}")
 endif()
 
-if(THIRD_CLASS_WHERE_BUILD_SESSION_RUN)
-  add_executable(third_class_where_session_run
+if(DATA_DEPENDENT_SHAPE_CUSTOM_BUILD_SESSION_RUN)
+  add_executable(data_dependent_shape_custom_session_run
     session_run/main.cc
   )
-  target_compile_options(third_class_where_session_run PRIVATE ${COMMON_COMPILE_OPTIONS})
-  target_compile_definitions(third_class_where_session_run PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
+  target_compile_options(data_dependent_shape_custom_session_run PRIVATE ${COMMON_COMPILE_OPTIONS})
+  target_compile_definitions(data_dependent_shape_custom_session_run PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
 
   if(ASCEND_HOME_PATH)
-    target_include_directories(third_class_where_session_run PRIVATE
+    target_include_directories(data_dependent_shape_custom_session_run PRIVATE
       "${CMAKE_SOURCE_DIR}/ge"
       "${ASCEND_HOME_PATH}/include"
       "${ASCEND_HOME_PATH}/include/graph"
       "${ASCEND_HOME_PATH}/include/ge"
       "${ASCEND_HOME_PATH}/opp/built-in/op_proto/inc"
     )
-    target_link_directories(third_class_where_session_run PRIVATE "${ASCEND_HOME_PATH}/lib64")
-    target_link_libraries(third_class_where_session_run PRIVATE
+    target_link_directories(data_dependent_shape_custom_session_run PRIVATE "${ASCEND_HOME_PATH}/lib64")
+    target_link_libraries(data_dependent_shape_custom_session_run PRIVATE
       graph
       ge_runner
       ge_compiler
@@ -125,5 +125,5 @@ if(THIRD_CLASS_WHERE_BUILD_SESSION_RUN)
     )
   endif()
 
-  set_target_properties(third_class_where_session_run PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+  set_target_properties(data_dependent_shape_custom_session_run PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 endif()
