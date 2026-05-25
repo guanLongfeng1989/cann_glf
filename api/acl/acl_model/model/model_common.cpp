@@ -473,36 +473,4 @@ ACL_FUNC_VISIBILITY const AclMdlAttrHandler *AclMdlGetAttrHandler(aclmdlAttr att
   return nullptr;
 }
 
-ACL_FUNC_VISIBILITY aclError aclmdlSetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
-                            const void *attrValue, size_t valueSize)
-{
-    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
-    const AclMdlAttrHandler *handler = AclMdlGetAttrHandler(attr);
-    if (handler == nullptr) {
-        ACL_LOG_ERROR("[SetAttr] Unsupported attr=%d", attr);
-        return ACL_ERROR_INVALID_PARAM;
-    }
-    aclError ret = handler->check_set(attrValue, valueSize);
-    if (ret != ACL_SUCCESS) {
-        return ret;
-    }
-    return handler->set(*modelId, attrValue, valueSize);
-}
-
-ACL_FUNC_VISIBILITY aclError aclmdlGetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
-                            void *attrValue, size_t valueSize)
-{
-    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
-    const AclMdlAttrHandler *handler = AclMdlGetAttrHandler(attr);
-    if (handler == nullptr) {
-        ACL_LOG_ERROR("[GetAttr] Unsupported attr=%d", attr);
-        return ACL_ERROR_INVALID_PARAM;
-    }
-    aclError ret = handler->check_get(attrValue, valueSize);
-    if (ret != ACL_SUCCESS) {
-        return ret;
-    }
-    return handler->get(*modelId, attrValue, valueSize);
-}
-
 } // namespace acl
