@@ -1791,6 +1791,14 @@ aclError aclmdlExecuteImpl(uint32_t modelId, const aclmdlDataset *input, aclmdlD
     return ret;
 }
 
+struct AclMdlAttrHandler {
+  aclmdlAttr attr;
+  aclError (*check_set)(const void *value, size_t size);
+  aclError (*check_get)(void *value, size_t size);
+  aclError (*set)(uint32_t model_id, const void *value, size_t size);
+  aclError (*get)(uint32_t model_id, void *value, size_t size);
+};
+
 static aclError AclMdlCheckPrioritySet(const void *value, size_t size) {
   ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(value);
   if (size != sizeof(int32_t)) {
@@ -1844,7 +1852,7 @@ static aclError AclMdlGetPriority(uint32_t model_id, void *value, size_t size) {
   return ACL_SUCCESS;
 }
 
-static const acl::AclMdlAttrHandler g_acl_mdl_attr_handlers[] = {
+static const AclMdlAttrHandler g_acl_mdl_attr_handlers[] = {
   {ACL_MDL_ATTR_PRIORITY,
    AclMdlCheckPrioritySet, AclMdlCheckPriorityGet,
    AclMdlSetPriority, AclMdlGetPriority},
@@ -1853,7 +1861,7 @@ static const acl::AclMdlAttrHandler g_acl_mdl_attr_handlers[] = {
 static const size_t g_acl_mdl_attr_handler_count =
     sizeof(g_acl_mdl_attr_handlers) / sizeof(g_acl_mdl_attr_handlers[0]);
 
-static const acl::AclMdlAttrHandler *GetAttrHandler(aclmdlAttr attr) {
+static const AclMdlAttrHandler *GetAttrHandler(aclmdlAttr attr) {
   for (size_t i = 0; i < g_acl_mdl_attr_handler_count; ++i) {
     if (g_acl_mdl_attr_handlers[i].attr == attr) {
       return &g_acl_mdl_attr_handlers[i];
@@ -1868,7 +1876,7 @@ aclError aclmdlSetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
                             const void *attrValue, size_t valueSize)
 {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
-    const acl::AclMdlAttrHandler *handler = GetAttrHandler(attr);
+    const AclMdlAttrHandler *handler = GetAttrHandler(attr);
     if (handler == nullptr) {
         ACL_LOG_ERROR("[SetAttr] Unsupported attr=%d", attr);
         return ACL_ERROR_INVALID_PARAM;
@@ -1884,7 +1892,7 @@ aclError aclmdlGetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
                             void *attrValue, size_t valueSize)
 {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
-    const acl::AclMdlAttrHandler *handler = GetAttrHandler(attr);
+    const AclMdlAttrHandler *handler = GetAttrHandler(attr);
     if (handler == nullptr) {
         ACL_LOG_ERROR("[GetAttr] Unsupported attr=%d", attr);
         return ACL_ERROR_INVALID_PARAM;
