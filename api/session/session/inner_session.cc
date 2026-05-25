@@ -46,19 +46,27 @@
 namespace ge {
 void CopyGeOutputsMemToUserOutputs(const aclrtStream stream, const std::vector<GeTensor> &ge_outputs,
                                    std::vector<Tensor> &outputs) {
-  // if alloc output memory by external allocator, should copy to user.
+  if (outputs.size() != 0U) {
+    return;
+  }
   AllocatorPtr external_allocator = ExternalAllocatorManager::GetExternalAllocator(stream);
-  if (external_allocator == nullptr) {
+  bool has_device_output = (external_allocator != nullptr);
+  if (!has_device_output) {
+    for (const auto &ge_output : ge_outputs) {
+      if ((ge_output.GetData().GetSize() > 0U) && (ge_output.GetData().data() != nullptr)) {
+        has_device_output = true;
+        break;
+      }
+    }
+  }
+  if (!has_device_output) {
     return;
   }
 
-  if (outputs.size() == 0U) {
-    outputs.reserve(ge_outputs.size());
-    for (size_t i = 0UL; i < ge_outputs.size(); i++) {
-      outputs.emplace_back(TensorAdapter::AsTensor(ge_outputs[i]));
-      GELOGI("Return outputs memory malloc by external allocator success, mem:%p, size:%u", outputs[i].GetData(),
-             outputs[i].GetSize());
-    }
+  outputs.reserve(ge_outputs.size());
+  for (size_t i = 0UL; i < ge_outputs.size(); i++) {
+    outputs.emplace_back(TensorAdapter::AsTensor(ge_outputs[i]));
+    GELOGI("Return outputs memory malloc success, mem:%p, size:%u", outputs[i].GetData(), outputs[i].GetSize());
   }
 }
 namespace {
