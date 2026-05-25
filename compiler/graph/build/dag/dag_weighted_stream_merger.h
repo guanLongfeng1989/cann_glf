@@ -565,8 +565,16 @@ class WeightedStreamMerger {
         const auto &node = topo_nodes_[node_index];
         const auto iter = runtime_map.find(node->GetName());
         if (iter == runtime_map.end()) {
-          MINIDAG_LOG_ERROR("Weighted runtime json misses node: %s", node->GetName().c_str());
-          return graphStatus::FAILED;
+          const auto fallback_info = DefaultMissingRuntimeInfo();
+          node_durations_[node_index] = 0.0;
+          node_origin_stream_hints_[node_index] =
+              (fallback_info.current_stream_id >= 0) ? fallback_info.current_stream_id : node_to_unit_[node_index];
+          node_aiv_cores_[node_index] = fallback_info.aiv_cores;
+          node_aic_cores_[node_index] = fallback_info.aic_cores;
+          MINIDAG_LOG_WARN(
+              "Weighted runtime json misses node: %s, fallback task_type=%s, duration=0, AIV=0, AIC=0.",
+              node->GetName().c_str(), fallback_info.task_type.c_str());
+          continue;
         }
         node_durations_[node_index] = iter->second.duration;
         node_origin_stream_hints_[node_index] =
@@ -613,6 +621,18 @@ class WeightedStreamMerger {
         entries.emplace_back(std::move(entry));
       }
       return true;
+    }
+
+    WeightedRuntimeInfo DefaultMissingRuntimeInfo() const {
+      WeightedRuntimeInfo info;
+      info.duration = 0.0;
+      info.current_stream_id = -1;
+      info.block_num = 0;
+      info.mix_block_num = 0;
+      info.task_type = "MISSING_JSON_TASK";
+      info.aiv_cores = 0;
+      info.aic_cores = 0;
+      return info;
     }
 
     bool FillResourceFromTaskType(WeightedRuntimeInfo &info, const std::string &name) const {
