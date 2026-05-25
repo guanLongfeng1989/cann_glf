@@ -15,7 +15,6 @@
 #include <queue>
 #include <vector>
 #include "acl/acl_rt.h"
-#include "acl_model_impl_om2.h"
 #include "common/log_inner.h"
 #include "model_desc_internal.h"
 #include "framework/common/types.h"
