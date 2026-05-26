@@ -210,7 +210,6 @@ acl接口 > 环境变量 > GE Option
   - 通过`ExceptionDumper`统一保存
   - 支持Normal和FFTSPlus两种处理器分别处理
   - 异常发生后保存现场不影响模型继续退出
-  - OM2 AICore L0 exception dump 在kernel launch前通过C接口上报args size描述，dump内部转换后调用RTS接口
 
 ---
 
