@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
 #include <string>
 #include <vector>
 #include "common/ge_common/debug/ge_log.h"
@@ -16,6 +15,7 @@
 #include "graph/utils/node_adapter.h"
 #include "graph/utils/op_type_utils.h"
 #include "register/graph_optimizer/fusion_common/graph_pass_util.h"
+#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
 
 namespace ge {
 namespace fusion {
