@@ -53,6 +53,7 @@
 #include "graph/custom_op.h"
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op_registry.h"
+#include "depends/mmpa/src/mmpa_stub.h"
 
 using namespace std;
 extern std::string g_runtime_stub_mock;
@@ -75,35 +76,39 @@ constexpr const char *kNonPortableOpTypeForModelHelper = "ModelHelperNonPortable
 constexpr const char *kUnregisteredPortableOpTypeForModelHelper = "ModelHelperUnregisteredPortableOpForUt";
 constexpr const char *kRegistryOnlyPortableOpTypeForModelHelper = "ModelHelperRegistryOnlyPortableOpForUt";
 const std::vector<uint8_t> kPortableKernelBinForModelHelper = {0x11U, 0x22U, 0x33U};
-std::atomic<size_t> g_custom_op_loader_dlopen_hook_count{0U};
-std::mutex g_custom_op_loader_dlopen_hook_mutex;
-std::condition_variable g_custom_op_loader_dlopen_hook_cv;
-bool g_custom_op_loader_release_dlopen_hook = false;
+std::atomic<size_t> g_custom_op_loader_dlopen_count{0U};
+std::mutex g_custom_op_loader_dlopen_mutex;
+std::condition_variable g_custom_op_loader_dlopen_cv;
+bool g_custom_op_loader_release_dlopen = false;
 
-void BlockingCustomOpLoaderDlopenHookForUt() {
-  {
-    std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_hook_mutex);
-    ++g_custom_op_loader_dlopen_hook_count;
-    g_custom_op_loader_dlopen_hook_cv.notify_all();
-    g_custom_op_loader_dlopen_hook_cv.wait(lock, [] { return g_custom_op_loader_release_dlopen_hook; });
-  }
-}
-
-class ScopedCustomOpLoaderDlopenHookForUt {
+class BlockingDlopenMmpaStubForUt : public MmpaStubApiGe {
  public:
-  ScopedCustomOpLoaderDlopenHookForUt() {
-    g_custom_op_loader_dlopen_hook_count = 0U;
-    g_custom_op_loader_release_dlopen_hook = false;
-    CustomOpSoLoader::SetDlopenHookForTest(BlockingCustomOpLoaderDlopenHookForUt);
+  void *DlOpen(const char *file_name, int32_t mode) override {
+    {
+      std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_mutex);
+      ++g_custom_op_loader_dlopen_count;
+      g_custom_op_loader_dlopen_cv.notify_all();
+      g_custom_op_loader_dlopen_cv.wait(lock, [] { return g_custom_op_loader_release_dlopen; });
+    }
+    return MmpaStubApiGe::DlOpen(file_name, mode);
+  }
+};
+
+class ScopedCustomOpLoaderBlockingDlopenForUt {
+ public:
+  ScopedCustomOpLoaderBlockingDlopenForUt() {
+    g_custom_op_loader_dlopen_count = 0U;
+    g_custom_op_loader_release_dlopen = false;
+    MmpaStub::GetInstance().SetImpl(std::make_shared<BlockingDlopenMmpaStubForUt>());
   }
 
-  ~ScopedCustomOpLoaderDlopenHookForUt() {
+  ~ScopedCustomOpLoaderBlockingDlopenForUt() {
     {
-      std::lock_guard<std::mutex> lock(g_custom_op_loader_dlopen_hook_mutex);
-      g_custom_op_loader_release_dlopen_hook = true;
+      std::lock_guard<std::mutex> lock(g_custom_op_loader_dlopen_mutex);
+      g_custom_op_loader_release_dlopen = true;
     }
-    g_custom_op_loader_dlopen_hook_cv.notify_all();
-    CustomOpSoLoader::SetDlopenHookForTest(nullptr);
+    g_custom_op_loader_dlopen_cv.notify_all();
+    MmpaStub::GetInstance().Reset();
   }
 };
 
@@ -2117,27 +2122,27 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderConcurrentSameFingerprintShouldDlopenOn
   Status first_status = FAILED;
   Status second_status = FAILED;
   {
-    ScopedCustomOpLoaderDlopenHookForUt hook_guard;
+    ScopedCustomOpLoaderBlockingDlopenForUt dlopen_guard;
     std::thread first_thread([&]() {
       first_status = loader.LoadCustomOpSoBins({so_bin}, first_loaded_handles);
     });
 
     {
-      std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_hook_mutex);
-      ASSERT_TRUE(g_custom_op_loader_dlopen_hook_cv.wait_for(lock, std::chrono::seconds(5),
-                  [] { return g_custom_op_loader_dlopen_hook_count.load() == 1U; }));
+      std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_mutex);
+      ASSERT_TRUE(g_custom_op_loader_dlopen_cv.wait_for(lock, std::chrono::seconds(5),
+                  [] { return g_custom_op_loader_dlopen_count.load() == 1U; }));
     }
 
     std::thread second_thread([&]() {
       second_status = loader.LoadCustomOpSoBins({so_bin}, second_loaded_handles);
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    EXPECT_EQ(g_custom_op_loader_dlopen_hook_count.load(), 1U);
+    EXPECT_EQ(g_custom_op_loader_dlopen_count.load(), 1U);
     {
-      std::lock_guard<std::mutex> lock(g_custom_op_loader_dlopen_hook_mutex);
-      g_custom_op_loader_release_dlopen_hook = true;
+      std::lock_guard<std::mutex> lock(g_custom_op_loader_dlopen_mutex);
+      g_custom_op_loader_release_dlopen = true;
     }
-    g_custom_op_loader_dlopen_hook_cv.notify_all();
+    g_custom_op_loader_dlopen_cv.notify_all();
 
     first_thread.join();
     second_thread.join();
@@ -2161,21 +2166,21 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderConcurrentWaiterShouldTimeoutWithoutSte
                                                          so_data);
   ASSERT_NE(so_bin, nullptr);
 
-  CustomOpSoLoader loader;
+  CustomOpSoLoader loader(std::chrono::milliseconds(500));
   std::vector<CustomOpSoHandlePtr> owner_loaded_handles;
   std::vector<CustomOpSoHandlePtr> waiter_loaded_handles;
   Status owner_status = FAILED;
   Status waiter_status = SUCCESS;
   {
-    ScopedCustomOpLoaderDlopenHookForUt hook_guard;
+    ScopedCustomOpLoaderBlockingDlopenForUt dlopen_guard;
     std::thread owner_thread([&]() {
       owner_status = loader.LoadCustomOpSoBins({so_bin}, owner_loaded_handles);
     });
 
     {
-      std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_hook_mutex);
-      ASSERT_TRUE(g_custom_op_loader_dlopen_hook_cv.wait_for(lock, std::chrono::seconds(5),
-                  [] { return g_custom_op_loader_dlopen_hook_count.load() == 1U; }));
+      std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_mutex);
+      ASSERT_TRUE(g_custom_op_loader_dlopen_cv.wait_for(lock, std::chrono::seconds(5),
+                  [] { return g_custom_op_loader_dlopen_count.load() == 1U; }));
     }
 
     std::thread waiter_thread([&]() {
@@ -2184,14 +2189,14 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderConcurrentWaiterShouldTimeoutWithoutSte
     waiter_thread.join();
     EXPECT_NE(waiter_status, SUCCESS);
     EXPECT_TRUE(waiter_loaded_handles.empty());
-    EXPECT_EQ(g_custom_op_loader_dlopen_hook_count.load(), 1U);
+    EXPECT_EQ(g_custom_op_loader_dlopen_count.load(), 1U);
     EXPECT_EQ(loader.loading_states_.size(), 1U);
 
     {
-      std::lock_guard<std::mutex> lock(g_custom_op_loader_dlopen_hook_mutex);
-      g_custom_op_loader_release_dlopen_hook = true;
+      std::lock_guard<std::mutex> lock(g_custom_op_loader_dlopen_mutex);
+      g_custom_op_loader_release_dlopen = true;
     }
-    g_custom_op_loader_dlopen_hook_cv.notify_all();
+    g_custom_op_loader_dlopen_cv.notify_all();
     owner_thread.join();
   }
 
