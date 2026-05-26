@@ -11443,4 +11443,45 @@ TEST_F(UtestDavinciModel, OpNeedDump_WithRootGraphConfig) {
   EXPECT_FALSE(model.OpNeedDump("other_op"));
 }
 
+
+TEST_F(UtestDavinciModel, MallocOutputMemory_success) {
+  DavinciModel model(0, nullptr);
+  std::vector<size_t> tensor_sizes = {128U, 256U, 64U};
+  EXPECT_EQ(model.MallocOutputMemory(tensor_sizes), SUCCESS);
+  EXPECT_TRUE(model.IsOutputMemoryAllocated());
+  const auto &addrs = model.GetPreAllocatedOutputAddrs();
+  EXPECT_EQ(addrs.size(), 3U);
+  EXPECT_NE(addrs[0], nullptr);
+  EXPECT_NE(addrs[1], nullptr);
+  EXPECT_NE(addrs[2], nullptr);
+}
+
+TEST_F(UtestDavinciModel, MallocOutputMemory_already_allocated) {
+  DavinciModel model(0, nullptr);
+  std::vector<size_t> tensor_sizes = {128U};
+  EXPECT_EQ(model.MallocOutputMemory(tensor_sizes), SUCCESS);
+  EXPECT_TRUE(model.IsOutputMemoryAllocated());
+  const auto &addrs_first = model.GetPreAllocatedOutputAddrs();
+  EXPECT_EQ(model.MallocOutputMemory(tensor_sizes), SUCCESS);
+  const auto &addrs_second = model.GetPreAllocatedOutputAddrs();
+  EXPECT_EQ(addrs_first[0], addrs_second[0]);
+}
+
+TEST_F(UtestDavinciModel, FreeOutputMemory_success) {
+  DavinciModel model(0, nullptr);
+  std::vector<size_t> tensor_sizes = {128U};
+  EXPECT_EQ(model.MallocOutputMemory(tensor_sizes), SUCCESS);
+  EXPECT_TRUE(model.IsOutputMemoryAllocated());
+  model.FreeOutputMemory();
+  EXPECT_FALSE(model.IsOutputMemoryAllocated());
+  EXPECT_EQ(model.GetPreAllocatedOutputAddrs().size(), 0U);
+}
+
+TEST_F(UtestDavinciModel, FreeOutputMemory_not_allocated) {
+  DavinciModel model(0, nullptr);
+  EXPECT_FALSE(model.IsOutputMemoryAllocated());
+  model.FreeOutputMemory();
+  EXPECT_FALSE(model.IsOutputMemoryAllocated());
+}
+
 }  // namespace ge

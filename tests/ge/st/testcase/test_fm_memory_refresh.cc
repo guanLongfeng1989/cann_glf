@@ -1051,7 +1051,7 @@ TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_check_tensor_index) {
  * 6. 模型执行
  *
  * 预期结果：
- * 1. 模型执行失败
+ * 1. 模型执行成功，builtin allocator为空output tensor分配内存
  */
 TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_check_tensor_size) {
   GertRuntimeStub runtime_stub;
@@ -1081,7 +1081,7 @@ TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_check_tensor_size) {
   ge::Tensor output_tensor_1;
   outputs.emplace_back(output_tensor_1);
   dlog_setlevel(GE_MODULE_NAME, DLOG_DEBUG, 0);
-  EXPECT_NE(SUCCESS, session.RunGraphWithStreamAsync(graph_id, nullptr, inputs, outputs));
+  EXPECT_EQ(SUCCESS, session.RunGraphWithStreamAsync(graph_id, nullptr, inputs, outputs));
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
 }
 
