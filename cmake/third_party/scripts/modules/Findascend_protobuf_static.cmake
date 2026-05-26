@@ -7,38 +7,17 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
-
-if (ascend_protobuf_static_FOUND)
-    message(STATUS "Package ascend_protobuf_static has been found.")
-    return()
-endif()
-
 find_path(ASCEND_PROTOBUF_STATIC_INCLUDE
     NAMES google/protobuf/api.pb.h
-    NO_CMAKE_SYSTEM_PATH
-    NO_CMAKE_FIND_ROOT_PATH)
+    PATH_SUFFIXES include
+    PATHS ${CANN_3RD_LIB_PATH}/lib_cache/protobuf_static
+    NO_DEFAULT_PATH)
 
-if(WIN32)
-    if (${CMAKE_CONFIGURATION_TYPES} STREQUAL "Debug")
-        find_library(ASCEND_PROTOBUF_STATIC_LIBRARY
-            NAMES libprotobufd.lib
-            PATH_SUFFIXES lib lib64
-            NO_CMAKE_SYSTEM_PATH
-            NO_CMAKE_FIND_ROOT_PATH)
-    else()
-        find_library(ASCEND_PROTOBUF_STATIC_LIBRARY
-            NAMES libprotobuf.lib
-            PATH_SUFFIXES lib lib64
-            NO_CMAKE_SYSTEM_PATH
-            NO_CMAKE_FIND_ROOT_PATH)
-    endif()
-else()
-    find_library(ASCEND_PROTOBUF_STATIC_LIBRARY
-        NAMES libascend_protobuf.a
-        PATH_SUFFIXES lib lib64
-        NO_CMAKE_SYSTEM_PATH
-        NO_CMAKE_FIND_ROOT_PATH)
-endif()
+find_library(ASCEND_PROTOBUF_STATIC_LIBRARY
+    NAMES libascend_protobuf.a
+    PATH_SUFFIXES lib lib64
+    PATHS ${CANN_3RD_LIB_PATH}/lib_cache/protobuf_static
+    NO_DEFAULT_PATH)
 
 include(FindPackageHandleStandardArgs)
 find_package_handle_standard_args(ascend_protobuf_static
@@ -49,12 +28,15 @@ find_package_handle_standard_args(ascend_protobuf_static
         ASCEND_PROTOBUF_STATIC_LIBRARY
     )
 
-if(ascend_protobuf_static_FOUND)
+message(STATUS "[ThirdParty][protobuf_static] ASCEND_PROTOBUF_STATIC_INCLUDE path : ${ASCEND_PROTOBUF_STATIC_INCLUDE}.")
+message(STATUS "[ThirdParty][protobuf_static] ASCEND_PROTOBUF_STATIC_LIBRARY path : ${ASCEND_PROTOBUF_STATIC_LIBRARY}.")
+
+if(ascend_protobuf_static_FOUND AND NOT TARGET ascend_protobuf_static)
     find_package(absl CONFIG REQUIRED)
     find_package(utf8_range CONFIG REQUIRED)
 
     set(ASCEND_PROTOBUF_STATIC_INCLUDE_DIR ${ASCEND_PROTOBUF_STATIC_INCLUDE})
-
+    message(STATUS "[ThirdParty][protobuf_static] set target ascend_protobuf_static.")
     add_library(ascend_protobuf_static STATIC IMPORTED)
     set_target_properties(ascend_protobuf_static PROPERTIES
         INTERFACE_INCLUDE_DIRECTORIES "${ASCEND_PROTOBUF_STATIC_INCLUDE}"
