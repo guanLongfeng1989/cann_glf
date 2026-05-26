@@ -45,11 +45,19 @@ Status CompileContext::Compile(uint32_t graph_id, const ComputeGraphPtr &graph, 
   return SUCCESS;
 }
 
+std::string EpOptionsToString(const std::map<std::string, std::string> &options) {
+  std::stringstream ss;
+  for (const auto &option : options) {
+    ss << option.first << ";";
+  }
+  return ss.str();
+}
+
 Status CompileContext::Compile(uint32_t graph_id, const ComputeGraphPtr &graph, const std::vector<ge::Tensor> &inputs,
     const std::map<std::string, std::string> &options, uint64_t session_id) {
   Graph graph_to_add = GraphUtilsEx::CreateGraphFromComputeGraph(graph);
   GE_ASSERT_SUCCESS(graph_manager_.AddGraph(graph_id, graph_to_add, options, domi::GetContext()));
-  GELOGI("[Session: ][AddGraph] success to add slice graph id: %ld, session_id: %llu", graph_id, session_id);
+  GELOGI("[Session: ][AddGraph] success to add slice graph id: %ld, session_id: %llu, options: %s", graph_id, session_id, EpOptionsToString(options).c_str());
   GE_ASSERT_SUCCESS(graph_manager_.CompileGraph(graph_id, session_id, inputs), "graph id: %ld, session_id: %llu",
     graph_id, session_id);
   return SUCCESS;
