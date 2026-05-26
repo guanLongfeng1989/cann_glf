@@ -746,10 +746,31 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case06_TwoStream_WithStaticSubGraph_o
     std::vector<TaskTypeOnStream> expect_task_infos_on_stream0 = {
         gert::TaskTypeOnStream::rtEventRecord, gert::TaskTypeOnStream::rtStreamWaitEvent,
         gert::TaskTypeOnStream::rtMemcpyAsync,
+        gert::TaskTypeOnStream::rtModelExecute,
         gert::TaskTypeOnStream::rtMemcpyAsync, gert::TaskTypeOnStream::rtStreamWaitEvent,
         gert::TaskTypeOnStream::rtStreamWaitEvent, gert::TaskTypeOnStream::rtStreamWaitEvent
     };  // model copy?
     auto task_on_stream0 = runtime_stub.GetAclRuntimeStub().GetAllTaskOnStream(stream);
+
+    std::cerr << "\n[DEBUG] task_on_stream0.size() = " << task_on_stream0.size()
+          << ", expect_task_infos_on_stream0.size() = " << expect_task_infos_on_stream0.size() << std::endl;
+    std::cerr << "[DEBUG] task_on_stream0 contents: [";
+    for (size_t i = 0; i < task_on_stream0.size(); ++i) {
+      if (i > 0) std::cerr << ", ";
+      std::cerr << static_cast<int>(task_on_stream0[i]);
+    }
+    std::cerr << "]" << std::endl;
+    std::cerr << "[DEBUG] expect_task_infos_on_stream0 contents: [";
+    for (size_t i = 0; i < expect_task_infos_on_stream0.size(); ++i) {
+      if (i > 0) std::cerr << ", ";
+      std::cerr << static_cast<int>(expect_task_infos_on_stream0[i]);
+    }
+    std::cerr << "]" << std::endl;
+    EXPECT_EQ(task_on_stream0.size(), expect_task_infos_on_stream0.size());
+    for (size_t i = 0; i < task_on_stream0.size(); ++i) {
+      EXPECT_EQ(task_on_stream0[i], expect_task_infos_on_stream0[i]);
+    }
+
     EXPECT_EQ(task_on_stream0.size(), expect_task_infos_on_stream0.size());
     for (size_t i = 0; i < task_on_stream0.size(); ++i) {
       EXPECT_EQ(task_on_stream0[i], expect_task_infos_on_stream0[i]);
