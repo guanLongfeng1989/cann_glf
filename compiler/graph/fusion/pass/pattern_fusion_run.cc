@@ -52,7 +52,10 @@ Status RunPatternFusion(GraphPtr &graph,
       GE_ASSERT_NOTNULL(boundary);
       const auto replacement_graph = replacement(match_result);
       GE_ASSERT_NOTNULL(replacement_graph);
-      (void)FusionUtils::MarkPassNameOnReplacementNodes(replacement_graph, boundary, pass_name);
+      if (FusionUtils::MarkPassNameOnReplacementNodes(replacement_graph, boundary, pass_name) != SUCCESS) {
+        GELOGW("Failed to mark pass name[%s] on replacement for match[%s], origin pass tracking may be incomplete.",
+               pass_name.c_str(), match_result->ToAscendString().GetString());
+      }
       if (SubgraphRewriter::Replace(*boundary, *replacement_graph) != SUCCESS) {
         AscendString replacement_name;
         GE_ASSERT_GRAPH_SUCCESS(replacement_graph->GetName(replacement_name));
