@@ -81,6 +81,11 @@ bool JudgeTransposeNode(const GNodePtr &node_ptr, int &cnt) {
 }
 
 bool RemoveTransposeAndRelink(const GraphPtr &graph, const GNodePtr &node_ptr) {
+    AscendString failed_reason;
+    if (!GraphFuseInspectorUtils::CanFuse({*node_ptr}, failed_reason)) {
+      std::cout << failed_reason.GetString() << std::endl;
+      return false;
+    }
     auto [data_node, data_output_index] = node_ptr->GetInDataNodesAndPortIndexs(dataIdxOfTransposeInputs);
     auto [perm_node, perm_output_index] = node_ptr->GetInDataNodesAndPortIndexs(permIdxOfTransposeInputs);
     if (graph->RemoveEdge(*data_node, data_output_index, *node_ptr, dataIdxOfTransposeInputs) != GRAPH_SUCCESS ||
@@ -97,6 +102,10 @@ bool RemoveTransposeAndRelink(const GraphPtr &graph, const GNodePtr &node_ptr) {
             }
             return false;
         }
+    }
+    if (!GraphFuseInspectorUtils::ReportFuse({*node_ptr}, {},"ConvTransFormatPass")) {
+      std::cout << "ReportFuse failed" << std::endl;
+      return false;
     }
     if (graph->RemoveNode(*perm_node) != GRAPH_SUCCESS || graph->RemoveNode(*node_ptr) != GRAPH_SUCCESS) {
         return false;

@@ -16,10 +16,12 @@
 
 #include <iostream>
 #include <algorithm>
+#include <memory>
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "ge/fusion/pass/graph_fuse_inspector_utils.h"
 #include "ge/fusion/graph_rewriter.h"
 #include "es_all_ops.h"
+#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
 
 using namespace ge;
 using namespace fusion;
@@ -86,7 +88,7 @@ GraphUniqPtr Replacement(const GNode &concat_node) {
 }
 
 // 构造需要被替换的子图边界
-std::unique_ptr<SubgraphBoundary> ConstructSubgraphBoundary(const GNode &concat_node) {
+std::unique_ptr<SubgraphBoundary> ConstructSubgraphBoundary(const GNode &concat_node, GNode &before_node) {
     auto input_size = concat_node.GetInputsSize();
     std::unique_ptr<SubgraphBoundary> boundary = std::make_unique<SubgraphBoundary>();
     for (size_t input_idx = 0; input_idx < input_size; ++input_idx) {
@@ -106,6 +108,12 @@ std::unique_ptr<SubgraphBoundary> ConstructSubgraphBoundary(const GNode &concat_
         std::cout << out_node_type.GetString() << std::endl;
         return nullptr;
     }
+    AscendString failed_reason;
+    if (!GraphFuseInspectorUtils::CanFuse({concat_node, output_node}, failed_reason)) {
+        std::cout << failed_reason.GetString() << std::endl;
+        return nullptr;
+    }
+    before_node = output_node;
     // 该场景下Relu节点输出数量是1，且单输出单引用
     SubgraphOutput subgraph_output({*output_node, 0});
     if (boundary->AddOutput(0, std::move(subgraph_output)) != SUCCESS) { return nullptr; }
@@ -114,13 +122,14 @@ std::unique_ptr<SubgraphBoundary> ConstructSubgraphBoundary(const GNode &concat_
 
 bool MoveReluBeforeConcat(const GNode &concat_node) {
     // 根据concat节点构造替换结构replacement
-    const auto replacement = Replacement(concat_node);
+    auto replacement = Replacement(concat_node);
     if (!replacement) {
         std::cout << "Define replacement failed" << std::endl;
         return false;
     }
     // 构造被替换的子图边界boundary
-    auto boundary = ConstructSubgraphBoundary(concat_node);
+    GNode before_node;
+    auto boundary = ConstructSubgraphBoundary(concat_node, before_node);
     if (boundary == nullptr) {
         std::cout << "ConstructSubgraphBoundary failed, boundary is nullptr" << std::endl;
         return false;
@@ -128,6 +137,11 @@ bool MoveReluBeforeConcat(const GNode &concat_node) {
     // 替换
     if (SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS) {
         std::cout << "Replace failed" << std::endl;
+        return false;
+    }
+    if (!GraphFuseInspectorUtils::ReportFuse({concat_node, before_node}, replacement->GetAllNodes(),
+      "MoveReluBeforeConcatPass")) {
+        std::cout << "ReportFuse failed" << std::endl;
         return false;
     }
     std::cout << "Replacement of MoveReluBeforeConcatPass succeeded" << std::endl;
