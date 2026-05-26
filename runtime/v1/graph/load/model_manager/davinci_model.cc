@@ -9321,6 +9321,8 @@ Status DavinciModel::SetStreamPriority(const int32_t priority) {
   }
   if (streams.empty()) {
     GELOGW("[SetStreamPriority] No owned streams found, model_id=%u", GetModelId());
+    std::lock_guard<std::mutex> lock(stream_priority_mutex_);
+    stream_priority_ = priority;
     return SUCCESS;
   }
   for (size_t i = 0; i < streams.size(); ++i) {
