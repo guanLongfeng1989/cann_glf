@@ -161,16 +161,16 @@ struct FixedFeatureMemory {
     return custom_op_so_set_;
   }
 
+  void SetUseModelCustomOpRegistry(const bool use_model_custom_op_registry) {
+    use_model_custom_op_registry_ = use_model_custom_op_registry;
+  }
+
   void SetCustomOpRegistry(const CustomOpRegistryPtr &registry) {
     custom_op_registry_ = registry;
   }
 
   const CustomOpRegistryPtr &GetCustomOpRegistry() const {
     return custom_op_registry_;
-  }
-
-  void SetUseModelCustomOpRegistry(const bool use_model_custom_op_registry) {
-    use_model_custom_op_registry_ = use_model_custom_op_registry;
   }
 
   bool UseModelCustomOpRegistry() const {
