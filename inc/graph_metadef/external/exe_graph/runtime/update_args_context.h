@@ -16,42 +16,22 @@
 #include "exe_graph/runtime/kernel_args.h"
 
 namespace gert {
-/**
- * UpdateArgsContext: Context for Mode B operators' UpdateHostArgs callback
- *
- * Inherits EagerOpExecutionContext, provides interfaces for operators to:
- * - Get input/output tensors (inherited from EagerOpExecutionContext)
- * - Get workspace addresses
- * - Get kernel args buffer for writing refresh content
- *
- * POD constraint: sizeof(UpdateArgsContext) == sizeof(EagerOpExecutionContext)
- * (no new member variables, all functionality via inheritance + inline methods)
- */
 class UpdateArgsContext : public EagerOpExecutionContext {
  public:
-/**
-    * GetKernelArgs: Get kernel args buffer for specified placement
-    * @param placement Memory placement (kPlacementHost for host buffer, kPlacementDevice for device buffer)
-    * @return Pointer to deque of KernelArgs, nullptr on failure
-    *
-    * Usage:
-    * - Operator calls GetKernelArgs(kPlacementHost) to get host buffer for writing
-    * - Operator calls GetKernelArgs(kPlacementDevice) to get device buffer address (H2D destination)
-    * - host_args[i].args_data is host memory, device_args[i].args_data is device memory
-    * - host_args[i].args_size == device_args[i].args_size
-    */
+  /**
+   * 获取指定内存位置的 kernel args buffer
+   * @param placement kPlacementHost 获取 host buffer，kPlacementDevice 获取 device buffer
+   * @return KernelArgs deque 的指针，失败返回 nullptr
+   */
   const std::deque<KernelArgs>* GetKernelArgs(Placement placement) const;
 
   /**
-    * GetWorkspaceAddr: Get all workspace addresses
-    * @return Pointer to deque of workspace addresses (uintptr_t), nullptr on failure
-    *
-    * Note: Workspace addresses are fixed during execution, passed via AdditionalOutput::kWorkSpaceRawAddr
-    */
+   * 获取所有 workspace 地址
+   * @return workspace 地址 deque 的指针，失败返回 nullptr
+   */
   const std::deque<uintptr_t>* GetWorkspaceAddr() const;
 };
 
-// POD constraint: Ensure no new member variables
 static_assert(std::is_standard_layout<UpdateArgsContext>::value,
               "UpdateArgsContext must be standard layout");
 static_assert(sizeof(UpdateArgsContext) == sizeof(EagerOpExecutionContext),

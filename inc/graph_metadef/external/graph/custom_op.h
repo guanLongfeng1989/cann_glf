@@ -81,39 +81,16 @@ class EagerExecuteOp : virtual public BaseCustomOp {
 };
 
 /**
- * ArgsUpdateSinkableOp: Mode B 算子的 Args 刷新能力接口。
- *
- * 继承此接口的算子会在执行时被框架回调 UpdateHostArgs，
- * 用于在 H2D 拷贝前更新 args 内容（地址、参数等）。
- *
- * 使用方式：
- * - 算子同时继承 ArgsUpdateSinkableOp 和 EagerExecuteOp（均为虚继承）
- * - 实现 UpdateHostArgs 方法写入刷新内容
- * - 框架在 I/O 地址变化时调用（up >= kUpdateModelIo）
- *
- * 注意：Mode A 和 Mode B 互斥，算子只能支持一种模式。
+ * 自定义算子的  Args 刷新能力接口。
+ * 继承此接口的算子会在 I/O 地址变化时被框架回调 UpdateHostArgs。
  */
 class ArgsUpdateSinkableOp : virtual public BaseCustomOp {
  public:
   /**
-    * UpdateHostArgs: I/O 地址变化时的回调（up >= kUpdateModelIo）
-    *
-    * 算子将刷新内容写入 host_args_buffer，框架在返回后执行 H2D。
-    * host_args_buffer 由 VaPoolManager 管理，算子不应跨执行保存指针。
-    *
-    * @param ctx: UpdateArgsContext 提供：
-    *             - 更新后的 I/O 地址（GetInputTensorAddr/GetOutputTensorAddr）
-    *             - 固定 workspace 地址（GetWorkspaceAddr）
-    *             - 用于写入的 host args buffer（GetHostArgsBuffer/GetHostArgsSize）
-    *             - device args 指针（GetDeviceArgs）
-    * @return: GRAPH_SUCCESS 成功
-    *          GRAPH_FAILED 失败（框架终止刷新）
-    *
-    * 约束：
-    * - 仅在静态执行路径（v1 executor）中调用
-    * - 触发条件：up >= kUpdateModelIo && model_io_hit_count != 0
-    * - 返回 GRAPH_FAILED 将终止后续刷新
-    */
+   * I/O 地址变化时的回调
+   * @param ctx UpdateArgsContext，可通过上下文获取更新后的 I/O 地址、workspace 地址和 args buffer
+   * @return 状态码，GRAPH_FAILED 将终止后续刷新
+   */
   virtual graphStatus UpdateHostArgs(gert::UpdateArgsContext *ctx) = 0;
 
   ~ArgsUpdateSinkableOp() override = default;

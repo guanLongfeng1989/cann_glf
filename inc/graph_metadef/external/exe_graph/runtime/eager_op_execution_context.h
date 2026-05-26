@@ -21,7 +21,7 @@ namespace gert {
 using rtStream = void *;
 
 class EagerOpExecutionContext : public ExtendedKernelContext {
- public:
+public:
   /**
    * 获取所属的执行流
    * @return
@@ -124,7 +124,7 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
     kNum
   };
 
-  protected:
+protected:
   int64_t GetAdditionalInputStartIndex() const {
     const auto compute_node_info = GetComputeNodeInfo();
     if (compute_node_info == nullptr) {

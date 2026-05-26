@@ -27,10 +27,13 @@ enum class Placement {
 struct KernelArgs {
   void *args_data;      ///< Pointer to argument data
   size_t args_size;     ///< Size of argument data in bytes
-  Placement placement;  ///< Memory placement (host or device)
   uint64_t reserved[4]; ///< Reserved for future extension
+  Placement placement;  ///< Memory placement (host or device)
+  uint8_t placement_reserved_[4]; ///< Reserved field, 4-byte aligned for Placement
 
-  KernelArgs() : args_data(nullptr), args_size(0U), placement(Placement::kPlacementHost), reserved{} {}
+  KernelArgs()
+      : args_data(nullptr), args_size(0U), reserved{},
+        placement(Placement::kPlacementHost), placement_reserved_{} {}
 };
 
 }  // namespace gert
