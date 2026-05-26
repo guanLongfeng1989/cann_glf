@@ -21,7 +21,7 @@ gert::KernelArgs* SinkOpArgsHandler::MallocAndSetDevArgs(void *host_args, size_t
 }
 
 const std::deque<gert::KernelArgs>& SinkOpArgsHandler::GetKernelArgs(gert::Placement placement) const {
-  return task_info_->GetKernelArgsVec(placement);
+  return task_info_->GetKernelArgsDeque(placement);
 }
 
 }  // namespace ge

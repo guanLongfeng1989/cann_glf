@@ -112,11 +112,11 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
 
   auto additional_output_start = GetAdditionalOutputStartIndex();
   GE_ASSERT_TRUE(additional_output_start >= 0);
-  auto memory_vec = GetOutputPointer<std::vector<GertMemBlock *>>(
+  auto memory_vec = GetOutputPointer<std::deque<GertMemBlock *>>(
       static_cast<size_t>(additional_output_start) + static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
   GE_ASSERT_NOTNULL(memory_vec);
 
-  auto raw_addr_vec = GetOutputPointer<std::vector<uintptr_t>>(
+  auto raw_addr_vec = GetOutputPointer<std::deque<uintptr_t>>(
       static_cast<size_t>(additional_output_start) + static_cast<size_t>(AdditionalOutputIndex::kWorkSpaceRawAddr));
   GE_ASSERT_NOTNULL(raw_addr_vec);
 

@@ -26,11 +26,11 @@ const std::deque<KernelArgs>* UpdateArgsContext::GetKernelArgs(Placement placeme
   return &handler->GetKernelArgs(placement);
 }
 
-const std::vector<uintptr_t>* UpdateArgsContext::GetWorkspaceAddr() const {
+const std::deque<uintptr_t>* UpdateArgsContext::GetWorkspaceAddr() const {
   auto additional_output_start = GetAdditionalOutputStartIndex();
   GE_ASSERT_TRUE(additional_output_start >= 0);
-  
-  auto addr_vec = GetOutputPointer<std::vector<uintptr_t>>(
+
+  auto addr_vec = GetOutputPointer<std::deque<uintptr_t>>(
       static_cast<size_t>(additional_output_start) +
       static_cast<size_t>(AdditionalOutputIndex::kWorkSpaceRawAddr));
   GE_ASSERT_NOTNULL(addr_vec);

@@ -205,7 +205,7 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
   gert::UpdateArgsContext* update_args_ctx_ = nullptr;
   const std::deque<gert::KernelArgs>* kernel_args_host_ = nullptr;
   const std::deque<gert::KernelArgs>* kernel_args_device_ = nullptr;
-  const std::vector<uintptr_t>* ws_addr_ = nullptr;
+  const std::deque<uintptr_t>* ws_addr_ = nullptr;
   void* malloc_dev_args_addr_via_update_ = nullptr;
 
   bool out_shape_set_ = false;
@@ -383,14 +383,14 @@ TEST_F(UtestCustomTaskInfoE2E, Distribute_ExecuteCallsMallocAndSetDevArgs) {
   EXPECT_EQ(op_instance->malloc_and_set_dev_args_result_->args_size, sizeof(uint64_t) * 4);
   EXPECT_EQ(op_instance->malloc_and_set_dev_args_result_->placement, gert::Placement::kPlacementDevice);
 
-  const auto &host_args = task_info.GetKernelArgsVec(gert::Placement::kPlacementHost);
-  const auto &dev_args = task_info.GetKernelArgsVec(gert::Placement::kPlacementDevice);
+  const auto &host_args = task_info.GetKernelArgsDeque(gert::Placement::kPlacementHost);
+  const auto &dev_args = task_info.GetKernelArgsDeque(gert::Placement::kPlacementDevice);
   EXPECT_EQ(host_args.size(), 1U);
   EXPECT_EQ(dev_args.size(), 1U);
   EXPECT_NE(host_args[0].args_data, nullptr);
   EXPECT_NE(dev_args[0].args_data, nullptr);
 
-  // MallocAndSetDevArgs result must match GetKernelArgsVec device entry
+  // MallocAndSetDevArgs result must match GetKernelArgsDeque device entry
   EXPECT_EQ(op_instance->malloc_dev_args_addr_, dev_args[0].args_data);
   EXPECT_EQ(op_instance->malloc_dev_args_size_, dev_args[0].args_size);
 

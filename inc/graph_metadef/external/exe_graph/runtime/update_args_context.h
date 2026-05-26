@@ -48,7 +48,7 @@ class UpdateArgsContext : public EagerOpExecutionContext {
     * 
     * Note: Workspace addresses are fixed during execution, passed via AdditionalOutput::kWorkSpaceRawAddr
     */
-  const std::vector<uintptr_t>* GetWorkspaceAddr() const;
+  const std::deque<uintptr_t>* GetWorkspaceAddr() const;
 };
 
 // POD constraint: Ensure no new member variables

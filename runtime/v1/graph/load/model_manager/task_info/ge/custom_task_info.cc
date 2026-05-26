@@ -209,8 +209,8 @@ Status CustomTaskInfo::Distribute() {
   std::vector<void*> additional_inputs = {sink_only_allocator_.get(), stream_, args_handler_.get()};
 
   std::vector<void*> additional_outputs;
-  additional_outputs.push_back(&ws_vec_);
-  additional_outputs.push_back(&ws_addr_vec_);
+  additional_outputs.push_back(&ws_deque_);
+  additional_outputs.push_back(&ws_addr_deque_);
 
   eager_context_holder_ = gert::KernelRunContextBuilder()
       .Inputs(GetHoldersRawPtr(inputs_holder_))
@@ -270,24 +270,24 @@ gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_
   host_args_entry.args_data = result.host_addr;
   host_args_entry.args_size = args_size;
   host_args_entry.placement = gert::Placement::kPlacementHost;
-  kernel_args_host_vec_.push_back(host_args_entry);
+  kernel_args_host_deque_.push_back(host_args_entry);
 
   gert::KernelArgs device_args;
   device_args.args_data = reinterpret_cast<void*>(result.device_addr);
   device_args.args_size = args_size;
   device_args.placement = gert::Placement::kPlacementDevice;
-  kernel_args_device_vec_.push_back(device_args);
+  kernel_args_device_deque_.push_back(device_args);
 
   args_allocation_results_.push_back(result);
 
-  return &kernel_args_device_vec_.back();
+  return &kernel_args_device_deque_.back();
 }
 
-const std::deque<gert::KernelArgs>& CustomTaskInfo::GetKernelArgsVec(gert::Placement placement) const {
+const std::deque<gert::KernelArgs>& CustomTaskInfo::GetKernelArgsDeque(gert::Placement placement) const {
   if (placement == gert::Placement::kPlacementHost) {
-    return kernel_args_host_vec_;
+    return kernel_args_host_deque_;
   } else {
-    return kernel_args_device_vec_;
+    return kernel_args_device_deque_;
   }
 }
 
@@ -308,14 +308,14 @@ Status CustomTaskInfo::InitArgsIoAddrsUpdater() {
     std::vector<uint64_t> logical_addrs;
     logical_addrs.insert(logical_addrs.end(), input_data_addrs_.begin(), input_data_addrs_.end());
     logical_addrs.insert(logical_addrs.end(), output_data_addrs_.begin(), output_data_addrs_.end());
-    for (const auto &ws_addr : ws_addr_vec_) {
+    for (const auto &ws_addr : ws_addr_deque_) {
       logical_addrs.push_back(static_cast<uint64_t>(ws_addr));
     }
 
     std::vector<uint64_t> mem_types;
     mem_types.insert(mem_types.end(), input_mem_types_.begin(), input_mem_types_.end());
     mem_types.insert(mem_types.end(), output_mem_types_.begin(), output_mem_types_.end());
-    for (size_t i = 0U; i < ws_addr_vec_.size(); i++) {
+    for (size_t i = 0U; i < ws_addr_deque_.size(); i++) {
       mem_types.push_back(static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix));
     }
 
@@ -335,9 +335,9 @@ Status CustomTaskInfo::GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> 
 
   args_io_addrs_updater_.GenArgsRefreshInfos(infos, 0, ArgsPlacement::kArgsPlacementHbm);
 
-  if (!kernel_args_host_vec_.empty() && !kernel_args_device_vec_.empty()) {
-    uint64_t host_args_addr = reinterpret_cast<uint64_t>(kernel_args_host_vec_[0].args_data);
-    uint64_t device_args_addr = reinterpret_cast<uint64_t>(kernel_args_device_vec_[0].args_data);
+  if (!kernel_args_host_deque_.empty() && !kernel_args_device_deque_.empty()) {
+    uint64_t host_args_addr = reinterpret_cast<uint64_t>(kernel_args_host_deque_[0].args_data);
+    uint64_t device_args_addr = reinterpret_cast<uint64_t>(kernel_args_device_deque_[0].args_data);
     for (size_t i = 0U; i < infos.size(); i++) {
       infos[i].args_host_addr = host_args_addr + infos[i].args_offset;
       infos[i].args_device_addr = device_args_addr + infos[i].args_offset;

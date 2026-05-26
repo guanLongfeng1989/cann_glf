@@ -126,7 +126,7 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_Host_Success) {
   std::vector<void*> inputs;
   inputs.push_back(reinterpret_cast<void*>(&handler));
   
-  std::vector<uintptr_t> ws_addr_vec;
+  std::deque<uintptr_t> ws_addr_vec;
   std::vector<void*> outputs;
   outputs.push_back(nullptr);
   outputs.push_back(reinterpret_cast<void*>(&ws_addr_vec));
@@ -164,7 +164,7 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_Device_Success) {
   std::vector<void*> inputs;
   inputs.push_back(reinterpret_cast<void*>(&handler));
   
-  std::vector<uintptr_t> ws_addr_vec;
+  std::deque<uintptr_t> ws_addr_vec;
   std::vector<void*> outputs;
   outputs.push_back(nullptr);
   outputs.push_back(reinterpret_cast<void*>(&ws_addr_vec));
@@ -191,7 +191,7 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_Device_Success) {
 }
 
 TEST_F(UtestUpdateArgsContext, GetWorkspaceAddr_Success) {
-  std::vector<uintptr_t> ws_addr_vec = {0xAAAA0000ULL, 0xBBBB0000ULL};
+  std::deque<uintptr_t> ws_addr_vec = {0xAAAA0000ULL, 0xBBBB0000ULL};
   
   std::vector<void*> outputs;
   outputs.push_back(nullptr);

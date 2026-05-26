@@ -74,7 +74,7 @@ class CustomTaskInfo : public TaskInfo {
   
   Status UpdateHostArgs(void* base_addr, size_t mem_size) override;
 
-  const std::deque<gert::KernelArgs>& GetKernelArgsVec(gert::Placement placement) const;
+  const std::deque<gert::KernelArgs>& GetKernelArgsDeque(gert::Placement placement) const;
 
 private:
   void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);
@@ -109,11 +109,11 @@ private:
   size_t input_count_ = 0;
   size_t output_count_ = 0;
   std::unique_ptr<gert::ArgsHandler> args_handler_;
-  std::deque<gert::KernelArgs> kernel_args_host_vec_;
-  std::deque<gert::KernelArgs> kernel_args_device_vec_;
+  std::deque<gert::KernelArgs> kernel_args_host_deque_;
+  std::deque<gert::KernelArgs> kernel_args_device_deque_;
   std::vector<ArgsAllocationResult> args_allocation_results_;
-  std::vector<void *> ws_vec_;
-  std::vector<uintptr_t> ws_addr_vec_;
+  std::deque<void *> ws_deque_;
+  std::deque<uintptr_t> ws_addr_deque_;
   std::vector<std::unique_ptr<uint8_t[]>> inputs_holder_;
   std::vector<std::unique_ptr<uint8_t[]>> outputs_holder_;
 };
