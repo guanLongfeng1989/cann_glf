@@ -40,10 +40,10 @@ libaclnn_base.so        // aclTensor, aclScalar
 | **接口名称** | aclblasGemmEx | aclnnMatmul + aclnnMuls + aclnnAdd |
 | **数据类型** | FP16 / FP32 / BF16 | FP16 / FP32 / BF16 |
 | **公式** | C = alpha × op(A) × op(B) + beta × C | 四步：Matmul → Muls(alpha) → Muls(beta) → Add |
-| **trans 处理** | ACL_TRANS_* 枚举 | stride/shape 交换（N:连续，T:交换shape） |
+| **trans 处理** | ACL_TRANS_* 枚举 | stride交换 |
 | **NZ 格式** | 支持 ACL_TRANS_NZ | 需 TransData NZ→ND 转换 |
 | **兼容性** | 单次调用，内部内存管理 | 四段式，需 3 个中间缓冲区 |
-| **约束** | 支持多种 dtype | 仅 FORMAT_ND，executor 无法累加复用 |
+| **约束** | 支持多种 dtype | 仅 FORMAT_ND，executor 无法累加复用？？？ |
 
 ### 代码对比
 
@@ -160,7 +160,7 @@ aclnnMuls(workspace3, workspaceSize3, executor3, stream);
 // ========== Step 4: aclnnAdd - alpha×A×B + beta×C ==========
 float hOne = 1.0f;
 aclScalar *scalarOne = aclCreateScalar(&hOne, ACL_FLOAT);
-// 输出指向 dC，实现原地写
+// 输出指向 dC，实现原地写 === 确认是否可以这样写？？？
 aclTensor *tensorOut = aclCreateTensor(shapeC, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeC, 2, dC);
 
 aclOpExecutor *executor4 = nullptr;
@@ -227,12 +227,6 @@ aclDestroyScalar(scalarOne);
 | trans 参数 | ACL_TRANS_* 枚举 | stride/shape 交换 |
 | workspace | 内部处理 | 调用方管理（4个 workspace） |
 
-### 待 SE 确认事项
-
-1. aclnnMatmul 性能是否等价 aclblas（单算子 vs 组合方案）？
-2. executor 缓存输入 C 问题是否计划修复？
-3. 组合方案（4次调用）性能开销实测数据？
-4. NZ 格式转换性能开销实测数据？
 
 ---
 
@@ -823,7 +817,7 @@ INT8 block=32，需 TransData
 | 项目 | aclblas Handle | aclnn Executor |
 |------|----------------|-----------------|
 | **接口列表** | aclblasCreateHandleForGemmEx/Hgemm/S8gemm/GemvEx/Hgemv/S8gemv | 对应执行接口的 executor |
-| **公式** | 预编译 handle，多组数据复用 | executor 复用受限 |
+| **公式** | 预编译 handle，多组数据复用 | executor 复用受限？？？ |
 | **复用能力** | 完全复用（多组数据，aclopExecWithHandle） | 受限，每次重建 GetWorkspaceSize |
 | **累加语义** | 支持 C += A*B | 不支持（executor 缓存输入 C 值） |
 | **性能开销** | Handle 创建一次，复用无额外开销 | 每次 GetWorkspaceSize 约 440ms |
