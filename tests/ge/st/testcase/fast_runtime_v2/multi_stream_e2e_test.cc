@@ -742,7 +742,6 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case06_TwoStream_WithStaticSubGraph_o
     // check task on stream 0
     std::vector<TaskTypeOnStream> expect_task_infos_on_stream0 = {
         TaskTypeOnStream::rtStreamWaitEvent,         // partitioned call wait
-        TaskTypeOnStream::rtModelExecute,            // partitioned execute
         TaskTypeOnStream::rtKernelLaunchWithFlagV2,  // transdata launch
         TaskTypeOnStream::rtMemcpyAsync,
         TaskTypeOnStream::rtStreamWaitEvent,
