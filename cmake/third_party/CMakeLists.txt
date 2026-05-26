@@ -60,15 +60,6 @@ if(CCACHE_PROGRAM)
     set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
 endif(CCACHE_PROGRAM)
 
-if (NOT DEFINED CMAKE_PREFIX_PATH)
-    set(CMAKE_PREFIX_PATH
-        ${CANN_3RD_LIB_PATH}/protoc
-        ${CANN_3RD_LIB_PATH}/protobuf_static
-        ${CANN_3RD_LIB_PATH}/ascend_protobuf
-        ${CANN_3RD_LIB_PATH}/ascend_protobuf_static
-    )
-endif()
-
 message(STATUS "[ThirdPartyLib][${CMAKE_BUILD_COMPONENT}] third-party process")
 if(CMAKE_BUILD_COMPONENT STREQUAL "ge-compiler")
     add_cann_third_party(protobuf)
@@ -83,7 +74,7 @@ if(CMAKE_BUILD_COMPONENT STREQUAL "ge-compiler")
         protobuf_static_build
         third_party_json
         openssl_project
-        protoc_host_build
+        protobuf_host_build
         third_party_boost
         symengine_build
         zlib_bin_build
@@ -105,7 +96,7 @@ elseif(CMAKE_BUILD_COMPONENT STREQUAL "ge-executor")
         grpc_build
         third_party_json
         protobuf_host_static_build
-        protoc_host_build
+        protobuf_host_build
         protoc_grpc_build
         zlib_bin_build
         third_party_boost
@@ -130,7 +121,7 @@ else()
         third_party_json
         openssl_project
         protobuf_host_static_build
-        protoc_host_build
+        protobuf_host_build
         protoc_grpc_build
         zlib_bin_build
         third_party_boost
