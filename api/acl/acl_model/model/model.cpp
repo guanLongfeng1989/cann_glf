@@ -1785,6 +1785,7 @@ aclError aclmdlExecuteImpl(uint32_t modelId, const aclmdlDataset *input, aclmdlD
     return ret;
 }
 
+namespace {
 struct AclMdlAttrHandler {
   aclmdlAttr attr;
   aclError (*check_set)(const void *value, size_t size);
