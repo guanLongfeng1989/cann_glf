@@ -292,7 +292,9 @@ target_include_directories(custom_op_pull_registry_static PRIVATE
     ${TOP_DIR}/runtime/include/external/acl
 )
 
-target_link_libraries(custom_op_pull_registry_static PUBLIC metadef_headers)
+target_link_libraries(custom_op_pull_registry_static
+    PRIVATE intf_pub
+    PUBLIC metadef_headers)
 
 if (${ENABLE_OPEN_SRC} STREQUAL "True")
 else()
