@@ -30,6 +30,9 @@ class LoadAndRunFileCodeGenerator : public Om2ModelClassGeneratorBase {
   StructDecl *BuildLaunchKernelCfgHolder() const;
   StructDecl *BuildLaunchKernelConfig() const;
   FunctionDef *BuildAssembleLaunchConfig() const;
+  DeclNode *BuildOpDefTable(const Om2CodegenModel &codegen_model,
+                            const std::vector<TaskCodeBuilderPtr> &task_code_builders,
+                            size_t &table_entry_count) const;
 
  private:
   Status BuildLoadBody(std::vector<BodyItem> &body, const Om2CodegenModel &codegen_model,
@@ -38,9 +41,6 @@ class LoadAndRunFileCodeGenerator : public Om2ModelClassGeneratorBase {
   Status BuildCommonHelperFunctions(std::vector<DeclNode *> &items) const;
   bool IsTableDrivenType(ModelTaskType type) const;
   uint32_t ModelTaskTypeToOpDispatchType(ModelTaskType type) const;
-  DeclNode *BuildOpDefTable(const Om2CodegenModel &codegen_model,
-                            const std::vector<TaskCodeBuilderPtr> &task_code_builders,
-                            size_t &table_entry_count) const;
 };
 }  // namespace ge
 
