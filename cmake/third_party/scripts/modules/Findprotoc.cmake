@@ -7,16 +7,10 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
-
-if (protoc_FOUND)
-    message(STATUS "Package protoc has been found.")
-    return()
-endif()
-
 find_program(PROTOC_PROGRAM
     NAMES protoc
-    NO_CMAKE_SYSTEM_PATH
-    NO_CMAKE_FIND_ROOT_PATH)
+    PATHS ${CANN_3RD_LIB_PATH}/lib_cache/protoc
+    NO_DEFAULT_PATH)
 
 include(FindPackageHandleStandardArgs)
 find_package_handle_standard_args(protoc
@@ -25,8 +19,9 @@ find_package_handle_standard_args(protoc
     REQUIRED_VARS
         PROTOC_PROGRAM
     )
-
-if(protoc_FOUND)
+message(STATUS "[ThirdParty][protoc] PROTOC_PROGRAM path : ${PROTOC_PROGRAM}.")
+if(protoc_FOUND AND NOT TARGET protoc)
+    message(STATUS "[ThirdParty][protoc] set target protoc.")
     add_executable(protoc IMPORTED)
     set_target_properties(protoc PROPERTIES
         IMPORTED_LOCATION "${PROTOC_PROGRAM}"

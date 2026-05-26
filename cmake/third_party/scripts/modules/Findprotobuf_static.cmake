@@ -7,38 +7,17 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
-
-if (protobuf_static_FOUND)
-    message(STATUS "Package protobuf_static has been found.")
-    return()
-endif()
-
 find_path(PROTOBUF_STATIC_INCLUDE
     NAMES google/protobuf/api.pb.h
-    NO_CMAKE_SYSTEM_PATH
-    NO_CMAKE_FIND_ROOT_PATH)
+    PATH_SUFFIXES include
+    PATHS ${CANN_3RD_LIB_PATH}/lib_cache/protobuf_host_static
+    NO_DEFAULT_PATH)
 
-if(WIN32)
-    if (${CMAKE_CONFIGURATION_TYPES} STREQUAL "Debug")
-        find_library(PROTOBUF_STATIC_LIBRARY
-            NAMES libprotobufd.lib
-            PATH_SUFFIXES lib lib64
-            NO_CMAKE_SYSTEM_PATH
-            NO_CMAKE_FIND_ROOT_PATH)
-    else()
-        find_library(PROTOBUF_STATIC_LIBRARY
-            NAMES libprotobuf.lib
-            PATH_SUFFIXES lib lib64
-            NO_CMAKE_SYSTEM_PATH
-            NO_CMAKE_FIND_ROOT_PATH)
-    endif()
-else()
-    find_library(PROTOBUF_STATIC_LIBRARY
-        NAMES libprotobuf.a
-        PATH_SUFFIXES lib lib64
-        NO_CMAKE_SYSTEM_PATH
-        NO_CMAKE_FIND_ROOT_PATH)
-endif()
+find_library(PROTOBUF_STATIC_LIBRARY
+    NAMES libprotobuf.a
+    PATH_SUFFIXES lib lib64
+    PATHS ${CANN_3RD_LIB_PATH}/lib_cache/protobuf_host_static
+    NO_DEFAULT_PATH)
 
 include(FindPackageHandleStandardArgs)
 find_package_handle_standard_args(protobuf_static
@@ -49,12 +28,15 @@ find_package_handle_standard_args(protobuf_static
         PROTOBUF_STATIC_LIBRARY
     )
 
-if(protobuf_static_FOUND)
+message(STATUS "[ThirdParty][protobuf_host_static] PROTOBUF_STATIC_INCLUDE path : ${PROTOBUF_STATIC_INCLUDE}.")
+message(STATUS "[ThirdParty][protobuf_host_static] PROTOBUF_STATIC_LIBRARY path : ${PROTOBUF_STATIC_LIBRARY}.")
+
+if(protobuf_static_FOUND AND NOT TARGET protobuf_static)
     find_package(absl CONFIG REQUIRED)
     find_package(utf8_range CONFIG REQUIRED)
 
     set(PROTOBUF_STATIC_INCLUDE_DIR ${PROTOBUF_STATIC_INCLUDE})
-
+    message(STATUS "[ThirdParty][protobuf_host_static] set target protobuf_static.")
     add_library(protobuf_static STATIC IMPORTED)
     set_target_properties(protobuf_static PROPERTIES
         INTERFACE_INCLUDE_DIRECTORIES "${PROTOBUF_STATIC_INCLUDE}"
