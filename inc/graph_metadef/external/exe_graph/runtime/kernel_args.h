@@ -1,0 +1,38 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#ifndef METADEF_INC_EXE_GRAPH_RUNTIME_KERNEL_ARGS_H_
+#define METADEF_INC_EXE_GRAPH_RUNTIME_KERNEL_ARGS_H_
+
+#include <cstddef>
+#include <cstdint>
+
+namespace gert {
+
+/// Specifies memory placement for kernel arguments
+enum class Placement {
+  kPlacementHost = 0,
+  kPlacementDevice = 1,
+  kPlacementEnd,
+};
+
+/// Kernel launch arguments with memory placement info
+struct KernelArgs {
+  void *args_data;      ///< Pointer to argument data
+  size_t args_size;     ///< Size of argument data in bytes
+  Placement placement;  ///< Memory placement (host or device)
+  uint64_t reserved[4]; ///< Reserved for future extension
+
+  KernelArgs() : args_data(nullptr), args_size(0U), placement(Placement::kPlacementHost), reserved{} {}
+};
+
+}  // namespace gert
+
+#endif  // METADEF_INC_EXE_GRAPH_RUNTIME_KERNEL_ARGS_H_

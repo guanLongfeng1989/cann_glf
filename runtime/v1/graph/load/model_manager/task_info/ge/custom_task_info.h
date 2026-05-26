@@ -16,20 +16,26 @@
 #include "graph/def_types.h"
 #include "graph/load/model_manager/task_info/task_info.h"
 #include "graph/load/model_manager/task_info/args_format/args_format_utils.h"
+#include "graph/load/model_manager/task_info/args_io_addrs_updater.h"
 #include "graph/ge_context.h"
 #include "graph/utils/attr_utils.h"
 #include "framework/omg/parser/parser_types.h"
 #include "framework/common/types.h"
 #include "graph/load/model_manager/sink_only_allocator.h"
 #include "register/op_tiling_registry.h"
+#include "graph/custom_op.h"
+#include "exe_graph/runtime/eager_op_execution_context.h"
+#include <deque>
+#include "framework/runtime/args_handler.h"
 
 namespace ge {
+using rtStream = void *;
+class SinkOpArgsHandler;
 class CustomTaskInfo : public TaskInfo {
+  friend class SinkOpArgsHandler;
  public:
   CustomTaskInfo() = default;
-  ~CustomTaskInfo() override {
-    davinci_model_ = nullptr;
-  }
+  ~CustomTaskInfo() override { davinci_model_ = nullptr; }
 
   Status ParseTaskRunParam(const domi::TaskDef &task_def, DavinciModel *const davinci_model,
                            TaskRunParam &task_run_param) override;
@@ -54,12 +60,35 @@ class CustomTaskInfo : public TaskInfo {
 
   int64_t ParseOpIndex(const domi::TaskDef &task_def) const override;
 
- private:
+  Status GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) override;
+
+  bool IsModeB() const { return args_update_op_ != nullptr; }
+
+  ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
+
+  const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const override {
+    return args_allocation_results_;
+  }
+  
+  bool NeedArgsRefresh() const override { return args_update_op_ != nullptr; }
+  
+  Status UpdateHostArgs(void* base_addr, size_t mem_size) override;
+
+  const std::deque<gert::KernelArgs>& GetKernelArgsVec(gert::Placement placement) const;
+
+private:
   void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);
 
   Status ConstructCustomKernelContextInputsOutputs(const ge::OpDescPtr &op_desc,
-                                                   std::vector<std::unique_ptr<uint8_t[]>> &inputs,
-                                                   std::vector<std::unique_ptr<uint8_t[]>> &outputs) const;
+                                                    std::vector<std::unique_ptr<uint8_t[]>> &inputs,
+                                                    std::vector<std::unique_ptr<uint8_t[]>> &outputs) const;
+
+  Status InitArgsIoAddrsUpdater();
+
+  gert::KernelArgs* MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
+
+  graphStatus UpdateHostArgsImpl(uint64_t* active_mem_base_addr, size_t size);
+
   DavinciModel *davinci_model_{};
   uint32_t task_id_{0U};
   uint32_t stream_id_{0U};
@@ -74,6 +103,19 @@ class CustomTaskInfo : public TaskInfo {
   std::vector<uint64_t> workspace_mem_types_;
   gert::KernelContextHolder eager_context_holder_{};
   std::shared_ptr<gert::memory::SinkOnlyAllocator> sink_only_allocator_;
+
+  ArgsIoAddrsUpdater args_io_addrs_updater_;
+  ArgsUpdateSinkableOp *args_update_op_ = nullptr;
+  size_t input_count_ = 0;
+  size_t output_count_ = 0;
+  std::unique_ptr<gert::ArgsHandler> args_handler_;
+  std::deque<gert::KernelArgs> kernel_args_host_vec_;
+  std::deque<gert::KernelArgs> kernel_args_device_vec_;
+  std::vector<ArgsAllocationResult> args_allocation_results_;
+  std::vector<void *> ws_vec_;
+  std::vector<uintptr_t> ws_addr_vec_;
+  std::vector<std::unique_ptr<uint8_t[]>> inputs_holder_;
+  std::vector<std::unique_ptr<uint8_t[]>> outputs_holder_;
 };
 }  // namespace ge
 #endif  // CANN_GRAPH_ENGINE_EAGER_TASK_INFO_H
