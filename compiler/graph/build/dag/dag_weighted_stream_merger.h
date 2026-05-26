@@ -137,6 +137,7 @@ class WeightedStreamMerger {
     std::string task_type;
     int32_t aiv_cores = 0;
     int32_t aic_cores = 0;
+    bool force_serial = false;
   };
 
   struct LiteScore {
@@ -547,11 +548,7 @@ class WeightedStreamMerger {
         if (!FillResourceFromTaskType(info, name)) {
           return graphStatus::FAILED;
         }
-        if ((info.aiv_cores > options_.aiv_limit) || (info.aic_cores > options_.aic_limit)) {
-          MINIDAG_LOG_ERROR("Weighted runtime entry %s exceeds resource limit: AIV=%d, AIC=%d, limit=%d/%d.",
-                            name.c_str(), info.aiv_cores, info.aic_cores, options_.aiv_limit, options_.aic_limit);
-          return graphStatus::FAILED;
-        }
+        NormalizeOversizeRuntimeInfo(info, name);
         runtime_map[name] = info;
       }
 
@@ -559,6 +556,7 @@ class WeightedStreamMerger {
       node_origin_stream_hints_.assign(topo_nodes_.size(), 0);
       node_aiv_cores_.assign(topo_nodes_.size(), 0);
       node_aic_cores_.assign(topo_nodes_.size(), 0);
+      node_force_serial_.assign(topo_nodes_.size(), false);
       node_bottom_ranks_.assign(topo_nodes_.size(), 0.0);
 
       for (size_t node_index = 0UL; node_index < topo_nodes_.size(); ++node_index) {
@@ -571,6 +569,7 @@ class WeightedStreamMerger {
               (fallback_info.current_stream_id >= 0) ? fallback_info.current_stream_id : node_to_unit_[node_index];
           node_aiv_cores_[node_index] = fallback_info.aiv_cores;
           node_aic_cores_[node_index] = fallback_info.aic_cores;
+          node_force_serial_[node_index] = fallback_info.force_serial;
           MINIDAG_LOG_WARN(
               "Weighted runtime json misses node: %s, fallback task_type=%s, duration=0, AIV=0, AIC=0.",
               node->GetName().c_str(), fallback_info.task_type.c_str());
@@ -581,6 +580,7 @@ class WeightedStreamMerger {
             (iter->second.current_stream_id >= 0) ? iter->second.current_stream_id : node_to_unit_[node_index];
         node_aiv_cores_[node_index] = iter->second.aiv_cores;
         node_aic_cores_[node_index] = iter->second.aic_cores;
+        node_force_serial_[node_index] = iter->second.force_serial;
       }
 
       ComputeBottomRanks();
@@ -632,12 +632,14 @@ class WeightedStreamMerger {
       info.task_type = "MISSING_JSON_TASK";
       info.aiv_cores = 0;
       info.aic_cores = 0;
+      info.force_serial = false;
       return info;
     }
 
     bool FillResourceFromTaskType(WeightedRuntimeInfo &info, const std::string &name) const {
       info.aiv_cores = 0;
       info.aic_cores = 0;
+      info.force_serial = false;
       if (info.task_type == "AI_CORE") {
         info.aic_cores = info.block_num;
         return true;
@@ -656,9 +658,31 @@ class WeightedStreamMerger {
         info.aic_cores = info.mix_block_num;
         return true;
       }
-      MINIDAG_LOG_ERROR("Weighted runtime entry %s has unsupported Task Type: %s",
-                        name.c_str(), info.task_type.c_str());
-      return false;
+      info.block_num = 0;
+      info.mix_block_num = 0;
+      info.aiv_cores = 0;
+      info.aic_cores = 0;
+      MINIDAG_LOG_WARN("Weighted runtime entry %s has unsupported Task Type: %s, fallback to zero resource usage.",
+                       name.c_str(), info.task_type.c_str());
+      return true;
+    }
+
+    void NormalizeOversizeRuntimeInfo(WeightedRuntimeInfo &info, const std::string &name) const {
+      const bool aiv_oversize = info.aiv_cores >= options_.aiv_limit;
+      const bool aic_oversize = info.aic_cores >= options_.aic_limit;
+      if (!aiv_oversize && !aic_oversize) {
+        return;
+      }
+      info.force_serial = true;
+      if (aiv_oversize) {
+        info.aiv_cores = std::min(info.aiv_cores, options_.aiv_limit);
+      }
+      if (aic_oversize) {
+        info.aic_cores = std::min(info.aic_cores, options_.aic_limit);
+      }
+      MINIDAG_LOG_WARN(
+          "Weighted runtime entry %s reaches/exceeds resource limit, force serial execution. normalized AIV=%d, AIC=%d, limit=%d/%d.",
+          name.c_str(), info.aiv_cores, info.aic_cores, options_.aiv_limit, options_.aic_limit);
     }
 
     void ComputeBottomRanks() {
@@ -1152,6 +1176,7 @@ class WeightedStreamMerger {
       double current_time = 0.0;
       int32_t used_aiv = 0;
       int32_t used_aic = 0;
+      int32_t running_serial_tasks = 0;
       int32_t executed_count = 0;
 
       while (executed_count < active_nodes) {
@@ -1196,7 +1221,18 @@ class WeightedStreamMerger {
 
           auto available_aiv = options_.aiv_limit - used_aiv;
           auto available_aic = options_.aic_limit - used_aic;
+          bool started_task = false;
           for (const auto node_index : ready_heads) {
+            if (running_serial_tasks > 0) {
+              break;
+            }
+            const bool force_serial = node_force_serial_[node_index];
+            if (force_serial && (!running_heap.empty() || started_task)) {
+              continue;
+            }
+            if ((!force_serial) && started_task) {
+              continue;
+            }
             const auto required_aiv = node_aiv_cores_[node_index];
             const auto required_aic = node_aic_cores_[node_index];
             if ((required_aiv > available_aiv) || (required_aic > available_aic)) {
@@ -1215,6 +1251,11 @@ class WeightedStreamMerger {
             used_aic += required_aic;
             available_aiv -= required_aiv;
             available_aic -= required_aic;
+            started_task = true;
+            if (force_serial) {
+              ++running_serial_tasks;
+              break;
+            }
           }
         }
 
@@ -1231,6 +1272,9 @@ class WeightedStreamMerger {
           running_in_stream[node_streams[finished_node.node_index]] = 0;
           used_aiv -= node_aiv_cores_[finished_node.node_index];
           used_aic -= node_aic_cores_[finished_node.node_index];
+          if (node_force_serial_[finished_node.node_index]) {
+            --running_serial_tasks;
+          }
           ++executed_count;
         }
       }
@@ -1361,6 +1405,7 @@ class WeightedStreamMerger {
     std::vector<int32_t> node_origin_stream_hints_;
     std::vector<int32_t> node_aiv_cores_;
     std::vector<int32_t> node_aic_cores_;
+    std::vector<bool> node_force_serial_;
     std::vector<double> node_bottom_ranks_;
 
     std::vector<double> unit_total_duration_;
