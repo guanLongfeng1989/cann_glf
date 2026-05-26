@@ -22,7 +22,7 @@ namespace {
 
 class MockArgsHandler : public ArgsHandler {
  public:
-  KernelArgs* MallocAndSetDevArgs(void *host_args, size_t args_size) override { return nullptr; }
+  KernelArgs* MallocAutoUpdateDevArgs(void *host_args, size_t args_size) override { return nullptr; }
 
   const std::deque<KernelArgs>& GetKernelArgs(Placement placement) const override {
     if (placement == Placement::kPlacementHost) {

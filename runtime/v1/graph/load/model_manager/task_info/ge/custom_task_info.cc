@@ -257,7 +257,7 @@ void CustomTaskInfo::PostProcess(const domi::TaskDef &task_def) {
   davinci_model_->SaveDfxInfo(context.op_index(), task_def, *this);
 }
 
-gert::KernelArgs* CustomTaskInfo::MallocAndSetDevArgsImpl(void *host_args, size_t args_size) {
+gert::KernelArgs* CustomTaskInfo::MallocAutoUpdateDevArgsImpl(void *host_args, size_t args_size) {
   GE_ASSERT_TRUE(host_args != nullptr && args_size != 0U && davinci_model_ != nullptr);
 
   ArgsAllocationResult result;

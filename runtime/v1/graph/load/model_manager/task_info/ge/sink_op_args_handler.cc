@@ -16,8 +16,8 @@ namespace ge {
 
 SinkOpArgsHandler::SinkOpArgsHandler(CustomTaskInfo *task_info) : task_info_(task_info) {}
 
-gert::KernelArgs* SinkOpArgsHandler::MallocAndSetDevArgs(void *host_args, size_t args_size) {
-  return task_info_->MallocAndSetDevArgsImpl(host_args, args_size);
+gert::KernelArgs* SinkOpArgsHandler::MallocAutoUpdateDevArgs(void *host_args, size_t args_size) {
+  return task_info_->MallocAutoUpdateDevArgsImpl(host_args, args_size);
 }
 
 const std::deque<gert::KernelArgs>& SinkOpArgsHandler::GetKernelArgs(gert::Placement placement) const {

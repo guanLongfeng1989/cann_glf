@@ -85,7 +85,7 @@ private:
 
   Status InitArgsIoAddrsUpdater();
 
-  gert::KernelArgs* MallocAndSetDevArgsImpl(void *host_args, size_t args_size);
+  gert::KernelArgs* MallocAutoUpdateDevArgsImpl(void *host_args, size_t args_size);
 
   graphStatus UpdateHostArgsImpl(uint64_t* active_mem_base_addr, size_t size);
 

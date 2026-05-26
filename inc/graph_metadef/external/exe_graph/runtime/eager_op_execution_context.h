@@ -104,41 +104,14 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
     return GetOutputPointer<Tensor>(index);
   }
 
-  /**
-   * 基于算子IR原型定义，获取`REQUIRED_OUTPUT`类型的输出Tensor指针
-   * @param ir_index IR原型定义中的index
-   * @return Tensor指针，异常时返回空指针
-   */
-  const Tensor *GetRequiredOutputTensor(size_t ir_index) const {
-    return GetDynamicOutputPointer<Tensor>(ir_index, 0);
-  }
-
-  /**
-   * 基于算子IR原型定义，获取`OPTIONAL_OUTPUT`类型的输出Tensor指针
-   * @param ir_index IR原型定义中的index
-   * @return Tensor指针，异常时返回空指针
-   */
-  const Tensor *GetOptionalOutputTensor(size_t ir_index) const {
-    return GetDynamicOutputPointer<Tensor>(ir_index, 0);
-  }
-
-  /**
-   * 基于算子IR原型定义，获取`DYNAMIC_OUTPUT`类型的输出Tensor指针
-   * @param ir_index IR原型定义中的index
-   * @param relative_index 该输出实例化后的相对index
-   * @return Tensor指针，异常时返回空指针
-   */
-  const Tensor *GetDynamicOutputTensor(size_t ir_index, size_t relative_index) const {
-    return GetDynamicOutputPointer<Tensor>(ir_index, relative_index);
-  }
-
+  
 /**
-   * Malloc args memory and set device args for void* buffer
-   * @param host_args Host args buffer pointer
-   * @param args_size Args buffer size in bytes
-   * @return Pointer to device KernelArgs (VA address), nullptr on failure
+   * 为 void* buffer 分配 args 内存，框架会在地址刷新周期自动更新设备侧内容，用户不需要手动 set
+   * @param host_args Host 侧 args buffer 指针
+   * @param args_size Args buffer 大小（字节）
+   * @return 设备侧 KernelArgs 指针（VA 地址），失败返回 nullptr
    */
-  KernelArgs* MallocAndSetDevArgs(void *host_args, size_t args_size);
+  KernelArgs* MallocAutoUpdateDevArgs(void *host_args, size_t args_size);
 
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,

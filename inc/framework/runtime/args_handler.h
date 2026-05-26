@@ -17,21 +17,21 @@
 
 namespace gert {
 
-/// Abstract interface for managing args memory (VA allocation + H2D copy)
-/// Operator calls MallocAndSetDevArgs to get device args, then calls aclrtLaunchKernelV2 itself
+/// args 内存管理抽象接口（VA 分配 + H2D 拷贝）
+/// 算子调用 MallocAutoUpdateDevArgs 获取设备侧 args 地址，然后自行调用 aclrtLaunchKernelV2
 class ArgsHandler {
  public:
   virtual ~ArgsHandler() = default;
 
-  /// Allocate args for void* buffer (operator manages args content)
-  /// @param host_args Host args buffer pointer
-  /// @param args_size Args buffer size in bytes
-  /// @return Pointer to device KernelArgs (VA address), nullptr on failure
-  virtual KernelArgs* MallocAndSetDevArgs(void *host_args, size_t args_size) = 0;
+  /// 为 void* buffer 分配 args 内存，框架会在地址刷新周期自动更新设备侧内容，用户不需要手动 set
+  /// @param host_args Host 侧 args buffer 指针
+  /// @param args_size Args buffer 大小（字节）
+  /// @return 设备侧 KernelArgs 指针（VA 地址），失败返回 nullptr
+  virtual KernelArgs* MallocAutoUpdateDevArgs(void *host_args, size_t args_size) = 0;
 
-  /// Get all KernelArgs (for UpdateHostArgs)
-  /// @param placement kPlacementHost or kPlacementDevice
-  /// @return Reference to deque of KernelArgs (supports multiple malloc, deque push_back does not invalidate existing element pointers)
+  /// 获取所有 KernelArgs（用于 UpdateHostArgs）
+  /// @param placement kPlacementHost 或 kPlacementDevice
+  /// @return KernelArgs deque 的引用（支持多次 malloc，deque push_back 不失效已有元素指针）
   virtual const std::deque<KernelArgs>& GetKernelArgs(Placement placement) const = 0;
 };
 

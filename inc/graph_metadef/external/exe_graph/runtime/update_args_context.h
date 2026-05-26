@@ -18,12 +18,12 @@
 namespace gert {
 /**
  * UpdateArgsContext: Context for Mode B operators' UpdateHostArgs callback
- * 
+ *
  * Inherits EagerOpExecutionContext, provides interfaces for operators to:
  * - Get input/output tensors (inherited from EagerOpExecutionContext)
  * - Get workspace addresses
  * - Get kernel args buffer for writing refresh content
- * 
+ *
  * POD constraint: sizeof(UpdateArgsContext) == sizeof(EagerOpExecutionContext)
  * (no new member variables, all functionality via inheritance + inline methods)
  */
@@ -32,20 +32,20 @@ class UpdateArgsContext : public EagerOpExecutionContext {
 /**
     * GetKernelArgs: Get kernel args buffer for specified placement
     * @param placement Memory placement (kPlacementHost for host buffer, kPlacementDevice for device buffer)
-    * @return Pointer to vector of KernelArgs, nullptr on failure
-    * 
-    * Usage: 
+    * @return Pointer to deque of KernelArgs, nullptr on failure
+    *
+    * Usage:
     * - Operator calls GetKernelArgs(kPlacementHost) to get host buffer for writing
     * - Operator calls GetKernelArgs(kPlacementDevice) to get device buffer address (H2D destination)
     * - host_args[i].args_data is host memory, device_args[i].args_data is device memory
     * - host_args[i].args_size == device_args[i].args_size
     */
   const std::deque<KernelArgs>* GetKernelArgs(Placement placement) const;
-  
+
   /**
     * GetWorkspaceAddr: Get all workspace addresses
-    * @return Pointer to vector of workspace addresses (uintptr_t), nullptr on failure
-    * 
+    * @return Pointer to deque of workspace addresses (uintptr_t), nullptr on failure
+    *
     * Note: Workspace addresses are fixed during execution, passed via AdditionalOutput::kWorkSpaceRawAddr
     */
   const std::deque<uintptr_t>* GetWorkspaceAddr() const;
