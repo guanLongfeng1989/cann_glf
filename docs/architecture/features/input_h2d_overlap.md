@@ -37,6 +37,8 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 3. 编译期按最早被消费的时机划分拷贝批次；运行时按 `InputCopyPlanDef` 在 copy stream 上异步发起 planned H2D。
 4. 模型内部在 first consumer 前等待对应 event，使后续输入拷贝可与前序计算并行。
 
+性能收益和退化保护是本特性的核心判断标准。编译期 option 只表示允许尝试优化，不表示必然生成 feature OM；只有满足正确性条件和收益准入条件时才生成 `InputCopyPlanDef`，否则模型保持原有输入准备流程。
+
 ### 设计约束
 
 - 默认关闭，通过编译期 option 开启；加载执行阶段根据 OM 中的显式 required feature 标记和 `InputCopyPlanDef` 决定是否启用。
@@ -58,8 +60,79 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 
 ## 评审项
 
-1. 编译期 option 名称、是否支持 `auto|force` 策略、阈值 option 名称和默认阈值属于接口评审项；本文暂按 `ge.compile.inputH2DOverlap` 和 `ge.compile.inputH2DOverlapMaxEvents` 描述。
+1. 编译期 option 名称、是否支持 `auto|force` 策略属于接口评审项；本文暂按 `ge.compile.inputH2DOverlap` 描述。event 数、copy group 数、入队数量、字节规模等阈值由 `auto` 策略内部统一判断，不作为用户可配 option。
 2. `required_feature` 和 `input_copy_plan` 的字段号、最终命名属于接口/序列化评审项；设计语义固定为“加载期先校验，不支持即失败”。
+
+## 性能
+
+性能收益和退化保护是本特性的核心判断标准，因此本节前置说明执行收益、退化风险和收益准入策略。
+
+### 执行性能
+
+收益来自后续输入 H2D 与前序 compute overlap。风险来自额外 event、copy stream 调度和拷贝批次管理开销。`auto` 策略需要设置内部启用阈值：
+
+- 输入数量和 H2D 总量不足时不生成 feature OM，模型保持原有输入准备流程。
+- first consumer 过早、首批次字节占比过高，或全部输入汇聚到首个可执行 task 时不生成 feature OM，模型保持原有输入准备流程。
+- event 数量超限或拷贝批次过碎时，优先合并批次；合并后仍超过上限则不生成 feature OM，不能生成不一致的优化模型。
+- copy stream 每次执行的 H2D 和 record event 入队数量超限时，优先合并批次减少 record event；合并后仍超限则不生成 feature OM。
+- 用户输入内存不适合异步 H2D 时不作为预期收益场景；pageable/unregistered host 内存风险见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
+
+### 收益保护与退化场景
+
+本特性的目标是性能优化，不是改变正确性路径。因此编译期 option 只表示“允许尝试生成优化计划”，不能理解为只要 analyzer 找到 first consumer 就一定生成 `InputCopyPlanDef`。首期采用保守准入：收益不明确或额外开销过高时不生成 feature OM，模型保持原有输入准备流程。
+
+典型可能退化的场景如下：
+
+| 场景 | 退化原因 | 首期处理 |
+| --- | --- | --- |
+| 大部分输入都被首个可执行 task 消费 | planned H2D 基本都落在首批次，模型启动后马上 wait，后续可 overlap 的 H2D 很少 | 不生成 feature OM |
+| 首批次字节数占比过高 | 即使后续还有批次，主要拷贝耗时仍发生在模型计算前或第一个 wait 前 | 超过阈值时不生成 feature OM |
+| 输入很多但单个输入很小 | H2D API 调用、event record、wait task 的固定开销可能超过 overlap 收益 | 合并调度批次；合并后仍过碎则不生成 feature OM |
+| 同一个输入被很多 compute stream 消费 | 同一批次需要多个独立 event，EventWait 数量增加，调度开销上升 | 设置新增 event 和 wait task 上限；超限先合并批次，仍超限则不生成 feature OM |
+| copy group 数量过多 | copy stream 串行提交大量小拷贝和 record event，host 下发和设备调度开销上升 | 设置 copy group 上限和最小 group 字节数 |
+| copy stream 入队数量过多 | H2D 和 record event 都在 copy stream 上执行期入队，不参与模型 task 拆流，数量过大可能触发 runtime 资源限制 | 设置 `copy_stream_enqueue_count` 硬上限；超限先合并批次，仍超限则不生成 feature OM |
+| 用户输入是 pageable/unregistered host 内存 | 异步 H2D 可能无法稳定 overlap，详见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制) | 正确性仍成立，但不作为预期收益场景；资料中要求使用 pinned/registered host 输入 |
+
+编译期可以做一组明确的收益准入检查，只有全部满足才序列化 `InputCopyPlanDef`：
+
+1. `planned_input_count` 和 `planned_total_bytes` 达到最小阈值，否则拷贝总量太小。
+2. `copy_group_count >= 2`，且非首批次字节数达到最小阈值，否则没有足够的后续 H2D 可与计算并行。
+3. `first_group_bytes / planned_total_bytes` 低于阈值，否则主要拷贝集中在首批次。
+4. 首批次最早 wait point 对应的模型 task 在 task list 中必须足够靠后，不能挡在模型最前面的可执行 task 前。
+5. `new_event_count`、新增 `EventWait` task 数和最终 `ATTR_MODEL_EVENT_NUM` 不超过硬上限。
+6. copy group 数、planned H2D 调用数和平均单次 H2D 字节数满足阈值，避免把大量小输入拆成高开销的小拷贝。
+7. `copy_stream_enqueue_count` 不超过 copy stream 动态入队上限；该上限属于资源硬约束，不能被 `force` 策略覆盖。
+
+收益准入指标说明如下：
+
+| 指标 | 含义 | 编译期来源 | 性能意义 |
+| --- | --- | --- | --- |
+| `planned_input_count` | 纳入 plan 的输入个数 | 输入依赖分析结果 | 输入过少时，额外 stream/event/wait 开销难以被摊薄。 |
+| `planned_total_bytes` | 纳入 plan 的输入总字节数 | 模型输入描述和内存分配结果 | 总拷贝量太小时，优化空间有限。 |
+| `copy_group_count` | planned H2D 拆成的拷贝批次数 | 拷贝批次划分结果 | 过少表示缺少后续批次可并行，过多表示 record/wait 和小拷贝开销过大。 |
+| `first_group_bytes` | 首批次输入总字节数 | 拷贝批次划分结果 | 首批次通常会阻塞模型最早消费点，字节数过大时难以被计算遮盖。 |
+| `non_first_group_bytes` | 除首批次外的输入总字节数 | `planned_total_bytes - first_group_bytes` | 这是最可能与前序计算 overlap 的 H2D 规模，太小时收益不足。 |
+| `first_group_bytes / planned_total_bytes` | 首批次字节占比 | 由前两个字节数计算 | 占比越高，越接近“仍然在模型开始前拷完大部分输入”。 |
+| `first_consumer_task_index` | 首批次最早 wait point 对应的模型 task list 位置 | wait 节点插入和 GenTask 结果 | 位置越靠前，模型启动后越早等待 H2D，可用于遮盖首批次的计算越少。 |
+| `new_event_count` | 本特性新增 event 数 | 每个 copy group 的去重 consumer stream 集合 | event 多会增加 record/wait/reset 开销，并消耗模型 event 资源。 |
+| `new_wait_task_count` | 新增 `EventWait` task 数 | wait point 数量 | wait task 多会增加模型 task 数和调度开销。 |
+| `planned_h2d_call_count` | 执行期 planned H2D 调用次数 | plan 中输入数和合并策略 | 调用次数过多时，host 下发和 runtime 调度固定开销变高。 |
+| `record_event_count` | 执行期 copy stream 上 record event 调用次数 | `new_event_count` | record 太多会增加 copy stream 动态入队数量和 event 调度开销。 |
+| `copy_stream_enqueue_count` | 每次执行向 copy stream 入队的 H2D 和 record event 总数 | `planned_h2d_call_count + record_event_count` | 需要受资源硬上限控制；过大时可能触发 runtime 队列或 task 资源限制。 |
+| `avg_h2d_bytes` | 平均单次 planned H2D 字节数 | `planned_total_bytes / planned_h2d_call_count` | 平均值过小表示大量小拷贝，容易被 API 调用和 event 开销抵消。 |
+
+这些指标在编译期可获得：输入大小来自模型输入描述和内存分配结果，first consumer 和 wait point 来自依赖分析，最终 stream/event/task 信息在 `RefreshRealStream` 后回填，copy group、新增 event 数、planned H2D 调用数和 copy stream 入队数量在序列化 plan 前已经确定。
+
+首期不能给出“生成 plan 必然收益”的绝对保证，因为实际收益还受用户 host 内存类型、PCIe/HCCS 带宽竞争、算子真实执行时长和运行时调度影响；其中用户 host 内存类型只有执行期才能判断。设计目标是通过保守阈值把明显不收益的模型排除掉，使生成 feature OM 的场景大概率满足：拷贝总量足够大、后续批次占比足够高、first consumer 分布足够靠后、同步开销受控。最终阈值需要用 msprof timeline 和端到端耗时做基准校准，并作为 `auto` 策略的内部实现参数固化。
+
+#### 策略备选：强制生成
+
+接口评审可以考虑增加策略选项，例如 `auto` 和 `force`：
+
+- `auto`：推荐默认策略。编译期同时检查正确性和收益准入，收益不明确时不生成 feature OM。优点是默认更接近“开启后大概率有收益”，缺点是实现需要维护少量启发式阈值。
+- `force`：专家策略。只要 correctness 条件满足就生成 `InputCopyPlanDef`，不承诺性能收益；用户需要通过 profiling 自行判断是否保留。优点是实现逻辑更简单、控制权交给用户，缺点是可能把首批次过大、小拷贝过碎、event/wait 过多等模型编成更慢的 feature OM。
+
+首期建议以 `auto` 作为默认语义，`force` 最多作为实验或调试选项。原因是该特性面向性能优化，若普通开启路径不做收益保护，线上用户很难仅凭 option 名称判断是否会退化；一旦生成 feature OM，加载执行阶段又不能再回退到原有输入准备流程。因此把“不保证收益”的能力显式命名为 `force` 更清晰。除是否开启和可选策略外，event 数、copy group 数、copy stream 入队数量、字节占比等阈值不暴露给用户配置。
 
 ## 特性需求分析与设计
 
@@ -169,13 +242,7 @@ GraphBuilder:
 
 首期也不限定 first consumer 必须是 AICore 节点。只要 analyzer 能确认某个 task 会读取该输入的 device 数据，并且能在该 task 所在 stream 的消费点前插入 `EventWait`，就可以作为 first consumer。AICPU、HCCL 或其他系统 task 不按类型直接排除；只有在完成上述追踪后仍无法把输入依赖映射到确定的模型 task，或无法保证 `EventWait` 插在该 task 读取输入之前时，才把该输入排除在优化计划外，保持原有输入准备流程。
 
-无法映射或无法保证 wait 位置的场景是兜底保护，不包括常规一对多消费、透传或融合。典型场景包括：
-
-- 输入进入 opaque 子图、自定义 engine cluster 或外部编译产物，外层图无法获取内部首个读取输入的模型 task，且内部没有回传可用于插 wait 的 consumer 信息。
-- 某个模型 task 由多个原图节点合并生成，但 task 信息中缺少可回溯的 op/node 标识或输入读集合，无法证明它是否读取该模型输入。
-- task 只是启动内部异步流程，真实读取发生在 runtime 内部 stream、内部线程或二级调度中，模型内 `EventWait` 插在该 task 前仍不能证明早于真实读取。
-- 输入通过 ref、alias、inplace 或共享内存被间接读取，但编译期别名关系无法完整追踪到原始模型输入。
-- 控制流或运行时选择路径决定哪个 task 读取输入，编译期无法枚举完整 first consumer 集合。
+无法映射或无法保证 wait 位置是兜底保护，不包括常规一对多消费、透传或可回溯的融合场景。只有完成依赖追踪后仍无法证明“`EventWait` 一定早于真实读取”的输入，才排除在优化计划外；具体边界见 [first consumer 映射边界](#first-consumer-映射边界)。
 
 #### 分批 H2D 调度
 
@@ -208,7 +275,7 @@ host 输入内存需要适合异步 H2D 才能稳定获得 overlap；pageable/un
 
 这里的“最前面的可执行 task”不是指图上的 Data 输入节点，而是指模型 task list 中 `rtModelExecute` 触发后最早会执行的计算或系统 task。Data/RefData 本身通常不生成设备 task；如果首个 wait point 已经挡在模型最早的可执行 task 前，模型启动后会立即等待首批 H2D，缺少可用于遮盖首批拷贝的前序计算。
 
-阈值使用编译期可获得的代理指标，例如 input 字节数、首批次字节占比、first consumer 对应 task index、批次数和新增 event 数。默认值不影响正确性，按接口评审和性能基准结论落入实现和用户资料。
+阈值使用编译期可获得的代理指标，例如 input 字节数、首批次字节占比、first consumer 对应 task index、批次数和新增 event 数。默认值不影响正确性，按性能基准结论落入实现；用户资料只说明 `auto` 会做收益准入，不要求用户配置这些细粒度阈值。
 
 #### 局部等待
 
@@ -299,7 +366,7 @@ new_event_count <= copy_group_count * compute_stream_num
 
 含义是：每个拷贝批次 `group` 可能被一个或多个 compute stream 首次消费；由于每个 consumer stream 需要独立 event，所以该批次新增 event 数等于这个批次涉及的去重 consumer stream 数。所有批次求和就是本特性新增 event 数。上界里 `compute_stream_num` 表示承载模型 task 的 stream 数，不包含 copy stream；一个批次最多被所有 compute stream 消费，因此得到 `copy_group_count * compute_stream_num`。
 
-编译期可以知道是否超限。原因是 wait point 在 `RefreshRealStream` 后回填最终 stream/event 信息，序列化 `InputCopyPlanDef` 前已经知道 copy group 数、每个 group 的 consumer stream 集合、已有 `ATTR_MODEL_EVENT_NUM` 和本特性新增 event 数。编译期用 `new_event_count` 以及最终 event 总数对比实现硬上限和 option 上限，例如 `ge.compile.inputH2DOverlapMaxEvents`；超限时先合并相邻批次，合并后仍超限则不生成 feature OM，模型保持原有输入准备流程。
+编译期可以知道是否超限。原因是 wait point 在 `RefreshRealStream` 后回填最终 stream/event 信息，序列化 `InputCopyPlanDef` 前已经知道 copy group 数、每个 group 的 consumer stream 集合、已有 `ATTR_MODEL_EVENT_NUM` 和本特性新增 event 数。编译期用 `new_event_count` 以及最终 event 总数对比资源硬上限和 `auto` 内部阈值；超限时先合并相邻批次，合并后仍超限则不生成 feature OM，模型保持原有输入准备流程。
 
 copy stream 上的 H2D 和 record event 不属于模型 task list，也不参与 `StreamAllocator` 基于模型 task 数的单流拆分。因此还需要单独控制每次执行在 copy stream 上的动态入队数量：
 
@@ -309,112 +376,7 @@ record_event_count = new_event_count
 copy_stream_enqueue_count = planned_h2d_call_count + record_event_count
 ```
 
-首期每个 planned input 对应一次 H2D，所以 `planned_h2d_call_count` 等于纳入 plan 的输入数；每个独立 event 需要在 copy stream 上 record 一次，所以 `record_event_count` 等于 `new_event_count`。编译期需要用 `copy_stream_enqueue_count` 对比保守硬上限和配置上限。实现上优先复用现有 normal stream task 上限查询能力，例如 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 的同源结果；若编译期无法获得可靠上限，则使用保守默认值或不生成 feature OM。若超过上限，先合并相邻批次以减少 record event 数；合并后仍超限，或仅 H2D 调用数已经超过上限，则不生成 feature OM，模型保持原有输入准备流程。`force` 策略也不能绕过这类资源硬上限。
-
-### 非功能需求
-
-#### 可维护性
-
-输入依赖分析实现为独立编译期模块，不绑定 v1 runtime 细节。v1 静态执行和后续 RT2 lowering 通过同一个 plan 数据结构消费。
-
-#### 可测试性
-
-analyzer、plan 序列化、runtime H2D 调度、event wait 插入分别测试。性能收益通过 msprof timeline 验证 H2D 与 compute overlap。
-
-#### 可移植性
-
-不按芯片类型分支。若 RTS/ACL 接口能力存在平台差异，编译阶段能力不足时不生成 feature OM，普通模型仍走原有输入准备流程；加载阶段遇到当前 runtime 不支持的 feature OM 时必须加载失败，不能降级成普通 OM 执行。
-
-#### 可靠性
-
-携带本特性 required feature 或 wait task 的 OM，如果 `InputCopyPlanDef` 缺失、`copy_stream_id` 或 event 索引非法、stream/event 创建失败，加载阶段直接报错；planned H2D enqueue 失败时执行阶段直接报错。单个输入不满足优化条件不属于错误，该输入继续走原有输入准备流程。异步执行要求输入生命周期覆盖模型执行全过程。
-
-### 特性交叉分析
-
-| 场景 | 适用性 | 分析说明 |
-| --- | --- | --- |
-| 静态 Shape | 适用 | 首期主场景，影响 v1 `DavinciModel` 输入 H2D 和模型内部 event wait。 |
-| 动态 Shape | 不适用 | 首期不改 runtime/v2 执行，仅要求编译期 analyzer 可复用。 |
-| 动态 Shape 静态子图 | 暂不适用 | 首期不传递 plan；后续扩展时由 RT2 静态子图加载路径补充 plan 传递和 wait 语义。 |
-| 离线场景（atc 编译） | 适用 | 编译期 option 开启后 OM 需携带 plan、wait event 信息和显式 required feature 标记。 |
-| 在线场景（框架适配） | 适用 | 通过编译期 GE option 控制，Adapter 无接口变更；加载执行仍以 OM 内容为准。 |
-
-## 性能
-
-### 模型编译时长
-
-新增 analyzer 复杂度控制为 `O(V+E)`。仅编译期 option 开启时执行，默认不影响现有编译流程。
-
-### OM 大小和加载占用内存
-
-编译期 option 开启时 OM 增加轻量 `InputCopyPlanDef` 元数据、event/wait task 信息，以及一条 copy stream 资源计数。加载阶段将该元数据解析为 `DavinciModel` 内部 runtime plan，copy stream 和 event 通过现有模型资源流程统一创建。默认关闭，不增加现有模型内存。
-
-### 执行性能
-
-收益来自后续输入 H2D 与前序 compute overlap。风险来自额外 event、copy stream 调度和拷贝批次管理开销。需要设置启用阈值：
-
-- 输入数量和 H2D 总量不足时不生成 feature OM，模型保持原有输入准备流程。
-- first consumer 过早、首批次字节占比过高，或全部输入汇聚到首个算子时不生成 feature OM，模型保持原有输入准备流程。
-- event 数量超限或拷贝批次过碎时，优先合并批次；合并后仍超过上限则不生成 feature OM，不能生成不一致的优化模型。
-- copy stream 每次执行的 H2D 和 record event 入队数量超限时，优先合并批次减少 record event；合并后仍超限则不生成 feature OM。
-- 用户输入内存不适合异步 H2D 时不作为预期收益场景；pageable/unregistered host 内存风险见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
-
-### 收益保护与退化场景
-
-本特性的目标是性能优化，不是改变正确性路径。因此编译期 option 只表示“允许尝试生成优化计划”，不能理解为只要 analyzer 找到 first consumer 就一定生成 `InputCopyPlanDef`。首期采用保守准入：收益不明确或额外开销过高时不生成 feature OM，模型保持原有输入准备流程。
-
-典型可能退化的场景如下：
-
-| 场景 | 退化原因 | 首期处理 |
-| --- | --- | --- |
-| 大部分输入都被首个可执行 task 消费 | planned H2D 基本都落在首批次，模型启动后马上 wait，后续可 overlap 的 H2D 很少 | 不生成 feature OM |
-| 首批次字节数占比过高 | 即使后续还有批次，主要拷贝耗时仍发生在模型计算前或第一个 wait 前 | 超过阈值时不生成 feature OM |
-| 输入很多但单个输入很小 | H2D API 调用、event record、wait task 的固定开销可能超过 overlap 收益 | 合并调度批次；合并后仍过碎则不生成 feature OM |
-| 同一个输入被很多 compute stream 消费 | 同一批次需要多个独立 event，EventWait 数量增加，调度开销上升 | 设置新增 event 和 wait task 上限；超限先合并批次，仍超限则不生成 feature OM |
-| copy group 数量过多 | copy stream 串行提交大量小拷贝和 record event，host 下发和设备调度开销上升 | 设置 copy group 上限和最小 group 字节数 |
-| copy stream 入队数量过多 | H2D 和 record event 都在 copy stream 上执行期入队，不参与模型 task 拆流，数量过大可能触发 runtime 资源限制 | 设置 `copy_stream_enqueue_count` 硬上限；超限先合并批次，仍超限则不生成 feature OM |
-| 用户输入是 pageable/unregistered host 内存 | 异步 H2D 可能无法稳定 overlap，详见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制) | 正确性仍成立，但不作为预期收益场景；资料中要求使用 pinned/registered host 输入 |
-
-编译期可以做一组明确的收益准入检查，只有全部满足才序列化 `InputCopyPlanDef`：
-
-1. `planned_input_count` 和 `planned_total_bytes` 达到最小阈值，否则拷贝总量太小。
-2. `copy_group_count >= 2`，且非首批次字节数达到最小阈值，否则没有足够的后续 H2D 可与计算并行。
-3. `first_group_bytes / planned_total_bytes` 低于阈值，否则主要拷贝集中在首批次。
-4. 首批次 wait point 不能挡在模型最前面的可执行 task 前，或者 first consumer 对应 task index 必须超过最小距离阈值。
-5. `new_event_count`、新增 `EventWait` task 数和最终 `ATTR_MODEL_EVENT_NUM` 不超过硬上限。
-6. copy group 数、planned H2D 调用数和平均单次 H2D 字节数满足阈值，避免把大量小输入拆成高开销的小拷贝。
-7. `copy_stream_enqueue_count` 不超过 copy stream 动态入队上限；该上限属于资源硬约束，不能被 `force` 策略覆盖。
-
-收益准入指标说明如下：
-
-| 指标 | 含义 | 编译期来源 | 性能意义 |
-| --- | --- | --- | --- |
-| `planned_input_count` | 纳入 plan 的输入个数 | 输入依赖分析结果 | 输入过少时，额外 stream/event/wait 开销难以被摊薄。 |
-| `planned_total_bytes` | 纳入 plan 的输入总字节数 | 模型输入描述和内存分配结果 | 总拷贝量太小时，优化空间有限。 |
-| `copy_group_count` | planned H2D 拆成的拷贝批次数 | 拷贝批次划分结果 | 过少表示缺少后续批次可并行，过多表示 record/wait 和小拷贝开销过大。 |
-| `first_group_bytes` | 首批次输入总字节数 | 拷贝批次划分结果 | 首批次通常会阻塞模型最早消费点，字节数过大时难以被计算遮盖。 |
-| `non_first_group_bytes` | 除首批次外的输入总字节数 | `planned_total_bytes - first_group_bytes` | 这是最可能与前序计算 overlap 的 H2D 规模，太小时收益不足。 |
-| `first_group_bytes / planned_total_bytes` | 首批次字节占比 | 由前两个字节数计算 | 占比越高，越接近“仍然在模型开始前拷完大部分输入”。 |
-| `first_consumer_task_index` | 首批次最早 wait point 对应的模型 task 位置 | wait 节点插入和 GenTask 结果 | 位置越靠前，模型启动后越早等待 H2D，可用于遮盖首批次的计算越少。 |
-| `new_event_count` | 本特性新增 event 数 | 每个 copy group 的去重 consumer stream 集合 | event 多会增加 record/wait/reset 开销，并消耗模型 event 资源。 |
-| `new_wait_task_count` | 新增 `EventWait` task 数 | wait point 数量 | wait task 多会增加模型 task 数和调度开销。 |
-| `planned_h2d_call_count` | 执行期 planned H2D 调用次数 | plan 中输入数和合并策略 | 调用次数过多时，host 下发和 runtime 调度固定开销变高。 |
-| `record_event_count` | 执行期 copy stream 上 record event 调用次数 | `new_event_count` | record 太多会增加 copy stream 动态入队数量和 event 调度开销。 |
-| `copy_stream_enqueue_count` | 每次执行向 copy stream 入队的 H2D 和 record event 总数 | `planned_h2d_call_count + record_event_count` | 需要受资源硬上限控制；过大时可能触发 runtime 队列或 task 资源限制。 |
-| `avg_h2d_bytes` | 平均单次 planned H2D 字节数 | `planned_total_bytes / planned_h2d_call_count` | 平均值过小表示大量小拷贝，容易被 API 调用和 event 开销抵消。 |
-
-这些指标在编译期可获得：输入大小来自模型输入描述和内存分配结果，first consumer 和 wait point 来自依赖分析，最终 stream/event/task 信息在 `RefreshRealStream` 后回填，copy group、新增 event 数、planned H2D 调用数和 copy stream 入队数量在序列化 plan 前已经确定。
-
-首期不能给出“生成 plan 必然收益”的绝对保证，因为实际收益还受用户 host 内存类型、PCIe/HCCS 带宽竞争、算子真实执行时长和运行时调度影响；其中用户 host 内存类型只有执行期才能判断。设计目标是通过保守阈值把明显不收益的模型排除掉，使生成 feature OM 的场景大概率满足：拷贝总量足够大、后续批次占比足够高、first consumer 分布足够靠后、同步开销受控。最终阈值需要用 msprof timeline 和端到端耗时做基准校准，并作为接口评审项固化。
-
-#### 策略备选：强制生成
-
-接口评审可以考虑增加策略选项，例如 `auto` 和 `force`：
-
-- `auto`：推荐默认策略。编译期同时检查正确性和收益准入，收益不明确时不生成 feature OM。优点是默认更接近“开启后大概率有收益”，缺点是实现需要维护少量启发式阈值。
-- `force`：专家策略。只要 correctness 条件满足就生成 `InputCopyPlanDef`，不承诺性能收益；用户需要通过 profiling 自行判断是否保留。优点是实现逻辑更简单、控制权交给用户，缺点是可能把首批次过大、小拷贝过碎、event/wait 过多等模型编成更慢的 feature OM。
-
-首期建议以 `auto` 作为默认语义，`force` 最多作为实验或调试选项。原因是该特性面向性能优化，若普通开启路径不做收益保护，线上用户很难仅凭 option 名称判断是否会退化；一旦生成 feature OM，加载执行阶段又不能再回退到原有输入准备流程。因此把“不保证收益”的能力显式命名为 `force` 更清晰。
+首期每个 planned input 对应一次 H2D，所以 `planned_h2d_call_count` 等于纳入 plan 的输入数；每个独立 event 需要在 copy stream 上 record 一次，所以 `record_event_count` 等于 `new_event_count`。编译期需要用 `copy_stream_enqueue_count` 对比资源硬上限和 `auto` 内部阈值。实现上优先复用现有 normal stream task 上限查询能力，例如 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 的同源结果；若编译期无法获得可靠上限，则使用保守默认值或不生成 feature OM。若超过上限，先合并相邻批次以减少 record event 数；合并后仍超限，或仅 H2D 调用数已经超过上限，则不生成 feature OM，模型保持原有输入准备流程。`force` 策略也不能绕过这类资源硬上限。
 
 ## 接口设计
 
@@ -432,7 +394,7 @@ ge.compile.inputH2DOverlap=1
 ge.compile.inputH2DOverlap=auto|force
 ```
 
-也可以保持主开关为 bool，并新增策略 option。备选名称为 `ge.inputH2DOverlap`。本文按 `ge.compile.inputH2DOverlap` 描述后续流程；最终名称、是否支持 `force`、配套阈值 option 名称以接口评审结论为准，不影响本文的默认 `auto` 启用语义。
+也可以保持主开关为 bool，并新增策略 option。备选名称为 `ge.inputH2DOverlap`。本文按 `ge.compile.inputH2DOverlap` 描述后续流程；最终名称、是否支持 `force` 以接口评审结论为准，不影响本文的默认 `auto` 启用语义。细粒度收益阈值和资源阈值不作为用户可配 option。
 
 加载执行阶段不再通过运行期 option 关闭已生成的能力，而是根据 OM 是否携带 `InputCopyPlanDef`、wait task 和显式 required feature 标记决定是否启用。
 
@@ -655,6 +617,16 @@ runtime execute:
 - feature OM + 不支持该 required feature 的 runtime：必须加载失败，不能静默按普通 OM 执行。
 - 编译期 option 默认关闭，现有行为不变。
 
+## 影响分析
+
+### 模型编译时长
+
+新增 analyzer 复杂度控制为 `O(V+E)`。仅编译期 option 开启时执行，默认不影响现有编译流程。
+
+### OM 大小和加载占用内存
+
+编译期 option 开启时 OM 增加轻量 `InputCopyPlanDef` 元数据、event/wait task 信息，以及一条 copy stream 资源计数。加载阶段将该元数据解析为 `DavinciModel` 内部 runtime plan，copy stream 和 event 通过现有模型资源流程统一创建。默认关闭，不增加现有模型内存。
+
 ## DT 设计
 
 ### 测试边界
@@ -669,6 +641,52 @@ runtime execute:
 - 性能测试：构造多输入分阶段消费模型，比较开启/关闭 option 的端到端耗时和 msprof timeline；同时构造首批次占比过高、小输入过碎、全部输入首个 task 消费等负向场景，验证不会生成 feature OM 或不会被纳入收益用例。
 
 ## 附录
+
+### 非功能需求
+
+#### 可维护性
+
+输入依赖分析实现为独立编译期模块，不绑定 v1 runtime 细节。v1 静态执行和后续 RT2 lowering 通过同一个 plan 数据结构消费。
+
+#### 可测试性
+
+analyzer、plan 序列化、runtime H2D 调度、event wait 插入分别测试。性能收益通过 msprof timeline 验证 H2D 与 compute overlap。
+
+#### 可移植性
+
+不按芯片类型分支。若 RTS/ACL 接口能力存在平台差异，编译阶段能力不足时不生成 feature OM，普通模型仍走原有输入准备流程；加载阶段遇到当前 runtime 不支持的 feature OM 时必须加载失败，不能降级成普通 OM 执行。
+
+#### 可靠性
+
+携带本特性 required feature 或 wait task 的 OM，如果 `InputCopyPlanDef` 缺失、`copy_stream_id` 或 event 索引非法、stream/event 创建失败，加载阶段直接报错；planned H2D enqueue 失败时执行阶段直接报错。单个输入不满足优化条件不属于错误，该输入继续走原有输入准备流程。异步执行要求输入生命周期覆盖模型执行全过程。
+
+### 特性交叉分析
+
+| 场景 | 适用性 | 分析说明 |
+| --- | --- | --- |
+| 静态 Shape | 适用 | 首期主场景，影响 v1 `DavinciModel` 输入 H2D 和模型内部 event wait。 |
+| 动态 Shape | 不适用 | 首期不改 runtime/v2 执行，仅要求编译期 analyzer 可复用。 |
+| 动态 Shape 静态子图 | 暂不适用 | 首期不传递 plan；后续扩展时由 RT2 静态子图加载路径补充 plan 传递和 wait 语义。 |
+| 离线场景（atc 编译） | 适用 | 编译期 option 开启后 OM 需携带 plan、wait event 信息和显式 required feature 标记。 |
+| 在线场景（框架适配） | 适用 | 通过编译期 GE option 控制，Adapter 无接口变更；加载执行仍以 OM 内容为准。 |
+
+### first consumer 映射边界
+
+这里的“不支持”不是按节点类型或特性名称一刀切，而是按证明能力判断：只要 analyzer 能确认某个模型 task 会读取该输入 device 数据，并能把 `EventWait` 插到该 task 真实读取之前，就可以纳入优化计划；只有缺少必要映射信息或 wait 插入点无法证明正确时，才排除该输入。
+
+有现实机制基础、需要重点防护的边界如下：
+
+- 子图、engine cluster 或外部编译产物：GE 存在 `PartitionedCall`、`EnginePartitioner`、HCCL adaptor、外部 engine/plugin 等机制。若外层图无法获取内部首个读取输入的模型 task，且内部编译产物没有回传可插 wait 的 consumer 信息，则该输入不能纳入计划；若能回传确定 task 或 wait point，则可以支持。
+- 融合或多节点生成单 task：融合、superkernel 等场景可能让一个模型 task 对应多个原图节点。若 task 信息保留了可回溯的 op/node 标识或输入读集合，可以继续判断 first consumer；若无法证明该 task 是否读取目标模型输入，则该输入不进入优化计划。
+- ref、alias、inplace 或共享内存：GE 存在 RefData、`ATTR_NAME_REFERENCE`、`INPLACE_SUPPORT_INPUT_INDEX`、HCCL mutable input、memory conflict 等相关机制。遇到这些机制本身不代表不支持；只有编译期无法把间接读取关系完整追踪回原始模型输入，或无法证明 wait 位于所有真实读取之前时，才排除该输入。
+
+首期范围外但需要在文档中明确的场景如下：
+
+- 控制流或运行时选择路径决定 consumer 的场景首期整体不支持，已在范围约束中排除；这里不再把它作为静态 first consumer 追踪失败的典型例子展开。
+
+不作为首期典型场景单列的情况如下：
+
+- “task 只是启动内部异步流程，真实读取发生在 runtime 内部 stream、内部线程或二级调度中”属于保守兜底假设。首期不把它作为独立典型场景描述；只有后续确认某类 task 的真实读取不受模型 stream 上该 task 顺序约束，导致 task 前 `EventWait` 仍不能证明早于读取时，才按上述兜底规则排除。
 
 ### host-only 范围说明
 
