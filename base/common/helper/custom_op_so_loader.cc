@@ -51,11 +51,7 @@ constexpr const char_t *kProcFdPrefix = "/proc/self/fd/";
 constexpr const char_t *kNoDiskFallbackHint = "strict no-disk-fallback is enabled.";
 constexpr const char *kReleaseOpsRegInfoSymbol = "ReleaseOpsRegInfo";
 constexpr size_t kSha256DigestSize = SHA256_DIGEST_LENGTH;
-#ifdef GE_ENABLE_UT
-constexpr auto kLoadingOwnerWaitTimeout = std::chrono::milliseconds(500);
-#else
-constexpr auto kLoadingOwnerWaitTimeout = std::chrono::seconds(300);
-#endif
+constexpr auto kDefaultLoadingOwnerWaitTimeout = std::chrono::milliseconds(300000);
 
 using ReleaseOpsRegInfoFunc = void (*)();
 
@@ -102,15 +98,6 @@ class PendingSoResource {
   void *handle_ = nullptr;
 };
 
-#ifdef GE_ENABLE_UT
-using DlopenHookForTest = void (*)();
-
-DlopenHookForTest &GetDlopenHookForTest() {
-  static DlopenHookForTest hook = nullptr;
-  return hook;
-}
-#endif
-
 std::string CalculateSha256Hex(const uint8_t *data, const size_t data_len) {
   unsigned char sha256[kSha256DigestSize] = {};
   if (SHA256(reinterpret_cast<const unsigned char *>(data), data_len, sha256) == nullptr) {
@@ -138,6 +125,11 @@ ReleaseOpsRegInfoFunc GetReleaseOpsRegInfoFunc() {
   return reinterpret_cast<ReleaseOpsRegInfoFunc>(mmDlsym(RTLD_DEFAULT, kReleaseOpsRegInfoSymbol));
 }
 }
+
+CustomOpSoLoader::CustomOpSoLoader() : CustomOpSoLoader(kDefaultLoadingOwnerWaitTimeout) {}
+
+CustomOpSoLoader::CustomOpSoLoader(const std::chrono::milliseconds loading_owner_wait_timeout)
+    : loading_owner_wait_timeout_(loading_owner_wait_timeout) {}
 
 CustomOpSoHandle::CustomOpSoHandle(std::string fingerprint_key, void *handle, std::string so_name,
                                    const size_t bin_size, const int32_t mem_fd)
@@ -262,22 +254,11 @@ Status CustomOpSoLoader::DlopenSoByFd(const int32_t mem_fd, void *&handle) const
   const int32_t open_flag =
       static_cast<int32_t>(static_cast<uint32_t>(MMPA_RTLD_NOW) | static_cast<uint32_t>(MMPA_RTLD_GLOBAL));
   ScopedOfflineCustomOpSoLoadGuard offline_custom_op_so_load_guard;
-#ifdef GE_ENABLE_UT
-  if (GetDlopenHookForTest() != nullptr) {
-    GetDlopenHookForTest()();
-  }
-#endif
   handle = mmDlopen(so_path.c_str(), open_flag);
   GE_ASSERT_TRUE(handle != nullptr, "dlopen custom op so[%s] failed, errmsg:%s", so_path.c_str(), mmDlerror());
   GELOGI("[CustomOpSoLoader] dlopen custom op so[%s] success.", so_path.c_str());
   return SUCCESS;
 }
-
-#ifdef GE_ENABLE_UT
-void CustomOpSoLoader::SetDlopenHookForTest(void (* const hook)()) {
-  GetDlopenHookForTest() = hook;
-}
-#endif
 
 Status CustomOpSoLoader::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custom_so_bins,
                                             std::vector<CustomOpSoHandlePtr> &loaded_handles) {
@@ -355,13 +336,13 @@ Status CustomOpSoLoader::WaitForLoadingOwner(const OpSoBinPtr &so_bin, const std
                                              const std::shared_ptr<LoadingState> &loading_state,
                                              CustomOpSoHandlePtr &loaded_handle) {
   std::unique_lock<std::mutex> lock(mutex_);
-  const bool owner_finished = loading_state->cv.wait_for(lock, kLoadingOwnerWaitTimeout,
+  const bool owner_finished = loading_state->cv.wait_for(lock, loading_owner_wait_timeout_,
                                                          [&loading_state]() { return !loading_state->loading; });
   if (!owner_finished) {
     GELOGE(FAILED, "[CustomOpSoLoader] wait custom op so[%s] fingerprint[%s] owner loading timeout after %lld ms.",
            so_bin->GetSoName().c_str(), fingerprint_key.c_str(),
            static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
-               kLoadingOwnerWaitTimeout).count()));
+               loading_owner_wait_timeout_).count()));
     return FAILED;
   }
   if ((loading_state->status == SUCCESS) && (loading_state->handle != nullptr)) {
