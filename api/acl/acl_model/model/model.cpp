@@ -1801,15 +1801,16 @@ static aclError AclMdlCheckPrioritySet(const void *value, size_t size) {
     return ACL_ERROR_INVALID_PARAM;
   }
   int32_t priority = *static_cast<const int32_t *>(value);
-  int32_t min_priority = 0;
-  int32_t max_priority = 0;
-  aclError ret = aclrtDeviceGetStreamPriorityRange(&min_priority, &max_priority);
+  int32_t least_priority = 0;
+  int32_t greatest_priority = 0;
+  aclError ret = aclrtDeviceGetStreamPriorityRange(&least_priority, &greatest_priority);
   if (ret != ACL_SUCCESS) {
     ACL_LOG_ERROR("[SetAttr][Priority] Failed to get priority range, ret=%d", ret);
     return ret;
   }
-  if (priority < min_priority || priority > max_priority) {
-    ACL_LOG_ERROR("[SetAttr][Priority] Priority %d out of range [%d, %d]", priority, min_priority, max_priority);
+  if (priority < greatest_priority || priority > least_priority) {
+    ACL_LOG_ERROR("[SetAttr][Priority] Priority %d out of range [%d, %d]",
+                  priority, greatest_priority, least_priority);
     return ACL_ERROR_INVALID_PARAM;
   }
   return ACL_SUCCESS;

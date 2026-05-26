@@ -360,6 +360,14 @@ void MockFunctionTest::ResetToDefaultMock() {
         .WillByDefault([this](aclrtStream *stream) {
           return aclStub::aclrtCtxGetCurrentDefaultStream(stream);
         });
+    ON_CALL(*this, SetModelStreamPriority)
+        .WillByDefault([this](uint32_t model_id, int32_t priority) {
+          return this->aclStub::SetModelStreamPriority(model_id, priority);
+        });
+    ON_CALL(*this, GetModelStreamPriority)
+        .WillByDefault([this](uint32_t model_id, int32_t &priority) {
+          return this->aclStub::GetModelStreamPriority(model_id, priority);
+        });
 }
 
 aclError aclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
