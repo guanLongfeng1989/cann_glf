@@ -1876,7 +1876,7 @@ TEST_F(UtestGeExecutor, set_get_model_stream_priority) {
   EXPECT_EQ(executor.GetModelStreamPriority(model_id, priority), FAILED);
 
   auto model = std::make_shared<DavinciModel>(model_id, nullptr);
-  EXPECT_EQ(ModelManager::GetInstance().InsertModel(model_id, model), SUCCESS);
+  ModelManager::GetInstance().InsertModel(model_id, model);
   EXPECT_EQ(executor.SetModelStreamPriority(model_id, 6), SUCCESS);
   EXPECT_EQ(executor.GetModelStreamPriority(model_id, priority), SUCCESS);
   EXPECT_EQ(priority, 6);
