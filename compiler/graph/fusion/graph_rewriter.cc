@@ -56,9 +56,12 @@ std::vector<NodePtr> CollectNodes(const ComputeGraphPtr &replacement) {
 Status CollectIO(const ComputeGraphPtr &replacement, std::map<int32_t, NodePtr> &index_2_data_node,
                  std::map<int32_t, OutDataAnchorPtr> &idx_2_out_anchor) {
   for (const auto &node : replacement->GetDirectNode()) {
+    GE_ASSERT_NOTNULL(node);
     if (OpTypeUtils::IsDataNode(node->GetTypePtr())) {
       int32_t index = 0;
-      AttrUtils::GetInt(node->GetOpDesc(), ATTR_NAME_INDEX, index);
+      const auto op_desc = node->GetOpDesc();
+      GE_ASSERT_NOTNULL(op_desc, "Data node[%s] has null op_desc.", node->GetNamePtr());
+      (void)AttrUtils::GetInt(op_desc, ATTR_NAME_INDEX, index);
       GE_ASSERT_TRUE(index >= 0);
       index_2_data_node[index] = node;
     } else if (strcmp(node->GetTypePtr(), NETOUTPUT) == 0) {
@@ -66,7 +69,11 @@ Status CollectIO(const ComputeGraphPtr &replacement, std::map<int32_t, NodePtr> 
         if (in_anchor == nullptr) {
           continue;
         }
-        idx_2_out_anchor[in_anchor->GetIdx()] = in_anchor->GetPeerOutAnchor();
+        const auto peer_out_anchor = in_anchor->GetPeerOutAnchor();
+        GE_ASSERT_NOTNULL(peer_out_anchor,
+                          "NetOutput node[%s] in_anchor[%d] has no peer producer.",
+                          node->GetNamePtr(), in_anchor->GetIdx());
+        idx_2_out_anchor[in_anchor->GetIdx()] = peer_out_anchor;
       }
     }
   }
@@ -90,13 +97,20 @@ Status InheritedOriginAttrAndOpName(const InnerSubgraphBoundary &subgraph, const
   auto tmp_opdesc = MakeShared<OpDesc>();
   GE_ASSERT_NOTNULL(tmp_opdesc);
   auto target_graph = subgraph.GetOwnerGraph();
+  GE_ASSERT_NOTNULL(target_graph, "Subgraph boundary owner graph is null, nodes count[%zu].",
+                    nodes_before_fusion.size());
   auto tmp_nodes = target_graph->FuseNodeKeepTopo(nodes_before_fusion, {tmp_opdesc});
   GE_ASSERT_TRUE(tmp_nodes.size() == 1U);
 
   const auto all_attrs = tmp_opdesc->GetAllAttrs();
   for (const auto &node : replacement_nodes) {
+    GE_ASSERT_NOTNULL(node);
+    const auto op_desc = node->GetOpDesc();
+    GE_ASSERT_NOTNULL(op_desc, "Replacement node[%s] has null op_desc.", node->GetNamePtr());
     for (const auto &attr : all_attrs) {
-      GE_ASSERT_SUCCESS(node->GetOpDesc()->TrySetAttr(attr.first, attr.second));
+      GE_ASSERT_SUCCESS(op_desc->TrySetAttr(attr.first, attr.second),
+                        "Failed to set attr[%s] on node[%s][%s].", attr.first.c_str(),
+                        node->GetNamePtr(), node->GetTypePtr());
     }
   }
   GE_ASSERT_SUCCESS(target_graph->RemoveNode(tmp_nodes[0]));
@@ -114,11 +128,14 @@ Status MakeSureReplacementNodeNameUnique(const ComputeGraphPtr &replacement,
     subgraph_name_suffix += subgraph_node->GetName();
   }
   for (const auto &node : replacement->GetDirectNode()) {
+    GE_ASSERT_NOTNULL(node);
     if (OpTypeUtils::IsDataNode(node->GetTypePtr()) || (strcmp(node->GetTypePtr(), NETOUTPUT) == 0)) {
       continue;
     }
     auto name = node->GetName();
-    node->GetOpDesc()->SetName(name + "_" + subgraph_name_suffix + "_" + to_string(new_node_count++));
+    const auto op_desc = node->GetOpDesc();
+    GE_ASSERT_NOTNULL(op_desc, "Replacement node[%s] has null op_desc.", name.c_str());
+    op_desc->SetName(name + "_" + subgraph_name_suffix + "_" + to_string(new_node_count++));
   }
   return SUCCESS;
 }
@@ -179,11 +196,19 @@ Status RelinkSubgraphIO(const InnerSubgraphBoundary &subgraph, const std::map<in
   for (const auto &idx_2_data : r_index_2_data_node) {
     const auto input_index = idx_2_data.first;
     const auto replace_data_node = idx_2_data.second;
+    GE_ASSERT_NOTNULL(replace_data_node, "Replacement data node for input index[%d] is null.", input_index);
     const auto &producer_out_data_anchor = subgraph.GetInputProducerOutAnchor(input_index);
     GE_ASSERT_NOTNULL(producer_out_data_anchor);
     const auto producer_owner_node = producer_out_data_anchor->GetOwnerNode();
-    std::vector<int32_t> producer_node_output_map(producer_owner_node->GetAllOutDataAnchorsSize(), -1);
-    producer_node_output_map[producer_out_data_anchor->GetIdx()] = kDataOutAnchorIdx;
+    GE_ASSERT_NOTNULL(producer_owner_node, "Producer out_anchor for input index[%d] has no owner node.", input_index);
+    const auto producer_idx = producer_out_data_anchor->GetIdx();
+    const auto producer_out_size = producer_owner_node->GetAllOutDataAnchorsSize();
+    GE_ASSERT_TRUE(producer_idx >= 0 && static_cast<size_t>(producer_idx) < producer_out_size,
+                   "Producer node[%s][%s] anchor idx[%d] out of range[%zu].",
+                   producer_owner_node->GetNamePtr(), producer_owner_node->GetTypePtr(), producer_idx,
+                   producer_out_size);
+    std::vector<int32_t> producer_node_output_map(producer_out_size, -1);
+    producer_node_output_map[producer_idx] = kDataOutAnchorIdx;
     GE_ASSERT_SUCCESS(
         GraphUtils::ReplaceNodeDataAnchors(producer_owner_node, replace_data_node, {}, producer_node_output_map),
         "Failed to replace node data anchors from [%s][%s] to [%s][%s]", replace_data_node->GetNamePtr(),
@@ -194,11 +219,18 @@ Status RelinkSubgraphIO(const InnerSubgraphBoundary &subgraph, const std::map<in
   for (const auto &idx_2_out_anchor : r_index_2_output_data_anchor) {
     const auto output_index = idx_2_out_anchor.first;
     const auto r_output_data_anchor = idx_2_out_anchor.second;
+    GE_ASSERT_NOTNULL(r_output_data_anchor, "Replacement output anchor for output index[%d] is null.", output_index);
     const auto t_output_data_anchor = subgraph.GetOutputOutAnchor(output_index);
+    GE_ASSERT_NOTNULL(t_output_data_anchor, "Subgraph output anchor for output index[%d] is null.", output_index);
     const auto r_output_owner_node = r_output_data_anchor->GetOwnerNode();
+    GE_ASSERT_NOTNULL(r_output_owner_node,
+                      "Replacement output anchor for output index[%d] has no owner node.", output_index);
     if (OpTypeUtils::IsDataNode(r_output_owner_node->GetTypePtr())) {
       int64_t input_index = -1;
-      (void)AttrUtils::GetInt(r_output_owner_node->GetOpDesc(), ATTR_NAME_INDEX, input_index);
+      const auto r_output_op_desc = r_output_owner_node->GetOpDesc();
+      GE_ASSERT_NOTNULL(r_output_op_desc, "Replacement output node[%s] has null op_desc.",
+                        r_output_owner_node->GetNamePtr());
+      (void)AttrUtils::GetInt(r_output_op_desc, ATTR_NAME_INDEX, input_index);
       GE_ASSERT_TRUE(input_index != -1, "Invalid input node of replacement graph which without index attr");
       auto input_producer_out_anchor = subgraph.GetInputProducerOutAnchor(input_index);
       GE_ASSERT_NOTNULL(input_producer_out_anchor, "Failed to get input producer by input index: %ld", input_index);
@@ -208,14 +240,21 @@ Status RelinkSubgraphIO(const InnerSubgraphBoundary &subgraph, const std::map<in
         GE_ASSERT_SUCCESS(GraphUtils::AddEdge(input_producer_out_anchor, peer_in_anchor));
       }
     } else {
-      std::vector<int32_t> r_node_output_map(r_output_owner_node->GetAllOutDataAnchorsSize(), -1);
-      r_node_output_map[r_output_data_anchor->GetIdx()] = t_output_data_anchor->GetIdx();
-      GE_ASSERT_SUCCESS(GraphUtils::ReplaceNodeDataAnchors(r_output_owner_node, t_output_data_anchor->GetOwnerNode(),
+      const auto t_output_owner_node = t_output_data_anchor->GetOwnerNode();
+      GE_ASSERT_NOTNULL(t_output_owner_node,
+                        "Subgraph output anchor for output index[%d] has no owner node.", output_index);
+      const auto r_idx = r_output_data_anchor->GetIdx();
+      const auto r_out_size = r_output_owner_node->GetAllOutDataAnchorsSize();
+      GE_ASSERT_TRUE(r_idx >= 0 && static_cast<size_t>(r_idx) < r_out_size,
+                     "Replacement output node[%s][%s] anchor idx[%d] out of range[%zu].",
+                     r_output_owner_node->GetNamePtr(), r_output_owner_node->GetTypePtr(), r_idx, r_out_size);
+      std::vector<int32_t> r_node_output_map(r_out_size, -1);
+      r_node_output_map[r_idx] = t_output_data_anchor->GetIdx();
+      GE_ASSERT_SUCCESS(GraphUtils::ReplaceNodeDataAnchors(r_output_owner_node, t_output_owner_node,
                                                            {}, r_node_output_map),
                         "Failed to replace node data anchors from [%s][%s] to [%s][%s]",
-                        t_output_data_anchor->GetOwnerNode()->GetNamePtr(),
-                        t_output_data_anchor->GetOwnerNode()->GetTypePtr(), r_output_owner_node->GetNamePtr(),
-                        r_output_owner_node->GetTypePtr());
+                        t_output_owner_node->GetNamePtr(), t_output_owner_node->GetTypePtr(),
+                        r_output_owner_node->GetNamePtr(), r_output_owner_node->GetTypePtr());
     }
   }
   return SUCCESS;
@@ -223,6 +262,8 @@ Status RelinkSubgraphIO(const InnerSubgraphBoundary &subgraph, const std::map<in
 
 Status ReplaceSubgraph(const ComputeGraphPtr &target_graph, const InnerSubgraphBoundary &subgraph,
                        const ComputeGraphPtr &replacement) {
+  GE_ASSERT_NOTNULL(target_graph);
+  GE_ASSERT_NOTNULL(replacement);
   std::string unsupport_fuse_reason;
   // todo check subgraph is valid
   GE_ASSERT_TRUE(target_graph->IsSupportFuse(subgraph.GetNodes(), unsupport_fuse_reason),
@@ -237,6 +278,7 @@ Status ReplaceSubgraph(const ComputeGraphPtr &target_graph, const InnerSubgraphB
   GE_ASSERT_SUCCESS(CollectIO(replacement, r_index_2_data_node, r_index_2_output_data_anchor));
 
   const auto &subgraph_nodes = subgraph.GetNodes();
+  GE_ASSERT_TRUE(!subgraph_nodes.empty(), "Subgraph boundary nodes is empty.");
   GE_ASSERT_SUCCESS(GraphUtils::MoveNodesToGraphAfterTargetNode(
       target_graph, subgraph_nodes.front(), replacement));
 

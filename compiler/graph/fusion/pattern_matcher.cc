@@ -26,18 +26,30 @@ using OpType2Nodes = std::unordered_map<std::string, std::vector<Node *>>;
 using PDataAnchor2TDataAnchor = std::pair<OutDataAnchorPtr, OutDataAnchorPtr>;
 namespace {
 bool IsGraphData(const NodePtr &node) {
-  return strcmp(node->GetTypePtr(), DATA) == 0;
+  if (node == nullptr) {
+    return false;
+  }
+  const char *type_ptr = node->GetTypePtr();
+  return (type_ptr != nullptr) && (strcmp(type_ptr, DATA) == 0);
 }
 
 std::string GetOpType(const NodePtr &node) {
+  if (node == nullptr) {
+    return "";
+  }
   if (ConstantUtils::IsConstant(node)) {
     return CONSTANT;
   }
-  return node->GetTypePtr();
+  const char *type_ptr = node->GetTypePtr();
+  return (type_ptr == nullptr) ? "" : std::string(type_ptr);
 }
 
 bool IsGraphNetOutput(const NodePtr &node) {
-  return strcmp(node->GetTypePtr(), NETOUTPUT) == 0;
+  if (node == nullptr) {
+    return false;
+  }
+  const char *type_ptr = node->GetTypePtr();
+  return (type_ptr != nullptr) && (strcmp(type_ptr, NETOUTPUT) == 0);
 }
 
 bool IsControlEdgeExist(const NodePtr &node, std::stringstream &detail) {
@@ -70,6 +82,10 @@ bool IsDynamicIONode(const NodePtr &node, std::stringstream &detail) {
 }
 
 Status ValidatePattern(const ComputeGraphPtr &pattern_graph) {
+  if (pattern_graph == nullptr) {
+    GELOGE(FAILED, "[MATCH] ValidatePattern got null pattern_graph.");
+    return FAILED;
+  }
   std::stringstream invalid_reason;
   invalid_reason << "Pattern[" << pattern_graph->GetName() << "] is invalid. Reason: ";
   if (!pattern_graph->GetAllSubgraphs().empty()) {
@@ -147,7 +163,14 @@ struct MatchCoordinateSeq {
 
 std::vector<OutDataAnchorPtr> GetAllOutDataAnchors(const ComputeGraphPtr &compute_graph) {
   std::vector<OutDataAnchorPtr> output_anchors;
+  if (compute_graph == nullptr) {
+    GELOGW("[MATCH] GetAllOutDataAnchors got null compute_graph.");
+    return output_anchors;
+  }
   for (const auto &node : compute_graph->GetDirectNode()) {
+    if (node == nullptr) {
+      continue;
+    }
     if (!IsGraphNetOutput(node)) {
       continue;
     }
@@ -155,14 +178,30 @@ std::vector<OutDataAnchorPtr> GetAllOutDataAnchors(const ComputeGraphPtr &comput
       if (in_data_anchor == nullptr) {
         continue;
       }
-      output_anchors.emplace_back(in_data_anchor->GetPeerOutAnchor());
+      const auto peer_out_anchor = in_data_anchor->GetPeerOutAnchor();
+      if (peer_out_anchor == nullptr) {
+        GELOGW("NetOutput node[%s][%s] in_anchor[%d] has no peer producer, skip.",
+               node->GetNamePtr(), node->GetTypePtr(), in_data_anchor->GetIdx());
+        continue;
+      }
+      output_anchors.emplace_back(peer_out_anchor);
     }
   }
   return output_anchors;
 }
 
 void CollectDirectOpTypeToNodes(const ge::ComputeGraphPtr &compute_graph, OpType2Nodes &optype_2_nodes) {
+  if (compute_graph == nullptr) {
+    return;
+  }
   for (const auto node : compute_graph->GetDirectNodePtr()) {
+    if (node == nullptr) {
+      continue;
+    }
+    if (node->GetOpDesc() == nullptr) {
+      GELOGW("[MATCH] Skip node[%s] with null op_desc when collecting op_type.", node->GetNamePtr());
+      continue;
+    }
     optype_2_nodes[GetOpType(node->shared_from_this())].emplace_back(node);
   }
 }
@@ -184,7 +223,18 @@ bool ElectQualifiedInputsCandidate(const NodePtr &p_node, const NodePtr &t_node,
   for (size_t i = 0U; i < p_input_nodes_2_out_anchor.size(); ++i) {
     const auto p_peer_in_out_anchor = p_input_nodes_2_out_anchor.at(i).second;
     const auto t_peer_in_out_anchor = t_input_nodes_2_out_anchor.at(i).second;
-    if (!IsGraphData(p_peer_in_out_anchor->GetOwnerNode())) {
+    if (p_peer_in_out_anchor == nullptr || t_peer_in_out_anchor == nullptr) {
+      GELOGD("[MATCH][SKIP]p node[%s][%s] or t node[%s][%s] input[%zu] has null peer out anchor.",
+             p_node->GetNamePtr(), p_node->GetTypePtr(), t_node->GetNamePtr(), t_node->GetTypePtr(), i);
+      return false;
+    }
+    const auto p_peer_owner = p_peer_in_out_anchor->GetOwnerNode();
+    if (p_peer_owner == nullptr) {
+      GELOGD("[MATCH][SKIP]p node[%s][%s] input[%zu] peer anchor has no owner.",
+             p_node->GetNamePtr(), p_node->GetTypePtr(), i);
+      return false;
+    }
+    if (!IsGraphData(p_peer_owner)) {
       if (p_peer_in_out_anchor->GetIdx() != t_peer_in_out_anchor->GetIdx()) {
         return false;
       }
@@ -195,9 +245,14 @@ bool ElectQualifiedInputsCandidate(const NodePtr &p_node, const NodePtr &t_node,
 }
 
 bool IsValidMatch(const MatchResult &match) {
+  auto subgraph_boundary = match.ToSubgraphBoundary();
+  if (subgraph_boundary == nullptr) {
+    GELOGW("Match result has null subgraph boundary, skip.");
+    return false;
+  }
   InnerSubgraphBoundary inner_boundary;
   std::string boundary_invalid_reason;
-  if (inner_boundary.Init(*(match.ToSubgraphBoundary()), boundary_invalid_reason) != SUCCESS) {
+  if (inner_boundary.Init(*subgraph_boundary, boundary_invalid_reason) != SUCCESS) {
     GELOGW("%s", boundary_invalid_reason.c_str());
     return false;
   }
@@ -232,10 +287,22 @@ class PatternMatcherImpl {
    * @return
    */
   Status Initialize() {
+    if (pattern_ == nullptr) {
+      GELOGE(FAILED, "[MATCH] PatternMatcher pattern_ is null.");
+      return FAILED;
+    }
+    if (target_graph_ == nullptr) {
+      GELOGE(FAILED, "[MATCH] PatternMatcher target_graph_ is null.");
+      return FAILED;
+    }
     if (!has_inited) {
       GE_ASSERT_SUCCESS(InitNodeMatchers());
-      auto pattern_graph = pattern_->GetGraph();
+      const auto &pattern_graph = pattern_->GetGraph();
       auto pattern_compute_graph = GraphUtilsEx::GetComputeGraph(pattern_graph);
+      if (pattern_compute_graph == nullptr) {
+        GELOGE(FAILED, "[MATCH] Failed to get compute graph from pattern.");
+        return FAILED;
+      }
       GE_ASSERT_SUCCESS(ValidatePattern(pattern_compute_graph));
 
       pattern_out_anchors_ = GetAllOutDataAnchors(pattern_compute_graph);
@@ -245,7 +312,11 @@ class PatternMatcherImpl {
         return FAILED;
       }
     }
-    // coordinate需要更新，需要根据目标图实时刷新
+    // coordinate需要更新，需要根据目标图实时刷新。
+    // 这里必须先 clear：跨 MatchNext 复用旧 MatchCoordinateSeq 会把上一轮被 PruneUnusedNodes 删除的
+    // 旧节点（被 coordinates_/coordinates_sets_ 的 shared_ptr 续命）当成僵尸坐标继续吐给匹配算法，
+    // 配合下游空 OpDesc 节点会触发 SEGV。
+    idx_2_coordinate_seqs_.clear();
     GE_ASSERT_SUCCESS(UpdateAllMatchCoordinates(target_graph_, pattern_out_anchors_, idx_2_coordinate_seqs_));
     GE_ASSERT_TRUE(idx_2_coordinate_seqs_.size() == pattern_out_anchors_.size());
 
@@ -324,6 +395,21 @@ class PatternMatcherImpl {
     return nullptr;
   }
 
+  /**
+   * 刷新 matcher 对 target graph 的引用与匹配缓存。
+   * pattern 侧的状态（has_inited / pattern_out_anchors_ / node_matchers）不动，
+   * 仅刷新 target_graph_ 与 idx_2_coordinate_seqs_。
+   * 调用方应在 Replace 等改图操作后调用此方法。
+   */
+  void ResetForGraph(const ComputeGraphPtr &new_target_graph) {
+    if (new_target_graph == nullptr) {
+      GELOGW("[MATCH] ResetForGraph got null compute graph, keep previous target_graph_.");
+      return;
+    }
+    target_graph_ = new_target_graph;
+    idx_2_coordinate_seqs_.clear();
+  }
+
  private:
   bool IsNodeMatchWith(const NodePtr &p_node, const NodePtr &t_node) const {
     return GetNodeMatcher(p_node)->IsMatch(p_node, t_node);
@@ -354,19 +440,22 @@ class PatternMatcherImpl {
 Status PatternMatcherImpl::UpdateAllMatchCoordinates(const ComputeGraphPtr &t_graph,
                                                      const std::vector<OutDataAnchorPtr> &p_idx_2_out_anchors,
                                                      std::vector<MatchCoordinateSeq> &matched_cor_seq) const {
-  // std::vector<MatchCoordinateSeq> t_idx_2_out_nodes;
+  if (t_graph == nullptr) {
+    GELOGE(FAILED, "[MATCH] UpdateAllMatchCoordinates got null t_graph.");
+    return FAILED;
+  }
+  // 调用方（Initialize）保证 matched_cor_seq 已 clear，这里只走 emplace_back 路径。
+  // 不再尝试复用旧 MatchCoordinateSeq：被 Replace 删掉的旧节点会通过 shared_ptr 残留在
+  // coordinates_/coordinates_sets_ 中变成僵尸坐标，sliding_cursor_ 又不回退，会把僵尸节点喂给匹配算法。
   for (size_t i = 0U; i < p_idx_2_out_anchors.size(); ++i) {
     auto idx_of_output = i;
     auto &p_out_data_anchor = p_idx_2_out_anchors[i];
+    GE_ASSERT_NOTNULL(p_out_data_anchor);
     auto p_out_node = p_out_data_anchor->GetOwnerNode();
-    if (matched_cor_seq.size() > i) {
-      // 已存在主坐标序列，更新
-      GE_ASSERT_SUCCESS(GetMatchCoordinatesByIdx(t_graph, p_out_node, idx_of_output, matched_cor_seq[i]));  // 可以挪到matchbranch里面做
-    } else {
-      MatchCoordinateSeq cor_seq;
-      GE_ASSERT_SUCCESS(GetMatchCoordinatesByIdx(t_graph, p_out_node, idx_of_output, cor_seq));  // 可以挪到matchbranch里面做
-      matched_cor_seq.emplace_back(cor_seq);
-    }
+    GE_ASSERT_NOTNULL(p_out_node);
+    MatchCoordinateSeq cor_seq;
+    GE_ASSERT_SUCCESS(GetMatchCoordinatesByIdx(t_graph, p_out_node, idx_of_output, cor_seq));
+    matched_cor_seq.emplace_back(cor_seq);
   }
   return SUCCESS;
 }
@@ -396,6 +485,10 @@ Status PatternMatcherImpl::GetMatchCoordinatesByIdx(const ge::ComputeGraphPtr &t
 
 bool PatternMatcherImpl::MatchBranchByOutTensor(const NodePtr &t_out_node, const OutDataAnchorPtr &p_out_anchor,
                                                 MatchResult &match_ret) const {
+  if (t_out_node == nullptr || p_out_anchor == nullptr) {
+    GELOGW("[MATCH] t_out_node or p_out_anchor is null.");
+    return false;
+  }
   // 本函数为回溯算法中的一次尝试，因此需要将match_ret备份
   MatchResult tmp_match = match_ret;
   // 这里使用p out anchor 的index来做索引
@@ -406,10 +499,19 @@ bool PatternMatcherImpl::MatchBranchByOutTensor(const NodePtr &t_out_node, const
   std::queue<PDataAnchor2TDataAnchor> node_pairs_queue;
   node_pairs_queue.emplace(p_out_anchor, t_out_anchor);
   while (!node_pairs_queue.empty()) {
-    const auto &p_anchor_2_t_anchor = node_pairs_queue.front();
+    // 取值后立即 pop，避免使用 front() 返回的引用——pop 后该引用悬挂为 UB
+    const auto p_anchor_2_t_anchor = node_pairs_queue.front();
     node_pairs_queue.pop();
+    if (p_anchor_2_t_anchor.first == nullptr || p_anchor_2_t_anchor.second == nullptr) {
+      GELOGD("[MATCH][SKIP] anchor pair has null anchor.");
+      return false;
+    }
     const auto p_node = p_anchor_2_t_anchor.first->GetOwnerNode();
     const auto t_node = p_anchor_2_t_anchor.second->GetOwnerNode();
+    if (p_node == nullptr || t_node == nullptr) {
+      GELOGD("[MATCH][SKIP] anchor pair has null owner node.");
+      return false;
+    }
     // 若pnode已被匹配过，说明pnode为图中汇点，若与当前匹配不一致，说明本次逆序匹配的match与之前的output tensor的逆序匹配match不是同一个
     GNode matched_node;
     if (tmp_match.GetMatchedNode(NodeAdapter::Node2GNode(p_node), matched_node) == SUCCESS) {
@@ -459,13 +561,29 @@ const std::unique_ptr<NodeMatcher> &PatternMatcherImpl::GetNodeMatcher(const Nod
 }
 
 PatternMatcher::PatternMatcher(std::unique_ptr<Pattern> pattern, const GraphPtr &target_graph) {
+  if (target_graph == nullptr) {
+    GELOGE(FAILED, "PatternMatcher constructor got null target_graph.");
+    return;
+  }
   auto compute_target_graph = GraphUtilsEx::GetComputeGraph(*target_graph);
+  if (compute_target_graph == nullptr) {
+    GELOGE(FAILED, "PatternMatcher constructor failed to get compute graph from target_graph.");
+    return;
+  }
   impl_ = MakeUnique<PatternMatcherImpl>(std::move(pattern), compute_target_graph);
 }
 
 PatternMatcher::PatternMatcher(std::unique_ptr<Pattern> pattern, const GraphPtr &target_graph,
                                std::unique_ptr<PatternMatcherConfig> matcher_config) {
+  if (target_graph == nullptr) {
+    GELOGE(FAILED, "PatternMatcher constructor got null target_graph.");
+    return;
+  }
   auto compute_target_graph = GraphUtilsEx::GetComputeGraph(*target_graph);
+  if (compute_target_graph == nullptr) {
+    GELOGE(FAILED, "PatternMatcher constructor failed to get compute graph from target_graph.");
+    return;
+  }
   impl_ = MakeUnique<PatternMatcherImpl>(std::move(pattern), compute_target_graph, std::move(matcher_config));
 }
 
@@ -473,6 +591,22 @@ PatternMatcher::~PatternMatcher() = default;
 
 std::unique_ptr<MatchResult> PatternMatcher::MatchNext() {
   return impl_ == nullptr ? nullptr : impl_->MatchNext();
+}
+
+void PatternMatcher::ResetForGraph(const GraphPtr &target_graph) {
+  if (impl_ == nullptr) {
+    return;
+  }
+  if (target_graph == nullptr) {
+    GELOGW("PatternMatcher::ResetForGraph got null target_graph, ignored.");
+    return;
+  }
+  auto compute_target_graph = GraphUtilsEx::GetComputeGraph(*target_graph);
+  if (compute_target_graph == nullptr) {
+    GELOGW("PatternMatcher::ResetForGraph failed to extract compute graph, ignored.");
+    return;
+  }
+  impl_->ResetForGraph(compute_target_graph);
 }
 }  // namespace fusion
 } // namespace ge
