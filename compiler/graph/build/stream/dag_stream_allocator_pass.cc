@@ -52,11 +52,13 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
         out_strategy = minidag::StreamMergeStrategy::kMainStream;
     } else if (algo == "LoadBalance") {
         out_strategy = minidag::StreamMergeStrategy::kLoadBalance;
+    } else if (algo == "WeightedLoadBalance") {
+        out_strategy = minidag::StreamMergeStrategy::kWeightedLoadBalance;
     } else {
         (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
                                 std::vector<const char_t *>({algo.c_str(), readable.c_str(),
-                                                             "Unknown merge strategy, expected LoadBalance or MainStream."}));
-        GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s (expected LoadBalance or MainStream).",
+                                                             "Unknown merge strategy, expected LoadBalance, MainStream or WeightedLoadBalance."}));
+        GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s (expected LoadBalance, MainStream or WeightedLoadBalance).",
                readable.c_str(), algo.c_str());
         return false;
     }
@@ -72,9 +74,10 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
     }
 
     out_max_stream_id = static_cast<int64_t>(max_val_int32) - 1;
-    GELOGI("Parsed config: strategy=%s, max_stream_id=%ld.",
-           (out_strategy == minidag::StreamMergeStrategy::kMainStream ? "MainStream" : "LoadBalance"),
-           out_max_stream_id);
+    const char *strategy_name =
+        (out_strategy == minidag::StreamMergeStrategy::kMainStream) ? "MainStream" :
+        ((out_strategy == minidag::StreamMergeStrategy::kWeightedLoadBalance) ? "WeightedLoadBalance" : "LoadBalance");
+    GELOGI("Parsed config: strategy=%s, max_stream_id=%ld.", strategy_name, out_max_stream_id);
     return true;
 }
 }  // namespace
@@ -115,8 +118,16 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
     }
 
     // 6. 执行ByPathCover
-    minidag::StreamAllocConfig config{effective_max_stream_id, 0, base_stream_id};
+    minidag::StreamAllocConfig config;
+    config.max_stream_id = effective_max_stream_id;
+    config.required_streams = 0;
+    config.base_stream_id = base_stream_id;
     config.merge_strategy = strategy;
+    const char *runtime_json_str = std::getenv("MINIDAG_RUNTIME_JSON");
+    if (runtime_json_str != nullptr) {
+        config.runtime_json_path = runtime_json_str;
+        GELOGI("Use weighted runtime json from MINIDAG_RUNTIME_JSON: %s", config.runtime_json_path.c_str());
+    }
     minidag::DagStreamAllocator::ByPathCover(*dag, config);
 
     // 7. 分配物理流并更新context

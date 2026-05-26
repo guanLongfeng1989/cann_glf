@@ -12,6 +12,7 @@
 #include "graph/build/dag/dag_log.h"
 #include "graph/build/dag/dag_stream_divide.h"
 #include "graph/build/dag/dag_stream_merger.h"
+#include "graph/build/dag/dag_weighted_stream_merger.h"
 #include <map>
 
 namespace minidag {
@@ -106,15 +107,31 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
 
   auto index_routes = ConvertRoutesToIndexRoutes(routes);
 
-  StreamMergeOptions options;
-  options.physical_stream_limit = (config.max_stream_id >= 0)
-                                   ? static_cast<int32_t>(config.max_stream_id + 1) : kDefaultMaxPhysicalStreams;
-  options.strategy = config.merge_strategy;
-  StreamMerger merger(options);
   std::vector<int32_t> logical_to_physical;
-  if (merger.Merge(graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
-    MINIDAG_LOG_ERROR("StreamMerger failed, ByPathCover abort");
-    return;
+  const int32_t physical_stream_limit =
+      (config.max_stream_id >= 0) ? static_cast<int32_t>(config.max_stream_id + 1) : kDefaultMaxPhysicalStreams;
+  if (config.merge_strategy == StreamMergeStrategy::kWeightedLoadBalance) {
+    if (config.runtime_json_path.empty()) {
+      MINIDAG_LOG_ERROR("WeightedLoadBalance requires runtime_json_path, but it is empty.");
+      return;
+    }
+    WeightedStreamMergeOptions options;
+    options.runtime_json_path = config.runtime_json_path;
+    options.physical_stream_limit = physical_stream_limit;
+    WeightedStreamMerger merger(options);
+    if (merger.Merge(graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
+      MINIDAG_LOG_ERROR("WeightedStreamMerger failed, ByPathCover abort");
+      return;
+    }
+  } else {
+    StreamMergeOptions options;
+    options.physical_stream_limit = physical_stream_limit;
+    options.strategy = config.merge_strategy;
+    StreamMerger merger(options);
+    if (merger.Merge(graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
+      MINIDAG_LOG_ERROR("StreamMerger failed, ByPathCover abort");
+      return;
+    }
   }
 
   AssignStreamIds(routes, logical_to_physical, id_to_node, config);
