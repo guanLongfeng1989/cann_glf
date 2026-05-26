@@ -135,7 +135,6 @@ inline void Fp16Normalize(int16_t& expo, uint16_t& man) {
         man = 0U;
     }
 }
-
 } // namespace acl
 
 #endif // ACL_MODEL_SRC_MODEL_MODEL_COMMON_H_
