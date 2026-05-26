@@ -11,6 +11,7 @@
 #ifndef BASE_COMMON_HELPER_CUSTOM_OP_SO_LOADER_H_
 #define BASE_COMMON_HELPER_CUSTOM_OP_SO_LOADER_H_
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <condition_variable>
@@ -58,7 +59,8 @@ class CustomOpSoLoader {
                             std::vector<CustomOpSoHandlePtr> &loaded_handles);
 
  private:
-  CustomOpSoLoader() = default;
+  CustomOpSoLoader();
+  explicit CustomOpSoLoader(std::chrono::milliseconds loading_owner_wait_timeout);
   ~CustomOpSoLoader();
   CustomOpSoLoader(const CustomOpSoLoader &) = delete;
   CustomOpSoLoader &operator=(const CustomOpSoLoader &) = delete;
@@ -88,13 +90,11 @@ class CustomOpSoLoader {
   void PublishLoadingFailure(const std::string &fingerprint_key, const std::shared_ptr<LoadingState> &loading_state,
                              Status load_status);
   void Cleanup();
-#ifdef GE_ENABLE_UT
-  static void SetDlopenHookForTest(void (*hook)());
-#endif
 
   mutable std::mutex mutex_;
   std::map<std::string, std::weak_ptr<CustomOpSoHandle>> loaded_states_;
   std::map<std::string, std::shared_ptr<LoadingState>> loading_states_;
+  std::chrono::milliseconds loading_owner_wait_timeout_;
 };
 }  // namespace ge
 
