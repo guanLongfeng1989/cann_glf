@@ -95,7 +95,7 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
    */
   void *MallocWorkSpace(size_t size);
 
-/**
+  /**
    * 获取index指定的输出Tensor指针
    * @param index 输出索引
    * @return 输出Tensor指针，异常时返回空指针
@@ -104,8 +104,7 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
     return GetOutputPointer<Tensor>(index);
   }
 
-  
-/**
+  /**
    * 为 void* buffer 分配 args 内存，框架会在地址刷新周期自动更新设备侧内容，用户不需要手动 set
    * @param host_args Host 侧 args buffer 指针
    * @param args_size Args buffer 大小（字节）
@@ -121,7 +120,8 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
 
   enum class AdditionalOutputIndex : uint32_t {
     kWorkSpace = 0,
-    kWorkSpaceRawAddr
+    kWorkSpaceRawAddr,
+    kNum
   };
 
   protected:
