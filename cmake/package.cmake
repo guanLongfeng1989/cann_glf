@@ -346,6 +346,7 @@ if("dflow-executor" IN_LIST BUILD_COMPONENT)
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/meta_params.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/out_options.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/attr_value.h
+            ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/dflow_attr_value.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flow_func_defines.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flow_msg.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/meta_context.h
