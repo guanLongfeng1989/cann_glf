@@ -71,6 +71,7 @@ target_link_options(acl_op_compiler PRIVATE
     -rdynamic
     -Wl,-Bsymbolic
     -Wl,--exclude-libs,ALL
+    -Wl,--no-as-needed
 )
 
 target_link_libraries(acl_op_compiler PRIVATE
@@ -79,7 +80,6 @@ target_link_libraries(acl_op_compiler PRIVATE
     $<$<NOT:$<BOOL:${ENABLE_OPEN_SRC}>>:$<BUILD_INTERFACE:msprof_headers>>
     $<$<NOT:$<BOOL:${ENABLE_OPEN_SRC}>>:$<BUILD_INTERFACE:mmpa_headers>>
     $<$<NOT:$<BOOL:${ENABLE_OPEN_SRC}>>:$<BUILD_INTERFACE:runtime_headers>>
-    -Wl,--no-as-needed
     acl_op_executor
     acl_op_executor_impl
     acl_rt
@@ -96,7 +96,6 @@ target_link_libraries(acl_op_compiler PRIVATE
     ge_common_base
     error_manager
     platform
-    -Wl,--as-needed
     -ldl
      $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
     json

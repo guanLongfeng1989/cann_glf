@@ -30,8 +30,7 @@ if (ENABLE_METADEF_UT OR ENABLE_METADEF_ST OR ENABLE_BENCHMARK)
     add_subdirectory(tests)
 endif()
 
-install(TARGETS lowering graph graph_base register metadef_headers
-        aihac_symbolizer
+install(TARGETS lowering graph graph_base register aihac_symbolizer
     EXPORT graph_metadef-targets
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR} ${INSTALL_OPTIONAL}
     ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR} ${INSTALL_OPTIONAL}
