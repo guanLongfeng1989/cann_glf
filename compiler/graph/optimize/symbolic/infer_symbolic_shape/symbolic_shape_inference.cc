@@ -535,7 +535,14 @@ Status SymbolicShapeInference::InferOneNode(NodePtr &node) const {
   } else {
     function_new = const_cast<gert::OpImplKernelRegistry::OpImplFunctionsV2 *>(functions);
   }
-  return DoInferAndUpdate(node, op_desc, function_new);
+  auto ret = DoInferAndUpdate(node, op_desc, function_new);
+  if (ret == UNSUPPORTED) {
+    ret = UseStaticShapeIfWeCan(op_desc);
+    if (ret == SUCCESS) {
+      GELOGW("Symbolic infer unsupported but static shape fallback succeeded for op[%s].", op_desc->GetName().c_str());
+    }
+  }
+  return ret;
 }
 
 graphStatus SymbolicShapeInference::PrintSymbolShapeInfo(const OpDescPtr &op_desc,

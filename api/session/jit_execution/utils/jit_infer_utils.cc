@@ -18,6 +18,9 @@
 #include "opt_info/ge_opt_info.h"
 
 #include <stdbool.h>
+#include <algorithm>
+#include <deque>
+#include <unordered_set>
 
 namespace ge {
 namespace {
@@ -104,31 +107,27 @@ static void ClearInferedNodesWithAllDataNodes(std::vector<NodePtr> &infered_node
   }
 }
 
-static bool ParentNodeInfered(const NodePtr &node, std::vector<NodePtr> &infered_nodes) {
-  if (!node->GetInDataNodes().empty()) {
-    for (auto &in_data_node : node->GetInDataNodes()) {
-      // check parents data nodes
-      if (std::find(infered_nodes.begin(), infered_nodes.end(),in_data_node) == infered_nodes.end()) {
-          return false;
-      }
-    }
-  }
-  if (!node->GetInControlNodes().empty()) {
-    for (auto &in_control_node : node->GetInControlNodes()) {
-      // check parents control nodes
-      if (std::find(infered_nodes.begin(), infered_nodes.end(),in_control_node) == infered_nodes.end()) {
-          return false;
-      }
-    }
-  }
-  return true;
-}
-
 static void DeleteNodesWithoutParentNode(std::vector<NodePtr> &infered_nodes) {
-  // delete nodes whose parents node not infered
+  std::unordered_set<NodePtr> infered_set(infered_nodes.begin(), infered_nodes.end());
   for (auto it = infered_nodes.begin(); it != infered_nodes.end();) {
-    if (!ParentNodeInfered(*it, infered_nodes)) {
+    bool parent_infered = true;
+    for (auto &in_data : (*it)->GetInDataNodes()) {
+      if (infered_set.find(in_data) == infered_set.end()) {
+        parent_infered = false;
+        break;
+      }
+    }
+    if (parent_infered) {
+      for (auto &in_ctrl : (*it)->GetInControlNodes()) {
+        if (infered_set.find(in_ctrl) == infered_set.end()) {
+          parent_infered = false;
+          break;
+        }
+      }
+    }
+    if (!parent_infered) {
       GELOGD("Infer node:%s. Parent node uninfered", (*it)->GetName().c_str());
+      infered_set.erase(*it);
       it = infered_nodes.erase(it);
     } else {
       ++it;
