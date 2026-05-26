@@ -290,8 +290,8 @@ classDiagram
 
 为了降低自定义 `FusionBasePass` 的接入成本，`ge/fusion/pass/graph_fuse_inspector_utils.h` 增加了 `GraphFuseInspectorUtils` 对外工具类。它将原来分散在 `ComputeGraph::IsSupportFuse`、`FusionUtils::WillCauseCycleIfFuse`、`FusionUtils::UpdateToCycleDetector` 与融合统计逻辑中的关键步骤收敛成两个开放能力：
 
-- `CanFuse(nodes_before_fuse, failed_reason)`：统一执行可融合性校验（属性一致性 + 成环检测）
-- `ReportFuse(...)`：统一上报融合结果、更新成环检测器并记录融合维测。
+- `CanFuse(nodes_before_fuse, failed_reason, history_pass_names)`：执行可融合性校验（属性一致性 + 成环检测），并在改图前导出历史 `pass_name` 信息。
+- `ReportFuse(after_fuse, pass_name, owner_graph, history_pass_names)`：在改图后按历史 `pass_name` + 当前 `pass_name` 记录新节点融合来源，更新成环检测器并记录融合维测；`history_pass_names` 为空时仅记录当前 pass。
 
 ### 3.4 自动融合（AutofuseOptimize）
 

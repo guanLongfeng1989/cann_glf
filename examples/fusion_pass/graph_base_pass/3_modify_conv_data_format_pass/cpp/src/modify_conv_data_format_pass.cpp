@@ -17,6 +17,7 @@
 #include <queue>
 #include <algorithm>
 #include "ge/fusion/pass/pattern_fusion_pass.h"
+#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
 
 using namespace ge;
 using namespace fusion;
@@ -82,7 +83,8 @@ bool JudgeTransposeNode(const GNodePtr &node_ptr, int &cnt) {
 
 bool RemoveTransposeAndRelink(const GraphPtr &graph, const GNodePtr &node_ptr) {
     AscendString failed_reason;
-    if (!GraphFuseInspectorUtils::CanFuse({*node_ptr}, failed_reason)) {
+    std::vector<std::string> history_pass_names;
+    if (!GraphFuseInspectorUtils::CanFuse({*node_ptr}, failed_reason, history_pass_names)) {
       std::cout << failed_reason.GetString() << std::endl;
       return false;
     }
@@ -103,7 +105,7 @@ bool RemoveTransposeAndRelink(const GraphPtr &graph, const GNodePtr &node_ptr) {
             return false;
         }
     }
-    if (!GraphFuseInspectorUtils::ReportFuse({*node_ptr}, {},"ConvTransFormatPass")) {
+    if (!GraphFuseInspectorUtils::ReportFuse({}, "ConvTransFormatPass", graph, history_pass_names)) {
       std::cout << "ReportFuse failed" << std::endl;
       return false;
     }
