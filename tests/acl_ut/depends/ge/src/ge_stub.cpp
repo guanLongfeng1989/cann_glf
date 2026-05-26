@@ -668,12 +668,12 @@ MockFunctionTest& MockFunctionTest::aclStubInstance()
 
 void  MockFunctionTest::ResetToDefaultMock() {
     ON_CALL(*this, SetModelStreamPriority)
-        .WillByDefault([](uint32_t model_id, int32_t priority) {
-            return aclStub::SetModelStreamPriority(model_id, priority);
+        .WillByDefault([this](uint32_t model_id, int32_t priority) {
+            return this->aclStub::SetModelStreamPriority(model_id, priority);
         });
     ON_CALL(*this, GetModelStreamPriority)
-        .WillByDefault([](uint32_t model_id, int32_t &priority) {
-            return aclStub::GetModelStreamPriority(model_id, priority);
+        .WillByDefault([this](uint32_t model_id, int32_t &priority) {
+            return this->aclStub::GetModelStreamPriority(model_id, priority);
         });
 }
 
