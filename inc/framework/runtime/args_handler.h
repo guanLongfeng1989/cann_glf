@@ -18,7 +18,7 @@
 namespace gert {
 
 /// args 内存管理抽象接口（VA 分配 + H2D 拷贝）
-/// 算子调用 MallocAutoUpdateDevArgs 获取设备侧 args 地址，然后自行调用 aclrtLaunchKernelV2
+/// 算子调用 MallocAutoUpdateDevArgs 获取设备侧 args 地址，然后自行调用launch接口
 class ArgsHandler {
  public:
   virtual ~ArgsHandler() = default;

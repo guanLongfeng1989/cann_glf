@@ -11443,7 +11443,7 @@ TEST_F(UtestDavinciModel, OpNeedDump_WithRootGraphConfig) {
   EXPECT_FALSE(model.OpNeedDump("other_op"));
 }
 
-TEST_F(UtestDavinciModel, AllocateArgsTable_ForwardsToArgsManager) {
+TEST_F(UtestDavinciModel, AllocateArgsBuffer_ForwardsToArgsManager) {
   DavinciModel model(0, nullptr);
   model.runtime_param_.mem_size = 2048U;
   std::vector<uint8_t> memory_holder(model.runtime_param_.mem_size);
@@ -11460,7 +11460,7 @@ TEST_F(UtestDavinciModel, AllocateArgsTable_ForwardsToArgsManager) {
   model.args_manager_.davinci_model_ = &model;
 
   ArgsAllocationResult result;
-  ASSERT_EQ(model.AllocateArgsTable(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+  ASSERT_EQ(model.AllocateArgsBuffer(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
 
   EXPECT_NE(result.host_addr, nullptr);
   EXPECT_EQ(result.device_addr, 0xDEADBEEFULL);
@@ -11474,12 +11474,12 @@ TEST_F(UtestDavinciModel, AllocateArgsTable_ForwardsToArgsManager) {
   model.runtime_param_.mem_base = 0U;
 }
 
-TEST_F(UtestDavinciModel, AllocateArgsTable_InvalidArgs_ReturnsFailed) {
+TEST_F(UtestDavinciModel, AllocateArgsBuffer_InvalidArgs_ReturnsFailed) {
   DavinciModel model(0, nullptr);
 
   ArgsAllocationResult result;
-  EXPECT_NE(model.AllocateArgsTable(0, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
-  EXPECT_NE(model.AllocateArgsTable(32, ArgsPlacement::kEnd, result), SUCCESS);
+  EXPECT_NE(model.AllocateArgsBuffer(0, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+  EXPECT_NE(model.AllocateArgsBuffer(32, ArgsPlacement::kEnd, result), SUCCESS);
 }
 
 }  // namespace ge

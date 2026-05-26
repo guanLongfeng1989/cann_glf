@@ -220,8 +220,8 @@ class ModelArgsManager {
   // - Different segment: register separately, verify continuity
   Status IntegrateCustomOpArgs();
 
-  // Allocate args table memory: reserved first, extra fallback
-  Status AllocateArgsTable(size_t size, ArgsPlacement placement, ArgsAllocationResult &result);
+  // Allocate args buffer memory: reserved first, extra fallback
+  Status AllocateArgsBuffer(size_t size, ArgsPlacement placement, ArgsAllocationResult &result);
 
   void SetAllocationHitCount(const uint64_t fm_hit_count, const uint64_t model_io_hit_count) {
     fm_hit_count_ = fm_hit_count;
@@ -345,7 +345,7 @@ class ModelArgsManager {
   Status GenAllocationToIowPaRemapInfos(TaskInfoPtr task_info, const NodePtr &node, std::vector<IowPaRemapInfo> pa_remap_infos);
   void InitForUpdate();
 
-  // AllocateArgsTable helper functions
+  // AllocateArgsBuffer helper functions
   Status AllocateFromReservedSegment(size_t size, ArgsPlacement placement, ArgsAllocationResult &result);
   Status AllocateFromExistingPool(size_t size, ArgsPlacement placement, ArgsAllocationResult &result);
   Status AllocateFromNewPool(size_t size, ArgsPlacement placement, ArgsAllocationResult &result);

@@ -1244,8 +1244,8 @@ Status ModelArgsManager::AllocModelArgs(const ModelArgsLayoutPlannedResult &layo
   return SUCCESS;
 }
 
-Status ModelArgsManager::AllocateArgsTable(size_t size, ArgsPlacement placement, ArgsAllocationResult &result) {
-  GE_ASSERT_TRUE(size > 0UL, "AllocateArgsTable size must be positive");
+Status ModelArgsManager::AllocateArgsBuffer(size_t size, ArgsPlacement placement, ArgsAllocationResult &result) {
+  GE_ASSERT_TRUE(size > 0UL, "AllocateArgsBuffer size must be positive");
   GE_ASSERT_TRUE(placement < ArgsPlacement::kEnd, "Invalid placement");
 
   if (AllocateFromReservedSegment(size, placement, result) == SUCCESS) {

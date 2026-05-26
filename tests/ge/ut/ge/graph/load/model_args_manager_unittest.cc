@@ -2134,10 +2134,10 @@ TEST_F(ModelArgsManagerUT, UpdateForExecute_AclrtMemcpy_SyncMode) {
 };
 
 // =====================================================================
-// Mode B: AllocateArgsTable Tier 1 (reserved segment) tests
+// Mode B: AllocateArgsBuffer Tier 1 (reserved segment) tests
 // =====================================================================
 
-TEST_F(ModelArgsManagerUT, AllocateArgsTable_FromReservedSegment_Success) {
+TEST_F(ModelArgsManagerUT, AllocateArgsBuffer_FromReservedSegment_Success) {
   // Set up model_args_ with HBM placement
   ModelArgsManager::ModelArgs model_arg;
   model_arg.placement = ArgsPlacement::kArgsPlacementHbm;
@@ -2153,7 +2153,7 @@ TEST_F(ModelArgsManagerUT, AllocateArgsTable_FromReservedSegment_Success) {
   mam.reserved_segments_[hbm_idx].total_size = 128UL;
 
   ArgsAllocationResult result;
-  ASSERT_EQ(mam.AllocateArgsTable(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+  ASSERT_EQ(mam.AllocateArgsBuffer(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
 
   EXPECT_TRUE(result.is_from_reserved);
   EXPECT_EQ(result.host_addr, mam.model_args_[0].model_args_host_addr.get() + 64UL);
@@ -2166,7 +2166,7 @@ TEST_F(ModelArgsManagerUT, AllocateArgsTable_FromReservedSegment_Success) {
   EXPECT_EQ(mam.reserved_segments_[hbm_idx].current_offset, 96UL);
 }
 
-TEST_F(ModelArgsManagerUT, AllocateArgsTable_ReservedSegmentExhausted_FallsToExistingPool) {
+TEST_F(ModelArgsManagerUT, AllocateArgsBuffer_ReservedSegmentExhausted_FallsToExistingPool) {
   // Set up model_args_ with HBM placement
   ModelArgsManager::ModelArgs model_arg;
   model_arg.placement = ArgsPlacement::kArgsPlacementHbm;
@@ -2192,7 +2192,7 @@ TEST_F(ModelArgsManagerUT, AllocateArgsTable_ReservedSegmentExhausted_FallsToExi
 
   ArgsAllocationResult result;
   // Requesting 32 bytes exceeds 8-byte reserved → falls to Tier 2 (existing pool)
-  ASSERT_EQ(mam.AllocateArgsTable(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+  ASSERT_EQ(mam.AllocateArgsBuffer(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
 
   EXPECT_FALSE(result.is_from_reserved);
   EXPECT_EQ(result.extra_pool_index, 0U);
@@ -2200,7 +2200,7 @@ TEST_F(ModelArgsManagerUT, AllocateArgsTable_ReservedSegmentExhausted_FallsToExi
   EXPECT_EQ(result.size, 32UL);
 }
 
-TEST_F(ModelArgsManagerUT, AllocateArgsTable_ReservedSegmentNoModelArg_FallsToExistingPool) {
+TEST_F(ModelArgsManagerUT, AllocateArgsBuffer_ReservedSegmentNoModelArg_FallsToExistingPool) {
   ModelArgsManager mam(nullptr);
   // No model_args_ at all — reserved segment exists but no ModelArg to reference
 
@@ -2219,13 +2219,13 @@ TEST_F(ModelArgsManagerUT, AllocateArgsTable_ReservedSegmentNoModelArg_FallsToEx
   mam.extra_args_pools_.emplace_back(std::move(pool));
 
   ArgsAllocationResult result;
-  ASSERT_EQ(mam.AllocateArgsTable(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+  ASSERT_EQ(mam.AllocateArgsBuffer(32, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
 
   EXPECT_FALSE(result.is_from_reserved);
   EXPECT_EQ(result.extra_pool_index, 0U);
 }
 
-TEST_F(ModelArgsManagerUT, AllocateArgsTable_MultipleReservedAllocations_OffsetAdvances) {
+TEST_F(ModelArgsManagerUT, AllocateArgsBuffer_MultipleReservedAllocations_OffsetAdvances) {
   ModelArgsManager::ModelArgs model_arg;
   model_arg.placement = ArgsPlacement::kArgsPlacementHbm;
   model_arg.model_args_host_addr = ge::MakeUnique<uint8_t[]>(256);
@@ -2239,12 +2239,12 @@ TEST_F(ModelArgsManagerUT, AllocateArgsTable_MultipleReservedAllocations_OffsetA
   mam.reserved_segments_[hbm_idx].total_size = 80UL;  // Only 80 bytes: can hold 32+48=80 but not another 48
 
   ArgsAllocationResult result1, result2;
-  ASSERT_EQ(mam.AllocateArgsTable(32, ArgsPlacement::kArgsPlacementHbm, result1), SUCCESS);
+  ASSERT_EQ(mam.AllocateArgsBuffer(32, ArgsPlacement::kArgsPlacementHbm, result1), SUCCESS);
   EXPECT_TRUE(result1.is_from_reserved);
   EXPECT_EQ(result1.host_addr, mam.model_args_[0].model_args_host_addr.get() + 64UL);
   EXPECT_EQ(result1.device_addr, 0xBEEF0000ULL + 64UL);
 
-  ASSERT_EQ(mam.AllocateArgsTable(48, ArgsPlacement::kArgsPlacementHbm, result2), SUCCESS);
+  ASSERT_EQ(mam.AllocateArgsBuffer(48, ArgsPlacement::kArgsPlacementHbm, result2), SUCCESS);
   EXPECT_TRUE(result2.is_from_reserved);
   EXPECT_EQ(result2.host_addr, mam.model_args_[0].model_args_host_addr.get() + 96UL);
   EXPECT_EQ(result2.device_addr, 0xBEEF0000ULL + 96UL);
@@ -2259,7 +2259,7 @@ TEST_F(ModelArgsManagerUT, AllocateArgsTable_MultipleReservedAllocations_OffsetA
   mam.extra_args_pools_.emplace_back(std::move(pool));
 
   ArgsAllocationResult result3;
-  ASSERT_EQ(mam.AllocateArgsTable(48, ArgsPlacement::kArgsPlacementHbm, result3), SUCCESS);
+  ASSERT_EQ(mam.AllocateArgsBuffer(48, ArgsPlacement::kArgsPlacementHbm, result3), SUCCESS);
   EXPECT_FALSE(result3.is_from_reserved);
 }
 

@@ -261,7 +261,7 @@ gert::KernelArgs* CustomTaskInfo::MallocAutoUpdateDevArgsImpl(void *host_args, s
   GE_ASSERT_TRUE(host_args != nullptr && args_size != 0U && davinci_model_ != nullptr);
 
   ArgsAllocationResult result;
-  GE_ASSERT_SUCCESS(davinci_model_->AllocateArgsTable(
+  GE_ASSERT_SUCCESS(davinci_model_->AllocateArgsBuffer(
       args_size, args_placement_, result));
 
   std::memcpy(result.host_addr, host_args, args_size);
