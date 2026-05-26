@@ -101,13 +101,20 @@ std::unordered_map<ComputeGraphPtr, CycleDetectorSharedPtr> FusionUtils::graph_2
 Status FusionUtils::MarkPassNameOnReplacementNodes(const std::unique_ptr<Graph> &replacement,
                                                    const std::unique_ptr<SubgraphBoundary> &subgraph,
                                                    const std::string &pass_name) {
+  GE_ASSERT_NOTNULL(replacement);
+  GE_ASSERT_NOTNULL(subgraph);
   const auto replacement_graph = GraphUtilsEx::GetComputeGraph(*replacement);
+  GE_ASSERT_NOTNULL(replacement_graph);
   InnerSubgraphBoundary inner_boundary;
   std::string boundary_invalid_reason;
   GE_ASSERT_SUCCESS(inner_boundary.Init(*subgraph, boundary_invalid_reason), boundary_invalid_reason.c_str());
   for (const auto &node : replacement_graph->GetAllNodes()) {
+    GE_ASSERT_NOTNULL(node);
+    const auto op_desc = node->GetOpDesc();
+    GE_ASSERT_NOTNULL(op_desc, "Node[%s][%s] has null op_desc.", node->GetNamePtr(), node->GetTypePtr());
     GE_ASSERT_SUCCESS(
-        fe::GraphPassUtil::StoreAndUpdataOriginFusionPassName(node->GetOpDesc(), inner_boundary.GetNodes(), pass_name));
+        fe::GraphPassUtil::StoreAndUpdataOriginFusionPassName(op_desc, inner_boundary.GetNodes(), pass_name),
+        "Failed to mark pass name[%s] on node[%s][%s].", pass_name.c_str(), node->GetNamePtr(), node->GetTypePtr());
   }
   return SUCCESS;
 }

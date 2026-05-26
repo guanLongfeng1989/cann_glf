@@ -131,10 +131,17 @@ struct InnerSubgraphBoundary {
 
       OutDataAnchorPtr producer_out_anchor = nullptr;
       for (const auto &node_input : subgraph_input.GetAllInputs()) {
-        auto in_data_anchor =
-            NodeAdapter::GNode2Node(node_input.node)->GetInDataAnchor(static_cast<int32_t>(node_input.index));
+        const auto inner_node = NodeAdapter::GNode2Node(node_input.node);
+        GE_ASSERT_NOTNULL(inner_node, "Failed to convert GNode to NodePtr for subgraph input index[%d].",
+                          node_input.index);
+        const auto in_data_anchor = inner_node->GetInDataAnchor(static_cast<int32_t>(node_input.index));
+        GE_ASSERT_NOTNULL(in_data_anchor, "Node[%s][%s] has no in_data_anchor at index[%d].",
+                          inner_node->GetNamePtr(), inner_node->GetTypePtr(), node_input.index);
         if (producer_out_anchor == nullptr) {
           producer_out_anchor = in_data_anchor->GetPeerOutAnchor();
+          GE_ASSERT_NOTNULL(producer_out_anchor,
+                            "Node[%s][%s] in_data_anchor[%d] has no peer producer, subgraph boundary is malformed.",
+                            inner_node->GetNamePtr(), inner_node->GetTypePtr(), node_input.index);
           producer_out_anchor_.emplace_back(producer_out_anchor);
         }
         producer_2_inputs_in_anchor_[producer_out_anchor].emplace_back(in_data_anchor);
@@ -146,9 +153,13 @@ struct InnerSubgraphBoundary {
     for (const auto &subgraph_output : subgraph_outputs) {
       NodeIo node_output;
       GE_WARN_ASSERT_GRAPH_SUCCESS(subgraph_output.GetOutput(node_output));
-      auto out_node = NodeAdapter::GNode2Node(node_output.node);
-      GE_ASSERT_NOTNULL(out_node);
-      outputs_out_anchor_.emplace_back(out_node->GetOutDataAnchor(static_cast<int32_t>(node_output.index)));
+      const auto out_node = NodeAdapter::GNode2Node(node_output.node);
+      GE_ASSERT_NOTNULL(out_node, "Failed to convert GNode to NodePtr for subgraph output index[%d].",
+                        node_output.index);
+      const auto out_data_anchor = out_node->GetOutDataAnchor(static_cast<int32_t>(node_output.index));
+      GE_ASSERT_NOTNULL(out_data_anchor, "Node[%s][%s] has no out_data_anchor at index[%d].",
+                        out_node->GetNamePtr(), out_node->GetTypePtr(), node_output.index);
+      outputs_out_anchor_.emplace_back(out_data_anchor);
     }
     return SUCCESS;
   }
