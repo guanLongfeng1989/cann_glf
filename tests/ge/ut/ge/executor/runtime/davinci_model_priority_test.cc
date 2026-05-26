@@ -126,6 +126,13 @@ TEST_F(UTEST_DavinciModel_StreamPriority, SetStreamPriorityUpdatesAllOwnedStream
     int32_t priority = -1;
     EXPECT_EQ(model.GetStreamPriority(priority), SUCCESS);
     EXPECT_EQ(priority, 6);
+
+    model.stream_list_.clear();
+    model.all_hccl_stream_list_.clear();
+    model.rt_head_stream_ = nullptr;
+    model.rt_entry_stream_ = nullptr;
+    model.rt_model_stream_ = nullptr;
+    model.is_inner_model_stream_ = false;
 }
 
 TEST_F(UTEST_DavinciModel_StreamPriority, SetStreamPriorityReturnsFailedWhenRuntimeSetFailed)
@@ -142,4 +149,6 @@ TEST_F(UTEST_DavinciModel_StreamPriority, SetStreamPriorityReturnsFailedWhenRunt
     int32_t priority = -1;
     EXPECT_EQ(model.GetStreamPriority(priority), SUCCESS);
     EXPECT_EQ(priority, 0);
+
+    model.stream_list_.clear();
 }
