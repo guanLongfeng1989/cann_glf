@@ -1,0 +1,1 @@
+minidag需要增加一个option value值：LoadBalance。当用户配置此字段时，采用默认8条流。
