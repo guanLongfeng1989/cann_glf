@@ -1892,4 +1892,39 @@ TEST_F(GeApiTest, QueryUnregisteredIr) {
   OutType inputs, outputs, attrs;
   EXPECT_NE(GetRegisteredIrDef("QueryIrTestOpNotRegistered", inputs, outputs, attrs), SUCCESS);
 }
+
+TEST_F(GeApiTest, RunGraphWithStreamAsync_builtin_allocator_output_memory) {
+  gert::GertRuntimeStub runtime_stub(false);
+  MockGenerateTask();
+
+  std::map<AscendString, AscendString> options;
+  options.emplace(ge::OPTION_GRAPH_RUN_MODE, AscendString("0"));
+  Session session(options);
+
+  auto graph = BuildAddGraph();
+  uint32_t graph_id = 1;
+  EXPECT_EQ(session.AddGraph(graph_id, graph), SUCCESS);
+  EXPECT_EQ(session.CompileGraph(graph_id), SUCCESS);
+
+  std::vector<ge::Tensor> inputs;
+  std::vector<ge::Tensor> outputs;
+  ConstructInputOutputTensor(inputs, outputs);
+  std::vector<ge::Tensor> builtin_outputs;
+
+  ge::diagnoseSwitch::DisableDumper();
+  runtime_stub.Clear();
+  EXPECT_EQ(SUCCESS, session.RunGraphWithStreamAsync(graph_id, nullptr, inputs, builtin_outputs));
+
+  EXPECT_NE(builtin_outputs.size(), 0U);
+  for (size_t i = 0UL; i < builtin_outputs.size(); ++i) {
+    EXPECT_NE(builtin_outputs[i].GetData(), nullptr);
+    EXPECT_GT(builtin_outputs[i].GetSize(), 0U);
+  }
+
+  const void *addr_first = builtin_outputs[0].GetData();
+
+  std::vector<ge::Tensor> builtin_outputs2;
+  EXPECT_EQ(SUCCESS, session.RunGraphWithStreamAsync(graph_id, nullptr, inputs, builtin_outputs2));
+  EXPECT_EQ(builtin_outputs2[0].GetData(), addr_first);
+}
 }  // namespace ge

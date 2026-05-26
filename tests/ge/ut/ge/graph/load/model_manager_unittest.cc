@@ -2548,4 +2548,177 @@ TEST_F(UtestModelManagerModelManager, ReadDumpDebugJsonFile_success) {
   EXPECT_EQ(json_result, expected_content);
   remove(test_file.c_str());
 }
+
+TEST_F(UtestModelManagerModelManager, MallocOutputsMemoryWithBuiltInAllocator_GeTensor_success) {
+  uint32_t model_id = 1U;
+  auto davinci_model = MakeShared<DavinciModel>(0, nullptr);
+  ModelManager::GetInstance().InsertModel(model_id, davinci_model);
+  auto compute_graph = gert::ShareGraph::AicoreStaticGraph();
+  GeModelPtr ge_model;
+  GraphNodePtr graph_node;
+  CreateSummaryCompiledModel(graph_node, ge_model);
+  graph_node->SetBuildFlag(true);
+  graph_node->SetCompiledFlag(true);
+  graph_node->SetComputeGraph(compute_graph);
+  std::vector<GeTensor> outputs;
+  std::vector<GeTensor> outputs_with_data;
+  GeTensor output;
+  output.ClearData();
+  outputs.emplace_back(std::move(output));
+  EXPECT_EQ(MallocOutputsMemoryWithBuiltInAllocator(model_id, graph_node, outputs), SUCCESS);
+  EXPECT_NE(outputs[0].GetData().GetSize(), 0U);
+  EXPECT_NE(outputs[0].GetData().data(), nullptr);
+  ModelManager::GetInstance().model_map_.erase(model_id);
+}
+
+TEST_F(UtestModelManagerModelManager, MallocOutputsMemoryWithBuiltInAllocator_GeTensor_outputs_empty) {
+  uint32_t model_id = 2U;
+  auto davinci_model = MakeShared<DavinciModel>(0, nullptr);
+  ModelManager::GetInstance().InsertModel(model_id, davinci_model);
+  auto compute_graph = gert::ShareGraph::AicoreStaticGraph();
+  GeModelPtr ge_model;
+  GraphNodePtr graph_node;
+  CreateSummaryCompiledModel(graph_node, ge_model);
+  graph_node->SetBuildFlag(true);
+  graph_node->SetCompiledFlag(true);
+  graph_node->SetComputeGraph(compute_graph);
+  std::vector<GeTensor> outputs;
+  EXPECT_EQ(MallocOutputsMemoryWithBuiltInAllocator(model_id, graph_node, outputs), SUCCESS);
+  EXPECT_NE(outputs[0].GetData().GetSize(), 0U);
+  ModelManager::GetInstance().model_map_.erase(model_id);
+}
+
+TEST_F(UtestModelManagerModelManager, MallocOutputsMemoryWithBuiltInAllocator_GeTensor_app_refreshable) {
+  uint32_t model_id = 3U;
+  auto davinci_model = MakeShared<DavinciModel>(0, nullptr);
+  ModelManager::GetInstance().InsertModel(model_id, davinci_model);
+  GeModelPtr ge_model;
+  GraphNodePtr graph_node;
+  CreateSummaryCompiledModel(graph_node, ge_model);
+  graph_node->SetAppRefreshFeatureMemoryFlag();
+  std::vector<GeTensor> outputs;
+  EXPECT_EQ(MallocOutputsMemoryWithBuiltInAllocator(model_id, graph_node, outputs), SUCCESS);
+  EXPECT_EQ(outputs.size(), 0U);
+  ModelManager::GetInstance().model_map_.erase(model_id);
+}
+
+TEST_F(UtestModelManagerModelManager, MallocOutputsMemoryWithBuiltInAllocator_GeTensor_idempotent) {
+  uint32_t model_id = 4U;
+  auto davinci_model = MakeShared<DavinciModel>(0, nullptr);
+  ModelManager::GetInstance().InsertModel(model_id, davinci_model);
+  auto compute_graph = gert::ShareGraph::AicoreStaticGraph();
+  GeModelPtr ge_model;
+  GraphNodePtr graph_node;
+  CreateSummaryCompiledModel(graph_node, ge_model);
+  graph_node->SetBuildFlag(true);
+  graph_node->SetCompiledFlag(true);
+  graph_node->SetComputeGraph(compute_graph);
+  std::vector<GeTensor> outputs1;
+  EXPECT_EQ(MallocOutputsMemoryWithBuiltInAllocator(model_id, graph_node, outputs1), SUCCESS);
+  EXPECT_NE(outputs1[0].GetData().GetSize(), 0U);
+  const void *addr1 = outputs1[0].GetData().data();
+  std::vector<GeTensor> outputs2;
+  EXPECT_EQ(MallocOutputsMemoryWithBuiltInAllocator(model_id, graph_node, outputs2), SUCCESS);
+  EXPECT_EQ(outputs2[0].GetData().data(), addr1);
+  ModelManager::GetInstance().model_map_.erase(model_id);
+}
+
+TEST_F(UtestModelManagerModelManager, MallocOutputsMemoryWithBuiltInAllocator_GertTensor_success) {
+  uint32_t model_id = 5U;
+  auto davinci_model = MakeShared<DavinciModel>(0, nullptr);
+  ModelManager::GetInstance().InsertModel(model_id, davinci_model);
+  auto compute_graph = gert::ShareGraph::AicoreStaticGraph();
+  GeModelPtr ge_model;
+  GraphNodePtr graph_node;
+  CreateSummaryCompiledModel(graph_node, ge_model);
+  graph_node->SetBuildFlag(true);
+  graph_node->SetCompiledFlag(true);
+  graph_node->SetComputeGraph(compute_graph);
+  std::vector<gert::Tensor> outputs;
+  outputs.resize(1);
+  EXPECT_EQ(MallocOutputsMemoryWithBuiltInAllocator(model_id, graph_node, outputs), SUCCESS);
+  EXPECT_NE(outputs[0].GetSize(), 0U);
+  EXPECT_NE(outputs[0].GetAddr(), nullptr);
+  ModelManager::GetInstance().model_map_.erase(model_id);
+}
+
+TEST_F(UtestModelManagerModelManager, MallocOutputsMemoryWithBuiltInAllocator_GertTensor_outputs_empty) {
+  uint32_t model_id = 6U;
+  auto davinci_model = MakeShared<DavinciModel>(0, nullptr);
+  ModelManager::GetInstance().InsertModel(model_id, davinci_model);
+  auto compute_graph = gert::ShareGraph::AicoreStaticGraph();
+  GeModelPtr ge_model;
+  GraphNodePtr graph_node;
+  CreateSummaryCompiledModel(graph_node, ge_model);
+  graph_node->SetBuildFlag(true);
+  graph_node->SetCompiledFlag(true);
+  graph_node->SetComputeGraph(compute_graph);
+  std::vector<gert::Tensor> outputs;
+  EXPECT_EQ(MallocOutputsMemoryWithBuiltInAllocator(model_id, graph_node, outputs), SUCCESS);
+  EXPECT_NE(outputs[0].GetSize(), 0U);
+  EXPECT_NE(outputs[0].GetAddr(), nullptr);
+  ModelManager::GetInstance().model_map_.erase(model_id);
+}
+
+TEST_F(UtestModelManagerModelManager, MallocOutputsMemoryWithBuiltInAllocator_GertTensor_app_refreshable) {
+  uint32_t model_id = 7U;
+  auto davinci_model = MakeShared<DavinciModel>(0, nullptr);
+  ModelManager::GetInstance().InsertModel(model_id, davinci_model);
+  GeModelPtr ge_model;
+  GraphNodePtr graph_node;
+  CreateSummaryCompiledModel(graph_node, ge_model);
+  graph_node->SetAppRefreshFeatureMemoryFlag();
+  std::vector<gert::Tensor> outputs;
+  EXPECT_EQ(MallocOutputsMemoryWithBuiltInAllocator(model_id, graph_node, outputs), SUCCESS);
+  EXPECT_EQ(outputs.size(), 0U);
+  ModelManager::GetInstance().model_map_.erase(model_id);
+}
+
+TEST_F(UtestModelManagerModelManager, MallocOutputsMemoryWithBuiltInAllocator_GeTensor_output_already_has_data) {
+  uint32_t model_id = 8U;
+  auto davinci_model = MakeShared<DavinciModel>(0, nullptr);
+  ModelManager::GetInstance().InsertModel(model_id, davinci_model);
+  auto compute_graph = gert::ShareGraph::AicoreStaticGraph();
+  GeModelPtr ge_model;
+  GraphNodePtr graph_node;
+  CreateSummaryCompiledModel(graph_node, ge_model);
+  graph_node->SetBuildFlag(true);
+  graph_node->SetCompiledFlag(true);
+  graph_node->SetComputeGraph(compute_graph);
+  std::vector<GeTensor> outputs;
+  GeTensor output;
+  const auto deleter = [](uint8_t *data) { (void)data; };
+  uint8_t *mem = reinterpret_cast<uint8_t *>(0x100);
+  output.SetData(mem, 96U, deleter);
+  outputs.emplace_back(std::move(output));
+  const void *original_addr = outputs[0].GetData().data();
+  EXPECT_EQ(MallocOutputsMemoryWithBuiltInAllocator(model_id, graph_node, outputs), SUCCESS);
+  EXPECT_EQ(outputs[0].GetData().data(), original_addr);
+  ModelManager::GetInstance().model_map_.erase(model_id);
+}
+
+TEST_F(UtestModelManagerModelManager, MallocOutputsMemoryWithBuiltInAllocator_GertTensor_format_reserved) {
+  uint32_t model_id = 9U;
+  auto davinci_model = MakeShared<DavinciModel>(0, nullptr);
+  ModelManager::GetInstance().InsertModel(model_id, davinci_model);
+  auto compute_graph = gert::ShareGraph::AicoreStaticGraph();
+  GeModelPtr ge_model;
+  GraphNodePtr graph_node;
+  CreateSummaryCompiledModel(graph_node, ge_model);
+  graph_node->SetBuildFlag(true);
+  graph_node->SetCompiledFlag(true);
+  graph_node->SetComputeGraph(compute_graph);
+  std::vector<gert::Tensor> outputs;
+  outputs.resize(1);
+  outputs[0] = {{{1,2,3,4}, {1,2,3,4}},
+                 {ge::FORMAT_RESERVED, ge::FORMAT_RESERVED, {}},
+                 gert::kOnDeviceHbm,
+                 ge::DT_FLOAT,
+                 nullptr};
+  EXPECT_EQ(MallocOutputsMemoryWithBuiltInAllocator(model_id, graph_node, outputs), SUCCESS);
+  EXPECT_NE(outputs[0].GetSize(), 0U);
+  EXPECT_NE(outputs[0].GetAddr(), nullptr);
+  ModelManager::GetInstance().model_map_.erase(model_id);
+}
+
 }  // namespace ge
