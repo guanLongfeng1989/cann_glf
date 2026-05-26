@@ -8,7 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
 #include <fstream>
+#include <unordered_set>
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/op_type_utils.h"
 #include "register/graph_optimizer/fusion_common/graph_pass_util.h"
@@ -97,17 +99,23 @@ std::vector<NodePtr> ToNodePtrs(const std::vector<GNode> &nodes) {
   return node_ptrs;
 }
 }  // namespace
-std::unordered_map<ComputeGraphPtr, CycleDetectorSharedPtr> FusionUtils::graph_2_cycle_detectors_;
 Status FusionUtils::MarkPassNameOnReplacementNodes(const std::unique_ptr<Graph> &replacement,
                                                    const std::unique_ptr<SubgraphBoundary> &subgraph,
                                                    const std::string &pass_name) {
+  GE_ASSERT_NOTNULL(replacement);
+  GE_ASSERT_NOTNULL(subgraph);
   const auto replacement_graph = GraphUtilsEx::GetComputeGraph(*replacement);
+  GE_ASSERT_NOTNULL(replacement_graph);
   InnerSubgraphBoundary inner_boundary;
   std::string boundary_invalid_reason;
   GE_ASSERT_SUCCESS(inner_boundary.Init(*subgraph, boundary_invalid_reason), boundary_invalid_reason.c_str());
   for (const auto &node : replacement_graph->GetAllNodes()) {
+    GE_ASSERT_NOTNULL(node);
+    const auto op_desc = node->GetOpDesc();
+    GE_ASSERT_NOTNULL(op_desc, "Node[%s][%s] has null op_desc.", node->GetNamePtr(), node->GetTypePtr());
     GE_ASSERT_SUCCESS(
-        fe::GraphPassUtil::StoreAndUpdataOriginFusionPassName(node->GetOpDesc(), inner_boundary.GetNodes(), pass_name));
+        fe::GraphPassUtil::StoreAndUpdataOriginFusionPassName(op_desc, inner_boundary.GetNodes(), pass_name),
+        "Failed to mark pass name[%s] on node[%s][%s].", pass_name.c_str(), node->GetNamePtr(), node->GetTypePtr());
   }
   return SUCCESS;
 }
@@ -156,6 +164,7 @@ std::map<string, bool> FusionUtils::ParseFusionSwitch() {
 }
 
 void FusionUtils::ResetCycleDetectors() {
+  const std::lock_guard<std::mutex> lk(g_cycle_detectors_mutex);
   graph_2_cycle_detectors_.clear();
 }
 
@@ -168,6 +177,11 @@ Status FusionUtils::ReCreateCycleDetector(const ComputeGraphPtr &curr_graph) {
 }
 
 CycleDetectorSharedPtr FusionUtils::GetOrCreateCycleDetector(const ComputeGraphPtr &curr_graph) {
+  if (curr_graph == nullptr) {
+    GELOGW("[CycleDetector] curr_graph is null, skip.");
+    return nullptr;
+  }
+  const std::lock_guard<std::mutex> lk(g_cycle_detectors_mutex);
   auto iter = graph_2_cycle_detectors_.find(curr_graph);
   if (iter != graph_2_cycle_detectors_.end()) {
     return iter->second;
@@ -179,17 +193,55 @@ CycleDetectorSharedPtr FusionUtils::GetOrCreateCycleDetector(const ComputeGraphP
 }
 
 bool FusionUtils::WillCauseCycleIfFuse(const std::unique_ptr<MatchResult> &match_result) {
-  const auto matched_nodes = ToNodePtrs(match_result->GetMatchedNodes());
+  if (match_result == nullptr) {
+    return false;
+  }
+  auto matched_nodes = ToNodePtrs(match_result->GetMatchedNodes());
+  // 过滤 ToNodePtrs 可能产生的 null（GNode2Node 转换失败、节点已被孤立等），以及 owner_graph 已被
+  // 清空的"半死"节点——上一次 SubgraphRewriter::Replace 的 PruneUnusedNodes 会调用 ClearOwnerGraph(nullptr)
+  matched_nodes.erase(std::remove_if(matched_nodes.begin(), matched_nodes.end(),
+                                     [](const NodePtr &node) {
+                                       return node == nullptr || node->GetOwnerComputeGraph() == nullptr;
+                                     }),
+                      matched_nodes.end());
   if (matched_nodes.empty()) {
     return false;
   }
-
-  const auto owner_graph = (*matched_nodes.begin())->GetOwnerComputeGraph();
-  GE_ASSERT_NOTNULL(owner_graph);
-  auto detector = GetOrCreateCycleDetector(owner_graph);
-  GE_ASSERT_NOTNULL(detector);
-  if (detector->HasDetectedCycle({matched_nodes})) {
-    return true;
+  // 把 matched_nodes 集合 S 融成一个节点是否会成环，等价于：从 S 的某个"外部后继"出发，
+  // 沿有向边（数据+控制后继）正向能否回到 S。能回到即成环。无状态局部 BFS，O(V+E)，
+  // 不依赖任何缓存/连通矩阵，多线程各判各的，天然并发安全。
+  std::unordered_set<const Node *> fused;
+  for (const auto &node : matched_nodes) {
+    fused.insert(node.get());
+  }
+  std::unordered_set<const Node *> visited;
+  std::queue<const Node *> to_visit;
+  // 起点：S 各节点的外部直接后继（跳过 S 内部边）
+  for (const auto &node : matched_nodes) {
+    for (const auto *const out_node : node->GetOutNodesPtr()) {
+      if ((out_node == nullptr) || (fused.count(out_node) > 0)) {
+        continue;
+      }
+      if (visited.insert(out_node).second) {
+        to_visit.push(out_node);
+      }
+    }
+  }
+  // 从外部后继正向 BFS；若回到 S 内任一节点，说明存在经过外部节点又绕回 S 的路径，融合后成环
+  while (!to_visit.empty()) {
+    const auto *const cur = to_visit.front();
+    to_visit.pop();
+    for (const auto *const out_node : cur->GetOutNodesPtr()) {
+      if (out_node == nullptr) {
+        continue;
+      }
+      if (fused.count(out_node) > 0) {
+        return true;
+      }
+      if (visited.insert(out_node).second) {
+        to_visit.push(out_node);
+      }
+    }
   }
   return false;
 }
