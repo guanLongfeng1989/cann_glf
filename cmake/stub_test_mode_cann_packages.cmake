@@ -55,6 +55,7 @@ elseif (ENGINE_DT OR GE_C_DT)
     find_package_if_target_not_exists(cce MODULE REQUIRED)
     find_package_if_target_not_exists(aicpu MODULE REQUIRED)
     find_package_if_target_not_exists(ascendcl MODULE REQUIRED)
+    find_package_if_target_not_exists(error_manager MODULE REQUIRED)
 
     # 使用medadef发布包编译
     find_package(metadef MODULE REQUIRED)
