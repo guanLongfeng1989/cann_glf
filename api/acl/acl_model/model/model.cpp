@@ -41,12 +41,6 @@
 
 namespace ge {
 class JsonFile;
-class ModelManager {
- public:
-  static ModelManager &GetInstance();
-  Status SetModelStreamPriority(const uint32_t model_id, const int32_t priority);
-  Status GetModelStreamPriority(const uint32_t model_id, int32_t &priority);
-};
 }
 
 namespace {
@@ -1832,7 +1826,7 @@ static aclError AclMdlCheckPriorityGet(void *value, size_t size) {
 static aclError AclMdlSetPriority(uint32_t model_id, const void *value, size_t size) {
   (void)size;
   int32_t priority = *static_cast<const int32_t *>(value);
-  ge::Status ret = ge::ModelManager::GetInstance().SetModelStreamPriority(model_id, priority);
+  ge::Status ret = ge::GeExecutor().SetModelStreamPriority(model_id, priority);
   if (ret != ge::SUCCESS) {
     ACL_LOG_ERROR("[SetAttr][Priority] SetModelStreamPriority failed, model_id=%u, ret=%u", model_id, ret);
     return ACL_ERROR_GE_EXEC_MODEL_ID_INVALID;
@@ -1843,7 +1837,7 @@ static aclError AclMdlSetPriority(uint32_t model_id, const void *value, size_t s
 static aclError AclMdlGetPriority(uint32_t model_id, void *value, size_t size) {
   (void)size;
   int32_t priority = 0;
-  ge::Status ret = ge::ModelManager::GetInstance().GetModelStreamPriority(model_id, priority);
+  ge::Status ret = ge::GeExecutor().GetModelStreamPriority(model_id, priority);
   if (ret != ge::SUCCESS) {
     ACL_LOG_ERROR("[GetAttr][Priority] GetModelStreamPriority failed, model_id=%u, ret=%u", model_id, ret);
     return ACL_ERROR_GE_EXEC_MODEL_ID_INVALID;
