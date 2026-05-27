@@ -179,6 +179,7 @@ add_executable(ge_common_atc
     "${AIR_CODE_DIR}/tests/graph_metadef/depends/checker/tensor_check_utils.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_single_op_profiling.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_atc.cc"
+    
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_multi_dims.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_aipp.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_local_engine.cc"
