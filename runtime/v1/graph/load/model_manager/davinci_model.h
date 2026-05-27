@@ -864,14 +864,6 @@ class DavinciModel {
     return custom_op_registry_;
   }
 
-  void SetUseModelCustomOpRegistry(const bool use_model_custom_op_registry) {
-    use_model_custom_op_registry_ = use_model_custom_op_registry;
-  }
-
-  bool UseModelCustomOpRegistry() const {
-    return use_model_custom_op_registry_;
-  }
-
   ExceptionDumper *MutableExceptionDumper() {
     return &exception_dumper_;
   }
@@ -1712,7 +1704,6 @@ class DavinciModel {
 
   std::shared_ptr<gert::OpImplSpaceRegistryV2Array> space_registries_;
   CustomOpRegistryPtr custom_op_registry_{nullptr};
-  bool use_model_custom_op_registry_{false};
   MsprofGeTaskType GetTaskType(const domi::FftsPlusCtxDef &ctx_def) const;
   uint32_t GetBlockDim(const domi::FftsPlusCtxDef &ctx_def) const;
   uint32_t GetThreadId(const domi::FftsPlusCtxDef &ctx_def) const;

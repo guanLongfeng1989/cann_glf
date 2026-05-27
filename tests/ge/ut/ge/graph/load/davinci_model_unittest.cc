@@ -166,12 +166,6 @@ TEST(DavinciModelCustomOpRegistry, SetAndGetCustomOpRegistry) {
   auto registry = MakeShared<CustomOpRegistry>();
   ASSERT_NE(registry, nullptr);
 
-  EXPECT_FALSE(model.UseModelCustomOpRegistry());
-  model.SetUseModelCustomOpRegistry(true);
-  EXPECT_TRUE(model.UseModelCustomOpRegistry());
-  model.SetUseModelCustomOpRegistry(false);
-  EXPECT_FALSE(model.UseModelCustomOpRegistry());
-
   model.SetCustomOpRegistry(registry);
   EXPECT_EQ(model.GetCustomOpRegistry(), registry);
 

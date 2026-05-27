@@ -187,18 +187,12 @@ Status CustomTaskInfo::Distribute() {
 
   AscendString op_type(op_desc_->GetType().c_str());
   GE_ASSERT_NOTNULL(davinci_model_);
-  BaseCustomOp *custom_op_ptr = nullptr;
-  if (davinci_model_->UseModelCustomOpRegistry()) {
-    const auto &custom_op_registry = davinci_model_->GetCustomOpRegistry();
-    GE_ASSERT_NOTNULL(custom_op_registry, "[CUSTOM OP] custom op registry is nullptr for op %s.",
-                      op_desc_->GetName().c_str());
-    custom_op_ptr = custom_op_registry->FindCustomOp(op_type);
-    GE_ASSERT_NOTNULL(custom_op_ptr, "[CUSTOM OP] custom op %s is not found in model registry.",
-                      op_desc_->GetType().c_str());
-  } else {
-    custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(op_type);
-    GE_ASSERT_NOTNULL(custom_op_ptr);
-  }
+  const auto &custom_op_registry = davinci_model_->GetCustomOpRegistry();
+  GE_ASSERT_NOTNULL(custom_op_registry, "[CUSTOM OP] custom op registry is nullptr for op %s.",
+                    op_desc_->GetName().c_str());
+  BaseCustomOp *custom_op_ptr = custom_op_registry->CreateOrGetCustomOp(op_type);
+  GE_ASSERT_NOTNULL(custom_op_ptr, "[CUSTOM OP] custom op %s is not found in registry.",
+                    op_desc_->GetType().c_str());
   std::vector<std::unique_ptr<uint8_t[]>> inputs_holder;
   std::vector<std::unique_ptr<uint8_t[]>> outputs_holder;
   GE_ASSERT_SUCCESS(ConstructCustomKernelContextInputsOutputs(op_desc_, inputs_holder, outputs_holder));
