@@ -132,6 +132,7 @@ target_include_directories(graph_engine_test PRIVATE
     ${CMAKE_BINARY_DIR}/proto/data_flow_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
     ${ASCEND_INSTALL_PATH}/include/autofuse
+    ${ASCEND_INSTALL_PATH}/include/exe_graph
 )
 
 target_link_options(graph_engine_test PRIVATE
@@ -218,6 +219,7 @@ target_include_directories(ge_common_atc PRIVATE
     ${CMAKE_BINARY_DIR}/proto/data_flow_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
     ${ASCEND_INSTALL_PATH}/include/autofuse
+    ${ASCEND_INSTALL_PATH}/include/exe_graph
     )
 
 target_link_options(ge_common_atc PRIVATE
