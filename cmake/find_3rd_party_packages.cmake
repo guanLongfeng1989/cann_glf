@@ -18,15 +18,10 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
         add_cann_third_party(boost)
         add_cann_third_party(symengine)
         add_cann_third_party(protobuf)
+        add_cann_third_party(cares)
+        add_cann_third_party(re2)
+        add_cann_third_party(grpc)
 
-        # 2. ge-executor 或 dflow-executor
-        if("ge-executor" IN_LIST BUILD_COMPONENT OR "dflow-executor" IN_LIST BUILD_COMPONENT)
-            add_cann_third_party(cares)
-            add_cann_third_party(re2)
-            add_cann_third_party(grpc)
-        endif()
-
-        # 43. 各组件【独有】依赖
         if("dflow-executor" IN_LIST BUILD_COMPONENT)
             find_package(Threads)
             find_package(protobuf_static MODULE REQUIRED)
