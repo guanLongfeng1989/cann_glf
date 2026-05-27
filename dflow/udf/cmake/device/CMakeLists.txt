@@ -37,7 +37,7 @@ endif()
 
 include(func.cmake)
 include(${TOP_DIR}/cmake/intf_pub_linux.cmake)
-include(protobuf.cmake)
+add_cann_third_party(protobuf)
 include(Findaicpu.cmake)
 include(Findhccl.cmake)
 include(Findmmpa.cmake)

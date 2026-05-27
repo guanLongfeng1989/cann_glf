@@ -9,7 +9,10 @@
 # -----------------------------------------------------------------------------------------------------------
 
 cmake_minimum_required(VERSION 3.16)
+include(${TOP_DIR}/cmake/fetch_cann_cmake.cmake)
 project (udf_device)
+
+init_cann_project()
 
 set(CMAKE_CXX_STANDARD 17)
 
