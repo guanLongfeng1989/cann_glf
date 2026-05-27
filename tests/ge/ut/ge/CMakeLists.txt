@@ -1209,7 +1209,11 @@ target_include_directories(ut_libge_distinct_load_utest PRIVATE
     ${AIR_CODE_DIR}/tests/ge/ut/ge/runtime/fast_v2
     ${AIR_CODE_DIR}/tests/depends/op_stub
     ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
-    ${ASCEND_INSTALL_PATH}/include)
+    ${ASCEND_INSTALL_PATH}/include/experiment/metadef
+    ${ASCEND_INSTALL_PATH}/include
+    ${ASCEND_INSTALL_PATH}/include/base
+    ${ASCEND_INSTALL_PATH}/include/exe_graph
+)
 
 target_link_options(ut_libge_distinct_load_utest PRIVATE
     -Wl,--disable-new-dtags

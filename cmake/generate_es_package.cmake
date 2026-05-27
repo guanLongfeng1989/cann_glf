@@ -1307,7 +1307,7 @@ endforeach()
                 # 创建 setup.py
                 COMMAND ${CMAKE_COMMAND} -P ${CREATE_SETUP_SCRIPT}
                 # 构建 wheel 包 - 修复 chdir 语法
-                COMMAND ${CMAKE_COMMAND} -E chdir ${PYTHON_BUILD_DIR} ${Python3_EXECUTABLE} -m pip wheel . --no-deps --wheel-dir=${PYTHON_BUILD_DIR}/dist
+                COMMAND ${CMAKE_COMMAND} -E chdir ${PYTHON_BUILD_DIR} ${Python3_EXECUTABLE} -m pip wheel . --no-deps --no-build-isolation --wheel-dir=${PYTHON_BUILD_DIR}/dist
                 # 标记完成
                 COMMAND ${CMAKE_COMMAND} -E touch ${WHL_GEN_FLAG}
                 DEPENDS ${CODE_GEN_TARGET}
