@@ -601,7 +601,7 @@ TEST_F(JitFullPartitionUT, consecutive_uninferable_reshape_transpose_chain) {
   inputs.emplace_back(data_td);   // data3
   inputs.emplace_back(data_td);   // data4
 
-  FullPartition(computerGraph, inputs, {7, 6, 5, 4});
+  FullPartition(computerGraph, inputs, {10});
 }
 
 // 验证未注册符号化推导的自定义算子链 data→Xop×4→output：每个Xop因分类gap独立成为一个EP
@@ -647,5 +647,5 @@ TEST_F(JitFullPartitionUT, unregistered_op_chain_each_xop_gets_own_ep) {
   td.SetOriginShape(GeShape({4, 5, 6, 7}));
   inputs.emplace_back(td);
 
-  FullPartition(computerGraph, inputs, {3, 3, 3, 3});
+  FullPartition(computerGraph, inputs, {6});
 }

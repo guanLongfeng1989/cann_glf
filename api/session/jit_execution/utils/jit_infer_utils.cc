@@ -12,9 +12,12 @@
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_shape_inference.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_info_pre_processor.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"
+#include "graph/optimize/symbolic/symbolic_kernel_factory.h"
 #include "graph/utils/op_type_utils.h"
+#include "graph/utils/op_desc_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "attribute_group/attr_group_symbolic_desc.h"
+#include "base/registry/op_impl_space_registry_v2.h"
 #include "opt_info/ge_opt_info.h"
 
 #include <stdbool.h>
@@ -137,6 +140,124 @@ static void DeleteNodesWithoutParentNode(std::vector<NodePtr> &infered_nodes) {
   }
 }
 
+static bool IsGapNode(const NodePtr &node, const std::vector<NodePtr> &infered_nodes) {
+  if (std::find(infered_nodes.begin(), infered_nodes.end(), node) == infered_nodes.end()) {
+    return false;
+  }
+  auto op_desc = node->GetOpDesc();
+  if (op_desc == nullptr) {
+    return false;
+  }
+  for (size_t i = 0; i < op_desc->GetAllOutputsDescPtr().size(); ++i) {
+    if (op_desc->GetOutputDesc(i).GetAttrsGroup<SymbolicDescAttr>() != nullptr) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool WillBeGapAfterSplit(const NodePtr &node, const std::vector<NodePtr> &infered_nodes) {
+  auto op_desc = node->GetOpDesc();
+  if (op_desc == nullptr) {
+    return false;
+  }
+
+  // 检查1: 值依赖输入是否来自 gap 节点
+  // IsInputDataDependency 是判断值依赖的唯一标准，与算子是否有注册内核无关
+  auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
+  if (space_registry != nullptr) {
+    const auto *func = space_registry->GetOpImpl(op_desc->GetType().c_str());
+    if (func != nullptr) {
+      size_t invalid_index_num = 0UL;
+      for (size_t i = 0UL; i < op_desc->GetAllInputsSize(); ++i) {
+        auto in_anchor = node->GetInDataAnchor(static_cast<int32_t>(i));
+        if (in_anchor == nullptr || in_anchor->GetPeerOutAnchor() == nullptr) {
+          invalid_index_num++;
+          continue;
+        }
+
+        size_t instance_index = i - invalid_index_num;
+        size_t ir_index = 0;
+        if (OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, instance_index, ir_index) != SUCCESS) {
+          continue;
+        }
+
+        if (!func->IsInputDataDependency(ir_index)) {
+          continue;
+        }
+
+        auto source_node = in_anchor->GetPeerOutAnchor()->GetOwnerNode();
+        if (source_node == nullptr) {
+          continue;
+        }
+
+        const auto &src_type = source_node->GetType();
+        if (src_type == "Const" || src_type == "Constant") {
+          continue;
+        }
+
+        if (IsGapNode(source_node, infered_nodes)) {
+          GELOGD("[%s][%s] value-dep input[%zu] from gap node[%s], will be gap after split.",
+                 node->GetName().c_str(), node->GetType().c_str(), instance_index,
+                 source_node->GetName().c_str());
+          return true;
+        }
+      }
+    }
+  }
+
+  // 检查2: 无计算内核 + 无符号推导内核 + 所有输出OriginShape未知
+  // 此类算子走 UseStaticShapeIfWeCan 兜底，OriginShape为{-2}时永远失败
+  auto compute_kernel = SymbolicKernelFactory::GetInstance().Create(op_desc->GetType());
+  bool has_compute = (compute_kernel != nullptr);
+
+  auto infer_funcs = gert::OpImplInferSymbolShapeRegistry::GetInstance()
+                         .GetOpImpl(op_desc->GetType().c_str());
+  bool has_infer = (infer_funcs != nullptr && infer_funcs->infer_symbol_shape != nullptr);
+
+  if (!has_compute && !has_infer) {
+    bool all_unknown = true;
+    for (size_t i = 0; i < op_desc->GetAllOutputsDescPtr().size(); ++i) {
+      if (!op_desc->GetOutputDesc(i).GetOriginShape().IsUnknownShape()) {
+        all_unknown = false;
+        break;
+      }
+    }
+    if (all_unknown) {
+      GELOGD("[%s][%s] no kernel + all outputs unknown, will be gap after split.",
+             node->GetName().c_str(), node->GetType().c_str());
+      return true;
+    }
+  }
+
+  return false;
+}
+
+// 将断图后依然无法推导的连续节点前向传播到infered_nodes中，
+// 避免每轮递归只剥离一个gap节点的碎片化问题。
+// GetDirectNode()按拓扑序返回节点，单次遍历即可完成连锁传播。
+static void PropagateGapNodes(const ComputeGraphPtr &graph,
+                              std::vector<NodePtr> &uninfered_nodes,
+                              std::vector<NodePtr> &infered_nodes) {
+  for (auto &node : graph->GetDirectNode()) {
+    auto it = std::find(uninfered_nodes.begin(), uninfered_nodes.end(), node);
+    if (it == uninfered_nodes.end()) {
+      continue;
+    }
+
+    if (!ParentNodeInfered(node, infered_nodes)) {
+      continue;
+    }
+
+    if (WillBeGapAfterSplit(node, infered_nodes)) {
+      GELOGD("[%s][%s] is gap-dependent, moved to inferred nodes.",
+             node->GetName().c_str(), node->GetType().c_str());
+      infered_nodes.push_back(node);
+      uninfered_nodes.erase(it);
+    }
+  }
+}
+
 Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph, const std::vector<GeTensor> &inputs,
                                                     std::vector<NodePtr> &infered_nodes) {
   bool is_single_op_scene = false;
@@ -157,8 +278,19 @@ Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph
       infered_nodes.push_back(node);
     }
   }
-  if (uninfered_nodes.size() == 1 && uninfered_nodes[0]->GetType() == "NetOutput") {
-    infered_nodes.push_back(uninfered_nodes[0]);
+
+  PropagateGapNodes(graph, uninfered_nodes, infered_nodes);
+
+  // NetOutput 作为图的输出节点，本身不做计算，只要其父节点已归入 infered 就应当跟随归入。
+  // 传播前只有一个 NetOutput 的情况也由此覆盖，无需单独处理。
+  for (auto it = uninfered_nodes.begin(); it != uninfered_nodes.end();) {
+    if ((*it)->GetType() == "NetOutput" && ParentNodeInfered(*it, infered_nodes)) {
+      GELOGD("NetOutput %s moved to inferred nodes.", (*it)->GetName().c_str());
+      infered_nodes.push_back(*it);
+      it = uninfered_nodes.erase(it);
+    } else {
+      ++it;
+    }
   }
 
   // 如果全是data/variable/const节点，清除vector
