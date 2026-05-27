@@ -18,7 +18,7 @@ if(ENABLE_BUILD_DEVICE)
     set_cann_build_dependencies(asc-devkit ">=9.1")
     set_cann_build_dependencies(bisheng-compiler ">=9.1")
 endif()
-
+ 
 set_cann_run_dependencies(runtime "CUR_MAJOR_MINOR_VER")
 set_cann_run_dependencies(metadef "CUR_MAJOR_MINOR_VER")
 set_cann_run_dependencies(hcomm "CUR_MAJOR_MINOR_VER")
