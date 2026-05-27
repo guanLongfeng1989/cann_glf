@@ -411,6 +411,9 @@ class ModelArgsManager {
   // Mode B support: Map from UpdatePolicy to task_info pointers for Mode B operators
   std::unordered_map<UpdatePolicy, std::vector<TaskInfo*>> custom_op_policies_to_task_infos_;
 
+  // Mode B support: Map from task_index to exact UpdatePolicy list for custom operators
+  std::unordered_map<size_t, SmallVector<UpdatePolicy, kUpdatePolicyEnd>> custom_op_task_to_policies_;
+
   // 内置算子Args统一分配相关成员（有自定义算子时有效）
   bool has_custom_op_ = false;                // 是否有自定义算子
 

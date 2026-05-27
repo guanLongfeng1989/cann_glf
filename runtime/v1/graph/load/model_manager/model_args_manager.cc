@@ -1383,6 +1383,11 @@ Status ModelArgsManager::ConstructUpdateData(const TaskNodeMap &task_node_map,
       DebugLogTaskUpdatePolicies(task_node_map, upis, i);
     }
     GE_ASSERT_SUCCESS(AddToTaskUpdateDataToPolicies(i, upis, one_task_update_data));
+
+    // Mode B: save exact policies for custom operators
+    if (task_list_ptr_->at(i)->NeedArgsRefresh()) {
+      custom_op_task_to_policies_[i] = upis;
+    }
   }
 
   // 增加host_input的updatda
@@ -1780,14 +1785,6 @@ Status ModelArgsManager::OnTaskDistributed(const size_t task_index, const TaskIn
     }
   }
 
-  // Mode B: 需要单独刷新回调
-  if (task_info->NeedArgsRefresh()) {
-    UpdatePolicy policy = kUpdateModelIo;
-    custom_op_policies_to_task_infos_[policy].push_back(const_cast<TaskInfo*>(task_info));
-    GELOGI("Mode B operator detected in OnTaskDistributed: task_index=%zu, task_id=%u",
-           task_index, task_info->GetTaskID());
-  }
-
   return SUCCESS;
 }
 ModelArgsManager::TriggerTypesToPolicies ModelArgsManager::GenerateTriggerTypesToCorrespondingUpdatePolicies() const {
@@ -1939,13 +1936,20 @@ Status ModelArgsManager::IntegrateExtraH2DCopyDatas() {
 
 Status ModelArgsManager::IntegrateReservedUpdateDatas(
     const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_reserved_results) {
-  for (size_t policy = static_cast<size_t>(kUpdateModelIo); policy < kUpdatePolicyEnd; ++policy) {
-    auto &model_update_data = update_policies_to_model_data_[policy];
-    if (model_update_data == nullptr) {
-      model_update_data = MakeUnique<ArgsUpdateData>();
+  for (const auto &[task_index, results] : task_reserved_results) {
+    const auto policy_iter = custom_op_task_to_policies_.find(task_index);
+    if (policy_iter == custom_op_task_to_policies_.end()) {
+      continue;
     }
+    const auto &policies = policy_iter->second;
+    auto *task_info = task_list_ptr_->at(task_index).get();
 
-    for (const auto &[task_index, results] : task_reserved_results) {
+    for (const UpdatePolicy policy : policies) {
+      auto &model_update_data = update_policies_to_model_data_[static_cast<size_t>(policy)];
+      if (model_update_data == nullptr) {
+        model_update_data = MakeUnique<ArgsUpdateData>();
+      }
+
       UpdateHostArgsArg *update_arg = nullptr;
       for (auto &arg : model_update_data->update_datas) {
         if (arg.task_index == task_index) {
@@ -1957,7 +1961,7 @@ Status ModelArgsManager::IntegrateReservedUpdateDatas(
       if (update_arg == nullptr) {
         UpdateHostArgsArg new_arg;
         new_arg.task_index = task_index;
-        new_arg.task_info = task_list_ptr_->at(task_index).get();
+        new_arg.task_info = task_info;
         for (const auto &result : results) {
           HostArg host_arg;
           host_arg.addr = result.host_addr;
@@ -1975,6 +1979,10 @@ Status ModelArgsManager::IntegrateReservedUpdateDatas(
           update_arg->host_args.push_back(host_arg);
         }
       }
+
+      custom_op_policies_to_task_infos_[policy].push_back(task_info);
+      GELOGI("IntegrateReservedUpdateDatas: task_index=%zu, policy=%zu, task_id=%u",
+             task_index, static_cast<size_t>(policy), task_info->GetTaskID());
     }
   }
   return SUCCESS;
@@ -1982,40 +1990,53 @@ Status ModelArgsManager::IntegrateReservedUpdateDatas(
 
 Status ModelArgsManager::IntegrateExtraUpdateDatas(
     const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_extra_results) {
-  auto &extra_datas = extra_policy_to_update_datas_[kUpdateModelIo];
-  if (extra_datas.size() < extra_args_pools_.size()) {
-    extra_datas.resize(extra_args_pools_.size());
-  }
-
   for (const auto &[task_index, results] : task_extra_results) {
-    for (const auto &result : results) {
-      if (result.extra_pool_index >= extra_datas.size()) {
-        continue;
-      }
-      ArgsUpdateData &pool_update_data = extra_datas[result.extra_pool_index];
+    const auto policy_iter = custom_op_task_to_policies_.find(task_index);
+    if (policy_iter == custom_op_task_to_policies_.end()) {
+      continue;
+    }
+    const auto &policies = policy_iter->second;
+    auto *task_info = task_list_ptr_->at(task_index).get();
 
-      UpdateHostArgsArg *update_arg = nullptr;
-      for (auto &arg : pool_update_data.update_datas) {
-        if (arg.task_index == task_index) {
-          update_arg = &arg;
-          break;
+    for (const UpdatePolicy policy : policies) {
+      auto &extra_datas = extra_policy_to_update_datas_[policy];
+      if (extra_datas.size() < extra_args_pools_.size()) {
+        extra_datas.resize(extra_args_pools_.size());
+      }
+
+      for (const auto &result : results) {
+        if (result.extra_pool_index >= extra_datas.size()) {
+          continue;
+        }
+        ArgsUpdateData &pool_update_data = extra_datas[result.extra_pool_index];
+
+        UpdateHostArgsArg *update_arg = nullptr;
+        for (auto &arg : pool_update_data.update_datas) {
+          if (arg.task_index == task_index) {
+            update_arg = &arg;
+            break;
+          }
+        }
+
+        HostArg host_arg;
+        host_arg.addr = result.host_addr;
+        host_arg.len = static_cast<int64_t>(result.size);
+        host_arg.placement = result.placement;
+
+        if (update_arg == nullptr) {
+          UpdateHostArgsArg new_arg;
+          new_arg.task_index = task_index;
+          new_arg.task_info = task_info;
+          new_arg.host_args.push_back(host_arg);
+          pool_update_data.update_datas.push_back(std::move(new_arg));
+        } else {
+          update_arg->host_args.push_back(host_arg);
         }
       }
 
-      HostArg host_arg;
-      host_arg.addr = result.host_addr;
-      host_arg.len = static_cast<int64_t>(result.size);
-      host_arg.placement = result.placement;
-
-      if (update_arg == nullptr) {
-        UpdateHostArgsArg new_arg;
-        new_arg.task_index = task_index;
-        new_arg.task_info = task_list_ptr_->at(task_index).get();
-        new_arg.host_args.push_back(host_arg);
-        pool_update_data.update_datas.push_back(std::move(new_arg));
-      } else {
-        update_arg->host_args.push_back(host_arg);
-      }
+      custom_op_policies_to_task_infos_[policy].push_back(task_info);
+      GELOGI("IntegrateExtraUpdateDatas: task_index=%zu, policy=%zu, task_id=%u",
+             task_index, static_cast<size_t>(policy), task_info->GetTaskID());
     }
   }
   return SUCCESS;
