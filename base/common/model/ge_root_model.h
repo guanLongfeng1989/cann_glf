@@ -161,20 +161,12 @@ struct FixedFeatureMemory {
     return custom_op_so_set_;
   }
 
-  void SetUseModelCustomOpRegistry(const bool use_model_custom_op_registry) {
-    use_model_custom_op_registry_ = use_model_custom_op_registry;
-  }
-
   void SetCustomOpRegistry(const CustomOpRegistryPtr &registry) {
     custom_op_registry_ = registry;
   }
 
   const CustomOpRegistryPtr &GetCustomOpRegistry() const {
     return custom_op_registry_;
-  }
-
-  bool UseModelCustomOpRegistry() const {
-    return use_model_custom_op_registry_;
   }
 
   std::shared_ptr<GeRootModel> Fork();
@@ -236,7 +228,6 @@ struct FixedFeatureMemory {
   std::unordered_set<std::string> autofuse_so_set_{};
   std::unordered_set<std::string> custom_op_so_set_{};
   CustomOpRegistryPtr custom_op_registry_ = nullptr;
-  bool use_model_custom_op_registry_ = false;
 };
 using GeRootModelPtr = std::shared_ptr<ge::GeRootModel>;
 }  // namespace ge

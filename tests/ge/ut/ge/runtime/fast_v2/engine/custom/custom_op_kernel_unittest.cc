@@ -223,7 +223,6 @@ TEST_F(CustomNodeKernelUT, custom_op_kernel_execute_test) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.BuildGeRootModel();
   ge_root_model->SetCustomOpRegistry(custom_op_registry);
-  ge_root_model->SetUseModelCustomOpRegistry(true);
   bg::ValueHolder::PopGraphFrame();
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model, {});
   ASSERT_NE(exe_graph, nullptr);
@@ -324,7 +323,6 @@ TEST_F(CustomNodeKernelUT, custom_op_with_inference_rule_execute_test) {
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.BuildGeRootModel();
   ge_root_model->SetCustomOpRegistry(custom_op_registry);
-  ge_root_model->SetUseModelCustomOpRegistry(true);
   bg::ValueHolder::PopGraphFrame();
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model, {});
   ASSERT_NE(exe_graph, nullptr);
