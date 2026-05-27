@@ -112,6 +112,7 @@ add_executable(graph_engine_test
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_om2.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/graph/build/dag/dag_adapter_integration_test.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/graph/build/dag/dag_stream_allocator_pass_test.cc"
+    "${AIR_CODE_DIR}/tests/ge/st/testcase/graph/ir/named_io_node_builder_test.cc"
 )
 
 add_dependencies(graph_engine_test mdat fmk_parser engine optimizer_priority_pbtxt)
@@ -184,6 +185,7 @@ add_executable(graph_engine_compile_test
         "${AIR_CODE_DIR}/tests/ge/st/testcase/common_setup.cc"
         "${AIR_CODE_DIR}/tests/ge/ut/ge/jit_execution/jit_share_graph.cc"
         "${AIR_CODE_DIR}/tests/ge/ut/ge/graph/common/ge_utils_unittest.cc"
+        "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pass/pattern_fusion_pass_v2_unittest.cc"
         "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pattern_unittest.cc"
         "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/fusion_utils_unittest.cc"
         "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/node_matcher/constant_node_matcher_unittest.cc"
@@ -196,6 +198,7 @@ add_executable(graph_engine_compile_test
         "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/match_result_unittest.cc"
         "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pass/pattern_fusion_pass_unittest.cc"
         "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pass/decompose_pass_unittest.cc"
+        "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pass/decompose_pass_v2_unittest.cc"
         "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pass/reg_pass_unittest.cc"
         "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pass/fusion_pass_executor_unittest.cc"
         "${AIR_CODE_DIR}/tests/ge/st/testcase/test_autofuse_offline.cc"
@@ -215,14 +218,15 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E remove_directory ${ST_FUSION_PASS_PY_INSTALL_DIR}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${ST_FUSION_PASS_PY_INSTALL_DIR}
     COMMAND ${HI_PYTHON} -m pip install --target ${ST_FUSION_PASS_PY_INSTALL_DIR}
-            ${CMAKE_BINARY_DIR}/api/python/ge/ge_py-0.0.1-py3-none-any.whl --force-reinstall
+            ${CMAKE_BINARY_DIR}/api/python/ge/ge_py-0.0.1-py3-none-any.whl
+            ${GE_PYTHON_PASS_NATIVE_WHEEL}
+            --force-reinstall
     COMMAND ${HI_PYTHON} -m pip install --target ${ST_FUSION_PASS_PY_INSTALL_DIR}
             ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/whl/es_ut_test-1.0.0-py3-none-any.whl --force-reinstall
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:eager_style_graph_builder_base> ${ST_FUSION_PASS_PY_INSTALL_DIR}/ge/_capi/
     COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/lib64/libes_ut_test.so ${ST_FUSION_PASS_PY_INSTALL_DIR}/ge/_capi/
-    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:_ge_pass_native> ${ST_FUSION_PASS_PY_INSTALL_DIR}/ge/passes/
     COMMAND ${CMAKE_COMMAND} -E touch ${ST_FUSION_PASS_PY_INSTALL_DIR}/.installed
-    DEPENDS ge_python eager_style_graph_builder_base es_ut_test _ge_pass_native
+    DEPENDS ge_python_main_wheel ge_python_native_wheel eager_style_graph_builder_base es_ut_test
     COMMENT "Installing ge-py wheel for graph_engine_compile_test"
 )
 
@@ -288,5 +292,3 @@ add_subdirectory(autofuse)
 include(CTest)
 enable_testing()
 add_test(NAME test COMMAND graph_engine_test)
-
-
