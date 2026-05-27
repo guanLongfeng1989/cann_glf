@@ -212,6 +212,7 @@ if(BUILD_OPEN_PROJECT)
         hcomm
         -Wl,--as-needed
         -lpthread
+        json
     )
 
     #hcom_opskernel_builder依赖的so,链接选项
