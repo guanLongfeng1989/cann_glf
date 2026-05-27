@@ -197,6 +197,14 @@ TEST_F(JitInferUtilsUT, graphContainsUnInferableReduceSumShouldBeSliceReducesum)
   td.SetOriginShape((GeShape({4, 5, 6})));
   inputs.emplace_back(td);
 
+  // ReduceSum+下游Abs输出→{-2}，使UseStaticShapeIfWeCan也返回UNSUPPORTED
+  for (auto &node : graph->GetDirectNode()) {
+    auto t = node->GetType();
+    if (t == "ReduceSum" || t == "Abs") {
+      node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    }
+  }
+
   std::vector<NodePtr> nodes = getPreviousNodes(graph, 6);
 
   std::vector<NodePtr> infered_nodes;
@@ -489,6 +497,17 @@ TEST_F(JitInferUtilsUT, graphContainsConstNodeWithControlEdge) {
     auto const_0 = graph->FindFirstNodeMatchType("Const");
     ASSERT_EQ(GraphUtils::AddEdge(relu_op_0->GetOutControlAnchor(), const_0->GetInControlAnchor()), ge::SUCCESS);
 
+    // Reshape shape输入dtype→INT64 + 所有有内核算子输出→{-2}
+    for (auto &node : graph->GetDirectNode()) {
+      auto t = node->GetType();
+      if (t == "Reshape") {
+        node->GetOpDesc()->MutableInputDesc(1)->SetDataType(DT_INT64);
+        node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+      } else if (t == "ReduceSum" || t == "Relu" || t == "Abs") {
+        node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+      }
+    }
+
     std::vector<NodePtr> nodes = getPreviousNodes(graph, 4);
 
     std::vector<NodePtr> infered_nodes;
@@ -577,6 +596,17 @@ TEST_F(JitInferUtilsUT, graphContainsConstNodeWithControlEdge2) {
   NodePtr const6 = const_nodes[1];
   ASSERT_EQ(GraphUtils::AddEdge(relu_node->GetOutControlAnchor(), const4->GetInControlAnchor()), ge::SUCCESS);
   ASSERT_EQ(GraphUtils::AddEdge(const4->GetOutControlAnchor(), const6->GetInControlAnchor()), ge::SUCCESS);
+
+  // Reshape shape输入dtype→INT64 + 所有有内核算子+下游无内核算子输出→{-2}
+  for (auto &node : graph->GetDirectNode()) {
+    auto t = node->GetType();
+    if (t == "Reshape") {
+      node->GetOpDesc()->MutableInputDesc(1)->SetDataType(DT_INT64);
+      node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    } else if (t == "ReduceSum" || t == "Relu" || t == "Abs") {
+      node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    }
+  }
 
   std::vector<NodePtr> nodes = getPreviousNodes(graph, 4);
 
