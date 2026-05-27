@@ -61,6 +61,8 @@ target_include_directories(tefusion_ut PRIVATE
         ${AIR_CODE_DIR}/inc/external
         ${AIR_CODE_DIR}/inc/framework
         ${AIR_CODE_DIR}/inc/graph_metadef/exe_graph
+        ${ASCEND_INSTALL_PATH}/include/exe_graph
+        ${ASCEND_INSTALL_PATH}/include/experimental/meta_def
         ${GTEST_INCLUDE}
         ${CMAKE_BINARY_DIR}/proto/tefusion_ut
         ${AIR_CODE_DIR}/compiler/opcompiler/op_compile_adapter/source
