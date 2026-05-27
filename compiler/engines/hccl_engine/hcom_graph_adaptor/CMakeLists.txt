@@ -466,6 +466,7 @@ else()
         -Wl,--as-needed
         -lpthread
         ofed_headers
+        json
     )
  
     #hcom_executor依赖的so,链接选项
@@ -517,6 +518,7 @@ else()
         -Wl,--as-needed
         -lpthread
         ofed_headers
+        json
     )
  
     #hcom_gradtune_opskernel_builder依赖的so,链接选项
@@ -542,6 +544,7 @@ else()
         -Wl,--as-needed
         -lpthread
         ofed_headers
+        json
     )
 endif()
 
