@@ -1076,6 +1076,11 @@ TEST_F(SymbolicShapeInferenceUT, InferShapeForGraphWithNodeNotSupportSymbolInfer
                                                      squared_difference_node->GetInDataAnchor(1), foo_node),
             SUCCESS);
 
+  foo_node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+  auto neg_tmp = cg->FindNode("Neg_3");
+  ASSERT_NE(neg_tmp, nullptr);
+  neg_tmp->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+
   SymbolicShapeInference ssi;
   ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
   auto foo_attr = foo_op_desc->GetOutputDesc(0).template GetAttrsGroup<SymbolicDescAttr>();
@@ -1422,6 +1427,7 @@ TEST_F(SymbolicShapeInferenceUT, TestMultiInfer2) {
   reshape_desc->AddOutputDesc("y", reshape_output_desc);
   (void)ge::AttrUtils::SetListInt(reshape_desc, "shape", shape);
   ge::NodePtr reshape_node = cg->InsertNodeBefore(matmul_node, reshape_desc);
+  reshape_node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
   auto matmul_in_anchor = matmul_node->GetInDataAnchor(1);
   auto out_anchor = matmul_in_anchor->GetPeerOutAnchor();
   EXPECT_EQ(ge::GraphUtils::InsertNodeBetweenDataAnchors(out_anchor, matmul_in_anchor, reshape_node), ge::GRAPH_SUCCESS);
@@ -2767,6 +2773,7 @@ TEST_F(SymbolicShapeInferenceUT, test_gather_symbol_infer_data_axis_unsupport) {
   ASSERT_NE(gather_v2_node, nullptr);
   auto op_desc = gather_v2_node->GetOpDesc();
   op_desc->MutableInputDesc(2)->SetDataType(DT_INT32);
+  op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
 
   SymbolicShapeInference ssi;
   ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
