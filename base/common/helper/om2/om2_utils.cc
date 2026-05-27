@@ -233,7 +233,7 @@ Status Om2Utils::CompileGeneratedCppToSo(const Om2CodegenArtifacts &artifacts, c
   std::vector<MemFdFile> cpp_files;
   MemFdFile so_file;
   MemFdFile makefile_file;
-  GE_MAKE_GUARD(memfd_cleanup, [&]() {
+  GE_MAKE_GUARD(memfd_cleanup, [=, &header_file, &cpp_files, &so_file, &makefile_file]() {
     CloseMemFdFile(header_file);
     CloseMemFdFiles(cpp_files);
     CloseMemFdFile(so_file);
