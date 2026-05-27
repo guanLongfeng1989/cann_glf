@@ -26,7 +26,7 @@ constexpr size_t DYNAMIC_HW_SIZE = 2U;
 
 namespace acl {
 // Parse batch info helper (inline implementation)
-static aclError ParseBatchInfoInline(aclmdlDesc * const modelDesc, const int32_t dynamicType,
+static aclError ParseBatchInfoInline(const aclmdlDesc * const modelDesc, const int32_t dynamicType,
                                      const std::vector<std::vector<int64_t>> &batchInfo)
 {
     const uint32_t modelId = modelDesc->modelId;
@@ -221,8 +221,8 @@ ACL_FUNC_VISIBILITY bool CheckMdlConfigHandle(const aclmdlConfigHandle *const ha
     return true;
 }
 
-ACL_FUNC_VISIBILITY aclError GetDynamicTensorInfoHelp(aclmdlDesc *const modelDesc, const int32_t dynamicType,
-                                  const std::vector<std::vector<int64_t>> &batchInfo)
+ACL_FUNC_VISIBILITY aclError GetDynamicTensorInfoHelp(const aclmdlDesc *const modelDesc, const int32_t dynamicType,
+                                                      const std::vector<std::vector<int64_t>> &batchInfo)
 {
     if (batchInfo.empty()) {
         ACL_LOG_INFO("model is not dynamic, batchInfo is empty, modelId[%u]", modelDesc->modelId);

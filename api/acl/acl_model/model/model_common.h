@@ -31,7 +31,7 @@ enum class DimsType : std::uint8_t {
 };
 
 namespace acl {
-aclError GetDynamicTensorInfoHelp(aclmdlDesc* const modelDesc, const int32_t dynamicType,
+aclError GetDynamicTensorInfoHelp(const aclmdlDesc* const modelDesc, const int32_t dynamicType,
                                   const std::vector<std::vector<int64_t>>& batchInfo);
 
 bool TransConvertTensorNameToLegal(const aclmdlDesc* const modelDesc, std::string& tensorName);
