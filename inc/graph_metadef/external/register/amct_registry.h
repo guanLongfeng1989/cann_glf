@@ -1,0 +1,47 @@
+/**
+* Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#ifndef INC_REGISTER_AMCT_REGISTRY_H_
+#define INC_REGISTER_AMCT_REGISTRY_H_
+
+#include "register/amct_interface.h"
+#include <memory>
+
+namespace ge {
+using IAmctCalibrationPtr = std::shared_ptr<IAmctCalibration>;
+
+class GeAmctRegistry {
+public:
+  ~GeAmctRegistry() = default;
+
+  static GeAmctRegistry& GetInstance();
+
+  void Register(const IAmctCalibrationPtr& calibration);
+
+  graphStatus Invoke(Graph& graph, std::map<std::string, std::string>& options) const;
+
+private:
+  GeAmctRegistry() = default;
+
+  IAmctCalibrationPtr calibration_;
+};
+
+
+class GeAmctRegistrar {
+public:
+  explicit GeAmctRegistrar(const IAmctCalibrationPtr& calibration);
+};
+
+} // namespace ge
+
+#define REG_AMCT_CALIBRATION(DERIVED) \
+  static ge::GeAmctRegistrar ge_amct_registrar##DERIVED = ge::GeAmctRegistrar(std::make_shared<DERIVED>());
+
+#endif // INC_REGISTER_AMCT_REGISTRY_H_
