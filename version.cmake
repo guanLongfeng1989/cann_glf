@@ -10,6 +10,7 @@
 
 set_cann_package(ge-executor VERSION "9.1.0")
 
+
 set_cann_build_dependencies(runtime ">=9.1")
 set_cann_build_dependencies(metadef ">=9.1")
 set_cann_build_dependencies(hcomm ">=9.1")
