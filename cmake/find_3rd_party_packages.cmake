@@ -15,16 +15,15 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
         add_cann_third_party(json)
         add_cann_third_party(zlib)
         add_cann_third_party(openssl)
-        find_package(protoc MODULE REQUIRED)
-        find_package(ascend_protobuf_shared MODULE REQUIRED)
-        find_package(ascend_protobuf_static MODULE REQUIRED)
-        find_package(SymEngine CONFIG REQUIRED)
+        add_cann_third_party(boost)
+        add_cann_third_party(symengine)
+        add_cann_third_party(protobuf)
 
         # 2. ge-executor 或 dflow-executor
         if("ge-executor" IN_LIST BUILD_COMPONENT OR "dflow-executor" IN_LIST BUILD_COMPONENT)
+            add_cann_third_party(cares)
+            add_cann_third_party(re2)
             add_cann_third_party(grpc)
-            find_package(gRPC CONFIG REQUIRED)
-            find_package(Boost CONFIG REQUIRED)
         endif()
 
         # 43. 各组件【独有】依赖
