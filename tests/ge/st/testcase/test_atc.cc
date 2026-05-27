@@ -534,6 +534,7 @@ TEST_F(AtcCommonSTest, pb_model_auto_tune_mode) {
 }
 
 TEST_F(AtcCommonSTest, pb_model_exeom_for_nano_mode) {
+  // GTEST_SKIP() << "st_ge_common拆任务导致报错，下一个pr修复";
   ReInitGe();
   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
   Mkdir(om_path.c_str());
