@@ -81,6 +81,7 @@ else()
         -Wl,--as-needed
     )
 endif()
+target_link_libraries(hcom_gradient_split_tune PRIVATE json)
 install(TARGETS hcom_gradient_split_tune
     LIBRARY DESTINATION lib  ${INSTALL_OPTIONAL}
 )
