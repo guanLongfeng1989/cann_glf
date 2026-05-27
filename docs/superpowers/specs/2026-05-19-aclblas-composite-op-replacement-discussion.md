@@ -923,17 +923,231 @@ aclrtFree(workspace);
 
 ---
 
+## 13. 方案对比：aclnn 组合方案 vs ops-blas 库
+
+在 aclblas 替换的讨论中，存在两条并行的技术路线。本节基于 `aclnn/ops-blas/` 仓库的实际代码，对两种方案进行对比分析。
+
+### 13.1 方案概述
+
+| 维度 | aclnn 组合方案 | ops-blas 库方案 |
+|------|----------------|-----------------|
+| **核心思路** | 用 aclnn 原子算子组合替代 aclblas 单次调用 | 使用独立实现的 BLAS 库，直接运行 AI Core 内核 |
+| **依赖库** | libaclnn_op_infer.so, libaclnn_math.so, libaclnn_base.so | libops_blas.so (独立编译) |
+| **头文件** | `aclnn/op_api/aclnn_matmul.h` 等 | `cann_ops_blas.h`, `cann_ops_blasLt.h` |
+| **实现方式** | 调用方组合 4 个算子 | 库内部实现 host + kernel 两段式 |
+| **内核来源** | CANN 官方预编译算子 | 自研 Ascend C AI Core 内核 |
+| **架构适配** | CANN 内部适配 | arch22 (910B) / arch35 (910C) 分别优化 |
+
+### 13.2 ops-blas 库 API 全景
+
+#### 13.2.1 cann_ops_blas.h — BLAS Level 1/2 API
+
+提供 cuBLAS 风格的 handle-based API，覆盖原 aclblas 的大部分 Level 1/2 操作：
+
+```
+// Handle 管理
+aclblasCreate / aclblasDestroy / aclblasSetStream / aclblasGetStream / aclblasSetWorkspace
+
+// Level 1 向量操作
+aclblasSdot / aclblasScopy / aclblasSasum / aclblasSnrm2 / aclblasIamax
+aclblasSscal / aclblasCsscal / aclblasCscal / aclblasSswap / aclblasCswap
+
+// Level 2 矩阵-向量操作
+aclblasSgemv 等价物：aclblasCgemv (complex), aclblasSymv, aclblasSspmv
+aclblasStrmv / aclblasCtrmv / aclblasTrsv / aclblasTpmv / aclblasTbmv
+aclblasSgbmv (General Banded Matrix-Vector)
+
+// Rank 更新
+aclblasSger / aclblasSsyr / aclblasSsyr2 / aclblasCgerc
+
+// 复数专用
+aclblasCdotu / aclblasCdotc / aclblasCaxpy / aclblasCcopy / aclblasCswap
+aclblasCsrot / aclblasCgemvBatched
+
+// 转换工具
+aclblasStpttr / aclblasStrttp (Packed ↔ Triangular)
+
+// 其他
+aclblasColwiseMul / aclblasComplexMatDot
+
+// 日志
+aclblasLoggerConfigure / aclblasSetLoggerCallback / aclblasGetLoggerCallback
+```
+
+#### 13.2.2 cann_ops_blasLt.h — cuBLASLt 风格 GEMM API
+
+提供描述符式轻量级 GEMM API，模式对标 cuBLASLt：
+
+```
+// 库管理
+aclblasLtCreate / aclblasLtDestroy / aclblasLtGetVersion / aclblasLtGetProperty
+
+// 矩阵布局描述符
+aclblasLtMatrixLayoutCreate / Destroy / SetAttribute / GetAttribute
+
+// 矩阵乘法描述符
+aclblasLtMatmulDescCreate / Destroy / SetAttribute / GetAttribute
+  - 支持 transA/transB, epilogue, bias, scale, compute input type 等属性
+
+// 偏好设置
+aclblasLtMatmulPreferenceCreate / Destroy / SetAttribute / GetAttribute
+
+// 启发式算法选择
+aclblasLtMatmulAlgoGetHeuristic (返回最优算法候选)
+
+// 执行
+aclblasLtMatmul (alpha*A*B + beta*C + epilogue)
+
+// Epilogue 支持 (20+ 种后处理)
+ACLBLASLT_EPILOGUE_DEFAULT, RELU, BIAS, RELU_BIAS, GELU, GELU_BIAS,
+SIGMOID, SWISH_EXT, CLAMP_EXT, DRELU, DGELU, BGRADA, BGRADB, ...
+```
+
+### 13.3 原 aclblas 接口到 ops-blas 的映射
+
+| 原 aclblas 接口 | ops-blas 对应 | 说明 |
+|----------------|---------------|------|
+| `aclblasGemmEx` | `aclblasLtMatmul` | 描述符式 GEMM，支持 FP16/FP32/BF16 |
+| `aclblasHgemm` | `aclblasLtMatmul` | computeType=ACLBLAS_COMPUTE_16F |
+| `aclblasS8gemm` | `aclblasLtMatmul` | computeType=ACLBLAS_COMPUTE_32I，需配 scale |
+| `aclblasGemvEx` (FP16/FP32/BF16) | **无直接对应** | 需退化为 LtMatmul(n=1) |
+| `aclblasHgemv` (FP16) | **无直接对应** | 同上 |
+| `aclblasS8gemv` (INT8) | **无直接对应** | 同上 |
+| `aclblasCreateHandleFor*` | `aclblasCreate` / `aclblasLtCreate` | 原生 handle 支持 |
+| `aclblasCgemv` (复数) | `aclblasCgemv` | ops-blas 原生复数 GEMV 接口 |
+
+**关键发现**：
+- ops-blas **有复数 GEMV** 接口（`aclblasCgemv`/`aclblasCgemvBatched`），但这是针对 `std::complex<float>` 复数运算
+- ops-blas **没有 FP16/FP32/INT8 普通 GEMV** 专用接口，GEMV 场景仍需退化到 GEMM(n=1)
+- 如果 GE 项目不涉及复数 BLAS 运算，`aclblasCgemv` 不在替换范围内
+
+### 13.4 两种方案的详细对比
+
+#### 13.4.1 GEMM 场景
+
+| 维度 | aclnn 组合方案 | ops-blas LtMatmul |
+|------|----------------|-------------------|
+| 调用次数 | 4 次（Matmul→Muls→Muls→Add） | 1 次 |
+| alpha/beta | host aclScalar | 设备指针或 host scalar（pointer_mode） |
+| 中间缓冲区 | 需 3 个 | 不需要（内部处理） |
+| workspace | 4 个独立 workspace | 1 个 |
+| Epilogue | 不支持（需额外算子） | 原生支持 20+ 种 |
+| NZ 格式 | 需 TransData 转换 | 需 TransData 转换 |
+| 累加语义 | 不支持（executor 缓存 C） | 支持（D = alpha*A*B + beta*C） |
+| 实现复杂度 | 调用方管理 | 库内部管理 |
+
+#### 13.4.2 GEMV 场景
+
+两种方案都**没有原生 GEMV 替代**：
+- **aclnn 组合方案**：aclnnMatmul(n=1)，需 unsqueeze 向量
+- **ops-blas**：无 FP16/FP32/INT8 GEMV 接口，同样需退化
+
+#### 13.4.3 INT8 场景
+
+| 维度 | aclnn 组合方案 | ops-blas LtMatmul |
+|------|----------------|-------------------|
+| 核心算子 | aclnnQuantMatmulV5 | aclblasLtMatmul (COMPUTE_32I) |
+| scale 参数 | x2Scale 必填（FLOAT32=[1], value=1.0） | MatmulDesc scale pointer |
+| 量化配置 | 需手动配 scale/offset/groupSize | 通过描述符属性配置 |
+| trans 处理 | bool transposeX1/X2 | ACLBLAS_OP_T/N 枚举 |
+
+### 13.5 ops-blas 实现模式分析
+
+#### Host/Kernel 两段式架构
+
+每个 BLAS 操作遵循统一模式：
+
+```
+*_host.cpp (Host 侧):
+  1. 参数校验 (handle, enum, 维度约束)
+  2. 非连续向量 gather (incx/incy != 1 时拷贝为连续)
+  3. 设备内存分配 (aclrtMalloc)
+  4. H2D 数据拷贝
+  5. Tiling 参数计算 (tile size, core count)
+  6. 调用 *_kernel_do() 宏
+  7. Stream 同步
+  8. D2H 结果回拷
+  9. 释放全部设备内存
+
+*_kernel.cpp (Device 侧):
+  - Ascend C AI Core 内核实现
+  - 使用 iterator 数据搬移 + compute 计算原语
+  - arch22/arch35 分别优化
+```
+
+#### Handle 内部结构
+
+```c
+struct _aclblas_handle {
+    aclrtStream stream = nullptr;
+    void *workspace = nullptr;
+    size_t workspaceSize = 0;
+};
+```
+
+与 aclblas 旧 handle 语义一致，workspace 可复用。
+
+#### BLASLt 算法缓存
+
+```cpp
+std::unordered_map<AlgoKey, CacheEntry, AlgoKeyHasher>  // max 128 entries, LRU 淘汰
+```
+
+Key = shape + types + epilogue + trans flags，避免重复启发式搜索。
+
+### 13.6 方案选择建议
+
+| 场景 | 推荐方案 | 理由 |
+|------|----------|------|
+| FP16/FP32/BF16 GEMM | **ops-blas LtMatmul** | 单次调用，支持 epilogue，无中间缓冲区 |
+| INT8 GEMM | **ops-blas LtMatmul** | 原生 INT8 支持，无需 32I compute type |
+| FP16/FP32 GEMV | **aclnn 组合方案** | ops-blas 无 GEMV 专用接口，两者都需退化 |
+| INT8 GEMV | **aclnn 组合方案** | 同上 |
+| Handle 复用场景 | **ops-blas** | 原生 handle + workspace 复用 |
+| 需要 Epilogue | **ops-blas LtMatmul** | 原生 20+ 种后处理 |
+| 最小外部依赖 | **aclnn 组合方案** | ops-blas 需额外编译集成 |
+| 快速迁移 | **aclnn 组合方案** | CANN 官方 API，无需引入新库 |
+
+### 13.7 ops-blas 方案的集成考量
+
+#### 优势
+1. **API 兼容性更好**：cuBLASLt 风格，接口签名与旧 aclblas 更接近
+2. **无中间缓冲区**：库内部处理内存管理，调用方代码简洁
+3. **Epilogue 原生支持**：ReLU/GELU/Bias 等后处理在单次调用中完成
+4. **累加语义支持**：D = alpha*A*B + beta*C 原生支持
+5. **架构适配**：arch22/arch35 分别优化，性能潜力更大
+
+#### 劣势/风险
+1. **新依赖引入**：需编译集成 libops_blas.so，增加构建复杂度
+2. **GEMV 覆盖不足**：当前无 FP16/FP32/INT8 GEMV 专用接口
+3. **成熟度**：新项目（version 1.0.0），稳定性待验证
+4. **维护成本**：自研内核 vs CANN 官方算子
+
+### 13.8 待 SE 确认事项（ops-blas 方案）
+
+1. ops-blas 库的编译集成方式与依赖管理？
+2. GEMV 场景是否计划新增专用接口？
+3. ops-blas LtMatmul 性能 vs aclnnMatmul 实测对比？
+4. arch22/arch35 适配覆盖率？是否覆盖所有目标硬件？
+5. ops-blas 的版本发布节奏与 CANN 版本的兼容性矩阵？
+6. 是否可作为 aclblas 的直接替代库（handle 语义兼容）？
+
+---
+
 ## 总结：差异项汇总表
 
-| 维度 | aclblas | aclnn 组合方案 | 影响 |
-|------|---------|---------------|------|
-| 执行模型 | 单段式（1次调用） | 四段式（4个算子） | 性能需实测 |
-| 内存管理 | 内部管理 | 调用方管理（3个中间缓冲） | 代码复杂度增加 |
-| alpha/beta | 设备指针（H2D 拷贝） | host scalar（直接传值） | 简化内存管理 |
-| trans 参数 | ACL_TRANS_* 枚举 | stride/shape 交换或 bool | 需理解 stride 语义 |
-| NZ 格式 | 支持 ACL_TRANS_NZ | 需 TransData 转换 | 性能开销 5-15% |
-| executor 复用 | Handle 完全复用 | 受限，每次重建 | 累加语义不支持 |
-| workspace | 内部处理 | 调用方管理（4个） | 内存管理复杂 |
+| 维度 | aclblas | aclnn 组合方案 | ops-blas LtMatmul |
+|------|---------|---------------|-------------------|
+| 执行模型 | 单段式（1次调用） | 四段式（4个算子） | 单段式（1次调用） |
+| 内存管理 | 内部管理 | 调用方管理（3个中间缓冲） | 内部管理 |
+| alpha/beta | 设备指针（H2D 拷贝） | host scalar（直接传值） | host/device 均可 |
+| trans 参数 | ACL_TRANS_* 枚举 | stride/shape 交换或 bool | ACLBLAS_OP_T/N 枚举 |
+| NZ 格式 | 支持 ACL_TRANS_NZ | 需 TransData 转换 | 需 TransData 转换 |
+| executor 复用 | Handle 完全复用 | 受限，每次重建 | Handle + algo cache 复用 |
+| workspace | 内部处理 | 调用方管理（4个） | 内部管理（1个） |
+| Epilogue | 不支持 | 不支持（需额外算子） | 原生支持 20+ 种 |
+| 累加语义 | 支持 C += A*B | 不支持 | 支持 |
+| 外部依赖 | acl_cblas | aclnn_op_infer + aclnn_math | ops_blas (新库) |
 
 ---
 
@@ -945,6 +1159,7 @@ aclrtFree(workspace);
 3. aclnnQuantMatmulV5 INT8 性能对比 aclblas？
 4. NZ 格式转换性能开销实测数据？
 5. GetWorkspaceSize 性能开销优化？
+6. ops-blas LtMatmul 性能 vs aclnnMatmul 实测对比？
 
 ### 功能相关
 1. executor 缓存输入 C 问题何时修复？
@@ -952,6 +1167,13 @@ aclrtFree(workspace);
 3. incx 非连续（如 -1）如何处理？
 4. ~~scale 参数如何配置（无量化场景）？~~ **已验证**：x2Scale 必填（FLOAT32=[1], value=1.0），groupSize=0
 5. transposeX bool 参数语义确认？
+
+### ops-blas 方案相关
+1. ops-blas 库的编译集成方式与依赖管理？
+2. GEMV 场景是否计划新增专用接口？
+3. arch22/arch35 适配覆盖率？
+4. ops-blas 版本发布节奏与 CANN 兼容性？
+5. 是否可作为 aclblas 的直接替代（handle 语义兼容）？
 
 ### 其他
 1. workspace 复用策略建议？
