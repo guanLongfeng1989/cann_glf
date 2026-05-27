@@ -195,6 +195,7 @@ if(BUILD_OPEN_PROJECT)
         ascend_dump
         unified_dlog
         -lpthread
+        json
     )
 
     #hcom_executor依赖的so,链接选项
@@ -234,6 +235,7 @@ if(BUILD_OPEN_PROJECT)
         hcomm
         -Wl,--as-needed
         -lpthread
+        json
     )
 
     #hcom_gradtune_opskernel_builder依赖的so,链接选项
@@ -253,6 +255,7 @@ if(BUILD_OPEN_PROJECT)
         hcomm
         -Wl,--as-needed
         -lpthread
+        json
     )
 else()
     #hcom_graph_adaptor头文件
