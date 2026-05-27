@@ -92,9 +92,10 @@ TEST_F(ExecutionOrderUT, test_has_next_ep) {
   UserGraph user_graph {0, compute_graph};
   ExecutionOrder eo(user_graph);
 
-  auto ep0 = MakeUnique<ExecutionPoint>(0, compute_graph, compute_graph);
-  auto ep1 = MakeUnique<ExecutionPoint>(1, compute_graph, compute_graph);
-  auto ep2 = MakeUnique<ExecutionPoint>(2, compute_graph, nullptr);
+  std::map<std::string, std::string> graph_options;
+  auto ep0 = MakeUnique<ExecutionPoint>(0, compute_graph, compute_graph, graph_options);
+  auto ep1 = MakeUnique<ExecutionPoint>(1, compute_graph, compute_graph, graph_options);
+  auto ep2 = MakeUnique<ExecutionPoint>(2, compute_graph, nullptr, graph_options);
 
   eo.slice_graphs_.emplace_back(std::move(ep0));
   eo.slice_graphs_.emplace_back(std::move(ep1));
