@@ -1025,8 +1025,9 @@ TEST_F(ProgramGeneratorUt, GenerateMakefile_Ok) {
 
   const std::string expected = R"(CANN_ROOT ?= $(ASCEND_HOME_PATH)
 USE_STUB_LIB ?= 0
+OM2_CXX ?= g++
 
-CXX := g++
+CXX := $(OM2_CXX)
 TARGET := libg1_om2.so
 SRC_FILES := g1_resources.cpp g1_kernel_reg.cpp g1_load_and_run.cpp g1_args_manager.cpp
 
@@ -1042,6 +1043,9 @@ ifeq ($(USE_STUB_LIB),1)
 LIB_PATH := $(CANN_ROOT)/devlib
 else
 LIB_PATH := $(CANN_ROOT)/lib64
+endif
+ifneq ($(OM2_ACL_RT_LIB_PATH),)
+LIB_PATH := $(OM2_ACL_RT_LIB_PATH)
 endif
 
 LDFLAGS := -shared -L$(LIB_PATH) -Wl,--no-as-needed -lacl_rt -Wl,--as-needed
