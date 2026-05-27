@@ -14,11 +14,13 @@
 #include "graph/graph.h"
 #include <map>
 
+namespace ge {
 class IAmctCalibration {
 public:
   virtual ~IAmctCalibration() = default;
 
-  virtual ge::graphStatus Calibrate(ge::Graph& graph, const std::map<std::string, std::string>& options) = 0;
+  virtual graphStatus Calibrate(Graph& graph, const std::map<std::string, std::string>& options) = 0;
 };
+} // namespace ge
 
 #endif // INC_EXTERNAL_AMCT_INTERFACE_H_

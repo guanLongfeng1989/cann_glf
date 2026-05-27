@@ -42,6 +42,7 @@ public:
 } // namespace ge
 
 #define REG_AMCT_CALIBRATION(DERIVED) \
-  static ge::GeAmctRegistrar ge_amct_registrar##DERIVED = ge::GeAmctRegistrar(std::make_shared<DERIVED>());
+  static __attribute__((unused)) ge::GeAmctRegistrar ge_amct_registrar##DERIVED = \
+  ge::GeAmctRegistrar(std::make_shared<DERIVED>());
 
 #endif // INC_REGISTER_AMCT_REGISTRY_H_
