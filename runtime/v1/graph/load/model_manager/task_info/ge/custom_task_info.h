@@ -60,12 +60,6 @@ class CustomTaskInfo : public TaskInfo {
 
   int64_t ParseOpIndex(const domi::TaskDef &task_def) const override;
 
-  Status GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) override;
-
-  bool IsModeB() const { return args_update_op_ != nullptr; }
-
-  ArgsUpdateSinkableOp* GetArgsUpdateOp() const { return args_update_op_; }
-
   const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const override {
     return args_allocation_results_;
   }
@@ -86,8 +80,6 @@ private:
   Status InitArgsIoAddrsUpdater();
 
   gert::KernelArgs* MallocAutoUpdateDevArgsImpl(void *host_args, size_t args_size);
-
-  graphStatus UpdateHostArgsImpl(uint64_t* active_mem_base_addr, size_t size);
 
   DavinciModel *davinci_model_{};
   uint32_t task_id_{0U};

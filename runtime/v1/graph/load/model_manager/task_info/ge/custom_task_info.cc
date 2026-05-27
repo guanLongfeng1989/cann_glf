@@ -296,79 +296,19 @@ Status CustomTaskInfo::UpdateHostArgs(void* base_addr, size_t mem_size) {
     GELOGE(FAILED, "UpdateHostArgs called on non-Mode B operator, task_id=%u", task_id_);
     return FAILED;
   }
+
   auto* active_mem_base_addr = reinterpret_cast<uint64_t*>(base_addr);
-  graphStatus ret = UpdateHostArgsImpl(active_mem_base_addr, mem_size);
-  return (ret == GRAPH_SUCCESS) ? SUCCESS : FAILED;
-}
-
-Status CustomTaskInfo::InitArgsIoAddrsUpdater() {
-  ArgsIoAddrsUpdater::OpInfo op_info{op_desc_->GetName(), op_desc_->GetType()};
-
-  if (args_update_op_ != nullptr) {
-    std::vector<uint64_t> logical_addrs;
-    logical_addrs.insert(logical_addrs.end(), input_data_addrs_.begin(), input_data_addrs_.end());
-    logical_addrs.insert(logical_addrs.end(), output_data_addrs_.begin(), output_data_addrs_.end());
-    for (const auto &ws_addr : ws_addr_deque_) {
-      logical_addrs.push_back(static_cast<uint64_t>(ws_addr));
-    }
-
-    std::vector<uint64_t> mem_types;
-    mem_types.insert(mem_types.end(), input_mem_types_.begin(), input_mem_types_.end());
-    mem_types.insert(mem_types.end(), output_mem_types_.begin(), output_mem_types_.end());
-    for (size_t i = 0U; i < ws_addr_deque_.size(); i++) {
-      mem_types.push_back(static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix));
-    }
-
-    GE_ASSERT_SUCCESS(args_io_addrs_updater_.Init(davinci_model_->GetLogicalMemAllocation(),
-                                                   logical_addrs, mem_types, op_info));
-    GELOGI("Mode B operator stored: %s", op_desc_->GetName().c_str());
-  }
-
-  return SUCCESS;
-}
-
-Status CustomTaskInfo::GetTaskArgsRefreshInfos(std::vector<TaskArgsRefreshInfo> &infos) {
-  if (args_update_op_ == nullptr) {
-    infos.clear();
-    return SUCCESS;
-  }
-
-  args_io_addrs_updater_.GenArgsRefreshInfos(infos, 0, ArgsPlacement::kArgsPlacementHbm);
-
-  if (!kernel_args_host_deque_.empty() && !kernel_args_device_deque_.empty()) {
-    uint64_t host_args_addr = reinterpret_cast<uint64_t>(kernel_args_host_deque_[0].args_data);
-    uint64_t device_args_addr = reinterpret_cast<uint64_t>(kernel_args_device_deque_[0].args_data);
-    for (size_t i = 0U; i < infos.size(); i++) {
-      infos[i].args_host_addr = host_args_addr + infos[i].args_offset;
-      infos[i].args_device_addr = device_args_addr + infos[i].args_offset;
-
-      GELOGI("[GetTaskArgsRefreshInfos] slot[%zu]: id=%u, mem_offset=0x%" PRIx64 ", "
-             "args_offset=%zu, args_host=0x%" PRIx64 ", args_dev=0x%" PRIx64,
-             i, infos[i].id, infos[i].offset, infos[i].args_offset,
-             infos[i].args_host_addr, infos[i].args_device_addr);
-    }
-  }
-
-  return SUCCESS;
-}
-
-graphStatus CustomTaskInfo::UpdateHostArgsImpl(uint64_t* active_mem_base_addr, size_t size) {
-  if (args_update_op_ == nullptr) {
-    GELOGE(GRAPH_FAILED, "UpdateHostArgs called on non-Mode B operator, task_id=%u", task_id_);
-    return GRAPH_FAILED;
-  }
-
-  if (active_mem_base_addr == nullptr || size == 0) {
-    GELOGE(GRAPH_FAILED, "active_mem_base_addr is null or size is zero, task_id=%u", task_id_);
-    return GRAPH_FAILED;
+  if (active_mem_base_addr == nullptr || mem_size == 0) {
+    GELOGE(FAILED, "active_mem_base_addr is null or mem_size is zero, task_id=%u", task_id_);
+    return FAILED;
   }
 
   std::vector<MemAllocationAndOffset> mem_allocs;
   args_io_addrs_updater_.GetArgsMemAllocationAndOffset(mem_allocs);
 
   if (mem_allocs.empty()) {
-    GELOGE(GRAPH_FAILED, "mem_allocs is empty, no I/O addresses to update, task_id=%u", task_id_);
-    return GRAPH_FAILED;
+    GELOGE(FAILED, "mem_allocs is empty, no I/O addresses to update, task_id=%u", task_id_);
+    return FAILED;
   }
 
   size_t io_index = 0;
@@ -376,10 +316,10 @@ graphStatus CustomTaskInfo::UpdateHostArgsImpl(uint64_t* active_mem_base_addr, s
     uint64_t allocation_id = mem_alloc.id;
     uint64_t offset = mem_alloc.offset;
 
-    if (allocation_id >= size) {
-      GELOGE(GRAPH_FAILED, "allocation_id %" PRIu64 " out-of-bounds (max %" PRIu64 "), io_index=%zu, task_id=%u",
-             allocation_id, size - 1, io_index, task_id_);
-      return GRAPH_FAILED;
+    if (allocation_id >= mem_size) {
+      GELOGE(FAILED, "allocation_id %" PRIu64 " out-of-bounds (max %" PRIu64 "), io_index=%zu, task_id=%u",
+             allocation_id, mem_size - 1, io_index, task_id_);
+      return FAILED;
     }
 
     uint64_t new_addr = active_mem_base_addr[allocation_id] + offset;
@@ -411,12 +351,38 @@ graphStatus CustomTaskInfo::UpdateHostArgsImpl(uint64_t* active_mem_base_addr, s
   graphStatus ret = args_update_op_->UpdateHostArgs(ctx);
 
   if (ret != GRAPH_SUCCESS) {
-    GELOGE(ret, "Operator UpdateHostArgs failed, task_id=%u", task_id_);
-    return ret;
+    GELOGE(FAILED, "Operator UpdateHostArgs failed, task_id=%u", task_id_);
+    return FAILED;
   }
 
   GELOGD("UpdateHostArgs succeeded, task_id=%u, updated %zu I/O addresses", task_id_, io_index);
-  return GRAPH_SUCCESS;
+  return SUCCESS;
+}
+
+Status CustomTaskInfo::InitArgsIoAddrsUpdater() {
+  ArgsIoAddrsUpdater::OpInfo op_info{op_desc_->GetName(), op_desc_->GetType()};
+
+  if (args_update_op_ != nullptr) {
+    std::vector<uint64_t> logical_addrs;
+    logical_addrs.insert(logical_addrs.end(), input_data_addrs_.begin(), input_data_addrs_.end());
+    logical_addrs.insert(logical_addrs.end(), output_data_addrs_.begin(), output_data_addrs_.end());
+    for (const auto &ws_addr : ws_addr_deque_) {
+      logical_addrs.push_back(static_cast<uint64_t>(ws_addr));
+    }
+
+    std::vector<uint64_t> mem_types;
+    mem_types.insert(mem_types.end(), input_mem_types_.begin(), input_mem_types_.end());
+    mem_types.insert(mem_types.end(), output_mem_types_.begin(), output_mem_types_.end());
+    for (size_t i = 0U; i < ws_addr_deque_.size(); i++) {
+      mem_types.push_back(static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix));
+    }
+
+    GE_ASSERT_SUCCESS(args_io_addrs_updater_.Init(davinci_model_->GetLogicalMemAllocation(),
+                                                   logical_addrs, mem_types, op_info));
+    GELOGI("Mode B operator stored: %s", op_desc_->GetName().c_str());
+  }
+
+  return SUCCESS;
 }
 
 REGISTER_TASK_INFO(MODEL_TASK_CUSTOM_KERNEL, CustomTaskInfo);

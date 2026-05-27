@@ -53,7 +53,7 @@ class UtestCustomTaskInfo : public testing::Test {
 
 TEST_F(UtestCustomTaskInfo, IsModeB_NullArgsUpdateOp_ReturnsFalse) {
   CustomTaskInfo task_info;
-  EXPECT_FALSE(task_info.IsModeB());
+  EXPECT_FALSE(task_info.NeedArgsRefresh());
 }
 
 TEST_F(UtestCustomTaskInfo, GetTaskID_Success) {
@@ -64,11 +64,6 @@ TEST_F(UtestCustomTaskInfo, GetTaskID_Success) {
 TEST_F(UtestCustomTaskInfo, GetStreamId_Success) {
   CustomTaskInfo task_info;
   EXPECT_EQ(task_info.GetStreamId(), 0U);
-}
-
-TEST_F(UtestCustomTaskInfo, GetArgsUpdateOp_NullWhenNotModeB) {
-  CustomTaskInfo task_info;
-  EXPECT_EQ(task_info.GetArgsUpdateOp(), nullptr);
 }
 
 TEST_F(UtestCustomTaskInfo, UpdateHostArgs_NullArgsUpdateOp_ReturnsFailed) {
@@ -329,8 +324,7 @@ TEST_F(UtestCustomTaskInfoE2E, Distribute_DetectsModeBAndSetsArgsUpdateOp) {
   EXPECT_EQ(task_info.Init(task_def, &model, args, {}, iow_addrs), SUCCESS);
   EXPECT_EQ(task_info.Distribute(), SUCCESS);
 
-  EXPECT_TRUE(task_info.IsModeB());
-  EXPECT_NE(task_info.GetArgsUpdateOp(), nullptr);
+  EXPECT_TRUE(task_info.NeedArgsRefresh());
   EXPECT_EQ(task_info.input_count_, op_desc->GetInputsSize());
   EXPECT_EQ(task_info.output_count_, op_desc->GetOutputsSize());
 
@@ -522,7 +516,7 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_FailsOnNonModeBOp) {
   EXPECT_EQ(task_info.Init(task_def, &model, args, {}, iow_addrs), SUCCESS);
   EXPECT_EQ(task_info.Distribute(), SUCCESS);
 
-  EXPECT_FALSE(task_info.IsModeB());
+  EXPECT_FALSE(task_info.NeedArgsRefresh());
 
   uint64_t active_mem_base_addr[2] = {0x1000ULL, 0x2000ULL};
   EXPECT_NE(task_info.UpdateHostArgs(active_mem_base_addr, 2), SUCCESS);
@@ -561,7 +555,7 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_FailsOnNullBaseAddrOrZeroSize) {
   EXPECT_EQ(task_info.Distribute(), SUCCESS);
 
   ASSERT_NE(op_instance, nullptr);
-  EXPECT_TRUE(task_info.IsModeB());
+  EXPECT_TRUE(task_info.NeedArgsRefresh());
 
   uint64_t valid_addr[2] = {0x1000ULL, 0x2000ULL};
   EXPECT_NE(task_info.UpdateHostArgs(nullptr, 2), SUCCESS);
@@ -600,10 +594,7 @@ TEST_F(UtestCustomTaskInfoE2E, InitArgsIoAddrsUpdater_PopulatesMemAllocationAndO
   EXPECT_EQ(task_info.Init(task_def, &model, args, {}, iow_addrs), SUCCESS);
   EXPECT_EQ(task_info.Distribute(), SUCCESS);
 
-  EXPECT_TRUE(task_info.IsModeB());
-
-  std::vector<TaskArgsRefreshInfo> infos;
-  EXPECT_EQ(task_info.GetTaskArgsRefreshInfos(infos), SUCCESS);
+  EXPECT_TRUE(task_info.NeedArgsRefresh());
 
   model.runtime_param_.mem_base = 0U;
 }
