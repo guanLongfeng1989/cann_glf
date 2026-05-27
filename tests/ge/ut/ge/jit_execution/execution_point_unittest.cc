@@ -85,7 +85,9 @@ TEST_F(ExecutionPointUT, load_guard_check_func) {
     return gert::Tensor{{{3, 2, 9}, {3, 2, 9}}, {ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ, {}},
                         gert::kOnDeviceHbm, ge::DT_FLOAT16, (void *)0x0};
   };
-  std::vector<gert::Tensor> inputs = {make_tensor(), make_tensor()};
+  std::vector<gert::Tensor> inputs;
+  inputs.push_back(make_tensor());
+  inputs.push_back(make_tensor());
   // char_t reason[1024];
   // 1 模拟断图结果
   std::map<std::string, std::string> graph_options;
