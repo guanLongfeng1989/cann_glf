@@ -369,7 +369,7 @@ TEST_F(BgInferShapeUT, InferCustomOpShapeWithoutRule) {
   auto out_shapes = InferCustomOpShape(custom_op,
       {data0_ret.out_shapes[0], data1_ret.out_shapes[0], data2_ret.out_shapes[0]}, global_data);
   ASSERT_EQ(out_shapes.size(), 1);
-  ASSERT_EQ(out_shapes[0]->GetFastNode()->GetType(), "InferCustomOpShape");
+  ASSERT_EQ(out_shapes[0]->GetFastNode()->GetType(), "InferShape");
 
   auto find_node = ge::ExecuteGraphUtils::FindFirstNodeMatchType(init_frame_->GetExecuteGraph().get(), "FindCustomOp");
   ASSERT_NE(find_node, nullptr);
@@ -408,7 +408,7 @@ TEST_F(BgInferShapeUT, InferCustomOpShapeUsesModelRegistry) {
   auto out_shapes = InferCustomOpShape(custom_op,
       {data0_ret.out_shapes[0], data1_ret.out_shapes[0], data2_ret.out_shapes[0]}, global_data);
   ASSERT_EQ(out_shapes.size(), 1);
-  ASSERT_EQ(out_shapes[0]->GetFastNode()->GetType(), "InferCustomOpShape");
+  ASSERT_EQ(out_shapes[0]->GetFastNode()->GetType(), "InferShape");
   ASSERT_NE(ge::ExecuteGraphUtils::FindFirstNodeMatchType(init_frame_->GetExecuteGraph().get(), "FindCustomOp"),
             nullptr);
   ASSERT_EQ(ge::ExecuteGraphUtils::FindFirstNodeMatchType(init_frame_->GetExecuteGraph().get(),
@@ -443,7 +443,7 @@ TEST_F(BgInferShapeUT, InferCustomOpShapeWithRulePreferShapeInferOp) {
   auto out_shapes = InferCustomOpShape(custom_op,
       {data0_ret.out_shapes[0], data1_ret.out_shapes[0], data2_ret.out_shapes[0]}, global_data);
   ASSERT_EQ(out_shapes.size(), 1);
-  ASSERT_EQ(out_shapes[0]->GetFastNode()->GetType(), "InferCustomOpShape");
+  ASSERT_EQ(out_shapes[0]->GetFastNode()->GetType(), "InferShape");
 }
 }  // namespace bg
 }  // namespace gert
