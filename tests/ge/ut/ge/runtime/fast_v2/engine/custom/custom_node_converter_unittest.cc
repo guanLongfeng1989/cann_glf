@@ -206,10 +206,8 @@ TEST_F(CustomNodeConverterUT, custom_op_convert_with_model_registry_shape_infer_
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   root_model->SetCustomOpRegistry(custom_op_registry);
-  root_model->SetUseModelCustomOpRegistry(true);
   auto global_data = GlobalDataFaker(root_model).Build();
   global_data.SetCustomOpRegistry(root_model->GetCustomOpRegistry());
-  global_data.SetUseModelCustomOpRegistry(root_model->UseModelCustomOpRegistry());
   global_data.SetExternalAllocator(nullptr, ExecuteGraphType::kInit);
   global_data.SetExternalAllocator(nullptr, ExecuteGraphType::kMain);
   bg::LowerConstDataNode(global_data);

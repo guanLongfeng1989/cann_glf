@@ -179,14 +179,6 @@ class LoweringGlobalData {
     return custom_op_registry_;
   }
 
-  void SetUseModelCustomOpRegistry(const bool use_model_custom_op_registry) {
-    use_model_custom_op_registry_ = use_model_custom_op_registry;
-  }
-
-  bool UseModelCustomOpRegistry() const {
-    return use_model_custom_op_registry_;
-  }
-
  private:
   struct HolderByGraphs {
     bg::ValueHolderPtr holders[static_cast<size_t>(ExecuteGraphType::kNum)];
@@ -215,7 +207,6 @@ class LoweringGlobalData {
   bool is_single_stream_scene_{true};
   void *host_resource_center_{nullptr};
   ge::CustomOpRegistryPtr custom_op_registry_{nullptr};
-  bool use_model_custom_op_registry_{false};
   // user set file constant device memory, key is file name
   std::map<std::string, ge::FileConstantMem> file_constant_mems_;
 };

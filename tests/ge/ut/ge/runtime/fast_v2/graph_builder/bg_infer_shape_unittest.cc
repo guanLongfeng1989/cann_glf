@@ -395,10 +395,8 @@ TEST_F(BgInferShapeUT, InferCustomOpShapeUsesModelRegistry) {
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   root_model->SetCustomOpRegistry(custom_op_registry);
-  root_model->SetUseModelCustomOpRegistry(true);
   auto global_data = GlobalDataFaker(root_model).Build();
   global_data.SetCustomOpRegistry(root_model->GetCustomOpRegistry());
-  global_data.SetUseModelCustomOpRegistry(root_model->UseModelCustomOpRegistry());
   bg::LowerConstDataNode(global_data);
   LowerInput data_input = {{}, {}, &global_data};
   auto data0_ret = LoweringDataNode(graph->FindNode("data0"), data_input);

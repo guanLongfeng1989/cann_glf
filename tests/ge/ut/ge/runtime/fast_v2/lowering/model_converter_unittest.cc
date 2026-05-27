@@ -150,17 +150,14 @@ TEST_F(ModelConverterUT, LoweringGlobalDataKeepsCustomOpRegistryAfterRootModelRe
     auto registry = std::make_shared<CustomOpRegistry>();
     registry_weak = registry;
     ge_root_model->SetCustomOpRegistry(registry);
-    ge_root_model->SetUseModelCustomOpRegistry(true);
 
     global_data.SetCustomOpRegistry(ge_root_model->GetCustomOpRegistry());
-    global_data.SetUseModelCustomOpRegistry(ge_root_model->UseModelCustomOpRegistry());
     ge_root_model.reset();
     registry.reset();
   }
 
   ASSERT_FALSE(registry_weak.expired());
   ASSERT_NE(global_data.GetCustomOpRegistry(), nullptr);
-  ASSERT_TRUE(global_data.UseModelCustomOpRegistry());
   global_data.SetCustomOpRegistry(nullptr);
   ASSERT_TRUE(registry_weak.expired());
 }
