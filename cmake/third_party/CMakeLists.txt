@@ -28,7 +28,8 @@ cmake_print_variables(USE_CXX11_ABI)
 cmake_print_variables(CMAKE_TOOLCHAIN_FILE)
 cmake_print_variables(LLVM_PATH)
 cmake_print_variables(CMAKE_MODULE_PATH)
-
+set(MY_PARAMETER "yelongjian")
+message("xxxxxxxxxxxx${MY_PARAMETER}")
 if(ENABLE_BUILD_DEVICE)
     # 非MDC编译流程
     set(USE_CXX11_ABI 0)
