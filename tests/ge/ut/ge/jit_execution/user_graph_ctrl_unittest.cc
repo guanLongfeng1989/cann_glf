@@ -124,6 +124,39 @@ class UserGraphControlUT : public testing::Test {
   }
 };
 
+/**
+ * 测试CompileGraph路径中graph_options的传递:
+ * AllNormalNodes使用动态shape {-1,-1,-1,-1}，触发is_unknown_input_shape分支
+ * 进入CompileCompleteGraph -> AddGraph with graph_options
+ * 覆盖 compile_context.cc: EpOptionsToString / Compile(ge::Tensor)
+ * 覆盖 user_graph_ctrl.cc: CompileCompleteGraph 的 graph_options 传递
+ */
+TEST_F(UserGraphControlUT, CompileGraph_WithGraphOptions_CoversCompileCompleteGraph) {
+  ModelExecutor model_executor;
+  model_executor.Initialize({}, 0);
+  GraphManager graph_manager;
+  EXPECT_EQ(graph_manager.Initialize({}, &model_executor), SUCCESS);
+  uint32_t user_graph_id = 0u;
+  auto graph = JitShareGraph::AllNormalNodes();
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
+  CompileContext compile_context(graph_manager);
+
+  std::map<std::string, std::string> graph_options;
+  graph_options["ge.inputShape"] = "1,2,3,4";
+  graph_options["ge.outputDatatype"] = "float16";
+  graph_options["ge.outputNodeName"] = "test_node";
+  graph_options["ge.exec.inputReuseMemIndexes"] = "0";
+  graph_options["custom.option"] = "test_value";
+  auto ctrl = MakeUnique<UserGraphControl>(user_graph_id, compute_graph, compile_context, graph_manager, graph_options);
+  EXPECT_NE(ctrl, nullptr);
+  EXPECT_EQ(ctrl->AddGraphInstance(), SUCCESS);
+
+  EXPECT_EQ(ctrl->CompileGraph(0), SUCCESS);
+
+  EXPECT_EQ(ctrl->Finalize(), SUCCESS);
+  EXPECT_EQ(graph_manager.Finalize(), SUCCESS);
+}
+
 TEST_F(UserGraphControlUT, AddGraphInstance_Success) {
   ModelExecutor model_executor;
   model_executor.Initialize({}, 0);

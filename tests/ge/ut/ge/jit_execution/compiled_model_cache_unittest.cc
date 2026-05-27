@@ -234,6 +234,47 @@ TEST_F(CompiledModelCacheUT, check_save_execution_point_no_ep) {
   EXPECT_EQ(ep_util.SaveExecutionPoint(cache_dir_, user_graph_key, exec_point_ptr), ge::SUCCESS);
 }
 
+/**
+ * 测试RestoreExecutionOrder中ep_option的选择逻辑:
+ * 构造带非空graph_options的ExecutionOrder，触发last_ep_options_和middle_ep_options_分支
+ * 覆盖execution_order_util.cc中RestoreExecutionOrder和execution_point_util.cc中RestoreExecutionPoint
+ */
+TEST_F(CompiledModelCacheUT, check_restore_cache_with_graph_options) {
+  auto user_graph_ptr = JitShareGraph::AllNormalNodes();
+  const auto compute_graph = GraphUtilsEx::GetComputeGraph(*user_graph_ptr);
+  OptionSetter option_setter(global_options_);
+
+  ModelExecutor model_executor;
+  model_executor.Initialize(global_options_, 0);
+  GraphManager graph_manager;
+  EXPECT_EQ(graph_manager.Initialize(global_options_, &model_executor), SUCCESS);
+  CompileContext context(graph_manager);
+  CompiledModelCache cmc(user_graph_id_, context, graph_manager);
+
+  // 使用3个EP来覆盖first/middle/last所有分支
+  SliceResultMocker mocker(user_graph_key_, 3, {2, 2, 2});
+  mocker.GenSlicingResultFiles(cache_dir_, user_graph_key_, cmc);
+
+  std::map<std::string, std::string> graph_options;
+  graph_options["ge.inputShape"] = "1,2,3,4";
+  graph_options["ge.outputDatatype"] = "float16";
+  graph_options["ge.outputNodeName"] = "test_out";
+  graph_options["custom.middle.option"] = "mid_value";
+
+  ExecutionOrder order(UserGraph{user_graph_id_, compute_graph, graph_options});
+  mocker.GenExecutionOrder(order, cmc, cache_dir_, user_graph_key_);
+  EXPECT_EQ(cmc.SaveCache(order), ge::SUCCESS);
+
+  // restore with same graph_options to cover first/middle/last_ep_options_ paths
+  ExecutionOrder order_restore(UserGraph{user_graph_id_, compute_graph, graph_options});
+  CompiledModelCache cmc_restore(user_graph_id_, context, graph_manager);
+  EXPECT_EQ(cmc_restore.RestoreCache(order_restore), ge::SUCCESS);
+
+  mocker.CheckMemObjResult(order_restore, cmc_restore);
+
+  EXPECT_EQ(graph_manager.Finalize(), ge::SUCCESS);
+}
+
 TEST_F(CompiledModelCacheUT, check_save_execution_point_no_update_ep) {
   uint32_t user_graph_id = user_graph_id_ + 2;
   const string user_graph_key = "";
