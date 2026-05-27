@@ -23,7 +23,7 @@
 #undef private
 #include "depends/mmpa/src/mmpa_stub.h"
 #include "framework/common/helper/model_helper.h"
-#include "framework/common/framework_types_internal.h"
+#include "framework/common/types.h"
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op_pull_registry.h"
 #include "securec.h"
