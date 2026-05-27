@@ -43,11 +43,11 @@ Status RunPatternFusion(GraphPtr &graph,
         GELOGD("Match result[%s] is not meet requirements, skip replace.", match_result->ToAscendString().GetString());
         continue;
       }
-      if (FusionUtils::WillCauseCycleIfFuse(match_result)) {
+    /*  if (FusionUtils::WillCauseCycleIfFuse(match_result)) {
         GELOGI("[Replace]Skip to replace match result [%s] in case of causing cycle after fusion.",
                match_result->ToAscendString().GetString());
         continue;
-      }
+      }*/
       auto boundary = match_result->ToSubgraphBoundary();
       GE_ASSERT_NOTNULL(boundary);
       const auto replacement_graph = replacement(match_result);
@@ -63,8 +63,8 @@ Status RunPatternFusion(GraphPtr &graph,
                replacement_name.GetString());
         return FAILED;
       }
-      GE_ASSERT_SUCCESS(
-          FusionUtils::UpdateToCycleDetector(GraphUtilsEx::GetComputeGraph(*graph), match_result, replacement_graph));
+/*      GE_ASSERT_SUCCESS(
+          FusionUtils::UpdateToCycleDetector(GraphUtilsEx::GetComputeGraph(*graph), match_result, replacement_graph));*/
       if (!is_changed) {
         is_changed = true;
       }
