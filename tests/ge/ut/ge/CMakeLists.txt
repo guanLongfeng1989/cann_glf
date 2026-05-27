@@ -957,6 +957,8 @@ target_link_libraries(ut_python_pass_artifact_selector_utest
     GTest::gtest
     GTest::gtest_main
     ge_common_base
+    opp_registry
+    register
 )
 
 target_link_options(ut_python_pass_artifact_selector_utest PRIVATE
