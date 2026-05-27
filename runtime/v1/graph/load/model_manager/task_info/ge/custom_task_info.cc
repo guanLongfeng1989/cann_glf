@@ -300,6 +300,8 @@ Status CustomTaskInfo::Distribute() {
   GE_ASSERT_SUCCESS(eager_execute_op_ptr->Execute(eager_context));
   GE_CHK_STATUS_RET(InsertDumpOp(kDumpOutput), "Insert custom output dump op failed, node: %s",
                     op_desc_->GetNamePtr());
+  GE_CHK_STATUS_RET(UpdateCustomDumpAddrs(input_data_addrs_, output_data_addrs_),
+                    "Update custom dump addrs failed, node: %s", op_desc_->GetNamePtr());
   GELOGI(
       "CustomTaskInfo Distribute Success, node: %s, stream_id: %u, stream: %p, task_id: %u",
       op_desc_->GetName().c_str(), stream_id_, stream_, task_id_);
