@@ -690,6 +690,7 @@ target_include_directories(ut_libge_multiparts_utest PRIVATE
     ${AIR_CODE_DIR}/tests/st/stubs
     ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
     ${ASCEND_INSTALL_PATH}/include
+    ${ASCEND_INSTALL_PATH}/include/exe_graph
     ${ASCGEN_DIR}/inc
     ${CMAKE_BINARY_DIR}/proto/data_flow_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
@@ -760,6 +761,7 @@ target_compile_definitions(ut_libge_symbol_infer_utest PRIVATE
 target_include_directories(ut_libge_symbol_infer_utest PRIVATE
         ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
         ${ASCEND_INSTALL_PATH}/include
+        ${ASCEND_INSTALL_PATH}/include/exe_graph
         ${ASCGEN_DIR}/inc
         ${METADEF_DIR}/base/registry
         ${METADEF_DIR}/register
@@ -863,6 +865,10 @@ target_link_options(ut_libge_common_utest PRIVATE
         -Wl,-Bsymbolic
         )
 
+target_include_directories(ut_libge_common_utest PRIVATE
+    ${ASCEND_INSTALL_PATH}/include/exe_graph
+)
+
 add_test(NAME ut_libge_common_utest COMMAND ut_libge_common_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_libge_common_utest.xml)
 set_tests_properties(ut_libge_common_utest PROPERTIES LABELS "ut;ge_common")
 add_test(NAME ut_libge_common_utest_st COMMAND ut_libge_common_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/st/ut_libge_common_utest.xml)
@@ -891,6 +897,7 @@ target_compile_options(ut_libge_others_utest PRIVATE ${AIR_COMMON_COMPILE_OPTION
 target_include_directories(ut_libge_others_utest PRIVATE
     ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
     ${ASCEND_INSTALL_PATH}/include
+    ${ASCEND_INSTALL_PATH}/include/exe_graph
     ${ASCGEN_DIR}/inc
 )
 
@@ -1210,7 +1217,11 @@ target_include_directories(ut_libge_distinct_load_utest PRIVATE
     ${AIR_CODE_DIR}/tests/ge/ut/ge/runtime/fast_v2
     ${AIR_CODE_DIR}/tests/depends/op_stub
     ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
-    ${ASCEND_INSTALL_PATH}/include)
+    ${ASCEND_INSTALL_PATH}/include/experiment/metadef
+    ${ASCEND_INSTALL_PATH}/include
+    ${ASCEND_INSTALL_PATH}/include/base
+    ${ASCEND_INSTALL_PATH}/include/exe_graph
+)
 
 target_link_options(ut_libge_distinct_load_utest PRIVATE
     -Wl,--disable-new-dtags
@@ -1337,6 +1348,7 @@ target_include_directories(ut_jit_execution PRIVATE
         ${ASCEND_INSTALL_PATH}/include/autofuse
         ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef
         ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph
+        ${ASCEND_INSTALL_PATH}/include/exe_graph
         ${ASCGEN_DIR}/inc
 )
 
