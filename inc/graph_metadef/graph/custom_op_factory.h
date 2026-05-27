@@ -26,6 +26,8 @@ public:
 
   static BaseCustomOp *CreateOrGetCustomOp(const AscendString &op_type);
 
+  static CustomOpRegistryPtr GetGlobalRegistryPtr();
+
   static graphStatus GetAllRegisteredOps(std::vector<AscendString> &all_registered_ops);
 
   static bool IsExistOp(const AscendString &op_type);

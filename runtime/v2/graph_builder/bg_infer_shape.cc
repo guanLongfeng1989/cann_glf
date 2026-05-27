@@ -39,12 +39,8 @@ namespace bg {
 ge::ShapeInferOp *FindShapeInferOpForLowering(const ge::AscendString &op_type,
                                               const LoweringGlobalData &global_data) {
   ge::BaseCustomOp *custom_op = nullptr;
-  if (global_data.UseModelCustomOpRegistry()) {
-    const auto &custom_op_registry = global_data.GetCustomOpRegistry();
-    custom_op = (custom_op_registry == nullptr) ? nullptr : custom_op_registry->FindCustomOp(op_type);
-  } else {
-    custom_op = ge::CustomOpFactory::CreateOrGetCustomOp(op_type);
-  }
+  const auto &custom_op_registry = global_data.GetCustomOpRegistry();
+  custom_op = (custom_op_registry == nullptr) ? nullptr : custom_op_registry->CreateOrGetCustomOp(op_type);
   return dynamic_cast<ge::ShapeInferOp *>(custom_op);
 }
 
@@ -140,11 +136,7 @@ bg::ValueHolderPtr FindCustomOpFunc(const ge::NodePtr &node, LoweringGlobalData 
       auto node_type = ValueHolder::CreateConst(node->GetTypePtr(), node->GetType().size() + 1, true);
       ge::CustomOpRegistry *custom_op_registry = global_data.GetCustomOpRegistry().get();
       auto registry_holder = ValueHolder::CreateConst(&custom_op_registry, sizeof(custom_op_registry));
-      const bool use_model_custom_op_registry = global_data.UseModelCustomOpRegistry();
-      auto use_model_registry_holder =
-          ValueHolder::CreateConst(&use_model_custom_op_registry, sizeof(use_model_custom_op_registry));
-      return {ValueHolder::CreateSingleDataOutput("FindCustomOp",
-                                                  {node_type, registry_holder, use_model_registry_holder})};
+      return {ValueHolder::CreateSingleDataOutput("FindCustomOp", {node_type, registry_holder})};
     });
   };
   return global_data.GetOrCreateUniqueValueHolder(node->GetType() + "_FindCustomOp_", builder)[0];

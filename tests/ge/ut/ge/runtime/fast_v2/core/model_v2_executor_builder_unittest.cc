@@ -161,7 +161,6 @@ TEST_F(ModelV2ExecutorBuilderUT, CustomOpRegistryKeepsAliveAfterRootModelRelease
     auto registry = std::make_shared<ge::CustomOpRegistry>();
     registry_weak = registry;
     root_model->SetCustomOpRegistry(registry);
-    root_model->SetUseModelCustomOpRegistry(true);
 
     auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("Add", false).Build();
     ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
