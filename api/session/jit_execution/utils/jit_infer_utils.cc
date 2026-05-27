@@ -31,34 +31,35 @@ namespace {
  * @param node
  * @return
  */
-bool IsUnInferedNode(const NodePtr &node) {
-  auto op_desc = node->GetOpDesc();
-  size_t empty_input_count = 0u;
-  for (size_t i = 0U; i < op_desc->GetAllInputsDescPtr().size(); ++i) {
-    auto attr = op_desc->GetInputDesc(i).GetAttrsGroup<SymbolicDescAttr>();
-    if (attr == nullptr) {
-      empty_input_count++;
-    }
-  }
-  size_t empty_output_count = 0;
+bool IsUnInferredNode(const NodePtr &node) {
+  const auto op_desc = node->GetOpDesc();
+  bool valid_output = false;
   for (size_t i = 0U; i < op_desc->GetAllOutputsDescPtr().size(); ++i) {
-    auto attr = op_desc->GetOutputDesc(i).GetAttrsGroup<SymbolicDescAttr>();
-    if (attr == nullptr) {
-      empty_output_count++;
+    if (op_desc->GetOutputDesc(i).GetAttrsGroup<SymbolicDescAttr>() != nullptr) {
+      valid_output = true;
     }
   }
-  // 算子的输出都没有符号
-  if (empty_output_count == op_desc->GetAllOutputsDescPtr().size()) {
-    // 算子的输入也没符号切到下一张图
-    if (empty_input_count != 0) {
-      return true;
-    }
-    // 算子的输入有符号，是if/case节点，且条件输入不是data，切到下一张图
-    auto cond_input = SymbolicInferUtil::GetCondInput(node);
-    if (cond_input != nullptr && !OpTypeUtils::IsDataNode(cond_input->GetType())) {
+  // 算子的任何一个输出有符号，说明推导成功，需要切到ep中执行
+  if (valid_output) {
+    GELOGD("[%s][%s] is inferred successfully.", op_desc->GetNamePtr(), op_desc->GetTypePtr());
+    return false;
+  }
+  for (size_t i = 0U; i < op_desc->GetAllInputsDescPtr().size(); ++i) {
+    // 存在空输入，说明是受上游算子影响，切到下一张图
+    if (op_desc->GetInputDesc(i).GetAttrsGroup<SymbolicDescAttr>() == nullptr) {
+      GELOGD("[%s][%s] is added to un-inferred nodes.", node->GetNamePtr(), node->GetTypePtr());
       return true;
     }
   }
+  // 所有输入都有符号，但是所有输出都没有符号
+  // if/case节点，且条件输入不是data，切到下一张图
+  auto cond_input = SymbolicInferUtil::GetCondInput(node);
+  if (cond_input != nullptr && !OpTypeUtils::IsDataNode(cond_input->GetType())) {
+    GELOGD("[%s][%s] is cond type without data input.", node->GetNamePtr(), node->GetTypePtr());
+    return true;
+  }
+  // 可能就是断点，需要放在ep中执行
+  GELOGI("[%s][%s] may be the breakpoint.", node->GetNamePtr(), node->GetTypePtr());
   return false;
 }
 }
@@ -150,12 +151,11 @@ Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph
   GE_ASSERT_SUCCESS(symbolic_shape_inference.Infer(graph));
   std::vector<NodePtr> uninfered_nodes;
   for (auto &node : graph->GetDirectNode()) {
-    if (IsUnInferedNode(node)) {
-      GELOGD("[%s][%s] add to uninfered_nodes.", node->GetNamePtr(), node->GetTypePtr());
+    if (IsUnInferredNode(node)) {
       uninfered_nodes.push_back(node);
-      continue;
+    } else {
+      infered_nodes.push_back(node);
     }
-    infered_nodes.push_back(node);
   }
   if (uninfered_nodes.size() == 1 && uninfered_nodes[0]->GetType() == "NetOutput") {
     infered_nodes.push_back(uninfered_nodes[0]);
