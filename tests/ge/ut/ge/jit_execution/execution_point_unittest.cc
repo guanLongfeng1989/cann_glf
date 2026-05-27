@@ -81,19 +81,11 @@ TEST_F(ExecutionPointUT, load_guard_check_func) {
   // 根据guard生成代码
   EXPECT_EQ(codegen.GuardFuncCodegenAndCompile(compute_graph), ge::GRAPH_SUCCESS);
 
-  gert::Tensor tensor0 = {{{3, 2, 9}, {3, 2, 9}},                      // shape
-                          {ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ, {}},  // format
-                          gert::kOnDeviceHbm,                          // placement
-                          ge::DT_FLOAT16,                              // data type
-                          (void *)0x0};
-  gert::Tensor tensor1 = {{{3, 2, 9}, {3, 2, 9}},                      // shape
-                          {ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ, {}},  // format
-                          gert::kOnDeviceHbm,                          // placement
-                          ge::DT_FLOAT16,                              // data type
-                          (void *)0x0};
-  std::vector<gert::Tensor> inputs;
-  inputs.emplace_back(std::move(tensor0));
-  inputs.emplace_back(std::move(tensor1));
+  auto make_tensor = []() {
+    return gert::Tensor{{{3, 2, 9}, {3, 2, 9}}, {ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ, {}},
+                        gert::kOnDeviceHbm, ge::DT_FLOAT16, (void *)0x0};
+  };
+  std::vector<gert::Tensor> inputs = {make_tensor(), make_tensor()};
   // char_t reason[1024];
   // 1 模拟断图结果
   std::map<std::string, std::string> graph_options;
