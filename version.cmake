@@ -8,6 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+
 set_cann_package(ge-executor VERSION "9.0.0")
 
 set_cann_build_dependencies(runtime ">=9.0")
