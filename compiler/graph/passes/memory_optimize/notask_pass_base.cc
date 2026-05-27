@@ -281,10 +281,10 @@ bool NotaskPassBase::IsUnknownShapeOp(const ge::OpDescPtr &op_desc) const {
 
 bool NotaskPassBase::OutputCheck(const ge::NodePtr &node) const {
   for (auto &output_anchor : node->GetAllOutDataAnchors()) {
-    for (size_t i = 0; i < output_anchor->GetPeerInDataAnchors().size(); i++) {
-      auto peerAnchor = output_anchor->GetPeerInDataAnchors().at(i);
+    for (size_t i = 0; i < output_anchor->GetPeerInDataAnchorsPtr().size(); i++) {
+      auto peerAnchor = output_anchor->GetPeerInDataAnchorsPtr().at(i);
       GE_ASSERT_TRUE(peerAnchor != nullptr);
-      auto next_node = peerAnchor->GetOwnerNode();
+      auto next_node = peerAnchor->GetOwnerNodeBarePtr();
       const auto output_nodes = next_node->GetOutDataNodes();
       if ((next_node->GetType() == RESHAPE) && (!output_nodes.empty())) {
         next_node = output_nodes.at(0);
@@ -374,7 +374,7 @@ void NotaskPassBase::SetNotaskAttr(const ge::NodePtr &node) const {
       continue;
     }
     auto output_idx = peer_out_anchor->GetIdx();
-    auto peer_node = peer_out_anchor->GetOwnerNode();
+    auto peer_node = peer_out_anchor->GetOwnerNodeBarePtr();
     auto output_tensor_desc = peer_node->GetOpDesc()->MutableOutputDesc(output_idx);
     if (output_tensor_desc != nullptr) {
       ge::AttrUtils::SetBool(output_tensor_desc, lock_attr_name_, false);
@@ -385,15 +385,15 @@ void NotaskPassBase::SetNotaskAttr(const ge::NodePtr &node) const {
 bool NotaskPassBase::InputCheck(const ge::NodePtr &node) {
   std::set<ge::OutDataAnchorPtr> src_anchors;
   std::set<int64_t> mem_types;
-  for (size_t i = 0U; i < node->GetAllInDataAnchors().size(); i++) {
-    const auto in_anchor = node->GetAllInDataAnchors().at(i);
+  for (size_t i = 0U; i < node->GetAllInDataAnchorsSize(); i++) {
+    const auto in_anchor = node->GetAllInDataAnchorsPtr().at(i);
     GE_CHECK_NOTNULL(in_anchor);
     const auto pre_out_anchor = in_anchor->GetPeerOutAnchor();
     if (pre_out_anchor == nullptr) {
       continue;
     }
     auto output_idx = pre_out_anchor->GetIdx();
-    auto pre_node = pre_out_anchor->GetOwnerNode();
+    auto pre_node = pre_out_anchor->GetOwnerNodeBarePtr();
     auto pre_op_desc = pre_node->GetOpDesc();
 
     if (IsScalarInput(node, i)) {
@@ -503,7 +503,7 @@ bool NotaskPassBase::IsPreNodeTypeValid(const ge::InDataAnchorPtr &in_anchor) {
 }
 
 bool NotaskPassBase::IsPreOutAnchorCanReuse(const ge::OutDataAnchorPtr out_anchor) const {
-  auto peer_node = out_anchor->GetOwnerNode();
+  auto peer_node = out_anchor->GetOwnerNodeBarePtr();
   auto output_idx = out_anchor->GetIdx();
   auto output_tensor_desc = peer_node->GetOpDesc()->MutableOutputDesc(output_idx);
   if (output_tensor_desc == nullptr) {
@@ -515,7 +515,7 @@ bool NotaskPassBase::IsPreOutAnchorCanReuse(const ge::OutDataAnchorPtr out_ancho
 }
 
 bool NotaskPassBase::IsPreOutAnchorValidMultiRef(const ge::OutDataAnchorPtr out_anchor) const {
-  auto in_anchors = out_anchor->GetPeerInDataAnchors();
+  auto in_anchors = out_anchor->GetPeerInDataAnchorsPtr();
   if (in_anchors.size() == 1U) {
     return true;
   }
@@ -592,7 +592,7 @@ void NotaskPassBase::GetFirstOutAnchorNotInRefNode(const ge::InDataAnchorPtr &in
   if (peer_out_anchor == nullptr) {
       return;
   }
-  auto peer_node = peer_out_anchor->GetOwnerNode();
+  auto peer_node = peer_out_anchor->GetOwnerNodeBarePtr();
   if (peer_node == nullptr) {
       return;
   }
