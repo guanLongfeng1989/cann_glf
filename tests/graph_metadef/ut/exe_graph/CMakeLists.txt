@@ -21,6 +21,10 @@ target_include_directories(ut_exe_graph PRIVATE
         ${CMAKE_BINARY_DIR}
         ${CMAKE_BINARY_DIR}/proto/metadef_protos
         ${METADEF_DIR}/inc/external/base
+        ${ASCEND_INSTALL_PATH}/include/experiment/metadef
+        ${ASCEND_INSTALL_PATH}/include
+        ${ASCEND_INSTALL_PATH}/include/base
+        ${ASCEND_INSTALL_PATH}/include/exe_graph
 		${AIR_CODE_DIR}/inc/framework
         )
 
