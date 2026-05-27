@@ -301,7 +301,7 @@ Status JitExecutor::Execute(UserGraphExecution &&task) {
   PrepareOutputs(*ep, *outputs, ge_tensors);
   outputs = (ep->IsLast()) ? task.rt_outputs : outputs;
   // user没有外置allcator且不是最后一张slice graph需要尝试进行output内存申请。因为子图间的output是jit内部给的，静态图场景且没有外置allocator时需要手动申请内存
-  const bool need_malloc_outputs = (!has_allocator && !ep->IsLast());
+  bool need_malloc_outputs = (!has_allocator && !ep->IsLast());
   GE_ASSERT_SUCCESS(ExecuteFirstPoint(task, stream, *outputs, ge_tensors, ep, need_malloc_outputs));
   task.load_options.clear(); // 当前load option只对第一张图有效
   if (ep == nullptr) {
@@ -314,8 +314,8 @@ Status JitExecutor::Execute(UserGraphExecution &&task) {
   while (ep != nullptr) {
     PrepareOutputs(*ep, *outputs, ge_tensors);
     outputs = (ep->IsLast()) ? task.rt_outputs : outputs;
-    const bool need_malloc_outputs_local = (!has_allocator && !ep->IsLast());
-    GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream, *inputs, *outputs, ep, need_malloc_outputs_local));
+    need_malloc_outputs = (!has_allocator && !ep->IsLast());
+    GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream, *inputs, *outputs, ep, need_malloc_outputs));
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
       GE_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((*outputs)[i], ge_tensors[i]));
     }
@@ -413,7 +413,7 @@ Status JitExecutor::Compile(const std::vector<ge::Tensor> &inputs, GuardedExecut
     GELOGI("Start to compile GEP[%u] for EP[%ld].", instance_id, gep->GetOwnerEp()->GetId());
     GE_ASSERT_TRUE(geps_to_inner_ge_graph_id_.emplace(gep, instance_id).second);
 
-    GE_ASSERT_SUCCESS(compile_context_.Compile(instance_id, gep->GetGraph(), inputs, session_id));
+    GE_ASSERT_SUCCESS(compile_context_.Compile(instance_id, gep->GetGraph(), inputs, gep->GetOwnerEp()->GetEpGraphOptions(), session_id));
     GE_ASSERT_RT_OK(aclrtSetDevice(device_id_));
     compiled_ge_graph_id_.emplace_back(instance_id);
     GE_ASSERT_TRUE(gep->SetCompiled(instance_id, gep->GetGraph()));
