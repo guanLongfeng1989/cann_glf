@@ -32,6 +32,7 @@
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op.h"
 #include "graph/custom_op_registry.h"
+#include "kernel/common_kernel_impl/infer_shape.h"
 
 namespace gert {
 namespace bg {
@@ -153,9 +154,12 @@ std::vector<ValueHolderPtr> BuildCustomOpInferShapeGraph(const ge::NodePtr &node
                                                          const std::vector<ValueHolderPtr> &input_shapes,
                                                          LoweringGlobalData &global_data) {
   auto custom_op_func = FindCustomOpFunc(node, global_data);
+  auto infer_shape_func = kernel::InferCustomOpShapeFromInput;
+  auto infer_shape_func_holder = ValueHolder::CreateConst(&infer_shape_func, sizeof(infer_shape_func));
   auto inputs = input_shapes;
   inputs.emplace_back(custom_op_func);
-  return ValueHolder::CreateDataOutput("InferCustomOpShape", inputs, node->GetAllOutDataAnchorsSize());
+  inputs.emplace_back(infer_shape_func_holder);
+  return ValueHolder::CreateDataOutput("InferShape", inputs, node->GetAllOutDataAnchorsSize());
 }
 
 /*
