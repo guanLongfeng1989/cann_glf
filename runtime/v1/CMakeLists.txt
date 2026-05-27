@@ -604,6 +604,7 @@ target_link_libraries(hybrid_executor_stub PRIVATE
     ascend_protobuf_shared_headers
     $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
     -ldl
+    ascend_protobuf
   PUBLIC
     air_headers
 )
