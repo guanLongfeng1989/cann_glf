@@ -1076,9 +1076,22 @@ TEST_F(SymbolicShapeInferenceUT, InferShapeForGraphWithNodeNotSupportSymbolInfer
                                                      squared_difference_node->GetInDataAnchor(1), foo_node),
             SUCCESS);
 
+  foo_node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+  auto neg_tmp = cg->FindNode("Neg_3");
+  ASSERT_NE(neg_tmp, nullptr);
+  // 清空所有计算节点输出OriginShape → UseStaticShapeIfWeCan全部UNSUPPORTED
+  for (auto &n : cg->GetDirectNode()) {
+    auto t = n->GetType();
+    if (!t.empty() && t != "Data" && t != "NETOUTPUT") {
+      for (size_t i = 0; i < n->GetOpDesc()->GetOutputsSize(); ++i) {
+        n->GetOpDesc()->MutableOutputDesc(i)->SetOriginShape(GeShape({-2}));
+      }
+    }
+  }
+
   SymbolicShapeInference ssi;
   ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
-  auto foo_attr = foo_op_desc->GetOutputDesc(0).template GetAttrsGroup<SymbolicDescAttr>();
+  auto foo_attr = foo_node->GetOpDesc()->GetOutputDesc(0).template GetAttrsGroup<SymbolicDescAttr>();
   ASSERT_EQ(foo_attr, nullptr);
   auto neg_node = cg->FindNode("Neg_3");
   ASSERT_NE(neg_node, nullptr);
@@ -1422,12 +1435,14 @@ TEST_F(SymbolicShapeInferenceUT, TestMultiInfer2) {
   reshape_desc->AddOutputDesc("y", reshape_output_desc);
   (void)ge::AttrUtils::SetListInt(reshape_desc, "shape", shape);
   ge::NodePtr reshape_node = cg->InsertNodeBefore(matmul_node, reshape_desc);
+  reshape_node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
   auto matmul_in_anchor = matmul_node->GetInDataAnchor(1);
   auto out_anchor = matmul_in_anchor->GetPeerOutAnchor();
   EXPECT_EQ(ge::GraphUtils::InsertNodeBetweenDataAnchors(out_anchor, matmul_in_anchor, reshape_node), ge::GRAPH_SUCCESS);
   AttrUtils::SetBool(matmul_op_desc, "transpose_x2", true);
   matmul_op_desc->MutableInputDesc(1)->SetShape(ge::GeShape(shape));
   matmul_op_desc->MutableInputDesc(1)->SetOriginShape(ge::GeShape(shape));
+  matmul_op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
 
   ExpectNodeInfo expect_node2("MatMulV2", {Symbol(128), Symbol(1)}, {}, {}, {});
   std::vector<ExpectNodeInfo> expect_node_vec2;
@@ -2767,6 +2782,7 @@ TEST_F(SymbolicShapeInferenceUT, test_gather_symbol_infer_data_axis_unsupport) {
   ASSERT_NE(gather_v2_node, nullptr);
   auto op_desc = gather_v2_node->GetOpDesc();
   op_desc->MutableInputDesc(2)->SetDataType(DT_INT32);
+  op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
 
   SymbolicShapeInference ssi;
   ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
