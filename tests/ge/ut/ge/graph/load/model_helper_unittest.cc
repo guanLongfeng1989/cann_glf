@@ -1314,14 +1314,11 @@ TEST_F(UtestModelHelper, GeRootModelCustomOpRegistryShouldBeSharedByFork) {
   auto registry = std::make_shared<CustomOpRegistry>();
   GeRootModel root_model;
   root_model.SetCustomOpRegistry(registry);
-  root_model.SetUseModelCustomOpRegistry(true);
 
   EXPECT_EQ(root_model.GetCustomOpRegistry(), registry);
-  EXPECT_TRUE(root_model.UseModelCustomOpRegistry());
   const auto forked_model = root_model.Fork();
   ASSERT_NE(forked_model, nullptr);
   EXPECT_EQ(forked_model->GetCustomOpRegistry(), registry);
-  EXPECT_TRUE(forked_model->UseModelCustomOpRegistry());
 }
 
 TEST_F(UtestModelHelper, LoadCustomOpsWithRegistryShouldNotUseGlobalFactory) {
@@ -1364,7 +1361,6 @@ TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldSkipModelRegistryWhenNoSoBins
   ModelHelper model_helper;
   EXPECT_EQ(model_helper.LoadCustomOpRegistry(load_helper, ge_root_model), SUCCESS);
   EXPECT_EQ(ge_root_model->GetCustomOpRegistry(), nullptr);
-  EXPECT_FALSE(ge_root_model->UseModelCustomOpRegistry());
 }
 
 TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldFailWhenCustomOpsExistWithoutSoBins) {
@@ -1388,7 +1384,6 @@ TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldFailWhenCustomOpsExistWithout
   ModelHelper model_helper;
   EXPECT_NE(model_helper.LoadCustomOpRegistry(load_helper, ge_root_model), SUCCESS);
   EXPECT_EQ(ge_root_model->GetCustomOpRegistry(), nullptr);
-  EXPECT_FALSE(ge_root_model->UseModelCustomOpRegistry());
 }
 
 TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldFailAndReleaseLeaseWhenPullSymbolsMissing) {

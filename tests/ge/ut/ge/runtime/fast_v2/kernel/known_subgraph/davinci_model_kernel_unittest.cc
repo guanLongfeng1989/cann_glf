@@ -78,7 +78,6 @@ class DavinciModelUt : public testing::Test {
     davinci_model_ = context_holder_with_davinci_model_.value_holder[static_cast<size_t>(kernel::DavinciModelCreateInput::kDavinciModelCreateInputEnd)].GetPointer<ge::DavinciModel>();
     EXPECT_NE(davinci_model_, nullptr);
     EXPECT_EQ(davinci_model_->GetCustomOpRegistry().get(), custom_op_registry_.get());
-    EXPECT_TRUE(davinci_model_->UseModelCustomOpRegistry());
     auto ret2 = registry.FindKernelFuncs("DavinciModelCreate")->trace_printer(context_holder_with_davinci_model_);
     EXPECT_FALSE(ret2.empty());
   }
@@ -168,8 +167,6 @@ class DavinciModelUt : public testing::Test {
     FillFileConstantVec(context);
     context.value_holder[static_cast<size_t>(kernel::DavinciModelCreateInput::kCustomOpRegistry)]
         .Set(custom_op_registry_.get(), nullptr);
-    context.value_holder[static_cast<size_t>(kernel::DavinciModelCreateInput::kUseModelCustomOpRegistry)]
-        .Set((void *)1, nullptr);
     (void)bg::ValueHolder::PopGraphFrame();
     return context;
   }

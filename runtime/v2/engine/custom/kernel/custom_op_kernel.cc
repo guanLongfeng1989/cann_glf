@@ -80,18 +80,10 @@ std::string PrintStreamIdAndTaskId() {
 ge::graphStatus FindCustomOpFunc(KernelContext *context) {
   const char *node_type = context->GetInputValue<char *>(0);
   GE_ASSERT_NOTNULL(node_type, "Failed to find custom op func, node type is nullptr");
-  const bool use_model_custom_op_registry = context->GetInputValue<bool>(2);
-  ge::BaseCustomOp *custom_op_ptr = nullptr;
-  if (use_model_custom_op_registry) {
-    auto custom_op_registry = context->GetInputValue<ge::CustomOpRegistry *>(1);
-    GE_ASSERT_NOTNULL(custom_op_registry, "Failed to find custom op func, custom op registry is nullptr.");
-    custom_op_ptr = custom_op_registry->FindCustomOp(node_type);
-    GE_ASSERT_NOTNULL(custom_op_ptr, "Failed to find custom op func for op type %s in model custom op registry.",
-                      node_type);
-  } else {
-    custom_op_ptr = ge::CustomOpFactory::CreateOrGetCustomOp(node_type);
-    GE_ASSERT_NOTNULL(custom_op_ptr);
-  }
+  auto custom_op_registry = context->GetInputValue<ge::CustomOpRegistry *>(1);
+  GE_ASSERT_NOTNULL(custom_op_registry, "Failed to find custom op func, custom op registry is nullptr.");
+  ge::BaseCustomOp *custom_op_ptr = custom_op_registry->CreateOrGetCustomOp(node_type);
+  GE_ASSERT_NOTNULL(custom_op_ptr, "Failed to find custom op func for op type %s in custom op registry.", node_type);
   auto chain = context->GetOutput(0);
   GE_ASSERT_NOTNULL(chain);
   chain->Set(custom_op_ptr, nullptr);
