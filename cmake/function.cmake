@@ -47,7 +47,7 @@ function(protobuf_generate comp c_var h_var)
     set(${c_var})
     set(${h_var})
     set(_add_target FALSE)
-    set(_protoc_grogram ${PROTOC_PROGRAM})
+    set(_protoc_grogram $<TARGET_FILE:host_protoc>)
 
     set(extra_option "")
     foreach (arg ${ARGN})
