@@ -121,7 +121,7 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 | `copy_stream_enqueue_count` | 每次执行向 copy stream 入队的 H2D 和 record event 总数 | `planned_h2d_call_count + record_event_count` | 需要受资源硬上限控制；过大时可能触发 runtime 队列或 task 资源限制。 |
 | `avg_h2d_bytes` | 平均单次 planned H2D 字节数 | `planned_total_bytes / planned_h2d_call_count` | 平均值过小表示大量小拷贝，容易被 API 调用和 event 开销抵消。 |
 
-这些指标在编译期可获得：输入大小来自模型输入描述和内存分配结果，first consumer 和 wait point 来自依赖分析，最终 stream/event/task 信息在 `RefreshRealStream` 后回填，copy group、新增 event 数、planned H2D 调用数和 copy stream 入队数量在序列化 plan 前已经确定。
+这些指标在编译期可获得：输入大小来自模型输入描述和内存分配结果，first consumer 和 wait point 来自依赖分析，最终 stream/event 信息在 `RefreshRealStream` 后回填，wait task 信息在 `ReGetTaskInfo` 补齐或更新 task def 后回填，copy group、新增 event 数、planned H2D 调用数和 copy stream 入队数量在序列化 plan 前已经确定。
 
 首期不能给出“生成 plan 必然收益”的绝对保证，因为实际收益还受用户 host 内存类型、PCIe/HCCS 带宽竞争、算子真实执行时长和运行时调度影响；其中用户 host 内存类型只有执行期才能判断。设计目标是通过保守阈值把明显不收益的模型排除掉，使生成 feature OM 的场景大概率满足：拷贝总量足够大、后续批次占比足够高、first consumer 分布足够靠后、同步开销受控。最终阈值需要用 msprof timeline 和端到端耗时做基准校准，并作为 `auto` 策略的内部实现参数固化。
 
@@ -155,7 +155,9 @@ Build:
   -> 生成 InputCopyPlanBuilder 草案和 wait point
   -> 通过 StreamAllocator 分配 event 并插入 wait 节点
   -> wait 节点参与 GenTask 和后续流拆分
-  -> RefreshRealStream 后追加 copy stream 资源并生成 InputCopyPlanDef
+  -> RefreshRealStream 后追加 copy stream 资源
+  -> ReGetTaskInfo 补齐或更新 task def
+  -> GenModelTaskDef 写入 InputCopyPlanDef
   -> 模型序列化
 
 Load:
@@ -200,6 +202,9 @@ copy stream 占用一个模型 stream id，并由加载期统一创建到 `strea
 ```text
 BuildModelForGetTask:
   AssignLogicalStreams
+    -> 常规逻辑流分配 pass
+    -> RunCustomStreamPass / MiniDAGStreamPass(dag_stream_allocator_pass.cc)
+    -> AssignAttachedStreamPass
   AssignMemory
   SetInputOutputOffset
   CompileSingleOp
@@ -214,29 +219,29 @@ GraphBuilder:
 
 本特性按两阶段接入：
 
-1. `InputCopyPlanBuilder` 草案和 wait point 请求放在 `BuildModelForGetTask` 中 `CompileSingleOp` 之后、`InsertSyncNodesByLogicStream` 之前。此时逻辑流、输入输出 offset 和算子 task 属性已基本稳定，可以分析 first consumer；analyzer 只登记外部 copy wait 请求，不直接分配 event id。
+1. `InputCopyPlanBuilder` 草案和 wait point 请求放在 `BuildModelForGetTask` 中 `CompileSingleOp` 之后、`InsertSyncNodesByLogicStream` 之前。此时完整逻辑流分配已经结束，包含 `dag_stream_allocator_pass.cc` 注册的 `MiniDAGStreamPass`；输入输出 offset 和算子 task 属性也已基本稳定，可以基于节点逻辑 stream 分析 first consumer。analyzer 只登记外部 copy wait 请求，不直接分配 event id，也不固化最终物理 stream id。
 2. 模型侧只生成 `EventWait` task，不在首版生成 H2D copy task。wait 节点必须在第一次 `GetTaskInfo` 前进入图，保证对应 task 参与正常 GenTask 和后续物理流拆分计数。
 3. 外部 copy wait 请求交给 `StreamAllocator` 统一生成 wait 节点和 event id，并标记为不可被普通同步 event 复用。这样 event id 连续性、`ATTR_MODEL_EVENT_NUM` 和现有同步节点生成流程保持一致。
 4. `RefreshRealStream` 后追加一条无模型 task 的 copy stream 资源，更新 `ATTR_MODEL_STREAM_NUM`，并在 `InputCopyPlanDef` 中记录 `copy_stream_id`。该 stream 不参与 GenTask，不进入模型 first task 绑定关系，只用于 `NnExecute` host 侧下发 H2D 和 record event。
-5. `InputCopyPlanDef` 生成放在 `RefreshRealStream` 之后、模型序列化之前。物理流拆分可能刷新 stream/event 信息，序列化 plan 时必须通过 wait 节点回查最终 event id、stream id 和 wait 节点绑定关系，并写入最终 `copy_stream_id`。
+5. `InputCopyPlanDef` 最终序列化放在 `RefreshRealStream` 之后，并在 `ReGetTaskInfo` 补齐或更新 task def 后、`GenModelTaskDef` 写入 `ModelTaskDef` 时生成。物理流拆分可能刷新 stream/event 信息，并插入新的同步节点；`ReGetTaskInfo` 会为这些新增节点补 task def，也会更新受 first/last 标记、stream 刷新等影响的 task def。序列化 plan 时必须通过 wait 节点回查最终 `event_id`、wait task 所在 `stream_id`、`wait_task_id` 和 wait 节点绑定关系，并写入最终 `copy_stream_id`。
 
-因此，wait 插入点不是逻辑流分配之前，也不是 GenTask 之后。前者会扰动流分配结果；后者会绕过流拆分的 task 计数，带来单流 task 数、`op_index`、`event_num` 与最终模型不一致的风险。copy stream 只在物理 stream 稳定后追加资源计数，不反向参与流拆分。
+因此，wait 插入点是在完整逻辑流分配之后、`InsertSyncNodesByLogicStream` 之前；不是 `dag_stream_allocator_pass.cc` 之前，也不是物理流拆分之后。前者无法拿到稳定的逻辑 consumer stream；后者会绕过 GenTask 和流拆分的 task 计数，带来单流 task 数、`op_index`、`event_num` 与最终模型不一致的风险。copy stream 只在物理 stream 稳定后追加资源计数，不反向参与流拆分。
 
 ### 功能需求
 
 #### 输入依赖分析
 
-输入：`ComputeGraph`、模型输入 index 到 Data/RefData 节点的映射、节点拓扑、节点 stream id。
+输入：`ComputeGraph`、模型输入 index 到 Data/RefData 节点的映射、节点拓扑、节点逻辑 stream id。
 
 处理：
 
 1. 从每个模型输入节点的输出 anchor 向后遍历。
 2. 对无 device task 的 GE Local/NoTask 节点、仅改元数据节点、已确认不读取输入 device 数据的透传节点继续向后追踪，不能把这类节点直接当作 first consumer。
 3. 对生成 device task 的节点，结合最终 task 信息确认该 task 是否会读取该输入数据；只要会读取，就按真实 consumer 处理。
-4. 若一个输入被多个下游节点消费，并且这些消费者落在多个 consumer stream 上，则分别找到每条 stream 上最早读取该输入的 task，并为每条 stream 生成 wait point；同一 stream 上只保留最早 consumer。
+4. 若一个输入被多个下游节点消费，并且这些消费者落在多个 consumer 逻辑 stream 上，则分别找到每条逻辑 stream 上最早读取该输入的 task，并为每条逻辑 stream 生成 wait point；同一逻辑 stream 上只保留最早 consumer。
 5. 生成 `InputCopyPlanBuilder` 草案，记录 input、目标内存 slice、拷贝批次和 wait point。
 
-输出：编译产物中的 `InputCopyPlanDef`，以及模型 task 中新增的 wait event 信息。分析结果先以 wait 节点绑定关系保存，待 `RefreshRealStream` 后再落最终 stream/event id。
+输出：wait 节点绑定关系和最终编译产物中的 `InputCopyPlanDef`。分析阶段先以 wait 节点绑定关系保存；待 `RefreshRealStream` 后回填最终 `stream_id` 和 `event_id`，再在 `ReGetTaskInfo` 补齐或更新 task def 后回填最终 `wait_task_id`。
 
 首期不按算子 type 做宽泛透传白名单。`Identity`、`Reshape` 只有在已被优化成无 device task 或明确不读输入 device 数据时才跳过；`Cast`、`Transpose` 等只要生成 device task，就按真实 consumer 处理。单输出多引用、多 stream 并发消费属于必须支持的正常一对多消费场景，不属于不支持场景。
 
@@ -366,7 +371,7 @@ new_event_count <= copy_group_count * compute_stream_num
 
 含义是：每个拷贝批次 `group` 可能被一个或多个 compute stream 首次消费；由于每个 consumer stream 需要独立 event，所以该批次新增 event 数等于这个批次涉及的去重 consumer stream 数。所有批次求和就是本特性新增 event 数。上界里 `compute_stream_num` 表示承载模型 task 的 stream 数，不包含 copy stream；一个批次最多被所有 compute stream 消费，因此得到 `copy_group_count * compute_stream_num`。
 
-编译期可以知道是否超限。原因是 wait point 在 `RefreshRealStream` 后回填最终 stream/event 信息，序列化 `InputCopyPlanDef` 前已经知道 copy group 数、每个 group 的 consumer stream 集合、已有 `ATTR_MODEL_EVENT_NUM` 和本特性新增 event 数。编译期用 `new_event_count` 以及最终 event 总数对比资源硬上限和 `auto` 内部阈值；超限时先合并相邻批次，合并后仍超限则不生成 feature OM，模型保持原有输入准备流程。
+编译期可以知道是否超限。原因是 wait point 在 `RefreshRealStream` 后已回填最终 stream/event 信息，序列化 `InputCopyPlanDef` 前已经知道 copy group 数、每个 group 的 consumer stream 集合、已有 `ATTR_MODEL_EVENT_NUM` 和本特性新增 event 数。编译期用 `new_event_count` 以及最终 event 总数对比资源硬上限和 `auto` 内部阈值；超限时先合并相邻批次，合并后仍超限则不生成 feature OM，模型保持原有输入准备流程。
 
 copy stream 上的 H2D 和 record event 不属于模型 task list，也不参与 `StreamAllocator` 基于模型 task 数的单流拆分。因此还需要单独控制每次执行在 copy stream 上的动态入队数量：
 
@@ -516,7 +521,7 @@ message InputCopyWaitPoint {
 
 编译期 `InputCopyPlanBuilder` 不作为对象跨到加载执行态：
 
-1. 编译期：`InputCopyPlanBuilder` 基于稳定后的 `ComputeGraph` 做依赖分析，请求插入 wait 节点，并在 `RefreshRealStream` 后拿到最终 event/stream 信息。
+1. 编译期：`InputCopyPlanBuilder` 基于稳定后的 `ComputeGraph` 做依赖分析，请求插入 wait 节点；在 `RefreshRealStream` 后拿到最终 event/stream 信息，在 `ReGetTaskInfo` 补齐或更新 task def 后拿到最终 wait task 信息。
 2. 序列化：只把执行需要的字段写入 `InputCopyPlanDef`，并把 copy stream 和 wait event 计入模型 stream/event 资源。该结构不保存 `NodePtr`、`OpDescPtr`、拓扑边等编译期对象。
 3. 加载期：先检查显式 required feature 标记；`DavinciModel::Init` 按 `ATTR_MODEL_STREAM_NUM` 和 `ATTR_MODEL_EVENT_NUM` 统一创建 stream/event；在 `Shrink` 释放 `GeModel` 前解析 `InputCopyPlanDef`，校验 `copy_stream_id`、`event_id` 索引，生成 `InputCopyRuntimePlan` 成员。
 4. 执行期：`DavinciModel::NnExecute` 根据用户本次传入的 host 输入地址和 `InputCopyRuntimePlan` 发起异步 H2D，并在 `stream_list_[copy_stream_id]` 上 enqueue H2D 和 record event；模型 task 中的 `EventWait` 只负责等待这些 event。
@@ -555,7 +560,7 @@ message InputCopyWaitPoint {
 
 ### 关键技术/算法
 
-输入依赖分析按 Data 输出向后遍历，找到各 compute stream 的 first consumer。分批策略优先保证正确性，再基于输入大小和 first consumer 位置决定调度批次。首期不把目标内存连续性作为合并 H2D 的依据；连续性只作为后续优化可评估信息。
+输入依赖分析按 Data 输出向后遍历，先基于逻辑 stream 找到各 consumer stream 的 first consumer，再在序列化前回填最终物理 stream 和 task 信息。分批策略优先保证正确性，再基于输入大小和 first consumer 位置决定调度批次。首期不把目标内存连续性作为合并 H2D 的依据；连续性只作为后续优化可评估信息。
 
 ### 流程设计
 
@@ -565,7 +570,9 @@ compiler:
     -> InputCopyPlanBuilder 草案
     -> 通过 StreamAllocator 插入 wait 节点
     -> GetTaskInfo 生成 EventWait task
-    -> RefreshRealStream 后追加 copy stream 资源并生成 InputCopyPlanDef
+    -> RefreshRealStream 后追加 copy stream 资源
+    -> ReGetTaskInfo 补齐或更新 task def
+    -> GenModelTaskDef 写入 InputCopyPlanDef
     -> model serialization
 
 runtime load:
