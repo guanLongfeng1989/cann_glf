@@ -39,7 +39,6 @@ TEST_F(TaskInfoUT, CustomTaskInfoDistributeDoesNotFallbackToGlobalRegistry) {
 
   DavinciModel davinci_model(0, nullptr);
   davinci_model.SetCustomOpRegistry(MakeShared<CustomOpRegistry>());
-  davinci_model.SetUseModelCustomOpRegistry(true);
   auto op_desc = MakeShared<OpDesc>("custom_task", op_type);
 
   CustomTaskInfo task_info;

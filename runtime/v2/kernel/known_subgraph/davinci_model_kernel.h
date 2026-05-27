@@ -70,7 +70,6 @@ enum class DavinciModelCreateInput {
   kFrozenInputIndicies,
   kFileConstantUserMem,
   kCustomOpRegistry,
-  kUseModelCustomOpRegistry,
   kDavinciModelCreateInputEnd
 };
 

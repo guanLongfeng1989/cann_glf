@@ -15,6 +15,7 @@
 #include "debug/ge_log.h"
 
 #include <cstdint>
+#include <memory>
 
 namespace ge {
 namespace {
@@ -22,7 +23,11 @@ thread_local uint32_t g_offline_custom_op_so_loading_depth = 0U;
 }  // namespace
 
 CustomOpRegistry &CustomOpFactory::GetGlobalRegistry() {
-  static CustomOpRegistry registry;
+  return *GetGlobalRegistryPtr();
+}
+
+CustomOpRegistryPtr CustomOpFactory::GetGlobalRegistryPtr() {
+  static CustomOpRegistryPtr registry = std::make_shared<CustomOpRegistry>();
   return registry;
 }
 

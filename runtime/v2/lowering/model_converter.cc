@@ -563,7 +563,6 @@ ge::ExecuteGraphPtr ModelConverter::ConvertGeModelToExecuteGraph(const ge::GeRoo
       BuildGlobalData(flatten_graph, std::move(nodes_to_task_defs), std::move(graph_to_static_models),
                       root_model->GetHostResourceCenterPtr().get());
   global_data.SetCustomOpRegistry(root_model->GetCustomOpRegistry());
-  global_data.SetUseModelCustomOpRegistry(root_model->UseModelCustomOpRegistry());
   global_data.SetModelWeightSize(static_cast<size_t>(require_weight_size));
   auto registries = GetModelDescHolder().GetSpaceRegistries();
   GE_ASSERT_NOTNULL(registries);

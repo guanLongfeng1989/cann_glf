@@ -205,11 +205,6 @@ bg::ValueHolderPtr CreateCustomOpRegistryHolder(LoweringGlobalData &global_data)
   return bg::ValueHolder::CreateConst(&custom_op_registry, sizeof(custom_op_registry));
 }
 
-bg::ValueHolderPtr CreateUseModelCustomOpRegistryHolder(LoweringGlobalData &global_data) {
-  const bool use_model_custom_op_registry = global_data.UseModelCustomOpRegistry();
-  return bg::ValueHolder::CreateConst(&use_model_custom_op_registry, sizeof(use_model_custom_op_registry));
-}
-
 bg::ValueHolderPtr CreateAssignWeightMemoryHolder(ge::GeModel *ge_model, LoweringGlobalData &global_data) {
   std::vector<int64_t> flatten_weight = GetFlattenOffsetInfo(ge_model);
   GE_ASSERT_TRUE(flatten_weight.size() == kFlattenKeySize);
@@ -262,7 +257,6 @@ std::vector<bg::ValueHolderPtr> CreateWorkspaceMemFromInit(LoweringGlobalData &g
 
 void AppendCustomOpRegistryInputs(std::vector<bg::ValueHolderPtr> &inputs, LoweringGlobalData &global_data) {
   inputs.emplace_back(CreateCustomOpRegistryHolder(global_data));
-  inputs.emplace_back(CreateUseModelCustomOpRegistryHolder(global_data));
 }
 
 std::vector<bg::ValueHolderPtr> CreateDavinciModelOnInitRoot(const ge::ComputeGraphPtr &graph, ge::GeModel *ge_model,

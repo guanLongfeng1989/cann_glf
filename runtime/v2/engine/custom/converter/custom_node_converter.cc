@@ -43,11 +43,8 @@ bg::ValueHolderPtr FindCustomExecutorFunc(const ge::NodePtr &node, const LowerIn
       auto node_type = bg::ValueHolder::CreateConst(node->GetTypePtr(), node->GetType().size() + 1, true);
       ge::CustomOpRegistry *custom_op_registry = lower_input.global_data->GetCustomOpRegistry().get();
       auto registry_holder = bg::ValueHolder::CreateConst(&custom_op_registry, sizeof(custom_op_registry));
-      const bool use_model_custom_op_registry = lower_input.global_data->UseModelCustomOpRegistry();
-      auto use_model_registry_holder =
-          bg::ValueHolder::CreateConst(&use_model_custom_op_registry, sizeof(use_model_custom_op_registry));
       return {bg::ValueHolder::CreateSingleDataOutput("FindCustomOp",
-                                                      {node_type, registry_holder, use_model_registry_holder})};
+                                                      {node_type, registry_holder})};
     });
   };
   return lower_input.global_data->GetOrCreateUniqueValueHolder(node->GetType() + "_FindCustomOp_", builder)[0];
