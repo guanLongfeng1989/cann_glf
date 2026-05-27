@@ -1351,20 +1351,44 @@ TEST_F(UtestModelHelper, LoadCustomOpsWithRegistryShouldNotUseGlobalFactory) {
   EXPECT_FALSE(CustomOpFactory::IsExistOp(kRegistryOnlyPortableOpTypeForModelHelper));
 }
 
-TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldAttachEmptyRegistryWhenNoSoBinsOrCustomOps) {
+TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldSkipModelRegistryWhenNoSoBinsOrCustomOps) {
   OmFileLoadHelper load_helper;
   load_helper.is_inited_ = true;
   load_helper.model_contexts_.emplace_back(OmFileContext{});
 
-  auto graph = std::make_shared<ComputeGraph>("task5_empty_custom_op_registry_graph");
+  auto graph = std::make_shared<ComputeGraph>("task5_no_custom_op_registry_graph");
   auto ge_root_model = std::make_shared<GeRootModel>();
   ASSERT_EQ(ge_root_model->Initialize(graph), SUCCESS);
   ASSERT_EQ(ge_root_model->GetCustomOpRegistry(), nullptr);
 
   ModelHelper model_helper;
   EXPECT_EQ(model_helper.LoadCustomOpRegistry(load_helper, ge_root_model), SUCCESS);
-  ASSERT_NE(ge_root_model->GetCustomOpRegistry(), nullptr);
-  EXPECT_FALSE(ge_root_model->GetCustomOpRegistry()->HasCreator(kRegistryOnlyPortableOpTypeForModelHelper));
+  EXPECT_EQ(ge_root_model->GetCustomOpRegistry(), nullptr);
+  EXPECT_FALSE(ge_root_model->UseModelCustomOpRegistry());
+}
+
+TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldFailWhenCustomOpsExistWithoutSoBins) {
+  OmFileLoadHelper load_helper;
+  load_helper.is_inited_ = true;
+
+  const auto payload = BuildExpectedCustomOpsDataForModelHelperUt(kRegistryOnlyPortableOpTypeForModelHelper,
+                                                                  kPortableKernelBinForModelHelper);
+  OmFileContext cur_ctx;
+  ModelPartition custom_partition;
+  custom_partition.type = ModelPartitionType::CUSTOM_OPS;
+  custom_partition.data = payload.data();
+  custom_partition.size = payload.size();
+  cur_ctx.partition_datas_.push_back(custom_partition);
+  load_helper.model_contexts_.push_back(cur_ctx);
+
+  auto graph = std::make_shared<ComputeGraph>("task5_custom_ops_without_so_bins_graph");
+  auto ge_root_model = std::make_shared<GeRootModel>();
+  ASSERT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+
+  ModelHelper model_helper;
+  EXPECT_NE(model_helper.LoadCustomOpRegistry(load_helper, ge_root_model), SUCCESS);
+  EXPECT_EQ(ge_root_model->GetCustomOpRegistry(), nullptr);
+  EXPECT_FALSE(ge_root_model->UseModelCustomOpRegistry());
 }
 
 TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldFailAndReleaseLeaseWhenPullSymbolsMissing) {
