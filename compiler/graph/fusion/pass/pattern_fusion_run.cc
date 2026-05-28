@@ -43,11 +43,11 @@ Status RunPatternFusion(GraphPtr &graph,
         GELOGD("Match result[%s] is not meet requirements, skip replace.", match_result->ToAscendString().GetString());
         continue;
       }
-    /*  if (FusionUtils::WillCauseCycleIfFuse(match_result)) {
+      if (FusionUtils::WillCauseCycleIfFuse(match_result)) {
         GELOGI("[Replace]Skip to replace match result [%s] in case of causing cycle after fusion.",
                match_result->ToAscendString().GetString());
         continue;
-      }*/
+      }
       auto boundary = match_result->ToSubgraphBoundary();
       GE_ASSERT_NOTNULL(boundary);
       const auto replacement_graph = replacement(match_result);
@@ -63,8 +63,10 @@ Status RunPatternFusion(GraphPtr &graph,
                replacement_name.GetString());
         return FAILED;
       }
-/*      GE_ASSERT_SUCCESS(
-          FusionUtils::UpdateToCycleDetector(GraphUtilsEx::GetComputeGraph(*graph), match_result, replacement_graph));*/
+      // ConnectionMatrixImpl::Update 不会向 name_to_index_ 注册 replacement 中的新节点，
+      // 直接复用上次的 detector 会把脏拓扑带入下一次判环。这里 reset 缓存让下一次 WillCauseCycleIfFuse 重建 detector，
+      // 待 ConnectionMatrixImpl::Update 修好后可恢复 UpdateToCycleDetector 调用以复用 detector。
+      FusionUtils::ResetCycleDetectors();
       if (!is_changed) {
         is_changed = true;
       }
