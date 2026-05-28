@@ -29,7 +29,7 @@ class DlHcclFunction {
   static DlHcclFunction &get_instance();
   HcclResult init();
   void deinit();
-  bool isLoadHcclGraphModeFunctions();
+  bool isLoadHcclGraphModeFunctions() const;
   HcclResult dlHcclAllReduce(void *sendBuf, void *recvBuf, uint64_t count, HcclDataType dataType, HcclReduceOp op,
                              HcclComm comm, aclrtStream stream);
 

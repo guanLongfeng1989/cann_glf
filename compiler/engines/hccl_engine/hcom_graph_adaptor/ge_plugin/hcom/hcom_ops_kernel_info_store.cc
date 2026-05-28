@@ -76,7 +76,7 @@ HcclResult HcomOpsKernelInfoStore::GetSupportedOP(std::vector<std::string> &hccl
   return HCCL_SUCCESS;
 }
 
-bool HcomOpsKernelInfoStore::IsOpTypeCCLTag(const std::string &opType) {
+bool HcomOpsKernelInfoStore::IsOpTypeCCLTag(const std::string &opType) const {
   return (opType == HCCL_KERNEL_OP_TYPE_BROADCAST || opType == HCCL_KERNEL_OP_TYPE_ALLREDUCE ||
           opType == HCCL_KERNEL_OP_TYPE_ALLGATHER || opType == HCCL_KERNEL_OP_TYPE_REDUCESCATTER ||
           opType == HCCL_KERNEL_OP_TYPE_REDUCE || opType == HCCL_KERNEL_OP_TYPE_ALLTOALLV ||
@@ -267,7 +267,7 @@ HcclResult HcomOpsKernelInfoStore::GetOriginalGraphShapeTypeFromTaskInfo(const g
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomOpsKernelInfoStore::GetGroupFromTaskInfo(const ge::GETaskInfo &task, std::string &sGroup) {
+HcclResult HcomOpsKernelInfoStore::GetGroupFromTaskInfo(const ge::GETaskInfo &task, std::string &sGroup) const {
   HCCL_KERNEL_INFO_PRIVATE_DEF *privateDefBuf = reinterpret_cast<HCCL_KERNEL_INFO_PRIVATE_DEF *>(task.privateDef);
   sGroup = reinterpret_cast<const char *>(privateDefBuf->group);
   HCCL_INFO("get group[%s] from task info success.", sGroup.c_str());
@@ -281,20 +281,20 @@ HcclResult HcomOpsKernelInfoStore::GetDestRankFromTaskInfo(const ge::GETaskInfo 
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomOpsKernelInfoStore::GetSrcRankFromTaskInfo(const ge::GETaskInfo &task, u32 &srcRank) {
+HcclResult HcomOpsKernelInfoStore::GetSrcRankFromTaskInfo(const ge::GETaskInfo &task, u32 &srcRank) const {
   HCCL_KERNEL_INFO_PRIVATE_DEF *privateDefBuf = reinterpret_cast<HCCL_KERNEL_INFO_PRIVATE_DEF *>(task.privateDef);
   srcRank = privateDefBuf->srcRank;
   HCCL_INFO("get src rank[%u] from task info success.", srcRank);
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomOpsKernelInfoStore::GetSrTagFromTaskInfo(const ge::GETaskInfo &task, u32 &srTag) {
+HcclResult HcomOpsKernelInfoStore::GetSrTagFromTaskInfo(const ge::GETaskInfo &task, u32 &srTag) const {
   HCCL_KERNEL_INFO_PRIVATE_DEF *privateDefBuf = reinterpret_cast<HCCL_KERNEL_INFO_PRIVATE_DEF *>(task.privateDef);
   srTag = privateDefBuf->srTag;
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomOpsKernelInfoStore::GetCommFromTaskInfo(const ge::GETaskInfo &task, int64_t &comm) {
+HcclResult HcomOpsKernelInfoStore::GetCommFromTaskInfo(const ge::GETaskInfo &task, int64_t &comm) const {
   HCCL_KERNEL_INFO_PRIVATE_DEF *privateDefBuf = reinterpret_cast<HCCL_KERNEL_INFO_PRIVATE_DEF *>(task.privateDef);
   comm = privateDefBuf->comm;
   HCCL_INFO("get COMM[%lld] from task info success.", comm);
@@ -402,7 +402,7 @@ void HcomOpsKernelInfoStore::GetAlltoAllVParams(const ge::GETaskInfo &task, uint
 }
 
 void HcomOpsKernelInfoStore::GetReduceScatterVParams(const ge::GETaskInfo &task, uintptr_t &sendBuf, void *&sendCounts,
-                                                     void *&sendDispls, uintptr_t &recvBuf, int64_t &recvCount) {
+                                                     void *&sendDispls, uintptr_t &recvBuf, int64_t &recvCount) const {
   HCCL_REDUCESCATTERV_KERNEL_INFO_PRIVATE_DEF *privateDefPtr =
       reinterpret_cast<HCCL_REDUCESCATTERV_KERNEL_INFO_PRIVATE_DEF *>(task.privateDef);
   sendCounts = privateDefPtr->paramsInfo.sendCounts;
@@ -415,7 +415,7 @@ void HcomOpsKernelInfoStore::GetReduceScatterVParams(const ge::GETaskInfo &task,
 }
 
 void HcomOpsKernelInfoStore::GetAllGatherVParams(const ge::GETaskInfo &task, uintptr_t &sendBuf, int64_t &sendCount,
-                                                 uintptr_t &recvBuf, void *&recvCounts, void *&recvDispls) {
+                                                 uintptr_t &recvBuf, void *&recvCounts, void *&recvDispls) const {
   HCCL_ALLGATHERV_KERNEL_INFO_PRIVATE_DEF *privateDefPtr =
       reinterpret_cast<HCCL_ALLGATHERV_KERNEL_INFO_PRIVATE_DEF *>(task.privateDef);
   sendCount = privateDefPtr->paramsInfo.sendCount[0];
@@ -736,7 +736,7 @@ HcclResult HcomOpsKernelInfoStore::CleanIntervalMemoryOpKernel(const ge::GETaskI
 HcclResult HcomOpsKernelInfoStore::GetCrackParamsInfoFromTaskInfo(const ge::GETaskInfo &task, uintptr_t &inputAddr,
                                                                   std::vector<std::int64_t> &crackAddr,
                                                                   std::vector<std::int64_t> &crackSize, size_t crackNum,
-                                                                  size_t privateDefBufSize, u64 inputOffset) {
+                                                                  size_t privateDefBufSize, u64 inputOffset) const {
   // 得到缝隙的offset和size
   std::vector<std::int64_t> crackOffset(crackNum);
   CHK_SAFETY_FUNC_RET(memcpy_s(crackOffset.data(), crackNum * sizeof(int64_t),
@@ -773,7 +773,7 @@ HcclResult HcomOpsKernelInfoStore::CleanIntervalMemory(const char *tag, std::vec
 }
 
 HcclResult HcomOpsKernelInfoStore::TbeCleanIntervalMemory(std::vector<std::int64_t> &crackAddr,
-                                                          std::vector<std::int64_t> &crackSize, rtStream_t stream) {
+                                                          std::vector<std::int64_t> &crackSize, rtStream_t stream) const {
   HCCL_DEBUG("Enter--para: crackAddr[%p], crackSize[%p], crackAddr.size[%d], crackSize.size[%d].", crackAddr.data(),
              crackSize.data(), crackAddr.size(), crackSize.size());
 
@@ -885,7 +885,7 @@ HcclResult HcomOpsKernelInfoStore::HcomAllReduceOpKernel(const ge::GETaskInfo &t
 }
 
 HcclResult HcomOpsKernelInfoStore::CheckTensorNumAndTensorSize(const ge::GETaskInfo &task, u64 count, u32 unitSize,
-                                                               u64 commInputSize) {
+                                                               u64 commInputSize) const {
   HCCL_KERNEL_INFO_PRIVATE_DEF *privateDefBuf = reinterpret_cast<HCCL_KERNEL_INFO_PRIVATE_DEF *>(task.privateDef);
   size_t tensorNum = privateDefBuf->tensorNum;
   if (tensorNum > 1 && ((count * unitSize) > commInputSize)) {
@@ -1359,7 +1359,7 @@ HcclResult HcomOpsKernelInfoStore::RefreshAllgatherOutputAddr(DevType deviceType
 }
 
 HcclResult HcomOpsKernelInfoStore::GetHcomOutCCLbufferSize(u64 &commOutputSize, u32 shapeType, const int64_t &hcomComm,
-                                                           const std::string &sGroup) {
+                                                           const std::string &sGroup) const {
   HCCL_DEBUG("[GetHcomOutCCLbufferSize] shapeType[%u]", shapeType);
   void *commOutputPtr = nullptr;
   if (hcomComm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
@@ -1381,7 +1381,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcomOutCCLbufferSize(u64 &commOutputSize, 
 }
 
 HcclResult HcomOpsKernelInfoStore::GetHcomInCCLbufferSize(u64 &commInputSize, u32 shapeType, const int64_t &hcomComm,
-                                                          const std::string &sGroup) {
+                                                          const std::string &sGroup) const {
   HCCL_DEBUG("[GetHcomInCCLbufferSize] shapeType[%u]", shapeType);
   void *commInputPtr = nullptr;
   if (hcomComm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
@@ -2346,7 +2346,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcomAlltoallVOpMemSize(u32 shapeType, cons
                                                              const int64_t &hcomComm, const std::string &sGroup,
                                                              HcclDataType sendType, HcclDataType recvType,
                                                              void *sendCounts, void *sendDispls, void *recvCounts,
-                                                             void *recvDispls, u64 &inputMemSize, u64 &outputMemSize) {
+                                                             void *recvDispls, u64 &inputMemSize, u64 &outputMemSize) const {
   HCCL_DEBUG("[GetHcomAlltoallVOpMemSize] sCollectiveType[%s]", sCollectiveType.c_str());
   CHK_PRT_RET((shapeType != ORIGINAL_GRAPH_UNKNOWNSHAPE_TYPE), HCCL_DEBUG("No need to get op MemSize"), HCCL_SUCCESS);
 
@@ -2382,7 +2382,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcomAlltoallVCOpMemSize(u32 shapeType, con
                                                               const int64_t &hcomComm, const std::string &sGroup,
                                                               HcclDataType sendType, HcclDataType recvType,
                                                               void *sendCountMatrix, u64 &inputMemSize,
-                                                              u64 &outputMemSize) {
+                                                              u64 &outputMemSize) const {
   HCCL_DEBUG("[GetHcomAlltoallVCOpMemSize] sCollectiveType[%s]", sCollectiveType.c_str());
   CHK_PRT_RET((shapeType != ORIGINAL_GRAPH_UNKNOWNSHAPE_TYPE), HCCL_DEBUG("No need to get op MemSize"), HCCL_SUCCESS);
 
@@ -2418,7 +2418,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcomAlltoallVCOpMemSize(u32 shapeType, con
 HcclResult HcomOpsKernelInfoStore::GetHcomOpMemSize(u32 shapeType, const std::string &sCollectiveType,
                                                     const int64_t &hcomComm, const std::string &sGroup,
                                                     HcclDataType dataType, u64 count, u64 &inputMemSize,
-                                                    u64 &outputMemSize) {
+                                                    u64 &outputMemSize) const {
   CHK_PRT_RET((shapeType != ORIGINAL_GRAPH_UNKNOWNSHAPE_TYPE), HCCL_DEBUG("No need to get op MemSize"), HCCL_SUCCESS);
 
   u32 dataTypeSize;
@@ -2454,7 +2454,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcomOpMemSize(u32 shapeType, const std::st
 }
 
 HcclResult HcomOpsKernelInfoStore::GetHcomOpMemSize(u32 shapeType, const std::string &sCollectiveType,
-                                                    HcclDataType dataType, u64 count, u64 &inputMemSize) {
+                                                    HcclDataType dataType, u64 count, u64 &inputMemSize) const {
   CHK_PRT_RET(sCollectiveType != HCCL_KERNEL_OP_TYPE_BROADCAST,
               HCCL_ERROR("[Get][HcomOpMemSize]do not support the communication type[%s]", sCollectiveType.c_str()),
               HCCL_E_PARA);
@@ -2467,7 +2467,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcomOpMemSize(u32 shapeType, const std::st
 }
 
 HcclResult HcomOpsKernelInfoStore::GetCommCCLBuf(u32 shapeType, const int64_t &hcomComm, const std::string &sGroup,
-                                                 void *&commInputPtr, void *&commOutputPtr) {
+                                                 void *&commInputPtr, void *&commOutputPtr) const {
   HCCL_DEBUG("[GetCommCCLBuf] shapeType[%u]", shapeType);
   u64 commInputSize = 0;
   u64 commOutputSize = 0;
@@ -2486,7 +2486,7 @@ HcclResult HcomOpsKernelInfoStore::GetCommCCLBuf(u32 shapeType, const int64_t &h
 }
 
 HcclResult HcomOpsKernelInfoStore::CheckOutputMemSize(u32 shapeType, const int64_t &hcomComm, const std::string &sGroup,
-                                                      u64 outputMemSize) {
+                                                      u64 outputMemSize) const {
   CHK_PRT_RET(shapeType != ORIGINAL_GRAPH_UNKNOWNSHAPE_TYPE, HCCL_INFO("not need to check output mem size"),
               HCCL_SUCCESS);
 
@@ -2516,7 +2516,7 @@ HcclResult HcomOpsKernelInfoStore::CheckOutputMemSize(u32 shapeType, const int64
 
 HcclResult HcomOpsKernelInfoStore::GetCommCCLBuf(u32 shapeType, const std::string &sCollectiveType,
                                                  const int64_t &hcomComm, const std::string &sGroup,
-                                                 void *&commInputPtr) {
+                                                 void *&commInputPtr) const {
   HCCL_DEBUG("[Get][CommCCLBuf] shapeType[%u]", shapeType);
   CHK_PRT_RET(sCollectiveType != HCCL_KERNEL_OP_TYPE_BROADCAST,
               HCCL_ERROR("[Get][CommCCLBuf]do not support the communication type[%s]", sCollectiveType.c_str()),
@@ -2536,7 +2536,7 @@ HcclResult HcomOpsKernelInfoStore::GetCommCCLBuf(u32 shapeType, const std::strin
 
 HcclResult HcomOpsKernelInfoStore::SetWorkspaceResourceFromtagVec(const ge::GETaskInfo &task, const char *group,
                                                                   const std::vector<std::string> &tagVec, void *memPtr,
-                                                                  u64 maxSize) {
+                                                                  u64 maxSize) const {
   for (u32 loopTime = 0; loopTime < tagVec.size(); loopTime++) {
     CHK_RET(SetWorkspaceResource(tagVec[loopTime], group, task.kernelHcclInfo[0].hcclStreamList, memPtr, maxSize));
     HCCL_INFO("load task: tag[%s] sub stream size is %u,size is %llu bytes.", (tagVec[loopTime]).c_str(),
@@ -2897,7 +2897,7 @@ HcclResult HcomOpsKernelInfoStore::RefreshOutputAddr(DevType deviceType, u32 sha
 }
 
 HcclResult HcomOpsKernelInfoStore::SaveReduceDumpTask(std::vector<ge::HcclDumpInfo> &geDumpInfo,
-                                                      std::vector<hccl::HcclDumpInfo> &dumpInfo) {
+                                                      std::vector<hccl::HcclDumpInfo> &dumpInfo) const {
   geDumpInfo.resize(dumpInfo.size());
   for (u32 index = 0; index < dumpInfo.size(); index++) {
     geDumpInfo[index].task_id = dumpInfo[index].task_id;
@@ -2913,7 +2913,7 @@ HcclResult HcomOpsKernelInfoStore::SaveReduceDumpTask(std::vector<ge::HcclDumpIn
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomOpsKernelInfoStore::ConfigHcclDumpDebugMode() {
+HcclResult HcomOpsKernelInfoStore::ConfigHcclDumpDebugMode() const {
   // 该接口通过key值，获取ge session级别option的value
   std::string dumpDebugValue;
   bool dumpDebug;
@@ -2936,12 +2936,12 @@ HcclResult HcomOpsKernelInfoStore::ConfigHcclDumpDebugMode() {
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomOpsKernelInfoStore::InitHcom() {
+HcclResult HcomOpsKernelInfoStore::InitHcom() const {
   return HcomInitialize();
 }
 
 HcclResult HcomOpsKernelInfoStore::GetJsonProperty(const nlohmann::json &obj, const char *propName,
-                                                   nlohmann::json &propValue) {
+                                                   nlohmann::json &propValue) const {
   /* 查找json对象中是否有该属性, 不存在的属性不能直接访问 */
   if (obj.find(propName) == obj.end()) {
     HCCL_WARNING("json object has no property called %s", propName);
@@ -2954,7 +2954,7 @@ HcclResult HcomOpsKernelInfoStore::GetJsonProperty(const nlohmann::json &obj, co
 }
 
 HcclResult HcomOpsKernelInfoStore::GetJsonArrayMemberProperty(const nlohmann::json &obj, const u32 index,
-                                                              const char *propName, u32 &propValue) {
+                                                              const char *propName, u32 &propValue) const {
   if (!obj.is_array() || index >= obj.size()) {
     HCCL_ERROR("[Get][JsonArrayMemberProperty]errNo[0x%016llx] index[%u] is out of json object range",
                HCOM_ERROR_CODE(HCCL_E_NOT_FOUND), index);
@@ -3024,7 +3024,7 @@ HcclResult HcomOpsKernelInfoStore::TransfromRealRankId(const ge::GETaskInfo &tas
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomOpsKernelInfoStore::CheckOfflineDevTypeIsSame(const ge::GETaskInfo &task) {
+HcclResult HcomOpsKernelInfoStore::CheckOfflineDevTypeIsSame(const ge::GETaskInfo &task) const {
   HCCL_KERNEL_INFO_PRIVATE_DEF *privateDefBuf = reinterpret_cast<HCCL_KERNEL_INFO_PRIVATE_DEF *>(task.privateDef);
   HCCL_DEBUG("[CheckOfflineDevTypeIsSame] isOfflineComp[%u] devType[%u]", privateDefBuf->isOfflineComp,
              privateDefBuf->devType);
@@ -3039,7 +3039,7 @@ HcclResult HcomOpsKernelInfoStore::CheckOfflineDevTypeIsSame(const ge::GETaskInf
   return HCCL_SUCCESS;
 }
 
-bool HcomOpsKernelInfoStore::IsRefresh(ge::GETaskInfo &task, const std::string &opType, u32 shapeType) {
+bool HcomOpsKernelInfoStore::IsRefresh(ge::GETaskInfo &task, const std::string &opType, u32 shapeType) const {
   // gather broadcast alltoall alltoallv暂不支持按照needRefrsh变量刷新
   if (opType == HCCL_KERNEL_OP_TYPE_ALLREDUCE || opType == HCCL_KERNEL_OP_TYPE_ALLGATHER ||
       opType == HCCL_KERNEL_OP_TYPE_REDUCESCATTER || opType == HCCL_KERNEL_OP_TYPE_REDUCE ||
@@ -3460,7 +3460,7 @@ HcclResult HcomOpsKernelInfoStore::GetDataTypeFromTaskInfo(const ge::GETaskInfo 
 }
 
 HcclResult HcomOpsKernelInfoStore::SetGlobalWorkSpace(const int64_t &hcomComm, const string &sGroup,
-                                                      std::vector<void *> globalWorkSpaceAddr) {
+                                                      std::vector<void *> globalWorkSpaceAddr) const {
   void **globalWorkSpaceAddrPtr = static_cast<void **>(globalWorkSpaceAddr.data());
   if (hcomComm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
     CHK_RET(HcomSetGlobalWorkSpace(sGroup.c_str(), globalWorkSpaceAddrPtr, globalWorkSpaceAddr.size()));
@@ -3525,7 +3525,7 @@ HcclResult HcomOpsKernelInfoStore::CleanInterMemory(std::vector<std::int64_t> &c
   }
 
   // 非32B对齐的缝隙用D2D的memcpy做清零，并且从vector中剔除
-  for (int i = 0; i < (int)crackSize.size(); i++) {
+  for (int i = 0; i < static_cast<int>(crackSize.size()); i++) {
     if (crackSize[i] >= 0 && crackSize[i] % CRACK_MEMORY_SIZE != 0) {
       // 缝隙大小不为0时，D2Dmemcopy做清零
       if (crackSize[i] != 0) {
