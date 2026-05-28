@@ -85,7 +85,7 @@ run 包已包含 GE Python 运行时所需的 `ge_py` wheel，本节不需要再
 
 ## 预期日志
 
-运行成功后，日志中会出现类似输出：
+运行成功后，日志中会出现类似输出(input_0名字实际可能有区别)：
 
 ```text
 [PythonAddZeroConstValueMatchPass] matched=PythonAddZeroConstValueMatchPass_add_zero_pattern captured=input_0:0
