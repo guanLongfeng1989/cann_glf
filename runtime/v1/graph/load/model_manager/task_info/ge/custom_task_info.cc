@@ -209,8 +209,7 @@ Status CustomTaskInfo::Distribute() {
   std::vector<void*> additional_inputs = {sink_only_allocator_.get(), stream_, args_handler_.get()};
 
   std::vector<void*> additional_outputs;
-  additional_outputs.push_back(&ws_deque_);
-  additional_outputs.push_back(&ws_addr_deque_);
+  additional_outputs.push_back(&ws_vec_);
 
   eager_context_holder_ = gert::KernelRunContextBuilder()
       .Inputs(GetHoldersRawPtr(inputs_holder_))
@@ -366,14 +365,14 @@ Status CustomTaskInfo::InitArgsIoAddrsUpdater() {
     std::vector<uint64_t> logical_addrs;
     logical_addrs.insert(logical_addrs.end(), input_data_addrs_.begin(), input_data_addrs_.end());
     logical_addrs.insert(logical_addrs.end(), output_data_addrs_.begin(), output_data_addrs_.end());
-    for (const auto &ws_addr : ws_addr_deque_) {
-      logical_addrs.push_back(static_cast<uint64_t>(ws_addr));
+    for (void *ws_ptr : ws_vec_) {
+      logical_addrs.push_back(reinterpret_cast<uint64_t>(static_cast<gert::GertMemBlock*>(ws_ptr)->GetAddr()));
     }
 
     std::vector<uint64_t> mem_types;
     mem_types.insert(mem_types.end(), input_mem_types_.begin(), input_mem_types_.end());
     mem_types.insert(mem_types.end(), output_mem_types_.begin(), output_mem_types_.end());
-    for (size_t i = 0U; i < ws_addr_deque_.size(); i++) {
+    for (size_t i = 0U; i < ws_vec_.size(); i++) {
       mem_types.push_back(static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix));
     }
 

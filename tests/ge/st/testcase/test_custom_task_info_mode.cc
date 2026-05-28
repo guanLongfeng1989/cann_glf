@@ -51,18 +51,17 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
   }
   
   graphStatus UpdateHostArgs(gert::UpdateArgsContext* ctx) override {
-    auto input_addr = ctx->GetInputTensorAddr(0);
-    auto output_addr = ctx->GetOutputTensorAddr(0);
-    
-    void* host_buf = ctx->GetHostArgsBuffer();
-    size_t host_size = ctx->GetHostArgsSize();
-    
-    if (host_buf != nullptr && host_size >= sizeof(uint64_t) * 2) {
-      uint64_t* args = static_cast<uint64_t*>(host_buf);
-      args[0] = input_addr;
-      args[1] = output_addr;
+    const auto* input_tensor = ctx->GetInputTensor(0);
+    const auto* output_tensor = ctx->GetOutputTensor(0);
+    const auto* host_args = ctx->GetKernelArgs(gert::Placement::kPlacementHost, 0);
+
+    if (host_args != nullptr && host_args->args_size >= sizeof(uint64_t) * 2 &&
+        input_tensor != nullptr && output_tensor != nullptr) {
+      auto* args = static_cast<uint64_t*>(host_args->args_data);
+      args[0] = reinterpret_cast<uint64_t>(input_tensor->GetData());
+      args[1] = reinterpret_cast<uint64_t>(output_tensor->GetData());
     }
-    
+
     return GRAPH_SUCCESS;
   }
 };

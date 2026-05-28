@@ -26,6 +26,7 @@
 #include "graph/custom_op.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include <deque>
+#include <vector>
 #include "framework/runtime/args_handler.h"
 
 namespace ge {
@@ -104,8 +105,7 @@ private:
   std::deque<gert::KernelArgs> kernel_args_host_deque_;
   std::deque<gert::KernelArgs> kernel_args_device_deque_;
   std::vector<ArgsAllocationResult> args_allocation_results_;
-  std::deque<void *> ws_deque_;
-  std::deque<uintptr_t> ws_addr_deque_;
+  std::vector<void *> ws_vec_;
   std::vector<std::unique_ptr<uint8_t[]>> inputs_holder_;
   std::vector<std::unique_ptr<uint8_t[]>> outputs_holder_;
 };

@@ -112,7 +112,7 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
 
   auto additional_output_start = GetAdditionalOutputStartIndex();
   GE_ASSERT_TRUE(additional_output_start >= 0);
-  auto memory_vec = GetOutputPointer<std::deque<GertMemBlock *>>(
+  auto memory_vec = GetOutputPointer<std::vector<GertMemBlock *>>(
       static_cast<size_t>(additional_output_start) + static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
   GE_ASSERT_NOTNULL(memory_vec);
 
@@ -120,7 +120,7 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
   GE_ASSERT_TRUE(!ge::RoundUpOverflow(size, kMemAlignment, aligned_size));
   auto mem_block = gert_allocator->Malloc(aligned_size);
   GE_ASSERT_NOTNULL(mem_block);
-  (void)memory_vec->emplace_back(mem_block);
+  memory_vec->emplace_back(mem_block);
   return mem_block->GetAddr();
 }
 
