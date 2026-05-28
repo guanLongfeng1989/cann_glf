@@ -1,0 +1,1166 @@
+[33m3a6e8611[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mpackage_remove_llmdatadist_v1[m[33m)[m Revert "remove llmdatadist V1"
+[33m11da9239[m Revert "update docs"
+[33m0132d4d2[m Revert "fix doc"
+[33m9309fbd0[m[33m ([m[1;31morigin/package_remove_llmdatadist_v1[m[33m)[m fix doc
+[33mee556229[m update docs
+[33m975735a0[m remove llmdatadist V1
+[33m28338d0a[m[33m ([m[1;31morigin/master[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mmaster[m[33m)[m !2675 merge develop into master
+[33md124e6f9[m 【PR】: 回退Comparev2修改
+[33md361834b[m 【feat】: 移除VF融合中compare与select/where必须成对且类型相同的限制
+[33m87e935b9[m 【PR】: [feat] add loop reorder for "BA" graph
+[33m9308c574[m feat: MDC运行态包移除graph.h
+[33m37c81c75[m 【fix】: 修复CompareExtend NE场景下非32B对齐问题
+[33m0954dc6a[m 【feat】: 补充nddma的uint64类型ascir注册
+[33m768b0d50[m feat: 新增gitcode-pipeline skill及修复skill安装软链接问题
+[33m98468704[m fix: fix command execute error in dash
+[33m066f9f9e[m 【fix】:修复reduce_init的pad value在部分类型时的错误
+[33m147331a1[m 【fix】: PGO编译命令补充链接c_sec库
+[33mc7387f49[m 【PR】: 【fix】修正executor_dumper.cc中一处typo
+[33m5a30b13c[m refactor: 替换rt内存接口为aclrt接口
+[33m53686405[m 【fix】: 修复Nddma场景尾轴补1轴问题
+[33m86cf14d5[m 【fix】: Digamma切换api_call实现
+[33m1360f345[m !2632 merge develop into master
+[33me1467c79[m 【PR】: revert: 优化OrderedTensorTypeList类型注册的可读性&&【feat】: 移除VF融合中compare与select/where必须成对且类型相同的限制
+[33ma4589a99[m 【PR】: 回退CompareV2修改
+[33ma6e4abf8[m 【PR】: 更新三方库下载地址，防止并发限流
+[33ma3a7678e[m feat: 使用FetchContent复用cann/cmake公共构建框架
+[33m1d733aed[m 【feat】: remove protobuf 3.14 proto python file
+[33mf3e7787e[m 【fix】:修复CompareExtend NE场景下非32B对齐问题
+[33m66377274[m 【fix】: 解决redcuemean和broadcast后融合时，系数误取成B轴大小的问题
+[33mc7248c55[m 【fix】: llm.ClusterInfo 捕获 JSON 解析异常
+[33m3d2a4a04[m 【fix】: 修复tiling上下文tensor size未初始化问题
+[33m74a0b77a[m 【PR】【fix】在断图打开的情况下，对于不支持场景进行fallback处理；符号化流程跳过缺少hintshape的算子
+[33m05cbb7fd[m 【fix】: 修改自动融合引用日志头文件目录
+[33md5161fc7[m 【fix】: 修复att生成tiling host代码在bisheng编译时的-unused-parameter和-Wreturn-type-c-linkage告警
+[33mf1b2c264[m 【PR】: fix: 修复om2中对constant_类型的文件识别
+[33mb7ddf43c[m 【fix】: 修复canfuse后处理日志语法问题
+[33m4ac3cea6[m 【fix】: 解决{1, R} + {B, A}水平融合时，reduce的首轴大小为B的bug
+[33mcc95141b[m 【PR】: 优化OrderedTensorTypeList类型注册的可读性
+[33md11142f2[m 【feat】: 移除VF融合中compare与select/where必须成对且类型相同的限制
+[33m9d9420c5[m fix: 修复Python Pass单元测试中重复finalize/dlclose问题
+[33m15a9d9fd[m 【Fix】: runtime v2适配数据结构rtHostInputInfo_t修改
+[33m1d3e46e2[m !2587 merge develop into master
+[33mc673f265[m 【fix】: 编译ge_compiler包时，需要主动编译依赖的ascend_protobuf_static
+[33ma85a4b7e[m 【PR】: fix:追加融合前节点的name到融合后节点name
+[33mdbbd385b[m 【feat】: 将func2graph.py与本地protobuf解耦
+[33m4dd3135e[m 【PR】:【Fix】args format为io desc问题修复
+[33m87d140a5[m 【fix】: 修复ReadProtoFromBinaryFile中size_t到int32_t窄化导致的负长度漏洞(#350)
+[33m8e9c2225[m 【doc】: python pass文档新增graph rewriter相关说明
+[33maf85f23b[m fix: 修复代码检查问题并新增高性能接口重载
+[33mea4430b9[m !2486 merge develop into master
+[33m0b9682ce[m 【PR】: 回退【feat】: 移除VF融合中compare与select/where必须成对且类型相同的限制
+[33m92f699f8[m 【feat】hcce切换开源
+[33m410e2e6c[m 【fix】: 修复日志格式化字符串的拼写和格式问题
+[33ma9c57ebc[m 【PR】: 支持slice load 转 nddma
+[33m3f9cfc9a[m 【fix】: 修改datacopy合轴及nddma轴计算逻辑解决Transpose融合问题
+[33mb462558e[m 【fix】: 修复st/ut内存泄漏问题
+[33m04a7ce18[m 【feat】: 添加硬件规格信息日志打印
+[33m5303e235[m feat: 支持GCC14
+[33m337eecb2[m 【PR】: fix clean code warning
+[33m59a8a56b[m 【PR】: [fix] bugfix for deduplicate Reshape node names in BroadcastReduceEliminationPass
+[33mcee16df9[m 【BugFix】：【文档捉虫】代码规范问题和低级错误修复
+[33ma7e65194[m 【fix】: autofuse codegen增加malloc/calloc判空及memcpy_s替换
+[33m03607760[m 【feat】: 移除VF融合中compare与select/where必须成对且类型相同的限制
+[33m008c1b49[m 【fix】: Pow api实现DataCopy未32B对齐精度问题
+[33mc4ff3f8e[m 【PR】: [DFX][runtime/v2] custom op kernel trace add stream_id/task_id
+[33mfdba5e46[m 【fix】: 修复测试用例内存未释放问题
+[33m74a0739e[m 【feat】igammac/igamma
+[33m87ebca67[m Soc Version Interface Rectification
+[33m800da3bf[m !2456 merge develop into master
+[33mb96ae32a[m 【fix】: 支持在 32 位 arm 编译环境获取当前 CPU 架构信息
+[33m7d20fafb[m 【feat】: 新增graph base python pass 依赖的GraphRewriter相关接口
+[33m1ab628e9[m 【feat】: Inductor PGO stage1 — 新增 top1 接口壳 GenerateTopnSolutions/GetTilingDataRepr
+[33m97894d3b[m 【feat】: BatchMatMulV3、TopKV2等算子符号化推导
+[33m67d399e0[m fix: 多流并发功能dump文件名生成在多进程场景下的冲突修复
+[33md169859e[m 【Refactor】：opdef解耦
+[33m4e57f9ec[m fix: erfinv补充LocalMemBar同步指令
+[33m7962ad6b[m 【feat】: lowering reshape loopop新增expanddims和unsqueeze
+[33m28435c60[m 【PR】: fix:[autofuse]修复cv融合lowering日志打印拼写问题
+[33mb50c9055[m [fix] add pipe sync in modified_bessel api
+[33m4e664dc3[m 【fix】: GenPGODefaultTiling增加malloc空指针校验，check_dir_permissions错误提示补充--replace_kernel配置引导
+[33m1b6f3fb8[m docs: 修正 example README 中 quick_install 链接路径
+[33m9d3f3900[m 【feat】: kernel调整缩进
+[33mab0f385a[m 【PR】: [fix] bugfix for missing tensor dump info in subgraphs
+[33mbc0a095e[m [fix]: Fix an issue in cmake that is incompatible with version 3.16
+[33m9d83859a[m !2408 merge develop into master
+[33m9aea849d[m 【PR】: 回退 FE 支持自定义算子实例复用并完善 ShapeInfer 推导流程
+[33me20d26d1[m 【feat】: Revert "移除VF融合中compare与select/where必须成对且类型相同的限制"
+[33mfbc09218[m fix: 子流水线支持更新门禁代码
+[33m9d4e6d93[m 【PR】: 简要描述 Dfx增强，支持图模式动态shape场景下Aicpu算子执行失败时打印算子kernel信息
+[33ma2c729a9[m 【PR】: fix: 临时去掉废弃接口告警
+[33m1788eb8d[m 【FIX】:workSpaceMemSize为0校验适配
+[33mfd4d82bf[m fix: ES接口ABI兼容性修复，新增pimpl形式的V2结构体和接口
+[33m021872a7[m 【PR】: 修正日志格式占位符和拼写问题
+[33m40d2bc6e[m fix: correct CANN Toolkit download URL template in cann-toolkit-installer skill(#345)
+[33m240bf601[m 【feat】: Cast APi v35新增u8转s64转换
+[33mf32b9b47[m 【feat】: ATC/GE支持HCCL算子
+[33mff3bc97b[m 【feat】:自定义算子lowering添加infershape
+[33mc120a3e0[m Autofuse API: 新增laguerre_polynomial_l/legendre_polynomial_p
+[33mc19e631f[m 【PR】: 支持TensorMove多消费者删除并补充保守校验
+[33ma409ed9d[m 【PR】[feat]自动融合编译脚本拆分，支持host/device独立编译
+[33m6d7d631f[m 【PR】: fix log error
+[33md310856c[m 【feat】: Store节点改为ApiParam表达
+[33mbfa9be8a[m fix: 更新镜像初始化脚本下包链接
+[33m32a3934b[m 【PR】: fix coredump in OpsKernelExecutorManager
+[33mce7bb8cd[m FE 支持自定义算子实例复用并完善 ShapeInfer 推导流程
+[33m4977623c[m 【feat】: 移除VF融合中compare与select/where必须成对且类型相同的限制
+[33m1922880a[m 【fix】: 修复AscendC API修改输入tensor的问题及UT测试用例中内存泄漏的问题
+[33ma2715053[m 【fix】: 日志打印规范修改
+[33mc5cbca58[m fix: 安装脚本兼容bash和shell
+[33me8b55f9c[m 【PR】: feat：新增接口RemainderExtend
+[33mfe41a321[m !2360 merge develop into master
+[33m31a1cc8f[m fix: 修复ReduceScatter算子count计算异常导致融合算子用例失败
+[33m68ff787a[m feat: 自定义算子全下沉收益
+[33m450bd363[m fix: 修复Python Pass Bridge的MISRA规范问题及内存安全隐患
+[33m1ad78ce1[m 【PR】:修改tensor size padding逻辑，设定最小值为32 Bytes
+[33m67559fac[m test: 新增Slice融合CanFuse场景UT测试覆盖
+[33mc3c648b8[m docs: 优化.opencode/README.md中skills清单和流程说明
+[33m87dd5e75[m docs: 编码红线增加ABI兼容约束，对外头文件禁止使用std::string
+[33m2f740c0a[m 【PR】: [fix] schedule support multi transpose
+[33m770f5966[m 【Refactor】: ModifiedBessel 高阶API性能优化
+[33m34a4989e[m fix: 修复Session GC对default allocator所有权管理缺陷；Python Tensor.to_host 去 padding
+[33mc96a08bf[m 【fix】: 修复Remainder API非32B对齐场景
+[33m1a4f71c3[m fix: spmd模式时主动setDevice
+[33m9f118824[m fix: 修复buildcheck问题
+[33ma897ea07[m feat: 放通通信算子多流并发卡死检测临时规避代码
+[33m7c5b913d[m chore: 添加版权声明和set -e到install-default-skills.sh
+[33m429645c7[m feat: 优化 erfinv 高阶 API
+[33m7a7d2fef[m chore: add ge-dt-developer skill
+[33m40c8f7dd[m fix: Fix the risk of the actual `dim_num` exceeding the maximum value.
+[33mdd55790d[m !2275 merge develop into master
+[33m18312acf[m 【PR】: 回退 支持slice load转nddma
+[33m6504c602[m fix: 优化默认skills安装脚本，添加超时和重试机制
+[33mf4bb481c[m 【PR】: fix:unify option log and add log for repeated init
+[33m68514374[m fix: 修改readme && 修改脚本帮助返回码
+[33m365c8e42[m 【PR】: [feat] [Autofuse] concat lifting时支持判断concat是否可能会被no task
+[33m6ae98589[m 【PR】: NDDMA模版上库
+[33m450e1451[m fix: ENABLE_ASAN归一化支持多种真值写法(TRUE/ON/YES等)
+[33md047c1c0[m 【feature】: 新增autofuse airyai高阶API
+[33m4ec664fc[m docs: 新增DecomposePass Python V1样例及README优化(part3-2)
+[33mbac2ebc1[m 【PR】: 【Bugfix】clean code
+[33mcd82b236[m 【fix】: 解决ApiCall和MicroApiCall的内存泄漏风险
+[33m970153e5[m support view tensor
+[33m9fc5b82e[m fix: 修复由于蓝区更新镜像导致的fe llt编译报错
+[33mc41a4e67[m fix: 修复llt任务报错
+[33mabf3966f[m 【PR】fix: 添加license说明
+[33mf6943553[m fix: Load节点repeats=1时强制设置strides=0
+[33m09a5d335[m 【fix】: LoadV2性能建模支持ExpandLoadBlockLen，非连续小block_len pad到cache line
+[33m45e92f03[m 【fix】: OM2 配置函数const 及 优化指针强转处理
+[33m0ed8f54d[m feat: 实现DecomposePass的Python化支持(part3-1)
+[33m0e343aea[m 【fix】: 解决超大文件夹告警
+[33m3e8d442b[m [feat] 支持动态注册算子后刷新 CustomOpsKernelInfoStore
+[33m753988c9[m 【fix】: rt接口切换为aclrt系列接口-  AclrtMalloc、AclrtMallocHost和aclrtMallocForTaskScheduler
+[33mc4ba90b9[m 【PR】: [feat] add brc after scalar in inductor scene
+[33m3275b52f[m 【PR】: inference rule adapt
+[33m40452aa2[m 【PR】:修复用例失败问题
+[33mf10ba2e6[m 【feat】: 新增ApiParam中间表达
+[33m263ec7fd[m 【PR】[fix]：代码健壮性提升&ut问题修复
+[33md189b744[m 【Fix】: 处理VF融合尾轴大小不一致场景
+[33m98750781[m feat: 新增 ge-code-reviewer 技能支持
+[33m3f956efe[m fix: 修复IsRefFromInputOpCascade对非引用输入节点的误判问题
+[33m28368af4[m 【PR】: 简要描述  OM2 支持指定外置权重目录加载模型 && OM2日志打印错误权重文件信息
+[33mbeb80f55[m 【PR】: [fix] Fix syntax errors in the schedule module logs
+[33m4d18d66f[m 【feat】: v35 floor_div support int and uint
+[33m4ce11bc0[m fix:Correcting syntax and spelling errors in the log.
+[33mec67f5c8[m !2239 merge develop into master
+[33mf31c0b2b[m feat: 实现PatternFusionPass的Python化支持(part3)
+[33m8541928d[m 【fix】: codegen support -inf
+[33m7875f012[m 【PR】: 【文档更新】update build.md
+[33mfa4bb520[m 【Feat】: CV融合位宽变化场景
+[33mb40cf8c2[m 【PR】[refactor]符号化算子符号推导目录结构优化
+[33mb1caed39[m fix：修复codegen括号不匹配bug，解决argmax执行时有报错日志
+[33mbfcf318c[m 【feat】: 适配底层接口增强ArgMaxWithValueExtend
+[33m5b94f624[m 【PR】: [fix] Skip optimization for pow with negative exponent if dtype is not float.
+[33ma60a9e90[m fix: 为远程skill创建符号链接以支持Claude Code自动发现
+[33m32970647[m fix: 修复llvm的asan编译
+[33m9b0df7e1[m 【PR】:增加GetTensorMemorySizeInBytesWithAutoPadding的打桩
+[33m43786006[m [chore]: Support Q2 building optimization - Support "cmake .. -DCANN_PACKAGES=xxx .." -  Support 'make all'(cmake --build <all targets>) - Supports building of multiple components at a time - Add back 'Ascend-runtime_device-minios.tar.gz' to dflow-executor when building with 'ENABLE_SIGN'.
+[33m62699906[m 【Fix】: Chk if group null
+[33mf2f34fc3[m !2185 merge develop into master
+[33mf72351c7[m fix: 开源aicpu ge图模式 sendrecv算子报错问题修复
+[33mb18370a8[m 【feat】:  lifting导致不融合的原因规范化
+[33m96c435c0[m 【fix】: 修复s64转u8的repeat计算错误
+[33md96a791d[m 【PR】: fix some issues
+[33m0ea10484[m 【PR】: [fix] set dtype to broadcast
+[33m5667f140[m 【PR】: [feat]optimize support scalar data
+[33md51179c6[m feat: 预埋ge_api_error_codes.cc，后续补充实现
+[33m283cd047[m 【PR】: 简要描述：bugfix split的输入对应的节点的type如果为条件算子，则不能进行lowering
+[33mfc1dea20[m fix: remove malformed cmake status message
+[33ma8e24c41[m 【feat】: 支持ArgMaxWithValue高阶API
+[33mdf9a99f9[m chore: add api-doc-generator skill to default skills set
+[33m0d80c215[m 【PR】: fix spelling error
+[33m6715dc8d[m 【PR】: 【Feature】if enable inner parallel, update user stream label
+[33m823f7b75[m 【PR】: 【更新文档】update TFA URL in README
+[33m297d4b8d[m !2156 merge develop into master
+[33mfd908406[m feat: 实现PatternFusionPass的Python化支持(part2:py部分)
+[33m0c3abdb1[m fix: Split+Reshape融合优化及Split相关UT测试
+[33mbfc66567[m feat: 添加 erfinv 高阶 API 实现
+[33m08487d94[m 【Feat】: lowering新增Reshape类型的loopop，区别pointwise类型，并增加type处理
+[33m33004951[m 【fix】: 移除 CMakeLists.txt 硬编码编译选项，由 CMAKE_BUILD_TYPE 统一管理
+[33m8fa3e690[m 【feat】: codegen support ScalarData
+[33m8d665ef3[m 【Bugfix】: 修复高阶API NaN值数据类型
+[33m9f088db0[m 【PR】: [feat]add brc to reduce eliminate pass
+[33mbf071c7f[m 【PR】: [fix] bugfix for dump onnx index
+[33m2a27a972[m 【PR】fix: 修复配置根图dump使能子图dump场景下hccl task没有被正确dump的问题
+[33m601b123c[m 【PR】fix:  om2 api 新增接口增加static 和const
+[33m4ba18de0[m 【reactor】: 解决编码规范问题
+[33mdd671461[m !2100 merge develop into master
+[33mf41b7aa8[m 【bugfix】日志整改
+[33m5a1e3fb3[m 【fix】: fix ub2ub cal count bug
+[33mb7e0fb47[m docs: 补充known_shape_executor和unknown_shape_executor文档
+[33m0db30c08[m 【PR】: 代码检视问题修改
+[33m6ef56160[m 【PR】: fix broadcast and reduce complete axis bug and add conv fusion capability
+[33m84339278[m 【PR】: [refactor] 修复静态检查
+[33m4d8899f6[m 【Bugfix】: 用对应字符串说明某种私有格式不支持PackNoTaskPass
+[33m8e1bde33[m compile
+[33mb3a4da59[m 【PR】fix: validate external Const tensor size in normalize stage
+[33mfa05e46d[m 【feat】: Loop/ApiCall类拆分
+[33m94d84584[m 【feat】: VF融合Scalar能力提升
+[33m0967e4ed[m 【PR】: rt接口切换为aclrt系列接口5--aclrtProfTrace接口替换
+[33m9e283cdf[m [chore]: Support Q2 building optimization - Move the top-level CMakeLists.txt for udf_device to cmake/device.
+[33m84292eb6[m 【FEAT】: 新增autofuse modified_bessel高阶API
+[33me22cfd04[m 【PR】: 【feat】【自动融合】【符号化】新增一些算子的符号推导回调函数
+[33m6d52162b[m 【fix】: Power特殊值优化限制类型
+[33m14f232c7[m !2017 merge develop into master
+[33mfcc75f93[m 【feat】: A5算子输出内存分配不加32B适配修改
+[33m5a4f12b5[m 【PR】: support_fusion_pass.json key值更改为npu_arch内容 air仓适配
+[33m2b896b28[m 【feat】: A5算子输出内存分配不加32B适配修改
+[33mf49a0eb3[m 【feat】: 自定义算子入图的序列化与反序列化
+[33mf1d8adfe[m 【Fix】: 修复Cast对int4的注册修改
+[33md19263d1[m 【Fix】: 修复Cast+Output位宽变化场景输出为scalar的问题
+[33m8f8e41a0[m fix: 为Python API C wrapper的函数添加const修饰符
+[33meadf15d4[m 【PR】: code check fix
+[33m12cd0bcc[m feat: 支持 PatternFusionPass 类型并重构 Python Pass 基础设施(part2:c++部分）
+[33mc62b8bc9[m 【fix】: rt接口切换为aclrt系列接口-aclmdlRIBindStream接口问题修复
+[33m6c52592f[m !2015 merge develop into master
+[33m5eb6ef9e[m 【PR】: [feat]Remove the dependency of pyautofuse on the autofuse.
+[33m6f5451ac[m !2013 merge develop into master
+[33m04a234b5[m 【PR】: 简要描述 修改模型加载逻辑判断
+[33m36a08d34[m 新增 GE 架构特性设计文档、代码检视检查项、设计文档模板及跨特性交叉影响检查规范。
+[33mfa50b8c6[m !1980 merge develop into master
+[33m8c028ada[m 【PR】: hcce support call hccl op
+[33m79112677[m 【FIX】: 代码告警清理
+[33m3e262a42[m feat: 通信算子多流并发卡死检测链路，GE提供DUMP JSON PRINT能力
+[33me2f862dd[m feat: 新增离线图编译执行 C++ 样例并修复 allocator 回调释放问题
+[33m01ea503d[m 【feat】: lowering不融合原因，规范使用新增的工具宏
+[33m680b9c9e[m 【PR】: [fix] 修复VF融合时禁止内存复用失效的问题
+[33m75fe93e7[m 【PR】: fix:[autofuse]CV融合拦截伪动态shape场景
+[33m6b974bc3[m 【fix】: rtGetTsMemType+rtMalloc替换aclrtMallocForTaskScheduler问题修复
+[33m48c2ae6c[m docs: 新增编码红线第15条-禁止单例模式在头文件中以内联方式实现
+[33m9d243667[m 【PR】:修改单例模式实现位置，从.h文件挪到.cc文件中
+[33m2efd3698[m chore: 将远程自动安装的skills隔离到_remote子目录
+[33m33dbaaf4[m 【fix】: ascir_builtin_ops文件按版本重命名 & 解决编译告警 & 增加ScalarData
+[33m32850c47[m fix: 删除 jit_executor 中未使用的头文件引用
+[33m5c735b0a[m fix: fe和te的llt编译问题修复
+[33md58a9f6f[m docs: 更新 AGENTS.md 架构文档索引，新增 external_weight 文档
+[33m451b4914[m feat: 支持Python自定义Fusion Pass开发能力[PassContext]
+[33md3b58321[m 【fix】: 为examples/es示例脚本添加rm -rf命令安全检查
+[33m4fbb75a2[m 【reactor】: 将文件register.h重命名为graph_register.h，解决文件重名问题
+[33mc0d92874[m 【PR】: fix: 修正开关优化选项空值校验日志
+[33m4fc749d6[m 【PR】: 编译告警修复
+[33m84479d02[m 【PR】: docs: update GE contact png
+[33mfa4bf8ea[m 【PR】: 【bugfix】 fix IsInferShapeV2Registered bug
+[33m9a7b77ec[m !1958 merge develop into master
+[33mf8c5a083[m 【fix】: Fix build error for pegasus_cann_ge_compiler
+[33m075a5d5b[m !1950 merge develop into master
+[33m3e988c85[m 【PR】：【Feat】OM2支持外置权重及控制类算子
+[33ma079b7c4[m !1919 merge develop into master
+[33ma1b65534[m 【fix】: 回退ascir注册代码
+[33mfd61a234[m 【fix】: revert ScalarData
+[33ma095dc22[m 【chore】: 支持Q2工程优化
+[33m607c3d7d[m docs: 添加 skills 清单 checkbox 说明(#304)
+[33m03513052[m 【fix】: api中计算count不需要对齐等bug修复
+[33mfd265667[m 【PR】: [fix]修改CalcPowTmpSizev2
+[33mbd9a2e80[m 【PR】: 性能优化
+[33mfd41149d[m 【reactor】: 将头文件ge_api_types.h移到ge仓
+[33m6535565c[m 【fix】: codecheck问题修改
+[33m6e66b4de[m 【PR】: 【Bugfix】 刷新stream id后更新相应数据结构
+[33m838117c6[m 【feat】: 硬件队列确定性调度支持多输入队列
+[33me73b3106[m 【PR】: lifted节点不dump
+[33m3e4855ff[m docs: 补充架构文档与约束文档
+[33m9dc15b67[m [chore] support_Q2_building_optimization: - Remove useless 'cmake install'. - Replace 'OPTIONAL' with ' ${INSTALL_OPTIONAL}' in cmake. - Support 'cmake install .. --component <BUILD_COMPONENT>'
+[33m965fb074[m 【fix】: 统一shell脚本的编码规范
+[33ma983400e[m 【PR】: fix:[autofuse]Broadcast+计算节点多引用可后移场景，后移后多引用计算节点的属性没有更新
+[33mb27de5da[m 【PR】bugfix: Om2GetModelTensorDesc的output添加const
+[33m02409c26[m feat: 支持Python自定义Fusion Pass开发能力
+[33m206b9741[m 【Fix】: 修复ascir注册问题
+[33m3c9f884b[m 【PR】: parser st修复
+[33ma8d9dda2[m 【PR】: 编译告警清理
+[33mf85d35a6[m 【PR】: 新增 PackNotaskPass 并重构 notask 公共逻辑为基类
+[33mf199b44f[m 【reactor】: 适配metadef移除error_manager模块
+[33mb785b09a[m feat: 提供 Python 异步图执行接口
+[33m105f5d87[m !1882 merge develop into master
+[33m182f20ad[m 【Fix】: 修复TrueDiv拦截问题
+[33mdb0ea031[m 【reactor】: 将register.h改名为graph_register.h，解决文件重名的问题
+[33m94937b05[m 【fix】:补充AscIR依赖的头文件
+[33mb6f6295c[m 【Fix】: 修复TrueDiv支持scalar
+[33m0af5dd21[m 【feat】: canfuse支持只有reshape的AscBackend判断不融合
+[33ma26b6838[m 【feat】: 新增ScalarData Ascir
+[33m72c3845e[m 【test】: 重构att测试目录结构
+[33m8cfcb133[m feat: 支持 GE Python 离线图编译执行接口
+[33m8b229e6f[m 【PR】: [feat] 自动融合Concat性能优化
+[33mfa69b1f3[m fix: 处理buildcheck问题
+[33m3de8dfb3[m fix: 清理编译告警
+[33m222f4a6e[m 【fix】: 修复const告警
+[33m4772c870[m 【fix】: 解决静态检查告警问题
+[33m23bce622[m feat: generate_es_package 支持 OBJECT 原型库并兼容 OUTPUT_PATH 为可选参数
+[33mf3d7347e[m fix: 优化镜像环境初始化脚本
+[33m1aa956be[m fix: 适配cmake4.3.x
+[33mf11c807d[m !1829 merge develop into master
+[33mbd61efa5[m 【PR】: 内存分配padding size变更
+[33m25d3aa33[m 【fix】: gather add __simt_callee__
+[33m4b37418a[m 【fix】: 代码回退"vf融合scalar能力提升"
+[33m61d4e8bf[m 【fix】: 临时规避autofuse的llt失败问题
+[33mabd4ca95[m 【fix】: Cast修复float2int8转换时饱和非饱和模式
+[33m1d2c19d7[m 【fix】: 补充对VF子图的校验
+[33m2611fb8b[m 修改readme描述
+[33m4c3c331d[m 【feat】: vf融合scalar能力提升
+[33md12fdd6e[m 【PR】: [fix] add gascgraph attr validate
+[33m4335ea79[m chore: Support Q2 building optimization： - 'CANN_3RD_LIB_PATH' is used to represent 'cann_3rd_lib_path' in CMake.
+[33mcc3c57de[m 【fix】: 修正att时长统计范围并优化cache日志输出
+[33mccbd2bfc[m docs: 重构DT用例开发文档，拆分为模块化指南
+[33mff3891f6[m !1810 merge develop into master
+[33m16c209d9[m 【Fix】: count invalid in some operators
+[33m5c2c1520[m feat: 支持gcc14环境下的编译及llt
+[33mcb74a53b[m 【PR】clean code: function declares must have consistent parameter names
+[33mfdb56ae5[m 【PR】: 简要描述 padslice 多个slice公用同const场景修复
+[33m289b9b9d[m 【fix】: 修改Remainder API dst数据类型
+[33m43ab7211[m 【fix】:gather add __simt_callee__
+[33m3c3c382d[m fix: clean warning-related declarations and includes
+[33mb3c76968[m fix: 更新镜像使用说明
+[33m8189f65d[m 【fix】: atc 命令的 enable_attr_compression 参数值支持 true or false 的大小写混用
+[33ma3a855d2[m 【PR】: 统一错误码格式化与 ValueChecker 签名重构
+[33m24bd82a9[m 【PR】: Use GetTensorMemorySizeInBytesWithAutoPadding
+[33m58887ac8[m 【FIX】: 修复VF合轴仅有一个stride的情况 && 扩大合轴场景
+[33m9f396973[m 【PR】fix: 修复code check告警问题
+[33m07b665e9[m 【feat】: rt接口切换为aclrt系列接口-memcpy相关
+[33meec8b350[m 【PR】: 解决自定义算子入图地址刷新问题
+[33m145c1cff[m 【PR】: fix:[autofuse]多输入场景的Broadcast后移需要补充判断合分支前驱节点是否Scalar判断该节点能否支持Scalar输入
+[33mc9d75b87[m refactor: 重命名 ge-ut-st 为 ge-dt-runner 并优化插件安装脚本
+[33mb357bd9e[m !1787 merge develop into master
+[33m6ae98741[m feat: add ge-ut-st and cann-toolkit-installer skills
+[33mb53bce05[m feat: 增加执行指定用例指导
+[33m61e7b36d[m 【PR】: 修复dflow st执行失败的问题
+[33m6612dd3f[m [feat]: 在配置根图的data dump功能时，同时使能其对应子图的datadump
+[33mef5bb627[m [feat]: opdef解耦，保持头文件和metadef一致
+[33m93d860df[m 【PR】: 增加调试日志，方便定位算子加载类问题
+[33m1e2cc42f[m !1770 merge develop into master
+[33me41b15f6[m fix: 优化 default-skills 安装脚本并延迟提示输出
+[33m1d04bc32[m feat:新增ge镜像支持
+[33mf01425ba[m fix: 修复st ge_common概率报错的问题
+[33m3f5d3e39[m 【fix】: 修复tiling报错未返回问题
+[33m4a7c8838[m fix:修改告警
+[33m16ac7b0e[m 【PR】: sync develop to master
+[33m22bfc24d[m !1732 merge develop into master
+[33m0d4a9be9[m 【PR】: [fix] autofuse revert add compile options parameter to jit_compile python interface.
+[33m9b7853d9[m 【PR】: [Bugfix] AppendGraphOutNodesInfo后更新NetOutput数据连边
+[33m31441918[m 【fix】: 解决replace host目录重复问题
+[33m1a8d6cab[m 【FIX】: 由于scalar输入的存在，和需要broadcast的load节点水平输入到同一个节点时，该节点判断是否做broadcast的条件恒为false，和load节点的broadcast缓存策略不一致，导致精度报错
+[33m9ed8610b[m chore: 优化 default-skills 安装流程和 AGENTS.md 文档
+[33m4a91adb4[m 【PR】: [fix] 日志打印错误
+[33m1a0bcf1e[m 【PR】: codecheck告警消除
+[33m4c2939fe[m 【PR】: [feat] Concat kernel扩大使用gather api的范围
+[33m4483c649[m 【PR】: 补充pattern定义规则到开发指南
+[33m0d0c5c01[m feat:新增pre-commit功能
+[33m9021488c[m 【PR】:  [feat] autofuse adds compile options parameter to jit_compile python interface.
+[33mc45dcd9f[m 【PR】: 【feat】【自动融合】【符号化】GatherShapes/SparseToDense Infer Symbol Shape
+[33m2232ea7c[m 【PR】: 【Fix】codegen报错后移除临时路径
+[33m710c552b[m 【feat】: 升精度黑名单支持关闭所有可关闭升精度的ascgraph
+[33mee1fee46[m !1700 merge develop into master
+[33m237b001e[m 回退【FIX】: 由于scalar输入的存在，和需要broadcast的load节点水平输入到同一个节点时，该节点判断是否做broadcast的条件恒为false，和load节点的broadcast缓存策略不一致，导致精度报错
+[33m95e16d8e[m 【FIX】: 由于scalar输入的存在，和需要broadcast的load节点水平输入到同一个节点时，该节点判断是否做broadcast的条件恒为false，和load节点的broadcast缓存策略不一致，导致精度报错
+[33m65dd34a1[m 【Fix】: get accurate count in graph optimizer, builder and loader
+[33m843944f0[m 【PR】: 【Bugfix】inner tensormove改成identity
+[33m329b6eff[m 【PR】: sk在dfx场景下过滤const等非计算节点
+[33m95f96950[m 【fix】: 修复Remainder API变量命名空间，添加UT
+[33m2fd2c1c4[m 【Fix】: 修复CV融合load拷贝溢出导致aic error
+[33mdaf4936f[m 【PR】: 【fix】skip to replace axis for data node
+[33mc0d4ebdf[m 【PR】: fix:om2补充enable_attr_compression的拦截
+[33md98f99b1[m 【PR】: 【fix】修改自动融合前新增的融合pass图名称
+[33mbc623498[m feat: 添加superpowers技能并修复初始化问题
+[33m446b45a3[m 【fix】: 移除对stdc++fs的依赖
+[33m55697f6d[m 【PR】: 删除头文件拷贝
+[33mab414cac[m 【Feat】: SizeExpr补充减法(-)和一元取负(-x)运算符
+[33mb20e9ea5[m chore: 更新 setting.json 设置配置
+[33med9dca40[m 【feat】: rt接口切换为aclrt系列接口4--stream类接口 无withConfig接口
+[33m5cdc0059[m docs: 添加 GE 仓 Agent skills 规划文档
+[33md7c510cf[m 【PR】: SetInputs增加越界校验
+[33m3b4e4605[m !1673 merge develop into master
+[33me724ecb2[m fix orderedStreamCount_ not exactly erase when repeat loadTask in a communication
+[33m870cb6c2[m 【PR】: fix:【autofuse】Broadcast后移在Scalar多引用时也支持判断&增加多引用后移后对Scalar的判断
+[33m518bc19c[m feat:增加zlib三方库平滑升级
+[33m986f46a7[m 【PR】: 删除ge dt对dflow_runner的依赖
+[33m7becaab4[m feat: 删除无用变量及分支
+[33mf4a4fb8d[m fix: 解决st执行报错的问题
+[33ma7842b01[m [PR]fix: create stub_lib to resolve CMake RPATH warnings
+[33m88325764[m 【PR】:自动融合ST ascendc_api 任务拆分
+[33m795a8c71[m 【PR】: 删除废弃的绑核代码
+[33m0fc4677c[m 【PR】: 静态检查修改
+[33m5ce6e4b1[m 【feat】: Inductor编译路径改为直调bisheng
+[33m0b9cbdab[m 【PR】: [feat] Concat输入为TQue/TBuf混合时,对符合条件的场景通过插入Ub2ub使能高性能kernel
+[33m067ae196[m 【PR】: 【feat】【自动融合】【符号化】新增一些算子的符号推导回调函数
+[33mb1d024ea[m 【PR】fix: 添加license说明
+[33m5f28ccdc[m 【fix】: 修复Atan2编译错误
+[33m339ae7c1[m 【PR】: [feat] lowering失败的所有原因，增加工具类统计，配合工具直观展示
+[33m54761157[m 【fix】:修复argmax接口精度问题，添加正负0处理
+[33mb39006c3[m 【fix】: 修正 ATT tiling 对齐契约与 block_dim 下界
+[33mcf31c64e[m 【fix】: 告警修改，消除ut，st里perl内存泄漏误报
+[33m6896c672[m !1671 merge develop into master
+[33m38019a0f[m 【PR】: 规范化OAT.xml中许可证声明形式
+[33mac19185d[m 【PR】: 解决编译中dump_task和op_mapping重复存在的问题
+[33mc87178a9[m !1664 merge develop into master
+[33mf88d2887[m 【PR】: 【Feature】在使能流拆分特性下通过adump接口下发dump算子
+[33md27b8f26[m !1508 merge develop into master
+[33m07182e30[m 【PR】: fix hcomm include
+[33m0ead78c4[m 【fix】: fix compile error
+[33mb88c9ca1[m test develop ci
+[33m462a932e[m 【Fix】: 修复remainder编译报错
+[33m4b344fdd[m Fixing compilation warnings for pkg
+[33m05a4575e[m 【PR】: 删除重复头文件compress.h
+[33mb2aa3c3d[m 【PR】: 简要描述
+[33m7e04e641[m 【fix】:简要描述 revert aclmdlRIUnbindStream and aclmdlRIbindStream in the model
+[33ma5c92421[m fix: 修复ContextSetCurrent:ctx is NULL问题
+[33m9b71e967[m 【PR】: 添加自定义算子sample运行结果readme中的观测方法
+[33m5e174dd2[m 【PR】: fix ApplyAdamD precision bug
+[33mee12cef2[m 【PR】: [refactor] 将schedule部分st替换成AscGraphBuilder构图
+[33ma64463f9[m 【Feat】: A2/A3 ASCIR补齐
+[33m0aff585b[m 【Feat】: A5 ASCIR补齐（3）
+[33m155b87be[m 【PR】:feat：ascir类型补齐，包括Sinh/Tan/Square/RoundToInt/Trunc/TruncToInt/TruncDiv/Xor/Remainder
+[33mac78d290[m 【PR】:  Revert "【PR】: feat:[autofuse]后处理阶段broadcast后移支持单输出多引用及Scalar场景后移"
+[33mc957395a[m 修改内存语义任务SQE数目
+[33mb913441c[m 【PR】: 简要描述
+[33m2086cc9e[m !1481 merge master into develop
+[33m4411ccd8[m 【Fix】:accurateCountInGraghCompile
+[33mff3c9097[m fix: fe llt解除对真实CANN包路径下的ops版本依赖
+[33m7eb5458c[m 【Fix】:取消B8广播后移限制
+[33m6457956a[m 【PR】: fix:bugfix for compile error
+[33m9fbc9770[m 【PR】: fix compile dt error
+[33m63877188[m fix:修复llt失败不中断的问题
+[33m534cc677[m fix: 修复GCC13编译时libge_runner_v2.so链接libgert.so失败的问题
+[33mde9c5fd1[m 【PR】: fix：前端已经优化的变量，不进行赋值 && 告警修复
+[33mcccf6aca[m error message
+[33ma6c18024[m 【fix】: Autofuse OperatorCache 暂配置为默认关闭
+[33mc69899be[m 【feat】: support nullable outputs
+[33ma0c1f628[m 【Feat】: Cast支持Scalar输入
+[33mc8668920[m 【Feat】: A5 ASCIR补齐（2）
+[33mda85e5a8[m 【Feat】: A5 ASCIR补齐（1）
+[33m589ae5ab[m 【PR】:自动融合子图还原
+[33m60536e73[m 【PR】: [fix] 修复插入BroadcastTo算子tensor desc错位的问题
+[33m25d43ee9[m 【PR】: feat:[autofuse]后处理阶段broadcast后移支持单输出多引用及Scalar场景后移
+[33mbd3fd4cc[m 【PR】: 静态检查修改
+[33m9f1f67ae[m 【fix】: RemovePad注册BF16类型
+[33m9eb348b5[m 【PR】: support abs int32 ascendc api and welford size api
+[33m5a350d8d[m 【PR】：fix：A5 clean inter mem with maxsize
+[33mf64a7cce[m 【PR】: 修复字段deterministic_level没有进行磁盘缓存的问题
+[33mfd96cd3e[m 【feat】: 支持ReduceAny高阶API支持int32
+[33m81494ab6[m 【PR】: launch切换aclrt接口
+[33m9f49d808[m 【fix】: 删除冗余函数&解决动态shape无法判断repeat的问题
+[33mc4bf0c0a[m 【PR】: readme文件新增GE小助手二维码
+[33m211b42a6[m 【PR】:【feat】RedundantControlEdgeRemovePass支持多ctrl输入场景
+[33m523138cc[m 【PR】: SqueezeV3/UnSqueezeV3/FlattenV2 Infer Symbol Shape
+[33m121a5091[m 【feat】: Unified compilation options
+[33mab597bde[m 【fix】:compare接口，输入为S64时，regtensor改用regTraitNumTwo，提升性能。
+[33m5333f6dc[m !1475 merge develop into master
+[33m85022328[m 【PR】: [fix] autofuse ci bugfix
+[33m05b0058b[m 更新环境搭建中的描述
+[33m5e38cb17[m 【PR】: 修改验签描述
+[33m13cfe4eb[m 【feat】:自动融合canfuse支持配置最大融合节点数
+[33m2de31b88[m fix: 增加MDC子包打包so
+[33ma8f5b365[m 【PR】:【fix】autofusename精简，对pack场景做补充
+[33mc1601431[m 【PR】: [feat] AF支持通过cfg文件，指定网络不融合的节点
+[33m4f86d830[m 【PR】: [fix]修复graph_name带非法字符场景导致dump报错
+[33m73c1b290[m 【PR】: 【Feature】根据rts接口判断是否需要拆流
+[33m97eff04c[m feat: llt任务打印详细日志
+[33m92712d9f[m !1413 merge develop into master
+[33m1b802f6f[m fix: bash teste/run_test.sh--st=engines编译问题修复
+[33m8fe1ab20[m 【feat】:add replace_kernel host file replacement
+[33mda5b6ecd[m fix: bash teste/run_test.sh--ut=engines编译问题修复
+[33m22152e60[m 【PR】: [feat] 自动融合支持Concat输入都是TBuf时,对同shape输入使用高性能Kernel
+[33md039eb0e[m fix:MDC子包修改llvm目录
+[33mbc96754f[m 【feat】: 新增hif4数据类型
+[33me8307187[m 【feat】: rt接口切换为aclrt系列接口-model相关
+[33m0540bd5d[m 【PR】: 【Fix】return ACL_ERROR_GE_PARAM_INVALID when archive init fails
+[33m3a0a1bbb[m 【fix】: 修改Compare API入参tensor存在NaN精度问题
+[33m1443bb78[m 【fix】: 回退aclrtGetDeviceInfo接口
+[33mdbf67cc2[m 【PR】: [fix] Concat lowering为Broadcast限制在6个输入及以上
+[33ma8568524[m 【PR】: [feat] 支持子图融合：在根图融合后遍历并融合所有子图
+[33m07737028[m fix: llt 报错修复
+[33md20f16cf[m revert: 自动融合支持Concat输入都是TBuf时,对同shape输入使用高性能Kernel
+[33md7dc4362[m 【PR】fix:om2 aicpu场景下 算子的注册func修改
+[33m014204fe[m 【fix】: 解决CV融合aic error问题
+[33m52e4a415[m 【fix】: fix [-Werror=overloaded-virtual=] for gcc 13.3.0-2
+[33mda90bee2[m 【PR】fix/clean-code: add const qualifier, remove magic number in zip_archive.cc
+[33md7f9e6d6[m 【PR】: fix：修复om2的子图场景
+[33m71f49cb2[m 【PR】: 优化自动融合e2e st耗时
+[33m7d94e63c[m 【PR】: [feat] 自动融合支持Concat输入都是TBuf时,对同shape输入使用高性能Kernel
+[33m43cdf70d[m fix att_profiling bug
+[33m691d3ae9[m docs: add AGENTS.md and gitcode-skills marketplace
+[33mfb570612[m 【PR】: 【fix】case算子消除时未能处理index为负数的场景
+[33m6ff1bcf7[m 【feat】: 新增Ascir:Atan2/Ceil2Int/CopySign/Erfcx/Expm1
+[33mbbf18557[m fix:解决安装了ops包场景下ut失败的问题
+[33m39d0b0c0[m 【PR】:fix:解决有轴交换的concat融合问题
+[33m25ce9eae[m 【fix】: 修复brcinline场景存在无效轴导致精度错误
+[33m288dec4c[m 【fix】: 设置饱和寄存器，按照api实际配置生效
+[33m156dfef5[m !1364 merge develop into master
+[33m89e2a47a[m 【PR】: 增加Ascend HDK说明和查询版本方式
+[33m3c533288[m 【PR】: 简要描述
+[33mcb4395c5[m fix: CleanCode清理
+[33m9b8e3a92[m 【Fix】: fix setSuperKernelScopeAttr Block in 950
+[33mfdbc025a[m fix: fe st
+[33mfc24f9b5[m 【PR】: 修正op_compile_adapter注释中的中文字符
+[33m159c74b1[m 【PR】: revert 1344
+[33m5c3e1d8e[m 【PR】: chore(build): 基于 classify_rule.yaml 补全覆盖率统计目录 (GE开源仓流水线补充增量覆盖率计算步骤所需)
+[33maeb0cc6b[m 【PR】: [fix]修复cast合并引入的精度问题
+[33mf9289a51[m 【PR】: 修改codecheck告警
+[33m0f919be0[m 【PR】:  开放图级 tiling 下沉 option
+[33m7e5a2347[m 【PR】[fix]: 解决bmm+broadcast融合编译问题
+[33mde05aa3d[m 【PR】:Split支持pyascir构图
+[33m4f7a58e3[m 【fix】:Gather support new attr negative_index_support
+[33m635f9a75[m 融合pass sample目录整理 && README对应修改
+[33m74834ceb[m 【feat】: rt接口切换为aclrt系列接口-notify相关
+[33m03e8f94c[m 【PR】: 静态检查修改
+[33m3a007956[m 【PR】: 增加Ascend HDK说明和查询版本方式
+[33m48485137[m 【PR】: rt接口切换为aclrt接口--修正checkCompatibility和opTimeout
+[33m125db1ef[m 【PR】: 简要描述 静态图OM2模型，支持IO地址刷新
+[33ma1229acf[m 【PR】:ge_compiler和ge_executor增加编译依赖
+[33mf7eca847[m fix: fix fusion op missing private attribute
+[33m24fb94c6[m 更新源码构建方式
+[33m68b6e2ad[m fix: fe ut
+[33mdc9eec4e[m !1326 merge develop into master
+[33m9c5cd725[m 【PR】: fix:ascir支持度补齐，算子包括Power/reciprocal/relu/round/RShift/sign/Store/Sub/tanh/truediv/where
+[33mb54d70d9[m 【PR】: 自动融合ST耗时优化 TEST1和TEST2编译拆分
+[33m6181bf9f[m 【fix】: compare/where的输入tensor类型不一致时不参与VF融合
+[33mfc0df556[m 【PR】: 【feat】stridedslice特殊场景lowering实现
+[33m35b80343[m 【PR】: 移除为了兼容其他组件所做的拷贝操作
+[33m321a8a04[m 【fix】: 简要描述  sample的ascendc_add_custom添加产品形态
+[33ma7248f8a[m 【PR】: refactor dflow include file
+[33ma59c73bf[m 【PR】: 重构dflow wrapper
+[33m10bf3ab8[m 【PR】: [feat] 优化 ascendc graph dump 路径以及格式
+[33m8f4e8a11[m fix: davinci_executor符号报错问题
+[33m26e489de[m 【PR】:  【fix】TransOpWithOutReshapeFusionPass提到自动融合前多做一遍
+[33me9ee42bf[m 【feat】: MTE3性能建模增加Stride场景Padding处理
+[33ma2d0165f[m 【feat】: rt接口切换为aclrt系列接口3--event类接口
+[33m15ec8313[m fix:修改lcov范围
+[33mc773f53b[m !1311 merge develop into master
+[33m4e0e7ad5[m 【PR】: 【Bugfix】Ref算子引用Variable地址时内部不插入TensorMove
+[33m1fd6b999[m !1272 merge develop into master
+[33mf912bd95[m 【fix】optimizerSupportGetAccurateCount
+[33m44a82ecb[m 【PR】:增加自定义算子的README跳转链接，以保持和其他样例的风格一致
+[33m78b33f80[m revert stridedslice trans to load
+[33m7e1fff70[m 回退: fix: davinci_executor符号报错问题
+[33m935837ea[m fix: davinci_executor符号报错问题
+[33m1c5d08e5[m fix:修复dflow的mdl绑定的时候在aclrt接口下需要使用persist标记
+[33m0bed8e04[m 【fix】: 修复AI_CPU_KFC类型block_dim错误
+[33m238d827f[m 【fix】: 修复reduce_init在AR合轴时的性能问题，增加reduce_init对bfloat16数据类型的支持
+[33m3a27d7f7[m 【Fix】: 禁止Broadcast后移到输出B8且不接Cast的节点后
+[33m0c8cf4b7[m 【PR】: 适配npuruntime老仓下线
+[33m3c01f686[m 【PR】: libseccomp支持直接带头文件的场景
+[33m34b51ec5[m 【PR】: [fix]修复check_env.sh中对于libtool安装的校验
+[33mc9f8d7ee[m 【PR】: [feat] 特殊场景的stridedslice，lowering实现调整
+[33mb80b5be4[m 【fix】: Unified compilation options
+[33m7c37ace6[m !1241 merge develop into master
+[33m95d3e15d[m fix: fe/ffts llt
+[33md59cdafe[m 【PR】[fix]:解决bmm+broadcast精度问题
+[33m103eb20b[m fix: fe/ffts llt
+[33m172a84b3[m 【PR】: 【Feat】 autofuse name精简
+[33m05079b34[m 【Fix】: 修复CV融合精度问题
+[33m98c4af30[m modify aclrt context
+[33me4bf0c38[m 【PR】: 多线程调度场景支持aclnnfallback全局控核
+[33mb5443922[m 【PR】: feat:支持broadcast直连reduce对同一根轴做处理场景broadcast反推
+[33m75d36a05[m 【feat】: rt接口切换为aclrt系列接口-label相关
+[33m293c59fd[m 【PR】: [fix] Clean static code check.
+[33m23487a62[m 【feat】: 新增Acosh/Asin/Asinh/Atan/Atanh/Cosh/Digamma/Erfc等Ascir
+[33mfb5e147a[m feat: 添加ge_session_registry功能
+[33m44be9556[m !1209 merge develop into master
+[33m4b60595d[m fix: TE errorMsg E40021
+[33m3bfab53d[m 【Fix】: newAccurate Count Compute-Method For Sk
+[33md25235c0[m 【fix】:回退hif4数据类型
+[33me4868205[m fix:修复dflow的rt调用接口获取devid失败
+[33m5faf91d5[m 【PR】: 【feat】add redundant ctrl edge remove pass
+[33m7b2711ce[m 【feat】: codegen支持图校验
+[33ma823cbee[m 【PR】: 【Fix】fill后接reduce跳过融合
+[33m26cbe280[m 【PR】: [fix] 修复重Concat在同时存在重计算与后融合场景时改图错误的问题
+[33mc6ff7431[m 【PR】: 简要描述  优化ascend_add_custom这个sample的readme内容
+[33m72628f38[m 【feat】新增hif4数据类型
+[33m08f8bcd2[m 【fix】: 删除need_alloc_local_blk_tensor_from_tbuf解决TBuf超限问题
+[33m26d969cd[m 【feat】: rt接口切换为aclrt系列接口2--低风险接口
+[33m40935274[m fix：解决由于gather short分支由于缺少同步导致的ai core error问题
+[33md7479402[m 【fix】: 修复python报错module 'llm_datadist.data_type' has no attribute 'valid_np_dtypes'
+[33m8bdec243[m 【PR】: prefer use ge runner v2 and dflow session api
+[33m229b39db[m 【fix】: 修复inductor及PGO编译路径问题
+[33m0505c455[m !1162 merge develop into master
+[33m279eac5d[m 【PR】: 回退1128
+[33m421e1a44[m fix: llt编译修复
+[33mdb858050[m 【PR】:  fix empty tensor for symbolic
+[33m82aab0a6[m 【fix】: 修改compare/where算子VF融合的条件
+[33mda28eb40[m 【PR】: [feat] Codegen支持TQue共用内存时按算子输入计算偏移
+[33m745d55b0[m 【test】【doc】支持ge仓检查编译环境是否准备就绪
+[33md21d1f3d[m 【Fix】: 禁止广播节点下沉到compare计算节点后
+[33maf82b2fc[m 【PR】: 为readme添加autofuse介绍
+[33meedf5a25[m 【PR】fix: 日志打印修改
+[33m2db020a0[m feat: 静态shape算子类aclgraph接入
+[33m1c664cbf[m 【fix】: TilingOption目前不使用，删除该代码，减少TilingFunc代码
+[33mf7308cf6[m 【fix】:修复DT部分用例文件没有编译执行的问题
+[33m39deaa46[m 【PR】: 【Feature】优化无效多流
+[33ma40b2db4[m [Fix] 修改 DevType 950 枚举，并添加兼容性处理 [1/2]
+[33m85ff9bd7[m 【PR】:优化超大目录
+[33md51933db[m !1126 merge develop into master
+[33m1a7f683c[m 【PR】: 回退PR812
+[33mef7d80bb[m 【PR】: 自动融合ST耗时优化
+[33m239d49f0[m feat：vf尾轴非对齐场景，做循环合并优化，对冗余数据的计算的同时减少计算轮数
+[33m45d6d75d[m 【PR】: local_memory_size改名字DynamicUBuf
+[33m0908a4da[m 【PR】: 简要描述 modify CompileGraph in the InnerSession::CompileGraph
+[33m15df9904[m 【Fix】: 修复CV融合ubscalar首地址未对齐问题
+[33ma0e57726[m 【feat】: Cast删除Normal模式白名单
+[33m86b5a9c3[m 【PR】: [feat] 新增SlicesToSplit和冗余控制边移除优化
+[33m8a495086[m 【PR】fix: autofuse 修复transpose融合后反推问题
+[33m6c78063d[m 【fix】: ascir的where接口bugfix
+[33m01527c8a[m 【fix】: 修复DT失败的问题
+[33m036b153f[m 【PR】: add compile option -D_FORTIFY_SOURCE=2
+[33m3d7dd1d4[m 【feat】【维测】: ATT性能公式注释及表达式优化
+[33mb5e5c301[m fix：GetTensor函数增加判空，防止异常场景发生core dump
+[33m89ab63ec[m 【fix】: Concat对齐值生成错误导致性能下降&头文件路径修改
+[33mafd55803[m 【PR】: [fix] 优化concat分组重计算
+[33ma019b97a[m Revert "【fix】: 当concat的对齐值小于等于1时，无意义，跳过这种判断&头文件路径修复"
+[33mb70c1ec3[m Revert "【feat】【维测】: ATT性能公式注释及表达式优化"
+[33mff98bb9e[m 【feat】【维测】: ATT性能公式注释及表达式优化
+[33m3d356b48[m 【PR】: 回退PR 894
+[33mea2feaa9[m 【PR】: [fix] 回退PR 928
+[33maed73364[m revert：GetTensor函数增加判空
+[33m2f54d18c[m 【PR】: 回退PR796
+[33mb63724d2[m 【PR】: autofuse 节点名字分类去重
+[33m820ff6fe[m 【PR】: fix:canfuse融合前删除无效轴且清空内部计数
+[33m208a1295[m 【PR】: sync ge_dev to master 20260312
+[33mbb6d2b39[m 【PR】: A3支持STRICT
+[33m4287c79c[m 【PR】: CompareExtend API添加float/half场景下NaN值特殊处理
+[33m470b158f[m 【PR】fix: 给om2 增加 option拦截
+[33m91faa5d0[m 【PR】: sync ge_dev to master 20260311
+[33m524e331a[m 【DOC】: 修改安装包默认安装路径
+[33mf0afad2d[m 【PR】: sync ge_dev to master 20260309
+[33mcfb2336f[m !953 merge develop into master
+[33mfc0c8827[m fix: RT2 Exception handling for platform_info
+[33mdb4bcca5[m 【bugfix】【维测】: 修改ATT生成TilingFunc日志的条件，默认生成所有日志宏
+[33mc14a18cd[m 【bugfix】【性能】 ATT优化多Group场景tiling case的模板选择
+[33mf8c65b3b[m 【PR】fix: use acl error code when input model is invalid
+[33m3de17ff3[m 【PR】: 修改Triton自定义算子样例，补充更新周边相关链接
+[33m76e878a3[m 【PR】:fix:根据AscendC的修改对应头文件名称
+[33m5f882359[m 【PR】: 简要描述 modify add custom readme
+[33m208e9ede[m 【PR】: base/common目录文件数量整改
+[33ma1bec457[m 【PR】: fix for fusion pass sample5 reademe
+[33mc51a6f00[m 【PR】:删除废弃的宏定义
+[33m412c7d8f[m 【PR】: 删除废弃代码
+[33m0b14913c[m 【PR】: pydflow dt增加ccache缓存
+[33m3cf53a20[m 【PR】: es sample 格式调整
+[33mc0e165d8[m 【PR】: 修改编译时对子包版本号依赖
+[33m1eaad54c[m 【PR】: fix return type error
+[33meec22227[m 【feat】【维测能力增强】: 优化ATT性能公式注释
+[33m542b0f32[m 自动融合ST用例拆分，调整拆分比例
+[33mb460d463[m 【feat】【维测能力增强】ATT新增DFX功能：统计tilingfunc执行耗时
+[33mbab69995[m sync develop to master 20260306
+[33m166f65b6[m 【fix】: 修复Rational精度问题
+[33m26f8f099[m !948 merge develop into master
+[33m84b92263[m 【PR】: 删除ErrorMessage中多余的句号
+[33mf8ae842f[m 【PR】: 【fix】fix missing cce_headers
+[33m25f8362e[m !945 merge master into develop
+[33mf3efe308[m 回退：aclrt接口切换和头文件路径适配
+[33m96f394e5[m !915 merge develop into master
+[33m24a9d500[m 回退：aclrtCheckArchCompatibility接口的修改
+[33m3833a027[m 【PR】: 回退PR366--aclrt切换第三单 memcpy
+[33m9e0edf5e[m 【PR】: aclrt切换第三单 memcpy
+[33m4bf64a17[m 【PR】: custom op support infershape
+[33m78a35117[m 【PR】: [feat] 自动融合场景Concat新增同shape特化kernel实现
+[33m697755f5[m 【PR】: pad-slice图转换pass的UT单独拆成一个文件；AF的样例&readme优化
+[33m22d1e0c5[m 【PR】: 修复UDF DT问题
+[33m385f226d[m 【PR】: Adjust the restriction on the fusion direction of the VF subgraph to be applicable only to the Cast operator.
+[33mc7811417[m 【PR】:处理acl目录告警
+[33m0dc8e8ec[m [PR] Move om2 source files to reduce libge_common_base.so size
+[33m2f7fd4f7[m 优化离线编译流程及指导
+[33m30aa7650[m 【PR】: timeout默认不设置
+[33mf7240dac[m 【Fix】: 修复CV融合tmpbuf计算使用Size的编译问题
+[33mbefb46c2[m 【PR】: RT2输出零拷贝时增加校验size
+[33mb17942d7[m 【PR】: dflow静态检查修改
+[33m59b4207f[m 【PR】:  dflow ut减少对GE图编译依赖
+[33mff098f0e[m !851 merge develop into master
+[33mfda068f4[m 回退：aclrtProfTrace接口的修改
+[33mc3b84922[m revert 807
+[33m201cc7e9[m 【PR】: 简要描述：bugfix，split的api代码实现中vldu 超过一个repeat大小（256B），硬件会产生未定义行为，可能会出现问题，需要做规避
+[33m4cafe499[m 【PR】: 修改gen_esb变量名称
+[33md35dbfd3[m 【PR】: es sample修改
+[33mcbae4487[m fix: autofuse st split
+[33mca089ccf[m 【PR】: 【Feature】GE支持模型编译生成原生可执行代码一阶段
+[33m81576c95[m 【PR】: torch方式自定义入图
+[33mb99d22da[m fix：gather与elem既有水平融合又有垂直融合时，elem不能有broadcast操作，否则会将elem的broadcast复制到gather上
+[33m3fe0a381[m 【PR】: 新增option并删除无用文件
+[33m9f024402[m 【PR】: feat:NE/LE/GE/LT支持Int32数据类型_part2
+[33m82d3e8bc[m 【PR】: 删除对numpy版本的指定
+[33m88f52698[m 【fix】: 部分ascir新增py结构体attr属性
+[33mfaa83468[m 【Fix】: 修复Exp2变量重定义问题
+[33m85ecb82e[m 【PR】: 修复develop分支CI门禁问题
+[33m20f14c49[m 【PR】: 静态检查修改
+[33mb0b1c1e9[m aclrt接口切换和头文件路径适配
+[33md8861692[m 【PR】: 修复TensorMove优化过程中溯源source path 记录与打印不准确的问题
+[33m435675d7[m 【PR】: Simplify the ASCIR dump information
+[33mf78a3048[m 【PR】: 新增llm acl sample
+[33m98556803[m 【PR】: 多Group场景分核优化 - 优化Group个数统计和核数比例设置
+[33m36905580[m docs: 更新 README 最新新闻
+[33m0298bff5[m 【PR】: 静态检查修改
+[33mdb9ce5a1[m 【PR】: launch时timeout默认不设置
+[33m2185ff95[m 【PR】: 增加动态batch场景样例
+[33m85572a46[m 【PR】: decoupling tfa and ge
+[33m6126ae1a[m 更新ops包链接
+[33me98f5025[m Unified compilation project
+[33mc63af0c1[m !787 merge develop into master
+[33mfb885415[m group name null when getting twice in ResNet50
+[33mf6d94007[m !830 merge revert-mr-760-1772509003168-auto into develop
+[33mb2017a54[m Unified compilation project
+[33m26da75b5[m fix: CleanCode清理
+[33maf270605[m 【PR】: 删除多余内部错误码上报
+[33mdb68a327[m 【fix】:统一ES example执行脚本与文档中标点描述
+[33m454f145a[m 【PR】: 补充历史原型库中算子输入输出的dtype属性；gen_esb添加mode参数
+[33m3ad0b630[m 【PR】: [fix][autofuse]更新mm和bmm自身kernel对应ASCENDC_TPL_AIV_ONLY及ASCENDC_TPL_MIX_AIC_1_2核模式的tilingkey
+[33me70dedc6[m 【PR】: add libseccomp to third party open source list
+[33m548de170[m fix: 补充Neg AscIR的int8的支持情况（转int16）&& 优化
+[33m01e850ef[m sample: 使用nz数据格式的transformer
+[33m31568aea[m 删除重复的打包文件
+[33m757686e2[m 【PR】: 销毁时不判断异构，固定销毁dflow
+[33m0cb65ca5[m 【PR】: 添加安全编译链接选项
+[33m37b6e000[m fix: autofuse st split
+[33m6942f6f9[m Unified compilation project
+[33m74520549[m 【fix】: 包含brc inline依赖的头文件
+[33m9544ba60[m 【PR】: nddma拷贝数据时需要使用blockn对齐值
+[33m9d4a3986[m 【fix】: 删除boost头文件
+[33m9f1d8ec7[m fix: 修复 errormanage 头文件路径包含，修复nano编译报错
+[33m400d39c3[m [Fix] Fix install/uninstall error on ubuntu24.04
+[33ma959cd00[m 【fix】: 修复CV融合问题
+[33m82362881[m 【PR】: [Bugfix]只针对内部创建的NetOutput才将叶子节点与其连控制边
+[33m2b2bdb71[m 【feat】: 动态分档子图支持符号化推导
+[33m7ac4f6df[m 【feat】FE&GE融合pass迁移兼容性适配
+[33mae1b4724[m 【PR】: 在Cube使能时就不使能ATT Cache能力，解决CV融合二次Tiling误命中的问题
+[33m4d873aef[m 【PR】: 修改fusion pass sample 的reademe文档内容
+[33ma11a3292[m 【PR】: ES的CXX API支持兼容历史原型
+[33mf4c33749[m 断图不支持场景报错
+[33m00fd2a4f[m 【fix】: 修复子图展开后topo序不对的问题
+[33m19189745[m 【PR】: 适配llt命中缓存
+[33m76f851a0[m [autofuse] ClipByValue lowering bugfix.
+[33mc701cdc6[m !779 merge develop into master
+[33m74459555[m 【PR】: [autofuse]canfuse轴映射时相同子集映射从右往左计算（原先为从左往右）
+[33m677a2355[m !757 merge develop into master
+[33mb7f2052c[m 【PR】: CI修复
+[33mecc5c442[m fix: 修复动态图AllToAll本卡SDMA拷贝异常
+[33mb1e35622[m Support ut acl with lcov 2.x
+[33m2fcc9b83[m 溯源过程中不穿透TensorMove算子
+[33m96fc4de5[m [PR][BUGFIX] fix node removal failure when RefIdentity is in a subgraph
+[33mde723995[m 【PR】: 同步proto字段
+[33m6a56c959[m 【PR】: 【Bugfix】remove node时需要考虑target node节点是否对应删除
+[33mcc8479fc[m 【PR】:  修复aclgrphParseXXX接口input_shape入参支持设置空tensor
+[33m9313e040[m 【PR】: [BugFix]nano下不能删除的TensorMove需要打上ATTR_NAME_CANNOT_BE_DELETED属性
+[33m4f170acb[m Fix errors when building with gcc13
+[33m57c59ca6[m 【feature】: 解决MaskReg拷贝问题
+[33m57a74234[m 【PR】: 简要描述：bugfix，slice和reduce在lowering阶段融合后Fusetype无slice信息，导致can fuse没有进入不能融合的分支引起的精度问题
+[33m778220e9[m 【PR】: NE/LE/GE/LT支持Int32数据类型
+[33md7c2481f[m 【PR】: 删除废弃的LoadMode and ProcessMode
+[33m9fffaefa[m 【PR】: [feat] 自动融合UT优化
+[33maf133221[m !754 merge develop into master
+[33mb35e2578[m 【Fix】: 解决tmpbuf计算导致的CV融合命名空间修改和axis_id问题
+[33m4abb9f52[m 【PR】: 编译时版本号检查的依赖修改
+[33m035b31a2[m !729 merge develop into master
+[33ma8a2faae[m 【PR】: [fix] 修复增加guard导致的错误
+[33m0f72bb42[m revert"remove all zero stride axis for concat"
+[33m3497c77c[m 更新toolkit包链接
+[33mc4ad93ac[m 【PR】: [Bugfix]nano场景下直连ref的tensormove如果没有连着Data则不能删除
+[33m4abb61b9[m 【PR】:remove all zero stride axis for concat graph
+[33m63f1a871[m 【PR】: 简要描述  lifting新增跳过lifting的标记
+[33m7b82e1c9[m 【PR】: fix:修复slice上提不支持多输入全部来自同一个输入的bug
+[33mf12a714e[m 【PR】: CV融合算子适配毕昇编译器和ascendc工程修改tiling data相关宏
+[33m96fb2b2c[m 【PR】: 错误码整改
+[33m80d1d560[m 【PR】:  ATT支持算子级Tiling缓存
+[33m1541834b[m 【PR】: [fix] 为concat的非concat_dim的dim size添加guard
+[33mcd9ab8be[m 【PR】: fix dump enable failed
+[33m4f155132[m 【PR】: 修复自动融合编译告警
+[33mb1673a78[m 【fix】: 修改硬件队列任务的下发顺序
+[33m8077755c[m 【PR】: 集成历史原型库能力到 gen_esb 命令行
+[33m02967089[m 【PR】: sync develop to master 20260225 fast
+[33mc4d2ac1c[m fix: GraphOptimize FinalizeSessionInfo bug fix
+[33m12b50bc5[m modelcache当缓存被删除时异常error改为warning
+[33mf8db6cde[m !692 merge develop into master
+[33m66046e63[m revert"fix multi batch slice schedule"
+[33m848db125[m 【PR】: clean code，增加sequence系列算子判空校验
+[33m1bec14a5[m 【PR】: clean code 增加sequence 算子判空
+[33meb9f2dba[m Support LLT with locv 2.x
+[33m1d7e84ae[m 【Fix】: 动态shape打分函数编译报错修复，Sin Ascir APICall修改
+[33m24084855[m feat: AscendC MemSet RT2 Adaptation
+[33m962f91c9[m 【PR】: 修复在低版本的coverage下不支持--data-file参数的问题
+[33m0af09114[m 【recons】:  lowering主文件重构
+[33m2e42e596[m 【fix】: 在离线atc场景和离线acl场景禁用input_hint_shape
+[33mcf8f892a[m 图预加载日志报错
+[33m9444fbee[m 【PR】:【Bugfix】nano形态下连着输入Data的内置TensorMove不能删除
+[33me28e622a[m 【Fix】: 修复多个output导致ApiCall的校验失败的问题
+[33maedb21b7[m 【PR】: change only multi_cluster
+[33m2f63878c[m feat: 实现OM 模型属性压缩功能的可配置开关
+[33m30a4a11f[m 【PR】: 编译时支持版本号兼容性校验
+[33mc0d2de30[m 【PR】: 增加GE IR的开发指南
+[33mffa2dd0d[m 修改fusion pass sample 的 READEME
+[33ma6074ae8[m 断图调度不支持场景增加报错日志
+[33m86031199[m perf: Device编译性能优化 - kernel头文件分类包含
+[33m03027d19[m sync develop to master 20260225-fast
+[33m06e583cc[m fix：根据是否有gather调整reduce init里的预留buffer起始位置
+[33mdaead6c6[m 【PR】: ATT增加空Tensor处理
+[33m9ccdbd88[m !660 merge develop into master
+[33md34838d3[m 【PR】: 删除无用变量
+[33m957eb523[m revert "Adjust the restriction on the fusion direction of the VF subgraph to be applicable only to the Cast operator."
+[33mf3d22712[m 【PR】: feat:UserSemanticInferencePass support new private format
+[33m056924b8[m 【PR】: 【Bugfix】优化插入内部TensorMove的策略
+[33m66bb1aff[m 【PR】: 删除dflow支持的QUEUE_DATA
+[33m2337cdd2[m 支持三方库离线编译
+[33md1c63154[m 【PR】: Adjust the restriction on the fusion direction of the VF subgraph to be applicable only to the Cast operator.
+[33md55fe337[m 【PR】: [autofuse]补充cv融合bmm、mm mixkernel相关tilingkey
+[33m70c8ed71[m 【PR】: [BugFix] fix NetOutput name and Update parent node index
+[33ma67c46fe[m 【PR】: 修改用例偶现失败的问题
+[33m52f47a15[m 【PR】: 从ge-executor包中移除tensor.h文件
+[33me12558d1[m fix：Gather SetLocalMemorySize minus form 256 to 248
+[33ma29e0232[m 【PR】: 修复使用 gcc 14 时，因为头文件缺失带来的编译错误
+[33mb39bfec8[m 【fix】: 修复cast多轴api在uint8转int8时饱和非饱和模式的bug
+[33mb283e319[m reduce静态shape融合过滤极小尾轴场景
+[33m6b089422[m 【PR】: llt/framework更新接口
+[33m75320a4b[m eq，ne算子序列化后，args的顺序变化问题修复
+[33m3394dffb[m 【PR】: 提供算子历史原型库生成及加载基本能力，更新算子 IR 属性获取方式
+[33m818e9f87[m !630 merge develop into master
+[33mca8e9107[m Revert "【PR】: [BugFix] fix NetOutput name and Update parent node index"
+[33mbe852882[m 【PR】: 简化dflow ut
+[33m79a10170[m 【PR】: [BugFix] fix NetOutput name and Update parent node index
+[33m875dbfc1[m 【PR】: [fix] 优化concat分组重计算
+[33m67fd71d8[m 【PR】:  从adump获取dump_path的时间戳，防止生成两个不同的dump_path
+[33mca9fa3f1[m [PR] add clang-format config for api/acl
+[33mba231473[m 【PR】:  fix:更新融合pass匹配过程中的过时信息
+[33m033cca28[m 【fet】: VF融合Add支持Scalar输入&解决VF融合Compare问题
+[33m59686fa0[m 【PR】:CompareExtend接口first_axis大于255导致截断问题修复
+[33maffff418[m sync develop to master 20260213
+[33m45d26b76[m 【PR】: 【Feature】ref算子前插入TensorMove优化
+[33m58112cb4[m !617 merge develop into master
+[33m698afc83[m 【PR】: 回退pr
+[33m89c15a06[m HCCE代码风格与主仓统一
+[33m74385615[m 【PR】: [fix] concat融合问题修复
+[33m037a8cb2[m 【Fix】: 修复FloorDiv的uint8注册转类型的bug
+[33mc1d92761[m 【PR】: 【Feature】ref算子前插入TensorMove优化
+[33mdb877bc2[m 【PR】: 支持通过dumpSwitch使能l0 和l1 exception dump
+[33m76653812[m 【fix】: cast微指令支持范围调整
+[33mc646002c[m 【PR】: add nullptr check
+[33md7dca292[m 【PR】: Eliminate duplicate sizevars from AscGraph
+[33ma611ddf0[m 【PR】: 【fix】atc场景所给提示不准确问题修复
+[33m963f6eb8[m 【fet】: Add/Mul/Maxi/Mini/LogicalAnd/LogicalOr支持双scalar输入广播
+[33mb1f20687[m 【fix】: 修复获取用户输入data节点错误问题
+[33mc614a290[m 【PR】: pydflow use dflow session instead
+[33mb8522998[m 修改readme内容
+[33m8e0e2aee[m !610 merge master into develop
+[33mc8140499[m !590 merge develop into master
+[33ma89b932a[m 【PR】: [fix] Aicpu clean code
+[33m5d57ea8c[m 【PR】:代码风格更新
+[33mcaf8ef81[m 【PR】: 简要描述 修改dflowsessionimpl引用问题
+[33m4ec921df[m 【PR】:【fix】修改ge.deterministicLevel option获取后校验error msg
+[33mae5abaf8[m 【PR】: [autofuse][fix]补充cv融合兜底模板bmm kernel对应mix核模板的tilingkey
+[33m3dd1a794[m 【PR】: 删除废弃的打桩
+[33m446a5573[m 【PR】: 增加FusedAscBackend内部融合时融合策略判断以及符号判断相等与否使用static check函数
+[33m3fd036dc[m sync develop to master 20260210
+[33m2fa0d411[m 【PR】: Revert "【PR】: [fix] ConcatSliceSimplificationPass支持Slice的size为-1的场景"
+[33m001560f4[m 【PR】: 修复在aoe-tuning场景意外插入input_const造成知识库无法命中的问题
+[33m01585441[m 【PR】: 添加 GE 的格式推导机制概述，以及 Origin/Storage 概念解释
+[33m1afa119a[m ace/npuruntime老仓解耦：添加新runtime仓头文件路径
+[33m6ec2ed7e[m 【fix】ReadableDump：移除子图嵌套不超过10层限制，与其他dump类型保持一致
+[33m0de7ea9c[m 【PR】: CalculateStride动态Shape支持
+[33m91e19b60[m 【PR】: replace optimize st with asc graph builder
+[33mef3fb1ba[m 【PR】: 排查清理所有的ATT桩文件
+[33m77b9a069[m 【PR】: [fix] ConcatSliceSimplificationPass支持Slice的size为-1的场景
+[33m9aebaf37[m 适配MDC编译0205
+[33m837cfd61[m 【PR】: 日志打印修改
+[33m755ab8f1[m 【PR】:  限定相同符号的作用域在各自命名空间中，防止相互冲突
+[33mfbdde64f[m 【PR】: 删除acl model stub编译的冗余头文件依赖目录
+[33m41b7c132[m 【PR】: 统一使用 bash 方式执行 .run 安装包，移除不必要的 chmod +x 步骤，与 toolkit 安装命令格式保持一致
+[33ma5424658[m 【PR】: 修复用例中的IP不是私有网络
+[33m29a77615[m 【PR】: bugfix for symengine compile failed when gcc 11+
+[33m2ef6e799[m 【PR】: 修复使能group时增加多核的问题
+[33m3b690586[m 【feat】: compare和where支持VF融合
+[33ma0700b7b[m 【PR】: CV融合判断是否batch轴broadcast逻辑重构
+[33m5d0ed7ba[m sync develop to master 20260210 - fast
+[33m3d83aa26[m !541 merge develop into master
+[33m8b6ce35d[m [PR] fix output_type node name and index validation in one-to-many scenarios
+[33m04657185[m 【PR】: 简要描述 libge_runner_v2.so: undefined reference to ge::ExecutionRuntime::xxx  和  DflowSessionImpl::xxx
+[33m2708f240[m 【PR】: fix ut bugs
+[33m207ab5f3[m 【PR】: 新增AscGraphBuilder，提升自动融合后端ut/st开发效率
+[33mc828099a[m 【fix】：CV融合TmpBuf复用问题修复
+[33mff30b8cf[m 【PR】: 修复若干acl模块的issue
+[33mdcfd1a98[m 【PR】:修复att ut/st编译报错
+[33m0f1dafd9[m 【PR】: 【fix】assert node not null
+[33m7e4967d5[m 【PR】: [autofuse]cv融合适配ACT安装包相关修改解决cv编译问题
+[33m56e9749a[m 【PR】: 添加历史原型协议文档和ES CXX兼容性RFC文档
+[33mb2c670c4[m 【PR】: es_gen add static lib
+[33m107bfe98[m 【PR】: delete executor in model deployer
+[33me96b5e3e[m 【PR】: 优化CodeGenTiling设置Dim逻辑，仅针对本impl graph存在的轴设置
+[33m9fc40e66[m 【PR】: 调整CacheLine约束大小，保证UB占用，并减少不必要的UB占用率约束
+[33m9475cd00[m 【PR】: 修复ATT控核环境变量不生效问题
+[33m292d919d[m !499 merge develop into master
+[33m83466007[m 【PR】: fix codecheck in compress
+[33m4653219c[m 【PR】: 950图模式V算子设置绕过AIV加速判断
+[33ma33ef437[m 【PR】:调整st桩的目录
+[33ma31a43fb[m 【PR】: 增加强制模板校验
+[33m917ef724[m 【PR】: [fix] 修复concat后融合offset刷错导致的精度问题
+[33m0a2ee7e4[m 【fix】: 修复input_hint_shape参数解析问题
+[33mab431527[m 【fix】: 优化fusion pass sample
+[33m18f2f1ce[m 【PR】: CV融合增加判断没有UB模板时不需要走UB模板代码生成流程
+[33m68327c46[m 【PR】: 优化后端graphname 表达
+[33m234bc337[m 【PR】: Fix incomplete symbols in dflow_runner
+[33m47edae3d[m 修复aicpu的bin注册并发问题
+[33md8166f99[m 【PR】: 不校验是否同时开启输入内存复用和循环下沉
+[33m04d80dda[m 【PR】: 算子级控核场景调用FE的深拷贝接口构造PlatformInfos
+[33mb56c7957[m 【PR】: change InitializeExecutionRuntime to dflow
+[33m63183fa8[m !466 merge develop into master
+[33m57216ceb[m 【PR】: 增加tf engine链接选项，限制其使用其内部符号
+[33m80f2e0a4[m revert: [PR] fix output_type node name and index validation in one-to-many scenarios
+[33m380aa6e1[m 【PR】: 删除HCCE临时的弱引用
+[33m3fd1ad8f[m 【PR】: [fix] 修复切图后动态shape轴未刷新的问题
+[33m39dd2589[m [PR] fix output_type node name and index validation in one-to-many scenarios
+[33mb5a20943[m fix: slice重计算细化
+[33mb6e38bce[m 【PR】: 支持Reduce分核轴Store地址冲突惩罚方案
+[33m357c2bfa[m 添加可选输入选项
+[33mf013f5b5[m 【PR】: launch接口归一补充
+[33m46a02f16[m 【PR】: HostcpuEngineUpdatePass前提到动态图拆分前
+[33m1251af78[m 【PR】: 算子历史原型库 新增数据结构定义及内存结构编解码能力
+[33m5571ab57[m 修改license校验
+[33m73692116[m 【PR】: 修改Nddma打分函数，默认打分为0，ATT根据性能公式选择模板
+[33m1cc6b7c0[m 【PR】: 有的option太长了，需要分多行打印
+[33me6e0c38e[m 【PR】: 自动融合UT性能优化
+[33mc36d6ac6[m 【PR】: fix: 删除st中的无效打印内容
+[33m664e7fb0[m Gather前移遇到输入输出类型不一致的elementwise算子时停止前移
+[33mf27e7230[m 【fix】: 解决位宽变化api在尾轴stride不等于0场景下的精度问题
+[33m00577031[m 【PR】: 修复ATT在存在Broadcast缓存时性能公式计算错误
+[33m7980c2eb[m 【PR】: Optimize test case runtime
+[33mdd1a7f73[m 【PR】: 修复cust aicpu bug
+[33m7b5f3463[m Revert "【PR】: 支持Reduce分核轴Store地址冲突惩罚"
+[33m4a90b76c[m Revert "【PR】: HostcpuEngineUpdatePass前提到动态图拆分前"
+[33mf0f9ede7[m Revert "【PR】: [Feature] 将创建NetOutput从图标准化前移到构图接口内部"
+[33m7e5dc737[m 【PR】: 支持Reduce分核轴Store地址冲突惩罚
+[33ma1a0f4a6[m 【PR】: HostcpuEngineUpdatePass前提到动态图拆分前
+[33m7cc43335[m 【PR】: [Feature] 将创建NetOutput从图标准化前移到构图接口内部
+[33m141e22eb[m 【PR】: 修复打印的日志中存在类型转换问题
+[33mc00c291f[m 【PR】:修改未使用入参告警
+[33m076e6e71[m 【PR】: DOC文档描述变更
+[33m6ebac2d7[m sync develop to master 20260203
+[33m07d5c23b[m 【PR】: 配透传确定性计算新参数deterministicLeve
+[33m7cafba63[m 【PR】: fix:concat_slice_simplification_pass改为循环调用
+[33mf5c81792[m 删除fusion_pass目录下的重复文件
+[33mc360e65c[m 【PR】:  fix: libcompress.so和libcompress_weight.so打开FS编译选项
+[33m3cd597cd[m sync develop to master 20260203 - fast2
+[33m8c4a9ba3[m !376 merge develop into master
+[33ma8d853e9[m 【PR】: fix：Rshift ascir注册bug
+[33m6768b5cf[m 【feat】:adapt nano
+[33mbb3087a8[m 【PR】: fix:创建nneng&ffts软链
+[33mf28b43b5[m fix: hccl engine A5改名同步
+[33md563c4a9[m 【PR】: AllGather remove input_mutable attr
+[33m019d7647[m ge支持custom引擎
+[33me331aa19[m add ops register
+[33m2599f810[m 修复ge编译，删除无用的--pkg编译参数
+[33m5124580d[m 【PR】: 删除session_v2文件夹
+[33mdcbdf93c[m 【PR】: [Feature] 提供强一致性配置能力
+[33m9b43b524[m 【PR】: 对fusion_pass的sample做补充修改
+[33mbad64f5d[m 【PR】: 简要描述: fix：slice首轴切分判断不出来问题修复
+[33m3fd713f1[m 【PR】: add samples for fusion pass
+[33mb789be00[m 【PR】: 修复ffts+获取tbe kernel ptr为空报错
+[33m260d0c07[m 语言无关算子profiling问题修复
+[33m6aff1f61[m 【PR】: 去除重复头文件
+[33m1181f843[m 【PR】: 简要描述 不影响功能，plog有GE的error报错，解决日志打印的问题
+[33m762ccf37[m 【PR】feat: 补充ascir类型
+[33m8b06591e[m 注册融合pass新增阶段：kAfterOriginGraphOptimize
+[33m066ccc89[m triton算子parser解析使用nodedef的op进行校验和修改ImplyType类型
+[33m418906db[m 【PR】: superkernel 950拦截放行
+[33m789eb129[m 新增move_relu_before_concat_pass && 补充replace失败时的日志信息 && 存量sample使用add_es_library构建es接口库
+[33mb7690be8[m 【PR】: [autofuse] Remove unused cmake dependency.
+[33mb0e38d47[m 【PR】: 修复superkernel的task参数
+[33mf1f3b1a4[m 【PR】: OPTION_OUTPUT_REUSE_INPUT_MEM_INDEXES option增加到校验白名单
+[33mee96030f[m 【PR】: fix 内存申请512对齐问题
+[33m3996f3c1[m 【PR】: 配合GE 针对rtCmoAddrTaskLaunch接口void *cmoAddrInfo结构体做兼容修改
+[33m63dd101b[m 【PR】: tests新增用例保持和同步前的代码一致
+[33m941a7db7[m 【PR】: 【autofuse】CV融合mm及bmm kernel与ACT解耦，改为依赖opp包
+[33mde89c4d7[m 【PR】: 自动融合适配离线转模型场景
+[33m04c5cddc[m 【PR】: 添加dump配置model_name和layer的非空校验，并打印Warning级别日志
+[33m28e12179[m 【PR】: ascir 补齐
+[33mb45a3cc7[m 【PR】:ge_api和ge_api_v2接口返回错误码修复
+[33m5a82598b[m 【PR】: 新增Session到GeSession迁移指导
+[33m6e5fc39b[m 【PR】: add_dependencies(stub_acl_cblas stub_src)
+[33md1804a3b[m 【feat】:支持if/case子图的符号化推导
+[33m69ca9044[m 【PR】:修改es构图sample相关打印信息以及readme说明
+[33mf80fcaed[m [PR] fix: Fix external weight deduplication and disk persistence check
+[33m74973a85[m 【PR】: Cast多轴比较和ReduceInit合并更新
+[33m590e970e[m fix:replace rt to aclrt
+[33m6fb3979b[m 【Fix】: Fix error for 'build.sh -h','run_tests.sh -h'
+[33m86c2260a[m 【Sync】自动融合Ascend950相关修改
+[33m217bc331[m 【Sync】补充ascir算子数据类型的支持：Exp, Exp2, Floor, FloorDiv, Fma
+[33m4dab87f1[m 【PR】: 【autofuse】Broadcast后移暂不支持Scalar
+[33m0e083e90[m 【PR】: CV融合支持仅有relu时走fixpip
+[33mca37dcc7[m feat: 补齐ASCIR表达和Dtype完备度
+[33mdd12d96d[m 【PR】:feat:等价图变换支持slice上提以及scalar+brc+transpose消除transpose
+[33mbc903dd4[m feat：补充round算子AscIR，补充Ne/Neg/Mul/Max/Min/Sum算子支持的数据类型
+[33ma74342b5[m 【PR】:ge一月份需求合入（包含整改dflow ST、自定义算子执行Context等）
+[33m070c90cf[m 【PR】修复环境变量默认值的配置
+[33m1007016e[m 【PR】: feat:去除concat水平+垂直融合对轴size的校验
+[33m06b13de4[m Fix：在Gather后增加一个同步动作
+[33m85b7c04b[m 【PR】:  【AF】lifting代码架构整改 & pad-slice图转换支持一维场景
+[33m366aab6c[m 【PR】: delete is device soc
+[33m6c1db5ce[m 【PR】: move process_utils to data_flow_base
+[33ma4048076[m 【PR】: 支持同等优先级的策略自动识别&同等优先级Tiling策略&&轴排序代码目录重构
+[33mb5e5c20d[m 同步HCCE代码
+[33ma2985b2a[m 【PR】: 同步fix blockdim -> numblocks
+[33me38f3be4[m 【PR】: [feat]  AufoFuse新增代数化简优化
+[33mdda4b919[m Arch编码更新
+[33ma018e8c2[m feat:support AICPU/HostCPU opdef
+[33md2d2ad3f[m FIX：Inductor流程适配
+[33m2148777b[m 【PR】: hccl A5 图插件迁移同步
+[33mfd34ace9[m 【PR】: 更新toolkit包下载链接
+[33mfcdeab4a[m 【PR】: 修复‘ge::StringUtils’ has not been declared 问题
+[33mb4569064[m HCCE remove file path from filename
+[33m40ffe927[m 【PR】:add withoutgraph config require + 增加混合编译与断图调度的校验
+[33m89fcbadf[m 【PR】: 提交 atc shape 配置的原理介绍和简要的样例指导文档
+[33m5baa0173[m 新增安全合规检测文件
+[33mcc0d1be8[m 【PR】: 新增te_fusion的系统测试
+[33m0032fbbc[m 【PR】: Triton自定义算子的样例同步
+[33m9714d0ce[m 【feat】: CI部署 nano UT ST 任务
+[33m03d0b68a[m 【PR】: 如果改动只有docs/ examples/ README.md，不触发编译和ut/st执行
+[33m3ab4d523[m 【PR】: CV融合未融合原因日志补充
+[33m4e75b90f[m 【PR】: fix 1_sample_resnet50_imagenet_classification/README.md
+[33m24ae4590[m 【PR】: 修复docs/architecture.md中的加粗格式问题
+[33m9d920187[m 【PR】:修复符号化问题
+[33m62a89ba6[m 【PR】: hcomm包so名字变更适配
+[33m99009321[m stream for aicpu order launch avoid aivMode
+[33m97753e9f[m 【PR】: delete python package after uninstall
+[33m74573e24[m 【PR】: [autofuse] Unify Open-source repository and development repository.
+[33m6f45af2b[m mc2 matMulReduceScatter bugfix
+[33m2cca72fa[m 【feat】: nano DSP 适配
+[33m844e76a9[m keep consistent with 8063
+[33m0ad94cbf[m 修改version版本号
+[33m8be024b3[m 【PR】: fix dataflow_base depend header not exist
+[33m1af0a114[m 【PR】: 修复代码bug
+[33m89e360b0[m 【feat】: 优化nano 代码CMakeList.txt
+[33mcd73a94a[m 【PR】: 同步遗漏的修改
+[33mcc122d64[m 【PR】: fix buf size error
+[33m0241e896[m 【PR】: 注册并更新GE错误码
+[33m51ef5229[m sync rts_engine code
+[33m31f8af9e[m 【PR】: fusion_engine/te_fusion 文件头更新 && 适配分包环境下的llt
+[33m33b7c77f[m 【PR】:  fix ut error when multi thread
+[33m05757a2a[m 【PR】:  delete used chmod in dflow and ge executor install
+[33m757fa48d[m 【PR】: bundle require bug fix
+[33m8b37d814[m 【PR】: optimize error tracking
+[33m88b78c61[m 【PR】: delete thread mode
+[33m1bee6c57[m 【PR】:告警清理
+[33mfa6e78d9[m 【PR】: sync code
+[33m34f69094[m 【PR】: bundle share require
+[33m57145933[m 【PR】: 新增aclmdlBundlexx系列的对外接口，内部对bundle逻辑进行重构。
+[33mc4028837[m fix: dflow udf ut time cost
+[33m0f03adfd[m fix clean dflow base from ge_common
+[33m7c795b07[m 【PR】: Delete gtest cases without assertion
+[33mea875f86[m 修改ops包安装的描述
+[33mf12c1e0c[m 【PR】: ATC模型转换，soc_version支持kirinx90/kirin9010
+[33m8a3c3a24[m 【PR】: 修改打桩实现
+[33m99407509[m 【feat】: add nano UT
+[33m30673599[m 修改version版本号
+[33m9bc18226[m 【PR】: delete parse RESOURCE_CONFIG_PATH
+[33m6fd38a1b[m 【PR】: 更新头文件 & README链接
+[33m94691640[m 【PR】: 补充缺少图编译的sample
+[33mf84378bb[m 【PR】: readable dump 节点输入、子图IR不规范的场景，使用自定义参数导出；ES构图，对 Data 类型节点设置InputDesc为OutputDesc
+[33me79a17db[m 【PR】: ACL common和utils公共目录重构和合并
+[33m303c89a1[m fix:dflow runner use data_flow_base
+[33m89fdc5c8[m 【PR】: 整改dflow DT中的HELPER_RES_FILE_PATH和rtGetIsHeterogenous
+[33m166db755[m 【PR】: 静态检查修改
+[33m0e1fc926[m 【PR】: 新增es构图多卡通信sample：cpp+python版本 多卡通信示例
+[33m0086329a[m 【feat】: 添加nano模型执行器代码
+[33md29a93be[m 【PR】: image extract support without header
+[33mb93daa93[m 【feat】解决头文件循环依赖以及shape内存分配
+[33ma0331041[m fusion pass sample：onnx文件代替导出onnx torch脚本
+[33mb721dec5[m 【PR】: add CMAKE_POLICY_VERSION_MINIMUM cmake option
+[33m4ca846ee[m 【PR】: remove the dependency on platform and remove runtime API deps
+[33mb1d72b85[m 【PR】: 修复UT偶现失败
+[33mabac41f0[m 修改描述错误问题
+[33m9147e493[m build.md更新，修改安装python依赖顺序
+[33me17ec825[m 【PR】: fix pydflow cannot be run when gxx abi not same
+[33mfd15827f[m 【PR】: 合入ge-dev仓dvpp改动
+[33m99bf066e[m fix move llm_datadist from runtime to dflow
+[33m398e51a3[m fix: fix fe error msg E21001
+[33md34823e0[m 【PR】: fix dflow ut exit wait 2s
+[33mc1d13a17[m 【PR】: delete dflow ExecuteAsync
+[33mb9ec4b99[m 【PR】: 简要描述  fix：aclop场景频繁调用gc collect导致性能劣化
+[33m31b5e7b0[m fix: fix error msg key and kFeErrorParamMap
+[33m5bccdb3e[m 【PR】: 解决在gcc13环境下的ut用例失败问题
+[33m967653f1[m ge仓新增stub桩so
+[33m547a3469[m 【PR】: delete dflow unsed options
+[33m0c8202ce[m 【PR】: 简要描述 RT2适配launch接口整改
+[33m7d3c540f[m support aicpu cust op kernel cache
+[33m1ab5d921[m 【PR】: [fix] 修复自动融合未lowering超过输入个数上限的concat的问题
+[33m8d54c628[m 【PR】: readable dump支持子图展示，优化节点输入、图输出显示，补充dump文档
+[33md3f96a86[m fix hcomSelectAlg bug
+[33m9300ec42[m 【PR】: 清除so中的RPATH
+[33m81b7654d[m 【PR】增加es构图多卡通信sample
+[33mf8a5c71f[m 【fix】: 修复dflow udf dt问题
+[33m9fe093b4[m fix add LlmDatadistCompatiableInc to control shared inc
+[33m6adc6ace[m calc hccl substream number for aiv mode
+[33m2e2559d3[m 【PR】: update for mmpa headers change location
+[33m7fee420a[m 【PR】: delete unused dflow npu code
+[33m64751187[m 【PR】: 简要描述 fix bug for ApplyAdam
+[33m8c01d03d[m 解决ut问题
+[33m3c5e610d[m 【PR】: 增加关闭验签命令文档链接
+[33mcac7e0c4[m 【PR】: 添加ge-python的roadmap
+[33m01fc6817[m 【fix】: 修复dflow udf dt问题
+[33m31640f55[m 【PR】: fix es doc
+[33m00662c11[m 修改注释，增加可读性
+[33mc0c09820[m 【PR】: delete rankinfo in dflow
+[33m723bae1d[m modify version check
+[33m31d8e0cc[m 【PR】:fix gen_esb doc
+[33mf303529f[m 【PR】: 修复自动融合模块的三方依赖下载链接
+[33m17a6055c[m 【PR】:【融合pass  sample 】make install 安装pass so 到自定义融合pass目录
+[33m78c30f0e[m optimized aclFinalize for examples/recommendation
+[33mc61b7b1b[m 【PR】: clean dflow config files
+[33m1521f075[m fix df ut cost
+[33m44f83b2a[m fix:hcom dumpinfo bug
+[33m8b38f033[m delete_build_by_whole_pkg
+[33m3261ca7e[m 【PR】: es roadmap modify
+[33m1a218546[m 【PR】: docs 修复错误信息
+[33m4c64afee[m 【PR】: fix filesystem depends
+[33m7aa4cc97[m 【PR】: 简要描述：根据GE项目实际情况，更新issue 模板
+[33m4758ac4b[m 【PR】: 删除废弃代码
+[33m4bba2a2b[m 【PR】: 修改build.md中关于可选依赖包的描述
+[33md9c1c5e0[m fix dflow ut testcase
+[33m706876ea[m 【PR】: 静态检查修改
+[33ma6e31029[m 增加arm的ops包链接
+[33meb7480b9[m 【PR】: 补充graph子图相关python对外开放接口
+[33m2a3d689b[m 【PR】: 删除废弃代码
+[33m8cb47192[m 【PR】:fusion_pass sample文档更新
+[33m1852eb3c[m 【PR】: 删除废弃的rts接口打桩函数
+[33me9b4b088[m 【PR】: Resolve runtime stub
+[33mfba932f6[m 【PR】: Dataflow适配GE新接口
+[33mcc4a0abc[m 【PR】: 简要描述 rt2 aicpu
+[33mb6f022bd[m fix:修正dflow的ut用例依赖
+[33mb91d4622[m 修复symengine编译报错boost_build not found
+[33m6d9cdbd4[m 【PR】: bugfix for gcc12+ warning
+[33m5c4f9431[m fix modify df testcase
+[33m6974773c[m 【PR】: 简要描述 fix es llt
+[33m1a3fc91b[m 【PR】: fix: 更新autofuse LLT，优化后再合入
+[33m1a7c8d9f[m 【PR】: 补充ES API支持数值输入的设计说明
+[33mccc0a317[m 【PR】: HCCE修复OptimizeSubgraphPreProc未遍历子图节点
+[33m053c3404[m 【PR】: Readme补充签名说明
+[33m8769aaed[m 【PR】: 简要描述 fix build.md for cov depends
+[33md7811269[m 【PR】: remove deprecated rts api rtAiCoreMemorySizes
+[33me85f5c1c[m 【PR】: 简要描述 fix es docs
+[33mc64b3813[m 【PR】: 修复st编译warning
+[33mcb1b20a6[m 修复ut ge_common概率失败问题
+[33mcee84727[m set compile options ABI=0 for examples/recommendation
+[33m78be67f9[m 【PR】: 简要描述 fix: atc适配算子
+[33m45103044[m 优化llt执行效率
+[33m3957250c[m 【PR】: fix:修复时序问题导致的ST偶现失败
+[33m15631759[m PR】: fix:修复symengine编译时找错boost的问题
+[33mfba13ed8[m 修改打包setenv逻辑
+[33m67390113[m 【PR】: 简要描述 refactor es docs
+[33m52469cc3[m 【PR】: HCCE dlopen hccl interface
+[33mf32576ce[m 【PR】: fix asan deadlock when fork
+[33m88fa9aa2[m 【PR】: 简要描述 删除dump冗余代码
+[33m8eb177d5[m 【PR】: UT Bug Fixing
+[33mb3714113[m 【PR】: HCCE添加D_GLIBCXX_USE_CXX11_ABI编译选项
+[33m9eaa7fdc[m 【PR】:  fix: 解决dflow dt问题
+[33m0c6791e0[m add commit template
+[33md5b140e5[m Initial commit
+[33m4ed4bc79[m Initial commit
