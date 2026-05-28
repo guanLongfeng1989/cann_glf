@@ -326,6 +326,27 @@ InitListExpr *InitListExpr::Create(AstContext &ctx, const std::vector<Expr *> &e
 
 Status InitListExpr::Accept(CodeEmitter &emitter, std::string &output) const { return emitter.Emit(*this, output); }
 
+CCastExpr *CCastExpr::Create(AstContext &ctx, const std::string &target_type, Expr *expr) {
+  return AllocateNode<CCastExpr>(ctx, ctx.CopyString(target_type.c_str()), expr);
+}
+
+Status CCastExpr::Accept(CodeEmitter &emitter, std::string &output) const { return emitter.Emit(*this, output); }
+
+DesignatedInitListExpr *DesignatedInitListExpr::Create(AstContext &ctx,
+                                                       const std::vector<std::string> &names,
+                                                       const std::vector<Expr *> &values) {
+  auto *arena = static_cast<StringRef *>(ctx.Allocate(names.size() * sizeof(StringRef)));
+  for (size_t i = 0U; i < names.size(); ++i) {
+    new (&arena[i]) StringRef(ctx.CopyString(names[i].c_str()));
+  }
+  return AllocateNode<DesignatedInitListExpr>(ctx, ArrayRef<StringRef>(arena, names.size()),
+                                              CopyArray(ctx, values));
+}
+
+Status DesignatedInitListExpr::Accept(CodeEmitter &emitter, std::string &output) const {
+  return emitter.Emit(*this, output);
+}
+
 CommentStmt *CommentStmt::Create(AstContext &ctx, const std::string &text) {
   return AllocateNode<CommentStmt>(ctx, ctx.CopyString(text.c_str()));
 }
