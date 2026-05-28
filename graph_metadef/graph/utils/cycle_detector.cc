@@ -27,7 +27,14 @@ void PrintAllNodes(const std::vector<NodePtr> &scope_nodes) {
 bool CheckEachPeerOut(const NodePtr &node, const std::unordered_set<NodePtr> &scope_nodes_set,
                       const std::vector<NodePtr> &scope_nodes,
                       const std::unique_ptr<ConnectionMatrix> &connectivity) {
+  if (node == nullptr || connectivity == nullptr) {
+    return false;
+  }
   for (const auto &peer_out : node->GetOutAllNodes()) {
+    // peer_out 可能是已被 IsolateNode + ClearOwnerGraph(nullptr) 但 shared_ptr 仍存活的"半死"节点
+    if (peer_out == nullptr) {
+      continue;
+    }
     if (scope_nodes_set.count(peer_out) > 0) {
       continue;
     }
@@ -82,6 +89,10 @@ graphStatus CycleDetector::Init(const ComputeGraphPtr &graph) {
 }
 
 bool CycleDetector::HasDetectedCycle(const std::vector<std::vector<NodePtr>> &fusion_nodes) {
+  if (connectivity_ == nullptr) {
+    GELOGW("Connectivity is empty, please call Init first.");
+    return false;
+  }
   for (const auto &scope_nodes : fusion_nodes) {
     if (DetectOneScope(scope_nodes, connectivity_)) {
       return true;

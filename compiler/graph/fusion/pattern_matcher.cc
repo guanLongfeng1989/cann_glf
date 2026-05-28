@@ -30,10 +30,14 @@ bool IsGraphData(const NodePtr &node) {
 }
 
 std::string GetOpType(const NodePtr &node) {
+  if (node == nullptr) {
+    return "";
+  }
   if (ConstantUtils::IsConstant(node)) {
     return CONSTANT;
   }
-  return node->GetTypePtr();
+  const char *type_ptr = node->GetTypePtr();
+  return (type_ptr == nullptr) ? "" : std::string(type_ptr);
 }
 
 bool IsGraphNetOutput(const NodePtr &node) {
@@ -168,7 +172,17 @@ std::vector<OutDataAnchorPtr> GetAllOutDataAnchors(const ComputeGraphPtr &comput
 }
 
 void CollectDirectOpTypeToNodes(const ge::ComputeGraphPtr &compute_graph, OpType2Nodes &optype_2_nodes) {
+  if (compute_graph == nullptr) {
+    return;
+  }
   for (const auto node : compute_graph->GetDirectNodePtr()) {
+    if (node == nullptr) {
+      continue;
+    }
+    if (node->GetOpDesc() == nullptr) {
+      GELOGW("[MATCH] Skip node[%s] with null op_desc when collecting op_type.", node->GetNamePtr());
+      continue;
+    }
     optype_2_nodes[GetOpType(node->shared_from_this())].emplace_back(node);
   }
 }
@@ -267,7 +281,11 @@ class PatternMatcherImpl {
         return FAILED;
       }
     }
-    // coordinate需要更新，需要根据目标图实时刷新
+    // coordinate需要更新，需要根据目标图实时刷新。
+    // 这里必须先 clear：跨 MatchNext 复用旧 MatchCoordinateSeq 会把上一轮被 PruneUnusedNodes 删除的
+    // 旧节点（被 coordinates_/coordinates_sets_ 的 shared_ptr 续命）当成僵尸坐标继续吐给匹配算法，
+    // 配合下游空 OpDesc 节点会触发 SEGV。
+    idx_2_coordinate_seqs_.clear();
     GE_ASSERT_SUCCESS(UpdateAllMatchCoordinates(target_graph_, pattern_out_anchors_, idx_2_coordinate_seqs_));
     GE_ASSERT_TRUE(idx_2_coordinate_seqs_.size() == pattern_out_anchors_.size());
 
@@ -376,19 +394,18 @@ class PatternMatcherImpl {
 Status PatternMatcherImpl::UpdateAllMatchCoordinates(const ComputeGraphPtr &t_graph,
                                                      const std::vector<OutDataAnchorPtr> &p_idx_2_out_anchors,
                                                      std::vector<MatchCoordinateSeq> &matched_cor_seq) const {
-  // std::vector<MatchCoordinateSeq> t_idx_2_out_nodes;
+  // 调用方（Initialize）保证 matched_cor_seq 已 clear，这里只走 emplace_back 路径。
+  // 不再尝试复用旧 MatchCoordinateSeq：被 Replace 删掉的旧节点会通过 shared_ptr 残留在
+  // coordinates_/coordinates_sets_ 中变成僵尸坐标，sliding_cursor_ 又不回退，会把僵尸节点喂给匹配算法。
   for (size_t i = 0U; i < p_idx_2_out_anchors.size(); ++i) {
     auto idx_of_output = i;
     auto &p_out_data_anchor = p_idx_2_out_anchors[i];
+    GE_ASSERT_NOTNULL(p_out_data_anchor);
     auto p_out_node = p_out_data_anchor->GetOwnerNode();
-    if (matched_cor_seq.size() > i) {
-      // 已存在主坐标序列，更新
-      GE_ASSERT_SUCCESS(GetMatchCoordinatesByIdx(t_graph, p_out_node, idx_of_output, matched_cor_seq[i]));  // 可以挪到matchbranch里面做
-    } else {
-      MatchCoordinateSeq cor_seq;
-      GE_ASSERT_SUCCESS(GetMatchCoordinatesByIdx(t_graph, p_out_node, idx_of_output, cor_seq));  // 可以挪到matchbranch里面做
-      matched_cor_seq.emplace_back(cor_seq);
-    }
+    GE_ASSERT_NOTNULL(p_out_node);
+    MatchCoordinateSeq cor_seq;
+    GE_ASSERT_SUCCESS(GetMatchCoordinatesByIdx(t_graph, p_out_node, idx_of_output, cor_seq));
+    matched_cor_seq.emplace_back(cor_seq);
   }
   return SUCCESS;
 }
