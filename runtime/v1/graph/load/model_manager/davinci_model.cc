@@ -1676,6 +1676,7 @@ Status DavinciModel::AllocateCombinedWeightMemory(const std::string &combined_we
                                                   const void *&real_dev_addr,
                                                   int64_t &file_size,
                                                   bool &is_user_mem) {
+  ge::FuncPerfScope perf_scope("OMLoad::ExternalWeight", "AllocateCombinedWeightMemory");
   // 获取归一权重文件名用于查找用户内存
   std::string file_constant_file_name;
   std::string file_dir;
@@ -1685,6 +1686,7 @@ Status DavinciModel::AllocateCombinedWeightMemory(const std::string &combined_we
   // 查询用户是否为归一权重文件提供了内存
   const auto user_device_mem = GetFileConstantUserDeviceMem(file_constant_file_name);
   if (user_device_mem != nullptr) {
+    ge::FuncPerfScope user_mem_perf_scope("OMLoad::ExternalWeight", "UseUserCombinedWeightMemory");
     // 用户提供了内存，使用用户内存
     GE_ASSERT_NOTNULL(user_device_mem->device_mem,
                       "Error: The address set by the user via aclmdlSetExternalWeightAddress"
@@ -1697,18 +1699,32 @@ Status DavinciModel::AllocateCombinedWeightMemory(const std::string &combined_we
   }
 
   // 用户未提供内存，GE自行分配
-  const std::string real_path = RealPath(combined_weight_file.c_str());
-  std::ifstream ifs(real_path, std::ifstream::binary);
+  std::string real_path;
+  {
+    ge::FuncPerfScope real_path_perf_scope("OMLoad::ExternalWeight", "ResolveCombinedWeightPath");
+    real_path = RealPath(combined_weight_file.c_str());
+  }
+  std::ifstream ifs;
+  {
+    ge::FuncPerfScope open_file_perf_scope("OMLoad::ExternalWeight", "OpenCombinedWeightFile");
+    ifs.open(real_path, std::ifstream::binary);
+  }
   if (!ifs.is_open()) {
     GELOGE(FAILED, "[Open][File] %s failed.", real_path.c_str());
     REPORT_PREDEFINED_ERR_MSG("E13001", std::vector<const char *>({"file", "errmsg"}),
                               std::vector<const char *>({real_path.c_str(), "Open file failed"}));
     return FAILED;
   }
-  ifs.seekg(0, std::ios::end);
-  file_size = static_cast<int64_t>(ifs.tellg());
-  ifs.seekg(0, std::ios::beg);
-  real_dev_addr = MallocFileConstantMem(static_cast<size_t>(file_size));
+  {
+    ge::FuncPerfScope get_file_size_perf_scope("OMLoad::ExternalWeight", "GetCombinedWeightFileSize");
+    ifs.seekg(0, std::ios::end);
+    file_size = static_cast<int64_t>(ifs.tellg());
+    ifs.seekg(0, std::ios::beg);
+  }
+  {
+    ge::FuncPerfScope malloc_perf_scope("OMLoad::ExternalWeight", "MallocCombinedWeightMemory");
+    real_dev_addr = MallocFileConstantMem(static_cast<size_t>(file_size));
+  }
   if (real_dev_addr == nullptr) {
     REPORT_INNER_ERR_MSG("E19999", "MallocFileConstantMem fail, weights_size:%" PRId64 ", model_id:%u, check invalid",
                          file_size, model_id_);
@@ -1721,7 +1737,12 @@ Status DavinciModel::AllocateCombinedWeightMemory(const std::string &combined_we
   GELOGI("GE allocated device memory for combined weights, addr: %p, size: %" PRId64, real_dev_addr, file_size);
 
   size_t left_size = file_size;
-  Status ret = FileConstantUtils::CopyOneWeightFromFileWithFilehandler(real_dev_addr, real_path, 0, file_size, left_size, ifs);
+  Status ret = SUCCESS;
+  {
+    ge::FuncPerfScope copy_perf_scope("OMLoad::ExternalWeight", "CopyCombinedWeightToDevice");
+    ret = FileConstantUtils::CopyOneWeightFromFileWithFilehandler(real_dev_addr, real_path, 0, file_size, left_size,
+                                                                  ifs);
+  }
   ifs.close();
   if (ret != SUCCESS) {
     // 复制失败，需要释放已分配的内存
@@ -1740,6 +1761,7 @@ Status DavinciModel::MapNodeAddressesToCombinedWeight(const std::map<NodePtr, st
                                                       const void *base_addr,
                                                       int64_t file_size,
                                                       const std::string &file_path) {
+  ge::FuncPerfScope perf_scope("OMLoad::ExternalWeight", "MapNodeAddressesToCombinedWeight");
   for (const auto &item : node_to_offset_and_size) {
     const auto &op_desc = item.first->GetOpDesc();
     const std::vector<int64_t> v_output_offset = op_desc->GetOutputOffset();
@@ -1770,6 +1792,7 @@ Status DavinciModel::MapNodeAddressesToCombinedWeight(const std::map<NodePtr, st
 
 Status DavinciModel::HandleCombinedWeights(const std::map<NodePtr, std::pair<size_t, int64_t>> &node_to_offset_and_size,
                                            const std::string &combined_weight_file) {
+  ge::FuncPerfScope perf_scope("OMLoad::ExternalWeight", "HandleCombinedWeights");
   GELOGI("Handle combined weights in file[%s].", combined_weight_file.c_str());
   if (node_to_offset_and_size.empty()) {
     GELOGI("There is no node need alloc memory.");
@@ -1821,6 +1844,7 @@ Status DavinciModel::HandleCombinedWeights(const std::map<NodePtr, std::pair<siz
 }
 
 Status DavinciModel::HandleIndividualWeights(const std::map<NodePtr, std::pair<size_t, int64_t>> &node_to_offset_and_size) {
+  ge::FuncPerfScope perf_scope("OMLoad::ExternalWeight", "HandleIndividualWeights");
   for (const auto &item : node_to_offset_and_size) {
     const auto &op_desc = item.first->GetOpDesc();
     const std::vector<int64_t> v_output_offset = op_desc->GetOutputOffset();
@@ -1869,6 +1893,7 @@ Status DavinciModel::HandleIndividualWeights(const std::map<NodePtr, std::pair<s
 }
 
 Status DavinciModel::PreProcessFileConstants(const ComputeGraphPtr &compute_graph, const ModelParam &param) {
+  ge::FuncPerfScope perf_scope("OMLoad::ExternalWeight", "PreProcessFileConstants");
   GE_CHK_STATUS_RET(SetExternalPath(compute_graph));
 
   bool var_resource_inited = false;

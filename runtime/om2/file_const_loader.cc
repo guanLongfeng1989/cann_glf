@@ -18,6 +18,7 @@
 
 #include "acl/acl_rt.h"
 #include "common/checker.h"
+#include "common/compile_profiling/ge_call_wrapper.h"
 #include "common/ge_common/scope_guard.h"
 #include "common/ge_inner_error_codes.h"
 #include "om2_external_weight_manager.h"
@@ -30,6 +31,7 @@
 namespace gert {
 namespace {
 ge::Status RtMemcpyToDevice(const void *const host_addr, const size_t size, void *const device_addr) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "RtMemcpyToDevice");
   if ((size == 0U) || (device_addr == nullptr)) {
     return ge::SUCCESS;
   }
@@ -43,16 +45,25 @@ ge::Status RtMemcpyToDevice(const void *const host_addr, const size_t size, void
 
 ge::Status RtMallocAndCopyToDevice(const void *const host_addr, const size_t size, const FileConstContext &ctx,
                                    void *&device_addr) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "RtMallocAndCopyToDevice");
   device_addr = nullptr;
   if (size == 0U) {
     return ge::SUCCESS;
   }
-  const auto malloc_ret = ge::AclrtMalloc(&device_addr, size, RT_MEMORY_HBM, 0);
+  aclError malloc_ret = ACL_SUCCESS;
+  {
+    ge::FuncPerfScope malloc_perf_scope("OM2Load::ExternalWeight", "MallocExternalWeightDeviceMemory");
+    malloc_ret = ge::AclrtMalloc(&device_addr, size, RT_MEMORY_HBM, 0);
+  }
   if (malloc_ret != ACL_SUCCESS) {
     GELOGE(ge::FAILED, "[OM2][Alloc] aclrtMalloc failed, size=%zu, rt_ret=%u", size, malloc_ret);
     return ge::FAILED;
   }
-  const auto memcpy_ret = RtMemcpyToDevice(host_addr, size, device_addr);
+  ge::Status memcpy_ret = ge::SUCCESS;
+  {
+    ge::FuncPerfScope memcpy_perf_scope("OM2Load::ExternalWeight", "CopyExternalWeightToDevice");
+    memcpy_ret = RtMemcpyToDevice(host_addr, size, device_addr);
+  }
   if (memcpy_ret != ge::SUCCESS) {
     (void)aclrtFree(device_addr);
     device_addr = nullptr;
@@ -70,6 +81,7 @@ ge::Status RtMallocAndCopyToDevice(const void *const host_addr, const size_t siz
 }
 
 ge::Status ReadFileSlice(const std::string &file_path, size_t offset, size_t size, std::vector<uint8_t> &buffer) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "ReadFileSlice");
   std::ifstream ifs(file_path, std::ios::binary);
   GE_ASSERT_TRUE(ifs.is_open(), "[OM2][Open] Failed to open file const file.");
   (void)ifs.seekg(0, std::ifstream::end);
@@ -83,6 +95,7 @@ ge::Status ReadFileSlice(const std::string &file_path, size_t offset, size_t siz
 }
 
 ge::Status ReadWholeFile(const std::string &file_path, std::vector<uint8_t> &buffer) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "ReadWholeCombinedWeightFile");
   std::ifstream ifs(file_path, std::ios::binary);
   GE_ASSERT_TRUE(ifs.is_open(), "[OM2][Open] Failed to open combined file.");
   (void)ifs.seekg(0, std::ifstream::end);
@@ -117,11 +130,13 @@ Om2ExternalWeightManagerPtr GetExternalWeightManager(const FileConstContext &ctx
 
 ge::Status LoadCombinedConstBase(const std::string &file_name, const FileConstContext &ctx, void *&base_addr,
                                  size_t &file_size) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "LoadCombinedConstBase");
   base_addr = nullptr;
   file_size = 0U;
   if ((ctx.user_file_const_mems != nullptr) && !ctx.user_file_const_mems->empty()) {
     const auto iter = ctx.user_file_const_mems->find(file_name);
     if (iter != ctx.user_file_const_mems->end()) {
+      ge::FuncPerfScope user_mem_perf_scope("OM2Load::ExternalWeight", "UseUserCombinedWeightMemory");
       GE_ASSERT_TRUE(iter->second.device_mem != nullptr, "[OM2][Check] User combined device memory is nullptr.");
       base_addr = const_cast<void *>(iter->second.device_mem);
       file_size = iter->second.mem_size;
@@ -130,11 +145,20 @@ ge::Status LoadCombinedConstBase(const std::string &file_name, const FileConstCo
   }
 
   std::string file_path;
-  GE_ASSERT_SUCCESS(ResolveFileConstFilePath(ctx.weight_dir, file_name, file_path));
+  {
+    ge::FuncPerfScope resolve_path_perf_scope("OM2Load::ExternalWeight", "ResolveCombinedWeightPath");
+    GE_ASSERT_SUCCESS(ResolveFileConstFilePath(ctx.weight_dir, file_name, file_path));
+  }
   std::vector<uint8_t> host_buffer;
-  GE_ASSERT_SUCCESS(ReadWholeFile(file_path, host_buffer));
+  {
+    ge::FuncPerfScope read_file_perf_scope("OM2Load::ExternalWeight", "ReadCombinedWeightFile");
+    GE_ASSERT_SUCCESS(ReadWholeFile(file_path, host_buffer));
+  }
   file_size = host_buffer.size();
-  GE_ASSERT_SUCCESS(RtMallocAndCopyToDevice(host_buffer.data(), host_buffer.size(), ctx, base_addr));
+  {
+    ge::FuncPerfScope copy_perf_scope("OM2Load::ExternalWeight", "MallocAndCopyCombinedWeightToDevice");
+    GE_ASSERT_SUCCESS(RtMallocAndCopyToDevice(host_buffer.data(), host_buffer.size(), ctx, base_addr));
+  }
   return ge::SUCCESS;
 }
 
@@ -152,6 +176,7 @@ ge::Status MapCombinedConstItem(const Om2ConstItem &const_item, void *base_addr,
 
 ge::Status BuildUserFileConstMemMap(const std::vector<ge::FileConstantMem> &file_constant_mems,
                                     std::map<std::string, ge::FileConstantMem> &file_name_to_mem) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "BuildUserFileConstMemMap");
   file_name_to_mem.clear();
   for (const auto &mem : file_constant_mems) {
     GE_ASSERT_TRUE(!mem.file_name.empty(), "[OM2][Check] File const file_name must not be empty.");
@@ -161,6 +186,7 @@ ge::Status BuildUserFileConstMemMap(const std::vector<ge::FileConstantMem> &file
 }
 
 ge::Status ResolveFileConstWeightDir(const ge::ModelData &model_data, std::string &weight_dir) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "ResolveFileConstWeightDir");
   weight_dir.clear();
   if (!model_data.weight_path.empty()) {
     const auto real_weight_path = ge::om2::RealPath(model_data.weight_path.c_str());
@@ -182,6 +208,7 @@ ge::Status ResolveFileConstWeightDir(const ge::ModelData &model_data, std::strin
 }
 
 ge::Status ResolveFileConstFilePath(const std::string &weight_dir, const std::string &file_name, std::string &file_path) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "ResolveFileConstFilePath");
   GE_ASSERT_TRUE(!weight_dir.empty(), "[OM2][Check] weight_dir is empty.");
   GE_ASSERT_TRUE(!file_name.empty(), "[OM2][Check] file_name is empty.");
   file_path = weight_dir;
@@ -197,6 +224,7 @@ ge::Status ResolveFileConstFilePath(const std::string &weight_dir, const std::st
 
 ge::Status PrepareCombinedConsts(const std::vector<Om2ConstItem> &const_items, const FileConstContext &ctx,
                                  std::vector<void *> &constants) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "PrepareCombinedConsts");
   if (const_items.empty()) {
     return ge::SUCCESS;
   }
@@ -211,13 +239,17 @@ ge::Status PrepareCombinedConsts(const std::vector<Om2ConstItem> &const_items, c
   void *base_addr = nullptr;
   size_t file_size = 0U;
   GE_ASSERT_SUCCESS(LoadCombinedConstBase(combined_file_name, ctx, base_addr, file_size));
-  for (const auto &const_item : const_items) {
-    GE_ASSERT_SUCCESS(MapCombinedConstItem(const_item, base_addr, file_size, constants));
+  {
+    ge::FuncPerfScope map_items_perf_scope("OM2Load::ExternalWeight", "MapCombinedConstItems");
+    for (const auto &const_item : const_items) {
+      GE_ASSERT_SUCCESS(MapCombinedConstItem(const_item, base_addr, file_size, constants));
+    }
   }
   return ge::SUCCESS;
 }
 
 ge::Status PrepareIndividualConst(const Om2ConstItem &const_item, const FileConstContext &ctx, void *&const_addr) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "PrepareIndividualConst");
   const_addr = nullptr;
   GE_ASSERT_TRUE(const_item.type == "INDIVIDUAL", "[OM2][Check] PrepareIndividualConst only supports INDIVIDUAL.");
   if ((ctx.user_file_const_mems != nullptr) && !ctx.user_file_const_mems->empty()) {
@@ -238,6 +270,7 @@ ge::Status PrepareIndividualConst(const Om2ConstItem &const_item, const FileCons
 }
 
 ge::Status LoadIndividualConstToAddr(const Om2ConstItem &const_item, const FileConstContext &ctx, void *const const_addr) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "LoadIndividualConstToAddr");
   GE_ASSERT_TRUE(const_item.type == "INDIVIDUAL", "[OM2][Check] LoadIndividualConstToAddr only supports INDIVIDUAL.");
   std::string file_path;
   GE_ASSERT_SUCCESS(ResolveFileConstFilePath(ctx.weight_dir, const_item.file_name, file_path));
@@ -251,6 +284,7 @@ ge::Status LoadUniqueIndividualConsts(const std::map<std::string, const Om2Const
                                       const FileConstContext &ctx, const int32_t device_id,
                                       const Om2VarManagerPtr &var_manager,
                                       const Om2ExternalWeightManagerPtr &external_weight_manager) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "LoadUniqueIndividualConsts");
   if (unique_file_consts.empty()) {
     return ge::SUCCESS;
   }
@@ -295,6 +329,7 @@ ge::Status LoadUniqueIndividualConsts(const std::map<std::string, const Om2Const
 
 ge::Status PrepareIndividualConsts(const std::vector<Om2ConstItem> &const_items, const FileConstContext &ctx,
                                    int32_t device_id, std::vector<void *> &constants) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "PrepareIndividualConsts");
   if (const_items.empty()) {
     return ge::SUCCESS;
   }
