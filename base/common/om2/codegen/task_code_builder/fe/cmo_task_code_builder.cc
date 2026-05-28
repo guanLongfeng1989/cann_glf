@@ -58,6 +58,20 @@ Status CmoTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
   if (source_addr_.kind == AddrValueKind::kInputInstance || source_addr_.kind == AddrValueKind::kOutputInstance) {
     source_addr_expr = ast_.Call("PtrToValue", {GetAddr(total_dev_mem_ptr_, source_addr_.mem_offset)});
   } else if (source_addr_.kind == AddrValueKind::kConstTensor) {
+    GE_ASSERT_TRUE(source_addr_.tensor_info.has_value(),
+                   "[OM2] CMO const tensor info is required for %s.", source_addr_.symbol_hint.c_str());
+    const auto &tensor_info = *source_addr_.tensor_info;
+    const std::string shape_var_name = source_addr_.symbol_hint + "_shape";
+    items.push_back(
+        ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
+    const auto device_addr = source_addr_.const_index.has_value()
+                                 ? Arg(constants_[static_cast<int64_t>(*source_addr_.const_index)])
+                                 : Arg(GetAddr(total_dev_mem_ptr_, source_addr_.mem_offset));
+    items.push_back(ast_.VarDecl(
+        "Om2Tensor", source_addr_.symbol_hint,
+        ast_.Call("BuildOm2Tensor",
+                  {device_addr, ast_.ULong(tensor_info.size),
+                   tensor_info.data_type, tensor_info.format, ast_.Var("std::vector<int64_t>", shape_var_name)})));
     source_addr_expr = ast_.Call("PtrToValue", {ast_.Var("auto", source_addr_.symbol_hint)});
   } else {
     GELOGE(FAILED, "[OM2] CMO source addr unsupported kind %d.", static_cast<int32_t>(source_addr_.kind));
