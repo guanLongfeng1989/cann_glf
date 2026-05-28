@@ -1023,13 +1023,17 @@ TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_check_tensor_index) {
   input_tensor_1.SetData(reinterpret_cast<uint8_t *>(input_data_1.data()), input_data_1.size() * sizeof(int32_t));
   inputs.emplace_back(input_tensor_1);
 
+  rtStream_t stream = (rtStream_t)0x1;
+  std::shared_ptr<Allocator> external_allocator = MakeShared<ExternalAllocatorUtStub>();
+  EXPECT_EQ(SUCCESS, session.RegisterExternalAllocator(stream, external_allocator));
+
   std::vector<uint8_t> output_data_1(96, 0xff);
   TensorDesc output_desc_1(Shape({1, 2, 3, 4}));
   ge::Tensor output_tensor_1{output_desc_1};
   output_tensor_1.SetData(output_data_1.data(), output_data_1.size());
   outputs.emplace_back(output_tensor_1);
 
-  EXPECT_NE(SUCCESS, session.RunGraphWithStreamAsync(graph_id, nullptr, inputs, outputs));
+  EXPECT_NE(SUCCESS, session.RunGraphWithStreamAsync(graph_id, stream, inputs, outputs));
 }
 
 /*
@@ -1078,10 +1082,14 @@ TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_check_tensor_size) {
   input_tensor_2.SetData(reinterpret_cast<uint8_t *>(input_data_2.data()), input_data_2.size() * sizeof(bool));
   inputs.emplace_back(input_tensor_2);
 
+  rtStream_t stream = (rtStream_t)0x1;
+  std::shared_ptr<Allocator> external_allocator = MakeShared<ExternalAllocatorUtStub>();
+  EXPECT_EQ(SUCCESS, session.RegisterExternalAllocator(stream, external_allocator));
+
   ge::Tensor output_tensor_1;
   outputs.emplace_back(output_tensor_1);
   dlog_setlevel(GE_MODULE_NAME, DLOG_DEBUG, 0);
-  EXPECT_NE(SUCCESS, session.RunGraphWithStreamAsync(graph_id, nullptr, inputs, outputs));
+  EXPECT_NE(SUCCESS, session.RunGraphWithStreamAsync(graph_id, stream, inputs, outputs));
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
 }
 
