@@ -101,7 +101,7 @@ aclError HandleDevice(void **ptr, size_t size, uint16_t module_id, aclrtMemMallo
   cfg.attrs = &attr;
   cfg.numAttrs = 1UL;
   const aclError ret = aclrtMallocWithCfg(ptr, size, policy, &cfg);
-  GELOGI("XXXXXXXLUZHIHONGXXXXXXX");
+  GELOGI("XXXXXXXLUZHIHONGXXXXXXXXX");
   if (ret != ACL_SUCCESS) {
     *ptr = nullptr;
     GELOGE(FAILED, "[Call][aclrtMallocWithCfg] failed, size: %zu, policy: %d, ret: %d", size,
