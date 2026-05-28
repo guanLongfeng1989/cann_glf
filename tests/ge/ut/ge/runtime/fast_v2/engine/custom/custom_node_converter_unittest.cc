@@ -153,6 +153,7 @@ TEST_F(CustomNodeConverterUT, custom_op_convert_with_shape_infer_op_test) {
   }), ge::GRAPH_SUCCESS);
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model).Build();
+  global_data.SetCustomOpRegistry(ge::CustomOpFactory::GetGlobalRegistryPtr());
   global_data.SetExternalAllocator(nullptr, ExecuteGraphType::kInit);
   global_data.SetExternalAllocator(nullptr, ExecuteGraphType::kMain);
   bg::LowerConstDataNode(global_data);
@@ -258,6 +259,7 @@ TEST_F(CustomNodeConverterUT, custom_op_convert_with_shape_infer_op_and_rule_pre
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model).Build();
+  global_data.SetCustomOpRegistry(ge::CustomOpFactory::GetGlobalRegistryPtr());
   global_data.SetExternalAllocator(nullptr, ExecuteGraphType::kInit);
   global_data.SetExternalAllocator(nullptr, ExecuteGraphType::kMain);
   bg::LowerConstDataNode(global_data);
