@@ -62,6 +62,7 @@ RETURN_STATEMENTS = {
     'InferenceContextPtr': '    return nullptr;',
     'SubgraphBuilder': '    return nullptr;',
     'OperatorImplPtr': '    return nullptr;',
+    'CustomOpRegistryPtr': '    return nullptr;',
     'OutHandler': '    return nullptr;',
     'std::vector<int64_t>': '    return {};',
     'std::vector<std::string>': '    return {};',
