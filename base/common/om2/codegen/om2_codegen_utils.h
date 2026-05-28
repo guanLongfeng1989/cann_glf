@@ -19,18 +19,17 @@
 #include "fwk_adpt_struct.h"
 
 namespace ge {
-const std::map<int32_t, int32_t> kTopicTypeToRtsFlagMap {
+const std::map<int32_t, int32_t> kTopicTypeToRtsFlagMap{
     {static_cast<int32_t>(aicpu::FWKAdapter::FWK_ADPT_TOPIC_DEVICE_ONLY), 0},
     {static_cast<int32_t>(aicpu::FWKAdapter::FWK_ADPT_TOPIC_DEVICE_FIRST), RT_KERNEL_DEVICE_FIRST},
     {static_cast<int32_t>(aicpu::FWKAdapter::FWK_ADPT_TOPIC_HOST_ONLY), RT_KERNEL_HOST_ONLY},
-    {static_cast<int32_t>(aicpu::FWKAdapter::FWK_ADPT_TOPIC_HOST_FIRST), RT_KERNEL_HOST_FIRST}
-};
+    {static_cast<int32_t>(aicpu::FWKAdapter::FWK_ADPT_TOPIC_HOST_FIRST), RT_KERNEL_HOST_FIRST}};
 
 class Om2CodegenUtils {
  public:
   static std::string GetKernelNameWithExtension(const std::string &kernel_name);
   static std::string GetOpName(const OpDescPtr &op_desc);
-  static Status GetMagic(const OpDescPtr &op_desc, std::string &magic);
+  static Status GetMagic(const OpDescPtr &op_desc, std::string &magic, bool is_atomic = false);
   static bool IsSupportedTask(ModelTaskType model_task_type);
   static bool IsAllKernel(const ModelTaskType task_type);
   static bool IsAICoreKernel(const ge::ccKernelType kernel_type);

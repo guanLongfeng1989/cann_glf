@@ -60,7 +60,9 @@ class CppEmitter final : public CodeEmitter {
   Status Emit(const CppArrowMemberExpr &node, std::string &output) override;
   Status Emit(const CppCastExpr &node, std::string &output) override;
   Status Emit(const LambdaExpr &node, std::string &output) override;
+  Status Emit(const CCastExpr &node, std::string &output) override;
   Status Emit(const InitListExpr &node, std::string &output) override;
+  Status Emit(const DesignatedInitListExpr &node, std::string &output) override;
   Status Emit(const CommentStmt &node, std::string &output) override;
   Status Emit(const BlankLineStmt &node, std::string &output) override;
   Status Emit(const VarDeclStmt &node, std::string &output) override;
