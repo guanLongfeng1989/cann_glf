@@ -30,6 +30,8 @@
 
 namespace gert {
 namespace {
+constexpr size_t kExternalWeightBlockSize = 10UL * 1024UL * 1024UL;
+
 ge::Status RtMemcpyToDevice(const void *const host_addr, const size_t size, void *const device_addr) {
   ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "RtMemcpyToDevice");
   if ((size == 0U) || (device_addr == nullptr)) {
@@ -94,19 +96,75 @@ ge::Status ReadFileSlice(const std::string &file_path, size_t offset, size_t siz
   return ge::SUCCESS;
 }
 
-ge::Status ReadWholeFile(const std::string &file_path, std::vector<uint8_t> &buffer) {
-  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "ReadWholeCombinedWeightFile");
-  std::ifstream ifs(file_path, std::ios::binary);
-  GE_ASSERT_TRUE(ifs.is_open(), "[OM2][Open] Failed to open combined file.");
+ge::Status GetFileSize(std::ifstream &ifs, size_t &file_size) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "GetCombinedWeightFileSize");
   (void)ifs.seekg(0, std::ifstream::end);
-  const auto file_size = static_cast<size_t>(ifs.tellg());
+  const auto end_pos = ifs.tellg();
+  GE_ASSERT_TRUE(end_pos >= 0, "[OM2][Check] Failed to get combined file size.");
+  file_size = static_cast<size_t>(end_pos);
   (void)ifs.seekg(0, std::ifstream::beg);
-  buffer.resize(file_size);
+  return ge::SUCCESS;
+}
+
+ge::Status CopyFileToDeviceByChunks(std::ifstream &ifs, void *const device_base, const size_t file_size) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "CopyFileToDeviceByChunks");
   if (file_size == 0U) {
     return ge::SUCCESS;
   }
-  ifs.read(reinterpret_cast<char *>(buffer.data()), static_cast<std::streamsize>(file_size));
-  GE_ASSERT_TRUE(ifs.good(), "[OM2][Read] Failed to read combined file.");
+  GE_ASSERT_NOTNULL(device_base);
+
+  std::vector<uint8_t> buffer(kExternalWeightBlockSize);
+  size_t copied_size = 0U;
+  while (copied_size < file_size) {
+    const size_t copy_size = std::min(kExternalWeightBlockSize, file_size - copied_size);
+    ifs.read(reinterpret_cast<char *>(buffer.data()), static_cast<std::streamsize>(copy_size));
+    GE_ASSERT_TRUE(static_cast<size_t>(ifs.gcount()) == copy_size,
+                   "[OM2][Read] Failed to read combined file chunk.");
+    auto *const dst = static_cast<uint8_t *>(device_base) + copied_size;
+    GE_ASSERT_SUCCESS(RtMemcpyToDevice(buffer.data(), copy_size, dst));
+    copied_size += copy_size;
+  }
+  return ge::SUCCESS;
+}
+
+ge::Status RtMallocAndCopyFileToDeviceByChunks(const std::string &file_path, const FileConstContext &ctx,
+                                               void *&device_addr, size_t &file_size) {
+  ge::FuncPerfScope perf_scope("OM2Load::ExternalWeight", "RtMallocAndCopyFileToDeviceByChunks");
+  device_addr = nullptr;
+  file_size = 0U;
+  std::ifstream ifs(file_path, std::ios::binary);
+  GE_ASSERT_TRUE(ifs.is_open(), "[OM2][Open] Failed to open combined file.");
+  GE_ASSERT_SUCCESS(GetFileSize(ifs, file_size));
+  if (file_size == 0U) {
+    return ge::SUCCESS;
+  }
+  aclError malloc_ret = ACL_SUCCESS;
+  {
+    ge::FuncPerfScope malloc_perf_scope("OM2Load::ExternalWeight", "MallocExternalWeightDeviceMemory");
+    malloc_ret = ge::AclrtMalloc(&device_addr, file_size, RT_MEMORY_HBM, 0);
+  }
+  if (malloc_ret != ACL_SUCCESS) {
+    GELOGE(ge::FAILED, "[OM2][Alloc] aclrtMalloc failed, size=%zu, rt_ret=%u", file_size, malloc_ret);
+    return ge::FAILED;
+  }
+  ge::Status copy_ret = ge::SUCCESS;
+  {
+    ge::FuncPerfScope copy_perf_scope("OM2Load::ExternalWeight", "CopyExternalWeightToDevice");
+    copy_ret = CopyFileToDeviceByChunks(ifs, device_addr, file_size);
+  }
+  if (copy_ret != ge::SUCCESS) {
+    (void)aclrtFree(device_addr);
+    device_addr = nullptr;
+    return copy_ret;
+  }
+  if (ctx.owned_buffers != nullptr) {
+    if (ctx.owned_buffers_mutex != nullptr) {
+      const std::lock_guard<std::mutex> lock(*ctx.owned_buffers_mutex);
+      ctx.owned_buffers->push_back(device_addr);
+    } else {
+      ctx.owned_buffers->push_back(device_addr);
+    }
+  }
   return ge::SUCCESS;
 }
 
@@ -149,15 +207,9 @@ ge::Status LoadCombinedConstBase(const std::string &file_name, const FileConstCo
     ge::FuncPerfScope resolve_path_perf_scope("OM2Load::ExternalWeight", "ResolveCombinedWeightPath");
     GE_ASSERT_SUCCESS(ResolveFileConstFilePath(ctx.weight_dir, file_name, file_path));
   }
-  std::vector<uint8_t> host_buffer;
-  {
-    ge::FuncPerfScope read_file_perf_scope("OM2Load::ExternalWeight", "ReadCombinedWeightFile");
-    GE_ASSERT_SUCCESS(ReadWholeFile(file_path, host_buffer));
-  }
-  file_size = host_buffer.size();
   {
     ge::FuncPerfScope copy_perf_scope("OM2Load::ExternalWeight", "MallocAndCopyCombinedWeightToDevice");
-    GE_ASSERT_SUCCESS(RtMallocAndCopyToDevice(host_buffer.data(), host_buffer.size(), ctx, base_addr));
+    GE_ASSERT_SUCCESS(RtMallocAndCopyFileToDeviceByChunks(file_path, ctx, base_addr, file_size));
   }
   return ge::SUCCESS;
 }
