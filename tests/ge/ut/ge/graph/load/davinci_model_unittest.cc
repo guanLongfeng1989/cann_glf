@@ -11445,4 +11445,39 @@ TEST_F(UtestDavinciModel, OpNeedDump_WithRootGraphConfig) {
   EXPECT_FALSE(model.OpNeedDump("other_op"));
 }
 
+
+TEST_F(UtestDavinciModel, GetBuiltinOutputAllocator_success) {
+  DavinciModel model(0, nullptr);
+  auto allocator = model.GetBuiltinOutputAllocator();
+  EXPECT_NE(allocator, nullptr);
+  auto mem_block = allocator->Malloc(128U);
+  EXPECT_NE(mem_block, nullptr);
+  EXPECT_NE(mem_block->GetAddr(), nullptr);
+  mem_block->Free();
+}
+
+TEST_F(UtestDavinciModel, GetBuiltinOutputAllocator_idempotent) {
+  DavinciModel model(0, nullptr);
+  auto allocator_first = model.GetBuiltinOutputAllocator();
+  auto allocator_second = model.GetBuiltinOutputAllocator();
+  EXPECT_EQ(allocator_first.get(), allocator_second.get());
+}
+
+TEST_F(UtestDavinciModel, FreeOutputMemory_success) {
+  DavinciModel model(0, nullptr);
+  auto allocator = model.GetBuiltinOutputAllocator();
+  EXPECT_NE(allocator, nullptr);
+  model.FreeOutputMemory();
+  auto allocator_after = model.GetBuiltinOutputAllocator();
+  EXPECT_NE(allocator_after, nullptr);
+  EXPECT_NE(allocator_after.get(), allocator.get());
+}
+
+TEST_F(UtestDavinciModel, FreeOutputMemory_not_allocated) {
+  DavinciModel model(0, nullptr);
+  model.FreeOutputMemory();
+  auto allocator = model.GetBuiltinOutputAllocator();
+  EXPECT_NE(allocator, nullptr);
+}
+
 }  // namespace ge
