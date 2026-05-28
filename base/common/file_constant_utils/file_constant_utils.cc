@@ -17,6 +17,7 @@
 #include "framework/common/types.h"
 #include "common/helper/file_saver.h"
 #include "common/plugin/ge_make_unique_util.h"
+#include "common/compile_profiling/ge_call_wrapper.h"
 #include "common/math/math_util.h"
 #include "common/checker.h"
 #include "common/thread_pool/thread_pool.h"
@@ -177,6 +178,7 @@ Status FileConstantUtils::GetFileIdToPathMapFromOption(std::map<std::string, std
 Status FileConstantUtils::CopyOneWeightFromFileWithFilehandler(const void *const curr_dev_ptr, const std::string &file_path,
                                                               const size_t offset, const size_t file_constant_size,
                                                               size_t &left_size, std::ifstream &ifs) {
+  ge::FuncPerfScope perf_scope("OMLoad::ExternalWeight", "CopyOneWeightFromFileWithFilehandler");
   GE_CHECK_GE(left_size, file_constant_size);
   ifs.clear();
   (void)ifs.seekg(static_cast<int64_t>(offset), ifs.beg);
@@ -219,6 +221,7 @@ Status FileConstantUtils::CopyOneWeightFromFileWithFilehandler(const void *const
 Status FileConstantUtils::CopyOneWeightFromFile(const void *const curr_dev_ptr, const std::string &file_path,
                                                 const size_t offset, const size_t file_constant_size,
                                                 size_t &left_size) {
+  ge::FuncPerfScope perf_scope("OMLoad::ExternalWeight", "CopyOneWeightFromFile");
   GE_CHECK_GE(left_size, file_constant_size);
   const std::string real_path = RealPath(file_path.c_str());
   std::ifstream ifs(real_path, std::ifstream::binary);
