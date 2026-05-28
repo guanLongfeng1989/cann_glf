@@ -40,6 +40,24 @@
 namespace ge {
 namespace {
 const uint64_t kStopOnFailure = 1U;
+const int32_t kJitInvalidDeviceId = -1;
+
+static int32_t &GetJitThreadDeviceId() {
+  thread_local int32_t tl_device_id = kJitInvalidDeviceId;
+  return tl_device_id;
+}
+
+static aclError SetDeviceCached(int32_t device_id) {
+  auto &tl_id = GetJitThreadDeviceId();
+  if (tl_id == device_id) {
+    return ACL_SUCCESS;
+  }
+  const aclError ret = aclrtSetDevice(device_id);
+  if (ret == ACL_SUCCESS) {
+    tl_id = device_id;
+  }
+  return ret;
+}
 
 void PrepareOutputs(const ExecutionPoint &ep, std::vector<gert::Tensor> &outputs,
                     std::vector<GeTensor> &output_ge_tensors) {
@@ -227,7 +245,7 @@ Status JitExecutor::LoadGraph(UserGraphExecution &task) {
 
 Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
   ExecutionPoint *ep;
-  GE_ASSERT_RT_OK(rtSetDevice(device_id_));
+  GE_ASSERT_RT_OK(SetDeviceCached(device_id_));
   JIT_ASSERT_NOTNULL(task.external_rt_inputs, task);
 
   std::vector<GeTensor> ge_tensors;
@@ -282,7 +300,7 @@ Status JitExecutor::Execute(UserGraphExecution &&task) {
     return ret;
   }
   ExecutionPoint *ep;
-  GE_ASSERT_RT_OK(rtSetDevice(device_id_));
+  GE_ASSERT_RT_OK(SetDeviceCached(device_id_));
   rtStream_t const stream = (task.stream == nullptr) ? stream_ : task.stream;
   const bool has_allocator = (ExternalAllocatorManager::GetExternalAllocator(stream) != nullptr);
 
@@ -396,7 +414,7 @@ Status JitExecutor::Compile(const std::vector<ge::Tensor> &inputs, GuardedExecut
     GE_ASSERT_TRUE(geps_to_inner_ge_graph_id_.emplace(gep, instance_id).second);
 
     GE_ASSERT_SUCCESS(compile_context_.Compile(instance_id, gep->GetGraph(), inputs, session_id, gep->GetOwnerEp()->GetEpGraphOptions()));
-    GE_ASSERT_RT_OK(rtSetDevice(device_id_));
+    GE_ASSERT_RT_OK(SetDeviceCached(device_id_));
     compiled_ge_graph_id_.emplace_back(instance_id);
     GE_ASSERT_TRUE(gep->SetCompiled(instance_id, gep->GetGraph()));
   }
@@ -429,7 +447,7 @@ Status JitExecutor::CompileAndLoad(const std::vector<gert::Tensor> &inputs, Guar
     GE_ASSERT_SUCCESS(cmc_.CreateKeyOptionForGuardedExecutionPoint(gep, options));
     GE_ASSERT_SUCCESS(compile_context_.Compile(instance_id, gep->GetGraph(), inputs, options, session_id),
       "GEP:%u, EP:%ld, session_id:%llu", instance_id, gep->GetOwnerEp()->GetId(), session_id);
-    GE_ASSERT_RT_OK(rtSetDevice(device_id_));
+    GE_ASSERT_RT_OK(SetDeviceCached(device_id_));
     // todo 编译失败的时候，需要处理死锁问题
     {
       std::lock_guard<std::mutex> locker(mutex_);
