@@ -20,6 +20,7 @@
 #include "ge/ge_feature_memory.h"
 #include "common/memory/mem_type_utils.h"
 #include "framework/common/helper/model_helper.h"
+#include "graph/custom_op_factory.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "static_compiled_graph_converter.h"
@@ -562,7 +563,11 @@ ge::ExecuteGraphPtr ModelConverter::ConvertGeModelToExecuteGraph(const ge::GeRoo
   LoweringGlobalData global_data =
       BuildGlobalData(flatten_graph, std::move(nodes_to_task_defs), std::move(graph_to_static_models),
                       root_model->GetHostResourceCenterPtr().get());
-  global_data.SetCustomOpRegistry(root_model->GetCustomOpRegistry());
+  auto custom_op_registry = root_model->GetCustomOpRegistry();
+  if (custom_op_registry == nullptr) {
+    custom_op_registry = ge::CustomOpFactory::GetGlobalRegistryPtr();
+  }
+  global_data.SetCustomOpRegistry(custom_op_registry);
   global_data.SetModelWeightSize(static_cast<size_t>(require_weight_size));
   auto registries = GetModelDescHolder().GetSpaceRegistries();
   GE_ASSERT_NOTNULL(registries);
