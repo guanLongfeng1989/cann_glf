@@ -37,6 +37,17 @@ target_compile_options(aihacb_autofusion_stub PRIVATE
         -include ${CMAKE_CURRENT_SOURCE_DIR}/src/fix_af_attr_store.h
         )
 
+if (CMAKE_BUILD_TYPE MATCHES GCOV)
+    target_compile_options(aihacb_autofusion_stub PRIVATE
+            --coverage
+            -fprofile-arcs
+            -ftest-coverage
+    )
+    target_link_libraries(aihacb_autofusion_stub PRIVATE
+            -lgcov
+    )
+endif()
+
 target_include_directories(aihacb_autofusion_stub BEFORE PRIVATE
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/graph_metadef
