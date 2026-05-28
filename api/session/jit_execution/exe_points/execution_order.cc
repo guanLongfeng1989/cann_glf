@@ -58,9 +58,11 @@ void ExecutionOrder::SeperateGraphOptions(const std::map<std::string, std::strin
   GELOGE(FAILED, "SeperateGraphOptions user_graph_options: %s", EpOptionsToString(user_graph_options).c_str());
   first_ep_options_ = user_graph_options;
   for (const auto &option : user_graph_options) {
+    GELOGE(FAILED, "SeperateGraphOptions option: %s", option.first.c_str());
     if (kFirstEPOptions.count(option.first) > 0) {
       continue;
     }
+    GELOGE(FAILED, "SeperateGraphOptions option2: %s", option.first.c_str());
     if (kLastEPOptions.count(option.first) == 0) {
       middle_ep_options_.emplace(option);
     }
