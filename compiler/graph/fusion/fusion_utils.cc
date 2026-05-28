@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
 #include <fstream>
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/op_type_utils.h"
@@ -167,6 +168,10 @@ void FusionUtils::ResetCycleDetectors() {
 }
 
 CycleDetectorSharedPtr FusionUtils::GetOrCreateCycleDetector(const ComputeGraphPtr &curr_graph) {
+  if (curr_graph == nullptr) {
+    GELOGW("[CycleDetector] curr_graph is null, skip.");
+    return nullptr;
+  }
   auto iter = graph_2_cycle_detectors_.find(curr_graph);
   if (iter != graph_2_cycle_detectors_.end()) {
     return iter->second;
@@ -178,15 +183,27 @@ CycleDetectorSharedPtr FusionUtils::GetOrCreateCycleDetector(const ComputeGraphP
 }
 
 bool FusionUtils::WillCauseCycleIfFuse(const std::unique_ptr<MatchResult> &match_result) {
-  const auto matched_nodes = ToNodePtrs(match_result->GetMatchedNodes());
+  if (match_result == nullptr) {
+    return false;
+  }
+  auto matched_nodes = ToNodePtrs(match_result->GetMatchedNodes());
+  // 过滤 ToNodePtrs 可能产生的 null（GNode2Node 转换失败、节点已被孤立等），以及 owner_graph 已被
+  // 清空的"半死"节点——上一次 SubgraphRewriter::Replace 的 PruneUnusedNodes 会调用 ClearOwnerGraph(nullptr)
+  matched_nodes.erase(std::remove_if(matched_nodes.begin(), matched_nodes.end(),
+                                     [](const NodePtr &node) {
+                                       return node == nullptr || node->GetOwnerComputeGraph() == nullptr;
+                                     }),
+                      matched_nodes.end());
   if (matched_nodes.empty()) {
     return false;
   }
 
-  const auto owner_graph = (*matched_nodes.begin())->GetOwnerComputeGraph();
+  const auto owner_graph = matched_nodes.front()->GetOwnerComputeGraph();
   GE_ASSERT_NOTNULL(owner_graph);
   auto detector = GetOrCreateCycleDetector(owner_graph);
-  GE_ASSERT_NOTNULL(detector);
+  if (detector == nullptr) {
+    return false;
+  }
   if (detector->HasDetectedCycle({matched_nodes})) {
     return true;
   }
