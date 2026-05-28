@@ -71,14 +71,14 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
       }
     }
 
-    // Call MallocAutoUpdateDevArgs: allocate device args and copy host content
+    // Call MallocReadOnlyDevArgs: allocate device args and copy host content
     uint64_t host_args_buffer[4] = {0x1000ULL, 0x2000ULL, 0x3000ULL, 0x4000ULL};
-    malloc_auto_update_dev_args_result_ = ctx->MallocAutoUpdateDevArgs(host_args_buffer, sizeof(host_args_buffer));
-    if (malloc_auto_update_dev_args_result_ != nullptr) {
+    malloc_read_only_dev_args_result_ = ctx->MallocReadOnlyDevArgs(host_args_buffer, sizeof(host_args_buffer));
+    if (malloc_read_only_dev_args_result_ != nullptr) {
       malloc_args_valid_ = true;
-      malloc_dev_args_addr_ = malloc_auto_update_dev_args_result_->args_data;
-      malloc_dev_args_size_ = malloc_auto_update_dev_args_result_->args_size;
-      malloc_dev_args_placement_ = malloc_auto_update_dev_args_result_->placement;
+      malloc_dev_args_addr_ = malloc_read_only_dev_args_result_->args_data;
+      malloc_dev_args_size_ = malloc_read_only_dev_args_result_->args_size;
+      malloc_dev_args_placement_ = malloc_read_only_dev_args_result_->placement;
     }
     return GRAPH_SUCCESS;
   }
@@ -86,8 +86,8 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
   graphStatus UpdateHostArgs(gert::UpdateArgsContext* ctx) override {
     update_host_args_called_ = true;
     update_args_ctx_ = ctx;
-    kernel_args_host_ = ctx->GetKernelArgs(gert::Placement::kPlacementHost);
-    kernel_args_device_ = ctx->GetKernelArgs(gert::Placement::kPlacementDevice);
+    kernel_args_host_ = ctx->GetKernelArgs(gert::Placement::kPlacementHost, 0U);
+    kernel_args_device_ = ctx->GetKernelArgs(gert::Placement::kPlacementDevice, 0U);
     
     // Verify output tensor accessible via UpdateHostArgs context
     const auto* out_tensor = ctx->GetOutputTensor(0);
@@ -113,9 +113,9 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
       }
     }
 
-    // Verify device args address from MallocAutoUpdateDevArgs is accessible via GetKernelArgs
-    if (kernel_args_device_ != nullptr && !kernel_args_device_->empty()) {
-      malloc_dev_args_addr_via_update_ = kernel_args_device_->at(0).args_data;
+    // Verify device args address from MallocReadOnlyDevArgs is accessible via GetKernelArgs
+    if (kernel_args_device_ != nullptr) {
+      malloc_dev_args_addr_via_update_ = kernel_args_device_->args_data;
     }
 
     return GRAPH_SUCCESS;
@@ -123,7 +123,7 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
 
   bool execute_called_ = false;
   gert::EagerOpExecutionContext* execute_ctx_ = nullptr;
-  gert::KernelArgs* malloc_auto_update_dev_args_result_ = nullptr;
+  const gert::KernelArgs* malloc_read_only_dev_args_result_ = nullptr;
   bool malloc_args_valid_ = false;
   void* malloc_dev_args_addr_ = nullptr;
   size_t malloc_dev_args_size_ = 0;
@@ -131,8 +131,8 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
 
   bool update_host_args_called_ = false;
   gert::UpdateArgsContext* update_args_ctx_ = nullptr;
-  const std::deque<gert::KernelArgs>* kernel_args_host_ = nullptr;
-  const std::deque<gert::KernelArgs>* kernel_args_device_ = nullptr;
+  const gert::KernelArgs* kernel_args_host_ = nullptr;
+  const gert::KernelArgs* kernel_args_device_ = nullptr;
     void* malloc_dev_args_addr_via_update_ = nullptr;
 
   bool out_shape_set_ = false;
@@ -263,7 +263,7 @@ TEST_F(UtestCustomTaskInfoE2E, Distribute_DetectsModeBAndSetsArgsUpdateOp) {
   model.runtime_param_.mem_base = 0U;
 }
 
-TEST_F(UtestCustomTaskInfoE2E, Distribute_ExecuteCallsMallocAutoUpdateDevArgs) {
+TEST_F(UtestCustomTaskInfoE2E, Distribute_ExecuteCallsMallocReadOnlyDevArgs) {
   std::string op_type = GenerateUniqueOpType();
   TestModeBCustomOp *op_instance = nullptr;
   CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
@@ -301,13 +301,13 @@ TEST_F(UtestCustomTaskInfoE2E, Distribute_ExecuteCallsMallocAutoUpdateDevArgs) {
   EXPECT_EQ(op_instance->in_shape_dim_num_, 2U);
   EXPECT_EQ(op_instance->in_shape_dim0_, 2);
   EXPECT_EQ(op_instance->in_shape_dim1_, 3);
-  EXPECT_NE(op_instance->malloc_auto_update_dev_args_result_, nullptr);
+  EXPECT_NE(op_instance->malloc_read_only_dev_args_result_, nullptr);
   EXPECT_TRUE(op_instance->malloc_args_valid_);
   EXPECT_EQ(op_instance->malloc_dev_args_size_, sizeof(uint64_t) * 4);
   EXPECT_EQ(op_instance->malloc_dev_args_placement_, gert::Placement::kPlacementDevice);
   EXPECT_NE(op_instance->malloc_dev_args_addr_, nullptr);
-  EXPECT_EQ(op_instance->malloc_auto_update_dev_args_result_->args_size, sizeof(uint64_t) * 4);
-  EXPECT_EQ(op_instance->malloc_auto_update_dev_args_result_->placement, gert::Placement::kPlacementDevice);
+  EXPECT_EQ(op_instance->malloc_read_only_dev_args_result_->args_size, sizeof(uint64_t) * 4);
+  EXPECT_EQ(op_instance->malloc_read_only_dev_args_result_->placement, gert::Placement::kPlacementDevice);
 
   const auto &host_args = task_info.GetKernelArgsDeque(gert::Placement::kPlacementHost);
   const auto &dev_args = task_info.GetKernelArgsDeque(gert::Placement::kPlacementDevice);
@@ -316,7 +316,7 @@ TEST_F(UtestCustomTaskInfoE2E, Distribute_ExecuteCallsMallocAutoUpdateDevArgs) {
   EXPECT_NE(host_args[0].args_data, nullptr);
   EXPECT_NE(dev_args[0].args_data, nullptr);
 
-  // MallocAutoUpdateDevArgs result must match GetKernelArgsDeque device entry
+  // MallocReadOnlyDevArgs result must match GetKernelArgsDeque device entry
   EXPECT_EQ(op_instance->malloc_dev_args_addr_, dev_args[0].args_data);
   EXPECT_EQ(op_instance->malloc_dev_args_size_, dev_args[0].args_size);
 
@@ -399,8 +399,8 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_CallsOpCallbackWithValidContext) {
   EXPECT_TRUE(op_instance->update_host_args_called_);
   EXPECT_NE(op_instance->kernel_args_host_, nullptr);
   EXPECT_NE(op_instance->kernel_args_device_, nullptr);
-  EXPECT_GE(op_instance->kernel_args_host_->size(), 1U);
-  EXPECT_GE(op_instance->kernel_args_device_->size(), 1U);
+  EXPECT_NE(op_instance->kernel_args_host_->args_data, nullptr);
+  EXPECT_NE(op_instance->kernel_args_device_->args_data, nullptr);
 
   // Verify output tensor origin shape is {2, 3} after UpdateHostArgs
   EXPECT_TRUE(op_instance->out_tensor_accessible_in_update_);
@@ -414,7 +414,7 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_CallsOpCallbackWithValidContext) {
   EXPECT_EQ(op_instance->updated_in_shape_dim0_, 2);
   EXPECT_EQ(op_instance->updated_in_shape_dim1_, 3);
 
-  // MallocAutoUpdateDevArgs device addr must match GetKernelArgs(kPlacementDevice) addr
+  // MallocReadOnlyDevArgs device addr must match GetKernelArgs(kPlacementDevice) addr
   EXPECT_NE(op_instance->malloc_dev_args_addr_via_update_, nullptr);
   EXPECT_EQ(op_instance->malloc_dev_args_addr_, op_instance->malloc_dev_args_addr_via_update_);
 
@@ -575,7 +575,7 @@ TEST_F(UtestCustomTaskInfoE2E, AllocateArgsBuffer_ExistingPoolExhausted_CreatesN
   model.runtime_param_.mem_base = 0U;
 }
 
-TEST_F(UtestCustomTaskInfoE2E, AllocateArgsBuffer_MallocAutoUpdateDevArgsE2E) {
+TEST_F(UtestCustomTaskInfoE2E, AllocateArgsBuffer_MallocReadOnlyDevArgsE2E) {
   std::string op_type = GenerateUniqueOpType();
   TestModeBCustomOp *op_instance = nullptr;
   CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
@@ -608,7 +608,7 @@ TEST_F(UtestCustomTaskInfoE2E, AllocateArgsBuffer_MallocAutoUpdateDevArgsE2E) {
   ASSERT_NE(op_instance, nullptr);
   EXPECT_TRUE(op_instance->malloc_args_valid_);
 
-  // Verify args_allocation_results_ populated by MallocAutoUpdateDevArgs via AllocateArgsBuffer
+  // Verify args_allocation_results_ populated by MallocReadOnlyDevArgs via AllocateArgsBuffer
   const auto &alloc_results = task_info.GetArgsAllocationResults();
   EXPECT_EQ(alloc_results.size(), 1U);
   EXPECT_NE(alloc_results[0].host_addr, nullptr);

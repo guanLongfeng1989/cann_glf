@@ -79,7 +79,7 @@ private:
 
   Status InitArgsIoAddrsUpdater();
 
-  gert::KernelArgs* MallocAutoUpdateDevArgsImpl(void *host_args, size_t args_size);
+  const gert::KernelArgs* MallocReadOnlyDevArgsImpl(void *host_args, size_t args_size);
 
   DavinciModel *davinci_model_{};
   uint32_t task_id_{0U};

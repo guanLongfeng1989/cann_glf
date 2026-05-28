@@ -124,7 +124,7 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
   return mem_block->GetAddr();
 }
 
-KernelArgs* EagerOpExecutionContext::MallocAutoUpdateDevArgs(void *host_args, size_t args_size) {
+const KernelArgs* EagerOpExecutionContext::MallocReadOnlyDevArgs(void *host_args, size_t args_size) {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
 
@@ -132,7 +132,7 @@ KernelArgs* EagerOpExecutionContext::MallocAutoUpdateDevArgs(void *host_args, si
       additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kArgsHandler));
   GE_ASSERT_NOTNULL(handler);
 
-  return handler->MallocAutoUpdateDevArgs(host_args, args_size);
+  return handler->MallocReadOnlyDevArgs(host_args, args_size);
 }
 
 }  // namespace gert

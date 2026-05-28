@@ -22,7 +22,7 @@ namespace {
 
 class MockArgsHandler : public ArgsHandler {
  public:
-  KernelArgs* MallocAutoUpdateDevArgs(void *host_args, size_t args_size) override { return nullptr; }
+  const KernelArgs* MallocReadOnlyDevArgs(void *host_args, size_t args_size) override { return nullptr; }
 
   const std::deque<KernelArgs>& GetKernelArgs(Placement placement) const override {
     if (placement == Placement::kPlacementHost) {
@@ -142,12 +142,11 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_Host_Success) {
   auto* ctx = context_holder.template GetContext<UpdateArgsContext>();
   ASSERT_NE(ctx, nullptr);
   
-  const auto* args = ctx->GetKernelArgs(Placement::kPlacementHost);
+  const auto* args = ctx->GetKernelArgs(Placement::kPlacementHost, 0U);
   ASSERT_NE(args, nullptr);
-  EXPECT_EQ(args->size(), 1U);
-  EXPECT_EQ(reinterpret_cast<uintptr_t>(args->at(0).args_data), 0xBBBB0000ULL);
-  EXPECT_EQ(args->at(0).args_size, 2048ULL);
-  EXPECT_EQ(args->at(0).placement, Placement::kPlacementHost);
+  EXPECT_EQ(reinterpret_cast<uintptr_t>(args->args_data), 0xBBBB0000ULL);
+  EXPECT_EQ(args->args_size, 2048ULL);
+  EXPECT_EQ(args->placement, Placement::kPlacementHost);
 }
 
 TEST_F(UtestUpdateArgsContext, GetKernelArgs_Device_Success) {
@@ -178,12 +177,11 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_Device_Success) {
   auto* ctx = context_holder.template GetContext<UpdateArgsContext>();
   ASSERT_NE(ctx, nullptr);
   
-  const auto* args = ctx->GetKernelArgs(Placement::kPlacementDevice);
+  const auto* args = ctx->GetKernelArgs(Placement::kPlacementDevice, 0U);
   ASSERT_NE(args, nullptr);
-  EXPECT_EQ(args->size(), 1U);
-  EXPECT_EQ(reinterpret_cast<uintptr_t>(args->at(0).args_data), 0xCCCC0000ULL);
-  EXPECT_EQ(args->at(0).args_size, 2048ULL);
-  EXPECT_EQ(args->at(0).placement, Placement::kPlacementDevice);
+  EXPECT_EQ(reinterpret_cast<uintptr_t>(args->args_data), 0xCCCC0000ULL);
+  EXPECT_EQ(args->args_size, 2048ULL);
+  EXPECT_EQ(args->placement, Placement::kPlacementDevice);
 }
 
 

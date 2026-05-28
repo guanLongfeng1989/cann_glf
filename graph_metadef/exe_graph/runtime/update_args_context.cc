@@ -15,7 +15,7 @@
 
 namespace gert {
 
-const std::deque<KernelArgs>* UpdateArgsContext::GetKernelArgs(Placement placement) const {
+const KernelArgs* UpdateArgsContext::GetKernelArgs(Placement placement, size_t index) const {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
 
@@ -23,7 +23,9 @@ const std::deque<KernelArgs>* UpdateArgsContext::GetKernelArgs(Placement placeme
       additional_start_index + static_cast<int64_t>(EagerOpExecutionContext::AdditionalInputIndex::kArgsHandler));
   GE_ASSERT_NOTNULL(handler);
 
-  return &handler->GetKernelArgs(placement);
+  const auto &args_deque = handler->GetKernelArgs(placement);
+  GE_ASSERT_TRUE(index < args_deque.size());
+  return &args_deque[index];
 }
 
 }  // namespace gert

@@ -105,12 +105,23 @@ public:
   }
 
   /**
-   * 为 void* buffer 分配 args 内存，框架会在地址刷新周期自动更新设备侧内容，用户不需要手动 set
-   * @param host_args Host 侧 args buffer 指针
-   * @param args_size Args buffer 大小（字节）
-   * @return 设备侧 KernelArgs 指针（VA 地址），失败返回 nullptr
+   * 为 host 侧 args buffer 分配设备侧内存，并返回只读 KernelArgs 指针。
+   *
+   * KernelArgs 的 args_data 字段保存设备侧 args 地址（VA），用于自定义算子
+   * EagerExecute 中 kernel launch。
+   *
+   * 框架内部维护与设备侧 args 对应的 host 内存，本接口将 host_args 内容拷贝至
+   * 该 host 内存，并在模型执行前同步到设备侧；接口返回后调用方可立即释放
+   * host_args。地址刷新周期中框架自动更新设备侧内容，无需手动 H2D 拷贝。
+   *
+   * 返回的 KernelArgs 指针为只读，调用方不得通过该指针修改 args 内容。
+   *
+   * @param host_args Host 侧 args buffer 指针，接口返回后调用方可立即释放。
+   * @param args_size Args buffer 大小（字节）。
+   * @return 只读 KernelArgs 指针，args_data 字段为设备侧 args 地址（VA），
+   *         失败返回 nullptr。
    */
-  KernelArgs* MallocAutoUpdateDevArgs(void *host_args, size_t args_size);
+  const KernelArgs* MallocReadOnlyDevArgs(void *host_args, size_t args_size);
 
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,

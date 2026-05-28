@@ -11,7 +11,6 @@
 #ifndef METADEF_CXX_INC_EXE_GRAPH_RUNTIME_UPDATE_ARGS_CONTEXT_H_
 #define METADEF_CXX_INC_EXE_GRAPH_RUNTIME_UPDATE_ARGS_CONTEXT_H_
 
-#include <deque>
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/kernel_args.h"
 
@@ -19,11 +18,14 @@ namespace gert {
 class UpdateArgsContext : public EagerOpExecutionContext {
  public:
   /**
-   * 获取指定内存位置的 kernel args buffer
-   * @param placement kPlacementHost 获取 host buffer，kPlacementDevice 获取 device buffer
-   * @return KernelArgs deque 的指针，失败返回 nullptr
+   * 获取指定位置和索引的 kernel args。
+   *
+   * @param placement kPlacementHost 获取 host args，kPlacementDevice 获取 device args。
+   * @param index args 索引，与 MallocReadOnlyDevArgs 的调用顺序对应（首次 malloc
+   *               对应 index 0，后续依次递增）。
+   * @return 只读 KernelArgs 指针，失败返回 nullptr。
    */
-  const std::deque<KernelArgs>* GetKernelArgs(Placement placement) const;
+  const KernelArgs* GetKernelArgs(Placement placement, size_t index) const;
 };
 
 static_assert(std::is_standard_layout<UpdateArgsContext>::value,
