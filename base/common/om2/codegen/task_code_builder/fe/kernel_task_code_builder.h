@@ -38,6 +38,8 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   const KernelTaskSemantic &GetTaskSemantic() const {
     return semantic_;
   }
+  ModelTaskType GetTaskType() const override { return semantic_.task_type; }
+  OpDefBuildData GetOpDefBuildData() const override;
 
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
 

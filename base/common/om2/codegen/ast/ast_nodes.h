@@ -94,7 +94,9 @@ enum class StablePartId : uint8_t {
   kInterfaceDumpApis,
   kLoadAndRunDumpHelpers,
   kCreateLabelListForLabelSwitch,
-  kCreateLabelListForLabelGotoEx
+  kCreateLabelListForLabelGotoEx,
+  kOpDefStructs,
+  kDispatchOpAndHelpers
 };
 
 enum class StablePartPlacement : uint8_t {

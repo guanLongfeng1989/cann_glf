@@ -78,13 +78,94 @@ Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, c
                                            tensor_info.format,
                                            ast_.Var("std::vector<int64_t>", shape_var_name)})));
   }
+  uint32_t dispatch_idx = 0;
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
-    GE_ASSERT_SUCCESS(task_code_builder->RenderDistribution(body));
+    if (IsTableDrivenType(task_code_builder->GetTaskType())) {
+      const auto stream_id = static_cast<int64_t>(task_code_builder->GetHeader().stream_id);
+      body.push_back(ChkStatus(ast_.Call("DispatchOp", {
+          ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(dispatch_idx)].Addr(),
+          total_dev_mem_ptr_, constants_, args_table_,
+          func_handles_.Attr("data")(),
+          stream_list_[stream_id],
+          model_id_, instance_handle_, model_handle_,
+          mem_event_id_mem_map_, dev_dynamic_mem_ptrs_
+      })));
+      dispatch_idx++;
+    } else {
+      GE_ASSERT_SUCCESS(task_code_builder->RenderDistribution(body));
+    }
   }
   body.push_back(ChkStatus(AclmdlRIBuildEnd(model_handle_, nullptr)));
   body.push_back(ast_.Return("ACL_SUCCESS"));
   return SUCCESS;
+}
+
+bool LoadAndRunFileCodeGenerator::IsTableDrivenType(ModelTaskType type) const {
+  return type == ModelTaskType::MODEL_TASK_KERNEL || type == ModelTaskType::MODEL_TASK_EVENT_RECORD ||
+         type == ModelTaskType::MODEL_TASK_EVENT_WAIT || type == ModelTaskType::MODEL_TASK_FUSION_START ||
+         type == ModelTaskType::MODEL_TASK_FUSION_END || type == ModelTaskType::MODEL_TASK_END_GRAPH;
+}
+
+uint32_t LoadAndRunFileCodeGenerator::ModelTaskTypeToOpDispatchType(ModelTaskType type) const {
+  switch (type) {
+    case ModelTaskType::MODEL_TASK_KERNEL:
+      return 0U; // DISPATCH_AICORE
+    case ModelTaskType::MODEL_TASK_EVENT_RECORD:
+      return 1U; // DISPATCH_EVENT_RECORD
+    case ModelTaskType::MODEL_TASK_EVENT_WAIT:
+      return 2U; // DISPATCH_EVENT_WAIT
+    case ModelTaskType::MODEL_TASK_FUSION_START:
+      return 3U; // DISPATCH_FUSION_START
+    case ModelTaskType::MODEL_TASK_FUSION_END:
+      return 4U; // DISPATCH_FUSION_END
+    case ModelTaskType::MODEL_TASK_END_GRAPH:
+      return 5U; // DISPATCH_END_GRAPH
+    default:
+      return 0U;
+  }
+}
+
+DeclNode *LoadAndRunFileCodeGenerator::BuildOpDefTable(
+    const Om2CodegenModel &codegen_model,
+    const std::vector<TaskCodeBuilderPtr> &task_code_builders,
+    size_t &table_entry_count) const {
+  (void)codegen_model;
+  std::vector<Arg> entries;
+  for (const auto &task_code_builder : task_code_builders) {
+    GE_ASSERT_NOTNULL(task_code_builder);
+    if (!IsTableDrivenType(task_code_builder->GetTaskType())) {
+      continue;
+    }
+    const auto &header = task_code_builder->GetHeader();
+    const auto opdef_data = task_code_builder->GetOpDefBuildData();
+
+    entries.push_back(ast_.InitList({
+        Arg::StringLiteral(header.op_name),                    // op_name
+        Arg::StringLiteral(header.op_type),                    // op_type
+        ast_.StaticCast("OpDispatchType", static_cast<int64_t>(  // dispatch_type
+            ModelTaskTypeToOpDispatchType(task_code_builder->GetTaskType()))),
+        static_cast<int64_t>(header.op_index),                  // op_idx
+        header.stream_id,                                       // stream_id
+        static_cast<int64_t>(opdef_data.args_idx),              // args_idx
+        static_cast<int64_t>(opdef_data.func_idx),              // func_idx
+        opdef_data.block_dim,                                   // block_dim
+        opdef_data.num_inputs,                                  // num_inputs
+        opdef_data.num_outputs,                                 // num_outputs
+        Arg(nullptr),                                           // inputs
+        Arg(nullptr),                                           // outputs
+        opdef_data.schedule_mode,                               // schedule_mode
+        static_cast<int64_t>(opdef_data.engine_type),           // engine_type
+        opdef_data.block_dim_offset,                            // block_dim_offset
+        opdef_data.is_block_task_prefetch,                      // is_block_task_prefetch
+        opdef_data.is_data_dump,                                // is_data_dump
+        opdef_data.time_out,                                    // time_out
+        opdef_data.local_memory_size,                           // local_memory_size
+        opdef_data.event_id,                                    // event_id
+    }));
+  }
+  table_entry_count = entries.size();
+  return ast_.Field("const OpDef", "kOpDefs[]", ast_.InitList(entries));
 }
 
 MethodDef *LoadAndRunFileCodeGenerator::BuildRunAsyncMethod(const Om2CodegenModel &codegen_model) {
