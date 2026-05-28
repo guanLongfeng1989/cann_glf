@@ -238,10 +238,10 @@ def _build_patterns_from_expression_result(builder: GraphBuilder, inputs: Patter
         )
 
     graph = builder.build_and_reset(_normalize_tensor_outputs(result, "patterns"))
-    pattern = create_pattern(graph)
+    built_pattern = create_pattern(graph)
     for input_tensor in inputs.created():
-        pattern.capture_tensor(capture_tensor(input_tensor))
-    return [pattern]
+        built_pattern.capture_tensor(capture_tensor(input_tensor))
+    return [built_pattern]
 
 
 def _build_replacement_from_expression_result(builder: GraphBuilder, result: object) -> Graph:
