@@ -11,8 +11,9 @@
 #ifndef INC_EXTERNAL_ACL_ACL_OP_H_
 #define INC_EXTERNAL_ACL_ACL_OP_H_
 
-#include "acl_base.h"
-#include "acl_rt.h"
+#include "acl_base_mdl.h"
+#include "acl_base_rt.h"
+#include "stddef.h"
 #include "acl_dump.h"
 
 #ifdef __cplusplus
