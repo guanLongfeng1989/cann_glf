@@ -24,12 +24,6 @@ class UpdateArgsContext : public EagerOpExecutionContext {
    * @return KernelArgs deque 的指针，失败返回 nullptr
    */
   const std::deque<KernelArgs>* GetKernelArgs(Placement placement) const;
-
-  /**
-   * 获取所有 workspace 地址
-   * @return workspace 地址 deque 的指针，失败返回 nullptr
-   */
-  const std::deque<uintptr_t>* GetWorkspaceAddr() const;
 };
 
 static_assert(std::is_standard_layout<UpdateArgsContext>::value,

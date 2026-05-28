@@ -116,16 +116,11 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
       static_cast<size_t>(additional_output_start) + static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
   GE_ASSERT_NOTNULL(memory_vec);
 
-  auto raw_addr_vec = GetOutputPointer<std::deque<uintptr_t>>(
-      static_cast<size_t>(additional_output_start) + static_cast<size_t>(AdditionalOutputIndex::kWorkSpaceRawAddr));
-  GE_ASSERT_NOTNULL(raw_addr_vec);
-
   size_t aligned_size = size;
   GE_ASSERT_TRUE(!ge::RoundUpOverflow(size, kMemAlignment, aligned_size));
   auto mem_block = gert_allocator->Malloc(aligned_size);
   GE_ASSERT_NOTNULL(mem_block);
   (void)memory_vec->emplace_back(mem_block);
-  (void)raw_addr_vec->emplace_back(reinterpret_cast<uintptr_t>(mem_block->GetAddr()));
   return mem_block->GetAddr();
 }
 

@@ -2442,6 +2442,8 @@ TEST_F(ModelArgsManagerUT, IntegrateReservedUpdateDatas_PopulatesUpdateHostArgsA
       std::make_shared<MockTaskInfoWithAllocResults>(
           std::vector<ArgsAllocationResult>{reserved_result}));
 
+  mam.custom_op_task_to_policies_[0] = {ModelArgsManager::kUpdateModelIo};
+
   std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_reserved_results;
   task_reserved_results[0] = {reserved_result};
 
@@ -2457,6 +2459,83 @@ TEST_F(ModelArgsManagerUT, IntegrateReservedUpdateDatas_PopulatesUpdateHostArgsA
   EXPECT_EQ(model_data->update_datas[0].host_args[0].addr, reinterpret_cast<void*>(0x1000ULL));
   EXPECT_EQ(model_data->update_datas[0].host_args[0].len, 64);
   EXPECT_EQ(model_data->update_datas[0].host_args[0].placement, ArgsPlacement::kArgsPlacementHbm);
+
+  // Verify custom_op_policies_to_task_infos_ populated
+  auto &policies_to_task_infos = mam.custom_op_policies_to_task_infos_;
+  ASSERT_TRUE(policies_to_task_infos.find(ModelArgsManager::kUpdateModelIo) != policies_to_task_infos.end());
+  EXPECT_EQ(policies_to_task_infos[ModelArgsManager::kUpdateModelIo].size(), 1U);
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateReservedUpdateDatas_MultiplePolicies) {
+  ModelArgsManager mam(nullptr);
+  std::vector<TaskInfoPtr> task_list;
+  mam.task_list_ptr_ = &task_list;
+
+  ArgsAllocationResult reserved_result;
+  reserved_result.host_addr = reinterpret_cast<void*>(0x1000ULL);
+  reserved_result.device_addr = 0xA000ULL;
+  reserved_result.size = 64;
+  reserved_result.placement = ArgsPlacement::kArgsPlacementHbm;
+  reserved_result.is_from_reserved = true;
+  reserved_result.extra_pool_index = std::numeric_limits<uint32_t>::max();
+
+  mam.task_list_ptr_->push_back(
+      std::make_shared<MockTaskInfoWithAllocResults>(
+          std::vector<ArgsAllocationResult>{reserved_result}));
+
+  // Custom op needs both kUpdateFmAndModelIo and kUpdateModelIo
+  mam.custom_op_task_to_policies_[0] = {ModelArgsManager::kUpdateFmAndModelIo,
+                                         ModelArgsManager::kUpdateModelIo};
+
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_reserved_results;
+  task_reserved_results[0] = {reserved_result};
+
+  ASSERT_EQ(mam.IntegrateReservedUpdateDatas(task_reserved_results), SUCCESS);
+
+  // Verify update_data populated for both policies
+  auto &fm_data = mam.update_policies_to_model_data_[ModelArgsManager::kUpdateFmAndModelIo];
+  ASSERT_NE(fm_data, nullptr);
+  EXPECT_EQ(fm_data->update_datas.size(), 1U);
+  EXPECT_EQ(fm_data->update_datas[0].task_index, 0UL);
+
+  auto &io_data = mam.update_policies_to_model_data_[ModelArgsManager::kUpdateModelIo];
+  ASSERT_NE(io_data, nullptr);
+  EXPECT_EQ(io_data->update_datas.size(), 1U);
+  EXPECT_EQ(io_data->update_datas[0].task_index, 0UL);
+
+  // Verify custom_op_policies_to_task_infos_ populated for both policies
+  auto &policies_to_task_infos = mam.custom_op_policies_to_task_infos_;
+  EXPECT_EQ(policies_to_task_infos[ModelArgsManager::kUpdateFmAndModelIo].size(), 1U);
+  EXPECT_EQ(policies_to_task_infos[ModelArgsManager::kUpdateModelIo].size(), 1U);
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateReservedUpdateDatas_SkipsTaskNotInPolicies) {
+  ModelArgsManager mam(nullptr);
+  std::vector<TaskInfoPtr> task_list;
+  mam.task_list_ptr_ = &task_list;
+
+  ArgsAllocationResult reserved_result;
+  reserved_result.host_addr = reinterpret_cast<void*>(0x1000ULL);
+  reserved_result.device_addr = 0xA000ULL;
+  reserved_result.size = 64;
+  reserved_result.placement = ArgsPlacement::kArgsPlacementHbm;
+  reserved_result.is_from_reserved = true;
+  reserved_result.extra_pool_index = std::numeric_limits<uint32_t>::max();
+
+  mam.task_list_ptr_->push_back(
+      std::make_shared<MockTaskInfoWithAllocResults>(
+          std::vector<ArgsAllocationResult>{reserved_result}));
+
+  // No custom_op_task_to_policies_ entry — task should be skipped
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_reserved_results;
+  task_reserved_results[0] = {reserved_result};
+
+  ASSERT_EQ(mam.IntegrateReservedUpdateDatas(task_reserved_results), SUCCESS);
+
+  // Verify no update_data populated — task was skipped
+  auto &model_data = mam.update_policies_to_model_data_[ModelArgsManager::kUpdateModelIo];
+  EXPECT_EQ(model_data, nullptr);
+  EXPECT_TRUE(mam.custom_op_policies_to_task_infos_.empty());
 }
 
 TEST_F(ModelArgsManagerUT, IntegrateExtraUpdateDatas_PopulatesPoolUpdateDatas) {
@@ -2475,6 +2554,8 @@ TEST_F(ModelArgsManagerUT, IntegrateExtraUpdateDatas_PopulatesPoolUpdateDatas) {
   mam.task_list_ptr_->push_back(
       std::make_shared<MockTaskInfoWithAllocResults>(
           std::vector<ArgsAllocationResult>{extra_result}));
+
+  mam.custom_op_task_to_policies_[0] = {ModelArgsManager::kUpdateModelIo};
 
   // Set up extra pool
   ModelArgsManager::ExtraArgsPool pool;
@@ -2546,6 +2627,8 @@ TEST_F(ModelArgsManagerUT, IntegrateCustomOpArgs_FullPipeline_ReservedAndExtra) 
   pool.allocated_offset = 64UL;
   pool.placement = ArgsPlacement::kArgsPlacementHbm;
   mam.extra_args_pools_.emplace_back(std::move(pool));
+
+  mam.custom_op_task_to_policies_[0] = {ModelArgsManager::kUpdateModelIo};
 
   // Existing built-in update data for ModelArgsManager::kUpdateModelIo
   mam.update_policies_to_model_data_[ModelArgsManager::kUpdateModelIo] = ge::MakeUnique<ModelArgsManager::ArgsUpdateData>();

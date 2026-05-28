@@ -4570,6 +4570,7 @@ TEST_F(UtestDavinciModel, test_task_distribute_ffts_plus) {
   model.mdl_prof_.enable_flag = 1;
   model.mdl_prof_.task_type_to_distribute_time[0] = 100;
   model.mdl_prof_.task_type_to_distribute_num[0] = 1;
+  model.args_manager_.task_list_ptr_ = &model.task_list_;
   EXPECT_EQ(model.DistributeTask(*model_task_def), SUCCESS);
   model.PrintfModelProfOfModelLoad();
 }

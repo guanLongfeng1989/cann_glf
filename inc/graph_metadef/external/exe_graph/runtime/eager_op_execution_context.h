@@ -120,7 +120,6 @@ public:
 
   enum class AdditionalOutputIndex : uint32_t {
     kWorkSpace = 0,
-    kWorkSpaceRawAddr,
     kNum
   };
 

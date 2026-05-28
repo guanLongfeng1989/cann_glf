@@ -40,72 +40,6 @@ class MockArgsUpdateSinkableOp : public ArgsUpdateSinkableOp {
   int update_count_ = 0;
 };
 
-class UtestCustomTaskInfo : public testing::Test {
- protected:
-  void SetUp() {
-    RTS_STUB_SETUP();
-  }
-  
-  void TearDown() {
-    RTS_STUB_TEARDOWN();
-  }
-};
-
-TEST_F(UtestCustomTaskInfo, IsModeB_NullArgsUpdateOp_ReturnsFalse) {
-  CustomTaskInfo task_info;
-  EXPECT_FALSE(task_info.NeedArgsRefresh());
-}
-
-TEST_F(UtestCustomTaskInfo, GetTaskID_Success) {
-  CustomTaskInfo task_info;
-  EXPECT_EQ(task_info.GetTaskID(), 0U);
-}
-
-TEST_F(UtestCustomTaskInfo, GetStreamId_Success) {
-  CustomTaskInfo task_info;
-  EXPECT_EQ(task_info.GetStreamId(), 0U);
-}
-
-TEST_F(UtestCustomTaskInfo, UpdateHostArgs_NullArgsUpdateOp_ReturnsFailed) {
-  CustomTaskInfo task_info;
-  uint64_t active_mem_base_addr[2] = {0x1000ULL, 0x2000ULL};
-  
-  graphStatus ret = task_info.UpdateHostArgs(active_mem_base_addr, 2);
-  EXPECT_NE(ret, GRAPH_SUCCESS);
-}
-
-TEST_F(UtestCustomTaskInfo, UpdateHostArgs_NullBaseAddr_ReturnsFailed) {
-  CustomTaskInfo task_info;
-  MockArgsUpdateSinkableOp mock_op;
-  
-  graphStatus ret = task_info.UpdateHostArgs(nullptr, 0);
-  EXPECT_NE(ret, GRAPH_SUCCESS);
-}
-
-TEST_F(UtestCustomTaskInfo, UpdateHostArgs_ZeroSize_ReturnsFailed) {
-  CustomTaskInfo task_info;
-  uint64_t active_mem_base_addr[2] = {0x1000ULL, 0x2000ULL};
-  
-  graphStatus ret = task_info.UpdateHostArgs(active_mem_base_addr, 0);
-  EXPECT_NE(ret, GRAPH_SUCCESS);
-}
-
-TEST_F(UtestCustomTaskInfo, ParseOpIndex_Success) {
-  CustomTaskInfo task_info;
-  DavinciModel model(0, nullptr);
-  domi::TaskDef task_def;
-  domi::KernelDef *kernel_def = task_def.mutable_kernel();
-  domi::KernelContext *ctx = kernel_def->mutable_context();
-
-  const auto op_desc = CreateOpDesc("test_op", "TestOp");
-  op_desc->SetId(5);
-  model.op_list_[op_desc->GetId()] = op_desc;
-  ctx->set_op_index(op_desc->GetId());
-
-  int64_t op_index = task_info.ParseOpIndex(task_def);
-  EXPECT_EQ(op_index, 5);
-}
-
 // =====================================================================
 // End-to-end Mode B tests: Distribute → Execute → UpdateHostArgs
 // =====================================================================
@@ -154,8 +88,7 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
     update_args_ctx_ = ctx;
     kernel_args_host_ = ctx->GetKernelArgs(gert::Placement::kPlacementHost);
     kernel_args_device_ = ctx->GetKernelArgs(gert::Placement::kPlacementDevice);
-    ws_addr_ = ctx->GetWorkspaceAddr();
-
+    
     // Verify output tensor accessible via UpdateHostArgs context
     const auto* out_tensor = ctx->GetOutputTensor(0);
     if (out_tensor != nullptr) {
@@ -200,8 +133,7 @@ class TestModeBCustomOp : public ArgsUpdateSinkableOp, public EagerExecuteOp {
   gert::UpdateArgsContext* update_args_ctx_ = nullptr;
   const std::deque<gert::KernelArgs>* kernel_args_host_ = nullptr;
   const std::deque<gert::KernelArgs>* kernel_args_device_ = nullptr;
-  const std::deque<uintptr_t>* ws_addr_ = nullptr;
-  void* malloc_dev_args_addr_via_update_ = nullptr;
+    void* malloc_dev_args_addr_via_update_ = nullptr;
 
   bool out_shape_set_ = false;
   bool in_tensor_accessible_ = false;

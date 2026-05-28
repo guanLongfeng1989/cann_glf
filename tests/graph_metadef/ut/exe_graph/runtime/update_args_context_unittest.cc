@@ -126,14 +126,12 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_Host_Success) {
   std::vector<void*> inputs;
   inputs.push_back(reinterpret_cast<void*>(&handler));
   
-  std::deque<uintptr_t> ws_addr_vec;
   std::vector<void*> outputs;
   outputs.push_back(nullptr);
-  outputs.push_back(reinterpret_cast<void*>(&ws_addr_vec));
-  
+
   auto context_holder = KernelRunContextFaker()
-                             .KernelIONum(1, 2)
-                             .NodeIoNum(1, 2)
+                             .KernelIONum(1, 1)
+                             .NodeIoNum(1, 1)
                              .IrInputNum(1)
                              .IrOutputNum(0)
                              .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
@@ -164,14 +162,12 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_Device_Success) {
   std::vector<void*> inputs;
   inputs.push_back(reinterpret_cast<void*>(&handler));
   
-  std::deque<uintptr_t> ws_addr_vec;
   std::vector<void*> outputs;
   outputs.push_back(nullptr);
-  outputs.push_back(reinterpret_cast<void*>(&ws_addr_vec));
-  
+
   auto context_holder = KernelRunContextFaker()
-                             .KernelIONum(1, 2)
-                             .NodeIoNum(1, 2)
+                             .KernelIONum(1, 1)
+                             .NodeIoNum(1, 1)
                              .IrInputNum(1)
                              .IrOutputNum(0)
                              .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
@@ -190,55 +186,6 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_Device_Success) {
   EXPECT_EQ(args->at(0).placement, Placement::kPlacementDevice);
 }
 
-TEST_F(UtestUpdateArgsContext, GetWorkspaceAddr_Success) {
-  std::deque<uintptr_t> ws_addr_vec = {0xAAAA0000ULL, 0xBBBB0000ULL};
-  
-  std::vector<void*> outputs;
-  outputs.push_back(nullptr);
-  outputs.push_back(reinterpret_cast<void*>(&ws_addr_vec));
-  
-  auto context_holder = KernelRunContextFaker()
-                             .KernelIONum(0, 2)
-                             .NodeIoNum(0, 2)
-                             .IrInputNum(0)
-                             .IrOutputNum(0)
-                             .Inputs({})
-                             .Outputs(outputs)
-                             .Build();
-  
-  auto* ctx = context_holder.template GetContext<UpdateArgsContext>();
-  ASSERT_NE(ctx, nullptr);
-  
-  const auto* addr_vec = ctx->GetWorkspaceAddr();
-  ASSERT_NE(addr_vec, nullptr);
-  EXPECT_EQ(addr_vec->size(), 2U);
-  EXPECT_EQ(addr_vec->at(0), 0xAAAA0000ULL);
-  EXPECT_EQ(addr_vec->at(1), 0xBBBB0000ULL);
-}
-
-TEST_F(UtestUpdateArgsContext, GetWorkspaceAddr_Empty) {
-  std::vector<uintptr_t> ws_addr_vec;
-  
-  std::vector<void*> outputs;
-  outputs.push_back(nullptr);
-  outputs.push_back(reinterpret_cast<void*>(&ws_addr_vec));
-  
-  auto context_holder = KernelRunContextFaker()
-                             .KernelIONum(0, 2)
-                             .NodeIoNum(0, 2)
-                             .IrInputNum(0)
-                             .IrOutputNum(0)
-                             .Inputs({})
-                             .Outputs(outputs)
-                             .Build();
-  
-  auto* ctx = context_holder.template GetContext<UpdateArgsContext>();
-  ASSERT_NE(ctx, nullptr);
-  
-  const auto* addr_vec = ctx->GetWorkspaceAddr();
-  ASSERT_NE(addr_vec, nullptr);
-  EXPECT_EQ(addr_vec->size(), 0U);
-}
 
 TEST_F(UtestUpdateArgsContext, PODConstraintCheck) {
   EXPECT_EQ(sizeof(UpdateArgsContext), sizeof(EagerOpExecutionContext));
