@@ -34,5 +34,8 @@ cmake-build-debugindocker/
 .DS_Store
 __pycache__
 
+# Worktrees
+.worktrees/
+
 # Log files
 *.log
