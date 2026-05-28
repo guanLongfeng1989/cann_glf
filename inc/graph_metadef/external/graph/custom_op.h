@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -11,6 +11,8 @@
 #ifndef METADEF_CXX_INC_GRAPH_BASE_CUSTOM_OP_H
 #define METADEF_CXX_INC_GRAPH_BASE_CUSTOM_OP_H
 #include "exe_graph/runtime/eager_op_execution_context.h"
+#include "exe_graph/runtime/op_compile_context.h"
+#include "exe_graph/runtime/update_args_context.h"
 #include <functional>
 #include <memory>
 #include "graph/ge_error_codes.h"
@@ -69,13 +71,29 @@ class CompilableOp : virtual public BaseCustomOp {
  * 适用于算子基于运行时上下文执行的场景。
  */
 class EagerExecuteOp : virtual public BaseCustomOp {
+  public:
+  /**
+    * 自定义算子的执行函数
+    * @param ctx 执行时上下文，可通过上下文获取input tensor，分配输出内存，分配workspace等
+    * @return 状态码
+    */
+  virtual graphStatus Execute(gert::EagerOpExecutionContext *ctx) = 0;
+};
+
+/**
+ * 自定义算子的  Args 刷新能力接口。
+ * 继承此接口的算子会在 I/O 地址变化时被框架回调 UpdateHostArgs。
+ */
+class ArgsUpdateSinkableOp : virtual public BaseCustomOp {
  public:
   /**
-   * 自定义算子的执行函数
-   * @param ctx 执行时上下文，可通过上下文获取input tensor，分配输出内存，分配workspace等
-   * @return 状态码
+   * I/O 地址变化时的回调
+   * @param ctx UpdateArgsContext，可通过上下文获取更新后的 I/O 地址、workspace 地址和 args buffer
+   * @return 状态码，GRAPH_FAILED 将终止后续刷新
    */
-  virtual graphStatus Execute(gert::EagerOpExecutionContext *ctx) = 0;
+  virtual graphStatus UpdateHostArgs(gert::UpdateArgsContext *ctx) = 0;
+
+  ~ArgsUpdateSinkableOp() override = default;
 };
 
 /**
