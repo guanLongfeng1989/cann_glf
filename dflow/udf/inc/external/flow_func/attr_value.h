@@ -10,7 +10,7 @@
 #ifndef FLOW_FUNC_ATTR_VALUE_H
 #define FLOW_FUNC_ATTR_VALUE_H
 
-#pragma message("Warning: " __FILE__ " is deprecated and will be removed after 2027-06-30. Include \"graph_tensor.h\" instead.")
+#pragma message("Warning: attr_value.h is deprecated and will be removed after 2027-06-30. Include \"dflow_attr_value.h\" instead.")
 
 #include "dflow_attr_value.h"
 /*
