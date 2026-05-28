@@ -67,6 +67,11 @@ Status RunPatternFusion(GraphPtr &graph,
       // 直接复用上次的 detector 会把脏拓扑带入下一次判环。这里 reset 缓存让下一次 WillCauseCycleIfFuse 重建 detector，
       // 待 ConnectionMatrixImpl::Update 修好后可恢复 UpdateToCycleDetector 调用以复用 detector。
       FusionUtils::ResetCycleDetectors();
+      // Replace 之后 graph 的 nodes_ 已变，matcher 持有的 target_graph_ 与 idx_2_coordinate_seqs_
+      // 都进入 stale 状态：旧节点通过 shared_ptr 续命在 coordinates_sets_ 里，下一次 Initialize
+      // 会按 stale 坐标的 owner 链触发对损坏 ComputeGraph 的访问（pattern_matcher.cc:197 SEGV）。
+      // 此处刷新 matcher 内部状态，等价于"用最新 graph 重新构造 matcher"。
+      matcher.ResetForGraph(graph);
       if (!is_changed) {
         is_changed = true;
       }

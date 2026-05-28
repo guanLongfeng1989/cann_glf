@@ -52,6 +52,14 @@ class PatternMatcher {
    */
   [[nodiscard]] std::unique_ptr<MatchResult> MatchNext();
 
+  /**
+   * 在 target graph 被 Replace 等手段修改之后，刷新 matcher 内部缓存。
+   * 等价于"用 target_graph 重新构造一个 matcher"，但保留 pattern 侧的初始化状态
+   * （pattern_out_anchors_、node_matchers），仅刷新 target_graph_ 和 idx_2_coordinate_seqs_。
+   * pattern 是 move-only，无法在循环里销毁/重建 matcher，所以暴露这个接口让调用方刷新。
+   */
+  void ResetForGraph(const GraphPtr &target_graph);
+
  private:
   std::unique_ptr<PatternMatcherImpl> impl_;
 };

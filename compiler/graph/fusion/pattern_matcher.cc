@@ -26,7 +26,11 @@ using OpType2Nodes = std::unordered_map<std::string, std::vector<Node *>>;
 using PDataAnchor2TDataAnchor = std::pair<OutDataAnchorPtr, OutDataAnchorPtr>;
 namespace {
 bool IsGraphData(const NodePtr &node) {
-  return strcmp(node->GetTypePtr(), DATA) == 0;
+  if (node == nullptr) {
+    return false;
+  }
+  const char *type_ptr = node->GetTypePtr();
+  return (type_ptr != nullptr) && (strcmp(type_ptr, DATA) == 0);
 }
 
 std::string GetOpType(const NodePtr &node) {
@@ -41,7 +45,11 @@ std::string GetOpType(const NodePtr &node) {
 }
 
 bool IsGraphNetOutput(const NodePtr &node) {
-  return strcmp(node->GetTypePtr(), NETOUTPUT) == 0;
+  if (node == nullptr) {
+    return false;
+  }
+  const char *type_ptr = node->GetTypePtr();
+  return (type_ptr != nullptr) && (strcmp(type_ptr, NETOUTPUT) == 0);
 }
 
 bool IsControlEdgeExist(const NodePtr &node, std::stringstream &detail) {
@@ -74,6 +82,10 @@ bool IsDynamicIONode(const NodePtr &node, std::stringstream &detail) {
 }
 
 Status ValidatePattern(const ComputeGraphPtr &pattern_graph) {
+  if (pattern_graph == nullptr) {
+    GELOGE(FAILED, "[MATCH] ValidatePattern got null pattern_graph.");
+    return FAILED;
+  }
   std::stringstream invalid_reason;
   invalid_reason << "Pattern[" << pattern_graph->GetName() << "] is invalid. Reason: ";
   if (!pattern_graph->GetAllSubgraphs().empty()) {
@@ -151,7 +163,14 @@ struct MatchCoordinateSeq {
 
 std::vector<OutDataAnchorPtr> GetAllOutDataAnchors(const ComputeGraphPtr &compute_graph) {
   std::vector<OutDataAnchorPtr> output_anchors;
+  if (compute_graph == nullptr) {
+    GELOGW("[MATCH] GetAllOutDataAnchors got null compute_graph.");
+    return output_anchors;
+  }
   for (const auto &node : compute_graph->GetDirectNode()) {
+    if (node == nullptr) {
+      continue;
+    }
     if (!IsGraphNetOutput(node)) {
       continue;
     }
@@ -268,10 +287,22 @@ class PatternMatcherImpl {
    * @return
    */
   Status Initialize() {
+    if (pattern_ == nullptr) {
+      GELOGE(FAILED, "[MATCH] PatternMatcher pattern_ is null.");
+      return FAILED;
+    }
+    if (target_graph_ == nullptr) {
+      GELOGE(FAILED, "[MATCH] PatternMatcher target_graph_ is null.");
+      return FAILED;
+    }
     if (!has_inited) {
       GE_ASSERT_SUCCESS(InitNodeMatchers());
-      auto pattern_graph = pattern_->GetGraph();
+      const auto &pattern_graph = pattern_->GetGraph();
       auto pattern_compute_graph = GraphUtilsEx::GetComputeGraph(pattern_graph);
+      if (pattern_compute_graph == nullptr) {
+        GELOGE(FAILED, "[MATCH] Failed to get compute graph from pattern.");
+        return FAILED;
+      }
       GE_ASSERT_SUCCESS(ValidatePattern(pattern_compute_graph));
 
       pattern_out_anchors_ = GetAllOutDataAnchors(pattern_compute_graph);
@@ -364,6 +395,21 @@ class PatternMatcherImpl {
     return nullptr;
   }
 
+  /**
+   * 刷新 matcher 对 target graph 的引用与匹配缓存。
+   * pattern 侧的状态（has_inited / pattern_out_anchors_ / node_matchers）不动，
+   * 仅刷新 target_graph_ 与 idx_2_coordinate_seqs_。
+   * 调用方应在 Replace 等改图操作后调用此方法。
+   */
+  void ResetForGraph(const ComputeGraphPtr &new_target_graph) {
+    if (new_target_graph == nullptr) {
+      GELOGW("[MATCH] ResetForGraph got null compute graph, keep previous target_graph_.");
+      return;
+    }
+    target_graph_ = new_target_graph;
+    idx_2_coordinate_seqs_.clear();
+  }
+
  private:
   bool IsNodeMatchWith(const NodePtr &p_node, const NodePtr &t_node) const {
     return GetNodeMatcher(p_node)->IsMatch(p_node, t_node);
@@ -394,6 +440,10 @@ class PatternMatcherImpl {
 Status PatternMatcherImpl::UpdateAllMatchCoordinates(const ComputeGraphPtr &t_graph,
                                                      const std::vector<OutDataAnchorPtr> &p_idx_2_out_anchors,
                                                      std::vector<MatchCoordinateSeq> &matched_cor_seq) const {
+  if (t_graph == nullptr) {
+    GELOGE(FAILED, "[MATCH] UpdateAllMatchCoordinates got null t_graph.");
+    return FAILED;
+  }
   // 调用方（Initialize）保证 matched_cor_seq 已 clear，这里只走 emplace_back 路径。
   // 不再尝试复用旧 MatchCoordinateSeq：被 Replace 删掉的旧节点会通过 shared_ptr 残留在
   // coordinates_/coordinates_sets_ 中变成僵尸坐标，sliding_cursor_ 又不回退，会把僵尸节点喂给匹配算法。
@@ -541,6 +591,22 @@ PatternMatcher::~PatternMatcher() = default;
 
 std::unique_ptr<MatchResult> PatternMatcher::MatchNext() {
   return impl_ == nullptr ? nullptr : impl_->MatchNext();
+}
+
+void PatternMatcher::ResetForGraph(const GraphPtr &target_graph) {
+  if (impl_ == nullptr) {
+    return;
+  }
+  if (target_graph == nullptr) {
+    GELOGW("PatternMatcher::ResetForGraph got null target_graph, ignored.");
+    return;
+  }
+  auto compute_target_graph = GraphUtilsEx::GetComputeGraph(*target_graph);
+  if (compute_target_graph == nullptr) {
+    GELOGW("PatternMatcher::ResetForGraph failed to extract compute graph, ignored.");
+    return;
+  }
+  impl_->ResetForGraph(compute_target_graph);
 }
 }  // namespace fusion
 } // namespace ge
