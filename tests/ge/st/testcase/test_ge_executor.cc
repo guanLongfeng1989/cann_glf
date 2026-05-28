@@ -970,6 +970,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory) {
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
+    graph_node->SetComputeGraph(graph);
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
     graph_node->IncreaseLoadCount();
@@ -1029,6 +1030,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory) {
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
+    graph_node->SetComputeGraph(graph);
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
     graph_node->SetLoadFlag(true);
@@ -1071,6 +1073,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory) {
     const auto ge_root_model = MakeShared<GeRootModel>();
   EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
+
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     ge_root_model->SetIsSpecificStream(true); // For not start DavinciModel thread.
     graph_node->SetGeRootModel(ge_root_model);;
@@ -1132,6 +1135,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory) {
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
+    graph_node->SetComputeGraph(graph);
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
     graph_node->IncreaseLoadCount();
@@ -1237,6 +1241,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_recover_single_model) {
     ge_root_model->SetIsSpecificStream(true); // For not start DavinciModel thread.
 
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
+
     graph_node->SetGeRootModel(ge_root_model);;
     graph_node->SetLoadFlag(true);
     graph_node->SetAsync(true);
@@ -1315,6 +1320,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_lora_format_changed) {
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
+
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     ge_root_model->SetIsSpecificStream(true);  // For not start DavinciModel thread.
     graph_node->SetGeRootModel(ge_root_model);;
@@ -1361,6 +1367,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_lora_format_changed) {
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
+
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     ge_root_model->SetIsSpecificStream(true);  // For not start DavinciModel thread.
     graph_node->SetGeRootModel(ge_root_model);;
@@ -2219,6 +2226,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory_with_qos) {
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
+    graph_node->SetComputeGraph(graph);
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
     graph_node->IncreaseLoadCount();
@@ -2275,6 +2283,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory_with_qos) {
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
+    graph_node->SetComputeGraph(graph);
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
     graph_node->SetLoadFlag(true);
@@ -2329,6 +2338,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory_with_qos) {
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
+
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     ge_root_model->SetIsSpecificStream(true); // For not start DavinciModel thread.
     graph_node->SetGeRootModel(ge_root_model);;
@@ -2370,6 +2380,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory_with_qos) {
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
+    graph_node->SetComputeGraph(graph);
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
     graph_node->IncreaseLoadCount();
