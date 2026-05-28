@@ -13,15 +13,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "graph/types.h"
 
 namespace gert {
 
-/// Specifies memory placement for kernel arguments
-enum class Placement {
-  kPlacementHost = 0,
-  kPlacementDevice = 1,
-  kPlacementEnd,
-};
+using Placement = ge::Placement;
 
 /// Kernel launch arguments with memory placement info
 struct KernelArgs {
@@ -33,7 +29,7 @@ struct KernelArgs {
 
   KernelArgs()
       : args_data(nullptr), args_size(0U), reserved{},
-        placement(Placement::kPlacementHost), placement_reserved_{} {}
+        placement(ge::kPlacementHost), placement_reserved_{} {}
 };
 
 }  // namespace gert
