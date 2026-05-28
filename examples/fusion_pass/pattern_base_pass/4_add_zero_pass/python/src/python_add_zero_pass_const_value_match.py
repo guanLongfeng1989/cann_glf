@@ -16,6 +16,7 @@ from ge.passes import (
     PassStage,
     PatternFusionPass,
     PatternMatcherConfigBuilder,
+    pattern,
     register_fusion_pass,
 )
 
@@ -31,7 +32,8 @@ class PythonAddZeroConstValueMatchPass(PatternFusionPass):
             .build()
         )
 
-    def patterns(self, inputs):
+    @pattern
+    def add_zero(self, inputs):
         return inputs[0] + 0.0
 
     def meet_requirements(self, match_result):

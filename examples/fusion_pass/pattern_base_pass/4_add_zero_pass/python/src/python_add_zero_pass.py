@@ -18,6 +18,7 @@ from ge.graph.types import DataType
 from ge.passes import (
     PassStage,
     PatternFusionPass,
+    pattern,
     register_fusion_pass,
 )
 
@@ -48,7 +49,8 @@ def _is_tensor_value_equal_to_zero(tensor):
 class PythonAddZeroPass(PatternFusionPass):
     """Recognize Add(x, 0) and replace it with x using explicit Const validation."""
 
-    def patterns(self, inputs):
+    @pattern
+    def add_zero(self, inputs):
         return inputs[0] + 0
 
     def meet_requirements(self, match_result):

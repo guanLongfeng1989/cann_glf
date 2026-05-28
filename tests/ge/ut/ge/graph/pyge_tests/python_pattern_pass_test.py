@@ -171,9 +171,10 @@ def test_native_pattern_capture_tensor_and_release():
     assert released_pattern_handle != 0
 
 
-def test_expression_style_pattern_pass_builds_graph_and_captures_inputs():
+def test_decorated_expression_pattern_pass_builds_graph_and_captures_inputs():
     class ExpressionPatternPass(passes.PatternFusionPass):
-        def patterns(self, inputs):
+        @passes.pattern
+        def identity(self, inputs):
             return inputs[0]
 
         def replacement(self, inputs):
@@ -192,9 +193,42 @@ def test_expression_style_pattern_pass_builds_graph_and_captures_inputs():
     assert isinstance(replacement_graph, Graph)
 
 
-def test_expression_style_patterns_rejects_multiple_native_patterns():
+def test_decorated_expression_pattern_pass_builds_multiple_patterns():
+    class MultiExpressionPatternPass(passes.PatternFusionPass):
+        @passes.pattern
+        def add_zero(self, inputs):
+            return inputs[0] + 0
+
+        @passes.pattern
+        def mul_one(self, inputs):
+            return inputs[0] * 1
+
+        def replacement(self, inputs):
+            return inputs[0]
+
+    patterns = MultiExpressionPatternPass().patterns()
+    assert len(patterns) == 2
+    for built_pattern in patterns:
+        captured_tensors = built_pattern.get_captured_tensors()
+        assert len(captured_tensors) == 1
+        assert captured_tensors[0].node.type == "Data"
+        assert captured_tensors[0].index == 0
+
+
+def test_expression_style_patterns_method_is_rejected():
+    with pytest.raises(TypeError, match="patterns\\(self, inputs\\)"):
+        class InvalidExpressionPatternPass(passes.PatternFusionPass):
+            def patterns(self, inputs):
+                return inputs[0]
+
+            def replacement(self, inputs):
+                return inputs[0]
+
+
+def test_decorated_expression_patterns_rejects_multiple_native_patterns():
     class MultiPatternExpressionPass(passes.PatternFusionPass):
-        def patterns(self, inputs):
+        @passes.pattern
+        def add_zero(self, inputs):
             return [Graph("pattern0"), Graph("pattern1")]
 
         def replacement(self, inputs):
@@ -202,6 +236,30 @@ def test_expression_style_patterns_rejects_multiple_native_patterns():
 
     with pytest.raises(TypeError, match="supports a single pattern only"):
         MultiPatternExpressionPass().patterns()
+
+
+def test_decorated_expression_patterns_rejects_patterns_method_conflict():
+    with pytest.raises(TypeError, match="cannot combine @pattern methods with patterns"):
+        class InvalidMultiPatternPass(passes.PatternFusionPass):
+            @passes.pattern
+            def add_zero(self, inputs):
+                return inputs[0] + 0
+
+            def patterns(self):
+                return [Graph("pattern_graph")]
+
+
+def test_legacy_patterns_method_still_accepts_multiple_patterns():
+    class LegacyMultiPatternPass(passes.PatternFusionPass):
+        def patterns(self):
+            return [Graph("pattern0"), Graph("pattern1")]
+
+        def replacement(self, match_result):
+            return Graph("replacement_graph")
+
+    patterns = LegacyMultiPatternPass().patterns()
+    assert len(patterns) == 2
+    assert all(isinstance(item, Graph) for item in patterns)
 
 
 def test_bridge_pattern_protocol_functions(tmp_path, monkeypatch):
