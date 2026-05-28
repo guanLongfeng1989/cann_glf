@@ -42,7 +42,9 @@
 #include "common/context/ome_context.h"
 #include "graph/load/model_manager/aicpu_resources.h"
 #include "graph/load/model_manager/cpu_queue_schedule.h"
+#include "ge/ge_allocator.h"
 #include "ge/ge_api_types.h"
+#include "graph/manager/caching_allocator.h"
 #include "base/registry/op_impl_space_registry_v2.h"
 #include "framework/runtime/subscriber/global_profiler.h"
 #include "framework/runtime/subscriber/global_dumper.h"
@@ -834,6 +836,8 @@ class DavinciModel {
   Status MallocExMem();
   void *MallocDynamicMemory(const size_t size, const rtMemType_t mem_type = RT_MEMORY_HBM);
   void FreeDynamicWorkspaceMemory();
+  AllocatorPtr GetBuiltinOutputAllocator();
+  void FreeOutputMemory();
 
   Status InitSpaceRegistry(const GeRootModelPtr &root_model);
   std::shared_ptr<gert::OpImplSpaceRegistryV2Array> GetSpaceRegistries() const {
@@ -1782,6 +1786,7 @@ class DavinciModel {
   std::vector<CopyHostInputInfo> copy_host_input_infos_;
   uint64_t host_input_size_{0UL};
   std::map<uint32_t, std::shared_ptr<MemoryBlockManager>> mem_type_to_allocator_;
+  AllocatorPtr builtin_output_allocator_;
 
   std::map<uint32_t, std::vector<ArgDesc>> tiling_sink_task_arg_descs_list_;
 
