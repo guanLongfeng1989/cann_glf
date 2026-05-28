@@ -139,10 +139,25 @@ Status CmoAddrTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &items, s
           "Om2Tensor", semantic.symbol_hint,
           ast_.Call("BuildOm2Tensor",
                     {GetAddr(base_ptr, semantic.mem_offset), ast_.ULong(tensor_info.size),
-                     tensor_info.data_type, tensor_info.format, ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
-                     ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
+                     tensor_info.data_type, tensor_info.format, ast_.Var("std::vector<int64_t>", shape_var_name)})));
       args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
     } else if (semantic.kind == AddrValueKind::kConstTensor) {
+      if (!semantic.tensor_info.has_value()) {
+        GELOGE(FAILED, "[OM2] CmoAddrAsync tensor info is required for %s.", semantic.symbol_hint.c_str());
+        return FAILED;
+      }
+      const auto &tensor_info = *semantic.tensor_info;
+      const std::string shape_var_name = semantic.symbol_hint + "_shape";
+      items.push_back(
+          ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
+      const auto device_addr = semantic.const_index.has_value()
+                                   ? Arg(constants_[static_cast<int64_t>(*semantic.const_index)])
+                                   : Arg(GetAddr(total_dev_mem_ptr_, semantic.mem_offset));
+      items.push_back(ast_.VarDecl(
+          "Om2Tensor", semantic.symbol_hint,
+          ast_.Call("BuildOm2Tensor",
+                    {device_addr, ast_.ULong(tensor_info.size),
+                     tensor_info.data_type, tensor_info.format, ast_.Var("std::vector<int64_t>", shape_var_name)})));
       args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
     } else {
       GELOGE(FAILED, "[OM2] CmoAddrAsync unsupported addr kind %d.", static_cast<int32_t>(semantic.kind));
@@ -171,46 +186,6 @@ void CmoAddrTaskCodeBuilder::RenderCustomValueWriteback(std::vector<BodyItem> &i
   }
 }
 
-Status CmoAddrTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(
-      ast_.Comment("============================= " + header_.op_name + " (CMO_ADDR) ==============================="));
-
-  std::vector<Arg> args_vars;
-  GE_ASSERT_SUCCESS(CollectIoAddrVars(items, args_vars));
-
-  const std::string ioaddr_var_name =
-      "op" + std::to_string(header_.op_index) + "_iow_addr0";
-  auto ioaddr_var = ast_.Var("std::vector<uint64_t>", ioaddr_var_name);
-  items.emplace_back(ast_.VarDecl(ioaddr_var, FlattenHostArgs(args_vars)));
-
-  auto dev_addr_expr = ast_.Call("ValueToPtr", {ast_.Call("PtrToValue", {
-      args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("dev_addr")}) + align_offset_});
-  auto host_addr_expr = ast_.Call("ValueToPtr", {ast_.Call("PtrToValue", {
-      args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("host_addr")}) + align_offset_});
-
-  items.push_back(ChkStatus(ast_.Call(
-      "KernelCmoAddrTaskDistribute",
-      {ast_.Str(header_.op_name),
-       dev_addr_expr,
-       ast_.UInt(static_cast<uint32_t>(args_size_)), ast_.StaticCast("rtCmoOpCode_t", cmo_op_code_),
-       stream_list_[static_cast<int>(header_.stream_id)], ast_.UInt(0)})));
-
-  items.push_back(ChkStatus(AclrtMemcpy(
-      host_addr_expr,
-      args_size_,
-      dev_addr_expr,
-      args_size_, "ACL_MEMCPY_DEVICE_TO_HOST")));
-
-  items.push_back(ChkStatus(MemcpyS(
-      ast_.Call("ValueToPtr", {ast_.Call("PtrToValue", {
-          args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("host_addr")}) + align_offset_ + io_offset_}),
-      args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("size") - (align_offset_ + io_offset_),
-      ioaddr_var.Data(), ioaddr_var.Size() * ast_.Sizeof("uint64_t"))));
-
-  RenderCustomValueWriteback(items);
-
-  return SUCCESS;
-}
 
 Status CmoAddrTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto op_name = ast_.Var("const char_t *const", "op_name");
@@ -234,6 +209,77 @@ Status CmoAddrTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) 
 int64_t CmoAddrTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
   const domi::CmoAddrTaskDef &cmo_addr_task = task_def.cmo_addr_task();
   return static_cast<int64_t>(cmo_addr_task.op_index());
+}
+
+OpDefBuildData CmoAddrTaskCodeBuilder::GetOpDefBuildData() const {
+  OpDefBuildData data{};
+  data.task_specific = CmoAddrTaskData{static_cast<uint32_t>(args_size_), static_cast<uint32_t>(align_offset_), cmo_op_code_, header_.stream_id, static_cast<uint32_t>(entry_->table_index), false};
+  return data;
+}
+
+Status CmoAddrTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  auto args_info = ast_.Var("ArgsInfo *", "args_info");
+  const auto args_table_idx = op.Arrow("task_data").Attr("cmo_addr").Attr("args_table_idx");
+  items.push_back(ast_.VarDecl(args_info, ctx.Attr("args_table").Attr("GetArgsInfo")(args_table_idx)));
+  const auto args_size_arg = Arg(op.Arrow("task_data").Attr("cmo_addr").Attr("args_size"));
+  const auto dev_addr = args_info.Arrow("dev_addr");
+  const auto host_addr = args_info.Arrow("host_addr");
+  const auto align_offset = Arg(op.Arrow("task_data").Attr("cmo_addr").Attr("align_offset"));
+  const auto dev_addr_off = ast_.Call("GET_ADDR", {dev_addr, align_offset});
+  const auto host_addr_off = ast_.Call("GET_ADDR", {host_addr, align_offset});
+
+  // -- Build IO addr Om2Tensors and flatten (for address refresh after task complete) --
+  std::vector<Arg> args_vars;
+  CollectIoAddrVars(items, args_vars);
+  const auto ioaddr_var = ast_.Var("std::vector<uint64_t>",
+      "op" + std::to_string(header_.op_index) + "_iow_addr");
+  items.emplace_back(ast_.VarDecl(ioaddr_var, FlattenHostArgs(args_vars)));
+
+  // -- KernelCmoAddrTaskDistribute --
+  items.push_back(ChkStatus(ast_.Call("KernelCmoAddrTaskDistribute", {
+      Arg(op.Arrow("op_name")),
+      Arg(dev_addr_off),
+      args_size_arg,
+      Arg(ast_.StaticCast("rtCmoOpCode_t", op.Arrow("task_data").Attr("cmo_addr").Attr("cmo_op_code"))),
+      Arg(ctx.Attr("stream_list")[op.Arrow("task_data").Attr("cmo_addr").Attr("stream_id")]),
+      Arg(ast_.UInt(0)),
+  })));
+
+  // -- D2H memcpy: copy results from device back to host --
+  items.push_back(ChkStatus(ast_.Call("aclrtMemcpy", {
+      Arg(host_addr_off),
+      args_size_arg,
+      Arg(dev_addr_off),
+      args_size_arg,
+      "ACL_MEMCPY_DEVICE_TO_HOST",
+  })));
+
+  // -- MemcpyS: sync IO addrs to host args table --
+  const auto io_start = ast_.Call("ValueToPtr", {
+      ast_.Call("PtrToValue", {
+          ctx.Attr("args_table").Attr("GetArgsInfo")(args_table_idx).Arrow("host_addr")}) +
+      ast_.UInt(static_cast<uint64_t>(align_offset_ + io_offset_))});
+  items.push_back(ChkStatus(MemcpyS(
+      io_start,
+      ctx.Attr("args_table").Attr("GetArgsInfo")(args_table_idx).Arrow("size") -
+          ast_.UInt(static_cast<uint64_t>(align_offset_ + io_offset_)),
+      ioaddr_var.Data(),
+      ioaddr_var.Size() * ast_.Sizeof("uint64_t"))));
+
+  // -- CustomValueWriteback: write back any CUSTOM_VALUE args to host args table --
+  RenderCustomValueWriteback(items);
+
+  return SUCCESS;
+}
+
+Status CmoAddrTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) {
+  TaskCodeBuilder::RenderOpDefTableFields(fields, dispatch_type);
+  const auto data = std::get<CmoAddrTaskData>(GetOpDefBuildData().task_specific);
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"cmo_addr", ast_.InitList({data.args_size, data.align_offset, data.cmo_op_code, data.stream_id, data.args_table_idx, data.io_refresh})}})});
+  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_CMO_ADDR, CmoAddrTaskCodeBuilder);
