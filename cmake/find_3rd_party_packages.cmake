@@ -24,7 +24,6 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
 
         if("dflow-executor" IN_LIST BUILD_COMPONENT)
             find_package(Threads)
-            find_package(protobuf_static MODULE REQUIRED)
         endif()
     else()
         message(STATUS "find third party packages in normal mode")
