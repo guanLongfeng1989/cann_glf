@@ -1,1 +1,0 @@
-OpType::MatMulV2:InputDtype:float16,,,int64,OutputDtype:float

@@ -1,2 +1,0 @@
-recursive-include * *.so
-recursive-include * *.json
