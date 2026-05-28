@@ -1029,7 +1029,11 @@ TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_check_tensor_index) {
   output_tensor_1.SetData(output_data_1.data(), output_data_1.size());
   outputs.emplace_back(output_tensor_1);
 
-  EXPECT_NE(SUCCESS, session.RunGraphWithStreamAsync(graph_id, nullptr, inputs, outputs));
+  rtStream_t stream = (rtStream_t)0x1;
+  std::shared_ptr<Allocator> external_allocator = MakeShared<ExternalAllocatorUtStub>();
+  EXPECT_EQ(SUCCESS, session.RegisterExternalAllocator(stream, external_allocator));
+  EXPECT_NE(SUCCESS, session.RunGraphWithStreamAsync(graph_id, stream, inputs, outputs));
+  EXPECT_EQ(SUCCESS, session.UnregisterExternalAllocator(stream));
 }
 
 /*
@@ -1080,9 +1084,13 @@ TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_check_tensor_size) {
 
   ge::Tensor output_tensor_1;
   outputs.emplace_back(output_tensor_1);
+  rtStream_t stream = (rtStream_t)0x1;
+  std::shared_ptr<Allocator> external_allocator = MakeShared<ExternalAllocatorUtStub>();
+  EXPECT_EQ(SUCCESS, session.RegisterExternalAllocator(stream, external_allocator));
   dlog_setlevel(GE_MODULE_NAME, DLOG_DEBUG, 0);
-  EXPECT_NE(SUCCESS, session.RunGraphWithStreamAsync(graph_id, nullptr, inputs, outputs));
+  EXPECT_NE(SUCCESS, session.RunGraphWithStreamAsync(graph_id, stream, inputs, outputs));
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
+  EXPECT_EQ(SUCCESS, session.UnregisterExternalAllocator(stream));
 }
 
 /* 用例描述: 混用
