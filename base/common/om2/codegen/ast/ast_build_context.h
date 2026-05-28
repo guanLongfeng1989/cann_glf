@@ -209,8 +209,11 @@ class AstBuildContext {
   MethodDef *DefineMethod(const std::string &owner, const std::string &name, std::initializer_list<VarRef> params,
                           const std::string &return_type, std::initializer_list<MemberInitSpec> member_inits,
                           std::initializer_list<BodyItem> items);
+  CCastExpr *CCast(const std::string &target_type, Arg expr);
   InitListExpr *InitList(std::initializer_list<Arg> items);
   InitListExpr *InitList(const std::vector<Arg> &items);
+  DesignatedInitListExpr *InitListWithDesignators(
+      const std::vector<std::pair<std::string, Arg>> &members);
   VarRef Var(const std::string &type_name, const std::string &symbol_name);
   ExprRef Assign(Arg lhs, Arg rhs);
   ExprRef Deref(Arg expr);
@@ -231,6 +234,7 @@ class AstBuildContext {
   ReturnStmt *Return(Arg value = {});
   VarDeclStmt *VarDecl(const std::string &type_spec, const std::string &name, Arg init = {});
   VarDeclStmt *VarDecl(const VarRef &symbol, Arg init = {});
+  BlockStmt *Block(const std::vector<BodyItem> &items);
   IfStmt *If(Arg cond, std::initializer_list<BodyItem> then_items);
   IfStmt *If(Arg cond, std::initializer_list<BodyItem> then_items, std::initializer_list<BodyItem> else_items);
   ForStmt *For(Stmt *init, Arg cond, Arg step, std::initializer_list<BodyItem> items);

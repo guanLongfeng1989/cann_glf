@@ -21,6 +21,12 @@ class EventRecordTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  ModelTaskType GetTaskType() const override { return ModelTaskType::MODEL_TASK_EVENT_RECORD; }
+  OpDefBuildData GetOpDefBuildData() const override {
+    OpDefBuildData data{};
+    data.event_id = event_id_;
+    return data;
+  }
 
  private:
   uint32_t event_id_{0U};

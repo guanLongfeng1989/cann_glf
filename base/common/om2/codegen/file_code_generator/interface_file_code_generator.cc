@@ -148,9 +148,7 @@ void InterfaceFileCodeGenerator::DealParamForOm2ModelClass(std::vector<DeclNode 
   if (runtime.notify_num > 0U) {
     items.push_back(ast_.Field("std::vector<aclrtNotify>", "notify_list_"));
   }
-  if (runtime.event_num > 0U) {
-    items.push_back(ast_.Field("std::vector<aclrtEvent>", "event_list_"));
-  }
+  items.push_back(ast_.Field("std::vector<aclrtEvent>", "event_list_"));
   if (runtime.label_num > 0U) {
     items.push_back(ast_.Field("std::vector<aclrtLabel>", "label_list_"));
     items.push_back(ast_.Field("aclrtLabelList", "aclrt_label_list_"));
