@@ -32,12 +32,15 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
  public:
   explicit KernelTaskCodeBuilder(AstBuildContext &ast)
       : TaskCodeBuilder(ast), cust_value_var_index_(0), place_holder_var_index_(0) {}
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   Status Contribute(TaskSemanticContributeContext &context) override;
   const KernelTaskSemantic &GetTaskSemantic() const {
     return semantic_;
   }
+  ModelTaskType GetTaskType() const override { return semantic_.task_type; }
+  OpDefBuildData GetOpDefBuildData() const override;
+  Status RenderDispatchCase(std::vector<BodyItem> &items) override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) override;
 
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
 
@@ -135,6 +138,7 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   Status BuildAddrGenInfoForTiling(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
   ExprRef BuildReportTaskPreprocessCall(Arg l0_info) const;
   void AssignTaskLocalIoNames();
+  Status AppendReportLaunchedTaskCall(std::vector<BodyItem> &items) const;
   Status CheckTaskSupport() const;
   Status GetKernelTaskMeta(const domi::TaskDef &task_def, domi::KernelContext &kernel_context,
                            uint32_t &args_size, uint32_t &kernel_type) const;

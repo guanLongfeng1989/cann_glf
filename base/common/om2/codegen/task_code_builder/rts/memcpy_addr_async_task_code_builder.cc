@@ -145,45 +145,6 @@ Status MemcpyAddrAsyncTaskCodeBuilder::BuildOrderedArgs(TaskSemanticContributeCo
   return SUCCESS;
 }
 
-Status MemcpyAddrAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
-
-  std::vector<Arg> args_vars;
-  CollectIoAddrVars(items, args_vars);
-
-  const std::string ioaddr_var_name = "op" + std::to_string(header_.op_index) +
-                                      "_iow_addr" + std::to_string(internal_index_);
-  auto ioaddr_var = ast_.Var("std::vector<uint64_t>", ioaddr_var_name);
-  items.emplace_back(ast_.VarDecl(ioaddr_var, FlattenHostArgs(args_vars)));
-  items.push_back(ChkStatus(ast_.Call("KernelMemcpyAddrAsyncDistribute", {
-      ast_.Str(header_.op_name),
-      ast_.Call("ValueToPtr", {ast_.Call("PtrToValue",
-          {args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_.table_index)).Arrow("dev_addr")}) +
-           ast_.UInt(align_offset_)}),
-      ast_.UInt(dst_max_),
-      ast_.UInt(count_),
-      ast_.StaticCast("rtMemcpyKind_t", static_cast<int64_t>(kind_)),
-      stream_list_[static_cast<int>(header_.stream_id)],
-      0})));
-  items.push_back(ChkStatus(AclrtMemcpy(
-      ast_.Call("ValueToPtr", {ast_.Call("PtrToValue",
-          {args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_.table_index)).Arrow("host_addr")}) +
-           ast_.UInt(align_offset_)}),
-      args_size_,
-      ast_.Call("ValueToPtr", {ast_.Call("PtrToValue",
-          {args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_.table_index)).Arrow("dev_addr")}) +
-           ast_.UInt(align_offset_)}),
-      args_size_,
-      "ACL_MEMCPY_DEVICE_TO_HOST")));
-  items.push_back(ChkStatus(MemcpyS(
-      ast_.Call("ValueToPtr", {ast_.Call("PtrToValue",
-          {args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_.table_index)).Arrow("host_addr")}) +
-           ast_.UInt(aligned_io_offset_)}),
-      args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_.table_index)).Arrow("size") - aligned_io_offset_,
-      ioaddr_var.Data(), ioaddr_var.Size() * ast_.Sizeof("uint64_t"))));
-  RenderCustomValueWriteback(items);
-  return SUCCESS;
-}
 
 void MemcpyAddrAsyncTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &items,
                                                        std::vector<Arg> &args_vars) {
@@ -207,8 +168,7 @@ void MemcpyAddrAsyncTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &it
         ast_.ULong(tensor_info.size),
         tensor_info.data_type,
         tensor_info.format,
-        ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
-        ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
+        ast_.Var("std::vector<int64_t>", shape_var_name)})));
     args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
   }
 }
@@ -217,7 +177,7 @@ void MemcpyAddrAsyncTaskCodeBuilder::RenderCustomValueWriteback(std::vector<Body
   size_t host_offset = align_offset_;
   for (size_t i = 0; i < arg_descs_.size(); ++i) {
     if (arg_descs_[i].addr_type == AddrType::CUSTOM_VALUE) {
-      const uint64_t value = *reinterpret_cast<const uint64_t *>(arg_descs_[i].reserved);
+      const uint64_t value = *(PtrToPtr<uint8_t, uint64_t>(arg_descs_[i].reserved));
       auto host_base_expr = ast_.Call("ValueToPtr", {ast_.Call("PtrToValue",
           {args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_.table_index)).Arrow("host_addr")}) +
            ast_.UInt(host_offset)});
@@ -259,6 +219,77 @@ Status MemcpyAddrAsyncTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> 
 int64_t MemcpyAddrAsyncTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
   const domi::MemcpyAsyncDef &memcpy_async = task_def.memcpy_async();
   return static_cast<int64_t>(memcpy_async.op_index());
+}
+
+OpDefBuildData MemcpyAddrAsyncTaskCodeBuilder::GetOpDefBuildData() const {
+  OpDefBuildData data{};
+  data.task_specific = MemcpyAddrTaskData{dst_max_, count_, kind_, static_cast<uint32_t>(align_offset_), static_cast<uint32_t>(args_size_), header_.stream_id, static_cast<uint32_t>(entry_.table_index), false};
+  return data;
+}
+
+Status MemcpyAddrAsyncTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  auto args_info = ast_.Var("ArgsInfo *", "args_info");
+  const auto args_table_idx = op.Arrow("task_data").Attr("memcpy_addr").Attr("args_table_idx");
+  items.push_back(ast_.VarDecl(args_info, ctx.Attr("args_table").Attr("GetArgsInfo")(args_table_idx)));
+  const auto dev_addr = args_info.Arrow("dev_addr");
+  const auto host_addr = args_info.Arrow("host_addr");
+  const auto align_offset = Arg(op.Arrow("task_data").Attr("memcpy_addr").Attr("align_offset"));
+  const auto dev_addr_off = ast_.Call("GET_ADDR", {dev_addr, align_offset});
+  const auto host_addr_off = ast_.Call("GET_ADDR", {host_addr, align_offset});
+
+  // -- Build IO addr Om2Tensors and flatten (for address refresh after task complete) --
+  std::vector<Arg> args_vars;
+  CollectIoAddrVars(items, args_vars);
+  const auto ioaddr_var = ast_.Var("std::vector<uint64_t>",
+      "op" + std::to_string(header_.op_index) + "_iow_addr" + std::to_string(internal_index_));
+  items.emplace_back(ast_.VarDecl(ioaddr_var, FlattenHostArgs(args_vars)));
+
+  // -- KernelMemcpyAddrAsyncDistribute --
+  items.push_back(ChkStatus(ast_.Call("KernelMemcpyAddrAsyncDistribute", {
+      Arg(op.Arrow("op_name")),
+      Arg(dev_addr_off),
+      Arg(op.Arrow("task_data").Attr("memcpy_addr").Attr("dst_max")),
+      Arg(op.Arrow("task_data").Attr("memcpy_addr").Attr("count")),
+      Arg(ast_.StaticCast("rtMemcpyKind_t", op.Arrow("task_data").Attr("memcpy_addr").Attr("kind"))),
+      Arg(ctx.Attr("stream_list")[op.Arrow("task_data").Attr("memcpy_addr").Attr("stream_id")]),
+      Arg(ast_.UInt(0)),
+  })));
+
+  // -- D2H memcpy: copy results from device back to host --
+  items.push_back(ChkStatus(ast_.Call("aclrtMemcpy", {
+      Arg(host_addr_off),
+      Arg(op.Arrow("task_data").Attr("memcpy_addr").Attr("args_size")),
+      Arg(dev_addr_off),
+      Arg(op.Arrow("task_data").Attr("memcpy_addr").Attr("args_size")),
+      "ACL_MEMCPY_DEVICE_TO_HOST",
+  })));
+
+  // -- MemcpyS: sync IO addrs to host args table --
+  const auto io_start = ast_.Call("ValueToPtr", {
+      ast_.Call("PtrToValue", {
+          ctx.Attr("args_table").Attr("GetArgsInfo")(args_table_idx).Arrow("host_addr")}) +
+      ast_.UInt(static_cast<uint64_t>(aligned_io_offset_))});
+  items.push_back(ChkStatus(MemcpyS(
+      io_start,
+      ctx.Attr("args_table").Attr("GetArgsInfo")(args_table_idx).Arrow("size") -
+          ast_.UInt(static_cast<uint64_t>(aligned_io_offset_)),
+      ioaddr_var.Data(),
+      ioaddr_var.Size() * ast_.Sizeof("uint64_t"))));
+
+  // -- CustomValueWriteback: write back any CUSTOM_VALUE args to host args table --
+  RenderCustomValueWriteback(items);
+
+  return SUCCESS;
+}
+
+Status MemcpyAddrAsyncTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) {
+  TaskCodeBuilder::RenderOpDefTableFields(fields, dispatch_type);
+  const auto data = std::get<MemcpyAddrTaskData>(GetOpDefBuildData().task_specific);
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"memcpy_addr", ast_.InitList({static_cast<int64_t>(data.dst_max), static_cast<int64_t>(data.count), data.kind, data.align_offset, data.args_size, data.stream_id, data.args_table_idx, data.io_refresh})}})});
+  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_MEMCPY_ADDR_ASYNC, MemcpyAddrAsyncTaskCodeBuilder);
