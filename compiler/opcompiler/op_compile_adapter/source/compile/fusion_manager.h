@@ -51,7 +51,7 @@ public:
     /*
      * @brief: get same op parameter kernel name
      * @param [in] pOr: op info pointer
-     * @param [out] kernalName: reuse same input parameter kernel name
+     * @param [out] kernelName: reuse same input parameter kernel name
      * @param [in] opTask: op build task
      * @return bool: check result
      */

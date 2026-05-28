@@ -248,7 +248,7 @@ PyObjectPtr PyWrapper::ImportModule(const char *moduleName)
 
     PyObject *pyModule = HandleManager::Instance().TE_PyImport_ImportModule(moduleName);
     if (pyModule == nullptr) {
-        // python exception occured, just clear the exception
+        // python exception occurred, just clear the exception
         std::string error_info = "";
         PyObject *ptype = nullptr;
         PyObject *pvalue = nullptr;

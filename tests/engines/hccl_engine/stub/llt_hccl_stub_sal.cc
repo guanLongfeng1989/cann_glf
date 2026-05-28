@@ -1212,7 +1212,7 @@ void sal_share_memory_destroy(void *ptr)
         }
     }
 
-    HCCL_DEBUG("destroy share mem[%s] sucess", uniqueId);
+    HCCL_DEBUG("destroy share mem[%s] success", uniqueId);
 
     return;
     // ptr 指针已经 unmap，共享内存也已销毁，pclint误报，此处屏蔽。

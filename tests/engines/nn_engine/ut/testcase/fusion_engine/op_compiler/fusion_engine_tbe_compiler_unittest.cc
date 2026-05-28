@@ -463,7 +463,7 @@ te::OpBuildResCode FuzzBuildTbeOpStubFail(uint64_t taskId, uint64_t graphId, ge:
     return te::OP_BUILD_FAIL;
 }
 
-TEST_F(UTEST_FE_TBE_COMPILER, case_tbe_check_support_sucess)
+TEST_F(UTEST_FE_TBE_COMPILER, case_tbe_check_support_success)
 {
   OpDescPtr matmul_desc = std::make_shared<OpDesc>("matmul", "MatMul");
   vector<int64_t> dim_data = {1, 3, 5, 5};

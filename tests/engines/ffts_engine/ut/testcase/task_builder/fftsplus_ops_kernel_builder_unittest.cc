@@ -3597,7 +3597,7 @@ TEST_F(FFTSPlusOpsKernelBuilderUTest, UpdateContextForRemoveDuplicate)
     context_paths.emplace_back(context_path);
   }
   for (uint32_t i = 258; i < 268; ++i) {
-    //256 outputs need 10 lable
+    //256 outputs need 10 labels
     auto ctx = ffts_plus_task_def->add_ffts_plus_ctx();
     ctx->set_context_type(RT_CTX_TYPE_LABEL);
     auto &context_path = context_paths[0];

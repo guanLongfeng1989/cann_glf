@@ -158,7 +158,7 @@ struct FinComTask {
     int status;
     // error message
     std::string errMsg;
-    // OpDesc with json path writen
+    // OpDesc with json path written
     ge::OpDescPtr teNodeOpDesc;
 };
 

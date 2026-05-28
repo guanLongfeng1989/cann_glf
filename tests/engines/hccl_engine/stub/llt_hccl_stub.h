@@ -161,7 +161,7 @@ constexpr u64 ENGINE_MAX_TAG_LEN = 31;
  */
 
 struct ProfReporterData {
-    char tag[ENGINE_MAX_TAG_LEN + 1]; // the sub-type of the module, data with different tag will be writen
+    char tag[ENGINE_MAX_TAG_LEN + 1]; // the sub-type of the module, data with different tag will be written
     u32 deviceId;                     // the index of device
     size_t dataLen;                   // the length of send data
     u8 *data;                         // the data content
@@ -426,7 +426,7 @@ typedef struct ProfileTaskTrack
     u32 thread;
     u32 deviceId;
     char kernelName[M_PROF_KERNEL_TASK_NAME_LEN];
-    u8 persistant:1;
+    u8 persistent:1;
     u8 reserved:7;
 }rtProfTaskTrack_t;
 

@@ -12,7 +12,7 @@
 #include "fe_llt_utils.h"
 namespace te {
 /**
- * @brief: Tbe Initialize proccess
+ * @brief: Tbe Initialize process
  * @param [in] options            ddk version
  * @return [out] bool             succ or fail for Tbe Initialize
  */
@@ -21,7 +21,7 @@ bool TbeInitialize(const std::map<std::string, std::string> &options, bool *isSu
 }
 
 /**
- * @brief: tbe finalize proccess
+ * @brief: tbe finalize process
  * @return [out] bool             succ or fail for Tbe Finalize
  */
 bool TbeFinalize() {
@@ -88,7 +88,7 @@ OpBuildResCode TeFusionV(std::vector<ge::Node *> teGraphNode, ge::OpDescPtr opDe
 /**
  * @brief select tbe op format
  * @param [in] tbeOpInfo            op info
- * @param [out] opDtypeformat       op date format
+ * @param [out] opDtypeformat       op data format
  * @return [out] bool               succ or fail
  */
 bool SelectTbeOpFormat(const TbeOpInfo &tbeOpInfo, std::string &opDtypeFormat) {

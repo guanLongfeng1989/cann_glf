@@ -462,7 +462,7 @@ bool WaitAllFinishedFailStub(uint64_t tid, vector<te::FinComTask> &fin_task) {
 }
 
 
-TEST_F(STEST_FE_TBE_COMPILER, case_tbe_check_support_sucess) {
+TEST_F(STEST_FE_TBE_COMPILER, case_tbe_check_support_success) {
   OpDescPtr matmul_desc = std::make_shared<OpDesc>("matmul", "MatMul");
   vector<int64_t> dim_data = {1, 3, 5, 5};
   GeShape shape_data(dim_data);

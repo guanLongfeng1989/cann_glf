@@ -114,7 +114,7 @@ bool UpdateFinComTaskListFromPy(TeFusionManager *&pInstance, const bool &needRec
 }
 
 /**
- * @brief: Tbe Initialize proccess
+ * @brief: Tbe Initialize process
  * @param [in] options            ddk version
  * @return [out] bool             succ or fail for Tbe Initialize
  */
@@ -178,7 +178,7 @@ extern "C" bool TbeInitialize(const std::map<std::string, std::string>& options,
 }
 
 /**
- * @brief: tbe finalize proccess
+ * @brief: tbe finalize process
  * @return [out] bool             succ or fail for Tbe Finalize
  */
 extern "C" bool TbeFinalize()
@@ -500,7 +500,7 @@ extern "C" bool WaitAllFinished(uint64_t graphId, vector<FinComTask> &tasks)
 /**
  * @brief select tbe op format
  * @param [in] tbeOpInfo            op info
- * @param [out] opDtypeformat       op date format
+ * @param [out] opDtypeformat       op data format
  * @return [out] bool               succ or fail
  */
 extern "C" bool SelectTbeOpFormat(const TbeOpInfo &tbeOpInfo, std::string &opDtypeFormat)

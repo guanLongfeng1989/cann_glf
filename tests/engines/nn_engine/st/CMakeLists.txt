@@ -21,7 +21,7 @@ protobuf_generate(fe_st PROTO_SRCS PROTO_HDRS ${PROTO_LIST})
 
 set(FE_PROCESS_ST_SRC_CC_LIST
         ${CMAKE_CURRENT_LIST_DIR}/testcase/compile_with_lxfusion/compile_with_lxfusion_process_test.cc
-        ${CMAKE_CURRENT_LIST_DIR}/testcase/compile_with_buffer_fusion/compile_with_buffer_fusion_proccess_910b_test.cc
+        ${CMAKE_CURRENT_LIST_DIR}/testcase/compile_with_buffer_fusion/compile_with_buffer_fusion_process_910b_test.cc
         ${CMAKE_CURRENT_LIST_DIR}/testcase/graph_optimizer/optimize_original_graph_process_test.cc
         ${CMAKE_CURRENT_LIST_DIR}/testcase/graph_optimizer/optimize_original_graph_process_310b_test.cc
         ${CMAKE_CURRENT_LIST_DIR}/testcase/graph_optimizer/optimize_original_graph_process_910b_test.cc

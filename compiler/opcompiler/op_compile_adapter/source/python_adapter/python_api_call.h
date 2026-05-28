@@ -49,7 +49,7 @@ public:
     /**
      * @brief select tbe op format
      * @param [in] tbeOpInfo            op info
-     * @param [out] opDtypeformat       op date format
+     * @param [out] opDtypeformat       op data format
      * @return [out] bool               succ or fail
      */
     bool SelectTbeOpFormat(const TbeOpInfo &opinfo, std::string &opDtypeFormat);
@@ -105,7 +105,7 @@ private:
     /**
       * @brief: normalize module name
       * @param [in] ModuleName: original module name
-      * @return bool: normaliable result
+      * @return bool: normalizable result
       */
     bool NormalizeModuleName(std::string &ModuleName, std::string *pyModulePath);
 

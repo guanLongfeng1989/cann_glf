@@ -625,7 +625,7 @@ bool PythonApiCall::DynamicShapeRangeCheck(const TbeOpInfo &tbeOpInfo, bool &isS
     return true;
 }
 
-// Todo: this functon is not needed, will be removed later
+// Todo: this function is not needed, will be removed later
 bool PythonApiCall::ImportOpFilePath(std::string &pathName)
 {
     std::lock_guard<std::mutex> lock_guard(pySysPathMutex_);
@@ -731,7 +731,7 @@ bool PythonApiCall::GetBinFileSha256Value(const char *binData, const size_t binS
 /*
  * @brief: normalize module name
  * @param [in] ModuleName: original module name
- * @return bool: normaliable result
+ * @return bool: normalizable result
  */
 bool PythonApiCall::NormalizeModuleName(std::string &ModuleName, std::string *pyModulePath)
 {
