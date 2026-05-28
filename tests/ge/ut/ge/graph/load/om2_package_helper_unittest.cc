@@ -44,6 +44,31 @@ namespace {
 constexpr const char *kTmpDir = "/tmp";
 constexpr const char *kOm2DumpDir = "/tmp/.tmp_om2_workspace";
 
+static void SyncKernelNameFromOpDesc(const GeModelPtr &ge_model) {
+  auto model_task_def = ge_model->GetModelTaskDefPtr();
+  if (model_task_def == nullptr) { return; }
+  const auto &graph = ge_model->GetGraph();
+  if (graph == nullptr) { return; }
+  for (int i = 0; i < model_task_def->task_size(); ++i) {
+    auto *task_def = model_task_def->mutable_task(i);
+    for (const auto &node : graph->GetDirectNode()) {
+      auto op_desc = node->GetOpDesc();
+      if (op_desc == nullptr) { continue; }
+      std::string kernel_name;
+      if (ge::AttrUtils::GetStr(op_desc, "_kernelname", kernel_name)) {
+        task_def->mutable_kernel()->set_kernel_name(kernel_name);
+      }
+    }
+  }
+}
+
+static void SyncKernelNameForAllModels(const GeRootModelPtr &ge_root_model) {
+  if (ge_root_model == nullptr) { return; }
+  for (const auto &kv : ge_root_model->GetSubgraphInstanceNameToModel()) {
+    SyncKernelNameFromOpDesc(kv.second);
+  }
+}
+
 class ScopedEnvVar {
  public:
   ScopedEnvVar(const char *name, const char *value) : name_(name) {
@@ -256,6 +281,7 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
   ge_model->GetGraph()->SetParentGraph(parent_graph);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
   ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
 
@@ -402,6 +428,7 @@ TEST_F(Om2PackageHelperUt, SaveToOmModel_SaveModeFalse_ReturnsModelBuffer) {
   ASSERT_NE(ge_root_model, nullptr);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + "_buffer.om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
   EXPECT_NE(mmAccess2(output_file.c_str(), M_F_OK), EOK);
   ASSERT_NE(model_data.data, nullptr);
@@ -442,6 +469,7 @@ TEST_F(Om2PackageHelperUt, SaveToOmModel_SaveModeFalse_FallbacksToOutputFileWhen
 
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + "_empty_name_buffer.om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
   EXPECT_NE(mmAccess2(output_file.c_str(), M_F_OK), EOK);
   ASSERT_NE(model_data.data, nullptr);
@@ -464,6 +492,7 @@ TEST_F(Om2PackageHelperUt, SaveToOmModel_SaveModeTrue_WritesFile) {
   ASSERT_NE(ge_root_model, nullptr);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + "_file.om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
   ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
   EXPECT_EQ(model_data.data, nullptr);
@@ -600,6 +629,7 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Ok_GenOm2WithFileConstMeta) {
   ASSERT_NE(ge_root_model, nullptr);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, "fake_fileconst.om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
 
   uint32_t model_buf_size = 0;
@@ -756,6 +786,7 @@ TEST_F(Om2PackageHelperUt, SaveOpAttrJson_WithAttr_GenValidOpAttrJson) {
 
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, "test_op_attr.om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
 
   // 解压并验证op_attr.json
@@ -798,6 +829,7 @@ TEST_F(Om2PackageHelperUt, SaveOpAttrJson_NoAttr_GenEmptyOpAttrJson) {
   // 不设置任何属性
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, "test_empty_attr.om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
 
   // 解压并验证op_attr.json为空对象
@@ -839,6 +871,7 @@ TEST_F(Om2PackageHelperUt, SaveOpAttrJson_EmptyOriginalOpNames_GenValidOpAttrJso
 
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, "test_empty_list_attr.om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
 
   // 解压并验证op_attr.json
