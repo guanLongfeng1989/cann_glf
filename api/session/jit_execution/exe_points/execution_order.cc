@@ -48,14 +48,14 @@ Status SetOutputSizeIfNeed(const ComputeGraphPtr &graph) {
 } // namespace
 
 ExecutionOrder::ExecutionOrder(const UserGraph &user_graph) {
-  GELOGE("ExecutionOrder user_graph graph_options: %s", EpOptionsToString(user_graph.graph_options).c_str());
+  GELOGE(FAILED, "ExecutionOrder user_graph graph_options: %s", EpOptionsToString(user_graph.graph_options).c_str());
   user_graph_ = user_graph;
   is_unknown_input_shape_ = false;
   SeperateGraphOptions(user_graph.graph_options);
 }
 
 void ExecutionOrder::SeperateGraphOptions(const std::map<std::string, std::string> &user_graph_options) {
-  GELOGE("SeperateGraphOptions user_graph_options: %s", EpOptionsToString(user_graph_options).c_str());
+  GELOGE(FAILED, "SeperateGraphOptions user_graph_options: %s", EpOptionsToString(user_graph_options).c_str());
   first_ep_options_ = user_graph_options;
   for (const auto &option : user_graph_options) {
     if (kFirstEPOptions.count(option.first) > 0) {
