@@ -32,6 +32,7 @@ std::string EpOptionsToString(const std::map<std::string, std::string> &options)
   for (const auto &option : options) {
     ss << option.first << ";";
   }
+  GELOGE(FAILED, "EpOptionsToString: %s", ss.str().c_str());
   return ss.str();
 }
 Status SetOutputSizeIfNeed(const ComputeGraphPtr &graph) {
