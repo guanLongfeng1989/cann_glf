@@ -12,7 +12,6 @@
 #define ACL_PROF_API_REG_H_
 
 #include "acl/acl_base.h"
-#include "aprof_pub.h"
 
 #define OP_EXEC_PROF_TYPE_START_OFFSET 0x008000U
 #define OP_COMPILE_PROF_TYPE_START_OFFSET 0x000000U
