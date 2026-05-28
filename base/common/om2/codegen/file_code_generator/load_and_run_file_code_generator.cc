@@ -10,6 +10,8 @@
 
 #include "common/om2/codegen/file_code_generator/load_and_run_file_code_generator.h"
 
+#include <iomanip>
+#include <sstream>
 #include <typeindex>
 #include <unordered_set>
 
@@ -22,15 +24,6 @@ namespace {
 constexpr uint64_t kDefaultMemBlockSize = 2UL * 1024UL * 1024UL;
 constexpr uint64_t kTsMemBlockSize = 4UL * 1024UL;
 constexpr uint64_t kMemAlignSize = 512UL;
-
-std::vector<Arg> ConvertToArgs(const std::vector<int64_t> &values) {
-  std::vector<Arg> args;
-  args.reserve(values.size());
-  for (const auto value : values) {
-    args.emplace_back(value);
-  }
-  return args;
-}
 }  // namespace
 
 LoadAndRunFileCodeGenerator::LoadAndRunFileCodeGenerator(AstBuildContext &ast) : Om2ModelClassGeneratorBase(ast) {}
@@ -52,7 +45,7 @@ std::vector<DeclNode *> LoadAndRunFileCodeGenerator::BuildAnonymousNamespaceItem
 }
 
 MethodDef *LoadAndRunFileCodeGenerator::BuildLoadMethod(const Om2CodegenModel &codegen_model,
-                                                      const std::vector<TaskCodeBuilderPtr> &task_code_builders) {
+                                                        const std::vector<TaskCodeBuilderPtr> &task_code_builders) {
   std::vector<BodyItem> body;
   (void)BuildLoadBody(body, codegen_model, task_code_builders);
   return ast_.DefineMethod("Om2Model", "Load", {}, "aclError", body);
@@ -63,28 +56,151 @@ MethodDef *LoadAndRunFileCodeGenerator::BuildGetRtModelHandleMethod() const {
 }
 
 Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, const Om2CodegenModel &codegen_model,
-                                                const std::vector<TaskCodeBuilderPtr> &task_code_builders) {
+                                                  const std::vector<TaskCodeBuilderPtr> &task_code_builders) {
   body.push_back(dev_ext_info_mem_ptrs_.Resize(codegen_model.aicpu_task_count));
-  for (const auto &entry : codegen_model.const_inputs) {
-    const auto &tensor_info = entry.tensor_info;
-    const std::string shape_var_name = entry.var_name + "_shape";
-    body.push_back(
-        ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
-    body.push_back(ast_.VarDecl("Om2Tensor", entry.var_name,
-                                ast_.Call("BuildOm2Tensor",
-                                          {constants_[static_cast<int64_t>(entry.const_index)],
-                                           ast_.ULong(tensor_info.size),
-                                           tensor_info.data_type,
-                                           tensor_info.format,
-                                           ast_.Var("std::vector<int64_t>", shape_var_name)})));
-  }
+  uint32_t dispatch_idx = 0;
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
-    GE_ASSERT_SUCCESS(task_code_builder->RenderDistribution(body));
+    if (IsTableDrivenType(task_code_builder->GetTaskType())) {
+      const auto stream_id = static_cast<int64_t>(task_code_builder->GetHeader().stream_id);
+      body.push_back(ChkStatus(
+          ast_.Call("DispatchOp", {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(dispatch_idx)].Addr(),
+                                   ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
+                                                  func_handles_.Attr("data")(), stream_list_[stream_id], model_id_,
+                                                  instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_,
+                                                  dev_dynamic_mem_ptrs_, overflow_addr_})})));
+      dispatch_idx++;
+    } else {
+      std::vector<BodyItem> task_body;
+      GE_ASSERT_SUCCESS(task_code_builder->RenderDistribution(task_body));
+      body.push_back(ast_.Block(task_body));
+    }
   }
   body.push_back(ChkStatus(AclmdlRIBuildEnd(model_handle_, nullptr)));
   body.push_back(ast_.Return("ACL_SUCCESS"));
   return SUCCESS;
+}
+
+bool LoadAndRunFileCodeGenerator::IsTableDrivenType(ModelTaskType type) const {
+  return type == ModelTaskType::MODEL_TASK_KERNEL || type == ModelTaskType::MODEL_TASK_EVENT_RECORD ||
+         type == ModelTaskType::MODEL_TASK_EVENT_WAIT || type == ModelTaskType::MODEL_TASK_FUSION_START ||
+         type == ModelTaskType::MODEL_TASK_FUSION_END || type == ModelTaskType::MODEL_TASK_END_GRAPH;
+}
+
+uint32_t LoadAndRunFileCodeGenerator::ModelTaskTypeToOpDispatchType(ModelTaskType type) const {
+  switch (type) {
+    case ModelTaskType::MODEL_TASK_KERNEL:
+      return 0U;  // DISPATCH_AICORE
+    case ModelTaskType::MODEL_TASK_EVENT_RECORD:
+      return 1U;  // DISPATCH_EVENT_RECORD
+    case ModelTaskType::MODEL_TASK_EVENT_WAIT:
+      return 2U;  // DISPATCH_EVENT_WAIT
+    case ModelTaskType::MODEL_TASK_FUSION_START:
+      return 3U;  // DISPATCH_FUSION_START
+    case ModelTaskType::MODEL_TASK_FUSION_END:
+      return 4U;  // DISPATCH_FUSION_END
+    case ModelTaskType::MODEL_TASK_END_GRAPH:
+      return 5U;  // DISPATCH_END_GRAPH
+    default:
+      return 0U;
+  }
+}
+
+DeclNode *LoadAndRunFileCodeGenerator::BuildOpDefTable(const Om2CodegenModel &codegen_model,
+                                                       const std::vector<TaskCodeBuilderPtr> &task_code_builders,
+                                                       size_t &table_entry_count) const {
+  (void)codegen_model;
+  std::vector<Arg> entries;
+  for (const auto &task_code_builder : task_code_builders) {
+    GE_ASSERT_NOTNULL(task_code_builder);
+    if (!IsTableDrivenType(task_code_builder->GetTaskType())) {
+      continue;
+    }
+    const auto &header = task_code_builder->GetHeader();
+    const auto opdef_data = task_code_builder->GetOpDefBuildData();
+
+    auto build_arg_list = [this](const std::vector<OpArgBuildData> &args) -> Arg {
+      if (args.empty()) {
+        return Arg(nullptr);
+      }
+      std::vector<Arg> arg_entries;
+      for (const auto &a : args) {
+        std::vector<int64_t> padded_shape(8, 0);
+        if (a.type == 5) {
+          for (size_t i = 0; i < a.shape_info_data.size() && i < 8U; ++i) {
+            padded_shape[i] = a.shape_info_data[i];
+          }
+        } else {
+          for (size_t i = 0; i < a.shape_dims.size() && i < 8U; ++i) {
+            padded_shape[i] = a.shape_dims[i];
+          }
+        }
+        uint32_t num_dims = (a.type == 5) ? static_cast<uint32_t>(a.shape_info_data.size())
+                                          : static_cast<uint32_t>(a.shape_dims.size());
+        Arg raw_data_arg(nullptr);
+        uint32_t raw_data_len = 0U;
+        if (!a.raw_data.empty()) {
+          std::ostringstream oss;
+          for (const auto byte : a.raw_data) {
+            oss << "\\" << std::oct << std::setw(3) << std::setfill('0') << static_cast<int>(byte);
+          }
+          raw_data_arg = ast_.ReinterpretCast("const uint8_t *", Arg::StringLiteral(oss.str()));
+          raw_data_len = static_cast<uint32_t>(a.raw_data.size());
+        }
+        arg_entries.push_back(ast_.InitList({
+            a.type,
+            a.ptr_idx,
+            static_cast<int64_t>(a.offset),
+            static_cast<int64_t>(a.size),
+            a.data_type,
+            a.format,
+            ast_.InitList(std::vector<Arg>(padded_shape.begin(), padded_shape.end())),
+            static_cast<int64_t>(num_dims),
+            static_cast<int64_t>(a.custom_value),
+            raw_data_arg,
+            static_cast<int64_t>(raw_data_len),
+            a.is_session_scope,
+        }));
+      }
+      return ast_.CCast("const OpArgDef[]", ast_.InitList(arg_entries));
+    };
+
+    std::vector<std::pair<std::string, Arg>> fields;
+    const auto dispatch_type = ModelTaskTypeToOpDispatchType(task_code_builder->GetTaskType());
+    const bool is_aicore = (dispatch_type == 0U);
+    const bool is_event = (dispatch_type == 1U || dispatch_type == 2U);
+
+    if (is_aicore || is_event) {
+      fields.push_back({"op_name", Arg::StringLiteral(header.op_name)});
+    }
+    if (is_aicore) {
+      fields.push_back({"op_type", Arg::StringLiteral(header.op_type)});
+    }
+    fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(dispatch_type))});
+    if (is_aicore) {
+      fields.push_back({"op_idx", static_cast<int64_t>(header.op_index)});
+      fields.push_back({"args_idx", static_cast<int64_t>(opdef_data.args_idx)});
+      fields.push_back({"func_idx", static_cast<int64_t>(opdef_data.func_idx)});
+      fields.push_back({"block_dim", opdef_data.block_dim});
+      fields.push_back({"schedule_mode", opdef_data.schedule_mode});
+      fields.push_back({"engine_type", static_cast<int64_t>(opdef_data.engine_type)});
+      fields.push_back({"block_dim_offset", opdef_data.block_dim_offset});
+      fields.push_back({"is_block_task_prefetch", opdef_data.is_block_task_prefetch});
+      fields.push_back({"time_out", opdef_data.time_out});
+      fields.push_back({"local_memory_size", opdef_data.local_memory_size});
+    }
+    if (is_event) {
+      fields.push_back({"event_id", opdef_data.event_id});
+    }
+    if (is_aicore) {
+      fields.push_back({"num_args", static_cast<int64_t>(opdef_data.ordered_args.size())});
+      fields.push_back({"args", build_arg_list(opdef_data.ordered_args)});
+    }
+
+    entries.push_back(ast_.InitListWithDesignators(fields));
+  }
+  table_entry_count = entries.size();
+  return ast_.Field("const OpDef", "kOpDefs[]", ast_.InitList(entries));
 }
 
 MethodDef *LoadAndRunFileCodeGenerator::BuildRunAsyncMethod(const Om2CodegenModel &codegen_model) {
@@ -107,19 +223,21 @@ MethodDef *LoadAndRunFileCodeGenerator::BuildRunMethod(const Om2CodegenModel &co
   auto output_count = ast_.Var("size_t", "output_count");
   auto output_data = ast_.Var("void **", "output_data");
   auto stream_sync_timeout = ast_.Var("int32_t", "stream_sync_timeout");
-  return ast_.DefineMethod("Om2Model", "Run", {input_count, input_data, output_count, output_data, stream_sync_timeout}, "aclError", body);
+  return ast_.DefineMethod("Om2Model", "Run", {input_count, input_data, output_count, output_data, stream_sync_timeout},
+                           "aclError", body);
 }
 
-Status LoadAndRunFileCodeGenerator::BuildRunBodyImpl(std::vector<BodyItem> &body,
-                                                   const Om2CodegenModel &codegen_model, bool is_async) {
+Status LoadAndRunFileCodeGenerator::BuildRunBodyImpl(std::vector<BodyItem> &body, const Om2CodegenModel &codegen_model,
+                                                     bool is_async) {
   auto input_count = ast_.Var("size_t", "input_count");
   auto input_data = ast_.Var("void **", "input_data");
   auto output_count = ast_.Var("size_t", "output_count");
   auto output_data = ast_.Var("void **", "output_data");
   auto exe_stream = ast_.Var("aclrtStream &", "exe_stream");
-  body.push_back(ast_.If((input_count != "om2::INPUT_NUM") || (output_count != "om2::OUTPUT_NUM"), {
-      ast_.Return("ACL_ERROR_FAILURE"),
-  }));
+  body.push_back(ast_.If((input_count != "om2::INPUT_NUM") || (output_count != "om2::OUTPUT_NUM"),
+                         {
+                             ast_.Return("ACL_ERROR_FAILURE"),
+                         }));
   uint32_t input_data_index = 0U;
   uint32_t output_data_index = 0U;
   for (const auto &entry : codegen_model.model_io.entries) {
@@ -135,19 +253,18 @@ Status LoadAndRunFileCodeGenerator::BuildRunBodyImpl(std::vector<BodyItem> &body
       output_data_index++;
     }
     auto tensor = ast_.Var("auto", tensor_var_name);
-    body.push_back(ast_.VarDecl(tensor, ast_.ReinterpretCast("gert::Tensor *",
-                                                             (entry.is_input ? input_data : output_data)[entry.index])));
+    body.push_back(ast_.VarDecl(
+        tensor, ast_.ReinterpretCast("gert::Tensor *", (entry.is_input ? input_data : output_data)[entry.index])));
     if (entry.is_addr_refreshable) {
-      body.push_back(ChkStatus(args_table_.Attr("UpdateHostArgs")(entry.update_host_args_index,
-                                                                  ast_.ReinterpretCast("uintptr_t",
-                                                                                       tensor.Arrow("GetAddr")()))));
+      body.push_back(ChkStatus(args_table_.Attr("UpdateHostArgs")(
+          entry.update_host_args_index, ast_.ReinterpretCast("uintptr_t", tensor.Arrow("GetAddr")()))));
     } else {
       auto dev_addr = ast_.Var("auto", addr_var_name);
       body.push_back(ast_.VarDecl(dev_addr, GetAddr(ast_.Var("void *", "total_dev_mem_ptr_"), entry.memory_offset)));
       if (is_async) {
-        body.push_back(ChkStatus(AclrtMemcpyAsync(dev_addr, tensor.Arrow("GetSize")(), tensor.Arrow("GetAddr")(),
-                                                  tensor.Arrow("GetSize")(), "ACL_MEMCPY_DEVICE_TO_DEVICE",
-                                                  exe_stream)));
+        body.push_back(
+            ChkStatus(AclrtMemcpyAsync(dev_addr, tensor.Arrow("GetSize")(), tensor.Arrow("GetAddr")(),
+                                       tensor.Arrow("GetSize")(), "ACL_MEMCPY_DEVICE_TO_DEVICE", exe_stream)));
       } else {
         body.push_back(ChkStatus(AclrtMemcpy(dev_addr, tensor.Arrow("GetSize")(), tensor.Arrow("GetAddr")(),
                                              tensor.Arrow("GetSize")(), "ACL_MEMCPY_DEVICE_TO_DEVICE")));
@@ -177,21 +294,25 @@ Status LoadAndRunFileCodeGenerator::BuildCommonHelperFunctions(std::vector<DeclN
   auto rt_ret = ast_.Var("const auto", "rt_ret");
 
   items.push_back(ast_.Field("constexpr uint16_t", "GE_MODULE_NAME_U16", GE_MODULE_NAME_U16));
-  items.push_back(ast_.DefineFunction("MallocDeviceMemory", {dev_ptr, size, mem_type, mem_ptrs}, "aclError", {
-      ast_.VarDecl(block_size, kDefaultMemBlockSize),
-      ast_.If(mem_type == "RT_MEMORY_TS", {
-          ast_.Assign(block_size, kTsMemBlockSize),
-      }),
-      ast_.VarDecl(aligned_size, ((size + kMemAlignSize) - 1) / kMemAlignSize * kMemAlignSize),
-      ast_.VarDecl(final_block_size, ((aligned_size + block_size) - 1) / block_size * block_size),
-      ast_.VarDecl(rt_ret, RtMalloc(dev_ptr.Addr(), final_block_size, mem_type, "GE_MODULE_NAME_U16")),
-      ast_.If((rt_ret != "RT_ERROR_NONE") || (dev_ptr == nullptr), {
-          ast_.Return("ACL_ERROR_FAILURE"),
-      }),
-      ChkTrue(RtMemset(dev_ptr, block_size, 0, block_size) == "RT_ERROR_NONE"),
-      mem_ptrs.PushBack(dev_ptr),
-      ast_.Return("ACL_SUCCESS"),
-  }));
+  items.push_back(ast_.DefineFunction(
+      "MallocDeviceMemory", {dev_ptr, size, mem_type, mem_ptrs}, "aclError",
+      {
+          ast_.VarDecl(block_size, kDefaultMemBlockSize),
+          ast_.If(mem_type == "RT_MEMORY_TS",
+                  {
+                      ast_.Assign(block_size, kTsMemBlockSize),
+                  }),
+          ast_.VarDecl(aligned_size, ((size + kMemAlignSize) - 1) / kMemAlignSize * kMemAlignSize),
+          ast_.VarDecl(final_block_size, ((aligned_size + block_size) - 1) / block_size * block_size),
+          ast_.VarDecl(rt_ret, RtMalloc(dev_ptr.Addr(), final_block_size, mem_type, "GE_MODULE_NAME_U16")),
+          ast_.If((rt_ret != "RT_ERROR_NONE") || (dev_ptr == nullptr),
+                  {
+                      ast_.Return("ACL_ERROR_FAILURE"),
+                  }),
+          ChkTrue(RtMemset(dev_ptr, block_size, 0, block_size) == "RT_ERROR_NONE"),
+          mem_ptrs.PushBack(dev_ptr),
+          ast_.Return("ACL_SUCCESS"),
+      }));
   items.push_back(ast_.Field("constexpr const size_t", "max_launch_cfg_num = 8UL"));
   items.push_back(BuildLaunchKernelCfgHolder());
   items.push_back(BuildLaunchKernelConfig());
@@ -201,21 +322,21 @@ Status LoadAndRunFileCodeGenerator::BuildCommonHelperFunctions(std::vector<DeclN
 
 StructDecl *LoadAndRunFileCodeGenerator::BuildLaunchKernelCfgHolder() const {
   return ast_.Struct("LaunchKernelCfgHolder", {
-      ast_.Field("aclrtLaunchKernelCfg", "cfg{}"),
-      ast_.Field("aclrtLaunchKernelAttr", "attrs[max_launch_cfg_num]"),
-  });
+                                                  ast_.Field("aclrtLaunchKernelCfg", "cfg{}"),
+                                                  ast_.Field("aclrtLaunchKernelAttr", "attrs[max_launch_cfg_num]"),
+                                              });
 }
 
 StructDecl *LoadAndRunFileCodeGenerator::BuildLaunchKernelConfig() const {
   return ast_.Struct("LaunchKernelConfig", {
-      ast_.Field("uint8_t", "schedule_mode{0U}"),
-      ast_.Field("aclrtEngineType", "engine_type{ACL_RT_ENGINE_TYPE_AIC}"),
-      ast_.Field("uint32_t", "block_dim_offset{0U}"),
-      ast_.Field("bool", "is_block_task_prefetch{false}"),
-      ast_.Field("uint8_t", "is_data_dump{0U}"),
-      ast_.Field("uint16_t", "time_out{0U}"),
-      ast_.Field("uint32_t", "local_memory_size{0U}"),
-  });
+                                               ast_.Field("uint8_t", "schedule_mode{0U}"),
+                                               ast_.Field("aclrtEngineType", "engine_type{ACL_RT_ENGINE_TYPE_AIC}"),
+                                               ast_.Field("uint32_t", "block_dim_offset{0U}"),
+                                               ast_.Field("bool", "is_block_task_prefetch{false}"),
+                                               ast_.Field("uint8_t", "is_data_dump{0U}"),
+                                               ast_.Field("uint16_t", "time_out{0U}"),
+                                               ast_.Field("uint32_t", "local_memory_size{0U}"),
+                                           });
 }
 
 FunctionDef *LoadAndRunFileCodeGenerator::BuildAssembleLaunchConfig() const {
@@ -242,8 +363,7 @@ FunctionDef *LoadAndRunFileCodeGenerator::BuildAssembleLaunchConfig() const {
       ast_.Assign(attrs[actual_cfg_num].Attr("value").Attr("isDataDump"), launch_config.Attr("is_data_dump")),
       ast_.PostInc(actual_cfg_num),
       ast_.Assign(attrs[actual_cfg_num].Attr("id"), "ACL_RT_LAUNCH_KERNEL_ATTR_DYN_UBUF_SIZE"),
-      ast_.Assign(attrs[actual_cfg_num].Attr("value").Attr("dynUBufSize"),
-                  launch_config.Attr("local_memory_size")),
+      ast_.Assign(attrs[actual_cfg_num].Attr("value").Attr("dynUBufSize"), launch_config.Attr("local_memory_size")),
       ast_.PostInc(actual_cfg_num),
       ast_.Assign(attrs[actual_cfg_num].Attr("id"), "ACL_RT_LAUNCH_KERNEL_ATTR_TIMEOUT"),
       ast_.Assign(attrs[actual_cfg_num].Attr("value").Attr("timeout"), launch_config.Attr("time_out")),
