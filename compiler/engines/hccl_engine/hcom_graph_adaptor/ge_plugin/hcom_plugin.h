@@ -28,7 +28,7 @@ class HcomPlugin {
   ge::Status Finalize();
   void GetOpsKernelInfoStores(map<string, OpsKernelInfoStorePtr> &opKernInfos);
   void GetOpsKernelInfoPtr(HcomOpsKernelInfoStorePtr &opsKernelInfoStoreInfoPtr);
-  void GetGraphOptimizerObjs(map<string, GraphOptimizerPtr> &graphOptimizers);
+  void GetGraphOptimizerObjs(map<string, GraphOptimizerPtr> &graphOptimizers) const;
 
  private:
   HcomPlugin();
