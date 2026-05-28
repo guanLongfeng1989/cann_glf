@@ -24,6 +24,8 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
 
         if("dflow-executor" IN_LIST BUILD_COMPONENT)
             find_package(Threads)
+            list(APPEND CMAKE_PREFIX_PATH "$ENV{GRPC_LIB_PATH}")
+            find_package(gRPC CONFIG REQUIRED)
         endif()
     else()
         message(STATUS "find third party packages in normal mode")
