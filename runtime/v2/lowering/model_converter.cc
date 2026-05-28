@@ -566,6 +566,7 @@ ge::ExecuteGraphPtr ModelConverter::ConvertGeModelToExecuteGraph(const ge::GeRoo
   auto custom_op_registry = root_model->GetCustomOpRegistry();
   if (custom_op_registry == nullptr) {
     custom_op_registry = ge::CustomOpFactory::GetGlobalRegistryPtr();
+    root_model->SetCustomOpRegistry(custom_op_registry);
   }
   global_data.SetCustomOpRegistry(custom_op_registry);
   global_data.SetModelWeightSize(static_cast<size_t>(require_weight_size));
