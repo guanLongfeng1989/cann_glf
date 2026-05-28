@@ -17,13 +17,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import wraps
 import inspect
-from typing import Callable, Dict, Iterator, List, Union, overload
+from typing import Callable, Dict, Iterator, List, Type, Union, overload
 
 from ge.graph import Graph, Node
 from ge.es.graph_builder import GraphBuilder
 from ge.es.tensor_holder import TensorHolder
 
 from ._native import Pattern
+
+
+_PATTERN_METHOD_MARK = "__ge_expression_pattern_method__"
 
 
 @dataclass(frozen=True)
@@ -37,7 +40,7 @@ class NodeIo:
 class PatternInputs:
     """Lazy graph input collection passed to expression-style pass hooks.
 
-    Users receive this object from ``patterns(self, inputs)`` or
+    Users receive this object from ``@pattern`` methods or
     ``replacement(self, inputs)``. Accessing ``inputs[i]`` creates graph input
     ``i`` on demand. Use ``inputs[:N]`` to declare multiple inputs explicitly.
     The input count is intentionally unknown, so direct iteration is rejected.
@@ -119,20 +122,33 @@ def ensure_pattern(pattern_or_graph: Union[Pattern, Graph]) -> Pattern:
     raise TypeError("PatternFusionPass.patterns must return Pattern or Graph objects")
 
 
-def _adapt_expression_patterns(method: Callable[..., object]) -> Callable[..., object]:
-    """Wrap ``patterns(self, inputs)`` into the legacy no-argument hook."""
+def pattern(method: Callable[..., object]) -> Callable[..., object]:
+    """Mark a ``PatternFusionPass`` method as one expression-style pattern."""
 
-    if not _is_expression_hook(method):
-        return method
-    _check_required_arg_count(method, min_count=2, max_count=2,
-                              message="Expression-style patterns only supports patterns(self, inputs)")
+    setattr(method, _PATTERN_METHOD_MARK, True)
+    return method
 
-    @wraps(method)
+
+def _has_decorated_pattern_methods(cls: Type[object]) -> bool:
+    return bool(_get_decorated_pattern_methods(cls))
+
+
+def _adapt_decorated_pattern_methods(cls: Type[object]) -> Callable[..., object]:
+    """Build legacy ``patterns(self)`` from ``@pattern`` expression methods."""
+
+    methods = _get_decorated_pattern_methods(cls)
+    for method in methods:
+        _check_required_arg_count(method, min_count=2, max_count=2,
+                                  message="@pattern methods only support method(self, inputs)")
+
     def wrapper(self) -> List[Pattern]:
-        builder = GraphBuilder(_default_graph_name(self, "pattern"))
-        inputs = PatternInputs(builder)
-        result = method(self, inputs)
-        return _build_patterns_from_expression_result(builder, inputs, result)
+        patterns = []
+        for method in methods:
+            builder = GraphBuilder(_decorated_pattern_graph_name(self, method))
+            inputs = PatternInputs(builder)
+            result = method(self, inputs)
+            patterns.extend(_build_patterns_from_expression_result(builder, inputs, result))
+        return patterns
 
     return wrapper
 
@@ -140,7 +156,8 @@ def _adapt_expression_patterns(method: Callable[..., object]) -> Callable[..., o
 def _adapt_expression_replacement(method: Callable[..., object]) -> Callable[..., object]:
     """Wrap ``replacement(self, inputs[, match_result])`` into the legacy hook."""
 
-    if not _is_expression_hook(method):
+    positional_params = _positional_params(method)
+    if len(positional_params) < 2 or positional_params[1].name != "inputs":
         return method
     _check_required_arg_count(
         method,
@@ -162,11 +179,6 @@ def _adapt_expression_replacement(method: Callable[..., object]) -> Callable[...
         return _build_replacement_from_expression_result(builder, result)
 
     return wrapper
-
-
-def _is_expression_hook(method: Callable[..., object]) -> bool:
-    positional_params = _positional_params(method)
-    return len(positional_params) >= 2 and positional_params[1].name == "inputs"
 
 
 def _check_required_arg_count(method: Callable[..., object], *, min_count: int,
@@ -196,8 +208,19 @@ def _has_required_keyword_only_args(method: Callable[..., object]) -> bool:
     )
 
 
+def _get_decorated_pattern_methods(cls: Type[object]) -> List[Callable[..., object]]:
+    return [
+        method for method in cls.__dict__.values()
+        if callable(method) and getattr(method, _PATTERN_METHOD_MARK, False)
+    ]
+
+
 def _default_graph_name(instance: object, suffix: str) -> str:
     return f"{instance.__class__.__name__}_{suffix}"
+
+
+def _decorated_pattern_graph_name(instance: object, method: Callable[..., object]) -> str:
+    return f"{instance.__class__.__name__}_{method.__name__}_pattern"
 
 
 def _build_patterns_from_expression_result(builder: GraphBuilder, inputs: PatternInputs,
@@ -206,15 +229,15 @@ def _build_patterns_from_expression_result(builder: GraphBuilder, inputs: Patter
         return [ensure_pattern(result)]
     if isinstance(result, (list, tuple)) and result and all(_is_pattern_or_graph(item) for item in result):
         raise TypeError(
-            "Expression-style patterns(self, inputs) supports a single pattern only. "
-            "For multiple patterns, use the legacy patterns(self) form and return a list of Pattern or Graph objects."
+            "A @pattern method supports a single pattern only. "
+            "For multiple patterns, declare several @pattern methods or use legacy patterns(self)."
         )
 
     graph = builder.build_and_reset(_normalize_tensor_outputs(result, "patterns"))
-    pattern = create_pattern(graph)
+    built_pattern = create_pattern(graph)
     for input_tensor in inputs.created():
-        pattern.capture_tensor(capture_tensor(input_tensor))
-    return [pattern]
+        built_pattern.capture_tensor(capture_tensor(input_tensor))
+    return [built_pattern]
 
 
 def _build_replacement_from_expression_result(builder: GraphBuilder, result: object) -> Graph:

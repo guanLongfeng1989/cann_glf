@@ -64,14 +64,14 @@ class PatternFusionPass(FusionBasePass):
       - ``patterns(self) -> Iterable[Pattern | Graph]``
       - ``replacement(self, match_result) -> Graph``
 
-    or the expression-style single-pattern hooks:
-      - ``patterns(self, inputs) -> TensorHolder | list[TensorHolder] | tuple[TensorHolder, ...]``
+    or expression-style pattern methods:
+      - ``@pattern def name(self, inputs) -> TensorHolder | list[TensorHolder] | tuple[TensorHolder, ...]``
       - ``replacement(self, inputs) -> TensorHolder | list[TensorHolder] | tuple[TensorHolder, ...] | Graph``
       - ``replacement(self, inputs, match_result)`` when match details are needed
 
-    In expression-style ``patterns``, a list/tuple means multiple outputs of
-    one pattern, not multiple patterns. Multiple-pattern passes should keep
-    using the legacy ``patterns(self)`` form.
+    In a ``@pattern`` method, a list/tuple means multiple outputs of one
+    pattern, not multiple patterns. Declare several ``@pattern`` methods for
+    a multiple-pattern pass.
     """
 
     def __init__(self, matcher_config: Optional[PatternMatcherConfig] = None) -> None:
@@ -85,10 +85,16 @@ class PatternFusionPass(FusionBasePass):
                 f"by the PatternFusionPass execution path. "
                 f"Implement patterns()/replacement() instead."
             )
-        from .pattern import _adapt_expression_patterns
+        from .pattern import _adapt_decorated_pattern_methods
         from .pattern import _adapt_expression_replacement
-        if "patterns" in cls.__dict__:
-            cls.patterns = _adapt_expression_patterns(cls.__dict__["patterns"])
+        from .pattern import _has_decorated_pattern_methods
+        if _has_decorated_pattern_methods(cls):
+            if "patterns" in cls.__dict__:
+                raise TypeError(
+                    f"{cls.__name__} cannot combine @pattern methods with patterns(). "
+                    f"Use one style for declaring patterns."
+                )
+            cls.patterns = _adapt_decorated_pattern_methods(cls)
         if "replacement" in cls.__dict__:
             cls.replacement = _adapt_expression_replacement(cls.__dict__["replacement"])
 
