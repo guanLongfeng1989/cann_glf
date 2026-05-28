@@ -537,14 +537,14 @@ TEST_F(UtestInnerSession, CopyGeOutputsMemToUserOutputs_test) {
   ge_tensor.SetData(mem1, size1, deleter);
   ge_outputs.emplace_back(std::move(ge_tensor));
 
-  CopyGeOutputsMemToUserOutputs(&stream, ge_outputs, outputs);
-  EXPECT_EQ(outputs.size(), 0);
+  CopyGeOutputsMemToUserOutputs(ge_outputs, outputs);
+  EXPECT_EQ(outputs.size(), 1U);
 
   EXPECT_EQ(inner_session.RegisterExternalAllocator(&stream, external_allocator), SUCCESS);
   EXPECT_EQ(ExternalAllocatorManager::GetExternalAllocator(&stream), external_allocator);
 
-  CopyGeOutputsMemToUserOutputs(&stream, ge_outputs, outputs);
-  EXPECT_EQ(outputs.size(), 1);
+  CopyGeOutputsMemToUserOutputs(ge_outputs, outputs);
+  EXPECT_EQ(outputs.size(), 1U);
   EXPECT_EQ(outputs[0].GetData(), mem1);
 }
 
@@ -809,4 +809,41 @@ TEST_F(UtestInnerSession, DumpDebugJSONPrint_graph_not_exist) {
   EXPECT_EQ(inner_session.DumpDebugJSONPrint(1U, 0U, json_result), GE_GRAPH_GRAPH_NOT_EXIST);
   EXPECT_EQ(inner_session.Finalize(), SUCCESS);
 }
-}  // namespace ge
+
+TEST_F(UtestInnerSession, CopyGeOutputsMemToUserOutputs_outputs_empty_copied) {
+  std::vector<ge::Tensor> outputs;
+  std::vector<ge::GeTensor> ge_outputs;
+  ge::GeTensorDesc tensor_desc(ge::GeShape({2}), ge::FORMAT_ND, ge::DT_FLOAT);
+  ge::GeTensor ge_tensor(tensor_desc);
+  const auto deleter = [](uint8_t *device_data) { (void)device_data; };
+  uint8_t *mem = (uint8_t *)0x20;
+  ge_tensor.SetData(mem, 8U, deleter);
+  ge_outputs.emplace_back(std::move(ge_tensor));
+  CopyGeOutputsMemToUserOutputs(ge_outputs, outputs);
+  EXPECT_EQ(outputs.size(), 1U);
+  EXPECT_EQ(outputs[0].GetData(), mem);
+}
+
+TEST_F(UtestInnerSession, CopyGeOutputsMemToUserOutputs_outputs_empty_ge_outputs_empty_data) {
+  std::vector<ge::Tensor> outputs;
+  std::vector<ge::GeTensor> ge_outputs;
+  ge::GeTensorDesc tensor_desc(ge::GeShape({2}), ge::FORMAT_ND, ge::DT_FLOAT);
+  ge::GeTensor ge_tensor(tensor_desc);
+  ge_outputs.emplace_back(std::move(ge_tensor));
+  CopyGeOutputsMemToUserOutputs(ge_outputs, outputs);
+  EXPECT_EQ(outputs.size(), 1U);
+}
+
+TEST_F(UtestInnerSession, CopyGeOutputsMemToUserOutputs_outputs_already_set) {
+  std::vector<ge::Tensor> outputs;
+  outputs.emplace_back(ge::Tensor());
+  std::vector<ge::GeTensor> ge_outputs;
+  ge::GeTensorDesc tensor_desc(ge::GeShape({2}), ge::FORMAT_ND, ge::DT_FLOAT);
+  ge::GeTensor ge_tensor(tensor_desc);
+  const auto deleter = [](uint8_t *device_data) { (void)device_data; };
+  uint8_t *mem = (uint8_t *)0x30;
+  ge_tensor.SetData(mem, 8U, deleter);
+  ge_outputs.emplace_back(std::move(ge_tensor));
+  CopyGeOutputsMemToUserOutputs(ge_outputs, outputs);
+  EXPECT_EQ(outputs.size(), 1U);
+}}  // namespace ge
