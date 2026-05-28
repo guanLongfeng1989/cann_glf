@@ -162,11 +162,13 @@ Status KernelTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context)
   GE_ASSERT_NOTNULL(context.op_desc);
   op_need_print_ = Om2CodegenUtils::OpNeedPrint(context.op_desc);
   is_soft_sync_op_ = IsAllKernelTask(semantic_) && Om2CodegenUtils::IsSoftSyncOp(context.op_desc);
-  is_separately_clean_task_ = (!IsAllKernelTask(semantic_)) &&
-                              Om2CodegenUtils::IsSeparatelyCleanTask(context.op_desc, kernel_name_);
+  is_separately_clean_task_ =
+      (!IsAllKernelTask(semantic_)) &&
+      Om2CodegenUtils::IsSeparatelyCleanTask(context.op_desc, context.task_def.kernel().kernel_name());
   is_blocking_aicpu_op_ = IsAicpuTask(semantic_) && Om2CodegenUtils::IsBlockingAicpuOp(context.op_desc);
   GE_ASSERT_SUCCESS(CheckTaskSupport());
   GE_ASSERT_SUCCESS(ResolveTaskAddrs(context));
+  AssignTaskLocalIoNames();
 
   GE_ASSERT_SUCCESS(BuildLaunchSemantic(context));
 
@@ -187,7 +189,7 @@ Status KernelTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context)
 
 Status KernelTaskCodeBuilder::ResolveKernelName(const KernelTaskSemantic &semantic, const OpDescPtr &op_desc,
                                                  const domi::TaskDef &task_def, std::string &kernel_name) {
-  if (IsAicoreTask(semantic)) {
+  if (IsAllKernelTask(semantic)) {
     const auto kernel_name_ptr = AttrUtils::GetStr(op_desc, "_kernelname");
     GE_ASSERT_NOTNULL(kernel_name_ptr, "[OM2] Failed to get kernel_name from op_desc, op=%s", op_desc->GetName().c_str());
     kernel_name = *kernel_name_ptr;
@@ -252,7 +254,10 @@ Status KernelTaskCodeBuilder::BuildLaunchSemantic(const TaskSemanticContributeCo
   std::string kernel_name;
   GE_ASSERT_SUCCESS(ResolveKernelName(semantic_, context.op_desc, context.task_def, kernel_name));
   std::string func_handle_key;
-  if (IsAicpuTask(semantic_) || IsCustAicpuTask(semantic_)) {
+  if (is_separately_clean_task_) {
+    (void)AttrUtils::GetStr(context.op_desc, ATOMIC_ATTR_TBE_KERNEL_NAME, func_handle_key);
+    func_handle_key += "_atomic";
+  } else if (IsAicpuTask(semantic_) || IsCustAicpuTask(semantic_)) {
     func_handle_key = context.op_desc->GetType() + kernel_name;
   } else if (IsAllKernelTask(semantic_)) {
     func_handle_key = kernel_name + "#" + std::to_string(semantic_.tiling_key);
@@ -445,11 +450,6 @@ Status KernelTaskCodeBuilder::CheckTaskSupport() const {
     GELOGE(FAILED, "Unsupported scenario for static_to_dynamic_softsync_op.");
     return FAILED;
   }
-  if (is_separately_clean_task_) {
-    REPORT_INNER_ERR_MSG("E19999", "Unsupported scenario for dfx.");
-    GELOGE(FAILED, "Unsupported scenario for atomic clean task.");
-    return FAILED;
-  }
   if (is_blocking_aicpu_op_) {
     REPORT_INNER_ERR_MSG("E19999", "Unsupported scenario for dfx.");
     GELOGE(FAILED, "Unsupported scenario for blocking_op.");
@@ -478,7 +478,7 @@ Status KernelTaskCodeBuilder::AppendDistributionForAicpu(const std::vector<Arg> 
       static_cast<int64_t>(semantic_.launch.block_dim),
       stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)],
       cfg_holder.Attr("cfg").Addr()})));
-  items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
+  GE_ASSERT_SUCCESS(AppendReportLaunchedTaskCall(items));
   return SUCCESS;
 }
 
@@ -508,7 +508,7 @@ Status KernelTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
         static_cast<int64_t>(semantic_.launch.block_dim),
         stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)],
         cfg_holder.Attr("cfg").Addr()})));
-    items.emplace_back(ChkStatus(BuildReportLaunchedTaskCall()));
+    GE_ASSERT_SUCCESS(AppendReportLaunchedTaskCall(items));
   } else if (IsAicpuTask(semantic_) || IsCustAicpuTask(semantic_)) {
     GE_ASSERT_SUCCESS(AppendDistributionForAicpu(args_vars, items));
   } else {
@@ -700,17 +700,10 @@ Status KernelTaskCodeBuilder::BuildAddrGenInfoFromSemantic(const AddrSemantic &s
   switch (semantic.kind) {
     case AddrValueKind::kConstTensor:
       GE_ASSERT_TRUE(!semantic.symbol_hint.empty(), "[OM2] Const tensor symbol hint is empty.");
-      addr_gen_info.tensor_var_name = semantic.symbol_hint;
-      return SUCCESS;
+      return BuildAddrGenInfoForConstTensor(semantic, addr_gen_info);
     case AddrValueKind::kInputInstance:
     case AddrValueKind::kOutputInstance:
       GE_ASSERT_TRUE(!semantic.symbol_hint.empty(), "[OM2] Addr semantic symbol hint is empty.");
-      if (semantic.is_reused_from_upstream) {
-        if (semantic.tensor_info.has_value()) {
-          addr_gen_info.tensor_var_name = semantic.symbol_hint;
-        }
-        return SUCCESS;
-      }
       if (semantic.tensor_info.has_value()) {
         return BuildAddrGenInfoForIoTensor(semantic, addr_gen_info);
       }
@@ -750,6 +743,35 @@ Status KernelTaskCodeBuilder::BuildAddrGenInfoFromSemantic(const AddrSemantic &s
   }
 }
 
+Status KernelTaskCodeBuilder::BuildAddrGenInfoForConstTensor(const AddrSemantic &semantic,
+                                                             RenderedAddrInfo &addr_gen_info) const {
+  GE_ASSERT_TRUE(semantic.tensor_info.has_value(), "[OM2] Const tensor info is required for %s.",
+                 semantic.symbol_hint.c_str());
+  GE_ASSERT_TRUE(semantic.const_index.has_value(), "[OM2] Const index is required for %s.",
+                 semantic.symbol_hint.c_str());
+  const auto &tensor_info = *semantic.tensor_info;
+  addr_gen_info.tensor_var_name = semantic.symbol_hint;
+  std::vector<Arg> tensor_args = {
+      constants_[static_cast<int64_t>(*semantic.const_index)],
+      ast_.ULong(tensor_info.size),
+      tensor_info.data_type,
+      tensor_info.format,
+  };
+  if (tensor_info.shape_dims.empty()) {
+    tensor_args.emplace_back("nullptr");
+    tensor_args.emplace_back("0U");
+  } else {
+    const std::string shape_var_name = semantic.symbol_hint + "_shape";
+    addr_gen_info.nodes.emplace_back(ast_.VarDecl("static constexpr int64_t", shape_var_name + "[]",
+                                                  ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
+    tensor_args.emplace_back(ast_.Var("const int64_t *", shape_var_name));
+    tensor_args.emplace_back(ast_.ULong(tensor_info.shape_dims.size()));
+  }
+  addr_gen_info.nodes.emplace_back(
+      ast_.VarDecl("Om2Tensor", semantic.symbol_hint, ast_.Call("BuildOm2Tensor", tensor_args)));
+  return SUCCESS;
+}
+
 Status KernelTaskCodeBuilder::BuildAddrGenInfoForInstance(const AddrSemantic &semantic,
                                                           RenderedAddrInfo &addr_gen_info) const {
   GE_ASSERT_TRUE(!semantic.symbol_hint.empty(), "[OM2] Addr semantic symbol hint is empty.");
@@ -767,19 +789,27 @@ Status KernelTaskCodeBuilder::BuildAddrGenInfoForIoTensor(const AddrSemantic &se
                                                           RenderedAddrInfo &addr_gen_info) const {
   GE_ASSERT_TRUE(semantic.tensor_info.has_value(), "[OM2] Tensor info is required for io tensor render.");
   const auto &tensor_info = *semantic.tensor_info;
-  const std::string shape_var_name = semantic.symbol_hint + "_shape";
   auto &base_ptr = (semantic.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM))
                        ? session_scope_mem_ptr_ : total_dev_mem_ptr_;
   addr_gen_info.tensor_var_name = semantic.symbol_hint;
+  std::vector<Arg> tensor_args = {
+      GetAddr(base_ptr, semantic.mem_offset),
+      ast_.ULong(tensor_info.size),
+      tensor_info.data_type,
+      tensor_info.format,
+  };
+  if (tensor_info.shape_dims.empty()) {
+    tensor_args.emplace_back("nullptr");
+    tensor_args.emplace_back("0U");
+  } else {
+    const std::string shape_var_name = semantic.symbol_hint + "_shape";
+    addr_gen_info.nodes.emplace_back(ast_.VarDecl("static constexpr int64_t", shape_var_name + "[]",
+                                                  ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
+    tensor_args.emplace_back(ast_.Var("const int64_t *", shape_var_name));
+    tensor_args.emplace_back(ast_.ULong(tensor_info.shape_dims.size()));
+  }
   addr_gen_info.nodes.emplace_back(
-      ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
-  addr_gen_info.nodes.emplace_back(
-      ast_.VarDecl("Om2Tensor", semantic.symbol_hint, ast_.Call("BuildOm2Tensor", {
-          GetAddr(base_ptr, semantic.mem_offset),
-          ast_.ULong(tensor_info.size),
-          tensor_info.data_type,
-          tensor_info.format,
-          ast_.Var("std::vector<int64_t>", shape_var_name)})));
+      ast_.VarDecl("Om2Tensor", semantic.symbol_hint, ast_.Call("BuildOm2Tensor", tensor_args)));
   return SUCCESS;
 }
 
@@ -843,11 +873,91 @@ Status KernelTaskCodeBuilder::BuildAddrGenInfoForShapeInfoBuffer(const AddrSeman
   return SUCCESS;
 }
 
-ExprRef KernelTaskCodeBuilder::BuildReportLaunchedTaskCall() const {
-  return TaskCodeBuilderUtil::BuildReportLaunchedTaskCall(
-      ast_, header_, semantic_.args_table_entry.has_value() ? &(*semantic_.args_table_entry) : nullptr,
-      semantic_.input_addrs, semantic_.output_addrs, semantic_.workspace_addrs, semantic_.task_type,
-      stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)], model_id_, instance_handle_, args_table_, true);
+void KernelTaskCodeBuilder::AssignTaskLocalIoNames() {
+  const std::string task_prefix = "op" + std::to_string(header_.op_index);
+  for (size_t i = 0U; i < semantic_.input_addrs.size(); ++i) {
+    if (semantic_.input_addrs[i].tensor_info.has_value()) {
+      semantic_.input_addrs[i].symbol_hint = task_prefix + "_input" + std::to_string(i);
+    }
+  }
+  for (size_t i = 0U; i < semantic_.output_addrs.size(); ++i) {
+    if (semantic_.output_addrs[i].tensor_info.has_value()) {
+      semantic_.output_addrs[i].symbol_hint = task_prefix + "_output" + std::to_string(i);
+    }
+  }
+}
+
+Status KernelTaskCodeBuilder::AppendReportLaunchedTaskCall(std::vector<BodyItem> &items) const {
+  const auto *args_table_entry = semantic_.args_table_entry.has_value() ? &(*semantic_.args_table_entry) : nullptr;
+  std::vector<Arg> args;
+  args.reserve(15U);
+  args.emplace_back(Arg::StringLiteral(header_.op_name));
+  args.emplace_back(Arg::StringLiteral(header_.op_type));
+  args.emplace_back(std::to_string(header_.op_desc_id) + "U");
+  if (args_table_entry != nullptr) {
+    auto args_info = args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(args_table_entry->table_index));
+    args.emplace_back(ast_.ReinterpretCast("uintptr_t", args_info.Arrow("dev_addr")));
+    args.emplace_back(args_info.Arrow("size"));
+  } else {
+    args.emplace_back(ast_.UInt(0U));
+    args.emplace_back("0U");
+  }
+
+  const std::string task_prefix = "op" + std::to_string(header_.op_index);
+  const std::string inputs_var = task_prefix + "_report_inputs";
+  const std::string outputs_var = task_prefix + "_report_outputs";
+  const std::string workspace_addrs_var = task_prefix + "_report_workspace_addrs";
+  const std::string workspace_sizes_var = task_prefix + "_report_workspace_sizes";
+
+  const auto input_entries = TaskCodeBuilderUtil::BuildTaskIoEntries(ast_, semantic_.input_addrs);
+  const auto output_entries = TaskCodeBuilderUtil::BuildTaskIoEntries(ast_, semantic_.output_addrs);
+  const auto workspace_addrs = TaskCodeBuilderUtil::BuildWorkspaceAddrs(ast_, semantic_.workspace_addrs);
+  const auto workspace_sizes = TaskCodeBuilderUtil::BuildWorkspaceSizes(ast_, semantic_.workspace_addrs);
+  auto count_report_tensors = [](const std::vector<AddrSemantic> &addrs) {
+    size_t count = 0U;
+    for (const auto &addr : addrs) {
+      if (addr.tensor_info.has_value()) {
+        ++count;
+      }
+    }
+    return count;
+  };
+  const auto input_num = count_report_tensors(semantic_.input_addrs);
+  const auto output_num = count_report_tensors(semantic_.output_addrs);
+  const auto workspace_num = semantic_.workspace_addrs.size();
+
+  if (input_num > 0U) {
+    items.emplace_back(ast_.VarDecl("const Om2TaskIoEntry", inputs_var + "[]", input_entries));
+    args.emplace_back(inputs_var);
+  } else {
+    args.emplace_back("nullptr");
+  }
+  args.emplace_back(ast_.ULong(input_num));
+
+  if (output_num > 0U) {
+    items.emplace_back(ast_.VarDecl("const Om2TaskIoEntry", outputs_var + "[]", output_entries));
+    args.emplace_back(outputs_var);
+  } else {
+    args.emplace_back("nullptr");
+  }
+  args.emplace_back(ast_.UInt(static_cast<uint32_t>(output_num)));
+
+  if (workspace_num > 0U) {
+    items.emplace_back(ast_.VarDecl("const uint64_t", workspace_addrs_var + "[]", workspace_addrs));
+    items.emplace_back(ast_.VarDecl("const uint64_t", workspace_sizes_var + "[]", workspace_sizes));
+    args.emplace_back(workspace_addrs_var);
+    args.emplace_back(workspace_sizes_var);
+  } else {
+    args.emplace_back("nullptr");
+    args.emplace_back("nullptr");
+  }
+  args.emplace_back(ast_.UInt(static_cast<uint32_t>(workspace_num)));
+  args.emplace_back(ast_.UInt(static_cast<uint32_t>(semantic_.task_type)));
+  args.emplace_back(stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)]);
+  args.emplace_back(model_id_);
+  args.emplace_back(instance_handle_);
+  items.emplace_back(ChkStatus(ast_.Call("ReportLaunchedOm2Task", args)));
+  return SUCCESS;
 }
 
 Status KernelTaskCodeBuilder::AppendAicpuArgsCode(Arg iow_addr, const VarRef &args_var,
