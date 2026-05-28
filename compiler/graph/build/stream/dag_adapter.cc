@@ -11,6 +11,7 @@
 #include "graph/build/stream/dag_adapter.h"
 #include "framework/common/debug/ge_log.h"
 #include "common/checker.h"
+#include <algorithm>
 
 namespace minidag {
 ge::graphStatus DAGAdapter::ToGEStatus(graphStatus status) {
@@ -211,6 +212,16 @@ ge::graphStatus DAGAdapter::RefreshStreamIdsToGE(
     std::string type_str(node_type.GetString());
     if (type_str == "Data" || type_str == "NetOutput") {
       GELOGD("Skip Data/NetOutput node: %s", dag_node->GetName().c_str());
+      ++filtered_count;
+      continue;
+    }
+
+    // 跳过名称中含有MatMul的节点（不区分大小写）
+    std::string node_name_str(dag_node->GetName().c_str());
+    std::string node_name_lower = node_name_str;
+    std::transform(node_name_lower.begin(), node_name_lower.end(), node_name_lower.begin(), ::tolower);
+    if (node_name_lower.find("matmul") != std::string::npos) {
+      GELOGD("Skip MatMul node by name: %s", dag_node->GetName().c_str());
       ++filtered_count;
       continue;
     }
