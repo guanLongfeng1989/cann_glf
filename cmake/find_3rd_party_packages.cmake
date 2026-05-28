@@ -22,8 +22,19 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
         add_cann_third_party(re2)
         add_cann_third_party(grpc)
 
-        if("dflow-executor" IN_LIST BUILD_COMPONENT)
-            find_package(Threads)
+        # 2. ge-executor 或 dflow-executor 
+        if("ge-executor" IN_LIST BUILD_COMPONENT OR "dflow-executor" IN_LIST BUILD_COMPONENT)
+            list(APPEND CMAKE_PREFIX_PATH "$ENV{GRPC_LIB_PATH}")
+            list(APPEND CMAKE_PREFIX_PATH "${CANN_3RD_LIB_PATH}/lib_cache_ge/grpc")
+            list(APPEND CMAKE_PREFIX_PATH "${CANN_3RD_LIB_PATH}/lib_cache/grpc")
+            list(APPEND CMAKE_PREFIX_PATH "${CANN_3RD_LIB_PATH}/lib_cache/grpc-1.60.0")
+            find_package(protobuf CONFIG REQUIRED)
+            find_package(gRPC CONFIG REQUIRED)
+        endif() 
+
+        # 3. 各组件【独有】依赖 
+        if("dflow-executor" IN_LIST BUILD_COMPONENT)	 
+            find_package(Threads)	 
         endif()
     else()
         message(STATUS "find third party packages in normal mode")
