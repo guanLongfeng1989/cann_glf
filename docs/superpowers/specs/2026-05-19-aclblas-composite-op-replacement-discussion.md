@@ -31,34 +31,6 @@ opapi                     // 算子 API 层
 opapi_nn                  // NN 算子 API 实现
 ```
 
-> **注意**：以下库**不需要**链接（文档常见误区）：
-> `libaclnn_op_infer.so`、`libaclnn_math.so`、`libaclnn_base.so` — 这些库不直接参与链接，实际符号由上述 6 个库提供。
-
-### CANN 9.1.0 已知 Bug 与 Workaround
-
-**Bug 1: GetWorkspaceSize 在 op 执行后调用导致 segfault / error 561103**
-
-在调用任何 op 的 Execute 接口后，再调用 GetWorkspaceSize 会导致：
-- `aclnnStatus` 返回 `561103`（ACLNN_ERR_INNER_NULLPTR）
-- 或直接 segfault（exit code 139）
-
-**Workaround: "Plan-first" 模式** — 在所有测试用例中，先调用所有 op 的 GetWorkspaceSize，再执行任何 op：
-```
-Phase 1: Setup ALL cases → GetWorkspaceSize for ALL ops in ALL cases
-Phase 2: Execute ALL cases → 使用 Phase 1 获取的 executor 和 workspace size
-```
-
-**Bug 2: INT8 QuantMatmulV5 后 aclDestroyAclOpExecutor 导致 segfault**
-
-在 `aclnnQuantMatmulV5` 执行后，调用 `aclDestroyAclOpExecutor` 清理 executor 会导致进程退出时 segfault。此外，在 `aclrtResetDevice` 前调用 `aclrtFree` 释放 device 内存也可能导致退出时崩溃。
-
-**Workaround: INT8 测试跳过 executor 和 device 内存清理**
-```cpp
-// CleanupCase 中跳过以下操作：
-// - 不调用 aclDestroyAclOpExecutor（INT8 场景）
-// - 不调用 aclrtFree（device 内存由 aclrtResetDevice 统一回收）
-```
-
 ---
 
 ## 1. aclblasGemmEx
