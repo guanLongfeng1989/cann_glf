@@ -345,7 +345,7 @@ HcclResult HcomOpsKernelBuilder::SetAivSuperKernelBinaryAttrForDeter(const ge::O
 // 设置AIV SuperKernel二进制属性
 HcclResult HcomOpsKernelBuilder::SetAivSuperKernelBinaryAttrs(const ge::OpDescPtr &opDescPtr, HcclCMDType opType,
                                                               HcclDataType dataType, const std::string &algName,
-                                                              std::string &funcName) {
+                                                              std::string &funcName) const {
   // 步骤1：标记算子使用HCCL superkernel路径
   ge::AttrUtils::SetBool(opDescPtr, "_hccl", true);
   std::string binPath;
@@ -674,7 +674,7 @@ ge::Status HcomOpsKernelBuilder::GenerateTask([[maybe_unused]] const ge::Node &n
 }
 
 // 获取算子的counts，为后续选择算法和设置核数做准备
-HcclResult HcomOpsKernelBuilder::GetCountsFromOpDesc(const ge::Node &node, std::vector<int64_t> &counts, HcclCMDType opType) {
+HcclResult HcomOpsKernelBuilder::GetCountsFromOpDesc(const ge::Node &node, std::vector<int64_t> &counts, HcclCMDType opType) const {
   if (opType == HcclCMDType::HCCL_CMD_ALLGATHER_V) {
     std::vector<int64_t> sendCounts;
     std::vector<int64_t> recvDispls;
@@ -833,7 +833,6 @@ HcclResult HcomOpsKernelBuilder::HcomCalcOpRunningParam(ge::Node &node) {
 HcclResult HcomOpsKernelBuilder::CalcOpRunningResources(const ge::Node &node, std::string &sCollectiveType,
                                                          std::string &sGroup, u32 &streamNum,
                                                          u64 &opMemSize, u32 &taskNum, u32 &aivCoreNum) {
-
   std::vector<int64_t> sendCountMatrix;
   std::vector<int64_t> sendCounts;
   std::vector<int64_t> sendDispls;
@@ -894,7 +893,6 @@ HcclResult HcomOpsKernelBuilder::SetOpRunningParamAttributes(ge::Node &node, con
                                                               const std::string &sGroup, u32 &streamNum,
                                                               u64 opMemSize, u32 taskNum) {
   std::string nodeName = node.GetName();
-  
   if (sCollectiveType == HCCL_KERNEL_OP_TYPE_SEND || sCollectiveType == HCCL_KERNEL_OP_TYPE_RECEIVE ||
       (sCollectiveType == HCCL_KERNEL_OP_TYPE_BROADCAST && nodeName.find(NO_CALCULATION) != std::string::npos)) {
     // 重新刷新从流为0
@@ -1099,7 +1097,7 @@ HcclResult HcomOpsKernelBuilder::SetOpWorkerSpaceForKnowShape(ge::Node &node, u6
 }
 
 HcclResult HcomOpsKernelBuilder::GetCrackParamsInfo([[maybe_unused]] const ge::Node &node, u32 tensorNum, int64_t *tensorOffset,
-                                                    int64_t *tensorSize, int64_t *crackOffset, int64_t *crackSize) {
+                                                    int64_t *tensorSize, int64_t *crackOffset, int64_t *crackSize) const {
   auto op = node.GetOpDesc();
   CHK_PTR_NULL(op);
   // 获取缝隙的offset和size
@@ -2051,7 +2049,7 @@ HcclResult HcomOpsKernelBuilder::SetHcclOpParam(const ge::Node &node, HcomOpPara
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomOpsKernelBuilder::GetAivParam(const ge::Node &node, std::string &sCollectiveType, u32 &aivCoreLimit) {
+HcclResult HcomOpsKernelBuilder::GetAivParam(const ge::Node &node, std::string &sCollectiveType, u32 &aivCoreLimit) const {
   CHK_RET(HcomOpUtils::GetAivCoreLimit(node.GetOpDesc(), sCollectiveType, aivCoreLimit));
   return HCCL_SUCCESS;
 }
