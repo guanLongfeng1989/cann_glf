@@ -9292,21 +9292,26 @@ Status DavinciModel::ParseHostInputIndexOption(const size_t input_num) {
 void DavinciModel::CollectOwnedStreams(std::vector<aclrtStream> &streams) const {
   for (const auto &s : stream_list_) {
     if (s != nullptr) {
+      GELOGI("Collect stream_list_: %d", *(uint32_t *)s);
       streams.push_back(s);
     }
   }
   for (const auto &s : all_hccl_stream_list_) {
     if (s != nullptr) {
+      GELOGI("Collect all_hccl_stream_list_: %d", *(uint32_t *)s);
       streams.push_back(s);
     }
   }
   if (rt_head_stream_ != nullptr) {
+    GELOGI("Collect rt_head_stream_: %d", *(uint32_t *)rt_head_stream_);
     streams.push_back(rt_head_stream_);
   }
   if (rt_entry_stream_ != nullptr) {
+    GELOGI("Collect rt_entry_stream_: %d", *(uint32_t *)rt_entry_stream_);
     streams.push_back(rt_entry_stream_);
   }
   if (is_inner_model_stream_ && rt_model_stream_ != nullptr) {
+    GELOGI("Collect rt_model_stream_: %d", *(uint32_t *)rt_model_stream_);
     streams.push_back(rt_model_stream_);
   }
   std::sort(streams.begin(), streams.end());
