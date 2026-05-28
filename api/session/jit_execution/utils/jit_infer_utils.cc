@@ -169,6 +169,7 @@ static bool IsValueDepOnGapSource(const OpDescPtr &op_desc,
 // 检查是否存在值依赖输入，其源节点无法提供 SymbolicValue
 static bool HasUnsuppliableInput(const NodePtr &node, const OpDescPtr &op_desc,
                                  const gert::OpImplKernelRegistry::OpImplFunctionsV2 &func) {
+  std::cout << "!!!!!!!!ENTER HasUnsuppliableInput!!!!!!!!" << std::endl;
   size_t invalid_index_num = 0UL;
   for (size_t i = 0UL; i < op_desc->GetAllInputsSize(); ++i) {
     auto in_anchor = node->GetInDataAnchor(static_cast<int32_t>(i));
@@ -188,6 +189,7 @@ static bool HasUnsuppliableInput(const NodePtr &node, const OpDescPtr &op_desc,
 // 检查条件2: 无计算/符号推导内核 且 所有输出 OriginShape 未知（{-2}）。
 // 此类算子走 UseStaticShapeIfWeCan 兜底必然失败 → 断图也无法推导。
 static bool NoKernelAndAllOutputsUnknown(const NodePtr &node, const OpDescPtr &op_desc) {
+  std::cout << "!!!!!!!!ENTER NoKernelAndAllOutputsUnknown!!!!!!!!" << std::endl;
   bool has_compute = (SymbolicKernelFactory::GetInstance().Create(op_desc->GetType()) != nullptr);
   auto infer_funcs = gert::OpImplInferSymbolShapeRegistry::GetInstance()
                          .GetOpImpl(op_desc->GetType().c_str());
@@ -237,6 +239,7 @@ static void PropagateGapNodes(const ComputeGraphPtr &graph,
         !WillBeGapAfterSplit(node)) {
       continue;
     }
+    std::cout << "!!!!!!!!ENTER PropagateGapNodes!!!!!!!!" << std::endl;
     GELOGD("[%s][%s] is gap-dependent, moved to inferred nodes.",
            node->GetName().c_str(), node->GetType().c_str());
     infered_nodes.push_back(node);
