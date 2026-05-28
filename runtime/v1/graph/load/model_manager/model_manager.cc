@@ -137,13 +137,13 @@ int32_t GetGraphMaxParallelModelNum() {
   return max_num;
 }
 
-Status MallocOutputMemBlock(const GraphId &graph_id, const AllocatorPtr &external_allocator,
+Status MallocOutputMemBlock(const GraphId &graph_id, const AllocatorPtr &allocator,
                             const size_t tensor_size, ge::MemBlock *&mem_block) {
-  mem_block = external_allocator->Malloc(tensor_size);
-  GE_ASSERT((mem_block != nullptr), "malloc output memory failed by external allocator, graph_id:%u.", graph_id);
+  mem_block = allocator->Malloc(tensor_size);
+  GE_ASSERT((mem_block != nullptr), "malloc output memory failed by allocator, graph_id:%u.", graph_id);
   GE_ASSERT((mem_block->GetAddr() != nullptr),
-            "malloc output memory failed by external allocator, output memory addr is null, graph_id:%u.", graph_id);
-  GELOGI("Alloc output memory success by external allocator, mem_block:%p, addr:%p, size:%zu.", mem_block,
+            "malloc output memory failed by allocator, output memory addr is null, graph_id:%u.", graph_id);
+  GELOGI("Alloc output memory success by allocator, mem_block:%p, addr:%p, size:%zu.", mem_block,
          mem_block->GetAddr(), tensor_size);
   return SUCCESS;
 }
@@ -166,6 +166,7 @@ Status SetNetOutputTensorInfo(const GraphId &graph_id, const GraphNodePtr &graph
     return SUCCESS;
   }
   auto compute_graph = graph_node->GetComputeGraph();
+  GE_ASSERT_NOTNULL(compute_graph, "compute_graph is nullptr, graph_id:%u.", graph_id);
   auto net_output_node = compute_graph->FindFirstNodeMatchType(NETOUTPUT);
   GE_ASSERT_NOTNULL(net_output_node, "netoutput node null, graph_id:%u.", graph_id);
 
@@ -182,7 +183,7 @@ Status SetNetOutputTensorInfo(const GraphId &graph_id, const GraphNodePtr &graph
 }
 
 Status MallocConstMemory(const GraphId &graph_id, const GraphNodePtr &graph_node,
-                         const AllocatorPtr external_allocator) {
+                         const AllocatorPtr allocator) {
   // If the app is set, do not use external allocator
   if (graph_node->IsAppRefreshConstMemory()) {
     GELOGI("Const memory base has been set by app, graph_id:%u.", graph_id);
@@ -197,7 +198,7 @@ Status MallocConstMemory(const GraphId &graph_id, const GraphNodePtr &graph_node
   }
 
   const size_t const_size = graph_node->GetConstMemoryBase().second;
-  auto const_block = external_allocator->Malloc(const_size);
+  auto const_block = allocator->Malloc(const_size);
   GE_ASSERT((const_block != nullptr), "malloc const memory failed by external allocator, graph_id:%u.", graph_id);
 
   auto memory = const_block->GetAddr();
@@ -212,7 +213,7 @@ Status MallocConstMemory(const GraphId &graph_id, const GraphNodePtr &graph_node
 }
 
 Status MallocFeatureMemory(const GraphId &graph_id, const uint32_t model_id, const GraphNodePtr &graph_node,
-                           const AllocatorPtr external_allocator) {
+                           const AllocatorPtr allocator) {
   // If the app is set, do not use external allocator
   if (graph_node->IsAppRefreshFeatureMemory()) {
     GELOGI("Feature memory base has been set by app, graph_id:%u.", graph_id);
@@ -242,12 +243,12 @@ Status MallocFeatureMemory(const GraphId &graph_id, const uint32_t model_id, con
 
   MemBlock *mem_block = nullptr;
   if (feature_mem.first != nullptr) {
-    mem_block = external_allocator->MallocAdvise(size, const_cast<void *>(feature_mem.first));
+    mem_block = allocator->MallocAdvise(size, const_cast<void *>(feature_mem.first));
     GE_ASSERT((mem_block != nullptr),
-              "malloc advise feature memory failed by external allocator, graph_id:%u.", graph_id);
+              "malloc advise feature memory failed by allocator, graph_id:%u.", graph_id);
   } else {
-    mem_block = external_allocator->Malloc(size);
-    GE_ASSERT((mem_block != nullptr), "malloc feature memory failed by external allocator, graph_id:%u.", graph_id);
+    mem_block = allocator->Malloc(size);
+    GE_ASSERT((mem_block != nullptr), "malloc feature memory failed by allocator, graph_id:%u.", graph_id);
   }
 
   auto memory = mem_block->GetAddr();
@@ -315,16 +316,31 @@ Status CreateGertTensor(const GeTensorDescPtr ge_tensor_desc, gert::Tensor &gert
 }
 
 Status MallocOutputsMemory(const GraphId &graph_id, const GraphNodePtr &graph_node,
-                           const AllocatorPtr external_allocator, std::vector<gert::Tensor> &outputs) {
+                           const AllocatorPtr allocator, std::vector<gert::Tensor> &outputs) {
   // If the app is set, do not use external allocator
   if (graph_node->IsAppRefreshFeatureMemory() || graph_node->IsAppRefreshConstMemory()) {
     GELOGI("Outputs memory base has been set by app, graph_id:%u.", graph_id);
     return SUCCESS;
   }
-  GE_ASSERT_SUCCESS(SetNetOutputTensorInfo(graph_id, graph_node));
-  auto ret_tensor_size = graph_node->GetTensorSize();
-  auto ge_tensor_descs = graph_node->GetGeTensorDescPtr();
-  GE_ASSERT((ret_tensor_size.size() == ge_tensor_descs.size()), "tensor info invalid, graph_id:%u.", graph_id);
+
+  std::vector<size_t> ret_tensor_size;
+  std::vector<GeTensorDescPtr> ge_tensor_descs;
+  bool tensor_info_initialized = false;
+  auto EnsureTensorInfo = [&]() -> Status {
+    if (tensor_info_initialized) return SUCCESS;
+    GE_ASSERT_SUCCESS(SetNetOutputTensorInfo(graph_id, graph_node));
+    ret_tensor_size = graph_node->GetTensorSize();
+    ge_tensor_descs = graph_node->GetGeTensorDescPtr();
+    GE_ASSERT((ret_tensor_size.size() == ge_tensor_descs.size()), "tensor info invalid, graph_id:%u.", graph_id);
+    tensor_info_initialized = true;
+    return SUCCESS;
+  };
+
+  if (outputs.size() == 0U) {
+    GE_ASSERT_SUCCESS(EnsureTensorInfo());
+    outputs.resize(ge_tensor_descs.size());
+  }
+
   auto HbmManager = [](void *block, gert::TensorOperateType operate_type, void **out) -> ge::graphStatus {
     GE_ASSERT_NOTNULL(block);
     auto mem_block = reinterpret_cast<ge::MemBlock *>(block);
@@ -342,77 +358,64 @@ Status MallocOutputsMemory(const GraphId &graph_id, const GraphNodePtr &graph_no
     }
     return ge::GRAPH_SUCCESS;
   };
-  // the outputs is empty
-  if (outputs.size() == 0U) {
-    outputs.resize(ge_tensor_descs.size());
-    for (size_t i = 0UL; i < ge_tensor_descs.size(); i++) {
-      auto &gert_tensor = outputs[i];
-      CreateGertTensor(ge_tensor_descs[i], gert_tensor);
-      auto mem_block = external_allocator->Malloc(ret_tensor_size[i]);
-      GE_ASSERT((mem_block != nullptr), "malloc output memory failed by external allocator, graph_id:%u.", graph_id);
-      GE_ASSERT((mem_block->GetAddr() != nullptr),
-        "malloc output memory failed by external allocator, output memory addr is null, graph_id:%u.", graph_id);
-      gert_tensor.SetData(gert::TensorData{mem_block, HbmManager, mem_block->GetSize(), gert_tensor.GetPlacement()});
-      GELOGI("Alloc output memory success by external allocator, mem_block:%p, addr:%p, size:%u.", mem_block,
-              mem_block->GetAddr(), ret_tensor_size[i]);
-    }
-    return SUCCESS;
-  }
 
-  GE_ASSERT((ret_tensor_size.size() == outputs.size()), "tensor info invalid, graph_id:%u.", graph_id);
-  // just device memory don't alloc
   for (size_t i = 0UL; i < outputs.size(); i++) {
     if (outputs[i].GetSize() != 0 && outputs[i].GetAddr() != nullptr) {
       continue;
     }
-    // for outputs not init
+    GE_ASSERT_SUCCESS(EnsureTensorInfo());
+    GE_ASSERT((ret_tensor_size.size() == outputs.size()), "tensor info invalid, graph_id:%u.", graph_id);
     if (outputs[i].GetFormat().GetOriginFormat() == FORMAT_RESERVED) {
-      auto &gert_tensor = outputs[i];
-      CreateGertTensor(ge_tensor_descs[i], gert_tensor);
+      CreateGertTensor(ge_tensor_descs[i], outputs[i]);
     }
-    auto mem_block = external_allocator->Malloc(ret_tensor_size[i]);
-    GE_ASSERT((mem_block != nullptr), "malloc output memory failed by external allocator, graph_id:%u.", graph_id);
+    auto mem_block = allocator->Malloc(ret_tensor_size[i]);
+    GE_ASSERT((mem_block != nullptr), "malloc output memory failed by allocator, graph_id:%u.", graph_id);
     GE_ASSERT((mem_block->GetAddr() != nullptr),
-        "malloc output memory failed by external allocator, output memory addr is null, graph_id:%u.", graph_id);
+        "malloc output memory failed by allocator, output memory addr is null, graph_id:%u.", graph_id);
     outputs[i].SetData(gert::TensorData{mem_block, HbmManager, mem_block->GetSize(), gert::kOnDeviceHbm});
-    GELOGI("Alloc output memory success by external allocator, mem_block:%p, addr:%p, size:%u.", mem_block,
+    GELOGI("Alloc output memory success by allocator, mem_block:%p, addr:%p, size:%u.", mem_block,
            mem_block->GetAddr(), ret_tensor_size[i]);
   }
   return SUCCESS;
 }
 
 Status MallocOutputsMemory(const GraphId &graph_id, const GraphNodePtr &graph_node,
-                           const AllocatorPtr external_allocator, std::vector<GeTensor> &outputs) {
+                           const AllocatorPtr allocator, std::vector<GeTensor> &outputs) {
   // If the app is set, do not use external allocator
   if (graph_node->IsAppRefreshFeatureMemory() || graph_node->IsAppRefreshConstMemory()) {
     GELOGI("Outputs memory base has been set by app, graph_id:%u.", graph_id);
     return SUCCESS;
   }
-  GE_ASSERT_SUCCESS(SetNetOutputTensorInfo(graph_id, graph_node));
-  auto ret_tensor_size = graph_node->GetTensorSize();
-  auto ge_tensor_descs = graph_node->GetGeTensorDescPtr();
-  GE_ASSERT((ret_tensor_size.size() == ge_tensor_descs.size()), "tensor info invalid, graph_id:%u.", graph_id);
+
+  std::vector<size_t> ret_tensor_size;
+  std::vector<GeTensorDescPtr> ge_tensor_descs;
+  bool tensor_info_initialized = false;
+  auto EnsureTensorInfo = [&]() -> Status {
+    if (tensor_info_initialized) return SUCCESS;
+    GE_ASSERT_SUCCESS(SetNetOutputTensorInfo(graph_id, graph_node));
+    ret_tensor_size = graph_node->GetTensorSize();
+    ge_tensor_descs = graph_node->GetGeTensorDescPtr();
+    GE_ASSERT((ret_tensor_size.size() == ge_tensor_descs.size()), "tensor info invalid, graph_id:%u.", graph_id);
+    tensor_info_initialized = true;
+    return SUCCESS;
+  };
 
   // the outputs is empty
   if (outputs.size() == 0U) {
+    GE_ASSERT_SUCCESS(EnsureTensorInfo());
     for (size_t i = 0UL; i < ge_tensor_descs.size(); i++) {
-      GeTensor ge_tensor(*(ge_tensor_descs[i]));
-      ge::MemBlock *mem_block = nullptr;
-      GE_ASSERT_SUCCESS(MallocOutputMemBlock(graph_id, external_allocator, ret_tensor_size[i], mem_block));
-      GE_ASSERT_SUCCESS(BindOutputMemBlock(ret_tensor_size[i], mem_block, ge_tensor));
-      outputs.emplace_back(std::move(ge_tensor));
+      outputs.emplace_back(GeTensor(*(ge_tensor_descs[i])));
     }
-    return SUCCESS;
   }
 
-  GE_ASSERT((ret_tensor_size.size() == outputs.size()), "tensor info invalid, graph_id:%u.", graph_id);
-  // just device memory don't alloc
   for (size_t i = 0UL; i < outputs.size(); i++) {
     if (outputs[i].GetData().GetSize() != 0) {
       continue;
     }
+    GE_ASSERT_SUCCESS(EnsureTensorInfo());
+    GE_ASSERT((ret_tensor_size.size() == outputs.size()), "tensor info invalid, graph_id:%u.", graph_id);
     ge::MemBlock *mem_block = nullptr;
-    GE_ASSERT_SUCCESS(MallocOutputMemBlock(graph_id, external_allocator, ret_tensor_size[i], mem_block));
+    GE_ASSERT_SUCCESS(MallocOutputMemBlock(graph_id, allocator, ret_tensor_size[i], mem_block));
     GE_ASSERT_SUCCESS(BindOutputMemBlock(ret_tensor_size[i], mem_block, outputs[i]));
   }
   return SUCCESS;
@@ -1866,6 +1869,15 @@ Status ModelManager::ExecuteModelWithStreamAsync(const uint32_t model_id, const 
     // malloc outputs memory by external allocator
     GE_ASSERT_SUCCESS(MallocOutputsMemory(graph_node->GetGraphId(), graph_node, external_allocator, output_tensor),
                       "malloc outputs memory failed, graph_id:%u.", graph_node->GetGraphId());
+  } else {
+    const auto &davinci_model = ModelManager::GetInstance().GetModel(model_id);
+    if (davinci_model != nullptr) {
+      auto builtin_allocator = davinci_model->GetBuiltinOutputAllocator();
+      if (builtin_allocator != nullptr) {
+        GE_ASSERT_SUCCESS(MallocOutputsMemory(graph_node->GetGraphId(), graph_node, builtin_allocator, output_tensor),
+                          "malloc outputs memory by builtin allocator failed, graph_id:%u.", graph_node->GetGraphId());
+      }
+    }
   }
   // ExecuteModelWithStreamAsync: static model use default
   Status result = ExecuteModel(model_id, stream, true, input_tensor, output_tensor);
@@ -1896,6 +1908,15 @@ Status ModelManager::ExecuteModelWithStreamAsync(const uint32_t model_id, const 
     // malloc outputs memory by external allocator
     GE_ASSERT_SUCCESS(MallocOutputsMemory(graph_node->GetGraphId(), graph_node, external_allocator, output_tensor),
                       "malloc outputs memory failed, graph_id:%u.", graph_node->GetGraphId());
+  } else {
+    const auto &davinci_model = ModelManager::GetInstance().GetModel(model_id);
+    if (davinci_model != nullptr) {
+      auto builtin_allocator = davinci_model->GetBuiltinOutputAllocator();
+      if (builtin_allocator != nullptr) {
+        GE_ASSERT_SUCCESS(MallocOutputsMemory(graph_node->GetGraphId(), graph_node, builtin_allocator, output_tensor),
+                          "malloc outputs memory by builtin allocator failed, graph_id:%u.", graph_node->GetGraphId());
+      }
+    }
   }
 
   Status result = ExecuteModelWithStream(model_id, stream, true, input_tensor, output_tensor);
