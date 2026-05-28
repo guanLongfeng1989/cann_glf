@@ -15,10 +15,28 @@
 #include "common/om2/codegen/ast/ast_nodes.h"
 #include "common/om2/codegen/om2_model_class_generator_base.h"
 #include "common/om2/codegen/om2_codegen_types.h"
+#include "common/opskernel/ops_kernel_info_types.h"
 #include "graph/op_desc.h"
 #include "proto/task.pb.h"
 
 namespace ge {
+
+struct OpDefBuildData {
+  uint32_t args_idx{0U};
+  uint32_t func_idx{0U};
+  uint32_t block_dim{0U};
+  uint32_t event_id{0U};
+  uint32_t num_inputs{0U};
+  uint32_t num_outputs{0U};
+  uint8_t schedule_mode{0U};
+  uint32_t engine_type{0U};
+  uint32_t block_dim_offset{0U};
+  bool is_block_task_prefetch{false};
+  uint8_t is_data_dump{0U};
+  uint16_t time_out{0U};
+  uint32_t local_memory_size{0U};
+};
+
 struct IoAddrRefreshRecord {
   uint64_t compile_state_io_addr_offset{0U};
   uint64_t host_offset{0U};
@@ -65,12 +83,24 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
 
   virtual Status RenderDistHelper(std::vector<DeclNode *> &items) = 0;
 
+  virtual ModelTaskType GetTaskType() const {
+    return task_type_;
+  }
+
+  const TaskSemanticHeader &GetHeader() const {
+    return header_;
+  }
+
   const ArgsTableEntrySemantic *GetArgsTableEntry() const {
     return args_table_entry_;
   }
 
   const std::vector<IoAddrRefreshRecord> &GetIoAddrRefreshRecords() const {
     return io_addr_refresh_records_;
+  }
+
+  virtual OpDefBuildData GetOpDefBuildData() const {
+    return OpDefBuildData{};
   }
 
  protected:
@@ -96,6 +126,7 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
   TaskSemanticHeader header_;
   const ArgsTableEntrySemantic *args_table_entry_{nullptr};
   std::vector<IoAddrRefreshRecord> io_addr_refresh_records_;
+  ModelTaskType task_type_{ModelTaskType::MODEL_TASK_NOP};
 };
 }  // namespace ge
 

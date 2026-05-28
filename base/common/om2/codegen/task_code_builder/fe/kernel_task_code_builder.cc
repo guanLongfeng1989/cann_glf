@@ -121,6 +121,24 @@ void KernelTaskCodeBuilder::AppendOrderedArgValue(const AddrSemantic &semantic) 
   semantic_.ordered_arg_values.push_back(semantic);
 }
 
+OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
+  OpDefBuildData data;
+  data.args_idx = semantic_.args_table_entry.has_value()
+                      ? static_cast<uint32_t>(semantic_.args_table_entry->table_index) : 0U;
+  data.func_idx = semantic_.launch.func_handle_index;
+  data.block_dim = semantic_.launch.block_dim;
+  data.num_inputs = static_cast<uint32_t>(semantic_.input_addrs.size());
+  data.num_outputs = static_cast<uint32_t>(semantic_.output_addrs.size());
+  data.schedule_mode = semantic_.launch.config.schedule_mode;
+  data.engine_type = 0U;
+  data.block_dim_offset = semantic_.launch.config.block_dim_offset;
+  data.is_block_task_prefetch = semantic_.launch.config.is_block_task_prefetch;
+  data.is_data_dump = semantic_.launch.config.is_data_dump;
+  data.time_out = semantic_.launch.config.time_out;
+  data.local_memory_size = semantic_.launch.config.local_memory_size;
+  return data;
+}
+
 Status KernelTaskCodeBuilder::AppendOrderedArgValueForCommon(const AddrSemantic &semantic, const uint64_t addr_offset) {
   if (semantic.memory_app == MemoryAppType::kModelIo) {
     io_addr_refresh_records_.push_back(
