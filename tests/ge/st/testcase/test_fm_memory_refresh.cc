@@ -35,6 +35,7 @@
 #include "utils/taskdef_builder.h"
 #include "common/args_checker.h"
 #include "graph/load/model_manager/model_manager.h"
+#include "graph/manager/mem_manager.h"
 #include "init_ge.h"
 #include "common/opskernel/ops_kernel_info_store.h"
 #include "graph/ge_local_context.h"
@@ -1003,6 +1004,7 @@ TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_inner_mem_free) {
  * 1. 模型执行失败
  */
 TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_check_tensor_index) {
+  (void)MemManager::Instance().Initialize({RT_MEMORY_HBM, RT_MEMORY_P2P_DDR});
   GertRuntimeStub runtime_stub;
   std::map<AscendString, AscendString> options;
   options.emplace(ge::OPTION_FEATURE_BASE_REFRESHABLE, "1");
@@ -1054,6 +1056,7 @@ TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_check_tensor_index) {
  * 1. 模型执行失败
  */
 TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_check_tensor_size) {
+  (void)MemManager::Instance().Initialize({RT_MEMORY_HBM, RT_MEMORY_P2P_DDR});
   GertRuntimeStub runtime_stub;
   std::map<AscendString, AscendString> options;
   options.emplace(ge::OPTION_FEATURE_BASE_REFRESHABLE, "1");
@@ -1078,7 +1081,10 @@ TEST_F(FmMemoryRefreshTest, fm_memory_refresh_with_check_tensor_size) {
   input_tensor_2.SetData(reinterpret_cast<uint8_t *>(input_data_2.data()), input_data_2.size() * sizeof(bool));
   inputs.emplace_back(input_tensor_2);
 
-  ge::Tensor output_tensor_1;
+  TensorDesc output_desc_1(Shape({1}));
+  ge::Tensor output_tensor_1{output_desc_1};
+  std::vector<uint8_t> output_data_1(4, 0);
+  output_tensor_1.SetData(output_data_1.data(), output_data_1.size());
   outputs.emplace_back(output_tensor_1);
   dlog_setlevel(GE_MODULE_NAME, DLOG_DEBUG, 0);
   EXPECT_NE(SUCCESS, session.RunGraphWithStreamAsync(graph_id, nullptr, inputs, outputs));
