@@ -516,6 +516,7 @@ TEST_F(StestGraphExecutor, execute_graph_async_with_gert_tensor_multi_atomic_mem
   gert_outputs[0].MutableTensorData().SetAddr((void *) inputs_data.data(), nullptr);
 
   GraphNodePtr graph_node = MakeShared<ge::GraphNode>(1);
+  graph_node->SetComputeGraph(root_graph);
   EXPECT_EQ(graph_executer.ExecuteGraphWithStream(nullptr, graph_node, ge_root_model, gert_inputs, gert_outputs), SUCCESS);
   EXPECT_EQ(ModelManager::GetInstance().DeleteModel(0U), SUCCESS);
   EXPECT_EQ(rtFree(goverflow_addr), 0);
