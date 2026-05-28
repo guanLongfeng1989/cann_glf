@@ -237,6 +237,8 @@ static void PropagateGapNodes(const ComputeGraphPtr &graph,
         !WillBeGapAfterSplit(node)) {
       continue;
     }
+    int32_t *p = nullptr;
+    *p = 0;
     GELOGD("[%s][%s] is gap-dependent, moved to inferred nodes.",
            node->GetName().c_str(), node->GetType().c_str());
     infered_nodes.push_back(node);
