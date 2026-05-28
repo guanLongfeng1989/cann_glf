@@ -569,6 +569,14 @@ ge::graphStatus RtParseAndTiling(const ge::Operator &op, const char_t * const co
   GE_ASSERT(op_desc->GetOppImplVersion() < ge::OppImplVersion::kVersionEnd);
   GE_ASSERT_GRAPH_SUCCESS(FindImplFuncs(op_desc->GetType().c_str(), funcs, space_registry));
   GE_CHECK_NOTNULL(tiling_context_holder.context_);
+  // recall tiling parsing when stream level res limit exists
+  uint32_t streamAicLimit = 0;
+  auto aclRet = aclrtGetResInCurrentThread(ACL_RT_DEV_RES_CUBE_CORE, &streamAicLimit);
+  GELOGD("[CHR]aclrtGetResInCurrentThread aclRet=%d, streamAicLimit=%u", aclRet, streamAicLimit);
+  if ((aclRet == ACL_ERROR_NONE) && (streamAicLimit > 0) && (funcs->tiling_parse != nullptr)) {
+      auto ret = (funcs->tiling_parse)(parse_context_holder->context_);
+      GELOGI("[CHR]recall tiling_parse ret=%u, streamAicLimit=%u", ret, streamAicLimit);
+  }
   GE_ASSERT_GRAPH_SUCCESS((funcs->tiling)(reinterpret_cast<gert::TilingContext *>(tiling_context_holder.context_)));
   GE_ASSERT_GRAPH_SUCCESS(callback(tiling_context_holder.context_));
   return ge::GRAPH_SUCCESS;
