@@ -80,6 +80,7 @@ Status ProgramGenerator::GenerateInterfaceHeader(Om2CodePrinter &code_printer) {
           interface_handler.BuildArgsInfoStruct(),
           interface_handler.BuildTfAiCpuExInfoStruct(),
           ast_.StablePart(StablePartId::kScopeGuard, StablePartPlacement::kNamespace),
+          ast_.StablePart(StablePartId::kOpDefStructs, StablePartPlacement::kNamespace),
           interface_handler.BuildOm2ArgsTableClass(),
           interface_handler.BuildOm2ModelClass(codegen_model_),
       }),
@@ -165,6 +166,11 @@ Status ProgramGenerator::GenerateLoadAndRunSource(Om2CodePrinter &code_printer) 
   auto anonymous_items = load_and_run_handler.BuildAnonymousNamespaceItems(codegen_model_, task_code_builder_list_);
   anonymous_items.insert(anonymous_items.begin(), ast_.StablePart(StablePartId::kLoadAndRunDumpHelpers,
                                                                   StablePartPlacement::kNamespace));
+  anonymous_items.push_back(ast_.StablePart(StablePartId::kDispatchOpAndHelpers,
+                                            StablePartPlacement::kNamespace));
+  size_t opdef_table_size = 0;
+  anonymous_items.push_back(load_and_run_handler.BuildOpDefTable(codegen_model_, task_code_builder_list_,
+                                                                  opdef_table_size));
   auto *translation_unit = ast_.File({
       ast_.Include(codegen_model_.model_name + "_interface.h"),
       ast_.Space(),
@@ -187,8 +193,9 @@ Status ProgramGenerator::GenerateMakeFile(Om2CodePrinter &code_printer) {
   const std::string lib_name = model_name + "_om2";
   std::string cmakelists_content = R"(CANN_ROOT ?= $(ASCEND_HOME_PATH)
 USE_STUB_LIB ?= 0
-
-CXX := g++
+OM2_CXX ?= g++
+ 	 
+CXX := $(OM2_CXX)
 TARGET := lib)" + lib_name + R"(.so
 SRC_FILES := )" + model_name + R"(_resources.cpp )" + model_name + R"(_kernel_reg.cpp )" + model_name +
                                      R"(_load_and_run.cpp )" + model_name + R"(_args_manager.cpp
@@ -205,6 +212,9 @@ ifeq ($(USE_STUB_LIB),1)
 LIB_PATH := $(CANN_ROOT)/devlib
 else
 LIB_PATH := $(CANN_ROOT)/lib64
+endif
+ifneq ($(OM2_ACL_RT_LIB_PATH),)
+LIB_PATH := $(OM2_ACL_RT_LIB_PATH)
 endif
 
 LDFLAGS := -shared -L$(LIB_PATH) -Wl,--no-as-needed -lacl_rt -Wl,--as-needed
