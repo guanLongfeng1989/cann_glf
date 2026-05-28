@@ -81,7 +81,7 @@ __attribute__((unused)) void from_json(const nlohmann::json &j, HcomTopoInfo::To
 }
 }
 namespace optiling {
-using ParseAttrFunc = std::function<bool(ge::OpDescPtr &, const nlohmann::json &, const std::string &)>;
+using ParseAttrFunc = std::function<bool(ge::OpDescPtr &, const nlohmann::json &, const std::string &, bool)>;
 using CopyConstDataFunc = std::function<bool(const nlohmann::json &, const size_t, std::unique_ptr<uint8_t[]> &)>;
 
 class FuncTable {
@@ -175,7 +175,8 @@ bool ParseValueNullDesc(const nlohmann::json &value_null_desc, std::vector<T> &d
   return true;
 }
 
-bool ParseAndSetFloatAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, const std::string &attr_name) {
+bool ParseAndSetFloatAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, const std::string &attr_name,
+                          bool is_ir_attr = true) {
   const auto value = attr["value"];
   std::vector<float> data;
   const auto value_null_desc = attr.find("value_null_desc");
@@ -189,20 +190,26 @@ bool ParseAndSetFloatAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, co
       return false;
     }
   }
-  op_desc->AppendIrAttrName(attr_name);
+  if (is_ir_attr) {
+    op_desc->AppendIrAttrName(attr_name);
+  }
   (void)op_desc->SetAttr(attr_name, ge::AnyValue::CreateFrom<float>(data.front()));
   return true;
 }
 
 template<typename T>
-bool ParseAndSetAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, const std::string &attr_name) {
+bool ParseAndSetAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, const std::string &attr_name,
+                     bool is_ir_attr = true) {
   const T attr_value = attr["value"].get<T>();
-  op_desc->AppendIrAttrName(attr_name);
+  if (is_ir_attr) {
+    op_desc->AppendIrAttrName(attr_name);
+  }
   (void)op_desc->SetAttr(attr_name, ge::AnyValue::CreateFrom<T>(attr_value));
   return true;
 }
 
-bool ParseAndSetFloatListAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, const std::string &attr_name) {
+bool ParseAndSetFloatListAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, const std::string &attr_name,
+                              bool is_ir_attr = true) {
   const auto value = attr["value"];
   std::vector<float> data;
   const auto value_null_desc =  attr.find("value_null_desc");
@@ -218,20 +225,26 @@ bool ParseAndSetFloatListAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr
       }
     }
   }
-  op_desc->AppendIrAttrName(attr_name);
+  if (is_ir_attr) {
+    op_desc->AppendIrAttrName(attr_name);
+  }
   (void)op_desc->SetAttr(attr_name, ge::AnyValue::CreateFrom<std::vector<float>>(data));
   return true;
 }
 
 template<typename T>
-bool ParseAndSetListAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, const std::string &attr_name) {
+bool ParseAndSetListAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, const std::string &attr_name,
+                         bool is_ir_attr = true) {
   const std::vector<T> attr_value = attr["value"].get<std::vector<T>>();
-  op_desc->AppendIrAttrName(attr_name);
+  if (is_ir_attr) {
+    op_desc->AppendIrAttrName(attr_name);
+  }
   (void)op_desc->SetAttr(attr_name, ge::AnyValue::CreateFrom<std::vector<T>>(attr_value));
   return true;
 }
 
-bool ParseAndSetListListAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, const std::string &attr_name) {
+bool ParseAndSetListListAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, const std::string &attr_name,
+                             bool is_ir_attr = true) {
   std::vector<std::vector<int32_t>> attr_value_int32 = attr["value"].get<std::vector<std::vector<int32_t>>>();
   std::vector<std::vector<int64_t>> attr_value_int64;
   std::vector<int64_t> temp_int64_vec;
@@ -243,14 +256,19 @@ bool ParseAndSetListListAttr(ge::OpDescPtr &op_desc, const nlohmann::json &attr,
     (void)attr_value_int64.emplace_back(temp_int64_vec);
     temp_int64_vec.clear();
   }
-  op_desc->AppendIrAttrName(attr_name);
+  if (is_ir_attr) {
+    op_desc->AppendIrAttrName(attr_name);
+  }
   (void)op_desc->SetAttr(attr_name, ge::AnyValue::CreateFrom<std::vector<std::vector<int64_t>>>(attr_value_int64));
   return true;
 }
 
-bool ParseAndSetListListInt64Attr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, const std::string &attr_name) {
+bool ParseAndSetListListInt64Attr(ge::OpDescPtr &op_desc, const nlohmann::json &attr, const std::string &attr_name,
+                                  bool is_ir_attr = true) {
   const std::vector<std::vector<int64_t>> attr_value_int64 = attr["value"].get<std::vector<std::vector<int64_t>>>();
-  op_desc->AppendIrAttrName(attr_name);
+  if (is_ir_attr) {
+    op_desc->AppendIrAttrName(attr_name);
+  }
   (void)op_desc->SetAttr(attr_name, ge::AnyValue::CreateFrom<std::vector<std::vector<int64_t>>>(attr_value_int64));
   return true;
 }
@@ -819,7 +837,8 @@ ge::graphStatus ParseOutputs(const char *outputs, ContextComponent &context_com)
   return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ParseAttrs(const char *attrs, ge::OpDescPtr &op_desc) {
+ge::graphStatus ParseAttrs(const char *attrs, ge::OpDescPtr &op_desc,
+                           const gert::OpImplRegisterV2::PrivateAttrList &private_attrs) {
   if (attrs == nullptr) {
     GELOGD("Attribute has not been set.");
   } else {
@@ -836,14 +855,33 @@ ge::graphStatus ParseAttrs(const char *attrs, ge::OpDescPtr &op_desc) {
         return ge::GRAPH_FAILED;
       }
       const std::string attr_name = attr["name"].get<std::string>();
+      // Filter ascendc_op_para_size: only used for tiling data buffer allocation, not a real operator attribute.
+      // It will be read separately by GetNewMaxTilingSize() from the raw attrs JSON.
+      if (attr_name == "ascendc_op_para_size") {
+        GELOGD("Skip ascendc_op_para_size, it is only used for tiling data size allocation.");
+        continue;
+      }
       const std::string dtype = attr["dtype"].get<std::string>();
       const auto iter = kDtypeToAttrFunc.find(dtype);
       if (iter == kDtypeToAttrFunc.end()) {
         GELOGE(ge::GRAPH_FAILED, "Unknown dtype[%s], which is unsupported.", dtype.c_str());
         return ge::GRAPH_FAILED;
       }
-      GE_ASSERT_TRUE((iter->second)(op_desc, attr, attr_name));
-      GELOGD("Finished setting attribute [name: %s] for op.", attr_name.c_str());
+      // Handle private attrs specially: do not call AppendIrAttrName for them.
+      // Private attrs will be added to RuntimeAttrs later by GetPrivateAttrsList() in CreateComputeNodeInfo.
+      bool is_private_attr = false;
+      for (const auto &private_attr : private_attrs) {
+        if (attr_name == private_attr.first.GetString()) {
+          is_private_attr = true;
+          break;
+        }
+      }
+      GE_ASSERT_TRUE((iter->second)(op_desc, attr, attr_name, !is_private_attr));
+      if (is_private_attr) {
+        GELOGD("Finished setting private attribute [name: %s] for op.", attr_name.c_str());
+      } else {
+        GELOGD("Finished setting attribute [name: %s] for op.", attr_name.c_str());
+      }
     }
   }
   return ge::GRAPH_SUCCESS;
@@ -1756,7 +1794,8 @@ ge::graphStatus DoTilingWithTiming(const gert::OpImplKernelRegistry::OpImplFunct
 }
 
 ge::graphStatus ParseJson(const char *const inputs, const char *const outputs, const char *const attrs,
-                          const char *const extra_info, ContextComponent &context_com) {
+                          const char *const extra_info, ContextComponent &context_com,
+                          const gert::OpImplRegisterV2::PrivateAttrList &private_attrs) {
   if (ParseInputs(inputs, context_com) != ge::GRAPH_SUCCESS) {
     GELOGE(ge::GRAPH_FAILED, "Parse inputs failed.");
     REPORT_INNER_ERR_MSG("E19999", "Parse inputs failed.");
@@ -1767,7 +1806,7 @@ ge::graphStatus ParseJson(const char *const inputs, const char *const outputs, c
     REPORT_INNER_ERR_MSG("E19999", "Parse outputs failed.");
     return ge::GRAPH_FAILED;
   }
-  if (ParseAttrs(attrs, context_com.op_desc) != ge::GRAPH_SUCCESS) {
+  if (ParseAttrs(attrs, context_com.op_desc, private_attrs) != ge::GRAPH_SUCCESS) {
     GELOGE(ge::GRAPH_FAILED, "Parse attrs failed.");
     REPORT_INNER_ERR_MSG("E19999", "Parse attrs failed.");
     return ge::GRAPH_FAILED;
@@ -1878,7 +1917,7 @@ int TbeOptilingPyInterfaceNew(const char *const op_type, const char *const compi
   ContextComponent context_com {};
   context_com.op_desc = std::make_shared<ge::OpDesc>("", op_type);
   if ((context_com.op_desc == nullptr) ||
-      (ParseJson(inputs, outputs, attrs, extra_info, context_com) != ge::GRAPH_SUCCESS)) {
+      (ParseJson(inputs, outputs, attrs, extra_info, context_com, funcs->private_attrs) != ge::GRAPH_SUCCESS)) {
     return 0;
   }
 

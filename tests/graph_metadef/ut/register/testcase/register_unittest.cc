@@ -1161,12 +1161,14 @@ TEST_F(UtestRegister, new_optiling_py_interface_ok) {
 {"name": "y_0","dtype": "int8","shape": [9,9,9,9],"ori_shape" :[9,9,9,9],"format": "ND","ori_format":"ND"}])"_json;
 
   std::string output_str = output.dump();
+  // ascendc_op_para_size will be filtered by ParseAttrs, should not affect tiling result
   const nlohmann::json attrs = R"([
 { "name": "attr_0","dtype": "list_int64","value": [1,2, 3, 4]},
 { "name": "attr_1","dtype": "int","value": 99},
 { "name": "attr_2","dtype": "list_int32","value": [1, 2, 3, 4]},
 { "name": "attr_3","dtype": "list_int","value": [2147483647, 2147483648, 9223372036854775807]},
-{ "name": "op_para_size", "dtype": "int", "value": 50}])"_json;
+{ "name": "op_para_size", "dtype": "int", "value": 50},
+{ "name": "ascendc_op_para_size", "dtype": "int", "value": 1024}])"_json;
   std::string attrs_str = attrs.dump();
   const char *op_type = "TestReluV2";
   const char *cmp_info = "";
@@ -1185,6 +1187,9 @@ TEST_F(UtestRegister, new_optiling_py_interface_ok) {
   op_impl_func->compile_info_creator = CreateCompileInfo;
   op_impl_func->compile_info_deleter = DeleteCompileInfo;
   op_impl_func->max_tiling_data_size = 50;
+  // register private attr to verify it is handled correctly by ParseAttrs
+  auto av = AnyValue::CreateFrom<int64_t>(0);
+  op_impl_func->private_attrs.emplace_back(std::make_pair(AscendString("private_attr1"), av));
 
   EXPECT_EQ(TbeOpTilingPyInterface(op_type, cmp_info, cmp_info_hash, input_str.c_str(), output_str.c_str(),
                                    attrs_str.c_str(), const_cast<char *>(runinfo.c_str()), size + 1U, elapse),
