@@ -715,9 +715,10 @@ TEST_F(Om2CodegenUt, LoadAndRunDumpHelpers_EmitInAnonymousNamespace_Ok) {
       "namespace om2 {\n",
       "namespace {\n",
       "Om2Tensor BuildOm2Tensor(void *device_address, uint64_t size, int32_t data_type,\n",
+      "int32_t format, const int64_t *shape_dims, uint64_t shape_dims_num) {\n",
       "aclError ReportLaunchedOm2Task(const char *op_name, const char *op_type, uint64_t op_desc_id,\n",
-      "const std::vector<uint64_t> &workspace_addrs,\n",
-      "OM2_CHK_TRUE(workspace_addrs.size() == workspace_sizes.size());\n",
+      "const uint64_t *workspace_addrs, const uint64_t *workspace_sizes,\n",
+      "uint32_t workspace_num,\n",
       "uint8_t GetIsDataDump(const char *op_name, uint32_t model_id, void *instance_handle) {\n",
   });
 }
