@@ -93,8 +93,6 @@ TEST_F(ExecutionOrderUT, test_has_next_ep) {
   std::map<std::string, std::string> graph_options;
   graph_options["ge.inputShape"] = "1,2,3,4";           // kFirstEPOptions
   graph_options["ge.outputDatatype"] = "float16";        // kLastEPOptions
-  graph_options["ge.exec.outputReuseMemIndexes"] = "0";  // kLastEPOptions
-  graph_options["custom.middle.option"] = "myvalue";     // middle (neither first nor last)
   graph_options["another.middle"] = "another_value";     // middle (neither first nor last)
 
   UserGraph user_graph {0, compute_graph, graph_options};
