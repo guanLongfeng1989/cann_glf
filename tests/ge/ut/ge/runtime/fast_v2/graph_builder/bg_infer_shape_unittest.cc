@@ -360,6 +360,7 @@ TEST_F(BgInferShapeUT, InferCustomOpShapeWithoutRule) {
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model).Build();
+  global_data.SetCustomOpRegistry(ge::CustomOpFactory::GetGlobalRegistryPtr());
   bg::LowerConstDataNode(global_data);
   LowerInput data_input = {{}, {}, &global_data};
   auto data0_ret = LoweringDataNode(graph->FindNode("data0"), data_input);
@@ -432,6 +433,7 @@ TEST_F(BgInferShapeUT, InferCustomOpShapeWithRulePreferShapeInferOp) {
 
   auto root_model = GeModelBuilder(graph).BuildGeRootModel();
   auto global_data = GlobalDataFaker(root_model).Build();
+  global_data.SetCustomOpRegistry(ge::CustomOpFactory::GetGlobalRegistryPtr());
   bg::LowerConstDataNode(global_data);
   LowerInput data_input = {{}, {}, &global_data};
   auto data0_ret = LoweringDataNode(graph->FindNode("data0"), data_input);
