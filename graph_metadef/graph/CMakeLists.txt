@@ -165,7 +165,6 @@ target_include_directories(graph_base PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
-    ${ASCEND_INSTALL_PATH}/include
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl
 )
@@ -237,8 +236,6 @@ target_include_directories(graph PRIVATE
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
-    ${ASCEND_INSTALL_PATH}/include/graph
-    ${ASCEND_INSTALL_PATH}/include
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl
 )
@@ -359,12 +356,7 @@ set(STUB_HEADER_LIST
     ${GE_METADEF_INC_DIR}/common/screen_printer.h
 )
 
-if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
-    list(APPEND STUB_HEADER_LIST
-        ${ASCEND_INSTALL_PATH}/include/graph/ascend_string.h
-        ${ASCEND_INSTALL_PATH}/include/graph/types.h
-    )
-else ()
+if (NOT (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC))
     list(APPEND STUB_HEADER_LIST
         ${METADEF_DIR}/inc/external/graph/ascend_string.h
         ${METADEF_DIR}/inc/external/graph/types.h
@@ -379,11 +371,7 @@ if (NOT "${PRODUCT}" STREQUAL "ascend031")
         ${GE_METADEF_INC_DIR}/external/graph/operator.h
         ${GE_METADEF_INC_DIR}/graph/ge_tensor.h
     )
-    if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
-        list(APPEND STUB_HEADER_LIST
-            ${ASCEND_INSTALL_PATH}/include/graph/tensor.h
-        )
-    else ()
+    if (NOT (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC))
         list(APPEND STUB_HEADER_LIST
             ${METADEF_DIR}/inc/external/graph/tensor.h
         )
@@ -420,7 +408,6 @@ target_include_directories(atc_stub_graph PRIVATE
     ${GE_METADEF_DIR}
     ${AIR_CODE_DIR}/inc
     ${AIR_CODE_DIR}/inc/graph_metadef
-    ${ASCEND_INSTALL_PATH}/include
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl
 )
