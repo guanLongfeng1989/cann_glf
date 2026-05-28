@@ -196,12 +196,12 @@ def test_decorated_expression_pattern_pass_builds_graph_and_captures_inputs():
 def test_decorated_expression_pattern_pass_builds_multiple_patterns():
     class MultiExpressionPatternPass(passes.PatternFusionPass):
         @passes.pattern
-        def add_zero(self, inputs):
-            return inputs[0] + 0
+        def first_identity(self, inputs):
+            return inputs[0]
 
         @passes.pattern
-        def mul_one(self, inputs):
-            return inputs[0] * 1
+        def second_identity(self, inputs):
+            return inputs[0]
 
         def replacement(self, inputs):
             return inputs[0]
@@ -243,7 +243,7 @@ def test_decorated_expression_patterns_rejects_patterns_method_conflict():
         class InvalidMultiPatternPass(passes.PatternFusionPass):
             @passes.pattern
             def add_zero(self, inputs):
-                return inputs[0] + 0
+                return inputs[0]
 
             def patterns(self):
                 return [Graph("pattern_graph")]

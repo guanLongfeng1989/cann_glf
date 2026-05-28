@@ -233,7 +233,7 @@ def _build_patterns_from_expression_result(builder: GraphBuilder, inputs: Patter
         return [ensure_pattern(result)]
     if isinstance(result, (list, tuple)) and result and all(_is_pattern_or_graph(item) for item in result):
         raise TypeError(
-            "@pattern methods support a single pattern only. "
+            "A @pattern method supports a single pattern only. "
             "For multiple patterns, declare several @pattern methods or use legacy patterns(self)."
         )
 
