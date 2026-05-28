@@ -166,6 +166,10 @@ Status SetNetOutputTensorInfo(const GraphId &graph_id, const GraphNodePtr &graph
     return SUCCESS;
   }
   auto compute_graph = graph_node->GetComputeGraph();
+  if (compute_graph == nullptr) {
+    GELOGW("SetNetOutputTensorInfo compute_graph is nullptr, graph_id:%u.", graph_id);
+    return FAILED;
+  }
   auto net_output_node = compute_graph->FindFirstNodeMatchType(NETOUTPUT);
   GE_ASSERT_NOTNULL(net_output_node, "netoutput node null, graph_id:%u.", graph_id);
 
@@ -1866,6 +1870,16 @@ Status ModelManager::ExecuteModelWithStreamAsync(const uint32_t model_id, const 
     // malloc outputs memory by external allocator
     GE_ASSERT_SUCCESS(MallocOutputsMemory(graph_node->GetGraphId(), graph_node, external_allocator, output_tensor),
                       "malloc outputs memory failed, graph_id:%u.", graph_node->GetGraphId());
+  } else {
+    GELOGI("ExecuteModelWithStreamAsync(GeTensor) no external allocator, use builtin allocator, model_id:%u", model_id);
+    const auto &davinci_model = ModelManager::GetInstance().GetModel(model_id);
+    if (davinci_model != nullptr) {
+      auto builtin_allocator = davinci_model->GetBuiltinOutputAllocator();
+      GE_ASSERT_SUCCESS(MallocOutputsMemory(graph_node->GetGraphId(), graph_node, builtin_allocator, output_tensor),
+                        "malloc outputs memory by builtin allocator failed, graph_id:%u.", graph_node->GetGraphId());
+    } else {
+      GELOGW("ExecuteModelWithStreamAsync(GeTensor) davinci_model is nullptr, skip builtin allocator, model_id:%u", model_id);
+    }
   }
   // ExecuteModelWithStreamAsync: static model use default
   Status result = ExecuteModel(model_id, stream, true, input_tensor, output_tensor);
@@ -1896,6 +1910,18 @@ Status ModelManager::ExecuteModelWithStreamAsync(const uint32_t model_id, const 
     // malloc outputs memory by external allocator
     GE_ASSERT_SUCCESS(MallocOutputsMemory(graph_node->GetGraphId(), graph_node, external_allocator, output_tensor),
                       "malloc outputs memory failed, graph_id:%u.", graph_node->GetGraphId());
+  } else {
+    GELOGI("ExecuteModelWithStreamAsync(gert::Tensor) no external allocator, use builtin allocator, model_id:%u",
+           model_id);
+    const auto &davinci_model = ModelManager::GetInstance().GetModel(model_id);
+    if (davinci_model != nullptr) {
+      auto builtin_allocator = davinci_model->GetBuiltinOutputAllocator();
+      GE_ASSERT_SUCCESS(MallocOutputsMemory(graph_node->GetGraphId(), graph_node, builtin_allocator, output_tensor),
+                        "malloc outputs memory by builtin allocator failed, graph_id:%u.", graph_node->GetGraphId());
+    } else {
+      GELOGW("ExecuteModelWithStreamAsync(gert::Tensor) davinci_model is nullptr, skip builtin allocator, model_id:%u",
+             model_id);
+    }
   }
 
   Status result = ExecuteModelWithStream(model_id, stream, true, input_tensor, output_tensor);
