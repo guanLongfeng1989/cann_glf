@@ -249,7 +249,7 @@ class PARSER_FUNC_VISIBILITY TensorFlowModelParser : public domi::ModelParser {
   /**
    * @ingroup domi_omg
    * @brief Add node information to graph
-   * @param [in] layer layer infomation
+   * @param [in] layer layer information
    * @param [in|out] graph save model information after parsing
    * @return SUCCESS add successfully
    * @return FAILED add failed
