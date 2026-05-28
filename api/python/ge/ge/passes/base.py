@@ -59,6 +59,19 @@ class PatternFusionPass(FusionBasePass):
     ``replacement()`` — **not** ``run()``.  Overriding ``run()`` in a
     ``PatternFusionPass`` subclass has no effect; implement the three hook
     methods above instead.
+
+    Subclasses can use either the legacy graph-building hooks:
+      - ``patterns(self) -> Iterable[Pattern | Graph]``
+      - ``replacement(self, match_result) -> Graph``
+
+    or the expression-style single-pattern hooks:
+      - ``patterns(self, inputs) -> TensorHolder | list[TensorHolder] | tuple[TensorHolder, ...]``
+      - ``replacement(self, inputs) -> TensorHolder | list[TensorHolder] | tuple[TensorHolder, ...] | Graph``
+      - ``replacement(self, inputs, match_result)`` when match details are needed
+
+    In expression-style ``patterns``, a list/tuple means multiple outputs of
+    one pattern, not multiple patterns. Multiple-pattern passes should keep
+    using the legacy ``patterns(self)`` form.
     """
 
     def __init__(self, matcher_config: Optional[PatternMatcherConfig] = None) -> None:
@@ -72,6 +85,12 @@ class PatternFusionPass(FusionBasePass):
                 f"by the PatternFusionPass execution path. "
                 f"Implement patterns()/replacement() instead."
             )
+        from .pattern import _adapt_expression_patterns
+        from .pattern import _adapt_expression_replacement
+        if "patterns" in cls.__dict__:
+            cls.patterns = _adapt_expression_patterns(cls.__dict__["patterns"])
+        if "replacement" in cls.__dict__:
+            cls.replacement = _adapt_expression_replacement(cls.__dict__["replacement"])
 
     @property
     def matcher_config(self) -> Optional[PatternMatcherConfig]:

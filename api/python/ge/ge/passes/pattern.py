@@ -15,9 +15,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Union
+from functools import wraps
+import inspect
+from typing import Callable, Dict, Iterator, List, Union, overload
 
 from ge.graph import Graph, Node
+from ge.es.graph_builder import GraphBuilder
 from ge.es.tensor_holder import TensorHolder
 
 from ._native import Pattern
@@ -29,6 +32,63 @@ class NodeIo:
 
     node: Node
     index: int = 0
+
+
+class PatternInputs:
+    """Lazy graph input collection passed to expression-style pass hooks.
+
+    Users receive this object from ``patterns(self, inputs)`` or
+    ``replacement(self, inputs)``. Accessing ``inputs[i]`` creates graph input
+    ``i`` on demand. Use ``inputs[:N]`` to declare multiple inputs explicitly.
+    The input count is intentionally unknown, so direct iteration is rejected.
+    """
+
+    def __init__(self, builder: GraphBuilder) -> None:
+        self._builder = builder
+        self._inputs: Dict[int, TensorHolder] = {}
+
+    @overload
+    def __getitem__(self, index: int) -> TensorHolder:
+        ...
+
+    @overload
+    def __getitem__(self, index: slice) -> List[TensorHolder]:
+        ...
+
+    def __getitem__(self, index: Union[int, slice]) -> Union[TensorHolder, List[TensorHolder]]:
+        if isinstance(index, slice):
+            return self._get_slice(index)
+        if not isinstance(index, int):
+            raise TypeError("PatternInputs index must be an integer or slice")
+        if index < 0:
+            raise ValueError("PatternInputs index must be non-negative")
+        self._ensure_created(index)
+        return self._inputs[index]
+
+    def __iter__(self) -> Iterator[TensorHolder]:
+        raise TypeError("PatternInputs cannot be iterated because the input count is unknown; use inputs[:N]")
+
+    def _get_slice(self, index_slice: slice) -> List[TensorHolder]:
+        if index_slice.step not in (None, 1):
+            raise ValueError("PatternInputs slice step must be 1")
+        start = 0 if index_slice.start is None else index_slice.start
+        stop = index_slice.stop
+        if stop is None:
+            raise ValueError("PatternInputs slice must provide a stop index, for example inputs[:3]")
+        if start < 0 or stop < 0:
+            raise ValueError("PatternInputs slice indices must be non-negative")
+        if stop < start:
+            raise ValueError("PatternInputs slice stop must be greater than or equal to start")
+        return [self[i] for i in range(start, stop)]
+
+    def _ensure_created(self, index: int) -> None:
+        for input_index in range(len(self._inputs), index + 1):
+            self._inputs[input_index] = self._builder.create_input(input_index)
+
+    def created(self) -> List[TensorHolder]:
+        """Return created inputs in graph input index order."""
+
+        return [self._inputs[index] for index in sorted(self._inputs)]
 
 
 def capture_tensor(source: Union[NodeIo, Node, TensorHolder], index: int = 0) -> NodeIo:
@@ -57,3 +117,123 @@ def ensure_pattern(pattern_or_graph: Union[Pattern, Graph]) -> Pattern:
     if isinstance(pattern_or_graph, Pattern):
         return pattern_or_graph
     raise TypeError("PatternFusionPass.patterns must return Pattern or Graph objects")
+
+
+def _adapt_expression_patterns(method: Callable[..., object]) -> Callable[..., object]:
+    """Wrap ``patterns(self, inputs)`` into the legacy no-argument hook."""
+
+    if not _is_expression_hook(method):
+        return method
+    _check_required_arg_count(method, min_count=2, max_count=2,
+                              message="Expression-style patterns only supports patterns(self, inputs)")
+
+    @wraps(method)
+    def wrapper(self) -> List[Pattern]:
+        builder = GraphBuilder(_default_graph_name(self, "pattern"))
+        inputs = PatternInputs(builder)
+        result = method(self, inputs)
+        return _build_patterns_from_expression_result(builder, inputs, result)
+
+    return wrapper
+
+
+def _adapt_expression_replacement(method: Callable[..., object]) -> Callable[..., object]:
+    """Wrap ``replacement(self, inputs[, match_result])`` into the legacy hook."""
+
+    if not _is_expression_hook(method):
+        return method
+    _check_required_arg_count(
+        method,
+        min_count=2,
+        max_count=3,
+        message="Expression-style replacement only supports "
+                "replacement(self, inputs) or replacement(self, inputs, match_result)",
+    )
+    accepts_match_result = _positional_arg_count(method) == 3
+
+    @wraps(method)
+    def wrapper(self, match_result: object) -> Graph:
+        builder = GraphBuilder(_default_graph_name(self, "replacement"))
+        inputs = PatternInputs(builder)
+        if accepts_match_result:
+            result = method(self, inputs, match_result)
+        else:
+            result = method(self, inputs)
+        return _build_replacement_from_expression_result(builder, result)
+
+    return wrapper
+
+
+def _is_expression_hook(method: Callable[..., object]) -> bool:
+    positional_params = _positional_params(method)
+    return len(positional_params) >= 2 and positional_params[1].name == "inputs"
+
+
+def _check_required_arg_count(method: Callable[..., object], *, min_count: int,
+                              max_count: int, message: str) -> None:
+    count = _positional_arg_count(method)
+    if count < min_count or count > max_count or _has_required_keyword_only_args(method):
+        raise TypeError(message)
+
+
+def _positional_arg_count(method: Callable[..., object]) -> int:
+    return len(_positional_params(method))
+
+
+def _positional_params(method: Callable[..., object]) -> List[inspect.Parameter]:
+    signature = inspect.signature(method)
+    return [
+        param for param in signature.parameters.values()
+        if param.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    ]
+
+
+def _has_required_keyword_only_args(method: Callable[..., object]) -> bool:
+    signature = inspect.signature(method)
+    return any(
+        param.kind == inspect.Parameter.KEYWORD_ONLY and param.default is inspect.Parameter.empty
+        for param in signature.parameters.values()
+    )
+
+
+def _default_graph_name(instance: object, suffix: str) -> str:
+    return f"{instance.__class__.__name__}_{suffix}"
+
+
+def _build_patterns_from_expression_result(builder: GraphBuilder, inputs: PatternInputs,
+                                           result: object) -> List[Pattern]:
+    if _is_pattern_or_graph(result):
+        return [ensure_pattern(result)]
+    if isinstance(result, (list, tuple)) and result and all(_is_pattern_or_graph(item) for item in result):
+        raise TypeError(
+            "Expression-style patterns(self, inputs) supports a single pattern only. "
+            "For multiple patterns, use the legacy patterns(self) form and return a list of Pattern or Graph objects."
+        )
+
+    graph = builder.build_and_reset(_normalize_tensor_outputs(result, "patterns"))
+    pattern = create_pattern(graph)
+    for input_tensor in inputs.created():
+        pattern.capture_tensor(capture_tensor(input_tensor))
+    return [pattern]
+
+
+def _build_replacement_from_expression_result(builder: GraphBuilder, result: object) -> Graph:
+    if isinstance(result, Graph):
+        return result
+    return builder.build_and_reset(_normalize_tensor_outputs(result, "replacement"))
+
+
+def _normalize_tensor_outputs(result: object, hook_name: str) -> List[TensorHolder]:
+    if isinstance(result, TensorHolder):
+        return [result]
+    if isinstance(result, tuple):
+        result = list(result)
+    if isinstance(result, list) and result and all(isinstance(item, TensorHolder) for item in result):
+        return result
+    raise TypeError(
+        f"Expression-style {hook_name} must return a TensorHolder or a non-empty list/tuple of TensorHolder"
+    )
+
+
+def _is_pattern_or_graph(result: object) -> bool:
+    return isinstance(result, (Pattern, Graph))
