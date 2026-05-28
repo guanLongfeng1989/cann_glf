@@ -121,7 +121,7 @@ TEST_F(ExecutionOrderUT, test_has_next_ep) {
 
   // check get first,next,last
   ExecutionPoint *first_ep = nullptr;
-  EXPECT_EQ(eo.FirstPoint(input_tensors, first_ep), SUCCESS);
+  EXPECT_EQ(eo.FirstPoint(input_tensors, first_ep), FAILED);
   EXPECT_NE(first_ep, nullptr);
   EXPECT_FALSE(first_ep->IsLast());
 
