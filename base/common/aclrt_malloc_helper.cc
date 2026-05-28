@@ -101,6 +101,7 @@ aclError HandleDevice(void **ptr, size_t size, uint16_t module_id, aclrtMemMallo
   cfg.attrs = &attr;
   cfg.numAttrs = 1UL;
   const aclError ret = aclrtMallocWithCfg(ptr, size, policy, &cfg);
+  GELOGI("XXXXXXXLUZHIHONGXXXXXXXXX");
   if (ret != ACL_SUCCESS) {
     *ptr = nullptr;
     GELOGE(FAILED, "[Call][aclrtMallocWithCfg] failed, size: %zu, policy: %d, ret: %d", size,
@@ -225,7 +226,7 @@ aclError AclrtMalloc(void **ptr, size_t size, rtMemType_t mem_type, uint16_t mod
       // Host memory: use host allocation API.
       {RT_MEMORY_HOST, {ACL_MEM_TYPE_HIGH_BAND_WIDTH, &HandleHost}},
       // HBM and default device memory: high bandwidth.
-      {RT_MEMORY_HBM, {ACL_MEM_TYPE_HIGH_BAND_WIDTH, &HandleDevice}},
+      {RT_MEMORY_HBM, {ACL_MEM_MALLOC_HUGE_ONLY, &HandleDevice}},
       {RT_MEMORY_DEFAULT, {ACL_MEM_TYPE_HIGH_BAND_WIDTH, &HandleDevice}},
       {RT_MEMORY_RDMA_HBM, {ACL_MEM_TYPE_HIGH_BAND_WIDTH, &HandleDevice}},
       {RT_MEMORY_SPM, {ACL_MEM_TYPE_HIGH_BAND_WIDTH, &HandleDevice}},
