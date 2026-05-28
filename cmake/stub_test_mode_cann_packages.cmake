@@ -12,7 +12,6 @@
 # todo 整改后，gcov模式下不需要打桩的package,挪到`find_common_cann_packages`中
 if (GE_DT)
     message(STATUS "GE DT mode")
-    include(cmake/create_headers.cmake)
     find_package_if_target_not_exists(datagw MODULE REQUIRED)
     find_package_if_target_not_exists(error_manager MODULE REQUIRED)
     find_cann_package(cce MODULE REQUIRED)
