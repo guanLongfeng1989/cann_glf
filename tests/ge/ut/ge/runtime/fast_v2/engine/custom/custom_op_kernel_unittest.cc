@@ -290,7 +290,7 @@ TEST_F(CustomNodeKernelUT, find_custom_op_does_not_fallback_to_global_registry) 
   ASSERT_NE(find_func->run_func(run_context), GRAPH_SUCCESS);
 }
 
-TEST_F(CustomNodeKernelUT, find_custom_op_uses_global_factory_when_model_registry_disabled) {
+TEST_F(CustomNodeKernelUT, find_custom_op_uses_global_registry) {
   const std::string node_type = "OnlineGlobalCustomOpForRt2";
   ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(node_type.c_str(), []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<TestRegistryOnlyCustomOp>();
@@ -300,7 +300,7 @@ TEST_F(CustomNodeKernelUT, find_custom_op_uses_global_factory_when_model_registr
 
   auto run_context = BuildKernelRunContext(3, 1);
   run_context.value_holder[0].Set(const_cast<char *>(node_type.c_str()), nullptr);
-  run_context.value_holder[1].Set(nullptr, nullptr);
+  run_context.value_holder[1].Set(CustomOpFactory::GetGlobalRegistryPtr().get(), nullptr);
   run_context.value_holder[2].Set((void *)0, nullptr);
 
   auto find_func = KernelRegistry::GetInstance().FindKernelFuncs("FindCustomOp");
