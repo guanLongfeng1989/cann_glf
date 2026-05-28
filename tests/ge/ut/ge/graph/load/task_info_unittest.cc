@@ -48,7 +48,7 @@ TEST_F(TaskInfoUT, CustomTaskInfoDistributeDoesNotFallbackToGlobalRegistry) {
   EXPECT_NE(task_info.Distribute(), GRAPH_SUCCESS);
 }
 
-TEST_F(TaskInfoUT, CustomTaskInfoDistributeUsesGlobalFactoryWhenModelRegistryDisabled) {
+TEST_F(TaskInfoUT, CustomTaskInfoDistributeUsesGlobalRegistry) {
   const std::string op_type = "OnlineGlobalCustomTaskOp";
   ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(), []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<TaskInfoRegistryOnlyCustomOp>();
@@ -57,6 +57,7 @@ TEST_F(TaskInfoUT, CustomTaskInfoDistributeUsesGlobalFactoryWhenModelRegistryDis
   ASSERT_NE(global_op, nullptr);
 
   DavinciModel davinci_model(0, nullptr);
+  davinci_model.SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
   auto op_desc = MakeShared<OpDesc>("custom_task_online", op_type);
 
   CustomTaskInfo task_info;
