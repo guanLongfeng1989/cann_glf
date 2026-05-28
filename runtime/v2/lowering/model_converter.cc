@@ -542,7 +542,7 @@ ge::ExecuteGraphPtr ModelConverter::ConvertGeModelToExecuteGraph(const ge::GeRoo
   if (flatten_graph == nullptr) {
     GE_ASSERT_GRAPH_SUCCESS(ReadInCompileResults(root_graph, root_model, nodes_to_task_defs, graph_to_static_models));
     InitConstWeights(root_model, require_weight_size);
-    flatten_graph = GraphUnfolder::IsGraphNeedUnfold(root_graph) ? GraphUnfolder::FlattenComputeGraph(root_graph) : root_graph;
+    flatten_graph = GraphUnfolder::IsGraphNeedUnfold(root_graph) ? FlattenComputeGraph(root_graph) : root_graph;
     GE_ASSERT_NOTNULL(flatten_graph);
     GE_ASSERT_GRAPH_SUCCESS(ge::RecoverIrDefinitions(flatten_graph), "Failed to recover ir definitions");
     root_model->SetFlattenGraph(flatten_graph);
