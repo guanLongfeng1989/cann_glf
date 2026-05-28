@@ -9331,7 +9331,7 @@ Status DavinciModel::SetStreamPriority(const int32_t priority) {
     return SUCCESS;
   }
   for (size_t i = 0; i < streams.size(); ++i) {
-    GELOGI("[SetStreamPriority] Setting priority=%d on stream[%zu/%zu]", priority, i + 1, streams.size());
+    GELOGI("[SetStreamPriority] Setting priority=%d on stream[%zu/%zu] stream=%d", priority, i + 1, streams.size(), *(uint32_t *)streams[i]);
     aclrtStreamAttrValue attr_value = {};
     attr_value.streamPriority = static_cast<uint32_t>(priority);
     aclError acl_ret = aclrtSetStreamAttribute(streams[i], ACL_STREAM_ATTR_PRIORITY, &attr_value);
