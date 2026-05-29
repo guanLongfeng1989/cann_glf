@@ -506,6 +506,35 @@ class TestModelCustomOpsHelper : public testing::Test {
     g_fake_so_b = FakeSoCreatorsForSt{};
     MmpaStub::GetInstance().Reset();
   }
+
+  void RunInvalidCreatorTests(const std::shared_ptr<CustomOpRegistry> &registry,
+                             const std::vector<CustomOpSoHandlePtr> &so_handles) {
+    const std::vector<CustomOpTypeToCreator> invalid_creators = {
+        MakeCreatorForSt(nullptr, CreateBuilderPullOpA),
+        MakeCreatorForSt("", CreateBuilderPullOpA),
+        MakeCreatorForSt(kBuilderPullOpA, nullptr),
+        CustomOpTypeToCreator{sizeof(CustomOpTypeToCreator) - 1U, kBuilderPullOpA, CreateBuilderPullOpA}};
+    for (const auto &invalid_creator : invalid_creators) {
+      g_fake_so_a = FakeSoCreatorsForSt{};
+      g_fake_so_a.creators = {invalid_creator};
+      EXPECT_NE(CustomOpRegistryBuilder::AddCreatorsFromSoHandles(so_handles, registry, ResolveFakeSymbolsForSt),
+                SUCCESS);
+      EXPECT_FALSE(registry->HasCreator(kBuilderPullOpA));
+    }
+  }
+
+  void RunDuplicateHandleTest(const std::shared_ptr<CustomOpRegistry> &registry) {
+    g_fake_so_a = FakeSoCreatorsForSt{};
+    g_fake_so_b = FakeSoCreatorsForSt{};
+    g_fake_so_a.creators = {MakeCreatorForSt(kBuilderPullOpA, CreateBuilderPullOpA)};
+    g_fake_so_b.creators = {MakeCreatorForSt(kBuilderPullOpA, CreateBuilderPullOpB)};
+    std::vector<CustomOpSoHandlePtr> duplicate_handles = {
+        MakeFakeSoHandleForSt(reinterpret_cast<void *>(0xA001U), "fake_a"),
+        MakeFakeSoHandleForSt(reinterpret_cast<void *>(0xB001U), "fake_b")};
+    EXPECT_NE(CustomOpRegistryBuilder::AddCreatorsFromSoHandles(duplicate_handles, registry, ResolveFakeSymbolsForSt),
+              SUCCESS);
+    EXPECT_FALSE(registry->HasCreator(kBuilderPullOpA));
+  }
 };
 
 TEST_F(TestModelCustomOpsHelper, pull_registry_c_abi_returns_registered_local_creators) {
@@ -574,29 +603,8 @@ TEST_F(TestModelCustomOpsHelper, custom_op_registry_builder_covers_pull_creator_
             SUCCESS);
   EXPECT_FALSE(registry->HasCreator(kBuilderPullOpA));
 
-  const std::vector<CustomOpTypeToCreator> invalid_creators = {
-      MakeCreatorForSt(nullptr, CreateBuilderPullOpA),
-      MakeCreatorForSt("", CreateBuilderPullOpA),
-      MakeCreatorForSt(kBuilderPullOpA, nullptr),
-      CustomOpTypeToCreator{sizeof(CustomOpTypeToCreator) - 1U, kBuilderPullOpA, CreateBuilderPullOpA}};
-  for (const auto &invalid_creator : invalid_creators) {
-    g_fake_so_a = FakeSoCreatorsForSt{};
-    g_fake_so_a.creators = {invalid_creator};
-    EXPECT_NE(CustomOpRegistryBuilder::AddCreatorsFromSoHandles(so_handles, registry, ResolveFakeSymbolsForSt),
-              SUCCESS);
-    EXPECT_FALSE(registry->HasCreator(kBuilderPullOpA));
-  }
-
-  g_fake_so_a = FakeSoCreatorsForSt{};
-  g_fake_so_b = FakeSoCreatorsForSt{};
-  g_fake_so_a.creators = {MakeCreatorForSt(kBuilderPullOpA, CreateBuilderPullOpA)};
-  g_fake_so_b.creators = {MakeCreatorForSt(kBuilderPullOpA, CreateBuilderPullOpB)};
-  std::vector<CustomOpSoHandlePtr> duplicate_handles = {
-      MakeFakeSoHandleForSt(reinterpret_cast<void *>(0xA001U), "fake_a"),
-      MakeFakeSoHandleForSt(reinterpret_cast<void *>(0xB001U), "fake_b")};
-  EXPECT_NE(CustomOpRegistryBuilder::AddCreatorsFromSoHandles(duplicate_handles, registry, ResolveFakeSymbolsForSt),
-            SUCCESS);
-  EXPECT_FALSE(registry->HasCreator(kBuilderPullOpA));
+  RunInvalidCreatorTests(registry, so_handles);
+  RunDuplicateHandleTest(registry);
 
   g_fake_so_a = FakeSoCreatorsForSt{};
   g_fake_so_a.creators = {MakeCreatorForSt(kBuilderPullOpA, CreateBuilderPullOpA),
