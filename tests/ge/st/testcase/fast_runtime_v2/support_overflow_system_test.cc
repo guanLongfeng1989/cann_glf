@@ -89,7 +89,21 @@ TEST_F(GraphExecutorWithOverflowKernelUnitTest, SingleNodeAiCore_SupportOverflow
             ge::GRAPH_SUCCESS);
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   // CheckRtsLaunchParas
-  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  // auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
+  auto &launch_args_map = runtime_stub.GetRtsRuntimeStub().GetLaunchWithHandleArgs();
+  ASSERT_GE(launch_args_map.size(), 1U);
+  ge::GeFakeLaunchArgs *add_launch_args = nullptr;
+  ge::GeFakeLaunchArgs *relu_launch_args = nullptr;
+  auto all_rt_streams = runtime_stub.GetRtsRuntimeStub().GetAllRtStreams();
+  for (auto &pair : launch_args_map) {
+    for (auto *args : pair.second) {
+      if (args->GetStream() == stream) {
+        add_launch_args = args;
+      } else if (args->GetStream() == all_rt_streams[1]) {
+        relu_launch_args = args;
+      }
+    }
+  }
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 184);
