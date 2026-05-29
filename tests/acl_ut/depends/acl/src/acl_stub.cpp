@@ -324,17 +324,9 @@ void MockFunctionTest::ResetToDefaultMock() {
         .WillByDefault([this](void *devPtr) {
           return aclStub::aclrtFree(devPtr);
         });
-    ON_CALL(*this, aclrtFree)
-        .WillByDefault([this](void *devPtr) {
-          return aclStub::aclrtFree(devPtr);
-        });
     ON_CALL(*this, aclCreateDataBuffer)
         .WillByDefault([this](void *data, size_t size) {
           return aclStub::aclCreateDataBuffer(data, size);
-        });
-    ON_CALL(*this, aclGetDataBufferAddr)
-        .WillByDefault([this](const aclDataBuffer *dataBuffer) {
-          return aclStub::aclGetDataBufferAddr(dataBuffer);
         });
     ON_CALL(*this, aclGetDataBufferAddr)
         .WillByDefault([this](const aclDataBuffer *dataBuffer) {
