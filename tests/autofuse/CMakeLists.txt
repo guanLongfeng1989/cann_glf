@@ -54,26 +54,9 @@ endif ()
 
 if (NOT DEFINED CMAKE_MODULE_PATH)
     set(CMAKE_MODULE_PATH
-            ${CANN_3RD_LIB_PATH}/cmake/modules
             ${GE_METADEF_DIR}/cmake/modules
-            ${CODE_ROOT_DIR}/cmake/third_party/scripts/modules
     )
 endif()
-
-if (NOT DEFINED CMAKE_PREFIX_PATH)
-    set(CMAKE_PREFIX_PATH
-        ${CANN_3RD_LIB_PATH}/protoc
-        ${CANN_3RD_LIB_PATH}/lib_cache/grpc
-        ${CANN_3RD_LIB_PATH}/protobuf_static
-        ${CANN_3RD_LIB_PATH}/ascend_protobuf
-        ${CANN_3RD_LIB_PATH}/ascend_protobuf_static
-        ${CANN_3RD_LIB_PATH}/lib_cache/gtest_shared/lib64/cmake/GTest
-        ${CANN_3RD_LIB_PATH}/lib_cache/benchmark
-        ${CANN_3RD_LIB_PATH}/lib_cache/symengine/lib/cmake/symengine
-        ${CANN_3RD_LIB_PATH}/lib_cache/boost/lib/cmake/Boost-1.87.0
-    )
-endif()
-
 
 link_directories(${ASCEND_ROOT}/lib64)
 include_directories(${AIR_CODE_DIR}/inc)
