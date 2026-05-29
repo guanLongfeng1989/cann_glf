@@ -96,7 +96,6 @@ elseif(CMAKE_BUILD_COMPONENT STREQUAL "ge-executor")
         third_party_json
         protobuf_host_static_build
         protobuf_host_build
-        openssl_project
         protoc_grpc_build
         zlib_bin_build
         third_party_boost
