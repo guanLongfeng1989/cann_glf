@@ -863,7 +863,9 @@ TEST_F(ModelHelperTest, SaveAutofuseSoRepackPathPreservesSoBins) {
 
   auto graph = ShareGraph::AutoFuseNodeGraph();
   ASSERT_NE(graph, nullptr);
-  auto autofuse_stub = EnvPath().GetOrCreateCaseTmpPath("autofuse_repack") + "/libautofuse_stub.so";
+  auto om_path = PathJoin(GetRunPath().c_str(), "temp");
+  Mkdir(om_path.c_str());
+  auto autofuse_stub = PathJoin(om_path.c_str(), "libautofuse_stub.so");
   std::ofstream(autofuse_stub) << "autofuse_bin";
   for (auto n : graph->GetAllNodesPtr()) {
     (void)ge::AttrUtils::SetStr(n->GetOpDesc(), "bin_file_path", autofuse_stub);
@@ -878,13 +880,16 @@ TEST_F(ModelHelperTest, SaveAutofuseSoRepackPathPreservesSoBins) {
   env_options["ge.host_env_cpu"] = "x86_64";
   (void)GetThreadLocalContext().SetGlobalOption(env_options);
 
-  std::string output = "autofuse_repack.om";
+  dlog_setlevel(-1, 0, 0);
+
+  om_path = PathJoin(om_path.c_str(), "autofuse_repack");
+  std::string output = om_path + ".om";
   ModelBufferData first;
   ModelHelper helper;
   helper.SetSaveMode(true);
   Status ret = helper.SaveToOmRootModel(ge_root_model, output, first, false);
   EXPECT_EQ(ret, SUCCESS);
-  EXPECT_EQ(IsFile(output.c_str()), true);
+  EXPECT_EQ(IsFile((om_path + ".om").c_str()), true);
 
   std::unique_ptr<uint8_t[]> file_data;
   uint64_t file_size = 0U;
@@ -911,6 +916,7 @@ TEST_F(ModelHelperTest, SaveAutofuseSoRepackPathPreservesSoBins) {
   for (const auto &path : paths) {
     ge::PathUtils::RemoveDirectories(path);
   }
+  dlog_setlevel(-1, 3, 0);
 }
 
 }  // namespace ge
