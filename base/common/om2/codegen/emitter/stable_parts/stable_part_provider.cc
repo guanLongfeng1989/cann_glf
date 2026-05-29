@@ -515,7 +515,7 @@ Status ResolveStablePart(StablePartId id, std::string &output) {
           "  const char *op_name;\n"
           "  const char *op_type;\n"
           "  OpDispatchType dispatch_type;\n"
-          "  uint32_t op_idx;\n"
+          "  int32_t op_idx;\n"
           "  uint32_t stream_id;\n"
           "  uint32_t args_idx;\n"
           "  uint32_t func_idx;\n"
