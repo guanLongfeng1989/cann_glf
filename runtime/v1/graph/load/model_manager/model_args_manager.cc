@@ -746,7 +746,7 @@ void ModelArgsManager::GenModelArgsAaddrAfterDistributed() {
   // 1、地址刷新算子已加载
   // 2、只有一个placememt需要刷新且placememt有效(即只kernel launch一次算子)
   if (func_handle_ != nullptr && model_args_.size() == 1 &&
-      op_refresh_placement_ == ArgsPlacement::kArgsPlacementHbm && !has_need_reserve_args_table_) {
+      op_refresh_placement_ == ArgsPlacement::kArgsPlacementHbm && !has_reserve_args_table_) {
     uint64_t offset_num = (model_args_len_[0] - host_input_partition_len_) / sizeof(uint64_t) ;
     // args table表的长度在这边扩展
     if (offset_num > 0 && GenKernelLaunchArgs(offset_num) == SUCCESS &&
@@ -916,7 +916,7 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
     up_ = ((model_io_hit_count_ == 0U) && (up_ == kUpdateModelIo)) ? kNoNeedUpdate : up_;
 
     // Mode B: Trigger UpdateHostArgs for custom operators when I/O addresses change
-    if (has_need_reserve_args_table_) {
+    if (has_reserve_args_table_) {
       auto it = custom_op_policies_to_task_infos_.find(up_);
       if (it != custom_op_policies_to_task_infos_.end()) {
         for (TaskInfo* task_info : it->second) {
@@ -1071,7 +1071,7 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
       }
     }
 
-    if (has_need_reserve_args_table_) {
+    if (has_reserve_args_table_) {
       auto it = extra_policy_to_update_datas_.find(up_);
       if (it != extra_policy_to_update_datas_.end()) {
         for (auto &update_data : it->second) {
@@ -1211,7 +1211,7 @@ Status ModelArgsManager::AllocModelArgs(const ModelArgsLayoutPlannedResult &layo
     }
 
     const size_t built_in_len = static_cast<size_t>(len);
-    const size_t reserved_len = has_need_reserve_args_table_ ? reserved_segments_[pli].total_size : 0UL;
+    const size_t reserved_len = has_reserve_args_table_ ? reserved_segments_[pli].total_size : 0UL;
 
     if ((built_in_len == 0UL) && (reserved_len == 0UL)) {
       continue;
@@ -1408,9 +1408,11 @@ Status ModelArgsManager::ConstructUpdateData(const TaskNodeMap &task_node_map,
       const auto ret = ConstructH2DCopyParams(model_arg, static_cast<UpdatePolicy>(i), cp_arg);
       if (ret == GE_GRAPH_GRAPH_NOT_EXIST) {
         continue;
+      } else if (ret == SUCCESS) {
+        model_update_data->h2d_copy_datas.emplace_back(cp_arg);
+      } else {
+        return ret;
       }
-      GE_ASSERT_SUCCESS(ret);
-      model_update_data->h2d_copy_datas.emplace_back(cp_arg);
     }
   }
 
@@ -1672,7 +1674,7 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
   const size_t task_size = static_cast<size_t>(model_task_def.task_size());
   task_list_ptr_->resize(task_size);
 
-  has_need_reserve_args_table_ = false;
+  has_reserve_args_table_ = false;
   for (size_t i = 0UL; i < static_cast<size_t>(ArgsPlacement::kEnd); ++i) {
     reserved_segments_[i].total_size = 0UL;
     reserved_segments_[i].start_offset = 0UL;
@@ -1701,7 +1703,7 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
 
       // 需要地址刷新的自定义算子预留内存，在MallocReadOnlyDevArgs流程里使用
       if (task_info->NeedReserveArgsTable()) {
-        has_need_reserve_args_table_ = true;
+        has_reserve_args_table_ = true;
         const size_t input_count = op_desc->GetInputsSize();
         const size_t output_count = op_desc->GetOutputsSize();
         const size_t args_size = (input_count + output_count + kArgsReserved) * kArgsFieldSize;
@@ -1721,7 +1723,7 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
     GELOGW("There no args need be managed in model");
   }
 
-  if (has_need_reserve_args_table_) {
+  if (has_reserve_args_table_) {
     GELOGI("[ModelArgsManager] Detected args refresh custom op");
   }
   return SUCCESS;
@@ -2031,7 +2033,7 @@ Status ModelArgsManager::IntegrateExtraUpdateDatas(
 }
 
 Status ModelArgsManager::IntegrateCustomOpArgs() {
-  if (task_list_ptr_ == nullptr || !has_need_reserve_args_table_) {
+  if (task_list_ptr_ == nullptr || !has_reserve_args_table_) {
     return SUCCESS;
   }
 

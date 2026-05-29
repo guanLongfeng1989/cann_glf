@@ -419,7 +419,7 @@ class ModelArgsManager {
   std::unordered_map<size_t, SmallVector<UpdatePolicy, kUpdatePolicyEnd>> custom_op_task_to_policies_;
 
   // 是否有需要预留args表的自定义算子(NeedReserveArgsTable为true)
-  bool has_need_reserve_args_table_ = false;
+  bool has_reserve_args_table_ = false;
 
   // Reserved segment info (by placement)
   std::array<ReservedSegmentInfo, static_cast<size_t>(ArgsPlacement::kEnd)> reserved_segments_;

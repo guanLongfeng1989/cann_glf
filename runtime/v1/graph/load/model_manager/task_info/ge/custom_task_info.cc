@@ -297,7 +297,8 @@ Status CustomTaskInfo::Distribute() {
 
   GE_ASSERT_SUCCESS(ConstructCustomKernelContextInputsOutputs(op_desc_, inputs_holder_, outputs_holder_));
 
-  args_handler_ = std::make_unique<SinkOpArgsHandler>(this);
+  args_handler_ = ge::ComGraphMakeUnique<SinkOpArgsHandler>(this);
+  GE_ASSERT_NOTNULL(args_handler_);
   std::vector<void*> additional_inputs = {sink_only_allocator_.get(), stream_, args_handler_.get()};
 
   std::vector<void*> additional_outputs;
@@ -361,7 +362,7 @@ const gert::KernelArgs* CustomTaskInfo::MallocReadOnlyDevArgsImpl(void *host_arg
     GE_ASSERT_SUCCESS(davinci_model_->AllocateArgsBuffer(
         args_size, args_placement_, result));
 
-    std::memcpy(result.host_addr, host_args, args_size);
+    GE_ASSERT_EOK(memcpy_s(result.host_addr, args_size, host_args, args_size));
 
     gert::KernelArgs host_args_entry;
     host_args_entry.args_data = result.host_addr;
