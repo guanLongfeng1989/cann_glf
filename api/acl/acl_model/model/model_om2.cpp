@@ -163,13 +163,30 @@ aclError Om2GetModelTensorDesc(std::vector<ge::Om2TensorDesc>& inputDesc, std::v
     return ACL_SUCCESS;
 }
 
-aclError Om2UpdateOutputTensorDesc(aclmdlDataset* const & output, std::vector<gert::Tensor>& outputTensor,
-                                   const bool isAsync) {
-    for (size_t i = 0UL; i < output->blobs.size(); ++i) {
-        if (output->blobs[i].tensorDesc != nullptr) {
-            aclDestroyTensorDescImplOm2(output->blobs[i].tensorDesc);
+bool HasInputTensorDesc(const aclmdlDataset* const input) {
+    for (const auto& blob : input->blobs) {
+        if (blob.tensorDesc != nullptr) {
+            return true;
         }
-        output->blobs[i].tensorDesc = aclCreateTensorDescImplOm2(ACL_DT_UNDEFINED, 0, nullptr, ACL_FORMAT_UNDEFINED);
+    }
+    return false;
+}
+
+aclError CreateOm2OutputTensorDescIfNeeded(aclmdlDataset* const output) {
+    for (auto& blob : output->blobs) {
+        if (blob.tensorDesc == nullptr) {
+            blob.tensorDesc = aclCreateTensorDescImplOm2(ACL_DT_UNDEFINED, 0, nullptr, ACL_FORMAT_UNDEFINED);
+            ACL_REQUIRES_NOT_NULL(blob.tensorDesc);
+        }
+    }
+    return ACL_SUCCESS;
+}
+
+aclError Om2UpdateOutputTensorDesc(aclmdlDataset* const & output, std::vector<gert::Tensor>& outputTensor,
+                                   const bool isAsync, const bool dynamicFlag) {
+    ACL_REQUIRES_LE(outputTensor.size(), output->blobs.size());
+    if (dynamicFlag) {
+        ACL_REQUIRES_OK(CreateOm2OutputTensorDescIfNeeded(output));
     }
 
     for (size_t i = 0UL; i < outputTensor.size(); ++i) {
@@ -369,6 +386,7 @@ aclError Om2ModelExecuteCommon(uint32_t modelId, const aclmdlDataset* input, acl
         ACL_LOG_ERROR("input modelId[%u] is invalid, please make sure model has been loaded", modelId);
         return static_cast<aclError>(ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
     }
+    const bool dynamicFlag = HasInputTensorDesc(input);
 
     // Get model description info
     std::vector<ge::Om2TensorDesc> inputDesc;
@@ -412,7 +430,7 @@ aclError Om2ModelExecuteCommon(uint32_t modelId, const aclmdlDataset* input, acl
     }
 
     // Update output tensor descriptions
-    ret = Om2UpdateOutputTensorDesc(output, outputTensor, isAsync);
+    ret = Om2UpdateOutputTensorDesc(output, outputTensor, isAsync, dynamicFlag);
     if (ret != ACL_SUCCESS) {
         ACL_LOG_ERROR("Update output tensors descriptions failed.");
         return ret;
