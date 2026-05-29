@@ -17,8 +17,8 @@
 
 namespace minidag {
 namespace {
-constexpr int32_t maxStreamRollbackThreashold = 0.1;    // 最大流回退到cv/单流状态的阈值
-constexpr int32_t mergeStreamRollbackThreashold = 0.5;  // 合并流回退到cv/单流状态的阈值
+constexpr double maxStreamRollbackThreashold = 0.1;    // 最大流回退到cv/单流状态的阈值
+constexpr double mergeStreamRollbackThreashold = 0.5;  // 合并流回退到cv/单流状态的阈值
 constexpr int32_t kDefaultMaxPhysicalStreams = 8;
 void BuildNodeIdMaps(DAGGraph &graph,
                       std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node,
