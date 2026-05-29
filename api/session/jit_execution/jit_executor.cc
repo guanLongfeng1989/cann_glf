@@ -308,15 +308,15 @@ Status JitExecutor::Execute(UserGraphExecution &&task) {
   auto first_ep = order_.GetFirstPoint();
   std::vector<GeTensor> ge_tensors;
   if (first_ep == nullptr) {
-    std::vector<Tensor> tensors;
-    GE_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToTensor(*task.external_rt_inputs, tensors, true));
-    for (auto &t : tensors) {
-      ge_tensors.emplace_back(TensorAdapter::AsGeTensor(t));
+    for (const auto &rt_tensor : *task.external_rt_inputs) {
+      GeTensor ge_tensor;
+      GE_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor(rt_tensor, ge_tensor));
+      ge_tensors.emplace_back(std::move(ge_tensor));
     }
+    GE_ASSERT_SUCCESS(order_.FirstPoint(ge_tensors, ep));
   } else {
-    GE_ASSERT_SUCCESS(TensorTransUtils::GertTensors2GeTensors(*task.external_rt_inputs, ge_tensors));
+    ep = first_ep;
   }
-  GE_ASSERT_SUCCESS(order_.FirstPoint(ge_tensors, ep));
   GELOGD("Get EP[%ld] of USER_GRAPH[%u]", ep->GetId(), task.user_graph_id);
 
   std::vector<gert::Tensor> tensors0;
