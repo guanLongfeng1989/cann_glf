@@ -99,7 +99,7 @@ endif()
 
 if (ENABLE_ACL_UT)
     include(cmake/intf_pub_linux.cmake)
-    find_package(GTest CONFIG REQUIRED)
+    add_cann_third_party(gtest_shared)
     find_cann_package(securec MODULE REQUIRED)
     add_cann_third_party(json)
     add_subdirectory(tests/acl_ut)
@@ -185,7 +185,7 @@ option(BUILD_OPEN_PROJECT "Enable air compile in opensource." FALSE)
 
 include(cmake/find_3rd_party_packages.cmake)
 if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
-    find_package(GTest CONFIG REQUIRED)
+    add_cann_third_party(gtest_shared)
 endif ()
 
 if(BUILD_PKG_COMPONENT)
