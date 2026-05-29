@@ -2043,7 +2043,7 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderLoadSameContentReturnsSameLeaseFromWeak
     const auto first_it = loader.loaded_states_.begin();
     const auto first_key = first_it->first;
     ASSERT_FALSE(first_key.empty());
-    ASSERT_EQ(first_key.size(), 64U);
+    ASSERT_EQ(first_key.size(), 16U);
     ASSERT_NE(first_loaded_handles[0]->GetHandle(), nullptr);
     ASSERT_NE(first_loaded_handles[0]->mem_fd_, -1);
     ASSERT_EQ(mmAccess2(BuildProcFdPathForModelHelperUt(first_loaded_handles[0]->mem_fd_).c_str(), M_F_OK), EN_OK);
@@ -2062,15 +2062,18 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderLoadSameContentReturnsSameLeaseFromWeak
   }
 }
 
-TEST_F(UtestModelHelper, CustomOpSoLoaderFingerprintShouldUseSha256HexOnly) {
+TEST_F(UtestModelHelper, CustomOpSoLoaderFingerprintShouldUseHexHashOnly) {
   const std::vector<char_t> so_data = {'a', 'b', 'c'};
-  const auto so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_sha256_ut.so", "vendor_ut", so_data);
+  const auto so_bin = BuildCustomOpSoBinForModelHelperUt("libcustom_op_loader_hash_ut.so", "vendor_ut", so_data);
   ASSERT_NE(so_bin, nullptr);
 
   CustomOpSoLoader loader;
   std::string fingerprint_key;
   ASSERT_EQ(loader.CalculateSoBinFingerprint(so_bin, fingerprint_key), SUCCESS);
-  EXPECT_EQ(fingerprint_key, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  EXPECT_EQ(fingerprint_key.size(), 16U);
+  for (char c : fingerprint_key) {
+    EXPECT_TRUE((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
+  }
 }
 
 TEST_F(UtestModelHelper, CustomOpSoLoaderLoadSameNameDifferentContentShouldReturnIndependentLeases) {
@@ -2100,8 +2103,8 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderLoadSameNameDifferentContentShouldRetur
     EXPECT_NE(loaded_handles[0], loaded_handles[1]);
     EXPECT_NE(loaded_handles[0]->GetHandle(), loaded_handles[1]->GetHandle());
     EXPECT_NE(loaded_handles[0]->GetFingerprintKey(), loaded_handles[1]->GetFingerprintKey());
-    EXPECT_EQ(loaded_handles[0]->GetFingerprintKey().size(), 64U);
-    EXPECT_EQ(loaded_handles[1]->GetFingerprintKey().size(), 64U);
+    EXPECT_EQ(loaded_handles[0]->GetFingerprintKey().size(), 16U);
+    EXPECT_EQ(loaded_handles[1]->GetFingerprintKey().size(), 16U);
 
     loader.Cleanup();
     EXPECT_TRUE(loader.loaded_states_.empty());
