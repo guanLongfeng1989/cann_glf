@@ -148,3 +148,5 @@ foreach(dep ${selected_targets})
         message(STATUS "[ThirdPartyLib] add dependence:${dep} ignored.")
     endif()
 endforeach()
+
+install(CODE "message(STATUS \"ThirdParty install completed\")")
