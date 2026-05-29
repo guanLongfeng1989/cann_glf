@@ -2435,11 +2435,6 @@ namespace gert {
 
       return MockFunctionTest::aclStubInstance().GetModelDescInfo(input_desc, output_desc, new_model_desc);
     }
-    ge::Status Om2ModelExecutor::GetModelTensorTemplates(
-        const std::vector<gert::Om2TensorTemplate> *&input_templates,
-        const std::vector<gert::Om2TensorTemplate> *&output_templates) const {
-      return MockFunctionTest::aclStubInstance().GetModelTensorTemplates(input_templates, output_templates);
-    }
     ge::graphStatus Om2ModelExecutor::GetModelAttrs(std::vector<std::string> &dynamic_output_shape) const {
         (void)dynamic_output_shape;
         return ge::GRAPH_SUCCESS;

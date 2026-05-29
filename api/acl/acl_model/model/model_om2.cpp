@@ -97,8 +97,8 @@ const std::unordered_set<aclmdlConfigAttr> kOm2SupportedLoadConfigOpts = {
 
 aclError PrepareOm2Tensor(std::vector<gert::Tensor>& tensor, std::vector<gert::Tensor*>& vec,
                           const size_t inputNum, const aclmdlDataset* const dataset,
-                          const std::vector<gert::Om2TensorTemplate>& tensorTemplates,
-                          const uint32_t modelId, const bool useDatasetShape) {
+                          const std::vector<ge::Om2TensorDesc>& tensorDesc,
+                          const uint32_t modelId) {
     for (size_t i = 0UL; i < inputNum; ++i) {
         const auto dataBuffer = dataset->blobs[i].dataBuf;
         if (dataBuffer == nullptr) {
@@ -109,47 +109,46 @@ aclError PrepareOm2Tensor(std::vector<gert::Tensor>& tensor, std::vector<gert::T
         (void)tensor[i].MutableTensorData().SetAddr(dataBuffer->data, nullptr);
         tensor[i].MutableTensorData().SetSize(dataBuffer->length);
 
-        if (useDatasetShape && (dataset->blobs[i].tensorDesc != nullptr)) {
-            const auto& dims = dataset->blobs[i].tensorDesc->dims;
-            gert::Shape shape;
-            shape.SetDimNum(dims.size());
-            for (size_t j = 0U; j < dims.size(); ++j) {
-                shape.SetDim(j, dims[j]);
-            }
-            tensor[i].MutableOriginShape() = shape;
-            tensor[i].MutableStorageShape() = shape;
-        } else {
-            tensor[i].MutableOriginShape() = tensorTemplates[i].origin_shape;
-            tensor[i].MutableStorageShape() = tensorTemplates[i].storage_shape;
+        // Convert std::vector<int64_t> to gert::Shape
+        const auto& originShapeDims = tensorDesc[i].GetOriginShape();
+        gert::Shape originShape;
+        originShape.SetDimNum(originShapeDims.size());
+        for (size_t j = 0U; j < originShapeDims.size(); ++j) {
+            originShape.SetDim(j, originShapeDims[j]);
         }
+        tensor[i].MutableOriginShape() = originShape;
 
-        tensor[i].SetStorageFormat(tensorTemplates[i].storage_format);
-        tensor[i].SetOriginFormat(tensorTemplates[i].origin_format);
-        tensor[i].SetDataType(tensorTemplates[i].data_type);
+        const auto& storageshapeDims = tensorDesc[i].GetShape();
+        gert::Shape storageShape;
+        storageShape.SetDimNum(storageshapeDims.size());
+        for (size_t j = 0U; j < storageshapeDims.size(); ++j) {
+            storageShape.SetDim(j, storageshapeDims[j]);
+        }
+        tensor[i].MutableStorageShape() = storageShape;
+
+        tensor[i].SetStorageFormat(tensorDesc[i].GetFormat());
+        tensor[i].SetOriginFormat(tensorDesc[i].GetOriginFormat());
+        tensor[i].SetDataType(tensorDesc[i].GetDataType());
         vec[i] = &(tensor[i]);
     }
     return ACL_SUCCESS;
 }
 
-aclError Om2GetModelTensorTemplates(const std::vector<gert::Om2TensorTemplate>*& inputTemplates,
-                                    const std::vector<gert::Om2TensorTemplate>*& outputTemplates,
-                                    size_t& inputNum, size_t& outputNum,
-                                    const std::shared_ptr<gert::Om2ModelExecutor>& executor,
-                                    const aclmdlDataset* const input, const aclmdlDataset* const output,
-                                    const uint32_t modelId) {
-    ge::Status getTemplateRet = executor->GetModelTensorTemplates(inputTemplates, outputTemplates);
-    if (getTemplateRet != ge::SUCCESS) {
-        ACL_LOG_ERROR("[Get][ModelTensorTemplate]Get model tensor template failed, ge result[%u], modelId[%u]",
-                      getTemplateRet, modelId);
-        return ACL_GET_ERRCODE_GE(static_cast<int32_t>(getTemplateRet));
+aclError Om2GetModelTensorDesc(std::vector<ge::Om2TensorDesc>& inputDesc, std::vector<ge::Om2TensorDesc>& outputDesc,
+                               size_t& inputNum, size_t& outputNum,
+                               const std::shared_ptr<gert::Om2ModelExecutor>& executor,
+                               const aclmdlDataset* const input, const aclmdlDataset* const output,
+                               const uint32_t modelId) {
+    ge::Status getDescRet = executor->GetModelDescInfo(inputDesc, outputDesc);
+    if (getDescRet != ge::SUCCESS) {
+        ACL_LOG_ERROR("[Get][ModelDesc]Get model desc info failed, ge result[%u], modelId[%u]", getDescRet, modelId);
+        return ACL_GET_ERRCODE_GE(static_cast<int32_t>(getDescRet));
     }
-    ACL_REQUIRES_NOT_NULL(inputTemplates);
-    ACL_REQUIRES_NOT_NULL(outputTemplates);
 
-    inputNum = inputTemplates->size();
-    outputNum = outputTemplates->size();
+    inputNum = inputDesc.size();
+    outputNum = outputDesc.size();
     ACL_LOG_INFO(
-        "Om2GetModelTensorTemplates get model input num %zu, output num %zu, input blobs num %zu, output blobs num %zu",
+        "Om2GetModelTensorDesc get model input num %zu, output num %zu, input blobs num %zu, output blobs num %zu",
         inputNum, outputNum, input->blobs.size(), output->blobs.size());
     if (input->blobs.size() != inputNum) {
         ACL_LOG_ERROR("Input blobs size mismatch. actual_size[%zu], expected_size[%zu]", input->blobs.size(), inputNum);
@@ -389,22 +388,21 @@ aclError Om2ModelExecuteCommon(uint32_t modelId, const aclmdlDataset* input, acl
     }
     const bool dynamicFlag = HasInputTensorDesc(input);
 
-    // Get model tensor templates
-    const std::vector<gert::Om2TensorTemplate>* inputTemplates = nullptr;
-    const std::vector<gert::Om2TensorTemplate>* outputTemplates = nullptr;
+    // Get model description info
+    std::vector<ge::Om2TensorDesc> inputDesc;
+    std::vector<ge::Om2TensorDesc> outputDesc;
     size_t inputNum = 0;
     size_t outputNum = 0;
-    auto ret = Om2GetModelTensorTemplates(inputTemplates, outputTemplates, inputNum, outputNum,
-                                          executor, input, output, modelId);
+    auto ret = Om2GetModelTensorDesc(inputDesc, outputDesc, inputNum, outputNum, executor, input, output, modelId);
     if (ret != ACL_SUCCESS) {
-        ACL_LOG_ERROR("Get model tensor templates failed.");
+        ACL_LOG_ERROR("Get model TensorDesc failed.");
         return ret;
     }
 
     // Prepare input tensors
     std::vector<gert::Tensor> inputTensor(inputNum);
     std::vector<gert::Tensor*> inputVec(inputNum);
-    ret = PrepareOm2Tensor(inputTensor, inputVec, inputNum, input, *inputTemplates, modelId, true);
+    ret = PrepareOm2Tensor(inputTensor, inputVec, inputNum, input, inputDesc, modelId);
     if (ret != ACL_SUCCESS) {
         ACL_LOG_ERROR("Prepare input tensors failed.");
         return ret;
@@ -413,7 +411,7 @@ aclError Om2ModelExecuteCommon(uint32_t modelId, const aclmdlDataset* input, acl
     // Prepare output tensors
     std::vector<gert::Tensor> outputTensor(outputNum);
     std::vector<gert::Tensor*> outputVec(outputNum);
-    ret = PrepareOm2Tensor(outputTensor, outputVec, outputNum, output, *outputTemplates, modelId, false);
+    ret = PrepareOm2Tensor(outputTensor, outputVec, outputNum, output, outputDesc, modelId);
     if (ret != ACL_SUCCESS) {
         ACL_LOG_ERROR("Prepare output tensors failed.");
         return ret;

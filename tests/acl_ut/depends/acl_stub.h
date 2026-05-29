@@ -459,9 +459,6 @@ public:
                                               std::vector<ge::TensorDesc> &output_desc, bool new_model_desc));
     MOCK_METHOD3(GetModelDescInfo, ge::Status(std::vector<ge::Om2TensorDesc> &input_desc,
                                               std::vector<ge::Om2TensorDesc> &output_desc, bool new_model_desc));
-    MOCK_METHOD2(GetModelTensorTemplates,
-                 ge::Status(const std::vector<gert::Om2TensorTemplate> *&input_templates,
-                            const std::vector<gert::Om2TensorTemplate> *&output_templates));
 
     // fe function
     MOCK_METHOD0(InitializePlatformInfo, uint32_t());

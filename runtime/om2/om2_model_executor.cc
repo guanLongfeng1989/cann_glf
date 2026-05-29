@@ -71,8 +71,6 @@ struct ModelDescCache {
   std::vector<ge::Om2TensorDesc> output_desc;
   std::vector<ge::Om2TensorDesc> input_desc_v2;
   std::vector<ge::Om2TensorDesc> output_desc_v2;
-  std::vector<gert::Om2TensorTemplate> input_templates;
-  std::vector<gert::Om2TensorTemplate> output_templates;
   bool initialized = false;
 };
 
@@ -170,34 +168,6 @@ ge::Status SetTensorDesc(ge::JsonFile::json &tensor_array_json, std::vector<ge::
     tensor_desc_array.emplace_back(tensor_desc);
   }
   return ge::SUCCESS;
-}
-
-gert::Shape MakeGertShape(const std::vector<int64_t> &dims) {
-  gert::Shape shape;
-  shape.SetDimNum(dims.size());
-  for (size_t i = 0U; i < dims.size(); ++i) {
-    shape.SetDim(i, dims[i]);
-  }
-  return shape;
-}
-
-gert::Om2TensorTemplate MakeTensorTemplate(const ge::Om2TensorDesc &tensor_desc) {
-  gert::Om2TensorTemplate tensor_template;
-  tensor_template.origin_shape = MakeGertShape(tensor_desc.GetOriginShape());
-  tensor_template.storage_shape = MakeGertShape(tensor_desc.GetShape());
-  tensor_template.storage_format = tensor_desc.GetFormat();
-  tensor_template.origin_format = tensor_desc.GetOriginFormat();
-  tensor_template.data_type = tensor_desc.GetDataType();
-  return tensor_template;
-}
-
-void BuildTensorTemplates(const std::vector<ge::Om2TensorDesc> &tensor_descs,
-                          std::vector<gert::Om2TensorTemplate> &tensor_templates) {
-  tensor_templates.clear();
-  tensor_templates.reserve(tensor_descs.size());
-  for (const auto &tensor_desc : tensor_descs) {
-    tensor_templates.emplace_back(MakeTensorTemplate(tensor_desc));
-  }
 }
 
 uint64_t GetNextSessionId() {
@@ -641,15 +611,6 @@ class Om2ModelExecutor::Impl {
     return ge::SUCCESS;
   }
 
-  ge::Status GetModelTensorTemplates(const std::vector<gert::Om2TensorTemplate> *&input_templates,
-                                     const std::vector<gert::Om2TensorTemplate> *&output_templates) const {
-    GE_ASSERT_TRUE(has_model_);
-    GE_ASSERT_TRUE(model_desc_cache_.initialized);
-    input_templates = &model_desc_cache_.input_templates;
-    output_templates = &model_desc_cache_.output_templates;
-    return ge::SUCCESS;
-  }
-
   ge::Status GetUserDesignateShapeOrder(std::vector<std::string> &user_designate_shape_order) const {
     GE_ASSERT_TRUE(has_model_);
     GE_ASSERT_SUCCESS(
@@ -721,8 +682,6 @@ class Om2ModelExecutor::Impl {
     GE_ASSERT_TRUE(run_model_info_.model_meta_json.Get("outputs", outputs));
     GE_ASSERT_SUCCESS(SetTensorDesc(outputs, cache.output_desc));
     cache.output_desc_v2 = cache.output_desc;
-    BuildTensorTemplates(cache.input_desc, cache.input_templates);
-    BuildTensorTemplates(cache.output_desc, cache.output_templates);
     cache.initialized = true;
     model_desc_cache_ = std::move(cache);
     return ge::SUCCESS;
@@ -885,12 +844,6 @@ ge::Status Om2ModelExecutor::RunAsync(void *const stream, std::vector<gert::Tens
 ge::Status Om2ModelExecutor::GetModelDescInfo(std::vector<ge::Om2TensorDesc> &input_desc,
                                               std::vector<ge::Om2TensorDesc> &output_desc, bool new_model_desc) const {
   return impl_->GetModelDescInfo(input_desc, output_desc, new_model_desc);
-}
-
-ge::Status Om2ModelExecutor::GetModelTensorTemplates(
-    const std::vector<gert::Om2TensorTemplate> *&input_templates,
-    const std::vector<gert::Om2TensorTemplate> *&output_templates) const {
-  return impl_->GetModelTensorTemplates(input_templates, output_templates);
 }
 
 ge::Status Om2ModelExecutor::GetModelAttrs(std::vector<std::string> &dynamic_output_shape) const {
