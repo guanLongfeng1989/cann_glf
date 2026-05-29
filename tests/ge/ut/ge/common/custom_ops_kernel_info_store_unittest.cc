@@ -1,22 +1,27 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
+
 
 #include <gtest/gtest.h>
 #include <memory>
 #include <string>
 
 #include "engines/custom_engine/custom_ops_kernel_info_store.h"
+#include "engines/custom_engine/custom_graph_optimizer.h"
 #include "graph/custom_op_factory.h"
 #include "graph/ascend_string.h"
+#include "graph/compute_graph.h"
 #include "graph/op_desc.h"
 #include "graph/custom_op.h"
+#include "debug/ge_util.h"
 
 namespace ge {
 namespace custom {
@@ -28,6 +33,33 @@ class MockCustomOp : public EagerExecuteOp {
     return GRAPH_SUCCESS;
   }
 };
+
+class MockCompilableCustomOp : public EagerExecuteOp, public CompilableOp {
+ public:
+  graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
+    (void)ctx;
+    return GRAPH_SUCCESS;
+  }
+
+  graphStatus Compile(gert::OpCompileContext *ctx) override {
+    (void)ctx;
+    ++compile_count_;
+    return GRAPH_SUCCESS;
+  }
+
+  static void ResetCompileCount() {
+    compile_count_ = 0;
+  }
+
+  static int32_t GetCompileCount() {
+    return compile_count_;
+  }
+
+ private:
+  static int32_t compile_count_;
+};
+
+int32_t MockCompilableCustomOp::compile_count_ = 0;
 
 class UtestCustomOpsKernelInfoStore : public testing::Test {
  protected:
@@ -128,6 +160,29 @@ TEST_F(UtestCustomOpsKernelInfoStore, ThreadSafety) {
   store.GetAllOpsKernelInfo(infos2);
   
   EXPECT_EQ(infos1.size(), infos2.size());
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, CustomGraphOptimizerCompileRunsBeforeBuildOnly) {
+  const std::string kTestOpType = "TestCompilableOp_CompileBeforeBuildOnly";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockCompilableCustomOp>();
+  };
+  const auto register_ret = CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator);
+  EXPECT_TRUE((register_ret == GRAPH_SUCCESS) || (register_ret == GRAPH_FAILED));
+
+  auto graph = ComGraphMakeShared<ComputeGraph>("custom_compile_hook_graph");
+  ASSERT_NE(graph, nullptr);
+  auto op_desc = ComGraphMakeShared<OpDesc>("custom_compile_hook_node", kTestOpType);
+  ASSERT_NE(op_desc, nullptr);
+  ASSERT_NE(graph->AddNode(op_desc), nullptr);
+
+  MockCompilableCustomOp::ResetCompileCount();
+  CustomGraphOptimizer optimizer;
+  EXPECT_EQ(optimizer.OptimizeSubgraphPostProc(*graph), SUCCESS);
+  EXPECT_EQ(MockCompilableCustomOp::GetCompileCount(), 0);
+
+  EXPECT_EQ(optimizer.OptimizeGraphBeforeBuild(*graph), SUCCESS);
+  EXPECT_EQ(MockCompilableCustomOp::GetCompileCount(), 1);
 }
 
 }  // namespace custom
