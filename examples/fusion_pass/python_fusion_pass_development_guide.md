@@ -138,7 +138,7 @@ def matmul_add(self, inputs):
 
 - `inputs[i]` 会按需创建第 `i` 个输入。
 - `inputs[:N]` 用于显式声明连续的多个输入。
-- 已访问的外部输入会按输入序号自动 capture。以上例为例，`a/b/c` 会分别作为第 0/1/2 个 captured tensor 出现在 `match_result` 中。
+- `@pattern` 会自动 capture 已访问的外部输入和返回的 pattern 输出。capture 顺序固定为：先按输入序号 capture 外部输入，再按 `return` 结构顺序 capture pattern 输出。以上例为例，`a/b/c` 会分别作为第 0/1/2 个 captured tensor，`MatMul(a, b) + c` 的输出会作为第 3 个 captured tensor 出现在 `match_result` 中。
 - 不要直接遍历 `inputs`，因为输入个数不是预先固定的。
 - 一个 `@pattern` 方法只表示一个 pattern。
 - 多个拓扑要写多个 `@pattern` 方法。
@@ -156,7 +156,7 @@ def meet_requirements(self, match_result):
     return False
 ```
 
-`match_result` 是这次匹配的结果。它可以拿到命中的真实节点，也可以拿到 pattern 中捕获的 Tensor。使用 `@pattern` 时，pattern 中已访问的外部输入会按输入序号自动 capture；中间 Tensor 不会因此自动 capture。
+`match_result` 是这次匹配的结果。它可以拿到命中的真实节点，也可以拿到 pattern 中捕获的 Tensor。使用 `@pattern` 时，pattern 中已访问的外部输入会按输入序号自动 capture，`return` 的 pattern 输出会随后按返回顺序自动 capture；未作为 `return` 输出的中间 Tensor 不会自动 capture。
 
 如果只要拓扑匹配成功就替换，可以不写这个方法；默认返回 `True`。
 
@@ -198,9 +198,9 @@ def replacement(self, inputs, match_result):
 
 ## 4. 什么时候不用 @pattern
 
-`@pattern` 适合大多数常见拓扑，但它有一个明确边界：它会自动 capture 已访问的外部输入，不会自动 capture pattern 内部的中间 Tensor。
+`@pattern` 适合大多数常见拓扑，但它有一个明确边界：它会自动 capture 已访问的外部输入和 `return` 的 pattern 输出，不会自动 capture 未作为输出返回的中间 Tensor。
 
-如果 `meet_requirements` 或 `replacement` 需要读取 `MatMul` 输出、`Add` 输出这类中间 Tensor，就不要使用 `@pattern`。此时应显式创建 pattern graph，再调用 `Pattern.capture_tensor` 标记需要读取的中间 Tensor。
+如果 `meet_requirements` 或 `replacement` 需要读取未作为 `return` 输出的中间 Tensor，例如 `MatMul` 输出，就不要使用 `@pattern`。此时应显式创建 pattern graph，再调用 `Pattern.capture_tensor` 标记需要读取的中间 Tensor。若只需要读取 `return` 返回的最终输出，例如 `Add` 输出，继续使用 `@pattern` 即可。
 
 这种写法更接近 C++：
 

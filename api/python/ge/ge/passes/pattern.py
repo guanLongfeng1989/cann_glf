@@ -221,10 +221,13 @@ def _build_patterns_from_expression_result(builder: GraphBuilder, inputs: Patter
             "For multiple patterns, declare several @pattern methods or use legacy patterns(self)."
         )
 
-    graph = builder.build_and_reset(_normalize_tensor_outputs(result, "patterns"))
+    pattern_outputs = _normalize_tensor_outputs(result, "patterns")
+    graph = builder.build_and_reset(pattern_outputs)
     built_pattern = create_pattern(graph)
     for input_tensor in inputs.created():
         built_pattern.capture_tensor(input_tensor)
+    for output_tensor in pattern_outputs:
+        built_pattern.capture_tensor(output_tensor)
     return [built_pattern]
 
 

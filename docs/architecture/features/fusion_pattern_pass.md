@@ -187,6 +187,8 @@ Pattern 匹配关注数据拓扑，不适合表达所有图结构。开发时应
 
 这时可以在定义 pattern 时捕获这个 Tensor。匹配成功后，再从 `MatchResult` 中按捕获顺序取回它。
 
+Python `@pattern` 写法会自动捕获已访问的外部输入和 `return` 返回的 pattern 输出；如果要读取未作为输出返回的中间 Tensor，仍需要使用显式构图并调用 `Pattern.capture_tensor`。
+
 典型用途：
 
 - 在 `MeetRequirements` 中检查 dtype、shape、format。

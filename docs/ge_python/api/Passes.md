@@ -138,7 +138,8 @@ def add_zero(self, inputs):
 - `@pattern` 方法只负责声明 pattern，不接收 `match_result`。
 - 多 pattern pass 通过多个 `@pattern` 方法声明，不通过一个方法返回多个 `Pattern` / `Graph`。
 - `inputs` 的输入数量未知，因此不能直接迭代；多输入场景请使用 `inputs[:N]`。
-- Python 层会自动创建 `GraphBuilder`、图输入、图输出，并自动 capture 已访问的 `inputs`。
+- Python 层会自动创建 `GraphBuilder`、图输入、图输出，并自动 capture 已访问的 `inputs` 和 `@pattern` 返回的 pattern 输出。
+- 自动 capture 顺序固定为：先按输入序号 capture 已访问的 `inputs`，再按 `return` 结构顺序 capture pattern 输出。同一个 Tensor 同时作为输入和输出时，会按这两个角色各 capture 一次。
 
 ### meet_requirements() 方法
 
