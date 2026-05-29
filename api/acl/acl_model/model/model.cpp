@@ -1826,7 +1826,10 @@ static aclError AclMdlCheckPriorityGet(void *value, size_t size) {
 }
 
 static aclError AclMdlSetPriority(uint32_t model_id, const void *value, size_t size) {
-  (void)size;
+  if (size != sizeof(int32_t)) {
+    ACL_LOG_ERROR("[SetAttr][Priority] priority valueSize must be sizeof(int32_t), got %zu", size);
+    return ACL_ERROR_INVALID_PARAM;
+  }
   int32_t priority = *static_cast<const int32_t *>(value);
   ge::Status ret = ge::GeExecutor().SetModelStreamPriority(model_id, priority);
   if (ret != ge::SUCCESS) {
@@ -1837,7 +1840,10 @@ static aclError AclMdlSetPriority(uint32_t model_id, const void *value, size_t s
 }
 
 static aclError AclMdlGetPriority(uint32_t model_id, void *value, size_t size) {
-  (void)size;
+  if (size != sizeof(int32_t)) {
+    ACL_LOG_ERROR("[GetAttr][Priority] priority valueSize must be sizeof(int32_t), got %zu", size);
+    return ACL_ERROR_INVALID_PARAM;
+  }
   int32_t priority = 0;
   ge::Status ret = ge::GeExecutor().GetModelStreamPriority(model_id, priority);
   if (ret != ge::SUCCESS) {
@@ -1849,7 +1855,7 @@ static aclError AclMdlGetPriority(uint32_t model_id, void *value, size_t size) {
 }
 
 static const AclMdlAttrHandler g_acl_mdl_attr_handlers[] = {
-  {ACL_MDL_ATTR_PRIORITY,
+  {ACL_MDL_ATTR_PRIORITY_INT32,
    AclMdlCheckPrioritySet, AclMdlCheckPriorityGet,
    AclMdlSetPriority, AclMdlGetPriority},
 };

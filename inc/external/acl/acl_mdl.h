@@ -110,7 +110,7 @@ typedef enum {
 } aclmdlConfigAttr;
 
 typedef enum {
-    ACL_MDL_ATTR_PRIORITY = 1,
+    ACL_MDL_ATTR_PRIORITY_INT32 = 1,
     ACL_MDL_ATTR_END
 } aclmdlAttr;
 

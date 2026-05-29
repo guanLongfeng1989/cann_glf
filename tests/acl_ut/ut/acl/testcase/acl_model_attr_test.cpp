@@ -30,14 +30,14 @@ protected:
 TEST_F(UTEST_ACL_ModelAttr, SetAttrNullAttrValue)
 {
     uint32_t modelId = 100;
-    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY, nullptr, sizeof(int32_t));
+    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, nullptr, sizeof(int32_t));
     EXPECT_EQ(ret, ACL_ERROR_INVALID_PARAM);
 }
 
 TEST_F(UTEST_ACL_ModelAttr, GetAttrNullAttrValue)
 {
     uint32_t modelId = 100;
-    aclError ret = aclmdlGetAttr(modelId, ACL_MDL_ATTR_PRIORITY, nullptr, sizeof(int32_t));
+    aclError ret = aclmdlGetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, nullptr, sizeof(int32_t));
     EXPECT_EQ(ret, ACL_ERROR_INVALID_PARAM);
 }
 
@@ -45,7 +45,7 @@ TEST_F(UTEST_ACL_ModelAttr, SetAttrInvalidValueSize)
 {
     uint32_t modelId = 100;
     int32_t priority = 3;
-    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY, &priority, sizeof(int64_t));
+    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &priority, sizeof(int64_t));
     EXPECT_EQ(ret, ACL_ERROR_INVALID_PARAM);
 }
 
@@ -53,7 +53,7 @@ TEST_F(UTEST_ACL_ModelAttr, GetAttrInvalidValueSize)
 {
     uint32_t modelId = 100;
     int32_t priority = 0;
-    aclError ret = aclmdlGetAttr(modelId, ACL_MDL_ATTR_PRIORITY, &priority, sizeof(int64_t));
+    aclError ret = aclmdlGetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &priority, sizeof(int64_t));
     EXPECT_EQ(ret, ACL_ERROR_INVALID_PARAM);
 }
 
@@ -79,7 +79,7 @@ TEST_F(UTEST_ACL_ModelAttr, SetAttrPriorityOutOfRangeLow)
 {
     uint32_t modelId = 100;
     int32_t priority = -1;
-    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY, &priority, sizeof(priority));
+    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &priority, sizeof(priority));
     EXPECT_EQ(ret, ACL_ERROR_INVALID_PARAM);
 }
 
@@ -87,7 +87,7 @@ TEST_F(UTEST_ACL_ModelAttr, SetAttrPriorityOutOfRangeHigh)
 {
     uint32_t modelId = 100;
     int32_t priority = 8;
-    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY, &priority, sizeof(priority));
+    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &priority, sizeof(priority));
     EXPECT_EQ(ret, ACL_ERROR_INVALID_PARAM);
 }
 
@@ -95,7 +95,7 @@ TEST_F(UTEST_ACL_ModelAttr, SetAttrPriorityMinValid)
 {
     uint32_t modelId = 100;
     int32_t priority = 0;
-    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY, &priority, sizeof(priority));
+    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &priority, sizeof(priority));
     // Model not loaded in UT, expect model not found error
     EXPECT_EQ(ret, ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
 }
@@ -104,7 +104,7 @@ TEST_F(UTEST_ACL_ModelAttr, SetAttrPriorityMaxValid)
 {
     uint32_t modelId = 100;
     int32_t priority = 7;
-    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY, &priority, sizeof(priority));
+    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &priority, sizeof(priority));
     EXPECT_EQ(ret, ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
 }
 
@@ -112,7 +112,7 @@ TEST_F(UTEST_ACL_ModelAttr, GetAttrPriorityInvalidModelId)
 {
     uint32_t modelId = 100;
     int32_t priority = 0;
-    aclError ret = aclmdlGetAttr(modelId, ACL_MDL_ATTR_PRIORITY, &priority, sizeof(priority));
+    aclError ret = aclmdlGetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &priority, sizeof(priority));
     // Model not loaded in UT, expect model not found error
     EXPECT_EQ(ret, ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
 }
