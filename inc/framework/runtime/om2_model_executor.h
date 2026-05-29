@@ -15,6 +15,7 @@
 #include <vector>
 #include "common/ge_visibility.h"
 #include "common/ge_common/ge_types.h"
+#include "exe_graph/runtime/shape.h"
 #include "framework/common/om2_tensor_desc.h"
 
 namespace gert {
@@ -29,6 +30,14 @@ struct VISIBILITY_EXPORT Om2ModelLoadArg {
   size_t weight_size = 0U;
   gert::RtSession *rt_session = nullptr;
   std::vector<ge::FileConstantMem> file_constant_mems;
+};
+
+struct VISIBILITY_EXPORT Om2TensorTemplate {
+  gert::Shape origin_shape;
+  gert::Shape storage_shape;
+  ge::Format storage_format = ge::FORMAT_ND;
+  ge::Format origin_format = ge::FORMAT_ND;
+  ge::DataType data_type = ge::DT_UNDEFINED;
 };
 
 class VISIBILITY_EXPORT Om2ModelExecutor {
@@ -46,6 +55,8 @@ class VISIBILITY_EXPORT Om2ModelExecutor {
   ge::Status RunAsync(void *const stream, std::vector<gert::Tensor *> &inputs, std::vector<gert::Tensor *> &outputs) const;
   ge::Status GetModelDescInfo(std::vector<ge::Om2TensorDesc> &input_desc, std::vector<ge::Om2TensorDesc> &output_desc,
                               bool new_model_desc = false) const;
+  ge::Status GetModelTensorTemplates(const std::vector<gert::Om2TensorTemplate> *&input_templates,
+                                     const std::vector<gert::Om2TensorTemplate> *&output_templates) const;
   ge::Status GetModelAttrs(std::vector<std::string> &dynamic_output_shape) const;
   ge::Status GetDynamicBatchInfo(std::vector<std::vector<int64_t>> &dynamic_batch_info, int32_t &dynamic_type) const;
   ge::Status GetUserDesignateShapeOrder(std::vector<std::string> &user_designate_shape_order) const;
