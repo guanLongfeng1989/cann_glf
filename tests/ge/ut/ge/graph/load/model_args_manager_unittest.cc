@@ -2582,6 +2582,7 @@ TEST_F(ModelArgsManagerUT, IntegrateExtraUpdateDatas_PopulatesPoolUpdateDatas) {
 
 TEST_F(ModelArgsManagerUT, IntegrateCustomOpArgs_FullPipeline_ReservedAndExtra) {
   ModelArgsManager mam(nullptr);
+  mam.has_custom_op_ = true;
   std::vector<TaskInfoPtr> task_list;
   mam.task_list_ptr_ = &task_list;
 
