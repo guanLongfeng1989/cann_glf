@@ -17,7 +17,8 @@
 
 namespace minidag {
 namespace {
-
+constexpr int32_t maxStreamRollbackThreashold = 0.1;    // 最大流回退到cv/单流状态的阈值
+constexpr int32_t mergeStreamRollbackThreashold = 0.5;  // 合并流回退到cv/单流状态的阈值
 constexpr int32_t kDefaultMaxPhysicalStreams = 8;
 void BuildNodeIdMaps(DAGGraph &graph,
                       std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node,
@@ -104,7 +105,19 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
 
   hk.MinStreamCover();
   auto routes = hk.GetRoutes();
-
+  int32_t max_route_node_num = 0;
+  for (auto &route : routes) {
+    if (route.lenth() > max_route_node_num) {
+      max_route_node_num = (int32_t)route.lenth();
+    }
+  }
+  double ratio = (double)max_route_node_num / node_num;
+  if (ratio > maxStreamRollbackThreashold) {
+    MINIDAG_LOG_WARN("Some stream nodes num exceed the threashold. Rollball to origin stream strategy.");
+    return; 
+  } else {
+    MINIDAG_LOG_WARN("max stream node: %d, node num: %d, ratio: %lf.", max_route_node_num, node_num, ratio);
+  }
   auto index_routes = ConvertRoutesToIndexRoutes(routes);
 
   std::vector<int32_t> logical_to_physical;
@@ -133,7 +146,28 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
       return;
     }
   }
-
+  std::map<int32_t, int32_t> stream_node_nums;
+  for (auto stream_id : logical_to_physical) {
+    int32_t stream_node_num = (int32_t)routes[stream_id].lenth();
+    if (stream_node_nums.count(stream_id) > 0) {
+      stream_node_num[stream_id] += stream_node_num;
+    } else {
+      stream_node_num[stream_id] = 0;
+    }
+  }
+  int32_t max_merge_stream_node_num = 0;
+  for (auto &num : stream_node_num) {
+    if num.second > max_merge_stream_node_num {
+      max_merge_stream_node_num = num.second;
+    }
+  }
+  ratio = (double)max_merge_stream_node_num / node_num;
+  if (ratio > mergeStreamRollbackThreashold) {
+    MINIDAG_LOG_WARN("Some merged stream nodes num exceed the threashold. Rollball to origin stream strategy.");
+    return;
+  } else {
+    MINIDAG_LOG_WARN("max merge stream node: %d, node num: %d, ratio: %lf.", max_merge_stream_node_num, node_num, ratio);
+  }
   AssignStreamIds(routes, logical_to_physical, id_to_node, config);
   MINIDAG_LOG_INFO("cv logical stream num:%zu, merged physical stream num:%ld",
          routes.size(), config.required_streams);
