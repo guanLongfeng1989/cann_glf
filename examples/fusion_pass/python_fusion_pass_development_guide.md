@@ -206,14 +206,18 @@ def replacement(self, inputs, match_result):
 
 ```python
 from ge.es.graph_builder import GraphBuilder
-from ge.passes import create_pattern, create_replacement
+from ge.passes import capture_tensor, create_pattern, create_replacement
 
 
 def patterns(self):
     builder = GraphBuilder("pattern")
     a, b, c = builder.create_inputs(3)
-    add = MatMul(a, b) + c
-    return [create_pattern(builder.build_and_reset([add]))]
+    matmul = MatMul(a, b)
+    add = matmul + c
+    pat = create_pattern(builder.build_and_reset([add]))
+    pat.capture_tensor(capture_tensor(matmul))
+    pat.capture_tensor(capture_tensor(add))
+    return [pat]
 
 
 def replacement(self, match_result):
