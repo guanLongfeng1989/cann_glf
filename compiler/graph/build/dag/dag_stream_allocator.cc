@@ -107,8 +107,8 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   auto routes = hk.GetRoutes();
   int32_t max_route_node_num = 0;
   for (auto &route : routes) {
-    if (route.lenth() > max_route_node_num) {
-      max_route_node_num = (int32_t)route.lenth();
+    if (route.size() > max_route_node_num) {
+      max_route_node_num = (int32_t)route.size();
     }
   }
   double ratio = (double)max_route_node_num / node_num;
@@ -148,16 +148,16 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   }
   std::map<int32_t, int32_t> stream_node_nums;
   for (auto stream_id : logical_to_physical) {
-    int32_t stream_node_num = (int32_t)routes[stream_id].lenth();
+    int32_t stream_node_num = (int32_t)routes[stream_id].size();
     if (stream_node_nums.count(stream_id) > 0) {
-      stream_node_num[stream_id] += stream_node_num;
+      stream_node_nums[stream_id] += stream_node_num;
     } else {
-      stream_node_num[stream_id] = 0;
+      stream_node_nums[stream_id] = 0;
     }
   }
   int32_t max_merge_stream_node_num = 0;
-  for (auto &num : stream_node_num) {
-    if num.second > max_merge_stream_node_num {
+  for (auto &num : stream_node_nums) {
+    if (num.second > max_merge_stream_node_num) {
       max_merge_stream_node_num = num.second;
     }
   }
