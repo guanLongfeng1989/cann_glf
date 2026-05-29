@@ -36,6 +36,7 @@ target_compile_options(intf_pub_base INTERFACE
     $<$<BOOL:${ENABLE_GCOV}>:
         -g
         --coverage -fprofile-arcs -ftest-coverage
+        -fno-inline -fno-inline-functions
         -DFUNC_VISIBILITY
         -DFMK_SUPPORT_DUMP
         -DFWK_SUPPORT_TRAINING_TRACE>

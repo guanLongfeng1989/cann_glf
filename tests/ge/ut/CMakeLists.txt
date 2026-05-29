@@ -9,7 +9,7 @@
 # -----------------------------------------------------------------------------------------------------------
 
 if (ENABLE_GE_COV)
-    set(COVERAGE_COMPILER_FLAGS "-g --coverage -fprofile-arcs -fPIC -O0 -ftest-coverage")
+    set(COVERAGE_COMPILER_FLAGS "-g --coverage -fprofile-arcs -fPIC -O0 -fno-inline -fno-inline-functions -ftest-coverage")
     set(CMAKE_CXX_FLAGS "${COVERAGE_COMPILER_FLAGS}")
 endif()
 
