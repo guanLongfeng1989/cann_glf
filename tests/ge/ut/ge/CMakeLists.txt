@@ -666,6 +666,11 @@ target_link_libraries(ge_ut_common PUBLIC
 
 # ut binary
 file(GLOB_RECURSE JIT_EXECUTION_SRC_FILES CONFIGURE_DEPENDS "${AIR_CODE_DIR}/api/session/jit_execution/*.cc")
+# 排除仅 ut_jit_execution 需要覆盖的文件，避免其他测试目标产生零计数 .gcda 影响覆盖率合并
+set(JIT_EXECUTION_EXCLUSIVE_SRCS
+    "${AIR_CODE_DIR}/api/session/jit_execution/exe_points/execution_order.cc"
+)
+list(REMOVE_ITEM JIT_EXECUTION_SRC_FILES ${JIT_EXECUTION_EXCLUSIVE_SRCS})
 # libge_mutiparts_utest
 add_executable(ut_libge_multiparts_utest
     ${COMMON_TEST_FILES}
@@ -1304,6 +1309,7 @@ file(GLOB_RECURSE JIT_EXECUTION_UTIL_SRC_FILES CONFIGURE_DEPENDS "graph/passes/g
 # libjit_execution_utest
 add_executable(ut_jit_execution
         ${JIT_EXECUTION_SRC_FILES}
+        ${JIT_EXECUTION_EXCLUSIVE_SRCS}
         ${JIT_EXECUTION_TEST_FILES}
         ${JIT_EXECUTION_UTIL_SRC_FILES}
         "${SYMBOL_SHAPE_INFER_FUNCS_SRCS}"
