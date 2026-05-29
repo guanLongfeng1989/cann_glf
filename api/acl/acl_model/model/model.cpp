@@ -1868,10 +1868,9 @@ static const AclMdlAttrHandler *GetAttrHandler(aclmdlAttr attr) {
 
 }  // namespace
 
-aclError aclmdlSetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
-                            const void *attrValue, size_t valueSize)
+aclError aclmdlSetAttrImpl(uint32_t modelId, aclmdlAttr attr,
+                             const void *attrValue, size_t valueSize)
 {
-    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
     const AclMdlAttrHandler *handler = GetAttrHandler(attr);
     if (handler == nullptr) {
         ACL_LOG_ERROR("[SetAttr] Unsupported attr=%d", attr);
@@ -1881,13 +1880,12 @@ aclError aclmdlSetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
     if (ret != ACL_SUCCESS) {
         return ret;
     }
-    return handler->set(*modelId, attrValue, valueSize);
+    return handler->set(modelId, attrValue, valueSize);
 }
 
-aclError aclmdlGetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
-                            void *attrValue, size_t valueSize)
+aclError aclmdlGetAttrImpl(uint32_t modelId, aclmdlAttr attr,
+                             void *attrValue, size_t valueSize)
 {
-    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
     const AclMdlAttrHandler *handler = GetAttrHandler(attr);
     if (handler == nullptr) {
         ACL_LOG_ERROR("[GetAttr] Unsupported attr=%d", attr);
@@ -1897,7 +1895,7 @@ aclError aclmdlGetAttrImpl(uint32_t *modelId, aclmdlAttr attr,
     if (ret != ACL_SUCCESS) {
         return ret;
     }
-    return handler->get(*modelId, attrValue, valueSize);
+    return handler->get(modelId, attrValue, valueSize);
 }
 
 aclError aclmdlExecuteV2Impl(uint32_t modelId, const aclmdlDataset *input, aclmdlDataset *output, aclrtStream stream,
