@@ -682,6 +682,20 @@ class LambdaExpr final : public Expr {
   BlockStmt *body_;
 };
 
+class CCastExpr final : public Expr {
+ public:
+  static CCastExpr *Create(AstContext &ctx, const std::string &target_type, Expr *expr);
+  CCastExpr(StringRef target_type, Expr *expr) : target_type_(target_type), expr_(expr) {}
+  Status Accept(CodeEmitter &emitter, std::string &output) const override;
+
+  StringRef GetTargetType() const { return target_type_; }
+  Expr *GetExpr() const { return expr_; }
+
+ private:
+  StringRef target_type_;
+  Expr *expr_;
+};
+
 class InitListExpr final : public Expr {
  public:
   static InitListExpr *Create(AstContext &ctx, const std::vector<Expr *> &elements);
@@ -692,6 +706,23 @@ class InitListExpr final : public Expr {
 
  private:
   ArrayRef<Expr *> elements_;
+};
+
+class DesignatedInitListExpr final : public Expr {
+ public:
+  static DesignatedInitListExpr *Create(AstContext &ctx,
+                                         const std::vector<std::string> &names,
+                                         const std::vector<Expr *> &values);
+  DesignatedInitListExpr(ArrayRef<StringRef> names, ArrayRef<Expr *> values)
+      : names_(names), values_(values) {}
+  Status Accept(CodeEmitter &emitter, std::string &output) const override;
+
+  ArrayRef<StringRef> GetNames() const { return names_; }
+  ArrayRef<Expr *> GetValues() const { return values_; }
+
+ private:
+  ArrayRef<StringRef> names_;
+  ArrayRef<Expr *> values_;
 };
 
 class CommentStmt final : public Stmt {
