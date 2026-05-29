@@ -17,6 +17,7 @@
 #include "register/op_impl_kernel_registry.h"
 #include <string>
 #include "framework/common/debug/ge_log.h"
+#include "base/err_mgr.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -683,6 +684,7 @@ INT32 mmDup(INT32 fd) {
 
 ge::MmpaStub& ge::MmpaStub::GetInstance() {
   static auto *instance = new ge::MmpaStub();
+  error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
   return *instance;
 }
 
