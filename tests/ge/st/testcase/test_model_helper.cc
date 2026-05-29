@@ -31,9 +31,11 @@
 #include "check/executor_statistician.h"
 #include "ge_running_env/path_utils.h"
 #include "graph/utils/graph_utils_ex.h"
+#include "framework/common/helper/model_helper.h"
 #include "framework/common/helper/nano_model_save_helper.h"
 #include "framework/common/helper/pre_model_helper.h"
 #include "framework/common/tlv/nano_dbg_desc.h"
+#include "common/op_so_store/op_so_store.h"
 #include "common/preload/dbg/nano_dbg_data.h"
 #include "common/preload/model/pre_model_partition_utils.h"
 #include "ge_local_context.h"
@@ -851,4 +853,49 @@ TEST_F(ModelHelperTest, SaveToOm_for_SplitAndUpgraded_Opp) {
     ge::PathUtils::RemoveDirectories(path);
   }
 }
+
+// 验证Repack路径下autofuse SO不丢失：构建带Autofuse节点的模型，首次保存SO_BINS含autofuse SO，
+// 加载后执行PackSoToModelData，验证repack后SO store数据非空。
+TEST_F(ModelHelperTest, SaveAutofuseSoRepackPathPreservesSoBins) {
+  auto options = GetThreadLocalContext().GetAllGlobalOptions();
+  std::vector<std::string> paths;
+  CreateBuiltInSplitAndUpgradedSo(paths);
+
+  auto graph = ShareGraph::AutoFuseNodeGraph();
+  ASSERT_NE(graph, nullptr);
+  auto autofuse_stub = EnvPath().GetOrCreateCaseTmpPath("autofuse_repack") + "/libautofuse_stub.so";
+  std::ofstream(autofuse_stub) << "autofuse_bin";
+  for (auto n : graph->GetAllNodesPtr()) {
+    (void)ge::AttrUtils::SetStr(n->GetOpDesc(), "bin_file_path", autofuse_stub);
+  }
+
+  gert::GeModelBuilder builder(graph);
+  auto ge_root_model = builder.BuildGeRootModel();
+  EXPECT_EQ(ge_root_model->CheckAndSetNeedSoInOM(), SUCCESS);
+
+  std::map<std::string, std::string> env_options;
+  env_options["ge.host_env_os"] = "linux";
+  env_options["ge.host_env_cpu"] = "x86_64";
+  (void)GetThreadLocalContext().SetGlobalOption(env_options);
+
+  std::string output = "autofuse_repack.om";
+  ModelBufferData first;
+  ModelHelper helper;
+  helper.SetSaveMode(true);
+  helper.SaveToOmRootModel(ge_root_model, output, first, false);
+
+  ModelHelper repack;
+  repack.SetRepackSoFlag(true);
+  ModelData data{first.data.get(), first.length};
+  repack.LoadRootModel(data);
+  ModelBufferData repacked;
+  repack.PackSoToModelData(data, output, repacked, false);
+  EXPECT_GT(repack.GetOpStoreDataSize(), 0U);
+
+  (void)GetThreadLocalContext().SetGlobalOption(options);
+  for (const auto &path : paths) {
+    ge::PathUtils::RemoveDirectories(path);
+  }
+}
+
 }  // namespace ge
