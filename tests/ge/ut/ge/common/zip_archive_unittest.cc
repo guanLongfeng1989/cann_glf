@@ -212,6 +212,8 @@ TEST_F(ZipArchiveUt, TestRaiiZipArchive_Ok_ExtractToMemNoCompression) {
       ASSERT_NE(buff_data, nullptr);
       EXPECT_EQ(buff_size, data_str1.size());
       ASSERT_TRUE(std::memcmp(buff_data.get(), data_str1.data(), buff_size) == 0);
+      ASSERT_GE(buff_data.get(), file_buf.data());
+      ASSERT_LT(buff_data.get(), file_buf.data() + file_buf.size());
     }
   }
 }

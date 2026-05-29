@@ -293,66 +293,89 @@ std::vector<std::string> RAIIZipArchive::ListFiles() const {
   GE_ASSERT_NOTNULL(zip_handle_, "Invalid status of archive");
 
   std::vector<std::string> file_list;
-  file_pos_cache_.clear();
-  file_pos_cache_ready_ = false;
+  entry_cache_.clear();
+  entry_cache_ready_ = false;
   auto uz_ret = unzGoToFirstFile(zip_handle_);
   GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to go to the first file in the archive, ret = %d", uz_ret);
 
   do {
     std::vector<char_t> name_buff(kMaxFileNameLength, '\0');
-    uz_ret = unzGetCurrentFileInfo64(zip_handle_, nullptr, name_buff.data(), name_buff.size(), nullptr, 0, nullptr, 0);
+    unz_file_info64 file_info{};
+    uz_ret = unzGetCurrentFileInfo64(zip_handle_, &file_info, name_buff.data(), name_buff.size(), nullptr, 0, nullptr,
+                                     0);
     GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to get the current file information, ret = %d", uz_ret);
     const std::string file_name(name_buff.data());
     if (!file_name.empty() && file_name.back() != '/') {
-      unz64_file_pos file_pos{};
-      uz_ret = unzGetFilePos64(zip_handle_, &file_pos);
-      GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to get file position for [%s], ret = %d", file_name.c_str(), uz_ret);
-      (void)file_pos_cache_.emplace(file_name, file_pos);
+      GE_ASSERT_TRUE(CacheCurrentEntry(file_name, file_info));
       file_list.emplace_back(file_name);
     }
     uz_ret = unzGoToNextFile(zip_handle_);
   } while (uz_ret == UNZ_OK);
 
   GE_ASSERT_TRUE(uz_ret == UNZ_END_OF_LIST_OF_FILE, "unzGoToNextFile failed, ret=%d", uz_ret);
-  file_pos_cache_ready_ = true;
+  entry_cache_ready_ = true;
 
   return file_list;
 }
 
-bool RAIIZipArchive::BuildFilePosCache() const {
+bool RAIIZipArchive::CacheCurrentEntry(const std::string &entry_name, const unz_file_info64 &file_info) const {
+  unz64_file_pos file_pos{};
+  auto uz_ret = unzGetFilePos64(zip_handle_, &file_pos);
+  GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to get file position for [%s], ret = %d", entry_name.c_str(), uz_ret);
+
+  CachedZipEntry cached_entry;
+  cached_entry.file_pos = file_pos;
+  cached_entry.uncompressed_size = file_info.uncompressed_size;
+  if (file_info.compression_method == Z_NO_COMPRESSION) {
+    ZipEntryInfo entry_info{};
+    GE_ASSERT_TRUE(ParseCentralDirEntry(mem_file_, file_pos.pos_in_zip_directory, entry_info));
+    GE_ASSERT_TRUE(entry_info.compressed_size == entry_info.uncompressed_size,
+                   "uncompressed_size and compressed_size must be equal when loading raw data");
+    GE_ASSERT_TRUE(file_info.uncompressed_size == entry_info.uncompressed_size,
+                   "file_info uncompressed_size is %zu, but central directory uncompressed_size is %zu",
+                   static_cast<size_t>(file_info.uncompressed_size),
+                   static_cast<size_t>(entry_info.uncompressed_size));
+    GE_ASSERT_TRUE(LocateFileDataOffset(mem_file_, entry_info.local_file_header_offset, cached_entry.raw_data_offset));
+    GE_ASSERT_TRUE(cached_entry.raw_data_offset + entry_info.uncompressed_size <= mem_file_.length);
+    cached_entry.raw_data_ready = true;
+  }
+  (void)entry_cache_.emplace(entry_name, cached_entry);
+  return true;
+}
+
+bool RAIIZipArchive::BuildEntryCache() const {
   GE_ASSERT_NOTNULL(zip_handle_, "Invalid status of archive");
 
-  file_pos_cache_.clear();
-  file_pos_cache_ready_ = false;
+  entry_cache_.clear();
+  entry_cache_ready_ = false;
   auto uz_ret = unzGoToFirstFile(zip_handle_);
   GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to go to the first file in the archive, ret = %d", uz_ret);
 
   do {
     std::vector<char_t> name_buff(kMaxFileNameLength, '\0');
-    uz_ret = unzGetCurrentFileInfo64(zip_handle_, nullptr, name_buff.data(), name_buff.size(), nullptr, 0, nullptr, 0);
+    unz_file_info64 file_info{};
+    uz_ret = unzGetCurrentFileInfo64(zip_handle_, &file_info, name_buff.data(), name_buff.size(), nullptr, 0, nullptr,
+                                     0);
     GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to get the current file information, ret = %d", uz_ret);
     const std::string file_name(name_buff.data());
     if (!file_name.empty() && file_name.back() != '/') {
-      unz64_file_pos file_pos{};
-      uz_ret = unzGetFilePos64(zip_handle_, &file_pos);
-      GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to get file position for [%s], ret = %d", file_name.c_str(), uz_ret);
-      (void)file_pos_cache_.emplace(file_name, file_pos);
+      GE_ASSERT_TRUE(CacheCurrentEntry(file_name, file_info));
     }
     uz_ret = unzGoToNextFile(zip_handle_);
   } while (uz_ret == UNZ_OK);
 
   GE_ASSERT_TRUE(uz_ret == UNZ_END_OF_LIST_OF_FILE, "unzGoToNextFile failed, ret=%d", uz_ret);
-  file_pos_cache_ready_ = true;
+  entry_cache_ready_ = true;
   return true;
 }
 
 bool RAIIZipArchive::GoToEntry(const std::string &entry_name) const {
-  if (!file_pos_cache_ready_) {
-    GE_ASSERT_TRUE(BuildFilePosCache());
+  if (!entry_cache_ready_) {
+    GE_ASSERT_TRUE(BuildEntryCache());
   }
-  const auto iter = file_pos_cache_.find(entry_name);
-  if (iter != file_pos_cache_.end()) {
-    auto file_pos = iter->second;
+  const auto iter = entry_cache_.find(entry_name);
+  if (iter != entry_cache_.end()) {
+    auto file_pos = iter->second.file_pos;
     const auto uz_ret = unzGoToFilePos64(zip_handle_, &file_pos);
     GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to go to file [%s] by cached position, ret = %d", entry_name.c_str(),
                    uz_ret);
@@ -363,6 +386,22 @@ bool RAIIZipArchive::GoToEntry(const std::string &entry_name) const {
   const auto uz_ret = unzLocateFile(zip_handle_, entry_name.c_str(), 0);
   GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to locate file [%s], ret = %d", entry_name.c_str(), uz_ret);
   return true;
+}
+
+ReadonlyByteBuffer RAIIZipArchive::GetCachedRawData(const std::string &entry_name, size_t &buff_size) const {
+  if (!entry_cache_ready_) {
+    GE_ASSERT_TRUE(BuildEntryCache());
+  }
+  const auto iter = entry_cache_.find(entry_name);
+  if ((iter == entry_cache_.end()) || !iter->second.raw_data_ready) {
+    return nullptr;
+  }
+
+  const auto &cached_entry = iter->second;
+  GE_ASSERT_TRUE(cached_entry.uncompressed_size > 0U);
+  GE_ASSERT_TRUE(cached_entry.raw_data_offset + cached_entry.uncompressed_size <= mem_file_.length);
+  buff_size = cached_entry.uncompressed_size;
+  return ReadonlyByteBuffer(mem_file_.buffer + cached_entry.raw_data_offset, ConditionalDeleter{false});
 }
 
 bool RAIIZipArchive::ExtractToFile(const std::string &entry_name, const std::string &output_dir) const {
@@ -396,6 +435,11 @@ bool RAIIZipArchive::ExtractToFile(const std::string &entry_name, const std::str
 
 ReadonlyByteBuffer RAIIZipArchive::ExtractToMem(const std::string &entry_name, size_t &buff_size) const {
   GE_ASSERT_NOTNULL(zip_handle_, "Invalid status of archive");
+
+  auto raw_data = GetCachedRawData(entry_name, buff_size);
+  if (raw_data != nullptr) {
+    return raw_data;
+  }
 
   GE_ASSERT_TRUE(GoToEntry(entry_name), "Failed to locate file [%s]", entry_name.c_str());
 

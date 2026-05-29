@@ -57,16 +57,25 @@ class RAIIZipArchive {
   ReadonlyByteBuffer ExtractToMem(const std::string &entry_name, size_t &buff_size) const;
 
  private:
-  bool BuildFilePosCache() const;
+  struct CachedZipEntry {
+    unz64_file_pos file_pos;
+    uint64_t uncompressed_size = 0U;
+    uint64_t raw_data_offset = 0U;
+    bool raw_data_ready = false;
+  };
+
+  bool BuildEntryCache() const;
+  bool CacheCurrentEntry(const std::string &entry_name, const unz_file_info64 &file_info) const;
   bool GoToEntry(const std::string &entry_name) const;
+  ReadonlyByteBuffer GetCachedRawData(const std::string &entry_name, size_t &buff_size) const;
   ReadonlyByteBuffer FastReadRawDataToMem(const std::string &entry_name, const size_t pos_in_central_dir,
                                           const size_t buff_size) const;
 
  private:
   MemoryFileReadonly mem_file_{};
   unzFile zip_handle_ = nullptr;
-  mutable std::unordered_map<std::string, unz64_file_pos> file_pos_cache_;
-  mutable bool file_pos_cache_ready_ = false;
+  mutable std::unordered_map<std::string, CachedZipEntry> entry_cache_;
+  mutable bool entry_cache_ready_ = false;
 };
 }  // namespace ge
 
