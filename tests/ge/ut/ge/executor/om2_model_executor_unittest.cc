@@ -141,6 +141,29 @@ std::string MakeModelMetaJsonWithoutRootGraphName() {
 })";
 }
 
+std::string MakeModelMetaJsonWithoutInputShapeV2() {
+  return R"({
+    "dynamic_batch_info": [],
+    "dynamic_output_shape": [],
+    "dynamic_type": 0,
+    "inputs": [
+        {
+            "data_type": "DT_FLOAT",
+            "format": "ND",
+            "index": 0,
+            "name": "data1",
+            "shape": [1, 2, 3, 4],
+            "shape_range": [],
+            "size": 0
+        }
+    ],
+    "name": "g1",
+    "outputs": [],
+    "work_size": 2048,
+    "user_designate_shape_order": []
+})";
+}
+
 std::string MakeInterfaceHeader() {
   return R"(#pragma once
 
@@ -1034,6 +1057,34 @@ TEST_F(Om2ModelExecutorUt, load_fallbacks_root_graph_name_to_model_name_when_met
   gert::Om2ModelExecutor executor;
   auto load_arg = MakeOm2LoadArg();
   EXPECT_EQ(executor.Load(holder.model_data, load_arg, 1U), SUCCESS);
+}
+
+TEST_F(Om2ModelExecutorUt, load_failed_when_model_desc_is_invalid) {
+  const std::string om2_file_path = PathUtils::Join({test_work_dir_, "invalid_model_desc.om2"});
+  ZipArchiveWriter zip_writer(om2_file_path);
+  ASSERT_TRUE(zip_writer.IsMemFileOpened());
+  const auto manifest = MakeManifestJson();
+  const auto model_meta = MakeModelMetaJsonWithoutInputShapeV2();
+  ASSERT_TRUE(zip_writer.WriteBytes("manifest.json", manifest.data(), manifest.size(), false));
+  ASSERT_TRUE(zip_writer.WriteBytes("data/model_0/model_meta.json", model_meta.data(), model_meta.size(), false));
+  ASSERT_TRUE(zip_writer.WriteFile("data/model_0/runtime/libg1_om2.so",
+                                   PathUtils::Join({test_work_dir_, "fake_runtime", "libg1_om2.so"}), false));
+  const std::string constants_config = "{}";
+  ASSERT_TRUE(zip_writer.WriteBytes("data/constants/model_0_constants_config.json", constants_config.data(),
+                                    constants_config.size(), false));
+  ASSERT_TRUE(zip_writer.SaveModelDataToFile());
+  uint32_t model_buf_size = 0U;
+  auto model_buf = GetBinDataFromFile(om2_file_path, model_buf_size);
+  ASSERT_NE(model_buf, nullptr);
+  ModelDataHolder holder;
+  holder.model_data.model_data = model_buf.get();
+  holder.model_data.model_len = model_buf_size;
+  holder.model_data.om_path = om2_file_path;
+  holder.buffer = std::move(model_buf);
+
+  gert::Om2ModelExecutor executor;
+  auto load_arg = MakeOm2LoadArg();
+  EXPECT_NE(executor.Load(holder.model_data, load_arg, 1U), SUCCESS);
 }
 
 TEST_F(Om2ModelExecutorUt, load_generates_session_id_without_rt_session) {
