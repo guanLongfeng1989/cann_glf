@@ -882,11 +882,26 @@ TEST_F(ModelHelperTest, SaveAutofuseSoRepackPathPreservesSoBins) {
   ModelBufferData first;
   ModelHelper helper;
   helper.SetSaveMode(true);
-  helper.SaveToOmRootModel(ge_root_model, output, first, false);
+  Status ret = helper.SaveToOmRootModel(ge_root_model, output, first, false);
+  EXPECT_EQ(ret, SUCCESS);
+  EXPECT_EQ(IsFile(output.c_str()), true);
+
+  std::unique_ptr<uint8_t[]> file_data;
+  uint64_t file_size = 0U;
+  {
+    std::ifstream ifs(output, std::ios::binary | std::ios::ate);
+    ASSERT_TRUE(ifs.is_open());
+    file_size = static_cast<uint64_t>(ifs.tellg());
+    ifs.seekg(0);
+    file_data.reset(new uint8_t[file_size]);
+    ifs.read(reinterpret_cast<char *>(file_data.get()), file_size);
+  }
 
   ModelHelper repack;
   repack.SetRepackSoFlag(true);
-  ModelData data{first.data.get(), first.length};
+  ModelData data;
+  data.model_data = file_data.get();
+  data.model_len = file_size;
   repack.LoadRootModel(data);
   ModelBufferData repacked;
   repack.PackSoToModelData(data, output, repacked, false);
