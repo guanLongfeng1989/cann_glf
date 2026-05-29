@@ -321,14 +321,12 @@ make -j$(nproc) <target_name>
 make install
 ```
 
-`CMakeLists.txt` 中常见配置：
+CMake 配置不在本文展开，开发时直接以样例为模板：
 
-| 配置 | 说明 |
-|------|------|
-| `ASCEND_PATH` | CANN 安装目录下的 `cann` 路径。已通过 `set_env.sh` 设置时通常不用改 |
-| `PASS_SO_DIR` | 自定义 pass 动态库安装目录名 |
-| `target_include_directories` | 自定义头文件路径 |
-| `target_link_libraries` | 链接库。不要随意链接 CANN 软件包中的其他 so，避免升级后不兼容 |
+- [AddZeroPass CMakeLists.txt](pattern_base_pass/4_add_zero_pass/cpp/CMakeLists.txt)
+- [MatMul+Add CMakeLists.txt](pattern_base_pass/1_fuse_matmul_add_pass/cpp/CMakeLists.txt)
+
+如果需要新增头文件路径或链接库，在样例 `CMakeLists.txt` 对应位置追加即可，不要删除原有配置。
 
 离线编译可用 `atc` 触发：
 

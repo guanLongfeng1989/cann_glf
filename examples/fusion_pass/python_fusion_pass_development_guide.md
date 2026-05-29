@@ -13,8 +13,6 @@ Python pass 和 C++ pass 使用同一套 GE 匹配替换机制，但 Python 更�
 - **replacement 更直观**：简单替换可以直接写 `return inputs[0]`，不用手动创建 replacement graph。
 - **便于迭代**：修改 Python 文件后重新触发编译即可验证，适合先把规则跑通。
 
-当规则稳定且需要以 C++ 动态库形式交付时，可以再参考 [C++ 融合 Pass 开发指南](cpp_fusion_pass_development_guide.md) 实现同等逻辑。
-
 ## 2. 最小示例：删除 Add(x, 0)
 
 目标：把图中的 `Add(x, 0)` 替换成 `x`。
@@ -140,12 +138,13 @@ def matmul_add(self, inputs):
 
 - `inputs[i]` 会按需创建第 `i` 个输入。
 - `inputs[:N]` 用于显式声明连续的多个输入。
+- 已访问的外部输入会按输入序号自动 capture。以上例为例，`a/b/c` 会分别作为第 0/1/2 个 captured tensor 出现在 `match_result` 中。
 - 不要直接遍历 `inputs`，因为输入个数不是预先固定的。
 - 一个 `@pattern` 方法只表示一个 pattern。
 - 多个拓扑要写多个 `@pattern` 方法。
 - `@pattern` 不能和 `patterns(self)` 同时使用。
 
-### 3.4 用 meet_requirements 做条件过滤
+### 3.4 用 meet_requirements 做条件过滤（可选）
 
 如果拓扑命中后还要检查 dtype、shape、属性、常量值，就实现 `meet_requirements`：
 
@@ -157,7 +156,7 @@ def meet_requirements(self, match_result):
     return False
 ```
 
-`match_result` 是这次匹配的结果。它可以拿到命中的真实节点，也可以拿到 pattern 中捕获的 Tensor。
+`match_result` 是这次匹配的结果。它可以拿到命中的真实节点，也可以拿到 pattern 中捕获的 Tensor。使用 `@pattern` 时，pattern 中已访问的外部输入会按输入序号自动 capture；中间 Tensor 不会因此自动 capture。
 
 如果只要拓扑匹配成功就替换，可以不写这个方法；默认返回 `True`。
 
@@ -183,14 +182,25 @@ def replacement(self, inputs):
 ```python
 def replacement(self, inputs, match_result):
     a, b, c = inputs[:3]
-    transpose_a = _read_transpose_a(match_result)
-    transpose_b = _read_transpose_b(match_result)
+    transpose_a = False
+    transpose_b = False
+    for node in match_result.get_matched_nodes():
+        if node.type not in ("MatMul", "BatchMatMulV2"):
+            continue
+        try:
+            transpose_a = bool(node.get_attr("transpose_x1"))
+            transpose_b = bool(node.get_attr("transpose_x2"))
+        except RuntimeError:
+            pass
+        break
     return GEMM(a, b, c, 1.0, 1.0, transpose_a, transpose_b)
 ```
 
 ## 4. 什么时候不用 @pattern
 
-`@pattern` 适合大多数常见拓扑。如果你的 pattern 需要更细粒度的构图控制，也可以显式创建 graph，再用 `create_pattern` 返回。
+`@pattern` 适合大多数常见拓扑，但它有一个明确边界：它会自动 capture 已访问的外部输入，不会自动 capture pattern 内部的中间 Tensor。
+
+如果 `meet_requirements` 或 `replacement` 需要读取 `MatMul` 输出、`Add` 输出这类中间 Tensor，就不要使用 `@pattern`。此时应显式创建 pattern graph，再用 `capture_tensor` 标记需要读取的中间 Tensor。
 
 这种写法更接近 C++：
 
@@ -217,7 +227,7 @@ def replacement(self, match_result):
 
 ## 5. 捕获 Tensor
 
-有时要在 `meet_requirements` 或 `replacement` 中读取某个中间节点。表达式式 `@pattern` 会自动捕获已访问的外部输入；如果要捕获 `MatMul` 输出、`Add` 输出这类中间 Tensor，建议使用显式构图，并通过 `capture_tensor` 标记。
+捕获 Tensor 的作用是：在 pattern 命中后，从 `match_result` 中按捕获顺序取回对应的真实 Tensor。
 
 常见用途：
 
