@@ -11,10 +11,8 @@
 #ifndef BASE_COMMON_HELPER_CUSTOM_OP_SO_LOADER_H_
 #define BASE_COMMON_HELPER_CUSTOM_OP_SO_LOADER_H_
 
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <condition_variable>
 #include <map>
 #include <memory>
 #include <string>
@@ -60,17 +58,9 @@ class CustomOpSoLoader {
 
  private:
   CustomOpSoLoader();
-  explicit CustomOpSoLoader(std::chrono::milliseconds loading_owner_wait_timeout);
   ~CustomOpSoLoader();
   CustomOpSoLoader(const CustomOpSoLoader &) = delete;
   CustomOpSoLoader &operator=(const CustomOpSoLoader &) = delete;
-
-  struct LoadingState {
-    std::condition_variable cv;
-    bool loading = true;
-    Status status = FAILED;
-    CustomOpSoHandlePtr handle;
-  };
 
   Status GetSoKey(const OpSoBinPtr &op_so_bin, std::string &so_key) const;
   Status CalculateSoBinFingerprint(const OpSoBinPtr &op_so_bin, std::string &fingerprint_key) const;
@@ -78,23 +68,16 @@ class CustomOpSoLoader {
   Status WriteSoBinToFd(const OpSoBinPtr &op_so_bin, const int32_t mem_fd) const;
   Status DlopenSoByFd(const int32_t mem_fd, void *&handle) const;
   Status LoadSingleCustomOpSoBin(const OpSoBinPtr &so_bin, std::vector<CustomOpSoHandlePtr> &loaded_handles);
-  void ResolveLoadingState(const std::string &fingerprint_key, CustomOpSoHandlePtr &cached_handle,
-                           std::shared_ptr<LoadingState> &loading_state, bool &is_loading_owner);
-  Status WaitForLoadingOwner(const OpSoBinPtr &so_bin, const std::string &fingerprint_key,
-                             const std::shared_ptr<LoadingState> &loading_state,
-                             CustomOpSoHandlePtr &loaded_handle);
-  Status LoadCustomOpSoBinAsOwner(const OpSoBinPtr &so_bin, const std::string &diagnostic_so_key,
-                                  const std::string &fingerprint_key,
-                                  const std::shared_ptr<LoadingState> &loading_state,
+  CustomOpSoHandlePtr GetLoadedHandle(const std::string &fingerprint_key);
+  Status LoadCustomOpSoBinCandidate(const OpSoBinPtr &so_bin, const std::string &diagnostic_so_key,
+                                    const std::string &fingerprint_key,
+                                    CustomOpSoHandlePtr &candidate_handle);
+  void PublishOrReuseLoadedHandle(const std::string &fingerprint_key, const CustomOpSoHandlePtr &candidate_handle,
                                   CustomOpSoHandlePtr &loaded_handle);
-  void PublishLoadingFailure(const std::string &fingerprint_key, const std::shared_ptr<LoadingState> &loading_state,
-                             Status load_status);
   void Cleanup();
 
   mutable std::mutex mutex_;
   std::map<std::string, std::weak_ptr<CustomOpSoHandle>> loaded_states_;
-  std::map<std::string, std::shared_ptr<LoadingState>> loading_states_;
-  std::chrono::milliseconds loading_owner_wait_timeout_;
 };
 }  // namespace ge
 
