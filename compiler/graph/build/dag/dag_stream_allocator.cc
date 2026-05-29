@@ -112,11 +112,10 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
     }
   }
   double ratio = (double)max_route_node_num / node_num;
+  MINIDAG_LOG_WARN("max stream node: %d, node num: %d, ratio: %lf.", max_route_node_num, node_num, ratio);
   if (ratio > maxStreamRollbackThreashold) {
     MINIDAG_LOG_WARN("Some stream nodes num exceed the threashold. Rollball to origin stream strategy.");
     return; 
-  } else {
-    MINIDAG_LOG_WARN("max stream node: %d, node num: %d, ratio: %lf.", max_route_node_num, node_num, ratio);
   }
   auto index_routes = ConvertRoutesToIndexRoutes(routes);
 
@@ -162,11 +161,10 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
     }
   }
   ratio = (double)max_merge_stream_node_num / node_num;
+  MINIDAG_LOG_WARN("max merge stream node: %d, node num: %d, ratio: %lf.", max_merge_stream_node_num, node_num, ratio);
   if (ratio > mergeStreamRollbackThreashold) {
     MINIDAG_LOG_WARN("Some merged stream nodes num exceed the threashold. Rollball to origin stream strategy.");
     return;
-  } else {
-    MINIDAG_LOG_WARN("max merge stream node: %d, node num: %d, ratio: %lf.", max_merge_stream_node_num, node_num, ratio);
   }
   AssignStreamIds(routes, logical_to_physical, id_to_node, config);
   MINIDAG_LOG_INFO("cv logical stream num:%zu, merged physical stream num:%ld",
