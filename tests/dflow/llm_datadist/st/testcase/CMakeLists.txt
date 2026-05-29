@@ -66,7 +66,7 @@ target_link_libraries(llm_engine_test
         llm_engine
         ascend_dump
         ${AIR_COMMON_LINK_OPTION}
-        GTest::gtest GTest::gtest_main GTest::gmock
+        GTestShared::gtest GTestShared::gtest_main GTestShared::gmock
         -Wl,--no-as-needed
         unified_dlog
 )
