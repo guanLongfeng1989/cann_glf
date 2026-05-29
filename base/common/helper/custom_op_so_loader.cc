@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <dlfcn.h>
 #include <iomanip>
-#include <openssl/sha.h>
+#include <functional>
 #include <sstream>
 #include <unistd.h>
 #include <sys/syscall.h>
@@ -34,7 +34,7 @@
  *   本文件实现 CustomOpSoLoader，用于将 OM 中携带的自定义算子 so 二进制以“仅内存”方式加载到当前进程。
  *
  * 核心流程：
- *   1) 生成稳定标识：使用 so 二进制内容的 SHA-256 hex 字符串作为 fingerprint key。
+ *   1) 生成稳定标识：使用 so 二进制内容的 hash hex 字符串作为 fingerprint key。
  *   2) 内存加载：通过 memfd_create 创建匿名 fd，写入 so 数据，再以 /proc/self/fd/<fd> 调用 mmDlopen。
  *   3) 状态去重：以 fingerprint key 缓存 weak lease；同内容复用存活 lease，同名不同内容互不冲突。
  *   4) 生命周期管理：CustomOpSoHandle 析构执行 mmDlclose + mmClose，loader 仅维护 weak cache，
@@ -49,7 +49,6 @@ constexpr int32_t kInvalidFd = -1;
 constexpr const char_t *kProcFdPrefix = "/proc/self/fd/";
 constexpr const char_t *kNoDiskFallbackHint = "strict no-disk-fallback is enabled.";
 constexpr const char *kReleaseOpsRegInfoSymbol = "ReleaseOpsRegInfo";
-constexpr size_t kSha256DigestSize = SHA256_DIGEST_LENGTH;
 
 using ReleaseOpsRegInfoFunc = void (*)();
 
@@ -96,17 +95,12 @@ class PendingSoResource {
   void *handle_ = nullptr;
 };
 
-std::string CalculateSha256Hex(const uint8_t *data, const size_t data_len) {
-  unsigned char sha256[kSha256DigestSize] = {};
-  if (SHA256(reinterpret_cast<const unsigned char *>(data), data_len, sha256) == nullptr) {
-    return "";
-  }
-  std::ostringstream digest;
-  digest << std::hex << std::setfill('0');
-  for (const auto byte : sha256) {
-    digest << std::setw(2) << static_cast<uint32_t>(byte);
-  }
-  return digest.str();
+std::string CalculateBinHash(const uint8_t *data, const size_t data_len) {
+  const size_t hash_val = std::hash<std::string>{}(
+      std::string(reinterpret_cast<const char *>(data), data_len));
+  std::ostringstream oss;
+  oss << std::hex << std::setfill('0') << std::setw(sizeof(size_t) * 2) << hash_val;
+  return oss.str();
 }
 
 int32_t CreateMemFdBySyscall(const std::string &name) {
@@ -193,10 +187,10 @@ Status CustomOpSoLoader::CalculateSoBinFingerprint(const OpSoBinPtr &op_so_bin,
   GE_ASSERT_TRUE(op_so_bin->GetBinDataSize() > 0U, "so[%s] bin data size is zero.", op_so_bin->GetSoName().c_str());
 
   const auto *bin_data = op_so_bin->GetBinData();
-  fingerprint_key = CalculateSha256Hex(bin_data, op_so_bin->GetBinDataSize());
-  GE_ASSERT_TRUE(fingerprint_key.size() == (kSha256DigestSize * 2U),
-                 "so[%s] fingerprint sha256 size[%zu] is invalid.",
-                 op_so_bin->GetSoName().c_str(), fingerprint_key.size());
+  fingerprint_key = CalculateBinHash(bin_data, op_so_bin->GetBinDataSize());
+  GE_ASSERT_TRUE(!fingerprint_key.empty(),
+                 "so[%s] fingerprint hash is empty.",
+                 op_so_bin->GetSoName().c_str());
   return SUCCESS;
 }
 
