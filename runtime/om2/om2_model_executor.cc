@@ -352,7 +352,12 @@ class Om2ModelExecutor::Impl {
              "[Check][Param] Invalid om2 model buffer or model length, archive init failed.");
       return ACL_ERROR_GE_PARAM_INVALID;
     }
+    const uint64_t list_files_start = ge::GetCurrentTimestamp();
     const auto file_names = archive.ListFiles();
+    const uint64_t list_files_time = ge::GetCurrentTimestamp() - list_files_start;
+    GEEVENT("[GEPERFTRACE] OM2 list archive files and build file position cache count=%zu, time=%" PRIu64
+            " micro seconds.",
+            file_names.size(), list_files_time);
 
     for (const auto &file_name : file_names) {
       if (IsFileNameEndsWith(file_name, "model_meta.json")) {
@@ -379,6 +384,9 @@ class Om2ModelExecutor::Impl {
   ge::Status ParseArchiveFiles(ge::RAIIZipArchive &archive, const std::vector<std::string> &file_names,
                                ge::ReadonlyByteBuffer &weight_buf,
                                std::vector<KernelBinInfo> &kernel_bin_info) {
+    uint64_t extract_kernel_bin_total_time = 0U;
+    size_t extract_kernel_bin_count = 0U;
+    size_t extract_kernel_bin_total_size = 0U;
     for (const auto &file_name : file_names) {
       if (IsFileNameEndsWith(file_name, "manifest.json") || IsFileNameEndsWith(file_name, "model_meta.json")) {
         continue;
@@ -414,8 +422,15 @@ class Om2ModelExecutor::Impl {
         continue;
       }
       if (IsFileNameEndsWith(file_name, ".o")) {
+        const uint64_t extract_kernel_bin_start = ge::GetCurrentTimestamp();
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
+        const uint64_t extract_kernel_bin_time = ge::GetCurrentTimestamp() - extract_kernel_bin_start;
         GE_ASSERT_TRUE(buff_data != nullptr && buff_size != 0U);
+        ++extract_kernel_bin_count;
+        extract_kernel_bin_total_size += buff_size;
+        extract_kernel_bin_total_time += extract_kernel_bin_time;
+        GEEVENT("[GEPERFTRACE] OM2 extract kernel bin file=%s, size=%zu bytes, time=%" PRIu64 " micro seconds.",
+                file_name.c_str(), buff_size, extract_kernel_bin_time);
         auto file_info = ExtractParentDirAndFileName(file_name);
         kernel_bin_info.push_back({file_info.second, std::move(buff_data), buff_size});
         continue;
@@ -427,6 +442,9 @@ class Om2ModelExecutor::Impl {
                                         run_model_info_.so_fd));
       }
     }
+    GEEVENT("[GEPERFTRACE] OM2 extract kernel bins total count=%zu, total_size=%zu bytes, total_time=%" PRIu64
+            " micro seconds.",
+            extract_kernel_bin_count, extract_kernel_bin_total_size, extract_kernel_bin_total_time);
     return ge::SUCCESS;
   }
 
