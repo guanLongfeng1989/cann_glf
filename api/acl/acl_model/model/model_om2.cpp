@@ -23,11 +23,19 @@
 #include "acl/acl_rt.h"
 #include "model_common.h"
 #include "model_config.h"
+#include "graph_metadef/common/ge_common/util.h"
 #include "utils/math_utils.h"
 #include "utils/string_utils.h"
 
 namespace {
 constexpr int32_t DEFAULT_SYNC_TIMEOUT = -1;
+
+uint64_t LogAclModelStageCost(const uint32_t modelId, const char* const stage, const uint64_t start) {
+    const uint64_t end = ge::GetCurrentTimestamp();
+    ACL_LOG_INFO("[AclModelPerf][OM2] modelId[%u] %s cost[%llu]us", modelId, stage,
+                 static_cast<unsigned long long>(end - start));
+    return end;
+}
 
 // Helper function to set device ID in OM2 model load argument
 aclError SetOm2ModelLoadArgDevice(gert::Om2ModelLoadArg& loadArgs) {
@@ -361,6 +369,8 @@ aclError PopulateDescFromOm2Data(aclmdlDesc* modelDesc, const ge::ModelData& om2
 aclError Om2ModelExecuteCommon(uint32_t modelId, const aclmdlDataset* input, aclmdlDataset* output,
                                bool isAsync, const aclrtStream stream) {
     ACL_LOG_INFO("start to execute Om2ModelExecuteCommon, modelId[%u]", modelId);
+    const uint64_t totalStart = ge::GetCurrentTimestamp();
+    uint64_t stageStart = totalStart;
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(input);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(output);
 
@@ -376,6 +386,7 @@ aclError Om2ModelExecuteCommon(uint32_t modelId, const aclmdlDataset* input, acl
     size_t inputNum = 0;
     size_t outputNum = 0;
     auto ret = Om2GetModelTensorDesc(inputDesc, outputDesc, inputNum, outputNum, executor, input, output, modelId);
+    stageStart = LogAclModelStageCost(modelId, "get model desc", stageStart);
     if (ret != ACL_SUCCESS) {
         ACL_LOG_ERROR("Get model TensorDesc failed.");
         return ret;
@@ -385,6 +396,7 @@ aclError Om2ModelExecuteCommon(uint32_t modelId, const aclmdlDataset* input, acl
     std::vector<gert::Tensor> inputTensor(inputNum);
     std::vector<gert::Tensor*> inputVec(inputNum);
     ret = PrepareOm2Tensor(inputTensor, inputVec, inputNum, input, inputDesc, modelId);
+    stageStart = LogAclModelStageCost(modelId, "prepare input tensors", stageStart);
     if (ret != ACL_SUCCESS) {
         ACL_LOG_ERROR("Prepare input tensors failed.");
         return ret;
@@ -394,6 +406,7 @@ aclError Om2ModelExecuteCommon(uint32_t modelId, const aclmdlDataset* input, acl
     std::vector<gert::Tensor> outputTensor(outputNum);
     std::vector<gert::Tensor*> outputVec(outputNum);
     ret = PrepareOm2Tensor(outputTensor, outputVec, outputNum, output, outputDesc, modelId);
+    stageStart = LogAclModelStageCost(modelId, "prepare output tensors", stageStart);
     if (ret != ACL_SUCCESS) {
         ACL_LOG_ERROR("Prepare output tensors failed.");
         return ret;
@@ -406,6 +419,7 @@ aclError Om2ModelExecuteCommon(uint32_t modelId, const aclmdlDataset* input, acl
     } else {
         run_ret = executor->Run(inputVec, outputVec);
     }
+    stageStart = LogAclModelStageCost(modelId, "execute", stageStart);
     if (run_ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Exec][Model]Execute model failed, ge result[%u], modelId[%u]", run_ret, modelId);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(run_ret));
@@ -413,6 +427,8 @@ aclError Om2ModelExecuteCommon(uint32_t modelId, const aclmdlDataset* input, acl
 
     // Update output tensor descriptions
     ret = Om2UpdateOutputTensorDesc(output, outputTensor, isAsync);
+    (void)LogAclModelStageCost(modelId, "update output tensors", stageStart);
+    (void)LogAclModelStageCost(modelId, "total", totalStart);
     if (ret != ACL_SUCCESS) {
         ACL_LOG_ERROR("Update output tensors descriptions failed.");
         return ret;

@@ -32,6 +32,7 @@
 #include "graph/ge_local_context.h"
 #include "graph/ge_context.h"
 #include "graph/def_types.h"
+#include "graph_metadef/common/ge_common/util.h"
 #include "types/tensor_desc_internal.h"
 #include "types/data_buffer_internal.h"
 #include "acl_model_impl.h"
@@ -54,6 +55,15 @@ constexpr const char_t *OPTION_EXEC_REUSE_ZERO_COPY_MEMORY = "ge.exec.reuseZeroC
 
 std::mutex aclmdlGetOpAttrMutex;
 std::mutex aclmdlBundleMutex;
+
+uint64_t LogAclModelStageCost(const char *const modelType, const uint32_t modelId, const char *const stage,
+                              const uint64_t start)
+{
+    const uint64_t end = ge::GetCurrentTimestamp();
+    ACL_LOG_INFO("[AclModelPerf][%s] modelId[%u] %s cost[%llu]us", modelType, modelId, stage,
+                 static_cast<unsigned long long>(end - start));
+    return end;
+}
 
 aclError aclmdlCheckQueueParam(const uint32_t *const inputQ, const size_t inputQNum, const uint32_t *const outputQ,
                                const size_t outputQNum) {
@@ -606,6 +616,8 @@ static aclError RuntimeV2ModelExecute(const uint32_t modelId, const aclmdlDatase
     aclmdlDataset *const output, const bool isAsync, const aclrtStream stream)
 {
     ACL_LOG_INFO("start to execute ModelExecute, modelId[%u]", modelId);
+    const uint64_t totalStart = ge::GetCurrentTimestamp();
+    uint64_t stageStart = totalStart;
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(input);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(output);
 
@@ -617,6 +629,7 @@ static aclError RuntimeV2ModelExecute(const uint32_t modelId, const aclmdlDatase
 
     const gert::ModelDesc &desc = executor->GetModelDesc();
     const size_t inputNum = desc.GetInputNum();
+    stageStart = LogAclModelStageCost("OM", modelId, "get model desc", stageStart);
     ACL_LOG_INFO("get model input num %zu, input num %zu", inputNum, input->blobs.size());
     if (input->blobs.size() < inputNum) {
         ACL_LOG_ERROR("input blobs %zu cannot be smaller than intput desc size %zu",
@@ -645,6 +658,7 @@ static aclError RuntimeV2ModelExecute(const uint32_t modelId, const aclmdlDatase
         inputTensor[i].MutableStorageShape() = desc.GetInputDesc(i)->GetStorageShape();
         inputVec[i] = &(inputTensor[i]);
     }
+    stageStart = LogAclModelStageCost("OM", modelId, "prepare input tensors", stageStart);
 
     SetInputData(input->blobs, inputTensor);
     ge::InputAippType type = ge::DATA_WITHOUT_AIPP;
@@ -687,6 +701,7 @@ static aclError RuntimeV2ModelExecute(const uint32_t modelId, const aclmdlDatase
         outputTensor[i].MutableTensorData().SetSize(dataBuffer->length);
         outputVec[i] = &(outputTensor[i]);
     }
+    stageStart = LogAclModelStageCost("OM", modelId, "prepare output tensors", stageStart);
 
     ge::Status ret = ge::GRAPH_SUCCESS;
     const auto index_id = executor->GetIterationNum();
@@ -703,6 +718,7 @@ static aclError RuntimeV2ModelExecute(const uint32_t modelId, const aclmdlDatase
     }
     CANN_PROFILING_STEP_TRACE(modelId, index_id, kEndTag, stream);
     CANN_PROFILING_EVENT_END(modelId, index_id, gert::GeProfInfoType::kModelExecute, event);
+    stageStart = LogAclModelStageCost("OM", modelId, "execute", stageStart);
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Exec][Model]Execute model failed, ge result[%u], modelId[%u]", ret, modelId);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
@@ -744,6 +760,8 @@ static aclError RuntimeV2ModelExecute(const uint32_t modelId, const aclmdlDatase
                           dataBuffer->data, dataBuffer->length);
         }
     }
+    (void)LogAclModelStageCost("OM", modelId, "update output tensors", stageStart);
+    (void)LogAclModelStageCost("OM", modelId, "total", totalStart);
 
     ACL_LOG_INFO("successfully execute ModelExecute, modelId[%u]", modelId);
     return ACL_SUCCESS;
@@ -754,6 +772,8 @@ static aclError ModelExecute(const uint32_t modelId, const aclmdlDataset *const 
     aclmdlDataset *const output, const bool basync, const aclrtStream stream)
 {
     ACL_LOG_INFO("start to execute ModelExecute, modelId[%u]", modelId);
+    const uint64_t totalStart = ge::GetCurrentTimestamp();
+    uint64_t stageStart = totalStart;
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(input);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(output);
 
@@ -787,10 +807,12 @@ static aclError ModelExecute(const uint32_t modelId, const aclmdlDataset *const 
         inputBuffer.isDataSupportMemShare = false;
         inputBuffer.placement = ge::Placement::kPlacementDevice;
     }
+    stageStart = LogAclModelStageCost("OM", modelId, "prepare input data", stageStart);
 
     std::vector<ge::GeTensorDesc> inputGeDesc;
     bool dynamicFlag = false;
     SetInputData(input->blobs, inputGeDesc, dynamicFlag);
+    stageStart = LogAclModelStageCost("OM", modelId, "prepare input desc", stageStart);
 
     ge::RunModelData outputData;
     outputData.modelId = modelId;
@@ -816,12 +838,14 @@ static aclError ModelExecute(const uint32_t modelId, const aclmdlDataset *const 
         outputBuffer.isDataSupportMemShare = false;
         outputBuffer.placement = ge::Placement::kPlacementDevice;
     }
+    stageStart = LogAclModelStageCost("OM", modelId, "prepare output data", stageStart);
 
     ge::GeExecutor executor;
     if ((!needMallocIndexes.empty()) && (!basync)) {
         std::vector<ge::TensorDesc> inputDesc;
         std::vector<ge::TensorDesc> outputDesc;
         (void)executor.GetModelDescInfo(modelId, inputDesc, outputDesc);
+        stageStart = LogAclModelStageCost("OM", modelId, "get model desc", stageStart);
         if (outputDesc.size() < output->blobs.size()) {
             ACL_LOG_ERROR("[Check][OutputDesc] outputDesc size [%zu] mismatch with blobs size[%zu].",
                           outputDesc.size(), output->blobs.size());
@@ -848,6 +872,7 @@ static aclError ModelExecute(const uint32_t modelId, const aclmdlDataset *const 
     std::vector<ge::GeTensorDesc> outputGeDesc;
     const ge::Status ret = executor.ExecModel(modelId, stream, inputData, inputGeDesc,
         outputData, outputGeDesc, basync);
+    stageStart = LogAclModelStageCost("OM", modelId, "execute", stageStart);
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Exec][Model]Execute model failed, ge result[%u], modelId[%u]", ret, modelId);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
@@ -891,6 +916,8 @@ static aclError ModelExecute(const uint32_t modelId, const aclmdlDataset *const 
                           "len:[%lu]", dataBuffer->data, dataBuffer->length);
         }
     }
+    (void)LogAclModelStageCost("OM", modelId, "update output data", stageStart);
+    (void)LogAclModelStageCost("OM", modelId, "total", totalStart);
 
     ACL_LOG_INFO("successfully execute ModelExecute, modelId[%u]", modelId);
     return ACL_SUCCESS;
