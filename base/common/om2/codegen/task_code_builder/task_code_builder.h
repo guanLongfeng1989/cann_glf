@@ -30,6 +30,19 @@ struct OpTensorBuildData {
   std::vector<int64_t> shape_dims;
 };
 
+struct OpArgBuildData {
+  int32_t type{0};
+  uint32_t ptr_idx{0U};
+  uint64_t offset{0U};
+  uint64_t size{0U};
+  int32_t data_type{0};
+  int32_t format{0};
+  std::vector<int64_t> shape_dims;
+  uint64_t custom_value{0U};
+  std::vector<uint8_t> raw_data;
+  std::vector<int64_t> shape_info_data;
+};
+
 struct OpDefBuildData {
   uint32_t args_idx{0U};
   uint32_t func_idx{0U};
@@ -44,8 +57,10 @@ struct OpDefBuildData {
   uint8_t is_data_dump{0U};
   uint16_t time_out{0U};
   uint32_t local_memory_size{0U};
+  uint32_t task_type{0U};
   std::vector<OpTensorBuildData> inputs;
   std::vector<OpTensorBuildData> outputs;
+  std::vector<OpArgBuildData> ordered_args;
 };
 
 struct IoAddrRefreshRecord {
