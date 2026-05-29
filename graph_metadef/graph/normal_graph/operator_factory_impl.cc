@@ -12,11 +12,15 @@
 
 #include <algorithm>
 #include <mutex>
-
+#ifdef __linux__
+  #include <dlfcn.h>
+#endif
 #include "framework/common/debug/ge_log.h"
 #include "common/util/mem_utils.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "graph/debug/ge_util.h"
+
+#include "op_desc_utils.h"
 
 extern "C" {
 void ReleaseOpsRegInfo();
@@ -222,8 +226,21 @@ graphStatus OperatorFactoryImpl::RegisterOperatorCreator(const std::string &oper
     operator_creators_v2_ = MakeShared<std::map<std::string, OpCreatorV2>>();
     GE_CHECK_NOTNULL(operator_creators_v2_);
   }
+  AscendString op_name("tmp_op");
   auto it = operator_creators_v2_->find(operator_type);
   if (it != operator_creators_v2_->cend()) {
+    auto tmp_op = op_creator("tmp");
+    auto op_desc = OpDescUtils::GetOpDescFromOperator(tmp_op);
+    std::stringstream ss;
+    ss << op_desc->GetTypePtr() << "-IRINPUT:";
+    for (const auto &ir_input : op_desc->GetIrInputs()) {
+      ss << "[" << ir_input.first << "-" << ir_input.second << "]";
+    }
+    ss << "-IRATTR:";
+    for (const auto &ir_attr : op_desc->GetIrAttrNames()) {
+      ss << "[" << ir_attr << "]";
+    }
+    GELOGI("duplicate REG_OP: %s", ss.str().c_str());
     if (is_register_overridable.load()) {
       GELOGD("Override creator v2 for %s.", operator_type.c_str());
       it->second = op_creator;
@@ -233,6 +250,18 @@ graphStatus OperatorFactoryImpl::RegisterOperatorCreator(const std::string &oper
   }
   (void)operator_creators_v2_->emplace(operator_type, op_creator);
   GELOGD("Register creator v2 for %s.", operator_type.c_str());
+  auto tmp_op = op_creator("tmp");
+  auto op_desc = OpDescUtils::GetOpDescFromOperator(tmp_op);
+  std::stringstream ss;
+  ss << op_desc->GetTypePtr() << "-IRINPUT:";
+  for (const auto &ir_input : op_desc->GetIrInputs()) {
+    ss << "[" << ir_input.first << "-" << ir_input.second << "]";
+  }
+  ss << "-IRATTR:";
+  for (const auto &ir_attr : op_desc->GetIrAttrNames()) {
+    ss << "[" << ir_attr << "]";
+  }
+  GELOGI("REG_OP: %s", ss.str().c_str());
   return GRAPH_SUCCESS;
 }
 
@@ -446,9 +475,9 @@ void OperatorFactoryImpl::ReleaseRegInfo() {
 }
 
  /**
-  * ±¸·Ý²¢Çå¿Õ×¢²áÐÅÏ¢map£¬Èç¹û²»Çå¿Õ»áµ¼ÖÂºóÐø×¢²áÓëmapÖÐÏÖÓÐËã×ÓÍ¬ÃûµÄËã×ÓÔ­ÐÍ²»ÉúÐ§
-  * ÓÃ»§µÄbinÖÐ×¢²áÔ­ÐÍµÄ³¡¾°ÏÂ£¬ÀúÊ·ÉÏ»áÇåÀí¸úÄÚÖÃÍ¬ÃûµÄ£¬±£Áô¸úÄÚÖÃ²»Í¬ÃûµÄ£¬Ä¿Ç°µÄ±¸·ÝÇå¿ÕÕýÊÇ»ùÓÚ´Ë³¡¾°µÄ¼æÈÝ´¦Àí
-  * Èç¹ûÓÃ»§Ï£ÍûÍ¬Ãû³¡¾°ÏÂÓÃ»§×¢²áµÄÔ­ÐÍÉúÐ§£¬ÄÇÃ´Ó¦¸Ã²ÉÓÃsoÖÐ×¢²áµÄ·½Ê½
+  * ï¿½ï¿½ï¿½Ý²ï¿½ï¿½ï¿½ï¿½×¢ï¿½ï¿½ï¿½ï¿½Ï¢mapï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Õ»áµ¼ï¿½Âºï¿½ï¿½ï¿½×¢ï¿½ï¿½ï¿½ï¿½mapï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Í¬ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô­ï¿½Í²ï¿½ï¿½ï¿½Ð§
+  * ï¿½Ã»ï¿½ï¿½ï¿½binï¿½ï¿½×¢ï¿½ï¿½Ô­ï¿½ÍµÄ³ï¿½ï¿½ï¿½ï¿½Â£ï¿½ï¿½ï¿½Ê·ï¿½Ï»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Í¬ï¿½ï¿½ï¿½Ä£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ã²ï¿½Í¬ï¿½ï¿½ï¿½Ä£ï¿½Ä¿Ç°ï¿½Ä±ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ç»ï¿½ï¿½Ú´Ë³ï¿½ï¿½ï¿½ï¿½Ä¼ï¿½ï¿½Ý´ï¿½ï¿½ï¿½
+  * ï¿½ï¿½ï¿½ï¿½Ã»ï¿½Ï£ï¿½ï¿½Í¬ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ã»ï¿½×¢ï¿½ï¿½ï¿½Ô­ï¿½ï¿½ï¿½ï¿½Ð§ï¿½ï¿½ï¿½ï¿½Ã´Ó¦ï¿½Ã²ï¿½ï¿½ï¿½soï¿½ï¿½×¢ï¿½ï¿½Ä·ï¿½Ê½
   */
 void OperatorFactoryImpl::BackupAndClearRegInfoOnce() {
   static std::once_flag flag;

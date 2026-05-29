@@ -303,6 +303,18 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
 
   GELOGT(TRACE_STOP, "GEInitialize finished");
   GE_TIMESTAMP_EVENT_END(GEInitializeAll, "GEInitialize::All");
+  const auto op = ge::OperatorFactory::CreateOperator("_", "Add");
+  auto op_desc = OpDescUtils::GetOpDescFromOperator(op);
+  std::stringstream ss;
+  ss << op_desc->GetTypePtr() << "-IRINPUT:";
+  for (const auto &ir_input : op_desc->GetIrInputs()) {
+    ss << "[" << ir_input.first << "-" << ir_input.second << "]";
+  }
+  ss << "-IRATTR:";
+  for (const auto &ir_attr : op_desc->GetIrAttrNames()) {
+    ss << "[" << ir_attr << "]";
+  }
+  GELOGI("[jikai]REG_OP: %s", ss.str().c_str());
   return ret;
 }
 
