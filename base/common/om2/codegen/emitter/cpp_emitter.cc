@@ -754,28 +754,16 @@ Status CppEmitter::Emit(const CCastExpr &node, std::string &output) {
 }
 
 Status CppEmitter::Emit(const InitListExpr &node, std::string &output) {
-  const auto elements = node.GetElements();
-  const bool multiline = elements.Size() > 1U;
   output.append("{");
-  if (multiline) {
-    output.append("\n");
-  }
+  const auto elements = node.GetElements();
   for (size_t i = 0; i < elements.Size(); ++i) {
-    if (multiline) {
-      AppendIndentAt(indent_level_ + 1U, output);
-    } else if (i > 0) {
+    if (i > 0) {
       output.append(", ");
     }
     const auto status = elements[i]->Accept(*this, output);
     if (status != SUCCESS) {
       return status;
     }
-    if (multiline) {
-      output.append(",\n");
-    }
-  }
-  if (multiline) {
-    AppendIndentAt(indent_level_, output);
   }
   output.append("}");
   return SUCCESS;
