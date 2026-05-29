@@ -35,29 +35,32 @@ ge::graphStatus OutputTensorDataManager(void *owner_addr, TensorOperateType oper
   if ((owner == nullptr) || (owner->block == nullptr)) {
     return ge::GRAPH_FAILED;
   }
-  switch (operate_type) {
-    case kGetTensorAddress:
-      if (out == nullptr) {
-        return ge::GRAPH_PARAM_INVALID;
-      }
-      *out = owner->block->GetAddr();
-      return ge::GRAPH_SUCCESS;
-    case kFreeTensor:
-      if (owner->ref_count == 0U) {
-        return ge::GRAPH_FAILED;
-      }
-      --owner->ref_count;
-      if (owner->ref_count == 0U) {
-        owner->block->Free(owner->stream_id);
-        delete owner;
-      }
-      return ge::GRAPH_SUCCESS;
-    case kPlusShareCount:
-      ++owner->ref_count;
-      return ge::GRAPH_SUCCESS;
-    default:
+  if (operate_type == kGetTensorAddress) {
+    if (out == nullptr) {
       return ge::GRAPH_PARAM_INVALID;
+    }
+    *out = owner->block->GetAddr();
+    return ge::GRAPH_SUCCESS;
   }
+
+  if (operate_type == kFreeTensor) {
+    if (owner->ref_count == 0U) {
+      return ge::GRAPH_FAILED;
+    }
+    --owner->ref_count;
+    if (owner->ref_count == 0U) {
+      owner->block->Free(owner->stream_id);
+      delete owner;
+    }
+    return ge::GRAPH_SUCCESS;
+  }
+
+  if (operate_type == kPlusShareCount) {
+    ++owner->ref_count;
+    return ge::GRAPH_SUCCESS;
+  }
+
+  return ge::GRAPH_PARAM_INVALID;
 }
 
 ge::graphStatus ShareGtdToTd(GertTensorData &gert_tensor_data, TensorData &tensor_data) {

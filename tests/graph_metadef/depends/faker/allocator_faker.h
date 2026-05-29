@@ -59,6 +59,9 @@ class AllocatorFaker : public GertAllocator {
   void Free(GertMemBlock *block) override;
 
   GertTensorData MallocTensorData(size_t size) override;
+  void SetMallocTensorDataWithoutBlock(bool malloc_tensor_data_without_block) {
+    malloc_tensor_data_without_block_ = malloc_tensor_data_without_block;
+  }
 
   TensorData MallocTensorDataFromL1(size_t size) override {
     return TensorData();
@@ -88,6 +91,8 @@ class AllocatorFaker : public GertAllocator {
   }
  private:
   std::vector<GertMemBlock *> block_pool_;
+  std::vector<void *> raw_addr_pool_;
+  bool malloc_tensor_data_without_block_ = false;
 };
 }
 #endif
