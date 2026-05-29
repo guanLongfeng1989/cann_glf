@@ -54,6 +54,13 @@ if (NOT DEFINED CMAKE_MODULE_PATH OR NOT DEFINED CMAKE_PREFIX_PATH)
     endif ()
 endif ()
 
+if (NOT DEFINED CMAKE_MODULE_PATH)
+    set(CMAKE_MODULE_PATH
+        ${CANN_CMAKE_DIR}/modules
+        ${CANN_3RD_LIB_PATH}/cmake/modules
+    )
+endif()
+
 if (NOT DEFINED CMAKE_PREFIX_PATH)
     set(CMAKE_PREFIX_PATH
         ${CANN_3RD_LIB_PATH}/lib_cache/protoc
