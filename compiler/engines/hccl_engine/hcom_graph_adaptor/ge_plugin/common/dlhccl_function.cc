@@ -257,7 +257,7 @@ HcclResult DlHcclFunction::initHcclGraphModeFunctions() {
   return HCCL_SUCCESS;
 }
 
-bool DlHcclFunction::isLoadHcclGraphModeFunctions() {
+bool DlHcclFunction::isLoadHcclGraphModeFunctions() const {
   return isHcclGraphModeFunctionsLoaded_;
 };
 
