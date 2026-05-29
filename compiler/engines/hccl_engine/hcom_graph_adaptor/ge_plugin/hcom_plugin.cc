@@ -120,7 +120,7 @@ void HcomPlugin::GetOpsKernelInfoPtr(HcomOpsKernelInfoStorePtr &opsKernelInfoSto
   return;
 }
 
-void HcomPlugin::GetGraphOptimizerObjs([[maybe_unused]] map<string, GraphOptimizerPtr> &graphOptimizers) {
+void HcomPlugin::GetGraphOptimizerObjs([[maybe_unused]] map<string, GraphOptimizerPtr> &graphOptimizers) const {
   HCCL_INFO("get hccl graph optimizer objs start.");
 #ifndef HCOM_EXECUTOR
   if (hcomGraphOptimizerPtr_ != nullptr) {
