@@ -175,7 +175,7 @@ target_link_libraries(rts_engine_utest PRIVATE
     intf_llt_pub
     runtime_headers
     msprof_headers
-    GTest::gtest
+    GTestShared::gtest
     error_manager
     graph_base
     air_headers

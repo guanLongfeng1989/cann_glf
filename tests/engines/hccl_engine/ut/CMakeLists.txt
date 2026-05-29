@@ -191,7 +191,7 @@ target_link_libraries(hcce_ut_llt PRIVATE
     runtime
     msprof_headers
     -Wl,--as-needed
-    GTest::gtest GTest::gtest_main GTest::gmock
+    GTestShared::gtest GTestShared::gtest_main GTestShared::gmock
     ${LIBRARY_MOCKCPP}
     error_manager
     graph
@@ -216,7 +216,7 @@ target_link_libraries(hccl_engine_utest PRIVATE
     runtime
     msprof_headers
     -Wl,--as-needed
-    GTest::gtest GTest::gtest_main GTest::gmock
+    GTestShared::gtest GTestShared::gtest_main GTestShared::gmock
     ${LIBRARY_MOCKCPP}
     error_manager
     graph
