@@ -148,7 +148,3 @@ foreach(dep ${selected_targets})
         message(STATUS "[ThirdPartyLib] add dependence:${dep} ignored.")
     endif()
 endforeach()
-
-install(DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/scripts/modules
-        DESTINATION ${CANN_3RD_LIB_PATH}/cmake
-)
