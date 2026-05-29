@@ -62,13 +62,11 @@ class CustomTaskInfo : public TaskInfo {
 
   int64_t ParseOpIndex(const domi::TaskDef &task_def) const override;
 
-<<<<<<< HEAD
  private:
   Status InsertDumpOp(const std::string &dump_mode);
   Status UpdateCustomDumpAddrs(const std::vector<uint64_t> &input_addrs_value,
                                const std::vector<uint64_t> &output_addrs_value);
   void SetCustomDumpInfo(const DumpProperties &dump_properties, DumpOp &dump_op) const;
-=======
   const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const override {
     return args_allocation_results_;
   }
@@ -79,8 +77,6 @@ class CustomTaskInfo : public TaskInfo {
 
   const std::deque<gert::KernelArgs>& GetKernelArgsDeque(gert::Placement placement) const;
 
-private:
->>>>>>> feat: 自定义算子地址刷新机制及接口规范化
   void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);
 
   Status ConstructCustomKernelContextInputsOutputs(const ge::OpDescPtr &op_desc,

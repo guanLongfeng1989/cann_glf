@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <gmock/gmock.h>
 #include <memory>
 #include "graph/load/model_manager/task_info/ge/custom_task_info.h"
 #include "graph/load/model_manager/davinci_model.h"

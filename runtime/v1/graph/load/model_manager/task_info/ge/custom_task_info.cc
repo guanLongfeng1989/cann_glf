@@ -65,7 +65,6 @@ std::vector<void *> GetHoldersRawPtr(const std::vector<std::unique_ptr<uint8_t[]
 }
 }
 
-namespace ge {
 void CustomTaskInfo::SetCustomDumpInfo(const DumpProperties &dump_properties, DumpOp &dump_op) const {
   std::vector<uintptr_t> input_addrs;
   std::vector<uintptr_t> output_addrs;
