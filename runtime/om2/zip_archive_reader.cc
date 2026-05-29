@@ -293,6 +293,8 @@ std::vector<std::string> RAIIZipArchive::ListFiles() const {
   GE_ASSERT_NOTNULL(zip_handle_, "Invalid status of archive");
 
   std::vector<std::string> file_list;
+  file_pos_cache_.clear();
+  file_pos_cache_ready_ = false;
   auto uz_ret = unzGoToFirstFile(zip_handle_);
   GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to go to the first file in the archive, ret = %d", uz_ret);
 
@@ -302,24 +304,74 @@ std::vector<std::string> RAIIZipArchive::ListFiles() const {
     GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to get the current file information, ret = %d", uz_ret);
     const std::string file_name(name_buff.data());
     if (!file_name.empty() && file_name.back() != '/') {
+      unz64_file_pos file_pos{};
+      uz_ret = unzGetFilePos64(zip_handle_, &file_pos);
+      GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to get file position for [%s], ret = %d", file_name.c_str(), uz_ret);
+      (void)file_pos_cache_.emplace(file_name, file_pos);
       file_list.emplace_back(file_name);
     }
     uz_ret = unzGoToNextFile(zip_handle_);
   } while (uz_ret == UNZ_OK);
 
   GE_ASSERT_TRUE(uz_ret == UNZ_END_OF_LIST_OF_FILE, "unzGoToNextFile failed, ret=%d", uz_ret);
+  file_pos_cache_ready_ = true;
 
   return file_list;
+}
+
+bool RAIIZipArchive::BuildFilePosCache() const {
+  GE_ASSERT_NOTNULL(zip_handle_, "Invalid status of archive");
+
+  file_pos_cache_.clear();
+  file_pos_cache_ready_ = false;
+  auto uz_ret = unzGoToFirstFile(zip_handle_);
+  GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to go to the first file in the archive, ret = %d", uz_ret);
+
+  do {
+    std::vector<char_t> name_buff(kMaxFileNameLength, '\0');
+    uz_ret = unzGetCurrentFileInfo64(zip_handle_, nullptr, name_buff.data(), name_buff.size(), nullptr, 0, nullptr, 0);
+    GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to get the current file information, ret = %d", uz_ret);
+    const std::string file_name(name_buff.data());
+    if (!file_name.empty() && file_name.back() != '/') {
+      unz64_file_pos file_pos{};
+      uz_ret = unzGetFilePos64(zip_handle_, &file_pos);
+      GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to get file position for [%s], ret = %d", file_name.c_str(), uz_ret);
+      (void)file_pos_cache_.emplace(file_name, file_pos);
+    }
+    uz_ret = unzGoToNextFile(zip_handle_);
+  } while (uz_ret == UNZ_OK);
+
+  GE_ASSERT_TRUE(uz_ret == UNZ_END_OF_LIST_OF_FILE, "unzGoToNextFile failed, ret=%d", uz_ret);
+  file_pos_cache_ready_ = true;
+  return true;
+}
+
+bool RAIIZipArchive::GoToEntry(const std::string &entry_name) const {
+  if (!file_pos_cache_ready_) {
+    GE_ASSERT_TRUE(BuildFilePosCache());
+  }
+  const auto iter = file_pos_cache_.find(entry_name);
+  if (iter != file_pos_cache_.end()) {
+    auto file_pos = iter->second;
+    const auto uz_ret = unzGoToFilePos64(zip_handle_, &file_pos);
+    GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to go to file [%s] by cached position, ret = %d", entry_name.c_str(),
+                   uz_ret);
+    return true;
+  }
+
+  GELOGI("Zip file position cache missed for entry [%s], fallback to locate file by name.", entry_name.c_str());
+  const auto uz_ret = unzLocateFile(zip_handle_, entry_name.c_str(), 0);
+  GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to locate file [%s], ret = %d", entry_name.c_str(), uz_ret);
+  return true;
 }
 
 bool RAIIZipArchive::ExtractToFile(const std::string &entry_name, const std::string &output_dir) const {
   GE_ASSERT_NOTNULL(zip_handle_, "Invalid status of archive");
   GE_ASSERT_TRUE(!output_dir.empty(), "The name of output directory is empty");
 
-  auto uz_ret = unzLocateFile(zip_handle_, entry_name.c_str(), 0);
-  GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to locate file [%s], ret = %d", entry_name.c_str(), uz_ret);
+  GE_ASSERT_TRUE(GoToEntry(entry_name), "Failed to locate file [%s]", entry_name.c_str());
 
-  uz_ret = unzOpenCurrentFile(zip_handle_);
+  auto uz_ret = unzOpenCurrentFile(zip_handle_);
   GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to open file [%s], ret = %d", entry_name.c_str(), uz_ret);
   GE_MAKE_GUARD(zipfile_guard, [this]() { (void)unzCloseCurrentFile(zip_handle_); });
 
@@ -345,10 +397,9 @@ bool RAIIZipArchive::ExtractToFile(const std::string &entry_name, const std::str
 ReadonlyByteBuffer RAIIZipArchive::ExtractToMem(const std::string &entry_name, size_t &buff_size) const {
   GE_ASSERT_NOTNULL(zip_handle_, "Invalid status of archive");
 
-  auto uz_ret = unzLocateFile(zip_handle_, entry_name.c_str(), 0);
-  GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to locate file [%s], ret = %d", entry_name.c_str(), uz_ret);
+  GE_ASSERT_TRUE(GoToEntry(entry_name), "Failed to locate file [%s]", entry_name.c_str());
 
-  uz_ret = unzOpenCurrentFile(zip_handle_);
+  auto uz_ret = unzOpenCurrentFile(zip_handle_);
   GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to open file [%s], ret = %d", entry_name.c_str(), uz_ret);
   GE_MAKE_GUARD(zipfile_guard, [this]() { (void)unzCloseCurrentFile(zip_handle_); });
 

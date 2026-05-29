@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "common/ge_common/ge_types.h"
@@ -56,12 +57,16 @@ class RAIIZipArchive {
   ReadonlyByteBuffer ExtractToMem(const std::string &entry_name, size_t &buff_size) const;
 
  private:
+  bool BuildFilePosCache() const;
+  bool GoToEntry(const std::string &entry_name) const;
   ReadonlyByteBuffer FastReadRawDataToMem(const std::string &entry_name, const size_t pos_in_central_dir,
                                           const size_t buff_size) const;
 
  private:
   MemoryFileReadonly mem_file_{};
   unzFile zip_handle_ = nullptr;
+  mutable std::unordered_map<std::string, unz64_file_pos> file_pos_cache_;
+  mutable bool file_pos_cache_ready_ = false;
 };
 }  // namespace ge
 
