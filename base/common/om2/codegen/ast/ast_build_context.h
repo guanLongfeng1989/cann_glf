@@ -209,8 +209,11 @@ class AstBuildContext {
   MethodDef *DefineMethod(const std::string &owner, const std::string &name, std::initializer_list<VarRef> params,
                           const std::string &return_type, std::initializer_list<MemberInitSpec> member_inits,
                           std::initializer_list<BodyItem> items);
+  CCastExpr *CCast(const std::string &target_type, Arg expr);
   InitListExpr *InitList(std::initializer_list<Arg> items);
   InitListExpr *InitList(const std::vector<Arg> &items);
+  DesignatedInitListExpr *InitListWithDesignators(
+      const std::vector<std::pair<std::string, Arg>> &members);
   VarRef Var(const std::string &type_name, const std::string &symbol_name);
   ExprRef Assign(Arg lhs, Arg rhs);
   ExprRef Deref(Arg expr);

@@ -136,6 +136,28 @@ OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
   data.is_data_dump = semantic_.launch.config.is_data_dump;
   data.time_out = semantic_.launch.config.time_out;
   data.local_memory_size = semantic_.launch.config.local_memory_size;
+  auto build_tensor = [](const AddrSemantic &addr) -> OpTensorBuildData {
+    OpTensorBuildData tensor;
+    tensor.ptr_idx = 0U;
+    tensor.offset = static_cast<uint64_t>(addr.mem_offset);
+    tensor.size = addr.byte_size;
+    if (addr.tensor_info.has_value()) {
+      tensor.data_type = addr.tensor_info->data_type;
+      tensor.format = addr.tensor_info->format;
+      tensor.shape_dims = addr.tensor_info->shape_dims;
+    }
+    return tensor;
+  };
+  for (const auto &addr : semantic_.input_addrs) {
+    if (addr.kind == AddrValueKind::kInputInstance) {
+      data.inputs.push_back(build_tensor(addr));
+    }
+  }
+  for (const auto &addr : semantic_.output_addrs) {
+    if (addr.kind == AddrValueKind::kOutputInstance) {
+      data.outputs.push_back(build_tensor(addr));
+    }
+  }
   return data;
 }
 

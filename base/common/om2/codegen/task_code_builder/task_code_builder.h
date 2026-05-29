@@ -21,6 +21,15 @@
 
 namespace ge {
 
+struct OpTensorBuildData {
+  uint32_t ptr_idx{0U};
+  uint64_t offset{0U};
+  uint64_t size{0U};
+  int32_t data_type{0};
+  int32_t format{0};
+  std::vector<int64_t> shape_dims;
+};
+
 struct OpDefBuildData {
   uint32_t args_idx{0U};
   uint32_t func_idx{0U};
@@ -35,6 +44,8 @@ struct OpDefBuildData {
   uint8_t is_data_dump{0U};
   uint16_t time_out{0U};
   uint32_t local_memory_size{0U};
+  std::vector<OpTensorBuildData> inputs;
+  std::vector<OpTensorBuildData> outputs;
 };
 
 struct IoAddrRefreshRecord {
