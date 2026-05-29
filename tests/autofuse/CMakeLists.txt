@@ -44,10 +44,6 @@ if (ENABLE_OPEN_SRC)
         set(CANN_3RD_LIB_PATH ${CMAKE_CURRENT_SOURCE_DIR}/output/third_party)
     endif ()
 
-    if (NOT EXISTS "${CANN_3RD_LIB_PATH}")
-        message(FATAL_ERROR "Error: Directory \"${CANN_3RD_LIB_PATH}\" does not exist!\n"
-                "Please using build_third_party.sh compile first.")
-    endif ()
     #    include(../../cmake/test_utils.cmake)
     set(GE_METADEF_DIR ${CODE_ROOT_DIR}/../../../../graph_metadef)
     set(GE_METADEF_INC_DIR ${CODE_ROOT_DIR}/../../../../inc/graph_metadef)
