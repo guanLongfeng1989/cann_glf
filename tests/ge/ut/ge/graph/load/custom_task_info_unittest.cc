@@ -443,7 +443,7 @@ TEST_F(UtestCustomTaskInfoE2E, Distribute_DetectsModeBAndSetsArgsUpdateOp) {
   EXPECT_EQ(task_info.Init(task_def, &model, args, {}, iow_addrs), SUCCESS);
   EXPECT_EQ(task_info.Distribute(), SUCCESS);
 
-  EXPECT_TRUE(task_info.NeedArgsRefresh());
+  EXPECT_TRUE(task_info.NeedReserveArgsTable());
   EXPECT_EQ(task_info.input_count_, op_desc->GetInputsSize());
   EXPECT_EQ(task_info.output_count_, op_desc->GetOutputsSize());
 
@@ -635,7 +635,7 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_FailsOnNonModeBOp) {
   EXPECT_EQ(task_info.Init(task_def, &model, args, {}, iow_addrs), SUCCESS);
   EXPECT_EQ(task_info.Distribute(), SUCCESS);
 
-  EXPECT_FALSE(task_info.NeedArgsRefresh());
+  EXPECT_FALSE(task_info.NeedReserveArgsTable());
 
   uint64_t active_mem_base_addr[2] = {0x1000ULL, 0x2000ULL};
   EXPECT_NE(task_info.UpdateHostArgs(active_mem_base_addr, 2), SUCCESS);
@@ -674,7 +674,7 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_FailsOnNullBaseAddrOrZeroSize) {
   EXPECT_EQ(task_info.Distribute(), SUCCESS);
 
   ASSERT_NE(op_instance, nullptr);
-  EXPECT_TRUE(task_info.NeedArgsRefresh());
+  EXPECT_TRUE(task_info.NeedReserveArgsTable());
 
   uint64_t valid_addr[2] = {0x1000ULL, 0x2000ULL};
   EXPECT_NE(task_info.UpdateHostArgs(nullptr, 2), SUCCESS);
@@ -713,7 +713,7 @@ TEST_F(UtestCustomTaskInfoE2E, InitArgsIoAddrsUpdater_PopulatesMemAllocationAndO
   EXPECT_EQ(task_info.Init(task_def, &model, args, {}, iow_addrs), SUCCESS);
   EXPECT_EQ(task_info.Distribute(), SUCCESS);
 
-  EXPECT_TRUE(task_info.NeedArgsRefresh());
+  EXPECT_TRUE(task_info.NeedReserveArgsTable());
 
   model.runtime_param_.mem_base = 0U;
 }
@@ -878,6 +878,9 @@ TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ModeB_SupportRefreshTrue) {
   TaskRunParam task_run_param;
   EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
 
+  // Mode B (ArgsUpdater) → NeedReserveArgsTable returns true
+  EXPECT_TRUE(task_info.NeedReserveArgsTable());
+
   // Mode B (ArgsUpdater) → support_refresh = true
   for (const auto &addr : task_run_param.parsed_input_addrs) {
     EXPECT_TRUE(addr.support_refresh);
@@ -912,6 +915,9 @@ TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ModeA_SupportRefreshFalse) {
   CustomTaskInfo task_info;
   TaskRunParam task_run_param;
   EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+
+  // Mode A (EagerExecuteOp only) → NeedReserveArgsTable returns false
+  EXPECT_FALSE(task_info.NeedReserveArgsTable());
 
   // Mode A (EagerExecuteOp only) → support_refresh = false
   for (const auto &addr : task_run_param.parsed_input_addrs) {

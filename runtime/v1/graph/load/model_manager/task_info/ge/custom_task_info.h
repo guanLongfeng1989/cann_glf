@@ -71,7 +71,8 @@ class CustomTaskInfo : public TaskInfo {
     return args_allocation_results_;
   }
 
-  bool NeedArgsRefresh() const override { return args_update_op_ != nullptr; }
+  // 后续扩展刷新模式后，该函数需要同步适配
+  bool NeedReserveArgsTable() const override { return is_args_refreshable_; }
 
   Status UpdateHostArgs(void* base_addr, size_t mem_size) override;
 
@@ -106,6 +107,7 @@ class CustomTaskInfo : public TaskInfo {
 
   ArgsIoAddrsUpdater args_io_addrs_updater_;
   ArgsUpdater *args_update_op_ = nullptr;
+  bool is_args_refreshable_ = false;
   size_t input_count_ = 0;
   size_t output_count_ = 0;
   std::unique_ptr<gert::ArgsHandler> args_handler_;

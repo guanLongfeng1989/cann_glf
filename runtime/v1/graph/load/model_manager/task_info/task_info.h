@@ -420,7 +420,7 @@ class TaskInfo {
     return empty_results;
   }
 
-  virtual bool NeedArgsRefresh() const { return false; }
+  virtual bool NeedReserveArgsTable() const { return false; }
 
   virtual Status UpdateHostArgs(void* base_addr, size_t mem_size) {
     (void)base_addr;

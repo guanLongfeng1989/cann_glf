@@ -746,7 +746,7 @@ void ModelArgsManager::GenModelArgsAaddrAfterDistributed() {
   // 1、地址刷新算子已加载
   // 2、只有一个placememt需要刷新且placememt有效(即只kernel launch一次算子)
   if (func_handle_ != nullptr && model_args_.size() == 1 &&
-      op_refresh_placement_ == ArgsPlacement::kArgsPlacementHbm) {
+      op_refresh_placement_ == ArgsPlacement::kArgsPlacementHbm && !has_need_reserve_args_table_) {
     uint64_t offset_num = (model_args_len_[0] - host_input_partition_len_) / sizeof(uint64_t) ;
     // args table表的长度在这边扩展
     if (offset_num > 0 && GenKernelLaunchArgs(offset_num) == SUCCESS &&
@@ -916,7 +916,7 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
     up_ = ((model_io_hit_count_ == 0U) && (up_ == kUpdateModelIo)) ? kNoNeedUpdate : up_;
 
     // Mode B: Trigger UpdateHostArgs for custom operators when I/O addresses change
-    if (has_custom_op_) {
+    if (has_need_reserve_args_table_) {
       auto it = custom_op_policies_to_task_infos_.find(up_);
       if (it != custom_op_policies_to_task_infos_.end()) {
         for (TaskInfo* task_info : it->second) {
@@ -1071,7 +1071,7 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
       }
     }
 
-    if (has_custom_op_) {
+    if (has_need_reserve_args_table_) {
       auto it = extra_policy_to_update_datas_.find(up_);
       if (it != extra_policy_to_update_datas_.end()) {
         for (auto &update_data : it->second) {
@@ -1211,7 +1211,7 @@ Status ModelArgsManager::AllocModelArgs(const ModelArgsLayoutPlannedResult &layo
     }
 
     const size_t built_in_len = static_cast<size_t>(len);
-    const size_t reserved_len = has_custom_op_ ? reserved_segments_[pli].total_size : 0UL;
+    const size_t reserved_len = has_need_reserve_args_table_ ? reserved_segments_[pli].total_size : 0UL;
 
     if ((built_in_len == 0UL) && (reserved_len == 0UL)) {
       continue;
@@ -1344,7 +1344,7 @@ Status ModelArgsManager::AllocateFromNewPool(size_t size, ArgsPlacement placemen
   result.is_from_reserved = false;
   result.extra_pool_index = new_pool_idx;
   pool.allocated_offset += size;
-  
+
   GELOGI("Created new extra args pool: pool_idx=%u, size=%zu, placement=%s, host=0x%llx, device=0x%llx",
          new_pool_idx, pool_size, GetArgsPlacementStr(placement),
          PtrToValue(pool.host_addr.get()), pool.device_addr);
@@ -1386,7 +1386,7 @@ Status ModelArgsManager::ConstructUpdateData(const TaskNodeMap &task_node_map,
     GE_ASSERT_SUCCESS(AddToTaskUpdateDataToPolicies(i, upis, one_task_update_data));
 
     // Mode B: save exact policies for custom operators
-    if (task_list_ptr_->at(i)->NeedArgsRefresh()) {
+    if (task_list_ptr_->at(i)->NeedReserveArgsTable()) {
       custom_op_task_to_policies_[i] = upis;
     }
   }
@@ -1672,7 +1672,7 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
   const size_t task_size = static_cast<size_t>(model_task_def.task_size());
   task_list_ptr_->resize(task_size);
 
-  has_custom_op_ = false;
+  has_need_reserve_args_table_ = false;
   for (size_t i = 0UL; i < static_cast<size_t>(ArgsPlacement::kEnd); ++i) {
     reserved_segments_[i].total_size = 0UL;
     reserved_segments_[i].start_offset = 0UL;
@@ -1699,11 +1699,12 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
       GE_ASSERT_SUCCESS(
         davinci_model_->SetDumpFsmState(op_desc->GetName(),static_cast<ModelTaskType>(task_def->type())));
 
-      if (static_cast<ModelTaskType>(task_def->type()) == ModelTaskType::MODEL_TASK_CUSTOM_KERNEL) {
-        has_custom_op_ = true;
+      // 需要地址刷新的自定义算子预留内存，在MallocReadOnlyDevArgs流程里使用
+      if (task_info->NeedReserveArgsTable()) {
+        has_need_reserve_args_table_ = true;
         const size_t input_count = op_desc->GetInputsSize();
         const size_t output_count = op_desc->GetOutputsSize();
-        const size_t args_size = (input_count + output_count + 16UL) * 8UL;
+        const size_t args_size = (input_count + output_count + kArgsReserved) * kArgsFieldSize;
 
         const auto &args_descs = task_indexes_to_run_param[i].args_descs;
         for (const auto &args_desc : args_descs) {
@@ -1720,8 +1721,8 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
     GELOGW("There no args need be managed in model");
   }
 
-  if (has_custom_op_) {
-    GELOGI("[ModelArgsManager] Detected custom op");
+  if (has_need_reserve_args_table_) {
+    GELOGI("[ModelArgsManager] Detected args refresh custom op");
   }
   return SUCCESS;
 }
@@ -1791,12 +1792,20 @@ Status ModelArgsManager::OnTaskDistributed(const size_t task_index, const TaskIn
 ModelArgsManager::TriggerTypesToPolicies ModelArgsManager::GenerateTriggerTypesToCorrespondingUpdatePolicies() const {
   if (davinci_model_->IsFeatureBaseRefreshable()) {
     return {
+        // kNoNeedUpdate 不管哪种trigger type，在初始化时总要被初始化一次，因此kInitOneTime是在所有trigger types中都有的
         SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kInitOneTime},
+
+        // kTriggerByFm：仅在kUpdateFmAndModelIo策略中被使用
         SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdateFmAndModelIo, kInitOneTime},
+
+        // kTriggerByFmAndIo：在kUpdateModelIo和kUpdateFmAndModelIo两种策略中被使用
         SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime},
+
+        // KTriggerByHostInput: 在kUpdateModelIo和kUpdateFmAndModelIo和KUpdateHostInput三种策略中被使用
         SmallVector<UpdatePolicy, kUpdatePolicyEnd>{KUpdateHostInput, kUpdateModelIo, kUpdateFmAndModelIo, kInitOneTime}};
   } else {
     return {SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kInitOneTime},
+            // kTriggerByFm： 在fm不支持刷新时，不可能出现，给一个错误值，如果出现了在外层报错
             SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdatePolicyEnd},
             SmallVector<UpdatePolicy, kUpdatePolicyEnd>{kUpdateModelIo, kInitOneTime},
             SmallVector<UpdatePolicy, kUpdatePolicyEnd>{KUpdateHostInput, kUpdateModelIo, kInitOneTime}};
@@ -2022,7 +2031,7 @@ Status ModelArgsManager::IntegrateExtraUpdateDatas(
 }
 
 Status ModelArgsManager::IntegrateCustomOpArgs() {
-  if (task_list_ptr_ == nullptr || !has_custom_op_) {
+  if (task_list_ptr_ == nullptr || !has_need_reserve_args_table_) {
     return SUCCESS;
   }
 

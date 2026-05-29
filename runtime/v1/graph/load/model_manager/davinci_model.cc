@@ -6173,12 +6173,14 @@ Status DavinciModel::DistributeTask(const domi::ModelTaskDef &model_task_def) {
 
   hccl_task_stream_set_.clear();
 
+  // Integrate custom op args into unified args refresh flow
+  GE_ASSERT_SUCCESS(args_manager_.IntegrateCustomOpArgs());
+
   if (model_task_def.task_size() != 0) {
     args_manager_.GenModelArgsAaddrAfterDistributed();
   }
 
-  // Integrate custom op args into unified args refresh flow
-  GE_ASSERT_SUCCESS(args_manager_.IntegrateCustomOpArgs());
+
 
   // launch dump kernel to aicpu
   GE_CHK_STATUS_RET(data_dumper_.LoadDumpInfo(), "[Load][DumpInfo] failed, model_id: %u.", model_id_);

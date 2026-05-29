@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -60,6 +60,8 @@
 namespace ge {
 constexpr uint32_t kAddrRefreshOpParamOffset = 48U;
 constexpr uint32_t kAlign32B = 32;
+constexpr size_t kArgsReserved = 16UL;
+constexpr size_t kArgsFieldSize = sizeof(void *);
 struct UpdateModelParamTilingData {
     uint32_t totalActiveBaseTblCnt;
     uint32_t blockCnt;
@@ -416,8 +418,8 @@ class ModelArgsManager {
   // Mode B support: Map from task_index to exact UpdatePolicy list for custom operators
   std::unordered_map<size_t, SmallVector<UpdatePolicy, kUpdatePolicyEnd>> custom_op_task_to_policies_;
 
-  // 内置算子Args统一分配相关成员（有自定义算子时有效）
-  bool has_custom_op_ = false;                // 是否有自定义算子
+  // 是否有需要预留args表的自定义算子(NeedReserveArgsTable为true)
+  bool has_need_reserve_args_table_ = false;
 
   // Reserved segment info (by placement)
   std::array<ReservedSegmentInfo, static_cast<size_t>(ArgsPlacement::kEnd)> reserved_segments_;
