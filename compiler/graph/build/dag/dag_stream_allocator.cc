@@ -107,7 +107,7 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   auto routes = hk.GetRoutes();
   int32_t max_route_node_num = 0;
   for (auto &route : routes) {
-    if (route.size() > max_route_node_num) {
+    if ((int32_t)route.size() > max_route_node_num) {
       max_route_node_num = (int32_t)route.size();
     }
   }
