@@ -249,13 +249,13 @@ class MockArgsUpdater : public ArgsUpdater {
 };
 
 // =====================================================================
-// End-to-end Mode B tests: Distribute → Execute → UpdateHostArgs
+// End-to-end ArgsUpdater tests: Distribute → Execute → UpdateHostArgs
 // =====================================================================
 
 namespace {
-std::atomic<int> g_mode_b_test_counter{0};
+std::atomic<int> g_args_updater_test_counter{0};
 
-class TestModeBCustomOp : public ArgsUpdater, public EagerExecuteOp {
+class TestArgsUpdaterCustomOp : public ArgsUpdater, public EagerExecuteOp {
  public:
   graphStatus Execute(gert::EagerOpExecutionContext* ctx) override {
     execute_called_ = true;
@@ -358,11 +358,11 @@ class TestModeBCustomOp : public ArgsUpdater, public EagerExecuteOp {
   int64_t updated_in_shape_dim1_ = 0;
 };
 
-class TestModeAWithMallocCustomOp : public EagerExecuteOp {
+class TestArgsRefreshableCustomOp : public EagerExecuteOp {
  public:
   graphStatus Execute(gert::EagerOpExecutionContext* ctx) override {
     execute_called_ = true;
-    // Call MallocReadOnlyDevArgs: Mode A should use MallocDynamicMemory + H2D copy
+    // Call MallocReadOnlyDevArgs: non-refreshable ops should use MallocDynamicMemory + H2D copy
     uint64_t host_args_buffer[4] = {0x1000ULL, 0x2000ULL, 0x3000ULL, 0x4000ULL};
     malloc_read_only_dev_args_result_ = ctx->MallocReadOnlyDevArgs(host_args_buffer, sizeof(host_args_buffer));
     if (malloc_read_only_dev_args_result_ != nullptr) {
@@ -386,7 +386,7 @@ class TestModeAWithMallocCustomOp : public EagerExecuteOp {
   gert::Placement malloc_dev_args_placement_ = gert::Placement::kPlacementHost;
 };
 
-class TestModeACustomOp : public EagerExecuteOp {
+class TestEagerOnlyCustomOp : public EagerExecuteOp {
  public:
   graphStatus Execute(gert::EagerOpExecutionContext* ctx) override {
     return GRAPH_SUCCESS;
@@ -411,7 +411,7 @@ class TestVerifyContextCustomOp : public ArgsUpdater, public EagerExecuteOp {
 };
 
 std::string GenerateUniqueOpType() {
-  return "ModeBTestOp_" + std::to_string(g_mode_b_test_counter.fetch_add(1));
+  return "ArgsUpdaterTestOp_" + std::to_string(g_args_updater_test_counter.fetch_add(1));
 }
 
 void SetUpMinimalDavinciModel(DavinciModel &model, const OpDescPtr &op_desc) {
@@ -480,11 +480,11 @@ class UtestCustomTaskInfoE2E : public testing::Test {
   }
 };
 
-TEST_F(UtestCustomTaskInfoE2E, Distribute_DetectsModeBAndSetsArgsUpdateOp) {
+TEST_F(UtestCustomTaskInfoE2E, Distribute_DetectsArgsUpdaterAndSetsArgsUpdateOp) {
   std::string op_type = GenerateUniqueOpType();
   CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
       []() -> std::unique_ptr<BaseCustomOp> {
-        return std::make_unique<TestModeBCustomOp>();
+        return std::make_unique<TestArgsUpdaterCustomOp>();
       });
 
   DavinciModel model(0, nullptr);
@@ -516,10 +516,10 @@ TEST_F(UtestCustomTaskInfoE2E, Distribute_DetectsModeBAndSetsArgsUpdateOp) {
 
 TEST_F(UtestCustomTaskInfoE2E, Distribute_ExecuteCallsMallocReadOnlyDevArgs) {
   std::string op_type = GenerateUniqueOpType();
-  TestModeBCustomOp *op_instance = nullptr;
+  TestArgsUpdaterCustomOp *op_instance = nullptr;
   CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
       [&op_instance]() -> std::unique_ptr<BaseCustomOp> {
-        auto op = std::make_unique<TestModeBCustomOp>();
+        auto op = std::make_unique<TestArgsUpdaterCustomOp>();
         op_instance = op.get();
         return op;
       });
@@ -613,10 +613,10 @@ TEST_F(UtestCustomTaskInfoE2E, Distribute_AdditionalInputsOutputsWired) {
 
 TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_CallsOpCallbackWithValidContext) {
   std::string op_type = GenerateUniqueOpType();
-  TestModeBCustomOp *op_instance = nullptr;
+  TestArgsUpdaterCustomOp *op_instance = nullptr;
   CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
       [&op_instance]() -> std::unique_ptr<BaseCustomOp> {
-        auto op = std::make_unique<TestModeBCustomOp>();
+        auto op = std::make_unique<TestArgsUpdaterCustomOp>();
         op_instance = op.get();
         return op;
       });
@@ -672,11 +672,11 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_CallsOpCallbackWithValidContext) {
   model.runtime_param_.mem_base = 0U;
 }
 
-TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_FailsOnNonModeBOp) {
+TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_FailsOnNonArgsUpdaterOp) {
   std::string op_type = GenerateUniqueOpType();
   CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
       []() -> std::unique_ptr<BaseCustomOp> {
-        return std::make_unique<TestModeACustomOp>();
+        return std::make_unique<TestEagerOnlyCustomOp>();
       });
 
   DavinciModel model(0, nullptr);
@@ -709,10 +709,10 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_FailsOnNonModeBOp) {
 
 TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_FailsOnNullBaseAddrOrZeroSize) {
   std::string op_type = GenerateUniqueOpType();
-  TestModeBCustomOp *op_instance = nullptr;
+  TestArgsUpdaterCustomOp *op_instance = nullptr;
   CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
       [&op_instance]() -> std::unique_ptr<BaseCustomOp> {
-        auto op = std::make_unique<TestModeBCustomOp>();
+        auto op = std::make_unique<TestArgsUpdaterCustomOp>();
         op_instance = op.get();
         return op;
       });
@@ -749,10 +749,10 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_FailsOnNullBaseAddrOrZeroSize) {
 
 TEST_F(UtestCustomTaskInfoE2E, InitArgsIoAddrsUpdater_PopulatesMemAllocationAndOffsets) {
   std::string op_type = GenerateUniqueOpType();
-  TestModeBCustomOp *op_instance = nullptr;
+  TestArgsUpdaterCustomOp *op_instance = nullptr;
   CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
       [&op_instance]() -> std::unique_ptr<BaseCustomOp> {
-        auto op = std::make_unique<TestModeBCustomOp>();
+        auto op = std::make_unique<TestArgsUpdaterCustomOp>();
         op_instance = op.get();
         return op;
       });
@@ -828,10 +828,10 @@ TEST_F(UtestCustomTaskInfoE2E, AllocateArgsBuffer_ExistingPoolExhausted_CreatesN
 
 TEST_F(UtestCustomTaskInfoE2E, AllocateArgsBuffer_MallocReadOnlyDevArgsE2E) {
   std::string op_type = GenerateUniqueOpType();
-  TestModeBCustomOp *op_instance = nullptr;
+  TestArgsUpdaterCustomOp *op_instance = nullptr;
   CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
       [&op_instance]() -> std::unique_ptr<BaseCustomOp> {
-        auto op = std::make_unique<TestModeBCustomOp>();
+        auto op = std::make_unique<TestArgsUpdaterCustomOp>();
         op_instance = op.get();
         return op;
       });
@@ -921,11 +921,11 @@ TEST_F(UtestCustomTaskInfoE2E, AllocateArgsBuffer_InvalidSizeOrPlacement_Returns
   model.runtime_param_.mem_base = 0U;
 }
 
-TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ModeB_SupportRefreshTrue) {
+TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ArgsUpdater_SupportRefreshTrue) {
   std::string op_type = GenerateUniqueOpType();
   CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
       []() -> std::unique_ptr<BaseCustomOp> {
-        return std::make_unique<TestModeBCustomOp>();
+        return std::make_unique<TestArgsUpdaterCustomOp>();
       });
 
   DavinciModel model(0, nullptr);
@@ -942,10 +942,10 @@ TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ModeB_SupportRefreshTrue) {
   TaskRunParam task_run_param;
   EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
 
-  // Mode B (ArgsUpdater) → NeedReserveArgsTable returns true
+  // ArgsUpdater → NeedReserveArgsTable returns true
   EXPECT_TRUE(task_info.NeedReserveArgsTable());
 
-  // Mode B (ArgsUpdater) → support_refresh = true
+  // ArgsUpdater → support_refresh = true
   for (const auto &addr : task_run_param.parsed_input_addrs) {
     EXPECT_TRUE(addr.support_refresh);
   }
@@ -959,11 +959,11 @@ TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ModeB_SupportRefreshTrue) {
   model.runtime_param_.mem_base = 0U;
 }
 
-TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ModeA_SupportRefreshFalse) {
+TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_EagerOnly_SupportRefreshFalse) {
   std::string op_type = GenerateUniqueOpType();
   CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
       []() -> std::unique_ptr<BaseCustomOp> {
-        return std::make_unique<TestModeACustomOp>();
+        return std::make_unique<TestEagerOnlyCustomOp>();
       });
 
   DavinciModel model(0, nullptr);
@@ -980,10 +980,10 @@ TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ModeA_SupportRefreshFalse) {
   TaskRunParam task_run_param;
   EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
 
-  // Mode A (EagerExecuteOp only) → NeedReserveArgsTable returns false
+  // EagerExecuteOp only → NeedReserveArgsTable returns false
   EXPECT_FALSE(task_info.NeedReserveArgsTable());
 
-  // Mode A (EagerExecuteOp only) → support_refresh = false
+  // EagerExecuteOp only → support_refresh = false
   for (const auto &addr : task_run_param.parsed_input_addrs) {
     EXPECT_FALSE(addr.support_refresh);
   }
@@ -997,12 +997,12 @@ TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ModeA_SupportRefreshFalse) {
   model.runtime_param_.mem_base = 0U;
 }
 
-TEST_F(UtestCustomTaskInfoE2E, MallocReadOnlyDevArgs_ModeA_UsesMallocDynamicMemory) {
+TEST_F(UtestCustomTaskInfoE2E, MallocReadOnlyDevArgs_EagerOnly_UsesMallocDynamicMemory) {
   std::string op_type = GenerateUniqueOpType();
-  TestModeAWithMallocCustomOp *op_instance = nullptr;
+  TestArgsRefreshableCustomOp *op_instance = nullptr;
   CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
       [&op_instance]() -> std::unique_ptr<BaseCustomOp> {
-        auto op = std::make_unique<TestModeAWithMallocCustomOp>();
+        auto op = std::make_unique<TestArgsRefreshableCustomOp>();
         op_instance = op.get();
         return op;
       });
@@ -1035,13 +1035,13 @@ TEST_F(UtestCustomTaskInfoE2E, MallocReadOnlyDevArgs_ModeA_UsesMallocDynamicMemo
   EXPECT_EQ(op_instance->malloc_dev_args_size_, sizeof(uint64_t) * 4);
   EXPECT_EQ(op_instance->malloc_dev_args_placement_, gert::Placement::kPlacementDevice);
 
-  // Mode A: no host args deque (only device args deque populated)
+  // Non-refreshable: no host args deque (only device args deque populated)
   const auto &dev_args = task_info.GetKernelArgsDeque(gert::Placement::kPlacementDevice);
   EXPECT_EQ(dev_args.size(), 1U);
   EXPECT_NE(dev_args[0].args_data, nullptr);
   EXPECT_EQ(dev_args[0].args_size, sizeof(uint64_t) * 4);
 
-  // Mode A: args_allocation_results_ should be empty (no AllocateArgsBuffer used)
+  // Non-refreshable: args_allocation_results_ should be empty (no AllocateArgsBuffer used)
   const auto &alloc_results = task_info.GetArgsAllocationResults();
   EXPECT_EQ(alloc_results.size(), 0U);
 

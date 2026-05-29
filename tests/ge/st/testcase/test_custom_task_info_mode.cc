@@ -44,7 +44,7 @@ Status GenerateTaskForCustomOp(const Node &node,
   return SUCCESS;
 }
 
-class TestModeBCustomOp : public ArgsUpdater, public EagerExecuteOp {
+class TestArgsUpdaterCustomOp : public ArgsUpdater, public EagerExecuteOp {
  public:
   graphStatus Execute(gert::EagerOpExecutionContext* ctx) override {
     return GRAPH_SUCCESS;
@@ -80,24 +80,24 @@ class CustomTaskInfoModeTest : public testing::Test {
   }
 };
 
-TEST_F(CustomTaskInfoModeTest, ModeB_Detection_ViaArgsUpdateOp) {
-  CustomOpFactory::RegisterCustomOpCreator("ModeBTestOp", []()->std::unique_ptr<BaseCustomOp> {
-    return std::make_unique<TestModeBCustomOp>();
+TEST_F(CustomTaskInfoModeTest, ArgsUpdater_Detection_ViaArgsUpdateOp) {
+  CustomOpFactory::RegisterCustomOpCreator("ArgsUpdaterTestOp", []()->std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestArgsUpdaterCustomOp>();
   });
-  
-  auto custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(AscendString("ModeBTestOp"));
+
+  auto custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(AscendString("ArgsUpdaterTestOp"));
   ASSERT_NE(custom_op_ptr, nullptr);
   
   auto* args_update_op = dynamic_cast<ArgsUpdater*>(custom_op_ptr);
   ASSERT_NE(args_update_op, nullptr);
 }
 
-TEST_F(CustomTaskInfoModeTest, CustomOpFactory_RegisterModeB_Success) {
-  CustomOpFactory::RegisterCustomOpCreator("ModeBTestOp2", []()->std::unique_ptr<BaseCustomOp> {
-    return std::make_unique<TestModeBCustomOp>();
+TEST_F(CustomTaskInfoModeTest, CustomOpFactory_RegisterArgsUpdater_Success) {
+  CustomOpFactory::RegisterCustomOpCreator("ArgsUpdaterTestOp2", []()->std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestArgsUpdaterCustomOp>();
   });
-  
-  auto custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(AscendString("ModeBTestOp2"));
+
+  auto custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(AscendString("ArgsUpdaterTestOp2"));
   ASSERT_NE(custom_op_ptr, nullptr);
   
   auto* eager_execute_op = dynamic_cast<EagerExecuteOp*>(custom_op_ptr);

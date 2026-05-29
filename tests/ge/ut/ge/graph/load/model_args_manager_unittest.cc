@@ -2134,7 +2134,7 @@ TEST_F(ModelArgsManagerUT, UpdateForExecute_AclrtMemcpy_SyncMode) {
 };
 
 // =====================================================================
-// Mode B: AllocateArgsBuffer Tier 1 (reserved segment) tests
+// AllocateArgsBuffer Tier 1 (reserved segment) tests
 // =====================================================================
 
 TEST_F(ModelArgsManagerUT, AllocateArgsBuffer_FromReservedSegment_Success) {
@@ -2264,7 +2264,7 @@ TEST_F(ModelArgsManagerUT, AllocateArgsBuffer_MultipleReservedAllocations_Offset
 }
 
 // =====================================================================
-// Mode B: IntegrateCustomOpArgs pipeline tests
+// IntegrateCustomOpArgs pipeline tests
 // =====================================================================
 
 TEST_F(ModelArgsManagerUT, CollectTaskAllocationResults_ClassifiesReservedAndExtra) {
