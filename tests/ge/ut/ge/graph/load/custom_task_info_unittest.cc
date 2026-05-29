@@ -358,6 +358,21 @@ void SetUpMinimalDavinciModel(DavinciModel &model, const OpDescPtr &op_desc) {
     in_desc->SetOriginShape(GeShape({2, 3}));
   }
 
+  // Reset offsets to fit within mem_size (CreateOpDesc uses g_node_index * 64,
+  // which may exceed mem_size when running after other tests)
+  const size_t input_count = op_desc->GetInputsSize();
+  const size_t output_count = op_desc->GetOutputsSize();
+  std::vector<int64_t> input_offset;
+  for (size_t i = 0; i < input_count; ++i) {
+    input_offset.emplace_back(static_cast<int64_t>(i * 64));
+  }
+  op_desc->SetInputOffset(input_offset);
+  std::vector<int64_t> output_offset;
+  for (size_t i = 0; i < output_count; ++i) {
+    output_offset.emplace_back(static_cast<int64_t>(input_count * 64 + i * 64));
+  }
+  op_desc->SetOutputOffset(output_offset);
+
   model.runtime_param_.mem_size = 8192U;
   std::vector<uint8_t> memory_holder(model.runtime_param_.mem_size);
   model.runtime_param_.mem_base = reinterpret_cast<uintptr_t>(memory_holder.data());
