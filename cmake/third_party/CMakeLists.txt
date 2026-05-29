@@ -62,6 +62,7 @@ endif(CCACHE_PROGRAM)
 
 if (NOT DEFINED CMAKE_PREFIX_PATH)
     set(CMAKE_PREFIX_PATH
+        ${CANN_3RD_LIB_PATH}/openssl
         ${CANN_3RD_LIB_PATH}/protoc
         ${CANN_3RD_LIB_PATH}/protobuf_static
         ${CANN_3RD_LIB_PATH}/ascend_protobuf
