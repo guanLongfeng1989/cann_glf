@@ -67,7 +67,7 @@ Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, c
           func_handles_.Attr("data")(),
           stream_list_[stream_id],
           model_id_, instance_handle_, model_handle_,
-          mem_event_id_mem_map_, dev_dynamic_mem_ptrs_
+          event_list_
       })));
       dispatch_idx++;
     } else {
