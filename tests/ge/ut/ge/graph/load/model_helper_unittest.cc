@@ -682,6 +682,47 @@ class UtestModelHelper : public testing::Test {
     GetThreadLocalContext().SetGlobalOption(old_global_options_);
   }
 
+  void RunConcurrentLoadSameFingerprint(CustomOpSoLoader &loader,
+                                        const OpSoBinPtr &so_bin,
+                                        std::vector<CustomOpSoHandlePtr> &first_handles,
+                                        std::vector<CustomOpSoHandlePtr> &second_handles,
+                                        Status &first_status,
+                                        Status &second_status) {
+    ScopedCustomOpLoaderBlockingDlopenForUt dlopen_guard;
+    std::thread first_thread([&]() {
+      first_status = loader.LoadCustomOpSoBins({so_bin}, first_handles);
+    });
+    bool first_dlopen_started = false;
+    {
+      std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_mutex);
+      first_dlopen_started = g_custom_op_loader_dlopen_cv.wait_for(lock, std::chrono::seconds(5),
+          [] { return g_custom_op_loader_dlopen_count.load() == 1U; });
+    }
+    if (!first_dlopen_started) {
+      {
+        std::lock_guard<std::mutex> lock(g_custom_op_loader_dlopen_mutex);
+        g_custom_op_loader_release_dlopen = true;
+      }
+      g_custom_op_loader_dlopen_cv.notify_all();
+      first_thread.join();
+      ASSERT_TRUE(first_dlopen_started);
+    }
+    std::thread second_thread([&]() {
+      second_status = loader.LoadCustomOpSoBins({so_bin}, second_handles);
+    });
+    bool both_dlopen_started = false;
+    {
+      std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_mutex);
+      both_dlopen_started = g_custom_op_loader_dlopen_cv.wait_for(lock, std::chrono::seconds(5),
+          [] { return g_custom_op_loader_dlopen_count.load() == 2U; });
+      g_custom_op_loader_release_dlopen = true;
+    }
+    g_custom_op_loader_dlopen_cv.notify_all();
+    first_thread.join();
+    second_thread.join();
+    ASSERT_TRUE(both_dlopen_started);
+  }
+
  private:
   std::map<std::string, std::string> old_global_options_;
 };
@@ -2140,45 +2181,8 @@ TEST_F(UtestModelHelper, CustomOpSoLoaderConcurrentSameFingerprintShouldReusePub
   std::vector<CustomOpSoHandlePtr> second_loaded_handles;
   Status first_status = FAILED;
   Status second_status = FAILED;
-  {
-    ScopedCustomOpLoaderBlockingDlopenForUt dlopen_guard;
-    std::thread first_thread([&]() {
-      first_status = loader.LoadCustomOpSoBins({so_bin}, first_loaded_handles);
-    });
-
-    bool first_dlopen_started = false;
-    {
-      std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_mutex);
-      first_dlopen_started = g_custom_op_loader_dlopen_cv.wait_for(lock, std::chrono::seconds(5),
-          [] { return g_custom_op_loader_dlopen_count.load() == 1U; });
-    }
-    if (!first_dlopen_started) {
-      {
-        std::lock_guard<std::mutex> lock(g_custom_op_loader_dlopen_mutex);
-        g_custom_op_loader_release_dlopen = true;
-      }
-      g_custom_op_loader_dlopen_cv.notify_all();
-      first_thread.join();
-      ASSERT_TRUE(first_dlopen_started);
-    }
-
-    std::thread second_thread([&]() {
-      second_status = loader.LoadCustomOpSoBins({so_bin}, second_loaded_handles);
-    });
-    bool both_dlopen_started = false;
-    {
-      std::unique_lock<std::mutex> lock(g_custom_op_loader_dlopen_mutex);
-      both_dlopen_started = g_custom_op_loader_dlopen_cv.wait_for(lock, std::chrono::seconds(5),
-          [] { return g_custom_op_loader_dlopen_count.load() == 2U; });
-      g_custom_op_loader_release_dlopen = true;
-    }
-    g_custom_op_loader_dlopen_cv.notify_all();
-
-    first_thread.join();
-    second_thread.join();
-    ASSERT_TRUE(both_dlopen_started);
-  }
-
+  RunConcurrentLoadSameFingerprint(loader, so_bin, first_loaded_handles, second_loaded_handles,
+                                   first_status, second_status);
   ASSERT_EQ(first_status, SUCCESS);
   ASSERT_EQ(second_status, SUCCESS);
   ASSERT_EQ(first_loaded_handles.size(), 1U);
