@@ -267,6 +267,7 @@ static void InitOpsProtoManager() {
 GeExecutor::GeExecutor() {}
 
 Status GeExecutor::Initialize(const std::map<std::string, std::string> &options) {
+  GELOGI("------------jikai-------------GeExecutor-Initialize---------------";
   if (is_inited_) {
     GELOGW("Already initialized, no need to be initialized again.");
     return SUCCESS;
