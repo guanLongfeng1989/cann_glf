@@ -28,9 +28,18 @@ namespace gert {
         block = nullptr;
       }
     }
+    for (auto &addr : raw_addr_pool_) {
+      free(addr);
+      addr = nullptr;
+    }
   }
 
   GertTensorData AllocatorFaker::MallocTensorData(size_t size) {
+    if (malloc_tensor_data_without_block_) {
+      auto *addr = malloc(size);
+      raw_addr_pool_.emplace_back(addr);
+      return {addr, size, kOnDeviceHbm, 0};
+    }
     return {size, kOnDeviceHbm, 0, Malloc(size)};
   }
   }
