@@ -351,7 +351,6 @@ PassPluginLoader / ge_compiler.so
 - `MatchResult`
 - `PatternMatcherConfig`
 - `PatternMatcherConfigBuilder`
-- `capture_tensor`
 - `create_pattern`
 - `create_replacement`
 - `load_pass_plugins`

@@ -200,13 +200,13 @@ def replacement(self, inputs, match_result):
 
 `@pattern` 适合大多数常见拓扑，但它有一个明确边界：它会自动 capture 已访问的外部输入，不会自动 capture pattern 内部的中间 Tensor。
 
-如果 `meet_requirements` 或 `replacement` 需要读取 `MatMul` 输出、`Add` 输出这类中间 Tensor，就不要使用 `@pattern`。此时应显式创建 pattern graph，再用 `capture_tensor` 标记需要读取的中间 Tensor。
+如果 `meet_requirements` 或 `replacement` 需要读取 `MatMul` 输出、`Add` 输出这类中间 Tensor，就不要使用 `@pattern`。此时应显式创建 pattern graph，再调用 `Pattern.capture_tensor` 标记需要读取的中间 Tensor。
 
 这种写法更接近 C++：
 
 ```python
 from ge.es.graph_builder import GraphBuilder
-from ge.passes import capture_tensor, create_pattern, create_replacement
+from ge.passes import create_pattern, create_replacement
 
 
 def patterns(self):
@@ -215,8 +215,8 @@ def patterns(self):
     matmul = MatMul(a, b)
     add = matmul + c
     pat = create_pattern(builder.build_and_reset([add]))
-    pat.capture_tensor(capture_tensor(matmul))
-    pat.capture_tensor(capture_tensor(add))
+    pat.capture_tensor(matmul)
+    pat.capture_tensor(add)
     return [pat]
 
 

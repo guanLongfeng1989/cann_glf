@@ -171,6 +171,25 @@ def test_native_pattern_capture_tensor_and_release():
     assert released_pattern_handle != 0
 
 
+def test_native_pattern_capture_tensor_accepts_tensor_holder():
+    builder = GraphBuilder("pattern_graph")
+    input_tensor = builder.create_input(0)
+    builder.set_graph_output(input_tensor, 0)
+    graph = builder.build_and_reset()
+
+    pattern = Pattern(graph)
+    pattern.capture_tensor(input_tensor)
+
+    captured_tensors = pattern.get_captured_tensors()
+    assert len(captured_tensors) == 1
+    assert captured_tensors[0].node.type == "Data"
+    assert captured_tensors[0].index == 0
+
+    released_pattern_handle = pattern.release()
+    assert isinstance(released_pattern_handle, int)
+    assert released_pattern_handle != 0
+
+
 def test_decorated_expression_pattern_pass_builds_graph_and_captures_inputs():
     class ExpressionPatternPass(passes.PatternFusionPass):
         @passes.pattern
