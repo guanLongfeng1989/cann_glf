@@ -584,8 +584,8 @@ Status ModelHelper::SaveAutofuseSoBin(const GeRootModelPtr &ge_root_model) {
   auto bin_file_buffer = root_graph->GetExtAttr<std::map<std::string, ge::OpSoBinPtr>>("bin_file_buffer");
   if (bin_file_buffer != nullptr) {
     GELOGD("bin_file_buffer already exists, sync autofuse so to op_so_store_.");
-    for (const auto &[path, so_bin_ptr] : *bin_file_buffer) {
-      op_so_store_.AddKernel(so_bin_ptr);
+    for (const auto &bin_entry : *bin_file_buffer) {
+      op_so_store_.AddKernel(bin_entry.second);
     }
     return SUCCESS;
   }
