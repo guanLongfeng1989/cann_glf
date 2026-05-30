@@ -135,6 +135,14 @@ struct MatchCoordinateSeq {
     }
   }
 
+  int64_t CoordinateSize() {
+    return static_cast<int64_t>(coordinates_.size());
+  }
+
+  std::vector<MatchCoordinatePtr> GetAllCoordinates() {
+    return coordinates_;
+  }
+
  private:
   bool HasNext() const {
     return (sliding_cursor_ + 1) < static_cast<int64_t>(coordinates_.size());
@@ -235,10 +243,16 @@ class PatternMatcherImpl {
     if (!has_inited) {
       GE_ASSERT_SUCCESS(InitNodeMatchers());
       auto pattern_graph = pattern_->GetGraph();
+      AscendString pattern_name;
+      GE_ASSERT_SUCCESS(pattern_graph.GetName(pattern_name));
+      GELOGD("[Init] Pattern name is: %s", pattern_name.c_str());
+
       auto pattern_compute_graph = GraphUtilsEx::GetComputeGraph(pattern_graph);
       GE_ASSERT_SUCCESS(ValidatePattern(pattern_compute_graph));
 
       pattern_out_anchors_ = GetAllOutDataAnchors(pattern_compute_graph);
+      GELOGD("[Init] pattern_out_anchors_ size is: %d", pattern_out_anchors_.size());
+
       if (pattern_out_anchors_.empty()) {
         GELOGW("Pattern graph %s has no output which is invalid pattern graph.",
                pattern_compute_graph->GetName().c_str());
@@ -269,8 +283,15 @@ class PatternMatcherImpl {
     // 算法以第0个输出匹配到nodes为匹配序列，第0个输出对应的匹配坐标称为 主要匹配坐标 MainMatchCoordinate
     // idx_2_coordinate_seqs_ at least has 1 element, checked in Initialize
     auto &main_coordinate_seq = idx_2_coordinate_seqs_[0];
+    GELOGD("idx_2_coordinate_seqs_[0] size is: [%d]", idx_2_coordinate_seqs_[0].CoordinateSize());
+    auto all_coordinates = idx_2_coordinate_seqs_[0].GetAllCoordinates();
+    for (auto &c: all_coordinates) {
+      GELOGD("all coordinate [%s][%s]", c->node->GetNamePtr(),
+           c->node->GetTypePtr());
+    }
     const auto &cur_main_coordinate = main_coordinate_seq.NextMatchCoordinate();
     if (cur_main_coordinate == nullptr) {
+      GELOGD("cur_main_coordinate == nullptr, damn this is crazy");
       return nullptr;
     }
     auto match = MakeUnique<MatchResult>(pattern_.get());
@@ -316,6 +337,7 @@ class PatternMatcherImpl {
       candidates.pop();  // 当前图输出的coordinate出栈，下一个coordinate候选者入栈
       auto next_coordinate = idx_2_coordinate_seqs_[curr_out_idx].NextMatchCoordinate();
       if (next_coordinate == nullptr) {
+        GELOGD("next_coordinate == nullptr, curr_out_idx: %d", curr_out_idx);
         return nullptr;
       }
       // 若当前match idx没匹配上，需要在当前branch序列继续向下匹配
