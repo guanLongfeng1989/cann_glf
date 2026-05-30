@@ -162,8 +162,8 @@ TEST_F(UtestCustomOpsKernelInfoStore, ThreadSafety) {
   EXPECT_EQ(infos1.size(), infos2.size());
 }
 
-TEST_F(UtestCustomOpsKernelInfoStore, CustomGraphOptimizerCompileRunsBeforeBuildOnly) {
-  const std::string kTestOpType = "TestCompilableOp_CompileBeforeBuildOnly";
+TEST_F(UtestCustomOpsKernelInfoStore, CustomGraphOptimizerCompileRunsDuringWholeGraphOnly) {
+  const std::string kTestOpType = "TestCompilableOp_CompileDuringWholeGraphOnly";
   auto creator = []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<MockCompilableCustomOp>();
   };
@@ -178,8 +178,8 @@ TEST_F(UtestCustomOpsKernelInfoStore, CustomGraphOptimizerCompileRunsBeforeBuild
 
   MockCompilableCustomOp::ResetCompileCount();
   CustomGraphOptimizer optimizer;
-  EXPECT_EQ(optimizer.OptimizeSubgraphPostProc(*graph), SUCCESS);
-  EXPECT_EQ(MockCompilableCustomOp::GetCompileCount(), 0);
+  EXPECT_EQ(optimizer.OptimizeWholeGraph(*graph), SUCCESS);
+  EXPECT_EQ(MockCompilableCustomOp::GetCompileCount(), 1);
 
   EXPECT_EQ(optimizer.OptimizeGraphBeforeBuild(*graph), SUCCESS);
   EXPECT_EQ(MockCompilableCustomOp::GetCompileCount(), 1);

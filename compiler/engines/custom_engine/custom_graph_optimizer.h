@@ -61,7 +61,6 @@ class CustomGraphOptimizer : public ge::GraphOptimizer {
    */
   ge::Status GetAttributes(ge::GraphOptimizerAttribute &attrs) const override;
 
-  Status OptimizeGraphBeforeBuild(ComputeGraph &graph) override;
 };
 } // namespace ge
 
