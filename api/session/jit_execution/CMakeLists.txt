@@ -36,8 +36,11 @@ target_compile_options(jit_exe PRIVATE ${AIR_COMMON_COMPILE_OPTION}
         -Wno-error=ignored-qualifiers # TODO remove
         -fPIC
         -Dgoogle=ascend_private
+        $<$<BOOL:${ENABLE_GE_COV}>:--coverage -fprofile-arcs -ftest-coverage>
 )
-target_link_options(jit_exe PRIVATE ${AIR_COMMON_LINK_OPTION})
+target_link_options(jit_exe PRIVATE ${AIR_COMMON_LINK_OPTION}
+        $<$<BOOL:${ENABLE_GE_COV}>:--coverage>
+)
 target_link_libraries(jit_exe PRIVATE
         $<BUILD_INTERFACE:intf_pub>
         slog_headers
