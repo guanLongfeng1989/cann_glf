@@ -58,6 +58,7 @@ if (NOT DEFINED CMAKE_MODULE_PATH)
     set(CMAKE_MODULE_PATH
         ${CANN_CMAKE_DIR}/modules
         ${CANN_3RD_LIB_PATH}/cmake/modules
+        ${CMAKE_CURRENT_SOURCE_DIR}/cmake/modules
     )
 endif()
 

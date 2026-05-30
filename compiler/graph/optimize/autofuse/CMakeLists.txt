@@ -34,7 +34,6 @@ if (EXISTS "${CMAKE_SOURCE_DIR}/.dev_env")
         set(ASCEND_INSTALL_PATH ${ASCEND_INSTALL_PATH}/latest)
     endif ()
 endif ()
-set(ASCEND_ROOT ${ASCEND_INSTALL_PATH}) # e.g. /usr/local/Ascend/ascend-toolkit/latest
 
 set(CODE_ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -76,24 +75,14 @@ endif()
 # Keep the dedicated autofuse ascendc_ir directories ahead of GE metadef paths so
 # bare includes like "attr_store.h" resolve to the af-namespace package headers.
 # Keep generic "graph/..." lookups on GE metadef first under AUTOFUSE_USE_GE_METADEF.
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph/ascendc_ir/ascendc_ir_core)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph/ascendc_ir)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/ascir)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/ascir/meta)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/ascir/utils)
 include_directories(${GE_METADEF_INC_DIR}/external)
 include_directories(${GE_METADEF_INC_DIR}/external/graph)
 include_directories(${GE_METADEF_INC_DIR})
 include_directories(${GE_METADEF_INC_DIR}/graph)
 include_directories(${GE_METADEF_INC_DIR}/graph/utils)
 include_directories(${GE_METADEF_DIR}/graph)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef)
 include_directories(${CODE_ROOT_DIR}/inc)
 include_directories(${AIR_CODE_DIR}/inc)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/common)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/utils)
 if (NOT ENABLE_OPEN_SRC)
     include_directories(${TOP_DIR}/air/inc/)
     include_directories(${TOP_DIR}/graph-autofusion/autofuse/att)
@@ -132,9 +121,7 @@ endif ()
 
 include(GoogleTest)
 
-add_library(aihac_codegen_toolkit SHARED IMPORTED)
-set_target_properties(aihac_codegen_toolkit PROPERTIES
-    IMPORTED_LOCATION "${ASCEND_INSTALL_PATH}/lib64/libaihac_codegen.so")
+find_cann_package(aihac_codegen)
 
 if (DEFINED RUN_TEST)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fprofile-arcs -ftest-coverage")
