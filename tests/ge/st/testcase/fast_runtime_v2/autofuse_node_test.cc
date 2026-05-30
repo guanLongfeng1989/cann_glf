@@ -74,30 +74,33 @@ ge::ComputeGraphPtr BuildAutofuseGraph() {
   return graph;
 }
 
+ge::ComputeGraphPtr BuildFusedGraphSub() {
+  DEF_GRAPH(g) {
+    CHAIN(NODE("sub_data0", DATA)->NODE("fused_graph", "AscBackend")->NODE("SubNetOutput", NETOUTPUT));
+    CHAIN(NODE("sub_data1", DATA)->EDGE(0, 1)->NODE("fused_graph"));
+  };
+  auto sg = ToComputeGraph(g);
+  sg->SetName("sub_graph");
+  sg->SetGraphUnknownFlag(true);
+  ge::AttrUtils::SetInt(sg->FindNode("sub_data0")->GetOpDesc(), ge::ATTR_NAME_PARENT_NODE_INDEX, 0);
+  ge::AttrUtils::SetInt(sg->FindNode("sub_data1")->GetOpDesc(), ge::ATTR_NAME_PARENT_NODE_INDEX, 1);
+  return sg;
+}
+
+ge::ComputeGraphPtr BuildAutofuseMainGraph() {
+  DEF_GRAPH(g) {
+    CHAIN(NODE("data0", DATA)->NODE("partitioncall", PARTITIONEDCALL)->NODE("NetOutput", NETOUTPUT));
+    CHAIN(NODE("data1", DATA)->EDGE(0, 1)->NODE("partitioncall"));
+  };
+  auto mg = ToComputeGraph(g);
+  mg->SetName("main");
+  return mg;
+}
+
 ge::ComputeGraphPtr BuildAutofusePartitioncallGraph() {
   auto autofuse_stub_so = GetAutofuseSoPath();
-  auto sub_graph = []() {
-    DEF_GRAPH(g) {
-      CHAIN(NODE("sub_data0", DATA)->NODE("fused_graph", "AscBackend")->NODE("SubNetOutput", NETOUTPUT));
-      CHAIN(NODE("sub_data1", DATA)->EDGE(0, 1)->NODE("fused_graph"));
-    };
-    auto sg = ToComputeGraph(g);
-    sg->SetName("sub_graph");
-    sg->SetGraphUnknownFlag(true);
-    ge::AttrUtils::SetInt(sg->FindNode("sub_data0")->GetOpDesc(), ge::ATTR_NAME_PARENT_NODE_INDEX, 0);
-    ge::AttrUtils::SetInt(sg->FindNode("sub_data1")->GetOpDesc(), ge::ATTR_NAME_PARENT_NODE_INDEX, 1);
-    return sg;
-  }();
-
-  auto main_graph = []() {
-    DEF_GRAPH(g) {
-      CHAIN(NODE("data0", DATA)->NODE("partitioncall", PARTITIONEDCALL)->NODE("NetOutput", NETOUTPUT));
-      CHAIN(NODE("data1", DATA)->EDGE(0, 1)->NODE("partitioncall"));
-    };
-    auto mg = ToComputeGraph(g);
-    mg->SetName("main");
-    return mg;
-  }();
+  auto sub_graph = BuildFusedGraphSub();
+  auto main_graph = BuildAutofuseMainGraph();
 
   auto fused_graph = sub_graph->FindNode("fused_graph");
   AddCompileResult(fused_graph, false);
@@ -336,6 +339,10 @@ TEST_F(AutofuseNodeST, BinFileBufferInheritedAfterUnfoldForLowering) {
   ASSERT_EQ(GraphUnfolder::UnfoldSubgraphs(graph, flatten_graph), ge::GRAPH_SUCCESS);
   auto fused_graph = flatten_graph->FindNode("fused_graph");
   ASSERT_NE(fused_graph, nullptr);
+  auto inherited_bin = flatten_graph->GetExtAttr<std::map<std::string, ge::OpSoBinPtr>>("bin_file_buffer");
+  ASSERT_NE(inherited_bin, nullptr);
+  ASSERT_EQ(inherited_bin->size(), 1U);
+  ASSERT_NE(inherited_bin->find(autofuse_stub_so), inherited_bin->end());
 
   // 4. 编译并lowering，验证autofuse节点可正常执行
   auto root_model = GeModelBuilder(flatten_graph).BuildGeRootModel();
