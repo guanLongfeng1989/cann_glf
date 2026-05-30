@@ -42,5 +42,5 @@ class DAGAdapter {
       minidag::DAGGraph &dag,
       int64_t &edge_count);
 };
-}  // namespace minidag
+}  // namespace ge
 #endif  // GE_GRAPH_BUILD_STREAM_DAG_ADAPTER_H_

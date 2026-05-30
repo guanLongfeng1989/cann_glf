@@ -53,19 +53,21 @@ Status RunAllocateStreamPass(const PassRegistrationData &reg_data, const GraphPt
     return FAILED;
   }
 
+  GELOGI("RunAllocateStreamPass, pass name is %s.", reg_data.GetPassName().c_str());
+
   // DAG 模块开关判断：仅判断 option 是否存在，具体解析和错误处理由 RunMiniDAGStreamPass 负责
-  if (reg_data.GetPassName() == "MiniDAGStreamPass") {
-    std::string multi_stream_mode;
-    if (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) != GRAPH_SUCCESS ||
-        multi_stream_mode.empty()) {
-      GELOGI("MiniDAGStreamPass skipped: ge.autoMultistreamParallelMode not set.");
-      return SUCCESS;
-    }
-    if (multi_stream_mode == "cv") {
-      GELOGI("MiniDAGStreamPass skipped: MiniDAGStreamPass not handle cv parallel.");
-      return SUCCESS;
-    }
-  }
+  // if (reg_data.GetPassName() == "MiniDAGStreamPass") {
+  //   std::string multi_stream_mode;
+  //   if (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) != GRAPH_SUCCESS ||
+  //       multi_stream_mode.empty()) {
+  //     GELOGI("MiniDAGStreamPass skipped: ge.autoMultistreamParallelMode not set.");
+  //     return SUCCESS;
+  //   }
+  //   if (multi_stream_mode == "cv") {
+  //     GELOGI("MiniDAGStreamPass skipped: MiniDAGStreamPass not handle cv parallel.");
+  //     return SUCCESS;
+  //   }
+  // }
 
   const auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph);
   GE_ASSERT_NOTNULL(compute_graph);
