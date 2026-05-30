@@ -22,18 +22,22 @@ import sys
 import sysconfig
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from ._log import get_logger
 from ._artifact_utils import BRIDGE_ABI_VERSION
 from ._artifact_utils import PythonPassArtifact
+from ._artifact_utils import NATIVE_MODULE_NAME
+from ._artifact_utils import artifacts_root
 from ._artifact_utils import cache_artifact_dir
 from ._artifact_utils import codegen_root
 from ._artifact_utils import current_platform_tag
 from ._artifact_utils import current_python_tag
 from ._artifact_utils import find_cached_artifact
-
-_LOG = get_logger()
+from ._artifact_utils import find_prebuilt_artifact
+from ._artifact_utils import iter_artifacts
+from ._artifact_utils import load_artifact_from_dir
+from ._artifact_utils import load_native_module
 
 
 @dataclass(frozen=True)
@@ -128,20 +132,16 @@ def _resolve_build_inputs() -> Optional[_BuildInputs]:
     src_dir = root / "src"
     include_dir = root / "include"
     if not config_path.is_file() or not src_dir.is_dir() or not include_dir.is_dir():
-        _LOG.info("Fallback codegen config or src or include not exist.")
         return None
     try:
         config = json.loads(config_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        _LOG.info("Fallback codegen config[%s] load failed.", config_path)
         return None
 
     declared_hash = config.get("sources_hash", "")
     if declared_hash:
         actual_hash = _compute_sources_hash(src_dir, include_dir)
         if declared_hash != actual_hash:
-            _LOG.warning("Fallback codegen sources hash mismatch, declared[%s], actual[%s].",
-                         declared_hash, actual_hash)
             return None
     return _BuildInputs(config=config, root=root, src_dir=src_dir, include_dir=include_dir)
 
@@ -348,15 +348,77 @@ def _build_manifest_json(python_info: PythonBuildInfo) -> bytes:
     return (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 
-def run_fallback_codegen() -> Optional[PythonPassArtifact]:
+def _iter_load_candidates() -> Iterable[PythonPassArtifact]:
+    prebuilt = find_prebuilt_artifact()
+    if prebuilt is not None:
+        yield prebuilt
+    cached = find_cached_artifact()
+    if cached is not None:
+        yield cached
+
+
+def _format_missing_artifact_error(load_errors: List[str]) -> str:
+    python_tag = current_python_tag()
+    platform_tag = current_platform_tag()
+    discovered_artifacts = sorted(
+        f"{artifact.python_tag}-{artifact.platform_tag}-abi{artifact.bridge_abi}"
+        for artifact in iter_artifacts()
+    )
+    discovered_text = ", ".join(discovered_artifacts) if discovered_artifacts else "none"
+    expected_wheel = f"ge_py_pass_bridge-*-{python_tag}-{python_tag}-*.whl"
+    load_error_text = "; ".join(load_errors) if load_errors else "none"
+    return (
+        "Failed to load GE Python pass native artifact for runtime "
+        f"python tag '{python_tag}', platform '{platform_tag}', "
+        f"bridge ABI {BRIDGE_ABI_VERSION}. "
+        f"Searched artifact root: {artifacts_root()}. "
+        f"Discovered valid artifacts: {discovered_text}. "
+        f"Searched fallback cache dir: {cache_artifact_dir()}. "
+        f"Load errors: {load_error_text}. "
+        "Please install the native artifact wheel that matches this Python "
+        f"runtime, for example '{expected_wheel}', or reinstall the CANN run "
+        "package that contains the matching ge_py_pass_bridge wheel."
+    )
+
+
+def ensure_native_module() -> ModuleType:
+    loaded_module = sys.modules.get(NATIVE_MODULE_NAME)
+    if loaded_module is not None:
+        return loaded_module
+
+    load_errors: List[str] = []
+    native: Optional[ModuleType] = None
+    for artifact in _iter_load_candidates():
+        try:
+            native = load_native_module(artifact.native_path)
+            break
+        except Exception as err:
+            load_errors.append(f"load native artifact '{artifact.native_path}' failed: {err}")
+            continue
+
+    if native is None:
+        try:
+            artifact = run_fallback_codegen()
+        except Exception as err:
+            load_errors.append(f"fallback codegen failed: {err}")
+        else:
+            try:
+                native = load_native_module(artifact.native_path)
+            except Exception as err:
+                load_errors.append(f"load fallback native artifact '{artifact.native_path}' failed: {err}")
+
+    if native is None:
+        raise ImportError(_format_missing_artifact_error(load_errors))
+    return native
+
+
+def run_fallback_codegen() -> PythonPassArtifact:
     final_dir = cache_artifact_dir()
     if final_dir is None:
-        _LOG.warn("Fallback codegen skipped: cache dir or build config is unavailable.")
-        return None
+        raise RuntimeError("Fallback codegen unavailable: cache dir or build config is missing.")
     build_inputs = _resolve_build_inputs()
     if build_inputs is None:
-        _LOG.warn("Fallback codegen skipped: codegen resources are unavailable.")
-        return None
+        raise RuntimeError("Fallback codegen unavailable: codegen resources are invalid or unavailable.")
 
     final_dir.mkdir(parents=True, exist_ok=True)
     work_dir = _make_unique_work_dir(final_dir)
@@ -365,11 +427,10 @@ def run_fallback_codegen() -> Optional[PythonPassArtifact]:
         _atomic_publish_file(compiled.bridge_path, final_dir / "libge_python_pass_bridge.so")
         _atomic_publish_file(compiled.native_path, final_dir / "_ge_pass_native.so")
         _atomic_write(final_dir / "manifest.json", _build_manifest_json(compiled.python_info))
-    except Exception as err:
-        _LOG.error("Fallback codegen failed: %s", err)
-        return None
     finally:
         _remove_tree_quietly(work_dir)
 
-    _LOG.info("test python log.")
-    return find_cached_artifact()
+    artifact = load_artifact_from_dir(final_dir)
+    if artifact is None:
+        raise RuntimeError(f"Fallback codegen completed but published artifact is incomplete: {final_dir}")
+    return artifact

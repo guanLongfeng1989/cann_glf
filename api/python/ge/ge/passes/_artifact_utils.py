@@ -58,6 +58,7 @@ def codegen_root() -> Path:
 
 
 def cache_root() -> Optional[Path]:
+    # todo 是否需要这个环境变量
     cache_dir = os.environ.get("GE_PY_PASS_CACHE_DIR", "")
     if cache_dir:
         return Path(cache_dir)
@@ -135,6 +136,10 @@ def _load_manifest(manifest_path: Path) -> Optional[PythonPassArtifact]:
     return artifact
 
 
+def load_artifact_from_dir(artifact_dir: Path) -> Optional[PythonPassArtifact]:
+    return _load_manifest(artifact_dir / "manifest.json")
+
+
 def iter_artifacts(root: Optional[Path] = None) -> Iterable[PythonPassArtifact]:
     for manifest_path in _manifest_paths(root or artifacts_root()):
         artifact = _load_manifest(manifest_path)
@@ -157,7 +162,7 @@ def find_cached_artifact() -> Optional[PythonPassArtifact]:
     artifact_dir = cache_artifact_dir()
     if artifact_dir is None:
         return None
-    artifact = _load_manifest(artifact_dir / "manifest.json")
+    artifact = load_artifact_from_dir(artifact_dir)
     if artifact is None:
         return None
     if (artifact.python_tag != current_python_tag() or

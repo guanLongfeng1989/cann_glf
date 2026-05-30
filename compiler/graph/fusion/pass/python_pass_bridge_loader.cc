@@ -35,12 +35,22 @@ constexpr const char *kPyIsInitializedSymbol = "Py_IsInitialized";
 constexpr const char *kPyGetVersionSymbol = "Py_GetVersion";
 constexpr const char *kPythonRuntimeProbeScript =
     " -c \"import sys; print('cp%d%d' % sys.version_info[:2]); print(sys.version.split()[0])\" 2>/dev/null";
-constexpr const char *kPythonFallbackCodegenScript =
+constexpr const char *kSubProcessFallbackScript =
     " -c \"from ge.passes.runtime import run_fallback_codegen; "
-    "raise SystemExit(0 if run_fallback_codegen() is not None else 1)\" 2>&1";
+    "print(str(run_fallback_codegen().root))\" 2>&1";
+constexpr const char *kInProcessFallbackExpression =
+    "str(__import__('ge.passes.runtime', fromlist=['run_fallback_codegen']).run_fallback_codegen().root)";
 constexpr const char *kPyGILStateEnsureSymbol = "PyGILState_Ensure";
 constexpr const char *kPyGILStateReleaseSymbol = "PyGILState_Release";
-constexpr const char *kPyRunSimpleStringSymbol = "PyRun_SimpleString";
+constexpr const char *kPyImportAddModuleSymbol = "PyImport_AddModule";
+constexpr const char *kPyModuleGetDictSymbol = "PyModule_GetDict";
+constexpr const char *kPyRunStringSymbol = "PyRun_String";
+constexpr const char *kPyUnicodeAsUTF8Symbol = "PyUnicode_AsUTF8";
+constexpr const char *kPyDecRefSymbol = "Py_DecRef";
+constexpr const char *kPyErrOccurredSymbol = "PyErr_Occurred";
+constexpr const char *kPyErrFetchSymbol = "PyErr_Fetch";
+constexpr const char *kPyObjectStrSymbol = "PyObject_Str";
+constexpr int kPyEvalInput = 258;
 
 using python_pass_artifact::BuildCachedBridgeLibraryCandidates;
 using python_pass_artifact::BuildGePackageDirCandidates;
@@ -176,104 +186,175 @@ std::string BuildFallbackPythonPath(const std::string &loader_library_path) {
 
 std::string BuildFallbackCommand(const std::string &python_command, const std::string &python_path) {
   std::string command;
-  if (!python_path.empty()) {
-    command += std::string(python_pass_artifact::kPythonPathEnvName) + "=" + ShellQuote(python_path) + " ";
-  }
-  command += ShellQuote(python_command) + kPythonFallbackCodegenScript;
+  // if (!python_path.empty()) {
+  //   command += std::string(python_pass_artifact::kPythonPathEnvName) + "=" + ShellQuote(python_path) + " ";
+  // }
+  command += ShellQuote(python_command) + kSubProcessFallbackScript;
   return command;
 }
 
-bool RunFallbackCodegenViaSubprocess(const PythonRuntimeKey &runtime_key, const std::string &loader_library_path) {
-  if (runtime_key.python_command.empty()) {
+bool RunFallbackCodegenViaSubprocess(const PythonRuntimeKey &runtime_key, const std::string &loader_library_path,
+                                     std::string &gen_artifact_root) {
+  std::string python_command = runtime_key.python_command;
+  if (python_command.empty()) {
+    for (const char *candidate : {"python3", "python"}) {
+      PythonRuntimeKey probed_key;
+      if (!ProbePythonRuntimeFromCommand(candidate, probed_key)) {
+        continue;
+      }
+      if (!loader_helper::IsRuntimeKeyCompatible(runtime_key, probed_key)) {
+        GELOGW("Skip python pass fallback command[%s], runtime key mismatch, expected tag[%s], probed tag[%s].",
+               candidate, runtime_key.python_tag.c_str(), probed_key.python_tag.c_str());
+        continue;
+      }
+      python_command = probed_key.python_command;
+      break;
+    }
+  }
+  if (python_command.empty()) {
     GELOGW("Skip python pass fallback codegen, no python command for runtime key[%s].",
            runtime_key.ToString().c_str());
     return false;
   }
 
   const auto python_path = BuildFallbackPythonPath(loader_library_path);
-  const auto command = BuildFallbackCommand(runtime_key.python_command, python_path);
+  const auto command = BuildFallbackCommand(python_command, python_path);
   std::string output;
-  // todo 日志级别
-  GELOGI("Run python pass fallback codegen with command[%s], python path[%s].",
-         runtime_key.python_command.c_str(), python_path.c_str());
-  if (!RunCommandAndCheckExitCode(command, output)) {
+  GELOGI("Run python pass fallback codegen with command[%s].", python_command.c_str());
+  if (!ReadCommandOutput(command, output)) {
     GELOGW("Run python pass fallback codegen failed, command[%s], output[%s].",
-           runtime_key.python_command.c_str(), output.c_str());
+           python_command.c_str(), output.c_str());
+    gen_artifact_root.clear();
     return false;
   }
-
-  GELOGI("Run python pass fallback codegen success.");
+  gen_artifact_root = loader_helper::FirstLine(output);
+  GELOGI("Run python pass fallback codegen success, gen artifact root[%s].", gen_artifact_root.c_str());
   return true;
 }
 
-std::string BuildInProcessFallbackScript(const std::string &python_path) {
-  std::string path_list_literal = "[";
-  size_t start = 0U;
-  while (start <= python_path.size()) {
-    const auto end = python_path.find(':', start);
-    const auto token = python_path.substr(start, (end == std::string::npos) ? std::string::npos : (end - start));
-    if (!token.empty()) {
-      // 安装目录路径不含三引号，这里用 raw 字符串避免反斜杠转义问题。
-      path_list_literal += "r'''" + token + "''', ";
-    }
-    if (end == std::string::npos) {
-      break;
-    }
-    start = end + 1U;
-  }
-  path_list_literal += "]";
-
-  std::string script;
-  script += "import sys\n";
-  script += "for _p in reversed(" + path_list_literal + "):\n";
-  script += "    if _p and _p not in sys.path:\n";
-  script += "        sys.path.insert(0, _p)\n";
-  script += "from ge.passes.runtime import run_fallback_codegen\n";
-  script += "if run_fallback_codegen() is None:\n";
-  script += "    raise RuntimeError('python pass fallback codegen returned None')\n";
-  return script;
-}
-
-// 进程内 fallback：仅在 libpython 已加载且解释器已初始化时可用。
-// 全程只通过 dlsym 取 CPython Stable ABI 符号，不链接 libpython，不引入 Python.h，
-// 因此本函数对 Python minor version 不敏感；真正版本敏感的 codegen 逻辑由
-// 进程内那个唯一解释器执行，版本/ABI 必然匹配。
-bool RunFallbackCodegenInProcess(const std::string &loader_library_path) {
+struct InProcessPythonApi {
+  using PyObjectPtr = void *;
   using PyGILStateEnsureFn = int (*)();
   using PyGILStateReleaseFn = void (*)(int);
-  using PyRunSimpleStringFn = int (*)(const char *);
-  struct PyGilGuard {
-    PyGilGuard(PyGILStateEnsureFn ensure, PyGILStateReleaseFn release)
-        : release_(release), state_(ensure()) {}
-    ~PyGilGuard() {
-      release_(state_);
+  using PyImportAddModuleFn = PyObjectPtr (*)(const char *);
+  using PyModuleGetDictFn = PyObjectPtr (*)(PyObjectPtr);
+  using PyRunStringFn = PyObjectPtr (*)(const char *, int, PyObjectPtr, PyObjectPtr);
+  using PyUnicodeAsUTF8Fn = const char *(*)(PyObjectPtr);
+  using PyDecRefFn = void (*)(PyObjectPtr);
+  using PyErrOccurredFn = int (*)();
+  using PyErrFetchFn = void (*)(PyObjectPtr *, PyObjectPtr *, PyObjectPtr *);
+  using PyObjectStrFn = PyObjectPtr (*)(PyObjectPtr);
+
+  PyGILStateEnsureFn gil_ensure{nullptr};
+  PyGILStateReleaseFn gil_release{nullptr};
+  PyImportAddModuleFn import_add_module{nullptr};
+  PyModuleGetDictFn module_get_dict{nullptr};
+  PyRunStringFn run_string{nullptr};
+  PyUnicodeAsUTF8Fn unicode_as_utf8{nullptr};
+  PyDecRefFn dec_ref{nullptr};
+  PyErrOccurredFn err_occurred{nullptr};
+  PyErrFetchFn err_fetch{nullptr};
+  PyObjectStrFn object_str{nullptr};
+
+  bool Resolve() {
+    gil_ensure = reinterpret_cast<PyGILStateEnsureFn>(dlsym(RTLD_DEFAULT, kPyGILStateEnsureSymbol));
+    gil_release = reinterpret_cast<PyGILStateReleaseFn>(dlsym(RTLD_DEFAULT, kPyGILStateReleaseSymbol));
+    import_add_module = reinterpret_cast<PyImportAddModuleFn>(dlsym(RTLD_DEFAULT, kPyImportAddModuleSymbol));
+    module_get_dict = reinterpret_cast<PyModuleGetDictFn>(dlsym(RTLD_DEFAULT, kPyModuleGetDictSymbol));
+    run_string = reinterpret_cast<PyRunStringFn>(dlsym(RTLD_DEFAULT, kPyRunStringSymbol));
+    unicode_as_utf8 = reinterpret_cast<PyUnicodeAsUTF8Fn>(dlsym(RTLD_DEFAULT, kPyUnicodeAsUTF8Symbol));
+    dec_ref = reinterpret_cast<PyDecRefFn>(dlsym(RTLD_DEFAULT, kPyDecRefSymbol));
+    err_occurred = reinterpret_cast<PyErrOccurredFn>(dlsym(RTLD_DEFAULT, kPyErrOccurredSymbol));
+    err_fetch = reinterpret_cast<PyErrFetchFn>(dlsym(RTLD_DEFAULT, kPyErrFetchSymbol));
+    object_str = reinterpret_cast<PyObjectStrFn>(dlsym(RTLD_DEFAULT, kPyObjectStrSymbol));
+    return (gil_ensure != nullptr) && (gil_release != nullptr) && (import_add_module != nullptr) &&
+           (module_get_dict != nullptr) && (run_string != nullptr) && (unicode_as_utf8 != nullptr) &&
+           (dec_ref != nullptr) && (err_occurred != nullptr) && (err_fetch != nullptr) &&
+           (object_str != nullptr);
+  }
+
+  std::string FormatActivePythonError() const {
+    if ((err_occurred == nullptr) || (err_occurred() == 0)) {
+      return "";
     }
+    PyObjectPtr type = nullptr;
+    PyObjectPtr value = nullptr;
+    PyObjectPtr traceback = nullptr;
+    err_fetch(&type, &value, &traceback);
+    std::string message;
+    if (value != nullptr) {
+      PyObjectPtr value_str = object_str(value);
+      if (value_str != nullptr) {
+        const char *utf8 = unicode_as_utf8(value_str);
+        if ((utf8 != nullptr) && (utf8[0] != '\0')) {
+          message = utf8;
+        }
+        dec_ref(value_str);
+      }
+      dec_ref(value);
+    }
+    if (type != nullptr) {
+      dec_ref(type);
+    }
+    if (traceback != nullptr) {
+      dec_ref(traceback);
+    }
+    return message;
+  }
+};
 
-    PyGILStateReleaseFn release_;
-    int state_;
-  };
-
-  auto *py_gil_ensure = reinterpret_cast<PyGILStateEnsureFn>(dlsym(RTLD_DEFAULT, kPyGILStateEnsureSymbol));
-  auto *py_gil_release = reinterpret_cast<PyGILStateReleaseFn>(dlsym(RTLD_DEFAULT, kPyGILStateReleaseSymbol));
-  auto *py_run_simple_string = reinterpret_cast<PyRunSimpleStringFn>(dlsym(RTLD_DEFAULT, kPyRunSimpleStringSymbol));
-  if ((py_gil_ensure == nullptr) || (py_gil_release == nullptr) || (py_run_simple_string == nullptr)) {
+// 进程内 fallback：仅在 libpython 已加载且解释器已初始化时可用。
+// 全程只通过 dlsym 取 CPython C API 符号，不链接 libpython，不引入 Python.h；
+// 真正版本敏感的 codegen 逻辑由进程内那个唯一解释器执行，版本/ABI 必然匹配。
+bool RunFallbackCodegenInProcess(const std::string &loader_library_path, std::string &gen_artifact_root) {
+  (void)loader_library_path;
+  InProcessPythonApi py_api;
+  if (!py_api.Resolve()) {
     GELOGW("Skip in-process python pass fallback codegen: required libpython symbols are not resolvable.");
     return false;
   }
 
-  const auto python_path = BuildFallbackPythonPath(loader_library_path);
-  const auto script = BuildInProcessFallbackScript(python_path);
-  const PyGilGuard gil_guard(py_gil_ensure, py_gil_release);
-  const int rc = py_run_simple_string(script.c_str());
-  if (rc != 0) {
-    GELOGW("In-process python pass fallback codegen failed.");
+  struct PyGilGuard {
+    PyGilGuard(InProcessPythonApi &api) : api_(api), state_(api.gil_ensure()) {}
+    ~PyGilGuard() {
+      api_.gil_release(state_);
+    }
+
+    InProcessPythonApi &api_;
+    int state_;
+  };
+
+  const PyGilGuard gil_guard(py_api);
+  InProcessPythonApi::PyObjectPtr main_module = py_api.import_add_module("__main__");
+  InProcessPythonApi::PyObjectPtr globals =
+      (main_module != nullptr) ? py_api.module_get_dict(main_module) : nullptr;
+  InProcessPythonApi::PyObjectPtr result = (globals != nullptr)
+      ? py_api.run_string(kInProcessFallbackExpression, kPyEvalInput, globals, globals)
+      : nullptr;
+  if (result == nullptr) {
+    const auto error_message = py_api.FormatActivePythonError();
+    if (error_message.empty()) {
+      GELOGW("In-process python pass fallback codegen failed.");
+    } else {
+      GELOGW("In-process python pass fallback codegen failed: %s", error_message.c_str());
+    }
     return false;
   }
-  GELOGI("In-process python pass fallback codegen success.");
+  const char *root_utf8 = py_api.unicode_as_utf8(result);
+  if ((root_utf8 == nullptr) || (root_utf8[0] == '\0')) {
+    GELOGW("In-process python pass fallback codegen failed: artifact root is empty.");
+    py_api.dec_ref(result);
+    return false;
+  }
+  gen_artifact_root = root_utf8;
+  py_api.dec_ref(result);
+  GELOGI("In-process python pass fallback codegen success, gen artifact root[%s].", gen_artifact_root.c_str());
   return true;
 }
 
-bool RunFallbackCodegen(const PythonRuntimeKey &runtime_key, const std::string &loader_library_path) {
+bool RunFallbackCodegen(const PythonRuntimeKey &runtime_key, const std::string &loader_library_path,
+                        std::string &gen_artifact_root) {
+  gen_artifact_root.clear();
   if (runtime_key.python_tag.empty()) {
     GELOGW("Skip python pass fallback codegen, unresolved target runtime key[%s].",
            runtime_key.ToString().c_str());
@@ -283,9 +364,9 @@ bool RunFallbackCodegen(const PythonRuntimeKey &runtime_key, const std::string &
   // libpython 已在进程内且解释器已初始化：直接在进程内解释器上做 fallback。
   // 这样用的就是目标解释器本身，无需依赖 PATH 探测（PATH 下不一定存在触发当前进程的解释器）。
   if (runtime_key.has_python_symbols && runtime_key.is_initialized) {
-    return RunFallbackCodegenInProcess(loader_library_path);
+    return RunFallbackCodegenInProcess(loader_library_path, gen_artifact_root);
   }
-  return RunFallbackCodegenViaSubprocess(runtime_key, loader_library_path);
+  return RunFallbackCodegenViaSubprocess(runtime_key, loader_library_path, gen_artifact_root);
 }
 
 PythonRuntimeKey ResolveTargetPythonRuntimeKey() {
@@ -441,19 +522,19 @@ class PythonFusionPassBridgeLoader {
 
   bool TryLoadFallbackBridge(const PythonRuntimeKey &runtime_key, const std::string &loader_library_path,
                              const loader_helper::BridgeLoadDependencies &deps) {
-    if (!RunFallbackCodegen(runtime_key, loader_library_path)) {
+    std::string gen_artifact_root;
+    if (!RunFallbackCodegen(runtime_key, loader_library_path, gen_artifact_root)) {
       return false;
     }
-    GELOGI("Python pass fallback codegen succeeded, rescan cache with runtime key[%s].",
-           runtime_key.ToString().c_str());
-    const auto candidates = BuildCachedBridgeLibraryCandidates(
-        runtime_key, loader_library_path, kPythonFusionPassBridgeAbiVersion);
-    if (candidates.empty()) {
-      GELOGW("Python pass fallback codegen succeeded, but no matching cache artifact was found for runtime key[%s].",
-             runtime_key.ToString().c_str());
+    python_pass_artifact::BridgeLibraryCandidate candidate;
+    if (!python_pass_artifact::LoadBridgeCandidateFromArtifactRoot(gen_artifact_root, runtime_key,
+                                                                   kPythonFusionPassBridgeAbiVersion, candidate)) {
+      GELOGW("Python pass fallback artifact validation failed, gen artifact root[%s].", gen_artifact_root.c_str());
       return false;
     }
-    return TryLoadBridgeCandidates(runtime_key, candidates, deps);
+    GELOGI("Python pass fallback codegen succeeded, load artifact from root[%s].",
+           candidate.artifact_root.c_str());
+    return TryLoadBridgeCandidates(runtime_key, {candidate}, deps);
   }
 
   bool TryLoadLegacyBridge(const PythonRuntimeKey &runtime_key, const std::string &loader_library_path,
