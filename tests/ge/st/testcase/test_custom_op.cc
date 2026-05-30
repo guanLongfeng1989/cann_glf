@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -578,6 +578,184 @@ TEST_F(CustomOpRefreshTest, model_execute_ok_with_customop_link_to_add_and_fm_re
   EXPECT_EQ(SUCCESS, args_checker->SetModelOutputAddr({0}, outputs));
   EXPECT_EQ(SUCCESS, args_checker->TaskIoAddressesAreCorrect());
   EXPECT_EQ(SUCCESS, args_checker->CheckNodesArgsNotUpdated({"custom_op"}));
+
+  delete [] args_table;
+  runtime_stub.Clear();
+  mmSetEnv(kEnvValue, "", 1);
+  ReInitGe();
+}
+
+class TestArgsUpdaterCustomOp : public ArgsUpdater, public EagerExecuteOp {
+ public:
+  graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
+    auto input_tensor0 = ctx->GetInputTensor(0);
+    GE_ASSERT_NOTNULL(input_tensor0);
+    auto input_shape0 = input_tensor0->GetShape().GetStorageShape();
+    GE_ASSERT_TRUE(input_shape0.GetDimNum() == 3);
+    GE_ASSERT_TRUE(input_shape0.GetDim(0) == 2);
+    auto input_tensor1 = ctx->GetInputTensor(1);
+    GE_ASSERT_NOTNULL(input_tensor1);
+    auto input_shape1 = input_tensor1->GetShape().GetStorageShape();
+    GE_ASSERT_TRUE(input_shape1.GetDimNum() == 3);
+    GE_ASSERT_TRUE(input_shape1.GetDim(0) == 2);
+    auto input_tensor2 = ctx->GetInputTensor(2);
+    GE_ASSERT_NOTNULL(input_tensor2);
+    auto input_shape2 = input_tensor2->GetShape().GetStorageShape();
+    GE_ASSERT_TRUE(input_shape2.GetDimNum() == 3);
+    GE_ASSERT_TRUE(input_shape2.GetDim(0) == 2);
+
+    auto workspaces = ctx->MallocWorkSpace(1024);
+    GE_ASSERT_NOTNULL(workspaces);
+
+    auto output_tensor = ctx->MallocOutputTensor(0, gert::StorageShape({2, 2 ,2}, {2, 2, 2}),
+        gert::StorageFormat(FORMAT_ND, FORMAT_ND, ExpandDimsType()), DT_FLOAT);
+    GE_ASSERT_NOTNULL(output_tensor);
+    auto output_shape = output_tensor->GetShape().GetStorageShape();
+    GE_ASSERT_TRUE(output_shape.GetDimNum() == 3);
+    GE_ASSERT_TRUE(output_shape.GetDim(0) == 2);
+    output_addr = output_tensor->GetAddr();
+    GE_ASSERT_NOTNULL(output_addr);
+
+    rtSetTaskTag("custom_op");
+    void *input_0 = const_cast<void*>(ctx->GetInputTensor(0)->GetAddr());
+    void *input_1 = const_cast<void*>(ctx->GetInputTensor(1)->GetAddr());
+    void *input_2 = const_cast<void*>(ctx->GetInputTensor(2)->GetAddr());
+    void *output_0 = const_cast<void*>(ctx->GetOutputTensor(0)->GetAddr());
+    args_table[0] = static_cast<void*>(input_0);
+    args_table[1] = static_cast<void*>(input_1);
+    args_table[2] = static_cast<void*>(input_2);
+    args_table[3] = static_cast<void*>(output_0);
+
+    aclrtLaunchKernelWithHostArgs(nullptr, 0, nullptr, nullptr, &args_table[0], 32, nullptr, 0);
+    return SUCCESS;
+  }
+
+  graphStatus UpdateHostArgs(gert::UpdateArgsContext *ctx) override {
+    return GRAPH_SUCCESS;
+  }
+};
+
+/**
+ * 用例描述：fm地址段支持刷新，ArgsUpdater算子端到端执行，args table被刷新
+ *
+ * 预置条件：
+ * 1.构造计算图1，自定义ArgsUpdater算子直联Data和输出
+ *  data0  data1  data2
+ *     \    |      /
+ *     \    |     /
+ *       ArgsUpdaterOp
+ *          |
+ *          |
+ *       netoutput
+ *
+ * 测试步骤
+ * 1.构造单个计算图1，设置fm地址段且支持刷新
+ * 2.注册ArgsUpdater类型算子（继承ArgsUpdater+EagerExecuteOp）
+ * 3.编译后执行计算图1
+ * 4.判断argstable的一致性和正确性及args更新策略
+ * 预期结果
+ * 1.argstable的一致性和正确性均为成功
+ * 2.ArgsUpdater算子的args table通过预留段分配，走model args table的统一更新(H2D memcpy)
+ * 3.CheckNodesArgsUpdated验证custom_op的args被刷新
+ */
+TEST_F(CustomOpRefreshTest, args_updater_end_to_end_with_fm_refresh) {
+  MockForGenerateTask("DNN_VM_CUSTOM_OP_STORE", GenerateTaskForCustomOp);
+  MockForGenerateTask("RTSLib", GenerateTaskForMemCopyAync);
+  DUMP_GRAPH_WHEN("PreRunAfterBuild");
+
+  const char_t * const kEnvValue = "SET_CAPA_VALUE";
+  char_t npu_collect_path[MMPA_MAX_PATH] = {};
+  mmRealPath(".", &npu_collect_path[0U], MMPA_MAX_PATH);
+  const std::string fail_collect_path = (std::string(&npu_collect_path[0U]) + "/mock_fail");
+  mmSetEnv(kEnvValue, fail_collect_path.c_str(), 1);
+
+  gert::GertRuntimeStub runtime_stub;
+  std::unique_ptr<ArgsChecker> args_checker;
+  args_table = new void*[4];
+
+  std::map<AscendString, AscendString> options;
+  options.emplace(ge::OPTION_CONST_LIFECYCLE, "graph");
+  options.emplace(ge::OPTION_FEATURE_BASE_REFRESHABLE, "1");
+  options.emplace(ge::OPTION_GRAPH_RUN_MODE, "1");
+  Session session(options);
+  auto compute_graph = ShareGraph::BuildOnlyCustomOpKnowShapeGraph();
+  auto custom_op_node = compute_graph->FindNode("custom_op");
+  custom_op_node->GetOpDesc()->SetType("ArgsUpdaterOp");
+  auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
+
+  CustomOpFactory::RegisterCustomOpCreator("ArgsUpdaterOp", []()->std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestArgsUpdaterCustomOp>();
+  });
+
+  const auto infer_shape_func = [](gert::InferShapeContext *context) -> graphStatus {
+    const auto input_shape = context->GetInputShape(0U);
+    auto output = context->GetOutputShape(0);
+    for (size_t dim = 0UL; dim < input_shape->GetDimNum(); dim++) {
+      output->AppendDim(input_shape->GetDim(dim));
+    }
+    output->SetDimNum(input_shape->GetDimNum());
+    return GRAPH_SUCCESS;
+  };
+  const auto infer_data_type_func = [](gert::InferDataTypeContext *context) -> graphStatus {
+    const auto date_type = context->GetInputDataType(0U);
+    EXPECT_EQ(context->SetOutputDataType(0, date_type), SUCCESS);
+    return GRAPH_SUCCESS;
+  };
+  const auto infer_shape_range_func = [](gert::InferShapeRangeContext *context) -> graphStatus {
+    auto input_shape_range = context->GetInputShapeRange(0U);
+    auto output_shape_range = context->GetOutputShapeRange(0U);
+    output_shape_range->SetMin(const_cast<gert::Shape *>(input_shape_range->GetMin()));
+    output_shape_range->SetMax(const_cast<gert::Shape *>(input_shape_range->GetMax()));
+    return GRAPH_SUCCESS;
+  };
+
+  gert::SpaceRegistryFaker::CreateDefaultSpaceRegistryImpl2(true);
+  auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
+  ASSERT_NE(space_registry, nullptr);
+  auto op_impl_func = space_registry->CreateOrGetOpImpl("ArgsUpdaterOp");
+
+  op_impl_func->infer_shape = infer_shape_func;
+  op_impl_func->infer_datatype = infer_data_type_func;
+  op_impl_func->infer_shape_range = infer_shape_range_func;
+  op_impl_func->output_shape_depend_compute = 1UL;
+
+  uint32_t graph_id = 1;
+  session.AddGraph(graph_id, graph);
+  auto ret = session.CompileGraph(graph_id);
+  EXPECT_EQ(ret, SUCCESS);
+
+  const CompiledGraphSummaryPtr summary = session.GetCompiledGraphSummary(graph_id);
+  EXPECT_NE(summary, nullptr);
+  size_t weight_size, feature_size;
+  EXPECT_EQ(SUCCESS, summary->GetConstMemorySize(weight_size));
+  EXPECT_EQ(SUCCESS, summary->GetFeatureMemorySize(feature_size));
+
+  std::vector<std::pair<uint32_t, uint32_t>> io_indexes;
+  EXPECT_EQ(summary->GetIOIndexesWithSameAddr(io_indexes), SUCCESS);
+  EXPECT_EQ(io_indexes.size(), 0U);
+
+  std::vector<uint8_t> weight_mem(weight_size, 0);
+  std::vector<uint8_t> feature_mem(feature_size, 0);
+  EXPECT_EQ(SUCCESS, session.SetGraphConstMemoryBase(graph_id, weight_mem.data(), weight_size));
+  EXPECT_EQ(SUCCESS, session.UpdateGraphFeatureMemoryBase(graph_id, feature_mem.data(), feature_size));
+
+  std::vector<ge::Tensor> inputs;
+  std::vector<ge::Tensor> outputs;
+  ConstructCustomInputOutputTensor(3, 1, inputs, outputs);
+  ge::diagnoseSwitch::DisableDumper();
+  runtime_stub.Clear();
+  EXPECT_EQ(SUCCESS, session.RunGraphWithStreamAsync(graph_id, nullptr, inputs, outputs));
+
+  CHECK_GRAPH(PreRunAfterBuild) {
+    args_checker = std::make_unique<ArgsChecker>(graph, graph_id, session.GetSessionId(), runtime_stub);
+  };
+
+  EXPECT_EQ(SUCCESS, args_checker->SetFmAddr((uint64_t)feature_mem.data(), feature_size));
+  EXPECT_EQ(SUCCESS, args_checker->SetModelInputAddr({0, 1, 2}, inputs));
+  EXPECT_EQ(SUCCESS, args_checker->SetModelOutputAddr({0}, outputs));
+  EXPECT_EQ(SUCCESS, args_checker->TaskIoAddressesAreCorrect());
+
+  EXPECT_TRUE(CustomOpFactory::IsAddressRefreshable(AscendString("ArgsUpdaterOp")));
 
   delete [] args_table;
   runtime_stub.Clear();
