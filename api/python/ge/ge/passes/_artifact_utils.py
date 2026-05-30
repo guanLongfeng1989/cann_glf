@@ -15,7 +15,9 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import json
+import os
 import platform
 import sys
 from dataclasses import dataclass
@@ -51,6 +53,57 @@ def artifacts_root() -> Path:
     return Path(__file__).resolve().parent / "python_pass_artifacts"
 
 
+def codegen_root() -> Path:
+    return Path(__file__).resolve().parent / "codegen"
+
+
+def cache_root() -> Optional[Path]:
+    # todo 是否需要这个环境变量
+    cache_dir = os.environ.get("GE_PY_PASS_CACHE_DIR", "")
+    if cache_dir:
+        return Path(cache_dir)
+    ascend_cache = os.environ.get("ASCEND_CACHE_PATH", "")
+    if ascend_cache:
+        return Path(ascend_cache) / "ge_py_pass"
+    home = os.environ.get("HOME", "")
+    if home:
+        return Path(home) / ".cache" / "ge_py_pass"
+    return None
+
+
+def build_config_hash() -> Optional[str]:
+    config_path = codegen_root() / "build_config.json"
+    if not config_path.is_file():
+        return None
+    return hashlib.sha256(config_path.read_bytes()).hexdigest()[:8]
+
+
+def cache_runtime_dir() -> str:
+    return f"{current_python_tag()}-{current_platform_tag()}"
+
+
+def cache_artifact_key() -> Optional[str]:
+    config_hash = build_config_hash()
+    if config_hash is None:
+        return None
+    return f"abi{BRIDGE_ABI_VERSION}-{config_hash}"
+
+
+def cache_entry_name() -> Optional[str]:
+    artifact_key = cache_artifact_key()
+    if artifact_key is None:
+        return None
+    return f"{cache_runtime_dir()}-{artifact_key}"
+
+
+def cache_artifact_dir() -> Optional[Path]:
+    root = cache_root()
+    entry_name = cache_entry_name()
+    if (root is None) or (entry_name is None):
+        return None
+    return root / entry_name
+
+
 def _manifest_paths(root: Path) -> Iterable[Path]:
     if not root.exists():
         return
@@ -83,6 +136,10 @@ def _load_manifest(manifest_path: Path) -> Optional[PythonPassArtifact]:
     return artifact
 
 
+def load_artifact_from_dir(artifact_dir: Path) -> Optional[PythonPassArtifact]:
+    return _load_manifest(artifact_dir / "manifest.json")
+
+
 def iter_artifacts(root: Optional[Path] = None) -> Iterable[PythonPassArtifact]:
     for manifest_path in _manifest_paths(root or artifacts_root()):
         artifact = _load_manifest(manifest_path)
@@ -99,6 +156,20 @@ def find_prebuilt_artifact() -> Optional[PythonPassArtifact]:
                 artifact.bridge_abi == BRIDGE_ABI_VERSION):
             return artifact
     return None
+
+
+def find_cached_artifact() -> Optional[PythonPassArtifact]:
+    artifact_dir = cache_artifact_dir()
+    if artifact_dir is None:
+        return None
+    artifact = load_artifact_from_dir(artifact_dir)
+    if artifact is None:
+        return None
+    if (artifact.python_tag != current_python_tag() or
+            artifact.platform_tag != current_platform_tag() or
+            artifact.bridge_abi != BRIDGE_ABI_VERSION):
+        return None
+    return artifact
 
 
 def load_native_module(native_path: Path) -> ModuleType:
