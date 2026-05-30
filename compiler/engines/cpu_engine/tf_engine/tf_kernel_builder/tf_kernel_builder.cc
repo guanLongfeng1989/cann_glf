@@ -16,7 +16,6 @@
 #include "util/tf_util.h"
 #include "error_code/error_code.h"
 #include "ir2tf/ir2tf_parser_factory.h"
-#include "runtime/kernel.h"
 #include "base/err_msg.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/graph_utils.h"
@@ -26,6 +25,7 @@
 #include"util/util.h"
 #include "common/sgt_slice_type.h"
 #include "tf_kernel_info/tf_kernel_info.h"
+#include "common/ge_rts_decl.h"
 
 using domi::tensorflow::NodeDef;
 

@@ -661,7 +661,7 @@ Status StreamAllocator::InsertSyncNodesByLogicStream(int64_t &stream_num, int64_
   GE_ASSERT_SUCCESS(CoverAllStreamByNetoutput());
   GE_ASSERT_SUCCESS(GenerateSyncEventNodes(), "[GenerateSyncEventNodes] failed! graph:%s",
                     whole_graph_->GetName().c_str());
-  notify_types_.resize(notify_num_, RT_NOTIFY_DEFAULT);
+  notify_types_.resize(notify_num_, ACL_NOTIFY_DEFAULT);
   GE_ASSERT_SUCCESS(AssignAttachedNotifyResource());
   GE_ASSERT_SUCCESS(AssignAttachedEventResource());
 
@@ -683,7 +683,7 @@ Status StreamAllocator::SplitStreamAndRefreshTaskDef(
   rtError_t rt_ret = rtGetRtCapability(FEATURE_TYPE_PERSISTENT_STREAM_UNLIMITED_DEPTH, 0U, &value);
   GE_CHK_BOOL_RET_STATUS(rt_ret == RT_ERROR_NONE, RT_FAILED, "Call rtGetRtCapability failed, ret = 0x%x",
                          static_cast<uint32_t>(rt_ret));
-  if (value == RT_CAPABILITY_SUPPORT) {
+  if (value == ACL_DEV_FEATURE_SUPPORT) {
     GELOGI("Move split stream from ge to rts");
     GE_ASSERT_SUCCESS(PostProcessOfSplitStreams());
     return SUCCESS;

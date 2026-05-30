@@ -31,7 +31,7 @@
 #include "hccl_stub.h"
 #include <stdlib.h>
 #include <pthread.h>
-#include <runtime/rt.h>
+#include "rt_external.h"
 #include <iostream>
 #include <fstream>
 #include "llt_hccl_stub_ge.h"
@@ -264,7 +264,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_Gradient_AutoTuning_E2E)
     s8* recv = (s8*)sal_malloc(10 * sizeof(float));
     sal_memset(recv, 10 * sizeof(float), 0, 10 * sizeof(float));
     rtStream_t stream;
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE); 
 
     ge::GETaskInfo task;
@@ -298,7 +298,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_Gradient_AutoTuning_E2E)
     ge_ret = Finalize();
     EXPECT_EQ(ge_ret, ge::SUCCESS);
 
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
     sal_free(sendbuf);
     sal_free(recv); 
@@ -321,7 +321,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_AllGather_l
     s8* recv = (s8*)sal_malloc(20 * sizeof(float));
     HCCL_INFO("recv is [%p]", recv);
     sal_memset(recv, 20 * sizeof(float), 0, 20 * sizeof(float));
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE); 
     ge::GETaskKernelHcclInfo hcclInfo;
     task.kernelHcclInfo.push_back(hcclInfo); 
@@ -342,7 +342,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_AllGather_l
     ge_ret = athcomOpsKernelInfo.LoadTask(task);
     EXPECT_EQ(ge_ret, ge::SUCCESS);
     
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
     sal_free(sendbuf);
     sal_free(recv); 
@@ -359,7 +359,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_AllReduce_l
     sal_memset(sendbuf, 10 * sizeof(float), 0, 10 * sizeof(float));
     s8* recv = (s8*)sal_malloc(10 * sizeof(float));
     sal_memset(recv, 10 * sizeof(float), 0, 10 * sizeof(float));
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE); 
     ge::GETaskKernelHcclInfo hcclInfo;
     task.kernelHcclInfo.push_back(hcclInfo); 
@@ -380,7 +380,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_AllReduce_l
 
     ge_ret = athcomOpsKernelInfo.LoadTask(task);
     EXPECT_EQ(ge_ret, ge::SUCCESS);
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
 
     sal_free(sendbuf);
@@ -398,7 +398,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_Broadcast_l
     sal_memset(sendbuf, 10 * sizeof(float), 0, 10 * sizeof(float));
     s8* recv = (s8*)sal_malloc(10 * sizeof(float));
     sal_memset(recv, 10 * sizeof(float), 0, 10 * sizeof(float));
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE); 
     ge::GETaskKernelHcclInfo hcclInfo;
     task.kernelHcclInfo.push_back(hcclInfo); 
@@ -419,7 +419,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_Broadcast_l
 
     ge_ret = athcomOpsKernelInfo.LoadTask(task);
     EXPECT_EQ(ge_ret, ge::SUCCESS);
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
     sal_free(sendbuf);
     sal_free(recv); 
@@ -436,7 +436,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_AlltoAllx_l
     sal_memset(sendbuf, 10 * sizeof(float), 0, 10 * sizeof(float));
     s8* recv = (s8*)sal_malloc(10 * sizeof(float));
     sal_memset(recv, 10 * sizeof(float), 0, 10 * sizeof(float));
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE); 
     ge::GETaskKernelHcclInfo hcclInfo;
     task.kernelHcclInfo.push_back(hcclInfo); 
@@ -466,7 +466,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_AlltoAllx_l
     ge_ret = athcomOpsKernelInfo.LoadTask(task);
     EXPECT_EQ(ge_ret, ge::SUCCESS);
 
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
     sal_free(sendbuf);
     sal_free(recv); 
@@ -557,7 +557,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_Reduce_load
     sal_memset(sendbuf, 10 * sizeof(float), 0, 10 * sizeof(float));
     s8* recv = (s8*)sal_malloc(10 * sizeof(float));
     sal_memset(recv, 10 * sizeof(float), 0, 10 * sizeof(float));
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE); 
     ge::GETaskKernelHcclInfo hcclInfo;
     task.kernelHcclInfo.push_back(hcclInfo); 
@@ -578,7 +578,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_Reduce_load
 
     ge_ret = athcomOpsKernelInfo.LoadTask(task);
     EXPECT_EQ(ge_ret, ge::SUCCESS);
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
     sal_free(sendbuf);
     sal_free(recv); 
@@ -595,7 +595,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_ReduceScatt
     sal_memset(sendbuf, 10 * sizeof(float), 0, 10 * sizeof(float));
     s8* recv = (s8*)sal_malloc(10 * sizeof(float));
     sal_memset(recv, 10 * sizeof(float), 0, 10 * sizeof(float));
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE); 
     ge::GETaskKernelHcclInfo hcclInfo;
     task.kernelHcclInfo.push_back(hcclInfo); 
@@ -616,7 +616,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_ReduceScatt
 
     ge_ret = athcomOpsKernelInfo.LoadTask(task);
     EXPECT_EQ(ge_ret, ge::SUCCESS);
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
     sal_free(sendbuf);
     sal_free(recv); 
@@ -633,7 +633,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_Send_load)
     sal_memset(sendbuf, 10 * sizeof(float), 0, 10 * sizeof(float));
     s8* recv = (s8*)sal_malloc(10 * sizeof(float));
     sal_memset(recv, 10 * sizeof(float), 0, 10 * sizeof(float));
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE); 
     ge::GETaskKernelHcclInfo hcclInfo;
     task.kernelHcclInfo.push_back(hcclInfo); 
@@ -654,7 +654,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_Send_load)
 
     ge_ret = athcomOpsKernelInfo.LoadTask(task);
     EXPECT_EQ(ge_ret, ge::SUCCESS);
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
     sal_free(sendbuf);
     sal_free(recv); 
@@ -671,7 +671,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_Receive_loa
     sal_memset(sendbuf, 10 * sizeof(float), 0, 10 * sizeof(float));
     s8* recv = (s8*)sal_malloc(10 * sizeof(float));
     sal_memset(recv, 10 * sizeof(float), 0, 10 * sizeof(float));
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE); 
     ge::GETaskKernelHcclInfo hcclInfo;
     task.kernelHcclInfo.push_back(hcclInfo); 
@@ -692,7 +692,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_Receive_loa
 
     ge_ret = athcomOpsKernelInfo.LoadTask(task);
     EXPECT_EQ(ge_ret, ge::SUCCESS);
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
     sal_free(sendbuf);
     sal_free(recv); 
