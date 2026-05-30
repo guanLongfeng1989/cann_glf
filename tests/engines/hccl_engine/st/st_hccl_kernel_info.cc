@@ -302,7 +302,7 @@ TEST_F(HcomKernelInfoTest, st_LoadTask)
     ge::Status ret;
     HcomOpsKernelInfoStore hcomKernelInfo;
 
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
 
     ge::GETaskInfo task;
@@ -897,7 +897,7 @@ TEST_F(HcomKernelInfoTest, st_LoadTask)
     sal_free(privateDefPtr_allreduce);
     sal_free(privateDefPtr_allgather);
     sal_free(privateDefPtr_reducescatter);
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     HcomDestroy();
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
     remove(file_name_t);
@@ -947,7 +947,7 @@ TEST_F(HcomKernelInfoTest, st_LoadTask_comm)
     ge::Status ret;
     HcomOpsKernelInfoStore hcomKernelInfo;
 
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
 
     int64_t hcomComm = 0;
@@ -1058,7 +1058,7 @@ TEST_F(HcomKernelInfoTest, st_LoadTask_comm)
     sal_free(dumpbuf);
     sal_free(privateDefPtr);
     sal_free(privateDefPtr_broadcast);
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     HcomDestroy();
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
     remove(file_name_t);
@@ -2006,7 +2006,7 @@ TEST_F(HcomKernelInfoTest, st_hcom_loadtask_checkTaskID)
     rtStream_t stream;
     // HcomOpsKernelInfoStore hcomKernelInfo;
 
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
 
     ge ::Status ge_ret;
@@ -2107,7 +2107,7 @@ TEST_F(HcomKernelInfoTest, st_hcom_loadtask_checkTaskID)
     sal_free(recvbuf);
     sal_free(dumpbuf);
     sal_free(privateDefPtr);
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
 
     ge_ret = opsKernerInfoStorePtr->Finalize();
@@ -2163,7 +2163,7 @@ TEST_F(HcomKernelInfoTest, st_unloadtask)
     rtStream_t stream;
     // HcomOpsKernelInfoStore hcomKernelInfo;
 
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
 
     ge ::Status ge_ret;
@@ -2262,7 +2262,7 @@ TEST_F(HcomKernelInfoTest, st_unloadtask)
 
     sal_free(sendbuf);
     sal_free(recvbuf);
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
 
     ge_ret = opsKernerInfoStorePtr->UnloadTask(task);
@@ -2318,7 +2318,7 @@ TEST_F(HcomKernelInfoTest, st_task_overflow)
     }
 
     rtStream_t stream;
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
 
     ge ::Status ge_ret;
@@ -2422,7 +2422,7 @@ TEST_F(HcomKernelInfoTest, st_task_overflow)
     sal_free(sendbuf);
     sal_free(recvbuf);
     sal_free(dumpbuf);
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
 
     ge_ret = opsKernerInfoStorePtr->UnloadTask(task);
@@ -2507,7 +2507,7 @@ TEST_F(HcomKernelInfoTest, st_hcom_loadtask_int64)
     }
 
     rtStream_t stream;
-    rtError_t rt_ret = rtStreamCreate(&stream, 5);
+    aclError rt_ret = aclrtCreateStreamWithConfig(&stream, 5, 0);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
 
     ge ::Status ge_ret;
@@ -2604,7 +2604,7 @@ TEST_F(HcomKernelInfoTest, st_hcom_loadtask_int64)
     sal_free(recvbuf);
     sal_free(dumpbuf);
     sal_free(privateDefPtr);
-    rt_ret = rtStreamDestroy(stream);
+    rt_ret = aclrtDestroyStream(stream);
     EXPECT_EQ(rt_ret, RT_ERROR_NONE);
 
     ge_ret = opsKernerInfoStorePtr->Finalize();
@@ -3025,7 +3025,7 @@ TEST_F(HcomKernelInfoTest, st_HcomAicpuStreamRegister)
 {
     HcomOpsKernelInfoStore hcomKernelInfo;
     ge::GETaskInfo task;
-    rtStreamCreate(&task.stream, 5);
+    aclrtCreateStreamWithConfig(&task.stream, 5, 0);
     std::string group1 = "test1";
 
     int64_t commStub = 0;
@@ -3040,7 +3040,7 @@ TEST_F(HcomKernelInfoTest, st_HcomAicpuStreamRegister)
     EXPECT_EQ(hcomKernelInfo.HcomAicpuStreamUnRegister(task), HCCL_SUCCESS);
     EXPECT_EQ(hcomKernelInfo.HcomAicpuStreamUnRegister(task), HCCL_SUCCESS);
 
-    rtStreamDestroy(task.stream);
+    aclrtDestroyStream(task.stream);
     GlobalMockObject::verify();
 }
 

@@ -14,7 +14,7 @@
 #include "common/aicore_util_constants.h"
 #include "common/fe_inner_error_codes.h"
 #include "rt_error_codes.h"
-#include "runtime/mem.h"
+#include "rt_external_mem.h"
 #include "common/platform_utils.h"
 
 namespace fe {
