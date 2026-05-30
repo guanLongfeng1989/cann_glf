@@ -57,6 +57,7 @@ set(local_lib_inc_path
     ${CMAKE_BINARY_DIR}/proto/dvpp/proto
     ${AIR_CODE_DIR}/inc
     ${AIR_CODE_DIR}/inc/external
+    ${AIR_CODE_DIR}/base
 )
 
 target_include_directories(dvpp_engine PRIVATE
