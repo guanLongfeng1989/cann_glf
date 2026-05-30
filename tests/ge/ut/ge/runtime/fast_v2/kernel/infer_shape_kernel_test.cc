@@ -20,6 +20,7 @@
 #include "faker/space_registry_faker.h"
 #include "exe_graph/runtime/gert_tensor_data.h"
 #include "runtime/v2/engine/aicore/kernel/set_output_shape_kernel.h"
+#include "runtime/v2/kernel/common_kernel_impl/infer_shape.h"
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op.h"
 
@@ -274,6 +275,43 @@ TEST_F(InferShapeKernelTest, test_custom_InferCustomOpShape_shape_infer_op_is_nu
   compute_info.SetNodeName("custom_no_shape_infer_node");
   compute_info.SetNodeType(no_shape_infer_node_type.c_str());
   ASSERT_EQ(infer_fun(infer_context.GetContext<InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(InferShapeKernelTest, infer_shape_uses_input_custom_op) {
+  Rt2CustomShapeInferOp custom_op;
+  StorageShape input{{2, 3, 4}, {2, 3, 4}};
+  Tensor output;
+  auto infer_shape_func = kernel::InferCustomOpShapeFromInput;
+  auto run_context = KernelRunContextFaker().KernelIONum(3, 1)
+                                           .NodeIoNum(1, 1)
+                                           .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                                           .Inputs({&input, static_cast<ge::BaseCustomOp *>(&custom_op),
+                                                    reinterpret_cast<void *>(infer_shape_func)})
+                                           .Outputs({&output})
+                                           .Build();
+
+  const auto funcs = registry.FindKernelFuncs("InferShape");
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+  ASSERT_EQ(output.GetOriginShape(), Shape({2, 3, 4}));
+}
+
+TEST_F(InferShapeKernelTest, infer_shape_fails_when_custom_op_has_no_shape_infer) {
+  Rt2CustomNoShapeInferOp custom_op;
+  StorageShape input{{2, 3, 4}, {2, 3, 4}};
+  Tensor output;
+  auto infer_shape_func = kernel::InferCustomOpShapeFromInput;
+  auto run_context = KernelRunContextFaker().KernelIONum(3, 1)
+                                           .NodeIoNum(1, 1)
+                                           .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                                           .Inputs({&input, static_cast<ge::BaseCustomOp *>(&custom_op),
+                                                    reinterpret_cast<void *>(infer_shape_func)})
+                                           .Outputs({&output})
+                                           .Build();
+
+  const auto funcs = registry.FindKernelFuncs("InferShape");
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(InferShapeKernelTest, test_build_infershape_output_success) {
