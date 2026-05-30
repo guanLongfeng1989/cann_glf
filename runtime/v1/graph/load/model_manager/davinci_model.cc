@@ -8041,7 +8041,34 @@ void* DavinciModel::MallocDynamicMemory(const size_t size, const rtMemType_t mem
   return ptr;
 }
 
+class BuiltinOutputAllocator : public ge::Allocator {
+ public:
+  BuiltinOutputAllocator() {}
+  ge::MemBlock *Malloc(size_t size) override {
+    void *ptr = nullptr;
+    const auto ret = ge::AclrtMalloc(&ptr, size, RT_MEMORY_HBM, GE_MODULE_NAME_U16);
+    if (ret != ACL_SUCCESS || ptr == nullptr) {
+      GELOGW("BuiltinOutputAllocator::Malloc failed, aclrtMalloc ret:%d, size:%zu", ret, size);
+      return nullptr;
+    }
+    GELOGI("BuiltinOutputAllocator::Malloc success, addr:%p, size:%zu", ptr, size);
+    return new ge::MemBlock(*this, ptr, size);
+  }
+  void Free(ge::MemBlock *block) override {
+    if (block != nullptr) {
+      GELOGI("BuiltinOutputAllocator::Free block:%p, addr:%p, size:%zu", block, block->GetAddr(), block->GetSize());
+      (void)aclrtFree(const_cast<void *>(block->GetAddr()));
+      delete block;
+    }
+  }
+};
+
+void DavinciModel::FreeOutputMemory() {
+  builtin_output_allocator_ = nullptr;
+}
+
 void DavinciModel::FreeDynamicWorkspaceMemory() {
+  FreeOutputMemory();
   for (auto &iter : mem_type_to_allocator_) {
     if (iter.second != nullptr) {
       iter.second->Release();
@@ -8049,6 +8076,14 @@ void DavinciModel::FreeDynamicWorkspaceMemory() {
   }
   mem_type_to_allocator_.clear();
   GELOGI("free dynamic memory.");
+}
+
+AllocatorPtr DavinciModel::GetBuiltinOutputAllocator() {
+  if (builtin_output_allocator_ == nullptr) {
+    builtin_output_allocator_ = std::make_shared<BuiltinOutputAllocator>();
+    GE_ASSERT_NOTNULL(builtin_output_allocator_);
+  }
+  return builtin_output_allocator_;
 }
 
 uint8_t *DavinciModel::MallocWeightsMem(const size_t weights_size) const {
