@@ -10,7 +10,7 @@
 #include <regex>
 #include "common/fe_gentask_utils.h"
 #include "common/platform_utils.h"
-#include "runtime/rt_model.h"
+#include "rt_external_model.h"
 #include "graph/utils/args_format_desc_utils.h"
 #include "platform/platform_info.h"
 #include "framework/common/taskdown_common.h"

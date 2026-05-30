@@ -16,11 +16,13 @@
 #include "graph/utils/node_utils.h"
 #include "hybrid/executor/hybrid_execution_context.h"
 #include "hybrid/model/hybrid_model.h"
-#include "runtime/rt.h"
+#include "rt_external.h"
 #include "rt_error_codes.h"
 #include "graph/def_types.h"
 #include "common/utils/executor_utils.h"
 #include "graph/ge_context.h"
+#include "rt_external_stream.h"
+#include "rt_external_kernel.h"
 
 namespace ge {
 namespace hybrid {

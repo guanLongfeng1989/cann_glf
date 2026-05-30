@@ -26,7 +26,7 @@
 #include "graph/utils/op_desc_utils.h"
 #include "graph/utils/node_utils_ex.h"
 #include "graph/utils/node_utils.h"
-#include "runtime/kernel.h"
+#include "rt_external_kernel.h"
 #include "common/kernel_handles_manager/kernel_handle_utils.h"
 #include "graph/load/model_manager/kernel/kernel_register_info_builder.h"
 #include "acl/acl_rt.h"

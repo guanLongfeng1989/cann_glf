@@ -18,6 +18,8 @@
 #include "hybrid/executor/subgraph_executor.h"
 #include "common/profiling/profiling_manager.h"
 #include "common/dump/dump_manager.h"
+#include "rt_external_stream.h"
+#include "rt_external_kernel.h"
 
 namespace ge {
 namespace hybrid {

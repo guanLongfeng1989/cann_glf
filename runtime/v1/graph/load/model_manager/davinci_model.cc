@@ -49,6 +49,8 @@
 #include "common/platform_info_util/platform_info_util.h"
 #include "hcom/hcom_topo_info.h"
 #include "common/memory/tensor_trans_utils.h"
+#include "rt_external_stream.h"
+#include "rt_external_kernel.h"
 #include "platform/soc_spec.h"
 #include "common/kernel_handles_manager/kernel_handle_utils.h"
 #include "graph/load/model_manager/kernel/kernel_register_info_builder.h"
@@ -115,7 +117,7 @@ constexpr const char *kModelProfStageStr[kMdlProfStageNameEnd + 1] = {
     "InitNodes",
     "DoTaskSink",
     "CopyModelData",
-    "aclmdlRIExecuteAsync",
+    "rtModelExecute",
     "CopyOutputData",
     "unknown"};
 
@@ -3017,10 +3019,10 @@ Status DavinciModel::GetRealOutputSizeOfCase(const ComputeGraphPtr &graph, const
           try {
             batch_index = static_cast<size_t>(stoi(batch_label.substr(batch_label.rfind('_') + 1U)));
           } catch (std::invalid_argument &) {
-            GELOGE(PARAM_INVALID, "invalid batch label %s.", batch_label.c_str());
+            GELOGE(PARAM_INVALID, "invalid batch lable %s.", batch_label.c_str());
             return PARAM_INVALID;
           } catch (std::out_of_range &) {
-            GELOGE(PARAM_INVALID, "batch label %s transform to size_t failed.", batch_label.c_str());
+            GELOGE(PARAM_INVALID, "batch lable %s transform to size_t failed.", batch_label.c_str());
             return PARAM_INVALID;
           }
           GELOGD("Batch index of %s is %zu.", op_desc->GetName().c_str(), batch_index);
@@ -3486,7 +3488,7 @@ Status DavinciModel::LoadWithHardwareQueue() {
   GE_ASSERT_RT_OK(LaunchDqsTask(RT_DQS_TASK_PREPARE_OUT));
   GE_ASSERT_SUCCESS(LaunchOutputZeroCpyCfg());
 
-  GE_ASSERT_RT_OK(aclmdlRIExecuteAsync(rt_model_handle_, rt_entry_stream_));
+  GE_ASSERT_RT_OK(rtModelExecute(rt_model_handle_, rt_entry_stream_, 0));
   GE_ASSERT_RT_OK(LaunchDqsTask(RT_DQS_TASK_ENQUEUE));
   GE_ASSERT_RT_OK(LaunchDqsTask(RT_DQS_TASK_FREE));
   GE_ASSERT_RT_OK(LaunchDqsTask(RT_DQS_TASK_SCHED_END));
@@ -4184,11 +4186,11 @@ Status DavinciModel::InitAippType(const uint32_t index, const OpDescPtr &op_desc
 
   size_t aipp_index = 0xFFFFFFFFUL;  // default invalid value
   if (aipp_type == InputAippType::DATA_WITH_DYNAMIC_AIPP) {
-    std::string related_name;
-    (void)AttrUtils::GetStr(op_desc, ATTR_DATA_AIPP_DATA_NAME_MAP, related_name);
+    std::string releated_name;
+    (void)AttrUtils::GetStr(op_desc, ATTR_DATA_AIPP_DATA_NAME_MAP, releated_name);
     for (const auto &item : data_list) {
-      if (item.second->GetName() == related_name) {
-        GELOGI("Find aipp_data [%s] index %u from index %u", related_name.c_str(), item.first, index);
+      if (item.second->GetName() == releated_name) {
+        GELOGI("Find aipp_data [%s] index %u from index %u", releated_name.c_str(), item.first, index);
         aipp_index = item.first;
       }
     }
@@ -4208,7 +4210,7 @@ Status DavinciModel::GetAippType(const uint32_t index, InputAippType &aipp_type,
                          "[Check][Param] Index %u is invalid", index);
   const auto it = aipp_type_list_.find(index);
   if (it == aipp_type_list_.end()) {
-    GELOGW("There is no aipp related info with index %u", index);
+    GELOGW("There is no aipp releated info with index %u", index);
     aipp_type = InputAippType::DATA_WITHOUT_AIPP;
     aipp_index = 0xFFFFFFFFU;
     return SUCCESS;
@@ -5600,21 +5602,21 @@ void DavinciModel::Run() {
     }
     GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_PRE_PROC_END));
     GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_INFER_START));
-    GE_TIMESTAMP_START(aclmdlRIExecuteAsync);
-    GELOGI("aclmdlRIExecuteAsync start, model id:%u.", model_id_);
+    GE_TIMESTAMP_START(rtModelExecute);
+    GELOGI("rtModelExecute start, model id:%u.", model_id_);
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 0U, rt_model_stream_);
-    auto rt_ret = aclmdlRIExecuteAsync(rt_model_handle_, rt_model_stream_);
-    if (rt_ret != ACL_SUCCESS) {
+    auto rt_ret = rtModelExecute(rt_model_handle_, rt_model_stream_, 0U);
+    if (rt_ret != RT_ERROR_NONE) {
       OnComputeDoneWithResultCallback(args, 0U, INTERNAL_ERROR, outputs);
       continue;
     }
-    GELOGI("aclmdlRIExecuteAsync end, model id:%u.", model_id_);
+    GELOGI("rtModelExecute end, model id:%u.", model_id_);
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 1U, rt_model_stream_);
-    GE_IF_BOOL_EXEC(is_first_execute_, GE_TIMESTAMP_EVENT_END(aclmdlRIExecuteAsync, "aclmdlRIExecuteAsync"));
+    GE_IF_BOOL_EXEC(is_first_execute_, GE_TIMESTAMP_EVENT_END(rtModelExecute, "rtModelExecute"));
     iterator_count_++;
 
-    GE_TIMESTAMP_START(rtStreamSynchronizeWithTimeout);
-    GELOGI("rtStreamSynchronizeWithTimeout start, model id:%u.", model_id_);
+    GE_TIMESTAMP_START(aclrtSynchronizeStreamWithTimeout);
+    GELOGI("aclrtSynchronizeStreamWithTimeout start, model id:%u.", model_id_);
     rt_ret = aclrtSynchronizeStreamWithTimeout(rt_model_stream_, stream_sync_timeout_);
     if (rt_ret == ACL_ERROR_RT_SOCKET_CLOSE) {
       GELOGI("connect lost to model exec, befause socket closed, model_id:%u", model_id_);
@@ -5623,9 +5625,9 @@ void DavinciModel::Run() {
     if (rt_ret == ACL_ERROR_RT_STREAM_SYNC_TIMEOUT) {
       is_stream_sync_timeout_ = true;
       GE_LOGW_IF(aclmdlRIAbort(rt_model_handle_) != ACL_SUCCESS, "Abort model failed!");
-      REPORT_INNER_ERR_MSG("E19999", "rtStreamSynchronizeWithTimeout failed, stream synchronize timeout:%dms, ret:%d.",
+      REPORT_INNER_ERR_MSG("E19999", "aclrtSynchronizeStreamWithTimeout failed, stream synchronize timeout:%dms, ret:%d.",
                         stream_sync_timeout_, rt_ret);
-      GELOGE(FAILED, "[Invoke][rtStreamSynchronizeWithTimeout] failed, timeout:%dms, ret:%d.", stream_sync_timeout_,
+      GELOGE(FAILED, "[Invoke][aclrtSynchronizeStreamWithTimeout] failed, timeout:%dms, ret:%d.", stream_sync_timeout_,
              rt_ret);
       OnComputeDoneWithResultCallback(args, 0U, INTERNAL_ERROR, outputs);
       return;
@@ -5637,9 +5639,9 @@ void DavinciModel::Run() {
       ReturnSequenceResult(args, 0U, seq_end_flag);
       continue;
     }
-    GELOGI("rtStreamSynchronizeWithTimeout end, model id:%u, status:%s.", model_id_, model_abort ? "abort" : "normal");
+    GELOGI("aclrtSynchronizeStreamWithTimeout end, model id:%u, status:%s.", model_id_, model_abort ? "abort" : "normal");
     GE_IF_BOOL_EXEC(is_first_execute_,
-                    GE_TIMESTAMP_EVENT_END(rtStreamSynchronizeWithTimeout, "Wait for rtStreamSynchronizeWithTimeout"));
+                    GE_TIMESTAMP_EVENT_END(aclrtSynchronizeStreamWithTimeout, "Wait for aclrtSynchronizeStreamWithTimeout"));
     GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_INFER_END));
     GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_AFTER_PROC_START));
     GE_TIMESTAMP_START(ReturnResult);
@@ -6703,7 +6705,7 @@ Status DavinciModel::CopyInputForNoZeroCopy(const std::vector<DataBuffer> &blobs
         ValueToPtr(PtrToValue(tensors[input_idx].GetAddr()));
 
     if ((buffer_length == 0U) || (data_size == 0U)) {
-      GELOGI("Length of data is zero, No need copy. input tensor index=%zu", input_idx);
+      GELOGI("Length of data is zero, No need copy. intput tensor index=%zu", input_idx);
       continue;
     }
     GE_ASSERT_TRUE(CheckUserAndModelSize(static_cast<int64_t>(buffer_length),
@@ -6763,7 +6765,7 @@ Status DavinciModel::CopyInputForNoZeroCopy(const std::vector<DataBuffer> &blobs
         ValueToPtr(PtrToValue(tensors[input_idx].GetData().data()));
 
     if ((buffer_length == 0U) || (data_size == 0U)) {
-      GELOGI("Length of data is zero, No need copy. input tensor index=%zu", input_idx);
+      GELOGI("Length of data is zero, No need copy. intput tensor index=%zu", input_idx);
       continue;
     }
     GE_ASSERT_TRUE(CheckUserAndModelSize(static_cast<int64_t>(buffer_length),
@@ -7177,12 +7179,12 @@ void DavinciModel::FreeInnerFeatureMapMem() {
     if (rt_ret == ACL_ERROR_RT_STREAM_SYNC_TIMEOUT) {
       is_stream_sync_timeout_ = true;
       GE_LOGE_IF(aclmdlRIAbort(rt_model_handle_) != ACL_SUCCESS, "Abort model failed!");
-      GELOGW("[Invoke][rtStreamSynchronizeWithTimeout] failed, timeout:%dms, ret:%d.", stream_sync_timeout_, rt_ret);
+      GELOGW("[Invoke][aclrtSynchronizeStreamWithTimeout] failed, timeout:%dms, ret:%d.", stream_sync_timeout_, rt_ret);
       FreeFeatureMapMem();
       return;
     }
     if (rt_ret != RT_ERROR_NONE) {
-      GELOGE(FAILED, "[Invoke][rtStreamSynchronizeWithTimeout] failed, ret:%d.", rt_ret);
+      GELOGE(FAILED, "[Invoke][aclrtSynchronizeStreamWithTimeout] failed, ret:%d.", rt_ret);
       return;
     }
     FreeFeatureMapMem();
@@ -7635,14 +7637,14 @@ Status DavinciModel::CheckRtStreamSynchronize(rtError_t rt_ret) {
   if (rt_ret == ACL_ERROR_RT_STREAM_SYNC_TIMEOUT) {
     is_stream_sync_timeout_ = true;
     GE_LOGW_IF(aclmdlRIAbort(rt_model_handle_) != ACL_SUCCESS, "Abort model failed!");
-    GELOGE(FAILED, "[Invoke][rtStreamSynchronizeWithTimeout] failed, timeout:%dms, ret:%d.", stream_sync_timeout_,
+    GELOGE(FAILED, "[Invoke][aclrtSynchronizeStreamWithTimeout] failed, timeout:%dms, ret:%d.", stream_sync_timeout_,
             rt_ret);
-    REPORT_INNER_ERR_MSG("E19999", "rtStreamSynchronizeWithTimeout failed, stream synchronize timeout:%dms, ret:%d.",
+    REPORT_INNER_ERR_MSG("E19999", "aclrtSynchronizeStreamWithTimeout failed, stream synchronize timeout:%dms, ret:%d.",
                       stream_sync_timeout_, rt_ret);
     return FAILED;
   }
   if (rt_ret != RT_ERROR_NONE) {
-    GELOGE(FAILED, "[Invoke][rtStreamSynchronizeWithTimeout] failed, ret:%d.", rt_ret);
+    GELOGE(FAILED, "[Invoke][aclrtSynchronizeStreamWithTimeout] failed, ret:%d.", rt_ret);
     return FAILED;
   }
   return SUCCESS;
@@ -7687,14 +7689,14 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
     GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_INFER_START));
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 0U, rt_model_stream_);
     GetStageTimestampStart(kMdlExecute);
-    aclError rt_ret;
+    rtError_t rt_ret;
     if (is_forbidden_stream_ && is_inner_model_stream_) {
-      // MDC场景:使用的是forbidden流+模型执行时设置了超时时间时，调用aclmdlRIExecute接口，其内部会做流同步，超时会abort model
+      // MDC场景:使用的是forbidden流+模型执行时设置了超时时间时，调用rtModelExecuteSync接口，其内部会做流同步，超时会abort model
       const int32_t stream_sync_timeout_exe = GetContext().StreamSyncTimeout();
       GELOGD("[NnExecute] Get stream_sync_timeout_exe: %dms.", stream_sync_timeout_exe);
-      rt_ret = aclmdlRIExecute(rt_model_handle_, stream_sync_timeout_exe);
+      rt_ret = rtModelExecuteSync(rt_model_handle_, rt_model_stream_, 0U, stream_sync_timeout_exe);
     } else {
-      rt_ret = aclmdlRIExecuteAsync(rt_model_handle_, rt_model_stream_);
+      rt_ret = rtModelExecute(rt_model_handle_, rt_model_stream_, 0U);
     }
     GetStageTimestampEnd(kMdlExecute);
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 1U, rt_model_stream_);
@@ -7709,14 +7711,14 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
     if (rt_ret == ACL_ERROR_RT_STREAM_SYNC_TIMEOUT) {
       is_stream_sync_timeout_ = true;
       GE_LOGW_IF(aclmdlRIAbort(rt_model_handle_) != ACL_SUCCESS, "Abort model failed!");
-      GELOGE(FAILED, "[Invoke][rtStreamSynchronizeWithTimeout] failed, timeout:%dms, ret:%d.", stream_sync_timeout_,
+      GELOGE(FAILED, "[Invoke][aclrtSynchronizeStreamWithTimeout] failed, timeout:%dms, ret:%d.", stream_sync_timeout_,
              rt_ret);
-      REPORT_INNER_ERR_MSG("E19999", "rtStreamSynchronizeWithTimeout failed, stream synchronize timeout:%dms, ret:%d.",
+      REPORT_INNER_ERR_MSG("E19999", "aclrtSynchronizeStreamWithTimeout failed, stream synchronize timeout:%dms, ret:%d.",
                         stream_sync_timeout_, rt_ret);
       return FAILED;
     }
     if (rt_ret != RT_ERROR_NONE) {
-      GELOGE(FAILED, "[Invoke][rtStreamSynchronizeWithTimeout] failed, ret:%d.", rt_ret);
+      GELOGE(FAILED, "[Invoke][aclrtSynchronizeStreamWithTimeout] failed, ret:%d.", rt_ret);
       return FAILED;
     }
   }
@@ -7794,16 +7796,16 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 0U, rt_model_stream_);
 
     if (is_forbidden_stream_ && is_inner_model_stream_) {
-      // MDC场景:使用的是forbidden流+模型执行时设置了超时时间时，调用aclmdlRIExecute接口，其内部会做流同步，超时会abort model
+      // MDC场景:使用的是forbidden流+模型执行时设置了超时时间时，调用rtModelExecuteSync接口，其内部会做流同步，超时会abort model
       const int32_t stream_sync_timeout_exe = GetContext().StreamSyncTimeout();
       GELOGD("[NnExecute] Get stream_sync_timeout_exe: %dms.", stream_sync_timeout_exe);
       GetStageTimestampStart(kMdlExecute);
-      const aclError rt_ret = aclmdlRIExecute(rt_model_handle_, stream_sync_timeout_exe);
+      const rtError_t rt_ret = rtModelExecuteSync(rt_model_handle_, rt_model_stream_, 0U, stream_sync_timeout_exe);
       GetStageTimestampEnd(kMdlExecute);
       CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 1U, rt_model_stream_);
       GE_CHK_RT_EXEC(rt_ret, return RT_ERROR_TO_GE_STATUS(rt_ret));
     } else {
-      const aclError rt_ret = aclmdlRIExecuteAsync(rt_model_handle_, rt_model_stream_);
+      const rtError_t rt_ret = rtModelExecute(rt_model_handle_, rt_model_stream_, 0U);
       CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 1U, rt_model_stream_);
       GE_CHK_RT_EXEC(rt_ret, return RT_ERROR_TO_GE_STATUS(rt_ret));
     }
@@ -7816,14 +7818,14 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
     if (rt_ret == ACL_ERROR_RT_STREAM_SYNC_TIMEOUT) {
       is_stream_sync_timeout_ = true;
       GE_LOGW_IF(aclmdlRIAbort(rt_model_handle_) != ACL_SUCCESS, "Abort model failed!");
-      GELOGE(FAILED, "[Invoke][rtStreamSynchronizeWithTimeout] failed, timeout:%dms, ret:%d.", stream_sync_timeout_,
+      GELOGE(FAILED, "[Invoke][aclrtSynchronizeStreamWithTimeout] failed, timeout:%dms, ret:%d.", stream_sync_timeout_,
              rt_ret);
-      REPORT_INNER_ERR_MSG("E19999", "rtStreamSynchronizeWithTimeout failed, stream synchronize timeout:%dms, ret:%d.",
+      REPORT_INNER_ERR_MSG("E19999", "aclrtSynchronizeStreamWithTimeout failed, stream synchronize timeout:%dms, ret:%d.",
                         stream_sync_timeout_, rt_ret);
       return FAILED;
     }
     if (rt_ret != RT_ERROR_NONE) {
-      GELOGE(FAILED, "[Invoke][rtStreamSynchronizeWithTimeout] failed, ret:%d.", rt_ret);
+      GELOGE(FAILED, "[Invoke][aclrtSynchronizeStreamWithTimeout] failed, ret:%d.", rt_ret);
       return FAILED;
     }
   }

@@ -10,7 +10,7 @@
 
 #include "graph/load/model_manager/task_info/rts/memcpy_addr_async_task_info.h"
 
-#include "runtime/mem.h"
+#include "rt_external_mem.h"
 #include "graph/args_format_desc.h"
 #include "graph/load/model_manager/davinci_model.h"
 #include "graph/load/model_manager/model_utils.h"
