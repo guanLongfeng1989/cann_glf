@@ -138,21 +138,32 @@ class TestNoInputCompileOutputCustomOp : public EagerExecuteOp, CompilableOp {
   }
 
   graphStatus Compile(OpCompileContext *ctx) override {
+    const auto output0 = ctx->GetOutputTensor(0U);
+    GE_ASSERT_NOTNULL(output0);
+    GE_ASSERT_TRUE(output0->GetShape().GetStorageShape() == gert::Shape({8, 16}));
+    GE_ASSERT_TRUE(output0->GetDataType() == DT_FLOAT16);
+    GE_ASSERT_TRUE(output0->GetStorageFormat() == FORMAT_ND);
+
+    const auto output1 = ctx->GetOutputTensor(1U);
+    GE_ASSERT_NOTNULL(output1);
+    GE_ASSERT_TRUE(output1->GetShape().GetStorageShape() == gert::Shape({16, 16}));
+    GE_ASSERT_TRUE(output1->GetDataType() == DT_FLOAT);
+
+    const auto output2 = ctx->GetOutputTensor(2U);
+    GE_ASSERT_NOTNULL(output2);
+    GE_ASSERT_TRUE(output2->GetShape().GetStorageShape() == gert::Shape({32, 16}));
+    GE_ASSERT_TRUE(output2->GetDataType() == DT_INT32);
+    GE_ASSERT_TRUE(ctx->GetOutputTensor(3U) == nullptr);
+
     const auto required_output = ctx->GetRequiredOutputTensor(0U);
-    GE_ASSERT_NOTNULL(required_output);
-    GE_ASSERT_TRUE(required_output->GetShape().GetStorageShape() == gert::Shape({8, 16}));
-    GE_ASSERT_TRUE(required_output->GetDataType() == DT_FLOAT16);
-    GE_ASSERT_TRUE(required_output->GetStorageFormat() == FORMAT_ND);
+    GE_ASSERT_TRUE(required_output == output0);
 
     const auto dynamic_output0 = ctx->GetDynamicOutputTensor(1U, 0U);
-    GE_ASSERT_NOTNULL(dynamic_output0);
-    GE_ASSERT_TRUE(dynamic_output0->GetShape().GetStorageShape() == gert::Shape({16, 16}));
-    GE_ASSERT_TRUE(dynamic_output0->GetDataType() == DT_FLOAT);
+    GE_ASSERT_TRUE(dynamic_output0 == output1);
 
     const auto dynamic_output1 = ctx->GetDynamicOutputTensor(1U, 1U);
-    GE_ASSERT_NOTNULL(dynamic_output1);
-    GE_ASSERT_TRUE(dynamic_output1->GetShape().GetStorageShape() == gert::Shape({32, 16}));
-    GE_ASSERT_TRUE(dynamic_output1->GetDataType() == DT_INT32);
+    GE_ASSERT_TRUE(dynamic_output1 == output2);
+    GE_ASSERT_TRUE(ctx->GetRequiredOutputTensor(2U) == nullptr);
     GE_ASSERT_TRUE(ctx->GetDynamicOutputTensor(1U, 2U) == nullptr);
     mock_compile_path_ = MockCompile();
     return SUCCESS;
@@ -229,16 +240,18 @@ TEST_F(TestCustomNodeKernel, custom_op_kernel_execute_test) {
 }
 
 /**
- * 用例描述：验证无输入自定义编译算子可在Compile阶段按IR输出获取required和dynamic输出Tensor
+ * 用例描述：验证无输入自定义编译算子可在Compile阶段获取输出Tensor
  * 预置条件：
  *   1. 注册一个无输入、包含1个required输出和2个dynamic输出实例的CompilableOp
  *   2. 构造仅包含该自定义算子的计算图
  * 测试步骤：
  *   1. 调用CustomGraphOptimizer执行自定义算子编译
- *   2. 在自定义算子的Compile函数中调用GetRequiredOutputTensor和GetDynamicOutputTensor
+ *   2. 在自定义算子的Compile函数中调用GetOutputTensor、GetRequiredOutputTensor和GetDynamicOutputTensor
+ *   3. 调用上述接口的越界场景
  * 预期结果：
  *   1. 自定义算子编译成功
  *   2. Compile函数中可以获取到3个输出Tensor，shape、format、datatype符合OpDesc描述
+ *   3. 越界访问返回nullptr
  */
 TEST_F(TestCustomNodeKernel, no_input_custom_op_compile_get_output_tensor_success) {
   auto graph = std::make_shared<ge::ComputeGraph>("no_input_custom_op_compile_graph");
