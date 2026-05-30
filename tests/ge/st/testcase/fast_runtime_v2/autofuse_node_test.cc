@@ -37,6 +37,26 @@ std::string GetAutofuseSoPath() {
   return cmake_binary_path + "/tests/depends/op_stub/libautofuse_stub.so";
 }
 
+void SetNoStorage(const OpDescPtr &op_desc, Format format, DataType dt,
+                  std::initializer_list<int64_t> shape) {
+  for (size_t i = 0; i < op_desc->GetInputsSize(); ++i) {
+    op_desc->MutableInputDesc(i)->SetFormat(format);
+    op_desc->MutableInputDesc(i)->SetOriginFormat(format);
+    op_desc->MutableInputDesc(i)->SetShape(GeShape(shape));
+    op_desc->MutableInputDesc(i)->SetOriginShape(GeShape(shape));
+    op_desc->MutableInputDesc(i)->SetDataType(dt);
+    op_desc->MutableInputDesc(i)->SetOriginDataType(dt);
+  }
+  for (size_t i = 0; i < op_desc->GetOutputsSize(); ++i) {
+    op_desc->MutableOutputDesc(i)->SetFormat(format);
+    op_desc->MutableOutputDesc(i)->SetOriginFormat(format);
+    op_desc->MutableOutputDesc(i)->SetShape(GeShape(shape));
+    op_desc->MutableOutputDesc(i)->SetOriginShape(GeShape(shape));
+    op_desc->MutableOutputDesc(i)->SetDataType(dt);
+    op_desc->MutableOutputDesc(i)->SetOriginDataType(dt);
+  }
+}
+
 ge::ComputeGraphPtr BuildAutofuseGraph() {
   auto graph = ShareGraph::AutoFuseNodeGraph();
   (void)ge::AttrUtils::SetInt(graph, "_all_symbol_num", 8);

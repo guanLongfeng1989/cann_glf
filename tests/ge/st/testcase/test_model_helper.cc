@@ -887,13 +887,27 @@ TEST_F(ModelHelperTest, SaveAutofuseSoRepackPathPreservesSoBins) {
   helper.SetSaveMode(true);
   ASSERT_EQ(helper.SaveToOmRootModel(ge_root_model, output, first, false), SUCCESS);
 
-  // 3. 加载并repack，验证autofuse SO数据未丢失
+  // 3. 从磁盘读取保存的om文件，加载并repack，验证autofuse SO数据未丢失
+  // SaveSpaceRegistrySoBin已将_linux_x86_64后缀插入到.om之前，需还原实际路径
+  std::string actual_output = output;
+  const auto dot_pos = actual_output.find(".om");
+  if (dot_pos < actual_output.length()) {
+    actual_output.insert(dot_pos, "_linux_x86_64");
+  } else {
+    actual_output.append("_linux_x86_64");
+  }
+  std::ifstream ifs(actual_output, std::ios::binary);
+  ASSERT_TRUE(ifs.is_open());
+  std::vector<uint8_t> file_data((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+  ifs.close();
+  ASSERT_FALSE(file_data.empty());
+
   ModelHelper repack;
   repack.SetRepackSoFlag(true);
-  ModelData data{first.data.get(), first.length};
-  repack.LoadRootModel(data);
+  ModelData data{file_data.data(), file_data.size()};
+  ASSERT_EQ(repack.LoadRootModel(data), SUCCESS);
   ModelBufferData repacked;
-  repack.PackSoToModelData(data, output, repacked, false);
+  repack.PackSoToModelData(data, actual_output, repacked, false);
   EXPECT_GT(repack.GetOpStoreDataSize(), 0U);
 
   (void)GetThreadLocalContext().SetGlobalOption(options);
