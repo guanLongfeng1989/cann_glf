@@ -14,6 +14,7 @@
 #include "graph/utils/graph_utils_ex.h"
 #include "framework/common/framework_types_internal.h"
 #include "jit_execution/exe_points/execution_order.h"
+#include "ge_common/debug/ge_log.h"
 #include <vector>
 using namespace std;
 using namespace testing;
@@ -89,12 +90,17 @@ TEST_F(ExecutionOrderUT, test_has_next_ep) {
   compute_graph->SetOutputSize(1);
 
   // fake eo with 3 ep
-  UserGraph user_graph {0, compute_graph};
-  ExecutionOrder eo(user_graph);
+  std::map<std::string, std::string> graph_options;
+  graph_options["ge.inputShape"] = "1,2,3,4";           // kFirstEPOptions
+  graph_options["ge.outputDatatype"] = "float16";        // kLastEPOptions
+  graph_options["another.middle"] = "another_value";     // middle (neither first nor last)
 
-  auto ep0 = MakeUnique<ExecutionPoint>(0, compute_graph, compute_graph);
-  auto ep1 = MakeUnique<ExecutionPoint>(1, compute_graph, compute_graph);
-  auto ep2 = MakeUnique<ExecutionPoint>(2, compute_graph, nullptr);
+  UserGraph user_graph {0, compute_graph, graph_options};
+  ExecutionOrder eo(user_graph);
+  
+  auto ep0 = MakeUnique<ExecutionPoint>(0, compute_graph, compute_graph, graph_options);
+  auto ep1 = MakeUnique<ExecutionPoint>(1, compute_graph, compute_graph, graph_options);
+  auto ep2 = MakeUnique<ExecutionPoint>(2, compute_graph, nullptr, graph_options);
 
   eo.slice_graphs_.emplace_back(std::move(ep0));
   eo.slice_graphs_.emplace_back(std::move(ep1));
