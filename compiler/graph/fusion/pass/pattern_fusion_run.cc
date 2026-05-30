@@ -43,15 +43,11 @@ Status RunPatternFusion(GraphPtr &graph,
         GELOGD("Match result[%s] is not meet requirements, skip replace.", match_result->ToAscendString().GetString());
         continue;
       }
-      // [定界] 临时去掉成环检测：WillCauseCycleIfFuse 内部会访问无锁 static map
-      // FusionUtils::graph_2_cycle_detectors_，是并发 core 的嫌疑点之一（诊断文档 C3）。
-      // 全部摘掉后若仍 core，即可把成环检测排除，把问题定界到 ComputeGraph::nodes_ 的并发读写（C4）。
-      // 注意：摘掉后会成环融合不再被拦截，属临时正确性退化，定界结束需恢复。
-      // if (FusionUtils::WillCauseCycleIfFuse(match_result)) {
-      //   GELOGI("[Replace]Skip to replace match result [%s] in case of causing cycle after fusion.",
-      //          match_result->ToAscendString().GetString());
-      //   continue;
-      // }
+      if (FusionUtils::WillCauseCycleIfFuse(match_result)) {
+        GELOGI("[Replace]Skip to replace match result [%s] in case of causing cycle after fusion.",
+               match_result->ToAscendString().GetString());
+        continue;
+      }
       auto boundary = match_result->ToSubgraphBoundary();
       GE_ASSERT_NOTNULL(boundary);
       const auto replacement_graph = replacement(match_result);
@@ -67,8 +63,9 @@ Status RunPatternFusion(GraphPtr &graph,
                replacement_name.GetString());
         return FAILED;
       }
-      // [定界] 同步去掉 detector 缓存 reset：ResetCycleDetectors 也是操作无锁 static map 的路径。
-      // FusionUtils::ResetCycleDetectors();
+      // detector 缓存按 graph 复用，但 ConnectionMatrixImpl::Update 不会向 name_to_index_ 注册
+      // replacement 中的新节点；这里 reset 让下一次 WillCauseCycleIfFuse 用最新拓扑重建 detector。
+      FusionUtils::ResetCycleDetectors();
       // Replace 之后 graph 的 nodes_ 已变，matcher 持有的 target_graph_ 与 idx_2_coordinate_seqs_
       // 都进入 stale 状态：旧节点通过 shared_ptr 续命在 coordinates_sets_ 里，下一次 Initialize
       // 会按 stale 坐标的 owner 链触发对损坏 ComputeGraph 的访问（pattern_matcher.cc:197 SEGV）。

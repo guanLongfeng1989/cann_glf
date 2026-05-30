@@ -52,8 +52,8 @@ Status MergeFinalStatus(Status final_status, Status cur_pass_status) {
 Status FusionPassExecutor::RunPasses(const ComputeGraphPtr &compute_graph, CustomPassStage stage) {
   GE_ASSERT_SUCCESS(InitPassesIfNeed(stage));
   auto graph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(compute_graph);
-  // FusionUtils::ResetCycleDetectors();
-  // GE_MAKE_GUARD(reset_cycle_detector, [] { FusionUtils::ResetCycleDetectors(); });
+  FusionUtils::ResetCycleDetectors();
+  GE_MAKE_GUARD(reset_cycle_detector, [] { FusionUtils::ResetCycleDetectors(); });
   CustomPassContext context;
   // todo if changed, run it next time
   Status final_status = NOT_CHANGED;

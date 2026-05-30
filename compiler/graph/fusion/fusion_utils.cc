@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <mutex>
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/op_type_utils.h"
 #include "register/graph_optimizer/fusion_common/graph_pass_util.h"
@@ -99,6 +100,10 @@ std::vector<NodePtr> ToNodePtrs(const std::vector<GNode> &nodes) {
 }
 }  // namespace
 std::unordered_map<ComputeGraphPtr, CycleDetectorSharedPtr> FusionUtils::graph_2_cycle_detectors_;
+// graph_2_cycle_detectors_ 是进程级 static map，最上层用户脚本可能多线程并发跑编译，
+// 无锁并发 find/emplace/clear 会触发 unordered_map rehash 撕裂（堆损坏，远端常崩在
+// pattern_matcher.cc:197 的 GetDirectNodePtr 遍历）。用该 mutex 串行化对它的全部访问。
+static std::mutex g_cycle_detectors_mutex;
 Status FusionUtils::MarkPassNameOnReplacementNodes(const std::unique_ptr<Graph> &replacement,
                                                    const std::unique_ptr<SubgraphBoundary> &subgraph,
                                                    const std::string &pass_name) {
@@ -164,6 +169,7 @@ std::map<string, bool> FusionUtils::ParseFusionSwitch() {
 }
 
 void FusionUtils::ResetCycleDetectors() {
+  const std::lock_guard<std::mutex> lk(g_cycle_detectors_mutex);
   graph_2_cycle_detectors_.clear();
 }
 
@@ -172,6 +178,7 @@ CycleDetectorSharedPtr FusionUtils::GetOrCreateCycleDetector(const ComputeGraphP
     GELOGW("[CycleDetector] curr_graph is null, skip.");
     return nullptr;
   }
+  const std::lock_guard<std::mutex> lk(g_cycle_detectors_mutex);
   auto iter = graph_2_cycle_detectors_.find(curr_graph);
   if (iter != graph_2_cycle_detectors_.end()) {
     return iter->second;
