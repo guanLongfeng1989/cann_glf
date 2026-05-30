@@ -14,9 +14,9 @@
 #include "framework/executor_c/ge_log.h"
 #include "ge/ge_error_codes.h"
 #include "maintain_manager.h"
-#include "runtime/stream.h"
-#include "runtime/mem.h"
-#include "runtime/rt_model.h"
+#include "rt_external_stream.h"
+#include "rt_external_mem.h"
+#include "rt_external_model.h"
 static void *ModelGetIoAddr(uint32_t in_nums, uint32_t out_nums,
                             const InputData *input_data,
                             OutputData *output_data, GeModelDesc *mdlDesc) {
