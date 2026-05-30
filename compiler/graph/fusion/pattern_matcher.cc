@@ -291,6 +291,7 @@ class PatternMatcherImpl {
     }
     const auto &cur_main_coordinate = main_coordinate_seq.NextMatchCoordinate();
     if (cur_main_coordinate == nullptr) {
+      GELOGD("cur_main_coordinate == nullptr, damn this is crazy");
       return nullptr;
     }
     auto match = MakeUnique<MatchResult>(pattern_.get());
@@ -336,6 +337,7 @@ class PatternMatcherImpl {
       candidates.pop();  // 当前图输出的coordinate出栈，下一个coordinate候选者入栈
       auto next_coordinate = idx_2_coordinate_seqs_[curr_out_idx].NextMatchCoordinate();
       if (next_coordinate == nullptr) {
+        GELOGD("next_coordinate == nullptr, curr_out_idx: %d", curr_out_idx);
         return nullptr;
       }
       // 若当前match idx没匹配上，需要在当前branch序列继续向下匹配
