@@ -15,8 +15,8 @@
 #include "securec.h"
 #include "mmpa/mmpa_api.h"
 #include "runtime_stub.h"
-#include "runtime/rt.h"
-#include "runtime/rt_preload_task.h"
+#include "rt_external.h"
+#include "rt_external_preload.h"
 
 extern std::string g_runtime_stub_mock;
 std::string g_runtime_stub_mock = "";
@@ -302,7 +302,7 @@ rtError_t rtQueryFunctionRegistered(const char *stub_name) {
   return GET_STUB_RETURN_VALUE(rtQueryFunctionRegistered, rtError_t, RT_ERROR_NONE);
 }
 
-rtError_t rtCtxSetCurrent(rtContext_t ctx)
+aclError aclrtSetCurrentContext(aclrtContext ctx)
 {
   const char * const kEnvRecordPath = "SET_TRANS_VAR_DATA";
   char record_path[MMPA_MAX_PATH] = {};
@@ -334,16 +334,16 @@ rtError_t rtGetStreamId(rtStream_t stream, int32_t *stream_id) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxGetCurrent(rtContext_t *ctx) {
+aclError aclrtGetCurrentContext(aclrtContext *ctx) {
   if (__FUNCTION__ == g_runtime_stub_mock) {
     return -1;
   }
   uintptr_t x = 1;
-  *ctx = (rtContext_t *)x;
+  *ctx = (aclrtContext *)x;
   return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxSetDryRun(rtContext_t ctx, rtDryRunFlag_t enable, uint32_t flag) { return RT_ERROR_NONE; }
+aclError aclrtCtxSetDryRun(aclrtContext ctx, uint32_t enable, uint32_t flag) { return RT_ERROR_NONE; }
 
 rtError_t rtEventGetTimeStamp(uint64_t *time, rtEvent_t event) {
   *time = 12345;
@@ -397,7 +397,7 @@ rtError_t rtFreeHost(void *host_ptr) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtStreamDestroy(rtStream_t stream) {
+aclError aclrtDestroyStream(aclrtStream stream) {
   if (stream != nullptr) {
     delete (uint32_t *)stream;
   }
@@ -536,7 +536,7 @@ rtError_t rtMemGetInfo(size_t *free, size_t *total) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtMemGetInfoEx(rtMemInfoType_t memInfoType, size_t *free, size_t *total) {
+rtError_t aclrtGetMemInfo(aclrtMemAttr memInfoType, size_t *free, size_t *total) {
   *free = 16UL * 1024UL * 1024UL * 1024UL;
   *total = 32UL * 1024UL * 1024UL * 1024UL;
   return RT_ERROR_NONE;
@@ -573,7 +573,7 @@ rtError_t rtGetAddrByFun(const void *stubFunc, void **addr) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxCreate(rtContext_t *ctx, uint32_t flags, int32_t device) { return RT_ERROR_NONE; }
+aclError aclrtCreateContext(aclrtContext *ctx, int32_t device) { return RT_ERROR_NONE; }
 
 rtError_t rtKernelLaunchEx(void *args, uint32_t args_size, uint32_t flags, rtStream_t stream_) {
   const char * const kEnvRecordPath = "CONSTANT_FOLDING_PASS_6";
@@ -608,7 +608,7 @@ rtError_t rtProfilerStop(uint64_t profConfig, int32_t numsDev, uint32_t *deviceL
   return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxDestroy(rtContext_t ctx) { return RT_ERROR_NONE; }
+aclError aclrtDestroyContext(aclrtContext ctx) { return RT_ERROR_NONE; }
 
 rtError_t rtProfilerStart(uint64_t profConfig, int32_t numsDev, uint32_t *deviceList) {
   return RT_ERROR_NONE;
@@ -797,10 +797,6 @@ rtError_t rtDebugUnRegisterForStream(rtStream_t stream) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtFftsTaskLaunch(rtFftsTaskInfo_t *fftsTaskInfo, rtStream_t stream) {
-  return RT_ERROR_NONE;
-}
-
 rtError_t rtKernelGetAddrAndPrefCnt(void *handle, const uint64_t tilingKey, const void *const stubFunc,
                                     const uint32_t flag, void **addr, uint32_t *prefetchCnt) {
   return RT_ERROR_NONE;
@@ -831,10 +827,6 @@ rtError_t rtUnsetDeviceIdByGeModelIdx(uint32_t modelIdx, uint32_t deviceId) {
 }
 
 rtError_t rtProfRegisterCtrlCallback(uint32_t logId, rtProfCtrlHandle callback) {
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtFftsTaskLaunchWithFlag(rtFftsTaskInfo_t *fftsTaskInfo, rtStream_t stream, uint32_t flag) {
   return RT_ERROR_NONE;
 }
 
