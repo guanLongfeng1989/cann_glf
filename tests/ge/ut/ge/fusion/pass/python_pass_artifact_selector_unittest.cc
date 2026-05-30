@@ -140,6 +140,13 @@ void PrepareArtifactSet(ScopedTempTree &tree, const std::string &artifact_dir,
                  MakeManifest(python_tag, platform_tag, bridge_abi));
 }
 
+std::string CacheArtifactDir(const std::string &cache_root, const std::string &python_tag,
+                             const uint32_t bridge_abi, const std::string &build_config_hash) {
+  return selector::JoinPath(
+      cache_root, python_tag + "-" + selector::CurrentPlatformTag() + "-abi" +
+                      std::to_string(bridge_abi) + "-" + build_config_hash);
+}
+
 struct FakeBridgeLoadState {
   std::string real_path;
   bool open_succeeds{true};
@@ -353,7 +360,7 @@ TEST(PythonPassArtifactSelectorTest, BuildGePackageDirCandidatesUsesPythonPathFa
   EXPECT_EQ(dirs[0], tree.Path("py/site-packages/ge"));
 }
 
-TEST(PythonPassArtifactSelectorTest, BuildBridgeLibraryCandidatesPrefersMatchingPrebuiltArtifact) {
+TEST(PythonPassArtifactSelectorTest, BuildPrebuiltBridgeLibraryCandidatesReturnsMatchingArtifact) {
   const ScopedEnvVar python_path(selector::kPythonPathEnvName, "");
   ScopedTempTree tree;
   ASSERT_FALSE(tree.Root().empty());
@@ -365,26 +372,23 @@ TEST(PythonPassArtifactSelectorTest, BuildBridgeLibraryCandidatesPrefersMatching
 
   selector::PythonRuntimeKey runtime_key;
   runtime_key.python_tag = "cp313";
-  const auto candidates = selector::BuildBridgeLibraryCandidates(
-      runtime_key, tree.Path("run/lib64/ge_compiler.so"), "libge_python_pass_bridge.so", 1U);
+  const auto candidates = selector::BuildPrebuiltBridgeLibraryCandidates(
+      runtime_key, tree.Path("run/lib64/ge_compiler.so"), 1U);
 
-  ASSERT_EQ(candidates.size(), 3U);
+  ASSERT_EQ(candidates.size(), 1U);
   EXPECT_EQ(selector::BaseName(candidates[0].bridge_path), "libge_python_pass_bridge.so");
   EXPECT_EQ(selector::BaseName(candidates[0].native_module_path), "_ge_pass_native.so");
   EXPECT_NE(candidates[0].artifact_root.find("cp313-linux"), std::string::npos);
-  EXPECT_EQ(candidates[1].bridge_path, tree.Path("run/lib64/libge_python_pass_bridge.so"));
-  EXPECT_EQ(candidates[2].bridge_path, "libge_python_pass_bridge.so");
 }
 
-TEST(PythonPassArtifactSelectorTest, BuildBridgeLibraryCandidatesFallsBackWhenRuntimeTagIsUnknown) {
+TEST(PythonPassArtifactSelectorTest, BuildLegacyBridgeLibraryCandidatesReturnsLoaderLocalAndBareName) {
   const ScopedEnvVar python_path(selector::kPythonPathEnvName, "");
   ScopedTempTree tree;
   ASSERT_FALSE(tree.Root().empty());
   tree.MakeDir("run/lib64");
 
-  selector::PythonRuntimeKey runtime_key;
-  const auto candidates = selector::BuildBridgeLibraryCandidates(
-      runtime_key, tree.Path("run/lib64/ge_compiler.so"), "libge_python_pass_bridge.so", 1U);
+  const auto candidates = selector::BuildLegacyBridgeLibraryCandidates(
+      tree.Path("run/lib64/ge_compiler.so"), "libge_python_pass_bridge.so");
 
   ASSERT_EQ(candidates.size(), 2U);
   EXPECT_EQ(candidates[0].bridge_path, tree.Path("run/lib64/libge_python_pass_bridge.so"));
@@ -404,6 +408,59 @@ TEST(PythonPassArtifactSelectorTest, BuildPrebuiltBridgeLibraryCandidatesSkipsIn
   const auto candidates = selector::BuildPrebuiltBridgeLibraryCandidates(
       runtime_key, tree.Path("run/lib64/ge_compiler.so"), 1U);
   EXPECT_TRUE(candidates.empty());
+}
+
+TEST(PythonPassArtifactSelectorTest, BuildConfigHashMatchesPythonHashlibPrefix) {
+  ScopedTempTree tree;
+  ASSERT_FALSE(tree.Root().empty());
+  tree.WriteFile("wheel/ge/passes/codegen/build_config.json", "abc");
+
+  EXPECT_EQ(selector::BuildConfigHash(tree.Path("wheel/ge")), "ba7816bf");
+}
+
+TEST(PythonPassArtifactSelectorTest, BuildCachedBridgeLibraryCandidatesUsesPythonCacheLayout) {
+  const ScopedEnvVar python_path(selector::kPythonPathEnvName, "");
+  const ScopedEnvVar cache_dir(selector::kGePyPassCacheDirEnvName, "");
+  const ScopedEnvVar ascend_cache(selector::kAscendCachePathEnvName, "");
+  const ScopedEnvVar home(selector::kHomeEnvName, "");
+  ScopedTempTree tree;
+  ASSERT_FALSE(tree.Root().empty());
+  tree.WriteFile("wheel/ge/passes/codegen/build_config.json", "abc");
+  const ScopedEnvVar wheel_path(selector::kPythonPathEnvName, tree.Path("wheel"));
+  const ScopedEnvVar ge_cache(selector::kGePyPassCacheDirEnvName, tree.Path("cache"));
+  PrepareArtifactSet(tree, CacheArtifactDir("cache", "cp313", 1U, "ba7816bf"), "cp313", 1U);
+  PrepareArtifactSet(tree, CacheArtifactDir("cache", "cp313", 1U, "deadbeef"), "cp313", 1U);
+
+  selector::PythonRuntimeKey runtime_key;
+  runtime_key.python_tag = "cp313";
+  const auto candidates = selector::BuildCachedBridgeLibraryCandidates(runtime_key, "", 1U);
+
+  ASSERT_EQ(candidates.size(), 1U);
+  EXPECT_NE(candidates[0].artifact_root.find("abi1-ba7816bf"), std::string::npos);
+  EXPECT_EQ(selector::BaseName(candidates[0].bridge_path), "libge_python_pass_bridge.so");
+  EXPECT_EQ(selector::BaseName(candidates[0].native_module_path), "_ge_pass_native.so");
+}
+
+TEST(PythonPassArtifactSelectorTest, BuildCachedBridgeLibraryCandidatesUsesPythonCacheRootPriority) {
+  const ScopedEnvVar python_path(selector::kPythonPathEnvName, "");
+  const ScopedEnvVar cache_dir(selector::kGePyPassCacheDirEnvName, "");
+  const ScopedEnvVar ascend_cache(selector::kAscendCachePathEnvName, "");
+  const ScopedEnvVar home(selector::kHomeEnvName, "");
+  ScopedTempTree tree;
+  ASSERT_FALSE(tree.Root().empty());
+  tree.WriteFile("wheel/ge/passes/codegen/build_config.json", "abc");
+  const ScopedEnvVar wheel_path(selector::kPythonPathEnvName, tree.Path("wheel"));
+  const ScopedEnvVar scoped_ascend_cache(selector::kAscendCachePathEnvName, tree.Path("ascend"));
+  const ScopedEnvVar scoped_home(selector::kHomeEnvName, tree.Path("home"));
+  PrepareArtifactSet(tree, CacheArtifactDir("ascend/ge_py_pass", "cp313", 1U, "ba7816bf"), "cp313", 1U);
+  PrepareArtifactSet(tree, CacheArtifactDir("home/.cache/ge_py_pass", "cp313", 1U, "ba7816bf"), "cp313", 1U);
+
+  selector::PythonRuntimeKey runtime_key;
+  runtime_key.python_tag = "cp313";
+  const auto candidates = selector::BuildCachedBridgeLibraryCandidates(runtime_key, "", 1U);
+
+  ASSERT_EQ(candidates.size(), 1U);
+  EXPECT_NE(candidates[0].artifact_root.find("/ascend/ge_py_pass/"), std::string::npos);
 }
 
 TEST(PythonPassArtifactSelectorTest, AppendMatchedArtifactCandidateRejectsPlatformMismatch) {

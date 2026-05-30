@@ -288,12 +288,16 @@ classDiagram
 
 这个设计保证了 `FusionPassExecutor`、`PassRegistry`、`PatternFusionPass` 和 `DecomposePass` 的既有执行语义不需要为 Python 另起一套平行调度框架。
 
-Python `PatternFusionPass` 在 adapter 协议外还提供一层表达式风格语法糖：用户可以通过
-`@pattern` 方法声明 pattern 表达式，并可定义 `replacement(self, inputs)` 返回替换表达式。
-Python 层会自动创建 ES `GraphBuilder`、图输入、图输出和 pattern capture，最终仍向 C++ bridge
-返回原有的 `Pattern` / `Graph` 对象。多个 `@pattern` 方法会合成为 legacy `patterns(self)` 返回的
-多个 pattern；旧的显式 `patterns(self)` 仍兼容，但不能和 `@pattern` 方法混用。
-这层封装只改变 Python 侧易用性，不改变 C++ pass 执行流程和匹配语义。
+Python pass bridge 的加载由 `PythonFusionPassBridgeLoader` 统一处理：优先查找已随包发布的
+`manifest.json` artifact；随后按 Python 侧 cache 规则直接查找 fallback cache artifact
+（`GE_PY_PASS_CACHE_DIR`、`ASCEND_CACHE_PATH/ge_py_pass`、`$HOME/.cache/ge_py_pass`，
+目录 key 为 `python_tag-platform/abi<abi>-<build_config_hash>`）；如果仍没有匹配 artifact，
+则启动 Python 子进程调用 `ge.passes._artifact_fallback.run_fallback_codegen()` 生成完整 artifact set。
+子进程只通过退出码报告成功或失败，成功后 C++ 重新扫描当前 cache，并按 `manifest.json` 校验
+`python_tag`、平台和 bridge ABI，再 `dlopen` bridge；最后才尝试传统的
+`libge_python_pass_bridge.so` 路径。C++ 主进程不直接 import Python fallback 代码；当进程内已加载
+Python 时，fallback Python 必须与已加载 ABI 一致，未加载 Python 时则以实际执行 fallback codegen
+的 Python 为准。fallback Python 的查找顺序是 `PYTHON`、`python3`、`python`。
 
 ### 3.4 自动融合（AutofuseOptimize）
 
