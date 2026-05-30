@@ -62,11 +62,6 @@ class CustomTaskInfo : public TaskInfo {
 
   int64_t ParseOpIndex(const domi::TaskDef &task_def) const override;
 
- private:
-  Status InsertDumpOp(const std::string &dump_mode);
-  Status UpdateCustomDumpAddrs(const std::vector<uint64_t> &input_addrs_value,
-                               const std::vector<uint64_t> &output_addrs_value);
-  void SetCustomDumpInfo(const DumpProperties &dump_properties, DumpOp &dump_op) const;
   const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const override {
     return args_allocation_results_;
   }
@@ -75,6 +70,12 @@ class CustomTaskInfo : public TaskInfo {
   bool NeedReserveArgsTable() const override { return is_args_refreshable_; }
 
   Status UpdateHostArgs(void* base_addr, size_t mem_size) override;
+
+ private:
+  Status InsertDumpOp(const std::string &dump_mode);
+  Status UpdateCustomDumpAddrs(const std::vector<uint64_t> &input_addrs_value,
+                               const std::vector<uint64_t> &output_addrs_value);
+  void SetCustomDumpInfo(const DumpProperties &dump_properties, DumpOp &dump_op) const;
 
   const std::deque<gert::KernelArgs>& GetKernelArgsDeque(gert::Placement placement) const;
 

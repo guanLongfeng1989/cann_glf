@@ -377,6 +377,17 @@ struct ArgsAllocationResult {
   ArgsPlacement placement;
   bool is_from_reserved;
   uint32_t extra_pool_index;
+
+  std::string ToString() const {
+    std::ostringstream oss;
+    oss << "host_addr=0x" << std::hex << reinterpret_cast<uintptr_t>(host_addr)
+        << ", device_addr=0x" << device_addr
+        << ", size=" << std::dec << size
+        << ", placement=" << GetArgsPlacementStr(placement)
+        << ", is_from_reserved=" << (is_from_reserved ? "true" : "false")
+        << ", extra_pool_index=" << extra_pool_index;
+    return oss.str();
+  }
 };
 
 class TaskInfo {

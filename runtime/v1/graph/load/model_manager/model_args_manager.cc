@@ -915,22 +915,7 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
     }
     up_ = ((model_io_hit_count_ == 0U) && (up_ == kUpdateModelIo)) ? kNoNeedUpdate : up_;
 
-    // Trigger UpdateHostArgs for custom operators when I/O addresses change
-    if (has_reserve_args_table_) {
-      auto it = custom_op_policies_to_task_infos_.find(up_);
-      if (it != custom_op_policies_to_task_infos_.end()) {
-        for (TaskInfo* task_info : it->second) {
-          Status ret = task_info->UpdateHostArgs(
-              active_mem_base_addr,
-              davinci_model_->GetLogicalMemAllocation().size());
-          if (ret != SUCCESS) {
-            GELOGE(ret, "TaskInfo::UpdateHostArgs failed, task_id=%u", task_info->GetTaskID());
-            return ret;
-          }
-          GELOGD("UpdateHostArgs succeeded, task_id=%u", task_info->GetTaskID());
-        }
-      }
-    }
+    GE_ASSERT_SUCCESS(UpdateCustomOpHostArgs(active_mem_base_addr));
 
     if (logLevel_ <= DLOG_INFO) {
       GELOGI("Begin to update model args, policy %s, fm_hit_count 0x%" PRIx64 ", model_io_hit_count:0x%" PRIx64
@@ -1071,23 +1056,7 @@ Status ModelArgsManager::ReportKernelLaunchOpProfilingData(const uint64_t begin_
       }
     }
 
-    if (has_reserve_args_table_) {
-      auto it = extra_policy_to_update_datas_.find(up_);
-      if (it != extra_policy_to_update_datas_.end()) {
-        for (auto &update_data : it->second) {
-          for (auto &h2d_arg : update_data.h2d_copy_datas) {
-            if (davinci_model_->GetAsyncMode()) {
-              GE_ASSERT_RT_OK(aclrtMemcpyAsync(ValueToPtr(h2d_arg.device_addr), h2d_arg.len, h2d_arg.host_addr,
-                                               h2d_arg.len, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stm));
-            } else {
-              GE_ASSERT_RT_OK(aclrtMemcpy(ValueToPtr(h2d_arg.device_addr), h2d_arg.len, h2d_arg.host_addr,
-                                          h2d_arg.len, ACL_MEMCPY_HOST_TO_DEVICE));
-            }
-            GELOGD("Extra memory H2D refresh: len=%zu, device_addr=0x%" PRIx64, h2d_arg.len, h2d_arg.device_addr);
-          }
-        }
-      }
-    }
+    GE_ASSERT_SUCCESS(RefreshExtraH2DCopyDatas(stm));
   }
 
   GetStageTimeInfo(kStageUpdateDsaSqeBegin);
@@ -1862,6 +1831,7 @@ Status ModelArgsManager::CollectTaskAllocationResults(
       } else {
         task_extra_results[i].push_back(result);
       }
+      GELOGD("[CollectTaskAllocResults] task_index=%zu, %s", i, result.ToString().c_str());
     }
   }
   return SUCCESS;
@@ -1902,7 +1872,8 @@ Status ModelArgsManager::IntegrateReservedH2DCopyDatas() {
 
       if (existing_arg != nullptr) {
         existing_arg->len += reserved_used;
-        GELOGI("[IntegrateReservedH2D] Expanded: policy=%zu, placement=%zu, len=%zu", policy, placement_idx, existing_arg->len);
+        GELOGI("[IntegrateReservedH2D] Expanded: policy=%zu, placement=%zu, len=%zu, host=0x%llx, device=0x%" PRIx64,
+               policy, placement_idx, existing_arg->len, PtrToValue(existing_arg->host_addr), existing_arg->device_addr);
       } else {
         H2DCopyArg h2d_arg;
         h2d_arg.len = reserved_used;
@@ -1910,7 +1881,8 @@ Status ModelArgsManager::IntegrateReservedH2DCopyDatas() {
         h2d_arg.host_addr = model_arg->model_args_host_addr.get() + info.start_offset;
         h2d_arg.placement = static_cast<ArgsPlacement>(placement_idx);
         model_data->h2d_copy_datas.push_back(std::move(h2d_arg));
-        GELOGI("[IntegrateReservedH2D] Added: policy=%zu, placement=%zu, len=%zu", policy, placement_idx, reserved_used);
+        GELOGI("[IntegrateReservedH2D] Added: policy=%zu, placement=%zu, len=%zu, host=0x%llx, device=0x%" PRIx64,
+               policy, placement_idx, reserved_used, PtrToValue(h2d_arg.host_addr), h2d_arg.device_addr);
       }
     }
   }
@@ -1934,8 +1906,9 @@ Status ModelArgsManager::IntegrateExtraH2DCopyDatas() {
       update_data.h2d_copy_datas.push_back(std::move(h2d_arg));
       extra_policy_to_update_datas_[static_cast<UpdatePolicy>(policy)].push_back(std::move(update_data));
 
-      GELOGI("[IntegrateExtraH2D] policy=%zu, pool_index=%zu, placement=%s, len=%zu, dev_addr=0x%" PRIx64,
-             policy, pool_index, GetArgsPlacementStr(pool.placement), pool.allocated_offset, pool.device_addr);
+      GELOGI("[IntegrateExtraH2D] policy=%zu, pool_index=%zu, placement=%s, len=%zu, host=0x%llx, device=0x%" PRIx64,
+             policy, pool_index, GetArgsPlacementStr(pool.placement), pool.allocated_offset,
+             PtrToValue(pool.host_addr.get()), pool.device_addr);
     }
   }
 
@@ -1986,8 +1959,11 @@ Status ModelArgsManager::IntegrateReservedUpdateDatas(
       auto *update_arg = FindOrCreateUpdateArg(*model_update_data, task_index, task_info);
       AppendHostArgs(update_arg, results);
 
-      custom_op_policies_to_task_infos_[policy].push_back(task_info);
-      GELOGI("IntegrateReservedUpdateDatas: task_index=%zu, policy=%zu, task_id=%u",
+      auto &task_infos = custom_op_policies_to_task_infos_[policy];
+      if (std::find(task_infos.begin(), task_infos.end(), task_info) == task_infos.end()) {
+        task_infos.push_back(task_info);
+      }
+      GELOGI("IntegrateExtraUpdateDatas: task_index=%zu, policy=%zu, task_id=%u",
              task_index, static_cast<size_t>(policy), task_info->GetTaskID());
     }
   }
@@ -2024,7 +2000,10 @@ Status ModelArgsManager::IntegrateExtraUpdateDatas(
         update_arg->host_args.push_back(host_arg);
       }
 
-      custom_op_policies_to_task_infos_[policy].push_back(task_info);
+      auto &task_infos = custom_op_policies_to_task_infos_[policy];
+      if (std::find(task_infos.begin(), task_infos.end(), task_info) == task_infos.end()) {
+        task_infos.push_back(task_info);
+      }
       GELOGI("IntegrateExtraUpdateDatas: task_index=%zu, policy=%zu, task_id=%u",
              task_index, static_cast<size_t>(policy), task_info->GetTaskID());
     }
@@ -2053,6 +2032,49 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
   GELOGI("[IntegrateCustomArgs] Done, reserved_results=%zu, extra_results=%zu, extra_pools=%zu",
          task_reserved_results.size(), task_extra_results.size(), extra_args_pools_.size());
 
+  return SUCCESS;
+}
+
+Status ModelArgsManager::UpdateCustomOpHostArgs(uint64_t *active_mem_base_addr) {
+  if (!has_reserve_args_table_) {
+    return SUCCESS;
+  }
+  auto it = custom_op_policies_to_task_infos_.find(up_);
+  if (it == custom_op_policies_to_task_infos_.end()) {
+    return SUCCESS;
+  }
+  for (TaskInfo* task_info : it->second) {
+    Status ret = task_info->UpdateHostArgs(active_mem_base_addr,
+                                           davinci_model_->GetLogicalMemAllocation().size());
+    if (ret != SUCCESS) {
+      GELOGE(ret, "TaskInfo::UpdateHostArgs failed, task_id=%u", task_info->GetTaskID());
+      return ret;
+    }
+    GELOGD("UpdateHostArgs succeeded, task_id=%u", task_info->GetTaskID());
+  }
+  return SUCCESS;
+}
+
+Status ModelArgsManager::RefreshExtraH2DCopyDatas(aclrtStream stm) {
+  if (!has_reserve_args_table_) {
+    return SUCCESS;
+  }
+  auto it = extra_policy_to_update_datas_.find(up_);
+  if (it == extra_policy_to_update_datas_.end()) {
+    return SUCCESS;
+  }
+  for (auto &update_data : it->second) {
+    for (auto &h2d_arg : update_data.h2d_copy_datas) {
+      if (davinci_model_->GetAsyncMode()) {
+        GE_ASSERT_RT_OK(aclrtMemcpyAsync(ValueToPtr(h2d_arg.device_addr), h2d_arg.len, h2d_arg.host_addr,
+                                         h2d_arg.len, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stm));
+      } else {
+        GE_ASSERT_RT_OK(aclrtMemcpy(ValueToPtr(h2d_arg.device_addr), h2d_arg.len, h2d_arg.host_addr,
+                                    h2d_arg.len, ACL_MEMCPY_HOST_TO_DEVICE));
+      }
+      GELOGD("Extra memory H2D refresh: len=%zu, device_addr=0x%" PRIx64, h2d_arg.len, h2d_arg.device_addr);
+    }
+  }
   return SUCCESS;
 }
 
