@@ -24,9 +24,10 @@
 #include "graph/utils/tensor_utils.h"
 #include "proto/ge_ir.pb.h"
 #include "proto/op_mapping.pb.h"
-#include "runtime/rt.h"
-// 待rt.h移除后再替换为rt_external_device.h
-#include "rts/rts_device.h"
+#include "rt_external.h"
+#include "rt_external_stream.h"
+#include "rt_external_kernel.h"
+#include "rt_external_device.h"
 #include "aicpu_task_struct.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/attr_utils.h"
@@ -352,7 +353,7 @@ Status DumpOp::ExecutorDumpOp(bool need_device_args) {
   if (need_device_args) {
     GE_ASSERT_TRUE(launch_kernel_args_dev_mem_ == nullptr);
     GE_CHK_RT_RET(ge::AclrtMalloc(&launch_kernel_args_dev_mem_, args_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
-    GE_CHK_RT_RET(aclrtMemcpy(launch_kernel_args_dev_mem_, args_size, &args[0U], args_size, ACL_MEMCPY_HOST_TO_DEVICE));
+    GE_CHK_ACL_RET(aclrtMemcpy(launch_kernel_args_dev_mem_, args_size, &args[0U], args_size, ACL_MEMCPY_HOST_TO_DEVICE));
     args_for_launch.args = launch_kernel_args_dev_mem_;
     args_for_launch.isNoNeedH2DCopy = 1U;
   } else {
@@ -550,7 +551,7 @@ Status DumpOp::BuildFftsSubOpTask(toolkit::aicpu::dump::OpMappingInfo &op_mappin
 Status DumpOp::GenerateFftsDump(const DumpProperties &dump_properties, void *&load_dump_info, uint32_t &load_dump_len,
                                 void *&unload_dump_info, uint32_t &unload_dump_len, const bool is_single_op_dump) {
   int32_t device_id = 0;
-  GE_CHK_RT_RET(aclrtGetDevice(&device_id));
+  GE_CHK_ACL_RET(aclrtGetDevice(&device_id));
   GE_RETURN_WITH_LOG_IF_TRUE(device_id < 0, "Check device_id %d failed", device_id);
   dump_properties_ = dump_properties;
 
@@ -585,7 +586,7 @@ Status DumpOp::GenerateFftsDump(const DumpProperties &dump_properties, void *&lo
   }
 
   GE_CHK_RT_RET(ge::AclrtMalloc(&proto_dev_mem_, proto_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
-  GE_CHK_RT_RET(aclrtMemcpy(proto_dev_mem_, proto_size, proto_msg.c_str(), proto_size, ACL_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_ACL_RET(aclrtMemcpy(proto_dev_mem_, proto_size, proto_msg.c_str(), proto_size, ACL_MEMCPY_HOST_TO_DEVICE));
 
   load_dump_info = proto_dev_mem_;
   load_dump_len = static_cast<uint32_t>(proto_size);
@@ -627,7 +628,7 @@ Status DumpOp::BuildUnLoadFftsDumpInfo(void *&unload_dump_info, uint32_t &unload
 
   GE_CHK_RT_RET(ge::AclrtMalloc(&dev_mem_unload_, proto_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
   GE_PRINT_DYNAMIC_MEMORY(aclrtMalloc, "unload dump information.", proto_size);
-  GE_CHK_RT_RET(aclrtMemcpy(dev_mem_unload_, proto_size, proto_str.c_str(), proto_size, ACL_MEMCPY_HOST_TO_DEVICE));
+  GE_CHK_ACL_RET(aclrtMemcpy(dev_mem_unload_, proto_size, proto_str.c_str(), proto_size, ACL_MEMCPY_HOST_TO_DEVICE));
 
   unload_dump_info = dev_mem_unload_;
   unload_dump_len = static_cast<uint32_t>(proto_size);
@@ -640,8 +641,8 @@ Status DumpOp::LaunchDumpOp(const bool is_single_op_dump, bool need_device_args)
          op_desc_->GetName().c_str(), static_cast<int32_t>(is_single_op_dump), static_cast<int32_t>(need_device_args));
 
   int32_t device_id = 0;
-  const aclError rt_ret = aclrtGetDevice(&device_id);
-  if (rt_ret != ACL_SUCCESS) {
+  const rtError_t rt_ret = aclrtGetDevice(&device_id);
+  if (rt_ret != RT_ERROR_NONE) {
     GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][aclrtGetDevice]Failed, ret %d", rt_ret);
     REPORT_INNER_ERR_MSG("E19999", "[Call][aclrtGetDevice]Failed, ret %d", rt_ret);
     return RT_ERROR_TO_GE_STATUS(rt_ret);

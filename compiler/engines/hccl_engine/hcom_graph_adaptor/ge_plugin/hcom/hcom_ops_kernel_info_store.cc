@@ -28,6 +28,7 @@
 #include "hcom_graph_optimizer.h"
 #include "graph/ge_local_context.h"
 #include "hccl/hccl_ex.h"
+#include "common/ge_rts_decl.h"
 #include "hccl/base.h"
 #include "adump_api.h"  // 工具dump开关
 #include "hcom/hcom_topo_info.h"
