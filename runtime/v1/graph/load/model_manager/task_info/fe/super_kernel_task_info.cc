@@ -806,7 +806,7 @@ Status SuperKernelV2TaskInfo::AssembleIoByArgsFormat() {
         }
         case AddrType::FFTS_ADDR: {
           void *mode_addr_ptr = nullptr;
-          GE_CHK_RT_RET(aclrtGetHardwareSyncAddr(&mode_addr_ptr));
+          GE_CHK_ACL_RET(aclrtGetHardwareSyncAddr(&mode_addr_ptr));
           l0_dump_list_.push_back(std::numeric_limits<uint64_t>::max()); // 占位
           AppendIoAddr(reinterpret_cast<uint64_t>(mode_addr_ptr), kAbsoluteMemType);
           break;

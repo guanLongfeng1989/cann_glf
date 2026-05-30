@@ -310,7 +310,7 @@ ge::graphStatus FFTSUpdateMixL2Args(KernelContext *context) {
   size_t arg_index = 0;
   if (need_mode_addr == 1U) {
     void *mode_addr_ptr = nullptr;
-    GE_CHK_RT_RET(aclrtGetHardwareSyncAddr(&mode_addr_ptr));
+    GE_CHK_ACL_RET(aclrtGetHardwareSyncAddr(&mode_addr_ptr));
     InitMixL2Addrs(arg_index++, mode_addr_ptr, args_host_data);
   }
 
