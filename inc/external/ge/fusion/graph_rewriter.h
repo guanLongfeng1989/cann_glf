@@ -45,6 +45,16 @@ class SubgraphRewriter {
    * @return
    */
   static Status Replace(const SubgraphBoundary &subgraph, Graph &&replacement, CustomPassContext &ctx);
+
+  /**
+   * 给定SubgraphBoundary，将边界内算子替换为replacement。
+   * 在替换过程中会自动执行可融合检查与融合结果上报。
+   * @param subgraph
+   * @param replacement
+   * @param ctx 用于获取pass name并执行融合上报
+   * @return
+   */
+  static Status Replace(const SubgraphBoundary &subgraph, const Graph &replacement, CustomPassContext &ctx);
 };
 }  // namespace fusion
 } // namespace ge

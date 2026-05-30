@@ -297,7 +297,7 @@ Status SubgraphRewriter::Replace(const SubgraphBoundary &subgraph, Graph &&repla
   return Replace(subgraph, replacement);
 }
 
-Status SubgraphRewriter::Replace(const SubgraphBoundary &subgraph, Graph &&replacement, CustomPassContext &ctx) {
+Status SubgraphRewriter::Replace(const SubgraphBoundary &subgraph, const Graph &replacement, CustomPassContext &ctx) {
   InnerSubgraphBoundary inner_boundary;
   std::string boundary_invalid_reason;
   GE_ASSERT_SUCCESS(inner_boundary.Init(subgraph, boundary_invalid_reason), boundary_invalid_reason.c_str());
@@ -325,6 +325,12 @@ Status SubgraphRewriter::Replace(const SubgraphBoundary &subgraph, Graph &&repla
   GE_ASSERT_SUCCESS(GraphUtils::CopyComputeGraph(replacement_compute_graph, replacement_backup));
 
   return ReplaceSubgraph(inner_boundary.GetOwnerGraph(), inner_boundary, replacement_backup, &nodes_before_fuse, &ctx);
+}
+
+Status SubgraphRewriter::Replace(const SubgraphBoundary &subgraph, Graph &&replacement, CustomPassContext &ctx) {
+  return Replace(subgraph, replacement, ctx);
+}
+
 }
 } // namespace fusion
 }  // namespace ge
