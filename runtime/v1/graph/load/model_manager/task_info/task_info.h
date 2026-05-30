@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -326,11 +326,15 @@ struct TaskArgsRefreshInfo {
   ArgsPlacement placement;  // hbm, ts, sqe, host_svm, end
   ArgsFormatPolicy args_format_policy; // Args use active addr whole value or low 32-bit value or high 32-bit value
 
+  uint64_t args_host_addr = 0;     // host args accurate address
+  uint64_t args_device_addr = 0;   // device args accurate address (VA)
+
   std::string ToString() const {
   std::stringstream ss;
   ss << "id:" << id << ", offset:0x" << &(std::hex) << offset << ", io_index:" << io_index <<
     ", args_offset:0x" << &(std::hex) << args_offset << ", placement:" << GetArgsPlacementStr(placement) <<
-    ", args_format_policy:" << static_cast<int32_t>(args_format_policy) ;
+    ", args_format_policy:" << static_cast<int32_t>(args_format_policy) <<
+    ", args_host_addr:0x" << &(std::hex) << args_host_addr << ", args_device_addr:0x" << args_device_addr;
   return ss.str();
   }
 };
@@ -366,6 +370,15 @@ struct IowPaRemapInfo {
 using PisToArgs = std::array<ArgAddrAndLen, static_cast<size_t>(ArgsPlacement::kEnd)>;
 using PisToPersistentWorkspace = std::array<ArgAddrAndLen, static_cast<size_t>(ArgsPlacement::kEnd)>;
 
+struct ArgsAllocationResult {
+  void *host_addr;
+  uint64_t device_addr;
+  size_t size;
+  ArgsPlacement placement;
+  bool is_from_reserved;
+  uint32_t extra_pool_index;
+};
+
 class TaskInfo {
  public:
   TaskInfo() {}
@@ -400,6 +413,19 @@ class TaskInfo {
     }
     auto &arg = host_args.at(0);
     return UpdateHostArgs(active_mem_base_addr, arg.addr, static_cast<size_t>(arg.len));
+  }
+
+  virtual const std::vector<ArgsAllocationResult>& GetArgsAllocationResults() const {
+    static const std::vector<ArgsAllocationResult> empty_results;
+    return empty_results;
+  }
+
+  virtual bool NeedReserveArgsTable() const { return false; }
+
+  virtual Status UpdateHostArgs(void* base_addr, size_t mem_size) {
+    (void)base_addr;
+    (void)mem_size;
+    return SUCCESS;
   }
 
   virtual Status UpdateDumpInfos(void *const host_args, const size_t host_args_max_len) {
