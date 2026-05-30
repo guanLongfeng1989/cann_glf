@@ -70,7 +70,7 @@ class CompilableOp : virtual public BaseCustomOp {
  * 适用于算子基于运行时上下文执行的场景。
  */
 class EagerExecuteOp : virtual public BaseCustomOp {
-  public:
+ public:
   /**
     * 自定义算子的执行函数
     * @param ctx 执行时上下文，可通过上下文获取input tensor，分配输出内存，分配workspace等

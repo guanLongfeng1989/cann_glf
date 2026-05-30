@@ -1207,7 +1207,7 @@ Status ModelArgsManager::AllocModelArgs(const ModelArgsLayoutPlannedResult &layo
     }
 
     model_args.emplace_back(std::move(placed_model_args));
-    model_args_len.emplace_back(len);
+    model_args_len.emplace_back(static_cast<size_t>(len));
     pls = placed_model_args.placement;
   }
 
@@ -1959,11 +1959,8 @@ Status ModelArgsManager::IntegrateReservedUpdateDatas(
       auto *update_arg = FindOrCreateUpdateArg(*model_update_data, task_index, task_info);
       AppendHostArgs(update_arg, results);
 
-      auto &task_infos = custom_op_policies_to_task_infos_[policy];
-      if (std::find(task_infos.begin(), task_infos.end(), task_info) == task_infos.end()) {
-        task_infos.push_back(task_info);
-      }
-      GELOGI("IntegrateExtraUpdateDatas: task_index=%zu, policy=%zu, task_id=%u",
+      custom_op_policies_to_task_infos_[policy].insert(task_info);
+      GELOGI("IntegrateReservedUpdateDatas: task_index=%zu, policy=%zu, task_id=%u",
              task_index, static_cast<size_t>(policy), task_info->GetTaskID());
     }
   }
@@ -2000,10 +1997,7 @@ Status ModelArgsManager::IntegrateExtraUpdateDatas(
         update_arg->host_args.push_back(host_arg);
       }
 
-      auto &task_infos = custom_op_policies_to_task_infos_[policy];
-      if (std::find(task_infos.begin(), task_infos.end(), task_info) == task_infos.end()) {
-        task_infos.push_back(task_info);
-      }
+      custom_op_policies_to_task_infos_[policy].insert(task_info);
       GELOGI("IntegrateExtraUpdateDatas: task_index=%zu, policy=%zu, task_id=%u",
              task_index, static_cast<size_t>(policy), task_info->GetTaskID());
     }

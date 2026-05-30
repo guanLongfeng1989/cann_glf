@@ -31,7 +31,6 @@
 #include "framework/runtime/args_handler.h"
 
 namespace ge {
-using rtStream = void *;
 class SinkOpArgsHandler;
 class CustomTaskInfo : public TaskInfo {
   friend class SinkOpArgsHandler;

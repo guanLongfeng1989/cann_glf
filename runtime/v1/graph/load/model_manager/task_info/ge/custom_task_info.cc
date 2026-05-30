@@ -12,21 +12,21 @@
 
 #include <cinttypes>
 
+#include "acl/acl_rt.h"
 #include "common/checker.h"
-#include "graph/debug/ge_util.h"
 #include "common/tbe_handle_store/tbe_handle_store.h"
-#include "graph/load/model_manager/model_manager.h"
-#include "graph/load/model_manager/model_utils.h"
-#include "graph/manager/graph_var_manager.h"
-#include "graph/utils/node_utils.h"
-#include "graph/custom_op_factory.h"
-#include "graph/custom_op.h"
-#include "graph/load/model_manager/sink_only_allocator.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/update_args_context.h"
-#include "graph/load/model_manager/task_info/ge/sink_op_args_handler.h"
-#include "acl/acl_rt.h"
 #include "framework/runtime/args_handler.h"
+#include "graph/custom_op_factory.h"
+#include "graph/custom_op.h"
+#include "graph/debug/ge_util.h"
+#include "graph/load/model_manager/model_manager.h"
+#include "graph/load/model_manager/model_utils.h"
+#include "graph/load/model_manager/sink_only_allocator.h"
+#include "graph/load/model_manager/task_info/ge/sink_op_args_handler.h"
+#include "graph/manager/graph_var_manager.h"
+#include "graph/utils/node_utils.h"
 
 namespace ge {
 
@@ -378,6 +378,11 @@ const gert::KernelArgs* CustomTaskInfo::MallocReadOnlyDevArgsImpl(void *host_arg
 
     args_allocation_results_.push_back(result);
 
+    GELOGI("MallocReadOnlyDevArgsImpl: reserved path, task_id=%u, args_size=%zu, "
+           "host_addr=%p, device_addr=0x%" PRIx64 ", is_from_reserved=%d, pool_index=%u",
+           task_id_, args_size, result.host_addr, result.device_addr,
+           result.is_from_reserved, result.extra_pool_index);
+
     return &kernel_args_device_deque_.back();
   }
 
@@ -392,6 +397,9 @@ const gert::KernelArgs* CustomTaskInfo::MallocReadOnlyDevArgsImpl(void *host_arg
   device_args.args_size = args_size;
   device_args.placement = gert::Placement::kPlacementDevice;
   kernel_args_device_deque_.push_back(device_args);
+
+  GELOGI("MallocReadOnlyDevArgsImpl: dynamic path, task_id=%u, args_size=%zu, device_addr=%p",
+         task_id_, args_size, device_ptr);
 
   return &kernel_args_device_deque_.back();
 }

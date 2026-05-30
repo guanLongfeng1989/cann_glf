@@ -21,6 +21,7 @@
 #include <cmath>
 #include <set>
 #include <string>
+#include <unordered_set>
 #include <thread>
 #include <vector>
 
@@ -60,7 +61,7 @@
 namespace ge {
 constexpr uint32_t kAddrRefreshOpParamOffset = 48U;
 constexpr uint32_t kAlign32B = 32;
-constexpr size_t kArgsReserved = 16UL;
+constexpr size_t kArgsReserved = 16UL;  // reserved for workspace and future extension
 constexpr size_t kArgsFieldSize = sizeof(void *);
 struct UpdateModelParamTilingData {
     uint32_t totalActiveBaseTblCnt;
@@ -416,7 +417,7 @@ class ModelArgsManager {
   uint64_t pa_remap_match_nosupport_num_{0UL};
 
   // 地址刷新算子: Map from UpdatePolicy to task_info pointers for ArgsUpdater operators
-  std::unordered_map<UpdatePolicy, std::vector<TaskInfo*>> custom_op_policies_to_task_infos_;
+  std::unordered_map<UpdatePolicy, std::unordered_set<TaskInfo*>> custom_op_policies_to_task_infos_;
 
   // 地址刷新算子: Map from task_index to exact UpdatePolicy list for custom operators
   std::unordered_map<size_t, SmallVector<UpdatePolicy, kUpdatePolicyEnd>> custom_op_task_to_policies_;

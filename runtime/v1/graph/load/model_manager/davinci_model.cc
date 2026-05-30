@@ -6180,8 +6180,6 @@ Status DavinciModel::DistributeTask(const domi::ModelTaskDef &model_task_def) {
     args_manager_.GenModelArgsAaddrAfterDistributed();
   }
 
-
-
   // launch dump kernel to aicpu
   GE_CHK_STATUS_RET(data_dumper_.LoadDumpInfo(), "[Load][DumpInfo] failed, model_id: %u.", model_id_);
   GELOGI("DistributeTask out");
