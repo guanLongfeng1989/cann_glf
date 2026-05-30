@@ -248,6 +248,13 @@ class MockArgsUpdater : public ArgsUpdater {
   int update_count_ = 0;
 };
 
+class MockFailArgsUpdater : public ArgsUpdater {
+ public:
+  graphStatus UpdateHostArgs(gert::UpdateArgsContext* ctx) override {
+    return GRAPH_FAILED;
+  }
+};
+
 // =====================================================================
 // End-to-end ArgsUpdater tests: Distribute → Execute → UpdateHostArgs
 // =====================================================================
@@ -467,6 +474,26 @@ void SetUpMinimalDavinciModel(DavinciModel &model, const OpDescPtr &op_desc) {
   model.args_manager_.extra_args_pools_.emplace_back(std::move(pool));
   model.args_manager_.davinci_model_ = &model;
 }
+
+class TestFailArgsUpdaterCustomOp : public ArgsUpdater, public EagerExecuteOp {
+ public:
+  graphStatus Execute(gert::EagerOpExecutionContext* ctx) override {
+    auto* out_tensor = ctx->MallocOutputTensor(0,
+        gert::StorageShape({2, 3}, {2, 1, 3, 16}),
+        gert::StorageFormat{ge::FORMAT_ND, ge::FORMAT_ND, {}},
+        ge::DT_INT64);
+    out_shape_set_ = (out_tensor != nullptr);
+    return GRAPH_SUCCESS;
+  }
+
+  graphStatus UpdateHostArgs(gert::UpdateArgsContext* ctx) override {
+    return GRAPH_FAILED;
+  }
+
+  bool out_shape_set_ = false;
+};
+
+class TestNonEagerCustomOp : public BaseCustomOp {};
 
 }  // namespace
 
@@ -1046,6 +1073,198 @@ TEST_F(UtestCustomTaskInfoE2E, MallocReadOnlyDevArgs_EagerOnly_UsesMallocDynamic
   EXPECT_EQ(alloc_results.size(), 0U);
 
   model.runtime_param_.mem_base = 0U;
+}
+
+// =====================================================================
+// Task 1: UpdateHostArgs error path UTs
+// =====================================================================
+
+TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_AllocationIdOutOfBounds_ReturnsFailed) {
+  std::string op_type = GenerateUniqueOpType();
+  TestArgsUpdaterCustomOp *op_instance = nullptr;
+  CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
+      [&op_instance]() -> std::unique_ptr<BaseCustomOp> {
+        auto op = std::make_unique<TestArgsUpdaterCustomOp>();
+        op_instance = op.get();
+        return op;
+      });
+
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc(op_type, op_type, 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  domi::TaskDef task_def;
+  task_def.set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  task_def.set_stream_id(0);
+  domi::KernelDef *kernel_def = task_def.mutable_kernel();
+  kernel_def->mutable_context()->set_op_index(op_desc->GetId());
+
+  CustomTaskInfo task_info;
+  TaskRunParam task_run_param;
+  EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+
+  PisToArgs args;
+  args[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].dev_addr = 0xDEADBEEFULL;
+  IowAddrs iow_addrs;
+  EXPECT_EQ(task_info.Init(task_def, &model, args, {}, iow_addrs), SUCCESS);
+  EXPECT_EQ(task_info.Distribute(), SUCCESS);
+
+  ASSERT_NE(op_instance, nullptr);
+  EXPECT_TRUE(task_info.NeedReserveArgsTable());
+
+  // Pass mem_size=1 when allocation requires index >= 1 → allocation_id out of bounds
+  uint64_t active_mem_base_addr[1] = {0x10000ULL};
+  EXPECT_NE(task_info.UpdateHostArgs(active_mem_base_addr, 1), SUCCESS);
+
+  model.runtime_param_.mem_base = 0U;
+}
+
+TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_EmptyMemAllocs_ReturnsFailed) {
+  // Manually set args_update_op_ without calling Distribute() to leave args_io_addrs_updater_ uninitialized
+  DavinciModel model(0, nullptr);
+  CustomTaskInfo task_info;
+  MockArgsUpdater mock_updater;
+  task_info.args_update_op_ = &mock_updater;
+
+  uint64_t active_mem_base_addr[2] = {0x1000ULL, 0x2000ULL};
+  EXPECT_NE(task_info.UpdateHostArgs(active_mem_base_addr, 2), SUCCESS);
+}
+
+TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_OperatorUpdateFails_ReturnsFailed) {
+  std::string op_type = GenerateUniqueOpType();
+  CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
+      []() -> std::unique_ptr<BaseCustomOp> {
+        return std::make_unique<TestFailArgsUpdaterCustomOp>();
+      });
+
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc(op_type, op_type, 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  domi::TaskDef task_def;
+  task_def.set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  task_def.set_stream_id(0);
+  domi::KernelDef *kernel_def = task_def.mutable_kernel();
+  kernel_def->mutable_context()->set_op_index(op_desc->GetId());
+
+  CustomTaskInfo task_info;
+  TaskRunParam task_run_param;
+  EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+
+  PisToArgs args;
+  args[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].dev_addr = 0xDEADBEEFULL;
+  IowAddrs iow_addrs;
+  EXPECT_EQ(task_info.Init(task_def, &model, args, {}, iow_addrs), SUCCESS);
+  EXPECT_EQ(task_info.Distribute(), SUCCESS);
+
+  EXPECT_TRUE(task_info.NeedReserveArgsTable());
+
+  uint64_t active_mem_base_addr[2] = {0x10000ULL, 0x20000ULL};
+  EXPECT_NE(task_info.UpdateHostArgs(active_mem_base_addr, 2), SUCCESS);
+
+  model.runtime_param_.mem_base = 0U;
+}
+
+// =====================================================================
+// Task 2: Distribute / MallocReadOnlyDevArgsImpl / UpdateIoAndWorkspaceAddrs / ParseOpIndex
+// =====================================================================
+
+TEST_F(UtestCustomTaskInfoE2E, Distribute_NonEagerOp_ReturnsFailed) {
+  std::string op_type = GenerateUniqueOpType();
+  CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(),
+      []() -> std::unique_ptr<BaseCustomOp> {
+        return std::make_unique<TestNonEagerCustomOp>();
+      });
+
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc(op_type, op_type, 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  domi::TaskDef task_def;
+  task_def.set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  task_def.set_stream_id(0);
+  domi::KernelDef *kernel_def = task_def.mutable_kernel();
+  kernel_def->mutable_context()->set_op_index(op_desc->GetId());
+
+  CustomTaskInfo task_info;
+  TaskRunParam task_run_param;
+  EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+
+  PisToArgs args;
+  args[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].dev_addr = 0xDEADBEEFULL;
+  IowAddrs iow_addrs;
+  EXPECT_EQ(task_info.Init(task_def, &model, args, {}, iow_addrs), SUCCESS);
+  // TestNonEagerCustomOp does NOT implement EagerExecuteOp → dynamic_cast returns nullptr → GRAPH_FAILED
+  EXPECT_NE(task_info.Distribute(), SUCCESS);
+
+  model.runtime_param_.mem_base = 0U;
+}
+
+TEST_F(UtestCustomTaskInfoE2E, MallocReadOnlyDevArgsImpl_NullHostArgs_ReturnsNullptr) {
+  CustomTaskInfo task_info;
+  DavinciModel model(0, nullptr);
+  task_info.davinci_model_ = &model;
+  uint64_t host_args_buffer[4] = {0x1000ULL, 0x2000ULL, 0x3000ULL, 0x4000ULL};
+
+  // GE_ASSERT_TRUE(host_args != nullptr && args_size != 0U && davinci_model_ != nullptr)
+  EXPECT_EQ(task_info.MallocReadOnlyDevArgsImpl(nullptr, sizeof(host_args_buffer)), nullptr);
+}
+
+TEST_F(UtestCustomTaskInfoE2E, MallocReadOnlyDevArgsImpl_ZeroArgsSize_ReturnsNullptr) {
+  CustomTaskInfo task_info;
+  DavinciModel model(0, nullptr);
+  task_info.davinci_model_ = &model;
+
+  EXPECT_EQ(task_info.MallocReadOnlyDevArgsImpl(reinterpret_cast<void*>(0x1000), 0), nullptr);
+}
+
+TEST_F(UtestCustomTaskInfoE2E, MallocReadOnlyDevArgsImpl_NullDavinciModel_ReturnsNullptr) {
+  CustomTaskInfo task_info;
+  task_info.davinci_model_ = nullptr;
+  uint64_t host_args_buffer[4] = {0x1000ULL, 0x2000ULL, 0x3000ULL, 0x4000ULL};
+
+  EXPECT_EQ(task_info.MallocReadOnlyDevArgsImpl(host_args_buffer, sizeof(host_args_buffer)), nullptr);
+}
+
+TEST_F(UtestCustomTaskInfoE2E, UpdateIoAndWorkspaceAddrs_NonEmptyIowAddrs_ReplacesAddresses) {
+  DavinciModel model(0, nullptr);
+  auto op_desc = std::make_shared<OpDesc>("iow_test_op", "CustomOp");
+  GeTensorDesc desc;
+  op_desc->AddInputDesc(desc);
+  op_desc->AddOutputDesc(desc);
+  op_desc->SetId(0);
+  model.op_list_[0] = op_desc;
+
+  CustomTaskInfo task_info;
+  task_info.input_data_addrs_ = {0x1000ULL};
+  task_info.output_data_addrs_ = {0x2000ULL};
+  task_info.workspace_addrs_ = {0x3000ULL};
+  task_info.input_mem_types_ = {static_cast<uint64_t>(MemoryAppType::kMemoryTypeModelIo)};
+  task_info.output_mem_types_ = {static_cast<uint64_t>(MemoryAppType::kMemoryTypeFeatureMap)};
+  task_info.workspace_mem_types_ = {static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix)};
+
+  IowAddrs iow_addrs;
+  iow_addrs.input_logic_addrs = {{0x5000ULL, static_cast<uint64_t>(MemoryAppType::kMemoryTypeFeatureMap)}};
+  iow_addrs.output_logic_addrs = {{0x6000ULL, static_cast<uint64_t>(MemoryAppType::kMemoryTypeModelIo)}};
+  iow_addrs.workspace_logic_addrs = {{0x7000ULL, static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix)}};
+
+  task_info.UpdateIoAndWorkspaceAddrs(iow_addrs);
+  EXPECT_EQ(task_info.input_data_addrs_[0], 0x5000ULL);
+  EXPECT_EQ(task_info.output_data_addrs_[0], 0x6000ULL);
+  EXPECT_EQ(task_info.workspace_addrs_[0], 0x7000ULL);
+  EXPECT_EQ(task_info.input_mem_types_[0], static_cast<uint64_t>(MemoryAppType::kMemoryTypeFeatureMap));
+  EXPECT_EQ(task_info.output_mem_types_[0], static_cast<uint64_t>(MemoryAppType::kMemoryTypeModelIo));
+  EXPECT_EQ(task_info.workspace_mem_types_[0], static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix));
+}
+
+TEST_F(UtestCustomTaskInfoE2E, ParseOpIndex_ReturnsCorrectOpIndex) {
+  domi::TaskDef task_def;
+  task_def.set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  domi::KernelDef *kernel_def = task_def.mutable_kernel();
+  kernel_def->mutable_context()->set_op_index(42);
+
+  CustomTaskInfo task_info;
+  EXPECT_EQ(task_info.ParseOpIndex(task_def), 42);
 }
 
 }  // namespace ge

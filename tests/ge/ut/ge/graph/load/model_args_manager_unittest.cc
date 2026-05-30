@@ -2664,4 +2664,24 @@ TEST_F(ModelArgsManagerUT, IntegrateCustomOpArgs_FullPipeline_ReservedAndExtra) 
   EXPECT_EQ(extra_datas[0].update_datas[0].host_args.size(), 1U);
 }
 
+// =====================================================================
+// Task 4: IntegrateCustomOpArgs error path UTs
+// =====================================================================
+
+TEST_F(ModelArgsManagerUT, IntegrateCustomOpArgs_NullTaskListPtr_ReturnsSuccess) {
+  ModelArgsManager mam(nullptr);
+  mam.has_reserve_args_table_ = true;
+  // task_list_ptr_ is nullptr → IntegrateCustomOpArgs returns SUCCESS (early exit)
+  ASSERT_EQ(mam.IntegrateCustomOpArgs(), SUCCESS);
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateCustomOpArgs_NoReservedArgsTable_ReturnsSuccess) {
+  ModelArgsManager mam(nullptr);
+  std::vector<TaskInfoPtr> task_list;
+  mam.task_list_ptr_ = &task_list;
+  mam.has_reserve_args_table_ = false;
+  // has_reserve_args_table_ is false → IntegrateCustomOpArgs returns SUCCESS (early exit)
+  ASSERT_EQ(mam.IntegrateCustomOpArgs(), SUCCESS);
+}
+
 }  // namespace ge
