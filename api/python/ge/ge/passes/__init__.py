@@ -38,6 +38,8 @@ __all__ = [
     "register_fusion_pass",
 ]
 
+from .pattern import pattern
+
 _LAZY_EXPORTS = {
     "DecomposePass": ".base",
     "FusionBasePass": ".base",
@@ -55,7 +57,6 @@ _LAZY_EXPORTS = {
     "Pattern": ".pattern",
     "capture_tensor": ".pattern",
     "create_pattern": ".pattern",
-    "pattern": ".pattern",
     "create_replacement": ".replacement",
     "clear_registered_passes": ".registry",
     "get_registered_pass_by_descriptor_key": ".registry",
