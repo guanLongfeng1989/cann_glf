@@ -11,7 +11,7 @@
 #include "kernel_launch_info_impl.h"
 #include "graph_metadef/graph/debug/ge_util.h"
 #include "common/checker.h"
-#include "runtime/rt_model.h"
+#include "rt_external_model.h"
 #include "ge/framework/common/taskdown_common.h"
 #include "common/opskernel/ops_kernel_info_types.h"
 

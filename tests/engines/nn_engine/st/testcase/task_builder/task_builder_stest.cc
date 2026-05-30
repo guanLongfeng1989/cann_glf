@@ -23,7 +23,7 @@
 #include <vector>
 #include "sys/stat.h"
 #include "inc/ffts_type.h"
-#include "runtime/rt_model.h"
+#include "rt_external_model.h"
 #include "rt_error_codes.h"
 #include "graph/ge_tensor.h"
 #include "graph/op_desc.h"
@@ -223,9 +223,9 @@ protected:
 
     void SetUp()
     {
-        rtContext_t rt_context;
-        assert(rtCtxCreate(&rt_context, RT_CTX_GEN_MODE, 0) == ACL_RT_SUCCESS);
-        assert(rtCtxSetCurrent(rt_context) == ACL_RT_SUCCESS);
+        aclrtContext rt_context;
+        assert(aclrtCreateContext(&rt_context, 0) == ACL_RT_SUCCESS);
+        assert(aclrtSetCurrentContext(rt_context) == ACL_RT_SUCCESS);
         //cce::cceSysInit();
 
         Configuration::Instance(fe::AI_CORE_NAME).ops_store_info_vector_ = (all_fe_ops_store_info_adapter);
@@ -251,9 +251,9 @@ protected:
         task_builder_.reset();
         DestroyContext(context_);
 
-        rtContext_t rt_context;
-        assert(rtCtxGetCurrent(&rt_context) == ACL_RT_SUCCESS);
-        assert(rtCtxDestroy(rt_context) == ACL_RT_SUCCESS);
+        aclrtContext rt_context;
+        assert(aclrtGetCurrentContext(&rt_context) == ACL_RT_SUCCESS);
+        assert(aclrtDestroyContext(rt_context) == ACL_RT_SUCCESS);
         aicore_ops_kernel_builder_ptr->Finalize();
         dsa_ops_kernel_builder_ptr_->Finalize();
     }

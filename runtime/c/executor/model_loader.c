@@ -11,8 +11,8 @@
 #include "model_loader.h"
 #include "maintain_manager.h"
 #include "model_manager.h"
-#include "runtime/rt_model.h"
-#include "runtime/mem.h"
+#include "rt_external_model.h"
+#include "rt_external_mem.h"
 #include "maintain_manager.h"
 
 typedef struct {
