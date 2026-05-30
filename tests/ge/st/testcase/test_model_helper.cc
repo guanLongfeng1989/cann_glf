@@ -857,6 +857,7 @@ TEST_F(ModelHelperTest, SaveToOm_for_SplitAndUpgraded_Opp) {
 // 验证Repack路径下autofuse SO不丢失：构建带Autofuse节点的模型，首次保存SO_BINS含autofuse SO，
 // 加载后执行PackSoToModelData，验证repack后SO store数据非空。
 TEST_F(ModelHelperTest, SaveAutofuseSoRepackPathPreservesSoBins) {
+  dlog_setlevel(-1, 0, 0);
   auto options = GetThreadLocalContext().GetAllGlobalOptions();
   std::vector<std::string> paths;
   CreateBuiltInSplitAndUpgradedSo(paths);
@@ -877,7 +878,6 @@ TEST_F(ModelHelperTest, SaveAutofuseSoRepackPathPreservesSoBins) {
 
   (void)GetThreadLocalContext().SetGlobalOption(
       {{"ge.host_env_os", "linux"}, {"ge.host_env_cpu", "x86_64"}});
-  dlog_setlevel(-1, 0, 0);
 
   const std::string output = PathJoin(om_path.c_str(), "autofuse_repack") + "_linux_x86_64.om";
   ModelBufferData first;
