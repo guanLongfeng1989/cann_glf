@@ -17,7 +17,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "common/debug/log.h"
 #include "common/table_driven.h"
-#include "runtime/mem.h"
+#include "rt_external_mem.h"
 #include "kernel/kernel_log.h"
 #include "kernel/memory/mem_block.h"
 #include "kernel/memory/caching_mem_allocator.h"

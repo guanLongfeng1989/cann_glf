@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "common/ge_rts_decl.h"
 #include "dvpp_builder_910b.h"
 #include "util/dvpp_constexpr.h"
 #include "util/dvpp_define.h"

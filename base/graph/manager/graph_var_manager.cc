@@ -21,7 +21,7 @@
 #include "common/plugin/ge_make_unique_util.h"
 #include "common/math/math_util.h"
 #include "common/const_place_holder_utils/const_place_holder_utils.h"
-#include "runtime/dev.h"
+#include "rt_external_device.h"
 #include "common/checker.h"
 #include "formats/utils/formats_trans_utils.h"
 #include "base/err_msg.h"

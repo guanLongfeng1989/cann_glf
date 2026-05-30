@@ -24,9 +24,10 @@
 #include "graph/utils/tensor_utils.h"
 #include "proto/ge_ir.pb.h"
 #include "proto/op_mapping.pb.h"
-#include "runtime/rt.h"
-// 待rt.h移除后再替换为rt_external_device.h
-#include "rts/rts_device.h"
+#include "rt_external.h"
+#include "rt_external_stream.h"
+#include "rt_external_kernel.h"
+#include "rt_external_device.h"
 #include "aicpu_task_struct.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/attr_utils.h"
@@ -640,8 +641,8 @@ Status DumpOp::LaunchDumpOp(const bool is_single_op_dump, bool need_device_args)
          op_desc_->GetName().c_str(), static_cast<int32_t>(is_single_op_dump), static_cast<int32_t>(need_device_args));
 
   int32_t device_id = 0;
-  const aclError rt_ret = aclrtGetDevice(&device_id);
-  if (rt_ret != ACL_SUCCESS) {
+  const rtError_t rt_ret = aclrtGetDevice(&device_id);
+  if (rt_ret != RT_ERROR_NONE) {
     GELOGE(RT_ERROR_TO_GE_STATUS(rt_ret), "[Call][aclrtGetDevice]Failed, ret %d", rt_ret);
     REPORT_INNER_ERR_MSG("E19999", "[Call][aclrtGetDevice]Failed, ret %d", rt_ret);
     return RT_ERROR_TO_GE_STATUS(rt_ret);

@@ -21,7 +21,7 @@
 #include "graph/load/model_manager/model_utils.h"
 #include "graph/load/model_manager/task_info/ffts_plus/ffts_plus_proto_transfer.h"
 #include "graph/manager/graph_var_manager.h"
-#include "runtime/rt.h"
+#include "rt_external.h"
 #include "single_op/task/build_task_utils.h"
 #include "acl/acl_rt.h"
 #include "common/aclrt_malloc_helper.h"

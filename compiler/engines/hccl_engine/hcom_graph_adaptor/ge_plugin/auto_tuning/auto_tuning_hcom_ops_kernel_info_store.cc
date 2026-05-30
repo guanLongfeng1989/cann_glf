@@ -23,6 +23,7 @@
 #include "framework/common/fmk_error_codes.h"
 #include "hcom_acl_adapter.h"
 #include "hcom_op_utils.h"
+#include "common/ge_rts_decl.h"
 
 using namespace std;
 
