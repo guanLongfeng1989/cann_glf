@@ -42,6 +42,7 @@ target_include_directories(ffts PRIVATE
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/external
         ${AIR_CODE_DIR}/inc/framework
+        ${AIR_CODE_DIR}/base
         ${CMAKE_BINARY_DIR}/proto/ffts_proto)
 
 target_compile_options(ffts PRIVATE

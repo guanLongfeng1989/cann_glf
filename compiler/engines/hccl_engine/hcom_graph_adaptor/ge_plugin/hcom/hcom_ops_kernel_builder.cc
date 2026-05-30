@@ -28,6 +28,7 @@
 #include "graph/utils/op_desc_utils.h"
 #include "graph/ge_local_context.h"
 #include "framework/memory/memory_api.h"
+#include "common/ge_rts_decl.h"
 #include "framework/common/ge_types.h"  // ge对外options
 #include "hccl/hcom.h"
 #include "register/ops_kernel_builder_registry.h"

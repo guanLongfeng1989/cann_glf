@@ -10,8 +10,8 @@
 
 #include "model_parse.h"
 #include "maintain_manager.h"
-#include "runtime/mem.h"
-#include "runtime/rt_model.h"
+#include "rt_external_mem.h"
+#include "rt_external_model.h"
 #include "framework/executor_c/ge_log.h"
 #include "ge/ge_error_codes.h"
 #include "sort_vector.h"
