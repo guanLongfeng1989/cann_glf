@@ -1477,12 +1477,15 @@ Status CallAmctInterface(Graph &graph, std::map<std::string, std::string> &optio
    */
   graphStatus amct_ret = GeAmctRegistry::GetInstance().Invoke(graph, options);
   if (amct_ret != GRAPH_PARAM_INVALID) {
+    GELOGI("Successfully registry");
     if ((amct_ret != GRAPH_NOT_CHANGED) && (amct_ret != GRAPH_SUCCESS)) {
       DOMI_LOGE("ATC call amct graph calibration interface failed");
       return FAILED;
     }
     return SUCCESS;
   }
+
+  GELOGI("amct not auto registry, and use old method");
 
   // 保留原方式
   const auto amctGraphCalibration = reinterpret_cast<amctStatus (*)

@@ -30,7 +30,7 @@ graphStatus GeAmctRegistry::Invoke(Graph& graph, std::map<std::string, std::stri
   if (!calibration_) {
     return GRAPH_PARAM_INVALID;
   }
-
+  GELOGI("call Calibrate to enable amct");
   return calibration_->Calibrate(graph, options);
 }
 
