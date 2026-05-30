@@ -9,7 +9,7 @@
  */
 
 #include "kernel/memory/allocator/scalable_allocator.h"
-#include "runtime/dev.h"
+#include "rt_external_device.h"
 #include "common/debug/log.h"
 #include "graph/ge_local_context.h"
 #include "framework/common/util.h"

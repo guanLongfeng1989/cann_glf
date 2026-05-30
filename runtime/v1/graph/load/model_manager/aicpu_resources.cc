@@ -14,7 +14,7 @@
 #include "graph/load/model_manager/model_utils.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/node_utils.h"
-#include "runtime/rt.h"
+#include "rt_external.h"
 #include "common/aclrt_malloc_helper.h"
 #include "aicpu_resources.h"
 

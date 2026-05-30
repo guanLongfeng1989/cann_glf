@@ -134,8 +134,8 @@ Status GELib::Initialize(const std::map<std::string, std::string> &options) {
       GE_ASSERT_SUCCESS(ge::ConvertToInt32(op_execute_timeout.c_str(), execute_timeout), "convert [%s] to int failed.",
                         op_execute_timeout.c_str());
       if (execute_timeout >= 0) {
-        GE_CHK_RT_RET(rtSetOpExecuteTimeOut(static_cast<uint32_t>(execute_timeout)));
-        GELOGI("Succeeded in setting rtSetOpExecuteTimeOut[%s] to runtime.", exe_iter->second.c_str());
+        GE_CHK_RT_RET(aclrtSetOpExecuteTimeOut(static_cast<uint32_t>(execute_timeout)));
+        GELOGI("Succeeded in setting aclrtSetOpExecuteTimeOut[%s] to runtime.", exe_iter->second.c_str());
       }
     }
   }

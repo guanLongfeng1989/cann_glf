@@ -15,7 +15,7 @@
 #include "framework/common/debug/ge_log.h"
 #include "graph/def_types.h"
 #include "graph/ge_context.h"
-#include "runtime/dev.h"
+#include "rt_external_device.h"
 #include "graph/manager/mem_manager.h"
 #include "common/math/math_util.h"
 #include "graph_metadef/common/ge_common/util.h"

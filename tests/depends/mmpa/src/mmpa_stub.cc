@@ -684,7 +684,6 @@ INT32 mmDup(INT32 fd) {
 
 ge::MmpaStub& ge::MmpaStub::GetInstance() {
   static auto *instance = new ge::MmpaStub();
-  error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
   return *instance;
 }
 

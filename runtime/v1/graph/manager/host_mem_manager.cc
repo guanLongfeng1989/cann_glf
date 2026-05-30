@@ -15,7 +15,7 @@
 #include "graph/ge_context.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/def_types.h"
-#include "runtime/rt.h"
+#include "rt_external.h"
 #include "acl/acl_rt.h"
 #include "base/err_msg.h"
 #include "common/aclrt_malloc_helper.h"

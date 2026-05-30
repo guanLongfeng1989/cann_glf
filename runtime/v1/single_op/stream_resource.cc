@@ -11,7 +11,7 @@
 #include "single_op/stream_resource.h"
 
 #include "framework/common/debug/log.h"
-#include "runtime/rt.h"
+#include "rt_external.h"
 #include "common/aclrt_malloc_helper.h"
 #include "single_op/single_op_model.h"
 #include "framework/runtime/device_memory_recorder.h"
