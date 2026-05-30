@@ -26,7 +26,7 @@
 #include "graph/utils/op_desc_utils.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/anchor_utils.h"
-#include "runtime/stream.h"
+#include "rt_external_stream.h"
 #include "graph/args_format_desc.h"
 #include "adapter/tbe_adapter/kernel_launch/tbe_kernel_launch.h"
 #include "register/op_ext_gentask_registry.h"
