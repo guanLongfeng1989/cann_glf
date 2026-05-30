@@ -23,7 +23,7 @@
 #define GE_TIMESTAMP_END(stage, stage_name)                                           \
   do {                                                                                \
     const uint64_t endUsec_##stage = ge::GetCurrentTimestamp();                       \
-    GELOGI("[GEPERFTRACE] The time cost of %s is [%lu] micro seconds.", (stage_name),  \
+    GELOGE(FAILED, "[GEPERFTRACE] The time cost of %s is [%lu] micro seconds.", (stage_name),  \
             (endUsec_##stage - startUsec_##stage));                                   \
   } while (false)
 
