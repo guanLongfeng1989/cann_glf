@@ -31,16 +31,22 @@ __all__ = [
 ]
 
 import sys
+from ._log import get_logger
 from ._artifact_utils import current_platform_tag
 from ._artifact_utils import current_python_tag
+from ._artifact_utils import find_cached_artifact
 from ._artifact_utils import find_prebuilt_artifact
 from ._artifact_utils import artifacts_root
+from ._artifact_utils import cache_artifact_dir
 from ._artifact_utils import BRIDGE_ABI_VERSION
 from ._artifact_utils import iter_artifacts
 from ._artifact_utils import load_native_module
 from ._artifact_utils import NATIVE_MODULE_NAME
 
+_LOG = get_logger()
 
+
+# todo fix 描述
 def _format_missing_artifact_error() -> str:
     python_tag = current_python_tag()
     platform_tag = current_platform_tag()
@@ -55,6 +61,7 @@ def _format_missing_artifact_error() -> str:
         f"python tag '{python_tag}', platform '{platform_tag}', "
         f"bridge ABI {BRIDGE_ABI_VERSION}. "
         f"Searched artifact root: {artifacts_root()}. "
+        f"Searched fallback cache dir: {cache_artifact_dir()}. "
         f"Discovered valid artifacts: {discovered_text}. "
         "Please install the native artifact wheel that matches this Python "
         f"runtime, for example '{expected_wheel}', or reinstall the CANN run "
@@ -62,12 +69,40 @@ def _format_missing_artifact_error() -> str:
     )
 
 
+def _iter_load_candidates():
+    prebuilt = find_prebuilt_artifact()
+    if prebuilt is not None:
+        yield prebuilt
+    cached = find_cached_artifact()
+    if cached is not None:
+        yield cached
+
+
 _native = sys.modules.get(NATIVE_MODULE_NAME)
 if _native is None:
-    _artifact = find_prebuilt_artifact()
-    if _artifact is None:
+    for _artifact in _iter_load_candidates():
+        try:
+            _native = load_native_module(_artifact.native_path)
+            break
+        except Exception as exc:
+            _LOG.warn("Load GE Python pass native artifact failed, path[%s]: %s", _artifact.native_path, exc)
+
+    if _native is None:
+        try:
+            from .runtime import run_fallback_codegen
+            _artifact = run_fallback_codegen()
+        except Exception as exc:
+            _artifact = None
+            _LOG.warn("Run GE Python pass native fallback failed: %s", exc)
+        if _artifact is not None:
+            try:
+                _native = load_native_module(_artifact.native_path)
+            except Exception as exc:
+                _LOG.warn("Load fallback GE Python pass native artifact failed, path[%s]: %s",
+                           _artifact.native_path, exc)
+
+    if _native is None:
         raise ImportError(_format_missing_artifact_error())
-    _native = load_native_module(_artifact.native_path)
 
 MatchResult = _native.MatchResult
 PassContext = _native.PassContext

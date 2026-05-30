@@ -12,13 +12,39 @@
 
 from setuptools import setup
 from setuptools import find_packages
+#
+# setup(
+#     name='ge-py',
+#     version='0.0.1',
+#     description='GraphEngine python api',
+#     packages=find_packages(exclude=["ge.passes.codegen"]),
+#     include_package_data=True,
+#     entry_points={
+#         'ge.es.plugins': [
+#         ],
+#     },
+#     ext_modules=[]
+# )
 
 setup(
     name='ge-py',
     version='0.0.1',
     description='GraphEngine python api',
     packages=find_packages(),
-    include_package_data=True,
+    include_package_data=False,
+    package_data={
+        'ge._capi': [
+            '*.so',
+        ],
+        'ge.passes': [
+            '*.pyi',
+            'codegen/*.json',
+            'codegen/include/bridge/*.h',
+            'codegen/include/native/*.h',
+            'codegen/src/bridge/*.cc',
+            'codegen/src/native/*.cc',
+        ],
+    },
     entry_points={
         'ge.es.plugins': [
         ],
