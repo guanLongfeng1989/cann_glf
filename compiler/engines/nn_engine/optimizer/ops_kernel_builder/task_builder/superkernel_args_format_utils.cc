@@ -9,6 +9,7 @@
  */
 #include "superkernel_args_format_utils.h"
 #include "common/fe_log.h"
+#include "common/ge_rts_decl.h"
 #include "platform/platform_info.h"
 
 namespace fe {
