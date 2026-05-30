@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "common/ge_rts_decl.h"
 #include "cpu_kernel_builder.h"
 #include "acl/acl_rt.h"
 #include "fwk_adpt_struct.h"
