@@ -10,6 +10,8 @@
 
 #include "stream_utils.h"
 
+#include <cstdlib>
+
 #include "graph/utils/node_adapter.h"
 #include "register/custom_pass_helper.h"
 #include "graph/utils/graph_utils_ex.h"
@@ -252,6 +254,15 @@ bool StreamUtils::EnableCvParallel() {
       (multi_stream_mode == "cv")) {
     GELOGI("auto multistream parallel mode is %s", multi_stream_mode.c_str());
     return true;
+  }
+
+  const char *enable_cv_parallel_env = std::getenv("ENABLE_CV_PARALLEL");
+  if (enable_cv_parallel_env != nullptr) {
+    const std::string env_str(enable_cv_parallel_env);
+    if (env_str == "1") {
+      GELOGI("Enable CV parallel by environment variable.");
+      return true;
+    }
   }
   return false;
 }
