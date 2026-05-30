@@ -249,6 +249,10 @@ typedef struct {
 } rtPlaceHolderInfo_t;
 #endif
 
+#ifndef CCE_RUNTIME_RT_EXTERNAL_FFTS_DEFINE_H
+#include "rt_external_ffts_define.h"
+#endif
+
 #if defined(__cplusplus)
 extern "C" {
 #endif
@@ -328,6 +332,7 @@ typedef enum tagRtMemRequestFeature {
   MEM_REQUEST_FEATURE_RESERVED
 } rtMemRequestFeature_t;
 
+RTS_API rtError_t rtGetDevice(int32_t *devId);
 RTS_API uint32_t rtGetTsMemType(rtMemRequestFeature_t featureType, uint32_t memSize);
 #endif
 
@@ -500,10 +505,6 @@ typedef void (*rtCallback_t)(void *fnData);
 #ifndef CCE_RUNTIME_RT_STARS_H
 RTS_API rtError_t rtCmoAddrTaskLaunch(void *cmoAddrInfo, uint64_t destMax, rtCmoOpCode_t cmoOpCode,
     rtStream_t stm, uint32_t flag);
-#endif
-
-#if !defined(CCE_RUNTIME_RT_FFTS_PLUS_DEFINE_H) && !defined(CCE_RUNTIME_RT_EXTERNAL_FFTS_DEFINE_H)
-#include "rt_external_ffts_define.h"
 #endif
 
 #ifndef CCE_RUNTIME_RT_FFTS_H

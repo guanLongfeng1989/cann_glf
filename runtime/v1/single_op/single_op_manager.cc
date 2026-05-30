@@ -144,7 +144,7 @@ Status SingleOpManager::GetResourceId(aclrtStream const stream, uintptr_t &resou
   if (stream == nullptr) {
     // get current context default stream
     rtStream_t curCtxDefaultStream = nullptr;
-    GE_CHK_RT_RET(aclrtCtxGetCurrentDefaultStream(&curCtxDefaultStream));
+    GE_CHK_ACL_RET(aclrtCtxGetCurrentDefaultStream(&curCtxDefaultStream));
     GELOGI("use current context default stream as resource index");
     resource_id = static_cast<uintptr_t>(PtrToValue(curCtxDefaultStream));
   } else {
