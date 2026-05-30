@@ -83,6 +83,7 @@ ge::ComputeGraphPtr BuildAutofusePartitioncallGraph() {
     };
     auto sg = ToComputeGraph(g);
     sg->SetName("sub_graph");
+    sg->SetGraphUnknownFlag(true);
     return sg;
   }();
 
