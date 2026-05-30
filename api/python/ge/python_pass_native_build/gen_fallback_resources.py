@@ -72,7 +72,10 @@ def _build_config(bridge_abi: int, sources_hash: str) -> dict:
                     "@PYBIND11_INCLUDE@",
                 ],
                 "defines": [
+                    "LINUX=0",
                     "PROTOBUF_INLINE_NOT_IN_HEADERS=0",
+                    "SUPPORT_LARGE_MODEL_ENABLE=1",
+                    "_GLIBCXX_USE_CXX11_ABI=0",
                     "google=ascend_private",
                 ],
                 "compile_options": [
@@ -110,7 +113,10 @@ def _build_config(bridge_abi: int, sources_hash: str) -> dict:
                     "@PYBIND11_INCLUDE@",
                 ],
                 "defines": [
+                    "LINUX=0",
                     "PYBIND11_NO_ASSERT_GIL_HELD_INCREF_DECREF",
+                    "SUPPORT_LARGE_MODEL_ENABLE=1",
+                    "_GLIBCXX_USE_CXX11_ABI=0",
                 ],
                 "compile_options": [
                     "-fPIC",

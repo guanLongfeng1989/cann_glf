@@ -371,4 +371,5 @@ def run_fallback_codegen() -> Optional[PythonPassArtifact]:
     finally:
         _remove_tree_quietly(work_dir)
 
+    _LOG.info("test python log.")
     return find_cached_artifact()
