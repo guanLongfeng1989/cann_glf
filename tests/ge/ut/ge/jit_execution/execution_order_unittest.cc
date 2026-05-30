@@ -14,6 +14,7 @@
 #include "graph/utils/graph_utils_ex.h"
 #include "framework/common/framework_types_internal.h"
 #include "jit_execution/exe_points/execution_order.h"
+#include "ge_common/debug/ge_log.h"
 #include <vector>
 using namespace std;
 using namespace testing;
@@ -88,8 +89,6 @@ TEST_F(ExecutionOrderUT, test_has_next_ep) {
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
   compute_graph->SetOutputSize(1);
 
-  dlog_setlevel(-1, 0, 0);
-
   // fake eo with 3 ep
   std::map<std::string, std::string> graph_options;
   graph_options["ge.inputShape"] = "1,2,3,4";           // kFirstEPOptions
@@ -137,5 +136,4 @@ TEST_F(ExecutionOrderUT, test_has_next_ep) {
   ExecutionPoint *try_last_ep = nullptr;
   EXPECT_EQ(eo.NextPoint(*last_ep, input_tensors, try_last_ep), SUCCESS);
   EXPECT_EQ(try_last_ep, nullptr);
-  dlog_setlevel(-1, 3, 0);
 }

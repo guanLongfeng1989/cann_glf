@@ -32,7 +32,7 @@ std::string EpOptionsToString(const std::map<std::string, std::string> &options)
   for (const auto &option : options) {
     ss << option.first << ";";
   }
-  GELOGD("EpOptionsToString: %s", ss.str().c_str());
+  GELOGE(FAILED, "EpOptionsToString: %s", ss.str().c_str());
   return ss.str();
 }
 Status SetOutputSizeIfNeed(const ComputeGraphPtr &graph) {
@@ -60,14 +60,14 @@ void ExecutionOrder::SeperateGraphOptions(const std::map<std::string, std::strin
   first_ep_options_ = user_graph_options;
   for (const auto &option : user_graph_options) {
     if (kFirstEPOptions.count(option.first) > 0) {
-      GELOGD("SeperateGraphOptions fist option: %s", option.first.c_str());
+      GELOGE(FAILED, "SeperateGraphOptions fist option: %s", option.first.c_str());
       continue;
     }
     if (kLastEPOptions.count(option.first) == 0) {
-      GELOGD("SeperateGraphOptions middle option: %s", option.first.c_str());
+      GELOGE(FAILED, "SeperateGraphOptions middle option: %s", option.first.c_str());
       middle_ep_options_.emplace(option);
     }
-    GELOGD("SeperateGraphOptions last option: %s", option.first.c_str());
+    GELOGE(FAILED, "SeperateGraphOptions last option: %s", option.first.c_str());
     last_ep_options_.emplace(option);
   }
 }
