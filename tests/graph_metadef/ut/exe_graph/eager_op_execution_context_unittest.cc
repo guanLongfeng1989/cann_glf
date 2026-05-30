@@ -265,6 +265,26 @@ TEST_F(EagerOpExecutionContextUT, MallocOutputError) {
   EXPECT_EQ(output_tensor, nullptr);
 }
 
+TEST_F(EagerOpExecutionContextUT, MallocOutputTensorNotReuseWorkspaceAddr) {
+  auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
+  ASSERT_NE(context, nullptr);
+  ASSERT_EQ(in_2_out_2_case_.output_tensors[1].GetAddr(), nullptr);
+
+  auto output_tensor = context->MallocOutputTensor(1, {{2, 2}, {2, 2}},
+                                                  {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()},
+                                                  ge::DT_FLOAT16);
+  ASSERT_NE(output_tensor, nullptr);
+  auto output_addr = output_tensor->GetAddr();
+  ASSERT_NE(output_addr, nullptr);
+  EXPECT_EQ(output_tensor->GetSize(), 512UL);
+  EXPECT_EQ(in_2_out_2_case_.workspace_mems->size(), 0UL);
+
+  auto workspace_addr = context->MallocWorkSpace(512UL);
+  ASSERT_NE(workspace_addr, nullptr);
+  EXPECT_NE(output_addr, workspace_addr);
+  EXPECT_EQ(in_2_out_2_case_.workspace_mems->size(), 1UL);
+}
+
 TEST_F(EagerOpExecutionContextUT, MallocFreeWorkSpaceOk) {
   auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
   ASSERT_NE(context, nullptr);
@@ -300,5 +320,4 @@ TEST_F(EagerOpExecutionContextUT, MakeOutputRefInputError) {
 
 
 }
-
 
