@@ -93,7 +93,7 @@ Status RdmaPoolAllocator::InitMemory(const size_t mem_size) {
   const std::string purpose = "Memory for rdma pool";
   const std::lock_guard<std::recursive_mutex> lock(mutex_);
   const int32_t dev_id = static_cast<int32_t>(device_id);
-  GE_CHK_RT_RET(aclrtSetDevice(dev_id));
+  GE_CHK_ACL_RET(aclrtSetDevice(dev_id));
   // DeviceReset before memory finished!
   GE_MAKE_GUARD(not_used_var, [&dev_id]() { GE_CHK_RT(aclrtResetDevice(dev_id)); });
 

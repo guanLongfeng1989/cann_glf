@@ -362,7 +362,7 @@ static ge::graphStatus UpdateEachArgsInfo(const KernelContext *context, const ge
     FE_ASSERT_NOTNULL(io_arg);
     if (io_arg->start_index == 0xFFFF) {
       void *mode_addr_ptr = nullptr;
-      GE_CHK_RT_RET(aclrtGetHardwareSyncAddr(&mode_addr_ptr));
+      GE_CHK_ACL_RET(aclrtGetHardwareSyncAddr(&mode_addr_ptr));
       GELOGD("Mix set sync addr: [%ld].", reinterpret_cast<uint64_t>(mode_addr_ptr));
       GE_RETURN_IF_ERROR(args.SetIoAddr(io_arg->arg_offset, mode_addr_ptr));
       continue;
