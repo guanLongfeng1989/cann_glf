@@ -125,7 +125,7 @@ bool MoveReluBeforeConcat(const GNode &concat_node) {
         return false;
     }
     // 替换
-    if (SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS) {
+  if (SubgraphRewriter::Replace(*boundary, *replacement, pass_context) != SUCCESS) {
         std::cout << "Replace failed" << std::endl;
         return false;
     }
