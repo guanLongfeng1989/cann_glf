@@ -9,6 +9,8 @@
  */
 
 #include <climits>
+#include <cerrno>
+#include <cstdlib>
 #include <set>
 
 #include "graph/build/stream/dag_stream_allocator_pass.h"
@@ -81,6 +83,35 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
     GELOGI("Parsed config: strategy=%s, max_stream_id=%ld.", strategy_name, out_max_stream_id);
     return true;
 }
+
+int64_t ParseMaxStreamFromEnv() {
+    const char* stream_limit_str = std::getenv("MINIDAG_STREAM_LIMIT");
+    if (stream_limit_str == nullptr) {
+        return -1;
+    }
+
+    char *endptr = nullptr;
+    errno = 0;
+    long stream_limit_val = std::strtol(stream_limit_str, &endptr, 10);
+
+    int64_t effective_max_stream_id = stream_limit_val - 1;
+    GELOGI("Environment variable MINIDAG_STREAM_LIMIT=%ld detected, override max_stream_id to %ld",
+           stream_limit_val, effective_max_stream_id);
+    return effective_max_stream_id;
+}
+
+int64_t ParseStrategyFromEnv() {
+    const char* strategy_str = std::getenv("MINIDAG_STRATEGY");
+    if (strategy_str == nullptr) {
+        return -1;
+    }
+
+    char *endptr = nullptr;
+    errno = 0;
+    long strategy_val = std::strtol(strategy_str, &endptr, 10);
+    GELOGI("Environment variable MINIDAG_STRATEGY=%ld detected", strategy_val);
+    return strategy_val;
+}
 }  // namespace
 
 /**
@@ -97,19 +128,41 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
     std::string multi_stream_mode;
     if (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) != GRAPH_SUCCESS) {
         GELOGE(FAILED, "Failed to get ge.autoMultistreamParallelMode option");
-        return FAILED;
+        // return FAILED;
     }
 
     // 3. 特殊场景：LoadBalance 不带数字，使用默认 8 条流
     int64_t effective_max_stream_id = -1;
-    minidag::StreamMergeStrategy strategy;
+    minidag::StreamMergeStrategy strategy = minidag::StreamMergeStrategy::kLoadBalance;
     if (multi_stream_mode == "LoadBalance") {
         strategy = minidag::StreamMergeStrategy::kLoadBalance;
         effective_max_stream_id = kDefaultMaxPhysicalStreams - 1;
         GELOGI("LoadBalance without stream count, using default 8 streams.");
     } else if (!ParseStreamConfig(multi_stream_mode, effective_max_stream_id, strategy)) {
         // 原有解析路径
-        return FAILED;
+        // return FAILED;
+    }
+
+    // 3.1 环境变量 MINIDAG_STREAM_LIMIT 覆写流数上限
+    int64_t env_max_stream_id = ParseMaxStreamFromEnv();
+    if (env_max_stream_id >= 0) {
+        effective_max_stream_id = env_max_stream_id;
+    }
+    
+    // MINIDAG_STREAM_LIMIT > 64 表示关闭多流
+    if (effective_max_stream_id > 64) {
+        GELOGI("MINIDAG_STREAM_LIMIT > 64, disable multi-stream");
+        return SUCCESS;
+    }
+
+    // 3.2 环境变量 MINIDAG_STRATEGY 覆写策略
+    int64_t env_strategy = ParseStrategyFromEnv();
+    if (env_strategy == 0) {
+        strategy = minidag::StreamMergeStrategy::kLoadBalance;
+        GELOGI("Use LoadBalance strategy from MINIDAG_STRATEGY");
+    } else if (env_strategy == 1) {
+        strategy = minidag::StreamMergeStrategy::kMainStream;
+        GELOGI("Use MainStream strategy from MINIDAG_STRATEGY");
     }
 
     // 4. 获取base_stream_id
