@@ -10,7 +10,7 @@
 
 #include "model_desc.h"
 #include "model_parse.h"
-#include "runtime/mem.h"
+#include "rt_external_mem.h"
 #include "framework/executor_c/ge_log.h"
 #include "ge/ge_error_codes.h"
 Status CheckOmHeadWithMem(const ModelData *model_data) {
