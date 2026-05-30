@@ -16,7 +16,7 @@
 #include "common/checker.h"
 #include "common/ge_inner_error_codes.h"
 #include "common/ge_common/debug/ge_log.h"
-#include "runtime/mem.h"
+#include "rt_external_mem.h"
 #include "common/aclrt_malloc_helper.h"
 
 namespace gert {
