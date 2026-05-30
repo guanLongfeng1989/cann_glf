@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "common/ge_rts_decl.h"
 #include "fftsplus_ops_kernel_builder.h"
 #include <list>
 #include "inc/ffts_utils.h"

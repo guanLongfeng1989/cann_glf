@@ -27,9 +27,9 @@
 #include "adapter/common/task_builder_adapter_factory.h"
 #include "graph/utils/node_utils.h"
 #include "rt_error_codes.h"
-#include "runtime/rt_model.h"
-#include "runtime/mem.h"
-#include "runtime/stream.h"
+#include "rt_external_model.h"
+#include "rt_external_mem.h"
+#include "rt_external_stream.h"
 
 namespace fe {
 namespace {

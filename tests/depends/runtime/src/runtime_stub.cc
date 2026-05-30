@@ -18,11 +18,9 @@
 #include "rt_error_codes.h"
 #include "acl/acl_rt.h"
 #include <iostream>
-// 待rt.h删除后再替换
-#include "runtime/rts/rts_dqs.h"
-#include "runtime/rts/rts_kernel.h"
+#include "rt_external_dqs.h"
 
-#include "runtime/kernel.h"
+#include "rt_external_kernel.h"
 
 extern std::string g_runtime_stub_mock;
 extern std::string g_runtime_stub_mock_v2;
@@ -289,7 +287,7 @@ rtError_t RuntimeStub::rtEschedWaitEvent(int32_t device_id,
   return RT_ERROR_NONE;
 }
 
-rtError_t RuntimeStub::rtMemGetInfoEx(rtMemInfoType_t memInfoType, size_t *free, size_t *total) {
+rtError_t RuntimeStub::aclrtGetMemInfo(aclrtMemAttr memInfoType, size_t *free, size_t *total) {
   *free = 64UL * 1024UL * 1024UL;
   *total = 128UL * 1024UL * 1024UL;
   return RT_ERROR_NONE;
@@ -450,6 +448,16 @@ rtError_t RuntimeStub::rtModelGetTaskId(void *handle, uint32_t *task_id, uint32_
   return RT_ERROR_NONE;
 }
 
+rtError_t RuntimeStub::rtsStreamGetId(void *stm, int32_t *streamId)
+{
+  (void) stm;
+  if (*streamId == 999) {
+    return -1;
+  }
+  *streamId = 0;
+  return RT_ERROR_NONE;
+}
+
 rtError_t RuntimeStub::rtBinarySetExceptionCallback(rtBinHandle binHandle, rtOpExceptionCallback exceptionFunc, void *userData) {
   (void) binHandle;
   (void) exceptionFunc;
@@ -457,7 +465,20 @@ rtError_t RuntimeStub::rtBinarySetExceptionCallback(rtBinHandle binHandle, rtOpE
   return RT_ERROR_NONE;
 }
 
-rtError_t RuntimeStub::rtsGetThreadLastTaskId(uint32_t *taskId) {
+rtError_t RuntimeStub::rtsSetStreamResLimit(rtStream_t stm, const rtDevResLimitType_t type, const uint32_t value) {
+  (void) stm;
+  (void) type;
+  (void) value;
+  return RT_ERROR_NONE;
+}
+
+rtError_t RuntimeStub::rtsUseStreamResInCurrentThread(const rtStream_t stm) {
+  (void) stm;
+  return RT_ERROR_NONE;
+}
+
+rtError_t RuntimeStub::rtsGetThreadLastTaskId(uint32_t *taskId)
+{
   if (*taskId == 999) {
     return -1;
   }
@@ -1094,10 +1115,10 @@ rtError_t rtMemGetInfo(size_t *free, size_t *total) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtMemGetInfoEx(rtMemInfoType_t memInfoType, size_t *free, size_t *total) {
+rtError_t aclrtGetMemInfo(aclrtMemAttr memInfoType, size_t *free, size_t *total) {
   *free = 64UL * 1024UL * 1024UL;
   *total = 128UL * 1024UL * 1024UL;
-  return ge::RuntimeStub::GetInstance()->rtMemGetInfoEx(memInfoType, free, total);
+  return ge::RuntimeStub::GetInstance()->aclrtGetMemInfo(memInfoType, free, total);
 }
 
 rtError_t rtMemAllocManaged(void **ptr, uint64_t size, uint32_t flag, uint16_t moduleId) {
@@ -1454,8 +1475,30 @@ rtError_t rtGetTaskIdAndStreamID(uint32_t *taskId, uint32_t *streamId)
  return RT_ERROR_NONE;
 }
 
+rtError_t rtsStreamGetId(void *stm, int32_t *streamId)
+{
+  if (std::string(__FUNCTION__) == g_runtime_stub_mock) {
+    return -1;
+  }
+  return ge::RuntimeStub::GetInstance()->rtsStreamGetId(stm, streamId);
+}
+
 rtError_t rtBinarySetExceptionCallback(rtBinHandle binHandle, rtOpExceptionCallback exceptionFunc, void *userData) {
   return ge::RuntimeStub::GetInstance()->rtBinarySetExceptionCallback(binHandle, exceptionFunc, userData);
+}
+
+rtError_t rtsSetStreamResLimit(rtStream_t stm, const rtDevResLimitType_t type, const uint32_t value) {
+  if (std::string(__FUNCTION__) == g_runtime_stub_mock) {
+    return -1;
+  }
+  return ge::RuntimeStub::GetInstance()->rtsSetStreamResLimit(stm, type, value);
+}
+
+rtError_t rtsUseStreamResInCurrentThread(const rtStream_t stm) {
+  if (std::string(__FUNCTION__) == g_runtime_stub_mock) {
+    return -1;
+  }
+  return ge::RuntimeStub::GetInstance()->rtsUseStreamResInCurrentThread(stm);
 }
 
 rtError_t rtsGetThreadLastTaskId(uint32_t *taskId)
@@ -1479,10 +1522,6 @@ rtError_t rtDebugRegisterForStream(rtStream_t stream, uint32_t flag, const void 
 }
 
 rtError_t rtDebugUnRegisterForStream(rtStream_t stream) {
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtFftsTaskLaunch(rtFftsTaskInfo_t *fftsTaskInfo, rtStream_t stream) {
   return RT_ERROR_NONE;
 }
 
@@ -1548,10 +1587,6 @@ rtError_t rtProfRegisterCtrlCallback(uint32_t logId, rtProfCtrlHandle callback) 
 }
 
 rtError_t rtFftsPlusTaskLaunchWithFlag(rtFftsPlusTaskInfo_t *fftsPlusTaskInfo, rtStream_t stream, uint32_t flag) {
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtFftsTaskLaunchWithFlag(rtFftsTaskInfo_t *fftsTaskInfo, rtStream_t stream, uint32_t flag) {
   return RT_ERROR_NONE;
 }
 
@@ -1880,13 +1915,49 @@ rtError_t rtStreamAbort(rtStream_t stm) {
   return RT_ERROR_NONE;
 }
 
+rtError_t rtsValueWrite(const void * const devAddr, const uint64_t value, const uint32_t flag, rtStream_t stm) {
+  return RT_ERROR_NONE;
+}
+
+rtError_t rtsValueWait(const void * const devAddr, const uint64_t value, const uint32_t flag, rtStream_t stm) {
+  return RT_ERROR_NONE;
+}
+
 rtError_t rtStreamTaskClean(rtStream_t stm) {
   return ge::RuntimeStub::GetInstance()->rtStreamTaskClean(stm);
 }
 
+rtError_t rtsFuncGetByName(const rtBinHandle binHandle, const char *kernelName,
+                           rtFuncHandle *funcHandle)
+{
+  return ge::RuntimeStub::GetInstance()->rtsFuncGetByName(binHandle, kernelName, funcHandle);
+}
 
 rtError_t rtFusionLaunch(void * const fusionInfo, rtStream_t const stm, rtFusionArgsEx_t *argsInfo) {
   return 0;
+}
+
+rtError_t rtsFuncGetByEntry(const rtBinHandle binHandle, const uint64_t funcEntry, rtFuncHandle *funcHandle) {
+  return ge::RuntimeStub::GetInstance()->rtsFuncGetByEntry(binHandle, funcEntry, funcHandle);
+}
+
+rtError_t rtsRegisterCpuFunc(rtBinHandle binHandle, const char_t * const funcName, const char_t * const kernelName,
+    rtFuncHandle *funcHandle) {
+  return ge::RuntimeStub::GetInstance()->rtsRegisterCpuFunc(binHandle, funcName, kernelName, funcHandle);
+}
+
+rtError_t rtsBinaryUnload(const rtBinHandle binHandle) {
+  return ge::RuntimeStub::GetInstance()->rtsBinaryUnload(binHandle);
+}
+
+rtError_t rtsLaunchKernelWithDevArgs(rtFuncHandle funcHandle, uint32_t blockDim, rtStream_t stm,
+    rtKernelLaunchCfg_t *cfg, const void *args, uint32_t argsSize, void *reserve) {
+  return ge::RuntimeStub::GetInstance()->rtsLaunchKernelWithDevArgs(funcHandle, blockDim,
+      stm, cfg, args, argsSize, reserve);
+}
+
+rtError_t rtsGetHardwareSyncAddr(void **addr) {
+  return ge::RuntimeStub::GetInstance()->rtsGetHardwareSyncAddr(addr);
 }
 
 rtError_t rtLaunchDqsTask(const rtStream_t stm, const rtDqsTaskCfg_t * const taskCfg) {

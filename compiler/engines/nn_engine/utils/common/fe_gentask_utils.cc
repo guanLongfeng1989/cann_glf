@@ -10,7 +10,8 @@
 #include <regex>
 #include "common/fe_gentask_utils.h"
 #include "common/platform_utils.h"
-#include "runtime/rt_model.h"
+#include "rt_external_model.h"
+#include "framework/common/runtime_model_ge.h"
 #include "graph/utils/args_format_desc_utils.h"
 #include "platform/platform_info.h"
 #include "framework/common/taskdown_common.h"
@@ -33,8 +34,8 @@ const std::unordered_set<int64_t> BUILT_IN_IMPLY_TYPE{
   EN_IMPL_RL, EN_IMPL_PLUGIN_TBE, EN_IMPL_VECTOR_CORE_HW_TBE
 };
 
-const std::set<rtModelTaskType_t> op_task_list = {RT_MODEL_TASK_VECTOR_ALL_KERNEL, RT_MODEL_TASK_FFTS_PLUS_TASK,
-                                                  RT_MODEL_TASK_ALL_KERNEL, RT_MODEL_TASK_KERNEL};
+const std::set<aclrtModelTaskType_t> op_task_list = {ACL_RT_MODEL_TASK_VECTOR_ALL_KERNEL, ACL_RT_MODEL_TASK_FFTS_PLUS_TASK,
+                                                     ACL_RT_MODEL_TASK_ALL_KERNEL, ACL_RT_MODEL_TASK_KERNEL};
 
 Status GetExecuteMode(const ge::Node &node, gert::ExecuteMode &exe_mode) {
   const  auto own_graph = node.GetOwnerComputeGraph();
@@ -629,7 +630,7 @@ Status GenerateOpExtTask(const ge::Node &node, const bool is_tiling_sink, std::v
   std::vector<int> op_task_defs;
   int index = 0;
   for (const auto &task : task_defs) {
-    rtModelTaskType_t task_type = static_cast<rtModelTaskType_t>(task.type());
+    aclrtModelTaskType_t task_type = static_cast<aclrtModelTaskType_t>(task.type());
     if (op_task_list.count(task_type) == 0U) {
       index++;
       continue;
