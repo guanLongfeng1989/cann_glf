@@ -406,11 +406,11 @@ Status SymbolicShapeInference::Infer(const ComputeGraphPtr &graph) const {
 }
 
 Status SymbolicShapeInference::UseStaticShapeIfWeCan(OpDescPtr &op_desc) const {
-  GELOGW("We did not find infer symbol shape for op[%s].", op_desc->GetName().c_str());
+  GELOGI("We did not find infer symbol shape for op[%s].", op_desc->GetName().c_str());
   for (const auto &output_desc : op_desc->GetAllOutputsDescPtr()) {
     GE_ASSERT_NOTNULL(output_desc);
     if (output_desc->GetOriginShape().IsUnknownShape()) {
-      GELOGW("Only support static shape while no infer symbol shape for op[%s].", op_desc->GetName().c_str());
+      GELOGW("Only support static shape while no infer symbol shape for op[%s].", op_desc->GetType().c_str());
       return ge::UNSUPPORTED;
     }
     auto attr = output_desc->GetOrCreateAttrsGroup<SymbolicDescAttr>();

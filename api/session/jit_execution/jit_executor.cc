@@ -11,6 +11,7 @@
 
 #include <checker.h>
 #include <runtime/stream.h>
+#include <chrono>
 #include "framework/runtime/gert_api.h"
 #include "common/memory/tensor_trans_utils.h"
 #include "graph/manager/util/rt_context_util.h"
@@ -41,6 +42,17 @@ namespace ge {
 namespace {
 const uint64_t kStopOnFailure = 1U;
 const int32_t kJitInvalidDeviceId = -1;
+
+static uint64_t g_execute_call_count = 0;
+static uint64_t g_total_process_time_ns = 0;
+static uint64_t g_total_next_point_time_ns = 0;
+static uint64_t g_total_gap_time_ns = 0;
+
+static inline uint64_t GetNowNs() {
+  return static_cast<uint64_t>(
+    std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::steady_clock::now().time_since_epoch()).count());
+}
 
 static int32_t &GetJitThreadDeviceId() {
   thread_local int32_t tl_device_id = kJitInvalidDeviceId;
@@ -324,21 +336,41 @@ Status JitExecutor::Execute(UserGraphExecution &&task) {
   auto outputs = &tensors0;
 
   while (ep != nullptr) {
+    const uint64_t t_loop_start = GetNowNs();
     PrepareOutputs(*ep, *outputs, ge_tensors);
     if (ep->IsLast()) {
       outputs = task.rt_outputs;
     }
     const bool need_malloc = (!has_allocator && !ep->IsLast());
+    const uint64_t t_before_process = GetNowNs();
     GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream, *inputs, *outputs, ep, need_malloc));
+    const uint64_t t_after_process = GetNowNs();
+    g_total_process_time_ns += (t_after_process - t_before_process);
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
       GE_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((*outputs)[i], ge_tensors[i]));
     }
     task.load_options.clear();
+    const uint64_t t_before_next = GetNowNs();
     GE_ASSERT_SUCCESS(order_.NextPoint(*ep, ge_tensors, ep));
+    const uint64_t t_after_next = GetNowNs();
+    g_total_next_point_time_ns += (t_after_next - t_before_next);
     if (ep != nullptr) {
       inputs = outputs;
       outputs = (outputs == &tensors0) ? &tensors1 : &tensors0;
     }
+    const uint64_t t_loop_end = GetNowNs();
+    g_total_gap_time_ns += (t_before_process - t_loop_start) + (t_before_next - t_after_process) + (t_loop_end - t_after_next);
+  }
+  ++g_execute_call_count;
+  if (g_execute_call_count % 10 == 0) {
+    const double process_us = static_cast<double>(g_total_process_time_ns) / 1000.0;
+    const double next_point_us = static_cast<double>(g_total_next_point_time_ns) / 1000.0;
+    const double gap_us = static_cast<double>(g_total_gap_time_ns) / 1000.0;
+    GELOGE(ge::FAILED, "JitExecutor::Execute called %lu times, ProcessAndExecuteGraphAsync total: %.3f us, NextPoint total: %.3f us, gap total: %.3f us",
+           g_execute_call_count, process_us, next_point_us, gap_us);
+    g_total_process_time_ns = 0;
+    g_total_next_point_time_ns = 0;
+    g_total_gap_time_ns = 0;
   }
   return SUCCESS;
 }
