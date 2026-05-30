@@ -11,8 +11,63 @@
 #include "graph/build/stream/dag_adapter.h"
 #include "framework/common/debug/ge_log.h"
 #include "common/checker.h"
+#include <algorithm>
+#include <cstdlib>
+#include <sstream>
+#include <vector>
 
 namespace minidag {
+
+namespace {
+// 从环境变量解析模糊过滤关键词列表（逗号分隔，不区分大小写）
+// 环境变量：MINIDAG_STREAM_FILTER_KEYWORDS，例如："matmul,conv,softmax"
+// 如果未设置或为空，返回空列表，不进行过滤
+std::vector<std::string> ParseFilterKeywords() {
+  const char *env = std::getenv("MINIDAG_STREAM_FILTER_KEYWORDS");
+  if (env == nullptr || env[0] == '\0') {
+    return {};
+  }
+
+  std::vector<std::string> keywords;
+  std::stringstream ss(env);
+  std::string token;
+  while (std::getline(ss, token, ',')) {
+    // 去除首尾空格
+    size_t start = token.find_first_not_of(" \t\r\n");
+    size_t end = token.find_last_not_of(" \t\r\n");
+    if (start != std::string::npos) {
+      std::string trimmed = token.substr(start, end - start + 1);
+      // 转为小写存储
+      std::transform(trimmed.begin(), trimmed.end(), trimmed.begin(), ::tolower);
+      if (!trimmed.empty()) {
+        keywords.push_back(std::move(trimmed));
+      }
+    }
+  }
+
+  if (!keywords.empty()) {
+    GELOGI("MINIDAG_STREAM_FILTER_KEYWORDS parsed, keywords count=%zu", keywords.size());
+  }
+  return keywords;
+}
+
+// 检查节点名称是否匹配任一过滤关键词（不区分大小写）
+bool MatchesFilterKeywords(const std::string &node_name,
+                          const std::vector<std::string> &keywords) {
+  if (keywords.empty()) {
+    return false;
+  }
+  std::string name_lower = node_name;
+  std::transform(name_lower.begin(), name_lower.end(), name_lower.begin(), ::tolower);
+  for (const auto &kw : keywords) {
+    if (name_lower.find(kw) != std::string::npos) {
+      return true;
+    }
+  }
+  return false;
+}
+}  // anony
+
 ge::graphStatus DAGAdapter::ToGEStatus(graphStatus status) {
   switch (status) {
     case graphStatus::SUCCESS:
@@ -190,6 +245,9 @@ ge::graphStatus DAGAdapter::RefreshStreamIdsToGE(
   int64_t skip_count = 0;
   int64_t filtered_count = 0;
 
+  // 环境变量过滤：跳过名称匹配 MINIDAG_STREAM_FILTER_KEYWORDS 的节点（不区分大小写）
+ 	static const auto filter_keywords = ParseFilterKeywords();
+
   for (const auto &dag_node : dag.GetAllNodes()) {
     // 通过节点名称查找GE GNode
     ge::AscendString node_name(dag_node->GetName().c_str());
@@ -211,6 +269,14 @@ ge::graphStatus DAGAdapter::RefreshStreamIdsToGE(
     std::string type_str(node_type.GetString());
     if (type_str == "Data" || type_str == "NetOutput") {
       GELOGD("Skip Data/NetOutput node: %s", dag_node->GetName().c_str());
+      ++filtered_count;
+      continue;
+    }
+
+    // 环境变量过滤：跳过名称匹配关键词的节点
+    std::string node_name_str(dag_node->GetName().c_str());
+    if (MatchesFilterKeywords(node_name_str, filter_keywords)) {
+      GELOGD("Skip node by env filter keywords: %s", dag_node->GetName().c_str());
       ++filtered_count;
       continue;
     }
