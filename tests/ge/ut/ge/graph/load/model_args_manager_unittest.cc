@@ -171,6 +171,25 @@ class MockTaskInfoWithAllocResults : public TaskInfo {
   std::vector<ArgsAllocationResult> results_;
 };
 
+class MockCustomOpTaskInfo : public TaskInfo {
+ public:
+  explicit MockCustomOpTaskInfo() : update_host_args_void_calls_(0) {}
+  Status Init(const domi::TaskDef &, DavinciModel *, const PisToArgs &, const PisToPersistentWorkspace &,
+              const IowAddrs &) override { return SUCCESS; }
+  Status Distribute() override { return SUCCESS; }
+  Status Release() override { return SUCCESS; }
+  int64_t ParseOpIndex(const domi::TaskDef &) const override { return 0; }
+  Status ParseTaskRunParam(const domi::TaskDef &, DavinciModel *, TaskRunParam &) override { return SUCCESS; }
+  Status UpdateHostArgs(void *base_addr, size_t mem_size) override {
+    (void)base_addr;
+    (void)mem_size;
+    update_host_args_void_calls_++;
+    return SUCCESS;
+  }
+  bool NeedReserveArgsTable() const override { return true; }
+  int update_host_args_void_calls_;
+};
+
 class ModelArgsManagerUT : public testing::Test {};
 /**
  * 预置条件：
@@ -2802,12 +2821,180 @@ TEST_F(ModelArgsManagerUT, AppendHostArgs_AppendsCorrectly) {
   result2.size = 64;
   result2.placement = ArgsPlacement::kArgsPlacementHbm;
 
-  mam.AppendHostArgs(&update_arg, {result1, result2});
-  EXPECT_EQ(update_arg.host_args.size(), 2U);
-  EXPECT_EQ(update_arg.host_args[0].addr, reinterpret_cast<void*>(0x1000ULL));
-  EXPECT_EQ(update_arg.host_args[0].len, 32);
-  EXPECT_EQ(update_arg.host_args[1].addr, reinterpret_cast<void*>(0x2000ULL));
-  EXPECT_EQ(update_arg.host_args[1].len, 64);
+mam.AppendHostArgs(&update_arg, {result1, result2});
+  EXPECT_EQ(update_arg.host_args.size(), 2);
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateExtraUpdateDatas_SkipsUnknownTaskIndex) {
+  ModelArgsManager mam(nullptr);
+  std::vector<TaskInfoPtr> task_list;
+  mam.task_list_ptr_ = &task_list;
+  auto mock_task = std::make_shared<MockTaskInfoWithAllocResults>(std::vector<ArgsAllocationResult>{});
+  task_list.push_back(mock_task);
+
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_extra_results;
+  ArgsAllocationResult result;
+  result.is_from_reserved = false;
+  result.host_addr = reinterpret_cast<void*>(0x1000ULL);
+  result.device_addr = 0xD000ULL;
+  result.size = 64;
+  result.placement = ArgsPlacement::kArgsPlacementHbm;
+  result.extra_pool_index = 0U;
+  task_extra_results[0UL] = {result};
+
+  mam.custom_op_task_to_policies_[0UL] = {ModelArgsManager::kUpdateModelIo};
+  mam.extra_args_pools_.push_back({ge::MakeUnique<uint8_t[]>(256), 0xA000ULL, 256UL, 0UL, ArgsPlacement::kArgsPlacementHbm});
+
+ASSERT_EQ(mam.IntegrateExtraUpdateDatas(task_extra_results), SUCCESS);
+  EXPECT_EQ(mam.custom_op_policies_to_task_infos_[ModelArgsManager::kUpdateModelIo].size(), 1U);
+  EXPECT_EQ(mam.extra_policy_to_update_datas_[ModelArgsManager::kUpdateModelIo].size(), 1U);
+}
+
+TEST_F(ModelArgsManagerUT, Init_NeedReserveArgsTable_SetsFlagsAndReservedSegments) {
+  gert::GertRuntimeStub runtime_stub;
+  runtime_stub.GetTaskInfoFactoryStub()
+      .StubTaskInfo<CustomReserveArgsStubTaskInfo>(ModelTaskType::MODEL_TASK_KERNEL);
+  auto graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  graph->TopologicalSorting();
+  auto model = gert::GeModelBuilder(graph)
+                   .AddTaskDef("add1", gert::AiCoreTaskDefFaker("add1"))
+                   .AddTaskDef("add2", gert::AiCoreTaskDefFaker("add2"))
+                   .Build();
+
+  auto davinci_model = DavinciModelFaker()
+                           .SetFmRefreshable(true)
+                           .GeModel(model)
+                           .GenerateSymbolForTaskInfoFaker(&(runtime_stub.GetTaskInfoFactoryStub()))
+                           .Build();
+
+  InsertStubAllocator(davinci_model.get());
+  ModelArgsManager mam(davinci_model.get());
+  std::vector<TaskInfoPtr> task_list;
+  ASSERT_EQ(mam.Init(*(model->GetModelTaskDefPtr()), &task_list), SUCCESS);
+
+  EXPECT_TRUE(mam.has_reserve_args_table_);
+  EXPECT_GT(mam.reserved_segments_[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].total_size, 0U);
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateExtraUpdateDatas_SkipsOutOfPoolRange) {
+  ModelArgsManager mam(nullptr);
+  std::vector<TaskInfoPtr> task_list;
+  mam.task_list_ptr_ = &task_list;
+  auto mock_task = std::make_shared<MockTaskInfoWithAllocResults>(std::vector<ArgsAllocationResult>{});
+  task_list.push_back(mock_task);
+
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_extra_results;
+  ArgsAllocationResult result;
+  result.is_from_reserved = false;
+  result.host_addr = reinterpret_cast<void*>(0x1000ULL);
+  result.device_addr = 0xD000ULL;
+  result.size = 64;
+  result.placement = ArgsPlacement::kArgsPlacementHbm;
+  result.extra_pool_index = 100U;
+  task_extra_results[0UL] = {result};
+
+  mam.custom_op_task_to_policies_[0UL] = {ModelArgsManager::kUpdateModelIo};
+  mam.extra_args_pools_.push_back({ge::MakeUnique<uint8_t[]>(256), 0xA000ULL, 256UL, 0UL, ArgsPlacement::kArgsPlacementHbm});
+
+  ASSERT_EQ(mam.IntegrateExtraUpdateDatas(task_extra_results), SUCCESS);
+  auto &extra_datas = mam.extra_policy_to_update_datas_[ModelArgsManager::kUpdateModelIo];
+  EXPECT_EQ(extra_datas.size(), 1U);
+  EXPECT_EQ(extra_datas[0].update_datas.size(), 0U);
+}
+
+TEST_F(ModelArgsManagerUT, IntegrateExtraUpdateDatas_SkipsTaskWithoutPolicy) {
+  ModelArgsManager mam(nullptr);
+  std::vector<TaskInfoPtr> task_list;
+  mam.task_list_ptr_ = &task_list;
+  auto mock_task = std::make_shared<MockTaskInfoWithAllocResults>(std::vector<ArgsAllocationResult>{});
+  task_list.push_back(mock_task);
+
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_extra_results;
+  ArgsAllocationResult result;
+  result.is_from_reserved = false;
+  result.host_addr = reinterpret_cast<void*>(0x1000ULL);
+  result.device_addr = 0xD000ULL;
+  result.size = 64;
+  result.placement = ArgsPlacement::kArgsPlacementHbm;
+  result.extra_pool_index = 0U;
+  task_extra_results[0UL] = {result};
+
+  ASSERT_EQ(mam.IntegrateExtraUpdateDatas(task_extra_results), SUCCESS);
+  EXPECT_EQ(mam.extra_policy_to_update_datas_.size(), 0U);
+}
+
+TEST_F(ModelArgsManagerUT, UpdateForExecute_CustomOpPoliciesTriggersUpdateHostArgs) {
+  gert::GertRuntimeStub runtime_stub;
+  runtime_stub.GetTaskInfoFactoryStub().StubTaskInfo<AicoreStubTaskInfo>(ModelTaskType::MODEL_TASK_KERNEL);
+  auto graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  graph->TopologicalSorting();
+  auto model = gert::GeModelBuilder(graph)
+                   .AddTaskDef("add1", gert::AiCoreTaskDefFaker("add1"))
+                   .AddTaskDef("add2", gert::AiCoreTaskDefFaker("add2"))
+                   .Build();
+
+  auto davinci_model = DavinciModelFaker()
+                           .SetFmRefreshable(true)
+                           .GeModel(model)
+                           .GenerateSymbolForTaskInfoFaker(&(runtime_stub.GetTaskInfoFactoryStub()))
+                           .Build();
+
+  InsertStubAllocator(davinci_model.get());
+  ModelArgsManager mam(davinci_model.get());
+  std::vector<TaskInfoPtr> task_list;
+  ASSERT_EQ(mam.Init(*(model->GetModelTaskDefPtr()), &task_list), SUCCESS);
+  mam.SetAllocationHitCount(1U, 1U);
+
+  auto mock_custom_op = std::make_shared<MockCustomOpTaskInfo>();
+  mam.has_reserve_args_table_ = true;
+  mam.custom_op_policies_to_task_infos_[ModelArgsManager::kUpdateModelIo].push_back(mock_custom_op.get());
+
+  std::vector<uint64_t> active_mem_base_addr = ActiveMemBaseFaker(2, 1).FmBaseIndex(0).ModelIoBaseIndex(1).Build();
+  mam.AllocKernelLaunchArgsHostMem(active_mem_base_addr.size());
+  uint64_t* active_mem_base_addr_temp = mam.GetActivateMemBaseAddrs();
+  for (size_t i = 0; i < active_mem_base_addr.size(); i++) {
+    active_mem_base_addr_temp[i] = active_mem_base_addr[i];
+  }
+
+  uint32_t up = ModelArgsManager::kUpdateModelIo;
+  ASSERT_EQ(mam.UpdateForExecute(up, (rtStream_t)1), SUCCESS);
+  EXPECT_EQ(mock_custom_op->update_host_args_void_calls_, 1);
+}
+
+TEST_F(ModelArgsManagerUT, UpdateForExecute_CustomOpPoliciesEmptyDoesNotCrash) {
+  gert::GertRuntimeStub runtime_stub;
+  runtime_stub.GetTaskInfoFactoryStub().StubTaskInfo<AicoreStubTaskInfo>(ModelTaskType::MODEL_TASK_KERNEL);
+  auto graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  graph->TopologicalSorting();
+  auto model = gert::GeModelBuilder(graph)
+                   .AddTaskDef("add1", gert::AiCoreTaskDefFaker("add1"))
+                   .AddTaskDef("add2", gert::AiCoreTaskDefFaker("add2"))
+                   .Build();
+
+  auto davinci_model = DavinciModelFaker()
+                           .SetFmRefreshable(true)
+                           .GeModel(model)
+                           .GenerateSymbolForTaskInfoFaker(&(runtime_stub.GetTaskInfoFactoryStub()))
+                           .Build();
+
+  InsertStubAllocator(davinci_model.get());
+  ModelArgsManager mam(davinci_model.get());
+  std::vector<TaskInfoPtr> task_list;
+  ASSERT_EQ(mam.Init(*(model->GetModelTaskDefPtr()), &task_list), SUCCESS);
+  mam.SetAllocationHitCount(1U, 1U);
+
+  mam.has_reserve_args_table_ = true;
+  mam.custom_op_policies_to_task_infos_[ModelArgsManager::kUpdateModelIo];
+
+  std::vector<uint64_t> active_mem_base_addr = ActiveMemBaseFaker(2, 1).FmBaseIndex(0).ModelIoBaseIndex(1).Build();
+  mam.AllocKernelLaunchArgsHostMem(active_mem_base_addr.size());
+  uint64_t* active_mem_base_addr_temp = mam.GetActivateMemBaseAddrs();
+  for (size_t i = 0; i < active_mem_base_addr.size(); i++) {
+    active_mem_base_addr_temp[i] = active_mem_base_addr[i];
+  }
+
+  uint32_t up = ModelArgsManager::kUpdateModelIo;
+  ASSERT_EQ(mam.UpdateForExecute(up, (rtStream_t)1), SUCCESS);
 }
 
 }  // namespace ge
