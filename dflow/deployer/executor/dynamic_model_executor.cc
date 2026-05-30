@@ -1244,7 +1244,7 @@ Status DynamicModelExecutor::ParseModelOutputToTensorDesc(const aclTensorDesc *a
 
 Status DynamicModelExecutor::GetGlobalStepAddr() {
   int32_t device_id = -1;
-  GE_CHK_RT_RET(aclrtGetDevice(&device_id));
+  DF_CHK_ACL_RET(aclrtGetDevice(&device_id));
   GEEVENT("Current process procedure maybe runtime 2.0. Create global_step memory now.");
   if (is_host_) {
     GELOGI("Alloc global step memory for host cpu model.");

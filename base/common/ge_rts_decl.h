@@ -502,7 +502,7 @@ RTS_API rtError_t rtCmoAddrTaskLaunch(void *cmoAddrInfo, uint64_t destMax, rtCmo
     rtStream_t stm, uint32_t flag);
 #endif
 
-#if !defined(CCE_RUNTIME_RT_FFTS_PLUS_DEFINE_H) && !defined(CCE_RUNTIME_RT_EXTERNAL_FFTS_DEFINE_H)
+#ifndef CCE_RUNTIME_RT_EXTERNAL_FFTS_DEFINE_H
 #include "rt_external_ffts_define.h"
 #endif
 
