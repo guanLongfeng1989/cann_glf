@@ -184,7 +184,8 @@ std::string BuildFallbackPythonPath(const std::string &loader_library_path) {
   return JoinColonList(python_paths);
 }
 
-std::string BuildFallbackCommand(const std::string &python_command, const std::string &python_path) {
+// std::string BuildFallbackCommand(const std::string &python_command, const std::string &python_path) {
+std::string BuildFallbackCommand(const std::string &python_command) {
   std::string command;
   // if (!python_path.empty()) {
   //   command += std::string(python_pass_artifact::kPythonPathEnvName) + "=" + ShellQuote(python_path) + " ";
@@ -218,7 +219,8 @@ bool RunFallbackCodegenViaSubprocess(const PythonRuntimeKey &runtime_key, const 
   }
 
   const auto python_path = BuildFallbackPythonPath(loader_library_path);
-  const auto command = BuildFallbackCommand(python_command, python_path);
+  // const auto command = BuildFallbackCommand(python_command, python_path);
+  const auto command = BuildFallbackCommand(python_command);
   std::string output;
   GELOGI("Run python pass fallback codegen with command[%s].", python_command.c_str());
   if (!ReadCommandOutput(command, output)) {
