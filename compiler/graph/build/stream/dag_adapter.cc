@@ -14,9 +14,14 @@
 #include "graph/utils/node_adapter.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/ge_common/ge_types.h"
+#include <algorithm>
+#include <cstdlib>
+#include <sstream>
+#include <vector>
 
 namespace ge {
 namespace {
+
 bool IsAivNode(const NodePtr &node) {
   std::string core_type;
   const auto op_desc = node->GetOpDesc();
@@ -41,7 +46,50 @@ bool IsAicNode(const NodePtr &node) {
   }
   return false;
 }
+
+std::vector<std::string> ParseFilterKeywords() {
+  const char *env = std::getenv("MINIDAG_STREAM_FILTER_KEYWORDS");
+  if (env == nullptr || env[0] == '\0') {
+    return {};
+  }
+
+  std::vector<std::string> keywords;
+  std::stringstream ss(env);
+  std::string token;
+  while (std::getline(ss, token, ',')) {
+    size_t start = token.find_first_not_of(" \t\r\n");
+    size_t end = token.find_last_not_of(" \t\r\n");
+    if (start != std::string::npos) {
+      std::string trimmed = token.substr(start, end - start + 1);
+      std::transform(trimmed.begin(), trimmed.end(), trimmed.begin(), ::tolower);
+      if (!trimmed.empty()) {
+        keywords.push_back(std::move(trimmed));
+      }
+    }
+  }
+
+  if (!keywords.empty()) {
+    GELOGI("MINIDAG_STREAM_FILTER_KEYWORDS parsed, keywords count=%zu", keywords.size());
+  }
+  return keywords;
 }
+
+bool MatchesFilterKeywords(const std::string &node_name,
+                          const std::vector<std::string> &keywords) {
+  if (keywords.empty()) {
+    return false;
+  }
+  std::string name_lower = node_name;
+  std::transform(name_lower.begin(), name_lower.end(), name_lower.begin(), ::tolower);
+  for (const auto &kw : keywords) {
+    if (name_lower.find(kw) != std::string::npos) {
+      return true;
+    }
+  }
+  return false;
+}
+}  // namespace
+
 graphStatus DAGAdapter::ToGEStatus(minidag::graphStatus status) {
   switch (status) {
     case minidag::graphStatus::SUCCESS:
@@ -59,33 +107,30 @@ graphStatus DAGAdapter::ToGEStatus(minidag::graphStatus status) {
 }
 
 graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
-                                         std::shared_ptr<minidag::DAGGraph> &dag) {
+                                    std::shared_ptr<minidag::DAGGraph> &dag) {
   if (ge_graph == nullptr) {
     GELOGE(GRAPH_FAILED, "FromGEGraph failed: ge_graph is null");
     return GRAPH_FAILED;
   }
 
-  // 1. 获取图名称
   AscendString name;
   GE_ASSERT_SUCCESS(ge_graph->GetName(name), "FromGEGraph failed: GetName returned error");
   GELOGI("FromGEGraph start: graph name=%s", name.GetString());
   dag = std::make_shared<minidag::DAGGraph>(name.GetString());
   GE_ASSERT_NOTNULL(dag, "FromGEGraph failed: create DAGGraph failed");
 
-  // 2. 转换节点（并设置topo_id）
   auto nodes_ret = ConvertNodes(ge_graph, *dag);
   if (nodes_ret != GRAPH_SUCCESS) {
     GELOGE(GRAPH_FAILED, "FromGEGraph failed: ConvertNodes returned %d",
            static_cast<int>(nodes_ret));
-    return nodes_ret;  // 传递 ConvertNodes 错误
+    return nodes_ret;
   }
 
-  // 3. 转换边（数据边和控制边）
   auto edges_ret = ConvertEdges(ge_graph, *dag);
   if (edges_ret != GRAPH_SUCCESS) {
     GELOGE(GRAPH_FAILED, "FromGEGraph failed: ConvertEdges returned %d",
            static_cast<int>(edges_ret));
-    return edges_ret;  // 传递 ConvertEdges 错误
+    return edges_ret;
   }
 
   GELOGI("FromGEGraph done: nodes=%zu, edges=%zu",
@@ -238,8 +283,9 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
   int64_t skip_count = 0;
   int64_t filtered_count = 0;
 
+  static const auto filter_keywords = ParseFilterKeywords();
+
   for (const auto &dag_node : dag.GetAllNodes()) {
-    // 通过节点名称查找GE GNode
     AscendString node_name(dag_node->GetName().c_str());
     auto gnode = ge_graph->FindNodeByName(node_name);
     if (gnode == nullptr) {
@@ -248,7 +294,6 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
       continue;
     }
 
-    // Adapter 层过滤：跳过 Data/NetOutput 类型节点
     AscendString node_type;
     if (gnode->GetType(node_type) != GRAPH_SUCCESS) {
       GELOGW("GetType failed for node %s, treat as unknown type and skip",
@@ -263,6 +308,13 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
       continue;
     }
 
+    std::string node_name_str(dag_node->GetName().c_str());
+    if (MatchesFilterKeywords(node_name_str, filter_keywords)) {
+      GELOGD("Skip node by env filter keywords: %s", dag_node->GetName().c_str());
+      ++filtered_count;
+      continue;
+    }
+
     int64_t stream_id = dag_node->GetStreamId();
     if (stream_id == INVALID_STREAM_ID) {
       GELOGD("Node %s has invalid stream_id, skip", dag_node->GetName().c_str());
@@ -270,7 +322,6 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
       continue;
     }
 
-    // 设置到GE
     auto ret = context.SetStreamId(*gnode, stream_id);
     if (ret != GRAPH_SUCCESS) {
       GE_LOGE("SetStreamId failed for node %s, stream_id=%ld, ret=%d",
@@ -284,4 +335,4 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
           success_count, skip_count, filtered_count);
   return GRAPH_SUCCESS;
 }
-}  // namespace minidag
+}  // namespace ge
