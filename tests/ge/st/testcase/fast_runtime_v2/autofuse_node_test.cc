@@ -84,6 +84,8 @@ ge::ComputeGraphPtr BuildAutofusePartitioncallGraph() {
     auto sg = ToComputeGraph(g);
     sg->SetName("sub_graph");
     sg->SetGraphUnknownFlag(true);
+    ge::AttrUtils::SetInt(sg->FindNode("sub_data0")->GetOpDesc(), ge::ATTR_NAME_PARENT_NODE_INDEX, 0);
+    ge::AttrUtils::SetInt(sg->FindNode("sub_data1")->GetOpDesc(), ge::ATTR_NAME_PARENT_NODE_INDEX, 1);
     return sg;
   }();
 
@@ -107,6 +109,7 @@ ge::ComputeGraphPtr BuildAutofusePartitioncallGraph() {
   auto sub_net_output = sub_graph->FindNode("SubNetOutput");
   sub_net_output->GetOpDesc()->SetSrcName({"fused_graph"});
   sub_net_output->GetOpDesc()->SetSrcIndex({0});
+  ge::AttrUtils::SetInt(sub_net_output->GetOpDesc()->MutableInputDesc(0), ge::ATTR_NAME_PARENT_NODE_INDEX, 0);
 
   auto data0 = main_graph->FindNode("data0");
   SetNoStorage(data0->GetOpDesc(), FORMAT_NCHW, DT_FLOAT, {-1, -1});
