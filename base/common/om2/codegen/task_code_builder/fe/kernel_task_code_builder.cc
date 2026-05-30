@@ -388,7 +388,9 @@ Status KernelTaskCodeBuilder::BuildLaunchSemantic(const TaskSemanticContributeCo
   std::string kernel_name;
   GE_ASSERT_SUCCESS(ResolveKernelName(semantic_, context.op_desc, context.task_def, kernel_name));
   std::string func_handle_key;
-  if (IsAicpuTask(semantic_) || IsCustAicpuTask(semantic_)) {
+  if (is_separately_clean_task_) {
+    (void)AttrUtils::GetStr(context.op_desc, ATOMIC_ATTR_TBE_KERNEL_NAME, func_handle_key);
+  } else if (IsAicpuTask(semantic_) || IsCustAicpuTask(semantic_)) {
     func_handle_key = context.op_desc->GetType() + kernel_name;
   } else if (IsAllKernelTask(semantic_)) {
     func_handle_key = kernel_name + "#" + std::to_string(semantic_.tiling_key);
@@ -575,11 +577,6 @@ Status KernelTaskCodeBuilder::CheckTaskSupport() const {
   if (is_soft_sync_op_) {
     REPORT_INNER_ERR_MSG("E19999", "Unsupported scenario for dfx.");
     GELOGE(FAILED, "Unsupported scenario for static_to_dynamic_softsync_op.");
-    return FAILED;
-  }
-  if (is_separately_clean_task_) {
-    REPORT_INNER_ERR_MSG("E19999", "Unsupported scenario for dfx.");
-    GELOGE(FAILED, "Unsupported scenario for atomic clean task.");
     return FAILED;
   }
   if (is_blocking_aicpu_op_) {
