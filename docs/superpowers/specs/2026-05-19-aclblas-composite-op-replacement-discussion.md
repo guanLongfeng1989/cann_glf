@@ -1,4 +1,4 @@
-# aclblas 组合算子替换方案 - 与 aclnn SE 讨论文档
+# aclblas 组合算子替换方案
 
 ## 依赖说明
 
@@ -173,6 +173,71 @@ if (workspace) aclrtFree(workspace);
 aclrtFree(dA); aclrtFree(dB); aclrtFree(dC); aclrtFree(dOut);
 ```
 
+#### 原地计算支持（tensorOut == tensorC）
+
+默认流水线（Matmul → Muls(α) → Muls(β) → Add）**不支持 beta != 0 时的原地计算**，因为 Matmul 会先覆写 C 缓冲区，导致后续 Muls(β) 无法读取原始 C 值。
+
+**解决方案：调整执行顺序**，先做 `beta * C`（此时 C 仍为原始值），再用临时缓冲区计算 `A * B`，最后累加回 C。
+
+```cpp
+// 原地计算（C 同时作为输入和输出），beta != 0 场景
+// 流水线: InplaceMuls(β*C) → Matmul(A*B→temp) → InplaceMuls(α*temp) → InplaceAdd(C+temp→C)
+// 无需单独的 dOut，仅需 dA + dB + dC + dTemp 四个缓冲区
+
+void *dA = nullptr, *dB = nullptr, *dC = nullptr, *dTemp = nullptr;
+aclrtMalloc(&dA, m * k * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dB, k * n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+aclrtMalloc(&dC, m * n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);  // C = 输入 + 输出
+aclrtMalloc(&dTemp, m * n * sizeof(aclFloat16), ACL_MEM_MALLOC_HUGE_FIRST);
+
+aclTensor *tensorA    = aclCreateTensor(shapeA, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeA, 2, dA);
+aclTensor *tensorB    = aclCreateTensor(shapeB, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeB, 2, dB);
+aclTensor *tensorC    = aclCreateTensor(shapeOut, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeOut, 2, dC);
+aclTensor *tensorTemp = aclCreateTensor(shapeOut, 2, dtype, nullptr, 0, ACL_FORMAT_ND, shapeOut, 2, dTemp);
+
+aclScalar *sAlpha = aclCreateScalar(&hAlpha, ACL_FLOAT);
+aclScalar *sBeta  = aclCreateScalar(&hBeta, ACL_FLOAT);
+float oneVal = 1.0f;
+aclScalar *sOne = aclCreateScalar(&oneVal, ACL_FLOAT);
+
+bool hasAlpha = (hAlpha != 1.0f);
+bool hasBeta  = (hBeta != 0.0f);
+
+// ========== Phase 1: GetWorkspaceSize for ALL ops ==========
+aclOpExecutor *execBetaMuls = nullptr, *execMatmul = nullptr;
+aclOpExecutor *execAlphaMuls = nullptr, *execAdd = nullptr;
+uint64_t wsBetaMuls = 0, wsMatmul = 0, wsAlphaMuls = 0, wsAdd = 0;
+
+if (hasBeta)
+    aclnnInplaceMulsGetWorkspaceSize(tensorC, sBeta, &wsBetaMuls, &execBetaMuls);  // β*C FIRST
+
+aclnnMatmulGetWorkspaceSize(tensorA, tensorB, tensorTemp, 0, &wsMatmul, &execMatmul);  // A*B→temp
+
+if (hasAlpha)
+    aclnnInplaceMulsGetWorkspaceSize(tensorTemp, sAlpha, &wsAlphaMuls, &execAlphaMuls);  // α*temp
+
+aclnnInplaceAddGetWorkspaceSize(tensorC, tensorTemp, sOne, &wsAdd, &execAdd);  // C+temp→C
+
+// ========== Phase 2: Execute ==========
+void *workspace = nullptr;
+uint64_t maxWs = wsBetaMuls;
+if (wsMatmul > maxWs) maxWs = wsMatmul;
+if (wsAlphaMuls > maxWs) maxWs = wsAlphaMuls;
+if (wsAdd > maxWs) maxWs = wsAdd;
+if (maxWs > 0) aclrtMalloc(&workspace, maxWs, ACL_MEM_MALLOC_HUGE_FIRST);
+
+// 关键：Muls(beta*C) 必须在 Matmul 之前执行
+if (execBetaMuls)   aclnnInplaceMuls(workspace, wsBetaMuls, execBetaMuls, stream);
+aclnnMatmul(workspace, wsMatmul, execMatmul, stream);
+if (execAlphaMuls)  aclnnInplaceMuls(workspace, wsAlphaMuls, execAlphaMuls, stream);
+aclnnInplaceAdd(workspace, wsAdd, execAdd, stream);
+aclrtSynchronizeStream(stream);
+
+// 结果在 dC 中
+```
+
+> **beta = 0 优化路径**：无需 dTemp，直接 `Matmul(A*B→C)` 写入 C，再 `InplaceMuls(C, α)` 原地乘 alpha，零额外缓冲区。
+
 ### 替换方案详情
 
 #### alpha/beta 映射
@@ -280,10 +345,6 @@ aclScalar *sAlpha = aclCreateScalar(&hAlpha, ACL_FLOAT);
 - **alpha/beta 映射**: aclFloat16 设备指针 → host float aclScalar
 - **trans/NZ/兼容性/约束**: 同 aclblasGemmEx
 - **差异项**: 与 aclblasGemmEx 相同，无需单独特化接口
-
-### 待 SE 确认事项
-
-无特殊事项
 
 ---
 
@@ -464,7 +525,7 @@ aclDestroyScalar(sOne);
 | 新增参数 | 无 | scale/offset/groupSize |
 | bias 处理 | 通过 C 输入 | tensorBias 或组合 Add |
 
-### 待 SE 确认事项
+### 待确认事项
 
 1. ~~scale 参数如何配置（无量化场景）？~~ **已验证**：纯 INT8->INT32 场景 x2Scale 必填（FLOAT32=[1], value=1.0），其他 scale/offset 为 nullptr，groupSize=0
 2. ~~transposeX bool 参数语义确认~~ **已验证**：`false` = 不转置，`true` = 转置，与 ACL_TRANS_T 对应 true
@@ -646,7 +707,7 @@ aclrtFree(dA); aclrtFree(dX); aclrtFree(dY); aclrtFree(dOut);
 | 维度处理 | 1D 向量 | 2D 列矩阵（unsqueeze） |
 | incx/incy | 支持（但仅支持1/-1） | 不支持，仅连续 Tensor |
 
-### 待 SE 确认事项
+### 待确认事项
 
 1. incx 非连续（如 -1）如何处理？
 2. unsqueeze 维度变换性能开销？
@@ -716,7 +777,7 @@ aclScalar *sAlpha = aclCreateScalar(&hAlpha, ACL_FLOAT);
 - **alpha/beta 映射**: aclFloat16 设备指针 → host float aclScalar
 - **其余**: 同 aclblasGemvEx
 
-### 待 SE 确认事项
+### 待确认事项
 
 无特殊事项
 
@@ -855,7 +916,7 @@ INT8 block=32，需 TransData
 #### 向量处理
 同 aclblasGemvEx，INT8 输入 INT32 输出
 
-### 待 SE 确认事项
+### 待确认事项
 
 1. ~~scale 参数如何配置？~~ **已验证**：同 aclblasS8gemm，x2Scale 必填（FLOAT32=[1], value=1.0）
 2. ~~transposeX bool 参数语义~~ **已验证**：`false` = 不转置，`true` = 转置
@@ -961,7 +1022,7 @@ aclrtFree(workspace);
 | 开销 | Handle 创建一次 | 每次 GetWorkspaceSize ~440ms |
 | 调用方式 | aclopExecWithHandle | 每次重建 executor |
 
-### 待 SE 确认事项
+### 待确认事项
 
 1. executor 缓存输入 C 问题何时修复？
 2. 累加语义替代方案？
@@ -1170,7 +1231,7 @@ Key = shape + types + epilogue + trans flags，避免重复启发式搜索。
 3. **成熟度**：新项目（version 1.0.0），稳定性待验证
 4. **维护成本**：自研内核 vs CANN 官方算子
 
-### 13.8 待 SE 确认事项（ops-blas 方案）
+### 13.8 待确认事项（ops-blas 方案）
 
 1. ops-blas 库的编译集成方式与依赖管理？
 2. GEMV 场景是否计划新增专用接口？
@@ -1198,7 +1259,7 @@ Key = shape + types + epilogue + trans flags，避免重复启发式搜索。
 
 ---
 
-## 待 SE 确认事项汇总
+## 待确认事项汇总
 
 ### 性能相关
 1. ~~aclnnMatmul 性能是否等价 aclblas（单算子 vs 组合方案）？~~ **待实测**
