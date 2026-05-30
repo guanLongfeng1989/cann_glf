@@ -24,7 +24,7 @@
 #include "graph/utils/attr_utils.h"
 #include "graph/utils/op_desc_utils.h"
 #include "graph/utils/node_utils_ex.h"
-#include "runtime/kernel.h"
+#include "rt_external_kernel.h"
 #include "common/op_tiling/tiling_memcheck.h"
 #include "common/op_tiling/tiling_dfx.h"
 #include "common/opskernel/ops_kernel_info_types.h"

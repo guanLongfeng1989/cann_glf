@@ -29,7 +29,7 @@
 #include "graph/utils/tensor_utils_ex.h"
 #include "memory_app_type_classifier.h"
 #include "model_args_layout_planner.h"
-#include "runtime/mem.h"
+#include "rt_external_mem.h"
 #include "task_args_refresh_type_classifier.h"
 #include "task_node_map.h"
 

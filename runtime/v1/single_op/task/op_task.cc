@@ -26,11 +26,11 @@
 #include "runtime/subscriber/global_profiler.h"
 #include "common/checker.h"
 #include "common/dump/kernel_tracing_utils.h"
-#include "runtime/kernel.h"
+#include "rt_external_kernel.h"
 #include "common/aclrt_malloc_helper.h"
 #include "common/dump/dump_utils.h"
 #include "common/error_tracking/error_tracking.h"
-
+#include "rt_external_kernel.h"
 
 namespace ge {
 namespace {

@@ -24,6 +24,7 @@
 #include "common/profiling_definitions.h"
 #include "common/checker.h"
 #include "graph_metadef/common/ge_common/util.h"
+#include "common/ge_rts_decl.h"
 
 namespace ge {
 namespace hybrid {

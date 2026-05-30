@@ -194,13 +194,13 @@ Status NodeDoneCallback::DumpDynamicNode() {
                      : kDefaultTimeOut;
   const auto rt_ret = aclrtSynchronizeStreamWithTimeout(stream, timeout);
   if (rt_ret == ACL_ERROR_RT_STREAM_SYNC_TIMEOUT) {
-    GELOGE(rt_ret, "[Invoke][rtStreamSynchronizeWithTimeout] failed, ret:%d.", rt_ret);
-    REPORT_INNER_ERR_MSG("E19999", "rtStreamSynchronizeWithTimeout failed, ret:%d.", rt_ret);
+    GELOGE(rt_ret, "[Invoke][aclrtSynchronizeStreamWithTimeout] failed, ret:%d.", rt_ret);
+    REPORT_INNER_ERR_MSG("E19999", "aclrtSynchronizeStreamWithTimeout failed, ret:%d.", rt_ret);
     return FAILED;
   }
   if (rt_ret != RT_ERROR_NONE) {
     GELOGE(RT_FAILED, "[Call][RtStreamSynchronize] failed, ret = %d.", rt_ret);
-    REPORT_INNER_ERR_MSG("E19999", "call rtStreamSynchronize failed, ret = %d.", rt_ret);
+    REPORT_INNER_ERR_MSG("E19999", "call aclrtSynchronizeStream failed, ret = %d.", rt_ret);
     return static_cast<uint32_t>(rt_ret);
   }
   return SUCCESS;

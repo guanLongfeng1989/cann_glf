@@ -15,7 +15,7 @@
 
 #include "graph/manager/mem_manager.h"
 #include "hybrid/common/npu_memory_allocator.h"
-#include "runtime/stream.h"
+#include "rt_external_stream.h"
 #include "acl/acl_rt.h"
 
 namespace ge {

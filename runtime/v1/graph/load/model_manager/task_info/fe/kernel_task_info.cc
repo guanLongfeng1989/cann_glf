@@ -27,7 +27,7 @@
 #include "common/op_tiling/tiling_memcheck.h"
 #include "common/op_tiling/tiling_dfx.h"
 #include "common/dump/dump_utils.h"
-#include "runtime/kernel.h"
+#include "rt_external_kernel.h"
 #include "register/op_tiling_registry.h"
 #include "adump_pub.h"
 #include "acl/acl_rt.h"

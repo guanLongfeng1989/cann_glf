@@ -66,6 +66,7 @@ set(rts_engine_include
     ${CMAKE_CURRENT_SOURCE_DIR}/..
     ${CMAKE_BINARY_DIR}/proto/rts_engine_proto
     ${AIR_CODE_DIR}/inc
+    ${AIR_CODE_DIR}/base
     ${AIR_CODE_DIR}/compiler/engines/rts_engine/ops_kernel_store/op
 )
 
