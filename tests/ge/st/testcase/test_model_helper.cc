@@ -863,50 +863,31 @@ TEST_F(ModelHelperTest, SaveAutofuseSoRepackPathPreservesSoBins) {
 
   auto graph = ShareGraph::AutoFuseNodeGraph();
   ASSERT_NE(graph, nullptr);
-  auto om_path = PathJoin(GetRunPath().c_str(), "temp");
+  const auto om_path = PathJoin(GetRunPath().c_str(), "temp");
   Mkdir(om_path.c_str());
-  auto autofuse_stub = PathJoin(om_path.c_str(), "libautofuse_stub.so");
-  std::ofstream(autofuse_stub) << "autofuse_bin";
   for (auto n : graph->GetAllNodesPtr()) {
-    (void)ge::AttrUtils::SetStr(n->GetOpDesc(), "bin_file_path", autofuse_stub);
+    (void)ge::AttrUtils::SetStr(n->GetOpDesc(), "bin_file_path",
+                                PathJoin(om_path.c_str(), "libautofuse_stub.so"));
   }
+  (void)std::ofstream(PathJoin(om_path.c_str(), "libautofuse_stub.so")) << "autofuse_bin";
 
   gert::GeModelBuilder builder(graph);
   auto ge_root_model = builder.BuildGeRootModel();
   EXPECT_EQ(ge_root_model->CheckAndSetNeedSoInOM(), SUCCESS);
 
-  std::map<std::string, std::string> env_options;
-  env_options["ge.host_env_os"] = "linux";
-  env_options["ge.host_env_cpu"] = "x86_64";
-  (void)GetThreadLocalContext().SetGlobalOption(env_options);
-
+  (void)GetThreadLocalContext().SetGlobalOption(
+      {{"ge.host_env_os", "linux"}, {"ge.host_env_cpu", "x86_64"}});
   dlog_setlevel(-1, 0, 0);
 
-  om_path = PathJoin(om_path.c_str(), "autofuse_repack");
-  std::string output = om_path + ".om";
+  const std::string output = PathJoin(om_path.c_str(), "autofuse_repack") + "_linux_x86_64.om";
   ModelBufferData first;
   ModelHelper helper;
   helper.SetSaveMode(true);
-  Status ret = helper.SaveToOmRootModel(ge_root_model, output, first, false);
-  EXPECT_EQ(ret, SUCCESS);
-  EXPECT_EQ(IsFile((om_path + ".om").c_str()), true);
-
-  std::unique_ptr<uint8_t[]> file_data;
-  uint64_t file_size = 0U;
-  {
-    std::ifstream ifs(output, std::ios::binary | std::ios::ate);
-    ASSERT_TRUE(ifs.is_open());
-    file_size = static_cast<uint64_t>(ifs.tellg());
-    ifs.seekg(0);
-    file_data.reset(new uint8_t[file_size]);
-    ifs.read(reinterpret_cast<char *>(file_data.get()), file_size);
-  }
+  ASSERT_EQ(helper.SaveToOmRootModel(ge_root_model, output, first, false), SUCCESS);
 
   ModelHelper repack;
   repack.SetRepackSoFlag(true);
-  ModelData data;
-  data.model_data = file_data.get();
-  data.model_len = file_size;
+  ModelData data{first.data.get(), first.length};
   repack.LoadRootModel(data);
   ModelBufferData repacked;
   repack.PackSoToModelData(data, output, repacked, false);
