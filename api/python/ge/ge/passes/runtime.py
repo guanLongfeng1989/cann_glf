@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# -----------------------------------------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# -----------------------------------------------------------------------------------------------------------
+
+"""Runtime for GE Python pass bridge/native artifact set."""
+
+import hashlib
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import sysconfig
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional, Tuple
+
+from ._log import get_logger
+from ._artifact_utils import BRIDGE_ABI_VERSION
+from ._artifact_utils import PythonPassArtifact
+from ._artifact_utils import cache_artifact_dir
+from ._artifact_utils import codegen_root
+from ._artifact_utils import current_platform_tag
+from ._artifact_utils import current_python_tag
+from ._artifact_utils import find_cached_artifact
+
+_LOG = get_logger()
+
+
+@dataclass(frozen=True)
+class PythonBuildInfo:
+    tag: str
+    executable: str
+    version: str
+    include_dir: Path
+    library: Optional[Path]
+    pybind_include: Optional[Path]
+
+
+@dataclass(frozen=True)
+class _BuildInputs:
+    config: dict
+    root: Path
+    src_dir: Path
+    include_dir: Path
+
+
+@dataclass(frozen=True)
+class _CompiledArtifactSet:
+    bridge_path: Path
+    native_path: Path
+    python_info: PythonBuildInfo
+
+
+def _query_current_python_build_info() -> Optional[PythonBuildInfo]:
+    try:
+        import pybind11
+        pybind_include = Path(pybind11.get_include())
+        if not pybind_include.is_dir():
+            pybind_include = None
+    except Exception:
+        pybind_include = None
+
+    version = sysconfig.get_config_var("VERSION") or f"{sys.version_info.major}.{sys.version_info.minor}"
+    libdir = sysconfig.get_config_var("LIBDIR") or ""
+    candidates = [
+        sysconfig.get_config_var("LDLIBRARY"),
+        sysconfig.get_config_var("INSTSONAME"),
+        sysconfig.get_config_var("LIBRARY"),
+        f"libpython{version}.so.1.0" if version else "",
+        f"libpython{version}.so" if version else "",
+    ]
+    seen: List[str] = []
+    for candidate in candidates:
+        if candidate and candidate not in seen:
+            seen.append(candidate)
+    matches = [
+        Path(libdir) / item for item in seen
+        if libdir and (Path(libdir) / item).exists()
+    ]
+    shared = next((item for item in matches if ".so" in item.name), None)
+    library = shared or (matches[0] if matches else None)
+
+    include_dir = Path(sysconfig.get_path("include") or sysconfig.get_config_var("INCLUDEPY") or "")
+    if not include_dir.is_dir():
+        return None
+    if library is not None and not library.is_file():
+        library = None
+    return PythonBuildInfo(
+        tag=current_python_tag(),
+        executable=sys.executable,
+        version=sys.version.split()[0],
+        include_dir=include_dir,
+        library=library,
+        pybind_include=pybind_include,
+    )
+
+
+def _compute_sources_hash(src_dir: Path, include_dir: Path) -> str:
+    hasher = hashlib.sha256()
+    paths = sorted(
+        list(src_dir.rglob("*")) + list(include_dir.rglob("*")),
+        key=lambda item: item.relative_to(src_dir.parent).as_posix(),
+    )
+    for path in paths:
+        if not path.is_file():
+            continue
+        rel_path = path.relative_to(src_dir.parent).as_posix()
+        hasher.update(rel_path.encode("utf-8"))
+        hasher.update(b"\0")
+        hasher.update(path.read_bytes())
+        hasher.update(b"\0")
+    return f"sha256:{hasher.hexdigest()}"
+
+
+def _resolve_build_inputs() -> Optional[_BuildInputs]:
+    root = codegen_root()
+    config_path = root / "build_config.json"
+    src_dir = root / "src"
+    include_dir = root / "include"
+    if not config_path.is_file() or not src_dir.is_dir() or not include_dir.is_dir():
+        _LOG.info("Fallback codegen config or src or include not exist.")
+        return None
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        _LOG.info("Fallback codegen config[%s] load failed.", config_path)
+        return None
+
+    declared_hash = config.get("sources_hash", "")
+    if declared_hash:
+        actual_hash = _compute_sources_hash(src_dir, include_dir)
+        if declared_hash != actual_hash:
+            _LOG.warning("Fallback codegen sources hash mismatch, declared[%s], actual[%s].",
+                         declared_hash, actual_hash)
+            return None
+    return _BuildInputs(config=config, root=root, src_dir=src_dir, include_dir=include_dir)
+
+
+def _resolve_cann_paths_from_root(root: Path) -> Optional[Tuple[Path, Path, Path]]:
+    if not root.is_dir():
+        return None
+    include_dir = root / "include"
+    lib64_dir = root / "lib64"
+    pkg_inc_dir = root / "pkg_inc"
+    if include_dir.is_dir() and lib64_dir.is_dir() and pkg_inc_dir.is_dir():
+        return include_dir, lib64_dir, pkg_inc_dir
+    return None
+
+
+def _resolve_cann_paths() -> Optional[Tuple[Path, Path, Path]]:
+    """
+    1. cann run package structure
+        - xxx/Ascend/cann/ <-- env:ASCEND_HOME_PATH
+            - include/
+            - lib64/
+            - pkg_inc/
+            - python/site-packages/ge/passes/runtime.py
+
+    2. if current Python file is not in the package structure above, you need to source set_env.bash
+       before execution
+    """
+    parent_paths = Path(__file__).resolve().parents
+    if len(parent_paths) > 4:
+        cann_paths = _resolve_cann_paths_from_root(parent_paths[4])
+        if cann_paths is not None:
+            return cann_paths
+
+    cann_root = os.environ.get("ASCEND_HOME_PATH", "").strip()
+    if cann_root:
+        return _resolve_cann_paths_from_root(Path(cann_root))
+    return None
+
+
+def _replace_placeholders(value: str, replacements: Dict[str, str]) -> str:
+    resolved = value
+    for placeholder, replacement in replacements.items():
+        resolved = resolved.replace(placeholder, replacement)
+    return resolved
+
+
+def _resolve_build_config(config: dict, python_info: PythonBuildInfo) -> dict:
+    if python_info.pybind_include is None:
+        raise RuntimeError("Cannot resolve pybind11 include. Please install pybind11 for this Python.")
+    if python_info.library is None:
+        raise RuntimeError("Cannot resolve libpython shared library for current Python.")
+    cann_paths = _resolve_cann_paths()
+    if cann_paths is None:
+        raise RuntimeError("Cannot resolve CANN include/lib64/pkg_inc.")
+    cann_include, cann_lib64, cann_pkg_inc = cann_paths
+    replacements = {
+        "@PYTHON_INCLUDE@": os.fspath(python_info.include_dir),
+        "@PYTHON_LIBRARY@": os.fspath(python_info.library),
+        "@PYTHON_LIBDIR@": os.fspath(python_info.library.parent),
+        "@PYBIND11_INCLUDE@": os.fspath(python_info.pybind_include),
+        "@CANN_INCLUDE_DIR@": os.fspath(cann_include),
+        "@CANN_PKG_INC@": os.fspath(cann_pkg_inc),
+        "@CANN_LIB64@": os.fspath(cann_lib64),
+    }
+
+    def resolve_obj(obj):
+        if isinstance(obj, str):
+            return _replace_placeholders(obj, replacements)
+        if isinstance(obj, list):
+            return [resolve_obj(item) for item in obj]
+        if isinstance(obj, dict):
+            return {key: resolve_obj(value) for key, value in obj.items()}
+        return obj
+
+    return resolve_obj(config)
+
+
+def _run_command(command: List[str]) -> None:
+    completed = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               check=False)
+    if completed.returncode != 0:
+        raise RuntimeError("Command failed: {}\n{}".format(" ".join(command), completed.stdout))
+
+
+def _iter_target_sources(target_name: str, build_inputs: _BuildInputs) -> Iterable[Path]:
+    source_dir = build_inputs.root / "src" / target_name
+    if not source_dir.is_dir():
+        raise RuntimeError(f"Cannot find fallback source dir: {source_dir}")
+    sources = sorted(source_dir.glob("*.cc"))
+    if not sources:
+        raise RuntimeError(f"No fallback sources found under: {source_dir}")
+    yield from sources
+
+
+def _target_include_args(target_config: dict, build_inputs: _BuildInputs) -> List[str]:
+    include_args: List[str] = []
+    for include_dir in target_config.get("include_dirs", []):
+        path = Path(include_dir)
+        if not path.is_absolute():
+            path = build_inputs.root / path
+        include_args.extend(["-I", os.fspath(path)])
+    return include_args
+
+
+def _target_define_args(target_config: dict) -> List[str]:
+    return [f"-D{define}" for define in target_config.get("defines", [])]
+
+
+def _compile_target_objects(target_name: str, target_config: dict,
+                            build_inputs: _BuildInputs, work_dir: Path) -> List[Path]:
+    compiler = os.environ.get("CXX") or "c++"
+    obj_dir = work_dir / f"{target_name}_obj"
+    obj_dir.mkdir(parents=True, exist_ok=True)
+    base_args = (
+        _target_define_args(target_config) +
+        _target_include_args(target_config, build_inputs) +
+        list(target_config.get("compile_options", []))
+    )
+    objects: List[Path] = []
+    for index, source_path in enumerate(_iter_target_sources(target_name, build_inputs)):
+        object_path = obj_dir / f"{index}_{source_path.stem}.o"
+        command = [compiler] + base_args + ["-c", os.fspath(source_path), "-o", os.fspath(object_path)]
+        _run_command(command)
+        objects.append(object_path)
+    return objects
+
+
+def _link_target(target_config: dict, objects: List[Path], work_dir: Path) -> Path:
+    compiler = os.environ.get("CXX") or "c++"
+    output = work_dir / target_config["output"]
+    command = [compiler, "-shared", "-o", os.fspath(output)]
+    command.extend(os.fspath(obj) for obj in objects)
+    for library_dir in target_config.get("library_dirs", []):
+        if library_dir:
+            command.append("-L" + library_dir)
+    command.extend(target_config.get("link_options", []))
+    command.extend(link_library for link_library in target_config.get("link_libraries", []) if link_library)
+    _run_command(command)
+    return output
+
+
+def _build_target(target_name: str, config: dict, build_inputs: _BuildInputs, work_dir: Path) -> Path:
+    targets = config.get("targets", {})
+    target_config = targets.get(target_name)
+    if not isinstance(target_config, dict):
+        raise RuntimeError(f"Missing fallback target config: {target_name}")
+    objects = _compile_target_objects(target_name, target_config, build_inputs, work_dir)
+    return _link_target(target_config, objects, work_dir)
+
+
+def _compile_artifact_set(build_inputs: _BuildInputs, work_dir: Path) -> _CompiledArtifactSet:
+    python_info = _query_current_python_build_info()
+    if python_info is None:
+        raise RuntimeError("Cannot resolve current Python build info.")
+    config = _resolve_build_config(build_inputs.config, python_info)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    bridge_path = _build_target("bridge", config, build_inputs, work_dir)
+    native_path = _build_target("native", config, build_inputs, work_dir)
+    return _CompiledArtifactSet(bridge_path=bridge_path, native_path=native_path, python_info=python_info)
+
+
+def _atomic_publish_file(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(src, dst)
+
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    tmp = path.with_suffix(path.suffix + f".tmp.{os.getpid()}.{secrets.token_hex(4)}")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+def _remove_tree_quietly(path: Path) -> None:
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def _make_unique_work_dir(final_dir: Path) -> Path:
+    return final_dir / f".work.{os.getpid()}.{secrets.token_hex(4)}"
+
+
+def _format_optional_path(path: Optional[Path]) -> str:
+    return os.fspath(path) if path is not None else "not-found"
+
+
+def _build_manifest_json(python_info: PythonBuildInfo) -> bytes:
+    manifest = {
+        "python_tag": current_python_tag(),
+        "python_version": python_info.version,
+        "platform": current_platform_tag(),
+        "bridge_abi": BRIDGE_ABI_VERSION,
+        "build_python": {
+            "executable": python_info.executable,
+            "version": python_info.version,
+            "include": os.fspath(python_info.include_dir),
+            "libpython": _format_optional_path(python_info.library),
+            "pybind11_include": _format_optional_path(python_info.pybind_include),
+            "link_python": True,
+        },
+        "artifacts": {
+            "bridge": "libge_python_pass_bridge.so",
+            "native": "_ge_pass_native.so",
+        },
+    }
+    return (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def run_fallback_codegen() -> Optional[PythonPassArtifact]:
+    final_dir = cache_artifact_dir()
+    if final_dir is None:
+        _LOG.warn("Fallback codegen skipped: cache dir or build config is unavailable.")
+        return None
+    build_inputs = _resolve_build_inputs()
+    if build_inputs is None:
+        _LOG.warn("Fallback codegen skipped: codegen resources are unavailable.")
+        return None
+
+    final_dir.mkdir(parents=True, exist_ok=True)
+    work_dir = _make_unique_work_dir(final_dir)
+    try:
+        compiled = _compile_artifact_set(build_inputs, work_dir)
+        _atomic_publish_file(compiled.bridge_path, final_dir / "libge_python_pass_bridge.so")
+        _atomic_publish_file(compiled.native_path, final_dir / "_ge_pass_native.so")
+        _atomic_write(final_dir / "manifest.json", _build_manifest_json(compiled.python_info))
+    except Exception as err:
+        _LOG.error("Fallback codegen failed: %s", err)
+        return None
+    finally:
+        _remove_tree_quietly(work_dir)
+
+    return find_cached_artifact()
