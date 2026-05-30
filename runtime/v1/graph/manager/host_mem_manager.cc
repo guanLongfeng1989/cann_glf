@@ -26,7 +26,7 @@ Status SharedMemAllocator::Allocate(SharedMemInfo &mem_info) {
   GELOGD("SharedMemAllocator::Malloc host mem size= %zu for devid:[%u].", mem_info.mem_size, device_id);
 
   const int32_t dev_id = static_cast<int32_t>(device_id);
-  GE_CHK_RT_RET(aclrtSetDevice(dev_id));
+  GE_CHK_ACL_RET(aclrtSetDevice(dev_id));
   // DeviceReset before memory finished!
   GE_MAKE_GUARD(not_used_var, [&dev_id]() { GE_CHK_RT(aclrtResetDevice(dev_id)); });
 
