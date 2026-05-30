@@ -193,8 +193,9 @@ Status ProgramGenerator::GenerateMakeFile(Om2CodePrinter &code_printer) {
   const std::string lib_name = model_name + "_om2";
   std::string cmakelists_content = R"(CANN_ROOT ?= $(ASCEND_HOME_PATH)
 USE_STUB_LIB ?= 0
-
-CXX := g++
+OM2_CXX ?= g++
+ 	 
+CXX := $(OM2_CXX)
 TARGET := lib)" + lib_name + R"(.so
 SRC_FILES := )" + model_name + R"(_resources.cpp )" + model_name + R"(_kernel_reg.cpp )" + model_name +
                                      R"(_load_and_run.cpp )" + model_name + R"(_args_manager.cpp
@@ -211,6 +212,9 @@ ifeq ($(USE_STUB_LIB),1)
 LIB_PATH := $(CANN_ROOT)/devlib
 else
 LIB_PATH := $(CANN_ROOT)/lib64
+endif
+ifneq ($(OM2_ACL_RT_LIB_PATH),)
+LIB_PATH := $(OM2_ACL_RT_LIB_PATH)
 endif
 
 LDFLAGS := -shared -L$(LIB_PATH) -Wl,--no-as-needed -lacl_rt -Wl,--as-needed
