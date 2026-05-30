@@ -8,4 +8,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+if (CMAKE_BUILD_TYPE MATCHES GCOV)
+    add_compile_options(-fprofile-update=atomic)
+endif()
+
 add_subdirectory(ut)

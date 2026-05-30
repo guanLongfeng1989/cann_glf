@@ -9,6 +9,9 @@
 # -----------------------------------------------------------------------------------------------------------
 
 include(../cmake/intf_llt_pub.cmake)
+if (CMAKE_BUILD_TYPE MATCHES GCOV)
+    add_compile_options(-fprofile-update=atomic)
+endif()
 if (ENABLE_AICPU_LLT)
     add_subdirectory(cpueng)
 endif()
