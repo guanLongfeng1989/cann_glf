@@ -63,9 +63,6 @@ Status RunPatternFusion(GraphPtr &graph,
                replacement_name.GetString());
         return FAILED;
       }
-      // detector 缓存按 graph 复用，但 ConnectionMatrixImpl::Update 不会向 name_to_index_ 注册
-      // replacement 中的新节点；这里 reset 让下一次 WillCauseCycleIfFuse 用最新拓扑重建 detector。
-      FusionUtils::ResetCycleDetectors();
       // Replace 之后 graph 的 nodes_ 已变，matcher 持有的 target_graph_ 与 idx_2_coordinate_seqs_
       // 都进入 stale 状态：旧节点通过 shared_ptr 续命在 coordinates_sets_ 里，下一次 Initialize
       // 会按 stale 坐标的 owner 链触发对损坏 ComputeGraph 的访问（pattern_matcher.cc:197 SEGV）。
@@ -85,6 +82,16 @@ Status RunPatternFusion(GraphPtr &graph,
                                        pass_name, match_times, effect_times);
     GELOGD("GraphId[%d], GraphFusionPass[%s]: pattern=%s, matched_times=%d, effected_times=%d",
            compute_graph->GetGraphID(), pass_name.c_str(), pattern_name.GetString(), match_times, effect_times);
+  }
+  // 事后兜底（仅 DEBUG 日志级别）：前置 WillCauseCycleIfFuse 是局部判断，万一漏网，这里复用
+  // TopologicalSorting 做全图判环（有环返回非 success），把成环的融合就地拦下并定位到 pass，
+  // 避免带环图流到下游 pass 触发远端 core。release 下不执行，无开销。
+  if (is_changed && IsLogEnable(GE_MODULE_NAME, DLOG_DEBUG)) {
+    const auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph);
+    if ((compute_graph != nullptr) && (compute_graph->TopologicalSorting() != GRAPH_SUCCESS)) {
+      GELOGE(FAILED, "[CycleGuard] Pass[%s] produced a cyclic graph after fusion.", pass_name.c_str());
+      return FAILED;
+    }
   }
   return is_changed ? SUCCESS : NOT_CHANGED;
 }
