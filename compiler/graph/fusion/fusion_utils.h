@@ -33,22 +33,12 @@ class FusionUtils {
 
   static std::map<string, bool> ParseFusionSwitch();
 
-  // 使用detector前后需要重置状态，确保当前detector掌握图的最新状态
-  static void ResetCycleDetectors();
-
-  static CycleDetectorSharedPtr GetOrCreateCycleDetector(const ComputeGraphPtr &curr_graph);
-
+  // 判断把 match_result 命中的节点集合融合成一个节点是否会成环。
+  // 实现为从融合集合的外部后继做正向遍历看能否绕回集合，无状态、无缓存，多线程并发安全。
   static bool WillCauseCycleIfFuse(const std::unique_ptr<MatchResult> &match_result);
-
-  static Status UpdateToCycleDetector(const ComputeGraphPtr &curr_graph,
-                                      const std::unique_ptr<MatchResult> &match_result,
-                                      const std::unique_ptr<Graph> &replacement);
 
   static void RecordFusionStatistic(const uint64_t session_id, const std::string graph_id, const std::string pass_name,
                                               const int match_times, const int effect_times);
-
- private:
-  static std::unordered_map<ComputeGraphPtr, CycleDetectorSharedPtr> graph_2_cycle_detectors_;
 };
 
 struct InnerSubgraphBoundary {

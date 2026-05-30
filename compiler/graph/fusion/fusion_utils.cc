@@ -10,7 +10,7 @@
 
 #include <algorithm>
 #include <fstream>
-#include <mutex>
+#include <unordered_set>
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/op_type_utils.h"
 #include "register/graph_optimizer/fusion_common/graph_pass_util.h"
@@ -99,11 +99,6 @@ std::vector<NodePtr> ToNodePtrs(const std::vector<GNode> &nodes) {
   return node_ptrs;
 }
 }  // namespace
-std::unordered_map<ComputeGraphPtr, CycleDetectorSharedPtr> FusionUtils::graph_2_cycle_detectors_;
-// graph_2_cycle_detectors_ 是进程级 static map，最上层用户脚本可能多线程并发跑编译，
-// 无锁并发 find/emplace/clear 会触发 unordered_map rehash 撕裂（堆损坏，远端常崩在
-// pattern_matcher.cc:197 的 GetDirectNodePtr 遍历）。用该 mutex 串行化对它的全部访问。
-static std::mutex g_cycle_detectors_mutex;
 Status FusionUtils::MarkPassNameOnReplacementNodes(const std::unique_ptr<Graph> &replacement,
                                                    const std::unique_ptr<SubgraphBoundary> &subgraph,
                                                    const std::string &pass_name) {
@@ -168,27 +163,6 @@ std::map<string, bool> FusionUtils::ParseFusionSwitch() {
   return pass_name_2_switches;
 }
 
-void FusionUtils::ResetCycleDetectors() {
-  const std::lock_guard<std::mutex> lk(g_cycle_detectors_mutex);
-  graph_2_cycle_detectors_.clear();
-}
-
-CycleDetectorSharedPtr FusionUtils::GetOrCreateCycleDetector(const ComputeGraphPtr &curr_graph) {
-  if (curr_graph == nullptr) {
-    GELOGW("[CycleDetector] curr_graph is null, skip.");
-    return nullptr;
-  }
-  const std::lock_guard<std::mutex> lk(g_cycle_detectors_mutex);
-  auto iter = graph_2_cycle_detectors_.find(curr_graph);
-  if (iter != graph_2_cycle_detectors_.end()) {
-    return iter->second;
-  }
-  GE_ASSERT_SUCCESS(curr_graph->TopologicalSorting());
-  auto detector = GraphUtils::CreateSharedCycleDetector(curr_graph);
-  graph_2_cycle_detectors_[curr_graph] = detector;
-  return detector;
-}
-
 bool FusionUtils::WillCauseCycleIfFuse(const std::unique_ptr<MatchResult> &match_result) {
   if (match_result == nullptr) {
     return false;
@@ -204,36 +178,43 @@ bool FusionUtils::WillCauseCycleIfFuse(const std::unique_ptr<MatchResult> &match
   if (matched_nodes.empty()) {
     return false;
   }
-
-  const auto owner_graph = matched_nodes.front()->GetOwnerComputeGraph();
-  GE_ASSERT_NOTNULL(owner_graph);
-  auto detector = GetOrCreateCycleDetector(owner_graph);
-  if (detector == nullptr) {
-    return false;
+  // 把 matched_nodes 集合 S 融成一个节点是否会成环，等价于：从 S 的某个"外部后继"出发，
+  // 沿有向边（数据+控制后继）正向能否回到 S。能回到即成环。无状态局部 BFS，O(V+E)，
+  // 不依赖任何缓存/连通矩阵，多线程各判各的，天然并发安全。
+  std::unordered_set<const Node *> fused;
+  for (const auto &node : matched_nodes) {
+    fused.insert(node.get());
   }
-  if (detector->HasDetectedCycle({matched_nodes})) {
-    return true;
+  std::unordered_set<const Node *> visited;
+  std::queue<const Node *> to_visit;
+  // 起点：S 各节点的外部直接后继（跳过 S 内部边）
+  for (const auto &node : matched_nodes) {
+    for (const auto *const out_node : node->GetOutNodesPtr()) {
+      if ((out_node == nullptr) || (fused.count(out_node) > 0)) {
+        continue;
+      }
+      if (visited.insert(out_node).second) {
+        to_visit.push(out_node);
+      }
+    }
+  }
+  // 从外部后继正向 BFS；若回到 S 内任一节点，说明存在经过外部节点又绕回 S 的路径，融合后成环
+  while (!to_visit.empty()) {
+    const auto *const cur = to_visit.front();
+    to_visit.pop();
+    for (const auto *const out_node : cur->GetOutNodesPtr()) {
+      if (out_node == nullptr) {
+        continue;
+      }
+      if (fused.count(out_node) > 0) {
+        return true;
+      }
+      if (visited.insert(out_node).second) {
+        to_visit.push(out_node);
+      }
+    }
   }
   return false;
-}
-
-Status FusionUtils::UpdateToCycleDetector(const ComputeGraphPtr &curr_graph,
-                                          const std::unique_ptr<MatchResult> &match_result,
-                                          const unique_ptr<Graph> &replacement) {
-  (void)match_result;
-  auto replacement_graph = GraphUtilsEx::GetComputeGraph(*replacement);
-  std::vector<NodePtr> replacement_nodes;
-  for (const auto &node : replacement_graph->GetDirectNode()) {
-    if (OpTypeUtils::IsDataNode(node->GetTypePtr()) || (strcmp(node->GetTypePtr(), NETOUTPUT) == 0)) {
-      continue;
-    }
-    replacement_nodes.emplace_back(node);
-  }
-
-  auto detector = GetOrCreateCycleDetector(curr_graph);
-  GE_ASSERT_NOTNULL(detector);
-  detector->Update(curr_graph, replacement_nodes);
-  return SUCCESS;
 }
 
 void FusionUtils::RecordFusionStatistic(const uint64_t session_id, const std::string graph_id, const std::string pass_name,
