@@ -9,7 +9,7 @@
  */
 
 #include "securec.h"
-#include "runtime/mem.h"
+#include "rt_external_mem.h"
 #include "model_desc.h"
 #include "model_parse.h"
 

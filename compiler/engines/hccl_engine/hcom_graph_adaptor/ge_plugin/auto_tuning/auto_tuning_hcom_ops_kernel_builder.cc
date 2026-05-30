@@ -15,6 +15,7 @@
 #include "graph/utils/tensor_utils.h"
 #include "register/ops_kernel_builder_registry.h"
 #include "hcom_op_utils.h"
+#include "common/ge_rts_decl.h"
 
 namespace hccl {
 REGISTER_OPS_KERNEL_BUILDER(AUTOTUNE_HCCL_OPS_LIB_NAME, hccl::AutoTuningHcomOpsKernelBuilder);
