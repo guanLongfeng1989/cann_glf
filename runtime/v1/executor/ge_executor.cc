@@ -9,6 +9,7 @@
  */
 
 #include "framework/executor/ge_executor.h"
+#include <cstdlib>
 #include <ctime>
 #include "framework/common/debug/log.h"
 #include "common/plugin/ge_make_unique_util.h"
@@ -52,6 +53,16 @@ constexpr size_t kDynamicImageSizeVecSize = 2U;
 constexpr size_t kDynamicImageSizeInputSize = 2U;
 const std::string kBatchLabel = "Batch_";
 constexpr uint32_t kDefaultOfflinePlacement = 1U;
+
+ge::Status InitializeHostCpuEngine(const std::string &path_base) {
+#ifdef GE_TEST_HOST_CPU_ENGINE_INIT_FAILPOINT
+  const char *const init_fail = std::getenv("GE_TEST_HOST_CPU_ENGINE_INIT_FAIL");
+  if ((init_fail != nullptr) && (std::string(init_fail) == "1")) {
+    return ge::INTERNAL_ERROR;
+  }
+#endif
+  return ge::HostCpuEngine::GetInstance().Initialize(path_base);
+}
 
 void GetGeTensorDescFromDomiInfo(std::vector<ge::TensorDesc> &ge_descs,
                                  const std::vector<ge::InputOutputDescInfo> &domi_descs,
@@ -279,11 +290,6 @@ Status GeExecutor::Initialize(const std::map<std::string, std::string> &options)
   GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
 
   const std::string path_base = GetModelPath();
-  const Status init_hostcpu_engine_status = HostCpuEngine::GetInstance().Initialize(path_base);
-  if (init_hostcpu_engine_status != SUCCESS) {
-    GELOGE(init_hostcpu_engine_status, "[initialize][HostCpuEngine] failed");
-    return init_hostcpu_engine_status;
-  }
 
   const Status rt_plugin_status = ge::RuntimePluginLoader::GetInstance().Initialize(path_base);
   if (rt_plugin_status != SUCCESS) {
@@ -294,6 +300,13 @@ Status GeExecutor::Initialize(const std::map<std::string, std::string> &options)
   GE_CHK_STATUS_RET_NOLOG(OpsKernelExecutorManager::GetInstance().Initialize(options));
   // 加载顺序遵循3.0目录结构，按op_graph->op_impl->op_proto->framework顺序加载，详细规则见PluginManager::GetOpsProtoPath注释
   gert::OppPackageUtils::LoadAllOppPackage();
+
+  // libops_host_cpu.h include all_ops.h头文件，注册了原型，需要放到开源so后面加载
+  const Status init_hostcpu_engine_status = InitializeHostCpuEngine(path_base);
+  if (init_hostcpu_engine_status != SUCCESS) {
+    GELOGE(init_hostcpu_engine_status, "[initialize][HostCpuEngine] failed");
+    return init_hostcpu_engine_status;
+  }
   OpTilingManager::GetInstance().LoadSo();
   InitOpsProtoManager();
 

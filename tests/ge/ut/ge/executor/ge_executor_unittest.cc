@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <cstdlib>
 #include <memory>
 
 #include "common/ge_inner_error_codes.h"
@@ -35,6 +36,7 @@
 #include "graph/load/model_manager/task_info/fe/kernel_task_info.h"
 #include "graph/load/model_manager/task_info/aicpu/kernel_ex_task_info.h"
 #include "graph/execute/graph_executor.h"
+#include "graph/operator_factory_impl.h"
 #include "common/dump/dump_properties.h"
 #include "graph/manager/graph_mem_allocator.h"
 #include "graph/manager/graph_manager.h"
@@ -126,6 +128,16 @@ TEST_F(UtestGeExecutor, test_ge_initialize) {
   GeExecutor executor;
   EXPECT_EQ(executor.Initialize(), SUCCESS);
   EXPECT_EQ(executor.Initialize(), SUCCESS);
+}
+
+TEST_F(UtestGeExecutor, test_ge_initialize_host_cpu_engine_failed) {
+  EXPECT_EQ(GeExecutor::FinalizeEx(), SUCCESS);
+  ASSERT_EQ(setenv("GE_TEST_HOST_CPU_ENGINE_INIT_FAIL", "1", 1), 0);
+  const Status ret = GeExecutor::Initialize({});
+  EXPECT_EQ(unsetenv("GE_TEST_HOST_CPU_ENGINE_INIT_FAIL"), 0);
+  EXPECT_EQ(ret, INTERNAL_ERROR);
+  OperatorFactoryImpl::MergeBackupCreatorsOnce();
+  EXPECT_EQ(GeExecutor::FinalizeEx(), SUCCESS);
 }
 
 TEST_F(UtestGeExecutor, load_data_from_file) {
@@ -1867,4 +1879,3 @@ TEST_F(UtestGeExecutor, test_ge_initialize_without_hccl) {
   EXPECT_EQ(executor.Initialize(options), SUCCESS);
 }
 } // namespace ge
-

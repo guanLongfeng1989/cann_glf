@@ -631,6 +631,7 @@ target_include_directories(ge_ut_common PRIVATE
 
 target_compile_definitions(ge_ut_common PRIVATE
     google=ascend_private
+    GE_TEST_HOST_CPU_ENGINE_INIT_FAILPOINT
 )
 
 target_compile_options(ge_ut_common PRIVATE -g ${AIR_COV_COMPILE_OPTION}

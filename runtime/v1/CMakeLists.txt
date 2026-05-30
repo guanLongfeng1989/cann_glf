@@ -211,6 +211,9 @@ target_compile_definitions(ge_executor PRIVATE
     $<IF:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,OS_TYPE=WIN,OS_TYPE=0>
     $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:SECUREC_USING_STD_SECURE_LIB=0 NOMINMAX>
 )
+if (ENABLE_TEST OR ENABLE_GE_UT OR ENABLE_GE_ST OR ENABLE_GE_COMMON_ST OR ENABLE_UT OR ENABLE_ST OR RUN_TEST)
+    target_compile_definitions(ge_executor PRIVATE GE_TEST_HOST_CPU_ENGINE_INIT_FAILPOINT)
+endif()
 
 target_include_directories(ge_executor PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -274,6 +277,9 @@ target_compile_definitions(ge_executor_shared PRIVATE
     google=ascend_private
     $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:SECUREC_USING_STD_SECURE_LIB=0 NOMINMAX>
 )
+if (ENABLE_TEST OR ENABLE_GE_UT OR ENABLE_GE_ST OR ENABLE_GE_COMMON_ST OR ENABLE_UT OR ENABLE_ST OR RUN_TEST)
+    target_compile_definitions(ge_executor_shared PRIVATE GE_TEST_HOST_CPU_ENGINE_INIT_FAILPOINT)
+endif()
 
 target_include_directories(ge_executor_shared PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
