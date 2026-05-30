@@ -43,8 +43,8 @@ struct WeightedStreamMergeOptions {
   int32_t low_core_candidate_limit = 3;
   int32_t repair_moves = 0;
   int32_t resim_candidate_limit = 3;
-  int32_t aiv_limit = 72;
-  int32_t aic_limit = 36;
+  int32_t aiv_limit = 48;
+  int32_t aic_limit = 24;
 
   double ressimspan_weight = 8.0;
   double stage_var_weight = 3.0;
