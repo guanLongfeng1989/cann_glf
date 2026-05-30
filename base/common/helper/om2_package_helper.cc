@@ -614,7 +614,7 @@ Status Om2PackageHelper::SaveCodegenArtifacts(std::shared_ptr<ZipArchiveWriter> 
     GE_ASSERT_TRUE(zip_writer->WriteBytes(entry_name, artifact.data.data(), artifact.data.size(), true),
                    "Failed to write artifact [%s]", artifact.file_name.c_str());
   }
-  GE_TIMESTAMP_END(om2_save_artifacts, "Om2PackageHelper::SaveCodegenArtifacts");
+  GE_TIMESTAMP_EVENT_END(om2_save_artifacts, "Om2PackageHelper::SaveCodegenArtifacts");
   GELOGI("[OM2] Successfully saved all codegen artifacts");
   return SUCCESS;
 }
