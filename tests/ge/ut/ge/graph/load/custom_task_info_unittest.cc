@@ -132,6 +132,7 @@ TEST_F(UtestCustomTaskInfo, Release_AclrtGetCurrentContextFailStillSuccess) {
   ASSERT_EQ(task_info.Release(), SUCCESS);
   ASSERT_EQ(task_info.sink_only_allocator_, nullptr);
   mem_block_manager->Release();
+  AclRuntimeStub::GetInstance()->SetErrorResultApiName("");
 }
 
 TEST_F(UtestCustomTaskInfo, InsertDumpOp_ReturnSuccessWhenOpNeedDumpIsFalse) {
