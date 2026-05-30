@@ -2680,8 +2680,134 @@ TEST_F(ModelArgsManagerUT, IntegrateCustomOpArgs_NoReservedArgsTable_ReturnsSucc
   std::vector<TaskInfoPtr> task_list;
   mam.task_list_ptr_ = &task_list;
   mam.has_reserve_args_table_ = false;
-  // has_reserve_args_table_ is false → IntegrateCustomOpArgs returns SUCCESS (early exit)
   ASSERT_EQ(mam.IntegrateCustomOpArgs(), SUCCESS);
+}
+
+TEST_F(ModelArgsManagerUT, AllocateArgsBuffer_FromExistingPool_Success) {
+  DavinciModel model(0, nullptr);
+  InsertStubAllocator(&model);
+  ModelArgsManager mam(&model);
+  mam.davinci_model_ = &model;
+
+  ModelArgsManager::ExtraArgsPool pool;
+  pool.host_addr = ge::MakeUnique<uint8_t[]>(4096);
+  pool.device_addr = 0xD000ULL;
+  pool.total_size = 4096UL;
+  pool.allocated_offset = 0UL;
+  pool.placement = ArgsPlacement::kArgsPlacementHbm;
+  mam.extra_args_pools_.emplace_back(std::move(pool));
+
+  ArgsAllocationResult result;
+  ASSERT_EQ(mam.AllocateArgsBuffer(64, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+  EXPECT_EQ(result.is_from_reserved, false);
+  EXPECT_EQ(result.extra_pool_index, 0U);
+  EXPECT_EQ(result.size, 64UL);
+}
+
+TEST_F(ModelArgsManagerUT, AllocateArgsBuffer_FromNewPool_Success) {
+  DavinciModel model(0, nullptr);
+  InsertStubAllocator(&model);
+  ModelArgsManager mam(&model);
+  mam.davinci_model_ = &model;
+
+  ArgsAllocationResult result;
+  ASSERT_EQ(mam.AllocateArgsBuffer(64, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+  EXPECT_EQ(result.is_from_reserved, false);
+  EXPECT_EQ(mam.extra_args_pools_.size(), 1U);
+  EXPECT_GE(mam.extra_args_pools_[0].total_size, 4096UL);
+}
+
+TEST_F(ModelArgsManagerUT, AllocateArgsBuffer_ZeroSize_AssertFails) {
+  DavinciModel model(0, nullptr);
+  InsertStubAllocator(&model);
+  ModelArgsManager mam(&model);
+  mam.davinci_model_ = &model;
+
+  ArgsAllocationResult result;
+  EXPECT_NE(mam.AllocateArgsBuffer(0, ArgsPlacement::kArgsPlacementHbm, result), SUCCESS);
+}
+
+TEST_F(ModelArgsManagerUT, CollectTaskAllocationResults_SeparatesReservedAndExtra) {
+  ModelArgsManager mam(nullptr);
+  std::vector<TaskInfoPtr> task_list;
+  mam.task_list_ptr_ = &task_list;
+
+  ArgsAllocationResult reserved_result;
+  reserved_result.is_from_reserved = true;
+  reserved_result.host_addr = reinterpret_cast<void*>(0x1000ULL);
+  reserved_result.device_addr = 0xA000ULL;
+  reserved_result.size = 32;
+  reserved_result.placement = ArgsPlacement::kArgsPlacementHbm;
+  reserved_result.extra_pool_index = std::numeric_limits<uint32_t>::max();
+
+  ArgsAllocationResult extra_result;
+  extra_result.is_from_reserved = false;
+  extra_result.host_addr = reinterpret_cast<void*>(0x2000ULL);
+  extra_result.device_addr = 0xD000ULL;
+  extra_result.size = 64;
+  extra_result.placement = ArgsPlacement::kArgsPlacementHbm;
+  extra_result.extra_pool_index = 0U;
+
+  mam.task_list_ptr_->push_back(
+      std::make_shared<MockTaskInfoWithAllocResults>(
+          std::vector<ArgsAllocationResult>{reserved_result, extra_result}));
+
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_reserved_results;
+  std::unordered_map<size_t, std::vector<ArgsAllocationResult>> task_extra_results;
+
+  ASSERT_EQ(mam.CollectTaskAllocationResults(task_reserved_results, task_extra_results), SUCCESS);
+  EXPECT_EQ(task_reserved_results.size(), 1U);
+  EXPECT_EQ(task_reserved_results[0].size(), 1U);
+  EXPECT_EQ(task_reserved_results[0][0].is_from_reserved, true);
+  EXPECT_EQ(task_extra_results.size(), 1U);
+  EXPECT_EQ(task_extra_results[0].size(), 1U);
+  EXPECT_EQ(task_extra_results[0][0].is_from_reserved, false);
+}
+
+TEST_F(ModelArgsManagerUT, FindOrCreateUpdateArg_CreatesNewAndFindsExisting) {
+  ModelArgsManager mam(nullptr);
+  std::vector<TaskInfoPtr> task_list;
+  mam.task_list_ptr_ = &task_list;
+  auto task_info = std::make_shared<MockTaskInfoWithAllocResults>(std::vector<ArgsAllocationResult>{});
+  mam.task_list_ptr_->push_back(task_info);
+
+  ModelArgsManager::ArgsUpdateData update_data;
+
+  auto* arg1 = mam.FindOrCreateUpdateArg(update_data, 0UL, task_info.get());
+  ASSERT_NE(arg1, nullptr);
+  EXPECT_EQ(arg1->task_index, 0UL);
+  EXPECT_EQ(update_data.update_datas.size(), 1U);
+
+  auto* arg2 = mam.FindOrCreateUpdateArg(update_data, 0UL, task_info.get());
+  EXPECT_EQ(arg2, arg1);
+  EXPECT_EQ(update_data.update_datas.size(), 1U);
+
+  auto* arg3 = mam.FindOrCreateUpdateArg(update_data, 1UL, nullptr);
+  ASSERT_NE(arg3, nullptr);
+  EXPECT_EQ(arg3->task_index, 1UL);
+  EXPECT_EQ(update_data.update_datas.size(), 2U);
+}
+
+TEST_F(ModelArgsManagerUT, AppendHostArgs_AppendsCorrectly) {
+  ModelArgsManager mam(nullptr);
+  ModelArgsManager::UpdateHostArgsArg update_arg;
+
+  ArgsAllocationResult result1;
+  result1.host_addr = reinterpret_cast<void*>(0x1000ULL);
+  result1.size = 32;
+  result1.placement = ArgsPlacement::kArgsPlacementHbm;
+
+  ArgsAllocationResult result2;
+  result2.host_addr = reinterpret_cast<void*>(0x2000ULL);
+  result2.size = 64;
+  result2.placement = ArgsPlacement::kArgsPlacementHbm;
+
+  mam.AppendHostArgs(&update_arg, {result1, result2});
+  EXPECT_EQ(update_arg.host_args.size(), 2U);
+  EXPECT_EQ(update_arg.host_args[0].addr, reinterpret_cast<void*>(0x1000ULL));
+  EXPECT_EQ(update_arg.host_args[0].len, 32);
+  EXPECT_EQ(update_arg.host_args[1].addr, reinterpret_cast<void*>(0x2000ULL));
+  EXPECT_EQ(update_arg.host_args[1].len, 64);
 }
 
 }  // namespace ge

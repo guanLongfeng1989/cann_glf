@@ -196,5 +196,67 @@ TEST_F(UtestUpdateArgsContext, PODConstraintCheck) {
   EXPECT_TRUE(std::is_standard_layout<UpdateArgsContext>::value);
 }
 
+TEST_F(UtestUpdateArgsContext, GetKernelArgs_IndexOutOfRange_ReturnsNullptr) {
+  MockArgsHandler handler;
+  std::deque<KernelArgs> host_args;
+  host_args.resize(1);
+  host_args[0].args_data = reinterpret_cast<void*>(0xBBBB0000ULL);
+  host_args[0].args_size = 2048ULL;
+  host_args[0].placement = Placement::kPlacementHost;
+  handler.SetHostArgs(host_args);
+
+  std::vector<void*> inputs;
+  inputs.push_back(reinterpret_cast<void*>(0xAAAA0000ULL));
+  inputs.push_back(nullptr);
+  inputs.push_back(nullptr);
+  inputs.push_back(reinterpret_cast<void*>(&handler));
+
+  std::vector<void*> outputs;
+  outputs.push_back(nullptr);
+
+  auto context_holder = KernelRunContextFaker()
+                             .KernelIONum(4, 1)
+                             .NodeIoNum(1, 1)
+                             .IrInputNum(1)
+                             .IrOutputNum(0)
+                             .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                             .Inputs(inputs)
+                             .Outputs(outputs)
+                             .Build();
+
+  auto* ctx = context_holder.template GetContext<UpdateArgsContext>();
+  ASSERT_NE(ctx, nullptr);
+
+  const auto* args = ctx->GetKernelArgs(Placement::kPlacementHost, 100U);
+  EXPECT_EQ(args, nullptr);
+}
+
+TEST_F(UtestUpdateArgsContext, GetKernelArgs_NullHandlerInContext_ReturnsNullptr) {
+  std::vector<void*> inputs;
+  inputs.push_back(reinterpret_cast<void*>(0xAAAA0000ULL));
+  inputs.push_back(nullptr);
+  inputs.push_back(nullptr);
+  inputs.push_back(nullptr);
+
+  std::vector<void*> outputs;
+  outputs.push_back(nullptr);
+
+  auto context_holder = KernelRunContextFaker()
+                             .KernelIONum(4, 1)
+                             .NodeIoNum(1, 1)
+                             .IrInputNum(1)
+                             .IrOutputNum(0)
+                             .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                             .Inputs(inputs)
+                             .Outputs(outputs)
+                             .Build();
+
+  auto* ctx = context_holder.template GetContext<UpdateArgsContext>();
+  ASSERT_NE(ctx, nullptr);
+
+  const auto* args = ctx->GetKernelArgs(Placement::kPlacementHost, 0U);
+  EXPECT_EQ(args, nullptr);
+}
+
 }  // namespace
 }  // namespace gert

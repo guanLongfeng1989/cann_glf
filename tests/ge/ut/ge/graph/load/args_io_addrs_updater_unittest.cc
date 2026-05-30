@@ -201,4 +201,71 @@ TEST_F(UtestArgsIoAddrsUpdater, Init_EmptyMemAllocations_Failed) {
   EXPECT_NE(ret, SUCCESS);
 }
 
+TEST_F(UtestArgsIoAddrsUpdater, SetArgIoAddrs_IdOutOfBounds_Fails) {
+  std::vector<MemAllocation> logical_mem_allocations = {
+    {0, 0x10000000ULL, 1024ULL * 1024ULL, MemAllocation::FIXED_FEATURE_MAP, 0, 0ULL, 0ULL}
+  };
+  
+  std::vector<uint64_t> logical_addrs = {
+    0x10000000ULL + 0x1000ULL,
+  };
+  
+  std::vector<uint64_t> mem_types = {
+    static_cast<uint64_t>(MemoryAppType::kMemoryTypeFeatureMap)
+  };
+  
+  ArgsIoAddrsUpdater::OpInfo op_info{"test_op", "TestOp"};
+  
+  ArgsIoAddrsUpdater updater;
+  updater.Init(logical_mem_allocations, logical_addrs, mem_types, op_info);
+  
+  std::vector<uint64_t> active_mem_base_addr = {};
+  uint64_t host_args_buffer[1] = {0ULL};
+  
+  Status ret = updater.SetArgIoAddrs(active_mem_base_addr, host_args_buffer, sizeof(host_args_buffer));
+  EXPECT_NE(ret, SUCCESS);
+}
+
+TEST_F(UtestArgsIoAddrsUpdater, Init_RefreshableFlagZero_MapsToAbsolute) {
+  std::vector<MemAllocation> logical_mem_allocations = {
+    {0, 0x10000000ULL, 1024ULL * 1024ULL, MemAllocation::FIXED_FEATURE_MAP, 0, 0ULL, 0ULL},
+    {1, 0x0ULL, 0ULL, MemAllocation::ABSOLUTE, 0, 0ULL, 0ULL}
+  };
+  
+  std::vector<uint64_t> logical_addrs = {
+    0x10000000ULL + 0x1000ULL,
+  };
+  
+  std::vector<uint8_t> refreshable_flags = {0U};
+  
+  ArgsIoAddrsUpdater::OpInfo op_info{"non_refreshable_op", "NonRefreshableOp"};
+  
+  ArgsIoAddrsUpdater updater;
+  Status ret = updater.Init(logical_mem_allocations, logical_addrs, refreshable_flags, op_info);
+  EXPECT_EQ(ret, SUCCESS);
+  
+  std::vector<MemAllocationAndOffset> mem_allocs;
+  updater.GetArgsMemAllocationAndOffset(mem_allocs);
+  EXPECT_EQ(mem_allocs.size(), 1UL);
+  EXPECT_EQ(mem_allocs[0].id, 1UL);
+}
+
+TEST_F(UtestArgsIoAddrsUpdater, GenArgsRefreshInfos_EmptyAddrs_NoInfos) {
+  std::vector<MemAllocation> logical_mem_allocations = {
+    {0, 0x10000000ULL, 1024ULL * 1024ULL, MemAllocation::FIXED_FEATURE_MAP, 0, 0ULL, 0ULL},
+    {1, 0x0ULL, 0ULL, MemAllocation::ABSOLUTE, 0, 0ULL, 0ULL}
+  };
+  
+  ArgsIoAddrsUpdater::OpInfo op_info{"empty_addrs_op", "EmptyAddrsOp"};
+  
+  ArgsIoAddrsUpdater updater;
+  std::vector<uint64_t> empty_addrs;
+  std::vector<uint8_t> empty_flags;
+  updater.Init(logical_mem_allocations, empty_addrs, empty_flags, op_info);
+  
+  std::vector<TaskArgsRefreshInfo> infos;
+  updater.GenArgsRefreshInfos(infos, 0ULL, ArgsPlacement::kArgsPlacementHbm);
+  EXPECT_EQ(infos.size(), 0UL);
+}
+
 }  // namespace ge

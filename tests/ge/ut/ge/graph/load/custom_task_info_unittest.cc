@@ -1267,4 +1267,73 @@ TEST_F(UtestCustomTaskInfoE2E, ParseOpIndex_ReturnsCorrectOpIndex) {
   EXPECT_EQ(task_info.ParseOpIndex(task_def), 42);
 }
 
+TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_NullBaseAddr_ReturnsFailed) {
+  CustomTaskInfo task_info;
+  DavinciModel model(0, nullptr);
+  task_info.davinci_model_ = &model;
+  task_info.args_update_op_ = nullptr;
+  EXPECT_NE(task_info.UpdateHostArgs(nullptr, 2), SUCCESS);
+}
+
+TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_ZeroMemSize_ReturnsFailed) {
+  CustomTaskInfo task_info;
+  DavinciModel model(0, nullptr);
+  task_info.davinci_model_ = &model;
+  uint64_t addr = 0x1000ULL;
+  task_info.args_update_op_ = nullptr;
+  EXPECT_NE(task_info.UpdateHostArgs(&addr, 0), SUCCESS);
+}
+
+TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_NullArgsUpdateOp_ReturnsFailed) {
+  CustomTaskInfo task_info;
+  DavinciModel model(0, nullptr);
+  task_info.davinci_model_ = &model;
+  task_info.args_update_op_ = nullptr;
+  uint64_t active_mem_base_addr[2] = {0x1000ULL, 0x2000ULL};
+  EXPECT_EQ(task_info.UpdateHostArgs(active_mem_base_addr, 2), FAILED);
+}
+
+TEST_F(UtestCustomTaskInfoE2E, GetKernelArgsDeque_DeviceReturnsDeviceDeque) {
+  CustomTaskInfo task_info;
+  task_info.kernel_args_device_deque_.push_back(gert::KernelArgs());
+  task_info.kernel_args_device_deque_.back().args_data = reinterpret_cast<void*>(0xDEADULL);
+  task_info.kernel_args_device_deque_.back().args_size = 32U;
+  task_info.kernel_args_device_deque_.back().placement = gert::Placement::kPlacementDevice;
+
+  const auto& device_args = task_info.GetKernelArgsDeque(gert::Placement::kPlacementDevice);
+  EXPECT_EQ(device_args.size(), 1U);
+  EXPECT_EQ(device_args[0].placement, gert::Placement::kPlacementDevice);
+}
+
+TEST_F(UtestCustomTaskInfoE2E, GetKernelArgsDeque_HostReturnsHostDeque) {
+  CustomTaskInfo task_info;
+  task_info.kernel_args_host_deque_.push_back(gert::KernelArgs());
+  task_info.kernel_args_host_deque_.back().args_data = reinterpret_cast<void*>(0xBEEFULL);
+  task_info.kernel_args_host_deque_.back().args_size = 16U;
+  task_info.kernel_args_host_deque_.back().placement = gert::Placement::kPlacementHost;
+
+  const auto& host_args = task_info.GetKernelArgsDeque(gert::Placement::kPlacementHost);
+  EXPECT_EQ(host_args.size(), 1U);
+  EXPECT_EQ(host_args[0].placement, gert::Placement::kPlacementHost);
+}
+
+TEST_F(UtestCustomTaskInfoE2E, UpdateIoAndWorkspaceAddrs_EmptyIowAddrs_KeepsOriginal) {
+  CustomTaskInfo task_info;
+  task_info.input_data_addrs_ = {0x1000ULL};
+  task_info.output_data_addrs_ = {0x2000ULL};
+  task_info.workspace_addrs_ = {0x3000ULL};
+  task_info.input_mem_types_ = {static_cast<uint64_t>(MemoryAppType::kMemoryTypeFeatureMap)};
+  task_info.output_mem_types_ = {static_cast<uint64_t>(MemoryAppType::kMemoryTypeModelIo)};
+  task_info.workspace_mem_types_ = {static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix)};
+
+  IowAddrs empty_iow;
+  task_info.UpdateIoAndWorkspaceAddrs(empty_iow);
+  EXPECT_EQ(task_info.input_data_addrs_[0], 0x1000ULL);
+  EXPECT_EQ(task_info.output_data_addrs_[0], 0x2000ULL);
+  EXPECT_EQ(task_info.workspace_addrs_[0], 0x3000ULL);
+  EXPECT_EQ(task_info.input_mem_types_[0], static_cast<uint64_t>(MemoryAppType::kMemoryTypeFeatureMap));
+  EXPECT_EQ(task_info.output_mem_types_[0], static_cast<uint64_t>(MemoryAppType::kMemoryTypeModelIo));
+  EXPECT_EQ(task_info.workspace_mem_types_[0], static_cast<uint64_t>(MemoryAppType::kMemoryTypeFix));
+}
+
 }  // namespace ge

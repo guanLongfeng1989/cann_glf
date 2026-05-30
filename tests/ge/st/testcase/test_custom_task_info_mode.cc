@@ -125,4 +125,49 @@ TEST_F(CustomTaskInfoModeTest, TaskDef_Generation_Success) {
   EXPECT_EQ(task->type(), static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
 }
 
+TEST_F(CustomTaskInfoModeTest, IsAddressRefreshable_ArgsUpdaterOp_ReturnsTrue) {
+  CustomOpFactory::RegisterCustomOpCreator("IsRefreshableTestOp", []()->std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestArgsUpdaterCustomOp>();
+  });
+
+  EXPECT_TRUE(CustomOpFactory::IsAddressRefreshable(AscendString("IsRefreshableTestOp")));
+}
+
+TEST_F(CustomTaskInfoModeTest, IsAddressRefreshable_NonArgsUpdaterOp_ReturnsFalse) {
+  class TestNonArgsUpdaterOp : public EagerExecuteOp {
+   public:
+    graphStatus Execute(gert::EagerOpExecutionContext* ctx) override { return GRAPH_SUCCESS; }
+  };
+
+  CustomOpFactory::RegisterCustomOpCreator("NonRefreshableTestOp", []()->std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestNonArgsUpdaterOp>();
+  });
+
+  EXPECT_FALSE(CustomOpFactory::IsAddressRefreshable(AscendString("NonRefreshableTestOp")));
+}
+
+TEST_F(CustomTaskInfoModeTest, IsAddressRefreshable_UnregisteredOp_ReturnsFalse) {
+  EXPECT_FALSE(CustomOpFactory::IsAddressRefreshable(AscendString("UnregisteredTestOp_999")));
+}
+
+TEST_F(CustomTaskInfoModeTest, NeedReserveArgsTable_MatchesIsAddressRefreshable) {
+  CustomOpFactory::RegisterCustomOpCreator("NeedReserveTestOp", []()->std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestArgsUpdaterCustomOp>();
+  });
+
+  DavinciModel model(0, nullptr);
+  auto op_desc = std::make_shared<OpDesc>("reserve_op", "NeedReserveTestOp");
+  GeTensorDesc desc;
+  op_desc->AddInputDesc(desc);
+  op_desc->AddOutputDesc(desc);
+  op_desc->SetId(0);
+  model.op_list_[0] = op_desc;
+
+  CustomTaskInfo task_info;
+  task_info.op_desc_ = op_desc;
+  AscendString op_type(op_desc->GetType().c_str());
+  task_info.is_args_refreshable_ = CustomOpFactory::IsAddressRefreshable(op_type);
+  EXPECT_EQ(task_info.NeedReserveArgsTable(), task_info.is_args_refreshable_);
+}
+
 }  // namespace ge
