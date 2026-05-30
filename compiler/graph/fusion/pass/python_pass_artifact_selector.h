@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "nlohmann/json.hpp"
+#include "openssl/sha.h"
 
 namespace ge {
 namespace fusion {
@@ -31,7 +32,12 @@ namespace python_pass_artifact {
 constexpr const char *kArtifactManifestName = "manifest.json";
 constexpr const char *kGePackageRelativePath = "python/site-packages/ge";
 constexpr const char *kPythonPassArtifactsRelativePath = "passes/python_pass_artifacts";
+constexpr const char *kPythonPassCodegenRelativePath = "passes/codegen";
+constexpr const char *kBuildConfigName = "build_config.json";
 constexpr const char *kPythonPathEnvName = "PYTHONPATH";
+constexpr const char *kGePyPassCacheDirEnvName = "GE_PY_PASS_CACHE_DIR";
+constexpr const char *kAscendCachePathEnvName = "ASCEND_CACHE_PATH";
+constexpr const char *kHomeEnvName = "HOME";
 
 struct BridgeLibraryCandidate {
   std::string bridge_path;
@@ -54,6 +60,7 @@ struct PythonRuntimeKey {
   bool is_initialized{false};
   std::string python_tag;
   std::string version;
+  std::string python_command;
   std::string source;
 
   std::string ToString() const {
@@ -158,6 +165,43 @@ inline bool ReadTextFile(const std::string &file_path, std::string &content) {
   }
   content.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
   return true;
+}
+
+inline bool ReadBinaryFile(const std::string &file_path, std::string &content) {
+  const auto real_path = ResolveRealPath(file_path.c_str());
+  if (real_path.empty()) {
+    return false;
+  }
+  std::ifstream input(real_path, std::ios::binary);
+  if (!input.is_open()) {
+    return false;
+  }
+  content.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+  return true;
+}
+
+inline std::string Sha256HexPrefix(const std::string &content, const size_t hex_chars) {
+  unsigned char digest[SHA256_DIGEST_LENGTH];
+  (void)SHA256(reinterpret_cast<const unsigned char *>(content.data()), content.size(), digest);
+
+  static constexpr char kHexDigits[] = "0123456789abcdef";
+  std::string hex;
+  hex.reserve(hex_chars);
+  for (size_t index = 0U; (index < SHA256_DIGEST_LENGTH) && (hex.size() < hex_chars); ++index) {
+    hex.push_back(kHexDigits[(digest[index] >> 4U) & 0x0FU]);
+    if (hex.size() < hex_chars) {
+      hex.push_back(kHexDigits[digest[index] & 0x0FU]);
+    }
+  }
+  return hex;
+}
+
+inline std::string Sha256FileHexPrefix(const std::string &file_path, const size_t hex_chars) {
+  std::string content;
+  if (!ReadBinaryFile(file_path, content)) {
+    return "";
+  }
+  return Sha256HexPrefix(content, hex_chars);
 }
 
 inline bool GetJsonString(const nlohmann::json &json_obj, const char *field_name, std::string &value) {
@@ -321,6 +365,62 @@ inline std::vector<std::string> BuildArtifactManifestCandidates(const std::strin
   return manifest_paths;
 }
 
+inline std::vector<std::string> BuildCacheRootCandidates() {
+  const char *cache_dir = std::getenv(kGePyPassCacheDirEnvName);
+  if ((cache_dir != nullptr) && (cache_dir[0] != '\0')) {
+    return {cache_dir};
+  }
+
+  const char *ascend_cache_path = std::getenv(kAscendCachePathEnvName);
+  if ((ascend_cache_path != nullptr) && (ascend_cache_path[0] != '\0')) {
+    return {JoinPath(ascend_cache_path, "ge_py_pass")};
+  }
+
+  const char *home = std::getenv(kHomeEnvName);
+  if ((home != nullptr) && (home[0] != '\0')) {
+    return {JoinPath(JoinPath(home, ".cache"), "ge_py_pass")};
+  }
+  return {};
+}
+
+inline std::string BuildConfigHash(const std::string &ge_package_dir) {
+  static constexpr size_t kBuildConfigHashChars = 8U;
+  const auto build_config_path = JoinPath(JoinPath(ge_package_dir, kPythonPassCodegenRelativePath), kBuildConfigName);
+  return Sha256FileHexPrefix(build_config_path, kBuildConfigHashChars);
+}
+
+inline std::string BuildCacheArtifactKey(const uint32_t expected_bridge_abi, const std::string &build_config_hash) {
+  if (build_config_hash.empty()) {
+    return "";
+  }
+  return "abi" + std::to_string(expected_bridge_abi) + "-" + build_config_hash;
+}
+
+inline std::vector<std::string> BuildCachedArtifactManifestCandidates(const PythonRuntimeKey &runtime_key,
+    const std::string &loader_library_path, const uint32_t expected_bridge_abi) {
+  std::vector<std::string> manifest_paths;
+  const auto cache_roots = BuildCacheRootCandidates();
+  if (cache_roots.empty()) {
+    return manifest_paths;
+  }
+
+  const auto runtime_dir = runtime_key.python_tag + "-" + CurrentPlatformTag();
+  for (const auto &ge_package_dir : BuildGePackageDirCandidates(loader_library_path)) {
+    const auto artifact_key = BuildCacheArtifactKey(expected_bridge_abi, BuildConfigHash(ge_package_dir));
+    if (artifact_key.empty()) {
+      continue;
+    }
+    std::string cache_entry = runtime_dir;
+    cache_entry += '-';
+    cache_entry += artifact_key;
+    for (const auto &cache_root : cache_roots) {
+      const auto manifest_path = JoinPath(JoinPath(cache_root, cache_entry), kArtifactManifestName);
+      AppendUniquePath(manifest_path, manifest_paths);
+    }
+  }
+  return manifest_paths;
+}
+
 inline void AppendMatchedArtifactCandidate(const PythonRuntimeKey &runtime_key, const PythonPassArtifactSet &artifact,
                                            const std::string &platform_tag, const uint32_t expected_bridge_abi,
                                            std::vector<BridgeLibraryCandidate> &candidates) {
@@ -338,6 +438,26 @@ inline void AppendMatchedArtifactCandidate(const PythonRuntimeKey &runtime_key, 
       artifact.root,
       artifact.native_module_path,
   });
+}
+
+inline bool LoadBridgeCandidateFromArtifactRoot(const std::string &artifact_root,
+                                                const PythonRuntimeKey &runtime_key,
+                                                const uint32_t expected_bridge_abi,
+                                                BridgeLibraryCandidate &candidate) {
+  if (artifact_root.empty() || runtime_key.python_tag.empty()) {
+    return false;
+  }
+  PythonPassArtifactSet artifact;
+  if (!LoadArtifactManifest(JoinPath(artifact_root, kArtifactManifestName), artifact)) {
+    return false;
+  }
+  std::vector<BridgeLibraryCandidate> candidates;
+  AppendMatchedArtifactCandidate(runtime_key, artifact, CurrentPlatformTag(), expected_bridge_abi, candidates);
+  if (candidates.empty()) {
+    return false;
+  }
+  candidate = candidates.front();
+  return true;
 }
 
 inline std::vector<BridgeLibraryCandidate> BuildPrebuiltBridgeLibraryCandidates(const PythonRuntimeKey &runtime_key,
@@ -358,10 +478,28 @@ inline std::vector<BridgeLibraryCandidate> BuildPrebuiltBridgeLibraryCandidates(
   return candidates;
 }
 
-inline std::vector<BridgeLibraryCandidate> BuildBridgeLibraryCandidates(const PythonRuntimeKey &runtime_key,
-    const std::string &loader_library_path, const char *bridge_library_name, const uint32_t expected_bridge_abi) {
-  std::vector<BridgeLibraryCandidate> candidates =
-      BuildPrebuiltBridgeLibraryCandidates(runtime_key, loader_library_path, expected_bridge_abi);
+inline std::vector<BridgeLibraryCandidate> BuildCachedBridgeLibraryCandidates(const PythonRuntimeKey &runtime_key,
+    const std::string &loader_library_path, const uint32_t expected_bridge_abi) {
+  std::vector<BridgeLibraryCandidate> candidates;
+  if (runtime_key.python_tag.empty()) {
+    return candidates;
+  }
+
+  const auto platform_tag = CurrentPlatformTag();
+  for (const auto &manifest_path : BuildCachedArtifactManifestCandidates(
+           runtime_key, loader_library_path, expected_bridge_abi)) {
+    PythonPassArtifactSet artifact;
+    if (!LoadArtifactManifest(manifest_path, artifact)) {
+      continue;
+    }
+    AppendMatchedArtifactCandidate(runtime_key, artifact, platform_tag, expected_bridge_abi, candidates);
+  }
+  return candidates;
+}
+
+inline std::vector<BridgeLibraryCandidate> BuildLegacyBridgeLibraryCandidates(
+    const std::string &loader_library_path, const char *bridge_library_name) {
+  std::vector<BridgeLibraryCandidate> candidates;
   if (!loader_library_path.empty()) {
     candidates.push_back(BridgeLibraryCandidate{
         JoinPath(DirName(loader_library_path), bridge_library_name),
