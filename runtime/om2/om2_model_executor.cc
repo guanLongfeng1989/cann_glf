@@ -623,18 +623,17 @@ class Om2ModelExecutor::Impl {
     return ge::SUCCESS;
   }
 
-  ge::Status GetModelDescInfo(std::vector<ge::Om2TensorDesc> &input_desc, std::vector<ge::Om2TensorDesc> &output_desc,
+  ge::Status GetModelDescInfo(const std::vector<ge::Om2TensorDesc> *&input_desc,
+                              const std::vector<ge::Om2TensorDesc> *&output_desc,
                               const bool new_model_desc) const {
     GE_ASSERT_TRUE(has_model_);
     GE_ASSERT_TRUE(model_meta_info_.initialized);
     if (new_model_desc) {
-      input_desc.insert(input_desc.end(), model_meta_info_.input_desc_v2.begin(),
-                        model_meta_info_.input_desc_v2.end());
-      output_desc.insert(output_desc.end(), model_meta_info_.output_desc_v2.begin(),
-                         model_meta_info_.output_desc_v2.end());
+      input_desc = &model_meta_info_.input_desc_v2;
+      output_desc = &model_meta_info_.output_desc_v2;
     } else {
-      input_desc.insert(input_desc.end(), model_meta_info_.input_desc.begin(), model_meta_info_.input_desc.end());
-      output_desc.insert(output_desc.end(), model_meta_info_.output_desc.begin(), model_meta_info_.output_desc.end());
+      input_desc = &model_meta_info_.input_desc;
+      output_desc = &model_meta_info_.output_desc;
     }
     return ge::SUCCESS;
   }
@@ -850,8 +849,9 @@ ge::Status Om2ModelExecutor::RunAsync(void *const stream, std::vector<gert::Tens
   return impl_->RunAsync(stream, inputs, outputs);
 }
 
-ge::Status Om2ModelExecutor::GetModelDescInfo(std::vector<ge::Om2TensorDesc> &input_desc,
-                                              std::vector<ge::Om2TensorDesc> &output_desc, bool new_model_desc) const {
+ge::Status Om2ModelExecutor::GetModelDescInfo(const std::vector<ge::Om2TensorDesc> *&input_desc,
+                                              const std::vector<ge::Om2TensorDesc> *&output_desc,
+                                              bool new_model_desc) const {
   return impl_->GetModelDescInfo(input_desc, output_desc, new_model_desc);
 }
 
