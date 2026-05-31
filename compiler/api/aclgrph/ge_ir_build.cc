@@ -864,8 +864,10 @@ graphStatus Impl::CheckOptions(const std::map<std::string, std::string> &options
   bool mode_is_invalid = build_mode_iter != options_.cend() &&
                          build_mode_iter->second != kShapeGeneralized && build_mode_iter->second != kShapePrecise;
   if (mode_is_invalid) {
-    REPORT_INNER_ERR_MSG("E19999", "Value[%s] of SHAPE_GENERALIZED_BUILD_MODE is invalid, must be shape_generalized "
-                                 "or shape_precise.", build_mode_iter->second.c_str());
+    REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
+                              std::vector<const char_t *>({build_mode_iter->second.c_str(),
+                                                           ge::ir_option::SHAPE_GENERALIZED_BUILD_MODE,
+                                                           "must be shape_generalized or shape_precise."}));
     GELOGE(GRAPH_PARAM_INVALID, "[Check][SHAPE_GENERALIZED_BUILD_MODE]Shape generalized build mode %s is invalid, "
                                 "only support shape_generalized or shape_precise", build_mode_iter->second.c_str());
     return GRAPH_PARAM_INVALID;
