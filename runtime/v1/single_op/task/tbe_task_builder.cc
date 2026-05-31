@@ -62,16 +62,18 @@ Status TbeTaskBuilder::DoRegisterBinary(const OpKernelBin &kernel_bin, void **co
   binary.length = kernel_bin.GetBinDataSize();
   GE_CHK_STATUS_RET_NOLOG(GetMagic(binary.magic));
   rtError_t ret = RT_ERROR_NONE;
+  const char *rt_func_name = "rtDevBinaryRegister";
   if (static_cast<ModelTaskType>(task_def_.type()) == ModelTaskType::MODEL_TASK_ALL_KERNEL) {
+    rt_func_name = "rtRegisterAllKernel";
     ret = rtRegisterAllKernel(&binary, bin_handle);
   } else {
     ret = rtDevBinaryRegister(&binary, bin_handle);
   }
   if (ret != RT_ERROR_NONE) {
-    GELOGE(FAILED, "[DoRegister][Binary] failed, bin key = %s, core_type = %" PRId64 ", rt ret = %d", stub_name_.c_str(),
-        param.core_type, static_cast<int32_t>(ret));
-    REPORT_INNER_ERR_MSG("E19999", "DoRegisterBinary failed, bin key = %s, core_type = %" PRId64 ", rt ret = %d",
-        stub_name_.c_str(), param.core_type, static_cast<int32_t>(ret));
+    GELOGE(FAILED, "[DoRegister][Binary] Call %s failed, bin key = %s, core_type = %" PRId64 ", rt ret = %d",
+        rt_func_name, stub_name_.c_str(), param.core_type, static_cast<int32_t>(ret));
+    REPORT_INNER_ERR_MSG("E19999", "Call %s failed, bin key = %s, core_type = %" PRId64 ", rt ret = %d",
+        rt_func_name, stub_name_.c_str(), param.core_type, static_cast<int32_t>(ret));
     return FAILED;
   }
 
@@ -364,8 +366,10 @@ Status TbeTaskBuilder::BuildTask(TbeOpTask &task, const SingleOpModelParam &para
     void *stub_func = nullptr;
     const auto rt_ret = rtGetFunctionByName(stub_name_.c_str(), &stub_func);
     if (rt_ret != RT_ERROR_NONE) {
-      GELOGE(FAILED, "[Get][FunctionByName] failed. stub_name:%s.", stub_name_.c_str());
-      REPORT_INNER_ERR_MSG("E19999", "rtGetFunctionByName failed, stub_name:%s.", stub_name_.c_str());
+      GELOGE(FAILED, "[Get][FunctionByName] Call rtGetFunctionByName failed, stub_name:%s, ret=%d.",
+          stub_name_.c_str(), static_cast<int>(rt_ret));
+      REPORT_INNER_ERR_MSG("E19999", "Call rtGetFunctionByName failed, stub_name:%s, ret=%d.",
+          stub_name_.c_str(), static_cast<int>(rt_ret));
       return RT_ERROR_TO_GE_STATUS(rt_ret);
     }
     task.SetStubFunc(stub_name_, stub_func);

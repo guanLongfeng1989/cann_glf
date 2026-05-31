@@ -693,7 +693,8 @@ Status MobileModelHelper::SaveToOmRootModel(
         return SaveToOmModel(model_root, output_file, model, ge_root_model);
     }
     GELOGE(FAILED, "[Mobile] mobile does not support unknown-shape models to OM.");
-    REPORT_INNER_ERR_MSG("E19999", "[Mobile] mobile does not support unknown-shape models to OM.");
+    REPORT_PREDEFINED_ERR_MSG("E10055", std::vector<const char *>({"reason"}),
+        std::vector<const char *>({"mobile does not support unknown-shape models to OM"}));
     return FAILED;
 }
 
@@ -709,8 +710,8 @@ Status MobileModelHelper::SaveToOmModel(
     if (output_file.empty()) {
         GELOGE(FAILED, "[Mobile] SaveModel received invalid file name prefix, "
             "model %s", ge_model->GetName().c_str());
-        REPORT_INNER_ERR_MSG("E19999", "[Mobile] SaveModel received invalid file name prefix, "
-                          "model %s", ge_model->GetName().c_str());
+        REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"value", "parameter", "reason"}),
+            std::vector<const char *>({output_file.c_str(), "output_file", "the file name prefix is empty"}));
         return FAILED;
     }
 
