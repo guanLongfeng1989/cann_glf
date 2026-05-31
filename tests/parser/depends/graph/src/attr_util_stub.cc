@@ -10,6 +10,7 @@
 
 #include "graph/ge_attr_value.h"
 #include <set>
+#include <cinttypes>
 #include <google/protobuf/text_format.h>
 #include "graph/graph.h"
 #include "graph/utils/attr_utils.h"
@@ -70,7 +71,7 @@ bool AttrUtils::GetInt(ConstAttrHolderAdapter &&obj, const string &name, int32_t
     return false;
   }
   if (int64_val > INT32_MAX) {
-    REPORT_INNER_ERR_MSG("E19999", "%ld int64_t value cannot cast to int32_t", int64_val);
+    REPORT_INNER_ERR_MSG("E19999", "%" PRId64 " int64_t value cannot cast to int32_t", int64_val);
     GELOGE(GRAPH_FAILED, "[Check][Param] %ld int64_t value cannot cast to int32_t", int64_val);
     return false;
   }
@@ -85,7 +86,7 @@ bool AttrUtils::GetInt(ConstAttrHolderAdapter &&obj, const string &name, uint32_
     return false;
   }
   if (int64_val > UINT32_MAX) {
-    REPORT_INNER_ERR_MSG("E19999", "%ld int64_t value cannot cast to uint32_t", int64_val);
+    REPORT_INNER_ERR_MSG("E19999", "%" PRId64 " int64_t value cannot cast to uint32_t", int64_val);
     GELOGE(GRAPH_FAILED, "[Check][Param] %ld int64_t value cannot cast to uint32_t", int64_val);
     return false;
   }
@@ -240,7 +241,7 @@ bool AttrUtils::GetListInt(ConstAttrHolderAdapter &&obj, const string &name, vec
 
   for (size_t i = 0; i < int64_list.size(); ++i) {
     if (int64_list[i] > INT32_MAX) {
-      REPORT_INNER_ERR_MSG("E19999", "index %zu %ld int64_t value cannot cast to int32_t", i, int64_list[i]);
+      REPORT_INNER_ERR_MSG("E19999", "index %zu %" PRId64 " int64_t value cannot cast to int32_t", i, int64_list[i]);
       GELOGE(GRAPH_FAILED, "[Check][Param] index %zu %ld int64_t value cannot cast to int32_t", i, int64_list[i]);
       return false;
     }
@@ -258,7 +259,7 @@ bool AttrUtils::GetListInt(ConstAttrHolderAdapter &&obj, const string &name, vec
 
   for (size_t i = 0; i < int64_list.size(); ++i) {
     if (int64_list[i] > UINT32_MAX) {
-      REPORT_INNER_ERR_MSG("E19999", "index %zu %ld int64_t value cannot cast to uint32_t", i, int64_list[i]);
+      REPORT_INNER_ERR_MSG("E19999", "index %zu %" PRId64 " int64_t value cannot cast to uint32_t", i, int64_list[i]);
       GELOGE(GRAPH_FAILED, "[Check][Param] index %zu %ld int64_t value cannot cast to uint32_t", i, int64_list[i]);
       return false;
     }

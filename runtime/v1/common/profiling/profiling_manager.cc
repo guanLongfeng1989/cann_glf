@@ -100,7 +100,10 @@ Status ProfilingManager::ProfModelUnsubscribe(const uint32_t device, const uint3
                                                                    iter->second.module);
   } else {
     GELOGE(FAILED, "[Cancel][DeviceId]The device_id %u has not been subscribed, do not need to cancel", device);
-    REPORT_INNER_ERR_MSG("E19999", "The device_id %u has not been subscribed, do not need to cancel", device);
+    const std::string reason = "the device_id " + std::to_string(device) +
+        " has not been subscribed, do not need to cancel";
+    REPORT_PREDEFINED_ERR_MSG("E10063", std::vector<const char *>({"operation", "reason"}),
+        std::vector<const char *>({"ProfModelUnsubscribe", reason.c_str()}));
     return FAILED;
   }
 

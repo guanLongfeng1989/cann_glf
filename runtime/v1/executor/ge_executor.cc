@@ -629,7 +629,8 @@ Status GeExecutor::GetCurDynamicDims(const uint32_t model_id, const std::vector<
 Status GeExecutor::GetCurShape(const uint32_t model_id, std::vector<int64_t> &batch_info, int32_t &dynamic_type) {
   GELOGI("Begin to get current shape");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized, model id:%u", model_id);
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetCurShape"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized, model id:%u", model_id);
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -748,7 +749,8 @@ Status GeExecutor::GetModelDescInfoFromMem(const ModelData &model_data, ModelInO
 Status GeExecutor::GetModelDescInfo(const uint32_t model_id, std::vector<TensorDesc> &input_desc,
                                     std::vector<TensorDesc> &output_desc, const bool new_model_desc) {
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized, model id:%u", model_id);
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetModelDescInfo"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized, model id:%u", model_id);
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -799,7 +801,8 @@ Status GeExecutor::GetModelDescInfo(const uint32_t model_id, std::vector<TensorD
 Status GeExecutor::GetDynamicBatchInfo(const uint32_t model_id, std::vector<std::vector<int64_t>> &batch_info,
                                        int32_t &dynamic_type) {
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetDynamicBatchInfo"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -824,7 +827,8 @@ Status GeExecutor::GetCombinedDynamicDims(const uint32_t model_id,
                                           std::vector<std::vector<int64_t>> &batch_info) {
   GELOGI("Begin to get combined dynamic dims info.");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetCombinedDynamicDims"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -849,7 +853,8 @@ Status GeExecutor::GetCombinedDynamicDims(const uint32_t model_id,
 Status GeExecutor::GetUserDesignateShapeOrder(const uint32_t model_id,
                                               std::vector<std::string> &user_designate_shape_order) {
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetUserDesignateShapeOrder"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -874,7 +879,8 @@ Status GeExecutor::GetUserDesignateShapeOrder(const uint32_t model_id,
 Status GeExecutor::GetAIPPInfo(const uint32_t model_id, const uint32_t index, AippConfigInfo &aipp_info) {
   GELOGI("Begin to GetAIPPInfo.");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetAIPPInfo"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor not inited yet!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -891,7 +897,8 @@ Status GeExecutor::GetAippType(const uint32_t model_id, const uint32_t index, In
                                size_t &aipp_index) {
   GELOGI("Begin to get aipp type.");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetAippType"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "GeExecutor has not inited yet!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -909,7 +916,8 @@ Status GeExecutor::GetOpAttr(const uint32_t model_id, const std::string &op_name
   GELOGI("Begin to get op attr.");
   if (!is_inited_) {
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Init][GeExecutor]Ge executor not inited yet!");
-    REPORT_INNER_ERR_MSG("E19999", "Ge executor not inited yet!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetOpAttr"}));
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
   const auto ret = GraphExecutor::GetNodeAttr(model_id, op_name, attr_name, attr_value);
@@ -925,7 +933,8 @@ Status GeExecutor::GetOpAttr(const uint32_t model_id, const std::string &op_name
 
 Status GeExecutor::GetModelAttr(const uint32_t model_id, std::vector<std::string> &dynamic_output_shape_info) {
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not inited yet!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetModelAttr"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not inited yet!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -950,7 +959,8 @@ Status GeExecutor::CommandHandle(const Command &command) const {
 Status GeExecutor::GetMaxUsedMemory(const uint32_t model_id, uint32_t &max_size) {
   GELOGI("Get max used memory begin.");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetMaxUsedMemory"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -971,7 +981,8 @@ Status GeExecutor::GetMaxUsedMemory(const uint32_t model_id, uint32_t &max_size)
 Status GeExecutor::LoadDataFromFile(const std::string &path, ModelData &model_data) {
   GELOGI("Load data from file begin.");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"LoadDataFromFile"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -1011,7 +1022,8 @@ Status GeExecutor::LoadDataFromFile(const std::string &path, ModelData &model_da
 Status GeExecutor::LoadModelFromData(uint32_t &model_id, const ModelData &model_data, void *const dev_ptr,
                                      const size_t mem_size, void *const weight_ptr, const size_t weight_size) {
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"LoadModelFromData"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not inited yet!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -1025,7 +1037,8 @@ Status GeExecutor::LoadModelFromData(uint32_t &model_id, const ModelData &model_
 Status GeExecutor::LoadModelFromDataWithArgs(uint32_t &model_id, const ModelData &model_data,
                                              const ModelLoadArg &load_arg) {
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"LoadModelFromDataWithArgs"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not inited yet!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -1056,7 +1069,8 @@ Status GeExecutor::LoadModelWithQ(uint32_t &model_id, const ModelData &model_dat
                                   const std::vector<uint32_t> &output_queue_ids) {
   GELOGI("Load model with queue begin.");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"LoadModelWithQ"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -1077,7 +1091,8 @@ Status GeExecutor::LoadModelWithQ(uint32_t &model_id, const ModelData &model_dat
                                   const ModelQueueArg &args) {
   GELOGI("Load model with queue using model queue arg begin.");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"LoadModelWithQ"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -1102,7 +1117,8 @@ Status GeExecutor::LoadModelWithQueueParam(uint32_t &model_id, const ModelData &
                                            const ModelQueueParam &model_queue_param) const {
   GELOGI("Load model with queue param begin.");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"LoadModelWithQueueParam"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -1153,7 +1169,8 @@ Status GeExecutor::ExecModel(const uint32_t model_id, void *const stream, const 
                              std::vector<GeTensorDesc> &output_desc, const bool async_mode) {
   RT2_PROFILING_SCOPE_CONST(gert::profiling::kUnknownName, gert::profiling::kModelExecute);
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"ExecModel"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -1200,7 +1217,8 @@ Status GeExecutor::ExecModel(const uint32_t model_id, void *const stream, const 
 Status GeExecutor::GetMemAndWeightSize(const std::string &path, size_t &mem_size, size_t &weight_size) {
   GELOGI("Get memory and weight size from file begin.");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetMemAndWeightSize"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -1234,7 +1252,8 @@ Status GeExecutor::GetMemAndWeightSize(const void *const model_data, const size_
                                        size_t &weight_size) {
   GELOGI("Get memory and weight size from data begin.");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetMemAndWeightSize"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -1348,7 +1367,8 @@ Status GeExecutor::GetBatchInfoSize(const uint32_t model_id, size_t &shape_count
 Status GeExecutor::GetOrigInputInfo(const uint32_t model_id, const uint32_t index, OriginInputInfo &orig_input_info) {
   GELOGI("Begin to GetOrigInputInfo.");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetOrigInputInfo"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }
@@ -1368,7 +1388,8 @@ Status GeExecutor::GetAllAippInputOutputDims(const uint32_t model_id, const uint
                                              std::vector<InputOutputDims> &output_dims) {
   GELOGI("Begin to GetAllAippInputOutputDims.");
   if (!is_inited_) {
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor has not been initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char_t *>({"interface"}),
+        std::vector<const char_t *>({"GetAllAippInputOutputDims"}));
     GELOGE(ACL_ERROR_GE_EXEC_NOT_INIT, "[Check][Param] GeExecutor has not been initialized!");
     return ACL_ERROR_GE_EXEC_NOT_INIT;
   }

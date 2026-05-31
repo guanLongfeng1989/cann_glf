@@ -141,11 +141,13 @@ Status Message2Operator::ParseRepeatedField(const google::protobuf::Reflection *
       try {
         repeated_message_str = message_json.dump(kInteval, ' ', false, Json::error_handler_t::ignore);
       } catch (std::exception &e) {
-        REPORT_INNER_ERR_MSG("E19999", "Failed to convert JSON to string, reason: %s.", e.what());
+        REPORT_PREDEFINED_ERR_MSG("E10032", std::vector<const char *>({"file_name", "reason"}),
+                                  std::vector<const char *>({field->name().c_str(), e.what()}));
         GELOGE(FAILED, "[Parse][JSON]Failed to convert JSON to string, reason: %s.", e.what());
         return FAILED;
       } catch (...) {
-        REPORT_INNER_ERR_MSG("E19999", "Failed to convert JSON to string.");
+        REPORT_PREDEFINED_ERR_MSG("E10032", std::vector<const char *>({"file_name", "reason"}),
+                                  std::vector<const char *>({field->name().c_str(), "Failed to convert JSON to string"}));
         GELOGE(FAILED, "[Parse][JSON]Failed to convert JSON to string.");
         return FAILED;
       }
