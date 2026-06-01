@@ -28,6 +28,12 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
         find_package_if_target_not_exists(atrace MODULE REQUIRED)
     endif()
     
+    # ge_metadef_headers 在 inc/graph_metadef/CMakeLists.txt 中定义，
+    # 但device构建未处理该文件。预定义空 target 防止 CMake
+    # 将 metadef_headers 对 ge_metadef_headers 的 link 误解析为 -l 链接标志。
+    if(NOT TARGET ge_metadef_headers)
+        add_library(ge_metadef_headers INTERFACE)
+    endif()
     # 使用medadef发布包编译
     find_cann_package(metadef MODULE REQUIRED)
     # 使用autofuse发布包编译
