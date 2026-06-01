@@ -46,7 +46,8 @@ add_custom_target(runtime_update_model_param_dav_2201 ALL
         --cce-aicore-only -mllvm -cce-aicore-stack-size=0x8000 -mllvm -cce-aicore-function-stack-size=0x8000
         -mllvm -cce-aicore-record-overflow=false -mllvm -cce-aicore-addr-transform
         -mllvm -cce-aicore-dcci-insert-for-scalar=false -std=c++17
-        ${INCLUDE_PATHS}
+        $<$<TARGET_EXISTS:asc_kernel_headers>:-I$<JOIN:$<TARGET_PROPERTY:asc_kernel_headers,INTERFACE_INCLUDE_DIRECTORIES>,;-I>>
+        $<$<TARGET_EXISTS:kernel_tiling_headers>:-I$<JOIN:$<TARGET_PROPERTY:kernel_tiling_headers,INTERFACE_INCLUDE_DIRECTORIES>,;-I>>
         ${CMAKE_CURRENT_SOURCE_DIR}/update_model_param.h
         -o ${CMAKE_CURRENT_BINARY_DIR}/UpdateModelParam_0_dav_2201.o
     COMMAND ${CCEC_PATH}/ld.lld -m aicorelinux -r -Ttext=0
@@ -54,7 +55,8 @@ add_custom_target(runtime_update_model_param_dav_2201 ALL
         -o ${CMAKE_CURRENT_BINARY_DIR}/UpdateModelParam_dav_2201.o
     COMMAND ${CCEC_PATH}/ld.lld -m aicorelinux -Ttext=0 ${CMAKE_CURRENT_BINARY_DIR}/UpdateModelParam_dav_2201.o
         -static -o ${CMAKE_CURRENT_BINARY_DIR}/UpdateModelParam_dav_2201.o
-    DEPENDS ${TILING_DEPENDS}
+    COMMAND_EXPAND_LISTS VERBATIM
+    DEPENDS ${TILING_DEPENDS} $<$<BOOL:${BUILD_PKG_COMPONENT}>:asc_kernel_headers> $<$<BOOL:${BUILD_PKG_COMPONENT}>:kernel_tiling_headers>
 )
 
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/UpdateModelParam_dav_2201.o
