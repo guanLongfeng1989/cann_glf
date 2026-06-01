@@ -20,6 +20,8 @@
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"
 #include "graph/utils/op_type_utils.h"
+#include "common/model/ge_root_model.h"
+#include "common/model/ge_model.h"
 
 #define JIT_ASSERT(exp, tsk, ...)              \
   do {                                          \
@@ -43,17 +45,6 @@ namespace {
 const uint64_t kStopOnFailure = 1U;
 const int32_t kJitInvalidDeviceId = -1;
 
-struct LoopTiming {
-  int64_t ep_id;
-  size_t node_count;
-  uint64_t t_loop_start;
-  uint64_t t_before_process;
-  uint64_t t_after_process;
-  uint64_t t_before_next;
-  uint64_t t_after_next;
-  uint64_t t_loop_end;
-};
-
 struct ExecuteTiming {
   std::vector<LoopTiming> loops;
 };
@@ -67,7 +58,56 @@ static inline uint64_t GetNowNs() {
       std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 
-static void PrintTimingRecords() {
+static void PrintTimingRecords(GraphManager &graph_manager, CompileContext &compile_context) {
+  for (size_t r = 0; r < g_timing_records.size(); ++r) {
+    auto &rec = g_timing_records[r];
+    for (auto &lp : rec.loops) {
+      if (lp.graph != nullptr) {
+        lp.all_nodes_size = lp.graph->GetAllNodesSize();
+      }
+      GraphNodePtr graph_node = nullptr;
+      if (graph_manager.GetGraphNode(lp.compiled_graph_id, graph_node) == SUCCESS && graph_node != nullptr) {
+        const auto &ge_root_model = graph_node->GetGeRootModel();
+        if (ge_root_model != nullptr) {
+          const auto &root_graph = ge_root_model->GetRootGraph();
+          if (root_graph != nullptr) {
+            lp.compiled_all_nodes_size = root_graph->GetAllNodesSize();
+          }
+          const auto &flatten_graph = ge_root_model->GetFlattenGraph();
+          if (flatten_graph != nullptr) {
+            lp.flatten_nodes_size = flatten_graph->GetAllNodesSize();
+            for (const auto &node : flatten_graph->GetAllNodes()) {
+              lp.op_type_counts[node->GetType()]++;
+            }
+          } else {
+            const auto &count_graph = (root_graph != nullptr) ? root_graph : lp.graph;
+            if (count_graph != nullptr) {
+              for (const auto &node : count_graph->GetAllNodes()) {
+                lp.op_type_counts[node->GetType()]++;
+              }
+            }
+          }
+          lp.dynamic_nodes_size = ge_root_model->GetNodesToTaskDef().size();
+          const auto &sub_models = ge_root_model->GetSubgraphInstanceNameToModel();
+          lp.sub_model_count = sub_models.size();
+          for (const auto &kv : sub_models) {
+            if (kv.second != nullptr) {
+              const auto task_def = kv.second->GetModelTaskDefPtr();
+              if (task_def != nullptr) {
+                lp.task_size += static_cast<size_t>(task_def->task_size());
+              }
+            }
+          }
+        }
+      }
+      CompiledGraphSummaryPtr summary{nullptr};
+      if (compile_context.GetCompiledGraphSummary(lp.compiled_graph_id, summary) == SUCCESS && summary != nullptr) {
+        lp.is_static = summary->IsStatic();
+        (void)summary->GetStreamNum(lp.stream_num);
+        (void)summary->GetEventNum(lp.event_num);
+      }
+    }
+  }
   for (size_t r = 0; r < g_timing_records.size(); ++r) {
     const auto &rec = g_timing_records[r];
     uint64_t total_process_ns = 0;
@@ -84,11 +124,24 @@ static void PrintTimingRecords() {
       total_next_ns += next_ns;
       total_gap_ns += gap_ns;
       GELOGE(ge::FAILED,
-             "  [Execute #%lu] loop[%zu] EP[%ld] nodes[%zu]: ProcessAndExecuteGraphAsync %.3f us, NextPoint %.3f us, gap %.3f us",
-             g_execute_call_count - g_timing_records.size() + r + 1, i, lp.ep_id, lp.node_count,
-             static_cast<double>(process_ns) / 1000.0,
-             static_cast<double>(next_ns) / 1000.0,
-             static_cast<double>(gap_ns) / 1000.0);
+             "  [Execute #%lu] loop[%zu] EP[%ld] graph_id[%u] %s malloc[%d] "
+             "io[%zu/%zu] direct_nodes[%zu] all_nodes[%zu] "
+             "compiled_nodes[%zu] flatten_nodes[%zu] dynamic_nodes[%zu] tasks[%zu] sub_models[%zu] streams[%zu] events[%zu]: "
+             "ProcessAndExecuteGraphAsync %.3f us, NextPoint %.3f us, gap %.3f us",
+             g_execute_call_count - g_timing_records.size() + r + 1, i, lp.ep_id, lp.compiled_graph_id,
+             lp.is_static ? "static" : "dynamic", lp.need_malloc ? 1 : 0,
+             lp.input_size, lp.output_size, lp.direct_nodes_size, lp.all_nodes_size,
+             lp.compiled_all_nodes_size, lp.flatten_nodes_size, lp.dynamic_nodes_size,
+             lp.task_size, lp.sub_model_count, lp.stream_num, lp.event_num,
+              static_cast<double>(process_ns) / 1000.0,
+              static_cast<double>(next_ns) / 1000.0,
+              static_cast<double>(gap_ns) / 1000.0);
+      std::string op_types_str;
+      for (const auto &kv : lp.op_type_counts) {
+        op_types_str += kv.first + ":" + std::to_string(kv.second) + " ";
+      }
+      GELOGE(ge::FAILED, "  [Execute #%lu] loop[%zu] EP[%ld] op_types: %s",
+             g_execute_call_count - g_timing_records.size() + r + 1, i, lp.ep_id, op_types_str.c_str());
     }
     GELOGE(ge::FAILED,
            "  [Execute #%lu] summary: loops[%zu] ProcessAndExecuteGraphAsync total %.3f us, NextPoint total %.3f us, gap total %.3f us",
@@ -401,16 +454,19 @@ Status JitExecutor::Execute(UserGraphExecution &&task) {
   while (ep != nullptr) {
     LoopTiming lt{};
     lt.ep_id = ep->GetId();
-    lt.node_count = ep->GetSlicedGraph()->GetDirectNodesSize();
+    lt.direct_nodes_size = ep->GetSlicedGraph()->GetDirectNodesSize();
     lt.t_loop_start = GetNowNs();
     PrepareOutputs(*ep, *outputs, ge_tensors);
     if (ep->IsLast()) {
       outputs = task.rt_outputs;
     }
     const bool need_malloc = (!has_allocator && !ep->IsLast());
+    lt.need_malloc = need_malloc;
+    lt.input_size = inputs->size();
     lt.t_before_process = GetNowNs();
-    GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream, *inputs, *outputs, ep, need_malloc));
+    GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream, *inputs, *outputs, ep, need_malloc, &lt));
     lt.t_after_process = GetNowNs();
+    lt.output_size = outputs->size();
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
       GE_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((*outputs)[i], ge_tensors[i]));
     }
@@ -428,7 +484,7 @@ Status JitExecutor::Execute(UserGraphExecution &&task) {
   ++g_execute_call_count;
   g_timing_records.push_back(std::move(timing));
   if (g_execute_call_count % 10 == 0) {
-    PrintTimingRecords();
+    PrintTimingRecords(graph_manager_, compile_context_);
     g_timing_records.clear();
   }
   return SUCCESS;
@@ -449,7 +505,7 @@ Status JitExecutor::MallocOutputsForStatic(uint32_t guarded_ep_instance_id, cons
 Status JitExecutor::ProcessAndExecuteGraphAsync(UserGraphExecution &task, const rtStream_t stream,
                                                 const std::vector<gert::Tensor> &inputs,
                                                 std::vector<gert::Tensor> &outputs, ExecutionPoint *ep,
-                                                bool need_malloc_output) {
+                                                bool need_malloc_output, LoopTiming *timing) {
   GuardedExecutionPoint *gep = nullptr;
   std::vector<gert::Tensor> compile_inputs;
   GE_ASSERT_SUCCESS(BuildCompileInputs(inputs, ep->GetSlicedGraph(), compile_inputs));
@@ -467,6 +523,11 @@ Status JitExecutor::ProcessAndExecuteGraphAsync(UserGraphExecution &task, const 
   JIT_ASSERT_NOTNULL(gep, task);
   GELOGD("ExecuteGraphWithStreamAsync GEP[ins_id:%u] of EP[%ld] USER_GRAPH[%u].", guarded_ep_instance_id,
          gep->GetOwnerEp()->GetId(), task.user_graph_id);
+
+  if (timing != nullptr) {
+    timing->compiled_graph_id = guarded_ep_instance_id;
+    timing->graph = gep->GetGraph();
+  }
 
   // 非最后一张slice graph以外的图需要尝试进行output内存的申请，因为子图间的output是jit内部给的，静态图场景且没有外置allocator时需要手动申请内存
   if (need_malloc_output) {
