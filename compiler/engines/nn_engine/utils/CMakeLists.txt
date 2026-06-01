@@ -26,7 +26,6 @@ target_include_directories(aicore_utils PRIVATE
         ${NN_ENG_DIR}/inc/
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/external
-        ${AIR_CODE_DIR}/base
         ${CMAKE_BINARY_DIR}/proto/metadef_protos)
 
 target_compile_options(aicore_utils PRIVATE
