@@ -93,7 +93,7 @@ Status HcclOfflineOptionBuilder::ParseLogicNumaConfig() {
     auto json_obj = js.find("RankTable");
     if (json_obj == js.end()) {
       GELOGE(FAILED, "The field 'RankTable' is missing in JSON config file[%s].", logic_topo_config_path_.c_str());
-      EPORT_PREDEFINED_ERR_MSG("E10032",
+      REPORT_PREDEFINED_ERR_MSG("E10032",
                           std::vector<const char *>({"file_name", "reason"}),
                           std::vector<const char *>({
                               logic_topo_config_path_.c_str(),
@@ -105,7 +105,7 @@ Status HcclOfflineOptionBuilder::ParseLogicNumaConfig() {
     json_obj = js.find("HcclCommConfig");
     if (json_obj == js.end()) {
       GELOGE(FAILED, "The field 'HcclCommConfig' is missing in JSON config file[%s].", logic_topo_config_path_.c_str());
-      EPORT_PREDEFINED_ERR_MSG("E10032",
+      REPORT_PREDEFINED_ERR_MSG("E10032",
                           std::vector<const char *>({"file_name", "reason"}),
                           std::vector<const char *>({
                               logic_topo_config_path_.c_str(),
