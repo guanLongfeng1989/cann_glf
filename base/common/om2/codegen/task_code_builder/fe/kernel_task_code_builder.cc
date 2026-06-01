@@ -281,7 +281,7 @@ Status KernelTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context)
   op_need_print_ = Om2CodegenUtils::OpNeedPrint(context.op_desc);
   is_soft_sync_op_ = IsAllKernelTask(semantic_) && Om2CodegenUtils::IsSoftSyncOp(context.op_desc);
   is_separately_clean_task_ =
-      (!IsAllKernelTask(semantic_)) && Om2CodegenUtils::IsSeparatelyCleanTask(context.op_desc, kernel_name_);
+      (!IsAllKernelTask(semantic_)) && Om2CodegenUtils::IsSeparatelyCleanTask(context.op_desc, context.task_def.kernel().kernel_name());
   is_blocking_aicpu_op_ = IsAicpuTask(semantic_) && Om2CodegenUtils::IsBlockingAicpuOp(context.op_desc);
   GE_ASSERT_SUCCESS(CheckTaskSupport());
   GE_ASSERT_SUCCESS(ResolveTaskAddrs(context));
