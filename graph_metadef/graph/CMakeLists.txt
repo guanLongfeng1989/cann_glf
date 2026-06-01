@@ -358,8 +358,8 @@ set(STUB_HEADER_LIST
 
 if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     list(APPEND STUB_HEADER_LIST
-        ${ASCEND_INSTALL_PATH}/include/graph/ascend_string.h
-        ${ASCEND_INSTALL_PATH}/include/graph/types.h
+        ${METADEF_INCLUDE_DIR}/graph/ascend_string.h
+        ${METADEF_INCLUDE_DIR}/graph/types.h
     )
 else ()
     list(APPEND STUB_HEADER_LIST
@@ -378,7 +378,7 @@ if (NOT "${PRODUCT}" STREQUAL "ascend031")
     )
     if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
         list(APPEND STUB_HEADER_LIST
-            ${ASCEND_INSTALL_PATH}/include/graph/tensor.h
+            ${METADEF_INCLUDE_DIR}/graph/tensor.h
         )
     else ()
         list(APPEND STUB_HEADER_LIST

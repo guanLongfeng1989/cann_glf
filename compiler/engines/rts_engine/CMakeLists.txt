@@ -6,18 +6,6 @@ protobuf_generate(rts_engine_proto rts_engine_proto_c rts_engine_proto_h
 
 set(CCEC_PATH ${ASCEND_INSTALL_PATH}/tools/ccec_compiler/bin)
 set(TILING_DEPENDS "")
-set(INCLUDE_PATHS
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl/basic_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl/simt_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl/micro_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/basic_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/simit_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/micro_api
-    -I${ASCEND_INSTALL_PATH}/include/
-)
 
 set(rts_engine_source
     ${AIR_CODE_DIR}/compiler/engines/rts_engine/common/util.cpp
@@ -235,7 +223,10 @@ add_custom_command(OUTPUT ${SWITCH_BY_INDEX_OBJ}
     --cce-aicore-only --cce-aicore-arch=dav-n350 -mllvm -cce-aicore-vec-misched=0 
     -mllvm -cce-aicore-addr-transform -mllvm -cce-aicore-dcci-insert-for-scalar=true -c -o 
     ${SWITCH_BY_INDEX_OBJ} 
-    ${INCLUDE_PATHS}
+    "-I$<JOIN:$<TARGET_PROPERTY:asc_kernel_headers,INTERFACE_INCLUDE_DIRECTORIES>,;-I>"
+    "-I$<JOIN:$<TARGET_PROPERTY:kernel_tiling_headers,INTERFACE_INCLUDE_DIRECTORIES>,;-I>"
+    COMMAND_EXPAND_LISTS VERBATIM
+    DEPENDS asc_kernel_headers kernel_tiling_headers
     )
 
 if(ENABLE_BUILD_DEVICE)
