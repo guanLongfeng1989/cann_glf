@@ -46,8 +46,8 @@ void BuildNodeIdMaps(DAGGraph &graph,
 
 // 提取算子非aic输出
 std::set<std::shared_ptr<DAGNode>> ExtractNonAicNodeOutputs(std::shared_ptr<DAGNode> node) {
-  std::set<shared_ptr<DAGNode>> non_aic_outputs;
-  std::queue<shared_ptr<DAGNode>> Q;
+  std::set<std::shared_ptr<DAGNode>> non_aic_outputs;
+  std::queue<std::shared_ptr<DAGNode>> Q;
   // 首先，将该算子的所有输出节点加入队列
   for (auto output : node->GetOutputNodes()) {
     Q.push(output);
