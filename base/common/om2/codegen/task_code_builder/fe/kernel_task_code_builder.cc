@@ -135,6 +135,7 @@ OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
   data.args_idx =
       semantic_.args_table_entry.has_value() ? static_cast<uint32_t>(semantic_.args_table_entry->table_index) : 0U;
   data.func_idx = semantic_.launch.func_handle_index;
+  GELOGI("[OM2] GetOpDefBuildData: op=%s, func_idx=%u", header_.op_name.c_str(), data.func_idx);
   data.block_dim = semantic_.launch.block_dim;
   data.schedule_mode = semantic_.launch.config.schedule_mode;
   data.engine_type = ConvertEngineType(semantic_.launch.config.engine_type);
@@ -385,6 +386,8 @@ Status KernelTaskCodeBuilder::BuildLaunchSemantic(const TaskSemanticContributeCo
   GE_ASSERT_TRUE(func_handle_it != context.func_handle_indices->end(), "[OM2] Func handle key %s not found.",
                  func_handle_key.c_str());
   launch_semantic.func_handle_index = func_handle_it->second;
+  GELOGI("[OM2] BuildLaunchSemantic: op=%s, func_handle_key=%s, func_idx=%u", context.op_desc->GetNamePtr(),
+         func_handle_key.c_str(), launch_semantic.func_handle_index);
   return SUCCESS;
 }
 
