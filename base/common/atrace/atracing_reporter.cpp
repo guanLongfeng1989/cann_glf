@@ -16,6 +16,10 @@ Status AtracingReporter::Report() const {
     GELOGW("Report failed as handle or record is invalid");
     return FAILED;
   }
+  if (AtraceSubmit == nullptr) {
+    GELOGW("Report failed as atracing api is unavailable");
+    return FAILED;
+  }
   const auto msg = ToAtracingProfilingData();
   size_t buf_size = msg.size() > kMaxAtracingProfilingMsgSize ? kMaxAtracingProfilingMsgSize : msg.size();
   TraStatus trace_status = AtraceSubmit(handle_, PtrToPtr<char_t, void>(msg.c_str()), buf_size);
