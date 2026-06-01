@@ -614,6 +614,7 @@ static const char_t* TransTensorNameToReal(const aclmdlDesc* const modelDesc, co
     if ((valArr[1U] == MODEL_ID_STR) && (acl::StringUtils::IsDigit(valArr[2U]))) {
         errno = 0;
         const auto modelId = strtoul(valArr[2U].c_str(), nullptr, base);
+        if (errno != 0 || modelId > UINT32_MAX) { return nullptr; }
         if (errno == ERANGE) {
             ACL_LOG_INNER_ERROR("[Check][modelId]strtoul overflow, tensorName[%s]", tensorName.c_str());
             return nullptr;

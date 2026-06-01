@@ -375,7 +375,7 @@ Status KernelExTaskCodeBuilder::Contribute(TaskSemanticContributeContext &contex
 }
 
 Status KernelExTaskCodeBuilder::RenderGetAddrInfo(std::vector<BodyItem> &items,
-  std::vector<Arg> &flatten_args_vars) const {
+  std::vector<Arg> &args) const {
   for (const auto &input_addr : semantic_.input_addrs) {
     GE_ASSERT_SUCCESS(AppendOm2TensorAddrInfo(input_addr, "input", items, flatten_args_vars));
   }
@@ -387,7 +387,7 @@ Status KernelExTaskCodeBuilder::RenderGetAddrInfo(std::vector<BodyItem> &items,
 
 Status KernelExTaskCodeBuilder::AppendOm2TensorAddrInfo(const AddrSemantic &addr, const char *addr_type,
                                                         std::vector<BodyItem> &items,
-                                                        std::vector<Arg> &flatten_args_vars) const {
+                                                        std::vector<Arg> &args) const {
   GE_ASSERT_TRUE(!addr.symbol_hint.empty(), "[OM2] KernelEx %s addr symbol hint is empty.", addr_type);
   if (!addr.is_reused_from_upstream) {
     GE_ASSERT_TRUE(addr.tensor_info.has_value(), "[OM2] KernelEx %s tensor info is required for %s.",
