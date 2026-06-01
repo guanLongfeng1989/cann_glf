@@ -34,7 +34,7 @@ class CodeGeneratorBase {
   }
 
   ExprRef AclrtBinaryLoadFromData(Arg bin_data, Arg bin_size, Arg load_options, Arg bin_handle) const {
-    return ast_.Call("aclrtBinaryLoadFromData", {bin_data, bin_size, load_options, bin_handle});
+    return ast_.Call("rtsBinaryLoadFromData", {bin_data, bin_size, load_options, bin_handle});
   }
   ExprRef AclrtBinaryLoadFromFile(Arg file_path, Arg load_options, Arg bin_handle) const {
     return ast_.Call("aclrtBinaryLoadFromFile", {file_path, load_options, bin_handle});
