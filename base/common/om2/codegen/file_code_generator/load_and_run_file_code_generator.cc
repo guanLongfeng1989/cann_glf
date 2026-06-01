@@ -181,6 +181,8 @@ DeclNode *LoadAndRunFileCodeGenerator::BuildOpDefTable(const Om2CodegenModel &co
       fields.push_back({"op_idx", static_cast<int64_t>(header.op_index)});
       fields.push_back({"args_idx", static_cast<int64_t>(opdef_data.args_idx)});
       fields.push_back({"func_idx", static_cast<int64_t>(opdef_data.func_idx)});
+      GELOGI("[OM2] BuildOpDefTable: dispatch_idx=%u, op=%s, func_idx=%u", dispatch_idx, header.op_name.c_str(),
+             opdef_data.func_idx);
       fields.push_back({"block_dim", opdef_data.block_dim});
       fields.push_back({"schedule_mode", opdef_data.schedule_mode});
       fields.push_back({"engine_type", static_cast<int64_t>(opdef_data.engine_type)});

@@ -651,6 +651,8 @@ Status Om2CodegenModelBuilder::BuildKernelRegistryForAicore(Om2CodegenModel &cod
     std::string magic;
     GE_CHK_STATUS(Om2CodegenUtils::GetMagic(op_desc, magic, is_atomic));
     const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
+    GELOGI("[OM2] RegisterKernel: op=%s, sign=%s, func_idx=%u, tiling_key=%lu", op_desc->GetNamePtr(), sign.c_str(),
+           func_handle_index, tiling_key);
     codegen_model.kernel_registry.binaries.push_back(
         KernelBinaryRecord{kind, name, Om2CodegenUtils::GetKernelNameWithExtension(name), "", "", "", magic, tiling_key,
                            func_handle_index});
@@ -674,6 +676,8 @@ Status Om2CodegenModelBuilder::BuildKernelRegistryForAicpu(Om2CodegenModel &code
   const std::string &so_name = task_def.kernel().so_name();
   const std::string op_kernel_lib = "AICPUKernel";
   const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
+  GELOGI("[OM2] RegisterAicpu: op_type=%s, kernel=%s, sign=%s, func_idx=%u", op_type.c_str(), kernel_name.c_str(),
+         aicpu_kernel_sign.c_str(), func_handle_index);
   codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{
       KernelBinaryKind::kAicpu, kernel_name, "", op_type, so_name, op_kernel_lib, "", 0U, func_handle_index});
   codegen_model.kernel_registry.func_handle_indices.emplace(aicpu_kernel_sign, func_handle_index);
@@ -690,6 +694,8 @@ Status Om2CodegenModelBuilder::BuildKernelRegistryForCustAicpu(Om2CodegenModel &
       cust_aicpu_bin_ptr->GetBinData(), cust_aicpu_bin_ptr->GetBinData() + cust_aicpu_bin_ptr->GetBinDataSize()));
   const std::string file_name = std::to_string(hash_id) + "_CustAicpuKernel";
   const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
+  GELOGI("[OM2] RegisterCustAicpu: op_type=%s, kernel=%s, sign=%s, func_idx=%u", op_type.c_str(), kernel_name.c_str(),
+         kernel_sign.c_str(), func_handle_index);
   codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{
       KernelBinaryKind::kCustAicpu, kernel_name, file_name, op_type, "", "", "", 0U, func_handle_index});
   codegen_model.kernel_registry.func_handle_indices.emplace(kernel_sign, func_handle_index);
@@ -699,6 +705,8 @@ Status Om2CodegenModelBuilder::BuildKernelRegistryForCustAicpu(Om2CodegenModel &
 Status Om2CodegenModelBuilder::BuildKernelRegistryForTFAicpu(Om2CodegenModel &codegen_model, const std::string op_type,
                                                              const std::string &tf_aicpu_kernel_sign) {
   const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
+  GELOGI("[OM2] RegisterTFAicpu: op_type=%s, sign=%s, func_idx=%u", op_type.c_str(), tf_aicpu_kernel_sign.c_str(),
+         func_handle_index);
   codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{KernelBinaryKind::kAicpu, "TFOperateAPI", "",
                                                                       op_type, "libtf_kernels.so", "TFKernel", "", 0U,
                                                                       func_handle_index});
@@ -710,6 +718,8 @@ Status Om2CodegenModelBuilder::BuildKernelRegistryForTFAicpuSession(Om2CodegenMo
                                                                     const std::string op_type,
                                                                     const std::string &tf_aicpu_kernel_sign) {
   const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
+  GELOGI("[OM2] RegisterTFAicpuSession: op_type=%s, sign=%s, func_idx=%u", op_type.c_str(),
+         tf_aicpu_kernel_sign.c_str(), func_handle_index);
   codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{KernelBinaryKind::kAicpu, "TFOperateAPI", "",
                                                                       op_type, "libtf_kernels.so", "TFKernel", "", 0U,
                                                                       func_handle_index});
