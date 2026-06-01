@@ -13,7 +13,11 @@
 #include "graph/build/dag/dag_stream_divide.h"
 #include "graph/build/dag/dag_stream_merger.h"
 #include "graph/build/dag/dag_weighted_stream_merger.h"
+#include <algorithm>
 #include <map>
+#include <queue>
+#include <set>
+#include <vector>
 
 namespace minidag {
 namespace {
@@ -83,13 +87,35 @@ void BuildHopcroftKarpGraph(const std::map<std::shared_ptr<DAGNode>, int32_t> &n
   }
 }
 
-std::vector<std::vector<int32_t>> ConvertRoutesToIndexRoutes(
-    const std::vector<std::vector<int32_t>> &routes) {
+std::vector<std::vector<int32_t>> ConvertRoutesToTopoIndexRoutes(
+    DAGGraph &graph,
+    const std::vector<std::vector<int32_t>> &routes,
+    const std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node) {
+  auto topo_nodes = graph.GetAllNodes();
+  std::stable_sort(topo_nodes.begin(), topo_nodes.end(),
+      [](const std::shared_ptr<DAGNode> &lhs, const std::shared_ptr<DAGNode> &rhs) {
+        return lhs->GetTopoId() < rhs->GetTopoId();
+      });
+  std::map<std::shared_ptr<DAGNode>, int32_t> node_to_topo_index;
+  for (size_t idx = 0UL; idx < topo_nodes.size(); ++idx) {
+    node_to_topo_index[topo_nodes[idx]] = static_cast<int32_t>(idx);
+  }
+
   std::vector<std::vector<int32_t>> index_routes;
   for (auto &route : routes) {
     std::vector<int32_t> converted_route;
     for (auto &node_id : route) {
-      converted_route.push_back(node_id - 1);
+      auto it = id_to_node.find(node_id);
+      if (it == id_to_node.end()) {
+        MINIDAG_LOG_WARN("Route node id %d is not found when converting route.", node_id);
+        continue;
+      }
+      auto topo_iter = node_to_topo_index.find(it->second);
+      if (topo_iter == node_to_topo_index.end()) {
+        MINIDAG_LOG_WARN("Route node id %d is not found in topo nodes when converting route.", node_id);
+        continue;
+      }
+      converted_route.push_back(topo_iter->second);
     }
     index_routes.push_back(converted_route);
   }
@@ -148,6 +174,17 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   BuildNodeIdMaps(graph, id_to_node, node_to_id);
   
   int32_t non_aic_node_num = (int32_t)id_to_node.size();
+  if (non_aic_node_num == 0) {
+    if (all_nodes.empty()) {
+      config.required_streams = 0;
+      MINIDAG_LOG_INFO("ByPathCover found empty graph, no stream is required.");
+      return;
+    }
+    AssignAicStreamIds(graph, config.base_stream_id);
+    config.required_streams = 0;
+    MINIDAG_LOG_INFO("ByPathCover found no non-aic nodes, assign aic nodes to stream %ld.", config.base_stream_id);
+    return;
+  }
   HopcroftKarp hk(non_aic_node_num);
   BuildHopcroftKarpGraph(node_to_id, hk, non_aic_node_num);
 
@@ -165,7 +202,7 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
     MINIDAG_LOG_WARN("Some stream nodes num exceed the threashold. Rollball to origin stream strategy.");
     return; 
   }
-  auto index_routes = ConvertRoutesToIndexRoutes(routes);
+  auto index_routes = ConvertRoutesToTopoIndexRoutes(graph, routes, id_to_node);
 
   std::vector<int32_t> logical_to_physical;
   const int32_t physical_stream_limit =
@@ -178,6 +215,7 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
     WeightedStreamMergeOptions options;
     options.runtime_json_path = config.runtime_json_path;
     options.physical_stream_limit = physical_stream_limit;
+    options.allow_partial_routes = true;
     WeightedStreamMerger merger(options);
     if (merger.Merge(graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
       MINIDAG_LOG_ERROR("WeightedStreamMerger failed, ByPathCover abort");
@@ -187,19 +225,26 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
     StreamMergeOptions options;
     options.physical_stream_limit = physical_stream_limit;
     options.strategy = config.merge_strategy;
+    options.allow_partial_routes = true;
     StreamMerger merger(options);
     if (merger.Merge(graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
       MINIDAG_LOG_ERROR("StreamMerger failed, ByPathCover abort");
       return;
     }
   }
+  if (logical_to_physical.size() != routes.size()) {
+    MINIDAG_LOG_ERROR("Merged stream assignment size %zu does not match logical route size %zu, ByPathCover abort.",
+                      logical_to_physical.size(), routes.size());
+    return;
+  }
   std::map<int32_t, int32_t> stream_node_nums;
-  for (auto stream_id : logical_to_physical) {
-    int32_t stream_node_num = (int32_t)routes[stream_id].size();
-    if (stream_node_nums.count(stream_id) > 0) {
-      stream_node_nums[stream_id] += stream_node_num;
+  for (size_t logical_stream_idx = 0; logical_stream_idx < logical_to_physical.size(); ++logical_stream_idx) {
+    const auto physical_stream_id = logical_to_physical[logical_stream_idx];
+    const auto stream_node_num = static_cast<int32_t>(routes[logical_stream_idx].size());
+    if (stream_node_nums.count(physical_stream_id) > 0) {
+      stream_node_nums[physical_stream_id] += stream_node_num;
     } else {
-      stream_node_nums[stream_id] = 0;
+      stream_node_nums[physical_stream_id] = stream_node_num;
     }
   }
   int32_t max_merge_stream_node_num = 0;
