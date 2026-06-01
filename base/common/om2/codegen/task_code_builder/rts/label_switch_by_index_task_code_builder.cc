@@ -78,8 +78,8 @@ Status LabelSwitchByIndexTaskCodeBuilder::RenderDistribution(std::vector<BodyIte
   items.push_back(ChkStatus(ast_.Call("KernelLabelSwitchByIndexDistribute", {
       ast_.Call("ValueToPtr", {ast_.Var("auto", input_addr_nodes_[0].symbol_hint).Attr("device_address")}),
       static_cast<int64_t>(branch_max_),
-      label_switch_label_list_[static_cast<int>(header_.op_index)],
-      stream_list_[static_cast<int>(header_.stream_id)],
+      label_switch_label_list_[static_cast<int32_t>(header_.op_index)],
+      stream_list_[static_cast<int32_t>(header_.stream_id)],
   })));
   return SUCCESS;
 }

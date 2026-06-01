@@ -302,7 +302,7 @@ Status Om2AicpuExtInfoHandler::ParseExtTopicType(AicpuExtInfo &aicpu_ext_info) {
            type);
     return ACL_ERROR_GE_PARAM_INVALID;
   }
-  qos_level_flag_ = (static_cast<uint32_t>(type) & 0xf00U);
+  qos_level_flag_ = (static_cast<uint32_t>(type) & 0xF00U);
   GELOGI("[OM2] Node[%s] parse ext topic type info success infoLen=%u, topic_type=%d, rts_flag=%d, qos_flag=%u.",
          node_name_.c_str(), aicpu_ext_info.infoLen, type, deploy_type_flag_, qos_level_flag_);
   return SUCCESS;

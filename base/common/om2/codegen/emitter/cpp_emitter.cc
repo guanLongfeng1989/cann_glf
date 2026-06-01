@@ -229,8 +229,10 @@ bool IsSpacingBoundaryDecl(const DeclNode &node) {
 }  // namespace
 
 void CppEmitter::AppendIndentAt(size_t level, std::string &output) const {
-  for (size_t i = 0; i < level; ++i) {
+  size_t count = level;
+  while (count > 0U) {
     output.append(indent_unit_);
+    --count;
   }
 }
 
@@ -300,9 +302,14 @@ Status CppEmitter::EmitRecordDecl(const char *keyword, StringRef name, const Arr
   output.append(" ");
   AppendStringRef(name, output);
   output.append(" {\n");
-  indent_level_ += has_access_section ? 2U : 1U;
+  const uint32_t indent_step = has_access_section ? 2U : 1U;
+  if (indent_level_ <= std::numeric_limits<uint32_t>::max() - indent_step) {
+    indent_level_ += indent_step;
+  }
   const auto status = EmitDeclBlock(items, false, output);
-  indent_level_ -= has_access_section ? 2U : 1U;
+  if (indent_level_ >= indent_step) {
+    indent_level_ -= indent_step;
+  }
   if (status != SUCCESS) {
     return status;
   }
@@ -818,7 +825,9 @@ Status CppEmitter::Emit(const ReturnStmt &node, std::string &output) {
 
 Status CppEmitter::Emit(const BlockStmt &node, std::string &output) {
   output.append("{\n");
-  indent_level_++;
+  if (indent_level_ < std::numeric_limits<uint32_t>::max()) {
+    indent_level_++;
+  }
   const auto statements = node.GetStatements();
   for (size_t i = 0; i < statements.Size(); ++i) {
     const auto status = statements[i]->Accept(*this, output);
@@ -826,7 +835,9 @@ Status CppEmitter::Emit(const BlockStmt &node, std::string &output) {
       return status;
     }
   }
-  indent_level_--;
+  if (indent_level_ > 0U) {
+    indent_level_--;
+  }
   AppendIndent(output);
   output.append("}\n");
   return SUCCESS;

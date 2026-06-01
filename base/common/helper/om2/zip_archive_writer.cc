@@ -28,10 +28,10 @@
 
 namespace ge {
 namespace {
-constexpr int kMemZipOk = 0;
-constexpr int kMemZipError = -1;
+constexpr int32_t kMemZipOk = 0;
+constexpr int32_t kMemZipError = -1;
 constexpr uint64_t kMemInitialCapacity = 64 * 1024;
-constexpr int kMemGrowFactor = 2;
+constexpr int32_t kMemGrowFactor = 2;
 constexpr int64_t kBufSize = 16384UL;  // same as UNZ_BUFSIZE
 constexpr uint32_t kMaxWriteSize = std::numeric_limits<uint32_t>::max();
 constexpr uint32_t kMaxFileNameLength = 4096U;  // same as UNZ_MAXFILENAMEINZIP
@@ -157,6 +157,11 @@ uLong ZCALLBACK MemWriteFileFunc(voidpf opaque, voidpf stream, const void *buf, 
     return 0;
   }
 
+  if (mem_file->position > std::numeric_limits<uint64_t>::max() - size) {
+    GELOGE(FAILED, "[MEMZIP] Position overflow: position=%zu, size=%zu", mem_file->position, size);
+    mem_file->error = kMemZipError;
+    return 0;
+  }
   uint64_t new_size = mem_file->position + size;
   if (new_size > mem_file->capacity) {
     if (MemGrow(mem_file, new_size) != kMemZipOk) {
@@ -492,7 +497,7 @@ bool ZipArchiveWriter::WriteFile(const std::string &entry_name, const std::strin
     GE_ASSERT_TRUE(read_bytes == chunk, "Failed to read from file [%s], expected = %zu bytes, bytes_read = %zu bytes",
                    src_file_path.c_str(), chunk, read_bytes);
 
-    ret = zipWriteInFileInZip(zip_handle_, buffer.data(), static_cast<unsigned>(chunk));
+    ret = zipWriteInFileInZip(zip_handle_, buffer.data(), static_cast<uint32_t>(chunk));
     GE_ASSERT_TRUE(ret == ZIP_OK, "zipWriteInFileInZip failed for [%s], ret = %d, bytes_left = %zu bytes",
                    arc_name_with_prefix.c_str(), ret, remaining);
     remaining -= chunk;

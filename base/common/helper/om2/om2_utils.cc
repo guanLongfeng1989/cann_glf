@@ -49,8 +49,8 @@ Status CreateMemFdFile(const std::string &name, const std::string &data, MemFdFi
   if (!data.empty()) {
     const auto write_count = mmWrite(file.fd, const_cast<char_t *>(data.data()), data.size());
     GE_ASSERT_TRUE(write_count == static_cast<int64_t>(data.size()),
-                   "[OM2] Failed to write memfd %s, expected=%zu, actual=%lld", name.c_str(), data.size(),
-                   static_cast<long long>(write_count));
+                   "[OM2] Failed to write memfd %s, expected=%zu, actual=%" PRId64, name.c_str(), data.size(),
+                   static_cast<int64_t>(write_count));
   }
   (void)lseek(file.fd, 0, SEEK_SET);
   file.file_name = name;
@@ -116,7 +116,7 @@ std::string JoinFdPaths(const std::vector<MemFdFile> &files) {
 
 bool IsMakefileLineContinued(const std::string &data, const size_t line_begin, const size_t line_end) {
   size_t pos = line_end;
-  while ((pos > line_begin) && std::isspace(static_cast<unsigned char>(data[pos - 1U]))) {
+  while ((pos > line_begin) && std::isspace(static_cast<uint8_t>(data[pos - 1U]))) {
     --pos;
   }
   return (pos > line_begin) && (data[pos - 1U] == '\\');
