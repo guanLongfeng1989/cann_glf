@@ -23,6 +23,14 @@ enum class graphStatus {
   NODE_NOT_FOUND = 5
 };
 
+struct DeviceResourceInfo {
+  int32_t aicpu_core_num = 0;        // ACL_DEV_ATTR_AICPU_CORE_NUM
+  int32_t aicore_core_num = 0;       // ACL_DEV_ATTR_AICORE_CORE_NUM
+  int32_t cube_core_num = 0;         // ACL_DEV_ATTR_CUBE_CORE_NUM
+  int32_t vector_core_num = 0;       // ACL_DEV_ATTR_VECTOR_CORE_NUM
+  bool is_valid = false;             // 标记是否成功获取过设备信息
+};
+
 constexpr int64_t INVALID_STREAM_ID = -1;
 constexpr int64_t INVALID_TOPO_ID = -1;
 }  // namespace minidag
