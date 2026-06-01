@@ -94,7 +94,6 @@ target_link_options(aicpu_tf_engine PRIVATE
 target_include_directories(aicpu_tf_engine PRIVATE
     ${local_lib_inc_path}
     ${OP_PROTO_DIR}
-    ${AIR_CODE_DIR}/base
 )
 
 target_compile_definitions(aicpu_tf_engine PRIVATE
