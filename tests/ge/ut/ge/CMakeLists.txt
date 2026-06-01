@@ -706,6 +706,9 @@ target_link_libraries(ut_libge_multiparts_utest
     intf_llt_pub
     metadef_headers
     ascendcl_stub
+    adump_server
+    adcore
+    ascend_dump
     -Wl,-z,muldefs
     symengine
     unified_dlog
