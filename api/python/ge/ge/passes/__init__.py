@@ -34,9 +34,9 @@ __all__ = [
     "get_registered_pass_by_descriptor_key",
     "get_registered_pass_dicts",
     "get_registered_passes",
-    "pattern",
     "register_decompose_pass",
     "register_fusion_pass",
+    "pattern",
 ]
 
 _LAZY_EXPORTS = {
