@@ -1218,6 +1218,7 @@ target_include_directories(ut_libge_distinct_load_utest PRIVATE
 target_link_options(ut_libge_distinct_load_utest PRIVATE
     -Wl,--disable-new-dtags
     -Wl,-rpath,${CMAKE_CURRENT_LIST_DIR}
+    -Wl,--allow-shlib-undefined
 )
 
 target_link_libraries(ut_libge_distinct_load_utest
@@ -1239,7 +1240,7 @@ target_link_libraries(ut_libge_distinct_load_utest
     -Wl,--no-whole-archive
     json
     minizip_static
-    ge_running_env GTest::gtest GTest::gtest_main GTest::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl ${AIR_COMMON_LINK_OPTION} -lpthread
+    ge_running_env GTest::gtest GTest::gtest_main GTest::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl ${AIR_COMMON_LINK_OPTION} -lpthread stdc++fs
     -Wl,--no-as-needed GTest::gmock -Wl,--as-needed
 )
 

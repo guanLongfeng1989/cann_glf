@@ -400,6 +400,15 @@ class AscOverrides final : public OpOverrides {
 
   CseVar StoreConv2D(const std::string &buffer, const std::vector<CseVar> &inputs, const TensorLoopDesc &loop_desc,
                      const Conv2DAttr &conv2d_attr, const std::vector<DataType> &explicit_output_dtypes) override {
+#ifdef GE_AIHACB_AUTOFUSION_STUB_NO_CONV2D_ASCIR
+    (void)buffer;
+    (void)inputs;
+    (void)loop_desc;
+    (void)conv2d_attr;
+    (void)explicit_output_dtypes;
+    GE_WARN_ASSERT(false, "Conv2D AscIR ops are unavailable in this autofusion stub build.");
+    return CseVar();
+#else
     GE_WARN_ASSERT(loop_desc.repeats.size() == asc_axis_.size());
     GE_WARN_ASSERT(loop_desc.strides.size() == asc_axis_.size());
     GE_WARN_ASSERT(inputs.size() >= 2U && inputs.size() <= 4U);
@@ -428,6 +437,7 @@ class AscOverrides final : public OpOverrides {
     }
     conv.SetTensorLoop(asc_axis_, loop_desc.repeats, loop_desc.strides);
     return CseVar(AddOutput(buffer, conv, loop_desc.repeats, loop_desc.strides).Shared());
+#endif
   }
 
   CseVar Scalar(const std::string &face, ge::DataType dtype) override {
