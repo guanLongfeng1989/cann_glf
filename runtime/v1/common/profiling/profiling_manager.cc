@@ -100,7 +100,10 @@ Status ProfilingManager::ProfModelUnsubscribe(const uint32_t device, const uint3
                                                                    iter->second.module);
   } else {
     GELOGE(FAILED, "[Cancel][DeviceId]The device_id %u has not been subscribed, do not need to cancel", device);
-    REPORT_INNER_ERR_MSG("E19999", "The device_id %u has not been subscribed, do not need to cancel", device);
+    const std::string reason = "the device_id " + std::to_string(device) +
+        " has not been subscribed, do not need to cancel";
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"ProfModelUnsubscribe", reason.c_str()}));
     return FAILED;
   }
 
@@ -171,7 +174,7 @@ Status ProfilingManager::ProfParseDeviceId(const std::map<std::string, std::stri
     }
   } else {
     GELOGE(FAILED, "[Parse][DeviceId]Config para not contain device id list");
-    REPORT_INNER_ERR_MSG("E19999", "Parse device id failed, config para not contain device id list");
+    REPORT_INNER_ERR_MSG("E19999", "Parse device id failed, config parameter does not contain device id list");
     return FAILED;
   }
   return SUCCESS;
@@ -188,7 +191,7 @@ Status ProfilingManager::ProfParseParam(const std::map<std::string, std::string>
   const auto iter = config_para.find(kConfigNumsdev);
   if (iter == config_para.end()) {
     GELOGE(FAILED, "[Parse][Param]Config para not contain device num");
-    REPORT_INNER_ERR_MSG("E19999", "Parse param failed, config para not contain device num");
+    REPORT_INNER_ERR_MSG("E19999", "Parse param failed, config parameter does not contain device num");
     return FAILED;
   }
   GE_CHK_STATUS_RET_NOLOG(ConvertToInt32(iter->second, device_num));

@@ -109,7 +109,7 @@ Status CheckOpPrecisionMode(const std::map<std::string, std::string> &options) {
   if (iter != options.end() && !iter->second.empty() && !ge::CheckInputPathValid(iter->second)) {
     REPORT_PREDEFINED_ERR_MSG(
         "E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-        std::vector<const char *>({ge::OP_PRECISION_MODE.c_str(), iter->second.c_str(), "path is not found"}));
+        std::vector<const char *>({ge::OP_PRECISION_MODE.c_str(), iter->second.c_str(), "path is not found."}));
     GELOGE(PARAM_INVALID, "[Check][OP_PRECISION_MODE] %s not found", iter->second.c_str());
     return FAILED;
   }
@@ -403,9 +403,10 @@ Status InnerSession::RunGraph(uint32_t graph_id, const std::vector<Tensor> &inpu
     return graph_manager_.RunGraph(graph_id, inputs, outputs, GetSessionId());
   } else {
     GELOGE(GE_SESS_ALREADY_RUNNING, "[Run][Graph]failed, InnerSession:%" PRIu64 ", graph_id=%u.", session_id_, graph_id);
-    REPORT_INNER_ERR_MSG("E19999",
-                       "RunGraph failed because mutex try_lock false, InnerSession:%" PRIu64 ", graph_id=%u.",
-                       session_id_, graph_id);
+    const std::string reason = "the session is already running another graph (InnerSession:" +
+                               std::to_string(session_id_) + ", graph_id=" + std::to_string(graph_id) + ")";
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"RunGraph", reason.c_str()}));
     return GE_SESS_ALREADY_RUNNING;
   }
 }
@@ -418,9 +419,10 @@ Status InnerSession::RunGraph(uint32_t graph_id, const std::vector<gert::Tensor>
     return graph_manager_.RunGraph(graph_id, inputs, outputs);
   } else {
     GELOGE(GE_SESS_ALREADY_RUNNING, "[Run][Graph]failed, InnerSession:%" PRIu64 ", graph_id=%u.", session_id_, graph_id);
-    REPORT_INNER_ERR_MSG("E19999",
-                       "RunGraph failed because mutex try_lock false, InnerSession:%" PRIu64 ", graph_id=%u.",
-                       session_id_, graph_id);
+    const std::string reason = "the session is already running another graph (InnerSession:" +
+                               std::to_string(session_id_) + ", graph_id=" + std::to_string(graph_id) + ")";
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"RunGraph", reason.c_str()}));
     return GE_SESS_ALREADY_RUNNING;
   }
 }
@@ -438,7 +440,7 @@ Status InnerSession::ExecuteGraphWithStreamAsync(uint32_t graph_id, const aclrtS
   if (res != SUCCESS) {
     GELOGE(res, "[Execute][GraphWithStreamAsync]failed,"
             "session id = %" PRIu64 ", graph id = %u, stream = %p.", session_id_, graph_id, stream);
-    REPORT_INNER_ERR_MSG("E19999", "GraphManager ExecuteGrapWithStreamhAsync failed,"
+    REPORT_INNER_ERR_MSG("E19999", "GraphManager ExecuteGraphWithStreamAsync failed,"
                       "session id = %" PRIu64 ", graph id = %u, stream = %p.", session_id_, graph_id, stream);
     return res;
   }
@@ -473,7 +475,7 @@ Status InnerSession::RunGraphWithStreamAsync(uint32_t graph_id, aclrtStream stre
   if (res != SUCCESS) {
     GELOGE(res, "[Run][GraphWithStreamAsync]failed,"
             "session id = %" PRIu64 ", graph id = %u, stream = %p.", session_id_, graph_id, stream);
-    REPORT_INNER_ERR_MSG("E19999", "GraphManager RunGrapWithStreamhAsync failed,"
+    REPORT_INNER_ERR_MSG("E19999", "GraphManager RunGraphWithStreamAsync failed,"
                       "session id = %" PRIu64 ", graph id = %u, stream = %p.", session_id_, graph_id, stream);
     return res;
   }
@@ -713,7 +715,7 @@ Status InnerSession::RemoveDumpProperties() {
     GE_IF_BOOL_EXEC(AdxDataDumpServerUnInit() != kDumpStatus,
                     GELOGE(PARAM_INVALID, "[UnInit][AdxDataDumpServer] failed, session_id:%" PRIu64 ".", session_id_);
                     REPORT_INNER_ERR_MSG("E19999", "RemoveDumpProperties failed because AdxDataDumpServerUnInit failed,"
-                                       "session_id:%" PRIu64 "", session_id_);
+                                       "session_id:%" PRIu64 ".", session_id_);
                     return PARAM_INVALID)
     GELOGI("UnInit adx data dump server success");
     is_dump_server_inited_ = false;

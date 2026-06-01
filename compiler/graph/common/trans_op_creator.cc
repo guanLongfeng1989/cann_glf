@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -281,7 +281,8 @@ graphStatus TransOpCreator::CheckAccuracySupported(const OpDescPtr &op_desc, con
   // is_supported is set to be false as default value.
   auto instance = GELib::GetInstance();
   if ((instance == nullptr) || (!instance->InitFlag())) {
-    REPORT_INNER_ERR_MSG("E19999", "GELib is not initialized!");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"CheckAccuracySupported", "the module is not initialized, call GEInitialize/GEInitializeV2 (or initialize GeExecutor) first"}));
     GELOGE(GRAPH_FAILED, "GELib is not initialized!");
     return GRAPH_FAILED;
   }

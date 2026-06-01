@@ -34,7 +34,8 @@ Status EnginePlacer::Check() const {
   }
   std::shared_ptr<GELib> instance_ptr = GELib::GetInstance();
   if ((instance_ptr == nullptr) || (!instance_ptr->InitFlag())) {
-    REPORT_INNER_ERR_MSG("E19999", "GELib instance is nullptr or it is not InitFlag, check invalid.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"EnginePlacer", "the module is not initialized, call GEInitialize/GEInitializeV2 (or initialize GeExecutor) first"}));
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Get][GELib] Run enginePlacer failed, because GELib is invalid.");
     return FAILED;
   }

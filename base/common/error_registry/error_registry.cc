@@ -100,7 +100,7 @@ const std::string ge_error_code = R"(
       "Arglist": "",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "1. If the source model framework is Caffe, try again with a valid --weight argument. 2. If the source model framework is not Caffe, try again with a valid --framework argument."
+        "Solution": "1. If the source model framework is Caffe, specify a valid Caffe weight file path (a .caffemodel file) through the --weight argument. 2. If the source model framework is not Caffe, ensure that the --framework argument is set correctly (0=Caffe, 3=TensorFlow, 5=ONNX, etc.) and remove the --weight argument."
       }
     },
     {
@@ -173,7 +173,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Operator_Name",
       "ErrCode": "E10016",
-      "ErrMessage": "Op name %s specified in --%s is not found in the model. Confirm whether this node name exists, or whether the node is not split with the specified delimiter ';'.",
+      "ErrMessage": "Op name %s specified in --%s is not found in the model. Confirm whether this node name exists, or whether the node name was incorrectly split by the specified delimiter ';'.",
       "Arglist": "opname,parameter",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -199,7 +199,7 @@ const std::string ge_error_code = R"(
       "Arglist": "shape,index",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "Try again with a valid --input_shape argument. Make sure that non-batch size axes are not -1."
+        "Solution": "When --dynamic_batch_size is included, only the batch dimension (N axis) can be set to -1 in --input_shape; all other dimensions must be positive integers. Check and correct the value of each axis in --input_shape."
       }
     },
     {
@@ -210,7 +210,7 @@ const std::string ge_error_code = R"(
       "Arglist": "",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "Try again with a valid --input_shape argument. Make sure that axes other than height and width are not -1."
+        "Solution": "When --dynamic_image_size is included, only the height (H) and width (W) axes can be set to -1 in --input_shape; all other axes must be positive integers. Check and correct the value of each axis in --input_shape."
       }
     },
     {
@@ -228,7 +228,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument",
       "ErrCode": "E10021",
-      "ErrMessage": "Path for parameter --%s is too long. Keep the length within %s.",
+      "ErrMessage": "Path for parameter --%s is too long. Keep the length within %s characters.",
       "Arglist": "parameter,size",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -298,7 +298,7 @@ const std::string ge_error_code = R"(
       "Arglist": "attr,input_output,index,op_name",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "Try again with a valid tensor dtype and format."
+        "Solution": "Check the dtype and format fields of the corresponding tensor in the --singleop file. Ensure that dtype is a supported data type (such as DT_FLOAT or DT_FLOAT16) and that format is a valid format (such as ND or NCHW). For details, see the ATC single-operator compilation documentation."
       }
     },
     {
@@ -330,7 +330,7 @@ const std::string ge_error_code = R"(
       "ErrMessage": "--dynamic_batch_size is included, but none of the nodes specified in --input_shape has a batch size equaling -1.",
       "Arglist": "",
       "suggestion": {
-        "Possible Cause": "As --dynamic_batch_size is included, ensure that at least one of the nodes specified in --input_shape has a batch size equaling -1.",
+        "Possible Cause": "--dynamic_batch_size is included, but none of the nodes configured in --input_shape has a batch size axis set to -1.",
         "Solution": "1. In static shape scenarios, remove the --dynamic_batch_size option from your command line. 2. In dynamic shape scenarios, set the corresponding axis of the dynamic-shape input in --input_shape to -1."
       }
     },
@@ -342,7 +342,7 @@ const std::string ge_error_code = R"(
       "Arglist": "file_name,reason",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "Check whether the json file is valid."
+        "Solution": "Check whether the JSON file is valid."
       }
     },
     {
@@ -562,7 +562,7 @@ const std::string ge_error_code = R"(
       "Arglist": "parameter0, parameter1",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "If the value of --mode is 6, it only needs to be used with --om. Please check and try again."
+        "Solution": "If --mode is set to 6, --om must be specified at the same time. If --mode is set to another value, refer to the ATC documentation to confirm whether %s and %s must be used together."
       }
     },
     {
@@ -584,7 +584,7 @@ const std::string ge_error_code = R"(
       "Arglist": "stage, reason",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "N/A."
+        "Solution": "N/A"
       }
     },
     {
@@ -595,7 +595,7 @@ const std::string ge_error_code = R"(
       "Arglist": "reason",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "N/A."
+        "Solution": "N/A"
       }
     },
     {
@@ -606,7 +606,29 @@ const std::string ge_error_code = R"(
       "Arglist": "value, parameter, expected_value",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "N/A."
+        "Solution": "N/A"
+      }
+    },
+    {
+      "errClass": "GE Errors",
+      "errTitle": "API_Usage_Error",
+      "ErrCode": "E10062",
+      "ErrMessage": "Failed to call %s. Reason: %s.",
+      "Arglist": "interface, reason",
+      "suggestion": {
+        "Possible Cause": "A GE external interface was used in violation of its usage contract, for example: the module was not initialized, the interfaces were called in the wrong sequence or object state (the graph is not built/loaded/compiled, the graph_id does not exist, the graph is already running, the operation is repeated, the session is not constructed, etc.), or mutually exclusive interfaces were mixed (RunGraph / RunGraphAsync / RunGraphWithStreamAsync / CompileGraph).",
+        "Solution": "Locate the specific cause from the 'Reason' field, then call the interface after successful initialization (GEInitialize/GEInitializeV2 or GeExecutor initialization), in the correct call sequence and state, and without mixing mutually exclusive interfaces."
+      }
+    },
+    {
+      "errClass": "GE Errors",
+      "errTitle": "Third_Party_Interface_Error",
+      "ErrCode": "E10063",
+      "ErrMessage": "Failed to call third-party interface %s. Reason: %s.",
+      "Arglist": "interface, reason",
+      "suggestion": {
+        "Possible Cause": "Failed to call a third-party software library or external interface.",
+        "Solution": "Check the environment and input, and locate the fault based on the returned reason."
       }
     },
     {
@@ -617,14 +639,14 @@ const std::string ge_error_code = R"(
       "Arglist": "expect_num, input_num",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "Try again with a valid number of inputs."
+        "Solution": "Check whether the number of operator inputs exceeds the allowed maximum (the second %s in the error message). Refer to the IR definition or the operator documentation to confirm the maximum number of inputs supported by the operator, and reduce the number of inputs to a valid range."
       }
     },
     {
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Operator_Input_Buffer",
       "ErrCode": "E10402",
-      "ErrMessage": "Input indexed %s requires a %s buffer, but %s aligned buffer is allocated.",
+      "ErrMessage": "Input index %s requires a %s buffer, but a %s-aligned buffer is allocated.",
       "Arglist": "index, expect_size, input_size",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -646,7 +668,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Operator_Output_Buffer",
       "ErrCode": "E10404",
-      "ErrMessage": "Output indexed %s requires a %s buffer, but %s aligned buffer is allocated.",
+      "ErrMessage": "Output index %s requires a %s buffer, but a %s-aligned buffer is allocated.",
       "Arglist": "index, expect_size, input_size",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -683,7 +705,7 @@ const std::string ge_error_code = R"(
       "Arglist": "cfgpath",
       "suggestion": {
         "Possible Cause": "The file specified by the --keep_dtype or --compress_weight_conf argument does not exist.",
-        "Solution": "Try again with a valid file directory."
+        "Solution": "Specify a valid path to an existing file."
       }
     },
     {
@@ -716,7 +738,7 @@ const std::string ge_error_code = R"(
       "Arglist": "input_dim_size,input_size",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "Modify your Caffe model and try again."
+        "Solution": "Ensure that the number of input_dim fields in the Caffe model equals 4 times the number of inputs (each input corresponds to four dimension values: N, C, H, and W). The current input_dim count is %s and the input count is %s. Correct the number of input_dim fields and try again."
       }
     },
     {
@@ -727,7 +749,7 @@ const std::string ge_error_code = R"(
       "Arglist": "input_shape_size,input_size",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "Modify your Caffe model and try again."
+        "Solution": "Ensure that the number of input_shape entries in the Caffe model (currently %s) matches the number of model inputs (%s); each input corresponds to one input_shape definition. Correct the Caffe model and try again."
       }
     },
     {
@@ -767,7 +789,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Caffe_Model_Data",
       "ErrCode": "E11012",
-      "ErrMessage": "Unknown bottom blob %s at layer %s. The bottom blob is indexed %s.",
+      "ErrMessage": "Unknown bottom blob %s at layer %s. The bottom blob has index %s.",
       "Arglist": "bottom_blob,layer,bottom_index",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -804,7 +826,7 @@ const std::string ge_error_code = R"(
       "Arglist": "opname,outputindex,totlaloutputindex,inputindex,totlalinputindex",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "Try again with a valid --out_nodes argument."
+        "Solution": "Check the format of the --out_nodes argument. Ensure that each entry is in the \"node_name:output_index\" format (for example, node_name:0) and that the index value does not exceed the actual number of outputs of the corresponding node."
       }
     },
     {
@@ -815,7 +837,7 @@ const std::string ge_error_code = R"(
       "Arglist": "opname",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "Try again with a valid --out_nodes argument."
+        "Solution": "Check whether the node names specified in --out_nodes exist in the model. You can first use the ATC tool or a visualization tool such as Netron to view the node names in the model, and confirm that the spelling and case match exactly before trying again."
       }
     },
     {
@@ -833,7 +855,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Caffe_Model_Data",
       "ErrCode": "E11021",
-      "ErrMessage": "Model file %s contains \"layers\" structures, which have been deprecated in Caffe and unsupported by ATC.",
+      "ErrMessage": "Model file %s contains a deprecated Caffe layers structure, which is unsupported by ATC.",
       "Arglist": "realpath",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -855,7 +877,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Caffe_Model_Data",
       "ErrCode": "E11023",
-      "ErrMessage": "Weight file contains \"layers\" structures, which have been deprecated in Caffe and unsupported by ATC.",
+      "ErrMessage": "Weight file contains a deprecated Caffe layers structure, which is unsupported by ATC.",
       "Arglist": "",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -892,7 +914,7 @@ const std::string ge_error_code = R"(
       "Arglist": "opname",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "Try again with a valid Caffe model or weight file. Ensure that the two files match with each other."
+        "Solution": "Ensure that the operator names in the Caffe model file (.prototxt) match the operator names in the weight file (.caffemodel), and that both files come from the same training framework version. If the files are from different sources, use a matching pair of model and weight files."
       }
     },
     {
@@ -914,7 +936,7 @@ const std::string ge_error_code = R"(
       "Arglist": "opname,blobsize,reason",
       "suggestion": {
         "Possible Cause": "The blob size of the node in the Caffe weight file does not match the number of elements calculated based on its shape.",
-        "Solution": "Try again with a valid Caffe model or weight file. Ensure that the two files match with each other."
+        "Solution": "Ensure that the blob size of the operator in the Caffe model file matches the actual number of elements in the weight file (that is, the product of the blob shape dimensions equals the number of data elements). If they do not match, retrain or use a weight file that matches the model file."
       }
     },
     {
@@ -954,7 +976,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Operator_Input_Index",
       "ErrCode": "E12004",
-      "ErrMessage": "Failed to register the prototype of Op %s. If input index is less than 0, then input index -%s (absolute value) must be less than the input count %s.",
+      "ErrMessage": "Failed to register the prototype of Op %s. If the input index is less than 0, the absolute value of the input index %s must be less than the input count %s.",
       "Arglist": "opname,inputIdx,inputsize",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -969,7 +991,7 @@ const std::string ge_error_code = R"(
       "Arglist": "opname,inputopname",
       "suggestion": {
         "Possible Cause": "The input name of the node is not found in the graph.",
-        "Solution": "Try again with a valid TensorFlow model."
+        "Solution": "Check whether the input name %s of node %s in the TensorFlow model is spelled correctly, and confirm that the node exists in the graph. You can use TensorBoard or the saved_model_cli tool to inspect the model graph structure."
       }
     },
     {
@@ -1002,7 +1024,7 @@ const std::string ge_error_code = R"(
       "Arglist": "path,errmsg",
       "suggestion": {
         "Possible Cause": "The file does not exist.",
-        "Solution": "Try again with a valid directory."
+        "Solution": "Check whether the passed-in path %s is an empty string, and ensure that the directory path exists and is accessible. If the path is set through an environment variable or configuration file, verify that the relevant environment variable is correctly configured."
       }
     },
     {
@@ -1034,7 +1056,7 @@ const std::string ge_error_code = R"(
       "ErrMessage": "Failed to read file %s. Reason: %s.",
       "Arglist": "file,errmsg",
       "suggestion": {
-        "Possible Cause": "Failed to read the file.",
+        "Possible Cause": "The file may not exist, may not have the correct read permissions, or may be locked by another process.",
         "Solution": "N/A"
       }
     },
@@ -1057,7 +1079,7 @@ const std::string ge_error_code = R"(
       "Arglist": "file",
       "suggestion": {
         "Possible Cause": "N/A",
-        "Solution": "Check that a matched Protobuf version is installed and try again with a valid file. For details, see section \"--framework\" in ATC Instructions."
+        "Solution": "Check that a matching Protobuf version is installed and try again with a valid file. For details, see section \"--framework\" in ATC Instructions."
       }
     },
     {
@@ -1086,7 +1108,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Not_Supported_Operator",
       "ErrCode": "E13010",
-      "ErrMessage": "No operator plugin is registered for Op: %s, optype: %s.",
+      "ErrMessage": "No operator plugin is registered for Op %s with optype %s.",
       "Arglist": "opname,optype",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -1130,7 +1152,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_OM_Model_Size",
       "ErrCode": "E13023",
-      "ErrMessage": "Model %s has a size of %s bytes, which exceeds system limit of %s bytes.",
+      "ErrMessage": "Model %s has a size of %s bytes, which exceeds the system limit of %s bytes.",
       "Arglist": "item,size,maxsize",
       "suggestion": {
         "Possible Cause": "The generated OM model is too large and therefore cannot be dumped to the disk.",
@@ -1163,7 +1185,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "File_Operation_Error_Invalid_Path",
       "ErrCode": "E13026",
-      "ErrMessage": "Input path %s is invalid. Reason: %s",
+      "ErrMessage": "Input path %s is invalid. Reason: %s.",
       "Arglist": "pathname,reason",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -1177,8 +1199,8 @@ const std::string ge_error_code = R"(
       "ErrMessage": "Failed to connect to the peer address %s.",
       "Arglist": "address",
       "suggestion": {
-        "Possible Cause": "The ipaddr, port or token is invalid.",
-        "Solution": "Check the ipaddr, port or token in the configuration file, and ensure that the configuration is correct."
+        "Possible Cause": "The IP address, port or token is invalid.",
+        "Solution": "Check the IP address, port or token in the configuration file, and ensure that the configuration is correct."
       }
     },
     {
@@ -1240,7 +1262,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Invalid_Argument_Tensor_Attribute",
       "ErrCode": "E14002",
-      "ErrMessage": "In the current process, the attribute of %s must be obtained successfully. Reason: %s.",
+      "ErrMessage": "The attribute of %s is required. Reason: %s.",
       "Arglist": "attribute,reason",
       "suggestion": {
         "Possible Cause": "N/A",
@@ -1306,10 +1328,10 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Performance_Not_Optimal_Operator",
       "ErrCode": "W11001",
-      "ErrMessage": "Op %s does not hit the high-priority operator information library, which might result in compromised performance.",
+      "ErrMessage": "Op %s is not found in the high-priority operator information library, which might result in compromised performance.",
       "Arglist": "opname",
       "suggestion": {
-        "Possible Cause": "The operator does not hit the high-priority operator information library, which might result in compromised performance.",
+        "Possible Cause": "The operator's type, attributes, or input/output shapes may not match any entry in the high-priority operator information library, possibly because the library is outdated or the operator combination is uncommon.",
         "Solution": "Submit an issue to request for support at https://gitcode.com/cann."
       }
     },
@@ -1317,7 +1339,7 @@ const std::string ge_error_code = R"(
       "errClass": "GE Errors",
       "errTitle": "Config_Error_Weight_Configuration",
       "ErrCode": "W11002",
-      "ErrMessage": "In the compression weight configuration file %s, some nodes do not exist in graph: %s.",
+      "ErrMessage": "In the compression weight configuration file %s, some nodes do not exist in the graph: %s.",
       "Arglist": "filename, opnames",
       "suggestion": {
         "Possible Cause": "N/A",

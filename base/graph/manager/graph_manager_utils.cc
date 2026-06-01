@@ -205,7 +205,8 @@ uint32_t GraphModelListener::GetResultCode() {
   }
 
   if (!is_finished_) {
-    REPORT_INNER_ERR_MSG("E19999", "Model not run finish");
+    (void)REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"GetResultCode", "the model has not finished running"}));
     GELOGE(INTERNAL_ERROR, "[Check][Param] model not run finish.");
     return INTERNAL_ERROR;
   }

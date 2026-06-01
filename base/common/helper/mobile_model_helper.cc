@@ -491,7 +491,7 @@ ge::Status ConvertTaskDef(const ge::GeModelPtr& ge_model,
         mobile_task->set_stream_id(task.stream_id());
         GELOGI("[Mobile] stream_id: %d", static_cast<int32_t>(task.stream_id()));
         mobile_task->set_event_id(task.event_id());
-        
+
         // KernelDef
         auto* mobile_kernel = mobile_task->mutable_kernel();
         bool is_flowtable = false;
@@ -692,8 +692,9 @@ Status MobileModelHelper::SaveToOmRootModel(
         auto& model_root = name_to_ge_model.begin()->second;
         return SaveToOmModel(model_root, output_file, model, ge_root_model);
     }
-    GELOGE(FAILED, "[Mobile] mobile is not support unknown shape model to om!!!");
-    REPORT_INNER_ERR_MSG("E19999", "[Mobile] mobile is not support unknown shape model to om!!!");
+    GELOGE(FAILED, "[Mobile] mobile does not support unknown-shape models to OM.");
+    REPORT_PREDEFINED_ERR_MSG("E10055", std::vector<const char *>({"reason"}),
+        std::vector<const char *>({"mobile does not support unknown-shape models to OM"}));
     return FAILED;
 }
 
@@ -709,8 +710,8 @@ Status MobileModelHelper::SaveToOmModel(
     if (output_file.empty()) {
         GELOGE(FAILED, "[Mobile] SaveModel received invalid file name prefix, "
             "model %s", ge_model->GetName().c_str());
-        REPORT_INNER_ERR_MSG("E19999", "[Mobile] SaveModel received invalid file name prefix, "
-                          "model %s", ge_model->GetName().c_str());
+        REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"value", "parameter", "reason"}),
+            std::vector<const char *>({output_file.c_str(), "output_file", "the file name prefix is empty"}));
         return FAILED;
     }
 

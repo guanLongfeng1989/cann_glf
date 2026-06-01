@@ -564,7 +564,8 @@ Status AtomicAddrCleanPass::CallCompileOp(const std::vector<NodePtr> &atomic_nod
   std::unordered_map<std::string, std::vector<ge::NodePtr>> node_vector_map;
   std::shared_ptr<GELib> instance = ge::GELib::GetInstance();
   if ((instance == nullptr) || !instance->InitFlag()) {
-    REPORT_INNER_ERR_MSG("E19999", "GeLib is not init before, check invalid");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"AtomicAddrCleanPass", "the module is not initialized, call GEInitialize/GEInitializeV2 (or initialize GeExecutor) first"}));
     GELOGE(ge::GE_CLI_GE_NOT_INITIALIZED, "[Check][Param] GeLib is not init before.");
     return ge::GE_CLI_GE_NOT_INITIALIZED;
   }
