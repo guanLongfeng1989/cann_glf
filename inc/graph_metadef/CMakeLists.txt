@@ -98,18 +98,6 @@ if(NOT TARGET ge_metadef_headers)
         $<BUILD_INTERFACE:${GE_METADEF_DIR}/graph>
         $<BUILD_INTERFACE:${GE_METADEF_DIR}/register>
         $<BUILD_INTERFACE:${GE_METADEF_DIR}/register/op_tiling>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/base>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/graph>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/common>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/common/ge_common>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/external>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/base>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/graph>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/exe_graph>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/experiment/metadef>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/register>
     )
 endif()
 
