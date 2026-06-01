@@ -11,6 +11,8 @@
 # -----------------------------------------------------------------------------------------------------------
 
 """Python GE passes public package."""
+
+from .pattern import pattern
 __all__ = [
     "DecomposePass",
     "FusionBasePass",
@@ -37,8 +39,6 @@ __all__ = [
     "register_fusion_pass",
 ]
 
-from .pattern import pattern
-
 _LAZY_EXPORTS = {
     "DecomposePass": ".base",
     "FusionBasePass": ".base",
@@ -63,6 +63,7 @@ _LAZY_EXPORTS = {
     "register_decompose_pass": ".registry",
     "register_fusion_pass": ".registry",
 }
+
 
 
 def __getattr__(name: str):
