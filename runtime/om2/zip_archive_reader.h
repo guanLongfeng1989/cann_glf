@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "common/ge_common/ge_types.h"
@@ -45,7 +46,7 @@ class RAIIZipArchive {
    * Lists all regular files in the ZIP archive, excluding directories.
    * @return Vector containing relative paths of all files in the archive.
    */
-  std::vector<std::string> ListFiles() const;
+  std::vector<std::string> ListFiles();
   /**
    * Extracts a single file from the ZIP archive to the specified directory.
    * @param entry_name Filename (relative path) within the ZIP archive.
@@ -56,12 +57,26 @@ class RAIIZipArchive {
   ReadonlyByteBuffer ExtractToMem(const std::string &entry_name, size_t &buff_size) const;
 
  private:
+  struct CachedZipEntry {
+    unz64_file_pos file_pos;
+    uint64_t uncompressed_size = 0U;
+    uint64_t raw_data_offset = 0U;
+    // 仅未压缩 entry 的 raw_data_offset 可直接用于零拷贝读取。
+    bool raw_data_ready = false;
+  };
+
+  bool CacheCurrentEntry(const std::string &entry_name, const unz_file_info64 &file_info);
+  bool GoToEntry(const std::string &entry_name) const;
+  ReadonlyByteBuffer GetCachedRawData(const std::string &entry_name, size_t &buff_size) const;
+  bool GetRawDataOffset(const size_t pos_in_central_dir, const size_t buff_size, uint64_t &raw_data_offset) const;
   ReadonlyByteBuffer FastReadRawDataToMem(const std::string &entry_name, const size_t pos_in_central_dir,
                                           const size_t buff_size) const;
 
  private:
   MemoryFileReadonly mem_file_{};
   unzFile zip_handle_ = nullptr;
+  std::unordered_map<std::string, CachedZipEntry> entry_cache_;
+  bool entry_cache_ready_ = false;
 };
 }  // namespace ge
 
