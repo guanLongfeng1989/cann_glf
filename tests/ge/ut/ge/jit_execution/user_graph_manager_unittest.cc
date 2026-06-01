@@ -821,4 +821,89 @@ TEST_F(UserGraphsManagerlUT, graph_skip_slice_schedule_resource_op) {
   rtStreamDestroy(new_stream);
   unsetenv("AUTOFUSE_FLAGS");
 }
+
+TEST_F(UserGraphsManagerlUT, add_graph_verify_options_seperation) {
+  ModelExecutor model_executor;
+  model_executor.Initialize({}, 0);
+  GraphManager graph_manager;
+  EXPECT_EQ(graph_manager.Initialize({}, &model_executor), SUCCESS);
+  UserGraphsManager user_graph_manager(graph_manager);
+
+  uint32_t user_graph_id = 0u;
+  auto graph = JitShareGraph::AllNormalNodes();
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
+  std::map<std::string, std::string> options;
+  options["ge.inputShape"] = "1,2,3,4";
+  options["ge.outputDatatype"] = "float16";
+  options["another.middle"] = "another_value";
+  EXPECT_EQ(user_graph_manager.AddGraph(user_graph_id, *graph, options), SUCCESS);
+
+  auto *ctrl = user_graph_manager.ids_to_user_graph_ctrl_[user_graph_id].get();
+  ASSERT_NE(ctrl, nullptr);
+  EXPECT_EQ(ctrl->order_.first_ep_options_.size(), 3U);
+  EXPECT_EQ(ctrl->order_.middle_ep_options_.size(), 1U);
+  EXPECT_EQ(ctrl->order_.last_ep_options_.size(), 2U);
+
+  // Verify SelectEpOption before slicing: empty slice_graphs_ → first_ep_options_
+  EXPECT_EQ(ctrl->order_.SelectEpOption({}), ctrl->order_.first_ep_options_);
+  EXPECT_NE(ctrl->order_.SelectEpOption({}), ctrl->order_.middle_ep_options_);
+
+  EXPECT_EQ(user_graph_manager.RemoveGraph(user_graph_id), SUCCESS);
+  EXPECT_EQ(user_graph_manager.Finalize(), SUCCESS);
+  EXPECT_EQ(graph_manager.Finalize(), SUCCESS);
+}
+
+TEST_F(UserGraphsManagerlUT, add_graph_verify_options_flow_to_ep_after_slicing) {
+  ModelExecutor model_executor;
+  model_executor.Initialize({}, 0);
+  GraphManager graph_manager;
+  EXPECT_EQ(graph_manager.Initialize({}, &model_executor), SUCCESS);
+  UserGraphsManager user_graph_manager(graph_manager);
+
+  uint32_t user_graph_id = 0u;
+  auto graph = JitShareGraph::AllNormalNodes();
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
+  std::map<std::string, std::string> options;
+  options["ge.inputShape"] = "1,2,3,4";
+  options["ge.outputDatatype"] = "float16";
+  options["my.custom"] = "custom_val";
+  EXPECT_EQ(user_graph_manager.AddGraph(user_graph_id, *graph, options), SUCCESS);
+
+  std::vector<int64_t> shape_dim = {2, 3, 3, 2};
+  std::vector<gert::Tensor> inputs(1);
+  TensorCheckUtils::ConstructGertTensor(inputs[0], {2, 3, 3, 2}, DT_FLOAT, FORMAT_NCHW);
+
+  std::promise<Status> promise;
+  auto future = promise.get_future();
+  auto *ugm_ptr = &user_graph_manager;
+  const RunAsyncCallbackV2 callback = [ugm_ptr, user_graph_id, &promise, &shape_dim](Status status,
+                                                                                      std::vector<gert::Tensor> &outputs) {
+    EXPECT_EQ(status, SUCCESS);
+    ASSERT_EQ(outputs.size(), 1);
+    auto out_dims = TensorTransUtils::GetDimsFromGertShape(outputs[0].GetStorageShape());
+    EXPECT_EQ(out_dims, shape_dim);
+
+    // Verify EP options after slicing: first EP has all, middle/last excludes first-specific
+    auto *ctrl = ugm_ptr->ids_to_user_graph_ctrl_[user_graph_id].get();
+    ASSERT_NE(ctrl, nullptr);
+    ASSERT_FALSE(ctrl->order_.slice_graphs_.empty());
+    auto &first_ep = ctrl->order_.slice_graphs_.front();
+    EXPECT_NE(first_ep->GetEpGraphOptions().find("ge.inputShape"), first_ep->GetEpGraphOptions().end());
+    EXPECT_EQ(first_ep->GetEpGraphOptions().size(), 3U);
+
+    auto &last_ep = ctrl->order_.slice_graphs_.back();
+    EXPECT_EQ(last_ep->GetEpGraphOptions().find("ge.inputShape"), last_ep->GetEpGraphOptions().end());
+    EXPECT_NE(last_ep->GetEpGraphOptions().find("ge.outputDatatype"), last_ep->GetEpGraphOptions().end());
+
+    promise.set_value(status);
+    return SUCCESS;
+  };
+  EXPECT_EQ(user_graph_manager.RunGraphAsync(user_graph_id, std::move(inputs), 0, callback), SUCCESS);
+  EXPECT_EQ(future.get(), SUCCESS);
+
+  EXPECT_EQ(user_graph_manager.RemoveGraph(user_graph_id), SUCCESS);
+  EXPECT_EQ(user_graph_manager.Finalize(), SUCCESS);
+  EXPECT_EQ(graph_manager.Finalize(), SUCCESS);
+}
+
 }  // namespace ge
