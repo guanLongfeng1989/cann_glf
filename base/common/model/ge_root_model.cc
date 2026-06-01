@@ -84,7 +84,7 @@ bool ReadElfMachine(const std::string &so_path, uint16_t &machine, bool &is_elf)
     return false;
   }
 
-  std::array<char, 2> machine_bytes{};
+  std::array<char, sizeof(uint16_t)> machine_bytes{};
   file.seekg(kElfMachineOffset, std::ios::beg);
   if (!file.good()) {
     return false;
