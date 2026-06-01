@@ -315,6 +315,8 @@ if("ge-executor" IN_LIST BUILD_COMPONENT)
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/register/op_lib_register.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/register/register_custom_pass.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/register/op_binary_resource_manager.h
+        ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/register/amct_interface.h
+        ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/register/amct_registry.h
     )
     install(FILES ${EXTERNAL_REGISTER_FILES}
             DESTINATION ${ARCH_LINUX_PATH}/include/register COMPONENT ge-executor
