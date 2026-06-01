@@ -92,7 +92,7 @@ target_link_libraries(tefusion_st PRIVATE
         lowering
         graph
         air_headers
-        metadef_headers
+        ge_metadef_headers
         metadef
         $<BUILD_INTERFACE:atrace_headers>
         atrace_stub
