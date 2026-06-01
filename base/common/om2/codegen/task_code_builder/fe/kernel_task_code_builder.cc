@@ -1537,6 +1537,7 @@ Status KernelTaskCodeBuilder::BuildOrderedArgValuesForAicore(const TaskSemanticC
   GE_ASSERT_SUCCESS(GetKernelTaskMeta(context.task_def, kernel_context, args_size, kernel_type));
   if (kernel_context.args_format().empty()) {
     GELOGI("Op %s has empty args format.", context.op_desc->GetNamePtr());
+    GE_ASSERT_SUCCESS(CopyTilingDataIfNeeded(context, args_format_holder));
     GE_ASSERT_SUCCESS(BuildOrderedArgValuesWithoutArgsFormat(context));
     return SUCCESS;
   }

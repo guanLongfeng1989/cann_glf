@@ -42,6 +42,10 @@ bool IsL0ExceptionDumpEnabled(const Om2L0TaskRawInfo &l0_info) {
          (l0_info.need_assert_or_printf != 0U);
 }
 
+bool IsL1ExceptionDumpEnabled() {
+  return DumpConfig::Instance().GetDumpScene() == GE_DUMP_EXCEPTION_AIC_ERR_NORM;
+}
+
 Status GetL0InputSize(const Om2TaskInfo &task_info, const Om2L0ArgSlotInfo &slot, uint64_t &size) {
   if ((task_info.input_num > 0U) && (task_info.inputs == nullptr)) {
     GELOGE(PARAM_INVALID, "[Check][Param] OM2 task input entries is null, input_num=%u.", task_info.input_num);
@@ -84,6 +88,53 @@ Status GetL0WorkspaceSize(const Om2TaskInfo &task_info, const Om2L0ArgSlotInfo &
   return SUCCESS;
 }
 
+Status AppendL0SizeFromRawSlot(const Om2TaskInfo &task_info, const Om2L0ArgSlotInfo &slot,
+                               bool need_assert_or_printf, bool &has_assert_workspace,
+                               std::vector<uint64_t> &l0_size_list) {
+  switch (slot.kind) {
+    case OM2_L0_ARG_INPUT: {
+      uint64_t input_size = 0U;
+      GE_CHK_STATUS_RET(GetL0InputSize(task_info, slot, input_size));
+      l0_size_list.emplace_back(input_size);
+      return SUCCESS;
+    }
+    case OM2_L0_ARG_OUTPUT: {
+      uint64_t output_size = 0U;
+      GE_CHK_STATUS_RET(GetL0OutputSize(task_info, slot, output_size));
+      l0_size_list.emplace_back(output_size);
+      return SUCCESS;
+    }
+    case OM2_L0_ARG_WORKSPACE: {
+      uint64_t workspace_size = 0U;
+      GE_CHK_STATUS_RET(GetL0WorkspaceSize(task_info, slot, workspace_size));
+      if (need_assert_or_printf && !has_assert_workspace) {
+        workspace_size = EncodeL0ArgDesc(kAssertWorkspaceFlag, workspace_size);
+        has_assert_workspace = true;
+      }
+      l0_size_list.emplace_back(workspace_size);
+      return SUCCESS;
+    }
+    case OM2_L0_ARG_SHAPE_INFO:
+      l0_size_list.emplace_back(EncodeL0ArgDesc(kL0ArgDescTypeShapeInfo, slot.size_or_value));
+      return SUCCESS;
+    case OM2_L0_ARG_TILING:
+      l0_size_list.emplace_back(EncodeL0ArgDesc(kL0ArgDescTypeTiling, slot.size_or_value));
+      return SUCCESS;
+    case OM2_L0_ARG_LEVEL1_DESC:
+    case OM2_L0_ARG_PLACEHOLDER:
+    case OM2_L0_ARG_CUSTOM_VALUE:
+    case OM2_L0_ARG_FFTS_ADDR:
+    case OM2_L0_ARG_EVENT_ADDR:
+    case OM2_L0_ARG_OVERFLOW_ADDR:
+    case OM2_L0_ARG_EMPTY_ADDR:
+      l0_size_list.emplace_back(EncodeL0ArgDesc(kL0ArgDescTypeIgnored, 0U));
+      return SUCCESS;
+    default:
+      GELOGE(PARAM_INVALID, "[Check][Param] Unsupported OM2 L0 arg kind=%u.", slot.kind);
+      return PARAM_INVALID;
+  }
+}
+
 Status BuildL0SizeListFromRawInfo(const Om2TaskInfo &task_info, std::vector<uint64_t> &l0_size_list) {
   const auto *raw_info = task_info.l0_exception_dump_info;
   if (raw_info == nullptr) {
@@ -96,50 +147,10 @@ Status BuildL0SizeListFromRawInfo(const Om2TaskInfo &task_info, std::vector<uint
 
   l0_size_list.reserve(static_cast<size_t>(raw_info->arg_num));
   bool has_assert_workspace = false;
+  const bool need_assert_or_printf = raw_info->need_assert_or_printf != 0U;
   for (uint64_t i = 0U; i < raw_info->arg_num; ++i) {
-    const auto &slot = raw_info->args[i];
-    switch (slot.kind) {
-      case OM2_L0_ARG_INPUT: {
-        uint64_t input_size = 0U;
-        GE_CHK_STATUS_RET(GetL0InputSize(task_info, slot, input_size));
-        l0_size_list.emplace_back(input_size);
-        break;
-      }
-      case OM2_L0_ARG_OUTPUT: {
-        uint64_t output_size = 0U;
-        GE_CHK_STATUS_RET(GetL0OutputSize(task_info, slot, output_size));
-        l0_size_list.emplace_back(output_size);
-        break;
-      }
-      case OM2_L0_ARG_WORKSPACE: {
-        uint64_t workspace_size = 0U;
-        GE_CHK_STATUS_RET(GetL0WorkspaceSize(task_info, slot, workspace_size));
-        if ((raw_info->need_assert_or_printf != 0U) && !has_assert_workspace) {
-          workspace_size = EncodeL0ArgDesc(kAssertWorkspaceFlag, workspace_size);
-          has_assert_workspace = true;
-        }
-        l0_size_list.emplace_back(workspace_size);
-        break;
-      }
-      case OM2_L0_ARG_SHAPE_INFO:
-        l0_size_list.emplace_back(EncodeL0ArgDesc(kL0ArgDescTypeShapeInfo, slot.size_or_value));
-        break;
-      case OM2_L0_ARG_TILING:
-        l0_size_list.emplace_back(EncodeL0ArgDesc(kL0ArgDescTypeTiling, slot.size_or_value));
-        break;
-      case OM2_L0_ARG_LEVEL1_DESC:
-      case OM2_L0_ARG_PLACEHOLDER:
-      case OM2_L0_ARG_CUSTOM_VALUE:
-      case OM2_L0_ARG_FFTS_ADDR:
-      case OM2_L0_ARG_EVENT_ADDR:
-      case OM2_L0_ARG_OVERFLOW_ADDR:
-      case OM2_L0_ARG_EMPTY_ADDR:
-        l0_size_list.emplace_back(EncodeL0ArgDesc(kL0ArgDescTypeIgnored, 0U));
-        break;
-      default:
-        GELOGE(PARAM_INVALID, "[Check][Param] Unsupported OM2 L0 arg kind=%u, index=%lu.", slot.kind, i);
-        return PARAM_INVALID;
-    }
+    GE_CHK_STATUS_RET(AppendL0SizeFromRawSlot(task_info, raw_info->args[i], need_assert_or_printf,
+                                             has_assert_workspace, l0_size_list));
   }
   return SUCCESS;
 }
@@ -341,8 +352,7 @@ Status ExceptionDumpImpl::SaveOpInfo(const Om2TaskInfo& task_info) {
   // 保存到 list，与 V1 exception_dumper 保持一致
   op_info_list_.push_back(op_info);
 
-  // L1 Exception Dump：只有 exception dump 开关打开时才上报给 Adump
-  if (DumpConfig::Instance().IsExceptionDumpEnabled()) {
+  if (IsL1ExceptionDumpEnabled()) {
     Status ret = ReportL1ExceptionDumpInfo(task_info, op_info);
     if (ret != SUCCESS) {
       GELOGW("Report L1 exception dump info failed, op=%s", op_name);

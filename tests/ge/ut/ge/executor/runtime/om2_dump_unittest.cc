@@ -528,6 +528,40 @@ TEST(ExceptionDumpImplTest, BasicTest) {
     EXPECT_EQ(std::string(opInfo.op_name), "test_op");
 }
 
+TEST(ExceptionDumpImplTest, SaveOpInfoLiteExceptionDoesNotReportL1Info) {
+    DumpConfig::Instance().Reset();
+    DumpStub::GetInstance().ClearOpInfos();
+    ASSERT_EQ(DumpConfig::Instance().ParseAndValidate(kLiteExceptionConfig,
+                                                      static_cast<int32_t>(strlen(kLiteExceptionConfig))), SUCCESS);
+
+    ExceptionDumpImpl impl;
+    Om2TaskInfo info{};
+    info.op_name = "test_op";
+    info.op_type = "Add";
+    info.task_id = 1U;
+    info.stream_id = 1U;
+
+    EXPECT_EQ(impl.SaveOpInfo(info), SUCCESS);
+    EXPECT_TRUE(DumpStub::GetInstance().GetOpInfos().empty());
+}
+
+TEST(ExceptionDumpImplTest, SaveOpInfoAicErrNormReportsL1Info) {
+    DumpConfig::Instance().Reset();
+    DumpStub::GetInstance().ClearOpInfos();
+    ASSERT_EQ(DumpConfig::Instance().ParseAndValidate(kExceptionDumpConfig,
+                                                      static_cast<int32_t>(strlen(kExceptionDumpConfig))), SUCCESS);
+
+    ExceptionDumpImpl impl;
+    Om2TaskInfo info{};
+    info.op_name = "test_op";
+    info.op_type = "Add";
+    info.task_id = 1U;
+    info.stream_id = 1U;
+
+    EXPECT_EQ(impl.SaveOpInfo(info), SUCCESS);
+    EXPECT_EQ(DumpStub::GetInstance().GetOpInfos().size(), 1U);
+}
+
 TEST(ExceptionDumpImplTest, ReportL0ExceptionDumpInfoNoInfoReturnsSuccess) {
     ExceptionDumpImpl impl;
     Om2TaskInfo info{};
