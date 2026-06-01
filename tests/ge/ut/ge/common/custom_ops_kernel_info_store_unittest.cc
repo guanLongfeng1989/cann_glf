@@ -17,11 +17,9 @@
 
 #include "engines/custom_engine/custom_graph_optimizer.h"
 #include "engines/custom_engine/custom_ops_kernel_info_store.h"
-#include "engines/custom_engine/custom_graph_optimizer.h"
 #include "graph/compute_graph.h"
 #include "graph/custom_op_factory.h"
 #include "graph/ascend_string.h"
-#include "graph/compute_graph.h"
 #include "graph/ge_tensor.h"
 #include "graph/op_desc.h"
 #include "graph/custom_op.h"
