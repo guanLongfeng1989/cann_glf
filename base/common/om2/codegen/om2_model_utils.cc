@@ -445,13 +445,13 @@ Status Om2ModelUtils::GetRtAddress(const TaskSemanticContributeContext &context,
   if ((context.runtime->logic_mem_base <= logic_addr) &&
       (logic_addr < (context.runtime->logic_mem_base + context.runtime->total_mem_size))) {
     GELOGI("[OM2][GetRtAddress] logic_addr 0x%" PRIxPTR " falls into FM range, isInput=%d", logic_addr, isInput);
-    return GetRtFmAddress(context, static_cast<int64_t>(logic_addr - context.runtime->logic_mem_base),
+    return GetRtFmAddress(context, static_cast<int64_t>(logic_addr) - static_cast<int64_t>(context.runtime->logic_mem_base),
                           mem_type, addr_node, isInput, index);
   }
   if ((context.runtime->logic_weight_base <= logic_addr) &&
       (logic_addr < (context.runtime->logic_weight_base + context.runtime->total_weight_size))) {
     GELOGI("[OM2][GetRtAddress] logic_addr 0x%" PRIxPTR " falls into Weight range", logic_addr);
-    return GetRtWeightAddress(context, static_cast<int64_t>(logic_addr - context.runtime->logic_weight_base),
+    return GetRtWeightAddress(context, static_cast<int64_t>(logic_addr) - static_cast<int64_t>(context.runtime->logic_weight_base),
                               mem_type, addr_node, index);
   }
   if (is_check_var_manager && (context.runtime->logic_var_base <= logic_addr) &&

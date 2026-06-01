@@ -400,7 +400,7 @@ Status Om2CodegenModelBuilder::BuildModelIo(const GeModelPtr &model, Om2CodegenM
       return PARAM_INVALID;
     }
   }
-  std::stable_sort(input_items.begin(), input_items.end(), CompareInputModelIoItem);
+  std::stable_sort(input_items.begin(), input_items.end(), &CompareInputModelIoItem);
   uint32_t update_host_args_index = 0U;
   for (const auto &item : input_items) {
     codegen_model.model_io.entries.push_back(ModelIoEntry{item.index, item.memory_offset, update_host_args_index, true});

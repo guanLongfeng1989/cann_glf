@@ -31,7 +31,7 @@ namespace ge {
 namespace {
 constexpr uint32_t k2BitsMask = 0x00000003U;
 const std::string kAllShapeInAicpu = "_AllShape";
-constexpr int64_t kDefaultDimInfo = 0x100000001ULL;
+constexpr int64_t kDefaultDimInfo = static_cast<int64_t>(0x100000001ULL);
 constexpr uint64_t kDefaultShapeNum = 0x100000000U;
 const std::string kWspUnfoldedMode = "unfolded";
 const std::string kWspFoldedMode = "folded";
@@ -1187,7 +1187,7 @@ Status KernelTaskCodeBuilder::ParseArgsFormat(const OpDescPtr &op_desc, ArgsForm
                        instance_idx, input_descs.size());
         AppendShapeDesc(*input_descs.at(instance_idx), shape_info);
       }
-      shape_info[0UL] = static_cast<int64_t>(shape_info.size() * sizeof(uintptr_t));
+      shape_info[0UL] = static_cast<int64_t>(shape_info.size()) * static_cast<int64_t>(sizeof(uintptr_t));
       args_format_holder.level1_addr_cnt += ir_range.second + shape_info.size();
       args_format_holder.shape_infos.push_back(shape_info);
     } else if (arg_format.addr_type == AddrType::OUTPUT_DESC) {
@@ -1201,7 +1201,7 @@ Status KernelTaskCodeBuilder::ParseArgsFormat(const OpDescPtr &op_desc, ArgsForm
         GE_ASSERT_NOTNULL(output_desc);
         AppendShapeDesc(*output_desc, shape_info);
       }
-      shape_info[0UL] = static_cast<int64_t>(shape_info.size() * sizeof(uintptr_t));
+      shape_info[0UL] = static_cast<int64_t>(shape_info.size()) * static_cast<int64_t>(sizeof(uintptr_t));
       args_format_holder.level1_addr_cnt += ir_range.second + shape_info.size();
       args_format_holder.shape_infos.push_back(shape_info);
     } else if (arg_format.addr_type == AddrType::TILING_CONTEXT &&

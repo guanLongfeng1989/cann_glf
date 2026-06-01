@@ -183,10 +183,12 @@ Status CreateCompileCppFiles(const Om2CodegenArtifacts &artifacts, const std::st
     std::string compile_data = artifact.data;
     size_t pos = 0U;
     bool replaced = false;
-    while ((pos = compile_data.find(old_include, pos)) != std::string::npos) {
+    pos = compile_data.find(old_include, pos);
+    while (pos != std::string::npos) {
       compile_data.replace(pos, old_include.size(), new_include);
       pos += new_include.size();
       replaced = true;
+      pos = compile_data.find(old_include, pos);
     }
     GE_ASSERT_TRUE(replaced, "[OM2] Interface include %s not found in %s", interface_name.c_str(),
                    artifact.file_name.c_str());

@@ -1371,10 +1371,9 @@ const char* aclmdlGetOpAttrImplOm2(aclmdlDesc* modelDesc, const char* opName, co
     }
 
     // Lookup in opAttrValueMap only
-    std::map<std::string, std::map<std::string, std::string>>::const_iterator itOpName =
-        modelDesc->opAttrValueMap.find(opName);
+    const auto itOpName = modelDesc->opAttrValueMap.find(opName);
     if (itOpName != modelDesc->opAttrValueMap.cend()) {
-        std::map<std::string, std::string>::const_iterator itAttr = itOpName->second.find(attr);
+        const auto itAttr = itOpName->second.find(attr);
         if (itAttr != itOpName->second.cend()) {
             ACL_LOG_INFO("opName is [%s], the value of attr [%s] is %s", opName, attr, itAttr->second.c_str());
             return itAttr->second.c_str();

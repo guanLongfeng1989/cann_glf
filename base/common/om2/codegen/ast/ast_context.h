@@ -51,7 +51,7 @@ class AstNodePool {
 class StringRef {
  public:
   StringRef() : data_(nullptr), length_(0UL) {}
-  explicit StringRef(const char_t *str) : data_(str), length_(str ? std::strlen(str) : 0UL) {}
+  explicit StringRef(const char_t *str) : data_(str), length_((str != nullptr) ? std::strlen(str) : 0UL) {}
   StringRef(const char_t *str, const size_t len) : data_(str), length_(len) {}
 
   const char_t *Data() const {
@@ -172,7 +172,7 @@ class AstContext {
   }
 
   StringRef CopyString(const char_t *s) {
-    if (!s) {
+    if (s == nullptr) {
       return {};
     }
     const size_t len = std::strlen(s);
