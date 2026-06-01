@@ -22,6 +22,7 @@
 #include "framework/common/debug/ge_log.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "common/aclrt_malloc_helper.h"
+#include "runtime/mem.h"
 
 #include <set>
 #include <utility>

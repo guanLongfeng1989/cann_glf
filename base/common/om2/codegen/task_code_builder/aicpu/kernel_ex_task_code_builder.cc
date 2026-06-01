@@ -377,10 +377,10 @@ Status KernelExTaskCodeBuilder::Contribute(TaskSemanticContributeContext &contex
 Status KernelExTaskCodeBuilder::RenderGetAddrInfo(std::vector<BodyItem> &items,
   std::vector<Arg> &args) const {
   for (const auto &input_addr : semantic_.input_addrs) {
-    GE_ASSERT_SUCCESS(AppendOm2TensorAddrInfo(input_addr, "input", items, flatten_args_vars));
+    GE_ASSERT_SUCCESS(AppendOm2TensorAddrInfo(input_addr, "input", items, args));
   }
   for (const auto &output_addr : semantic_.output_addrs) {
-    GE_ASSERT_SUCCESS(AppendOm2TensorAddrInfo(output_addr, "output", items, flatten_args_vars));
+    GE_ASSERT_SUCCESS(AppendOm2TensorAddrInfo(output_addr, "output", items, args));
   }
   return SUCCESS;
 }
@@ -403,7 +403,7 @@ Status KernelExTaskCodeBuilder::AppendOm2TensorAddrInfo(const AddrSemantic &addr
         tensor_info.format,
         ast_.Var("std::vector<int64_t>", shape_var_name)})));
   }
-  flatten_args_vars.emplace_back(ast_.Var("auto", addr.symbol_hint));
+  args.emplace_back(ast_.Var("auto", addr.symbol_hint));
   return SUCCESS;
 }
 
