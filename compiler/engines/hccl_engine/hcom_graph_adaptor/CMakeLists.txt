@@ -128,7 +128,6 @@ if(BUILD_OPEN_PROJECT)
         ${CANN_3RD_LIB_PATH}/json/include
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/external
-        ${AIR_CODE_DIR}/base
         ${METADEF_DIR}/inc
     )
 
@@ -144,7 +143,6 @@ if(BUILD_OPEN_PROJECT)
         ${CANN_3RD_LIB_PATH}/json/include
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/external
-        ${AIR_CODE_DIR}/base
         ${METADEF_DIR}/inc
     )
 
@@ -160,7 +158,6 @@ if(BUILD_OPEN_PROJECT)
         ${CANN_3RD_LIB_PATH}/json/include
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/external
-        ${AIR_CODE_DIR}/base
         ${METADEF_DIR}/inc
     )
 
@@ -176,7 +173,6 @@ if(BUILD_OPEN_PROJECT)
         ${CANN_3RD_LIB_PATH}/json/include
         ${AIR_CODE_DIR}/inc
         ${AIR_CODE_DIR}/inc/external
-        ${AIR_CODE_DIR}/base
         ${METADEF_DIR}/inc
     )
 
