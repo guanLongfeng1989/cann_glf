@@ -879,14 +879,20 @@ TEST_F(UserGraphsManagerlUT, add_graph_verify_options_flow_to_ep_after_slicing) 
   const RunAsyncCallbackV2 callback = [ugm_ptr, user_graph_id, &promise, &shape_dim](Status status,
                                                                                       std::vector<gert::Tensor> &outputs) {
     EXPECT_EQ(status, SUCCESS);
-    ASSERT_EQ(outputs.size(), 1);
+    EXPECT_EQ(outputs.size(), 1);
+    if (outputs.empty()) {
+      promise.set_value(FAILED);
+      return FAILED;
+    }
     auto out_dims = TensorTransUtils::GetDimsFromGertShape(outputs[0].GetStorageShape());
     EXPECT_EQ(out_dims, shape_dim);
 
     // Verify EP options after slicing: first EP has all, middle/last excludes first-specific
     auto *ctrl = ugm_ptr->ids_to_user_graph_ctrl_[user_graph_id].get();
-    ASSERT_NE(ctrl, nullptr);
-    ASSERT_FALSE(ctrl->order_.slice_graphs_.empty());
+    if (ctrl == nullptr || ctrl->order_.slice_graphs_.empty()) {
+      promise.set_value(FAILED);
+      return FAILED;
+    }
     auto &first_ep = ctrl->order_.slice_graphs_.front();
     EXPECT_NE(first_ep->GetEpGraphOptions().find("ge.inputShape"), first_ep->GetEpGraphOptions().end());
     EXPECT_EQ(first_ep->GetEpGraphOptions().size(), 3U);
