@@ -27,7 +27,7 @@ void GeAmctRegistry::Register(const IAmctCalibrationPtr& calibration) {
   }
 }
 
-graphStatus GeAmctRegistry::Invoke(Graph &graph, const map<string, string> &options) const {
+graphStatus GeAmctRegistry::Invoke(Graph &graph, const std::map<string, string> &options) const {
   if (!calibration_) {
     GELOGE(GRAPH_FAILED, "IAmctCalibration instance is not registered, cannot invoke");
     return GRAPH_FAILED;
