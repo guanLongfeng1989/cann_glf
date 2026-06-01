@@ -33,6 +33,12 @@ const std::string &GetModuleHandleName(const TracingModule module) {
   static std::string invalid_name(kInvalidHandleName);
   return invalid_name;
 }
+
+bool IsAtracingApiAvailable() {
+  return (AtraceCreateWithAttr != nullptr) && (AtraceEventCreate != nullptr) && (AtraceEventBindTrace != nullptr) &&
+         (AtraceEventReportSync != nullptr) && (AtraceEventDestroy != nullptr) && (AtraceDestroy != nullptr) &&
+         (AtraceSubmit != nullptr);
+}
 }
 std::string TracingRecorder::GetHandleName() const {
   return GetModuleHandleName(module_) + std::to_string(handles_.size());
@@ -52,6 +58,10 @@ void TracingRecorder::Initialize() {
   if (static_cast<int32_t>(handles_.size()) >= kMaxAtracingProfilingHandleSzie) {
     GELOGW("Tracing recorder init failed, handle size[%zu] is larger than max handle size[%d].",
            handles_.size(), kMaxAtracingProfilingHandleSzie);
+    return;
+  }
+  if (!IsAtracingApiAvailable()) {
+    GELOGW("Tracing recorder init skipped, atracing api is unavailable for module[%s].", handle_name.c_str());
     return;
   }
   TraceAttr attr{};

@@ -76,6 +76,13 @@ KernelBox StoreExtern(const ge::OutDataAnchorPtr &dst) {
 namespace {
 void DropLowerResultIfNeeded(const std::shared_ptr<KernelBoxMeta> &meta, const ge::OutDataAnchorPtr &dst,
                              const LoopVar &result) {
+#ifdef GE_AIHACB_AUTOFUSION_STUB_NO_CONV2D_ASCIR
+  if (result.Op()->Type() == "ops.StoreConv2D") {
+    GELOGI("Drop lower result %s of %s as conv lowering is unsupported by this stub build.",
+           result.Readable().c_str(), BufferName(dst).c_str());
+    meta->type = FuseType::kExtern;
+  }
+#else
   if (result.Op()->Type() == "ops.StoreConv2D" && !ge::AutoFuseConfig::LoweringConfig().experimental_lowering_conv) {
     GELOGI(
         "Drop lower result %s of %s as conv lowering disabled, you can enable it by setting "
@@ -84,6 +91,7 @@ void DropLowerResultIfNeeded(const std::shared_ptr<KernelBoxMeta> &meta, const g
         result.Readable().c_str(), BufferName(dst).c_str());
     meta->type = FuseType::kExtern;
   }
+#endif
   if (result.Op()->Type() == "ops.StoreMatMul" && !ge::AutoFuseConfig::LoweringConfig().experimental_lowering_matmul) {
     GELOGI(
         "Drop lower result %s of %s as disabled, you can enable it by setting "

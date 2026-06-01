@@ -1203,6 +1203,10 @@ Status DavinciModel::Init(const ModelParam &param, void *outer_fm_mem) {
   GetStageTimestampEnd(kInitIoNodes);
 
   GE_ASSERT_SUCCESS(InitStreamInfoOfTask(compute_graph));
+  const auto &model_task_def = ge_model_->GetModelTaskDefPtr();
+  GE_CHECK_NOTNULL(model_task_def);
+  GE_CHK_STATUS_RET(InitInputH2DOverlapPlan(*model_task_def), "[Init][InputH2DOverlapPlan] failed, model_id:%u.",
+                    model_id_);
   GE_CHK_STATUS_RET_NOLOG(InitRuntimeResource());
   GE_CHK_STATUS_RET_NOLOG(InitSupplyResource());
 
@@ -6685,6 +6689,11 @@ Status DavinciModel::CopyInputForNoZeroCopy(const std::vector<DataBuffer> &blobs
     isBlobsEmpty = true;
   }
   for (auto &item : copy_infos) {
+    if (IsInputH2DOverlapPlanned(item.first)) {
+      GELOGD("[InputH2DOverlap] skip original copy-only path for planned input:%u, model_id:%u.",
+             item.first, model_id_);
+      continue;
+    }
     const size_t input_idx = static_cast<size_t>(item.first);
     const size_t id = static_cast<size_t>(item.second.id);
     const uint64_t offset = item.second.offset;
@@ -6745,6 +6754,11 @@ Status DavinciModel::CopyInputForNoZeroCopy(const std::vector<DataBuffer> &blobs
     isBlobsEmpty = true;
   }
   for (auto &item : copy_infos) {
+    if (IsInputH2DOverlapPlanned(item.first)) {
+      GELOGD("[InputH2DOverlap] skip original copy-only path for planned input:%u, model_id:%u.",
+             item.first, model_id_);
+      continue;
+    }
     const size_t input_idx = static_cast<size_t>(item.first);
     const size_t id = static_cast<size_t>(item.second.id);
     const uint64_t offset = item.second.offset;
@@ -7678,6 +7692,11 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
     GELOGE(ret, "[Copy][ModelData] failed. model id: %u", model_id_);
     return ret;
   }
+  ret = LaunchPlannedInputH2D(input_tensor);
+  if (ret != SUCCESS) {
+    GELOGE(ret, "[Launch][InputH2DOverlap] failed. model id: %u", model_id_);
+    return ret;
+  }
 
   GE_IF_BOOL_EXEC(is_dump_to_std_enable_, davinci_model_stage_time_[kStageBeforeRtExecute] = std::chrono::system_clock::now());
   GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_PRE_PROC_END));
@@ -7780,6 +7799,11 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
   GetStageTimestampEnd(kCopyMdlData);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Copy][ModelData] failed. model id: %u", model_id_);
+    return ret;
+  }
+  ret = LaunchPlannedInputH2D(input_data, input_tensor);
+  if (ret != SUCCESS) {
+    GELOGE(ret, "[Launch][InputH2DOverlap] failed. model id: %u", model_id_);
     return ret;
   }
 
