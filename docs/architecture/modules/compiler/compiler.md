@@ -294,7 +294,6 @@ Python 层会自动创建 ES `GraphBuilder`、图输入、图输出和 pattern c
 返回原有的 `Pattern` / `Graph` 对象。多个 `@pattern` 方法会合成为 legacy `patterns(self)` 返回的
 多个 pattern；旧的显式 `patterns(self)` 仍兼容，但不能和 `@pattern` 方法混用。
 这层封装只改变 Python 侧易用性，不改变 C++ pass 执行流程和匹配语义。
-ES `GraphBuilder` 生成的 `NetOutput` 按 GE 边界节点语义只承载输入 TensorDesc，不创建输出 TensorDesc。
 
 面向开发者的机制说明和开发步骤见 [融合 Pattern Pass 机制](../../features/fusion_pattern_pass.md)。
 
