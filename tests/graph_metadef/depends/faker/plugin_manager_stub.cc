@@ -11,6 +11,7 @@
 #include "graph_metadef/common/plugin/plugin_manager.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -692,6 +693,10 @@ Status PluginManager::GetOpTilingPath(std::string &op_tiling_path) {
 
 Status PluginManager::GetConstantFoldingOpsPath(const std::string &path_base, std::string &constant_folding_ops_path) {
   GELOGI("Enter GetConstantFoldingOpsPath schedule");
+  const char *const init_fail = std::getenv("GE_TEST_HOST_CPU_ENGINE_INIT_FAIL");
+  if ((init_fail != nullptr) && (strcmp(init_fail, "1") == 0)) {
+    return INTERNAL_ERROR;
+  }
   std::string opp_path;
   Status ret = GetOppPath(opp_path);
   if (ret != SUCCESS) {

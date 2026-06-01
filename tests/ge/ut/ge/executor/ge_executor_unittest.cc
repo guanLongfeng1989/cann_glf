@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <cstdlib>
 #include <memory>
 
 #include "common/ge_inner_error_codes.h"
@@ -35,6 +36,7 @@
 #include "graph/load/model_manager/task_info/fe/kernel_task_info.h"
 #include "graph/load/model_manager/task_info/aicpu/kernel_ex_task_info.h"
 #include "graph/execute/graph_executor.h"
+#include "graph/operator_factory_impl.h"
 #include "common/dump/dump_properties.h"
 #include "graph/manager/graph_mem_allocator.h"
 #include "graph/manager/graph_manager.h"
@@ -46,6 +48,7 @@
 #include "graph/passes/graph_builder_utils.h"
 #include "common/share_graph.h"
 #include "common/memory/tensor_trans_utils.h"
+#include "host_cpu_engine/host_cpu_engine.h"
 #include "single_op/single_op_model.h"
 #include "graph/manager/mem_manager.h"
 #include "v2/kernel/memory/caching_mem_allocator.h"
@@ -126,6 +129,19 @@ TEST_F(UtestGeExecutor, test_ge_initialize) {
   GeExecutor executor;
   EXPECT_EQ(executor.Initialize(), SUCCESS);
   EXPECT_EQ(executor.Initialize(), SUCCESS);
+}
+
+TEST_F(UtestGeExecutor, test_ge_initialize_host_cpu_engine_failed) {
+  EXPECT_EQ(GeExecutor::FinalizeEx(), SUCCESS);
+  const bool host_cpu_initialized = HostCpuEngine::GetInstance().initialized_;
+  HostCpuEngine::GetInstance().initialized_ = false;
+  ASSERT_EQ(setenv("GE_TEST_HOST_CPU_ENGINE_INIT_FAIL", "1", 1), 0);
+  const Status ret = GeExecutor::Initialize({});
+  EXPECT_EQ(unsetenv("GE_TEST_HOST_CPU_ENGINE_INIT_FAIL"), 0);
+  EXPECT_EQ(ret, INTERNAL_ERROR);
+  OperatorFactoryImpl::MergeBackupCreatorsOnce();
+  EXPECT_EQ(GeExecutor::FinalizeEx(), SUCCESS);
+  HostCpuEngine::GetInstance().initialized_ = host_cpu_initialized;
 }
 
 TEST_F(UtestGeExecutor, load_data_from_file) {
@@ -1867,4 +1883,3 @@ TEST_F(UtestGeExecutor, test_ge_initialize_without_hccl) {
   EXPECT_EQ(executor.Initialize(options), SUCCESS);
 }
 } // namespace ge
-

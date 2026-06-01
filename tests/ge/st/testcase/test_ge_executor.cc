@@ -24,6 +24,7 @@
 #include "framework/executor/ge_executor.h"
 #include "graph/execute/model_executor.h"
 #include "graph/utils/attr_utils.h"
+#include "graph/operator_factory_impl.h"
 #include "graph/ge_context.h"
 #include "graph/graph.h"
 #include "graph/manager/graph_var_manager.h"
@@ -36,6 +37,7 @@
 #include "ge/ut/ge/graph/passes/graph_builder_utils.h"
 #include "depends/runtime/src/runtime_stub.h"
 #include "runtime/v2/kernel/memory/rts_caching_mem_allocator.h"
+#include "host_cpu_engine/host_cpu_engine.h"
 #include "macro_utils/dt_public_unscope.h"
 #include "stub/gert_runtime_stub.h"
 #include "framework/runtime/model_rt_var_manager.h"
@@ -105,6 +107,19 @@ class GeExecutorTest : public testing::Test {
  public:
   GeExecutor ge_executor_;
 };
+
+TEST_F(GeExecutorTest, initialize_host_cpu_engine_failed) {
+  EXPECT_EQ(GeExecutor::FinalizeEx(), SUCCESS);
+  const bool host_cpu_initialized = HostCpuEngine::GetInstance().initialized_;
+  HostCpuEngine::GetInstance().initialized_ = false;
+  ASSERT_EQ(setenv("GE_TEST_HOST_CPU_ENGINE_INIT_FAIL", "1", 1), 0);
+  const Status ret = GeExecutor::Initialize({});
+  EXPECT_EQ(unsetenv("GE_TEST_HOST_CPU_ENGINE_INIT_FAIL"), 0);
+  EXPECT_EQ(ret, INTERNAL_ERROR);
+  OperatorFactoryImpl::MergeBackupCreatorsOnce();
+  EXPECT_EQ(GeExecutor::FinalizeEx(), SUCCESS);
+  HostCpuEngine::GetInstance().initialized_ = host_cpu_initialized;
+}
 
 void BuildHcclSampleGraph(ComputeGraphPtr &graph, uint32_t &mem_offset) {
   DEF_GRAPH(g1) {
@@ -2718,4 +2733,3 @@ TEST_F(GeExecutorTest, testHWQ) {
 }
 
 } // namespace ge
-
