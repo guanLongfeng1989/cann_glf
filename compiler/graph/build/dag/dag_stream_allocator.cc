@@ -73,7 +73,7 @@ void BuildHopcroftKarpGraph(const std::map<std::shared_ptr<DAGNode>, int32_t> &n
   for (const auto &entry : node_to_id) {
     const auto &src = entry.first;
     int32_t u = entry.second;
-    for (const auto &dst : src->ExtractNonAicNodeOutputs()) {
+    for (const auto &dst : ExtractNonAicNodeOutputs(src)) {
       auto it = node_to_id.find(dst);
       if (it != node_to_id.end()) {
         int32_t v = it->second;
