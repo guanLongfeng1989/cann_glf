@@ -319,7 +319,8 @@ Status GeRootModel::CheckSoArchMatchesTarget(const std::string &so_path, const s
   return SUCCESS;
 }
 
-Status GeRootModel::ResolvePortableOpSoPath(const std::string &op_type, PortableOp *portable_op, std::string &so_path) {
+Status GeRootModel::ResolvePortableOpSoPath(const std::string &op_type, PortableOp *portable_op,
+                                            std::string &so_path) const {
   GE_ASSERT_NOTNULL(portable_op);
   std::string target_os;
   std::string target_cpu;
