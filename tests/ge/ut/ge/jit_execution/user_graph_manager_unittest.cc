@@ -876,8 +876,7 @@ TEST_F(UserGraphsManagerlUT, add_graph_verify_options_flow_to_ep_after_slicing) 
   std::promise<Status> promise;
   auto future = promise.get_future();
   auto *ugm_ptr = &user_graph_manager;
-  const RunAsyncCallbackV2 callback = [ugm_ptr, user_graph_id, &promise, &shape_dim](Status status,
-                                                                                      std::vector<gert::Tensor> &outputs) {
+  const RunAsyncCallbackV2 callback = [&](Status status, std::vector<gert::Tensor> &outputs) {
     EXPECT_EQ(status, SUCCESS);
     EXPECT_EQ(outputs.size(), 1);
     if (outputs.empty()) {
@@ -922,7 +921,7 @@ TEST_F(UserGraphsManagerlUT, add_graph_verify_multi_ep_options_seperation) {
   UserGraphsManager user_graph_manager(graph_manager);
 
   uint32_t user_graph_id = 0u;
-  auto graph = JitShareGraph::OneReshapeNode();
+  auto graph = JitShareGraph::TwoReshapeNodeTwoRelu();
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
   std::map<std::string, std::string> options;
   options["ge.inputShape"] = "1,2,3,4";
