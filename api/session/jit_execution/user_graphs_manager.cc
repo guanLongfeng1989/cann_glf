@@ -175,7 +175,7 @@ bool UserGraphsManager::IsGraphNeedRebuild(uint32_t user_graph_id) {
   auto iter = ids_to_user_graph_ctrl_.find(user_graph_id);
   if (iter == ids_to_user_graph_ctrl_.end()) {
     const std::string reason = "graph " + std::to_string(user_graph_id) + " does not exist";
-    REPORT_PREDEFINED_ERR_MSG("E10063", std::vector<const char *>({"operation", "reason"}),
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
                               std::vector<const char *>({"check whether the graph needs rebuild", reason.c_str()}));
     GELOGE(PARAM_INVALID, "Graph %u need rebuild when does not exist.", user_graph_id);
     return true;

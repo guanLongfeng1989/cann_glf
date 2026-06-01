@@ -13,5 +13,9 @@
 
 namespace ge {
 GE_FUNC_VISIBILITY bool IsGEInitialize();
+
+// Shared "Reason" text for the not-initialized case of the unified API-usage error code E10062.
+constexpr const char *kReasonNotInitialized =
+    "the module is not initialized, call GEInitialize/GEInitializeV2 (or initialize GeExecutor) first";
 }
 #endif  // AIR_RUNNER_CLIENT_GE_IS_INITIALIZE_H_
