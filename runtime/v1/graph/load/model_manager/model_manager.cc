@@ -3027,4 +3027,25 @@ Status ModelManager::FreeWeightsMem(const std::string &weights_mem_id, const uin
   }
   return SUCCESS;
 }
+
+Status ModelManager::SetModelStreamPriority(const uint32_t model_id, const int32_t priority) {
+  std::lock_guard<std::recursive_mutex> lock(map_mutex_);
+  auto it = model_map_.find(model_id);
+  if (it == model_map_.end()) {
+    GELOGE(FAILED, "[SetModelStreamPriority] Model not found, model_id=%u", model_id);
+    return FAILED;
+  }
+  return it->second->SetStreamPriority(priority);
+}
+
+Status ModelManager::GetModelStreamPriority(const uint32_t model_id, int32_t &priority) {
+  std::lock_guard<std::recursive_mutex> lock(map_mutex_);
+  auto it = model_map_.find(model_id);
+  if (it == model_map_.end()) {
+    GELOGE(FAILED, "[GetModelStreamPriority] Model not found, model_id=%u", model_id);
+    return FAILED;
+  }
+  return it->second->GetStreamPriority(priority);
+}
+
 }  // namespace ge
