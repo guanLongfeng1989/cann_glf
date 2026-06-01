@@ -51,8 +51,13 @@ target_link_libraries(ut_graph PRIVATE
     register
     ascend_dump
     ge_runtime_stub eager_style_graph_builder_base
+<<<<<<< HEAD
     metadef_headers mmpa_stub graph graph_base error_manager runtime_headers
     msprof_headers GTestShared::gtest GTestShared::gtest_main ascend_protobuf slog_stub c_sec json -lrt -ldl
+=======
+    ge_metadef_headers mmpa_stub graph graph_base error_manager runtime_headers
+    msprof_headers GTest::gtest GTest::gtest_main ascend_protobuf slog_stub c_sec json -lrt -ldl
+>>>>>>> 0ac376a0 (refactor: 修改ge仓中metadef_headers与metedef仓中的target冲突问题)
     ascendcl_stub
 )
 

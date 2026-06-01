@@ -258,7 +258,7 @@ target_include_directories(ge_local_opskernel_builder_static PRIVATE
 
 target_link_libraries(ge_local_opskernel_builder_static PRIVATE
     intf_pub
-    metadef_headers
+    ge_metadef_headers
     ascend_protobuf
     c_sec
 )

@@ -241,6 +241,8 @@ cmake_print_variables(GE_METADEF_DIR)
 cmake_print_variables(PARSER_DIR)
 cmake_print_variables(METADEF_PROTO_DIR)
 
+include(cmake/ge_metadef_headers.cmake)
+
 if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     add_subdirectory(${AIR_CODE_DIR}/inc/graph_metadef)
 endif()
