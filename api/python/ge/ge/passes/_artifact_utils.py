@@ -58,16 +58,12 @@ def codegen_root() -> Path:
 
 
 def cache_root() -> Optional[Path]:
-    # todo 是否需要这个环境变量
-    cache_dir = os.environ.get("GE_PY_PASS_CACHE_DIR", "")
-    if cache_dir:
-        return Path(cache_dir)
     ascend_cache = os.environ.get("ASCEND_CACHE_PATH", "")
     if ascend_cache:
-        return Path(ascend_cache) / "ge_py_pass"
+        return Path(ascend_cache) / "ge_python_pass"
     home = os.environ.get("HOME", "")
     if home:
-        return Path(home) / ".cache" / "ge_py_pass"
+        return Path(home) / ".cache" / "ge_python_pass"
     return None
 
 

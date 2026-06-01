@@ -35,9 +35,9 @@ constexpr const char *kPythonPassArtifactsRelativePath = "passes/python_pass_art
 constexpr const char *kPythonPassCodegenRelativePath = "passes/codegen";
 constexpr const char *kBuildConfigName = "build_config.json";
 constexpr const char *kPythonPathEnvName = "PYTHONPATH";
-constexpr const char *kGePyPassCacheDirEnvName = "GE_PY_PASS_CACHE_DIR";
 constexpr const char *kAscendCachePathEnvName = "ASCEND_CACHE_PATH";
 constexpr const char *kHomeEnvName = "HOME";
+constexpr const char *kPythonPassCacheDirName = "ge_python_pass";
 
 struct BridgeLibraryCandidate {
   std::string bridge_path;
@@ -366,19 +366,14 @@ inline std::vector<std::string> BuildArtifactManifestCandidates(const std::strin
 }
 
 inline std::vector<std::string> BuildCacheRootCandidates() {
-  const char *cache_dir = std::getenv(kGePyPassCacheDirEnvName);
-  if ((cache_dir != nullptr) && (cache_dir[0] != '\0')) {
-    return {cache_dir};
-  }
-
   const char *ascend_cache_path = std::getenv(kAscendCachePathEnvName);
   if ((ascend_cache_path != nullptr) && (ascend_cache_path[0] != '\0')) {
-    return {JoinPath(ascend_cache_path, "ge_py_pass")};
+    return {JoinPath(ascend_cache_path, kPythonPassCacheDirName)};
   }
 
   const char *home = std::getenv(kHomeEnvName);
   if ((home != nullptr) && (home[0] != '\0')) {
-    return {JoinPath(JoinPath(home, ".cache"), "ge_py_pass")};
+    return {JoinPath(JoinPath(home, ".cache"), kPythonPassCacheDirName)};
   }
   return {};
 }
