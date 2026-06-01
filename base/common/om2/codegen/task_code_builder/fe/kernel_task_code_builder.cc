@@ -1343,12 +1343,13 @@ Status KernelTaskCodeBuilder::AppendOrderedInputOutputRange(
     return SUCCESS;
   }
   size_t begin_idx = range_pair.first;
-  for (size_t i = 0UL; i < range_pair.second; ++i, ++begin_idx) {
+  while (begin_idx < range_pair.first + range_pair.second) {
     if (is_input) {
       GE_ASSERT_SUCCESS(AppendOrderedInputArg(begin_idx));
     } else {
       GE_ASSERT_SUCCESS(AppendOrderedOutputArg(begin_idx));
     }
+    ++begin_idx;
   }
   return SUCCESS;
 }
@@ -1495,12 +1496,13 @@ Status KernelTaskCodeBuilder::AppendShapeInfoOrderedArgs(
     GE_ASSERT(iter != ir_2_range.end());
     const auto &range_pair = iter->second;
     size_t begin_idx = range_pair.first;
-    for (size_t idx = 0UL; idx < range_pair.second; ++idx, ++begin_idx) {
+    while (begin_idx < range_pair.first + range_pair.second) {
       if (is_input) {
         GE_ASSERT_SUCCESS(AppendOrderedInputArg(begin_idx));
       } else {
         GE_ASSERT_SUCCESS(AppendOrderedOutputArg(begin_idx));
       }
+      ++begin_idx;
     }
   }
   return SUCCESS;

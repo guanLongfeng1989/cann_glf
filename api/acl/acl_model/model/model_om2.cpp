@@ -612,7 +612,12 @@ static const char_t* TransTensorNameToReal(const aclmdlDesc* const modelDesc, co
     }
     const int32_t base = 10;
     if ((valArr[1U] == MODEL_ID_STR) && (acl::StringUtils::IsDigit(valArr[2U]))) {
+        errno = 0;
         const auto modelId = strtoul(valArr[2U].c_str(), nullptr, base);
+        if (errno == ERANGE) {
+            ACL_LOG_INNER_ERROR("[Check][modelId]strtoul overflow, tensorName[%s]", tensorName.c_str());
+            return nullptr;
+        }
         if (modelId != modelDesc->modelId) {
             ACL_LOG_INNER_ERROR("[Check][modelId]modelId[%lu] is invalid, tensorName[%s]", modelId, tensorName.c_str());
             return nullptr;
@@ -623,7 +628,12 @@ static const char_t* TransTensorNameToReal(const aclmdlDesc* const modelDesc, co
         return nullptr;
     }
     if (acl::StringUtils::IsDigit(valArr[4U])) {
+        errno = 0;
         const auto idex = strtoul(valArr[4U].c_str(), nullptr, base);
+        if (errno == ERANGE) {
+            ACL_LOG_INNER_ERROR("[Check][index]strtoul overflow, tensorName[%s]", tensorName.c_str());
+            return nullptr;
+        }
         if (valArr[3U] == TENSOR_INPUT_STR) {
             if (idex >= modelDesc->inputDesc.size()) {
                 ACL_LOG_INNER_ERROR("[Check][index]inputDesc index[%lu] should be in [0, %zu), tensorName[%s]",
