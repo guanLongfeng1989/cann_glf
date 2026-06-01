@@ -101,7 +101,7 @@ Status TbeTaskBuilder::DoRegisterMeta(void *const bin_handle) const {
 
 Status TbeTaskBuilder::DoRegisterFunction(void *const bin_handle, const char_t *const stub_name,
                                           const char_t *const kernel_name) {
-  const auto rt_ret = rtFunctionRegister(bin_handle, stub_name, stub_name, kernel_name, FUNC_MODE_NORMAL);
+  const auto rt_ret = rtFunctionRegister(bin_handle, stub_name, stub_name, kernel_name, 0);
   if (rt_ret != RT_ERROR_NONE) {
     GELOGE(FAILED, "[Invoke][rtFunctionRegister] failed. bin key = %s, kernel name = %s, rt ret = %d",
         stub_name, kernel_name, static_cast<int32_t>(rt_ret));
