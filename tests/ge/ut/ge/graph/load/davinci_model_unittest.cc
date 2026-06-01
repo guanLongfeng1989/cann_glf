@@ -4167,7 +4167,7 @@ TEST_F(UtestDavinciModel, RunWithTask_GertTensor) {
   model.data_inputer_.Push(args);
   domi::ModelTaskDef model_task_def;
   domi::TaskDef *task = model_task_def.add_task();
-  task->set_type(RT_MODEL_TASK_PROFILER_TRACE);
+  task->set_type(12);  // 12 = RT_MODEL_TASK_PROFILER_TRACE
   task->_impl_.stream_id_ = 0;
   rtStream_t stream = nullptr;
   model.reusable_stream_allocator_ = ReusableStreamAllocator::Create();
