@@ -887,7 +887,7 @@ TEST_F(UserGraphsManagerlUT, add_graph_verify_options_flow_to_ep_after_slicing) 
     auto out_dims = TensorTransUtils::GetDimsFromGertShape(outputs[0].GetStorageShape());
     EXPECT_EQ(out_dims, shape_dim);
 
-    // Verify EP options after slicing: first EP has all, middle/last excludes first-specific
+    // Verify EP options after slicing
     auto *ctrl = ugm_ptr->ids_to_user_graph_ctrl_[user_graph_id].get();
     if (ctrl == nullptr || ctrl->order_.slice_graphs_.empty()) {
       promise.set_value(FAILED);
@@ -897,9 +897,80 @@ TEST_F(UserGraphsManagerlUT, add_graph_verify_options_flow_to_ep_after_slicing) 
     EXPECT_NE(first_ep->GetEpGraphOptions().find("ge.inputShape"), first_ep->GetEpGraphOptions().end());
     EXPECT_EQ(first_ep->GetEpGraphOptions().size(), 3U);
 
+    if (ctrl->order_.slice_graphs_.size() > 1U) {
+      auto &last_ep = ctrl->order_.slice_graphs_.back();
+      EXPECT_EQ(last_ep->GetEpGraphOptions().find("ge.inputShape"), last_ep->GetEpGraphOptions().end());
+      EXPECT_NE(last_ep->GetEpGraphOptions().find("ge.outputDatatype"), last_ep->GetEpGraphOptions().end());
+    }
+
+    promise.set_value(status);
+    return SUCCESS;
+  };
+  EXPECT_EQ(user_graph_manager.RunGraphAsync(user_graph_id, std::move(inputs), 0, callback), SUCCESS);
+  EXPECT_EQ(future.get(), SUCCESS);
+
+  EXPECT_EQ(user_graph_manager.RemoveGraph(user_graph_id), SUCCESS);
+  EXPECT_EQ(user_graph_manager.Finalize(), SUCCESS);
+  EXPECT_EQ(graph_manager.Finalize(), SUCCESS);
+}
+
+TEST_F(UserGraphsManagerlUT, add_graph_verify_multi_ep_options_seperation) {
+  ModelExecutor model_executor;
+  model_executor.Initialize({}, 0);
+  GraphManager graph_manager;
+  EXPECT_EQ(graph_manager.Initialize({}, &model_executor), SUCCESS);
+  UserGraphsManager user_graph_manager(graph_manager);
+
+  uint32_t user_graph_id = 0u;
+  auto graph = JitShareGraph::OneReshapeNode();
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph.get());
+  std::map<std::string, std::string> options;
+  options["ge.inputShape"] = "1,2,3,4";
+  options["ge.outputDatatype"] = "float16";
+  options["my.custom"] = "custom_val";
+  EXPECT_EQ(user_graph_manager.AddGraph(user_graph_id, *graph, options), SUCCESS);
+
+  // Reshape graph with dynamic shapes forces multiple EPs
+  std::vector<gert::Tensor> inputs(2);
+  TensorCheckUtils::ConstructGertTensor(inputs[0], {2, 3, 3, 2}, DT_FLOAT, FORMAT_NCHW);
+  TensorCheckUtils::ConstructGertTensor(inputs[1], {4}, DT_INT64, FORMAT_NCHW);
+
+  std::promise<Status> promise;
+  auto future = promise.get_future();
+  auto *ugm_ptr = &user_graph_manager;
+  const RunAsyncCallbackV2 callback = [ugm_ptr, user_graph_id, &promise](Status status,
+                                                                          std::vector<gert::Tensor> &outputs) {
+    EXPECT_EQ(status, SUCCESS);
+    if (outputs.empty()) {
+      promise.set_value(FAILED);
+      return FAILED;
+    }
+
+    auto *ctrl = ugm_ptr->ids_to_user_graph_ctrl_[user_graph_id].get();
+    if (ctrl == nullptr || ctrl->order_.slice_graphs_.empty()) {
+      promise.set_value(FAILED);
+      return FAILED;
+    }
+
+    EXPECT_GT(ctrl->order_.slice_graphs_.size(), 2U) << "should have first + middle + last EPs";
+
+    auto &first_ep = ctrl->order_.slice_graphs_.front();
+    EXPECT_NE(first_ep->GetEpGraphOptions().find("ge.inputShape"), first_ep->GetEpGraphOptions().end());
+    EXPECT_EQ(first_ep->GetEpGraphOptions().size(), 3U);
+
+    for (size_t i = 1; i < ctrl->order_.slice_graphs_.size() - 1; ++i) {
+      auto &mid_ep = ctrl->order_.slice_graphs_[i];
+      EXPECT_EQ(mid_ep->GetEpGraphOptions().find("ge.inputShape"), mid_ep->GetEpGraphOptions().end());
+      EXPECT_EQ(mid_ep->GetEpGraphOptions().find("ge.outputDatatype"), mid_ep->GetEpGraphOptions().end());
+      EXPECT_NE(mid_ep->GetEpGraphOptions().find("my.custom"), mid_ep->GetEpGraphOptions().end());
+      EXPECT_EQ(mid_ep->GetEpGraphOptions().size(), 1U);
+    }
+
     auto &last_ep = ctrl->order_.slice_graphs_.back();
     EXPECT_EQ(last_ep->GetEpGraphOptions().find("ge.inputShape"), last_ep->GetEpGraphOptions().end());
     EXPECT_NE(last_ep->GetEpGraphOptions().find("ge.outputDatatype"), last_ep->GetEpGraphOptions().end());
+    EXPECT_NE(last_ep->GetEpGraphOptions().find("my.custom"), last_ep->GetEpGraphOptions().end());
+    EXPECT_EQ(last_ep->GetEpGraphOptions().size(), 2U);
 
     promise.set_value(status);
     return SUCCESS;
