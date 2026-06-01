@@ -611,46 +611,24 @@ const std::string ge_error_code = R"(
     },
     {
       "errClass": "GE Errors",
-      "errTitle": "Initialization_Error_Not_Initialized",
+      "errTitle": "API_Usage_Error",
       "ErrCode": "E10062",
-      "ErrMessage": "Failed to call %s because the module is not initialized. Call GEInitialize/GEInitializeV2 (or initialize GeExecutor) first.",
-      "Arglist": "interface",
-      "suggestion": {
-        "Possible Cause": "An external interface was called without successfully calling GEInitialize/GEInitializeV2 (or without initializing GeExecutor/GELib).",
-        "Solution": "Successfully complete GEInitialize/GEInitializeV2 (or GeExecutor initialization) before calling this interface, and then try again."
-      }
-    },
-    {
-      "errClass": "GE Errors",
-      "errTitle": "API_Usage_Error_Invalid_Sequence_Or_State",
-      "ErrCode": "E10063",
-      "ErrMessage": "Cannot %s in the current state. Reason: %s.",
-      "Arglist": "operation, reason",
-      "suggestion": {
-        "Possible Cause": "The interfaces were not called in the expected AddGraph -> Compile/Build -> Load -> Run sequence, or the current state of the graph or object does not meet the interface requirement (the graph is not built/loaded/compiled, the graph_id does not exist, the graph is already running, the operation is repeated, the session is not constructed, etc.).",
-        "Solution": "Use the interfaces in the correct call sequence and state. Do not repeat calls when the graph is already running, loaded, or added. If the graph needs to be rebuilt, remove it from GE first and then AddGraph and recompile it."
-      }
-    },
-    {
-      "errClass": "GE Errors",
-      "errTitle": "API_Usage_Error_Mutually_Exclusive_Call",
-      "ErrCode": "E10064",
-      "ErrMessage": "Failed to execute %s for graph %s because %s was already called. These methods are mutually exclusive and cannot be mixed.",
-      "Arglist": "operation, graph, called_method",
-      "suggestion": {
-        "Possible Cause": "Mutually exclusive external execution interfaces were mixed (RunGraph / RunGraphAsync / RunGraphWithStreamAsync / CompileGraph are mutually exclusive).",
-        "Solution": "Use only one execution method for the same graph and do not mix mutually exclusive interfaces."
-      }
-    },
-    {
-      "errClass": "GE Errors",
-      "errTitle": "System_Interface_Error",
-      "ErrCode": "E10065",
-      "ErrMessage": "Failed to call system interface %s. Reason: %s.",
+      "ErrMessage": "Failed to call %s. Reason: %s.",
       "Arglist": "interface, reason",
       "suggestion": {
-        "Possible Cause": "Failed to call a C runtime library or operating system interface (such as localtime).",
-        "Solution": "Check the system environment and input, and locate the fault based on the returned reason."
+        "Possible Cause": "A GE external interface was used in violation of its usage contract, for example: the module was not initialized, the interfaces were called in the wrong sequence or object state (the graph is not built/loaded/compiled, the graph_id does not exist, the graph is already running, the operation is repeated, the session is not constructed, etc.), or mutually exclusive interfaces were mixed (RunGraph / RunGraphAsync / RunGraphWithStreamAsync / CompileGraph).",
+        "Solution": "Locate the specific cause from the 'Reason' field, then call the interface after successful initialization (GEInitialize/GEInitializeV2 or GeExecutor initialization), in the correct call sequence and state, and without mixing mutually exclusive interfaces."
+      }
+    },
+    {
+      "errClass": "GE Errors",
+      "errTitle": "Third_Party_Interface_Error",
+      "ErrCode": "E10063",
+      "ErrMessage": "Failed to call third-party interface %s. Reason: %s.",
+      "Arglist": "interface, reason",
+      "suggestion": {
+        "Possible Cause": "Failed to call a third-party software library or external interface.",
+        "Solution": "Check the environment and input, and locate the fault based on the returned reason."
       }
     },
     {

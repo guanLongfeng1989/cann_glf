@@ -135,7 +135,7 @@ std::string CurrentTimeInStr() {
     const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrorStrLength);
     const std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
     GELOGE(ge::FAILED, "[Check][Param]Localtime incorrect, errmsg %s", err_msg);
-    (void)REPORT_PREDEFINED_ERR_MSG("E10065", std::vector<const char *>({"interface", "reason"}),
+    (void)REPORT_PREDEFINED_ERR_MSG("E10063", std::vector<const char *>({"interface", "reason"}),
                               std::vector<const char *>({"localtime", reason.c_str()}));
     return "";
   }

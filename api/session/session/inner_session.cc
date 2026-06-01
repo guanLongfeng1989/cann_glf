@@ -405,7 +405,7 @@ Status InnerSession::RunGraph(uint32_t graph_id, const std::vector<Tensor> &inpu
     GELOGE(GE_SESS_ALREADY_RUNNING, "[Run][Graph]failed, InnerSession:%" PRIu64 ", graph_id=%u.", session_id_, graph_id);
     const std::string reason = "the session is already running another graph (InnerSession:" +
                                std::to_string(session_id_) + ", graph_id=" + std::to_string(graph_id) + ")";
-    REPORT_PREDEFINED_ERR_MSG("E10063", std::vector<const char *>({"operation", "reason"}),
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
                               std::vector<const char *>({"RunGraph", reason.c_str()}));
     return GE_SESS_ALREADY_RUNNING;
   }
@@ -421,7 +421,7 @@ Status InnerSession::RunGraph(uint32_t graph_id, const std::vector<gert::Tensor>
     GELOGE(GE_SESS_ALREADY_RUNNING, "[Run][Graph]failed, InnerSession:%" PRIu64 ", graph_id=%u.", session_id_, graph_id);
     const std::string reason = "the session is already running another graph (InnerSession:" +
                                std::to_string(session_id_) + ", graph_id=" + std::to_string(graph_id) + ")";
-    REPORT_PREDEFINED_ERR_MSG("E10063", std::vector<const char *>({"operation", "reason"}),
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
                               std::vector<const char *>({"RunGraph", reason.c_str()}));
     return GE_SESS_ALREADY_RUNNING;
   }
