@@ -790,7 +790,7 @@ void ConstructOm2IoTensors(std::vector<gert::Tensor> &input_tensors, std::vector
   outputs = {&output_tensors[0]};
 }
 
-void ExpectOm2ArchiveFiles(const RAIIZipArchive &archive, const std::set<std::string> &expect_files) {
+void ExpectOm2ArchiveFiles(RAIIZipArchive &archive, const std::set<std::string> &expect_files) {
   const auto file_names = archive.ListFiles();
   EXPECT_EQ(file_names.size(), expect_files.size());
   for (const auto &file_name : file_names) {
