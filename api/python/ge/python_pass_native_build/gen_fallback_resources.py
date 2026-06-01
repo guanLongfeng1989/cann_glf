@@ -19,6 +19,26 @@ import shutil
 from pathlib import Path
 from typing import Iterable, List
 
+COMMON_DEFINES = [
+    "LINUX=0",
+    "SUPPORT_LARGE_MODEL_ENABLE=1",
+    "_GLIBCXX_USE_CXX11_ABI=0",
+]
+
+COMMON_COMPILE_OPTIONS = [
+    "-fPIC",
+    "-O2",
+    "-std=c++17",
+    "-fno-common",
+    "-fstack-protector-strong",
+]
+
+COMMON_SAFE_LINK_OPTIONS = [
+    "-Wl,-z,relro",
+    "-Wl,-z,now",
+    "-Wl,-z,noexecstack",
+]
+
 
 def _copy_files(files: Iterable[Path], output_dir: Path, subdir: str) -> List[str]:
     rel_paths: List[str] = []
@@ -62,27 +82,14 @@ def _build_config(bridge_abi: int, sources_hash: str) -> dict:
                     "@CANN_PKG_INC@",
                     "@CANN_PKG_INC@/base",
                     "@CANN_INCLUDE_DIR@/external",
-                    "@CANN_INCLUDE_DIR@/air",
-                    "@CANN_INCLUDE_DIR@/air/external",
-                    "@CANN_INCLUDE_DIR@/air/graph_metadef",
-                    "@CANN_INCLUDE_DIR@/air/graph_metadef/external",
-                    "@CANN_INCLUDE_DIR@/metadef",
-                    "@CANN_INCLUDE_DIR@/metadef/external",
                     "@PYTHON_INCLUDE@",
                     "@PYBIND11_INCLUDE@",
                 ],
-                "defines": [
-                    "LINUX=0",
+                "defines": COMMON_DEFINES + [
                     "PROTOBUF_INLINE_NOT_IN_HEADERS=0",
-                    "SUPPORT_LARGE_MODEL_ENABLE=1",
-                    "_GLIBCXX_USE_CXX11_ABI=0",
                     "google=ascend_private",
                 ],
-                "compile_options": [
-                    "-fPIC",
-                    "-O2",
-                    "-std=c++17",
-                ],
+                "compile_options": COMMON_COMPILE_OPTIONS,
                 "library_dirs": [
                     "@CANN_LIB64@",
                 ],
@@ -93,36 +100,21 @@ def _build_config(bridge_abi: int, sources_hash: str) -> dict:
                     "-lunified_dlog",
                     "@PYTHON_LIBRARY@",
                 ],
-                "link_options": [],
+                "link_options": COMMON_SAFE_LINK_OPTIONS,
             },
             "native": {
                 "output": "_ge_pass_native.so",
                 "include_dirs": [
                     "include/native",
                     "@CANN_INCLUDE_DIR@",
-                    "@CANN_PKG_INC@",
-                    "@CANN_PKG_INC@/base",
                     "@CANN_INCLUDE_DIR@/external",
-                    "@CANN_INCLUDE_DIR@/air",
-                    "@CANN_INCLUDE_DIR@/air/external",
-                    "@CANN_INCLUDE_DIR@/air/graph_metadef",
-                    "@CANN_INCLUDE_DIR@/air/graph_metadef/external",
-                    "@CANN_INCLUDE_DIR@/metadef",
-                    "@CANN_INCLUDE_DIR@/metadef/external",
                     "@PYTHON_INCLUDE@",
                     "@PYBIND11_INCLUDE@",
                 ],
-                "defines": [
-                    "LINUX=0",
+                "defines": COMMON_DEFINES + [
                     "PYBIND11_NO_ASSERT_GIL_HELD_INCREF_DECREF",
-                    "SUPPORT_LARGE_MODEL_ENABLE=1",
-                    "_GLIBCXX_USE_CXX11_ABI=0",
                 ],
-                "compile_options": [
-                    "-fPIC",
-                    "-O2",
-                    "-std=c++17",
-                ],
+                "compile_options": COMMON_COMPILE_OPTIONS,
                 "library_dirs": [
                     "@CANN_LIB64@",
                 ],
@@ -130,10 +122,8 @@ def _build_config(bridge_abi: int, sources_hash: str) -> dict:
                     "-lgraph",
                     "-lge_compiler",
                     "-lregister",
-                    "-lge_common",
-                    "-lunified_dlog",
                 ],
-                "link_options": ["-s"],
+                "link_options": COMMON_SAFE_LINK_OPTIONS + ["-s"],
             },
         },
     }

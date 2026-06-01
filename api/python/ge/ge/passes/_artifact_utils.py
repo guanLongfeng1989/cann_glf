@@ -78,22 +78,11 @@ def build_config_hash() -> Optional[str]:
     return hashlib.sha256(config_path.read_bytes()).hexdigest()[:8]
 
 
-def cache_runtime_dir() -> str:
-    return f"{current_python_tag()}-{current_platform_tag()}"
-
-
-def cache_artifact_key() -> Optional[str]:
+def cache_entry_name() -> Optional[str]:
     config_hash = build_config_hash()
     if config_hash is None:
         return None
-    return f"abi{BRIDGE_ABI_VERSION}-{config_hash}"
-
-
-def cache_entry_name() -> Optional[str]:
-    artifact_key = cache_artifact_key()
-    if artifact_key is None:
-        return None
-    return f"{cache_runtime_dir()}-{artifact_key}"
+    return f"{current_python_tag()}-{current_platform_tag()}-abi{BRIDGE_ABI_VERSION}-{config_hash}"
 
 
 def cache_artifact_dir() -> Optional[Path]:

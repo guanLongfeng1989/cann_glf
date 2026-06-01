@@ -117,7 +117,7 @@ add_custom_command(
          && rm -rf ${GE_PYTHON_MAIN_WHEEL_DIR}
          && mkdir -p ${GE_PYTHON_MAIN_WHEEL_DIR}
          && cp -r ${CMAKE_CURRENT_SOURCE_DIR}/setup.py ${GE_PYTHON_MAIN_WHEEL_DIR}/setup.py
-#         && cp -r ${CMAKE_CURRENT_SOURCE_DIR}/MANIFEST.in ${GE_PYTHON_MAIN_WHEEL_DIR}/
+         && cp -r ${CMAKE_CURRENT_SOURCE_DIR}/MANIFEST.in ${GE_PYTHON_MAIN_WHEEL_DIR}/
          && cp -r ${CMAKE_CURRENT_SOURCE_DIR}/ge ${GE_PYTHON_MAIN_WHEEL_DIR}/
          && ${CMAKE_COMMAND} -E remove ${GE_PYTHON_MAIN_WHEEL_DIR}/ge/passes/CMakeLists.txt
          && ${CMAKE_COMMAND} -E remove_directory ${GE_PYTHON_MAIN_WHEEL_DIR}/ge/passes/native_bindings
