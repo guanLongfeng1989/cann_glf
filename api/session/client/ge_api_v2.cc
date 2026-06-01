@@ -119,8 +119,8 @@ void ConstructSession(const std::map<std::string, std::string> &options, Session
   session_id = 0U;
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "Construct session failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"GeSession"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"GeSession", kReasonNotInitialized}));
     return;
   }
   PrintOptionsWithLengthLimit(options, "GESession option");
@@ -138,10 +138,11 @@ Status CheckRunGraphMode(const RunGraphMode &cur_mode, uint32_t graph_id, const 
     GELOGE(UNSUPPORTED, "Failed to execute %s for graph[%u] because %s was already called."
         " These execution methods are mutually exclusive and cannot be mixed.",
         GetRunGraphModeStr(expect_mode), graph_id, GetRunGraphModeStr(cur_mode));
-    const std::string graph_id_str = std::to_string(graph_id);
-    REPORT_PREDEFINED_ERR_MSG("E10064", std::vector<const char *>({"operation", "graph", "called_method"}),
-        std::vector<const char *>({GetRunGraphModeStr(expect_mode), graph_id_str.c_str(),
-                                   GetRunGraphModeStr(cur_mode)}));
+    const std::string reason = std::string(GetRunGraphModeStr(cur_mode)) + " was already called for graph " +
+        std::to_string(graph_id) + "; " + GetRunGraphModeStr(expect_mode) + " and " + GetRunGraphModeStr(cur_mode) +
+        " are mutually exclusive and cannot be mixed";
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({GetRunGraphModeStr(expect_mode), reason.c_str()}));
     return UNSUPPORTED;
   }
   return SUCCESS;
@@ -440,7 +441,7 @@ GeSession::GeSession(const std::map<AscendString, AscendString> &options) {
   impl_ = std::make_shared<GeSession::Impl>(str_options);
   if (impl_ == nullptr) {
     GELOGE(FAILED, "GeSession failed, impl_ is null.");
-    REPORT_PREDEFINED_ERR_MSG("E10063", std::vector<const char *>({"operation", "reason"}),
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
                               std::vector<const char *>({"construct the session", "the session implementation is null"}));
     return;
   }
@@ -480,8 +481,8 @@ Status GeSession::AddGraph(uint32_t graph_id, const Graph &graph) {
 Status GeSession::AddGraph(uint32_t graph_id, const Graph &graph, const std::map<AscendString, AscendString> &options) {
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"AddGraph"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"AddGraph", kReasonNotInitialized}));
     return FAILED;
   }
 
@@ -528,8 +529,8 @@ Status GeSession::AddGraphClone(uint32_t graph_id, const Graph &graph,
                                 const std::map<AscendString, AscendString> &options) {
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"AddGraphClone"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"AddGraphClone", kReasonNotInitialized}));
     return FAILED;
   }
 
@@ -562,8 +563,8 @@ Status GeSession::AddGraphClone(uint32_t graph_id, const Graph &graph,
 Status GeSession::RemoveGraph(uint32_t graph_id) {
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"RemoveGraph"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"RemoveGraph", kReasonNotInitialized}));
     return FAILED;
   }
 
@@ -640,8 +641,8 @@ Status GeSession::RunGraph(uint32_t graph_id, const std::vector<gert::Tensor> &i
                            std::vector<gert::Tensor> &outputs) {
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"RunGraph"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"RunGraph", kReasonNotInitialized}));
     return FAILED;
   }
 
@@ -688,8 +689,8 @@ Status GeSession::RunGraphWithStreamAsync(uint32_t graph_id, void *stream, const
   RT2_PROFILING_SCOPE(gert::profiling::kUnknownName, gert::profiling::kStaticGraphExecute);
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"RunGraphWithStreamAsync"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"RunGraphWithStreamAsync", kReasonNotInitialized}));
     return FAILED;
   }
 
@@ -720,8 +721,8 @@ Status GeSession::RunGraphWithStreamAsync(uint32_t graph_id, void *stream, const
 Status GeSession::RegisterCallBackFunc(const char *key, const RunCallback &callback) {
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"RegisterCallBackFunc"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"RegisterCallBackFunc", kReasonNotInitialized}));
     return FAILED;
   }
 
@@ -739,8 +740,8 @@ Status GeSession::LoadGraph(const uint32_t graph_id, const std::map<AscendString
   GELOGD("Loading graph to session, graph_id: %u, session_id: %u, stream:%p .", graph_id, GetSessionId(), stream);
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"LoadGraph"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"LoadGraph", kReasonNotInitialized}));
     return FAILED;
   }
 
@@ -764,8 +765,8 @@ Status GeSession::LoadGraph(const uint32_t graph_id, const std::map<AscendString
 Status GeSession::GraphDebugJSONPrint(const uint32_t graph_id, uint32_t flags, AscendString &json_result) const {
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"GraphDebugJSONPrint"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"GraphDebugJSONPrint", kReasonNotInitialized}));
     return FAILED;
   }
 
@@ -782,8 +783,8 @@ Status GeSession::RunGraphAsync(uint32_t graph_id, const std::vector<gert::Tenso
                                 RunAsyncCallbackV2 callback) {
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"RunGraphAsync"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"RunGraphAsync", kReasonNotInitialized}));
     return FAILED;
   }
 
@@ -799,7 +800,7 @@ Status GeSession::RunGraphAsync(uint32_t graph_id, const std::vector<gert::Tenso
       callback(ret, outputs);
     }
     const std::string reason = "failed to check the run graph mode for graph " + std::to_string(graph_id);
-    REPORT_PREDEFINED_ERR_MSG("E10063", std::vector<const char *>({"operation", "reason"}),
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
                               std::vector<const char *>({"RunGraphAsync", reason.c_str()}));
     GELOGE(ret, "Run graph async failed, check run graph mode failed, graph_id:%u", graph_id);
     return ret;
@@ -827,8 +828,8 @@ bool GeSession::IsGraphNeedRebuild(uint32_t graph_id) {
   GRAPH_PROFILING_REG(gert::GeProfInfoType::kIsGraphNeedRebuild);
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"IsGraphNeedRebuild"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"IsGraphNeedRebuild", kReasonNotInitialized}));
     return false;
   }
 
@@ -980,8 +981,8 @@ Status GeSession::UnregisterExternalAllocator(const void *const stream) const {
 Status GeSession::GetCompiledModel(uint32_t graph_id, ModelBufferData &model_buffer) {
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "Construct session failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"GetCompiledModel"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"GetCompiledModel", kReasonNotInitialized}));
     return FAILED;
   }
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");

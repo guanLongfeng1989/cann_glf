@@ -281,8 +281,8 @@ graphStatus TransOpCreator::CheckAccuracySupported(const OpDescPtr &op_desc, con
   // is_supported is set to be false as default value.
   auto instance = GELib::GetInstance();
   if ((instance == nullptr) || (!instance->InitFlag())) {
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface"}),
-                              std::vector<const char *>({"CheckAccuracySupported"}));
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"CheckAccuracySupported", "the module is not initialized, call GEInitialize/GEInitializeV2 (or initialize GeExecutor) first"}));
     GELOGE(GRAPH_FAILED, "GELib is not initialized!");
     return GRAPH_FAILED;
   }
