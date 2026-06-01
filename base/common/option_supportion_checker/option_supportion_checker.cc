@@ -18,6 +18,10 @@
 
 namespace ge {
 // todo llm的option不應該傳給GE，後續刪除
+namespace {
+constexpr char const *kInputH2DOverlapOptionName = "ge.compile.inputH2DOverlap";
+}
+
 const std::string LLM_OPTION_CLUSTER_INFO = "llm.ClusterInfo";
 const std::string LLM_OPTION_ROLE = "llm.Role";
 const std::string LLM_OPTION_SYNC_KV_CACHE_WAIT_TIME = "llm.SyncKvCacheWaitTime";
@@ -159,6 +163,7 @@ const std::set<std::string> ir_builder_global_options = {CORE_TYPE,
   OPTION_EXPORT_COMPILE_STAT,
   OPTION_VARIABLE_USE_1G_HUGE_PAGE,
   configure_option::INPUT_BATCH_CPY,
+  kInputH2DOverlapOptionName,
   OPTIMIZATION_SWITCH,
   OPTION_OUTPUT_REUSE_INPUT_MEM_INDEXES
 };
@@ -401,6 +406,7 @@ const std::set<std::string> ge_init_global_options = {OPTION_GRAPH_RUN_MODE,
   OPTION_VARIABLE_USE_1G_HUGE_PAGE,
   configure_option::INPUT_BATCH_CPY,
   OPTION_ALLOW_MULTI_GRAPH_PARALLEL_COMPILE,
+  kInputH2DOverlapOptionName,
   OPTIMIZATION_SWITCH
 };
 
@@ -602,6 +608,7 @@ const std::set<std::string> session_options = {OPTION_GRAPH_RUN_MODE,
   OPTION_VARIABLE_USE_1G_HUGE_PAGE,
   configure_option::INPUT_BATCH_CPY,
   OPTION_ALLOW_MULTI_GRAPH_PARALLEL_COMPILE,
+  kInputH2DOverlapOptionName,
   OPTIMIZATION_SWITCH,
   OUTPUT_DATATYPE,
   TILING_SCHEDULE_OPTIMIZE
@@ -790,6 +797,7 @@ const std::set<std::string> graph_options = {OPTION_EXEC_DEVICE_ID,
   OPTION_EXEC_HOST_INPUT_INDEXES,
   "ge.inputHintShape",
   configure_option::INPUT_BATCH_CPY,
+  kInputH2DOverlapOptionName,
   OPTIMIZATION_SWITCH,
   OUTPUT_DATATYPE,
   OPTION_OUTPUT_REUSE_INPUT_MEM_INDEXES,

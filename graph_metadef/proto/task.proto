@@ -28,6 +28,33 @@ message ModelTaskDef {
     uint64 base_addr = 16;    // base addr
     uint64 weight_addr = 17;  // weight addr
     uint32 batch_num = 18;
+
+    repeated string required_feature = 60;
+    InputCopyPlanDef input_copy_plan = 61;
+}
+
+message InputCopyPlanDef {
+    uint32 version = 1;
+    uint32 copy_stream_id = 2;
+    repeated InputCopyGroup copy_group = 3;
+}
+
+message InputCopyGroup {
+    repeated InputCopyItem input = 1;
+    repeated InputCopyWaitPoint wait_point = 2;
+}
+
+message InputCopyItem {
+    uint32 input_index = 1;
+    uint32 allocation_id = 2;
+    uint64 allocation_offset = 3;
+    uint64 size = 4;
+}
+
+message InputCopyWaitPoint {
+    uint32 stream_id = 1;
+    uint32 event_id = 2;
+    uint32 wait_task_id = 3;
 }
 
 message TaskDef {
