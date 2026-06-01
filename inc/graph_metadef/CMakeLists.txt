@@ -28,50 +28,50 @@ get_target_property(_mh_imported metadef_headers IMPORTED)
 if(_mh_imported)
     set_property(TARGET metadef_headers APPEND PROPERTY INTERFACE_LINK_LIBRARIES ge_metadef_headers)
 else()
-# 影响sdk包导出cmake，增加时必须包含BUILD_INTERFACE
-target_include_directories(metadef_headers INTERFACE
-    $<BUILD_INTERFACE:${METADEF_DIR}/inc/external>
-    $<BUILD_INTERFACE:${METADEF_DIR}/inc/external/base>
-    $<BUILD_INTERFACE:${METADEF_DIR}/inc/external/exe_graph>
-    $<BUILD_INTERFACE:${METADEF_DIR}/inc/external/exe_graph/runtime>
-    $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}>
-    $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/graph>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/base>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/graph>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/common>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/graph/utils>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/common/ge_common>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/external>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/base>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/graph>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/exe_graph>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/experiment/metadef>
-    $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/register>
-    $<BUILD_INTERFACE:${AIR_CODE_DIR}/inc>
-    $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/common>
-    $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/exe_graph>
-    $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external>
-    $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external/graph>
-    $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external/exe_graph>
-    $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external/op_common>
-    $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/graph/utils>
-    $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/register>
-    $<BUILD_INTERFACE:${RUNTIME_CODE_DIR}/include/external>
+    # 影响sdk包导出cmake，增加时必须包含BUILD_INTERFACE
+    target_include_directories(metadef_headers INTERFACE
+        $<BUILD_INTERFACE:${METADEF_DIR}/inc/external>
+        $<BUILD_INTERFACE:${METADEF_DIR}/inc/external/base>
+        $<BUILD_INTERFACE:${METADEF_DIR}/inc/external/exe_graph>
+        $<BUILD_INTERFACE:${METADEF_DIR}/inc/external/exe_graph/runtime>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/graph>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/base>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/graph>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/common>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/graph/utils>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/common/ge_common>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/external>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/base>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/graph>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/exe_graph>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/experiment/metadef>
+        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/register>
+        $<BUILD_INTERFACE:${AIR_CODE_DIR}/inc>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/common>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/exe_graph>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external/graph>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external/exe_graph>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/external/op_common>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/graph/utils>
+        $<BUILD_INTERFACE:${GE_METADEF_INC_DIR}/register>
+        $<BUILD_INTERFACE:${RUNTIME_CODE_DIR}/include/external>
 
-    # --------------------start------------------------
-    $<BUILD_INTERFACE:${GE_METADEF_DIR}>
-    $<BUILD_INTERFACE:${GE_METADEF_DIR}/third_party/transformer>
-    $<BUILD_INTERFACE:${GE_METADEF_DIR}/third_party/transformer/inc>
-    $<BUILD_INTERFACE:${GE_METADEF_DIR}/third_party/transformer/src>
-    $<BUILD_INTERFACE:${GE_METADEF_DIR}/exe_graph>
-    $<BUILD_INTERFACE:${GE_METADEF_DIR}/graph>
-    $<BUILD_INTERFACE:${GE_METADEF_DIR}/register>
-    $<BUILD_INTERFACE:${GE_METADEF_DIR}/register/op_tiling>
-    # ---------------------end-----------------------
-)
+        # --------------------start------------------------
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/third_party/transformer>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/third_party/transformer/inc>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/third_party/transformer/src>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/exe_graph>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/graph>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/register>
+        $<BUILD_INTERFACE:${GE_METADEF_DIR}/register/op_tiling>
+        # ---------------------end-----------------------
+    )
 endif()
 
 # 解决与cmake仓中的metadef_headers冲突；ge_metadef_headers优先使用GE仓中的路径，保证先于af仓中的头文件被搜索到
@@ -98,18 +98,6 @@ if(NOT TARGET ge_metadef_headers)
         $<BUILD_INTERFACE:${GE_METADEF_DIR}/graph>
         $<BUILD_INTERFACE:${GE_METADEF_DIR}/register>
         $<BUILD_INTERFACE:${GE_METADEF_DIR}/register/op_tiling>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/base>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/graph>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/common>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/pkg_inc/common/ge_common>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/external>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/base>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/graph>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/exe_graph>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/experiment/metadef>
-        $<BUILD_INTERFACE:${ASCEND_INSTALL_PATH}/include/register>
     )
 endif()
 
