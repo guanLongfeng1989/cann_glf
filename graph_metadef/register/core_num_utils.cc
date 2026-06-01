@@ -98,6 +98,68 @@ graphStatus CoreNumUtils::GetGeDefaultPlatformInfo(const std::string &soc_versio
   return GRAPH_SUCCESS;
 }
 
+graphStatus CoreNumUtils::ValidateCoreNumWithOpDesc(const fe::PlatformInfo &platform_info,
+                                                     const ge::OpDescPtr &op_desc) {
+  GE_CHECK_NOTNULL(op_desc);
+
+  std::string aicore_num_str;
+  if (op_desc->HasAttr(kAiCoreNumOp)) {
+    if (!ge::AttrUtils::GetStr(op_desc, kAiCoreNumOp, aicore_num_str)) {
+      return ReportParamError(kAiCoreNumOp, "", "It is not string.");
+    }
+    int32_t op_core_num = -1;
+    GE_ASSERT_SUCCESS(ParseAndValidateCoreNum(
+        kAiCoreNumOp, aicore_num_str, 0, static_cast<int32_t>(platform_info.soc_info.ai_core_cnt), op_core_num));
+  }
+
+  std::string vector_core_num_str;
+  if (op_desc->HasAttr(kVectorCoreNumOp)) {
+    if (!ge::AttrUtils::GetStr(op_desc, kVectorCoreNumOp, vector_core_num_str)) {
+      return ReportParamError(kVectorCoreNumOp, "", "It is not string.");
+    }
+    int32_t op_core_num = -1;
+    GE_ASSERT_SUCCESS(ParseAndValidateCoreNum(kVectorCoreNumOp, vector_core_num_str, 0,
+                                              static_cast<int32_t>(platform_info.soc_info.vector_core_cnt), op_core_num));
+  }
+
+  return GRAPH_SUCCESS;
+}
+
+graphStatus CoreNumUtils::ValidateCoreNumWithGraph(const fe::PlatformInfo &platform_info,
+                                                   const ge::ComputeGraphPtr &compute_graph) {
+  GE_CHECK_NOTNULL(compute_graph);
+  for (const auto &node : compute_graph->GetAllNodes()) {
+    GE_CHECK_NOTNULL(node);
+    GE_ASSERT_SUCCESS(ValidateCoreNumWithOpDesc(platform_info, node->GetOpDesc()));
+  }
+  return GRAPH_SUCCESS;
+}
+
+graphStatus CoreNumUtils::ValidateCoreNumWithGraph(const ge::ComputeGraphPtr &compute_graph) {
+  GE_CHECK_NOTNULL(compute_graph);
+
+  bool is_platform_info_initialized = false;
+  fe::PlatformInfo platform_info;
+  for (const auto &node : compute_graph->GetAllNodes()) {
+    GE_CHECK_NOTNULL(node);
+    const auto op_desc = node->GetOpDesc();
+    GE_CHECK_NOTNULL(op_desc);
+    if (!op_desc->HasAttr(kAiCoreNumOp) && !op_desc->HasAttr(kVectorCoreNumOp)) {
+      continue;
+    }
+
+    if (!is_platform_info_initialized) {
+      std::string soc_version;
+      GE_ASSERT_SUCCESS(GetThreadLocalContext().GetOption(ge::SOC_VERSION, soc_version), "Get SOC_VERSION failed.");
+      GE_ASSERT_TRUE(!soc_version.empty(), "SOC_VERSION is not set before validating op core num.");
+      GE_ASSERT_SUCCESS(GetGeDefaultPlatformInfo(soc_version, platform_info));
+      is_platform_info_initialized = true;
+    }
+    GE_ASSERT_SUCCESS(ValidateCoreNumWithOpDesc(platform_info, op_desc));
+  }
+  return GRAPH_SUCCESS;
+}
+
 graphStatus CoreNumUtils::UpdateCoreCountWithOpDesc(const std::string &param_name, const std::string &op_core_num_str, int32_t soc_core_num,
                                           const std::string &res_key, std::map<std::string, std::string> &res) {
   int32_t op_core_num = -1;
