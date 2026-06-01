@@ -124,7 +124,7 @@ Status BufferPoolMemoryPass::CheckBufferPoolSize(int64_t total_size, int64_t poo
     const std::string reason = "the memory required at the same time is greater than buffer pool size, pool id:" +
         std::to_string(pool_id) + ", pool size:" + std::to_string(buffer_pool_size) + ", required size:" +
         std::to_string(calc_total_size[pool_id]);
-    REPORT_PREDEFINED_ERR_MSG("E10063", std::vector<const char *>({"operation", "reason"}),
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
         std::vector<const char *>({"allocate buffer pool memory", reason.c_str()}));
     return INTERNAL_ERROR;
   }

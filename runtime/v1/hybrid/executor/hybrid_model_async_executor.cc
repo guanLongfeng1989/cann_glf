@@ -98,7 +98,7 @@ Status HybridModelAsyncExecutor::EnqueueData(const shared_ptr<RunArgs> &args) {
   if (data_inputer_->Push(args) != SUCCESS) {
     const std::string reason = "data queue is full, please call again later, model_id " +
         std::to_string(model_id_);
-    REPORT_PREDEFINED_ERR_MSG("E10063", std::vector<const char *>({"operation", "reason"}),
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
         std::vector<const char *>({"EnqueueData", reason.c_str()}));
     GELOGE(domi::DATA_QUEUE_ISFULL,
         "[Push][Data] Data queue is full, please call again later, model_id %u ", model_id_);
@@ -112,7 +112,7 @@ Status HybridModelAsyncExecutor::Start(const std::shared_ptr<ModelListener> &lis
   const std::lock_guard<std::mutex> lk(GetDefaultStreamGuarder().mu);
   if (run_flag_) {
     const std::string reason = "model already started, model_id:" + std::to_string(model_id_);
-    REPORT_PREDEFINED_ERR_MSG("E10063", std::vector<const char *>({"operation", "reason"}),
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
         std::vector<const char *>({"Start", reason.c_str()}));
     GELOGE(INTERNAL_ERROR, "[Check][RunState] Model already started, model_id:%u.", model_id_);
     return INTERNAL_ERROR;
