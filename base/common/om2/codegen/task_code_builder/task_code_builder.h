@@ -21,15 +21,6 @@
 
 namespace ge {
 
-struct OpTensorBuildData {
-  uint32_t ptr_idx{0U};
-  uint64_t offset{0U};
-  uint64_t size{0U};
-  int32_t data_type{0};
-  int32_t format{0};
-  std::vector<int64_t> shape_dims;
-};
-
 struct OpArgBuildData {
   int32_t type{0};
   uint32_t ptr_idx{0U};
@@ -49,18 +40,12 @@ struct OpDefBuildData {
   uint32_t func_idx{0U};
   uint32_t block_dim{0U};
   uint32_t event_id{0U};
-  uint32_t num_inputs{0U};
-  uint32_t num_outputs{0U};
   uint8_t schedule_mode{0U};
   uint32_t engine_type{0U};
   uint32_t block_dim_offset{0U};
   bool is_block_task_prefetch{false};
-  uint8_t is_data_dump{0U};
   uint16_t time_out{0U};
   uint32_t local_memory_size{0U};
-  uint32_t task_type{0U};
-  std::vector<OpTensorBuildData> inputs;
-  std::vector<OpTensorBuildData> outputs;
   std::vector<OpArgBuildData> ordered_args;
 };
 

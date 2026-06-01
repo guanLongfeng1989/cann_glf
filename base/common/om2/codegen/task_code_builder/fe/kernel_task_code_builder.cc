@@ -77,6 +77,15 @@ bool IsAicoreTask(const KernelTaskSemantic &semantic) {
   return IsAllKernelTask(semantic) || Om2CodegenUtils::IsAICoreKernel(semantic.kernel_type);
 }
 
+uint32_t ConvertEngineType(const std::string &engine_type_str) {
+  if (engine_type_str == "ACL_RT_ENGINE_TYPE_AIV") {
+    return 1U;
+  } else if (engine_type_str == "ACL_RT_ENGINE_TYPE_AICUBE") {
+    return 2U;
+  }
+  return 0U;  // ACL_RT_ENGINE_TYPE_AIC
+}
+
 bool IsAicpuTask(const KernelTaskSemantic &semantic) {
   return semantic.kernel_type == ge::ccKernelType::AI_CPU;
 }
@@ -127,38 +136,12 @@ OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
       semantic_.args_table_entry.has_value() ? static_cast<uint32_t>(semantic_.args_table_entry->table_index) : 0U;
   data.func_idx = semantic_.launch.func_handle_index;
   data.block_dim = semantic_.launch.block_dim;
-  data.num_inputs = static_cast<uint32_t>(semantic_.input_addrs.size());
-  data.num_outputs = static_cast<uint32_t>(semantic_.output_addrs.size());
   data.schedule_mode = semantic_.launch.config.schedule_mode;
-  data.engine_type = 0U;
+  data.engine_type = ConvertEngineType(semantic_.launch.config.engine_type);
   data.block_dim_offset = semantic_.launch.config.block_dim_offset;
   data.is_block_task_prefetch = semantic_.launch.config.is_block_task_prefetch;
-  data.is_data_dump = semantic_.launch.config.is_data_dump;
   data.time_out = semantic_.launch.config.time_out;
   data.local_memory_size = semantic_.launch.config.local_memory_size;
-  data.task_type = static_cast<uint32_t>(semantic_.task_type);
-  auto build_tensor = [](const AddrSemantic &addr) -> OpTensorBuildData {
-    OpTensorBuildData tensor;
-    tensor.ptr_idx = 0U;
-    tensor.offset = static_cast<uint64_t>(addr.mem_offset);
-    tensor.size = addr.tensor_info.has_value() ? addr.tensor_info->size : addr.byte_size;
-    if (addr.tensor_info.has_value()) {
-      tensor.data_type = addr.tensor_info->data_type;
-      tensor.format = addr.tensor_info->format;
-      tensor.shape_dims = addr.tensor_info->shape_dims;
-    }
-    return tensor;
-  };
-  for (const auto &addr : semantic_.input_addrs) {
-    if (addr.kind == AddrValueKind::kInputInstance) {
-      data.inputs.push_back(build_tensor(addr));
-    }
-  }
-  for (const auto &addr : semantic_.output_addrs) {
-    if (addr.kind == AddrValueKind::kOutputInstance) {
-      data.outputs.push_back(build_tensor(addr));
-    }
-  }
   for (const auto &addr : semantic_.ordered_arg_values) {
     OpArgBuildData arg;
     switch (addr.kind) {
