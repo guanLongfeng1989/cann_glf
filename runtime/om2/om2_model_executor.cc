@@ -66,6 +66,18 @@ struct RunModelInfo {
   RunAsyncFunc run_async_func = nullptr;
 };
 
+struct ModelMetaInfo {
+  size_t work_size = 0U;
+  std::vector<ge::Om2TensorDesc> input_desc;
+  std::vector<ge::Om2TensorDesc> output_desc;
+  std::vector<ge::Om2TensorDesc> input_desc_v2;
+  std::vector<ge::Om2TensorDesc> output_desc_v2;
+  std::vector<std::vector<int64_t>> dynamic_batch_info;
+  int32_t dynamic_type = 0;
+  std::vector<std::string> dynamic_output_shape;
+  std::vector<std::string> user_designate_shape_order;
+};
+
 struct KernelBinInfo {
   std::string file;
   ge::ReadonlyByteBuffer data;
@@ -343,6 +355,7 @@ class Om2ModelExecutor::Impl {
     has_model_ = false;
     CloseMemFd(run_model_info_.so_fd);
     run_model_info_ = RunModelInfo();
+    model_meta_info_ = ModelMetaInfo();
     weight_buf.reset(nullptr);
     kernel_bin_info.clear();
 
@@ -361,10 +374,8 @@ class Om2ModelExecutor::Impl {
         GE_ASSERT_TRUE(buff_data != nullptr && buff_size != 0U);
         run_model_info_.model_meta_json = ge::JsonFile(buff_data.get(), buff_size);
         GE_ASSERT_TRUE(run_model_info_.model_meta_json.IsValid());
-        GE_ASSERT_SUCCESS(GetModelJsonValue("name", run_model_info_.model_name, run_model_info_.model_meta_json));
-        if (!run_model_info_.model_meta_json.Get("root_graph_name", run_model_info_.root_graph_name)) {
-          run_model_info_.root_graph_name = run_model_info_.model_name;
-        }
+        GE_ASSERT_SUCCESS(ParseModelMetaInfo());
+        run_model_info_.model_meta_json = ge::JsonFile();
         has_model_ = true;
         break;
       }
@@ -376,6 +387,32 @@ class Om2ModelExecutor::Impl {
   }
 
  private:
+  ge::Status ParseModelMetaInfo() {
+    GE_ASSERT_TRUE(run_model_info_.model_meta_json.IsValid());
+    GE_ASSERT_SUCCESS(GetModelJsonValue("name", run_model_info_.model_name, run_model_info_.model_meta_json));
+    if (!run_model_info_.model_meta_json.Get("root_graph_name", run_model_info_.root_graph_name)) {
+      run_model_info_.root_graph_name = run_model_info_.model_name;
+    }
+    GE_ASSERT_SUCCESS(GetModelJsonValue("work_size", model_meta_info_.work_size, run_model_info_.model_meta_json));
+    GE_ASSERT_SUCCESS(
+        GetModelJsonValue("dynamic_batch_info", model_meta_info_.dynamic_batch_info, run_model_info_.model_meta_json));
+    GE_ASSERT_SUCCESS(GetModelJsonValue("dynamic_type", model_meta_info_.dynamic_type, run_model_info_.model_meta_json));
+    GE_ASSERT_SUCCESS(GetModelJsonValue("dynamic_output_shape", model_meta_info_.dynamic_output_shape,
+                                        run_model_info_.model_meta_json));
+    GE_ASSERT_SUCCESS(GetModelJsonValue("user_designate_shape_order", model_meta_info_.user_designate_shape_order,
+                                        run_model_info_.model_meta_json));
+    ge::JsonFile::json inputs;
+    GE_ASSERT_TRUE(run_model_info_.model_meta_json.Get("inputs", inputs));
+    GE_ASSERT_SUCCESS(SetTensorDesc(inputs, model_meta_info_.input_desc));
+    GE_ASSERT_SUCCESS(SetTensorDesc(inputs, model_meta_info_.input_desc_v2, true));
+    ge::JsonFile::json outputs;
+    GE_ASSERT_TRUE(run_model_info_.model_meta_json.Get("outputs", outputs));
+    GE_ASSERT_SUCCESS(SetTensorDesc(outputs, model_meta_info_.output_desc));
+    // Output desc currently uses the same schema for both old and new model desc views.
+    model_meta_info_.output_desc_v2 = model_meta_info_.output_desc;
+    return ge::SUCCESS;
+  }
+
   ge::Status ParseArchiveFiles(ge::RAIIZipArchive &archive, const std::vector<std::string> &file_names,
                                ge::ReadonlyByteBuffer &weight_buf,
                                std::vector<KernelBinInfo> &kernel_bin_info) {
@@ -574,34 +611,34 @@ class Om2ModelExecutor::Impl {
 
   ge::Status GetDynamicBatchInfo(std::vector<std::vector<int64_t>> &dynamic_batch_info, int32_t &dynamic_type) const {
     GE_ASSERT_TRUE(has_model_);
-    GE_ASSERT_SUCCESS(GetModelJsonValue("dynamic_batch_info", dynamic_batch_info, run_model_info_.model_meta_json));
-    GE_ASSERT_SUCCESS(GetModelJsonValue("dynamic_type", dynamic_type, run_model_info_.model_meta_json));
+    dynamic_batch_info = model_meta_info_.dynamic_batch_info;
+    dynamic_type = model_meta_info_.dynamic_type;
     return ge::SUCCESS;
   }
 
   ge::Status GetModelAttrs(std::vector<std::string> &dynamic_output_shape) const {
     GE_ASSERT_TRUE(has_model_);
-    GE_ASSERT_SUCCESS(GetModelJsonValue("dynamic_output_shape", dynamic_output_shape, run_model_info_.model_meta_json));
+    dynamic_output_shape = model_meta_info_.dynamic_output_shape;
     return ge::SUCCESS;
   }
 
-  ge::Status GetModelDescInfo(std::vector<ge::Om2TensorDesc> &input_desc, std::vector<ge::Om2TensorDesc> &output_desc,
+  ge::Status GetModelDescInfo(const std::vector<ge::Om2TensorDesc> *&input_desc,
+                              const std::vector<ge::Om2TensorDesc> *&output_desc,
                               const bool new_model_desc) const {
     GE_ASSERT_TRUE(has_model_);
-    GE_ASSERT_TRUE(run_model_info_.model_meta_json.IsValid());
-    ge::JsonFile::json inputs;
-    GE_ASSERT_TRUE(run_model_info_.model_meta_json.Get("inputs", inputs));
-    GE_ASSERT_SUCCESS(SetTensorDesc(inputs, input_desc, new_model_desc));
-    ge::JsonFile::json outputs;
-    GE_ASSERT_TRUE(run_model_info_.model_meta_json.Get("outputs", outputs));
-    GE_ASSERT_SUCCESS(SetTensorDesc(outputs, output_desc));
+    if (new_model_desc) {
+      input_desc = &model_meta_info_.input_desc_v2;
+      output_desc = &model_meta_info_.output_desc_v2;
+    } else {
+      input_desc = &model_meta_info_.input_desc;
+      output_desc = &model_meta_info_.output_desc;
+    }
     return ge::SUCCESS;
   }
 
   ge::Status GetUserDesignateShapeOrder(std::vector<std::string> &user_designate_shape_order) const {
     GE_ASSERT_TRUE(has_model_);
-    GE_ASSERT_SUCCESS(
-        GetModelJsonValue("user_designate_shape_order", user_designate_shape_order, run_model_info_.model_meta_json));
+    user_designate_shape_order = model_meta_info_.user_designate_shape_order;
     return ge::SUCCESS;
   }
 
@@ -659,8 +696,7 @@ class Om2ModelExecutor::Impl {
 
  private:
   ge::Status PrepareWorkPtr(const Om2ModelLoadArg &load_arg, void *&work_ptr) {
-    size_t required_work_size = 0U;
-    GE_ASSERT_SUCCESS(GetModelJsonValue("work_size", required_work_size, run_model_info_.model_meta_json));
+    const size_t required_work_size = model_meta_info_.work_size;
     if (load_arg.work_ptr != nullptr) {
       GE_ASSERT_TRUE(load_arg.work_size >= required_work_size, "[OM2][Check] Invalid external work_ptr size.");
       work_ptr = load_arg.work_ptr;
@@ -773,6 +809,7 @@ class Om2ModelExecutor::Impl {
   }
 
   RunModelInfo run_model_info_;
+  ModelMetaInfo model_meta_info_;
   std::unique_ptr<ge::dump::ModelDumpManager> dump_manager_;
   std::vector<void *> owned_buffers_;
   uint32_t model_id_ = 0U;
@@ -811,8 +848,9 @@ ge::Status Om2ModelExecutor::RunAsync(void *const stream, std::vector<gert::Tens
   return impl_->RunAsync(stream, inputs, outputs);
 }
 
-ge::Status Om2ModelExecutor::GetModelDescInfo(std::vector<ge::Om2TensorDesc> &input_desc,
-                                              std::vector<ge::Om2TensorDesc> &output_desc, bool new_model_desc) const {
+ge::Status Om2ModelExecutor::GetModelDescInfo(const std::vector<ge::Om2TensorDesc> *&input_desc,
+                                              const std::vector<ge::Om2TensorDesc> *&output_desc,
+                                              bool new_model_desc) const {
   return impl_->GetModelDescInfo(input_desc, output_desc, new_model_desc);
 }
 
