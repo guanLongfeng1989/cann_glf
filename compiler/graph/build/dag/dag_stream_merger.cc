@@ -1000,7 +1000,7 @@ graphStatus StreamMerger::Merge(const DAGGraph& dag,
       MINIDAG_LOG_ERROR("LoadBalance light stream limit must be greater than 0.");
       return graphStatus::FAILED;
     }
-  } else {
+  } else if (options_.strategy == StreamMergeStrategy::kMainStream) {
     if (options_.low_conflict_limit <= 0) {
       MINIDAG_LOG_ERROR("MainStream low conflict limit must be greater than 0.");
       return graphStatus::FAILED;
@@ -1009,6 +1009,9 @@ graphStatus StreamMerger::Merge(const DAGGraph& dag,
       MINIDAG_LOG_ERROR("MainStream main stream must be greater than or equal to 0.");
       return graphStatus::FAILED;
     }
+  } else {
+    MINIDAG_LOG_ERROR("StreamMerger only supports LoadBalance and MainStream strategies.");
+    return graphStatus::FAILED;
   }
   if (logical_stream_routes.empty()) {
     return graphStatus::SUCCESS;
