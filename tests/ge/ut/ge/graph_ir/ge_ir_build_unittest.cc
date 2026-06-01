@@ -1364,6 +1364,8 @@ TEST(UtestIrBuild, aclgrphBuildInitialize_test) {
 
   std::map<std::string, std::string> global_options4;
   global_options4[ge::OP_PRECISION_MODE] = "op_precision.ini";
+  global_options4[ge::OPTION_HOST_ENV_OS] = "linux";
+  global_options4[ge::OPTION_HOST_ENV_CPU] = "x86_64";
   ret = ge::aclgrphBuildInitialize(global_options4);
   options = GetMutableGlobalOptions();
   it = options.find(ge::OP_PRECISION_MODE);
