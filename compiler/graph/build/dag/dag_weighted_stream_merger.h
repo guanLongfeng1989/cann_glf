@@ -45,6 +45,9 @@ struct WeightedStreamMergeOptions {
   int32_t resim_candidate_limit = 3;
   int32_t aiv_limit = 48;
   int32_t aic_limit = 24;
+  bool use_weighted_core_main_stream = false;
+  int32_t low_weighted_conflict_limit = 3;
+  int32_t main_stream = 0;
 
   double ressimspan_weight = 8.0;
   double stage_var_weight = 3.0;
@@ -60,6 +63,9 @@ struct WeightedStreamMergeOptions {
   double core_cap_delta_weight = 5.0;
   double time_load_weight = 2.0;
   double new_flow_penalty_weight = 2.0;
+  double weighted_conflict_weight = 5.0;
+  double weighted_core_overflow_weight = 8.0;
+  double main_stream_bonus_weight = 4.0;
 };
 
 class WeightedStreamMerger {
@@ -93,6 +99,15 @@ class WeightedStreamMerger {
     }
     if (options_.low_core_candidate_limit <= 0) {
       MINIDAG_LOG_ERROR("Weighted stream merge low_core_candidate_limit must be greater than 0.");
+      return graphStatus::FAILED;
+    }
+    if (options_.use_weighted_core_main_stream && (options_.low_weighted_conflict_limit <= 0)) {
+      MINIDAG_LOG_ERROR("Weighted core main stream low_weighted_conflict_limit must be greater than 0.");
+      return graphStatus::FAILED;
+    }
+    if (options_.use_weighted_core_main_stream &&
+        ((options_.main_stream < 0) || (options_.main_stream >= options_.physical_stream_limit))) {
+      MINIDAG_LOG_ERROR("Weighted core main stream main stream must be in [0, physical_stream_limit).");
       return graphStatus::FAILED;
     }
     if (options_.repair_moves < 0) {
@@ -145,6 +160,7 @@ class WeightedStreamMerger {
     double core_cap_delta = 0.0;
     double time_conflict = 0.0;
     int32_t event_local = 0;
+    double main_stream_bonus = 0.0;
     double time_load = 0.0;
     int32_t candidate_stream = 0;
   };
@@ -204,6 +220,17 @@ class WeightedStreamMerger {
       BuildUnitDependencyGraph();
       BuildUnitsByEarliestLevel();
       auto state = NewStreamingState();
+      if (options_.use_weighted_core_main_stream) {
+        BuildGlobalLevelLoads();
+        BuildUnitWeightedSoloMass();
+        return SolveWeightedCoreMainStream(logical_to_physical_stream, state);
+      }
+      return SolveWeightedLoadBalance(logical_to_physical_stream, state);
+    }
+
+   private:
+    graphStatus SolveWeightedLoadBalance(std::vector<int32_t> &logical_to_physical_stream,
+                                         StreamingState &state) const {
       for (int32_t level = 0; level <= max_level_; ++level) {
         const auto level_iter = units_by_earliest_level_.find(level);
         if (level_iter == units_by_earliest_level_.end()) {
@@ -232,7 +259,6 @@ class WeightedStreamMerger {
       return graphStatus::SUCCESS;
     }
 
-   private:
     struct RunningNode {
       double finish_time = 0.0;
       int32_t topo_pos = 0;
@@ -276,9 +302,36 @@ class WeightedStreamMerger {
       if (lhs.event_local != rhs.event_local) {
         return lhs.event_local < rhs.event_local;
       }
+      const auto main_bonus_cmp = CompareDouble(lhs.main_stream_bonus, rhs.main_stream_bonus);
+      if (main_bonus_cmp != 0) {
+        return lhs.main_stream_bonus > rhs.main_stream_bonus;
+      }
       const auto load_cmp = CompareDouble(lhs.time_load, rhs.time_load);
       if (load_cmp != 0) {
         return lhs.time_load < rhs.time_load;
+      }
+      return lhs.candidate_stream < rhs.candidate_stream;
+    }
+
+    static bool WeightedCoreScoreLess(const LiteScore &lhs, const LiteScore &rhs) {
+      const auto total_cmp = CompareDouble(lhs.total, rhs.total);
+      if (total_cmp != 0) {
+        return lhs.total < rhs.total;
+      }
+      const auto core_cap_cmp = CompareDouble(lhs.core_cap_delta, rhs.core_cap_delta);
+      if (core_cap_cmp != 0) {
+        return lhs.core_cap_delta < rhs.core_cap_delta;
+      }
+      const auto conflict_cmp = CompareDouble(lhs.time_conflict, rhs.time_conflict);
+      if (conflict_cmp != 0) {
+        return lhs.time_conflict < rhs.time_conflict;
+      }
+      if (lhs.event_local != rhs.event_local) {
+        return lhs.event_local < rhs.event_local;
+      }
+      const auto main_bonus_cmp = CompareDouble(lhs.main_stream_bonus, rhs.main_stream_bonus);
+      if (main_bonus_cmp != 0) {
+        return lhs.main_stream_bonus > rhs.main_stream_bonus;
       }
       return lhs.candidate_stream < rhs.candidate_stream;
     }
@@ -806,6 +859,49 @@ class WeightedStreamMerger {
       }
     }
 
+    void BuildGlobalLevelLoads() {
+      global_level_loads_.assign(static_cast<size_t>(max_level_ + 1), 0);
+      for (const auto level : levels_) {
+        ++global_level_loads_[level];
+      }
+    }
+
+    void BuildUnitWeightedSoloMass() {
+      unit_weighted_solo_mass_.assign(static_cast<size_t>(unit_count_), 0.0);
+      for (const auto &unit : unit_profiles_) {
+        double solo_mass = 0.0;
+        for (int32_t level = 0; level <= max_level_; ++level) {
+          if (global_level_loads_[level] == 1) {
+            solo_mass += unit_duration_hist_[unit.unit_id][level];
+          }
+        }
+        unit_weighted_solo_mass_[unit.unit_id] = solo_mass;
+      }
+    }
+
+    bool MustAssignToMainStream(const int32_t unit_id) const {
+      const auto entry_level = unit_profiles_[unit_id].earliest_level;
+      const bool entry_is_solo = global_level_loads_[entry_level] == 1;
+      const bool all_weighted_work_is_solo = (unit_total_duration_[unit_id] > kImproveEps) &&
+          (CompareDouble(unit_weighted_solo_mass_[unit_id], unit_total_duration_[unit_id]) == 0);
+      return entry_is_solo || all_weighted_work_is_solo;
+    }
+
+    bool MainStreamCanBeCandidate(const StreamingState &state, const bool include_new_flow) const {
+      if (options_.main_stream < state.active_stream_count) {
+        return true;
+      }
+      return include_new_flow && (options_.main_stream == state.active_stream_count) &&
+          (state.active_stream_count < options_.physical_stream_limit);
+    }
+
+    bool MainStreamIsCoreSafe(const int32_t unit_id, const int32_t level, const StreamingState &state) const {
+      if (!MainStreamCanBeCandidate(state, true)) {
+        return false;
+      }
+      return CompareDouble(CoreCapDelta(unit_id, options_.main_stream, level, state), 0.0) <= 0;
+    }
+
     StreamingState NewStreamingState() const {
       const auto level_count = static_cast<size_t>(max_level_ + 1);
       StreamingState state;
@@ -874,6 +970,24 @@ class WeightedStreamMerger {
       return flow_weights;
     }
 
+    int32_t CalcEventLocal(const int32_t unit_id, const int32_t candidate_stream,
+                           const std::vector<int32_t> &assignment) const {
+      int32_t event_local = 0;
+      for (const auto &pred_edge : unit_pred_edges_[unit_id]) {
+        const auto neighbor_stream = assignment[pred_edge.first];
+        if ((neighbor_stream >= 0) && (neighbor_stream != candidate_stream)) {
+          event_local += pred_edge.second;
+        }
+      }
+      for (const auto &succ_edge : unit_succ_edges_[unit_id]) {
+        const auto neighbor_stream = assignment[succ_edge.first];
+        if ((neighbor_stream >= 0) && (neighbor_stream != candidate_stream)) {
+          event_local += succ_edge.second;
+        }
+      }
+      return event_local;
+    }
+
     std::vector<int32_t> OriginHintFlows(const int32_t unit_id, const StreamingState &state) const {
       std::vector<int32_t> flows;
       const auto hint_stream_id = unit_origin_stream_hint_[unit_id];
@@ -921,6 +1035,193 @@ class WeightedStreamMerger {
                      unit_duration;
       }
       return options_.aiv_overflow_weight * aiv_delta + options_.aic_overflow_weight * aic_delta;
+    }
+
+    double WeightedConflictValue(const int32_t unit_id, const int32_t candidate_stream, const int32_t level,
+                                 const StreamingState &state) const {
+      double conflict = 0.0;
+      for (const auto current_level : WindowActiveLevels(unit_id, level)) {
+        conflict += unit_duration_hist_[unit_id][current_level] *
+                    state.stream_duration_hists[candidate_stream][current_level];
+      }
+      return conflict;
+    }
+
+    void AddMainStreamCandidate(std::vector<int32_t> &candidates, const StreamingState &state,
+                                const bool include_new_flow) const {
+      if (MainStreamCanBeCandidate(state, include_new_flow)) {
+        candidates.emplace_back(options_.main_stream);
+      }
+    }
+
+    void AddWeightedCoreAdjacentCandidates(std::vector<int32_t> &candidates, const int32_t unit_id,
+                                           const int32_t level, const StreamingState &state) const {
+      const auto adjacent_flow_weights = AdjacentAssignedFlows(unit_id, state.assignment);
+      std::vector<std::pair<int32_t, int32_t>> weighted_flows(adjacent_flow_weights.begin(), adjacent_flow_weights.end());
+      std::sort(weighted_flows.begin(), weighted_flows.end(),
+                [this, &state, unit_id, level](const std::pair<int32_t, int32_t> &lhs,
+                                               const std::pair<int32_t, int32_t> &rhs) {
+                  if (lhs.second != rhs.second) {
+                    return lhs.second > rhs.second;
+                  }
+                  const auto lhs_delta = CoreCapDelta(unit_id, lhs.first, level, state);
+                  const auto rhs_delta = CoreCapDelta(unit_id, rhs.first, level, state);
+                  if (CompareDouble(lhs_delta, rhs_delta) != 0) {
+                    return lhs_delta < rhs_delta;
+                  }
+                  const auto lhs_conflict = WeightedConflictValue(unit_id, lhs.first, level, state);
+                  const auto rhs_conflict = WeightedConflictValue(unit_id, rhs.first, level, state);
+                  if (CompareDouble(lhs_conflict, rhs_conflict) != 0) {
+                    return lhs_conflict < rhs_conflict;
+                  }
+                  return lhs.first < rhs.first;
+                });
+      for (const auto &flow_and_weight : weighted_flows) {
+        candidates.emplace_back(flow_and_weight.first);
+      }
+    }
+
+    void AddCoreSafeCandidates(std::vector<int32_t> &candidates, const int32_t unit_id, const int32_t level,
+                               const StreamingState &state) const {
+      std::vector<int32_t> flows;
+      for (int32_t stream = 0; stream < state.active_stream_count; ++stream) {
+        flows.emplace_back(stream);
+      }
+      std::sort(flows.begin(), flows.end(), [this, &state, unit_id, level](const int32_t lhs, const int32_t rhs) {
+        const auto lhs_delta = CoreCapDelta(unit_id, lhs, level, state);
+        const auto rhs_delta = CoreCapDelta(unit_id, rhs, level, state);
+        if (CompareDouble(lhs_delta, rhs_delta) != 0) {
+          return lhs_delta < rhs_delta;
+        }
+        const auto lhs_conflict = WeightedConflictValue(unit_id, lhs, level, state);
+        const auto rhs_conflict = WeightedConflictValue(unit_id, rhs, level, state);
+        if (CompareDouble(lhs_conflict, rhs_conflict) != 0) {
+          return lhs_conflict < rhs_conflict;
+        }
+        return lhs < rhs;
+      });
+      for (int32_t idx = 0; (idx < options_.low_core_candidate_limit) && (idx < static_cast<int32_t>(flows.size()));
+           ++idx) {
+        candidates.emplace_back(flows[idx]);
+      }
+    }
+
+    void AddLowWeightedConflictCandidates(std::vector<int32_t> &candidates, const int32_t unit_id,
+                                          const int32_t level, const StreamingState &state) const {
+      std::vector<int32_t> flows;
+      for (int32_t stream = 0; stream < state.active_stream_count; ++stream) {
+        flows.emplace_back(stream);
+      }
+      std::sort(flows.begin(), flows.end(), [this, &state, unit_id, level](const int32_t lhs, const int32_t rhs) {
+        const auto lhs_conflict = WeightedConflictValue(unit_id, lhs, level, state);
+        const auto rhs_conflict = WeightedConflictValue(unit_id, rhs, level, state);
+        if (CompareDouble(lhs_conflict, rhs_conflict) != 0) {
+          return lhs_conflict < rhs_conflict;
+        }
+        const auto lhs_delta = CoreCapDelta(unit_id, lhs, level, state);
+        const auto rhs_delta = CoreCapDelta(unit_id, rhs, level, state);
+        if (CompareDouble(lhs_delta, rhs_delta) != 0) {
+          return lhs_delta < rhs_delta;
+        }
+        return lhs < rhs;
+      });
+      for (int32_t idx = 0;
+           (idx < options_.low_weighted_conflict_limit) && (idx < static_cast<int32_t>(flows.size())); ++idx) {
+        candidates.emplace_back(flows[idx]);
+      }
+    }
+
+    std::vector<int32_t> DeduplicateWeightedCoreCandidates(std::vector<int32_t> &candidates,
+                                                           const StreamingState &state,
+                                                           const bool include_new_flow) const {
+      if (include_new_flow && (state.active_stream_count < options_.physical_stream_limit)) {
+        candidates.emplace_back(state.active_stream_count);
+      }
+
+      std::vector<int32_t> unique_candidates;
+      std::set<int32_t> seen;
+      for (const auto candidate : candidates) {
+        const bool is_existing_stream = (candidate >= 0) && (candidate < state.active_stream_count);
+        const bool is_new_stream = include_new_flow && (candidate == state.active_stream_count) &&
+            (state.active_stream_count < options_.physical_stream_limit);
+        if (!is_existing_stream && !is_new_stream) {
+          continue;
+        }
+        if (seen.insert(candidate).second) {
+          unique_candidates.emplace_back(candidate);
+        }
+        if (static_cast<int32_t>(unique_candidates.size()) >= options_.candidate_limit) {
+          break;
+        }
+      }
+
+      if (!unique_candidates.empty()) {
+        return unique_candidates;
+      }
+      if (include_new_flow && (state.active_stream_count < options_.physical_stream_limit)) {
+        return {state.active_stream_count};
+      }
+      std::vector<int32_t> fallback_candidates;
+      for (int32_t stream = 0; (stream < state.active_stream_count) && (stream < options_.candidate_limit); ++stream) {
+        fallback_candidates.emplace_back(stream);
+      }
+      return fallback_candidates;
+    }
+
+    std::vector<int32_t> WeightedCoreCandidateFlows(const int32_t unit_id, const int32_t level,
+                                                    const StreamingState &state,
+                                                    const bool include_new_flow) const {
+      std::vector<int32_t> candidates;
+      AddMainStreamCandidate(candidates, state, include_new_flow);
+      AddWeightedCoreAdjacentCandidates(candidates, unit_id, level, state);
+      AddCoreSafeCandidates(candidates, unit_id, level, state);
+      AddLowWeightedConflictCandidates(candidates, unit_id, level, state);
+      return DeduplicateWeightedCoreCandidates(candidates, state, include_new_flow);
+    }
+
+    LiteScore EvaluateWeightedCoreScore(const int32_t unit_id, const int32_t candidate_stream, const int32_t level,
+                                        const StreamingState &state) const {
+      LiteScore score;
+      const auto opens_new_stream = (candidate_stream == state.active_stream_count);
+      score.event_local = CalcEventLocal(unit_id, candidate_stream, state.assignment);
+      score.time_conflict = WeightedConflictValue(unit_id, candidate_stream, level, state);
+      score.core_cap_delta = CoreCapDelta(unit_id, candidate_stream, level, state);
+      score.main_stream_bonus =
+          (candidate_stream == options_.main_stream) ? unit_weighted_solo_mass_[unit_id] : 0.0;
+      score.candidate_stream = candidate_stream;
+      score.total = options_.event_local_weight * static_cast<double>(score.event_local) +
+                    options_.weighted_conflict_weight * score.time_conflict +
+                    options_.weighted_core_overflow_weight * score.core_cap_delta +
+                    options_.new_flow_penalty_weight * static_cast<double>(opens_new_stream ? 1 : 0) -
+                    options_.main_stream_bonus_weight * score.main_stream_bonus;
+      return score;
+    }
+
+    int32_t SelectBestWeightedCoreStream(const int32_t unit_id, const int32_t level,
+                                         const std::vector<int32_t> &candidate_flows,
+                                         const StreamingState &state) const {
+      std::vector<LiteScore> scored_candidates;
+      scored_candidates.reserve(candidate_flows.size());
+      bool has_core_safe_candidate = false;
+      for (const auto candidate_stream : candidate_flows) {
+        auto score = EvaluateWeightedCoreScore(unit_id, candidate_stream, level, state);
+        if (CompareDouble(score.core_cap_delta, 0.0) <= 0) {
+          has_core_safe_candidate = true;
+        }
+        scored_candidates.emplace_back(score);
+      }
+      if (has_core_safe_candidate) {
+        scored_candidates.erase(std::remove_if(scored_candidates.begin(), scored_candidates.end(),
+                                               [this](const LiteScore &score) {
+                                                 return CompareDouble(score.core_cap_delta, 0.0) > 0;
+                                               }),
+                                scored_candidates.end());
+      }
+      if (scored_candidates.empty()) {
+        return candidate_flows.front();
+      }
+      std::sort(scored_candidates.begin(), scored_candidates.end(), WeightedCoreScoreLess);
+      return scored_candidates.front().candidate_stream;
     }
 
     std::vector<int32_t> CandidateFlows(const int32_t unit_id, const int32_t level, const StreamingState &state,
@@ -1319,6 +1620,92 @@ class WeightedStreamMerger {
       return has_best_resim ? best_resim_score.candidate_stream : scored_candidates.front().candidate_stream;
     }
 
+    graphStatus SolveWeightedCoreMainStream(std::vector<int32_t> &logical_to_physical_stream,
+                                            StreamingState &state) const {
+      for (int32_t level = 0; level <= max_level_; ++level) {
+        const auto level_iter = units_by_earliest_level_.find(level);
+        if (level_iter == units_by_earliest_level_.end()) {
+          continue;
+        }
+
+        std::vector<int32_t> recent_units;
+        for (const auto unit_id : level_iter->second) {
+          int32_t best_stream = -1;
+          if (MustAssignToMainStream(unit_id) && MainStreamIsCoreSafe(unit_id, level, state)) {
+            best_stream = options_.main_stream;
+          } else {
+            const auto candidate_flows = WeightedCoreCandidateFlows(unit_id, level, state, true);
+            if (candidate_flows.empty()) {
+              MINIDAG_LOG_ERROR("No candidate physical stream for weighted core unit %d.", unit_id);
+              return graphStatus::FAILED;
+            }
+            best_stream = SelectBestWeightedCoreStream(unit_id, level, candidate_flows, state);
+          }
+          ApplyUnitToStream(unit_id, best_stream, state);
+          recent_units.emplace_back(unit_id);
+        }
+
+        if ((options_.repair_moves > 0) && (!recent_units.empty())) {
+          RepairWeightedCoreRecentUnits(level, recent_units, state);
+        }
+      }
+
+      logical_to_physical_stream = CompactAssignment(state.assignment);
+      if (logical_to_physical_stream.empty()) {
+        return graphStatus::FAILED;
+      }
+      return graphStatus::SUCCESS;
+    }
+
+    void RepairWeightedCoreRecentUnits(const int32_t level, const std::vector<int32_t> &recent_unit_ids,
+                                       StreamingState &state) const {
+      int32_t move_count = 0;
+      while (move_count < options_.repair_moves) {
+        BestRepairMove best_move;
+        for (const auto unit_id : recent_unit_ids) {
+          const auto previous_active_stream_count = state.active_stream_count;
+          const auto current_stream = RemoveUnitFromStream(unit_id, state);
+          if (current_stream < 0) {
+            return;
+          }
+
+          if (MustAssignToMainStream(unit_id) && MainStreamIsCoreSafe(unit_id, level, state)) {
+            const auto current_score = EvaluateWeightedCoreScore(unit_id, current_stream, level, state);
+            const auto best_score = EvaluateWeightedCoreScore(unit_id, options_.main_stream, level, state);
+            (void)ApplyUnitToStream(unit_id, current_stream, state);
+            state.active_stream_count = previous_active_stream_count;
+            const auto improvement = current_score.total - best_score.total;
+            if ((current_stream != options_.main_stream) && (improvement > kImproveEps) &&
+                (improvement > best_move.improvement)) {
+              best_move = {unit_id, current_stream, options_.main_stream, improvement};
+            }
+            continue;
+          }
+
+          const auto current_score = EvaluateWeightedCoreScore(unit_id, current_stream, level, state);
+          auto candidate_flows = WeightedCoreCandidateFlows(unit_id, level, state, false);
+          if (std::find(candidate_flows.begin(), candidate_flows.end(), current_stream) == candidate_flows.end()) {
+            candidate_flows.emplace_back(current_stream);
+          }
+          const auto best_candidate = SelectBestWeightedCoreStream(unit_id, level, candidate_flows, state);
+          const auto best_score = EvaluateWeightedCoreScore(unit_id, best_candidate, level, state);
+          (void)ApplyUnitToStream(unit_id, current_stream, state);
+          state.active_stream_count = previous_active_stream_count;
+          const auto improvement = current_score.total - best_score.total;
+          if ((best_candidate != current_stream) && (improvement > kImproveEps) &&
+              (improvement > best_move.improvement)) {
+            best_move = {unit_id, current_stream, best_candidate, improvement};
+          }
+        }
+        if (best_move.unit_id < 0) {
+          return;
+        }
+        (void)RemoveUnitFromStream(best_move.unit_id, state);
+        (void)ApplyUnitToStream(best_move.unit_id, best_move.to_stream, state);
+        ++move_count;
+      }
+    }
+
     void RepairRecentUnits(const int32_t level, const std::vector<int32_t> &recent_unit_ids, StreamingState &state) const {
       int32_t move_count = 0;
       while (move_count < options_.repair_moves) {
@@ -1419,6 +1806,8 @@ class WeightedStreamMerger {
     std::vector<double> unit_rank_;
     std::vector<int32_t> unit_origin_stream_hint_;
     std::vector<std::vector<int32_t>> unit_active_levels_;
+    std::vector<int32_t> global_level_loads_;
+    std::vector<double> unit_weighted_solo_mass_;
   };
 
   WeightedStreamMergeOptions options_;

@@ -122,14 +122,16 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   std::vector<int32_t> logical_to_physical;
   const int32_t physical_stream_limit =
       (config.max_stream_id >= 0) ? static_cast<int32_t>(config.max_stream_id + 1) : kDefaultMaxPhysicalStreams;
-  if (config.merge_strategy == StreamMergeStrategy::kWeightedLoadBalance) {
+  if ((config.merge_strategy == StreamMergeStrategy::kWeightedLoadBalance) ||
+      (config.merge_strategy == StreamMergeStrategy::kWeightedCoreMainStream)) {
     if (config.runtime_json_path.empty()) {
-      MINIDAG_LOG_ERROR("WeightedLoadBalance requires runtime_json_path, but it is empty.");
+      MINIDAG_LOG_ERROR("Weighted stream merge requires runtime_json_path, but it is empty.");
       return;
     }
     WeightedStreamMergeOptions options;
     options.runtime_json_path = config.runtime_json_path;
     options.physical_stream_limit = physical_stream_limit;
+    options.use_weighted_core_main_stream = config.merge_strategy == StreamMergeStrategy::kWeightedCoreMainStream;
     WeightedStreamMerger merger(options);
     if (merger.Merge(graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
       MINIDAG_LOG_ERROR("WeightedStreamMerger failed, ByPathCover abort");
