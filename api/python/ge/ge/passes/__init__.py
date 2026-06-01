@@ -22,6 +22,7 @@ __all__ = [
     "PatternMatcherConfig",
     "PatternMatcherConfigBuilder",
     "PatternFusionPass",
+    "capture_tensor",
     "SubgraphInput",
     "SubgraphOutput",
     "SubgraphBoundary",
