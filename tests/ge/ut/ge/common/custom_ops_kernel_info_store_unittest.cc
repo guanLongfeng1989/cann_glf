@@ -238,7 +238,7 @@ TEST_F(UtestCustomOpsKernelInfoStore, CustomGraphOptimizerCompileRunsDuringWhole
   EXPECT_EQ(MockCompilableCustomOp::GetCompileCount(), 1);
 }
 
-TEST_F(UtestCustomOpsKernelInfoStore, OptimizeSubgraphPostProcConstructsCompileContextOutputs) {
+TEST_F(UtestCustomOpsKernelInfoStore, OOptimizeWholeGraphConstructsCompileContextOutputs) {
   const std::string kTestOpType = "TestCompileContextOutputOp_OptimizerTest";
   auto graph = std::make_shared<ComputeGraph>("compile_context_output_graph");
   auto op_desc = std::make_shared<OpDesc>("compile_context_output_op", kTestOpType);
@@ -260,7 +260,7 @@ TEST_F(UtestCustomOpsKernelInfoStore, OptimizeSubgraphPostProcConstructsCompileC
 
   g_compile_context_output_called.store(false);
   CustomGraphOptimizer optimizer;
-  EXPECT_EQ(optimizer.OptimizeSubgraphPostProc(*graph), SUCCESS);
+  EXPECT_EQ(optimizer.OptimizeWholeGraph(*graph), SUCCESS);
   EXPECT_TRUE(g_compile_context_output_called.load());
 }
 
