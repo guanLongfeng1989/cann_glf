@@ -27,6 +27,8 @@
 #include "common/env_path.h"
 #include "depends/mmpa/src/mmpa_stub.h"
 #include "faker/space_registry_faker.h"
+#include "register/amct_interface.h"
+#include "register/amct_registry.h"
 
 DECLARE_bool(help);
 DECLARE_int32(virtual_type);
@@ -66,14 +68,23 @@ class AtcCommonSTest : public AtcTest {
 char g_handleStub;
 bool g_dlsymError = false;
 bool g_amctError = false;
-using amctStatus = int32_t;
-amctStatus amctGraphCalibration(ge::Graph &graph, const std::map<std::string, std::string> &options) {
-  if (g_amctError) {
-    return static_cast<amctStatus>(ge::GRAPH_FAILED);
-  } else {
-    return static_cast<amctStatus>(ge::GRAPH_NOT_CHANGED);
+
+class AmctCalibrationTest : public IAmctCalibration {
+public:
+  graphStatus Calibrate(Graph& graph, const std::map<std::string, std::string>& options) override {
+    if (g_amctError) {
+      return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
   }
-}
+};
+
+class AmctCalibrationTest2 : public IAmctCalibration {
+public:
+  graphStatus Calibrate(Graph& graph, const std::map<std::string, std::string>& options) override {
+    return ge::GRAPH_SUCCESS;
+  }
+};
 
 class MockMmpa : public ge::MmpaStubApiGe {
 public:
@@ -91,9 +102,6 @@ public:
     void *DlSym(void *handle, const char *func_name) override {
       if (g_dlsymError) {
         return nullptr;
-      }
-      if (std::string(func_name) == "amctGraphCalibration") {
-        return (void *) &amctGraphCalibration;
       }
       return dlsym(handle, func_name);
     }
@@ -682,6 +690,11 @@ TEST_F(AtcCommonSTest, pb_model_precheck_fail) {
 
 TEST_F(AtcCommonSTest, pb_model_amct_interface) {
   ReInitGe();
+
+  // 注册具体的AmctCalibration
+  REG_AMCT_CALIBRATION(AmctCalibrationTest);
+  REG_AMCT_CALIBRATION(AmctCalibrationTest2); // 仅保留首次注册的
+
   MmpaStub::GetInstance().SetImpl(std::make_shared<MockMmpa>());
   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
   Mkdir(om_path.c_str());

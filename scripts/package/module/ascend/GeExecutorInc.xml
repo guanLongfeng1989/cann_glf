@@ -58,6 +58,8 @@
     <file_info value="include" copy_type="source" dst_path="include/register" install_path="$(TARGET_ENV)/include/register" install_type="devel" install_mod="440">
         <file value="register_base.h"/>
         <file value="op_lib_register.h"/>
+        <file value="amct_interface.h"/>
+        <file value="amct_registry.h"/>
     </file_info>
     <file_info value="include" copy_type="source" dst_path="include/register" install_path="$(TARGET_ENV)/include/register" install_type="devel" install_mod="440">
         <file value="register_custom_pass.h"/>

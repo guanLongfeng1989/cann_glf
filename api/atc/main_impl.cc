@@ -40,10 +40,10 @@
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "register/optimization_option_registry.h"
 #include "register/op_lib_register_impl.h"
+#include "register/amct_registry.h"
 
 namespace {
 using json = nlohmann::json;
-using amctStatus = int32_t;
 static bool is_dynamic_input = false;
 const char *const kAmctSo = "libamctacl.so";
 const char *const kModeSupport =
@@ -1454,31 +1454,30 @@ static Status SetAttrOptions(Graph &graph) {
 }
 }
 
-Status CallAmctInterface(Graph &graph, std::map<std::string, std::string> &options);
 
 Status CallAmctInterface(Graph &graph, std::map<std::string, std::string> &options) {
-  auto it = options.find(std::string(ge::COMPRESSION_OPTIMIZE_CONF));
-  if ((it != options.end()) && (!it->second.empty())) {
-    options.insert(std::pair<std::string, std::string>("build_graph_already_initialized", "1"));
-    void* handle = mmDlopen(kAmctSo, static_cast<int32_t>(MMPA_RTLD_NOW));
-    GE_CHECK_NOTNULL(handle);
-    GE_MAKE_GUARD(close_handle, [&handle]() {
-      (void)mmDlclose(handle);
-    });
-
-    const auto amctGraphCalibration = reinterpret_cast<amctStatus (*)
-            (ge::Graph &, const std::map<std::string, std::string> &)>(mmDlsym(handle, "amctGraphCalibration"));
-    if (amctGraphCalibration == nullptr) {
-      DOMI_LOGE("[Check][Param] Symbol amctGraphCalibration can't find in %s", kAmctSo);
-      return FAILED;
-    }
-
-    const graphStatus amct_ret = static_cast<graphStatus>(amctGraphCalibration(graph, options));
-    if ((amct_ret != GRAPH_NOT_CHANGED) && (amct_ret != GRAPH_SUCCESS)) {
-      DOMI_LOGE("ATC call amctGraphCalibration interface failed");
-      return FAILED;
-    }
+  const auto it = options.find(std::string(ge::COMPRESSION_OPTIMIZE_CONF));
+  if ((it == options.end()) || (it->second.empty())) {
+    GELOGI("not enable amct");
+    return SUCCESS;
   }
+
+  options.insert(std::pair<std::string, std::string>("build_graph_already_initialized", "1"));
+  // dlopen amct so 成功后，amct自动就会注册
+  void* handle = mmDlopen(kAmctSo, static_cast<int32_t>(MMPA_RTLD_NOW));
+  GE_CHECK_NOTNULL(handle);
+  GE_MAKE_GUARD(close_handle, [&handle]() {
+    // dlClose 前先析构 IAmctCalibration
+    GeAmctRegistry::GetInstance().Unregister();
+    (void)mmDlclose(handle);
+  });
+
+  graphStatus amct_ret = GeAmctRegistry::GetInstance().Invoke(graph, options);
+  if ((amct_ret != GRAPH_NOT_CHANGED) && (amct_ret != GRAPH_SUCCESS)) {
+    DOMI_LOGE("ATC call amct graph calibration interface failed");
+    return FAILED;
+  }
+
   return SUCCESS;
 }
 
