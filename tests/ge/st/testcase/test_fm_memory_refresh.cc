@@ -3711,7 +3711,117 @@ TEST_F(FmMemoryRefreshTest, ann_data_reuse_mem_01)  {
 
   runtime_stub.Clear();
 }
+TEST_F(FmMemoryRefreshTest, ann_data_reuse_mem_partial_invalid_input_index) {
+  GertRuntimeStub runtime_stub;
 
+  std::map<AscendString, AscendString> options;
+  options.emplace(ge::OPTION_CONST_LIFECYCLE, "graph");
+  options.emplace(ge::OPTION_FEATURE_BASE_REFRESHABLE, "1");
+  options.emplace(ge::OPTION_GRAPH_RUN_MODE, "1");
+  Session session(options);
+
+  auto graph = BuildRefDataReuseMemGraph();
+
+  std::map<AscendString, AscendString> graph_options;
+  graph_options.emplace(ge::OPTION_INPUT_REUSE_MEM_INDEXES, "12abc");
+  graph_options.emplace(ge::OPTION_OUTPUT_REUSE_MEM_INDEXES, "0,1");
+
+  uint32_t graph_id = 1;
+  EXPECT_NE(session.AddGraph(graph_id, graph, graph_options), SUCCESS);
+
+  runtime_stub.Clear();
+}
+TEST_F(FmMemoryRefreshTest, ann_data_reuse_mem_invalid_input_index) {
+  GertRuntimeStub runtime_stub;
+
+  std::map<AscendString, AscendString> options;
+  options.emplace(ge::OPTION_CONST_LIFECYCLE, "graph");
+  options.emplace(ge::OPTION_FEATURE_BASE_REFRESHABLE, "1");
+  options.emplace(ge::OPTION_GRAPH_RUN_MODE, "1");
+  Session session(options);
+
+  auto graph = BuildRefDataReuseMemGraph();
+
+  std::map<AscendString, AscendString> graph_options;
+  graph_options.emplace(ge::OPTION_INPUT_REUSE_MEM_INDEXES, "abc");
+  graph_options.emplace(ge::OPTION_OUTPUT_REUSE_MEM_INDEXES, "0,1");
+
+  uint32_t graph_id = 1;
+  EXPECT_NE(session.AddGraph(graph_id, graph, graph_options), SUCCESS);
+
+
+  runtime_stub.Clear();
+}
+TEST_F(FmMemoryRefreshTest, ann_data_reuse_mem_out_of_range_input_index) {
+  GertRuntimeStub runtime_stub;
+
+  std::map<AscendString, AscendString> options;
+  options.emplace(ge::OPTION_CONST_LIFECYCLE, "graph");
+  options.emplace(ge::OPTION_FEATURE_BASE_REFRESHABLE, "1");
+  options.emplace(ge::OPTION_GRAPH_RUN_MODE, "1");
+  Session session(options);
+
+  auto graph = BuildRefDataReuseMemGraph();
+
+  std::map<AscendString, AscendString> graph_options;
+  graph_options.emplace(ge::OPTION_INPUT_REUSE_MEM_INDEXES, "99999999999999999999999999999999");
+  graph_options.emplace(ge::OPTION_OUTPUT_REUSE_MEM_INDEXES, "0,1");
+
+  uint32_t graph_id = 1;
+  EXPECT_NE(session.AddGraph(graph_id, graph, graph_options), SUCCESS);
+
+
+  runtime_stub.Clear();
+}
+TEST_F(FmMemoryRefreshTest, convert_to_int32_partial_invalid_string) {
+  int32_t value = 0;
+  EXPECT_NE(ge::ConvertToInt32("12abc", value), SUCCESS);
+}
+TEST_F(FmMemoryRefreshTest, tensor_move_delete_pass_partial_invalid_input_index) {
+  std::map<std::string, std::string> options;
+  options[OPTION_INPUT_REUSE_MEM_INDEXES] = "12abc";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  std::vector<int64_t> shape{1, 4, 8, 8};
+
+  auto data = OP_CFG(DATA)
+                  .TensorDesc(FORMAT_NCHW, DT_INT32, shape)
+                  .InCnt(1)
+                  .OutCnt(1)
+                  .Attr(ATTR_NAME_INDEX, 0)
+                  .Build("data");
+
+  auto tensor_move = OP_CFG(TENSORMOVE)
+                         .TensorDesc(FORMAT_NCHW, DT_INT32, shape)
+                         .InCnt(1)
+                         .OutCnt(1)
+                         .Build("tensor_move");
+
+  auto netoutput = OP_CFG(NETOUTPUT)
+                       .TensorDesc(FORMAT_NCHW, DT_INT32, shape)
+                       .InCnt(1)
+                       .OutCnt(1)
+                       .Build("netoutput");
+
+  DEF_GRAPH(g1) {
+    CHAIN(NODE(data)->EDGE(0, 0)->NODE(tensor_move)->EDGE(0, 0)->NODE(netoutput));
+  }
+
+  auto graph = ToGeGraph(g1);
+  auto compute_graph = ge::GraphUtilsEx::GetComputeGraph(graph);
+  ASSERT_NE(compute_graph, nullptr);
+
+  auto tensor_move_node = compute_graph->FindNode("tensor_move");
+  ASSERT_NE(tensor_move_node, nullptr);
+
+  TensorMoveDeletePass tensor_move_delete_pass;
+  EXPECT_EQ(tensor_move_delete_pass.Init(compute_graph), SUCCESS);
+  EXPECT_EQ(tensor_move_delete_pass.Run(tensor_move_node), SUCCESS);
+
+  EXPECT_NE(compute_graph->FindNode("tensor_move"), nullptr);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
 /**
  * 用例描述：fm可刷新场景，单次执行模型，args table正确
  *
