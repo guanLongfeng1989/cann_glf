@@ -199,7 +199,7 @@ target_link_libraries(model_deployer PRIVATE
         msprof_headers
         cce_headers
         datagw_headers
-        metadef_headers
+        ge_metadef_headers
         hccl_headers
         -Xlinker "-("
         $<TARGET_NAME_IF_EXISTS:gRPC::grpc++>
