@@ -45,7 +45,7 @@ void BuildNodeIdMaps(DAGGraph &graph,
 }
 
 // 提取算子非aic输出
-std::set<shared_ptr<DAGNode>> ExtractNonAicNodeOutputs(std::shared_ptr<DAGNode> node) {
+std::set<std::shared_ptr<DAGNode>> ExtractNonAicNodeOutputs(std::shared_ptr<DAGNode> node) {
   std::set<shared_ptr<DAGNode>> non_aic_outputs;
   std::queue<shared_ptr<DAGNode>> Q;
   // 首先，将该算子的所有输出节点加入队列
@@ -141,7 +141,7 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
                    config.max_stream_id, config.base_stream_id);
 
   auto all_nodes = graph.GetAllNodes();
-  int32_t node_num = static_cast<int32_t>(all_nodes.size());
+  // int32_t node_num = static_cast<int32_t>(all_nodes.size());
 
   std::map<int32_t, std::shared_ptr<DAGNode>> id_to_node;
   std::map<std::shared_ptr<DAGNode>, int32_t> node_to_id;
