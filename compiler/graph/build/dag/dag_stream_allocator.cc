@@ -20,15 +20,52 @@ namespace {
 constexpr double maxStreamRollbackThreashold = 0.1;    // 最大流回退到cv/单流状态的阈值
 constexpr double mergeStreamRollbackThreashold = 0.5;  // 合并流回退到cv/单流状态的阈值
 constexpr int32_t kDefaultMaxPhysicalStreams = 8;
+
+bool IsAicOp(std::shared_ptr<DAGNode> node) {
+  if (node->GetSerialFlag() == "aic_node") {
+    return true;
+  } else {
+    return false;
+  }
+}
+
 void BuildNodeIdMaps(DAGGraph &graph,
                       std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node,
                       std::map<std::shared_ptr<DAGNode>, int32_t> &node_to_id) {
   auto all_nodes = graph.GetAllNodes();
   int32_t id = 1;
+  // 构建所有非aic节点的id和node间的map关系
   for (auto &node : all_nodes) {
+    if (IsAicOp(node)) {
+      continue;
+    }
     id_to_node[id] = node;
     node_to_id[node] = id++;
   }
+}
+
+// 提取算子非aic输出
+std::set<shared_ptr<DAGNode>> ExtractNonAicNodeOutputs(std::shared_ptr<DAGNode> node) {
+  std::set<shared_ptr<DAGNode>> non_aic_outputs;
+  std::queue<shared_ptr<DAGNode>> Q;
+  // 首先，将该算子的所有输出节点加入队列
+  for (auto output : node->GetOutputNodes()) {
+    Q.push(output);
+  }
+  // 每次从队列中取出一个输出节点，若该输出节点不是aic，则加入到结果中，否则将该输出节点的输出节点加入队列。
+  // 如此迭代，直到队列为空。
+  while (!Q.empty()) {
+    auto head = Q.front();
+    Q.pop();
+    if (IsAicOp(head)) {
+      for (auto head_output : head->GetOutputNodes()) {
+        Q.push(head_output);
+      }
+    } else {
+      non_aic_outputs.insert(head);
+    }
+  }
+  return non_aic_outputs;
 }
 
 void BuildHopcroftKarpGraph(const std::map<std::shared_ptr<DAGNode>, int32_t> &node_to_id,
@@ -36,7 +73,7 @@ void BuildHopcroftKarpGraph(const std::map<std::shared_ptr<DAGNode>, int32_t> &n
   for (const auto &entry : node_to_id) {
     const auto &src = entry.first;
     int32_t u = entry.second;
-    for (const auto &dst : src->GetOutputNodes()) {
+    for (const auto &dst : src->ExtractNonAicNodeOutputs()) {
       auto it = node_to_id.find(dst);
       if (it != node_to_id.end()) {
         int32_t v = it->second;
@@ -57,6 +94,16 @@ std::vector<std::vector<int32_t>> ConvertRoutesToIndexRoutes(
     index_routes.push_back(converted_route);
   }
   return index_routes;
+}
+
+// 所有aic节点设置为同一stream
+void AssignAicStreamIds(DAGGraph &graph, int64_t stream_id) {
+  auto all_nodes = graph.GetAllNodes();
+  for (auto &node : all_nodes) {
+    if (IsAicOp(node)) {
+      node->SetStreamId(stream_id);
+    }
+  }
 }
 
 void AssignStreamIds(const std::vector<std::vector<int32_t>> &routes,
@@ -99,9 +146,10 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   std::map<int32_t, std::shared_ptr<DAGNode>> id_to_node;
   std::map<std::shared_ptr<DAGNode>, int32_t> node_to_id;
   BuildNodeIdMaps(graph, id_to_node, node_to_id);
-
-  HopcroftKarp hk(node_num);
-  BuildHopcroftKarpGraph(node_to_id, hk, node_num);
+  
+  int32_t non_aic_node_num = (int32_t)id_to_node.size();
+  HopcroftKarp hk(non_aic_node_num);
+  BuildHopcroftKarpGraph(node_to_id, hk, non_aic_node_num);
 
   hk.MinStreamCover();
   auto routes = hk.GetRoutes();
@@ -111,8 +159,8 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
       max_route_node_num = (int32_t)route.size();
     }
   }
-  double ratio = (double)max_route_node_num / node_num;
-  MINIDAG_LOG_WARN("max stream node: %d, node num: %d, ratio: %lf.", max_route_node_num, node_num, ratio);
+  double ratio = (double)max_route_node_num / non_aic_node_num;
+  MINIDAG_LOG_WARN("max stream node: %d, node num: %d, ratio: %lf.", max_route_node_num, non_aic_node_num, ratio);
   if (ratio > maxStreamRollbackThreashold) {
     MINIDAG_LOG_WARN("Some stream nodes num exceed the threashold. Rollball to origin stream strategy.");
     return; 
@@ -160,12 +208,14 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
       max_merge_stream_node_num = num.second;
     }
   }
-  ratio = (double)max_merge_stream_node_num / node_num;
-  MINIDAG_LOG_WARN("max merge stream node: %d, node num: %d, ratio: %lf.", max_merge_stream_node_num, node_num, ratio);
+  ratio = (double)max_merge_stream_node_num / non_aic_node_num;
+  MINIDAG_LOG_WARN("max merge stream node: %d, node num: %d, ratio: %lf.", max_merge_stream_node_num, non_aic_node_num, ratio);
   if (ratio > mergeStreamRollbackThreashold) {
     MINIDAG_LOG_WARN("Some merged stream nodes num exceed the threashold. Rollball to origin stream strategy.");
     return;
   }
+  AssignAicStreamIds(graph, config.base_stream_id);
+  config.base_stream_id++;
   AssignStreamIds(routes, logical_to_physical, id_to_node, config);
   MINIDAG_LOG_INFO("cv logical stream num:%zu, merged physical stream num:%ld",
          routes.size(), config.required_streams);
