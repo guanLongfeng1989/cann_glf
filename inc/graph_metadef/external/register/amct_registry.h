@@ -42,9 +42,10 @@ public:
 
 } // namespace ge
 
-#define REG_AMCT_CALIBRATION(DERIVED) REG_AMCT_CALIBRATION_UNIQ(__COUNTER__, DERIVED)
-#define REG_AMCT_CALIBRATION_UNIQ(ctr, DERIVED) \
+#define REG_AMCT_CALIBRATION(class_name) REG_AMCT_CALIBRATION_UNIQ_(__COUNTER__, class_name)
+#define REG_AMCT_CALIBRATION_UNIQ_(ctr, class_name) REG_AMCT_CALIBRATION_UNIQ(ctr, class_name)
+#define REG_AMCT_CALIBRATION_UNIQ(ctr, class_name) \
   static __attribute__((unused)) ge::GeAmctRegistrar ge_amct_registrar##ctr = \
-  ge::GeAmctRegistrar(std::make_shared<DERIVED>());
+  ge::GeAmctRegistrar(std::make_shared<class_name>());
 
 #endif // INC_REGISTER_AMCT_REGISTRY_H_
