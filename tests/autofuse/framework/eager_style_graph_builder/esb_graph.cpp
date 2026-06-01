@@ -33,9 +33,7 @@ OpDescPtr CreateCompliantNetOutput(int32_t output_num) {
       .OpType("NetOutput")
       .Name("NetOutput")
       .IrDefInputs({{"x", kIrInputDynamic, ""}})
-      .IrDefOutputs({{"y", kIrOutputDynamic, ""}})
       .InstanceDynamicInputNum("x", output_num)
-      .InstanceDynamicOutputNum("y", output_num)
       .Build();
 }
 }  // namespace
