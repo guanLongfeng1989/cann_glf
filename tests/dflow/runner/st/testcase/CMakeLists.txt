@@ -88,12 +88,17 @@ target_link_libraries(helper_runtime_test
     hybrid_executor
     davinci_executor
     mmpa_stub
+    adump_server
+    adcore
+    ascend_dump
     -Wl,--whole-archive
     df_memset_stubs
     -Wl,--no-whole-archive
     ge_graph_dsl df_st_stubs ge_running_env ge_runtime_stub ascendcl_stub
     GTest::gtest GTest::gtest_main GTest::gmock GTest::gmock_main
     data_flow_base
+    -L${ASCEND_INSTALL_PATH}/lib64
+    -lprofapi
     -lrt -ldl -lpthread
 )
 
