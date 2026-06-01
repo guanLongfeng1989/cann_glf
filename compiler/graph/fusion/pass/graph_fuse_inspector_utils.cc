@@ -14,7 +14,7 @@
 #include "graph/fusion/fusion_utils.h"
 #include "graph/utils/node_adapter.h"
 #include "graph/utils/op_type_utils.h"
-#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
+#include "ge/fusion/graph_fuse_inspector_utils.h"
 #include "register/graph_optimizer/fusion_common/graph_pass_util.h"
 
 namespace ge {

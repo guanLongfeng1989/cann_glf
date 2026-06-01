@@ -15,7 +15,7 @@
 #include "graph/debug/ge_attr_define.h"
 #include "graph/ir_definitions_recover.h"
 #include "register/graph_optimizer/fusion_common/graph_pass_util.h"
-#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
+#include "ge/fusion/graph_fuse_inspector_utils.h"
 #include "common/checker.h"
 #include "common/util/mem_utils.h"
 #include "common/framework_types_internal.h"
