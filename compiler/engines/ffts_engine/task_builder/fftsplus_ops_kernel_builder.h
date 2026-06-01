@@ -95,11 +95,11 @@ class FFTSPlusOpsKernelBuilder : public ge::OpsKernelBuilder {
   std::string ConvSqeTypeToStr(uint32_t context_type) const;
   Status GenSubGraphSqeDef(domi::TaskDef &task_def, const uint64_t &ready_context_num,
                            const ge::ComputeGraph &sgt_graph) const;
-  Status ChooseGenFftsPlusContextId(TheadTaskBuilderPtr base_mode_ptr,
-                                    ge::ComputeGraphPtr sgt_graph,
-                                    std::vector<ge::NodePtr> &sub_graph_nodes,
-                                    const ge::Node &node,
-                                    std::pair<uint64_t, uint64_t> &context_num) const;
+  // Status ChooseGenFftsPlusContextId(TheadTaskBuilderPtr base_mode_ptr,
+  //                                   ge::ComputeGraphPtr sgt_graph,
+  //                                   std::vector<ge::NodePtr> &sub_graph_nodes,
+  //                                   const ge::Node &node,
+  //                                   std::pair<uint64_t, uint64_t> &context_num) const;
   Status InitLibPath();
   Status SetSingleCtxPolicyPri(uint32_t type, domi::FftsPlusCtxDef *ffts_plus_ctx_def,
                                FftsPlusContextPath &ctx_path) const;
