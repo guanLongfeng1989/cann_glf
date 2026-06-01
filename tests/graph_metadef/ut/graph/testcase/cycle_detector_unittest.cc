@@ -413,6 +413,18 @@ TEST_F(UtestCycleDetector, cycle_detection_09) {
   EXPECT_FALSE(has_cycle);
 }
 
+// CycleDetector default-constructed but Init never called: connectivity_ is null,
+// HasDetectedCycle must early-return false (cycle_detector.cc:93-94).
+TEST_F(UtestCycleDetector, HasDetectedCycle_WithoutInit_ReturnsFalse) {
+  std::vector<ge::NodePtr> fusion_nodes;
+  auto graph = BuildFusionGraph01(fusion_nodes);
+  ASSERT_FALSE(fusion_nodes.empty());
+
+  CycleDetector detector;  // public default ctor, Init() intentionally not called
+  bool has_cycle = detector.HasDetectedCycle({{fusion_nodes.front()}});
+  EXPECT_FALSE(has_cycle);
+}
+
 TEST_F(UtestCycleDetector, ConnectionMatrixCoverage_00) {
   std::vector<ge::NodePtr> fusion_nodes;
   auto graph = BuildFusionGraph06(kNoCycleCase2, fusion_nodes);
