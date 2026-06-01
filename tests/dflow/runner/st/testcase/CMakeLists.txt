@@ -88,6 +88,9 @@ target_link_libraries(helper_runtime_test
     hybrid_executor
     davinci_executor
     mmpa_stub
+    adump_server
+    adcore
+    ascend_dump
     -Wl,--whole-archive
     df_memset_stubs
     -Wl,--no-whole-archive
