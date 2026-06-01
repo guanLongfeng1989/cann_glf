@@ -274,7 +274,9 @@ Status GetValidGraphNodeForBuild(const GraphManager *const graph_manager, const 
                                  GraphNodePtr &graph_node) {
   Status ret = graph_manager->GetGraphNode(graph_id, graph_node);
   if (ret != SUCCESS) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph:%u does not exist in graph_map, check invalid", graph_id);
+    const std::string reason = "the graph " + std::to_string(graph_id) + " does not exist in graph_map";
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"BuildGraph", reason.c_str()}));
     GELOGE(ret, "[Get][GraphNode] failed, graph does not exist, graph_id = %u.", graph_id);
     return ret;
   }
@@ -286,8 +288,9 @@ Status GetValidGraphNodeForBuild(const GraphManager *const graph_manager, const 
   }
 
   if (graph_node->GetRunFlag()) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph is already running, can't be run again, graph_id:%u, "
-                       "check invalid", graph_id);
+    const std::string reason = "the graph is already running, graph_id:" + std::to_string(graph_id);
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"BuildGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_ALREADY_RUNNING, "[Get][RunFlag] graph already running, graph id = %u", graph_node->GetGraphId());
     return GE_GRAPH_ALREADY_RUNNING;
   }
@@ -1577,8 +1580,10 @@ Status GraphManager::StartForRunGraph(const GraphNodePtr &graph_node, const std:
   Status ret = SUCCESS;
   if (IsGraphNeedBuild(graph_node)) {
     if (graph_node->GetBuildFlag()) {
-      REPORT_INNER_ERR_MSG("E19999", "Graph:%u has not build before, can't run directly, "
-                         "check invalid", graph_node->GetGraphId());
+      const std::string reason = "the graph " + std::to_string(graph_node->GetGraphId()) +
+          " has not been built before, can't run directly; remove it from GE first, then AddGraph again and rebuild it";
+      REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+          std::vector<const char *>({"RunGraph", reason.c_str()}));
       GELOGE(PARAM_INVALID,
              "[Get][BuildFlag] The graph %u need to re-build, you should remove it from GE "
              "first, then AddGraph again and rebuild it.",
@@ -1711,13 +1716,16 @@ Status GraphManager::LoadGraph(const uint32_t graph_id, const std::map<AscendStr
   GE_CHECK_NOTNULL(ge_root_model);
 
   if (graph_node->GetRunFlag()) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph is already running, can't be run again, graph_id:%u, check invalid",
-      graph_id);
+    const std::string reason = "the graph is already running, graph_id:" + std::to_string(graph_id);
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"LoadGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_ALREADY_RUNNING, "[Get][RunFlag] graph already running, graph id = %u", graph_id);
     return GE_GRAPH_ALREADY_RUNNING;
   }
   if (graph_node->GetLoadFlag()) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph has been loaded, graph_id = %u", graph_id);
+    const std::string reason = "the graph has been loaded, graph_id:" + std::to_string(graph_id);
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"LoadGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_REPEAT_OPERATION, "[Check][LoadFlag] Graph has been loaded, graph_id = %u", graph_id);
     return GE_GRAPH_REPEAT_OPERATION;
   }
@@ -1832,23 +1840,28 @@ Status GraphManager::NormalizeInputsOutputs(const ComputeGraphPtr &compute_graph
 
 Status GraphManager::CheckGraphVaildBeforeExecute(const GraphId &graph_id, GraphNodePtr &graph_node) const {
   if (graph_node->GetRunFlag()) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph is already running, can't be run again, graph id = %u, "
-                       "check invalid.", graph_id);
+    const std::string reason = "the graph is already running, graph id = " + std::to_string(graph_id);
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"ExecuteGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_ALREADY_RUNNING, "[Get][RunFlag] Run graph with stream async graph already running, "
            "graph id = %u.", graph_id);
     return GE_GRAPH_ALREADY_RUNNING;
   }
 
   if (IsGraphNeedBuild(graph_node)) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph:%u has not build before, can't execute directly, check invalid",
-      graph_node->GetGraphId());
+    const std::string reason = "the graph " + std::to_string(graph_node->GetGraphId()) +
+        " has not been built before, can't execute directly";
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"ExecuteGraph", reason.c_str()}));
     GELOGE(PARAM_INVALID, " The graph %u need to build", graph_node->GetGraphId());
     return PARAM_INVALID;
   }
 
   if (!graph_node->GetLoadFlag()) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph:%u has not load before, can't execute directly, check invalid",
-      graph_node->GetGraphId());
+    const std::string reason = "the graph " + std::to_string(graph_node->GetGraphId()) +
+        " has not been loaded before, can't execute directly";
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"ExecuteGraph", reason.c_str()}));
     GELOGE(PARAM_INVALID, "The graph %u need to load before execute.",graph_node->GetGraphId());
     return PARAM_INVALID;
   }
@@ -1923,8 +1936,9 @@ Status GraphManager::RunGraphWithStreamAsync(const GraphId &graph_id, const aclr
   std::lock_guard<std::mutex> lock(graph_node->GetRunMutex());
 
   if (graph_node->GetRunFlag()) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph is already running, can't be run again, graph id = %u, "
-                       "check invalid.", graph_id);
+    const std::string reason = "the graph is already running, graph id = " + std::to_string(graph_id);
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"RunGraphWithStreamAsync", reason.c_str()}));
     GELOGE(GE_GRAPH_ALREADY_RUNNING, "[Get][RunFlag] Run graph with stream async graph already running, "
            "graph id = %u.", graph_id);
     return GE_GRAPH_ALREADY_RUNNING;
@@ -2027,8 +2041,9 @@ Status GraphManager::RunGraph(const GraphId &graph_id, const std::vector<gert::T
   std::lock_guard<std::mutex> lock(graph_node->GetRunMutex());
 
   if (graph_node->GetRunFlag()) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph is already running, can't be run again, graph_id:%u, check invalid",
-      graph_id);
+    const std::string reason = "the graph is already running, graph_id:" + std::to_string(graph_id);
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"RunGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_ALREADY_RUNNING, "[Get][RunFlag] graph already running, graph id = %u", graph_id);
     return GE_GRAPH_ALREADY_RUNNING;
   }
@@ -2231,8 +2246,10 @@ Status GraphManager::BuildGraphWithoutLoad(const GraphId &graph_id, const std::v
     return SUCCESS;
   }
   if (graph_node->GetBuildFlag()) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph:%u has not build before, can't run directly, check invalid",
-                       graph_node->GetGraphId());
+    const std::string reason = "the graph " + std::to_string(graph_node->GetGraphId()) +
+        " has not been built before, can't run directly; remove it from GE first, then AddGraph again and rebuild it";
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"BuildGraph", reason.c_str()}));
     GELOGE(PARAM_INVALID,
            "[Get][BuildFlag] The graph %u need to re-build, you should remove it from GE "
            "first, then AddGraph again and rebuild it.",
@@ -2336,7 +2353,9 @@ Status GraphManager::InnerRemoveGraph(const GraphId &graph_id) {
   GraphNodePtr graph_node = nullptr;
   Status ret = GetGraphNode(graph_id, graph_node);
   if (ret != SUCCESS || graph_node == nullptr) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph:%u does not exist in graph_map, check invalid", graph_id);
+    const std::string reason = "the graph " + std::to_string(graph_id) + " does not exist in graph_map";
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"RemoveGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_GRAPH_NOT_EXIST, "[Get][GraphNode] Id %u does not exist.", graph_id);
     return GE_GRAPH_GRAPH_NOT_EXIST;
   }
@@ -2365,7 +2384,9 @@ Status GraphManager::RemoveGraph(const GraphId &graph_id) {
   GraphNodePtr graph_node = nullptr;
   Status ret = GetGraphNode(graph_id, graph_node);
   if (ret != SUCCESS || graph_node == nullptr) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph:%u does not exist in graph_map, check invalid", graph_id);
+    const std::string reason = "the graph " + std::to_string(graph_id) + " does not exist in graph_map";
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"RemoveGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_GRAPH_NOT_EXIST, "[Get][GraphNode] Id %u does not exist.", graph_id);
     return GE_GRAPH_GRAPH_NOT_EXIST;
   }
@@ -2743,7 +2764,9 @@ Status GraphManager::GetGraphNode(const GraphId &graph_id, GraphNodePtr &out) co
   auto iter = graph_map_.find(graph_id);
   if (iter == graph_map_.end()) {
     out = nullptr;
-    REPORT_INNER_ERR_MSG("E19999", "Graph:%u does not exist in graph_map, check invalid", graph_id);
+    const std::string reason = "the graph " + std::to_string(graph_id) + " does not exist in graph_map";
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"GetGraphNode", reason.c_str()}));
     GELOGE(GE_GRAPH_GRAPH_NOT_EXIST, "[Check][Param] graph does not exist, graph_id= %u.", graph_id);
     return GE_GRAPH_GRAPH_NOT_EXIST;
   }
@@ -2775,7 +2798,9 @@ Status GraphManager::GetCompiledModel(uint32_t graph_id, ModelBufferData &model_
   }
   GetThreadLocalContext().SetGraphOption(graph_node->GetOptions());
   if (!graph_node->GetBuildFlag()) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph is not compiled, graph_id:%u", graph_id);
+    const std::string reason = "the graph is not compiled, graph_id:" + std::to_string(graph_id);
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"GetCompiledModel", reason.c_str()}));
     GELOGE(PARAM_INVALID, "[Check][CompileFlag] Graph is not compiled, graph_id:%u", graph_id);
     return PARAM_INVALID;
   }
@@ -5013,8 +5038,9 @@ Status GraphManager::CompileGraph(uint32_t graph_id, uint64_t session_id, const 
   GE_ASSERT_SUCCESS(GetGraphNode(graph_id, graph_node), "get graph failed, graph_id:%u.", graph_id);
   GE_ASSERT_NOTNULL(graph_node, "graph_node is nullptr, session_id:%" PRIu64 ", graph_id:%u.", session_id, graph_id);
   if (graph_node->GetRunFlag()) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph is already running, can't be run again, graph_id:%u, "
-                         "check invalid", graph_id);
+    const std::string reason = "the graph is already running, graph_id:" + std::to_string(graph_id);
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"CompileGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_ALREADY_RUNNING, "[Get][RunFlag] graph already running, graph id = %u", graph_node->GetGraphId());
     return GE_GRAPH_ALREADY_RUNNING;
   }
@@ -5023,8 +5049,10 @@ Status GraphManager::CompileGraph(uint32_t graph_id, uint64_t session_id, const 
   if (graph_node->GetBuildFlag()) {
     // has compiled before, but now need to re-build, report error
     if (IsGraphNeedBuild(graph_node)) {
-      REPORT_INNER_ERR_MSG("E19999", "[Get][BuildFlag] The graph %u need to re-build, you should remove it from GE "
-                           "first, then AddGraph again and re-compile it.", graph_node->GetGraphId());
+      const std::string reason = "the graph " + std::to_string(graph_node->GetGraphId()) +
+          " need to re-build, you should remove it from GE first, then AddGraph again and re-compile it";
+      REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+          std::vector<const char *>({"CompileGraph", reason.c_str()}));
       GELOGE(PARAM_INVALID, "[Get][BuildFlag] The graph %u need to re-build, you should remove it from GE "
             "first, then AddGraph again and re-compile it.", graph_node->GetGraphId());
       return PARAM_INVALID;
@@ -5171,7 +5199,9 @@ Status GraphManager::ForkGraph(uint32_t origin_graph_id, uint32_t forked_graph_i
     return ret;
   }
   if (!origin_graph_node->GetBuildFlag()) {
-    REPORT_INNER_ERR_MSG("E19999", "Graph:%u to fork not compiled, check invalid", origin_graph_id);
+    const std::string reason = "the graph " + std::to_string(origin_graph_id) + " to fork is not compiled";
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+        std::vector<const char *>({"ForkGraph", reason.c_str()}));
     GELOGE(GRAPH_FAILED, "[Get][GraphNode] failed, graph to fork not compiled, graph_id = %u.", origin_graph_id);
     return GRAPH_FAILED;
   }
