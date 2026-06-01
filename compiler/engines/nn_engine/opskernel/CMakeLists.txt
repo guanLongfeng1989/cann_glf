@@ -17,8 +17,7 @@ add_library(opskernel SHARED
 target_include_directories(opskernel PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}
         ${NN_ENG_DIR}/inc/
-        ${AIR_CODE_DIR}/inc
-        ${AIR_CODE_DIR}/base)
+        ${AIR_CODE_DIR}/inc)
 
 target_compile_options(opskernel PRIVATE
         -Wfloat-equal
