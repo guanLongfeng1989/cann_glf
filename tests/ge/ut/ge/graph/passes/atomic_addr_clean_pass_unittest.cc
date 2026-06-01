@@ -54,13 +54,15 @@ class TestOpsKernelInfoStore : public OpsKernelInfoStore {
 }
 class UtestGraphPassesAtomicAddrCleanPass : public Test {
 public:
- void SetUp() {
-   std::map<AscendString, AscendString> options;
-   GEInitialize(options);
- }
- void TearDown() {
-   GEFinalize();
- }
+void SetUp() {
+    std::map<AscendString, AscendString> options;
+    options[ge::OPTION_HOST_ENV_OS] = "linux";
+    options[ge::OPTION_HOST_ENV_CPU] = "x86_64";
+    GEInitialize(options);
+  }
+  void TearDown() {
+    GEFinalize();
+  }
 
   UtestGraphPassesAtomicAddrCleanPass() {
     graph_ = std::make_shared<ComputeGraph>("test");

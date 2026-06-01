@@ -1345,6 +1345,8 @@ TEST(UtestIrBuild, aclgrphBuildInitialize_test) {
   std::map<std::string, std::string> global_options3;
   global_options3[ge::DETERMINISTIC] = "1";
   global_options3["ge.deterministicLevel"] = "1";
+  global_options3[ge::OPTION_HOST_ENV_OS] = "linux";
+  global_options3[ge::OPTION_HOST_ENV_CPU] = "x86_64";
   ret = ge::aclgrphBuildInitialize(global_options3);
   auto &options = GetMutableGlobalOptions();
   auto it = options.find(ge::DETERMINISTIC);
@@ -1388,6 +1390,8 @@ TEST(UtestIrBuild, aclgrphBuildInitialize_test) {
 TEST(UtestIrBuild, aclgrphBuildInitialize_test_fail) {
   std::map<std::string, std::string> global_options2;
   global_options2["ge.optionInvalid"] = "invalid";
+  global_options2[ge::OPTION_HOST_ENV_OS] = "linux";
+  global_options2[ge::OPTION_HOST_ENV_CPU] = "x86_64";
   EXPECT_EQ(ge::aclgrphBuildInitialize(global_options2), ge::GRAPH_SUCCESS);
   ge::aclgrphBuildFinalize();
 }
