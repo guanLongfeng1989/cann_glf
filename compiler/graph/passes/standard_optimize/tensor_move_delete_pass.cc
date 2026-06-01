@@ -737,6 +737,34 @@ bool IsSourceNodeWithSinglePath(const NodePtr &tensor_move_node,
   return true;
 }
 
+bool ParseInputReuseIndex(const std::string &index_str, const std::string &input_reuse_config,
+                          const std::string &node_name, int32_t &index) {
+  size_t pos = 0;
+  try {
+    index = std::stoi(index_str, &pos);
+    if (pos != index_str.size()) {
+      GELOGE(PARAM_INVALID,
+             "Memory reuse check failed: input index %s is invalid in "
+             "ge.exec.inputReuseMemIndexes config %s for node %s.",
+             index_str.c_str(), input_reuse_config.c_str(), node_name.c_str());
+      return false;
+    }
+  } catch (const std::out_of_range &) {
+    GELOGE(PARAM_INVALID,
+           "Memory reuse check failed: input index %s is out of range in "
+           "ge.exec.inputReuseMemIndexes config %s for node %s.",
+           index_str.c_str(), input_reuse_config.c_str(), node_name.c_str());
+    return false;
+  } catch (const std::invalid_argument &) {
+    GELOGE(PARAM_INVALID,
+           "Memory reuse check failed: input index %s is invalid in "
+           "ge.exec.inputReuseMemIndexes config %s for node %s.",
+           index_str.c_str(), input_reuse_config.c_str(), node_name.c_str());
+    return false;
+  }
+
+  return true;
+}
 /**
  * @brief 检查当前源输入节点索引是否在允许的内存复用配置中
  * @param src_out_idx 源节点（通常为 Data 节点）的输出索引，表示第几个输入
@@ -769,7 +797,10 @@ bool IsMemoryReuseAllowed(int32_t src_out_idx, const std::string &node_name) {
     std::vector<std::string> input_indexes;
     SplitStringByComma(input_reuse_config, input_indexes);
     for (const auto &index_str : input_indexes) {
-      const int32_t index = std::stoi(index_str);
+      int32_t index = 0;
+      if (!ParseInputReuseIndex(index_str, input_reuse_config, node_name, index)) {
+        return false;
+      }
       if (index == src_out_idx) {
         GELOGI("Memory reuse check passed: input index %d found in ge.exec.inputReuseMemIndexes config %s for node %s.",
                 src_out_idx, input_reuse_config.c_str(), node_name.c_str());
