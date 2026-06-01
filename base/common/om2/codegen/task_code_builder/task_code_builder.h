@@ -43,7 +43,7 @@ struct TaskSemanticContributeContext {
 
 class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
  public:
-  explicit TaskCodeBuilder(AstBuildContext &ast) : Om2ModelClassGeneratorBase(ast) {}
+  using Om2ModelClassGeneratorBase::Om2ModelClassGeneratorBase;
   ~TaskCodeBuilder() override = default;
 
   virtual int64_t ParseOpIndex(const domi::TaskDef &task_def) {

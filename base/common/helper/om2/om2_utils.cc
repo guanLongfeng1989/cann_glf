@@ -233,12 +233,13 @@ Status Om2Utils::CompileGeneratedCppToSo(const Om2CodegenArtifacts &artifacts, c
   std::vector<MemFdFile> cpp_files;
   MemFdFile so_file;
   MemFdFile makefile_file;
-  GE_MAKE_GUARD(memfd_cleanup, [&]() {
+  auto memfd_cleanup_callback = [&header_file, &cpp_files, &so_file, &makefile_file]() {
     CloseMemFdFile(header_file);
     CloseMemFdFiles(cpp_files);
     CloseMemFdFile(so_file);
     CloseMemFdFile(makefile_file);
-  });
+  };
+  GE_MAKE_GUARD(memfd_cleanup, memfd_cleanup_callback);
   GE_ASSERT_SUCCESS(CreateMemFdFile(interface_name, interface_artifact->data, header_file));
   GE_ASSERT_SUCCESS(CreateCompileCppFiles(artifacts, interface_name, header_file.fd_path, cpp_files));
   GE_CHK_BOOL_RET_STATUS(!cpp_files.empty(), FAILED, "[OM2] No generated cpp artifacts found for model %s",

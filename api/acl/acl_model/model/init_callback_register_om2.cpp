@@ -27,11 +27,11 @@ aclError Om2DumpInitCallbackFunc(const char *configStr, size_t len, void *userDa
 }
 __attribute__((constructor)) aclError RegOm2DumpInitCallback()
 {
-    return aclInitCallbackRegister(ACL_REG_TYPE_OTHER, Om2DumpInitCallbackFunc, nullptr);
+    return aclInitCallbackRegister(ACL_REG_TYPE_OTHER, &Om2DumpInitCallbackFunc, nullptr);
 }
 __attribute__((destructor)) aclError UnRegOm2DumpInitCallback()
 {
-    return aclInitCallbackUnRegister(ACL_REG_TYPE_OTHER, Om2DumpInitCallbackFunc);
+    return aclInitCallbackUnRegister(ACL_REG_TYPE_OTHER, &Om2DumpInitCallbackFunc);
 }
 
 }

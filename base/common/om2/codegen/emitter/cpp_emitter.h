@@ -81,7 +81,7 @@ class CppEmitter final : public CodeEmitter {
                                std::string &output);
 
   std::string indent_unit_;
-  size_t indent_level_ = 0;
+  size_t indent_level_{0U};
 };
 
 }  // namespace ge

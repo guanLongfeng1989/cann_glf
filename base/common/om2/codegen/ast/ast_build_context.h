@@ -122,7 +122,7 @@ class VarRef : public ExprRef {
 
   const std::string &TypeName() const;
   const std::string &SymbolName() const;
-  ExprRef Ref() const { return *this; }
+  ExprRef Ref() const { return ExprRef(*Ctx(), Get()); }
 
  private:
   std::string type_name_;

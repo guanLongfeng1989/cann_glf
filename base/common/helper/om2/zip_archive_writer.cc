@@ -97,7 +97,8 @@ voidpf ZCALLBACK MemOpenFileFuncWithBuffer(voidpf opaque, const void *filename, 
   mem_file->grow_mode = 1;
   mem_file->release_from_outside = 1;
 
-  if ((mode & ZLIB_FILEFUNC_MODE_CREATE) != 0) {
+  const auto mode_value = static_cast<uint32_t>(mode);
+  if ((mode_value & static_cast<uint32_t>(ZLIB_FILEFUNC_MODE_CREATE)) != 0U) {
     if (MemGrow(mem_file, kMemInitialCapacity) != kMemZipOk) {
       GELOGE(FAILED, "[MEMZIP] Failed to allocate initial capacity[%zu bytes]", kMemInitialCapacity);
       return nullptr;
@@ -119,7 +120,7 @@ uLong MemReadFileImpl(T *mem_file, void *buf, const uLong size) {
   }
 
   if (bytes_to_read > 0) {
-    const auto ret = GeMemcpy(static_cast<uint8_t *>(buf), size, mem_file->buffer + mem_file->position, bytes_to_read);
+    const auto ret = GeMemcpy(static_cast<uint8_t *>(buf), size, &mem_file->buffer[mem_file->position], bytes_to_read);
     if (ret != SUCCESS) {
       GELOGE(FAILED,
              "[MEMZIP] Failed to copy, ret=%d: dest_ptr[%p], dest_max[%zu], src_base_ptr[%p], src_position[%zu], "
@@ -164,7 +165,7 @@ uLong ZCALLBACK MemWriteFileFunc(voidpf opaque, voidpf stream, const void *buf, 
       return 0;
     }
   }
-  const auto ret = memcpy_s(mem_file->buffer + mem_file->position, size, buf, size);
+  const auto ret = memcpy_s(&mem_file->buffer[mem_file->position], size, buf, size);
   if (ret != EOK) {
     GELOGE(FAILED,
            "[MEMZIP] Failed to copy, ret=%d: dest_base_ptr[%p], dest_position[%zu], dest_max[%zu], src_ptr[%p], "
@@ -266,13 +267,13 @@ int ZCALLBACK MemErrorFileFunc(voidpf opaque, voidpf stream) {
 }
 
 void FillMemFileFuncWithBuffer(zlib_filefunc64_def *file_func_def, MemoryFile *mem_file) {
-  file_func_def->zopen64_file = MemOpenFileFuncWithBuffer;
-  file_func_def->zread_file = MemReadFileFunc;
-  file_func_def->zwrite_file = MemWriteFileFunc;
-  file_func_def->ztell64_file = MemTell64FileFunc;
-  file_func_def->zseek64_file = MemSeek64FileFunc;
-  file_func_def->zclose_file = MemCloseFileFunc;
-  file_func_def->zerror_file = MemErrorFileFunc;
+  file_func_def->zopen64_file = &MemOpenFileFuncWithBuffer;
+  file_func_def->zread_file = &MemReadFileFunc;
+  file_func_def->zwrite_file = &MemWriteFileFunc;
+  file_func_def->ztell64_file = &MemTell64FileFunc;
+  file_func_def->zseek64_file = &MemSeek64FileFunc;
+  file_func_def->zclose_file = &MemCloseFileFunc;
+  file_func_def->zerror_file = &MemErrorFileFunc;
   file_func_def->opaque = mem_file;
 }
 
@@ -336,13 +337,13 @@ int ZCALLBACK MemErrorFileFuncReadonly(voidpf opaque, voidpf stream) {
 }
 
 void FillMemFileFuncReadonly(zlib_filefunc64_def *file_func_def, SimpleZipMemoryFileReadonly *mem_file) {
-  file_func_def->zopen64_file = MemOpenFileFuncReadonly;
-  file_func_def->zread_file = MemReadFileFuncReadonly;
-  file_func_def->zwrite_file = MemWriteFileFuncReadonly;
-  file_func_def->ztell64_file = MemTell64FileFuncReadonly;
-  file_func_def->zseek64_file = MemSeek64FileFuncReadonly;
-  file_func_def->zclose_file = MemCloseFileFuncReadonly;
-  file_func_def->zerror_file = MemErrorFileFuncReadonly;
+  file_func_def->zopen64_file = &MemOpenFileFuncReadonly;
+  file_func_def->zread_file = &MemReadFileFuncReadonly;
+  file_func_def->zwrite_file = &MemWriteFileFuncReadonly;
+  file_func_def->ztell64_file = &MemTell64FileFuncReadonly;
+  file_func_def->zseek64_file = &MemSeek64FileFuncReadonly;
+  file_func_def->zclose_file = &MemCloseFileFuncReadonly;
+  file_func_def->zerror_file = &MemErrorFileFuncReadonly;
   file_func_def->opaque = mem_file;
 }
 
@@ -358,7 +359,9 @@ std::string GetBaseName(const std::string &path) {
   }
 
   const auto pos_dot = file_name.find_last_of('.');
-  if (pos_dot == std::string::npos || pos_dot == 0) return file_name;
+  if ((pos_dot == std::string::npos) || (pos_dot == 0)) {
+    return file_name;
+  }
 
   return file_name.substr(0, pos_dot);
 }
@@ -528,7 +531,7 @@ bool ZipArchiveWriter::WriteBytes(const std::string &entry_name, const void *dat
     GE_ASSERT_TRUE(ret == ZIP_OK, "zipWriteInFileInZip failed for [%s], ret = %d, bytes_left = %zu bytes",
                    arc_name_with_prefix.c_str(), ret, remaining);
 
-    pdata += chunk;
+    pdata = &pdata[chunk];
     remaining -= chunk;
   }
 

@@ -14,7 +14,6 @@
 
 namespace ge {
 
-ResourcesFileCodeGenerator::ResourcesFileCodeGenerator(AstBuildContext &ast) : Om2ModelClassGeneratorBase(ast) {}
 
 MethodDef *ResourcesFileCodeGenerator::BuildOm2ModelConstructor(const Om2CodegenModel &codegen_model) {
   auto bin_files = ast_.Var("const char **", "bin_files");

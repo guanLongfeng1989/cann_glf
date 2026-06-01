@@ -119,7 +119,7 @@ class ArrayRef {
 template <typename T>
 class MutableArrayRef : public ArrayRef<T> {
  public:
-  MutableArrayRef(T *mutable_data, size_t length) : ArrayRef<T>(mutable_data, length) {}
+  using ArrayRef<T>::ArrayRef;
 
   T &operator[](size_t index) const {
     if (index >= this->length_) {

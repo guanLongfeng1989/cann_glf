@@ -12,7 +12,6 @@
 
 namespace ge {
 
-KernelRegFileCodeGenerator::KernelRegFileCodeGenerator(AstBuildContext &ast) : Om2ModelClassGeneratorBase(ast) {}
 
 StructDecl *KernelRegFileCodeGenerator::BuildBinaryBufferStruct() const {
   return ast_.Struct("BinaryBuffer", {
