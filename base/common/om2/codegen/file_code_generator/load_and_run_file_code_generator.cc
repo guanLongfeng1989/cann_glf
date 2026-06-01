@@ -63,11 +63,21 @@ Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, c
     GE_ASSERT_NOTNULL(task_code_builder);
     if (IsTableDrivenType(task_code_builder->GetTaskType())) {
       const auto stream_id = static_cast<int64_t>(task_code_builder->GetHeader().stream_id);
-      body.push_back(ChkStatus(ast_.Call(
-          "DispatchOp", {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(dispatch_idx)].Addr(), total_dev_mem_ptr_,
-                         session_scope_mem_ptr_, constants_, args_table_, func_handles_.Attr("data")(),
-                         stream_list_[stream_id], model_id_, instance_handle_, model_handle_, event_list_,
-                         mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_})));
+      body.push_back(ChkStatus(
+          ast_.Call("DispatchOp", {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(dispatch_idx)].Addr(),
+                                   ast_.InitListWithDesignators({{"total_dev_mem_ptr", total_dev_mem_ptr_},
+                                                                 {"session_scope_mem_ptr", session_scope_mem_ptr_},
+                                                                 {"constants", constants_},
+                                                                 {"args_table", args_table_},
+                                                                 {"func_handles", func_handles_.Attr("data")()},
+                                                                 {"stream", stream_list_[stream_id]},
+                                                                 {"model_id", model_id_},
+                                                                 {"instance_handle", instance_handle_},
+                                                                 {"model_handle", model_handle_},
+                                                                 {"event_list", event_list_},
+                                                                 {"event_id_mem_map", mem_event_id_mem_map_},
+                                                                 {"dev_dynamic_mem_ptrs", dev_dynamic_mem_ptrs_},
+                                                                 {"overflow_addr", overflow_addr_}})})));
       dispatch_idx++;
     } else {
       std::vector<BodyItem> task_body;
@@ -117,27 +127,6 @@ DeclNode *LoadAndRunFileCodeGenerator::BuildOpDefTable(const Om2CodegenModel &co
     }
     const auto &header = task_code_builder->GetHeader();
     const auto opdef_data = task_code_builder->GetOpDefBuildData();
-
-    auto build_tensor_list = [this](const std::vector<OpTensorBuildData> &tensors) -> Arg {
-      if (tensors.empty()) {
-        return Arg(nullptr);
-      }
-      std::vector<Arg> tensor_entries;
-      for (const auto &t : tensors) {
-        std::vector<int64_t> padded_shape = t.shape_dims;
-        padded_shape.resize(8U, 0);
-        tensor_entries.push_back(ast_.InitList({
-            t.ptr_idx,
-            static_cast<int64_t>(t.offset),
-            static_cast<int64_t>(t.size),
-            t.data_type,
-            t.format,
-            ast_.InitList(std::vector<Arg>(padded_shape.begin(), padded_shape.end())),
-            static_cast<int64_t>(t.shape_dims.size()),
-        }));
-      }
-      return ast_.CCast("const OpTensorDef[]", ast_.InitList(tensor_entries));
-    };
 
     auto build_arg_list = [this](const std::vector<OpArgBuildData> &args) -> Arg {
       if (args.empty()) {
@@ -191,23 +180,16 @@ DeclNode *LoadAndRunFileCodeGenerator::BuildOpDefTable(const Om2CodegenModel &co
         {"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(ModelTaskTypeToOpDispatchType(
                                                                 task_code_builder->GetTaskType())))},
         {"op_idx", static_cast<int64_t>(header.op_index)},
-        {"stream_id", header.stream_id},
         {"args_idx", static_cast<int64_t>(opdef_data.args_idx)},
         {"func_idx", static_cast<int64_t>(opdef_data.func_idx)},
         {"block_dim", opdef_data.block_dim},
-        {"num_inputs", opdef_data.num_inputs},
-        {"num_outputs", opdef_data.num_outputs},
-        {"inputs", build_tensor_list(opdef_data.inputs)},
-        {"outputs", build_tensor_list(opdef_data.outputs)},
         {"schedule_mode", opdef_data.schedule_mode},
         {"engine_type", static_cast<int64_t>(opdef_data.engine_type)},
         {"block_dim_offset", opdef_data.block_dim_offset},
         {"is_block_task_prefetch", opdef_data.is_block_task_prefetch},
-        {"is_data_dump", opdef_data.is_data_dump},
         {"time_out", opdef_data.time_out},
         {"local_memory_size", opdef_data.local_memory_size},
         {"event_id", opdef_data.event_id},
-        {"task_type", opdef_data.task_type},
         {"num_args", static_cast<int64_t>(opdef_data.ordered_args.size())},
         {"args", build_arg_list(opdef_data.ordered_args)},
     }));
