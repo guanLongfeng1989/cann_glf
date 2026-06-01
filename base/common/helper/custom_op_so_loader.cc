@@ -16,7 +16,6 @@
 #include <cstdint>
 #include <dlfcn.h>
 #include <iomanip>
-#include <functional>
 #include <sstream>
 #include <unistd.h>
 #include <sys/syscall.h>
@@ -45,6 +44,8 @@
  */
 namespace ge {
 namespace {
+constexpr uint64_t kFnvOffsetBasis = 14695981039346656037ULL;  
+constexpr uint64_t kFnvPrime = 1099511628211ULL;
 constexpr int32_t kInvalidFd = -1;
 constexpr const char_t *kProcFdPrefix = "/proc/self/fd/";
 constexpr const char_t *kNoDiskFallbackHint = "strict no-disk-fallback is enabled.";
@@ -96,10 +97,13 @@ class PendingSoResource {
 };
 
 std::string CalculateBinHash(const uint8_t *data, const size_t data_len) {
-  const size_t hash_val = std::hash<std::string>{}(
-      std::string(reinterpret_cast<const char *>(data), data_len));
+  uint64_t hash = kFnvOffsetBasis;
+  for (size_t i = 0U; i < data_len; ++i) {
+    hash ^= static_cast<uint64_t>(data[i]);
+    hash *= kFnvPrime;
+  }
   std::ostringstream oss;
-  oss << std::hex << std::setfill('0') << std::setw(sizeof(size_t) * 2) << hash_val;
+  oss << std::hex << std::setfill('0') << std::setw(sizeof(uint64_t) * 2) << hash;
   return oss.str();
 }
 
