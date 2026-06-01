@@ -20,6 +20,7 @@
 #include "auto_tuning_plugin.h"
 #include "auto_tuning_hcom_ops_kernel_info_store.h"
 #include "auto_tuning_hcom_ops_kernel_builder.h"
+#include "framework/common/runtime_model_ge.h"
 #include "hcom_ops_kernel_info_store.h"
 #include "ops_kernel_info_store_base.h"
 #include "hcom_ops_stores.h"
@@ -254,7 +255,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_Gradient_AutoTuning_E2E)
     u32 result_type = taskDefList[0].type();
     u32 result_stream_id = taskDefList[0].stream_id();
     std::string result_hccl_hccl_type = taskDefList[0].mutable_kernel_hccl()->hccl_type();
-    EXPECT_EQ(result_type, RT_MODEL_TASK_HCCL);
+    EXPECT_EQ(result_type, ACL_RT_MODEL_TASK_HCCL);
     EXPECT_EQ(result_stream_id, streamId);
     EXPECT_EQ(result_hccl_hccl_type, HCCL_KERNEL_OP_TYPE_ALLREDUCE);
 
@@ -278,7 +279,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_Gradient_AutoTuning_E2E)
     task.kernelHcclInfo[0].opType=HCCL_REDUCE_SUM;
     task.kernelHcclInfo[0].rootId=0;
     task.kernelHcclInfo[0].hcclQosCfg=INVALID_QOSCFG;
-    task.type = RT_MODEL_TASK_HCCL;
+    task.type = ACL_RT_MODEL_TASK_HCCL;
     task.stream = stream;
     AUTO_TUNING_HCCL_KERNEL_INFO_PRIVATE_DEF privateDefBuf = {2, 0, HCCL_DATA_TYPE_INT8}; 
     task.privateDef = (void *)&privateDefBuf.rankSize;
@@ -333,7 +334,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_AllGather_l
     task.kernelHcclInfo[0].opType=HCCL_REDUCE_SUM;
     task.kernelHcclInfo[0].rootId=0;
     task.kernelHcclInfo[0].hcclQosCfg=INVALID_QOSCFG; 
-    task.type = RT_MODEL_TASK_HCCL;
+    task.type = ACL_RT_MODEL_TASK_HCCL;
     task.stream = stream;
     AUTO_TUNING_HCCL_KERNEL_INFO_PRIVATE_DEF privateDefBuf = {2, 0, HCCL_DATA_TYPE_INT8}; 
     task.privateDef = (void *)&privateDefBuf.rankSize;
@@ -371,7 +372,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_AllReduce_l
     task.kernelHcclInfo[0].opType=HCCL_REDUCE_SUM;
     task.kernelHcclInfo[0].rootId=0;
     task.kernelHcclInfo[0].hcclQosCfg=INVALID_QOSCFG; 
-    task.type = RT_MODEL_TASK_HCCL;
+    task.type = ACL_RT_MODEL_TASK_HCCL;
     task.stream = stream;
     
     AUTO_TUNING_HCCL_KERNEL_INFO_PRIVATE_DEF privateDefBuf = {2, 0, HCCL_DATA_TYPE_INT8}; 
@@ -410,7 +411,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_Broadcast_l
     task.kernelHcclInfo[0].opType=HCCL_REDUCE_SUM;
     task.kernelHcclInfo[0].rootId=0;
     task.kernelHcclInfo[0].hcclQosCfg=INVALID_QOSCFG; 
-    task.type = RT_MODEL_TASK_HCCL;
+    task.type = ACL_RT_MODEL_TASK_HCCL;
     task.stream = stream;
     
     AUTO_TUNING_HCCL_KERNEL_INFO_PRIVATE_DEF privateDefBuf = {2, 0, HCCL_DATA_TYPE_INT8}; 
@@ -448,7 +449,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_AlltoAllx_l
     task.kernelHcclInfo[0].opType=HCCL_REDUCE_SUM;
     task.kernelHcclInfo[0].rootId=0;
     task.kernelHcclInfo[0].hcclQosCfg=INVALID_QOSCFG; 
-    task.type = RT_MODEL_TASK_HCCL;
+    task.type = ACL_RT_MODEL_TASK_HCCL;
     task.stream = stream;
     
     AUTO_TUNING_HCCL_KERNEL_INFO_PRIVATE_DEF privateDefBuf = {2, 0}; 
@@ -569,7 +570,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_Reduce_load
     task.kernelHcclInfo[0].opType=HCCL_REDUCE_SUM;
     task.kernelHcclInfo[0].rootId=0;
     task.kernelHcclInfo[0].hcclQosCfg=INVALID_QOSCFG; 
-    task.type = RT_MODEL_TASK_HCCL;
+    task.type = ACL_RT_MODEL_TASK_HCCL;
     task.stream = stream;
     
     AUTO_TUNING_HCCL_KERNEL_INFO_PRIVATE_DEF privateDefBuf = {2, 0, HCCL_DATA_TYPE_INT8}; 
@@ -607,7 +608,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_ReduceScatt
     task.kernelHcclInfo[0].opType=HCCL_REDUCE_SUM;
     task.kernelHcclInfo[0].rootId=0;
     task.kernelHcclInfo[0].hcclQosCfg=INVALID_QOSCFG; 
-    task.type = RT_MODEL_TASK_HCCL;
+    task.type = ACL_RT_MODEL_TASK_HCCL;
     task.stream = stream;
     
     AUTO_TUNING_HCCL_KERNEL_INFO_PRIVATE_DEF privateDefBuf = {2, 0, HCCL_DATA_TYPE_INT8}; 
@@ -645,7 +646,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_Send_load)
     task.kernelHcclInfo[0].opType=HCCL_REDUCE_SUM;
     task.kernelHcclInfo[0].rootId=0;
     task.kernelHcclInfo[0].hcclQosCfg=INVALID_QOSCFG; 
-    task.type = RT_MODEL_TASK_HCCL;
+    task.type = ACL_RT_MODEL_TASK_HCCL;
     task.stream = stream;
     
     AUTO_TUNING_HCCL_KERNEL_INFO_PRIVATE_DEF privateDefBuf = {2, 0, HCCL_DATA_TYPE_INT8}; 
@@ -683,7 +684,7 @@ TEST_F(HcomGradientSplitTuneTest, ut_gradient_HcomOpsKernelInfoStore_Receive_loa
     task.kernelHcclInfo[0].opType=HCCL_REDUCE_SUM;
     task.kernelHcclInfo[0].rootId=0;
     task.kernelHcclInfo[0].hcclQosCfg=INVALID_QOSCFG; 
-    task.type = RT_MODEL_TASK_HCCL;
+    task.type = ACL_RT_MODEL_TASK_HCCL;
     task.stream = stream;
     
     AUTO_TUNING_HCCL_KERNEL_INFO_PRIVATE_DEF privateDefBuf = {2, 0, HCCL_DATA_TYPE_INT8}; 

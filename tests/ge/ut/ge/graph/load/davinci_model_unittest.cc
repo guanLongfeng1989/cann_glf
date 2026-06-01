@@ -20,6 +20,7 @@
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/op_desc_utils_ex.h"
 #include "common/profiling/profiling_manager.h"
+#include "framework/common/runtime_model_ge.h"
 #include "common/dump/dump_manager.h"
 #include "common/opskernel/ops_kernel_info_store.h"
 #include "graph/load/model_manager/davinci_model.h"
@@ -4167,7 +4168,7 @@ TEST_F(UtestDavinciModel, RunWithTask_GertTensor) {
   model.data_inputer_.Push(args);
   domi::ModelTaskDef model_task_def;
   domi::TaskDef *task = model_task_def.add_task();
-  task->set_type(12);  // 12 = RT_MODEL_TASK_PROFILER_TRACE
+  task->set_type(ACL_RT_MODEL_TASK_PROFILER_TRACE);
   task->_impl_.stream_id_ = 0;
   rtStream_t stream = nullptr;
   model.reusable_stream_allocator_ = ReusableStreamAllocator::Create();

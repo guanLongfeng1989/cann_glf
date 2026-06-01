@@ -15,6 +15,7 @@
 #undef private
 #include <fcntl.h>
 #include <memory>
+#include "framework/common/runtime_model_ge.h"
 #include <mutex>
 #include <vector>
 #include <stdio.h>
@@ -443,7 +444,7 @@ TEST_F(UTEST_TaskBuilder, fill_taskdef_after_gentask_1)
   TaskBuilder task_builder;
   ge::NodePtr node = CreateNormalNode(1);
   domi::TaskDef task_def = {};
-  task_def.set_type(static_cast<uint32_t>(RT_MODEL_TASK_ALL_KERNEL));
+  task_def.set_type(static_cast<uint32_t>(ACL_RT_MODEL_TASK_ALL_KERNEL));
   std::string args_format = "";
   Status status = task_builder.FillTaskDefAfterGenTask(node->GetOpDesc(), task_def, args_format);
   EXPECT_EQ(status, ACL_ERROR_RT_PARAM_INVALID);
@@ -455,7 +456,7 @@ TEST_F(UTEST_TaskBuilder, fill_taskdef_after_gentask_2)
   ge::NodePtr node = CreateNormalNode(4);
   FillNodeParaType(node);
   domi::TaskDef task_def = {};
-  task_def.set_type(static_cast<uint32_t>(RT_MODEL_TASK_ALL_KERNEL));
+  task_def.set_type(static_cast<uint32_t>(ACL_RT_MODEL_TASK_ALL_KERNEL));
   std::string args_format = "";
   Status status = task_builder.FillTaskDefAfterGenTask(node->GetOpDesc(), task_def, args_format);
   EXPECT_EQ(status, fe::SUCCESS);
@@ -737,7 +738,7 @@ TEST_F(UTEST_TaskBuilder, tiling_sink_gen_task_fail){
   domi::TaskDef task_def_new;
   domi::TaskDef *task_def_real = &task_def_new;
   domi::FftsPlusTaskDef *ffts_plus_task_def = task_def_real->mutable_ffts_plus_task();
-  task_def_real->set_type(RT_MODEL_TASK_FFTS_PLUS_TASK);
+  task_def_real->set_type(ACL_RT_MODEL_TASK_FFTS_PLUS_TASK);
   ffts_plus_task_def->set_op_index(1);
   task_def_real->set_stream_id(1);
   ge::ArgsFormatDescUtils args_desc_util;
@@ -789,10 +790,10 @@ TEST_F(UTEST_TaskBuilder, op_gentask_success){
   ret = aicore_ops_kernel_builder_ptr->GenerateTask(*src_node, context_, tasks);
   EXPECT_NE(tasks.size(), 0);
   domi::TaskDef head_task;
-  head_task.set_type(RT_MODEL_TASK_EVENT_WAIT);
+  head_task.set_type(ACL_RT_MODEL_TASK_EVENT_WAIT);
   tasks.insert(tasks.begin(), head_task);
   domi::TaskDef tail_task;
-  tail_task.set_type(RT_MODEL_TASK_EVENT_WAIT);
+  tail_task.set_type(ACL_RT_MODEL_TASK_EVENT_WAIT);
   tasks.push_back(tail_task);
   bool reg_flag = false;
   ret = fe::GenerateOpExtTask(*src_node, false, tasks, reg_flag);
@@ -853,7 +854,7 @@ TEST_F(UTEST_TaskBuilder, tiling_sink_gen_task_310p_suc){
   ge::AttrUtils::SetListNamedAttrs(src_op, ge::ATTR_NAME_ATTACHED_STREAM_INFO_LIST, attrs);
   ge::AttrUtils::SetListNamedAttrs(src_op, ge::ATTR_NAME_ATTACHED_SYNC_RES_INFO_LIST, attrs);
   domi::TaskDef task_def_new;
-  task_def_new.set_type(RT_MODEL_TASK_ALL_KERNEL);
+  task_def_new.set_type(ACL_RT_MODEL_TASK_ALL_KERNEL);
   domi::KernelDefWithHandle *kernel_def = task_def_new.mutable_kernel_with_handle();
   kernel_def->set_args_size(66);
   string args(66, '1');
@@ -921,7 +922,7 @@ TEST_F(UTEST_TaskBuilder, tiling_sink_gen_task_310p_oppkernel_path_fail){
   ge::AttrUtils::SetListNamedAttrs(src_op, ge::ATTR_NAME_ATTACHED_STREAM_INFO_LIST, attrs);
   ge::AttrUtils::SetListNamedAttrs(src_op, ge::ATTR_NAME_ATTACHED_SYNC_RES_INFO_LIST, attrs);
   domi::TaskDef task_def_new;
-  task_def_new.set_type(RT_MODEL_TASK_ALL_KERNEL);
+  task_def_new.set_type(ACL_RT_MODEL_TASK_ALL_KERNEL);
   domi::KernelDefWithHandle *kernel_def = task_def_new.mutable_kernel_with_handle();
   kernel_def->set_args_size(66);
   string args(66, '1');
@@ -997,7 +998,7 @@ TEST_F(UTEST_TaskBuilder, tiling_sink_gen_task_310p_oppkernel_path){
   ge::AttrUtils::SetListNamedAttrs(src_op, ge::ATTR_NAME_ATTACHED_STREAM_INFO_LIST, attrs);
   ge::AttrUtils::SetListNamedAttrs(src_op, ge::ATTR_NAME_ATTACHED_SYNC_RES_INFO_LIST, attrs);
   domi::TaskDef task_def_new;
-  task_def_new.set_type(RT_MODEL_TASK_ALL_KERNEL);
+  task_def_new.set_type(ACL_RT_MODEL_TASK_ALL_KERNEL);
   domi::KernelDefWithHandle *kernel_def = task_def_new.mutable_kernel_with_handle();
   kernel_def->set_args_size(66);
   string args(66, '1');
@@ -1066,7 +1067,7 @@ TEST_F(UTEST_TaskBuilder, tiling_sink_gen_task_310p_add_tiling){
   ge::AttrUtils::SetListNamedAttrs(src_op, ge::ATTR_NAME_ATTACHED_STREAM_INFO_LIST, attrs);
   ge::AttrUtils::SetListNamedAttrs(src_op, ge::ATTR_NAME_ATTACHED_SYNC_RES_INFO_LIST, attrs);
   domi::TaskDef task_def_new;
-  task_def_new.set_type(RT_MODEL_TASK_ALL_KERNEL);
+  task_def_new.set_type(ACL_RT_MODEL_TASK_ALL_KERNEL);
   domi::KernelDefWithHandle *kernel_def = task_def_new.mutable_kernel_with_handle();
   kernel_def->set_args_size(44);
   string args(44, '1');
@@ -1141,7 +1142,7 @@ TEST_F(UTEST_TaskBuilder, tiling_sink_gen_task_multi_ops_path){
   ge::AttrUtils::SetListNamedAttrs(src_op, ge::ATTR_NAME_ATTACHED_STREAM_INFO_LIST, attrs);
   ge::AttrUtils::SetListNamedAttrs(src_op, ge::ATTR_NAME_ATTACHED_SYNC_RES_INFO_LIST, attrs);
   domi::TaskDef task_def_new;
-  task_def_new.set_type(RT_MODEL_TASK_ALL_KERNEL);
+  task_def_new.set_type(ACL_RT_MODEL_TASK_ALL_KERNEL);
   domi::KernelDefWithHandle *kernel_def = task_def_new.mutable_kernel_with_handle();
   kernel_def->set_args_size(66);
   string args(66, '1');
@@ -1631,7 +1632,7 @@ TEST_F(UTEST_TaskBuilder, tiling_sink_for_sk){
   ge::AttrUtils::SetListNamedAttrs(src_op, ge::ATTR_NAME_ATTACHED_STREAM_INFO_LIST, attrs);
   ge::AttrUtils::SetListNamedAttrs(src_op, ge::ATTR_NAME_ATTACHED_SYNC_RES_INFO_LIST, attrs);
   domi::TaskDef task_def_new;
-  task_def_new.set_type(RT_MODEL_TASK_ALL_KERNEL);
+  task_def_new.set_type(ACL_RT_MODEL_TASK_ALL_KERNEL);
   domi::KernelDefWithHandle *kernel_def = task_def_new.mutable_kernel_with_handle();
   kernel_def->set_args_size(66);
   string args(66, '1');

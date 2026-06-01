@@ -13,6 +13,7 @@
 #include <iostream>
 #include <algorithm>
 #include <list>
+#include "framework/common/runtime_model_ge.h"
 #include "ffts_llt_utils.h"
 #define private public
 #include "base/registry/op_impl_space_registry_v2.h"
@@ -3336,7 +3337,7 @@ TEST_F(FFTSPlusOpsKernelBuilderUTest, tiling_sink_gentask_for_ffts)
   uint64_t gen_ctx_num = ffts_plus_task_def->ffts_plus_ctx_size();
   EXPECT_EQ(gen_ctx_num, 2);
 
-  task_def.set_type(RT_MODEL_TASK_FFTS_PLUS_TASK);
+  task_def.set_type(ACL_RT_MODEL_TASK_FFTS_PLUS_TASK);
   domi::KernelDefWithHandle *kernel_def = task_def.mutable_kernel_with_handle();
   kernel_def->set_args_size(66);
   string args(66, '1');
