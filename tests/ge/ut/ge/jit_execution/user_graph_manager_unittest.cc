@@ -931,9 +931,15 @@ TEST_F(UserGraphsManagerlUT, add_graph_verify_multi_ep_options_seperation) {
   EXPECT_EQ(user_graph_manager.AddGraph(user_graph_id, *graph, options), SUCCESS);
 
   // Reshape graph with dynamic shapes forces multiple EPs
+  std::vector<float> data0(2 * 3 * 3 * 2, 0.0f);
+  std::vector<int64_t> shape_data{2, 3, 3, 2};
   std::vector<gert::Tensor> inputs(2);
-  TensorCheckUtils::ConstructGertTensor(inputs[0], {2, 3, 3, 2}, DT_FLOAT, FORMAT_NCHW);
-  TensorCheckUtils::ConstructGertTensor(inputs[1], {4}, DT_INT64, FORMAT_NCHW);
+  inputs[0] = {{{2, 3, 3, 2}, {2, 3, 3, 2}},
+               {ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ, {}},
+               gert::kOnDeviceHbm, ge::DT_FLOAT, data0.data()};
+  inputs[1] = {{{4}, {4}},
+               {ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ, {}},
+               gert::kOnDeviceHbm, ge::DT_INT64, shape_data.data()};
 
   std::promise<Status> promise;
   auto future = promise.get_future();
