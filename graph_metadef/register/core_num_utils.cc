@@ -100,7 +100,7 @@ graphStatus CoreNumUtils::GetGeDefaultPlatformInfo(const std::string &soc_versio
 
 graphStatus CoreNumUtils::ValidateCoreNumWithOpDesc(const fe::PlatformInfo &platform_info,
                                                      const ge::OpDescPtr &op_desc) {
-  GE_CHECK_NOTNULL(op_desc);
+  GE_ASSERT_NOTNULL(op_desc);
 
   std::string aicore_num_str;
   if (op_desc->HasAttr(kAiCoreNumOp)) {
@@ -127,23 +127,23 @@ graphStatus CoreNumUtils::ValidateCoreNumWithOpDesc(const fe::PlatformInfo &plat
 
 graphStatus CoreNumUtils::ValidateCoreNumWithGraph(const fe::PlatformInfo &platform_info,
                                                    const ge::ComputeGraphPtr &compute_graph) {
-  GE_CHECK_NOTNULL(compute_graph);
+  GE_ASSERT_NOTNULL(compute_graph);
   for (const auto &node : compute_graph->GetAllNodes()) {
-    GE_CHECK_NOTNULL(node);
+    GE_ASSERT_NOTNULL(node);
     GE_ASSERT_SUCCESS(ValidateCoreNumWithOpDesc(platform_info, node->GetOpDesc()));
   }
   return GRAPH_SUCCESS;
 }
 
 graphStatus CoreNumUtils::ValidateCoreNumWithGraph(const ge::ComputeGraphPtr &compute_graph) {
-  GE_CHECK_NOTNULL(compute_graph);
+  GE_ASSERT_NOTNULL(compute_graph);
 
   bool is_platform_info_initialized = false;
   fe::PlatformInfo platform_info;
   for (const auto &node : compute_graph->GetAllNodes()) {
-    GE_CHECK_NOTNULL(node);
+    GE_ASSERT_NOTNULL(node);
     const auto op_desc = node->GetOpDesc();
-    GE_CHECK_NOTNULL(op_desc);
+    GE_ASSERT_NOTNULL(op_desc);
     if (!op_desc->HasAttr(kAiCoreNumOp) && !op_desc->HasAttr(kVectorCoreNumOp)) {
       continue;
     }
