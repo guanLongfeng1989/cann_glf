@@ -2107,6 +2107,8 @@ TEST(UtestIrBuild, ir_build_export_compile_stat_valid) {
   std::map<std::string, std::string> global_options;
   std::map<std::string, std::string> build_options;
   global_options[OPTION_EXPORT_COMPILE_STAT] = "0";
+  global_options[ge::OPTION_HOST_ENV_OS] = "linux";
+  global_options[ge::OPTION_HOST_ENV_CPU] = "x86_64";
   EXPECT_EQ(ge::aclgrphBuildInitialize(global_options), GRAPH_SUCCESS);
   EXPECT_NE(ge::aclgrphBuildModel(graph_1, build_options, model_1), GRAPH_SUCCESS);
   EXPECT_EQ(GetThreadLocalContext().GetOption(OPTION_EXPORT_COMPILE_STAT, opt_value), ge::GRAPH_SUCCESS);
