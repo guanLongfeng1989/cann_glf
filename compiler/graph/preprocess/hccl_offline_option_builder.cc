@@ -97,7 +97,7 @@ Status HcclOfflineOptionBuilder::ParseLogicNumaConfig() {
                           std::vector<const char *>({"file_name", "reason"}),
                           std::vector<const char *>({
                               logic_topo_config_path_.c_str(),
-                              "The field 'RankTable' is missing in JSON config file."
+                              "The field 'RankTable' is missing in JSON file"
                           }));
       return FAILED;
     }
@@ -109,7 +109,7 @@ Status HcclOfflineOptionBuilder::ParseLogicNumaConfig() {
                           std::vector<const char *>({"file_name", "reason"}),
                           std::vector<const char *>({
                               logic_topo_config_path_.c_str(),
-                              "The field 'HcclCommConfig' is missing in JSON config file."
+                              "The field 'HcclCommConfig' is missing in JSON file"
                           }));
       return FAILED;
     }
