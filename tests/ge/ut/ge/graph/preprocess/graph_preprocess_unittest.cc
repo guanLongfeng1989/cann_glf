@@ -1983,7 +1983,7 @@ TEST_F(UtestGraphPreproces, hccl_offline_option_builder_failed_when_rank_table_m
 
   auto &builder = HcclOfflineOptionBuilder::Instance();
   builder.Finalize();
-  EXPECT_EQ(builder.Initialize("Ascend910B1", logic_topo_config, ""), FAILED);
+  EXPECT_EQ(builder.Initialize("Ascend910B1", logic_topo_config, ""), PARAM_INVALID);
   EXPECT_FALSE(builder.IsInitialized());
 
   builder.Finalize();
@@ -1996,7 +1996,7 @@ TEST_F(UtestGraphPreproces, hccl_offline_option_builder_failed_when_hccl_comm_co
 
   auto &builder = HcclOfflineOptionBuilder::Instance();
   builder.Finalize();
-  EXPECT_EQ(builder.Initialize("Ascend910B1", logic_topo_config, ""), FAILED);
+  EXPECT_EQ(builder.Initialize("Ascend910B1", logic_topo_config, ""), PARAM_INVALID);
   EXPECT_FALSE(builder.IsInitialized());
 
   builder.Finalize();
