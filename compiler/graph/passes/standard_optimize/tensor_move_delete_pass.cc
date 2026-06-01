@@ -769,7 +769,21 @@ bool IsMemoryReuseAllowed(int32_t src_out_idx, const std::string &node_name) {
     std::vector<std::string> input_indexes;
     SplitStringByComma(input_reuse_config, input_indexes);
     for (const auto &index_str : input_indexes) {
-      const int32_t index = std::stoi(index_str);
+        int32_t index = 0;
+        try {
+          index = std::stoi(index_str);
+        } catch (const std::out_of_range &) {
+          GELOGE(PARAM_INVALID, "Memory reuse check failed: input index %s is out of range in "
+                 "ge.exec.inputReuseMemIndexes config %s for node %s.",
+                index_str.c_str(), input_reuse_config.c_str(), node_name.c_str());
+          return false;
+        } catch (const std::invalid_argument &) {
+          GELOGE(PARAM_INVALID, "Memory reuse check failed: input index %s is invalid in "
+                 "ge.exec.inputReuseMemIndexes config %s for node %s.",
+                 index_str.c_str(), input_reuse_config.c_str(), node_name.c_str());
+          return false;
+        }
+        
       if (index == src_out_idx) {
         GELOGI("Memory reuse check passed: input index %d found in ge.exec.inputReuseMemIndexes config %s for node %s.",
                 src_out_idx, input_reuse_config.c_str(), node_name.c_str());
