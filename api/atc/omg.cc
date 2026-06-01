@@ -1049,9 +1049,10 @@ FMK_FUNC_HOST_VISIBILITY domi::Status ConvertOm(const char *model_file, const ch
     } while (false);
     return ret;
   } catch (const std::exception &e) {
-    const std::string reason = std::string("an exception occurred while converting the om model: ") + e.what();
-    REPORT_PREDEFINED_ERR_MSG("E10032", std::vector<const char *>({"file_name", "reason"}),
-                              std::vector<const char *>({model_file, reason.c_str()}));
+    const std::string reason = "an exception occurred while converting om file " + std::string(model_file) +
+        ": " + e.what();
+    REPORT_PREDEFINED_ERR_MSG("E10059", std::vector<const char *>({"stage", "reason"}),
+                              std::vector<const char *>({"Convert om model to JSON", reason.c_str()}));
     GELOGE(FAILED, "[Save][Model]Convert om model to json failed, exception message : %s.", e.what());
     return FAILED;
   }
@@ -1079,9 +1080,10 @@ FMK_FUNC_HOST_VISIBILITY domi::Status ConvertPbtxtToJson(const char *model_file,
     }
     return SUCCESS;
   } catch (const std::exception &e) {
-    const std::string reason = std::string("an exception occurred while converting the pbtxt model: ") + e.what();
-    REPORT_PREDEFINED_ERR_MSG("E10032", std::vector<const char *>({"file_name", "reason"}),
-                              std::vector<const char *>({json_file, reason.c_str()}));
+    const std::string reason = "an exception occurred while converting pbtxt file " + std::string(model_file) +
+        ": " + e.what();
+    REPORT_PREDEFINED_ERR_MSG("E10059", std::vector<const char *>({"stage", "reason"}),
+                              std::vector<const char *>({"Convert pbtxt to JSON", reason.c_str()}));
     GELOGE(FAILED, "[Save][pbtxt]Convert pbtxt to json failed, exception message : %s.", e.what());
     return FAILED;
   }

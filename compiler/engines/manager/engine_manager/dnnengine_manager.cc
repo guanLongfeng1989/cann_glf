@@ -764,8 +764,8 @@ Status DNNEngineManager::ParserEngineMessage(const json engines_json, const std:
     }
   } catch (const json::exception &e) {
     GELOGE(FAILED, "[Construct][JsonContent]Failed, reason %s", e.what());
-    REPORT_PREDEFINED_ERR_MSG("E10032", std::vector<const char *>({"file_name", "reason"}),
-                              std::vector<const char *>({"engine config json", e.what()}));
+    REPORT_PREDEFINED_ERR_MSG("E10059", std::vector<const char *>({"stage", "reason"}),
+                              std::vector<const char *>({"Parse engine config JSON", e.what()}));
     return FAILED;
   }
   GELOGI("Parser engine massage success");
@@ -803,7 +803,7 @@ Status DNNEngineManager::ReadJsonFile(const std::string &file_path, JsonHandle h
   std::ifstream ifs(file_path);
   if (!ifs.is_open()) {
     GELOGE(FAILED, "[Open][JsonFile]Failed, file %s", file_path.c_str());
-    REPORT_PREDEFINED_ERR_MSG("E10032", std::vector<const char *>({"file_name", "reason"}),
+    REPORT_PREDEFINED_ERR_MSG("E13001", std::vector<const char *>({"file", "errmsg"}),
                               std::vector<const char *>({file_path.c_str(), "failed to open the file"}));
     return FAILED;
   }

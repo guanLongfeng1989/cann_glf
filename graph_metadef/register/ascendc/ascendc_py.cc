@@ -346,7 +346,7 @@ extern "C" int32_t AscendCPyInterfaceCheckOp(const char *check_type, const char 
   } catch (...) {
     const std::string parse_reason =
         std::string("inputs = ") + inputs + ", outputs = " + outputs + ", attrs = " + attrs;
-    REPORT_PREDEFINED_ERR_MSG("E10032", std::vector<const char *>({"file_name", "reason"}),
+    REPORT_PREDEFINED_ERR_MSG("E10059", std::vector<const char *>({"stage", "reason"}),
                               std::vector<const char *>({"AscendCPyInterfaceCheckOp", parse_reason.c_str()}));
     return 0;
   }

@@ -2000,8 +2000,8 @@ Status ConvertPbtxtToJson() {
   if (ret != SUCCESS) {
     GELOGE(FAILED, "[Convert][PbtxtToJson] fail.");
     const std::string reason = "failed to convert pbtxt file " + FLAGS_om + " to JSON.";
-    REPORT_PREDEFINED_ERR_MSG("E10032", std::vector<const char *>({"file_name", "reason"}),
-                              std::vector<const char *>({FLAGS_json.c_str(), reason.c_str()}));
+    REPORT_PREDEFINED_ERR_MSG("E10059", std::vector<const char *>({"stage", "reason"}),
+                              std::vector<const char *>({"Convert pbtxt to JSON", reason.c_str()}));
     return FAILED;
   }
 
