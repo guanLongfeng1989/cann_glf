@@ -91,10 +91,12 @@ Status HcclOfflineOptionBuilder::ParseLogicNumaConfig() {
     nlohmann::json js;
     fin >> js;
     auto json_obj = js.find("RankTable");
-    GE_ASSERT_TRUE(json_obj != js.end(), "RankTable is missing in JSON config file.");
+    GE_ASSERT_TRUE(json_obj != js.end(), "The field 'RankTable' is missing in JSON config file[%s].",
+                  logic_topo_config_path_.c_str());
     logic_rank_table_ = json_obj->dump();
     json_obj = js.find("HcclCommConfig");
-    GE_ASSERT_TRUE(json_obj != js.end(), "HcclCommConfig is missing in JSON config file.");
+    GE_ASSERT_TRUE(json_obj != js.end(), "The field 'HcclCommConfig' is missing in JSON config file[%s].",
+                  logic_topo_config_path_.c_str());
     hccl_comm_config_ = json_obj->dump();
   } catch (const nlohmann::json::exception &e) {
     GELOGE(FAILED, "Parser json file %s failed. %s", logic_topo_config_path_.c_str(), e.what());
