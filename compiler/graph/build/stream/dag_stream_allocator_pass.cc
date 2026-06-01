@@ -57,11 +57,14 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
         out_strategy = minidag::StreamMergeStrategy::kLoadBalance;
     } else if (algo == "WeightedLoadBalance") {
         out_strategy = minidag::StreamMergeStrategy::kWeightedLoadBalance;
+    } else if ((algo == "WeightedCoreMainStream") || (algo == "WeightedCore") || (algo == "WeightedMainStream")) {
+        out_strategy = minidag::StreamMergeStrategy::kWeightedCoreMainStream;
     } else {
         (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
                                 std::vector<const char_t *>({algo.c_str(), readable.c_str(),
-                                                             "Unknown merge strategy, expected LoadBalance, MainStream or WeightedLoadBalance."}));
-        GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s (expected LoadBalance, MainStream or WeightedLoadBalance).",
+                                                             "Unknown merge strategy, expected LoadBalance, MainStream, WeightedLoadBalance or WeightedCoreMainStream."}));
+        GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s "
+               "(expected LoadBalance, MainStream, WeightedLoadBalance or WeightedCoreMainStream).",
                readable.c_str(), algo.c_str());
         return false;
     }
@@ -77,9 +80,14 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
     }
 
     out_max_stream_id = static_cast<int64_t>(max_val_int32) - 1;
-    const char *strategy_name =
-        (out_strategy == minidag::StreamMergeStrategy::kMainStream) ? "MainStream" :
-        ((out_strategy == minidag::StreamMergeStrategy::kWeightedLoadBalance) ? "WeightedLoadBalance" : "LoadBalance");
+    const char *strategy_name = "LoadBalance";
+    if (out_strategy == minidag::StreamMergeStrategy::kMainStream) {
+        strategy_name = "MainStream";
+    } else if (out_strategy == minidag::StreamMergeStrategy::kWeightedLoadBalance) {
+        strategy_name = "WeightedLoadBalance";
+    } else if (out_strategy == minidag::StreamMergeStrategy::kWeightedCoreMainStream) {
+        strategy_name = "WeightedCoreMainStream";
+    }
     GELOGI("Parsed config: strategy=%s, max_stream_id=%ld.", strategy_name, out_max_stream_id);
     return true;
 }
@@ -166,6 +174,9 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
     } else if (env_strategy == 2) {
         strategy = minidag::StreamMergeStrategy::kWeightedLoadBalance;
         GELOGI("Use kWeightedLoadBalance strategy from MINIDAG_STRATEGY");
+    } else if (env_strategy == 3) {
+        strategy = minidag::StreamMergeStrategy::kWeightedCoreMainStream;
+        GELOGI("Use kWeightedCoreMainStream strategy from MINIDAG_STRATEGY");
     }
 
     // 4. 获取base_stream_id
