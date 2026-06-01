@@ -20,12 +20,14 @@
 
 #include "runtime/rt_external_stars.h"
 
+#ifndef RT_CCU_INST_CNT_INVALID
 typedef struct tagRtDevBinary {
   uint32_t magic;
   uint32_t version;
   const void *data;
   uint64_t length;
 } rtDevBinary_t;
+#endif
 
 typedef struct rtFunctionInfo {
   void *pcAddr;
