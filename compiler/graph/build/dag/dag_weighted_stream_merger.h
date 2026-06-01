@@ -60,6 +60,7 @@ struct WeightedStreamMergeOptions {
   double core_cap_delta_weight = 5.0;
   double time_load_weight = 2.0;
   double new_flow_penalty_weight = 2.0;
+  bool allow_partial_routes = false;
 };
 
 class WeightedStreamMerger {
@@ -478,11 +479,13 @@ class WeightedStreamMerger {
                                   latest_level, peak_level_load, std::move(level_hist), 0});
       }
 
-      for (size_t node_index = 0UL; node_index < node_to_unit_.size(); ++node_index) {
-        if (node_to_unit_[node_index] < 0) {
-          MINIDAG_LOG_ERROR("Node %s is not assigned to any logical stream.",
-                            topo_nodes_[node_index]->GetName().c_str());
-          return graphStatus::FAILED;
+      if (!options_.allow_partial_routes) {
+        for (size_t node_index = 0UL; node_index < node_to_unit_.size(); ++node_index) {
+          if (node_to_unit_[node_index] < 0) {
+            MINIDAG_LOG_ERROR("Node %s is not assigned to any logical stream.",
+                              topo_nodes_[node_index]->GetName().c_str());
+            return graphStatus::FAILED;
+          }
         }
       }
       return graphStatus::SUCCESS;
@@ -761,6 +764,9 @@ class WeightedStreamMerger {
       for (const auto &edge_pair : edge_pairs_) {
         const auto src_unit = node_to_unit_[edge_pair.first];
         const auto dst_unit = node_to_unit_[edge_pair.second];
+        if ((src_unit < 0) || (dst_unit < 0)) {
+          continue;
+        }
         if (src_unit == dst_unit) {
           continue;
         }
@@ -1134,6 +1140,9 @@ class WeightedStreamMerger {
       int32_t active_nodes = 0;
       for (size_t node_index = 0UL; node_index < topo_nodes_.size(); ++node_index) {
         const auto unit_id = node_to_unit_[node_index];
+        if (unit_id < 0) {
+          continue;
+        }
         const auto physical_stream = assignment[unit_id];
         if (physical_stream < 0) {
           if (include_unassigned) {
