@@ -147,7 +147,7 @@ function(protobuf_generate_grpc comp c_var h_var)
                 WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${proto_output_path}"
                 COMMAND ${PROTOC_PROGRAM} -I${file_dir} ${extra_option} --cpp_out=${proto_output_path} ${abs_file}
-                COMMAND ${PROTOC_PROGRAM} -I${file_dir} ${extra_option} --grpc_out=${proto_output_path} --plugin=protoc-gen-grpc=${GRPC_CPP_PLUGIN_PROGRAM} ${abs_file}
+                COMMAND ${PROTOC_PROGRAM} -I${file_dir} ${extra_option} --grpc_out=${proto_output_path} --plugin=protoc-gen-grpc=${CANN_3RD_LIB_PATH}/lib_cache/protoc_grpc/grpc_cpp_plugin ${abs_file}
                 DEPENDS ${abs_file}
                 COMMENT "Running C++ protocol buffer complier on ${file}" VERBATIM)
     endforeach ()
