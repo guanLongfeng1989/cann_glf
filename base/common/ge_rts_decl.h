@@ -20,13 +20,6 @@
 
 #include "runtime/rt_external_stars.h"
 
-typedef struct tagRtDevBinary {
-  uint32_t magic;
-  uint32_t version;
-  const void *data;
-  uint64_t length;
-} rtDevBinary_t;
-
 typedef struct rtFunctionInfo {
   void *pcAddr;
   uint32_t prefetchCnt;
