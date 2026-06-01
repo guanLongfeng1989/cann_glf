@@ -22,7 +22,7 @@
 #include "base/registry/op_impl_space_registry_v2.h"
 
 namespace ge {
-enum IowMemoryType : uint64_t {
+enum IowMemType : uint64_t {
   kFmMemType = 0x1000000000UL,
   kFixMemType,
   kWeightMemType,

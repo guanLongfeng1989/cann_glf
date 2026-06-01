@@ -17,7 +17,7 @@
 
 namespace ge {
 struct TaskSemanticContributeContext;
-enum IowMemoryType : uint64_t {
+enum IowMemType : uint64_t {
  	   kFmMemType = 0x1000000000UL,
  	   kFixMemType,
  	   kWeightMemType,

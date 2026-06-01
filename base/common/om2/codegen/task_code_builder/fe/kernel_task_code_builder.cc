@@ -31,7 +31,7 @@ namespace ge {
 namespace {
 constexpr uint32_t k2BitsMask = 0x00000003U;
 const std::string kAllShapeInAicpu = "_AllShape";
-constexpr int64_t kDefaultDimInfo = 0x100000001;
+constexpr int64_t kDefaultDimInfo = 0x100000001ULL;
 constexpr uint64_t kDefaultShapeNum = 0x100000000U;
 const std::string kWspUnfoldedMode = "unfolded";
 const std::string kWspFoldedMode = "folded";

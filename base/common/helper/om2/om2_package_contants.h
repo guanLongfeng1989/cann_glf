@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef BASE_COMMON_HELPER_OM2_CONTANTS_H
-#define BASE_COMMON_HELPER_OM2_CONTANTS_H
+#ifndef BASE_COMMON_HELPER_OM2_OM2_PACKAGE_CONSTANTS_H_
+#define BASE_COMMON_HELPER_OM2_OM2_PACKAGE_CONSTANTS_H_
 
 #include <string>
 #include <vector>
@@ -33,7 +33,7 @@ namespace ge {
   DO(OM2_CONSTANTS_FILE_PREFIX, "constant_");                      \
   DO(OM2_CONSTANTS_CONFIG_PATH_FORMAT, "data/constants/model_%s_constants_config.json";)
 
-#define DEFINE_OM2_CONST(name, value) inline constexpr const char *name = value
+#define DEFINE_OM2_CONST(name, value) inline constexpr const char *(name) = (value)
 FORALL_OM2_CONSTANTS(DEFINE_OM2_CONST)
 #undef DEFINE_OM2_CONST
 
@@ -53,4 +53,4 @@ std::string FormatOm2Path(const char *fmt, Args... args) {
   return {buf.data()};
 }
 }  // namespace ge
-#endif  // BASE_COMMON_HELPER_OM2_CONTANTS_H
+#endif  // BASE_COMMON_HELPER_OM2_OM2_PACKAGE_CONSTANTS_H_

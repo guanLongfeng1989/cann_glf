@@ -38,7 +38,7 @@ class BodyItem;
 
 class Arg {
  public:
-  enum class Kind {
+  enum class Kind : uint8_t {
     kEmpty = 0,
     kExpr,
     kIdentifier,

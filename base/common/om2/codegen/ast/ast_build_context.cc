@@ -203,7 +203,7 @@ ExprRef operator~(ExprRef expr) { return BuildUnaryExpr(*expr.Ctx(), UnaryExpr::
 
 #define DEFINE_FREE_BINARY_OP(op_symbol, op_value) \
   ExprRef operator op_symbol(ExprRef lhs, Arg rhs) { \
-    return BuildBinaryExpr(*lhs.Ctx(), op_value, lhs.Get(), ResolveArg(rhs, *lhs.Ctx())); \
+    return BuildBinaryExpr(*lhs.Ctx(), (op_value), lhs.Get(), ResolveArg(rhs, *lhs.Ctx())); \
   }
 DEFINE_FREE_BINARY_OP(==, BinaryExpr::Op::kEq)
 DEFINE_FREE_BINARY_OP(!=, BinaryExpr::Op::kNe)
