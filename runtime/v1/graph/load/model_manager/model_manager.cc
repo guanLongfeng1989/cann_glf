@@ -3029,22 +3029,26 @@ Status ModelManager::FreeWeightsMem(const std::string &weights_mem_id, const uin
 }
 
 Status ModelManager::SetModelStreamPriority(const uint32_t model_id, const int32_t priority) {
+  GELOGI("[SetModelStreamPriority] Set model stream priority 1, model_id=%u, priority=%d", model_id, priority);
   std::lock_guard<std::recursive_mutex> lock(map_mutex_);
   auto it = model_map_.find(model_id);
   if (it == model_map_.end()) {
     GELOGE(FAILED, "[SetModelStreamPriority] Model not found, model_id=%u", model_id);
     return FAILED;
   }
+  GELOGI("[SetModelStreamPriority] Set model stream priority 2, model_id=%u, priority=%d", model_id, priority);
   return it->second->SetStreamPriority(priority);
 }
 
 Status ModelManager::GetModelStreamPriority(const uint32_t model_id, int32_t &priority) {
+  GELOGI("[GetModelStreamPriority] Get model stream priority 1, model_id=%u", model_id);
   std::lock_guard<std::recursive_mutex> lock(map_mutex_);
   auto it = model_map_.find(model_id);
   if (it == model_map_.end()) {
     GELOGE(FAILED, "[GetModelStreamPriority] Model not found, model_id=%u", model_id);
     return FAILED;
   }
+  GELOGI("[GetModelStreamPriority] Get model stream priority 2, model_id=%u", model_id);
   return it->second->GetStreamPriority(priority);
 }
 

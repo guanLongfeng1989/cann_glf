@@ -9295,26 +9295,26 @@ Status DavinciModel::ParseHostInputIndexOption(const size_t input_num) {
 void DavinciModel::CollectOwnedStreams(std::vector<aclrtStream> &streams) const {
   for (const auto &s : stream_list_) {
     if (s != nullptr) {
-      GELOGI("Collect stream_list_: %d, %p", *(uint32_t *)s, s);
+      GELOGI("Collect stream_list_: %p", s);
       streams.push_back(s);
     }
   }
   for (const auto &s : all_hccl_stream_list_) {
     if (s != nullptr) {
-      GELOGI("Collect all_hccl_stream_list_: %d, %p", *(uint32_t *)s, s);
+      GELOGI("Collect all_hccl_stream_list_: %p", s);
       streams.push_back(s);
     }
   }
   if (rt_head_stream_ != nullptr) {
-    GELOGI("Collect rt_head_stream_: %d, %p", *(uint32_t *)rt_head_stream_, rt_head_stream_);
+    GELOGI("Collect rt_head_stream_: %p", rt_head_stream_);
     streams.push_back(rt_head_stream_);
   }
   if (rt_entry_stream_ != nullptr) {
-    GELOGI("Collect rt_entry_stream_: %d, %p", *(uint32_t *)rt_entry_stream_, rt_entry_stream_);
+    GELOGI("Collect rt_entry_stream_: %p", rt_entry_stream_);
     streams.push_back(rt_entry_stream_);
   }
   if (is_inner_model_stream_ && rt_model_stream_ != nullptr) {
-    GELOGI("Collect rt_model_stream_: %d, %p", *(uint32_t *)rt_model_stream_, rt_model_stream_);
+    GELOGI("Collect rt_model_stream_: %p", rt_model_stream_);
     streams.push_back(rt_model_stream_);
   }
   std::sort(streams.begin(), streams.end());
@@ -9334,7 +9334,7 @@ Status DavinciModel::SetStreamPriority(const int32_t priority) {
     return SUCCESS;
   }
   for (size_t i = 0; i < streams.size(); ++i) {
-    GELOGI("[SetStreamPriority] Setting priority=%d on stream[%zu/%zu] stream=%d/%p", priority, i + 1, streams.size(), *(uint32_t *)streams[i], streams[i]);
+    GELOGI("[SetStreamPriority] Setting priority=%d on stream[%zu/%zu] stream=%p", priority, i + 1, streams.size(), streams[i]);
     aclrtStreamAttrValue attr_value = {};
     attr_value.streamPriority = static_cast<uint32_t>(priority);
     aclError acl_ret = aclrtSetStreamAttribute(streams[i], ACL_STREAM_ATTR_PRIORITY, &attr_value);
@@ -9353,8 +9353,10 @@ Status DavinciModel::SetStreamPriority(const int32_t priority) {
 }
 
 Status DavinciModel::GetStreamPriority(int32_t &priority) const {
+  GELOGI("[GetStreamPriority] Getting stream priority for model_id=%u", GetModelId());
   std::lock_guard<std::mutex> lock(stream_priority_mutex_);
   priority = stream_priority_;
+  GELOGI("[GetStreamPriority] Success, model_id=%u, priority=%d", GetModelId(), priority);
   return SUCCESS;
 }
 
