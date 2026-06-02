@@ -13,6 +13,7 @@ include(../fetch_cann_cmake.cmake)
 project (udf_device)
 
 init_cann_project(PRODUCT_SIDE "device" PREPEND_MODULE_PATH)
+add_cann_target_options()
 
 get_filename_component(GE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 

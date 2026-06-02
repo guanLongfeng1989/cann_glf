@@ -13,6 +13,7 @@ include(cmake/fetch_cann_cmake.cmake)
 project(CANN-GRAPH-ENGINE)
 
 init_cann_project()
+add_cann_target_options()
 
 set(BASE_DIR ${CMAKE_CURRENT_LIST_DIR})
 
