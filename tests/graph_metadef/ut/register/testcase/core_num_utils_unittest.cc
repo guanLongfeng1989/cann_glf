@@ -200,7 +200,7 @@ TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_EmptyGraph_Returns
 }
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_AiCoreNumValid_ReturnsSuccess) {
-  std::map<std::string, std::string> global_opts = {{ge::SOC_VERSION, "Ascend910B2"}};
+  std::map<std::string, std::string> global_opts = {{"ge.socVersion", "Ascend910B2"}};
   GetThreadLocalContext().SetGlobalOption(global_opts);
 
   auto graph = std::make_shared<ComputeGraph>("test_graph");
@@ -212,7 +212,7 @@ TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_AiCoreNumValid_Ret
 }
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_AiCoreNumInvalid_ReturnsError) {
-  std::map<std::string, std::string> global_opts = {{ge::SOC_VERSION, "Ascend910B2"}};
+  std::map<std::string, std::string> global_opts = {{"ge.socVersion", "Ascend910B2"}};
   GetThreadLocalContext().SetGlobalOption(global_opts);
 
   auto graph = std::make_shared<ComputeGraph>("test_graph");
