@@ -403,7 +403,8 @@ TEST_F(FrameworkTest, BuildModelWithInvalidCoreNum_Fail) {
  *   1. 需在Session options中设置ge::SOC_VERSION为合法的SOC版本号
  * 注意：此测试仅在有SOC_VERSION的环境中运行。完整校验逻辑的覆盖由UT core_num_utils_unittest提供。
  */
-TEST_F(FrameworkTest, BuildModelWithInvalidVectorCoreNum_Fail) {\n  // core_num校验逻辑的完整测试在UT core_num_utils_unittest中覆盖
+TEST_F(FrameworkTest, BuildModelWithInvalidVectorCoreNum_Fail) {
+  // core_num校验逻辑的完整测试在UT core_num_utils_unittest中覆盖
   // ST 环境需要 SOC_VERSION 才能触发 BuildModel 中的校验
   GTEST_SKIP() << "Requires SOC_VERSION set in session options; "
                << "core_num validation is fully covered by UT core_num_utils_unittest";
