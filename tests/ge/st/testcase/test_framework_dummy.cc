@@ -369,3 +369,102 @@ TEST_F(FrameworkTest, AicoreWithAtomicParseAndTilingSuccess) {
     EXPECT_EQ(workspace[i], expect_value[i].second);
   }
 }
+
+/**
+ * 用例描述：测试BuildModel阶段对算子aicore_num属性的校验，合法值应编译成功
+ * 预置条件：
+ *   1. platform_stub中ai_core_cnt=32，vector_core_cnt=32
+ * 测试步骤：
+ *   1. 构造一张简单图，设置_op_aicore_num=16（合法值）
+ *   2. 在Session options中设置ge::SOC_VERSION="Ascend910B2"
+ *   3. 构造Session，执行AddGraph和BuildGraph
+ * 预期结果：
+ *   1. BuildGraph返回SUCCESS
+ */
+TEST_F(FrameworkTest, BuildModelWithValidCoreNum_Success) {
+  DEF_GRAPH(g1) {
+    CHAIN(NODE("data1", DATA)->NODE("add", ADD));
+    CHAIN(NODE("data2", DATA)->NODE("add"));
+  };
+
+  auto graph = ToGeGraph(g1);
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
+  ASSERT_NE(compute_graph, nullptr);
+  auto add_node = compute_graph->FindNode("add");
+  ASSERT_NE(add_node, nullptr);
+  (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), "_op_aicore_num", "16");
+
+  map<AscendString, AscendString> options;
+  options.insert({AscendString(ge::SOC_VERSION.c_str()), AscendString("Ascend910B2")});
+  Session session(options);
+  session.AddGraph(1, graph, options);
+  std::vector<InputTensorInfo> inputs;
+  auto ret = session.BuildGraph(1, inputs);
+  EXPECT_EQ(ret, SUCCESS);
+}
+
+/**
+ * 用例描述：测试BuildModel阶段对算子aicore_num属性的校验，超出硬件核心数应编译失败
+ * 预置条件：
+ *   1. platform_stub中ai_core_cnt=32
+ * 测试步骤：
+ *   1. 构造一张简单图，设置_op_aicore_num=99999（远超硬件核心数）
+ *   2. 在Session options中设置ge::SOC_VERSION="Ascend910B2"
+ *   3. 构造Session，执行AddGraph和BuildGraph
+ * 预期结果：
+ *   1. BuildGraph返回非SUCCESS
+ */
+TEST_F(FrameworkTest, BuildModelWithInvalidCoreNum_Fail) {
+  DEF_GRAPH(g1) {
+    CHAIN(NODE("data1", DATA)->NODE("add", ADD));
+    CHAIN(NODE("data2", DATA)->NODE("add"));
+  };
+
+  auto graph = ToGeGraph(g1);
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
+  ASSERT_NE(compute_graph, nullptr);
+  auto add_node = compute_graph->FindNode("add");
+  ASSERT_NE(add_node, nullptr);
+  (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), "_op_aicore_num", "99999");
+
+  map<AscendString, AscendString> options;
+  options.insert({AscendString(ge::SOC_VERSION.c_str()), AscendString("Ascend910B2")});
+  Session session(options);
+  session.AddGraph(1, graph, options);
+  std::vector<InputTensorInfo> inputs;
+  auto ret = session.BuildGraph(1, inputs);
+  EXPECT_NE(ret, SUCCESS);
+}
+
+/**
+ * 用例描述：测试BuildModel阶段对算子vectorcore_num属性的校验，超出硬件核心数应编译失败
+ * 预置条件：
+ *   1. platform_stub中vector_core_cnt=32
+ * 测试步骤：
+ *   1. 构造一张简单图，设置_op_vectorcore_num=99999（远超硬件核心数）
+ *   2. 在Session options中设置ge::SOC_VERSION="Ascend910B2"
+ *   3. 构造Session，执行AddGraph和BuildGraph
+ * 预期结果：
+ *   1. BuildGraph返回非SUCCESS
+ */
+TEST_F(FrameworkTest, BuildModelWithInvalidVectorCoreNum_Fail) {
+  DEF_GRAPH(g1) {
+    CHAIN(NODE("data1", DATA)->NODE("add", ADD));
+    CHAIN(NODE("data2", DATA)->NODE("add"));
+  };
+
+  auto graph = ToGeGraph(g1);
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
+  ASSERT_NE(compute_graph, nullptr);
+  auto add_node = compute_graph->FindNode("add");
+  ASSERT_NE(add_node, nullptr);
+  (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), "_op_vectorcore_num", "99999");
+
+  map<AscendString, AscendString> options;
+  options.insert({AscendString(ge::SOC_VERSION.c_str()), AscendString("Ascend910B2")});
+  Session session(options);
+  session.AddGraph(1, graph, options);
+  std::vector<InputTensorInfo> inputs;
+  auto ret = session.BuildGraph(1, inputs);
+  EXPECT_NE(ret, SUCCESS);
+}
