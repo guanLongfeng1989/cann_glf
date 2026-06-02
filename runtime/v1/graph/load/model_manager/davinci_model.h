@@ -327,7 +327,10 @@ class DavinciModel {
   }
 
   // get model priority
-  int32_t Priority() const { return priority_; }
+  int32_t Priority() const {
+    std::lock_guard<std::mutex> lock(priority_mutex_);
+    return priority_;
+  }
 
   // get total mem size
   size_t TotalMemSize() const { return runtime_param_.mem_size; }

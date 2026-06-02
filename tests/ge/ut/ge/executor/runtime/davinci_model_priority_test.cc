@@ -88,6 +88,15 @@ TEST_F(UTEST_DavinciModel_StreamPriority, SetAndGetStreamPriority)
     EXPECT_EQ(priority, 3);
 }
 
+TEST_F(UTEST_DavinciModel_StreamPriority, PriorityReturnsCachedStreamPriority)
+{
+    DavinciModel model(0, nullptr);
+    EXPECT_EQ(model.Priority(), 0);
+
+    EXPECT_EQ(model.SetStreamPriority(4), SUCCESS);
+    EXPECT_EQ(model.Priority(), 4);
+}
+
 TEST_F(UTEST_DavinciModel_StreamPriority, SetStreamPriorityMultipleUpdates)
 {
     DavinciModel model(0, nullptr);

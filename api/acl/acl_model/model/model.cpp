@@ -1786,14 +1786,10 @@ aclError aclmdlExecuteImpl(uint32_t modelId, const aclmdlDataset *input, aclmdlD
 }
 
 namespace {
-static aclError AclMdlSetPriority(uint32_t model_id, const void *value, size_t size) {
+static aclError AclMdlSetPriority(uint32_t model_id, const aclmdlAttrValue_t *value) {
   ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(value);
-  if (size != sizeof(int32_t)) {
-    ACL_LOG_ERROR("[SetAttr][Priority] priority valueSize must be sizeof(int32_t), got %zu", size);
-    return ACL_ERROR_INVALID_PARAM;
-  }
-  ACL_LOG_INFO("[SetAttr][Priority] Set model stream priority, model_id=%u, priority=%d", model_id, *static_cast<const int32_t *>(value));
-  int32_t priority = *static_cast<const int32_t *>(value);
+  const uint32_t priority = value->mdlPriority;
+  ACL_LOG_INFO("[SetAttr][Priority] Set model stream priority, model_id=%u, priority=%u", model_id, priority);
   int32_t least_priority = 0;
   int32_t greatest_priority = 0;
   aclError ret = aclrtDeviceGetStreamPriorityRange(&least_priority, &greatest_priority);
@@ -1801,47 +1797,45 @@ static aclError AclMdlSetPriority(uint32_t model_id, const void *value, size_t s
     ACL_LOG_ERROR("[SetAttr][Priority] Failed to get priority range, ret=%d", ret);
     return ret;
   }
-  if (priority < greatest_priority || priority > least_priority) {
-    ACL_LOG_ERROR("[SetAttr][Priority] Priority %d out of range [%d, %d]",
+  if ((priority < static_cast<uint32_t>(greatest_priority)) ||
+      (priority > static_cast<uint32_t>(least_priority))) {
+    ACL_LOG_ERROR("[SetAttr][Priority] Priority %u out of range [%d, %d]",
                   priority, greatest_priority, least_priority);
     return ACL_ERROR_INVALID_PARAM;
   }
-  ACL_LOG_INFO("[SetAttr][Priority] Set model stream priority 1, model_id=%u, priority=%d", model_id, priority);
-  ge::Status status = ge::GeExecutor().SetModelStreamPriority(model_id, priority);
+  const int32_t ge_priority = static_cast<int32_t>(priority);
+  ACL_LOG_INFO("[SetAttr][Priority] Set model stream priority 1, model_id=%u, priority=%d", model_id, ge_priority);
+  ge::Status status = ge::GeExecutor().SetModelStreamPriority(model_id, ge_priority);
   if (status != ge::SUCCESS) {
     ACL_LOG_ERROR("[SetAttr][Priority] SetModelStreamPriority failed, model_id=%u, ret=%u", model_id, status);
-    return ACL_ERROR_GE_EXEC_MODEL_ID_INVALID;
+    return ACL_GET_ERRCODE_GE(static_cast<int32_t>(status));
   }
-  ACL_LOG_INFO("[SetAttr][Priority] Set model stream priority 2, model_id=%u, priority=%d", model_id, priority);
+  ACL_LOG_INFO("[SetAttr][Priority] Set model stream priority 2, model_id=%u, priority=%d", model_id, ge_priority);
   return ACL_SUCCESS;
 }
 
-static aclError AclMdlGetPriority(uint32_t model_id, void *value, size_t size) {
+static aclError AclMdlGetPriority(uint32_t model_id, aclmdlAttrValue_t *value) {
   ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(value);
-  if (size != sizeof(int32_t)) {
-    ACL_LOG_ERROR("[GetAttr][Priority] priority valueSize must be sizeof(int32_t), got %zu", size);
-    return ACL_ERROR_INVALID_PARAM;
-  }
   ACL_LOG_INFO("[GetAttr][Priority] Get model stream priority 1, model_id=%u", model_id);
   int32_t priority = 0;
   ge::Status status = ge::GeExecutor().GetModelStreamPriority(model_id, priority);
   if (status != ge::SUCCESS) {
     ACL_LOG_ERROR("[GetAttr][Priority] GetModelStreamPriority failed, model_id=%u, ret=%u", model_id, status);
-    return ACL_ERROR_GE_EXEC_MODEL_ID_INVALID;
+    return ACL_GET_ERRCODE_GE(static_cast<int32_t>(status));
   }
   ACL_LOG_INFO("[GetAttr][Priority] Get model stream priority 2, model_id=%u, priority=%d", model_id, priority);
-  *static_cast<int32_t *>(value) = priority;
+  value->mdlPriority = static_cast<uint32_t>(priority);
   return ACL_SUCCESS;
 }
 }  // namespace
 
 aclError aclmdlSetAttrImpl(uint32_t modelId, aclmdlAttr attr,
-                             const void *attrValue, size_t valueSize)
+                           aclmdlAttrValue_t *attrValue)
 {
     switch (attr) {
         case ACL_MDL_ATTR_PRIORITY_INT32: {
             ACL_LOG_INFO("start to execute aclmdlSetAttr for ACL_MDL_ATTR_PRIORITY_INT32, modelId[%u]", modelId);
-            return AclMdlSetPriority(modelId, attrValue, valueSize);
+            return AclMdlSetPriority(modelId, attrValue);
         }
         default: {
             ACL_LOG_ERROR("[SetAttr] Unsupported attr=%d", attr);
@@ -1851,12 +1845,12 @@ aclError aclmdlSetAttrImpl(uint32_t modelId, aclmdlAttr attr,
 }
 
 aclError aclmdlGetAttrImpl(uint32_t modelId, aclmdlAttr attr,
-                             void *attrValue, size_t valueSize)
+                           aclmdlAttrValue_t *attrValue)
 {
     switch (attr) {
         case ACL_MDL_ATTR_PRIORITY_INT32: {
             ACL_LOG_INFO("start to execute aclmdlGetAttr for ACL_MDL_ATTR_PRIORITY_INT32, modelId[%u]", modelId);
-            return AclMdlGetPriority(modelId, attrValue, valueSize);
+            return AclMdlGetPriority(modelId, attrValue);
         }
         default: {
             ACL_LOG_ERROR("[GetAttr] Unsupported attr=%d", attr);

@@ -1872,8 +1872,8 @@ TEST_F(UtestGeExecutor, set_get_model_stream_priority) {
   const uint32_t model_id = 123U;
   int32_t priority = -1;
 
-  EXPECT_EQ(executor.SetModelStreamPriority(model_id, 6), FAILED);
-  EXPECT_EQ(executor.GetModelStreamPriority(model_id, priority), FAILED);
+  EXPECT_EQ(executor.SetModelStreamPriority(model_id, 6), ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
+  EXPECT_EQ(executor.GetModelStreamPriority(model_id, priority), ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
 
   auto model = std::make_shared<DavinciModel>(model_id, nullptr);
   ModelManager::GetInstance().InsertModel(model_id, model);
