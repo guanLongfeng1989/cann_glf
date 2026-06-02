@@ -2911,4 +2911,87 @@ TEST_F(AtcCommonSTest, TestAtc_Ok_Om2) {
     EXPECT_EQ(graph->GetDirectNodesSize(), 4);
   };
 }
+
+// test host_env_cpu=aarch64 自动关闭 autofuse（AUTOFUSE_FLAGS含--enable_autofuse=true）
+TEST_F(AtcCommonSTest, pb_model_generate_om_model_aarch64_disable_autofuse) {
+  mmSetEnv("ASCEND_OPP_PATH", (EnvPath().GetAscendInstallPath() + "/opp").c_str(), 1);
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  ReInitGe();
+  auto om_path = PathJoin(GetRunPath().c_str(), "temp");
+  Mkdir(om_path.c_str());
+  om_path = PathJoin(om_path.c_str(), "pb_aarch64_autofuse");
+  std::string model_arg = "--model=st_run_data/origin_model/add.pb";
+  std::string output_arg = "--output=" + om_path;
+  char *argv[] = {"atc",
+                  const_cast<char *>(model_arg.c_str()),
+                  const_cast<char *>(output_arg.c_str()),
+                  "--framework=3",
+                  "--out_nodes=add_test_1:0",
+                  "--soc_version=Ascend910B2",
+                  "--output_type=FP32",
+                  "--host_env_os=linux",
+                  "--host_env_cpu=aarch64",
+                  "--status_check=0"};
+  auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
+  EXPECT_NE(ret, 0);
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=false");
+  ReInitGe();
+  unsetenv("AUTOFUSE_FLAGS");
+  unsetenv("ASCEND_OPP_PATH");
+}
+
+// test host_env_cpu=x86_64 不修改 autofuse（AUTOFUSE_FLAGS含--enable_autofuse=true应保持）
+TEST_F(AtcCommonSTest, pb_model_generate_om_model_x86_64_keep_autofuse) {
+  mmSetEnv("ASCEND_OPP_PATH", (EnvPath().GetAscendInstallPath() + "/opp").c_str(), 1);
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  ReInitGe();
+  auto om_path = PathJoin(GetRunPath().c_str(), "temp");
+  Mkdir(om_path.c_str());
+  om_path = PathJoin(om_path.c_str(), "pb_x86_64_autofuse");
+  std::string model_arg = "--model=st_run_data/origin_model/add.pb";
+  std::string output_arg = "--output=" + om_path;
+  char *argv[] = {"atc",
+                  const_cast<char *>(model_arg.c_str()),
+                  const_cast<char *>(output_arg.c_str()),
+                  "--framework=3",
+                  "--out_nodes=add_test_1:0",
+                  "--soc_version=Ascend910B2",
+                  "--output_type=FP32",
+                  "--host_env_os=linux",
+                  "--host_env_cpu=x86_64",
+                  "--status_check=0"};
+  auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
+  EXPECT_NE(ret, 0);
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=true");
+  ReInitGe();
+  unsetenv("AUTOFUSE_FLAGS");
+  unsetenv("ASCEND_OPP_PATH");
+}
+
+// test host_env_cpu=aarch64 但 AUTOFUSE_FLAGS 未设置时不应修改
+TEST_F(AtcCommonSTest, pb_model_generate_om_model_aarch64_autofuse_env_not_set) {
+  mmSetEnv("ASCEND_OPP_PATH", (EnvPath().GetAscendInstallPath() + "/opp").c_str(), 1);
+  unsetenv("AUTOFUSE_FLAGS");
+  ReInitGe();
+  auto om_path = PathJoin(GetRunPath().c_str(), "temp");
+  Mkdir(om_path.c_str());
+  om_path = PathJoin(om_path.c_str(), "pb_aarch64_no_autofuse");
+  std::string model_arg = "--model=st_run_data/origin_model/add.pb";
+  std::string output_arg = "--output=" + om_path;
+  char *argv[] = {"atc",
+                  const_cast<char *>(model_arg.c_str()),
+                  const_cast<char *>(output_arg.c_str()),
+                  "--framework=3",
+                  "--out_nodes=add_test_1:0",
+                  "--soc_version=Ascend910B2",
+                  "--output_type=FP32",
+                  "--host_env_os=linux",
+                  "--host_env_cpu=aarch64",
+                  "--status_check=0"};
+  auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
+  EXPECT_NE(ret, 0);
+  EXPECT_EQ(getenv("AUTOFUSE_FLAGS"), nullptr);
+  ReInitGe();
+  unsetenv("ASCEND_OPP_PATH");
+}
 }

@@ -1508,3 +1508,62 @@ TEST_F(UtestMain, MainImplTest_generate_om_model_autofuse_hint_shape_with_dyna_p
   AtcFileFactory::RemoveFile(AtcFileFactory::Generatefile1("", "tmp.om").c_str());
   unsetenv("AUTOFUSE_FLAGS");
 }
+
+// test host_env_cpu=aarch64 场景下自动关闭 autofuse（AUTOFUSE_FLAGS含--enable_autofuse=true）
+TEST_F(UtestMain, MainImplTest_aarch64_disable_autofuse) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  std::string om_arg = AtcFileFactory::Generatefile1("--model=", "add.pb");
+  std::string output_arg = AtcFileFactory::Generatefile1("--output=", "tmp");
+  char *argv[] = {"atc",
+                  "--framework=3",
+                  const_cast<char *>(om_arg.c_str()),
+                  const_cast<char *>(output_arg.c_str()),
+                  "--host_env_os=linux",
+                  "--host_env_cpu=aarch64",
+                  "--soc_version=\"Ascend310\"",
+                  "--input_format=NCHW"};
+  int32_t ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
+  EXPECT_EQ(ret, 0);
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=false");
+  AtcFileFactory::RemoveFile(AtcFileFactory::Generatefile1("", "tmp.om").c_str());
+  unsetenv("AUTOFUSE_FLAGS");
+}
+
+// test host_env_cpu=x86_64 场景下不修改 autofuse（AUTOFUSE_FLAGS含--enable_autofuse=true应保持）
+TEST_F(UtestMain, MainImplTest_x86_64_keep_autofuse) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  std::string om_arg = AtcFileFactory::Generatefile1("--model=", "add.pb");
+  std::string output_arg = AtcFileFactory::Generatefile1("--output=", "tmp");
+  char *argv[] = {"atc",
+                  "--framework=3",
+                  const_cast<char *>(om_arg.c_str()),
+                  const_cast<char *>(output_arg.c_str()),
+                  "--host_env_os=linux",
+                  "--host_env_cpu=x86_64",
+                  "--soc_version=\"Ascend310\"",
+                  "--input_format=NCHW"};
+  int32_t ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
+  EXPECT_EQ(ret, 0);
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=true");
+  AtcFileFactory::RemoveFile(AtcFileFactory::Generatefile1("", "tmp.om").c_str());
+  unsetenv("AUTOFUSE_FLAGS");
+}
+
+// test host_env_cpu=aarch64 但 AUTOFUSE_FLAGS 未设置时不应修改
+TEST_F(UtestMain, MainImplTest_aarch64_autofuse_env_not_set) {
+  unsetenv("AUTOFUSE_FLAGS");
+  std::string om_arg = AtcFileFactory::Generatefile1("--model=", "add.pb");
+  std::string output_arg = AtcFileFactory::Generatefile1("--output=", "tmp");
+  char *argv[] = {"atc",
+                  "--framework=3",
+                  const_cast<char *>(om_arg.c_str()),
+                  const_cast<char *>(output_arg.c_str()),
+                  "--host_env_os=linux",
+                  "--host_env_cpu=aarch64",
+                  "--soc_version=\"Ascend310\"",
+                  "--input_format=NCHW"};
+  int32_t ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
+  EXPECT_EQ(ret, 0);
+  EXPECT_EQ(getenv("AUTOFUSE_FLAGS"), nullptr);
+  AtcFileFactory::RemoveFile(AtcFileFactory::Generatefile1("", "tmp.om").c_str());
+}
