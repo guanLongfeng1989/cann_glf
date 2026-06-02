@@ -155,6 +155,7 @@ void SetOptionNameMap(std::map<std::string, std::string> &options) {
   option_name_map.emplace(ge::OO_LEVEL, "--oo_level");
   option_name_map.emplace(ge::INPUT_HINT_SHAPE, "--input_hint_shape");
   option_name_map.emplace(ge::JIT_COMPILE, "--jit_compile");
+  option_name_map.emplace(ge::OPTIMIZATION_SWITCH, "--optimization_switch");
   SetRegOptionNameMap(option_name_map);
   options.emplace(ge::OPTION_NAME_MAP, option_name_map.dump());
 }
@@ -259,6 +260,10 @@ DEFINE_string(jit_compile, "1",
 "Optional; set jit compile mode. "
 "0: use binary first; 1(default): compile online; "
 "2: compile online for static shape and use binary for dynamic shape.");
+
+DEFINE_string(optimization_switch, "",
+"Optional; set graph optimization pass switch. "
+"Format: \"pass_name1:on;pass_name2:off\".");
 
 DEFINE_string(soc_version, "", "The soc version.");
 DEFINE_int32(virtual_type, 0, "Optional; enable virtualization. 0(default): disable; 1: enable");
@@ -623,6 +628,8 @@ class GFlagUtils {
         "Tune.\n"
         "  --jit_compile          Set jit compile mode. 0: use binary first; 1(default): compile online; "
         "2: compile online for static shape and use binary for dynamic shape.\n"
+        "  --optimization_switch  Set graph optimization pass switch. "
+        "E.g.: \"pass_name1:on;pass_name2:off\"\n"
         "  --op_select_implmode    Set op select implmode. Support high_precision, high_performance, "
         "high_precision_for_all, high_performance_for_all. default: high_performance\n"
         "  --optypelist_for_implmode    Appoint which op to select implmode, cooperated with op_select_implmode.\n"
@@ -1651,6 +1658,9 @@ static void SetEnvForSingleOp(std::map<std::string, std::string> &options) {
   // atc do not limit resource ever
   options.insert(std::pair<std::string, std::string>(std::string(EVALUATE_GRAPH_RESOURCE_MODE), std::to_string(1)));
   options.emplace(ge::JIT_COMPILE, FLAGS_jit_compile);
+  if (!FLAGS_optimization_switch.empty()) {
+    options.emplace(ge::OPTIMIZATION_SWITCH, FLAGS_optimization_switch);
+  }
   SetBuildGraphModeOffline(options);
   SetOptionNameMap(options);
 }
@@ -1751,7 +1761,11 @@ static Status AppendOptimizationOptions(std::map<std::string, std::string> &opti
     GELOGD("Insert optimization option:%s with value:%s success", iter->second.name.c_str(), opt.second.c_str());
   }
   // atc流程保持不变，atc有tf/caffe/onnx，O1下不可关闭的pass还是保持打开状态
-  options["ge.optimizationSwitch"].append("forbidden_close_pass:on");
+  auto &optimization_switch = options[ge::OPTIMIZATION_SWITCH];
+  if (!optimization_switch.empty()) {
+    optimization_switch.append(";");
+  }
+  optimization_switch.append("forbidden_close_pass:on");
   return SUCCESS;
 }
 
@@ -1899,6 +1913,9 @@ Status GenerateOmModel() {
   }
 
   options.insert(std::pair<std::string, std::string>(ge::JIT_COMPILE, FLAGS_jit_compile));
+  if (!FLAGS_optimization_switch.empty()) {
+    options.insert(std::pair<std::string, std::string>(ge::OPTIMIZATION_SWITCH, FLAGS_optimization_switch));
+  }
 
   GE_ASSERT_SUCCESS(AppendOptimizationOptions(options), "Add optimization option failed");
 

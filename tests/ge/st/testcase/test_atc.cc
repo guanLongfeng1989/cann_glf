@@ -2537,6 +2537,14 @@ TEST_F(AtcCommonSTest, GeFlags_param_jit_compile_ok) {
   EXPECT_EQ(ge::flgs::GetUserOptions()["jit_compile"], "2");
 }
 
+TEST_F(AtcCommonSTest, GeFlags_param_optimization_switch_ok) {
+  char *argv[] = {"atc",
+                  "--optimization_switch=PassA:on;PassB:off"};
+  int32_t ret = ge::flgs::ParseCommandLine(sizeof(argv) / sizeof(argv[0]), argv);
+  EXPECT_EQ(ret, 0);
+  EXPECT_EQ(ge::flgs::GetUserOptions()["optimization_switch"], "PassA:on;PassB:off");
+}
+
 TEST_F(AtcCommonSTest, GeFlags_param_err01) {
   char *argv[] = {"atc", "--dump_mode=3"};
   int32_t ret = ge::flgs::ParseCommandLine(sizeof(argv) / sizeof(argv[0]), argv);
