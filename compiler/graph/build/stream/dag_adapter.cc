@@ -11,6 +11,7 @@
 #include "graph/build/stream/dag_adapter.h"
 #include "framework/common/debug/ge_log.h"
 #include "common/checker.h"
+#include "acl/acl_rt.h"
 
 namespace minidag {
 ge::graphStatus DAGAdapter::ToGEStatus(graphStatus status) {
@@ -58,6 +59,9 @@ ge::graphStatus DAGAdapter::FromGEGraph(const ge::ConstGraphPtr &ge_graph,
            static_cast<int>(edges_ret));
     return ToGEStatus(edges_ret);  // 传递 ConvertEdges 错误
   }
+
+  // 获取设备资源信息
+  FillDeviceResource(*dag);
 
   GELOGI("FromGEGraph done: nodes=%zu, edges=%zu",
           dag->GetNodeCount(), dag->GetEdgeCount());
@@ -175,6 +179,53 @@ graphStatus DAGAdapter::ConvertControlEdgesForNode(
     ++edge_count;
   }
   return graphStatus::SUCCESS;
+}
+
+void DAGAdapter::FillDeviceResource(DAGGraph &dag) {
+  DeviceResourceInfo resource;
+  int64_t value = 0;
+  int32_t device_id = 0;
+
+  // 获取当前设备 ID
+  if (aclrtGetDevice(&device_id) != ACL_SUCCESS) {
+    GELOGW("Failed to get current device id, device resource info will be invalid");
+    dag.SetDeviceResource(resource);
+    return;
+  }
+
+  uint32_t dev_id = static_cast<uint32_t>(device_id);
+  bool all_success = true;
+
+  if (aclrtGetDeviceInfo(dev_id, ACL_DEV_ATTR_AICPU_CORE_NUM, &value) == ACL_SUCCESS) {
+    resource.aicpu_core_num = static_cast<int32_t>(value);
+  } else {
+    all_success = false;
+  }
+
+  if (aclrtGetDeviceInfo(dev_id, ACL_DEV_ATTR_AICORE_CORE_NUM, &value) == ACL_SUCCESS) {
+    resource.aicore_core_num = static_cast<int32_t>(value);
+  } else {
+    all_success = false;
+  }
+
+  if (aclrtGetDeviceInfo(dev_id, ACL_DEV_ATTR_CUBE_CORE_NUM, &value) == ACL_SUCCESS) {
+    resource.cube_core_num = static_cast<int32_t>(value);
+  } else {
+    all_success = false;
+  }
+
+  if (aclrtGetDeviceInfo(dev_id, ACL_DEV_ATTR_VECTOR_CORE_NUM, &value) == ACL_SUCCESS) {
+    resource.vector_core_num = static_cast<int32_t>(value);
+  } else {
+    all_success = false;
+  }
+
+  resource.is_valid = all_success;
+  if (!all_success) {
+    GELOGW("Failed to get some device resource info, device resource info will be partially valid");
+  }
+
+  dag.SetDeviceResource(resource);
 }
 
 ge::graphStatus DAGAdapter::RefreshStreamIdsToGE(
