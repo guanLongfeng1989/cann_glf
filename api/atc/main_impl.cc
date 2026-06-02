@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 
 #include "graph_metadef/common/plugin/plugin_manager.h"
 #include "framework/common/util.h"
@@ -156,6 +157,7 @@ void SetOptionNameMap(std::map<std::string, std::string> &options) {
   option_name_map.emplace(ge::INPUT_HINT_SHAPE, "--input_hint_shape");
   option_name_map.emplace(ge::JIT_COMPILE, "--jit_compile");
   option_name_map.emplace(ge::OPTIMIZATION_SWITCH, "--optimization_switch");
+  option_name_map.emplace(ge::OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "--static_model_ops_lower_limit");
   SetRegOptionNameMap(option_name_map);
   options.emplace(ge::OPTION_NAME_MAP, option_name_map.dump());
 }
@@ -264,6 +266,10 @@ DEFINE_string(jit_compile, "1",
 DEFINE_string(optimization_switch, "",
 "Optional; set graph optimization pass switch. "
 "Format: \"pass_name1:on;pass_name2:off\".");
+
+DEFINE_string(static_model_ops_lower_limit, "",
+"Optional; set the lower limit of static subgraph op count in dynamic shape partition. "
+"The value must be an integer greater than or equal to -1.");
 
 DEFINE_string(soc_version, "", "The soc version.");
 DEFINE_int32(virtual_type, 0, "Optional; enable virtualization. 0(default): disable; 1: enable");
@@ -630,6 +636,8 @@ class GFlagUtils {
         "2: compile online for static shape and use binary for dynamic shape.\n"
         "  --optimization_switch  Set graph optimization pass switch. "
         "E.g.: \"pass_name1:on;pass_name2:off\"\n"
+        "  --static_model_ops_lower_limit    Set the lower limit of static subgraph op count in dynamic shape "
+        "partition. The value must be an integer greater than or equal to -1.\n"
         "  --op_select_implmode    Set op select implmode. Support high_precision, high_performance, "
         "high_precision_for_all, high_performance_for_all. default: high_performance\n"
         "  --optypelist_for_implmode    Appoint which op to select implmode, cooperated with op_select_implmode.\n"
@@ -952,6 +960,11 @@ class GFlagUtils {
     GE_ASSERT_SUCCESS(CheckQuantDumpableParamValid(FLAGS_quant_dumpable), "[Check][QuantDumpable] failed!");
     GE_CHK_BOOL_EXEC(CheckAttrCompressionParamValid(FLAGS_enable_attr_compression) == SUCCESS,
                      return FAILED, "[Check][AttrCompression]failed!");
+    if (!FLAGS_static_model_ops_lower_limit.empty()) {
+      GE_ASSERT_SUCCESS(CheckValidValueRange("--static_model_ops_lower_limit", FLAGS_static_model_ops_lower_limit, -1L,
+                                             std::numeric_limits<int64_t>::max()),
+                        "[Check][StaticModelOpsLowerLimit]failed!");
+    }
     if (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM2_MODEL)) {
       GE_ASSERT_SUCCESS(CheckOm2UserOptionsValid(ge::flgs::GetUserOptions()), "[Check][OM2][UserOptions] failed!");
     }
@@ -1915,6 +1928,10 @@ Status GenerateOmModel() {
   options.insert(std::pair<std::string, std::string>(ge::JIT_COMPILE, FLAGS_jit_compile));
   if (!FLAGS_optimization_switch.empty()) {
     options.insert(std::pair<std::string, std::string>(ge::OPTIMIZATION_SWITCH, FLAGS_optimization_switch));
+  }
+  if (!FLAGS_static_model_ops_lower_limit.empty()) {
+    options.insert(std::pair<std::string, std::string>(ge::OPTION_STATIC_MODEL_OPS_LOWER_LIMIT,
+                                                       FLAGS_static_model_ops_lower_limit));
   }
 
   GE_ASSERT_SUCCESS(AppendOptimizationOptions(options), "Add optimization option failed");

@@ -2545,6 +2545,33 @@ TEST_F(AtcCommonSTest, GeFlags_param_optimization_switch_ok) {
   EXPECT_EQ(ge::flgs::GetUserOptions()["optimization_switch"], "PassA:on;PassB:off");
 }
 
+TEST_F(AtcCommonSTest, GeFlags_param_static_model_ops_lower_limit_ok) {
+  char *argv[] = {"atc",
+                  "--static_model_ops_lower_limit=-1"};
+  int32_t ret = ge::flgs::ParseCommandLine(sizeof(argv) / sizeof(argv[0]), argv);
+  EXPECT_EQ(ret, 0);
+  EXPECT_EQ(ge::flgs::GetUserOptions()["static_model_ops_lower_limit"], "-1");
+}
+
+TEST_F(AtcCommonSTest, GeFlags_param_static_model_ops_lower_limit_invalid) {
+  auto om_path = PathJoin(GetRunPath().c_str(), "temp");
+  Mkdir(om_path.c_str());
+  om_path = PathJoin(om_path.c_str(), "static_model_ops_lower_limit_invalid");
+  std::string model_arg = "--model=st_run_data/origin_model/add.pb";
+  std::string output_arg = "--output=" + om_path;
+  char *argv[] = {"atc",
+                  const_cast<char *>(model_arg.c_str()),
+                  const_cast<char *>(output_arg.c_str()),
+                  "--framework=3",
+                  "--input_format=NCHW",
+                  "--soc_version=Ascend310",
+                  "--input_shape=Placeholder_1:1,256,256,3",
+                  "--static_model_ops_lower_limit=-2"};
+  int32_t ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
+  EXPECT_NE(ret, 0);
+  ReInitGe();
+}
+
 TEST_F(AtcCommonSTest, GeFlags_param_err01) {
   char *argv[] = {"atc", "--dump_mode=3"};
   int32_t ret = ge::flgs::ParseCommandLine(sizeof(argv) / sizeof(argv[0]), argv);
