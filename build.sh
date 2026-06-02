@@ -231,7 +231,7 @@ checkopts() {
         shift 2
         ;;
       --rule_launch)
-        RULE_LAUNCH_ARG="-D RULE_LAUNCH=$($2)"
+        RULE_LAUNCH_ARG="-D RULE_LAUNCH=$2"
         shift 2
         ;;
       -f)
