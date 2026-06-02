@@ -125,6 +125,7 @@ std::vector<std::vector<int32_t>> ConvertRoutesToTopoIndexRoutes(
 // 所有aic节点设置为同一stream
 void AssignAicStreamIds(DAGGraph &graph, int64_t stream_id) {
   auto all_nodes = graph.GetAllNodes();
+  MINIDAG_LOG_INFO("aic node set as %ld.", stream_id);
   for (auto &node : all_nodes) {
     if (IsAicOp(node)) {
       node->SetStreamId(stream_id);
@@ -192,8 +193,11 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   auto routes = hk.GetRoutes();
   MINIDAG_LOG_INFO("max streams num: %d", (int32_t)routes.size());
   int32_t max_route_node_num = 0;
+  int32_t stream_idx = 0;
   for (auto &route : routes) {
-    if ((int32_t)route.size() > max_route_node_num) {
+    int32_t lenth = (int32_t)route.size()
+    MINIDAG_LOG_INFO("stream %d node num: %d", stream_idx++, lenth);
+    if (lenth > max_route_node_num) {
       max_route_node_num = (int32_t)route.size();
     }
   }
