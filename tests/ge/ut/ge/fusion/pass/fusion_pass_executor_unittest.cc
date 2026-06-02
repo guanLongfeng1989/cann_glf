@@ -59,7 +59,7 @@ constexpr const char *kEnvPythonPassPath = "ASCEND_GE_PY_PASS_PATH";
 
 class PythonPassProcessShutdownEnvironment final : public ::testing::Environment {
  public:
-  void TearDown() override final {
+  void TearDown() override {
     (void)unsetenv(kEnvPythonPassPath);
     ShutdownPythonPassesForProcess();
   }

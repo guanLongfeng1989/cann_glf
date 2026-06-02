@@ -589,7 +589,7 @@ class GertContextWrapper final : public ShapeInferenceRule::Ctx {
  public:
   explicit GertContextWrapper(gert::InferShapeContext *ctx) : ctx_(ctx) {}
 
-  bool GetInputDim(int64_t input, int64_t dim_index, int64_t &dim) override final {
+  bool GetInputDim(int64_t input, int64_t dim_index, int64_t &dim) override {
     const auto shape = ctx_->GetInputShape(input);
     if (shape == nullptr) {
       return false;
@@ -598,7 +598,7 @@ class GertContextWrapper final : public ShapeInferenceRule::Ctx {
     return true;
   }
 
-  bool GetInputValue(int64_t input, int64_t offset, int64_t &value) override final {
+  bool GetInputValue(int64_t input, int64_t offset, int64_t &value) override {
     auto *tensor = ctx_->GetInputTensor(input);
     if (tensor == nullptr || tensor->GetAddr() == nullptr) {
       return false;
@@ -619,7 +619,7 @@ class GertContextWrapper final : public ShapeInferenceRule::Ctx {
     return true;
   }
 
-  bool SetOutputDimNum(int64_t output, int64_t dim_num) override final {
+  bool SetOutputDimNum(int64_t output, int64_t dim_num) override {
     const auto shape = ctx_->GetOutputShape(output);
     if (shape == nullptr) {
       return false;
@@ -628,7 +628,7 @@ class GertContextWrapper final : public ShapeInferenceRule::Ctx {
     return true;
   }
 
-  bool SetOutputDim(int64_t output, int64_t dim_index, int64_t dim) override final {
+  bool SetOutputDim(int64_t output, int64_t dim_index, int64_t dim) override {
     const auto shape = ctx_->GetOutputShape(output);
     if (shape == nullptr) {
       return false;
@@ -637,7 +637,7 @@ class GertContextWrapper final : public ShapeInferenceRule::Ctx {
     return true;
   }
 
-  void SetError(const char *msg) override final {
+  void SetError(const char *msg) override {
     if (msg != nullptr) {
       error_message_ << msg << std::endl;
     }

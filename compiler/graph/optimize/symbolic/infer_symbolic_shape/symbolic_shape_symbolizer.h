@@ -52,7 +52,7 @@ public:
   explicit InputRankSource(const int32_t input_data_idx)
       : input_data_idx_(input_data_idx) {}
 
-  [[nodiscard]] std::string GetSourceStr() const override final;
+  [[nodiscard]] std::string GetSourceStr() const override;
 
 private:
   int32_t input_data_idx_;  // Data的index，描述symbol来自于graph输入中第几个输入data
