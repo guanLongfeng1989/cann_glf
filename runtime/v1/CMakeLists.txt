@@ -235,7 +235,7 @@ target_include_directories(ge_executor PRIVATE
 )
 
 target_link_libraries(ge_executor PRIVATE
-    intf_pub
+    ge_intf_pub
     cce_headers
     slog_headers
     msprof_headers
@@ -305,7 +305,7 @@ target_link_options(ge_executor_shared PRIVATE
 
 target_link_libraries(ge_executor_shared
     PRIVATE
-        intf_pub
+        ge_intf_pub
         $<$<TARGET_EXISTS:cce_headers>:cce_headers>
         $<$<TARGET_EXISTS:aicpu_headers>:aicpu_headers>
         msprof_headers
@@ -386,7 +386,7 @@ target_link_options(davinci_executor PRIVATE
 
 target_link_libraries(davinci_executor
   PRIVATE
-    intf_pub
+    ge_intf_pub
     $<$<TARGET_EXISTS:cce_headers>:cce_headers>
     $<$<TARGET_EXISTS:aicpu_headers>:aicpu_headers>
     msprof_headers
@@ -483,7 +483,7 @@ target_link_options(hybrid_executor PRIVATE
 
 target_link_libraries(hybrid_executor
   PRIVATE
-    intf_pub
+    ge_intf_pub
     $<$<TARGET_EXISTS:cce_headers>:cce_headers>
     $<$<TARGET_EXISTS:aicpu_headers>:aicpu_headers>
     msprof_headers
@@ -591,7 +591,7 @@ target_include_directories(hybrid_executor_stub PRIVATE
 )
 
 target_link_libraries(hybrid_executor_stub PRIVATE
-    intf_pub
+    ge_intf_pub
     slog_headers
     msprof_headers
     mmpa_headers
