@@ -171,3 +171,23 @@ TEST_F(UTEST_DavinciModel_StreamPriority, SetStreamPriorityReturnsFailedWhenRunt
 
     model.stream_list_.clear();
 }
+
+TEST_F(UTEST_DavinciModel_StreamPriority, SetStreamPriorityIgnoresRuntimeFeatureNotSupport)
+{
+    auto acl_runtime = std::make_shared<RecordingAclRuntimeStub>(ACL_ERROR_RT_FEATURE_NOT_SUPPORT);
+    AclRuntimeStub::SetInstance(acl_runtime);
+    DavinciModel model(0, nullptr);
+    auto stream = reinterpret_cast<aclrtStream>(0x10);
+    model.stream_list_ = {stream};
+
+    EXPECT_EQ(model.SetStreamPriority(6), SUCCESS);
+
+    EXPECT_THAT(acl_runtime->streams_, ElementsAre(stream));
+    EXPECT_THAT(acl_runtime->attrs_, Each(ACL_STREAM_ATTR_PRIORITY));
+    EXPECT_THAT(acl_runtime->priorities_, Each(6));
+    int32_t priority = -1;
+    EXPECT_EQ(model.GetStreamPriority(priority), SUCCESS);
+    EXPECT_EQ(priority, 6);
+
+    model.stream_list_.clear();
+}

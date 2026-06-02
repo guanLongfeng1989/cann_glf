@@ -9340,7 +9340,9 @@ Status DavinciModel::SetStreamPriority(const int32_t priority) {
     aclrtStreamAttrValue attr_value = {};
     attr_value.streamPriority = static_cast<uint32_t>(priority);
     aclError acl_ret = aclrtSetStreamAttribute(streams[i], ACL_STREAM_ATTR_PRIORITY, &attr_value);
-    if (acl_ret != ACL_SUCCESS) {
+    if (acl_ret == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
+      GELOGW("[SetStreamPriority] aclrtSetStreamAttribute not supported, stream[%zu], ret=%d", i, acl_ret);
+    } else if (acl_ret != ACL_SUCCESS) {
       GELOGE(FAILED, "[SetStreamPriority] aclrtSetStreamAttribute failed, stream[%zu], ret=%d", i, acl_ret);
       return FAILED;
     }
@@ -9355,10 +9357,8 @@ Status DavinciModel::SetStreamPriority(const int32_t priority) {
 }
 
 Status DavinciModel::GetStreamPriority(int32_t &priority) const {
-  GELOGI("[GetStreamPriority] Getting stream priority for model_id=%u", GetModelId());
   std::lock_guard<std::mutex> lock(priority_mutex_);
   priority = priority_;
-  GELOGI("[GetStreamPriority] Success, model_id=%u, priority=%d", GetModelId(), priority);
   return SUCCESS;
 }
 
