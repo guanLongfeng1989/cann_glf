@@ -184,8 +184,13 @@ if [ -n "$pre_run_file" ]; then
     batch_matmul_count=$(grep -c "type: \"BatchMatMul" "$pre_run_file" 2>/dev/null || true)
     batch_matmul_count=${batch_matmul_count:-0}
     echo "  BatchMatMulV2节点数: $batch_matmul_count"
+    if [ "$batch_matmul_count" -eq 0 ]; then
+        echo "  ✗ 融合前图未发现BatchMatMul节点，当前模型不符合本样例验证目标"
+        exit 1
+    fi
 else
     echo "  ✗ 未找到PreRunBegin dump图"
+    exit 1
 fi
 
 # 查找RunCustomPass_AfterInferShape图（融合后）
@@ -209,9 +214,11 @@ if [ -n "$after_fusion_file" ]; then
     else
         echo ""
         echo "  ✗✗✗ 融合验证失败：未发现预期的Reshape+MatMulV2+Reshape替换"
+        exit 1
     fi
 else
     echo "  ✗ 未找到RunCustomPass_AfterInferShape dump图"
+    exit 1
 fi
 echo ""
 

@@ -8,6 +8,9 @@
 融合原理：将 A[b,m,k] @ B[k,n] 的 BatchMatMulV2 运算，通过 Reshape 展平为 [b*m,k]@[k,n] 的 MatMulV2 运算，
 再通过 Reshape 恢复为 [b,m,n] 的输出形状。
 
+本样例仅覆盖 A 为 3 维、B 为 2 维、两个输入 dtype 相同且为 float/float16/bfloat16、无 bias/offset_w、offset_x=0、transpose 属性均为 false 的教学场景。
+带 batch 维广播、bias、offset_w 或非 0 offset_x 的 BatchMatMul/BatchMatMulV2 不在本样例优化范围内。
+
 ## 目录结构
 
 ```
@@ -36,7 +39,7 @@
    - `Patterns` 定义匹配模板，用于在整图中获取与该模板相同的拓扑。
      - `pattern->CaptureTensor()` 捕获 BatchMatMul 节点，用于读取属性和输入 shape。
    - `MeetRequirements` 对模板匹配到的拓扑进行筛选。
-     - 检查输入 A 为 3 维、输入 B 为 2 维、transpose 属性为 false。
+     - 检查仅存在 x1/x2 两个有效输入，输入 A 为 3 维、输入 B 为 2 维、两个输入 dtype 相同且为浮点类型、offset_x=0、transpose 属性为 false。
    - `Replacement` 定义替换部分。
      - 构建 Reshape+MatMulV2+Reshape 替换图，根据 shape 是否动态选择 Const 或动态计算 reshape 目标 shape。
      - 使用 `InferShapeAndCheckSupport` 验证替换图正确性。
@@ -138,7 +141,7 @@
 
 3. 一键式验证（可选）
 
-   - 使用 `quick_verify.sh` 脚本可一键完成编译、ATC、dump 图检查和性能测试。脚本中的 `soc_version` 默认为 `Ascend910B1`，请根据实际环境修改脚本中 atc 命令的 `--soc_version` 参数（参考[使用 ATC 离线推理](#2-使用-atc-离线推理)中的说明）：
+   - 使用 `quick_verify.sh` 脚本可一键完成编译、ATC、dump 图检查和性能测试。脚本中的 `soc_version` 默认为 `Ascend910B3`，请根据实际环境修改脚本中 atc 命令的 `--soc_version` 参数（参考[使用 ATC 离线推理](#2-使用-atc-离线推理)中的说明）：
 
      ```
      cd data
@@ -155,6 +158,8 @@
      5. 检查 dump 图验证融合效果
      6. 运行多轮性能测试
      7. 清理所有中间文件
+
+   - 若融合前 dump 图中没有 BatchMatMul 节点，或融合后没有出现 Reshape+MatMulV2+Reshape 替换结构，脚本会直接退出失败。
 
 4. 查看运行结果
 

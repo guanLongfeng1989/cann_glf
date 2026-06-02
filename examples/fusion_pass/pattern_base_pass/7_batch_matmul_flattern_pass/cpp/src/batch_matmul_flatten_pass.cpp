@@ -28,9 +28,31 @@ using namespace ge::es;
 namespace {
 constexpr int64_t kInputADimNum = 3;  // input A dimension count: 3D tensor [b, m, k]
 constexpr int64_t kInputBDimNum = 2;  // input B dimension count: 2D tensor [k, n]
+constexpr size_t kSupportedInputNum = 2;  // only x1 and x2 are supported in this sample
+constexpr int64_t kDefaultOffsetX = 0;
 
 bool IsDynamicDim(int64_t dim) {
-    return dim < 0;
+  return dim < 0;
+}
+
+bool IsSupportedDataType(DataType data_type) {
+  return data_type == DT_FLOAT || data_type == DT_FLOAT16 || data_type == DT_BF16;
+}
+
+bool GetBoolAttrOrDefault(const GNode &node, const char *attr_name, bool default_value) {
+  bool attr_value = default_value;
+  if (node.GetAttr(attr_name, attr_value) != SUCCESS) {
+    return default_value;
+  }
+  return attr_value;
+}
+
+int64_t GetIntAttrOrDefault(const GNode &node, const char *attr_name, int64_t default_value) {
+  int64_t attr_value = default_value;
+  if (node.GetAttr(attr_name, attr_value) != SUCCESS) {
+    return default_value;
+  }
+  return attr_value;
 }
 }
 
@@ -48,7 +70,8 @@ bool IsDynamicDim(int64_t dim) {
 // |o>                                   y[b,m,n]
 // |o>-------------------------------------------
 // 融合说明：本例识别BatchMatMulV2结构，将A[b,m,k]@B[k,n]展平为[b*m,k]@[k,n]再reshape回[b,m,n]
-// 等价条件：仅在transpose_a=false且transpose_b=false时融合，数学上A[b,m,k]@B[k,n]与Reshape(A,[b*m,k])@B[k,n]+Reshape([b,m,n])等价
+// 等价条件：仅在无bias/offset、offset_x=0、transpose_a=false且transpose_b=false时融合
+// 数学上A[b,m,k]@B[k,n]与Reshape(A,[b*m,k])@B[k,n]+Reshape([b,m,n])等价
 // 控制边等价：PatternFusionPass框架自动迁移原节点控制边到替换子图，保证控制边等价
 class BatchMatmulFlattenPass : public PatternFusionPass {
  protected:
@@ -84,6 +107,11 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
     }
     GNode bmm_node = bmm_node_io.node;
 
+    if (bmm_node.GetInputsSize() != kSupportedInputNum) {
+      std::cout << "Only x1 and x2 inputs are supported, skip" << std::endl;
+      return false;
+    }
+
     TensorDesc input0_desc;
     TensorDesc input1_desc;
     if (bmm_node.GetInputDesc(0, input0_desc) != SUCCESS ||
@@ -93,6 +121,11 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
 
     ge::Shape shape0 = input0_desc.GetShape();
     ge::Shape shape1 = input1_desc.GetShape();
+
+    if (input0_desc.GetDataType() != input1_desc.GetDataType() || !IsSupportedDataType(input0_desc.GetDataType())) {
+      std::cout << "Only same float dtype inputs are supported, skip" << std::endl;
+      return false;
+    }
 
     if (shape0.GetDimNum() != kInputADimNum) {
       std::cout << "A is not 3D, skip" << std::endl;
@@ -104,17 +137,17 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
       return false;
     }
 
-    bool transpose_a = false;
-    bool transpose_b = false;
-    if (bmm_node.GetAttr("adj_x1", transpose_a) != SUCCESS) {
-      transpose_a = false;
-    }
-    if (bmm_node.GetAttr("adj_x2", transpose_b) != SUCCESS) {
-      transpose_b = false;
-    }
+    bool transpose_a = GetBoolAttrOrDefault(bmm_node, "adj_x1", false);
+    bool transpose_b = GetBoolAttrOrDefault(bmm_node, "adj_x2", false);
 
     if (transpose_a || transpose_b) {
       std::cout << "Has transpose attribute, skip" << std::endl;
+      return false;
+    }
+
+    int64_t offset_x = GetIntAttrOrDefault(bmm_node, "offset_x", kDefaultOffsetX);
+    if (offset_x != kDefaultOffsetX) {
+      std::cout << "offset_x is not 0, skip" << std::endl;
       return false;
     }
 
