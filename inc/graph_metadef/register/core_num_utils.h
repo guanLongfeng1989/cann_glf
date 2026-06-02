@@ -38,9 +38,6 @@ class CoreNumUtils {
   static graphStatus ValidateCoreNumWithOpDesc(const fe::PlatformInfo &platform_info,
                                                const ge::OpDescPtr &op_desc);
 
-  static graphStatus ValidateCoreNumWithGraph(const fe::PlatformInfo &platform_info,
-                                              const ge::ComputeGraphPtr &compute_graph);
-
   static graphStatus ValidateCoreNumWithGraph(const ge::ComputeGraphPtr &compute_graph);
 
   static graphStatus UpdateCoreCountWithOpDesc(const std::string &param_name, const std::string &op_core_num_str, int32_t soc_core_num,

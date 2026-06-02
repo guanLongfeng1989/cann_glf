@@ -125,16 +125,6 @@ graphStatus CoreNumUtils::ValidateCoreNumWithOpDesc(const fe::PlatformInfo &plat
   return GRAPH_SUCCESS;
 }
 
-graphStatus CoreNumUtils::ValidateCoreNumWithGraph(const fe::PlatformInfo &platform_info,
-                                                   const ge::ComputeGraphPtr &compute_graph) {
-  GE_ASSERT_NOTNULL(compute_graph);
-  for (const auto &node : compute_graph->GetAllNodes()) {
-    GE_ASSERT_NOTNULL(node);
-    GE_ASSERT_SUCCESS(ValidateCoreNumWithOpDesc(platform_info, node->GetOpDesc()));
-  }
-  return GRAPH_SUCCESS;
-}
-
 graphStatus CoreNumUtils::ValidateCoreNumWithGraph(const ge::ComputeGraphPtr &compute_graph) {
   GE_ASSERT_NOTNULL(compute_graph);
 

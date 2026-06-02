@@ -112,44 +112,6 @@ TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_BothAttrsOneInvalid_ReturnsE
   EXPECT_NE(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_SUCCESS);
 }
 
-// --- ValidateCoreNumWithGraph(platform_info, compute_graph) ---
-
-TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraph_NullGraph_ReturnsError) {
-  ComputeGraphPtr null_graph;
-  EXPECT_NE(CoreNumUtils::ValidateCoreNumWithGraph(platform_info_, null_graph), GRAPH_SUCCESS);
-}
-
-TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraph_EmptyGraph_ReturnsSuccess) {
-  auto graph = std::make_shared<ComputeGraph>("test_graph");
-  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithGraph(platform_info_, graph), GRAPH_SUCCESS);
-}
-
-TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraph_AllNodesValid_ReturnsSuccess) {
-  auto graph = std::make_shared<ComputeGraph>("test_graph");
-  auto op1 = std::make_shared<OpDesc>("op1", "Relu");
-  (void)ge::AttrUtils::SetStr(op1, kAiCoreNumOp, "16");
-  graph->AddNode(op1);
-
-  auto op2 = std::make_shared<OpDesc>("op2", "Add");
-  (void)ge::AttrUtils::SetStr(op2, kVectorCoreNumOp, "8");
-  graph->AddNode(op2);
-
-  auto op3 = std::make_shared<OpDesc>("op3", "Mul");
-  // no core num attrs
-  graph->AddNode(op3);
-
-  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithGraph(platform_info_, graph), GRAPH_SUCCESS);
-}
-
-TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraph_NodeOutOfRange_ReturnsError) {
-  auto graph = std::make_shared<ComputeGraph>("test_graph");
-  auto op1 = std::make_shared<OpDesc>("op1", "Relu");
-  (void)ge::AttrUtils::SetStr(op1, kAiCoreNumOp, "100");
-  graph->AddNode(op1);
-
-  EXPECT_NE(CoreNumUtils::ValidateCoreNumWithGraph(platform_info_, graph), GRAPH_SUCCESS);
-}
-
 // --- ValidateCoreNumWithOpDesc edge cases ---
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_AiCoreNumEmptyString_ReturnsError) {
