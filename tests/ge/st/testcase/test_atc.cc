@@ -2529,6 +2529,14 @@ TEST_F(AtcCommonSTest, GeFlags_param_ok04) {
   EXPECT_EQ(FLAGS_model, "model_value");
 }
 
+TEST_F(AtcCommonSTest, GeFlags_param_jit_compile_ok) {
+  char *argv[] = {"atc",
+                  "--jit_compile=2"};
+  int32_t ret = ge::flgs::ParseCommandLine(sizeof(argv) / sizeof(argv[0]), argv);
+  EXPECT_EQ(ret, 0);
+  EXPECT_EQ(ge::flgs::GetUserOptions()["jit_compile"], "2");
+}
+
 TEST_F(AtcCommonSTest, GeFlags_param_err01) {
   char *argv[] = {"atc", "--dump_mode=3"};
   int32_t ret = ge::flgs::ParseCommandLine(sizeof(argv) / sizeof(argv[0]), argv);
@@ -2555,6 +2563,12 @@ TEST_F(AtcCommonSTest, GeFlags_param_err04) {
 
 TEST_F(AtcCommonSTest, GeFlags_param_err05) {
   char *argv[] = {"atc", "--op_debug_level=3.6"};
+  int32_t ret = ge::flgs::ParseCommandLine(sizeof(argv) / sizeof(argv[0]), argv);
+  EXPECT_NE(ret, 0);
+}
+
+TEST_F(AtcCommonSTest, GeFlags_param_jit_compile_invalid) {
+  char *argv[] = {"atc", "--jit_compile=3"};
   int32_t ret = ge::flgs::ParseCommandLine(sizeof(argv) / sizeof(argv[0]), argv);
   EXPECT_NE(ret, 0);
 }

@@ -88,11 +88,6 @@ struct SrcModelAbstract {
   bool is_input_related;
   std::map<uint32_t, uint32_t> input_related_indices;
 };
-// atc没有开放jit_compile选项，默认设置为1。后续如果开放给用户，需要删掉这个逻辑
-void SetJitCompileTrue(std::map<std::string, std::string> &options) {
-  options.emplace("ge.jit_compile", "1");
-}
-
 void SetBuildGraphModeOffline(std::map<std::string, std::string> &options) {
   GELOGI("build graph mode option set value to offset");
   options[ge::OPTION_BUILD_GRAPH_MODE] = kOffline;
@@ -159,6 +154,7 @@ void SetOptionNameMap(std::map<std::string, std::string> &options) {
   option_name_map.emplace(ge::QUANT_DUMPABLE, "--quant_dumpable");
   option_name_map.emplace(ge::OO_LEVEL, "--oo_level");
   option_name_map.emplace(ge::INPUT_HINT_SHAPE, "--input_hint_shape");
+  option_name_map.emplace(ge::JIT_COMPILE, "--jit_compile");
   SetRegOptionNameMap(option_name_map);
   options.emplace(ge::OPTION_NAME_MAP, option_name_map.dump());
 }
@@ -258,6 +254,11 @@ DEFINE_string(singleop, "", "Optional; If set, generate single op model with the
 DEFINE_int32(disable_reuse_memory, 0, "Optional; If set to 1, disable reuse memory when generating if.");
 
 DEFINE_string(auto_tune_mode, "", "Optional; Set tune mode.");
+
+DEFINE_string(jit_compile, "1",
+"Optional; set jit compile mode. "
+"0: use binary first; 1(default): compile online; "
+"2: compile online for static shape and use binary for dynamic shape.");
 
 DEFINE_string(soc_version, "", "The soc version.");
 DEFINE_int32(virtual_type, 0, "Optional; enable virtualization. 0(default): disable; 1: enable");
@@ -620,6 +621,8 @@ class GFlagUtils {
         "0: disable; 1(default): enable.\n"
         "  --op_bank_path          Set the path of the custom repository generated after operator tuning with Auto "
         "Tune.\n"
+        "  --jit_compile          Set jit compile mode. 0: use binary first; 1(default): compile online; "
+        "2: compile online for static shape and use binary for dynamic shape.\n"
         "  --op_select_implmode    Set op select implmode. Support high_precision, high_performance, "
         "high_precision_for_all, high_performance_for_all. default: high_performance\n"
         "  --optypelist_for_implmode    Appoint which op to select implmode, cooperated with op_select_implmode.\n"
@@ -1647,7 +1650,7 @@ static void SetEnvForSingleOp(std::map<std::string, std::string> &options) {
   options.emplace("ge.is_weight_clip", FLAGS_is_weight_clip);
   // atc do not limit resource ever
   options.insert(std::pair<std::string, std::string>(std::string(EVALUATE_GRAPH_RESOURCE_MODE), std::to_string(1)));
-  SetJitCompileTrue(options);
+  options.emplace(ge::JIT_COMPILE, FLAGS_jit_compile);
   SetBuildGraphModeOffline(options);
   SetOptionNameMap(options);
 }
@@ -1895,6 +1898,8 @@ Status GenerateOmModel() {
     options.insert(std::pair<std::string, std::string>(std::string(INPUT_HINT_SHAPE), FLAGS_input_hint_shape));
   }
 
+  options.insert(std::pair<std::string, std::string>(ge::JIT_COMPILE, FLAGS_jit_compile));
+
   GE_ASSERT_SUCCESS(AppendOptimizationOptions(options), "Add optimization option failed");
 
   // set enable scope fusion passes
@@ -1902,8 +1907,6 @@ Status GenerateOmModel() {
 
   // set single graph compile thread option
   SetSingleCompileThread(options);
-
-  SetJitCompileTrue(options);
 
   SetBuildGraphModeOffline(options);
 
