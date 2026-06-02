@@ -18,6 +18,7 @@
 #include "graph/utils/graph_utils.h"
 #include "ge/fusion/subgraph_boundary.h"
 #include "ge/fusion/match_result.h"
+#include "graph/utils/cycle_detector.h"
 #include "graph_optimizer/fusion_common/fusion_statistic_recorder.h"
 
 namespace ge {
