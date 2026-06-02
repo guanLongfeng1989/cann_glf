@@ -17,6 +17,7 @@
 #include <map>
 #include <queue>
 #include <set>
+#include <utility>
 #include <vector>
 
 namespace minidag {
@@ -87,39 +88,70 @@ void BuildHopcroftKarpGraph(const std::map<std::shared_ptr<DAGNode>, int32_t> &n
   }
 }
 
-std::vector<std::vector<int32_t>> ConvertRoutesToTopoIndexRoutes(
-    DAGGraph &graph,
-    const std::vector<std::vector<int32_t>> &routes,
-    const std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node) {
-  auto topo_nodes = graph.GetAllNodes();
-  std::stable_sort(topo_nodes.begin(), topo_nodes.end(),
-      [](const std::shared_ptr<DAGNode> &lhs, const std::shared_ptr<DAGNode> &rhs) {
-        return lhs->GetTopoId() < rhs->GetTopoId();
-      });
-  std::map<std::shared_ptr<DAGNode>, int32_t> node_to_topo_index;
-  for (size_t idx = 0UL; idx < topo_nodes.size(); ++idx) {
-    node_to_topo_index[topo_nodes[idx]] = static_cast<int32_t>(idx);
-  }
-
+std::vector<std::vector<int32_t>> ConvertRoutesToIndexRoutes(
+    const std::vector<std::vector<int32_t>> &routes) {
   std::vector<std::vector<int32_t>> index_routes;
   for (auto &route : routes) {
     std::vector<int32_t> converted_route;
     for (auto &node_id : route) {
-      auto it = id_to_node.find(node_id);
-      if (it == id_to_node.end()) {
-        MINIDAG_LOG_WARN("Route node id %d is not found when converting route.", node_id);
-        continue;
-      }
-      auto topo_iter = node_to_topo_index.find(it->second);
-      if (topo_iter == node_to_topo_index.end()) {
-        MINIDAG_LOG_WARN("Route node id %d is not found in topo nodes when converting route.", node_id);
-        continue;
-      }
-      converted_route.push_back(topo_iter->second);
+      converted_route.push_back(node_id - 1);
     }
     index_routes.push_back(converted_route);
   }
   return index_routes;
+}
+
+std::shared_ptr<DAGGraph> BuildNonAicGraph(
+    DAGGraph &graph,
+    const std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node,
+    const std::map<std::shared_ptr<DAGNode>, int32_t> &node_to_id,
+    std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_merge_node,
+    std::map<std::shared_ptr<DAGNode>, int32_t> &merge_node_to_id) {
+  auto merge_graph = std::make_shared<DAGGraph>(graph.GetName() + "_non_aic");
+  if (merge_graph == nullptr) {
+    MINIDAG_LOG_ERROR("Create non-aic graph failed.");
+    return nullptr;
+  }
+
+  for (const auto &id_and_node : id_to_node) {
+    const auto node_id = id_and_node.first;
+    const auto &origin_node = id_and_node.second;
+    auto merge_node = merge_graph->AddNode(origin_node->GetName(), origin_node->GetType());
+    if (merge_node == nullptr) {
+      MINIDAG_LOG_ERROR("Add node %s to non-aic graph failed.", origin_node->GetName().c_str());
+      return nullptr;
+    }
+    merge_node->SetTopoId(static_cast<int64_t>(node_id - 1));
+    merge_node->SetCost(origin_node->GetCost());
+    id_to_merge_node[node_id] = merge_node;
+    merge_node_to_id[merge_node] = node_id;
+  }
+
+  std::set<std::pair<int32_t, int32_t>> added_edges;
+  for (const auto &id_and_node : id_to_node) {
+    const auto src_id = id_and_node.first;
+    const auto &src_origin_node = id_and_node.second;
+    const auto src_merge_node = id_to_merge_node[src_id];
+    for (const auto &dst_origin_node : ExtractNonAicNodeOutputs(src_origin_node)) {
+      const auto dst_iter = node_to_id.find(dst_origin_node);
+      if (dst_iter == node_to_id.end()) {
+        continue;
+      }
+      const auto dst_id = dst_iter->second;
+      if (src_id == dst_id) {
+        continue;
+      }
+      if (!added_edges.emplace(src_id, dst_id).second) {
+        continue;
+      }
+      auto ret = merge_graph->AddEdge(src_merge_node, 0, id_to_merge_node[dst_id], 0);
+      if (ret != graphStatus::SUCCESS) {
+        MINIDAG_LOG_ERROR("Add edge %d -> %d to non-aic graph failed.", src_id, dst_id);
+        return nullptr;
+      }
+    }
+  }
+  return merge_graph;
 }
 
 // 所有aic节点设置为同一stream
@@ -185,8 +217,18 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
     MINIDAG_LOG_INFO("ByPathCover found no non-aic nodes, assign aic nodes to stream %ld.", config.base_stream_id);
     return;
   }
+  std::map<int32_t, std::shared_ptr<DAGNode>> id_to_merge_node;
+  std::map<std::shared_ptr<DAGNode>, int32_t> merge_node_to_id;
+  auto merge_graph = BuildNonAicGraph(graph, id_to_node, node_to_id, id_to_merge_node, merge_node_to_id);
+  if (merge_graph == nullptr) {
+    MINIDAG_LOG_ERROR("Build non-aic graph failed, ByPathCover abort.");
+    return;
+  }
+  MINIDAG_LOG_INFO("Build non-aic graph done: nodes=%zu, edges=%zu.",
+                   merge_graph->GetNodeCount(), merge_graph->GetEdgeCount());
+
   HopcroftKarp hk(non_aic_node_num);
-  BuildHopcroftKarpGraph(node_to_id, hk, non_aic_node_num);
+  BuildHopcroftKarpGraph(merge_node_to_id, hk, non_aic_node_num);
 
   hk.MinStreamCover();
   auto routes = hk.GetRoutes();
@@ -198,11 +240,11 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   }
   double ratio = (double)max_route_node_num / non_aic_node_num;
   MINIDAG_LOG_WARN("max stream node: %d, node num: %d, ratio: %lf.", max_route_node_num, non_aic_node_num, ratio);
-  if (ratio > maxStreamRollbackThreashold) {
-    MINIDAG_LOG_WARN("Some stream nodes num exceed the threashold. Rollball to origin stream strategy.");
-    return; 
-  }
-  auto index_routes = ConvertRoutesToTopoIndexRoutes(graph, routes, id_to_node);
+  // if (ratio > maxStreamRollbackThreashold) {
+  //   MINIDAG_LOG_WARN("Some stream nodes num exceed the threashold. Rollball to origin stream strategy.");
+  //   return; 
+  // }
+  auto index_routes = ConvertRoutesToIndexRoutes(routes);
 
   std::vector<int32_t> logical_to_physical;
   const int32_t physical_stream_limit =
@@ -215,9 +257,8 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
     WeightedStreamMergeOptions options;
     options.runtime_json_path = config.runtime_json_path;
     options.physical_stream_limit = physical_stream_limit;
-    options.allow_partial_routes = true;
     WeightedStreamMerger merger(options);
-    if (merger.Merge(graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
+    if (merger.Merge(*merge_graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
       MINIDAG_LOG_ERROR("WeightedStreamMerger failed, ByPathCover abort");
       return;
     }
@@ -225,9 +266,8 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
     StreamMergeOptions options;
     options.physical_stream_limit = physical_stream_limit;
     options.strategy = config.merge_strategy;
-    options.allow_partial_routes = true;
     StreamMerger merger(options);
-    if (merger.Merge(graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
+    if (merger.Merge(*merge_graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
       MINIDAG_LOG_ERROR("StreamMerger failed, ByPathCover abort");
       return;
     }
@@ -255,10 +295,10 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   }
   ratio = (double)max_merge_stream_node_num / non_aic_node_num;
   MINIDAG_LOG_WARN("max merge stream node: %d, node num: %d, ratio: %lf.", max_merge_stream_node_num, non_aic_node_num, ratio);
-  if (ratio > mergeStreamRollbackThreashold) {
-    MINIDAG_LOG_WARN("Some merged stream nodes num exceed the threashold. Rollball to origin stream strategy.");
-    return;
-  }
+  // if (ratio > mergeStreamRollbackThreashold) {
+  //   MINIDAG_LOG_WARN("Some merged stream nodes num exceed the threashold. Rollball to origin stream strategy.");
+  //   return;
+  // }
   AssignAicStreamIds(graph, config.base_stream_id);
   config.base_stream_id++;
   AssignStreamIds(routes, logical_to_physical, id_to_node, config);
