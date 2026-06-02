@@ -1548,7 +1548,6 @@ TEST_F(UtestMain, MainImplTest_aarch64_disable_autofuse) {
   EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=false");
   AtcFileFactory::RemoveFile(AtcFileFactory::Generatefile1("", "tmp.om").c_str());
   unsetenv("AUTOFUSE_FLAGS");
-  system(("rm -rf " + opp_path).c_str());
 }
 
 // test host_env_cpu=x86_64 场景下不修改 autofuse（AUTOFUSE_FLAGS含--enable_autofuse=true应保持）
@@ -1570,7 +1569,6 @@ TEST_F(UtestMain, MainImplTest_x86_64_keep_autofuse) {
   EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=true");
   AtcFileFactory::RemoveFile(AtcFileFactory::Generatefile1("", "tmp.om").c_str());
   unsetenv("AUTOFUSE_FLAGS");
-  system(("rm -rf " + opp_path).c_str());
 }
 
 // test host_env_cpu=aarch64 但 AUTOFUSE_FLAGS 未设置时不应修改
@@ -1591,5 +1589,4 @@ TEST_F(UtestMain, MainImplTest_aarch64_autofuse_env_not_set) {
   EXPECT_NE(ret, 0);
   EXPECT_EQ(getenv("AUTOFUSE_FLAGS"), nullptr);
   AtcFileFactory::RemoveFile(AtcFileFactory::Generatefile1("", "tmp.om").c_str());
-  system(("rm -rf " + opp_path).c_str());
 }

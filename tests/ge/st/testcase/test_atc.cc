@@ -2912,9 +2912,24 @@ TEST_F(AtcCommonSTest, TestAtc_Ok_Om2) {
   };
 }
 
+static std::string ConstructOppEnvForStWithAarch64() {
+  std::string run_path = GetRunPath();
+  std::string opp_path = PathJoin(run_path.c_str(), "opp_aarch64_st");
+  ge::PathUtils::RemoveDirectories(opp_path);
+  Mkdir(opp_path.c_str());
+  std::string scene_path = opp_path + "/scene.info";
+  system(("echo 'os=linux' > " + scene_path).c_str());
+  system(("echo 'arch=x86_64 aarch64' >> " + scene_path).c_str());
+  std::string real_opp = EnvPath().GetAscendInstallPath() + "/opp";
+  system(("ln -sf " + real_opp + "/op_proto " + opp_path + "/op_proto").c_str());
+  system(("ln -sf " + real_opp + "/op_impl " + opp_path + "/op_impl").c_str());
+  return opp_path;
+}
+
 // test host_env_cpu=aarch64 自动关闭 autofuse（AUTOFUSE_FLAGS含--enable_autofuse=true）
 TEST_F(AtcCommonSTest, pb_model_generate_om_model_aarch64_disable_autofuse) {
-  mmSetEnv("ASCEND_OPP_PATH", (EnvPath().GetAscendInstallPath() + "/opp").c_str(), 1);
+  const auto opp_path = ConstructOppEnvForStWithAarch64();
+  mmSetEnv("ASCEND_OPP_PATH", opp_path.c_str(), 1);
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
   ReInitGe();
   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
@@ -2970,7 +2985,8 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_x86_64_keep_autofuse) {
 
 // test host_env_cpu=aarch64 但 AUTOFUSE_FLAGS 未设置时不应修改
 TEST_F(AtcCommonSTest, pb_model_generate_om_model_aarch64_autofuse_env_not_set) {
-  mmSetEnv("ASCEND_OPP_PATH", (EnvPath().GetAscendInstallPath() + "/opp").c_str(), 1);
+  const auto opp_path = ConstructOppEnvForStWithAarch64();
+  mmSetEnv("ASCEND_OPP_PATH", opp_path.c_str(), 1);
   unsetenv("AUTOFUSE_FLAGS");
   ReInitGe();
   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
