@@ -5,19 +5,6 @@ protobuf_generate(rts_engine_proto rts_engine_proto_c rts_engine_proto_h
                 TARGET)
 
 set(CCEC_PATH ${ASCEND_INSTALL_PATH}/tools/ccec_compiler/bin)
-set(TILING_DEPENDS "")
-set(INCLUDE_PATHS
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl/basic_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl/simt_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl/micro_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/basic_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/simit_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/micro_api
-    -I${ASCEND_INSTALL_PATH}/include/
-)
 
 set(rts_engine_source
     ${AIR_CODE_DIR}/compiler/engines/rts_engine/common/util.cpp
