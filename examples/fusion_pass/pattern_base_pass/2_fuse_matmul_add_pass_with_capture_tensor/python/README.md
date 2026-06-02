@@ -23,13 +23,14 @@ python/
 ## 前置条件
 
 - 已完成 CANN 环境变量设置，设置方式为 `source ${ASCEND_PATH}/set_env.sh`，更多指导请参考 [C++ 样例 README](../cpp/README.md) 的配置环境变量步骤
-- **run 包编译使用的 Python 版本**与执行本样例的 Python 版本一致。原因是 Python pass 相关扩展模块等与编译时 Python ABI 相关，版本不一致时可能导入失败或加载异常
+- 当前 Python 版本需要能加载 GE Python pass native artifact。`cp39` 到 `cp314` 可通过 run 包内预制 `ge_py_pass_bridge` 子 wheel 匹配；未命中预制产物时会尝试 runtime fallback codegen，不再要求必须与 run 包构建时的 Python 版本完全一致
+- 如触发 fallback codegen，当前环境还需要可用 C++ 编译器、Python 开发头 / `libpython` 与 `pybind11` 头文件
 - 可导入 GE Python 包（含 `ge.passes` 与 pass 加载链路）
 
 run 包已包含 GE Python 运行时所需的 `ge_py` wheel，本节不需要再单独安装 `ge_py-*.whl`。
 如果执行时提示缺少 `BatchMatMulV2`、`GEMM` 等 ES API，再按下文“ES API 缺失时处理（可选）”生成并加载 `es_all`。
 
-## Conda 环境示例（Python 3.11）
+## Conda 环境示例（Python 3.11，预制矩阵内）
 
 如果本机没有现成的匹配环境，可以参考下面的方式创建：
 
@@ -42,7 +43,7 @@ python -m pip install attrs decorator sympy numpy psutil scipy
 
 创建环境后，请确认：
 
-- 该环境中的 Python 版本与 run 包编译时使用的 Python 版本一致
+- 该环境的 Python 版本在 `cp39` 到 `cp314` 预制矩阵内，或已经具备 fallback codegen 所需的编译依赖
 - 再按 [C++ 样例 README](../cpp/README.md) 的配置环境变量步骤，完成环境变量设置
 - 最后按本文使用方式设置 `ASCEND_GE_PY_PASS_PATH` 并参考 C++ 样例的运行步骤
 

@@ -9,6 +9,7 @@
  */
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <dirent.h>
 #include <dlfcn.h>
 #include <sys/stat.h>
 #include <fstream>
@@ -16,6 +17,7 @@
 #include <sstream>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
 #include <vector>
 #include "common/share_graph.h"
@@ -40,6 +42,7 @@
 #include "compiler/graph/fusion/pass/pass_registry.h"
 #include "ge/fusion/pass/decompose_pass.h"
 #undef private
+#include "common/env_path.h"
 #include "compiler/graph/fusion/pass/python_pass_adapter.h"
 #include "compiler/graph/fusion/pass/python_pass_artifact_selector.h"
 #include "compiler/graph/fusion/pass/python_pass_bridge_c_api.h"
@@ -158,6 +161,98 @@ void WriteFile(const std::string &file_path, const std::string &content) {
   ASSERT_TRUE(file.is_open());
   file << content;
   file.close();
+}
+
+bool PathExists(const std::string &path) {
+  struct stat st {};
+  return stat(path.c_str(), &st) == 0;
+}
+
+bool IsDir(const std::string &path) {
+  struct stat st {};
+  return (stat(path.c_str(), &st) == 0) && S_ISDIR(st.st_mode);
+}
+
+std::vector<std::string> SplitColonList(const std::string &paths) {
+  std::vector<std::string> result;
+  size_t start = 0U;
+  while (start <= paths.size()) {
+    const auto end = paths.find(':', start);
+    result.emplace_back(paths.substr(start, end - start));
+    if (end == std::string::npos) {
+      break;
+    }
+    start = end + 1U;
+  }
+  return result;
+}
+
+bool IsExcludedEntry(const char *name, const std::vector<std::string> &excluded_names) {
+  for (const auto &excluded_name : excluded_names) {
+    if (excluded_name == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void SymlinkEntriesExcept(const std::string &source_dir, const std::string &target_relative_dir,
+                          const std::vector<std::string> &excluded_names, ScopedTempDir &temp_dir) {
+  DIR *dir = opendir(source_dir.c_str());
+  ASSERT_NE(dir, nullptr);
+  while (true) {
+    const auto *entry = readdir(dir);
+    if (entry == nullptr) {
+      break;
+    }
+    if ((strcmp(entry->d_name, ".") == 0) || (strcmp(entry->d_name, "..") == 0) ||
+        IsExcludedEntry(entry->d_name, excluded_names)) {
+      continue;
+    }
+    const std::string source_path = source_dir + "/" + entry->d_name;
+    const std::string link_relative_path = target_relative_dir + "/" + entry->d_name;
+    ASSERT_EQ(symlink(source_path.c_str(), temp_dir.FilePath(link_relative_path).c_str()), 0);
+    temp_dir.TrackFile(link_relative_path);
+  }
+  (void)closedir(dir);
+}
+
+std::string CreateGePackageOverlayWithoutPrebuiltArtifactsForUt(const std::string &source_ge_dir,
+                                                                ScopedTempDir &temp_dir) {
+  const auto overlay_python_path = temp_dir.MakeDir("fallback_py");
+  temp_dir.MakeDir("fallback_py/ge");
+  temp_dir.MakeDir("fallback_py/ge/passes");
+  SymlinkEntriesExcept(source_ge_dir, "fallback_py/ge", {"passes"}, temp_dir);
+  SymlinkEntriesExcept(source_ge_dir + "/passes", "fallback_py/ge/passes",
+                       {"python_pass_artifacts"}, temp_dir);
+  return overlay_python_path;
+}
+
+bool ContainsFileNamed(const std::string &root, const std::string &file_name) {
+  DIR *dir = opendir(root.c_str());
+  if (dir == nullptr) {
+    return false;
+  }
+  bool found = false;
+  while (!found) {
+    const auto *entry = readdir(dir);
+    if (entry == nullptr) {
+      break;
+    }
+    if ((strcmp(entry->d_name, ".") == 0) || (strcmp(entry->d_name, "..") == 0)) {
+      continue;
+    }
+    const std::string path = root + "/" + entry->d_name;
+    if (IsDir(path)) {
+      found = ContainsFileNamed(path, file_name);
+      continue;
+    }
+    if (strcmp(entry->d_name, file_name.c_str()) == 0) {
+      found = true;
+    }
+  }
+  (void)closedir(dir);
+  return found;
 }
 
 std::string ReadFile(const std::string &file_path) {
@@ -1375,9 +1470,9 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_SkipsBrokenPrebuiltCandid
 
   ScopedEnvVar scoped_python_path("PYTHONPATH", temp_dir.FilePath("site-packages"));
   auto runtime_key = ResolveRuntimeKeyForBridgeLoaderUt();
-  const auto candidates = python_pass_artifact::BuildBridgeLibraryCandidates(
-      runtime_key, "", "libge_python_pass_bridge.so", kPythonFusionPassBridgeAbiVersion);
-  ASSERT_GE(candidates.size(), 2U);
+  const auto candidates = python_pass_artifact::BuildPrebuiltBridgeLibraryCandidates(
+      runtime_key, "", kPythonFusionPassBridgeAbiVersion);
+  ASSERT_EQ(candidates.size(), 1U);
   EXPECT_EQ(candidates.front().bridge_path, python_pass_artifact::ResolveRealPath(broken_bridge_path.c_str()));
   EXPECT_EQ(candidates.front().artifact_root,
             python_pass_artifact::ResolveRealPath(temp_dir.FilePath(artifact_dir).c_str()));
@@ -1394,6 +1489,49 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_SkipsBrokenPrebuiltCandid
   EXPECT_TRUE(python_pass_bridge_loader::BuildBridgeLoadErrorSuffix(
       python_pass_bridge_loader::BridgeLoadStatus::kInvalidPath, "ignored").empty());
   EXPECT_EQ(loaded_bridge.handle, nullptr);
+}
+
+TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_GeneratesFallbackArtifactWhenPrebuiltMissing) {
+  EnsureSharedPybindPassFile();
+
+  ScopedTempDir temp_dir;
+  // const auto source_ge_dir = FindInstalledGePackageDirForUt();
+  const auto source_ge_dir = "ff";
+  // ASSERT_FALSE(source_ge_dir.empty());
+  const auto overlay_python_path = CreateGePackageOverlayWithoutPrebuiltArtifactsForUt(source_ge_dir, temp_dir);
+  ASSERT_TRUE(PathExists(overlay_python_path + "/ge/passes/runtime.py"));
+  ASSERT_FALSE(PathExists(overlay_python_path + "/ge/passes/python_pass_artifacts"));
+
+  const auto cache_root = temp_dir.MakeDir("fallback_cache");
+  const auto marker_file = GetSharedPybindMarkerFilePath();
+  (void)remove(marker_file.c_str());
+
+  ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
+  ScopedEnvVar scoped_python_path("PYTHONPATH", overlay_python_path);
+  ScopedEnvVar scoped_ascend_cache(python_pass_artifact::kAscendCachePathEnvName, cache_root);
+
+
+  auto ascend_install_path = EnvPath().GetAscendInstallPath();
+  char old_ld_path_env[MMPA_MAX_PATH] = {'\0'};
+  (void)mmGetEnv("LD_LIBRARY_PATH", old_ld_path_env, MMPA_MAX_PATH);
+  setenv("LD_LIBRARY_PATH", (ascend_install_path + "/lib64").c_str(), 1);
+
+
+  ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  EXPECT_TRUE(ContainsFileNamed(cache_root + "/" + python_pass_artifact::kPythonPassCacheDirName,
+                                "manifest.json"));
+  EXPECT_TRUE(ContainsFileNamed(cache_root + "/" + python_pass_artifact::kPythonPassCacheDirName,
+                                "libge_python_pass_bridge.so"));
+  EXPECT_TRUE(ContainsFileNamed(cache_root + "/" + python_pass_artifact::kPythonPassCacheDirName,
+                                "_ge_pass_native.so"));
+
+  auto target_compute_graph = gert::ShareGraph::BuildSingleNodeGraph();
+  const auto expected_graph_name = target_compute_graph->GetName();
+  FusionPassExecutor pass_executor;
+  EXPECT_EQ(pass_executor.RunPasses(target_compute_graph, CustomPassStage::kAfterInferShape), SUCCESS);
+  EXPECT_EQ(ReadFile(marker_file), expected_graph_name + "|PythonPybindBridgePass");
+
+  mmSetEnv("LD_LIBRARY_PATH", old_ld_path_env, 1);
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_ConfiguredNativeModulePathFailures) {
@@ -1501,6 +1639,12 @@ TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunSuccess) {
   const auto &marker_file = GetSharedPybindMarkerFilePath();
   (void)remove(marker_file.c_str());
 
+
+  auto ascend_install_path = EnvPath().GetAscendInstallPath();
+  // char old_ld_path_env[MMPA_MAX_PATH] = {'\0'};
+  // (void)mmGetEnv("LD_LIBRARY_PATH", old_ld_path_env, MMPA_MAX_PATH);
+  // setenv("LD_LIBRARY_PATH", (ascend_install_path + "/lib64").c_str(), 1);
+
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
 
@@ -1510,6 +1654,7 @@ TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunSuccess) {
   EXPECT_EQ(pass_executor.RunPasses(target_compute_graph, CustomPassStage::kAfterInferShape), SUCCESS);
   EXPECT_EQ(pass_executor.RunPasses(target_compute_graph, CustomPassStage::kAfterInferShape), SUCCESS);
   EXPECT_EQ(ReadFile(marker_file), expected_graph_name + "|PythonPybindBridgePass");
+  // mmSetEnv("LD_LIBRARY_PATH", old_ld_path_env, 1);
 }
 
 TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunFailedOnPythonException) {
