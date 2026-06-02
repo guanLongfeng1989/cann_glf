@@ -107,22 +107,18 @@ bool GraphFuseInspectorUtils::CanFuse(const std::vector<GNode> &nodes_before_fus
   return true;
 }
 
-Status GraphFuseInspectorUtils::ReportFuse(const std::vector<GNode> &nodes_before_fuse,
-                                           const std::vector<GNode> &nodes_after_fuse,
-                                           CustomPassContext &ctx) {
+Status GraphFuseInspectorUtils::ReportFuse(const std::vector<GNode> &nodes_before_fuse,const std::vector<GNode> &nodes_after_fuse,CustomPassContext &ctx) {
   std::string error_msg;
   std::vector<NodePtr> before_nodes;
   if (!ConvertGNodes(nodes_before_fuse, before_nodes, error_msg)) {
     GELOGW("%s", error_msg.c_str());
     return FAILED;
   }
-
   ComputeGraphPtr owner_graph = nullptr;
   if (!CheckOwnerGraph(before_nodes, owner_graph, error_msg)) {
     GELOGW("%s", error_msg.c_str());
     return FAILED;
   }
-
   std::vector<NodePtr> after_nodes;
   if (!nodes_after_fuse.empty() && !ConvertGNodes(nodes_after_fuse, after_nodes, error_msg)) {
     GELOGW("%s", error_msg.c_str());
@@ -143,13 +139,11 @@ Status GraphFuseInspectorUtils::ReportFuse(const std::vector<GNode> &nodes_befor
   const auto *pass_name_cstr = pass_name.GetString();
   const std::string pass_name_str = (pass_name_cstr == nullptr) ? "" : pass_name_cstr;
   if (pass_name_str.empty()) {
-    GELOGW("pass name in custom pass context is empty");
     return FAILED;
   }
   if (!MarkPassNameOnReplacementNodes(before_nodes, after_nodes, pass_name_str)) {
     return FAILED;
   }
-
   auto detector = FusionUtils::GetOrCreateCycleDetector(owner_graph);
   GE_ASSERT_NOTNULL(detector);
   const auto filtered_after_nodes = FilterDetectorNodes(after_nodes);
@@ -161,12 +155,7 @@ Status GraphFuseInspectorUtils::ReportFuse(const std::vector<GNode> &nodes_befor
   } else {
     return FusionUtils::ReCreateCycleDetector(owner_graph);
   }
-
-  FusionUtils::RecordFusionStatistic(owner_graph->GetSessionID(),
-                                     std::to_string(owner_graph->GetGraphID()),
-                                     pass_name_str,
-                                     1,
-                                     1);
+  FusionUtils::RecordFusionStatistic(owner_graph->GetSessionID(), std::to_string(owner_graph->GetGraphID()), pass_name_str,1,1);
   return SUCCESS;
 }
 }  // namespace fusion
