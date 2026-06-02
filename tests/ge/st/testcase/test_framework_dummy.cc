@@ -386,7 +386,8 @@ TEST_F(FrameworkTest, BuildModelWithValidCoreNum_Success) {
     CHAIN(NODE("data2", DATA)->NODE("add"));
   };
 
-  auto compute_graph = ToComputeGraph(g1);
+  auto graph = ToGeGraph(g1);
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
   ASSERT_NE(compute_graph, nullptr);
   auto add_node = compute_graph->FindNode("add");
   ASSERT_NE(add_node, nullptr);
@@ -394,7 +395,7 @@ TEST_F(FrameworkTest, BuildModelWithValidCoreNum_Success) {
 
   map<AscendString, AscendString> options;
   Session session(options);
-  session.AddGraph(1, ToGeGraph(g1), options);
+  session.AddGraph(1, graph, options);
   std::vector<InputTensorInfo> inputs;
   auto ret = session.BuildGraph(1, inputs);
   EXPECT_EQ(ret, SUCCESS);
@@ -416,7 +417,8 @@ TEST_F(FrameworkTest, BuildModelWithInvalidCoreNum_Fail) {
     CHAIN(NODE("data2", DATA)->NODE("add"));
   };
 
-  auto compute_graph = ToComputeGraph(g1);
+  auto graph = ToGeGraph(g1);
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
   ASSERT_NE(compute_graph, nullptr);
   auto add_node = compute_graph->FindNode("add");
   ASSERT_NE(add_node, nullptr);
@@ -424,7 +426,7 @@ TEST_F(FrameworkTest, BuildModelWithInvalidCoreNum_Fail) {
 
   map<AscendString, AscendString> options;
   Session session(options);
-  session.AddGraph(1, ToGeGraph(g1), options);
+  session.AddGraph(1, graph, options);
   std::vector<InputTensorInfo> inputs;
   auto ret = session.BuildGraph(1, inputs);
   EXPECT_NE(ret, SUCCESS);
@@ -446,7 +448,8 @@ TEST_F(FrameworkTest, BuildModelWithInvalidVectorCoreNum_Fail) {
     CHAIN(NODE("data2", DATA)->NODE("add"));
   };
 
-  auto compute_graph = ToComputeGraph(g1);
+  auto graph = ToGeGraph(g1);
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
   ASSERT_NE(compute_graph, nullptr);
   auto add_node = compute_graph->FindNode("add");
   ASSERT_NE(add_node, nullptr);
@@ -454,7 +457,7 @@ TEST_F(FrameworkTest, BuildModelWithInvalidVectorCoreNum_Fail) {
 
   map<AscendString, AscendString> options;
   Session session(options);
-  session.AddGraph(1, ToGeGraph(g1), options);
+  session.AddGraph(1, graph, options);
   std::vector<InputTensorInfo> inputs;
   auto ret = session.BuildGraph(1, inputs);
   EXPECT_NE(ret, SUCCESS);
