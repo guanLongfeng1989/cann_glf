@@ -16,8 +16,6 @@
 #include <memory>
 #include <string>
 
-#include "framework/common/fmk_error_codes.h"
-#include "framework/common/fmk_types.h"
 #include "framework/common/op_types.h"
 #include "register/register_types.h"
 

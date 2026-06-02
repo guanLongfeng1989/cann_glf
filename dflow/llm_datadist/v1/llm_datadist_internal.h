@@ -12,7 +12,6 @@
 #define AIR_RUNTIME_LLM_ENGINE_INC_LLM_DATADIST_INTERNAL_H
 
 #include "ge/ge_ir_build.h"
-#include "llm_datadist/llm_engine_types.h"
 #include "llm_datadist/llm_error_codes.h"
 #include "common/llm_inner_types.h"
 #include "common/common.h"

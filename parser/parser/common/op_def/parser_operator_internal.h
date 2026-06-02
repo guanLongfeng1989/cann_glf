@@ -14,7 +14,6 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-#include "framework/common/fmk_types.h"
 #include "common/tuple.h"
 #include "graph/ge_tensor.h"
 #include "proto/om.pb.h"
