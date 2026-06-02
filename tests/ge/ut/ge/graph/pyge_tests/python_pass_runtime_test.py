@@ -152,7 +152,13 @@ def test_run_fallback_codegen_publishes_artifact_and_cleans_work_dir(tmp_path, m
             library=tmp_path / "libpython.so",
             pybind_include=tmp_path / "pybind11",
         )
-        return runtime._CompiledArtifactSet(bridge_path, native_path, python_info)
+        return runtime._CompiledArtifactSet(
+            artifact_paths={
+                "libge_python_pass_bridge.so": bridge_path,
+                "_ge_pass_native.so": native_path,
+            },
+            python_info=python_info,
+        )
 
     monkeypatch.setattr(runtime, "_compile_artifact_set", fake_compile_artifact_set)
 
