@@ -988,14 +988,12 @@ void *aclGetTensorDescAddress(const aclTensorDesc *desc)
     return aclGetTensorDescAddressImplOm2(desc);
 }
 
-aclError aclmdlSetAttr(uint32_t modelId, aclmdlAttr attr,
-                       aclmdlAttrValue_t *attrValue)
+aclError aclmdlSetAttr(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
 {
     return aclmdlSetAttrImpl(modelId, attr, attrValue);
 }
 
-aclError aclmdlGetAttr(uint32_t modelId, aclmdlAttr attr,
-                       aclmdlAttrValue_t *attrValue)
+aclError aclmdlGetAttr(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
 {
     return aclmdlGetAttrImpl(modelId, attr, attrValue);
 }
