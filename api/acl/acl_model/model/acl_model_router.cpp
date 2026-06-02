@@ -23,8 +23,8 @@ extern "C" {
 
 aclError AclIsOm2ModelByDesc(const aclmdlDesc *modelDesc, bool *isOm2)
 {
-    if (modelDesc == nullptr || isOm2 == nullptr) {
-        ACL_LOG_ERROR("modelDesc or isOm2 is nullptr");
+    if (modelDesc == nullptr) {
+        ACL_LOG_ERROR("modelDesc is nullptr");
         return ACL_ERROR_INVALID_PARAM;
     }
     *isOm2 = acl::AclResourceManagerOm2::GetInstance().IsOm2ModelById(modelDesc->modelId);
@@ -33,18 +33,14 @@ aclError AclIsOm2ModelByDesc(const aclmdlDesc *modelDesc, bool *isOm2)
 
 aclError AclIsOm2ModelById(uint32_t modelId, bool *isOm2)
 {
-    if (isOm2 == nullptr) {
-        ACL_LOG_ERROR("isOm2 is nullptr");
-        return ACL_ERROR_INVALID_PARAM;
-    }
     *isOm2 = acl::AclResourceManagerOm2::GetInstance().IsOm2ModelById(modelId);
     return ACL_ERROR_NONE;
 }
 
 aclError AclIsOm2ModelByPath(const char *modelPath, bool *isOm2)
 {
-    if (modelPath == nullptr || isOm2 == nullptr) {
-        ACL_LOG_ERROR("modelPath or isOm2 is nullptr");
+    if (modelPath == nullptr) {
+        ACL_LOG_ERROR("modelPath is nullptr");
         return ACL_ERROR_INVALID_PARAM;
     }
     ge::Status ret = gert::IsOm2Model(modelPath, *isOm2);
@@ -58,8 +54,8 @@ aclError AclIsOm2ModelByPath(const char *modelPath, bool *isOm2)
 
 aclError AclIsOm2ModelByData(const void *modelData, size_t modelSize, bool *isOm2)
 {
-    if (modelData == nullptr || modelSize == 0 || isOm2 == nullptr) {
-        ACL_LOG_ERROR("modelData is nullptr or modelSize is 0 or isOm2 is nullptr");
+    if (modelData == nullptr || modelSize == 0) {
+        ACL_LOG_ERROR("modelData is nullptr or modelSize is 0");
         return ACL_ERROR_INVALID_PARAM;
     }
     ge::Status ret = gert::IsOm2Model(modelData, modelSize, *isOm2);
@@ -73,8 +69,8 @@ aclError AclIsOm2ModelByData(const void *modelData, size_t modelSize, bool *isOm
 
 aclError AclIsOm2ModelByConfig(const aclmdlConfigHandle *handle, bool *isOm2)
 {
-    if (handle == nullptr || isOm2 == nullptr) {
-        ACL_LOG_ERROR("config handle or isOm2 is null");
+    if (handle == nullptr) {
+        ACL_LOG_ERROR("config handle is null");
         return ACL_ERROR_INVALID_PARAM;
     }
 
@@ -108,10 +104,6 @@ aclError AclIsOm2ModelByConfig(const aclmdlConfigHandle *handle, bool *isOm2)
 
 aclError AclIsOm2BundleById(uint32_t bundleId, bool *isOm2)
 {
-    if (isOm2 == nullptr) {
-        ACL_LOG_ERROR("isOm2 is nullptr");
-        return ACL_ERROR_INVALID_PARAM;
-    }
     *isOm2 = acl::AclResourceManagerOm2::GetInstance().IsOm2BundleById(bundleId);
     return ACL_ERROR_NONE;
 }
