@@ -11,7 +11,7 @@
 #ifndef INC_REGISTER_AMCT_REGISTRY_H_
 #define INC_REGISTER_AMCT_REGISTRY_H_
 
-#include "register/amct_interface.h"
+#include "amct_interface.h"
 #include <memory>
 
 namespace ge {
