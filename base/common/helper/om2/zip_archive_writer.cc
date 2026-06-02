@@ -162,7 +162,7 @@ uLong ZCALLBACK MemWriteFileFunc(voidpf opaque, voidpf stream, const void *buf, 
     mem_file->error = kMemZipError;
     return 0;
   }
-  uint64_t new_size = mem_file->position + size;
+  const uint64_t new_size = mem_file->position + size;
   if (new_size > mem_file->capacity) {
     if (MemGrow(mem_file, new_size) != kMemZipOk) {
       GELOGE(FAILED, "[MEMZIP] Failed to expand memory capacity[%zu bytes]", new_size);
@@ -405,7 +405,7 @@ std::vector<std::string> SimpleZipArchiveReader::ListFiles() const {
     GE_ASSERT_TRUE(uz_ret == UNZ_OK, "Failed to get the current file information, ret = %d", uz_ret);
     const std::string file_name(name_buff.data());
     if (!file_name.empty() && file_name.back() != '/') {
-      file_list.emplace_back(file_name);
+      (void)file_list.emplace_back(file_name);
     }
     uz_ret = unzGoToNextFile(zip_handle_);
   } while (uz_ret == UNZ_OK);
@@ -476,13 +476,13 @@ bool ZipArchiveWriter::WriteFile(const std::string &entry_name, const std::strin
 
   std::ifstream fin(src_file_path, std::ios::binary);
   GE_ASSERT_TRUE(fin.is_open(), "Failed to open file [%s]", src_file_path.c_str());
-  fin.seekg(0, std::ios::end);
+  (void)fin.seekg(0, std::ios::end);
   const auto file_size = fin.tellg();
-  fin.seekg(0, std::ios::beg);
+  (void)fin.seekg(0, std::ios::beg);
 
   zip_fileinfo file_info{};
-  const auto compression_method = compress ? Z_DEFLATED : Z_BINARY;
-  const auto compression_level = compress ? Z_DEFAULT_COMPRESSION : Z_NO_COMPRESSION;
+  const int compression_method = compress ? Z_DEFLATED : Z_BINARY;
+  const int compression_level = compress ? Z_DEFAULT_COMPRESSION : Z_NO_COMPRESSION;
   auto ret = zipOpenNewFileInZip64(zip_handle_, arc_name_with_prefix.c_str(), &file_info, nullptr, 0, nullptr, 0,
                                    nullptr, compression_method, compression_level, 1);
   GE_ASSERT_TRUE(ret == ZIP_OK, "Failed to open zip entry [%s], ret = %d", arc_name_with_prefix.c_str(), ret);
@@ -492,8 +492,8 @@ bool ZipArchiveWriter::WriteFile(const std::string &entry_name, const std::strin
   auto remaining = static_cast<int64_t>(file_size);
   while (remaining > 0) {
     const int64_t chunk = remaining > kBufSize ? kBufSize : remaining;
-    fin.read(buffer.data(), chunk);
-    auto read_bytes = fin.gcount();
+    (void)fin.read(buffer.data(), chunk);
+    const auto read_bytes = fin.gcount();
     GE_ASSERT_TRUE(read_bytes == chunk, "Failed to read from file [%s], expected = %zu bytes, bytes_read = %zu bytes",
                    src_file_path.c_str(), chunk, read_bytes);
 
@@ -503,7 +503,7 @@ bool ZipArchiveWriter::WriteFile(const std::string &entry_name, const std::strin
     remaining -= chunk;
   }
   GELOGI("Successfully written [%s] to archive, file_size = %zu bytes", src_file_path.c_str(), file_size);
-  files_written_.insert(arc_name_with_prefix);
+  (void)files_written_.insert(arc_name_with_prefix);
   return true;
 }
 
@@ -520,8 +520,8 @@ bool ZipArchiveWriter::WriteBytes(const std::string &entry_name, const void *dat
   }
 
   zip_fileinfo file_info{};
-  const auto compression_method = compress ? Z_DEFLATED : Z_BINARY;
-  const auto compression_level = compress ? Z_DEFAULT_COMPRESSION : Z_NO_COMPRESSION;
+  const int compression_method = compress ? Z_DEFLATED : Z_BINARY;
+  const int compression_level = compress ? Z_DEFAULT_COMPRESSION : Z_NO_COMPRESSION;
   auto ret = zipOpenNewFileInZip64(zip_handle_, arc_name_with_prefix.c_str(), &file_info, nullptr, 0, nullptr, 0,
                                    nullptr, compression_method, compression_level, 1);
   GE_ASSERT_TRUE(ret == ZIP_OK, "Failed to open file [%s] in zip, ret = %d", arc_name_with_prefix.c_str(), ret);
@@ -530,7 +530,7 @@ bool ZipArchiveWriter::WriteBytes(const std::string &entry_name, const void *dat
   auto pdata = static_cast<const uint8_t *>(data);
   size_t remaining = data_size;
   while (remaining > 0) {
-    const auto chunk = remaining > kMaxWriteSize ? kMaxWriteSize : static_cast<uint32_t>(remaining);
+    const uint32_t chunk = remaining > kMaxWriteSize ? kMaxWriteSize : static_cast<uint32_t>(remaining);
 
     ret = zipWriteInFileInZip(zip_handle_, pdata, chunk);
     GE_ASSERT_TRUE(ret == ZIP_OK, "zipWriteInFileInZip failed for [%s], ret = %d, bytes_left = %zu bytes",
@@ -541,7 +541,7 @@ bool ZipArchiveWriter::WriteBytes(const std::string &entry_name, const void *dat
   }
 
   GELOGI("Successfully written [%s] to archive, data_size = %zu bytes", entry_name.c_str(), data_size);
-  files_written_.insert(arc_name_with_prefix);
+  (void)files_written_.insert(arc_name_with_prefix);
   return true;
 }
 

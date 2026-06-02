@@ -87,7 +87,7 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
   static std::vector<Arg> ConvertToArgs(const std::vector<int64_t> &values) {
     std::vector<Arg> args;
     args.reserve(values.size());
-    for (const auto value : values) {
+    for (const int64_t value : values) {
       args.emplace_back(value);
     }
     return args;

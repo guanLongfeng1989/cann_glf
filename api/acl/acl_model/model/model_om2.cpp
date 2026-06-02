@@ -139,7 +139,7 @@ aclError Om2GetModelTensorDesc(std::vector<ge::Om2TensorDesc>& inputDesc, std::v
                                const std::shared_ptr<gert::Om2ModelExecutor>& executor,
                                const aclmdlDataset* const input, const aclmdlDataset* const output,
                                const uint32_t modelId) {
-    ge::Status getDescRet = executor->GetModelDescInfo(inputDesc, outputDesc);
+    const ge::Status getDescRet = executor->GetModelDescInfo(inputDesc, outputDesc);
     if (getDescRet != ge::SUCCESS) {
         ACL_LOG_ERROR("[Get][ModelDesc]Get model desc info failed, ge result[%u], modelId[%u]", getDescRet, modelId);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(getDescRet));

@@ -53,7 +53,7 @@ class SimpleZipArchiveReader {
   ReadonlyByteBuffer ExtractToMem(const std::string &entry_name, size_t &buffer_size) const;
 
  private:
-  SimpleZipMemoryFileReadonly mem_file_{};
+  SimpleZipMemoryFileReadonly mem_file_;
   unzFile zip_handle_ = nullptr;
 };
 

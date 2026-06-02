@@ -45,7 +45,7 @@ std::string FormatOm2Path(const char *fmt, Args... args) {
     return "";
   }
 
-  std::vector<char> buf(len + 1, '\0');
+  std::vector<char> buf(static_cast<size_t>(len + 1), '\0');
   if (snprintf_s(buf.data(), buf.size(), buf.size() - 1, fmt, args...) < 0) {
     return "";
   }

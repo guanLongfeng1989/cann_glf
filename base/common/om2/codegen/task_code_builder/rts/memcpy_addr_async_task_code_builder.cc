@@ -145,7 +145,7 @@ Status MemcpyAddrAsyncTaskCodeBuilder::BuildOrderedArgs(TaskSemanticContributeCo
   entry_.host_offset = *context.next_host_args_offset;
   args_table_entry_ = &entry_;
   ++(*context.next_args_table_index);
-  *context.next_host_args_offset += Om2ModelUtils::ArgsSizeAlign8(entry_.args_size);
+  *context.next_host_args_offset += Om2ModelUtils::ArgsSizeAlign8(static_cast<uint64_t>(entry_.args_size));
   return SUCCESS;
 }
 
@@ -158,7 +158,7 @@ Status MemcpyAddrAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> 
   const std::string ioaddr_var_name = "op" + std::to_string(header_.op_index) +
                                       "_iow_addr" + std::to_string(internal_index_);
   auto ioaddr_var = ast_.Var("std::vector<uint64_t>", ioaddr_var_name);
-  items.emplace_back(ast_.VarDecl(ioaddr_var, FlattenHostArgs(args_vars)));
+  (void)items.emplace_back(ast_.VarDecl(ioaddr_var, FlattenHostArgs(args_vars)));
   items.push_back(ChkStatus(ast_.Call("KernelMemcpyAddrAsyncDistribute", {
       ast_.Str(header_.op_name),
       ast_.Call("ValueToPtr", {ast_.Call("PtrToValue",
@@ -213,7 +213,7 @@ void MemcpyAddrAsyncTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &it
     } else {
       GELOGI("[OM2][CollectIoAddrVars] [%zu] reusing upstream: symbol=%s", i, semantic.symbol_hint.c_str());
     }
-    args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
+    (void)args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
   }
 }
 

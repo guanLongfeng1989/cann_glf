@@ -49,8 +49,8 @@ Status CreateMemFdFile(const std::string &name, const std::string &data, MemFdFi
   if (!data.empty()) {
     const auto write_count = mmWrite(file.fd, const_cast<char_t *>(data.data()), data.size());
     GE_ASSERT_TRUE(write_count == static_cast<int64_t>(data.size()),
-                   "[OM2] Failed to write memfd %s, expected=%zu, actual=%" PRId64, name.c_str(), data.size(),
-                   static_cast<int64_t>(write_count));
+                   "[OM2] Failed to write memfd %s, expected=%zu, actual=%" PRId64, name.c_str(),
+                   static_cast<int64_t>(data.size()), static_cast<int64_t>(write_count));
   }
   (void)lseek(file.fd, 0, SEEK_SET);
   file.file_name = name;
@@ -142,7 +142,7 @@ Status ReplaceMakefileVariable(std::string &makefile_data, const std::string &va
       const size_t value_begin = line_begin + variable_prefix.size();
       const size_t replace_end = FindMakefileVariableReplaceEnd(makefile_data, line_begin);
       const size_t value_size = (replace_end == std::string::npos) ? std::string::npos : (replace_end - value_begin);
-      makefile_data.replace(value_begin, value_size, " " + value);
+      (void)makefile_data.replace(value_begin, value_size, " " + value);
       return SUCCESS;
     }
     if (line_end == std::string::npos) {
