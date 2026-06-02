@@ -19,9 +19,6 @@ class HostCpuContext {
  public:
   HostCpuContext() = default;
   ~HostCpuContext() = default;
- private:
-  class Impl;
-  Impl *impl_;
 };
 } // namespace ge
 
