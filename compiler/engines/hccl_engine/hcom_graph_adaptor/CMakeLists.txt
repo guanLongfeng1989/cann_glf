@@ -186,6 +186,7 @@ if(BUILD_OPEN_PROJECT)
 
     #hcom_graph_adaptor依赖的so,链接选项
     target_link_libraries(hcom_graph_adaptor PRIVATE
+        hccl_headers
         -Wl,--no-as-needed
         c_sec
         runtime
@@ -206,6 +207,7 @@ if(BUILD_OPEN_PROJECT)
 
     #hcom_executor依赖的so,链接选项
     target_link_libraries(hcom_executor PRIVATE
+        hccl_headers
         -Wl,--no-as-needed
         c_sec
         runtime
@@ -224,6 +226,7 @@ if(BUILD_OPEN_PROJECT)
 
     #hcom_opskernel_builder依赖的so,链接选项
     target_link_libraries(hcom_opskernel_builder PRIVATE
+        hccl_headers
         -Wl,--no-as-needed
         c_sec
         runtime
@@ -242,6 +245,7 @@ if(BUILD_OPEN_PROJECT)
 
     #hcom_gradtune_opskernel_builder依赖的so,链接选项
     target_link_libraries(hcom_gradtune_opskernel_builder PRIVATE
+        hccl_headers
         -Wl,--no-as-needed
         c_sec
         runtime

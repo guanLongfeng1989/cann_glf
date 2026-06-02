@@ -358,8 +358,8 @@ set(STUB_HEADER_LIST
 
 if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     list(APPEND STUB_HEADER_LIST
-        ${METADEF_GRPAH_INC_PATH}/ascend_string.h
-        ${METADEF_GRPAH_INC_PATH}/types.h
+        ${METADEF_INC_PATH}/graph/ascend_string.h
+        ${METADEF_INC_PATH}/graph/types.h
     )
 else ()
     list(APPEND STUB_HEADER_LIST
@@ -378,7 +378,7 @@ if (NOT "${PRODUCT}" STREQUAL "ascend031")
     )
     if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
         list(APPEND STUB_HEADER_LIST
-            ${METADEF_GRPAH_INC_PATH}/tensor.h
+            ${METADEF_INC_PATH}/graph/tensor.h
         )
     else ()
         list(APPEND STUB_HEADER_LIST
