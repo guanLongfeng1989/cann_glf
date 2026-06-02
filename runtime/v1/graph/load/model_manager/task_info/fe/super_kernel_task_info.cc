@@ -871,8 +871,12 @@ Status SuperKernelV2TaskInfo::AssembleIoByArgsFormat() {
           }
           break;
         }
-        case AddrType::TILING:
         case AddrType::CUSTOM_VALUE: {
+          l0_dump_list_.push_back(std::numeric_limits<uint64_t>::max());
+          AppendIoAddr(*reinterpret_cast<const uint64_t *>(arg_format.reserved), kAbsoluteMemType);
+          break;
+        }
+        case AddrType::TILING: {
           GELOGE(FAILED, "super kernel no support args format add type %d", arg_format.addr_type);
           return FAILED;
         }
