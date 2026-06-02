@@ -1756,6 +1756,8 @@ Status GenerateOmModel() {
     return FAILED;
   }
   SetDefaultHostEnvOsAndHostEnvCpu(FLAGS_host_env_os, FLAGS_host_env_cpu);
+  // aarch64场景下自动关闭autofuse，避免编译出的om包含autofuse功能
+  DisableAutofuseForAarch64(FLAGS_host_env_cpu);
   Status ret = GFlagUtils::CheckFlags();
   GE_CHK_BOOL_EXEC(ret == SUCCESS, return FAILED,
                    "[Check][Flags] failed! Please check whether some atc params that include semicolons[;] use double "

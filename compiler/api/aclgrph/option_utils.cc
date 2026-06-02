@@ -1821,6 +1821,32 @@ bool EnableSliceSchedule() {
   return kSliceSheduleEnable;
 }
 
+void DisableAutofuseForAarch64(const std::string &host_env_cpu) {
+  // 非aarch64架构，无需处理
+  if (host_env_cpu.find("aarch64") == std::string::npos) {
+    return;
+  }
+  // 读取AUTOFUSE_FLAGS环境变量
+  const char_t *existing_flags = nullptr;
+  MM_SYS_GET_ENV(MM_ENV_AUTOFUSE_FLAGS, existing_flags);
+  if (existing_flags == nullptr) {
+    return;
+  }
+  std::string flags_str(existing_flags);
+  // 仅当用户显式设置了--enable_autofuse=true时，才替换为false
+  const size_t pos = flags_str.find("--enable_autofuse=true");
+  if (pos == std::string::npos) {
+    return;
+  }
+  flags_str.replace(pos, strlen("--enable_autofuse=true"), "--enable_autofuse=false");
+  GELOGI("Target cpu is aarch64, change AUTOFUSE_FLAGS from %s to %s", existing_flags, flags_str.c_str());
+  const auto set_ret = mmSetEnv(const_cast<char *>("AUTOFUSE_FLAGS"),
+                                const_cast<char *>(flags_str.c_str()), 1);
+  if (set_ret != 0) {
+    GELOGW("Failed to set AUTOFUSE_FLAGS for aarch64, set_ret=%d", set_ret);
+  }
+}
+
 namespace {
 const std::set<std::string> kUnsupportedOpList = {
     "Switch",

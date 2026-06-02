@@ -368,7 +368,6 @@ TEST_F(AutofuseNodeST, BinFileBufferInheritedAfterUnfoldForLowering) {
   ASSERT_TRUE(autofuse_ret.result.IsSuccess());
 
   gert::GlobalDumper::GetInstance()->SetEnableFlags(0UL);
-  graph->DelExtAttr("bin_file_buffer");
 }
 }
 }
