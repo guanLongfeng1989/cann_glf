@@ -2913,16 +2913,19 @@ TEST_F(AtcCommonSTest, TestAtc_Ok_Om2) {
 }
 
 static std::string ConstructOppEnvForStWithAarch64() {
-  std::string run_path = GetRunPath();
-  std::string opp_path = PathJoin(run_path.c_str(), "opp_aarch64_st");
+  std::string model_path = GetModelPath();
+  model_path = model_path.substr(0, model_path.rfind('/'));
+  model_path = model_path.substr(0, model_path.rfind('/'));
+  model_path = model_path.substr(0, model_path.rfind('/') + 1);
+  std::string st_opp = model_path + "opp/";
+  std::string opp_path = PathJoin(GetRunPath().c_str(), "opp_aarch64_st");
   ge::PathUtils::RemoveDirectories(opp_path);
   Mkdir(opp_path.c_str());
   std::string scene_path = opp_path + "/scene.info";
   system(("echo 'os=linux' > " + scene_path).c_str());
   system(("echo 'arch=x86_64 aarch64' >> " + scene_path).c_str());
-  std::string real_opp = EnvPath().GetAscendInstallPath() + "/opp";
-  system(("ln -sf " + real_opp + "/op_proto " + opp_path + "/op_proto").c_str());
-  system(("ln -sf " + real_opp + "/op_impl " + opp_path + "/op_impl").c_str());
+  system(("ln -sf " + st_opp + "op_proto " + opp_path + "/op_proto").c_str());
+  system(("ln -sf " + st_opp + "op_impl " + opp_path + "/op_impl").c_str());
   return opp_path;
 }
 
@@ -2950,9 +2953,9 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_aarch64_disable_autofuse) {
   auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
   EXPECT_EQ(ret, 0);
   EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=false");
-  ReInitGe();
   unsetenv("AUTOFUSE_FLAGS");
-  unsetenv("ASCEND_OPP_PATH");
+  GeRunningEnvFaker::SetEnvForOfflineSoPack();
+  ReInitGe();
 }
 
 // test host_env_cpu=x86_64 不修改 autofuse（AUTOFUSE_FLAGS含--enable_autofuse=true应保持）
@@ -3007,7 +3010,8 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_aarch64_autofuse_env_not_set) 
   auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
   EXPECT_EQ(ret, 0);
   EXPECT_EQ(getenv("AUTOFUSE_FLAGS"), nullptr);
+  GeRunningEnvFaker::SetEnvForOfflineSoPack();
   ReInitGe();
-  unsetenv("ASCEND_OPP_PATH");
 }
+
 }
