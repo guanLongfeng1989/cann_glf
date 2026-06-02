@@ -231,7 +231,7 @@ checkopts() {
         shift 2
         ;;
       --rule_launch)
-        RULE_LAUNCH_ARG="-D RULE_LAUNCH=$(realpath $2)"
+        RULE_LAUNCH_ARG="-D RULE_LAUNCH=$($2)"
         shift 2
         ;;
       -f)
@@ -402,7 +402,7 @@ build_single_pkg() {
   mk_dir "${component_build_path}"
   echo "===== Build GE package: ${component} (pid $$) ====="
   cd "${component_build_path}"
-
+  echo "yyyyyyyyyyyyyyy ${RULE_LAUNCH_ARG}"
   execute_command "cmake -D BUILD_OPEN_PROJECT=True \
         -D ENABLE_OPEN_SRC=True \
         -D ENABLE_ASAN=${ENABLE_ASAN} \
