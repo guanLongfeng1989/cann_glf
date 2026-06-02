@@ -27,6 +27,7 @@
 #include "common/env_path.h"
 #include "depends/mmpa/src/mmpa_stub.h"
 #include "faker/space_registry_faker.h"
+#include "api/aclgrph/option_utils.h"
 
 DECLARE_bool(help);
 DECLARE_int32(virtual_type);
@@ -2910,5 +2911,52 @@ TEST_F(AtcCommonSTest, TestAtc_Ok_Om2) {
   CHECK_GRAPH(PreRunBegin) {
     EXPECT_EQ(graph->GetDirectNodesSize(), 4);
   };
+}
+
+// test host_env_cpu=x86_64 不修改 autofuse（非aarch64架构）
+TEST_F(AtcCommonSTest, st_autofuse_non_aarch64_no_change) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  DisableAutofuseForAarch64("x86_64");
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=true");
+  unsetenv("AUTOFUSE_FLAGS");
+}
+
+// test host_env_cpu=aarch64 但 AUTOFUSE_FLAGS 未设置
+TEST_F(AtcCommonSTest, st_autofuse_aarch64_env_not_set) {
+  unsetenv("AUTOFUSE_FLAGS");
+  DisableAutofuseForAarch64("aarch64");
+  EXPECT_EQ(getenv("AUTOFUSE_FLAGS"), nullptr);
+}
+
+// test host_env_cpu=aarch64 且 AUTOFUSE_FLAGS 不含 --enable_autofuse=true
+TEST_F(AtcCommonSTest, st_autofuse_aarch64_no_autofuse_flag) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--experimental_enable_jit_executor_v2=true", 1);
+  DisableAutofuseForAarch64("aarch64");
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--experimental_enable_jit_executor_v2=true");
+  unsetenv("AUTOFUSE_FLAGS");
+}
+
+// test host_env_cpu=aarch64 且 AUTOFUSE_FLAGS 含 --enable_autofuse=true
+TEST_F(AtcCommonSTest, st_autofuse_aarch64_disable_autofuse) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  DisableAutofuseForAarch64("aarch64");
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=false");
+  unsetenv("AUTOFUSE_FLAGS");
+}
+
+// test host_env_cpu 包含 aarch64，多参数场景
+TEST_F(AtcCommonSTest, st_autofuse_aarch64_multi_flags) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true;--experimental_enable_jit_executor_v2=true", 1);
+  DisableAutofuseForAarch64("aarch64");
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=false;--experimental_enable_jit_executor_v2=true");
+  unsetenv("AUTOFUSE_FLAGS");
+}
+
+// test host_env_cpu 字符串中间包含 aarch64
+TEST_F(AtcCommonSTest, st_autofuse_cpu_contains_aarch64) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  DisableAutofuseForAarch64("linux_aarch64");
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=false");
+  unsetenv("AUTOFUSE_FLAGS");
 }
 }
