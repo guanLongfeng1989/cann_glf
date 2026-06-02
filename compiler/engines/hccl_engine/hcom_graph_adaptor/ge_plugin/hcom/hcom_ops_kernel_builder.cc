@@ -1282,21 +1282,14 @@ HcclResult HcomOpsKernelBuilder::GetRootGraphID(const ge::Node &node, uint32_t &
 
 // 返回HCCL的入参：comm and group
 HcclResult HcomOpsKernelBuilder::GetCommFromOpDesc(const ge::OpDescPtr &op, int64_t &hcomComm, std::string &sGroup) {
-  if (ge::AttrUtils::HasAttr(op, "comm")) {
-    if (ge::AttrUtils::GetInt(op, "comm", hcomComm) == false) {
-      HCCL_ERROR("[GetComm][OpDesc]errNo[0x%016llx]: get comm failed. get \"comm\" from opDesc failed",
-                 HCOM_ERROR_CODE(HCCL_E_PARA));
-      return HCCL_E_PARA;
-    } else if (hcomComm == static_cast<int64_t>(CommNumHcom::COMM_VALUE_DEFAULT)) {
-      HCCL_INFO("[HcomOpsKernelBuilder]get comm equal to 0, should get group.");
-      CHK_RET(HcomOpUtils::GetGroupFromOpDesc(op, sGroup));
-    } else {
-      HCCL_INFO("[HcclCommGraph][Type]get comm name[%lld] success.", hcomComm);
-    }
-  } else {
-    CHK_RET(HcomOpUtils::GetGroupFromOpDesc(op, sGroup));
-    HCCL_INFO("%s get group[%s] success", __func__, sGroup.c_str());
+  bool hasComm = ge::AttrUtils::HasAttr(op, "comm");
+  if (hasComm && !ge::AttrUtils::GetInt(op, "comm", hcomComm)) {
+    HCCL_ERROR("[GetComm][OpDesc]errNo[0x%016llx]: get comm failed.", HCOM_ERROR_CODE(HCCL_E_PARA));
+    return HCCL_E_PARA;
   }
+
+  CHK_RET(HcomOpUtils::GetGroupFromOpDesc(op, sGroup));
+  HCCL_INFO("[GetCommFromOpDesc] get comm[%lld] group[%s] success.", hcomComm, sGroup.c_str());
   return HCCL_SUCCESS;
 }
 
