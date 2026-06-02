@@ -12,6 +12,7 @@
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/passes/standard_optimize/constant_folding/constant_folding_pass.h"
+#include "graph/passes/feature/constant_clip_pass.h"
 #include "graph/passes/standard_optimize/common_subexpression_elimination_pass.h"
 #include "graph/passes/pass_manager.h"
 #include "common/checker.h"
@@ -129,7 +130,9 @@ Status GraphOptimizerBeforeAutofuse(const ge::ComputeGraphPtr &compute_graph) {
 
   GEPass ge_passes(compute_graph);
   NamesToPass names_to_passes;
+  ConstantClipPass constant_clip_pass;
   ConstantFoldingPass constant_folding_pass;
+  names_to_passes.emplace_back("BeforeAutofuse::ConstantClipPass", &constant_clip_pass);
   names_to_passes.emplace_back("BeforeAutofuse::ConstantFoldingPass", &constant_folding_pass);
   GE_ASSERT_SUCCESS(ge_passes.Run(names_to_passes));
 
