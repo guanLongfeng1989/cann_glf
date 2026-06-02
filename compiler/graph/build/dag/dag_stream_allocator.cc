@@ -195,7 +195,7 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   int32_t max_route_node_num = 0;
   int32_t stream_idx = 0;
   for (auto &route : routes) {
-    int32_t lenth = (int32_t)route.size()
+    int32_t lenth = (int32_t)route.size();
     MINIDAG_LOG_INFO("stream %d node num: %d", stream_idx++, lenth);
     if (lenth > max_route_node_num) {
       max_route_node_num = (int32_t)route.size();
