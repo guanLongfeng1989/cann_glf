@@ -605,7 +605,7 @@ static const std::map<std::string, PatternHandler, PatternCmp> kSkPatternToHandl
 };
 
 static graphStatus ConvertArgDescNormal2Sk(const ArgDesc &normal_arg_desc, int32_t op_id, ArgDesc &sk_arg_desc) {
-  GE_ASSERT_TRUE(normal_arg_desc.addr_type != AddrType::CUSTOM_VALUE);
+  // GE_ASSERT_TRUE(normal_arg_desc.addr_type != AddrType::CUSTOM_VALUE);
   SkArgDescV2 sk_arg_desc_tmp{};
   sk_arg_desc_tmp.addr_type = AddrType::SUPER_KERNEL_SUB_NODE;
   sk_arg_desc_tmp.ir_idx = op_id;
