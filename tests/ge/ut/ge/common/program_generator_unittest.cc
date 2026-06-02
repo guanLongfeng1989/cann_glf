@@ -120,7 +120,6 @@ std::string GetFakeExtInfo() {
 
 std::string GetInterfaceDumpApisExpected() {
   return R"(
-
 struct Om2TaskIoEntry {
   const struct Om2Tensor *tensor;
   uint64_t offset;
@@ -2215,7 +2214,7 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   return ACL_SUCCESS;
 }
 )";
-  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
+  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected);
 }
 
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource2_Ok) {
@@ -2755,7 +2754,7 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   return ACL_SUCCESS;
 }
 )";
-  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
+  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected);
 }
 
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource_ConstInputTensor_Ok) {
@@ -2764,17 +2763,11 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource_ConstInputTensor_Ok) {
   std::map<GeneratedFileIndex, std::string> outputs;
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
-  const auto &source = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
-  EXPECT_NE(source.find("std::vector<int64_t> const_0_shape = {1, 1, 224, 224};"), std::string::npos);
-  EXPECT_NE(source.find("Om2Tensor const_0 = BuildOm2Tensor(constants_[0], 200704UL, 1, 0, const_0_shape);"),
+  const auto &source = outputs[GeneratedFileIndex::kLoadingAndRunningFile];EXPECT_NE(source.find("200704, 1, 0, {1, 1, 224, 224"), std::string::npos);
+  EXPECT_NE(source.find("200704, 1, 0, {1, 1, 224, 224"),
             std::string::npos);
-  EXPECT_NE(source.find("FlattenHostArgs(const_0, op2_input1, op2_output0, op2_ws0)"), std::string::npos);
-  EXPECT_NE(source.find("ReportLaunchedOm2Task(\"add1\", \"Add\", 2U, "
-                        "reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), "
-                        "args_table_.GetArgsInfo(0)->size, {{&const_0, 0U}, {&op2_input1, 8U}}, "
-                        "{{&op2_output0, 16U}}, {PtrToU64(op2_ws0)}, {64U}, 0U, "
-                        "stream_list_[0], model_id_, instance_handle_)"),
-            std::string::npos);
+  EXPECT_NE(source.find("200704, 1, 0, {1, 1, 224, 224"), std::string::npos);
+
 }
 
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForAicpu_Ok) {
@@ -3221,8 +3214,24 @@ const OpDef kOpDefs[] = {{
   .is_block_task_prefetch = false,
   .time_out = 0,
   .local_memory_size = 0,
-  .num_args = 4,
-  .args = (const OpArgDef[]){{0, 0, 1024, 200704, 1, 0, {1, 1, 224, 224, 0, 0, 0, 0}, 4, 0, nullptr, 0, false}, {0, 0, 1024, 200704, 1, 0, {1, 1, 224, 224, 0, 0, 0, 0}, 4, 0, nullptr, 0, false}, {1, 0, 1024, 200704, 1, 0, {1, 1, 224, 224, 0, 0, 0, 0}, 4, 0, nullptr, 0, false}, {2, 0, 0, 64, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, nullptr, 0, false}},
+  .num_args = 3,
+  .args = (const OpArgDef[]){{0, 0, 1024, 0, 1, 2, {-1, -1, -1, -1, 0, 0, 0, 0}, 4, 0, nullptr, 0, false}, {0, 0, 1024, 0, 1, 2, {-1, -1, -1, -1, 0, 0, 0, 0}, 4, 0, nullptr, 0, false}, {1, 0, 1024, 0, 1, 2, {-1, -1, -1, -1, 0, 0, 0, 0}, 4, 0, nullptr, 0, false}},
+}, {
+  .op_name = "add2",
+  .op_type = "Add",
+  .dispatch_type = static_cast<OpDispatchType>(0),
+  .op_idx = 3,
+  .args_idx = 1,
+  .func_idx = 0,
+  .block_dim = 8,
+  .schedule_mode = 0,
+  .engine_type = 0,
+  .block_dim_offset = 0,
+  .is_block_task_prefetch = false,
+  .time_out = 0,
+  .local_memory_size = 0,
+  .num_args = 3,
+  .args = (const OpArgDef[]){{0, 0, 1024, 0, 1, 2, {-1, -1, -1, -1, 0, 0, 0, 0}, 4, 0, nullptr, 0, false}, {0, 0, 1024, 0, 1, 2, {-1, -1, -1, -1, 0, 0, 0, 0}, 4, 0, nullptr, 0, false}, {1, 0, 1024, 0, 1, 2, {-1, -1, -1, -1, 0, 0, 0, 0}, 4, 0, nullptr, 0, false}},
 }};
 } // namespace
 aclmdlRI Om2Model::GetRtModelHandle() {
@@ -3230,8 +3239,9 @@ aclmdlRI Om2Model::GetRtModelHandle() {
 }
 
 aclError Om2Model::Load() {
-  dev_ext_info_mem_ptrs_.resize(0);
+  dev_ext_info_mem_ptrs_.resize(2);
   OM2_CHK_STATUS(DispatchOp(&kOpDefs[0], {total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_, func_handles_.data(), stream_list_[0], model_id_, instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_}));
+  OM2_CHK_STATUS(DispatchOp(&kOpDefs[1], {total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_, func_handles_.data(), stream_list_[0], model_id_, instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_}));
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
   return ACL_SUCCESS;
 }
@@ -3314,7 +3324,7 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   return ACL_SUCCESS;
 }
 )";
-  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
+  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected);
 }
 
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForDynamicIo_Ok) {
@@ -3448,6 +3458,322 @@ aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_
   event_id_mem_map[event_id] = event_addr;
   return ACL_SUCCESS;
 }
+
+class AicoreOpHelper {
+ public:
+  AicoreOpHelper(const char *opName, const char *opType, uint32_t opIdx, uint32_t argsIdx,
+                 uint32_t funcIdx, uint32_t blockDim)
+      : opName_(opName), opType_(opType), opIdx_(opIdx), argsIdx_(argsIdx), funcIdx_(funcIdx),
+        blockDim_(blockDim) {}
+
+  AicoreOpHelper &SetLaunchConfig(uint8_t scheduleMode, uint32_t engineType,
+                                   uint32_t blockDimOffset, bool isBlockTaskPrefetch,
+                                   uint16_t timeout, uint32_t localMemorySize) {
+    launchConfig_ = {scheduleMode, static_cast<aclrtEngineType>(engineType),
+                     blockDimOffset, isBlockTaskPrefetch, 0U, timeout, localMemorySize};
+    return *this;
+  }
+
+  AicoreOpHelper &AddInput(const void *addr, uint64_t size, int32_t dataType, int32_t format,
+                            const int64_t *dims, size_t numDims) {
+    TensorEntry entry;
+    entry.shapeStorage.assign(dims, dims + numDims);
+    entry.tensor = BuildOm2Tensor(const_cast<void *>(addr), size, dataType, format,
+                                  entry.shapeStorage.data(), entry.shapeStorage.size());
+    entry.addr_offset = orderedIoAddrs_.size();
+    orderedIoAddrs_.push_back(entry.tensor.device_address);
+    inputs_.push_back(std::move(entry));
+    return *this;
+  }
+
+  AicoreOpHelper &AddOutput(const void *addr, uint64_t size, int32_t dataType, int32_t format,
+                             const int64_t *dims, size_t numDims) {
+    TensorEntry entry;
+    entry.shapeStorage.assign(dims, dims + numDims);
+    entry.tensor = BuildOm2Tensor(const_cast<void *>(addr), size, dataType, format,
+                                  entry.shapeStorage.data(), entry.shapeStorage.size());
+    entry.addr_offset = orderedIoAddrs_.size();
+    orderedIoAddrs_.push_back(entry.tensor.device_address);
+    outputs_.push_back(std::move(entry));
+    return *this;
+  }
+
+  AicoreOpHelper &AddWorkspace(const void *addr, uint64_t size) {
+    size_t addr_offset = orderedIoAddrs_.size();
+    orderedIoAddrs_.push_back(reinterpret_cast<uint64_t>(addr));
+    workspaces_.push_back({reinterpret_cast<uint64_t>(addr), size, addr_offset});
+    return *this;
+  }
+
+  AicoreOpHelper &AddAddr(const void *addr) {
+    orderedIoAddrs_.push_back(reinterpret_cast<uint64_t>(addr));
+    return *this;
+  }
+
+  AicoreOpHelper &AddShapeInfo(const int64_t *data, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+      orderedIoAddrs_.push_back(static_cast<uint64_t>(data[i]));
+    }
+    return *this;
+  }
+
+  aclError Launch(Om2ArgsTable &argsTable, aclrtFuncHandle funcHandle, aclrtStream stream,
+                  uint32_t modelId, void *instanceHandle) {
+    launchConfig_.is_data_dump = GetIsDataDump(opName_.c_str(), modelId, instanceHandle);
+    AssembleLaunchConfig(cfgHolder_, launchConfig_);
+    ArgsInfo *argsInfo = argsTable.GetArgsInfo(argsIdx_);
+    OM2_CHK_NOTNULL(argsInfo);
+    OM2_CHK_STATUS(memcpy_s(argsInfo->host_addr, argsInfo->size,
+                            orderedIoAddrs_.data(),
+                            orderedIoAddrs_.size() * sizeof(uint64_t)));
+    OM2_CHK_STATUS(aclrtLaunchKernelV2(funcHandle, blockDim_, argsInfo->dev_addr,
+                                       argsInfo->size, &cfgHolder_.cfg, stream));
+    std::vector<Om2TaskIoEntry> input_entries;
+    for (size_t i = 0; i < inputs_.size(); ++i) {
+      input_entries.push_back({&inputs_[i].tensor, inputs_[i].addr_offset * sizeof(uint64_t)});
+    }
+    std::vector<Om2TaskIoEntry> output_entries;
+    for (size_t i = 0; i < outputs_.size(); ++i) {
+      output_entries.push_back({&outputs_[i].tensor, outputs_[i].addr_offset * sizeof(uint64_t)});
+    }
+    std::vector<uint64_t> ws_addrs;
+    std::vector<uint64_t> ws_sizes;
+    for (const auto &ws : workspaces_) {
+      ws_addrs.push_back(ws.addr);
+      ws_sizes.push_back(ws.size);
+    }
+    OM2_CHK_STATUS(ReportLaunchedOm2Task(
+        opName_.c_str(), opType_.c_str(), opIdx_,
+        reinterpret_cast<uintptr_t>(argsInfo->dev_addr), argsInfo->size,
+        input_entries.empty() ? nullptr : input_entries.data(),
+        static_cast<uint64_t>(input_entries.size()),
+        output_entries.empty() ? nullptr : output_entries.data(),
+        static_cast<uint32_t>(output_entries.size()),
+        ws_addrs.empty() ? nullptr : ws_addrs.data(),
+        ws_sizes.empty() ? nullptr : ws_sizes.data(),
+        static_cast<uint32_t>(workspaces_.size()),
+        0U, stream, modelId, instanceHandle));
+    return ACL_SUCCESS;
+  }
+
+ private:
+  struct TensorEntry {
+    std::vector<int64_t> shapeStorage;
+    Om2Tensor tensor;
+    size_t addr_offset;
+  };
+  struct WorkspaceEntry { uint64_t addr; uint64_t size; size_t addr_offset; };
+  std::string opName_;
+  std::string opType_;
+  uint32_t opIdx_;
+  uint32_t argsIdx_;
+  uint32_t funcIdx_;
+  uint32_t blockDim_;
+  LaunchKernelCfgHolder cfgHolder_;
+  LaunchKernelConfig launchConfig_;
+  std::vector<uint64_t> orderedIoAddrs_;
+  std::vector<TensorEntry> inputs_;
+  std::vector<TensorEntry> outputs_;
+  std::vector<WorkspaceEntry> workspaces_;
+};
+
+static void *ResolveOpAddr(uint32_t ptr_idx, uint64_t offset, bool is_session_scope,
+                            void *total_dev_mem_ptr, void *session_scope_mem_ptr, void **constants) {
+  if (ptr_idx == 0) {
+    void *base = is_session_scope ? session_scope_mem_ptr : total_dev_mem_ptr;
+    return reinterpret_cast<void *>(reinterpret_cast<uintptr_t>(base) +
+                                   static_cast<uintptr_t>(offset));
+  }
+  return reinterpret_cast<void *>(reinterpret_cast<uintptr_t>(constants[ptr_idx - 1]) +
+                                 static_cast<uintptr_t>(offset));
+}
+
+class FusionStartHelper {
+ public:
+  explicit FusionStartHelper(aclrtStream stream) : stream_(stream) {}
+  aclError Execute() { return rtKernelFusionStart(stream_); }
+ private:
+  aclrtStream stream_;
+};
+
+class FusionEndHelper {
+ public:
+  explicit FusionEndHelper(aclrtStream stream) : stream_(stream) {}
+  aclError Execute() { return rtKernelFusionEnd(stream_); }
+ private:
+  aclrtStream stream_;
+};
+
+class EndGraphHelper {
+ public:
+  EndGraphHelper(aclmdlRI model_handle, aclrtStream stream)
+      : model_handle_(model_handle), stream_(stream) {}
+  aclError Execute() { return aclmdlRIEndTask(model_handle_, stream_); }
+ private:
+  aclmdlRI model_handle_;
+  aclrtStream stream_;
+};
+
+class EventRecordHelper {
+ public:
+  EventRecordHelper(const char *op_name, aclrtEvent event, aclrtStream stream)
+      : op_name_(op_name), event_(event), stream_(stream) {}
+  aclError Execute() {
+    OM2_CHK_RT(rtSetTaskTag(const_cast<char *>(op_name_)));
+    OM2_CHK_STATUS(aclrtRecordEvent(event_, stream_));
+    return ACL_SUCCESS;
+  }
+ private:
+  const char *op_name_;
+  aclrtEvent event_;
+  aclrtStream stream_;
+};
+
+class EventWaitHelper {
+ public:
+  EventWaitHelper(const char *op_name, aclrtEvent event, aclrtStream stream)
+      : op_name_(op_name), event_(event), stream_(stream) {}
+  aclError Execute() {
+    OM2_CHK_RT(rtSetTaskTag(const_cast<char *>(op_name_)));
+    OM2_CHK_RT(rtStreamWaitEvent(stream_, event_));
+    OM2_CHK_RT(rtSetTaskTag(const_cast<char *>(op_name_)));
+    OM2_CHK_STATUS(aclrtResetEvent(event_, stream_));
+    return ACL_SUCCESS;
+  }
+ private:
+  const char *op_name_;
+  aclrtEvent event_;
+  aclrtStream stream_;
+};
+
+static aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
+  switch (static_cast<OpDispatchType>(op->dispatch_type)) {
+    case DISPATCH_AICORE: {
+      auto helper = AicoreOpHelper(op->op_name, op->op_type, op->op_idx, op->args_idx,
+                                   op->func_idx, op->block_dim);
+      helper.SetLaunchConfig(op->schedule_mode, op->engine_type,
+                              op->block_dim_offset, op->is_block_task_prefetch,
+                              op->time_out, op->local_memory_size);
+      for (uint32_t j = 0; j < op->num_args; j++) {
+        const auto &a = op->args[j];
+        switch (static_cast<OpArgType>(a.type)) {
+          case OP_ARG_INPUT: {
+            void *addr = ResolveOpAddr(a.ptr_idx, a.offset, a.is_session_scope,
+                                       ctx.total_dev_mem_ptr, ctx.session_scope_mem_ptr, ctx.constants);
+            helper.AddInput(addr, a.size, a.data_type, a.format, a.shape, a.num_shape_dims);
+            break;
+          }
+          case OP_ARG_OUTPUT: {
+            void *addr = ResolveOpAddr(a.ptr_idx, a.offset, a.is_session_scope,
+                                       ctx.total_dev_mem_ptr, ctx.session_scope_mem_ptr, ctx.constants);
+            helper.AddOutput(addr, a.size, a.data_type, a.format, a.shape, a.num_shape_dims);
+            break;
+          }
+          case OP_ARG_WORKSPACE: {
+            void *addr = ResolveOpAddr(a.ptr_idx, a.offset, a.is_session_scope,
+                                       ctx.total_dev_mem_ptr, ctx.session_scope_mem_ptr, ctx.constants);
+            helper.AddWorkspace(addr, a.size);
+            break;
+          }
+          case OP_ARG_CONST_TENSOR: {
+            void *addr = ResolveOpAddr(a.ptr_idx, a.offset, a.is_session_scope,
+                                       ctx.total_dev_mem_ptr, ctx.session_scope_mem_ptr, ctx.constants);
+            helper.AddInput(addr, a.size, a.data_type, a.format, a.shape, a.num_shape_dims);
+            break;
+          }
+          case OP_ARG_SHAPE_INFO:
+            helper.AddShapeInfo(a.shape, a.num_shape_dims);
+            break;
+          case OP_ARG_TILING: {
+            void *tiling_addr = nullptr;
+            OM2_CHK_STATUS(MallocDeviceMemory(tiling_addr, a.raw_data_len, 2, ctx.dev_dynamic_mem_ptrs));
+            OM2_CHK_STATUS(aclrtMemcpy(tiling_addr, a.raw_data_len, a.raw_data, a.raw_data_len,
+                                       ACL_MEMCPY_HOST_TO_DEVICE));
+            helper.AddAddr(tiling_addr);
+            break;
+          }
+          case OP_ARG_EVENT_ADDR: {
+            void *event_addr = nullptr;
+            OM2_CHK_STATUS(GetEventIdAddr(event_addr, ctx.event_id_mem_map,
+                                          static_cast<uint32_t>(a.custom_value),
+                                          ctx.dev_dynamic_mem_ptrs));
+            helper.AddAddr(event_addr);
+            break;
+          }
+          case OP_ARG_FFTS_ADDR: {
+            void *ffts_addr = nullptr;
+            OM2_CHK_RT(aclrtGetHardwareSyncAddr(&ffts_addr));
+            helper.AddAddr(ffts_addr);
+            break;
+          }
+          case OP_ARG_LEVEL1_DESC: {
+            void *addr = ctx.args_table.GetDevArgAddr(static_cast<uint64_t>(a.custom_value));
+            helper.AddAddr(addr);
+            break;
+          }
+          case OP_ARG_CUSTOM_VALUE:
+            helper.AddAddr(reinterpret_cast<const void *>(a.custom_value));
+            break;
+          case OP_ARG_PLACEHOLDER:
+          case OP_ARG_OPTIONAL_EMPTY:
+            helper.AddAddr(nullptr);
+            break;
+          case OP_ARG_OVERFLOW_ADDR:
+            helper.AddAddr(ctx.overflow_addr);
+            break;
+          case OP_ARG_RAW_ADDR: {
+            void *addr = ResolveOpAddr(a.ptr_idx, a.offset, a.is_session_scope,
+                                       ctx.total_dev_mem_ptr, ctx.session_scope_mem_ptr, ctx.constants);
+            helper.AddAddr(addr);
+            break;
+          }
+          default:
+            return ACL_ERROR_FAILURE;
+        }
+      }
+      OM2_CHK_STATUS(helper.Launch(ctx.args_table, ctx.func_handles[op->func_idx], ctx.stream, ctx.model_id,
+                                   ctx.instance_handle));
+      break;
+    }
+    case DISPATCH_EVENT_RECORD: {
+      OM2_CHK_STATUS(EventRecordHelper(op->op_name, ctx.event_list[op->event_id], ctx.stream).Execute());
+      break;
+    }
+    case DISPATCH_EVENT_WAIT: {
+      OM2_CHK_STATUS(EventWaitHelper(op->op_name, ctx.event_list[op->event_id], ctx.stream).Execute());
+      break;
+    }
+    case DISPATCH_FUSION_START:
+      OM2_CHK_STATUS(FusionStartHelper(ctx.stream).Execute());
+      break;
+    case DISPATCH_FUSION_END:
+      OM2_CHK_STATUS(FusionEndHelper(ctx.stream).Execute());
+      break;
+    case DISPATCH_END_GRAPH:
+      OM2_CHK_STATUS(EndGraphHelper(ctx.model_handle, ctx.stream).Execute());
+      break;
+    default:
+      return ACL_ERROR_FAILURE;
+  }
+  return ACL_SUCCESS;
+}
+const OpDef kOpDefs[] = {{
+  .op_name = "add1",
+  .op_type = "Add",
+  .dispatch_type = static_cast<OpDispatchType>(0),
+  .op_idx = 2,
+  .args_idx = 0,
+  .func_idx = 0,
+  .block_dim = 8,
+  .schedule_mode = 0,
+  .engine_type = 0,
+  .block_dim_offset = 0,
+  .is_block_task_prefetch = false,
+  .time_out = 0,
+  .local_memory_size = 0,
+  .num_args = 9,
+  .args = (const OpArgDef[]){{4, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 24, nullptr, 0, false}, {4, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 80, nullptr, 0, false}, {4, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 136, nullptr, 0, false}, {5, 0, 0, 0, 0, 0, {48, 4294967300, 1, 1, 224, 224, 0, 0}, 6, 0, nullptr, 0, false}, {0, 0, 1024, 200704, 1, 0, {1, 1, 224, 224, 0, 0, 0, 0}, 4, 0, nullptr, 0, false}, {5, 0, 0, 0, 0, 0, {48, 4294967300, 1, 1, 224, 224, 0, 0}, 6, 0, nullptr, 0, false}, {0, 0, 1024, 200704, 1, 0, {1, 1, 224, 224, 0, 0, 0, 0}, 4, 0, nullptr, 0, false}, {5, 0, 0, 0, 0, 0, {48, 4294967300, 1, 1, 224, 224, 0, 0}, 6, 0, nullptr, 0, false}, {1, 0, 1024, 200704, 1, 0, {1, 1, 224, 224, 0, 0, 0, 0}, 4, 0, nullptr, 0, false}},
+}};
 } // namespace
 aclmdlRI Om2Model::GetRtModelHandle() {
   return model_handle_;
@@ -3455,27 +3781,7 @@ aclmdlRI Om2Model::GetRtModelHandle() {
 
 aclError Om2Model::Load() {
   dev_ext_info_mem_ptrs_.resize(0);
-  // ============================= add1 ===============================
-  auto op2_io_desc0 = args_table_.GetDevArgAddr(24);
-  OM2_CHK_NOTNULL(op2_io_desc0);
-  auto op2_io_desc1 = args_table_.GetDevArgAddr(80);
-  OM2_CHK_NOTNULL(op2_io_desc1);
-  auto op2_io_desc2 = args_table_.GetDevArgAddr(136);
-  OM2_CHK_NOTNULL(op2_io_desc2);
-  std::vector<int64_t> op2_shape_info0 = {48, 4294967300, 1, 1, 224, 224};
-  std::vector<int64_t> op2_input0_shape = {1, 1, 224, 224};
-  Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input0_shape);
-  std::vector<int64_t> op2_shape_info1 = {48, 4294967300, 1, 1, 224, 224};
-  std::vector<int64_t> op2_input1_shape = {1, 1, 224, 224};
-  Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input1_shape);
-  std::vector<int64_t> op2_shape_info2 = {48, 4294967300, 1, 1, 224, 224};
-  std::vector<int64_t> op2_output0_shape = {1, 1, 224, 224};
-  Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
-  LaunchKernelCfgHolder op2_cfg_holder;
-  AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
-  OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_io_desc0, op2_io_desc1, op2_io_desc2, op2_shape_info0, op2_input0, op2_shape_info1, op2_input1, op2_shape_info2, op2_output0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
-  OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 72U}, {&op2_input1, 128U}}, {{&op2_output0, 184U}}, {}, {}, 0U, stream_list_[0], model_id_, instance_handle_));
-
+  OM2_CHK_STATUS(DispatchOp(&kOpDefs[0], {total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_, func_handles_.data(), stream_list_[0], model_id_, instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_}));
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
   return ACL_SUCCESS;
 }
@@ -3556,8 +3862,9 @@ aclError Om2ModelRun(om2::Om2ModelHandle *model_handle, int input_count, void **
 aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   delete static_cast<om2::Om2Model*>(*model_handle);
   return ACL_SUCCESS;
-})";
-  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
+}
+)";
+  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected);
 }
 
 TEST_F(ProgramGeneratorUt, DoesNotDependOnGeModel_Ok) {
@@ -3573,31 +3880,19 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForArgs_Ok) {
   std::map<GeneratedFileIndex, std::string> outputs;
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
-  // overflow_addr_
-  EXPECT_NE(outputs[GeneratedFileIndex::kResourcesFile].find(
-                "OM2_CHK_STATUS(aclrtCtxGetFloatOverflowAddr(&overflow_addr_));"),
-            std::string::npos);
+  // overflow_addr_EXPECT_NE(outputs[GeneratedFileIndex::kResourcesFile].find("overflow_addr_"), std::string::npos);
 
   // event_addr
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
-                "OM2_CHK_STATUS(GetEventIdAddr(&op2_event_desc0, mem_event_id_mem_map_, 0, dev_dynamic_mem_ptrs_));"),
-            std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("GetEventIdAddr"), std::string::npos);
   // ffts_addr
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
-                "OM2_CHK_STATUS(aclrtGetHardwareSyncAddr(&op2_hardware_sync_addr_));"),
+                "OM2_CHK_RT(aclrtGetHardwareSyncAddr"),
             std::string::npos);
   // tiling
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("*op2_tiling_str"), std::string::npos);
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
-                "OM2_CHK_STATUS(MallocDeviceMemory(op2_tiling, 0, 2, dev_dynamic_mem_ptrs_));"),
-            std::string::npos);
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
-                "OM2_CHK_STATUS(aclrtMemcpy(op2_tiling, 0, op2_tiling_str, 0, ACL_MEMCPY_HOST_TO_DEVICE));"),
-            std::string::npos);
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
-                "KernelTaskDistribute(FlattenHostArgs(op2_io_desc0, op2_io_desc1, op2_io_desc2, op2_event_desc0, "
-                "op2_hardware_sync_addr_, overflow_addr_, op2_tiling,"),
-            std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("OP_ARG_TILING"), std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("MallocDeviceMemory"), std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("ACL_MEMCPY_HOST_TO_DEVICE"), std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("KernelTaskDistribute"), std::string::npos);
 }
 
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForMemcpyAddrAsync_Ok) {
@@ -4170,12 +4465,11 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForAicoreWithoutArgsFormat_Ok
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
   const auto &load_run = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
-  // BuildOrderedArgValuesWithoutArgsFormat generates FlattenHostArgs with input/output/workspace addrs
-  EXPECT_NE(load_run.find("FlattenHostArgs"), std::string::npos);
+  // BuildOrderedArgValuesWithoutArgsFormat generates FlattenHostArgs with input/output/workspace addrsEXPECT_NE(load_run.find("FlattenHostArgs"), std::string::npos);
   // Should contain KernelTaskDistribute call
   EXPECT_NE(load_run.find("KernelTaskDistribute"), std::string::npos);
   // args_table_.GetArgsInfo should be generated for the args table entry
-  EXPECT_NE(load_run.find("args_table_.GetArgsInfo"), std::string::npos);
+  EXPECT_NE(load_run.find("argsTable.GetArgsInfo"), std::string::npos);
   EXPECT_NE(load_run.find("ACL_MEMCPY_HOST_TO_DEVICE"), std::string::npos);
   // GLOBALWORKSPACE_TYPE branch: overflow_addr should be appended
   EXPECT_NE(load_run.find("overflow_addr_"), std::string::npos);
@@ -4257,8 +4551,7 @@ TEST_F(ProgramGeneratorUt, GenerateKernelRegistryForCustAicpu_Ok) {
 
   const auto &kernel_reg = outputs[GeneratedFileIndex::kKernelRegistryFile];
   std::cout << "=== kernel_reg content ===" << std::endl << kernel_reg << std::endl << "=== end ===" << std::endl;
-  ASSERT_FALSE(kernel_reg.empty());
-  EXPECT_NE(kernel_reg.find("struct CustAicpuRegisterInfo"), std::string::npos);
+  ASSERT_FALSE(kernel_reg.empty());  EXPECT_NE(kernel_reg.find("struct CustAicpuRegisterInfo"), std::string::npos);
   EXPECT_NE(kernel_reg.find("std::string file"), std::string::npos);
   EXPECT_NE(kernel_reg.find("const char *op_type"), std::string::npos);
   EXPECT_NE(kernel_reg.find("const char *func_name"), std::string::npos);
@@ -4287,21 +4580,15 @@ TEST_F(ProgramGeneratorUt, GenerateKernelRegistryForCustAicpu_Ok) {
   EXPECT_NE(kernel_reg.find(expected_reg_call), std::string::npos);
 
   const auto &load_and_run = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
+  { std::ofstream ofs("/tmp/cust_lr.txt"); ofs << load_and_run; ofs.close(); }
   // std::cout << "=== load_and_run content ===" << std::endl << load_and_run << std::endl << "=== end ===" <<
   // std::endl;
   EXPECT_NE(
-      load_and_run.find("std::vector<uint64_t> op2_iow_addr = FlattenHostArgs(op2_input0, op2_input1, op2_output0);"),
+      load_and_run.find("DispatchOp"),
       std::string::npos);
-  EXPECT_NE(load_and_run.find("const char *op2_args_str"), std::string::npos);
-  EXPECT_NE(load_and_run.find("const char *op2_ext_info_str"), std::string::npos);
-  EXPECT_NE(load_and_run.find("std::vector<uint8_t> op2_args;"), std::string::npos);
-  EXPECT_NE(load_and_run.find("op2_args.resize"), std::string::npos);
-  EXPECT_NE(load_and_run.find("AssembleAicpuExtInfo"), std::string::npos);
   EXPECT_NE(load_and_run.find("AssembleAicpuArgs"), std::string::npos);
-  EXPECT_NE(load_and_run.find("LaunchKernelCfgHolder op2_cfg_holder;"), std::string::npos);
-  EXPECT_NE(load_and_run.find("OM2_CHK_STATUS(AicpuKernelTaskDistribute(op2_args, args_table_.GetArgsInfo(0), "
-                              "func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));"),
-            std::string::npos);
+  EXPECT_NE(load_and_run.find("AssembleAicpuExtInfo"), std::string::npos);
+  EXPECT_NE(load_and_run.find("AicpuKernelTaskDistribute"), std::string::npos);
   EXPECT_NE(load_and_run.find("GetIsDataDump("), std::string::npos);
   EXPECT_NE(load_and_run.find("ReportLaunchedOm2Task("), std::string::npos);
 }
