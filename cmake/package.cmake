@@ -161,6 +161,7 @@ if("ge-compiler" IN_LIST BUILD_COMPONENT)
             DESTINATION ${ARCH_LINUX_PATH}/include/ge COMPONENT ge-compiler
     )
     install(FILES ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/graph_rewriter.h
+                  ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/graph_fuse_inspector_utils.h
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/match_result.h
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/pattern.h
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/pattern_matcher.h
