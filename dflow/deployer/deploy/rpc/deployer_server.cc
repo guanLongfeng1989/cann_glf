@@ -24,7 +24,7 @@ class DeployerGrpcService final : public deployer::DeployerService::Service {
   ~DeployerGrpcService() final = default;
 
   ::grpc::Status DeployerProcess(::grpc::ServerContext *context, const deployer::DeployerRequest *request,
-                                 deployer::DeployerResponse *response) override {
+                                 deployer::DeployerResponse *response) override final {
     if (response == nullptr) {
       REPORT_INNER_ERR_MSG("E19999", "Response param is null.");
       GELOGE(FAILED, "[Check][Response] Response param is null.");
