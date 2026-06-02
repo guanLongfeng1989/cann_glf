@@ -116,6 +116,11 @@ target_link_options(hcom_gradtune_opskernel_builder PRIVATE
 
 #头文件搜索路径
 if(BUILD_OPEN_PROJECT)
+
+    generate_cann_stub_library(hcomm_stub
+        OUTPUT_NAME hcomm
+    )
+
     #hcom_graph_adaptor头文件
     target_include_directories(hcom_graph_adaptor PRIVATE
         ${CMAKE_BINARY_DIR}/proto/hcom_graph_adaptor_proto
@@ -193,7 +198,7 @@ if(BUILD_OPEN_PROJECT)
         gert
         platform
         error_manager
-        hcomm
+        hcomm_stub
         -Wl,--as-needed
         ascend_dump
         unified_dlog
@@ -213,7 +218,7 @@ if(BUILD_OPEN_PROJECT)
         gert
         platform
         error_manager
-        hcomm
+        hcomm_stub
         -Wl,--as-needed
         -lpthread
     )
@@ -231,7 +236,7 @@ if(BUILD_OPEN_PROJECT)
         gert
         platform
         error_manager
-        hcomm
+        hcomm_stub
         -Wl,--as-needed
         -lpthread
     )
@@ -249,7 +254,7 @@ if(BUILD_OPEN_PROJECT)
         gert
         platform
         error_manager
-        hcomm
+        hcomm_stub
         -Wl,--as-needed
         -lpthread
     )
