@@ -45,7 +45,7 @@ target_include_directories(lowering PRIVATE
 )
 
 target_link_libraries(lowering PRIVATE
-    intf_pub
+    ge_intf_pub
     mmpa_headers
     metadef_headers
     c_sec
@@ -133,7 +133,7 @@ target_compile_options(stub_lowering PRIVATE
 
 target_link_libraries(stub_lowering
     PRIVATE
-        intf_pub
+        ge_intf_pub
         c_sec_headers
     PUBLIC
         metadef_headers
