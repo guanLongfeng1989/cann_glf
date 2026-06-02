@@ -2933,7 +2933,7 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_aarch64_disable_autofuse) {
                   "--host_env_cpu=aarch64",
                   "--status_check=0"};
   auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
-  EXPECT_NE(ret, 0);
+  EXPECT_EQ(ret, 0);
   EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=false");
   ReInitGe();
   unsetenv("AUTOFUSE_FLAGS");
@@ -2961,7 +2961,7 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_x86_64_keep_autofuse) {
                   "--host_env_cpu=x86_64",
                   "--status_check=0"};
   auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
-  EXPECT_NE(ret, 0);
+  EXPECT_EQ(ret, 0);
   EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=true");
   ReInitGe();
   unsetenv("AUTOFUSE_FLAGS");
@@ -2989,7 +2989,7 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_aarch64_autofuse_env_not_set) 
                   "--host_env_cpu=aarch64",
                   "--status_check=0"};
   auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
-  EXPECT_NE(ret, 0);
+  EXPECT_EQ(ret, 0);
   EXPECT_EQ(getenv("AUTOFUSE_FLAGS"), nullptr);
   ReInitGe();
   unsetenv("ASCEND_OPP_PATH");

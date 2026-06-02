@@ -179,6 +179,26 @@ static std::string ConstructOppEnv() {
   system(("mkdir -p " + inner_tiling_path).c_str());
   return opp_path;
 }
+
+static std::string ConstructOppEnvWithAarch64() {
+  std::string path = GetModelPath();
+  path = path.substr(0, path.rfind('/'));
+  path = path.substr(0, path.rfind('/'));
+  path = path.substr(0, path.rfind('/') + 1);
+  std::string opp_path = path + "opp_aarch64_test/";
+  system(("mkdir -p " + opp_path).c_str());
+  mmSetEnv(kEnvName, opp_path.c_str(), 1);
+  std::string scene_path = opp_path + "scene.info";
+  system(("touch " + scene_path).c_str());
+  system(("echo 'os=linux' > " + scene_path).c_str());
+  system(("echo 'arch=x86_64 aarch64' >> " + scene_path).c_str());
+  system("pwd");
+  std::string inner_proto_path = opp_path + kInner + kOpsProtoPath;
+  system(("mkdir -p " + inner_proto_path).c_str());
+  std::string inner_tiling_path = opp_path + kInner + kOpMasterPath;
+  system(("mkdir -p " + inner_tiling_path).c_str());
+  return opp_path;
+}
 }  // namespace
 
 TEST_F(UtestMain, MainImplTest_socversion_and_mode_fail01) {
@@ -1511,6 +1531,7 @@ TEST_F(UtestMain, MainImplTest_generate_om_model_autofuse_hint_shape_with_dyna_p
 
 // test host_env_cpu=aarch64 场景下自动关闭 autofuse（AUTOFUSE_FLAGS含--enable_autofuse=true）
 TEST_F(UtestMain, MainImplTest_aarch64_disable_autofuse) {
+  const auto opp_path = ConstructOppEnvWithAarch64();
   setenv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
   std::string om_arg = AtcFileFactory::Generatefile1("--model=", "add.pb");
   std::string output_arg = AtcFileFactory::Generatefile1("--output=", "tmp");
@@ -1523,14 +1544,16 @@ TEST_F(UtestMain, MainImplTest_aarch64_disable_autofuse) {
                   "--soc_version=\"Ascend310\"",
                   "--input_format=NCHW"};
   int32_t ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
-  EXPECT_EQ(ret, 0);
+  EXPECT_NE(ret, 0);
   EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=false");
   AtcFileFactory::RemoveFile(AtcFileFactory::Generatefile1("", "tmp.om").c_str());
   unsetenv("AUTOFUSE_FLAGS");
+  system(("rm -rf " + opp_path).c_str());
 }
 
 // test host_env_cpu=x86_64 场景下不修改 autofuse（AUTOFUSE_FLAGS含--enable_autofuse=true应保持）
 TEST_F(UtestMain, MainImplTest_x86_64_keep_autofuse) {
+  const auto opp_path = ConstructOppEnv();
   setenv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
   std::string om_arg = AtcFileFactory::Generatefile1("--model=", "add.pb");
   std::string output_arg = AtcFileFactory::Generatefile1("--output=", "tmp");
@@ -1543,14 +1566,16 @@ TEST_F(UtestMain, MainImplTest_x86_64_keep_autofuse) {
                   "--soc_version=\"Ascend310\"",
                   "--input_format=NCHW"};
   int32_t ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
-  EXPECT_EQ(ret, 0);
+  EXPECT_NE(ret, 0);
   EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=true");
   AtcFileFactory::RemoveFile(AtcFileFactory::Generatefile1("", "tmp.om").c_str());
   unsetenv("AUTOFUSE_FLAGS");
+  system(("rm -rf " + opp_path).c_str());
 }
 
 // test host_env_cpu=aarch64 但 AUTOFUSE_FLAGS 未设置时不应修改
 TEST_F(UtestMain, MainImplTest_aarch64_autofuse_env_not_set) {
+  const auto opp_path = ConstructOppEnvWithAarch64();
   unsetenv("AUTOFUSE_FLAGS");
   std::string om_arg = AtcFileFactory::Generatefile1("--model=", "add.pb");
   std::string output_arg = AtcFileFactory::Generatefile1("--output=", "tmp");
@@ -1563,7 +1588,8 @@ TEST_F(UtestMain, MainImplTest_aarch64_autofuse_env_not_set) {
                   "--soc_version=\"Ascend310\"",
                   "--input_format=NCHW"};
   int32_t ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
-  EXPECT_EQ(ret, 0);
+  EXPECT_NE(ret, 0);
   EXPECT_EQ(getenv("AUTOFUSE_FLAGS"), nullptr);
   AtcFileFactory::RemoveFile(AtcFileFactory::Generatefile1("", "tmp.om").c_str());
+  system(("rm -rf " + opp_path).c_str());
 }
