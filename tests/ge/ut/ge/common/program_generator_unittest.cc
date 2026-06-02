@@ -896,6 +896,31 @@ GeRootModelPtr CreateGeRootModelWithCmoAddrTask(bool with_explicit_format = fals
   return ge_root_model;
 }
 
+// 将 task_def 中的 kernel_name 同步为 op_desc 的 _kernelname 属性值
+static void SyncKernelNameFromOpDesc(const GeModelPtr &ge_model) {
+  auto model_task_def = ge_model->GetModelTaskDefPtr();
+  if (model_task_def == nullptr) {
+    return;
+  }
+  const auto &graph = ge_model->GetGraph();
+  if (graph == nullptr) {
+    return;
+  }
+  for (int i = 0; i < model_task_def->task_size(); ++i) {
+    auto *task_def = model_task_def->mutable_task(i);
+    for (const auto &node : graph->GetDirectNode()) {
+      auto op_desc = node->GetOpDesc();
+      if (op_desc == nullptr) {
+        continue;
+      }
+      std::string kernel_name;
+      if (ge::AttrUtils::GetStr(op_desc, "_kernelname", kernel_name)) {
+        task_def->mutable_kernel()->set_kernel_name(kernel_name);
+      }
+    }
+  }
+}
+
 ProgramGenerator CreateProgramGenerator(GeRootModelPtr &ge_root_model) {
   static AstContext ast_ctx;
   static AstBuildContext ast(ast_ctx);
@@ -905,6 +930,7 @@ ProgramGenerator CreateProgramGenerator(GeRootModelPtr &ge_root_model) {
     return ProgramGenerator(ast, {}, Om2CodegenModel());
   }
   const auto &ge_model = name_to_ge_model.begin()->second;
+  SyncKernelNameFromOpDesc(ge_model);
   std::vector<TaskCodeBuilderPtr> task_code_builders;
   Om2CodegenModel codegen_model;
   if (Om2CodegenModelBuilder::CreateTaskCodeBuilders(ge_model, ast, task_code_builders, codegen_model) != SUCCESS) {
