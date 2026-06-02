@@ -4,20 +4,17 @@ protobuf_generate(rts_engine_proto rts_engine_proto_c rts_engine_proto_h
                 ${METADEF_PROTO_DIR}/om.proto
                 TARGET)
 
-set(CCEC_PATH ${ASCEND_INSTALL_PATH}/tools/ccec_compiler/bin)
-set(TILING_DEPENDS "")
-set(INCLUDE_PATHS
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl/basic_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl/simt_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl/micro_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/basic_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/simit_api
-    -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/micro_api
-    -I${ASCEND_INSTALL_PATH}/include/
-)
+if(ENABLE_BUILD_DEVICE AND "ge-executor" IN_LIST BUILD_COMPONENT)
+    set(CCEC_PATH ${ASCEND_INSTALL_PATH}/tools/ccec_compiler/bin)
+    find_cann_package(asc_devkit MODULE REQUIRED)
+    set(TILING_DEPENDS "")
+    set(INCLUDE_PATHS "")
+    get_target_property(ASC_KERNEL_INCLUDE_DIRS asc_kernel_headers INTERFACE_INCLUDE_DIRECTORIES)
+    get_target_property(KERNEL_TILING_INCLUDE_DIRS kernel_tiling_headers INTERFACE_INCLUDE_DIRECTORIES)
+    foreach(dir IN LISTS ASC_KERNEL_INCLUDE_DIRS KERNEL_TILING_INCLUDE_DIRS)
+        list(APPEND INCLUDE_PATHS "-I${dir}")
+    endforeach()
+endif()
 
 set(rts_engine_source
     ${AIR_CODE_DIR}/compiler/engines/rts_engine/common/util.cpp
