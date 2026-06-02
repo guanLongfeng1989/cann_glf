@@ -529,6 +529,88 @@ class Om2ArgsTable {
     std::vector<std::vector<void *>> iow_args_addrs_;
 };
 
+// 算子分发类型枚举
+enum OpDispatchType : uint32_t {
+    DISPATCH_AICORE = 0,        // AI Core 算子执行
+    DISPATCH_EVENT_RECORD = 1,  // 事件记录操作
+    DISPATCH_EVENT_WAIT = 2,    // 事件等待操作
+    DISPATCH_FUSION_START = 3,  // 融合开始标记
+    DISPATCH_FUSION_END = 4,    // 融合结束标记
+    DISPATCH_END_GRAPH = 5,     // 图结束标记
+};
+
+// 算子参数类型枚举
+enum OpArgType : int32_t {
+    OP_ARG_INPUT = 0,          // 输入张量
+    OP_ARG_OUTPUT = 1,         // 输出张量
+    OP_ARG_WORKSPACE = 2,      // 工作空间
+    OP_ARG_CONST_TENSOR = 3,   // 常量张量
+    OP_ARG_LEVEL1_DESC = 4,    // Level1 描述符
+    OP_ARG_SHAPE_INFO = 5,     // Shape 信息
+    OP_ARG_CUSTOM_VALUE = 6,   // 自定义值
+    OP_ARG_PLACEHOLDER = 7,    // 占位符
+    OP_ARG_OPTIONAL_EMPTY = 8, // 可选空参数
+    OP_ARG_FFTS_ADDR = 9,      // FFTS 地址
+    OP_ARG_EVENT_ADDR = 10,    // 事件地址
+    OP_ARG_OVERFLOW_ADDR = 11, // 溢出地址
+    OP_ARG_TILING = 12,        // Tiling 数据
+    OP_ARG_RAW_ADDR = 13,      // 原始地址
+};
+
+// 算子参数定义结构体
+struct OpArgDef {
+  int32_t type;              // 参数类型（OpArgType）
+  uint32_t ptr_idx;          // 指针索引（0=设备内存，>0=常量数组索引）
+  uint64_t offset;           // 内存偏移量
+  uint64_t size;             // 数据大小（字节）
+  int32_t data_type;         // 数据类型
+  int32_t format;            // 数据格式
+  int64_t shape[8];          // Shape 维度数组（最多8维）
+  uint32_t num_shape_dims;   // 实际 shape 维度数
+  uint64_t custom_value;     // 自定义值（用于 LEVEL1_DESC、EVENT_ADDR 等）
+  const uint8_t *raw_data;   // 原始数据指针（用于 TILING）
+  uint32_t raw_data_len;     // 原始数据长度
+  bool is_session_scope;     // 是否为 session 作用域内存
+};
+
+// 算子定义结构体
+struct OpDef {
+  const char *op_name;       // 算子名称
+  const char *op_type;       // 算子类型
+  OpDispatchType dispatch_type; // 分发类型
+  int32_t op_idx;            // 算子索引
+  uint32_t args_idx;         // 参数表索引
+  uint32_t func_idx;         // 函数句柄索引
+  uint32_t block_dim;        // Block 维度
+  uint8_t schedule_mode;     // 调度模式
+  uint32_t engine_type;      // 引擎类型（AIC/AIV/AICUBE）
+  uint32_t block_dim_offset; // Block 维度偏移
+  bool is_block_task_prefetch; // 是否预取 block task
+  uint16_t time_out;         // 超时时间
+  uint32_t local_memory_size; // 本地内存大小
+  uint32_t event_id;         // 事件 ID（用于 EVENT_RECORD/WAIT）
+  uint32_t num_args;         // 参数数量
+  const OpArgDef *args;      // 参数数组
+};
+
+// 算子分发上下文结构体
+struct DispatchOpContext {
+  void *total_dev_mem_ptr;   // 设备总内存指针
+  void *session_scope_mem_ptr; // Session 作用域内存指针
+  void **constants;          // 常量数组
+  Om2ArgsTable &args_table;  // 参数表
+  aclrtFuncHandle *func_handles; // 函数句柄数组
+  aclrtStream stream;        // 执行流
+  uint32_t model_id;         // 模型 ID
+  void *instance_handle;     // 实例句柄
+  aclmdlRI model_handle;     // 模型句柄
+  const std::vector<aclrtEvent> &event_list; // 事件列表
+  std::map<uint32_t, void *> &event_id_mem_map; // 事件 ID 到内存的映射
+  std::vector<void *> &dev_dynamic_mem_ptrs; // 设备动态内存指针列表
+  void *overflow_addr;       // 溢出地址
+};
+
+
 class Om2Model {
   public:
     Om2Model(const char **bin_files, const void **bin_data, size_t *bin_size, size_t bin_num, void **constants, void *work_ptr, uint64_t *session_id, uint32_t model_id, void *instance_handle);
@@ -573,7 +655,45 @@ class Om2Model {
 #ifdef __cplusplus
 extern "C" {
 #endif
-)" + GetInterfaceDumpApisExpected() + R"(
+
+struct Om2TaskIoEntry {
+  const struct Om2Tensor *tensor;
+  uint64_t offset;
+};
+
+struct Om2TaskInfo {
+  const char* op_name;
+  const char* op_type;
+  uint32_t task_id;
+  uint32_t stream_id;
+  uint32_t context_id;
+  uint32_t thread_id;
+  uint64_t op_desc_id;
+  uintptr_t args_base;
+  uint64_t args_size;
+  uint64_t input_num;
+  const struct Om2TaskIoEntry* inputs;
+  uint32_t output_num;
+  const struct Om2TaskIoEntry* outputs;
+  uint32_t workspace_num;
+  const uint64_t* workspace_addrs;
+  const uint64_t* workspace_sizes;
+  uint32_t task_type;
+  void* stream;
+  uint32_t is_raw_address;
+};
+
+__attribute__((weak)) int32_t ReportTaskInfo(uint32_t model_id,
+                                              void* instance_handle,
+                                              const struct Om2TaskInfo* task_info,
+                                              const void* extended_attrs,
+                                              size_t extended_attrs_size);
+
+__attribute__((weak)) int32_t IsDataDumpEnabled(uint32_t model_id,
+                                                      void* instance_handle,
+                                                      const char* op_name,
+                                                      uint8_t* is_data_dump);
+
 aclError Om2ModelCreate(om2::Om2ModelHandle *model_handle, aclmdlRI *rt_model_handle, const char **bin_files, const void **bin_data, size_t *bin_size, int bin_num, void **constants, void *work_ptr, uint64_t *session_id, uint32_t model_id, void *instance_handle);
 
 aclError Om2ModelLoad(om2::Om2ModelHandle *model_handle);
@@ -726,6 +846,8 @@ aclError Om2Model::CreateLabelListForLabelGotoEx(uint32_t op_index, uint32_t lab
 }
 } // namespace om2
 )";
+  { std::ofstream ofs("/tmp/dump_ctrl_header.txt"); ofs << header_file; ofs.close(); }
+  { std::ofstream ofs("/tmp/dump_ctrl_res.txt"); ofs << resources_file; ofs.close(); }
   ASSERT_EQ(header_file, expected_header);
   ASSERT_EQ(resources_file, expected_resources);
 }
