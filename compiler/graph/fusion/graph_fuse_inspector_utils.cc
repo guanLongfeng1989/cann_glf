@@ -53,16 +53,6 @@ bool CheckOwnerGraph(const std::vector<NodePtr> &nodes, ComputeGraphPtr &owner_g
   return true;
 }
 
-std::vector<NodePtr> FilterDetectorNodes(const std::vector<NodePtr> &nodes) {
-  std::vector<NodePtr> filtered_nodes;
-  for (const auto &node : nodes) {
-    if (!OpTypeUtils::IsDataNode(node->GetType()) && !OpTypeUtils::IsGraphOutputNode(node->GetType())) {
-      filtered_nodes.emplace_back(node);
-    }
-  }
-  return filtered_nodes;
-}
-
 bool MarkPassNameOnReplacementNodes(const std::vector<NodePtr> &before_nodes,
                     const std::vector<NodePtr> &after_nodes,
                     const std::string &pass_name) {
