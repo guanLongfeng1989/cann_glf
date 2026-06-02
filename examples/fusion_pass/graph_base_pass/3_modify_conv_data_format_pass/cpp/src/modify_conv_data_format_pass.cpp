@@ -17,7 +17,7 @@
 #include <queue>
 #include <algorithm>
 #include "ge/fusion/pass/pattern_fusion_pass.h"
-#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
+#include "ge/fusion/graph_fuse_inspector_utils.h"
 
 using namespace ge;
 using namespace fusion;

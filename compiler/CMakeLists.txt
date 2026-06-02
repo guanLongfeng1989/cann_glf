@@ -169,7 +169,7 @@ set(COMPILER_SRC_LIST
     "graph/fusion/pass/pattern_fusion_pass.cc"
     "graph/fusion/pass/pattern_fusion_pass_v2.cc"
     "graph/fusion/pass/pattern_fusion_run.cc"
-    "graph/fusion/pass/graph_fuse_inspector_utils.cc"
+    "graph/fusion/graph_fuse_inspector_utils.cc"
     "graph/fusion/pass/fusion_pass_executor.cc"
     "graph/fusion/pass/pass_plugin_loader.cc"
     "graph/fusion/pass/python_fusion_base_pass_adapter.cc"

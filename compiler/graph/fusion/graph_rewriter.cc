@@ -15,7 +15,7 @@
 #include "graph/debug/ge_attr_define.h"
 #include "graph/ir_definitions_recover.h"
 #include "register/graph_optimizer/fusion_common/graph_pass_util.h"
-#include "ge/fusion/pass/graph_fuse_inspector_utils.h"
+#include "ge/fusion/graph_fuse_inspector_utils.h"
 #include "common/checker.h"
 #include "common/util/mem_utils.h"
 #include "common/framework_types_internal.h"
@@ -298,13 +298,12 @@ Status SubgraphRewriter::Replace(const SubgraphBoundary &subgraph, Graph &&repla
 }
 
 Status SubgraphRewriter::Replace(const SubgraphBoundary &subgraph, const Graph &replacement, CustomPassContext &ctx) {
-  InnerSubgraphBoundary inner_boundary;
+  InnerSubgraphBoundary boundary;
   std::string boundary_invalid_reason;
-  GE_ASSERT_SUCCESS(inner_boundary.Init(subgraph, boundary_invalid_reason), boundary_invalid_reason.c_str());
-
+  GE_ASSERT_SUCCESS(boundary.Init(subgraph, boundary_invalid_reason), boundary_invalid_reason.c_str());
   const auto replacement_compute_graph = GraphUtilsEx::GetComputeGraph(replacement);
   GE_ASSERT_NOTNULL(replacement_compute_graph);
-  GE_ASSERT_GRAPH_SUCCESS(ge::RecoverIrDefinitions(replacement_compute_graph), "Failed to recover ir definitions");
+  GE_ASSERT_GRAPH_SUCCESS(ge::RecoverIrDefinitions(replacement_compute_graph), "Recover ir definitions failed");
   std::stringstream invalid_reason;
   if (!IsReplacementValid(replacement_compute_graph, subgraph, invalid_reason)) {
     GELOGE(FAILED, "[REPLACE][INVALID] replacement[%s], Reason: %s", replacement_compute_graph->GetName().c_str(),
@@ -312,7 +311,7 @@ Status SubgraphRewriter::Replace(const SubgraphBoundary &subgraph, const Graph &
     return FAILED;
   }
 
-  const auto nodes_before_fuse = ToGNodes(inner_boundary.GetNodes());
+  const auto nodes_before_fuse = ToGNodes(boundary.GetNodes());
   AscendString failed_reason;
   if (!GraphFuseInspectorUtils::CanFuse(nodes_before_fuse, failed_reason)) {
     const auto *reason = failed_reason.GetString();
@@ -324,7 +323,7 @@ Status SubgraphRewriter::Replace(const SubgraphBoundary &subgraph, const Graph &
   GE_ASSERT_NOTNULL(replacement_backup);
   GE_ASSERT_SUCCESS(GraphUtils::CopyComputeGraph(replacement_compute_graph, replacement_backup));
 
-  return ReplaceSubgraph(inner_boundary.GetOwnerGraph(), inner_boundary, replacement_backup, &nodes_before_fuse, &ctx);
+  return ReplaceSubgraph(boundary.GetOwnerGraph(), boundary, replacement_backup, &nodes_before_fuse, &ctx);
 }
 
 Status SubgraphRewriter::Replace(const SubgraphBoundary &subgraph, Graph &&replacement, CustomPassContext &ctx) {
