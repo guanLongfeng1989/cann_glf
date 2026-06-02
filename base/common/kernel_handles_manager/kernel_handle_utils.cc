@@ -56,7 +56,7 @@ aclrtFuncHandle KernelHandleUtils::GetCustAicpuFuncHandle(const aclrtBinHandle &
   return func_handle;
 }
 
-graphStatus KernelHandleUtils::LaunchKernel(aclrtFuncHandle const func_handle, const LaunchKernelParam &launch_param) {
+graphStatus KernelHandleUtils::LaunchKernel(const aclrtFuncHandle func_handle, const LaunchKernelParam &launch_param) {
   LogLaunchKernelParam(launch_param);
   aclrtLaunchKernelCfg rt_launch_config;
   constexpr const size_t max_launch_cfg_num = 8UL;
