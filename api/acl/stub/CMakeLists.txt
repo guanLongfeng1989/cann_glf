@@ -55,10 +55,6 @@ target_include_directories(stub_acl_cblas PRIVATE
     ${TOP_DIR}/runtime/include/external/acl
 )
 
-target_compile_definitions(stub_acl_cblas PRIVATE
-    _FORTIFY_SOURCE=2
-)
-
 target_compile_options(stub_acl_cblas PRIVATE
     -Wno-unused-parameter
 )
@@ -86,9 +82,6 @@ target_include_directories(stub_acl_op_compiler PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/../../../inc/external/acl
 )
 
-target_compile_definitions(stub_acl_op_compiler PRIVATE
-    _FORTIFY_SOURCE=2
-)
 set_target_properties(stub_acl_op_compiler
     PROPERTIES
     OUTPUT_NAME acl_op_compiler
@@ -118,10 +111,6 @@ target_include_directories(stub_acl_op_executor PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/../../../inc/external/acl
 )
 
-target_compile_definitions(stub_acl_op_executor PRIVATE
-    _FORTIFY_SOURCE=2
-)
-
 target_compile_options(stub_acl_op_executor PRIVATE
     -Wno-unused-parameter
 )
@@ -149,10 +138,6 @@ add_library(stub_acl_mdl SHARED
 target_include_directories(stub_acl_mdl PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/../../../inc/external
     ${CMAKE_CURRENT_LIST_DIR}/../../../inc/external/acl
-)
-
-target_compile_definitions(stub_acl_mdl PRIVATE
-    _FORTIFY_SOURCE=2
 )
 
 target_compile_options(stub_acl_mdl PRIVATE
@@ -202,10 +187,6 @@ target_include_directories(stub_acl_mdl_impl PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/../../../inc/external/acl
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl
-)
-
-target_compile_definitions(stub_acl_mdl_impl PRIVATE
-    _FORTIFY_SOURCE=2
 )
 
 target_compile_options(stub_acl_mdl_impl PRIVATE
