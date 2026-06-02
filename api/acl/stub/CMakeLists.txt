@@ -70,7 +70,7 @@ set_target_properties(stub_acl_cblas
 )
 
 target_link_libraries(stub_acl_cblas PRIVATE
-    $<BUILD_INTERFACE:intf_pub>
+    $<BUILD_INTERFACE:ge_intf_pub>
     $<BUILD_INTERFACE:runtime_headers>
     $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
     -ldl
@@ -100,7 +100,7 @@ target_compile_options(stub_acl_op_compiler PRIVATE
 )
 
 target_link_libraries(stub_acl_op_compiler PRIVATE
-    $<BUILD_INTERFACE:intf_pub>
+    $<BUILD_INTERFACE:ge_intf_pub>
     $<BUILD_INTERFACE:runtime_headers>
     $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
     -ldl
@@ -133,7 +133,7 @@ set_target_properties(stub_acl_op_executor
 )
 
 target_link_libraries(stub_acl_op_executor PRIVATE
-    $<BUILD_INTERFACE:intf_pub>
+    $<BUILD_INTERFACE:ge_intf_pub>
     $<BUILD_INTERFACE:runtime_headers>
     $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
     -ldl
@@ -167,7 +167,7 @@ set_target_properties(stub_acl_mdl
 
 target_link_libraries(stub_acl_mdl PRIVATE
     acl_rt
-    $<BUILD_INTERFACE:intf_pub>
+    $<BUILD_INTERFACE:ge_intf_pub>
     $<BUILD_INTERFACE:runtime_headers>
     $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
     -ldl
@@ -219,7 +219,7 @@ set_target_properties(stub_acl_mdl_impl
 )
 
 target_link_libraries(stub_acl_mdl_impl PRIVATE
-    $<BUILD_INTERFACE:intf_pub>
+    $<BUILD_INTERFACE:ge_intf_pub>
     $<BUILD_INTERFACE:runtime_headers>
     $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
     -ldl
