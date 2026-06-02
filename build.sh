@@ -151,7 +151,7 @@ checkopts() {
   BUILD_OUT_PATH="${BASEPATH}/build_out"
   
   # Process the options
-  parsed_args=$(getopt -a -o j:hvf: -l help,verbose,ge_compiler,ge_executor,dflow,asan,cov,rule_launch,cann_3rd_lib_path:,extra-cmake-args:,output_path:,build_type:,build-type:,python_path:,enable-sign,sign-script:,version: -- "$@") || {
+  parsed_args=$(getopt -a -o j:hvf: -l help,verbose,ge_compiler,ge_executor,dflow,asan,cov,rule_launch:,cann_3rd_lib_path:,extra-cmake-args:,output_path:,build_type:,build-type:,python_path:,enable-sign,sign-script:,version: -- "$@") || {
     usage
     exit 1
   }
@@ -231,7 +231,7 @@ checkopts() {
         shift 2
         ;;
       --rule_launch)
-        RULE_LAUNCH_ARG="-D RULE_LAUNCH=hitestwrapper"
+        RULE_LAUNCH_ARG="-D RULE_LAUNCH=$(realpath $2)"
         shift 2
         ;;
       -f)
