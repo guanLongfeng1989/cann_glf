@@ -15,6 +15,7 @@
 #include "graph/compute_graph.h"
 #include "graph/op_desc.h"
 #include "graph/utils/attr_utils.h"
+#include "graph/ge_local_context.h"
 
 namespace ge {
 namespace {
@@ -149,6 +150,32 @@ TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraph_NodeOutOfRange_ReturnsError) 
   EXPECT_NE(CoreNumUtils::ValidateCoreNumWithGraph(platform_info_, graph), GRAPH_SUCCESS);
 }
 
+// --- ValidateCoreNumWithOpDesc edge cases ---
+
+TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_AiCoreNumEmptyString_ReturnsError) {
+  auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
+  (void)ge::AttrUtils::SetStr(op_desc, kAiCoreNumOp, "");
+  EXPECT_NE(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_SUCCESS);
+}
+
+TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_AiCoreNumOverflow_ReturnsError) {
+  auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
+  (void)ge::AttrUtils::SetStr(op_desc, kAiCoreNumOp, "99999999999999999999");
+  EXPECT_NE(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_SUCCESS);
+}
+
+TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_AiCoreNumLeadingZero_ReturnsError) {
+  auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
+  (void)ge::AttrUtils::SetStr(op_desc, kAiCoreNumOp, "01");
+  EXPECT_NE(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_SUCCESS);
+}
+
+TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_VectorCoreNumLeadingZero_ReturnsError) {
+  auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
+  (void)ge::AttrUtils::SetStr(op_desc, kVectorCoreNumOp, "01");
+  EXPECT_NE(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_SUCCESS);
+}
+
 // --- ValidateCoreNumWithGraph(compute_graph) single-param overload ---
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_NullGraph_ReturnsError) {
@@ -170,6 +197,30 @@ TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_NoCoreNumAttrs_Ret
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_EmptyGraph_ReturnsSuccess) {
   auto graph = std::make_shared<ComputeGraph>("test_graph");
   EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithGraph(graph), GRAPH_SUCCESS);
+}
+
+TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_AiCoreNumValid_ReturnsSuccess) {
+  std::map<std::string, std::string> global_opts = {{ge::SOC_VERSION, "Ascend910B2"}};
+  GetThreadLocalContext().SetGlobalOption(global_opts);
+
+  auto graph = std::make_shared<ComputeGraph>("test_graph");
+  auto op1 = std::make_shared<OpDesc>("op1", "Relu");
+  (void)ge::AttrUtils::SetStr(op1, kAiCoreNumOp, "16");
+  graph->AddNode(op1);
+
+  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithGraph(graph), GRAPH_SUCCESS);
+}
+
+TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_AiCoreNumInvalid_ReturnsError) {
+  std::map<std::string, std::string> global_opts = {{ge::SOC_VERSION, "Ascend910B2"}};
+  GetThreadLocalContext().SetGlobalOption(global_opts);
+
+  auto graph = std::make_shared<ComputeGraph>("test_graph");
+  auto op1 = std::make_shared<OpDesc>("op1", "Relu");
+  (void)ge::AttrUtils::SetStr(op1, kAiCoreNumOp, "99999");
+  graph->AddNode(op1);
+
+  EXPECT_NE(CoreNumUtils::ValidateCoreNumWithGraph(graph), GRAPH_SUCCESS);
 }
 
 }  // namespace
