@@ -13,6 +13,8 @@
 #include <vector>
 #include <queue>
 #include <mutex>
+#include <map>
+#include <string>
 
 #include "runtime/base.h"
 #include "exe_graph/runtime/tensor.h"
@@ -79,6 +81,33 @@ class JitExecutor {
   Status LoadGraph(UserGraphExecution &task);
 
   Status Execute(UserGraphExecution &&task);
+
+  struct LoopTiming {
+    int64_t ep_id{0};
+    size_t direct_nodes_size{0};
+    size_t input_size{0};
+    size_t output_size{0};
+    bool need_malloc{false};
+    uint32_t compiled_graph_id{0};
+    ComputeGraphPtr graph{nullptr};
+    size_t all_nodes_size{0};
+    size_t compiled_all_nodes_size{0};
+    size_t flatten_nodes_size{0};
+    size_t dynamic_nodes_size{0};
+    size_t task_size{0};
+    size_t stream_num{0};
+    size_t event_num{0};
+    bool is_static{false};
+    size_t sub_model_count{0};
+    std::map<std::string, size_t> op_type_counts;
+    uint64_t t_loop_start{0};
+    uint64_t t_before_process{0};
+    uint64_t t_after_process{0};
+    uint64_t t_before_next{0};
+    uint64_t t_after_next{0};
+    uint64_t t_loop_end{0};
+  };
+
  private:
   JitExecutor(GraphManager &graph_manager, UserGraphExecutionQueue &task_queue, ExecutionOrder &order,
               CompileContext &compile_context, CompiledModelCache &cmc, std::mutex &mutex);
@@ -88,10 +117,7 @@ class JitExecutor {
   Status ProcessAndExecuteGraphAsync(UserGraphExecution &task, rtStream_t const stream,
                                      const std::vector<gert::Tensor> &inputs,
                                      std::vector<gert::Tensor> &outputs, ExecutionPoint *ep,
-                                     bool need_malloc_output = false);
-  Status ExecuteFirstPoint(UserGraphExecution &task, rtStream_t const stream,
-                           std::vector<gert::Tensor> &outputs, std::vector<GeTensor> &ge_tensors,
-                           ExecutionPoint *&ep, bool need_malloc_output);
+                                     bool need_malloc_output = false, LoopTiming *timing = nullptr);
   Status TryExecuteWithoutProcess(UserGraphExecution &task);
   Status MallocOutputsForStatic(uint32_t guarded_ep_instance_id, const GuardedExecutionPoint *gep,
                                 std::vector<gert::Tensor> &outputs);

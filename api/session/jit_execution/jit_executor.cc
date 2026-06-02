@@ -1,17 +1,17 @@
-/**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
- * CANN Open Software License Agreement Version 2.0 (the "License").
+/* Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- */
+ * ===================================================================================================================*/
 
 #include "jit_executor.h"
 
 #include <checker.h>
 #include <runtime/stream.h>
+#include <chrono>
 #include "framework/runtime/gert_api.h"
 #include "common/memory/tensor_trans_utils.h"
 #include "graph/manager/util/rt_context_util.h"
@@ -20,6 +20,10 @@
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"
 #include "graph/utils/op_type_utils.h"
+#include "common/model/ge_root_model.h"
+#include "common/model/ge_model.h"
+#include "graph/manager/graph_manager_utils.h"
+#include "ge/ge_graph_compile_summary.h"
 
 #define JIT_ASSERT(exp, tsk, ...)              \
   do {                                          \
@@ -41,6 +45,148 @@
 namespace ge {
 namespace {
 const uint64_t kStopOnFailure = 1U;
+const int32_t kJitInvalidDeviceId = -1;
+
+struct ExecuteTiming {
+  std::vector<JitExecutor::LoopTiming> loops;
+};
+
+static uint64_t g_execute_call_count = 0;
+static std::vector<ExecuteTiming> g_timing_records;
+
+static inline uint64_t GetNowNs() {
+  return static_cast<uint64_t>(
+    std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+
+static void PrintTimingRecords(GraphManager &graph_manager, CompileContext &compile_context) {
+  for (size_t r = 0; r < g_timing_records.size(); ++r) {
+    auto &rec = g_timing_records[r];
+    for (auto &lp : rec.loops) {
+      if (lp.graph != nullptr) {
+        lp.all_nodes_size = lp.graph->GetAllNodesSize();
+      }
+      GraphNodePtr graph_node = nullptr;
+      if (graph_manager.GetGraphNode(lp.compiled_graph_id, graph_node) == SUCCESS && graph_node != nullptr) {
+        const auto &ge_root_model = graph_node->GetGeRootModel();
+        if (ge_root_model != nullptr) {
+          const auto &root_graph = ge_root_model->GetRootGraph();
+          if (root_graph != nullptr) {
+            lp.compiled_all_nodes_size = root_graph->GetAllNodesSize();
+          }
+          const auto &flatten_graph = ge_root_model->GetFlattenGraph();
+          if (flatten_graph != nullptr) {
+            lp.flatten_nodes_size = flatten_graph->GetAllNodesSize();
+            for (const auto &node : flatten_graph->GetAllNodes()) {
+              lp.op_type_counts[node->GetType()]++;
+            }
+          } else {
+            const auto &count_graph = (root_graph != nullptr) ? root_graph : lp.graph;
+            if (count_graph != nullptr) {
+              for (const auto &node : count_graph->GetAllNodes()) {
+                lp.op_type_counts[node->GetType()]++;
+              }
+            }
+          }
+          lp.dynamic_nodes_size = ge_root_model->GetNodesToTaskDef().size();
+          const auto &sub_models = ge_root_model->GetSubgraphInstanceNameToModel();
+          lp.sub_model_count = sub_models.size();
+          for (const auto &kv : sub_models) {
+            if (kv.second != nullptr) {
+              const auto task_def = kv.second->GetModelTaskDefPtr();
+              if (task_def != nullptr) {
+                lp.task_size += static_cast<size_t>(task_def->task_size());
+              }
+            }
+          }
+        }
+      }
+      CompiledGraphSummaryPtr summary{nullptr};
+      if (compile_context.GetCompiledGraphSummary(lp.compiled_graph_id, summary) == SUCCESS && summary != nullptr) {
+        lp.is_static = summary->IsStatic();
+        (void)summary->GetStreamNum(lp.stream_num);
+        (void)summary->GetEventNum(lp.event_num);
+      }
+    }
+  }
+  for (size_t r = 0; r < g_timing_records.size(); ++r) {
+    const auto &rec = g_timing_records[r];
+    uint64_t total_process_ns = 0;
+    uint64_t total_next_ns = 0;
+    uint64_t total_gap_ns = 0;
+    for (size_t i = 0; i < rec.loops.size(); ++i) {
+      const auto &lp = rec.loops[i];
+      const uint64_t process_ns = lp.t_after_process - lp.t_before_process;
+      const uint64_t next_ns = lp.t_after_next - lp.t_before_next;
+      const uint64_t gap_ns = (lp.t_before_process - lp.t_loop_start) +
+                              (lp.t_before_next - lp.t_after_process) +
+                              (lp.t_loop_end - lp.t_after_next);
+      total_process_ns += process_ns;
+      total_next_ns += next_ns;
+      total_gap_ns += gap_ns;
+      GELOGE(ge::FAILED,
+             "  [Execute #%lu] loop[%zu] EP[%ld] graph_id[%u] %s malloc[%d] "
+             "io[%zu/%zu] direct_nodes[%zu] all_nodes[%zu] "
+             "compiled_nodes[%zu] flatten_nodes[%zu] dynamic_nodes[%zu] tasks[%zu] sub_models[%zu] streams[%zu] events[%zu]: "
+             "ProcessAndExecuteGraphAsync %.3f us, NextPoint %.3f us, gap %.3f us",
+             g_execute_call_count - g_timing_records.size() + r + 1, i, lp.ep_id, lp.compiled_graph_id,
+             lp.is_static ? "static" : "dynamic", lp.need_malloc ? 1 : 0,
+             lp.input_size, lp.output_size, lp.direct_nodes_size, lp.all_nodes_size,
+             lp.compiled_all_nodes_size, lp.flatten_nodes_size, lp.dynamic_nodes_size,
+             lp.task_size, lp.sub_model_count, lp.stream_num, lp.event_num,
+              static_cast<double>(process_ns) / 1000.0,
+              static_cast<double>(next_ns) / 1000.0,
+              static_cast<double>(gap_ns) / 1000.0);
+      std::string op_types_str;
+      for (const auto &kv : lp.op_type_counts) {
+        op_types_str += kv.first + ":" + std::to_string(kv.second) + " ";
+      }
+      GELOGE(ge::FAILED, "  [Execute #%lu] loop[%zu] EP[%ld] op_types: %s",
+             g_execute_call_count - g_timing_records.size() + r + 1, i, lp.ep_id, op_types_str.c_str());
+    }
+    GELOGE(ge::FAILED,
+           "  [Execute #%lu] summary: loops[%zu] ProcessAndExecuteGraphAsync total %.3f us, NextPoint total %.3f us, gap total %.3f us",
+           g_execute_call_count - g_timing_records.size() + r + 1, rec.loops.size(),
+           static_cast<double>(total_process_ns) / 1000.0,
+           static_cast<double>(total_next_ns) / 1000.0,
+           static_cast<double>(total_gap_ns) / 1000.0);
+  }
+  uint64_t grand_process_ns = 0;
+  uint64_t grand_next_ns = 0;
+  uint64_t grand_gap_ns = 0;
+  for (const auto &rec : g_timing_records) {
+    for (const auto &lp : rec.loops) {
+      grand_process_ns += (lp.t_after_process - lp.t_before_process);
+      grand_next_ns += (lp.t_after_next - lp.t_before_next);
+      grand_gap_ns += (lp.t_before_process - lp.t_loop_start) +
+                      (lp.t_before_next - lp.t_after_process) +
+                      (lp.t_loop_end - lp.t_after_next);
+    }
+  }
+  GELOGE(ge::FAILED,
+         "JitExecutor::Execute 10 calls summary: ProcessAndExecuteGraphAsync total %.3f us, NextPoint total %.3f us, gap total %.3f us",
+         static_cast<double>(grand_process_ns) / 1000.0,
+         static_cast<double>(grand_next_ns) / 1000.0,
+         static_cast<double>(grand_gap_ns) / 1000.0);
+}
+
+static int32_t &GetJitThreadDeviceId() {
+  thread_local int32_t tl_device_id = kJitInvalidDeviceId;
+  return tl_device_id;
+}
+
+static int32_t SetDeviceCached(int32_t device_id) {
+  auto &tl_id = GetJitThreadDeviceId();
+  if (tl_id == device_id) {
+    return 0;
+  }
+  const auto ret = rtSetDevice(device_id);
+  if (ret == 0) {
+    tl_id = device_id;
+  }
+  return ret;
+}
 
 void PrepareOutputs(const ExecutionPoint &ep, std::vector<gert::Tensor> &outputs,
                     std::vector<GeTensor> &output_ge_tensors) {
@@ -228,7 +374,7 @@ Status JitExecutor::LoadGraph(UserGraphExecution &task) {
 
 Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
   ExecutionPoint *ep;
-  GE_ASSERT_RT_OK(rtSetDevice(device_id_));
+  GE_ASSERT_RT_OK(SetDeviceCached(device_id_));
   JIT_ASSERT_NOTNULL(task.external_rt_inputs, task);
 
   std::vector<GeTensor> ge_tensors;
@@ -283,59 +429,66 @@ Status JitExecutor::Execute(UserGraphExecution &&task) {
     return ret;
   }
   ExecutionPoint *ep;
-  GE_ASSERT_RT_OK(rtSetDevice(device_id_));
+  GE_ASSERT_RT_OK(SetDeviceCached(device_id_));
   rtStream_t const stream = (task.stream == nullptr) ? stream_ : task.stream;
   const bool has_allocator = (ExternalAllocatorManager::GetExternalAllocator(stream) != nullptr);
 
+  auto first_ep = order_.GetFirstPoint();
   std::vector<GeTensor> ge_tensors;
-  std::vector<Tensor> tensors;
-  GE_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToTensor(*task.external_rt_inputs, tensors, true));
-  for (auto &input_tensor : tensors) {
-    ge_tensors.emplace_back(TensorAdapter::AsGeTensor(input_tensor));
+  if (first_ep == nullptr) {
+    std::vector<Tensor> tensors;
+    GE_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToTensor(*task.external_rt_inputs, tensors, true));
+    for (auto &t : tensors) {
+      ge_tensors.emplace_back(TensorAdapter::AsGeTensor(t));
+    }
+  } else {
+    GE_ASSERT_SUCCESS(TensorTransUtils::GertTensors2GeTensors(*task.external_rt_inputs, ge_tensors));
   }
   GE_ASSERT_SUCCESS(order_.FirstPoint(ge_tensors, ep));
   GELOGD("Get EP[%ld] of USER_GRAPH[%u]", ep->GetId(), task.user_graph_id);
 
   std::vector<gert::Tensor> tensors0;
-  auto outputs = &tensors0;
-  PrepareOutputs(*ep, *outputs, ge_tensors);
-  outputs = (ep->IsLast()) ? task.rt_outputs : outputs;
-  // user没有外置allcator且不是最后一张slice graph需要尝试进行output内存申请。因为子图间的output是jit内部给的，静态图场景且没有外置allocator时需要手动申请内存
-  const bool need_malloc_outputs = (!has_allocator && !ep->IsLast());
-  GE_ASSERT_SUCCESS(ExecuteFirstPoint(task, stream, *outputs, ge_tensors, ep, need_malloc_outputs));
-  task.load_options.clear(); // 当前load option只对第一张图有效
-  if (ep == nullptr) {
-    return SUCCESS;
-  }
-  auto inputs = outputs;
   std::vector<gert::Tensor> tensors1;
-  outputs = &tensors1;
+  auto inputs = task.external_rt_inputs;
+  auto outputs = &tensors0;
 
+  ExecuteTiming timing;
   while (ep != nullptr) {
+    LoopTiming lt{};
+    lt.ep_id = ep->GetId();
+    lt.direct_nodes_size = ep->GetSlicedGraph()->GetDirectNodesSize();
+    lt.t_loop_start = GetNowNs();
     PrepareOutputs(*ep, *outputs, ge_tensors);
-    outputs = (ep->IsLast()) ? task.rt_outputs : outputs;
-    const bool need_malloc_outputs_local = (!has_allocator && !ep->IsLast());
-    GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream, *inputs, *outputs, ep, need_malloc_outputs_local));
+    if (ep->IsLast()) {
+      outputs = task.rt_outputs;
+    }
+    const bool need_malloc = (!has_allocator && !ep->IsLast());
+    lt.need_malloc = need_malloc;
+    lt.input_size = inputs->size();
+    lt.t_before_process = GetNowNs();
+    GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream, *inputs, *outputs, ep, need_malloc, &lt));
+    lt.t_after_process = GetNowNs();
+    lt.output_size = outputs->size();
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
       GE_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((*outputs)[i], ge_tensors[i]));
     }
+    task.load_options.clear();
+    lt.t_before_next = GetNowNs();
     GE_ASSERT_SUCCESS(order_.NextPoint(*ep, ge_tensors, ep));
+    lt.t_after_next = GetNowNs();
     if (ep != nullptr) {
-      std::swap(inputs, outputs);
+      inputs = outputs;
+      outputs = (outputs == &tensors0) ? &tensors1 : &tensors0;
     }
+    lt.t_loop_end = GetNowNs();
+    timing.loops.push_back(lt);
   }
-  return SUCCESS;
-}
-
-Status JitExecutor::ExecuteFirstPoint(UserGraphExecution &task, rtStream_t const stream,
-                                      std::vector<gert::Tensor> &outputs, std::vector<GeTensor> &ge_tensors,
-                                      ExecutionPoint *&ep, bool need_malloc_output) {
-  auto external_inputs = task.external_rt_inputs;
-  GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream, *external_inputs, outputs, ep, need_malloc_output));
-  for (size_t i = 0U; i < ge_tensors.size(); ++i) {
-    GE_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((outputs)[i], ge_tensors[i]));
+  ++g_execute_call_count;
+  g_timing_records.push_back(std::move(timing));
+  if (g_execute_call_count % 10 == 0) {
+    PrintTimingRecords(graph_manager_, compile_context_);
+    g_timing_records.clear();
   }
-  GE_ASSERT_SUCCESS(order_.NextPoint(*ep, ge_tensors, ep));
   return SUCCESS;
 }
 
@@ -343,10 +496,9 @@ Status JitExecutor::MallocOutputsForStatic(uint32_t guarded_ep_instance_id, cons
                                            std::vector<gert::Tensor> &outputs) {
   CompiledGraphSummaryPtr summary{nullptr};
   GE_ASSERT_SUCCESS(graph_manager_.GetCompiledGraphSummary(guarded_ep_instance_id, summary));
-  GraphNodePtr graph_node = make_shared<GraphNode>(guarded_ep_instance_id);
-  graph_node->SetComputeGraph(gep->GetGraph());
-  // 只有静态的slice graph需要手动申请output内存，动态的ge内部会申请
   if (summary->IsStatic()) {
+    GraphNodePtr graph_node = make_shared<GraphNode>(guarded_ep_instance_id);
+    graph_node->SetComputeGraph(gep->GetGraph());
     GE_ASSERT_SUCCESS(MallocOutputsMemory(guarded_ep_instance_id, graph_node, external_allocator_, outputs));
   }
   return SUCCESS;
@@ -355,27 +507,29 @@ Status JitExecutor::MallocOutputsForStatic(uint32_t guarded_ep_instance_id, cons
 Status JitExecutor::ProcessAndExecuteGraphAsync(UserGraphExecution &task, const rtStream_t stream,
                                                 const std::vector<gert::Tensor> &inputs,
                                                 std::vector<gert::Tensor> &outputs, ExecutionPoint *ep,
-                                                bool need_malloc_output) {
+                                                bool need_malloc_output, LoopTiming *timing) {
   GuardedExecutionPoint *gep = nullptr;
   std::vector<gert::Tensor> compile_inputs;
   GE_ASSERT_SUCCESS(BuildCompileInputs(inputs, ep->GetSlicedGraph(), compile_inputs));
   uint32_t guarded_ep_instance_id;
   {
     std::lock_guard<std::mutex> locker(mutex_);
-    // 需要value
     gep = ep->FindOrCreateGuarded(compile_inputs);
     JIT_ASSERT_NOTNULL(gep, task);
     GELOGD("Get GEP[compiled_graph_id:%u] [compiled? %d] of EP[%ld] USER_GRAPH[%u], session_id:%llu.",
       gep->GetCompiledGraphId(), gep->Compiled(), ep->GetId(), task.user_graph_id, task.session_id);
-
-    // 需要value
-    JIT_ASSERT_SUCCESS(CompileAndLoad(compile_inputs, gep, guarded_ep_instance_id, stream, task.load_options, task.session_id),
-      task);
   }
+  // 需要value
+  JIT_ASSERT_SUCCESS(CompileAndLoad(compile_inputs, gep, guarded_ep_instance_id, stream, task.load_options, task.session_id),
+    task);
   JIT_ASSERT_NOTNULL(gep, task);
   GELOGD("ExecuteGraphWithStreamAsync GEP[ins_id:%u] of EP[%ld] USER_GRAPH[%u].", guarded_ep_instance_id,
          gep->GetOwnerEp()->GetId(), task.user_graph_id);
-  GE_ASSERT_RT_OK(rtSetDevice(device_id_));
+
+  if (timing != nullptr) {
+    timing->compiled_graph_id = guarded_ep_instance_id;
+    timing->graph = gep->GetGraph();
+  }
 
   // 非最后一张slice graph以外的图需要尝试进行output内存的申请，因为子图间的output是jit内部给的，静态图场景且没有外置allocator时需要手动申请内存
   if (need_malloc_output) {
@@ -413,8 +567,8 @@ Status JitExecutor::Compile(const std::vector<ge::Tensor> &inputs, GuardedExecut
     GELOGI("Start to compile GEP[%u] for EP[%ld].", instance_id, gep->GetOwnerEp()->GetId());
     GE_ASSERT_TRUE(geps_to_inner_ge_graph_id_.emplace(gep, instance_id).second);
 
-    GE_ASSERT_SUCCESS(compile_context_.Compile(instance_id, gep->GetGraph(), inputs, session_id));
-    GE_ASSERT_RT_OK(rtSetDevice(device_id_));
+    GE_ASSERT_SUCCESS(compile_context_.Compile(instance_id, gep->GetGraph(), inputs, session_id, gep->GetOwnerEp()->GetEpGraphOptions()));
+    GE_ASSERT_RT_OK(SetDeviceCached(device_id_));
     compiled_ge_graph_id_.emplace_back(instance_id);
     GE_ASSERT_TRUE(gep->SetCompiled(instance_id, gep->GetGraph()));
   }
@@ -434,32 +588,47 @@ Status JitExecutor::CompileAndLoad(const std::vector<gert::Tensor> &inputs, Guar
    *  NOTE: The "Compiled & Instance Exists" scenario represents a cache aged case,
    *        which has not been implemented yet.
    */
-  // todo handle mutex here
-  // compile and load need to lock mutex_
-  // find instance just read mutex
   if (!gep->Compiled()) {
     instance_id = compile_context_.GenNewGraphId();
     GELOGI("Start to compile GEP[%u] for EP[%ld], session_id: %llu.", instance_id, gep->GetOwnerEp()->GetId(),
       session_id);
-    GE_ASSERT_TRUE(geps_to_inner_ge_graph_id_.emplace(gep, instance_id).second);
+    {
+      std::lock_guard<std::mutex> locker(mutex_);
+      GE_ASSERT_TRUE(geps_to_inner_ge_graph_id_.emplace(gep, instance_id).second);
+    }
 
     std::map<std::string, std::string> options;
     GE_ASSERT_SUCCESS(cmc_.CreateKeyOptionForGuardedExecutionPoint(gep, options));
     GE_ASSERT_SUCCESS(compile_context_.Compile(instance_id, gep->GetGraph(), inputs, options, session_id),
       "GEP:%u, EP:%ld, session_id:%llu", instance_id, gep->GetOwnerEp()->GetId(), session_id);
-    GE_ASSERT_RT_OK(rtSetDevice(device_id_));
+    GE_ASSERT_RT_OK(SetDeviceCached(device_id_));
     // todo 编译失败的时候，需要处理死锁问题
-    compiled_ge_graph_id_.emplace_back(instance_id);
-    GE_ASSERT_TRUE(gep->SetCompiled(instance_id, gep->GetGraph()));
+    {
+      std::lock_guard<std::mutex> locker(mutex_);
+      if (gep->Compiled()) {
+        GELOGI("GEP[%u] already compiled by another thread, discard duplicated compile result", instance_id);
+        geps_to_inner_ge_graph_id_.erase(gep);
+        instance_id = gep->GetCompiledGraphId();
+      } else {
+        compiled_ge_graph_id_.emplace_back(instance_id);
+        GE_ASSERT_TRUE(gep->SetCompiled(instance_id, gep->GetGraph()));
+      }
+    }
     GE_ASSERT_SUCCESS(compile_context_.Load(instance_id, load_options, stream));
   } else {
     auto iter = geps_to_inner_ge_graph_id_.find(gep);
     if (iter == geps_to_inner_ge_graph_id_.end()) {
       instance_id = compile_context_.GenNewGraphId();
       GE_ASSERT_SUCCESS(compile_context_.Fork(gep->GetCompiledGraphId(), instance_id));
-      GE_ASSERT_RT_OK(rtSetDevice(device_id_));
       GE_ASSERT_SUCCESS(compile_context_.Load(instance_id, load_options, stream));
-      GE_ASSERT_TRUE(geps_to_inner_ge_graph_id_.emplace(gep, instance_id).second);
+      {
+        std::lock_guard<std::mutex> locker(mutex_);
+        auto [it, inserted] = geps_to_inner_ge_graph_id_.emplace(gep, instance_id);
+        if (!inserted) {
+          GELOGI("GEP[%u] already forked by another thread, reuse instance_id=%u", instance_id, it->second);
+          instance_id = it->second;
+        }
+      }
       gep->SetForked(instance_id);
     } else {
       instance_id = iter->second;
