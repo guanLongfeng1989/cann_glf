@@ -133,7 +133,19 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
         config.runtime_json_path = runtime_json_str;
         GELOGI("Use weighted runtime json from MINIDAG_RUNTIME_JSON: %s", config.runtime_json_path.c_str());
     }
-    minidag::DagStreamAllocator::ByPathCover(*dag, config);
+    const char *aic_single_stragety = std::getenv("MINIDAG_AIC_STREAM_STRATEGY");
+    if (aic_single_stragety != nullptr) {
+        if (std::string(aic_single_stragety) == "before") {
+            minidag::DagStreamAllocator::ByPathCoverSetAicBeforeMerge(*dag, config);
+        } else if (std::string(aic_single_stragety) == "after") {
+            minidag::DagStreamAllocator::ByPathCoverSetAicAfterMerge(*dag, config);
+        } else {
+            minidag::DagStreamAllocator::ByPathCover(*dag, config);
+        }   
+    } else {
+        minidag::DagStreamAllocator::ByPathCover(*dag, config);
+    }
+    
 
     // 7. 分配物理流并更新context
     for (int64_t i = 0; i < config.required_streams; ++i) {

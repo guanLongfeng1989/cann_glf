@@ -30,6 +30,8 @@ struct StreamAllocConfig {
 class DagStreamAllocator {
  public:
   static void ByPathCover(DAGGraph& graph, StreamAllocConfig& config);
+  static void ByPathCoverSetAicBeforeMerge(DAGGraph& graph, StreamAllocConfig& config);
+  static void ByPathCoverSetAicAfterMerge(DAGGraph& graph, StreamAllocConfig& config);
   DagStreamAllocator() = delete;
 };
 }  // namespace minidag
