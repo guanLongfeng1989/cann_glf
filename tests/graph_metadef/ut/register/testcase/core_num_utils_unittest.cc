@@ -35,7 +35,7 @@ class CoreNumValidateUT : public testing::Test {
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_NullOpDesc_ReturnsError) {
   OpDescPtr null_op;
-  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, null_op), PARAM_INVALID);
+  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, null_op), GRAPH_PARAM_INVALID);
 }
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_NoAttrs_ReturnsSuccess) {
@@ -64,19 +64,19 @@ TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_MaxAiCoreNum_ReturnsSuccess)
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_AiCoreNumOutOfRange_ReturnsError) {
   auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
   (void)ge::AttrUtils::SetStr(op_desc, kAiCoreNumOp, "33");
-  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), PARAM_INVALID);
+  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_PARAM_INVALID);
 }
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_AiCoreNumNotInteger_ReturnsError) {
   auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
   (void)ge::AttrUtils::SetStr(op_desc, kAiCoreNumOp, "abc");
-  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), PARAM_INVALID);
+  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_PARAM_INVALID);
 }
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_AiCoreNumNegative_ReturnsError) {
   auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
   (void)ge::AttrUtils::SetStr(op_desc, kAiCoreNumOp, "-1");
-  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), PARAM_INVALID);
+  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_PARAM_INVALID);
 }
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_ValidVectorCoreNum_ReturnsSuccess) {
@@ -88,13 +88,13 @@ TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_ValidVectorCoreNum_ReturnsSu
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_VectorCoreNumOutOfRange_ReturnsError) {
   auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
   (void)ge::AttrUtils::SetStr(op_desc, kVectorCoreNumOp, "17");
-  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), PARAM_INVALID);
+  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_PARAM_INVALID);
 }
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_VectorCoreNumNotInteger_ReturnsError) {
   auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
   (void)ge::AttrUtils::SetStr(op_desc, kVectorCoreNumOp, "xyz");
-  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), PARAM_INVALID);
+  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_PARAM_INVALID);
 }
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_BothAttrsValid_ReturnsSuccess) {
@@ -108,14 +108,14 @@ TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_BothAttrsOneInvalid_ReturnsE
   auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
   (void)ge::AttrUtils::SetStr(op_desc, kAiCoreNumOp, "16");
   (void)ge::AttrUtils::SetStr(op_desc, kVectorCoreNumOp, "99");
-  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), PARAM_INVALID);
+  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_PARAM_INVALID);
 }
 
 // --- ValidateCoreNumWithGraph(platform_info, compute_graph) ---
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraph_NullGraph_ReturnsError) {
   ComputeGraphPtr null_graph;
-  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithGraph(platform_info_, null_graph), PARAM_INVALID);
+  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithGraph(platform_info_, null_graph), GRAPH_PARAM_INVALID);
 }
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraph_EmptyGraph_ReturnsSuccess) {
@@ -146,14 +146,14 @@ TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraph_NodeOutOfRange_ReturnsError) 
   (void)ge::AttrUtils::SetStr(op1, kAiCoreNumOp, "100");
   graph->AddNode(op1);
 
-  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithGraph(platform_info_, graph), PARAM_INVALID);
+  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithGraph(platform_info_, graph), GRAPH_PARAM_INVALID);
 }
 
 // --- ValidateCoreNumWithGraph(compute_graph) single-param overload ---
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_NullGraph_ReturnsError) {
   ComputeGraphPtr null_graph;
-  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithGraph(null_graph), PARAM_INVALID);
+  EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithGraph(null_graph), GRAPH_PARAM_INVALID);
 }
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_NoCoreNumAttrs_ReturnsSuccess) {
