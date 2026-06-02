@@ -40,6 +40,25 @@
 
 namespace ge {
 namespace {
+// 将 task_def 中的 kernel_name 同步为 op_desc 的 _kernelname 属性值
+static void SyncKernelNameFromOpDesc(const GeModelPtr &ge_model) {
+  auto model_task_def = ge_model->GetModelTaskDefPtr();
+  if (model_task_def == nullptr) { return; }
+  const auto &graph = ge_model->GetGraph();
+  if (graph == nullptr) { return; }
+  for (int i = 0; i < model_task_def->task_size(); ++i) {
+    auto *task_def = model_task_def->mutable_task(i);
+    for (const auto &node : graph->GetDirectNode()) {
+      auto op_desc = node->GetOpDesc();
+      if (op_desc == nullptr) { continue; }
+      std::string kernel_name;
+      if (ge::AttrUtils::GetStr(op_desc, "_kernelname", kernel_name)) {
+        task_def->mutable_kernel()->set_kernel_name(kernel_name);
+      }
+    }
+  }
+}
+
 AstBuildContext &GetOm2CodegenModelBuilderUtAst() {
   static AstContext ast_ctx;
   static AstBuildContext ast(ast_ctx);
@@ -767,6 +786,7 @@ Status BuildCodegenModel(const GeRootModelPtr &ge_root_model, Om2CodegenModel &d
   GE_ASSERT_NOTNULL(ge_model);
 
   std::vector<TaskCodeBuilderPtr> task_builders;
+  SyncKernelNameFromOpDesc(ge_model);
   GE_ASSERT_SUCCESS(Om2CodegenModelBuilder::CreateTaskCodeBuilders(ge_model, GetOm2CodegenModelBuilderUtAst(),
                                                                task_builders, doc));
 
@@ -787,6 +807,7 @@ Status BuildCodegenModel(const GeModelPtr &ge_model, Om2CodegenModel &doc,
                          Om2ConstMetas *const_metas_out = nullptr) {
   GE_ASSERT_NOTNULL(ge_model);
   std::vector<TaskCodeBuilderPtr> task_builders;
+  SyncKernelNameFromOpDesc(ge_model);
   GE_ASSERT_SUCCESS(
       Om2CodegenModelBuilder::CreateTaskCodeBuilders(ge_model, GetOm2CodegenModelBuilderUtAst(), task_builders, doc));
 
@@ -810,6 +831,7 @@ Status BuildCodegenModelWithTaskGenerators(const GeRootModelPtr &ge_root_model,
   GE_ASSERT_TRUE(!name_to_ge_model.empty());
   const auto &ge_model = name_to_ge_model.begin()->second;
   GE_ASSERT_NOTNULL(ge_model);
+  SyncKernelNameFromOpDesc(ge_model);
   Om2CodegenModelBuilder builder;
   Om2ConstMetas const_metas;
   return builder.Build(ge_model, task_builders, doc, const_metas);

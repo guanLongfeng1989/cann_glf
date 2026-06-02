@@ -27,6 +27,25 @@
 
 namespace ge {
 namespace {
+// 将 task_def 中的 kernel_name 同步为 op_desc 的 _kernelname 属性值
+static void SyncKernelNameFromOpDesc(const GeModelPtr &ge_model) {
+  auto model_task_def = ge_model->GetModelTaskDefPtr();
+  if (model_task_def == nullptr) { return; }
+  const auto &graph = ge_model->GetGraph();
+  if (graph == nullptr) { return; }
+  for (int i = 0; i < model_task_def->task_size(); ++i) {
+    auto *task_def = model_task_def->mutable_task(i);
+    for (const auto &node : graph->GetDirectNode()) {
+      auto op_desc = node->GetOpDesc();
+      if (op_desc == nullptr) { continue; }
+      std::string kernel_name;
+      if (ge::AttrUtils::GetStr(op_desc, "_kernelname", kernel_name)) {
+        task_def->mutable_kernel()->set_kernel_name(kernel_name);
+      }
+    }
+  }
+}
+
 
 GeModelPtr CreateGeModelWithControlTasks() {
   auto graph = gert::ShareGraph::WhileGraph3();
@@ -253,6 +272,7 @@ Status BuildControlCodegenModel(const GeModelPtr &ge_model) {
   AstBuildContext ast(ast_ctx);
   std::vector<TaskCodeBuilderPtr> task_code_builders;
   Om2CodegenModel codegen_model;
+  SyncKernelNameFromOpDesc(ge_model);
   GE_ASSERT_SUCCESS(Om2CodegenModelBuilder::CreateTaskCodeBuilders(ge_model, ast, task_code_builders, codegen_model));
 
   Om2ConstMetas const_metas;
@@ -269,6 +289,7 @@ TEST_F(ControlTaskCodeGeneratorUt, GenerateControlTaskFiles_Ok) {
   std::vector<TaskCodeBuilderPtr> task_code_builders;
   Om2CodegenModel codegen_model;
   std::cout << "=== CONTROL_STAGE: create_task_handlers ===" << std::endl;
+  SyncKernelNameFromOpDesc(ge_model);
   ASSERT_EQ(Om2CodegenModelBuilder::CreateTaskCodeBuilders(ge_model, ast, task_code_builders, codegen_model), SUCCESS);
 
   Om2ConstMetas const_metas;
