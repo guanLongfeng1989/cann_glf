@@ -1601,6 +1601,84 @@ tmp3 = ascir.Output(Output_0, [tmp2])
 )");
 }
 
+TEST_F(LoopLoweringToAscBackendUT, TestStridedSliceV2LoweringStaticSuccess) {
+  [this]() {
+    auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
+    data0.SetSymbolShape({"192", "64", "33"});
+    auto begin = CreateConst(*es_graph_, ge::DT_INT32, {2}, std::vector<int32_t>{0, 1});
+    auto end = CreateConst(*es_graph_, ge::DT_INT32, {2}, std::vector<int32_t>{60, 10});
+    auto axes = CreateConst(*es_graph_, ge::DT_INT32, {2}, std::vector<int32_t>{0, -1});
+    auto stride = CreateConst(*es_graph_, ge::DT_INT32, {2}, std::vector<int32_t>{2, 1});
+    auto slice = es::StridedSliceV2(data0, begin, end, axes, stride);
+    slice.SetSymbolShape({"30", "64", "9"});
+    es_graph_->SetOutput(slice, 0);
+  }();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_EQ(LoweringManager::LoweringGraph(cg), GRAPH_SUCCESS);
+
+  auto slice = cg->FindFirstNodeMatchType("StridedSliceV2");
+  ASSERT_NE(slice, nullptr);
+  loop::KernelBox asc_kernel = ge::loop::GetKernelBox(slice->GetOutDataAnchor(0));
+  auto asc_graph = asc_kernel.Realize<loop::AscOverrides>("graph");
+  ASSERT_EQ(LoweringManager::FusedLoopToAscBackendOp(cg), GRAPH_SUCCESS);
+  ASSERT_NE(asc_graph, nullptr);
+  auto load_node = asc_graph->Graph().FindNode("graph/Load_0");
+  ASSERT_NE(load_node, nullptr);
+  ASSERT_NE(load_node->GetOpDesc(), nullptr);
+  const auto &attr = load_node->GetOpDesc()->GetAttrsGroup<AscNodeAttr>();
+  ASSERT_NE(attr, nullptr);
+  auto load_attr = dynamic_cast<ascir_op::Load::AscLoadIrAttrDef *>(attr->ir_attr.get());
+  ASSERT_NE(load_attr, nullptr);
+  Expression load_offset;
+  ASSERT_EQ(load_attr->GetOffset(load_offset), 0);
+  EXPECT_EQ(load_offset, Symbol(1));
+  const auto res = ReadableAscGraph(asc_graph->Graph());
+  EXPECT_EQ(res, R"(AscGraph(graph, axis=[0:30, 1:64, 2:9])
+tmp0 = ascir.Data(Data_0, [])
+tmp0.attr = {axis = [0, 1, 2], repeats = [30, 64, 9], strides = [4224, 33, 1]}
+tmp1 = ascir.Load(Load_0, [tmp0])
+tmp1.attr = {axis = [0, 1, 2], repeats = [30, 64, 9], strides = [576, 9, 1]}
+tmp2 = ascir.Store(Store_0, [tmp1])
+tmp2.attr = {axis = [0, 1, 2], repeats = [30, 64, 9], strides = [576, 9, 1]}
+tmp3 = ascir.Output(Output_0, [tmp2])
+)");
+}
+
+TEST_F(LoopLoweringToAscBackendUT, TestStridedSliceV2LoweringNoOptionalInputSuccess) {
+  [this]() {
+    auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
+    data0.SetSymbolShape({"192", "64", "33"});
+    auto begin = CreateConst(*es_graph_, ge::DT_INT32, {3}, std::vector<int32_t>{0, 0, 1});
+    auto end = CreateConst(*es_graph_, ge::DT_INT32, {3}, std::vector<int32_t>{60, 60, 10});
+    auto slice = es::StridedSliceV2(data0, begin, end, nullptr, nullptr);
+    slice.SetSymbolShape({"60", "60", "9"});
+    es_graph_->SetOutput(slice, 0);
+  }();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_EQ(LoweringManager::LoweringGraph(cg), GRAPH_SUCCESS);
+
+  auto slice = cg->FindFirstNodeMatchType("StridedSliceV2");
+  ASSERT_NE(slice, nullptr);
+  loop::KernelBox asc_kernel = ge::loop::GetKernelBox(slice->GetOutDataAnchor(0));
+  auto asc_graph = asc_kernel.Realize<loop::AscOverrides>("graph");
+  ASSERT_EQ(LoweringManager::FusedLoopToAscBackendOp(cg), GRAPH_SUCCESS);
+  ASSERT_NE(asc_graph, nullptr);
+  const auto res = ReadableAscGraph(asc_graph->Graph());
+  EXPECT_EQ(res, R"(AscGraph(graph, axis=[0:60, 1:60, 2:9])
+tmp0 = ascir.Data(Data_0, [])
+tmp0.attr = {axis = [0, 1, 2], repeats = [60, 60, 9], strides = [2112, 33, 1]}
+tmp1 = ascir.Load(Load_0, [tmp0])
+tmp1.attr = {axis = [0, 1, 2], repeats = [60, 60, 9], strides = [540, 9, 1]}
+tmp2 = ascir.Store(Store_0, [tmp1])
+tmp2.attr = {axis = [0, 1, 2], repeats = [60, 60, 9], strides = [540, 9, 1]}
+tmp3 = ascir.Output(Output_0, [tmp2])
+)");
+}
+
 TEST_F(LoopLoweringToAscBackendUT, TestStridedSliceDLoweringStaticSuccess) {
   [this]() {
     auto data0 = es_graph_->CreateInput(0, "data0", nullptr);

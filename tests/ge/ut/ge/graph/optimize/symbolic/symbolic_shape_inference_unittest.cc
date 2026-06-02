@@ -738,6 +738,46 @@ TEST_F(SymbolicShapeInferenceUT, test_stridedslice_infershape) {
   ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, input_vec), SUCCESS);
 }
 
+TEST_F(SymbolicShapeInferenceUT, test_stridedslicev2_infershape_with_axes) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto data0 = es_graph->CreateInput(0, "data_0");
+  data0.SetOriginSymbolShape({"4", "3", "2"});
+  auto begin = es_graph->CreateVector(std::vector<int64_t>{1, 0});
+  auto end = es_graph->CreateVector(std::vector<int64_t>{4, 1});
+  auto axes = es_graph->CreateVector(std::vector<int64_t>{0, -1});
+  auto strides = es_graph->CreateVector(std::vector<int64_t>{2, 1});
+  auto strided_slice = es::StridedSliceV2(data0, begin, end, axes, strides);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(strided_slice, 0), 0);
+
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  const std::vector<Expression> expect_output_shape = {Symbol(2), Symbol(3), Symbol(1)};
+  ExpectNodeInfo expect_node1("StridedSliceV2", expect_output_shape, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node1);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+TEST_F(SymbolicShapeInferenceUT, test_stridedslicev2_infershape_no_optional_input) {
+  auto es_graph = std::unique_ptr<es::EsGraphBuilder>(new es::EsGraphBuilder("cpp_graph"));
+  auto data0 = es_graph->CreateInput(0, "data_0");
+  data0.SetOriginSymbolShape({"4", "3", "2"});
+  auto begin = es_graph->CreateVector(std::vector<int64_t>{2, 1, 0});
+  auto end = es_graph->CreateVector(std::vector<int64_t>{4, 3, 1});
+  auto strided_slice = es::StridedSliceV2(data0, begin, end, nullptr, nullptr);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(strided_slice, 0), 0);
+
+  auto graph = es_graph->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  const std::vector<Expression> expect_output_shape = {Symbol(2), Symbol(2), Symbol(1)};
+  ExpectNodeInfo expect_node1("StridedSliceV2", expect_output_shape, {}, {}, {});
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node1);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
 /**
  *      Data0    Data1
  *        |    /   |
