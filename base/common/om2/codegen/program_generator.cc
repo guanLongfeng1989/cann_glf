@@ -193,6 +193,7 @@ Status ProgramGenerator::GenerateMakeFile(Om2CodePrinter &code_printer) {
   std::string cmakelists_content = R"(CANN_ROOT ?= $(ASCEND_HOME_PATH)
 USE_STUB_LIB ?= 0
 
+CXX := g++
 TARGET := lib)" + lib_name + R"(.so
 SRC_FILES := )" + model_name + R"(_resources.cpp )" + model_name + R"(_kernel_reg.cpp )" + model_name +
                                      R"(_load_and_run.cpp )" + model_name + R"(_args_manager.cpp

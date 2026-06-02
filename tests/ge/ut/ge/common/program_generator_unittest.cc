@@ -173,6 +173,18 @@ std::string GetLoadAndRunDumpHelpersExpected() {
   return tensor;
 }
 
+Om2Tensor BuildOm2Tensor(void *device_address, uint64_t size, int32_t data_type,
+                         int32_t format, const int64_t *shape_dims, uint64_t shape_dims_num) {
+  Om2Tensor tensor{};
+  tensor.device_address = PtrToU64(device_address);
+  tensor.size = size;
+  tensor.data_type = data_type;
+  tensor.format = format;
+  tensor.shape_dims = shape_dims;
+  tensor.shape_dims_num = shape_dims_num;
+  return tensor;
+}
+
 aclError AssembleOm2TaskInfo(Om2TaskInfo *task_info, const char *op_name, const char *op_type,
                              uint32_t task_id, uint32_t stream_id, uint64_t op_desc_id,
                              uintptr_t args_base, uint64_t args_size,
@@ -205,10 +217,10 @@ aclError AssembleOm2TaskInfo(Om2TaskInfo *task_info, const char *op_name, const 
 
 aclError ReportLaunchedOm2Task(const char *op_name, const char *op_type, uint64_t op_desc_id,
                                uintptr_t args_base, uint64_t args_size,
-                               const std::vector<Om2TaskIoEntry> &inputs,
-                               const std::vector<Om2TaskIoEntry> &outputs,
-                               const std::vector<uint64_t> &workspace_addrs,
-                               const std::vector<uint64_t> &workspace_sizes,
+                               const Om2TaskIoEntry *inputs, uint64_t input_num,
+                               const Om2TaskIoEntry *outputs, uint32_t output_num,
+                               const uint64_t *workspace_addrs, const uint64_t *workspace_sizes,
+                               uint32_t workspace_num,
                                uint32_t task_type, void *stream,
                                uint32_t model_id, void *instance_handle,
                                uint32_t is_raw_address = 0U) {
@@ -218,16 +230,12 @@ aclError ReportLaunchedOm2Task(const char *op_name, const char *op_type, uint64_
   uint32_t stream_id = 0U;
   OM2_CHK_STATUS(aclrtStreamGetId(stream, reinterpret_cast<int32_t *>(&stream_id)));
 
-  OM2_CHK_TRUE(workspace_addrs.size() == workspace_sizes.size());
-
   Om2TaskInfo task_info{};
   OM2_CHK_STATUS(AssembleOm2TaskInfo(&task_info, op_name, op_type, task_id, stream_id, op_desc_id,
                                       args_base, args_size,
-                                      inputs.data(), static_cast<uint64_t>(inputs.size()),
-                                      outputs.data(), static_cast<uint32_t>(outputs.size()),
-                                      workspace_addrs.empty() ? nullptr : workspace_addrs.data(),
-                                      workspace_sizes.empty() ? nullptr : workspace_sizes.data(),
-                                      static_cast<uint32_t>(workspace_addrs.size()),
+                                      inputs, input_num,
+                                      outputs, output_num,
+                                      workspace_addrs, workspace_sizes, workspace_num,
                                       task_type, stream, is_raw_address));
   if (ReportTaskInfo != nullptr && instance_handle != nullptr) {
     OM2_CHK_STATUS(ReportTaskInfo(model_id, instance_handle, &task_info, nullptr, 0U));
@@ -1323,6 +1331,66 @@ class ScopeGuard {
   private:
     std::function<void()> on_exit_scope_;
 };
+enum OpDispatchType : uint32_t {
+    DISPATCH_AICORE = 0,
+    DISPATCH_EVENT_RECORD = 1,
+    DISPATCH_EVENT_WAIT = 2,
+    DISPATCH_FUSION_START = 3,
+    DISPATCH_FUSION_END = 4,
+    DISPATCH_END_GRAPH = 5,
+};
+
+enum OpArgType : int32_t {
+    OP_ARG_INPUT = 0,
+    OP_ARG_OUTPUT = 1,
+    OP_ARG_WORKSPACE = 2,
+    OP_ARG_CONST_TENSOR = 3,
+    OP_ARG_LEVEL1_DESC = 4,
+    OP_ARG_SHAPE_INFO = 5,
+    OP_ARG_CUSTOM_VALUE = 6,
+    OP_ARG_PLACEHOLDER = 7,
+    OP_ARG_OPTIONAL_EMPTY = 8,
+    OP_ARG_FFTS_ADDR = 9,
+    OP_ARG_EVENT_ADDR = 10,
+    OP_ARG_OVERFLOW_ADDR = 11,
+    OP_ARG_TILING = 12,
+    OP_ARG_RAW_ADDR = 13,
+};
+
+struct OpArgDef {
+  int32_t type;
+  uint32_t ptr_idx;
+  uint64_t offset;
+  uint64_t size;
+  int32_t data_type;
+  int32_t format;
+  int64_t shape[8];
+  uint32_t num_shape_dims;
+  uint64_t custom_value;
+  const uint8_t *raw_data;
+  uint32_t raw_data_len;
+  bool is_session_scope;
+};
+
+struct OpDef {
+  const char *op_name;
+  const char *op_type;
+  OpDispatchType dispatch_type;
+  int32_t op_idx;
+  uint32_t args_idx;
+  uint32_t func_idx;
+  uint32_t block_dim;
+  uint8_t schedule_mode;
+  uint32_t engine_type;
+  uint32_t block_dim_offset;
+  bool is_block_task_prefetch;
+  uint16_t time_out;
+  uint32_t local_memory_size;
+  uint32_t event_id;
+  uint32_t num_args;
+  const OpArgDef *args;
+};
+
 
 class Om2ArgsTable {
   public:
@@ -1359,6 +1427,7 @@ class Om2Model {
     std::vector<aclrtBinHandle> bin_handles_;
     std::vector<aclrtFuncHandle> func_handles_;
     std::vector<aclrtStream> stream_list_;
+    std::vector<aclrtEvent> event_list_;
     void *total_dev_mem_ptr_;
     bool is_stream_list_bind_;
     std::unordered_map<std::string, BinDataInfo> bin_info_map_;
@@ -2944,7 +3013,7 @@ TEST_F(ProgramGeneratorUt, GetRtAddress_InMemRange_SetsFmMemType) {
 
 TEST_F(ProgramGeneratorUt, GetRtAddress_InWeightRange_SetsWeightMemType) {
   GetRtAddressTestContext ctx;
-  ctx.weight_offset_to_varname[256] = "weight_256";
+  ctx.weight_offset_to_varname[256] = "const_256";
   const uintptr_t logic_addr = ctx.runtime.logic_weight_base + 256U;
   AddrSemantic addr_node;
   uint64_t mem_type = 0U;
@@ -2976,7 +3045,7 @@ TEST_F(ProgramGeneratorUt, GetRtAddress_InConstantRange_SetsConstantMemType) {
   ctx.runtime.logic_var_base = kMemoryVarLogicBase;
   const uintptr_t logic_addr = kMemoryVarLogicBase + 256U;
   const int64_t addr_key = static_cast<int64_t>(logic_addr);
-  ctx.fileconst_output_offset_to_varname[addr_key] = "const_var_256";
+  ctx.fileconst_output_offset_to_varname[addr_key] = "const_256";
   AddrSemantic addr_node;
   uint64_t mem_type = 0U;
   EXPECT_EQ(Om2ModelUtils::GetRtAddress(*ctx.context, logic_addr, mem_type, addr_node, true, 0U), SUCCESS);
