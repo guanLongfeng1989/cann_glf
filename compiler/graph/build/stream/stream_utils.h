@@ -67,6 +67,7 @@ class StreamUtils {
 
   static bool EnableSingleStream();
   static bool EnableDynamicShapeMultiStream();
+  static std::string GetAutoMultiStreamParallelMode();
   static bool EnableCvParallel();
 
   static Status TransStrToMap(const std::string &map_str, std::map<int64_t, int64_t> &result);

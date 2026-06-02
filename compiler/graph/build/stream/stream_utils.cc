@@ -246,6 +246,12 @@ bool StreamUtils::EnableDynamicShapeMultiStream() {
   return false;
 }
 
+std::string StreamUtils::GetAutoMultiStreamParallelMode() {
+  std::string multi_stream_mode;
+  (void)GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode);
+  return multi_stream_mode;
+}
+
 bool StreamUtils::EnableCvParallel() {
   std::string multi_stream_mode;
   if ((ge::GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) == ge::GRAPH_SUCCESS) &&
