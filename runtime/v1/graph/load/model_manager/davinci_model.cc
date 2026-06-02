@@ -9313,10 +9313,10 @@ void DavinciModel::CollectOwnedStreams(std::vector<aclrtStream> &streams) const 
     GELOGI("Collect rt_entry_stream_: %p", rt_entry_stream_);
     streams.push_back(rt_entry_stream_);
   }
-  if (is_inner_model_stream_ && rt_model_stream_ != nullptr) {
-    GELOGI("Collect rt_model_stream_: %p", rt_model_stream_);
-    streams.push_back(rt_model_stream_);
-  }
+  // if (is_inner_model_stream_ && rt_model_stream_ != nullptr) {
+  //   GELOGI("Collect rt_model_stream_: %p", rt_model_stream_);
+  //   streams.push_back(rt_model_stream_);
+  // }
   std::sort(streams.begin(), streams.end());
   streams.erase(std::unique(streams.begin(), streams.end()), streams.end());
 }
