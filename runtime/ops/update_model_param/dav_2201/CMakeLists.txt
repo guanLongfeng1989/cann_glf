@@ -8,27 +8,6 @@ set_source_files_properties(
 if(BUILD_PKG_COMPONENT)
     set(CCEC_PATH ${ASCEND_INSTALL_PATH}/tools/ccec_compiler/bin)
     set(TILING_DEPENDS "")
-    set(INCLUDE_PATHS
-        -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/
-        -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/
-        -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl
-        -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl/basic_api
-        -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl/simt_api
-        -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/impl/micro_api
-        -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/basic_api
-        -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/simit_api
-        -I${ASCEND_INSTALL_PATH}/x86_64-linux/asc/include/micro_api
-        -I${ASCEND_INSTALL_PATH}/aarch64-linux/asc/
-        -I${ASCEND_INSTALL_PATH}/aarch64-linux/asc/include/
-        -I${ASCEND_INSTALL_PATH}/aarch64-linux/asc/impl
-        -I${ASCEND_INSTALL_PATH}/aarch64-linux/asc/impl/basic_api
-        -I${ASCEND_INSTALL_PATH}/aarch64-linux/asc/impl/simt_api
-        -I${ASCEND_INSTALL_PATH}/aarch64-linux/asc/impl/micro_api
-        -I${ASCEND_INSTALL_PATH}/aarch64-linux/asc/include/basic_api
-        -I${ASCEND_INSTALL_PATH}/aarch64-linux/asc/include/simit_api
-        -I${ASCEND_INSTALL_PATH}/aarch64-linux/asc/include/micro_api
-        -I${ASCEND_INSTALL_PATH}/include/
-    )
 else()
     set(tiling_script ${TOP_DIR}/asc/asc-devkit/impl/adv_api/cmake/scripts/gen_kernel_tiling_data_def.py)
     set(TILING_GEN_DIR ${CMAKE_CURRENT_BINARY_DIR})
@@ -60,7 +39,8 @@ add_custom_target(runtime_update_model_param_dav_2201 ALL
         --cce-aicore-only -mllvm -cce-aicore-stack-size=0x8000 -mllvm -cce-aicore-function-stack-size=0x8000
         -mllvm -cce-aicore-record-overflow=false -mllvm -cce-aicore-addr-transform
         -mllvm -cce-aicore-dcci-insert-for-scalar=false -std=c++17
-        ${INCLUDE_PATHS}
+        "-I$<JOIN:$<TARGET_PROPERTY:asc_kernel_headers,INTERFACE_INCLUDE_DIRECTORIES>,;-I>"
+        "-I$<JOIN:$<TARGET_PROPERTY:kernel_tiling_headers,INTERFACE_INCLUDE_DIRECTORIES>,;-I>"
         ${CMAKE_CURRENT_SOURCE_DIR}/update_model_param.h
         -o ${CMAKE_CURRENT_BINARY_DIR}/UpdateModelParam_0_dav_2201.o
     COMMAND ${CCEC_PATH}/ld.lld -m aicorelinux -r -Ttext=0
@@ -68,7 +48,8 @@ add_custom_target(runtime_update_model_param_dav_2201 ALL
         -o ${CMAKE_CURRENT_BINARY_DIR}/UpdateModelParam_dav_2201.o
     COMMAND ${CCEC_PATH}/ld.lld -m aicorelinux -Ttext=0 ${CMAKE_CURRENT_BINARY_DIR}/UpdateModelParam_dav_2201.o
         -static -o ${CMAKE_CURRENT_BINARY_DIR}/UpdateModelParam_dav_2201.o
-    DEPENDS ${TILING_DEPENDS}
+    COMMAND_EXPAND_LISTS VERBATIM
+    DEPENDS ${TILING_DEPENDS} $<$<BOOL:${BUILD_PKG_COMPONENT}>:asc_kernel_headers> $<$<BOOL:${BUILD_PKG_COMPONENT}>:kernel_tiling_headers>
 )
 
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/UpdateModelParam_dav_2201.o
