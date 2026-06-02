@@ -403,9 +403,9 @@ TEST_F(FrameworkTest, BuildModelWithValidCoreNum_Success) {
 /**
  * 用例描述：测试BuildModel阶段对算子aicore_num属性的校验，超出硬件核心数应编译失败
  * 预置条件：
- *   1. platform_stub中ai_core_cnt=32
+ *   1. 无特殊预置条件（使用远超任何硬件平台核心数的值确保跨平台无效）
  * 测试步骤：
- *   1. 构造一张简单图，设置_op_aicore_num=100（超出范围）
+ *   1. 构造一张简单图，设置_op_aicore_num=99999（远超任何硬件核心数）
  *   2. 构造Session，执行AddGraph和BuildGraph
  * 预期结果：
  *   1. BuildGraph返回非SUCCESS
@@ -420,7 +420,7 @@ TEST_F(FrameworkTest, BuildModelWithInvalidCoreNum_Fail) {
   ASSERT_NE(compute_graph, nullptr);
   auto add_node = compute_graph->FindNode("add");
   ASSERT_NE(add_node, nullptr);
-  (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), "_op_aicore_num", "100");
+  (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), "_op_aicore_num", "99999");
 
   map<AscendString, AscendString> options;
   Session session(options);
@@ -433,9 +433,9 @@ TEST_F(FrameworkTest, BuildModelWithInvalidCoreNum_Fail) {
 /**
  * 用例描述：测试BuildModel阶段对算子vectorcore_num属性的校验，超出硬件核心数应编译失败
  * 预置条件：
- *   1. platform_stub中vector_core_cnt=32
+ *   1. 无特殊预置条件（使用远超任何硬件平台核心数的值确保跨平台无效）
  * 测试步骤：
- *   1. 构造一张简单图，设置_op_vectorcore_num=99（超出范围）
+ *   1. 构造一张简单图，设置_op_vectorcore_num=99999（远超任何硬件核心数）
  *   2. 构造Session，执行AddGraph和BuildGraph
  * 预期结果：
  *   1. BuildGraph返回非SUCCESS
@@ -450,7 +450,7 @@ TEST_F(FrameworkTest, BuildModelWithInvalidVectorCoreNum_Fail) {
   ASSERT_NE(compute_graph, nullptr);
   auto add_node = compute_graph->FindNode("add");
   ASSERT_NE(add_node, nullptr);
-  (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), "_op_vectorcore_num", "99");
+  (void)ge::AttrUtils::SetStr(add_node->GetOpDesc(), "_op_vectorcore_num", "99999");
 
   map<AscendString, AscendString> options;
   Session session(options);
