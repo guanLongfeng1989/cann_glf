@@ -5682,6 +5682,42 @@ void StubExceptionFunc(aclrtExceptionInfo *exception_info, void *reserved) {
   (void)reserved;
 }
 
+TEST_F(UtestKernelTaskInfo, AssembleIoByArgsFormat_CustomValue_Success) {
+  SuperKernelV2TaskInfo sk_task_info;
+  sk_task_info.task_type_ = ModelTaskType::MODEL_TASK_SUPER_KERNEL;
+  sk_task_info.kernel_type_ = ccKernelType::MIX_VECTOR_CORE;
+  sk_task_info.sub_node_op_index_list_.emplace_back(0);
+
+  auto op_desc = CreateOpDesc("relu", RELU);
+  sk_task_info.sub_node_op_desc_list_.emplace_back(op_desc);
+
+  SuperKernelV2TaskInfo::ArgsFormatInfo sub_node_args_format_holder = {};
+  ArgDesc custom_value_desc{};
+  custom_value_desc.addr_type = AddrType::CUSTOM_VALUE;
+  custom_value_desc.ir_idx = static_cast<int32_t>(ArgsFormatWidth::BIT64);
+  custom_value_desc.folded = false;
+  uint64_t payload = 42ULL;
+  (void)memcpy_s(custom_value_desc.reserved, sizeof(custom_value_desc.reserved), &payload, sizeof(uint64_t));
+  sub_node_args_format_holder.arg_descs.push_back(custom_value_desc);
+  sk_task_info.sub_node_args_format_holder_list_.push_back(sub_node_args_format_holder);
+
+  std::vector<uint64_t> fake_addr{1};
+  sk_task_info.sub_node_input_addrs_list_.emplace_back(fake_addr);
+  sk_task_info.sub_node_output_addrs_list_.emplace_back(fake_addr);
+  sk_task_info.sub_node_workspace_addrs_list_.emplace_back(fake_addr);
+  sk_task_info.sub_node_input_mem_types_list_.emplace_back(fake_addr);
+  sk_task_info.sub_node_output_mem_types_list_.emplace_back(fake_addr);
+  sk_task_info.sub_node_workspace_mem_types_list_.emplace_back(fake_addr);
+  sk_task_info.op_desc_ = CreateOpDesc("sk", "SuperKernel");
+  sk_task_info.args_ = 0x0;
+
+  EXPECT_EQ(sk_task_info.AssembleIoByArgsFormat(), SUCCESS);
+  EXPECT_EQ(sk_task_info.io_addrs_.size(), 1);
+  EXPECT_EQ(sk_task_info.io_addrs_[0], 42ULL);
+  EXPECT_EQ(sk_task_info.l0_dump_list_.size(), 1);
+  EXPECT_EQ(sk_task_info.l0_dump_list_[0], std::numeric_limits<uint64_t>::max());
+}
+
 TEST_F(UtestKernelTaskInfo, SetExceptionCallback_Success) {
   gert::SpaceRegistryFaker::UpdateOpImplToDefaultSpaceRegistry();
   auto space_registry_array = gert::OpImplSpaceRegistryV2Array();
