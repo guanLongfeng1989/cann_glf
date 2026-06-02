@@ -31,6 +31,8 @@
 
 #include "depends/ascendcl/src/ascendcl_stub.h"
 
+#include "depends/ascendcl/src/ascendcl_stub.h"
+
 namespace ge {
 
 // 测试辅助函数
