@@ -9324,13 +9324,13 @@ void DavinciModel::CollectOwnedStreams(std::vector<aclrtStream> &streams) const 
 Status DavinciModel::SetStreamPriority(const int32_t priority) {
   std::vector<aclrtStream> streams;
   {
-    std::lock_guard<std::mutex> lock(stream_priority_mutex_);
+    std::lock_guard<std::mutex> lock(priority_mutex_);
     CollectOwnedStreams(streams);
   }
   if (streams.empty()) {
     GELOGW("[SetStreamPriority] No owned streams found, model_id=%u", GetModelId());
-    std::lock_guard<std::mutex> lock(stream_priority_mutex_);
-    stream_priority_ = priority;
+    std::lock_guard<std::mutex> lock(priority_mutex_);
+    priority_ = priority;
     return SUCCESS;
   }
   for (size_t i = 0; i < streams.size(); ++i) {
@@ -9344,8 +9344,8 @@ Status DavinciModel::SetStreamPriority(const int32_t priority) {
     }
   }
   {
-    std::lock_guard<std::mutex> lock(stream_priority_mutex_);
-    stream_priority_ = priority;
+    std::lock_guard<std::mutex> lock(priority_mutex_);
+    priority_ = priority;
   }
   GELOGI("[SetStreamPriority] Success, model_id=%u, priority=%d, streams=%zu",
          GetModelId(), priority, streams.size());
@@ -9354,8 +9354,8 @@ Status DavinciModel::SetStreamPriority(const int32_t priority) {
 
 Status DavinciModel::GetStreamPriority(int32_t &priority) const {
   GELOGI("[GetStreamPriority] Getting stream priority for model_id=%u", GetModelId());
-  std::lock_guard<std::mutex> lock(stream_priority_mutex_);
-  priority = stream_priority_;
+  std::lock_guard<std::mutex> lock(priority_mutex_);
+  priority = priority_;
   GELOGI("[GetStreamPriority] Success, model_id=%u, priority=%d", GetModelId(), priority);
   return SUCCESS;
 }

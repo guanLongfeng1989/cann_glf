@@ -1505,8 +1505,7 @@ class DavinciModel {
   std::unordered_map<uint32_t, int32_t> stream_task_num_;
   std::map<uint32_t, uint32_t> stream_to_first_task_id_;
   int32_t priority_;
-  int32_t stream_priority_{0};
-  mutable std::mutex stream_priority_mutex_;
+  mutable std::mutex priority_mutex_;
 
   std::vector<aclrtStream> stream_list_;
   std::vector<uint32_t> stream_flag_list_;
