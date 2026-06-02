@@ -9315,7 +9315,7 @@ void DavinciModel::CollectOwnedStreams(std::vector<aclrtStream> &streams) const 
     streams.push_back(rt_entry_stream_);
   }
   // 非用户创建的流且不是Forbidden流才会被设置优先级
-  if (is_inner_model_stream_ && is_forbidden_stream_ && rt_model_stream_ != nullptr) {
+  if (is_inner_model_stream_ && !is_forbidden_stream_ && rt_model_stream_ != nullptr) {
     GELOGI("Collect rt_model_stream_: %p", rt_model_stream_);
     streams.push_back(rt_model_stream_);
   }
