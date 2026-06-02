@@ -41,6 +41,7 @@ class DAGAdapter {
       const std::shared_ptr<minidag::DAGNode> &src_node,
       minidag::DAGGraph &dag,
       int64_t &edge_count);
+  static void FillDeviceResource(minidag::DAGGraph &dag);
 };
-}  // namespace minidag
+}  // namespace ge
 #endif  // GE_GRAPH_BUILD_STREAM_DAG_ADAPTER_H_
