@@ -36,16 +36,6 @@ set(GE_PYTHON_PASS_NATIVE_WHEEL
         ${CMAKE_CURRENT_BINARY_DIR}/ge_py_pass_bridge-0.0.1-${GE_PYTHON_PASS_PYTHON_TAG}-${GE_PYTHON_PASS_PYTHON_TAG}-${GE_PYTHON_PASS_WHEEL_PLATFORM}.whl)
 set(GE_PYTHON_PASS_NATIVE_WHEEL ${GE_PYTHON_PASS_NATIVE_WHEEL} CACHE INTERNAL "GE python pass native artifact wheel")
 set(GE_PYTHON_PASS_NATIVE_MATRIX_DIST_DIR ${CMAKE_CURRENT_BINARY_DIR}/native_wheel_matrix_dist)
-set(GE_PYTHON_PASS_FALLBACK_RESOURCES_DIR ${CMAKE_CURRENT_BINARY_DIR}/python_pass_fallback_resources)
-set(GE_PYTHON_PASS_FALLBACK_RESOURCES_CONFIG
-        ${GE_PYTHON_PASS_FALLBACK_RESOURCES_DIR}/build_config.json)
-set(GE_PYTHON_PASS_BRIDGE_SOURCES
-        ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/python_pass_pybind_bridge.cc)
-set(GE_PYTHON_PASS_BRIDGE_HEADERS
-        ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/python_pass_pybind_bridge.h
-        ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/python_pass_adapter.h
-        ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/pass_registry.h
-        ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/python_pass_bridge_c_api.h)
 set(GE_PYTHON_PASS_MATRIX_COMPILER_ARGS "--cxx-compiler" "${CMAKE_CXX_COMPILER}")
 if (CMAKE_CXX_COMPILER_LAUNCHER)
     list(APPEND GE_PYTHON_PASS_MATRIX_COMPILER_ARGS
@@ -71,6 +61,16 @@ file(WRITE ${GE_PYTHON_PASS_ARTIFACT_MANIFEST}
         "  }\n"
         "}\n"
 )
+set(GE_PYTHON_PASS_FALLBACK_RESOURCES_DIR ${CMAKE_CURRENT_BINARY_DIR}/python_pass_fallback_resources)
+set(GE_PYTHON_PASS_FALLBACK_RESOURCES_CONFIG
+        ${GE_PYTHON_PASS_FALLBACK_RESOURCES_DIR}/build_config.json)
+set(GE_PYTHON_PASS_BRIDGE_SOURCES
+        ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/python_pass_pybind_bridge.cc)
+set(GE_PYTHON_PASS_BRIDGE_HEADERS
+        ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/python_pass_pybind_bridge.h
+        ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/python_pass_adapter.h
+        ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/pass_registry.h
+        ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/python_pass_bridge_c_api.h)
 
 add_custom_target(ge_python ALL)
 add_custom_target(ge_python_main_wheel DEPENDS ${GE_PYTHON_MAIN_WHEEL})

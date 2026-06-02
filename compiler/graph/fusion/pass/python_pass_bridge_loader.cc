@@ -11,7 +11,6 @@
 #include "python_pass_pybind_bridge.h"
 
 #include <dlfcn.h>
-#include <sys/wait.h>
 
 #include <cstdio>
 #include <mutex>
@@ -46,9 +45,9 @@ constexpr const char *kSubProcessFallbackScript =
 constexpr const char *kInProcessFallbackExpression =
     "str(__import__('ge.passes.runtime', fromlist=['run_fallback_codegen']).run_fallback_codegen().root)";
 
+using python_pass_artifact::BuildPrebuiltBridgeLibraryCandidates;
 using python_pass_artifact::BuildCachedBridgeLibraryCandidates;
 using python_pass_artifact::BuildLegacyBridgeLibraryCandidates;
-using python_pass_artifact::BuildPrebuiltBridgeLibraryCandidates;
 using python_pass_artifact::PythonRuntimeKey;
 namespace loader_helper = python_pass_bridge_loader;
 namespace embedded_python = python_pass_embedded_python;

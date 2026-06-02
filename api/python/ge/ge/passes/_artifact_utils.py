@@ -121,6 +121,12 @@ def _load_manifest(manifest_path: Path) -> Optional[PythonPassArtifact]:
     return artifact
 
 
+def _is_artifact_compatible(artifact: PythonPassArtifact) -> bool:
+    return (artifact.python_tag == current_python_tag() and
+            artifact.platform_tag == current_platform_tag() and
+            artifact.bridge_abi == BRIDGE_ABI_VERSION)
+
+
 def load_artifact_from_dir(artifact_dir: Path) -> Optional[PythonPassArtifact]:
     return _load_manifest(artifact_dir / "manifest.json")
 
@@ -133,12 +139,8 @@ def iter_artifacts(root: Optional[Path] = None) -> Iterable[PythonPassArtifact]:
 
 
 def find_prebuilt_artifact() -> Optional[PythonPassArtifact]:
-    python_tag = current_python_tag()
-    platform_tag = current_platform_tag()
     for artifact in iter_artifacts():
-        if (artifact.python_tag == python_tag and
-                artifact.platform_tag == platform_tag and
-                artifact.bridge_abi == BRIDGE_ABI_VERSION):
+        if _is_artifact_compatible(artifact):
             return artifact
     return None
 
@@ -148,11 +150,7 @@ def find_cached_artifact() -> Optional[PythonPassArtifact]:
     if artifact_dir is None:
         return None
     artifact = load_artifact_from_dir(artifact_dir)
-    if artifact is None:
-        return None
-    if (artifact.python_tag != current_python_tag() or
-            artifact.platform_tag != current_platform_tag() or
-            artifact.bridge_abi != BRIDGE_ABI_VERSION):
+    if artifact is None or not _is_artifact_compatible(artifact):
         return None
     return artifact
 

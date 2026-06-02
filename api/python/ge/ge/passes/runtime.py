@@ -60,8 +60,7 @@ class _BuildInputs:
 
 @dataclass(frozen=True)
 class _CompiledArtifactSet:
-    bridge_path: Path
-    native_path: Path
+    artifact_paths: Dict[str, Path]
     python_info: PythonBuildInfo
 
 
@@ -283,13 +282,24 @@ def _link_target(target_config: dict, objects: List[Path], work_dir: Path) -> Pa
     return output
 
 
-def _build_target(target_name: str, config: dict, build_inputs: _BuildInputs, work_dir: Path) -> Path:
-    targets = config.get("targets", {})
-    target_config = targets.get(target_name)
-    if not isinstance(target_config, dict):
-        raise RuntimeError(f"Missing fallback target config: {target_name}")
+def _build_target(target_name: str, target_config: dict, build_inputs: _BuildInputs, work_dir: Path) -> Path:
     objects = _compile_target_objects(target_name, target_config, build_inputs, work_dir)
     return _link_target(target_config, objects, work_dir)
+
+
+def _build_targets(config: dict, build_inputs: _BuildInputs, work_dir: Path) -> Dict[str, Path]:
+    targets = config.get("targets", {})
+    if not isinstance(targets, dict) or not targets:
+        raise RuntimeError("Missing fallback target configs.")
+    built_targets: Dict[str, Path] = {}
+    for target_name, target_config in targets.items():
+        if not isinstance(target_config, dict):
+            raise RuntimeError(f"Invalid fallback target config: {target_name}")
+        output_name = target_config.get("output")
+        if not isinstance(output_name, str) or not output_name:
+            raise RuntimeError(f"Missing fallback target output: {target_name}")
+        built_targets[output_name] = _build_target(target_name, target_config, build_inputs, work_dir)
+    return built_targets
 
 
 def _compile_artifact_set(build_inputs: _BuildInputs, work_dir: Path) -> _CompiledArtifactSet:
@@ -298,9 +308,8 @@ def _compile_artifact_set(build_inputs: _BuildInputs, work_dir: Path) -> _Compil
         raise RuntimeError("Cannot resolve current Python build info.")
     config = _resolve_build_config(build_inputs.config, python_info)
     work_dir.mkdir(parents=True, exist_ok=True)
-    bridge_path = _build_target("bridge", config, build_inputs, work_dir)
-    native_path = _build_target("native", config, build_inputs, work_dir)
-    return _CompiledArtifactSet(bridge_path=bridge_path, native_path=native_path, python_info=python_info)
+    artifact_paths = _build_targets(config, build_inputs, work_dir)
+    return _CompiledArtifactSet(artifact_paths=artifact_paths, python_info=python_info)
 
 
 def _atomic_publish_file(src: Path, dst: Path) -> None:
@@ -424,8 +433,8 @@ def run_fallback_codegen() -> PythonPassArtifact:
     work_dir = _make_unique_work_dir(final_dir)
     try:
         compiled = _compile_artifact_set(build_inputs, work_dir)
-        _atomic_publish_file(compiled.bridge_path, final_dir / "libge_python_pass_bridge.so")
-        _atomic_publish_file(compiled.native_path, final_dir / "_ge_pass_native.so")
+        for filename, path in compiled.artifact_paths.items():
+            _atomic_publish_file(path, final_dir / filename)
         _atomic_write(final_dir / "manifest.json", _build_manifest_json(compiled.python_info))
     finally:
         _remove_tree_quietly(work_dir)

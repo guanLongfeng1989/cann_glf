@@ -140,8 +140,7 @@ inline python_pass_artifact::PythonRuntimeKey ResolveLoadedPythonRuntimeKey() {
 }
 
 // 进程内 fallback：仅在 libpython 已加载且解释器已初始化时可用。
-// 全程只通过 dlsym 取 CPython C API 符号，不链接 libpython，不引入 Python.h；
-// 真正版本敏感的 codegen 逻辑由进程内那个唯一解释器执行，版本/ABI 必然匹配。
+// 全程只通过 dlsym 取 CPython C API 符号，不链接 libpython，不引入 Python.h。
 inline bool RunEvalExpressionInProcess(const char *expression, std::string &result_utf8) {
   result_utf8.clear();
   InProcessPythonApi py_api;
