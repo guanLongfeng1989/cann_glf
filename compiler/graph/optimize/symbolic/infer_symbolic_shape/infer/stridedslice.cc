@@ -33,11 +33,14 @@ constexpr size_t kAttrDShrinkAxisMaskIndex = 7UL;
 constexpr size_t kStartInputIndex = 1UL;
 constexpr size_t kEndInputIndex = 2UL;
 constexpr size_t kStridesInputIndex = 3UL;
+constexpr size_t kAxesInputIndex = 3UL;
+constexpr size_t kStridedSliceV2StridesInputIndex = 4UL;
 constexpr size_t kAttrBeginMaskIndex = 0UL;
 constexpr size_t kAttrEndMaskIndex = 1UL;
 constexpr size_t kAttrEllipsisMaskIndex = 2UL;
 constexpr size_t kAttrNewAxisMaskIndex = 3UL;
 constexpr size_t kAttrShrinkAxisMaskIndex = 4UL;
+constexpr const char_t *kStridedSliceV2 = "StridedSliceV2";
 
 struct StridedSliceAttr {
   int64_t begin_mask{0};
@@ -365,6 +368,31 @@ graphStatus GetValueFromInputConstData(const gert::InferSymbolShapeContext *cont
   return SUCCESS;
 }
 
+graphStatus GetValueFromOptionalInputConstData(const gert::InferSymbolShapeContext *context, const size_t index,
+                                               std::vector<Expression> &dims, bool &has_value) {
+  GE_ASSERT_NOTNULL(context);
+  const auto input_tensor = context->GetInputSymbolTensor(index);
+  if (input_tensor == nullptr) {
+    has_value = false;
+    return SUCCESS;
+  }
+  const auto symbols = input_tensor->GetSymbolicValue();
+  if (symbols == nullptr) {
+    GELOGW("Symbolic infer shape unsupported, reason: get optional symbolic value failed, node %s[%s].",
+           context->GetNodeName(), context->GetNodeType());
+    return UNSUPPORTED;
+  }
+  for (const auto &symbol : *symbols) {
+    int64_t dim = 0L;
+    if (symbol.GetConstValue(dim) == false) {
+      return UNSUPPORTED;
+    }
+    dims.emplace_back(Symbol(dim));
+  }
+  has_value = true;
+  return SUCCESS;
+}
+
 Status GetStridedSliceIndexInput(const gert::InferSymbolShapeContext *context, StrdedSliceIndexInputs &index_input) {
   auto ret = GetValueFromInputConstData(context, kStartInputIndex, index_input.start_indexes);
   if (ret != SUCCESS) {
@@ -377,6 +405,56 @@ Status GetStridedSliceIndexInput(const gert::InferSymbolShapeContext *context, S
   ret = GetValueFromInputConstData(context, kStridesInputIndex, index_input.strides_indexes);
   if (ret != SUCCESS) {
     return ret;
+  }
+  return SUCCESS;
+}
+
+Status GetStridedSliceV2IndexInput(const gert::InferSymbolShapeContext *context,
+                                   const std::vector<Expression> &input_x_dims,
+                                   StrdedSliceIndexInputs &index_input) {
+  std::vector<Expression> begin_indexes;
+  std::vector<Expression> end_indexes;
+  std::vector<Expression> axes_indexes;
+  std::vector<Expression> strides_indexes;
+  GE_ASSERT_GRAPH_SUCCESS(GetValueFromInputConstData(context, kStartInputIndex, begin_indexes));
+  GE_ASSERT_GRAPH_SUCCESS(GetValueFromInputConstData(context, kEndInputIndex, end_indexes));
+  GE_ASSERT_TRUE(begin_indexes.size() == end_indexes.size(),
+                 "begin size: %zu should equal to end size: %zu", begin_indexes.size(), end_indexes.size());
+
+  bool has_axes = false;
+  GE_ASSERT_GRAPH_SUCCESS(GetValueFromOptionalInputConstData(context, kAxesInputIndex, axes_indexes, has_axes));
+  if (!has_axes) {
+    for (size_t i = 0UL; i < begin_indexes.size(); ++i) {
+      axes_indexes.emplace_back(Symbol(static_cast<int64_t>(i)));
+    }
+  }
+  GE_ASSERT_TRUE(axes_indexes.size() == begin_indexes.size(),
+                 "axes size: %zu should equal to begin size: %zu", axes_indexes.size(), begin_indexes.size());
+
+  bool has_strides = false;
+  GE_ASSERT_GRAPH_SUCCESS(
+      GetValueFromOptionalInputConstData(context, kStridedSliceV2StridesInputIndex, strides_indexes, has_strides));
+  if (!has_strides) {
+    strides_indexes.assign(begin_indexes.size(), Symbol(1));
+  }
+  GE_ASSERT_TRUE(strides_indexes.size() == begin_indexes.size(),
+                 "strides size: %zu should equal to begin size: %zu", strides_indexes.size(), begin_indexes.size());
+
+  index_input.start_indexes.assign(input_x_dims.size(), Symbol(0));
+  index_input.end_indexes = input_x_dims;
+  index_input.strides_indexes.assign(input_x_dims.size(), Symbol(1));
+  for (size_t i = 0UL; i < axes_indexes.size(); ++i) {
+    int64_t axis = 0L;
+    GE_ASSERT_TRUE(axes_indexes[i].GetConstValue(axis), "axes[%zu] must be const.", i);
+    if (axis < 0L) {
+      axis += static_cast<int64_t>(input_x_dims.size());
+    }
+    GE_ASSERT_TRUE(axis >= 0L && axis < static_cast<int64_t>(input_x_dims.size()),
+                   "axes[%zu]=%lld is out of range.", i, axis);
+    const auto axis_index = static_cast<size_t>(axis);
+    index_input.start_indexes[axis_index] = begin_indexes[i];
+    index_input.end_indexes[axis_index] = end_indexes[i];
+    index_input.strides_indexes[axis_index] = strides_indexes[i];
   }
   return SUCCESS;
 }
@@ -443,24 +521,27 @@ graphStatus InferShape4StridedSlice(gert::InferSymbolShapeContext *context) {
   Status retinput = PARAM_INVALID;
   Status retattr = PARAM_INVALID;
   GE_ASSERT_NOTNULL(context);
+  std::vector<Expression> input_x_dims;
+  const auto shape = context->GetInputSymbolShape(kXInputIndex);
+  GE_UNSUPPORTED_IF_NULL(shape);
+  for (const auto &s : shape->GetDims()) {
+    input_x_dims.push_back(s);
+  }
   if (strcmp(context->GetNodeType(), "StridedSliceD") == 0) {
     retinput = GetStridedSliceDIndexInput(context, index_input);
     retattr = GetStridedSliceDMaskAttr(context, strided_slice_attr);
   } else if (strcmp(context->GetNodeType(), "StridedSlice") == 0) {
     retinput = GetStridedSliceIndexInput(context, index_input);
     retattr = GetStridedSliceMaskAttr(context, strided_slice_attr);
+  } else if (strcmp(context->GetNodeType(), kStridedSliceV2) == 0) {
+    retinput = GetStridedSliceV2IndexInput(context, input_x_dims, index_input);
+    retattr = GetStridedSliceMaskAttr(context, strided_slice_attr);
   } else {
-    GELOGW("Node type: %s is not StridedSliceD or StridedSlice.", context->GetNodeType());
+    GELOGW("Node type: %s is not StridedSliceD, StridedSlice or StridedSliceV2.", context->GetNodeType());
   }
   if (retattr != SUCCESS || retinput != SUCCESS) {
     const auto ret = (retattr != SUCCESS) ? retattr : retinput;
     return ret;
-  }
-  std::vector<Expression> input_x_dims;
-  const auto shape = context->GetInputSymbolShape(kXInputIndex);
-  GE_UNSUPPORTED_IF_NULL(shape);
-  for (const auto &s : shape->GetDims()) {
-    input_x_dims.push_back(s);
   }
   HandleMaskConflict(strided_slice_attr);
   const std::pair<int64_t, int64_t> ellipsis_mask_range =
@@ -482,5 +563,6 @@ graphStatus InferShape4StridedSlice(gert::InferSymbolShapeContext *context) {
 
 IMPL_OP_INFER_SYMBOL_SHAPE_INNER(StridedSliceD).InferSymbolShape(InferShape4StridedSlice);
 IMPL_OP_INFER_SYMBOL_SHAPE_INNER(StridedSlice).InferSymbolShape(InferShape4StridedSlice);
+IMPL_OP_INFER_SYMBOL_SHAPE_INNER(StridedSliceV2).InferSymbolShape(InferShape4StridedSlice);
 }  // namespace
 }  // namespace ge

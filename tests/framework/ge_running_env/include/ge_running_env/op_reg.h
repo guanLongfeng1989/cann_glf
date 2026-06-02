@@ -226,6 +226,20 @@ REG_OP(StridedSliceD)
     .ATTR(shrink_axis_mask, Int, 0)
     .OP_END_FACTORY_REG(StridedSliceD)
 
+REG_OP(StridedSliceV2)
+    .INPUT(x, TensorType({BasicType(), DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
+    .INPUT(begin, TensorType::IndexNumberType())
+    .INPUT(end, TensorType::IndexNumberType())
+    .OPTIONAL_INPUT(axes, TensorType::IndexNumberType())
+    .OPTIONAL_INPUT(strides, TensorType::IndexNumberType())
+    .ATTR(begin_mask, Int, 0)
+    .ATTR(end_mask, Int, 0)
+    .ATTR(ellipsis_mask, Int, 0)
+    .ATTR(new_axis_mask, Int, 0)
+    .ATTR(shrink_axis_mask, Int, 0)
+    .OUTPUT(y, TensorType({BasicType(), DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
+    .OP_END_FACTORY_REG(StridedSliceV2)
+
 REG_OP(ClipByValue)
     .INPUT(x, TensorType::NumberType())
     .INPUT(clip_value_min, TensorType::NumberType())
@@ -629,4 +643,3 @@ REGISTER_CUSTOM_OP("Concat")
 }
 
 #endif //AIR_CXX_TESTS_FRAMEWORK_GE_RUNNING_ENV_INCLUDE_GE_RUNNING_ENV_OP_REG_H_
-

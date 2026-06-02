@@ -1792,6 +1792,85 @@ TEST_F(SymbolicShapeComputeST, test_stridedsliced_without_symbols_value) {
   ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
 }
 
+TEST_F(SymbolicShapeComputeST, test_stridedslicev2_const_hostcompute_with_axes) {
+  std::vector<int32_t> const_data0;
+  for (int32_t i = 0; i < 24; i++) {
+    const_data0.emplace_back(i);
+  }
+  std::vector<int64_t> const_dim0 = {4, 3, 2};
+  auto const_node0 = builder_->CreateConst(const_data0, const_dim0);
+  std::vector<int64_t> begin_value = {1, 0};
+  auto begin = builder_->CreateVector(begin_value);
+  std::vector<int64_t> end_value = {4, 1};
+  auto end = builder_->CreateVector(end_value);
+  std::vector<int64_t> axes_value = {0, -1};
+  auto axes = builder_->CreateVector(axes_value);
+  std::vector<int64_t> strides_value = {2, 1};
+  auto strides = builder_->CreateVector(strides_value);
+
+  auto strided_slice = es::StridedSliceV2(const_node0, begin, end, axes, strides);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(strided_slice, 0), 0);
+  auto graph = builder_->BuildAndReset();
+
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto strided_slice_node = cg->FindFirstNodeMatchType("StridedSliceV2");
+  ASSERT_NE(strided_slice_node, nullptr);
+  auto op_desc = strided_slice_node->GetOpDesc();
+  op_desc->MutableInputDesc(0)->SetShape(GeShape({4, 3, 2}));
+  op_desc->MutableInputDesc(1)->SetShape(GeShape({2}));
+  op_desc->MutableInputDesc(2)->SetShape(GeShape({2}));
+  op_desc->MutableInputDesc(3)->SetShape(GeShape({2}));
+  op_desc->MutableInputDesc(4)->SetShape(GeShape({2}));
+
+  SymbolicShapeInference ssi;
+  ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
+  auto attr = op_desc->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
+  ASSERT_NE(attr, nullptr);
+  std::vector<Expression> expect_dim = {Symbol(2), Symbol(3), Symbol(1)};
+  EXPECT_EQ(attr->symbolic_tensor.GetOriginSymbolShape().GetDims(), expect_dim);
+  std::vector<Expression> expect_symbolic_value = {Symbol(6), Symbol(8), Symbol(10),
+                                                   Symbol(18), Symbol(20), Symbol(22)};
+  EXPECT_NE(attr->symbolic_tensor.GetSymbolicValue(), nullptr);
+  EXPECT_EQ(*attr->symbolic_tensor.GetSymbolicValue(), expect_symbolic_value);
+}
+
+TEST_F(SymbolicShapeComputeST, test_stridedslicev2_const_hostcompute_no_optional_input) {
+  std::vector<int32_t> const_data0;
+  for (int32_t i = 0; i < 24; i++) {
+    const_data0.emplace_back(i);
+  }
+  std::vector<int64_t> const_dim0 = {4, 3, 2};
+  auto const_node0 = builder_->CreateConst(const_data0, const_dim0);
+  std::vector<int64_t> begin_value = {2, 1, 0};
+  auto begin = builder_->CreateVector(begin_value);
+  std::vector<int64_t> end_value = {4, 3, 1};
+  auto end = builder_->CreateVector(end_value);
+
+  auto strided_slice = es::StridedSliceV2(const_node0, begin, end, nullptr, nullptr);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(strided_slice, 0), 0);
+  auto graph = builder_->BuildAndReset();
+
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto strided_slice_node = cg->FindFirstNodeMatchType("StridedSliceV2");
+  ASSERT_NE(strided_slice_node, nullptr);
+  auto op_desc = strided_slice_node->GetOpDesc();
+  op_desc->MutableInputDesc(0)->SetShape(GeShape({4, 3, 2}));
+  op_desc->MutableInputDesc(1)->SetShape(GeShape({3}));
+  op_desc->MutableInputDesc(2)->SetShape(GeShape({3}));
+
+  SymbolicShapeInference ssi;
+  ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
+  auto attr = op_desc->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
+  ASSERT_NE(attr, nullptr);
+  std::vector<Expression> expect_dim = {Symbol(2), Symbol(2), Symbol(1)};
+  EXPECT_EQ(attr->symbolic_tensor.GetOriginSymbolShape().GetDims(), expect_dim);
+  std::vector<Expression> expect_symbolic_value = {Symbol(14), Symbol(16), Symbol(20), Symbol(22)};
+  EXPECT_NE(attr->symbolic_tensor.GetSymbolicValue(), nullptr);
+  EXPECT_EQ(*attr->symbolic_tensor.GetSymbolicValue(), expect_symbolic_value);
+}
+
 // ┌────────┐  (0,3)
 // │const_3 │ ─────────────────────
 // └────────┘                     |
