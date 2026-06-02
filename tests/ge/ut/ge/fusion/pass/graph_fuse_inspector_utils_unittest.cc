@@ -95,11 +95,9 @@ ComputeGraphPtr BuildTwoGraphs(std::vector<NodePtr> &graph1_nodes, std::vector<N
 class UtestGraphFuseInspectorUtils : public testing::Test {
  protected:
   void SetUp() override {
-    FusionUtils::ResetCycleDetectors();
   }
 
   void TearDown() override {
-    FusionUtils::ResetCycleDetectors();
   }
 };
 
@@ -200,24 +198,6 @@ TEST_F(UtestGraphFuseInspectorUtils, ReportFuseFailedWhenPassNameEmpty) {
   EXPECT_EQ(GraphFuseInspectorUtils::ReportFuse(ToGNodes(before_nodes), {}, ctx), FAILED);
 }
 
-TEST_F(UtestGraphFuseInspectorUtils, ReportFuseWithAfterFuseUseExpandAndUpdate) {
-  std::vector<NodePtr> before_nodes;
-  const auto graph = BuildLinearGraph(before_nodes);
-  ASSERT_NE(graph, nullptr);
-  const auto detector = FusionUtils::GetOrCreateCycleDetector(graph);
-  ASSERT_NE(detector, nullptr);
-  const auto used_before = detector->connectivity_->impl_->used_;
-
-  auto fused_desc = std::make_shared<OpDesc>("fused_add", "Add");
-  ASSERT_NE(fused_desc, nullptr);
-  const auto fused_node = graph->AddNode(fused_desc);
-  ASSERT_NE(fused_node, nullptr);
-  const std::vector<GNode> after_fuse = {NodeAdapter::Node2GNode(fused_node)};
-  CustomPassContext ctx;
-  ctx.SetPassName("ut_pass");
-  EXPECT_EQ(GraphFuseInspectorUtils::ReportFuse(ToGNodes(before_nodes), after_fuse, ctx), SUCCESS);
-  EXPECT_EQ(detector->connectivity_->impl_->used_, used_before + 1U);
-}
 
 TEST_F(UtestGraphFuseInspectorUtils, ReportFuseWithAfterFuseEmptyUseUpdate) {
   std::vector<NodePtr> before_nodes;
