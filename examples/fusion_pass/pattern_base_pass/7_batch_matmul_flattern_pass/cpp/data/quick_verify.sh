@@ -14,13 +14,6 @@ else
     CANN_DIR=/usr/local/Ascend/cann
 fi
 
-ARCH=$(uname -m)
-if [ "$ARCH" = "aarch64" ]; then
-    ASCEND_LIB_DIR=${CANN_DIR}/aarch64-linux
-else
-    ASCEND_LIB_DIR=${CANN_DIR}/x86_64-linux
-fi
-
 # 默认参数
 BATCH=${1:-32}
 M=${2:-64}
@@ -103,7 +96,7 @@ else
 fi
 
 # 设置LD_LIBRARY_PATH（依赖libes_all.so）
-export LD_LIBRARY_PATH=${PASS_DIR}/build/es_output/lib64:${ASCEND_LIB_DIR}/lib64:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=${PASS_DIR}/build/es_output/lib64:${CANN_DIR}/lib64:$LD_LIBRARY_PATH
 
 # ========================================
 # 步骤0b：检查并编译benchmark_model
@@ -115,10 +108,10 @@ echo "========================================"
 if [ ! -f benchmark_model ]; then
     echo "  benchmark_model不存在，开始编译..."
     g++ -O3 benchmark_model.cpp -o benchmark_model \
-      -I${ASCEND_LIB_DIR}/include \
-      -L${ASCEND_LIB_DIR}/lib64 \
+      -I${CANN_DIR}/include \
+      -L${CANN_DIR}/lib64 \
       -lacl_rt -lacl_mdl \
-      -Wl,-rpath=${ASCEND_LIB_DIR}/lib64
+      -Wl,-rpath=${CANN_DIR}/lib64
 
     if [ -f benchmark_model ]; then
         echo "  ✓ benchmark_model编译成功"
@@ -138,7 +131,7 @@ echo "========================================"
 echo "步骤1：生成ONNX模型"
 echo "========================================"
 
-source ${CANN_DIR}/bin/setenv.bash
+source ${CANN_DIR}/set_env.sh
 
 python3 gen_onnx.py --batch $BATCH --m $M --k $K --n $N
 
