@@ -2934,7 +2934,6 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_aarch64_disable_autofuse) {
   const auto opp_path = ConstructOppEnvForStWithAarch64();
   mmSetEnv("ASCEND_OPP_PATH", opp_path.c_str(), 1);
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
-  ReInitGe();
   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
   Mkdir(om_path.c_str());
   om_path = PathJoin(om_path.c_str(), "pb_aarch64_autofuse");
@@ -2962,7 +2961,6 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_aarch64_disable_autofuse) {
 TEST_F(AtcCommonSTest, pb_model_generate_om_model_x86_64_keep_autofuse) {
   mmSetEnv("ASCEND_OPP_PATH", (EnvPath().GetAscendInstallPath() + "/opp").c_str(), 1);
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
-  ReInitGe();
   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
   Mkdir(om_path.c_str());
   om_path = PathJoin(om_path.c_str(), "pb_x86_64_autofuse");
@@ -2991,7 +2989,6 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_aarch64_autofuse_env_not_set) 
   const auto opp_path = ConstructOppEnvForStWithAarch64();
   mmSetEnv("ASCEND_OPP_PATH", opp_path.c_str(), 1);
   unsetenv("AUTOFUSE_FLAGS");
-  ReInitGe();
   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
   Mkdir(om_path.c_str());
   om_path = PathJoin(om_path.c_str(), "pb_aarch64_no_autofuse");
