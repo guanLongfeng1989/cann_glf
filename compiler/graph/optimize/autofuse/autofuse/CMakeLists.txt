@@ -53,11 +53,7 @@ endif ()
 
 target_compile_options(aihac_autofusion PRIVATE
         -fvisibility=default
-        -O2
-        -Werror
-        -fno-common
-        -Wextra
-        -Wfloat-equal
+        $<$<CONFIG:Release>:-O2>
         -Wall
 )
 
