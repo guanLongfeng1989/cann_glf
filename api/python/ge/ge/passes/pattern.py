@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
 _PATTERN_METHOD_MARK = "__ge_expression_pattern_method__"
 
+
 def __getattr__(name: str):
     if name == "Pattern":
         from ._native import Pattern

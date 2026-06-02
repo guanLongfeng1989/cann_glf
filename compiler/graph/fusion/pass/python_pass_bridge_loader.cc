@@ -34,11 +34,12 @@ namespace {
 constexpr const char *kPythonFusionPassBridgeLibName = "libge_python_pass_bridge.so";
 constexpr const char *kPythonRuntimeProbeScript =
     " -c \"import sys; print('cp%d%d' % sys.version_info[:2]); print(sys.version.split()[0])\" 2>/dev/null";
+constexpr const char *kSubProcessFallbackRootPrefix = "__GE_PYTHON_PASS_FALLBACK_ROOT__=";
 constexpr const char *kSubProcessFallbackScript =
     " -c \"import sys, traceback\n"
     "try:\n"
     "    from ge.passes.runtime import run_fallback_codegen\n"
-    "    print(str(run_fallback_codegen().root))\n"
+    "    print('__GE_PYTHON_PASS_FALLBACK_ROOT__=' + str(run_fallback_codegen().root))\n"
     "except Exception:\n"
     "    traceback.print_exc(file=sys.stdout)\n"
     "    sys.exit(1)\" 2>/dev/null";
@@ -46,7 +47,6 @@ constexpr const char *kInProcessFallbackExpression =
     "str(__import__('ge.passes.runtime', fromlist=['run_fallback_codegen']).run_fallback_codegen().root)";
 
 using python_pass_artifact::BuildCachedBridgeLibraryCandidates;
-using python_pass_artifact::BuildGePackageDirCandidates;
 using python_pass_artifact::BuildLegacyBridgeLibraryCandidates;
 using python_pass_artifact::BuildPrebuiltBridgeLibraryCandidates;
 using python_pass_artifact::PythonRuntimeKey;
@@ -83,61 +83,7 @@ bool ProbePythonRuntimeFromCommand(const char *python_command, PythonRuntimeKey 
   return true;
 }
 
-void AppendUniqueString(const std::string &value, std::vector<std::string> &values) {
-  if (value.empty()) {
-    return;
-  }
-  for (const auto &existing_value : values) {
-    if (existing_value == value) {
-      return;
-    }
-  }
-  values.emplace_back(value);
-}
-
-std::string JoinColonList(const std::vector<std::string> &values) {
-  std::string joined;
-  for (const auto &value : values) {
-    if (value.empty()) {
-      continue;
-    }
-    if (!joined.empty()) {
-      joined += ":";
-    }
-    joined += value;
-  }
-  return joined;
-}
-
-void AppendPythonPathEntries(std::vector<std::string> &python_paths) {
-  const char *python_path = std::getenv(python_pass_artifact::kPythonPathEnvName);
-  if ((python_path == nullptr) || (python_path[0] == '\0')) {
-    return;
-  }
-
-  const std::string paths(python_path);
-  size_t start = 0U;
-  while (start <= paths.size()) {
-    const auto end = paths.find(':', start);
-    AppendUniqueString(paths.substr(start, end - start), python_paths);
-    if (end == std::string::npos) {
-      break;
-    }
-    start = end + 1U;
-  }
-}
-
-std::string BuildFallbackPythonPath(const std::string &loader_library_path) {
-  std::vector<std::string> python_paths;
-  for (const auto &ge_package_dir : BuildGePackageDirCandidates(loader_library_path)) {
-    AppendUniqueString(python_pass_artifact::DirName(ge_package_dir), python_paths);
-  }
-  AppendPythonPathEntries(python_paths);
-  return JoinColonList(python_paths);
-}
-
-bool RunFallbackCodegenViaSubprocess(const PythonRuntimeKey &runtime_key, const std::string &loader_library_path,
-                                     std::string &gen_artifact_root) {
+bool RunFallbackCodegenViaSubprocess(const PythonRuntimeKey &runtime_key, std::string &gen_artifact_root) {
   std::string python_command = runtime_key.python_command;
   if (python_command.empty()) {
     for (const char *candidate : {"python3", "python"}) {
@@ -160,7 +106,6 @@ bool RunFallbackCodegenViaSubprocess(const PythonRuntimeKey &runtime_key, const 
     return false;
   }
 
-  const auto python_path = BuildFallbackPythonPath(loader_library_path);
   const auto command = std::string(python_command) + kSubProcessFallbackScript;
   std::string output;
   GELOGI("Run python pass fallback codegen with command[%s].", python_command.c_str());
@@ -170,13 +115,17 @@ bool RunFallbackCodegenViaSubprocess(const PythonRuntimeKey &runtime_key, const 
     gen_artifact_root.clear();
     return false;
   }
-  gen_artifact_root = loader_helper::FirstLine(output);
+  gen_artifact_root = loader_helper::FetchLineByPrefix(output, kSubProcessFallbackRootPrefix);
+  if (gen_artifact_root.empty()) {
+    GELOGW("Run python pass fallback codegen failed, command[%s], missing artifact root marker in output[%s].",
+           python_command.c_str(), output.c_str());
+    return false;
+  }
   GELOGI("Subprocess python pass fallback codegen success, gen artifact root[%s].", gen_artifact_root.c_str());
   return true;
 }
 
-bool RunFallbackCodegenInProcess(const std::string &loader_library_path, std::string &gen_artifact_root) {
-  (void)loader_library_path;
+bool RunFallbackCodegenInProcess(std::string &gen_artifact_root) {
   if (!embedded_python::RunEvalExpressionInProcess(kInProcessFallbackExpression, gen_artifact_root)) {
     return false;
   }
@@ -184,8 +133,7 @@ bool RunFallbackCodegenInProcess(const std::string &loader_library_path, std::st
   return true;
 }
 
-bool RunFallbackCodegen(const PythonRuntimeKey &runtime_key, const std::string &loader_library_path,
-                        std::string &gen_artifact_root) {
+bool RunFallbackCodegen(const PythonRuntimeKey &runtime_key, std::string &gen_artifact_root) {
   gen_artifact_root.clear();
   if (runtime_key.python_tag.empty()) {
     GELOGW("Skip python pass fallback codegen, unresolved target runtime key[%s].",
@@ -195,9 +143,9 @@ bool RunFallbackCodegen(const PythonRuntimeKey &runtime_key, const std::string &
 
   // libpython 已在进程内且解释器已初始化：直接在进程内解释器上做 fallback
   if (runtime_key.has_python_symbols && runtime_key.is_initialized) {
-    return RunFallbackCodegenInProcess(loader_library_path, gen_artifact_root);
+    return RunFallbackCodegenInProcess(gen_artifact_root);
   }
-  return RunFallbackCodegenViaSubprocess(runtime_key, loader_library_path, gen_artifact_root);
+  return RunFallbackCodegenViaSubprocess(runtime_key, gen_artifact_root);
 }
 
 PythonRuntimeKey ResolveTargetPythonRuntimeKey() {
@@ -307,7 +255,7 @@ class PythonFusionPassBridgeLoader {
     const auto deps = BuildBridgeLoadDependencies();
     if (TryLoadPrebuiltBridge(runtime_key, loader_library_path, deps) ||
         TryLoadCachedBridge(runtime_key, loader_library_path, deps) ||
-        TryLoadFallbackBridge(runtime_key, loader_library_path, deps) ||
+        TryLoadFallbackBridge(runtime_key, deps) ||
         TryLoadLegacyBridge(runtime_key, loader_library_path, deps)) {
       return SUCCESS;
     }
@@ -351,10 +299,9 @@ class PythonFusionPassBridgeLoader {
     return TryLoadBridgeCandidates(runtime_key, candidates, deps);
   }
 
-  bool TryLoadFallbackBridge(const PythonRuntimeKey &runtime_key, const std::string &loader_library_path,
-                             const loader_helper::BridgeLoadDependencies &deps) {
+  bool TryLoadFallbackBridge(const PythonRuntimeKey &runtime_key, const loader_helper::BridgeLoadDependencies &deps) {
     std::string gen_artifact_root;
-    if (!RunFallbackCodegen(runtime_key, loader_library_path, gen_artifact_root)) {
+    if (!RunFallbackCodegen(runtime_key, gen_artifact_root)) {
       return false;
     }
     python_pass_artifact::BridgeLibraryCandidate candidate;

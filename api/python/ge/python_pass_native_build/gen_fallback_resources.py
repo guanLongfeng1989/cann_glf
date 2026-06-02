@@ -69,62 +69,70 @@ def _compute_sources_hash(src_dir: Path, include_dir: Path) -> str:
     return f"sha256:{hasher.hexdigest()}"
 
 
+def _bridge_target_config() -> dict:
+    return {
+        "output": "libge_python_pass_bridge.so",
+        "include_dirs": [
+            "include/bridge",
+            "@CANN_INCLUDE_DIR@",
+            "@CANN_PKG_INC@",
+            "@CANN_PKG_INC@/base",
+            "@CANN_INCLUDE_DIR@/external",
+            "@PYTHON_INCLUDE@",
+            "@PYBIND11_INCLUDE@",
+        ],
+        "defines": COMMON_DEFINES + [
+            "PROTOBUF_INLINE_NOT_IN_HEADERS=0",
+            "google=ascend_private",
+        ],
+        "compile_options": COMMON_COMPILE_OPTIONS,
+        "library_dirs": [
+            "@CANN_LIB64@",
+        ],
+        "link_libraries": [
+            "-lregister",
+            "-lgraph",
+            "-lge_common",
+            "-lunified_dlog",
+            "@PYTHON_LIBRARY@",
+        ],
+        "link_options": COMMON_SAFE_LINK_OPTIONS,
+    }
+
+
+def _native_target_config() -> dict:
+    return {
+        "output": "_ge_pass_native.so",
+        "include_dirs": [
+            "include/native",
+            "@CANN_INCLUDE_DIR@",
+            "@CANN_INCLUDE_DIR@/external",
+            "@PYTHON_INCLUDE@",
+            "@PYBIND11_INCLUDE@",
+        ],
+        "defines": COMMON_DEFINES + [
+            "PYBIND11_NO_ASSERT_GIL_HELD_INCREF_DECREF",
+        ],
+        "compile_options": COMMON_COMPILE_OPTIONS,
+        "library_dirs": [
+            "@CANN_LIB64@",
+        ],
+        "link_libraries": [
+            "-lgraph",
+            "-lge_compiler",
+            "-lregister",
+        ],
+        "link_options": COMMON_SAFE_LINK_OPTIONS + ["-s"],
+    }
+
+
 def _build_config(bridge_abi: int, sources_hash: str) -> dict:
     return {
         "bridge_abi": bridge_abi,
         "sources_hash": sources_hash,
         "targets": {
-            "bridge": {
-                "output": "libge_python_pass_bridge.so",
-                "include_dirs": [
-                    "include/bridge",
-                    "@CANN_INCLUDE_DIR@",
-                    "@CANN_PKG_INC@",
-                    "@CANN_PKG_INC@/base",
-                    "@CANN_INCLUDE_DIR@/external",
-                    "@PYTHON_INCLUDE@",
-                    "@PYBIND11_INCLUDE@",
-                ],
-                "defines": COMMON_DEFINES + [
-                    "PROTOBUF_INLINE_NOT_IN_HEADERS=0",
-                    "google=ascend_private",
-                ],
-                "compile_options": COMMON_COMPILE_OPTIONS,
-                "library_dirs": [
-                    "@CANN_LIB64@",
-                ],
-                "link_libraries": [
-                    "-lregister",
-                    "-lgraph",
-                    "-lge_common",
-                    "-lunified_dlog",
-                    "@PYTHON_LIBRARY@",
-                ],
-                "link_options": COMMON_SAFE_LINK_OPTIONS,
-            },
-            "native": {
-                "output": "_ge_pass_native.so",
-                "include_dirs": [
-                    "include/native",
-                    "@CANN_INCLUDE_DIR@",
-                    "@CANN_INCLUDE_DIR@/external",
-                    "@PYTHON_INCLUDE@",
-                    "@PYBIND11_INCLUDE@",
-                ],
-                "defines": COMMON_DEFINES + [
-                    "PYBIND11_NO_ASSERT_GIL_HELD_INCREF_DECREF",
-                ],
-                "compile_options": COMMON_COMPILE_OPTIONS,
-                "library_dirs": [
-                    "@CANN_LIB64@",
-                ],
-                "link_libraries": [
-                    "-lgraph",
-                    "-lge_compiler",
-                    "-lregister",
-                ],
-                "link_options": COMMON_SAFE_LINK_OPTIONS + ["-s"],
-            },
+            "bridge": _bridge_target_config(),
+            "native": _native_target_config(),
         },
     }
 
