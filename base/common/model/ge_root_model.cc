@@ -352,16 +352,11 @@ Status GeRootModel::ResolvePortableOpSoPath(const std::string &op_type, Portable
   std::string real_so_path;
   if ((vtable != nullptr) && (*vtable != nullptr) && ((*vtable)[0] != nullptr) &&
       (dladdr((*vtable)[0], &dl_info) != 0) && (dl_info.dli_fname != nullptr)) {
-    GE_ASSERT_TRUE(GetRealFilePath(dl_info.dli_fname, real_so_path),
-                   "[CustomOp] Resolve custom op so[%s] realpath failed.", dl_info.dli_fname);
+    so_path = dl_info.dli_fname;
   }
-  GE_ASSERT_TRUE(!real_so_path.empty(),
-                 "[CustomOp] Resolve custom op so path by dladdr failed, op_type[%s].",
-                 op_type.c_str());
-  GE_ASSERT_TRUE(access(real_so_path.c_str(), R_OK) == 0, "custom op so[%s] is not readable.",
-                 real_so_path.c_str());
-  GE_ASSERT_SUCCESS(CheckSoArchMatchesTarget(real_so_path, target_cpu), "Custom op so arch check failed.");
-  so_path = real_so_path;
+  GE_ASSERT_TRUE(!so_path.empty(),	 
+                "[CustomOp] Resolve custom op so path by dladdr failed, op_type[%s].", op_type.c_str());	 
+  GE_ASSERT_SUCCESS(CheckSoArchMatchesTarget(so_path, target_cpu), "Custom op so arch check failed.");
   return SUCCESS;
 }
 
