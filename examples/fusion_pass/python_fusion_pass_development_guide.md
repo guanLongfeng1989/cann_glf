@@ -307,6 +307,8 @@ class PythonMyDecomposePass(DecomposePass):
 source ${ASCEND_PATH}/set_env.sh
 ```
 
+Python pass 运行时需要匹配当前解释器的 native artifact。`cp39` 到 `cp314` 通常可直接使用 run 包内预制的 `ge_py_pass_bridge` 子 wheel；如果当前解释器没有匹配的预制产物，GE 会尝试 runtime fallback codegen，并把生成的 artifact 缓存在 `${ASCEND_CACHE_PATH}/ge_python_pass` 或 `$HOME/.cache/ge_python_pass`。触发 fallback 时，当前环境还需要可用 C++ 编译器、Python 开发头 / `libpython` 与 `pybind11` 头文件。
+
 再告诉 GE 从哪里加载 Python pass：
 
 ```bash
