@@ -694,6 +694,7 @@ target_include_directories(ut_libge_multiparts_utest PRIVATE
     ${AIR_CODE_DIR}/tests/st/stubs
     ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
     ${ASCEND_INSTALL_PATH}/include
+    ${ASCEND_INSTALL_PATH}/include/exe_graph
     ${ASCGEN_DIR}/inc
     ${CMAKE_BINARY_DIR}/proto/data_flow_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
@@ -825,6 +826,10 @@ target_compile_definitions(ut_libge_common_utest PRIVATE
     google=ascend_private
     AIR_CODE_DIR=\"${AIR_CODE_DIR}\"
     CMAKE_BINARY_DIR=\"${CMAKE_BINARY_DIR}\"
+)
+
+target_include_directories(ut_libge_common_utest PRIVATE
+    ${ASCEND_INSTALL_PATH}/include/exe_graph
 )
 
 target_link_options(ut_libge_common_utest PRIVATE
@@ -1216,7 +1221,8 @@ target_include_directories(ut_libge_distinct_load_utest PRIVATE
     ${AIR_CODE_DIR}/tests/ge/ut/ge/runtime/fast_v2
     ${AIR_CODE_DIR}/tests/depends/op_stub
     ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
-    ${ASCEND_INSTALL_PATH}/include)
+    ${ASCEND_INSTALL_PATH}/include
+    ${ASCEND_INSTALL_PATH}/include/exe_graph)
 
 target_link_options(ut_libge_distinct_load_utest PRIVATE
     -Wl,--disable-new-dtags
@@ -1341,6 +1347,7 @@ target_include_directories(ut_jit_execution PRIVATE
         ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
         ${AIR_CODE_DIR}/tests/ge/st/stubs/utils
         ${ASCEND_INSTALL_PATH}/include
+        ${ASCEND_INSTALL_PATH}/include/exe_graph
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph
