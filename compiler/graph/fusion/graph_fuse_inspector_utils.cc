@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 #include "common/ge_common/debug/ge_log.h"
-#include "fusion_utils.h"
+#include "./fusion_utils.h"
 #include "graph/utils/node_adapter.h"
 #include "graph/utils/op_type_utils.h"
 #include "ge/fusion/graph_fuse_inspector_utils.h"
