@@ -6566,6 +6566,7 @@ TEST_F(DavinciModelTest, Adump_Interface_DirectCall) {
 
   DataDumper::InnerDumpInfo dump_info;
   dump_info.op = op_desc;
+  dump_info.is_task = true;
   dump_info.is_raw_address = false;
   dump_info.args = 0x1000;
   dump_info.stream = reinterpret_cast<rtStream_t>(0xdeadbeef);
@@ -6601,6 +6602,7 @@ TEST_F(DavinciModelTest, Adump_OverflowNotSupported_Direct) {
 
   DataDumper::InnerDumpInfo dump_info;
   dump_info.op = op_desc;
+  dump_info.is_task = true;
   dump_info.is_raw_address = false;
   dump_info.args = 0x1000;
   dump_info.stream = reinterpret_cast<rtStream_t>(0xdeadbeef);
@@ -6736,6 +6738,7 @@ TEST_F(DavinciModelTest, Adump_InputOutputBlacklist) {
   // 构造 InnerDumpInfo
   DataDumper::InnerDumpInfo dump_info;
   dump_info.op = op_desc;
+  dump_info.is_task = true;
   dump_info.is_raw_address = false;
   dump_info.args = 0x1000;
   dump_info.stream = reinterpret_cast<rtStream_t>(0xdeadbeef);
