@@ -47,6 +47,13 @@ bool GetBoolAttrOrDefault(const GNode &node, const char *attr_name, bool default
   return attr_value;
 }
 
+bool HasTransposeAttr(const GNode &node,
+                      const char *transpose_attr_name,
+                      const char *adj_attr_name) {
+  return GetBoolAttrOrDefault(node, transpose_attr_name, false) ||
+         GetBoolAttrOrDefault(node, adj_attr_name, false);
+}
+
 int64_t GetIntAttrOrDefault(const GNode &node, const char *attr_name, int64_t default_value) {
   int64_t attr_value = default_value;
   if (node.GetAttr(attr_name, attr_value) != SUCCESS) {
@@ -137,9 +144,8 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
       return false;
     }
 
-    bool transpose_a = GetBoolAttrOrDefault(bmm_node, "adj_x1", false);
-    bool transpose_b = GetBoolAttrOrDefault(bmm_node, "adj_x2", false);
-
+    bool transpose_a = HasTransposeAttr(bmm_node, "transpose_x1", "adj_x1");
+    bool transpose_b = HasTransposeAttr(bmm_node, "transpose_x2", "adj_x2");
     if (transpose_a || transpose_b) {
       std::cout << "Has transpose attribute, skip" << std::endl;
       return false;
