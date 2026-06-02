@@ -36,3 +36,17 @@ __pycache__
 
 # Log files
 *.log
+/docs/ge_python/design/python_pass_acceptance_criteria.md
+/.claude/skills/api-doc-generator/
+/docs/ge_python/design/API_TODO.md
+/docs/community_blogs/cann_offline_compile_python_interpreter_chain.html
+/docs/community_blogs/cann_offline_compile_python_interpreter_chain.md
+/docs/community_blogs/ge_python_es_int_dtype_pitfall.md
+/.claude/skills/gitcode-pipeline/
+/docs/ge_python/design/python_pass_fallback_codegen_design.md
+/docs/ge_python/design/python_pass_fallback_codegen_landing_plan.md
+/docs/community_blogs/README.md
+/run_fallback.sh
+/run_pytest.sh
+/.claude/skills/api-doc-generator/
+/.claude/skills/gitcode-pipeline/
