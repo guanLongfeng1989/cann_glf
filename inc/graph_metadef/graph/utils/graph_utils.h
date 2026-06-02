@@ -50,9 +50,13 @@
  */
 #define GE_DUMP(compute_graph, name)                                                                                   \
   do {                                                                                                                 \
-    ge::GraphUtils::DumpGEGraph((compute_graph), (name));                                                              \
-    ge::GraphUtils::DumpGEGraphToOnnx(*(compute_graph), (name));                                                       \
-    ge::GraphUtils::DumpGEGraphToReadable((compute_graph), (name));                                                    \
+    std::string dump_name = (name);                                                                                    \
+    if ((compute_graph)->GetParentGraph() != nullptr) {                                                                \
+      dump_name += "_Subgraph";                                                                                        \
+    }                                                                                                                  \
+    ge::GraphUtils::DumpGEGraph((compute_graph), dump_name);                                                           \
+    ge::GraphUtils::DumpGEGraphToOnnx(*(compute_graph), dump_name);                                                    \
+    ge::GraphUtils::DumpGEGraphToReadable((compute_graph), dump_name);                                                 \
   } while (false)
 
 namespace ge {
