@@ -183,6 +183,32 @@ void RemoveOm2DumpFile(const std::string &file_name) {
   (void)std::remove(GetOm2DumpPath(file_name).c_str());
 }
 
+// 将 task_def 中的 kernel_name 同步为 op_desc 的 _kernelname 属性值，
+// 确保 ResolveKernelName 在非 AllKernel 任务中也能找到正确的 func_handle_key。
+static void SyncKernelNameFromOpDesc(const GeModelPtr &ge_model) {
+  auto model_task_def = ge_model->GetModelTaskDefPtr();
+  if (model_task_def == nullptr) {
+    return;
+  }
+  const auto &graph = ge_model->GetGraph();
+  if (graph == nullptr) {
+    return;
+  }
+  for (int i = 0; i < model_task_def->task_size(); ++i) {
+    auto *task_def = model_task_def->mutable_task(i);
+    for (const auto &node : graph->GetDirectNode()) {
+      auto op_desc = node->GetOpDesc();
+      if (op_desc == nullptr) {
+        continue;
+      }
+      std::string kernel_name;
+      if (ge::AttrUtils::GetStr(op_desc, "_kernelname", kernel_name)) {
+        task_def->mutable_kernel()->set_kernel_name(kernel_name);
+      }
+    }
+  }
+}
+
 }  // namespace
 
 class Om2PackageHelperUt : public testing::Test {
@@ -252,6 +278,7 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
   ASSERT_NE(ge_root_model, nullptr);
   const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
   ASSERT_NE(ge_model, nullptr);
+  SyncKernelNameFromOpDesc(ge_model);
   const auto parent_graph = std::make_shared<ComputeGraph>("root_g1");
   ge_model->GetGraph()->SetParentGraph(parent_graph);
   ModelBufferData model_data;
@@ -400,6 +427,9 @@ TEST_F(Om2PackageHelperUt, SaveToOmModel_SaveModeFalse_ReturnsModelBuffer) {
   om2_packager.SetSaveMode(false);
   const auto ge_root_model = CreateGeRootModelWithAicoreOp();
   ASSERT_NE(ge_root_model, nullptr);
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  ASSERT_NE(ge_model, nullptr);
+  SyncKernelNameFromOpDesc(ge_model);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + "_buffer.om2"});
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
@@ -438,6 +468,7 @@ TEST_F(Om2PackageHelperUt, SaveToOmModel_SaveModeFalse_FallbacksToOutputFileWhen
   ASSERT_NE(ge_root_model, nullptr);
   const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
   ASSERT_NE(ge_model, nullptr);
+  SyncKernelNameFromOpDesc(ge_model);
   ge_model->SetName("");
 
   ModelBufferData model_data;
@@ -462,6 +493,9 @@ TEST_F(Om2PackageHelperUt, SaveToOmModel_SaveModeTrue_WritesFile) {
   om2_packager.SetSaveMode(true);
   const auto ge_root_model = CreateGeRootModelWithAicoreOp();
   ASSERT_NE(ge_root_model, nullptr);
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  ASSERT_NE(ge_model, nullptr);
+  SyncKernelNameFromOpDesc(ge_model);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + "_file.om2"});
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
@@ -598,6 +632,9 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Ok_GenOm2WithFileConstMeta) {
   Om2PackageHelper om2_packager;
   const auto ge_root_model = CreateGeRootModelWithFileConstOp();
   ASSERT_NE(ge_root_model, nullptr);
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  ASSERT_NE(ge_model, nullptr);
+  SyncKernelNameFromOpDesc(ge_model);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, "fake_fileconst.om2"});
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
@@ -741,6 +778,9 @@ TEST_F(Om2PackageHelperUt, SaveOpAttrJson_WithAttr_GenValidOpAttrJson) {
   Om2PackageHelper om2_packager;
   const auto ge_root_model = CreateGeRootModelWithAicoreOp();
   ASSERT_NE(ge_root_model, nullptr);
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  ASSERT_NE(ge_model, nullptr);
+  SyncKernelNameFromOpDesc(ge_model);
 
   auto compute_graph = ge_root_model->GetRootGraph();
   ASSERT_NE(compute_graph, nullptr);
@@ -795,6 +835,10 @@ TEST_F(Om2PackageHelperUt, SaveOpAttrJson_NoAttr_GenEmptyOpAttrJson) {
   const auto ge_root_model = CreateGeRootModelWithAicoreOp();
   ASSERT_NE(ge_root_model, nullptr);
 
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  ASSERT_NE(ge_model, nullptr);
+  SyncKernelNameFromOpDesc(ge_model);
+
   // 不设置任何属性
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, "test_empty_attr.om2"});
@@ -826,6 +870,10 @@ TEST_F(Om2PackageHelperUt, SaveOpAttrJson_EmptyOriginalOpNames_GenValidOpAttrJso
 
   auto compute_graph = ge_root_model->GetRootGraph();
   ASSERT_NE(compute_graph, nullptr);
+
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  ASSERT_NE(ge_model, nullptr);
+  SyncKernelNameFromOpDesc(ge_model);
 
   // 设置空列表属性
   for (const auto &node : compute_graph->GetDirectNode()) {
