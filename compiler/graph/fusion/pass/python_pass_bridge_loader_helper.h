@@ -103,6 +103,30 @@ inline std::string SecondLine(const std::string &content) {
   return content.substr(first_end + 1U, second_end - first_end - 1U);
 }
 
+inline std::string FetchLineByPrefix(const std::string &content, const std::string &prefix) {
+  if (prefix.empty()) {
+    return "";
+  }
+
+  size_t line_start = 0U;
+  while (line_start <= content.size()) {
+    const auto line_end = content.find('\n', line_start);
+    size_t value_end = (line_end == std::string::npos) ? content.size() : line_end;
+    if ((value_end >= (line_start + prefix.size())) &&
+        (content.compare(line_start, prefix.size(), prefix) == 0)) {
+      if ((value_end > (line_start + prefix.size())) && (content[value_end - 1U] == '\r')) {
+        --value_end;
+      }
+      return content.substr(line_start + prefix.size(), value_end - line_start - prefix.size());
+    }
+    if (line_end == std::string::npos) {
+      break;
+    }
+    line_start = line_end + 1U;
+  }
+  return "";
+}
+
 inline bool IsRuntimeKeyCompatible(const python_pass_artifact::PythonRuntimeKey &expected_key,
                                    const python_pass_artifact::PythonRuntimeKey &loaded_key) {
   return expected_key.python_tag.empty() || loaded_key.python_tag.empty() ||
