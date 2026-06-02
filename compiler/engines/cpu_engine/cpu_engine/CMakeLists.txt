@@ -147,7 +147,6 @@ target_compile_definitions(host_cpu_opskernel_builder PRIVATE
 )
 
 target_compile_definitions(aicpu_const_folding PRIVATE
-    _FORTIFY_SOURCE=2
     google=ascend_private
     LOG_CPP
     HOST_VISIBILITY
