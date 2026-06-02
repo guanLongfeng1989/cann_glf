@@ -190,6 +190,7 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
 
   hk.MinStreamCover();
   auto routes = hk.GetRoutes();
+  MINIDAG_LOG_INFO("max streams num: %d", (int32_t)routes.size());
   int32_t max_route_node_num = 0;
   for (auto &route : routes) {
     if ((int32_t)route.size() > max_route_node_num) {
@@ -198,10 +199,10 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   }
   double ratio = (double)max_route_node_num / non_aic_node_num;
   MINIDAG_LOG_WARN("max stream node: %d, node num: %d, ratio: %lf.", max_route_node_num, non_aic_node_num, ratio);
-  if (ratio > maxStreamRollbackThreashold) {
-    MINIDAG_LOG_WARN("Some stream nodes num exceed the threashold. Rollball to origin stream strategy.");
-    return; 
-  }
+  // if (ratio > maxStreamRollbackThreashold) {
+  //   MINIDAG_LOG_WARN("Some stream nodes num exceed the threashold. Rollball to origin stream strategy.");
+  //   return; 
+  // }
   auto index_routes = ConvertRoutesToTopoIndexRoutes(graph, routes, id_to_node);
 
   std::vector<int32_t> logical_to_physical;
@@ -247,6 +248,9 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
       stream_node_nums[physical_stream_id] = stream_node_num;
     }
   }
+  for (auto pair : stream_node_nums) {
+    MINIDAG_LOG_INFO("merged stream %d node num: %d", pair.first, pair.second);
+  }
   int32_t max_merge_stream_node_num = 0;
   for (auto &num : stream_node_nums) {
     if (num.second > max_merge_stream_node_num) {
@@ -255,10 +259,10 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   }
   ratio = (double)max_merge_stream_node_num / non_aic_node_num;
   MINIDAG_LOG_WARN("max merge stream node: %d, node num: %d, ratio: %lf.", max_merge_stream_node_num, non_aic_node_num, ratio);
-  if (ratio > mergeStreamRollbackThreashold) {
-    MINIDAG_LOG_WARN("Some merged stream nodes num exceed the threashold. Rollball to origin stream strategy.");
-    return;
-  }
+  // if (ratio > mergeStreamRollbackThreashold) {
+  //   MINIDAG_LOG_WARN("Some merged stream nodes num exceed the threashold. Rollball to origin stream strategy.");
+  //   return;
+  // }
   AssignAicStreamIds(graph, config.base_stream_id);
   config.base_stream_id++;
   AssignStreamIds(routes, logical_to_physical, id_to_node, config);
