@@ -442,6 +442,44 @@ TEST_F(DAGAdapterGEIntegrationTest, NodeCostSetGet) {
   EXPECT_EQ(retrieved_cost.memory_usage, 1024);
 }
 
+/**
+ * 场景 5-4: DeviceResourceInfo 默认值
+ */
+TEST_F(DAGAdapterGEIntegrationTest, DAGGraph_DeviceResourceDefault) {
+  auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
+  dag->AddNode("node1", "Conv");
+
+  const auto& resource = dag->GetDeviceResource();
+  EXPECT_FALSE(resource.is_valid);
+  EXPECT_EQ(resource.aicpu_core_num, 0);
+  EXPECT_EQ(resource.aicore_core_num, 0);
+  EXPECT_EQ(resource.cube_core_num, 0);
+  EXPECT_EQ(resource.vector_core_num, 0);
+}
+
+/**
+ * 场景 5-5: DeviceResourceInfo 设置验证
+ */
+TEST_F(DAGAdapterGEIntegrationTest, DAGGraph_DeviceResourceSetGet) {
+  auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
+
+  minidag::DeviceResourceInfo resource;
+  resource.aicpu_core_num = 16;
+  resource.aicore_core_num = 8;
+  resource.cube_core_num = 4;
+  resource.vector_core_num = 8;
+  resource.is_valid = true;
+
+  dag->SetDeviceResource(resource);
+
+  const auto& retrieved = dag->GetDeviceResource();
+  EXPECT_TRUE(retrieved.is_valid);
+  EXPECT_EQ(retrieved.aicpu_core_num, 16);
+  EXPECT_EQ(retrieved.aicore_core_num, 8);
+  EXPECT_EQ(retrieved.cube_core_num, 4);
+  EXPECT_EQ(retrieved.vector_core_num, 8);
+}
+
 // --------------------
 // 场景 6：RefreshStreamIdsToGE 测试
 // --------------------
