@@ -24,6 +24,7 @@ extern "C" {
 aclError AclIsOm2ModelByDesc(const aclmdlDesc *modelDesc, bool *isOm2)
 {
     if (modelDesc == nullptr || isOm2 == nullptr) {
+        ACL_LOG_ERROR("modelDesc or isOm2 is nullptr");
         return ACL_ERROR_INVALID_PARAM;
     }
     *isOm2 = acl::AclResourceManagerOm2::GetInstance().IsOm2ModelById(modelDesc->modelId);
@@ -33,6 +34,7 @@ aclError AclIsOm2ModelByDesc(const aclmdlDesc *modelDesc, bool *isOm2)
 aclError AclIsOm2ModelById(uint32_t modelId, bool *isOm2)
 {
     if (isOm2 == nullptr) {
+        ACL_LOG_ERROR("isOm2 is nullptr");
         return ACL_ERROR_INVALID_PARAM;
     }
     *isOm2 = acl::AclResourceManagerOm2::GetInstance().IsOm2ModelById(modelId);
@@ -42,12 +44,12 @@ aclError AclIsOm2ModelById(uint32_t modelId, bool *isOm2)
 aclError AclIsOm2ModelByPath(const char *modelPath, bool *isOm2)
 {
     if (modelPath == nullptr || isOm2 == nullptr) {
-        ACL_LOG_WARN("modelPath or isOm2 is nullptr");
+        ACL_LOG_ERROR("modelPath or isOm2 is nullptr");
         return ACL_ERROR_INVALID_PARAM;
     }
     ge::Status ret = gert::IsOm2Model(modelPath, *isOm2);
     if (ret != ge::SUCCESS) {
-        ACL_LOG_WARN("failed to check if model is OM2 by path, path=%s, result=%u", modelPath, ret);
+        ACL_LOG_ERROR("failed to check if model is OM2 by path, path=%s, result=%u", modelPath, ret);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
     }
     ACL_LOG_DEBUG("model type detected from file path: isOm2Model = %d", *isOm2);
@@ -57,12 +59,12 @@ aclError AclIsOm2ModelByPath(const char *modelPath, bool *isOm2)
 aclError AclIsOm2ModelByData(const void *modelData, size_t modelSize, bool *isOm2)
 {
     if (modelData == nullptr || modelSize == 0 || isOm2 == nullptr) {
-        ACL_LOG_WARN("modelData is nullptr or modelSize is 0 or isOm2 is nullptr");
+        ACL_LOG_ERROR("modelData is nullptr or modelSize is 0 or isOm2 is nullptr");
         return ACL_ERROR_INVALID_PARAM;
     }
     ge::Status ret = gert::IsOm2Model(modelData, modelSize, *isOm2);
     if (ret != ge::SUCCESS) {
-        ACL_LOG_WARN("failed to check if model is OM2 by data, size=%zu, result=%u", modelSize, ret);
+        ACL_LOG_ERROR("failed to check if model is OM2 by data, size=%zu, result=%u", modelSize, ret);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
     }
     ACL_LOG_DEBUG("model type detected from memory data: isOm2Model = %d", *isOm2);
@@ -72,7 +74,7 @@ aclError AclIsOm2ModelByData(const void *modelData, size_t modelSize, bool *isOm
 aclError AclIsOm2ModelByConfig(const aclmdlConfigHandle *handle, bool *isOm2)
 {
     if (handle == nullptr || isOm2 == nullptr) {
-        ACL_LOG_WARN("config handle or isOm2 is null");
+        ACL_LOG_ERROR("config handle or isOm2 is null");
         return ACL_ERROR_INVALID_PARAM;
     }
 
@@ -82,7 +84,7 @@ aclError AclIsOm2ModelByConfig(const aclmdlConfigHandle *handle, bool *isOm2)
         ACL_LOG_DEBUG("detecting model type from file path: %s", handle->loadPath.c_str());
         ret = gert::IsOm2Model(handle->loadPath.c_str(), *isOm2);
         if (ret != ge::SUCCESS) {
-            ACL_LOG_WARN("failed to detect model type from file path, result = %u", ret);
+            ACL_LOG_ERROR("failed to detect model type from file path, result = %u", ret);
             return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
         }
         ACL_LOG_DEBUG("model type detected from file path: isOm2Model = %d", *isOm2);
@@ -93,20 +95,21 @@ aclError AclIsOm2ModelByConfig(const aclmdlConfigHandle *handle, bool *isOm2)
         ACL_LOG_DEBUG("detecting model type from memory data, size = %zu", handle->mdlSize);
         ret = gert::IsOm2Model(handle->mdlAddr, handle->mdlSize, *isOm2);
         if (ret != ge::SUCCESS) {
-            ACL_LOG_WARN("failed to detect model type from memory data, result = %u", ret);
+            ACL_LOG_ERROR("failed to detect model type from memory data, result = %u", ret);
             return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
         }
         ACL_LOG_DEBUG("model type detected from memory data: isOm2Model = %d", *isOm2);
         return ACL_ERROR_NONE;
     }
 
-    ACL_LOG_WARN("config handle has no valid model path or data");
+    ACL_LOG_ERROR("config handle has no valid model path or data");
     return ACL_ERROR_INVALID_PARAM;
 }
 
 aclError AclIsOm2BundleById(uint32_t bundleId, bool *isOm2)
 {
     if (isOm2 == nullptr) {
+        ACL_LOG_ERROR("isOm2 is nullptr");
         return ACL_ERROR_INVALID_PARAM;
     }
     *isOm2 = acl::AclResourceManagerOm2::GetInstance().IsOm2BundleById(bundleId);
