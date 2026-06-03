@@ -152,10 +152,10 @@ Status TaskCodeBuilderUtil::AppendReportLaunchedTaskCall(AstBuildContext &ast, s
   const std::string outputs_var = var_prefix + "_report_outputs";
   const std::string workspace_addrs_var = var_prefix + "_report_workspace_addrs";
   const std::string workspace_sizes_var = var_prefix + "_report_workspace_sizes";
-  args.emplace_back(TaskCodeBuilderUtil::BuildTaskIoEntries(ast, input_addrs));
-  args.emplace_back(TaskCodeBuilderUtil::BuildTaskIoEntries(ast, output_addrs));
-  args.emplace_back(TaskCodeBuilderUtil::BuildWorkspaceAddrs(ast, workspace_addrs));
-  args.emplace_back(TaskCodeBuilderUtil::BuildWorkspaceSizes(ast, workspace_addrs));
+  auto input_entries = TaskCodeBuilderUtil::BuildTaskIoEntries(ast, input_addrs);
+  auto output_entries = TaskCodeBuilderUtil::BuildTaskIoEntries(ast, output_addrs);
+  auto workspace_addr_entries = TaskCodeBuilderUtil::BuildWorkspaceAddrs(ast, workspace_addrs);
+  auto workspace_size_entries = TaskCodeBuilderUtil::BuildWorkspaceSizes(ast, workspace_addrs);
   auto count_report_tensors = [](const std::vector<AddrSemantic> &addrs) {
     size_t count = 0U;
     for (const auto &addr : addrs) {
@@ -194,22 +194,6 @@ Status TaskCodeBuilderUtil::AppendReportLaunchedTaskCall(AstBuildContext &ast, s
   args.emplace_back(ast.UInt(static_cast<uint32_t>(workspace_num)));
   args.emplace_back(ast.UInt(static_cast<uint32_t>(task_type)));
   args.emplace_back(stream);
-}
-}  // namespace
-
-ExprRef TaskCodeBuilderUtil::BuildReportLaunchedTaskCall(AstBuildContext &ast, const TaskSemanticHeader &header,
-                                                         const ArgsTableEntrySemantic *args_table_entry,
-                                                         const std::vector<AddrSemantic> &input_addrs,
-                                                         const std::vector<AddrSemantic> &output_addrs,
-                                                         const std::vector<AddrSemantic> &workspace_addrs,
-                                                         ModelTaskType task_type, Arg stream,
-                                                         const VarRef &model_id, const VarRef &instance_handle,
-                                                         const VarRef &args_table, bool use_args_info_size,
-                                                         bool is_raw_address) {
-  std::vector<Arg> args;
-  args.reserve(13U);
-  AppendReportTaskCommonArgs(ast, header, args_table_entry, input_addrs, output_addrs, workspace_addrs,
-                             task_type, stream, args_table, use_args_info_size, args);
   args.emplace_back(model_id);
   args.emplace_back(instance_handle);
   if (is_raw_address) {
@@ -227,8 +211,24 @@ ExprRef TaskCodeBuilderUtil::BuildReportTaskPreprocessCall(
     bool use_args_info_size, bool is_raw_address) {
   std::vector<Arg> args;
   args.reserve(14U);
-  AppendReportTaskCommonArgs(ast, header, args_table_entry, input_addrs, output_addrs, workspace_addrs,
-                             task_type, stream, args_table, use_args_info_size, args);
+  args.emplace_back(Arg::StringLiteral(header.op_name));
+  args.emplace_back(Arg::StringLiteral(header.op_type));
+  args.emplace_back(std::to_string(header.op_desc_id) + "U");
+  if (args_table_entry != nullptr) {
+    auto args_info = args_table.Attr("GetArgsInfo")(static_cast<int64_t>(args_table_entry->table_index));
+    args.emplace_back(ast.ReinterpretCast("uintptr_t", args_info.Arrow("dev_addr")));
+    args.emplace_back(use_args_info_size ? Arg(args_info.Arrow("size"))
+                                         : Arg(std::to_string(args_table_entry->args_size) + "U"));
+  } else {
+    args.emplace_back(ast.UInt(0U));
+    args.emplace_back("0U");
+  }
+  args.emplace_back(TaskCodeBuilderUtil::BuildTaskIoEntries(ast, input_addrs));
+  args.emplace_back(TaskCodeBuilderUtil::BuildTaskIoEntries(ast, output_addrs));
+  args.emplace_back(TaskCodeBuilderUtil::BuildWorkspaceAddrs(ast, workspace_addrs));
+  args.emplace_back(TaskCodeBuilderUtil::BuildWorkspaceSizes(ast, workspace_addrs));
+  args.emplace_back(ast.UInt(static_cast<uint32_t>(task_type)));
+  args.emplace_back(stream);
   args.emplace_back(l0_info);
   args.emplace_back(model_id);
   args.emplace_back(instance_handle);

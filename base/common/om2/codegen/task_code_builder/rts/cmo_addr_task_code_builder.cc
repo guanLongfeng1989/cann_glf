@@ -142,22 +142,6 @@ Status CmoAddrTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &items, s
                      tensor_info.data_type, tensor_info.format, ast_.Var("std::vector<int64_t>", shape_var_name)})));
       args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
     } else if (semantic.kind == AddrValueKind::kConstTensor) {
-      if (!semantic.tensor_info.has_value()) {
-        GELOGE(FAILED, "[OM2] CmoAddrAsync tensor info is required for %s.", semantic.symbol_hint.c_str());
-        return FAILED;
-      }
-      const auto &tensor_info = *semantic.tensor_info;
-      const std::string shape_var_name = semantic.symbol_hint + "_shape";
-      items.push_back(
-          ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
-      const auto device_addr = semantic.const_index.has_value()
-                                   ? Arg(constants_[static_cast<int64_t>(*semantic.const_index)])
-                                   : Arg(GetAddr(total_dev_mem_ptr_, semantic.mem_offset));
-      items.push_back(ast_.VarDecl(
-          "Om2Tensor", semantic.symbol_hint,
-          ast_.Call("BuildOm2Tensor",
-                    {device_addr, ast_.ULong(tensor_info.size),
-                     tensor_info.data_type, tensor_info.format, ast_.Var("std::vector<int64_t>", shape_var_name)})));
       args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
     } else {
       GELOGE(FAILED, "[OM2] CmoAddrAsync unsupported addr kind %d.", static_cast<int32_t>(semantic.kind));

@@ -909,8 +909,6 @@ void KernelTaskCodeBuilder::AssignTaskLocalIoNames() {
     }
   }
 }
-<<<<<<< HEAD
-
 ExprRef KernelTaskCodeBuilder::BuildReportTaskPreprocessCall(Arg l0_info) const {
   return TaskCodeBuilderUtil::BuildReportTaskPreprocessCall(
       ast_, header_, semantic_.args_table_entry.has_value() ? &(*semantic_.args_table_entry) : nullptr,
@@ -919,8 +917,6 @@ ExprRef KernelTaskCodeBuilder::BuildReportTaskPreprocessCall(Arg l0_info) const 
       true);
 }
 
-=======
->>>>>>> 1dd2a1d9 (compile time optimize)
 Status KernelTaskCodeBuilder::AppendAicpuArgsCode(Arg iow_addr, const VarRef &args_var,
                                                   std::vector<BodyItem> &items) {
   GELOGD("[OM2] start to assemble aicpu args code.");
