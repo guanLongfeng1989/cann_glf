@@ -340,8 +340,13 @@ build_air()
         -D ENABLE_PKG=${ENABLE_PKG} \
         -D ENABLE_LLT_PKG=${ENABLE_LLT_PKG} \
         ..
+  MAKE_JOBS=${THREAD_NUM}
+  if [ "X$ENABLE_FE_LLT" = "Xon" ]; then
+    MAKE_JOBS=4
+    echo "[INFO] Limiting make parallelism to ${MAKE_JOBS} for fe build to avoid OOM during linking"
+  fi
   if [ "X$ENABLE_AICPU_LLT" = "Xon" ] || [ "X$ENABLE_FE_LLT" = "Xon" ] || [ "X$ENABLE_TEFUSION_LLT" = "Xon" ] || [ "X$ENABLE_FFTS_LLT" = "Xon" ] || [ "X$ENABLE_DVPP_LLT" = "Xon" ] || [ "X$ENABLE_RTS_LLT" = "Xon" ] || [ "X$ENABLE_HCCE_LLT" = "Xon" ];then
-    make ${VERBOSE} select_targets -j${THREAD_NUM}
+    make ${VERBOSE} select_targets -j${MAKE_JOBS}
   else
     make ${VERBOSE} select_targets -j${THREAD_NUM} && make install
   fi
@@ -383,7 +388,21 @@ run_llt_with_cov()
         export LD_PRELOAD=${USE_ASAN}:/usr/lib/x86_64-linux-gnu/libstdc++.so.6
         export ASAN_OPTIONS=detect_leaks=0
       fi
-      ./$AIRDIR/build/tests/engines/nn_engine/ut/fe_ut
+      echo "---------------- Begin to run split fe ut tests in parallel ----------------"
+      CTEST_PARALLEL=4
+      if [ "X$ENABLE_ASAN" != "Xtrue" ]; then
+        CTEST_PARALLEL=8
+      fi
+      echo "ctest parallel: ${CTEST_PARALLEL} (ASAN=${ENABLE_ASAN})"
+      ctest --verbose -j ${CTEST_PARALLEL} -L ut -L fe \
+            --test-dir ${BASEPATH}/build/tests/engines/nn_engine/ut \
+            --output-log ${BASEPATH}/build/tests/engines/nn_engine/ut/ctest_fe_split.log \
+            --no-tests=error
+      if [[ "$?" -ne 0 ]]; then
+          echo "!!! FE UT FAILED, PLEASE CHECK YOUR CHANGES !!!"
+          exit 1
+      fi
+      echo "---------------- Finish all split fe ut tests ----------------"
       if [ "X$ENABLE_ASAN" = "Xtrue" ];then
         unset LD_PRELOAD
         unset ASAN_OPTIONS
