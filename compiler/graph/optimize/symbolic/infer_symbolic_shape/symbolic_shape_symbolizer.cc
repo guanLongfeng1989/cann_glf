@@ -118,6 +118,7 @@ Status MarkSymbolizeDataDependencyInputValue(const ComputeGraphPtr &graph) {
     auto func = space_registry->GetOpImpl(op_desc->GetType().c_str());
     if (func == nullptr || !func->HasDataDependency()) { continue; }
 
+    GELOGI("Found data-dependent operator %s[%s]", node->GetNamePtr(), op_desc->GetType().c_str());
     for (size_t i = 0U; i < node->GetAllInDataAnchorsSize(); i++) {
       size_t ir_index = static_cast<size_t>(-1);
       if (ge::OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, i, ir_index) != SUCCESS) { continue; }
@@ -129,8 +130,8 @@ Status MarkSymbolizeDataDependencyInputValue(const ComputeGraphPtr &graph) {
       if (peer_anchor == nullptr) { continue; }
       auto peer_node = peer_anchor->GetOwnerNode();
       if (peer_node != nullptr && peer_node->GetType() == ge::DATA) {
+        GELOGI("  input[%zu] ir[%zu] → mark data node %s", i, ir_index, peer_node->GetNamePtr());
         GE_ASSERT_TRUE(AttrUtils::SetInt(peer_node->GetOpDesc(), kSymbolizeValueType, SYMBOLIZE_VALUE_TYPE_ONLY));
-        GELOGI("Mark data node %s as data-dependent value input", peer_node->GetNamePtr());
       }
     }
   }

@@ -5137,4 +5137,5 @@ TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScorePa
   TestFusedInferAttentionScoreException(query_shape, key_shape, value_shape, num_heads, input_layout, num_heads, softmax_lse_flag, block_table_shape);
 }
 
+// StridedSliceV2: begin/end 为变量符号（hint value 符号化），验证输出 shape 为符号表达式
 } // namespace ge
