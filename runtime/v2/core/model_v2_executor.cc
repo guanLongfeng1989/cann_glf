@@ -230,6 +230,8 @@ ge::graphStatus ModelV2Executor::Execute(const ModelExecuteArg &arg, Tensor **in
     return ge::PARAM_INVALID;
   }
 
+  const auto custom_op_registry_guard = custom_op_registry_;
+  (void)custom_op_registry_guard;
   auto &graph_executor = graphs_[kMainExeGraph];
   GE_RETURN_IF_ERROR(CheckModelInputsNum(graph_executor.GetExecutionData(), input_num, kArgCount));
   GE_RETURN_IF_ERROR(CheckTensors(inputs, input_num, "inputs"));

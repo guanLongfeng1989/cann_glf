@@ -18,11 +18,14 @@
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/update_args_context.h"
 #include "framework/runtime/args_handler.h"
-#include "graph/custom_op_factory.h"
-#include "graph/custom_op.h"
 #include "graph/debug/ge_util.h"
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/load/model_manager/model_utils.h"
+#include "graph/manager/graph_var_manager.h"
+#include "graph/utils/node_utils.h"
+#include "graph/custom_op.h"
+#include "graph/custom_op_factory.h"
+#include "graph/custom_op_registry.h"
 #include "graph/load/model_manager/sink_only_allocator.h"
 #include "graph/load/model_manager/task_info/ge/sink_op_args_handler.h"
 #include "graph/manager/graph_var_manager.h"
@@ -287,8 +290,13 @@ Status CustomTaskInfo::Distribute() {
   const TaskProfGuarder prof_guarder(this);
 
   AscendString op_type(op_desc_->GetType().c_str());
-  auto custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(op_type);
-  GE_ASSERT_NOTNULL(custom_op_ptr);
+  GE_ASSERT_NOTNULL(davinci_model_);
+  const auto &custom_op_registry = davinci_model_->GetCustomOpRegistry();
+  GE_ASSERT_NOTNULL(custom_op_registry, "[CUSTOM OP] custom op registry is nullptr for op %s.",
+                    op_desc_->GetName().c_str());
+  BaseCustomOp *custom_op_ptr = custom_op_registry->CreateOrGetCustomOp(op_type);
+  GE_ASSERT_NOTNULL(custom_op_ptr, "[CUSTOM OP] custom op %s is not found in registry.",
+                    op_desc_->GetType().c_str());
 
   args_update_op_ = dynamic_cast<ArgsUpdater*>(custom_op_ptr);
   if (args_update_op_ != nullptr) {

@@ -96,8 +96,10 @@ SET(GRAPH_SOURCE_LIST
     "type/ascend_string.cc"
     "attr/attr_value.cc"
     "type/axis_type_info.cc"
+    "normal_graph/custom_op_creator_register.cc"
     "normal_graph/custom_op_factory.cc"
-    "normal_graph/custom_op_factory_impl.cc"
+    "normal_graph/custom_op_pull_registry.cc"
+    "normal_graph/custom_op_registry.cc"
     "normal_graph/operator_factory.cc"
     "normal_graph/operator_factory_impl.cc"
     "normal_graph/graph.cc"
@@ -227,6 +229,7 @@ target_compile_options(graph PRIVATE
 
 target_compile_definitions(graph PRIVATE
     $<$<OR:$<STREQUAL:${PRODUCT_SIDE},host>,$<STREQUAL:${ENABLE_OPEN_SRC},True>>:FMK_SUPPORT_DUMP>
+    CUSTOM_OP_PULL_REGISTRY_HIDDEN_EXPORT
     google=ascend_private
     $<IF:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,OS_TYPE=WIN,OS_TYPE=0>
     $<$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>:SECUREC_USING_STD_SECURE_LIB=0 NOMINMAX>
@@ -237,6 +240,9 @@ target_include_directories(graph PRIVATE
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
+    ${AIR_CODE_DIR}/inc/graph_metadef/external
+    ${ASCEND_INSTALL_PATH}/include/graph
+    ${ASCEND_INSTALL_PATH}/include
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl
 )
@@ -266,6 +272,31 @@ target_link_libraries(graph
 
 target_link_libraries(graph PRIVATE graph_base error_manager runtime_headers)
 target_compile_options(graph PRIVATE ${OPTIMIZE_OPTION})
+
+add_library(custom_op_pull_registry_static STATIC
+    "normal_graph/custom_op_creator_register.cc"
+    "normal_graph/custom_op_pull_registry.cc"
+)
+
+target_compile_options(custom_op_pull_registry_static PRIVATE
+    $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-fPIC -fvisibility=hidden -fvisibility-inlines-hidden>
+)
+
+target_include_directories(custom_op_pull_registry_static PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_BINARY_DIR}
+    ${CMAKE_BINARY_DIR}/proto/metadef_protos
+    ${AIR_CODE_DIR}/inc/graph_metadef
+    ${AIR_CODE_DIR}/inc/graph_metadef/external
+    ${ASCEND_INSTALL_PATH}/include/graph
+    ${ASCEND_INSTALL_PATH}/include
+    ${TOP_DIR}/runtime/include/external
+    ${TOP_DIR}/runtime/include/external/acl
+)
+
+target_link_libraries(custom_op_pull_registry_static
+    PRIVATE intf_pub
+    PUBLIC metadef_headers)
 
 if (${ENABLE_OPEN_SRC} STREQUAL "True")
 else()
@@ -342,6 +373,8 @@ set(STUB_HEADER_LIST
     ${GE_METADEF_INC_DIR}/external/graph/operator_factory.h
     ${GE_METADEF_INC_DIR}/external/hcom/hcom_topo_info.h
     ${GE_METADEF_INC_DIR}/graph/custom_op_factory.h
+    ${GE_METADEF_INC_DIR}/graph/custom_op_pull_registry.h
+    ${GE_METADEF_INC_DIR}/graph/custom_op_registry.h
     ${GE_METADEF_INC_DIR}/graph/utils/op_desc_utils.h
     ${GE_METADEF_INC_DIR}/graph/utils/op_desc_utils_ex.h
     ${GE_METADEF_INC_DIR}/graph/utils/node_utils_ex.h
