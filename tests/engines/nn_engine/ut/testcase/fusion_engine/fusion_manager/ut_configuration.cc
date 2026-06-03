@@ -45,20 +45,29 @@ class configuration_ut: public testing::Test
 {
 protected:
   static void SetUpTestCase() {
+    FE_LOGE("configuration_ut::SetUpTestCase start, GetCodeDir()=%s", GetCodeDir().c_str());
     fe::InitPlatformInfo("Ascend910B1", true);
+    FE_LOGE("configuration_ut::SetUpTestCase after InitPlatformInfo");
     PlatformUtils::Instance().pm_item_vec_[static_cast<size_t>(PlatformUtils::PlatformInfoItem::IsaArchVersion)] = static_cast<int64_t>(ISAArchVersion::EN_ISA_ARCH_V300);
+    FE_LOGE("configuration_ut::SetUpTestCase end");
   }
   void SetUp() {
+    FE_LOGE("configuration_ut::SetUp start");
     map<string, string> options;
     options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
-    options.emplace(ge::MODIFY_MIXLIST, GetCodeDir() + "/tests/engines/nn_engine/config/mix_list/op_mix_list1.json");
+    string mix_list_path = GetCodeDir() + "/tests/engines/nn_engine/config/mix_list/op_mix_list1.json";
+    FE_LOGE("configuration_ut::SetUp mix_list_path=%s", mix_list_path.c_str());
+    options.emplace(ge::MODIFY_MIXLIST, mix_list_path);
     ge::GetThreadLocalContext().SetGraphOption(options);
+    FE_LOGE("configuration_ut::SetUp after SetGraphOption");
     Configuration& config = Configuration::Instance(fe::AI_CORE_NAME);
     config.is_init_ = false;
     string soc_version = "Ascend910B1";
     PlatformUtils::Instance().soc_version_ = soc_version;
     PlatformUtils::Instance().short_soc_version_ = "Ascend910B";
+    FE_LOGE("configuration_ut::SetUp calling Initialize");
     config.Initialize(options);
+    FE_LOGE("configuration_ut::SetUp after Initialize");
     if (config.impl_mode_parser_ == nullptr) {
       config.impl_mode_parser_ = std::make_shared<OpImplModeConfigParser>(config.ascend_ops_path_);
     }
@@ -69,6 +78,7 @@ protected:
       config.mix_list_parser_ = std::make_shared<ModifyMixlistConfigParser>();
       config.mix_list_parser_->InitializeFromOptions(options);
     }
+    FE_LOGE("configuration_ut::SetUp end");
   }
 
   void TearDown() {
@@ -1893,12 +1903,19 @@ TEST_F(configuration_ut, session_graph_config_params_01) {
   map<string, string> options;
   string session_graph_id = "0_1";
   options.emplace(ge::OPTION_EXEC_DISABLE_REUSED_MEMORY, "1");
-  options.emplace(ge::CUSTOMIZE_DTYPES, GetCodeDir() + "/tests/engines/nn_engine/ut/stub/custom.cfg");
-  options.emplace(ge::MODIFY_MIXLIST, GetCodeDir() + "/tests/engines/nn_engine/config/mix_list/op_mix_list1.json");
+  string custom_cfg_path = GetCodeDir() + "/tests/engines/nn_engine/ut/stub/custom.cfg";
+  string mix_list_path = GetCodeDir() + "/tests/engines/nn_engine/config/mix_list/op_mix_list1.json";
+  FE_LOGE("session_graph_config_params_01: GetCodeDir()=%s", GetCodeDir().c_str());
+  FE_LOGE("session_graph_config_params_01: custom_cfg_path=%s", custom_cfg_path.c_str());
+  FE_LOGE("session_graph_config_params_01: mix_list_path=%s", mix_list_path.c_str());
+  options.emplace(ge::CUSTOMIZE_DTYPES, custom_cfg_path);
+  options.emplace(ge::MODIFY_MIXLIST, mix_list_path);
   config.is_init_ = false;
   Status ret = config.Initialize(options);
+  FE_LOGE("session_graph_config_params_01: Initialize ret=%u", ret);
   ge::GetThreadLocalContext().SetGraphOption(options);
   ret = config.RefreshParameters();
+  FE_LOGE("session_graph_config_params_01: RefreshParameters ret=%u", ret);
   EXPECT_EQ(ret, SUCCESS);
   EXPECT_EQ(config.IsEnableReuseMemory(), 0);
   OpCustomizeDtype custom_dtype_0, custom_dtype_1, custom_dtype_2, custom_dtype_3;
@@ -1918,10 +1935,15 @@ TEST_F(configuration_ut, session_graph_config_params_01) {
 
   session_graph_id = "0_2";
   options[ge::OPTION_EXEC_DISABLE_REUSED_MEMORY] = "0";
-  options[ge::CUSTOMIZE_DTYPES] = GetCodeDir() + "/tests/engines/nn_engine/ut/stub/custom2.cfg";
-  options[ge::MODIFY_MIXLIST] = GetCodeDir() + "/tests/engines/nn_engine/config/mix_list/op_mix_list2.json";
+  string custom2_cfg_path = GetCodeDir() + "/tests/engines/nn_engine/ut/stub/custom2.cfg";
+  string mix_list2_path = GetCodeDir() + "/tests/engines/nn_engine/config/mix_list/op_mix_list2.json";
+  FE_LOGE("session_graph_config_params_01: custom2_cfg_path=%s", custom2_cfg_path.c_str());
+  FE_LOGE("session_graph_config_params_01: mix_list2_path=%s", mix_list2_path.c_str());
+  options[ge::CUSTOMIZE_DTYPES] = custom2_cfg_path;
+  options[ge::MODIFY_MIXLIST] = mix_list2_path;
   ge::GetThreadLocalContext().SetGraphOption(options);
   ret = config.RefreshParameters();
+  FE_LOGE("session_graph_config_params_01: RefreshParameters(2) ret=%u", ret);
   EXPECT_EQ(ret, SUCCESS);
   EXPECT_EQ(config.IsEnableReuseMemory(), 1);
   (void)config.GetCustomizeDtypeByOpName("Matmul_name", custom_dtype_0);
@@ -1941,10 +1963,11 @@ TEST_F(configuration_ut, session_graph_config_params_01) {
 
   session_graph_id = "0_3";
   options[ge::OPTION_EXEC_DISABLE_REUSED_MEMORY] = "1";
-  options[ge::CUSTOMIZE_DTYPES] = GetCodeDir() + "/tests/engines/nn_engine/ut/stub/custom.cfg";
-  options[ge::MODIFY_MIXLIST] = GetCodeDir() + "/tests/engines/nn_engine/config/mix_list/op_mix_list2.json";
+  options[ge::CUSTOMIZE_DTYPES] = custom_cfg_path;
+  options[ge::MODIFY_MIXLIST] = mix_list2_path;
   ge::GetThreadLocalContext().SetGraphOption(options);
   ret = config.RefreshParameters();
+  FE_LOGE("session_graph_config_params_01: RefreshParameters(3) ret=%u", ret);
   EXPECT_EQ(ret, SUCCESS);
   EXPECT_EQ(config.IsEnableReuseMemory(), 0);
   (void)config.GetCustomizeDtypeByOpName("Matmul_name", custom_dtype_0);
