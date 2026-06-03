@@ -5137,4 +5137,153 @@ TEST_F(SymbolicShapeInferenceUT, InferSymbolicShapeForFusedInferAttentionScorePa
   TestFusedInferAttentionScoreException(query_shape, key_shape, value_shape, num_heads, input_layout, num_heads, softmax_lse_flag, block_table_shape);
 }
 
+// StridedSliceV2: begin/end 为变量符号（hint value 符号化），验证输出 shape 为符号表达式
+TEST_F(SymbolicShapeInferenceUT, test_stridedslicev2_infershape_with_symbolic_begin_end) {
+  auto data0 = EsCreateGraphInputWithDetails(graph_, 0, "data_0", nullptr, C_DataType::C_DT_FLOAT,
+                                             C_Format::C_FORMAT_ND, nullptr, 0);
+  // begin: graph input, 通过 hint value 符号化为变量符号
+  auto data1 = EsCreateGraphInputWithDetails(graph_, 1, "data_1", nullptr, C_DataType::C_DT_INT32,
+                                             C_Format::C_FORMAT_ND, nullptr, 0);
+  // end: graph input
+  auto data2 = EsCreateGraphInputWithDetails(graph_, 2, "data_2", nullptr, C_DataType::C_DT_INT32,
+                                             C_Format::C_FORMAT_ND, nullptr, 0);
+  // axes=[0], strides=nullptr
+  auto axes = EsCreateVectorInt64(graph_, std::vector<int64_t>({0}).data(), 1);
+  auto strided_slice = EsStridedSliceV2(data0, data1, data2, axes, nullptr, 0, 0, 0, 0, 0);
+  ASSERT_EQ(EsSetGraphOutput(strided_slice, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  // data_0: 动态 shape, 运行时为 [4,5] → 符号 s0(4), s1(5)
+  DataInfo di0 = {ge::FORMAT_ND, DT_FLOAT, {-1, -1}};
+  SetNoStorage(cg, "data_0", di0, 0);
+  DataInfo di1 = {ge::FORMAT_ND, DT_INT32, {1}};
+  SetNoStorage(cg, "data_1", di1, 1);
+  DataInfo di2 = {ge::FORMAT_ND, DT_INT32, {1}};
+  SetNoStorage(cg, "data_2", di2, 2);
+
+  std::vector<ge::GeTensor> input_vec;
+  std::vector<int64_t> dims_vec0 = {4, 5};
+  ge::Shape shape0({dims_vec0});
+  ge::TensorDesc td0{shape0, FORMAT_ND, DT_FLOAT};
+  td0.SetOriginShape(shape0);
+  ge::Tensor tensor0{td0};
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+  input_vec.emplace_back(BuildTensor({1}, FORMAT_ND, DT_INT32));
+  input_vec.emplace_back(BuildTensor({1}, FORMAT_ND, DT_INT32));
+
+  // 标记 data_1/2 为 SYMBOLIZE_VALUE_TYPE_ONLY + _hint_value
+  auto data1_node = cg->FindNode("data_1");
+  ASSERT_NE(data1_node, nullptr);
+  ASSERT_TRUE(ge::AttrUtils::SetInt(data1_node->GetOpDesc(), "_symbolize_value_type", 1));
+  ASSERT_TRUE(ge::AttrUtils::SetInt(data1_node->GetOpDesc(), "_hint_value", 1));
+  auto data2_node = cg->FindNode("data_2");
+  ASSERT_NE(data2_node, nullptr);
+  ASSERT_TRUE(ge::AttrUtils::SetInt(data2_node->GetOpDesc(), "_symbolize_value_type", 1));
+  ASSERT_TRUE(ge::AttrUtils::SetInt(data2_node->GetOpDesc(), "_hint_value", 3));
+
+  // s0=4, s1=5, s2=hint=1(begin), s3=hint=3(end), axes=[0], stride=1 → dim0=s3-s2, dim1=s1
+  const std::vector<Expression> expect_output_shape = {Symbol("s3") - Symbol("s2"), Symbol("s1")};
+  ExpectNodeInfo expect_node(STRIDEDSLICEV2, expect_output_shape, {}, {}, {});
+  ASSERT_EQ(RunSymbolInferenceTest(cg, {expect_node}, input_vec), SUCCESS);
+}
+
+// StridedSlice: begin/end/strides 为变量符号
+TEST_F(SymbolicShapeInferenceUT, test_stridedslice_infershape_with_symbolic_begin_end) {
+  auto data0 = EsCreateGraphInputWithDetails(graph_, 0, "data_0", nullptr, C_DataType::C_DT_FLOAT,
+                                             C_Format::C_FORMAT_ND, nullptr, 0);
+  auto data1 = EsCreateGraphInputWithDetails(graph_, 1, "data_1", nullptr, C_DataType::C_DT_INT32,
+                                             C_Format::C_FORMAT_ND, nullptr, 0);
+  auto data2 = EsCreateGraphInputWithDetails(graph_, 2, "data_2", nullptr, C_DataType::C_DT_INT32,
+                                             C_Format::C_FORMAT_ND, nullptr, 0);
+  auto data3 = EsCreateGraphInputWithDetails(graph_, 3, "data_3", nullptr, C_DataType::C_DT_INT32,
+                                             C_Format::C_FORMAT_ND, nullptr, 0);
+  auto strided_slice = EsStridedSlice(data0, data1, data2, data3, 0, 0, 0, 0, 0);
+  ASSERT_EQ(EsSetGraphOutput(strided_slice, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  DataInfo di0 = {ge::FORMAT_ND, DT_FLOAT, {-1, -1}};
+  SetNoStorage(cg, "data_0", di0, 0);
+  DataInfo di1 = {ge::FORMAT_ND, DT_INT32, {2}};
+  SetNoStorage(cg, "data_1", di1, 1);
+  DataInfo di2 = {ge::FORMAT_ND, DT_INT32, {2}};
+  SetNoStorage(cg, "data_2", di2, 2);
+  DataInfo di3 = {ge::FORMAT_ND, DT_INT32, {2}};
+  SetNoStorage(cg, "data_3", di3, 3);
+
+  std::vector<ge::GeTensor> input_vec;
+  std::vector<int64_t> dims_vec0 = {4, 5};
+  ge::Shape shape0({dims_vec0});
+  ge::TensorDesc td0{shape0, FORMAT_ND, DT_FLOAT};
+  td0.SetOriginShape(shape0);
+  ge::Tensor tensor0{td0};
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+  input_vec.emplace_back(BuildTensor({2}, FORMAT_ND, DT_INT32));
+  input_vec.emplace_back(BuildTensor({2}, FORMAT_ND, DT_INT32));
+  input_vec.emplace_back(BuildTensor({2}, FORMAT_ND, DT_INT32));
+
+  // begin/end/strides 都标记为变量符号, hint=1 → stride=1 时 EXPECT_SYMBOL_EQ 命中
+  for (auto &name : {"data_1", "data_2", "data_3"}) {
+    auto node = cg->FindNode(name);
+    ASSERT_NE(node, nullptr);
+    ASSERT_TRUE(ge::AttrUtils::SetInt(node->GetOpDesc(), "_symbolize_value_type", 1));
+    ASSERT_TRUE(ge::AttrUtils::SetInt(node->GetOpDesc(), "_hint_value", 1));
+  }
+
+  // s0=4, s1=5, s2~s7 为 begin/end/strides 的变量符号（各 2 个）
+  // stride=1 → dim = end - begin
+  const std::vector<Expression> expect_output_shape = {Symbol("s5") - Symbol("s2"), Symbol("s7") - Symbol("s4")};
+  ExpectNodeInfo expect_node(STRIDEDSLICE, expect_output_shape, {}, {}, {});
+  ASSERT_EQ(RunSymbolInferenceTest(cg, {expect_node}, input_vec), SUCCESS);
+}
+
+// StridedSliceV3: begin/end 为变量符号
+TEST_F(SymbolicShapeInferenceUT, test_stridedslicev3_infershape_with_symbolic_begin_end) {
+  auto data0 = EsCreateGraphInputWithDetails(graph_, 0, "data_0", nullptr, C_DataType::C_DT_FLOAT,
+                                             C_Format::C_FORMAT_ND, nullptr, 0);
+  auto data1 = EsCreateGraphInputWithDetails(graph_, 1, "data_1", nullptr, C_DataType::C_DT_INT32,
+                                             C_Format::C_FORMAT_ND, nullptr, 0);
+  auto data2 = EsCreateGraphInputWithDetails(graph_, 2, "data_2", nullptr, C_DataType::C_DT_INT32,
+                                             C_Format::C_FORMAT_ND, nullptr, 0);
+  auto strided_slice = EsStridedSliceV3(data0, data1, data2, nullptr, nullptr);
+  ASSERT_EQ(EsSetGraphOutput(strided_slice, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  DataInfo di0 = {ge::FORMAT_ND, DT_FLOAT, {-1, -1}};
+  SetNoStorage(cg, "data_0", di0, 0);
+  DataInfo di1 = {ge::FORMAT_ND, DT_INT32, {1}};
+  SetNoStorage(cg, "data_1", di1, 1);
+  DataInfo di2 = {ge::FORMAT_ND, DT_INT32, {1}};
+  SetNoStorage(cg, "data_2", di2, 2);
+
+  std::vector<ge::GeTensor> input_vec;
+  std::vector<int64_t> dims_vec0 = {4, 5};
+  ge::Shape shape0({dims_vec0});
+  ge::TensorDesc td0{shape0, FORMAT_ND, DT_FLOAT};
+  td0.SetOriginShape(shape0);
+  ge::Tensor tensor0{td0};
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+  input_vec.emplace_back(BuildTensor({1}, FORMAT_ND, DT_INT32));
+  input_vec.emplace_back(BuildTensor({1}, FORMAT_ND, DT_INT32));
+
+  for (auto &name : {"data_1", "data_2"}) {
+    auto node = cg->FindNode(name);
+    ASSERT_NE(node, nullptr);
+    ASSERT_TRUE(ge::AttrUtils::SetInt(node->GetOpDesc(), "_symbolize_value_type", 1));
+    ASSERT_TRUE(ge::AttrUtils::SetInt(node->GetOpDesc(), "_hint_value", 1));
+  }
+
+  // s0=4, s1=5, s2=hint=1(begin), s3=hint=1(end), V3 stride=null → 默认 1
+  // axes=null → 默认 [0], dim0 = s3 - s2, dim1 = s1
+  const std::vector<Expression> expect_output_shape = {Symbol("s3") - Symbol("s2"), Symbol("s1")};
+  ExpectNodeInfo expect_node(STRIDEDSLICEV3, expect_output_shape, {}, {}, {});
+  ASSERT_EQ(RunSymbolInferenceTest(cg, {expect_node}, input_vec), SUCCESS);
+}
+
+
 } // namespace ge
