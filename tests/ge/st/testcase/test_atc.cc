@@ -27,6 +27,7 @@
 #include "common/env_path.h"
 #include "depends/mmpa/src/mmpa_stub.h"
 #include "faker/space_registry_faker.h"
+#include "api/aclgrph/option_utils.h"
 
 DECLARE_bool(help);
 DECLARE_int32(virtual_type);
@@ -1270,7 +1271,7 @@ TEST_F(AtcCommonSTest, mindspore_model_atc_scalar_inputshape) {
   // 清理环境变量
   mmSetEnv(kEnvValue, "", 1);
 }
-// 校验输入hint shape的index校验失败
+// atc支持input_hint_shape, 校验输入hint shape的index校验成功
 TEST_F(AtcCommonSTest, pb_model_generate_om_model_autofuse_shpae_index_invalid) {
   mmSetEnv("ASCEND_OPP_PATH", (EnvPath().GetAscendInstallPath() + "/opp").c_str(), 1);
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
@@ -1294,14 +1295,14 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_autofuse_shpae_index_invalid) 
   };
   DUMP_GRAPH_WHEN("PreRunBegin")
   auto ret = main_impl(sizeof(argv)/sizeof(argv[0]), argv);
-  EXPECT_EQ(ret, -1);
+  EXPECT_EQ(ret, 0);
   ReInitGe(); // the main_impl will call GEFinalize, so re-init after call it
   unsetenv("AUTOFUSE_FLAGS");
   unsetenv("ASCEND_OPP_PATH");
 }
 
-// 校验输入hint shape不匹配，符号推到失败场景
-TEST_F(AtcCommonSTest, pb_model_generate_om_model_autofuse_dyna_shape_failed) {
+// atc支持input_hint_shape, 校验输入hint shape匹配，符号推导成功场景
+TEST_F(AtcCommonSTest, pb_model_generate_om_model_autofuse_dyna_shape) {
   mmSetEnv("ASCEND_OPP_PATH", (EnvPath().GetAscendInstallPath() + "/opp").c_str(), 1);
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
   ReInitGe();
@@ -1325,7 +1326,7 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_autofuse_dyna_shape_failed) {
   };
   DUMP_GRAPH_WHEN("PreRunBegin")
   auto ret = main_impl(sizeof(argv)/sizeof(argv[0]), argv);
-  EXPECT_EQ(ret, -1);
+  EXPECT_EQ(ret, 0);
   ReInitGe(); // the main_impl will call GEFinalize, so re-init after call it
   unsetenv("AUTOFUSE_FLAGS");
   unsetenv("ASCEND_OPP_PATH");
@@ -2872,11 +2873,11 @@ TEST_F(AtcCommonSTest, CheckDisplayModelInfo_Failed) {
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
 }
 
-TEST_F(AtcCommonSTest, GeFlags_set_input_hint_shpae_failed) {
+TEST_F(AtcCommonSTest, GeFlags_set_input_hint_shpae_success) {
   char *argv[] = {"atc"
                   "--input_hint_shape=0:[3];1:[3]"};
   int32_t ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
-  EXPECT_NE(ret, 0);
+  EXPECT_EQ(ret, 0);
 }
 
 TEST_F(AtcCommonSTest, TestAtc_Ok_Om2) {
@@ -2910,5 +2911,52 @@ TEST_F(AtcCommonSTest, TestAtc_Ok_Om2) {
   CHECK_GRAPH(PreRunBegin) {
     EXPECT_EQ(graph->GetDirectNodesSize(), 4);
   };
+}
+
+// test host_env_cpu=x86_64 不修改 autofuse（非aarch64架构）
+TEST_F(AtcCommonSTest, st_autofuse_non_aarch64_no_change) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  DisableAutofuseForAarch64("x86_64");
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=true");
+  unsetenv("AUTOFUSE_FLAGS");
+}
+
+// test host_env_cpu=aarch64 但 AUTOFUSE_FLAGS 未设置
+TEST_F(AtcCommonSTest, st_autofuse_aarch64_env_not_set) {
+  unsetenv("AUTOFUSE_FLAGS");
+  DisableAutofuseForAarch64("aarch64");
+  EXPECT_EQ(getenv("AUTOFUSE_FLAGS"), nullptr);
+}
+
+// test host_env_cpu=aarch64 且 AUTOFUSE_FLAGS 不含 --enable_autofuse=true
+TEST_F(AtcCommonSTest, st_autofuse_aarch64_no_autofuse_flag) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--experimental_enable_jit_executor_v2=true", 1);
+  DisableAutofuseForAarch64("aarch64");
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--experimental_enable_jit_executor_v2=true");
+  unsetenv("AUTOFUSE_FLAGS");
+}
+
+// test host_env_cpu=aarch64 且 AUTOFUSE_FLAGS 含 --enable_autofuse=true
+TEST_F(AtcCommonSTest, st_autofuse_aarch64_disable_autofuse) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  DisableAutofuseForAarch64("aarch64");
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=false");
+  unsetenv("AUTOFUSE_FLAGS");
+}
+
+// test host_env_cpu 包含 aarch64，多参数场景
+TEST_F(AtcCommonSTest, st_autofuse_aarch64_multi_flags) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true;--experimental_enable_jit_executor_v2=true", 1);
+  DisableAutofuseForAarch64("aarch64");
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=false;--experimental_enable_jit_executor_v2=true");
+  unsetenv("AUTOFUSE_FLAGS");
+}
+
+// test host_env_cpu 字符串中间包含 aarch64
+TEST_F(AtcCommonSTest, st_autofuse_cpu_contains_aarch64) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  DisableAutofuseForAarch64("linux_aarch64");
+  EXPECT_STREQ(getenv("AUTOFUSE_FLAGS"), "--enable_autofuse=false");
+  unsetenv("AUTOFUSE_FLAGS");
 }
 }

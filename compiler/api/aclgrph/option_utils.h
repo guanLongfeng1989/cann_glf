@@ -158,5 +158,7 @@ std::string SupportedHostEnvOsList(std::unordered_map<std::string, std::unordere
                                    &opp_supported_os_cpu);
 bool EnableSliceSchedule();
 bool IsGraphSupportSliceSchedule(const ComputeGraphPtr &graph, const std::map<std::string, std::string> &options);
+// 当目标CPU为aarch64时，将AUTOFUSE_FLAGS中的--enable_autofuse=true替换为false，避免编译出的om包含autofuse功能
+void DisableAutofuseForAarch64(const std::string &host_env_cpu);
 }
 #endif  // FRAMEWORK_DOMI_ATC_IR_COMMON_H_

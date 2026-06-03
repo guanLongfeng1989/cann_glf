@@ -1756,6 +1756,8 @@ Status GenerateOmModel() {
     return FAILED;
   }
   SetDefaultHostEnvOsAndHostEnvCpu(FLAGS_host_env_os, FLAGS_host_env_cpu);
+  // aarch64场景下自动关闭autofuse，避免编译出的om包含autofuse功能
+  DisableAutofuseForAarch64(FLAGS_host_env_cpu);
   Status ret = GFlagUtils::CheckFlags();
   GE_CHK_BOOL_EXEC(ret == SUCCESS, return FAILED,
                    "[Check][Flags] failed! Please check whether some atc params that include semicolons[;] use double "
@@ -2141,14 +2143,6 @@ int32_t main_impl(int32_t argc, char* argv[]) {
       REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"parameter", "value", "reason"}),
                                 std::vector<const char *>({"--auto_tune_mode", FLAGS_auto_tune_mode.c_str(), reason.c_str()}));
       GELOGE(FAILED, "[Check][Parameter]%s", reason.c_str());
-      ret = FAILED;
-      break;
-    }
-    if (!FLAGS_input_hint_shape.empty()) {
-      const std::string reason = "Option[input_hint_shape: " +
-        FLAGS_input_hint_shape + "] is not supported in ATC. Please do not set it.";
-      REPORT_PREDEFINED_ERR_MSG("E10055", std::vector({"reason"}), std::vector({reason.c_str()}));
-      GELOGE(FAILED, "[Check][Param] %s", reason.c_str());
       ret = FAILED;
       break;
     }
