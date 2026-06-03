@@ -263,4 +263,4 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
           success_count, skip_count, filtered_count);
   return GRAPH_SUCCESS;
 }
-}  // namespace minidag
+}  // namespace ge

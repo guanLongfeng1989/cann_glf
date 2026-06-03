@@ -12,12 +12,50 @@
 #include "graph/build/dag/dag_log.h"
 #include "graph/build/dag/dag_stream_divide.h"
 #include "graph/build/dag/dag_stream_merger.h"
+#include <algorithm>
 #include <map>
+#include <memory>
+#include <queue>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace minidag {
 namespace {
 
 constexpr int32_t kDefaultMaxPhysicalStreams = 8;
+
+using DAGNodePtr = std::shared_ptr<DAGNode>;
+
+struct SerialGraphSplit {
+  std::shared_ptr<DAGGraph> residual_graph;
+  std::map<std::string, std::vector<DAGNodePtr>> serial_groups;
+  std::vector<std::string> serial_label_order;
+};
+
+bool IsSerialNode(const DAGNodePtr &node) {
+  return (node != nullptr) && (!node->GetSerialFlag().empty());
+}
+
+void SortByTopoId(std::vector<DAGNodePtr> &nodes) {
+  std::stable_sort(nodes.begin(), nodes.end(), [](const DAGNodePtr &lhs, const DAGNodePtr &rhs) {
+    if (lhs == nullptr) {
+      return rhs != nullptr;
+    }
+    if (rhs == nullptr) {
+      return false;
+    }
+    return lhs->GetTopoId() < rhs->GetTopoId();
+  });
+}
+
+bool HasSerialNodes(const std::vector<DAGNodePtr> &nodes) {
+  return std::any_of(nodes.begin(), nodes.end(), [](const DAGNodePtr &node) {
+    return IsSerialNode(node);
+  });
+}
+
 void BuildNodeIdMaps(DAGGraph &graph,
                       std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node,
                       std::map<std::shared_ptr<DAGNode>, int32_t> &node_to_id) {
@@ -84,13 +122,170 @@ void AssignStreamIds(const std::vector<std::vector<int32_t>> &routes,
   }
   config.required_streams = max_stream;
 }
-}  // namespace
 
-void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config) {
-  MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld",
-                   graph.GetName().c_str(), graph.GetNodeCount(),
-                   config.max_stream_id, config.base_stream_id);
+graphStatus AddResidualEdge(DAGGraph &residual_graph, const DAGNodePtr &src_node,
+                            const DAGNodePtr &dst_node,
+                            std::set<std::pair<std::string, std::string>> &added_edges) {
+  if ((src_node == nullptr) || (dst_node == nullptr)) {
+    return graphStatus::INVALID_NODE;
+  }
+  if (src_node->GetName() == dst_node->GetName()) {
+    return graphStatus::SUCCESS;
+  }
 
+  const auto edge_key = std::make_pair(src_node->GetName(), dst_node->GetName());
+  if (!added_edges.insert(edge_key).second) {
+    return graphStatus::SUCCESS;
+  }
+
+  auto residual_src = residual_graph.FindNode(src_node->GetName());
+  auto residual_dst = residual_graph.FindNode(dst_node->GetName());
+  if ((residual_src == nullptr) || (residual_dst == nullptr)) {
+    MINIDAG_LOG_ERROR("Add residual edge failed: %s -> %s not found in residual graph.",
+                      src_node->GetName().c_str(), dst_node->GetName().c_str());
+    return graphStatus::NODE_NOT_FOUND;
+  }
+  return residual_graph.AddEdge(residual_src, -1, residual_dst, -1);
+}
+
+graphStatus AddResidualEdgesFromNode(DAGGraph &residual_graph, const DAGNodePtr &src_node,
+                                     std::set<std::pair<std::string, std::string>> &added_edges) {
+  if (src_node == nullptr) {
+    return graphStatus::INVALID_NODE;
+  }
+
+  std::queue<DAGNodePtr> pending_serial_nodes;
+  std::set<std::string> visited_serial_nodes;
+  for (const auto &edge : src_node->GetOutputEdges()) {
+    auto dst_node = edge->GetDstNode();
+    if (dst_node == nullptr) {
+      continue;
+    }
+    if (IsSerialNode(dst_node)) {
+      if (visited_serial_nodes.insert(dst_node->GetName()).second) {
+        pending_serial_nodes.push(dst_node);
+      }
+      continue;
+    }
+    auto ret = AddResidualEdge(residual_graph, src_node, dst_node, added_edges);
+    if (ret != graphStatus::SUCCESS) {
+      return ret;
+    }
+  }
+
+  while (!pending_serial_nodes.empty()) {
+    auto serial_node = pending_serial_nodes.front();
+    pending_serial_nodes.pop();
+    for (const auto &edge : serial_node->GetOutputEdges()) {
+      auto dst_node = edge->GetDstNode();
+      if (dst_node == nullptr) {
+        continue;
+      }
+      if (IsSerialNode(dst_node)) {
+        if (visited_serial_nodes.insert(dst_node->GetName()).second) {
+          pending_serial_nodes.push(dst_node);
+        }
+        continue;
+      }
+
+      auto ret = AddResidualEdge(residual_graph, src_node, dst_node, added_edges);
+      if (ret != graphStatus::SUCCESS) {
+        return ret;
+      }
+    }
+  }
+  return graphStatus::SUCCESS;
+}
+
+graphStatus BuildResidualEdges(const DAGGraph &graph, DAGGraph &residual_graph) {
+  std::set<std::pair<std::string, std::string>> added_edges;
+  for (const auto &node : graph.GetAllNodes()) {
+    if ((node == nullptr) || IsSerialNode(node)) {
+      continue;
+    }
+    auto ret = AddResidualEdgesFromNode(residual_graph, node, added_edges);
+    if (ret != graphStatus::SUCCESS) {
+      return ret;
+    }
+  }
+  return graphStatus::SUCCESS;
+}
+
+graphStatus SplitSerialGraph(DAGGraph &graph, SerialGraphSplit &split) {
+  split.residual_graph = std::make_shared<DAGGraph>(graph.GetName() + "_residual");
+  if (split.residual_graph == nullptr) {
+    return graphStatus::FAILED;
+  }
+  split.serial_groups.clear();
+  split.serial_label_order.clear();
+
+  auto all_nodes = graph.GetAllNodes();
+  SortByTopoId(all_nodes);
+  std::set<std::string> seen_labels;
+  for (const auto &node : all_nodes) {
+    if (node == nullptr) {
+      return graphStatus::INVALID_NODE;
+    }
+    if (IsSerialNode(node)) {
+      const auto &serial_label = node->GetSerialFlag();
+      split.serial_groups[serial_label].push_back(node);
+      if (seen_labels.insert(serial_label).second) {
+        split.serial_label_order.push_back(serial_label);
+      }
+      continue;
+    }
+
+    auto residual_node = split.residual_graph->AddNode(node->GetName(), node->GetType());
+    if (residual_node == nullptr) {
+      return graphStatus::DUPLICATE_NODE;
+    }
+    residual_node->SetTopoId(node->GetTopoId());
+    residual_node->SetCost(node->GetCost());
+  }
+
+  for (auto &serial_group : split.serial_groups) {
+    SortByTopoId(serial_group.second);
+  }
+  return BuildResidualEdges(graph, *split.residual_graph);
+}
+
+void CopyResidualStreamIdsToOriginal(const DAGGraph &residual_graph, DAGGraph &origin_graph) {
+  for (const auto &residual_node : residual_graph.GetAllNodes()) {
+    if (residual_node == nullptr) {
+      continue;
+    }
+    auto origin_node = origin_graph.FindNode(residual_node->GetName());
+    if (origin_node == nullptr) {
+      MINIDAG_LOG_WARN("Residual node %s not found in origin graph.", residual_node->GetName().c_str());
+      continue;
+    }
+    origin_node->SetStreamId(residual_node->GetStreamId());
+  }
+}
+
+void AssignSerialStreamIds(const SerialGraphSplit &split, const int64_t first_serial_stream_id) {
+  for (size_t label_idx = 0UL; label_idx < split.serial_label_order.size(); ++label_idx) {
+    const auto &label = split.serial_label_order[label_idx];
+    const auto group_iter = split.serial_groups.find(label);
+    if (group_iter == split.serial_groups.end()) {
+      continue;
+    }
+
+    const int64_t serial_stream_id = first_serial_stream_id + static_cast<int64_t>(label_idx);
+    std::string node_ids_str;
+    for (const auto &node : group_iter->second) {
+      if (node == nullptr) {
+        continue;
+      }
+      node->SetStreamId(serial_stream_id);
+      node_ids_str += (std::to_string(node->GetTopoId()) + " ");
+    }
+    MINIDAG_LOG_DEBUG("serial label %s set as stream %ld, nodes: %s",
+                      label.c_str(), serial_stream_id, node_ids_str.c_str());
+  }
+}
+
+graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
   auto all_nodes = graph.GetAllNodes();
   int32_t node_num = static_cast<int32_t>(all_nodes.size());
 
@@ -114,11 +309,45 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   std::vector<int32_t> logical_to_physical;
   if (merger.Merge(graph, index_routes, logical_to_physical) != graphStatus::SUCCESS) {
     MINIDAG_LOG_ERROR("StreamMerger failed, ByPathCover abort");
-    return;
+    return graphStatus::FAILED;
   }
 
   AssignStreamIds(routes, logical_to_physical, id_to_node, config);
   MINIDAG_LOG_INFO("cv logical stream num:%zu, merged physical stream num:%ld",
          routes.size(), config.required_streams);
+  return graphStatus::SUCCESS;
+}
+}  // namespace
+
+void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config) {
+  MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld",
+                   graph.GetName().c_str(), graph.GetNodeCount(),
+                   config.max_stream_id, config.base_stream_id);
+
+  auto all_nodes = graph.GetAllNodes();
+  if (!HasSerialNodes(all_nodes)) {
+    (void)ByPathCoverCore(graph, config);
+    return;
+  }
+
+  SerialGraphSplit split;
+  auto split_ret = SplitSerialGraph(graph, split);
+  if (split_ret != graphStatus::SUCCESS) {
+    MINIDAG_LOG_ERROR("Split serial graph failed, ret=%d.", static_cast<int32_t>(split_ret));
+    return;
+  }
+
+  StreamAllocConfig residual_config = config;
+  residual_config.required_streams = 0;
+  if (ByPathCoverCore(*split.residual_graph, residual_config) != graphStatus::SUCCESS) {
+    return;
+  }
+  CopyResidualStreamIdsToOriginal(*split.residual_graph, graph);
+
+  AssignSerialStreamIds(split, config.base_stream_id + residual_config.required_streams);
+  config.required_streams = residual_config.required_streams +
+                            static_cast<int64_t>(split.serial_label_order.size());
+  MINIDAG_LOG_INFO("ByPathCover with serial labels done: residual_nodes=%zu, serial_labels=%zu, required_streams=%ld",
+                   split.residual_graph->GetNodeCount(), split.serial_label_order.size(), config.required_streams);
 }
 }  // namespace minidag
