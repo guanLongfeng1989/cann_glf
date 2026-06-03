@@ -26,11 +26,11 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
         find_package_if_target_not_exists(datagw MODULE REQUIRED)
         find_package_if_target_not_exists(ascend_hal MODULE REQUIRED)
         find_package_if_target_not_exists(atrace MODULE REQUIRED)
-        # 使用autofuse发布包编译
-        find_cann_package(autofuse MODULE REQUIRED)
     endif()
     
     # 使用medadef发布包编译
     find_cann_package(metadef MODULE REQUIRED)
+    # 使用autofuse发布包编译
+    find_cann_package(autofuse MODULE)
     set(PARSER_DIR ${CMAKE_CURRENT_LIST_DIR}/parser)
 endif ()
