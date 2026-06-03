@@ -1870,7 +1870,7 @@ TEST_F(UtestGeExecutor, test_ge_initialize_without_hccl) {
 TEST_F(UtestGeExecutor, set_get_model_stream_priority) {
   GeExecutor executor;
   const uint32_t model_id = 123U;
-  int32_t priority = -1;
+  uint32_t priority = 0U;
 
   EXPECT_EQ(executor.SetModelStreamPriority(model_id, 6), ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
   EXPECT_EQ(executor.GetModelStreamPriority(model_id, priority), ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);

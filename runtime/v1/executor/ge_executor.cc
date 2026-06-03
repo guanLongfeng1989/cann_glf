@@ -945,11 +945,11 @@ Status GeExecutor::CommandHandle(const Command &command) const {
   return SUCCESS;
 }
 
-Status GeExecutor::SetModelStreamPriority(const uint32_t model_id, const int32_t priority) {
+Status GeExecutor::SetModelStreamPriority(const uint32_t model_id, const uint32_t priority) {
   return ModelManager::GetInstance().SetModelStreamPriority(model_id, priority);
 }
 
-Status GeExecutor::GetModelStreamPriority(const uint32_t model_id, int32_t &priority) {
+Status GeExecutor::GetModelStreamPriority(const uint32_t model_id, uint32_t &priority) {
   return ModelManager::GetInstance().GetModelStreamPriority(model_id, priority);
 }
 

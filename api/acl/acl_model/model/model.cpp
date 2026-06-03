@@ -1802,8 +1802,7 @@ static aclError AclMdlSetPriority(uint32_t model_id, const aclmdlAttrValue_t *va
                   priority, greatest_priority, least_priority);
     return ACL_ERROR_INVALID_PARAM;
   }
-  const int32_t ge_priority = static_cast<int32_t>(priority);
-  ge::Status status = ge::GeExecutor().SetModelStreamPriority(model_id, ge_priority);
+  ge::Status status = ge::GeExecutor().SetModelStreamPriority(model_id, priority);
   if (status != ge::SUCCESS) {
     ACL_LOG_ERROR("[SetAttr][Priority] SetModelStreamPriority failed, model_id=%u, ret=%u", model_id, status);
     return ACL_GET_ERRCODE_GE(static_cast<int32_t>(status));
@@ -1813,13 +1812,13 @@ static aclError AclMdlSetPriority(uint32_t model_id, const aclmdlAttrValue_t *va
 
 static aclError AclMdlGetPriority(uint32_t model_id, aclmdlAttrValue_t *value) {
   ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(value);
-  int32_t priority = 0;
+  uint32_t priority = 0;
   ge::Status status = ge::GeExecutor().GetModelStreamPriority(model_id, priority);
   if (status != ge::SUCCESS) {
     ACL_LOG_ERROR("[GetAttr][Priority] GetModelStreamPriority failed, model_id=%u, ret=%u", model_id, status);
     return ACL_GET_ERRCODE_GE(static_cast<int32_t>(status));
   }
-  value->mdlPriority = static_cast<uint32_t>(priority);
+  value->mdlPriority = priority;
   return ACL_SUCCESS;
 }
 }  // namespace

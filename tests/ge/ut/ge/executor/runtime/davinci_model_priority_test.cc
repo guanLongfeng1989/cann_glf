@@ -63,7 +63,7 @@ TEST_F(UTEST_DavinciModel_StreamPriority, CollectOwnedStreamsEmpty)
 TEST_F(UTEST_DavinciModel_StreamPriority, GetStreamPriorityDefault)
 {
     DavinciModel model(0, nullptr);
-    int32_t priority = -1;
+    uint32_t priority = 0;
     Status ret = model.GetStreamPriority(priority);
     EXPECT_EQ(ret, SUCCESS);
     EXPECT_EQ(priority, 0);
@@ -82,7 +82,7 @@ TEST_F(UTEST_DavinciModel_StreamPriority, SetAndGetStreamPriority)
     Status ret = model.SetStreamPriority(3);
     EXPECT_EQ(ret, SUCCESS);
 
-    int32_t priority = -1;
+    uint32_t priority = 0;
     ret = model.GetStreamPriority(priority);
     EXPECT_EQ(ret, SUCCESS);
     EXPECT_EQ(priority, 3);
@@ -104,7 +104,7 @@ TEST_F(UTEST_DavinciModel_StreamPriority, SetStreamPriorityMultipleUpdates)
     EXPECT_EQ(model.SetStreamPriority(5), SUCCESS);
     EXPECT_EQ(model.SetStreamPriority(7), SUCCESS);
 
-    int32_t priority = -1;
+    uint32_t priority = 0;
     EXPECT_EQ(model.GetStreamPriority(priority), SUCCESS);
     EXPECT_EQ(priority, 7);
 }
@@ -114,7 +114,7 @@ TEST_F(UTEST_DavinciModel_StreamPriority, GetStreamPriorityConst)
     DavinciModel model(0, nullptr);
     model.SetStreamPriority(4);
 
-    int32_t priority = -1;
+    uint32_t priority = 0;
     Status ret = model.GetStreamPriority(priority);
     EXPECT_EQ(ret, SUCCESS);
     EXPECT_EQ(priority, 4);
@@ -142,7 +142,7 @@ TEST_F(UTEST_DavinciModel_StreamPriority, SetStreamPriorityUpdatesAllOwnedStream
     EXPECT_THAT(acl_runtime->streams_, ElementsAre(stream1, stream2, stream3, stream4));
     EXPECT_THAT(acl_runtime->attrs_, Each(ACL_STREAM_ATTR_PRIORITY));
     EXPECT_THAT(acl_runtime->priorities_, Each(6));
-    int32_t priority = -1;
+    uint32_t priority = 0;
     EXPECT_EQ(model.GetStreamPriority(priority), SUCCESS);
     EXPECT_EQ(priority, 6);
 
@@ -165,7 +165,7 @@ TEST_F(UTEST_DavinciModel_StreamPriority, SetStreamPriorityReturnsFailedWhenRunt
     EXPECT_EQ(model.SetStreamPriority(6), FAILED);
 
     EXPECT_THAT(acl_runtime->streams_, ElementsAre(stream));
-    int32_t priority = -1;
+    uint32_t priority = 0;
     EXPECT_EQ(model.GetStreamPriority(priority), SUCCESS);
     EXPECT_EQ(priority, 0);
 
@@ -185,7 +185,7 @@ TEST_F(UTEST_DavinciModel_StreamPriority, SetStreamPriorityIgnoresRuntimeFeature
     EXPECT_THAT(acl_runtime->streams_, ElementsAre(stream));
     EXPECT_THAT(acl_runtime->attrs_, Each(ACL_STREAM_ATTR_PRIORITY));
     EXPECT_THAT(acl_runtime->priorities_, Each(6));
-    int32_t priority = -1;
+    uint32_t priority = 0;
     EXPECT_EQ(model.GetStreamPriority(priority), SUCCESS);
     EXPECT_EQ(priority, 6);
 

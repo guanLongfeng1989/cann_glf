@@ -354,8 +354,8 @@ class DavinciModel {
 
   const std::vector<aclrtStream> &GetStreamList() const { return stream_list_; }
 
-  Status SetStreamPriority(const int32_t priority);
-  Status GetStreamPriority(int32_t &priority) const;
+  Status SetStreamPriority(const uint32_t priority);
+  Status GetStreamPriority(uint32_t &priority) const;
   void CollectOwnedStreams(std::vector<aclrtStream> &streams) const;
 
   void SetReusableStreamAllocator(ReusableStreamAllocator *reusable_stream_allocator) {

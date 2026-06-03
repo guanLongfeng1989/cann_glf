@@ -2747,7 +2747,7 @@ TEST_F(GeExecutorTest, test_stream_priority_set_get) {
 
     EXPECT_EQ(model.SetStreamPriority(3), SUCCESS);
 
-    int32_t priority = -1;
+    uint32_t priority = 0U;
     EXPECT_EQ(model.GetStreamPriority(priority), SUCCESS);
     EXPECT_EQ(priority, 3);
 
@@ -2763,7 +2763,7 @@ TEST_F(GeExecutorTest, test_stream_priority_set_get) {
   }
 
   {
-    int32_t priority = 0;
+    uint32_t priority = 0U;
     EXPECT_EQ(ModelManager::GetInstance().GetModelStreamPriority(99999, priority),
               ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
     EXPECT_EQ(ModelManager::GetInstance().SetModelStreamPriority(99999, 3),
@@ -2771,7 +2771,7 @@ TEST_F(GeExecutorTest, test_stream_priority_set_get) {
   }
 
   {
-    int32_t priority = 0;
+    uint32_t priority = 0U;
     EXPECT_EQ(ge_executor_.GetModelStreamPriority(99999, priority), ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
     EXPECT_EQ(ge_executor_.SetModelStreamPriority(99999, 3), ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
   }

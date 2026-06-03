@@ -253,14 +253,14 @@ Status aclStub::GetDynamicBatchInfo(uint32_t model_id, std::vector<std::vector<i
     return SUCCESS;
 }
 
-Status aclStub::SetModelStreamPriority(uint32_t model_id, int32_t priority)
+Status aclStub::SetModelStreamPriority(uint32_t model_id, uint32_t priority)
 {
     (void)model_id;
     (void)priority;
     return FAILED;
 }
 
-Status aclStub::GetModelStreamPriority(uint32_t model_id, int32_t &priority)
+Status aclStub::GetModelStreamPriority(uint32_t model_id, uint32_t &priority)
 {
     (void)model_id;
     (void)priority;
@@ -668,11 +668,11 @@ MockFunctionTest& MockFunctionTest::aclStubInstance()
 
 void  MockFunctionTest::ResetToDefaultMock() {
     ON_CALL(*this, SetModelStreamPriority)
-        .WillByDefault([this](uint32_t model_id, int32_t priority) {
+        .WillByDefault([this](uint32_t model_id, uint32_t priority) {
             return this->aclStub::SetModelStreamPriority(model_id, priority);
         });
     ON_CALL(*this, GetModelStreamPriority)
-        .WillByDefault([this](uint32_t model_id, int32_t &priority) {
+        .WillByDefault([this](uint32_t model_id, uint32_t &priority) {
             return this->aclStub::GetModelStreamPriority(model_id, priority);
         });
 }
@@ -942,12 +942,12 @@ std::map<string, AnyValue> g_geAttrMap;
         return MockFunctionTest::aclStubInstance().GetDynamicBatchInfo(model_id, batch_info, dynamic_type);
     }
 
-    Status GeExecutor::SetModelStreamPriority(uint32_t model_id, int32_t priority)
+    Status GeExecutor::SetModelStreamPriority(uint32_t model_id, uint32_t priority)
     {
         return MockFunctionTest::aclStubInstance().SetModelStreamPriority(model_id, priority);
     }
 
-    Status GeExecutor::GetModelStreamPriority(uint32_t model_id, int32_t &priority)
+    Status GeExecutor::GetModelStreamPriority(uint32_t model_id, uint32_t &priority)
     {
         return MockFunctionTest::aclStubInstance().GetModelStreamPriority(model_id, priority);
     }

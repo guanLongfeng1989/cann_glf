@@ -3028,7 +3028,7 @@ Status ModelManager::FreeWeightsMem(const std::string &weights_mem_id, const uin
   return SUCCESS;
 }
 
-Status ModelManager::SetModelStreamPriority(const uint32_t model_id, const int32_t priority) {
+Status ModelManager::SetModelStreamPriority(const uint32_t model_id, const uint32_t priority) {
   std::lock_guard<std::recursive_mutex> lock(map_mutex_);
   auto it = model_map_.find(model_id);
   if (it == model_map_.end()) {
@@ -3038,7 +3038,7 @@ Status ModelManager::SetModelStreamPriority(const uint32_t model_id, const int32
   return it->second->SetStreamPriority(priority);
 }
 
-Status ModelManager::GetModelStreamPriority(const uint32_t model_id, int32_t &priority) {
+Status ModelManager::GetModelStreamPriority(const uint32_t model_id, uint32_t &priority) {
   std::lock_guard<std::recursive_mutex> lock(map_mutex_);
   auto it = model_map_.find(model_id);
   if (it == model_map_.end()) {
