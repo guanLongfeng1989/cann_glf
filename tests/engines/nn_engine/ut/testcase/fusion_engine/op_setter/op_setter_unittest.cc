@@ -231,15 +231,23 @@ TEST_F(UTEST_OP_SETTER, multi_set_op_info_success) {
 }
 
 TEST_F(UTEST_OP_SETTER, set_op_impl_failed) {
+  FE_LOGE("set_op_impl_failed: start");
   ComputeGraphPtr graph = std::make_shared<ComputeGraph>("op_setter_test");
+  FE_LOGE("set_op_impl_failed: graph created, graph=%p", graph.get());
   CreateOneInvalidOpGraph(graph);
+  FE_LOGE("set_op_impl_failed: CreateOneInvalidOpGraph done");
   OpSetterPtr op_setter_ptr = std::make_shared<OpSetter>(AI_CORE_NAME);
+  FE_LOGE("set_op_impl_failed: op_setter_ptr=%p", op_setter_ptr.get());
+  FE_LOGE("set_op_impl_failed: calling SetOpImplMode");
   op_setter_ptr->SetOpImplMode(*graph.get());
+  FE_LOGE("set_op_impl_failed: SetOpImplMode done");
   for (auto node : graph->GetDirectNode()) {
+    FE_LOGE("set_op_impl_failed: node=%p, type=%s", node.get(), node->GetType().c_str());
     int64_t op_impl_mode = 0;
     EXPECT_EQ(ge::AttrUtils::GetInt(node->GetOpDesc(), OP_IMPL_MODE_ENUM, op_impl_mode), false);
     EXPECT_EQ(op_impl_mode, 0);
   }
+  FE_LOGE("set_op_impl_failed: end");
 }
 
 TEST_F(UTEST_OP_SETTER, set_op_impl_succ) {
