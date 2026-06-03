@@ -204,7 +204,7 @@ TEST_F(UtestAiCoreNodeExecutor, callback_success) {
   auto cb_func = entry.second.first;
   auto cb_args = entry.second.second;
   cb_func(cb_args);
-  (void)rtEventDestroy((rtEvent_t)entry.first);
+  (void)aclrtDestroyEvent((rtEvent_t)entry.first);
 }
 
 // Used by test_Load_Task_without_task_def
