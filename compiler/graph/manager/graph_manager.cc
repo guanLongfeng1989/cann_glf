@@ -114,6 +114,7 @@
 #include "graph/fusion/pass/fusion_pass_executor.h"
 #include "graph/build/label_allocator.h"
 #include "graph/build/graph_compile_summary_impl.h"
+#include "graph/custom_op_factory.h"
 #include "graph/build/stream/stream_utils.h"
 #include "graph/unfold/graph_unfolder.h"
 #include "graph/utils/tensor_adapter.h"
@@ -1347,6 +1348,9 @@ Status GraphManager::PreRun(const GraphNodePtr &graph_node, const std::vector<Ge
   graph_node->SetComputeGraph(root_graph);
   GE_CHK_STATUS_RET(BuildModel(graph_node, inputs, root_graph, ge_root_model),
                     "[Build][Model] failed, session_id:%" PRIu64 ", graph_id:%u.", session_id, graph_id);
+  if ((ge_root_model != nullptr) && (ge_root_model->GetCustomOpRegistry() == nullptr)) {
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
+  }
   graph_node->SetGeRootModel(ge_root_model);
   GE_COMPILE_TRACE_TIMESTAMP_END(BuildModel, "ModelBuild");
   ReportTracingRecordDuration(ge::TracingModule::kModelCompile);

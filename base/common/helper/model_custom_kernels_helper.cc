@@ -20,7 +20,6 @@
 #include "common/helper/custom_op_so_loader.h"
 #include "common/model/ge_root_model.h"
 #include "external/graph/custom_op.h"
-#include "graph/custom_op_factory.h"
 #include "graph/custom_op_registry.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/attr_utils.h"
@@ -68,6 +67,21 @@ bool HasNonEmptyCustomOpsPartition(const OmFileLoadHelper &om_load_helper) {
   }
   return (custom_ops_partition.data != nullptr) && (custom_ops_partition.size > 0U);
 }
+
+Status CollectCustomOpTypesFromGraph(const ComputeGraphPtr &graph, const CustomOpRegistryPtr &registry,
+                                     std::set<std::string> &used_custom_op_types) {
+  if (graph == nullptr) {
+    return SUCCESS;
+  }
+  GE_ASSERT_NOTNULL(registry);
+  for (const auto &node : graph->GetAllNodes()) {
+    const std::string op_type = node->GetType();
+    if (registry->HasCreator(AscendString(op_type.c_str()))) {
+      used_custom_op_types.insert(op_type);
+    }
+  }
+  return SUCCESS;
+}
 }  // namespace
 
 Status LoadCustomOpsToRegistry(const uint8_t *data, const size_t len, const CustomOpRegistryPtr &registry) {
@@ -82,15 +96,10 @@ Status LoadCustomOpsToRegistry(const uint8_t *data, const size_t len, const Cust
 
 Status ModelHelper::CollectUsedCustomOpTypes(const GeRootModelPtr &ge_root_model,
                                              std::set<std::string> &used_custom_op_types) const {
-  if (ge_root_model->GetRootGraph() != nullptr) {
-    const auto &root_graph = ge_root_model->GetRootGraph();
-    for (const auto &node : root_graph->GetAllNodes()) {
-      const std::string op_type = node->GetType();
-      if (CustomOpFactory::IsExistOp(AscendString(op_type.c_str()))) {
-        used_custom_op_types.insert(op_type);
-      }
-    }
-  }
+  GE_ASSERT_NOTNULL(ge_root_model);
+  const auto &registry = ge_root_model->GetCustomOpRegistry();
+  GE_ASSERT_NOTNULL(registry);
+  GE_ASSERT_SUCCESS(CollectCustomOpTypesFromGraph(ge_root_model->GetRootGraph(), registry, used_custom_op_types));
 
   // subgraph_instance_name_to_model_ 中的 GeModel 可能持有独立的 ComputeGraph 对象，
   // 这些子图未必通过 AddSubgraph 挂入 root_graph 的子图树，因此无法被上方 GetAllNodes() 遍历到。
@@ -106,12 +115,7 @@ Status ModelHelper::CollectUsedCustomOpTypes(const GeRootModelPtr &ge_root_model
     if (graph == ge_root_model->GetRootGraph()) {
       continue;
     }
-    for (const auto &node : graph->GetAllNodes()) {
-      const std::string op_type = node->GetType();
-      if (CustomOpFactory::IsExistOp(AscendString(op_type.c_str()))) {
-        used_custom_op_types.insert(op_type);
-      }
-    }
+    GE_ASSERT_SUCCESS(CollectCustomOpTypesFromGraph(graph, registry, used_custom_op_types));
   }
   return SUCCESS;
 }
@@ -150,6 +154,13 @@ Status ModelHelper::SerializeCustomOpKernel(PortableOp *serializable_op, const s
 
 Status ModelHelper::SaveCustomOpsPartition(std::shared_ptr<OmFileSaveHelper> &om_file_save_helper,
                                                const GeRootModelPtr &ge_root_model) const {
+  GE_ASSERT_NOTNULL(ge_root_model);
+  const auto &registry = ge_root_model->GetCustomOpRegistry();
+  if (registry == nullptr) {
+    GELOGI("[CUSTOM OP] model custom op registry is null, skip saving custom ops partition.");
+    return SUCCESS;
+  }
+
   std::set<std::string> used_custom_op_types;
   GE_ASSERT_SUCCESS(CollectUsedCustomOpTypes(ge_root_model, used_custom_op_types));
 
@@ -163,7 +174,7 @@ Status ModelHelper::SaveCustomOpsPartition(std::shared_ptr<OmFileSaveHelper> &om
   std::vector<std::pair<std::string, PortableOp *>> serializable_ops;
   serializable_ops.reserve(used_custom_op_types.size());
   for (const auto &op_type_str : used_custom_op_types) {
-    auto op = CustomOpFactory::CreateOrGetCustomOp(AscendString(op_type_str.c_str()));
+    auto op = registry->CreateOrGetCustomOp(AscendString(op_type_str.c_str()));
     if (op == nullptr) {
       GELOGE(FAILED, "[CUSTOM OP] create custom op failed, op_type:%s", op_type_str.c_str());
       return FAILED;

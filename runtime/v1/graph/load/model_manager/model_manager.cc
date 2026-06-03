@@ -43,7 +43,6 @@
 #include "common/kernel_handles_manager/kernel_handle_utils.h"
 #include "graph/load/model_manager/kernel/kernel_register_info_builder.h"
 #include "common/kernel_handles_manager/aicpu_kernel_handles_manager.h"
-#include "graph/custom_op_factory.h"
 #include "acl/acl_rt.h"
 #include "mmpa/mmpa_api.h"
 #include "common/aclrt_malloc_helper.h"
@@ -758,9 +757,7 @@ Status ModelManager::LoadModelOnline(uint32_t &model_id, const GeRootModelPtr &g
   GELOGI("Set graph id to model map, graph id: %u, model id: %u.", graph_node->GetGraphId(), model_id);
 
   domi::GetContext().is_online_model = true;
-  if (ge_root_model->GetCustomOpRegistry() == nullptr) {
-    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
-  }
+  GE_ASSERT_NOTNULL(ge_root_model->GetCustomOpRegistry());
 
   GE_ASSERT_SUCCESS(InitOpMasterDeviceSo(model_id, ge_root_model), "Init model [%u] op master device failed", model_id);
 
