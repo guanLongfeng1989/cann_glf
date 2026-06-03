@@ -9324,7 +9324,7 @@ void DavinciModel::CollectOwnedStreams(std::vector<aclrtStream> &streams) const 
 }
 
 Status DavinciModel::SetStreamPriority(const uint32_t priority) {
-  if (priority < kPriorityMin || priority > kPriorityMax) {
+  if (priority > kPriorityMax) {
     GELOGE(PARAM_INVALID, "[Check][Param] Invalid priority value %u, should be in range [%u, %u]",
       priority, kPriorityMin, kPriorityMax);
     return PARAM_INVALID;
