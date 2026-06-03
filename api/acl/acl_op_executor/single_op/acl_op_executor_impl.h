@@ -13,7 +13,7 @@
 
 #include "acl_base.h"
 #include "acl_rt.h"
-#include "acl/acl_op.h"
+#include "acl_op.h"
 
 #ifdef __cplusplus
 extern "C" {
