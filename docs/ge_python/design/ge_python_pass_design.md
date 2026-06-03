@@ -294,13 +294,14 @@ V1 采用“两层绑定”策略，而不是把所有 Python 接口一次性迁
 2. loader 内部先调用 legacy `CustomPassHelper::Load()`
 3. loader 仅通过环境变量 `ASCEND_GE_PY_PASS_PATH` 判断是否需要拉起 Python pass 发现链路；`options` 不再承载 `ge.py_path / py_path` 这类用户 pass 路由参数
 4. `ge_compiler.so` 内部的 bridge loader 调用 `RegisterPythonFusionBasePassesFromPlugin()`
-5. bridge loader 通过 `dladdr + dlopen` 定位并装载同目录下的 `libge_python_pass_bridge.so`
-6. bridge loader 通过 `GeGetPythonFusionBasePassBridgeApi()` 获取 bridge 导出的稳定入口，并把 registrar 回调传给 bridge
-7. `libge_python_pass_bridge.so` 初始化 Python 运行时并导入 `ge.passes._bridge`
-8. bridge 将当前进程环境中的 `ASCEND_GE_PY_PASS_PATH` 同步到 Python `os.environ`，再调用 `load_and_get_pass_descriptors()`
-9. bootstrap 发现并导入用户 pass 模块
-10. 用户 pass 模块通过装饰器把 pass 注册到 `ge.passes.registry`
-11. bridge 读取注册表并通过 registrar 回调把 descriptor 动态注册回 `PassRegistry`
+5. bridge loader 解析目标 Python runtime key
+6. bridge loader 按“预制 artifact、runtime fallback codegen、legacy bridge”的顺序选择并装载 `libge_python_pass_bridge.so`
+8. bridge loader 通过 `GeGetPythonFusionBasePassBridgeApi()` 获取 bridge 导出的稳定入口，并把 registrar 回调传给 bridge
+9. `libge_python_pass_bridge.so` 初始化或复用 Python 运行时并导入 `ge.passes._bridge`
+10. bridge 将当前进程环境中的 `ASCEND_GE_PY_PASS_PATH` 同步到 Python `os.environ`，再调用 `load_and_get_pass_descriptors()`
+11. bootstrap 发现并导入用户 pass 模块
+12. 用户 pass 模块通过装饰器把 pass 注册到 `ge.passes.registry`
+13. bridge 读取注册表并通过 registrar 回调把 descriptor 动态注册回 `PassRegistry`
 
 对应的调用关系可以简化为下面这条时序：
 
