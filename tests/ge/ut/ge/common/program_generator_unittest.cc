@@ -220,18 +220,6 @@ __attribute__((weak)) int32_t IsDataDumpEnabled(uint32_t model_id,
 
 std::string GetLoadAndRunDumpHelpersExpected() {
   return R"(Om2Tensor BuildOm2Tensor(void *device_address, uint64_t size, int32_t data_type,
-                         int32_t format, std::vector<int64_t> &shape_dims) {
-  Om2Tensor tensor{};
-  tensor.device_address = PtrToU64(device_address);
-  tensor.size = size;
-  tensor.data_type = data_type;
-  tensor.format = format;
-  tensor.shape_dims = shape_dims.data();
-  tensor.shape_dims_num = static_cast<uint64_t>(shape_dims.size());
-  return tensor;
-}
-
-Om2Tensor BuildOm2Tensor(void *device_address, uint64_t size, int32_t data_type,
                          int32_t format, const int64_t *shape_dims, uint64_t shape_dims_num) {
   Om2Tensor tensor{};
   tensor.device_address = PtrToU64(device_address);
@@ -1727,7 +1715,7 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource_Ok) {
 namespace om2 {
 namespace {
 )" + GetLoadAndRunDumpHelpersExpected() +
-                               R"(constexpr uint16_t GE_MODULE_NAME_U16 = 45;
+                                                              R"(constexpr uint16_t GE_MODULE_NAME_U16 = 45;
 aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t mem_type, std::vector<void *> &mem_ptrs) {
   uint64_t block_size = 2097152;
   if ((mem_type == RT_MEMORY_TS)) {
@@ -1865,6 +1853,9 @@ aclError Om2Model::Load() {
     auto op2_ws0 = GET_ADDR(total_dev_mem_ptr_, 0);
     LaunchKernelCfgHolder op2_cfg_holder;
     AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
+    const Om2L0ArgSlotInfo op2_l0_arg_slots[] = {{OM2_L0_ARG_INPUT, 0U, 0U, 0UL, 0U, 0U, 0U}, {OM2_L0_ARG_INPUT, 0U, 8U, 0UL, 1U, 0U, 0U}, {OM2_L0_ARG_OUTPUT, 0U, 16U, 0UL, 2U, 0U, 0U}, {OM2_L0_ARG_WORKSPACE, 0U, 24U, 0UL, 0U, 0U, 0U}};
+    const Om2L0TaskRawInfo op2_l0_info = {1U, 0U, 4UL, op2_l0_arg_slots};
+    OM2_CHK_STATUS(ReportOm2TaskPreprocess("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 0U}, {&op2_input1, 8U}}, {{&op2_output0, 16U}}, {PtrToU64(op2_ws0)}, {64U}, 0U, stream_list_[0], &op2_l0_info, model_id_, instance_handle_));
     OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_input0, op2_input1, op2_output0, op2_ws0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
     const Om2TaskIoEntry op2_report_inputs[] = {{&op2_input0, 0U}, {&op2_input1, 8U}};
     const Om2TaskIoEntry op2_report_outputs[] = {{&op2_output0, 16U}};
@@ -1968,7 +1959,7 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource2_Ok) {
 namespace om2 {
 namespace {
 )" + GetLoadAndRunDumpHelpersExpected() +
-                               R"(constexpr uint16_t GE_MODULE_NAME_U16 = 45;
+                                                              R"(constexpr uint16_t GE_MODULE_NAME_U16 = 45;
 aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t mem_type, std::vector<void *> &mem_ptrs) {
   uint64_t block_size = 2097152;
   if ((mem_type == RT_MEMORY_TS)) {
@@ -2106,13 +2097,15 @@ aclError Om2Model::Load() {
     auto op2_ws0 = GET_ADDR(total_dev_mem_ptr_, 0);
     LaunchKernelCfgHolder op2_cfg_holder;
     AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
+    const Om2L0ArgSlotInfo op2_l0_arg_slots[] = {{OM2_L0_ARG_INPUT, 0U, 0U, 0UL, 0U, 0U, 0U}, {OM2_L0_ARG_INPUT, 0U, 8U, 0UL, 1U, 0U, 0U}, {OM2_L0_ARG_OUTPUT, 0U, 16U, 0UL, 2U, 0U, 0U}, {OM2_L0_ARG_WORKSPACE, 0U, 24U, 0UL, 0U, 0U, 0U}};
+    const Om2L0TaskRawInfo op2_l0_info = {1U, 0U, 4UL, op2_l0_arg_slots};
+    OM2_CHK_STATUS(ReportOm2TaskPreprocess("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 0U}, {&op2_input1, 8U}}, {{&op2_output0, 16U}}, {PtrToU64(op2_ws0)}, {64U}, 0U, stream_list_[0], &op2_l0_info, model_id_, instance_handle_));
     OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_input0, op2_input1, op2_output0, op2_ws0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
     const Om2TaskIoEntry op2_report_inputs[] = {{&op2_input0, 0U}, {&op2_input1, 8U}};
     const Om2TaskIoEntry op2_report_outputs[] = {{&op2_output0, 16U}};
     const uint64_t op2_report_workspace_addrs[] = {PtrToU64(op2_ws0)};
     const uint64_t op2_report_workspace_sizes[] = {64U};
     OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, op2_report_inputs, 2UL, op2_report_outputs, 1U, op2_report_workspace_addrs, op2_report_workspace_sizes, 1U, 0U, stream_list_[0], model_id_, instance_handle_));
-}
 
   }
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
@@ -2226,18 +2219,6 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForAicpu_Ok) {
 namespace om2 {
 namespace {
 Om2Tensor BuildOm2Tensor(void *device_address, uint64_t size, int32_t data_type,
-                         int32_t format, std::vector<int64_t> &shape_dims) {
-  Om2Tensor tensor{};
-  tensor.device_address = PtrToU64(device_address);
-  tensor.size = size;
-  tensor.data_type = data_type;
-  tensor.format = format;
-  tensor.shape_dims = shape_dims.data();
-  tensor.shape_dims_num = static_cast<uint64_t>(shape_dims.size());
-  return tensor;
-}
-
-Om2Tensor BuildOm2Tensor(void *device_address, uint64_t size, int32_t data_type,
                          int32_t format, const int64_t *shape_dims, uint64_t shape_dims_num) {
   Om2Tensor tensor{};
   tensor.device_address = PtrToU64(device_address);
@@ -2276,6 +2257,38 @@ aclError AssembleOm2TaskInfo(Om2TaskInfo *task_info, const char *op_name, const 
   task_info->task_type = task_type;
   task_info->stream = stream;
   task_info->is_raw_address = is_raw_address;
+  task_info->l0_exception_dump_info = nullptr;
+  return ACL_SUCCESS;
+}
+
+aclError ReportOm2TaskPreprocess(const char *op_name, const char *op_type, uint64_t op_desc_id,
+                                uintptr_t args_base, uint64_t args_size,
+                                const std::vector<Om2TaskIoEntry> &inputs,
+                                const std::vector<Om2TaskIoEntry> &outputs,
+                                const std::vector<uint64_t> &workspace_addrs,
+                                const std::vector<uint64_t> &workspace_sizes,
+                                uint32_t task_type, void *stream,
+                                const Om2L0TaskRawInfo *l0_info,
+                                uint32_t model_id, void *instance_handle,
+                                uint32_t is_raw_address = 0U) {
+  uint32_t stream_id = 0U;
+  OM2_CHK_STATUS(aclrtStreamGetId(stream, reinterpret_cast<int32_t *>(&stream_id)));
+
+  OM2_CHK_TRUE(workspace_addrs.size() == workspace_sizes.size());
+
+  Om2TaskInfo task_info{};
+  OM2_CHK_STATUS(AssembleOm2TaskInfo(&task_info, op_name, op_type, 0U, stream_id, op_desc_id,
+                                      args_base, args_size,
+                                      inputs.data(), static_cast<uint64_t>(inputs.size()),
+                                      outputs.data(), static_cast<uint32_t>(outputs.size()),
+                                      workspace_addrs.empty() ? nullptr : workspace_addrs.data(),
+                                      workspace_sizes.empty() ? nullptr : workspace_sizes.data(),
+                                      static_cast<uint32_t>(workspace_addrs.size()),
+                                      task_type, stream, is_raw_address));
+  task_info.l0_exception_dump_info = l0_info;
+  if (ReportDfxTaskPreprocess != nullptr && instance_handle != nullptr) {
+    OM2_CHK_STATUS(ReportDfxTaskPreprocess(model_id, instance_handle, &task_info, nullptr, 0U));
+  }
   return ACL_SUCCESS;
 }
 
@@ -2301,8 +2314,9 @@ aclError ReportLaunchedOm2Task(const char *op_name, const char *op_type, uint64_
                                       outputs, output_num,
                                       workspace_addrs, workspace_sizes, workspace_num,
                                       task_type, stream, is_raw_address));
-  if (ReportTaskInfo != nullptr && instance_handle != nullptr) {
-    OM2_CHK_STATUS(ReportTaskInfo(model_id, instance_handle, &task_info, nullptr, 0U));
+  task_info.l0_exception_dump_info = nullptr;
+  if (ReportDfxTaskPostprocess != nullptr && instance_handle != nullptr) {
+    OM2_CHK_STATUS(ReportDfxTaskPostprocess(model_id, instance_handle, &task_info, nullptr, 0U));
   }
   return ACL_SUCCESS;
 }
@@ -2569,6 +2583,8 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   delete static_cast<om2::Om2Model*>(*model_handle);
   return ACL_SUCCESS;
 })";
+
+
   ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
 }
 
@@ -2582,18 +2598,6 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForDynamicIo_Ok) {
 
 namespace om2 {
 namespace {
-Om2Tensor BuildOm2Tensor(void *device_address, uint64_t size, int32_t data_type,
-                         int32_t format, std::vector<int64_t> &shape_dims) {
-  Om2Tensor tensor{};
-  tensor.device_address = PtrToU64(device_address);
-  tensor.size = size;
-  tensor.data_type = data_type;
-  tensor.format = format;
-  tensor.shape_dims = shape_dims.data();
-  tensor.shape_dims_num = static_cast<uint64_t>(shape_dims.size());
-  return tensor;
-}
-
 Om2Tensor BuildOm2Tensor(void *device_address, uint64_t size, int32_t data_type,
                          int32_t format, const int64_t *shape_dims, uint64_t shape_dims_num) {
   Om2Tensor tensor{};
@@ -2633,6 +2637,38 @@ aclError AssembleOm2TaskInfo(Om2TaskInfo *task_info, const char *op_name, const 
   task_info->task_type = task_type;
   task_info->stream = stream;
   task_info->is_raw_address = is_raw_address;
+  task_info->l0_exception_dump_info = nullptr;
+  return ACL_SUCCESS;
+}
+
+aclError ReportOm2TaskPreprocess(const char *op_name, const char *op_type, uint64_t op_desc_id,
+                                uintptr_t args_base, uint64_t args_size,
+                                const std::vector<Om2TaskIoEntry> &inputs,
+                                const std::vector<Om2TaskIoEntry> &outputs,
+                                const std::vector<uint64_t> &workspace_addrs,
+                                const std::vector<uint64_t> &workspace_sizes,
+                                uint32_t task_type, void *stream,
+                                const Om2L0TaskRawInfo *l0_info,
+                                uint32_t model_id, void *instance_handle,
+                                uint32_t is_raw_address = 0U) {
+  uint32_t stream_id = 0U;
+  OM2_CHK_STATUS(aclrtStreamGetId(stream, reinterpret_cast<int32_t *>(&stream_id)));
+
+  OM2_CHK_TRUE(workspace_addrs.size() == workspace_sizes.size());
+
+  Om2TaskInfo task_info{};
+  OM2_CHK_STATUS(AssembleOm2TaskInfo(&task_info, op_name, op_type, 0U, stream_id, op_desc_id,
+                                      args_base, args_size,
+                                      inputs.data(), static_cast<uint64_t>(inputs.size()),
+                                      outputs.data(), static_cast<uint32_t>(outputs.size()),
+                                      workspace_addrs.empty() ? nullptr : workspace_addrs.data(),
+                                      workspace_sizes.empty() ? nullptr : workspace_sizes.data(),
+                                      static_cast<uint32_t>(workspace_addrs.size()),
+                                      task_type, stream, is_raw_address));
+  task_info.l0_exception_dump_info = l0_info;
+  if (ReportDfxTaskPreprocess != nullptr && instance_handle != nullptr) {
+    OM2_CHK_STATUS(ReportDfxTaskPreprocess(model_id, instance_handle, &task_info, nullptr, 0U));
+  }
   return ACL_SUCCESS;
 }
 
@@ -2658,8 +2694,9 @@ aclError ReportLaunchedOm2Task(const char *op_name, const char *op_type, uint64_
                                       outputs, output_num,
                                       workspace_addrs, workspace_sizes, workspace_num,
                                       task_type, stream, is_raw_address));
-  if (ReportTaskInfo != nullptr && instance_handle != nullptr) {
-    OM2_CHK_STATUS(ReportTaskInfo(model_id, instance_handle, &task_info, nullptr, 0U));
+  task_info.l0_exception_dump_info = nullptr;
+  if (ReportDfxTaskPostprocess != nullptr && instance_handle != nullptr) {
+    OM2_CHK_STATUS(ReportDfxTaskPostprocess(model_id, instance_handle, &task_info, nullptr, 0U));
   }
   return ACL_SUCCESS;
 }
@@ -2818,11 +2855,13 @@ aclError Om2Model::Load() {
     Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape, 4UL);
     LaunchKernelCfgHolder op2_cfg_holder;
     AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
+    const Om2L0ArgSlotInfo op2_l0_arg_slots[] = {{OM2_L0_ARG_LEVEL1_DESC, 0U, 0U, 0UL, 0U, 0U, 24U}, {OM2_L0_ARG_LEVEL1_DESC, 0U, 8U, 0UL, 0U, 0U, 80U}, {OM2_L0_ARG_LEVEL1_DESC, 0U, 16U, 0UL, 0U, 0U, 136U}, {OM2_L0_ARG_SHAPE_INFO, 0U, 24U, 6UL, 0U, 0U, 0U}, {OM2_L0_ARG_INPUT, 0U, 72U, 0UL, 9U, 0U, 0U}, {OM2_L0_ARG_SHAPE_INFO, 0U, 80U, 6UL, 0U, 0U, 0U}, {OM2_L0_ARG_INPUT, 0U, 128U, 0UL, 16U, 0U, 0U}, {OM2_L0_ARG_SHAPE_INFO, 0U, 136U, 6UL, 0U, 0U, 0U}, {OM2_L0_ARG_OUTPUT, 0U, 184U, 0UL, 23U, 0U, 0U}};
+    const Om2L0TaskRawInfo op2_l0_info = {1U, 0U, 9UL, op2_l0_arg_slots};
+    OM2_CHK_STATUS(ReportOm2TaskPreprocess("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 72U}, {&op2_input1, 128U}}, {{&op2_output0, 184U}}, {}, {}, 0U, stream_list_[0], &op2_l0_info, model_id_, instance_handle_));
     OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_io_desc0, op2_io_desc1, op2_io_desc2, op2_shape_info0, op2_input0, op2_shape_info1, op2_input1, op2_shape_info2, op2_output0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
     const Om2TaskIoEntry op2_report_inputs[] = {{&op2_input0, 72U}, {&op2_input1, 128U}};
     const Om2TaskIoEntry op2_report_outputs[] = {{&op2_output0, 184U}};
     OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, op2_report_inputs, 2UL, op2_report_outputs, 1U, nullptr, nullptr, 0U, 0U, stream_list_[0], model_id_, instance_handle_));
-}
 
   }
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
@@ -2906,6 +2945,8 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   delete static_cast<om2::Om2Model*>(*model_handle);
   return ACL_SUCCESS;
 })";
+
+
   ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
 }
 

@@ -117,7 +117,8 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &ite
       ast_.ULong(input_tensor_info.size),
       input_tensor_info.data_type,
       input_tensor_info.format,
-      ast_.Var("std::vector<int64_t>", input_shape_var_name)})));
+      ast_.Var("std::vector<int64_t>", input_shape_var_name).Data(),
+      ast_.Var("std::vector<int64_t>", input_shape_var_name).Size()})));
   GE_ASSERT_TRUE(output_addr_node_.tensor_info.has_value(),
                  "[OM2] MemcpyAsync output tensor info is required for %s.",
                  output_addr_node_.symbol_hint.c_str());
@@ -130,7 +131,8 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &ite
       ast_.ULong(output_tensor_info.size),
       output_tensor_info.data_type,
       output_tensor_info.format,
-      ast_.Var("std::vector<int64_t>", output_shape_var_name)})));
+      ast_.Var("std::vector<int64_t>", output_shape_var_name).Data(),
+      ast_.Var("std::vector<int64_t>", output_shape_var_name).Size()})));
   if (io_refresh_) {
     std::vector<Arg> args_vars;
     args_vars.emplace_back(ast_.Var("auto", input_addr_node_.symbol_hint));

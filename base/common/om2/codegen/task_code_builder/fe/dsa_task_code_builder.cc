@@ -301,7 +301,8 @@ Status DSATaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
         ast_.ULong(tensor_info.size),
         tensor_info.data_type,
         tensor_info.format,
-        ast_.Var("std::vector<int64_t>", shape_var_name)})));
+        ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
+        ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
   }
   for (auto &addr : output_addrs_) {
     GE_ASSERT_TRUE(addr.tensor_info.has_value(), "[OM2] DSA output tensor info is required for %s.",
@@ -315,7 +316,8 @@ Status DSATaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
         ast_.ULong(tensor_info.size),
         tensor_info.data_type,
         tensor_info.format,
-        ast_.Var("std::vector<int64_t>", shape_var_name)})));
+        ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
+        ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
   }
   for (auto &addr : workspace_addrs_) {
     if (!addr.is_reused_from_upstream) {
