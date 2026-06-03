@@ -1823,12 +1823,12 @@ static aclError AclMdlGetPriority(uint32_t model_id, aclmdlAttrValue_t *value) {
 }
 }  // namespace
 
-aclError aclmdlSetAttrImpl(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
+aclError aclmdlSetAttributeImpl(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
 {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(attrValue);
     switch (attr) {
         case ACL_MDL_ATTR_PRIORITY_INT32: {
-            ACL_LOG_INFO("start to execute aclmdlSetAttr for ACL_MDL_ATTR_PRIORITY_INT32, modelId[%u]", modelId);
+            ACL_LOG_INFO("start to execute aclmdlSetAttribute for ACL_MDL_ATTR_PRIORITY_INT32, modelId[%u]", modelId);
             return AclMdlSetPriority(modelId, attrValue);
         }
         default: {
@@ -1838,12 +1838,12 @@ aclError aclmdlSetAttrImpl(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t 
     }
 }
 
-aclError aclmdlGetAttrImpl(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
+aclError aclmdlGetAttributeImpl(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
 {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(attrValue);
     switch (attr) {
         case ACL_MDL_ATTR_PRIORITY_INT32: {
-            ACL_LOG_INFO("start to execute aclmdlGetAttr for ACL_MDL_ATTR_PRIORITY_INT32, modelId[%u]", modelId);
+            ACL_LOG_INFO("start to execute aclmdlGetAttribute for ACL_MDL_ATTR_PRIORITY_INT32, modelId[%u]", modelId);
             return AclMdlGetPriority(modelId, attrValue);
         }
         default: {

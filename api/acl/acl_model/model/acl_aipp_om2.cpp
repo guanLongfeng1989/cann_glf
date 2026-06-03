@@ -514,7 +514,7 @@ aclError aclmdlGetFirstAippInfoImplOm2(uint32_t modelId,
     return ACL_ERROR_API_NOT_SUPPORT;
 }
 
-aclError aclmdlSetAttrImplOm2(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
+aclError aclmdlSetAttributeImplOm2(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
 {
     (void)modelId;
     (void)attr;
@@ -522,7 +522,7 @@ aclError aclmdlSetAttrImplOm2(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue
     return ACL_ERROR_API_NOT_SUPPORT;
 }
 
-aclError aclmdlGetAttrImplOm2(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
+aclError aclmdlGetAttributeImplOm2(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
 {
     (void)modelId;
     (void)attr;

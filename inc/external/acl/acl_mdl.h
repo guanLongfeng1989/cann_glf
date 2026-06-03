@@ -909,7 +909,7 @@ ACL_FUNC_VISIBILITY aclError aclmdlUnload(uint32_t modelId);
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
-ACL_FUNC_VISIBILITY aclError aclmdlSetAttr(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue);
+ACL_FUNC_VISIBILITY aclError aclmdlSetAttribute(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue);
 
 /**
  * @ingroup AscendCL
@@ -922,7 +922,7 @@ ACL_FUNC_VISIBILITY aclError aclmdlSetAttr(uint32_t modelId, aclmdlAttr attr, ac
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
-ACL_FUNC_VISIBILITY aclError aclmdlGetAttr(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue);
+ACL_FUNC_VISIBILITY aclError aclmdlGetAttribute(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue);
 
 /**
  * @ingroup AscendCL

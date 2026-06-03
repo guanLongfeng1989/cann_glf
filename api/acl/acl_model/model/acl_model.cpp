@@ -988,7 +988,7 @@ void *aclGetTensorDescAddress(const aclTensorDesc *desc)
     return aclGetTensorDescAddressImplOm2(desc);
 }
 
-aclError aclmdlSetAttr(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
+aclError aclmdlSetAttribute(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
 {
     bool isOm2 = false;
     aclError ret = AclIsOm2ModelById(modelId, &isOm2);
@@ -996,11 +996,11 @@ aclError aclmdlSetAttr(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *att
         return ret;
     }
     return isOm2 ?
-        aclmdlSetAttrImplOm2(modelId, attr, attrValue) :
-        aclmdlSetAttrImpl(modelId, attr, attrValue);
+        aclmdlSetAttributeImplOm2(modelId, attr, attrValue) :
+        aclmdlSetAttributeImpl(modelId, attr, attrValue);
 }
 
-aclError aclmdlGetAttr(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
+aclError aclmdlGetAttribute(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
 {
     bool isOm2 = false;
     aclError ret = AclIsOm2ModelById(modelId, &isOm2);
@@ -1008,8 +1008,8 @@ aclError aclmdlGetAttr(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *att
         return ret;
     }
     return isOm2 ?
-        aclmdlGetAttrImplOm2(modelId, attr, attrValue) :
-        aclmdlGetAttrImpl(modelId, attr, attrValue);
+        aclmdlGetAttributeImplOm2(modelId, attr, attrValue) :
+        aclmdlGetAttributeImpl(modelId, attr, attrValue);
 }
 
 #ifdef __cplusplus

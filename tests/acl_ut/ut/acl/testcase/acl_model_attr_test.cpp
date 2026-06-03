@@ -30,14 +30,14 @@ protected:
 TEST_F(UTEST_ACL_ModelAttr, SetAttrNullAttrValue)
 {
     uint32_t modelId = 100;
-    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, nullptr);
+    aclError ret = aclmdlSetAttribute(modelId, ACL_MDL_ATTR_PRIORITY_INT32, nullptr);
     EXPECT_EQ(ret, ACL_ERROR_INVALID_PARAM);
 }
 
 TEST_F(UTEST_ACL_ModelAttr, GetAttrNullAttrValue)
 {
     uint32_t modelId = 100;
-    aclError ret = aclmdlGetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, nullptr);
+    aclError ret = aclmdlGetAttribute(modelId, ACL_MDL_ATTR_PRIORITY_INT32, nullptr);
     EXPECT_EQ(ret, ACL_ERROR_INVALID_PARAM);
 }
 
@@ -57,7 +57,7 @@ TEST_F(UTEST_ACL_ModelAttr, SetAttrUnsupportedAttr)
     uint32_t modelId = 100;
     aclmdlAttrValue_t attrValue = {};
     aclmdlAttr invalidAttr = static_cast<aclmdlAttr>(999);
-    aclError ret = aclmdlSetAttr(modelId, invalidAttr, &attrValue);
+    aclError ret = aclmdlSetAttribute(modelId, invalidAttr, &attrValue);
     EXPECT_EQ(ret, ACL_ERROR_INVALID_PARAM);
 }
 
@@ -66,7 +66,7 @@ TEST_F(UTEST_ACL_ModelAttr, GetAttrUnsupportedAttr)
     uint32_t modelId = 100;
     aclmdlAttrValue_t attrValue = {};
     aclmdlAttr invalidAttr = static_cast<aclmdlAttr>(999);
-    aclError ret = aclmdlGetAttr(modelId, invalidAttr, &attrValue);
+    aclError ret = aclmdlGetAttribute(modelId, invalidAttr, &attrValue);
     EXPECT_EQ(ret, ACL_ERROR_INVALID_PARAM);
 }
 
@@ -75,7 +75,7 @@ TEST_F(UTEST_ACL_ModelAttr, SetAttrPriorityOutOfRangeHigh)
     uint32_t modelId = 100;
     aclmdlAttrValue_t attrValue = {};
     attrValue.mdlPriority = 8U;
-    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
+    aclError ret = aclmdlSetAttribute(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
     EXPECT_EQ(ret, ACL_ERROR_INVALID_PARAM);
 }
 
@@ -87,7 +87,7 @@ TEST_F(UTEST_ACL_ModelAttr, SetAttrPriorityDispatchSuccess)
 
     EXPECT_CALL(MockFunctionTest::aclStubInstance(), SetModelStreamPriority(modelId, 3))
         .WillOnce(Return(ge::SUCCESS));
-    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
+    aclError ret = aclmdlSetAttribute(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
     EXPECT_EQ(ret, ACL_SUCCESS);
 }
 
@@ -98,7 +98,7 @@ TEST_F(UTEST_ACL_ModelAttr, GetAttrPriorityWriteBackSuccess)
 
     EXPECT_CALL(MockFunctionTest::aclStubInstance(), GetModelStreamPriority(modelId, _))
         .WillOnce(DoAll(SetArgReferee<1>(5), Return(ge::SUCCESS)));
-    aclError ret = aclmdlGetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
+    aclError ret = aclmdlGetAttribute(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
     EXPECT_EQ(ret, ACL_SUCCESS);
     EXPECT_EQ(attrValue.mdlPriority, 5U);
 }
@@ -111,7 +111,7 @@ TEST_F(UTEST_ACL_ModelAttr, SetAttrPriorityInvalidModelId)
 
     EXPECT_CALL(MockFunctionTest::aclStubInstance(), SetModelStreamPriority(modelId, 7))
         .WillOnce(Return(static_cast<ge::Status>(ACL_ERROR_GE_EXEC_MODEL_ID_INVALID)));
-    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
+    aclError ret = aclmdlSetAttribute(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
     EXPECT_EQ(ret, ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
 }
 
@@ -122,7 +122,7 @@ TEST_F(UTEST_ACL_ModelAttr, GetAttrPriorityInvalidModelId)
 
     EXPECT_CALL(MockFunctionTest::aclStubInstance(), GetModelStreamPriority(modelId, _))
         .WillOnce(Return(static_cast<ge::Status>(ACL_ERROR_GE_EXEC_MODEL_ID_INVALID)));
-    aclError ret = aclmdlGetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
+    aclError ret = aclmdlGetAttribute(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
     EXPECT_EQ(ret, ACL_ERROR_GE_EXEC_MODEL_ID_INVALID);
 }
 
@@ -134,7 +134,7 @@ TEST_F(UTEST_ACL_ModelAttr, SetAttrPriorityGeFailureMapsToGeFailure)
 
     EXPECT_CALL(MockFunctionTest::aclStubInstance(), SetModelStreamPriority(modelId, 3))
         .WillOnce(Return(ge::FAILED));
-    aclError ret = aclmdlSetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
+    aclError ret = aclmdlSetAttribute(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
     EXPECT_EQ(ret, ACL_ERROR_GE_FAILURE);
 }
 
@@ -145,6 +145,6 @@ TEST_F(UTEST_ACL_ModelAttr, GetAttrPriorityGeFailureMapsToGeFailure)
 
     EXPECT_CALL(MockFunctionTest::aclStubInstance(), GetModelStreamPriority(modelId, _))
         .WillOnce(Return(ge::FAILED));
-    aclError ret = aclmdlGetAttr(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
+    aclError ret = aclmdlGetAttribute(modelId, ACL_MDL_ATTR_PRIORITY_INT32, &attrValue);
     EXPECT_EQ(ret, ACL_ERROR_GE_FAILURE);
 }
