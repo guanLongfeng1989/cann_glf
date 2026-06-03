@@ -133,6 +133,24 @@ inline bool IsRuntimeKeyCompatible(const python_pass_artifact::PythonRuntimeKey 
          (loaded_key.python_tag == expected_key.python_tag);
 }
 
+using ProbePythonRuntimeFn = bool (*)(const char *python_command,
+                                      python_pass_artifact::PythonRuntimeKey &runtime_key);
+
+inline std::string ResolveCompatiblePythonCommand(const python_pass_artifact::PythonRuntimeKey &expected_key,
+                                                  ProbePythonRuntimeFn probe) {
+  for (const char *candidate : {"python3", "python"}) {
+    python_pass_artifact::PythonRuntimeKey probed_key;
+    if (!probe(candidate, probed_key)) {
+      continue;
+    }
+    if (!IsRuntimeKeyCompatible(expected_key, probed_key)) {
+      continue;
+    }
+    return probed_key.python_command;
+  }
+  return "";
+}
+
 inline bool IsBridgeApiValid(const PythonFusionPassBridgeApi *api, const uint32_t expected_abi) {
   return (api != nullptr) && (api->abi_version == expected_abi) &&
          (api->set_artifact_config != nullptr) && (api->register_passes != nullptr) &&

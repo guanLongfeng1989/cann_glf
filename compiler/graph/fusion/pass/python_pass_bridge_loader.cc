@@ -84,23 +84,10 @@ bool ProbePythonRuntimeFromCommand(const char *python_command, PythonRuntimeKey 
 bool RunFallbackCodegenViaSubprocess(const PythonRuntimeKey &runtime_key, std::string &gen_artifact_root) {
   std::string python_command = runtime_key.python_command;
   if (python_command.empty()) {
-    for (const char *candidate : {"python3", "python"}) {
-      PythonRuntimeKey probed_key;
-      if (!ProbePythonRuntimeFromCommand(candidate, probed_key)) {
-        continue;
-      }
-      if (!loader_helper::IsRuntimeKeyCompatible(runtime_key, probed_key)) {
-        GELOGW("Skip python pass fallback command[%s], runtime key mismatch, expected tag[%s], probed tag[%s].",
-               candidate, runtime_key.python_tag.c_str(), probed_key.python_tag.c_str());
-        continue;
-      }
-      python_command = probed_key.python_command;
-      break;
-    }
+    python_command = loader_helper::ResolveCompatiblePythonCommand(runtime_key, ProbePythonRuntimeFromCommand);
   }
   if (python_command.empty()) {
-    GELOGW("Skip python pass fallback codegen, no python command for runtime key[%s].",
-           runtime_key.ToString().c_str());
+    GELOGW("Skip python pass fallback codegen, no python command for runtime key[%s].", runtime_key.ToString().c_str());
     return false;
   }
 
@@ -108,15 +95,12 @@ bool RunFallbackCodegenViaSubprocess(const PythonRuntimeKey &runtime_key, std::s
   std::string output;
   GELOGI("Run python pass fallback codegen with command[%s].", python_command.c_str());
   if (!ReadCommandOutput(command, output)) {
-    GELOGW("Run python pass fallback codegen failed, command[%s], output[%s].",
-           python_command.c_str(), output.c_str());
-    gen_artifact_root.clear();
+    GELOGW("Run python pass fallback codegen failed, command[%s], output[%s].", python_command.c_str(), output.c_str());
     return false;
   }
   gen_artifact_root = loader_helper::FetchLineByPrefix(output, kSubProcessFallbackRootPrefix);
   if (gen_artifact_root.empty()) {
-    GELOGW("Run python pass fallback codegen failed, command[%s], missing artifact root marker in output[%s].",
-           python_command.c_str(), output.c_str());
+    GELOGW("Run python pass fallback codegen failed, missing artifact root marker in output[%s].", output.c_str());
     return false;
   }
   GELOGI("Subprocess python pass fallback codegen success, gen artifact root[%s].", gen_artifact_root.c_str());
@@ -134,8 +118,7 @@ bool RunFallbackCodegenInProcess(std::string &gen_artifact_root) {
 bool RunFallbackCodegen(const PythonRuntimeKey &runtime_key, std::string &gen_artifact_root) {
   gen_artifact_root.clear();
   if (runtime_key.python_tag.empty()) {
-    GELOGW("Skip python pass fallback codegen, unresolved target runtime key[%s].",
-           runtime_key.ToString().c_str());
+    GELOGW("Skip python pass fallback codegen, unresolved target runtime key[%s].", runtime_key.ToString().c_str());
     return false;
   }
 
