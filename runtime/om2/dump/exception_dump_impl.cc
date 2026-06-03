@@ -15,7 +15,7 @@
 #include "framework/runtime/subscriber/global_dumper.h"
 #include <dump/adump_api.h>
 #include "common/dump/adump_opinfo_builder.h"
-#include "runtime/kernel.h"
+#include "rt_external_kernel.h"
 #include <limits>
 #include <cstdint>
 #include <sstream>
