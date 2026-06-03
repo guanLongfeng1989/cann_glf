@@ -202,6 +202,8 @@ IMPL_OP(Div).InferShape(InferShapeDoNothing).InferOutDataTypeSameWithFirstInput(
 IMPL_OP(Cast).InferShape(InferShapeDoNothing).InferOutDataTypeSameWithFirstInput();
 IMPL_OP(Data).InferShape(InferShapeDoNothing).InferOutDataTypeSameWithFirstInput();
 IMPL_OP(ConcatV2D).InferShape(InferShapeDoNothing).InferOutDataTypeSameWithFirstInput();
+IMPL_OP(Add).InferShape(InferShapeDoNothing).InferOutDataTypeSameWithFirstInput();
+IMPL_OP(Gather).InferShape(InferShapeDoNothing).InferOutDataTypeSameWithFirstInput();
 
 void FixReduceProdIrAttrs(const ComputeGraphPtr &cg, bool keep_dims, bool noop_with_empty_axes) {
   for (auto &node : cg->GetAllNodes()) {
@@ -4291,5 +4293,142 @@ TEST_F(SymbolicShapeComputeUT, SymbolizeBackwardCompatibleNoHintValues) {
   // 无 _hint_value 属性，应正常工作
   ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
   ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
+}
+//
+// ┌────────┐  (0,0)   
+// │const_0 │ ────────────
+// └────────┘             |
+// ┌────────┐  (0,1)   ┌──────────┐ (0,0)    ┌─────────────┐
+// │const_1 │ ───────> │   Add    │ ───────> │ Node_Output │
+// └────────┘          └──────────┘          └─────────────┘
+// const0: [2, 3] values=[1,2,3,4,5,6], const1: [3] values=[10,20,30]
+// broadcast output: [2, 3] values=[11,22,33,14,25,36]
+TEST_F(SymbolicShapeComputeUT, test_add_with_const_broadcast) {
+  std::vector<int32_t> const_data0 = {1, 2, 3, 4, 5, 6};
+  std::vector<int64_t> const_dim0 = {2, 3};
+  auto const0 = EsCreateConstInt32(graph_, const_data0.data(), const_dim0.data(), const_dim0.size());
+  std::vector<int32_t> const_data1 = {10, 20, 30};
+  std::vector<int64_t> const_dim1 = {3};
+  auto const1 = EsCreateConstInt32(graph_, const_data1.data(), const_dim1.data(), const_dim1.size());
+  auto add = EsAdd(const0, const1);
+  ASSERT_EQ(EsSetGraphOutput(add, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto add_node = cg->FindFirstNodeMatchType(ADD);
+  ASSERT_NE(add_node, nullptr);
+  auto op_desc = add_node->GetOpDesc();
+  op_desc->MutableInputDesc(0)->SetShape(GeShape({2, 3}));
+  op_desc->MutableInputDesc(1)->SetShape(GeShape({3}));
+  std::vector<Expression> expect_symbolic_value = {
+      Symbol(11), Symbol(22), Symbol(33), Symbol(14), Symbol(25), Symbol(36)};
+  std::vector<Expression> expect_symbolic_shape = {Symbol(2), Symbol(3)};
+  ExpectNodeInfo expect_node(ADD, expect_symbolic_shape, {}, {}, expect_symbolic_value);
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+//
+// ┌────────┐  (0,0)   
+// │const_0 │ ────────────
+// └────────┘             |
+// ┌────────┐  (0,1)   ┌──────────┐ (0,0)    ┌─────────────┐
+// │const_1 │ ───────> │   Add    │ ───────> │ Node_Output │
+// └────────┘          └──────────┘          └─────────────┘
+// const0: [3] values=[1,2,3], const1: [1] values=[10]
+// broadcast output: [3] values=[11,12,13]
+TEST_F(SymbolicShapeComputeUT, test_add_with_scalar_broadcast) {
+  std::vector<int32_t> const_data0 = {1, 2, 3};
+  std::vector<int64_t> const_dim0 = {3};
+  auto const0 = EsCreateConstInt32(graph_, const_data0.data(), const_dim0.data(), const_dim0.size());
+  auto const1 = EsCreateScalarInt32(graph_, 10);
+  auto add = EsAdd(const0, const1);
+  ASSERT_EQ(EsSetGraphOutput(add, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto add_node = cg->FindFirstNodeMatchType(ADD);
+  ASSERT_NE(add_node, nullptr);
+  auto op_desc = add_node->GetOpDesc();
+  op_desc->MutableInputDesc(0)->SetShape(GeShape({3}));
+  op_desc->MutableInputDesc(1)->SetShape(GeShape());
+  std::vector<Expression> expect_symbolic_value = {Symbol(11), Symbol(12), Symbol(13)};
+  std::vector<Expression> expect_symbolic_shape = {Symbol(3)};
+  ExpectNodeInfo expect_node(ADD, expect_symbolic_shape, {}, {}, expect_symbolic_value);
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+//
+// ┌────────┐  (0,0)   
+// │const_0 │ ────────────
+// └────────┘             |
+// ┌────────┐  (0,1)   ┌──────────┐ (0,0)    ┌─────────────┐
+// │const_1 │ ───────> │  Gather  │ ───────> │ Node_Output │
+// └────────┘          └──────────┘          └─────────────┘
+// param: [3, 2] values=[0,1,2,3,4,5], indices: [2] values=[0,2], axis=0, batch_dims=0
+// output: [2, 2] values=[0,1,4,5]
+TEST_F(SymbolicShapeComputeUT, test_gather_const_hostcompute) {
+  std::vector<int32_t> param_const_data = {0, 1, 2, 3, 4, 5};
+  std::vector<int64_t> param_const_dim = {3, 2};
+  auto param_const = EsCreateConstInt32(graph_, param_const_data.data(),
+      param_const_dim.data(), param_const_dim.size());
+  std::vector<int32_t> indice_const_data = {0, 2};
+  std::vector<int64_t> indice_const_dim = {2};
+  auto indice_const = EsCreateConstInt32(graph_, indice_const_data.data(),
+      indice_const_dim.data(), indice_const_dim.size());
+  auto gather = EsGather(param_const, indice_const, true, 0, false, false);
+  ASSERT_EQ(EsSetGraphOutput(gather, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto gather_node = cg->FindFirstNodeMatchType(GATHER);
+  ASSERT_NE(gather_node, nullptr);
+  auto op_desc = gather_node->GetOpDesc();
+  std::vector<Expression> expect_symbolic_value = {Symbol(0), Symbol(1), Symbol(4), Symbol(5)};
+  std::vector<Expression> expect_symbolic_shape = {Symbol(2), Symbol(2)};
+  ExpectNodeInfo expect_node(GATHER, expect_symbolic_shape, {}, {}, expect_symbolic_value);
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
+}
+
+//
+// ┌────────┐  (0,0)   
+// │const_0 │ ────────────
+// └────────┘             |
+// ┌────────┐  (0,1)   ┌──────────┐ (0,0)    ┌─────────────┐
+// │const_1 │ ───────> │  Gather  │ ───────> │ Node_Output │
+// └────────┘          └──────────┘          └─────────────┘
+// param: [2, 3] values=[0,1,2,3,4,5], indices: [2] values=[1,2], axis=0, batch_dims=0
+// output: [2, 3] values=[3,4,5, 6,7,8] -> wait, param is [2,3], indices=[1,2] but 2 is out of range
+// Let me use indices=[0,1] instead
+// param: [2, 3] values=[0,1,2,3,4,5], indices: [2] values=[0,1], axis=0, batch_dims=0
+// output: [2, 3] values=[0,1,2,3,4,5]
+TEST_F(SymbolicShapeComputeUT, test_gather_const_hostcompute_full) {
+  std::vector<int32_t> param_const_data = {0, 1, 2, 3, 4, 5};
+  std::vector<int64_t> param_const_dim = {2, 3};
+  auto param_const = EsCreateConstInt32(graph_, param_const_data.data(),
+      param_const_dim.data(), param_const_dim.size());
+  std::vector<int32_t> indice_const_data = {1, 0};
+  std::vector<int64_t> indice_const_dim = {2};
+  auto indice_const = EsCreateConstInt32(graph_, indice_const_data.data(),
+      indice_const_dim.data(), indice_const_dim.size());
+  auto gather = EsGather(param_const, indice_const, true, 0, false, false);
+  ASSERT_EQ(EsSetGraphOutput(gather, 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto gather_node = cg->FindFirstNodeMatchType(GATHER);
+  ASSERT_NE(gather_node, nullptr);
+  auto op_desc = gather_node->GetOpDesc();
+  std::vector<Expression> expect_symbolic_value = {Symbol(3), Symbol(4), Symbol(5), Symbol(0), Symbol(1), Symbol(2)};
+  std::vector<Expression> expect_symbolic_shape = {Symbol(2), Symbol(3)};
+  ExpectNodeInfo expect_node(GATHER, expect_symbolic_shape, {}, {}, expect_symbolic_value);
+  std::vector<ExpectNodeInfo> expect_node_vec;
+  expect_node_vec.push_back(expect_node);
+  ASSERT_EQ(RunSymbolInferenceTest(cg, expect_node_vec, {}), SUCCESS);
 }
 }  // namespace ge

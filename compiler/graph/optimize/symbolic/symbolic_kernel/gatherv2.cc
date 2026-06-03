@@ -215,4 +215,58 @@ static graphStatus GatherV2SymbolicKernelCompute(gert::InferSymbolComputeContext
   return SUCCESS;
 }
 REGISTER_SYMBOLIC_KERNEL(GatherV2, GatherV2SymbolicKernelCompute);
+
+namespace {
+constexpr size_t kGatherBatchDimAttrIndex = 1UL;
+
+graphStatus GetGatherAxis(gert::InferSymbolComputeContext *context, int64_t &axis) {
+  axis = 0L;
+  return GRAPH_SUCCESS;
+}
+}  // namespace
+
+static graphStatus GatherSymbolicKernelCompute(gert::InferSymbolComputeContext *context) {
+  GE_ASSERT_NOTNULL(context);
+  GELOGD("Gather Symbolic Kernel in, node %s[%s].", context->GetNodeName(), context->GetNodeType());
+  std::vector<int64_t> param_dims;
+  std::vector<ge::Expression> param_values;
+  auto ret = GetInputDimsAndValue(context, kParamIndex, param_dims, param_values);
+  if (ret != GRAPH_SUCCESS) {
+    return ret;
+  }
+  std::vector<int64_t> indice_dims;
+  std::vector<ge::Expression> indice_symbol_values;
+  ret = GetInputDimsAndValue(context, kIndiceIndex, indice_dims, indice_symbol_values);
+  if (ret != GRAPH_SUCCESS) {
+    return ret;
+  }
+  std::vector<int64_t> indice_values;
+  ret = GetIndicesValue(context, indice_symbol_values, indice_values);
+  if (ret != GRAPH_SUCCESS) {
+    return ret;
+  }
+  int64_t axis = 0L;
+  GE_ASSERT_SUCCESS(GetGatherAxis(context, axis));
+  int64_t batch_dims = 0L;
+  auto attrs = context->GetAttrs();
+  if (attrs != nullptr && attrs->GetAttrNum() > kGatherBatchDimAttrIndex) {
+    auto batch_dims_attr = attrs->GetAttrPointer<int64_t>(kGatherBatchDimAttrIndex);
+    if (batch_dims_attr != nullptr) {
+      batch_dims = *batch_dims_attr;
+    }
+  }
+  GE_ASSERT_SUCCESS(NormalizeInput(context, indice_dims, param_dims, axis, batch_dims));
+  auto symbolic_tensor = context->GetOutputSymbolTensor(kOutputIndex);
+  GE_ASSERT_NOTNULL(symbolic_tensor);
+  GE_ASSERT_SUCCESS(CalOutputSymbolShape(context, param_dims, indice_dims, axis,
+      batch_dims, symbolic_tensor->MutableOriginSymbolShape()));
+  auto output_symbol_values = symbolic_tensor->MutableSymbolicValue();
+  GE_ASSERT_NOTNULL(output_symbol_values);
+  GE_ASSERT_SUCCESS(CalOutputSymbolValue(context, param_dims, param_values,
+      indice_values, axis, batch_dims, *output_symbol_values));
+  GELOGD("%s[%s] kernel success, %s", context->GetNodeName(), context->GetNodeType(),
+      SymbolicInferUtil::DumpSymbolTensor(*symbolic_tensor).c_str());
+  return SUCCESS;
+}
+REGISTER_SYMBOLIC_KERNEL(Gather, GatherSymbolicKernelCompute);
 }  // namespace ge
