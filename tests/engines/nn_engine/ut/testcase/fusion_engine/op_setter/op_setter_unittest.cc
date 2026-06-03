@@ -39,20 +39,26 @@ protected:
   shared_ptr<fe::FEOpsKernelInfoStore> fe_ops_kernel_info_store_ptr_;
   void SetUp()
   {
+    FE_LOGE("UTEST_OP_SETTER::SetUp start, GetCodeDir()=%s", GetCodeDir().c_str());
     std::map<std::string, std::string> options;
     fe_ops_kernel_info_store_ptr_ = make_shared<fe::FEOpsKernelInfoStore>();
+    FE_LOGE("UTEST_OP_SETTER::SetUp after make_shared");
     FEOpsStoreInfo tbe_custom {
             6,
             "tbe-custom",
             EN_IMPL_HW_TBE,
             GetCodeDir() + "/tests/engines/nn_engine/ut/testcase/fusion_engine/ops_kernel_store/fe_config/tbe_slice_op_info/slice_success",
             ""};
+    FE_LOGE("UTEST_OP_SETTER::SetUp tbe_custom cfg_file_path=%s", tbe_custom.cfg_file_path.c_str());
     vector<FEOpsStoreInfo> store_info;
     store_info.emplace_back(tbe_custom);
     Configuration::Instance(fe::AI_CORE_NAME).ops_store_info_vector_ = (store_info);
+    FE_LOGE("UTEST_OP_SETTER::SetUp after set ops_store_info_vector_");
     OpsKernelManager::Instance(AI_CORE_NAME).Finalize();
+    FE_LOGE("UTEST_OP_SETTER::SetUp after Finalize, calling Initialize");
 
     fe_ops_kernel_info_store_ptr_->Initialize(options);
+    FE_LOGE("UTEST_OP_SETTER::SetUp end");
   }
 
   void TearDown() {}
@@ -231,15 +237,23 @@ TEST_F(UTEST_OP_SETTER, multi_set_op_info_success) {
 }
 
 TEST_F(UTEST_OP_SETTER, set_op_impl_failed) {
+  FE_LOGE("set_op_impl_failed: start");
   ComputeGraphPtr graph = std::make_shared<ComputeGraph>("op_setter_test");
+  FE_LOGE("set_op_impl_failed: graph created, graph=%p", graph.get());
   CreateOneInvalidOpGraph(graph);
+  FE_LOGE("set_op_impl_failed: CreateOneInvalidOpGraph done");
   OpSetterPtr op_setter_ptr = std::make_shared<OpSetter>(AI_CORE_NAME);
+  FE_LOGE("set_op_impl_failed: op_setter_ptr=%p", op_setter_ptr.get());
+  FE_LOGE("set_op_impl_failed: calling SetOpImplMode");
   op_setter_ptr->SetOpImplMode(*graph.get());
+  FE_LOGE("set_op_impl_failed: SetOpImplMode done");
   for (auto node : graph->GetDirectNode()) {
+    FE_LOGE("set_op_impl_failed: node=%p, type=%s", node.get(), node->GetType().c_str());
     int64_t op_impl_mode = 0;
     EXPECT_EQ(ge::AttrUtils::GetInt(node->GetOpDesc(), OP_IMPL_MODE_ENUM, op_impl_mode), false);
     EXPECT_EQ(op_impl_mode, 0);
   }
+  FE_LOGE("set_op_impl_failed: end");
 }
 
 TEST_F(UTEST_OP_SETTER, set_op_impl_succ) {
