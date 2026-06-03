@@ -27,7 +27,12 @@ class CoreNumValidateUT : public testing::Test {
     platform_info_.soc_info.vector_core_cnt = 16;
   }
 
-  void TearDown() {}
+  void TearDown() {
+    // 统一清理 thread-local 选项，消除跨用例 SOC_VERSION 污染隐患（GetOption 查 graph/session/global）。
+    GetThreadLocalContext().SetGlobalOption({});
+    GetThreadLocalContext().SetSessionOption({});
+    GetThreadLocalContext().SetGraphOption({});
+  }
 
   fe::PlatformInfo platform_info_;
 };
@@ -42,6 +47,19 @@ TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_NullOpDesc_ReturnsError) {
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_NoAttrs_ReturnsSuccess) {
   auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
   EXPECT_EQ(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_SUCCESS);
+}
+
+// 属性存在但类型非 string（如 int），GetStr 失败 -> "It is not string." 分支。
+TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_AiCoreNumNotString_ReturnsError) {
+  auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
+  (void)ge::AttrUtils::SetInt(op_desc, kAiCoreNumOp, 16);
+  EXPECT_NE(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_SUCCESS);
+}
+
+TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_VectorCoreNumNotString_ReturnsError) {
+  auto op_desc = std::make_shared<OpDesc>("test_op", "Relu");
+  (void)ge::AttrUtils::SetInt(op_desc, kVectorCoreNumOp, 8);
+  EXPECT_NE(CoreNumUtils::ValidateCoreNumWithOpDesc(platform_info_, op_desc), GRAPH_SUCCESS);
 }
 
 TEST_F(CoreNumValidateUT, ValidateCoreNumWithOpDesc_ValidAiCoreNum_ReturnsSuccess) {

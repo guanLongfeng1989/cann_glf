@@ -81,7 +81,7 @@ graphStatus CoreNumUtils::ParseAndValidateCoreNum(const std::string &param_name,
 
   if (parsed_value < min_value || parsed_value > max_value) {
     return ReportParamError(param_name, param_value_str,
-                            "It is out of range, value must be in range (" + std::to_string(min_value) + ", " +
+                            "It is out of range, value must be in range [" + std::to_string(min_value) + ", " +
                                 std::to_string(max_value) + "].");
   }
 
@@ -105,7 +105,7 @@ graphStatus CoreNumUtils::ValidateCoreNumWithOpDesc(const fe::PlatformInfo &plat
   std::string aicore_num_str;
   if (op_desc->HasAttr(kAiCoreNumOp)) {
     if (!ge::AttrUtils::GetStr(op_desc, kAiCoreNumOp, aicore_num_str)) {
-      return ReportParamError(kAiCoreNumOp, "", "It is not string.");
+      return ReportParamError(kAiCoreNumOp, "<non-string>", "It is not string.");
     }
     GELOGD("Validate %s for op[%s], value: %s, platform ai_core_cnt: %d.", kAiCoreNumOp.c_str(),
            op_desc->GetName().c_str(), aicore_num_str.c_str(), static_cast<int32_t>(platform_info.soc_info.ai_core_cnt));
@@ -117,7 +117,7 @@ graphStatus CoreNumUtils::ValidateCoreNumWithOpDesc(const fe::PlatformInfo &plat
   std::string vector_core_num_str;
   if (op_desc->HasAttr(kVectorCoreNumOp)) {
     if (!ge::AttrUtils::GetStr(op_desc, kVectorCoreNumOp, vector_core_num_str)) {
-      return ReportParamError(kVectorCoreNumOp, "", "It is not string.");
+      return ReportParamError(kVectorCoreNumOp, "<non-string>", "It is not string.");
     }
     GELOGD("Validate %s for op[%s], value: %s, platform vector_core_cnt: %d.", kVectorCoreNumOp.c_str(),
            op_desc->GetName().c_str(), vector_core_num_str.c_str(),
@@ -148,8 +148,8 @@ graphStatus CoreNumUtils::ValidateCoreNumWithGraph(const ge::ComputeGraphPtr &co
       std::string soc_version;
       if ((GetThreadLocalContext().GetOption(ge::SOC_VERSION, soc_version) != GRAPH_SUCCESS) || soc_version.empty()) {
         // 用户在算子上声明了核数属性，却未提供 SOC_VERSION，无法获取平台核数进行校验，属于用户配置错误，
-        // 上报外部错误码（而非内部 E19999）。
-        return ReportParamError(ge::SOC_VERSION, soc_version,
+        // 上报外部错误码（而非内部 E19999）。value 以占位符表达"未设置"，避免日志渲染成空白。
+        return ReportParamError(ge::SOC_VERSION, "<unset>",
                                 "SOC_VERSION must be set when an operator declares the " + kAiCoreNumOp + " or " +
                                     kVectorCoreNumOp + " attribute.");
       }
