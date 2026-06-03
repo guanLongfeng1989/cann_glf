@@ -2095,23 +2095,6 @@ aclmdlRI Om2Model::GetRtModelHandle() {
 
 aclError Om2Model::Load() {
   dev_ext_info_mem_ptrs_.resize(0);
-<<<<<<< HEAD
-  // ============================= add1 ===============================
-  std::vector<int64_t> op2_input0_shape = {1, 1, 224, 224};
-  Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input0_shape);
-  std::vector<int64_t> op2_input1_shape = {1, 1, 224, 224};
-  Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input1_shape);
-  std::vector<int64_t> op2_output0_shape = {1, 1, 224, 224};
-  Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
-  auto op2_ws0 = GET_ADDR(total_dev_mem_ptr_, 0);
-  LaunchKernelCfgHolder op2_cfg_holder;
-  AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
-  const Om2L0ArgSlotInfo op2_l0_arg_slots[] = {{OM2_L0_ARG_INPUT, 0U, 0U, 0UL, 0U, 0U, 0U}, {OM2_L0_ARG_INPUT, 0U, 8U, 0UL, 1U, 0U, 0U}, {OM2_L0_ARG_OUTPUT, 0U, 16U, 0UL, 2U, 0U, 0U}, {OM2_L0_ARG_WORKSPACE, 0U, 24U, 0UL, 0U, 0U, 0U}};
-  const Om2L0TaskRawInfo op2_l0_info = {1U, 0U, 4UL, op2_l0_arg_slots};
-  OM2_CHK_STATUS(ReportOm2TaskPreprocess("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 0U}, {&op2_input1, 8U}}, {{&op2_output0, 16U}}, {PtrToU64(op2_ws0)}, {64U}, 0U, stream_list_[0], &op2_l0_info, model_id_, instance_handle_));
-  OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_input0, op2_input1, op2_output0, op2_ws0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
-  OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 0U}, {&op2_input1, 8U}}, {{&op2_output0, 16U}}, {PtrToU64(op2_ws0)}, {64U}, 0U, stream_list_[0], model_id_, instance_handle_));
-=======
 {
     // ============================= add1 ===============================
     static constexpr int64_t op2_input0_shape[] = {1, 1, 224, 224};
@@ -2129,7 +2112,7 @@ aclError Om2Model::Load() {
     const uint64_t op2_report_workspace_addrs[] = {PtrToU64(op2_ws0)};
     const uint64_t op2_report_workspace_sizes[] = {64U};
     OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, op2_report_inputs, 2UL, op2_report_outputs, 1U, op2_report_workspace_addrs, op2_report_workspace_sizes, 1U, 0U, stream_list_[0], model_id_, instance_handle_));
->>>>>>> 1dd2a1d9 (compile time optimize)
+}
 
   }
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
@@ -2816,31 +2799,6 @@ aclmdlRI Om2Model::GetRtModelHandle() {
 
 aclError Om2Model::Load() {
   dev_ext_info_mem_ptrs_.resize(0);
-<<<<<<< HEAD
-  // ============================= add1 ===============================
-  auto op2_io_desc0 = args_table_.GetDevArgAddr(24);
-  OM2_CHK_NOTNULL(op2_io_desc0);
-  auto op2_io_desc1 = args_table_.GetDevArgAddr(80);
-  OM2_CHK_NOTNULL(op2_io_desc1);
-  auto op2_io_desc2 = args_table_.GetDevArgAddr(136);
-  OM2_CHK_NOTNULL(op2_io_desc2);
-  std::vector<int64_t> op2_shape_info0 = {48, 4294967300, 1, 1, 224, 224};
-  std::vector<int64_t> op2_input0_shape = {1, 1, 224, 224};
-  Om2Tensor op2_input0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input0_shape);
-  std::vector<int64_t> op2_shape_info1 = {48, 4294967300, 1, 1, 224, 224};
-  std::vector<int64_t> op2_input1_shape = {1, 1, 224, 224};
-  Om2Tensor op2_input1 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_input1_shape);
-  std::vector<int64_t> op2_shape_info2 = {48, 4294967300, 1, 1, 224, 224};
-  std::vector<int64_t> op2_output0_shape = {1, 1, 224, 224};
-  Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 1024), 200704UL, 1, 0, op2_output0_shape);
-  LaunchKernelCfgHolder op2_cfg_holder;
-  AssembleLaunchConfig(op2_cfg_holder, {0U, ACL_RT_ENGINE_TYPE_AIC, 0U, false, GetIsDataDump("add1", model_id_, instance_handle_), 0U, 0U});
-  const Om2L0ArgSlotInfo op2_l0_arg_slots[] = {{OM2_L0_ARG_LEVEL1_DESC, 0U, 0U, 0UL, 0U, 0U, 24U}, {OM2_L0_ARG_LEVEL1_DESC, 0U, 8U, 0UL, 0U, 0U, 80U}, {OM2_L0_ARG_LEVEL1_DESC, 0U, 16U, 0UL, 0U, 0U, 136U}, {OM2_L0_ARG_SHAPE_INFO, 0U, 24U, 6UL, 0U, 0U, 0U}, {OM2_L0_ARG_INPUT, 0U, 72U, 0UL, 9U, 0U, 0U}, {OM2_L0_ARG_SHAPE_INFO, 0U, 80U, 6UL, 0U, 0U, 0U}, {OM2_L0_ARG_INPUT, 0U, 128U, 0UL, 16U, 0U, 0U}, {OM2_L0_ARG_SHAPE_INFO, 0U, 136U, 6UL, 0U, 0U, 0U}, {OM2_L0_ARG_OUTPUT, 0U, 184U, 0UL, 23U, 0U, 0U}};
-  const Om2L0TaskRawInfo op2_l0_info = {1U, 0U, 9UL, op2_l0_arg_slots};
-  OM2_CHK_STATUS(ReportOm2TaskPreprocess("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 72U}, {&op2_input1, 128U}}, {{&op2_output0, 184U}}, {}, {}, 0U, stream_list_[0], &op2_l0_info, model_id_, instance_handle_));
-  OM2_CHK_STATUS(KernelTaskDistribute(FlattenHostArgs(op2_io_desc0, op2_io_desc1, op2_io_desc2, op2_shape_info0, op2_input0, op2_shape_info1, op2_input1, op2_shape_info2, op2_output0), args_table_.GetArgsInfo(0), func_handles_[0], 8, stream_list_[0], &op2_cfg_holder.cfg));
-  OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, {{&op2_input0, 72U}, {&op2_input1, 128U}}, {{&op2_output0, 184U}}, {}, {}, 0U, stream_list_[0], model_id_, instance_handle_));
-=======
 {
     // ============================= add1 ===============================
     auto op2_io_desc0 = args_table_.GetDevArgAddr(24);
@@ -2864,7 +2822,7 @@ aclError Om2Model::Load() {
     const Om2TaskIoEntry op2_report_inputs[] = {{&op2_input0, 72U}, {&op2_input1, 128U}};
     const Om2TaskIoEntry op2_report_outputs[] = {{&op2_output0, 184U}};
     OM2_CHK_STATUS(ReportLaunchedOm2Task("add1", "Add", 2U, reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), args_table_.GetArgsInfo(0)->size, op2_report_inputs, 2UL, op2_report_outputs, 1U, nullptr, nullptr, 0U, 0U, stream_list_[0], model_id_, instance_handle_));
->>>>>>> 1dd2a1d9 (compile time optimize)
+}
 
   }
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
