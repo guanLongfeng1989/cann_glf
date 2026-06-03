@@ -368,18 +368,33 @@ graphStatus GetValueFromInputConstData(const gert::InferSymbolShapeContext *cont
   return SUCCESS;
 }
 
+// 与 GetValueFromInputConstData 区别：允许变量符号，用于 hint value 等场景
+graphStatus GetValueFromInputData(const gert::InferSymbolShapeContext *context, const size_t index,
+                                  std::vector<Expression> &dims) {
+  GE_ASSERT_NOTNULL(context);
+  const auto input_tensor = context->GetInputSymbolTensor(index);
+  GE_UNSUPPORTED_IF_NULL(input_tensor);
+  const auto symbols = input_tensor->GetSymbolicValue();
+  if (symbols == nullptr) {
+    GELOGW("Symbolic infer shape unsupported, reason: get symbolic value failed, node %s[%s].", context->GetNodeName(),
+           context->GetNodeType());
+    return UNSUPPORTED;
+  }
+  for (const auto &symbol : *symbols) {
+    int64_t dim = 0L;
+    dims.emplace_back(symbol.GetConstValue(dim) ? Symbol(dim) : symbol);
+  }
+  return SUCCESS;
+}
+
 Status GetStridedSliceIndexInput(const gert::InferSymbolShapeContext *context, StrdedSliceIndexInputs &index_input,
                                  size_t stride_index, bool is_stride_optional = false) {
-  auto ret = GetValueFromInputConstData(context, kStartInputIndex, index_input.start_indexes);
-  if (ret != SUCCESS) {
-    return ret;
-  }
-  ret = GetValueFromInputConstData(context, kEndInputIndex, index_input.end_indexes);
-  if (ret != SUCCESS) {
-    return ret;
-  }
+  auto ret = GetValueFromInputData(context, kStartInputIndex, index_input.start_indexes);
+  if (ret != SUCCESS) { return ret; }
+  ret = GetValueFromInputData(context, kEndInputIndex, index_input.end_indexes);
+  if (ret != SUCCESS) { return ret; }
   return (is_stride_optional && context->GetInputSymbolTensor(stride_index) == nullptr) ?
-    SUCCESS : GetValueFromInputConstData(context, stride_index, index_input.strides_indexes);
+    SUCCESS : GetValueFromInputData(context, stride_index, index_input.strides_indexes);
 }
 
 Status ConstructAxis(const gert::InferSymbolShapeContext *context, int64_t input_dim_num, std::vector<int64_t> &axes) {
@@ -409,9 +424,9 @@ Status ConstructBeginList(const gert::InferSymbolShapeContext *context, const st
                           const std::vector<int64_t> &axes, std::vector<Expression> &start_indexes) {
   start_indexes.resize(x_dims.size(), Symbol(0));
   std::vector<Expression> begin_values;
-  const graphStatus ret = GetValueFromInputConstData(context, kStartInputIndex, begin_values);
+  const graphStatus ret = GetValueFromInputData(context, kStartInputIndex, begin_values);
   if (ret != SUCCESS) {
-    GELOGI("Begin list is not const for node %s, error code %u.", context->GetNodeName(), static_cast<uint32_t>(ret));
+    GELOGI("Begin list is not available for node %s, error code %u.", context->GetNodeName(), static_cast<uint32_t>(ret));
     return ret;
   }
   for (size_t i = 0UL; i < axes.size() && i < x_dims.size(); ++i) {
@@ -428,9 +443,9 @@ Status ConstructEndList(const gert::InferSymbolShapeContext *context, const std:
     end_indexes.push_back(x_dims[i]);
   }
   std::vector<Expression> end_values;
-  const graphStatus ret = GetValueFromInputConstData(context, kEndInputIndex, end_values);
+  const graphStatus ret = GetValueFromInputData(context, kEndInputIndex, end_values);
   if (ret != SUCCESS) {
-    GELOGI("End list is not const for node %s, error code %u.", context->GetNodeName(), static_cast<uint32_t>(ret));
+    GELOGI("End list is not available for node %s, error code %u.", context->GetNodeName(), static_cast<uint32_t>(ret));
     return ret;
   }
   for (size_t i = 0UL; i < axes.size() && i < x_dims.size(); i++) {
@@ -450,7 +465,7 @@ Status ConstructStrideList(const gert::InferSymbolShapeContext *context, const s
   }
 
   std::vector<Expression> stride_values;
-  if (GetValueFromInputConstData(context, kStridesV2InputIndex, stride_values) != SUCCESS) {
+  if (GetValueFromInputData(context, kStridesV2InputIndex, stride_values) != SUCCESS) {
     GELOGW("Failed to get const stride values for node %s.", context->GetNodeName());
     return UNSUPPORTED;
   }

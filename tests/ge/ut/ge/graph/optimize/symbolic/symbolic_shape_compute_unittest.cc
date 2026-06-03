@@ -1417,8 +1417,9 @@ TEST_F(SymbolicShapeComputeUT, test_stridedslice_symbols_value_format_invalid) {
   auto op_desc = strided_slice_node->GetOpDesc();
   SymbolicShapeInference ssi;
   ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
+  // V1 现在也支持变量符号，不再返回 UNSUPPORTED
   auto attr = op_desc->GetOutputDesc(0).template GetAttrsGroup<SymbolicDescAttr>();
-  ASSERT_EQ(attr, nullptr);
+  ASSERT_NE(attr, nullptr);
 }
 
 TEST_F(SymbolicShapeComputeUT, test_stridedsliced_with_symbols_value) {
