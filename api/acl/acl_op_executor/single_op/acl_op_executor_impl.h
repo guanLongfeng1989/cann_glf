@@ -11,8 +11,8 @@
 #ifndef ACL_OP_EXECUTOR_SRC_SINGLE_OP_ACL_OP_EXECUTOR_IMPL_H_
 #define ACL_OP_EXECUTOR_SRC_SINGLE_OP_ACL_OP_EXECUTOR_IMPL_H_
 
-#include "acl_base.h"
-#include "acl_rt.h"
+#include "acl/acl_base.h"
+#include "acl/acl_rt.h"
 #include "acl/acl_op.h"
 
 #ifdef __cplusplus

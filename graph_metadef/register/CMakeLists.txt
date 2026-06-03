@@ -211,6 +211,7 @@ target_link_libraries(register_static PRIVATE
 
 target_link_libraries(register_static PRIVATE
         ascend_protobuf_static
+        error_manager_headers
         )
 
 set_target_properties(register_static PROPERTIES
@@ -258,6 +259,8 @@ target_link_libraries(op_tiling_o2 PRIVATE
     slog_headers
     mmpa_headers
     metadef_headers
+    error_manager_headers
+    runtime_headers
     ascend_protobuf
     json
     c_sec
@@ -353,6 +356,7 @@ target_link_libraries(stub_register
         slog_headers
         msprof_headers
         runtime_headers
+        error_manager_headers
         c_sec_headers
         ascend_protobuf
         c_sec

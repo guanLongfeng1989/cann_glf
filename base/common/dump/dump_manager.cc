@@ -18,7 +18,7 @@
 #include "mmpa/mmpa_api.h"
 #include "adump_api.h"
 #include "adump_pub.h"
-#include "acl_dump.h"
+#include "acl/acl_dump.h"
 #include "common/checker.h"
 #include <regex>
 #include "base/err_msg.h"

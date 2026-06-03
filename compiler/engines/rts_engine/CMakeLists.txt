@@ -156,6 +156,7 @@ target_link_libraries(rts_engine_atc PRIVATE
     $<BUILD_INTERFACE:tsch_headers>
     $<BUILD_INTERFACE:runtime_headers>
     $<BUILD_INTERFACE:cce_headers>
+    $<BUILD_INTERFACE:error_manager_headers>
     $<BUILD_INTERFACE:atrace_headers>
     -Wl,--no-as-needed
     ascend_protobuf
