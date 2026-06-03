@@ -316,6 +316,7 @@ build_air()
   cd "${BUILD_PATH}"
   cmake -D BUILD_OPEN_PROJECT=True \
         -D ENABLE_OPEN_SRC=True \
+        -D ENABLE_TEST=True \
         -D ENABLE_LLT_COV=${ENABLE_LLT_COV} \
         -D ENGINE_DT=${ENGINE_DT} \
         -D ENABLE_FE_LLT=${ENABLE_FE_LLT} \
@@ -383,7 +384,21 @@ run_llt_with_cov()
         export LD_PRELOAD=${USE_ASAN}:/usr/lib/x86_64-linux-gnu/libstdc++.so.6
         export ASAN_OPTIONS=detect_leaks=0
       fi
-      ./$AIRDIR/build/tests/engines/nn_engine/ut/fe_ut
+      echo "---------------- Begin to run split fe ut tests in parallel ----------------"
+      CTEST_PARALLEL=4
+      if [ "X$ENABLE_ASAN" != "Xtrue" ]; then
+        CTEST_PARALLEL=8
+      fi
+      echo "ctest parallel: ${CTEST_PARALLEL} (ASAN=${ENABLE_ASAN})"
+      ctest --verbose -j ${CTEST_PARALLEL} -L ut -L fe \
+            --test-dir ${BASEPATH}/build/tests/engines/nn_engine/ut \
+            --output-log ${BASEPATH}/build/tests/engines/nn_engine/ut/ctest_fe_split.log \
+            --no-tests=error
+      if [[ "$?" -ne 0 ]]; then
+          echo "!!! FE UT FAILED, PLEASE CHECK YOUR CHANGES !!!"
+          exit 1
+      fi
+      echo "---------------- Finish all split fe ut tests ----------------"
       if [ "X$ENABLE_ASAN" = "Xtrue" ];then
         unset LD_PRELOAD
         unset ASAN_OPTIONS
