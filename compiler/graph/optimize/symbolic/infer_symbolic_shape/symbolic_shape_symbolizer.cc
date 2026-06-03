@@ -26,7 +26,6 @@
 #include "graph/optimize/symbolic/shape_env_guarder.h"
 #include "graph/symbolizer/guard_dfx_context.h"
 #include "graph/debug/ge_attr_define.h"
-#include "graph/ge_context.h"
 #include "base/registry/op_impl_space_registry_v2.h"
 
 namespace ge {
@@ -76,8 +75,6 @@ std::map<ge::DataType, std::string> kGeDType2CppDtype = {
     {ge::DT_UINT32, "uint32_t"},
     {ge::DT_UINT64, "uint64_t"},
 };
-
-constexpr int64_t kMaxSymbolicValueSize = 200;  // 符号化 value 最大元素数
 
 // 泛化value的类型，可扩展为：只泛化value、泛化value并且求和，泛化value并且求平均
 const char_t *const kSymbolizeValueType = "_symbolize_value_type";
@@ -189,36 +186,32 @@ Status SymbolizeInputValueForRepeat(const GeTensor &tensor, SymbolicDescAttr *at
   return GRAPH_SUCCESS;
 }
 
-// 为 data 输入的每个元素创建变量符号，用于值依赖算子的 shape 推导
+// 为 data 输入创建单个变量符号，用于值依赖算子的 shape 推导
 template <typename T>
-Status SymbolizeInputValue(const std::vector<int64_t> &hint_values, SymbolicDescAttr *attr,
+Status SymbolizeInputValue(int64_t hint_value, SymbolicDescAttr *attr,
                            ShapeEnvAttr *shape_env_attr, int32_t data_index, ge::DataType dtype) {
   GE_ASSERT_NOTNULL(attr);
   GE_ASSERT_NOTNULL(shape_env_attr);
-  if (hint_values.empty()) { return SUCCESS; }
+  auto symbol = shape_env_attr->CreateSymbol<T>(static_cast<T>(hint_value),
+                                                MakeShared<InputValueSource>(data_index, 0, dtype));
+  ASSERT_SYMBOL_EQ(symbol, Symbol(hint_value));
   auto symbolic_value = MakeUnique<std::vector<Expression>>();
   GE_ASSERT_NOTNULL(symbolic_value);
-  symbolic_value->reserve(hint_values.size());
-  for (size_t i = 0; i < hint_values.size(); i++) {
-    auto symbol = shape_env_attr->CreateSymbol<T>(static_cast<T>(hint_values[i]),
-                                                  MakeShared<InputValueSource>(data_index, i, dtype));
-    ASSERT_SYMBOL_EQ(symbol, Symbol(static_cast<int64_t>(hint_values[i])));
-    symbolic_value->emplace_back(symbol);
-  }
+  symbolic_value->emplace_back(symbol);
   attr->symbolic_tensor.SetSymbolicValue(std::move(symbolic_value));
-  GELOGI("Symbolize input value success for data index %d, element count %zu, %s",
-         data_index, hint_values.size(),
+  GELOGI("Symbolize input value success for data index %d, value %lld, %s",
+         data_index, hint_value,
          SymbolicInferUtil::VectorExpressionToStr(*attr->symbolic_tensor.GetSymbolicValue()).c_str());
   return SUCCESS;
 }
 
-Status SymbolizeInputValueDispatch(const std::vector<int64_t> &hint_values, SymbolicDescAttr *attr,
+Status SymbolizeInputValueDispatch(int64_t hint_value, SymbolicDescAttr *attr,
                                    ShapeEnvAttr *shape_env_attr, int32_t data_index, ge::DataType dtype) {
   switch (dtype) {
-    case DT_INT32: return SymbolizeInputValue<int32_t>(hint_values, attr, shape_env_attr, data_index, dtype);
-    case DT_INT64: return SymbolizeInputValue<int64_t>(hint_values, attr, shape_env_attr, data_index, dtype);
-    case DT_UINT32: return SymbolizeInputValue<uint32_t>(hint_values, attr, shape_env_attr, data_index, dtype);
-    case DT_UINT64: return SymbolizeInputValue<uint64_t>(hint_values, attr, shape_env_attr, data_index, dtype);
+    case DT_INT32: return SymbolizeInputValue<int32_t>(hint_value, attr, shape_env_attr, data_index, dtype);
+    case DT_INT64: return SymbolizeInputValue<int64_t>(hint_value, attr, shape_env_attr, data_index, dtype);
+    case DT_UINT32: return SymbolizeInputValue<uint32_t>(hint_value, attr, shape_env_attr, data_index, dtype);
+    case DT_UINT64: return SymbolizeInputValue<uint64_t>(hint_value, attr, shape_env_attr, data_index, dtype);
     default:
       GELOGE(ge::PARAM_INVALID, "symbolic value generalize not support data type %s",
              TypeUtils::DataTypeToSerialString(dtype).c_str());
@@ -368,74 +361,11 @@ Status SymbolizeShape(const DataSymbolizeInfo &info, const OpDesc *op_desc, Shap
   return SUCCESS;
 }
 
-// 解析 ge.inputHintShape 中 value hint 部分，格式: "0:[2,3]:[1,2,3,4,5,6];1:[4]"
-// 返回 map<data_index, vector<element_values>>
-Status ParseHintInputValue(std::map<int32_t, std::vector<int64_t>> &hint_values) {
-  std::string input_option;
-  (void)ge::GetContext().GetOption(INPUT_HINT_SHAPE, input_option);
-  if (input_option.empty()) {
-    return SUCCESS;
-  }
-  std::vector<std::string> input_option_strs = ge::StringUtils::Split(input_option, ';');
-  for (size_t i = 0U; i < input_option_strs.size(); i++) {
-    auto &input_option_local = StringUtils::Trim(input_option_strs[i]);
-    if (input_option_local.empty()) {
-      continue;
-    }
-    std::vector<std::string> index_and_shape_str = ge::StringUtils::Split(input_option_local, ':');
-    // 两段式 "0:[2,3]" — 无 value hint，跳过
-    if (index_and_shape_str.size() < 3U) {
-      continue;
-    }
-    // 三段式 "0:[2,3]:[1,2,3,4,5,6]" — 解析 value
-    int64_t index = -1;
-    if (ConvertToInt64(index_and_shape_str[0], index) != SUCCESS || index < 0) {
-      GELOGW("Parse hint value failed, invalid index: %s", index_and_shape_str[0].c_str());
-      continue;
-    }
-    // 解析第三段 value list "[1,2,3,4,5,6]"
-    std::string value_str = StringUtils::Trim(index_and_shape_str[2]);
-    // 去掉首尾的 '[' 和 ']'
-    if (value_str.size() >= 2U && value_str.front() == '[' && value_str.back() == ']') {
-      value_str = value_str.substr(1, value_str.size() - 2U);
-    }
-    std::vector<std::string> value_strs = ge::StringUtils::Split(value_str, ',');
-    std::vector<int64_t> values;
-    for (auto &vs : value_strs) {
-      StringUtils::Trim(vs);
-      const auto &trimmed = vs;
-      if (trimmed.empty()) {
-        continue;
-      }
-      int64_t val = 0;
-      if (ConvertToInt64(trimmed, val) != SUCCESS) {
-        GELOGW("Parse hint value failed, invalid value: %s", trimmed.c_str());
-        continue;
-      }
-      values.push_back(val);
-    }
-    if (!values.empty()) {
-      hint_values[static_cast<int32_t>(index)] = std::move(values);
-      GELOGI("Parsed hint values for data index %ld, count=%zu", index,
-             hint_values[static_cast<int32_t>(index)].size());
-    }
-  }
-  return SUCCESS;
-}
-
-Status SymbolizeRootGraph(const ComputeGraphPtr &graph, const std::vector<GeTensor> &graph_inputs,
-                          const std::map<int32_t, std::vector<int64_t>> &hint_values = {}) {
+Status SymbolizeRootGraph(const ComputeGraphPtr &graph, const std::vector<GeTensor> &graph_inputs) {
   std::vector<NodePtr> data_nodes;
   GE_ASSERT_SUCCESS(GetSupportSymbolizeInputDataNodes(graph, data_nodes, graph_inputs.size()));
   auto shape_env_attr = graph->GetAttrsGroup<ShapeEnvAttr>();
   GE_ASSERT_NOTNULL(shape_env_attr);
-  // 解析 hint value：调用方传入优先，否则从 option 解析
-  std::map<int32_t, std::vector<int64_t>> resolved_hint_values;
-  if (!hint_values.empty()) {
-    resolved_hint_values = hint_values;
-  } else {
-    (void)ParseHintInputValue(resolved_hint_values);
-  }
   for (auto &data_node : data_nodes) {
     auto op_desc = data_node->GetOpDescBarePtr();
     DataSymbolizeInfo info;
@@ -476,17 +406,11 @@ Status SymbolizeRootGraph(const ComputeGraphPtr &graph, const std::vector<GeTens
         GELOGI("Symbolize value sum for node %s[%s]", op_desc->GetNamePtr(), op_desc->GetTypePtr());
         GE_ASSERT_SUCCESS(SymbolizeInputValueForRepeat(tensor, symbolic_desc_attr, shape_env_attr, data_index));
       } else if (symbolize_value_type == static_cast<int64_t>(SYMBOLIZE_VALUE_TYPE_ONLY)) {
-        auto hint_iter = resolved_hint_values.find(data_index);
-        if (hint_iter == resolved_hint_values.end()) { continue; }
-        const auto &hint_vals = hint_iter->second;
-        if (static_cast<int64_t>(hint_vals.size()) > kMaxSymbolicValueSize) {
-          GELOGW("Data node %s hint value count %zu exceeds limit %lld, skip",
-                 op_desc->GetNamePtr(), hint_vals.size(), kMaxSymbolicValueSize);
-          continue;
-        }
-        GELOGI("Symbolize input value for data node %s[%s], data_index %d, element count %zu",
-               op_desc->GetNamePtr(), op_desc->GetTypePtr(), data_index, hint_vals.size());
-        GE_ASSERT_SUCCESS(SymbolizeInputValueDispatch(hint_vals, symbolic_desc_attr, shape_env_attr,
+        int64_t hint_value = 0L;
+        if (!ge::AttrUtils::GetInt(op_desc, "_hint_value", hint_value)) { continue; }
+        GELOGI("Symbolize input value for data node %s[%s], data_index %d",
+               op_desc->GetNamePtr(), op_desc->GetTypePtr(), data_index);
+        GE_ASSERT_SUCCESS(SymbolizeInputValueDispatch(hint_value, symbolic_desc_attr, shape_env_attr,
                                                        data_index, tensor.GetTensorDesc().GetDataType()));
       }
     }
@@ -542,8 +466,7 @@ std::string InputValueSource::GetSourceStr() const {
   }())";
 }
 
-Status SymbolicShapeSymbolizer::Symbolize(const ComputeGraphPtr &graph, const std::vector<GeTensor> &graph_inputs,
-                                          const std::map<int32_t, std::vector<int64_t>> &hint_values) {
+Status SymbolicShapeSymbolizer::Symbolize(const ComputeGraphPtr &graph, const std::vector<GeTensor> &graph_inputs) {
   GELOGD("Start symbolize graph: %s", graph->GetName().c_str());
   // 标记需要符号化value的data节点（Repeat → SUM；值依赖算子 → ONLY）
   MarkSymbolizeRepeatInputValue(graph);
@@ -554,7 +477,7 @@ Status SymbolicShapeSymbolizer::Symbolize(const ComputeGraphPtr &graph, const st
   auto shape_env_attr = graph->CreateAttrsGroup<ShapeEnvAttr>();
   GE_ASSERT_NOTNULL(shape_env_attr);
   ShapeEnvGuarder guarder(shape_env_attr);
-  GE_ASSERT_SUCCESS(SymbolizeRootGraph(graph, graph_inputs, hint_values));
+  GE_ASSERT_SUCCESS(SymbolizeRootGraph(graph, graph_inputs));
   GE_ASSERT_SUCCESS(SymbolizeMultiBatchSubGraph(graph));
 
   GELOGD("Graph: %s finish symbolize.", graph->GetName().c_str());
