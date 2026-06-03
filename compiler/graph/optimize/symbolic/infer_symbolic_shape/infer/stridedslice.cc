@@ -359,7 +359,10 @@ graphStatus GetValueFromInputData(const gert::InferSymbolShapeContext *context, 
   }
   for (const auto &symbol : *symbols) {
     int64_t dim = 0L;
-    dims.emplace_back(symbol.GetConstValue(dim) ? Symbol(dim) : symbol);
+    bool is_const = symbol.GetConstValue(dim);
+    dims.emplace_back(is_const ? Symbol(dim) : symbol);
+    GELOGE(ge::FAILED, "GetValueFromInputData: idx=%zu is_const=%d val=%s node=%s[%s]", index, is_const,
+           dims.back().Serialize().get(), context->GetNodeName(), context->GetNodeType());
   }
   return SUCCESS;
 }
@@ -408,7 +411,7 @@ Status ConstructBeginList(const gert::InferSymbolShapeContext *context, const st
   }
   for (size_t i = 0UL; i < axes.size() && i < x_dims.size(); ++i) {
     start_indexes[axes[i]] = begin_values[i];
-    GELOGD("Index %zu axe %lld begin %s", i, axes[i], begin_values[i].Serialize().get());
+    GELOGE(ge::FAILED, "ConstructBegin: idx %zu axe %lld value %s", i, axes[i], begin_values[i].Serialize().get());
   }
 
   return SUCCESS;
@@ -427,7 +430,7 @@ Status ConstructEndList(const gert::InferSymbolShapeContext *context, const std:
   }
   for (size_t i = 0UL; i < axes.size() && i < x_dims.size(); i++) {
     end_indexes[axes[i]] = end_values[i];
-    GELOGD("Index %zu axe %lld end %s", i, axes[i], end_values[i].Serialize().get());
+    GELOGE(ge::FAILED, "ConstructEnd: idx %zu axe %lld value %s", i, axes[i], end_values[i].Serialize().get());
   }
 
   return SUCCESS;
@@ -448,7 +451,7 @@ Status ConstructStrideList(const gert::InferSymbolShapeContext *context, const s
   }
   for (size_t i = 0UL; i < axes.size() && i < x_dims.size(); i++) {
     strides_indexes[axes[i]] = stride_values[i];
-    GELOGD("Index %zu axe %lld stride %s", i, axes[i], strides_indexes[i].Serialize().get());
+    GELOGE(ge::FAILED, "ConstructStride: idx %zu axe %lld value %s", i, axes[i], strides_indexes[i].Serialize().get());
   }
 
   return SUCCESS;

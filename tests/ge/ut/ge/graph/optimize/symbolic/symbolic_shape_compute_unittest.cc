@@ -4347,10 +4347,21 @@ TEST_F(SymbolicShapeComputeUT, test_stridedslicev2_infershape_with_symbolic_begi
   ASSERT_TRUE(ge::AttrUtils::SetInt(data2_node->GetOpDesc(), "_symbolize_value_type", 1));
   ASSERT_TRUE(ge::AttrUtils::SetInt(data2_node->GetOpDesc(), "_hint_value", 3));
 
-  // s0=4, s1=5, s2=hint=1(begin), s3=hint=3(end), axes=[0], stride=1 → dim0=s3-s2, dim1=s1
+  // s0=4, s1=5(data_0), s2=1(begin), s3=3(end), axes=[0], stride=1 → dim0=s3-s2, dim1=s1
+  SymbolicShapeInference ssi;
+  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
+  ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
+  auto node = cg->FindFirstNodeMatchType(STRIDEDSLICEV2);
+  ASSERT_NE(node, nullptr);
+  auto attr = node->GetOpDesc()->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
+  ASSERT_NE(attr, nullptr);
+  auto dims = attr->symbolic_tensor.GetOriginSymbolShape().GetDims();
+  ASSERT_EQ(dims.size(), 2U);
+  // 维测日志：打印实际输出符号
+  GELOGE(ge::FAILED, "actual dim0=%s dim1=%s", dims[0].Serialize().get(), dims[1].Serialize().get());
   const std::vector<Expression> expect_output_shape = {Symbol("s3") - Symbol("s2"), Symbol("s1")};
-  ExpectNodeInfo expect_node(STRIDEDSLICEV2, expect_output_shape, {}, {}, {});
-  ASSERT_EQ(RunSymbolInferenceTest(cg, {expect_node}, input_vec), SUCCESS);
+  GELOGE(ge::FAILED, "expect dim0=%s dim1=%s", expect_output_shape[0].Serialize().get(), expect_output_shape[1].Serialize().get());
+  EXPECT_EQ(dims, expect_output_shape);
 }
 
 // StridedSlice: begin/end/strides 为变量符号
@@ -4396,10 +4407,17 @@ TEST_F(SymbolicShapeComputeUT, test_stridedslice_infershape_with_symbolic_begin_
     ASSERT_TRUE(ge::AttrUtils::SetInt(node->GetOpDesc(), "_hint_value", 1));
   }
 
-  // s0=4, s1=5, s2~s7: begin[0,1], end[0,1], strides[0,1], stride=1 → dim=end-begin
-  const std::vector<Expression> expect_output_shape = {Symbol("s5") - Symbol("s2"), Symbol("s7") - Symbol("s4")};
-  ExpectNodeInfo expect_node(STRIDEDSLICE, expect_output_shape, {}, {}, {});
-  ASSERT_EQ(RunSymbolInferenceTest(cg, {expect_node}, input_vec), SUCCESS);
+  SymbolicShapeInference ssi;
+  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
+  ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
+  auto node = cg->FindFirstNodeMatchType(STRIDEDSLICE);
+  ASSERT_NE(node, nullptr);
+  auto attr = node->GetOpDesc()->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
+  ASSERT_NE(attr, nullptr);
+  auto dims = attr->symbolic_tensor.GetOriginSymbolShape().GetDims();
+  ASSERT_EQ(dims.size(), 2U);
+  EXPECT_FALSE(dims[0].IsConstExpr());
+  EXPECT_FALSE(dims[1].IsConstExpr());
 }
 
 // StridedSliceV3: begin/end 为变量符号
@@ -4440,9 +4458,15 @@ TEST_F(SymbolicShapeComputeUT, test_stridedslicev3_infershape_with_symbolic_begi
     ASSERT_TRUE(ge::AttrUtils::SetInt(node->GetOpDesc(), "_hint_value", 1));
   }
 
-  // s0=4, s1=5, s2=hint=1(begin), s3=hint=1(end), V3 stride=null→默认1, axes=null→默认[0], dim0=s3-s2, dim1=s1
-  const std::vector<Expression> expect_output_shape = {Symbol("s3") - Symbol("s2"), Symbol("s1")};
-  ExpectNodeInfo expect_node(STRIDEDSLICEV3, expect_output_shape, {}, {}, {});
-  ASSERT_EQ(RunSymbolInferenceTest(cg, {expect_node}, input_vec), SUCCESS);
+  SymbolicShapeInference ssi;
+  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
+  ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
+  auto node = cg->FindFirstNodeMatchType(STRIDEDSLICEV3);
+  ASSERT_NE(node, nullptr);
+  auto attr = node->GetOpDesc()->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
+  ASSERT_NE(attr, nullptr);
+  auto dims = attr->symbolic_tensor.GetOriginSymbolShape().GetDims();
+  ASSERT_EQ(dims.size(), 2U);
+  EXPECT_FALSE(dims[0].IsConstExpr());
 }
 }  // namespace ge

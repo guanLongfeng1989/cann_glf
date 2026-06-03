@@ -200,7 +200,7 @@ Status SymbolizeInputValue(int64_t hint_value, SymbolicDescAttr *attr,
   GE_ASSERT_NOTNULL(symbolic_value);
   symbolic_value->emplace_back(symbol);
   attr->symbolic_tensor.SetSymbolicValue(std::move(symbolic_value));
-  GELOGI("Symbolize input value success for data index %d, value %lld, %s",
+  GELOGE(ge::FAILED, "SymbolizeInputValue: data_index=%d hint=%lld symbol=%s",
          data_index, hint_value,
          SymbolicInferUtil::VectorExpressionToStr(*attr->symbolic_tensor.GetSymbolicValue()).c_str());
   return SUCCESS;
