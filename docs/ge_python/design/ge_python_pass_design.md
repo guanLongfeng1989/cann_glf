@@ -112,6 +112,10 @@ GE 在运行时自动发现已安装的 pass 插件包。
 - Python 与 C++ bridge 的协议层
 - 负责把 Python 注册表对象规范化为 C++ 可消费的数据结构
 
+- `ge.passes.runtime`
+- Python 侧 native artifact 运行时管理入口
+- 负责预制 artifact 选择、fallback codegen 触发和 `_ge_pass_native.so` 装载
+
 - `_ge_pass_native`
 - 由 `PYBIND11_MODULE` 导出的 Python helper 模块
 - 只承载 `Graph` / `PassContext` / `MatchResult` 等 native-backed wrapper 与 helper
@@ -1185,7 +1189,8 @@ V1 的设计原则是“把生命周期和并发复杂度收敛在 bridge 内部
 - 主 wheel 只装配纯 Python 代码，不再内置当前构建 Python 的默认 native artifact set
 - native 子 wheel 通过标准 `bdist_wheel` 生成，承载 `ge/passes/python_pass_artifacts/<python_tag>-<platform>` 下的一套 bridge/native artifact set，并额外放置当前 tag 的 `ge/passes/_ge_pass_native.so` 兼容副本，保证默认 legacy bridge 路径仍可通过 `import ge.passes._ge_pass_native` 工作
 - ge-compiler run 包中继续安装原有 `ge_py-0.0.1-py3-none-any.whl`，并额外把 matrix 输出目录中的 `ge_py_pass_bridge-*.whl` 安装到 `ge-compiler/lib64`
-- 运行时选择优先级为“预制 artifact set > 同目录 legacy bridge”；runtime fallback codegen 作为后续独立阶段接入
+- `ge_python_pass_fallback_codegen` 目标通过 `gen_fallback_resources.py` 生成 `ge/passes/fallback_codegen/` 资源，包括 `build_config.json` 和可临时展开 `src/{bridge,native}`、`include/{bridge,native}` 的 Python 资源模块
+- 运行时选择优先级为“预制 artifact set > runtime fallback codegen > 同目录 legacy bridge”
 
 run 包安装脚本需要注意：run 包可以携带多个 `ge_py_pass_bridge` native 子 wheel，但单次安装只应安装一个与“执行安装脚本的 Python 解释器”兼容的子 wheel。推荐让 pip 基于 wheel tag 自动选择：
 
@@ -1242,8 +1247,10 @@ ge/passes/python_pass_artifacts/<python_tag>-<platform>/_ge_pass_native.so
 1. loader 先解析当前进程目标 Python runtime key。若当前进程已加载 CPython C API 符号，则通过 `Py_GetVersion()` 得到 `cpXY`；若进程内尚无可见 CPython 符号，则按内部原生入口场景探测 `PATH` 中的 `python3`、`python`。
 2. loader 根据自身 `.so` 路径推导 `ge` 包目录，并扫描 `ge/passes/python_pass_artifacts` 下的 manifest。
 3. manifest 先做 JSON 结构和 artifact 文件存在性校验，再按 `python_tag`、`platform`、`bridge_abi` 过滤。
-4. 命中的 artifact set 优先进入候选列表；若没有命中，再回退到当前同目录默认 `libge_python_pass_bridge.so` 以及系统动态库搜索路径中的同名 `.so`。
-5. bridge `dlopen` 成功后，loader 再读取当前进程实际 Python runtime key，与加载前的目标 key 做一致性校验，避免同一进程中误拉起另一套 CPython minor version。
+4. 命中的 artifact set 优先进入候选列表。
+5. 若没有命中或候选加载失败，触发 runtime fallback codegen，调用 `ge.passes.runtime.run_fallback_codegen()`。
+7. 以上均失败时，回退到同目录默认 `libge_python_pass_bridge.so` 或系统搜索路径中的 legacy bridge。
+8. bridge `dlopen` 成功后，loader 再读取当前进程实际 Python runtime key，与加载前的目标 key 做一致性校验，避免同一进程中误拉起另一套 CPython minor version。
 
 `kPythonFusionPassBridgeAbiVersion` 只描述 loader 与 bridge C API 的协议版本，例如函数表字段、函数语义或调用时序出现不兼容变化时才需要滚动。项目未正式发布 Python pass bridge 前，完整功能开发期间该值保持 `1`，不因内部字段补齐或阶段性开发提交频繁变更。
 
@@ -1377,18 +1384,9 @@ fallback codegen 建议直接生成整套 bridge artifact set，而不是只生�
 
 输出固定为：
 
-- 本地缓存目录中的 `libge_python_pass_bridge.so`
-- 本地缓存目录中的 `_ge_pass_native.so`
+- `ge/passes/python_pass_artifacts/<python_tag>-<platform>/libge_python_pass_bridge.so`
+- `ge/passes/python_pass_artifacts/<python_tag>-<platform>/_ge_pass_native.so`
 - 对应 manifest / 元数据文件
-
-缓存 key 建议至少包含：
-
-- Python major.minor
-- bridge 模板源码 hash
-- 编译参数 hash
-- GE 版本标识
-
-这样可避免模板更新后误命中旧缓存。
 
 推荐的链接与装载关系如下：
 
