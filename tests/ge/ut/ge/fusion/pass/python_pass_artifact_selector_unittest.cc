@@ -410,8 +410,8 @@ TEST(PythonPassArtifactSelectorTest, LoadBridgeCandidateFromArtifactRootLoadsMat
 
   selector::PythonRuntimeKey runtime_key;
   runtime_key.python_tag = "cp313";
-  selector::BridgeLibraryCandidate candidate;
-  ASSERT_TRUE(selector::LoadBridgeCandidateFromArtifactRoot(tree.Path("generated"), runtime_key, 1U, candidate));
+  const auto candidate = selector::LoadBridgeCandidateFromArtifactRoot(tree.Path("generated"), runtime_key, 1U);
+  ASSERT_FALSE(candidate.bridge_path.empty());
   EXPECT_EQ(selector::BaseName(candidate.bridge_path), "libge_python_pass_bridge.so");
   EXPECT_EQ(selector::BaseName(candidate.native_module_path), "_ge_pass_native.so");
   EXPECT_EQ(candidate.artifact_root, selector::ResolveRealPath(tree.Path("generated").c_str()));
@@ -424,12 +424,14 @@ TEST(PythonPassArtifactSelectorTest, LoadBridgeCandidateFromArtifactRootRejectsM
 
   selector::PythonRuntimeKey runtime_key;
   runtime_key.python_tag = "cp312";
-  selector::BridgeLibraryCandidate candidate;
-  EXPECT_FALSE(selector::LoadBridgeCandidateFromArtifactRoot(tree.Path("generated"), runtime_key, 1U, candidate));
+  auto candidate = selector::LoadBridgeCandidateFromArtifactRoot(tree.Path("generated"), runtime_key, 1U);
+  EXPECT_TRUE(candidate.bridge_path.empty());
 
   runtime_key.python_tag = "cp313";
-  EXPECT_FALSE(selector::LoadBridgeCandidateFromArtifactRoot(tree.Path("generated"), runtime_key, 2U, candidate));
-  EXPECT_FALSE(selector::LoadBridgeCandidateFromArtifactRoot("", runtime_key, 1U, candidate));
+  candidate = selector::LoadBridgeCandidateFromArtifactRoot(tree.Path("generated"), runtime_key, 2U);
+  EXPECT_TRUE(candidate.bridge_path.empty());
+  candidate = selector::LoadBridgeCandidateFromArtifactRoot("", runtime_key, 1U);
+  EXPECT_TRUE(candidate.bridge_path.empty());
 }
 
 TEST(PythonPassArtifactSelectorTest, AppendMatchedArtifactCandidateRejectsPlatformMismatch) {

@@ -341,24 +341,22 @@ inline void AppendMatchedArtifactCandidate(const PythonRuntimeKey &runtime_key, 
   });
 }
 
-inline bool LoadBridgeCandidateFromArtifactRoot(const std::string &artifact_root,
-                                                const PythonRuntimeKey &runtime_key,
-                                                const uint32_t expected_bridge_abi,
-                                                BridgeLibraryCandidate &candidate) {
+inline BridgeLibraryCandidate LoadBridgeCandidateFromArtifactRoot(const std::string &artifact_root,
+                                                                  const PythonRuntimeKey &runtime_key,
+                                                                  const uint32_t expected_bridge_abi) {
   if (artifact_root.empty() || runtime_key.python_tag.empty()) {
-    return false;
+    return BridgeLibraryCandidate {};
   }
   PythonPassArtifactSet artifact;
   if (!LoadArtifactManifest(JoinPath(artifact_root, kArtifactManifestName), artifact)) {
-    return false;
+    return BridgeLibraryCandidate {};
   }
   std::vector<BridgeLibraryCandidate> candidates;
   AppendMatchedArtifactCandidate(runtime_key, artifact, CurrentPlatformTag(), expected_bridge_abi, candidates);
   if (candidates.empty()) {
-    return false;
+    return BridgeLibraryCandidate {};
   }
-  candidate = candidates.front();
-  return true;
+  return candidates.front();
 }
 
 inline std::vector<BridgeLibraryCandidate> BuildPrebuiltBridgeLibraryCandidates(const PythonRuntimeKey &runtime_key,

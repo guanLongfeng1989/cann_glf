@@ -247,12 +247,8 @@ class PythonFusionPassBridgeLoader {
     if (!fallback_codegen::RunFallbackCodegen(runtime_key, BuildFallbackCodegenDependencies(), gen_artifact_root)) {
       return false;
     }
-    python_pass_artifact::BridgeLibraryCandidate candidate;
-    if (!python_pass_artifact::LoadBridgeCandidateFromArtifactRoot(gen_artifact_root, runtime_key,
-                                                                   kPythonFusionPassBridgeAbiVersion, candidate)) {
-      GELOGW("Python pass fallback artifact validation failed, gen artifact root[%s].", gen_artifact_root.c_str());
-      return false;
-    }
+    const auto candidate = python_pass_artifact::LoadBridgeCandidateFromArtifactRoot(
+        gen_artifact_root, runtime_key, kPythonFusionPassBridgeAbiVersion);
     return TryLoadBridgeCandidates(runtime_key, {candidate}, deps);
   }
 
