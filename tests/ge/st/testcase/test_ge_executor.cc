@@ -2755,6 +2755,10 @@ TEST_F(GeExecutorTest, test_stream_priority_set_get) {
     EXPECT_EQ(model.GetStreamPriority(priority), SUCCESS);
     EXPECT_EQ(priority, 5);
 
+    EXPECT_EQ(model.SetStreamPriority(8), PARAM_INVALID);
+    EXPECT_EQ(model.GetStreamPriority(priority), SUCCESS);
+    EXPECT_EQ(priority, 5);
+
     DavinciModel model_empty(0, nullptr);
     model_empty.SetId(101);
     EXPECT_EQ(model_empty.SetStreamPriority(2), SUCCESS);
