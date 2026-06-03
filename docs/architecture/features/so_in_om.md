@@ -238,7 +238,13 @@ OpMasterDevice SO 的加载采用两套去重策略：
 - **内置 SO**：通过 so 名称去重（类型+版本号保证唯一），相同名称的 SO 只保留一份
 - **自定义 SO**：通过二进制内容去重，将完整 SO 数据作为 key 建立映射。当多个模型引用内容相同但文件名不同的自定义算子时，系统能识别并复用已有 SO，避免重复加载
 
-#### 4.2.3 兼容性校验
+#### 4.2.3 CUSTOM_OPS 分区加载
+
+**文件路径**: `base/common/helper/model_custom_kernels_helper.cc`
+
+离线 OM 中的 `CUSTOM_OPS` 分区承载自定义算子实例序列化数据。加载非空 `CUSTOM_OPS` 分区时必须写入当前模型持有的 `CustomOpRegistry`，禁止回退到进程级全局 `CustomOpFactory`，避免多模型私有自定义算子状态互相污染。
+
+#### 4.2.4 兼容性校验
 
 **文件路径**: `base/common/helper/model_helper.cc`
 

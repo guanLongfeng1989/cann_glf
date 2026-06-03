@@ -227,14 +227,8 @@ Status ModelHelper::LoadCustomOps(const OmFileLoadHelper &om_load_helper, const 
     return SUCCESS;
   }
 
-  if (registry == nullptr) {
-    GE_CHK_STATUS_RET(CustomOpFactory::LoadCustomOpsPartition(custom_ops_partition.data,
-                                                              custom_ops_partition.size),
-                      "[CUSTOM OP] Load custom ops partition failed.");
-  } else {
-    GE_CHK_STATUS_RET(LoadCustomOpsToRegistry(custom_ops_partition.data, custom_ops_partition.size, registry),
-                      "[CUSTOM OP] Load custom ops partition to model registry failed.");
-  }
+  GE_CHK_STATUS_RET(LoadCustomOpsToRegistry(custom_ops_partition.data, custom_ops_partition.size, registry),
+                    "[CUSTOM OP] Load custom ops partition to model registry failed.");
   return SUCCESS;
 }
 

@@ -713,7 +713,7 @@ TEST_F(TestModelCustomOpsHelper, load_custom_kernels_returns_success_when_partit
   EXPECT_EQ(model_helper.LoadCustomOps(load_helper, nullptr), SUCCESS);
 }
 
-TEST_F(TestModelCustomOpsHelper, load_custom_kernels_loads_non_empty_partition_successfully) {
+TEST_F(TestModelCustomOpsHelper, load_custom_kernels_returns_failed_when_registry_is_null) {
   RegisterCustomOpCreatorForSt(kLoadSuccessType, []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<PortableOpForDeserializeRecord>();
   });
@@ -734,9 +734,9 @@ TEST_F(TestModelCustomOpsHelper, load_custom_kernels_loads_non_empty_partition_s
   g_deserialize_called_count = 0U;
   g_last_deserialize_bin_size = 0U;
   TestableModelHelper model_helper;
-  EXPECT_EQ(model_helper.LoadCustomOps(load_helper, nullptr), SUCCESS);
-  EXPECT_EQ(g_deserialize_called_count, 1U);
-  EXPECT_EQ(g_last_deserialize_bin_size, serialized_bin.size());
+  EXPECT_EQ(model_helper.LoadCustomOps(load_helper, nullptr), FAILED);
+  EXPECT_EQ(g_deserialize_called_count, 0U);
+  EXPECT_EQ(g_last_deserialize_bin_size, 0U);
 }
 
 TEST_F(TestModelCustomOpsHelper, load_custom_ops_to_registry_uses_given_registry_only) {
