@@ -959,7 +959,6 @@ target_compile_definitions(ut_python_pass_artifact_selector_utest PRIVATE
 target_link_libraries(ut_python_pass_artifact_selector_utest
     intf_llt_pub
     json
-    crypto_static
     GTestShared::gtest
     GTestShared::gtest_main
     ge_common_base
