@@ -26,6 +26,7 @@ constexpr size_t kAxesInputIndex = 3UL;
 constexpr size_t kStridedSliceV2StridesInputIndex = 4UL;
 constexpr size_t kOutputIndex = 0UL;
 constexpr const char_t *kStridedSliceV2 = "StridedSliceV2";
+constexpr const char_t *kStridedSliceV3 = "StridedSliceV3";
 
 enum class StridedSliceAttrIndex {
   kAttrBeginMaskIndex,
@@ -485,6 +486,76 @@ Status GetStridedSliceV2IndexInput(const gert::InferSymbolComputeContext *contex
   return SUCCESS;
 }
 
+Status GetStridedSliceV3IndexInput(const gert::InferSymbolComputeContext *context,
+                                   const std::vector<int64_t> &input_x_dims, StrdedSliceIndexInputs &index_input) {
+  // V3 has same inputs as V2: x, begin, end, optional axes, optional strides
+  std::vector<int64_t> begin_indexes;
+  std::vector<int64_t> end_indexes;
+  std::vector<int64_t> axes_indexes;
+  std::vector<int64_t> strides_indexes;
+  GE_ASSERT_GRAPH_SUCCESS(GetValueFromInputConstData(context, kStartInputIndex, begin_indexes));
+  GE_ASSERT_GRAPH_SUCCESS(GetValueFromInputConstData(context, kEndInputIndex, end_indexes));
+  GE_ASSERT_TRUE(begin_indexes.size() == end_indexes.size(), "begin size: %zu should equal to end size: %zu",
+                 begin_indexes.size(), end_indexes.size());
+
+  bool has_axes = false;
+  GE_ASSERT_GRAPH_SUCCESS(GetValueFromOptionalInputConstData(context, kAxesInputIndex, axes_indexes, has_axes));
+  if (!has_axes) {
+    for (size_t i = 0UL; i < begin_indexes.size(); ++i) {
+      axes_indexes.emplace_back(static_cast<int64_t>(i));
+    }
+  }
+  GE_ASSERT_TRUE(axes_indexes.size() == begin_indexes.size(), "axes size: %zu should equal to begin size: %zu",
+                 axes_indexes.size(), begin_indexes.size());
+
+  bool has_strides = false;
+  GE_ASSERT_GRAPH_SUCCESS(
+      GetValueFromOptionalInputConstData(context, kStridedSliceV2StridesInputIndex, strides_indexes, has_strides));
+  if (!has_strides) {
+    strides_indexes.assign(begin_indexes.size(), 1L);
+  }
+  GE_ASSERT_TRUE(strides_indexes.size() == begin_indexes.size(), "strides size: %zu should equal to begin size: %zu",
+                 strides_indexes.size(), begin_indexes.size());
+
+  // Initialize with defaults: begin=0, end=dim_size, stride=1
+  index_input.start_indexes.assign(input_x_dims.size(), 0L);
+  index_input.end_indexes = input_x_dims;
+  index_input.strides_indexes.assign(input_x_dims.size(), 1L);
+
+  for (size_t i = 0UL; i < axes_indexes.size(); ++i) {
+    auto axis = axes_indexes[i];
+    if (axis < 0L) {
+      axis += static_cast<int64_t>(input_x_dims.size());
+    }
+    GE_ASSERT_TRUE(axis >= 0L && axis < static_cast<int64_t>(input_x_dims.size()), "axes[%zu]=%lld is out of range.", i,
+                   axis);
+    const auto axis_index = static_cast<size_t>(axis);
+
+    // V3: normalize negative begin/end, then clamp to valid range
+    int64_t begin = begin_indexes[i];
+    int64_t end = end_indexes[i];
+    int64_t stride = strides_indexes[i];
+    GE_ASSERT_TRUE(stride > 0L, "V3 stride must be positive, got %lld at axis %lld", stride, axis);
+
+    // Normalize negative indices
+    if (begin < 0L) {
+      begin += input_x_dims[axis_index];
+    }
+    if (end < 0L) {
+      end += input_x_dims[axis_index];
+    }
+    // Clamp begin to [0, dim_size]
+    begin = std::max(0L, std::min(begin, input_x_dims[axis_index]));
+    // Clamp end to [0, dim_size]
+    end = std::max(0L, std::min(end, input_x_dims[axis_index]));
+
+    index_input.start_indexes[axis_index] = begin;
+    index_input.end_indexes[axis_index] = end;
+    index_input.strides_indexes[axis_index] = stride;
+  }
+  return SUCCESS;
+}
+
 Status GetStridedSliceMaskAttr(const gert::InferSymbolComputeContext *context, StridedSliceAttr &strided_slice_attr) {
   auto attrs = context->GetAttrs();
   GE_ASSERT_NOTNULL(attrs);
@@ -550,8 +621,41 @@ static graphStatus StridedSliceSymbolicKernelCompute(gert::InferSymbolComputeCon
     ret = GetStridedSliceDIndexInput(context, index_input);
   } else if (strcmp(context->GetNodeType(), kStridedSliceV2) == 0) {
     ret = GetStridedSliceV2IndexInput(context, input_x_dims, index_input);
+  } else if (strcmp(context->GetNodeType(), kStridedSliceV3) == 0) {
+    // V3: axes-based parsing + begin/end clamping, no mask attributes
+    ret = GetStridedSliceV3IndexInput(context, input_x_dims, index_input);
+    if (ret != SUCCESS) {
+      return ret;
+    }
+    auto input_x_symbols = context->GetInputSymbolTensor(kXInputIndex)->GetSymbolicValue();
+    if (input_x_symbols == nullptr) {
+      GELOGW("SymbolicKernel compute unsupported, reason: get input symbolic value failed, node %s[%s].",
+             context->GetNodeName(), context->GetNodeType());
+      return UNSUPPORTED;
+    }
+    // Compute output shape directly (no mask handling for V3)
+    std::vector<Expression> output_symbols_shape;
+    for (size_t i = 0UL; i < index_input.start_indexes.size(); i++) {
+      GE_ASSERT_TRUE(index_input.strides_indexes[i] > 0L,
+                     "V3 stride must be positive, strides[%zu]=%lld", i, index_input.strides_indexes[i]);
+      int64_t result_dim = std::max(
+          0L,
+          static_cast<int64_t>(std::ceil(static_cast<float>(index_input.end_indexes[i] - index_input.start_indexes[i]) /
+                                         static_cast<float>(index_input.strides_indexes[i]))));
+      output_symbols_shape.emplace_back(Symbol(result_dim));
+    }
+    auto out_symbols_tensor = context->GetOutputSymbolTensor(kOutputIndex);
+    GE_ASSERT_NOTNULL(out_symbols_tensor);
+    out_symbols_tensor->MutableOriginSymbolShape().MutableDims() = output_symbols_shape;
+    auto output_symbols_value = out_symbols_tensor->MutableSymbolicValue();
+    GE_ASSERT_NOTNULL(output_symbols_value);
+    GE_ASSERT_SUCCESS(
+        StridedSliceOutputSymbolsValue(*input_x_symbols, input_x_dims, index_input, *output_symbols_value));
+    GELOGD("%s[%s] V3 kernel success, %s", context->GetNodeName(), context->GetNodeType(),
+           SymbolicInferUtil::DumpSymbolTensor(*out_symbols_tensor).c_str());
+    return SUCCESS;
   } else {
-    GELOGW("Node type: %s is not StridedSlice、StridedSliceD or StridedSliceV2.", context->GetNodeType());
+    GELOGW("Node type: %s is not StridedSlice, StridedSliceD, StridedSliceV2 or StridedSliceV3.", context->GetNodeType());
   }
   if (ret != SUCCESS) {
     return ret;
@@ -590,4 +694,5 @@ static graphStatus StridedSliceSymbolicKernelCompute(gert::InferSymbolComputeCon
 REGISTER_SYMBOLIC_KERNEL(StridedSlice, StridedSliceSymbolicKernelCompute);
 REGISTER_SYMBOLIC_KERNEL(StridedSliceD, StridedSliceSymbolicKernelCompute);
 REGISTER_SYMBOLIC_KERNEL(StridedSliceV2, StridedSliceSymbolicKernelCompute);
+REGISTER_SYMBOLIC_KERNEL(StridedSliceV3, StridedSliceSymbolicKernelCompute);
 }  // namespace ge
