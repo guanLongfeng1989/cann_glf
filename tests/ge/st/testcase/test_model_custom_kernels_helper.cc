@@ -296,6 +296,7 @@ static GeRootModelPtr CreateRootModelForCustomOps(const std::string &root_op_typ
   if (ge_root_model->Initialize(root_graph) != SUCCESS) {
     return nullptr;
   }
+  ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
 
   auto sub_graph = std::make_shared<ComputeGraph>("st_sub_graph_for_custom_kernels_helper");
   if (!sub_op_type.empty()) {

@@ -120,7 +120,7 @@ GenerateOfflineModel()
 
 **文件路径**: `base/common/model/ge_root_model.cc`
 
-检测逻辑分为三个独立的检查函数：
+检测逻辑分为四个独立的检查函数：
 
 #### 3.2.1 CheckAndSetSpaceRegistry
 
@@ -141,6 +141,12 @@ GenerateOfflineModel()
 **触发条件**：图节点包含 `bin_file_path` 属性。
 
 **说明**：Autofuse 是 GE 的算子自动融合优化特性，融合后的算子会生成独立的 .so 文件，需要随模型一起分发。
+
+#### 3.2.4 CheckAndSetCustomOpSo
+
+**触发条件**：图中存在当前 `GeRootModel` 持有的 `CustomOpRegistry` 能识别的 `PortableOp` 自定义算子。
+
+**说明**：`GraphManager::PreRun()` 在 `BuildModel()` 返回后会把编译期进程级全局 `CustomOpRegistry` 显式绑定到当前 `GeRootModel`。后续自定义算子 SO 收集和 `CUSTOM_OPS` 分区序列化均通过 `ge_root_model->GetCustomOpRegistry()` 访问自定义算子，保存流程不再直接访问 `CustomOpFactory`。已有 OM 重新打包时如果模型未携带 custom op registry，则仅跳过 custom op 分区处理，不回退到进程级全局 registry。
 
 ### 3.3 收集阶段：LoadAndStoreOppSo
 
