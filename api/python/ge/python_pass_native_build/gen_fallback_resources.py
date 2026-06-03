@@ -13,11 +13,13 @@
 """Generate runtime fallback resources for GE Python pass."""
 
 import argparse
+import base64
+import gzip
 import hashlib
 import json
 import shutil
 from pathlib import Path
-from typing import Iterable, List
+from typing import Dict, Iterable, List, Tuple
 
 COMMON_DEFINES = [
     "LINUX=0",
@@ -40,33 +42,73 @@ COMMON_SAFE_LINK_OPTIONS = [
 ]
 
 
-def _copy_files(files: Iterable[Path], output_dir: Path, subdir: str) -> List[str]:
-    rel_paths: List[str] = []
-    target_dir = output_dir / subdir
-    target_dir.mkdir(parents=True, exist_ok=True)
+def _collect_files(files: Iterable[Path], subdir: str) -> List[Tuple[str, bytes]]:
+    resources: List[Tuple[str, bytes]] = []
     for src in files:
         src_path = src.resolve()
-        dst = target_dir / src_path.name
-        shutil.copy2(src_path, dst)
-        rel_paths.append(dst.relative_to(output_dir).as_posix())
-    return rel_paths
+        rel_path = f"{subdir}/{src_path.name}"
+        resources.append((rel_path, src_path.read_bytes()))
+    return resources
 
 
-def _compute_sources_hash(src_dir: Path, include_dir: Path) -> str:
+def _compute_sources_hash(resources: Dict[str, bytes]) -> str:
     hasher = hashlib.sha256()
-    paths = sorted(
-        list(src_dir.rglob("*")) + list(include_dir.rglob("*")),
-        key=lambda item: item.relative_to(src_dir.parent).as_posix(),
-    )
-    for path in paths:
-        if not path.is_file():
-            continue
-        rel_path = path.relative_to(src_dir.parent).as_posix()
+    for rel_path, content in sorted(resources.items()):
         hasher.update(rel_path.encode("utf-8"))
         hasher.update(b"\0")
-        hasher.update(path.read_bytes())
+        hasher.update(content)
         hasher.update(b"\0")
     return f"sha256:{hasher.hexdigest()}"
+
+
+def _split_encoded_content(encoded_content: str) -> str:
+    chunks = [encoded_content[index:index + 76] for index in range(0, len(encoded_content), 76)]
+    return "\n".join(f'        "{chunk}"' for chunk in chunks)
+
+
+def _build_resource_module(resources: Dict[str, bytes]) -> str:
+    lines = [
+        "#!/usr/bin/env python3",
+        "# -*- coding: utf-8 -*-",
+        "# -----------------------------------------------------------------------------------------------------------",
+        "# Copyright (c) 2026 Huawei Technologies Co., Ltd.",
+        "# This program is free software, you can redistribute it and/or modify it under the terms and conditions of",
+        "# CANN Open Software License Agreement Version 2.0 (the \"License\").",
+        "# Please refer to the License for details. You may not use this file except in compliance with the License.",
+        "# THIS SOFTWARE IS PROVIDED ON AN \"AS IS\" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,",
+        "# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.",
+        "# See LICENSE in the root of the software repository for the full text of the License.",
+        "# -----------------------------------------------------------------------------------------------------------",
+        "",
+        "\"\"\"Generated fallback source resources for GE Python pass.\"\"\"",
+        "",
+        "import base64",
+        "import gzip",
+        "from pathlib import Path",
+        "",
+        "_RESOURCES = {",
+    ]
+    for rel_path, content in sorted(resources.items()):
+        encoded_content = base64.b64encode(gzip.compress(content, mtime=0)).decode("ascii")
+        lines.append(f"    {rel_path!r}: (")
+        lines.append(_split_encoded_content(encoded_content))
+        lines.append("    ),")
+    lines.extend([
+        "}",
+        "",
+        "",
+        "def materialize(output_root: Path) -> None:",
+        "    output_root = Path(output_root)",
+        "    for rel_path, encoded_content in _RESOURCES.items():",
+        "        rel = Path(rel_path)",
+        "        if rel.is_absolute() or \"..\" in rel.parts:",
+        "            raise RuntimeError(f\"Invalid fallback resource path: {rel_path}\")",
+        "        dst = output_root / rel",
+        "        dst.parent.mkdir(parents=True, exist_ok=True)",
+        "        dst.write_bytes(gzip.decompress(base64.b64decode(encoded_content)))",
+        "",
+    ])
+    return "\n".join(lines)
 
 
 def _bridge_target_config() -> dict:
@@ -155,15 +197,20 @@ def main() -> None:
         shutil.rmtree(output_dir)
     output_dir.mkdir(parents=True)
 
-    _copy_files(args.bridge_source, output_dir, "src/bridge")
-    _copy_files(args.bridge_header, output_dir, "include/bridge")
-    _copy_files(args.native_source, output_dir, "src/native")
-    _copy_files(args.native_header, output_dir, "include/native")
+    resources = dict(
+        _collect_files(args.bridge_source, "src/bridge") +
+        _collect_files(args.bridge_header, "include/bridge") +
+        _collect_files(args.native_source, "src/native") +
+        _collect_files(args.native_header, "include/native")
+    )
 
-    sources_hash = _compute_sources_hash(output_dir / "src", output_dir / "include")
+    sources_hash = _compute_sources_hash(resources)
     config = _build_config(args.bridge_abi, sources_hash)
     config_bytes = json.dumps(config, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     (output_dir / "build_config.json").write_bytes(config_bytes)
+    (output_dir / "_sources.py").write_text(
+        _build_resource_module(resources), encoding="utf-8")
+    (output_dir / "__init__.py").write_text("", encoding="utf-8")
 
 
 if __name__ == "__main__":

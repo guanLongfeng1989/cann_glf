@@ -13,6 +13,7 @@
 """Runtime for GE Python pass bridge/native artifact set."""
 
 import hashlib
+import importlib.util
 import json
 import os
 import secrets
@@ -38,6 +39,9 @@ from ._artifact_utils import find_prebuilt_artifact
 from ._artifact_utils import iter_artifacts
 from ._artifact_utils import load_artifact_from_dir
 from ._artifact_utils import load_native_module
+
+_FALLBACK_RESOURCES_MODULE = "_sources.py"
+_MATERIALIZED_CODEGEN_DIR = "fallback_sources"
 
 
 @dataclass(frozen=True)
@@ -125,24 +129,84 @@ def _compute_sources_hash(src_dir: Path, include_dir: Path) -> str:
     return f"sha256:{hasher.hexdigest()}"
 
 
-def _resolve_build_inputs() -> Optional[_BuildInputs]:
-    root = codegen_root()
+def _load_codegen_config(root: Path) -> Optional[dict]:
     config_path = root / "build_config.json"
-    src_dir = root / "src"
-    include_dir = root / "include"
-    if not config_path.is_file() or not src_dir.is_dir() or not include_dir.is_dir():
+    if not config_path.is_file():
         return None
     try:
-        config = json.loads(config_path.read_text(encoding="utf-8"))
+        return json.loads(config_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
 
-    declared_hash = config.get("sources_hash", "")
+
+def _validate_build_inputs(build_inputs: _BuildInputs) -> bool:
+    declared_hash = build_inputs.config.get("sources_hash", "")
     if declared_hash:
-        actual_hash = _compute_sources_hash(src_dir, include_dir)
+        actual_hash = _compute_sources_hash(build_inputs.src_dir, build_inputs.include_dir)
         if declared_hash != actual_hash:
-            return None
-    return _BuildInputs(config=config, root=root, src_dir=src_dir, include_dir=include_dir)
+            return False
+    return True
+
+
+def _build_inputs_from_root(root: Path, config: dict) -> Optional[_BuildInputs]:
+    src_dir = root / "src"
+    include_dir = root / "include"
+    if not src_dir.is_dir() or not include_dir.is_dir():
+        return None
+    build_inputs = _BuildInputs(config=config, root=root, src_dir=src_dir, include_dir=include_dir)
+    if not _validate_build_inputs(build_inputs):
+        return None
+    return build_inputs
+
+
+def _resolve_build_inputs() -> Optional[_BuildInputs]:
+    root = codegen_root()
+    config = _load_codegen_config(root)
+    if config is None:
+        return None
+    return _build_inputs_from_root(root, config)
+
+
+def _load_fallback_resources_module(module_path: Path) -> Optional[ModuleType]:
+    spec = importlib.util.spec_from_file_location("_ge_pass_fallback_resources", module_path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        return None
+    return module
+
+
+def _materialize_fallback_resources(codegen_dir: Path, config: dict, work_dir: Path) -> Optional[_BuildInputs]:
+    module_path = codegen_dir / _FALLBACK_RESOURCES_MODULE
+    if not module_path.is_file():
+        return None
+    module = _load_fallback_resources_module(module_path)
+    if module is None:
+        return None
+    materialize = getattr(module, "materialize", None)
+    if not callable(materialize):
+        return None
+
+    resource_root = work_dir / _MATERIALIZED_CODEGEN_DIR
+    _remove_tree_quietly(resource_root)
+    try:
+        materialize(resource_root)
+    except Exception:
+        return None
+    return _build_inputs_from_root(resource_root, config)
+
+
+def _resolve_fallback_build_inputs(work_dir: Path) -> Optional[_BuildInputs]:
+    root = codegen_root()
+    config = _load_codegen_config(root)
+    if config is None:
+        return None
+    if (root / _FALLBACK_RESOURCES_MODULE).is_file():
+        return _materialize_fallback_resources(root, config, work_dir)
+    return None
 
 
 def _resolve_cann_paths_from_root(root: Path) -> Optional[Tuple[Path, Path, Path]]:
@@ -425,13 +489,13 @@ def run_fallback_codegen() -> PythonPassArtifact:
     final_dir = cache_artifact_dir()
     if final_dir is None:
         raise RuntimeError("Fallback codegen unavailable: cache dir or build config is missing.")
-    build_inputs = _resolve_build_inputs()
-    if build_inputs is None:
-        raise RuntimeError("Fallback codegen unavailable: codegen resources are invalid or unavailable.")
 
     final_dir.mkdir(parents=True, exist_ok=True)
     work_dir = _make_unique_work_dir(final_dir)
     try:
+        build_inputs = _resolve_fallback_build_inputs(work_dir)
+        if build_inputs is None:
+            raise RuntimeError("Fallback codegen unavailable: codegen resources are invalid or unavailable.")
         compiled = _compile_artifact_set(build_inputs, work_dir)
         for filename, path in compiled.artifact_paths.items():
             _atomic_publish_file(path, final_dir / filename)

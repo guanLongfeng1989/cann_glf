@@ -413,7 +413,7 @@ TEST(PythonPassArtifactSelectorTest, BuildPrebuiltBridgeLibraryCandidatesSkipsIn
 TEST(PythonPassArtifactSelectorTest, BuildConfigHashMatchesPythonHashlibPrefix) {
   ScopedTempTree tree;
   ASSERT_FALSE(tree.Root().empty());
-  tree.WriteFile("run/python/site-packages/ge/passes/codegen/build_config.json", "abc");
+  tree.WriteFile("run/python/site-packages/ge/passes/fallback_codegen/build_config.json", "abc");
 
   EXPECT_EQ(selector::BuildConfigHash(tree.Path("run/python/site-packages/ge")), "ba7816bf");
 }
@@ -424,7 +424,7 @@ TEST(PythonPassArtifactSelectorTest, BuildCachedBridgeLibraryCandidatesUsesPytho
   const ScopedEnvVar home(selector::kHomeEnvName, "");
   ScopedTempTree tree;
   ASSERT_FALSE(tree.Root().empty());
-  tree.WriteFile("run/python/site-packages/ge/passes/codegen/build_config.json", "abc");
+  tree.WriteFile("run/python/site-packages/ge/passes/fallback_codegen/build_config.json", "abc");
   const ScopedEnvVar py_pkg_path(selector::kPythonPathEnvName, tree.Path("run/python/site-packages"));
   const ScopedEnvVar scoped_ascend_cache(selector::kAscendCachePathEnvName, tree.Path("cache"));
   PrepareArtifactSet(tree, CacheArtifactDir(selector::JoinPath("cache", selector::kPythonPassCacheDirName),
@@ -450,7 +450,7 @@ TEST(PythonPassArtifactSelectorTest, BuildCachedBridgeLibraryCandidatesUsesPytho
   const ScopedEnvVar home(selector::kHomeEnvName, "");
   ScopedTempTree tree;
   ASSERT_FALSE(tree.Root().empty());
-  tree.WriteFile("run/python/site-packages/ge/passes/codegen/build_config.json", "abc");
+  tree.WriteFile("run/python/site-packages/ge/passes/fallback_codegen/build_config.json", "abc");
   const ScopedEnvVar py_pkg_path(selector::kPythonPathEnvName, tree.Path("run/python/site-packages"));
   const ScopedEnvVar scoped_ascend_cache(selector::kAscendCachePathEnvName, tree.Path("ascend"));
   const ScopedEnvVar scoped_home(selector::kHomeEnvName, tree.Path("home"));
@@ -477,7 +477,7 @@ TEST(PythonPassArtifactSelectorTest, BuildCachedBridgeLibraryCandidatesUsesHomeC
   const ScopedEnvVar home(selector::kHomeEnvName, "");
   ScopedTempTree tree;
   ASSERT_FALSE(tree.Root().empty());
-  tree.WriteFile("wheel/ge/passes/codegen/build_config.json", "abc");
+  tree.WriteFile("wheel/ge/passes/fallback_codegen/build_config.json", "abc");
   const ScopedEnvVar wheel_path(selector::kPythonPathEnvName, tree.Path("wheel"));
   const ScopedEnvVar scoped_home(selector::kHomeEnvName, tree.Path("home"));
   PrepareArtifactSet(tree, CacheArtifactDir(selector::JoinPath(selector::JoinPath("home", ".cache"),

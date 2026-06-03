@@ -32,7 +32,7 @@ namespace python_pass_artifact {
 constexpr const char *kArtifactManifestName = "manifest.json";
 constexpr const char *kGePackageRelativePath = "python/site-packages/ge";
 constexpr const char *kPythonPassArtifactsRelativePath = "passes/python_pass_artifacts";
-constexpr const char *kPythonPassCodegenRelativePath = "passes/codegen";
+constexpr const char *kPythonPassCodegenRelativePath = "passes/fallback_codegen";
 constexpr const char *kBuildConfigName = "build_config.json";
 constexpr const char *kPythonPathEnvName = "PYTHONPATH";
 constexpr const char *kAscendCachePathEnvName = "ASCEND_CACHE_PATH";

@@ -12,6 +12,7 @@
 
 """Pytest coverage for Python pass fallback artifact discovery."""
 
+import hashlib
 import json
 import sys
 import types
@@ -24,6 +25,34 @@ from ge.passes import _artifact_utils as artifact_utils
 def _write_codegen_config(codegen_dir: Path, content: str = "{}") -> None:
     codegen_dir.mkdir(parents=True, exist_ok=True)
     (codegen_dir / "build_config.json").write_text(content, encoding="utf-8")
+
+
+def _compute_resource_hash(resources: dict) -> str:
+    hasher = hashlib.sha256()
+    for rel_path, content in sorted(resources.items()):
+        hasher.update(rel_path.encode("utf-8"))
+        hasher.update(b"\0")
+        hasher.update(content)
+        hasher.update(b"\0")
+    return f"sha256:{hasher.hexdigest()}"
+
+
+def _write_fallback_sources(codegen_dir: Path, resources: dict) -> None:
+    lines = [
+        f"_RESOURCES = {resources!r}",
+        "",
+        "def materialize(output_root):",
+        "    from pathlib import Path",
+        "    output_root = Path(output_root)",
+        "    for rel_path, content in _RESOURCES.items():",
+        "        dst = output_root / rel_path",
+        "        dst.parent.mkdir(parents=True, exist_ok=True)",
+        "        dst.write_bytes(content)",
+        "",
+    ]
+    codegen_dir.mkdir(parents=True, exist_ok=True)
+    (codegen_dir / "_sources.py").write_text("\n".join(lines), encoding="utf-8")
+    (codegen_dir / "__init__.py").write_text("", encoding="utf-8")
 
 
 def _write_cached_artifact(artifact_dir: Path, python_tag: str, platform_tag: str, bridge_abi: int) -> None:
@@ -128,17 +157,61 @@ def test_resolve_build_inputs_rejects_modified_codegen_sources(tmp_path, monkeyp
     assert runtime._resolve_build_inputs() is None
 
 
+def test_resolve_fallback_build_inputs_materializes_resource_module(tmp_path, monkeypatch):
+    codegen_dir = tmp_path / "codegen"
+    resources = {
+        "src/bridge/bridge.cc": b"int bridge = 0;\n",
+        "include/bridge/bridge.h": b"#pragma once\n",
+        "src/native/native.cc": b"int native = 0;\n",
+        "include/native/native.h": b"#pragma once\n",
+    }
+    sources_hash = _compute_resource_hash(resources)
+    _write_codegen_config(codegen_dir, json.dumps({"sources_hash": sources_hash}))
+    _write_fallback_sources(codegen_dir, resources)
+    monkeypatch.setattr(runtime, "codegen_root", lambda: codegen_dir)
+
+    build_inputs = runtime._resolve_fallback_build_inputs(tmp_path / "work")
+
+    assert build_inputs is not None
+    assert build_inputs.root == tmp_path / "work" / "fallback_sources"
+    assert build_inputs.src_dir == build_inputs.root / "src"
+    assert build_inputs.include_dir == build_inputs.root / "include"
+    assert (build_inputs.root / "src/bridge/bridge.cc").read_bytes() == resources["src/bridge/bridge.cc"]
+    assert not (codegen_dir / "src").exists()
+    assert not (codegen_dir / "include").exists()
+
+
+def test_resolve_fallback_build_inputs_rejects_resource_hash_mismatch(tmp_path, monkeypatch):
+    codegen_dir = tmp_path / "codegen"
+    resources = {
+        "src/bridge/bridge.cc": b"int bridge = 0;\n",
+        "include/bridge/bridge.h": b"#pragma once\n",
+    }
+    _write_codegen_config(codegen_dir, json.dumps({"sources_hash": "sha256:mismatch"}))
+    _write_fallback_sources(codegen_dir, resources)
+    monkeypatch.setattr(runtime, "codegen_root", lambda: codegen_dir)
+
+    assert runtime._resolve_fallback_build_inputs(tmp_path / "work") is None
+
+
 def test_run_fallback_codegen_publishes_artifact_and_cleans_work_dir(tmp_path, monkeypatch):
     codegen_dir = tmp_path / "codegen"
-    (codegen_dir / "src").mkdir(parents=True)
-    (codegen_dir / "include").mkdir()
-    _write_codegen_config(codegen_dir)
+    resources = {
+        "src/bridge/bridge.cc": b"int bridge = 0;\n",
+        "include/bridge/bridge.h": b"#pragma once\n",
+        "src/native/native.cc": b"int native = 0;\n",
+        "include/native/native.h": b"#pragma once\n",
+    }
+    sources_hash = _compute_resource_hash(resources)
+    _write_codegen_config(codegen_dir, json.dumps({"sources_hash": sources_hash}))
+    _write_fallback_sources(codegen_dir, resources)
     home_dir = _use_home_cache(tmp_path, monkeypatch)
     monkeypatch.setattr(artifact_utils, "codegen_root", lambda: codegen_dir)
     monkeypatch.setattr(runtime, "codegen_root", lambda: codegen_dir)
 
     def fake_compile_artifact_set(build_inputs, work_dir):
-        assert build_inputs.root == codegen_dir
+        assert build_inputs.root == work_dir / "fallback_sources"
+        assert (build_inputs.root / "src/bridge/bridge.cc").read_bytes() == resources["src/bridge/bridge.cc"]
         work_dir.mkdir(parents=True, exist_ok=True)
         bridge_path = work_dir / "libge_python_pass_bridge.so"
         native_path = work_dir / "_ge_pass_native.so"

@@ -54,7 +54,7 @@ def artifacts_root() -> Path:
 
 
 def codegen_root() -> Path:
-    return Path(__file__).resolve().parent / "codegen"
+    return Path(__file__).resolve().parent / "fallback_codegen"
 
 
 def cache_root() -> Optional[Path]:
