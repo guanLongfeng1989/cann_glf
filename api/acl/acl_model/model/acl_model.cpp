@@ -990,12 +990,26 @@ void *aclGetTensorDescAddress(const aclTensorDesc *desc)
 
 aclError aclmdlSetAttr(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
 {
-    return aclmdlSetAttrImpl(modelId, attr, attrValue);
+    bool isOm2 = false;
+    aclError ret = AclIsOm2ModelById(modelId, &isOm2);
+    if (ret != ACL_ERROR_NONE) {
+        return ret;
+    }
+    return isOm2 ?
+        aclmdlSetAttrImplOm2(modelId, attr, attrValue) :
+        aclmdlSetAttrImpl(modelId, attr, attrValue);
 }
 
 aclError aclmdlGetAttr(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue)
 {
-    return aclmdlGetAttrImpl(modelId, attr, attrValue);
+    bool isOm2 = false;
+    aclError ret = AclIsOm2ModelById(modelId, &isOm2);
+    if (ret != ACL_ERROR_NONE) {
+        return ret;
+    }
+    return isOm2 ?
+        aclmdlGetAttrImplOm2(modelId, attr, attrValue) :
+        aclmdlGetAttrImpl(modelId, attr, attrValue);
 }
 
 #ifdef __cplusplus
