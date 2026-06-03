@@ -63,6 +63,14 @@ void AssignStreamIds(const std::vector<std::vector<int32_t>> &routes,
                      StreamAllocConfig &config) {
   int64_t serial_op_stream_id = config.base_stream_id + config.max_stream_id + 1;  // 被打上串行标记的算子起始stream id
   std::map<std::string, int64_t> serial_flag_stream_id; // 不同串行标签对应的stream id
+  for (auto &pair : id_to_node) {
+    auto id = pair.first;
+    if (id % 8 == 0) {
+      pair.second->SetSerialFlag("stream1");
+    } else if (id % 4 == 0) {
+      pair.second->SetSerialFlag("stream2");
+    }
+  }
   for (size_t logical_stream_idx = 0; logical_stream_idx < routes.size(); ++logical_stream_idx) {
     int32_t physical_stream_idx = logical_to_physical[logical_stream_idx];
     int64_t new_stream_id = config.base_stream_id + physical_stream_idx;
@@ -83,9 +91,13 @@ void AssignStreamIds(const std::vector<std::vector<int32_t>> &routes,
         auto serial_it = serial_flag_stream_id.find(serial_flag);
         // map中已经存在该标志的记录，按照记录设置
         if (serial_it == serial_flag_stream_id.end()) {
+          MINIDAG_LOG_INFO("node id %d, name %s, serial flag is %s, set as %ld",
+            node_id, node->GetName().c_str(), serial_flag.c_str(), serial_op_stream_id);
           node->SetStreamId(serial_op_stream_id);
           serial_flag_stream_id[serial_flag] = serial_op_stream_id++;
         } else {
+          MINIDAG_LOG_INFO("node id %d, name %s, serial flag is %s, set as %ld",
+            node_id, node->GetName().c_str(), serial_flag.c_str(), serial_it->second);
           node->SetStreamId(serial_it->second);
         }
       }
