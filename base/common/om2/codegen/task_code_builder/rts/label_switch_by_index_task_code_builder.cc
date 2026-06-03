@@ -73,7 +73,8 @@ Status LabelSwitchByIndexTaskCodeBuilder::RenderDistribution(std::vector<BodyIte
         ast_.ULong(tensor_info.size),
         tensor_info.data_type,
         tensor_info.format,
-        ast_.Var("std::vector<int64_t>", shape_var_name)})));
+        ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
+        ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
   }
   items.push_back(ChkStatus(ast_.Call("KernelLabelSwitchByIndexDistribute", {
       ast_.Call("ValueToPtr", {ast_.Var("auto", input_addr_nodes_[0].symbol_hint).Attr("device_address")}),

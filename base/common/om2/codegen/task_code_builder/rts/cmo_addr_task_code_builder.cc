@@ -139,7 +139,8 @@ Status CmoAddrTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &items, s
           "Om2Tensor", semantic.symbol_hint,
           ast_.Call("BuildOm2Tensor",
                     {GetAddr(base_ptr, semantic.mem_offset), ast_.ULong(tensor_info.size),
-                     tensor_info.data_type, tensor_info.format, ast_.Var("std::vector<int64_t>", shape_var_name)})));
+                     tensor_info.data_type, tensor_info.format, ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
+                     ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
       args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
     } else if (semantic.kind == AddrValueKind::kConstTensor) {
       args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));

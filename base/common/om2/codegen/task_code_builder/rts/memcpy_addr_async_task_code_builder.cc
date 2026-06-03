@@ -207,7 +207,8 @@ void MemcpyAddrAsyncTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &it
         ast_.ULong(tensor_info.size),
         tensor_info.data_type,
         tensor_info.format,
-        ast_.Var("std::vector<int64_t>", shape_var_name)})));
+        ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
+        ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
     args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
   }
 }
