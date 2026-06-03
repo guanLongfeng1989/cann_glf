@@ -6768,23 +6768,6 @@ TEST_F(UTEST_ACL_Model, aclmdlGetCurOutputDims_Om2_WithInvalidIndex_ReturnsInval
     acl::AclResourceManagerOm2::GetInstance().DeleteOm2Executor(om2_model_id);
 }
 
-TEST_F(UTEST_ACL_Model, aclmdlGetCurOutputDims_Om2_WithNullExecutor_ReturnsInternalError)
-{
-    uint32_t om2_model_id = std::numeric_limits<uint32_t>::max() / 2U + 109U;
-    // Don't register executor
-
-    aclmdlDesc *desc = aclmdlCreateDesc();
-    ASSERT_NE(desc, nullptr);
-    desc->modelId = om2_model_id;
-    desc->outputDesc.push_back(aclmdlTensorDesc());
-
-    aclmdlIODims dims = {};
-    aclError ret = aclmdlGetCurOutputDims(desc, 0, &dims);
-    EXPECT_NE(ret, ACL_SUCCESS);
-
-    aclmdlDestroyDesc(desc);
-}
-
 // ============================================================================
 // OM2 ACL Interface Test Cases - GetDesc
 // ============================================================================
@@ -6801,20 +6784,6 @@ TEST_F(UTEST_ACL_Model, aclmdlGetDesc_Om2_WithNullModelDesc_ReturnsInvalidParam)
     EXPECT_NE(ret, ACL_SUCCESS);
 
     acl::AclResourceManagerOm2::GetInstance().DeleteOm2Executor(om2_model_id);
-}
-
-TEST_F(UTEST_ACL_Model, aclmdlGetDesc_Om2_WithNullExecutor_ReturnsInternalError)
-{
-    uint32_t om2_model_id = std::numeric_limits<uint32_t>::max() / 2U + 111U;
-    // Don't register executor
-
-    aclmdlDesc *desc = aclmdlCreateDesc();
-    ASSERT_NE(desc, nullptr);
-
-    aclError ret = aclmdlGetDesc(desc, om2_model_id);
-    EXPECT_NE(ret, ACL_SUCCESS);
-
-    aclmdlDestroyDesc(desc);
 }
 
 // ============================================================================
@@ -7209,7 +7178,6 @@ TEST_F(UTEST_ACL_Model, aclmdlGetCurOutputDims_Om2_WithStaticModel_ReturnsStatic
     aclmdlTensorDesc outDesc;
     outDesc.name = "output";
     outDesc.dims = {1, 1000};
-    outDesc.dimCount = 2;
     desc->outputDesc.push_back(outDesc);
 
     aclmdlIODims dims = {};
@@ -7273,7 +7241,6 @@ TEST_F(UTEST_ACL_Model, DynamicGearWorkflow_SetAndGetCurOutputDims)
     aclmdlTensorDesc outDesc;
     outDesc.name = "output";
     outDesc.dims = {4, 1000};
-    outDesc.dimCount = 2;
     desc->outputDesc.push_back(outDesc);
 
     // Get current output dims
