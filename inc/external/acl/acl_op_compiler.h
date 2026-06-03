@@ -11,7 +11,7 @@
 #ifndef INC_EXTERNAL_ACL_ACL_OP_COMPILER_H_
 #define INC_EXTERNAL_ACL_ACL_OP_COMPILER_H_
 
-#include "acl_base.h"
+#include "acl/acl_base.h"
 #include "acl_op.h"
 
 #ifdef __cplusplus
