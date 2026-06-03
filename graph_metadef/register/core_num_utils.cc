@@ -146,8 +146,13 @@ graphStatus CoreNumUtils::ValidateCoreNumWithGraph(const ge::ComputeGraphPtr &co
 
     if (!is_platform_info_initialized) {
       std::string soc_version;
-      GE_ASSERT_SUCCESS(GetThreadLocalContext().GetOption(ge::SOC_VERSION, soc_version), "Get SOC_VERSION failed.");
-      GE_ASSERT_TRUE(!soc_version.empty(), "SOC_VERSION is not set before validating op core num.");
+      if ((GetThreadLocalContext().GetOption(ge::SOC_VERSION, soc_version) != GRAPH_SUCCESS) || soc_version.empty()) {
+        // 用户在算子上声明了核数属性，却未提供 SOC_VERSION，无法获取平台核数进行校验，属于用户配置错误，
+        // 上报外部错误码（而非内部 E19999）。
+        return ReportParamError(ge::SOC_VERSION, soc_version,
+                                "SOC_VERSION must be set when an operator declares the " + kAiCoreNumOp + " or " +
+                                    kVectorCoreNumOp + " attribute.");
+      }
       GE_ASSERT_SUCCESS(GetGeDefaultPlatformInfo(soc_version, platform_info));
       is_platform_info_initialized = true;
       GELOGD("Init platform info for core num validation, graph: %s, soc_version: %s, ai_core_cnt: %d, "

@@ -185,5 +185,32 @@ TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_AiCoreNumInvalid_R
   EXPECT_NE(CoreNumUtils::ValidateCoreNumWithGraph(graph), GRAPH_SUCCESS);
 }
 
+// fail-fast：图中存在核数属性但 SOC_VERSION 未设置时，应报错而非静默跳过（外部错误码 E10001）。
+TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_CoreNumWithoutSocVersion_ReturnsError) {
+  // 清理可能由其他用例残留的 SOC_VERSION，确保本用例处于"未设置"状态。
+  GetThreadLocalContext().SetGlobalOption({});
+  GetThreadLocalContext().SetSessionOption({});
+
+  auto graph = std::make_shared<ComputeGraph>("test_graph");
+  auto op1 = std::make_shared<OpDesc>("op1", "Relu");
+  (void)ge::AttrUtils::SetStr(op1, kAiCoreNumOp, "16");
+  graph->AddNode(op1);
+
+  EXPECT_NE(CoreNumUtils::ValidateCoreNumWithGraph(graph), GRAPH_SUCCESS);
+}
+
+// fail-fast：vectorcore 属性同样在 SOC_VERSION 缺失时报错。
+TEST_F(CoreNumValidateUT, ValidateCoreNumWithGraphSingleParam_VectorCoreNumWithoutSocVersion_ReturnsError) {
+  GetThreadLocalContext().SetGlobalOption({});
+  GetThreadLocalContext().SetSessionOption({});
+
+  auto graph = std::make_shared<ComputeGraph>("test_graph");
+  auto op1 = std::make_shared<OpDesc>("op1", "Relu");
+  (void)ge::AttrUtils::SetStr(op1, kVectorCoreNumOp, "8");
+  graph->AddNode(op1);
+
+  EXPECT_NE(CoreNumUtils::ValidateCoreNumWithGraph(graph), GRAPH_SUCCESS);
+}
+
 }  // namespace
 }  // namespace ge
