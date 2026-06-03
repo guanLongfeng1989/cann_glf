@@ -61,6 +61,8 @@ void AssignStreamIds(const std::vector<std::vector<int32_t>> &routes,
                      const std::vector<int32_t> &logical_to_physical,
                      const std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node,
                      StreamAllocConfig &config) {
+  int64_t serial_op_stream_id = config.base_stream_id + config.max_stream_id + 1;  // 被打上串行标记的算子起始stream id
+  std::map<std::string, int64_t> serial_flag_stream_id; // 不同串行标签对应的stream id
   for (size_t logical_stream_idx = 0; logical_stream_idx < routes.size(); ++logical_stream_idx) {
     int32_t physical_stream_idx = logical_to_physical[logical_stream_idx];
     int64_t new_stream_id = config.base_stream_id + physical_stream_idx;
@@ -68,10 +70,24 @@ void AssignStreamIds(const std::vector<std::vector<int32_t>> &routes,
     std::string node_ids_str;
     for (const auto node_id : routes[logical_stream_idx]) {
       auto it = id_to_node.find(node_id);
-      if (it != id_to_node.end()) {
-        const auto &node = it->second;
+      if (it == id_to_node.end()) {
+        MINIDAG_LOG_WARN("warning, can not find node record while set stream id.");
+        continue;
+      }
+      const auto &node = it->second;
+      std::string serial_flag = node->GetSerialFlag();
+      if (serial_flag.empty()) { // 没有设置串行标志，按照分流合并结果设置id
         node_ids_str += (std::to_string(node->GetTopoId()) + " ");
         node->SetStreamId(new_stream_id);
+      } else {
+        auto serial_it = serial_flag_stream_id.find(serial_flag);
+        // map中已经存在该标志的记录，按照记录设置
+        if (serial_it == serial_flag_stream_id.end()) {
+          node->SetStreamId(serial_op_stream_id);
+          serial_flag_stream_id[serial_flag] = serial_op_stream_id++;
+        } else {
+          node->SetStreamId(serial_it->second);
+        }
       }
     }
     MINIDAG_LOG_DEBUG("logical stream %zu merged to physical stream %d, set as %ld, nodes: %s",
@@ -82,7 +98,7 @@ void AssignStreamIds(const std::vector<std::vector<int32_t>> &routes,
   for (const auto stream : logical_to_physical) {
     max_stream = std::max(max_stream, stream + 1);
   }
-  config.required_streams = max_stream;
+  config.required_streams = max_stream + static_cast<int32_t>(serial_flag_stream_id.size());
 }
 }  // namespace
 
