@@ -1360,10 +1360,10 @@ Status GraphManager::BuildModel(const GraphNodePtr &graph_node, const std::vecto
   GE_DUMP(root_graph, "GraphPreRunBegin");
   GELOGI("Build model start, graph id = %d, graph_name = %s", graph_node->GetGraphId(), root_graph->GetName().c_str());
 
-  std::string soc_version;
-  if (GetThreadLocalContext().GetOption(ge::SOC_VERSION, soc_version) == GRAPH_SUCCESS && !soc_version.empty()) {
-    GE_ASSERT_SUCCESS(CoreNumUtils::ValidateCoreNumWithGraph(root_graph));
-  }
+  // Validate op core_num for every op uniformly (not all ops go through tiling, so this is the only
+  // universal checkpoint). The function itself short-circuits when no op carries a core_num attr, and
+  // fails fast when such attrs exist but SOC_VERSION is unavailable.
+  GE_ASSERT_SUCCESS(CoreNumUtils::ValidateCoreNumWithGraph(root_graph));
 
   ModelCache model_cache;
   GE_CHK_STATUS_RET(model_cache.Init(root_graph, graph_rebuild_state_ctrl_.get()),

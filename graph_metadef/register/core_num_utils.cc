@@ -107,6 +107,8 @@ graphStatus CoreNumUtils::ValidateCoreNumWithOpDesc(const fe::PlatformInfo &plat
     if (!ge::AttrUtils::GetStr(op_desc, kAiCoreNumOp, aicore_num_str)) {
       return ReportParamError(kAiCoreNumOp, "", "It is not string.");
     }
+    GELOGD("Validate %s for op[%s], value: %s, platform ai_core_cnt: %d.", kAiCoreNumOp.c_str(),
+           op_desc->GetName().c_str(), aicore_num_str.c_str(), static_cast<int32_t>(platform_info.soc_info.ai_core_cnt));
     int32_t op_core_num = -1;
     GE_ASSERT_SUCCESS(ParseAndValidateCoreNum(
         kAiCoreNumOp, aicore_num_str, 0, static_cast<int32_t>(platform_info.soc_info.ai_core_cnt), op_core_num));
@@ -117,6 +119,9 @@ graphStatus CoreNumUtils::ValidateCoreNumWithOpDesc(const fe::PlatformInfo &plat
     if (!ge::AttrUtils::GetStr(op_desc, kVectorCoreNumOp, vector_core_num_str)) {
       return ReportParamError(kVectorCoreNumOp, "", "It is not string.");
     }
+    GELOGD("Validate %s for op[%s], value: %s, platform vector_core_cnt: %d.", kVectorCoreNumOp.c_str(),
+           op_desc->GetName().c_str(), vector_core_num_str.c_str(),
+           static_cast<int32_t>(platform_info.soc_info.vector_core_cnt));
     int32_t op_core_num = -1;
     GE_ASSERT_SUCCESS(ParseAndValidateCoreNum(kVectorCoreNumOp, vector_core_num_str, 0,
                                               static_cast<int32_t>(platform_info.soc_info.vector_core_cnt), op_core_num));
@@ -130,6 +135,7 @@ graphStatus CoreNumUtils::ValidateCoreNumWithGraph(const ge::ComputeGraphPtr &co
 
   bool is_platform_info_initialized = false;
   fe::PlatformInfo platform_info;
+  size_t validated_op_count = 0U;
   for (const auto &node : compute_graph->GetAllNodes()) {
     GE_ASSERT_NOTNULL(node);
     const auto op_desc = node->GetOpDesc();
@@ -144,8 +150,17 @@ graphStatus CoreNumUtils::ValidateCoreNumWithGraph(const ge::ComputeGraphPtr &co
       GE_ASSERT_TRUE(!soc_version.empty(), "SOC_VERSION is not set before validating op core num.");
       GE_ASSERT_SUCCESS(GetGeDefaultPlatformInfo(soc_version, platform_info));
       is_platform_info_initialized = true;
+      GELOGD("Init platform info for core num validation, graph: %s, soc_version: %s, ai_core_cnt: %d, "
+             "vector_core_cnt: %d.", compute_graph->GetName().c_str(), soc_version.c_str(),
+             static_cast<int32_t>(platform_info.soc_info.ai_core_cnt),
+             static_cast<int32_t>(platform_info.soc_info.vector_core_cnt));
     }
     GE_ASSERT_SUCCESS(ValidateCoreNumWithOpDesc(platform_info, op_desc));
+    ++validated_op_count;
+  }
+  if (validated_op_count > 0U) {
+    GELOGD("Validate op core num with graph success, graph: %s, validated op count: %zu.",
+           compute_graph->GetName().c_str(), validated_op_count);
   }
   return GRAPH_SUCCESS;
 }
