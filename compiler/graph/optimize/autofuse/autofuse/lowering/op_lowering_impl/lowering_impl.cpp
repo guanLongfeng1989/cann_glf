@@ -2753,4 +2753,30 @@ REGISTER_LOWERING(Log1p) {
   loop::Store(node->GetOutDataAnchor(0), output);
   return GRAPH_SUCCESS;
 }
+
+REGISTER_LOWERING(Swish) {
+  GE_ASSERT_NOTNULL(node->GetInDataAnchor(0));
+  auto src = node->GetInDataAnchor(0)->GetPeerOutAnchor();
+  GE_ASSERT_NOTNULL(src);
+  GE_ASSERT_NOTNULL(src->GetOwnerNode());
+  GE_ASSERT_NOTNULL(src->GetOwnerNode()->GetOpDesc());
+  auto desc = src->GetOwnerNode()->GetOpDesc()->GetOutputDescPtr(src->GetIdx());
+  GE_ASSERT_NOTNULL(desc);
+  auto dtype = desc->GetDataType();
+  std::vector<Expression> dims;
+  LOWERING_WARN_RECORD_REASON(loop::GetBufferShape(src, dims) == GRAPH_SUCCESS,
+    node, "Failed to get input shape.");
+  float32_t scale = 1.0f;
+  (void)AttrUtils::GetFloat(node->GetOpDesc(), "scale", scale);
+  std::ostringstream oss;
+  oss.precision(7);
+  oss << std::fixed << scale;
+  auto x = loop::Load(node->GetInDataAnchor(0));
+  auto scale_scalar = ScalarBroadcast2Size(oss.str(), dtype, dims.size());
+  auto scale_x = loop::Mul(scale_scalar, x);
+  auto sigmoid_scale_x = loop::Sigmoid(scale_x);
+  auto output = loop::Mul(x, sigmoid_scale_x);
+  loop::Store(node->GetOutDataAnchor(0), output);
+  return GRAPH_SUCCESS;
+}
 }
