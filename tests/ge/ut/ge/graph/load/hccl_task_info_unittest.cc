@@ -126,7 +126,7 @@ TEST_F(UtestHcclTaskInfo, test_SetFollowStream) {
 
   AttrUtils::SetInt(op_desc, "used_stream_num", 2);
   EXPECT_EQ(hccl_task_info.SetFollowStream(op_desc), SUCCESS);
-  rtStreamDestroy(stream);
+  aclrtDestroyStream(stream);
 }
 
 TEST_F(UtestHcclTaskInfo, success_task_init_args) {
