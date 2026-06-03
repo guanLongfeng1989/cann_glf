@@ -9,6 +9,7 @@
  */
 
 #include "ops_kernel_builder/task_builder/cmo_task/generate_cmo_writeback_task.h"
+#include "framework/common/runtime_model_ge.h"
 #include "common/fe_log.h"
 
 namespace fe {
@@ -27,7 +28,7 @@ Status GenerateCMOWritebackTask::GenerateTask(std::vector<domi::TaskDef> &task_d
     }
     domi::TaskDef task_def;
     task_def.set_stream_id(stream_id);
-    task_def.set_type(RT_MODEL_TASK_CMO);
+    task_def.set_type(ACL_RT_MODEL_TASK_CMO);
     domi::CmoTaskDef *cmo_task_def = task_def.mutable_cmo_task();
     if (cmo_task_def == nullptr) {
       FE_LOGW("Failed to create cmo task definition for node [%s].", node_.GetName().c_str());
