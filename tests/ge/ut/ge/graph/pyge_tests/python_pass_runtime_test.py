@@ -55,7 +55,7 @@ def _write_fallback_sources(codegen_dir: Path, resources: dict) -> None:
     (codegen_dir / "__init__.py").write_text("", encoding="utf-8")
 
 
-def _write_cached_artifact(artifact_dir: Path, python_tag: str, platform_tag: str, bridge_abi: int) -> None:
+def _write_artifact(artifact_dir: Path, python_tag: str, platform_tag: str, bridge_abi: int) -> None:
     artifact_dir.mkdir(parents=True)
     (artifact_dir / "libge_python_pass_bridge.so").touch()
     (artifact_dir / "_ge_pass_native.so").touch()
@@ -71,63 +71,47 @@ def _write_cached_artifact(artifact_dir: Path, python_tag: str, platform_tag: st
     (artifact_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
-def _use_home_cache(tmp_path, monkeypatch) -> Path:
-    home_dir = tmp_path / "home"
-    monkeypatch.delenv("ASCEND_CACHE_PATH", raising=False)
-    monkeypatch.setenv("HOME", str(home_dir))
-    return home_dir
+def test_find_prebuilt_artifact_from_artifacts_root(tmp_path, monkeypatch):
+    artifacts_dir = tmp_path / "python_pass_artifacts"
+    monkeypatch.setattr(artifact_utils, "artifacts_root", lambda: artifacts_dir)
 
-
-def test_find_cached_artifact_from_home_cache(tmp_path, monkeypatch):
-    codegen_dir = tmp_path / "codegen"
-    _write_codegen_config(codegen_dir)
-    home_dir = _use_home_cache(tmp_path, monkeypatch)
-    monkeypatch.setattr(artifact_utils, "codegen_root", lambda: codegen_dir)
-
-    artifact_dir = artifact_utils.cache_artifact_dir()
-    assert artifact_dir is not None
-    assert artifact_dir.parent == home_dir / ".cache" / "ge_python_pass"
-    _write_cached_artifact(
+    artifact_dir = artifact_utils.fallback_artifact_dir()
+    assert artifact_dir.parent == artifacts_dir
+    _write_artifact(
         artifact_dir,
         artifact_utils.current_python_tag(),
         artifact_utils.current_platform_tag(),
         artifact_utils.BRIDGE_ABI_VERSION,
     )
 
-    artifact = artifact_utils.find_cached_artifact()
+    artifact = artifact_utils.find_prebuilt_artifact()
 
     assert artifact is not None
     assert artifact.bridge_path == artifact_dir / "libge_python_pass_bridge.so"
     assert artifact.native_path == artifact_dir / "_ge_pass_native.so"
 
 
-def test_find_cached_artifact_rejects_runtime_mismatch(tmp_path, monkeypatch):
-    codegen_dir = tmp_path / "codegen"
-    _write_codegen_config(codegen_dir)
-    _use_home_cache(tmp_path, monkeypatch)
-    monkeypatch.setattr(artifact_utils, "codegen_root", lambda: codegen_dir)
+def test_find_prebuilt_artifact_rejects_runtime_mismatch(tmp_path, monkeypatch):
+    artifacts_dir = tmp_path / "python_pass_artifacts"
+    monkeypatch.setattr(artifact_utils, "artifacts_root", lambda: artifacts_dir)
 
-    artifact_dir = artifact_utils.cache_artifact_dir()
-    assert artifact_dir is not None
-    _write_cached_artifact(
+    artifact_dir = artifact_utils.fallback_artifact_dir()
+    _write_artifact(
         artifact_dir,
         "cp000",
         artifact_utils.current_platform_tag(),
         artifact_utils.BRIDGE_ABI_VERSION,
     )
 
-    assert artifact_utils.find_cached_artifact() is None
+    assert artifact_utils.find_prebuilt_artifact() is None
 
 
-def test_find_cached_artifact_rejects_missing_bridge(tmp_path, monkeypatch):
-    codegen_dir = tmp_path / "codegen"
-    _write_codegen_config(codegen_dir)
-    _use_home_cache(tmp_path, monkeypatch)
-    monkeypatch.setattr(artifact_utils, "codegen_root", lambda: codegen_dir)
+def test_find_prebuilt_artifact_rejects_missing_bridge(tmp_path, monkeypatch):
+    artifacts_dir = tmp_path / "python_pass_artifacts"
+    monkeypatch.setattr(artifact_utils, "artifacts_root", lambda: artifacts_dir)
 
-    artifact_dir = artifact_utils.cache_artifact_dir()
-    assert artifact_dir is not None
-    _write_cached_artifact(
+    artifact_dir = artifact_utils.fallback_artifact_dir()
+    _write_artifact(
         artifact_dir,
         artifact_utils.current_python_tag(),
         artifact_utils.current_platform_tag(),
@@ -135,7 +119,7 @@ def test_find_cached_artifact_rejects_missing_bridge(tmp_path, monkeypatch):
     )
     (artifact_dir / "libge_python_pass_bridge.so").unlink()
 
-    assert artifact_utils.find_cached_artifact() is None
+    assert artifact_utils.find_prebuilt_artifact() is None
 
 
 def test_resolve_build_inputs_rejects_modified_codegen_sources(tmp_path, monkeypatch):
@@ -205,7 +189,8 @@ def test_run_fallback_codegen_publishes_artifact_and_cleans_work_dir(tmp_path, m
     sources_hash = _compute_resource_hash(resources)
     _write_codegen_config(codegen_dir, json.dumps({"sources_hash": sources_hash}))
     _write_fallback_sources(codegen_dir, resources)
-    home_dir = _use_home_cache(tmp_path, monkeypatch)
+    artifacts_dir = tmp_path / "python_pass_artifacts"
+    monkeypatch.setattr(artifact_utils, "artifacts_root", lambda: artifacts_dir)
     monkeypatch.setattr(artifact_utils, "codegen_root", lambda: codegen_dir)
     monkeypatch.setattr(runtime, "codegen_root", lambda: codegen_dir)
 
@@ -237,9 +222,8 @@ def test_run_fallback_codegen_publishes_artifact_and_cleans_work_dir(tmp_path, m
 
     artifact = runtime.run_fallback_codegen()
 
-    final_dir = artifact_utils.cache_artifact_dir()
-    assert final_dir is not None
-    assert final_dir.parent == home_dir / ".cache" / "ge_python_pass"
+    final_dir = artifact_utils.fallback_artifact_dir()
+    assert final_dir.parent == artifacts_dir
     assert artifact.root == final_dir.resolve()
     assert (final_dir / "libge_python_pass_bridge.so").read_text(encoding="utf-8") == "bridge"
     assert (final_dir / "_ge_pass_native.so").read_text(encoding="utf-8") == "native"
@@ -253,7 +237,7 @@ def test_run_fallback_codegen_publishes_artifact_and_cleans_work_dir(tmp_path, m
 def test_ensure_native_module_uses_fallback_when_no_artifact_is_loadable(tmp_path, monkeypatch):
     sys.modules.pop(artifact_utils.NATIVE_MODULE_NAME, None)
     artifact_dir = tmp_path / "generated"
-    _write_cached_artifact(
+    _write_artifact(
         artifact_dir,
         artifact_utils.current_python_tag(),
         artifact_utils.current_platform_tag(),
@@ -264,7 +248,6 @@ def test_ensure_native_module_uses_fallback_when_no_artifact_is_loadable(tmp_pat
     native_module = types.ModuleType(artifact_utils.NATIVE_MODULE_NAME)
 
     monkeypatch.setattr(runtime, "find_prebuilt_artifact", lambda: None)
-    monkeypatch.setattr(runtime, "find_cached_artifact", lambda: None)
     monkeypatch.setattr(runtime, "run_fallback_codegen", lambda: artifact)
     monkeypatch.setattr(runtime, "load_native_module", lambda native_path: native_module)
 

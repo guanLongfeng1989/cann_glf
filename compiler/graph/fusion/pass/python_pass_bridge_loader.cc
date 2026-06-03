@@ -46,7 +46,6 @@ constexpr const char *kInProcessFallbackExpression =
     "str(__import__('ge.passes.runtime', fromlist=['run_fallback_codegen']).run_fallback_codegen().root)";
 
 using python_pass_artifact::BuildPrebuiltBridgeLibraryCandidates;
-using python_pass_artifact::BuildCachedBridgeLibraryCandidates;
 using python_pass_artifact::BuildLegacyBridgeLibraryCandidates;
 using python_pass_artifact::PythonRuntimeKey;
 namespace loader_helper = python_pass_bridge_loader;
@@ -253,7 +252,6 @@ class PythonFusionPassBridgeLoader {
     const auto loader_library_path = GetLoaderLibraryPath();
     const auto deps = BuildBridgeLoadDependencies();
     if (TryLoadPrebuiltBridge(runtime_key, loader_library_path, deps) ||
-        TryLoadCachedBridge(runtime_key, loader_library_path, deps) ||
         TryLoadFallbackBridge(runtime_key, deps) ||
         TryLoadLegacyBridge(runtime_key, loader_library_path, deps)) {
       return SUCCESS;
@@ -287,13 +285,6 @@ class PythonFusionPassBridgeLoader {
   bool TryLoadPrebuiltBridge(const PythonRuntimeKey &runtime_key, const std::string &loader_library_path,
                              const loader_helper::BridgeLoadDependencies &deps) {
     const auto candidates = BuildPrebuiltBridgeLibraryCandidates(
-        runtime_key, loader_library_path, kPythonFusionPassBridgeAbiVersion);
-    return TryLoadBridgeCandidates(runtime_key, candidates, deps);
-  }
-
-  bool TryLoadCachedBridge(const PythonRuntimeKey &runtime_key, const std::string &loader_library_path,
-                           const loader_helper::BridgeLoadDependencies &deps) {
-    const auto candidates = BuildCachedBridgeLibraryCandidates(
         runtime_key, loader_library_path, kPythonFusionPassBridgeAbiVersion);
     return TryLoadBridgeCandidates(runtime_key, candidates, deps);
   }

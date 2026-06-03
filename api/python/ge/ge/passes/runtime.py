@@ -30,11 +30,10 @@ from ._artifact_utils import BRIDGE_ABI_VERSION
 from ._artifact_utils import PythonPassArtifact
 from ._artifact_utils import NATIVE_MODULE_NAME
 from ._artifact_utils import artifacts_root
-from ._artifact_utils import cache_artifact_dir
 from ._artifact_utils import codegen_root
 from ._artifact_utils import current_platform_tag
 from ._artifact_utils import current_python_tag
-from ._artifact_utils import find_cached_artifact
+from ._artifact_utils import fallback_artifact_dir
 from ._artifact_utils import find_prebuilt_artifact
 from ._artifact_utils import iter_artifacts
 from ._artifact_utils import load_artifact_from_dir
@@ -425,9 +424,6 @@ def _iter_load_candidates() -> Iterable[PythonPassArtifact]:
     prebuilt = find_prebuilt_artifact()
     if prebuilt is not None:
         yield prebuilt
-    cached = find_cached_artifact()
-    if cached is not None:
-        yield cached
 
 
 def _format_missing_artifact_error(load_errors: List[str]) -> str:
@@ -446,7 +442,6 @@ def _format_missing_artifact_error(load_errors: List[str]) -> str:
         f"bridge ABI {BRIDGE_ABI_VERSION}. "
         f"Searched artifact root: {artifacts_root()}. "
         f"Discovered valid artifacts: {discovered_text}. "
-        f"Searched fallback cache dir: {cache_artifact_dir()}. "
         f"Load errors: {load_error_text}. "
         "Please install the native artifact wheel that matches this Python "
         f"runtime, for example '{expected_wheel}', or reinstall the CANN run "
@@ -486,10 +481,7 @@ def ensure_native_module() -> ModuleType:
 
 
 def run_fallback_codegen() -> PythonPassArtifact:
-    final_dir = cache_artifact_dir()
-    if final_dir is None:
-        raise RuntimeError("Fallback codegen unavailable: cache dir or build config is missing.")
-
+    final_dir = fallback_artifact_dir()
     final_dir.mkdir(parents=True, exist_ok=True)
     work_dir = _make_unique_work_dir(final_dir)
     try:
