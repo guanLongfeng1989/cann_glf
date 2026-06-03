@@ -29,8 +29,6 @@
 #include "attribute_group/attr_group_shape_env.h"
 #include "attribute_group/attr_group_symbolic_desc.h"
 #include "stub/gert_runtime_stub.h"
-#include "graph/ge_local_context.h"
-#include "ge_common/ge_api_types.h"
 #include "expect_node_info_check_test.h"
 
 namespace ge {
@@ -4195,20 +4193,16 @@ TEST_F(SymbolicShapeComputeUT, SymbolizeInputValueForDataNode) {
   ASSERT_NE(data1_node, nullptr);
   ASSERT_TRUE(ge::AttrUtils::SetInt(data1_node->GetOpDesc(), "_symbolize_value_type", 1));
 
-  // 通过 option 设置 hint value，走 ParseHintInputValue 解析路径
-  std::map<std::string, std::string> options;
-  options[ge::INPUT_HINT_SHAPE] = "1:[2]:[3,5]";
-  ge::GetThreadLocalContext().SetGraphOption(options);
+  // 将 hint value 打在 data 节点的 _hint_value 属性上
+  ASSERT_TRUE(ge::AttrUtils::SetInt(data1_node->GetOpDesc(), "_hint_value", 3));
   ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
 
   auto attr = data1_node->GetOpDesc()->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
   ASSERT_NE(attr, nullptr);
   auto symbolic_value = attr->symbolic_tensor.GetSymbolicValue();
   ASSERT_NE(symbolic_value, nullptr);
-  ASSERT_EQ(symbolic_value->size(), 2U);
-  for (size_t i = 0; i < symbolic_value->size(); i++) {
-    EXPECT_TRUE((*symbolic_value)[i].IsVariableExpr());
-  }
+  ASSERT_EQ(symbolic_value->size(), 1U);
+  EXPECT_TRUE((*symbolic_value)[0].IsVariableExpr());
 }
 
 // 测试 hint value 直传路径（不经过 option 解析）
@@ -4236,9 +4230,8 @@ TEST_F(SymbolicShapeComputeUT, SymbolizeInputValueDirectHintValues) {
   ASSERT_NE(data1_node, nullptr);
   ASSERT_TRUE(ge::AttrUtils::SetInt(data1_node->GetOpDesc(), "_symbolize_value_type", 1));
 
-  std::map<int32_t, std::vector<int64_t>> hint_values;
-  hint_values[1] = {3, 5};
-  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec, hint_values), ge::SUCCESS);
+  ASSERT_TRUE(ge::AttrUtils::SetInt(data1_node->GetOpDesc(), "_hint_value", 3));
+  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
 
   auto attr = data1_node->GetOpDesc()->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
   ASSERT_NE(attr, nullptr);
@@ -4282,10 +4275,8 @@ TEST_F(SymbolicShapeComputeUT, SymbolizeInputValueUnsupportedDtypeSkipped) {
   ASSERT_NE(data1_node, nullptr);
   ASSERT_TRUE(ge::AttrUtils::SetInt(data1_node->GetOpDesc(), "_symbolize_value_type", 1));
 
-  std::map<int32_t, std::vector<int64_t>> hint_values;
-  hint_values[1] = {3, 5};
-
-  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec, hint_values), ge::SUCCESS);
+  ASSERT_TRUE(ge::AttrUtils::SetInt(data1_node->GetOpDesc(), "_hint_value", 3));
+  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
 
   auto attr = data1_node->GetOpDesc()->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
   ASSERT_NE(attr, nullptr);
@@ -4309,7 +4300,7 @@ TEST_F(SymbolicShapeComputeUT, SymbolizeBackwardCompatibleNoHintValues) {
   input_vec.emplace_back(BuildTensor({2, 3}, FORMAT_ND, DT_FLOAT));
 
   SymbolicShapeInference ssi;
-  // 不传 hint_values，应正常工作（走默认空 map）
+  // 无 _hint_value 属性，应正常工作
   ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
   ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
 }

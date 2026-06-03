@@ -11,7 +11,6 @@
 #ifndef AIR_CXX_COMPILER_GRAPH_OPTIMIZE_AUTOFUSE_SYMBOLIC_INFER_SYMBOLIC_SHAPE_SYMBOLIC_SHAPE_SYMBOLIZER_H_
 #define AIR_CXX_COMPILER_GRAPH_OPTIMIZE_AUTOFUSE_SYMBOLIC_INFER_SYMBOLIC_SHAPE_SYMBOLIC_SHAPE_SYMBOLIZER_H_
 
-#include <map>
 #include "ge_common/ge_common_api_types.h"
 #include "graph/gnode.h"
 #include "exe_graph/runtime/infer_symbol_shape_context.h"
@@ -88,8 +87,7 @@ public:
    * @param graph_inputs 本次执行的输入 shape、Data 节点的 -1 标注
    * @return 成功返回 SUCCESS，失败返回对应错误码
    */
-  static Status Symbolize(const ComputeGraphPtr &graph, const std::vector<GeTensor> &graph_inputs,
-                          const std::map<int32_t, std::vector<int64_t>> &hint_values = {});
+  static Status Symbolize(const ComputeGraphPtr &graph, const std::vector<GeTensor> &graph_inputs);
 };
 }  // namespace ge
 
