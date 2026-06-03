@@ -133,7 +133,6 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   Status BuildAddrGenInfoForFftsAddr(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
   Status BuildAddrGenInfoForEventAddr(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
   Status BuildAddrGenInfoForTiling(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
-  ExprRef BuildReportLaunchedTaskCall() const;
   ExprRef BuildReportTaskPreprocessCall(Arg l0_info) const;
   void AssignTaskLocalIoNames();
   Status CheckTaskSupport() const;
