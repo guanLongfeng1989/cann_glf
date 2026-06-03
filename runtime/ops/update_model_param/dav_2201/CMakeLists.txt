@@ -5,7 +5,7 @@ set_source_files_properties(
     update_model_param.h PROPERTIES LANGUAGE CXX
 )
 
-if(BUILD_PKG_COMPONENT AND "ge-executor" IN_LIST BUILD_COMPONENT)
+if(BUILD_PKG_COMPONENT AND ENABLE_BUILD_DEVICE AND "ge-executor" IN_LIST BUILD_COMPONENT)
     set(CCEC_PATH ${ASCEND_INSTALL_PATH}/tools/ccec_compiler/bin)
     find_cann_package(asc_devkit MODULE REQUIRED)
     set(TILING_DEPENDS "")
