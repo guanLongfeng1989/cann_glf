@@ -30,7 +30,6 @@
    - DavinciModel负责模型的生命周期管理和协调
    - TaskInfo负责具体任务的构建和执行
    - 各模块通过明确的接口交互，避免跨模块的直接访问
-   - CustomTaskInfo 查询自定义算子实例或能力时应使用 DavinciModel 持有的模型级 CustomOpRegistry，避免离线模型私有注册信息与全局注册表混用
 
 **三、ArgsFormat统一处理规则**
 
@@ -126,3 +125,4 @@
     - 防止整数溢出导致的安全问题
 
 ---
+
