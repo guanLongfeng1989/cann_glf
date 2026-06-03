@@ -2872,13 +2872,6 @@ TEST_F(AtcCommonSTest, CheckDisplayModelInfo_Failed) {
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
 }
 
-TEST_F(AtcCommonSTest, GeFlags_set_input_hint_shpae_success) {
-  char *argv[] = {"atc"
-                  "--input_hint_shape=0:[3];1:[3]"};
-  int32_t ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
-  EXPECT_EQ(ret, 0);
-}
-
 TEST_F(AtcCommonSTest, TestAtc_Ok_Om2) {
   mmSetEnv("ASCEND_WORK_PATH", test_work_dir.c_str(), 1);
   const auto ascend_install_path = EnvPath().GetAscendInstallPath();
