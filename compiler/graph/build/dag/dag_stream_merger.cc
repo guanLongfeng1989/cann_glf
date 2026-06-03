@@ -364,6 +364,9 @@ class StreamMergeSolver {
   }
 
   graphStatus ValidateAllNodesAssigned() const {
+    if (options_.allow_partial_routes) {
+      return graphStatus::SUCCESS;
+    }
     for (size_t node_index = 0UL; node_index < node_to_unit_.size(); ++node_index) {
       if (node_to_unit_[node_index] < 0) {
         MINIDAG_LOG_ERROR("Node %s is not assigned to any logical stream.",
@@ -393,8 +396,10 @@ class StreamMergeSolver {
 
   void BuildGlobalLevelLoads() {
     global_level_loads_.assign(static_cast<size_t>(max_level_ + 1), 0);
-    for (const auto level : levels_) {
-      ++global_level_loads_[level];
+    for (size_t node_index = 0UL; node_index < levels_.size(); ++node_index) {
+      if (node_to_unit_[node_index] >= 0) {
+        ++global_level_loads_[levels_[node_index]];
+      }
     }
   }
 
@@ -419,6 +424,9 @@ class StreamMergeSolver {
     for (const auto &edge_pair : edge_pairs_) {
       const auto src_unit = node_to_unit_[edge_pair.first];
       const auto dst_unit = node_to_unit_[edge_pair.second];
+      if ((src_unit < 0) || (dst_unit < 0)) {
+        continue;
+      }
       if (src_unit == dst_unit) {
         continue;
       }
