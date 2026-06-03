@@ -3200,6 +3200,40 @@ TEST_F(SymbolicShapeInferFuncUT, InferSymbolicShapeForStridedSlicewithBeginIsNul
   auto infer_context = builder.Build();
   ASSERT_EQ(func.first(infer_context), UNSUPPORTED);
 }
+
+TEST_F(SymbolicShapeInferFuncUT, InferSymbolicShapeForStridedSliceV3WithSymbolBeginAndEnd) {
+  auto func = GetInferFunc("StridedSliceV3");
+  ASSERT_TRUE(func.first != nullptr);
+
+  ShapeEnvAttr shape_env;
+  ShapeEnvGuarder guarder(&shape_env);
+  auto s0 = shape_env.CreateSymbol(1, MakeShared<InputShapeSource>(1, 0));
+  auto s1 = shape_env.CreateSymbol(5, MakeShared<InputShapeSource>(2, 0));
+  auto c0 = Symbol(0);
+  auto c1 = Symbol(1);
+  auto c10 = Symbol(10);
+
+  const std::vector<Expression> begin_values{s0};
+  const std::vector<Expression> end_values{s1};
+  const std::vector<Expression> axes_values{c0};
+  const std::vector<Expression> strides_values{c1};
+
+  InferSymbolShapeContextTestBuilder builder("StridedSliceV3", "stridedslicev3");
+  builder
+      .AppendInputSymbolTensor(gert::SymbolShape({c10}))                                       // input_x
+      .AppendInputSymbolTensor(gert::SymbolShape({Symbol(1)}), true, &begin_values)            // begin
+      .AppendInputSymbolTensor(gert::SymbolShape({Symbol(1)}), true, &end_values)              // end
+      .AppendInputSymbolTensor(gert::SymbolShape({Symbol(1)}), true, &axes_values)             // axes
+      .AppendInputSymbolTensor(gert::SymbolShape({Symbol(1)}), true, &strides_values)          // strides
+      .OutputNum(1);
+
+  auto infer_context = builder.Build();
+  ASSERT_EQ(func.first(infer_context), SUCCESS);
+  auto out_shape = infer_context->GetOutputSymbolShape(0);
+  ASSERT_EQ(out_shape->GetDimNum(), 1);
+  ASSERT_EQ(out_shape->GetDim(0), sym::Ceiling(s1 - s0));
+}
+
 void EXPECT_BatchMatMulV2TestCommon(const gert::SymbolShape &x1, const gert::SymbolShape &x2, bool adj_x1, bool adj_x2,
                                     const gert::SymbolShape &expect_out, graphStatus expect_status) {
   auto func = GetInferFunc("BatchMatMulV2");
