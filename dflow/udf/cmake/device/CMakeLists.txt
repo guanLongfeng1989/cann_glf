@@ -16,6 +16,13 @@ include(seccomp.cmake)
 find_cann_package(securec REQUIRED)
 find_cann_package(hccl REQUIRED)
 find_cann_package(mmpa REQUIRED)
+# ge_metadef_headers 是GE内部wrapper，device构建无需此依赖。
+# 但已安装metadef包的metadef_headers将ge_metadef_headers写入INTERFACE_LINK_LIBRARIES，
+# 若device构建中该target不存在，CMake会生成 -lge_metadef_headers，导致aarch64 ld失败。
+# 预定义空INTERFACE target消除此虚假链接依赖。
+if(NOT TARGET ge_metadef_headers)
+    add_library(ge_metadef_headers INTERFACE)
+endif()
 find_cann_package(metadef REQUIRED)
 find_cann_package(ascend_hal REQUIRED)
 find_cann_package(slog REQUIRED)
