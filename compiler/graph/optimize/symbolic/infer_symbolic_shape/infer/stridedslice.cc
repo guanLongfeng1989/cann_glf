@@ -359,11 +359,7 @@ graphStatus GetValueFromInputConstData(const gert::InferSymbolShapeContext *cont
   }
   for (const auto &symbol : *symbols) {
     int64_t dim = 0L;
-    // 确定值有效
-    if (symbol.GetConstValue(dim) == false) {
-      return UNSUPPORTED;
-    }
-    dims.emplace_back(Symbol(dim));
+    dims.emplace_back(symbol.GetConstValue(dim) ? Symbol(dim) : symbol);
   }
   return SUCCESS;
 }
