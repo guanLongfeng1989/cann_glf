@@ -18,6 +18,7 @@
 #include "acl_resource_manager_om2.h"
 #include "framework/runtime/om2_context.h"
 #include "framework/runtime/om2_model_executor.h"
+#include "framework/common/framework_types_internal.h"
 #include "types/tensor_desc_internal.h"
 #include "types/data_buffer_internal.h"
 #include "acl/acl_rt.h"
@@ -733,6 +734,40 @@ aclError aclmdlGetDescImplOm2(aclmdlDesc* modelDesc, uint32_t modelId) {
     // Fill aclmdlDesc using common helper
     ACL_REQUIRES_OK(FillModelDescFromTensorDescs(modelDesc, inputDesc, outputDesc, inputDescV2, outputDescV2));
 
+    // Populate dynamic bucketing metadata (for backward compatibility, failures are warnings)
+    {
+        std::vector<std::vector<int64_t>> batchInfo;
+        int32_t dynamicType = 0;
+        ge::Status dynRet = executor->GetDynamicBatchInfo(batchInfo, dynamicType);
+        if (dynRet != ge::SUCCESS) {
+            ACL_LOG_WARN("[OM2] GetDynamicBatchInfo failed, ret=%u, modelId=%u", dynRet, modelId);
+        } else {
+            std::vector<std::string> userDesignateShapeOrder;
+            dynRet = executor->GetUserDesignateShapeOrder(userDesignateShapeOrder);
+            if (dynRet != ge::SUCCESS) {
+                ACL_LOG_WARN("[OM2] GetUserDesignateShapeOrder failed, ret=%u, modelId=%u", dynRet, modelId);
+            } else {
+                modelDesc->dataNameOrder = userDesignateShapeOrder;
+            }
+
+            const aclError aclRet = acl::GetDynamicTensorInfoHelp(modelDesc, dynamicType, batchInfo);
+            if (aclRet != ACL_SUCCESS) {
+                ACL_LOG_WARN("[OM2] GetDynamicTensorInfoHelp failed, ret=%d, modelId=%u", aclRet, modelId);
+            }
+        }
+
+        std::vector<std::string> geDynamicOutputShape;
+        dynRet = executor->GetModelAttrs(geDynamicOutputShape);
+        if (dynRet != ge::SUCCESS) {
+            ACL_LOG_WARN("[OM2] GetModelAttrs failed, ret=%u, modelId=%u", dynRet, modelId);
+        } else {
+            const aclError aclRet = acl::GetModelOutputShapeInfoHelp(modelDesc, geDynamicOutputShape);
+            if (aclRet != ACL_SUCCESS) {
+                ACL_LOG_WARN("[OM2] GetModelOutputShapeInfoHelp failed, ret=%d, modelId=%u", aclRet, modelId);
+            }
+        }
+    }
+
     modelDesc->modelId = modelId;
     ACL_LOG_INFO("[OM2] successfully execute aclmdlGetDesc, modelId[%u]", modelId);
     return ACL_SUCCESS;
@@ -1254,30 +1289,140 @@ aclError aclmdlQuerySizeFromMemImplOm2(const void* model, size_t modelSize, size
 }
 
 aclError aclmdlSetDynamicBatchSizeImplOm2(uint32_t modelId, aclmdlDataset* dataset, size_t index, uint64_t batchSize) {
-    (void)modelId;
-    (void)dataset;
-    (void)index;
-    (void)batchSize;
-    return ACL_ERROR_API_NOT_SUPPORT;
+    ACL_LOG_INFO("[OM2] start to execute aclmdlSetDynamicBatchSize, modelId[%u], index[%zu], batchSize[%lu]",
+                 modelId, index, batchSize);
+    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dataset);
+    if (batchSize == 0U) {
+        ACL_LOG_INNER_ERROR("[Check][BatchSize] batchSize is zero, modelId[%u]", modelId);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+
+    auto &rm = acl::AclResourceManagerOm2::GetInstance();
+    auto executor = rm.GetOm2Executor(modelId);
+    ACL_REQUIRES_NOT_NULL(executor);
+
+    const aclDataBuffer *const buf = aclmdlGetDatasetBufferImplOm2(dataset, index);
+    ACL_REQUIRES_NOT_NULL(buf);
+    void *const devPtr = aclGetDataBufferAddr(buf);
+    ACL_REQUIRES_NOT_NULL(devPtr);
+    const uint64_t memSize = aclGetDataBufferSizeV2(buf);
+
+    const ge::Status ret = executor->SetDynamicSize({batchSize},
+                                                     static_cast<int32_t>(ge::DYNAMIC_BATCH));
+    if (ret != ge::SUCCESS) {
+        ACL_LOG_CALL_ERROR("[Set][DynamicSize] set dynamic batch size failed, ge result[%u], modelId[%u]",
+                           ret, modelId);
+        return ACL_ERROR_GE_DYNAMIC_BATCH_SIZE_INVALID;
+    }
+
+    const aclError aclRet = aclrtMemcpy(devPtr, memSize, &batchSize, sizeof(batchSize),
+                                         ACL_MEMCPY_HOST_TO_DEVICE);
+    if (aclRet != ACL_SUCCESS) {
+        ACL_LOG_CALL_ERROR("[Memcpy] write batchSize to device failed, acl result[%d], modelId[%u]",
+                           aclRet, modelId);
+        return aclRet;
+    }
+
+    dataset->dynamicBatchSize = batchSize;
+    dataset->dynamicResolutionHeight = 0U;
+    dataset->dynamicResolutionWidth = 0U;
+
+    ACL_LOG_INFO("[OM2] successfully execute aclmdlSetDynamicBatchSize, modelId[%u], batchSize[%lu]",
+                 modelId, batchSize);
+    return ACL_SUCCESS;
 }
 
 aclError aclmdlSetDynamicHWSizeImplOm2(uint32_t modelId, aclmdlDataset* dataset, size_t index,
                                        uint64_t height, uint64_t width) {
-    (void)modelId;
-    (void)dataset;
-    (void)index;
-    (void)height;
-    (void)width;
-    return ACL_ERROR_API_NOT_SUPPORT;
+    ACL_LOG_INFO("[OM2] start to execute aclmdlSetDynamicHWSize, modelId[%u], index[%zu], h[%lu], w[%lu]",
+                 modelId, index, height, width);
+    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dataset);
+    if ((height == 0U) || (width == 0U)) {
+        ACL_LOG_INNER_ERROR("[Check][Params] height[%lu] or width[%lu] is zero, modelId[%u]",
+                            height, width, modelId);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+
+    auto &rm = acl::AclResourceManagerOm2::GetInstance();
+    auto executor = rm.GetOm2Executor(modelId);
+    ACL_REQUIRES_NOT_NULL(executor);
+
+    const aclDataBuffer *const buffer = aclmdlGetDatasetBufferImplOm2(dataset, index);
+    ACL_REQUIRES_NOT_NULL(buffer);
+    void *const devPtr = aclGetDataBufferAddr(buffer);
+    ACL_REQUIRES_NOT_NULL(devPtr);
+    const uint64_t memSize = aclGetDataBufferSizeV2(buffer);
+
+    const ge::Status ret = executor->SetDynamicSize({height, width},
+                                                     static_cast<int32_t>(ge::DYNAMIC_IMAGE));
+    if (ret != ge::SUCCESS) {
+        ACL_LOG_CALL_ERROR("[Set][DynamicSize] set dynamic HW size failed, ge result[%u], modelId[%u]",
+                           ret, modelId);
+        return ACL_ERROR_GE_DYNAMIC_BATCH_SIZE_INVALID;
+    }
+
+    const uint64_t hwBuf[2] = {height, width};
+    const aclError aclRet = aclrtMemcpy(devPtr, memSize, hwBuf, sizeof(hwBuf), ACL_MEMCPY_HOST_TO_DEVICE);
+    if (aclRet != ACL_SUCCESS) {
+        ACL_LOG_CALL_ERROR("[Memcpy] write HW size to device failed, acl result[%d], modelId[%u]",
+                           aclRet, modelId);
+        return aclRet;
+    }
+
+    dataset->dynamicBatchSize = 0U;
+    dataset->dynamicResolutionHeight = height;
+    dataset->dynamicResolutionWidth = width;
+
+    ACL_LOG_INFO("[OM2] successfully execute aclmdlSetDynamicHWSize, modelId[%u], h[%lu], w[%lu]",
+                 modelId, height, width);
+    return ACL_SUCCESS;
 }
 
 aclError aclmdlSetInputDynamicDimsImplOm2(uint32_t modelId, aclmdlDataset* dataset, size_t index,
                                           const aclmdlIODims* dims) {
-    (void)modelId;
-    (void)dataset;
-    (void)index;
-    (void)dims;
-    return ACL_ERROR_API_NOT_SUPPORT;
+    ACL_LOG_INFO("[OM2] start to execute aclmdlSetInputDynamicDims, modelId[%u], index[%zu]",
+                 modelId, index);
+    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dataset);
+    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dims);
+    if (dims->dimCount == 0U) {
+        ACL_LOG_INNER_ERROR("[Check][dimCount] dimCount is zero, modelId[%u]", modelId);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+
+    auto &rm = acl::AclResourceManagerOm2::GetInstance();
+    auto executor = rm.GetOm2Executor(modelId);
+    ACL_REQUIRES_NOT_NULL(executor);
+
+    const aclDataBuffer *const buffer = aclmdlGetDatasetBufferImplOm2(dataset, index);
+    ACL_REQUIRES_NOT_NULL(buffer);
+    void *const devPtr = aclGetDataBufferAddr(buffer);
+    ACL_REQUIRES_NOT_NULL(devPtr);
+    const uint64_t memSize = aclGetDataBufferSizeV2(buffer);
+
+    std::vector<uint64_t> dynamicDims;
+    dynamicDims.reserve(dims->dimCount);
+    for (size_t i = 0U; i < dims->dimCount; ++i) {
+        dynamicDims.push_back(static_cast<uint64_t>(dims->dims[i]));
+    }
+
+    const ge::Status ret = executor->SetDynamicSize(dynamicDims,
+                                                     static_cast<int32_t>(ge::DYNAMIC_DIMS));
+    if (ret != ge::SUCCESS) {
+        ACL_LOG_CALL_ERROR("[Set][DynamicSize] set dynamic dims failed, ge result[%u], modelId[%u]",
+                           ret, modelId);
+        return ACL_ERROR_GE_DYNAMIC_BATCH_SIZE_INVALID;
+    }
+
+    const size_t copySize = dims->dimCount * sizeof(int64_t);
+    const aclError aclRet = aclrtMemcpy(devPtr, memSize, dims->dims, copySize, ACL_MEMCPY_HOST_TO_DEVICE);
+    if (aclRet != ACL_SUCCESS) {
+        ACL_LOG_CALL_ERROR("[Memcpy] write dims to device failed, acl result[%d], modelId[%u]",
+                           aclRet, modelId);
+        return aclRet;
+    }
+
+    ACL_LOG_INFO("[OM2] successfully execute aclmdlSetInputDynamicDims, modelId[%u]", modelId);
+    return ACL_SUCCESS;
 }
 
 aclError aclmdlGetInputDimsImplOm2(const aclmdlDesc* modelDesc, size_t index, aclmdlIODims* dims) {
@@ -1336,13 +1481,60 @@ aclError aclmdlGetCurOutputDimsImplOm2(const aclmdlDesc* modelDesc, size_t index
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelDesc);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dims);
 
-    // OM2 currently only supports static models, directly return static dims
-    ACL_LOG_DEBUG("[OM2] OM2 model detected, using static dims, modelId[%u]", modelDesc->modelId);
-    aclError aclRet = acl::GetDims(modelDesc, TensorType::OUTPUT_TENSOR_TYPE, DimsType::DIMS_TYPE_V1, index,
-                                           dims);
+    const uint32_t modelId = modelDesc->modelId;
+    const size_t descSize = modelDesc->outputDesc.size();
+    if (index >= descSize) {
+        ACL_LOG_INNER_ERROR("[Check][Index] index[%zu] >= output tensor count[%zu], modelId[%u]",
+                            index, descSize, modelId);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+
+    // Get current gear from executor
+    auto &rm = acl::AclResourceManagerOm2::GetInstance();
+    auto executor = rm.GetOm2Executor(modelId);
+    if (executor == nullptr) {
+        ACL_LOG_INNER_ERROR("[Get][Executor] cannot find OM2 executor for modelId[%u]", modelId);
+        return ACL_ERROR_INTERNAL_ERROR;
+    }
+
+    std::vector<int64_t> geShapeInfo;
+    int32_t dynamicType = static_cast<int32_t>(ge::FIXED);
+    const ge::Status geRet = executor->GetCurrentShape(geShapeInfo, dynamicType);
+    if (geRet != ge::SUCCESS) {
+        ACL_LOG_CALL_ERROR("[Get][CurrentShape] failed, ge result[%u], modelId[%u]", geRet, modelId);
+        return ACL_GET_ERRCODE_GE(static_cast<int32_t>(geRet));
+    }
+
+    // If shape is empty (static model or gear not set), fall back to static dims
+    if (geShapeInfo.empty()) {
+        ACL_LOG_DEBUG("[OM2] Dynamic shape not set or static model, returning static dims, modelId[%u]", modelId);
+        const aclError aclRet = acl::GetDims(modelDesc, TensorType::OUTPUT_TENSOR_TYPE,
+                                              DimsType::DIMS_TYPE_V1, index, dims);
+        ACL_REQUIRES_OK_WITH_INNER_MESSAGE(aclRet,
+            "[Get][Dims] get static output dims failed, result[%d], index[%zu], modelId[%u]",
+            aclRet, index, modelId);
+        return ACL_SUCCESS;
+    }
+
+    // Convert int64_t to uint64_t for GetCurGearIndex
+    std::vector<uint64_t> shapeInfo;
+    shapeInfo.reserve(geShapeInfo.size());
+    for (const auto v : geShapeInfo) {
+        shapeInfo.push_back(static_cast<uint64_t>(v));
+    }
+
+    // Find current gear index
+    size_t curGearIndex = 0U;
+    aclError aclRet = acl::GetCurGearIndex(modelDesc, shapeInfo, dynamicType, curGearIndex);
     ACL_REQUIRES_OK_WITH_INNER_MESSAGE(aclRet,
-                                       "[Get][Dims]get output dims failed for OM2 model, result[%d], index[%zu], modelId[%u]",
-                                       aclRet, index, modelDesc->modelId);
+        "[Get][CurGearIndex] failed, result[%d], modelId[%u]", aclRet, modelId);
+
+    // Look up output shape for this gear + output index
+    aclRet = acl::GetCurOuputShapeInfo(modelDesc, index, curGearIndex, dims);
+    ACL_REQUIRES_OK_WITH_INNER_MESSAGE(aclRet,
+        "[Get][CurOutputShapeInfo] failed, result[%d], index[%zu], modelId[%u]",
+        aclRet, index, modelId);
+
     return ACL_SUCCESS;
 }
 

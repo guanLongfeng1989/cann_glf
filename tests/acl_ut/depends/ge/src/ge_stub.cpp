@@ -2465,6 +2465,18 @@ namespace gert {
         return ge::FAILED;
     }
 
+    ge::Status Om2ModelExecutor::SetDynamicSize(const std::vector<uint64_t> &batch_num, int32_t dynamic_type) {
+        (void)batch_num;
+        (void)dynamic_type;
+        return ge::SUCCESS;
+    }
+
+    ge::Status Om2ModelExecutor::GetCurrentShape(std::vector<int64_t> &batch_info, int32_t &dynamic_type) const {
+        (void)batch_info;
+        (void)dynamic_type;
+        return ge::SUCCESS;
+    }
+
     class Om2ModelExecutor::Impl {
       public:
         int dummy;
