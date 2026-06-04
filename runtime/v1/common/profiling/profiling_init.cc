@@ -70,12 +70,7 @@ ge::Status ProfilingInit::Init(const std::map<std::string, std::string> &options
 }
 
 ge::Status ProfilingInit::ProfRegisterCtrlCallback() {;
-  rtProfCtrlHandle callback = ProfCtrlHandle;
-  const auto ret = MsprofRegisterCallback(GE, callback);
-  if (ret != MSPROF_ERROR_NONE) {
-    GELOGE(FAILED, "Register CtrlCallBack failed");
-    return FAILED;
-  }
+  GELOGI("Skip OM1 GE profiling callback registration for OM2 profiling debug.");
   return SUCCESS;
 }
 
