@@ -28,7 +28,7 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
         find_package_if_target_not_exists(atrace MODULE REQUIRED)
     endif()
     
-    # 使用medadef发布包编译
+    # 使用metadef发布包编译
     find_cann_package(metadef MODULE REQUIRED)
     # 使用autofuse发布包编译
     find_cann_package(autofuse MODULE)
