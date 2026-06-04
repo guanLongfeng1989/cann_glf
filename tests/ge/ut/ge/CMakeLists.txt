@@ -204,6 +204,7 @@ set(PASS_TEST_FILES
     "graph/passes/constant_clip_pass_unittest.cc"
     "graph/passes/potential_const_taken_effect_pass_unittest.cc"
     "graph/passes/fuse_data_nodes_with_common_input_pass_unittest.cc"
+    "graph/passes/dead_control_edge_remove_pass_unittest.cc"
     "graph/passes/stop_gradient_pass_unittest.cc"
     "graph/passes/prevent_gradient_pass_unittest.cc"
     "graph/passes/identity_pass_unittest.cc"
