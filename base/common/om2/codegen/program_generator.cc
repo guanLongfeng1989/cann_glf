@@ -168,6 +168,7 @@ Status ProgramGenerator::GenerateLoadAndRunSource(Om2CodePrinter &code_printer) 
   anonymous_items.push_back(load_and_run_handler.BuildOpDefTable(codegen_model_, task_code_builder_list_));
   auto *translation_unit = ast_.File({
       ast_.Include(codegen_model_.model_name + "_interface.h"),
+      ast_.Include("mmpa/mmpa_api.h"),
       ast_.Space(),
       ast_.Namespace("om2", {
           ast_.Namespace("", anonymous_items),

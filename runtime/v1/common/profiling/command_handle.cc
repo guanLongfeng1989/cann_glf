@@ -19,6 +19,12 @@
 #include "acl/acl_rt.h"
 
 namespace ge {
+namespace dump {
+void NotifyProfilingCommand(const void *, uint32_t) __attribute__((weak));
+}  // namespace dump
+}  // namespace ge
+
+namespace ge {
 namespace {
 constexpr size_t kDeviceListIndex = 3U;
 constexpr uint32_t kCommandNum = 6U;
@@ -260,7 +266,12 @@ rtError_t ProfCtrlHandle(const uint32_t ctrl_type, void *const ctrl_data, const 
 
   if (ctrl_type == RT_PROF_CTRL_SWITCH) {
     const MsprofCommandHandle *const prof_command_handle = PtrToPtr<void, MsprofCommandHandle>(ctrl_data);
-    return HandleCtrlSwitch(*prof_command_handle);
+    const rtError_t ret = HandleCtrlSwitch(*prof_command_handle);
+    if (ge::dump::NotifyProfilingCommand != nullptr) {
+      ge::dump::NotifyProfilingCommand(
+          static_cast<const void *>(prof_command_handle), sizeof(MsprofCommandHandle));
+    }
+    return ret;
   } else if (ctrl_type == PROF_CTRL_STEPINFO) {
     const ProfStepInfoCmd_t *const prof_command_handle = PtrToPtr<void, ProfStepInfoCmd_t>(ctrl_data);
     return HandleCtrlSetStepInfo(*prof_command_handle);
