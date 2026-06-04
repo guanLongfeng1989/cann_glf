@@ -88,7 +88,6 @@ target_link_libraries(helper_runtime_test
     hybrid_executor
     davinci_executor
     mmpa_stub
-    runtime_headers
     -Wl,--whole-archive
     df_memset_stubs
     -Wl,--no-whole-archive
