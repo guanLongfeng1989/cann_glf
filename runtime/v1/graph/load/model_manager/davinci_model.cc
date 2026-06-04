@@ -13,6 +13,7 @@
 #include <numeric>
 #include <regex>
 #include <sstream>
+#include "graph/load/model_manager/davinci_model_input_h2d_overlap_state.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
 #include "common/omg_util/omg_util.h"
 #include "common/profiling/profiling_manager.h"
@@ -350,7 +351,10 @@ Status TransStrToMap(const std::string map_str, std::map<int64_t, int64_t> &resu
 }  // namespace
 
 DavinciModel::DavinciModel(const int32_t priority, const std::shared_ptr<ModelListener> &listener)
-    : listener_(listener), priority_(priority), data_dumper_(&runtime_param_) {
+    : listener_(listener),
+      priority_(priority),
+      data_dumper_(&runtime_param_),
+      input_h2d_overlap_state_(MakeUnique<InputH2DOverlapRuntimeState>()) {
   op_list_.clear();
   operator_list_.clear();
   support_extend_memory_full_ = VarManager::IsGeUseExtendSizeMemoryFull();
