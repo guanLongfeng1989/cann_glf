@@ -23,8 +23,10 @@
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/framework_types_internal.h"
 #include "graph/build/input_h2d_overlap_constants.h"
+#include "graph/build/input_h2d_overlap_plan_types.h"
 #include "graph/build/stream/stream_allocator.h"
 #include "graph/anchor.h"
+#include "graph/buffer.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/op_type_utils.h"
 #include "graph/utils/tensor_utils.h"
@@ -864,36 +866,4 @@ Status SerializeInputH2DOverlapFinalPlanDraft(const InputH2DOverlapFinalPlanDraf
   return SUCCESS;
 }
 
-Status RegisterInputH2DOverlapCopyGroupWaitRequests(const InputH2DOverlapCopyGroupPlanDraft &group_plan,
-                                                    StreamAllocator &stream_allocator) {
-  for (const auto &group : group_plan.groups) {
-    if (group.inputs.empty()) {
-      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] copy group has no input.");
-      return PARAM_INVALID;
-    }
-    if (group.wait_points.empty()) {
-      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] copy group has no wait point.");
-      return PARAM_INVALID;
-    }
-    for (const auto &wait_point : group.wait_points) {
-      GE_CHECK_NOTNULL(wait_point.consumer_node);
-      GE_CHK_STATUS_RET(stream_allocator.AddInputH2DOverlapWaitPoint(wait_point.consumer_node),
-                        "[Add][InputH2DOverlapWaitPoint] failed, input:%u, consumer:%s.",
-                        wait_point.input_index, wait_point.consumer_node_name.c_str());
-    }
-  }
-  return SUCCESS;
-}
-
-Status RegisterInputH2DOverlapWaitRequests(const InputH2DOverlapPlanDraft &plan, StreamAllocator &stream_allocator) {
-  for (const auto &input : plan.inputs) {
-    for (const auto &wait_point : input.wait_points) {
-      GE_CHECK_NOTNULL(wait_point.consumer_node);
-      GE_CHK_STATUS_RET(stream_allocator.AddInputH2DOverlapWaitPoint(wait_point.consumer_node),
-                        "[Add][InputH2DOverlapWaitPoint] failed, input:%u, consumer:%s.",
-                        input.input_index, wait_point.consumer_node_name.c_str());
-    }
-  }
-  return SUCCESS;
-}
 }  // namespace ge
