@@ -619,6 +619,7 @@ graphStatus LowerSplitToNormalSplit(const NodePtr &node, std::vector<ge::Express
 }
 }  // namespace
 
+
 graphStatus Broadcast(const std::vector<loop::Index> &indices, loop::Index &broadcasted) {
   GE_ASSERT(!indices.empty());
   size_t max_rank = indices[0].size();
@@ -2754,4 +2755,30 @@ REGISTER_LOWERING(Log1p) {
   loop::Store(node->GetOutDataAnchor(0), output);
   return GRAPH_SUCCESS;
 }
-}  // namespace ge
+
+REGISTER_LOWERING(Swish) {
+  GE_WARN_ASSERT(node->GetAllInDataAnchorsSize() == 1U, "Input size is not 1.");
+  auto x_anchor = node->GetInDataAnchor(0);
+  GE_ASSERT_NOTNULL(x_anchor);
+  auto src = x_anchor->GetPeerOutAnchor();
+  GE_ASSERT_NOTNULL(src);
+  std::vector<Expression> dims;
+  GE_WARN_ASSERT(loop::GetBufferShape(src, dims) == GRAPH_SUCCESS,
+                 "Failed to get 0th-input symbol shape.");
+  auto desc = src->GetOwnerNode()->GetOpDesc()->GetOutputDescPtr(src->GetIdx());
+  GE_WARN_ASSERT(desc != nullptr, "Input opdesc is nullptr.");
+  auto dtype = desc->GetDataType();
+
+  float32_t scale = 1.0f;
+  (void)AttrUtils::GetFloat(node->GetOpDesc(), "scale", scale);
+
+  auto x = loop::Load(x_anchor);
+  auto sigmoid_input = x;
+  if (!IsClose(scale, 1.0f)) {
+    auto scale_var = ScalarBroadcast2Size(ToPrecString(scale, 7), dtype, dims.size());
+    sigmoid_input = loop::Mul(x, scale_var);
+  }
+  loop::Store(node->GetOutDataAnchor(0), loop::Mul(x, loop::Sigmoid(sigmoid_input)));
+  return GRAPH_SUCCESS;
+}
+}
