@@ -11,6 +11,7 @@
 #ifndef INC_FRAMEWORK_COMMON_FILE_CONSTANT_UTILS_H
 #define INC_FRAMEWORK_COMMON_FILE_CONSTANT_UTILS_H
 
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -39,6 +40,16 @@ struct OptionInfo {
   std::vector<FileIdToFilePath> info;
 };
 
+struct FileConstantCopyStats {
+  uint64_t read_time_us = 0U;
+  uint64_t memcpy_time_us = 0U;
+  uint64_t max_read_time_us = 0U;
+  uint64_t max_memcpy_time_us = 0U;
+  size_t read_bytes = 0U;
+  size_t memcpy_bytes = 0U;
+  size_t chunk_count = 0U;
+};
+
 void from_json(const nlohmann::json &j, FileIdToFilePath &info);
 void from_json(const nlohmann::json &j, OptionInfo &option_info);
 
@@ -57,7 +68,8 @@ class FileConstantUtils {
   static Status GetFileIdToPathMapFromOption(std::map<std::string, std::string> &file_id_to_path_map);
   static Status CopyOneWeightFromFileWithFilehandler(const void *const curr_dev_ptr, const std::string &file_path,
                                                      const size_t offset, const size_t file_constant_size,
-                                                     size_t &left_size, std::ifstream &ifs);
+                                                     size_t &left_size, std::ifstream &ifs,
+                                                     FileConstantCopyStats *copy_stats = nullptr);
 
   /// @brief load one weight from file to device memory
   /// @param [in] fileconstant memory addr on device

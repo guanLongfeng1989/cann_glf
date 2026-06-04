@@ -1671,6 +1671,9 @@ Status DavinciModel::AllocateCombinedWeightMemory(const std::string &combined_we
                                                   const void *&real_dev_addr,
                                                   int64_t &file_size,
                                                   bool &is_user_mem) {
+  GE_TIMESTAMP_START(DavinciAllocateCombinedWeightMemory);
+  GEEVENT("[DavinciModel][ExternalWeight] AllocateCombinedWeightMemory start, model_id=%u, device_id=%u, file=%s.",
+          model_id_, device_id_, combined_weight_file.c_str());
   // 获取归一权重文件名用于查找用户内存
   std::string file_constant_file_name;
   std::string file_dir;
@@ -1688,6 +1691,10 @@ Status DavinciModel::AllocateCombinedWeightMemory(const std::string &combined_we
     real_dev_addr = user_device_mem->device_mem;
     is_user_mem = true;
     GELOGI("GE found user device memory from file: %s, addr: %p", file_constant_file_name.c_str(), real_dev_addr);
+    GEEVENT("[DavinciModel][ExternalWeight] AllocateCombinedWeightMemory use user memory, model_id=%u, device_id=%u, "
+            "file=%s, size=%" PRId64 ".",
+            model_id_, device_id_, file_constant_file_name.c_str(), file_size);
+    GE_TIMESTAMP_EVENT_END(DavinciAllocateCombinedWeightMemory, "DavinciModel::AllocateCombinedWeightMemory");
     return SUCCESS;
   }
 
@@ -1703,7 +1710,10 @@ Status DavinciModel::AllocateCombinedWeightMemory(const std::string &combined_we
   ifs.seekg(0, std::ios::end);
   file_size = static_cast<int64_t>(ifs.tellg());
   ifs.seekg(0, std::ios::beg);
+  GE_TIMESTAMP_START(DavinciAllocateCombinedWeightMemoryMalloc);
+  const uint64_t malloc_start = ge::GetCurrentTimestamp();
   real_dev_addr = MallocFileConstantMem(static_cast<size_t>(file_size));
+  const uint64_t malloc_cost = ge::GetCurrentTimestamp() - malloc_start;
   if (real_dev_addr == nullptr) {
     REPORT_INNER_ERR_MSG("E19999", "MallocFileConstantMem fail, weights_size:%" PRId64 ", model_id:%u, check invalid",
                          file_size, model_id_);
@@ -1711,12 +1721,18 @@ Status DavinciModel::AllocateCombinedWeightMemory(const std::string &combined_we
            file_size, model_id_);
     return ACL_ERROR_GE_MEMORY_ALLOCATION;
   }
+  GE_TIMESTAMP_EVENT_END(DavinciAllocateCombinedWeightMemoryMalloc,
+                         "DavinciModel::AllocateCombinedWeightMemory::MallocDevice");
   dev_mem_statistic_.alloc_size += file_size;
   is_user_mem = false;
   GELOGI("GE allocated device memory for combined weights, addr: %p, size: %" PRId64, real_dev_addr, file_size);
 
+  GE_TIMESTAMP_START(DavinciAllocateCombinedWeightMemoryCopy);
   size_t left_size = file_size;
-  Status ret = FileConstantUtils::CopyOneWeightFromFileWithFilehandler(real_dev_addr, real_path, 0, file_size, left_size, ifs);
+  FileConstantCopyStats copy_stats;
+  Status ret =
+      FileConstantUtils::CopyOneWeightFromFileWithFilehandler(real_dev_addr, real_path, 0, file_size, left_size, ifs,
+                                                              &copy_stats);
   ifs.close();
   if (ret != SUCCESS) {
     // 复制失败，需要释放已分配的内存
@@ -1727,7 +1743,22 @@ Status DavinciModel::AllocateCombinedWeightMemory(const std::string &combined_we
     GELOGE(ret, "copy weight from file[%s] to addr[%p] failed, file size[%" PRId64 "]", real_path.c_str(), real_dev_addr, file_size);
     return ret;
   }
+  GE_TIMESTAMP_EVENT_END(DavinciAllocateCombinedWeightMemoryCopy,
+                         "DavinciModel::AllocateCombinedWeightMemory::CopyFileToDevice");
 
+  GEEVENT("[DavinciModel][ExternalWeight] AllocateCombinedWeightMemory copy summary, model_id=%u, device_id=%u, "
+          "file=%s, file_size=%" PRId64 ", chunk_count=%zu, read_bytes=%zu, memcpy_bytes=%zu, malloc_us=%llu, "
+          "read_us=%llu, read_max_us=%llu, memcpy_us=%llu, memcpy_max_us=%llu.",
+          model_id_, device_id_, file_constant_file_name.c_str(), file_size, copy_stats.chunk_count,
+          copy_stats.read_bytes, copy_stats.memcpy_bytes, static_cast<unsigned long long>(malloc_cost),
+          static_cast<unsigned long long>(copy_stats.read_time_us),
+          static_cast<unsigned long long>(copy_stats.max_read_time_us),
+          static_cast<unsigned long long>(copy_stats.memcpy_time_us),
+          static_cast<unsigned long long>(copy_stats.max_memcpy_time_us));
+  GEEVENT("[DavinciModel][ExternalWeight] AllocateCombinedWeightMemory load from file success, model_id=%u, "
+          "device_id=%u, file=%s, size=%" PRId64 ".",
+          model_id_, device_id_, file_constant_file_name.c_str(), file_size);
+  GE_TIMESTAMP_EVENT_END(DavinciAllocateCombinedWeightMemory, "DavinciModel::AllocateCombinedWeightMemory");
   return SUCCESS;
 }
 
@@ -1735,6 +1766,10 @@ Status DavinciModel::MapNodeAddressesToCombinedWeight(const std::map<NodePtr, st
                                                       const void *base_addr,
                                                       int64_t file_size,
                                                       const std::string &file_path) {
+  GE_TIMESTAMP_START(DavinciMapNodeAddressesToCombinedWeight);
+  GEEVENT("[DavinciModel][ExternalWeight] MapNodeAddressesToCombinedWeight start, model_id=%u, device_id=%u, "
+          "file=%s, node_count=%zu, file_size=%" PRId64 ".",
+          model_id_, device_id_, file_path.c_str(), node_to_offset_and_size.size(), file_size);
   for (const auto &item : node_to_offset_and_size) {
     const auto &op_desc = item.first->GetOpDesc();
     const std::vector<int64_t> v_output_offset = op_desc->GetOutputOffset();
@@ -1760,14 +1795,21 @@ Status DavinciModel::MapNodeAddressesToCombinedWeight(const std::map<NodePtr, st
     GELOGI("FileConstant node %s malloc device memory (addr: %p, offset: %" PRId64 ")",
            op_desc->GetNamePtr(), runtime_param_.fileconstant_addr_mapping[v_output_offset[0]], v_output_offset[0]);
   }
+  GE_TIMESTAMP_EVENT_END(DavinciMapNodeAddressesToCombinedWeight,
+                         "DavinciModel::MapNodeAddressesToCombinedWeight");
   return SUCCESS;
 }
 
 Status DavinciModel::HandleCombinedWeights(const std::map<NodePtr, std::pair<size_t, int64_t>> &node_to_offset_and_size,
                                            const std::string &combined_weight_file) {
+  GE_TIMESTAMP_START(DavinciHandleCombinedWeights);
   GELOGI("Handle combined weights in file[%s].", combined_weight_file.c_str());
+  GEEVENT("[DavinciModel][ExternalWeight] HandleCombinedWeights start, model_id=%u, device_id=%u, file=%s, "
+          "node_count=%zu.",
+          model_id_, device_id_, combined_weight_file.c_str(), node_to_offset_and_size.size());
   if (node_to_offset_and_size.empty()) {
     GELOGI("There is no node need alloc memory.");
+    GE_TIMESTAMP_EVENT_END(DavinciHandleCombinedWeights, "DavinciModel::HandleCombinedWeights");
     return SUCCESS;
   }
 
@@ -1812,10 +1854,16 @@ Status DavinciModel::HandleCombinedWeights(const std::map<NodePtr, std::pair<siz
         }
       });
   }
+  GE_TIMESTAMP_EVENT_END(DavinciHandleCombinedWeights, "DavinciModel::HandleCombinedWeights");
   return SUCCESS;
 }
 
 Status DavinciModel::HandleIndividualWeights(const std::map<NodePtr, std::pair<size_t, int64_t>> &node_to_offset_and_size) {
+  GE_TIMESTAMP_START(DavinciHandleIndividualWeights);
+  GEEVENT("[DavinciModel][ExternalWeight] HandleIndividualWeights start, model_id=%u, device_id=%u, node_count=%zu.",
+          model_id_, device_id_, node_to_offset_and_size.size());
+  size_t user_mem_count = 0U;
+  size_t ge_alloc_count = 0U;
   for (const auto &item : node_to_offset_and_size) {
     const auto &op_desc = item.first->GetOpDesc();
     const std::vector<int64_t> v_output_offset = op_desc->GetOutputOffset();
@@ -1839,6 +1887,7 @@ Status DavinciModel::HandleIndividualWeights(const std::map<NodePtr, std::pair<s
       auto var_manager = VarManager::Instance(session_id_);
       GE_CHECK_NOTNULL(var_manager);
       var_manager->SetVarIsReady(op_desc->GetName(), *tensor_desc, device_id_);
+      ++user_mem_count;
       GELOGI("FileConstant node %s found user device memory (addr:%p, logic addr:%" PRId64 "), no need to copy weight,"
              " set var ready", op_desc->GetNamePtr(), user_device_mem, v_output_offset[0]);
       continue;
@@ -1856,14 +1905,20 @@ Status DavinciModel::HandleIndividualWeights(const std::map<NodePtr, std::pair<s
     }
     dev_mem_statistic_.alloc_size += static_cast<uint64_t>(alloc_size);
     runtime_param_.fileconstant_addr_mapping[orig_output_offset] = real_dev_addr;
+    ++ge_alloc_count;
     GELOGI("FileConstant node %s malloc device memory (addr: %p, offset: %" PRId64 ")",
            op_desc->GetNamePtr(), real_dev_addr, orig_output_offset);
   }
 
+  GEEVENT("[DavinciModel][ExternalWeight] HandleIndividualWeights success, model_id=%u, device_id=%u, "
+          "node_count=%zu, user_mem_count=%zu, ge_alloc_count=%zu.",
+          model_id_, device_id_, node_to_offset_and_size.size(), user_mem_count, ge_alloc_count);
+  GE_TIMESTAMP_EVENT_END(DavinciHandleIndividualWeights, "DavinciModel::HandleIndividualWeights");
   return SUCCESS;
 }
 
 Status DavinciModel::PreProcessFileConstants(const ComputeGraphPtr &compute_graph, const ModelParam &param) {
+  GE_TIMESTAMP_START(DavinciPreProcessFileConstants);
   GE_CHK_STATUS_RET(SetExternalPath(compute_graph));
 
   bool var_resource_inited = false;
@@ -1877,12 +1932,17 @@ Status DavinciModel::PreProcessFileConstants(const ComputeGraphPtr &compute_grap
                       combined_weight_file, node_to_offset_and_size));
   }
 
+  GEEVENT("[DavinciModel][ExternalWeight] PreProcessFileConstants start, model_id=%u, device_id=%u, "
+          "graph_node_count=%zu, fileconstant_count=%zu, is_combined=%d, combined_file=%s.",
+          model_id_, device_id_, nodes.size(), node_to_offset_and_size.size(), static_cast<int32_t>(is_weight_combined),
+          combined_weight_file.c_str());
   if (is_weight_combined) {
     GE_CHK_STATUS_RET(HandleCombinedWeights(node_to_offset_and_size, combined_weight_file));
   } else {
     GE_CHK_STATUS_RET(HandleIndividualWeights(node_to_offset_and_size));
   }
 
+  GE_TIMESTAMP_EVENT_END(DavinciPreProcessFileConstants, "DavinciModel::PreProcessFileConstants");
   return SUCCESS;
 }
 
@@ -1943,6 +2003,10 @@ Status DavinciModel::GetUserDeviceMemForFileConstant(const OpDescPtr &op_desc, s
   GELOGI("FileConstant node %s found user device memory (addr: %p, size: %zu). file name: %s, offset: %zu, length: %zu,"
       " weight size: %zu", op_desc->GetNamePtr(), user_mem, user_device_mem->mem_size,
       file_constant_file_name.c_str(), offset, length, weights_size);
+  GEEVENT("[DavinciModel][ExternalWeight] GetUserDeviceMemForFileConstant hit, model_id=%u, device_id=%u, "
+          "node=%s, file=%s, offset=%zu, length=%zu, weight_size=%zu, user_mem_size=%zu.",
+          model_id_, device_id_, op_desc->GetNamePtr(), file_constant_file_name.c_str(), offset, length, weights_size,
+          user_device_mem->mem_size);
   return SUCCESS;
 }
 
@@ -7375,9 +7439,13 @@ Status DavinciModel::InitFileConstant(const NodePtr &node) {
   const auto &op_desc = node->GetOpDesc();
   const auto &tensor_desc = op_desc->GetOutputDescPtr(0U);
   GE_CHECK_NOTNULL(tensor_desc);
+  GE_TIMESTAMP_START(DavinciInitFileConstant);
+  GEEVENT("[DavinciModel][ExternalWeight] InitFileConstant start, model_id=%u, device_id=%u, node=%s.",
+          model_id_, device_id_, node->GetName().c_str());
   GE_CHECK_NOTNULL(VarManager::Instance(session_id_));
   if (VarManager::Instance(session_id_)->IsVarReady(node->GetName(), *tensor_desc, device_id_)) {
     GELOGI("file constant op:%s is ready", node->GetName().c_str());
+    GE_TIMESTAMP_EVENT_END(DavinciInitFileConstant, "DavinciModel::InitFileConstant::AlreadyReady");
     return SUCCESS;
   }
   const auto v_output_addr = ModelUtils::GetOutputAddrs(runtime_param_, op_desc);
@@ -7386,6 +7454,7 @@ Status DavinciModel::InitFileConstant(const NodePtr &node) {
   GE_ASSERT_SUCCESS(TensorUtils::GetSize(*tensor_desc, weight_size));
   if (weight_size == 0) {
     GELOGW("const op:%s has no weight data.", op_desc->GetName().c_str());
+    GE_TIMESTAMP_EVENT_END(DavinciInitFileConstant, "DavinciModel::InitFileConstant::EmptyWeight");
     return SUCCESS;
   }
   GELOGI("[IMAS]Init FileConstant memcpy graph_%u type[V] name[%s] output[%d] memaddr[%p] mem_size[%" PRId64 "]",
@@ -7398,16 +7467,25 @@ Status DavinciModel::InitFileConstant(const NodePtr &node) {
   size_t left_size = static_cast<size_t>(weight_size);
   const auto &external_weight_manager = ExternalWeightManagerPool::Instance().GetManager(session_id_);
   GE_CHECK_NOTNULL(external_weight_manager);
+  const size_t file_length = (length == 0U ? static_cast<size_t>(weight_size) : length);
   if (!external_weight_manager->CheckAndSetWeightLoaded(file_path + ":" + std::to_string(offset), device_id_)) {
-    const size_t file_length = (length == 0U ? static_cast<size_t>(weight_size) : length);
+    GE_TIMESTAMP_START(DavinciInitFileConstantCopy);
+    GEEVENT("[DavinciModel][ExternalWeight] InitFileConstant copy start, model_id=%u, device_id=%u, node=%s, "
+            "file=%s, offset=%zu, size=%zu.",
+            model_id_, device_id_, node->GetName().c_str(), file_path.c_str(), offset, file_length);
     GE_CHK_STATUS_RET(
         FileConstantUtils::CopyOneWeightFromFile(v_output_addr[0U], file_path, offset, file_length, left_size),
         "Failed to copy data to file constant.");
+    GE_TIMESTAMP_EVENT_END(DavinciInitFileConstantCopy, "DavinciModel::InitFileConstant::CopyFileToDevice");
     GELOGD("Load file constant [%s] file path [%s] weight size [%zu] to addr [%p] success.", node->GetName().c_str(),
            file_path.c_str(), file_length, v_output_addr[0U]);
   }
   VarManager::Instance(session_id_)->SetVarIsReady(node->GetName(), *tensor_desc, device_id_);
   GELOGI("Finish to copy data to device memory of file constant.");
+  GEEVENT("[DavinciModel][ExternalWeight] InitFileConstant success, model_id=%u, device_id=%u, node=%s, file=%s, "
+          "offset=%zu, size=%zu.",
+          model_id_, device_id_, node->GetName().c_str(), file_path.c_str(), offset, file_length);
+  GE_TIMESTAMP_EVENT_END(DavinciInitFileConstant, "DavinciModel::InitFileConstant");
   return SUCCESS;
 }
 
