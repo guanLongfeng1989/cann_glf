@@ -27,6 +27,7 @@
 #include "common/proto_util/proto_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/framework_types_internal.h"
+#include "graph/build/input_h2d_overlap_build_state.h"
 #include "graph/build/input_h2d_overlap_constants.h"
 #include "graph/build/input_h2d_overlap_plan_builder.h"
 #include "graph/build/input_h2d_overlap_plan_types.h"
@@ -462,40 +463,44 @@ Status RollbackInputH2DOverlapAutoPlan(const InputH2DOverlapResolvedWaitPlanDraf
 }  // namespace
 
 Status ModelBuilder::BuildInputH2DOverlapPlan() {
-  input_h2d_overlap_wait_registry_ = InputH2DOverlapWaitRequestRegistryDraft();
+  auto &state = *input_h2d_overlap_build_state_;
+  state.wait_registry = InputH2DOverlapWaitRequestRegistryDraft();
   InputH2DOverlapOption selected_option = InputH2DOverlapOption::kDisabled;
   const auto ret = BuildInputH2DOverlapPreSerializePlanIfEnabled(compute_graph_, mem_type_to_mem_offset_,
                                                                  zero_copy_mem_size_, sub_mem_offsets_,
                                                                  selected_option,
-                                                                 input_h2d_overlap_pre_serialize_plan_);
+                                                                 state.pre_serialize_plan);
   if (ret != SUCCESS) {
-    input_h2d_overlap_force_finalize_required_ = false;
+    state.force_finalize_required = false;
     return ret;
   }
-  input_h2d_overlap_force_finalize_required_ =
-      (!input_h2d_overlap_pre_serialize_plan_.empty()) && (selected_option == InputH2DOverlapOption::kForce);
+  state.force_finalize_required =
+      (!state.pre_serialize_plan.empty()) && (selected_option == InputH2DOverlapOption::kForce);
   return SUCCESS;
 }
 
 Status ModelBuilder::RegisterInputH2DOverlapPreSerializeWaitRequests() {
-  input_h2d_overlap_wait_registry_ = InputH2DOverlapWaitRequestRegistryDraft();
-  if (input_h2d_overlap_pre_serialize_plan_.empty()) {
+  auto &state = *input_h2d_overlap_build_state_;
+  state.wait_registry = InputH2DOverlapWaitRequestRegistryDraft();
+  if (state.pre_serialize_plan.empty()) {
     return SUCCESS;
   }
-  return ge::RegisterInputH2DOverlapPreSerializeWaitRequests(input_h2d_overlap_pre_serialize_plan_,
+  return ge::RegisterInputH2DOverlapPreSerializeWaitRequests(state.pre_serialize_plan,
                                                              stream_allocator_,
-                                                             input_h2d_overlap_wait_registry_);
+                                                             state.wait_registry);
 }
 
 Status ModelBuilder::AppendInputH2DOverlapCopyStream() {
-  if (input_h2d_overlap_pre_serialize_plan_.empty()) {
+  auto &state = *input_h2d_overlap_build_state_;
+  if (state.pre_serialize_plan.empty()) {
     return SUCCESS;
   }
-  return ge::AppendInputH2DOverlapCopyStream(input_h2d_overlap_pre_serialize_plan_, stream_num_);
+  return ge::AppendInputH2DOverlapCopyStream(state.pre_serialize_plan, stream_num_);
 }
 
 void ModelBuilder::RollbackInputH2DOverlapAppendedCopyStream() {
-  const uint32_t copy_stream_id = input_h2d_overlap_pre_serialize_plan_.copy_stream_id;
+  const auto &state = *input_h2d_overlap_build_state_;
+  const uint32_t copy_stream_id = state.pre_serialize_plan.copy_stream_id;
   if (copy_stream_id == UINT32_MAX) {
     return;
   }
@@ -511,13 +516,14 @@ void ModelBuilder::RollbackInputH2DOverlapAppendedCopyStream() {
 }
 
 Status ModelBuilder::FinalizeInputH2DOverlapPlan(Model &model) {
-  if (input_h2d_overlap_pre_serialize_plan_.empty()) {
+  auto &state = *input_h2d_overlap_build_state_;
+  if (state.pre_serialize_plan.empty()) {
     return SUCCESS;
   }
 
   InputH2DOverlapResolvedWaitPlanDraft resolved_wait_plan;
-  GE_CHK_STATUS_RET(ResolveInputH2DOverlapWaitRequests(input_h2d_overlap_pre_serialize_plan_,
-                                                       input_h2d_overlap_wait_registry_,
+  GE_CHK_STATUS_RET(ResolveInputH2DOverlapWaitRequests(state.pre_serialize_plan,
+                                                       state.wait_registry,
                                                        stream_allocator_,
                                                        resolved_wait_plan),
                     "[Resolve][InputH2DOverlapWaitRequests] failed.");
@@ -529,13 +535,13 @@ Status ModelBuilder::FinalizeInputH2DOverlapPlan(Model &model) {
                     "[Set][InputH2DOverlapModelTaskResourceCounts] failed.");
 
   InputH2DOverlapFinalPlanDraft final_plan;
-  auto ret = BuildInputH2DOverlapFinalPlanDraft(input_h2d_overlap_pre_serialize_plan_,
+  auto ret = BuildInputH2DOverlapFinalPlanDraft(state.pre_serialize_plan,
                                                 resolved_wait_plan,
-                                                input_h2d_overlap_pre_serialize_plan_.copy_stream_id,
+                                                state.pre_serialize_plan.copy_stream_id,
                                                 model_task_def,
                                                 final_plan);
   if (ret != SUCCESS) {
-    if (input_h2d_overlap_force_finalize_required_) {
+    if (state.force_finalize_required) {
       return ret;
     }
     GELOGW("[InputH2DOverlap] auto policy final plan build failed, status:%u. "
@@ -544,15 +550,14 @@ Status ModelBuilder::FinalizeInputH2DOverlapPlan(Model &model) {
     ret = RollbackInputH2DOverlapAutoPlan(resolved_wait_plan, rollback_model_task_def, model);
     if (ret == SUCCESS) {
       RollbackInputH2DOverlapAppendedCopyStream();
-      input_h2d_overlap_pre_serialize_plan_ = InputH2DOverlapPreSerializePlanDraft();
-      input_h2d_overlap_wait_registry_ = InputH2DOverlapWaitRequestRegistryDraft();
+      state.ClearPlanAndRegistry();
     }
     return ret;
   }
   Buffer plan_bytes;
   ret = SerializeInputH2DOverlapFinalPlanDraft(final_plan, plan_bytes);
   if (ret != SUCCESS) {
-    if (input_h2d_overlap_force_finalize_required_) {
+    if (state.force_finalize_required) {
       return ret;
     }
     GELOGW("[InputH2DOverlap] auto policy final plan serialize failed, status:%u. "
@@ -561,8 +566,7 @@ Status ModelBuilder::FinalizeInputH2DOverlapPlan(Model &model) {
     ret = RollbackInputH2DOverlapAutoPlan(resolved_wait_plan, rollback_model_task_def, model);
     if (ret == SUCCESS) {
       RollbackInputH2DOverlapAppendedCopyStream();
-      input_h2d_overlap_pre_serialize_plan_ = InputH2DOverlapPreSerializePlanDraft();
-      input_h2d_overlap_wait_registry_ = InputH2DOverlapWaitRequestRegistryDraft();
+      state.ClearPlanAndRegistry();
     }
     return ret;
   }
@@ -576,5 +580,33 @@ Status ModelBuilder::FinalizeInputH2DOverlapPlan(Model &model) {
   GELOGI("[InputH2DOverlap] finalize model plan, copy stream:%u, group count:%zu.",
          final_plan.copy_stream_id, final_plan.groups.size());
   return SUCCESS;
+}
+
+bool ModelBuilder::IsInputH2DOverlapPlanEmpty() const {
+  return input_h2d_overlap_build_state_->pre_serialize_plan.empty();
+}
+
+bool ModelBuilder::IsInputH2DOverlapForceFinalizeRequired() const {
+  return input_h2d_overlap_build_state_->force_finalize_required;
+}
+
+uint32_t ModelBuilder::GetInputH2DOverlapCopyStreamId() const {
+  return input_h2d_overlap_build_state_->pre_serialize_plan.copy_stream_id;
+}
+
+size_t ModelBuilder::GetInputH2DOverlapPlanInputCount() const {
+  return input_h2d_overlap_build_state_->pre_serialize_plan.InputCount();
+}
+
+size_t ModelBuilder::GetInputH2DOverlapPlanWaitRequestCount() const {
+  return input_h2d_overlap_build_state_->pre_serialize_plan.WaitRequestCount();
+}
+
+size_t ModelBuilder::GetInputH2DOverlapWaitRegistryBeginIndex() const {
+  return input_h2d_overlap_build_state_->wait_registry.begin_index;
+}
+
+size_t ModelBuilder::GetInputH2DOverlapWaitRegistryCount() const {
+  return input_h2d_overlap_build_state_->wait_registry.count;
 }
 }  // namespace ge
