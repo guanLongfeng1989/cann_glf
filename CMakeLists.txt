@@ -192,7 +192,6 @@ endif ()
 if(BUILD_PKG_COMPONENT)
     find_cann_package(acl_rt MODULE REQUIRED)
     find_cann_package(awatchdog MODULE REQUIRED)
-    find_cann_package(asc_devkit MODULE REQUIRED)
 endif()
 
 # CANN软件包
