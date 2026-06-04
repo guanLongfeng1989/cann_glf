@@ -267,7 +267,7 @@ NnExecute(stream, async_mode, input_tensor, output_tensor):
     7. UpdateOutputTensorShape: 如果是动态 shape，更新输出 shape
 ```
 
-对于带 `input_h2d_overlap` required feature 的静态 shape OM，`CopyModelData` 只处理未纳入 plan 的输入；纳入 plan 的 host 输入由 `LaunchPlannedInputH2D` 在 `rtModelExecute` 前异步入队，并由模型内 `EventWait` 在 first consumer 前等待。
+对于携带 `_ge_input_h2d_overlap_plan` attr 的静态 shape OM，`CopyModelData` 只处理未纳入 plan 的输入；纳入 plan 的 host 输入由 `LaunchPlannedInputH2D` 在 `rtModelExecute` 前异步入队，并由模型内 `EventWait` 在 first consumer 前等待。
 
 当使用 forbidden 流且设置了超时时间时，会调用 `rtModelExecuteSync` 接口，其内部会做流同步，超时会 abort model。
 
