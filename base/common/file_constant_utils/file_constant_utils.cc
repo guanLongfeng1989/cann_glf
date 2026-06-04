@@ -176,7 +176,8 @@ Status FileConstantUtils::GetFileIdToPathMapFromOption(std::map<std::string, std
 
 Status FileConstantUtils::CopyOneWeightFromFileWithFilehandler(const void *const curr_dev_ptr, const std::string &file_path,
                                                               const size_t offset, const size_t file_constant_size,
-                                                              size_t &left_size, std::ifstream &ifs) {
+                                                              size_t &left_size, std::ifstream &ifs,
+                                                              FileConstantCopyStats *copy_stats) {
   GE_CHECK_GE(left_size, file_constant_size);
   ifs.clear();
   (void)ifs.seekg(static_cast<int64_t>(offset), ifs.beg);
@@ -185,10 +186,18 @@ Status FileConstantUtils::CopyOneWeightFromFileWithFilehandler(const void *const
   compress_nodes.reserve(static_cast<size_t>(kBlockSize));
   Status ret = SUCCESS;
   while ((!ifs.eof()) && (used_memory != file_constant_size)) {
+    const uint64_t read_start = ge::GetCurrentTimestamp();
     (void)ifs.read(&compress_nodes[0U], kBlockSize);
+    const uint64_t read_cost = ge::GetCurrentTimestamp() - read_start;
     auto copy_len_once = static_cast<size_t>(ifs.gcount());
     if ((file_constant_size - used_memory) < copy_len_once) {
       copy_len_once = file_constant_size - used_memory;
+    }
+    if (copy_stats != nullptr) {
+      copy_stats->read_time_us += read_cost;
+      copy_stats->max_read_time_us = std::max(copy_stats->max_read_time_us, read_cost);
+      copy_stats->read_bytes += copy_len_once;
+      ++copy_stats->chunk_count;
     }
     if (left_size < (used_memory + copy_len_once)) {
       GELOGE(GRAPH_FAILED, "copy failed for lack memory, free size is %zu, need memory is %zu.", left_size,
@@ -201,8 +210,15 @@ Status FileConstantUtils::CopyOneWeightFromFileWithFilehandler(const void *const
 
     GELOGI("copy %zu bytes to memory, path = %s.", copy_len_once, file_path.c_str());
     void *const cur_dev_ptr = reinterpret_cast<void *>(PtrToValue(curr_dev_ptr) + used_memory);
+    const uint64_t memcpy_start = ge::GetCurrentTimestamp();
     const aclError rts_error =
       aclrtMemcpy(cur_dev_ptr, left_size - used_memory, &compress_nodes[0U], copy_len_once, ACL_MEMCPY_HOST_TO_DEVICE);
+    const uint64_t memcpy_cost = ge::GetCurrentTimestamp() - memcpy_start;
+    if (copy_stats != nullptr) {
+      copy_stats->memcpy_time_us += memcpy_cost;
+      copy_stats->max_memcpy_time_us = std::max(copy_stats->max_memcpy_time_us, memcpy_cost);
+      copy_stats->memcpy_bytes += copy_len_once;
+    }
     if (rts_error != ACL_SUCCESS) {
       GELOGE(GRAPH_FAILED, "copy failed, result code = %d.", rts_error);
       REPORT_INNER_ERR_MSG("E19999", "copy failed, result code = %d.", rts_error);

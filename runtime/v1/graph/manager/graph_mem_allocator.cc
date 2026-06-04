@@ -51,7 +51,13 @@ uint8_t *MemoryAllocator::MallocMemory(const std::string &purpose, const size_t 
                                        const uint32_t device_id) {
   void *memory_addr = nullptr;
   const auto allocator = GetAllocator(device_id);
+  const bool is_fileconstant_memory = (purpose == "fileconstant memory in inference network");
   if (allocator != nullptr) {
+    if (is_fileconstant_memory) {
+      GEEVENT("[DavinciModel][ExternalWeight] MemoryAllocator malloc through allocator, purpose=%s, size=%zu, "
+              "device_id=%u, memory_type=%u.",
+              purpose.c_str(), memory_size, device_id, memory_type_);
+    }
     const auto block = allocator->Malloc(memory_size);
     if (block != nullptr) {
       memory_addr = block->GetAddr();
@@ -61,6 +67,11 @@ uint8_t *MemoryAllocator::MallocMemory(const std::string &purpose, const size_t 
       }
     }
   } else {
+    if (is_fileconstant_memory) {
+      GEEVENT("[DavinciModel][ExternalWeight] MemoryAllocator malloc through AclrtMalloc, purpose=%s, size=%zu, "
+              "device_id=%u, memory_type=%u, module_id=%u.",
+              purpose.c_str(), memory_size, device_id, memory_type_, GE_MODULE_NAME_U16);
+    }
     const aclError rt_ret = ge::AclrtMalloc(&memory_addr, memory_size, memory_type_, GE_MODULE_NAME_U16);
     if (rt_ret != ACL_SUCCESS) {
       memory_addr = nullptr;

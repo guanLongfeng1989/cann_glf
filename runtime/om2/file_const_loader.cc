@@ -20,6 +20,8 @@
 
 #include "acl/acl_rt.h"
 #include "common/checker.h"
+#include "common/compile_profiling/ge_call_wrapper.h"
+#include "common/ge_common/debug/ge_log.h"
 #include "common/ge_common/scope_guard.h"
 #include "common/ge_inner_error_codes.h"
 #include "om2_external_weight_manager.h"
@@ -32,6 +34,17 @@
 namespace gert {
 namespace {
 constexpr size_t kCombinedConstCopyBlockSize = 10485760U;
+
+struct CombinedConstCopyStats {
+  uint64_t host_buffer_alloc_us = 0U;
+  uint64_t read_time_us = 0U;
+  uint64_t memcpy_time_us = 0U;
+  uint64_t max_read_time_us = 0U;
+  uint64_t max_memcpy_time_us = 0U;
+  size_t read_bytes = 0U;
+  size_t memcpy_bytes = 0U;
+  size_t chunk_count = 0U;
+};
 
 ge::Status RtMemcpyToDevice(const void *const host_addr, const size_t size, void *const device_addr) {
   if ((size == 0U) || (device_addr == nullptr)) {
@@ -74,21 +87,39 @@ ge::Status RtMallocAndCopyToDevice(const void *const host_addr, const size_t siz
 }
 
 ge::Status CopyCombinedConstFromFile(std::ifstream &ifs, const std::string &file_path, void *const device_addr,
-                                     const size_t file_size) {
+                                     const size_t file_size, CombinedConstCopyStats &copy_stats) {
+  GE_TIMESTAMP_START(Om2CopyCombinedConstFromFile);
+  const size_t chunk_count = (file_size + kCombinedConstCopyBlockSize - 1U) / kCombinedConstCopyBlockSize;
+  GEEVENT("[OM2][ExternalWeight] CopyCombinedConstFromFile start, path=%s, file_size=%zu, block_size=%zu, "
+          "chunk_count=%zu.",
+          file_path.c_str(), file_size, kCombinedConstCopyBlockSize, chunk_count);
+  const uint64_t host_buffer_alloc_start = ge::GetCurrentTimestamp();
   const size_t host_buffer_size = std::min(kCombinedConstCopyBlockSize, file_size);
   std::unique_ptr<uint8_t[]> host_buffer(new (std::nothrow) uint8_t[host_buffer_size]);
+  copy_stats.host_buffer_alloc_us = ge::GetCurrentTimestamp() - host_buffer_alloc_start;
   GE_ASSERT_TRUE(host_buffer != nullptr, "[OM2][Alloc] Failed to allocate combined host buffer, path=%s, size=%zu.",
                  file_path.c_str(), host_buffer_size);
   size_t copied_size = 0U;
   while (copied_size < file_size) {
     const size_t copy_size = std::min(kCombinedConstCopyBlockSize, file_size - copied_size);
+    const uint64_t read_start = ge::GetCurrentTimestamp();
     ifs.read(reinterpret_cast<char *>(host_buffer.get()), static_cast<std::streamsize>(copy_size));
+    const uint64_t read_cost = ge::GetCurrentTimestamp() - read_start;
     const auto read_size = static_cast<size_t>(ifs.gcount());
     GE_ASSERT_TRUE(read_size == copy_size, "[OM2][Read] Failed to read combined file, path=%s.", file_path.c_str());
+    copy_stats.read_time_us += read_cost;
+    copy_stats.max_read_time_us = std::max(copy_stats.max_read_time_us, read_cost);
+    copy_stats.read_bytes += read_size;
+    ++copy_stats.chunk_count;
 
     auto *const cur_device_addr = static_cast<uint8_t *>(device_addr) + copied_size;
+    const uint64_t memcpy_start = ge::GetCurrentTimestamp();
     const auto memcpy_ret =
         aclrtMemcpy(cur_device_addr, file_size - copied_size, host_buffer.get(), copy_size, ACL_MEMCPY_HOST_TO_DEVICE);
+    const uint64_t memcpy_cost = ge::GetCurrentTimestamp() - memcpy_start;
+    copy_stats.memcpy_time_us += memcpy_cost;
+    copy_stats.max_memcpy_time_us = std::max(copy_stats.max_memcpy_time_us, memcpy_cost);
+    copy_stats.memcpy_bytes += copy_size;
     if (memcpy_ret != ACL_SUCCESS) {
       GELOGE(ge::FAILED, "[OM2][Memcpy] Combined const H2D failed, path=%s, offset=%zu, size=%zu, rt_ret=%u.",
              file_path.c_str(), copied_size, copy_size, memcpy_ret);
@@ -96,6 +127,7 @@ ge::Status CopyCombinedConstFromFile(std::ifstream &ifs, const std::string &file
     }
     copied_size += copy_size;
   }
+  GE_TIMESTAMP_EVENT_END(Om2CopyCombinedConstFromFile, "OM2::CopyCombinedConstFromFile");
   return ge::SUCCESS;
 }
 
@@ -132,6 +164,9 @@ Om2ExternalWeightManagerPtr GetExternalWeightManager(const FileConstContext &ctx
 
 ge::Status LoadCombinedConstBase(const std::string &file_name, const FileConstContext &ctx, void *&base_addr,
                                  size_t &file_size) {
+  GE_TIMESTAMP_START(Om2LoadCombinedConstBase);
+  GEEVENT("[OM2][ExternalWeight] LoadCombinedConstBase start, file_name=%s, device_id=%d, session_id=%llu.",
+          file_name.c_str(), ctx.device_id, static_cast<unsigned long long>(ctx.session_id));
   base_addr = nullptr;
   file_size = 0U;
   if ((ctx.user_file_const_mems != nullptr) && !ctx.user_file_const_mems->empty()) {
@@ -140,6 +175,9 @@ ge::Status LoadCombinedConstBase(const std::string &file_name, const FileConstCo
       GE_ASSERT_TRUE(iter->second.device_mem != nullptr, "[OM2][Check] User combined device memory is nullptr.");
       base_addr = const_cast<void *>(iter->second.device_mem);
       file_size = iter->second.mem_size;
+      GEEVENT("[OM2][ExternalWeight] LoadCombinedConstBase use user memory, file_name=%s, size=%zu.",
+              file_name.c_str(), file_size);
+      GE_TIMESTAMP_EVENT_END(Om2LoadCombinedConstBase, "OM2::LoadCombinedConstBase");
       return ge::SUCCESS;
     }
   }
@@ -154,16 +192,23 @@ ge::Status LoadCombinedConstBase(const std::string &file_name, const FileConstCo
   file_size = static_cast<size_t>(end_pos);
   (void)ifs.seekg(0, std::ifstream::beg);
   if (file_size == 0U) {
+    GEEVENT("[OM2][ExternalWeight] LoadCombinedConstBase skip empty file, file_name=%s.", file_name.c_str());
+    GE_TIMESTAMP_EVENT_END(Om2LoadCombinedConstBase, "OM2::LoadCombinedConstBase");
     return ge::SUCCESS;
   }
 
-  const auto malloc_ret = ge::AclrtMalloc(&base_addr, file_size, RT_MEMORY_HBM, 0);
+  GE_TIMESTAMP_START(Om2LoadCombinedConstBaseMalloc);
+  const uint64_t malloc_start = ge::GetCurrentTimestamp();
+  const auto malloc_ret = ge::AclrtMalloc(&base_addr, file_size, RT_MEMORY_HBM, GE_MODULE_NAME_U16);
+  const uint64_t malloc_cost = ge::GetCurrentTimestamp() - malloc_start;
   if (malloc_ret != ACL_SUCCESS) {
     GELOGE(ge::FAILED, "[OM2][Alloc] aclrtMalloc failed, size=%zu, rt_ret=%u", file_size, malloc_ret);
     return ge::FAILED;
   }
+  GE_TIMESTAMP_EVENT_END(Om2LoadCombinedConstBaseMalloc, "OM2::LoadCombinedConstBase::MallocDevice");
 
-  const auto copy_ret = CopyCombinedConstFromFile(ifs, file_path, base_addr, file_size);
+  CombinedConstCopyStats copy_stats;
+  const auto copy_ret = CopyCombinedConstFromFile(ifs, file_path, base_addr, file_size, copy_stats);
   if (copy_ret != ge::SUCCESS) {
     (void)aclrtFree(base_addr);
     base_addr = nullptr;
@@ -177,6 +222,19 @@ ge::Status LoadCombinedConstBase(const std::string &file_name, const FileConstCo
       ctx.owned_buffers->push_back(base_addr);
     }
   }
+  GEEVENT("[OM2][ExternalWeight] LoadCombinedConstBase copy summary, file_name=%s, file_size=%zu, "
+          "chunk_count=%zu, read_bytes=%zu, memcpy_bytes=%zu, malloc_us=%llu, host_buffer_alloc_us=%llu, "
+          "read_us=%llu, read_max_us=%llu, memcpy_us=%llu, memcpy_max_us=%llu.",
+          file_name.c_str(), file_size, copy_stats.chunk_count, copy_stats.read_bytes, copy_stats.memcpy_bytes,
+          static_cast<unsigned long long>(malloc_cost),
+          static_cast<unsigned long long>(copy_stats.host_buffer_alloc_us),
+          static_cast<unsigned long long>(copy_stats.read_time_us),
+          static_cast<unsigned long long>(copy_stats.max_read_time_us),
+          static_cast<unsigned long long>(copy_stats.memcpy_time_us),
+          static_cast<unsigned long long>(copy_stats.max_memcpy_time_us));
+  GEEVENT("[OM2][ExternalWeight] LoadCombinedConstBase load from file success, file_name=%s, file_size=%zu.",
+          file_name.c_str(), file_size);
+  GE_TIMESTAMP_EVENT_END(Om2LoadCombinedConstBase, "OM2::LoadCombinedConstBase");
   return ge::SUCCESS;
 }
 
@@ -243,7 +301,12 @@ ge::Status PrepareCombinedConsts(const std::vector<Om2ConstItem> &const_items, c
     return ge::SUCCESS;
   }
 
+  GE_TIMESTAMP_START(Om2FilePrepareCombinedConsts);
   const auto &combined_file_name = const_items.front().file_name;
+  GEEVENT("[OM2][ExternalWeight] PrepareCombinedConsts start, file_name=%s, const_count=%zu, device_id=%d, "
+          "session_id=%llu.",
+          combined_file_name.c_str(), const_items.size(), ctx.device_id,
+          static_cast<unsigned long long>(ctx.session_id));
   for (const auto &const_item : const_items) {
     GE_ASSERT_TRUE(const_item.type == "COMBINED", "[OM2][Check] PrepareCombinedConsts only supports COMBINED.");
     GE_ASSERT_TRUE(const_item.file_name == combined_file_name,
@@ -256,10 +319,16 @@ ge::Status PrepareCombinedConsts(const std::vector<Om2ConstItem> &const_items, c
   for (const auto &const_item : const_items) {
     GE_ASSERT_SUCCESS(MapCombinedConstItem(const_item, base_addr, file_size, constants));
   }
+  GE_TIMESTAMP_EVENT_END(Om2FilePrepareCombinedConsts, "OM2::PrepareCombinedConsts");
   return ge::SUCCESS;
 }
 
 ge::Status PrepareIndividualConst(const Om2ConstItem &const_item, const FileConstContext &ctx, void *&const_addr) {
+  GE_TIMESTAMP_START(Om2PrepareIndividualConst);
+  GEEVENT("[OM2][ExternalWeight] PrepareIndividualConst start, file_name=%s, offset=%zu, size=%zu, device_id=%d, "
+          "session_id=%llu.",
+          const_item.file_name.c_str(), const_item.offset, const_item.size, ctx.device_id,
+          static_cast<unsigned long long>(ctx.session_id));
   const_addr = nullptr;
   GE_ASSERT_TRUE(const_item.type == "INDIVIDUAL", "[OM2][Check] PrepareIndividualConst only supports INDIVIDUAL.");
   if ((ctx.user_file_const_mems != nullptr) && !ctx.user_file_const_mems->empty()) {
@@ -269,6 +338,7 @@ ge::Status PrepareIndividualConst(const Om2ConstItem &const_item, const FileCons
     GE_ASSERT_TRUE(iter->second.mem_size >= (const_item.offset + const_item.size),
                    "[OM2][Check] User file const device memory size is invalid.");
     const_addr = static_cast<uint8_t *>(const_cast<void *>(iter->second.device_mem)) + const_item.offset;
+    GE_TIMESTAMP_EVENT_END(Om2PrepareIndividualConst, "OM2::PrepareIndividualConst::UseUserMem");
     return ge::SUCCESS;
   }
   std::string file_path;
@@ -276,16 +346,23 @@ ge::Status PrepareIndividualConst(const Om2ConstItem &const_item, const FileCons
   std::vector<uint8_t> host_buffer;
   GE_ASSERT_SUCCESS(ReadFileSlice(file_path, const_item.offset, const_item.size, host_buffer));
   GE_ASSERT_SUCCESS(RtMallocAndCopyToDevice(host_buffer.data(), host_buffer.size(), ctx, const_addr));
+  GE_TIMESTAMP_EVENT_END(Om2PrepareIndividualConst, "OM2::PrepareIndividualConst::LoadFromFile");
   return ge::SUCCESS;
 }
 
 ge::Status LoadIndividualConstToAddr(const Om2ConstItem &const_item, const FileConstContext &ctx, void *const const_addr) {
+  GE_TIMESTAMP_START(Om2LoadIndividualConstToAddr);
+  GEEVENT("[OM2][ExternalWeight] LoadIndividualConstToAddr start, file_name=%s, offset=%zu, size=%zu, device_id=%d, "
+          "session_id=%llu.",
+          const_item.file_name.c_str(), const_item.offset, const_item.size, ctx.device_id,
+          static_cast<unsigned long long>(ctx.session_id));
   GE_ASSERT_TRUE(const_item.type == "INDIVIDUAL", "[OM2][Check] LoadIndividualConstToAddr only supports INDIVIDUAL.");
   std::string file_path;
   GE_ASSERT_SUCCESS(ResolveFileConstFilePath(ctx.weight_dir, const_item.file_name, file_path));
   std::vector<uint8_t> host_buffer;
   GE_ASSERT_SUCCESS(ReadFileSlice(file_path, const_item.offset, const_item.size, host_buffer));
   GE_ASSERT_SUCCESS(RtMemcpyToDevice(host_buffer.data(), host_buffer.size(), const_addr));
+  GE_TIMESTAMP_EVENT_END(Om2LoadIndividualConstToAddr, "OM2::LoadIndividualConstToAddr");
   return ge::SUCCESS;
 }
 
@@ -297,7 +374,10 @@ ge::Status LoadUniqueIndividualConsts(const std::map<std::string, const Om2Const
     return ge::SUCCESS;
   }
 
+  GE_TIMESTAMP_START(Om2LoadUniqueIndividualConsts);
   const uint32_t pool_size = static_cast<uint32_t>(std::min<size_t>(4U, unique_file_consts.size()));
+  GEEVENT("[OM2][ExternalWeight] LoadUniqueIndividualConsts start, unique_count=%zu, pool_size=%u, device_id=%d.",
+          unique_file_consts.size(), pool_size == 0U ? 1U : pool_size, device_id);
   ge::om2::ThreadPool thread_pool("om2fc", pool_size == 0U ? 1U : pool_size);
   std::vector<std::future<ge::Status>> futures;
   futures.reserve(unique_file_consts.size());
@@ -332,6 +412,7 @@ ge::Status LoadUniqueIndividualConsts(const std::map<std::string, const Om2Const
     GE_ASSERT_TRUE(future.valid(), "[OM2][Check] Invalid individual const future.");
     GE_ASSERT_SUCCESS(future.get());
   }
+  GE_TIMESTAMP_EVENT_END(Om2LoadUniqueIndividualConsts, "OM2::LoadUniqueIndividualConsts");
   return ge::SUCCESS;
 }
 
@@ -341,6 +422,9 @@ ge::Status PrepareIndividualConsts(const std::vector<Om2ConstItem> &const_items,
     return ge::SUCCESS;
   }
 
+  GE_TIMESTAMP_START(Om2FilePrepareIndividualConsts);
+  GEEVENT("[OM2][ExternalWeight] PrepareIndividualConsts start, const_count=%zu, device_id=%d, session_id=%llu.",
+          const_items.size(), device_id, static_cast<unsigned long long>(ctx.session_id));
   const auto var_manager = GetVarManager(ctx);
   const auto external_weight_manager = GetExternalWeightManager(ctx);
   GE_ASSERT_TRUE(((var_manager != nullptr) && (external_weight_manager != nullptr)) ||
@@ -367,6 +451,7 @@ ge::Status PrepareIndividualConsts(const std::vector<Om2ConstItem> &const_items,
   }
   GE_ASSERT_SUCCESS(
       LoadUniqueIndividualConsts(unique_file_consts, ctx, device_id, var_manager, external_weight_manager));
+  GE_TIMESTAMP_EVENT_END(Om2FilePrepareIndividualConsts, "OM2::PrepareIndividualConsts");
   return ge::SUCCESS;
 }
 }  // namespace gert
