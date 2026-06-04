@@ -567,6 +567,7 @@ static GeRootModelPtr CreateGeRootModelForModelHelperUt(const std::string &root_
   if (ge_root_model->Initialize(root_graph) != SUCCESS) {
     return nullptr;
   }
+  ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
 
   auto sub_graph = std::make_shared<ComputeGraph>("sub_graph_for_custom_kernels");
   if (!sub_op_type.empty()) {
