@@ -92,8 +92,11 @@ void PrintOp(const OpBuildTaskPtr &relBuildTaskPtr, const OpBuildTaskResultPtr &
     if (relBuildTaskPtr->pPrebuildOp == nullptr) {
         size_t sizeOfNodes = relBuildTaskPtr->opNodes.size();
         for (auto node : relBuildTaskPtr->opNodes) {
+            if (node == nullptr) {
+                index++;
+                continue;
+            }
             opNames += node->GetName();
-
             opTypes += node->GetType();
             if (index < sizeOfNodes - 1) {
                 opNames += ", ";
@@ -130,7 +133,7 @@ void PrintOp(const OpBuildTaskPtr &relBuildTaskPtr, const OpBuildTaskResultPtr &
                                GetInputNodesDesc(*relBuildTaskPtr->opNodes[0]).c_str());
         }
     } else if (taskRes->type == OP_TASK_TYPE_FUSION) {
-        TE_INFOLOG("Compile fusion nodes [opName: %s, opType: %s] not successfully.", opNames.c_str(), opTypes.c_str());
+        TE_INFOLOG("Compile fusion nodes [opName: %s, opType: %s] unsuccessfully.", opNames.c_str(), opTypes.c_str());
     }
     if (taskRes->type == 0 || taskRes->type == 1) {
         TE_FUSION_LOG_FULL(loglevel, "Failed to compile node [opName:%s, opType: %s].",
@@ -239,21 +242,16 @@ void ParseAndPrintArgsString(const string& opNames, const string& opTypes,
 
 void OutputOverstepLog(const string &tailLine, int loglevel)
 {
-    if (tailLine.length() > (MSG_LENGTH - PLAIN_PREFIX_SIZE)) {
-        string spiltTailLine;
-        size_t end = (MSG_LENGTH - PLAIN_PREFIX_SIZE);
-        for (size_t start = 0;start < tailLine.length();) {
-            if (end > tailLine.length()) {
-                spiltTailLine = tailLine.substr(start, tailLine.length() - start);
-                TE_FUSION_LOG(loglevel, "Stack: \n  %s", spiltTailLine.c_str());
-            }
-            spiltTailLine = tailLine.substr(start, end - start);
-            start = end;
-            end = end + (MSG_LENGTH - PLAIN_PREFIX_SIZE);
-            TE_FUSION_LOG(loglevel, "Stack: \n  %s", spiltTailLine.c_str());
-        }
-    } else {
+    const size_t maxLength = MSG_LENGTH - PLAIN_PREFIX_SIZE;
+    if (tailLine.length() <= maxLength) {
         TE_FUSION_LOG(loglevel, "Stack: \n  %s", tailLine.c_str());
+        return;
+    }
+
+    for (size_t start = 0; start < tailLine.length(); start += maxLength) {
+        size_t length = std::min(maxLength, tailLine.length() - start);
+        string spiltTailLine = tailLine.substr(start, length);
+        TE_FUSION_LOG(loglevel, "Stack: \n  %s", spiltTailLine.c_str());
     }
 }
 
@@ -424,15 +422,15 @@ bool TeFusionManager::SetOpParamsL1Info(ge::Node *pNode)
     return PythonApiCall::Instance().SetL1SpaceSize(tbeOpInfo->GetL1Space());
 }
 
-bool TeFusionManager::RefreshCacheAndSinalManager()
+bool TeFusionManager::RefreshCacheAndSignalManager()
 {
     if (!TeConfigInfo::Instance().RefreshConfigItems()) {
-        TE_WARNLOG("Failed to refresh config params.")
+        TE_WARNLOG("Failed to refresh config params.");
         return false;
     }
     // init cache manager
     if (!TeCacheManager::Instance().Initialize()) {
-        TE_WARNLOG("Failed to initialize cache manager.")
+        TE_WARNLOG("Failed to initialize cache manager.");
         return false;
     }
     SignalManager::Instance().SaveKernelTempDir(TeConfigInfo::Instance().GetKernelMetaTempDir());
@@ -481,7 +479,7 @@ bool TeFusionManager::IsOpdebugCompile(const std::vector<ge::Node *> &nodes)
 
 bool TeFusionManager::CanReuseBuildDiskCache(const OpBuildTaskPtr &opTask)
 {
-    if (opTask->opNodes.size() == 0) {
+    if (opTask->opNodes.empty()) {
         TE_WARNLOGF("There is no node in opTask.");
         return false;
     }
@@ -490,7 +488,7 @@ bool TeFusionManager::CanReuseBuildDiskCache(const OpBuildTaskPtr &opTask)
     if (IsOpdebugCompile(opTask->opNodes)) {
         DfxInfoManager::Instance().RecordStatistics(
             StatisticsType::DISK_CACHE, RecordEventType::REUSE_FAIL);
-        TE_DBGLOGF("Node[%s] is cannot reused DiskCache.", opTask->opNodes[0]->GetName().c_str());
+        TE_DBGLOGF("Node[%s] cannot be reused DiskCache.", opTask->opNodes[0]->GetName().c_str());
         return false;
     }
 
@@ -1450,7 +1448,7 @@ void TeFusionManager::GetOpModuleName(const OpBuildTaskPtr &relBuildTaskPtr, str
             const TbeOpInfo &tbeOpInfo = *opInfo;
             UpdateOpModuleFromStaicToDynamicAndAddPrefix(tbeOpInfo, name);
             if (idx != 0) {
-                opModuleNames += + " | ";
+                opModuleNames += " | ";
             }
             opModuleNames += name;
             opModuleNames += ".py";
@@ -1467,7 +1465,7 @@ void TeFusionManager::GetOpModuleName(const OpBuildTaskPtr &relBuildTaskPtr, str
 bool TeFusionManager::UpdateInhibitionInfoForLog()
 {
     const std::time_t now = std::time(nullptr);
-    const std::tm *const ptm = std::localtime(&now);
+    const std::tm *const ptm = localtime_r(&now);
     if (ptm == nullptr) {
         TE_WARNLOG("Get local time failed.");
         return false;
@@ -1483,7 +1481,7 @@ bool TeFusionManager::UpdateInhibitionInfoForLog()
 bool TeFusionManager::IsTimeToPrintProgressHint()
 {
     const std::time_t now = std::time(nullptr);
-    const std::tm *const ptm = std::localtime(&now);
+    const std::tm *const ptm = localtime_r(&now);
     if (ptm == nullptr) {
         TE_WARNLOG("Get local time failed.");
         return false;
@@ -1542,14 +1540,26 @@ bool TeFusionManager::GetFinishedCompilationTask(uint64_t graphId)
         PrintOp(relBuildTaskPtr, taskRes, opNames, opTypes, loglevel);
         string opModuleNames;
         GetOpModuleName(relBuildTaskPtr, opModuleNames);
+
+        string opPattern = "";
+        string coreType = "";
+        string prebuiltOptions = "";
+        if (taskRes->preCompileRetPtr != nullptr) {
+            opPattern = taskRes->preCompileRetPtr->opPattern;
+            coreType = taskRes->preCompileRetPtr->coreType;
+            prebuiltOptions = taskRes->preCompileRetPtr->prebuiltOptions;
+        } else {
+            TE_WARNLOG("preCompileRetPtr is nullptr for task[%lu:%lu]", taskRes->graphId, taskRes->taskId);
+        }
+
         TE_FUSION_LOG_FULL(loglevel,
             "TaskID[%lu:%lu], opNames[%s], opType[%s], status[%d], result[%s], File[%s], compile result{%s},"
             " key[%s], pattern[%s], core type[%s], prebuilt_options[%s], json file path[%s].",
             taskRes->graphId, taskRes->taskId, opNames.c_str(), opTypes.c_str(), taskRes->statusCode,
             taskRes->result.c_str(), opModuleNames.c_str(),
-            taskRes->infoMsg.c_str(), taskRes->compile_info_key.c_str(), taskRes->preCompileRetPtr->opPattern.c_str(),
-            taskRes->preCompileRetPtr->coreType.c_str(), taskRes->preCompileRetPtr->prebuiltOptions.c_str(),
-            taskRes->jsonFilePath.c_str());
+            taskRes->infoMsg.c_str(), taskRes->compile_info_key.c_str(), opPattern.c_str(),
+            coreType.c_str(), prebuiltOptions.c_str(), taskRes->jsonFilePath.c_str());
+
         if (taskRes->result == COMPILER_PROCESS_DIED && taskRes->errArgs.empty()) {
             continue;
         }
@@ -1798,7 +1808,7 @@ void TeFusionManager::DelDispatchedTaskByKey(uint64_t graphId, uint64_t taskId)
 
 void TeFusionManager::DelDispatchedTask(std::vector<OpBuildTaskPtr> &vecOpBuildTask, int index)
 {
-    if (vecOpBuildTask.size() == 0) {
+    if (vecOpBuildTask.empty()) {
         return;
     }
 
@@ -1982,7 +1992,7 @@ OpBuildResCode TeFusionManager::BuildTbeOp(OpBuildTaskPtr &opTask,
     opTask->isBuildBinarySingleOp = false;
     opTask->isBuildBinaryFusionOp = false;
     TE_DBGLOG("Sgt slice shape index is [%lu], buildType is [%d]", opTask->sgt_slice_shape_index, opTask->buildType);
-    if (!RefreshCacheAndSinalManager()) {
+    if (!RefreshCacheAndSignalManager()) {
         TE_WARNLOG("Failed to init compile cache.");
         return OP_BUILD_FAIL;
     }

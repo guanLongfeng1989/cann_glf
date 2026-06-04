@@ -13,7 +13,7 @@
 #include <memory>
 #include <string>
 #include <utility>
-#include<functional>
+#include <functional>
 #include "common/configuration.h"
 #include "graph/ge_local_context.h"
 #include "common/fe_context_utils.h"
@@ -61,9 +61,10 @@ const std::vector<FusionPassOrRule>& FusionPriorityManager::GetSortedGraphFusion
     }
   }
   
-  static std::vector<FusionPassOrRule> empty_result;
+  static const std::vector<FusionPassOrRule> empty_result;
   return empty_result;
 }
+
 const std::vector<BufferFusionInfo>& FusionPriorityManager::GetSortedBufferFusionList(
                                                             const ge::ComputeGraph &graph) {
   size_t hash_key = GetCurrentHashedKey();
@@ -245,7 +246,7 @@ Status FusionPriorityManager::GetGraphFusionPassesAndRules(const bool &is_single
           engine_name_.c_str());
       return FAILED;
     }
-  } else {
+  } else if (engine_name_ == fe::VECTOR_CORE_NAME) {
     if (GetGraphFusionPassInfosByType(CUSTOM_VECTOR_CORE_GRAPH_PASS, is_single_op_scene,
                                       custom_pass_or_rule_vec) != SUCCESS) {
       REPORT_FE_ERROR(
@@ -253,6 +254,11 @@ Status FusionPriorityManager::GetGraphFusionPassesAndRules(const bool &is_single
           engine_name_.c_str());
       return FAILED;
     }
+  } else {
+    REPORT_FE_ERROR(
+        "[GraphOpt][FusionConfig][InitPassRule] Invalid engine name:%s, expected AI_CORE or VECTOR_CORE",
+        engine_name_.c_str());
+    return FAILED;
   }
 
   // init custom rule
@@ -270,9 +276,10 @@ Status FusionPriorityManager::GetGraphFusionPassesAndRules(const bool &is_single
   vector<GraphFusionPassType> pass_type_vec;
   if (engine_name_ == fe::AI_CORE_NAME) {
     pass_type_vec = GRAPH_FUSION_PASS_TYPE_AICORE_VEC;
-  } else if (engine_name_ == fe::VECTOR_CORE_NAME) {
+  } else {
     pass_type_vec = GRAPH_FUSION_PASS_TYPE_VECTORCORE_VEC;
   }
+  
   for (auto pass_type : pass_type_vec) {
     if (GetGraphFusionPassInfosByType(pass_type, is_single_op_scene, built_in_pass_or_rule_vec) != SUCCESS) {
       REPORT_FE_ERROR(

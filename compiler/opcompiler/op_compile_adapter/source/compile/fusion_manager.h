@@ -147,7 +147,7 @@ public:
 
     bool TaskFusionProcess(const OpBuildTaskPtr &opTask);
 
-    static bool RefreshCacheAndSinalManager();
+    static bool RefreshCacheAndSignalManager();
 
     bool GetCompileFileFromCache(const std::string &kernelName, std::string &jsonPath, std::string &binPath);
 
