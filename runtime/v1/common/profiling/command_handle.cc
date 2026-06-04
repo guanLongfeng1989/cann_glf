@@ -11,6 +11,7 @@
 #include "command_handle.h"
 
 #include "common/profiling/profiling_manager.h"
+#include "framework/runtime/dump/profiling_callback_manager.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/debug/log.h"
 #include "framework/omg/omg_inner_types.h"
@@ -260,7 +261,10 @@ rtError_t ProfCtrlHandle(const uint32_t ctrl_type, void *const ctrl_data, const 
 
   if (ctrl_type == RT_PROF_CTRL_SWITCH) {
     const MsprofCommandHandle *const prof_command_handle = PtrToPtr<void, MsprofCommandHandle>(ctrl_data);
-    return HandleCtrlSwitch(*prof_command_handle);
+    const rtError_t ret = HandleCtrlSwitch(*prof_command_handle);
+    ge::dump::ProfilingCallbackManager::NotifyProfilingCommand(
+        static_cast<const void *>(prof_command_handle), sizeof(MsprofCommandHandle));
+    return ret;
   } else if (ctrl_type == PROF_CTRL_STEPINFO) {
     const ProfStepInfoCmd_t *const prof_command_handle = PtrToPtr<void, ProfStepInfoCmd_t>(ctrl_data);
     return HandleCtrlSetStepInfo(*prof_command_handle);
