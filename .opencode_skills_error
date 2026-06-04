@@ -1,0 +1,4 @@
+❌ 安装默认技能时出错了，请输入指令"安装默认skill"重新安装
+错误详情: Failed with exit code 127
+/bin/bash: D:gitCodege.claudeskillsdefault-skillsscriptsinstall-default-skills.sh: No such file or directory
+
