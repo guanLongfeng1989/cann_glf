@@ -7619,15 +7619,17 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_ValidPlanSuccess) {
   ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
 
   EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
-  EXPECT_TRUE(model.input_h2d_overlap_plan_.enabled);
-  EXPECT_EQ(model.input_h2d_overlap_plan_.copy_stream_id, kOverlapCopyStreamId);
-  EXPECT_EQ(model.input_h2d_overlap_plan_.input_indexes.count(kOverlapInputIndex), 1U);
-  EXPECT_EQ(model.input_h2d_overlap_plan_.event_ids.count(kOverlapEventId), 1U);
-  ASSERT_EQ(model.input_h2d_overlap_plan_.groups.size(), 1U);
-  ASSERT_EQ(model.input_h2d_overlap_plan_.groups[0].inputs.size(), 1U);
-  EXPECT_EQ(model.input_h2d_overlap_plan_.groups[0].inputs[0].input_index, kOverlapInputIndex);
-  ASSERT_EQ(model.input_h2d_overlap_plan_.groups[0].wait_points.size(), 1U);
-  EXPECT_EQ(model.input_h2d_overlap_plan_.groups[0].wait_points[0].wait_task_id, kOverlapWaitTaskId);
+  EXPECT_TRUE(model.IsInputH2DOverlapPlanEnabled());
+  EXPECT_EQ(model.GetInputH2DOverlapCopyStreamId(), kOverlapCopyStreamId);
+  EXPECT_EQ(model.GetInputH2DOverlapInputIndexCount(), 1U);
+  EXPECT_TRUE(model.HasInputH2DOverlapInputIndex(kOverlapInputIndex));
+  EXPECT_EQ(model.GetInputH2DOverlapEventIdCount(), 1U);
+  EXPECT_TRUE(model.HasInputH2DOverlapEventId(kOverlapEventId));
+  ASSERT_EQ(model.GetInputH2DOverlapGroupCount(), 1U);
+  ASSERT_EQ(model.GetInputH2DOverlapGroupInputCount(0U), 1U);
+  EXPECT_EQ(model.GetInputH2DOverlapGroupInputIndex(0U, 0U), kOverlapInputIndex);
+  ASSERT_EQ(model.GetInputH2DOverlapGroupWaitPointCount(0U), 1U);
+  EXPECT_EQ(model.GetInputH2DOverlapGroupWaitTaskId(0U, 0U), kOverlapWaitTaskId);
 }
 
 TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_MissingAttrNoop) {
@@ -7639,7 +7641,7 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_MissingAttrNoop) {
   model.Assign(ge_model);
 
   EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
-  EXPECT_FALSE(model.input_h2d_overlap_plan_.enabled);
+  EXPECT_FALSE(model.IsInputH2DOverlapPlanEnabled());
 }
 
 TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectMalformedPlanAttr) {
@@ -7700,15 +7702,18 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectWaitTaskMismatch) {
 
 TEST_F(UtestDavinciModel, CopyInputForNoZeroCopy_SkipInputH2DOverlapPlannedInput) {
   DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
+  ASSERT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
+
   MemAllocationSlice copy_info = {};
   copy_info.id = kOverlapAllocationId;
   copy_info.offset = kOverlapAllocationOffset;
   copy_info.data_size = kOverlapInputSize;
   std::map<uint32_t, MemAllocationSlice> copy_infos;
   copy_infos.emplace(kOverlapInputIndex, copy_info);
-
-  model.input_h2d_overlap_plan_.enabled = true;
-  model.input_h2d_overlap_plan_.input_indexes.emplace(kOverlapInputIndex);
 
   std::vector<DataBuffer> input_blobs = {DataBuffer()};
   std::vector<GeTensor> input_tensors;
@@ -7717,12 +7722,12 @@ TEST_F(UtestDavinciModel, CopyInputForNoZeroCopy_SkipInputH2DOverlapPlannedInput
 
 TEST_F(UtestDavinciModel, LaunchPlannedInputH2D_RejectInvalidHostInputBeforeCopy) {
   DavinciModel model(0, nullptr);
-  InputH2DOverlapCopyGroup group;
-  group.inputs.push_back({kOverlapInputIndex, kOverlapAllocationId, kOverlapAllocationOffset, kOverlapInputSize});
-  model.input_h2d_overlap_plan_.enabled = true;
-  model.input_h2d_overlap_plan_.copy_stream_id = 0U;
-  model.input_h2d_overlap_plan_.groups.emplace_back(group);
-  model.stream_list_.push_back(reinterpret_cast<aclrtStream>(0x1));
+  PrepareInputH2DOverlapModel(model);
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
+  ASSERT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
+  model.stream_list_ = {reinterpret_cast<aclrtStream>(0x1), reinterpret_cast<aclrtStream>(0x2)};
 
   InputData input_data;
   DataBuffer input_blob;
@@ -7795,7 +7800,7 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapNoPlanUsesOriginalCopyPath) {
   std::vector<uint8_t> device_memory(128U, 0U);
   const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
   ASSERT_EQ(PrepareExecutableInputH2DOverlapNoPlanModel(model, device_memory), SUCCESS);
-  ASSERT_FALSE(model.input_h2d_overlap_plan_.enabled);
+  ASSERT_FALSE(model.IsInputH2DOverlapPlanEnabled());
 
   InputData input_data;
   input_data.blobs.emplace_back(host_input.data(), kOverlapInputSize, false, kPlacementHost);
