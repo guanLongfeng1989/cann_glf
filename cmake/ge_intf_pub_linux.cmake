@@ -25,10 +25,8 @@ target_link_libraries(ge_intf_pub_base INTERFACE
     $<BUILD_INTERFACE:intf_pub_base>
 )
 target_compile_options(ge_intf_pub_base INTERFACE
-    ${OPTIMIZE_OPTION}
     -Werror
     $<$<AND:$<CXX_COMPILER_ID:GNU>,$<VERSION_GREATER_EQUAL:${CMAKE_CXX_COMPILER_VERSION},14.0>>:-Wno-free-nonheap-object>
-    $<$<NOT:$<STREQUAL:${OPTIMIZE_OPTION},-O0>>:-D_FORTIFY_SOURCE=2>
     $<$<CONFIG:Debug>:-g>
     $<$<BOOL:${ENABLE_ASAN}>:-Wno-maybe-uninitialized>
     $<$<BOOL:${ENABLE_GCOV}>:
@@ -52,7 +50,21 @@ target_link_libraries(ge_intf_pub_base INTERFACE
 
 ########## ge_intf_pub ##########
 add_library(ge_intf_pub INTERFACE)
+target_compile_options(ge_intf_pub_base INTERFACE
+    ${OPTIMIZE_OPTION}
+    $<$<NOT:$<STREQUAL:${OPTIMIZE_OPTION},-O0>>:-D_FORTIFY_SOURCE=2>
+)
 target_link_libraries(ge_intf_pub INTERFACE
+    $<BUILD_INTERFACE:intf_pub>
+    $<BUILD_INTERFACE:ge_intf_pub_base>
+)
+
+########## ge_intf_pub_Os ##########
+add_library(ge_intf_pub_Os INTERFACE)
+target_compile_options(ge_intf_pub_base INTERFACE
+    -Os
+)
+target_link_libraries(ge_intf_pub_Os INTERFACE
     $<BUILD_INTERFACE:intf_pub>
     $<BUILD_INTERFACE:ge_intf_pub_base>
 )

@@ -425,14 +425,13 @@ target_include_directories(atc_stub_graph PRIVATE
 target_compile_options(atc_stub_graph PRIVATE
     -Wfloat-equal
     -fno-common
-    -Os
     -Werror=return-type
     -Wno-unused-parameter
 )
 
 target_link_libraries(atc_stub_graph
     PRIVATE
-        ge_intf_pub
+        ge_intf_pub_Os
         mmpa_headers
         c_sec
         slog_headers
