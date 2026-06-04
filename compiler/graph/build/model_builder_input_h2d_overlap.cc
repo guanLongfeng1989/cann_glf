@@ -448,17 +448,7 @@ Status RollbackInputH2DOverlapAutoPlan(const InputH2DOverlapResolvedWaitPlanDraf
     }
   }
 
-  if (model_task_def.has_input_copy_plan()) {
-    model_task_def.clear_input_copy_plan();
-  }
-  auto *required_features = model_task_def.mutable_required_feature();
-  GE_CHECK_NOTNULL(required_features);
-  for (int32_t feature_index = required_features->size(); feature_index > 0; --feature_index) {
-    const int32_t index = feature_index - 1;
-    if (required_features->Get(index) == kInputH2DOverlapRequiredFeature) {
-      required_features->DeleteSubrange(index, 1);
-    }
-  }
+  (void)model.DelAttr(kInputH2DOverlapPlanAttrName);
 
   GE_CHK_STATUS_RET(SaveModelTaskDefToModel(model_task_def, model),
                     "[Save][InputH2DOverlapRollbackModelTaskDef] failed.");
@@ -557,7 +547,8 @@ Status ModelBuilder::FinalizeInputH2DOverlapPlan(Model &model) {
     }
     return ret;
   }
-  ret = SerializeInputH2DOverlapFinalPlanDraft(final_plan, model_task_def);
+  Buffer plan_bytes;
+  ret = SerializeInputH2DOverlapFinalPlanDraft(final_plan, plan_bytes);
   if (ret != SUCCESS) {
     if (input_h2d_overlap_force_finalize_required_) {
       return ret;
@@ -572,6 +563,11 @@ Status ModelBuilder::FinalizeInputH2DOverlapPlan(Model &model) {
       input_h2d_overlap_wait_registry_ = InputH2DOverlapWaitRequestRegistryDraft();
     }
     return ret;
+  }
+  if (!AttrUtils::SetZeroCopyBytes(model, kInputH2DOverlapPlanAttrName, std::move(plan_bytes))) {
+    REPORT_INNER_ERR_MSG("E19999", "Set attr:%s in model failed", kInputH2DOverlapPlanAttrName);
+    GELOGE(INTERNAL_ERROR, "[Set][Attr] %s in model failed.", kInputH2DOverlapPlanAttrName);
+    return INTERNAL_ERROR;
   }
   GE_CHK_STATUS_RET(SaveModelTaskDefToModel(model_task_def, model),
                     "[Save][InputH2DOverlapModelTaskDef] failed.");

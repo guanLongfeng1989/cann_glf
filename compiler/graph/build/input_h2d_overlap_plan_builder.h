@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "ge/ge_api_types.h"
+#include "graph/buffer.h"
 #include "graph/compute_graph.h"
 
 namespace domi {
@@ -230,7 +231,7 @@ Status BuildInputH2DOverlapFinalPlanDraft(const InputH2DOverlapPreSerializePlanD
                                           uint32_t copy_stream_id, const domi::ModelTaskDef &model_task_def,
                                           InputH2DOverlapFinalPlanDraft &final_plan);
 Status SerializeInputH2DOverlapFinalPlanDraft(const InputH2DOverlapFinalPlanDraft &final_plan,
-                                              domi::ModelTaskDef &model_task_def);
+                                              Buffer &plan_bytes);
 Status RegisterInputH2DOverlapCopyGroupWaitRequests(const InputH2DOverlapCopyGroupPlanDraft &group_plan,
                                                     StreamAllocator &stream_allocator);
 Status RegisterInputH2DOverlapWaitRequests(const InputH2DOverlapPlanDraft &plan, StreamAllocator &stream_allocator);

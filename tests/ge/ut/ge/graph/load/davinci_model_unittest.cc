@@ -50,6 +50,7 @@
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "ge_runtime_stub/include/common/env_path.h"
 #include "graph/debug/ge_attr_define.h"
+#include "graph/build/input_h2d_overlap_test_utils.h"
 
 using namespace std;
 
@@ -7397,7 +7398,6 @@ constexpr uint32_t kOverlapWaitStreamId = 0U;
 constexpr uint32_t kOverlapCopyStreamId = 1U;
 constexpr uint32_t kOverlapEventId = 0U;
 constexpr uint32_t kOverlapWaitTaskId = 0U;
-const char_t *const kOverlapRequiredFeature = "input_h2d_overlap";
 
 struct InputH2DOverlapMemcpyCall {
   void *dst = nullptr;
@@ -7515,25 +7515,51 @@ void AddInputH2DOverlapWaitTask(domi::ModelTaskDef &model_task_def, const uint32
   task_def->set_event_id(event_id);
 }
 
+InputH2DOverlapFinalPlanDraft MakeValidInputH2DOverlapPlan() {
+  InputH2DOverlapFinalPlanDraft plan;
+  plan.version = kOverlapPlanVersion;
+  plan.copy_stream_id = kOverlapCopyStreamId;
+  InputH2DOverlapFinalCopyGroupDraft group;
+  InputH2DOverlapCopyItemDraft input;
+  input.input_index = kOverlapInputIndex;
+  input.allocation_id = kOverlapAllocationId;
+  input.allocation_offset = kOverlapAllocationOffset;
+  input.size = kOverlapInputSize;
+  group.inputs.emplace_back(input);
+  InputH2DOverlapFinalWaitPointDraft wait_point;
+  wait_point.stream_id = kOverlapWaitStreamId;
+  wait_point.event_id = kOverlapEventId;
+  wait_point.wait_task_id = kOverlapWaitTaskId;
+  group.wait_points.emplace_back(wait_point);
+  plan.groups.emplace_back(group);
+  return plan;
+}
+
+Status SetInputH2DOverlapPlanAttr(DavinciModel &model, const InputH2DOverlapFinalPlanDraft &plan) {
+  Buffer plan_bytes;
+  GE_CHK_STATUS_RET(SerializeInputH2DOverlapFinalPlanDraft(plan, plan_bytes),
+                    "[Serialize][InputH2DOverlapPlan] failed.");
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  GE_CHECK_NOTNULL(ge_model);
+  if (!AttrUtils::SetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, std::move(plan_bytes))) {
+    return FAILED;
+  }
+  model.Assign(ge_model);
+  return SUCCESS;
+}
+
+Status SetRawInputH2DOverlapPlanAttr(DavinciModel &model, Buffer &&plan_bytes) {
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  GE_CHECK_NOTNULL(ge_model);
+  if (!AttrUtils::SetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, std::move(plan_bytes))) {
+    return FAILED;
+  }
+  model.Assign(ge_model);
+  return SUCCESS;
+}
+
 void FillValidInputH2DOverlapTaskDef(domi::ModelTaskDef &model_task_def) {
-  model_task_def.add_required_feature(kOverlapRequiredFeature);
   AddInputH2DOverlapWaitTask(model_task_def, kOverlapWaitStreamId, kOverlapEventId);
-
-  domi::InputCopyPlanDef *plan_def = model_task_def.mutable_input_copy_plan();
-  plan_def->set_version(kOverlapPlanVersion);
-  plan_def->set_copy_stream_id(kOverlapCopyStreamId);
-
-  domi::InputCopyGroup *group_def = plan_def->add_copy_group();
-  domi::InputCopyItem *input_def = group_def->add_input();
-  input_def->set_input_index(kOverlapInputIndex);
-  input_def->set_allocation_id(kOverlapAllocationId);
-  input_def->set_allocation_offset(kOverlapAllocationOffset);
-  input_def->set_size(kOverlapInputSize);
-
-  domi::InputCopyWaitPoint *wait_def = group_def->add_wait_point();
-  wait_def->set_stream_id(kOverlapWaitStreamId);
-  wait_def->set_event_id(kOverlapEventId);
-  wait_def->set_wait_task_id(kOverlapWaitTaskId);
 }
 
 Status PrepareExecutableInputH2DOverlapModel(DavinciModel &model, std::vector<uint8_t> &device_memory,
@@ -7557,6 +7583,8 @@ Status PrepareExecutableInputH2DOverlapModel(DavinciModel &model, std::vector<ui
 
   domi::ModelTaskDef model_task_def;
   FillValidInputH2DOverlapTaskDef(model_task_def);
+  GE_CHK_STATUS_RET(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()),
+                    "[Set][InputH2DOverlapPlanAttr] failed.");
   return model.InitInputH2DOverlapPlan(model_task_def);
 }
 
@@ -7576,6 +7604,9 @@ Status PrepareExecutableInputH2DOverlapNoPlanModel(DavinciModel &model, std::vec
   model.task_list_.push_back(nullptr);
 
   domi::ModelTaskDef model_task_def;
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  GE_CHECK_NOTNULL(ge_model);
+  model.Assign(ge_model);
   return model.InitInputH2DOverlapPlan(model_task_def);
 }
 }  // namespace
@@ -7585,6 +7616,7 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_ValidPlanSuccess) {
   PrepareInputH2DOverlapModel(model);
   domi::ModelTaskDef model_task_def;
   FillValidInputH2DOverlapTaskDef(model_task_def);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
 
   EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
   EXPECT_TRUE(model.input_h2d_overlap_plan_.enabled);
@@ -7598,32 +7630,39 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_ValidPlanSuccess) {
   EXPECT_EQ(model.input_h2d_overlap_plan_.groups[0].wait_points[0].wait_task_id, kOverlapWaitTaskId);
 }
 
-TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectFeatureWithoutPlan) {
+TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_MissingAttrNoop) {
   DavinciModel model(0, nullptr);
   PrepareInputH2DOverlapModel(model);
   domi::ModelTaskDef model_task_def;
-  model_task_def.add_required_feature(kOverlapRequiredFeature);
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  ASSERT_NE(ge_model, nullptr);
+  model.Assign(ge_model);
+
+  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
+  EXPECT_FALSE(model.input_h2d_overlap_plan_.enabled);
+}
+
+TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectMalformedPlanAttr) {
+  DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  Buffer malformed_plan(sizeof(uint32_t));
+  ASSERT_EQ(SetRawInputH2DOverlapPlanAttr(model, std::move(malformed_plan)), SUCCESS);
 
   EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
 }
 
-TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectPlanWithoutFeature) {
+TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectUnsupportedPlanVersion) {
   DavinciModel model(0, nullptr);
   PrepareInputH2DOverlapModel(model);
   domi::ModelTaskDef model_task_def;
-  domi::InputCopyPlanDef *plan_def = model_task_def.mutable_input_copy_plan();
-  plan_def->set_version(kOverlapPlanVersion);
-  plan_def->set_copy_stream_id(kOverlapCopyStreamId);
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  auto plan = MakeValidInputH2DOverlapPlan();
+  plan.version = kOverlapPlanVersion + 1U;
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, plan), SUCCESS);
 
   EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
-}
-
-TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectUnsupportedRequiredFeature) {
-  DavinciModel model(0, nullptr);
-  domi::ModelTaskDef model_task_def;
-  model_task_def.add_required_feature("future_feature");
-
-  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), UNSUPPORTED);
 }
 
 TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectCopyStreamWithTask) {
@@ -7632,6 +7671,7 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectCopyStreamWithTask) {
   model.stream_to_first_task_id_.emplace(kOverlapCopyStreamId, kOverlapWaitTaskId);
   domi::ModelTaskDef model_task_def;
   FillValidInputH2DOverlapTaskDef(model_task_def);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
 
   EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
 }
@@ -7642,6 +7682,7 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectNonCopyOnlyInput) {
   model.input_indexes_to_copy_info_.clear();
   domi::ModelTaskDef model_task_def;
   FillValidInputH2DOverlapTaskDef(model_task_def);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
 
   EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
 }
@@ -7652,6 +7693,7 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectWaitTaskMismatch) {
   domi::ModelTaskDef model_task_def;
   FillValidInputH2DOverlapTaskDef(model_task_def);
   model_task_def.mutable_task(kOverlapWaitTaskId)->set_event_id(kOverlapEventId + 1U);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
 
   EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
 }

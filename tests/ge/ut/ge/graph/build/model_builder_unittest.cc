@@ -30,6 +30,7 @@
 #include "../passes/graph_builder_utils.h"
 #include "graph/build/model_builder.h"
 #include "graph/build/input_h2d_overlap_plan_builder.h"
+#include "graph/build/input_h2d_overlap_test_utils.h"
 #include "graph/build/stream/stream_allocator.h"
 #include "memory/memory_assigner.h"
 #include "graph/build/label_allocator.h"
@@ -1343,21 +1344,21 @@ TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_SerializesModelBuilder
                                                   static_cast<int32_t>(saved_task_def_bytes.GetSize())));
   EXPECT_EQ(saved_model_task_def.stream_num(), 3U);
   EXPECT_EQ(saved_model_task_def.event_num(), 1U);
-  ASSERT_EQ(saved_model_task_def.required_feature_size(), 1);
-  EXPECT_EQ(saved_model_task_def.required_feature(0), "input_h2d_overlap");
-  ASSERT_TRUE(saved_model_task_def.has_input_copy_plan());
-  EXPECT_EQ(saved_model_task_def.input_copy_plan().copy_stream_id(), 2U);
-  ASSERT_EQ(saved_model_task_def.input_copy_plan().copy_group_size(), 1);
-  const auto &group = saved_model_task_def.input_copy_plan().copy_group(0);
-  ASSERT_EQ(group.input_size(), 1);
-  EXPECT_EQ(group.input(0).input_index(), 0U);
-  EXPECT_EQ(group.input(0).allocation_id(), 0U);
-  EXPECT_EQ(group.input(0).allocation_offset(), 128U);
-  EXPECT_EQ(group.input(0).size(), 64U);
-  ASSERT_EQ(group.wait_point_size(), 1);
-  EXPECT_EQ(group.wait_point(0).stream_id(), 0U);
-  EXPECT_EQ(group.wait_point(0).event_id(), 0U);
-  EXPECT_EQ(group.wait_point(0).wait_task_id(), 0U);
+
+  InputH2DOverlapFinalPlanDraft saved_plan;
+  ASSERT_TRUE(input_h2d_overlap_test::GetPlanAttr(model, saved_plan));
+  EXPECT_EQ(saved_plan.copy_stream_id, 2U);
+  ASSERT_EQ(saved_plan.groups.size(), 1U);
+  const auto &group = saved_plan.groups[0];
+  ASSERT_EQ(group.inputs.size(), 1U);
+  EXPECT_EQ(group.inputs[0].input_index, 0U);
+  EXPECT_EQ(group.inputs[0].allocation_id, 0U);
+  EXPECT_EQ(group.inputs[0].allocation_offset, 128U);
+  EXPECT_EQ(group.inputs[0].size, 64U);
+  ASSERT_EQ(group.wait_points.size(), 1U);
+  EXPECT_EQ(group.wait_points[0].stream_id, 0U);
+  EXPECT_EQ(group.wait_points[0].event_id, 0U);
+  EXPECT_EQ(group.wait_points[0].wait_task_id, 0U);
 }
 
 TEST_F(UtestModelBuilderTest, InputH2DOverlapOptionOnInsertsWaitAndWritesFeaturePlan) {
@@ -1445,11 +1446,10 @@ TEST_F(UtestModelBuilderTest, InputH2DOverlapOptionOnInsertsWaitAndWritesFeature
   domi::ModelTaskDef saved_model_task_def;
   ASSERT_TRUE(saved_model_task_def.ParseFromArray(saved_task_def_bytes.GetData(),
                                                   static_cast<int32_t>(saved_task_def_bytes.GetSize())));
-  EXPECT_EQ(saved_model_task_def.required_feature_size(), 1);
-  EXPECT_EQ(saved_model_task_def.required_feature(0), "input_h2d_overlap");
-  ASSERT_TRUE(saved_model_task_def.has_input_copy_plan());
-  EXPECT_EQ(saved_model_task_def.input_copy_plan().copy_stream_id(), copy_stream_id);
-  EXPECT_EQ(saved_model_task_def.input_copy_plan().copy_group_size(), 2);
+  InputH2DOverlapFinalPlanDraft saved_plan;
+  ASSERT_TRUE(input_h2d_overlap_test::GetPlanAttr(model, saved_plan));
+  EXPECT_EQ(saved_plan.copy_stream_id, copy_stream_id);
+  EXPECT_EQ(saved_plan.groups.size(), 2U);
 }
 
 TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_AutoMissingWaitTaskRollsBack) {
@@ -1518,8 +1518,8 @@ TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_AutoMissingWaitTaskRol
   EXPECT_EQ(saved_model_task_def.event_num(), 0U);
   EXPECT_EQ(saved_model_task_def.task_size(), 1);
   EXPECT_EQ(saved_model_task_def.task(0).type(), static_cast<uint32_t>(ModelTaskType::MODEL_TASK_KERNEL));
-  EXPECT_EQ(saved_model_task_def.required_feature_size(), 0);
-  EXPECT_FALSE(saved_model_task_def.has_input_copy_plan());
+  InputH2DOverlapFinalPlanDraft saved_plan;
+  EXPECT_FALSE(input_h2d_overlap_test::GetPlanAttr(model, saved_plan));
 }
 
 TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_ForceMissingWaitTaskFails) {
@@ -1747,7 +1747,7 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapFinalPlanDraft_RejectMissingWa
                                                final_plan), SUCCESS);
 }
 
-TEST_F(UtestModelBuilderTest, SerializeInputH2DOverlapFinalPlanDraft_WritesModelTaskDef) {
+TEST_F(UtestModelBuilderTest, SerializeInputH2DOverlapFinalPlanDraft_WritesPlanBytes) {
   InputH2DOverlapFinalPlanDraft final_plan;
   final_plan.version = 1U;
   final_plan.copy_stream_id = 3U;
@@ -1765,24 +1765,23 @@ TEST_F(UtestModelBuilderTest, SerializeInputH2DOverlapFinalPlanDraft_WritesModel
   group.wait_points.emplace_back(wait_point);
   final_plan.groups.emplace_back(group);
 
-  domi::ModelTaskDef model_task_def;
-  model_task_def.add_required_feature("input_h2d_overlap");
-  ASSERT_EQ(SerializeInputH2DOverlapFinalPlanDraft(final_plan, model_task_def), SUCCESS);
-  ASSERT_EQ(model_task_def.required_feature_size(), 1);
-  ASSERT_TRUE(model_task_def.has_input_copy_plan());
-  EXPECT_EQ(model_task_def.input_copy_plan().version(), 1U);
-  EXPECT_EQ(model_task_def.input_copy_plan().copy_stream_id(), 3U);
-  ASSERT_EQ(model_task_def.input_copy_plan().copy_group_size(), 1);
-  const auto &group_def = model_task_def.input_copy_plan().copy_group(0);
-  ASSERT_EQ(group_def.input_size(), 1);
-  EXPECT_EQ(group_def.input(0).input_index(), 0U);
-  EXPECT_EQ(group_def.input(0).allocation_id(), 0U);
-  EXPECT_EQ(group_def.input(0).allocation_offset(), 128U);
-  EXPECT_EQ(group_def.input(0).size(), 64U);
-  ASSERT_EQ(group_def.wait_point_size(), 1);
-  EXPECT_EQ(group_def.wait_point(0).stream_id(), 1U);
-  EXPECT_EQ(group_def.wait_point(0).event_id(), 2U);
-  EXPECT_EQ(group_def.wait_point(0).wait_task_id(), 4U);
+  Buffer plan_bytes;
+  ASSERT_EQ(SerializeInputH2DOverlapFinalPlanDraft(final_plan, plan_bytes), SUCCESS);
+  InputH2DOverlapFinalPlanDraft decoded_plan;
+  ASSERT_TRUE(input_h2d_overlap_test::DecodePlan(plan_bytes, decoded_plan));
+  EXPECT_EQ(decoded_plan.version, 1U);
+  EXPECT_EQ(decoded_plan.copy_stream_id, 3U);
+  ASSERT_EQ(decoded_plan.groups.size(), 1U);
+  const auto &group_def = decoded_plan.groups[0];
+  ASSERT_EQ(group_def.inputs.size(), 1U);
+  EXPECT_EQ(group_def.inputs[0].input_index, 0U);
+  EXPECT_EQ(group_def.inputs[0].allocation_id, 0U);
+  EXPECT_EQ(group_def.inputs[0].allocation_offset, 128U);
+  EXPECT_EQ(group_def.inputs[0].size, 64U);
+  ASSERT_EQ(group_def.wait_points.size(), 1U);
+  EXPECT_EQ(group_def.wait_points[0].stream_id, 1U);
+  EXPECT_EQ(group_def.wait_points[0].event_id, 2U);
+  EXPECT_EQ(group_def.wait_points[0].wait_task_id, 4U);
 }
 
 TEST_F(UtestModelBuilderTest, SerializeInputH2DOverlapFinalPlanDraft_RejectInvalidGroup) {
@@ -1796,9 +1795,9 @@ TEST_F(UtestModelBuilderTest, SerializeInputH2DOverlapFinalPlanDraft_RejectInval
   group.inputs.emplace_back(input);
   final_plan.groups.emplace_back(group);
 
-  domi::ModelTaskDef model_task_def;
-  EXPECT_NE(SerializeInputH2DOverlapFinalPlanDraft(final_plan, model_task_def), SUCCESS);
-  EXPECT_FALSE(model_task_def.has_input_copy_plan());
+  Buffer plan_bytes;
+  EXPECT_NE(SerializeInputH2DOverlapFinalPlanDraft(final_plan, plan_bytes), SUCCESS);
+  EXPECT_EQ(plan_bytes.GetSize(), 0U);
 }
 
 TEST_F(UtestModelBuilderTest, RegisterInputH2DOverlapCopyGroupWaitRequests_RegistersGroupWaitPoints) {
