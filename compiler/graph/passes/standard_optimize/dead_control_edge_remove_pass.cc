@@ -31,12 +31,8 @@ bool IsDeadControlNode(const NodePtr &node, const NodePtr &net_output_node) {
   if (!node->GetOutDataNodes().empty()) {
     return false;
   }
-  
+
   const auto &out_control_nodes = node->GetOutControlNodes();
-  if (out_control_nodes.empty()) {
-    return false;
-  }
-  
   for (const auto &out_ctrl_node : out_control_nodes) {
     if (out_ctrl_node != net_output_node) {
       return false;
@@ -101,7 +97,7 @@ Status DeadControlEdgeRemovePass::Run(ge::ComputeGraphPtr graph) {
   } else {
     GELOGI("DeadControlEdgeRemovePass finished, removed %zu dead control nodes.", total_removed);
   }
-  
+
   return ge::SUCCESS;
 }
 
