@@ -150,18 +150,22 @@ graphStatus AddResidualEdgesFromNode(DAGGraph &residual_graph, const DAGNodePtr 
 
   std::queue<DAGNodePtr> pending_serial_nodes;
   std::set<std::string> visited_serial_nodes;
-  for (const auto &edge : src_node->GetOutputEdges()) {
-    auto dst_node = edge->GetDstNode();
+  auto handle_dst_node = [&residual_graph, &src_node, &added_edges, &pending_serial_nodes, &visited_serial_nodes](
+                             const DAGNodePtr &dst_node) {
     if (dst_node == nullptr) {
-      continue;
+      return graphStatus::SUCCESS;
     }
     if (IsSerialNode(dst_node)) {
       if (visited_serial_nodes.insert(dst_node->GetName()).second) {
         pending_serial_nodes.push(dst_node);
       }
-      continue;
+      return graphStatus::SUCCESS;
     }
-    auto ret = AddResidualEdge(residual_graph, src_node, dst_node, added_edges);
+    return AddResidualEdge(residual_graph, src_node, dst_node, added_edges);
+  };
+
+  for (const auto &edge : src_node->GetOutputEdges()) {
+    auto ret = handle_dst_node(edge->GetDstNode());
     if (ret != graphStatus::SUCCESS) {
       return ret;
     }
@@ -171,18 +175,7 @@ graphStatus AddResidualEdgesFromNode(DAGGraph &residual_graph, const DAGNodePtr 
     auto serial_node = pending_serial_nodes.front();
     pending_serial_nodes.pop();
     for (const auto &edge : serial_node->GetOutputEdges()) {
-      auto dst_node = edge->GetDstNode();
-      if (dst_node == nullptr) {
-        continue;
-      }
-      if (IsSerialNode(dst_node)) {
-        if (visited_serial_nodes.insert(dst_node->GetName()).second) {
-          pending_serial_nodes.push(dst_node);
-        }
-        continue;
-      }
-
-      auto ret = AddResidualEdge(residual_graph, src_node, dst_node, added_edges);
+      auto ret = handle_dst_node(edge->GetDstNode());
       if (ret != graphStatus::SUCCESS) {
         return ret;
       }
