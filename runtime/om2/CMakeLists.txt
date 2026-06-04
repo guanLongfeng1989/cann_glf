@@ -55,9 +55,9 @@ target_link_libraries(om2_executor PRIVATE
         intf_pub
         slog_headers
         msprof_headers
+        metadef_headers
         adump_headers
         mmpa_headers
-        metadef_headers
         runtime_headers
         error_manager
         c_sec
