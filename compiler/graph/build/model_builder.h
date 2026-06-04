@@ -26,7 +26,6 @@
 #include "graph/manager/graph_manager_utils.h"
 #include "graph/manager/graph_var_manager.h"
 #include "graph/build/stream/stream_allocator.h"
-#include "graph/build/input_h2d_overlap_plan_types.h"
 #include "graph/model.h"
 #include "graph/node.h"
 #include "common/model/ge_model.h"
@@ -34,6 +33,8 @@
 #include "graph/build/model_data_info.h"
 
 namespace ge {
+class InputH2DOverlapBuildState;
+
 class ModelBuilder {
  public:
   ModelBuilder(uint64_t session_id, ge::ComputeGraphPtr compute_graph, const Graph2SubGraphInfoList &subgraphs,
@@ -109,6 +110,20 @@ class ModelBuilder {
 
   void RollbackInputH2DOverlapAppendedCopyStream();
 
+  bool IsInputH2DOverlapPlanEmpty() const;
+
+  bool IsInputH2DOverlapForceFinalizeRequired() const;
+
+  uint32_t GetInputH2DOverlapCopyStreamId() const;
+
+  size_t GetInputH2DOverlapPlanInputCount() const;
+
+  size_t GetInputH2DOverlapPlanWaitRequestCount() const;
+
+  size_t GetInputH2DOverlapWaitRegistryBeginIndex() const;
+
+  size_t GetInputH2DOverlapWaitRegistryCount() const;
+
   void CollectCheckAicpuAttr(const OpDescPtr &op_desc, std::set<std::string> &aicpu_op_types,
                                std::set<std::string> &aicpu_tf_op_types) const;
 
@@ -151,9 +166,7 @@ class ModelBuilder {
   std::vector<uint32_t> notify_types_;
   int64_t event_num_;
   std::vector<int64_t> huge_streams_;
-  InputH2DOverlapPreSerializePlanDraft input_h2d_overlap_pre_serialize_plan_;
-  InputH2DOverlapWaitRequestRegistryDraft input_h2d_overlap_wait_registry_;
-  bool input_h2d_overlap_force_finalize_required_;
+  std::unique_ptr<InputH2DOverlapBuildState> input_h2d_overlap_build_state_;
 
   uint32_t label_num_;
 

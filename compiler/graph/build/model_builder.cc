@@ -12,6 +12,7 @@
 #include <securectype.h>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -19,8 +20,8 @@
 #include <google/protobuf/io/zero_copy_stream_impl.h>
 #include "mmpa/mmpa_api.h"
 #include "common/dump/dump_manager.h"
+#include "graph/build/input_h2d_overlap_build_state.h"
 #include "graph/build/stream/dynamic_stream_allocator.h"
-#include "graph/build/input_h2d_overlap_plan_builder.h"
 #include "graph/build/stream_graph_optimizer.h"
 #include "common/omg_util/omg_util.h"
 #include "common/compile_profiling/ge_trace_wrapper.h"
@@ -134,7 +135,7 @@ ModelBuilder::ModelBuilder(uint64_t session_id, ComputeGraphPtr compute_graph,
       stream_num_(0),
       notify_num_(0),
       event_num_(0),
-      input_h2d_overlap_force_finalize_required_(false),
+      input_h2d_overlap_build_state_(std::make_unique<InputH2DOverlapBuildState>()),
       label_num_(0),
       stream_max_parallel_num_(stream_max_parallel_num),
       hcom_parallel_(hcom_parallel),
