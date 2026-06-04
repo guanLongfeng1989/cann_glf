@@ -94,7 +94,8 @@ enum class StablePartId : uint8_t {
   kInterfaceDumpApis,
   kLoadAndRunDumpHelpers,
   kCreateLabelListForLabelSwitch,
-  kCreateLabelListForLabelGotoEx
+  kCreateLabelListForLabelGotoEx,
+  kOpDefStructs,
 };
 
 enum class StablePartPlacement : uint8_t {
@@ -191,6 +192,18 @@ class ExternBlockDecl final : public DeclNode {
  private:
   StringRef language_;
   ArrayRef<DeclNode *> items_;
+};
+
+class RawCodeDecl final : public DeclNode {
+ public:
+  static RawCodeDecl *Create(AstContext &ctx, const std::string &code);
+  explicit RawCodeDecl(StringRef code) : code_(code) {}
+  Status Accept(CodeEmitter &emitter, std::string &output) const override;
+
+  StringRef GetCode() const { return code_; }
+
+ private:
+  StringRef code_;
 };
 
 class ClassDecl final : public DeclNode {
@@ -680,6 +693,20 @@ class LambdaExpr final : public Expr {
   BlockStmt *body_;
 };
 
+class CCastExpr final : public Expr {
+ public:
+  static CCastExpr *Create(AstContext &ctx, const std::string &target_type, Expr *expr);
+  CCastExpr(StringRef target_type, Expr *expr) : target_type_(target_type), expr_(expr) {}
+  Status Accept(CodeEmitter &emitter, std::string &output) const override;
+
+  StringRef GetTargetType() const { return target_type_; }
+  Expr *GetExpr() const { return expr_; }
+
+ private:
+  StringRef target_type_;
+  Expr *expr_;
+};
+
 class InitListExpr final : public Expr {
  public:
   static InitListExpr *Create(AstContext &ctx, const std::vector<Expr *> &elements);
@@ -690,6 +717,23 @@ class InitListExpr final : public Expr {
 
  private:
   ArrayRef<Expr *> elements_;
+};
+
+class DesignatedInitListExpr final : public Expr {
+ public:
+  static DesignatedInitListExpr *Create(AstContext &ctx,
+                                         const std::vector<std::string> &names,
+                                         const std::vector<Expr *> &values);
+  DesignatedInitListExpr(ArrayRef<StringRef> names, ArrayRef<Expr *> values)
+      : names_(names), values_(values) {}
+  Status Accept(CodeEmitter &emitter, std::string &output) const override;
+
+  ArrayRef<StringRef> GetNames() const { return names_; }
+  ArrayRef<Expr *> GetValues() const { return values_; }
+
+ private:
+  ArrayRef<StringRef> names_;
+  ArrayRef<Expr *> values_;
 };
 
 class CommentStmt final : public Stmt {
@@ -815,6 +859,39 @@ class RangeForStmt final : public Stmt {
   StringRef type_spec_;
   StringRef name_;
   Expr *range_;
+  BlockStmt *body_;
+};
+
+class CaseStmt final : public Stmt {
+ public:
+  static CaseStmt *Create(AstContext &ctx, Expr *value);
+  explicit CaseStmt(Expr *value) : value_(value) {}
+  Status Accept(CodeEmitter &emitter, std::string &output) const override;
+
+  Expr *GetValue() const { return value_; }
+
+ private:
+  Expr *value_;  // nullptr for default case
+};
+
+class BreakStmt final : public Stmt {
+ public:
+  static BreakStmt *Create(AstContext &ctx);
+  BreakStmt() = default;
+  Status Accept(CodeEmitter &emitter, std::string &output) const override;
+};
+
+class SwitchStmt final : public Stmt {
+ public:
+  static SwitchStmt *Create(AstContext &ctx, Expr *cond, BlockStmt *body);
+  SwitchStmt(Expr *cond, BlockStmt *body) : cond_(cond), body_(body) {}
+  Status Accept(CodeEmitter &emitter, std::string &output) const override;
+
+  Expr *GetCond() const { return cond_; }
+  BlockStmt *GetBody() const { return body_; }
+
+ private:
+  Expr *cond_;
   BlockStmt *body_;
 };
 
