@@ -361,13 +361,7 @@ Status GeExecutor::Initialize() {
       {OPTION_EXEC_JOB_ID, "1"}, {OPTION_EXEC_PROFILING_MODE, ""}, {OPTION_EXEC_PROFILING_OPTIONS, ""}
   });
 
-  rtProfCtrlHandle const callback = &ge::ProfCtrlHandle;
-  const int32_t ret = MsprofRegisterCallback(GE, callback);
-  if (ret != MSPROF_ERROR_NONE) {
-    GELOGE(FAILED, "register func failed");
-    return FAILED;
-  }
-
+  GELOGI("Skip OM1 GE profiling callback registration for OM2 profiling debug.");
   return GeExecutor::Initialize(options);
 }
 
