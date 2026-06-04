@@ -194,6 +194,18 @@ class ExternBlockDecl final : public DeclNode {
   ArrayRef<DeclNode *> items_;
 };
 
+class RawCodeDecl final : public DeclNode {
+ public:
+  static RawCodeDecl *Create(AstContext &ctx, const std::string &code);
+  explicit RawCodeDecl(StringRef code) : code_(code) {}
+  Status Accept(CodeEmitter &emitter, std::string &output) const override;
+
+  StringRef GetCode() const { return code_; }
+
+ private:
+  StringRef code_;
+};
+
 class ClassDecl final : public DeclNode {
  public:
   static ClassDecl *Create(AstContext &ctx, const std::string &name, const std::vector<DeclNode *> &items);
@@ -685,7 +697,7 @@ class CCastExpr final : public Expr {
  public:
   static CCastExpr *Create(AstContext &ctx, const std::string &target_type, Expr *expr);
   CCastExpr(StringRef target_type, Expr *expr) : target_type_(target_type), expr_(expr) {}
-  Status Accept(CodeEmitter &emitter, std::string &output) const override;
+  Status Accept(CodeEmitter &emitter, std::string &output) const override final;
 
   StringRef GetTargetType() const { return target_type_; }
   Expr *GetExpr() const { return expr_; }
@@ -719,7 +731,7 @@ class DesignatedInitListExpr final : public Expr {
                                          bool compact = false);
   DesignatedInitListExpr(ArrayRef<StringRef> names, ArrayRef<Expr *> values, bool compact)
       : names_(names), values_(values), compact_(compact) {}
-  Status Accept(CodeEmitter &emitter, std::string &output) const override;
+  Status Accept(CodeEmitter &emitter, std::string &output) const override final;
 
   ArrayRef<StringRef> GetNames() const { return names_; }
   ArrayRef<Expr *> GetValues() const { return values_; }
