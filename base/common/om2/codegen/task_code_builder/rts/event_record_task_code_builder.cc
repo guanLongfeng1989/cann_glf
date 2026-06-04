@@ -22,15 +22,6 @@ Status EventRecordTaskCodeBuilder::Contribute(TaskSemanticContributeContext &con
   return SUCCESS;
 }
 
-Status EventRecordTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
-  items.push_back(ChkStatus(ast_.Call("KernelEventRecordDistribute", {
-      ast_.Str(header_.op_name),
-      event_list_[static_cast<int>(event_id_)],
-      stream_list_[static_cast<int>(header_.stream_id)],
-  })));
-  return SUCCESS;
-}
 
 Status EventRecordTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto op_name = ast_.Var("const char_t *const", "op_name");
@@ -49,6 +40,31 @@ int64_t EventRecordTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) 
     return kInvalidOpIndex;
   }
   return static_cast<int64_t>(task_def.event_ex().op_index());
+}
+
+OpDefBuildData EventRecordTaskCodeBuilder::GetOpDefBuildData() const {
+  OpDefBuildData data{};
+  data.task_specific = EventRecordTaskData{event_id_};
+  return data;
+}
+
+Status EventRecordTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  items.push_back(ChkStatus(ast_.Call("KernelEventRecordDistribute", {
+      op.Arrow("op_name"),
+      ctx.Attr("event_list")[op.Arrow("task_data").Attr("event").Attr("event_id")],
+      ctx.Attr("stream"),
+  })));
+  return SUCCESS;
+}
+
+Status EventRecordTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) {
+  TaskCodeBuilder::RenderOpDefTableFields(fields, dispatch_type);
+  const auto data = std::get<EventRecordTaskData>(GetOpDefBuildData().task_specific);
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"event", ast_.InitList({data.event_id})}})});
+  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_EVENT_RECORD, EventRecordTaskCodeBuilder);
