@@ -312,6 +312,10 @@ ExternBlockDecl *AstBuildContext::ExternBlock(const std::string &lang, std::init
   return ExternBlock(lang, std::vector<DeclNode *>(items.begin(), items.end()));
 }
 
+RawCodeDecl *AstBuildContext::RawCode(const std::string &code) {
+  return RawCodeDecl::Create(ctx_, code);
+}
+
 StablePartDecl *AstBuildContext::StablePart(StablePartId id, StablePartPlacement placement) {
   return StablePartDecl::Create(ctx_, id, InferStablePartRole(id), placement);
 }
@@ -390,6 +394,10 @@ MethodDef *AstBuildContext::DefineMethod(const std::string &owner, const std::st
                       std::vector<MemberInitSpec>(member_inits.begin(), member_inits.end()), Body(items));
 }
 
+CCastExpr *AstBuildContext::CCast(const std::string &target_type, Arg expr) {
+  return CCastExpr::Create(ctx_, target_type, ResolveArg(expr, ctx_));
+}
+
 InitListExpr *AstBuildContext::InitList(std::initializer_list<Arg> items) {
   return InitList(std::vector<Arg>(items.begin(), items.end()));
 }
@@ -401,6 +409,19 @@ InitListExpr *AstBuildContext::InitList(const std::vector<Arg> &items) {
     resolved.push_back(ResolveArg(item, ctx_));
   }
   return InitListExpr::Create(ctx_, resolved);
+}
+
+DesignatedInitListExpr *AstBuildContext::InitListWithDesignators(
+    const std::vector<std::pair<std::string, Arg>> &members) {
+  std::vector<std::string> names;
+  std::vector<Expr *> values;
+  names.reserve(members.size());
+  values.reserve(members.size());
+  for (const auto &member : members) {
+    names.push_back(member.first);
+    values.push_back(ResolveArg(member.second, ctx_));
+  }
+  return DesignatedInitListExpr::Create(ctx_, names, values);
 }
 
 VarRef AstBuildContext::Var(const std::string &type_name, const std::string &symbol_name) {
@@ -512,6 +533,18 @@ RangeForStmt *AstBuildContext::RangeFor(const VarRef &loop_var, Arg range, std::
 RangeForStmt *AstBuildContext::RangeFor(const std::string &type_spec, const std::string &name, Arg range,
                                         std::initializer_list<BodyItem> items) {
   return RangeForStmt::Create(ctx_, type_spec, name, ResolveArg(range, ctx_), BlockStmt::Create(ctx_, Body(items)));
+}
+
+SwitchStmt *AstBuildContext::Switch(Arg cond, const std::vector<BodyItem> &items) {
+  return SwitchStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(items)));
+}
+
+CaseStmt *AstBuildContext::Case(Arg value) {
+  return CaseStmt::Create(ctx_, ResolveArg(value, ctx_));
+}
+
+BreakStmt *AstBuildContext::Break() {
+  return BreakStmt::Create(ctx_);
 }
 
 MemberInitSpec AstBuildContext::MemberInit(const std::string &member_name, Arg init) const {
