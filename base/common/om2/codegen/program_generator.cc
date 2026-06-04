@@ -80,6 +80,7 @@ Status ProgramGenerator::GenerateInterfaceHeader(Om2CodePrinter &code_printer) {
           interface_handler.BuildTfAiCpuExInfoStruct(),
           ast_.StablePart(StablePartId::kScopeGuard, StablePartPlacement::kNamespace),
           interface_handler.BuildOm2ArgsTableClass(),
+          ast_.StablePart(StablePartId::kOpDefStructs, StablePartPlacement::kNamespace),
           interface_handler.BuildOm2ModelClass(codegen_model_),
       }),
       ast_.ExternBlock("C", external_api_decls),
@@ -164,6 +165,9 @@ Status ProgramGenerator::GenerateLoadAndRunSource(Om2CodePrinter &code_printer) 
   auto anonymous_items = load_and_run_handler.BuildAnonymousNamespaceItems(codegen_model_, task_code_builder_list_);
   (void)anonymous_items.insert(anonymous_items.begin(), ast_.StablePart(StablePartId::kLoadAndRunDumpHelpers,
                                                                   StablePartPlacement::kNamespace));
+  size_t opdef_table_size = 0;
+  anonymous_items.push_back(load_and_run_handler.BuildOpDefTable(codegen_model_, task_code_builder_list_,
+                                                                  opdef_table_size));
   auto *translation_unit = ast_.File({
       ast_.Include(codegen_model_.model_name + "_interface.h"),
       ast_.Space(),
