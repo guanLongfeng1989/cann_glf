@@ -11,6 +11,7 @@
 #ifndef CANN_GRAPH_ENGINE_FUSION_UTILS_H
 #define CANN_GRAPH_ENGINE_FUSION_UTILS_H
 #include <queue>
+#include <unordered_set>
 #include "common/checker.h"
 #include "graph/node.h"
 #include "graph/anchor.h"
@@ -41,6 +42,8 @@ class FusionUtils {
   static CycleDetectorSharedPtr GetOrCreateCycleDetector(const ComputeGraphPtr &curr_graph);
 
   static bool WillCauseCycleIfFuse(const std::unique_ptr<MatchResult> &match_result);
+
+  static bool WillCauseCycleIfFuse(const std::vector<NodePtr> &nodes);
 
   static Status UpdateToCycleDetector(const ComputeGraphPtr &curr_graph,
                                       const std::unique_ptr<MatchResult> &match_result,
