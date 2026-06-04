@@ -252,6 +252,7 @@ struct Om2TaskInfo {
   uint32_t stream_id;
   uint32_t context_id;
   uint32_t thread_id;
+  uint32_t block_dim;
   uint64_t op_desc_id;
   uintptr_t args_base;
   uint64_t args_size;
@@ -512,6 +513,7 @@ struct Om2TaskInfo {
   uint32_t stream_id;
   uint32_t context_id;
   uint32_t thread_id;
+  uint32_t block_dim;
   uint64_t op_desc_id;
   uintptr_t args_base;
   uint64_t args_size;
