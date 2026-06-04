@@ -60,6 +60,9 @@ find_cann_package(aihac_codegen)
 # Keep the dedicated autofuse ascendc_ir directories ahead of GE metadef paths so
 # bare includes like "attr_store.h" resolve to the af-namespace package headers.
 # Keep generic "graph/..." lookups on GE metadef first under AUTOFUSE_USE_GE_METADEF.
+if(aihac_codegen_FOUND)
+    include_directories(${_CANN_AIHAC_CODEGEN_AUTOFUSE_INCLUDE_DIR}/graph_metadef/graph/ascendc_ir/utils)
+endif()
 if(NOT aihac_codegen_FOUND)
     include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph/ascendc_ir/ascendc_ir_core)
     include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph/ascendc_ir)
