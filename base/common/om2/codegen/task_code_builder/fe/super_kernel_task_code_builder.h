@@ -16,8 +16,8 @@
 namespace ge {
 class SuperKernelV2TaskCodeBuilder : public TaskCodeBuilder {
  public:
+  static constexpr const char *kDispatchFuncName = "DispatchFusionStart";
   using TaskCodeBuilder::TaskCodeBuilder;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
 };

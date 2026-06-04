@@ -12,13 +12,9 @@
 #include "common/om2/codegen/task_code_builder_factory.h"
 
 namespace ge {
-Status HcclTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  (void)items;
-  return SUCCESS;
-}
 
 Status HcclTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
-  (void)items;
+  GE_ASSERT_SUCCESS(AppendDispatchFunc(kDispatchFuncName, {}, items));
   return SUCCESS;
 }
 

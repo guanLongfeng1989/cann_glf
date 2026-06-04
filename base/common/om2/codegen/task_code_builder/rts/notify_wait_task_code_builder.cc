@@ -22,15 +22,6 @@ Status NotifyWaitTaskCodeBuilder::Contribute(TaskSemanticContributeContext &cont
   return SUCCESS;
 }
 
-Status NotifyWaitTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
-  items.push_back(ChkStatus(ast_.Call("KernelNotifyWaitDistribute", {
-      ast_.Str(header_.op_name),
-      notify_list_[static_cast<int32_t>(notify_id_)],
-      stream_list_[static_cast<int32_t>(header_.stream_id)],
-  })));
-  return SUCCESS;
-}
 
 Status NotifyWaitTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto op_name = ast_.Var("const char_t *const", "op_name");
@@ -41,11 +32,36 @@ Status NotifyWaitTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &item
       ChkStatus(AclrtWaitAndResetNotify(notify, stream, "UINT32_MAX")),
       ast_.Return("ACL_SUCCESS"),
   }));
+
+  // dispatch function (merged from RenderDispatchOpCaseBody)
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkStatus(ast_.Call("KernelNotifyWaitDistribute", {
+      op.Arrow("op_name"),
+      ctx.Attr("notify_list")[op.Arrow("task_data").Attr("notify").Attr("notify_id")],
+      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("notify").Attr("stream_id")],
+  })));
+  GE_ASSERT_SUCCESS(AppendDispatchFunc(kDispatchFuncName, body, items));
   return SUCCESS;
 }
 
 int64_t NotifyWaitTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
   return static_cast<int64_t>(task_def.id());
+}
+
+OpDefBuildData NotifyWaitTaskCodeBuilder::GetOpDefBuildData() const {
+  OpDefBuildData data{};
+  data.task_specific = NotifyTaskData{notify_id_, header_.stream_id};
+  return data;
+}
+
+Status NotifyWaitTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) {
+  TaskCodeBuilder::RenderOpDefTableFields(fields, dispatch_type);
+  const auto data = std::get<NotifyTaskData>(GetOpDefBuildData().task_specific);
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"notify", ast_.InitList({data.notify_id, data.stream_id})}})});
+  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_NOTIFY_WAIT, NotifyWaitTaskCodeBuilder);

@@ -18,10 +18,12 @@ namespace ge {
 class KernelExTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
+  static constexpr const char *kDispatchFuncName = "DispatchKernelEx";
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   Status Contribute(TaskSemanticContributeContext &context) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  OpDefBuildData GetOpDefBuildData() const override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) override;
 
 private:
   static std::string SerializeBytesToOctalString(const std::vector<uint8_t> &buffer);
@@ -30,9 +32,6 @@ private:
   Status InitTaskExtInfo(const TaskSemanticContributeContext &context);
   Status InitTaskExInfo(const TaskSemanticContributeContext &context);
   Status InitArgsTableInfo(const TaskSemanticContributeContext &context);
-  Status RenderGetAddrInfo(std::vector<BodyItem> &items, std::vector<Arg> &flatten_args_vars) const;
-  Status AppendOm2TensorAddrInfo(const AddrSemantic &addr, const char *addr_type, std::vector<BodyItem> &items,
-                                 std::vector<Arg> &flatten_args_vars) const;
   Expr *BuildLaunchConfigExpr(const LaunchConfigSemantic &launch_config, Arg is_data_dump = {}) const;
   VarRef AppendLaunchConfigSetup(size_t op_index, std::vector<BodyItem> &items, Arg is_data_dump = {}) const;
   FunctionDef *BuildAssembleTfAicpuArgs() const;

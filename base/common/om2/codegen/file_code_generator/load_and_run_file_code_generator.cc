@@ -13,7 +13,6 @@
 #include <iomanip>
 #include <sstream>
 #include <map>
-#include <typeindex>
 #include <unordered_set>
 
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
@@ -25,18 +24,32 @@ namespace {
 constexpr uint64_t kDefaultMemBlockSize = 2UL * 1024UL * 1024UL;
 constexpr uint64_t kTsMemBlockSize = 4UL * 1024UL;
 constexpr uint64_t kMemAlignSize = 512UL;
-}  // namespace
+constexpr uint32_t kDispatchTypeCount = 22U;
 
+std::string GetDispatchFuncName(uint32_t dtype) {
+  static const std::map<uint32_t, std::string> kNames = {
+      {0, "Aicore"}, {1, "Aicpu"}, {2, "EventRecord"}, {3, "EventWait"},
+      {4, "FusionStart"}, {5, "FusionEnd"}, {6, "EndGraph"}, {7, "LabelSet"},
+      {8, "NotifyRecord"}, {9, "NotifyWait"}, {10, "StreamActive"}, {11, "StreamSwitch"},
+      {12, "LabelGotoEx"}, {13, "LabelSwitchByIndex"}, {14, "Barrier"}, {15, "Cmo"},
+      {16, "MemcpyAsync"}, {17, "MemcpyAddrAsync"}, {18, "CmoAddr"}, {19, "Dsa"},
+      {20, "KernelEx"}, {21, "Nop"},
+  };
+  auto it = kNames.find(dtype);
+  return "Dispatch" + (it != kNames.end() ? it->second : ("Type" + std::to_string(dtype)));
+}
+}  // namespace
 
 std::vector<DeclNode *> LoadAndRunFileCodeGenerator::BuildAnonymousNamespaceItems(
     const Om2CodegenModel &codegen_model, const std::vector<TaskCodeBuilderPtr> &task_code_builders) const {
   (void)codegen_model;
   std::vector<DeclNode *> items;
-  std::unordered_set<std::type_index> helper_types;
   GE_ASSERT_SUCCESS(const_cast<LoadAndRunFileCodeGenerator *>(this)->BuildCommonHelperFunctions(items));
+  std::unordered_set<uint32_t> seen_dispatch;
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
-    if (!helper_types.insert(std::type_index(typeid(*task_code_builder))).second) {
+    const uint32_t dtype = task_code_builder->GetDispatchType();
+    if (!seen_dispatch.insert(dtype).second) {
       continue;
     }
     GE_ASSERT_SUCCESS(task_code_builder->RenderDistHelper(items));
@@ -62,22 +75,15 @@ Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, c
   uint32_t op_idx = 0;
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
-    if (task_code_builder->SupportsTableDriven()) {
-      // 表驱动模式：调用 DispatchOp
-      const auto stream_id = static_cast<int64_t>(task_code_builder->GetHeader().stream_id);
-      body.push_back(ChkStatus(
-          ast_.Call("DispatchOp", {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(),
-                                   ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
-                                                  func_handles_.Attr("data")(), stream_list_[stream_id], model_id_,
-                                                  instance_handle_, mem_event_id_mem_map_,
-                                                  dev_dynamic_mem_ptrs_, overflow_addr_})})));
-      op_idx++;
-    } else {
-      // RenderDistribution 模式：直接生成代码
-      std::vector<BodyItem> task_body;
-      GE_ASSERT_SUCCESS(task_code_builder->RenderDistribution(task_body));
-      body.push_back(ast_.Block(task_body));
-    }
+    // 表驱动模式：调用 DispatchOp
+    const auto stream_id = static_cast<int64_t>(task_code_builder->GetHeader().stream_id);
+    body.push_back(ChkStatus(
+        ast_.Call("DispatchOp", {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(),
+                                  ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
+                                                func_handles_.Attr("data")(), stream_list_[stream_id], model_id_,
+                                                instance_handle_, mem_event_id_mem_map_,
+                                                dev_dynamic_mem_ptrs_, overflow_addr_})})));
+    op_idx++;
   }
   body.push_back(ChkStatus(AclmdlRIBuildEnd(model_handle_, nullptr)));
   body.push_back(ast_.Return("ACL_SUCCESS"));
@@ -90,10 +96,7 @@ DeclNode *LoadAndRunFileCodeGenerator::BuildOpDefTable(const Om2CodegenModel &co
   std::vector<Arg> entries;
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
-    if (!task_code_builder->SupportsTableDriven()) {
-      continue;  // 跳过不支持表驱动的 task
-    }
-    const auto dispatch_type = static_cast<uint32_t>(task_code_builder->GetTaskType());
+    const auto dispatch_type = task_code_builder->GetDispatchType();
 
     std::vector<std::pair<std::string, Arg>> fields;
     GE_ASSERT_SUCCESS(task_code_builder->RenderOpDefTableFields(fields, dispatch_type));
@@ -274,48 +277,42 @@ FunctionDef *LoadAndRunFileCodeGenerator::BuildAssembleLaunchConfig() const {
 Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
     std::vector<DeclNode *> &items,
     const std::vector<TaskCodeBuilderPtr> &task_code_builders) const {
-  // Collect unique dispatch type → first builder mapping
-  // Use the first builder for each dispatch type (all builders mapping to same type are equivalent)
-  // Only include table-driven task types
-  std::map<uint32_t, TaskCodeBuilderPtr> type_to_builder;
+  // Phase 1: Collect dispatch_type → func_name mapping (for table building)
+  std::map<uint32_t, std::string> type_to_func_name;
   for (const auto &builder : task_code_builders) {
     GE_ASSERT_NOTNULL(builder);
-    if (!builder->SupportsTableDriven()) {
-      continue;  // 跳过不支持表驱动的 task
+    const uint32_t dtype = builder->GetDispatchType();
+    type_to_func_name.emplace(dtype, GetDispatchFuncName(dtype));
+  }
+
+  // Phase 2: Generate typedef and function pointer table
+  items.push_back(ast_.TypeAlias(
+      "aclError (*DispatchFunc)(const OpDef *, const DispatchOpContext &)", ""));
+
+  std::vector<Arg> table_entries;
+  for (uint32_t i = 0; i < kDispatchTypeCount; ++i) {
+    auto it = type_to_func_name.find(i);
+    if (it != type_to_func_name.end()) {
+      table_entries.push_back(Arg(it->second.c_str()));
+    } else {
+      table_entries.push_back(Arg(nullptr));
     }
-    const uint32_t dtype = static_cast<uint32_t>(builder->GetTaskType());
-    type_to_builder[dtype] = builder;
   }
+  items.push_back(ast_.Field("static const DispatchFunc", "kDispatchFuncs[]",
+                             ast_.InitList(table_entries)));
 
-  // Build switch body items: case labels + case body + break + default
-  std::vector<BodyItem> switch_body;
-
-  for (const auto &[dtype, builder] : type_to_builder) {
-    // case label: raw ModelTaskType value
-    switch_body.push_back(ast_.Case(ast_.UInt(dtype)));
-    // case body from builder (wrap in Block to avoid cross-init of case-scoped variables)
-    std::vector<BodyItem> case_body;
-    GE_ASSERT_SUCCESS(builder->RenderDispatchOpCaseBody(case_body));
-    switch_body.push_back(ast_.Block(case_body));
-    // break
-    switch_body.push_back(ast_.Break());
-  }
-
-  // default case
-  switch_body.push_back(ast_.Case(Arg(nullptr)));  // default:
-  switch_body.push_back(ast_.Return("ACL_ERROR_FAILURE"));
-
-  // Build the DispatchOp function
+  // Phase 3: Generate DispatchOp (table lookup)
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
-  auto dispatch_op = ast_.DefineFunction("DispatchOp", {op, ctx}, "aclError", {
-      ast_.Switch(
-          ast_.StaticCast("OpDispatchType",
-              ast_.Var("", "op").Arrow("dispatch_type")),
-          switch_body),
-      ast_.Return("ACL_SUCCESS"),
-  });
-  items.push_back(dispatch_op);
+  items.push_back(ast_.DefineFunction("DispatchOp", {op, ctx}, "aclError", {
+      ast_.If(ast_.Var("", "(uint32_t)op->dispatch_type") >= kDispatchTypeCount,
+              {ast_.Return("ACL_ERROR_FAILURE")}),
+      ast_.VarDecl(ast_.Var("const DispatchFunc", "fn"),
+                   ast_.Var("", "kDispatchFuncs")[ast_.Var("", "(uint32_t)op->dispatch_type")]),
+      ast_.If(ast_.Var("", "fn") == Arg(nullptr),
+              {ast_.Return("ACL_ERROR_FAILURE")}),
+      ast_.Return(ast_.Var("", "fn")({ast_.Var("", "op"), ast_.Var("", "ctx")})),
+  }));
   return SUCCESS;
 }
 }  // namespace ge

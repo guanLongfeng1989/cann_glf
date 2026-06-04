@@ -22,15 +22,6 @@ Status EventWaitTaskCodeBuilder::Contribute(TaskSemanticContributeContext &conte
   return SUCCESS;
 }
 
-Status EventWaitTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
-  items.push_back(ChkStatus(ast_.Call("KernelEventWaitDistribute", {
-      ast_.Str(header_.op_name),
-      event_list_[static_cast<int32_t>(event_id_)],
-      stream_list_[static_cast<int32_t>(header_.stream_id)],
-  })));
-  return SUCCESS;
-}
 
 Status EventWaitTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto op_name = ast_.Var("const char_t *const", "op_name");
@@ -43,6 +34,15 @@ Status EventWaitTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items
       ChkStatus(AclrtResetEvent(event, stream)),
       ast_.Return("ACL_SUCCESS"),
   }));
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkStatus(ast_.Call("KernelEventWaitDistribute", {
+      op.Arrow("op_name"),
+      ctx.Attr("event_list")[op.Arrow("task_data").Attr("event").Attr("event_id")],
+      ctx.Attr("stream"),
+  })));
+  GE_ASSERT_SUCCESS(AppendDispatchFunc(kDispatchFuncName, body, items));
   return SUCCESS;
 }
 
@@ -51,6 +51,20 @@ int64_t EventWaitTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
     return kInvalidOpIndex;
   }
   return static_cast<int64_t>(task_def.event_ex().op_index());
+}
+
+OpDefBuildData EventWaitTaskCodeBuilder::GetOpDefBuildData() const {
+  OpDefBuildData data{};
+  data.task_specific = EventWaitTaskData{event_id_};
+  return data;
+}
+
+Status EventWaitTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) {
+  TaskCodeBuilder::RenderOpDefTableFields(fields, dispatch_type);
+  const auto data = std::get<EventWaitTaskData>(GetOpDefBuildData().task_specific);
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"event", ast_.InitList({data.event_id})}})});
+  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_EVENT_WAIT, EventWaitTaskCodeBuilder);

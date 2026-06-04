@@ -19,12 +19,6 @@ Status FusionStartTaskCodeBuilder::Contribute(TaskSemanticContributeContext &con
   return SUCCESS;
 }
 
-Status FusionStartTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  auto stream_list = ast_.Var("std::vector<aclrtStream>", "stream_list_");
-  items.push_back(ast_.Comment("============================= FUSION_START ==============================="));
-  items.push_back(ChkStatus(ast_.Call("KernelFusionStartDistribute", {stream_list[header_.stream_id]})));
-  return SUCCESS;
-}
 
 Status FusionStartTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto stream = ast_.Var("aclrtStream", "stream");
@@ -32,6 +26,11 @@ Status FusionStartTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
       ast_.IgnoreOutput(RtKernelFusionStart(stream)),
       ast_.Return("ACL_SUCCESS"),
   }));
+  // dispatch function
+  std::vector<BodyItem> body;
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkStatus(ast_.Call("KernelFusionStartDistribute", {ctx.Attr("stream")})));
+  GE_ASSERT_SUCCESS(AppendDispatchFunc(kDispatchFuncName, body, items));
   return SUCCESS;
 }
 

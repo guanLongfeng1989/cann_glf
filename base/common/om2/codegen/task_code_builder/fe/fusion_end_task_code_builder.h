@@ -16,10 +16,11 @@
 namespace ge {
 class FusionEndTaskCodeBuilder : public TaskCodeBuilder {
  public:
+  static constexpr const char *kDispatchFuncName = "DispatchFusionEnd";
   using TaskCodeBuilder::TaskCodeBuilder;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
+  ModelTaskType GetTaskType() const override { return ModelTaskType::MODEL_TASK_FUSION_END; }
 };
 }  // namespace ge
 

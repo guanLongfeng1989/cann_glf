@@ -36,3 +36,5 @@ __pycache__
 
 # Log files
 *.log
+# OpenCode 配置
+.opencode/

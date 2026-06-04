@@ -20,9 +20,11 @@ class MemcpyAddrAsyncTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
+  static constexpr const char *kDispatchFuncName = "DispatchMemcpyAddrAsync";
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  OpDefBuildData GetOpDefBuildData() const override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) override;
 
  private:
   void AppendOrderedArgValue(const AddrSemantic &semantic, uint64_t current_host_offset);
@@ -32,6 +34,7 @@ class MemcpyAddrAsyncTaskCodeBuilder : public TaskCodeBuilder {
                           const AddrSemantic &src_addr_node, const AddrSemantic &dst_addr_node);
   Status CollectIoAddrVars(std::vector<BodyItem> &items, std::vector<Arg> &args_vars);
   void RenderCustomValueWriteback(std::vector<BodyItem> &items);
+  std::vector<CustomValueEntry> custom_values_;
 
   std::vector<AddrSemantic> ordered_arg_values_;
   std::vector<ArgDesc> arg_descs_;

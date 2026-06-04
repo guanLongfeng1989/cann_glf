@@ -33,14 +33,6 @@ Status LabelSetTaskCodeBuilder::Contribute(TaskSemanticContributeContext &contex
   return SUCCESS;
 }
 
-Status LabelSetTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
-  items.push_back(ChkStatus(ast_.Call("KernelLabelSetDistribute", {
-      label_list_[static_cast<int32_t>(label_index_)],
-      stream_list_[static_cast<int32_t>(header_.stream_id)],
-  })));
-  return SUCCESS;
-}
 
 Status LabelSetTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto label = ast_.Var("aclrtLabel", "label");
@@ -49,11 +41,34 @@ Status LabelSetTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items)
       ChkStatus(AclrtSetLabel(label, stream)),
       ast_.Return("ACL_SUCCESS"),
   }));
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkStatus(ast_.Call("KernelLabelSetDistribute", {
+      ctx.Attr("label_list")[op.Arrow("task_data").Attr("label_set").Attr("label_index")],
+      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("label_set").Attr("stream_id")],
+  })));
+  GE_ASSERT_SUCCESS(AppendDispatchFunc(kDispatchFuncName, body, items));
   return SUCCESS;
 }
 
 int64_t LabelSetTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
   return static_cast<int64_t>(task_def.label_set().op_index());
+}
+
+OpDefBuildData LabelSetTaskCodeBuilder::GetOpDefBuildData() const {
+  OpDefBuildData data{};
+  data.task_specific = LabelSetTaskData{label_index_, header_.stream_id};
+  return data;
+}
+
+Status LabelSetTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields,
+                                                       uint32_t dispatch_type) {
+  TaskCodeBuilder::RenderOpDefTableFields(fields, dispatch_type);
+  const auto data = std::get<LabelSetTaskData>(GetOpDefBuildData().task_specific);
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"label_set", ast_.InitList({data.label_index, data.stream_id})}})});
+  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_LABEL_SET, LabelSetTaskCodeBuilder);

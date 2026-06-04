@@ -17,8 +17,9 @@ class EndGraphTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
+  static constexpr const char *kDispatchFuncName = "DispatchEndGraph";
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
+  ModelTaskType GetTaskType() const override { return ModelTaskType::MODEL_TASK_END_GRAPH; }
 };
 }  // namespace ge
 #endif  // AIR_CXX_BASE_COMMON_OM2_CODEGEN_TASK_CODE_BUILDER_RTS_END_GRAPH_TASK_CODE_BUILDER_H_
