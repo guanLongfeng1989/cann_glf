@@ -1253,3 +1253,24 @@ TEST_F(STEST_tbe_op_store_adapter, trans_dtype_to_string01) {
   TransDtypeToString(ge_dtype, dtype_str);
   EXPECT_EQ(dtype_str, "float8_e8m0");
 }
+
+TEST_F(STEST_tbe_op_store_adapter, trans_dtype_to_string02_float8_e5m2) {
+  const ge::DataType ge_dtype = ge::DT_FLOAT8_E5M2;
+  string dtype_str;
+  TransDtypeToString(ge_dtype, dtype_str);
+  EXPECT_EQ(dtype_str, "float8_e5m2");
+}
+
+TEST_F(STEST_tbe_op_store_adapter, trans_dtype_to_string03_int4) {
+  const ge::DataType ge_dtype = ge::DT_INT4;
+  string dtype_str;
+  TransDtypeToString(ge_dtype, dtype_str);
+  EXPECT_EQ(dtype_str, "int4");
+}
+
+TEST_F(STEST_tbe_op_store_adapter, trans_dtype_to_string04_uint8) {
+  const ge::DataType ge_dtype = ge::DT_UINT8;
+  string dtype_str;
+  TransDtypeToString(ge_dtype, dtype_str);
+  EXPECT_EQ(dtype_str, "uint8");
+}
