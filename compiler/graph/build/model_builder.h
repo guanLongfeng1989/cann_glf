@@ -26,7 +26,7 @@
 #include "graph/manager/graph_manager_utils.h"
 #include "graph/manager/graph_var_manager.h"
 #include "graph/build/stream/stream_allocator.h"
-#include "graph/build/input_h2d_overlap_plan_builder.h"
+#include "graph/build/input_h2d_overlap_plan_types.h"
 #include "graph/model.h"
 #include "graph/node.h"
 #include "common/model/ge_model.h"

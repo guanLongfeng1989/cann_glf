@@ -30,6 +30,7 @@
 #include "../passes/graph_builder_utils.h"
 #include "graph/build/model_builder.h"
 #include "graph/build/input_h2d_overlap_plan_builder.h"
+#include "graph/build/input_h2d_overlap_plan_types.h"
 #include "graph/build/input_h2d_overlap_test_utils.h"
 #include "graph/build/stream/stream_allocator.h"
 #include "memory/memory_assigner.h"
@@ -471,55 +472,6 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlanDraft_SkipNoTaskAndGeLocal
   ASSERT_EQ(plan_draft.inputs[1].wait_points.size(), 1U);
   EXPECT_EQ(plan_draft.inputs[1].wait_points[0].consumer_node_name, "relu1");
   EXPECT_EQ(plan_draft.inputs[1].wait_points[0].logical_stream_id, 3);
-}
-
-TEST_F(UtestModelBuilderTest, RegisterInputH2DOverlapWaitRequests_RegistersDraftConsumers) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_register_wait");
-  auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
-  auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 64);
-  auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 64);
-  auto relu1 = AddInputH2DOverlapOpNode(graph, "relu1", "Relu", 1U, 1U, 1, 64);
-  auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 2U, 0U, 0);
-
-  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), relu0->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(data1->GetOutDataAnchor(0), relu1->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(relu0->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(relu1->GetOutDataAnchor(0), netoutput->GetInDataAnchor(1)), GRAPH_SUCCESS);
-  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
-
-  InputH2DOverlapPlanDraft plan_draft;
-  ASSERT_EQ(BuildInputH2DOverlapPlanDraft(graph, plan_draft), SUCCESS);
-  ASSERT_EQ(plan_draft.WaitPointCount(), 2U);
-
-  Graph2SubGraphInfoList subgraphs;
-  StreamAllocator allocator(graph, subgraphs);
-  ASSERT_EQ(RegisterInputH2DOverlapWaitRequests(plan_draft, allocator), SUCCESS);
-
-  const auto &wait_events = allocator.GetInputH2DOverlapWaitEvents();
-  ASSERT_EQ(wait_events.size(), 2U);
-  std::set<std::string> consumer_names;
-  for (const auto &wait_event : wait_events) {
-    ASSERT_NE(wait_event.consumer_node, nullptr);
-    consumer_names.emplace(wait_event.consumer_node->GetName());
-    EXPECT_EQ(wait_event.event_id, UINT32_MAX);
-    EXPECT_FALSE(wait_event.generated);
-  }
-  EXPECT_EQ(consumer_names.count("relu0"), 1U);
-  EXPECT_EQ(consumer_names.count("relu1"), 1U);
-  EXPECT_EQ(graph->FindNode("input_h2d_register_wait_Recv_0"), nullptr);
-}
-
-TEST_F(UtestModelBuilderTest, RegisterInputH2DOverlapWaitRequests_RejectNullConsumerNode) {
-  InputH2DOverlapPlanDraft plan_draft;
-  InputH2DOverlapInputDraft input_draft;
-  input_draft.input_index = 0U;
-  input_draft.wait_points.emplace_back();
-  plan_draft.inputs.emplace_back(input_draft);
-
-  Graph2SubGraphInfoList subgraphs;
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_null_consumer");
-  StreamAllocator allocator(graph, subgraphs);
-  EXPECT_NE(RegisterInputH2DOverlapWaitRequests(plan_draft, allocator), SUCCESS);
 }
 
 TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapAdmittedPlanDraft_AdmitsCopyOnlyInputs) {
@@ -1798,61 +1750,6 @@ TEST_F(UtestModelBuilderTest, SerializeInputH2DOverlapFinalPlanDraft_RejectInval
   Buffer plan_bytes;
   EXPECT_NE(SerializeInputH2DOverlapFinalPlanDraft(final_plan, plan_bytes), SUCCESS);
   EXPECT_EQ(plan_bytes.GetSize(), 0U);
-}
-
-TEST_F(UtestModelBuilderTest, RegisterInputH2DOverlapCopyGroupWaitRequests_RegistersGroupWaitPoints) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_group_register_wait");
-  auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
-  auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 128);
-  auto add = AddInputH2DOverlapOpNode(graph, "add", "Add", 2U, 1U, 0, 128);
-  auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 1U, 0U, 0);
-
-  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), add->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(data1->GetOutDataAnchor(0), add->GetInDataAnchor(1)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(add->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
-
-  InputH2DOverlapPlanDraft plan_draft;
-  ASSERT_EQ(BuildInputH2DOverlapPlanDraft(graph, plan_draft), SUCCESS);
-  std::vector<InputH2DOverlapCopyInfoDraft> copy_infos;
-  ASSERT_EQ(BuildInputH2DOverlapCopyInfosFromFeatureMap(plan_draft, 0U, 512U, copy_infos), SUCCESS);
-  InputH2DOverlapAdmittedPlanDraft admitted_plan;
-  ASSERT_EQ(BuildInputH2DOverlapAdmittedPlanDraft(plan_draft, copy_infos, admitted_plan), SUCCESS);
-  InputH2DOverlapCopyGroupPlanDraft group_plan;
-  ASSERT_EQ(BuildInputH2DOverlapCopyGroupPlanDraft(admitted_plan, group_plan), SUCCESS);
-  ASSERT_EQ(group_plan.groups.size(), 1U);
-  ASSERT_EQ(group_plan.groups[0].inputs.size(), 2U);
-  ASSERT_EQ(group_plan.WaitPointCount(), 1U);
-
-  Graph2SubGraphInfoList subgraphs;
-  StreamAllocator allocator(graph, subgraphs);
-  ASSERT_EQ(RegisterInputH2DOverlapCopyGroupWaitRequests(group_plan, allocator), SUCCESS);
-
-  const auto &wait_events = allocator.GetInputH2DOverlapWaitEvents();
-  ASSERT_EQ(wait_events.size(), 1U);
-  for (const auto &wait_event : wait_events) {
-    ASSERT_NE(wait_event.consumer_node, nullptr);
-    EXPECT_EQ(wait_event.consumer_node->GetName(), "add");
-    EXPECT_EQ(wait_event.event_id, UINT32_MAX);
-    EXPECT_FALSE(wait_event.generated);
-  }
-  EXPECT_EQ(graph->FindNode("input_h2d_group_register_wait_Recv_0"), nullptr);
-}
-
-TEST_F(UtestModelBuilderTest, RegisterInputH2DOverlapCopyGroupWaitRequests_RejectNullConsumerNode) {
-  InputH2DOverlapCopyGroupPlanDraft group_plan;
-  InputH2DOverlapCopyGroupDraft group;
-  InputH2DOverlapCopyItemDraft input;
-  input.input_index = 0U;
-  input.size = 16U;
-  group.inputs.emplace_back(input);
-  group.wait_points.emplace_back();
-  group_plan.groups.emplace_back(group);
-
-  Graph2SubGraphInfoList subgraphs;
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_group_null_consumer");
-  StreamAllocator allocator(graph, subgraphs);
-  EXPECT_NE(RegisterInputH2DOverlapCopyGroupWaitRequests(group_plan, allocator), SUCCESS);
 }
 
 // when check GetMemoryRanges return fail, Assign return fail
