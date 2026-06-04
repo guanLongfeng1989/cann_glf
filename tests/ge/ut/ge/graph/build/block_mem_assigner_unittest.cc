@@ -25,6 +25,7 @@
 #include "test_memory_shared_graph.h"
 #include "framework/memory/memory_assigner.h"
 #include "common/mem_conflict_share_graph.h"
+#include "graph/custom_op_registry.h"
 using namespace std;
 using namespace testing;
 
@@ -65,6 +66,13 @@ bool CheckIntersection(const std::vector<int64_t> &left_range, const std::vector
   }
   return true;
 }
+
+class TestRegistryRefreshableCustomOp : public ArgsUpdater {
+ public:
+  graphStatus UpdateHostArgs(gert::UpdateArgsContext *) override {
+    return GRAPH_SUCCESS;
+  }
+};
 }
 class UtestBlockMemAssigner : public testing::Test {
  protected:
@@ -1906,5 +1914,35 @@ TEST_F(UtestBlockMemAssigner, GetNoNeedAssignMemoryFlag_Cascaded_Success) {
     bool is_reuse_zero_copy = true;
     EXPECT_EQ(mem_assigner.GetAllRefCount(node_index_io, is_reuse_zero_copy), 1);
     EXPECT_EQ(is_reuse_zero_copy, false);
+  }
+
+  TEST_F(UtestBlockMemAssigner, CanReuseZeroCopyBlock_use_model_registry) {
+    const std::string custom_op_type = "RegistryOnlyRefreshableForMemAssign";
+    auto builder = std::make_shared<block_mem_ut::GraphBuilder>("graph");
+    auto n = builder->AddNode("node", DATA, 1, 1);
+    auto custom_node = builder->AddNode("custom_node", custom_op_type, 1, 1);
+    builder->AddDataEdge(n, 0, custom_node, 0);
+
+    NodeIndexIO node_index_io(n, 0, kOut);
+    NodeIndexIO custom_node_index_io(custom_node, 0, kIn);
+    MemAssistInfo mem_assist_info;
+    mem_assist_info.anchor_to_symbol[node_index_io.ToString()] = node_index_io.ToString();
+
+    std::list<NodeIndexIO> symbol_list;
+    symbol_list.push_back(custom_node_index_io);
+    mem_assist_info.symbol_to_anchors.insert(pair<std::string, std::list<NodeIndexIO>>("node_out_0", symbol_list));
+
+    custom_node->GetOpDesc()->SetOpKernelLibName(ge::kCustomOpKernelLibName.c_str());
+    auto custom_op_registry = std::make_shared<CustomOpRegistry>();
+    ASSERT_NE(custom_op_registry, nullptr);
+    ASSERT_EQ(custom_op_registry->RegisterCreator(AscendString(custom_op_type.c_str()), []() {
+      return std::make_unique<TestRegistryRefreshableCustomOp>();
+    }), GRAPH_SUCCESS);
+    mem_assist_info.custom_op_registry = custom_op_registry;
+
+    BinaryBlockMemAssigner mem_assigner(mem_assist_info);
+    bool is_reuse_zero_copy = true;
+    EXPECT_EQ(mem_assigner.GetAllRefCount(node_index_io, is_reuse_zero_copy), 1);
+    EXPECT_TRUE(is_reuse_zero_copy);
   }
 } // namespace ge

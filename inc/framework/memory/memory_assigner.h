@@ -16,12 +16,14 @@
 #include "graph/build/memory/graph_mem_assigner.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "graph/node.h"
+#include "graph/custom_op_registry.h"
 
 
 namespace ge {
 class GE_FUNC_VISIBILITY MemoryAssigner {
  public:
-  explicit MemoryAssigner(ge::ComputeGraphPtr compute_graph) : compute_graph_(std::move(compute_graph)) {}
+  explicit MemoryAssigner(ge::ComputeGraphPtr compute_graph, CustomOpRegistryPtr custom_op_registry = nullptr)
+      : compute_graph_(std::move(compute_graph)), custom_op_registry_(std::move(custom_op_registry)) {}
   virtual ~MemoryAssigner() = default;
 
   MemoryAssigner(const MemoryAssigner &) = delete;
@@ -41,6 +43,7 @@ class GE_FUNC_VISIBILITY MemoryAssigner {
 
  private:
   ge::ComputeGraphPtr compute_graph_;
+  CustomOpRegistryPtr custom_op_registry_;
   std::vector<std::vector<int64_t>> sub_mem_offsets_;
   std::shared_ptr<GraphMemoryAssigner> graph_mem_assigner_;
 };

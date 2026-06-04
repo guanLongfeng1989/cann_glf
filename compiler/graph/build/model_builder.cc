@@ -12,6 +12,7 @@
 #include <securectype.h>
 #include <iostream>
 #include <set>
+#include <utility>
 #include <unordered_map>
 #include "mmpa/mmpa_api.h"
 #include "common/dump/dump_manager.h"
@@ -120,7 +121,7 @@ namespace ge {
 ModelBuilder::ModelBuilder(uint64_t session_id, ComputeGraphPtr compute_graph,
                            const Graph2SubGraphInfoList &subgraphs,
                            const std::map<std::string, int32_t> &stream_max_parallel_num,
-                           bool hcom_parallel, int32_t mode)
+                           bool hcom_parallel, int32_t mode, CustomOpRegistryPtr custom_op_registry)
     : session_id_(session_id),
       weight_offset_(kWeightsStartOffset),
       compute_graph_(std::move(compute_graph)),
@@ -141,7 +142,8 @@ ModelBuilder::ModelBuilder(uint64_t session_id, ComputeGraphPtr compute_graph,
       platform_type_(0),
       is_loop_graph_(false),
       is_l1_fusion_enable_(false),
-      has_assigned_var_mem(false) {}
+      has_assigned_var_mem(false),
+      custom_op_registry_(std::move(custom_op_registry)) {}
 
 ModelBuilder::~ModelBuilder() {}
 
@@ -1125,7 +1127,7 @@ Status ModelBuilder::BuildModelForGetTask(ge::Model &model) {
   (void)AttrUtils::GetInt(*root_graph, ATTR_MODEL_LABEL_NUM, label_num_);
 
   GE_TRACE_START(AssignMemory);
-  MemoryAssigner mem_assigner(compute_graph_);
+  MemoryAssigner mem_assigner(compute_graph_, custom_op_registry_);
   GE_CHK_STATUS_RET(mem_assigner.AssignMemory(mem_type_to_mem_offset_, zero_copy_mem_size_, GetHasAssignedVarMemFlag()),
                     "[Assign][Memory] Failed! graph:%s", compute_graph_->GetName().c_str());
   GE_COMPILE_TRACE_TIMESTAMP_END(AssignMemory, "GraphBuilder::AssignMemory");
@@ -1341,7 +1343,7 @@ Status ModelBuilder::BuildModelForEvaluate(ModelDataInfo &model) const {
   GE_COMPILE_TRACE_TIMESTAMP_END(AssignLogicalStreams, "GraphBuilder::AssignLogicalStreams");
 
   GE_TRACE_START(AssignMemory);
-  MemoryAssigner mem_assigner(compute_graph_);
+  MemoryAssigner mem_assigner(compute_graph_, custom_op_registry_);
   std::map<uint64_t, size_t> mem_type_to_mem_offset;
   size_t zero_copy_mem_size;
   GE_CHK_STATUS_RET(mem_assigner.AssignMemory(mem_type_to_mem_offset, zero_copy_mem_size),
