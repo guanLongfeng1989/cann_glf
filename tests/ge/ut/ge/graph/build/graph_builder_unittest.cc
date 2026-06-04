@@ -15,6 +15,7 @@
 
 #include "macro_utils/dt_public_scope.h"
 #include "graph/build/graph_builder.h"
+#include "graph/build/input_h2d_overlap_test_utils.h"
 #include "graph/load/model_manager/davinci_model.h"
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/tensor_utils_ex.h"
@@ -695,52 +696,45 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapOptionOnWritesFeaturePlan) {
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
 
-  bool has_input_h2d_overlap_feature = false;
-  for (const auto &feature : model_task_def->required_feature()) {
-    if (feature == "input_h2d_overlap") {
-      has_input_h2d_overlap_feature = true;
-      break;
-    }
-  }
-  EXPECT_TRUE(has_input_h2d_overlap_feature);
-  ASSERT_TRUE(model_task_def->has_input_copy_plan());
-
-  const auto &plan = model_task_def->input_copy_plan();
-  EXPECT_EQ(plan.version(), 1U);
-  EXPECT_LT(plan.copy_stream_id(), model_task_def->stream_num());
-  ASSERT_EQ(plan.copy_group_size(), 2);
+  Buffer plan_attr;
+  ASSERT_TRUE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
+  InputH2DOverlapFinalPlanDraft plan;
+  ASSERT_TRUE(input_h2d_overlap_test::DecodePlan(plan_attr, plan));
+  EXPECT_EQ(plan.version, 1U);
+  EXPECT_LT(plan.copy_stream_id, model_task_def->stream_num());
+  ASSERT_EQ(plan.groups.size(), 2U);
 
   std::set<uint32_t> planned_input_indexes;
   std::set<uint32_t> planned_event_ids;
   uint32_t wait_point_count = 0U;
-  for (const auto &copy_group : plan.copy_group()) {
-    ASSERT_GT(copy_group.input_size(), 0);
-    ASSERT_GT(copy_group.wait_point_size(), 0);
-    for (const auto &input : copy_group.input()) {
-      planned_input_indexes.emplace(input.input_index());
-      EXPECT_GT(input.size(), 0U);
-      if (input.input_index() == 0U) {
-        EXPECT_EQ(input.allocation_id(), 0U);
-        EXPECT_EQ(input.allocation_offset(), 0U);
-        EXPECT_EQ(input.size(), 96U);
-      } else if (input.input_index() == 1U) {
-        EXPECT_EQ(input.allocation_id(), 2U);
-        EXPECT_EQ(input.allocation_offset(), 0U);
-        EXPECT_EQ(input.size(), 160U);
+  for (const auto &copy_group : plan.groups) {
+    ASSERT_GT(copy_group.inputs.size(), 0U);
+    ASSERT_GT(copy_group.wait_points.size(), 0U);
+    for (const auto &input : copy_group.inputs) {
+      planned_input_indexes.emplace(input.input_index);
+      EXPECT_GT(input.size, 0U);
+      if (input.input_index == 0U) {
+        EXPECT_EQ(input.allocation_id, 0U);
+        EXPECT_EQ(input.allocation_offset, 0U);
+        EXPECT_EQ(input.size, 96U);
+      } else if (input.input_index == 1U) {
+        EXPECT_EQ(input.allocation_id, 2U);
+        EXPECT_EQ(input.allocation_offset, 0U);
+        EXPECT_EQ(input.size, 160U);
       }
     }
-    for (const auto &wait_point : copy_group.wait_point()) {
+    for (const auto &wait_point : copy_group.wait_points) {
       ++wait_point_count;
-      EXPECT_LT(wait_point.stream_id(), model_task_def->stream_num());
-      EXPECT_LT(wait_point.event_id(), model_task_def->event_num());
-      ASSERT_LT(wait_point.wait_task_id(), static_cast<uint32_t>(model_task_def->task_size()));
-      planned_event_ids.emplace(wait_point.event_id());
+      EXPECT_LT(wait_point.stream_id, model_task_def->stream_num());
+      EXPECT_LT(wait_point.event_id, model_task_def->event_num());
+      ASSERT_LT(wait_point.wait_task_id, static_cast<uint32_t>(model_task_def->task_size()));
+      planned_event_ids.emplace(wait_point.event_id);
 
-      const auto &wait_task = model_task_def->task(wait_point.wait_task_id());
+      const auto &wait_task = model_task_def->task(wait_point.wait_task_id);
       EXPECT_EQ(wait_task.type(), static_cast<uint32_t>(ModelTaskType::MODEL_TASK_EVENT_WAIT));
-      EXPECT_EQ(wait_task.stream_id(), wait_point.stream_id());
-      EXPECT_EQ(wait_task.event_id(), wait_point.event_id());
-      EXPECT_NE(wait_task.stream_id(), plan.copy_stream_id());
+      EXPECT_EQ(wait_task.stream_id(), wait_point.stream_id);
+      EXPECT_EQ(wait_task.event_id(), wait_point.event_id);
+      EXPECT_NE(wait_task.stream_id(), plan.copy_stream_id);
     }
   }
   EXPECT_EQ(planned_input_indexes, (std::set<uint32_t>{0U, 1U}));
@@ -770,10 +764,8 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapOptionOffSkipsFeaturePlan) {
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
 
-  for (const auto &feature : model_task_def->required_feature()) {
-    EXPECT_NE(feature, "input_h2d_overlap");
-  }
-  EXPECT_FALSE(model_task_def->has_input_copy_plan());
+  Buffer plan_attr;
+  EXPECT_FALSE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
 }
 
 TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupSkipsFeaturePlan) {
@@ -798,10 +790,8 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupSkipsFeaturePlan) {
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
 
-  for (const auto &feature : model_task_def->required_feature()) {
-    EXPECT_NE(feature, "input_h2d_overlap");
-  }
-  EXPECT_FALSE(model_task_def->has_input_copy_plan());
+  Buffer plan_attr;
+  EXPECT_FALSE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
 }
 
 TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupCanInitDavinciModelNoPlan) {
@@ -826,12 +816,11 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupCanInitDavinciModelN
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
 
-  for (const auto &feature : model_task_def->required_feature()) {
-    EXPECT_NE(feature, "input_h2d_overlap");
-  }
-  ASSERT_FALSE(model_task_def->has_input_copy_plan());
+  Buffer plan_attr;
+  ASSERT_FALSE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
 
   DavinciModel davinci_model(0U, nullptr);
+  davinci_model.Assign(ge_model);
   ASSERT_EQ(davinci_model.InitInputH2DOverlapPlan(*model_task_def), SUCCESS);
   EXPECT_FALSE(davinci_model.input_h2d_overlap_plan_.enabled);
   EXPECT_TRUE(davinci_model.input_h2d_overlap_plan_.groups.empty());
@@ -861,22 +850,15 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapForceSingleGroupWritesFeaturePlan) 
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
 
-  bool has_input_h2d_overlap_feature = false;
-  for (const auto &feature : model_task_def->required_feature()) {
-    if (feature == "input_h2d_overlap") {
-      has_input_h2d_overlap_feature = true;
-      break;
-    }
-  }
-  EXPECT_TRUE(has_input_h2d_overlap_feature);
-  ASSERT_TRUE(model_task_def->has_input_copy_plan());
-
-  const auto &plan = model_task_def->input_copy_plan();
-  EXPECT_EQ(plan.version(), 1U);
-  EXPECT_LT(plan.copy_stream_id(), model_task_def->stream_num());
-  ASSERT_EQ(plan.copy_group_size(), 1);
-  EXPECT_EQ(plan.copy_group(0).input_size(), 1);
-  EXPECT_EQ(plan.copy_group(0).wait_point_size(), 1);
+  Buffer plan_attr;
+  ASSERT_TRUE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
+  InputH2DOverlapFinalPlanDraft plan;
+  ASSERT_TRUE(input_h2d_overlap_test::DecodePlan(plan_attr, plan));
+  EXPECT_EQ(plan.version, 1U);
+  EXPECT_LT(plan.copy_stream_id, model_task_def->stream_num());
+  ASSERT_EQ(plan.groups.size(), 1U);
+  EXPECT_EQ(plan.groups[0].inputs.size(), 1U);
+  EXPECT_EQ(plan.groups[0].wait_points.size(), 1U);
 }
 
 TEST_F(GraphBuilderTest, BuildInputH2DOverlapForceDirectOutputSkipsFeaturePlan) {
@@ -901,10 +883,8 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapForceDirectOutputSkipsFeaturePlan) 
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
 
-  for (const auto &feature : model_task_def->required_feature()) {
-    EXPECT_NE(feature, "input_h2d_overlap");
-  }
-  EXPECT_FALSE(model_task_def->has_input_copy_plan());
+  Buffer plan_attr;
+  EXPECT_FALSE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
 }
 
 TEST_F(GraphBuilderTest, BuildInputH2DOverlapFeaturePlanCanInitDavinciModel) {
@@ -928,9 +908,13 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapFeaturePlanCanInitDavinciModel) {
   ASSERT_NE(ge_model, nullptr);
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
-  ASSERT_TRUE(model_task_def->has_input_copy_plan());
+  Buffer plan_attr;
+  ASSERT_TRUE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
+  InputH2DOverlapFinalPlanDraft plan;
+  ASSERT_TRUE(input_h2d_overlap_test::DecodePlan(plan_attr, plan));
 
   DavinciModel davinci_model(0U, nullptr);
+  davinci_model.Assign(ge_model);
   davinci_model.runtime_param_.stream_num = model_task_def->stream_num();
   davinci_model.runtime_param_.event_num = model_task_def->event_num();
   for (int32_t task_id = 0; task_id < model_task_def->task_size(); ++task_id) {
@@ -938,41 +922,40 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapFeaturePlanCanInitDavinciModel) {
     davinci_model.stream_to_first_task_id_.emplace(task_def.stream_id(), static_cast<uint32_t>(task_id));
   }
 
-  const auto &plan = model_task_def->input_copy_plan();
   uint32_t max_allocation_id = 0U;
-  for (const auto &copy_group : plan.copy_group()) {
-    for (const auto &input : copy_group.input()) {
-      max_allocation_id = std::max(max_allocation_id, input.allocation_id());
+  for (const auto &copy_group : plan.groups) {
+    for (const auto &input : copy_group.inputs) {
+      max_allocation_id = std::max(max_allocation_id, input.allocation_id);
     }
   }
   davinci_model.logical_mem_allocations_.resize(static_cast<size_t>(max_allocation_id) + 1U);
 
   std::set<uint32_t> expected_input_indexes;
   std::set<uint32_t> expected_event_ids;
-  for (const auto &copy_group : plan.copy_group()) {
-    for (const auto &input : copy_group.input()) {
-      auto &allocation = davinci_model.logical_mem_allocations_[input.allocation_id()];
-      allocation.id = input.allocation_id();
-      allocation.data_size = input.allocation_offset() + input.size();
-      allocation.tensor_size = input.size();
+  for (const auto &copy_group : plan.groups) {
+    for (const auto &input : copy_group.inputs) {
+      auto &allocation = davinci_model.logical_mem_allocations_[input.allocation_id];
+      allocation.id = input.allocation_id;
+      allocation.data_size = input.allocation_offset + input.size;
+      allocation.tensor_size = input.size;
       allocation.type = MemAllocation::INPUT;
 
       MemAllocationSlice copy_info = {};
-      copy_info.id = input.allocation_id();
-      copy_info.offset = input.allocation_offset();
-      copy_info.data_size = input.size();
-      davinci_model.input_indexes_to_copy_info_.emplace(input.input_index(), copy_info);
-      expected_input_indexes.emplace(input.input_index());
+      copy_info.id = input.allocation_id;
+      copy_info.offset = input.allocation_offset;
+      copy_info.data_size = input.size;
+      davinci_model.input_indexes_to_copy_info_.emplace(input.input_index, copy_info);
+      expected_input_indexes.emplace(input.input_index);
     }
-    for (const auto &wait_point : copy_group.wait_point()) {
-      expected_event_ids.emplace(wait_point.event_id());
+    for (const auto &wait_point : copy_group.wait_points) {
+      expected_event_ids.emplace(wait_point.event_id);
     }
   }
 
   ASSERT_EQ(davinci_model.InitInputH2DOverlapPlan(*model_task_def), SUCCESS);
   EXPECT_TRUE(davinci_model.input_h2d_overlap_plan_.enabled);
-  EXPECT_EQ(davinci_model.input_h2d_overlap_plan_.copy_stream_id, plan.copy_stream_id());
-  EXPECT_EQ(davinci_model.input_h2d_overlap_plan_.groups.size(), static_cast<size_t>(plan.copy_group_size()));
+  EXPECT_EQ(davinci_model.input_h2d_overlap_plan_.copy_stream_id, plan.copy_stream_id);
+  EXPECT_EQ(davinci_model.input_h2d_overlap_plan_.groups.size(), plan.groups.size());
   EXPECT_EQ(davinci_model.input_h2d_overlap_plan_.input_indexes, expected_input_indexes);
   EXPECT_EQ(davinci_model.input_h2d_overlap_plan_.event_ids, expected_event_ids);
 }

@@ -39,8 +39,30 @@ constexpr size_t kSubMemInfoTypeIndex = 0U;
 constexpr size_t kSubMemInfoBaseIndex = 1U;
 constexpr size_t kSubMemInfoSizeIndex = 2U;
 constexpr size_t kSubMemInfoRequiredSize = 3U;
+constexpr uint32_t kInputH2DOverlapPlanMagic = 0x44324849U;  // "IH2D" in little-endian bytes.
 
 using NodeToTopoIndex = std::map<NodePtr, int64_t>;
+
+void AppendInputH2DOverlapUint32(std::vector<uint8_t> &plan_bytes, const uint32_t value) {
+  for (uint32_t shift = 0U; shift < 32U; shift += 8U) {
+    plan_bytes.emplace_back(static_cast<uint8_t>((value >> shift) & 0xFFU));
+  }
+}
+
+void AppendInputH2DOverlapUint64(std::vector<uint8_t> &plan_bytes, const uint64_t value) {
+  for (uint32_t shift = 0U; shift < 64U; shift += 8U) {
+    plan_bytes.emplace_back(static_cast<uint8_t>((value >> shift) & 0xFFU));
+  }
+}
+
+Status AppendInputH2DOverlapCount(std::vector<uint8_t> &plan_bytes, const size_t count, const char *const field_name) {
+  if (count > static_cast<size_t>(std::numeric_limits<uint32_t>::max())) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] %s count:%zu exceeds uint32 max.", field_name, count);
+    return PARAM_INVALID;
+  }
+  AppendInputH2DOverlapUint32(plan_bytes, static_cast<uint32_t>(count));
+  return SUCCESS;
+}
 
 NodeToTopoIndex BuildTopoIndex(const ComputeGraphPtr &compute_graph) {
   NodeToTopoIndex topo_index;
@@ -769,18 +791,14 @@ Status BuildInputH2DOverlapFinalPlanDraft(const InputH2DOverlapPreSerializePlanD
   return SUCCESS;
 }
 
-Status SerializeInputH2DOverlapFinalPlanDraft(const InputH2DOverlapFinalPlanDraft &final_plan,
-                                              domi::ModelTaskDef &model_task_def) {
+Status SerializeInputH2DOverlapFinalPlanDraft(const InputH2DOverlapFinalPlanDraft &final_plan, Buffer &plan_bytes) {
+  plan_bytes.ClearBuffer();
   if (final_plan.empty()) {
     GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] final plan is empty.");
     return PARAM_INVALID;
   }
   if (final_plan.copy_stream_id == UINT32_MAX) {
     GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] final plan copy stream id is not assigned.");
-    return PARAM_INVALID;
-  }
-  if (model_task_def.has_input_copy_plan()) {
-    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] model task def already has input copy plan.");
     return PARAM_INVALID;
   }
 
@@ -819,39 +837,30 @@ Status SerializeInputH2DOverlapFinalPlanDraft(const InputH2DOverlapFinalPlanDraf
     }
   }
 
-  bool has_feature = false;
-  for (const auto &required_feature : model_task_def.required_feature()) {
-    if (required_feature == kInputH2DOverlapRequiredFeature) {
-      has_feature = true;
-      break;
-    }
-  }
-  if (!has_feature) {
-    model_task_def.add_required_feature(kInputH2DOverlapRequiredFeature);
-  }
-  auto *plan_def = model_task_def.mutable_input_copy_plan();
-  GE_CHECK_NOTNULL(plan_def);
-  plan_def->set_version(final_plan.version);
-  plan_def->set_copy_stream_id(final_plan.copy_stream_id);
+  std::vector<uint8_t> encoded_plan;
+  AppendInputH2DOverlapUint32(encoded_plan, kInputH2DOverlapPlanMagic);
+  AppendInputH2DOverlapUint32(encoded_plan, final_plan.version);
+  AppendInputH2DOverlapUint32(encoded_plan, final_plan.copy_stream_id);
+  GE_CHK_STATUS_RET(AppendInputH2DOverlapCount(encoded_plan, final_plan.groups.size(), "copy group"),
+                    "[Append][InputH2DOverlapCopyGroupCount] failed.");
   for (const auto &group : final_plan.groups) {
-    auto *group_def = plan_def->add_copy_group();
-    GE_CHECK_NOTNULL(group_def);
+    GE_CHK_STATUS_RET(AppendInputH2DOverlapCount(encoded_plan, group.inputs.size(), "input"),
+                      "[Append][InputH2DOverlapInputCount] failed.");
+    GE_CHK_STATUS_RET(AppendInputH2DOverlapCount(encoded_plan, group.wait_points.size(), "wait point"),
+                      "[Append][InputH2DOverlapWaitPointCount] failed.");
     for (const auto &input : group.inputs) {
-      auto *input_def = group_def->add_input();
-      GE_CHECK_NOTNULL(input_def);
-      input_def->set_input_index(input.input_index);
-      input_def->set_allocation_id(input.allocation_id);
-      input_def->set_allocation_offset(input.allocation_offset);
-      input_def->set_size(input.size);
+      AppendInputH2DOverlapUint32(encoded_plan, input.input_index);
+      AppendInputH2DOverlapUint32(encoded_plan, input.allocation_id);
+      AppendInputH2DOverlapUint64(encoded_plan, input.allocation_offset);
+      AppendInputH2DOverlapUint64(encoded_plan, input.size);
     }
     for (const auto &wait_point : group.wait_points) {
-      auto *wait_point_def = group_def->add_wait_point();
-      GE_CHECK_NOTNULL(wait_point_def);
-      wait_point_def->set_stream_id(wait_point.stream_id);
-      wait_point_def->set_event_id(wait_point.event_id);
-      wait_point_def->set_wait_task_id(wait_point.wait_task_id);
+      AppendInputH2DOverlapUint32(encoded_plan, wait_point.stream_id);
+      AppendInputH2DOverlapUint32(encoded_plan, wait_point.event_id);
+      AppendInputH2DOverlapUint32(encoded_plan, wait_point.wait_task_id);
     }
   }
+  plan_bytes = Buffer::CopyFrom(encoded_plan.data(), encoded_plan.size());
   return SUCCESS;
 }
 
