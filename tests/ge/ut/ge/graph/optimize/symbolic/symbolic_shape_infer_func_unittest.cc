@@ -3906,6 +3906,38 @@ TEST_F(SymbolicShapeInferFuncUT, InferSymbolicShapeForStridedSliceD) {
   }
 }
 
+TEST_F(SymbolicShapeInferFuncUT, InferSymbolicShapeForStridedSliceV3WithSymbolEnd) {
+  auto func = GetInferFunc("StridedSliceV3");
+  ASSERT_TRUE(func.first != nullptr);
+  ShapeEnvAttr shape_env;
+  ShapeEnvGuarder guarder(&shape_env);
+  auto s0 = shape_env.CreateSymbol(4, MakeShared<InputShapeSource>(2, 0));
+  const auto c0 = Symbol(0);
+  const auto c1 = Symbol(1);
+  const auto c3 = Symbol(3);
+  const auto c8 = Symbol(8);
+
+  std::vector<Expression> begin_values = {c1};
+  std::vector<Expression> end_values = {s0};
+  std::vector<Expression> axes_values = {c0};
+  std::vector<Expression> stride_values = {c1};
+
+  InferSymbolShapeContextTestBuilder builder("StridedSliceV3", "strided_slice_v3");
+  auto infer_context = builder.AppendInputSymbolTensor(gert::SymbolShape({c8, c3}))
+                           .AppendInputSymbolTensor(gert::SymbolShape({c1}), true, &begin_values)
+                           .AppendInputSymbolTensor(gert::SymbolShape({c1}), true, &end_values)
+                           .AppendInputSymbolTensor(gert::SymbolShape({c1}), true, &axes_values)
+                           .AppendInputSymbolTensor(gert::SymbolShape({c1}), true, &stride_values)
+                           .OutputNum(1)
+                           .Build();
+
+  ASSERT_EQ(func.first(infer_context), SUCCESS);
+  auto out_shape = infer_context->GetOutputSymbolShape(0);
+  ASSERT_EQ(out_shape->GetDimNum(), 2);
+  ASSERT_EQ(out_shape->GetDim(0), s0 - c1);
+  ASSERT_EQ(out_shape->GetDim(1), c3);
+}
+
 TEST_F(SymbolicShapeInferFuncUT, InferSymbolicShapeForClipByValue) {
   using namespace gert;
   ShapeEnvAttr shape_env;

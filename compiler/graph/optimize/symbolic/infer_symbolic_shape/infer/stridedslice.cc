@@ -368,6 +368,21 @@ graphStatus GetValueFromInputConstData(const gert::InferSymbolShapeContext *cont
   return SUCCESS;
 }
 
+graphStatus GetValueFromInputSymbolData(const gert::InferSymbolShapeContext *context, const size_t index,
+                                        std::vector<Expression> &dims) {
+  GE_ASSERT_NOTNULL(context);
+  const auto input_tensor = context->GetInputSymbolTensor(index);
+  GE_UNSUPPORTED_IF_NULL(input_tensor);
+  const auto symbols = input_tensor->GetSymbolicValue();
+  if (symbols == nullptr) {
+    GELOGW("Symbolic infer shape unsupported, reason: get symbolic value failed, node %s[%s].", context->GetNodeName(),
+           context->GetNodeType());
+    return UNSUPPORTED;
+  }
+  dims.insert(dims.end(), symbols->begin(), symbols->end());
+  return SUCCESS;
+}
+
 Status GetStridedSliceIndexInput(const gert::InferSymbolShapeContext *context, StrdedSliceIndexInputs &index_input,
                                  size_t stride_index, bool is_stride_optional = false) {
   auto ret = GetValueFromInputConstData(context, kStartInputIndex, index_input.start_indexes);
@@ -380,6 +395,22 @@ Status GetStridedSliceIndexInput(const gert::InferSymbolShapeContext *context, S
   }
   return (is_stride_optional && context->GetInputSymbolTensor(stride_index) == nullptr) ?
     SUCCESS : GetValueFromInputConstData(context, stride_index, index_input.strides_indexes);
+}
+
+Status GetStridedSliceV3IndexInput(const gert::InferSymbolShapeContext *context,
+                                   StrdedSliceIndexInputs &index_input) {
+  auto ret = GetValueFromInputSymbolData(context, kStartInputIndex, index_input.start_indexes);
+  if (ret != SUCCESS) {
+    return ret;
+  }
+  ret = GetValueFromInputSymbolData(context, kEndInputIndex, index_input.end_indexes);
+  if (ret != SUCCESS) {
+    return ret;
+  }
+  if (context->GetInputSymbolTensor(kStridesV2InputIndex) == nullptr) {
+    return SUCCESS;
+  }
+  return GetValueFromInputSymbolData(context, kStridesV2InputIndex, index_input.strides_indexes);
 }
 
 Status ConstructAxis(const gert::InferSymbolShapeContext *context, int64_t input_dim_num, std::vector<int64_t> &axes) {
@@ -643,7 +674,7 @@ Status InferShape4StridedSliceV3(gert::InferSymbolShapeContext *context) {
   }
 
   StrdedSliceIndexInputs index_input;
-  Status ret = GetStridedSliceIndexInput(context, index_input, kStridesV2InputIndex, true);
+  Status ret = GetStridedSliceV3IndexInput(context, index_input);
   if (ret != SUCCESS) {
     return ret;
   }

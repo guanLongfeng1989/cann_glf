@@ -3825,6 +3825,39 @@ tmp4 = ascir.Output(Output_0, [tmp3])
 )");
 }
 
+TEST_F(LoopLoweringToAscBackendUT, SimpleSwish) {
+  [this]() {
+    auto x = es_graph_->CreateInput(0, "x", nullptr);
+    x.SetSymbolShape({"s0", "s1"});
+    auto swish = es::Swish(x);
+    swish.SetSymbolShape({"s0", "s1"});
+    es_graph_->SetOutput(swish, 0);
+  }();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  auto nodeptr = cg->FindNode("Swish_0");
+
+  ASSERT_EQ(LoweringManager::LoweringGraph(cg), GRAPH_SUCCESS);
+  loop::KernelBox asc_kernel = ge::loop::GetKernelBox(nodeptr->GetOutDataAnchor(0));
+  auto asc_graph = asc_kernel.Realize<loop::AscOverrides>("graph");
+  ASSERT_NE(asc_graph, nullptr);
+
+  EXPECT_EQ(ReadableAscGraph(asc_graph->Graph()), R"(AscGraph(graph, axis=[0:s0, 1:s1])
+tmp0 = ascir.Data(Data_0, [])
+tmp0.attr = {axis = [0, 1], repeats = [s0, s1], strides = [s1, 1]}
+tmp1 = ascir.Load(Load_0, [tmp0])
+tmp1.attr = {axis = [0, 1], repeats = [s0, s1], strides = [s1, 1]}
+tmp2 = ascir.Scalar(Scalar_0, [])
+tmp3 = ascir.Mul(Mul_0, [tmp2, tmp1])
+tmp4 = ascir.Sigmoid(Sigmoid_0, [tmp3])
+tmp5 = ascir.Mul(Mul_1, [tmp1, tmp4])
+tmp6 = ascir.Store(Store_0, [tmp5])
+tmp6.attr = {axis = [0, 1], repeats = [s0, s1], strides = [s1, 1]}
+tmp7 = ascir.Output(Output_0, [tmp6])
+)");
+}
+
 TEST_F(LoopLoweringToAscBackendUT, SimpleApplyAdagradD) {
   [this]() {
     auto var = es_graph_->CreateInput(0, "var", nullptr);

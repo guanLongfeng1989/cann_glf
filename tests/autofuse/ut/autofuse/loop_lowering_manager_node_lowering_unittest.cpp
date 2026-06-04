@@ -1863,6 +1863,33 @@ TEST_F(LoopNodeLoweringUT, LoweringLeakyRelu) {
             "tmp2 = ops.Store(\"LeakyRelu_0:0\", tmp1)\n");
 }
 
+TEST_F(LoopNodeLoweringUT, LoweringSwish) {
+  [this]() {
+    auto x = es_graph_->CreateInput(0, "x", nullptr);
+    x.SetSymbolShape({"s0", "s1", "s2"});
+    auto swish = es::Swish(x);
+    swish.SetSymbolShape({"s0", "s1", "s2"});
+    es_graph_->SetOutput(swish, 0);
+  }();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  auto node = cg->FindNode("Swish_0");
+  ASSERT_NE(node, nullptr);
+
+  ASSERT_EQ(LoweringManager::LoweringGraph(cg), GRAPH_SUCCESS);
+  auto kernel = ge::loop::GetKernelBox(node->GetOutDataAnchor(0));
+  ASSERT_FALSE(kernel.IsExternKernel());
+  EXPECT_EQ(kernel.Readable(),
+            "tmp0 = ops.Load(\"x:0\")\n"
+            "tmp1 = ops.Scalar(\"DT_FLOAT(1.0000000)\")\n"
+            "tmp2 = ops.Broadcast(tmp1, \"[]->[d0, d1, d2]\")\n"
+            "tmp3 = ops.Mul(tmp2, tmp0)\n"
+            "tmp4 = ops.Sigmoid(tmp3)\n"
+            "tmp5 = ops.Mul(tmp0, tmp4)\n"
+            "tmp6 = ops.Store(\"Swish_0:0\", tmp5)\n");
+}
+
 TEST_F(LoopNodeLoweringUT, LoweringLeakyReluGrad) {
   [this]() {
     auto data0 = es_graph_->CreateInput(0, "data0", nullptr);

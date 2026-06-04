@@ -422,6 +422,7 @@ SymbolicInfoPostProcessor           // 后处理：标记 merge key、符号计�
 - **LayerNorm**：输出 0 与输入同 Shape；输出 1、2 在 begin_norm_axis 之后维度置为 Symbol(1)
 - **Pack**：在 axis 位置插入新维度 Symbol(num)
 - **Reshape**：目标 Shape 从输入 tensor 的符号化值中读取，维度为 -1 时通过 `in_size / out_size` 计算表达式
+- **StridedSliceV3**：begin、end、stride 可从输入 tensor 的符号化数据值中读取并组成输出维度表达式；axes 仍需为常量，用于确定被切片的输入维度
 
 ### 7.5 与常规 InferShape 的对比
 
