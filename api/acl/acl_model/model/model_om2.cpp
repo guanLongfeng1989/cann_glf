@@ -1441,13 +1441,60 @@ aclError aclmdlSetInputDynamicDimsImplOm2(uint32_t modelId, aclmdlDataset* datas
     ACL_REQUIRES_NOT_NULL(devPtr);
     const uint64_t memSize = aclGetDataBufferSizeV2(buffer);
 
-    std::vector<uint64_t> dynamicDims;
-    dynamicDims.reserve(dims->dimCount);
-    for (size_t i = 0U; i < dims->dimCount; ++i) {
-        dynamicDims.push_back(static_cast<uint64_t>(dims->dims[i]));
+    // Step 1: Extract dynamic axis values from user's full dims
+    // Must follow user_designate_shape_order (same as OM1's GetCurDynamicDims)
+    const std::vector<ge::Om2TensorDesc>* inputDesc = nullptr;
+    const std::vector<ge::Om2TensorDesc>* outputDesc = nullptr;
+    ge::Status descRet = executor->GetModelDescInfo(inputDesc, outputDesc);
+    if (descRet != ge::SUCCESS || inputDesc == nullptr) {
+        ACL_LOG_CALL_ERROR("[Get][ModelDescInfo] get input desc failed, ge result[%u], modelId[%u]",
+                           descRet, modelId);
+        return ACL_ERROR_INTERNAL_ERROR;
     }
 
-    const ge::Status ret = executor->SetDynamicSize(dynamicDims,
+    std::vector<std::string> userDesignateShapeOrder;
+    descRet = executor->GetUserDesignateShapeOrder(userDesignateShapeOrder);
+    if (descRet != ge::SUCCESS) {
+        ACL_LOG_CALL_ERROR("[Get][UserDesignateShapeOrder] failed, ge result[%u], modelId[%u]",
+                           descRet, modelId);
+        return ACL_ERROR_INTERNAL_ERROR;
+    }
+
+    // Build all_data_dims in user_designate_shape_order
+    std::vector<int64_t> allDataDims;
+    for (const auto &dataName : userDesignateShapeOrder) {
+        for (const auto &desc : *inputDesc) {
+            if (desc.GetName() == dataName) {
+                const auto &shapeDims = desc.GetShape();
+                for (const auto d : shapeDims) {
+                    allDataDims.push_back(d);
+                }
+                break;
+            }
+        }
+    }
+
+    if (dims->dimCount != allDataDims.size()) {
+        ACL_LOG_INNER_ERROR("[Check][DimsSize] user dims count[%zu] != model input dims count[%zu], modelId[%u]",
+                            dims->dimCount, allDataDims.size(), modelId);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+
+    // Extract only dynamic axis values (where compiled shape < 0)
+    std::vector<uint64_t> curDynamicDims;
+    for (size_t i = 0U; i < allDataDims.size(); ++i) {
+        if (allDataDims[i] < 0) {
+            curDynamicDims.push_back(static_cast<uint64_t>(dims->dims[i]));
+        }
+    }
+
+    if (curDynamicDims.empty()) {
+        ACL_LOG_INNER_ERROR("[Check][DynamicDims] no dynamic axis found in model, modelId[%u]", modelId);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+
+    // Step 2: Validate gear against model's dynamic_batch_info (contains only dynamic axis values)
+    const ge::Status ret = executor->SetDynamicSize(curDynamicDims,
                                                      static_cast<int32_t>(ge::DYNAMIC_DIMS));
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Set][DynamicSize] set dynamic dims failed, ge result[%u], modelId[%u]",
@@ -1455,8 +1502,9 @@ aclError aclmdlSetInputDynamicDimsImplOm2(uint32_t modelId, aclmdlDataset* datas
         return ACL_ERROR_GE_DYNAMIC_BATCH_SIZE_INVALID;
     }
 
-    const size_t copySize = dims->dimCount * sizeof(int64_t);
-    const aclError aclRet = aclrtMemcpy(devPtr, memSize, dims->dims, copySize, ACL_MEMCPY_HOST_TO_DEVICE);
+    // Step 3: Write only dynamic axis values to device buffer
+    const size_t copySize = curDynamicDims.size() * sizeof(uint64_t);
+    const aclError aclRet = aclrtMemcpy(devPtr, memSize, curDynamicDims.data(), copySize, ACL_MEMCPY_HOST_TO_DEVICE);
     if (aclRet != ACL_SUCCESS) {
         ACL_LOG_CALL_ERROR("[Memcpy] write dims to device failed, acl result[%d], modelId[%u]",
                            aclRet, modelId);
