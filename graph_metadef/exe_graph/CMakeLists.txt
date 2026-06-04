@@ -42,6 +42,8 @@ target_include_directories(lowering PRIVATE
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
+    ${AIR_CODE_DIR}
+    ${AIR_CODE_DIR}/base
 )
 
 target_link_libraries(lowering PRIVATE
