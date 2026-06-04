@@ -300,7 +300,7 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
   }
 
   AssignStreamIds(routes, logical_to_physical, id_to_node, config);
-  MINIDAG_LOG_INFO("cv logical stream num:%zu, merged physical stream num:%ld",
+  MINIDAG_LOG_INFO("Logical stream num:%zu, merged physical stream num:%ld",
          routes.size(), config.required_streams);
   return graphStatus::SUCCESS;
 }
