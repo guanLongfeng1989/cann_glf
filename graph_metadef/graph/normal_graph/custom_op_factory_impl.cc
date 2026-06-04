@@ -10,9 +10,10 @@
 
 #include "graph/custom_op_factory_impl.h"
 
+#include "external/graph/custom_op.h"
 #include "debug/ge_log.h"
 #include "common/util/mem_utils.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 
 namespace ge {
 Status CustomOpFactoryImpl::RegisterCustomOpCreator(const AscendString &op_type, const BaseOpCreator &op_creator) {
@@ -64,6 +65,14 @@ Status CustomOpFactoryImpl::GetAllRegisteredOps(std::vector<AscendString> &all_r
 bool CustomOpFactoryImpl::IsExistOp(const AscendString &op_type) {
   const std::lock_guard<std::mutex> lock(mu_);
   return custom_op_creators_.find(op_type) != custom_op_creators_.end();
+}
+
+bool CustomOpFactoryImpl::IsAddressRefreshable(const AscendString &op_type) {
+  const auto *custom_op = CreateOrGetCustomOp(op_type);
+  if (custom_op == nullptr) {
+    return false;
+  }
+  return dynamic_cast<const ArgsUpdater*>(custom_op) != nullptr;
 }
 
 graphStatus CustomOpFactoryImpl::LoadCustomOpsPartition(const uint8_t *data, size_t len) {

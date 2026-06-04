@@ -12,9 +12,11 @@
 #include "common/helper/om2/zip_archive_writer.h"
 #include "common/helper/om2/json_file.h"
 #include "framework/runtime/om2_model_executor.h"
+#include "ge/ge_ir_build.h"
 #include "file_utils.h"
 #include "runtime/om2/zip_archive_reader.h"
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -45,6 +47,32 @@ using AicpuExtInfo = aicpu::FWKAdapter::ExtInfo;
 using AsyncWaitInfo = aicpu::FWKAdapter::AsyncWait;
 using WorkSpaceInfo = aicpu::FWKAdapter::WorkSpaceInfo;
 using AicpuSessionInfo = SessionInfo;
+
+static void SyncKernelNameFromOpDesc(const GeModelPtr &ge_model) {
+  auto model_task_def = ge_model->GetModelTaskDefPtr();
+  if (model_task_def == nullptr) { return; }
+  const auto &graph = ge_model->GetGraph();
+  if (graph == nullptr) { return; }
+  for (int i = 0; i < model_task_def->task_size(); ++i) {
+    auto *task_def = model_task_def->mutable_task(i);
+    for (const auto &node : graph->GetDirectNode()) {
+      auto op_desc = node->GetOpDesc();
+      if (op_desc == nullptr) { continue; }
+      std::string kernel_name;
+      if (ge::AttrUtils::GetStr(op_desc, "_kernelname", kernel_name)) {
+        task_def->mutable_kernel()->set_kernel_name(kernel_name);
+      }
+    }
+  }
+}
+
+static void SyncKernelNameForAllModels(const GeRootModelPtr &ge_root_model) {
+  if (ge_root_model == nullptr) { return; }
+  for (const auto &kv : ge_root_model->GetSubgraphInstanceNameToModel()) {
+    SyncKernelNameFromOpDesc(kv.second);
+  }
+}
+
 struct AicpuTaskArgs {
   aicpu::AicpuParamHead head;
   uint64_t io_addrp[6];
@@ -264,7 +292,6 @@ GeRootModelPtr CreateGeRootModelWithAicoreOp2() {
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, 2048);
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, weight_size);
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_STREAM_NUM, 1);
-  std::cout << ge_model->GetModelTaskDefPtr()->DebugString() << std::endl;
 
   return ge_root_model;
 }
@@ -321,7 +348,6 @@ GeRootModelPtr CreateGeRootModelWithAicpuOp() {
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, 2048);
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, weight_size);
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_STREAM_NUM, 1);
-  std::cout << ge_model->GetModelTaskDefPtr()->DebugString() << std::endl;
 
   return ge_root_model;
 }
@@ -408,7 +434,7 @@ GeRootModelPtr CreateGeRootModelWithTfAicpuOp() {
   gert::GeModelBuilder builder(graph);
   gert::AiCpuTfTaskDefFaker tf_aicpu_task_def_faker;
   gert::AiCpuCCTaskDefFaker aicpu_task_def_faker;
-  auto ge_root_model = builder.AddTaskDef("add1", tf_aicpu_task_def_faker)
+  auto ge_root_model = builder.AddTaskDef("add1", tf_aicpu_task_def_faker.SetNeedMemcpy(false))
                               .AddTaskDef("add2", aicpu_task_def_faker.SetNeedMemcpy(false))
                               .BuildGeRootModel();
   auto &compute_graph = ge_root_model->GetRootGraph();
@@ -544,7 +570,6 @@ GeRootModelPtr CreateGeRootModelWithAicoreOpOfDynamicIo() {
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, 2048);
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, weight_size);
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_STREAM_NUM, 1);
-  std::cout << ge_model->GetModelTaskDefPtr()->DebugString() << std::endl;
 
   return ge_root_model;
 }
@@ -810,6 +835,104 @@ JsonFile ExtractConstantsConfig(const RAIIZipArchive &archive, const std::string
   return JsonFile(reinterpret_cast<const uint8_t *>(constants_config_buf.get()), constants_config_size);
 }
 
+// -----------------------------------------------------------------------
+// Helper: 在现有 AiCore 模型上添加 CMO task_def
+// -----------------------------------------------------------------------
+GeRootModelPtr CreateGeRootModelWithCmoTask(uint32_t cmo_type = 1U,
+                                             uint32_t op_code = 3U) {
+  auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  GE_ASSERT_NOTNULL(ge_root_model);
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  GE_ASSERT_NOTNULL(ge_model);
+  auto *model_task_def = ge_model->GetModelTaskDefPtr().get();
+  GE_ASSERT_NOTNULL(model_task_def);
+  auto *task_def = model_task_def->add_task();
+  task_def->set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CMO));
+  task_def->set_stream_id(0U);
+  auto *cmo = task_def->mutable_cmo_task();
+  cmo->set_cmo_type(cmo_type);
+  cmo->set_logic_id(0);
+  cmo->set_qos(0);
+  cmo->set_part_id(0);
+  cmo->set_pmg(0);
+  cmo->set_op_code(op_code);
+  cmo->set_num_inner(0);
+  cmo->set_num_outer(0);
+  cmo->set_length_inner(0);
+  cmo->set_source_addr(0U);
+  cmo->set_strider_outer(0);
+  cmo->set_strider_inner(0);
+  return ge_root_model;
+}
+
+// -----------------------------------------------------------------------
+// Helper: 在现有 AiCore 模型上添加 Barrier task_def
+// -----------------------------------------------------------------------
+GeRootModelPtr CreateGeRootModelWithBarrierTask(int32_t barrier_count = 1) {
+  auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  GE_ASSERT_NOTNULL(ge_root_model);
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  GE_ASSERT_NOTNULL(ge_model);
+  auto *model_task_def = ge_model->GetModelTaskDefPtr().get();
+  GE_ASSERT_NOTNULL(model_task_def);
+  auto *task_def = model_task_def->add_task();
+  task_def->set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_BARRIER));
+  task_def->set_stream_id(0U);
+  auto *barrier = task_def->mutable_cmo_barrier_task();
+  barrier->set_logic_id_num(static_cast<uint32_t>(barrier_count));
+  for (int32_t i = 0; i < barrier_count; ++i) {
+    auto *info = barrier->add_barrier_info();
+    info->set_cmo_type(static_cast<uint32_t>(i));
+    info->set_logic_id(static_cast<uint32_t>(i));
+  }
+  return ge_root_model;
+}
+
+// -----------------------------------------------------------------------
+// Helper: 在现有 AiCore 模型上添加 CMO_ADDR task_def
+// 空 args_format 会触发 BuildAutoArgsFormat 自动生成
+// -----------------------------------------------------------------------
+GeRootModelPtr CreateGeRootModelWithCmoAddrTask(bool with_explicit_format = false) {
+  auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  GE_ASSERT_NOTNULL(ge_root_model);
+  auto &compute_graph = ge_root_model->GetRootGraph();
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  GE_ASSERT_NOTNULL(ge_model);
+  auto *model_task_def = ge_model->GetModelTaskDefPtr().get();
+  GE_ASSERT_NOTNULL(model_task_def);
+
+  // 为 Add 节点设置 tensor_desc 和 offset/max_size 属性（BuildAutoArgsFormat 需要）
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if ((op_desc != nullptr) && (op_desc->GetType() != DATA) && (op_desc->GetType() != NETOUTPUT)) {
+      GeTensorDesc tensor(GeShape({4, 4, 4, 4}), FORMAT_ND, DT_INT64);
+      TensorUtils::SetSize(tensor, 2048);
+      op_desc->UpdateInputDesc(0, tensor);
+      (void)AttrUtils::SetInt(op_desc, "offset", 512);
+    }
+  }
+
+  auto add_node = compute_graph->FindNode("add1");
+  const int64_t op_index = (add_node != nullptr) ? add_node->GetOpDescBarePtr()->GetId() : 2;
+
+  auto *task_def = model_task_def->add_task();
+  task_def->set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CMO_ADDR));
+  task_def->set_stream_id(0U);
+  auto *cmo_addr = task_def->mutable_cmo_addr_task();
+  cmo_addr->set_op_index(static_cast<uint32_t>(op_index));
+  cmo_addr->set_cmo_op_code(6);  // PREFETCH
+  cmo_addr->set_src(0U);
+  cmo_addr->set_num_inner(0);
+  cmo_addr->set_num_outer(0);
+  cmo_addr->set_length_inner(1024);
+  cmo_addr->set_stride_outer(0);
+  cmo_addr->set_stride_inner(0);
+  if (with_explicit_format) {
+    cmo_addr->set_args_format("{}{.32b}{#.32b64}{i_instance0*}{}");
+  }
+  return ge_root_model;
+}
+
 }  // namespace
 
 class Om2St : public testing::Test {
@@ -840,6 +963,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
   ASSERT_NE(ge_root_model, nullptr);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
   ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
 
@@ -870,6 +994,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithInternalConst) {
   ASSERT_NE(ge_root_model, nullptr);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
   ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
 
@@ -915,6 +1040,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithFileConstMeta) {
   ASSERT_NE(ge_root_model, nullptr);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
   ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
 
@@ -930,6 +1056,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithFileConstMeta) {
       "fake_test/data/model_0/runtime/g1_interface.h",
       "fake_test/data/model_0/runtime/Makefile",
       "fake_test/data/model_0/runtime/libg1_om2.so",
+      "fake_test/data/constants/constant_0",
       "fake_test/data/constants/model_0_constants_config.json",
       "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
       "fake_test/data/model_0/model_meta.json",
@@ -940,7 +1067,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithFileConstMeta) {
 
   const JsonFile constants_json = ExtractConstantsConfig(archive, kZipFileBaseName);
   ASSERT_TRUE(constants_json.IsValid());
-  EXPECT_EQ(constants_json.Raw().at("internal_weight_size"), JsonFile::json(0));
+  EXPECT_EQ(constants_json.Raw().at("internal_weight_size"), JsonFile::json(401408));
   ASSERT_TRUE(constants_json.Raw().contains("consts"));
   const auto &consts = constants_json.Raw().at("consts");
   ASSERT_TRUE(consts.contains("constant_1"));
@@ -954,12 +1081,121 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithFileConstMeta) {
   EXPECT_EQ(consts.at("data2").at("size"), JsonFile::json(200704));
 }
 
+TEST_F(Om2St, SaveOm2Model_Ok_SaveOnlineBufferWithAclgrphSaveModel) {
+  Om2PackageHelper om2_packager;
+  om2_packager.SetSaveMode(false);
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+
+  ModelBufferData model_data;
+  const std::string package_file = PathUtils::Join({test_work_dir, kZipFileBaseName + "_buffer.om2"});
+  SyncKernelNameForAllModels(ge_root_model);
+  ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, package_file, model_data, false), SUCCESS);
+  ASSERT_NE(model_data.data, nullptr);
+  ASSERT_GT(model_data.length, 0U);
+
+  const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + "_saved"});
+  EXPECT_EQ(aclgrphSaveModel(output_file, model_data), SUCCESS);
+  EXPECT_EQ(mmAccess2((output_file + ".om2").c_str(), M_F_OK), EOK);
+  EXPECT_NE(mmAccess2((output_file + ".om").c_str(), M_F_OK), EOK);
+
+  uint32_t model_buf_size = 0;
+  const auto model_buf = GetBinDataFromFile(output_file + ".om2", model_buf_size);
+  RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
+  ASSERT_TRUE(archive.IsGood());
+  const auto file_names = archive.ListFiles();
+  EXPECT_NE(std::find(file_names.begin(), file_names.end(), "g1/manifest.json"), file_names.end());
+}
+
+TEST_F(Om2St, SaveOm2Model_Ok_RelocateExternalWeightsWithAclgrphSaveModel) {
+  const std::string tmp_weight_dir = PathUtils::Join({test_work_dir, "tmp_weight"});
+  const std::string weight_file_name = "weight_combined.bin";
+  const std::string old_weight_path = PathUtils::Join({tmp_weight_dir, weight_file_name});
+  const std::string output_file = PathUtils::Join({test_work_dir, "saved_model"});
+  const std::string new_weight_path = PathUtils::Join({test_work_dir, "weight", weight_file_name});
+
+  WriteBinaryFile(old_weight_path, {1U, 2U, 3U, 4U, 5U});
+
+  ModelBufferData model;
+  {
+    ZipArchiveWriter zip_writer(PathUtils::Join({test_work_dir, "build_model.om2"}));
+    ASSERT_TRUE(zip_writer.IsMemFileOpened());
+    auto consts = JsonFile::json::object();
+    consts["not_object"] = "skip";
+    JsonFile internal_const;
+    internal_const.Set("type", "INTERNAL").Set("file_path", old_weight_path);
+    consts["internal_const"] = internal_const.Raw();
+    JsonFile no_path_const;
+    no_path_const.Set("type", "COMBINED").Set("file_name", "no_path.bin");
+    consts["no_path_const"] = no_path_const.Raw();
+    JsonFile empty_path_const;
+    empty_path_const.Set("type", "COMBINED").Set("file_path", "");
+    consts["empty_path_const"] = empty_path_const.Raw();
+    JsonFile file_const;
+    file_const.Set("index", 0U)
+        .Set("type", "COMBINED")
+        .Set("file_name", "")
+        .Set("file_path", old_weight_path)
+        .Set("offset", 0)
+        .Set("size", 5)
+        .Set("op_name", "file_const");
+    consts["file_const"] = file_const.Raw();
+    JsonFile constants_config;
+    constants_config.Set("internal_weight_size", 0U).Set("consts", consts);
+    const std::string constants_config_str = constants_config.Dump();
+    ASSERT_TRUE(zip_writer.WriteBytes("data/constants/model_0_constants_config.json", constants_config_str.data(),
+                                      constants_config_str.size(), false));
+    const std::string no_consts_config = R"({"internal_weight_size":0})";
+    ASSERT_TRUE(zip_writer.WriteBytes("data/constants/model_1_constants_config.json", no_consts_config.data(),
+                                      no_consts_config.size(), false));
+    const std::string skipped_consts_config = R"({"consts":{"internal":{"type":"INTERNAL"}}})";
+    ASSERT_TRUE(zip_writer.WriteBytes("data/constants/model_2_constants_config.json", skipped_consts_config.data(),
+                                      skipped_consts_config.size(), false));
+    const std::string runtime_entry = "runtime";
+    ASSERT_TRUE(zip_writer.WriteBytes("data/model_0/runtime/libfake.so", runtime_entry.data(), runtime_entry.size(),
+                                      false));
+    const std::string manifest = R"({"archive_version":"1.0","model_num":3})";
+    ASSERT_TRUE(zip_writer.WriteBytes("manifest.json", manifest.data(), manifest.size(), false));
+    ASSERT_TRUE(zip_writer.SaveModelData(model, false));
+  }
+
+  EXPECT_EQ(aclgrphSaveModel(output_file, model), SUCCESS);
+  EXPECT_EQ(mmAccess2((output_file + ".om2").c_str(), M_F_OK), EOK);
+  EXPECT_EQ(mmAccess2(new_weight_path.c_str(), M_F_OK), EOK);
+  EXPECT_NE(mmAccess2(old_weight_path.c_str(), M_F_OK), EOK);
+
+  uint32_t model_buf_size = 0;
+  const auto model_buf = GetBinDataFromFile(output_file + ".om2", model_buf_size);
+  RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
+  ASSERT_TRUE(archive.IsGood());
+  const auto file_names = archive.ListFiles();
+  EXPECT_NE(std::find(file_names.begin(), file_names.end(), "saved_model/data/model_0/runtime/libfake.so"),
+            file_names.end());
+  EXPECT_NE(std::find(file_names.begin(), file_names.end(),
+                      "saved_model/data/constants/model_1_constants_config.json"),
+            file_names.end());
+  EXPECT_NE(std::find(file_names.begin(), file_names.end(),
+                      "saved_model/data/constants/model_2_constants_config.json"),
+            file_names.end());
+  const JsonFile constants_json = ExtractConstantsConfig(archive, "saved_model");
+  ASSERT_TRUE(constants_json.IsValid());
+  const auto &rewritten_consts = constants_json.Raw().at("consts");
+  EXPECT_EQ(rewritten_consts.at("not_object"), JsonFile::json("skip"));
+  EXPECT_TRUE(rewritten_consts.at("internal_const").contains("file_path"));
+  EXPECT_FALSE(rewritten_consts.at("no_path_const").contains("file_path"));
+  EXPECT_EQ(rewritten_consts.at("empty_path_const").at("file_path"), JsonFile::json(""));
+  const auto &file_const_json = constants_json.Raw().at("consts").at("file_const");
+  EXPECT_EQ(file_const_json.at("file_name"), JsonFile::json(weight_file_name));
+  EXPECT_FALSE(file_const_json.contains("file_path"));
+}
+
 TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreOp2) {
   Om2PackageHelper om2_packager;
   const auto ge_root_model = CreateGeRootModelWithAicoreOp2();
   ASSERT_NE(ge_root_model, nullptr);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
   ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
 
@@ -994,6 +1230,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreOpOfDynamicIo) {
   ASSERT_NE(ge_root_model, nullptr);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
   ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
 
@@ -1028,6 +1265,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicpuOp) {
   ASSERT_NE(ge_root_model, nullptr);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
   ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
 
@@ -1061,6 +1299,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCustAicpuOp) {
   ASSERT_NE(ge_root_model, nullptr);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
   ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
 
@@ -1094,6 +1333,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithTfAicpuOp) {
   ASSERT_NE(ge_root_model, nullptr);
   ModelBufferData model_data;
   const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
   ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
 
@@ -1160,11 +1400,13 @@ TEST_F(Om2St, LoadGeneratedOm2_Ok_ExecutorMainFlow) {
   ASSERT_EQ(error_code, SUCCESS);
   ASSERT_NE(executor, nullptr);
 
-  std::vector<ge::Om2TensorDesc> input_desc;
-  std::vector<ge::Om2TensorDesc> output_desc;
+  const std::vector<ge::Om2TensorDesc> *input_desc = nullptr;
+  const std::vector<ge::Om2TensorDesc> *output_desc = nullptr;
   EXPECT_EQ(executor->GetModelDescInfo(input_desc, output_desc), SUCCESS);
-  EXPECT_EQ(input_desc.size(), 2U);
-  EXPECT_EQ(output_desc.size(), 1U);
+  ASSERT_NE(input_desc, nullptr);
+  ASSERT_NE(output_desc, nullptr);
+  EXPECT_EQ(input_desc->size(), 2U);
+  EXPECT_EQ(output_desc->size(), 1U);
 
   std::vector<std::vector<int64_t>> dynamic_batch_info;
   int32_t dynamic_type = -1;
@@ -1221,10 +1463,140 @@ TEST_F(Om2St, LoadGeneratedOm2WithExternalResources_Ok) {
   ASSERT_EQ(error_code, SUCCESS);
   ASSERT_NE(executor, nullptr);
 
-  std::vector<ge::Om2TensorDesc> input_desc;
-  std::vector<ge::Om2TensorDesc> output_desc;
+  const std::vector<ge::Om2TensorDesc> *input_desc = nullptr;
+  const std::vector<ge::Om2TensorDesc> *output_desc = nullptr;
   EXPECT_EQ(executor->GetModelDescInfo(input_desc, output_desc), SUCCESS);
-  EXPECT_EQ(input_desc.size(), 2U);
-  EXPECT_EQ(output_desc.size(), 1U);
+  ASSERT_NE(input_desc, nullptr);
+  ASSERT_NE(output_desc, nullptr);
+  EXPECT_EQ(input_desc->size(), 2U);
+  EXPECT_EQ(output_desc->size(), 1U);
+}
+
+TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCmoTask) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithCmoTask(1U, 3U);
+  ASSERT_NE(ge_root_model, nullptr);
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
+  ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+  ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
+
+  uint32_t model_buf_size = 0;
+  const auto model_buf = GetBinDataFromFile(output_file, model_buf_size);
+  RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
+  ASSERT_TRUE(archive.IsGood());
+  const std::set<std::string> expect_files = {
+      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",
+      "fake_test/data/model_0/runtime/g1_resources.cpp",
+      "fake_test/data/model_0/runtime/g1_args_manager.cpp",
+      "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
+      "fake_test/data/model_0/runtime/g1_interface.h",
+      "fake_test/data/model_0/runtime/Makefile",
+      "fake_test/data/model_0/runtime/libg1_om2.so",
+      "fake_test/data/constants/model_0_constants_config.json",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
+      "fake_test/data/model_0/model_meta.json",
+      "fake_test/data/model_0/debug/op_attr.json",
+      "fake_test/manifest.json",
+  };
+  ExpectOm2ArchiveFiles(archive, expect_files);
+  GELOGI("Om2St: CMO task packaging succeeded.");
+}
+
+TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithBarrierTask) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithBarrierTask(3);
+  ASSERT_NE(ge_root_model, nullptr);
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
+  ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+  ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
+
+  uint32_t model_buf_size = 0;
+  const auto model_buf = GetBinDataFromFile(output_file, model_buf_size);
+  RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
+  ASSERT_TRUE(archive.IsGood());
+  const std::set<std::string> expect_files = {
+      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",
+      "fake_test/data/model_0/runtime/g1_resources.cpp",
+      "fake_test/data/model_0/runtime/g1_args_manager.cpp",
+      "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
+      "fake_test/data/model_0/runtime/g1_interface.h",
+      "fake_test/data/model_0/runtime/Makefile",
+      "fake_test/data/model_0/runtime/libg1_om2.so",
+      "fake_test/data/constants/model_0_constants_config.json",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
+      "fake_test/data/model_0/model_meta.json",
+      "fake_test/data/model_0/debug/op_attr.json",
+      "fake_test/manifest.json",
+  };
+  ExpectOm2ArchiveFiles(archive, expect_files);
+  GELOGI("Om2St: Barrier task packaging succeeded.");
+}
+
+TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCmoAddrTask) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithCmoAddrTask(false);
+  ASSERT_NE(ge_root_model, nullptr);
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
+  ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+  ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
+
+  uint32_t model_buf_size = 0;
+  const auto model_buf = GetBinDataFromFile(output_file, model_buf_size);
+  RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
+  ASSERT_TRUE(archive.IsGood());
+  const std::set<std::string> expect_files = {
+      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",
+      "fake_test/data/model_0/runtime/g1_resources.cpp",
+      "fake_test/data/model_0/runtime/g1_args_manager.cpp",
+      "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
+      "fake_test/data/model_0/runtime/g1_interface.h",
+      "fake_test/data/model_0/runtime/Makefile",
+      "fake_test/data/model_0/runtime/libg1_om2.so",
+      "fake_test/data/constants/model_0_constants_config.json",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
+      "fake_test/data/model_0/model_meta.json",
+      "fake_test/data/model_0/debug/op_attr.json",
+      "fake_test/manifest.json",
+  };
+  ExpectOm2ArchiveFiles(archive, expect_files);
+  GELOGI("Om2St: CMO_ADDR task packaging succeeded (auto format).");
+}
+
+TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCmoAddrTaskExplicitFormat) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithCmoAddrTask(true);
+  ASSERT_NE(ge_root_model, nullptr);
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
+  ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+  ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
+
+  uint32_t model_buf_size = 0;
+  const auto model_buf = GetBinDataFromFile(output_file, model_buf_size);
+  RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
+  ASSERT_TRUE(archive.IsGood());
+  const std::set<std::string> expect_files = {
+      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",
+      "fake_test/data/model_0/runtime/g1_resources.cpp",
+      "fake_test/data/model_0/runtime/g1_args_manager.cpp",
+      "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
+      "fake_test/data/model_0/runtime/g1_interface.h",
+      "fake_test/data/model_0/runtime/Makefile",
+      "fake_test/data/model_0/runtime/libg1_om2.so",
+      "fake_test/data/constants/model_0_constants_config.json",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
+      "fake_test/data/model_0/model_meta.json",
+      "fake_test/data/model_0/debug/op_attr.json",
+      "fake_test/manifest.json",
+  };
+  ExpectOm2ArchiveFiles(archive, expect_files);
+  GELOGI("Om2St: CMO_ADDR task packaging succeeded (explicit format).");
 }
 }  // namespace ge

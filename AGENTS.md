@@ -42,11 +42,6 @@ bash build.sh --cov                 # 启用代码覆盖率
 bash build.sh --output_path=<PATH>  # 设置自定义输出路径
 ```
 
-### 第三方依赖
-```bash
-bash build_third_party.sh
-```
-
 ## 测试
 
 ### DT 测试开发
@@ -80,6 +75,7 @@ rm -rf build_ut/ build_st/ output/ build/ build_out/ cov/ build_cmake_gcov/
 | [`ascend-ir.md`](docs/architecture/modules/graph_metadef/ascend-ir.md) | AscendIR、图结构、算子注册、Anchor、DAG | `base/`、`inc/`（图结构相关） |
 | [`compiler.md`](docs/architecture/modules/compiler/compiler.md) | 编译器、优化pass、融合、引擎分区、算子编译 | `compiler/`（非 memory/split/stream 子目录） |
 | [`runtime.md`](docs/architecture/modules/runtime/runtime.md) | 动态运行执行器、模型加载、模型执行、Hybrid、v2架构 | `runtime/`（整体架构层面） |
+| [`fusion_pattern_pass.md`](docs/architecture/features/fusion_pattern_pass.md) | 融合Pattern Pass、PatternFusionPass、DecomposePass、自定义融合Pass、MeetRequirements、CaptureTensor、Replacement、PatternMatcherConfig | `compiler/graph/fusion/`、`compiler/graph/passes/feature/`、`examples/fusion_pass/` |
 | [`datadump.md`](docs/architecture/features/datadump.md) | dump、溢出、落盘、datadump、异常dump | `common/dump/`、`runtime/*/dump/` |
 | [`external_weight.md`](docs/architecture/features/external_weight.md) | 外置权重、external weight、FileConstant、权重分离、权重落盘 | 仅使用触发词 |
 | [`constant_folding.md`](docs/architecture/features/constant_folding.md) | 常量折叠、constant folding、常量折叠优化、常量表达式求值 | `*constant_folding*` |
@@ -110,7 +106,6 @@ rm -rf build_ut/ build_st/ output/ build/ build_out/ cov/ build_cmake_gcov/
 | [`graph_split.md`](docs/architecture/constraints/graph_split.md) | 图拆分、切图、cluster、动态图拆分、执行器选择 | `compiler/graph/split/` |
 | [`stream_allocator.md`](docs/architecture/constraints/stream_allocator.md) | 流分配、stream、多流、流复用、event同步、流激活 | `compiler/graph/build/stream/` |
 | [`graph_metadef.md`](docs/architecture/constraints/graph_metadef.md) | 图基础结构 | `graph_metadef/` |
-
 
 ## 开发规范
 **gitcode pr/issue/ci 操作**
@@ -145,6 +140,8 @@ rm -rf build_ut/ build_st/ output/ build/ build_out/ cov/ build_cmake_gcov/
 
 ### 代码风格
 - 遵循 Google 开源代码规范
+- if/for/while/do-while语句应使用大括号
+- 使用`GetPeerInDataAnchorsPtr`代替`GetPeerInDataAnchors`, 前者不需要构造智能指针，性能更好．类似的还有`GetNamePtr`和`GetName`等，调用接口优先使用不返回智能指针的接口．
 
 ## 语言
 使用中文回答问题

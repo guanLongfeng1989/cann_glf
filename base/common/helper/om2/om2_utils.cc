@@ -44,7 +44,7 @@ void CloseMemFdFiles(std::vector<MemFdFile> &files) {
 Status CreateMemFdFile(const std::string &name, const std::string &data, MemFdFile &file) {
   file.fd = static_cast<int32_t>(syscall(__NR_memfd_create, name.c_str(), 0));
   GE_ASSERT_TRUE(file.fd >= 0, "[OM2] memfd_create failed for %s", name.c_str());
-  GE_DISMISSABLE_GUARD(memfd_file_cleanup, [&]() { CloseMemFdFile(file); });
+  GE_DISMISSABLE_GUARD(memfd_file_cleanup, [&file]() { CloseMemFdFile(file); });
 
   if (!data.empty()) {
     const auto write_count = mmWrite(file.fd, const_cast<char_t *>(data.data()), data.size());
@@ -210,7 +210,7 @@ Status CompileWithMemFdMakefile(const Om2CodegenArtifact &makefile_artifact, con
 
   const char_t *const use_stub_lib = is_release ? "0" : "1";
   std::ostringstream oss;
-  oss << "make -f " << makefile_file.fd_path << " USE_STUB_LIB=" << use_stub_lib;
+  oss << "make -s -f " << makefile_file.fd_path << " USE_STUB_LIB=" << use_stub_lib;
   const std::string command = oss.str();
   GELOGI("[OM2] Compile generated cpp artifacts to so by Makefile, command: %s", command.c_str());
   GE_CHK_BOOL_RET_STATUS(system(command.c_str()) == 0, FAILED, "[OM2] Failed to compile so artifact: %s",

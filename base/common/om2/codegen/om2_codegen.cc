@@ -13,7 +13,6 @@
 #include <fstream>
 #include <sys/stat.h>
 #include "common/helper/om2/om2_utils.h"
-#include "common/compile_profiling/ge_call_wrapper.h"
 #include "common/om2/codegen/ast/ast_build_context.h"
 #include "common/om2/codegen/ast/ast_context.h"
 #include "common/om2/codegen/om2_codegen_model_builder.h"
@@ -57,7 +56,7 @@ void DumpGeneratedFiles(const Om2CodegenArtifacts &artifacts) {
 }  // namespace
 
 Status Om2Codegen::Om2CodegenAndCompile(const ge::GeModelPtr &ge_model, Om2CodegenArtifacts &artifacts,
-                                        Om2ConstMetas &const_metas) {
+                                        Om2ConstMetas &const_metas) const {
   artifacts.clear();
   const_metas.clear();
   AstContext ast_ctx;

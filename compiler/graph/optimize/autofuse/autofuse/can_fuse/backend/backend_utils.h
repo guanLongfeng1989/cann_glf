@@ -10,14 +10,33 @@
 
 #ifndef AUTOFUSE_CAN_FUSE_BACKEND_BACKEND_UTILS_H_
 #define AUTOFUSE_CAN_FUSE_BACKEND_BACKEND_UTILS_H_
-#include "ge_common/ge_api_types.h"
+#include <cstdint>
+#include <memory>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+#include "ge_common/ge_common_api_types.h"
 #include "graph_metadef/graph/debug/ge_util.h"
 #include "graph/utils/graph_utils.h"
 #include "fusion/autofuse_attrs.h"
 #include "graph/ascendc_ir/utils/asc_graph_utils.h"
+#include "graph/ascendc_ir/ascendc_ir_core/ascendc_ir.h"
 #include "autoschedule/axis_group.h"
 
 namespace ge {
+using af::AutoFuseAttrs;
+using af::GetInterAttrs;
+using af::GetOrCreateAutoFuseAttrs;
+using af::FusionDecider;
+using af::FusionPriority;
+namespace loop {
+using af::loop::FuseType;
+using af::loop::FuseTypeToString;
+using af::loop::StrJoin;
+}
+
 const std::string kLoadType = "Load";
 const std::string kStoreType = "Store";
 const std::string kDataType = "Data";
@@ -645,7 +664,7 @@ class BackendUtils {
 
   static Status MinSwapCount(const std::vector<int64_t> &in_axis, const std::vector<int64_t> &out_axis,
                              int64_t &swap_count, std::vector<std::pair<int64_t, int64_t>> &swaps);
-  static Status MinSwapsToSortDesc(const vector<int64_t>& arr, std::vector<std::pair<int64_t, int64_t>> &swaps);
+  static Status MinSwapsToSortDesc(const std::vector<int64_t>& arr, std::vector<std::pair<int64_t, int64_t>> &swaps);
   static Status ApplySwaps(std::vector<int64_t> &axis, std::vector<ge::Expression> &repeats,
                            std::vector<ge::Expression> &strides, std::vector<int64_t> &sched_axis,
                            const std::vector<std::pair<int64_t, int64_t>> &swaps);

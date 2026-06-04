@@ -22,15 +22,6 @@ namespace {
 constexpr uint64_t kDefaultMemBlockSize = 2UL * 1024UL * 1024UL;
 constexpr uint64_t kTsMemBlockSize = 4UL * 1024UL;
 constexpr uint64_t kMemAlignSize = 512UL;
-
-std::vector<Arg> ConvertToArgs(const std::vector<int64_t> &values) {
-  std::vector<Arg> args;
-  args.reserve(values.size());
-  for (const auto value : values) {
-    args.emplace_back(value);
-  }
-  return args;
-}
 }  // namespace
 
 LoadAndRunFileCodeGenerator::LoadAndRunFileCodeGenerator(AstBuildContext &ast) : Om2ModelClassGeneratorBase(ast) {}
@@ -58,29 +49,18 @@ MethodDef *LoadAndRunFileCodeGenerator::BuildLoadMethod(const Om2CodegenModel &c
   return ast_.DefineMethod("Om2Model", "Load", {}, "aclError", body);
 }
 
-MethodDef *LoadAndRunFileCodeGenerator::BuildGetRtModelHandleMethod() {
+MethodDef *LoadAndRunFileCodeGenerator::BuildGetRtModelHandleMethod() const {
   return ast_.DefineMethod("Om2Model", "GetRtModelHandle", {}, "aclmdlRI", {ast_.Return("model_handle_")});
 }
 
 Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, const Om2CodegenModel &codegen_model,
                                                 const std::vector<TaskCodeBuilderPtr> &task_code_builders) {
   body.push_back(dev_ext_info_mem_ptrs_.Resize(codegen_model.aicpu_task_count));
-  for (const auto &entry : codegen_model.const_inputs) {
-    const auto &tensor_info = entry.tensor_info;
-    const std::string shape_var_name = entry.var_name + "_shape";
-    body.push_back(
-        ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
-    body.push_back(ast_.VarDecl("Om2Tensor", entry.var_name,
-                                ast_.Call("BuildOm2Tensor",
-                                          {constants_[static_cast<int64_t>(entry.const_index)],
-                                           ast_.ULong(tensor_info.size),
-                                           tensor_info.data_type,
-                                           tensor_info.format,
-                                           ast_.Var("std::vector<int64_t>", shape_var_name)})));
-  }
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
-    GE_ASSERT_SUCCESS(task_code_builder->RenderDistribution(body));
+    std::vector<BodyItem> task_body;
+    GE_ASSERT_SUCCESS(task_code_builder->RenderDistribution(task_body));
+    body.push_back(ast_.Block(task_body));
   }
   body.push_back(ChkStatus(AclmdlRIBuildEnd(model_handle_, nullptr)));
   body.push_back(ast_.Return("ACL_SUCCESS"));
@@ -166,7 +146,7 @@ Status LoadAndRunFileCodeGenerator::BuildRunBodyImpl(std::vector<BodyItem> &body
   return SUCCESS;
 }
 
-Status LoadAndRunFileCodeGenerator::BuildCommonHelperFunctions(std::vector<DeclNode *> &items) {
+Status LoadAndRunFileCodeGenerator::BuildCommonHelperFunctions(std::vector<DeclNode *> &items) const {
   auto dev_ptr = ast_.Var("void *&", "dev_ptr");
   auto size = ast_.Var("const size_t", "size");
   auto mem_type = ast_.Var("const uint32_t", "mem_type");
@@ -212,7 +192,7 @@ StructDecl *LoadAndRunFileCodeGenerator::BuildLaunchKernelConfig() const {
       ast_.Field("aclrtEngineType", "engine_type{ACL_RT_ENGINE_TYPE_AIC}"),
       ast_.Field("uint32_t", "block_dim_offset{0U}"),
       ast_.Field("bool", "is_block_task_prefetch{false}"),
-      ast_.Field("bool", "is_data_dump{false}"),
+      ast_.Field("uint8_t", "is_data_dump{0U}"),
       ast_.Field("uint16_t", "time_out{0U}"),
       ast_.Field("uint32_t", "local_memory_size{0U}"),
   });
@@ -239,8 +219,7 @@ FunctionDef *LoadAndRunFileCodeGenerator::BuildAssembleLaunchConfig() const {
                   ast_.StaticCast("uint8_t", launch_config.Attr("is_block_task_prefetch"))),
       ast_.PostInc(actual_cfg_num),
       ast_.Assign(attrs[actual_cfg_num].Attr("id"), "ACL_RT_LAUNCH_KERNEL_ATTR_DATA_DUMP"),
-      ast_.Assign(attrs[actual_cfg_num].Attr("value").Attr("isDataDump"),
-                  ast_.StaticCast("uint8_t", launch_config.Attr("is_data_dump"))),
+      ast_.Assign(attrs[actual_cfg_num].Attr("value").Attr("isDataDump"), launch_config.Attr("is_data_dump")),
       ast_.PostInc(actual_cfg_num),
       ast_.Assign(attrs[actual_cfg_num].Attr("id"), "ACL_RT_LAUNCH_KERNEL_ATTR_DYN_UBUF_SIZE"),
       ast_.Assign(attrs[actual_cfg_num].Attr("value").Attr("dynUBufSize"),

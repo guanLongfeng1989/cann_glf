@@ -1,14 +1,16 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include "exe_graph/runtime/eager_op_execution_context.h"
+#include "exe_graph/runtime/kernel_args.h"
+#include "framework/runtime/args_handler.h"
 #include "graph/utils/op_desc_utils.h"
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "common/checker.h"
@@ -51,7 +53,7 @@ rtStream EagerOpExecutionContext::GetStream() const {
 }
 
 Tensor *EagerOpExecutionContext::MallocOutputTensor(size_t index, const StorageShape &shape,
-                                                    const StorageFormat &format, const ge::DataType dtype) {
+                                                    const StorageFormat &format, ge::DataType dtype) {
   auto additional_start_index = GetAdditionalInputStartIndex();
   GE_ASSERT_TRUE(additional_start_index >= 0);
   auto gert_allocator =
@@ -76,8 +78,11 @@ Tensor *EagerOpExecutionContext::MallocOutputTensor(size_t index, const StorageS
   if (tensor_data.GetAddr() != nullptr && tensor_data.GetSize() > 0) {
     return output_tensor;
   }
-  auto gert_tensor_data = gert_allocator->MallocTensorData(aligned_tensor_size);
-  output_tensor->SetData(std::move(gert_tensor_data.MutableTensorData()));
+  // 外部未申请输出内存, 内部申请并将内存共享给output_tensor
+  auto new_tensor_data = gert_allocator->MallocTensorDataFromL1(aligned_tensor_size);
+  GE_ASSERT_TRUE((new_tensor_data.GetAddr() != nullptr) && (new_tensor_data.GetSize() > 0U),
+                 "Malloc output tensor data failed, size: %zu", aligned_tensor_size);
+  GE_ASSERT_SUCCESS(output_tensor->MutableTensorData().ShareFrom(new_tensor_data));
   return output_tensor;
 }
 
@@ -109,8 +114,9 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
   GE_ASSERT_NOTNULL(gert_allocator);
 
   auto additional_output_start = GetAdditionalOutputStartIndex();
-  auto memory_vec =
-      GetOutputPointer<std::vector<GertMemBlock *>>(additional_output_start + static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
+  GE_ASSERT_TRUE(additional_output_start >= 0);
+  auto memory_vec = GetOutputPointer<std::vector<GertMemBlock *>>(
+      static_cast<size_t>(additional_output_start) + static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
   GE_ASSERT_NOTNULL(memory_vec);
 
   size_t aligned_size = size;
@@ -119,6 +125,17 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
   GE_ASSERT_NOTNULL(mem_block);
   (void)memory_vec->emplace_back(mem_block);
   return mem_block->GetAddr();
+}
+
+const KernelArgs* EagerOpExecutionContext::MallocReadOnlyDevArgs(void *host_args, size_t args_size) const {
+  auto additional_start_index = GetAdditionalInputStartIndex();
+  GE_ASSERT_TRUE(additional_start_index >= 0);
+
+  auto *handler = GetInputValue<ArgsHandler *>(
+      additional_start_index + static_cast<int64_t>(AdditionalInputIndex::kArgsHandler));
+  GE_ASSERT_NOTNULL(handler);
+
+  return handler->MallocReadOnlyDevArgs(host_args, args_size);
 }
 
 }  // namespace gert

@@ -26,12 +26,16 @@ add_subdirectory(graph)
 add_subdirectory(exe_graph)
 add_subdirectory(register)
 if (ENABLE_METADEF_UT OR ENABLE_METADEF_ST OR ENABLE_BENCHMARK)
-    find_package(benchmark CONFIG REQUIRED)
+    add_cann_third_party(benchmark)
     add_subdirectory(tests)
 endif()
 
-install(TARGETS lowering graph graph_base register metadef_headers
-        aihac_ir aihac_ir_register aihac_symbolizer
+set(_metadef_install_targets lowering graph graph_base register aihac_symbolizer)
+get_target_property(_mh_imported_install metadef_headers IMPORTED)
+if(NOT _mh_imported_install)
+    list(APPEND _metadef_install_targets metadef_headers)
+endif()
+install(TARGETS ${_metadef_install_targets}
     EXPORT graph_metadef-targets
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR} ${INSTALL_OPTIONAL}
     ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR} ${INSTALL_OPTIONAL}
@@ -105,8 +109,6 @@ if (ENABLE_OPEN_SRC)
                     graph
                     graph_base
                     register
-                    aihac_ir
-                    aihac_ir_register
                     aihac_symbolizer
         LIBRARY DESTINATION ${ARCH_LINX_PATH}/lib64 ${INSTALL_OPTIONAL} COMPONENT packages EXCLUDE_FROM_ALL
         ARCHIVE DESTINATION ${ARCH_LINX_PATH}/lib64 ${INSTALL_OPTIONAL} COMPONENT packages EXCLUDE_FROM_ALL

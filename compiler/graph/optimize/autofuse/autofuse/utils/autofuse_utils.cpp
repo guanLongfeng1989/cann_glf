@@ -23,7 +23,7 @@
 #include "can_fuse/backend/backend_utils.h"
 #include "graph/detail/model_serialize_imp.h"
 #include "attribute_group/attr_group_shape_env.h"
-#include "graph/attribute_group/attr_group_symbolic_desc.h"
+#include "attribute_group/attr_group_symbolic_desc.h"
 #include "graph/utils/type_utils.h"
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "mmpa/mmpa_api.h"
@@ -840,7 +840,7 @@ graphStatus AutofuseUtils::GetListIntFromInput(const NodePtr &node, std::vector<
   const auto op = ge::OpDescUtils::CreateOperatorFromNode(node);
   ge::Tensor val_tensor;
   if (op.GetInputConstData(input.c_str(), val_tensor) != ge::SUCCESS) {
-    GELOGI("Force skip lowering node %s %s as failed to get tensor", node->GetNamePtr(), node->GetTypePtr());
+    GELOGI("Skip lowering node %s %s due to tensor unavailable", node->GetNamePtr(), node->GetTypePtr());
     return GRAPH_FAILED;
   }
   const auto dims = val_tensor.GetTensorDesc().GetShape().GetDims();

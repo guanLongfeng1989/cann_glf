@@ -16,7 +16,7 @@
 #include "common/debug/log.h"
 #include "common/debug/memory_dumper.h"
 #include "common/ge_inner_error_codes.h"
-#include "common/types.h"
+#include "common/framework_types_internal.h"
 #include "graph/passes/standard_optimize/constant_folding/dimension_compute_pass.h"
 #include "graph/types.h"
 #include "graph/utils/attr_utils.h"
@@ -33,7 +33,7 @@ class UtestGraphPassesFoldingKernelShapeKernel : public testing::Test {
  protected:
   void SetUp() { init(); }
 
-  void TearDown() { destory(); }
+  void TearDown() { destroy(); }
 
  private:
   void init() {
@@ -44,7 +44,7 @@ class UtestGraphPassesFoldingKernelShapeKernel : public testing::Test {
     kernel_ = KernelFactory::Instance().Create(SHAPE);
   }
 
-  void destory() {
+  void destroy() {
     delete pass_;
     pass_ = NULL;
   }

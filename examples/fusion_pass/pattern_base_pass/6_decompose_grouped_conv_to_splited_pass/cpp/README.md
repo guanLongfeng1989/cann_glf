@@ -5,12 +5,10 @@
 本样例为拆分分组卷积的自定义 pass 样例，
 提供在线推理与 atc 工具离线编译模型两种方式演示框架如何调用自定义 pass 完成图优化。
 本样例使用 eager style api 和融合接口实现。
-对应的 Python V1 对照版见 [../python/README.md](../python/README.md)。
 
 ## 目录结构
 
 ```
-cpp/
 ├── README.md                                            // C++ 样例说明
 ├── src
 │   ├──decompose_grouped_conv_to_splited_pass.cpp        // pass 实现文件
@@ -20,10 +18,6 @@ cpp/
 |   ├──torch_forward.py                                  // torch 脚本用于在线推理
 ├── gen_es_api
 |   ├──CMakeLists.txt                                    // 生成 eager style api 的编译脚本
-../python
-├── README.md                                            // Python V1 对照版说明
-├── src
-│   ├──test_python_decompose_pass.py                     // Python V1 decompose pass sample
 ```
 
 ## 环境要求
@@ -38,7 +32,7 @@ cpp/
 2. 定义构造函数，使用传入的算子类型初始化基类，传入的算子类型会被该 pass 捕获。
 3. 重写父类 `DecomposePass` 中的 2 个函数：
    - `MeetRequirements` 对模板匹配到的拓扑进行筛选。
-   - `Replacement` 定义替换部分。其中 `InferShape` 进行 shape 推导，`CheckNodeSupportOnAicore` 判断 ai core 是否支持替换节点。
+   - `Replacement` 定义替换部分，并调用 `InferShape` 完成替换子图的 shape 推导。
 4. 注册 `DecomposeGroupedConvToSplitedPass` 为自定义 decompose pass，构造函数中算子类型传入 `"Conv2D"`，执行阶段为 AfterInferShape。
 
 ## 程序编译
@@ -69,16 +63,13 @@ cpp/
 
      > 禁止链接软件包中的其他 so，否则后续升级可能会导致兼容性问题。
 
-3. 执行如下命令生成 eager style api。
-
-   依次执行：
+3. 依次执行：
 
    ```
    mkdir build && cd build
    cmake ..
    ```
 
-   执行后，在 `build` 目录下产生的 `es_all_build/generated_code` 目录中包含 es 构图 api 的头文件及源码。
 
 4. 执行 `make` 命令编译自定义 pass so，成功编译后通过 `make install` 将动态库文件 `libdecompose_grouped_conv_to_splited_pass.so` 安装到自定义融合 pass 目录下。
    可以在 `make` 后增加可选参数 `-j$(nproc)` 用于并行执行构建任务，`$(nproc)` 动态获取 CPU 核心数。

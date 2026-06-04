@@ -55,6 +55,7 @@ typedef struct aclAippExtendInfo aclAippExtendInfo;
 typedef struct aclmdlConfigHandle aclmdlConfigHandle;
 typedef struct aclmdlExecConfigHandle aclmdlExecConfigHandle;
 typedef struct aclmdlBundleQueryInfo aclmdlBundleQueryInfo;
+typedef void* aclmdlModel;
 
 typedef enum {
     ACL_YUV420SP_U8 = 1,
@@ -103,8 +104,19 @@ typedef enum {
     ACL_MDL_MEM_MALLOC_POLICY_SIZET,
     ACL_MDL_FIFO_PTR, /**< pointer to fifo memory of model with shallow copy */
     ACL_MDL_FIFO_SIZET,
-    ACL_MDL_WITHOUT_GRAPH_INT32
+    ACL_MDL_WITHOUT_GRAPH_INT32,
+    ACL_NPU_PERF_MODE,
+    ACL_MDL_RESERVED = 0xFFFF
 } aclmdlConfigAttr;
+
+typedef enum {
+    ACL_MDL_ATTR_PRIORITY_INT32 = 0
+} aclmdlAttr;
+
+typedef union {
+    uint32_t mdlPriority; /**< model priority, smaller value indicates higher priority, default is 0 */
+    uint32_t reserved[8]; /**< reserved for future extension */
+} aclmdlAttrValue_t;
 
 typedef enum {
     ACL_MDL_STREAM_SYNC_TIMEOUT = 0,
@@ -114,7 +126,9 @@ typedef enum {
     ACL_MDL_MPAIMID_SIZET, /**< param reserved */
     ACL_MDL_AICQOS_SIZET, /**< param reserved */
     ACL_MDL_AICOST_SIZET, /**< param reserved */
-    ACL_MDL_MEC_TIMETHR_SIZET /**< param reserved */
+    ACL_MDL_MEC_TIMETHR_SIZET, /**< param reserved */
+    ACL_MDL_EXEC_PRIORITY_INT32,
+    ACL_MDL_NPU_PERF_MODE
 } aclmdlExecConfigAttr;
 
 typedef enum {
@@ -886,6 +900,32 @@ ACL_FUNC_VISIBILITY aclError aclmdlUnload(uint32_t modelId);
 
 /**
  * @ingroup AscendCL
+ * @brief Set model attribute by model id
+ *
+ * @param modelId [IN]     model id
+ * @param attr [IN]        model attribute to set
+ * @param attrValue [IN]   pointer to attribute value
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclmdlSetAttribute(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue);
+
+/**
+ * @ingroup AscendCL
+ * @brief Get model attribute by model id
+ *
+ * @param modelId [IN]     model id
+ * @param attr [IN]        model attribute to get
+ * @param attrValue [OUT]  pointer to attribute value
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclmdlGetAttribute(uint32_t modelId, aclmdlAttr attr, aclmdlAttrValue_t *attrValue);
+
+/**
+ * @ingroup AscendCL
  * @brief Get the weight memory size and working memory size
  * required for model execution according to the model file
  *
@@ -1083,7 +1123,7 @@ ACL_FUNC_VISIBILITY const char *aclmdlGetOpAttr(aclmdlDesc *modelDesc, const cha
  * @brief get input name by index
  *
  * @param modelDesc [IN]  model description
- * @param index [IN]      intput tensor index
+ * @param index [IN]      input tensor index
  *
  * @retval input tensor name,the same life cycle with modelDesc
  */
@@ -1105,7 +1145,7 @@ ACL_FUNC_VISIBILITY const char *aclmdlGetOutputNameByIndex(const aclmdlDesc *mod
  * @brief get input format by index
  *
  * @param modelDesc [IN]  model description
- * @param index [IN]      intput tensor index
+ * @param index [IN]      input tensor index
  *
  * @retval input tensor format
  */
@@ -1127,7 +1167,7 @@ ACL_FUNC_VISIBILITY aclFormat aclmdlGetOutputFormat(const aclmdlDesc *modelDesc,
  * @brief get input data type by index
  *
  * @param modelDesc [IN]  model description
- * @param index [IN]  intput tensor index
+ * @param index [IN]  input tensor index
  *
  * @retval input tensor data type
  */
@@ -1149,8 +1189,8 @@ ACL_FUNC_VISIBILITY aclDataType aclmdlGetOutputDataType(const aclmdlDesc *modelD
  * @brief get input tensor index by name
  *
  * @param modelDesc [IN]  model description
- * @param name [IN]    intput tensor name
- * @param index [OUT]  intput tensor index
+ * @param name [IN]    input tensor name
+ * @param index [OUT]  input tensor index
  *
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
@@ -1691,6 +1731,17 @@ ACL_FUNC_VISIBILITY const char *aclmdlGetTensorRealName(const aclmdlDesc *modelD
  * @retval ACL_ERROR_INVALID_FILE Failure
  */
 ACL_FUNC_VISIBILITY aclError aclRecoverAllHcclTasks(int32_t deviceId);
+
+/**
+ * @ingroup AscendCL
+ * @brief load model from compiled models
+ * @param  model [IN]  compiled model
+ * @param  handle [IN]  config handle
+ * @param  modelId [IN]  model id
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval otherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclmdlLoadFromModel(const aclmdlModel *model, const aclmdlConfigHandle *handle, uint32_t *modelId);
 
 #ifdef __cplusplus
 }

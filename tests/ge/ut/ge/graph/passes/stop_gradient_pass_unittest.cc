@@ -16,7 +16,7 @@
 
 #include "common/debug/log.h"
 #include "common/debug/memory_dumper.h"
-#include "common/types.h"
+#include "common/framework_types_internal.h"
 #include "graph/operator_reg.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "graph/debug/ge_attr_define.h"
@@ -61,7 +61,7 @@ class UtestGraphPassesStopGradientPass : public testing::Test {
  protected:
   void SetUp() { init(); }
 
-  void TearDown() { destory(); }
+  void TearDown() { destroy(); }
 
  private:
   void init() {
@@ -73,7 +73,7 @@ class UtestGraphPassesStopGradientPass : public testing::Test {
     kernel_ = KernelFactory::Instance().Create(STOPGRADIENT);
   }
 
-  void destory() {
+  void destroy() {
     delete pass_;
     pass_ = NULL;
   }

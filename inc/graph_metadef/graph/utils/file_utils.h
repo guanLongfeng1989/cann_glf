@@ -15,7 +15,7 @@
 #include <string>
 #include "graph/types.h"
 #include "graph/ge_error_codes.h"
-#include "ge_common/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "mmpa/mmpa_api.h"
 
 namespace ge {
@@ -97,7 +97,7 @@ graphStatus GetBinFromFile(const std::string &path, char_t *buffer, size_t &data
 /**
  * @ingroup domi_common
  * @brief  Write binary to file
- * @param [in] fd  file desciption.
+ * @param [in] fd  file description.
  * @param [in] data char[] used to write to file
  * @param [in] data_len store write size
  * @return graphStatus GRAPH_SUCCESS: success, OTHERS: fail.

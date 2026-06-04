@@ -21,6 +21,7 @@
 
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "ge/fusion/pattern.h"
+#include "ge/fusion/infer_shape_util.h"
 
 #include "common/topo_checker.h"
 #include "register/custom_pass_context_impl.h"
@@ -30,6 +31,80 @@
 namespace ge {
 namespace fusion {
 using namespace ge::es;
+namespace {
+// Pattern: data -> transdata（多个用例共用的最小匹配图）
+PatternUniqPtr BuildSingleTransDataPattern() {
+  auto pattern_graph = ge::es::EsGraphBuilder("pattern");
+  auto esb_graph = pattern_graph.GetCGraphBuilder();
+  auto data = EsCreateGraphInput(esb_graph, 0);
+  auto transdata = EsTransData(data, "0", "29", 0, 0, 0);
+  esb_graph->SetGraphOutput(transdata, 0);
+  return std::make_unique<Pattern>(std::move(*pattern_graph.BuildAndReset()));
+}
+
+// Replacement: data -> relu，所有节点挂 input shape 透传到 output 的 stub infer func。
+GraphUniqPtr BuildReluReplacementWithStubInfer() {
+  auto replace_graph_builder = ge::es::EsGraphBuilder("replacement");
+  auto esb_graph = replace_graph_builder.GetCGraphBuilder();
+  auto data = EsCreateGraphInput(esb_graph, 0);
+  auto relu = EsRelu(data);
+  esb_graph->SetGraphOutput(relu, 0);
+  auto replacement_graph = replace_graph_builder.BuildAndReset();
+  const auto stub_infer_func = [](Operator &op) {
+    auto out_desc = op.GetOutputDesc(0);
+    out_desc.SetShape(op.GetInputDesc(0).GetShape());
+    op.UpdateOutputDesc((int) 0, out_desc);
+    return GRAPH_SUCCESS;
+  };
+  for (const auto &node : GraphUtilsEx::GetComputeGraph(*replacement_graph)->GetDirectNode()) {
+    node->GetOpDesc()->AddInferFunc(stub_infer_func);
+  }
+  return replacement_graph;
+}
+
+// 校验融合后图的拓扑：DynamicRNNV3 / x_reshape / y_reshape 的连接关系，以及每个 Relu 的
+// 数据 dump 属性；定位到 transdata_4 对应的 Relu 时再比对 input/output shape。
+// 返回 true 表示找到了 transdata_4 对应的 Relu 节点。
+bool VerifyReplacedTopologyAndShape(const ComputeGraphPtr &graph) {
+  bool found_transdata_4 = false;
+  for (const auto &node : graph->GetDirectNode()) {
+    if (node->GetType() == "DynamicRNNV3") {
+      auto checker = gert::NodeTopoChecker(node);
+      EXPECT_EQ(checker.StrictConnectFrom({{"Relu"}, {CONSTANT}, {CONSTANT}, {"Relu"}, {"Relu"}, {CONSTANT}}),
+                "success");
+      EXPECT_EQ(checker.StrictConnectTo(0, {{"Relu"}}), "success");
+      EXPECT_EQ(checker.StrictConnectTo(1, {{"Relu"}}), "success");
+      EXPECT_EQ(checker.StrictConnectTo(2, {{"Relu"}}), "success");
+    } else if (node->GetName() == "x_reshape") {
+      EXPECT_EQ(gert::NodeTopoChecker(node).StrictConnectTo(0, {{"Relu"}}), "success");
+    } else if (node->GetName() == "y_reshape") {
+      EXPECT_EQ(gert::NodeTopoChecker(node).StrictConnectFrom({{"Relu"}, {CONSTANT}}), "success");
+    } else if (node->GetType() == "Relu") {
+      std::vector<std::string> origin_types;
+      EXPECT_TRUE(ge::AttrUtils::GetListStr(node->GetOpDesc(), ATTR_NAME_DATA_DUMP_ORIGIN_OP_TYPES, origin_types));
+      EXPECT_EQ(origin_types.size(), 1U);
+      EXPECT_STREQ(origin_types[0].c_str(), TRANSDATA);
+
+      std::vector<std::string> origin_op_names;
+      ge::AttrUtils::GetListStr(node->GetOpDesc(), ATTR_NAME_DATA_DUMP_ORIGIN_OP_NAMES, origin_op_names);
+      if (!origin_op_names.empty() && origin_op_names[0] == "transdata_4") {
+        found_transdata_4 = true;
+        const std::vector<int64_t> expect_shape = {1, -1, 256};
+        const auto in_shape = node->GetOpDesc()->GetInputDesc(0).GetShape();
+        const auto out_shape = node->GetOpDesc()->GetOutputDesc(0).GetShape();
+        EXPECT_EQ(in_shape.GetDimNum(), expect_shape.size());
+        EXPECT_EQ(out_shape.GetDimNum(), expect_shape.size());
+        for (size_t i = 0u; i < expect_shape.size(); ++i) {
+          EXPECT_EQ(in_shape.GetDim(i), expect_shape[i]);
+          EXPECT_EQ(out_shape.GetDim(i), expect_shape[i]);
+        }
+      }
+    }
+  }
+  return found_transdata_4;
+}
+} // namespace
+
 class UtestPatternFusionPass : public testing::Test {
  public:
   static void SetUpTestSuite() {}
@@ -109,52 +184,17 @@ TEST_F(UtestPatternFusionPass, SingleNode_1Input_1Output) {
 }
 
 TEST_F(UtestPatternFusionPass, SingleNode_1Input_1Output_AfterInfershape) {
-  // define pass
   class TransDataToReluPass : public PatternFusionPass {
    protected:
     std::vector<PatternUniqPtr> Patterns() override {
       std::vector<PatternUniqPtr> patterns;
-      auto pattern_graph = ge::es::EsGraphBuilder("pattern");
-      auto esb_graph = pattern_graph.GetCGraphBuilder();
-      auto data = EsCreateGraphInput(esb_graph, 0);
-      auto transdata = EsTransData(data, "0", "29", 0, 0, 0);
-      esb_graph->SetGraphOutput(transdata, 0);
-      auto pattern = std::make_unique<Pattern>(std::move(*pattern_graph.BuildAndReset()));
-      patterns.emplace_back(std::move(pattern));
+      patterns.emplace_back(BuildSingleTransDataPattern());
       return patterns;
     }
     std::unique_ptr<Graph> Replacement(const unique_ptr<MatchResult> &match_result) override {
-      auto replace_graph_builder = ge::es::EsGraphBuilder("replacement");
-      auto esb_graph = replace_graph_builder.GetCGraphBuilder();
-      auto data = EsCreateGraphInput(esb_graph, 0);
-      auto relu = EsRelu(data);
-      esb_graph->SetGraphOutput(relu, 0);
-      auto repalcement_graph = replace_graph_builder.BuildAndReset();
-      // mock infer func
-      const auto stub_infer_func = [](Operator &op) {
-        auto input_shape = op.GetInputDesc(0).GetShape();
-        auto output_desc = op.GetOutputDesc(0);
-        output_desc.SetShape(input_shape);
-        op.UpdateOutputDesc((int)0, output_desc);
-        return GRAPH_SUCCESS;
-      };
-      for (const auto &node : GraphUtilsEx::GetComputeGraph(*repalcement_graph)->GetDirectNode()) {
-        node->GetOpDesc()->AddInferFunc(stub_infer_func);
-      }
-
-      std::vector<SubgraphInput> subgraph_inputs;
-      match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
-      std::vector<ge::Shape> input_shapes;
-      for (const auto &subgraph_input : subgraph_inputs) {
-        auto boundary_input = subgraph_input.GetAllInputs();
-
-        auto node_output = boundary_input.at(0);
-        TensorDesc tensor_desc;
-        node_output.node.GetOutputDesc(node_output.index, tensor_desc);
-        input_shapes.emplace_back(tensor_desc.GetShape());
-      }
-      GE_ASSERT_SUCCESS(GeUtils::InferShape(*repalcement_graph, input_shapes));
-      return repalcement_graph;
+      auto replacement_graph = BuildReluReplacementWithStubInfer();
+      GE_ASSERT_SUCCESS(InferShapeUtil::InferShape(*replacement_graph, *match_result));
+      return replacement_graph;
     }
   };
 
@@ -165,55 +205,7 @@ TEST_F(UtestPatternFusionPass, SingleNode_1Input_1Output_AfterInfershape) {
   EXPECT_EQ(transdata_2_relu_pass.Run(target_graph, context), SUCCESS);
 
   GraphUtils::DumpGEGraphToOnnx(*target_compute_graph, "after_replace");
-  bool find_transdata_4 = false;
-  for (const auto &node : target_compute_graph->GetDirectNode()) {
-    if (node->GetType() == "DynamicRNNV3") {
-      auto checker = gert::NodeTopoChecker(node);
-      EXPECT_EQ(checker.StrictConnectFrom({{"Relu"}, {CONSTANT}, {CONSTANT}, {"Relu"}, {"Relu"}, {CONSTANT}}),
-                "success");
-      EXPECT_EQ(checker.StrictConnectTo(0, {{"Relu"}}), "success");
-      EXPECT_EQ(checker.StrictConnectTo(1, {{"Relu"}}), "success");
-      EXPECT_EQ(checker.StrictConnectTo(2, {{"Relu"}}), "success");
-    }
-    if (node->GetName() == "x_reshape") {
-      auto checker = gert::NodeTopoChecker(node);
-      EXPECT_EQ(checker.StrictConnectTo(0, {{"Relu"}}), "success");
-    }
-    if (node->GetName() == "y_reshape") {
-      auto checker = gert::NodeTopoChecker(node);
-      EXPECT_EQ(checker.StrictConnectFrom({{"Relu"}, {CONSTANT}}), "success");
-    }
-
-    if (node->GetType() == "Relu") {
-      // check attr
-      std::vector<std::string> origin_types;
-      const bool has_origin_op_attr =
-          ge::AttrUtils::GetListStr(node->GetOpDesc(), ATTR_NAME_DATA_DUMP_ORIGIN_OP_TYPES, origin_types);
-      EXPECT_TRUE(has_origin_op_attr);
-      EXPECT_TRUE(origin_types.size() == 1);
-      EXPECT_STREQ(origin_types[0].c_str(), TRANSDATA);
-
-      std::vector<std::string> origin_op_names;
-      ge::AttrUtils::GetListStr(node->GetOpDesc(), ATTR_NAME_DATA_DUMP_ORIGIN_OP_NAMES, origin_op_names);
-
-      if (origin_op_names[0] == "transdata_4") {
-        std::vector<int64_t> expect_shape = {1, -1, 256};
-        find_transdata_4 = true;
-        // check shape
-        const auto input_shape = node->GetOpDesc()->GetInputDesc(0).GetShape();
-        EXPECT_EQ(input_shape.GetDimNum(), expect_shape.size());
-        for (size_t i = 0u; i < expect_shape.size(); ++i) {
-          EXPECT_EQ(input_shape.GetDim(i), expect_shape[i]);
-        }
-        const auto output_shape = node->GetOpDesc()->GetOutputDesc(0).GetShape();
-        EXPECT_EQ(output_shape.GetDimNum(), expect_shape.size());
-        for (size_t i = 0u; i < expect_shape.size(); ++i) {
-          EXPECT_EQ(output_shape.GetDim(i), expect_shape[i]);
-        }
-      }
-    }
-  }
-  EXPECT_TRUE(find_transdata_4);
+  EXPECT_TRUE(VerifyReplacedTopologyAndShape(target_compute_graph));
 }
 
 TEST_F(UtestPatternFusionPass, NotMeetRequirement) {
@@ -644,6 +636,67 @@ TEST_F(UtestPatternFusionPass, ReplceTarget_AutoUpdateTarget) {
   ASSERT_NE(sub, nullptr);
   ASSERT_EQ(sub->GetOutControlNodes().size(), 1U);
   ASSERT_EQ(sub->GetOutControlNodes().at(0)->GetOutControlNodes().at(0)->GetType(), NETOUTPUT);
+}
+// DEBUG 级别下的兜底判环（pattern_fusion_run.cc:87-88）：一次成功的融合使 is_changed=true，
+// 而图里已存在前置 WillCauseCycleIfFuse 局部判环漏掉的环（这里人为在与融合无关的区域注入
+// 一条反向控制边构造环），TopologicalSorting 失败，guard 命中 GELOGE 并返回 FAILED。
+TEST_F(UtestPatternFusionPass, CycleGuard_DebugLevel_DetectsCyclicGraph) {
+  // 打开 DEBUG 级别，使 IsLogEnable(GE_MODULE_NAME, DLOG_DEBUG) 为真。
+  // 用 RAII 保证无论用例是否中途 ASSERT 失败都会复位，避免 DEBUG 级别泄漏到同一二进制内的
+  // 其它用例（否则会误触它们的 cycle guard 造成连锁失败）。
+  dlog_setlevel(GE_MODULE_NAME, DLOG_DEBUG, 1);
+  struct DlogLevelGuard {
+    ~DlogLevelGuard() { dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0); }
+  } dlog_level_guard;
+
+  class TransDataToReluPass : public PatternFusionPass {
+   protected:
+    std::vector<PatternUniqPtr> Patterns() override {
+      std::vector<PatternUniqPtr> patterns;
+      auto pattern_graph = ge::es::EsGraphBuilder("pattern");
+      auto esb_graph = pattern_graph.GetCGraphBuilder();
+      auto data = EsCreateGraphInput(esb_graph, 0);
+      auto transdata = EsTransData(data, "0", "29", 0, 0, 0);
+      esb_graph->SetGraphOutput(transdata, 0);
+      auto pattern = std::make_unique<Pattern>(std::move(*pattern_graph.BuildAndReset()));
+      patterns.emplace_back(std::move(pattern));
+      return patterns;
+    }
+    std::unique_ptr<Graph> Replacement(const unique_ptr<MatchResult> &match_result) override {
+      auto replace_graph = ge::es::EsGraphBuilder("replacement");
+      auto esb_graph = replace_graph.GetCGraphBuilder();
+      auto data = EsCreateGraphInput(esb_graph, 0);
+      auto relu = EsRelu(data);
+      esb_graph->SetGraphOutput(relu, 0);
+      return replace_graph.BuildAndReset();
+    }
+  };
+
+  auto target_compute_graph = gert::ShareGraph::LstmpGraph();
+  // 在与 transdata 融合路径无关的两个节点之间人为构造一对互相指向的控制边，制造全图环。
+  // WillCauseCycleIfFuse 只对融合节点集合做局部判环，不会发现这个环。
+  NodePtr drnn = nullptr;
+  NodePtr net_output = nullptr;
+  for (const auto &node : target_compute_graph->GetDirectNode()) {
+    if (node->GetType() == "DynamicRNNV3") {
+      drnn = node;
+    }
+    if (node->GetType() == NETOUTPUT) {
+      net_output = node;
+    }
+  }
+  ASSERT_NE(drnn, nullptr);
+  ASSERT_NE(net_output, nullptr);
+  // net_output -> drnn 的反向控制边，与已有 drnn -> ... -> net_output 形成环。
+  (void)GraphUtils::AddEdge(net_output->GetOutControlAnchor(), drnn->GetInControlAnchor());
+  ASSERT_NE(target_compute_graph->TopologicalSorting(), GRAPH_SUCCESS);
+
+  auto target_graph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(target_compute_graph);
+  TransDataToReluPass transdata_2_relu_pass;
+  CustomPassContext context;
+  // 融合成功(is_changed) + DEBUG + 全图有环 => 命中 cycle guard，返回 FAILED。
+  auto ret = transdata_2_relu_pass.Run(target_graph, context);
+  EXPECT_EQ(ret, FAILED);
 }
 }  // namespace fusion
 }  // namespace ge

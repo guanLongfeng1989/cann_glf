@@ -13,7 +13,7 @@
 #include "graph/partition/dynamic_shape_partition.h"
 #include "compute_graph.h"
 #include "graph/normal_graph/compute_graph_impl.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "utils/graph_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/graph_utils_ex.h"
@@ -28,6 +28,7 @@
 #include "register/optimization_option_registry.h"
 #include "faker/space_registry_faker.h"
 #include "graph/ir_definitions_recover.h"
+#include "depends/ascendcl/src/ascendcl_stub.h"
 #include "graph/ge_local_context.h"
 #include "graph/ge_context.h"
 #include "common/share_graph.h"
@@ -814,7 +815,7 @@ TEST_F(UtestDynamicShapePartition, merge_control_flow_group) {
   EXPECT_EQ(graph->impl_->sub_graph_.size(), 0);
   DynamicShapePartitioner partitioner(graph);
   EXPECT_EQ(partitioner.Partition(), SUCCESS);
-  EXPECT_EQ(graph->impl_->sub_graph_.size(), 3);   // input  less1  uknown
+  EXPECT_EQ(graph->impl_->sub_graph_.size(), 3);   // input  less1  unknown
 }
 
 TEST_F(UtestDynamicShapePartition, mark_unknown_shape_nodes) {
@@ -872,10 +873,15 @@ TEST_F(UtestDynamicShapePartition, mark_unknown_shape_nodes) {
   std::map<std::string, std::string> options;
   options.insert(std::pair<std::string, std::string>(ge::TILING_SCHEDULE_OPTIMIZE, "1"));
   context.SetGlobalOption(options);
-  for (int i = 0; i < 3; ++i) { // tiling depend node is 3
-    RTS_STUB_RETURN_VALUE(rtGetDeviceCapability, rtError_t, RT_ERROR_NONE);
-    RTS_STUB_OUTBOUND_VALUE(rtGetDeviceCapability, int32_t, value, RT_DEV_CAP_SUPPORT);
-  }
+  class MockAclRuntime : public ge::AclRuntimeStub {
+   public:
+    aclError aclrtGetDeviceCapability(int32_t deviceId, aclrtDevFeatureType devFeatureType, int32_t *value) override {
+      *value = ACL_DEV_FEATURE_SUPPORT;
+      return ACL_SUCCESS;
+    }
+  };
+  auto mock_runtime = std::make_shared<MockAclRuntime>();
+  ge::AclRuntimeStub::SetInstance(mock_runtime);
   DynamicShapePartitioner partitioner(graph);
   EXPECT_EQ(partitioner.MarkUnknownShapeNodes(), SUCCESS);
   EXPECT_EQ(partitioner.unknown_shape_nodes_.size(), 4);
@@ -1166,7 +1172,7 @@ TEST_F(UtestDynamicShapePartition, merge_small_known_shape_to_unknown_success) {
   EXPECT_EQ(is_unknown_shape, true);
 }
 
-TEST_F(UtestDynamicShapePartition, run_on_host_return_sucess) {
+TEST_F(UtestDynamicShapePartition, run_on_host_return_success) {
   std::map<std::string, std::string> config;
   config["ge.exec.placement"] = "HOST";
   ge::GetThreadLocalContext().SetGraphOption(config);

@@ -11,7 +11,7 @@
 #ifndef AIR_CXX_COMPILER_GRAPH_OPTIMIZE_AUTOFUSE_UTILS_AUTOFUSE_UTILS_H_
 #define AIR_CXX_COMPILER_GRAPH_OPTIMIZE_AUTOFUSE_UTILS_AUTOFUSE_UTILS_H_
 #include <sstream>
-#include "ge_common/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "graph/symbolizer/symbolic.h"
 #include "graph/utils/op_type_utils.h"
 #include "graph/node.h"
@@ -136,7 +136,7 @@ class AutofuseUtils {
                                           std::vector<DataType> &expect_output_dtypes) {
     std::string npu_arch;
     GE_ASSERT_SUCCESS(ge::PlatformContext::GetInstance().GetCurrentPlatformString(npu_arch));
-    return ge::ascir::CommonInferDtype(op_type, input_dtypes, expect_output_dtypes, npu_arch);
+    return af::ascir::CommonInferDtype(op_type, input_dtypes, expect_output_dtypes, npu_arch);
   }
 
   static bool IsAutoFuseNode(const ge::OpDescPtr &op_desc) {

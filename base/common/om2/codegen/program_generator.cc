@@ -66,7 +66,6 @@ Status ProgramGenerator::GenerateInterfaceHeader(Om2CodePrinter &code_printer) {
       ast_.Include("acl/acl_base.h"),
       ast_.Include("exe_graph/runtime/tensor.h"),
       ast_.Include("rt.h"),
-      ast_.Include("rts/rts_kernel.h"),
       ast_.Space(),
       ast_.StablePart(StablePartId::kInterfaceMacros),
       ast_.StablePart(StablePartId::kInterfacePointerHelpers),
@@ -214,10 +213,10 @@ LDFLAGS := -shared -L$(LIB_PATH) -Wl,--no-as-needed -lacl_rt -Wl,--as-needed
 all: $(TARGET)
 
 $(TARGET): $(SRC_FILES)
-	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+	@$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
 
   clean:
-	rm -f $(TARGET)
+	@rm -f $(TARGET)
 )";
   code_printer.AddContent(GeneratedFileIndex::kCMakeListsFile, cmakelists_content + "\n");
   GELOGD("[OM2] Makefile code is generated.");

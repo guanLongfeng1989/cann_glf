@@ -13,14 +13,17 @@
 #include "common/om2/codegen/ast/ast_build_context.h"
 #include "common/om2/codegen/ast/ast_nodes.h"
 #include "common/om2/codegen/emitter/stable_parts/stable_part_provider.h"
+#include "common/om2/codegen/task_code_builder/task_code_builder_util.h"
 #include "common/helper/om2/om2_utils.h"
 
 #include <gtest/gtest.h>
 
 #include <cstdlib>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
+#include <unistd.h>
 
 namespace ge {
 namespace {
@@ -47,6 +50,73 @@ class ScopedEnvVar {
   std::string name_;
   std::string old_value_;
   bool has_old_value_ = false;
+};
+
+class ScopedStdoutCapture {
+ public:
+  ScopedStdoutCapture() {
+    capture_file_ = tmpfile();
+    if (capture_file_ == nullptr) {
+      return;
+    }
+    saved_stdout_fd_ = dup(STDOUT_FILENO);
+    if (saved_stdout_fd_ < 0) {
+      CloseCaptureFile();
+      return;
+    }
+    (void)fflush(stdout);
+    if (dup2(fileno(capture_file_), STDOUT_FILENO) < 0) {
+      CloseSavedStdout();
+      CloseCaptureFile();
+    }
+  }
+
+  ~ScopedStdoutCapture() {
+    (void)Stop();
+  }
+
+  std::string Stop() {
+    if (stopped_) {
+      return output_;
+    }
+    stopped_ = true;
+    if (saved_stdout_fd_ >= 0) {
+      (void)fflush(stdout);
+      (void)dup2(saved_stdout_fd_, STDOUT_FILENO);
+      CloseSavedStdout();
+    }
+    if (capture_file_ != nullptr) {
+      (void)fflush(capture_file_);
+      (void)fseek(capture_file_, 0, SEEK_SET);
+      char buffer[4096];
+      while (!feof(capture_file_)) {
+        const size_t read_size = fread(buffer, 1, sizeof(buffer), capture_file_);
+        output_.append(buffer, read_size);
+      }
+      CloseCaptureFile();
+    }
+    return output_;
+  }
+
+ private:
+  void CloseSavedStdout() {
+    if (saved_stdout_fd_ >= 0) {
+      (void)close(saved_stdout_fd_);
+      saved_stdout_fd_ = -1;
+    }
+  }
+
+  void CloseCaptureFile() {
+    if (capture_file_ != nullptr) {
+      (void)fclose(capture_file_);
+      capture_file_ = nullptr;
+    }
+  }
+
+  FILE *capture_file_ = nullptr;
+  int32_t saved_stdout_fd_ = -1;
+  bool stopped_ = false;
+  std::string output_;
 };
 
 std::string EmitNode(const AstNode &node) {
@@ -624,7 +694,12 @@ TEST_F(Om2CodegenUt, InterfaceDumpApis_EmitInCLinkageAndPtrToU64Outside_Ok) {
       "inline uint64_t PtrToU64(const void *ptr) {\n",
       "extern \"C\" {\n",
       "struct Om2Tensor {\n",
-      "__attribute__((weak)) int32_t ReportTaskInfo(uint32_t model_id,\n",
+      "enum Om2L0ArgKind {\n",
+      "struct Om2L0ArgSlotInfo {\n",
+      "struct Om2L0TaskRawInfo {\n",
+      "const struct Om2L0TaskRawInfo* l0_exception_dump_info;\n",
+      "__attribute__((weak)) int32_t ReportDfxTaskPreprocess(uint32_t model_id,\n",
+      "__attribute__((weak)) int32_t ReportDfxTaskPostprocess(uint32_t model_id,\n",
   });
   EXPECT_LT(output.find("inline uint64_t PtrToU64"), output.find("extern \"C\" {"));
   EXPECT_GT(output.find("struct Om2Tensor"), output.find("extern \"C\" {"));
@@ -646,10 +721,39 @@ TEST_F(Om2CodegenUt, LoadAndRunDumpHelpers_EmitInAnonymousNamespace_Ok) {
       "namespace om2 {\n",
       "namespace {\n",
       "Om2Tensor BuildOm2Tensor(void *device_address, uint64_t size, int32_t data_type,\n",
+      "int32_t format, const int64_t *shape_dims, uint64_t shape_dims_num) {\n",
       "aclError ReportLaunchedOm2Task(const char *op_name, const char *op_type, uint64_t op_desc_id,\n",
-      "const std::vector<uint64_t> &workspace_addrs,\n",
-      "OM2_CHK_TRUE(workspace_addrs.size() == workspace_sizes.size());\n",
+      "const uint64_t *workspace_addrs, const uint64_t *workspace_sizes,\n",
+      "uint32_t workspace_num,\n",
       "uint8_t GetIsDataDump(const char *op_name, uint32_t model_id, void *instance_handle) {\n",
+  });
+}
+
+TEST_F(Om2CodegenUt, BuildL0ArgSlotEntries_EmitsTensorWorkspaceAndIgnoredKinds) {
+  AstContext ctx;
+  AstBuildContext ast(ctx);
+
+  AddrSemantic input;
+  input.kind = AddrValueKind::kInputInstance;
+  input.byte_size = 32U;
+  input.tensor_info = Om2TensorInfo{};
+  input.tensor_info->args_offset = 0U;
+  input.tensor_info->size = 32U;
+
+  AddrSemantic workspace;
+  workspace.kind = AddrValueKind::kWorkspace;
+  workspace.byte_size = 128U;
+
+  AddrSemantic placeholder;
+  placeholder.kind = AddrValueKind::kPlaceholder;
+
+  auto *entries = TaskCodeBuilderUtil::BuildL0ArgSlotEntries(ast, {input, workspace, placeholder});
+  ASSERT_NE(entries, nullptr);
+  auto output = EmitNode(*entries);
+  ExpectContainsAll(output, {
+      "{OM2_L0_ARG_INPUT, 0U, 0U, 0UL, 0U, 0U, 0U}",
+      "{OM2_L0_ARG_WORKSPACE, 0U, 8U, 0UL, 0U, 0U, 0U}",
+      "{OM2_L0_ARG_PLACEHOLDER, 0U, 16U, 0UL, 0U, 0U, 0U}",
   });
 }
 
@@ -732,9 +836,12 @@ $(TARGET): $(SRC_FILES)
   };
 
   Om2CodegenArtifact so_artifact;
+  ScopedStdoutCapture stdout_capture;
   ASSERT_EQ(Om2Utils::CompileGeneratedCppToSo(artifacts, model_name, so_artifact, false), SUCCESS);
+  const std::string compile_stdout = stdout_capture.Stop();
   EXPECT_EQ(so_artifact.file_name, "lib" + model_name + "_om2.so");
   EXPECT_FALSE(so_artifact.data.empty());
+  EXPECT_EQ(compile_stdout.find("g++ -std=c++17 -fPIC"), std::string::npos);
 }
 
 TEST_F(Om2CodegenUt, StablePartProvider_AllIds_Ok) {

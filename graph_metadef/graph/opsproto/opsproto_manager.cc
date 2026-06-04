@@ -132,10 +132,8 @@ void OpsProtoManager::LoadOpsProtoPluginSo(const std::string &path) {
   }
   GELOGW("[LoadSo][Check] Shared library will not be checked. Please make sure that the source of shared library is "
          "trusted.");
-  OperatorFactoryImpl::SetRegisterOverridable(true);
   void *const handle = mmDlopen(path.c_str(), static_cast<int32_t>(static_cast<uint32_t>(MMPA_RTLD_NOW) |
       static_cast<uint32_t>(MMPA_RTLD_GLOBAL) | static_cast<uint32_t>(MMPA_RTLD_NODELETE)));
-  OperatorFactoryImpl::SetRegisterOverridable(false);
   if (handle == nullptr) {
     const char_t *error = mmDlerror();
     error = (error == nullptr) ? "" : error;
@@ -159,7 +157,7 @@ void OpsProtoManager::LoadBuiltinOpsPluginSo(const std::string &path_list) {
 
   // Not found any .so file in the lib path
   if (file_list.empty()) {
-    GELOGW("[LoadSo][Check] OpsProtoManager cannot find any plugin file in pluginPath: %s \n", path_list.c_str());
+    GELOGW("[LoadSo][Check] OpsProtoManager cannot find any plugin file in pluginPath: %s", path_list.c_str());
     return;
   }
   // Warning message

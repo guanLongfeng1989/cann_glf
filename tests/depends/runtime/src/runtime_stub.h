@@ -18,9 +18,7 @@
 #include <string>
 #include "mmpa/mmpa_api.h"
 #include "runtime/rt.h"
-#include "runtime/rts/rts_stream.h"
-#include "runtime/rts/rts_kernel.h"
-#include "runtime/rts/rts_device.h"
+#include "acl/acl_rt.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -57,9 +55,6 @@ class RuntimeStub {
   virtual rtError_t rtKernelLaunchEx(void *args, uint32_t args_size, uint32_t flags, rtStream_t stream) {
     return RT_ERROR_NONE;
   }
-
-  virtual rtError_t rtStreamSwitchEx(void *ptr, rtCondition_t condition, void *value_ptr, rtStream_t true_stream,
-                                     rtStream_t stream, rtSwitchDataType_t data_type);
 
   virtual rtError_t rtKernelLaunch(const void *stub_func,
                                    uint32_t block_dim,
@@ -101,12 +96,7 @@ class RuntimeStub {
   }
 
   virtual rtError_t rtKernelGetAddrAndPrefCntV2(void *handle, const uint64_t tilingKey, const void *const stubFunc,
-                                                const uint32_t flag, rtKernelDetailInfo_t *kernelInfo) {
-    kernelInfo->functionInfoNum = 1;
-    kernelInfo->functionInfo[0].pcAddr = (void *)(0x1245);
-    kernelInfo->functionInfo[0].prefetchCnt = 1;
-    return RT_ERROR_NONE;
-  }
+                                                const uint32_t flag, rtKernelDetailInfo_t *kernelInfo);
 
   virtual rtError_t rtKernelLaunchWithHandle(void *handle, uint64_t devFunc, uint32_t blockDim, rtArgsEx_t *args,
                                      rtSmDesc_t *smDesc, rtStream_t stream, const void *kernelInfo) {
@@ -127,11 +117,6 @@ class RuntimeStub {
 
   virtual rtError_t rtMemGrpQuery(rtMemGrpQueryInput_t * const input, rtMemGrpQueryOutput_t *output)
   {
-    return RT_ERROR_NONE;
-  }
-
-  virtual rtError_t rtGetDeviceCount(int32_t *count) {
-    *count = 1;
     return RT_ERROR_NONE;
   }
 
@@ -169,9 +154,6 @@ class RuntimeStub {
 
   virtual rtError_t rtMemcpyAsyncPtr(void *memcpyAddrInfo, uint64_t destMax, uint64_t count,
                                      rtMemcpyKind_t kind, rtStream_t stream, uint32_t qosCfg);
-
-  virtual rtError_t rtsMemcpyBatch(void **dsts, void **srcs, size_t *sizes, size_t count, rtMemcpyBatchAttr *attrs,
-    size_t *attrs_idxs, size_t num_attrs, size_t *fail_idx);
 
   virtual rtError_t rtMalloc(void **dev_ptr, uint64_t size, rtMemType_t type, uint16_t moduleId);
 
@@ -231,10 +213,8 @@ class RuntimeStub {
   virtual rtError_t rtModelBindStream(rtModel_t model, rtStream_t stream, uint32_t flag);
   virtual rtError_t rtModelUnbindStream(rtModel_t model, rtStream_t stream);
   virtual rtError_t rtModelGetTaskId(void *handle, uint32_t *task_id, uint32_t *stream_id);
-  virtual rtError_t rtsStreamGetId(void *stm, int32_t *streamId);
-  virtual rtError_t rtsSetStreamResLimit(rtStream_t stm, const rtDevResLimitType_t type, const uint32_t value);
-  virtual rtError_t rtsUseStreamResInCurrentThread(const rtStream_t stm);
 
+  // 待engines调用处删除后移除
   virtual rtError_t rtsGetThreadLastTaskId(uint32_t *taskId);
   virtual rtError_t rtsDeviceGetCapability(int32_t deviceId, int32_t devFeatureType, int32_t *val);
 
@@ -296,76 +276,13 @@ class RuntimeStub {
     return RT_ERROR_NONE;
   }
 
-  virtual rtError_t rtEventQueryStatus(rtEvent_t evt, rtEventStatus_t *status) {
-    *status = RT_EVENT_RECORDED;
-    return RT_ERROR_NONE;
-  }
-
   virtual rtError_t rtStreamTaskClean(rtStream_t stm) {
     (void)stm;
     return RT_ERROR_NONE;
   }
 
-  virtual rtError_t rtsBinaryLoadFromFile(const char * const binPath, const rtLoadBinaryConfig_t *const optionalCfg,
-                                          rtBinHandle *binHandle) {
-    uint64_t stub_bin_addr = 0x1200;
-    *binHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_bin_addr));
-    return RT_ERROR_NONE;
-  }
-
-  virtual rtError_t rtsBinaryLoadFromData(const void * const data, const uint64_t length,
-                                          const rtLoadBinaryConfig_t * const optionalCfg, rtBinHandle *handle) {
-    uint64_t stub_bin_addr = 0x1200;
-    *handle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_bin_addr));
-    return RT_ERROR_NONE;
-  }
-
-  virtual rtError_t rtsFuncGetByName(const rtBinHandle binHandle, const char *kernelName,
-                                     rtFuncHandle *funcHandle) {
-    uint64_t stub_func_addr = 0x1600;
-    *funcHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_func_addr));
-    return RT_ERROR_NONE;
-  }
-
-  virtual rtError_t rtsRegisterCpuFunc(const rtBinHandle binHandle, const char_t * const funcName,
-                                       const char_t * const kernelName, rtFuncHandle *funcHandle) {
-    uint64_t stub_func_addr = 0x1600;
-    *funcHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_func_addr));
-    return RT_ERROR_NONE;
-  }
-
-  virtual rtError_t rtsLaunchCpuKernel(const rtFuncHandle funcHandle, const uint32_t blockDim, rtStream_t st,
-                                       const rtKernelLaunchCfg_t *cfg, rtCpuKernelArgs_t *argsInfo) {
-    return RT_ERROR_NONE;
-  }
-
   virtual rtError_t rtGetDevice(int32_t *deviceId);
 
-  virtual rtError_t rtsFuncGetByEntry(const rtBinHandle binHandle, const uint64_t funcEntry,
-      rtFuncHandle *funcHandle) {
-    uint64_t stub_func_addr = 0x1700;
-    *funcHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_func_addr));
-    return RT_ERROR_NONE;
-  }
-
-  virtual rtError_t rtsBinaryUnload(const rtBinHandle binHandle) {
-    return RT_ERROR_NONE;
-  }
-
-  virtual rtError_t rtsLaunchKernelWithDevArgs(rtFuncHandle funcHandle, uint32_t blockDim, rtStream_t stm,
-      rtKernelLaunchCfg_t *cfg, const void *args, uint32_t argsSize, void *reserve) {
-    return RT_ERROR_NONE;
-  }
-
-  virtual rtError_t rtsLaunchKernelWithHostArgs(rtFuncHandle funcHandle, uint32_t blockDim,
-      rtStream_t stm, rtKernelLaunchCfg_t * cfg, void * hostArgs, uint32_t argsSize,
-      rtPlaceHolderInfo_t * placeHolderArray, uint32_t placeHolderNum) {
-    return RT_ERROR_NONE;
-  }
-
-  virtual rtError_t rtsGetHardwareSyncAddr(void **addr) {
-    return RT_ERROR_NONE;
-  }
  private:
   static std::mutex mutex_;
   static std::shared_ptr<RuntimeStub> instance_;
@@ -429,9 +346,6 @@ extern int32_t g_free_stream_num;
 RTS_STUB_RETURN_EXTERN(rtGetDevice, rtError_t);
 RTS_STUB_OUTBOUND_EXTERN(rtGetDevice, int32_t, device)
 
-RTS_STUB_RETURN_EXTERN(rtGetDeviceCapability, rtError_t);
-RTS_STUB_OUTBOUND_EXTERN(rtGetDeviceCapability, int32_t, value);
-
 RTS_STUB_RETURN_EXTERN(rtGetRtCapability, rtError_t);
 RTS_STUB_OUTBOUND_EXTERN(rtGetRtCapability, int32_t, value);
 
@@ -441,12 +355,7 @@ RTS_STUB_RETURN_EXTERN(rtStreamWaitEvent, rtError_t);
 
 RTS_STUB_RETURN_EXTERN(rtStreamWaitEventWithTimeout, rtError_t);
 
-RTS_STUB_RETURN_EXTERN(rtEventReset, rtError_t);
-
 RTS_STUB_RETURN_EXTERN(rtEventRecord, rtError_t);
-
-RTS_STUB_RETURN_EXTERN(rtEventQueryStatus, rtError_t);
-
 RTS_STUB_RETURN_EXTERN(rtEventCreate, rtError_t);
 RTS_STUB_OUTBOUND_EXTERN(rtEventCreate, rtEvent_t, event);
 
@@ -473,7 +382,6 @@ RTS_STUB_RETURN_EXTERN(rtMalloc, rtError_t);
 RTS_STUB_RETURN_EXTERN(rtMallocHost, rtError_t);
 RTS_STUB_RETURN_EXTERN(rtFreeHost, rtError_t);
 RTS_STUB_RETURN_EXTERN(rtMemcpy, rtError_t);
-RTS_STUB_RETURN_EXTERN(rtsMemcpyBatch, rtError_t);
 RTS_STUB_RETURN_EXTERN(rtDatadumpInfoLoad, rtError_t);
 
 RTS_STUB_RETURN_EXTERN(rtSetDeviceV2, rtError_t);

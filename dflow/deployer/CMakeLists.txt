@@ -201,10 +201,8 @@ target_link_libraries(model_deployer PRIVATE
         datagw_headers
         metadef_headers
         hccl_headers
-        -Xlinker "-("
-        $<TARGET_NAME_IF_EXISTS:gRPC::grpc++>
-        $<TARGET_NAME_IF_EXISTS:gRPC::grpc>
-        -Xlinker "-)"
+        gRPC::grpc++
+        gRPC::grpc
         -Wl,--no-as-needed
         unified_dlog
         static_mmpa
@@ -263,6 +261,8 @@ target_link_libraries(deployer_daemon_static PRIVATE
         msprof_headers
         datagw_headers
         air_headers
+        metadef_headers
+        error_manager_headers
         -Wl,--no-as-needed
         unified_dlog
         ascend_protobuf
@@ -383,7 +383,6 @@ target_include_directories(npu_executor_static PUBLIC
         ${AIR_CODE_DIR}/inc/graph_metadef
         ${NPU_EXECUTOR_INC_LIST}
         ${METADEF_DIR}/pkg_inc
-        ${ASCEND_INSTALL_PATH}/include
         )
 
 target_link_libraries(npu_executor_static PRIVATE
@@ -401,6 +400,8 @@ target_link_libraries(npu_executor_static PRIVATE
         dl
         ${AIR_COMMON_LINK_OPTION}
         )
+
+add_dependencies(npu_executor_static graphengine_protos deployer_proto)
 
 add_executable(npu_executor_main
         ${EXECUTOR_COMMON_SRC_LIST}

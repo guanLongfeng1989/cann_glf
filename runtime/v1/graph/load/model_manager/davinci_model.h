@@ -13,9 +13,11 @@
 
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "framework/common/helper/model_helper.h"
@@ -44,7 +46,6 @@
 #include "graph/load/model_manager/cpu_queue_schedule.h"
 #include "ge/ge_api_types.h"
 #include "base/registry/op_impl_space_registry_v2.h"
-#include "aprof_pub.h"
 #include "framework/runtime/subscriber/global_profiler.h"
 #include "framework/runtime/subscriber/global_dumper.h"
 #include "register/op_tiling_info.h"
@@ -53,7 +54,8 @@
 #include "common/memory/tensor_trans_utils.h"
 #include "graph/load/model_manager/kernel/model_kernel_handles_manager.h"
 #include "common/kernel_handles_manager/kernel_handle_utils.h"
-#include "runtime/rts/rts_dqs.h"
+// 待rt.h移除后再替换为rt_external_dqs.h
+#include "rts/rts_dqs.h"
 #include "acl/acl_rt.h"
 #include "acl/acl_mdl.h"
 
@@ -325,7 +327,10 @@ class DavinciModel {
   }
 
   // get model priority
-  int32_t Priority() const { return priority_; }
+  int32_t Priority() const {
+    std::lock_guard<std::mutex> lock(priority_mutex_);
+    return priority_;
+  }
 
   // get total mem size
   size_t TotalMemSize() const { return runtime_param_.mem_size; }
@@ -348,6 +353,10 @@ class DavinciModel {
   const std::vector<aclrtEvent> &GetEventList() const { return event_list_; }
 
   const std::vector<aclrtStream> &GetStreamList() const { return stream_list_; }
+
+  Status SetStreamPriority(const uint32_t priority);
+  Status GetStreamPriority(uint32_t &priority) const;
+  void CollectOwnedStreams(std::vector<aclrtStream> &streams) const;
 
   void SetReusableStreamAllocator(ReusableStreamAllocator *reusable_stream_allocator) {
     reusable_stream_allocator_ = reusable_stream_allocator;
@@ -402,6 +411,10 @@ class DavinciModel {
   uintptr_t GetLoopCond() const { return loop_cond_addr_; }
   // get updated task info list
   const std::vector<TaskInfoPtr> &GetTaskList() const { return task_list_; }
+
+  Status AllocateArgsBuffer(size_t size, ArgsPlacement placement, ArgsAllocationResult &result) {
+    return args_manager_.AllocateArgsBuffer(size, placement, result);
+  }
 
     // MDC特定形态下多单流模型加载保证串行，需要加锁保证不同流之间不串
   Status SetStreamLockOrUnlocK(aclrtStream stm, const bool is_lock) const;
@@ -1495,6 +1508,7 @@ class DavinciModel {
   std::unordered_map<uint32_t, int32_t> stream_task_num_;
   std::map<uint32_t, uint32_t> stream_to_first_task_id_;
   int32_t priority_;
+  mutable std::mutex priority_mutex_;
 
   std::vector<aclrtStream> stream_list_;
   std::vector<uint32_t> stream_flag_list_;

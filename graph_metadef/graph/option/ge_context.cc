@@ -15,7 +15,7 @@
 #include "graph/types.h"
 #include "framework/common/debug/ge_log.h"
 #include "utils/extern_math_util.h"
-#include "external/ge_common/ge_api_types.h"
+#include "external/ge_common/ge_common_api_types.h"
 
 namespace ge {
 namespace {
@@ -138,6 +138,11 @@ std::mutex &GetGlobalOptionsMutex() {
 std::map<std::string, std::string> &GetMutableGlobalOptions() {
   static std::map<std::string, std::string> context_global_options{};
   return context_global_options;
+}
+
+std::unordered_set<std::string> &GetMutableUserGlobalOptionKeys() {
+  static std::unordered_set<std::string> user_global_option_keys{};
+  return user_global_option_keys;
 }
 
 void GEContext::Init() {

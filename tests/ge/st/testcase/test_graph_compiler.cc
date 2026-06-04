@@ -12,7 +12,7 @@
 #include "ge/ge_api.h"
 #include "ge/ge_api_v2.h"
 #include "graph/debug/ge_attr_define.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/tensor_utils.h"
@@ -76,11 +76,12 @@
 #include "graph/optimize/autofuse/autofuse_optimize.h"
 #include "graph/manager/graph_var_manager.h"
 #include "common/opskernel/ops_kernel_info_types.h"
+#include "depends/ascendcl/src/ascendcl_stub.h"
 
 using namespace std;
 using namespace ge;
 
-// Temporary code that Wait for the FE formal solution to implment.
+// Temporary code that Wait for the FE formal solution to implement.
 namespace{
 static const char_t *const kGeLocalEngineName = "DNN_VM_GE_LOCAL";
 static const char_t *const kGeLocalOpKernelLibName = "DNN_VM_GE_LOCAL_OP_STORE";
@@ -2749,24 +2750,29 @@ Status ConstructSession(std::shared_ptr<Session> &session) {
 }
 
 TEST_F(GraphCompilerTest, ReleasePhysicalMemoryWhenSessionFinalize_Success_MultiSession) {
-  class MockAclRuntime : public ge::AclRuntimeStub {
+  class MockRuntime : public ge::RuntimeStub {
    public:
-    rtError_t aclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrtPhysicalMemProp *prop,
-                                  uint64_t flags) override {
+    rtError_t rtMallocPhysical(rtDrvMemHandle* handle, size_t size, rtDrvMemProp_t* prop, uint64_t flags) override {
       ++alloc_count;
       *handle = (rtDrvMemHandle) new uint8_t[8];
       return 0;
     }
+
+    uint32_t alloc_count = 0U;
+  };
+  class MockAclRuntime : public ge::AclRuntimeStub {
+   public:
     rtError_t aclrtFreePhysical(aclrtDrvMemHandle handle) override {
       ++free_count;
       delete[] (uint8_t *)handle;
       return 0;
     }
-    uint32_t alloc_count = 0U;
     uint32_t free_count = 0U;
   };
   auto mock_acl_runtime = std::make_shared<MockAclRuntime>();
   ge::AclRuntimeStub::SetInstance(mock_acl_runtime);
+  auto mock_runtime = std::make_shared<MockRuntime>();
+  ge::RuntimeStub::SetInstance(mock_runtime);
   GeRunningEnvFaker ge_env;
   FakeMultiDimsEngine(ge_env);
 
@@ -2775,9 +2781,9 @@ TEST_F(GraphCompilerTest, ReleasePhysicalMemoryWhenSessionFinalize_Success_Multi
   ASSERT_EQ(ConstructSession(session1), SUCCESS);
   ASSERT_EQ(ConstructSession(session2), SUCCESS);
 
-  const auto occupy_num = mock_acl_runtime->alloc_count - mock_acl_runtime->free_count;
+  const auto occupy_num = mock_runtime->alloc_count - mock_acl_runtime->free_count;
   ASSERT_NE(occupy_num, 0);
-  ASSERT_NE(mock_acl_runtime->alloc_count, 0);
+  ASSERT_NE(mock_runtime->alloc_count, 0);
   ASSERT_EQ(mock_acl_runtime->free_count, 0);
   for (size_t i = 0; i < 5; i++) {
     session2.reset();
@@ -2786,12 +2792,13 @@ TEST_F(GraphCompilerTest, ReleasePhysicalMemoryWhenSessionFinalize_Success_Multi
     ASSERT_EQ(ConstructSession(session1), SUCCESS);
   }
   // 校验物理内存没有增长
-  EXPECT_EQ(occupy_num, mock_acl_runtime->alloc_count - mock_acl_runtime->free_count);
+  EXPECT_EQ(occupy_num, mock_runtime->alloc_count - mock_acl_runtime->free_count);
   session1.reset();
   session2.reset();
 
   ge_env.Reset();
   ge_env.InstallDefault();
+  ge::RuntimeStub::Reset();
   ge::AclRuntimeStub::Reset();
 }
 
@@ -4212,8 +4219,16 @@ TEST_F(GraphCompilerTest, test_tiling_depend_with_placement_aicpu) {
           std::make_shared<GeTensor>(const_desc0, c_data, 40);
   ge::AttrUtils::SetTensor(constant_desc, ge::ATTR_NAME_WEIGHTS, const_tensor);
 
-  RTS_STUB_RETURN_VALUE(rtGetDeviceCapability, rtError_t, RT_ERROR_NONE);
-  RTS_STUB_OUTBOUND_VALUE(rtGetDeviceCapability, int32_t, value, RT_DEV_CAP_SUPPORT);
+  class MockAclRuntime : public ge::AclRuntimeStub {
+   public:
+    aclError aclrtGetDeviceCapability(int32_t deviceId, aclrtDevFeatureType devFeatureType, int32_t *value) override {
+      *value = ACL_DEV_FEATURE_SUPPORT;
+      return ACL_SUCCESS;
+    }
+  };
+  auto mock_runtime = std::make_shared<MockAclRuntime>();
+  ge::AclRuntimeStub::SetInstance(mock_runtime);
+
   map<AscendString, AscendString> options;
   options.insert({"ge.tiling_schedule_optimize", "1"});
   Session session(options);

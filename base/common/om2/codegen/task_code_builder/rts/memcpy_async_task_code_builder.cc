@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -102,36 +102,37 @@ void MemcpyAsyncTaskCodeBuilder::SetupIoAddrRefresh(TaskSemanticContributeContex
 
 Status MemcpyAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
   items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
-  if (!input_addr_node_.is_reused_from_upstream) {
-    GE_ASSERT_TRUE(input_addr_node_.tensor_info.has_value(),
-                   "[OM2] MemcpyAsync input tensor info is required for %s.",
-                   input_addr_node_.symbol_hint.c_str());
-    const auto &input_tensor_info = *input_addr_node_.tensor_info;
-    const std::string input_shape_var_name = input_addr_node_.symbol_hint + "_shape";
-    items.push_back(ast_.VarDecl("std::vector<int64_t>", input_shape_var_name,
-                                 ast_.InitList(ConvertToArgs(input_tensor_info.shape_dims))));
-    items.push_back(ast_.VarDecl("Om2Tensor", input_addr_node_.symbol_hint, ast_.Call("BuildOm2Tensor", {
-        GetAddr(total_dev_mem_ptr_, input_addr_node_.mem_offset),
-        ast_.ULong(input_tensor_info.size),
-        input_tensor_info.data_type,
-        input_tensor_info.format,
-        ast_.Var("std::vector<int64_t>", input_shape_var_name)})));
-  }
-  if (!output_addr_node_.is_reused_from_upstream) {
-    GE_ASSERT_TRUE(output_addr_node_.tensor_info.has_value(),
-                   "[OM2] MemcpyAsync output tensor info is required for %s.",
-                   output_addr_node_.symbol_hint.c_str());
-    const auto &output_tensor_info = *output_addr_node_.tensor_info;
-    const std::string output_shape_var_name = output_addr_node_.symbol_hint + "_shape";
-    items.push_back(ast_.VarDecl("std::vector<int64_t>", output_shape_var_name,
-                                 ast_.InitList(ConvertToArgs(output_tensor_info.shape_dims))));
-    items.push_back(ast_.VarDecl("Om2Tensor", output_addr_node_.symbol_hint, ast_.Call("BuildOm2Tensor", {
-        GetAddr(total_dev_mem_ptr_, output_addr_node_.mem_offset),
-        ast_.ULong(output_tensor_info.size),
-        output_tensor_info.data_type,
-        output_tensor_info.format,
-        ast_.Var("std::vector<int64_t>", output_shape_var_name)})));
-  }
+  GE_ASSERT_TRUE(input_addr_node_.tensor_info.has_value(),
+                 "[OM2] MemcpyAsync input tensor info is required for %s.",
+                 input_addr_node_.symbol_hint.c_str());
+  const auto &input_tensor_info = *input_addr_node_.tensor_info;
+  const std::string input_shape_var_name = input_addr_node_.symbol_hint + "_shape";
+  items.push_back(ast_.VarDecl("std::vector<int64_t>", input_shape_var_name,
+                               ast_.InitList(ConvertToArgs(input_tensor_info.shape_dims))));
+  const auto input_device_addr = (input_addr_node_.kind == AddrValueKind::kConstTensor && input_addr_node_.const_index.has_value())
+                                     ? Arg(constants_[static_cast<int64_t>(*input_addr_node_.const_index)])
+                                     : Arg(GetAddr(total_dev_mem_ptr_, input_addr_node_.mem_offset));
+  items.push_back(ast_.VarDecl("Om2Tensor", input_addr_node_.symbol_hint, ast_.Call("BuildOm2Tensor", {
+      input_device_addr,
+      ast_.ULong(input_tensor_info.size),
+      input_tensor_info.data_type,
+      input_tensor_info.format,
+      ast_.Var("std::vector<int64_t>", input_shape_var_name).Data(),
+      ast_.Var("std::vector<int64_t>", input_shape_var_name).Size()})));
+  GE_ASSERT_TRUE(output_addr_node_.tensor_info.has_value(),
+                 "[OM2] MemcpyAsync output tensor info is required for %s.",
+                 output_addr_node_.symbol_hint.c_str());
+  const auto &output_tensor_info = *output_addr_node_.tensor_info;
+  const std::string output_shape_var_name = output_addr_node_.symbol_hint + "_shape";
+  items.push_back(ast_.VarDecl("std::vector<int64_t>", output_shape_var_name,
+                               ast_.InitList(ConvertToArgs(output_tensor_info.shape_dims))));
+  items.push_back(ast_.VarDecl("Om2Tensor", output_addr_node_.symbol_hint, ast_.Call("BuildOm2Tensor", {
+      GetAddr(total_dev_mem_ptr_, output_addr_node_.mem_offset),
+      ast_.ULong(output_tensor_info.size),
+      output_tensor_info.data_type,
+      output_tensor_info.format,
+      ast_.Var("std::vector<int64_t>", output_shape_var_name).Data(),
+      ast_.Var("std::vector<int64_t>", output_shape_var_name).Size()})));
   if (io_refresh_) {
     std::vector<Arg> args_vars;
     args_vars.emplace_back(ast_.Var("auto", input_addr_node_.symbol_hint));
@@ -146,7 +147,11 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &ite
       ioaddr_var.Data(), ioaddr_var.Size() * ast_.Sizeof("uint64_t")))),
     items.push_back(ChkStatus(ast_.Call("KernelMemcpyAsyncDistribute", {
       ast_.Str(header_.op_name),
-      args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("dev_addr") + ast_.Sizeof("uint64_t"),
+      ast_.Call(
+          "ValueToPtr",
+          {ast_.Call("PtrToValue", {args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index))
+                                        .Arrow("dev_addr")}) +
+           ast_.Sizeof("uint64_t")}),
       ast_.UInt(dst_max_),
       args_table_.Attr("GetArgsInfo")(static_cast<int64_t>(entry_->table_index)).Arrow("dev_addr"),
       ast_.UInt(count_),

@@ -41,7 +41,7 @@ class Om2CodegenModelBuilder {
   Status BuildOpDescLookup(const GeModelPtr &model);
   Status BuildOpInputEdges(const GeModelPtr &model);
   Status BuildModelInfo(const GeModelPtr &model, Om2CodegenModel &codegen_model) const;
-  Status BuildRuntimeResource(const GeModelPtr &model, Om2CodegenModel &codegen_model);
+  Status BuildRuntimeResource(const GeModelPtr &model, Om2CodegenModel &codegen_model) const;
   Status BuildModelIo(const GeModelPtr &model, Om2CodegenModel &codegen_model) const;
   Status CollectModelIoItems(Om2CodegenModel &codegen_model, const ComputeGraphPtr &compute_graph,
                              std::vector<InputModelIoItem> &input_items,
@@ -65,7 +65,7 @@ class Om2CodegenModelBuilder {
   static void ReportUnsupportedTask(TaskCodeBuilderPtr &task_builder,  domi::TaskDef *const task_def,
                              std::unordered_map<int64_t, OpDescPtr> &op_desc_by_index, const ModelTaskType &task_type);
   static Status BuildKernelRegistryForAicore(Om2CodegenModel &codegen_model, const OpDescPtr &op_desc,
-                                             const std::string &kernel_name);
+                                             ModelTaskType task_type);
   static Status BuildKernelRegistryForAicpu(Om2CodegenModel &codegen_model,
                                     const domi::TaskDef task_def,
                                     const std::string op_type,

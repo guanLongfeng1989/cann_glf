@@ -11,7 +11,7 @@
 - 多 shape 说明：本样例主要提供按 shape key 管理和下沉多份 kernel binary 的多 shape / 多 kernel 处理框架。
 - 编译期输入说明：样例在 `Compile` 阶段按 `Tensor` 布局读取输入，因此可以同时拿到 `Shape`、`DataType`、`Format` 等元信息；当前 key 仍然只按 shape 生成。
 
-本样例展示一条最小可运行的 GE 自定义算子下沉链路：先构图生成 `AIR`，再通过 `ATC离线编译` 生成 `om离线模型`，最后由 `ACL` 程序加载并执行。样例中的 AddCustom 同时继承 `CompilableOp` 和 `PortableOp`，因此既能在 `Compile` 回调中通过 RTC 完成 Ascend C kernel 的算子运行时编译，也能把编译结果序列化到最终模型中。
+本样例展示一条最小可运行的 GE 自定义算子下沉链路：先构图生成 `AIR`，再通过 `ATC离线编译` 生成 `om离线模型`，最后由 `ACL` 程序加载并执行。样例中的 AddCustom 同时继承 `CompilableOp`、`PortableOp` 和 `ShapeInferOp`，因此既能在 `Compile` 回调中通过 RTC 完成 Ascend C kernel 的算子运行时编译，也能把编译结果序列化到最终模型中，并在同一个实现类中完成 Shape 和 DataType 推导。
 
 ## 适用场景
 
@@ -90,10 +90,9 @@ compilable_add_custom
 ├── README.md
 ├── run.sh
 ├── ge
-│   ├── add_custom_kernel.asc // 算子运行时编译时读取的 Ascend C kernel 源码
+│   ├── add_custom_kernel.cpp // 算子运行时编译时读取的 Ascend C kernel 源码
 │   ├── add_custom.h          // AddCustom 的唯一 proto 定义，供交付件和构图侧共用
-│   ├── custom_op.cpp         // CompilableOp/PortableOp 主流程实现
-│   ├── infershape.cpp        // shape/type 推导注册逻辑
+│   ├── custom_op.cpp         // CompilableOp/PortableOp/ShapeInferOp 主流程实现
 │   └── utils
 │       ├── compile_utils.cpp           // 编译期输入 Tensor 读取、平台信息、kernel 路径和 shape key 等辅助逻辑
 │       └── kernel_binary_map_utils.cpp // 多 bin 序列化/反序列化逻辑
@@ -106,12 +105,10 @@ compilable_add_custom
 重点文件：
 
 - `ge/custom_op.cpp`
-  自定义算子的核心主流程，负责串起算子运行时编译、序列化、反序列化和执行；编译期按输入 Tensor 读取 `Shape/DataType/Format` 元信息。
-- `ge/infershape.cpp`
-  注册 `AddCustom` 的 shape/type 推导逻辑。
+  自定义算子的核心主流程，负责串起算子运行时编译、序列化、反序列化、Shape/DataType 推导和执行；编译期按输入 Tensor 读取 `Shape/DataType/Format` 元信息。
 - `ge/add_custom.h`
   `AddCustom` 的唯一 proto 定义；构图侧使用生成到 `output/op_graph/include/` 下的同名头文件。
-- `ge/add_custom_kernel.asc`
+- `ge/add_custom_kernel.cpp`
   算子运行时编译阶段读取的 Ascend C kernel 源码。
 - `ge/utils/compile_utils.cpp`
   封装编译期输入 Tensor 读取、平台信息读取、kernel 源码路径定位，以及基于 shape 的 binary key 生成逻辑，用于演示多 shape 场景下的 binary 管理方式。
@@ -126,7 +123,7 @@ compilable_add_custom
 
 ## 核心链路
 
-1. `ge/custom_op.cpp` 在 `Compile` 回调中先读取输入 Tensor 的 `Shape/DataType/Format` 等元信息，再读取 `ge/add_custom_kernel.asc`，通过 `aclrtc` 完成 Add kernel 的算子运行时编译。
+1. `ge/custom_op.cpp` 在 `Compile` 回调中先读取输入 Tensor 的 `Shape/DataType/Format` 等元信息，再读取 `ge/add_custom_kernel.cpp`，通过 `aclrtc` 完成 Add kernel 的算子运行时编译。
 2. `graph_build/main.cc` 构造最小 Add 图并导出 `single_add.air`。
 3. `atc` 将 `single_add.air` 离线编译为 `single_add.om`。
 4. `model_exec/main.cc` 通过 ACL 加载 `single_add.om` 并执行，输出第一项结果用于校验。
@@ -139,8 +136,8 @@ compilable_add_custom
   Linux x86_64 环境下 GE/ATC离线编译使用的自定义算子交付件；aarch64 环境对应 `output/op_graph/lib/linux/aarch64/libcust_opapi.so`。
 - `output/op_graph/include/add_custom.h`
   构图侧可直接使用的 AddCustom proto 头文件，由构建阶段从 `ge/add_custom.h` 复制生成。
-- `output/op_graph/lib/linux/x86_64/add_custom_kernel.asc`
-  随交付件一起输出的 kernel 源码文件，供算子运行时编译阶段读取；aarch64 环境对应 `output/op_graph/lib/linux/aarch64/add_custom_kernel.asc`。
+- `output/op_graph/lib/linux/x86_64/add_custom_kernel.cpp`
+  随交付件一起输出的 kernel 源码文件，供算子运行时编译阶段读取；aarch64 环境对应 `output/op_graph/lib/linux/aarch64/add_custom_kernel.cpp`。
 - `output/single_add.air`
   构图程序导出的 AIR 文件，作为 ATC离线编译输入。
 - `output/single_add.om`
@@ -163,7 +160,7 @@ compilable_add_custom
 
 - `ASCEND_HOME_PATH` 是否已设置并已正确 `source` CANN 环境。
 - `atc` 是否可用。
-- `output/op_graph/lib/<os>/<arch>/libcust_opapi.so`、`output/op_graph/lib/<os>/<arch>/add_custom_kernel.asc`
+- `output/op_graph/lib/<os>/<arch>/libcust_opapi.so`、`output/op_graph/lib/<os>/<arch>/add_custom_kernel.cpp`
   以及 `output/op_graph/include/add_custom.h` 是否已生成。
 - 当前 `soc_version` 是否与实际环境一致，`run.sh` 默认使用 `Ascend910B1`。
 
@@ -187,10 +184,12 @@ compilable_add_custom
 - `CompilableOp` 负责在 `Compile` 回调中读取 kernel 源码并调用 `aclrtc` 完成算子运行时编译。
 - `Compile` 阶段的输入读取已经按 `Tensor` 组织，因此除 shape 外还可以直接访问 data type 和 format。
 - `PortableOp` 负责把编译产物序列化进最终模型，并在执行阶段反序列化恢复。
-- 这两部分配合后，ATC离线编译生成的 om离线模型中会包含样例自定义算子运行所需的设备侧二进制；若后续扩展为 key 对应不同 kernel 的场景，本样例已给出多份 binary 的管理与下沉方式。
+- `ShapeInferOp` 负责在 `InferShape` 和 `InferDataType` 回调中完成输出 shape 与 data type 推导。
+- 这几部分配合后，ATC离线编译生成的 om离线模型中会包含样例自定义算子运行所需的设备侧二进制；若后续扩展为 key 对应不同 kernel 的场景，本样例已给出多份 binary 的管理与下沉方式。
 
 ### 关键实现职责
 
 - `Compile`：读取源码并触发算子运行时编译。
+- `InferShape / InferDataType`：基于输入 shape 和 data type 推导输出描述。
 - `Serialize / Deserialize`：把编译产物写入模型并在执行阶段恢复。
 - `Execute`：在模型执行阶段加载设备侧二进制并发起 kernel 调用。

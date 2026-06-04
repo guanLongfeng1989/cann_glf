@@ -17,7 +17,7 @@
 #include "register/graph_optimizer/fusion_common/graph_pass_util.h"
 #include "common/checker.h"
 #include "common/util/mem_utils.h"
-#include "common/types.h"
+#include "common/framework_types_internal.h"
 #include <queue>
 #include "fusion_utils.h"
 #include "graph_metadef/common/ge_common/util.h"
@@ -269,7 +269,7 @@ Status SubgraphRewriter::Replace(const SubgraphBoundary &subgraph, const Graph &
   }
 
   // copy replacement
-  ComputeGraphPtr replacement_backup = MakeShared<ComputeGraph>("replacment");
+  ComputeGraphPtr replacement_backup = MakeShared<ComputeGraph>("replacement");
   GE_ASSERT_NOTNULL(replacement_backup);
   GE_ASSERT_SUCCESS(GraphUtils::CopyComputeGraph(replacement_compute_graph, replacement_backup));
 

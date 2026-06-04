@@ -28,7 +28,6 @@ target_include_directories(llm_wrapper PRIVATE
         ${AIR_CODE_DIR}/dflow/llm_datadist/v1
         ${AIR_CODE_DIR}/dflow/llm_datadist/v1/common
         ${AIR_CODE_DIR}/tests/depends/llm_datadist/src
-        ${CANN_3RD_LIB_PATH}/json/include
         ${AIR_CODE_DIR}/api/session
 )
 
@@ -64,4 +63,8 @@ set_target_properties(llm_wrapper
 target_compile_options(llm_wrapper PRIVATE
         ${AIR_COMMON_COMPILE_OPTION}
         -Xlinker -export-dynamic
+)
+
+target_link_options(llm_wrapper PRIVATE
+        -Wl,--disable-new-dtags
 )

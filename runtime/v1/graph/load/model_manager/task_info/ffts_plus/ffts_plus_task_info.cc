@@ -17,7 +17,7 @@
 #include "common/dump/dump_utils.h"
 #include "graph/load/model_manager/model_manager.h"
 #include "aicpu_task_struct.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "common/runtime_api_wrapper.h"
 #include "common/op_tiling/op_tiling_rt2.h"
 #include "common/op_tiling/tiling_memcheck.h"
@@ -414,7 +414,7 @@ Status FftsPlusTaskInfo::Distribute() {
 
   GE_CHK_RT_RET(ge::rtFftsPlusTaskLaunchWithFlag(&ffts_plus_task_info_, stream_, dump_flag_));
   GE_CHECK_NOTNULL(davinci_model_);
-  GE_CHK_RT_RET(rtsGetThreadLastTaskId(&task_id_));
+  GE_CHK_RT_RET(aclrtGetThreadLastTaskId(&task_id_));
   GE_CHK_RT_RET(aclrtStreamGetId(stream_, reinterpret_cast<int32_t*>(&stream_id_)));
 
   std::shared_ptr<TilingContextAddr> default_ctx_ptr = nullptr;

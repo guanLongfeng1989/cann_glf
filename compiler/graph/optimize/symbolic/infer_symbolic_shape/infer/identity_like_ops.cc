@@ -9,7 +9,7 @@
  */
 
 #include "common/checker.h"
-#include "common/types.h"
+#include "common/framework_types_internal.h"
 #include "graph/compute_graph.h"
 #include "exe_graph/runtime/infer_symbol_shape_context.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"
@@ -49,6 +49,7 @@ graphStatus InferSymbolicShapeFunc(gert::InferSymbolShapeContext *context) {
 IMPL_OP_INFER_SYMBOL_SHAPE_INNER(Assign).InferSymbolShape(InferShape4Assign);
 IMPL_OP_INFER_SYMBOL_SHAPE_INNER(L2Loss).InferSymbolShape(InferShape4L2Loss);
 IMPL_OP_INFER_SYMBOL_SHAPE_INNER(RandomUniform).InferSymbolShape(InferSymbolicShapeFunc);
+IMPL_OP_INFER_SYMBOL_SHAPE_INNER(RandomUniformV2).InferSymbolShape(InferSymbolicShapeFunc);
 IMPL_OP_INFER_SYMBOL_SHAPE_INNER(TruncatedNormal).InferSymbolShape(InferSymbolicShapeFunc);
 }  // namespace
 }  // namespace ge

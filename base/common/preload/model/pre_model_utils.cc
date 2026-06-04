@@ -10,7 +10,7 @@
 
 #include "common/preload/model/pre_model_utils.h"
 #include "framework/common/tlv/pre_model_desc.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/tensor_utils.h"
 #include "base/err_msg.h"
@@ -401,7 +401,7 @@ std::vector<int64_t> PreModelUtils::GetInputSize(const ConstOpDescPtr &op_desc) 
 
     int64_t tensor_size = 0;
     GE_IF_BOOL_EXEC(TensorUtils::GetSize(*tensor_desc, tensor_size) != GRAPH_SUCCESS,
-                    GELOGI("Get size from TensorDesc failed, op:%s, input index:%zu.", op_desc->GetName().c_str(), i);
+                    GELOGI("TensorDesc size unavailable, op:%s, input index:%zu.", op_desc->GetName().c_str(), i);
                     continue);
 
     GELOGI("GetInputSize op:%s, index:%zu, size:%" PRId64 "", op_desc->GetName().c_str(), i, tensor_size);
@@ -430,7 +430,7 @@ std::vector<int64_t> PreModelUtils::GetOutputSize(const ConstOpDescPtr &op_desc)
 
     int64_t tensor_size = 0;
     GE_IF_BOOL_EXEC(TensorUtils::GetSize(*tensor_desc, tensor_size) != GRAPH_SUCCESS,
-                    GELOGI("Get size from TensorDesc failed, op:%s, output index:%zu.", op_desc->GetName().c_str(), i);
+                    GELOGI("TensorDesc size unavailable, op:%s, output index:%zu.", op_desc->GetName().c_str(), i);
                     continue);
 
     GELOGI("GetOutputSize op:%s, index:%zu, size:%" PRId64 "", op_desc->GetName().c_str(), i, tensor_size);

@@ -12,9 +12,9 @@
 
 #include "macro_utils/dt_public_scope.h"
 
+#include "graph/load/model_manager/model_manager.h"
 #include "graph/load/model_manager/tbe_kernel_handle.h"
 #include "common/tbe_handle_store/tbe_handle_store.h"
-#include "graph/load/model_manager/model_manager.h"
 #include "graph/load/model_manager/davinci_model.h"
 #include "graph/load/model_manager/task_info/fe/kernel_task_info.h"
 #include "graph/load/model_manager/task_info/fe/super_kernel_task_info.h"
@@ -24,7 +24,7 @@
 #include "depends/runtime/src/runtime_stub.h"
 #include "depends/ascendcl/src/ascendcl_stub.h"
 #include "ge/ut/ge/ffts_plus_proto_tools.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "graph/manager/graph_var_manager.h"
 #include "depends/profiler/src/dump_stub.h"
 #include "graph/manager/graph_mem_allocator.h"
@@ -1285,7 +1285,7 @@ TEST_F(UtestKernelTaskInfo, int_task_cust_aicpu) {
 
   std::vector<char> kernel_bin(128, '0');
   const auto aicpu_kernel = MakeShared<OpKernelBin>(op_desc->GetName(), std::move(kernel_bin));
-  model.ge_model_->cust_aicpu_kernal_store_.AddKernel(aicpu_kernel);
+  model.ge_model_->cust_aicpu_kernel_store_.AddKernel(aicpu_kernel);
   MemAllocation not_change_mem_item = {0U, 0U, UINT64_MAX, ge::MemAllocation::Type::ABSOLUTE, 0U};
   model.logical_mem_allocations_.emplace_back(not_change_mem_item);
   domi::TaskDef &task_def = *model_task_def->add_task();
@@ -1369,7 +1369,7 @@ TEST_F(UtestKernelTaskInfo, int_task_cust_aicpu_known) {
 
   std::vector<char> kernel_bin(128, '0');
   const auto aicpu_kernel = MakeShared<OpKernelBin>(op_desc->GetName(), std::move(kernel_bin));
-  model.ge_model_->cust_aicpu_kernal_store_.AddKernel(aicpu_kernel);
+  model.ge_model_->cust_aicpu_kernel_store_.AddKernel(aicpu_kernel);
   MemAllocation not_change_mem_item = {0U, 0U, UINT64_MAX, ge::MemAllocation::Type::ABSOLUTE, 0U};
   model.logical_mem_allocations_.emplace_back(not_change_mem_item);
   domi::TaskDef &task_def = *model_task_def->add_task();
@@ -1572,6 +1572,7 @@ TEST_F(UtestKernelTaskInfo, blocking_aicpu_op) {
   const auto op_desc = CreateOpDesc("deque", "Deque");
   op_desc->SetId(0);
   ge::AttrUtils::SetBool(op_desc, ATTR_NAME_IS_BLOCKING_OP, true);
+  AttrUtils::SetInt(op_desc, ATTR_NAME_BLOCKING_OP_TIMEOUT, 10);
   DavinciModel davinci_model(0, nullptr);
   davinci_model.op_list_.emplace(0, op_desc);
   const auto operator_info = std::make_shared<Operator>(OpDescUtils::CreateOperatorFromOpDesc(op_desc));
@@ -1663,15 +1664,12 @@ TEST_F(UtestKernelTaskInfo, blocking_aicpu_op_fail_02) {
   kernel_task_info.func_handle_ = (void *)0x12000;
 
   EXPECT_EQ(kernel_task_info.InitAicpuTaskExtInfo(kernel_def.kernel_ext_info()), SUCCESS);
-  RTS_STUB_RETURN_VALUE(rtStreamWaitEventWithTimeout, rtError_t, 0x78000001);
+  AclRuntimeStub::SetErrorResultApiName("aclrtStreamWaitEvent");
   EXPECT_EQ(kernel_task_info.Distribute(), FAILED);
+  AclRuntimeStub::SetErrorResultApiName("");
   kernel_task_info.Release();
 
-  RTS_STUB_RETURN_VALUE(rtGetDeviceCapability, rtError_t, RT_ERROR_NONE);
-  RTS_STUB_OUTBOUND_VALUE(rtGetDeviceCapability, int32_t, value, RT_AICPU_BLOCKING_OP_NOT_SUPPORT);
   EXPECT_EQ(kernel_task_info.InitAicpuTaskExtInfo(kernel_def.kernel_ext_info()), SUCCESS);
-  RTS_STUB_RETURN_VALUE(rtGetDeviceCapability, rtError_t, RT_ERROR_NONE);
-  RTS_STUB_OUTBOUND_VALUE(rtGetDeviceCapability, int32_t, value, RT_AICPU_BLOCKING_OP_NOT_SUPPORT);
   domi::GetContext().is_online_model = true;
   EXPECT_EQ(kernel_task_info.Distribute(), SUCCESS);
   EXPECT_TRUE(kernel_task_info.IsSupportReDistribute());
@@ -2106,7 +2104,7 @@ TEST_F(UtestKernelTaskInfo, mc2_static_bin_reuse) {
   // aicpu kernel
   std::vector<char> kernel_bin(128, '0');
   const auto aicpu_bin = MakeShared<OpKernelBin>(op_desc->GetName(), std::move(kernel_bin));
-  model.ge_model_->cust_aicpu_kernal_store_.AddKernel(aicpu_bin);
+  model.ge_model_->cust_aicpu_kernel_store_.AddKernel(aicpu_bin);
 
   KernelTaskInfo kernel_task_info;
   kernel_task_info.davinci_model_ = &model;
@@ -2323,7 +2321,7 @@ TEST_F(UtestKernelTaskInfo, mc2_fusion_task_static_bin_reuse_with_sub_aicore_ccu
   // aicpu kernel
   std::vector<char> kernel_bin(128, '0');
   const auto aicpu_bin = MakeShared<OpKernelBin>(op_desc->GetName(), std::move(kernel_bin));
-  // model.ge_model_->cust_aicpu_kernal_store_.AddKernel(aicpu_bin);
+  // model.ge_model_->cust_aicpu_kernel_store_.AddKernel(aicpu_bin);
 
   DumpStub::GetInstance().Clear();
   gert::GlobalDumper::GetInstance()->SetEnableFlags(
@@ -2630,7 +2628,7 @@ TEST_F(UtestKernelTaskInfo, mc2_fusion_task_static_bin_reuse_with_sub_aicore_aic
   // aicpu kernel
   std::vector<char> kernel_bin(128, '0');
   const auto aicpu_bin = MakeShared<OpKernelBin>(op_desc->GetName(), std::move(kernel_bin));
-  // model.ge_model_->cust_aicpu_kernal_store_.AddKernel(aicpu_bin);
+  // model.ge_model_->cust_aicpu_kernel_store_.AddKernel(aicpu_bin);
 
   DumpStub::GetInstance().Clear();
   gert::GlobalDumper::GetInstance()->SetEnableFlags(
@@ -2819,7 +2817,7 @@ TEST_F(UtestKernelTaskInfo, mc2_fusion_task_stubfunc_with_sub_aicore_ccu) {
   // aicpu kernel
   std::vector<char> kernel_bin(128, '0');
   const auto aicpu_bin = MakeShared<OpKernelBin>(op_desc->GetName(), std::move(kernel_bin));
-  // model.ge_model_->cust_aicpu_kernal_store_.AddKernel(aicpu_bin);
+  // model.ge_model_->cust_aicpu_kernel_store_.AddKernel(aicpu_bin);
 
   DumpStub::GetInstance().Clear();
   gert::GlobalDumper::GetInstance()->SetEnableFlags(
@@ -3647,7 +3645,7 @@ TEST_F(UtestKernelTaskInfo, init_mc2_cust_aicpu_success) {
   std::vector<char> kernel_bin(128, '0');
   const auto aicpu_bin = MakeShared<OpKernelBin>(op_desc->GetName(), std::move(kernel_bin));
   model.ge_model_ = MakeShared<GeModel>();
-  model.ge_model_->cust_aicpu_kernal_store_.AddKernel(aicpu_bin);
+  model.ge_model_->cust_aicpu_kernel_store_.AddKernel(aicpu_bin);
 
   rtStream_t stream1 = nullptr;
   model.reusable_stream_allocator_ = ReusableStreamAllocator::Create();
@@ -4722,7 +4720,7 @@ TEST_F(UtestKernelTaskInfo, init_mc2_cust_aicpu_with_tilefwk_hiddeninput_success
   std::vector<char> kernel_bin(128, '0');
   const auto aicpu_bin = MakeShared<OpKernelBin>(op_desc->GetName(), std::move(kernel_bin));
   model.ge_model_ = MakeShared<GeModel>();
-  model.ge_model_->cust_aicpu_kernal_store_.AddKernel(aicpu_bin);
+  model.ge_model_->cust_aicpu_kernel_store_.AddKernel(aicpu_bin);
 
   rtStream_t stream1 = nullptr;
   model.reusable_stream_allocator_ = ReusableStreamAllocator::Create();
@@ -4844,7 +4842,7 @@ TEST_F(UtestKernelTaskInfo, tiling_sink_success) {
   // aicpu kernel
   std::vector<char> kernel_bin(128, '0');
   const auto aicpu_bin = MakeShared<OpKernelBin>(op_desc->GetName(), std::move(kernel_bin));
-  model.ge_model_->cust_aicpu_kernal_store_.AddKernel(aicpu_bin);
+  model.ge_model_->cust_aicpu_kernel_store_.AddKernel(aicpu_bin);
 
   {
     KernelTaskInfo kernel_task_info_dump;
@@ -5289,7 +5287,7 @@ TEST_F(UtestKernelTaskInfo, ifa_with_tiling_sink_graph_load_and_success_with_dfx
   // auto graph = std::make_shared<ComputeGraph>("tmp");
   model.ge_model_ = MakeShared<GeModel>();
   model.ge_model_->SetGraph(root_graph);
-  model.ge_model_->cust_aicpu_kernal_store_.AddKernel(aicpu_bin);
+  model.ge_model_->cust_aicpu_kernel_store_.AddKernel(aicpu_bin);
 
   DumpManager::GetInstance().Init({{"ge.exec.enable_exception_dump", "2"}});
   ge::DumpStub::GetInstance().Clear();

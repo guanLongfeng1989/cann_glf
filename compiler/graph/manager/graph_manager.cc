@@ -35,6 +35,7 @@
 #include "base/err_mgr.h"
 #include "graph/ge_global_options.h"
 #include "graph/ir_definitions_recover.h"
+#include "register/core_num_utils.h"
 #include "graph/manager/util/rt_context_util.h"
 #include "graph/partition/dynamic_shape_partition.h"
 #include "graph/passes/control_flow_and_stream/enter_pass.h"
@@ -134,6 +135,7 @@
 #include "graph/passes/memory_optimize/pack_notask_pass.h"
 #include "graph/passes/format_optimize/dim1_transpose_to_squeeze_pass.h"
 #include "graph/optimize/autofuse/autofuse_optimize.h"
+#include "graph/optimize/mem_rw_conflict_optimize.h"
 #include "graph/passes/standard_optimize/tensor_move_delete_pass.h"
 #include "acl/acl_rt.h"
 #include "graph/preprocess/hccl_offline_option_builder.h"
@@ -417,8 +419,11 @@ Status SaveRootModel(const GeRootModelPtr &ge_root_model, ModelBufferData &model
 }
 
 Status OptimizeTensorMove(ge::ComputeGraphPtr &compute_graph) {
+  GE_CHK_STATUS(InitRWConflictCheck(compute_graph), "InitRWConflictCheck failed");
+
   NamesToPass names_to_passes;
   TensorMoveDeletePass tensor_move_delete_pass;
+  GE_CHK_STATUS(tensor_move_delete_pass.Init(compute_graph), "TensorMoveDeletePass Init failed.");
 
   names_to_passes.emplace_back("TensorMoveDeletePass", &tensor_move_delete_pass);
   GE_TRACE_START(names_to_passes);
@@ -1354,6 +1359,11 @@ Status GraphManager::BuildModel(const GraphNodePtr &graph_node, const std::vecto
   GE_CHECK_NOTNULL(root_graph);
   GE_DUMP(root_graph, "GraphPreRunBegin");
   GELOGI("Build model start, graph id = %d, graph_name = %s", graph_node->GetGraphId(), root_graph->GetName().c_str());
+
+  // Validate op core_num for every op uniformly (not all ops go through tiling, so this is the only
+  // universal checkpoint). The function itself short-circuits when no op carries a core_num attr, and
+  // fails fast when such attrs exist but SOC_VERSION is unavailable.
+  GE_ASSERT_SUCCESS(CoreNumUtils::ValidateCoreNumWithGraph(root_graph));
 
   ModelCache model_cache;
   GE_CHK_STATUS_RET(model_cache.Init(root_graph, graph_rebuild_state_ctrl_.get()),
@@ -5239,8 +5249,11 @@ Status GraphManager::SetDefaultHcclOptions() const {
   graph_options[OPTION_EXEC_GLOBAL_HCCL_COMM_CONFIG] = HcclOfflineOptionBuilder::Instance().GetHcclCommConfig();
   GELOGI("Get hccl comm config:%s", graph_options[OPTION_EXEC_GLOBAL_HCCL_COMM_CONFIG].c_str());
 
-  graph_options[OPTION_EXEC_HCOM_GROUPLIST_V2] = HcclOfflineOptionBuilder::Instance().GetHcomGrouplist();
-  GELOGI("Get hcom grouplist:%s", graph_options[OPTION_EXEC_HCOM_GROUPLIST_V2].c_str());
+  if (!HcclOfflineOptionBuilder::Instance().GetHcomGrouplist().empty()) {
+    graph_options[OPTION_EXEC_HCOM_GROUPLIST_V2] = HcclOfflineOptionBuilder::Instance().GetHcomGrouplist();
+    GELOGI("Get hcom grouplist:%s", graph_options[OPTION_EXEC_HCOM_GROUPLIST_V2].c_str());
+  }
+
   graph_options[OPTION_HCCL_COMPILER_OFFLINE] = "1";
   if (graph_options[SOC_VERSION].empty()) {
     graph_options[SOC_VERSION] = HcclOfflineOptionBuilder::Instance().GetSocVersion();

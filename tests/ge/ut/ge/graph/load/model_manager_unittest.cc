@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include <string.h>
+#include <fstream>
 
 #include "macro_utils/dt_public_scope.h"
 
@@ -58,17 +59,6 @@ const std::string ENC_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef012
 class MockRuntime : public RuntimeStub {
  public:
   rtError_t rtKernelLaunchEx(void *args, uint32_t args_size, uint32_t flags, rtStream_t stream) override {
-    return -1;
-  }
-
-  rtError_t rtsLaunchKernelWithDevArgs(rtFuncHandle funcHandle, uint32_t blockDim, rtStream_t stm,
-    rtKernelLaunchCfg_t *cfg, const void *args, uint32_t argsSize, void *reserve) {
-    return -1;
-  }
-
-  rtError_t rtsLaunchKernelWithHostArgs(rtFuncHandle funcHandle, uint32_t blockDim,
-      rtStream_t stm, rtKernelLaunchCfg_t * cfg, void * hostArgs, uint32_t argsSize,
-      rtPlaceHolderInfo_t * placeHolderArray, uint32_t placeHolderNum) {
     return -1;
   }
 
@@ -1809,7 +1799,9 @@ TEST_F(UtestModelManagerModelManager, MallocOutputsMemory_AppRefreshable) {
   graph_node->SetCompiledFlag(true);
   graph_node->SetAppRefreshFeatureMemoryFlag();
   std::vector<gert::Tensor> outputs_empty;
-  EXPECT_EQ(MallocOutputsMemory(graph_id, graph_node, nullptr, outputs_empty), SUCCESS);
+  uint32_t model_id = 1;
+  aclrtStream stream = reinterpret_cast<aclrtStream>(1);
+  EXPECT_EQ(ModelManager::GetInstance().MallocOutputsMemory(graph_id, graph_node, model_id, stream, outputs_empty), SUCCESS);
 }
 
 TEST_F(UtestModelManagerModelManager, MallocConstMemory_AppRefreshable) {
@@ -2166,6 +2158,7 @@ TEST_F(UtestModelManagerModelManager, test_execute_model3) {
 
   EXPECT_NE(mm.ExecuteModelWithStreamAsync(model_id, graph_node, gert_input_tensor,
     gert_output_tensor, stream), SUCCESS);
+  ExternalAllocatorManager::DeleteExternalAllocator(stream);
 }
 
 TEST_F(UtestModelManagerModelManager, CalcTensorSizeByShape_string) {
@@ -2216,14 +2209,18 @@ TEST_F(UtestModelManagerModelManager, MallocOutputsMemory_success) {
   output.ClearData();
   outputs.emplace_back(std::move(output));
 
-  EXPECT_EQ(MallocOutputsMemory(graph_id, graph_node, external_allocator, outputs), SUCCESS);
+  uint32_t model_id = 1;
+  aclrtStream stream = reinterpret_cast<aclrtStream>(1);
+  ExternalAllocatorManager::SetExternalAllocator(stream, external_allocator);
+  EXPECT_EQ(ModelManager::GetInstance().MallocOutputsMemory(graph_id, graph_node, model_id, stream, outputs), SUCCESS);
   EXPECT_NE(outputs[0].GetData().GetSize(), 0);
 
   uint8_t mem = 0;
   const AlignedPtr::Deleter deleter = [](const uint8_t *const ptr){ (void)ptr; };
   outputs[0].SetData(static_cast<uint8_t *>(&mem), 10, deleter);
-  EXPECT_EQ(MallocOutputsMemory(graph_id, graph_node, external_allocator, outputs), SUCCESS);
+  EXPECT_EQ(ModelManager::GetInstance().MallocOutputsMemory(graph_id, graph_node, model_id, stream, outputs), SUCCESS);
   EXPECT_EQ(outputs[0].GetData().GetSize(), 10);
+  ExternalAllocatorManager::DeleteExternalAllocator(stream);
 }
 
 TEST_F(UtestModelManagerModelManager, MallocOutputsMemory_outputs_empty_success) {
@@ -2242,8 +2239,12 @@ TEST_F(UtestModelManagerModelManager, MallocOutputsMemory_outputs_empty_success)
   graph_manager.executor_ = &executor;
   std::vector<GeTensor> outputs;
 
-  EXPECT_EQ(MallocOutputsMemory(graph_id, graph_node, external_allocator, outputs), SUCCESS);
+  uint32_t model_id = 1;
+  aclrtStream stream = reinterpret_cast<aclrtStream>(1);
+  ExternalAllocatorManager::SetExternalAllocator(stream, external_allocator);
+  EXPECT_EQ(ModelManager::GetInstance().MallocOutputsMemory(graph_id, graph_node, model_id, stream, outputs), SUCCESS);
   EXPECT_NE(outputs[0].GetData().GetSize(), 0);
+  ExternalAllocatorManager::DeleteExternalAllocator(stream);
 }
 
 TEST_F(UtestModelManagerModelManager, MallocOutputsMemory_success_with_gertTensor) {
@@ -2269,14 +2270,18 @@ TEST_F(UtestModelManagerModelManager, MallocOutputsMemory_success_with_gertTenso
                              ge::DT_FLOAT,                              // data type
                              (void *) output_data_1.data()};
 
-  EXPECT_EQ(MallocOutputsMemory(graph_id, graph_node, external_allocator, outputs), SUCCESS);
+  uint32_t model_id = 1;
+  aclrtStream stream = reinterpret_cast<aclrtStream>(1);
+  ExternalAllocatorManager::SetExternalAllocator(stream, external_allocator);
+  EXPECT_EQ(ModelManager::GetInstance().MallocOutputsMemory(graph_id, graph_node, model_id, stream, outputs), SUCCESS);
   EXPECT_EQ(outputs[0].GetSize(), 96);
   std::vector<gert::Tensor> outputs_empty;
   outputs_empty.resize(1);
-  EXPECT_EQ(MallocOutputsMemory(graph_id, graph_node, external_allocator, outputs_empty), SUCCESS);
+  EXPECT_EQ(ModelManager::GetInstance().MallocOutputsMemory(graph_id, graph_node, model_id, stream, outputs_empty), SUCCESS);
   EXPECT_EQ(outputs[0].GetSize(), 96);
   graph_node->SetAppRefreshFeatureMemoryFlag();
-  EXPECT_EQ(MallocOutputsMemory(graph_id, graph_node, external_allocator, outputs_empty), SUCCESS);
+  EXPECT_EQ(ModelManager::GetInstance().MallocOutputsMemory(graph_id, graph_node, model_id, stream, outputs_empty), SUCCESS);
+  ExternalAllocatorManager::DeleteExternalAllocator(stream);
 }
 
 TEST_F(UtestModelManagerModelManager, MallocOutputsMemory_outputs_empty_success_with_gertTensor) {
@@ -2295,8 +2300,12 @@ TEST_F(UtestModelManagerModelManager, MallocOutputsMemory_outputs_empty_success_
   graph_manager.executor_ = &executor;
   std::vector<gert::Tensor> outputs = {};
 
-  EXPECT_EQ(MallocOutputsMemory(graph_id, graph_node, external_allocator, outputs), SUCCESS);
+  uint32_t model_id = 1;
+  aclrtStream stream = reinterpret_cast<aclrtStream>(1);
+  ExternalAllocatorManager::SetExternalAllocator(stream, external_allocator);
+  EXPECT_EQ(ModelManager::GetInstance().MallocOutputsMemory(graph_id, graph_node, model_id, stream, outputs), SUCCESS);
   EXPECT_NE(outputs[0].GetSize(), 0);
+  ExternalAllocatorManager::DeleteExternalAllocator(stream);
 }
 
 TEST_F(UtestModelManagerModelManager, test_CreateGertTensor) {
@@ -2514,4 +2523,62 @@ TEST_F(UtestModelManagerModelManager, LaunchKernelBuiltinAicpuSo_AclrtMalloc_Suc
   EXPECT_EQ(ret, SUCCESS);
   ge::AclRuntimeStub::Reset();
 }
+
+TEST_F(UtestModelManagerModelManager, ReadDumpDebugJsonFile_RealPath_failed) {
+  std::string json_result;
+  EXPECT_EQ(ModelManager::GetInstance().ReadDumpDebugJsonFile("/nonexistent_dir/deadbeef.json", json_result),
+            FAILED);
+  EXPECT_TRUE(json_result.empty());
+}
+
+TEST_F(UtestModelManagerModelManager, ReadDumpDebugJsonFile_empty_file) {
+  const std::string test_file = "test_read_dump_json_empty.json";
+  {
+    std::ofstream ofs(test_file);
+    ofs.close();
+  }
+  std::string json_result;
+  EXPECT_EQ(ModelManager::GetInstance().ReadDumpDebugJsonFile(test_file, json_result), FAILED);
+  EXPECT_TRUE(json_result.empty());
+  remove(test_file.c_str());
+}
+
+TEST_F(UtestModelManagerModelManager, ReadDumpDebugJsonFile_success) {
+  const std::string test_file = "test_read_dump_json_success.json";
+  const std::string expected_content = R"({"key": "value"})";
+  {
+    std::ofstream ofs(test_file);
+    ofs << expected_content;
+    ofs.close();
+  }
+  std::string json_result;
+  EXPECT_EQ(ModelManager::GetInstance().ReadDumpDebugJsonFile(test_file, json_result), SUCCESS);
+  EXPECT_EQ(json_result, expected_content);
+  remove(test_file.c_str());
+}
+
+TEST_F(UtestModelManagerModelManager, GetOutputAllocator_external_allocator_found) {
+  std::shared_ptr<Allocator> external_allocator = MakeShared<ExternalAllocatorUtStub>();
+  aclrtStream stream = reinterpret_cast<aclrtStream>(0x1);
+  ExternalAllocatorManager::SetExternalAllocator(stream, external_allocator);
+
+  uint32_t model_id = 1;
+  ge::Allocator *allocator_ptr = nullptr;
+  EXPECT_EQ(ModelManager::GetInstance().GetOutputAllocator(model_id, stream, allocator_ptr), SUCCESS);
+  EXPECT_EQ(allocator_ptr, external_allocator.get());
+  ExternalAllocatorManager::DeleteExternalAllocator(stream);
+}
+
+
+TEST_F(UtestModelManagerModelManager, DeleteModel_erases_model_built_allocator) {
+  ModelManager mm;
+  uint32_t model_id = 42;
+  mm.model_built_allocator_[model_id];
+  EXPECT_TRUE(mm.model_built_allocator_.find(model_id) != mm.model_built_allocator_.end());
+  auto hybrid_model = std::make_shared<hybrid::HybridDavinciModel>();
+  mm.hybrid_model_map_[model_id] = hybrid_model;
+  mm.DeleteModel(model_id);
+  EXPECT_TRUE(mm.model_built_allocator_.find(model_id) == mm.model_built_allocator_.end());
+}
+
 }  // namespace ge

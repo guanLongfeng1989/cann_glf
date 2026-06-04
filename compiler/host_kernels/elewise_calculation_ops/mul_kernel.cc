@@ -15,7 +15,7 @@
 
 #include "framework/common/debug/log.h"
 #include "common/math/math_util.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "framework/common/util.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/ge_inner_error_codes.h"
@@ -298,7 +298,7 @@ Status MulKernel::MulCheck(const std::vector<ConstGeTensorPtr> &input) const {
   GE_CHECK_NOTNULL(input_x2);
   // check whether there is data in Tensor
   if (input_x1->GetData().size() == 0 || input_x2->GetData().size() == 0) {
-    GELOGI("Check data size fail. x1: %zu, x2: %zu", input_x1->GetData().size(), input_x2->GetData().size());
+    GELOGI("Data size check skipped: empty input. x1: %zu, x2: %zu", input_x1->GetData().size(), input_x2->GetData().size());
     return NOT_CHANGED;
   }
 

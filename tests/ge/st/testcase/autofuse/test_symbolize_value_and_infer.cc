@@ -14,14 +14,14 @@
 #include "es_ge_test_ops_c.h"
 #include "compiler/graph/optimize/symbolic/infer_symbolic_shape/symbolic_shape_inference.h"
 #include "compiler/graph/passes/feature/auto_fuse_pass.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "faker/space_registry_faker.h"
 #include "graph/utils/tensor_adapter.h"
 #include "common/env_path.h"
 #include "common/topo_checker.h"
 #include "utils/autofuse_utils.h"
 #include "ge_graph_dsl/graph_dsl.h"
-#include "ge_common/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "graph/compute_graph.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "graph/ge_context.h"
@@ -292,11 +292,11 @@ TEST_F(SymbolizeValueST, test_symbolize_value_and_repeat_infer) {
   EXPECT_EQ(symbol_expr1.GetHint(hint), true);
   EXPECT_EQ(hint, 16);
 
-  auto mul_node = graph->FindNode("mul");
-  ASSERT_NE(mul_node, nullptr);
-  auto opdesc3 = mul_node->GetOpDesc();
-  ASSERT_NE(opdesc3, nullptr);
-  auto attr3 = opdesc3->MutableOutputDesc(0)->GetAttrsGroup<SymbolicDescAttr>();
+  auto netoutput_node = graph->FindNode("NetOutput");
+  ASSERT_NE(netoutput_node, nullptr);
+  auto netoutput_desc = netoutput_node->GetOpDesc();
+  ASSERT_NE(netoutput_desc, nullptr);
+  auto attr3 = netoutput_desc->GetInputDesc(1).GetAttrsGroup<SymbolicDescAttr>();
   ASSERT_NE(attr3, nullptr);
   auto symbol_expr3 = attr3->symbolic_tensor.GetOriginSymbolShape().GetDim(0);
   EXPECT_EQ(symbol_expr3.GetHint(hint), true);

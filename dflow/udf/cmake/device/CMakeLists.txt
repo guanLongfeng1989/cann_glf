@@ -7,47 +7,21 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
-
-if (NOT DEFINED CMAKE_MODULE_PATH)
-    set(CMAKE_MODULE_PATH
-        ${TOP_DIR}/cmake/modules
-    )
-endif()
-
-if (NOT DEFINED CMAKE_PREFIX_PATH)
-    set(CMAKE_PREFIX_PATH
-        ${CANN_3RD_LIB_PATH}/protoc
-        ${CANN_3RD_LIB_PATH}/protobuf_static
-        ${CANN_3RD_LIB_PATH}/ascend_protobuf
-        ${CANN_3RD_LIB_PATH}/ascend_protobuf_static
-        ${ASCEND_INSTALL_PATH}/
-        ${ASCEND_INSTALL_PATH}/include
-    )
-endif()
-
-if (NOT DEFINED DEV_FIND_LIB_PATHS)
-    set(DEV_FIND_LIB_PATHS
-        ${ASCEND_INSTALL_PATH}/
-    )
-endif()
-
-if (NOT DEFINED CMAKE_INCLUDE_PATH) 
-    set(CMAKE_INCLUDE_PATH  ${ASCEND_INSTALL_PATH}/include ${ASCEND_INSTALL_PATH})
-endif()
-
 include(func.cmake)
-include(${TOP_DIR}/cmake/intf_pub_linux.cmake)
-include(protobuf.cmake)
-include(Findaicpu.cmake)
-include(Findhccl.cmake)
-include(Findmmpa.cmake)
-include(Findslog.cmake)
-include(Findsecurec.cmake)
-include(${TOP_DIR}/cmake/air_headers.cmake)
-include(${TOP_DIR}/cmake/modules/Findmetadef.cmake)
-include(${TOP_DIR}/cmake/modules/Findascend_hal.cmake)
+include(${GE_DIR}/cmake/intf_pub_linux.cmake)
+include(${GE_DIR}/cmake/air_headers.cmake)
+add_cann_third_party(protobuf)
+include(seccomp.cmake)
 
-add_subdirectory(${TOP_DIR}/dflow/udf ${CMAKE_BINARY_DIR}/udf_device)
+find_cann_package(securec REQUIRED)
+find_cann_package(hccl REQUIRED)
+find_cann_package(mmpa REQUIRED)
+find_cann_package(metadef REQUIRED)
+find_cann_package(ascend_hal REQUIRED)
+find_cann_package(slog REQUIRED)
+find_cann_package(datagw REQUIRED)
+
+add_subdirectory(${GE_DIR}/dflow/udf ${CMAKE_BINARY_DIR}/udf_device)
 
 set(PACKAGE_TAR_FILE_NAME "cann-udf-compat.tar.gz")
 set(PACKAGE_BIN_DIR "bin")
@@ -99,7 +73,8 @@ if (ENABLE_SIGN)
 
     install(FILES
             ${udf_compat_sign_file}
-            DESTINATION ${CMAKE_INSTALL_PREFIX}
+            DESTINATION compat
+            COMPONENT dflow-executor
     )
 
     # pack Ascend-runtime_device-minios.tar.gz
@@ -121,7 +96,7 @@ if (ENABLE_SIGN)
             COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:udf_dump> ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/${PACKAGE_LIB_DIR}/
             COMMAND ${CMAKE_COMMAND} -E copy ${ALOG_REAL_PATH} ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/${PACKAGE_LIB_DIR}/
 
-            COMMAND ${HI_PYTHON} ${TOP_DIR}/scripts/signtool/image_extract/ci_img_headler.py -img ${ASCEND_INSTALL_PATH}/compat/cann-hccd-compat.tar.gz -raw ${RUNTIME_PACKAGE_TAR_PACK_DIR}/cann-hccd-compat.tar.gz --rcvr
+            COMMAND ${HI_PYTHON} ${GE_DIR}/scripts/signtool/image_extract/ci_img_headler.py -img ${ASCEND_INSTALL_PATH}/compat/cann-hccd-compat.tar.gz -raw ${RUNTIME_PACKAGE_TAR_PACK_DIR}/cann-hccd-compat.tar.gz --rcvr
             COMMAND tar -zxf ${RUNTIME_PACKAGE_TAR_PACK_DIR}/cann-hccd-compat.tar.gz -C ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/
 
             # 执行 tar 命令进行打包
@@ -148,16 +123,18 @@ if (ENABLE_SIGN)
 
     install(FILES
             ${runtime_device_sign_file}
-            DESTINATION ${CMAKE_INSTALL_PREFIX}
+            DESTINATION runtime/lib64
+            COMPONENT dflow-executor
     )
 else ()
     install(
             FILES "${CMAKE_BINARY_DIR}/${PACKAGE_TAR_FILE_NAME}"
-            DESTINATION ${CMAKE_INSTALL_PREFIX}
-            COMPONENT application_packaging
+            DESTINATION compat
+            COMPONENT dflow-executor
     )
 endif ()
 
 install(TARGETS flow_func
-    LIBRARY DESTINATION device/lib64
+    DESTINATION ${CMAKE_HOST_SYSTEM_PROCESSOR}-linux/devlib/device
+    COMPONENT dflow-executor
 )

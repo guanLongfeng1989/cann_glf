@@ -28,7 +28,7 @@
 
 #include "common/debug/log.h"
 #include "common/debug/memory_dumper.h"
-#include "common/types.h"
+#include "common/framework_types_internal.h"
 #include "folding_kernel_unittest_utils.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "ge/ge_api.h"
@@ -49,7 +49,7 @@ class UtestEmptyKernel : public testing::Test {
  protected:
   void SetUp() { init(); }
 
-  void TearDown() { destory(); }
+  void TearDown() { destroy(); }
 
  private:
   void init() {
@@ -58,7 +58,7 @@ class UtestEmptyKernel : public testing::Test {
     op_desc_ptr_ = std::make_shared<OpDesc>("Empty", EMPTY);
     node_ = std::make_shared<Node>(op_desc_ptr_, graph_);
   }
-  void destory() {
+  void destroy() {
     delete pass_;
     pass_ = NULL;
   }

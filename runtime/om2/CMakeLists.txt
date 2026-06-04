@@ -9,9 +9,13 @@
 # -----------------------------------------------------------------------------------------------------------
 
 file(GLOB_RECURSE OM2_EXECUTOR_SRCS CONFIGURE_DEPENDS "${AIR_CODE_DIR}/runtime/om2/*.cc")
-
+set(OM2_EXTRA_SRCS
+        "${AIR_CODE_DIR}/base/common/aclrt_malloc_helper.cc"
+        "${AIR_CODE_DIR}/graph_metadef/base/utils/type_utils_inner.cc"
+)
 add_library(om2_executor SHARED
         ${OM2_EXECUTOR_SRCS}
+        ${OM2_EXTRA_SRCS}
         # 此处仅添加执行时依赖的源文件
 )
 
@@ -34,9 +38,6 @@ target_compile_options(om2_executor PRIVATE ${AIR_COMMON_COMPILE_OPTION}
 )
 
 target_include_directories(om2_executor PRIVATE
-        ${ASCEND_INSTALL_PATH}/include/
-        ${ASCEND_INSTALL_PATH}/include/external/
-        ${ASCEND_INSTALL_PATH}/pkg_inc/runtime/
         ${AIR_CODE_DIR}/runtime/om2/
         ${AIR_CODE_DIR}/runtime/v1/common/
         ${AIR_CODE_DIR}/base/
@@ -46,6 +47,7 @@ target_include_directories(om2_executor PRIVATE
         ${CMAKE_BINARY_DIR}
         ${CMAKE_BINARY_DIR}/proto/graphengine_protos
         ${PROTOBUF_INCLUDE_DIR}
+        ${METADEF_DIR}/inc/external
 )
 
 target_link_libraries(om2_executor PRIVATE
@@ -63,6 +65,8 @@ target_link_libraries(om2_executor PRIVATE
         json
         minizip_static
         ascend_protobuf
+        ascend_dump
+        acl_rt
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
         -ldl
 )
