@@ -29,8 +29,7 @@
 #include "omg/omg_inner_types.h"
 #include "../passes/graph_builder_utils.h"
 #include "graph/build/model_builder.h"
-#include "graph/build/input_h2d_overlap_plan_builder.h"
-#include "graph/build/input_h2d_overlap_plan_types.h"
+#include "graph/build/input_h2d_overlap_plan_builder_internal.h"
 #include "graph/build/input_h2d_overlap_test_utils.h"
 #include "graph/build/stream/stream_allocator.h"
 #include "memory/memory_assigner.h"
@@ -876,7 +875,7 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_AutoRejectsSingleCopyGrou
 
   ASSERT_EQ(ret, SUCCESS);
   EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty());
-  EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty());
+  EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty());
   EXPECT_EQ(graph->FindNode("input_h2d_model_builder_auto_single_group_Recv_0"), nullptr);
 }
 
@@ -919,7 +918,7 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_AutoRejectsSmallPlannedBy
       EXPECT_EQ(builder.GetInputH2DOverlapPlanWaitRequestCount(), 2U);
       EXPECT_TRUE(builder.IsInputH2DOverlapForceFinalizeRequired());
     }
-    EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty()) << option_value;
+    EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << option_value;
   }
 }
 
@@ -962,7 +961,7 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_AutoRejectsSmallNonFirstG
       EXPECT_EQ(builder.GetInputH2DOverlapPlanWaitRequestCount(), 2U);
       EXPECT_TRUE(builder.IsInputH2DOverlapForceFinalizeRequired());
     }
-    EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty()) << option_value;
+    EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << option_value;
   }
 }
 
@@ -1005,7 +1004,7 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_AutoRejectsLargeFirstGrou
       EXPECT_EQ(builder.GetInputH2DOverlapPlanWaitRequestCount(), 2U);
       EXPECT_TRUE(builder.IsInputH2DOverlapForceFinalizeRequired());
     }
-    EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty()) << option_value;
+    EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << option_value;
   }
 }
 
@@ -1042,7 +1041,7 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_AutoRejectsEarlyFirstCons
     if (option_value == "auto") {
       EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty()) << option_value;
       EXPECT_FALSE(builder.IsInputH2DOverlapForceFinalizeRequired()) << option_value;
-      EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty()) << option_value;
+      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << option_value;
     } else {
       EXPECT_FALSE(builder.IsInputH2DOverlapPlanEmpty()) << option_value;
       EXPECT_TRUE(builder.IsInputH2DOverlapForceFinalizeRequired()) << option_value;
@@ -1086,7 +1085,7 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_RejectsEventWaitOverflow)
     ASSERT_EQ(ret, SUCCESS) << option_value;
     EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty()) << option_value;
     EXPECT_FALSE(builder.IsInputH2DOverlapForceFinalizeRequired()) << option_value;
-    EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty()) << option_value;
+    EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << option_value;
   }
 }
 
@@ -1127,7 +1126,7 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_RejectsCopyStreamEnqueueO
     ASSERT_EQ(ret, SUCCESS) << option_value;
     EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty()) << option_value;
     EXPECT_FALSE(builder.IsInputH2DOverlapForceFinalizeRequired()) << option_value;
-    EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty()) << option_value;
+    EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << option_value;
   }
 }
 
@@ -1166,7 +1165,7 @@ TEST_F(UtestModelBuilderTest, RegisterInputH2DOverlapPreSerializeWaitRequests_St
   EXPECT_EQ(builder.GetInputH2DOverlapWaitRegistryBeginIndex(), 0U);
   EXPECT_EQ(builder.GetInputH2DOverlapWaitRegistryCount(), 2U);
 
-  const auto &wait_events = builder.stream_allocator_.GetInputH2DOverlapWaitEvents();
+  const auto &wait_events = builder.stream_allocator_.GetStandaloneWaitEvents();
   ASSERT_EQ(wait_events.size(), 2U);
   std::set<std::string> consumer_names;
   for (const auto &wait_event : wait_events) {
@@ -1265,7 +1264,7 @@ TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_SerializesModelBuilder
   ASSERT_EQ(build_ret, SUCCESS);
 
   ASSERT_EQ(builder.RegisterInputH2DOverlapPreSerializeWaitRequests(), SUCCESS);
-  ASSERT_EQ(builder.stream_allocator_.AssignInputH2DOverlapWaitEvents(), SUCCESS);
+  ASSERT_EQ(builder.stream_allocator_.AssignStandaloneWaitEvents(), SUCCESS);
   builder.stream_num_ = 2;
   builder.event_num_ = 1;
   ASSERT_EQ(builder.AppendInputH2DOverlapCopyStream(), SUCCESS);
@@ -1353,7 +1352,7 @@ TEST_F(UtestModelBuilderTest, InputH2DOverlapOptionOnInsertsWaitAndWritesFeature
   EXPECT_EQ(builder.GetInputH2DOverlapWaitRegistryBeginIndex(), 0U);
   EXPECT_EQ(builder.GetInputH2DOverlapWaitRegistryCount(), builder.GetInputH2DOverlapPlanWaitRequestCount());
 
-  const auto &wait_events = builder.stream_allocator_.GetInputH2DOverlapWaitEvents();
+  const auto &wait_events = builder.stream_allocator_.GetStandaloneWaitEvents();
   ASSERT_EQ(wait_events.size(), builder.GetInputH2DOverlapPlanWaitRequestCount());
   std::set<std::string> consumer_names;
   for (const auto &wait_event : wait_events) {
@@ -1436,7 +1435,7 @@ TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_AutoMissingWaitTaskRol
   ASSERT_FALSE(builder.IsInputH2DOverlapForceFinalizeRequired());
 
   ASSERT_EQ(builder.RegisterInputH2DOverlapPreSerializeWaitRequests(), SUCCESS);
-  ASSERT_EQ(builder.stream_allocator_.AssignInputH2DOverlapWaitEvents(), SUCCESS);
+  ASSERT_EQ(builder.stream_allocator_.AssignStandaloneWaitEvents(), SUCCESS);
   builder.stream_num_ = 2;
   builder.event_num_ = 2;
   ASSERT_EQ(builder.AppendInputH2DOverlapCopyStream(), SUCCESS);
@@ -1498,7 +1497,7 @@ TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_ForceMissingWaitTaskFa
   ASSERT_TRUE(builder.IsInputH2DOverlapForceFinalizeRequired());
 
   ASSERT_EQ(builder.RegisterInputH2DOverlapPreSerializeWaitRequests(), SUCCESS);
-  ASSERT_EQ(builder.stream_allocator_.AssignInputH2DOverlapWaitEvents(), SUCCESS);
+  ASSERT_EQ(builder.stream_allocator_.AssignStandaloneWaitEvents(), SUCCESS);
   builder.stream_num_ = 2;
   builder.event_num_ = 1;
   ASSERT_EQ(builder.AppendInputH2DOverlapCopyStream(), SUCCESS);
@@ -1542,13 +1541,13 @@ TEST_F(UtestModelBuilderTest, RegisterInputH2DOverlapPreSerializeWaitRequests_Re
 
   Graph2SubGraphInfoList subgraphs;
   StreamAllocator allocator(graph, subgraphs);
-  ASSERT_EQ(allocator.AddInputH2DOverlapWaitPoint(add), SUCCESS);
+  ASSERT_EQ(allocator.AddExternalWaitRequest(add), SUCCESS);
   InputH2DOverlapWaitRequestRegistryDraft registry;
   ASSERT_EQ(RegisterInputH2DOverlapPreSerializeWaitRequests(pre_serialize_plan, allocator, registry), SUCCESS);
   EXPECT_EQ(registry.begin_index, 1U);
   EXPECT_EQ(registry.count, 1U);
 
-  const auto &wait_events = allocator.GetInputH2DOverlapWaitEvents();
+  const auto &wait_events = allocator.GetStandaloneWaitEvents();
   ASSERT_EQ(wait_events.size(), 2U);
   for (size_t i = registry.begin_index; i < registry.begin_index + registry.count; ++i) {
     ASSERT_NE(wait_events[i].consumer_node, nullptr);

@@ -14,7 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "graph/build/input_h2d_overlap_plan_types.h"
+#include "graph/build/input_h2d_overlap_plan_builder_internal.h"
 #include "graph/buffer.h"
 #include "graph/model.h"
 #include "graph/utils/attr_utils.h"

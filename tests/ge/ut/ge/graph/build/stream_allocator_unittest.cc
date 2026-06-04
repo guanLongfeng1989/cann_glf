@@ -19,8 +19,7 @@
 #include "macro_utils/dt_public_unscope.h"
 
 #include "graph/debug/ge_attr_define.h"
-#include "graph/build/input_h2d_overlap_plan_builder.h"
-#include "graph/build/input_h2d_overlap_plan_types.h"
+#include "graph/build/input_h2d_overlap_plan_builder_internal.h"
 #include "graph/ge_local_context.h"
 #include "graph/utils/graph_utils.h"
 #include "ge_graph_dsl/graph_dsl.h"
@@ -640,7 +639,7 @@ TEST_F(UtestStreamAllocator, InsertSyncEvents_success) {
   EXPECT_EQ(allocator.InsertSyncEvents(EventType::kEvent), SUCCESS);
 }
 
-TEST_F(UtestStreamAllocator, InsertInputH2DOverlapWaitEventNodes_success) {
+TEST_F(UtestStreamAllocator, InsertStandaloneWaitEventNodes_InputH2DOverlapSuccess) {
   auto graph = std::make_shared<ComputeGraph>("input_h2d_external_wait");
   auto data_desc = std::make_shared<OpDesc>("data", DATA);
   data_desc->AddOutputDesc(GeTensorDesc());
@@ -663,7 +662,7 @@ TEST_F(UtestStreamAllocator, InsertInputH2DOverlapWaitEventNodes_success) {
   Graph2SubGraphInfoList subgraphs;
   StreamAllocator allocator(graph, subgraphs);
   allocator.stream_num_ = 1;
-  ASSERT_EQ(allocator.AddInputH2DOverlapWaitPoint(relu), SUCCESS);
+  ASSERT_EQ(allocator.AddExternalWaitRequest(relu), SUCCESS);
 
   int64_t stream_num = 0;
   int64_t event_num = 0;
@@ -671,7 +670,7 @@ TEST_F(UtestStreamAllocator, InsertInputH2DOverlapWaitEventNodes_success) {
   ASSERT_EQ(allocator.InsertSyncNodesByLogicStream(stream_num, event_num, notify_num), SUCCESS);
   EXPECT_EQ(event_num, 1);
 
-  const auto &wait_events = allocator.GetInputH2DOverlapWaitEvents();
+  const auto &wait_events = allocator.GetStandaloneWaitEvents();
   ASSERT_EQ(wait_events.size(), 1U);
   EXPECT_EQ(wait_events[0].event_id, 0U);
   EXPECT_TRUE(wait_events[0].generated);

@@ -311,22 +311,22 @@ StreamAllocator::StreamAllocator(ComputeGraphPtr whole_graph, const Graph2SubGra
   enable_single_stream_ = StreamUtils::EnableSingleStream();
 }
 
-Status StreamAllocator::AddInputH2DOverlapWaitPoint(const NodePtr &consumer_node) {
+Status StreamAllocator::AddExternalWaitRequest(const NodePtr &consumer_node) {
   GE_ASSERT_NOTNULL(consumer_node);
   GE_ASSERT_NOTNULL(consumer_node->GetOpDesc());
-  input_h2d_overlap_wait_events_.push_back({consumer_node, UINT32_MAX, false});
+  external_wait_events_.push_back({consumer_node, UINT32_MAX, false});
   return SUCCESS;
 }
 
-Status StreamAllocator::AssignInputH2DOverlapWaitEvents() {
-  for (auto &wait_event : input_h2d_overlap_wait_events_) {
+Status StreamAllocator::AssignStandaloneWaitEvents() {
+  for (auto &wait_event : external_wait_events_) {
     GE_ASSERT_NOTNULL(wait_event.consumer_node);
     const auto op_desc = wait_event.consumer_node->GetOpDesc();
     GE_ASSERT_NOTNULL(op_desc);
     if (op_desc->GetStreamId() < 0) {
-      REPORT_INNER_ERR_MSG("E19999", "input h2d overlap wait node %s stream id:%ld is invalid.",
+      REPORT_INNER_ERR_MSG("E19999", "external wait node %s stream id:%ld is invalid.",
                            op_desc->GetNamePtr(), op_desc->GetStreamId());
-      GELOGE(FAILED, "[Check][InputH2DOverlapWait] node:%s stream id:%ld is invalid.",
+      GELOGE(FAILED, "[Check][ExternalWait] node:%s stream id:%ld is invalid.",
              op_desc->GetNamePtr(), op_desc->GetStreamId());
       return FAILED;
     }
@@ -688,7 +688,7 @@ Status StreamAllocator::InsertSyncNodesByLogicStream(int64_t &stream_num, int64_
   GE_ASSERT_SUCCESS(UpdateStreamSwitchByLogicStream(), "UpdateStreamSwitchByLogicStream failed! graph:%s",
                     whole_graph_->GetName().c_str());
   GE_ASSERT_SUCCESS(CoverAllStreamByNetoutput());
-  GE_ASSERT_SUCCESS(AssignInputH2DOverlapWaitEvents(), "[Assign][InputH2DOverlapWaitEvents] failed! graph:%s",
+  GE_ASSERT_SUCCESS(AssignStandaloneWaitEvents(), "[Assign][StandaloneWaitEvents] failed! graph:%s",
                     whole_graph_->GetName().c_str());
   GE_ASSERT_SUCCESS(GenerateSyncEventNodes(), "[GenerateSyncEventNodes] failed! graph:%s",
                     whole_graph_->GetName().c_str());
@@ -2344,10 +2344,10 @@ Status StreamAllocator::InsertSyncRecvNotifyNode(const NodePtr &node, int32_t &t
   return SUCCESS;
 }
 
-Status StreamAllocator::InsertInputH2DOverlapWaitEventNodes(
+Status StreamAllocator::InsertStandaloneWaitEventNodes(
     std::unordered_map<std::string, uint32_t> &sync_event_name) {
   int32_t total_num = 0;
-  for (auto &wait_event : input_h2d_overlap_wait_events_) {
+  for (auto &wait_event : external_wait_events_) {
     if (wait_event.generated) {
       continue;
     }
@@ -2355,9 +2355,9 @@ Status StreamAllocator::InsertInputH2DOverlapWaitEventNodes(
     const auto op_desc = wait_event.consumer_node->GetOpDesc();
     GE_ASSERT_NOTNULL(op_desc);
     if (wait_event.event_id == UINT32_MAX) {
-      REPORT_INNER_ERR_MSG("E19999", "input h2d overlap wait event before node %s is not assigned.",
+      REPORT_INNER_ERR_MSG("E19999", "external wait event before node %s is not assigned.",
                            op_desc->GetNamePtr());
-      GELOGE(FAILED, "[Check][InputH2DOverlapWait] event before node:%s is not assigned.", op_desc->GetNamePtr());
+      GELOGE(FAILED, "[Check][ExternalWait] event before node:%s is not assigned.", op_desc->GetNamePtr());
       return FAILED;
     }
     const std::vector<uint32_t> event_id_list{wait_event.event_id};
@@ -2423,8 +2423,8 @@ Status StreamAllocator::GenerateSyncEventNodes(bool change_topo) {
   }
   GE_ASSERT_TRUE(total_send == total_recv);
   if (change_topo) {
-    GE_ASSERT_SUCCESS(InsertInputH2DOverlapWaitEventNodes(sync_event_name),
-                      "[Insert][InputH2DOverlapWaitEventNodes] failed! graph:%s", whole_graph_->GetName().c_str());
+    GE_ASSERT_SUCCESS(InsertStandaloneWaitEventNodes(sync_event_name),
+                      "[Insert][StandaloneWaitEventNodes] failed! graph:%s", whole_graph_->GetName().c_str());
   }
 
   if (change_topo) {

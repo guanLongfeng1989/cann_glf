@@ -11,7 +11,7 @@
 #ifndef GE_GRAPH_BUILD_INPUT_H2D_OVERLAP_BUILD_STATE_H_
 #define GE_GRAPH_BUILD_INPUT_H2D_OVERLAP_BUILD_STATE_H_
 
-#include "graph/build/input_h2d_overlap_plan_types.h"
+#include "graph/build/input_h2d_overlap_plan_builder_internal.h"
 
 namespace ge {
 class InputH2DOverlapBuildState {

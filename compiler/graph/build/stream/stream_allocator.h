@@ -52,7 +52,7 @@ using Nodes2SyncInfos = std::map<NodePtr, std::vector<uint32_t>, NodeCompareKey>
 using Node2AttachedStreamId2EventId = std::map<NodePtr, std::map<int64_t, std::vector<uint32_t>>, NodeCompareKey>;
 using GetStreamIdFunc = std::function<int64_t(const OpDescPtr &op_desc)>;
 
-struct InputH2DOverlapWaitEvent {
+struct StandaloneWaitEvent {
   NodePtr consumer_node;
   uint32_t event_id = UINT32_MAX;
   bool generated = false;
@@ -112,9 +112,9 @@ class StreamAllocator {
     return notify_types_;
   }
 
-  Status AddInputH2DOverlapWaitPoint(const NodePtr &consumer_node);
-  const std::vector<InputH2DOverlapWaitEvent> &GetInputH2DOverlapWaitEvents() const {
-    return input_h2d_overlap_wait_events_;
+  Status AddExternalWaitRequest(const NodePtr &consumer_node);
+  const std::vector<StandaloneWaitEvent> &GetStandaloneWaitEvents() const {
+    return external_wait_events_;
   }
 
   std::map<int64_t, int64_t> GetSplitStreamToLogicStream() {
@@ -196,8 +196,8 @@ class StreamAllocator {
       const std::map<NodePtr, std::vector<uint32_t>, NodeCompareKey> &peer_sync_info) const;
 
   Status GenerateSyncEventNodes(bool change_topo = true);
-  Status AssignInputH2DOverlapWaitEvents();
-  Status InsertInputH2DOverlapWaitEventNodes(std::unordered_map<std::string, uint32_t> &sync_event_name);
+  Status AssignStandaloneWaitEvents();
+  Status InsertStandaloneWaitEventNodes(std::unordered_map<std::string, uint32_t> &sync_event_name);
   Status InsertSyncSendEventNode(const NodePtr &node, const std::vector<uint32_t> &event_id_list, int64_t stream_id,
                                  int32_t &total_num, std::unordered_map<std::string, uint32_t> &sync_event_name);
   Status InsertSyncRecvEventNode(const NodePtr &node, const std::vector<uint32_t> &event_id_list, int64_t stream_id,
@@ -295,7 +295,7 @@ class StreamAllocator {
   Node2AttachedStreamId2EventId  attached_node_to_stream_id_to_send_event_id_;
   Node2AttachedStreamId2EventId  attached_node_to_stream_id_to_recv_event_id_;
 
-  std::vector<InputH2DOverlapWaitEvent> input_h2d_overlap_wait_events_;
+  std::vector<StandaloneWaitEvent> external_wait_events_;
 };
 }  // namespace ge
 #endif  // GE_GRAPH_BUILD_STREAM_STREAM_ALLOCATOR_H_

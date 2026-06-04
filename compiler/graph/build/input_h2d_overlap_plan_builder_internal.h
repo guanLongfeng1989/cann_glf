@@ -8,17 +8,25 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef GE_GRAPH_BUILD_INPUT_H2D_OVERLAP_PLAN_TYPES_H_
-#define GE_GRAPH_BUILD_INPUT_H2D_OVERLAP_PLAN_TYPES_H_
+#ifndef GE_GRAPH_BUILD_INPUT_H2D_OVERLAP_PLAN_BUILDER_INTERNAL_H_
+#define GE_GRAPH_BUILD_INPUT_H2D_OVERLAP_PLAN_BUILDER_INTERNAL_H_
 
 #include <cstdint>
 #include <cstddef>
 #include <string>
 #include <vector>
 
+#include "ge/ge_api_types.h"
 #include "graph/compute_graph.h"
 
+namespace domi {
+class ModelTaskDef;
+}
+
 namespace ge {
+class Buffer;
+class StreamAllocator;
+
 struct InputH2DOverlapWaitPointDraft {
   uint32_t input_index = 0U;
   std::string consumer_node_name;
@@ -192,6 +200,38 @@ struct InputH2DOverlapFinalPlanDraft {
     return groups.empty();
   }
 };
+
+Status BuildInputH2DOverlapPlanDraft(const ComputeGraphPtr &compute_graph, InputH2DOverlapPlanDraft &plan);
+Status BuildInputH2DOverlapCopyInfosFromFeatureMap(const InputH2DOverlapPlanDraft &plan,
+                                                   uint32_t feature_map_allocation_id,
+                                                   uint64_t feature_map_size,
+                                                   std::vector<InputH2DOverlapCopyInfoDraft> &copy_infos);
+Status BuildInputH2DOverlapCopyInfosFromSubMemOffsets(
+    const InputH2DOverlapPlanDraft &plan, uint32_t feature_map_allocation_base_id,
+    const std::vector<std::vector<int64_t>> &sub_mem_offsets,
+    std::vector<InputH2DOverlapCopyInfoDraft> &copy_infos);
+Status BuildInputH2DOverlapAdmittedPlanDraft(const InputH2DOverlapPlanDraft &plan,
+                                             const std::vector<InputH2DOverlapCopyInfoDraft> &copy_infos,
+                                             InputH2DOverlapAdmittedPlanDraft &admitted_plan);
+Status BuildInputH2DOverlapCopyGroupPlanDraft(const InputH2DOverlapAdmittedPlanDraft &admitted_plan,
+                                              InputH2DOverlapCopyGroupPlanDraft &group_plan);
+Status BuildInputH2DOverlapPreSerializePlanDraft(const InputH2DOverlapCopyGroupPlanDraft &group_plan,
+                                                 InputH2DOverlapPreSerializePlanDraft &pre_serialize_plan);
+Status AppendInputH2DOverlapCopyStream(InputH2DOverlapPreSerializePlanDraft &pre_serialize_plan,
+                                       int64_t &stream_num);
+Status RegisterInputH2DOverlapPreSerializeWaitRequests(
+    const InputH2DOverlapPreSerializePlanDraft &pre_serialize_plan, StreamAllocator &stream_allocator,
+    InputH2DOverlapWaitRequestRegistryDraft &registry);
+Status ResolveInputH2DOverlapWaitRequests(const InputH2DOverlapPreSerializePlanDraft &pre_serialize_plan,
+                                          const InputH2DOverlapWaitRequestRegistryDraft &registry,
+                                          const StreamAllocator &stream_allocator,
+                                          InputH2DOverlapResolvedWaitPlanDraft &resolved_wait_plan);
+Status BuildInputH2DOverlapFinalPlanDraft(const InputH2DOverlapPreSerializePlanDraft &pre_serialize_plan,
+                                          const InputH2DOverlapResolvedWaitPlanDraft &resolved_wait_plan,
+                                          uint32_t copy_stream_id, const domi::ModelTaskDef &model_task_def,
+                                          InputH2DOverlapFinalPlanDraft &final_plan);
+Status SerializeInputH2DOverlapFinalPlanDraft(const InputH2DOverlapFinalPlanDraft &final_plan,
+                                              Buffer &plan_bytes);
 }  // namespace ge
 
-#endif  // GE_GRAPH_BUILD_INPUT_H2D_OVERLAP_PLAN_TYPES_H_
+#endif  // GE_GRAPH_BUILD_INPUT_H2D_OVERLAP_PLAN_BUILDER_INTERNAL_H_

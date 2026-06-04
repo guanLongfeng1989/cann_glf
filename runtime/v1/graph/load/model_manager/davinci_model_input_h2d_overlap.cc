@@ -174,6 +174,88 @@ Status GetPlannedTensorInputBuffer(const uint32_t model_id, const uint32_t input
   data = get_data(input_idx);
   return SUCCESS;
 }
+
+template <typename GetInputBuffer, typename CheckInputSize, typename RecoverCopyStream>
+Status LaunchPlannedInputH2DWithGetter(InputH2DOverlapRuntimeState &state, const uint32_t model_id,
+                                       const std::vector<aclrtStream> &stream_list,
+                                       const std::vector<aclrtEvent> &event_list,
+                                       const size_t logical_mem_allocation_count,
+                                       const uint64_t *const allocation_ids_to_active_base_addr,
+                                       const GetInputBuffer &get_input_buffer,
+                                       const CheckInputSize &check_input_size,
+                                       const RecoverCopyStream &recover_copy_stream) {
+  auto &plan = state.plan;
+  if (!plan.enabled) {
+    return SUCCESS;
+  }
+  if (state.execute_failed) {
+    GELOGE(FAILED, "[Launch][InputH2DOverlap] model instance is not reusable after previous failure, model_id:%u.",
+           model_id);
+    return FAILED;
+  }
+  GE_ASSERT_TRUE(plan.copy_stream_id < stream_list.size(),
+                 "invalid copy stream id:%u, stream size:%zu, model_id:%u",
+                 plan.copy_stream_id, stream_list.size(), model_id);
+  aclrtStream copy_stream = stream_list[plan.copy_stream_id];
+  GE_CHECK_NOTNULL(copy_stream);
+
+  for (const auto &group : plan.groups) {
+    for (const auto &item : group.inputs) {
+      void *data = nullptr;
+      uint64_t buffer_length = 0U;
+      uint32_t buffer_placement = kPlaceHostData;
+      GE_CHK_STATUS_RET(get_input_buffer(item.input_index, data, buffer_length, buffer_placement),
+                        "[Get][InputH2DOverlapBuffer] failed, input_index:%u, model_id:%u.",
+                        item.input_index, model_id);
+      if ((data == nullptr) || (buffer_length == 0U) || (buffer_placement != kPlaceHostData)) {
+        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] invalid user input, input:%u, data:%p, length:%" PRIu64
+               ", placement:%u, model_id:%u.",
+               item.input_index, data, buffer_length, buffer_placement, model_id);
+        return PARAM_INVALID;
+      }
+      GE_ASSERT_TRUE(check_input_size(buffer_length, item.size));
+    }
+  }
+
+  for (const auto &group : plan.groups) {
+    for (const auto &item : group.inputs) {
+      void *data = nullptr;
+      uint64_t buffer_length = 0U;
+      uint32_t buffer_placement = kPlaceHostData;
+      GE_CHK_STATUS_RET(get_input_buffer(item.input_index, data, buffer_length, buffer_placement),
+                        "[Get][InputH2DOverlapBuffer] failed, input_index:%u, model_id:%u.",
+                        item.input_index, model_id);
+      GE_ASSERT_TRUE(item.allocation_id < logical_mem_allocation_count,
+                     "invalid allocation id:%u, allocation size:%zu, model_id:%u",
+                     item.allocation_id, logical_mem_allocation_count, model_id);
+      void *const dst_addr = ValueToPtr(allocation_ids_to_active_base_addr[item.allocation_id] +
+                                        item.allocation_offset);
+      const uint64_t src_len = buffer_length > item.size ? item.size : buffer_length;
+      const auto copy_ret = aclrtMemcpyAsync(dst_addr, item.size, data, src_len, ACL_MEMCPY_HOST_TO_DEVICE,
+                                             copy_stream);
+      if (copy_ret != ACL_SUCCESS) {
+        GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] H2D failed, input:%u, ret:%d, model_id:%u.",
+               item.input_index, copy_ret, model_id);
+        const Status recover_ret = recover_copy_stream(copy_stream);
+        state.execute_failed = (recover_ret != SUCCESS);
+        return RT_ERROR_TO_GE_STATUS(copy_ret);
+      }
+    }
+    for (const auto &wait_point : group.wait_points) {
+      GE_ASSERT_TRUE(wait_point.event_id < event_list.size(), "invalid event id:%u, event size:%zu, model_id:%u",
+                     wait_point.event_id, event_list.size(), model_id);
+      const auto record_ret = aclrtRecordEvent(event_list[wait_point.event_id], copy_stream);
+      if (record_ret != ACL_SUCCESS) {
+        GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] Record event failed, event:%u, ret:%d, model_id:%u.",
+               wait_point.event_id, record_ret, model_id);
+        const Status recover_ret = recover_copy_stream(copy_stream);
+        state.execute_failed = (recover_ret != SUCCESS);
+        return RT_ERROR_TO_GE_STATUS(record_ret);
+      }
+    }
+  }
+  return SUCCESS;
+}
 }  // namespace
 
 Status DavinciModel::InitInputH2DOverlapPlan(const domi::ModelTaskDef &model_task_def) {
@@ -441,97 +523,33 @@ Status DavinciModel::RecoverInputH2DOverlapCopyStream(aclrtStream copy_stream) {
   return SUCCESS;
 }
 
-Status DavinciModel::LaunchPlannedInputH2DWithGetter(
-    const std::function<Status(uint32_t, void *&, uint64_t &, uint32_t &)> &get_input_buffer) {
-  GE_CHECK_NOTNULL(input_h2d_overlap_state_);
-  auto &state = *input_h2d_overlap_state_;
-  auto &plan = state.plan;
-  if (!plan.enabled) {
-    return SUCCESS;
-  }
-  if (state.execute_failed) {
-    GELOGE(FAILED, "[Launch][InputH2DOverlap] model instance is not reusable after previous failure, model_id:%u.",
-           model_id_);
-    return FAILED;
-  }
-  GE_ASSERT_TRUE(plan.copy_stream_id < stream_list_.size(),
-                 "invalid copy stream id:%u, stream size:%zu, model_id:%u",
-                 plan.copy_stream_id, stream_list_.size(), model_id_);
-  aclrtStream copy_stream = stream_list_[plan.copy_stream_id];
-  GE_CHECK_NOTNULL(copy_stream);
-
-  for (const auto &group : plan.groups) {
-    for (const auto &item : group.inputs) {
-      void *data = nullptr;
-      uint64_t buffer_length = 0U;
-      uint32_t buffer_placement = kPlaceHostData;
-      GE_CHK_STATUS_RET(get_input_buffer(item.input_index, data, buffer_length, buffer_placement),
-                        "[Get][InputH2DOverlapBuffer] failed, input_index:%u, model_id:%u.",
-                        item.input_index, model_id_);
-      if ((data == nullptr) || (buffer_length == 0U) || (buffer_placement != kPlaceHostData)) {
-        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] invalid user input, input:%u, data:%p, length:%" PRIu64
-               ", placement:%u, model_id:%u.",
-               item.input_index, data, buffer_length, buffer_placement, model_id_);
-        return PARAM_INVALID;
-      }
-      GE_ASSERT_TRUE(CheckUserAndModelSize(static_cast<int64_t>(buffer_length), static_cast<int64_t>(item.size),
-                                           K_INPUT));
-    }
-  }
-
-  for (const auto &group : plan.groups) {
-    for (const auto &item : group.inputs) {
-      void *data = nullptr;
-      uint64_t buffer_length = 0U;
-      uint32_t buffer_placement = kPlaceHostData;
-      GE_CHK_STATUS_RET(get_input_buffer(item.input_index, data, buffer_length, buffer_placement),
-                        "[Get][InputH2DOverlapBuffer] failed, input_index:%u, model_id:%u.",
-                        item.input_index, model_id_);
-      GE_ASSERT_TRUE(item.allocation_id < logical_mem_allocations_.size(),
-                     "invalid allocation id:%u, allocation size:%zu, model_id:%u",
-                     item.allocation_id, logical_mem_allocations_.size(), model_id_);
-      void *const dst_addr = ValueToPtr(allocation_ids_to_active_base_addr_[item.allocation_id] +
-                                        item.allocation_offset);
-      const uint64_t src_len = buffer_length > item.size ? item.size : buffer_length;
-      const auto copy_ret = aclrtMemcpyAsync(dst_addr, item.size, data, src_len, ACL_MEMCPY_HOST_TO_DEVICE,
-                                             copy_stream);
-      if (copy_ret != ACL_SUCCESS) {
-        GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] H2D failed, input:%u, ret:%d, model_id:%u.",
-               item.input_index, copy_ret, model_id_);
-        const Status recover_ret = RecoverInputH2DOverlapCopyStream(copy_stream);
-        state.execute_failed = (recover_ret != SUCCESS);
-        return RT_ERROR_TO_GE_STATUS(copy_ret);
-      }
-    }
-    for (const auto &wait_point : group.wait_points) {
-      GE_ASSERT_TRUE(wait_point.event_id < event_list_.size(), "invalid event id:%u, event size:%zu, model_id:%u",
-                     wait_point.event_id, event_list_.size(), model_id_);
-      const auto record_ret = aclrtRecordEvent(event_list_[wait_point.event_id], copy_stream);
-      if (record_ret != ACL_SUCCESS) {
-        GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] Record event failed, event:%u, ret:%d, model_id:%u.",
-               wait_point.event_id, record_ret, model_id_);
-        const Status recover_ret = RecoverInputH2DOverlapCopyStream(copy_stream);
-        state.execute_failed = (recover_ret != SUCCESS);
-        return RT_ERROR_TO_GE_STATUS(record_ret);
-      }
-    }
-  }
-  return SUCCESS;
-}
-
 Status DavinciModel::LaunchPlannedInputH2D(const std::vector<gert::Tensor> &tensors) {
+  GE_CHECK_NOTNULL(input_h2d_overlap_state_);
   return LaunchPlannedInputH2DWithGetter(
+      *input_h2d_overlap_state_, model_id_, stream_list_, event_list_, logical_mem_allocations_.size(),
+      allocation_ids_to_active_base_addr_,
       [this, &tensors](const uint32_t input_index, void *&data, uint64_t &buffer_length,
                        uint32_t &buffer_placement) {
         return GetPlannedInputBuffer(input_index, tensors, data, buffer_length, buffer_placement);
-      });
+      },
+      [this](const uint64_t user_size, const uint64_t model_size) {
+        return CheckUserAndModelSize(static_cast<int64_t>(user_size), static_cast<int64_t>(model_size), K_INPUT);
+      },
+      [this](aclrtStream copy_stream) { return RecoverInputH2DOverlapCopyStream(copy_stream); });
 }
 
 Status DavinciModel::LaunchPlannedInputH2D(const InputData &input_data, const std::vector<GeTensor> &tensors) {
+  GE_CHECK_NOTNULL(input_h2d_overlap_state_);
   return LaunchPlannedInputH2DWithGetter(
+      *input_h2d_overlap_state_, model_id_, stream_list_, event_list_, logical_mem_allocations_.size(),
+      allocation_ids_to_active_base_addr_,
       [this, &input_data, &tensors](const uint32_t input_index, void *&data, uint64_t &buffer_length,
                                     uint32_t &buffer_placement) {
         return GetPlannedInputBuffer(input_index, input_data.blobs, tensors, data, buffer_length, buffer_placement);
-      });
+      },
+      [this](const uint64_t user_size, const uint64_t model_size) {
+        return CheckUserAndModelSize(static_cast<int64_t>(user_size), static_cast<int64_t>(model_size), K_INPUT);
+      },
+      [this](aclrtStream copy_stream) { return RecoverInputH2DOverlapCopyStream(copy_stream); });
 }
 }  // namespace ge

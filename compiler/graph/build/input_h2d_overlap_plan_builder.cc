@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "graph/build/input_h2d_overlap_plan_builder.h"
+#include "graph/build/input_h2d_overlap_plan_builder_internal.h"
 
 #include <algorithm>
 #include <cinttypes>
@@ -23,7 +23,6 @@
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/framework_types_internal.h"
 #include "graph/build/input_h2d_overlap_constants.h"
-#include "graph/build/input_h2d_overlap_plan_types.h"
 #include "graph/build/stream/stream_allocator.h"
 #include "graph/anchor.h"
 #include "graph/buffer.h"
@@ -651,16 +650,16 @@ Status RegisterInputH2DOverlapPreSerializeWaitRequests(
     GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] pre-serialize plan has no wait request.");
     return PARAM_INVALID;
   }
-  registry.begin_index = stream_allocator.GetInputH2DOverlapWaitEvents().size();
+  registry.begin_index = stream_allocator.GetStandaloneWaitEvents().size();
   registry.count = pre_serialize_plan.wait_requests.size();
   for (const auto &wait_request : pre_serialize_plan.wait_requests) {
     GE_CHECK_NOTNULL(wait_request.consumer_node);
-    GE_CHK_STATUS_RET(stream_allocator.AddInputH2DOverlapWaitPoint(wait_request.consumer_node),
-                      "[Add][InputH2DOverlapWaitPoint] failed, group:%u, input:%u, consumer:%s.",
+    GE_CHK_STATUS_RET(stream_allocator.AddExternalWaitRequest(wait_request.consumer_node),
+                      "[Add][ExternalWaitRequest] failed, group:%u, input:%u, consumer:%s.",
                       wait_request.copy_group_index, wait_request.input_index,
                       wait_request.consumer_node_name.c_str());
   }
-  const auto registered_count = stream_allocator.GetInputH2DOverlapWaitEvents().size() - registry.begin_index;
+  const auto registered_count = stream_allocator.GetStandaloneWaitEvents().size() - registry.begin_index;
   if (registered_count != registry.count) {
     GELOGE(INTERNAL_ERROR, "[Check][InputH2DOverlap] registered wait request count:%zu does not match expected:%zu.",
            registered_count, registry.count);
@@ -680,7 +679,7 @@ Status ResolveInputH2DOverlapWaitRequests(const InputH2DOverlapPreSerializePlanD
            registry.count, pre_serialize_plan.wait_requests.size());
     return PARAM_INVALID;
   }
-  const auto &wait_events = stream_allocator.GetInputH2DOverlapWaitEvents();
+  const auto &wait_events = stream_allocator.GetStandaloneWaitEvents();
   if ((registry.begin_index > wait_events.size()) || (registry.count > (wait_events.size() - registry.begin_index))) {
     GELOGE(PARAM_INVALID,
            "[Check][InputH2DOverlap] registry range [%zu, %zu) exceeds registered wait event count:%zu.",

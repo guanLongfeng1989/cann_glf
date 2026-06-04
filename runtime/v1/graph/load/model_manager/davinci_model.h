@@ -1021,8 +1021,6 @@ class DavinciModel {
   Status InitInputH2DOverlapPlan(const domi::ModelTaskDef &model_task_def);
   Status LaunchPlannedInputH2D(const std::vector<gert::Tensor> &tensors);
   Status LaunchPlannedInputH2D(const InputData &input_data, const std::vector<GeTensor> &tensors);
-  Status LaunchPlannedInputH2DWithGetter(
-      const std::function<Status(uint32_t, void *&, uint64_t &, uint32_t &)> &get_input_buffer);
   Status RecoverInputH2DOverlapCopyStream(aclrtStream copy_stream);
   bool IsInputH2DOverlapPlanned(uint32_t input_index) const;
   bool IsInputH2DOverlapPlanEnabled() const;
