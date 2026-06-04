@@ -148,14 +148,15 @@ Status TaskCodeBuilderUtil::AppendReportLaunchedTaskCall(AstBuildContext &ast, s
     args.emplace_back(ast.UInt(0U));
     args.emplace_back("0U");
   }
+
   const std::string inputs_var = var_prefix + "_report_inputs";
   const std::string outputs_var = var_prefix + "_report_outputs";
   const std::string workspace_addrs_var = var_prefix + "_report_workspace_addrs";
   const std::string workspace_sizes_var = var_prefix + "_report_workspace_sizes";
-  auto input_entries = TaskCodeBuilderUtil::BuildTaskIoEntries(ast, input_addrs);
-  auto output_entries = TaskCodeBuilderUtil::BuildTaskIoEntries(ast, output_addrs);
-  auto workspace_addr_entries = TaskCodeBuilderUtil::BuildWorkspaceAddrs(ast, workspace_addrs);
-  auto workspace_size_entries = TaskCodeBuilderUtil::BuildWorkspaceSizes(ast, workspace_addrs);
+  const auto input_entries = BuildTaskIoEntries(ast, input_addrs);
+  const auto output_entries = BuildTaskIoEntries(ast, output_addrs);
+  const auto workspace_addr_entries = BuildWorkspaceAddrs(ast, workspace_addrs);
+  const auto workspace_size_entries = BuildWorkspaceSizes(ast, workspace_addrs);
   auto count_report_tensors = [](const std::vector<AddrSemantic> &addrs) {
     size_t count = 0U;
     for (const auto &addr : addrs) {
