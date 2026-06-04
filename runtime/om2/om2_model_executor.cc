@@ -350,6 +350,9 @@ class Om2ModelExecutor::Impl {
  public:
   ge::Status ParseModel(ge::ModelData &model_data, ge::ReadonlyByteBuffer &weight_buf,
                         ge::JsonFile &constants_json, std::vector<KernelBinInfo> &kernel_bin_info) {
+    GE_TIMESTAMP_START(Om2ParseModel);
+    GEEVENT("[OM2][Load] ParseModel start, model_len=%zu, om_path=%s, weight_path=%s.",
+            static_cast<size_t>(model_data.model_len), model_data.om_path.c_str(), model_data.weight_path.c_str());
     has_model_ = false;
     CloseMemFd(run_model_info_.so_fd);
     run_model_info_ = RunModelInfo();
@@ -380,6 +383,9 @@ class Om2ModelExecutor::Impl {
     GE_ASSERT_TRUE(has_model_);
     GE_ASSERT_SUCCESS(ParseArchiveFiles(archive, file_names, weight_buf, constants_json, kernel_bin_info));
     GE_ASSERT_TRUE(!run_model_info_.so_file.empty(), "[OM2] Om2 compiled so not found, need to check .om2 file.");
+    GEEVENT("[OM2][Load] ParseModel success, model_name=%s, root_graph_name=%s, kernel_bin_num=%zu.",
+            run_model_info_.model_name.c_str(), run_model_info_.root_graph_name.c_str(), kernel_bin_info.size());
+    GE_TIMESTAMP_EVENT_END(Om2ParseModel, "OM2::ParseModel");
     return ge::SUCCESS;
   }
 
@@ -413,6 +419,8 @@ class Om2ModelExecutor::Impl {
                                ge::ReadonlyByteBuffer &weight_buf,
                                ge::JsonFile &constants_json,
                                std::vector<KernelBinInfo> &kernel_bin_info) {
+    GE_TIMESTAMP_START(Om2ParseArchiveFiles);
+    GEEVENT("[OM2][Load] ParseArchiveFiles start, archive_file_num=%zu.", file_names.size());
     for (const auto &file_name : file_names) {
       if (IsFileNameEndsWith(file_name, "manifest.json") || IsFileNameEndsWith(file_name, "model_meta.json")) {
         continue;
@@ -461,13 +469,18 @@ class Om2ModelExecutor::Impl {
                                         run_model_info_.so_fd));
       }
     }
+    GEEVENT("[OM2][Load] ParseArchiveFiles success, kernel_bin_num=%zu, has_internal_weight=%d, so_file=%s.",
+            kernel_bin_info.size(), static_cast<int32_t>(weight_buf != nullptr), run_model_info_.so_file.c_str());
+    GE_TIMESTAMP_EVENT_END(Om2ParseArchiveFiles, "OM2::ParseArchiveFiles");
     return ge::SUCCESS;
   }
 
  public:
 
   ge::Status LoadSharedObject() {
+    GE_TIMESTAMP_START(Om2LoadSharedObject);
     GELOGI("[OM2] Begin loading so file %s", run_model_info_.so_file.c_str());
+    GEEVENT("[OM2][Load] LoadSharedObject start, so_file=%s.", run_model_info_.so_file.c_str());
     GE_ASSERT_TRUE(!run_model_info_.so_file.empty());
     run_model_info_.so_handle = mmDlopen(run_model_info_.so_file.c_str(), MMPA_RTLD_NOW);
     if (run_model_info_.so_handle == nullptr) {
@@ -477,10 +490,13 @@ class Om2ModelExecutor::Impl {
              run_model_info_.so_file.c_str(), error);
       return ge::FAILED;
     }
+    GE_TIMESTAMP_EVENT_END(Om2LoadSharedObject, "OM2::LoadSharedObject");
     return ge::SUCCESS;
   }
 
   ge::Status ResolveSymbols() {
+    GE_TIMESTAMP_START(Om2ResolveSymbols);
+    GEEVENT("[OM2][Load] ResolveSymbols start, so_file=%s.", run_model_info_.so_file.c_str());
     GE_ASSERT_TRUE(run_model_info_.so_handle != nullptr);
     run_model_info_.create_func = reinterpret_cast<CreateFunc>(mmDlsym(run_model_info_.so_handle, "Om2ModelCreate"));
     GE_ASSERT_NOTNULL(run_model_info_.create_func);
@@ -494,12 +510,16 @@ class Om2ModelExecutor::Impl {
     run_model_info_.run_async_func =
         reinterpret_cast<RunAsyncFunc>(mmDlsym(run_model_info_.so_handle, "Om2ModelRunAsync"));
     GE_ASSERT_NOTNULL(run_model_info_.run_async_func);
+    GE_TIMESTAMP_EVENT_END(Om2ResolveSymbols, "OM2::ResolveSymbols");
     return ge::SUCCESS;
   }
 
   ge::Status CreateModel(ge::ModelData &model_data, ge::ReadonlyByteBuffer &weight_buf,
                          std::vector<KernelBinInfo> &kernel_bin_info, const ge::JsonFile &constants_json,
                          const Om2ModelLoadArg &load_arg, uint64_t session_id, std::vector<void *> &constants) {
+    GE_TIMESTAMP_START(Om2CreateModel);
+    GEEVENT("[OM2][Load] CreateModel start, model_id=%u, device_id=%d, session_id=%" PRIu64 ", bin_num=%zu.",
+            load_arg.model_id, load_arg.device_id, session_id, kernel_bin_info.size());
     GE_ASSERT_TRUE(has_model_);
     GE_ASSERT_TRUE(load_arg.device_id >= 0, "[OM2][Check] Invalid device id.");
     device_id_ = load_arg.device_id;
@@ -520,12 +540,16 @@ class Om2ModelExecutor::Impl {
                                                   bin_sizes.data(), static_cast<int>(bin_data.size()),
                                                   constants.empty() ? nullptr : constants.data(), work_ptr,
                                                   &session_id_, load_arg.model_id, dump_manager_.get()));
+    GE_TIMESTAMP_EVENT_END(Om2CreateModel, "OM2::CreateModel");
     return ge::GRAPH_SUCCESS;
   }
 
   ge::Status CreateAndLoadModel(ge::ModelData &model_data, ge::ReadonlyByteBuffer &weight_buf,
                                 std::vector<KernelBinInfo> &kernel_bin_info, const ge::JsonFile &constants_json,
                                 const Om2ModelLoadArg &load_arg, uint64_t session_id) {
+    GE_TIMESTAMP_START(Om2CreateAndLoadModel);
+    GEEVENT("[OM2][Load] CreateAndLoadModel start, model_id=%u, device_id=%d, session_id=%" PRIu64 ".",
+            load_arg.model_id, load_arg.device_id, session_id);
     // The generated model consumes this pointer array during create/load, so keep it alive until LoadModel returns.
     std::vector<void *> constants;
     GE_ASSERT_SUCCESS(CreateModel(model_data, weight_buf, kernel_bin_info, constants_json, load_arg, session_id,
@@ -535,18 +559,23 @@ class Om2ModelExecutor::Impl {
     GE_ASSERT_SUCCESS(DispatchDumpInfo());
     weight_buf.reset(nullptr);
     kernel_bin_info.clear();
+    GE_TIMESTAMP_EVENT_END(Om2CreateAndLoadModel, "OM2::CreateAndLoadModel");
     return ge::GRAPH_SUCCESS;
   }
 
   ge::Status CreateDumpManager(const Om2ModelLoadArg &load_arg) {
+    GE_TIMESTAMP_START(Om2CreateDumpManager);
+    GEEVENT("[OM2][Load] CreateDumpManager start, model_id=%u.", load_arg.model_id);
     model_id_ = load_arg.model_id;
     dump_manager_ = std::unique_ptr<ge::dump::ModelDumpManager>(
         new (std::nothrow) ge::dump::ModelDumpManager(load_arg.model_id));
     GE_ASSERT_TRUE(dump_manager_ != nullptr);
+    GE_TIMESTAMP_EVENT_END(Om2CreateDumpManager, "OM2::CreateDumpManager");
     return ge::SUCCESS;
   }
 
   ge::Status InitModelDumpInfo(const Om2ModelLoadArg &load_arg) {
+    GE_TIMESTAMP_START(Om2InitModelDumpInfo);
     GE_ASSERT_NOTNULL(run_model_info_.rt_model_handle);
     GE_ASSERT_TRUE(dump_manager_ != nullptr);
     ge::dump::ModelDumpInfo model_dump_info{};
@@ -566,23 +595,29 @@ class Om2ModelExecutor::Impl {
            model_dump_info.loop_cond_addr, model_dump_info.iterations_per_loop_addr);
     GE_ASSERT_SUCCESS(dump_manager_->SetModelDumpInfo(model_dump_info));
     GELOGI("[OM2][Dump] Set model dump info success, model_id=%u.", model_dump_info.model_id);
+    GE_TIMESTAMP_EVENT_END(Om2InitModelDumpInfo, "OM2::InitModelDumpInfo");
     return ge::SUCCESS;
   }
 
   ge::Status LoadModel() {
+    GE_TIMESTAMP_START(Om2LoadModel);
+    GEEVENT("[OM2][Load] LoadModel start, model_id=%u, model_name=%s.", model_id_, run_model_info_.model_name.c_str());
     GE_ASSERT_NOTNULL(run_model_info_.load_func);
     GE_ASSERT_NOTNULL(run_model_info_.model_handle);
     GE_ASSERT_SUCCESS(run_model_info_.load_func(&run_model_info_.model_handle));
+    GE_TIMESTAMP_EVENT_END(Om2LoadModel, "OM2::LoadModel");
     return ge::SUCCESS;
   }
 
   ge::Status DispatchDumpInfo() {
+    GE_TIMESTAMP_START(Om2DispatchDumpInfo);
     GE_ASSERT_TRUE(dump_manager_ != nullptr);
     GELOGI("[OM2][Dump] Dispatch dump info begin, model_id=%u, model_name=%s, root_graph_name=%s.",
            model_id_, run_model_info_.model_name.c_str(), run_model_info_.root_graph_name.c_str());
     GE_ASSERT_SUCCESS(dump_manager_->DispatchDumpInfo());
     GELOGI("[OM2][Dump] Dispatch dump info success, model_id=%u, model_name=%s, root_graph_name=%s.",
            model_id_, run_model_info_.model_name.c_str(), run_model_info_.root_graph_name.c_str());
+    GE_TIMESTAMP_EVENT_END(Om2DispatchDumpInfo, "OM2::DispatchDumpInfo");
     return ge::SUCCESS;
   }
 
@@ -695,10 +730,14 @@ class Om2ModelExecutor::Impl {
 
  private:
   ge::Status PrepareWorkPtr(const Om2ModelLoadArg &load_arg, void *&work_ptr) {
+    GE_TIMESTAMP_START(Om2PrepareWorkPtr);
     const size_t required_work_size = model_meta_info_.work_size;
+    GEEVENT("[OM2][Load] PrepareWorkPtr start, model_id=%u, required_work_size=%zu, use_external_work=%d.",
+            load_arg.model_id, required_work_size, static_cast<int32_t>(load_arg.work_ptr != nullptr));
     if (load_arg.work_ptr != nullptr) {
       GE_ASSERT_TRUE(load_arg.work_size >= required_work_size, "[OM2][Check] Invalid external work_ptr size.");
       work_ptr = load_arg.work_ptr;
+      GE_TIMESTAMP_EVENT_END(Om2PrepareWorkPtr, "OM2::PrepareWorkPtr");
       return ge::SUCCESS;
     }
     void *inner_work_ptr = nullptr;
@@ -707,16 +746,20 @@ class Om2ModelExecutor::Impl {
       owned_buffers_.push_back(inner_work_ptr);
     }
     work_ptr = inner_work_ptr;
+    GE_TIMESTAMP_EVENT_END(Om2PrepareWorkPtr, "OM2::PrepareWorkPtr");
     return ge::SUCCESS;
   }
 
   ge::Status PrepareConstants(const ge::ModelData &model_data, const ge::ReadonlyByteBuffer &weight_buf,
                               const ge::JsonFile &constants_json, const Om2ModelLoadArg &load_arg,
                               std::vector<void *> &constants) {
+    GE_TIMESTAMP_START(Om2PrepareConstants);
     std::vector<Om2ConstItem> const_items;
     size_t internal_weight_size = 0U;
     GE_ASSERT_SUCCESS(ParseConstItems(constants_json, const_items, internal_weight_size));
     if (const_items.empty()) {
+      GEEVENT("[OM2][ExternalWeight] PrepareConstants skip, model_id=%u, no const item.", load_arg.model_id);
+      GE_TIMESTAMP_EVENT_END(Om2PrepareConstants, "OM2::PrepareConstants");
       return ge::SUCCESS;
     }
     ClassifiedConstItems classified_items;
@@ -724,12 +767,19 @@ class Om2ModelExecutor::Impl {
     constants.resize(classified_items.max_index + 1U, nullptr);
     std::map<std::string, ge::FileConstantMem> user_file_const_mems;
     GE_ASSERT_SUCCESS(BuildUserFileConstMemMap(load_arg.file_constant_mems, user_file_const_mems));
+    GEEVENT("[OM2][ExternalWeight] PrepareConstants start, model_id=%u, device_id=%d, session_id=%" PRIu64
+            ", const_count=%zu, internal_count=%zu, combined_count=%zu, individual_count=%zu, "
+            "internal_weight_size=%zu, user_file_mem_count=%zu.",
+            load_arg.model_id, load_arg.device_id, session_id_, const_items.size(), classified_items.internal_consts.size(),
+            classified_items.combined_consts.size(), classified_items.individual_consts.size(), internal_weight_size,
+            user_file_const_mems.size());
     GE_ASSERT_SUCCESS(PrepareInternalConsts(weight_buf, load_arg, classified_items.internal_consts,
                                             internal_weight_size, constants));
     GE_ASSERT_SUCCESS(
         PrepareCombinedConsts(model_data, user_file_const_mems, classified_items.combined_consts, constants));
     GE_ASSERT_SUCCESS(PrepareIndividualConsts(model_data, user_file_const_mems, classified_items.individual_consts,
                                               constants));
+    GE_TIMESTAMP_EVENT_END(Om2PrepareConstants, "OM2::PrepareConstants");
     return ge::SUCCESS;
   }
 
@@ -739,6 +789,11 @@ class Om2ModelExecutor::Impl {
     if (const_items.empty()) {
       return ge::SUCCESS;
     }
+    GE_TIMESTAMP_START(Om2PrepareInternalConsts);
+    GEEVENT("[OM2][ExternalWeight] PrepareInternalConsts start, model_id=%u, const_count=%zu, weight_size=%zu, "
+            "use_external_weight=%d.",
+            load_arg.model_id, const_items.size(), internal_weight_size,
+            static_cast<int32_t>(load_arg.weight_ptr != nullptr));
     GE_ASSERT_TRUE(weight_buf != nullptr, "[OM2][Check] Missing internal host weight buffer.");
     const void *host_weight_base = weight_buf.get();
     void *device_weight_base = load_arg.weight_ptr;
@@ -757,6 +812,7 @@ class Om2ModelExecutor::Impl {
                      "[OM2][Check] Invalid INTERNAL const offset or size.");
       constants[const_item.index] = device_weight_bytes + const_item.offset;
     }
+    GE_TIMESTAMP_EVENT_END(Om2PrepareInternalConsts, "OM2::PrepareInternalConsts");
     return ge::SUCCESS;
   }
 
@@ -766,6 +822,9 @@ class Om2ModelExecutor::Impl {
     if (const_items.empty()) {
       return ge::SUCCESS;
     }
+    GE_TIMESTAMP_START(Om2PrepareCombinedConsts);
+    GEEVENT("[OM2][ExternalWeight] PrepareCombinedConsts start, model_id=%u, const_count=%zu, user_file_mem_count=%zu.",
+            model_id_, const_items.size(), user_file_const_mems.size());
     std::string weight_dir;
     GE_ASSERT_SUCCESS(ResolveFileConstWeightDir(model_data, weight_dir));
     FileConstContext file_const_ctx;
@@ -775,6 +834,7 @@ class Om2ModelExecutor::Impl {
     file_const_ctx.session_id = session_id_;
     file_const_ctx.device_id = device_id_;
     GE_ASSERT_SUCCESS(gert::PrepareCombinedConsts(const_items, file_const_ctx, constants));
+    GE_TIMESTAMP_EVENT_END(Om2PrepareCombinedConsts, "OM2::PrepareCombinedConsts");
     return ge::SUCCESS;
   }
 
@@ -784,6 +844,9 @@ class Om2ModelExecutor::Impl {
     if (const_items.empty()) {
       return ge::SUCCESS;
     }
+    GE_TIMESTAMP_START(Om2PrepareIndividualConsts);
+    GEEVENT("[OM2][ExternalWeight] PrepareIndividualConsts start, model_id=%u, const_count=%zu, user_file_mem_count=%zu.",
+            model_id_, const_items.size(), user_file_const_mems.size());
     std::string weight_dir;
     GE_ASSERT_SUCCESS(ResolveFileConstWeightDir(model_data, weight_dir));
     std::mutex owned_buffers_mutex;
@@ -796,6 +859,7 @@ class Om2ModelExecutor::Impl {
     file_const_ctx.device_id = device_id_;
 
     GE_ASSERT_SUCCESS(gert::PrepareIndividualConsts(const_items, file_const_ctx, device_id_, constants));
+    GE_TIMESTAMP_EVENT_END(Om2PrepareIndividualConsts, "OM2::PrepareIndividualConsts");
     return ge::SUCCESS;
   }
 
