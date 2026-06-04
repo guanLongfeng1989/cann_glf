@@ -199,7 +199,6 @@ target_compile_options(ge_executor PRIVATE
     $<$<OR:$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>,$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:${AIR_COMMON_COMPILE_OPTION}>
     $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Debug>>:/MTd>
     $<$<AND:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,$<STREQUAL:${CMAKE_CONFIGURATION_TYPES},Release>>:/MT>
-    -Os
     -fvisibility=hidden
     -fvisibility-inlines-hidden
     -ffunction-sections
@@ -235,7 +234,7 @@ target_include_directories(ge_executor PRIVATE
 )
 
 target_link_libraries(ge_executor PRIVATE
-    ge_intf_pub
+    ge_intf_pub_Os
     cce_headers
     slog_headers
     msprof_headers
@@ -561,7 +560,7 @@ add_dependencies(hybrid_executor_stub
 )
 
 target_compile_options(hybrid_executor_stub PRIVATE
-    -fno-common -Wfloat-equal -fvisibility=default -Os
+    -fno-common -Wfloat-equal -fvisibility=default
     -Werror=return-type
     -Wno-unused-parameter
 )
@@ -591,7 +590,7 @@ target_include_directories(hybrid_executor_stub PRIVATE
 )
 
 target_link_libraries(hybrid_executor_stub PRIVATE
-    ge_intf_pub
+    ge_intf_pub_Os
     slog_headers
     msprof_headers
     mmpa_headers
