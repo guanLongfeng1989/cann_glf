@@ -2,6 +2,16 @@
 
 ## 当前状态
 
+2026-06-04 当前 PR #3295 已 rebase 到最新 `upstream/develop`，并完成本轮 review 收敛：
+
+- 已剔除无关 autofuse 本地构建补丁，PR 不再提交 `tests/depends/aihacb_autofusion` 和 `compiler/graph/optimize/autofuse/...` 的本地兼容改动；mypkg9 构建需要时仅作为工作树临时补丁使用。
+- 已回退 `graph_metadef/proto/task.proto` 的 input H2D overlap 字段改动；当前不新增/修改 OM task proto 结构。Final plan 通过 `AttrUtils::SetZeroCopyBytes(model, "_ge_input_h2d_overlap_plan", ...)` 写入 `ge::Model` 通用 attr，运行期通过 `AttrUtils::GetZeroCopyBytes` 解析。
+- `input_h2d_overlap_plan_builder.h` 已收敛为编译期 helper 接口；旧的底层 `RegisterInputH2DOverlapWaitRequests` / `RegisterInputH2DOverlapCopyGroupWaitRequests` 已不再暴露。
+- `ModelBuilder` 中的 pre-serialize plan、wait registry、force finalize 等状态已收进 `InputH2DOverlapBuildState` 内部对象。
+- `DavinciModel` 头文件中的 runtime plan 结构、执行失败状态和模板 helper 已收敛到 `davinci_model_input_h2d_overlap.cc` 与 `davinci_model_input_h2d_overlap_state.h`；头文件只保留必要入口和内部 query helper。
+- `StreamAllocator` 当前仍保留 input H2D overlap 专用 API；泛化为 `ExternalWaitRequest` / `StandaloneWaitEvent` 牵涉 stream allocator、builder 和 LLT 命名面，本轮未做，列为下一步。
+- 以下历史记录中出现 `ModelTaskDef.required_feature/input_copy_plan`、字段号 `60/61` 或 `InputCopyPlanDef` typed proto 的描述，属于已回退的早期方案；当前实现以 `_ge_input_h2d_overlap_plan` model attr 为准。
+
 截至 2026-06-02 当前工作区，本轮已经完成首个运行期穿刺切片、compiler 侧 option gate、最小 plan 草案分析、no-task/GeLocal wait point 过滤、copy-only admitted plan、默认/分段 feature map copy-info 桥接、相同 wait point 集合 copy group 合并、按最早 consumer topo index 排序 copy group 的初始 deadline-aware 调度、可序列化前 plan draft、pre-serialize wait request 登记范围记录、copy stream 预留 helper、event 分配后的 resolved wait draft、最终 wait stream/event/task id 回填草案、final plan draft 到 `InputCopyPlanDef` 的纯序列化 helper、plan/copy group draft 到 wait request 的显式登记能力、`StreamAllocator` standalone input H2D wait request 前置能力、`ModelBuilder` 内 pre-serialize plan、wait registry、copy stream 预留和最终 plan 序列化状态承载，`auto/1` 模式下最小 copy group 数准入、planned total bytes/non-first group bytes/first group bytes ratio/first consumer topo index 初始收益阈值、event/wait count 和 copy stream enqueue 初始硬上限，`auto` late finalization 失败回退，以及 `ModelTaskDef` 字段号 `60/61` 当前源码/upstream 冲突核查。当前正常 known-shape 构建路径已接入 wait request 登记、copy stream 追加和最终 feature plan 回填；为空 plan、option 关闭、`auto/1` 单 copy group、planned total bytes 小于 128、non-first group bytes 小于 128、首批次字节占比超过 75% 或首个 consumer topo index 小于 2 时保持 no-op；event/wait count 超过 96 或 copy stream enqueue count 超过 128 时保持 no-op，`force` 也不能绕过这些资源上限；`auto` 模式在 resolved wait event 可用后，如果 final plan 构建或序列化失败，会移除本特性 event 对应的 standalone wait task，不写 `required_feature/input_copy_plan`，退回原输入准备路径，`force` 模式仍返回错误。已补 builder 级 option-on 最小 feature plan LLT，覆盖 standalone `Recv` wait 插入和 `required_feature/input_copy_plan` 写出；已补 copy group deadline-aware 排序 LLT，覆盖 input index 顺序与 first consumer 拓扑顺序不一致时按更早 consumer group 先拷贝；已补 full `GraphBuilder` 级正向 LLT，覆盖 `GraphBuilder::Build` 自动写出 feature OM；已补 compiler 生成 feature OM 到 runtime loader 的最小契约 LLT，覆盖 `GraphBuilder::Build` 产出的 `InputCopyPlanDef` 可被 `DavinciModel::InitInputH2DOverlapPlan` 初始化；已补 `GraphBuilder` option-off no-op LLT，覆盖 option 关闭时不写 `input_h2d_overlap` required feature 和 `input_copy_plan`；已补 `GraphBuilder` single-copy-group no-op LLT，覆盖 option 开启但 `auto/1` 收益准入不满足时不写 feature OM；已补 compiler no-plan 到 runtime loader no-op 契约 LLT，覆盖 no-plan `ModelTaskDef` 可被 `DavinciModel::InitInputH2DOverlapPlan` 按 disabled plan 接受；已补 `GraphBuilder` force single-copy-group 正向 LLT，覆盖专家模式绕过最小收益准入并写出 feature OM；已补 `GraphBuilder` force no-wait no-op LLT，覆盖 Data 直连 NetOutput、无真实 wait point 时即使 force 也不写 feature OM；已补 `ModelBuilder` planned total bytes、non-first group bytes、first group ratio 和 first consumer topo index 初始阈值 LLT，覆盖 `auto` 小总字节/小后续批次/首批次占比过高/首个 consumer 过早 plan no-op、`force` 绕过收益阈值；已补 `ModelBuilder` event/wait count 和 copy stream enqueue 硬上限 LLT，覆盖 auto/force 超过 96 个 event/wait 或超过 128 次 copy stream 动态入队时均保持 no-op；已补 `ModelBuilder` auto late finalization 回退和 force 失败差异 LLT；已补 runtime `NnExecute` no-plan LLT，覆盖空 feature plan 初始化后仍沿用原 copy-only 拷贝到 compute stream 且不 record event；已补 runtime `NnExecute` feature plan 执行路径 LLT，覆盖已初始化 plan 在 `rtModelExecute` 前下发 planned H2D 和 record event、同一 plan 可重复执行、H2D/record event 入队失败时恢复 copy stream 且不调用 `rtModelExecute`、恢复失败后模型实例不可继续执行。后续仍需补系统级 feature OM 运行验证、真实 `wait_task_id` 位置校准、基于 copy/compute 估值的相邻 group 合并策略和调试 dump。
 
 本轮新增轻量维测切片：`ModelBuilder` 在 plan 通过准入后输出编译期 INFO summary，日志前缀为 `[InputH2DOverlap] plan admitted` 和 `[InputH2DOverlap] plan group[...]`。该日志能直接看到实际采用的 group 顺序、每组输入、字节数、最早 consumer topo index、wait point、planned total bytes、non-first group bytes 和 copy stream enqueue count；它只在编译期 admitted plan 路径输出，不增加 `NnExecute` 每次执行的逐 input INFO 日志。
@@ -9,6 +19,16 @@
 2026-06-02 PR 检视处理已完成一轮本地修正：编译期常量已从 `model_builder.cc` 拆到 `input_h2d_overlap_constants.h`；`ModelBuilder` 侧 option/policy/finalization/rollback 逻辑已拆到 `model_builder_input_h2d_overlap.cc`；`DavinciModel` 侧 plan 初始化、planned input buffer 获取和 planned H2D 下发逻辑已拆到 `davinci_model_input_h2d_overlap.cc`；runtime 两套 `GetPlannedInputBuffer` 与两套 `LaunchPlannedInputH2D` 已用模板 helper 去重；`auto` finalization 成功回退时会同步撤销已追加的 copy stream 计数；`force` 状态成员已改名为 `input_h2d_overlap_force_finalize_required_`；分段 feature map allocation id 溢出检查改为显式 `uint64_t` 边界判断；runtime 执行路径 LLT stub 已覆盖当前实际调用的 `aclmdlRIExecuteAsync`。
 
 当前相关提交：
+
+2026-06-04 PR #3295 develop 收敛提交：
+
+- `f58a6b4f9 chore: drop local autofuse build patches`
+- `d0742a12d feat: store input h2d overlap plan in model attr`
+- `61ac2b63d refactor: narrow input h2d overlap plan builder interface`
+- `14a0b3566 refactor: encapsulate input h2d overlap model build state`
+- `6317a1728 refactor: encapsulate input h2d overlap runtime state`
+
+早期穿刺/功能提交历史：
 
 - `cdf234ec9 feat(runtime): support input h2d overlap plan`
 - `63eb139ba docs: update input h2d overlap handoff`
@@ -115,29 +135,47 @@
 
 ### 1. OM 元数据骨架
 
-在 `graph_metadef/proto/task.proto` 的 `ModelTaskDef` 中新增：
+当前实现已回退 `graph_metadef/proto/task.proto` 改动，不新增 `ModelTaskDef` 字段。Input H2D overlap plan 使用 `ge::Model` 通用 zero-copy bytes attr 承载：
 
-- `repeated string required_feature = 60;`
-- `InputCopyPlanDef input_copy_plan = 61;`
+- attr 名称：`_ge_input_h2d_overlap_plan`
+- 写入路径：`AttrUtils::SetZeroCopyBytes(model, kInputH2DOverlapPlanAttrName, plan_bytes)`
+- 读取路径：`AttrUtils::GetZeroCopyBytes(ge_model_, kInputH2DOverlapPlanAttrName, plan_bytes)`
 
-新增 `InputCopyPlanDef`、`InputCopyGroup`、`InputCopyItem`、`InputCopyWaitPoint`。首期字段语义如下：
+Plan attr 的字段语义如下：
 
 - `version`：当前 runtime 只接受版本 `1`。
+- `magic`：当前为 `0x44324849`，即 `"IH2D"` 的 little-endian 字节。
 - `copy_stream_id`：编译期追加的无模型 task copy stream。
 - `copy_group`：运行期 H2D 和 record event 的调度批次。
 - `input_index/allocation_id/allocation_offset/size`：planned input 的目标 device slice。
 - `stream_id/event_id/wait_task_id`：模型内 `EventWait` 对应的 wait point。
 
-字段号核查状态：
+当前二进制布局由 `SerializeInputH2DOverlapFinalPlanDraft` 与运行期 reader 共同维护：
 
-- 当前工作树的 `graph_metadef/proto/task.proto` 只在 `ModelTaskDef` 中使用 `60/61` 承载本特性字段。
-- 当前工作树的 `graph_metadef/proto/task_mobile.proto` 与 `compiler/engines/hccl_engine/hcom_graph_adaptor/proto/task.proto` 未占用 `ModelTaskDef` 的 `60/61`。
-- 2026-05-30 已 `git fetch upstream`，`upstream/master` 与 `upstream/9.1.0-beta.2` 的上述三个 proto 均未占用 `60/61`，也未出现 `required_feature/input_copy_plan`。
-- 合入前仍需在最新目标分支上重复该 grep，防止后续新提交抢占字段号。
+```text
+uint32 magic
+uint32 version
+uint32 copy_stream_id
+uint32 copy_group_count
+repeat copy_group_count:
+  uint32 input_count
+  uint32 wait_point_count
+  repeat input_count:
+    uint32 input_index
+    uint32 allocation_id
+    uint64 allocation_offset
+    uint64 size
+  repeat wait_point_count:
+    uint32 stream_id
+    uint32 event_id
+    uint32 wait_task_id
+```
+
+兼容性注意：当前不再通过 `ModelTaskDef.required_feature/input_copy_plan` 做旧 runtime 拒绝保护。Feature OM 仍包含模型内 standalone wait task，旧 runtime 如果忽略 plan attr 继续执行，可能只 wait 不 record event；合入前需要确认通用 attr 或版本机制能可靠阻止不支持本特性的 runtime 静默加载。
 
 ### 2. DavinciModel 加载期解析与强校验
 
-在 `runtime/v1/graph/load/model_manager/davinci_model.h/.cc` 中新增运行期 plan 结构：
+运行期 plan 结构已收敛到 `runtime/v1/graph/load/model_manager/davinci_model_input_h2d_overlap_state.h`：
 
 - `InputH2DOverlapCopyItem`
 - `InputH2DOverlapWaitPoint`
@@ -148,9 +186,8 @@
 
 当前校验点：
 
-- 未声明 `input_h2d_overlap` 且无 `input_copy_plan` 时保持原行为。
-- `required_feature=input_h2d_overlap` 与 `input_copy_plan` 必须共存。
-- 未知 required feature 直接拒绝加载，返回 `UNSUPPORTED`。
+- 无 `_ge_input_h2d_overlap_plan` attr 时保持原行为。
+- plan attr 存在但解析失败时拒绝加载。
 - 只允许静态 shape 且带 tiling 的 v1 `DavinciModel`。
 - plan version、copy group 非空、copy stream id 合法。
 - copy stream 不能承载模型 task。
@@ -2439,6 +2476,28 @@ group 合并能减少 event/wait 数量，但会让较早 consumer 等待同组�
    - 运行 UT 时不要 `source mypkg9`。构建产物自身 rpath 已能找到所需库；运行时 source mypkg9 会加载安装态库并触发 `op_mapping.proto` descriptor 重复注册。
    - 已执行 `git diff --check` 通过。
 
+25. 2026-06-04 PR #3295 develop 收敛。
+   - 已 `git fetch upstream develop` 并 rebase 到最新 `upstream/develop`；冲突解决后保留 input H2D overlap 逻辑。
+   - 已从 PR 提交中剔除无关 autofuse 本地构建补丁；这些文件后续只可作为本地验证临时改动，不能提交：
+     - `compiler/graph/optimize/autofuse/autofuse/lowering/asc_lowerer/asc_overrides.h`
+     - `compiler/graph/optimize/autofuse/autofuse/lowering/asc_lowerer/loop_api.cpp`
+     - `compiler/graph/optimize/autofuse/autofuse/lowering/asc_lowerer/loop_ops.h`
+     - `compiler/graph/optimize/autofuse/autofuse/lowering/op_lowering_impl/lowering_impl.cpp`
+     - `tests/depends/aihacb_autofusion/CMakeLists.txt`
+     - `tests/depends/aihacb_autofusion/src/ascir_attr_stub.cc`
+     - `tests/depends/aihacb_autofusion/src/fix_af_attr_store.h`
+   - 已回退 `graph_metadef/proto/task.proto` 字段改动，final plan 改为 `ge::Model` 通用 attr `_ge_input_h2d_overlap_plan`。
+   - 已收敛 `input_h2d_overlap_plan_builder.h`，`Draft` 类型和旧 UT-only 登记 helper 不再作为公共编译期接口暴露。
+   - 已将 `ModelBuilder` 内 pre-serialize plan、wait registry、force finalize 状态收进 `InputH2DOverlapBuildState`。
+   - 已将 `DavinciModel` runtime plan/state 和模板 helper 从主头文件收敛到 `davinci_model_input_h2d_overlap.cc` 与 `davinci_model_input_h2d_overlap_state.h`。
+   - `StreamAllocator` 特性专用 API 暂未泛化；下一步建议抽象为 `ExternalWaitRequest` / `StandaloneWaitEvent`，再统一替换 `AddInputH2DOverlapWaitPoint`、`AssignInputH2DOverlapWaitEvents` 和对应 LLT 命名。
+   - 本轮每个代码提交前均执行：
+     `source /home/gengc/code/open_source/mypkg9/cann/set_env.sh && ASAN_OPTIONS=detect_leaks=0 LSAN_OPTIONS=detect_leaks=0 cmake --build build_ut --target ut_libge_multiparts_utest -j4`
+   - 本轮每个代码提交前均执行：
+     `env ASAN_OPTIONS=detect_leaks=0 LSAN_OPTIONS=detect_leaks=0 build_ut/tests/ge/ut/ge/ut_libge_multiparts_utest --gtest_filter='*InputH2DOverlap*' --gtest_color=no`
+   - 最新一次第 6 步提交前构建通过，`ut_libge_multiparts_utest` 目标完成；最新一次 H2D overlap 聚焦 LLT 通过 `54 tests from 5 test suites`。期间出现过两次当前 ASAN 环境下无输出 139，随后 gdb 运行和原命令重跑均通过，最终以原命令通过为准。
+   - 每步提交前均执行 `git diff --check` 和/或 `git diff --cached --check`，结果无输出。
+
 ## 关键代码入口
 
 编译主流程：
@@ -2455,7 +2514,7 @@ group 合并能减少 event/wait 数量，但会让较早 consumer 等待同组�
   - `ModelBuilder::RollbackInputH2DOverlapAppendedCopyStream`
   - `BuildInputH2DOverlapPreSerializePlanIfEnabled`
 - `compiler/graph/build/input_h2d_overlap_constants.h`
-  - 编译期 option、required feature、收益阈值和资源上限常量
+  - 编译期 option、plan attr 名称、收益阈值和资源上限常量
 - `compiler/graph/build/input_h2d_overlap_plan_builder.cc`
   - `BuildInputH2DOverlapPlanDraft`
   - `BuildInputH2DOverlapCopyInfosFromFeatureMap`
@@ -2468,8 +2527,6 @@ group 合并能减少 event/wait 数量，但会让较早 consumer 等待同组�
   - `ResolveInputH2DOverlapWaitRequests`
   - `BuildInputH2DOverlapFinalPlanDraft`
   - `SerializeInputH2DOverlapFinalPlanDraft`
-  - `RegisterInputH2DOverlapCopyGroupWaitRequests`
-  - `RegisterInputH2DOverlapWaitRequests`
 - `compiler/graph/build/graph_builder.cc`
   - `GraphBuilder::Build`
   - `GraphBuilder::ReGetTaskInfo`
@@ -2508,7 +2565,12 @@ group 合并能减少 event/wait 数量，但会让较早 consumer 等待同组�
 
 序列化：
 
-- `graph_metadef/proto/task.proto`
+- `compiler/graph/build/input_h2d_overlap_plan_builder.cc`
+  - `SerializeInputH2DOverlapFinalPlanDraft`
+- `compiler/graph/build/model_builder_input_h2d_overlap.cc`
+  - `AttrUtils::SetZeroCopyBytes(model, kInputH2DOverlapPlanAttrName, ...)`
+- `runtime/v1/graph/load/model_manager/davinci_model_input_h2d_overlap.cc`
+  - `AttrUtils::GetZeroCopyBytes(ge_model_, kInputH2DOverlapPlanAttrName, ...)`
 - `base/common/helper/model_helper.cc`
 
 option 校验：
@@ -2531,7 +2593,8 @@ option 校验：
 
 ## 仍需确认的问题
 
-- required feature 的字段号 `60/61` 是否与其他未合入分支冲突。
+- `_ge_input_h2d_overlap_plan` 通用 attr 对旧 runtime 的兼容性拒绝策略：不支持本特性的 runtime 不能忽略 attr 后执行 standalone wait task。
+- `StreamAllocator` input H2D overlap 专用 API 是否在下一轮泛化为 `ExternalWaitRequest` / `StandaloneWaitEvent`。
 - copy stream 追加时与 `ReusableStreamAllocator`、`stream_to_first_task_id_`、`aclmdlRIBindStream` 的最终关系。
 - `allocation_id == 0xFFFFFFFF` 是否还需要在 compiler 侧归一化，runtime 当前直接拒绝。
 - event reset 失败或 enqueue 失败后的模型实例状态策略是否需要对外错误码细化。
