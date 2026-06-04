@@ -95,6 +95,7 @@ inline __simd_vf__ void CastExtendCommon(__ubuf__ OutT *dstUb, __ubuf__ InT *src
     uint32_t sreg = static_cast<uint32_t>(count);
     MicroAPI::RegTensor<InT> srcVreg;
     MicroAPI::RegTensor<OutT> dstVreg;
+    MicroAPI::RegTensor<int16_t> s16Vreg;
     MicroAPI::MaskReg stMaskReg, exMaskReg;
     exMaskReg = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
 
@@ -115,6 +116,9 @@ inline __simd_vf__ void CastExtendCommon(__ubuf__ OutT *dstUb, __ubuf__ InT *src
             MicroAPI::Truncate<InT, roundMode>(dstVreg, srcVreg, exMaskReg);
         } else if constexpr (std::is_same_v<InT, bfloat16_t> && std::is_same_v<OutT, float>) {
             MicroAPI::Cast<OutT, InT, castTrait1>(dstVreg, srcVreg, exMaskReg);
+        } else if constexpr (std::is_same_v<InT, float> && std::is_same_v<OutT, uint8_t>) {
+            MicroAPI::Cast<int16_t, InT, castTrait0>(s16Vreg, srcVreg, exMaskReg);
+            MicroAPI::Cast<uint8_t, int16_t, castTrait0>(dstVreg, s16Vreg, exMaskReg);
         } else {
             MicroAPI::Cast<OutT, InT, castTrait0>(dstVreg, srcVreg, exMaskReg);
         }
