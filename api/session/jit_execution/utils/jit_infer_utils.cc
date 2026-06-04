@@ -146,6 +146,7 @@ Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph
   }
   GE_ASSERT_GRAPH_SUCCESS(SymbolicShapeSymbolizer::Symbolize(graph, inputs), "Symbolize graph input failed, graph %s",
                           graph->GetName().c_str());
+  GE_DUMP(graph, "BeforeSymbolicInfer");
   SymbolicShapeInference symbolic_shape_inference;
   GE_ASSERT_SUCCESS(symbolic_shape_inference.Infer(graph));
   std::vector<NodePtr> uninfered_nodes;

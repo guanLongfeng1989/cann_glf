@@ -44,7 +44,10 @@ bool ExpectSymbolBool(const Expression &expr, const char_t *file, const int64_t 
       expr.Serialize().get());
   if (expr.IsConstExpr()) {
     bool const_value = false;
-    GE_ASSERT_TRUE(expr.GetConstValue(const_value));
+    if (!expr.GetConstValue(const_value)) {
+      GELOGE(ge::FAILED, "GetConstValue failed for const expr: %s", expr.Serialize().get());
+      return false;
+    }
     return const_value;
   }
   if (GetCurShapeEnvContext() == nullptr) {
@@ -52,11 +55,29 @@ bool ExpectSymbolBool(const Expression &expr, const char_t *file, const int64_t 
     return false;
   }
   bool hint_value = false;
-  GE_ASSERT_TRUE(expr.GetHint(hint_value));
+  bool get_hint_ret = expr.GetHint(hint_value);
+  auto ctx = GetCurShapeEnvContext();
+  if (ctx != nullptr) {
+    auto free_symbols = expr.FreeSymbols();
+    std::string sym_diag;
+    for (const auto &sym : free_symbols) {
+      auto evaluated = ctx->EvaluateExpr(sym);
+      sym_diag += ", sym=" + std::string(sym.Serialize().get()) +
+                  " eval=" + std::string(evaluated.Serialize().get()) +
+                  " isConst=" + std::to_string(evaluated.IsConstExpr());
+    }
+    GELOGI("[SYM_DIAG] expr=%s, getHint=%d, hint_value=%d, file=%s:%ld%s",
+           expr.Serialize().get(), get_hint_ret, static_cast<int>(hint_value), file, line,
+           sym_diag.c_str());
+  }
+  if (!get_hint_ret) {
+    GELOGE(ge::FAILED, "GetHint failed for expr: %s", expr.Serialize().get());
+    return false;
+  }
   if (hint_value) {
-    GE_ASSERT_SUCCESS(GetCurShapeEnvContext()->AppendSymbolCheckInfo(expr.Simplify(), file, line));
+    GE_ASSERT_SUCCESS(ctx->AppendSymbolCheckInfo(expr.Simplify(), file, line));
   } else {
-    GE_ASSERT_SUCCESS(GetCurShapeEnvContext()->AppendSymbolCheckInfo(sym::Not(expr.Simplify()), file, line));
+    GE_ASSERT_SUCCESS(ctx->AppendSymbolCheckInfo(sym::Not(expr.Simplify()), file, line));
   }
   return hint_value;
 }
@@ -77,7 +98,10 @@ bool AssertSymbolBool(const Expression &expr, const char_t *file, const int64_t 
       file, line, expr.Serialize().get());
   if (expr.IsConstExpr()) {
     bool const_value = false;
-    GE_ASSERT_TRUE(expr.GetConstValue(const_value));
+    if (!expr.GetConstValue(const_value)) {
+      GELOGE(ge::FAILED, "GetConstValue failed for const expr: %s", expr.Serialize().get());
+      return false;
+    }
     GE_ASSERT_TRUE(const_value, "[%s:%lld] Assert %s failed",
         file, line, expr.Serialize().get());
     return const_value;
@@ -87,7 +111,10 @@ bool AssertSymbolBool(const Expression &expr, const char_t *file, const int64_t 
     return false;
   }
   bool hint_value = false;
-  GE_ASSERT_TRUE(expr.GetHint(hint_value));
+  if (!expr.GetHint(hint_value)) {
+    GELOGE(ge::FAILED, "GetHint failed for expr: %s", expr.Serialize().get());
+    return false;
+  }
   GE_ASSERT_TRUE(hint_value, "[%s:%lld] Assert %s failed", file, line, expr.Serialize().get());
   GE_ASSERT_SUCCESS(GetCurShapeEnvContext()->AppendSymbolAssertInfo(expr.Simplify(), file, line));
   return true;
