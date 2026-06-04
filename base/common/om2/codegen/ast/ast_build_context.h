@@ -38,7 +38,7 @@ class BodyItem;
 
 class Arg {
  public:
-  enum class Kind : uint8_t {
+  enum class Kind {
     kEmpty = 0,
     kExpr,
     kIdentifier,
@@ -122,7 +122,7 @@ class VarRef : public ExprRef {
 
   const std::string &TypeName() const;
   const std::string &SymbolName() const;
-  ExprRef Ref() const { return ExprRef(*Ctx(), Get()); }
+  ExprRef Ref() const { return *this; }
 
  private:
   std::string type_name_;
@@ -140,6 +140,8 @@ ExprRef operator>(ExprRef lhs, Arg rhs);
 ExprRef operator>=(ExprRef lhs, Arg rhs);
 ExprRef operator&&(ExprRef lhs, Arg rhs);
 ExprRef operator||(ExprRef lhs, Arg rhs);
+ExprRef operator&&(ExprRef lhs, ExprRef rhs);
+ExprRef operator||(ExprRef lhs, ExprRef rhs);
 ExprRef operator+(ExprRef lhs, Arg rhs);
 ExprRef operator-(ExprRef lhs, Arg rhs);
 ExprRef operator*(ExprRef lhs, Arg rhs);
@@ -181,6 +183,7 @@ class AstBuildContext {
   NamespaceDecl *Namespace(const std::string &name, std::initializer_list<DeclNode *> items) const;
   ExternBlockDecl *ExternBlock(const std::string &lang, const std::vector<DeclNode *> &items) const;
   ExternBlockDecl *ExternBlock(const std::string &lang, std::initializer_list<DeclNode *> items) const;
+  RawCodeDecl *RawCode(const std::string &code) const;
   StablePartDecl *StablePart(StablePartId id, StablePartPlacement placement = StablePartPlacement::kTranslationUnit) const;
   FunctionDecl *DeclareFunction(const std::string &name, const std::vector<VarRef> &params,
                                 const std::string &return_type) const;
@@ -210,10 +213,10 @@ class AstBuildContext {
                           const std::string &return_type, std::initializer_list<MemberInitSpec> member_inits,
                           std::initializer_list<BodyItem> items) const;
   CCastExpr *CCast(const std::string &target_type, Arg expr) const;
-  InitListExpr *InitList(std::initializer_list<Arg> items, bool compact = false) const;
-  InitListExpr *InitList(const std::vector<Arg> &items, bool compact = false) const;
+  InitListExpr *InitList(std::initializer_list<Arg> items) const;
+  InitListExpr *InitList(const std::vector<Arg> &items) const;
   DesignatedInitListExpr *InitListWithDesignators(
-      const std::vector<std::pair<std::string, Arg>> &members, bool compact = false) const;
+      const std::vector<std::pair<std::string, Arg>> &members) const;
   VarRef Var(const std::string &type_name, const std::string &symbol_name) const;
   ExprRef Assign(Arg lhs, Arg rhs) const;
   ExprRef Deref(Arg expr) const;
@@ -242,8 +245,10 @@ class AstBuildContext {
   RangeForStmt *RangeFor(const std::string &type_spec, const std::string &name, Arg range,
                          std::initializer_list<BodyItem> items) const;
   SwitchStmt *Switch(Arg cond, const std::vector<BodyItem> &items) const;
+  SwitchStmt *Switch(Arg cond, std::initializer_list<BodyItem> items) const;
   CaseStmt *Case(Arg value) const;
   BreakStmt *Break() const;
+  Arg NullPtr() const;
   MemberInitSpec MemberInit(const std::string &member_name, Arg init) const;
   std::vector<Stmt *> Body(std::initializer_list<BodyItem> items) const;
   std::vector<Stmt *> Body(const std::vector<BodyItem> &items) const;
