@@ -19,8 +19,10 @@ class BarrierTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
+  OpDefBuildData GetOpDefBuildData() const override;
+  Status RenderDispatchCase(std::vector<BodyItem> &items) override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) override;
 
  private:
   rtBarrierTaskInfo_t barrier_task_info_{};
