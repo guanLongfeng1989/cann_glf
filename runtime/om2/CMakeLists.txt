@@ -55,9 +55,13 @@ target_link_libraries(om2_executor PRIVATE
         intf_pub
         slog_headers
         msprof_headers
+<<<<<<< Updated upstream
+        ge_metadef_headers
+=======
+        metadef_headers
+>>>>>>> Stashed changes
         adump_headers
         mmpa_headers
-        ge_metadef_headers
         runtime_headers
         error_manager
         c_sec
