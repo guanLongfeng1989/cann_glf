@@ -11,6 +11,7 @@
 #ifndef GE_GRAPH_LOAD_NEW_MODEL_MANAGER_DAVINCI_MODEL_H_
 #define GE_GRAPH_LOAD_NEW_MODEL_MANAGER_DAVINCI_MODEL_H_
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -143,31 +144,7 @@ struct CopyHostInputInfo {
   CopyHostInputInfo() :input_index(0), host_addr(nullptr), device_addr(0u), tensor_size(0U) {}
 };
 
-struct InputH2DOverlapCopyItem {
-  uint32_t input_index = 0U;
-  uint32_t allocation_id = 0U;
-  uint64_t allocation_offset = 0U;
-  uint64_t size = 0U;
-};
-
-struct InputH2DOverlapWaitPoint {
-  uint32_t stream_id = 0U;
-  uint32_t event_id = 0U;
-  uint32_t wait_task_id = 0U;
-};
-
-struct InputH2DOverlapCopyGroup {
-  std::vector<InputH2DOverlapCopyItem> inputs;
-  std::vector<InputH2DOverlapWaitPoint> wait_points;
-};
-
-struct InputH2DOverlapRuntimePlan {
-  bool enabled = false;
-  uint32_t copy_stream_id = 0U;
-  std::vector<InputH2DOverlapCopyGroup> groups;
-  std::set<uint32_t> input_indexes;
-  std::set<uint32_t> event_ids;
-};
+struct InputH2DOverlapRuntimeState;
 
 // comments
 class DavinciModel {
@@ -1044,20 +1021,24 @@ class DavinciModel {
   Status InitInputH2DOverlapPlan(const domi::ModelTaskDef &model_task_def);
   Status LaunchPlannedInputH2D(const std::vector<gert::Tensor> &tensors);
   Status LaunchPlannedInputH2D(const InputData &input_data, const std::vector<GeTensor> &tensors);
-  template <typename GetSize, typename GetPlacement, typename GetData>
-  Status GetPlannedTensorInputBuffer(const InputH2DOverlapCopyItem &item, size_t tensor_count,
-                                     const GetSize &get_size, const GetPlacement &get_placement,
-                                     const GetData &get_data, void *&data, uint64_t &buffer_length,
-                                     uint32_t &buffer_placement) const;
-  template <typename GetInputBuffer>
-  Status LaunchPlannedInputH2DWithGetter(const GetInputBuffer &get_input_buffer);
+  Status LaunchPlannedInputH2DWithGetter(
+      const std::function<Status(uint32_t, void *&, uint64_t &, uint32_t &)> &get_input_buffer);
   Status RecoverInputH2DOverlapCopyStream(aclrtStream copy_stream);
   bool IsInputH2DOverlapPlanned(uint32_t input_index) const;
-  Status GetPlannedInputBuffer(const InputH2DOverlapCopyItem &item,
-                               const std::vector<gert::Tensor> &tensors,
+  bool IsInputH2DOverlapPlanEnabled() const;
+  size_t GetInputH2DOverlapInputIndexCount() const;
+  size_t GetInputH2DOverlapEventIdCount() const;
+  size_t GetInputH2DOverlapGroupCount() const;
+  uint32_t GetInputH2DOverlapCopyStreamId() const;
+  bool HasInputH2DOverlapInputIndex(uint32_t input_index) const;
+  bool HasInputH2DOverlapEventId(uint32_t event_id) const;
+  size_t GetInputH2DOverlapGroupInputCount(size_t group_index) const;
+  uint32_t GetInputH2DOverlapGroupInputIndex(size_t group_index, size_t input_index) const;
+  size_t GetInputH2DOverlapGroupWaitPointCount(size_t group_index) const;
+  uint32_t GetInputH2DOverlapGroupWaitTaskId(size_t group_index, size_t wait_index) const;
+  Status GetPlannedInputBuffer(uint32_t input_index, const std::vector<gert::Tensor> &tensors,
                                void *&data, uint64_t &buffer_length, uint32_t &buffer_placement) const;
-  Status GetPlannedInputBuffer(const InputH2DOverlapCopyItem &item,
-                               const std::vector<DataBuffer> &blobs,
+  Status GetPlannedInputBuffer(uint32_t input_index, const std::vector<DataBuffer> &blobs,
                                const std::vector<GeTensor> &tensors,
                                void *&data, uint64_t &buffer_length, uint32_t &buffer_placement) const;
 
@@ -1763,8 +1744,7 @@ class DavinciModel {
   std::vector<std::pair<uint32_t, uint32_t>> fixed_fm_index_and_allocation_ids_;
   std::map<uint32_t, MemAllocationSlice> input_indexes_to_copy_info_;
   std::map<uint32_t, MemAllocationSlice> output_indexes_to_copy_info_;
-  InputH2DOverlapRuntimePlan input_h2d_overlap_plan_;
-  bool input_h2d_overlap_execute_failed_{false};
+  std::unique_ptr<InputH2DOverlapRuntimeState> input_h2d_overlap_state_;
   std::vector<uint32_t> input_index_to_allocation_ids_;  // 保存零拷贝的input index和allocation id的关系
   std::vector<uint32_t> output_index_to_allocation_ids_; // 保存零拷贝的output index和allocation id的关系
   std::vector<uint64_t> input_index_to_active_mem_base_addrs_;  // 保存零拷贝的input index和对应的active mem base的关系
