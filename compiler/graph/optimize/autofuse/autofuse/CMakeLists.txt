@@ -17,10 +17,6 @@ add_library(aihac_autofusion SHARED
 
 add_dependencies(aihac_autofusion metadef_graph_protos_obj)
 
-#if (TARGET graph_autofusion_build)
-#    add_dependencies(aihac_autofusion graph_autofusion_build)
-#endif ()
-
 target_include_directories(aihac_autofusion BEFORE PRIVATE
        ${AIR_CODE_DIR}/inc
        ${AIR_CODE_DIR}/inc/graph_metadef
@@ -67,6 +63,7 @@ target_link_options(aihac_autofusion PRIVATE
 
 if (ENABLE_OPEN_SRC)
         target_link_libraries(aihac_autofusion PUBLIC
+               aihac_codegen_headers
                graph
                unified_dlog
                atrace_share
@@ -80,10 +77,11 @@ if (ENABLE_OPEN_SRC)
                c_sec
                json
                aihac_symbolizer
-               aihac_codegen_toolkit
+               aihac_codegen
         )
 else ()
         target_link_libraries(aihac_autofusion PRIVATE
+               aihac_codegen_headers
                graph
                unified_dlog
                atrace_share
