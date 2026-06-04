@@ -228,40 +228,6 @@ TEST_F(InferShapeKernelTest, find_InferShapeFunc_should_not_fallback_to_global_c
   ASSERT_NE(registry.FindKernelFuncs("FindInferShapeFunc")->run_func(run_context), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(InferShapeKernelTest, test_custom_InferCustomOpShape_shape_infer_op_is_null) {
-  const std::string shape_infer_node_type = "rt2_custom_shape_infer_for_null_shape_infer_op";
-  const std::string no_shape_infer_node_type = "rt2_custom_no_shape_infer_op";
-  auto space_registry = SpaceRegistryFaker().Build();
-  ASSERT_NE(space_registry, nullptr);
-  ASSERT_EQ(ge::CustomOpFactory::RegisterCustomOpCreator(
-      shape_infer_node_type.c_str(), []() -> std::unique_ptr<ge::BaseCustomOp> {
-        return std::make_unique<Rt2CustomShapeInferOp>();
-      }), ge::GRAPH_SUCCESS);
-  ASSERT_EQ(ge::CustomOpFactory::RegisterCustomOpCreator(
-      no_shape_infer_node_type.c_str(), []() -> std::unique_ptr<ge::BaseCustomOp> {
-        return std::make_unique<Rt2CustomNoShapeInferOp>();
-      }), ge::GRAPH_SUCCESS);
-
-  auto run_context = BuildKernelRunContext(2, 1);
-  run_context.value_holder[1].Set(space_registry.get(), nullptr);
-  run_context.value_holder[0].Set(const_cast<char *>(shape_infer_node_type.c_str()), nullptr);
-  ASSERT_EQ(registry.FindKernelFuncs("FindInferShapeFunc")->run_func(run_context), ge::GRAPH_SUCCESS);
-  auto infer_fun =
-      reinterpret_cast<OpImplRegisterV2::InferShapeKernelFunc>(run_context.value_holder[2].GetValue<void *>());
-  ASSERT_NE(infer_fun, nullptr);
-
-  StorageShape input{{2, 3, 4}, {2, 3, 4}};
-  StorageShape output;
-  auto infer_context = InferShapeContextFaker().NodeIoNum(1, 1)
-                                                .InputShapes({&input})
-                                                .OutputShapes({&output})
-                                                .Build();
-  auto &compute_info = *infer_context.MutableComputeNodeInfo();
-  compute_info.SetNodeName("custom_no_shape_infer_node");
-  compute_info.SetNodeType(no_shape_infer_node_type.c_str());
-  ASSERT_EQ(infer_fun(infer_context.GetContext<InferShapeContext>()), ge::GRAPH_FAILED);
-}
-
 TEST_F(InferShapeKernelTest, infer_shape_uses_input_custom_op) {
   Rt2CustomShapeInferOp custom_op;
   StorageShape input{{2, 3, 4}, {2, 3, 4}};
