@@ -166,6 +166,7 @@ Status ProgramGenerator::GenerateLoadAndRunSource(Om2CodePrinter &code_printer) 
                                                                   StablePartPlacement::kNamespace));
   auto *translation_unit = ast_.File({
       ast_.Include(codegen_model_.model_name + "_interface.h"),
+      ast_.Include("mmpa/mmpa_api.h"),
       ast_.Space(),
       ast_.Namespace("om2", {
           ast_.Namespace("", anonymous_items),
