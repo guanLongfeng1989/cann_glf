@@ -1389,7 +1389,7 @@ TEST_F(UtestModelHelper, LoadCustomOpsWithRegistryShouldNotUseGlobalFactory) {
   EXPECT_FALSE(CustomOpFactory::IsExistOp(kRegistryOnlyPortableOpTypeForModelHelper));
 }
 
-TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldSkipModelRegistryWhenNoSoBinsOrCustomOps) {
+TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldCreateEmptyModelRegistryWhenNoSoBinsOrCustomOps) {
   OmFileLoadHelper load_helper;
   load_helper.is_inited_ = true;
   load_helper.model_contexts_.emplace_back(OmFileContext{});
@@ -1401,7 +1401,8 @@ TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldSkipModelRegistryWhenNoSoBins
 
   ModelHelper model_helper;
   EXPECT_EQ(model_helper.LoadCustomOpRegistry(load_helper, ge_root_model), SUCCESS);
-  EXPECT_EQ(ge_root_model->GetCustomOpRegistry(), nullptr);
+  ASSERT_NE(ge_root_model->GetCustomOpRegistry(), nullptr);
+  EXPECT_NE(ge_root_model->GetCustomOpRegistry(), CustomOpFactory::GetGlobalRegistryPtr());
 }
 
 TEST_F(UtestModelHelper, LoadCustomOpRegistryShouldFailWhenCustomOpsExistWithoutSoBins) {

@@ -248,15 +248,16 @@ Status ModelHelper::LoadCustomOpRegistry(const OmFileLoadHelper &om_load_helper,
   GE_ASSERT_NOTNULL(ge_root_model);
   std::vector<CustomOpSoHandlePtr> loaded_handles;
   GE_CHK_STATUS_RET(LoadOpSoBin(om_load_helper, ge_root_model, loaded_handles), "[CUSTOM OP] Load so bins failed.");
+  auto registry = std::make_shared<CustomOpRegistry>();
+  GE_ASSERT_NOTNULL(registry);
   if (loaded_handles.empty()) {
     GE_ASSERT_TRUE(!HasNonEmptyCustomOpsPartition(om_load_helper),
                    "[CUSTOM OP] custom ops partition exists but no custom op so is loaded.");
-    GELOGI("[CUSTOM OP] no custom op so loaded, skip model custom op registry.");
+    ge_root_model->SetCustomOpRegistry(registry);
+    GELOGI("[CUSTOM OP] no custom op so loaded, set empty model custom op registry.");
     return SUCCESS;
   }
 
-  auto registry = std::make_shared<CustomOpRegistry>();
-  GE_ASSERT_NOTNULL(registry);
   GE_CHK_STATUS_RET(CustomOpRegistryBuilder::AddCreatorsFromSoHandles(loaded_handles, registry),
                     "[CUSTOM OP] Build model custom op registry failed.");
   GE_CHK_STATUS_RET(LoadCustomOps(om_load_helper, registry), "[CUSTOM OP] Load custom ops to registry failed.");

@@ -140,6 +140,20 @@ TEST_F(ModelConverterUT, LoadModelDescFromRootModel) {
   gert::DestroyVersionInfo();
 }
 
+TEST_F(ModelConverterUT, ConvertShouldFailWhenRootModelHasNoCustomOpRegistry) {
+  gert::CreateVersionInfo();
+  auto graph = ShareGraph::BuildTwoAddNodeGraph();
+  graph->TopologicalSorting();
+  auto ge_root_model = GeModelBuilder(graph).BuildGeRootModel();
+  ge_root_model->SetCustomOpRegistry(nullptr);
+  ASSERT_EQ(ge_root_model->GetCustomOpRegistry(), nullptr);
+
+  ModelConverter model_converter;
+  EXPECT_EQ(model_converter.ConvertGeModelToExecuteGraph(ge_root_model), nullptr);
+
+  gert::DestroyVersionInfo();
+}
+
 TEST_F(ModelConverterUT, LoweringGlobalDataKeepsCustomOpRegistryAfterRootModelRelease) {
   std::weak_ptr<CustomOpRegistry> registry_weak;
   LoweringGlobalData global_data;
