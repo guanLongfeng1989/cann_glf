@@ -18,7 +18,7 @@
 
 namespace ge {
 constexpr const char_t *kInputH2DOverlapOptionName = "ge.compile.inputH2DOverlap";
-constexpr char kInputH2DOverlapRequiredFeature[] = "input_h2d_overlap";
+constexpr char kInputH2DOverlapPlanAttrName[] = "_ge_input_h2d_overlap_plan";
 constexpr uint32_t kInputH2DOverlapDefaultFeatureMapAllocationId = 0U;
 constexpr size_t kInputH2DOverlapMinAutoCopyGroupCount = 2U;
 constexpr uint64_t kInputH2DOverlapMinAutoPlannedBytes = 128U;
