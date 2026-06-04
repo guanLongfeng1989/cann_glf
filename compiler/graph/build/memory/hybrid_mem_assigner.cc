@@ -27,8 +27,10 @@ static bool CompareMemorySize(const std::pair<std::string, std::pair<std::unique
   return left.second.second < right.second.second;
 }
 
-HybridMemAssigner::HybridMemAssigner(ge::ComputeGraphPtr compute_graph)
-    : compute_graph_(std::move(compute_graph)), priority_assigner_(nullptr) {}
+HybridMemAssigner::HybridMemAssigner(ge::ComputeGraphPtr compute_graph, CustomOpRegistryPtr custom_op_registry)
+    : compute_graph_(std::move(compute_graph)), priority_assigner_(nullptr) {
+  mem_assist_info_.custom_op_registry = std::move(custom_op_registry);
+}
 
 Status HybridMemAssigner::AssignMemory(BlockMemAssigner *block_assigner, size_t &mem_size,
                                        const GEThreadLocalContext &context) {

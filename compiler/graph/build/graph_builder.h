@@ -28,6 +28,7 @@
 #include "graph/model.h"
 #include "graph/node.h"
 #include "graph/partition/engine_partitioner.h"
+#include "graph/custom_op_registry.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/tensor_utils.h"
 #include "common/model/ge_root_model.h"
@@ -79,7 +80,8 @@ class GraphBuilder {
   Status RefreshInfoOfDynamicShapeGraph(ComputeGraphPtr &comp_graph, GeRootModelPtr &ge_root_model) const;
   Status BuildForKnownShapeGraph(ComputeGraphPtr &comp_graph,
                                  GeModelPtr &ge_model_ptr, const uint64_t session_id = INVALID_SESSION_ID,
-                                 const bool has_assigned_var_mem = false);
+                                 const bool has_assigned_var_mem = false,
+                                 const CustomOpRegistryPtr &custom_op_registry = nullptr);
   Status BuildForUnknownShapeGraph(ComputeGraphPtr &comp_graph, GeModelPtr &ge_model_ptr,
                                    uint64_t session_id = INVALID_SESSION_ID);
   Status SetConstantInputOffset(const ComputeGraphPtr &comp_graph) const;

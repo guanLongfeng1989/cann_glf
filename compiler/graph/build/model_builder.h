@@ -28,6 +28,7 @@
 #include "graph/build/stream/stream_allocator.h"
 #include "graph/model.h"
 #include "graph/node.h"
+#include "graph/custom_op_registry.h"
 #include "common/model/ge_model.h"
 #include "framework/omg/omg_inner_types.h"
 #include "graph/build/model_data_info.h"
@@ -37,7 +38,8 @@ class ModelBuilder {
  public:
   ModelBuilder(uint64_t session_id, ge::ComputeGraphPtr compute_graph, const Graph2SubGraphInfoList &subgraphs,
                const std::map<std::string, int32_t> &stream_max_parallel_num, bool hcom_parallel,
-               int32_t mode = static_cast<int32_t>(domi::BuildMode::GEN_TASK_WITHOUT_FUSION));
+               int32_t mode = static_cast<int32_t>(domi::BuildMode::GEN_TASK_WITHOUT_FUSION),
+               CustomOpRegistryPtr custom_op_registry = nullptr);
 
   ModelBuilder(const ModelBuilder &) = delete;
 
@@ -163,6 +165,7 @@ class ModelBuilder {
   bool is_loop_graph_;
   bool is_l1_fusion_enable_;
   bool has_assigned_var_mem;
+  CustomOpRegistryPtr custom_op_registry_;
 };
 }  // namespace ge
 #endif  // GE_GRAPH_BUILD_MODEL_BUILDER_H_

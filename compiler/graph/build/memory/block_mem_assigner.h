@@ -29,6 +29,7 @@
 #include "graph/utils/graph_utils.h"
 #include "common/sgt_slice_type.h"
 #include "graph/build/memory/mem_reuse_strategy.h"
+#include "graph/custom_op_registry.h"
 #include "block_type_list.h"
 #include "continuous_mem.h"
 
@@ -537,6 +538,7 @@ struct MemAssistInfo {
   AnchorToSymbol anchor_to_symbol;
   SymbolToAnchors symbol_to_anchors;
   std::unordered_map<const Node *, std::vector<int64_t>> parent_nodes_to_stream_ids;
+  CustomOpRegistryPtr custom_op_registry;
 };
 
 class BlockMemAssigner : public MemAssigner {
@@ -955,6 +957,7 @@ class BlockMemAssigner : public MemAssigner {
   std::list<std::list<OutDataAnchor *>> same_out_group_holder_;
   bool is_static_model_addr_fixed_ = false;
   const std::unordered_map<const Node *, std::vector<int64_t>> &parent_nodes_to_stream_ids_;
+  CustomOpRegistryPtr custom_op_registry_;
   ContinuousMemMng continuous_mem_mng_;
 };
 }  // namespace ge
