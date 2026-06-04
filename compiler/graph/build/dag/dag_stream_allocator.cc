@@ -317,7 +317,15 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld",
                    graph.GetName().c_str(), graph.GetNodeCount(),
                    config.max_stream_id, config.base_stream_id);
-
+  int32_t idx = 0;
+  for (auto &node : graph.GetAllNodes()) {
+    if (idx % 8 == 0) {
+      node->SetSerialFlag("stream1");
+    } else if (idx % 4 == 0) {
+      node->SetSerialFlag("stream2");
+    }
+    idx++;
+  }
   SerialGraphSplit split;
   auto split_ret = SplitSerialGraph(graph, split);
   if (split_ret != graphStatus::SUCCESS) {
