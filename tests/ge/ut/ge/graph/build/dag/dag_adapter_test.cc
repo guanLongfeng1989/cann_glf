@@ -22,6 +22,8 @@
 #include "external/graph/graph.h"
 #include "external/graph/operator.h"
 #include "graph/debug/ge_attr_define.h"
+#include "graph/utils/attr_utils.h"
+#include "graph/utils/node_adapter.h"
 #include "register/custom_pass_context_impl.h"
 
 namespace ge {
@@ -77,6 +79,13 @@ ge::ConstGraphPtr BuildMultiNodeGraph() {
   return graph;
 }
 
+void SetStreamLabel(const ge::GNode &gnode, const std::string &stream_label) {
+  auto node = NodeAdapter::GNode2Node(gnode);
+  ASSERT_NE(node, nullptr);
+  ASSERT_NE(node->GetOpDesc(), nullptr);
+  ASSERT_TRUE(AttrUtils::SetStr(node->GetOpDesc(), ATTR_NAME_STREAM_LABEL, stream_label));
+}
+
 ge::ConstGraphPtr BuildGraphWithStreamLabel() {
   auto graph = std::make_shared<ge::Graph>("stream_label_graph");
   ge::Operator data1_op("data1", "Data");
@@ -85,10 +94,6 @@ ge::ConstGraphPtr BuildGraphWithStreamLabel() {
   ge::Operator pool1_op("pool1", "Pool");
   ge::Operator abs1_op("abs1", "Abs");
   ge::Operator netoutput_op("NetOutput", "NetOutput");
-  add1_op.SetAttr(ATTR_NAME_STREAM_LABEL, "serial_label");
-  relu1_op.SetAttr(ATTR_NAME_STREAM_LABEL, "serial_label");
-  pool1_op.SetAttr(ATTR_NAME_STREAM_LABEL, "another_label");
-  abs1_op.SetAttr(ATTR_NAME_STREAM_LABEL, "");
 
   auto data1 = graph->AddNodeByOp(data1_op);
   auto add1 = graph->AddNodeByOp(add1_op);
@@ -96,6 +101,10 @@ ge::ConstGraphPtr BuildGraphWithStreamLabel() {
   auto pool1 = graph->AddNodeByOp(pool1_op);
   auto abs1 = graph->AddNodeByOp(abs1_op);
   auto netoutput = graph->AddNodeByOp(netoutput_op);
+  SetStreamLabel(add1, "serial_label");
+  SetStreamLabel(relu1, "serial_label");
+  SetStreamLabel(pool1, "another_label");
+  SetStreamLabel(abs1, "");
   graph->AddControlEdge(data1, add1);
   graph->AddControlEdge(add1, relu1);
   graph->AddControlEdge(relu1, pool1);
