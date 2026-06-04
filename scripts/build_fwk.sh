@@ -475,6 +475,7 @@ if [[ "X$ENABLE_GE_UT" = "Xon" ]] || [[ "X$ENABLE_RT2_UT" = "Xon" ]] || [[ "X$EN
       unset LD_PRELOAD
       unset ASAN_OPTIONS
       COV_DIRS+=("${BUILD_PATH}/dflow")
+      COV_DIRS+=("${BUILD_PATH}/dflow/udf/toolchain/dump")
     fi
 
     if [[ "X$ENABLE_GE_COV" = "Xon" ]]; then
