@@ -38,6 +38,7 @@
 #include "opskernel_executor/ops_kernel_executor_manager.h"
 #include "common/plugin/runtime_plugin_loader.h"
 #include "runtime/subscriber/global_profiler.h"
+#include "framework/runtime/dump/profiling_callback_manager.h"
 #include "common/ge_model_inout_types.h"
 #include "common/error_tracking/error_tracking.h"
 #include "framework/runtime/model_rt_var_manager.h"
@@ -361,13 +362,7 @@ Status GeExecutor::Initialize() {
       {OPTION_EXEC_JOB_ID, "1"}, {OPTION_EXEC_PROFILING_MODE, ""}, {OPTION_EXEC_PROFILING_OPTIONS, ""}
   });
 
-  rtProfCtrlHandle const callback = &ge::ProfCtrlHandle;
-  const int32_t ret = MsprofRegisterCallback(GE, callback);
-  if (ret != MSPROF_ERROR_NONE) {
-    GELOGE(FAILED, "register func failed");
-    return FAILED;
-  }
-
+  GE_CHK_STATUS_RET(ge::dump::ProfilingCallbackManager::RegisterCtrlCallback());
   return GeExecutor::Initialize(options);
 }
 

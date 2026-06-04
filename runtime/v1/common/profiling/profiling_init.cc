@@ -12,6 +12,7 @@
 
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/debug/log.h"
+#include "framework/runtime/dump/profiling_callback_manager.h"
 #include "common/profiling/profiling_properties.h"
 #include "runtime/base.h"
 #include "common/profiling/command_handle.h"
@@ -69,14 +70,8 @@ ge::Status ProfilingInit::Init(const std::map<std::string, std::string> &options
   return SUCCESS;
 }
 
-ge::Status ProfilingInit::ProfRegisterCtrlCallback() {;
-  rtProfCtrlHandle callback = ProfCtrlHandle;
-  const auto ret = MsprofRegisterCallback(GE, callback);
-  if (ret != MSPROF_ERROR_NONE) {
-    GELOGE(FAILED, "Register CtrlCallBack failed");
-    return FAILED;
-  }
-  return SUCCESS;
+ge::Status ProfilingInit::ProfRegisterCtrlCallback() {
+  return ge::dump::ProfilingCallbackManager::RegisterCtrlCallback();
 }
 
 ge::Status ProfilingInit::InitProfOptions(const std::map<std::string, std::string> &options, MsprofOptions &prof_conf,
