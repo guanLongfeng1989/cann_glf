@@ -38,7 +38,7 @@ class BodyItem;
 
 class Arg {
  public:
-  enum class Kind : uint8_t {
+  enum class Kind {
     kEmpty = 0,
     kExpr,
     kIdentifier,
@@ -122,7 +122,7 @@ class VarRef : public ExprRef {
 
   const std::string &TypeName() const;
   const std::string &SymbolName() const;
-  ExprRef Ref() const { return ExprRef(*Ctx(), Get()); }
+  ExprRef Ref() const { return *this; }
 
  private:
   std::string type_name_;
@@ -242,8 +242,10 @@ class AstBuildContext {
   RangeForStmt *RangeFor(const std::string &type_spec, const std::string &name, Arg range,
                          std::initializer_list<BodyItem> items) const;
   SwitchStmt *Switch(Arg cond, const std::vector<BodyItem> &items) const;
+  SwitchStmt *Switch(Arg cond, std::initializer_list<BodyItem> items) const;
   CaseStmt *Case(Arg value) const;
   BreakStmt *Break() const;
+  Arg NullPtr() const;
   MemberInitSpec MemberInit(const std::string &member_name, Arg init) const;
   std::vector<Stmt *> Body(std::initializer_list<BodyItem> items) const;
   std::vector<Stmt *> Body(const std::vector<BodyItem> &items) const;

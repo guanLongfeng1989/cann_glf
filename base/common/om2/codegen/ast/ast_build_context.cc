@@ -508,7 +508,7 @@ BlockStmt *AstBuildContext::Block(const std::vector<BodyItem> &items) const {
   return BlockStmt::Create(ctx_, Body(items));
 }
 
-IfStmt *AstBuildContext::If(Arg cond, std::initializer_list<BodyItem> then_items) const{
+IfStmt *AstBuildContext::If(Arg cond, std::initializer_list<BodyItem> then_items) const {
   return IfStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(then_items)));
 }
 
@@ -535,19 +535,20 @@ SwitchStmt *AstBuildContext::Switch(Arg cond, const std::vector<BodyItem> &items
   return SwitchStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(items)));
 }
 
+SwitchStmt *AstBuildContext::Switch(Arg cond, std::initializer_list<BodyItem> items) const {
+  return Switch(cond, std::vector<BodyItem>(items.begin(), items.end()));
+}
+
 CaseStmt *AstBuildContext::Case(Arg value) const {
-  auto *val = ResolveArg(value, ctx_);
-  if (val != nullptr) {
-    if (auto *literal = dynamic_cast<LiteralExpr *>(val);
-        literal != nullptr && literal->GetKind() == LiteralExpr::Kind::kNullptr) {
-      val = nullptr;
-    }
-  }
-  return CaseStmt::Create(ctx_, val);
+  return CaseStmt::Create(ctx_, ResolveArg(value, ctx_));
 }
 
 BreakStmt *AstBuildContext::Break() const {
   return BreakStmt::Create(ctx_);
+}
+
+Arg AstBuildContext::NullPtr() const {
+  return nullptr;
 }
 
 MemberInitSpec AstBuildContext::MemberInit(const std::string &member_name, Arg init) const {

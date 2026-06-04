@@ -26,9 +26,6 @@
 
 namespace ge {
 
-// shape 维度数的上限（与 OpArgInfo.tensor.shape 数组大小一致）
-constexpr size_t kShapeMaxDims = 8U;
-
 // OpArgType 枚举 - 与 generated code 中的 OpArgType 保持一致
 enum OpArgType : int32_t {
     OP_ARG_INPUT = 0,
@@ -50,7 +47,7 @@ enum OpArgType : int32_t {
 
 struct OpArgBuildData {
   int32_t type{0};
-  uint32_t mem_src{0U};              // 内存来源（0=设备内存，0xFFFFFFFF=session，≥1=常量数组索引）
+  uint32_t ptr_idx{0U};
   uint64_t offset{0U};
   uint64_t size{0U};
   int32_t data_type{0};
@@ -59,6 +56,7 @@ struct OpArgBuildData {
   uint64_t custom_value{0U};
   std::vector<uint8_t> raw_data;
   std::vector<int64_t> shape_info_data;
+  bool is_session_scope{false};
   uint64_t args_offset{UINT64_MAX};  // args table 内字节偏移
 };
 
@@ -76,16 +74,112 @@ struct AicoreTaskData {
   uint32_t local_memory_size{0U};
   uint32_t task_type{0U};
   uint32_t need_assert_or_printf{0U};
-  std::vector<AddrSemantic> ordered_arg_values;  // 供 BuildL0ArgSlotEntries 使用
+  std::vector<uint8_t> l0_slots_blob;
   uint32_t num_io_addrs{0U};  // ordered_args 中地址条目数（blob 条目紧随其后）
 };
+
+// AICPU 专属（与 AICORE 共享 DISPATCH_AICORE，但 dispatch 路径不同）
+struct AicpuTaskData {
+  uint32_t kernel_type{1U};  // 1=AICPU
+  uint32_t args_idx{0U};
+  uint32_t num_io_addrs{0U};  // ordered_args 中地址条目数（blob 条目紧随其后）
+  uint32_t func_idx{0U};
+  uint32_t block_dim{0U};
+  uint8_t schedule_mode{0U};
+  uint32_t engine_type{0U};
+  uint32_t block_dim_offset{0U};
+  bool is_block_task_prefetch{false};
+  uint16_t time_out{0U};
+  uint32_t local_memory_size{0U};
+  uint32_t ext_info_len{0U};
+  int32_t session_info_offset{-1};
+  uint32_t aicpu_task_index{0U};  // dev_ext_info_mem_ptrs 索引
+  uint32_t task_type{0U};
+  std::vector<uint8_t> args_blob;    // 序列化 AICPU args 二进制数据
+  std::vector<uint8_t> ext_info_blob; // 序列化 AICPU ext_info 二进制数据
+};
+
+// EVENT_RECORD / EVENT_WAIT 专属
+struct EventRecordTaskData { uint32_t event_id; };
+struct EventWaitTaskData   { uint32_t event_id; };
+
+// 各 task 专属数据结构体（镜像 OpDef 的 union task_data）
+struct LabelSetTaskData     { uint32_t label_index; uint32_t stream_id; };
+struct NotifyTaskData       { uint32_t notify_id; uint32_t stream_id; };
+struct StreamActiveTaskData { uint32_t active_stream_id; uint32_t stream_id; };
+struct StreamSwitchTaskData { uint32_t true_stream_id; uint32_t stream_id; int32_t cond; int32_t data_type; };
+struct LabelGotoTaskData    { uint32_t label_index; uint32_t stream_id; uint32_t memory_type; };
+struct LabelSwitchTaskData  { uint32_t branch_max; uint32_t stream_id; std::vector<uint32_t> label_indices; };
+struct BarrierCmoEntry      { uint32_t cmo_type; uint32_t logic_id; };
+struct BarrierTaskData      { uint32_t stream_id; uint32_t logic_id_num;
+                              std::vector<BarrierCmoEntry> cmo_info; };
+struct CmoTaskData          { uint32_t qos, part_id, pmg, cmo_type, op_code, num_inner, num_outer,
+                              logic_id, length_inner;
+                             uint64_t source_addr;
+                             uint32_t strider_outer, strider_inner, stream_id; };
+struct MemcpyAsyncTaskData  { uint64_t dst_max, count; uint32_t kind, stream_id, args_table_idx; bool io_refresh{false}; };
+struct MemcpyAddrTaskData   { uint64_t dst_max, count; uint32_t kind, align_offset, args_size, stream_id,
+                              args_table_idx; uint32_t aligned_io_offset; bool io_refresh{false}; };
+struct CmoAddrTaskData      { uint32_t args_size, align_offset, cmo_op_code, stream_id, args_table_idx;
+                              uint32_t io_offset, num_io_addrs; bool io_refresh{false}; };
+struct DsaTaskData          { uint32_t sqe_type, sqe_size, stream_id; uint8_t dump_flag;
+                              uint32_t start, distribution_type, data_type, alg_type,
+                              param_vld_bitmap, param_addr_val_bitmap;
+                              uint64_t seed_value;
+                              bool seed_is_addr;
+                              uint64_t random_count_value;
+                              bool random_count_is_addr;
+                              uint64_t input1_value;
+                              bool input1_is_addr;
+                              uint64_t input2_value;
+                              bool input2_is_addr;
+                              uint32_t hbm_table_index, hbm_args_size;
+                              // Address indices into ordered_args for SQE address slots
+                              uint32_t idx_output;    // output_addrs_[0] for dsaCfgResultAddr
+                              uint32_t idx_state;     // workspace[0]/last_input for dsaCfgStateAddr
+                              uint32_t idx_seed;      // input_addrs_[1] for dsaCfgSeed (when seed_is_addr)
+                              uint32_t idx_count;     // input_addrs_[0] for dsaCfgNumber (when random_count_is_addr)
+                              uint32_t idx_input1;    // input_addrs_[2] for input1 (when input1_is_addr)
+                              uint32_t idx_input2;    // input_addrs_[3] for input2 (when input2_is_addr)
+                              bool state_from_workspace;  // true = workspace, false = last input
+                              bool has_input2{true};    // whether input2 is included in iov (matches BuildIoArgsVars condition)
+                              uint32_t task_type;
+                              std::vector<uint8_t> sqe_raw_data; };
+struct KernelExTaskData     { uint32_t block_dim, stream_id;
+                              uint32_t func_idx, tf_session_func_idx;
+                              uint32_t args_table_idx;
+                              uint32_t num_io_addrs;
+                              uint32_t deploy_type, mem_type, memcpy_kind;
+                              uint32_t schedule_mode;
+                              uint32_t block_dim_offset;
+                              uint32_t is_block_task_prefetch;
+                              uint32_t time_out;
+                              std::string engine_type;
+                              uint32_t task_type;
+                              std::vector<uint8_t> args_blob, task_info_blob, ext_info_blob; };
 
 // OpDefBuildData 只持有一个 variant，零公共字段
 struct OpDefBuildData {
   std::vector<OpArgBuildData> ordered_args;  // 参数列表（多个 task 类型需要地址解析）
   std::variant<
-    std::monostate,
-    AicoreTaskData            // KERNEL (AICORE)
+    std::monostate,           // FUSION_START / FUSION_END / END_GRAPH / NOP
+    AicoreTaskData,           // KERNEL (AICORE)
+    AicpuTaskData,            // KERNEL (AICPU)
+    EventRecordTaskData,      // EVENT_RECORD
+    EventWaitTaskData,        // EVENT_WAIT
+    LabelSetTaskData,
+    NotifyTaskData,
+    StreamActiveTaskData,
+    StreamSwitchTaskData,
+    LabelGotoTaskData,
+    LabelSwitchTaskData,
+    BarrierTaskData,
+    CmoTaskData,
+    MemcpyAsyncTaskData,
+    MemcpyAddrTaskData,
+    CmoAddrTaskData,
+    DsaTaskData,
+    KernelExTaskData
   > task_specific;
 };
 
@@ -119,12 +213,12 @@ struct TaskSemanticContributeContext {
 
 class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
  public:
-  using Om2ModelClassGeneratorBase::Om2ModelClassGeneratorBase;
+  explicit TaskCodeBuilder(AstBuildContext &ast) : Om2ModelClassGeneratorBase(ast) {}
   ~TaskCodeBuilder() override = default;
 
   virtual int64_t ParseOpIndex(const domi::TaskDef &task_def) {
     (void)task_def;
-    return kInvalidOpIndex;
+    return -1L;
   }
 
   virtual Status Contribute(TaskSemanticContributeContext &context) {
@@ -137,16 +231,9 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     return SUCCESS;
   }
 
-  virtual Status RenderDistribution(std::vector<BodyItem> &items) = 0;
-
   virtual Status RenderDistHelper(std::vector<DeclNode *> &items) = 0;
 
-  // SupportsTableDriven: 判断当前 task 是否支持表驱动模式
-  virtual bool SupportsTableDriven() const {
-    return false;  // 默认不支持
-  }
-
-  virtual Status RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
+  virtual Status RenderDispatchCase(std::vector<BodyItem> &items) {
     (void)items;
     return SUCCESS;
   }
@@ -159,7 +246,9 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     const auto &opdef_data = GetOpDefBuildData();
     fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(dispatch_type))});
     fields.push_back({"op_name", Arg::StringLiteral(header.op_name)});
-    fields.push_back({"argsInfo", BuildOpArgList(opdef_data.ordered_args)});
+    fields.push_back({"op_idx", static_cast<int64_t>(header.op_index)});
+    fields.push_back({"num_args", static_cast<int64_t>(opdef_data.ordered_args.size())});
+    fields.push_back({"args", BuildOpArgList(opdef_data.ordered_args)});
     return SUCCESS;
   }
 
@@ -197,123 +286,60 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
   static std::vector<Arg> ConvertToArgs(const std::vector<int64_t> &values) {
     std::vector<Arg> args;
     args.reserve(values.size());
-    for (const int64_t value : values) {
+    for (const auto value : values) {
       args.emplace_back(value);
     }
     return args;
   }
 
-  // 将 OpArgBuildData 列表转换为 OpArgInfo 数组的 AST 表达式（表驱动优化）
+  // 将 OpArgBuildData 列表转换为 OpArgDef 数组的 AST 表达式
   Arg BuildOpArgList(const std::vector<OpArgBuildData> &args) const {
     if (args.empty()) {
       return Arg(nullptr);
     }
-
-    using DataBuilder = Arg (TaskCodeBuilder::*)(const OpArgBuildData &) const;
-    static const std::unordered_map<int32_t, DataBuilder> kDataBuilders = {
-      {OP_ARG_INPUT,        &TaskCodeBuilder::BuildTensorDataField},
-      {OP_ARG_OUTPUT,       &TaskCodeBuilder::BuildTensorDataField},
-      {OP_ARG_WORKSPACE,    &TaskCodeBuilder::BuildWorkspaceDataField},
-      {OP_ARG_LEVEL1_DESC,  &TaskCodeBuilder::BuildCustomValueDataField},
-      {OP_ARG_SHAPE_INFO,   &TaskCodeBuilder::BuildCustomValueDataField},
-      {OP_ARG_CUSTOM_VALUE, &TaskCodeBuilder::BuildCustomValueDataField},
-      {OP_ARG_EVENT_ADDR,   &TaskCodeBuilder::BuildCustomValueDataField},
-      {OP_ARG_TILING,       &TaskCodeBuilder::BuildTilingDataField},
-    };
-
     std::vector<Arg> arg_entries;
-    arg_entries.reserve(args.size());
     for (const auto &a : args) {
-      std::vector<std::pair<std::string, Arg>> fields;
-      fields.push_back({"type", a.type});
-
-      const bool needs_addr = (a.type == OP_ARG_INPUT || a.type == OP_ARG_OUTPUT ||
-                               a.type == OP_ARG_WORKSPACE || a.type == OP_ARG_CONST_TENSOR);
-      if (needs_addr) {
-        fields.push_back({"addr", BuildAddrField(a)});
+      std::vector<int64_t> padded_shape(8, 0);
+      if (a.type == 5) {
+        for (size_t i = 0; i < a.shape_info_data.size() && i < 8U; ++i) {
+          padded_shape[i] = a.shape_info_data[i];
+        }
+      } else {
+        for (size_t i = 0; i < a.shape_dims.size() && i < 8U; ++i) {
+          padded_shape[i] = a.shape_dims[i];
+        }
       }
-
-      const auto it = kDataBuilders.find(a.type);
-      if (it != kDataBuilders.end()) {
-        fields.push_back({"data", (this->*(it->second))(a)});
+      const uint32_t num_dims = (a.type == 5) ? static_cast<uint32_t>(a.shape_info_data.size())
+                                              : static_cast<uint32_t>(a.shape_dims.size());
+      Arg raw_data_arg(nullptr);
+      uint32_t raw_data_len = 0U;
+      if (!a.raw_data.empty()) {
+        std::ostringstream oss;
+        for (const auto byte : a.raw_data) {
+          oss << "\\" << std::oct << std::setw(3) << std::setfill('0') << static_cast<int>(byte);
+        }
+        raw_data_arg = ast_.ReinterpretCast("const uint8_t *", Arg::StringLiteral(oss.str()));
+        raw_data_len = static_cast<uint32_t>(a.raw_data.size());
       }
-
-      arg_entries.push_back(ast_.InitListWithDesignators(fields, true));
+      arg_entries.push_back(ast_.InitList({
+          a.type,
+          a.ptr_idx,
+          static_cast<int64_t>(a.offset),
+          static_cast<int64_t>(a.size),
+          a.data_type,
+          a.format,
+          ast_.InitList(std::vector<Arg>(padded_shape.begin(), padded_shape.end())),
+          static_cast<int64_t>(num_dims),
+          static_cast<int64_t>(a.custom_value),
+          raw_data_arg,
+          static_cast<int64_t>(raw_data_len),
+          a.is_session_scope,
+          static_cast<int64_t>(a.args_offset),
+      }));
     }
-    return ast_.CCast("const OpArgInfo[]", ast_.InitList(arg_entries, true));
+    return ast_.CCast("const OpArgDef[]", ast_.InitList(arg_entries));
   }
 
- private:
-  // addr 子结构：{mem_src, offset}
-  Arg BuildAddrField(const OpArgBuildData &a) const {
-    return ast_.InitListWithDesignators(std::vector<std::pair<std::string, Arg>>{
-        {"mem_src", a.mem_src},
-        {"offset", static_cast<int64_t>(a.offset)},
-    }, true);
-  }
-
-  // data.tensor（INPUT/OUTPUT）：{size, data_type, format, shape, num_shape_dims, args_offset}
-  Arg BuildTensorDataField(const OpArgBuildData &a) const {
-    std::vector<int64_t> padded_shape(kShapeMaxDims, 0);
-    for (size_t i = 0; i < a.shape_dims.size() && i < kShapeMaxDims; ++i) {
-      padded_shape[i] = a.shape_dims[i];
-    }
-    return ast_.InitListWithDesignators(
-        std::vector<std::pair<std::string, Arg>>{
-            {"tensor", ast_.InitListWithDesignators(
-                std::vector<std::pair<std::string, Arg>>{
-                    {"size", static_cast<int64_t>(a.size)},
-                    {"data_type", a.data_type},
-                    {"format", a.format},
-                    {"shape", ast_.InitList(std::vector<Arg>(padded_shape.begin(), padded_shape.end()))},
-                    {"num_shape_dims", static_cast<int64_t>(a.shape_dims.size())},
-                    {"args_offset", static_cast<int64_t>(a.args_offset)},
-                }, true)},
-        }, true);
-  }
-
-  // data.tensor（WORKSPACE）：{size}
-  Arg BuildWorkspaceDataField(const OpArgBuildData &a) const {
-    return ast_.InitListWithDesignators(
-        std::vector<std::pair<std::string, Arg>>{
-            {"tensor", ast_.InitListWithDesignators(
-                std::vector<std::pair<std::string, Arg>>{
-                    {"size", static_cast<int64_t>(a.size)},
-                }, true)},
-        }, true);
-  }
-
-  // data.custom_value（LEVEL1_DESC / SHAPE_INFO / CUSTOM_VALUE / EVENT_ADDR）：{custom_value}
-  Arg BuildCustomValueDataField(const OpArgBuildData &a) const {
-    return ast_.InitListWithDesignators(
-        std::vector<std::pair<std::string, Arg>>{
-            {"custom_value", static_cast<int64_t>(a.custom_value)},
-        }, true);
-  }
-
-  // data.tiling（TILING）：{raw_data, raw_data_len}
-  Arg BuildTilingDataField(const OpArgBuildData &a) const {
-    Arg raw_data_arg(nullptr);
-    uint32_t raw_data_len = 0U;
-    if (!a.raw_data.empty()) {
-      std::ostringstream oss;
-      for (const auto byte : a.raw_data) {
-        oss << "\\" << std::oct << std::setw(kWidthPerChar) << std::setfill('0') << static_cast<int>(byte);
-      }
-      raw_data_arg = ast_.ReinterpretCast("const uint8_t *", Arg::StringLiteral(oss.str()));
-      raw_data_len = static_cast<uint32_t>(a.raw_data.size());
-    }
-    return ast_.InitListWithDesignators(
-        std::vector<std::pair<std::string, Arg>>{
-            {"tiling", ast_.InitListWithDesignators(
-                std::vector<std::pair<std::string, Arg>>{
-                    {"raw_data", raw_data_arg},
-                    {"raw_data_len", static_cast<int64_t>(raw_data_len)},
-                }, true)},
-        }, true);
-  }
-
- protected:
   TaskSemanticHeader header_;
   const ArgsTableEntrySemantic *args_table_entry_{nullptr};
   std::vector<IoAddrRefreshRecord> io_addr_refresh_records_;

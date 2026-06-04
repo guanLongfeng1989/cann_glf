@@ -17,7 +17,7 @@
 namespace ge {
 class LoadAndRunFileCodeGenerator : public Om2ModelClassGeneratorBase {
  public:
-  using Om2ModelClassGeneratorBase::Om2ModelClassGeneratorBase;
+  explicit LoadAndRunFileCodeGenerator(AstBuildContext &ast);
   ~LoadAndRunFileCodeGenerator() override = default;
 
   std::vector<DeclNode *> BuildAnonymousNamespaceItems(const Om2CodegenModel &codegen_model,
@@ -31,7 +31,8 @@ class LoadAndRunFileCodeGenerator : public Om2ModelClassGeneratorBase {
   StructDecl *BuildLaunchKernelConfig() const;
   FunctionDef *BuildAssembleLaunchConfig() const;
   DeclNode *BuildOpDefTable(const Om2CodegenModel &codegen_model,
-                            const std::vector<TaskCodeBuilderPtr> &task_code_builders) const;
+                            const std::vector<TaskCodeBuilderPtr> &task_code_builders,
+                            size_t &table_entry_count) const;
 
  private:
   Status BuildLoadBody(std::vector<BodyItem> &body, const Om2CodegenModel &codegen_model,
