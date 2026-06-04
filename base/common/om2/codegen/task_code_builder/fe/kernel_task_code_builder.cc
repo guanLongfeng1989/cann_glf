@@ -77,6 +77,16 @@ bool IsAicoreTask(const KernelTaskSemantic &semantic) {
   return IsAllKernelTask(semantic) || Om2CodegenUtils::IsAICoreKernel(semantic.kernel_type);
 }
 
+uint32_t ConvertEngineType(const std::string &engine_type_str) {
+  if (engine_type_str == "ACL_RT_ENGINE_TYPE_AIV") {
+    return 1U;
+  } else if (engine_type_str == "ACL_RT_ENGINE_TYPE_AICUBE") {
+    return 2U;
+  }
+  return 0U;  // ACL_RT_ENGINE_TYPE_AIC
+}
+
+
 bool IsAicpuTask(const KernelTaskSemantic &semantic) {
   return semantic.kernel_type == ge::ccKernelType::AI_CPU;
 }
@@ -98,6 +108,79 @@ uint64_t GetOrderedArgsByteSize(const std::vector<AddrSemantic> &ordered_args) {
     size += GetOrderedArgByteSize(ordered_arg);
   }
   return size;
+}
+// Convert AddrValueKind to Om2L0ArgKind integer value
+uint32_t ToL0SlotKind(AddrValueKind kind) {
+  switch (kind) {
+    case AddrValueKind::kInputInstance:
+    case AddrValueKind::kConstTensor:
+      return 0U;  // OM2_L0_ARG_INPUT
+    case AddrValueKind::kOutputInstance:
+      return 1U;  // OM2_L0_ARG_OUTPUT
+    case AddrValueKind::kWorkspace:
+      return 2U;  // OM2_L0_ARG_WORKSPACE
+    case AddrValueKind::kTiling:
+      return 3U;  // OM2_L0_ARG_TILING
+    case AddrValueKind::kShapeInfoBuffer:
+      return 4U;  // OM2_L0_ARG_SHAPE_INFO
+    case AddrValueKind::kLevel1DescPtr:
+      return 5U;  // OM2_L0_ARG_LEVEL1_DESC
+    case AddrValueKind::kPlaceholder:
+      return 6U;  // OM2_L0_ARG_PLACEHOLDER
+    case AddrValueKind::kCustomValue:
+      return 7U;  // OM2_L0_ARG_CUSTOM_VALUE
+    case AddrValueKind::kFftsAddr:
+      return 8U;  // OM2_L0_ARG_FFTS_ADDR
+    case AddrValueKind::kEventAddr:
+      return 9U;  // OM2_L0_ARG_EVENT_ADDR
+    case AddrValueKind::kOverflowAddr:
+      return 10U; // OM2_L0_ARG_OVERFLOW_ADDR
+    case AddrValueKind::kOptionalEmpty:
+    case AddrValueKind::kEmptyAddr:
+      return 11U; // OM2_L0_ARG_EMPTY_ADDR
+    default:
+      return 11U; // OM2_L0_ARG_EMPTY_ADDR
+  }
+}
+
+uint64_t GetL0SlotSizeOrValue(const AddrSemantic &addr) {
+  if ((addr.kind == AddrValueKind::kShapeInfoBuffer) && addr.shape_info.has_value()) {
+    return addr.shape_info->size();
+  }
+  if (addr.kind == AddrValueKind::kTiling) {
+    return addr.byte_size;
+  }
+  if (addr.kind == AddrValueKind::kCustomValue) {
+    return addr.custom_value;
+  }
+  return 0U;
+}
+
+uint64_t GetOrderedArgByteSizeForL0(const AddrSemantic &addr) {
+  if ((addr.kind == AddrValueKind::kShapeInfoBuffer) && addr.shape_info.has_value()) {
+    return addr.shape_info->size() * sizeof(uint64_t);
+  }
+  return sizeof(uint64_t);
+}
+
+void SerializeL0Slot(std::vector<uint8_t> &blob, uint32_t kind, uint32_t flags,
+                     uint64_t args_offset, uint64_t value, uint32_t related_index,
+                     uint32_t event_id, uint64_t level1_target_offset) {
+  auto append_u32 = [&blob](uint32_t v) {
+    const auto *p = reinterpret_cast<const uint8_t *>(&v);
+    blob.insert(blob.end(), p, p + sizeof(uint32_t));
+  };
+  auto append_u64 = [&blob](uint64_t v) {
+    const auto *p = reinterpret_cast<const uint8_t *>(&v);
+    blob.insert(blob.end(), p, p + sizeof(uint64_t));
+  };
+  append_u32(kind);
+  append_u32(flags);
+  append_u64(args_offset);
+  append_u64(value);
+  append_u32(related_index);
+  append_u32(event_id);
+  append_u64(level1_target_offset);
 }
 
 }  // namespace
@@ -121,6 +204,163 @@ void KernelTaskCodeBuilder::AppendOrderedArgValue(const AddrSemantic &semantic) 
   semantic_.ordered_arg_values.push_back(semantic);
 }
 
+OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
+  OpDefBuildData data;
+  // 公共字段：args_idx
+  // 注意：AICPU 不走表驱动，所以 GetOpDefBuildData 仅生成 AICORE task_data
+  uint32_t args_idx = semantic_.args_table_entry.has_value()
+                          ? static_cast<uint32_t>(semantic_.args_table_entry->table_index) : 0U;
+  // 构建 ordered_args
+  uint64_t current_args_offset = 0U;
+  for (const auto &addr : semantic_.ordered_arg_values) {
+    OpArgBuildData arg;
+    switch (addr.kind) {
+      case AddrValueKind::kInputInstance:
+        arg.ptr_idx = 0U;
+        arg.offset = static_cast<uint64_t>(addr.mem_offset);
+        if (addr.tensor_info.has_value()) {
+          arg.type = OP_ARG_INPUT;
+          arg.size = addr.tensor_info->size;
+          arg.data_type = addr.tensor_info->data_type;
+          arg.format = addr.tensor_info->format;
+          arg.shape_dims = addr.tensor_info->shape_dims;
+        } else {
+          arg.type = OP_ARG_RAW_ADDR;
+          arg.size = addr.byte_size;
+        }
+        break;
+      case AddrValueKind::kOutputInstance:
+        arg.ptr_idx = 0U;
+        arg.offset = static_cast<uint64_t>(addr.mem_offset);
+        if (addr.tensor_info.has_value()) {
+          arg.type = OP_ARG_OUTPUT;
+          arg.size = addr.tensor_info->size;
+          arg.data_type = addr.tensor_info->data_type;
+          arg.format = addr.tensor_info->format;
+          arg.shape_dims = addr.tensor_info->shape_dims;
+        } else {
+          arg.type = OP_ARG_RAW_ADDR;
+          arg.size = addr.byte_size;
+        }
+        break;
+      case AddrValueKind::kWorkspace:
+        arg.type = OP_ARG_WORKSPACE;
+        arg.ptr_idx = 0U;
+        arg.offset = static_cast<uint64_t>(addr.mem_offset);
+        arg.size = addr.byte_size;
+        break;
+      case AddrValueKind::kConstTensor:
+        arg.type = OP_ARG_CONST_TENSOR;
+        arg.ptr_idx = addr.const_index.has_value() ? static_cast<uint32_t>(*addr.const_index + 1) : 0U;
+        arg.offset = 0;
+        if (addr.tensor_info.has_value()) {
+          arg.size = addr.tensor_info->size;
+          arg.data_type = addr.tensor_info->data_type;
+          arg.format = addr.tensor_info->format;
+          arg.shape_dims = addr.tensor_info->shape_dims;
+        }
+        break;
+      case AddrValueKind::kLevel1DescPtr:
+        arg.type = OP_ARG_LEVEL1_DESC;
+        if (semantic_.args_table_entry.has_value() && addr.level1_target_offset.has_value()) {
+          arg.custom_value = semantic_.args_table_entry->host_offset + *addr.level1_target_offset;
+        }
+        break;
+      case AddrValueKind::kShapeInfoBuffer:
+        if (addr.shape_info.has_value()) {
+          for (int64_t dim : *addr.shape_info) {
+            OpArgBuildData shape_arg;
+            shape_arg.type = OP_ARG_SHAPE_INFO;
+            shape_arg.custom_value = static_cast<uint64_t>(dim);
+            shape_arg.is_session_scope = (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+            shape_arg.args_offset = current_args_offset;
+            current_args_offset += kAddressLen;
+            data.ordered_args.push_back(std::move(shape_arg));
+          }
+        }
+        continue;  // Skip common args_offset bump and push_back
+      case AddrValueKind::kCustomValue:
+        arg.type = OP_ARG_CUSTOM_VALUE;
+        arg.custom_value = addr.custom_value;
+        break;
+      case AddrValueKind::kPlaceholder:
+        arg.type = OP_ARG_PLACEHOLDER;
+        break;
+      case AddrValueKind::kOptionalEmpty:
+        arg.type = OP_ARG_OPTIONAL_EMPTY;
+        break;
+      case AddrValueKind::kFftsAddr:
+        arg.type = OP_ARG_FFTS_ADDR;
+        break;
+      case AddrValueKind::kEventAddr:
+        arg.type = OP_ARG_EVENT_ADDR;
+        arg.custom_value = addr.event_id;
+        break;
+      case AddrValueKind::kOverflowAddr:
+        arg.type = OP_ARG_OVERFLOW_ADDR;
+        break;
+      case AddrValueKind::kTiling:
+        arg.type = OP_ARG_TILING;
+        arg.raw_data.assign(tiling_data_.begin(), tiling_data_.end());
+        break;
+      default:
+        arg.type = OP_ARG_RAW_ADDR;
+        arg.ptr_idx = 0U;
+        arg.offset = static_cast<uint64_t>(addr.mem_offset);
+        break;
+    }
+    arg.is_session_scope = (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+    arg.args_offset = current_args_offset;
+    current_args_offset += kAddressLen;
+    data.ordered_args.push_back(std::move(arg));
+  }
+  // AICORE path (AICPU uses RenderDistribution, not table-driven)
+  AicoreTaskData aicore;
+  aicore.args_idx = args_idx;
+  aicore.func_idx = semantic_.launch.func_handle_index;
+  GELOGI("[OM2] GetOpDefBuildData: op=%s, func_idx=%u", header_.op_name.c_str(), aicore.func_idx);
+  aicore.block_dim = semantic_.launch.block_dim;
+  aicore.schedule_mode = semantic_.launch.config.schedule_mode;
+  aicore.engine_type = ConvertEngineType(semantic_.launch.config.engine_type);
+  aicore.block_dim_offset = semantic_.launch.config.block_dim_offset;
+  aicore.is_block_task_prefetch = semantic_.launch.config.is_block_task_prefetch;
+  aicore.time_out = semantic_.launch.config.time_out;
+  aicore.local_memory_size = semantic_.launch.config.local_memory_size;
+  aicore.task_type = static_cast<uint32_t>(semantic_.task_type);
+  aicore.need_assert_or_printf = op_need_assert_or_printf_ ? 1U : 0U;
+  aicore.num_io_addrs = static_cast<uint32_t>(data.ordered_args.size());
+  // Build L0 slots blob from ordered_arg_values
+  // Always append L0 blob to maintain consistent indexing:
+  // op->args[num_args - 1] = l0_slots_blob
+  std::vector<uint8_t> l0_slots_blob;
+  if (!semantic_.ordered_arg_values.empty()) {
+    l0_slots_blob.reserve(semantic_.ordered_arg_values.size() * 40U);
+    uint64_t args_offset = 0U;
+    uint32_t workspace_index = 0U;
+    for (const auto &addr : semantic_.ordered_arg_values) {
+      const uint32_t related_index = (addr.kind == AddrValueKind::kWorkspace)
+          ? workspace_index++
+          : (addr.tensor_info.has_value()
+              ? static_cast<uint32_t>(addr.tensor_info->args_offset / sizeof(uint64_t))
+              : 0U);
+      SerializeL0Slot(l0_slots_blob,
+          ToL0SlotKind(addr.kind), 0U,
+          args_offset, GetL0SlotSizeOrValue(addr),
+          related_index, addr.event_id,
+          addr.level1_target_offset.value_or(0U));
+      args_offset += GetOrderedArgByteSizeForL0(addr);
+    }
+  }
+  aicore.l0_slots_blob = l0_slots_blob;  // May be empty vector
+  OpArgBuildData blob_arg;
+  blob_arg.type = OP_ARG_TILING;
+  blob_arg.raw_data = std::move(l0_slots_blob);
+  data.ordered_args.push_back(std::move(blob_arg));
+  data.task_specific = std::move(aicore);
+  return data;
+}
+
+
 Status KernelTaskCodeBuilder::AppendOrderedArgValueForCommon(const AddrSemantic &semantic, const uint64_t addr_offset) {
   if (semantic.memory_app == MemoryAppType::kModelIo) {
     io_addr_refresh_records_.push_back(
@@ -136,6 +376,11 @@ void KernelTaskCodeBuilder::AppendOrderedArg(const AddrSemantic &semantic) {
   AppendOrderedArgValue(semantic);
   current_args_offset_ += GetOrderedArgByteSize(semantic);
 }
+
+bool KernelTaskCodeBuilder::SupportsTableDriven() const {
+  return IsAicoreTask(semantic_);  // 仅 AICORE 走表驱动，AICPU 走 RenderDistribution
+}
+
 
 Status KernelTaskCodeBuilder::ValidateLevel1DescTargetOffsets() const {
   for (size_t i = 0UL; i < semantic_.ordered_arg_values.size(); ++i) {
@@ -269,6 +514,8 @@ Status KernelTaskCodeBuilder::BuildLaunchSemantic(const TaskSemanticContributeCo
   GE_ASSERT_TRUE(func_handle_it != context.func_handle_indices->end(),
                  "[OM2] Func handle key %s not found.", func_handle_key.c_str());
   launch_semantic.func_handle_index = func_handle_it->second;
+  GELOGI("[OM2] BuildLaunchSemantic: op=%s, func_handle_key=%s, func_idx=%u", context.op_desc->GetNamePtr(),
+         func_handle_key.c_str(), launch_semantic.func_handle_index);
   return SUCCESS;
 }
 
@@ -909,6 +1156,7 @@ void KernelTaskCodeBuilder::AssignTaskLocalIoNames() {
     }
   }
 }
+
 ExprRef KernelTaskCodeBuilder::BuildReportTaskPreprocessCall(Arg l0_info) const {
   return TaskCodeBuilderUtil::BuildReportTaskPreprocessCall(
       ast_, header_, semantic_.args_table_entry.has_value() ? &(*semantic_.args_table_entry) : nullptr,
@@ -1534,7 +1782,6 @@ void KernelTaskCodeBuilder::AppendOrderedTilingArg(const TaskSemanticContributeC
   AddrSemantic tiling_semantic;
   tiling_semantic.kind = AddrValueKind::kTiling;
   tiling_semantic.symbol_hint = "op" + std::to_string(context.op_index) + "_tiling";
-  tiling_semantic.byte_size = tiling_data_.size();
   AppendOrderedArg(tiling_semantic);
 }
 
@@ -1583,7 +1830,6 @@ Status KernelTaskCodeBuilder::BuildOrderedArgValuesForAicore(const TaskSemanticC
   GE_ASSERT_SUCCESS(GetKernelTaskMeta(context.task_def, kernel_context, args_size, kernel_type));
   if (kernel_context.args_format().empty()) {
     GELOGI("Op %s has empty args format.", context.op_desc->GetNamePtr());
-    GE_ASSERT_SUCCESS(CopyTilingDataIfNeeded(context, args_format_holder));
     GE_ASSERT_SUCCESS(BuildOrderedArgValuesWithoutArgsFormat(context));
     return SUCCESS;
   }
@@ -1602,7 +1848,6 @@ Status KernelTaskCodeBuilder::BuildOrderedArgValuesForAicore(const TaskSemanticC
   InitArgsTableEntry(context, args_size);
   materialized_output_indices_ = BuildMaterializedOutputIndices(semantic_);
 
-  GE_ASSERT_SUCCESS(CopyTilingDataIfNeeded(context, args_format_holder));
   current_args_offset_ = 0U;
   std::vector<ArgDesc> dynamic_args_desc;
   std::vector<size_t> level1_desc_indices;
@@ -1638,7 +1883,6 @@ Status KernelTaskCodeBuilder::BuildOrderedArgValuesWithoutArgsFormat(const TaskS
     AddrSemantic tiling_semantic;
     tiling_semantic.kind = AddrValueKind::kTiling;
     tiling_semantic.symbol_hint = "op" + std::to_string(context.op_index) + "_tiling";
-    tiling_semantic.byte_size = tiling_data_.size();
     GE_ASSERT_SUCCESS(AppendOrderedArgValueForCommon(tiling_semantic, addr_offset));
     addr_offset += kAddressLen;
     args_addr_num++;
@@ -1710,6 +1954,264 @@ Status KernelTaskCodeBuilder::BuildAicpuExtInfoSemantic(const TaskSemanticContri
   semantic_.aicpu_ext_info->serialized_bytes = std::move(ext_info_buffer);
   return SUCCESS;
 }
+
+Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+
+  // AICORE path (AICPU uses RenderDistribution, not table-driven)
+  {
+      ast_.VarDecl(ast_.Var("LaunchKernelCfgHolder", "cfg_holder")),
+      ast_.VarDecl(ast_.Var("LaunchKernelConfig", "launch_config"),
+          ast_.InitListWithDesignators(std::vector<std::pair<std::string, Arg>>{
+              {"schedule_mode", op.Arrow("task_data").Attr("aicore").Arrow("schedule_mode")},
+              {"engine_type", ast_.StaticCast("aclrtEngineType",
+                  op.Arrow("task_data").Attr("aicore").Arrow("engine_type"))},
+              {"block_dim_offset", op.Arrow("task_data").Attr("aicore").Arrow("block_dim_offset")},
+              {"is_block_task_prefetch", op.Arrow("task_data").Attr("aicore").Arrow("is_block_task_prefetch")},
+              {"is_data_dump", ast_.Call("GetIsDataDump",
+                  {op.Arrow("op_name"), ctx.Attr("model_id"), ctx.Attr("instance_handle")})},
+              {"time_out", op.Arrow("task_data").Attr("aicore").Arrow("time_out")},
+              {"local_memory_size", op.Arrow("task_data").Attr("aicore").Arrow("local_memory_size")},
+          })),
+      ChkStatus(ast_.Call("AssembleLaunchConfig",
+          {ast_.Var("", "cfg_holder"), ast_.Var("", "launch_config")})),
+      ast_.VarDecl(ast_.Var("ArgsInfo *", "args_info"),
+          ctx.Attr("args_table").Attr("GetArgsInfo")(
+              op.Arrow("task_data").Attr("aicore").Arrow("args_idx"))),
+      ChkNotNull(ast_.Var("", "args_info")),
+      // -- 声明 ordered_io_addrs 和 Report IO 向量 --
+      ast_.VarDecl(ast_.Var("std::vector<uint64_t>", "ordered_io_addrs")),
+      ast_.VarDecl(ast_.Var("std::vector<Om2Tensor>", "io_tensors")),
+      ast_.Call("", {ast_.Var("", "io_tensors").Attr("reserve")(op.Arrow("task_data").Attr("aicore").Attr("num_io_addrs"))}),
+      ast_.VarDecl(ast_.Var("std::vector<Om2TaskIoEntry>", "report_inputs")),
+      ast_.VarDecl(ast_.Var("std::vector<Om2TaskIoEntry>", "report_outputs")),
+      ast_.VarDecl(ast_.Var("std::vector<uint64_t>", "report_workspace_addrs")),
+      ast_.VarDecl(ast_.Var("std::vector<uint64_t>", "report_workspace_sizes")),
+      // -- 合并循环：地址解析 + Report 构建 --
+      ast_.For(
+          ast_.VarDecl("uint32_t", "j", ast_.UInt(0)),
+          ast_.Var("", "j") < op.Arrow("task_data").Attr("aicore").Attr("num_io_addrs"),
+          ast_.PostInc(ast_.Var("", "j")), {
+              ast_.VarDecl(ast_.Var("const auto &", "a"),
+                  op.Arrow("args")[ast_.Var("", "j")]),
+              ast_.VarDecl(ast_.Var("uint64_t", "_addr"), ast_.UInt(0)),
+              ast_.Switch(ast_.Var("", "a").Attr("type"), {
+                  ast_.Case(ast_.Var("", "OP_ARG_INPUT")),
+                  ast_.Case(ast_.Var("", "OP_ARG_OUTPUT")),
+                  ast_.Assign(ast_.Var("", "_addr"),
+                      ast_.ReinterpretCast("uint64_t",
+                          ast_.Call("ResolveOpAddr",
+                              {ast_.Var("", "a").Attr("ptr_idx"),
+                              ast_.Var("", "a").Attr("offset"),
+                              ast_.Var("", "a").Attr("is_session_scope"),
+                              ctx.Attr("total_dev_mem_ptr"),
+                              ctx.Attr("session_scope_mem_ptr"),
+                              ctx.Attr("constants")}))),
+                  ast_.Var("", "io_tensors").PushBack(ast_.Call("BuildOm2Tensor", {
+                      ast_.ReinterpretCast("void *", ast_.Var("", "_addr")),
+                      ast_.Var("", "a").Attr("size"),
+                      ast_.Var("", "a").Attr("data_type"),
+                      ast_.Var("", "a").Attr("format"),
+                      ast_.Var("", "a").Attr("shape"),
+                      ast_.Var("", "a").Attr("num_shape_dims")})),
+                  ast_.VarDecl(ast_.Var("Om2TaskIoEntry", "_entry"), ast_.InitList({
+                      ast_.Var("", "io_tensors").Attr("back").Addr(),
+                      ast_.Var("", "a").Attr("args_offset")})),
+                  ast_.If(
+                      ast_.Var("", "a").Attr("type") == ast_.Var("", "OP_ARG_INPUT"),
+                      {ast_.Var("", "report_inputs").PushBack(ast_.Var("", "_entry"))},
+                      {ast_.Var("", "report_outputs").PushBack(ast_.Var("", "_entry"))}),
+                  ast_.Break(),
+                  ast_.Case(ast_.Var("", "OP_ARG_WORKSPACE")),
+                  ast_.Assign(ast_.Var("", "_addr"),
+                      ast_.ReinterpretCast("uint64_t",
+                          ast_.Call("ResolveOpAddr",
+                              {ast_.Var("", "a").Attr("ptr_idx"),
+                              ast_.Var("", "a").Attr("offset"),
+                              ast_.Var("", "a").Attr("is_session_scope"),
+                              ctx.Attr("total_dev_mem_ptr"),
+                              ctx.Attr("session_scope_mem_ptr"),
+                              ctx.Attr("constants")}))),
+                  ast_.Var("", "report_workspace_addrs").PushBack(ast_.Var("", "_addr")),
+                  ast_.Var("", "report_workspace_sizes").PushBack(
+                      ast_.Var("", "a").Attr("size")),
+                  ast_.Break(),
+                  ast_.Case(ast_.Var("", "OP_ARG_CONST_TENSOR")),
+                  ast_.Assign(ast_.Var("", "_addr"),
+                      ast_.ReinterpretCast("uint64_t",
+                          ast_.Call("ResolveOpAddr",
+                              {ast_.Var("", "a").Attr("ptr_idx"),
+                              ast_.Var("", "a").Attr("offset"),
+                              ast_.Var("", "a").Attr("is_session_scope"),
+                              ctx.Attr("total_dev_mem_ptr"),
+                              ctx.Attr("session_scope_mem_ptr"),
+                              ctx.Attr("constants")}))),
+                  ast_.Break(),
+                  ast_.Case(ast_.Var("", "OP_ARG_LEVEL1_DESC")),
+                  ast_.VarDecl(ast_.Var("void *", "_desc"),
+                      ctx.Attr("args_table").Attr("GetDevArgAddr")(ast_.Var("", "a").Attr("custom_value"))),
+                  ChkNotNull(ast_.Var("", "_desc")),
+                  ast_.Assign(ast_.Var("", "_addr"),
+                      ast_.ReinterpretCast("uint64_t", ast_.Var("", "_desc"))),
+                  ast_.Break(),
+                  ast_.Case(ast_.Var("", "OP_ARG_SHAPE_INFO")),
+                  ast_.Case(ast_.Var("", "OP_ARG_CUSTOM_VALUE")),
+                  ast_.Assign(ast_.Var("", "_addr"),
+                      ast_.Var("", "a").Attr("custom_value")),
+                  ast_.Break(),
+                  ast_.Case(ast_.Var("", "OP_ARG_PLACEHOLDER")),
+                  ast_.Case(ast_.Var("", "OP_ARG_OPTIONAL_EMPTY")),
+                  ast_.Assign(ast_.Var("", "_addr"), ast_.UInt(0)),
+                  ast_.Break(),
+                  ast_.Case(ast_.Var("", "OP_ARG_FFTS_ADDR")),
+                  ast_.VarDecl(ast_.Var("void *", "_ffts"), ast_.NullPtr()),
+                  ChkStatus(ast_.Call("aclrtGetHardwareSyncAddr",
+                      {ast_.Var("", "_ffts").Addr()})),
+                  ast_.Assign(ast_.Var("", "_addr"),
+                      ast_.ReinterpretCast("uint64_t", ast_.Var("", "_ffts"))),
+                  ast_.Break(),
+                  ast_.Case(ast_.Var("", "OP_ARG_EVENT_ADDR")),
+                  ast_.VarDecl(ast_.Var("void *", "_event"), ast_.NullPtr()),
+                  ChkStatus(ast_.Call("GetEventIdAddr",
+                      {ast_.Var("", "_event").Addr(),
+                      ctx.Attr("event_id_mem_map"),
+                      ast_.StaticCast("uint32_t",
+                          ast_.Var("", "a").Attr("custom_value")),
+                      ctx.Attr("dev_dynamic_mem_ptrs")})),
+                  ast_.Assign(ast_.Var("", "_addr"),
+                      ast_.ReinterpretCast("uint64_t", ast_.Var("", "_event"))),
+                  ast_.Break(),
+                  ast_.Case(ast_.Var("", "OP_ARG_OVERFLOW_ADDR")),
+                  ast_.Assign(ast_.Var("", "_addr"),
+                      ast_.ReinterpretCast("uint64_t",
+                          ctx.Attr("overflow_addr"))),
+                  ast_.Break(),
+                  ast_.Case(ast_.Var("", "OP_ARG_TILING")),
+                  ast_.VarDecl(ast_.Var("void *", "_tiling"), ast_.NullPtr()),
+                  ChkStatus(ast_.Call("MallocDeviceMemory",
+                      {ast_.Var("", "_tiling"),
+                      ast_.Var("", "a").Attr("raw_data_len"),
+                      ast_.UInt(2),
+                      ctx.Attr("dev_dynamic_mem_ptrs")})),
+                  ChkStatus(ast_.Call("aclrtMemcpy",
+                      {ast_.Var("", "_tiling"),
+                      ast_.Var("", "a").Attr("raw_data_len"),
+                      ast_.Var("", "a").Attr("raw_data"),
+                      ast_.Var("", "a").Attr("raw_data_len"),
+                      ast_.Var("", "\"ACL_MEMCPY_HOST_TO_DEVICE\"")})),
+                  ast_.Assign(ast_.Var("", "_addr"),
+                      ast_.ReinterpretCast("uint64_t", ast_.Var("", "_tiling"))),
+                  ast_.Break(),
+                  ast_.Case(Arg(nullptr)),
+                  ast_.Assign(ast_.Var("", "_addr"), ast_.UInt(0)),
+                  ast_.Break(),
+              }),
+              ChkStatus(ast_.Call("",
+                  {ast_.Var("", "ordered_io_addrs").Attr("push_back")(ast_.Var("", "_addr"))})),
+              }),
+      // L0 preprocessing: read blob and call ReportOm2TaskPreprocess
+      ast_.VarDecl(ast_.Var("const uint8_t *", "l0_slots_data"),
+          op.Arrow("args")[op.Arrow("num_args") - 1U].Attr("raw_data")),
+      ast_.VarDecl(ast_.Var("Om2L0TaskRawInfo", "l0_info"),
+          ast_.InitList({
+              ast_.UInt(1U),
+              op.Arrow("task_data").Attr("aicore").Attr("need_assert_or_printf"),
+              ast_.StaticCast("uint64_t", op.Arrow("task_data").Attr("aicore").Attr("num_io_addrs")),
+              ast_.ReinterpretCast("const Om2L0ArgSlotInfo *", ast_.Var("", "l0_slots_data"))})),
+      ChkStatus(ast_.Call("ReportOm2TaskPreprocess", {
+          op.Attr("op_name"),
+          op.Attr("op_type"),
+          op.Attr("op_desc_id"),
+          ast_.ReinterpretCast("uintptr_t", ast_.Var("", "args_info").Arrow("dev_addr")),
+          ast_.Var("", "args_info").Arrow("size"),
+          ast_.Var("", "report_inputs"),
+          ast_.Var("", "report_outputs"),
+          ast_.Var("", "report_workspace_addrs"),
+          ast_.Var("", "report_workspace_sizes"),
+          op.Arrow("task_data").Attr("aicore").Attr("task_type"),
+          ctx.Attr("stream"),
+          ast_.Var("", "l0_info").Addr(),
+          ctx.Attr("model_id"),
+          ctx.Attr("instance_handle")})),
+      ChkStatus(ast_.Call("KernelTaskDistribute",
+          {ast_.Var("", "ordered_io_addrs"), ast_.Var("", "args_info"),
+          ctx.Attr("func_handles")[op.Arrow("task_data").Attr("aicore").Arrow("func_idx")],
+          op.Arrow("task_data").Attr("aicore").Arrow("block_dim"),
+          ctx.Attr("stream"), ast_.Var("", "cfg_holder").Attr("cfg").Addr()})),
+      // -- Report（empty vector 的 data() 返回 nullptr）--
+      ChkStatus(ast_.Call("ReportLaunchedOm2Task", {
+          op.Attr("op_name"),
+          op.Attr("op_type"),
+          op.Attr("op_desc_id"),
+          ast_.ReinterpretCast("uintptr_t", ast_.Var("", "args_info").Arrow("dev_addr")),
+          ast_.Var("", "args_info").Arrow("size"),
+          ast_.Var("", "report_inputs").Data(),
+          ast_.StaticCast("uint64_t", ast_.Var("", "report_inputs").Size()),
+          ast_.Var("", "report_outputs").Data(),
+          ast_.StaticCast("uint32_t", ast_.Var("", "report_outputs").Size()),
+          ast_.Var("", "report_workspace_addrs").Data(),
+          ast_.Var("", "report_workspace_sizes").Data(),
+          ast_.StaticCast("uint32_t", ast_.Var("", "report_workspace_sizes").Size()),
+          op.Arrow("task_data").Attr("aicore").Attr("task_type"),
+          ctx.Attr("stream"),
+          ctx.Attr("model_id"),
+          ctx.Attr("instance_handle")})),
+  }
+
+  return SUCCESS;
+}
+
+Status KernelTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) {
+  TaskCodeBuilder::RenderOpDefTableFields(fields, dispatch_type);
+  const auto &opdef_data = GetOpDefBuildData();
+  const auto &header = GetHeader();
+  if (std::holds_alternative<AicpuTaskData>(opdef_data.task_specific)) {
+    const auto &data = std::get<AicpuTaskData>(opdef_data.task_specific);
+    auto aicpu_fields = std::vector<std::pair<std::string, Arg>>{
+        {"kernel_type", static_cast<int64_t>(data.kernel_type)},
+        {"args_idx", static_cast<int64_t>(data.args_idx)},
+        {"num_io_addrs", static_cast<int64_t>(data.num_io_addrs)},
+        {"func_idx", static_cast<int64_t>(data.func_idx)},
+        {"block_dim", data.block_dim},
+        {"schedule_mode", data.schedule_mode},
+        {"engine_type", static_cast<int64_t>(data.engine_type)},
+        {"block_dim_offset", data.block_dim_offset},
+        {"is_block_task_prefetch", data.is_block_task_prefetch},
+        {"time_out", data.time_out},
+        {"local_memory_size", data.local_memory_size},
+        {"ext_info_len", data.ext_info_len},
+        {"session_info_offset", static_cast<int64_t>(data.session_info_offset)},
+        {"aicpu_task_index", data.aicpu_task_index},
+        {"task_type", static_cast<int64_t>(data.task_type)},
+    };
+    GELOGI("[OM2] BuildOpDefTable: op=%s (AICPU), func_idx=%u", header.op_name.c_str(), data.func_idx);
+    fields.push_back({"task_data", ast_.InitListWithDesignators({{"aicpu", ast_.InitListWithDesignators(aicpu_fields)}})});
+  } else {
+    const auto &data = std::get<AicoreTaskData>(opdef_data.task_specific);
+    auto aicore_fields = std::vector<std::pair<std::string, Arg>>{
+        {"op_type", Arg::StringLiteral(header.op_type)},
+        {"kernel_type", static_cast<int64_t>(data.kernel_type)},
+        {"args_idx", static_cast<int64_t>(data.args_idx)},
+        {"num_io_addrs", static_cast<int64_t>(data.num_io_addrs)},
+        {"func_idx", static_cast<int64_t>(data.func_idx)},
+        {"block_dim", data.block_dim},
+        {"schedule_mode", data.schedule_mode},
+        {"engine_type", static_cast<int64_t>(data.engine_type)},
+        {"block_dim_offset", data.block_dim_offset},
+        {"is_block_task_prefetch", data.is_block_task_prefetch},
+        {"time_out", data.time_out},
+        {"local_memory_size", data.local_memory_size},
+        {"need_assert_or_printf", static_cast<int64_t>(data.need_assert_or_printf)},
+        {"task_type", static_cast<int64_t>(data.task_type)},
+    };
+    GELOGI("[OM2] BuildOpDefTable: op=%s, func_idx=%u", header.op_name.c_str(), data.func_idx);
+    fields.push_back({"task_data", ast_.InitListWithDesignators({{"aicore", ast_.InitListWithDesignators(aicore_fields)}})});
+  }
+  return SUCCESS;
+}
+
+
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_KERNEL, KernelTaskCodeBuilder);
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_ALL_KERNEL, KernelTaskCodeBuilder);
