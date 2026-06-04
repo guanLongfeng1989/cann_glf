@@ -164,7 +164,17 @@ CustomOpSoLoader &CustomOpSoLoader::GetInstance() {
 }
 
 CustomOpSoLoader::~CustomOpSoLoader() {
-  if (!loaded_states_.empty()) {
+  bool any_alive = false;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto &entry : loaded_states_) {
+      if (!entry.second.expired()) {
+        any_alive = true;
+        break;
+      }
+    }
+  }
+  if (any_alive) {
     const auto release_ops_reg_info = GetReleaseOpsRegInfoFunc();
     if (release_ops_reg_info != nullptr) {
       release_ops_reg_info();

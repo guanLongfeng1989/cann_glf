@@ -16,6 +16,7 @@
 
 #include "debug/ge_log.h"
 #include "framework/common/framework_types_internal.h"
+#include "graph/operator_factory_impl.h"
 
 namespace ge {
 namespace {
@@ -93,7 +94,18 @@ graphStatus DeserializeCustomKernelItem(CustomOpRegistry &registry, const Parsed
 }
 }  // namespace
 
-CustomOpRegistry::~CustomOpRegistry() = default;
+CustomOpRegistry::~CustomOpRegistry() {
+  std::vector<std::string> op_types;
+  {
+    const std::lock_guard<std::mutex> lock(mu_);
+    for (const auto &entry : creators_) {
+      op_types.push_back(entry.first.GetString());
+    }
+  }
+  if (!op_types.empty()) {
+    OperatorFactoryImpl::RemoveCustomOpCreators(op_types);
+  }
+}
 
 graphStatus CustomOpRegistry::RegisterCreator(const AscendString &op_type, const BaseOpCreator &creator) {
   const std::lock_guard<std::mutex> lock(mu_);
