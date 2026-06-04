@@ -394,21 +394,21 @@ CCastExpr *AstBuildContext::CCast(const std::string &target_type, Arg expr) cons
   return CCastExpr::Create(ctx_, target_type, ResolveArg(expr, ctx_));
 }
 
-InitListExpr *AstBuildContext::InitList(std::initializer_list<Arg> items, bool compact) const {
-  return InitList(std::vector<Arg>(items.begin(), items.end()), compact);
+InitListExpr *AstBuildContext::InitList(std::initializer_list<Arg> items) const {
+  return InitList(std::vector<Arg>(items.begin(), items.end()));
 }
 
-InitListExpr *AstBuildContext::InitList(const std::vector<Arg> &items, bool compact) const {
+InitListExpr *AstBuildContext::InitList(const std::vector<Arg> &items) const {
   std::vector<Expr *> resolved;
   resolved.reserve(items.size());
   for (const auto &item : items) {
     resolved.push_back(ResolveArg(item, ctx_));
   }
-  return InitListExpr::Create(ctx_, resolved, compact);
+  return InitListExpr::Create(ctx_, resolved);
 }
 
 DesignatedInitListExpr *AstBuildContext::InitListWithDesignators(
-    const std::vector<std::pair<std::string, Arg>> &members, bool compact) const {
+    const std::vector<std::pair<std::string, Arg>> &members) const {
   std::vector<std::string> names;
   std::vector<Expr *> values;
   names.reserve(members.size());
@@ -417,7 +417,7 @@ DesignatedInitListExpr *AstBuildContext::InitListWithDesignators(
     names.push_back(member.first);
     values.push_back(ResolveArg(member.second, ctx_));
   }
-  return DesignatedInitListExpr::Create(ctx_, names, values, compact);
+  return DesignatedInitListExpr::Create(ctx_, names, values);
 }
 
 VarRef AstBuildContext::Var(const std::string &type_name, const std::string &symbol_name) const {
@@ -508,7 +508,7 @@ BlockStmt *AstBuildContext::Block(const std::vector<BodyItem> &items) const {
   return BlockStmt::Create(ctx_, Body(items));
 }
 
-IfStmt *AstBuildContext::If(Arg cond, std::initializer_list<BodyItem> then_items) const{
+IfStmt *AstBuildContext::If(Arg cond, std::initializer_list<BodyItem> then_items) const {
   return IfStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(then_items)));
 }
 
@@ -535,19 +535,20 @@ SwitchStmt *AstBuildContext::Switch(Arg cond, const std::vector<BodyItem> &items
   return SwitchStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(items)));
 }
 
+SwitchStmt *AstBuildContext::Switch(Arg cond, std::initializer_list<BodyItem> items) const {
+  return Switch(cond, std::vector<BodyItem>(items.begin(), items.end()));
+}
+
 CaseStmt *AstBuildContext::Case(Arg value) const {
-  auto *val = ResolveArg(value, ctx_);
-  if (val != nullptr) {
-    if (auto *literal = dynamic_cast<LiteralExpr *>(val);
-        literal != nullptr && literal->GetKind() == LiteralExpr::Kind::kNullptr) {
-      val = nullptr;
-    }
-  }
-  return CaseStmt::Create(ctx_, val);
+  return CaseStmt::Create(ctx_, ResolveArg(value, ctx_));
 }
 
 BreakStmt *AstBuildContext::Break() const {
   return BreakStmt::Create(ctx_);
+}
+
+Arg AstBuildContext::NullPtr() const {
+  return nullptr;
 }
 
 MemberInitSpec AstBuildContext::MemberInit(const std::string &member_name, Arg init) const {
