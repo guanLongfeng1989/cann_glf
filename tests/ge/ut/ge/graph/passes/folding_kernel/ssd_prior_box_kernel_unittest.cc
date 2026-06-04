@@ -16,7 +16,7 @@
 #include "common/debug/log.h"
 #include "common/debug/memory_dumper.h"
 #include "common/ge_inner_error_codes.h"
-#include "common/types.h"
+#include "common/framework_types_internal.h"
 #include "graph/passes/standard_optimize/constant_folding/dimension_compute_pass.h"
 #include "graph/utils/attr_utils.h"
 #include "graph/utils/graph_utils.h"
@@ -386,8 +386,8 @@ TEST_F(UtestGraphPassesFoldingKernelSsdPriorboxKernel, MultiVarianceSuccess) {
 TEST_F(UtestGraphPassesFoldingKernelSsdPriorboxKernel, AllSuccess) {
   int num_priors = 0;
   int dim_size = 0;
-  SsdPriorboxKernel kernal;
-  ge::Status ret = kernal.GetNumPriorAndDimSize(2, 2, 2, 2, 2, num_priors, dim_size);
+  SsdPriorboxKernel kernel;
+  ge::Status ret = kernel.GetNumPriorAndDimSize(2, 2, 2, 2, 2, num_priors, dim_size);
   EXPECT_EQ(SUCCESS, ret);
 }
 

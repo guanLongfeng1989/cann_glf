@@ -62,7 +62,6 @@ target_include_directories(parser_common PRIVATE
     ${AIR_CODE_DIR}/parser/parser
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/parser_protos
-    ${ASCEND_INSTALL_PATH}/include/graph
 )
 
 target_link_options(parser_common PRIVATE
@@ -81,6 +80,7 @@ target_link_libraries(parser_common
         c_sec
         unified_dlog
         error_manager
+        runtime_headers
         -Wl,--as-needed
         json
         -lrt

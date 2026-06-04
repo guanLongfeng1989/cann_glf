@@ -457,14 +457,32 @@ GeApi.ge_finalize()
 
 ├── __init__.py      # 模块初始化，导出公共 API
 ├── base.py          # Pass 基类定义（FusionBasePass、PatternFusionPass、DecomposePass 等）
-├── pattern.py       # Pattern / NodeIo / capture_tensor 等模式匹配辅助接口
+├── pattern.py       # Pattern / NodeIo 等模式匹配辅助接口
 ├── replacement.py   # replacement graph 构建辅助接口
 ├── registry.py      # Pass 注册中心与装饰器
 ├── bootstrap.py     # 插件发现与加载
+├── runtime.py       # 运行时 artifact 装载与 fallback codegen
 └── _bridge.py       # Bridge 运行时辅助（Pass 实例管理，供 C++ bridge .so 回调）
 ```
 注：下划线开头的为 Python 风格下的对内模块
 注：`PassContext`、`MatchResult`、`Pattern`、`PatternMatcherConfig` 等对象由 `_ge_pass_native.so` 提供 native-backed 实现，`base.py` / `pattern.py` 负责对外导出与少量 Python 辅助封装。
+
+#### 运行时 native artifact 选择
+
+`_ge_pass_native.so` 与 `libge_python_pass_bridge.so` 作为同一套 artifact set 成套发布，目录固定为：
+
+```text
+ge/passes/python_pass_artifacts/<python_tag>-<platform>/manifest.json
+ge/passes/python_pass_artifacts/<python_tag>-<platform>/_ge_pass_native.so
+ge/passes/python_pass_artifacts/<python_tag>-<platform>/libge_python_pass_bridge.so
+```
+
+主 wheel 保持一份纯 Python 接口，不再内置当前 Python 的默认 native artifact set。native 子 wheel 按 `cp39` 到 `cp314` 的 Python minor 版本矩阵分别承载预制 artifact set，并额外提供 `ge/passes/_ge_pass_native.so` 兼容副本，用于默认 bridge 路径下的 `import ge.passes._ge_pass_native`。native 子 wheel 通过标准 `bdist_wheel` 生成。仓内提供矩阵 builder 入口用于自动嗅探 PATH 中可用的 Python minor 版本并分别构建；如果某个 Python 可执行文件存在但开发头文件或 libpython 不完整，builder 会跳过该版本并继续构建其他可用版本。
+run 包可携带多个 `ge_py_pass_bridge` native 子 wheel，但安装脚本只应安装与当前执行安装脚本的 Python 解释器兼容的一个子 wheel；推荐使用 `pip install --no-index --find-links <ge-compiler/lib64> <ge_py wheel> ge-py-pass-bridge`，由 pip 按 wheel tag 自动选择。运行时选择顺序为：
+
+1. 与当前进程 Python tag、平台 tag、bridge ABI 匹配的预制 artifact。
+2. runtime fallback codegen 新生成到 `ge/passes/python_pass_artifacts/<python_tag>-<platform>/`，且与当前进程 Python tag、平台 tag、bridge ABI 匹配的 artifact。
+3. 同目录或系统搜索路径中的 legacy bridge。
 
 #### 类详细说明
 
@@ -539,7 +557,6 @@ GeApi.ge_finalize()
 - `Pattern(graph)` - 从 `ge.graph.Graph` 构造 pattern
 - `Pattern.capture_tensor(source, index=0)` - 记录 capture tensor
 - `Pattern.get_captured_tensors()` - 获取 capture 列表
-- `capture_tensor(source, index=0)` - 将 `Node` / `TensorHolder` / `NodeIo` 规范化为 `NodeIo`
 - `create_pattern(graph)` - 显式构造 `Pattern`
 - `PatternMatcherConfigBuilder.enable_const_value_match()` - 打开常量值匹配
 - `PatternMatcherConfigBuilder.enable_ir_attr_match()` - 打开 IR 属性匹配
@@ -683,6 +700,6 @@ ES (Eager-Style) 模块提供了函数式风格的图构建接口，详细文档
 
 ## 使用示例
 
-参考 [使用es的python api构图sample](../../../../examples/es/transformer/python/src/make_transformer_graph.py)
+参考 [使用es的python api构图sample](../../../examples/es/transformer/python/src/make_transformer_graph.py)
 
-更多示例请参考 [examples/es](../../../../examples/es) 目录下的 Python 用例。
+更多示例请参考 [examples/es](../../../examples/es) 目录下的 Python 用例。

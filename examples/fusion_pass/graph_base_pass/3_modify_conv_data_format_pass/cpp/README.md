@@ -10,7 +10,7 @@
 
 ```
 ├── src
-│   ├──modify_conv_data_format_pass.cpp.cpp             // pass实现文件 
+│   ├──modify_conv_data_format_pass.cpp                 // pass实现文件 
 ├── CMakeLists.txt                                      // 编译脚本
 ├── data         
 |   ├──torch_gen_onnx.py                                // torch脚本用于导出onnx
@@ -61,15 +61,12 @@
 
       > 禁止链接软件包中的其他so，否则后续升级可能会导致兼容性问题。
 
-3. 执行如下命令 生成eager style api
-
-   依次执行:
+3. 依次执行:
 
    ```
    mkdir build && cd build
    cmake ..
    ```
-   执行后，在**build**目录下产生的es_all_build/generated_code目录中包含es构图api的头文件及源码。
 
 4. 执行make命令编译自定义pass so，成功编译后通过make modify_conv_data_format_pass.so安装到自定义融合pass目录下。
    可以在make后增加可选参数`-j$(nproc)`用于并行执行构建任务，`$(nproc)`动态获取CPU核心数。
@@ -102,7 +99,7 @@
       python torch_gen_onnx.py
       ```
     - 执行结束后，在data目录下生成.onnx格式的模型文件，名称为model.onnx。
-    - 执行ATC工具命令(关于ATC工具的详细说明，请前往[昇腾社区](www.hiascend.com)搜索ATC离线模型编译工具)，`soc_version`请根据实际环境修改：
+    - 执行ATC工具命令(关于ATC工具的详细说明，请前往[昇腾社区](https://www.hiascend.com)搜索ATC离线模型编译工具)，`soc_version`请根据实际环境修改：
       ```
       atc --model=./model.onnx --framework=5 --soc_version=xxx --output=./model
       ```

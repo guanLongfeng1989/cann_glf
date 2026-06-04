@@ -35,7 +35,6 @@ if (EXISTS "${CMAKE_SOURCE_DIR}/.dev_env")
     endif ()
 endif ()
 set(ASCEND_ROOT ${ASCEND_INSTALL_PATH}) # e.g. /usr/local/Ascend/ascend-toolkit/latest
-set(ASCEND_INSTALL_PATH ${ASCEND_INSTALL_PATH})
 
 set(CODE_ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -46,11 +45,6 @@ if (ENABLE_OPEN_SRC)
     if (NOT DEFINED CANN_3RD_LIB_PATH)
         set(CANN_3RD_LIB_PATH ${CMAKE_CURRENT_SOURCE_DIR}/output/third_party)
     endif ()
-
-    if (NOT EXISTS "${CANN_3RD_LIB_PATH}")
-        message(FATAL_ERROR "Error: Directory \"${CANN_3RD_LIB_PATH}\" does not exist!\n"
-                "Please using build_third_party.sh compile first.")
-    endif ()
 else ()
     set(GE_METADEF_DIR ${TOP_DIR}/air/graph_metadef)
     set(GE_METADEF_INC_DIR ${TOP_DIR}/air/inc/graph_metadef)
@@ -58,57 +52,31 @@ endif ()
 
 if (NOT DEFINED CMAKE_MODULE_PATH)
     set(CMAKE_MODULE_PATH
-        ${CANN_3RD_LIB_PATH}/cmake/modules
         ${GE_METADEF_DIR}/cmake/modules
-        ${CODE_ROOT_DIR}/cmake/third_party/scripts/modules
     )
 endif()
 
-if (NOT DEFINED CMAKE_PREFIX_PATH)
-    set(CMAKE_PREFIX_PATH
-        ${CANN_3RD_LIB_PATH}/json
-        ${CANN_3RD_LIB_PATH}/openssl
-        ${CANN_3RD_LIB_PATH}/protoc
-        ${CANN_3RD_LIB_PATH}/protoc_grpc
-        ${CANN_3RD_LIB_PATH}/grpc
-        ${CANN_3RD_LIB_PATH}/protobuf_static
-        ${CANN_3RD_LIB_PATH}/ascend_protobuf
-        ${CANN_3RD_LIB_PATH}/ascend_protobuf_static
-        ${CANN_3RD_LIB_PATH}/gtest_shared/lib64/cmake/GTest
-        ${CANN_3RD_LIB_PATH}/gtest
-        ${CANN_3RD_LIB_PATH}/benchmark
-        ${CANN_3RD_LIB_PATH}/pybind11
-        ${CANN_3RD_LIB_PATH}/symengine/lib/cmake/symengine
-        ${CANN_3RD_LIB_PATH}/boost/lib/cmake/Boost-1.87.0
-    )
-endif()
-
-
-link_directories(${ASCEND_ROOT}/lib64)
 # Keep the dedicated autofuse ascendc_ir directories ahead of GE metadef paths so
 # bare includes like "attr_store.h" resolve to the af-namespace package headers.
 # Keep generic "graph/..." lookups on GE metadef first under AUTOFUSE_USE_GE_METADEF.
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph/ascendc_ir/ascendc_ir_core)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph/ascendc_ir)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/ascir)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/ascir/meta)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/ascir/utils)
+include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph/ascendc_ir/ascendc_ir_core)
+include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph/ascendc_ir)
+include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse)
+include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/ascir)
+include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/ascir/meta)
+include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/ascir/utils)
 include_directories(${GE_METADEF_INC_DIR}/external)
 include_directories(${GE_METADEF_INC_DIR}/external/graph)
 include_directories(${GE_METADEF_INC_DIR})
 include_directories(${GE_METADEF_INC_DIR}/graph)
 include_directories(${GE_METADEF_INC_DIR}/graph/utils)
 include_directories(${GE_METADEF_DIR}/graph)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef)
+include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph)
+include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef)
 include_directories(${CODE_ROOT_DIR}/inc)
 include_directories(${AIR_CODE_DIR}/inc)
-include_directories(${ASCEND_ROOT}/include)
-include_directories(${ASCEND_INSTALL_PATH}/pkg_inc)
-include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/base)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/common)
-include_directories(${ASCEND_INSTALL_PATH}/include/autofuse/utils)
+include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/common)
+include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/utils)
 if (NOT ENABLE_OPEN_SRC)
     include_directories(${TOP_DIR}/air/inc/)
     include_directories(${TOP_DIR}/graph-autofusion/autofuse/att)
@@ -127,59 +95,18 @@ if (NOT ENABLE_OPEN_SRC)
     include_directories(${TOP_DIR}/graph-autofusion/autofuse/graph_metadef/third_party/transformer/inc)
 endif ()
 
-if(DEFINED BUILD_COMPONENT)
-    include_directories(${ASCEND_ROOT}/pkg_inc)
-    include_directories(${ASCEND_ROOT}/pkg_inc/runtime)
-    include_directories(${ASCEND_ROOT}/pkg_inc/profiling)
-else()
-    include_directories(${ASCEND_ROOT}/include/experiment)
-    include_directories(${ASCEND_ROOT}/include/experiment/runtime)
-    include_directories(${ASCEND_ROOT}/include/experiment/msprof)
-endif()
 include_directories(${CMAKE_BINARY_DIR}/proto/metadef_protos)
 include_directories(${CMAKE_BINARY_DIR}/proto/metadef_protos_af)
 include_directories(${CMAKE_BINARY_DIR}/ascir_builtin_ops)
 
-#if (NOT ENABLE_OPEN_SRC)
-#    set(GRAPH_AUTOFUSION_SRC_DIR ${TOP_DIR}/graph-autofusion)
-#    set(GRAPH_AUTOFUSION_BINARY_DIR ${CMAKE_BINARY_DIR}/graph_autofusion_build)
-#    include(ExternalProject)
-#    message(STATUS "XZXa CMAKE_MODULE_PATH: ${CMAKE_MODULE_PATH}")
-#    message(STATUS "XZXb CMAKE_PREFIX_PATH: ${CMAKE_PREFIX_PATH}")
-#    message(STATUS "XZXc PROTOC_PROGRAM: ${PROTOC_PROGRAM}")
-#    message(STATUS "XZXd CMAKE_INSTALL_PREFIX: ${CMAKE_INSTALL_PREFIX}")
-#    ExternalProject_Add(graph_autofusion_build
-#        SOURCE_DIR      ${GRAPH_AUTOFUSION_SRC_DIR}/autofuse
-#        BINARY_DIR      ${GRAPH_AUTOFUSION_BINARY_DIR}
-#        CMAKE_ARGS
-#            -DASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH}
-#            -DASCEND_CANN_3RD_LIB_PATH=${CMAKE_INSTALL_PREFIX}
-#            "-DCMAKE_MODULE_PATH=${CMAKE_MODULE_PATH}"
-#            "-DCMAKE_PREFIX_PATH=${CMAKE_INSTALL_PREFIX}/protoc;${CMAKE_INSTALL_PREFIX}/ascend_protobuf;${CMAKE_PREFIX_PATH}"
-#            -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
-#            -DCMAKE_POLICY_VERSION_MINIMUM=3.5
-#            -DASCEND_PROTOBUF_SHARED_INCLUDE:PATH=${ASCEND_PROTOBUF_SHARED_INCLUDE}
-#            -DASCEND_PROTOBUF_SHARED_LIBRARY:FILEPATH=${ASCEND_PROTOBUF_SHARED_LIBRARY}
-#            -DTOP_DIR=${TOP_DIR}
-#            -DJSON_INCLUDE=${JSON_INCLUDE}
-#            -Dmmpa_INCLUDE_DIR=${mmpa_INCLUDE_DIR}
-#            -DC_SEC_INCLUDE=${C_SEC_INCLUDE}
-#        BUILD_COMMAND   ${CMAKE_COMMAND} --build <BINARY_DIR> --target ascir_builtin_ops_header metadef_protos -j
-#        INSTALL_COMMAND ""
-#        BUILD_ALWAYS    FALSE
-#    )
-#    include_directories(${GRAPH_AUTOFUSION_BINARY_DIR}/proto/metadef_protos)
-#    include_directories(${GRAPH_AUTOFUSION_BINARY_DIR}/ascir_builtin_ops)
-#endif ()
-
 if (ENABLE_OPEN_SRC)
     add_cann_third_party(json)
+    add_cann_third_party(protobuf)
     if(NOT BUILD_PKG_COMPONENT)
-        find_package(GTest CONFIG REQUIRED)
+        add_cann_third_party(gtest_shared)
     endif()
-    find_package(Boost CONFIG REQUIRED)
-    find_package(SymEngine CONFIG REQUIRED)
-    find_package(ascend_protobuf_shared MODULE REQUIRED)
+    add_cann_third_party(boost)
+    add_cann_third_party(symengine)
     find_package(unified_dlog)
     find_package(mmpa)
     find_package(runtime)
@@ -187,12 +114,6 @@ if (ENABLE_OPEN_SRC)
 endif ()
 
 include(GoogleTest)
-set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
-
-# Common depends
-add_library(depends INTERFACE)
-target_link_directories(depends INTERFACE
-    ${ASCEND_ROOT}/x86_64-linux/devlib)
 
 add_library(aihac_codegen_toolkit SHARED IMPORTED)
 set_target_properties(aihac_codegen_toolkit PROPERTIES

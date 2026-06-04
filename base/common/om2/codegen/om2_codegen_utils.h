@@ -13,7 +13,7 @@
 #include <unordered_map>
 #include <string>
 #include "common/opskernel/ops_kernel_info_types.h"
-#include "ge_common/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "graph/op_desc.h"
 #include "framework/common/taskdown_common.h"
 #include "fwk_adpt_struct.h"
@@ -30,7 +30,7 @@ class Om2CodegenUtils {
  public:
   static std::string GetKernelNameWithExtension(const std::string &kernel_name);
   static std::string GetOpName(const OpDescPtr &op_desc);
-  static Status GetMagic(const OpDescPtr &op_desc, std::string &magic);
+  static Status GetMagic(const OpDescPtr &op_desc, std::string &magic, bool is_atomic = false);
   static bool IsSupportedTask(ModelTaskType model_task_type);
   static bool IsAllKernel(const ModelTaskType task_type);
   static bool IsAICoreKernel(const ge::ccKernelType kernel_type);
@@ -39,6 +39,7 @@ class Om2CodegenUtils {
   static bool IsNeedAtomicCleanTask(const OpDescPtr &op_desc);
   static bool IsSeparatelyCleanTask(const OpDescPtr &op_desc, const std::string &kernel_name);
   static bool OpNeedPrint(const OpDescPtr &op_desc);
+  static bool OpNeedAssertOrPrintf(const OpDescPtr &op_desc);
   static bool IsSoftSyncOp(const OpDescPtr &op_desc);
   static bool IsBlockingAicpuOp(const OpDescPtr &op_desc);
   static int32_t TopicTypeToRtsFlag(const int32_t topic_type);

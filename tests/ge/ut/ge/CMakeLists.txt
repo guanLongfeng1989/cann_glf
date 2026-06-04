@@ -106,6 +106,7 @@ set(DISTINCT_GRAPH_LOAD_TEST_FILES
     "graph/load/tbe_handle_store_unittest.cc"
     "graph/load/task_info_unittest.cc"
     "graph/load/hccl_task_info_unittest.cc"
+    "graph/load/custom_task_info_unittest.cc"
     "graph/load/kernel_ex_task_info_unittest.cc"
     "graph/load/kernel_task_info_unittest.cc"
     "graph/load/kernel_manager_unittest.cc"
@@ -127,7 +128,8 @@ set(DISTINCT_GRAPH_LOAD_TEST_FILES
     "executor/om2_model_executor_unittest.cc"
     "executor/file_const_loader_unittest.cc"
     "executor/executor_utils_unittest.cc"
-    "executor/runtime/model_rt_var_manager_unittest.cc"
+     "executor/runtime/model_rt_var_manager_unittest.cc"
+     "executor/runtime/davinci_model_priority_test.cc"
     "graph/load/model_helper_unittest.cc"
     "graph/load/model_helper_attr_compression_unittest.cc"
     "graph/load/model_helper_misc_unittest.cc"
@@ -140,12 +142,16 @@ set(DISTINCT_GRAPH_LOAD_TEST_FILES
     "graph/load/stream_switch_task_info_unittest.cc"
     "graph/load/scattered_collection_unittest.cc"
     "graph/load/sink_only_allocator_unittest.cc"
+    "graph/load/custom_task_info_unittest.cc"
     "graph/load/memory_app_type_classifier_unittest.cc"
     "graph/load/task_args_refresh_type_classifier_unittest.cc"
     "graph/load/task_node_map_unittest.cc"
     "graph/load/model_args_layout_planner_unittest.cc"
     "graph/load/device_memory_ptr_unittest.cc"
     "graph/load/model_args_manager_unittest.cc"
+    "graph/load/args_io_addrs_updater_unittest.cc"
+    "graph/load/custom_task_info_unittest.cc"
+    "graph/load/sink_op_args_handler_unittest.cc"
 )
 
 file(GLOB_RECURSE MEM_LAYOUT_CONFLICT_OPTIMIZE_TEST_SRCS CONFIGURE_DEPENDS "graph/optimize/mem_layout_conflict/*.cc" )
@@ -280,8 +286,10 @@ set(PASS_TEST_FILES
     "fusion/pattern_matcher_config_unittest.cc"
     "fusion/match_result_unittest.cc"
     "fusion/fusion_component_test.cc"
+    "fusion/infer_shape_util_unittest.cc"
     "fusion/pass/pattern_fusion_pass_unittest.cc"
     "fusion/pass/decompose_pass_unittest.cc"
+    "fusion/pass/decompose_pass_v2_unittest.cc"
     "fusion/pass/reg_pass_unittest.cc"
 )
 
@@ -406,6 +414,7 @@ set(BASE_COMMON_TEST_FILES
     "common/om2_codegen_model_builder_unittest.cc"
     "common/control_task_code_builder_unittest.cc"
     "common/program_generator_unittest.cc"
+    "om2/codegen/stream_switch_task_code_builder_unittest.cc"
 )
 
 file(GLOB_RECURSE SYMBOL_SHAPE_INFER_FUNCS_TEST_SRCS CONFIGURE_DEPENDS "graph/optimize/symbolic/*.cc")
@@ -416,6 +425,7 @@ set(MULTI_PARTS_TEST_FILES
     "${AIR_CODE_DIR}/tests/ge/ut/ge/ffts_plus_proto_tools.cc"
     "graph/common/trans_op_creator_unittest.cc"
     "graph/common/ge_utils_unittest.cc"
+    "fusion/pass/pattern_fusion_pass_v2_unittest.cc"
     "graph/build/test_memory_shared_graph.cc"
     "graph/build/var_mem_assign_util_unittest.cc"
     "graph/build/buffer_pool_mem_assigner_unittest.cc"
@@ -481,6 +491,9 @@ set(MULTI_PARTS_TEST_FILES
     "graph/build/dag/dag_log_test.cc"
     "graph/build/dag/dag_adapter_test.cc"
     "graph/build/dag/dag_stream_allocator_pass_ut_test.cc"
+    "graph/build/dag/dag_stream_allocator_test.cc"
+    "graph/build/dag/dag_stream_divide_test.cc"
+    "graph/build/dag/dag_stream_merger_test.cc"
     "graph/execute/graph_execute_unittest.cc"
     "graph/execute/model_executor_unittest.cc"
     "graph/preprocess/graph_preprocess_unittest.cc"
@@ -574,6 +587,7 @@ set(HYBRID_TEST_FILES
     "hybrid/node_executor/aicore/aicore_op_task_unittest.cc"
     "hybrid/node_executor/aicore/aicore_node_executor_unittest.cc"
     "hybrid/node_executor/aicore/aicore_task_builder_unittest.cc"
+    "hybrid/executor/rt_callback_manager_unittest.cc"
 )
 
 set(OTHERS_TEST_FILES
@@ -722,15 +736,15 @@ target_link_libraries(ut_libge_multiparts_utest
     -Wl,--whole-archive
     atc_static gert gert_op_impl es_ge_test
     -Wl,--no-whole-archive
-    ge_running_env ge_runtime_stub GTest::gtest GTest::gtest_main GTest::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt
+    ge_running_env ge_runtime_stub GTestShared::gtest GTestShared::gtest_main GTestShared::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt
     -ldl
-    -Wl,--no-as-needed GTest::gmock -Wl,--as-needed
+    -Wl,--no-as-needed GTestShared::gmock -Wl,--as-needed
 )
 
 set_target_properties(ut_libge_multiparts_utest PROPERTIES CXX_STANDARD 17)
 
 add_test(NAME ut_libge_multiparts_utest COMMAND ut_libge_multiparts_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_libge_multiparts_utest.xml)
-set_tests_properties(ut_libge_multiparts_utest PROPERTIES LABELS "ut;ge_common;ut_libge_multiparts_utest" DEPENDS ut_libge_others_utest)
+set_tests_properties(ut_libge_multiparts_utest PROPERTIES LABELS "ut;ge_common;ut_libge_multiparts_utest")
 
 # ut_libge_symbol_infer_utest
 add_executable(ut_libge_symbol_infer_utest
@@ -768,6 +782,7 @@ target_link_options(ut_libge_symbol_infer_utest PRIVATE
 target_link_libraries(ut_libge_symbol_infer_utest
         intf_llt_pub
         -Wl,-z,muldefs
+        ascend_hal_stub
         symengine
         lowering
         register
@@ -784,12 +799,12 @@ target_link_libraries(ut_libge_symbol_infer_utest
         rt2_registry_static
         es_ge_test
         -Wl,--no-whole-archive
-        ge_runtime_stub st_stubs GTest::gtest_main GTest::gmock_main -lrt -ldl
-        -Wl,--no-as-needed GTest::gmock -Wl,--as-needed
+        ge_runtime_stub st_stubs GTestShared::gtest_main GTestShared::gmock_main -lrt -ldl
+        -Wl,--no-as-needed GTestShared::gmock -Wl,--as-needed
 )
 
 add_test(NAME ut_libge_symbol_infer_utest COMMAND ut_libge_symbol_infer_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_libge_symbol_infer_utest.xml)
-set_tests_properties(ut_libge_symbol_infer_utest PROPERTIES LABELS "ut;ge_common;ut_libge_symbol_infer_utest" DEPENDS ut_libge_multiparts_utest)
+set_tests_properties(ut_libge_symbol_infer_utest PROPERTIES LABELS "ut;ge_common;ut_libge_symbol_infer_utest")
 
 # libge_common_utest
 add_executable(ut_libge_common_utest
@@ -845,8 +860,8 @@ target_link_libraries(ut_libge_common_utest
     gert_op_impl_static rt2_registry_static
     -Wl,--no-whole-archive
     minizip_static
-    ge_running_env GTest::gtest GTest::gtest_main GTest::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl
-    -Wl,--no-as-needed GTest::gmock -Wl,--as-needed
+    ge_running_env GTestShared::gtest GTestShared::gtest_main GTestShared::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl
+    -Wl,--no-as-needed GTestShared::gmock -Wl,--as-needed
 )
 
 target_link_options(ut_libge_common_utest PRIVATE
@@ -911,12 +926,60 @@ target_link_libraries(ut_libge_others_utest
     es_ge_test
     rt2_registry_static
     -Wl,--no-whole-archive
-    ge_running_env ge_runtime_stub GTest::gtest GTest::gtest_main GTest::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl ${AIR_COMMON_LINK_OPTION}
-    -Wl,--no-as-needed GTest::gmock -Wl,--as-needed
+    ge_running_env ge_runtime_stub GTestShared::gtest GTestShared::gtest_main GTestShared::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl ${AIR_COMMON_LINK_OPTION}
+    -Wl,--no-as-needed GTestShared::gmock -Wl,--as-needed
 )
 
 add_test(NAME ut_libge_others_utest COMMAND ut_libge_others_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_libge_others_utest.xml)
-set_tests_properties(ut_libge_others_utest PROPERTIES LABELS "ut;ge_common;ut_libge_others_utest" DEPENDS ut_libge_distinct_load_utest)
+set_tests_properties(ut_libge_others_utest PROPERTIES LABELS "ut;ge_common;ut_libge_others_utest")
+
+# ut_python_pass_artifact_selector_utest
+add_executable(ut_python_pass_artifact_selector_utest
+    "fusion/pass/python_pass_artifact_selector_unittest.cc"
+)
+
+target_compile_options(ut_python_pass_artifact_selector_utest PRIVATE ${AIR_COMMON_COMPILE_OPTION}
+    -Werror=format
+    -Wno-deprecated-declarations
+    -Wall -Wfloat-equal -Werror
+    -Wno-subobject-linkage
+)
+
+target_include_directories(ut_python_pass_artifact_selector_utest PRIVATE
+    ${AIR_CODE_DIR}
+    ${JSON_INCLUDE}
+    ${JSON_SOURCE}
+    ${ASCEND_INSTALL_PATH}/include
+    ${ASCGEN_DIR}/inc
+)
+
+target_compile_definitions(ut_python_pass_artifact_selector_utest PRIVATE
+    google=ascend_private
+    _GLIBCXX_USE_CXX11_ABI=0
+)
+
+target_link_libraries(ut_python_pass_artifact_selector_utest
+    intf_llt_pub
+    json
+    GTestShared::gtest
+    GTestShared::gtest_main
+    ge_common_base
+    opp_registry
+    register
+)
+
+target_link_options(ut_python_pass_artifact_selector_utest PRIVATE
+    -Wl,--disable-new-dtags
+    -Wl,-rpath,${CMAKE_CURRENT_LIST_DIR}
+    -Wl,-rpath,${CMAKE_BINARY_DIR}/compiler
+)
+
+add_test(NAME ut_python_pass_artifact_selector_utest
+    COMMAND ut_python_pass_artifact_selector_utest
+            --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_python_pass_artifact_selector_utest.xml)
+set_tests_properties(ut_python_pass_artifact_selector_utest PROPERTIES
+    LABELS "ut;ge_common;ut_python_pass_artifact_selector_utest"
+)
 
 # ut_fusion_pass_executor_utest
 add_executable(ut_fusion_pass_executor_utest
@@ -958,6 +1021,7 @@ target_link_libraries(ut_fusion_pass_executor_utest
     intf_llt_pub
     metadef_headers
     ascendcl_stub
+    ascend_hal_stub
     ${AIR_COMMON_LINK_OPTION}
     ge_compiler
     gert
@@ -972,14 +1036,14 @@ target_link_libraries(ut_fusion_pass_executor_utest
     -Wl,--no-whole-archive
     ge_running_env
     ${COMMON_SHARED_LIBRARIES}
-    GTest::gtest
-    GTest::gtest_main
-    GTest::gmock_main
+    GTestShared::gtest
+    GTestShared::gtest_main
+    GTestShared::gmock_main
     -lrt
     -ldl
     -Wl,--no-as-needed
     es_ge_test
-    GTest::gmock
+    GTestShared::gmock
     -Wl,--as-needed
 )
 
@@ -996,14 +1060,15 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E remove_directory ${FUSION_PASS_PY_INSTALL_DIR}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${FUSION_PASS_PY_INSTALL_DIR}
     COMMAND ${HI_PYTHON} -m pip install --target ${FUSION_PASS_PY_INSTALL_DIR}
-            ${CMAKE_BINARY_DIR}/api/python/ge/ge_py-0.0.1-py3-none-any.whl --force-reinstall
+            ${CMAKE_BINARY_DIR}/api/python/ge/ge_py-0.0.1-py3-none-any.whl
+            ${GE_PYTHON_PASS_NATIVE_WHEEL}
+            --force-reinstall
     COMMAND ${HI_PYTHON} -m pip install --target ${FUSION_PASS_PY_INSTALL_DIR}
             ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/whl/es_ut_test-1.0.0-py3-none-any.whl --force-reinstall
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:eager_style_graph_builder_base> ${FUSION_PASS_PY_INSTALL_DIR}/ge/_capi/
     COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/lib64/libes_ut_test.so ${FUSION_PASS_PY_INSTALL_DIR}/ge/_capi/
-    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:_ge_pass_native> ${FUSION_PASS_PY_INSTALL_DIR}/ge/passes/
     COMMAND ${CMAKE_COMMAND} -E touch ${FUSION_PASS_PY_INSTALL_DIR}/.installed
-    DEPENDS ge_python eager_style_graph_builder_base es_ut_test _ge_pass_native
+    DEPENDS ge_python_main_wheel ge_python_native_wheel eager_style_graph_builder_base es_ut_test
     COMMENT "Installing ge-py wheel for fusion_pass_executor_utest"
 )
 
@@ -1050,6 +1115,7 @@ target_link_libraries(ut_libge_label_maker_utest
     intf_llt_pub
     metadef_headers
     ascendcl_stub
+    ascend_hal_stub
     ge_common
     ge_common_base
     gert
@@ -1059,8 +1125,8 @@ target_link_libraries(ut_libge_label_maker_utest
     -Wl,--whole-archive
     es_ge_test
     -Wl,--no-whole-archive
-    ge_running_env GTest::gtest GTest::gtest_main GTest::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl
-    -Wl,--no-as-needed ascendcl_stub unified_dlog GTest::gmock -Wl,--as-needed
+    ge_running_env GTestShared::gtest GTestShared::gtest_main GTestShared::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl
+    -Wl,--no-as-needed ascendcl_stub unified_dlog GTestShared::gmock -Wl,--as-needed
 )
 
 add_test(NAME ut_libge_label_maker_utest COMMAND ut_libge_label_maker_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_libge_label_maker_utest.xml)
@@ -1102,14 +1168,15 @@ target_link_libraries(ut_libge_kernel_utest
         metadef_headers
         -Wl,--whole-archive
         ascendcl_stub
+        ascend_hal_stub
         es_ge_test
         ge_common
         ge_common_base
         gert
         ge_compiler
         -Wl,--no-whole-archive
-        ge_running_env GTest::gtest GTest::gtest_main GTest::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl
-        -Wl,--no-as-needed ascendcl_stub GTest::gmock -Wl,--as-needed
+        ge_running_env GTestShared::gtest GTestShared::gtest_main GTestShared::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl
+        -Wl,--no-as-needed ascendcl_stub GTestShared::gmock -Wl,--as-needed
 )
 
 add_test(NAME ut_libge_kernel_utest COMMAND ut_libge_kernel_utest --gtest_output=xml:${CMAKE_INSTALL_PREFIX}/report/ut/ut_libge_kernel_utest.xml)
@@ -1160,6 +1227,7 @@ target_link_options(ut_libge_distinct_load_utest PRIVATE
 
 target_link_libraries(ut_libge_distinct_load_utest
     intf_llt_pub
+    ascend_hal_stub
     metadef_headers
     ascendcl_stub
     datagw_headers
@@ -1167,6 +1235,8 @@ target_link_libraries(ut_libge_distinct_load_utest
     symengine
     gert
     ge_compiler
+    register
+    opp_registry
     om2_executor
     -Wl,-z,muldefs
     -Wl,--whole-archive
@@ -1176,8 +1246,8 @@ target_link_libraries(ut_libge_distinct_load_utest
     -Wl,--no-whole-archive
     json
     minizip_static
-    ge_running_env GTest::gtest GTest::gtest_main GTest::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl ${AIR_COMMON_LINK_OPTION} -lpthread
-    -Wl,--no-as-needed GTest::gmock -Wl,--as-needed
+    ge_running_env GTestShared::gtest GTestShared::gtest_main GTestShared::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl ${AIR_COMMON_LINK_OPTION} -lpthread
+    -Wl,--no-as-needed GTestShared::gmock -Wl,--as-needed
 )
 
 target_link_options(ut_libge_distinct_load_utest PRIVATE
@@ -1212,10 +1282,10 @@ target_include_directories(ge_manual_test PRIVATE ${AIR_CODE_DIR}/tests/framewor
         ${CMAKE_BINARY_DIR}/tests/depends/aihacb_autofusion
         ${CMAKE_BINARY_DIR}/graph_metadef/graph/ascendc_ir/generator/
         ${ASCEND_INSTALL_PATH}/include
-        ${ASCEND_INSTALL_PATH}/include/autofuse
-        ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef
-        ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph
-        ${ASCEND_INSTALL_PATH}/include/autofuse/ascir
+        ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse
+        ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef
+        ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph
+        ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/ascir
         ${ASCGEN_DIR}/inc
 )
 
@@ -1232,9 +1302,9 @@ target_link_libraries(ge_manual_test
         graph_base
         gert
         aihac_autofusion
-        ge_running_env ge_runtime_stub GTest::gtest GTest::gtest_main GTest::gmock_main
+        ge_running_env ge_runtime_stub GTestShared::gtest GTestShared::gtest_main GTestShared::gmock_main
         ${COMMON_SHARED_LIBRARIES} -lrt -ldl
-        -Wl,--no-as-needed GTest::gmock -Wl,--as-needed
+        -Wl,--no-as-needed GTestShared::gmock -Wl,--as-needed
         )
 
 
@@ -1243,7 +1313,6 @@ file(GLOB_RECURSE JIT_EXECUTION_UTIL_SRC_FILES CONFIGURE_DEPENDS "graph/passes/g
 
 # libjit_execution_utest
 add_executable(ut_jit_execution
-        ${JIT_EXECUTION_SRC_FILES}
         ${JIT_EXECUTION_TEST_FILES}
         ${JIT_EXECUTION_UTIL_SRC_FILES}
         "${SYMBOL_SHAPE_INFER_FUNCS_SRCS}"
@@ -1274,15 +1343,16 @@ target_include_directories(ut_jit_execution PRIVATE
         ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
         ${AIR_CODE_DIR}/tests/ge/st/stubs/utils
         ${ASCEND_INSTALL_PATH}/include
-        ${ASCEND_INSTALL_PATH}/include/autofuse
-        ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef
-        ${ASCEND_INSTALL_PATH}/include/autofuse/graph_metadef/graph
+        ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse
+        ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef
+        ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph
         ${ASCGEN_DIR}/inc
 )
 
 target_link_options(ut_jit_execution PRIVATE
     -Wl,--disable-new-dtags
     -Wl,-rpath,${CMAKE_CURRENT_LIST_DIR}
+    $<$<BOOL:${ENABLE_GCOV}>:--coverage>
 )
 
 target_link_libraries(ut_jit_execution
@@ -1302,9 +1372,10 @@ target_link_libraries(ut_jit_execution
         rt2_registry_static
         es_ge_test
         -Wl,--no-whole-archive
+        jit_exe
         ge_ut_common
-        ge_running_env ge_runtime_stub st_stubs GTest::gtest GTest::gtest_main GTest::gmock_main -lrt -ldl
-        -Wl,--no-as-needed GTest::gmock -Wl,--as-needed
+        ge_running_env ge_runtime_stub st_stubs GTestShared::gtest GTestShared::gtest_main GTestShared::gmock_main -lrt -ldl
+        -Wl,--no-as-needed GTestShared::gmock -Wl,--as-needed
 )
 
 target_link_options(ut_jit_execution PRIVATE
@@ -1348,6 +1419,7 @@ target_link_options(ut_eager_style_builder PRIVATE
 target_link_libraries(ut_eager_style_builder
         intf_llt_pub
         -Wl,-z,muldefs
+        ascend_hal_stub
         metadef_headers
         es_generator_inner_headers
         json
@@ -1360,8 +1432,8 @@ target_link_libraries(ut_eager_style_builder
         aihac_symbolizer
         ge_running_env
         ge_compiler
-        GTest::gtest GTest::gtest_main GTest::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl ${AIR_COMMON_LINK_OPTION}
-        -Wl,--no-as-needed GTest::gmock -Wl,--as-needed
+        GTestShared::gtest GTestShared::gtest_main GTestShared::gmock_main ${COMMON_SHARED_LIBRARIES} -lrt -ldl ${AIR_COMMON_LINK_OPTION}
+        -Wl,--no-as-needed GTestShared::gmock -Wl,--as-needed
         ascendcl_stub
         )
 

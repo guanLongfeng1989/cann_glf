@@ -32,7 +32,7 @@
 #include "api/gelib/gelib.h"
 #include "framework/memory/memory_assigner.h"
 #include "framework/omg/version.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "graph/passes/memory_conflict/set_input_output_offset_pass.h"
 #include "graph/build/memory/block_mem_assigner.h"
 #include "common/helper/model_parser_base.h"
@@ -1367,12 +1367,15 @@ Status ModelBuilder::AssignStreamForDynamicShapeGraph(ComputeGraphPtr &compute_g
     return SUCCESS;
   }
 
-  if (StreamUtils::EnableCvParallel()) {
+  std::string multi_stream_mode;
+  (void)GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode);
+  if (!multi_stream_mode.empty()) {
+    auto readable_name = ge::GetContext().GetReadableName("ge.autoMultistreamParallelMode");
     REPORT_PREDEFINED_ERR_MSG(
         "E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-        std::vector<const char *>({ge::GetContext().GetReadableName("ge.autoMultistreamParallelMode").c_str(), "cv",
-                                   "Dynamic multi-stream and CV parallel could not both enabled."}));
-    GELOGE(FAILED, "dynamic multi stream and cv parallel could not both enable");
+        std::vector<const char *>({readable_name.c_str(), multi_stream_mode.c_str(),
+          "Dynamic multi-stream and auto multi-stream parallel mode could not both enabled."}));
+    GELOGE(FAILED, "dynamic multi stream and multi-stream parallel mode could not both enable.");
     return FAILED;
   }
 

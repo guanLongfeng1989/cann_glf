@@ -279,11 +279,6 @@ Status GeExecutor::Initialize(const std::map<std::string, std::string> &options)
   GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
 
   const std::string path_base = GetModelPath();
-  const Status init_hostcpu_engine_status = HostCpuEngine::GetInstance().Initialize(path_base);
-  if (init_hostcpu_engine_status != SUCCESS) {
-    GELOGE(init_hostcpu_engine_status, "[initialize][HostCpuEngine] failed");
-    return init_hostcpu_engine_status;
-  }
 
   const Status rt_plugin_status = ge::RuntimePluginLoader::GetInstance().Initialize(path_base);
   if (rt_plugin_status != SUCCESS) {
@@ -294,6 +289,9 @@ Status GeExecutor::Initialize(const std::map<std::string, std::string> &options)
   GE_CHK_STATUS_RET_NOLOG(OpsKernelExecutorManager::GetInstance().Initialize(options));
   // 加载顺序遵循3.0目录结构，按op_graph->op_impl->op_proto->framework顺序加载，详细规则见PluginManager::GetOpsProtoPath注释
   gert::OppPackageUtils::LoadAllOppPackage();
+
+  // libops_host_cpu.h include all_ops.h头文件，注册了原型，需要放到开源so后面加载
+  GE_CHK_STATUS_RET(HostCpuEngine::GetInstance().Initialize(path_base), "[initialize][HostCpuEngine] failed");
   OpTilingManager::GetInstance().LoadSo();
   InitOpsProtoManager();
 
@@ -947,6 +945,14 @@ Status GeExecutor::CommandHandle(const Command &command) const {
   return SUCCESS;
 }
 
+Status GeExecutor::SetModelStreamPriority(const uint32_t model_id, const uint32_t priority) {
+  return ModelManager::GetInstance().SetModelStreamPriority(model_id, priority);
+}
+
+Status GeExecutor::GetModelStreamPriority(const uint32_t model_id, uint32_t &priority) {
+  return ModelManager::GetInstance().GetModelStreamPriority(model_id, priority);
+}
+
 Status GeExecutor::GetMaxUsedMemory(const uint32_t model_id, uint32_t &max_size) {
   GELOGI("Get max used memory begin.");
   if (!is_inited_) {
@@ -1309,7 +1315,7 @@ Status GeExecutor::ReleaseSingleOpResource(void *const stream) {
 
 Status GeExecutor::ClearCustomAicpuSo(const uint32_t device_id) {
   int32_t cur_device_id = -1;
-  GE_CHK_RT_RET(rtCtxGetDevice(&cur_device_id));
+  GE_CHK_RT_RET(aclrtGetDevice(&cur_device_id));
   if (device_id != static_cast<uint32_t>(cur_device_id)) {
     GELOGW("given device_id[%u] is not equal to cur_device_id[%i], skip clear so", device_id, cur_device_id);
     return SUCCESS;

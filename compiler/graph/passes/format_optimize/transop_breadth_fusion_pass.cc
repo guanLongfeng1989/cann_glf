@@ -13,7 +13,7 @@
 #include <set>
 #include <string>
 
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "graph/ge_context.h"
 #include "framework/common/ge_types.h"
 #include "common/op/transop_util.h"
@@ -235,7 +235,7 @@ std::string TransOpBreadthFusionPass::GetNodeId(const int32_t anchor_index, cons
  * Get all transform operators in the output of node.
  * @param node
  * @return std::map
- *     key   - transform operator identifer
+ *     key   - transform operator identifier
  *     value - transform operator set
  */
 std::map<std::string, std::vector<NodePtr>> TransOpBreadthFusionPass::GetOutputTransOpNodes(const NodePtr &node) {

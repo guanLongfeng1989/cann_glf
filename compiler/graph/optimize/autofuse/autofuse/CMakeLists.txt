@@ -9,8 +9,6 @@
 # -----------------------------------------------------------------------------------------------------------
 
 #########
-include_directories(${ASCEND_INSTALL_PATH}/pkg_inc)
-include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/base)
 
 file(GLOB_RECURSE SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 add_library(aihac_autofusion SHARED
@@ -76,6 +74,7 @@ if (ENABLE_OPEN_SRC)
                mmpa_headers
                metadef_headers
                error_manager
+               $<$<TARGET_EXISTS:autofuse_headers>:autofuse_headers>
                ascend_protobuf
                c_sec
                json
@@ -93,6 +92,7 @@ else ()
                ascir_ops_headers
                atrace_headers
                error_manager
+               $<$<TARGET_EXISTS:autofuse_headers>:autofuse_headers>
                ascend_protobuf
                c_sec
                json

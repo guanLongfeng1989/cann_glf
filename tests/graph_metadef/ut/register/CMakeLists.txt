@@ -53,8 +53,8 @@ target_link_libraries(ut_register
     exe_graph lowering register graph graph_base mmpa
     opp_registry
     unified_dlog
-    GTest::gtest
-    GTest::gtest_main
+    GTestShared::gtest
+    GTestShared::gtest_main
     ascend_protobuf
     ascend_dump
     slog_stub
@@ -72,6 +72,7 @@ target_link_libraries(ut_register
 
 target_include_directories(ut_register PRIVATE
     ${GE_METADEF_TEST_DIR}/ut/graph/common
+    ${AIR_CODE_DIR}/inc/graph_metadef
     ${AIR_CODE_DIR}/inc/graph_metadef/external
 )
 

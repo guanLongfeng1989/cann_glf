@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "common/plugin/ge_make_unique_util.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "common/util/mem_utils.h"
 #include "common/util.h"
 #include "common/checker.h"
@@ -206,4 +206,5 @@ static graphStatus ConcatV2DSymbolicKernelCompute(gert::InferSymbolComputeContex
 }
 
 REGISTER_SYMBOLIC_KERNEL(ConcatV2D, ConcatV2DSymbolicKernelCompute);
+REGISTER_SYMBOLIC_KERNEL(ConcatD, ConcatV2DSymbolicKernelCompute);
 }  // namespace ge

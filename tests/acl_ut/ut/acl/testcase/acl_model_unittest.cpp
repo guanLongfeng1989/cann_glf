@@ -141,6 +141,46 @@ ge::Status GetModelDescInfo_Invoke3(uint32_t modelId, std::vector<ge::TensorDesc
     return ge::SUCCESS;
 }
 
+ge::Status GetOm2ModelDescInfo_Invoke(const std::vector<ge::Om2TensorDesc>*& inputDesc,
+                                      const std::vector<ge::Om2TensorDesc>*& outputDesc,
+                                      bool new_model_desc)
+{
+    (void)new_model_desc;
+    static const std::vector<ge::Om2TensorDesc> input_desc = [] {
+        ge::Om2TensorDesc desc;
+        desc.SetName("input");
+        desc.SetDataType(ge::DT_FLOAT);
+        desc.SetFormat(ge::FORMAT_ND);
+        desc.SetShape({1});
+        desc.SetShapeRange({});
+        desc.SetSize(sizeof(float));
+        return std::vector<ge::Om2TensorDesc>{desc};
+    }();
+    static const std::vector<ge::Om2TensorDesc> output_desc = [] {
+        ge::Om2TensorDesc desc;
+        desc.SetName("output");
+        desc.SetDataType(ge::DT_FLOAT);
+        desc.SetFormat(ge::FORMAT_ND);
+        desc.SetShape({1});
+        desc.SetShapeRange({});
+        desc.SetSize(sizeof(float));
+        return std::vector<ge::Om2TensorDesc>{desc};
+    }();
+    inputDesc = &input_desc;
+    outputDesc = &output_desc;
+    return ge::SUCCESS;
+}
+
+ge::Status GetOm2ModelDescInfoNull_Invoke(const std::vector<ge::Om2TensorDesc>*& inputDesc,
+                                          const std::vector<ge::Om2TensorDesc>*& outputDesc,
+                                          bool new_model_desc)
+{
+    (void)new_model_desc;
+    inputDesc = nullptr;
+    outputDesc = nullptr;
+    return ge::SUCCESS;
+}
+
 ge::Status GetDynamicBatchInfo_Invoke(uint32_t model_id, std::vector<std::vector<int64_t>> &batch_info,
                                       int32_t &dynamic_type)
 {
@@ -567,8 +607,11 @@ TEST_F(UTEST_ACL_Model, aclmdlGetDesc_Ok_GetDescFromOm2) {
     uint32_t modelId = std::numeric_limits<uint32_t>::max() / 2U + 1;
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(modelId, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(modelId, std::move(om2_executor));
+    EXPECT_CALL(MockFunctionTest::aclStubInstance(),
+                GetModelDescInfo(A<const std::vector<ge::Om2TensorDesc>*&>(),
+                                 A<const std::vector<ge::Om2TensorDesc>*&>(), _))
+        .WillRepeatedly(Invoke(GetOm2ModelDescInfo_Invoke));
     
     aclmdlDesc* desc = aclmdlCreateDesc();
     EXPECT_NE(desc, nullptr);
@@ -5130,8 +5173,11 @@ TEST_F(UTEST_ACL_Model, aclmdlExecuteV2_Om2Executor_RoutesToOm2ModelExecute)
     uint32_t modelId = std::numeric_limits<uint32_t>::max() / 2U + 1;
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(modelId, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(modelId, std::move(om2_executor));
+    EXPECT_CALL(MockFunctionTest::aclStubInstance(),
+                GetModelDescInfo(A<const std::vector<ge::Om2TensorDesc>*&>(),
+                                 A<const std::vector<ge::Om2TensorDesc>*&>(), _))
+        .WillRepeatedly(Invoke(GetOm2ModelDescInfoNull_Invoke));
 
     aclmdlExecConfigHandle *handle = aclmdlCreateExecConfigHandle();
     EXPECT_NE(handle, nullptr);
@@ -5148,8 +5194,7 @@ TEST_F(UTEST_ACL_Model, aclmdlExecuteV2_Om2Executor_RoutesToOm2ModelExecute)
 
     // Execute with OM2 executor - should route to Om2ModelExecute
     aclError ret = aclmdlExecuteV2(modelId, inputDataset, outputDataset, nullptr, handle);
-    // Note: This test verifies routing, but actual execution may fail due to incomplete mock setup
-    // In real test environment, would mock Om2ModelExecute internals
+    EXPECT_NE(ret, ACL_SUCCESS);
 
     free(inputBuffer);
     free(outputBuffer);
@@ -5177,8 +5222,7 @@ TEST_F(UTEST_ACL_Model, aclmdlGetCurOutputDims_Om2Executor_ReturnsStaticDims)
     // Add OM2 executor for this modelId
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(modelId, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(modelId, std::move(om2_executor));
 
     // Setup input/output desc for static dims retrieval
     aclmdlTensorDesc tensorDesc;
@@ -5352,8 +5396,7 @@ TEST_F(UTEST_ACL_Model, aclmdlExecuteV2_Om2Executor_WithGetOpAttrFlow)
     // Setup OM2 executor
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(modelId, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(modelId, std::move(om2_executor));
 
     // Mock GetModelDescInfo for desc population
     EXPECT_CALL(MockFunctionTest::aclStubInstance(), GetModelDescInfo(_, _, _, _))
@@ -5448,8 +5491,7 @@ TEST_F(UTEST_ACL_Model, aclmdlExecuteV2_Om2ModelId_RoutesToOm2Executor)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Create datasets
     aclmdlDataset *inputDataset = aclmdlCreateDataset();
@@ -5474,8 +5516,11 @@ TEST_F(UTEST_ACL_Model, aclmdlGetDesc_Om2ModelId_RoutesToOm2Impl)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
+    EXPECT_CALL(MockFunctionTest::aclStubInstance(),
+                GetModelDescInfo(A<const std::vector<ge::Om2TensorDesc>*&>(),
+                                 A<const std::vector<ge::Om2TensorDesc>*&>(), _))
+        .WillRepeatedly(Invoke(GetOm2ModelDescInfo_Invoke));
 
     // Get model descriptor - should route to OM2 implementation
     aclmdlDesc *desc = aclmdlCreateDesc();
@@ -5498,8 +5543,7 @@ TEST_F(UTEST_ACL_Model, aclmdlUnload_Om2ModelId_RoutesToOm2Impl)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Verify that the OM2 executor exists before unload
     auto executor_before = acl::AclResourceManagerOm2::GetInstance().GetOm2Executor(om2_model_id);
@@ -5650,8 +5694,7 @@ TEST_F(UTEST_ACL_Model, aclmdlUnload_Om2ModelId_RoutesToOm2Impl_Batch2)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Verify that the OM2 executor exists before unload
     auto executor_before = acl::AclResourceManagerOm2::GetInstance().GetOm2Executor(om2_model_id);
@@ -5691,8 +5734,7 @@ TEST_F(UTEST_ACL_Model, aclmdlExecuteV2_Om2ModelId_RoutesToOm2Impl_Batch3)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Create datasets
     aclmdlDataset *inputDataset = aclmdlCreateDataset();
@@ -5717,8 +5759,7 @@ TEST_F(UTEST_ACL_Model, aclmdlExecuteAsync_Om2ModelId_RoutesToOm2Impl)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Create datasets
     aclmdlDataset *inputDataset = aclmdlCreateDataset();
@@ -5776,8 +5817,7 @@ TEST_F(UTEST_ACL_Model, aclmdlGetDesc_Om2ModelId_RoutesToOm2Impl_Batch3)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Get model descriptor - should route to OM2 implementation
     aclmdlDesc *desc = aclmdlCreateDesc();
@@ -5827,8 +5867,7 @@ TEST_F(UTEST_ACL_Model, aclmdlSetDynamicBatchSize_Om2ModelId_ReturnsNotSupported
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Create dataset
     aclmdlDataset *dataset = aclmdlCreateDataset();
@@ -5850,8 +5889,7 @@ TEST_F(UTEST_ACL_Model, aclmdlSetDynamicHW_Om2ModelId_ReturnsNotSupported)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Create dataset
     aclmdlDataset *dataset = aclmdlCreateDataset();
@@ -5873,8 +5911,7 @@ TEST_F(UTEST_ACL_Model, aclmdlSetInputDynamicDims_Om2ModelId_ReturnsNotSupported
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Create dataset
     aclmdlDataset *dataset = aclmdlCreateDataset();
@@ -5904,8 +5941,7 @@ TEST_F(UTEST_ACL_Model, aclmdlGetAIPPInfo_Om2ModelId_ReturnsNotSupported)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Create descriptor
     aclmdlDesc *desc = aclmdlCreateDesc();
@@ -5929,8 +5965,7 @@ TEST_F(UTEST_ACL_Model, aclmdlGetCurOutputDims_Om2ModelId_ReturnsNotSupported)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Create descriptor
     aclmdlDesc *desc = aclmdlCreateDesc();
@@ -5954,8 +5989,7 @@ TEST_F(UTEST_ACL_Model, aclmdlGetInputDims_Om2ModelId_ReturnsNotSupported)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Create descriptor
     aclmdlDesc *desc = aclmdlCreateDesc();
@@ -5979,8 +6013,7 @@ TEST_F(UTEST_ACL_Model, aclmdlGetOutputDims_Om2ModelId_ReturnsNotSupported)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Create descriptor
     aclmdlDesc *desc = aclmdlCreateDesc();
@@ -6004,8 +6037,7 @@ TEST_F(UTEST_ACL_Model, aclmdlSetDynamicBatchSize_Om2ModelId_ReturnsNotSupported
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Create dataset
     aclmdlDataset *dataset = aclmdlCreateDataset();
@@ -6027,8 +6059,7 @@ TEST_F(UTEST_ACL_Model, aclmdlGetInputName_Om2ModelId_ReturnsNotSupported)
     // Register OM2 executor for this model ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_model_id, std::move(om2_executor));
 
     // Create descriptor
     aclmdlDesc *desc = aclmdlCreateDesc();
@@ -6073,8 +6104,7 @@ TEST_F(UTEST_ACL_Model, aclmdlExecuteV2_Om2BundleId_RoutesToOm2Impl)
     // Register OM2 executor for this Bundle ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_bundle_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_bundle_id, std::move(om2_executor));
 
     // Verify that the OM2 executor was registered
     auto executor = acl::AclResourceManagerOm2::GetInstance().GetOm2Executor(om2_bundle_id);
@@ -6103,8 +6133,7 @@ TEST_F(UTEST_ACL_Model, aclmdlUnload_Om2BundleId_RoutesToOm2Impl)
     // Register OM2 executor for this Bundle ID
     auto om2_executor = std::unique_ptr<gert::Om2ModelExecutor>(new (std::nothrow) gert::Om2ModelExecutor);
     ASSERT_NE(om2_executor, nullptr);
-    std::shared_ptr<gert::RtSession> rtSession = nullptr;
-    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_bundle_id, std::move(om2_executor), rtSession);
+    acl::AclResourceManagerOm2::GetInstance().AddOm2Executor(om2_bundle_id, std::move(om2_executor));
 
     // Verify that the OM2 executor exists before unload
     auto executor_before = acl::AclResourceManagerOm2::GetInstance().GetOm2Executor(om2_bundle_id);

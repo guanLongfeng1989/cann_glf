@@ -18,6 +18,8 @@
     <file_info value="include" copy_type="source" src_path="include/external/exe_graph/runtime" dst_path="include/exe_graph/runtime" install_path="$(TARGET_ENV)/include/exe_graph/runtime" install_type="devel" install_mod="440">
         <file value="eager_op_execution_context.h"/>
         <file value="op_compile_context.h"/>
+        <file value="update_args_context.h"/>
+        <file value="kernel_args.h"/>
     </file_info>
     <file_info value="include" copy_type="source" dst_path="include/ge" install_path="$(TARGET_ENV)/include/ge" install_type="devel" install_mod="440">
         <file value="ge_api_error_codes.h"/>
@@ -26,6 +28,7 @@
     </file_info>
     <file_info value="include" copy_type="source" dst_path="include/external/ge_common" install_path="$(TARGET_ENV)/include/external/ge_common" install_type="devel" install_mod="440">
         <file value="ge_api_types.h"/>
+        <file value="ge_common_api_types.h"/>
     </file_info>
     <file_info value="include" copy_type="source" dst_path="include/acl" install_path="$(TARGET_ENV)/include/acl" install_type="devel" install_mod="440">
         <file value="acl_mdl.h"/>
@@ -43,6 +46,7 @@
         <file value="ct_infer_shape_context.h"/>
         <file value="operator_reg.h"/>
         <file value="gnode.h"/>
+        <file value="named_io_node_builder.h"/>
         <file value="graph_buffer.h"/>
         <file value="attr_value.h"/>
         <file value="inference_context.h"/>

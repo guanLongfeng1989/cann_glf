@@ -20,7 +20,7 @@
 #include "ge_graph_dsl/assert/graph_assert.h"
 #include "framework/omg/parser/parser_inner_ctx.h"
 #include "utils/graph_utils.h"
-#include "types.h"
+#include "framework/common/framework_types_internal.h"
 #include "init_ge.h"
 #include "ge_running_env/ge_running_env_faker.h"
 #include "ge_graph_dsl/graph_dsl.h"
@@ -2140,7 +2140,7 @@ TEST_F(AtcCommonSTest, pb_model_is_input_adjust_hw_layout_invalid) {
                   "--output_type=FP32",
                   "--input_shape=Placeholder_1:1,256,256,3",
                   "--input_fp16_nodes=Placeholder_1",
-                  "--is_input_adjust_hw_layout=invald",
+                  "--is_input_adjust_hw_layout=invalid",
                   "--is_output_adjust_hw_layout=true",
                   };
   DUMP_GRAPH_WHEN("PreRunBegin")

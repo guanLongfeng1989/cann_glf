@@ -16,7 +16,7 @@
 #include "graph/debug/ge_util.h"
 #include "attribute_group/attr_group_symbolic_desc.h"
 #include "attribute_group/attr_group_shape_env.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "graph/utils/node_utils_ex.h"
 #include "graph/utils/op_type_utils.h"
 #include "graph/utils/graph_utils.h"
@@ -164,7 +164,7 @@ Status SymbolicCondRemovePass::Run(NodePtr &node) {
     GELOGI("condIndex of cond[%s] is negative, skip.", node->GetNamePtr());
     return SUCCESS;
   } else if (ret != SUCCESS) {
-    GELOGI("Get condIndex of cond[%s] failed.", node->GetNamePtr());
+    GELOGI("Get condIndex of cond[%s] unavailable.", node->GetNamePtr());
     return ret;
   }
 

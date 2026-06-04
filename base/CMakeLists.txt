@@ -10,9 +10,6 @@
 
 include(../cmake/function.cmake)
 add_subdirectory(slice)
-if (BUILD_METADEF AND (${METADEF_DIR} STREQUAL ${GE_METADEF_DIR}))
-    add_subdirectory(metadef)
-endif()
 
 ##################################################################
 set(SRC_FORMAT_TRANSFERS
@@ -217,7 +214,6 @@ target_include_directories(ge_common PRIVATE
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/graphengine_protos
     ${ASCGEN_DIR}/inc
-    ${ASCEND_INSTALL_PATH}/include/graph
     ${TOP_DIR}/metadef/inc
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl/error_codes
@@ -225,10 +221,6 @@ target_include_directories(ge_common PRIVATE
 
 target_link_options(ge_common PRIVATE
     -Wl,-Bsymbolic
-)
-
-target_link_directories(ge_common PRIVATE
- 	${ASCEND_INSTALL_PATH}/lib64
 )
 
 target_link_libraries(ge_common
@@ -289,8 +281,6 @@ target_include_directories(ge_common_base PRIVATE
     ${AIR_CODE_DIR}/inc/graph_metadef
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/graphengine_protos
-    ${ASCEND_INSTALL_PATH}/include/graph
-    ${ASCEND_INSTALL_PATH}/pkg_inc
     ${TOP_DIR}/runtime/pkg_inc
     ${TOP_DIR}/metadef/inc
     ${TOP_DIR}/air/inc/external
@@ -301,10 +291,6 @@ target_include_directories(ge_common_base PRIVATE
 
 target_link_options(ge_common_base PRIVATE
     -Wl,-Bsymbolic
-)
-
-target_link_directories(ge_common_base PRIVATE
- 	${ASCEND_INSTALL_PATH}/lib64
 )
 
 target_link_libraries(ge_common_base
@@ -326,10 +312,10 @@ target_link_libraries(ge_common_base
         error_manager
         unified_dlog
         platform
-        ascend_dump
+        $<$<STREQUAL:${GE_DT},>:ascend_dump>$<$<BOOL:${GE_DT}>:profiler_stub>
         exe_graph
         lowering
-        $<$<AND:$<NOT:$<BOOL:${MDC_COMPILE_RUNTIME}>>,$<NOT:$<STREQUAL:${ENABLE_TEST},True>>>:atrace_share>
+        $<$<AND:$<NOT:$<BOOL:${MDC_COMPILE_RUNTIME}>>,$<NOT:$<STREQUAL:${PRODUCT},ascend031>>,$<NOT:$<STREQUAL:${ENABLE_TEST},True>>>:atrace_share>
         -Wl,--as-needed
         json
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
@@ -393,7 +379,7 @@ target_link_libraries(ge_common_static PRIVATE
     datagw_headers
     ascend_protobuf_static
     json
-    ascend_dump
+    $<$<STREQUAL:${GE_DT},>:ascend_dump>$<$<BOOL:${GE_DT}>:profiler_stub>
     c_sec
     $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
     -ldl
@@ -493,10 +479,6 @@ target_include_directories(ge_common_base PRIVATE
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/graphengine_protos
     ${ASCGEN_DIR}/inc
-    ${ASCEND_INSTALL_PATH}/include/external
-    ${ASCEND_INSTALL_PATH}/include/experiment/runtime
-    ${ASCEND_INSTALL_PATH}/pkg_inc
-    ${ASCEND_INSTALL_PATH}/include/graph
     ${TOP_DIR}/air/inc/external
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl
@@ -523,7 +505,7 @@ target_link_libraries(ge_common_base
         unified_dlog
         platform
         static_mmpa
-        $<$<AND:$<NOT:$<BOOL:${MDC_COMPILE_RUNTIME}>>,$<NOT:$<STREQUAL:${ENABLE_TEST},True>>>:atrace_share>
+        $<$<AND:$<NOT:$<BOOL:${MDC_COMPILE_RUNTIME}>>,$<NOT:$<STREQUAL:${PRODUCT},ascend031>>,$<NOT:$<STREQUAL:${ENABLE_TEST},True>>>:atrace_share>
         -Wl,--as-needed
         json
         -lrt
@@ -641,6 +623,7 @@ target_link_libraries(ge_common_stub
         msprof_headers
         mmpa_headers
         c_sec_headers
+        error_manager_headers
         -lrt
         -ldl
     PUBLIC

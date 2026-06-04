@@ -102,6 +102,7 @@ SET(GRAPH_SOURCE_LIST
     "normal_graph/operator_factory_impl.cc"
     "normal_graph/graph.cc"
     "normal_graph/gnode.cc"
+    "normal_graph/named_io_node_builder.cc"
     "args_format/args_format_serializer.cc"
     "args_format/arg_desc_info.cc"
     "args_format/arg_desc_info_impl.cc"
@@ -164,7 +165,6 @@ target_include_directories(graph_base PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
-    ${ASCEND_INSTALL_PATH}/include
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl
 )
@@ -183,11 +183,13 @@ target_link_libraries(graph_base
         slog
         json
         metadef
+        runtime_headers
         -Wl,--as-needed
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
         -ldl
     PUBLIC
         metadef_headers
+        ge_metadef_headers
 )
 
 target_link_libraries(graph_base PRIVATE ascend_protobuf error_manager)
@@ -235,8 +237,6 @@ target_include_directories(graph PRIVATE
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
-    ${ASCEND_INSTALL_PATH}/include/graph
-    ${ASCEND_INSTALL_PATH}/include
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl
 )
@@ -256,14 +256,15 @@ target_link_libraries(graph
         platform
         metadef
         -Wl,--as-needed
-        ascend_protobuf_shared_headers
+        ascend_protobuf
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
         -ldl
     PUBLIC
         metadef_headers
+        ge_metadef_headers
 )
 
-target_link_libraries(graph PRIVATE graph_base error_manager)
+target_link_libraries(graph PRIVATE graph_base error_manager runtime_headers)
 target_compile_options(graph PRIVATE ${OPTIMIZE_OPTION})
 
 if (${ENABLE_OPEN_SRC} STREQUAL "True")
@@ -321,8 +322,8 @@ else()
 
     target_clone(graph_share graph_static STATIC)
 
-    target_link_libraries(graph_share PRIVATE ascend_protobuf error_manager)
-    target_link_libraries(graph_static PRIVATE ascend_protobuf_static)
+    target_link_libraries(graph_share PRIVATE ascend_protobuf error_manager runtime_headers)
+    target_link_libraries(graph_static PRIVATE ascend_protobuf_static error_manager_headers runtime_headers)
     target_compile_options(graph_share PRIVATE ${OPTIMIZE_OPTION})
     target_compile_options(graph_static PRIVATE $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:${OPTIMIZE_OPTION} -fPIC>)
 
@@ -358,8 +359,8 @@ set(STUB_HEADER_LIST
 
 if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     list(APPEND STUB_HEADER_LIST
-        ${ASCEND_INSTALL_PATH}/include/graph/ascend_string.h
-        ${ASCEND_INSTALL_PATH}/include/graph/types.h
+        ${METADEF_INC_PATH}/graph/ascend_string.h
+        ${METADEF_INC_PATH}/graph/types.h
     )
 else ()
     list(APPEND STUB_HEADER_LIST
@@ -378,7 +379,7 @@ if (NOT "${PRODUCT}" STREQUAL "ascend031")
     )
     if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
         list(APPEND STUB_HEADER_LIST
-            ${ASCEND_INSTALL_PATH}/include/graph/tensor.h
+            ${METADEF_INC_PATH}/graph/tensor.h
         )
     else ()
         list(APPEND STUB_HEADER_LIST
@@ -404,7 +405,9 @@ add_custom_target(graph_stub DEPENDS ${STUB_SRC_LIST})
 #############################################################
 
 ############ stub/libgraph.so ############
-add_library(atc_stub_graph SHARED ${STUB_SRC_LIST})
+add_library(atc_stub_graph SHARED ${STUB_SRC_LIST}
+    ${CMAKE_CURRENT_SOURCE_DIR}/stub/stub_operator_factory_impl.cc
+)
 
 add_dependencies(atc_stub_graph graph_stub)
 
@@ -415,7 +418,6 @@ target_include_directories(atc_stub_graph PRIVATE
     ${GE_METADEF_DIR}
     ${AIR_CODE_DIR}/inc
     ${AIR_CODE_DIR}/inc/graph_metadef
-    ${ASCEND_INSTALL_PATH}/include
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl
 )
@@ -434,6 +436,8 @@ target_link_libraries(atc_stub_graph
         mmpa_headers
         c_sec
         slog_headers
+        error_manager_headers
+        runtime_headers
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
         -ldl
     PUBLIC
@@ -489,6 +493,8 @@ target_link_libraries(fwk_stub_graph
         intf_pub
         static_mmpa
         c_sec
+        error_manager_headers
+        runtime_headers
         -Wl,--no-as-needed
         slog
         json

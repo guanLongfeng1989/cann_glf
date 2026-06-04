@@ -9,6 +9,7 @@
  */
 
 #include "kernel_ex_task_code_builder.h"
+#include "common/om2/codegen/task_code_builder/task_code_builder_util.h"
 #include "common/om2/codegen/task_code_builder_factory.h"
 #include "common/om2/codegen/om2_model_utils.h"
 #include "aicpu_engine_struct.h"
@@ -34,23 +35,24 @@ std::string KernelExTaskCodeBuilder::SerializeBytesToOctalString(const std::vect
   return code_stream.str();
 }
 
-Expr *KernelExTaskCodeBuilder::BuildLaunchConfigExpr(const LaunchConfigSemantic &launch_config) const {
+Expr *KernelExTaskCodeBuilder::BuildLaunchConfigExpr(const LaunchConfigSemantic &launch_config, Arg is_data_dump) const {
   return ast_.InitList({
       ast_.UInt(launch_config.schedule_mode),
       launch_config.engine_type,
       ast_.UInt(launch_config.block_dim_offset),
       launch_config.is_block_task_prefetch,
-      launch_config.is_data_dump,
+      is_data_dump.Empty() ? Arg(ast_.Call("GetIsDataDump", {
+          Arg::StringLiteral(header_.op_name), model_id_, instance_handle_})) : is_data_dump,
       ast_.UInt(launch_config.time_out)});
 }
 
-VarRef KernelExTaskCodeBuilder::AppendLaunchConfigSetup(size_t op_index, std::vector<BodyItem> &items) const {
+VarRef KernelExTaskCodeBuilder::AppendLaunchConfigSetup(size_t op_index, std::vector<BodyItem> &items, Arg is_data_dump) const {
   const std::string cfg_holder_var_name = "op" + std::to_string(op_index) + "_cfg_holder";
   auto cfg_holder = ast_.Var("LaunchKernelCfgHolder", cfg_holder_var_name);
   items.emplace_back(ast_.VarDecl(cfg_holder));
   items.emplace_back(ast_.Call("AssembleLaunchConfig",{
     cfg_holder,
-    BuildLaunchConfigExpr(semantic_.launch.config)}));
+    BuildLaunchConfigExpr(semantic_.launch.config, is_data_dump)}));
   return cfg_holder;
 }
 
@@ -375,19 +377,35 @@ Status KernelExTaskCodeBuilder::Contribute(TaskSemanticContributeContext &contex
 Status KernelExTaskCodeBuilder::RenderGetAddrInfo(std::vector<BodyItem> &items,
   std::vector<Arg> &flatten_args_vars) const {
   for (const auto &input_addr : semantic_.input_addrs) {
-    if (!input_addr.is_reused_from_upstream) {
-      items.push_back(ast_.VarDecl("auto", input_addr.symbol_hint,
-        GetAddr(total_dev_mem_ptr_, input_addr.mem_offset)));
-      flatten_args_vars.emplace_back(ast_.Var("auto", input_addr.symbol_hint));
-    }
+    GE_ASSERT_SUCCESS(AppendOm2TensorAddrInfo(input_addr, "input", items, flatten_args_vars));
   }
   for (const auto &output_addr : semantic_.output_addrs) {
-    if (!output_addr.is_reused_from_upstream) {
-      items.push_back(ast_.VarDecl("auto", output_addr.symbol_hint,
-        GetAddr(total_dev_mem_ptr_, output_addr.mem_offset)));
-      flatten_args_vars.emplace_back(ast_.Var("auto", output_addr.symbol_hint));
-    }
+    GE_ASSERT_SUCCESS(AppendOm2TensorAddrInfo(output_addr, "output", items, flatten_args_vars));
   }
+  return SUCCESS;
+}
+
+Status KernelExTaskCodeBuilder::AppendOm2TensorAddrInfo(const AddrSemantic &addr, const char *addr_type,
+                                                        std::vector<BodyItem> &items,
+                                                        std::vector<Arg> &flatten_args_vars) const {
+  GE_ASSERT_TRUE(!addr.symbol_hint.empty(), "[OM2] KernelEx %s addr symbol hint is empty.", addr_type);
+  GE_ASSERT_TRUE(addr.tensor_info.has_value(), "[OM2] KernelEx %s tensor info is required for %s.",
+                 addr_type, addr.symbol_hint.c_str());
+  const auto &tensor_info = *addr.tensor_info;
+  const std::string shape_var_name = addr.symbol_hint + "_shape";
+  items.push_back(
+      ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
+  const auto device_addr = (addr.kind == AddrValueKind::kConstTensor && addr.const_index.has_value())
+                               ? Arg(constants_[static_cast<int64_t>(*addr.const_index)])
+                               : Arg(GetAddr(total_dev_mem_ptr_, addr.mem_offset));
+  items.push_back(ast_.VarDecl("Om2Tensor", addr.symbol_hint, ast_.Call("BuildOm2Tensor", {
+      device_addr,
+      ast_.ULong(tensor_info.size),
+      tensor_info.data_type,
+      tensor_info.format,
+      ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
+      ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
+  flatten_args_vars.emplace_back(ast_.Var("auto", addr.symbol_hint));
   return SUCCESS;
 }
 
@@ -479,6 +497,11 @@ Status KernelExTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items)
     static_cast<int64_t>(semantic_.launch.block_dim),
     stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)],
     cfg_holder.Attr("cfg").Addr()})));
+  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::AppendReportLaunchedTaskCall(
+      ast_, items, "op" + std::to_string(header_.op_index) + "_kernel_ex", header_,
+      semantic_.args_table_entry.has_value() ? &(*semantic_.args_table_entry) : nullptr,
+      semantic_.input_addrs, semantic_.output_addrs, semantic_.workspace_addrs, semantic_.task_type,
+      stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)], model_id_, instance_handle_, args_table_, true));
   return SUCCESS;
 }
 

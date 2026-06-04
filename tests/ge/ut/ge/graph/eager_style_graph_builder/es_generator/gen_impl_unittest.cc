@@ -197,6 +197,7 @@ extern "C" {
 #include "es_phony_If_c.h"
 #include "es_phony_PartitionedCall_c.h"
 #include "es_phony_dup_name_c.h"
+#include "es_phony_keyword_c.h"
 #include "es_phony_mix_subgraphs_c.h"
 #include "es_phony_multi_attr_c.h"
 #include "es_phony_opt_attrs_c.h"
@@ -270,6 +271,7 @@ from .es_phony_Case import *
 from .es_phony_If import *
 from .es_phony_PartitionedCall import *
 from .es_phony_dup_name import *
+from .es_phony_keyword import *
 from .es_phony_mix_subgraphs import *
 from .es_phony_multi_attr import *
 from .es_phony_opt_attrs import *
@@ -378,16 +380,20 @@ EsCTensorHolder *EsAdd(EsCTensorHolder *x1, EsCTensorHolder *x2) {
   auto &builder = *owner_builder;
   auto ge_graph = builder.GetGraph();
 
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("Add")
       .Name( builder.GenerateNodeName("Add").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x1", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
           {"x2", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
       })
       .Build();
 
@@ -556,15 +562,19 @@ EsCTensorHolder *Esphony_1i_1o(EsCTensorHolder *x, int64_t index) {
   auto &builder = *owner_builder;
   auto ge_graph = builder.GetGraph();
 
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_1i_1o")
       .Name( builder.GenerateNodeName("phony_1i_1o").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
           {
               "index",
               ge::es::CompliantNodeBuilder::kEsAttrOptional,
@@ -730,16 +740,20 @@ EsCTensorHolder *Esphony_1i1dyi_1o(EsCTensorHolder *x, EsCTensorHolder **dx, int
   auto &builder = *owner_builder;
   auto ge_graph = builder.GetGraph();
 
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_1i1dyi_1o")
       .Name( builder.GenerateNodeName("phony_1i1dyi_1o").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
           {"dx", ge::es::CompliantNodeBuilder::kEsIrInputDynamic, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
           {
               "index",
               ge::es::CompliantNodeBuilder::kEsAttrOptional,
@@ -918,16 +932,20 @@ EsCTensorHolder *Esphony_1i1opi_1o(EsCTensorHolder *x, EsCTensorHolder *dx, bool
   auto &builder = *owner_builder;
   auto ge_graph = builder.GetGraph();
 
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_1i1opi_1o")
       .Name( builder.GenerateNodeName("phony_1i1opi_1o").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
           {"dx", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
           {
               "dt",
               ge::es::CompliantNodeBuilder::kEsAttrOptional,
@@ -1116,16 +1134,20 @@ Esphony_1i_2oOutput Esphony_1i_2o(EsCTensorHolder *x) {
   auto &builder = *owner_builder;
   auto ge_graph = builder.GetGraph();
 
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_1i_2o")
       .Name( builder.GenerateNodeName("phony_1i_2o").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"y1", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
           {"y2", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
       })
       .Build();
 
@@ -1423,16 +1445,20 @@ Esphony_1i_1o1dyoOutput Esphony_1i_1o1dyo(EsCTensorHolder *x, int64_t dy_num) {
   auto &builder = *owner_builder;
   auto ge_graph = builder.GetGraph();
 
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_1i_1o1dyo")
       .Name( builder.GenerateNodeName("phony_1i_1o1dyo").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
           {"dy", ge::es::CompliantNodeBuilder::kEsIrOutputDynamic, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
       })
       .InstanceDynamicOutputNum("dy", static_cast<int32_t>(dy_num))
       .Build();
@@ -1622,17 +1648,21 @@ Esphony_1i_2o1dyoOutput Esphony_1i_2o1dyo(EsCTensorHolder *x, int64_t dy_num) {
   auto &builder = *owner_builder;
   auto ge_graph = builder.GetGraph();
 
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_1i_2o1dyo")
       .Name( builder.GenerateNodeName("phony_1i_2o1dyo").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"y1", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
           {"y2", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
           {"dy", ge::es::CompliantNodeBuilder::kEsIrOutputDynamic, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
       })
       .InstanceDynamicOutputNum("dy", static_cast<int32_t>(dy_num))
       .Build();
@@ -1989,13 +2019,17 @@ Esphony_1i1dyi_2o2dyo1oOutput Esphony_1i1dyi_2o2dyo1o(EsCTensorHolder *x, EsCTen
 
   auto value_stored = builder.AddResource(std::unique_ptr<ge::Tensor>(static_cast<ge::Tensor *>(static_cast<void *>(value))));
   ES_ASSERT_NOTNULL(value_stored);
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_1i1dyi_2o2dyo1o")
       .Name( builder.GenerateNodeName("phony_1i1dyi_2o2dyo1o").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
           {"dx", ge::es::CompliantNodeBuilder::kEsIrInputDynamic, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"y1", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
           {"y2", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
           {"dy1", ge::es::CompliantNodeBuilder::kEsIrOutputDynamic, ""},
@@ -2003,7 +2037,7 @@ Esphony_1i1dyi_2o2dyo1oOutput Esphony_1i1dyi_2o2dyo1o(EsCTensorHolder *x, EsCTen
           {"y3", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
           {"dy3", ge::es::CompliantNodeBuilder::kEsIrOutputDynamic, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
           {
               "index",
               ge::es::CompliantNodeBuilder::kEsAttrOptional,
@@ -2238,13 +2272,17 @@ EsCTensorHolder *Esphony_multi_attr(EsCGraphBuilder *owner_graph_builder, const 
   auto &builder = *owner_graph_builder;
   auto ge_graph = builder.GetGraph();
 
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_multi_attr")
       .Name( builder.GenerateNodeName("phony_multi_attr").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
           {
               "li",
               ge::es::CompliantNodeBuilder::kEsAttrOptional,
@@ -2448,15 +2486,19 @@ EsCTensorHolder *Esphony_req_attrs(EsCTensorHolder *x, C_DataType req_data_type,
 
   auto req_tensor_stored = builder.AddResource(std::unique_ptr<ge::Tensor>(static_cast<ge::Tensor *>(static_cast<void *>(req_tensor))));
   ES_ASSERT_NOTNULL(req_tensor_stored);
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_req_attrs")
       .Name( builder.GenerateNodeName("phony_req_attrs").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
           {
               "req_data_type",
               ge::es::CompliantNodeBuilder::kEsAttrRequired,
@@ -2659,15 +2701,19 @@ EsCTensorHolder *Esphony_opt_attrs(EsCTensorHolder *x, C_DataType opt_data_type,
 
   auto opt_tensor_stored = builder.AddResource(std::unique_ptr<ge::Tensor>(static_cast<ge::Tensor *>(static_cast<void *>(opt_tensor))));
   ES_ASSERT_NOTNULL(opt_tensor_stored);
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_opt_attrs")
       .Name( builder.GenerateNodeName("phony_opt_attrs").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
           {
               "opt_data_type",
               ge::es::CompliantNodeBuilder::kEsAttrOptional,
@@ -3305,15 +3351,19 @@ EsWhileOutput EsWhile(EsCTensorHolder **input, int64_t input_num, int64_t output
   ES_ASSERT_TRUE(net_output_num_of_body == 1);
   auto body_ptr = builder.AddResource(std::unique_ptr<ge::Graph>(input_subgraph));
 
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("While")
       .Name( builder.GenerateNodeName("While").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"input", ge::es::CompliantNodeBuilder::kEsIrInputDynamic, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"output", ge::es::CompliantNodeBuilder::kEsIrOutputDynamic, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
           {
               "parallel_iterations",
               ge::es::CompliantNodeBuilder::kEsAttrOptional,
@@ -3576,16 +3626,20 @@ Esphony_mix_subgraphsOutput Esphony_mix_subgraphs(EsCTensorHolder *opt_input, Es
     dynamic_branches.emplace_back(*builder.AddResource(std::unique_ptr<ge::Graph>(input_subgraph)));
   }
 
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_mix_subgraphs")
       .Name( builder.GenerateNodeName("phony_mix_subgraphs").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"opt_input", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
           {"input", ge::es::CompliantNodeBuilder::kEsIrInputDynamic, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"output", ge::es::CompliantNodeBuilder::kEsIrOutputDynamic, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
       })
       .InstanceDynamicInputNum("input", static_cast<int32_t>(input_num))
       .InstanceDynamicOutputNum("output", static_cast<int32_t>(output_num))
@@ -3691,6 +3745,255 @@ inline std::vector<EsTensorHolder> phony_mix_subgraphs(const EsTensorLike &opt_i
   EXPECT_EQ(Normalize(cpp_content.str()), Normalize(expected_cpp_content)) << "Generated C++ header content does not "
                                                                               "match "
                                                                               "expected content";
+}
+
+// 测试含 C++/Python 关键字的算子
+TEST_F(GenImplLLT, phony_keyword_OpGeneration) {
+  // 根据stub_geir_ops.cc中的定义，phony_keyword应该有以下特征：
+  // REG_OP(phony_keyword)
+  //     .INPUT(for, TensorType::ALL())
+  //     .DYNAMIC_INPUT(case, TensorType::ALL())
+  //     .OUTPUT(break, TensorType::ALL())
+  //     .DYNAMIC_OUTPUT(if, TensorType::ALL())
+  //     .GRAPH(or)
+  //     .ATTR(not, Int, 0)
+  //     .OP_END_FACTORY_REG(phony_keyword);
+
+  std::string expected_header_content = R"(
+/* Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ * ===================================================================================================================*/
+
+/*********************************************************************************************************************
+ This file is GENERATED by bin/gen_esb, do not edit it manually
+*********************************************************************************************************************/
+
+#ifndef AIR_CXX_COMPILER_GRAPH_EAGER_STYLE_GRAPH_BUILDER_OP_phony_keyword_H_
+#define AIR_CXX_COMPILER_GRAPH_EAGER_STYLE_GRAPH_BUILDER_OP_phony_keyword_H_
+#include "esb_funcs.h"
+#include <stdint.h>
+#include "graph/types.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+  EsCTensorHolder *out_break;
+  EsCTensorHolder **out_if;
+  int64_t out_if_num;
+} Esphony_keywordOutput;
+/**
+ * @note lifecycles of following subgraph inputs will be transferred to the EsCGraphBuilder:
+ *   subgraph_or
+ * @note user needs to provide following inputs for dynamic output numbers:
+ *   out_if_num: dynamic output number of if
+ */
+Esphony_keywordOutput Esphony_keyword(EsCTensorHolder *in_for, EsCTensorHolder **in_case, int64_t in_case_num, int64_t out_if_num, EsCGraph *subgraph_or, int64_t attr_not);
+#ifdef __cplusplus
+}
+#endif
+#endif
+
+)";
+
+  std::ifstream read_header(test_output_dir_ + "es_phony_keyword_c.h");
+  std::stringstream header_content;
+  header_content << read_header.rdbuf();
+  read_header.close();
+
+  EXPECT_EQ(Normalize(header_content.str()), Normalize(expected_header_content))
+      << "Generated header content does not match expected content";
+}
+
+TEST_F(GenImplLLT, phony_keyword_OpCppGeneration) {
+  std::string expected_cc_content = R"(
+/* Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ * ===================================================================================================================*/
+
+/*********************************************************************************************************************
+ This file is GENERATED by bin/gen_esb, do not edit it manually
+*********************************************************************************************************************/
+
+#include "es_phony_keyword_c.h"
+#include "es_c_graph_builder.h"
+#include "compliant_node_builder.h"
+#include "utils/extern_math_util.h"
+#include "es_log.h"
+#include "es_tensor_like.h"
+#include <algorithm>
+#include <vector>
+#include <functional>
+#include <cmath>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+Esphony_keywordOutput Esphony_keyword(EsCTensorHolder *in_for, EsCTensorHolder **in_case, int64_t in_case_num, int64_t out_if_num, EsCGraph *subgraph_or, int64_t attr_not) {
+  ES_ASSERT_NOTNULL(in_for);
+  ES_ASSERT_TRUE(ge::IntegerChecker<int32_t>::Compat(in_case_num));
+  auto *owner_builder = ge::es::ResolveBuilder(in_for, std::vector<EsCTensorHolder *>(in_case, in_case + in_case_num));
+  ES_ASSERT_NOTNULL(owner_builder, "Failed to resolve owner builder: please ensure at least one input tensor or an explicit owner_graph_builder is provided when supported.");
+  auto &builder = *owner_builder;
+  auto ge_graph = builder.GetGraph();
+
+  ge::Graph* input_subgraph;
+  input_subgraph = static_cast<ge::Graph *>(static_cast<void *>(subgraph_or));
+  auto subgraph_or_node_type = ge::AscendString();
+  int net_output_num_of_subgraph_or = 0;
+  std::unordered_set<int64_t> subgraph_or_data_indexes;
+  subgraph_or_data_indexes.reserve(in_case_num);
+  for (auto &sub_graph_node : input_subgraph->GetDirectNode()) {
+    ES_ASSERT_GRAPH_SUCCESS(sub_graph_node.GetType(subgraph_or_node_type));
+    if (subgraph_or_node_type != "Data") {
+      if (subgraph_or_node_type == "NetOutput") {
+        ES_ASSERT_TRUE(net_output_num_of_subgraph_or <= 1);
+        net_output_num_of_subgraph_or++;
+        ES_ASSERT_TRUE(ge::IntegerChecker<int32_t>::Compat(out_if_num));
+        auto subgraph_output_cnt = sub_graph_node.GetInputsSize();
+          ES_ASSERT_TRUE(static_cast<int64_t>(subgraph_output_cnt)  == out_if_num);
+      }
+      continue;
+    }
+    int64_t index_value;
+    ES_ASSERT_GRAPH_SUCCESS(sub_graph_node.GetAttr("index", index_value));
+    ES_ASSERT_TRUE(subgraph_or_data_indexes.insert(index_value).second);
+    ES_ASSERT_TRUE(index_value < in_case_num);
+  }
+  ES_ASSERT_TRUE(net_output_num_of_subgraph_or == 1);
+  auto subgraph_or_ptr = builder.AddResource(std::unique_ptr<ge::Graph>(input_subgraph));
+
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
+  auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_keyword")
+      .Name( builder.GenerateNodeName("phony_keyword").GetString())
+      .IrDefInputs({
+          {"for", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+          {"case", ge::es::CompliantNodeBuilder::kEsIrInputDynamic, ""},
+      })
+      .IrDefOutputs({
+          {"break", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
+          {"if", ge::es::CompliantNodeBuilder::kEsIrOutputDynamic, ""},
+      })
+      .IrDefAttrs({
+          {
+              "not",
+              ge::es::CompliantNodeBuilder::kEsAttrOptional,
+              "Int",
+              ge::es::CreateFromIfNotEqual(attr_not, static_cast<int64_t>(0))
+          },
+      })
+      .InstanceDynamicInputNum("case", static_cast<int32_t>(in_case_num))
+      .InstanceDynamicOutputNum("if", static_cast<int32_t>(out_if_num))
+      .Build();
+
+  ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, in_for->GetProducer(), in_for->GetOutIndex(), node, 0));
+  if ((in_case != nullptr) && (in_case_num > 0)) {
+    for (int64_t i = 0; i < in_case_num; ++i) {
+      auto one_case = in_case[i];
+      ES_ASSERT_NOTNULL(one_case);
+      ES_ASSERT_GRAPH_SUCCESS(ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, one_case->GetProducer(), one_case->GetOutIndex(), node, 1 + i));
+    }
+  }
+
+  node.SetSubgraph("subgraph_or", *subgraph_or_ptr);
+
+  auto out_if_holders = builder.CreateDynamicTensorHolderFromNode(node, 1, out_if_num);
+  return Esphony_keywordOutput{
+      builder.GetTensorHolderFromNode(node, 0),
+      out_if_holders->data(),
+      static_cast<int64_t>(out_if_holders->size()),
+  };
+}
+#ifdef __cplusplus
+}
+#endif
+
+)";
+
+  std::ifstream read_cc(test_output_dir_ + "es_phony_keyword.cpp");
+  std::stringstream cc_content;
+  cc_content << read_cc.rdbuf();
+  read_cc.close();
+
+  EXPECT_EQ(Normalize(cc_content.str()), Normalize(expected_cc_content))
+      << "Generated source content does not match expected content";
+}
+
+TEST_F(GenImplLLT, phony_keyword_OpCppHeaderGeneration) {
+  std::string expected_cpp_content = R"(
+/* Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ * ===================================================================================================================*/
+
+/*********************************************************************************************************************
+ This file is GENERATED by bin/gen_esb, do not edit it manually
+*********************************************************************************************************************/
+
+#ifndef AIR_CXX_COMPILER_GRAPH_EAGER_STYLE_GRAPH_BUILDER_OP_phony_keyword_CPP_H_
+#define AIR_CXX_COMPILER_GRAPH_EAGER_STYLE_GRAPH_BUILDER_OP_phony_keyword_CPP_H_
+#include <utility>
+#include "es_tensor_holder.h"
+#include "es_graph_builder.h"
+#include "es_tensor_like.h"
+#include "es_log.h"
+#include <iostream>
+#include "es_phony_keyword_c.h"
+namespace ge {
+namespace es {
+
+struct phony_keywordOutput {
+  EsTensorHolder out_break;
+  std::vector<EsTensorHolder> out_if;
+};
+/**
+ * @note lifecycles of following subgraph inputs will be transferred to the EsCGraphBuilder:
+ *   subgraph_or
+ * @note user needs to provide following inputs for dynamic output numbers:
+ *   out_if_num: dynamic output number of if
+ */
+inline phony_keywordOutput phony_keyword(const EsTensorLike & in_for, const std::vector<EsTensorHolder> & in_case, int64_t out_if_num, std::unique_ptr<ge::Graph> subgraph_or, int64_t attr_not=0) {
+  auto *owner_graph_builder = ResolveBuilder(in_for, in_case);
+  ES_ASSERT_NOTNULL(owner_graph_builder, "Failed to resolve owner builder: please ensure at least one input tensor or an explicit owner_builder is provided when supported.");
+  auto esb_in_case = TensorsToEsCTensorHolders(in_case);
+  auto out = Esphony_keyword(in_for.ToTensorHolder(owner_graph_builder).GetCTensorHolder(), esb_in_case.data(), static_cast<int64_t>(esb_in_case.size()), out_if_num, static_cast<EsCGraph *>(static_cast<void *>(subgraph_or.release())), attr_not);
+  std::vector<EsTensorHolder> out_if_dynamic_outs;
+  out_if_dynamic_outs.reserve(out.out_if_num);
+  for (int64_t dyn_idx = 0; dyn_idx < out.out_if_num; ++dyn_idx) {
+    out_if_dynamic_outs.emplace_back(out.out_if[dyn_idx]);
+  }
+  return {out.out_break, out_if_dynamic_outs};
+}
+}  // namespace es
+}  // namespace ge
+#endif
+
+)";
+
+  std::ifstream read_cpp(test_output_dir_ + "es_phony_keyword.h");
+  std::stringstream cpp_content;
+  cpp_content << read_cpp.rdbuf();
+  read_cpp.close();
+
+  EXPECT_EQ(Normalize(cpp_content.str()), Normalize(expected_cpp_content))
+      << "Generated C++ header content does not match expected content";
 }
 
 // 测试含同名输出输出与属性的算子
@@ -3803,17 +4106,21 @@ Esphony_dup_nameOutput Esphony_dup_name(EsCTensorHolder *x, EsCTensorHolder **dx
 
   auto value_stored = builder.AddResource(std::unique_ptr<ge::Tensor>(static_cast<ge::Tensor *>(static_cast<void *>(value))));
   ES_ASSERT_NOTNULL(value_stored);
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_dup_name")
       .Name( builder.GenerateNodeName("phony_dup_name").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
           {"dx", ge::es::CompliantNodeBuilder::kEsIrInputDynamic, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"x", ge::es::CompliantNodeBuilder::kEsIrOutputDynamic, ""},
           {"dx", ge::es::CompliantNodeBuilder::kEsIrOutputDynamic, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
           {
               "index",
               ge::es::CompliantNodeBuilder::kEsAttrOptional,
@@ -4039,17 +4346,21 @@ EsCTensorHolder *Esphony_3opi_1o(EsCTensorHolder *x1, EsCTensorHolder *x2, EsCTe
   auto &builder = *owner_builder;
   auto ge_graph = builder.GetGraph();
 
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_3opi_1o")
       .Name( builder.GenerateNodeName("phony_3opi_1o").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x1", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
           {"x2", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
           {"x3", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
       })
       .Build();
 
@@ -4225,15 +4536,19 @@ EsCTensorHolder *Esphony_1opi_1o(EsCTensorHolder *x1, EsCGraphBuilder *owner_gra
   auto &builder = *owner_builder;
   auto ge_graph = builder.GetGraph();
 
+  // NOTE: IrDefInputs/IrDefOutputs/IrDefAttrs are not ABI-safe across different compilers.
+  // The V2 ABI-safe interfaces (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) exist but are
+  // not used here due to backward compatibility requirements with older GE versions.
+  // This will be replaced with V2 interfaces after the compatibility period ends.
   auto node = ge::es::CompliantNodeBuilder(ge_graph).OpType("phony_1opi_1o")
       .Name( builder.GenerateNodeName("phony_1opi_1o").GetString())
-      .IrDefInputsV2({
+      .IrDefInputs({
           {"x1", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
       })
-      .IrDefOutputsV2({
+      .IrDefOutputs({
           {"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""},
       })
-      .IrDefAttrsV2({
+      .IrDefAttrs({
           {
               "flag",
               ge::es::CompliantNodeBuilder::kEsAttrRequired,

@@ -19,7 +19,7 @@
 #include "common/dynamic_aipp.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "framework/common/ge_types.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "framework/runtime/rt_session.h"
 #include "graph/tensor.h"
 #include "graph/ge_tensor.h"
@@ -190,6 +190,10 @@ class GE_FUNC_VISIBILITY GeExecutor {
   Status GetModelAttr(const uint32_t model_id, std::vector<std::string> &dynamic_output_shape_info);
 
   Status GetAippType(const uint32_t model_id, const uint32_t index, InputAippType &type, size_t &aipp_index);
+
+  Status SetModelStreamPriority(const uint32_t model_id, const uint32_t priority);
+
+  Status GetModelStreamPriority(const uint32_t model_id, uint32_t &priority);
 
   Status CommandHandle(const Command &command) const;
 

@@ -10,19 +10,10 @@
 cmake_minimum_required(VERSION 3.16)
 project(udf)
 
-if(NOT DEFINED TOP_DIR)
-    set(TOP_DIR ${CMAKE_SOURCE_DIR})
-    message(STATUS "TOP_DIR is not exists, set it to ${CMAKE_SOURCE_DIR}.")
-endif()
-
 if (TARGET udf_executor)
     message(STATUS "Target udf_executor already exists, not use udf_executor in ge.")
     return()
 endif ()
-
-if (PRODUCT_SIDE STREQUAL "device")
-    include(cmake/device/seccomp.cmake)
-endif()
 
 add_subdirectory(reader_writer)
 add_subdirectory(flow_func)
@@ -98,6 +89,7 @@ target_link_libraries(udf_static PRIVATE
         $<BUILD_INTERFACE:mmpa_headers>
         $<BUILD_INTERFACE:air_headers>
         $<BUILD_INTERFACE:ascend_hal_headers>
+        $<BUILD_INTERFACE:metadef_headers>
         PUBLIC c_sec ascend_protobuf_static
         $<IF:$<STREQUAL:${PRODUCT_SIDE},device>,alog,unified_dlog>
         reader_writer
@@ -140,10 +132,10 @@ target_link_libraries(udf_executor PRIVATE
     mmpa
     ascend_hal_stub
     $<$<STREQUAL:${PRODUCT_SIDE},device>:stackcore>
-    udf_dump
     -Wl,--whole-archive
     udf_static
     -Wl,--no-whole-archive
+    udf_dump
     -ldl
     $<$<STREQUAL:${PRODUCT_SIDE},device>:seccomp_stub>
 )

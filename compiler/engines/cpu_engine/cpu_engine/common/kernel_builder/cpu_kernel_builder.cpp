@@ -9,7 +9,7 @@
  */
 
 #include "cpu_kernel_builder.h"
-#include <runtime/rt.h>
+#include "acl/acl_rt.h"
 #include "fwk_adpt_struct.h"
 #include "aicpu_task_struct.h"
 #include "util/constant.h"
@@ -27,7 +27,7 @@
 #include "proto/aicpu/cpu_tensor_shape.pb.h"
 #include "cpu_engine_util.h"
 #include "common/sgt_slice_type.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 
 namespace {
 const std::string kDefaultKernelSo = "libcpu_kernels.so";
@@ -421,17 +421,38 @@ ge::Status CpuKernelBuilder::MakeAicpuKernelExtInfo(
   return ge::SUCCESS;
 }
 
+ge::Status UpdateParamLengthByCustomizedAttr(const ge::OpDescPtr &op_desc_ptr, const ge::Buffer &bytes,
+                                             const bool has_customized_attr, uint32_t &param_length) {
+  if (!has_customized_attr) {
+    return ge::SUCCESS;
+  }
+
+  CHECK_UINT32_ADD_OVERFLOW(
+      param_length, sizeof(uint32_t), ErrorCode::DATA_OVERFLOW,
+      "Overflow when param total bytes[%u] add 4bytes, op[%s]", param_length, op_desc_ptr->GetName().c_str())
+  param_length += sizeof(uint32_t);
+  // Customized attr length must be less than UINT32_MAX, no need to check overflow
+  uint32_t customized_attr_len = static_cast<uint32_t>(bytes.GetSize());
+  CHECK_UINT32_ADD_OVERFLOW(
+      param_length, customized_attr_len, ErrorCode::DATA_OVERFLOW,
+      "Overflow when calculate total bytes of task param[%u] and custom "
+      "attr[%u], op[%s]",
+      param_length, customized_attr_len, op_desc_ptr->GetName().c_str())
+  param_length += customized_attr_len;
+  return ge::SUCCESS;
+}
+
 ge::Status BuildArgs(const ge::Node &node, std::string &task_args,
-                     uint32_t &args_len, const uint32_t index,
-                     FftsPlusInfo &ffts_info) {
+                     uint32_t &args_len, const uint32_t index, FftsPlusInfo &ffts_info) {
   const ge::OpDescPtr op_desc_ptr = node.GetOpDesc();
   // param_length: AicpuParamHead.len + io_addrs_size + customizedAttr.len
   uint32_t param_length = static_cast<uint32_t>(sizeof(AicpuParamHead));
-  size_t input_size = op_desc_ptr->GetInputsSize();
+  bool optional_input_placeholder = false;
+  (void)ge::AttrUtils::GetBool(op_desc_ptr, kOptionalInputPlaceholder, optional_input_placeholder);
+  size_t input_size = optional_input_placeholder ? op_desc_ptr->GetAllInputsSize() : op_desc_ptr->GetInputsSize();
   size_t output_size = op_desc_ptr->GetOutputsSize();
   // get input and output total number, no need to check overflow
-  uint32_t io_addrs_num = static_cast<uint32_t>(input_size +
-                                                output_size);
+  uint32_t io_addrs_num = static_cast<uint32_t>(input_size + output_size);
   // get input and output addrs size, no need to check overflow
   uint32_t io_addrs_size =
       io_addrs_num * static_cast<uint32_t>(sizeof(uint64_t));
@@ -446,38 +467,22 @@ ge::Status BuildArgs(const ge::Node &node, std::string &task_args,
   bool has_customized_attr =
       ge::AttrUtils::GetZeroCopyBytes(op_desc_ptr, k_name, bytes);
   // When it's aicpu customized ops, get customized attr
-  if (has_customized_attr) {
-    CHECK_UINT32_ADD_OVERFLOW(
-        param_length, sizeof(uint32_t), ErrorCode::DATA_OVERFLOW,
-        "Overflow when param total bytes[%u] add 4bytes, op[%s]", param_length,
-        op_desc_ptr->GetName().c_str())
-    param_length += sizeof(uint32_t);
-    // Customized attr length must be less than UINT32_MAX, no need to check
-    // overflow
-    uint32_t customized_attr_len = static_cast<uint32_t>(bytes.GetSize());
-    CHECK_UINT32_ADD_OVERFLOW(
-        param_length, customized_attr_len, ErrorCode::DATA_OVERFLOW,
-        "Overflow when calculate total bytes of task param[%u] and custom "
-        "attr[%u], op[%s]",
-        param_length, customized_attr_len, op_desc_ptr->GetName().c_str())
-    param_length += customized_attr_len;
-  }
+  AICPU_CHECK_RES(UpdateParamLengthByCustomizedAttr(op_desc_ptr, bytes, has_customized_attr, param_length))
 
   uint64_t ext_info_addrs = 0ul;
   // Create task_args: AicpuParamHead + ioAddrs + customizedAttr
-  AicpuParamHead param_head = {param_length, io_addrs_num, ffts_info.ext_len,
-                               ext_info_addrs};
-  task_args.append(reinterpret_cast<const char *>(&param_head),
-                   sizeof(AicpuParamHead));
+  AicpuParamHead param_head = {param_length, io_addrs_num, ffts_info.ext_len, ext_info_addrs};
+  task_args.append(reinterpret_cast<const char *>(&param_head), sizeof(AicpuParamHead));
   bool auto_thread_flag = ffts_info.auto_static_split;
   for (uint32_t i = 0; i < input_size; i++) {
-    const uint64_t offset =
-        auto_thread_flag ? ffts_info.input_addr_offset[i] * index : 0UL;
+    const uint64_t offset = auto_thread_flag ? ffts_info.input_addr_offset[i] * index : 0UL;
+    AICPUE_LOGI("Op[%s], input[%zu] offset[%lu], auto_thread_flag[%d], input_addr_offset_size[%zu]",
+      op_desc_ptr->GetName().c_str(), i, offset,
+      static_cast<int32_t>(auto_thread_flag), ffts_info.input_addr_offset.size());
     task_args.append(reinterpret_cast<const char *>(&offset), sizeof(uint64_t));
   }
   for (uint32_t i = 0; i < output_size; i++) {
-    const uint64_t offset =
-        auto_thread_flag ? ffts_info.output_addr_offset[i] * index : 0UL;
+    const uint64_t offset = auto_thread_flag ? ffts_info.output_addr_offset[i] * index : 0UL;
     task_args.append(reinterpret_cast<const char *>(&offset), sizeof(uint64_t));
   }
 
@@ -488,10 +493,8 @@ ge::Status BuildArgs(const ge::Node &node, std::string &task_args,
     AICPU_CHECK_NOTNULL(node_def)
     size_t customized_attr_len = bytes.GetSize();
     uint32_t node_def_len = static_cast<uint32_t>(customized_attr_len);
-    task_args.append(reinterpret_cast<const char *>(&node_def_len),
-                     sizeof(uint32_t));
-    task_args.append(reinterpret_cast<const char *>(node_def),
-                     customized_attr_len);
+    task_args.append(reinterpret_cast<const char *>(&node_def_len), sizeof(uint32_t));
+    task_args.append(reinterpret_cast<const char *>(node_def), customized_attr_len);
   }
   args_len = param_length;
   return ge::SUCCESS;
@@ -835,22 +838,26 @@ bool CpuKernelBuilder::IsSupportBlockDim(const ge::OpDescPtr &op_desc_ptr) const
 uint32_t CpuKernelBuilder::CalcBlockDimByShapeSize(const int64_t total) const
 {
   // get aicpucount and calc blockDim
-  uint32_t ai_cpu_cnt;
-  auto ret = rtGetAiCpuCount(&ai_cpu_cnt);
-  AICPUE_LOGD("Call rtGetAiCpuCount get ai_cpu_cnt[%u].", ai_cpu_cnt);
-  if (ret != 0) {
-    AICPUE_LOGW("Call rtGetAiCpuCount get ai_cpu_cnt failed.");
+  int64_t ai_cpu_cnt = 1;
+  int32_t device_id = 0;
+  aclError ret = aclrtGetDevice(&device_id);
+  if (ret == ACL_SUCCESS) {
+    ret = aclrtGetDeviceInfo(static_cast<uint32_t>(device_id), ACL_DEV_ATTR_AICPU_CORE_NUM, &ai_cpu_cnt);
+  }
+  AICPUE_LOGD("Call aclrtGetDeviceInfo get ai_cpu_cnt[%ld].", ai_cpu_cnt);
+  if (ret != ACL_SUCCESS) {
+    AICPUE_LOGW("Call aclrtGetDeviceInfo get ai_cpu_cnt failed.");
     return kDefaultAicpuBlockDim;
   }
 
-  const int64_t max_shard_num = static_cast<int64_t>(ai_cpu_cnt) * 2;
-  int64_t per_unit_size = total / std::min(std::max(1L, static_cast<int64_t>(ai_cpu_cnt)), total);
+  const int64_t max_shard_num = ai_cpu_cnt * 2;
+  int64_t per_unit_size = total / std::min(std::max(1L, ai_cpu_cnt), total);
   int64_t block_size = std::max(int64_t{1}, std::min(total, per_unit_size));
   int64_t shard_num = CeilDivisor(total, block_size);
   shard_num = std::min(max_shard_num, shard_num);
   block_size = CeilDivisor(total, shard_num);
   uint32_t block_dim = CeilDivisor(total, block_size);
-  AICPUE_LOGD("GetOpBlockDim total[%ld], ai_cpu_cnt[%u], blockSize[%ld], blockDim[%u]",
+  AICPUE_LOGD("GetOpBlockDim total[%ld], ai_cpu_cnt[%ld], blockSize[%ld], blockDim[%u]",
               total, ai_cpu_cnt, block_size, block_dim);
   return block_dim;
 }

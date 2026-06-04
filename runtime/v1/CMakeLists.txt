@@ -92,6 +92,7 @@ set(DAVINCI_SRC_LIST
     graph/load/model_manager/task_info/rts/memcpy_async_task_info.cc
     graph/load/model_manager/task_info/ge/profiler_trace_task_info.cc
     graph/load/model_manager/task_info/ge/custom_task_info.cc
+    graph/load/model_manager/task_info/ge/sink_op_args_handler.cc
     graph/load/model_manager/task_info/rts/stream_active_task_info.cc
     graph/load/model_manager/task_info/rts/stream_switch_task_info.cc
     graph/load/model_manager/task_info/task_info.cc
@@ -358,8 +359,6 @@ target_compile_definitions(davinci_executor PRIVATE
 
 target_include_directories(davinci_executor PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${ASCEND_INSTALL_PATH}/pkg_inc
-    ${ASCEND_INSTALL_PATH}/include/hccl
     ${AIR_CODE_DIR}
     ${AIR_CODE_DIR}/base
     ${AIR_CODE_DIR}/compiler
@@ -598,10 +597,11 @@ target_link_libraries(hybrid_executor_stub PRIVATE
     mmpa_headers
     runtime_headers
     metadef_headers
+    error_manager_headers
     $<$<TARGET_EXISTS:cce_headers>:cce_headers>
     $<$<TARGET_EXISTS:aicpu_headers>:aicpu_headers>
     c_sec_headers
-    ascend_protobuf_shared_headers
+    ascend_protobuf
     $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
     -ldl
   PUBLIC

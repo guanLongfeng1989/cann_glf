@@ -36,9 +36,7 @@ public:
     device_id_ = device_id;
   }
   static void SetErrorResultApiName(const std::string &stub_api_name);
-  static void SetInstance(const std::shared_ptr<AclRuntimeStub> &instance) {
-    instance_ = instance;
-  }
+  static void SetInstance(const std::shared_ptr<AclRuntimeStub> &instance);
 
   static void Install(AclRuntimeStub*);
   static void UnInstall(AclRuntimeStub*);
@@ -121,6 +119,7 @@ public:
                                     aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexex, size_t numAttrs, size_t *failIndex);
   virtual aclError aclrtCheckArchCompatibility(const char *socVersion, int32_t *canCompatible);
   virtual aclError aclrtSetStreamFailureMode(aclrtStream stream, uint64_t mode);
+  virtual aclError aclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr attr, aclrtStreamAttrValue *value);
   virtual aclError aclrtActiveStream(aclrtStream activeStream, aclrtStream stream);
   virtual aclError aclrtCtxGetCurrentDefaultStream(aclrtStream *stream);
   virtual aclError aclrtDestroyLabel(aclrtLabel label);
@@ -188,6 +187,10 @@ public:
   virtual aclError aclrtProfTrace(void *userdata, int32_t length, aclrtStream stream);
   virtual aclError aclrtCreateNotify(aclrtNotify *notify, uint64_t flag);
   virtual aclError aclrtDestroyNotify(aclrtNotify notify);
+
+  virtual aclError aclrtValueWait(void* devAddr, uint64_t value, uint32_t flag, aclrtStream stream);
+
+  virtual aclError aclrtValueWrite(void* devAddr, uint64_t value, uint32_t flag, aclrtStream stream);
 
  private:
   static std::mutex mutex_;

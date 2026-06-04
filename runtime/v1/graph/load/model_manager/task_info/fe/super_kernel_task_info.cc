@@ -14,7 +14,7 @@
 #include "common/checker.h"
 #include "aicpu_task_struct.h"
 #include "common/tbe_handle_store/tbe_handle_store.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "graph/load/model_manager/memory_app_type_classifier.h"
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/load/model_manager/model_utils.h"
@@ -993,7 +993,7 @@ Status SuperKernelV2TaskInfo::InitKernel(const domi::TaskDef &task_def, const Pi
 
 void SuperKernelV2TaskInfo::UpdateTaskId() {
   if (davinci_model_ != nullptr) {
-    GE_CHK_RT_EXEC(rtsGetThreadLastTaskId(&task_id_), return);
+    GE_CHK_RT_EXEC(aclrtGetThreadLastTaskId(&task_id_), return);
     GE_CHK_RT_EXEC(aclrtStreamGetId(stream_, reinterpret_cast<int32_t*>(&stream_id_)), return);
     GELOGD("UpdateTaskId:UpdateTaskId [%u], stream id [%u]:", task_id_, stream_id_);
   }

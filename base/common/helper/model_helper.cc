@@ -43,7 +43,7 @@
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "register/core_num_utils.h"
 #include "acl/acl_rt.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "graph/compute_graph.h"
 #include "graph/node.h"
 #include <set>
@@ -697,7 +697,7 @@ Status ModelHelper::SaveRootModelPartitionsForOmModel(std::shared_ptr<OmFileSave
   return SUCCESS;
 }
 
-Status ModelHelper::SetModelAttributes(const GeModelPtr &ge_model) {
+Status ModelHelper::SetModelAttributes(const GeModelPtr &ge_model) const {
   GE_CHK_BOOL_EXEC(ge::AttrUtils::SetStr(*(ge_model.get()), ATTR_MODEL_ATC_CMDLINE,
                    domi::GetContext().atc_cmdline),
                    GELOGE(FAILED, "SetStr for atc_cmdline failed.");
@@ -795,7 +795,7 @@ Status ModelHelper::SaveRootModelLoop(std::shared_ptr<OmFileSaveHelper> &om_file
                                       const std::map<std::string, GeModelPtr> &name_to_ge_model,
                                       std::vector<ge::Buffer> &model_buffers,
                                       std::vector<ge::Buffer> &task_buffers,
-                                      size_t &cur_index) {
+                                      size_t &cur_index) const {
   for (; cur_index < model_names.size(); ++cur_index) {
     const auto model_name = model_names[cur_index];
     GELOGD("cur model %s index is %zu", model_name.c_str(), cur_index);
@@ -809,7 +809,7 @@ Status ModelHelper::SaveRootModelLoop(std::shared_ptr<OmFileSaveHelper> &om_file
 
 Status ModelHelper::InitFirstGeModel(const GeRootModelPtr &ge_root_model,
                                      const std::map<std::string, GeModelPtr> &name_to_ge_model,
-                                     GeModelPtr &first_ge_model) {
+                                     GeModelPtr &first_ge_model) const {
   const auto &first_model_it = name_to_ge_model.find(ge_root_model->GetRootGraph()->GetName());
   if (first_model_it == name_to_ge_model.end()) {
     first_ge_model = MakeShared<GeModel>();
@@ -1235,7 +1235,7 @@ Status ModelHelper::LoadRootModel(const ge::ModelData &model_data) {
   // check file header
   GE_ASSERT_TRUE(file_header_->modeltype != static_cast<uint8_t>(MODEL_TYPE_BUNDLE_MODEL),
                  "The bundle model does not support loading through non-bundle interfaces.");
-  // model verison 1.0 file header does not have model_num member
+  // model version 1.0 file header does not have model_num member
   is_unknown_shape_model_ = ModelParserBase::IsDynamicModel(*file_header_);
   GELOGD("Cur om model is ge root model or no %d, model version %u, model num: %u.",
          static_cast<int32_t>(is_unknown_shape_model_), file_header_->version, file_header_->model_num);
@@ -1677,12 +1677,11 @@ Status ModelHelper::InitRuntimePlatform() {
   GE_ASSERT_TRUE(fe::PlatformInfoManager::GeInstance().InitRuntimePlatformInfos(std::string(soc_version)) == 0U,
       "[Init][PlatformInfo]init runtime platform info failed, SocVersion = %s", soc_version);
 
-  uint32_t aicore_num = 0U;
-  GE_ASSERT_RT_OK(rtGetAiCoreCount(&aicore_num));
+  int64_t aicore_num = 0;
+  GE_ASSERT_RT_OK(aclrtGetDeviceInfo(static_cast<uint32_t>(device_id), ACL_DEV_ATTR_AICORE_CORE_NUM, &aicore_num));
   int64_t vec_core_num = 0U;
   // some chips has no vector core
-  GE_ASSERT_RT_OK(rtGetDeviceInfo(static_cast<uint32_t>(device_id),
-                                  kModuleTypeVectorCore, kInfoTypeCoreNum, &vec_core_num));
+  GE_ASSERT_RT_OK(aclrtGetDeviceInfo(static_cast<uint32_t>(device_id), ACL_DEV_ATTR_VECTOR_CORE_NUM, &vec_core_num));
 
   fe::PlatFormInfos platform_infos;
   GE_ASSERT_TRUE(
@@ -1806,7 +1805,7 @@ Status ModelHelper::UpdatePlatfromInfoWithRuntime(const int32_t device_id, const
     return SUCCESS;
   }
   int64_t aic_core_cnt = 0;
-  if (rtGetDeviceInfo(static_cast<uint32_t>(device_id), kModuleTypeAicore, kInfoTypeCoreNum, &aic_core_cnt) != RT_ERROR_NONE) {
+  if (aclrtGetDeviceInfo(static_cast<uint32_t>(device_id), ACL_DEV_ATTR_AICORE_CORE_NUM, &aic_core_cnt) != ACL_SUCCESS) {
     GELOGE(FAILED, "Failed to get AICore count from device.");
     return FAILED;
   }
@@ -1817,7 +1816,7 @@ Status ModelHelper::UpdatePlatfromInfoWithRuntime(const int32_t device_id, const
 
   int64_t vector_core_cnt = kModuleTypeVectorCore;
   // some chips have no vector core
-  (void)rtGetDeviceInfo(static_cast<uint32_t>(device_id), kModuleTypeVectorCore, kInfoTypeCoreNum, &vector_core_cnt);
+  (void)aclrtGetDeviceInfo(static_cast<uint32_t>(device_id), ACL_DEV_ATTR_VECTOR_CORE_NUM, &vector_core_cnt);
 
   // 用从rts获取到的核数刷新platform info
   UpdateCoreCountWithRuntime(AICORE_NUM, ai_core_cnt_ini, aic_core_cnt,

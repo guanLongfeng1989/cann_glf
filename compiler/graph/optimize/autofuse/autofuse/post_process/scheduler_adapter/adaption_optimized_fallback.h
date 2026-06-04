@@ -11,9 +11,8 @@
 #ifndef AUTOFUSE_POST_PROCESS_SCHEDULER_ADAPTER_ADAPTION_OPTIMIZED_FALLBACK_H
 #define AUTOFUSE_POST_PROCESS_SCHEDULER_ADAPTER_ADAPTION_OPTIMIZED_FALLBACK_H
 
-#include "ge_common/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "graph/compute_graph.h"
-#include "graph/ascendc_ir/ascendc_ir_core/ascendc_ir.h"
 #include "post_process/post_process_util.h"
 #include "adaption_fallback_load.h"
 

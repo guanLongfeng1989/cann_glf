@@ -12,6 +12,7 @@
 
 #include <cinttypes>
 
+#include "common/om2/codegen/task_code_builder/task_code_builder_util.h"
 #include "common/om2/codegen/task_code_builder_factory.h"
 #include "common/om2/codegen/om2_model_utils.h"
 #include "common/ge_common/ge_types.h"
@@ -147,7 +148,7 @@ Status DSATaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
 }
 
 void DSATaskCodeBuilder::RenderAddrLowHigh(const ExprRef &sqe_attr_low, const ExprRef &sqe_attr_high,
-                                           const std::string &addr_expr, std::vector<BodyItem> &items) {
+                                           const std::string &addr_expr, std::vector<BodyItem> &items) const {
   items.push_back(ast_.Assign(sqe_attr_low,
       ast_.StaticCast("uint32_t",
           ast_.ReinterpretCast("uintptr_t", addr_expr) & ast_.UInt(kMask32Bits))));
@@ -260,11 +261,25 @@ void DSATaskCodeBuilder::RenderHbmArgsCopy(const VarRef &sqe_var, std::vector<Bo
 
   items.push_back(ChkRt(RtSetTaskTag(ast_.Str(header_.op_name))));
 
+  // 根据GetIsDataDump结果设置dump flag: true -> 2, false -> 0
+  const std::string var_prefix = "op" + std::to_string(header_.op_index) + "_dsa_";
+  auto is_data_dump_var = ast_.Var("const uint8_t", var_prefix + "is_data_dump");
+  items.emplace_back(ast_.VarDecl(is_data_dump_var,
+      ast_.Call("GetIsDataDump", {Arg::StringLiteral(header_.op_name), model_id_, instance_handle_})));
+  auto dump_flag_var = ast_.Var("const uint32_t", var_prefix + "dump_flag");
+  items.emplace_back(ast_.VarDecl(dump_flag_var,
+      is_data_dump_var * ast_.UInt(2U)));
+
   items.push_back(ChkStatus(ast_.Call("KernelDsaTaskDistribute", {
       sqe_var.Ref().Addr(),
       ast_.StaticCast("uint32_t", ast_.Sizeof("rtStarsDsaSqe_t")),
       stream_list_[static_cast<int>(header_.stream_id)],
-      0})));
+      dump_flag_var})));
+  (void)TaskCodeBuilderUtil::AppendReportLaunchedTaskCall(
+      ast_, items, "op" + std::to_string(header_.op_index) + "_dsa", header_,
+      hbm_entry_.has_value() ? &(*hbm_entry_) : nullptr, input_addrs_, output_addrs_, workspace_addrs_,
+      ModelTaskType::MODEL_TASK_DSA, stream_list_[static_cast<int64_t>(header_.stream_id)], model_id_,
+      instance_handle_, args_table_, false, true);
 }
 
 Status DSATaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
@@ -272,36 +287,37 @@ Status DSATaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
                                + " ==============================="));
 
   for (auto &addr : input_addrs_) {
-    if (!addr.is_reused_from_upstream) {
-      GE_ASSERT_TRUE(addr.tensor_info.has_value(), "[OM2] DSA input tensor info is required for %s.",
-                     addr.symbol_hint.c_str());
-      const auto &tensor_info = *addr.tensor_info;
-      const std::string shape_var_name = addr.symbol_hint + "_shape";
-      items.push_back(
-          ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
-      items.push_back(ast_.VarDecl("Om2Tensor", addr.symbol_hint, ast_.Call("BuildOm2Tensor", {
-          GetAddr(total_dev_mem_ptr_, addr.mem_offset),
-          ast_.ULong(tensor_info.size),
-          tensor_info.data_type,
-          tensor_info.format,
-          ast_.Var("std::vector<int64_t>", shape_var_name)})));
-    }
+    GE_ASSERT_TRUE(addr.tensor_info.has_value(), "[OM2] DSA input tensor info is required for %s.",
+                   addr.symbol_hint.c_str());
+    const auto &tensor_info = *addr.tensor_info;
+    const std::string shape_var_name = addr.symbol_hint + "_shape";
+    items.push_back(
+        ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
+    const auto device_addr = (addr.kind == AddrValueKind::kConstTensor && addr.const_index.has_value())
+                                 ? Arg(constants_[static_cast<int64_t>(*addr.const_index)])
+                                 : Arg(GetAddr(total_dev_mem_ptr_, addr.mem_offset));
+    items.push_back(ast_.VarDecl("Om2Tensor", addr.symbol_hint, ast_.Call("BuildOm2Tensor", {
+        device_addr,
+        ast_.ULong(tensor_info.size),
+        tensor_info.data_type,
+        tensor_info.format,
+        ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
+        ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
   }
   for (auto &addr : output_addrs_) {
-    if (!addr.is_reused_from_upstream) {
-      GE_ASSERT_TRUE(addr.tensor_info.has_value(), "[OM2] DSA output tensor info is required for %s.",
-                     addr.symbol_hint.c_str());
-      const auto &tensor_info = *addr.tensor_info;
-      const std::string shape_var_name = addr.symbol_hint + "_shape";
-      items.push_back(
-          ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
-      items.push_back(ast_.VarDecl("Om2Tensor", addr.symbol_hint, ast_.Call("BuildOm2Tensor", {
-          GetAddr(total_dev_mem_ptr_, addr.mem_offset),
-          ast_.ULong(tensor_info.size),
-          tensor_info.data_type,
-          tensor_info.format,
-          ast_.Var("std::vector<int64_t>", shape_var_name)})));
-    }
+    GE_ASSERT_TRUE(addr.tensor_info.has_value(), "[OM2] DSA output tensor info is required for %s.",
+                   addr.symbol_hint.c_str());
+    const auto &tensor_info = *addr.tensor_info;
+    const std::string shape_var_name = addr.symbol_hint + "_shape";
+    items.push_back(
+        ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
+    items.push_back(ast_.VarDecl("Om2Tensor", addr.symbol_hint, ast_.Call("BuildOm2Tensor", {
+        GetAddr(total_dev_mem_ptr_, addr.mem_offset),
+        ast_.ULong(tensor_info.size),
+        tensor_info.data_type,
+        tensor_info.format,
+        ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
+        ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
   }
   for (auto &addr : workspace_addrs_) {
     if (!addr.is_reused_from_upstream) {

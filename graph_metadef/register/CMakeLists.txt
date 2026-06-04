@@ -113,13 +113,10 @@ target_include_directories(register PRIVATE
     ${AIR_CODE_DIR}/inc
     ${AIR_CODE_DIR}/inc/graph_metadef
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
-    ${ASCEND_INSTALL_PATH}/include/graph
     ${TOP_DIR}/runtime/pkg_inc
     ${TOP_DIR}/metadef/inc
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl
-    ${ASCEND_INSTALL_PATH}/include/register
-    ${ASCEND_INSTALL_PATH}/pkg_inc
 )
 
 target_link_options(register PRIVATE
@@ -182,17 +179,12 @@ target_compile_definitions(register_static PRIVATE
 target_include_directories(register_static PUBLIC
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl
-    ${ASCEND_INSTALL_PATH}/pkg_inc
-    ${ASCEND_INSTALL_PATH}/pkg_inc/base
-    ${ASCEND_INSTALL_PATH}/include/
-    ${ASCEND_INSTALL_PATH}/include/base
     ${AIR_CODE_DIR}/inc
     ${AIR_CODE_DIR}/inc/graph_metadef
     ${TOP_DIR}/ace/npuruntime/runtime/platform/inc
     ${TOP_DIR}/runtime/pkg_inc
     ${TOP_DIR}/runtime/pkg_inc/runtime
     ${TOP_DIR}/metadef/inc
-    ${ASCEND_INSTALL_PATH}/include/graph
 )
 
 target_include_directories(register_static PRIVATE
@@ -217,6 +209,7 @@ target_link_libraries(register_static PRIVATE
 
 target_link_libraries(register_static PRIVATE
         ascend_protobuf_static
+        error_manager_headers
         )
 
 set_target_properties(register_static PROPERTIES
@@ -264,6 +257,8 @@ target_link_libraries(op_tiling_o2 PRIVATE
     slog_headers
     mmpa_headers
     metadef_headers
+    error_manager_headers
+    runtime_headers
     ascend_protobuf
     json
     c_sec
@@ -296,8 +291,8 @@ if(NOT BUILD_PKG_COMPONENT)
     )
 else()
     set(STUB_HEADER_LIST
-        ${ASCEND_INSTALL_PATH}/include/register/op_impl_registry.h
-        ${ASCEND_INSTALL_PATH}/include/register/tilingdata_base.h
+        ${METADEF_INC_PATH}/register/op_impl_registry.h
+        ${METADEF_INC_PATH}/register/tilingdata_base.h
         ${GE_METADEF_INC_DIR}/register/graph_register.h
         ${GE_METADEF_INC_DIR}/register/op_lib_register_impl.h
         ${GE_METADEF_INC_DIR}/register/optimization_option_registry.h
@@ -359,6 +354,7 @@ target_link_libraries(stub_register
         slog_headers
         msprof_headers
         runtime_headers
+        error_manager_headers
         c_sec_headers
         ascend_protobuf
         c_sec

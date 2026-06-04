@@ -44,16 +44,18 @@ except ImportError:
 def _require_es_apis() -> None:
     if Split is None:
         raise RuntimeError(
-            "未找到 ge.es.math.Split。请先 source CANN 环境，并确认本地 run 包中的 es_math 已正确安装。"
+            "未找到 ge.es.math.Split。请先 source CANN 环境；如仍缺失，请参考 README 的"
+            "“ES API 缺失时处理（可选）”生成并加载 es_all 后重新执行。"
         )
     if Conv2D is None:
         raise RuntimeError(
-            "未找到 ge.es.nn.Conv2D / ge.es.all.Conv2D。当前样例优先复用本地 run 包中的 ES Python API，"
-            "请先 source CANN 环境并确认已安装 ops 包或确保 es_all 已正确生成并加载。"
+            "未找到 ge.es.nn.Conv2D / ge.es.all.Conv2D。请先 source CANN 环境；如仍缺失，"
+            "请参考 README 的“ES API 缺失时处理（可选）”生成并加载 es_all 后重新执行。"
         )
     if Concat is None and ConcatV2 is None:
         raise RuntimeError(
-            "未找到 ge.es.math.Concat / ConcatV2。请先 source CANN 环境，并确认本地 run 包中的 es_math 已正确安装。"
+            "未找到 ge.es.math.Concat / ConcatV2。请先 source CANN 环境；如仍缺失，请参考 README 的"
+            "“ES API 缺失时处理（可选）”生成并加载 es_all 后重新执行。"
         )
 
 
@@ -63,7 +65,7 @@ def _concat_tensors(tensors: list[TensorHolder]) -> TensorHolder:
     return ConcatV2(tensors, 1, N=len(tensors))
 
 
-def _infer_shape_and_check_support(matched_node: Node, graph: Graph) -> bool:
+def _infer_shape(matched_node: Node, graph: Graph) -> bool:
     input_shapes = []
     for input_index in range(matched_node.get_inputs_size()):
         input_shapes.append(matched_node.get_input_desc(input_index).get_shape())
@@ -73,22 +75,6 @@ def _infer_shape_and_check_support(matched_node: Node, graph: Graph) -> bool:
     except RuntimeError as exc:
         print(f"InferShape failed, reason: {exc}")
         return False
-
-    for graph_node in graph.get_all_nodes():
-        node_type = graph_node.type
-        if node_type in ("Const", "Data"):
-            continue
-        try:
-            is_supported, unsupported_reason = GeUtils.check_node_support_on_aicore(graph_node)
-        except RuntimeError as exc:
-            print(f"CheckNodeSupportOnAicore failed, reason: {exc}")
-            return False
-        if not is_supported:
-            print(
-                f"Node is not supported on current ai core! reason: {unsupported_reason} "
-                f"node name: {graph_node.name} node type: {node_type}"
-            )
-            return False
     return True
 
 
@@ -101,7 +87,7 @@ class PythonDecomposeGroupedConvToSplitedPass(DecomposePass):
     """Split grouped Conv2D into Split + Conv2D + Concat."""
 
     def meet_requirements(self, node: Node) -> bool:
-        print("Define MeetRequirements for DecomposeGroupedConvToSplitedPass")
+        print("Define MeetRequirements for PythonDecomposeGroupedConvToSplitedPass")
         try:
             groups = node.get_attr("groups")
             data_format = node.get_attr("data_format")
@@ -111,7 +97,7 @@ class PythonDecomposeGroupedConvToSplitedPass(DecomposePass):
         return groups != 1 and data_format == "NCHW"
 
     def replacement(self, node: Node) -> Graph:
-        print("Define Replacement for DecomposeGroupedConvToSplitedPass")
+        print("Define Replacement for PythonDecomposeGroupedConvToSplitedPass")
         try:
             groups = node.get_attr("groups")
             strides = node.get_attr("strides")
@@ -151,13 +137,13 @@ class PythonDecomposeGroupedConvToSplitedPass(DecomposePass):
 
         result = _concat_tensors(conv_outputs)
         replacement_graph = builder.build_and_reset([result])
-        if not _infer_shape_and_check_support(node, replacement_graph):
-            raise RuntimeError("InferShape or CheckNodeSupportOnAicore failed")
+        if not _infer_shape(node, replacement_graph):
+            raise RuntimeError("InferShape failed")
 
         return replacement_graph
 
 
 if __name__ == "__main__":
     print("PythonDecomposeGroupedConvToSplitedPass 已注册。")
-    print("请先 source CANN 环境并生成 es_all，确认 ge.es.math / ge.es.nn / ge.es.all 可导入，然后通过 ASCEND_GE_PY_PASS_PATH 指向本文件，例如：")
+    print("请通过 ASCEND_GE_PY_PASS_PATH 指向本文件，例如：")
     print("  export ASCEND_GE_PY_PASS_PATH=$PWD/src/python_decompose_pass.py")

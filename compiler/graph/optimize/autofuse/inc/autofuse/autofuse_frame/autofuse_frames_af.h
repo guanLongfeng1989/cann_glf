@@ -12,8 +12,10 @@
 #define AUTOFUSE_FRAME_AUTOFUSE_FRAMES_H_
 
 #include <cstdint>
-#include "ge_common/ge_api_types.h"
+#include <functional>
+#include "ge_common/ge_common_api_types.h"
 #include "graph/gnode.h"
+#include "graph/node.h"
 
 namespace af {
 class Counter {

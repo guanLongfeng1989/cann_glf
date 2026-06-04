@@ -20,6 +20,7 @@ set(UT_FILES
     "testcase/acl_common_unittest.cpp"
     "testcase/acl_utils_unittest.cpp"
     "testcase/acl_model_unittest.cpp"
+    "testcase/acl_model_attr_test.cpp"
     "testcase/acl_opCompile_unittest.cpp"
     "testcase/acl_opAttr_unittest.cpp"
     "testcase/acl_opExecutor_unittest.cpp"
@@ -39,10 +40,12 @@ set(MODEL_SRC_FILES
     "${BASE_DIR}/api/acl/acl_model/model/aipp_param_check.cpp"
     "${BASE_DIR}/api/acl/acl_model/model/acl_resource_manager.cpp"
     "${BASE_DIR}/api/acl/acl_model/model/init_callback_register.cpp"
+    "${BASE_DIR}/api/acl/acl_model/model/init_callback_register_om2.cpp"
     "${BASE_DIR}/api/acl/acl_model/types/tensor_desc_internal.cpp"
     "${BASE_DIR}/api/acl/acl_model/model/model_om2.cpp"
     "${BASE_DIR}/api/acl/acl_model/model/acl_aipp_om2.cpp"
     "${BASE_DIR}/api/acl/acl_model/model/acl_resource_manager_om2.cpp"
+    "${BASE_DIR}/api/acl/acl_model/model/acl_model_router.cpp"
     "${BASE_DIR}/api/acl/acl_model/model/model_config_om2.cpp"
     "${BASE_DIR}/api/acl/acl_model/types/tensor_desc_internal_om2.cpp"
     "${BASE_DIR}/api/acl/acl_model/model/model_common.cpp"
@@ -366,9 +369,9 @@ target_link_libraries(acl_utest PRIVATE
     toolchain_stub
     runtime_stub
     profiling_stub
-    GTest::gtest
-    GTest::gtest_main
-    GTest::gmock
-    GTest::gmock_main
+    GTestShared::gtest
+    GTestShared::gtest_main
+    GTestShared::gmock
+    GTestShared::gmock_main
     -lgcov
 )

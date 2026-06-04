@@ -13,7 +13,7 @@
 #include "common/kernel_handles_manager/kernel_handle_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/op_kernel_bin.h"
-#include "framework/common/types.h"
+#include "framework/common/framework_types_internal.h"
 #include "stub/runtime_stub_for_kernel_v2.h"
 #include "graph/load/model_manager/model_manager.h"
 
@@ -29,11 +29,11 @@ class KernelManagerUtest : public testing::Test {
   void SetUp() {
     if (mock_runtime == nullptr) {
       mock_runtime = std::make_shared<gert::RuntimeStubForKernelV2>();
-      ge::RuntimeStub::Install(mock_runtime.get());
+      ge::AclRuntimeStub::Install(mock_runtime.get());
     }
   }
   void TearDown() {
-    RuntimeStub::UnInstall(nullptr);
+    AclRuntimeStub::UnInstall(nullptr);
   }
   std::shared_ptr<gert::RuntimeStubForKernelV2> mock_runtime = nullptr;
 };

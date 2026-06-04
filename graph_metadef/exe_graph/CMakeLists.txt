@@ -26,6 +26,7 @@ set(LOWERING_SRCS
     lowering/value_holder.cc
     lowering/value_holder_utils.cc
     runtime/eager_op_execution_context.cc
+    runtime/update_args_context.cc
     runtime/op_compile_context.cc
 )
 
@@ -47,6 +48,7 @@ target_link_libraries(lowering PRIVATE
     intf_pub
     mmpa_headers
     metadef_headers
+    error_manager_headers
     c_sec
     slog
     $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>

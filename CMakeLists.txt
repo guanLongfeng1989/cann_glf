@@ -13,7 +13,8 @@ include(cmake/fetch_cann_cmake.cmake)
 project(CANN-GRAPH-ENGINE)
 
 init_cann_project()
-
+set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE ${RULE_LAUNCH})
+set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK ${RULE_LAUNCH})
 set(BASE_DIR ${CMAKE_CURRENT_LIST_DIR})
 
 include(cmake/function.cmake)
@@ -56,28 +57,12 @@ endif ()
 
 if (NOT DEFINED CMAKE_MODULE_PATH)
     set(CMAKE_MODULE_PATH
-        ${CMAKE_CURRENT_LIST_DIR}/cmake/modules
-        ${CMAKE_CURRENT_LIST_DIR}/cmake/third_party/scripts/modules
-        ${CANN_3RD_LIB_PATH}/cmake/modules
+        ${CANN_CMAKE_DIR}/modules
     )
 endif()
 
 if (NOT DEFINED CMAKE_PREFIX_PATH)
     set(CMAKE_PREFIX_PATH
-        ${CANN_3RD_LIB_PATH}/json
-        ${CANN_3RD_LIB_PATH}/openssl
-        ${CANN_3RD_LIB_PATH}/protoc
-        ${CANN_3RD_LIB_PATH}/protoc_grpc
-        ${CANN_3RD_LIB_PATH}/grpc
-        ${CANN_3RD_LIB_PATH}/protobuf_static
-        ${CANN_3RD_LIB_PATH}/ascend_protobuf
-        ${CANN_3RD_LIB_PATH}/ascend_protobuf_static
-        ${CANN_3RD_LIB_PATH}/gtest_shared/lib64/cmake/GTest
-        ${CANN_3RD_LIB_PATH}/benchmark
-        ${CANN_3RD_LIB_PATH}/pybind11
-        ${CANN_3RD_LIB_PATH}/symengine/lib/cmake/symengine
-        ${CANN_3RD_LIB_PATH}/boost/lib/cmake/Boost-1.87.0
-        ${CANN_3RD_LIB_PATH}/zlib
         ${ASCEND_INSTALL_PATH}
         ${ASCEND_INSTALL_PATH}/pkg_inc
     )
@@ -115,8 +100,8 @@ endif()
 
 if (ENABLE_ACL_UT)
     include(cmake/intf_pub_linux.cmake)
-    find_package(GTest CONFIG REQUIRED)
-    find_package(securec MODULE REQUIRED)
+    add_cann_third_party(gtest_shared)
+    find_cann_package(securec MODULE REQUIRED)
     add_cann_third_party(json)
     add_subdirectory(tests/acl_ut)
     return()
@@ -201,12 +186,12 @@ option(BUILD_OPEN_PROJECT "Enable air compile in opensource." FALSE)
 
 include(cmake/find_3rd_party_packages.cmake)
 if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
-    find_package(GTest CONFIG REQUIRED)
+    add_cann_third_party(gtest_shared)
 endif ()
 
 if(BUILD_PKG_COMPONENT)
-    find_package(acl_rt MODULE REQUIRED)
-    find_package(awatchdog MODULE REQUIRED)
+    find_cann_package(acl_rt MODULE REQUIRED)
+    find_cann_package(awatchdog MODULE REQUIRED)
 endif()
 
 # CANN软件包
@@ -342,7 +327,7 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
     if (ENABLE_GE_BENCHMARK)
         add_dependencies(select_targets ge_runtime_benchmark)
 
-    elseif (ENABLE_GE_ST OR ENABLE_RT2_ST OR ENABLE_RT3_ST OR ENABLE_PYTHON_ST OR ENABLE_PARSER_ST OR ENABLE_DFLOW_ST)
+    elseif (ENABLE_GE_ST OR ENABLE_GE_COMMON_ST OR ENABLE_RT2_ST OR ENABLE_RT3_ST OR ENABLE_PYTHON_ST OR ENABLE_PARSER_ST OR ENABLE_DFLOW_ST)
         if (ENABLE_RT2_ST)
             add_dependencies(select_targets hybrid_model_async_exec_test
                     graphtuner_executor
@@ -370,6 +355,11 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
 
         if (ENABLE_GE_ST)
             add_dependencies(select_targets graph_engine_test
+                    graphtuner_executor)
+        endif ()
+
+        if (ENABLE_GE_COMMON_ST)
+            add_dependencies(select_targets ge_common_atc
                     graphtuner_executor)
         endif ()
 
@@ -431,6 +421,9 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
         add_dependencies(select_targets ge_manual_test)
     elseif(ENABLE_GE_C_LLT)
         add_dependencies(select_targets ut_ge_executor_c_utest ut_ge_executor_c_liteos_utest ut_dbg_liteos_static_utest ut_ascendcl_c_utest)
+    endif ()
+    if (ENABLE_GE_UT AND TARGET ut_python_pass_artifact_selector_utest)
+        add_dependencies(select_targets ut_python_pass_artifact_selector_utest)
     endif ()
 else ()
     # build air run package
@@ -575,21 +568,14 @@ elseif (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
                 reader_writer udf_profiling flow_func built_in_flowfunc udf_executor)
         add_dependencies(dflow-executor version_dflow-executor_info)
         if (ENABLE_BUILD_DEVICE)
-            set(CHILD_INSTALL_DIR ${CMAKE_BINARY_DIR}/device_install)
             cmake_print_variables(ENABLE_SIGN CUSTOM_SIGN_SCRIPT)
-            if (NOT DEFINED TOP_DIR)
-                set(TOP_DIR ${CMAKE_SOURCE_DIR})
-                message(STATUS "TOP_DIR is not exists, set it to ${CMAKE_SOURCE_DIR}")
-            endif ()
             include(ExternalProject)
             ExternalProject_Add(udf_device
                     SOURCE_DIR ${CMAKE_SOURCE_DIR}/cmake/device
                     BINARY_DIR ${CMAKE_BINARY_DIR}/device_build
                     CMAKE_ARGS
-                    -DTOP_DIR=${TOP_DIR}
                     -DTOOLCHAIN_DIR=${ASCEND_INSTALL_PATH}/toolkit/toolchain/hcc
-                    -DCMAKE_INSTALL_PREFIX=${CHILD_INSTALL_DIR}
-                    -DCMAKE_TOOLCHAIN_FILE=${CMAKE_SOURCE_DIR}/dflow/udf/cmake/aarch64-hcc-toolchain.cmake
+                    -DCMAKE_TOOLCHAIN_FILE=${CANN_CMAKE_DIR}/toolchain/aarch64-hcc-toolchain.cmake
                     -DCANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH}
                     -DCMAKE_C_COMPILER_LAUNCHER=${CMAKE_C_COMPILER_LAUNCHER}
                     -DCMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}
@@ -600,7 +586,12 @@ elseif (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
                     -DENABLE_SIGN=${ENABLE_SIGN}
                     -DCUSTOM_SIGN_SCRIPT=${CUSTOM_SIGN_SCRIPT}
                     -DVERSION_INFO=${VERSION_INFO}
+                    INSTALL_COMMAND ${CMAKE_CPACK_COMMAND}
                     BUILD_ALWAYS TRUE)
+            install(FILES
+                    ${CMAKE_BINARY_DIR}/device_build/device-dflow-executor.tar.gz
+                    DESTINATION .
+                    COMPONENT dflow-executor)
             add_dependencies(dflow-executor udf_device)
         endif ()
     endif()

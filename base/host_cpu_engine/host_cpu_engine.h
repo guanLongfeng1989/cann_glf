@@ -13,7 +13,6 @@
 
 #include <mutex>
 #include "framework/common/ge_inner_error_codes.h"
-#include "framework/common/fmk_error_codes.h"
 #include "graph/node.h"
 #include "graph/gnode.h"
 #include "graph/op_desc.h"
@@ -39,9 +38,9 @@ class HostCpuEngine {
  private:
   HostCpuEngine() = default;
 
-  void *DlopenLib(const std::string &lib_path);
+  void *DlopenLib(const std::string &lib_path) const;
 
-  Status InvokeLibInitialize(void *handle, const std::string &lib_path);
+  Status InvokeLibInitialize(void *handle, const std::string &lib_path) const;
 
   Status LoadLib(const std::string &lib_path, bool invoke_init = false);
 

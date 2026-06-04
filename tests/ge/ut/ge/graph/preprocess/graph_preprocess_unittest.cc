@@ -16,7 +16,7 @@
 
 #include "macro_utils/dt_public_scope.h"
 #include "common/ge_inner_error_codes.h"
-#include "common/types.h"
+#include "common/framework_types_internal.h"
 #include "common/util.h"
 #include "api/gelib/gelib.h"
 #include "graph/passes/graph_builder_utils.h"
@@ -33,7 +33,7 @@
 #include "macro_utils/dt_public_unscope.h"
 #include "common/share_graph.h"
 #include "graph/ge_local_context.h"
-#include "external/ge_common/ge_api_types.h"
+#include "external/ge_common/ge_common_api_types.h"
 
 using namespace std;
 namespace ge {
@@ -462,9 +462,9 @@ TEST_F(UtestGraphPreproces, test_dynamic_input_shape_parse) {
   // check data2 node output shape_range and shape
   auto data_node_2 = graph_prepare.compute_graph_->FindNode("input2");
   auto data_output_desc_2 = data_node_2->GetOpDesc()->GetOutputDescPtr(0);
-  vector<std::pair<int64_t, int64_t>> intput2_result_shape_range;
-  data_output_desc_2->GetShapeRange(intput2_result_shape_range);
-  EXPECT_EQ(intput2_result_shape_range.size(), 0);
+  vector<std::pair<int64_t, int64_t>> input2_result_shape_range;
+  data_output_desc_2->GetShapeRange(input2_result_shape_range);
+  EXPECT_EQ(input2_result_shape_range.size(), 0);
 }
 
 TEST_F(UtestGraphPreproces, test_dynamic_input_shape_parse_fail) {
@@ -1929,19 +1929,75 @@ TEST_F(UtestGraphPreproces, hccl_offline_option_builder_initialize_success) {
   (void)std::remove(hccl_sub_comm_config.c_str());
 }
 
-TEST_F(UtestGraphPreproces, hccl_offline_option_builder_skip_when_sub_comm_config_empty) {
-  const std::string logic_topo_config = "./hccl_offline_option_builder_logic_skip_ut.json";
+TEST_F(UtestGraphPreproces, hccl_offline_option_builder_initialize_when_sub_comm_config_empty) {
+  const std::string logic_topo_config = "./hccl_offline_option_builder_logic_without_sub_ut.json";
   ASSERT_TRUE(WriteTextFile(logic_topo_config,
                             R"({"RankTable":[{"rank_id":"0"}],"HcclCommConfig":{"graph_mode":"0"}})"));
 
   auto &builder = HcclOfflineOptionBuilder::Instance();
   builder.Finalize();
   EXPECT_EQ(builder.Initialize("Ascend910B1", logic_topo_config, ""), SUCCESS);
+  EXPECT_TRUE(builder.IsInitialized());
+  EXPECT_EQ(builder.GetLogicRankTable(), R"([{"rank_id":"0"}])");
+  EXPECT_EQ(builder.GetHcclCommConfig(), R"({"graph_mode":"0"})");
+  EXPECT_TRUE(builder.GetHcomGrouplist().empty());
+  EXPECT_EQ(builder.GetSocVersion(), "Ascend910B1");
+
+  builder.Finalize();
+  (void)std::remove(logic_topo_config.c_str());
+}
+
+TEST_F(UtestGraphPreproces, hccl_offline_option_builder_failed_when_cluster_config_empty) {
+  const std::string hccl_sub_comm_config = "./hccl_offline_option_builder_sub_without_logic_ut.json";
+  ASSERT_TRUE(WriteTextFile(hccl_sub_comm_config,
+                            R"({"group_list":[{"group_name":"g0","group_rank_list":[0,1]}]})"));
+
+  auto &builder = HcclOfflineOptionBuilder::Instance();
+  builder.Finalize();
+  EXPECT_EQ(builder.Initialize("Ascend910B1", "", hccl_sub_comm_config), FAILED);
   EXPECT_FALSE(builder.IsInitialized());
   EXPECT_TRUE(builder.GetLogicRankTable().empty());
   EXPECT_TRUE(builder.GetHcclCommConfig().empty());
   EXPECT_TRUE(builder.GetHcomGrouplist().empty());
-  EXPECT_EQ(builder.GetSocVersion(), "Ascend910B1");
+  EXPECT_TRUE(builder.GetSocVersion().empty());
+
+  builder.Finalize();
+  (void)std::remove(hccl_sub_comm_config.c_str());
+}
+
+TEST_F(UtestGraphPreproces, hccl_offline_option_builder_failed_when_soc_version_empty) {
+  const std::string logic_topo_config = "./hccl_offline_option_builder_soc_empty_ut.json";
+  ASSERT_TRUE(WriteTextFile(logic_topo_config,
+                            R"({"RankTable":[{"rank_id":"0"}],"HcclCommConfig":{"graph_mode":"0"}})"));
+  auto &builder = HcclOfflineOptionBuilder::Instance();
+  builder.Finalize();
+  EXPECT_EQ(builder.Initialize("", logic_topo_config, ""), FAILED);
+  EXPECT_FALSE(builder.IsInitialized());
+  builder.Finalize();
+  (void)std::remove(logic_topo_config.c_str());
+}
+
+TEST_F(UtestGraphPreproces, hccl_offline_option_builder_failed_when_rank_table_missing) {
+  const std::string logic_topo_config = "./hccl_offline_option_builder_rank_table_missing_ut.json";
+  ASSERT_TRUE(WriteTextFile(logic_topo_config, R"({"HcclCommConfig":{"graph_mode":"0"}})"));
+
+  auto &builder = HcclOfflineOptionBuilder::Instance();
+  builder.Finalize();
+  EXPECT_EQ(builder.Initialize("Ascend910B1", logic_topo_config, ""), PARAM_INVALID);
+  EXPECT_FALSE(builder.IsInitialized());
+
+  builder.Finalize();
+  (void)std::remove(logic_topo_config.c_str());
+}
+
+TEST_F(UtestGraphPreproces, hccl_offline_option_builder_failed_when_hccl_comm_config_missing) {
+  const std::string logic_topo_config = "./hccl_offline_option_builder_hccl_comm_config_missing_ut.json";
+  ASSERT_TRUE(WriteTextFile(logic_topo_config, R"({"RankTable":[{"rank_id":"0"}]})"));
+
+  auto &builder = HcclOfflineOptionBuilder::Instance();
+  builder.Finalize();
+  EXPECT_EQ(builder.Initialize("Ascend910B1", logic_topo_config, ""), PARAM_INVALID);
+  EXPECT_FALSE(builder.IsInitialized());
 
   builder.Finalize();
   (void)std::remove(logic_topo_config.c_str());

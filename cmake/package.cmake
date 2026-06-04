@@ -1,9 +1,9 @@
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -121,6 +121,11 @@ if("ge-compiler" IN_LIST BUILD_COMPONENT)
         install(FILES ${CMAKE_CURRENT_BINARY_DIR}/api/python/ge/wheel/dist/ge_py-0.0.1-py3-none-any.whl
                 DESTINATION ${ARCH_LINUX_PATH}/lib64 COMPONENT ge-compiler
         )
+        install(DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api/python/ge/native_wheel_matrix_dist/
+            DESTINATION ${ARCH_LINUX_PATH}/lib64 COMPONENT ge-compiler
+            FILES_MATCHING PATTERN "ge_py_pass_bridge-*.whl"
+            PATTERN "_build_ge_py_pass_bridge_*" EXCLUDE
+        )
         install(FILES ${CMAKE_CURRENT_BINARY_DIR}/dflow/pydflow/dataflow-0.0.1-py3-none-any.whl
                 DESTINATION ${ARCH_LINUX_PATH}/lib64 COMPONENT ge-compiler
         )
@@ -140,9 +145,6 @@ if("ge-compiler" IN_LIST BUILD_COMPONENT)
     install(DIRECTORY ${CMAKE_SOURCE_DIR}/inc/external/flow_graph
             DESTINATION ${ARCH_LINUX_PATH}/include COMPONENT ge-compiler
     )
-    install(FILES ${CMAKE_SOURCE_DIR}/inc/external/llm_datadist/llm_datadist.h
-            DESTINATION ${ARCH_LINUX_PATH}/include/llm_datadist COMPONENT ge-compiler
-    )
     install(FILES ${CMAKE_SOURCE_DIR}/compiler/engines/hccl_engine/inc/hcom_gradient_split_tune.h
                   ${CMAKE_SOURCE_DIR}/compiler/engines/hccl_engine/inc/hcom_ops_stores.h
             DESTINATION ${ARCH_LINUX_PATH}/include/ge COMPONENT ge-compiler
@@ -151,16 +153,13 @@ if("ge-compiler" IN_LIST BUILD_COMPONENT)
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/ge_utils.h
             DESTINATION ${ARCH_LINUX_PATH}/include/ge COMPONENT ge-compiler
     )
-    install(FILES ${CMAKE_SOURCE_DIR}/inc/external/llm_datadist/llm_error_codes.h
-                  ${CMAKE_SOURCE_DIR}/inc/external/llm_datadist/llm_engine_types.h
-            DESTINATION ${ARCH_LINUX_PATH}/include/ge COMPONENT ge-compiler
-    )
     install(FILES ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/graph_rewriter.h
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/match_result.h
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/pattern.h
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/pattern_matcher.h
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/subgraph_boundary.h
                   ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/pattern_matcher_config.h
+                  ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/infer_shape_util.h
             DESTINATION ${ARCH_LINUX_PATH}/include/ge/fusion COMPONENT ge-compiler
     )
     install(FILES ${CMAKE_SOURCE_DIR}/inc/external/ge/fusion/pass/decompose_pass.h
@@ -262,6 +261,7 @@ if("ge-executor" IN_LIST BUILD_COMPONENT)
     )
 
     install(FILES ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/ge_common/ge_api_types.h
+                  ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/ge_common/ge_common_api_types.h
             DESTINATION ${ARCH_LINUX_PATH}/include/external/ge_common COMPONENT ge-executor
     )
 
@@ -275,6 +275,8 @@ if("ge-executor" IN_LIST BUILD_COMPONENT)
     )
     install(FILES ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/eager_op_execution_context.h
             ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/op_compile_context.h
+            ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/update_args_context.h
+            ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/kernel_args.h
             DESTINATION ${ARCH_LINUX_PATH}/include/exe_graph/runtime COMPONENT ge-executor
     )
     set(EXTERNAL_GRAPH_FILES
@@ -282,13 +284,14 @@ if("ge-executor" IN_LIST BUILD_COMPONENT)
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/ct_infer_shape_context.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/operator_reg.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/gnode.h
+        ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/named_io_node_builder.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/graph_buffer.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/inference_context.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/attr_value.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/operator.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/operator_factory.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/resource_context.h
-        ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/kernel_launch_info.h 
+        ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/kernel_launch_info.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/arg_desc_info.h
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external/graph/custom_op.h
     )
@@ -340,6 +343,7 @@ if("dflow-executor" IN_LIST BUILD_COMPONENT)
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/meta_params.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/out_options.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/attr_value.h
+            ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/dflow_attr_value.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flow_func_defines.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flow_msg.h
             ${CMAKE_SOURCE_DIR}/dflow/udf/inc/external/flow_func/meta_context.h
@@ -359,14 +363,6 @@ if("dflow-executor" IN_LIST BUILD_COMPONENT)
         execute_process(COMMAND ln -sfn ../../${ARCH_LINUX_PATH}/bin/monitor.sh monitor.sh
                         WORKING_DIRECTORY \${symlink_dir})
     " COMPONENT dflow-executor)
-    install(FILES ${CMAKE_BINARY_DIR}/device_install/cann-udf-compat.tar.gz ${INSTALL_OPTIONAL}
-            DESTINATION compat COMPONENT dflow-executor)
-    if(ENABLE_SIGN)
-        install(FILES ${CMAKE_BINARY_DIR}/device_install/Ascend-runtime_device-minios.tar.gz
-                DESTINATION runtime/lib64 COMPONENT dflow-executor)
-    endif()
-    install(FILES ${CMAKE_BINARY_DIR}/device_install/device/lib64/libflow_func.so ${INSTALL_OPTIONAL}
-            DESTINATION ${ARCH_LINUX_PATH}/devlib/device COMPONENT dflow-executor)
     install(TARGETS flow_func ${INSTALL_OPTIONAL}
             LIBRARY DESTINATION ${ARCH_LINUX_PATH}/devlib/linux/${TARGET_ARCH} COMPONENT dflow-executor)
     install(TARGETS flow_func ${INSTALL_OPTIONAL}
@@ -375,8 +371,9 @@ endif()
 
 # ============= CPack =============
 # Per-component build: BUILD_COMPONENT contains exactly one component.
-# CPACK_COMPONENTS_ALL must be set BEFORE set_cann_cpack_config (which calls include(CPack))
-# to prevent CPack from installing targets from other components' install rules.
 list(GET BUILD_COMPONENT 0 current_component)
-set(CPACK_COMPONENTS_ALL "${current_component}")
-set_cann_cpack_config(${current_component})
+if("dflow-executor" IN_LIST BUILD_COMPONENT)
+    set_cann_cpack_config(${current_component} ENABLE_DEVICE "${ENABLE_BUILD_DEVICE}")
+else()
+    set_cann_cpack_config(${current_component})
+endif()
