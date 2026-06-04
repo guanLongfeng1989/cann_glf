@@ -451,8 +451,7 @@ add_es_library(
 - **gen_esb**: 此为内部es api的代码生成二进制工具，已在run包中集成，可以通过`gen_esb` --help信息查看使用说明
 - **OPP_PROTO_TARGET**: 必须存在
 - **Python3**: >= 3.7（仅 `add_es_library_and_whl` 需要）
-- **Python 包**: setuptools, wheel（仅 `add_es_library_and_whl` 需要）,推荐使用setuptools==59.6.0、wheel==0.37.
-  1的配套版本或更高版本
+- **Python 包**: setuptools, wheel（仅 `add_es_library_and_whl` 需要）,推荐使用setuptools==59.6.0、wheel==0.37.1的配套版本或更高版本
 
 ## 常见问题
 

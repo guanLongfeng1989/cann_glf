@@ -28,7 +28,7 @@ Status Initialize(const std::map<AscendString, AscendString> &options)
 
 | 参数名 | 可选/必选 | 描述 |
 | --- | --- | --- |
-| OPTION_LISTEN_IP_INFO | Pormpt必选 | 表示Device侧的IP地址和端口。<br>配置示例：如"192.168.1.1:26000"，单进程多卡场景，传入多个时使用英文分号分割。 |
+| OPTION_LISTEN_IP_INFO | Prompt必选 | 表示Device侧的IP地址和端口。<br>配置示例：如"192.168.1.1:26000"，单进程多卡场景，传入多个时使用英文分号分割。 |
 | OPTION_DEVICE_ID | 必选 | 设置当前进程的Device ID，如"0"，单进程多卡场景，传入多个时使用英文分号分割。 |
 | OPTION_SYNC_CACHE_WAIT_TIME | 可选 | kv相关操作的超时时间，单位：ms。不配置默认为1000ms。相关接口如下。<br><br>  - [AllocateCache](AllocateCache.md)<br>  - [DeallocateCache](DeallocateCache.md)<br>  - [PullKvCache](PullKvCache.md)<br>  - [PullKvBlocks](PullKvBlocks.md)<br>  - [CopyKvCache](CopyKvCache.md)<br>  - [CopyKvBlocks](CopyKvBlocks.md)<br>  - [PushKvCache](PushKvCache.md)<br>  - [PushKvBlocks](PushKvBlocks.md) |
 | OPTION_BUF_POOL_CFG | 可选 | 配置内存池大小与档位信息，提高内存申请性能和使用率。格式为json string，字段含义见[表2](#table75421185315)，使用示例如下所示。<br>{<br>"buf_cfg":[{"total_size":2097152,"blk_size":256,"max_buf_size":8192}],<br>"buf_pool_size": 2147483648<br>} |
