@@ -32,12 +32,18 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
  public:
   explicit KernelTaskCodeBuilder(AstBuildContext &ast)
       : TaskCodeBuilder(ast), cust_value_var_index_(0), place_holder_var_index_(0) {}
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
+  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status Contribute(TaskSemanticContributeContext &context) override;
   const KernelTaskSemantic &GetTaskSemantic() const {
     return semantic_;
   }
+  ModelTaskType GetTaskType() const override { return semantic_.task_type; }
+  OpDefBuildData GetOpDefBuildData() const override;
+  Status RenderDispatchCase(std::vector<BodyItem> &items) override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) override;
+
+  bool SupportsTableDriven() const override;
 
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
 
@@ -64,7 +70,6 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   FunctionDef *BuildAssembleAicpuArgs() const;
   FunctionDef *BuildAicpuKernelTaskDistribute() const;
   FunctionDef *BuildGetEventIdAddr() const;
-  Status AppendAicpuArgsCode(Arg iow_addr, const VarRef &args_var, std::vector<BodyItem> &items);
   Status GenArgsCode();
   Status InitAicpuTaskExtInfo(uint8_t *ext_info, size_t ext_info_len, const OpDescPtr op_desc,
                               int32_t &session_info_offset) const;
@@ -133,8 +138,8 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   Status BuildAddrGenInfoForFftsAddr(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
   Status BuildAddrGenInfoForEventAddr(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
   Status BuildAddrGenInfoForTiling(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
-  ExprRef BuildReportTaskPreprocessCall(Arg l0_info) const;
   void AssignTaskLocalIoNames();
+  Status AppendReportLaunchedTaskCall(std::vector<BodyItem> &items) const;
   Status CheckTaskSupport() const;
   Status GetKernelTaskMeta(const domi::TaskDef &task_def, domi::KernelContext &kernel_context,
                            uint32_t &args_size, uint32_t &kernel_type) const;
@@ -149,7 +154,6 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   Status ParseExtInfo(uint8_t *ext_info, const size_t ext_info_len, const OpDescPtr &op_desc,
     int32_t &session_info_offset, const uint32_t num_inputs, const uint32_t num_outputs, const std::string &node_name,
     const bool all_shape) const;
-  Status AppendDistributionForAicpu(const std::vector<Arg> &args_vars, std::vector<BodyItem> &items);
  private:
   std::vector<RenderedAddrInfo> args_addr_nodes_;
   int32_t cust_value_var_index_;
