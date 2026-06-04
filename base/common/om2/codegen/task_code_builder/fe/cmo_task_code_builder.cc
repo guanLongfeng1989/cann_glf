@@ -50,36 +50,6 @@ Status CmoTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
   return SUCCESS;
 }
 
-Status CmoTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(
-      ast_.Comment("============================= " + header_.op_name + " (CMO) ==============================="));
-
-  Arg source_addr_expr = ast_.ULong(0U);
-  if (source_addr_.kind == AddrValueKind::kInputInstance || source_addr_.kind == AddrValueKind::kOutputInstance) {
-    source_addr_expr = ast_.Call("PtrToValue", {GetAddr(total_dev_mem_ptr_, source_addr_.mem_offset)});
-  } else if (source_addr_.kind == AddrValueKind::kConstTensor) {
-    source_addr_expr = ast_.Call("PtrToValue", {ast_.Var("auto", source_addr_.symbol_hint)});
-  } else {
-    GELOGE(FAILED, "[OM2] CMO source addr unsupported kind %d.", static_cast<int32_t>(source_addr_.kind));
-    return FAILED;
-  }
-
-  auto cmo_info_var = ast_.Var("rtCmoTaskInfo_t", "cmo_info");
-  items.push_back(ast_.VarDecl(
-      cmo_info_var,
-      ast_.InitList({ast_.StaticCast("uint16_t", cmo_task_info_.cmoType), ast_.UInt(cmo_task_info_.logicId),
-                     ast_.StaticCast("uint8_t", cmo_task_info_.qos), ast_.StaticCast("uint8_t", cmo_task_info_.partId),
-                     ast_.StaticCast("uint8_t", cmo_task_info_.pmg), ast_.StaticCast("uint16_t", cmo_task_info_.opCode),
-                     ast_.StaticCast("uint16_t", cmo_task_info_.numInner),
-                     ast_.StaticCast("uint16_t", cmo_task_info_.numOuter), ast_.UInt(cmo_task_info_.lengthInner),
-                     source_addr_expr, ast_.UInt(cmo_task_info_.striderOuter),
-                     ast_.UInt(cmo_task_info_.striderInner)})));
-
-  items.push_back(ChkStatus(ast_.Call(
-      "KernelCmoTaskDistribute", {cmo_info_var, stream_list_[static_cast<int>(header_.stream_id)], ast_.UInt(0)})));
-
-  return SUCCESS;
-}
 
 Status CmoTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto cmo_info = ast_.Var("const rtCmoTaskInfo_t &", "cmo_info");
@@ -96,6 +66,55 @@ Status CmoTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
                            "RT_GNL_CTRL_TYPE_CMO_TSK")),
        ast_.Return("ACL_SUCCESS")}));
 
+  return SUCCESS;
+}
+
+OpDefBuildData CmoTaskCodeBuilder::GetOpDefBuildData() const {
+  OpDefBuildData data{};
+  data.task_specific = CmoTaskData{cmo_task_info_.qos, cmo_task_info_.partId, cmo_task_info_.pmg,
+      static_cast<uint32_t>(cmo_task_info_.cmoType), static_cast<uint32_t>(cmo_task_info_.opCode),
+      static_cast<uint32_t>(cmo_task_info_.numInner), static_cast<uint32_t>(cmo_task_info_.numOuter),
+      cmo_task_info_.logicId, cmo_task_info_.lengthInner,
+      cmo_task_info_.sourceAddr,
+      cmo_task_info_.striderOuter, cmo_task_info_.striderInner, header_.stream_id};
+  return data;
+}
+
+
+Status CmoTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  auto d = op.Arrow("task_data").Attr("cmo");
+  items.push_back(ast_.VarDecl("rtCmoTaskInfo_t", "cmo_info", ast_.InitList({})));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("qos"), ast_.StaticCast("uint8_t", d.Attr("qos"))));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("partId"), ast_.StaticCast("uint8_t", d.Attr("part_id"))));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("pmg"), ast_.StaticCast("uint8_t", d.Attr("pmg"))));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("reserved"), ast_.UInt(0U)));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("cmoType"), ast_.StaticCast("uint16_t", d.Attr("cmo_type"))));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("opCode"), ast_.StaticCast("uint16_t", d.Attr("op_code"))));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("numInner"), ast_.StaticCast("uint16_t", d.Attr("num_inner"))));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("numOuter"), ast_.StaticCast("uint16_t", d.Attr("num_outer"))));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("logicId"), d.Attr("logic_id")));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("lengthInner"), d.Attr("length_inner")));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("sourceAddr"), d.Attr("source_addr")));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("striderOuter"), d.Attr("strider_outer")));
+  items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("striderInner"), d.Attr("strider_inner")));
+  items.push_back(ChkStatus(ast_.Call("KernelCmoTaskDistribute", {
+      ast_.Var("", "cmo_info"),
+      ctx.Attr("stream_list")[d.Attr("stream_id")],
+      ast_.UInt(0),
+  })));
+  return SUCCESS;
+}
+
+Status CmoTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) {
+  TaskCodeBuilder::RenderOpDefTableFields(fields, dispatch_type);
+  const auto data = std::get<CmoTaskData>(GetOpDefBuildData().task_specific);
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"cmo", ast_.InitList({data.qos, data.part_id, data.pmg, data.cmo_type, data.op_code,
+                               data.num_inner, data.num_outer, data.logic_id, data.length_inner,
+                               static_cast<int64_t>(data.source_addr),
+                               data.strider_outer, data.strider_inner, data.stream_id})}})});
   return SUCCESS;
 }
 
