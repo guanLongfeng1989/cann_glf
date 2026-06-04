@@ -215,7 +215,7 @@ TEST_F(InferShapeKernelTest, test_find_InferShapeFunc_find_infershape_func_faile
   ASSERT_NE(registry.FindKernelFuncs("FindInferShapeFunc")->run_func(run_context), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(InferShapeKernelTest, test_find_InferShapeFunc_custom_shape_infer_op_success) {
+TEST_F(InferShapeKernelTest, find_InferShapeFunc_should_not_fallback_to_global_custom_op) {
   std::string node_type = "rt2_custom_shape_infer";
   auto space_registry = SpaceRegistryFaker().Build();
   ASSERT_NE(space_registry, nullptr);
@@ -225,22 +225,7 @@ TEST_F(InferShapeKernelTest, test_find_InferShapeFunc_custom_shape_infer_op_succ
   auto run_context = BuildKernelRunContext(2, 1);
   run_context.value_holder[1].Set(space_registry.get(), nullptr);
   run_context.value_holder[0].Set(const_cast<char *>(node_type.c_str()), nullptr);
-  ASSERT_EQ(registry.FindKernelFuncs("FindInferShapeFunc")->run_func(run_context), ge::GRAPH_SUCCESS);
-  auto infer_fun =
-      reinterpret_cast<OpImplRegisterV2::InferShapeKernelFunc>(run_context.value_holder[2].GetValue<void *>());
-  ASSERT_NE(infer_fun, nullptr);
-
-  StorageShape input{{2, 3, 4}, {2, 3, 4}};
-  StorageShape output;
-  auto infer_context = InferShapeContextFaker().NodeIoNum(1, 1)
-                                                .InputShapes({&input})
-                                                .OutputShapes({&output})
-                                                .Build();
-  auto &compute_info = *infer_context.MutableComputeNodeInfo();
-  compute_info.SetNodeName("custom_shape_infer_node");
-  compute_info.SetNodeType(node_type.c_str());
-  ASSERT_EQ(infer_fun(infer_context.GetContext<InferShapeContext>()), ge::GRAPH_SUCCESS);
-  ASSERT_EQ(output.GetOriginShape(), Shape({2, 3, 4}));
+  ASSERT_NE(registry.FindKernelFuncs("FindInferShapeFunc")->run_func(run_context), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(InferShapeKernelTest, test_custom_InferCustomOpShape_shape_infer_op_is_null) {
