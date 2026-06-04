@@ -203,7 +203,7 @@ ExprRef operator~(ExprRef expr) { return BuildUnaryExpr(*expr.Ctx(), UnaryExpr::
 
 #define DEFINE_FREE_BINARY_OP(op_symbol, op_value) \
   ExprRef operator op_symbol(ExprRef lhs, Arg rhs) { \
-    return BuildBinaryExpr(*lhs.Ctx(), (op_value), lhs.Get(), ResolveArg(rhs, *lhs.Ctx())); \
+    return BuildBinaryExpr(*lhs.Ctx(), op_value, lhs.Get(), ResolveArg(rhs, *lhs.Ctx())); \
   }
 DEFINE_FREE_BINARY_OP(==, BinaryExpr::Op::kEq)
 DEFINE_FREE_BINARY_OP(!=, BinaryExpr::Op::kNe)
@@ -224,6 +224,13 @@ DEFINE_FREE_BINARY_OP(^, BinaryExpr::Op::kBitXor)
 DEFINE_FREE_BINARY_OP(<<, BinaryExpr::Op::kShiftLeft)
 DEFINE_FREE_BINARY_OP(>>, BinaryExpr::Op::kShiftRight)
 #undef DEFINE_FREE_BINARY_OP
+
+ExprRef operator&&(ExprRef lhs, ExprRef rhs) {
+  return BuildBinaryExpr(*lhs.Ctx(), BinaryExpr::Op::kLogicalAnd, lhs.Get(), rhs.Get());
+}
+ExprRef operator||(ExprRef lhs, ExprRef rhs) {
+  return BuildBinaryExpr(*lhs.Ctx(), BinaryExpr::Op::kLogicalOr, lhs.Get(), rhs.Get());
+}
 
 VarRef::VarRef(AstContext &ctx, std::string type_name, const std::string &symbol_name)
     : ExprRef(ctx, IdentifierExpr::Create(ctx, symbol_name)),
@@ -248,107 +255,111 @@ Stmt *BodyItem::Resolve(AstContext &ctx) const {
 
 AstBuildContext::AstBuildContext(AstContext &ctx) : ctx_(ctx) {}
 
-TranslationUnit *AstBuildContext::File(const std::vector<DeclNode *> &items) const { return ::ge::TranslationUnit::Create(ctx_, items); }
+TranslationUnit *AstBuildContext::File(const std::vector<DeclNode *> &items) { return ::ge::TranslationUnit::Create(ctx_, items); }
 
-TranslationUnit *AstBuildContext::File(std::initializer_list<DeclNode *> items) const {
+TranslationUnit *AstBuildContext::File(std::initializer_list<DeclNode *> items) {
   return File(std::vector<DeclNode *>(items.begin(), items.end()));
 }
 
-IncludeDecl *AstBuildContext::Include(const std::string &path, IncludeDecl::Kind kind) const {
+IncludeDecl *AstBuildContext::Include(const std::string &path, IncludeDecl::Kind kind) {
   return IncludeDecl::Create(ctx_, path, kind);
 }
 
-SpaceDecl *AstBuildContext::Space() const { return SpaceDecl::Create(ctx_); }
-CommentStmt *AstBuildContext::Comment(const std::string &text) const { return CommentStmt::Create(ctx_, text); }
-BlankLineStmt *AstBuildContext::BlankLine() const { return BlankLineStmt::Create(ctx_); }
+SpaceDecl *AstBuildContext::Space() { return SpaceDecl::Create(ctx_); }
+CommentStmt *AstBuildContext::Comment(const std::string &text) { return CommentStmt::Create(ctx_, text); }
+BlankLineStmt *AstBuildContext::BlankLine() { return BlankLineStmt::Create(ctx_); }
 
-AccessSectionDecl *AstBuildContext::Public() const { return AccessSectionDecl::Create(ctx_, AccessSectionDecl::Kind::kPublic); }
-AccessSectionDecl *AstBuildContext::Private() const { return AccessSectionDecl::Create(ctx_, AccessSectionDecl::Kind::kPrivate); }
-Expr *AstBuildContext::Str(const std::string &text) const { return LiteralExpr::CreateString(ctx_, text); }
-Expr *AstBuildContext::UInt(uint64_t value) const {
+AccessSectionDecl *AstBuildContext::Public() { return AccessSectionDecl::Create(ctx_, AccessSectionDecl::Kind::kPublic); }
+AccessSectionDecl *AstBuildContext::Private() { return AccessSectionDecl::Create(ctx_, AccessSectionDecl::Kind::kPrivate); }
+Expr *AstBuildContext::Str(const std::string &text) { return LiteralExpr::CreateString(ctx_, text); }
+Expr *AstBuildContext::UInt(uint64_t value) {
   return LiteralExpr::CreateInt(ctx_, static_cast<int64_t>(value), LiteralExpr::IntSuffix::kU);
 }
-Expr *AstBuildContext::ULong(uint64_t value) const {
+Expr *AstBuildContext::ULong(uint64_t value) {
   return LiteralExpr::CreateInt(ctx_, static_cast<int64_t>(value), LiteralExpr::IntSuffix::kUL);
 }
 
-TypeAliasDecl *AstBuildContext::TypeAlias(const std::string &type_spec, const std::string &name) const {
+TypeAliasDecl *AstBuildContext::TypeAlias(const std::string &type_spec, const std::string &name) {
   return TypeAliasDecl::Create(ctx_, type_spec, name);
 }
 
-FieldDecl *AstBuildContext::Field(const std::string &type_spec, const std::string &name, Arg init) const {
+FieldDecl *AstBuildContext::Field(const std::string &type_spec, const std::string &name, Arg init) {
   return FieldDecl::Create(ctx_, type_spec, name, ResolveArg(init, ctx_));
 }
 
-ClassDecl *AstBuildContext::Class(const std::string &name, const std::vector<DeclNode *> &items) const {
+ClassDecl *AstBuildContext::Class(const std::string &name, const std::vector<DeclNode *> &items) {
   return ClassDecl::Create(ctx_, name, items);
 }
 
-ClassDecl *AstBuildContext::Class(const std::string &name, std::initializer_list<DeclNode *> items) const {
+ClassDecl *AstBuildContext::Class(const std::string &name, std::initializer_list<DeclNode *> items) {
   return Class(name, std::vector<DeclNode *>(items.begin(), items.end()));
 }
 
-StructDecl *AstBuildContext::Struct(const std::string &name, const std::vector<DeclNode *> &items) const {
+StructDecl *AstBuildContext::Struct(const std::string &name, const std::vector<DeclNode *> &items) {
   return StructDecl::Create(ctx_, name, items);
 }
 
-StructDecl *AstBuildContext::Struct(const std::string &name, std::initializer_list<DeclNode *> items) const {
+StructDecl *AstBuildContext::Struct(const std::string &name, std::initializer_list<DeclNode *> items) {
   return Struct(name, std::vector<DeclNode *>(items.begin(), items.end()));
 }
 
-NamespaceDecl *AstBuildContext::Namespace(const std::string &name, const std::vector<DeclNode *> &items) const {
+NamespaceDecl *AstBuildContext::Namespace(const std::string &name, const std::vector<DeclNode *> &items) {
   return NamespaceDecl::Create(ctx_, name, items);
 }
 
-NamespaceDecl *AstBuildContext::Namespace(const std::string &name, std::initializer_list<DeclNode *> items) const {
+NamespaceDecl *AstBuildContext::Namespace(const std::string &name, std::initializer_list<DeclNode *> items) {
   return Namespace(name, std::vector<DeclNode *>(items.begin(), items.end()));
 }
 
-ExternBlockDecl *AstBuildContext::ExternBlock(const std::string &lang, const std::vector<DeclNode *> &items) const {
+ExternBlockDecl *AstBuildContext::ExternBlock(const std::string &lang, const std::vector<DeclNode *> &items) {
   return ExternBlockDecl::Create(ctx_, lang, items);
 }
 
-ExternBlockDecl *AstBuildContext::ExternBlock(const std::string &lang, std::initializer_list<DeclNode *> items) const {
+ExternBlockDecl *AstBuildContext::ExternBlock(const std::string &lang, std::initializer_list<DeclNode *> items) {
   return ExternBlock(lang, std::vector<DeclNode *>(items.begin(), items.end()));
 }
 
-StablePartDecl *AstBuildContext::StablePart(StablePartId id, StablePartPlacement placement) const {
+RawCodeDecl *AstBuildContext::RawCode(const std::string &code) {
+  return RawCodeDecl::Create(ctx_, code);
+}
+
+StablePartDecl *AstBuildContext::StablePart(StablePartId id, StablePartPlacement placement) {
   return StablePartDecl::Create(ctx_, id, InferStablePartRole(id), placement);
 }
 
 FunctionDecl *AstBuildContext::DeclareFunction(const std::string &name, const std::vector<VarRef> &params,
-                                               const std::string &return_type) const {
+                                               const std::string &return_type) {
   return ::ge::FunctionDecl::Create(ctx_, name, BuildParamDecls(ctx_, params), return_type);
 }
 
 FunctionDecl *AstBuildContext::DeclareFunction(const std::string &name, std::initializer_list<VarRef> params,
-                                               const std::string &return_type) const {
+                                               const std::string &return_type) {
   return DeclareFunction(name, std::vector<VarRef>(params.begin(), params.end()), return_type);
 }
 
 MethodDecl *AstBuildContext::DeclareMethod(const std::string &name, const std::vector<VarRef> &params,
-                                           const std::string &return_type, const std::string &trailing_spec) const {
+                                           const std::string &return_type, const std::string &trailing_spec) {
   return ::ge::MethodDecl::Create(ctx_, name, BuildParamDecls(ctx_, params), return_type, trailing_spec);
 }
 
 MethodDecl *AstBuildContext::DeclareMethod(const std::string &name, std::initializer_list<VarRef> params,
-                                           const std::string &return_type, const std::string &trailing_spec) const {
+                                           const std::string &return_type, const std::string &trailing_spec) {
   return DeclareMethod(name, std::vector<VarRef>(params.begin(), params.end()), return_type, trailing_spec);
 }
 
 FunctionDef *AstBuildContext::DefineFunction(const std::string &name, const std::vector<VarRef> &params,
-                                             const std::string &return_type, const std::vector<Stmt *> &body) const {
+                                             const std::string &return_type, const std::vector<Stmt *> &body) {
   return ::ge::FunctionDef::Create(ctx_, name, BuildParamDecls(ctx_, params), return_type, BlockStmt::Create(ctx_, body));
 }
 
 FunctionDef *AstBuildContext::DefineFunction(const std::string &name, std::initializer_list<VarRef> params,
-                                             const std::string &return_type, std::initializer_list<BodyItem> items) const {
+                                             const std::string &return_type, std::initializer_list<BodyItem> items) {
   return DefineFunction(name, std::vector<VarRef>(params.begin(), params.end()), return_type, Body(items));
 }
 
 MethodDef *AstBuildContext::DefineMethod(const std::string &owner, const std::string &name,
                                          const std::vector<VarRef> &params, const std::string &return_type,
-                                         const std::vector<Stmt *> &body) const {
+                                         const std::vector<Stmt *> &body) {
   return ::ge::MethodDef::Create(ctx_, owner, name, BuildParamDecls(ctx_, params), return_type, std::vector<std::string>{},
                                  std::vector<Expr *>{},
                                  BlockStmt::Create(ctx_, body));
@@ -356,20 +367,20 @@ MethodDef *AstBuildContext::DefineMethod(const std::string &owner, const std::st
 
 MethodDef *AstBuildContext::DefineMethod(const std::string &owner, const std::string &name,
                                          const std::vector<VarRef> &params, const std::string &return_type,
-                                         const std::vector<BodyItem> &items) const {
+                                         const std::vector<BodyItem> &items) {
   return DefineMethod(owner, name, params, return_type, Body(items));
 }
 
 MethodDef *AstBuildContext::DefineMethod(const std::string &owner, const std::string &name,
                                          std::initializer_list<VarRef> params, const std::string &return_type,
-                                         std::initializer_list<BodyItem> items) const {
+                                         std::initializer_list<BodyItem> items) {
   return DefineMethod(owner, name, std::vector<VarRef>(params.begin(), params.end()), return_type, Body(items));
 }
 
 MethodDef *AstBuildContext::DefineMethod(const std::string &owner, const std::string &name,
                                          const std::vector<VarRef> &params, const std::string &return_type,
                                          const std::vector<MemberInitSpec> &member_inits,
-                                         const std::vector<Stmt *> &body) const {
+                                         const std::vector<Stmt *> &body) {
   const auto built_member_inits = BuildMemberInits(ctx_, member_inits);
   return ::ge::MethodDef::Create(ctx_, owner, name, BuildParamDecls(ctx_, params), return_type,
                                  built_member_inits.first, built_member_inits.second, BlockStmt::Create(ctx_, body));
@@ -378,37 +389,37 @@ MethodDef *AstBuildContext::DefineMethod(const std::string &owner, const std::st
 MethodDef *AstBuildContext::DefineMethod(const std::string &owner, const std::string &name,
                                          const std::vector<VarRef> &params, const std::string &return_type,
                                          const std::vector<MemberInitSpec> &member_inits,
-                                         const std::vector<BodyItem> &items) const {
+                                         const std::vector<BodyItem> &items) {
   return DefineMethod(owner, name, params, return_type, member_inits, Body(items));
 }
 
 MethodDef *AstBuildContext::DefineMethod(const std::string &owner, const std::string &name,
                                          std::initializer_list<VarRef> params, const std::string &return_type,
                                          std::initializer_list<MemberInitSpec> member_inits,
-                                         std::initializer_list<BodyItem> items) const {
+                                         std::initializer_list<BodyItem> items) {
   return DefineMethod(owner, name, std::vector<VarRef>(params.begin(), params.end()), return_type,
                       std::vector<MemberInitSpec>(member_inits.begin(), member_inits.end()), Body(items));
 }
 
-CCastExpr *AstBuildContext::CCast(const std::string &target_type, Arg expr) const {
+CCastExpr *AstBuildContext::CCast(const std::string &target_type, Arg expr) {
   return CCastExpr::Create(ctx_, target_type, ResolveArg(expr, ctx_));
 }
 
-InitListExpr *AstBuildContext::InitList(std::initializer_list<Arg> items, bool compact) const {
-  return InitList(std::vector<Arg>(items.begin(), items.end()), compact);
+InitListExpr *AstBuildContext::InitList(std::initializer_list<Arg> items) {
+  return InitList(std::vector<Arg>(items.begin(), items.end()));
 }
 
-InitListExpr *AstBuildContext::InitList(const std::vector<Arg> &items, bool compact) const {
+InitListExpr *AstBuildContext::InitList(const std::vector<Arg> &items) {
   std::vector<Expr *> resolved;
   resolved.reserve(items.size());
   for (const auto &item : items) {
     resolved.push_back(ResolveArg(item, ctx_));
   }
-  return InitListExpr::Create(ctx_, resolved, compact);
+  return InitListExpr::Create(ctx_, resolved);
 }
 
 DesignatedInitListExpr *AstBuildContext::InitListWithDesignators(
-    const std::vector<std::pair<std::string, Arg>> &members, bool compact) const {
+    const std::vector<std::pair<std::string, Arg>> &members) {
   std::vector<std::string> names;
   std::vector<Expr *> values;
   names.reserve(members.size());
@@ -417,42 +428,42 @@ DesignatedInitListExpr *AstBuildContext::InitListWithDesignators(
     names.push_back(member.first);
     values.push_back(ResolveArg(member.second, ctx_));
   }
-  return DesignatedInitListExpr::Create(ctx_, names, values, compact);
+  return DesignatedInitListExpr::Create(ctx_, names, values);
 }
 
-VarRef AstBuildContext::Var(const std::string &type_name, const std::string &symbol_name) const {
+VarRef AstBuildContext::Var(const std::string &type_name, const std::string &symbol_name) {
   return VarRef(ctx_, type_name, symbol_name);
 }
 
-ExprRef AstBuildContext::Assign(Arg lhs, Arg rhs) const {
+ExprRef AstBuildContext::Assign(Arg lhs, Arg rhs) {
   return ExprRef(ctx_, AssignExpr::Create(ctx_, ResolveArg(lhs, ctx_), ResolveArg(rhs, ctx_)));
 }
 
-ExprRef AstBuildContext::Deref(Arg expr) const {
+ExprRef AstBuildContext::Deref(Arg expr) {
   return ExprRef(ctx_, UnaryExpr::Create(ctx_, UnaryExpr::Op::kDeref, ResolveArg(expr, ctx_)));
 }
 
-ExprRef AstBuildContext::PreInc(Arg expr) const {
+ExprRef AstBuildContext::PreInc(Arg expr) {
   return ExprRef(ctx_, UnaryExpr::Create(ctx_, UnaryExpr::Op::kPreInc, ResolveArg(expr, ctx_)));
 }
 
-ExprRef AstBuildContext::PostInc(Arg expr) const {
+ExprRef AstBuildContext::PostInc(Arg expr) {
   return ExprRef(ctx_, UnaryExpr::Create(ctx_, UnaryExpr::Op::kPostInc, ResolveArg(expr, ctx_)));
 }
 
-ExprRef AstBuildContext::ToStr(Arg expr) const { return ExprRef(ctx_, ToStrExpr::Create(ctx_, ResolveArg(expr, ctx_))); }
+ExprRef AstBuildContext::ToStr(Arg expr) { return ExprRef(ctx_, ToStrExpr::Create(ctx_, ResolveArg(expr, ctx_))); }
 
-ExprRef AstBuildContext::Memcpy(Arg dst, Arg src, Arg size) const {
+ExprRef AstBuildContext::Memcpy(Arg dst, Arg src, Arg size) {
   return ExprRef(ctx_, MemcpyExpr::Create(ctx_, ResolveArg(dst, ctx_), ResolveArg(src, ctx_), ResolveArg(size, ctx_)));
 }
 
-ExprRef AstBuildContext::Sizeof(Arg expr) const { return ExprRef(ctx_, SizeofExpr::Create(ctx_, ResolveArg(expr, ctx_))); }
+ExprRef AstBuildContext::Sizeof(Arg expr) { return ExprRef(ctx_, SizeofExpr::Create(ctx_, ResolveArg(expr, ctx_))); }
 
-ExprRef AstBuildContext::RemoveFile(Arg path) const {
+ExprRef AstBuildContext::RemoveFile(Arg path) {
   return ExprRef(ctx_, RemoveFileExpr::Create(ctx_, ResolveArg(path, ctx_)));
 }
 
-ExprRef AstBuildContext::IgnoreOutput(Arg expr) const {
+ExprRef AstBuildContext::IgnoreOutput(Arg expr) {
   return ExprRef(ctx_, IgnoreOutputExpr::Create(ctx_, ResolveArg(expr, ctx_)));
 }
 
@@ -461,7 +472,7 @@ LambdaCaptureSpec AstBuildContext::CaptureRef(const VarRef &symbol) const {
 }
 
 ExprRef AstBuildContext::Lambda(std::initializer_list<LambdaCaptureSpec> captures,
-                                std::initializer_list<BodyItem> items) const {
+                                std::initializer_list<BodyItem> items) {
   std::vector<std::string> built_captures;
   built_captures.reserve(captures.size());
   for (const auto &capture : captures) {
@@ -470,95 +481,96 @@ ExprRef AstBuildContext::Lambda(std::initializer_list<LambdaCaptureSpec> capture
   return ExprRef(ctx_, LambdaExpr::Create(ctx_, built_captures, BlockStmt::Create(ctx_, Body(items))));
 }
 
-ExprRef AstBuildContext::Call(const std::string &callee_name, std::initializer_list<Arg> args) const {
+ExprRef AstBuildContext::Call(const std::string &callee_name, std::initializer_list<Arg> args) {
   return BuildCallExpr(ctx_, IdentifierExpr::Create(ctx_, callee_name), args);
 }
 
-ExprRef AstBuildContext::Call(const std::string &callee_name, const std::vector<Arg> &args) const {
+ExprRef AstBuildContext::Call(const std::string &callee_name, const std::vector<Arg> &args) {
   return BuildCallExpr(ctx_, IdentifierExpr::Create(ctx_, callee_name), args);
 }
 
-ExprRef AstBuildContext::MakeUniqueArray(BuiltinType elem_type, Arg count) const {
+ExprRef AstBuildContext::MakeUniqueArray(BuiltinType elem_type, Arg count) {
   return MakeUniqueArray(TypeName(elem_type), count);
 }
 
-ExprRef AstBuildContext::MakeUniqueArray(const std::string &elem_type, Arg count) const {
+ExprRef AstBuildContext::MakeUniqueArray(const std::string &elem_type, Arg count) {
   return MakeUniqueArray(TypeName(ctx_.CopyString(elem_type.c_str())), count);
 }
 
-ExprRef AstBuildContext::MakeUniqueArray(const char *elem_type, Arg count) const {
+ExprRef AstBuildContext::MakeUniqueArray(const char *elem_type, Arg count) {
   return MakeUniqueArray(std::string(elem_type == nullptr ? "" : elem_type), count);
 }
 
-ExprRef AstBuildContext::MakeUniqueArray(const TypeName &elem_type, Arg count) const {
+ExprRef AstBuildContext::MakeUniqueArray(const TypeName &elem_type, Arg count) {
   return ExprRef(ctx_, MakeUniqueArrayExpr::Create(ctx_, elem_type, ResolveArg(count, ctx_)));
 }
 
-ReturnStmt *AstBuildContext::Return(Arg value) const { return ReturnStmt::Create(ctx_, ResolveArg(value, ctx_)); }
+ReturnStmt *AstBuildContext::Return(Arg value) { return ReturnStmt::Create(ctx_, ResolveArg(value, ctx_)); }
 
-VarDeclStmt *AstBuildContext::VarDecl(const std::string &type_spec, const std::string &name, Arg init) const {
+VarDeclStmt *AstBuildContext::VarDecl(const std::string &type_spec, const std::string &name, Arg init) {
   return VarDeclStmt::Create(ctx_, type_spec, name, ResolveArg(init, ctx_));
 }
 
-VarDeclStmt *AstBuildContext::VarDecl(const VarRef &symbol, Arg init) const {
+VarDeclStmt *AstBuildContext::VarDecl(const VarRef &symbol, Arg init) {
   return VarDecl(symbol.TypeName(), symbol.SymbolName(), init);
 }
 
-BlockStmt *AstBuildContext::Block(const std::vector<BodyItem> &items) const {
+BlockStmt *AstBuildContext::Block(const std::vector<BodyItem> &items) {
   return BlockStmt::Create(ctx_, Body(items));
 }
 
-IfStmt *AstBuildContext::If(Arg cond, std::initializer_list<BodyItem> then_items) const{
+IfStmt *AstBuildContext::If(Arg cond, std::initializer_list<BodyItem> then_items) {
   return IfStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(then_items)));
 }
 
 IfStmt *AstBuildContext::If(Arg cond, std::initializer_list<BodyItem> then_items,
-                            std::initializer_list<BodyItem> else_items) const {
+                            std::initializer_list<BodyItem> else_items) {
   return IfStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(then_items)),
                         BlockStmt::Create(ctx_, Body(else_items)));
 }
 
-ForStmt *AstBuildContext::For(Stmt *init, Arg cond, Arg step, std::initializer_list<BodyItem> items) const {
+ForStmt *AstBuildContext::For(Stmt *init, Arg cond, Arg step, std::initializer_list<BodyItem> items) {
   return ForStmt::Create(ctx_, init, ResolveArg(cond, ctx_), ResolveArg(step, ctx_), BlockStmt::Create(ctx_, Body(items)));
 }
 
-RangeForStmt *AstBuildContext::RangeFor(const VarRef &loop_var, Arg range, std::initializer_list<BodyItem> items) const {
+RangeForStmt *AstBuildContext::RangeFor(const VarRef &loop_var, Arg range, std::initializer_list<BodyItem> items) {
   return RangeFor(loop_var.TypeName(), loop_var.SymbolName(), range, items);
 }
 
 RangeForStmt *AstBuildContext::RangeFor(const std::string &type_spec, const std::string &name, Arg range,
-                                        std::initializer_list<BodyItem> items) const {
+                                        std::initializer_list<BodyItem> items) {
   return RangeForStmt::Create(ctx_, type_spec, name, ResolveArg(range, ctx_), BlockStmt::Create(ctx_, Body(items)));
 }
 
-SwitchStmt *AstBuildContext::Switch(Arg cond, const std::vector<BodyItem> &items) const {
+SwitchStmt *AstBuildContext::Switch(Arg cond, const std::vector<BodyItem> &items) {
   return SwitchStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(items)));
 }
 
-CaseStmt *AstBuildContext::Case(Arg value) const {
-  auto *val = ResolveArg(value, ctx_);
-  if (val != nullptr) {
-    if (auto *literal = dynamic_cast<LiteralExpr *>(val);
-        literal != nullptr && literal->GetKind() == LiteralExpr::Kind::kNullptr) {
-      val = nullptr;
-    }
-  }
-  return CaseStmt::Create(ctx_, val);
+SwitchStmt *AstBuildContext::Switch(Arg cond, std::initializer_list<BodyItem> items) {
+  return Switch(cond, std::vector<BodyItem>(items.begin(), items.end()));
 }
 
-BreakStmt *AstBuildContext::Break() const {
+CaseStmt *AstBuildContext::Case(Arg value) {
+  return CaseStmt::Create(ctx_, ResolveArg(value, ctx_));
+}
+
+BreakStmt *AstBuildContext::Break() {
   return BreakStmt::Create(ctx_);
+}
+
+Arg AstBuildContext::NullPtr() {
+  return nullptr;
 }
 
 MemberInitSpec AstBuildContext::MemberInit(const std::string &member_name, Arg init) const {
   return MemberInitSpec{member_name, init};
 }
 
-std::vector<Stmt *> AstBuildContext::Body(std::initializer_list<BodyItem> items) const {
+std::vector<Stmt *> AstBuildContext::Body(std::initializer_list<BodyItem> items) {
   return Body(std::vector<BodyItem>(items.begin(), items.end()));
 }
 
-std::vector<Stmt *> AstBuildContext::Body(const std::vector<BodyItem> &items) const {
+std::vector<Stmt *> AstBuildContext::Body(const std::vector<BodyItem> &items) {
   std::vector<Stmt *> body;
   body.reserve(items.size());
   for (const auto &item : items) {
@@ -567,15 +579,15 @@ std::vector<Stmt *> AstBuildContext::Body(const std::vector<BodyItem> &items) co
   return body;
 }
 
-ExprRef AstBuildContext::StaticCast(const std::string &target_type, Arg expr) const {
+ExprRef AstBuildContext::StaticCast(const std::string &target_type, Arg expr) {
   return ExprRef(ctx_, CppCastExpr::Create(ctx_, CppCastExpr::Kind::kStatic, target_type, ResolveArg(expr, ctx_)));
 }
 
-ExprRef AstBuildContext::ConstCast(const std::string &target_type, Arg expr) const {
+ExprRef AstBuildContext::ConstCast(const std::string &target_type, Arg expr) {
   return ExprRef(ctx_, CppCastExpr::Create(ctx_, CppCastExpr::Kind::kConst, target_type, ResolveArg(expr, ctx_)));
 }
 
-ExprRef AstBuildContext::ReinterpretCast(const std::string &target_type, Arg expr) const {
+ExprRef AstBuildContext::ReinterpretCast(const std::string &target_type, Arg expr) {
   return ExprRef(ctx_,
                  CppCastExpr::Create(ctx_, CppCastExpr::Kind::kReinterpret, target_type, ResolveArg(expr, ctx_)));
 }
