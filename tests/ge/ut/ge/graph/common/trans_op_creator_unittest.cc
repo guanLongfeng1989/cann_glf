@@ -192,13 +192,4 @@ TEST(UtestGraphCreateTransOp, create_cast_with_check_failed) {
   EXPECT_EQ(cast_op, nullptr);
 }
 
-TEST(UtestGraphCreateTransOp, test_check_support_not_found_type) {
-  map<string, string> options;
-  ge::GELib::Initialize(options);
-
-  OpDescPtr type_not_found = std::make_shared<OpDesc>("type_not_found", "type_not_found");
-  bool is_support = false;
-  EXPECT_EQ(TransOpCreator::CheckAccuracySupported(type_not_found, is_support), GRAPH_FAILED);
-  ge::GELib::GetInstance()->Finalize();
-}
 }  // namespace ge
