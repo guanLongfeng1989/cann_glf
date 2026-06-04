@@ -50,12 +50,6 @@ void SortByTopoId(std::vector<DAGNodePtr> &nodes) {
   });
 }
 
-bool HasSerialNodes(const std::vector<DAGNodePtr> &nodes) {
-  return std::any_of(nodes.begin(), nodes.end(), [](const DAGNodePtr &node) {
-    return IsSerialNode(node);
-  });
-}
-
 void BuildNodeIdMaps(DAGGraph &graph,
                       std::map<int32_t, std::shared_ptr<DAGNode>> &id_to_node,
                       std::map<std::shared_ptr<DAGNode>, int32_t> &node_to_id) {
@@ -324,12 +318,6 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
                    graph.GetName().c_str(), graph.GetNodeCount(),
                    config.max_stream_id, config.base_stream_id);
 
-  auto all_nodes = graph.GetAllNodes();
-  if (!HasSerialNodes(all_nodes)) {
-    (void)ByPathCoverCore(graph, config);
-    return;
-  }
-
   SerialGraphSplit split;
   auto split_ret = SplitSerialGraph(graph, split);
   if (split_ret != graphStatus::SUCCESS) {
@@ -347,7 +335,7 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   AssignSerialStreamIds(split, config.base_stream_id + residual_config.required_streams);
   config.required_streams = residual_config.required_streams +
                             static_cast<int64_t>(split.serial_label_order.size());
-  MINIDAG_LOG_INFO("ByPathCover with serial labels done: residual_nodes=%zu, serial_labels=%zu, required_streams=%ld",
+  MINIDAG_LOG_INFO("ByPathCover with residual graph done: residual_nodes=%zu, serial_labels=%zu, required_streams=%ld",
                    split.residual_graph->GetNodeCount(), split.serial_label_order.size(), config.required_streams);
 }
 }  // namespace minidag
