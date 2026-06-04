@@ -746,6 +746,13 @@ Status CppEmitter::Emit(const LambdaExpr &node, std::string &output) {
   return node.GetBody()->Accept(*this, output);
 }
 
+Status CppEmitter::Emit(const CCastExpr &node, std::string &output) {
+  output.append("(");
+  AppendStringRef(node.GetTargetType(), output);
+  output.append(")");
+  return node.GetExpr()->Accept(*this, output);
+}
+
 Status CppEmitter::Emit(const InitListExpr &node, std::string &output) {
   output.append("{");
   const auto elements = node.GetElements();
@@ -758,6 +765,26 @@ Status CppEmitter::Emit(const InitListExpr &node, std::string &output) {
       return status;
     }
   }
+  output.append("}");
+  return SUCCESS;
+}
+
+Status CppEmitter::Emit(const DesignatedInitListExpr &node, std::string &output) {
+  const auto names = node.GetNames();
+  const auto values = node.GetValues();
+  output.append("{\n");
+  for (size_t i = 0; i < names.Size(); ++i) {
+    AppendIndentAt(indent_level_ + 1U, output);
+    output.append(".");
+    AppendStringRef(names[i], output);
+    output.append(" = ");
+    const auto status = values[i]->Accept(*this, output);
+    if (status != SUCCESS) {
+      return status;
+    }
+    output.append(",\n");
+  }
+  AppendIndentAt(indent_level_, output);
   output.append("}");
   return SUCCESS;
 }
@@ -889,6 +916,45 @@ Status CppEmitter::Emit(const RangeForStmt &node, std::string &output) {
   if (status != SUCCESS) {
     return status;
   }
+  output.append(") ");
+  return node.GetBody()->Accept(*this, output);
+}
+
+Status CppEmitter::Emit(const CaseStmt &node, std::string &output) {
+  // Remove trailing newline from previous statement for proper label formatting
+  if (!output.empty() && output.back() == '\n') {
+    output.pop_back();
+  }
+  output.append("\n");
+  AppendIndent(output);
+  if (node.GetValue() != nullptr) {
+    output.append("case ");
+    auto status = node.GetValue()->Accept(*this, output);
+    if (status != SUCCESS) {
+      return status;
+    }
+    output.append(":");
+  } else {
+    output.append("default:");
+  }
+  output.append("\n");
+  return SUCCESS;
+}
+
+Status CppEmitter::Emit(const BreakStmt &node, std::string &output) {
+  (void)node;
+  AppendIndent(output);
+  output.append("break;\n");
+  return SUCCESS;
+}
+
+Status CppEmitter::Emit(const SwitchStmt &node, std::string &output) {
+  output.append("switch (");
+  auto status = node.GetCond()->Accept(*this, output);
+  if (status != SUCCESS) {
+    return status;
+  }
+  // Delegate to BlockStmt which emits { ... }
   output.append(") ");
   return node.GetBody()->Accept(*this, output);
 }
