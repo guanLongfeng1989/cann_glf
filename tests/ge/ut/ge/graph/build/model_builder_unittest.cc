@@ -844,11 +844,10 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_StoresPreSerializePlanWit
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
   ASSERT_EQ(ret, SUCCESS);
-  const auto &pre_serialize_plan = builder.input_h2d_overlap_pre_serialize_plan_;
-  ASSERT_FALSE(pre_serialize_plan.empty());
-  EXPECT_EQ(pre_serialize_plan.copy_stream_id, UINT32_MAX);
-  EXPECT_EQ(pre_serialize_plan.InputCount(), 2U);
-  EXPECT_EQ(pre_serialize_plan.WaitRequestCount(), 2U);
+  ASSERT_FALSE(builder.IsInputH2DOverlapPlanEmpty());
+  EXPECT_EQ(builder.GetInputH2DOverlapCopyStreamId(), UINT32_MAX);
+  EXPECT_EQ(builder.GetInputH2DOverlapPlanInputCount(), 2U);
+  EXPECT_EQ(builder.GetInputH2DOverlapPlanWaitRequestCount(), 2U);
   EXPECT_EQ(graph->FindNode("input_h2d_model_builder_plan_Recv_0"), nullptr);
 }
 
@@ -876,7 +875,7 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_AutoRejectsSingleCopyGrou
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
   ASSERT_EQ(ret, SUCCESS);
-  EXPECT_TRUE(builder.input_h2d_overlap_pre_serialize_plan_.empty());
+  EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty());
   EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty());
   EXPECT_EQ(graph->FindNode("input_h2d_model_builder_auto_single_group_Recv_0"), nullptr);
 }
@@ -912,13 +911,13 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_AutoRejectsSmallPlannedBy
 
     ASSERT_EQ(ret, SUCCESS) << option_value;
     if (option_value == "auto") {
-      EXPECT_TRUE(builder.input_h2d_overlap_pre_serialize_plan_.empty());
-      EXPECT_FALSE(builder.input_h2d_overlap_force_finalize_required_);
+      EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty());
+      EXPECT_FALSE(builder.IsInputH2DOverlapForceFinalizeRequired());
     } else {
-      ASSERT_FALSE(builder.input_h2d_overlap_pre_serialize_plan_.empty());
-      EXPECT_EQ(builder.input_h2d_overlap_pre_serialize_plan_.InputCount(), 2U);
-      EXPECT_EQ(builder.input_h2d_overlap_pre_serialize_plan_.WaitRequestCount(), 2U);
-      EXPECT_TRUE(builder.input_h2d_overlap_force_finalize_required_);
+      ASSERT_FALSE(builder.IsInputH2DOverlapPlanEmpty());
+      EXPECT_EQ(builder.GetInputH2DOverlapPlanInputCount(), 2U);
+      EXPECT_EQ(builder.GetInputH2DOverlapPlanWaitRequestCount(), 2U);
+      EXPECT_TRUE(builder.IsInputH2DOverlapForceFinalizeRequired());
     }
     EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty()) << option_value;
   }
@@ -955,13 +954,13 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_AutoRejectsSmallNonFirstG
 
     ASSERT_EQ(ret, SUCCESS) << option_value;
     if (option_value == "auto") {
-      EXPECT_TRUE(builder.input_h2d_overlap_pre_serialize_plan_.empty());
-      EXPECT_FALSE(builder.input_h2d_overlap_force_finalize_required_);
+      EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty());
+      EXPECT_FALSE(builder.IsInputH2DOverlapForceFinalizeRequired());
     } else {
-      ASSERT_FALSE(builder.input_h2d_overlap_pre_serialize_plan_.empty());
-      EXPECT_EQ(builder.input_h2d_overlap_pre_serialize_plan_.InputCount(), 2U);
-      EXPECT_EQ(builder.input_h2d_overlap_pre_serialize_plan_.WaitRequestCount(), 2U);
-      EXPECT_TRUE(builder.input_h2d_overlap_force_finalize_required_);
+      ASSERT_FALSE(builder.IsInputH2DOverlapPlanEmpty());
+      EXPECT_EQ(builder.GetInputH2DOverlapPlanInputCount(), 2U);
+      EXPECT_EQ(builder.GetInputH2DOverlapPlanWaitRequestCount(), 2U);
+      EXPECT_TRUE(builder.IsInputH2DOverlapForceFinalizeRequired());
     }
     EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty()) << option_value;
   }
@@ -998,13 +997,13 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_AutoRejectsLargeFirstGrou
 
     ASSERT_EQ(ret, SUCCESS) << option_value;
     if (option_value == "auto") {
-      EXPECT_TRUE(builder.input_h2d_overlap_pre_serialize_plan_.empty());
-      EXPECT_FALSE(builder.input_h2d_overlap_force_finalize_required_);
+      EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty());
+      EXPECT_FALSE(builder.IsInputH2DOverlapForceFinalizeRequired());
     } else {
-      ASSERT_FALSE(builder.input_h2d_overlap_pre_serialize_plan_.empty());
-      EXPECT_EQ(builder.input_h2d_overlap_pre_serialize_plan_.InputCount(), 2U);
-      EXPECT_EQ(builder.input_h2d_overlap_pre_serialize_plan_.WaitRequestCount(), 2U);
-      EXPECT_TRUE(builder.input_h2d_overlap_force_finalize_required_);
+      ASSERT_FALSE(builder.IsInputH2DOverlapPlanEmpty());
+      EXPECT_EQ(builder.GetInputH2DOverlapPlanInputCount(), 2U);
+      EXPECT_EQ(builder.GetInputH2DOverlapPlanWaitRequestCount(), 2U);
+      EXPECT_TRUE(builder.IsInputH2DOverlapForceFinalizeRequired());
     }
     EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty()) << option_value;
   }
@@ -1041,12 +1040,12 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_AutoRejectsEarlyFirstCons
 
     ASSERT_EQ(ret, SUCCESS) << option_value;
     if (option_value == "auto") {
-      EXPECT_TRUE(builder.input_h2d_overlap_pre_serialize_plan_.empty()) << option_value;
-      EXPECT_FALSE(builder.input_h2d_overlap_force_finalize_required_) << option_value;
+      EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty()) << option_value;
+      EXPECT_FALSE(builder.IsInputH2DOverlapForceFinalizeRequired()) << option_value;
       EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty()) << option_value;
     } else {
-      EXPECT_FALSE(builder.input_h2d_overlap_pre_serialize_plan_.empty()) << option_value;
-      EXPECT_TRUE(builder.input_h2d_overlap_force_finalize_required_) << option_value;
+      EXPECT_FALSE(builder.IsInputH2DOverlapPlanEmpty()) << option_value;
+      EXPECT_TRUE(builder.IsInputH2DOverlapForceFinalizeRequired()) << option_value;
     }
   }
 }
@@ -1085,8 +1084,8 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_RejectsEventWaitOverflow)
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
     ASSERT_EQ(ret, SUCCESS) << option_value;
-    EXPECT_TRUE(builder.input_h2d_overlap_pre_serialize_plan_.empty()) << option_value;
-    EXPECT_FALSE(builder.input_h2d_overlap_force_finalize_required_) << option_value;
+    EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty()) << option_value;
+    EXPECT_FALSE(builder.IsInputH2DOverlapForceFinalizeRequired()) << option_value;
     EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty()) << option_value;
   }
 }
@@ -1126,8 +1125,8 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapPlan_RejectsCopyStreamEnqueueO
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
     ASSERT_EQ(ret, SUCCESS) << option_value;
-    EXPECT_TRUE(builder.input_h2d_overlap_pre_serialize_plan_.empty()) << option_value;
-    EXPECT_FALSE(builder.input_h2d_overlap_force_finalize_required_) << option_value;
+    EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty()) << option_value;
+    EXPECT_FALSE(builder.IsInputH2DOverlapForceFinalizeRequired()) << option_value;
     EXPECT_TRUE(builder.stream_allocator_.GetInputH2DOverlapWaitEvents().empty()) << option_value;
   }
 }
@@ -1164,8 +1163,8 @@ TEST_F(UtestModelBuilderTest, RegisterInputH2DOverlapPreSerializeWaitRequests_St
   ASSERT_EQ(build_ret, SUCCESS);
 
   ASSERT_EQ(builder.RegisterInputH2DOverlapPreSerializeWaitRequests(), SUCCESS);
-  EXPECT_EQ(builder.input_h2d_overlap_wait_registry_.begin_index, 0U);
-  EXPECT_EQ(builder.input_h2d_overlap_wait_registry_.count, 2U);
+  EXPECT_EQ(builder.GetInputH2DOverlapWaitRegistryBeginIndex(), 0U);
+  EXPECT_EQ(builder.GetInputH2DOverlapWaitRegistryCount(), 2U);
 
   const auto &wait_events = builder.stream_allocator_.GetInputH2DOverlapWaitEvents();
   ASSERT_EQ(wait_events.size(), 2U);
@@ -1213,10 +1212,10 @@ TEST_F(UtestModelBuilderTest, AppendInputH2DOverlapCopyStream_StoresModelBuilder
   ASSERT_EQ(build_ret, SUCCESS);
 
   ASSERT_EQ(builder.AppendInputH2DOverlapCopyStream(), SUCCESS);
-  EXPECT_EQ(builder.input_h2d_overlap_pre_serialize_plan_.copy_stream_id, 3U);
+  EXPECT_EQ(builder.GetInputH2DOverlapCopyStreamId(), 3U);
   EXPECT_EQ(builder.stream_num_, 4);
-  EXPECT_EQ(builder.input_h2d_overlap_pre_serialize_plan_.InputCount(), 2U);
-  EXPECT_EQ(builder.input_h2d_overlap_pre_serialize_plan_.WaitRequestCount(), 2U);
+  EXPECT_EQ(builder.GetInputH2DOverlapPlanInputCount(), 2U);
+  EXPECT_EQ(builder.GetInputH2DOverlapPlanWaitRequestCount(), 2U);
   EXPECT_EQ(graph->FindNode("input_h2d_model_builder_copy_stream_Recv_0"), nullptr);
 }
 
@@ -1233,8 +1232,8 @@ TEST_F(UtestModelBuilderTest, InputH2DOverlapBuilderHelpers_EmptyPlanNoop) {
   ASSERT_EQ(builder.AppendInputH2DOverlapCopyStream(), SUCCESS);
   ASSERT_EQ(builder.FinalizeInputH2DOverlapPlan(model), SUCCESS);
 
-  EXPECT_TRUE(builder.input_h2d_overlap_pre_serialize_plan_.empty());
-  EXPECT_EQ(builder.input_h2d_overlap_wait_registry_.count, 0U);
+  EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty());
+  EXPECT_EQ(builder.GetInputH2DOverlapWaitRegistryCount(), 0U);
   EXPECT_EQ(builder.stream_num_, 2);
   EXPECT_EQ(builder.event_num_, 3);
   ge::Buffer task_def_bytes;
@@ -1348,15 +1347,14 @@ TEST_F(UtestModelBuilderTest, InputH2DOverlapOptionOnInsertsWaitAndWritesFeature
   ASSERT_EQ(builder.stream_allocator_.InsertSyncNodesByLogicStream(builder.stream_num_, builder.event_num_,
                                                                    builder.notify_num_), SUCCESS);
 
-  const auto &pre_serialize_plan = builder.input_h2d_overlap_pre_serialize_plan_;
-  ASSERT_FALSE(pre_serialize_plan.empty());
-  EXPECT_EQ(pre_serialize_plan.InputCount(), 2U);
-  EXPECT_EQ(pre_serialize_plan.WaitRequestCount(), 2U);
-  EXPECT_EQ(builder.input_h2d_overlap_wait_registry_.begin_index, 0U);
-  EXPECT_EQ(builder.input_h2d_overlap_wait_registry_.count, pre_serialize_plan.WaitRequestCount());
+  ASSERT_FALSE(builder.IsInputH2DOverlapPlanEmpty());
+  EXPECT_EQ(builder.GetInputH2DOverlapPlanInputCount(), 2U);
+  EXPECT_EQ(builder.GetInputH2DOverlapPlanWaitRequestCount(), 2U);
+  EXPECT_EQ(builder.GetInputH2DOverlapWaitRegistryBeginIndex(), 0U);
+  EXPECT_EQ(builder.GetInputH2DOverlapWaitRegistryCount(), builder.GetInputH2DOverlapPlanWaitRequestCount());
 
   const auto &wait_events = builder.stream_allocator_.GetInputH2DOverlapWaitEvents();
-  ASSERT_EQ(wait_events.size(), pre_serialize_plan.WaitRequestCount());
+  ASSERT_EQ(wait_events.size(), builder.GetInputH2DOverlapPlanWaitRequestCount());
   std::set<std::string> consumer_names;
   for (const auto &wait_event : wait_events) {
     ASSERT_NE(wait_event.consumer_node, nullptr);
@@ -1370,7 +1368,7 @@ TEST_F(UtestModelBuilderTest, InputH2DOverlapOptionOnInsertsWaitAndWritesFeature
 
   const auto copy_stream_id = static_cast<uint32_t>(builder.stream_num_);
   ASSERT_EQ(builder.AppendInputH2DOverlapCopyStream(), SUCCESS);
-  EXPECT_EQ(builder.input_h2d_overlap_pre_serialize_plan_.copy_stream_id, copy_stream_id);
+  EXPECT_EQ(builder.GetInputH2DOverlapCopyStreamId(), copy_stream_id);
   EXPECT_GT(builder.stream_num_, static_cast<int64_t>(copy_stream_id));
 
   domi::ModelTaskDef model_task_def;
@@ -1434,8 +1432,8 @@ TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_AutoMissingWaitTaskRol
   const auto build_ret = builder.BuildInputH2DOverlapPlan();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
   ASSERT_EQ(build_ret, SUCCESS);
-  ASSERT_FALSE(builder.input_h2d_overlap_pre_serialize_plan_.empty());
-  ASSERT_FALSE(builder.input_h2d_overlap_force_finalize_required_);
+  ASSERT_FALSE(builder.IsInputH2DOverlapPlanEmpty());
+  ASSERT_FALSE(builder.IsInputH2DOverlapForceFinalizeRequired());
 
   ASSERT_EQ(builder.RegisterInputH2DOverlapPreSerializeWaitRequests(), SUCCESS);
   ASSERT_EQ(builder.stream_allocator_.AssignInputH2DOverlapWaitEvents(), SUCCESS);
@@ -1458,7 +1456,7 @@ TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_AutoMissingWaitTaskRol
   ASSERT_TRUE(AttrUtils::SetZeroCopyBytes(model, MODEL_ATTR_TASKS, std::move(serial_buff)));
 
   ASSERT_EQ(builder.FinalizeInputH2DOverlapPlan(model), SUCCESS);
-  EXPECT_TRUE(builder.input_h2d_overlap_pre_serialize_plan_.empty());
+  EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty());
   EXPECT_EQ(builder.stream_num_, 2);
 
   ge::Buffer saved_task_def_bytes;
@@ -1497,7 +1495,7 @@ TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_ForceMissingWaitTaskFa
   const auto build_ret = builder.BuildInputH2DOverlapPlan();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
   ASSERT_EQ(build_ret, SUCCESS);
-  ASSERT_TRUE(builder.input_h2d_overlap_force_finalize_required_);
+  ASSERT_TRUE(builder.IsInputH2DOverlapForceFinalizeRequired());
 
   ASSERT_EQ(builder.RegisterInputH2DOverlapPreSerializeWaitRequests(), SUCCESS);
   ASSERT_EQ(builder.stream_allocator_.AssignInputH2DOverlapWaitEvents(), SUCCESS);
