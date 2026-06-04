@@ -82,6 +82,8 @@ TEST_F(UtestUtilTransfer, CheckOutputPathValid) {
 
   EXPECT_EQ(CheckOutputPathValid("$#%", ""), false);
   EXPECT_EQ(CheckOutputPathValid("に", ""), false);
+  EXPECT_EQ(CheckOutputPathValid("é", ""), false);
+  EXPECT_EQ(CheckOutputPathValid("😀", ""), false);
   EXPECT_EQ(CheckOutputPathValid("./", ""), true);
   EXPECT_EQ(CheckOutputPathValid("./中文一龥", ""), true);
   // system("touch test_util");
@@ -99,6 +101,8 @@ TEST_F(UtestUtilTransfer, CheckOutputPathValidWithUtf8Locale) {
 
   EXPECT_EQ(CheckOutputPathValid("$#%", ""), false);
   EXPECT_EQ(CheckOutputPathValid("に", ""), false);
+  EXPECT_EQ(CheckOutputPathValid("é", ""), false);
+  EXPECT_EQ(CheckOutputPathValid("😀", ""), false);
   EXPECT_EQ(CheckOutputPathValid("./中文一龥", ""), true);
 
   std::setlocale(LC_CTYPE, old_locale_str.c_str());
