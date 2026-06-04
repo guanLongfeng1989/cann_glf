@@ -38,9 +38,9 @@ Status StreamActiveTaskCodeBuilder::Contribute(TaskSemanticContributeContext &co
   GE_ASSERT_TRUE(internal_index < active_stream_index_list_.size(),
                 "[OM2][Check][Param] stream id index invalid. index:%u, list size:%zu, op:%s", internal_index,
                 active_stream_index_list_.size(), context.op_desc->GetName().c_str());
-  GE_ASSERT_TRUE(active_stream_index_list_[static_cast<size_t>(internal_index)] < context.runtime->stream_num,
+  GE_ASSERT_TRUE(active_stream_index_list_[internal_index] < context.runtime->stream_num,
                 "[OM2][Check][Param] active_stream_index:%u in op:%s(%s) >= stream size:%u in model",
-                active_stream_index_list_[static_cast<size_t>(internal_index)], context.op_desc->GetName().c_str(),
+                active_stream_index_list_[internal_index], context.op_desc->GetName().c_str(),
                 context.op_desc->GetType().c_str(), context.runtime->stream_num);
 
   // stream
@@ -49,20 +49,11 @@ Status StreamActiveTaskCodeBuilder::Contribute(TaskSemanticContributeContext &co
                  "[OM2][Check][Param] stream list size:%u, cur:%u!", context.runtime->stream_num, stream_id);
 
   GELOGI("Stream Active Task Codegen: op[%s], internal index[%u], active stream id[%u], stream id[%u].",
-        context.op_desc->GetName().c_str(), internal_index, active_stream_index_list_[static_cast<size_t>(internal_index)], stream_id);
-  active_stream_id_ = active_stream_index_list_[static_cast<size_t>(internal_index)];
+        context.op_desc->GetName().c_str(), internal_index, active_stream_index_list_[internal_index], stream_id);
+  active_stream_id_ = active_stream_index_list_[internal_index];
   return SUCCESS;
 }
 
-Status StreamActiveTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
-  items.push_back(ChkStatus(ast_.Call("KernelStreamActiveDistribute", {
-      ast_.Str(header_.op_name),
-      stream_list_[static_cast<int32_t>(active_stream_id_)],
-      stream_list_[static_cast<int32_t>(header_.stream_id)],
-  })));
-  return SUCCESS;
-}
 
 Status StreamActiveTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto op_name = ast_.Var("const char_t *const", "op_name");
@@ -78,6 +69,31 @@ Status StreamActiveTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &it
 
 int64_t StreamActiveTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
   return static_cast<int64_t>(task_def.stream_active().op_index());
+}
+
+OpDefBuildData StreamActiveTaskCodeBuilder::GetOpDefBuildData() const {
+  OpDefBuildData data{};
+  data.task_specific = StreamActiveTaskData{active_stream_id_, header_.stream_id};
+  return data;
+}
+
+Status StreamActiveTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  items.push_back(ChkStatus(ast_.Call("KernelStreamActiveDistribute", {
+      op.Arrow("op_name"),
+      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("stream_active").Attr("active_stream_id")],
+      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("stream_active").Attr("stream_id")],
+  })));
+  return SUCCESS;
+}
+
+Status StreamActiveTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) {
+  TaskCodeBuilder::RenderOpDefTableFields(fields, dispatch_type);
+  const auto data = std::get<StreamActiveTaskData>(GetOpDefBuildData().task_specific);
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"stream_active", ast_.InitList({data.active_stream_id, data.stream_id})}})});
+  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_STREAM_ACTIVE, StreamActiveTaskCodeBuilder);
