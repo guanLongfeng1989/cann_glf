@@ -16,12 +16,13 @@
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/framework_types_internal.h"
 #include "graph/utils/node_utils.h"
+#include "common/checker.h"
 
 namespace ge {
 namespace {
 bool IsDeadControlNode(const NodePtr &node, const NodePtr &net_output_node) {
-  GE_CHECK_NOTNULL(node);
-  GE_CHECK_NOTNULL(net_output_node);
+  GE_ASSERT_NOTNULL(node);
+  GE_ASSERT_NOTNULL(net_output_node);
   
   if (node == net_output_node) {
     return false;
