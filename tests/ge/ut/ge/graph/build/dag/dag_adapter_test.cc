@@ -21,6 +21,7 @@
 #include "framework/common/ge_inner_error_codes.h"
 #include "external/graph/graph.h"
 #include "external/graph/operator.h"
+#include "graph/debug/ge_attr_define.h"
 #include "register/custom_pass_context_impl.h"
 
 namespace ge {
@@ -73,6 +74,33 @@ ge::ConstGraphPtr BuildMultiNodeGraph() {
   graph->AddControlEdge(data2, add1);
   graph->AddControlEdge(add1, relu1);
   graph->AddControlEdge(relu1, netoutput);
+  return graph;
+}
+
+ge::ConstGraphPtr BuildGraphWithStreamLabel() {
+  auto graph = std::make_shared<ge::Graph>("stream_label_graph");
+  ge::Operator data1_op("data1", "Data");
+  ge::Operator add1_op("add1", "Add");
+  ge::Operator relu1_op("relu1", "Relu");
+  ge::Operator pool1_op("pool1", "Pool");
+  ge::Operator abs1_op("abs1", "Abs");
+  ge::Operator netoutput_op("NetOutput", "NetOutput");
+  add1_op.SetAttr(ATTR_NAME_STREAM_LABEL, "serial_label");
+  relu1_op.SetAttr(ATTR_NAME_STREAM_LABEL, "serial_label");
+  pool1_op.SetAttr(ATTR_NAME_STREAM_LABEL, "another_label");
+  abs1_op.SetAttr(ATTR_NAME_STREAM_LABEL, "");
+
+  auto data1 = graph->AddNodeByOp(data1_op);
+  auto add1 = graph->AddNodeByOp(add1_op);
+  auto relu1 = graph->AddNodeByOp(relu1_op);
+  auto pool1 = graph->AddNodeByOp(pool1_op);
+  auto abs1 = graph->AddNodeByOp(abs1_op);
+  auto netoutput = graph->AddNodeByOp(netoutput_op);
+  graph->AddControlEdge(data1, add1);
+  graph->AddControlEdge(add1, relu1);
+  graph->AddControlEdge(relu1, pool1);
+  graph->AddControlEdge(pool1, abs1);
+  graph->AddControlEdge(abs1, netoutput);
   return graph;
 }
 }  // namespace
@@ -192,6 +220,35 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_MultiNodeGraph) {
   ASSERT_NE(dag, nullptr);
   EXPECT_EQ(dag->GetNodeCount(), 5);
   EXPECT_EQ(dag->GetEdgeCount(), 4);
+}
+
+/**
+ * 场景 2-6: GE stream_label 转换为 minidag 串行标记
+ */
+TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_StreamLabelConvertedToSerialFlag) {
+  auto ge_graph = BuildGraphWithStreamLabel();
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add1 = dag->FindNode("add1");
+  auto relu1 = dag->FindNode("relu1");
+  auto pool1 = dag->FindNode("pool1");
+  auto abs1 = dag->FindNode("abs1");
+  auto data1 = dag->FindNode("data1");
+  ASSERT_NE(add1, nullptr);
+  ASSERT_NE(relu1, nullptr);
+  ASSERT_NE(pool1, nullptr);
+  ASSERT_NE(abs1, nullptr);
+  ASSERT_NE(data1, nullptr);
+  EXPECT_EQ(add1->GetSerialFlag(), "serial_label");
+  EXPECT_EQ(relu1->GetSerialFlag(), "serial_label");
+  EXPECT_EQ(pool1->GetSerialFlag(), "another_label");
+  EXPECT_TRUE(abs1->GetSerialFlag().empty());
+  EXPECT_TRUE(data1->GetSerialFlag().empty());
 }
 
 // --------------------
@@ -724,4 +781,4 @@ TEST_F(DAGAdapterDataEdgeTest, FromGEGraph_DataEdgeCount) {
   EXPECT_EQ(dag->GetEdgeCount(), original_data_edges);
 }
 
-}  // namespace minidag
+}  // namespace ge
