@@ -1253,3 +1253,64 @@ TEST_F(STEST_tbe_op_store_adapter, trans_dtype_to_string01) {
   TransDtypeToString(ge_dtype, dtype_str);
   EXPECT_EQ(dtype_str, "float8_e8m0");
 }
+
+TEST_F(STEST_tbe_op_store_adapter, trans_dtype_to_string01) {
+  const ge::DataType ge_dtype = ge::DT_FLOAT8_E8M0;
+  string dtype_str;
+  TransDtypeToString(ge_dtype, dtype_str);
+  EXPECT_EQ(dtype_str, "float8_e8m0");
+}
+
+TEST_F(STEST_tbe_op_store_adapter, ParallelPreCompileOp_PreBuildFailed_Coverage628) {
+  TbeOpStoreAdapter compile_tbe_op(AI_CORE_NAME);
+  compile_tbe_op.PreBuildTbeOp = [](te::TbeOpInfo &, uint64_t, uint64_t) { return false; };
+  
+  ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test");
+  vector<int64_t> dim = {1, 2};
+  GeShape shape(dim);
+  GeTensorDesc tensor_desc(shape);
+  OpDescPtr op_desc = std::make_shared<OpDesc>("test_op", "Add");
+  op_desc->AddInputDesc(tensor_desc);
+  op_desc->AddOutputDesc(tensor_desc);
+  AttrUtils::SetInt(op_desc, "_fe_imply_type", 6);
+  NodePtr node = graph->AddNode(op_desc);
+  
+  vector<PreCompileNodePara> compile_para_vec;
+  PreCompileNodePara comp_para;
+  comp_para.node = node.get();
+  comp_para.op_dsl_file_path = "test_path";
+  comp_para.session_graph_id = "test_session";
+  OpKernelInfoPtr op_kernel_info_ptr = std::make_shared<OpKernelInfo>("Add");
+  comp_para.op_kernel_info_ptr = op_kernel_info_ptr;
+  compile_para_vec.push_back(comp_para);
+  
+  Status status = compile_tbe_op.ParallelPreCompileOp(compile_para_vec);
+  EXPECT_EQ(status, fe::FAILED);
+}
+
+TEST_F(STEST_tbe_op_store_adapter, TaskFusion_Failed_Coverage670to674) {
+  Configuration::Instance(AI_CORE_NAME).InitLibPath();
+  TbeOpStoreAdapterPtr tbe_adapter_ptr = std::make_shared<TbeOpStoreAdapter>(AI_CORE_NAME);
+  tbe_adapter_ptr->Initialize(std::map<std::string, std::string>());
+  
+  ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test_graph");
+  OpDescPtr op_desc = std::make_shared<OpDesc>("fusion_op", "Add");
+  GeTensorDesc tensor_desc(GeShape({1, 2}), FORMAT_NCHW, DT_FLOAT);
+  op_desc->AddInputDesc(tensor_desc);
+  op_desc->AddOutputDesc(tensor_desc);
+  AttrUtils::SetInt(op_desc, "_fe_imply_type", 6);
+  NodePtr node = graph->AddNode(op_desc);
+  
+  vector<ge::Node*> nodes = {node.get()};
+  ScopeNodeIdMap fusion_nodes_map;
+  fusion_nodes_map[0] = nodes;
+  
+  CompileResultMap compile_ret_map;
+  
+  tbe_adapter_ptr->TaskFusionFunc = [](const vector<ge::Node*> &, ge::OpDescPtr, uint64_t, uint64_t) {
+    return te::OP_BUILD_FAIL;
+  };
+  
+  Status status = tbe_adapter_ptr->TaskFusion(fusion_nodes_map, compile_ret_map);
+  EXPECT_NE(status, fe::SUCCESS);
+}
