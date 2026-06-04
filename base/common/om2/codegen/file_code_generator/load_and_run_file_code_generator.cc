@@ -27,7 +27,6 @@ constexpr uint64_t kTsMemBlockSize = 4UL * 1024UL;
 constexpr uint64_t kMemAlignSize = 512UL;
 }  // namespace
 
-
 std::vector<DeclNode *> LoadAndRunFileCodeGenerator::BuildAnonymousNamespaceItems(
     const Om2CodegenModel &codegen_model, const std::vector<TaskCodeBuilderPtr> &task_code_builders) const {
   (void)codegen_model;
@@ -62,22 +61,15 @@ Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, c
   uint32_t op_idx = 0;
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
-    if (task_code_builder->SupportsTableDriven()) {
-      // 表驱动模式：调用 DispatchOp
-      const auto stream_id = static_cast<int64_t>(task_code_builder->GetHeader().stream_id);
-      body.push_back(ChkStatus(
-          ast_.Call("DispatchOp", {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(),
-                                   ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
-                                                  func_handles_.Attr("data")(), stream_list_[stream_id], model_id_,
-                                                  instance_handle_, mem_event_id_mem_map_,
-                                                  dev_dynamic_mem_ptrs_, overflow_addr_})})));
-      op_idx++;
-    } else {
-      // RenderDistribution 模式：直接生成代码
-      std::vector<BodyItem> task_body;
-      GE_ASSERT_SUCCESS(task_code_builder->RenderDistribution(task_body));
-      body.push_back(ast_.Block(task_body));
-    }
+    // 表驱动模式：调用 DispatchOp
+    const auto stream_id = static_cast<int64_t>(task_code_builder->GetHeader().stream_id);
+    body.push_back(ChkStatus(
+        ast_.Call("DispatchOp", {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(),
+                                  ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
+                                                func_handles_.Attr("data")(), stream_list_[stream_id], model_id_,
+                                                instance_handle_, mem_event_id_mem_map_,
+                                                dev_dynamic_mem_ptrs_, overflow_addr_})})));
+    op_idx++;
   }
   body.push_back(ChkStatus(AclmdlRIBuildEnd(model_handle_, nullptr)));
   body.push_back(ast_.Return("ACL_SUCCESS"));
@@ -90,9 +82,6 @@ DeclNode *LoadAndRunFileCodeGenerator::BuildOpDefTable(const Om2CodegenModel &co
   std::vector<Arg> entries;
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
-    if (!task_code_builder->SupportsTableDriven()) {
-      continue;  // 跳过不支持表驱动的 task
-    }
     const auto dispatch_type = static_cast<uint32_t>(task_code_builder->GetTaskType());
 
     std::vector<std::pair<std::string, Arg>> fields;
@@ -276,13 +265,9 @@ Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
     const std::vector<TaskCodeBuilderPtr> &task_code_builders) const {
   // Collect unique dispatch type → first builder mapping
   // Use the first builder for each dispatch type (all builders mapping to same type are equivalent)
-  // Only include table-driven task types
   std::map<uint32_t, TaskCodeBuilderPtr> type_to_builder;
   for (const auto &builder : task_code_builders) {
     GE_ASSERT_NOTNULL(builder);
-    if (!builder->SupportsTableDriven()) {
-      continue;  // 跳过不支持表驱动的 task
-    }
     const uint32_t dtype = static_cast<uint32_t>(builder->GetTaskType());
     type_to_builder[dtype] = builder;
   }
@@ -293,7 +278,7 @@ Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
   for (const auto &[dtype, builder] : type_to_builder) {
     // case label: raw ModelTaskType value
     switch_body.push_back(ast_.Case(ast_.UInt(dtype)));
-    // case body from builder (wrap in Block to avoid cross-init of case-scoped variables)
+    // case body from builder
     std::vector<BodyItem> case_body;
     GE_ASSERT_SUCCESS(builder->RenderDispatchOpCaseBody(case_body));
     switch_body.push_back(ast_.Block(case_body));
