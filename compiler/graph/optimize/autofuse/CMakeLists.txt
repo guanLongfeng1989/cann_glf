@@ -55,7 +55,29 @@ if (NOT DEFINED CMAKE_MODULE_PATH)
 endif()
 
 # 使用Findaihac_codegen.cmake 封装好的 aihac_codegen_headers 和 aihac_codegen
-find_cann_package(aihac_codegen REQUIRED)
+find_cann_package(aihac_codegen)
+
+# Keep the dedicated autofuse ascendc_ir directories ahead of GE metadef paths so
+# bare includes like "attr_store.h" resolve to the af-namespace package headers.
+# Keep generic "graph/..." lookups on GE metadef first under AUTOFUSE_USE_GE_METADEF.
+if(NOT aihac_codegen_FOUND)
+    include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph/ascendc_ir/ascendc_ir_core)
+    include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph/ascendc_ir)
+    include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse)
+    include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/ascir)
+    include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/ascir/meta)
+    include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/ascir/utils)
+    include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph)
+    include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef)
+    include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/common)
+    include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/utils)
+
+    add_library(aihac_codegen SHARED IMPORTED)
+    set_target_properties(aihac_codegen PROPERTIES
+        IMPORTED_LOCATION "${ASCEND_INSTALL_PATH}/lib64/libaihac_codegen.so")
+
+    add_library(aihac_codegen_headers INTERFACE IMPORTED)
+endif()
 
 # GE metadef 本地路径
 include_directories(${GE_METADEF_INC_DIR}/external)
