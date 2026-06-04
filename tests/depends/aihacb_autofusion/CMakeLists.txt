@@ -21,7 +21,6 @@ file(GLOB_RECURSE ASC_SRC_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
 add_library(ascir_ops_headers INTERFACE)
 target_include_directories(ascir_ops_headers INTERFACE
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/ascir
-        ${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/autofuse/ascir
         )
 
 add_library(aihacb_autofusion_stub SHARED
@@ -65,16 +64,6 @@ target_include_directories(aihacb_autofusion_stub PRIVATE
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph/ascendc_ir
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph/ascendc_ir/ascendc_ir_core
-        ${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/autofuse
-        ${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/autofuse/ascir
-        ${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/autofuse/ascir/meta
-        ${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/autofuse/ascir/utils
-        ${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/autofuse/common
-        ${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/autofuse/fusion
-        ${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/autofuse/graph_metadef
-        ${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/autofuse/graph_metadef/graph
-        ${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/autofuse/graph_metadef/graph/ascendc_ir
-        ${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/autofuse/graph_metadef/graph/ascendc_ir/ascendc_ir_core
         ${AIR_CODE_DIR}/
         ${AIR_CODE_DIR}/compiler
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/common
@@ -95,7 +84,6 @@ target_include_directories(aihacb_autofusion_stub PRIVATE
 
 target_include_directories(aihacb_autofusion_stub INTERFACE
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph
-        ${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/autofuse/graph_metadef/graph
         )
 
 add_library(aihac_codegen_toolkit SHARED IMPORTED)
@@ -118,6 +106,7 @@ target_link_libraries(aihacb_autofusion_stub PRIVATE
         unified_dlog
         graph_base
         ge_running_env
+        aihac_codegen_toolkit
         )
 
 #stub_module(aihacb_autofusion aihacb_autofusion_stub)

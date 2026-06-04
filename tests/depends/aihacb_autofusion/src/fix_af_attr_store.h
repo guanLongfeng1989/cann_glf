@@ -29,6 +29,3 @@
 
 #define AF_EXECUTE_GRAPH_ATTR_STORE_H
 #define AF_METADEF_CXX_ATTR_SERIALIZER_H
-
-// cann-9.1.0 autofuse ascir_ops.h used by this stub does not expose Conv2D AscIR ops.
-#define GE_AIHACB_AUTOFUSION_STUB_NO_CONV2D_ASCIR 1

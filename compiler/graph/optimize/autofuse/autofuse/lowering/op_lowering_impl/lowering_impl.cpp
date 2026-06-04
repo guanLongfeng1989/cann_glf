@@ -1262,13 +1262,12 @@ graphStatus LowerConv2D(const NodePtr &node) {
 
   auto inputs = CollectConv2DInputs(node);
 
-  const auto int64_to_string = [](const int64_t value) { return std::to_string(value); };
   GELOGI("Conv2D lowering: output_dtype=%s, strides=[%s], pads=[%s], dilations=[%s], "
          "groups=%ld, data_format=%s, offset_x=%ld, pad_mode=%s, enable_hf32=%d, has_bias=%d, has_offset_w=%d",
          TypeUtils::DataTypeToSerialString(conv2d_attr.output_dtype).c_str(),
-         loop::StrJoin(conv2d_attr.strides, int64_to_string, ", ").c_str(),
-         loop::StrJoin(conv2d_attr.pads, int64_to_string, ", ").c_str(),
-         loop::StrJoin(conv2d_attr.dilations, int64_to_string, ", ").c_str(),
+         loop::StrJoin(conv2d_attr.strides).c_str(),
+         loop::StrJoin(conv2d_attr.pads).c_str(),
+         loop::StrJoin(conv2d_attr.dilations).c_str(),
          conv2d_attr.groups,
          conv2d_attr.data_format.c_str(),
          conv2d_attr.offset_x,
