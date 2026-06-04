@@ -780,7 +780,13 @@ bool IsMemoryReuseAllowed(int32_t src_out_idx, const std::string &node_name) {
                   index_str.c_str(), input_reuse_config.c_str(), node_name.c_str());
             return false;
           }
-        } catch (const std::exception &) {
+        } catch (const std::out_of_range &) {
+          GELOGE(PARAM_INVALID,
+                "Memory reuse check failed: input index %s is out of range in "
+                "ge.exec.inputReuseMemIndexes config %s for node %s.",
+                index_str.c_str(), input_reuse_config.c_str(), node_name.c_str());
+          return false;
+        } catch (const std::invalid_argument &) {
           GELOGE(PARAM_INVALID,
                 "Memory reuse check failed: input index %s is invalid in "
                 "ge.exec.inputReuseMemIndexes config %s for node %s.",
