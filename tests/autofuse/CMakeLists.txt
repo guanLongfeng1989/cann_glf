@@ -108,9 +108,9 @@ endif ()
 include(GoogleTest)
 set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
 
-if (NOT TARGET aihac_codegen_toolkit)
-    add_library(aihac_codegen_toolkit SHARED IMPORTED)
-    set_target_properties(aihac_codegen_toolkit PROPERTIES
+if (NOT TARGET aihac_codegen)
+    add_library(aihac_codegen SHARED IMPORTED)
+    set_target_properties(aihac_codegen PROPERTIES
             IMPORTED_LOCATION "${ASCEND_INSTALL_PATH}/lib64/libaihac_codegen.so"
             INTERFACE_LINK_LIBRARIES "ascend_hal_stub;atrace_share")
 endif ()
@@ -171,7 +171,7 @@ if (ENABLE_OPEN_SRC)
         graph
         aihac_symbolizer
         autofuse_runtime_stub
-        aihac_codegen_toolkit
+        aihac_codegen
     )
 else ()
     target_link_libraries(autofuse PUBLIC

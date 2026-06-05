@@ -23,7 +23,7 @@ target_link_libraries(share_graph PUBLIC
         graph
         graph_base
         ascir
-        aihac_codegen_toolkit
+        aihac_codegen
         asc_slog_stub
         autofuse_runtime_stub
         error_manager)
