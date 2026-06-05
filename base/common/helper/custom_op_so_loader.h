@@ -53,6 +53,7 @@ using CustomOpSoHandlePtr = std::shared_ptr<CustomOpSoHandle>;
 class CustomOpSoLoader {
  public:
   static CustomOpSoLoader &GetInstance();
+  static void Finalize();
   Status LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custom_so_bins,
                             std::vector<CustomOpSoHandlePtr> &loaded_handles);
 

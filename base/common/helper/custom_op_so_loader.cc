@@ -163,11 +163,14 @@ CustomOpSoLoader &CustomOpSoLoader::GetInstance() {
   return instance;
 }
 
-CustomOpSoLoader::~CustomOpSoLoader() {
+CustomOpSoLoader::~CustomOpSoLoader() = default;
+
+void CustomOpSoLoader::Finalize() {
+  auto &loader = GetInstance();
   bool any_alive = false;
   {
-    std::lock_guard<std::mutex> lock(mutex_);
-    for (const auto &entry : loaded_states_) {
+    std::lock_guard<std::mutex> lock(loader.mutex_);
+    for (const auto &entry : loader.loaded_states_) {
       if (!entry.second.expired()) {
         any_alive = true;
         break;
@@ -180,7 +183,7 @@ CustomOpSoLoader::~CustomOpSoLoader() {
       release_ops_reg_info();
     }
   }
-  Cleanup();
+  loader.Cleanup();
 }
 
 Status CustomOpSoLoader::GetSoKey(const OpSoBinPtr &op_so_bin, std::string &so_key) const {
