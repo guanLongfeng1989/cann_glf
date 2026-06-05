@@ -203,6 +203,8 @@ std::unique_ptr<gert::SymbolTensor> GetInputSymbolTensorHolder(const Operator &o
   auto attr = input_desc.GetAttrsGroup<SymbolicDescAttr>();
   // 1. 第一步，先从op上获取const值，调用op.GetConstInputData接口获取常量值
   // 2. 第一步失败，从当前的tensor_desc获取symbolic_value
+  GELOGI("[GetInputSymbolTensorHolder] op=%s type=%s idx=%zu is_data_dependency=%d has_attr=%d",
+         op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx, is_data_dependency, attr != nullptr);
   if (is_data_dependency) {
     const auto index_name = op_desc->GetInputNameByIndex(static_cast<uint32_t>(idx));
     auto symbolic_shape = gert::SymbolShape();
@@ -221,24 +223,44 @@ std::unique_ptr<gert::SymbolTensor> GetInputSymbolTensorHolder(const Operator &o
       symbolic_value = ge::ComGraphMakeUnique<std::vector<ge::Expression>>();
       GE_ASSERT_NOTNULL(symbolic_value);
       if (CreateExpression(tensor.GetDataType(), tensor.GetData(), size, *symbolic_value) != ge::GRAPH_SUCCESS) {
+        GELOGI("[GetInputSymbolTensorHolder] op=%s type=%s idx=%zu GetInputConstData ok but CreateExpression failed, "
+               "dtype=%d data=%p size=%ld",
+               op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx,
+               static_cast<int>(tensor.GetDataType()), tensor.GetData(), size);
         symbolic_value.reset();
+      } else {
+        GELOGI("[GetInputSymbolTensorHolder] op=%s type=%s idx=%zu built from const data, size=%ld",
+               op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx, size);
       }
     } else if ((attr != nullptr) && (attr->symbolic_tensor.GetSymbolicValue() != nullptr)) {
       symbolic_shape = attr->symbolic_tensor.GetOriginSymbolShape();
       symbolic_value = ge::ComGraphMakeUnique<std::vector<ge::Expression>>(*attr->symbolic_tensor.GetSymbolicValue());
       GE_ASSERT_NOTNULL(symbolic_value);
+      GELOGI("[GetInputSymbolTensorHolder] op=%s type=%s idx=%zu built from attr symbolic_value",
+             op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx);
     } else {
+      GELOGI("[GetInputSymbolTensorHolder] op=%s type=%s idx=%zu data_dependency=true but no const data and "
+             "no attr symbolic_value, return nullptr (has_attr=%d attr_val=%p)",
+             op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx,
+             attr != nullptr, attr ? attr->symbolic_tensor.GetSymbolicValue() : nullptr);
       return nullptr;
     }
 
+    GELOGI("[GetInputSymbolTensorHolder] op=%s type=%s idx=%zu final symbolic_value=%p",
+           op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx, symbolic_value.get());
     input_holder->SetSymbolicValue(std::move(symbolic_value));
     input_holder->MutableOriginSymbolShape() = symbolic_shape;
     return input_holder;
   }
   if (attr != nullptr) {
+    GELOGI("[GetInputSymbolTensorHolder] op=%s type=%s idx=%zu is_data_dependency=false, built from attr shape only "
+           "(no symbolic_value)",
+           op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx);
     input_holder->MutableOriginSymbolShape().MutableDims() = attr->symbolic_tensor.GetOriginSymbolShape().GetDims();
     return input_holder;
   }
+  GELOGI("[GetInputSymbolTensorHolder] op=%s type=%s idx=%zu is_data_dependency=false and no attr, return nullptr",
+         op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx);
   return nullptr;
 }
 
