@@ -20,6 +20,7 @@ find_cann_package(metadef REQUIRED)
 find_cann_package(ascend_hal REQUIRED)
 find_cann_package(slog REQUIRED)
 find_cann_package(datagw REQUIRED)
+find_cann_package(runtime REQUIRED)
 
 add_subdirectory(${GE_DIR}/dflow/udf ${CMAKE_BINARY_DIR}/udf_device)
 

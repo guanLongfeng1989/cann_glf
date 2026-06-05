@@ -8,7 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-find_package_if_target_not_exists(runtime MODULE REQUIRED)
 add_subdirectory(base)
 add_subdirectory(proto)
 add_subdirectory(flow_graph)
