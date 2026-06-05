@@ -7798,7 +7798,7 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapFeaturePlanLaunchesCopyBefore
   ge::RuntimeStub::Reset();
 }
 
-TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapFeaturePlanSyncModeUsesSyncCopy) {
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapFeaturePlanSyncModeUsesAsyncCopyStream) {
   InputH2DOverlapExecuteCallLog call_log;
   auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
   auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
@@ -7829,8 +7829,8 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapFeaturePlanSyncModeUsesSyncCo
   EXPECT_EQ(memcpy_call.src, static_cast<const void *>(host_input.data()));
   EXPECT_EQ(memcpy_call.dst_size, static_cast<size_t>(kOverlapInputSize));
   EXPECT_EQ(memcpy_call.src_size, static_cast<size_t>(kOverlapInputSize));
-  EXPECT_EQ(memcpy_call.kind, ACL_MEMCPY_HOST_TO_DEVICE);
-  EXPECT_EQ(memcpy_call.stream, nullptr);
+  EXPECT_EQ(memcpy_call.kind, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE);
+  EXPECT_EQ(memcpy_call.stream, copy_stream);
   EXPECT_EQ(memcmp(device_memory.data() + kOverlapAllocationOffset, host_input.data(), kOverlapInputSize), 0);
 
   ASSERT_EQ(call_log.record_event_calls.size(), 1U);

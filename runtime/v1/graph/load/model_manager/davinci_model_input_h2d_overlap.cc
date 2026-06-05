@@ -181,7 +181,6 @@ Status LaunchPlannedInputH2DWithGetter(InputH2DOverlapRuntimeState &state, const
                                        const std::vector<aclrtEvent> &event_list,
                                        const size_t logical_mem_allocation_count,
                                        const uint64_t *const allocation_ids_to_active_base_addr,
-                                       const bool is_async_mode,
                                        const GetInputBuffer &get_input_buffer,
                                        const CheckInputSize &check_input_size,
                                        const RecoverCopyStream &recover_copy_stream) {
@@ -232,9 +231,8 @@ Status LaunchPlannedInputH2DWithGetter(InputH2DOverlapRuntimeState &state, const
       void *const dst_addr = ValueToPtr(allocation_ids_to_active_base_addr[item.allocation_id] +
                                         item.allocation_offset);
       const uint64_t src_len = buffer_length > item.size ? item.size : buffer_length;
-      const auto copy_ret = is_async_mode
-          ? aclrtMemcpyAsync(dst_addr, item.size, data, src_len, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, copy_stream)
-          : aclrtMemcpy(dst_addr, item.size, data, src_len, ACL_MEMCPY_HOST_TO_DEVICE);
+      const auto copy_ret = aclrtMemcpyAsync(dst_addr, item.size, data, src_len,
+                                             ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, copy_stream);
       if (copy_ret != ACL_SUCCESS) {
         GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] H2D failed, input:%u, ret:%d, model_id:%u.",
                item.input_index, copy_ret, model_id);
@@ -529,7 +527,7 @@ Status DavinciModel::LaunchPlannedInputH2D(const std::vector<gert::Tensor> &tens
   GE_CHECK_NOTNULL(input_h2d_overlap_state_);
   return LaunchPlannedInputH2DWithGetter(
       *input_h2d_overlap_state_, model_id_, stream_list_, event_list_, logical_mem_allocations_.size(),
-      allocation_ids_to_active_base_addr_, is_async_mode_,
+      allocation_ids_to_active_base_addr_,
       [this, &tensors](const uint32_t input_index, void *&data, uint64_t &buffer_length,
                        uint32_t &buffer_placement) {
         return GetPlannedInputBuffer(input_index, tensors, data, buffer_length, buffer_placement);
@@ -544,7 +542,7 @@ Status DavinciModel::LaunchPlannedInputH2D(const InputData &input_data, const st
   GE_CHECK_NOTNULL(input_h2d_overlap_state_);
   return LaunchPlannedInputH2DWithGetter(
       *input_h2d_overlap_state_, model_id_, stream_list_, event_list_, logical_mem_allocations_.size(),
-      allocation_ids_to_active_base_addr_, is_async_mode_,
+      allocation_ids_to_active_base_addr_,
       [this, &input_data, &tensors](const uint32_t input_index, void *&data, uint64_t &buffer_length,
                                     uint32_t &buffer_placement) {
         return GetPlannedInputBuffer(input_index, input_data.blobs, tensors, data, buffer_length, buffer_placement);

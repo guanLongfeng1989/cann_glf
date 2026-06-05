@@ -47,7 +47,7 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 - `NnExecute` 每次调用不创建或销毁 stream/event，不做非必要日志和内存分配。
 - copy stream 和 event 在编译期进入模型资源计数，加载阶段通过现有 stream/event 创建流程统一创建，随 `DavinciModel` 生命周期释放。
 - 首期采用外部 copy stream + 模型内 `EventWait`，不采用 H2D copy task 全下沉方案；RTS 地址模式限制见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
-- 运行期 planned H2D 按 `NnExecute` 的 `async_mode` 选择同步或异步拷贝方式，不使用地址模式 memcpy。每次执行由 host 代码从本次 `InputData` 取得 host src，并根据当前模型输入 device 内存计算 device dst 后下发 H2D；接口细节见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
+- 运行期 planned H2D 始终在内部 copy stream 上异步入队，不使用地址模式 memcpy。每次执行由 host 代码从本次 `InputData` 取得 host src，并根据当前模型输入 device 内存计算 device dst 后下发 H2D；`NnExecute` 的同步/异步模式只决定用户可见的完成边界，不改变 planned H2D 的 copy stream 调度方式。接口细节见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
 - host 输入内存类型会影响异步 H2D 效果；普通 pageable/unregistered host 内存不作为预期收益场景，背景见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
 - 首期优化范围不覆盖 device 输入、zero-copy 输入、no-tiling 输入、控制流；device 输入与 zero-copy/copy-only 输入路径的关系见 [host-only 范围说明](#host-only-范围说明)。
 - 未纳入优化计划的输入继续走原有输入准备流程，不插入 `EventWait`，不写入 plan attr。对纳入计划的 host 输入，编译期必须确认首个读取该输入 device 数据的下沉 task，并能在该 task 前插入参与 GenTask 和流分配的模型内 `EventWait`；否则该输入不进入优化计划。若没有任何输入可纳入计划，则不生成 feature OM，模型保持原有输入准备流程。
@@ -201,7 +201,7 @@ copy stream 占用一个模型 stream id，并由加载期统一创建到 `strea
 
 1. `NnExecute` 先完成现有模型参数刷新；planned H2D 不依赖模型内 H2D copy task 地址刷新，而是在执行期由 host 代码获取本次 host src 和 device dst。
 2. 原有输入准备路径只处理未纳入 plan 的输入，保证这些输入在 `rtModelExecute` 前已就绪；纳入 plan 的输入必须从原有路径跳过，避免重复拷贝。
-3. `LaunchPlannedInputH2D` 根据 `copy_stream_id` 从 `stream_list_` 取得 copy stream，并按拷贝批次下发 planned H2D。一个批次可以包含多个模型输入；首期不把这些输入合成一次 memcpy，而是对每个输入分别用本次 `InputData` 的 host src 和该输入对应的 device dst 发起独立 H2D。异步执行时同一批次内的 H2D 按输入顺序在 copy stream 上串行入队；同步执行时先在 host 侧完成该输入 H2D。该批次所有 planned H2D 下发成功后，再为需要等待该批次的 compute stream 逐个调用 `aclrtRecordEvent(event, copy_stream)`。
+3. `LaunchPlannedInputH2D` 根据 `copy_stream_id` 从 `stream_list_` 取得 copy stream，并按拷贝批次下发 planned H2D。一个批次可以包含多个模型输入；首期不把这些输入合成一次 memcpy，而是对每个输入分别用本次 `InputData` 的 host src 和该输入对应的 device dst 发起独立 H2D。planned H2D 不按 `async_mode` 切换成阻塞拷贝；同步和异步入口都按输入顺序在 copy stream 上串行入队。该批次所有 planned H2D 下发成功后，再为需要等待该批次的 compute stream 逐个调用 `aclrtRecordEvent(event, copy_stream)`。
 4. 只有未纳入 plan 的输入拷贝完成，且所有 planned H2D 和 record event 都成功入队后，才允许调用 `rtModelExecute`。
 
 `rtModelExecute` 不插入到 copy stream 队列中间。host 侧先让未纳入 plan 的输入走完原有输入准备流程，再把所有 planned H2D 和 record event 入队到 copy stream，最后调用一次 `rtModelExecute` 触发模型 stream。设备侧执行时，copy stream 和模型 compute stream 独立调度：compute stream 执行到某批次对应的 `EventWait` 前会阻塞；该批次 record event 完成后 wait 放行；copy stream 则继续执行后续批次 H2D。因此，首期收益来自“后续批次 H2D 与已放行 compute 的并行”，不是来自多个 H2D 之间并行。
@@ -521,7 +521,7 @@ repeat copy_group_count:
 1. 编译期：plan builder helpers 基于稳定后的 `ComputeGraph` 做依赖分析，请求插入 wait 节点；在 `RefreshRealStream` 后拿到最终 event/stream 信息，在 `ReGetTaskInfo` 补齐或更新 task def 后拿到最终 wait task 信息。
 2. 序列化：只把执行需要的字段写入 `_ge_input_h2d_overlap_plan` plan attr，并把 copy stream 和 wait event 计入模型 stream/event 资源。该结构不保存 `NodePtr`、`OpDescPtr`、拓扑边等编译期对象。
 3. 加载期：`DavinciModel::Init` 在 `Shrink` 释放 `GeModel` 前解析 plan attr，校验 `copy_stream_id`、`event_id` 索引、wait task 和输入目标 slice，生成 `InputH2DOverlapRuntimePlan` 成员；随后按 `ATTR_MODEL_STREAM_NUM` 和 `ATTR_MODEL_EVENT_NUM` 统一创建 stream/event。
-4. 执行期：`DavinciModel::NnExecute` 根据用户本次传入的 host 输入地址和 `InputH2DOverlapRuntimePlan` 发起 planned H2D；异步执行时在 `stream_list_[copy_stream_id]` 上 enqueue H2D，成功后 record event；同步执行时先完成同步 H2D，再在 copy stream 上 record event。模型 task 中的 `EventWait` 只负责等待这些 event。
+4. 执行期：`DavinciModel::NnExecute` 根据用户本次传入的 host 输入地址和 `InputH2DOverlapRuntimePlan` 发起 planned H2D；同步和异步入口均在 `stream_list_[copy_stream_id]` 上 enqueue H2D，成功后 record event。模型 task 中的 `EventWait` 只负责等待这些 event。
 5. 卸载期：随 `DavinciModel` 释放 runtime plan；copy stream 和 event 随现有 `stream_list_`、`event_list_` 统一释放。
 
 因此加载执行侧不是继续消费编译期 plan。它只看到已下沉的 `EventWait` task，以及一份 host 侧拷贝调度必须使用的模型元数据。如果严格要求执行侧只能依赖 task list，则首版方案无法完成分批 H2D，因为 task 中没有本次用户输入 host 地址，也无法表达拷贝批次到 input index 的映射。
@@ -737,7 +737,7 @@ GE 现有 `MemcpyAsyncTaskInfo` 的地址刷新能力是面向逻辑地址刷新
 
 全下沉 H2D copy task 在当前 RTS 能力下不作为首期方案，原因是直接把用户 host 指针写入地址模式 memcpy 描述符语义不匹配；若先拷到 GE 管理的 host staging buffer 或 device 可见中转区，再由模型内 copy task 拷贝，又会新增 H2H 或中转拷贝，可能抵消收益。
 
-首期执行期按 `NnExecute` 的 `async_mode` 选择 H2D 方式。异步执行使用 `aclrtMemcpyAsync(..., ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, copy_stream)`，对应 RTS 的 host-to-device-ex/staging 语义，用于闭合异步返回后的用户 host 输入生命周期约束；同步执行使用 `aclrtMemcpy(..., ACL_MEMCPY_HOST_TO_DEVICE)` 先完成 H2D，再在 copy stream 上 record event。模型内只下沉 `EventWait`，等待 copy stream 上本次 record 的 event。同步执行路径保证正确性，但不提供 overlap 收益，并会保留本特性 event/wait 开销。后续如果 RTS 提供 `ADDR_HOST_TO_DEVICE` 或等价 refreshable H2D 地址模式，并明确支持用户 host 指针作为源地址，可以重新评估全下沉 copy task 方案。
+首期执行期 planned H2D 始终使用 `aclrtMemcpyAsync(..., ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, copy_stream)`，对应 RTS 的 host-to-device-ex/staging 语义，用于闭合异步返回后的用户 host 输入生命周期约束，并让同步入口内部也能形成 copy stream 与 compute stream 的流水。模型内只下沉 `EventWait`，等待 copy stream 上本次 record 的 event。`NnExecute` 的同步/异步模式只决定用户可见的完成边界：同步接口返回前需要满足既有模型完成语义；异步接口由用户同步传入 stream 或等待 callback 完成来界定输入 host buffer 生命周期。H2D overlap 不要求用户感知或同步内部 copy stream。后续如果 RTS 提供 `ADDR_HOST_TO_DEVICE` 或等价 refreshable H2D 地址模式，并明确支持用户 host 指针作为源地址，可以重新评估全下沉 copy task 方案。
 
 host 内存类型会影响异步 H2D 是否真正与计算 overlap。`aclrtMallocHost` 申请的 host 内存，以及通过 `aclrtHostRegister`/`aclrtHostRegisterV2` 注册后的 host 内存，会被 RT 识别为 host/registered 内存；普通 `malloc/new` 内存可能被识别为 unregistered/pageable。异步执行使用 host-to-device-ex/staging 语义保证正确性，但 pageable/unregistered 输入可能引入额外 staging 或同步开销，导致 copy stream 上的 H2D 难以与模型计算有效 overlap。首期不在 GE 内部额外 staging 普通 host 内存，性能基准和用户资料需要明确建议使用 RT 可识别的 pinned/registered host 输入内存。
 
