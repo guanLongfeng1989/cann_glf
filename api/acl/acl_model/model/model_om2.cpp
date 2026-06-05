@@ -1508,13 +1508,36 @@ aclError aclmdlSetInputDynamicDimsImplOm2(uint32_t modelId, aclmdlDataset* datas
         return ACL_ERROR_GE_DYNAMIC_BATCH_SIZE_INVALID;
     }
 
-    // Step 3: Write only dynamic axis values to device buffer
-    const size_t copySize = curDynamicDims.size() * sizeof(uint64_t);
-    const aclError aclRet = aclrtMemcpy(devPtr, memSize, curDynamicDims.data(), copySize, ACL_MEMCPY_HOST_TO_DEVICE);
-    if (aclRet != ACL_SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Memcpy] write dims to device failed, acl result[%d], modelId[%u]",
-                           aclRet, modelId);
-        return aclRet;
+    // Step 3: Write dynamic axis values to device buffer
+    // OM1 detects the element size by comparing the device buffer length against
+    // the expected size for uint32_t (4 bytes) and uint64_t (8 bytes), then copies
+    // each element individually. This handles both DT_INT32 and DT_UINT64 buffers.
+    const size_t dynamicDimNum = curDynamicDims.size();
+    const uint64_t dynamicInputSizeU32 = static_cast<uint64_t>(dynamicDimNum * sizeof(uint32_t));
+    if (memSize < dynamicInputSizeU32) {
+        ACL_LOG_INNER_ERROR("[Check][MemSize] device buffer size[%lu] is less than required[%lu] for "
+                            "%zu dynamic dims, modelId[%u]",
+                            static_cast<unsigned long>(memSize),
+                            static_cast<unsigned long>(dynamicInputSizeU32),
+                            dynamicDimNum, modelId);
+        return ACL_ERROR_GE_DYNAMIC_INPUT_LENGTH_INVALID;
+    }
+    uint64_t elementSize = sizeof(uint32_t);
+    if (memSize >= static_cast<uint64_t>(dynamicDimNum * sizeof(uint64_t))) {
+        elementSize = sizeof(uint64_t);
+    }
+    for (size_t i = 0U; i < dynamicDimNum; ++i) {
+        const aclError aclRet = aclrtMemcpy(
+            static_cast<uint8_t *>(devPtr) + (elementSize * i),
+            memSize - (elementSize * i),
+            &curDynamicDims[i],
+            elementSize,
+            ACL_MEMCPY_HOST_TO_DEVICE);
+        if (aclRet != ACL_SUCCESS) {
+            ACL_LOG_CALL_ERROR("[Memcpy] write dynamic dim[%zu] to device failed, acl result[%d], modelId[%u]",
+                               i, aclRet, modelId);
+            return aclRet;
+        }
     }
 
     ACL_LOG_INFO("[OM2] successfully execute aclmdlSetInputDynamicDims, modelId[%u]", modelId);

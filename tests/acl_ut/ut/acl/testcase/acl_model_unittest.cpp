@@ -7202,6 +7202,7 @@ TEST_F(UTEST_ACL_Model, aclmdlSetInputDynamicDims_Om2_WithVariousDimCounts_Succe
         aclError ret = aclmdlSetInputDynamicDims(om2_model_id, dataset, 0, &dims);
         EXPECT_EQ(ret, ACL_SUCCESS);
         Mock::VerifyAndClear((void *)(&MockFunctionTest::aclStubInstance()));
+        MockFunctionTest::aclStubInstance().ResetToDefaultMock();
     }
 
     aclDestroyDataBuffer(buffer);
@@ -7415,6 +7416,7 @@ TEST_F(UTEST_ACL_Model, DynamicGearWorkflow_MultipleSetDynamicSizes)
     EXPECT_EQ(ret, ACL_SUCCESS);
 
     Mock::VerifyAndClear((void *)(&MockFunctionTest::aclStubInstance()));
+    MockFunctionTest::aclStubInstance().ResetToDefaultMock();
 
     ret = aclmdlSetDynamicHWSize(om2_model_id, dataset, 0, 672, 672);
     EXPECT_EQ(ret, ACL_SUCCESS);

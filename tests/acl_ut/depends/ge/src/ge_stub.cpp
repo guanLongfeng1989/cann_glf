@@ -2485,8 +2485,7 @@ namespace gert {
     }
     ge::graphStatus Om2ModelExecutor::GetUserDesignateShapeOrder(
         std::vector<std::string> &user_designate_shape_order) const {
-      (void)user_designate_shape_order;
-      return ge::GRAPH_SUCCESS;
+      return MockFunctionTest::aclStubInstance().GetUserDesignateShapeOrder(0U, user_designate_shape_order);
     }
 
     ge::Status Om2ModelExecutor::GetOpAttr(std::map<std::string, std::map<std::string, std::string>> &op_attr_map) const {
