@@ -290,6 +290,7 @@ Status GeExecutor::Initialize(const std::map<std::string, std::string> &options)
 
   GE_CHK_STATUS_RET_NOLOG(OpsKernelExecutorManager::GetInstance().Initialize(options));
   InitOpsProtoManager();
+  
   gert::OppPackageUtils::LoadAllOppPackage();
 
   GE_CHK_STATUS_RET(HostMemManager::Instance().Initialize());
