@@ -17,16 +17,6 @@
 
 namespace ge {
 struct TaskSemanticContributeContext;
-enum IowMemType : uint64_t {
- 	   kFmMemType = 0x1000000000UL,
- 	   kFixMemType,
- 	   kWeightMemType,
- 	   kVarMemType,
- 	   kVarAutoMemType,
- 	   kConstantMemType,
- 	   kAicpuMemMallMemType,
- 	   kAbsoluteMemType
- 	 };
 constexpr uint64_t kMemoryVarLogicBase = 34359738368U; // 32UL * 1024UL * 1024UL * 1024UL;
 constexpr uint64_t kMemoryHostFeatureMapLogicBase = 68719476736U; // 64UL * 1024UL * 1024UL * 1024UL;
 constexpr uint64_t kMemoryVarAddressSize = kMemoryHostFeatureMapLogicBase - kMemoryVarLogicBase;

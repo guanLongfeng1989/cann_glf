@@ -35,8 +35,8 @@ Status CmoTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
 
   uint64_t logical_mem_type = 0U;
   GE_ASSERT_SUCCESS(Om2ModelUtils::GetRtAddress(context,
-                                                     static_cast<uintptr_t>(cmo_task_def.source_addr()),
-                                                     logical_mem_type, source_addr_, true, 0U));
+                                                static_cast<uintptr_t>(cmo_task_def.source_addr()),
+                                                logical_mem_type, source_addr_, true, 0U));
 
   GELOGI(
       "CmoTaskCodeBuilder: cmoType[%u], logicId[%u], opCode[%u], qos[%u], partId[%u], pmg[%u], "

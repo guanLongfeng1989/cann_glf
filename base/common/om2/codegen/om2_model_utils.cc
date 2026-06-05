@@ -430,8 +430,6 @@ Status Om2ModelUtils::GetRtInputAddress(const TaskSemanticContributeContext &con
     int64_t tensor_size = 0;
     GE_CHK_STATUS_EXEC(TensorUtils::GetSize(*tensor_desc, tensor_size), return FAILED);
     addr_node.byte_size = static_cast<uint64_t>(tensor_size);
-    (void)addr_node.tensor_info.emplace();
-    GE_ASSERT_SUCCESS(BuildInputTensorInfo(tensor_desc, *addr_node.tensor_info));
     GE_ASSERT_SUCCESS(ResolveInputVarName(*context.op_id_to_input_edges, context.op_desc, context.op_index, index,
                                           index, addr_node.symbol_hint,
                                           addr_node.is_reused_from_upstream));
@@ -487,7 +485,6 @@ Status Om2ModelUtils::GetRtAddress(const TaskSemanticContributeContext &context,
 Status Om2ModelUtils::GetRtFmAddress(const TaskSemanticContributeContext &context,
                                      const int64_t logical_offset, uint64_t &mem_type,
                                      AddrSemantic &addr_node, bool is_input, uint32_t index) {
-  mem_type = kFmMemType;
   GELOGI("logical_offset %" PRId64 ", index %u", logical_offset, index);
   if (is_input) {
     return GetRtInputAddress(context, logical_offset, addr_node, index);
@@ -508,8 +505,6 @@ Status Om2ModelUtils::GetRtOutputAddress(const TaskSemanticContributeContext &co
     int64_t tensor_size = 0;
     GE_CHK_STATUS_EXEC(TensorUtils::GetSize(*tensor_desc, tensor_size), return FAILED);
     addr_node.byte_size = static_cast<uint64_t>(tensor_size);
-    (void)addr_node.tensor_info.emplace();
-    GE_ASSERT_SUCCESS(BuildOutputTensorInfo(tensor_desc, *addr_node.tensor_info));
     const int64_t current_op_id = context.op_desc->GetId();
     GE_ASSERT_TRUE(context.op_id_to_input_edges->find(current_op_id) != context.op_id_to_input_edges->end(),
                    "[OM2] Current op_id %" PRId64 " not found in op_id_to_input_edges", current_op_id);
@@ -543,10 +538,7 @@ Status Om2ModelUtils::GetRtWeightAddress(const TaskSemanticContributeContext &co
     const GeTensorDescPtr tensor_desc = context.op_desc->MutableInputDesc(index);
     GE_ASSERT_TRUE(tensor_desc != nullptr, "[OM2] Op: %s, Index: %u, has no input",
                    context.op_desc->GetName().c_str(), index);
-    (void)addr_node.tensor_info.emplace();
-    GE_ASSERT_SUCCESS(BuildInputTensorInfo(tensor_desc, *addr_node.tensor_info));
   }
-  mem_type = kWeightMemType;
   return SUCCESS;
 }
 
@@ -559,8 +551,6 @@ Status Om2ModelUtils::GetRtVarAddress(const TaskSemanticContributeContext &conte
     addr_node.kind = AddrValueKind::kConstTensor;
     GE_ASSERT_SUCCESS(ResolveConstIndex(addr_node.symbol_hint, addr_node.const_index.emplace()));
     addr_node.mem_offset = static_cast<int64_t>(logic_addr);
-    addr_node.is_reused_from_upstream = true;
-    mem_type = kConstantMemType;
     return SUCCESS;
   }
   REPORT_INNER_ERR_MSG("E19999", "Var Manager is not implemented, logic addr:0x%" PRIx64 " abnormal",
@@ -580,9 +570,8 @@ Status Om2ModelUtils::GetRtUnknownAddress(const TaskSemanticContributeContext &c
                                      : static_cast<uint64_t>(mem_info.logic_memory_base);
     GE_ASSERT_TRUE(mem_info.memory_size >= 0);
     if ((logic_begin <= logic_addr) && (logic_addr < logic_begin + static_cast<uint64_t>(mem_info.memory_size))) {
-      mem_type = mem_info.memory_type;
-      REPORT_INNER_ERR_MSG("E19999", "mem_type %" PRIu64 " is not supported.", mem_type);
-      GELOGE(PARAM_INVALID, "mem_type %" PRIu64 " is not supported.", mem_type);
+      REPORT_INNER_ERR_MSG("E19999", "mem_type %" PRIu64 " is not supported.", mem_info.memory_type);
+      GELOGE(PARAM_INVALID, "mem_type %" PRIu64 " is not supported.", mem_info.memory_type);
       return PARAM_INVALID;
     }
   }

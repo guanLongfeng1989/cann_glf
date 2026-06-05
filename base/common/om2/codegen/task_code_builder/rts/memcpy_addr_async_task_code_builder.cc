@@ -153,7 +153,7 @@ Status MemcpyAddrAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> 
   items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
 
   std::vector<Arg> args_vars;
-  CollectIoAddrVars(items, args_vars);
+  GE_ASSERT_SUCCESS(CollectIoAddrVars(items, args_vars));
 
   const std::string ioaddr_var_name = "op" + std::to_string(header_.op_index) +
                                       "_iow_addr" + std::to_string(internal_index_);
@@ -189,32 +189,23 @@ Status MemcpyAddrAsyncTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> 
   return SUCCESS;
 }
 
-void MemcpyAddrAsyncTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &items,
-                                                       std::vector<Arg> &args_vars) {
-  GELOGI("[OM2][CollectIoAddrVars] ordered_arg_values size=%zu", ordered_arg_values_.size());
-  for (size_t i = 0; i < ordered_arg_values_.size(); ++i) {
-    const auto &semantic = ordered_arg_values_[i];
-    if (!semantic.tensor_info.has_value()) {
-      GELOGE(FAILED, "[OM2] MemcpyAddrAsync tensor info is required for %s.",
-              semantic.symbol_hint.c_str());
-      return;
+Status MemcpyAddrAsyncTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &items,
+                                                         std::vector<Arg> &args_vars) {
+  for (const auto &semantic : ordered_arg_values_) {
+    if (semantic.kind == AddrValueKind::kInputInstance || semantic.kind == AddrValueKind::kOutputInstance) {
+      auto &base_ptr = (semantic.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM))
+                           ? session_scope_mem_ptr_ : total_dev_mem_ptr_;
+      items.push_back(
+          ast_.VarDecl("auto", semantic.symbol_hint, GetAddr(base_ptr, semantic.mem_offset)));
+      args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
+    } else if (semantic.kind == AddrValueKind::kConstTensor) {
+      args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
+    } else {
+      GELOGE(FAILED, "[OM2] MemcpyAddrAsync unsupported addr kind %d.", static_cast<int32_t>(semantic.kind));
+      return FAILED;
     }
-    const auto &tensor_info = *semantic.tensor_info;
-    const std::string shape_var_name = semantic.symbol_hint + "_shape";
-    items.push_back(
-        ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
-    const auto device_addr = (semantic.kind == AddrValueKind::kConstTensor && semantic.const_index.has_value())
-                                 ? Arg(constants_[static_cast<int64_t>(*semantic.const_index)])
-                                 : Arg(GetAddr(total_dev_mem_ptr_, semantic.mem_offset));
-    items.push_back(ast_.VarDecl("Om2Tensor", semantic.symbol_hint, ast_.Call("BuildOm2Tensor", {
-        device_addr,
-        ast_.ULong(tensor_info.size),
-        tensor_info.data_type,
-        tensor_info.format,
-        ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
-        ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
-    (void)args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
   }
+  return SUCCESS;
 }
 
 void MemcpyAddrAsyncTaskCodeBuilder::RenderCustomValueWriteback(std::vector<BodyItem> &items) {
