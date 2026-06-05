@@ -11,6 +11,7 @@
 #pragma once
 
 #include <cstdint>
+#include <list>
 #include <vector>
 #include <string>
 #include <unordered_map>

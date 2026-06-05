@@ -29,7 +29,7 @@
 #include "common/op_tiling/tiling_dfx.h"
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "register/op_tiling_registry.h"
-#include "adump_api.h"
+
 #include "register/op_tiling/op_tiling_constants.h"
 
 namespace {
