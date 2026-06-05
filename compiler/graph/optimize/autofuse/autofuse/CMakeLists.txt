@@ -65,40 +65,21 @@ target_link_options(aihac_autofusion PRIVATE
         $<$<CONFIG:Release>:-s>
 )
 
-if (ENABLE_OPEN_SRC)
-        target_link_libraries(aihac_autofusion PUBLIC
-               graph
-               unified_dlog
-               atrace_share
-               graph_base
-               mmpa_headers
-               ge_metadef_headers
-               error_manager
-               $<$<TARGET_EXISTS:autofuse_headers>:autofuse_headers>
-               runtime_headers
-               ascend_protobuf
-               c_sec
-               json
-               aihac_symbolizer
-               aihac_codegen_toolkit
-        )
-else ()
-        target_link_libraries(aihac_autofusion PRIVATE
-               graph
-               unified_dlog
-               atrace_share
-               graph_base
-               mmpa_headers
-               ge_metadef_headers
-               ascir_ops_headers
-               atrace_headers
-               error_manager
-               $<$<TARGET_EXISTS:autofuse_headers>:autofuse_headers>
-               runtime_headers
-               ascend_protobuf
-               c_sec
-               json
-               aihac_symbolizer
-               aihac_codegen
-        )
-endif ()
+target_link_libraries(aihac_autofusion PRIVATE
+        graph
+        unified_dlog
+        atrace_share
+        graph_base
+        mmpa_headers
+        ge_metadef_headers
+        ascir_ops_headers
+        atrace_headers
+        error_manager
+        $<$<TARGET_EXISTS:autofuse_headers>:autofuse_headers>
+        runtime_headers
+        ascend_protobuf
+        c_sec
+        json
+        aihac_symbolizer
+        aihac_codegen
+)
