@@ -9,6 +9,7 @@
  */
 
 #include "tensor_trans_utils.h"
+#include <memory>
 #include "common/checker.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "common/util/mem_utils.h"
@@ -445,13 +446,13 @@ Status TensorTransUtils::GeTensor2GertTensor(const GeTensor &ge_tensor, gert::Te
   GE_ASSERT_NOTNULL(tensor_copy);
   TensorUtils::ShareTensor(ge_tensor, *tensor_copy);
 
-  auto tensor_wrapper = new (std::nothrow) TensorWrapper(tensor_copy);
-  GE_ASSERT_NOTNULL(tensor_wrapper);
-  GE_DISMISSABLE_GUARD(free_if_failed, [tensor_wrapper] () { delete tensor_wrapper;});
+  auto tensor_wrapper_unique = std::make_unique<TensorWrapper<GeTensor>>(tensor_copy);
+  GE_ASSERT_NOTNULL(tensor_wrapper_unique);
+  TensorWrapper<GeTensor> *tensor_wrapper = tensor_wrapper_unique.get();
   GE_ASSERT_GRAPH_SUCCESS(gert_tensor.MutableTensorData().SetAddr(reinterpret_cast<void *>(tensor_wrapper),
     &TensorWrapper<GeTensor>::Manager));
   gert_tensor.MutableTensorData().SetSize(ge_tensor.GetData().size());
-  GE_DISMISS_GUARD(free_if_failed);
+  (void)tensor_wrapper_unique.release();
   return SUCCESS;
 }
 
@@ -534,13 +535,13 @@ Status TensorTransUtils::TransGertTensorToHost(const gert::Tensor &src_tensor, g
     GE_ASSERT_NOTNULL(ge_tensor);
     ge_tensor->SetData(aligned_ptr, static_cast<size_t>(output_size));
 
-    auto tensor_wrapper = new (std::nothrow) TensorWrapper<GeTensor>(ge_tensor);
-    GE_ASSERT_NOTNULL(tensor_wrapper);
-    GE_DISMISSABLE_GUARD(free_if_failed, [tensor_wrapper]() { delete tensor_wrapper; });
+    auto tensor_wrapper_unique = std::make_unique<TensorWrapper<GeTensor>>(ge_tensor);
+    GE_ASSERT_NOTNULL(tensor_wrapper_unique);
+    TensorWrapper<GeTensor> *tensor_wrapper = tensor_wrapper_unique.get();
     GE_ASSERT_GRAPH_SUCCESS(dst_tensor.MutableTensorData().SetAddr(reinterpret_cast<void *>(tensor_wrapper),
       &TensorWrapper<GeTensor>::Manager));
     dst_tensor.MutableTensorData().SetSize(static_cast<size_t>(output_size));
-    GE_DISMISS_GUARD(free_if_failed);
+    (void)tensor_wrapper_unique.release();
   } else {
     dst_tensor.MutableTensorData().SetAddr(nullptr, nullptr);
     dst_tensor.MutableTensorData().SetSize(0);
