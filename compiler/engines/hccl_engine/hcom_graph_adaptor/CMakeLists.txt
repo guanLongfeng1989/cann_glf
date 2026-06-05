@@ -410,7 +410,6 @@ else()
         $<BUILD_INTERFACE:mmpa_headers>
         $<BUILD_INTERFACE:hccl_headers>
         $<BUILD_INTERFACE:runtime_headers>
-        $<BUILD_INTERFACE:cce_headers>
         $<BUILD_INTERFACE:network_headers>
         -Wl,--no-as-needed
         c_sec
@@ -438,7 +437,6 @@ else()
         $<BUILD_INTERFACE:mmpa_headers>
         $<BUILD_INTERFACE:hccl_headers>
         $<BUILD_INTERFACE:runtime_headers>
-        $<BUILD_INTERFACE:cce_headers>
         $<BUILD_INTERFACE:network_headers>
         -Wl,--no-as-needed
         c_sec
@@ -464,7 +462,6 @@ else()
         $<BUILD_INTERFACE:mmpa_headers>
         $<BUILD_INTERFACE:hccl_headers>
         $<BUILD_INTERFACE:runtime_headers>
-        $<BUILD_INTERFACE:cce_headers>
         $<BUILD_INTERFACE:network_headers>
         -Wl,--no-as-needed
         c_sec
@@ -489,7 +486,6 @@ else()
         $<BUILD_INTERFACE:mmpa_headers>
         $<BUILD_INTERFACE:hccl_headers>
         $<BUILD_INTERFACE:runtime_headers>
-        $<BUILD_INTERFACE:cce_headers>
         $<BUILD_INTERFACE:network_headers>
         -Wl,--no-as-needed
         c_sec
