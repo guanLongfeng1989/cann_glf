@@ -3826,9 +3826,9 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForMemcpyAsync_Ok) {
   // memcpy_async should generate KernelMemcpyAsyncDistribute call in Load()
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("OM2_CHK_STATUS(KernelMemcpyAsyncDistribute("),
             std::string::npos);
-  // IO refresh path still materializes tensors, then flattens refreshed addresses into args table.
+  // IO refresh path declares address variables as auto, then flattens refreshed addresses into args table.
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find(
-                "Om2Tensor op2_output0 = BuildOm2Tensor(GET_ADDR(total_dev_mem_ptr_, 2048),"),
+                "auto op2_output0 = GET_ADDR(total_dev_mem_ptr_, 2048)"),
             std::string::npos);
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("FlattenHostArgs(op2_input0, op2_output0)"),
             std::string::npos);
@@ -4129,31 +4129,26 @@ struct GetRtAddressTestContext {
 TEST_F(ProgramGeneratorUt, GetRtAddress_Placeholder_ReturnsSuccess) {
   GetRtAddressTestContext ctx;
   AddrSemantic addr_node;
-  uint64_t mem_type = 0U;
   EXPECT_EQ(
-      Om2ModelUtils::GetRtAddress(*ctx.context, std::numeric_limits<uintptr_t>::max(), mem_type, addr_node, true, 0U),
+      Om2ModelUtils::GetRtAddress(*ctx.context, std::numeric_limits<uintptr_t>::max(), addr_node, true, 0U),
       SUCCESS);
 }
 
-TEST_F(ProgramGeneratorUt, GetRtAddress_InMemRange_SetsFmMemType) {
+TEST_F(ProgramGeneratorUt, GetRtAddress_InMemRange_SetsOutputInstance) {
   GetRtAddressTestContext ctx;
   const uintptr_t logic_addr = ctx.runtime.logic_mem_base + 1024U;
   AddrSemantic addr_node;
-  uint64_t mem_type = 0U;
-  EXPECT_EQ(Om2ModelUtils::GetRtAddress(*ctx.context, logic_addr, mem_type, addr_node, false, 0U), SUCCESS);
-  EXPECT_EQ(mem_type, kFmMemType);
+  EXPECT_EQ(Om2ModelUtils::GetRtAddress(*ctx.context, logic_addr, addr_node, false, 0U), SUCCESS);
   EXPECT_EQ(addr_node.kind, AddrValueKind::kOutputInstance);
   EXPECT_EQ(addr_node.mem_offset, static_cast<int64_t>(1024U));
 }
 
-TEST_F(ProgramGeneratorUt, GetRtAddress_InWeightRange_SetsWeightMemType) {
+TEST_F(ProgramGeneratorUt, GetRtAddress_InWeightRange_SetsConstTensor) {
   GetRtAddressTestContext ctx;
   ctx.weight_offset_to_varname[256] = "const_256";
   const uintptr_t logic_addr = ctx.runtime.logic_weight_base + 256U;
   AddrSemantic addr_node;
-  uint64_t mem_type = 0U;
-  EXPECT_EQ(Om2ModelUtils::GetRtAddress(*ctx.context, logic_addr, mem_type, addr_node, true, 0U), SUCCESS);
-  EXPECT_EQ(mem_type, kWeightMemType);
+  EXPECT_EQ(Om2ModelUtils::GetRtAddress(*ctx.context, logic_addr, addr_node, true, 0U), SUCCESS);
   EXPECT_EQ(addr_node.kind, AddrValueKind::kConstTensor);
   EXPECT_EQ(addr_node.mem_offset, 256);
   EXPECT_TRUE(addr_node.is_reused_from_upstream);
@@ -4162,19 +4157,17 @@ TEST_F(ProgramGeneratorUt, GetRtAddress_InWeightRange_SetsWeightMemType) {
 TEST_F(ProgramGeneratorUt, GetRtAddress_ZeroAddr_SetsEmptyAddr) {
   GetRtAddressTestContext ctx;
   AddrSemantic addr_node;
-  uint64_t mem_type = 0U;
-  EXPECT_EQ(Om2ModelUtils::GetRtAddress(*ctx.context, 0U, mem_type, addr_node, true, 0U), SUCCESS);
+  EXPECT_EQ(Om2ModelUtils::GetRtAddress(*ctx.context, 0U, addr_node, true, 0U), SUCCESS);
   EXPECT_EQ(addr_node.kind, AddrValueKind::kEmptyAddr);
 }
 
 TEST_F(ProgramGeneratorUt, GetRtAddress_InvalidAddr_ReturnsParamInvalid) {
   GetRtAddressTestContext ctx;
   AddrSemantic addr_node;
-  uint64_t mem_type = 0U;
-  EXPECT_NE(Om2ModelUtils::GetRtAddress(*ctx.context, 0xFFFF0000U, mem_type, addr_node, true, 0U), SUCCESS);
+  EXPECT_NE(Om2ModelUtils::GetRtAddress(*ctx.context, 0xFFFF0000U, addr_node, true, 0U), SUCCESS);
 }
 
-TEST_F(ProgramGeneratorUt, GetRtAddress_InConstantRange_SetsConstantMemType) {
+TEST_F(ProgramGeneratorUt, GetRtAddress_InConstantRange_SetsConstTensor) {
   GetRtAddressTestContext ctx;
   ctx.runtime.var_size = 1024U;
   ctx.runtime.logic_var_base = kMemoryVarLogicBase;
@@ -4182,11 +4175,8 @@ TEST_F(ProgramGeneratorUt, GetRtAddress_InConstantRange_SetsConstantMemType) {
   const int64_t addr_key = static_cast<int64_t>(logic_addr);
   ctx.fileconst_output_offset_to_varname[addr_key] = "const_256";
   AddrSemantic addr_node;
-  uint64_t mem_type = 0U;
-  EXPECT_EQ(Om2ModelUtils::GetRtAddress(*ctx.context, logic_addr, mem_type, addr_node, true, 0U), SUCCESS);
-  EXPECT_EQ(mem_type, kConstantMemType);
+  EXPECT_EQ(Om2ModelUtils::GetRtAddress(*ctx.context, logic_addr, addr_node, true, 0U), SUCCESS);
   EXPECT_EQ(addr_node.kind, AddrValueKind::kConstTensor);
-  EXPECT_TRUE(addr_node.is_reused_from_upstream);
   EXPECT_EQ(addr_node.symbol_hint, "const_256");
   EXPECT_EQ(addr_node.mem_offset, addr_key);
 }
@@ -4198,9 +4188,7 @@ TEST_F(ProgramGeneratorUt, GetRtAddress_MatchedMemoryInfo_ReturnsParamInvalid) {
   mem_info.memory_type = RT_MEMORY_HBM;
   ctx.runtime.memory_infos[0] = mem_info;
   AddrSemantic addr_node;
-  uint64_t mem_type = 0U;
-  EXPECT_NE(Om2ModelUtils::GetRtAddress(*ctx.context, logic_addr, mem_type, addr_node, true, 0U), SUCCESS);
-  EXPECT_EQ(mem_type, static_cast<uint64_t>(RT_MEMORY_HBM));
+  EXPECT_NE(Om2ModelUtils::GetRtAddress(*ctx.context, logic_addr, addr_node, true, 0U), SUCCESS);
 }
 
 GeRootModelPtr CreateGeRootModelWithAicoreTilingOp() {
