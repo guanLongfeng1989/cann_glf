@@ -78,7 +78,7 @@ target_link_libraries(autofusion_ut PRIVATE ${ASCGEN_COMMON_LINK_OPTION}
         autofuse_runtime_stub
         GTestShared::gtest
         json
-        aihac_codegen_toolkit
+        aihac_codegen
         ascend_hal
         platform
         aihac_ir

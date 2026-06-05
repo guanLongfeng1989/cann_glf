@@ -115,10 +115,6 @@ endif ()
 
 include(GoogleTest)
 
-add_library(aihac_codegen_toolkit SHARED IMPORTED)
-set_target_properties(aihac_codegen_toolkit PROPERTIES
-    IMPORTED_LOCATION "${ASCEND_INSTALL_PATH}/lib64/libaihac_codegen.so")
-
 if (DEFINED RUN_TEST)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fprofile-arcs -ftest-coverage")
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fprofile-arcs -ftest-coverage")

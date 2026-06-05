@@ -71,7 +71,7 @@ target_link_libraries(autofusion_st ${ASCGEN_COMMON_LINK_OPTION}
         autofuse
         error_manager
         mmpa
-        aihac_codegen_toolkit
+        aihac_codegen
         ascend_protobuf
         aihac_symbolizer
         GTestShared::gtest
