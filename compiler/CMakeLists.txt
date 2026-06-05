@@ -448,6 +448,9 @@ target_link_options(ge_compiler PRIVATE
     -Wl,-Bsymbolic
 )
 
+if(NOT TARGET aihac_codegen)
+    find_cann_package(aihac_codegen MODULE)
+endif()
 target_link_libraries(ge_compiler
     PRIVATE
         ge_intf_pub
@@ -471,6 +474,8 @@ target_link_libraries(ge_compiler
         runtime_headers
         aihac_symbolizer
         -Wl,--as-needed
+        aihac_codegen
+        atrace_share
         json
         -lrt
         -ldl

@@ -32,5 +32,6 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     find_cann_package(metadef MODULE REQUIRED)
     # 使用autofuse发布包编译
     find_cann_package(autofuse MODULE)
+    find_cann_package(aihac_codegen MODULE)
     set(PARSER_DIR ${CMAKE_CURRENT_LIST_DIR}/parser)
 endif ()
