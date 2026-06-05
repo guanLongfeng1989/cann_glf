@@ -231,6 +231,7 @@ target_link_libraries(host_cpu_opskernel_builder PRIVATE
 if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     target_link_libraries(aicpu_const_folding PRIVATE
         ge_intf_pub
+        $<$<TARGET_EXISTS:aicpu_headers>:aicpu_headers>
         air_headers
         mmpa_headers
         metadef_headers
