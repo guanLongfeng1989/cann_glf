@@ -72,10 +72,8 @@ if (ENABLE_OPEN_SRC)
                atrace_share
                graph_base
                mmpa_headers
-               ge_metadef_headers
+               metadef_headers
                error_manager
-               $<$<TARGET_EXISTS:autofuse_headers>:autofuse_headers>
-               runtime_headers
                ascend_protobuf
                c_sec
                json
@@ -89,12 +87,10 @@ else ()
                atrace_share
                graph_base
                mmpa_headers
-               ge_metadef_headers
+               metadef_headers
                ascir_ops_headers
                atrace_headers
                error_manager
-               $<$<TARGET_EXISTS:autofuse_headers>:autofuse_headers>
-               runtime_headers
                ascend_protobuf
                c_sec
                json
