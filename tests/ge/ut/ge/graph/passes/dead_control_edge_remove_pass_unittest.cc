@@ -223,3 +223,47 @@ TEST_F(UtestDeadControlEdgeRemovePass, RemoveIterativelyAfterControlEdgeRemoved)
   EXPECT_NE(compute_graph->FindNode("data1"), nullptr);
   EXPECT_NE(compute_graph->FindNode("netoutput"), nullptr);
 }
+
+/**
+ * graph:
+ *   split (multi-output node)
+ *     ├─ out0 -> data -> relu0 -> data -> netoutput
+ *     ├─ out1 -> data -> cast0 -> ctrl -> netoutput
+ *     └─ out2 -> data -> cast1 -> data -> relu1 -> ctrl -> netoutput
+ *
+ * 预期：迭代删除 relu1, cast0, cast1
+ * - relu1: 控制输出指向netoutput，无数据输出
+ * - cast0: 控制输出指向netoutput，无数据输出
+ * - cast1: relu1删除后，cast1数据边消失，变悬空
+ * 保留：split, relu0, data, netoutput
+ */
+TEST_F(UtestDeadControlEdgeRemovePass, RemoveMultiOutputDeadNodes) {
+  DEF_GRAPH(g1) {
+    auto split_cfg = OP_CFG(SPLIT)
+                         .TensorDesc(FORMAT_ND, DT_FLOAT, {3, 2})
+                         .InCnt(1)
+                         .OutCnt(3)
+                         .InNames({"x"})
+                         .OutNames({"y0", "y1", "y2"})
+                         .Build("split");
+    CHAIN(NODE("data1", DATA)->NODE(split_cfg)->EDGE(0, 0)->NODE("relu0", RELU)->NODE("netoutput", NETOUTPUT));
+    CHAIN(NODE(split_cfg)->EDGE(1, 0)->NODE("cast0", CAST));
+    CHAIN(NODE(split_cfg)->EDGE(2, 0)->NODE("cast1", CAST)->NODE("relu1", RELU));
+    CTRL_CHAIN(NODE("cast0", CAST)->NODE("netoutput", NETOUTPUT));
+    CTRL_CHAIN(NODE("relu1", RELU)->NODE("netoutput", NETOUTPUT));
+  };
+  auto compute_graph = ToComputeGraph(g1);
+  EXPECT_EQ(compute_graph->GetDirectNodesSize(), 7);
+
+  DeadControlEdgeRemovePass pass;
+  ASSERT_EQ(pass.Run(compute_graph), SUCCESS);
+
+  EXPECT_EQ(compute_graph->GetDirectNodesSize(), 4);
+  EXPECT_EQ(compute_graph->FindNode("relu1"), nullptr);
+  EXPECT_EQ(compute_graph->FindNode("cast0"), nullptr);
+  EXPECT_EQ(compute_graph->FindNode("cast1"), nullptr);
+  EXPECT_NE(compute_graph->FindNode("split"), nullptr);
+  EXPECT_NE(compute_graph->FindNode("relu0"), nullptr);
+  EXPECT_NE(compute_graph->FindNode("data1"), nullptr);
+  EXPECT_NE(compute_graph->FindNode("netoutput"), nullptr);
+}
