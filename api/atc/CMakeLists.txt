@@ -124,6 +124,7 @@ target_link_libraries(atc_static PRIVATE
         runtime
         slog
         mmpa
+        runtime_headers
         -lrt
         -ldl
 		${AIR_COMMON_LINK_OPTION}

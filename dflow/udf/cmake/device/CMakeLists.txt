@@ -11,7 +11,7 @@ include(func.cmake)
 include(${GE_DIR}/cmake/ge_intf_pub_linux.cmake)
 include(${GE_DIR}/cmake/air_headers.cmake)
 add_cann_third_party(protobuf)
-include(seccomp.cmake)
+add_cann_third_party(seccomp)
 
 find_cann_package(securec REQUIRED)
 find_cann_package(hccl REQUIRED)
@@ -27,9 +27,6 @@ set(PACKAGE_TAR_FILE_NAME "cann-udf-compat.tar.gz")
 set(PACKAGE_BIN_DIR "bin")
 set(PACKAGE_LIB_DIR "lib64")
 
-get_target_property(ALOG_PATH alog IMPORTED_LOCATION)
-get_filename_component(ALOG_REAL_PATH "${ALOG_PATH}" REALPATH MUST_EXIST)
-
 add_custom_command(
         OUTPUT ${CMAKE_BINARY_DIR}/${PACKAGE_TAR_FILE_NAME}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/package_temp/${PACKAGE_BIN_DIR}
@@ -44,7 +41,7 @@ add_custom_command(
         COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:built_in_flowfunc> ${CMAKE_BINARY_DIR}/package_temp/${PACKAGE_LIB_DIR}/
         COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:udf_profiling> ${CMAKE_BINARY_DIR}/package_temp/${PACKAGE_LIB_DIR}/
         COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:udf_dump> ${CMAKE_BINARY_DIR}/package_temp/${PACKAGE_LIB_DIR}/
-        COMMAND ${CMAKE_COMMAND} -E copy ${ALOG_REAL_PATH} ${CMAKE_BINARY_DIR}/package_temp/${PACKAGE_LIB_DIR}/
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:alog> ${CMAKE_BINARY_DIR}/package_temp/${PACKAGE_LIB_DIR}/
 
         # 执行 tar 命令进行打包
         # WORKING_DIRECTORY 设置为临时目录的父目录，这样 tar 打包的路径就是相对的
@@ -94,7 +91,7 @@ if (ENABLE_SIGN)
             COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:built_in_flowfunc> ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/${PACKAGE_LIB_DIR}/
             COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:udf_profiling> ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/${PACKAGE_LIB_DIR}/
             COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:udf_dump> ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/${PACKAGE_LIB_DIR}/
-            COMMAND ${CMAKE_COMMAND} -E copy ${ALOG_REAL_PATH} ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/${PACKAGE_LIB_DIR}/
+            COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:alog> ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/${PACKAGE_LIB_DIR}/
 
             COMMAND ${HI_PYTHON} ${GE_DIR}/scripts/signtool/image_extract/ci_img_headler.py -img ${ASCEND_INSTALL_PATH}/compat/cann-hccd-compat.tar.gz -raw ${RUNTIME_PACKAGE_TAR_PACK_DIR}/cann-hccd-compat.tar.gz --rcvr
             COMMAND tar -zxf ${RUNTIME_PACKAGE_TAR_PACK_DIR}/cann-hccd-compat.tar.gz -C ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/

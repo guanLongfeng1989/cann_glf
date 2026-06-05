@@ -54,7 +54,7 @@ target_link_libraries(gen_esb_impl PRIVATE
         graph_base
         error_manager
         mmpa_headers
-        slog_headers
+        unified_dlog
         geir_collector
         json
         c_sec
