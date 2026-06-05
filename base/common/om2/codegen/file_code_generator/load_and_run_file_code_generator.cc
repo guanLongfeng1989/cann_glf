@@ -69,12 +69,8 @@ Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, c
           ast_.Call("DispatchOp", {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(),
                                    ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
                                                   func_handles_.Attr("data")(), stream_list_[stream_id], model_id_,
-                                                  instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_,
-                                                  dev_dynamic_mem_ptrs_, overflow_addr_,
-                                                  label_list_, notify_list_, stream_list_,
-                                                  label_goto_args_, label_goto_ex_label_list_,
-                                                  label_switch_label_list_, session_id_,
-                                                  dev_ext_info_mem_ptrs_, kernel_id_.Addr()})})));
+                                                  instance_handle_, mem_event_id_mem_map_,
+                                                  dev_dynamic_mem_ptrs_, overflow_addr_})})));
       op_idx++;
     } else {
       // RenderDistribution 模式：直接生成代码
@@ -273,7 +269,8 @@ FunctionDef *LoadAndRunFileCodeGenerator::BuildAssembleLaunchConfig() const {
       ast_.Assign(holder.Attr("cfg").Attr("attrs"), attrs[0].Addr()),
       ast_.Assign(holder.Attr("cfg").Attr("numAttrs"), actual_cfg_num),
   };
-  return ast_.DefineFunction("AssembleLaunchConfig", {holder, launch_config}, "void", ast_.Body(body));
+  body.push_back(ast_.Return("ACL_SUCCESS"));
+  return ast_.DefineFunction("AssembleLaunchConfig", {holder, launch_config}, "aclError", ast_.Body(body));
 }
 
 Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
@@ -297,13 +294,11 @@ Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
 
   for (const auto &[dtype, builder] : type_to_builder) {
     // case label: raw ModelTaskType value
-    switch_body.push_back(ast_.Case(ast_.Var("", dtype)));
-    // case body from builder
+    switch_body.push_back(ast_.Case(ast_.UInt(dtype)));
+    // case body from builder (wrap in Block to avoid cross-init of case-scoped variables)
     std::vector<BodyItem> case_body;
     GE_ASSERT_SUCCESS(builder->RenderDispatchCase(case_body));
-    for (auto &item : case_body) {
-      switch_body.push_back(std::move(item));
-    }
+    switch_body.push_back(ast_.Block(case_body));
     // break
     switch_body.push_back(ast_.Break());
   }

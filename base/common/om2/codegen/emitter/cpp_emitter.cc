@@ -851,6 +851,9 @@ Status CppEmitter::Emit(const ReturnStmt &node, std::string &output) {
 }
 
 Status CppEmitter::Emit(const BlockStmt &node, std::string &output) {
+  if (!output.empty() && output.back() == '\n') {
+    AppendIndent(output);
+  }
   (void)output.append("{\n");
   if (indent_level_ < std::numeric_limits<uint32_t>::max()) {
     indent_level_++;
@@ -960,6 +963,7 @@ Status CppEmitter::Emit(const BreakStmt &node, std::string &output) {
 }
 
 Status CppEmitter::Emit(const SwitchStmt &node, std::string &output) {
+  AppendIndent(output);
   output.append("switch (");
   auto status = node.GetCond()->Accept(*this, output);
   if (status != SUCCESS) {
