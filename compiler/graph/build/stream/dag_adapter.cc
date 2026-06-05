@@ -35,10 +35,7 @@ graphStatus DAGAdapter::ToGEStatus(minidag::graphStatus status) {
 
 graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
                                          std::shared_ptr<minidag::DAGGraph> &dag) {
-  if (ge_graph == nullptr) {
-    GELOGE(GRAPH_FAILED, "FromGEGraph failed: ge_graph is null");
-    return GRAPH_FAILED;
-  }
+  GE_ASSERT_NOTNULL(ge_graph, "FromGEGraph failed: ge_graph is null");
 
   // 1. 获取图名称
   AscendString name;
@@ -49,19 +46,13 @@ graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
 
   // 2. 转换节点（并设置topo_id）
   auto nodes_ret = ConvertNodes(ge_graph, *dag);
-  if (nodes_ret != GRAPH_SUCCESS) {
-    GELOGE(GRAPH_FAILED, "FromGEGraph failed: ConvertNodes returned %d",
-           static_cast<int>(nodes_ret));
-    return nodes_ret;  // 传递 ConvertNodes 错误
-  }
+  GE_ASSERT_SUCCESS(nodes_ret, "FromGEGraph failed: ConvertNodes returned %d",
+                    static_cast<int>(nodes_ret));
 
   // 3. 转换边（数据边和控制边）
   auto edges_ret = ConvertEdges(ge_graph, *dag);
-  if (edges_ret != GRAPH_SUCCESS) {
-    GELOGE(GRAPH_FAILED, "FromGEGraph failed: ConvertEdges returned %d",
-           static_cast<int>(edges_ret));
-    return edges_ret;  // 传递 ConvertEdges 错误
-  }
+  GE_ASSERT_SUCCESS(edges_ret, "FromGEGraph failed: ConvertEdges returned %d",
+                    static_cast<int>(edges_ret));
 
   GELOGI("FromGEGraph done: nodes=%zu, edges=%zu",
           dag->GetNodeCount(), dag->GetEdgeCount());
@@ -78,11 +69,8 @@ graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAG
     GE_ASSERT_SUCCESS(gnode.GetType(type), "ConvertNodes failed: GetType failed for gnode %s", name.GetString());
 
     auto dag_node = dag.AddNode(name.GetString(), type.GetString());
-    if (dag_node == nullptr) {
-      GELOGE(GRAPH_FAILED, "ConvertNodes failed: duplicate node name %s, type %s",
-              name.GetString(), type.GetString());
-      return GRAPH_FAILED;
-    }
+    GE_ASSERT_NOTNULL(dag_node, "ConvertNodes failed: duplicate node name %s, type %s",
+                      name.GetString(), type.GetString());
 
     auto node = NodeAdapter::GNode2Node(gnode);
     GE_ASSERT_NOTNULL(node);
@@ -122,20 +110,9 @@ graphStatus DAGAdapter::ConvertEdges(const ConstGraphPtr &ge_graph, minidag::DAG
     AscendString src_name;
     GE_ASSERT_SUCCESS(gnode.GetName(src_name), "ConvertEdges failed: GetName failed for src gnode");
     auto src_node = dag.FindNode(src_name.GetString());
-    if (src_node == nullptr) {
-      GELOGE(GRAPH_FAILED, "ConvertEdges failed: src_node not found in dag: %s", src_name.GetString());
-      return GRAPH_FAILED;
-    }
-
-    auto data_ret = ConvertDataEdgesForNode(gnode, src_node, dag, data_edge_count);
-    if (data_ret != GRAPH_SUCCESS) {
-      return data_ret;
-    }
-
-    auto control_ret = ConvertControlEdgesForNode(gnode, src_node, dag, control_edge_count);
-    if (control_ret != GRAPH_SUCCESS) {
-      return control_ret;
-    }
+    GE_ASSERT_NOTNULL(src_node, "ConvertEdges failed: src_node not found in dag: %s", src_name.GetString());
+    GE_ASSERT_SUCCESS(ConvertDataEdgesForNode(gnode, src_node, dag, data_edge_count));
+    GE_ASSERT_SUCCESS(ConvertControlEdgesForNode(gnode, src_node, dag, control_edge_count));
   }
 
   GELOGI("ConvertEdges done: data_edges=%ld, control_edges=%ld",
@@ -155,15 +132,10 @@ graphStatus DAGAdapter::ConvertDataEdgesForNode(
         continue;
       }
       AscendString dst_name;
-      if (dst_gnode->GetName(dst_name) != GRAPH_SUCCESS) {
-        GELOGE(GRAPH_FAILED, "ConvertDataEdgesForNode failed: GetName failed for dst gnode");
-        return GRAPH_FAILED;
-      }
+      GE_ASSERT_GRAPH_SUCCESS(dst_gnode->GetName(dst_name),
+                              "ConvertDataEdgesForNode failed: GetName failed for dst gnode");
       auto dst_node = dag.FindNode(dst_name.GetString());
-      if (dst_node == nullptr) {
-        GELOGE(GRAPH_FAILED, "ConvertDataEdgesForNode failed: dst_node not found: %s", dst_name.GetString());
-        return GRAPH_FAILED;
-      }
+      GE_ASSERT_NOTNULL(dst_node, "ConvertDataEdgesForNode failed: dst_node not found: %s", dst_name.GetString());
 
       minidag::graphStatus ret = dag.AddEdge(src_node, static_cast<int32_t>(i), dst_node, dst_port);
       if (ret != minidag::graphStatus::SUCCESS) {
@@ -189,10 +161,7 @@ graphStatus DAGAdapter::ConvertControlEdgesForNode(
     GE_ASSERT_SUCCESS(dst_gnode->GetName(dst_name),
                        "ConvertControlEdgesForNode failed: GetName failed for dst gnode");
     auto dst_node = dag.FindNode(dst_name.GetString());
-    if (dst_node == nullptr) {
-      GELOGE(GRAPH_FAILED, "ConvertControlEdgesForNode failed: dst_node not found: %s", dst_name.GetString());
-      return GRAPH_FAILED;
-    }
+    GE_ASSERT_NOTNULL(dst_node, "ConvertControlEdgesForNode failed: dst_node not found: %s", dst_name.GetString());
 
     minidag::graphStatus ret = dag.AddEdge(src_node, -1, dst_node, -1);
     if (ret != minidag::graphStatus::SUCCESS) {
@@ -208,10 +177,7 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
     const minidag::DAGGraph &dag,
     const ConstGraphPtr &ge_graph,
     StreamPassContext &context) {
-  if (ge_graph == nullptr) {
-    GE_LOGE("RefreshStreamIdsToGE failed: ge_graph is null");
-    return GRAPH_FAILED;
-  }
+  GE_ASSERT_NOTNULL(ge_graph, "RefreshStreamIdsToGE failed: ge_graph is null");
 
   int64_t success_count = 0;
   int64_t skip_count = 0;
@@ -263,4 +229,4 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
           success_count, skip_count, filtered_count);
   return GRAPH_SUCCESS;
 }
-}  // namespace ge
+}  // namespace minidag
