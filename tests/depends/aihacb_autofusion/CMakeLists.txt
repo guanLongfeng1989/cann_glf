@@ -86,8 +86,8 @@ target_include_directories(aihacb_autofusion_stub INTERFACE
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph
         )
 
-add_library(aihac_codegen_toolkit SHARED IMPORTED)
-set_target_properties(aihac_codegen_toolkit PROPERTIES
+add_library(aihac_codegen SHARED IMPORTED)
+set_target_properties(aihac_codegen PROPERTIES
         IMPORTED_LOCATION "${ASCEND_INSTALL_PATH}/lib64/libaihac_codegen.so"
         INTERFACE_LINK_LIBRARIES "ascend_hal_stub;atrace_share")
 
@@ -106,7 +106,7 @@ target_link_libraries(aihacb_autofusion_stub PRIVATE
         unified_dlog
         graph_base
         ge_running_env
-        aihac_codegen_toolkit
+        aihac_codegen
         )
 
 #stub_module(aihacb_autofusion aihacb_autofusion_stub)
