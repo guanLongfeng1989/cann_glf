@@ -161,7 +161,6 @@ target_link_libraries(ge_local_opskernel_builder PRIVATE
     ge_intf_pub
     msprof_headers
     runtime_headers
-    cce_headers
     metadef_headers
     -Wl,--no-as-needed
     ascend_protobuf
@@ -215,7 +214,6 @@ target_link_libraries(atc_ge_local_opskernel_builder PRIVATE
     ge_intf_pub
     msprof_headers
     runtime_headers
-    cce_headers
     error_manager_headers
     -Wl,--no-as-needed
     ascend_protobuf
