@@ -78,34 +78,12 @@ struct AicoreTaskData {
   uint32_t num_io_addrs{0U};  // ordered_args 中地址条目数（blob 条目紧随其后）
 };
 
-// AICPU 专属（与 AICORE 共享 DISPATCH_AICORE，但 dispatch 路径不同）
-struct AicpuTaskData {
-  uint32_t kernel_type{1U};  // 1=AICPU
-  uint32_t args_idx{0U};
-  uint32_t num_io_addrs{0U};  // ordered_args 中地址条目数（blob 条目紧随其后）
-  uint32_t func_idx{0U};
-  uint32_t block_dim{0U};
-  uint8_t schedule_mode{0U};
-  uint32_t engine_type{0U};
-  uint32_t block_dim_offset{0U};
-  bool is_block_task_prefetch{false};
-  uint16_t time_out{0U};
-  uint32_t local_memory_size{0U};
-  uint32_t ext_info_len{0U};
-  int32_t session_info_offset{-1};
-  uint32_t aicpu_task_index{0U};  // dev_ext_info_mem_ptrs 索引
-  uint32_t task_type{0U};
-  std::vector<uint8_t> args_blob;    // 序列化 AICPU args 二进制数据
-  std::vector<uint8_t> ext_info_blob; // 序列化 AICPU ext_info 二进制数据
-};
-
 // OpDefBuildData 只持有一个 variant，零公共字段
 struct OpDefBuildData {
   std::vector<OpArgBuildData> ordered_args;  // 参数列表（多个 task 类型需要地址解析）
   std::variant<
     std::monostate,
-    AicoreTaskData,           // KERNEL (AICORE)
-    AicpuTaskData             // KERNEL (AICPU)
+    AicoreTaskData            // KERNEL (AICORE)
   > task_specific;
 };
 

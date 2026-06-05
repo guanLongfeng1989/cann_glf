@@ -614,6 +614,7 @@ Status ResolveStablePart(StablePartId id, std::string &output) {
           "    struct {  // AICORE 专属 (kernel_type=0)\n"
           "      const char *op_type;\n"
           "      uint32_t kernel_type;\n"
+          "      uint32_t num_io_addrs;\n"
           "      uint32_t args_idx;\n"
           "      uint32_t func_idx;\n"
           "      uint32_t block_dim;\n"
