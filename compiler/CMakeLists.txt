@@ -451,7 +451,6 @@ target_link_options(ge_compiler PRIVATE
 target_link_libraries(ge_compiler
     PRIVATE
         ge_intf_pub
-        cce_headers
         msprof_headers
         static_mmpa
         ge_proto_common
