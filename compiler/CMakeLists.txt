@@ -227,6 +227,7 @@ set(COMPILER_SRC_LIST
     "graph/passes/standard_optimize/constant_folding/dimension_adjust_pass.cc"
     "graph/passes/standard_optimize/constant_folding/dimension_compute_pass.cc"
     "graph/passes/standard_optimize/remove_unsupported_op/dropout_pass.cc"
+    "graph/passes/standard_optimize/dead_control_edge_remove_pass.cc"
     "graph/passes/standard_optimize/end_of_sequence_add_control_pass.cc"
     "graph/passes/control_flow_and_stream/enter_pass.cc"
     "graph/passes/control_flow_and_stream/flow_ctrl_pass.cc"
