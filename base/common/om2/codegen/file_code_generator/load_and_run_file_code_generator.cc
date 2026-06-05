@@ -298,7 +298,7 @@ Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
 
   for (const auto &[dtype, builder] : type_to_builder) {
     // case label: raw ModelTaskType value
-    switch_body.push_back(ast_.Case(ast_.Var("", dtype)));
+    switch_body.push_back(ast_.Case(ast_.UInt(dtype)));
     // case body from builder
     std::vector<BodyItem> case_body;
     GE_ASSERT_SUCCESS(builder->RenderDispatchCase(case_body));
