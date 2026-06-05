@@ -12,6 +12,10 @@
 #include "common/om2/codegen/task_code_builder_factory.h"
 
 namespace ge {
+Status FusionTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
+  (void)items;
+  return SUCCESS;
+}
 
 Status FusionTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   (void)items;

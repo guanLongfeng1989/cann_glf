@@ -60,6 +60,38 @@ Status StreamSwitchTaskCodeBuilder::Contribute(TaskSemanticContributeContext &co
   return SUCCESS;
 }
 
+Status StreamSwitchTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
+  items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
+  for (const auto &input_addr_node : input_addr_nodes_) {
+    GE_ASSERT_TRUE(input_addr_node.tensor_info.has_value(),
+                   "[OM2] StreamSwitch input tensor info is required for %s.",
+                   input_addr_node.symbol_hint.c_str());
+    const auto &tensor_info = *input_addr_node.tensor_info;
+    const std::string shape_var_name = input_addr_node.symbol_hint + "_shape";
+    items.push_back(
+        ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
+    const auto device_addr = (input_addr_node.kind == AddrValueKind::kConstTensor && input_addr_node.const_index.has_value())
+                                 ? Arg(constants_[static_cast<int64_t>(*input_addr_node.const_index)])
+                                 : Arg(GetAddr(total_dev_mem_ptr_, input_addr_node.mem_offset));
+    items.push_back(ast_.VarDecl("Om2Tensor", input_addr_node.symbol_hint, ast_.Call("BuildOm2Tensor", {
+        device_addr,
+        ast_.ULong(tensor_info.size),
+        tensor_info.data_type,
+        tensor_info.format,
+        ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
+        ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
+  }
+  items.push_back(ChkStatus(ast_.Call("KernelStreamSwitchDistribute", {
+      ast_.Str(header_.op_name),
+      ast_.Call("ValueToPtr", {ast_.Var("auto", input_addr_nodes_[0].symbol_hint).Attr("device_address")}),
+      ast_.StaticCast("aclrtCondition", static_cast<int64_t>(cond_)),
+      ast_.Call("ValueToPtr", {ast_.Var("auto", input_addr_nodes_[1].symbol_hint).Attr("device_address")}),
+      stream_list_[static_cast<int>(true_stream_id_)],
+      stream_list_[static_cast<int>(header_.stream_id)],
+      ast_.StaticCast("aclrtCompareDataType", data_type_),
+  })));
+  return SUCCESS;
+}
 
 Status StreamSwitchTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto op_name = ast_.Var("const char_t *const", "op_name");
@@ -81,41 +113,6 @@ Status StreamSwitchTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &it
 int64_t StreamSwitchTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
   const auto &stream_switch_def = task_def.stream_switch();
   return static_cast<int64_t>(stream_switch_def.op_index());
-}
-
-OpDefBuildData StreamSwitchTaskCodeBuilder::GetOpDefBuildData() const {
-  OpDefBuildData data{};
-  auto &input_addr_nodes = const_cast<std::vector<AddrSemantic>&>(input_addr_nodes_);
-  (void)input_addr_nodes;
-  data.task_specific = StreamSwitchTaskData{true_stream_id_, header_.stream_id, static_cast<int32_t>(cond_), static_cast<int32_t>(data_type_)};
-  return data;
-}
-
-Status StreamSwitchTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
-  auto op = ast_.Var("const OpDef *", "op");
-  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
-  items.push_back(ChkStatus(ast_.Call("KernelStreamSwitchDistribute", {
-      op.Arrow("op_name"),
-      ast_.Call("ResolveOpAddr", {op.Arrow("args")[0].Attr("ptr_idx"), op.Arrow("args")[0].Attr("offset"),
-          op.Arrow("args")[0].Attr("is_session_scope"),
-          ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
-      op.Arrow("task_data").Attr("stream_switch").Attr("cond"),
-      ast_.Call("ResolveOpAddr", {op.Arrow("args")[1].Attr("ptr_idx"), op.Arrow("args")[1].Attr("offset"),
-          op.Arrow("args")[1].Attr("is_session_scope"),
-          ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
-      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("stream_switch").Attr("true_stream_id")],
-      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("stream_switch").Attr("stream_id")],
-      op.Arrow("task_data").Attr("stream_switch").Attr("data_type"),
-  })));
-  return SUCCESS;
-}
-
-Status StreamSwitchTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) {
-  TaskCodeBuilder::RenderOpDefTableFields(fields, dispatch_type);
-  const auto data = std::get<StreamSwitchTaskData>(GetOpDefBuildData().task_specific);
-  fields.push_back({"task_data", ast_.InitListWithDesignators(
-      {{"stream_switch", ast_.InitList({data.true_stream_id, data.stream_id, data.cond, data.data_type})}})});
-  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_STREAM_SWITCH, StreamSwitchTaskCodeBuilder);

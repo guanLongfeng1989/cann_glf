@@ -33,7 +33,6 @@ class CppEmitter final : public CodeEmitter {
   Status Emit(const TypeAliasDecl &node, std::string &output) override;
   Status Emit(const NamespaceDecl &node, std::string &output) override;
   Status Emit(const ExternBlockDecl &node, std::string &output) override;
-  Status Emit(const RawCodeDecl &node, std::string &output) override;
   Status Emit(const ClassDecl &node, std::string &output) override;
   Status Emit(const StructDecl &node, std::string &output) override;
   Status Emit(const AccessSectionDecl &node, std::string &output) override;

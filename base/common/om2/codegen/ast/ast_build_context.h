@@ -181,7 +181,6 @@ class AstBuildContext {
   NamespaceDecl *Namespace(const std::string &name, std::initializer_list<DeclNode *> items);
   ExternBlockDecl *ExternBlock(const std::string &lang, const std::vector<DeclNode *> &items);
   ExternBlockDecl *ExternBlock(const std::string &lang, std::initializer_list<DeclNode *> items);
-  RawCodeDecl *RawCode(const std::string &code);
   StablePartDecl *StablePart(StablePartId id, StablePartPlacement placement = StablePartPlacement::kTranslationUnit);
   FunctionDecl *DeclareFunction(const std::string &name, const std::vector<VarRef> &params,
                                 const std::string &return_type);

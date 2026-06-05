@@ -194,18 +194,6 @@ class ExternBlockDecl final : public DeclNode {
   ArrayRef<DeclNode *> items_;
 };
 
-class RawCodeDecl final : public DeclNode {
- public:
-  static RawCodeDecl *Create(AstContext &ctx, const std::string &code);
-  explicit RawCodeDecl(StringRef code) : code_(code) {}
-  Status Accept(CodeEmitter &emitter, std::string &output) const override;
-
-  StringRef GetCode() const { return code_; }
-
- private:
-  StringRef code_;
-};
-
 class ClassDecl final : public DeclNode {
  public:
   static ClassDecl *Create(AstContext &ctx, const std::string &name, const std::vector<DeclNode *> &items);

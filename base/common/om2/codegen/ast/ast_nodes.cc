@@ -58,14 +58,6 @@ Status StablePartDecl::Accept(CodeEmitter &emitter, std::string &output) const {
   return emitter.Emit(*this, output);
 }
 
-RawCodeDecl *RawCodeDecl::Create(AstContext &ctx, const std::string &code) {
-  return AllocateNode<RawCodeDecl>(ctx, ctx.CopyString(code.c_str()));
-}
-
-Status RawCodeDecl::Accept(CodeEmitter &emitter, std::string &output) const {
-  return emitter.Emit(*this, output);
-}
-
 IncludeDecl *IncludeDecl::Create(AstContext &ctx, const std::string &path, Kind kind) {
   return AllocateNode<IncludeDecl>(ctx, ctx.CopyString(path.c_str()), kind);
 }

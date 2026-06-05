@@ -396,11 +396,6 @@ Status CppEmitter::Emit(const ExternBlockDecl &node, std::string &output) {
   return SUCCESS;
 }
 
-Status CppEmitter::Emit(const RawCodeDecl &node, std::string &output) {
-  AppendStringRef(node.GetCode(), output);
-  return SUCCESS;
-}
-
 Status CppEmitter::Emit(const ClassDecl &node, std::string &output) {
   return EmitRecordDecl("class", node.GetName(), node.GetItems(), output);
 }

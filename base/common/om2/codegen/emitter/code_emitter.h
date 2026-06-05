@@ -24,7 +24,6 @@ class SpaceDecl;
 class TypeAliasDecl;
 class NamespaceDecl;
 class ExternBlockDecl;
-class RawCodeDecl;
 class ClassDecl;
 class StructDecl;
 class AccessSectionDecl;
@@ -80,7 +79,6 @@ class CodeEmitter {
   virtual Status Emit(const TypeAliasDecl &node, std::string &output) = 0;
   virtual Status Emit(const NamespaceDecl &node, std::string &output) = 0;
   virtual Status Emit(const ExternBlockDecl &node, std::string &output) = 0;
-  virtual Status Emit(const RawCodeDecl &node, std::string &output) = 0;
   virtual Status Emit(const ClassDecl &node, std::string &output) = 0;
   virtual Status Emit(const StructDecl &node, std::string &output) = 0;
   virtual Status Emit(const AccessSectionDecl &node, std::string &output) = 0;

@@ -233,6 +233,17 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
 
   virtual Status RenderDistHelper(std::vector<DeclNode *> &items) = 0;
 
+  // RenderDistribution: 旧版代码生成方式，表驱动模式的 task 不需要实现
+  virtual Status RenderDistribution(std::vector<BodyItem> &items) {
+    (void)items;
+    return SUCCESS;
+  }
+
+  // SupportsTableDriven: 判断当前 task 是否支持表驱动模式
+  virtual bool SupportsTableDriven() const {
+    return false;  // 默认不支持
+  }
+
   virtual Status RenderDispatchCase(std::vector<BodyItem> &items) {
     (void)items;
     return SUCCESS;

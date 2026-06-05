@@ -312,10 +312,6 @@ ExternBlockDecl *AstBuildContext::ExternBlock(const std::string &lang, std::init
   return ExternBlock(lang, std::vector<DeclNode *>(items.begin(), items.end()));
 }
 
-RawCodeDecl *AstBuildContext::RawCode(const std::string &code) {
-  return RawCodeDecl::Create(ctx_, code);
-}
-
 StablePartDecl *AstBuildContext::StablePart(StablePartId id, StablePartPlacement placement) {
   return StablePartDecl::Create(ctx_, id, InferStablePartRole(id), placement);
 }
