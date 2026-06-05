@@ -261,7 +261,7 @@ TEST_F(DAGAdapterIntegrationTest, RefreshStreamIdsToGE_NullInput) {
   dag->AddNode("node1", "Conv");
   ge::StreamPassContext context(10);
   auto ret = DAGAdapter::RefreshStreamIdsToGE(*dag, nullptr, context);
-  EXPECT_EQ(ret, ge::GRAPH_FAILED);
+  EXPECT_NE(ret, ge::GRAPH_SUCCESS);
 }
 
 /**

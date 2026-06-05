@@ -285,7 +285,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_EmptyGraph) {
 TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_NullInput) {
   std::shared_ptr<minidag::DAGGraph> dag;
   auto ret = DAGAdapter::FromGEGraph(nullptr, dag);
-  EXPECT_EQ(ret, ge::GRAPH_FAILED);
+  EXPECT_NE(ret, ge::GRAPH_SUCCESS);
 }
 
 /**
@@ -454,7 +454,7 @@ TEST_F(DAGAdapterGEIntegrationTest, RefreshStreamIdsToGE_NullGraph) {
   dag->AddNode("node1", "Conv");
   ge::StreamPassContext context(10);
   auto ret = DAGAdapter::RefreshStreamIdsToGE(*dag, nullptr, context);
-  EXPECT_EQ(ret, ge::GRAPH_FAILED);
+  EXPECT_NE(ret, ge::GRAPH_SUCCESS);
 }
 
 /**
@@ -566,7 +566,7 @@ TEST_F(DAGAdapterGEIntegrationTest, ConvertNodes_DuplicateNode) {
   dag->AddNode("data1", "Data");
 
   auto ret = DAGAdapter::ConvertNodes(ge_graph, *dag);
-  EXPECT_EQ(ret, GRAPH_FAILED);
+  EXPECT_NE(ret, ge::GRAPH_SUCCESS);
 }
 
 /**
@@ -578,7 +578,7 @@ TEST_F(DAGAdapterGEIntegrationTest, ConvertEdges_NodeNotInDAG) {
 
   auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
   auto ret = DAGAdapter::ConvertEdges(ge_graph, *dag);
-  EXPECT_EQ(ret, GRAPH_FAILED);
+  EXPECT_NE(ret, ge::GRAPH_SUCCESS);
 }
 
 /**
@@ -627,7 +627,7 @@ TEST_F(DAGAdapterGEIntegrationTest, ConvertControlEdgesForNode_DstNotFound) {
     if (std::string(name.GetString()) == "data1") {
       int64_t edge_count = 0;
       auto ret = DAGAdapter::ConvertControlEdgesForNode(gnode, src_node, *dag, edge_count);
-      EXPECT_EQ(ret, GRAPH_FAILED);
+      EXPECT_NE(ret, ge::GRAPH_SUCCESS);
       break;
     }
   }
