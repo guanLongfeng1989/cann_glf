@@ -24,6 +24,10 @@ graphStatus InferShape4ElementWise(gert::InferSymbolShapeContext *context) {
   GE_ASSERT_NOTNULL(out_shape);
 
   *out_shape = *in_shape1;
+  GELOGI("InferShape4ElementWise node %s[%s], input_shape dims: %s, out_shape dims: %s",
+         context->GetNodeName(), context->GetNodeType(),
+         SymbolicInferUtil::VectorExpressionToStr(in_shape1->GetDims()).c_str(),
+         SymbolicInferUtil::VectorExpressionToStr(out_shape->GetDims()).c_str());
   return ge::GRAPH_SUCCESS;
 }
 

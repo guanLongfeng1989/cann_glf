@@ -75,6 +75,10 @@ graphStatus InferShape4Pack(gert::InferSymbolShapeContext *context) {
   }
   auto dims = &out_shape->MutableDims();
   dims->insert(dims->begin() + axis, Symbol(num));
+  GELOGI("InferShape4Pack node %s[%s], axis=%ld, N=%zu, input_shape dims: %s, out_shape dims: %s",
+         context->GetNodeName(), context->GetNodeType(), axis, num,
+         SymbolicInferUtil::VectorExpressionToStr(fst_in_shape->GetDims()).c_str(),
+         SymbolicInferUtil::VectorExpressionToStr(out_shape->GetDims()).c_str());
   return GRAPH_SUCCESS;
 }
 

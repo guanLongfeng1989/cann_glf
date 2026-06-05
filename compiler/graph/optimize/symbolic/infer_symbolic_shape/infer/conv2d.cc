@@ -584,6 +584,11 @@ graphStatus InferShape4Conv2D(gert::InferSymbolShapeContext *context) {
   }
   GE_ASSERT_GRAPH_SUCCESS(CheckOutputZeroTensor(y_shape));
   GE_ASSERT_GRAPH_SUCCESS(SetConv2DYShape(context, y_shape.on, y_shape.oc, y_shape.oh, y_shape.ow));
+  GELOGI("InferShape4Conv2D node %s[%s], x_shape dims: %s, filter_shape dims: %s, out_shape dims: %s",
+         context->GetNodeName(), context->GetNodeType(),
+         SymbolicInferUtil::VectorExpressionToStr(x_shape->GetDims()).c_str(),
+         SymbolicInferUtil::VectorExpressionToStr(filter_shape->GetDims()).c_str(),
+         SymbolicInferUtil::VectorExpressionToStr(out_shape->GetDims()).c_str());
   return ge::GRAPH_SUCCESS;
 }
 IMPL_OP_INFER_SYMBOL_SHAPE_INNER(Conv2D).InferSymbolShape(InferShape4Conv2D);
