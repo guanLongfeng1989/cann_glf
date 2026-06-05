@@ -810,6 +810,18 @@ aclError aclmdlGetDescImplOm2(aclmdlDesc* modelDesc, uint32_t modelId) {
         }
     }
 
+    // Populate opAttrValueMap from OM2 executor (bulk fetch all op attrs)
+    {
+        std::map<std::string, std::map<std::string, std::string>> opAttrMap;
+        ge::Status attrRet = executor->GetOpAttr(opAttrMap);
+        if (attrRet != ge::SUCCESS) {
+            ACL_LOG_ERROR("[OM2] GetOpAttr failed, ret=%u, modelId=%u", attrRet, modelId);
+        } else {
+            modelDesc->opAttrValueMap = std::move(opAttrMap);
+            ACL_LOG_INFO("[OM2] successfully populated opAttrValueMap, modelId[%u]", modelId);
+        }
+    }
+
     modelDesc->modelId = modelId;
     ACL_LOG_INFO("[OM2] successfully execute aclmdlGetDesc, modelId[%u]", modelId);
     return ACL_SUCCESS;
