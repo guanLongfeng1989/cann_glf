@@ -7184,8 +7184,8 @@ TEST_F(UTEST_ACL_Model, aclmdlSetInputDynamicDims_Om2_WithVariousDimCounts_Succe
                 return ge::SUCCESS;
             }));
 
-        EXPECT_CALL(MockFunctionTest::aclStubInstance(), GetUserDesignateShapeOrder(_))
-            .WillRepeatedly(Invoke([](std::vector<std::string> &order) -> ge::Status {
+        EXPECT_CALL(MockFunctionTest::aclStubInstance(), GetUserDesignateShapeOrder(_, _))
+            .WillRepeatedly(Invoke([](uint32_t, std::vector<std::string> &order) -> ge::Status {
                 order.clear();
                 order.push_back("input");
                 return ge::SUCCESS;
@@ -7389,8 +7389,8 @@ TEST_F(UTEST_ACL_Model, DynamicGearWorkflow_MultipleSetDynamicSizes)
             return ge::SUCCESS;
         }));
 
-    EXPECT_CALL(MockFunctionTest::aclStubInstance(), GetUserDesignateShapeOrder(_))
-        .WillRepeatedly(Invoke([](std::vector<std::string> &order) -> ge::Status {
+    EXPECT_CALL(MockFunctionTest::aclStubInstance(), GetUserDesignateShapeOrder(_, _))
+        .WillRepeatedly(Invoke([](uint32_t, std::vector<std::string> &order) -> ge::Status {
             order.clear();
             order.push_back("input");
             return ge::SUCCESS;
