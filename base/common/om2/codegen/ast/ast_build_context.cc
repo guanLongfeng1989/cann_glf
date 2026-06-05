@@ -531,15 +531,15 @@ RangeForStmt *AstBuildContext::RangeFor(const std::string &type_spec, const std:
   return RangeForStmt::Create(ctx_, type_spec, name, ResolveArg(range, ctx_), BlockStmt::Create(ctx_, Body(items)));
 }
 
-SwitchStmt *AstBuildContext::Switch(Arg cond, const std::vector<BodyItem> &items) {
+SwitchStmt *AstBuildContext::Switch(Arg cond, const std::vector<BodyItem> &items) const {
   return SwitchStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(items)));
 }
 
-CaseStmt *AstBuildContext::Case(Arg value) {
+CaseStmt *AstBuildContext::Case(Arg value) const {
   return CaseStmt::Create(ctx_, ResolveArg(value, ctx_));
 }
 
-BreakStmt *AstBuildContext::Break() {
+BreakStmt *AstBuildContext::Break() const {
   return BreakStmt::Create(ctx_);
 }
 
