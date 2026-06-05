@@ -73,10 +73,9 @@ Status CmoAddrTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context
                          : cmo_addr_task.args_format();
   GE_ASSERT_SUCCESS(ArgsFormatDesc::Parse(context.op_desc, args_format_str_, arg_descs_));
 
-  uint64_t logical_src_mem_type = 0U;
   AddrSemantic src_addr_node;
   GE_ASSERT_SUCCESS(Om2ModelUtils::GetRtAddress(context, static_cast<uintptr_t>(cmo_addr_task.src()),
-                                                logical_src_mem_type, src_addr_node, true, 0U));
+                                                src_addr_node, true, 0U));
 
   GE_ASSERT_SUCCESS(BuildOrderedArgs(context, src_addr_node));
 
@@ -125,24 +124,14 @@ Status CmoAddrTaskCodeBuilder::BuildOrderedArgs(TaskSemanticContributeContext &c
 Status CmoAddrTaskCodeBuilder::CollectIoAddrVars(std::vector<BodyItem> &items, std::vector<Arg> &args_vars) {
   for (const auto &semantic : ordered_arg_values_) {
     if (semantic.kind == AddrValueKind::kInputInstance || semantic.kind == AddrValueKind::kOutputInstance) {
-      if (!semantic.tensor_info.has_value()) {
-        GELOGE(FAILED, "[OM2] CmoAddrAsync tensor info is required for %s.", semantic.symbol_hint.c_str());
-        return FAILED;
-      }
-      const auto &tensor_info = *semantic.tensor_info;
-      const std::string shape_var_name = semantic.symbol_hint + "_shape";
-      items.push_back(
-          ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
       auto &base_ptr = (semantic.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM))
                            ? session_scope_mem_ptr_ : total_dev_mem_ptr_;
-      items.push_back(ast_.VarDecl(
-          "Om2Tensor", semantic.symbol_hint,
-          ast_.Call("BuildOm2Tensor",
-                    {GetAddr(base_ptr, semantic.mem_offset), ast_.ULong(tensor_info.size),
-                     tensor_info.data_type, tensor_info.format, ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
-                     ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
+      items.push_back(
+          ast_.VarDecl("auto", semantic.symbol_hint, GetAddr(base_ptr, semantic.mem_offset)));
       args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
     } else if (semantic.kind == AddrValueKind::kConstTensor) {
+      items.push_back(ast_.VarDecl("auto", semantic.symbol_hint,
+          Arg(constants_[static_cast<int64_t>(*semantic.const_index)])));
       args_vars.emplace_back(ast_.Var("auto", semantic.symbol_hint));
     } else {
       GELOGE(FAILED, "[OM2] CmoAddrAsync unsupported addr kind %d.", static_cast<int32_t>(semantic.kind));
