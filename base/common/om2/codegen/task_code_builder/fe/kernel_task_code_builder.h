@@ -33,6 +33,7 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   explicit KernelTaskCodeBuilder(AstBuildContext &ast)
       : TaskCodeBuilder(ast), cust_value_var_index_(0), place_holder_var_index_(0) {}
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
+  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status Contribute(TaskSemanticContributeContext &context) override;
   const KernelTaskSemantic &GetTaskSemantic() const {
     return semantic_;
@@ -41,6 +42,8 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   OpDefBuildData GetOpDefBuildData() const override;
   Status RenderDispatchCase(std::vector<BodyItem> &items) override;
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) override;
+
+  bool SupportsTableDriven() const override;
 
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
 

@@ -184,6 +184,18 @@ void SerializeL0Slot(std::vector<uint8_t> &blob, uint32_t kind, uint32_t flags,
 }
 }  // namespace
 
+bool KernelTaskCodeBuilder::SupportsTableDriven() const {
+  return true;  // kernel task 同时支持 AICORE 和 AICPU 的表驱动模式
+}
+
+Status KernelTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
+  // 所有 kernel task 都走表驱动模式，此函数不应被调用
+  (void)items;
+  REPORT_INNER_ERR_MSG("E19999", "KernelTask should use table-driven path.");
+  GELOGE(FAILED, "[OM2] KernelTask should use table-driven path, op_name=%s", header_.op_name.c_str());
+  return FAILED;
+}
+
 void KernelTaskCodeBuilder::AppendOrderedArgValue(const AddrSemantic &semantic) {
   if (args_table_entry_ == nullptr) {
     REPORT_INNER_ERR_MSG("E19999", "Args table entry is required before append ordered arg.");

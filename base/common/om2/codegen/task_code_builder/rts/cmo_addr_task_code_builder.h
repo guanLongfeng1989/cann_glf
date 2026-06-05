@@ -19,16 +19,15 @@ class CmoAddrTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
   Status Contribute(TaskSemanticContributeContext &context) override;
+  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
-  OpDefBuildData GetOpDefBuildData() const override;
-  Status RenderDispatchCase(std::vector<BodyItem> &items) override;
-  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) override;
 
  private:
   Status BuildOrderedArgs(TaskSemanticContributeContext &context, const AddrSemantic &src_addr_node);
   void AppendOrderedArgValue(const AddrSemantic &semantic, uint64_t current_host_offset);
   Status CollectIoAddrVars(std::vector<BodyItem> &items, std::vector<Arg> &args_vars);
+  void RenderCustomValueWriteback(std::vector<BodyItem> &items);
   std::string BuildAutoArgsFormat(const TaskSemanticContributeContext &context);
 
   std::string args_format_str_;
@@ -49,7 +48,6 @@ class CmoAddrTaskCodeBuilder : public TaskCodeBuilder {
   size_t total_args_size_{0U};
   uint32_t cmo_op_code_{0U};
   std::optional<ArgsTableEntrySemantic> entry_;
-  std::vector<CustomValueEntry> custom_values_;
 };
 }  // namespace ge
 
