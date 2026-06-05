@@ -100,7 +100,6 @@ target_link_libraries(dvpp_engine_utest PRIVATE
     intf_llt_pub
     runtime_headers
     msprof_headers
-    cce_headers
     air_headers
     -Wl,--as-needed
     GTestShared::gtest
@@ -116,7 +115,6 @@ target_link_libraries(dvpp_engine_utest PRIVATE
     json
     -Wl,--no-as-needed
     unified_dlog
-    cce_headers
     -ldl
     -lrt
     -lpthread

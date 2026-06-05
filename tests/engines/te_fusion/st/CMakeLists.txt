@@ -85,7 +85,6 @@ target_link_directories(tefusion_st PRIVATE
 
 target_link_libraries(tefusion_st PRIVATE
         msprof_headers
-        cce_headers
         runtime_headers
         op_compile_adapter_headers
         -Wl,--no-as-needed

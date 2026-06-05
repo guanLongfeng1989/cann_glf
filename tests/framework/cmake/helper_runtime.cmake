@@ -85,7 +85,6 @@ target_link_libraries(helper_runtime PUBLIC
     slog_headers
     ge_metadef_headers
     runtime_headers
-    cce_headers
     datagw_headers
     ascendcl_headers
     ascend_hal_headers

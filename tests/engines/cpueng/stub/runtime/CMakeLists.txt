@@ -22,7 +22,6 @@ target_link_libraries(runtime_aicpu_stub
         -ldl
         -lrt
         intf_llt_pub
-        cce_headers
         msprof_headers
     PUBLIC
         runtime_headers

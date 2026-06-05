@@ -143,7 +143,6 @@ target_link_libraries(ffts_st PRIVATE
         GTestShared::gtest
         GTestShared::gtest_main
         c_sec_static
-        cce_headers
         unified_dlog
         ascendalog
         mmpa)

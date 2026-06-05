@@ -90,7 +90,6 @@ target_link_libraries(tefusion_ut PRIVATE
         ge_metadef_headers
         slog_headers
         mmpa_headers
-        cce_headers
         msprof_headers
         runtime_headers
         op_compile_adapter_headers

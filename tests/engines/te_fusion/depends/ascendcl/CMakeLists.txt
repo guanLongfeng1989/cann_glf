@@ -21,7 +21,6 @@ target_link_libraries(ascendcl_stub
     PRIVATE
         intf_llt_pub
         c_sec
-        cce_headers
         msprof_headers
         datagw_headers
         mmpa_headers

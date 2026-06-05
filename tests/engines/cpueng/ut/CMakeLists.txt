@@ -290,7 +290,6 @@ target_link_libraries(tf_engine_utest PRIVATE
     -lrt
     -lpthread
     -lgcov
-    cce_headers
     platform
     ascendalog
     mmpa
@@ -323,7 +322,6 @@ if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
         -lrt
         -lpthread
         -lgcov
-        cce_headers
         platform
         ascendalog
         mmpa
@@ -354,7 +352,6 @@ else ()
         -lrt
         -lpthread
         -lgcov
-        cce_headers
         platform
         ascendalog
         mmpa
@@ -387,7 +384,6 @@ target_link_libraries(host_engine_utest PRIVATE
     -lrt
     -lpthread
     -lgcov
-    cce_headers
     platform
     ascendalog
     mmpa

@@ -163,7 +163,6 @@ target_link_libraries(rts_engine_utest PRIVATE
     $<BUILD_INTERFACE:msprof_headers>
     $<BUILD_INTERFACE:slog_headers>
     $<BUILD_INTERFACE:runtime_headers>
-    $<BUILD_INTERFACE:cce_headers>
     $<BUILD_INTERFACE:atrace_headers>
     ge_metadef_headers
     c_sec
@@ -171,7 +170,6 @@ target_link_libraries(rts_engine_utest PRIVATE
     graph
     runtime
     -Wl,--as-needed
-    cce_headers
     intf_llt_pub
     runtime_headers
     msprof_headers

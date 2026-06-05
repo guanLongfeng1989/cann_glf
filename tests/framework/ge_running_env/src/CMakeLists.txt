@@ -39,7 +39,6 @@ target_link_libraries(ge_running_env PUBLIC
         intf_llt_pub
         ge_metadef_headers
         runtime_headers
-        cce_headers
         slog_headers
         ascend_protobuf
         lowering

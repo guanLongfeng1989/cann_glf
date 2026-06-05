@@ -15,7 +15,6 @@ target_link_libraries(runtime_stub
     PRIVATE
         intf_llt_pub
         c_sec
-        cce_headers
         msprof_headers
         datagw_headers
     PUBLIC

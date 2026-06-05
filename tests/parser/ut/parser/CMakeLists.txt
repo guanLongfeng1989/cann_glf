@@ -64,7 +64,6 @@ target_link_libraries(ut_parser
     ge_metadef_headers
     air_headers
     slog_headers
-    cce_headers
     runtime_headers
     msprof_headers
     metadef

@@ -62,7 +62,6 @@ target_link_libraries(op_tiling_rt2_stub PRIVATE
         mmpa_headers
         runtime_headers
         ge_metadef_headers
-        cce_headers
         -Wl,--no-as-needed
         ascend_protobuf
         c_sec

@@ -60,7 +60,6 @@ target_link_libraries(stub_for_aicpu PRIVATE
     ascend_protobuf
     json
     aicpu_headers
-    cce_headers
 )
 
 set(COPY_TO_PATH ${AIR_CODE_DIR}/out/onetrack/llt/ut/obj/lib/)
