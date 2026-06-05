@@ -470,6 +470,8 @@ target_link_libraries(ge_compiler
         runtime_headers
         aihac_symbolizer
         -Wl,--as-needed
+        aihac_codegen
+        atrace_share
         json
         -lrt
         -ldl
