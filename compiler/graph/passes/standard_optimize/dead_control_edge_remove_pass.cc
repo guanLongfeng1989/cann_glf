@@ -28,6 +28,10 @@ bool IsDeadControlNode(const NodePtr &node, const NodePtr &net_output_node) {
     return false;
   }
   
+  if (node->GetType() == DATA) {
+    return false;
+  }
+  
   if (!node->GetOutDataNodes().empty()) {
     return false;
   }
