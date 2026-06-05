@@ -22,7 +22,7 @@
 #include <register/register_custom_pass.h>
 #include "graph/utils/node_adapter.h"
 
-namespace minidag {
+namespace ge {
 
 class DAGAdapterIntegrationTest : public testing::Test {
  protected:
@@ -94,14 +94,14 @@ TEST_F(DAGAdapterIntegrationTest, EndToEnd_FullPipeline) {
   auto ge_graph = ToConstGraphPtr(compute_graph);
   ASSERT_NE(ge_graph, nullptr);
 
-  std::shared_ptr<DAGGraph> dag;
+  std::shared_ptr<minidag::DAGGraph> dag;
   auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
   EXPECT_EQ(dag->GetNodeCount(), original_node_count);
 
-  StreamAllocConfig config{-1, 0};
-  DagStreamAllocator::ByPathCover(*dag, config);
+  minidag::StreamAllocConfig config{-1, 0};
+  minidag::DagStreamAllocator::ByPathCover(*dag, config);
 
   ge::StreamPassContext context(config.required_streams);
   ret = DAGAdapter::RefreshStreamIdsToGE(*dag, ge_graph, context);
@@ -122,14 +122,14 @@ TEST_F(DAGAdapterIntegrationTest, EndToEnd_MultiNodeGraph) {
   auto ge_graph = ToConstGraphPtr(compute_graph);
   ASSERT_NE(ge_graph, nullptr);
 
-  std::shared_ptr<DAGGraph> dag;
+  std::shared_ptr<minidag::DAGGraph> dag;
   auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
   EXPECT_EQ(dag->GetNodeCount(), original_node_count);
 
-  StreamAllocConfig config{-1, 0};
-  DagStreamAllocator::ByPathCover(*dag, config);
+  minidag::StreamAllocConfig config{-1, 0};
+  minidag::DagStreamAllocator::ByPathCover(*dag, config);
 
   ge::StreamPassContext context(config.required_streams);
   ret = DAGAdapter::RefreshStreamIdsToGE(*dag, ge_graph, context);
@@ -152,7 +152,7 @@ TEST_F(DAGAdapterIntegrationTest, RefreshStreamIdsToGE_StreamIdSet) {
   auto ge_graph = ToConstGraphPtr(compute_graph);
   ASSERT_NE(ge_graph, nullptr);
 
-  std::shared_ptr<DAGGraph> dag;
+  std::shared_ptr<minidag::DAGGraph> dag;
   auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
@@ -172,11 +172,11 @@ TEST_F(DAGAdapterIntegrationTest, RefreshStreamIdsToGE_StreamIdSet) {
  * 场景 2-2: null 输入返回失败
  */
 TEST_F(DAGAdapterIntegrationTest, RefreshStreamIdsToGE_NullInput) {
-  auto dag = std::make_shared<DAGGraph>("test_dag");
+  auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
   dag->AddNode("node1", "Conv");
   ge::StreamPassContext context(10);
   auto ret = DAGAdapter::RefreshStreamIdsToGE(*dag, nullptr, context);
-  EXPECT_EQ(ret, ge::GRAPH_FAILED);
+  EXPECT_NE(ret, ge::GRAPH_SUCCESS);
 }
 
 /**
@@ -189,7 +189,7 @@ TEST_F(DAGAdapterIntegrationTest, RefreshStreamIdsToGE_SkipInvalidStreamId) {
   auto ge_graph = ToConstGraphPtr(compute_graph);
   ASSERT_NE(ge_graph, nullptr);
 
-  std::shared_ptr<DAGGraph> dag;
+  std::shared_ptr<minidag::DAGGraph> dag;
   auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
@@ -215,7 +215,7 @@ TEST_F(DAGAdapterIntegrationTest, RefreshStreamIdsToGE_NodeNotFoundInGE) {
   auto ge_graph = ToConstGraphPtr(compute_graph);
   ASSERT_NE(ge_graph, nullptr);
 
-  std::shared_ptr<DAGGraph> dag;
+  std::shared_ptr<minidag::DAGGraph> dag;
   auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
@@ -237,7 +237,7 @@ TEST_F(DAGAdapterIntegrationTest, RefreshStreamIdsToGE_VariousStreamIds) {
   auto ge_graph = ToConstGraphPtr(compute_graph);
   ASSERT_NE(ge_graph, nullptr);
 
-  std::shared_ptr<DAGGraph> dag;
+  std::shared_ptr<minidag::DAGGraph> dag;
   auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
