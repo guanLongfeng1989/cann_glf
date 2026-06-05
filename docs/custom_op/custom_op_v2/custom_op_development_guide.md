@@ -136,7 +136,7 @@ export ASCEND_CUSTOM_OPP_PATH="$(pwd)/build:$ASCEND_CUSTOM_OPP_PATH"
 # 运行你的构图/执行程序
 ```
 
-> 完整可运行代码参见 [`examples/custom_op/ascendc_add_custom/`](../../examples/custom_op/ascendc_add_custom/README.md)。
+> 完整可运行代码参见 [`examples/custom_op/ascendc_add_custom/`](../../../examples/custom_op/ascendc_add_custom/README.md)。
 
 ---
 
@@ -146,10 +146,10 @@ export ASCEND_CUSTOM_OPP_PATH="$(pwd)/build:$ASCEND_CUSTOM_OPP_PATH"
 
 | 场景 | 推荐接口组合 | 典型链路 | 参考样例 |
 |------|-------------|---------|---------|
-| 动态图在线执行 | `EagerExecuteOp` + `ShapeInferOp`(可选) | 构图 → 直接执行 | [ascendc_add_custom](../../examples/custom_op/ascendc_add_custom/README.md) |
+| 动态图在线执行 | `EagerExecuteOp` + `ShapeInferOp`(可选) | 构图 → 直接执行 | [ascendc_add_custom](../../../examples/custom_op/ascendc_add_custom/README.md) |
 | 在线编译 + 在线执行 | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp`(可选) | 构图 → Compile → 执行 | — |
-| 离线 OM 模型下沉 | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp` + `PortableOp` | AIR → ATC → OM → ACL | [compilable_add_custom](../../examples/custom_op/compilable_add_custom/README.md) |
-| 数据依赖 shape | `EagerExecuteOp` + `ShapeInferOp` | 构图 → 执行 + shape buffer 回写 | [data_dependent_shape_custom](../../examples/custom_op/data_dependent_shape_custom/README.md) |
+| 离线 OM 模型下沉 | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp` + `PortableOp` | AIR → ATC → OM → ACL | [compilable_add_custom](../../../examples/custom_op/compilable_add_custom/README.md) |
+| 数据依赖 shape | `EagerExecuteOp` + `ShapeInferOp` | 构图 → 执行 + shape buffer 回写 | [data_dependent_shape_custom](../../../examples/custom_op/data_dependent_shape_custom/README.md) |
 
 ### 4.2 场景 A：动态图在线执行
 
@@ -211,7 +211,7 @@ Execute    → 按上界分配输出 + 分配 shape buffer
 - kernel 执行后需自行同步 stream 并读回 shape buffer
 - shape buffer 格式：`[ndim, d0, d1, ...]`（uint64_t 数组）
 
-> 完整代码参见 [`examples/custom_op/data_dependent_shape_custom/`](../../examples/custom_op/data_dependent_shape_custom/README.md)。
+> 完整代码参见 [`examples/custom_op/data_dependent_shape_custom/`](../../../examples/custom_op/data_dependent_shape_custom/README.md)。
 
 ---
 
@@ -405,27 +405,94 @@ def convert_my_op(x, y, meta_outputs=None):
     return torchair.ge.custom_op("AddCustom", inputs={"x": x, "y": y}, outputs=["z"])
 ```
 
-> 完整代码参见 [`examples/custom_op/ascendc_add_custom/`](../../examples/custom_op/ascendc_add_custom/README.md)。
+> 完整代码参见 [`examples/custom_op/ascendc_add_custom/`](../../../examples/custom_op/ascendc_add_custom/README.md)。
 
 ### 6.3 TensorFlow 入图
 
 TensorFlow 场景需要：
 1. TensorFlow 侧自定义算子 `.so`（声明算子可见）
-2. GE 侧交付件 `.so`
+2. GE 侧交付件 `.so`（只需 `REG_AUTO_MAPPING_OP`，无需额外提供 `REG_OP`）
 3. `npu_supported_ops.json`（供 TensorFlow Adapter 识别）
 
 ```
 TensorFlow 侧                    GE 侧
-┌──────────────────┐            ┌────────────────────────────────┐
-│ libcustom_ops.so │            │ libcust_opapi.so               │
-│ (算子声明)        │  Adapter   │ (REG_OP + REG_AUTO_MAPPING_OP) │
-│                  │ ────────→  │                                │
-│ npu_supported_   │            │                                │
-│ ops.json         │            │                                │
-└──────────────────┘            └────────────────────────────────┘
+┌──────────────────┐            ┌────────────────────────────┐
+│ libcustom_ops.so │            │ libcust_opapi.so           │
+│ (算子声明)        │  Adapter   │ (REG_AUTO_MAPPING_OP)      │
+│                  │ ────────→  │                            │
+│ npu_supported_   │            │ GE proto 由 TF 原型自动生成  │
+│ ops.json         │            │ 无需额外编写 REG_OP         │
+└──────────────────┘            └────────────────────────────┘
 ```
 
-> 完整代码参见 [`examples/custom_op/triton_add_custom/`](../../examples/custom_op/triton_add_custom/README.md)。
+**与 GE 原生构图的区别**：TensorFlow 场景下，`REG_AUTO_MAPPING_OP` 可以从 TF 算子原型自动生成 GE 算子原型（输入、输出、属性），开发者无需额外编写 `REG_OP` 定义。这进一步降低了 TensorFlow 自定义算子的接入负担。
+
+> 完整代码参见 [`examples/custom_op/triton_add_custom/`](../../../examples/custom_op/triton_add_custom/README.md)。
+
+### 6.4 ONNX 入图
+
+ONNX 前端与 PyTorch / TensorFlow 不同：GE 的 ONNX Parser 不识别的 op type 会直接报错（`PARAM_INVALID`），因此需要额外编写一个 **ONNX 解析插件**，将 ONNX 节点的属性映射为 GE 算子属性。
+
+```
+ONNX 模型                         ONNX 解析插件                    GE 侧
+┌──────────────────┐            ┌────────────────────────┐       ┌──────────────────────┐
+│ NodeProto        │            │ REGISTER_CUSTOM_OP     │       │ REG_OP + REG_AUTO_   │
+│ (op_type,        │  dlopen    │ (OriginOpType 映射     │       │ MAPPING_OP           │
+│  attributes)     │ ────────→  │  ParseParamsFn 解析)   │ ───→  │ (交付件 .so)          │
+└──────────────────┘            └────────────────────────┘       └──────────────────────┘
+```
+
+**ONNX 算子类型标识格式：** `"domain::version::OpType"`（如 `"ai.onnx::11::Conv"`、`"com.example::1::MyOp"`）。Parser 会按此格式在 OpRegistry 中查找映射，找不到则解析失败。
+
+**ONNX 解析插件需要：**
+
+1. 使用 `REGISTER_CUSTOM_OP` 注册 ONNX op type 到 GE op type 的映射
+2. 实现 `ParseParamsFn`，从 ONNX `NodeProto` 中提取属性并设置到 GE `Operator`
+
+```cpp
+#include "register/register.h"
+#include "proto/onnx/ge_onnx.pb.h"
+
+// 属性解析函数：将 ONNX NodeProto 属性映射到 GE Operator 属性
+static domi::Status ParseMyOp(const google::protobuf::Message *op_src, ge::Operator &op_dest) {
+  auto *node = dynamic_cast<const ge::onnx::NodeProto *>(op_src);
+  for (const auto &attr : node->attribute()) {
+    if (attr.name() == "alpha") {
+      op_dest.SetAttr("alpha", attr.f());
+    }
+  }
+  return domi::SUCCESS;
+}
+
+// 注册：将 ONNX op type 映射到 GE op type
+REGISTER_CUSTOM_OP("MyCustomOp")
+    .FrameworkType(domi::ONNX)
+    .OriginOpType({"ai.onnx::11::MyOp", "ai.onnx::13::MyOp"})
+    .ParseParamsFn(ParseMyOp);
+```
+
+**REGISTER_CUSTOM_OP 关键方法：**
+
+| 方法 | 用途 |
+|------|------|
+| `.FrameworkType(domi::ONNX)` | 声明为 ONNX 框架插件 |
+| `.OriginOpType("domain::ver::Type")` | 指定 ONNX op type（支持列表，覆盖多版本） |
+| `.ParseParamsFn(fn)` | 属性解析函数（`Message* → Operator&`） |
+| `.ParseParamsByOperatorFn(fn)` | 自动映射路径的属性解析（`Operator → Operator`） |
+| `.ParseOpToGraphFn(fn)` | 将单个算子展开为子图（可选） |
+| `.ParseSubgraphPostFn(fn)` | 含子图算子的后处理（可选） |
+
+**交付件组织：** ONNX 场景需要两个 .so：
+
+| 交付件 | 职责 | 放置路径 |
+|--------|------|---------|
+| ONNX 解析插件 .so | `REGISTER_CUSTOM_OP` + `ParseParamsFn`，负责 ONNX → GE 的属性映射 | `ASCEND_CUSTOM_OPP_PATH` 下的插件目录 |
+| GE 自定义算子 .so | `REG_OP` + `REG_AUTO_MAPPING_OP` + 执行逻辑 | `op_graph/lib/<os>/<arch>/` |
+
+**注意事项：**
+- ONNX 解析插件 .so 必须在 ATC 编译前通过 `ASCEND_CUSTOM_OPP_PATH` 加载，否则 Parser 无法识别自定义 op type
+- `OriginOpType` 中的 domain 为空时默认使用 `"ai.onnx"`，自定义 domain 需显式指定
+- 如果 ONNX 算子可映射为已有 GE 算子的组合，可通过 `ParseOpToGraphFn` 将其展开为子图，无需编写 GE 侧自定义算子 .so
 
 ---
 
@@ -499,8 +566,9 @@ atc --model=model.air --framework=1 --output=model --soc_version=Ascend910B1
 - [ ] `ASCEND_CUSTOM_OPP_PATH` 指向 OPP 包根目录（而非 .so 所在目录）
 - [ ] kernel binary / 源码路径不依赖临时工作目录
 - [ ] PyTorch 场景同时检查 Python 侧和 GE 侧交付件是否都已加载
-- [ ] TensorFlow 场景同时检查 TF 侧 .so、GE 侧 .so 和 npu_supported_ops.json
+- [ ] TensorFlow 场景同时检查 TF 侧 .so、GE 侧 .so 和 npu_supported_ops.json（GE 侧无需额外编写 REG_OP）
 - [ ] 离线 OM 场景确认 `soc_version` 与实际环境一致
+- [ ] ONNX 场景确认解析插件 .so 和 GE 交付件 .so 都已加载，且 `OriginOpType` 格式正确
 
 ### 8.2 常见错误排查
 
@@ -512,3 +580,4 @@ atc --model=model.air --framework=1 --output=model --soc_version=Ascend910B1
 | OM 加载后 Execute 失败 | Deserialize 未正确恢复 binary | 检查 Serialize/Deserialize 的 buffer 格式是否对称 |
 | PyTorch 图模式报错 | converter 未注册或 op type 名不匹配 | 确认 `register_fx_node_ge_converter` 中的 GE op type 与 REG_AUTO_MAPPING_OP 一致 |
 | TensorFlow 算子不可见 | npu_supported_ops.json 缺失或格式错误 | 检查 JSON 文件是否在 `framework/tensorflow/` 下 |
+| ONNX 解析报 "The type is not supported" | ONNX 解析插件未加载或 OriginOpType 不匹配 | 确认解析插件 .so 已通过 `ASCEND_CUSTOM_OPP_PATH` 加载，且 `OriginOpType` 格式为 `"domain::version::OpType"` |
