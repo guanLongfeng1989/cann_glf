@@ -33,6 +33,7 @@
 #include "graph/manager/mem_manager.h"
 #include "common/profiling/profiling_manager.h"
 #include "graph/load/model_manager/model_utils.h"
+#include "graph/custom_op_factory.h"
 #include "common/dump/dump_manager.h"
 #include "common/dump/dump_utils.h"
 #include "graph/load/model_manager/model_manager.h"
@@ -331,6 +332,7 @@ Status BuildGraphNode(GraphId graph_id, GraphNodePtr &graph_node, GeRootModelPtr
 
   ge_root_model = MakeShared<GeRootModel>();
   ge_root_model->Initialize(graph);
+  ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
   ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
 
   graph_node = MakeShared<GraphNode>(graph_id);
