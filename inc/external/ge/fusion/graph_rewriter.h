@@ -14,6 +14,7 @@
 #include "graph/graph.h"
 #include "subgraph_boundary.h"
 #include "ge_common/ge_common_api_types.h"
+#include "register/register_custom_pass.h"
 
 namespace ge {
 namespace fusion {
@@ -34,6 +35,28 @@ class SubgraphRewriter {
    * @return
    */
   static Status Replace(const SubgraphBoundary &subgraph, Graph &&replacement);
+
+  /**
+   * 缁欏畾SubgraphBoundary锛屽皢杈圭晫鍐呯畻瀛愭浛鎹负replacement銆?
+   * 鍦ㄦ浛鎹㈣繃绋嬩腑浼氳嚜鍔ㄦ墽琛屽彲铻嶅悎妫€鏌ヤ笌铻嶅悎缁撴灉涓婃姤銆?
+   * @param subgraph
+   * @param replacement
+   * @param ctx 鐢ㄤ簬鑾峰彇pass name骞舵墽琛岃瀺鍚堜笂鎶?
+   * @return
+   * @since 9.1.0(2026-06)
+   */
+  static Status Replace(const SubgraphBoundary &subgraph, Graph &&replacement, CustomPassContext &ctx);
+
+  /**
+   * 缁欏畾SubgraphBoundary锛屽皢杈圭晫鍐呯畻瀛愭浛鎹负replacement銆?
+   * 鍦ㄦ浛鎹㈣繃绋嬩腑浼氳嚜鍔ㄦ墽琛屽彲铻嶅悎妫€鏌ヤ笌铻嶅悎缁撴灉涓婃姤銆?
+   * @param subgraph
+   * @param replacement
+   * @param ctx 鐢ㄤ簬鑾峰彇pass name骞舵墽琛岃瀺鍚堜笂鎶?
+   * @return
+   * @since 9.1.0(2026-06)
+   */
+  static Status Replace(const SubgraphBoundary &subgraph, const Graph &replacement, CustomPassContext &ctx);
 };
 }  // namespace fusion
 } // namespace ge

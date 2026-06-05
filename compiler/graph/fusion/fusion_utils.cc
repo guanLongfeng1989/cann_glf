@@ -249,6 +249,52 @@ bool FusionUtils::WillCauseCycleIfFuse(const std::unique_ptr<MatchResult> &match
   return false;
 }
 
+bool FusionUtils::WillCauseCycleIfFuse(const std::vector<NodePtr> &nodes) {
+  std::vector<NodePtr> matched_nodes;
+  matched_nodes.reserve(nodes.size());
+  for (const auto &node : nodes) {
+    if (node != nullptr && node->GetOwnerComputeGraph() != nullptr) {
+      matched_nodes.emplace_back(node);
+    }
+  }
+  if (matched_nodes.empty()) {
+    return false;
+  }
+
+  std::unordered_set<const Node *> fused;
+  for (const auto &node : matched_nodes) {
+    fused.insert(node.get());
+  }
+  std::unordered_set<const Node *> visited;
+  std::queue<const Node *> to_visit;
+  for (const auto &node : matched_nodes) {
+    for (const auto *const out_node : node->GetOutNodesPtr()) {
+      if ((out_node == nullptr) || (fused.count(out_node) > 0)) {
+        continue;
+      }
+      if (visited.insert(out_node).second) {
+        to_visit.push(out_node);
+      }
+    }
+  }
+  while (!to_visit.empty()) {
+    const auto *const cur = to_visit.front();
+    to_visit.pop();
+    for (const auto *const out_node : cur->GetOutNodesPtr()) {
+      if (out_node == nullptr) {
+        continue;
+      }
+      if (fused.count(out_node) > 0) {
+        return true;
+      }
+      if (visited.insert(out_node).second) {
+        to_visit.push(out_node);
+      }
+    }
+  }
+  return false;
+}
+
 void FusionUtils::RecordFusionStatistic(const uint64_t session_id, const std::string graph_id, const std::string pass_name,
   const int match_times, const int effect_times) {
   fe::FusionStatisticRecorder &fusion_statistic_instance = fe::FusionStatisticRecorder::Instance();
