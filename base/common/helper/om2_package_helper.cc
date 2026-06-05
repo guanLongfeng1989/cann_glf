@@ -258,6 +258,14 @@ Status BuildInputJsonArray(const std::map<uint32_t, OpDescPtr> &input_ops, JsonF
       model_input_dims = tensor_desc->GetShape().GetDims();
     }
     (void)input_info.Set("shape_v2", model_input_dims);
+    // Serialize original shape: with -1 for dynamic axes (from MultiBatchClonePass), or same as shape for static models
+    std::vector<int64_t> origin_input_dims;
+    if (op_desc->HasAttr(ATTR_MBATCH_ORIGIN_INPUT_DIMS) &&
+        AttrUtils::GetListInt(op_desc, ATTR_MBATCH_ORIGIN_INPUT_DIMS, origin_input_dims)) {
+      input_info.Set("origin_input_dims", origin_input_dims);
+    } else {
+      input_info.Set("origin_input_dims", tensor_desc->GetShape().GetDims());
+    }
     input_json_array.push_back(input_info.Raw());
   }
   return SUCCESS;

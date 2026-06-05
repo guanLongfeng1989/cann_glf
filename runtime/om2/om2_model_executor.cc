@@ -75,6 +75,7 @@ struct ModelMetaInfo {
   int32_t dynamic_type = 0;
   std::vector<std::string> dynamic_output_shape;
   std::vector<std::string> user_designate_shape_order;
+  std::vector<std::vector<int64_t>> origin_input_dims;  // 原始shape（含-1标识动态轴）
 };
 
 struct KernelBinInfo {
@@ -402,6 +403,13 @@ class Om2ModelExecutor::Impl {
     GE_ASSERT_TRUE(model_meta_json.Get("inputs", inputs));
     GE_ASSERT_SUCCESS(SetTensorDesc(inputs, model_meta_info_.input_desc));
     GE_ASSERT_SUCCESS(SetTensorDesc(inputs, model_meta_info_.input_desc_v2, true));
+    // Parse origin_input_dims from each input (original shape with -1 for dynamic axes)
+    for (const auto &input_item : inputs) {
+      ge::JsonFile input_obj{input_item};
+      std::vector<int64_t> origin_dims;
+      (void)input_obj.Get("origin_input_dims", origin_dims);  // 没有字段时为空vector，保持索引对齐
+      model_meta_info_.origin_input_dims.push_back(std::move(origin_dims));
+    }
     ge::JsonFile::json outputs;
     GE_ASSERT_TRUE(model_meta_json.Get("outputs", outputs));
     GE_ASSERT_SUCCESS(SetTensorDesc(outputs, model_meta_info_.output_desc));
@@ -640,6 +648,10 @@ class Om2ModelExecutor::Impl {
     GE_ASSERT_TRUE(has_model_);
     user_designate_shape_order = model_meta_info_.user_designate_shape_order;
     return ge::SUCCESS;
+  }
+
+  const std::vector<std::vector<int64_t>> &GetOriginInputDims() const {
+    return model_meta_info_.origin_input_dims;
   }
 
   ge::Status GetOpAttr(std::map<std::string, std::map<std::string, std::string>> &op_attr_map) const {
@@ -939,6 +951,10 @@ ge::Status Om2ModelExecutor::SetDynamicSize(const std::vector<uint64_t> &batch_n
 
 ge::Status Om2ModelExecutor::GetCurrentShape(std::vector<int64_t> &batch_info, int32_t &dynamic_type) const {
   return impl_->GetCurrentShape(batch_info, dynamic_type);
+}
+
+const std::vector<std::vector<int64_t>> &Om2ModelExecutor::GetOriginInputDims() const {
+  return impl_->GetOriginInputDims();
 }
 
 ge::Status Om2ModelExecutor::GetOpAttr(std::map<std::string, std::map<std::string, std::string>> &op_attr_map) const {

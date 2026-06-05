@@ -1441,7 +1441,7 @@ aclError aclmdlSetInputDynamicDimsImplOm2(uint32_t modelId, aclmdlDataset* datas
     ACL_REQUIRES_NOT_NULL(devPtr);
     const uint64_t memSize = aclGetDataBufferSizeV2(buffer);
 
-    // Step 1: Extract dynamic axis values from user's full dims
+    // Step 1: Extract dynamic axis values using origin_input_dims (contains -1 for dynamic axes)
     // Must follow user_designate_shape_order (same as OM1's GetCurDynamicDims)
     const std::vector<ge::Om2TensorDesc>* inputDesc = nullptr;
     const std::vector<ge::Om2TensorDesc>* outputDesc = nullptr;
@@ -1460,36 +1460,42 @@ aclError aclmdlSetInputDynamicDimsImplOm2(uint32_t modelId, aclmdlDataset* datas
         return ACL_ERROR_INTERNAL_ERROR;
     }
 
-    // Build all_data_dims in user_designate_shape_order
-    std::vector<int64_t> allDataDims;
+    const auto &originInputDims = executor->GetOriginInputDims();
+
+    // Build name -> origin_dims map (origin_input_dims indexed same as input_desc)
+    std::map<std::string, std::vector<int64_t>> nameToOriginDims;
+    for (size_t i = 0U; i < inputDesc->size() && i < originInputDims.size(); ++i) {
+        nameToOriginDims[(*inputDesc)[i].GetName()] = originInputDims[i];
+    }
+
+    // Concatenate origin dims in user_designate_shape_order, identify dynamic axes via < 0
+    std::vector<int64_t> allOriginDims;
     for (const auto &dataName : userDesignateShapeOrder) {
-        for (const auto &desc : *inputDesc) {
-            if (desc.GetName() == dataName) {
-                const auto &shapeDims = desc.GetShape();
-                for (const auto d : shapeDims) {
-                    allDataDims.push_back(d);
-                }
-                break;
+        auto it = nameToOriginDims.find(dataName);
+        if (it != nameToOriginDims.end()) {
+            for (const auto d : it->second) {
+                allOriginDims.push_back(d);
             }
         }
     }
 
-    if (dims->dimCount != allDataDims.size()) {
+    if (dims->dimCount != allOriginDims.size()) {
         ACL_LOG_INNER_ERROR("[Check][DimsSize] user dims count[%zu] != model input dims count[%zu], modelId[%u]",
-                            dims->dimCount, allDataDims.size(), modelId);
+                            dims->dimCount, allOriginDims.size(), modelId);
         return ACL_ERROR_INVALID_PARAM;
     }
 
-    // Extract only dynamic axis values (where compiled shape < 0)
+    // Extract only dynamic axis values (where origin shape < 0)
     std::vector<uint64_t> curDynamicDims;
-    for (size_t i = 0U; i < allDataDims.size(); ++i) {
-        if (allDataDims[i] < 0) {
+    for (size_t i = 0U; i < allOriginDims.size(); ++i) {
+        if (allOriginDims[i] < 0) {
             curDynamicDims.push_back(static_cast<uint64_t>(dims->dims[i]));
         }
     }
 
     if (curDynamicDims.empty()) {
-        ACL_LOG_INNER_ERROR("[Check][DynamicDims] no dynamic axis found in model, modelId[%u]", modelId);
+        ACL_LOG_INNER_ERROR("[Check][DynamicDims] no dynamic axis found in model, modelId[%u]. "
+                            "Static model does not support aclmdlSetInputDynamicDims.", modelId);
         return ACL_ERROR_INVALID_PARAM;
     }
 
