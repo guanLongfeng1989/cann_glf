@@ -148,5 +148,17 @@ TEST_F(DagStreamAllocatorTest, ByPathCover_StreamLimitDoesNotLimitSerialStreams)
   EXPECT_EQ(config.required_streams, 3);
 }
 
+TEST_F(DagStreamAllocatorTest, ByPathCover_EdgeToNodeOutsideGraph_AbortWithoutAssignStream) {
+  auto n1 = graph_->AddNode("n1", "Op1");
+  auto external_node = std::make_shared<DAGNode>("external", "Op2");
+  ASSERT_EQ(graph_->AddEdge(n1, 0, external_node, 0), graphStatus::SUCCESS);
+
+  StreamAllocConfig config{-1, 0, 0};
+  DagStreamAllocator::ByPathCover(*graph_, config);
+
+  EXPECT_EQ(config.required_streams, 0);
+  EXPECT_EQ(n1->GetStreamId(), INVALID_STREAM_ID);
+}
+
 }  // namespace test
 }  // namespace minidag

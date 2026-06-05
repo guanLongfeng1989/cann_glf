@@ -32,8 +32,14 @@ inline std::string BuildAssertMsg(const char *expr, const char *fmt, ...) {
   va_end(args_copy);
   std::string msg;
   if (len > 0) {
+<<<<<<< HEAD
     msg.resize(static_cast<size_t>(len));
     vsnprintf(&msg[0], static_cast<size_t>(len + 1), fmt, args);
+=======
+    msg.resize(static_cast<size_t>(len + 1));
+    vsnprintf(&msg[0], static_cast<size_t>(len + 1), fmt, args);
+    msg.resize(static_cast<size_t>(len));
+>>>>>>> d539f978... refactor: 引入 MINIDAG_ASSERT 统一串行流分配错误处理
   }
   va_end(args);
   return "Assert " + std::string(expr) + " failed: " + msg;
