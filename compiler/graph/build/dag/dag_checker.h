@@ -32,8 +32,9 @@ inline std::string BuildAssertMsg(const char *expr, const char *fmt, ...) {
   va_end(args_copy);
   std::string msg;
   if (len > 0) {
-    msg.resize(static_cast<size_t>(len));
+    msg.resize(static_cast<size_t>(len + 1));
     vsnprintf(&msg[0], static_cast<size_t>(len + 1), fmt, args);
+    msg.resize(static_cast<size_t>(len));
   }
   va_end(args);
   return "Assert " + std::string(expr) + " failed: " + msg;
