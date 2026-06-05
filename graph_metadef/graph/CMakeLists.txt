@@ -176,7 +176,7 @@ target_link_options(graph_base PRIVATE
 
 target_link_libraries(graph_base
     PRIVATE
-        intf_pub
+        ge_intf_pub
         static_mmpa
         -Wl,--no-as-needed
         c_sec
@@ -188,7 +188,7 @@ target_link_libraries(graph_base
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
         -ldl
     PUBLIC
-        metadef_headers
+        ge_metadef_headers
         ge_metadef_headers
 )
 
@@ -247,7 +247,7 @@ target_link_options(graph PRIVATE
 
 target_link_libraries(graph
     PRIVATE
-        intf_pub
+        ge_intf_pub
         static_mmpa
         -Wl,--no-as-needed
         c_sec
@@ -260,7 +260,7 @@ target_link_libraries(graph
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
         -ldl
     PUBLIC
-        metadef_headers
+        ge_metadef_headers
         ge_metadef_headers
 )
 
@@ -305,7 +305,7 @@ else()
 
     target_link_libraries(graph_share
             PRIVATE
-            intf_pub
+            ge_intf_pub
             static_mmpa
             -Wl,--no-as-needed
             c_sec
@@ -317,7 +317,7 @@ else()
             $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
             -ldl
             PUBLIC
-            metadef_headers
+            ge_metadef_headers
             )
 
     target_clone(graph_share graph_static STATIC)
@@ -425,14 +425,13 @@ target_include_directories(atc_stub_graph PRIVATE
 target_compile_options(atc_stub_graph PRIVATE
     -Wfloat-equal
     -fno-common
-    -Os
     -Werror=return-type
     -Wno-unused-parameter
 )
 
 target_link_libraries(atc_stub_graph
     PRIVATE
-        intf_pub
+        ge_intf_pub_Os
         mmpa_headers
         c_sec
         slog_headers
@@ -441,7 +440,7 @@ target_link_libraries(atc_stub_graph
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
         -ldl
     PUBLIC
-        metadef_headers
+        ge_metadef_headers
 )
 
 set_target_properties(atc_stub_graph PROPERTIES
@@ -490,7 +489,7 @@ target_include_directories(fwk_stub_graph PRIVATE
 
 target_link_libraries(fwk_stub_graph
     PRIVATE
-        intf_pub
+        ge_intf_pub
         static_mmpa
         c_sec
         error_manager_headers
@@ -502,7 +501,7 @@ target_link_libraries(fwk_stub_graph
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
         -ldl
     PUBLIC
-        metadef_headers
+        ge_metadef_headers
 )
 
 set_target_properties(fwk_stub_graph PROPERTIES

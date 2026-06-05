@@ -39,14 +39,14 @@ target_compile_definitions(ut_expression PRIVATE
     LOG_CPP
 )
 
-# intf_pub包含stdc++11 当前需要按照更高版本来编译ut
+# ge_intf_pub包含stdc++11 当前需要按照更高版本来编译ut
 target_link_libraries(ut_expression PRIVATE
     -lgcov
     -Wl,--no-as-needed
     platform
     unified_dlog
     slog_headers
-    metadef_headers
+    ge_metadef_headers
     register
     metadef
     rt2_registry_static

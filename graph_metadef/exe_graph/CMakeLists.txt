@@ -45,10 +45,11 @@ target_include_directories(lowering PRIVATE
 )
 
 target_link_libraries(lowering PRIVATE
-    intf_pub
+    ge_intf_pub
     mmpa_headers
-    metadef_headers
+    ge_metadef_headers
     error_manager_headers
+    runtime_headers
     c_sec
     slog
     $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
@@ -127,17 +128,16 @@ target_include_directories(stub_lowering PRIVATE
 target_compile_options(stub_lowering PRIVATE
     -Wfloat-equal
     -fno-common
-    -Os
     -Werror=return-type
     -Wno-unused-parameter
 )
 
 target_link_libraries(stub_lowering
     PRIVATE
-        intf_pub
+        ge_intf_pub_Os
         c_sec_headers
     PUBLIC
-        metadef_headers
+        ge_metadef_headers
 )
 
 set_target_properties(stub_lowering PROPERTIES

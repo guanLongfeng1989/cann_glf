@@ -132,6 +132,7 @@ target_include_directories(graph_engine_test PRIVATE
     ${AIR_CODE_DIR}/inc
     ${CMAKE_BINARY_DIR}/proto/data_flow_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
+    ${ASCEND_INSTALL_PATH}/include/exe_graph
     ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse
 )
 
@@ -218,6 +219,7 @@ target_include_directories(ge_common_atc PRIVATE
     ${AIR_CODE_DIR}/inc
     ${CMAKE_BINARY_DIR}/proto/data_flow_protos
     ${AIR_CODE_DIR}/inc/graph_metadef
+    ${ASCEND_INSTALL_PATH}/include/exe_graph
     ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse
     )
 
@@ -281,6 +283,8 @@ add_executable(graph_engine_compile_test
         "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pass/decompose_pass_unittest.cc"
         "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pass/decompose_pass_v2_unittest.cc"
         "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pass/reg_pass_unittest.cc"
+        "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pass/graph_builder_utils.cc"
+        "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pass/graph_fuse_inspector_utils_unittest.cc"
         "${AIR_CODE_DIR}/tests/ge/ut/ge/fusion/pass/fusion_pass_executor_unittest.cc"
         "${AIR_CODE_DIR}/tests/ge/st/testcase/test_autofuse_offline.cc"
         "${AIR_CODE_DIR}/tests/ge/st/testcase/test_v1_loop.cc"
