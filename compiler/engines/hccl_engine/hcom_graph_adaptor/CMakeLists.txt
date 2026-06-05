@@ -244,7 +244,7 @@ if(BUILD_OPEN_PROJECT)
         error_manager
         hcomm_stub
         runtime_headers
-        unified_dlog
+        slog_headers
         -Wl,--as-needed
         -lpthread
         json
@@ -267,7 +267,7 @@ if(BUILD_OPEN_PROJECT)
         error_manager
         hcomm_stub
         runtime_headers
-        unified_dlog
+        slog_headers
         -Wl,--as-needed
         -lpthread
         json
