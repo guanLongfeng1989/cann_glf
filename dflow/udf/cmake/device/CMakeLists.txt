@@ -77,6 +77,26 @@ if (ENABLE_SIGN)
     # pack Ascend-runtime_device-minios.tar.gz
     set(RUNTIME_PACKAGE_TAR_FILE_NAME "Ascend-runtime_device-minios.tar.gz")
     set(RUNTIME_PACKAGE_TAR_PACK_DIR "${CMAKE_BINARY_DIR}/runtime_package_temp")
+
+    if(ENABLE_UNIFIED_BUILD)
+        add_custom_command(OUTPUT ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/lib64/librs.so
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime
+            COMMAND tar -zxf $<TARGET_PROPERTY:pack_cann_hccd_compat,TARGET_FILE> -C ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/
+            DEPENDS pack_cann_hccd_compat
+            VERBATIM
+        )
+    else()
+        add_custom_command(OUTPUT ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/lib64/librs.so
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime
+            COMMAND ${HI_PYTHON} ${GE_DIR}/scripts/signtool/image_extract/ci_img_headler.py -img ${ASCEND_INSTALL_PATH}/compat/cann-hccd-compat.tar.gz -raw ${RUNTIME_PACKAGE_TAR_PACK_DIR}/cann-hccd-compat.tar.gz --rcvr
+            COMMAND tar -zxf ${RUNTIME_PACKAGE_TAR_PACK_DIR}/cann-hccd-compat.tar.gz -C ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/
+        )
+    endif()
+ 
+    add_custom_target(unzip_hccd_compat
+        DEPENDS ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/lib64/librs.so
+    )
+
     add_custom_command(
             OUTPUT ${CMAKE_BINARY_DIR}/${RUNTIME_PACKAGE_TAR_FILE_NAME}
             COMMAND ${CMAKE_COMMAND} -E make_directory ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/${PACKAGE_BIN_DIR}
@@ -93,9 +113,6 @@ if (ENABLE_SIGN)
             COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:udf_dump> ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/${PACKAGE_LIB_DIR}/
             COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:alog> ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/${PACKAGE_LIB_DIR}/
 
-            COMMAND ${HI_PYTHON} ${GE_DIR}/scripts/signtool/image_extract/ci_img_headler.py -img ${ASCEND_INSTALL_PATH}/compat/cann-hccd-compat.tar.gz -raw ${RUNTIME_PACKAGE_TAR_PACK_DIR}/cann-hccd-compat.tar.gz --rcvr
-            COMMAND tar -zxf ${RUNTIME_PACKAGE_TAR_PACK_DIR}/cann-hccd-compat.tar.gz -C ${RUNTIME_PACKAGE_TAR_PACK_DIR}/runtime/
-
             # 执行 tar 命令进行打包
             # WORKING_DIRECTORY 设置为临时目录的父目录，这样 tar 打包的路径就是相对的
             COMMAND tar -czf ${CMAKE_BINARY_DIR}/${RUNTIME_PACKAGE_TAR_FILE_NAME} -C ${RUNTIME_PACKAGE_TAR_PACK_DIR}/ runtime --mode=750
@@ -104,7 +121,7 @@ if (ENABLE_SIGN)
             COMMAND ${CMAKE_COMMAND} -E remove_directory ${RUNTIME_PACKAGE_TAR_PACK_DIR}
 
             # 明确指定这个命令依赖于哪些目标
-            DEPENDS udf_executor flow_func reader_writer built_in_flowfunc udf_profiling udf_dump
+            DEPENDS unzip_hccd_compat udf_executor flow_func reader_writer built_in_flowfunc udf_profiling udf_dump
 
             COMMENT "Creating ${RUNTIME_PACKAGE_TAR_FILE_NAME} package: ${CMAKE_BINARY_DIR}/${RUNTIME_PACKAGE_TAR_FILE_NAME}"
     )
