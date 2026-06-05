@@ -138,6 +138,7 @@ target_link_libraries(fe PRIVATE
         fusion_pass
         opskernel
         static_mmpa
+        runtime_headers
         -Wl,--no-as-needed
         json
         -ldl)

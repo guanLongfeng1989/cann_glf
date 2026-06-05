@@ -52,6 +52,7 @@ target_link_libraries(jit_exe PRIVATE
         json
         static_mmpa
         ge_compiler
+        runtime_headers
 )
 
 install(TARGETS jit_exe ${INSTALL_OPTIONAL}

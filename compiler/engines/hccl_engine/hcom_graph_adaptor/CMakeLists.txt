@@ -199,6 +199,7 @@ if(BUILD_OPEN_PROJECT)
         -Wl,--as-needed
         ascend_dump
         unified_dlog
+        runtime_headers
         -lpthread
         json
     )
@@ -242,6 +243,8 @@ if(BUILD_OPEN_PROJECT)
         platform
         error_manager
         hcomm_stub
+        runtime_headers
+        slog_headers
         -Wl,--as-needed
         -lpthread
         json
@@ -263,6 +266,8 @@ if(BUILD_OPEN_PROJECT)
         platform
         error_manager
         hcomm_stub
+        runtime_headers
+        slog_headers
         -Wl,--as-needed
         -lpthread
         json

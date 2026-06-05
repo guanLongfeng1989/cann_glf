@@ -584,6 +584,7 @@ if ("dflow-executor" IN_LIST BUILD_COMPONENT)
                 -Wl,--no-as-needed
                 acl_rt
                 acl_mdl
+                runtime_headers
                 )
 else ()
         target_link_libraries(host_cpu_executor_main PRIVATE
