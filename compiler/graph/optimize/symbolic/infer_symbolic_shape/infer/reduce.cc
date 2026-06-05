@@ -234,7 +234,7 @@ graphStatus InferShape4LayerNormV4(gert::InferSymbolShapeContext *context) {
   int64_t real_dim_num = static_cast<int64_t>(x_shape->GetDimNum());
 
   // get norm_shape_len from norm_shape's shape
-  GE_ASSERT_TRUE(norm_shape_shape->GetDimNum() == 1, "Shape of norm_shape should be 1 dimensions!");
+  GE_ASSERT_TRUE(norm_shape_shape->GetDimNum() <= 1, "Shape of norm_shape should be 1 dimensions!");
   int64_t norm_shape_len = norm_shape_shape->IsScalar() ? 1 : 0;
   if (!norm_shape_shape->IsScalar()) {
     GE_ASSERT_TRUE(norm_shape_shape->GetDim(0).GetConstValue<int64_t>(norm_shape_len),

@@ -4236,6 +4236,21 @@ TEST_F(SymbolicShapeInferFuncUT, InferSymbolicShapeForLayerNormV4) {
   ASSERT_EQ(infer_context->GetOutputSymbolShape(1)->GetDims(), expect_shape2.GetDims());
   ASSERT_EQ(infer_context->GetOutputSymbolShape(2)->GetDims(), expect_shape3.GetDims());
 
+  // 正常场景2：norm_shape为scalar，norm_shape_len=1
+  // x_shape={s0, s1, s2} norm_shape shape={}
+  // 期望Y_shape={s0, s1, s2}, Mean_shape={s0, s1, 1}, Rstd_shape={s0, s1, 1}
+  builder.Destroy();
+  op_desc = builder.GetOrCreateOpDescPtr();
+  infer_context = builder.AppendInputSymbolTensor(x_shape)
+                          .AppendInputSymbolTensor(gert::SymbolShape())
+                          .OutputNum(3).Build();
+  ASSERT_EQ(func.first(infer_context), ge::GRAPH_SUCCESS);
+  expect_shape2 = gert::SymbolShape({s0, s1, kone});
+  expect_shape3 = gert::SymbolShape({s0, s1, kone});
+  ASSERT_EQ(infer_context->GetOutputSymbolShape(0)->GetDims(), expect_shape1.GetDims());
+  ASSERT_EQ(infer_context->GetOutputSymbolShape(1)->GetDims(), expect_shape2.GetDims());
+  ASSERT_EQ(infer_context->GetOutputSymbolShape(2)->GetDims(), expect_shape3.GetDims());
+
   // 异常场景1：norm_shape的维度数 > 1
   // x_shape={s0, s1, s2} norm_shape shape={2, 3}
   builder.Destroy();
