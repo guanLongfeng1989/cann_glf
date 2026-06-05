@@ -444,6 +444,12 @@ Status aclStub::GetUserDesignateShapeOrder(uint32_t model_id, vector<string> &us
     return SUCCESS;
 }
 
+const std::vector<std::vector<int64_t>> &aclStub::GetOriginInputDims()
+{
+    static const std::vector<std::vector<int64_t>> empty_result;
+    return empty_result;
+}
+
 ge::Status aclStub::GetCurShape(const uint32_t model_id, std::vector<int64_t> &batch_info, int32_t &dynamic_type)
 {
     batch_info.push_back(1);
@@ -2507,6 +2513,10 @@ namespace gert {
         (void)batch_info;
         (void)dynamic_type;
         return ge::SUCCESS;
+    }
+
+    const std::vector<std::vector<int64_t>> &Om2ModelExecutor::GetOriginInputDims() const {
+        return MockFunctionTest::aclStubInstance().GetOriginInputDims();
     }
 
     class Om2ModelExecutor::Impl {

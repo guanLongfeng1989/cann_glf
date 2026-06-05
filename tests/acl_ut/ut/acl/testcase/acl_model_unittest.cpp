@@ -7152,8 +7152,56 @@ TEST_F(UTEST_ACL_Model, aclmdlSetInputDynamicDims_Om2_WithVariousDimCounts_Succe
     test_dims.push_back(dims4);
 
     for (const auto& dims : test_dims) {
+        size_t dimCount = dims.dimCount;
+        // Set up mocks to return dynamic shape matching current dimCount
+        EXPECT_CALL(MockFunctionTest::aclStubInstance(),
+                    GetModelDescInfo(A<const std::vector<ge::Om2TensorDesc>*&>(),
+                                     A<const std::vector<ge::Om2TensorDesc>*&>(), _))
+            .WillRepeatedly(Invoke([dimCount](const std::vector<ge::Om2TensorDesc>*& inputDesc,
+                                              const std::vector<ge::Om2TensorDesc>*& outputDesc,
+                                              bool) -> ge::Status {
+                static std::vector<ge::Om2TensorDesc> in_desc;
+                static std::vector<ge::Om2TensorDesc> out_desc;
+                in_desc.clear();
+                ge::Om2TensorDesc desc;
+                desc.SetName("input");
+                desc.SetDataType(ge::DT_FLOAT);
+                desc.SetFormat(ge::FORMAT_ND);
+                std::vector<int64_t> shape(dimCount, -1);
+                desc.SetShape(shape);
+                desc.SetSize(sizeof(float));
+                in_desc.push_back(desc);
+                out_desc.clear();
+                ge::Om2TensorDesc odesc;
+                odesc.SetName("output");
+                odesc.SetDataType(ge::DT_FLOAT);
+                odesc.SetFormat(ge::FORMAT_ND);
+                odesc.SetShape({1});
+                odesc.SetSize(sizeof(float));
+                out_desc.push_back(odesc);
+                inputDesc = &in_desc;
+                outputDesc = &out_desc;
+                return ge::SUCCESS;
+            }));
+
+        EXPECT_CALL(MockFunctionTest::aclStubInstance(), GetUserDesignateShapeOrder(_))
+            .WillRepeatedly(Invoke([](std::vector<std::string> &order) -> ge::Status {
+                order.clear();
+                order.push_back("input");
+                return ge::SUCCESS;
+            }));
+
+        EXPECT_CALL(MockFunctionTest::aclStubInstance(), GetOriginInputDims())
+            .WillRepeatedly(Invoke([dimCount]() -> const std::vector<std::vector<int64_t>> & {
+                static std::vector<std::vector<int64_t>> origin_dims;
+                origin_dims.clear();
+                origin_dims.push_back(std::vector<int64_t>(dimCount, -1));
+                return origin_dims;
+            }));
+
         aclError ret = aclmdlSetInputDynamicDims(om2_model_id, dataset, 0, &dims);
         EXPECT_EQ(ret, ACL_SUCCESS);
+        Mock::VerifyAndClear((void *)(&MockFunctionTest::aclStubInstance()));
     }
 
     aclDestroyDataBuffer(buffer);
@@ -7311,6 +7359,51 @@ TEST_F(UTEST_ACL_Model, DynamicGearWorkflow_MultipleSetDynamicSizes)
     aclError ret = aclmdlSetDynamicBatchSize(om2_model_id, dataset, 0, 8);
     EXPECT_EQ(ret, ACL_SUCCESS);
 
+    // Mock for SetInputDynamicDims
+    EXPECT_CALL(MockFunctionTest::aclStubInstance(),
+                GetModelDescInfo(A<const std::vector<ge::Om2TensorDesc>*&>(),
+                                 A<const std::vector<ge::Om2TensorDesc>*&>(), _))
+        .WillRepeatedly(Invoke([](const std::vector<ge::Om2TensorDesc>*& inputDesc,
+                                  const std::vector<ge::Om2TensorDesc>*& outputDesc,
+                                  bool) -> ge::Status {
+            static std::vector<ge::Om2TensorDesc> in_desc;
+            static std::vector<ge::Om2TensorDesc> out_desc;
+            in_desc.clear();
+            ge::Om2TensorDesc desc;
+            desc.SetName("input");
+            desc.SetDataType(ge::DT_FLOAT);
+            desc.SetFormat(ge::FORMAT_ND);
+            desc.SetShape({1, 3, 224, 224});
+            desc.SetSize(sizeof(float) * 1 * 3 * 224 * 224);
+            in_desc.push_back(desc);
+            out_desc.clear();
+            ge::Om2TensorDesc odesc;
+            odesc.SetName("output");
+            odesc.SetDataType(ge::DT_FLOAT);
+            odesc.SetFormat(ge::FORMAT_ND);
+            odesc.SetShape({1, 1000});
+            odesc.SetSize(sizeof(float) * 1000);
+            out_desc.push_back(odesc);
+            inputDesc = &in_desc;
+            outputDesc = &out_desc;
+            return ge::SUCCESS;
+        }));
+
+    EXPECT_CALL(MockFunctionTest::aclStubInstance(), GetUserDesignateShapeOrder(_))
+        .WillRepeatedly(Invoke([](std::vector<std::string> &order) -> ge::Status {
+            order.clear();
+            order.push_back("input");
+            return ge::SUCCESS;
+        }));
+
+    EXPECT_CALL(MockFunctionTest::aclStubInstance(), GetOriginInputDims())
+        .WillRepeatedly(Invoke([]() -> const std::vector<std::vector<int64_t>> & {
+            static std::vector<std::vector<int64_t>> origin_dims;
+            origin_dims.clear();
+            origin_dims.push_back({-1, 3, 224, 224});
+            return origin_dims;
+        }));
+
     aclmdlIODims dims = {};
     dims.dimCount = 4;
     dims.dims[0] = 1;
@@ -7320,6 +7413,8 @@ TEST_F(UTEST_ACL_Model, DynamicGearWorkflow_MultipleSetDynamicSizes)
 
     ret = aclmdlSetInputDynamicDims(om2_model_id, dataset, 0, &dims);
     EXPECT_EQ(ret, ACL_SUCCESS);
+
+    Mock::VerifyAndClear((void *)(&MockFunctionTest::aclStubInstance()));
 
     ret = aclmdlSetDynamicHWSize(om2_model_id, dataset, 0, 672, 672);
     EXPECT_EQ(ret, ACL_SUCCESS);
