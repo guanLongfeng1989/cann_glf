@@ -1369,7 +1369,21 @@ aclError aclmdlSetDynamicBatchSizeImplOm2(uint32_t modelId, aclmdlDataset* datas
         return ACL_ERROR_GE_DYNAMIC_BATCH_SIZE_INVALID;
     }
 
-    const aclError aclRet = aclrtMemcpy(devPtr, memSize, &batchSize, sizeof(batchSize),
+    // Auto-detect element size: OM1 compares buffer size to detect uint32_t vs uint64_t
+    const uint64_t batchSizeU32 = static_cast<uint64_t>(sizeof(uint32_t));
+    if (memSize < batchSizeU32) {
+        ACL_LOG_INNER_ERROR("[Check][MemSize] device buffer size[%lu] is less than required[%lu] for "
+                            "batch size, modelId[%u]",
+                            static_cast<unsigned long>(memSize),
+                            static_cast<unsigned long>(batchSizeU32),
+                            modelId);
+        return ACL_ERROR_GE_DYNAMIC_INPUT_LENGTH_INVALID;
+    }
+    uint64_t elementSize = sizeof(uint32_t);
+    if (memSize >= static_cast<uint64_t>(sizeof(uint64_t))) {
+        elementSize = sizeof(uint64_t);
+    }
+    const aclError aclRet = aclrtMemcpy(devPtr, memSize, &batchSize, elementSize,
                                          ACL_MEMCPY_HOST_TO_DEVICE);
     if (aclRet != ACL_SUCCESS) {
         ACL_LOG_CALL_ERROR("[Memcpy] write batchSize to device failed, acl result[%d], modelId[%u]",
@@ -1415,12 +1429,34 @@ aclError aclmdlSetDynamicHWSizeImplOm2(uint32_t modelId, aclmdlDataset* dataset,
         return ACL_ERROR_GE_DYNAMIC_BATCH_SIZE_INVALID;
     }
 
+    // Auto-detect element size and copy each element individually (same as aclmdlSetInputDynamicDimsImplOm2)
     const uint64_t hwBuf[2] = {height, width};
-    const aclError aclRet = aclrtMemcpy(devPtr, memSize, hwBuf, sizeof(hwBuf), ACL_MEMCPY_HOST_TO_DEVICE);
-    if (aclRet != ACL_SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Memcpy] write HW size to device failed, acl result[%d], modelId[%u]",
-                           aclRet, modelId);
-        return aclRet;
+    const size_t hwDimNum = 2U;
+    const uint64_t hwInputSizeU32 = static_cast<uint64_t>(hwDimNum * sizeof(uint32_t));
+    if (memSize < hwInputSizeU32) {
+        ACL_LOG_INNER_ERROR("[Check][MemSize] device buffer size[%lu] is less than required[%lu] for "
+                            "HW size, modelId[%u]",
+                            static_cast<unsigned long>(memSize),
+                            static_cast<unsigned long>(hwInputSizeU32),
+                            modelId);
+        return ACL_ERROR_GE_DYNAMIC_INPUT_LENGTH_INVALID;
+    }
+    uint64_t elementSize = sizeof(uint32_t);
+    if (memSize >= static_cast<uint64_t>(hwDimNum * sizeof(uint64_t))) {
+        elementSize = sizeof(uint64_t);
+    }
+    for (size_t i = 0U; i < hwDimNum; ++i) {
+        const aclError aclRet = aclrtMemcpy(
+            static_cast<uint8_t *>(devPtr) + (elementSize * i),
+            memSize - (elementSize * i),
+            &hwBuf[i],
+            elementSize,
+            ACL_MEMCPY_HOST_TO_DEVICE);
+        if (aclRet != ACL_SUCCESS) {
+            ACL_LOG_CALL_ERROR("[Memcpy] write HW size[%zu] to device failed, acl result[%d], modelId[%u]",
+                               i, aclRet, modelId);
+            return aclRet;
+        }
     }
 
     dataset->dynamicBatchSize = 0U;
