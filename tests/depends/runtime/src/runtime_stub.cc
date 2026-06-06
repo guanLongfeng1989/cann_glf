@@ -457,22 +457,6 @@ rtError_t RuntimeStub::rtBinarySetExceptionCallback(rtBinHandle binHandle, rtOpE
   return RT_ERROR_NONE;
 }
 
-rtError_t RuntimeStub::rtsGetThreadLastTaskId(uint32_t *taskId) {
-  if (*taskId == 999) {
-    return -1;
-  }
-  *taskId = 0;
-  return RT_ERROR_NONE;
-}
-
-rtError_t RuntimeStub::rtsDeviceGetCapability(int32_t deviceId, int32_t devFeatureType, int32_t *val)
-{
-  (void) deviceId;
-  (void) devFeatureType;
-  *val = 16;
-  return RT_ERROR_NONE;
-}
-
 rtError_t RuntimeStub::rtStreamWaitEvent(rtStream_t stream, rtEvent_t event) {
   return GET_STUB_RETURN_VALUE(rtStreamWaitEvent, rtError_t, RT_ERROR_NONE);
 }
@@ -1456,22 +1440,6 @@ rtError_t rtGetTaskIdAndStreamID(uint32_t *taskId, uint32_t *streamId)
 
 rtError_t rtBinarySetExceptionCallback(rtBinHandle binHandle, rtOpExceptionCallback exceptionFunc, void *userData) {
   return ge::RuntimeStub::GetInstance()->rtBinarySetExceptionCallback(binHandle, exceptionFunc, userData);
-}
-
-rtError_t rtsGetThreadLastTaskId(uint32_t *taskId)
-{
-  if (std::string(__FUNCTION__) == g_runtime_stub_mock) {
-    return -1;
-  }
-  return ge::RuntimeStub::GetInstance()->rtsGetThreadLastTaskId(taskId);
-}
-
-rtError_t rtsDeviceGetCapability(int32_t deviceId, int32_t devFeatureType, int32_t *val)
-{
-  if (std::string(__FUNCTION__) == g_runtime_stub_mock) {
-    return -1;
-  }
-  return ge::RuntimeStub::GetInstance()->rtsDeviceGetCapability(deviceId, devFeatureType, val);
 }
 
 rtError_t rtDebugRegisterForStream(rtStream_t stream, uint32_t flag, const void *addr, uint32_t *streamId, uint32_t *taskId) {
