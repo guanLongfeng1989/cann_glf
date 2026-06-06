@@ -39,7 +39,7 @@ cat /usr/local/Ascend/cann/<arch>-linux/ascend_ops_install.info
 
 ### 4.2 安装依赖
 
-#### 安装依赖
+#### 4.2.1 安装依赖
 
   以下所列为GE源码编译用到的依赖，请注意版本要求（如果遇到安装问题，请尝试切换镜像源）。
   > [!NOTE] 注意
@@ -78,7 +78,7 @@ cat /usr/local/Ascend/cann/<arch>-linux/ascend_ops_install.info
   pip3 install -r requirements.txt
   ```
 
-#### 检查编译环境
+#### 4.2.2 检查编译环境
 
 安装完成后，建议执行环境检查脚本，确认当前环境是否满足编译要求。
 

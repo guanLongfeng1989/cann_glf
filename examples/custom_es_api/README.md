@@ -3,7 +3,7 @@
 该Sample旨在指导用户如何自定义ES API <br>
 **注:** Conv2D等算子在默认生成API中, 直接使用会有Format问题, 需要自行添加逻辑并生成自定义ES API(见 [Sample 1](#sample1))
 ## 快速开始
-1. 通过[安装指导](../../docs/build.md#2-安装软件包)正确安装`toolkit`和`ops`包, 并正确配置环境变量
+1. 通过[安装指导](../../docs/build.md#2-环境验证)正确安装`toolkit`和`ops`包, 并正确配置环境变量
 2. 通过命令`bash run_sample.sh` 运行脚本 [run_sample.sh](run_sample.sh)
 
 ## 预期结果
