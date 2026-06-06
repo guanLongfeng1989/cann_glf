@@ -404,6 +404,7 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
                                                                        {"shape", JsonFile::json::array({1, 2, 3, 4})},
                                                                        {"shape_range", JsonFile::json::array()},
                                                                        {"shape_v2", JsonFile::json::array({1, 2, 3, 4})},
+                                                                       {"origin_input_dims", JsonFile::json::array({1, 2, 3, 4})},
                                                                        {"size", 0}},
                                                                    {{"data_type", "DT_FLOAT"},
                                                                        {"format", "NCHW"},
@@ -412,6 +413,7 @@ TEST_F(Om2PackageHelperUt, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
                                                                        {"shape", JsonFile::json::array({1, 1, 224, 224})},
                                                                        {"shape_range", JsonFile::json::array()},
                                                                        {"shape_v2", JsonFile::json::array({1, 1, 224, 224})},
+                                                                       {"origin_input_dims", JsonFile::json::array({1, 1, 224, 224})},
                                                                        {"size", 0}},
                                                                });
   EXPECT_EQ(model_meta_json.Raw().at("inputs"), expected_inputs);
