@@ -465,6 +465,25 @@ static size_t aclmdlGetTensorSize(aclmdlTensorDesc& tensorDesc, size_t idx) {
     if (tensorDesc.shapeRanges.empty()) {
         needCalcByMaxShapeRange = false;
     }
+    ACL_LOG_INFO("needCalcByMaxShapeRange[%d], index[%zu]",
+             needCalcByMaxShapeRange ? 1 : 0,
+             tensorDesc.size);
+
+    std::string rangesStr;
+    rangesStr.reserve(tensorDesc.shapeRanges.size() * 20);  // 预估容量避免频繁扩容
+
+    rangesStr += "[";
+    for (size_t i = 0; i < tensorDesc.shapeRanges.size(); ++i) {
+        const auto& p = tensorDesc.shapeRanges[i];
+        rangesStr += "(" + std::to_string(p.first) + "," + std::to_string(p.second) + ")";
+        if (i + 1 < tensorDesc.shapeRanges.size()) {
+            rangesStr += ",";
+        }
+    }
+    rangesStr += "]";
+
+    ACL_LOG_INFO("shapeRanges = %s", rangesStr.c_str());
+
 
     if (needCalcByMaxShapeRange) {
         std::vector<std::pair<int64_t, int64_t>>& shapeRanges = tensorDesc.shapeRanges;
