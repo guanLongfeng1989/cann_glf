@@ -58,7 +58,7 @@ class UtestGraphPassesAtomicAddrCleanPass : public Test {
 public:
 void SetUp() {
     std::string path = GetModelPath();
-    path.append("plugin/nnengine/ge_config/");
+    path.append("../../../../compiler/plugin/nnengine/ge_config/");
     std::string json_path = path + "engine_conf.json";
     std::string json_backup_path = path + "engine_conf_backup_atomic.json";
     std::string json_tmp_path = path + "engine_conf_tmp_atomic.json";
