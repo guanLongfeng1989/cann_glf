@@ -805,6 +805,7 @@ Status GraphManager::CheckOptionsValid(const ComputeGraphPtr &compute_graph,
   GE_ASSERT_SUCCESS(CheckIoReuseMemIndexesOption(compute_graph, options));
   GE_ASSERT_SUCCESS(CheckOptionValidThreshold(options, OPTION_HOST_SCHEDULING_MAX_THRESHOLD));
   GE_ASSERT_SUCCESS(CheckOptionValidValues(options, TILING_SCHEDULE_OPTIMIZE, kStateOptions));
+  GE_ASSERT_SUCCESS(CheckOptionValidValues(options, kInputH2DOverlapOptionName, kInputH2DOverlapOptions));
   GE_ASSERT_GRAPH_SUCCESS(CheckOptimizationOptionValid(options));
   return SUCCESS;
 }
