@@ -10,6 +10,7 @@
 
 #include "jit_executor.h"
 
+#include <set>
 #include <checker.h>
 #include "framework/runtime/gert_api.h"
 #include "common/memory/tensor_trans_utils.h"
@@ -78,15 +79,34 @@ Status FreeInputsAllocByJit(std::vector<MemBlock *> &input_blocks) {
   return SUCCESS;
 }
 
-Status CopyHostInputToDeviceAfterSlice(std::vector<gert::Tensor> *inputs, std::vector<MemBlock *> &input_mem_block,
+Status CopyHostInputToDeviceAfterSlice(std::vector<gert::Tensor> *inputs,
                                        std::shared_ptr<ge::Allocator> device_allocator) {
+  auto HbmManager = [](void *block, gert::TensorOperateType operate_type, void **out) -> ge::graphStatus {
+    GE_ASSERT_NOTNULL(block);
+    auto mem_block = reinterpret_cast<ge::MemBlock *>(block);
+    if (operate_type == gert::kGetTensorAddress) {
+      GE_ASSERT_NOTNULL(out);
+      *out = mem_block->GetAddr();
+    }
+    if (operate_type == gert::kFreeTensor) {
+      mem_block->Free();
+    }
+    if (operate_type == gert::kPlusShareCount) {
+      mem_block->AddCount();
+    }
+    return ge::GRAPH_SUCCESS;
+  };
+
   MemBlock *mem_block_to_keep = nullptr;
   for (size_t i = 0U; i < inputs->size(); i++) {
     if ((*inputs)[i].GetPlacement() == gert::TensorPlacement::kOnHost) {
       GE_ASSERT_SUCCESS(TensorTransUtils::HostTensorToDeviceGertTensor(
           device_allocator.get(), (*inputs)[i].GetAddr(), (*inputs)[i].GetSize(), (*inputs)[i], mem_block_to_keep));
       GE_ASSERT_NOTNULL(mem_block_to_keep);
-      input_mem_block.emplace_back(mem_block_to_keep);
+      (*inputs)[i].SetData(gert::TensorData{mem_block_to_keep, HbmManager, 
+                                            mem_block_to_keep->GetSize(), gert::kOnDeviceHbm});
+      GELOGI("[JIT_VERIFY] CopyHostInputToDeviceAfterSlice: input[%zu] host->device, mem_block=%p, addr=%p, size=%zu",
+             i, mem_block_to_keep, mem_block_to_keep->GetAddr(), mem_block_to_keep->GetSize());
     }
   }
   return SUCCESS;
@@ -247,27 +267,44 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
   auto inputs = &tensors0;
   auto outputs = &tensors1;
 
-  std::vector<MemBlock *> input_mem_block;
-  auto free_mem_block_callback = [&input_mem_block] () {
-    for (auto &mem_block : input_mem_block) {
-      mem_block->Free();
-    }
-    input_mem_block.clear();
-  };
-  GE_MAKE_GUARD(free_mem, free_mem_block_callback);
-
   while (ep != nullptr) {
+    GELOGI("[JIT_VERIFY] === EP[%ld] execution start ===", ep->GetId());
+    GELOGI("[JIT_VERIFY] EP[%ld] inputs size: %zu", ep->GetId(), inputs->size());
+    std::set<void *> input_addrs;
+    for (size_t i = 0U; i < inputs->size(); ++i) {
+      void *addr = (*inputs)[i].GetAddr();
+      GELOGI("[JIT_VERIFY]   input[%zu] addr=%p size=%zu placement=%d",
+             i, addr, (*inputs)[i].GetSize(), static_cast<int>((*inputs)[i].GetPlacement()));
+      if (input_addrs.count(addr) > 0) {
+        GELOGE(ge::FAILED, "[JIT_VERIFY] DUPLICATE INPUT ADDRESS DETECTED! input[%zu] addr=%p already used by previous input",
+               i, addr);
+      }
+      input_addrs.insert(addr);
+    }
+    
     PrepareOutputs(*ep, *outputs, ge_tensors);
     GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream_, *inputs, *outputs, ep));
+    
+    GELOGI("[JIT_VERIFY] EP[%ld] outputs size: %zu", ep->GetId(), outputs->size());
+    for (size_t i = 0U; i < outputs->size(); ++i) {
+      GELOGI("[JIT_VERIFY]   output[%zu] addr=%p size=%zu placement=%d",
+             i, (*outputs)[i].GetAddr(), (*outputs)[i].GetSize(), static_cast<int>((*outputs)[i].GetPlacement()));
+    }
+    
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
       JIT_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((*outputs)[i], ge_tensors[i]), task);
     }
     JIT_ASSERT_SUCCESS(order_.NextPoint(*ep, ge_tensors, ep), task);
-    free_mem_block_callback();
     if (ep != nullptr) {
       std::swap(inputs, outputs);
-      GE_ASSERT_SUCCESS(CopyHostInputToDeviceAfterSlice(inputs, input_mem_block, device_allocator_));
+      GELOGI("[JIT_VERIFY] After swap, next EP inputs (from current outputs):");
+      for (size_t i = 0U; i < inputs->size(); ++i) {
+        GELOGI("[JIT_VERIFY]   next_input[%zu] addr=%p size=%zu",
+               i, (*inputs)[i].GetAddr(), (*inputs)[i].GetSize());
+      }
+      GE_ASSERT_SUCCESS(CopyHostInputToDeviceAfterSlice(inputs, device_allocator_));
     }
+    GELOGI("[JIT_VERIFY] === EP[%ld] execution end ===", ep != nullptr ? ep->GetId() - 1 : -1);
   }
   JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
   GE_CHECK_NOTNULL(task.callback);
