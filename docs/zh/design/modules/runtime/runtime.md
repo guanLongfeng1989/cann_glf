@@ -260,11 +260,14 @@ GE 的 TaskSink 在编译期就已经将 Task 序列化到 OM 文件中，运行
 NnExecute(stream, async_mode, input_tensor, output_tensor):
     1. InitModelStream: 初始化或复用执行流
     2. CopyModelData: 将输入 Tensor 地址映射到模型 Args（Zero-Copy）或拷贝
-    3. rtModelExecute: 下发模型执行
-    4. rtStreamSynchronizeWithTimeout: 等待完成（如果非异步）
-    5. CopyOutputData: 从模型内部地址拷贝输出到用户 Tensor
-    6. UpdateOutputTensorShape: 如果是动态 shape，更新输出 shape
+    3. LaunchPlannedInputH2D: 如果 OM 携带 input_h2d_overlap plan，在 copy stream 上处理 planned 输入和 record event
+    4. rtModelExecute: 下发模型执行
+    5. rtStreamSynchronizeWithTimeout: 等待完成（如果非异步）
+    6. CopyOutputData: 从模型内部地址拷贝输出到用户 Tensor
+    7. UpdateOutputTensorShape: 如果是动态 shape，更新输出 shape
 ```
+
+对于携带 `_ge_input_h2d_overlap_plan` attr 的静态 shape OM，`CopyModelData` 只处理未纳入 plan 的输入；纳入 plan 的 host placement 输入由 `LaunchPlannedInputH2D` 在 `rtModelExecute` 前异步入队，refreshable device placement 输入只 record event，并由模型内 `EventWait` 在 first consumer 前等待。
 
 当使用 forbidden 流且设置了超时时间时，会调用 `rtModelExecuteSync` 接口，其内部会做流同步，超时会 abort model。
 

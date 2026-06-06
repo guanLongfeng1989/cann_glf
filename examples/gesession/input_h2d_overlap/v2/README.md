@@ -1,0 +1,83 @@
+# GE Session V2 Input H2D Overlap Sample
+
+本目录是 V2 `ge::GeSession` 的 input H2D overlap 独立样例，覆盖三个执行接口：
+
+| API | 源文件 | 可执行文件 |
+|------|--------|------------|
+| `RunGraph` | `src/rungraph_sample.cpp` | `out/input_h2d_overlap_rungraph` |
+| `RunGraphAsync` | `src/rungraph_async_sample.cpp` | `out/input_h2d_overlap_rungraph_async` |
+| `RunGraphWithStreamAsync` | `src/rungraph_with_stream_async_sample.cpp` | `out/input_h2d_overlap_rungraph_with_stream_async` |
+
+样例使用 `GEInitializeV2`、`ge::GeSession`、`gert::Tensor` 和 ES C++ API 构图。输入 tensor 通过 `gert::kOnHost` 声明为 host 输入，输出 tensor 使用 `gert::kOnDeviceHbm`。
+
+## 样例图
+
+样例图有 4 个 host 输入，拓扑按阶段消费输入：
+
+```text
+host_input_0
+  -> warmup compute blocks
+  -> Add(host_input_1) -> compute blocks
+  -> Add(host_input_2) -> compute blocks
+  -> Add(host_input_3) -> compute blocks
+  -> output(device)
+```
+
+每个 compute block 由 `Add + Mul + Relu + Sub + Add` 组成。Add、Mul、Sub 使用 ES 操作符重载，Relu 使用生成接口。
+
+## 编译和执行
+
+先设置 CANN 环境变量，例如：
+
+```bash
+source /usr/local/Ascend/cann/set_env.sh
+```
+
+在本目录执行：
+
+```bash
+bash scripts/build.sh
+```
+
+运行三个 V2 用例：
+
+```bash
+bash scripts/run_rungraph.sh
+bash scripts/run_rungraph_async.sh
+bash scripts/run_rungraph_with_stream_async.sh
+```
+
+也可以直接调用可执行文件：
+
+```bash
+./out/input_h2d_overlap_rungraph --dim 2048 --overlap auto
+./out/input_h2d_overlap_rungraph_async --dim 2048 --overlap auto
+./out/input_h2d_overlap_rungraph_with_stream_async --dim 2048 --overlap auto
+```
+
+对比基线时关闭选项：
+
+```bash
+H2D_OVERLAP_OPTION=0 bash scripts/run_rungraph_with_stream_async.sh
+```
+
+## 关键点
+
+样例默认设置：
+
+```text
+ge.compile.inputH2DOverlap=auto
+ge.exec.profilingMode=1
+```
+
+`ge.compile.inputH2DOverlap` 是本特性的编译期开关。编译期从静态图里的 `Data` 节点、feature map/sub-mem 布局和 first consumer wait point 中筛选可 planned 的输入，生成 `_ge_input_h2d_overlap_plan`。
+
+样例不设置 `ge.exec.hostInputIndexes`。该 option 属于既有 host-input 随路拷贝链路，不是 H2D overlap plan 的准入条件。样例通过 tensor placement 表达本次执行的输入位置。
+
+## 生命周期约束
+
+- `RunGraph`：接口返回后本次执行已完成，host buffer 可释放。
+- `RunGraphAsync`：callback 返回前 host buffer 必须有效。
+- `RunGraphWithStreamAsync`：用户同步传入 stream 完成前 host buffer 必须有效。
+
+当前 planned H2D 使用 `ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE` staging 语义。用户只需要按原有 GE API 完成边界管理 host 输入，不需要同步内部 copy stream。

@@ -199,6 +199,7 @@ Status InnerSession::Initialize() {
   GE_ASSERT_SUCCESS(CheckOptionValidValues(all_options, OPTION_CONST_LIFECYCLE, kConstLifecycleOptions));
   GE_ASSERT_SUCCESS(CheckOptionValidThreshold(all_options, OPTION_HOST_SCHEDULING_MAX_THRESHOLD));
   GE_ASSERT_SUCCESS(CheckOptionValidValues(all_options, TILING_SCHEDULE_OPTIMIZE, kStateOptions));
+  GE_ASSERT_SUCCESS(CheckOptionValidValues(all_options, kInputH2DOverlapOptionName, kInputH2DOverlapOptions));
   GE_ASSERT_GRAPH_SUCCESS(CheckOptimizationOptionValid(all_options));
 
   UpdateGlobalSessionContext();

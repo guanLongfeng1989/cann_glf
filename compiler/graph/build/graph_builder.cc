@@ -358,6 +358,11 @@ Status GraphBuilder::BuildForKnownShapeGraph(ComputeGraphPtr &comp_graph, GeMode
                     comp_graph->GetName().c_str());
   GE_COMPILE_TRACE_TIMESTAMP_END(ReGetTaskInfo, "GraphBuilder::ReGetTaskInfo");
 
+  GE_TRACE_START(FinalizeInputH2DOverlapPlan);
+  GE_CHK_STATUS_RET(builder.FinalizeInputH2DOverlapPlan(*model_ptr),
+                    "[Finalize][InputH2DOverlapPlan] fail, Graph[%s].", comp_graph->GetName().c_str());
+  GE_COMPILE_TRACE_TIMESTAMP_END(FinalizeInputH2DOverlapPlan, "GraphBuilder::FinalizeInputH2DOverlapPlan");
+
   ge_model_ptr = MakeShared<ge::GeModel>();
   if (ge_model_ptr == nullptr) {
     return MEMALLOC_FAILED;

@@ -11,15 +11,22 @@
 #include "graph/build/model_builder.h"
 #include <securectype.h>
 #include <iostream>
+#include <limits>
+#include <memory>
 #include <set>
+#include <string>
 #include <unordered_map>
+#include <google/protobuf/io/coded_stream.h>
+#include <google/protobuf/io/zero_copy_stream_impl.h>
 #include "mmpa/mmpa_api.h"
 #include "common/dump/dump_manager.h"
+#include "graph/build/input_h2d_overlap_build_state.h"
 #include "graph/build/stream/dynamic_stream_allocator.h"
 #include "graph/build/stream_graph_optimizer.h"
 #include "common/omg_util/omg_util.h"
 #include "common/compile_profiling/ge_trace_wrapper.h"
 #include "graph/ge_context.h"
+#include "graph/debug/ge_attr_define.h"
 #include "graph/optimize/params.h"
 #include "graph/unfold/graph_unfolder.h"
 #include "graph/utils/graph_utils.h"
@@ -57,7 +64,6 @@ constexpr const ge::char_t *kVectorCore = "VectorCore";
 constexpr const ge::char_t *kCoreType = "ge.engineType";
 constexpr const ge::char_t *kEnableL1Fusion = "ge.l1Fusion";
 constexpr const ge::char_t *kAttrEntrySymbolOfElf = "_kernelname";
-
 bool IsGeLocalOp(const ge::ConstOpDescPtr &op_desc) {
   auto type = op_desc->GetType();
   if ((type == ge::CONSTANTOP) || (type == ge::CONSTANT)) {
@@ -127,6 +133,7 @@ ModelBuilder::ModelBuilder(uint64_t session_id, ComputeGraphPtr compute_graph, c
       stream_num_(0),
       notify_num_(0),
       event_num_(0),
+      input_h2d_overlap_build_state_(std::make_unique<InputH2DOverlapBuildState>()),
       label_num_(0),
       stream_max_parallel_num_(stream_max_parallel_num),
       hcom_parallel_(hcom_parallel),
@@ -1088,6 +1095,8 @@ Status ModelBuilder::RefreshRealStream(std::unordered_map<int64_t, std::vector<d
   GE_ASSERT_SUCCESS(
       stream_allocator_.SplitStreamAndRefreshTaskDef(node_id_2_node_tasks, stream_num_, event_num_, notify_num_),
       "SplitStreamAndRefreshTaskDef failed, graph:%s", compute_graph_->GetName().c_str());
+  GE_ASSERT_SUCCESS(AppendInputH2DOverlapCopyStream(),
+                    "AppendInputH2DOverlapCopyStream failed, graph:%s", compute_graph_->GetName().c_str());
   huge_streams_ = stream_allocator_.GetHugeStreams();
   return SUCCESS;
 }
@@ -1125,6 +1134,18 @@ Status ModelBuilder::BuildModelForGetTask(ge::Model &model) {
   GE_TRACE_START(CompileSingleOp);
   GE_CHK_STATUS_RET(CompileSingleOp(), "[Compile][SingleOp] fail. graph:%s", compute_graph_->GetName().c_str());
   GE_COMPILE_TRACE_TIMESTAMP_END(CompileSingleOp, "GraphBuilder::CompileSingleOp");
+
+  GE_TRACE_START(BuildInputH2DOverlapPlan);
+  GE_CHK_STATUS_RET(BuildInputH2DOverlapPlan(),
+                    "[Build][InputH2DOverlapPlan] failed. graph:%s", compute_graph_->GetName().c_str());
+  GE_COMPILE_TRACE_TIMESTAMP_END(BuildInputH2DOverlapPlan, "GraphBuilder::BuildInputH2DOverlapPlan");
+
+  GE_TRACE_START(RegisterInputH2DOverlapPreSerializeWaitRequests);
+  GE_CHK_STATUS_RET(RegisterInputH2DOverlapPreSerializeWaitRequests(),
+                    "[Register][InputH2DOverlapPreSerializeWaitRequests] failed. graph:%s",
+                    compute_graph_->GetName().c_str());
+  GE_COMPILE_TRACE_TIMESTAMP_END(RegisterInputH2DOverlapPreSerializeWaitRequests,
+                                 "GraphBuilder::RegisterInputH2DOverlapPreSerializeWaitRequests");
 
   // insert event notify nodes by logical stream id.
   GE_TRACE_START(InsertSyncNodesByLogicStream);
