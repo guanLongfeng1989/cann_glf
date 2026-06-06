@@ -105,7 +105,9 @@ Status CalBatchOutShape(gert::SymbolShape *out_shape, const gert::SymbolShape &s
   return SUCCESS;
 }
 // todo tensorflow只有x1, x2, adj_x1, adj_x2四个入参，没有bias参数，因此暂不考虑
-graphStatus InferShape4BatchMatMulV2(gert::InferSymbolShapeContext *context) {
+graphStatus InferShape4BatchMatMulV2Impl(gert::InferSymbolShapeContext *context,
+                                         size_t trans_a_idx, size_t trans_b_idx,
+                                         const bool *adj_x2_override = nullptr) {
   auto shape_x1 = context->GetInputSymbolShape(0);
   GE_UNSUPPORTED_IF_NULL(shape_x1);
   auto dim_num_x1 = shape_x1->GetDimNum();
@@ -123,9 +125,9 @@ graphStatus InferShape4BatchMatMulV2(gert::InferSymbolShapeContext *context) {
 
   auto attrs = context->GetAttrs();
   GE_ASSERT_NOTNULL(attrs);
-  const auto adj_x1 = attrs->GetAttrPointer<bool>(0);
+  const auto adj_x1 = attrs->GetAttrPointer<bool>(trans_a_idx);
   GE_ASSERT_NOTNULL(adj_x1);
-  const auto adj_x2 = attrs->GetAttrPointer<bool>(1);
+  const auto adj_x2 = (adj_x2_override != nullptr) ? adj_x2_override : attrs->GetAttrPointer<bool>(trans_b_idx);
   GE_ASSERT_NOTNULL(adj_x2);
 
   auto shape_x1_new = *shape_x1;
@@ -161,9 +163,35 @@ graphStatus InferShape4BatchMatMulV2(gert::InferSymbolShapeContext *context) {
   return GRAPH_SUCCESS;
 }
 
+graphStatus InferShape4BatchMatMulV2(gert::InferSymbolShapeContext *context) {
+  return InferShape4BatchMatMulV2Impl(context, 0, 1);
+}
+
+graphStatus InferShape4QuantBatchMatmulV3(gert::InferSymbolShapeContext *context) {
+  return InferShape4BatchMatMulV2Impl(context, 1, 2);
+}
+
+graphStatus InferShape4QuantBatchMatmulV4(gert::InferSymbolShapeContext *context) {
+  return InferShape4BatchMatMulV2Impl(context, 2, 3);
+}
+
+graphStatus InferShape4WeightQuantBatchMatmulV2(gert::InferSymbolShapeContext *context) {
+  auto attrs = context->GetAttrs();
+  GE_ASSERT_NOTNULL(attrs);
+  const auto *transpose_weight = attrs->GetAttrPointer<bool>(1);
+  GE_ASSERT_NOTNULL(transpose_weight);
+  bool adj_weight = !(*transpose_weight);
+  return InferShape4BatchMatMulV2Impl(context, 0, 1, &adj_weight);
+}
+
 IMPL_OP_INFER_SYMBOL_SHAPE_INNER(MatMul).InferSymbolShape(InferShape4MatMul);
 IMPL_OP_INFER_SYMBOL_SHAPE_INNER(MatMulV2).InferSymbolShape(InferShape4MatMul);
+IMPL_OP_INFER_SYMBOL_SHAPE_INNER(MatMulV3).InferSymbolShape(InferShape4MatMul);
+IMPL_OP_INFER_SYMBOL_SHAPE_INNER(FusedMatMul).InferSymbolShape(InferShape4MatMul);
 IMPL_OP_INFER_SYMBOL_SHAPE_INNER(BatchMatMulV2).InferSymbolShape(InferShape4BatchMatMulV2);
 IMPL_OP_INFER_SYMBOL_SHAPE_INNER(BatchMatMulV3).InferSymbolShape(InferShape4BatchMatMulV2);
+IMPL_OP_INFER_SYMBOL_SHAPE_INNER(QuantBatchMatmulV3).InferSymbolShape(InferShape4QuantBatchMatmulV3);
+IMPL_OP_INFER_SYMBOL_SHAPE_INNER(QuantBatchMatmulV4).InferSymbolShape(InferShape4QuantBatchMatmulV4);
+IMPL_OP_INFER_SYMBOL_SHAPE_INNER(WeightQuantBatchMatmulV2).InferSymbolShape(InferShape4WeightQuantBatchMatmulV2);
 }  // namespace
 }  // namespace ge
