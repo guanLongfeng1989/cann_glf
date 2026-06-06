@@ -21,35 +21,35 @@
 
 namespace acl {
 class OpModelCache {
-   public:
-    OpModelCache() = default;
+ public:
+  OpModelCache() = default;
 
-    ~OpModelCache() = default;
+  ~OpModelCache() = default;
 
-    aclError GetOpModel(const OpModelDef &modelDef, OpModel &operModel);
+  aclError GetOpModel(const OpModelDef &modelDef, OpModel &operModel);
 
-    std::shared_ptr<std::mutex> GetCacheMutex(const uint64_t id);
+  std::shared_ptr<std::mutex> GetCacheMutex(const uint64_t id);
 
-    aclError Add(const uint64_t opId, OpModel &operModel);
+  aclError Add(const uint64_t opId, OpModel &operModel);
 
-    aclError Delete(const OpModelDef &modelDef, const bool isDynamic);
+  aclError Delete(const OpModelDef &modelDef, const bool isDynamic);
 
-    aclError CreateCachedExecutor(std::shared_ptr<gert::StreamExecutor> &streamExecutor, rtStream_t stream,
-                                  const gert::ModelExecuteArg &arg, gert::ModelV2Executor *&executor);
+  aclError CreateCachedExecutor(std::shared_ptr<gert::StreamExecutor> &streamExecutor, rtStream_t stream,
+                                const gert::ModelExecuteArg &arg, gert::ModelV2Executor *&executor);
 
-    std::shared_ptr<gert::StreamExecutor> GetRT2Executor(const uint64_t id);
+  std::shared_ptr<gert::StreamExecutor> GetRT2Executor(const uint64_t id);
 
-    aclError UpdateCachedExecutor(const uint64_t &id, const std::shared_ptr<gert::StreamExecutor> &executor);
+  aclError UpdateCachedExecutor(const uint64_t &id, const std::shared_ptr<gert::StreamExecutor> &executor);
 
-    aclError UnloadCachedModelData(const uint64_t &id);
+  aclError UnloadCachedModelData(const uint64_t &id);
 
-    aclError CleanCachedExecutor(rtStream_t stream);
+  aclError CleanCachedExecutor(rtStream_t stream);
 
-    void CleanCachedModels() noexcept;
+  void CleanCachedModels() noexcept;
 
-   private:
-    std::unordered_map<uint64_t, OpModel> cachedModels_;
-    std::recursive_mutex mutex_;
+ private:
+  std::unordered_map<uint64_t, OpModel> cachedModels_;
+  std::recursive_mutex mutex_;
 };
 }  // namespace acl
 

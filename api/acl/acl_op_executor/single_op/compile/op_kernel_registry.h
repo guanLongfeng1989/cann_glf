@@ -22,43 +22,43 @@
 
 namespace acl {
 struct OpKernelRegistration {
-    OpKernelRegistration() = default;
-    ~OpKernelRegistration() {
-        if (deallocator != nullptr) {
-            deallocator(binData, binSize);
-        }
+  OpKernelRegistration() = default;
+  ~OpKernelRegistration() {
+    if (deallocator != nullptr) {
+      deallocator(binData, binSize);
     }
+  }
 
-    std::string opType;
-    std::string kernelId;
-    std::string stubName;
-    std::string kernelName;
-    aclopEngineType enginetype = ACL_ENGINE_SYS;
-    void *binData = nullptr;
-    uint64_t binSize = 0UL;
-    void (*deallocator)(void *data, size_t length) = nullptr;
-    void *binHandle = nullptr;
+  std::string opType;
+  std::string kernelId;
+  std::string stubName;
+  std::string kernelName;
+  aclopEngineType enginetype = ACL_ENGINE_SYS;
+  void *binData = nullptr;
+  uint64_t binSize = 0UL;
+  void (*deallocator)(void *data, size_t length) = nullptr;
+  void *binHandle = nullptr;
 };
 
 class OpKernelRegistry {
-   public:
-    ~OpKernelRegistry();
+ public:
+  ~OpKernelRegistry();
 
-    static OpKernelRegistry &GetInstance() {
-        static OpKernelRegistry instance;
-        return instance;
-    }
+  static OpKernelRegistry &GetInstance() {
+    static OpKernelRegistry instance;
+    return instance;
+  }
 
-    const void *GetStubFunc(const std::string &opType, const std::string &kernelId);
+  const void *GetStubFunc(const std::string &opType, const std::string &kernelId);
 
-    aclError Register(std::unique_ptr<OpKernelRegistration> &&registration);
+  aclError Register(std::unique_ptr<OpKernelRegistration> &&registration);
 
-   private:
-    OpKernelRegistry() = default;
+ private:
+  OpKernelRegistry() = default;
 
-    // opType, KernelId, OpKernelRegistration
-    std::map<std::string, std::map<std::string, std::unique_ptr<OpKernelRegistration>>> kernels_;
-    std::mutex mu_;
+  // opType, KernelId, OpKernelRegistration
+  std::map<std::string, std::map<std::string, std::unique_ptr<OpKernelRegistration>>> kernels_;
+  std::mutex mu_;
 };
 }  // namespace acl
 

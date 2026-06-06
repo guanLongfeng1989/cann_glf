@@ -24,34 +24,34 @@ constexpr int32_t CAST_OUTPUT_NUM = 1;
 
 aclError aclopCastImpl(const aclTensorDesc *srcDesc, const aclDataBuffer *srcBuffer, const aclTensorDesc *dstDesc,
                        aclDataBuffer *dstBuffer, uint8_t truncate, aclrtStream stream) {
-    ACL_PROFILING_REG(acl::AclProfType::AclopCast);
-    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dstDesc);
-    const aclTensorDesc *inputDesc[CAST_INPUT_NUM] = {srcDesc};
-    const aclTensorDesc *outputDesc[CAST_OUTPUT_NUM] = {dstDesc};
-    const aclDataBuffer *inputs[CAST_OUTPUT_NUM] = {srcBuffer};
-    aclDataBuffer *outputs[CAST_OUTPUT_NUM] = {dstBuffer};
-    aclopAttr opAttr;
-    if (acl::GetIfCastHasTruncateAttr()) {
-        ACL_LOG_INFO("Need to set truncate attr in aclopCast");
-        (void)opAttr.SetAttr(ATTR_NAME_TRUNCATE, static_cast<bool>(truncate));
-    }
-    (void)opAttr.SetAttr(ATTR_NAME_DST_TYPE, static_cast<int64_t>(dstDesc->dataType));
-    return aclopExecuteV2Impl(OP_NAME_CAST, CAST_INPUT_NUM, const_cast<aclTensorDesc **>(inputDesc),
-                              const_cast<aclDataBuffer **>(inputs), CAST_OUTPUT_NUM,
-                              const_cast<aclTensorDesc **>(outputDesc), outputs, &opAttr, stream);
+  ACL_PROFILING_REG(acl::AclProfType::AclopCast);
+  ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dstDesc);
+  const aclTensorDesc *inputDesc[CAST_INPUT_NUM] = {srcDesc};
+  const aclTensorDesc *outputDesc[CAST_OUTPUT_NUM] = {dstDesc};
+  const aclDataBuffer *inputs[CAST_OUTPUT_NUM] = {srcBuffer};
+  aclDataBuffer *outputs[CAST_OUTPUT_NUM] = {dstBuffer};
+  aclopAttr opAttr;
+  if (acl::GetIfCastHasTruncateAttr()) {
+    ACL_LOG_INFO("Need to set truncate attr in aclopCast");
+    (void)opAttr.SetAttr(ATTR_NAME_TRUNCATE, static_cast<bool>(truncate));
+  }
+  (void)opAttr.SetAttr(ATTR_NAME_DST_TYPE, static_cast<int64_t>(dstDesc->dataType));
+  return aclopExecuteV2Impl(OP_NAME_CAST, CAST_INPUT_NUM, const_cast<aclTensorDesc **>(inputDesc),
+                            const_cast<aclDataBuffer **>(inputs), CAST_OUTPUT_NUM,
+                            const_cast<aclTensorDesc **>(outputDesc), outputs, &opAttr, stream);
 }
 
 aclError aclopCreateHandleForCastImpl(aclTensorDesc *srcDesc, aclTensorDesc *dstDesc, uint8_t truncate,
                                       aclopHandle **handle) {
-    ACL_PROFILING_REG(acl::AclProfType::AclopCreateHandleForCast);
-    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dstDesc);
-    const aclTensorDesc *inputDesc[CAST_INPUT_NUM] = {srcDesc};
-    const aclTensorDesc *outputDesc[CAST_OUTPUT_NUM] = {dstDesc};
-    aclopAttr opAttr;
-    if (acl::GetIfCastHasTruncateAttr()) {
-        ACL_LOG_INFO("Need to set truncate attr in aclopCreateHandleForCast");
-        (void)opAttr.SetAttr(ATTR_NAME_TRUNCATE, static_cast<bool>(truncate));
-    }
-    (void)opAttr.SetAttr(ATTR_NAME_DST_TYPE, static_cast<int64_t>(dstDesc->dataType));
-    return aclopCreateHandleImpl(OP_NAME_CAST, CAST_INPUT_NUM, inputDesc, CAST_OUTPUT_NUM, outputDesc, &opAttr, handle);
+  ACL_PROFILING_REG(acl::AclProfType::AclopCreateHandleForCast);
+  ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dstDesc);
+  const aclTensorDesc *inputDesc[CAST_INPUT_NUM] = {srcDesc};
+  const aclTensorDesc *outputDesc[CAST_OUTPUT_NUM] = {dstDesc};
+  aclopAttr opAttr;
+  if (acl::GetIfCastHasTruncateAttr()) {
+    ACL_LOG_INFO("Need to set truncate attr in aclopCreateHandleForCast");
+    (void)opAttr.SetAttr(ATTR_NAME_TRUNCATE, static_cast<bool>(truncate));
+  }
+  (void)opAttr.SetAttr(ATTR_NAME_DST_TYPE, static_cast<int64_t>(dstDesc->dataType));
+  return aclopCreateHandleImpl(OP_NAME_CAST, CAST_INPUT_NUM, inputDesc, CAST_OUTPUT_NUM, outputDesc, &opAttr, handle);
 }

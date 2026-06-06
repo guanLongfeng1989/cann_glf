@@ -21,32 +21,32 @@
 
 namespace acl {
 class LocalCompiler : public OpCompiler {
-   public:
-    LocalCompiler() = default;
+ public:
+  LocalCompiler() = default;
 
-    ~LocalCompiler() override;
+  ~LocalCompiler() override;
 
-    static OpCompiler *CreateCompiler();
+  static OpCompiler *CreateCompiler();
 
-    aclError Init(const std::map<std::string, std::string> &options) override;
+  aclError Init(const std::map<std::string, std::string> &options) override;
 
-    aclError GenGraphAndDump(CompileParam &param, const char_t *const graphDumpPath,
-                             const aclGraphDumpOption *const dumpOpt) override;
+  aclError GenGraphAndDump(CompileParam &param, const char_t *const graphDumpPath,
+                           const aclGraphDumpOption *const dumpOpt) override;
 
-   protected:
-    aclError DoCompile(CompileParam &param, std::shared_ptr<void> &modelData, size_t &modelSize) override;
+ protected:
+  aclError DoCompile(CompileParam &param, std::shared_ptr<void> &modelData, size_t &modelSize) override;
 
-   private:
-    aclError OnlineCompileAndDump(CompileParam &param, std::shared_ptr<void> &modelData, size_t &modelSize,
-                                  const char_t *const graphDumpPath, const aclGraphDumpOption *const dumpOpt);
+ private:
+  aclError OnlineCompileAndDump(CompileParam &param, std::shared_ptr<void> &modelData, size_t &modelSize,
+                                const char_t *const graphDumpPath, const aclGraphDumpOption *const dumpOpt);
 
-    aclError BuildGraphAndDump(ge::GeGenerator &generator, CompileParam &param, const char_t *const graphDumpPath,
-                               const aclGraphDumpOption *const dumpOpt) const;
+  aclError BuildGraphAndDump(ge::GeGenerator &generator, CompileParam &param, const char_t *const graphDumpPath,
+                             const aclGraphDumpOption *const dumpOpt) const;
 
-    std::map<std::string, std::string> options_;
-    std::mutex mutex_;
-    bool isInitialized_ = false;
-    static std::atomic_int counter_;
+  std::map<std::string, std::string> options_;
+  std::mutex mutex_;
+  bool isInitialized_ = false;
+  static std::atomic_int counter_;
 };
 }  // namespace acl
 

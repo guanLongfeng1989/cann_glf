@@ -22,26 +22,26 @@ namespace acl {
 
 inline void WrapGeShape(ge::GeShape &geShape,
                         const ge::SmallVector<int64_t, static_cast<size_t>(ge::kDefaultMaxInputNum)> &dims) {
-    geShape.SetDimNum(dims.size());
-    for (size_t i = 0U; i < dims.size(); ++i) {
-        (void)geShape.SetDim(i, dims[i]);
-    }
+  geShape.SetDimNum(dims.size());
+  for (size_t i = 0U; i < dims.size(); ++i) {
+    (void)geShape.SetDim(i, dims[i]);
+  }
 }
 
 using GeTensorDescVecPtr = std::vector<ge::GeTensorDesc> *;
 
 class GeTensorDescCache {
-   public:
-    GeTensorDescCache() = default;
-    ~GeTensorDescCache();
-    // must use GetInstance when we need use this calss, otherwise memory error may happen
-    static GeTensorDescCache &GetInstance();
-    GeTensorDescVecPtr GetDescVecPtr(const size_t size);
-    void ReleaseDescVecPtr(const GeTensorDescVecPtr ptr);
+ public:
+  GeTensorDescCache() = default;
+  ~GeTensorDescCache();
+  // must use GetInstance when we need use this calss, otherwise memory error may happen
+  static GeTensorDescCache &GetInstance();
+  GeTensorDescVecPtr GetDescVecPtr(const size_t size);
+  void ReleaseDescVecPtr(const GeTensorDescVecPtr ptr);
 
-   private:
-    std::vector<GeTensorDescVecPtr> descCache_;
-    std::mutex cacheMutex_;
+ private:
+  std::vector<GeTensorDescVecPtr> descCache_;
+  std::mutex cacheMutex_;
 };
 }  // namespace acl
 

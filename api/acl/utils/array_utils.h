@@ -24,30 +24,30 @@ namespace array_utils {
 using DynamicInputIndexPair = std::pair<std::vector<int32_t>, std::vector<int32_t>>;
 template <typename T>
 aclError CheckPtrArray(const int32_t size, const T *const *const arr) {
-    if (size == 0) {
-        return ACL_SUCCESS;
-    }
-
-    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(arr);
-    for (int32_t i = 0; i < size; ++i) {
-        ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(arr[i]);
-    }
-
+  if (size == 0) {
     return ACL_SUCCESS;
+  }
+
+  ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(arr);
+  for (int32_t i = 0; i < size; ++i) {
+    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(arr[i]);
+  }
+
+  return ACL_SUCCESS;
 }
 
 template <typename T>
 aclError CheckPtrArray(const int32_t size, T *const *const arr) {
-    if (size == 0) {
-        return ACL_SUCCESS;
-    }
-
-    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(arr);
-    for (int32_t idx = 0; idx < size; ++idx) {
-        ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(arr[idx]);
-    }
-
+  if (size == 0) {
     return ACL_SUCCESS;
+  }
+
+  ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(arr);
+  for (int32_t idx = 0; idx < size; ++idx) {
+    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(arr[idx]);
+  }
+
+  return ACL_SUCCESS;
 }
 
 ACL_FUNC_VISIBILITY aclError CheckDataBufferArry(const int32_t size, const aclDataBuffer *const *const arr);

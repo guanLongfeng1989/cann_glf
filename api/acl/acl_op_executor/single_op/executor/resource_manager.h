@@ -16,24 +16,24 @@
 
 namespace acl {
 class ResourceManager {
-   public:
-    explicit ResourceManager(const aclrtContext context);
-    ~ResourceManager();
+ public:
+  explicit ResourceManager(const aclrtContext context);
+  ~ResourceManager();
 
-    ResourceManager(const ResourceManager &) = delete;
-    ResourceManager &operator=(const ResourceManager &) = delete;
-    ResourceManager &operator=(ResourceManager &&) = delete;
-    ResourceManager(ResourceManager &&) = delete;
+  ResourceManager(const ResourceManager &) = delete;
+  ResourceManager &operator=(const ResourceManager &) = delete;
+  ResourceManager &operator=(ResourceManager &&) = delete;
+  ResourceManager(ResourceManager &&) = delete;
 
-    aclError GetMemory(void **const address, const size_t size);
+  aclError GetMemory(void **const address, const size_t size);
 
-   private:
-    std::vector<void *> pending_mem_;
-    void *current_mem_ = nullptr;
-    size_t current_mem_size_ = 0UL;
+ private:
+  std::vector<void *> pending_mem_;
+  void *current_mem_ = nullptr;
+  size_t current_mem_size_ = 0UL;
 
-    // used by release proc
-    aclrtContext context_;
+  // used by release proc
+  aclrtContext context_;
 };
 }  // namespace acl
 

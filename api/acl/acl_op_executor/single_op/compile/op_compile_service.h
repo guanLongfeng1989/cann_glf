@@ -22,34 +22,34 @@ const int32_t ACL_ERROR_COMPILER_NOT_REGISTERED = 16;
 enum CompileStrategy { NO_COMPILER, NATIVE_COMPILER, REMOTE_COMPILER };
 
 class ACL_FUNC_VISIBILITY OpCompileService {
-   public:
-    ~OpCompileService();
+ public:
+  ~OpCompileService();
 
-    static OpCompileService &GetInstance() {
-        static OpCompileService instance;
-        return instance;
-    }
+  static OpCompileService &GetInstance() {
+    static OpCompileService instance;
+    return instance;
+  }
 
-    void RegisterCreator(const CompileStrategy strategy, const CompilerCreator creatorFn);
+  void RegisterCreator(const CompileStrategy strategy, const CompilerCreator creatorFn);
 
-    aclError SetCompileStrategy(const CompileStrategy strategy, const std::map<std::string, std::string> &options);
+  aclError SetCompileStrategy(const CompileStrategy strategy, const std::map<std::string, std::string> &options);
 
-    aclError CompileOp(const AclOp &op, std::shared_ptr<void> &modelData, size_t &modelSize) const;
+  aclError CompileOp(const AclOp &op, std::shared_ptr<void> &modelData, size_t &modelSize) const;
 
-    aclError CompileAndDumpGraph(const acl::AclOp &op, const char_t *const graphDumpPath,
-                                 const aclGraphDumpOption *const dumpOpt) const;
+  aclError CompileAndDumpGraph(const acl::AclOp &op, const char_t *const graphDumpPath,
+                               const aclGraphDumpOption *const dumpOpt) const;
 
-   private:
-    OpCompileService() = default;
+ private:
+  OpCompileService() = default;
 
-    std::map<CompileStrategy, CompilerCreator> creators_;
-    OpCompiler *compiler_ = nullptr;
+  std::map<CompileStrategy, CompilerCreator> creators_;
+  OpCompiler *compiler_ = nullptr;
 };
 
 class ACL_FUNC_VISIBILITY OpCompilerRegister {
-   public:
-    OpCompilerRegister(const CompileStrategy strategy, const CompilerCreator creatorFn);
-    ~OpCompilerRegister() = default;
+ public:
+  OpCompilerRegister(const CompileStrategy strategy, const CompilerCreator creatorFn);
+  ~OpCompilerRegister() = default;
 };
 }  // namespace acl
 

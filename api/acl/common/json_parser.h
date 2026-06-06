@@ -17,10 +17,10 @@
 
 namespace acl {
 class JsonParser {
-   public:
-    static aclError ParseJson(const char *const buffer, nlohmann::json &js);
-    static aclError GetJsonCtxByKeyFromBuffer(const char *const buffer, std::string &strJsonCtx,
-                                              const std::string &subStrKey, bool &found);
+ public:
+  static aclError ParseJson(const char *const buffer, nlohmann::json &js);
+  static aclError GetJsonCtxByKeyFromBuffer(const char *const buffer, std::string &strJsonCtx,
+                                            const std::string &subStrKey, bool &found);
 };
 }  // namespace acl
 #endif  // ACL_JSON_PARSER_H

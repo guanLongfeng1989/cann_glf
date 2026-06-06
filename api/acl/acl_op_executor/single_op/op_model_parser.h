@@ -17,20 +17,20 @@
 
 namespace acl {
 class OpModelParser {
-   public:
-    static aclError ParseOpModel(OpModel &opModel, OpModelDef &modelDef);
+ public:
+  static aclError ParseOpModel(OpModel &opModel, OpModelDef &modelDef);
 
-   private:
-    static aclError DeserializeModel(const OpModel &opModel, ge::Model &model);
+ private:
+  static aclError DeserializeModel(const OpModel &opModel, ge::Model &model);
 
-    static aclError ToModelConfig(ge::Model &model, OpModelDef &modelDef);
+  static aclError ToModelConfig(ge::Model &model, OpModelDef &modelDef);
 
-    static aclError ParseModelContent(const OpModel &opModel, uint64_t &modelSize, uint8_t *&modelData);
+  static aclError ParseModelContent(const OpModel &opModel, uint64_t &modelSize, uint8_t *&modelData);
 
-    static aclError ParseGeTensorDesc(std::vector<ge::GeTensorDesc> &geTensorDescList,
-                                      std::vector<aclTensorDesc> &output, const std::string &opType);
+  static aclError ParseGeTensorDesc(std::vector<ge::GeTensorDesc> &geTensorDescList, std::vector<aclTensorDesc> &output,
+                                    const std::string &opType);
 
-    static void ParseOpAttrs(const ge::Model &model, aclopAttr &attrs);
+  static void ParseOpAttrs(const ge::Model &model, aclopAttr &attrs);
 };
 }  // namespace acl
 

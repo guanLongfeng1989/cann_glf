@@ -25,34 +25,34 @@
 
 namespace acl {
 struct CompileParam {
-    ge::OpDescPtr opDesc;
-    std::vector<ge::GeTensor> inputs;
-    std::vector<ge::GeTensor> outputs;
-    ge::OpEngineType engineType;
-    int32_t compileFlag;
+  ge::OpDescPtr opDesc;
+  std::vector<ge::GeTensor> inputs;
+  std::vector<ge::GeTensor> outputs;
+  ge::OpEngineType engineType;
+  int32_t compileFlag;
 };
 
 class OpCompiler {
-   public:
-    OpCompiler() = default;
+ public:
+  OpCompiler() = default;
 
-    virtual ~OpCompiler() = default;
+  virtual ~OpCompiler() = default;
 
-    virtual aclError Init(const std::map<std::string, std::string> &options) = 0;
+  virtual aclError Init(const std::map<std::string, std::string> &options) = 0;
 
-    aclError CompileOp(const AclOp &op, std::shared_ptr<void> &modelData, size_t &modelSize);
+  aclError CompileOp(const AclOp &op, std::shared_ptr<void> &modelData, size_t &modelSize);
 
-    aclError CompileAndDumpGraph(const AclOp &op, const char_t *const graphDumpPath,
-                                 const aclGraphDumpOption *const dumpOpt);
+  aclError CompileAndDumpGraph(const AclOp &op, const char_t *const graphDumpPath,
+                               const aclGraphDumpOption *const dumpOpt);
 
-   protected:
-    virtual aclError DoCompile(CompileParam &param, std::shared_ptr<void> &modelData, size_t &modelSize) = 0;
+ protected:
+  virtual aclError DoCompile(CompileParam &param, std::shared_ptr<void> &modelData, size_t &modelSize) = 0;
 
-    virtual aclError GenGraphAndDump(CompileParam &param, const char_t *const graphDumpPath,
-                                     const aclGraphDumpOption *const dumpOpt) = 0;
+  virtual aclError GenGraphAndDump(CompileParam &param, const char_t *const graphDumpPath,
+                                   const aclGraphDumpOption *const dumpOpt) = 0;
 
-   private:
-    static aclError MakeCompileParam(const AclOp &op, CompileParam &param, const int32_t compileFlag);
+ private:
+  static aclError MakeCompileParam(const AclOp &op, CompileParam &param, const int32_t compileFlag);
 };
 }  // namespace acl
 

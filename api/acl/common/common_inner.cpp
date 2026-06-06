@@ -16,10 +16,10 @@ bool isCastHasTruncateAttr = false;
 
 namespace acl {
 void SetCastHasTruncateAttr(const bool hasTruncate) {
-    isCastHasTruncateAttr = hasTruncate;
+  isCastHasTruncateAttr = hasTruncate;
 }
 
 bool GetIfCastHasTruncateAttr() {
-    return isCastHasTruncateAttr;
+  return isCastHasTruncateAttr;
 }
 }  // namespace acl

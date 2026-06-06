@@ -27,58 +27,57 @@
 
 namespace acl {
 struct OpHandle {
-    std::string opType;
-    int32_t numInputs = 0;
-    int32_t numOutputs = 0;
-    OpModel opModel;
-    std::mutex mutexForStatic;
-    std::unordered_map<aclrtStream, ge::SingleOp *> cachedOperators;
-    std::mutex mutexForDynamic;
-    std::map<aclrtStream, ge::DynamicSingleOp *> cachedDynamicOperators;
-    std::shared_ptr<aclopKernelDesc> kernelDesc;
-    AclOp aclOp;
-    bool isDynamic = false;
+  std::string opType;
+  int32_t numInputs = 0;
+  int32_t numOutputs = 0;
+  OpModel opModel;
+  std::mutex mutexForStatic;
+  std::unordered_map<aclrtStream, ge::SingleOp *> cachedOperators;
+  std::mutex mutexForDynamic;
+  std::map<aclrtStream, ge::DynamicSingleOp *> cachedDynamicOperators;
+  std::shared_ptr<aclopKernelDesc> kernelDesc;
+  AclOp aclOp;
+  bool isDynamic = false;
 };
 
 inline void FixGeDataBuffer(const aclDataBuffer *const aclBuf, const aclMemType memType, ge::DataBuffer &geBuf) {
-    geBuf.data = aclBuf->data;
-    geBuf.length = aclBuf->length;
-    geBuf.placement =
-        ((memType == ACL_MEMTYPE_DEVICE) ? static_cast<uint32_t>(memType) : static_cast<uint32_t>(ACL_MEMTYPE_HOST));
+  geBuf.data = aclBuf->data;
+  geBuf.length = aclBuf->length;
+  geBuf.placement =
+      ((memType == ACL_MEMTYPE_DEVICE) ? static_cast<uint32_t>(memType) : static_cast<uint32_t>(ACL_MEMTYPE_HOST));
 }
 
 class ACL_FUNC_VISIBILITY OpExecutor {
-   public:
-    static aclError CreateOpHandle(const AclOp &aclOp, OpHandle **const handle);
+ public:
+  static aclError CreateOpHandle(const AclOp &aclOp, OpHandle **const handle);
 
-    static aclError ExecuteAsync(const AclOp &aclOp, const aclDataBuffer *const inputs[],
-                                 aclDataBuffer *const outputs[], const aclrtStream stream);
+  static aclError ExecuteAsync(const AclOp &aclOp, const aclDataBuffer *const inputs[], aclDataBuffer *const outputs[],
+                               const aclrtStream stream);
 
-    static aclError ExecuteAsync(OpHandle &opHandle, const aclDataBuffer *const inputs[],
-                                 aclDataBuffer *const outputs[], const aclrtStream stream);
+  static aclError ExecuteAsync(OpHandle &opHandle, const aclDataBuffer *const inputs[], aclDataBuffer *const outputs[],
+                               const aclrtStream stream);
 
-   private:
-    static aclError LoadSingleOp(const OpModel &modelInfo, const aclrtStream stream, ge::SingleOp **const singleOp);
+ private:
+  static aclError LoadSingleOp(const OpModel &modelInfo, const aclrtStream stream, ge::SingleOp **const singleOp);
 
-    static aclError LoadDynamicSingleOp(const OpModel &modelInfo, const aclrtStream stream,
-                                        ge::DynamicSingleOp **const dynamicSingleOp);
+  static aclError LoadDynamicSingleOp(const OpModel &modelInfo, const aclrtStream stream,
+                                      ge::DynamicSingleOp **const dynamicSingleOp);
 
-    static aclError DoExecuteAsync(ge::DynamicSingleOp *const singleOp, const AclOp &aclOp,
-                                   const aclDataBuffer *const inputs[], const aclDataBuffer *const outputs[],
-                                   const bool executeWithExactModel = true);
+  static aclError DoExecuteAsync(ge::DynamicSingleOp *const singleOp, const AclOp &aclOp,
+                                 const aclDataBuffer *const inputs[], const aclDataBuffer *const outputs[],
+                                 const bool executeWithExactModel = true);
 
-    static aclError DoExecuteAsync(ge::SingleOp *const singleOp, const AclOp &aclOp,
-                                   const aclDataBuffer *const inputs[], const aclDataBuffer *const outputs[],
-                                   const bool executeWithExactModel = true);
+  static aclError DoExecuteAsync(ge::SingleOp *const singleOp, const AclOp &aclOp, const aclDataBuffer *const inputs[],
+                                 const aclDataBuffer *const outputs[], const bool executeWithExactModel = true);
 
-    static aclError DoExecuteRT1(const AclOp &aclOp, const aclDataBuffer *const inputs[],
-                                 aclDataBuffer *const outputs[], const aclrtStream stream, const OpModel *opModelPtr,
-                                 const bool isDynamic, const bool isExactModel);
+  static aclError DoExecuteRT1(const AclOp &aclOp, const aclDataBuffer *const inputs[], aclDataBuffer *const outputs[],
+                               const aclrtStream stream, const OpModel *opModelPtr, const bool isDynamic,
+                               const bool isExactModel);
 
-    static aclError PrepareRt2Execute(const AclOp &aclOp, OpModel *opModelPtr);
+  static aclError PrepareRt2Execute(const AclOp &aclOp, OpModel *opModelPtr);
 
-    static aclError DoExecuteAsync(std::shared_ptr<gert::StreamExecutor> &streamExecutor, const AclOp &aclOp,
-                                   const aclrtStream stream, const bool executeWithExactModel = true);
+  static aclError DoExecuteAsync(std::shared_ptr<gert::StreamExecutor> &streamExecutor, const AclOp &aclOp,
+                                 const aclrtStream stream, const bool executeWithExactModel = true);
 };
 }  // namespace acl
 

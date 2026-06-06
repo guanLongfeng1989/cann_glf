@@ -14,29 +14,29 @@
 namespace acl {
 GeFinalizeCallback aclGeFinalizeCallback = nullptr;
 GeFinalizeCallback GetGeFinalizeCallback() {
-    return aclGeFinalizeCallback;
+  return aclGeFinalizeCallback;
 }
 
 void SetGeFinalizeCallback(const GeFinalizeCallback func) {
-    aclGeFinalizeCallback = func;
+  aclGeFinalizeCallback = func;
 }
 
 aclError AclOpCompilerFinalizeCallbackFunc(void *userData) {
-    (void)userData;
-    ACL_LOG_INFO("start to enter AclOpCompilerFinalizeCallbackFunc");
-    auto geFinalizeCbFunc = acl::GetGeFinalizeCallback();
-    if (geFinalizeCbFunc != nullptr) {
-        const auto ret = geFinalizeCbFunc();
-        if (ret != ACL_SUCCESS) {
-            ACL_LOG_ERROR("[Finalize][Ge]ge finalize failed, errorCode = %d", static_cast<int32_t>(ret));
-        }
+  (void)userData;
+  ACL_LOG_INFO("start to enter AclOpCompilerFinalizeCallbackFunc");
+  auto geFinalizeCbFunc = acl::GetGeFinalizeCallback();
+  if (geFinalizeCbFunc != nullptr) {
+    const auto ret = geFinalizeCbFunc();
+    if (ret != ACL_SUCCESS) {
+      ACL_LOG_ERROR("[Finalize][Ge]ge finalize failed, errorCode = %d", static_cast<int32_t>(ret));
     }
-    return ACL_SUCCESS;
+  }
+  return ACL_SUCCESS;
 }
 __attribute__((constructor)) aclError RegAclOpCompilerFinalizeCallback() {
-    return aclFinalizeCallbackRegister(ACL_REG_TYPE_ACL_OP_COMPILER, AclOpCompilerFinalizeCallbackFunc, nullptr);
+  return aclFinalizeCallbackRegister(ACL_REG_TYPE_ACL_OP_COMPILER, AclOpCompilerFinalizeCallbackFunc, nullptr);
 }
 __attribute__((destructor)) aclError UnRegAclOpCompilerFinalizeCallback() {
-    return aclFinalizeCallbackUnRegister(ACL_REG_TYPE_ACL_OP_COMPILER, AclOpCompilerFinalizeCallbackFunc);
+  return aclFinalizeCallbackUnRegister(ACL_REG_TYPE_ACL_OP_COMPILER, AclOpCompilerFinalizeCallbackFunc);
 }
 }  // namespace acl

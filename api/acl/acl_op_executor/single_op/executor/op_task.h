@@ -15,29 +15,28 @@
 
 namespace acl {
 class OpTask {
-   public:
-    virtual aclError ExecuteAsync(const int32_t numInputs, const aclDataBuffer *const inputs[],
-                                  const int32_t numOutputs, aclDataBuffer *const outputs[],
-                                  const aclrtStream stream) = 0;
+ public:
+  virtual aclError ExecuteAsync(const int32_t numInputs, const aclDataBuffer *const inputs[], const int32_t numOutputs,
+                                aclDataBuffer *const outputs[], const aclrtStream stream) = 0;
 
-    void SetArgs(std::unique_ptr<uint8_t[]> &&args, const uint32_t argSize);
+  void SetArgs(std::unique_ptr<uint8_t[]> &&args, const uint32_t argSize);
 
-   protected:
-    uint32_t argSize_ = 0U;
-    std::unique_ptr<uint8_t[]> args_ = nullptr;
+ protected:
+  uint32_t argSize_ = 0U;
+  std::unique_ptr<uint8_t[]> args_ = nullptr;
 };
 
 class TbeOpTask : public OpTask {
-   public:
-    TbeOpTask(const void *const stubFunction, const uint32_t block);
-    ~TbeOpTask() = default;
+ public:
+  TbeOpTask(const void *const stubFunction, const uint32_t block);
+  ~TbeOpTask() = default;
 
-    aclError ExecuteAsync(const int32_t numInputs, const aclDataBuffer *const inputs[], const int32_t numOutputs,
-                          aclDataBuffer *const outputs[], const aclrtStream stream) override;
+  aclError ExecuteAsync(const int32_t numInputs, const aclDataBuffer *const inputs[], const int32_t numOutputs,
+                        aclDataBuffer *const outputs[], const aclrtStream stream) override;
 
-   private:
-    const void *stubFunc_;
-    uint32_t blockDim_;
+ private:
+  const void *stubFunc_;
+  uint32_t blockDim_;
 };
 }  // namespace acl
 #endif  // TRUNK_PROJ_OP_TASK_H

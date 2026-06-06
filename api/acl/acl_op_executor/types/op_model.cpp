@@ -15,41 +15,41 @@
 
 namespace acl {
 std::string OpModelDef::DebugString() const {
-    std::stringstream ss;
-    ss << "[OpModelDef] Path: " << modelPath;
-    ss << ", OpType: " << opType << ", ";
-    for (size_t i = 0UL; i < inputDescArr.size(); ++i) {
-        const aclTensorDesc &desc = inputDescArr.at(i);
-        ss << "InputDesc[" << i << "]: ";
-        ss << desc.DebugString() << " ";
-    }
+  std::stringstream ss;
+  ss << "[OpModelDef] Path: " << modelPath;
+  ss << ", OpType: " << opType << ", ";
+  for (size_t i = 0UL; i < inputDescArr.size(); ++i) {
+    const aclTensorDesc &desc = inputDescArr.at(i);
+    ss << "InputDesc[" << i << "]: ";
+    ss << desc.DebugString() << " ";
+  }
 
-    for (size_t i = 0UL; i < outputDescArr.size(); ++i) {
-        const aclTensorDesc &desc = outputDescArr.at(i);
-        ss << "OutputDesc[" << i << "]: ";
-        ss << desc.DebugString() << " ";
-    }
+  for (size_t i = 0UL; i < outputDescArr.size(); ++i) {
+    const aclTensorDesc &desc = outputDescArr.at(i);
+    ss << "OutputDesc[" << i << "]: ";
+    ss << desc.DebugString() << " ";
+  }
 
-    ss << ", Attr: " << opAttr.DebugString();
-    ss << ", isStaticModelWithFuzzCompile: " << isStaticModelWithFuzzCompile;
-    return ss.str();
+  ss << ", Attr: " << opAttr.DebugString();
+  ss << ", isStaticModelWithFuzzCompile: " << isStaticModelWithFuzzCompile;
+  return ss.str();
 }
 
 aclError ReadOpModelFromFile(const std::string &path, OpModel &opModel) {
-    int32_t fileSize;
-    char_t *data = nullptr;
-    ACL_LOG_DEBUG("start to call ge::ReadBytesFromBinaryFile");
-    if (!ge::ReadBytesFromBinaryFile(path.c_str(), &data, fileSize)) {
-        ACL_LOG_CALL_ERROR("[Read][Bytes]Read model file failed. path = %s", path.c_str());
-        return ACL_ERROR_READ_MODEL_FAILURE;
-    }
+  int32_t fileSize;
+  char_t *data = nullptr;
+  ACL_LOG_DEBUG("start to call ge::ReadBytesFromBinaryFile");
+  if (!ge::ReadBytesFromBinaryFile(path.c_str(), &data, fileSize)) {
+    ACL_LOG_CALL_ERROR("[Read][Bytes]Read model file failed. path = %s", path.c_str());
+    return ACL_ERROR_READ_MODEL_FAILURE;
+  }
 
-    const std::shared_ptr<void> p_data(data, [](const char_t *const p) { delete[] p; });
-    opModel.data = p_data;
-    opModel.size = static_cast<uint32_t>(fileSize);
-    opModel.name = path;
+  const std::shared_ptr<void> p_data(data, [](const char_t *const p) { delete[] p; });
+  opModel.data = p_data;
+  opModel.size = static_cast<uint32_t>(fileSize);
+  opModel.name = path;
 
-    ACL_LOG_INFO("Read model file succeeded. file = %s, length = %d", path.c_str(), fileSize);
-    return ACL_SUCCESS;
+  ACL_LOG_INFO("Read model file succeeded. file = %s, length = %d", path.c_str(), fileSize);
+  return ACL_SUCCESS;
 }
 }  // namespace acl

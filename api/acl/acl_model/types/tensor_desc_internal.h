@@ -33,66 +33,66 @@ void ACL_FUNC_VISIBILITY ConvertVecToSvec(const std::vector<int64_t> &vec,
 }  // namespace acl
 
 struct ACL_FUNC_VISIBILITY aclTensorDesc {
-    aclTensorDesc(const aclDataType aclTensorDataType, const std::initializer_list<int64_t> shape,
-                  const aclFormat aclTensorFormat);
-    aclTensorDesc(const aclDataType aclTensorDataType, const size_t numDims, const int64_t *const aclTensorDims,
-                  const aclFormat aclTensorFormat);
-    aclTensorDesc(const aclTensorDesc &tensorDesc);
-    aclTensorDesc &operator=(const aclTensorDesc &tensorDesc);
-    aclTensorDesc() = default;
-    ~aclTensorDesc() = default;
-    aclDataType dataType;
-    aclFormat storageFormat = ACL_FORMAT_UNDEFINED;
-    aclFormat format;
-    ge::SmallVector<int64_t, static_cast<size_t>(ge::kDefaultMaxInputNum)> dims;
-    ge::SmallVector<int64_t, static_cast<size_t>(ge::kDefaultMaxInputNum)> dimsBackup;
-    ge::SmallVector<int64_t, static_cast<size_t>(ge::kDefaultMaxInputNum)> storageDims;
-    ge::SmallVector<int64_t, static_cast<size_t>(ge::kDefaultMaxInputNum)> storageDimsBackup;
-    std::string name;
-    std::vector<std::pair<int64_t, int64_t>> shapeRange;
-    std::vector<std::pair<int64_t, int64_t>> shapeRangeBackup;
-    void *address = nullptr;
-    std::string dynamicInputName;
-    bool isConst = false;
-    std::shared_ptr<void> constDataBuf;
-    size_t constDataLen = 0U;
-    bool isConstBackup = false;
-    std::shared_ptr<void> constDataBufBackup;
-    size_t constDataLenBackup = 0U;
-    aclMemType memtype = ACL_MEMTYPE_DEVICE;
-    // valRange is set from aclSetTensorValueRange
-    std::vector<std::pair<int64_t, int64_t>> valRange;
-    // for windows compile,use map ignore dvpp.so find the implementation GeAttrValue
-    std::map<acl::AttrRangeType, ge::GeAttrValue> valueRange;
-    std::string DebugString() const;
-    bool IsSameTensor(const aclTensorDesc *const other) const;
-    bool IsDynamicTensor() const;
-    bool CheckShapeRange() const;
-    bool IsConstTensor() const {
-        return isConst;
-    }
-    bool IsHostMemTensor() const {
-        return (memtype == ACL_MEMTYPE_HOST) || (memtype == ACL_MEMTYPE_HOST_COMPILE_INDEPENDENT);
-    }
-    inline bool IsOptinalTensor() const {
-        return (dataType == ACL_DT_UNDEFINED) && (format == ACL_FORMAT_UNDEFINED) && (dims.empty());
-    }
-    void Init(const aclTensorDesc &tensorDesc);
-    void UpdateTensorShape(const std::vector<int64_t> &shape);
-    void UpdateTensorShapeRange(const std::vector<std::pair<int64_t, int64_t>> &ranges);
-    inline bool CheckConstTensor(const bool needCheckHostMem) const {
-        return isConst || (needCheckHostMem && (memtype == ACL_MEMTYPE_HOST));
-    }
+  aclTensorDesc(const aclDataType aclTensorDataType, const std::initializer_list<int64_t> shape,
+                const aclFormat aclTensorFormat);
+  aclTensorDesc(const aclDataType aclTensorDataType, const size_t numDims, const int64_t *const aclTensorDims,
+                const aclFormat aclTensorFormat);
+  aclTensorDesc(const aclTensorDesc &tensorDesc);
+  aclTensorDesc &operator=(const aclTensorDesc &tensorDesc);
+  aclTensorDesc() = default;
+  ~aclTensorDesc() = default;
+  aclDataType dataType;
+  aclFormat storageFormat = ACL_FORMAT_UNDEFINED;
+  aclFormat format;
+  ge::SmallVector<int64_t, static_cast<size_t>(ge::kDefaultMaxInputNum)> dims;
+  ge::SmallVector<int64_t, static_cast<size_t>(ge::kDefaultMaxInputNum)> dimsBackup;
+  ge::SmallVector<int64_t, static_cast<size_t>(ge::kDefaultMaxInputNum)> storageDims;
+  ge::SmallVector<int64_t, static_cast<size_t>(ge::kDefaultMaxInputNum)> storageDimsBackup;
+  std::string name;
+  std::vector<std::pair<int64_t, int64_t>> shapeRange;
+  std::vector<std::pair<int64_t, int64_t>> shapeRangeBackup;
+  void *address = nullptr;
+  std::string dynamicInputName;
+  bool isConst = false;
+  std::shared_ptr<void> constDataBuf;
+  size_t constDataLen = 0U;
+  bool isConstBackup = false;
+  std::shared_ptr<void> constDataBufBackup;
+  size_t constDataLenBackup = 0U;
+  aclMemType memtype = ACL_MEMTYPE_DEVICE;
+  // valRange is set from aclSetTensorValueRange
+  std::vector<std::pair<int64_t, int64_t>> valRange;
+  // for windows compile,use map ignore dvpp.so find the implementation GeAttrValue
+  std::map<acl::AttrRangeType, ge::GeAttrValue> valueRange;
+  std::string DebugString() const;
+  bool IsSameTensor(const aclTensorDesc *const other) const;
+  bool IsDynamicTensor() const;
+  bool CheckShapeRange() const;
+  bool IsConstTensor() const {
+    return isConst;
+  }
+  bool IsHostMemTensor() const {
+    return (memtype == ACL_MEMTYPE_HOST) || (memtype == ACL_MEMTYPE_HOST_COMPILE_INDEPENDENT);
+  }
+  inline bool IsOptinalTensor() const {
+    return (dataType == ACL_DT_UNDEFINED) && (format == ACL_FORMAT_UNDEFINED) && (dims.empty());
+  }
+  void Init(const aclTensorDesc &tensorDesc);
+  void UpdateTensorShape(const std::vector<int64_t> &shape);
+  void UpdateTensorShapeRange(const std::vector<std::pair<int64_t, int64_t>> &ranges);
+  inline bool CheckConstTensor(const bool needCheckHostMem) const {
+    return isConst || (needCheckHostMem && (memtype == ACL_MEMTYPE_HOST));
+  }
 
-    bool operator==(const aclTensorDesc *const other) const;
-    void BackupDimsAndShapeRanges();
-    void RecoverDimsAndShapeRanges();
-    void BackupConst();
-    void RecoverConst();
+  bool operator==(const aclTensorDesc *const other) const;
+  void BackupDimsAndShapeRanges();
+  void RecoverDimsAndShapeRanges();
+  void BackupConst();
+  void RecoverConst();
 
-   private:
-    mutable std::string cachedKey;
-    mutable std::string cachedShapeKey;
+ private:
+  mutable std::string cachedKey;
+  mutable std::string cachedShapeKey;
 };
 
 #endif  // ACL_TYPES_TENSOR_DESC_INTERNAL_H

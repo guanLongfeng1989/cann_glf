@@ -20,84 +20,84 @@
 
 namespace acl {
 enum class AclProfType {
-    // start with 0x010000U
-    OpCompileProfTypeStart = MSPROF_REPORT_ACL_OP_BASE_TYPE + OP_COMPILE_PROF_TYPE_START_OFFSET,
-    AclopCompile,
-    AclopCompileAndExecute,
-    AclopCompileAndExecuteV2,
-    AclGenGraphAndDumpForOp,
-    OpCompile,
-    OpCompileAndDump,
-    // start with 0x018000U
-    OpExecProfTypeStart = MSPROF_REPORT_ACL_OP_BASE_TYPE + OP_EXEC_PROF_TYPE_START_OFFSET,
-    AclopLoad,
-    AclopExecute,
-    AclopCreateHandle,
-    AclopDestroyHandle,
-    AclopExecWithHandle,
-    AclopExecuteV2,
-    AclopCreateKernel,
-    AclopUpdateParams,
-    AclopInferShape,
-    AclopCast,
-    AclopCreateHandleForCast,
-    AclopCreateAttr,
-    AclopDestroyAttr,
-    // start with 0x020000U
-    ModelProfTypeStart = MSPROF_REPORT_ACL_MODEL_BASE_TYPE,
-    AclmdlExecute,
-    AclmdlLoadFromMemWithQ,
-    AclmdlLoadFromMemWithMem,
-    AclmdlGetDesc,
-    AclmdlLoadFromFile,
-    AclmdlLoadFromFileWithMem,
-    AclmdlLoadFromMem,
-    AclmdlBundleLoadFromFile,
-    AclmdlBundleLoadFromMem,
-    AclmdlBundleLoadModelWithMem,
-    AclmdlBundleLoadModelWithConfig,
-    AclmdlBundleUnload,
-    AclmdlBundleUnloadModel,
-    AclmdlSetInputAIPP,
-    AclmdlSetAIPPByInputIndex,
-    AclmdlExecuteAsync,
-    AclmdlQuerySize,
-    AclmdlQuerySizeFromMem,
-    AclmdlSetDynamicBatchSize,
-    AclmdlSetDynamicHWSize,
-    AclmdlSetInputDynamicDims,
-    AclmdlLoadWithConfig,
-    AclmdlLoadFromFileWithQ,
-    AclmdlUnload,
-    AclCreateTensorDesc,
-    AclDestroyTensorDesc,
-    AclTransTensorDescFormat,
-    // start with 0x046000U
-    CblasProfTypeStart = MSPROF_REPORT_ACL_OTHERS_BASE_TYPE + CBLAS_PROF_TYPE_START_OFFSET,
-    AclblasGemmEx,
-    AclblasCreateHandleForGemmEx,
-    AclblasCreateHandleForHgemm,
-    AclblasHgemm,
-    AclblasS8gemm,
-    AclblasCreateHandleForS8gemm,
-    AclblasGemvEx,
-    AclblasCreateHandleForGemvEx,
-    AclblasHgemv,
-    AclblasCreateHandleForHgemv,
-    AclblasCreateHandleForS8gemv,
-    AclblasS8gemv,
-    // this is the end, cannot add after ProfTypeEnd
-    ProfTypeEnd
+  // start with 0x010000U
+  OpCompileProfTypeStart = MSPROF_REPORT_ACL_OP_BASE_TYPE + OP_COMPILE_PROF_TYPE_START_OFFSET,
+  AclopCompile,
+  AclopCompileAndExecute,
+  AclopCompileAndExecuteV2,
+  AclGenGraphAndDumpForOp,
+  OpCompile,
+  OpCompileAndDump,
+  // start with 0x018000U
+  OpExecProfTypeStart = MSPROF_REPORT_ACL_OP_BASE_TYPE + OP_EXEC_PROF_TYPE_START_OFFSET,
+  AclopLoad,
+  AclopExecute,
+  AclopCreateHandle,
+  AclopDestroyHandle,
+  AclopExecWithHandle,
+  AclopExecuteV2,
+  AclopCreateKernel,
+  AclopUpdateParams,
+  AclopInferShape,
+  AclopCast,
+  AclopCreateHandleForCast,
+  AclopCreateAttr,
+  AclopDestroyAttr,
+  // start with 0x020000U
+  ModelProfTypeStart = MSPROF_REPORT_ACL_MODEL_BASE_TYPE,
+  AclmdlExecute,
+  AclmdlLoadFromMemWithQ,
+  AclmdlLoadFromMemWithMem,
+  AclmdlGetDesc,
+  AclmdlLoadFromFile,
+  AclmdlLoadFromFileWithMem,
+  AclmdlLoadFromMem,
+  AclmdlBundleLoadFromFile,
+  AclmdlBundleLoadFromMem,
+  AclmdlBundleLoadModelWithMem,
+  AclmdlBundleLoadModelWithConfig,
+  AclmdlBundleUnload,
+  AclmdlBundleUnloadModel,
+  AclmdlSetInputAIPP,
+  AclmdlSetAIPPByInputIndex,
+  AclmdlExecuteAsync,
+  AclmdlQuerySize,
+  AclmdlQuerySizeFromMem,
+  AclmdlSetDynamicBatchSize,
+  AclmdlSetDynamicHWSize,
+  AclmdlSetInputDynamicDims,
+  AclmdlLoadWithConfig,
+  AclmdlLoadFromFileWithQ,
+  AclmdlUnload,
+  AclCreateTensorDesc,
+  AclDestroyTensorDesc,
+  AclTransTensorDescFormat,
+  // start with 0x046000U
+  CblasProfTypeStart = MSPROF_REPORT_ACL_OTHERS_BASE_TYPE + CBLAS_PROF_TYPE_START_OFFSET,
+  AclblasGemmEx,
+  AclblasCreateHandleForGemmEx,
+  AclblasCreateHandleForHgemm,
+  AclblasHgemm,
+  AclblasS8gemm,
+  AclblasCreateHandleForS8gemm,
+  AclblasGemvEx,
+  AclblasCreateHandleForGemvEx,
+  AclblasHgemv,
+  AclblasCreateHandleForHgemv,
+  AclblasCreateHandleForS8gemv,
+  AclblasS8gemv,
+  // this is the end, cannot add after ProfTypeEnd
+  ProfTypeEnd
 };
 
 class AclProfilingReporter {
-   public:
-    explicit AclProfilingReporter(const AclProfType apiId);
-    virtual ~AclProfilingReporter() noexcept;
+ public:
+  explicit AclProfilingReporter(const AclProfType apiId);
+  virtual ~AclProfilingReporter() noexcept;
 
-   private:
-    uint64_t startTime_ = 0UL;
-    const AclProfType aclApi_;
+ private:
+  uint64_t startTime_ = 0UL;
+  const AclProfType aclApi_;
 };
 }  // namespace acl
 

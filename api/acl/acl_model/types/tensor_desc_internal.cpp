@@ -23,46 +23,46 @@
 namespace acl {
 void ConvertSvecToVec(const ge::SmallVector<int64_t, static_cast<size_t>(ge::kDefaultMaxInputNum)> &svec,
                       std::vector<int64_t> &vec) {
-    vec.resize(svec.size());
-    for (size_t i = 0U; i < vec.size(); ++i) {
-        vec[i] = svec[i];
-    }
+  vec.resize(svec.size());
+  for (size_t i = 0U; i < vec.size(); ++i) {
+    vec[i] = svec[i];
+  }
 }
 
 void ConvertVecToSvec(const std::vector<int64_t> &vec,
                       ge::SmallVector<int64_t, static_cast<size_t>(ge::kDefaultMaxInputNum)> &svec) {
-    svec.resize(vec.size());
-    for (size_t i = 0U; i < vec.size(); ++i) {
-        svec[i] = vec[i];
-    }
+  svec.resize(vec.size());
+  for (size_t i = 0U; i < vec.size(); ++i) {
+    svec[i] = vec[i];
+  }
 }
 }  // namespace acl
 
 aclError aclTransTensorDescFormatImpl(const aclTensorDesc *srcDesc, aclFormat dstFormat, aclTensorDesc **dstDesc) {
-    ACL_PROFILING_REG(acl::AclProfType::AclTransTensorDescFormat);
-    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(srcDesc);
-    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dstDesc);
+  ACL_PROFILING_REG(acl::AclProfType::AclTransTensorDescFormat);
+  ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(srcDesc);
+  ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dstDesc);
 
-    std::vector<int64_t> dims;
-    acl::ConvertSvecToVec(srcDesc->dims, dims);
-    const ge::Shape shape(dims);
-    const auto srcFormat = static_cast<ge::Format>(srcDesc->format);
-    const auto dataType = static_cast<ge::DataType>(srcDesc->dataType);
-    const ge::TensorDesc desc(shape, srcFormat, dataType);
+  std::vector<int64_t> dims;
+  acl::ConvertSvecToVec(srcDesc->dims, dims);
+  const ge::Shape shape(dims);
+  const auto srcFormat = static_cast<ge::Format>(srcDesc->format);
+  const auto dataType = static_cast<ge::DataType>(srcDesc->dataType);
+  const ge::TensorDesc desc(shape, srcFormat, dataType);
 
-    std::vector<int64_t> dstShape;
-    const auto geRet = ge::GeFormatUtil::TransShape(desc, static_cast<ge::Format>(dstFormat), dstShape);
-    if (geRet != ge::SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Call][TransShape]invoke TransShape failed. ge result = %u", geRet);
-        return ACL_GET_ERRCODE_GE(geRet);
-    }
+  std::vector<int64_t> dstShape;
+  const auto geRet = ge::GeFormatUtil::TransShape(desc, static_cast<ge::Format>(dstFormat), dstShape);
+  if (geRet != ge::SUCCESS) {
+    ACL_LOG_CALL_ERROR("[Call][TransShape]invoke TransShape failed. ge result = %u", geRet);
+    return ACL_GET_ERRCODE_GE(geRet);
+  }
 
-    *dstDesc = aclCreateTensorDescImplOm2(srcDesc->dataType, static_cast<int32_t>(dstShape.size()), dstShape.data(),
-                                          srcDesc->format);
-    if (*dstDesc == nullptr) {
-        ACL_LOG_INNER_ERROR("[Create][Desc]aclCreateTensorDesc failed.");
-        return ACL_ERROR_BAD_ALLOC;
-    }
+  *dstDesc = aclCreateTensorDescImplOm2(srcDesc->dataType, static_cast<int32_t>(dstShape.size()), dstShape.data(),
+                                        srcDesc->format);
+  if (*dstDesc == nullptr) {
+    ACL_LOG_INNER_ERROR("[Create][Desc]aclCreateTensorDesc failed.");
+    return ACL_ERROR_BAD_ALLOC;
+  }
 
-    return ACL_SUCCESS;
+  return ACL_SUCCESS;
 }

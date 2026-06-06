@@ -43,23 +43,23 @@ const char_t *GetRealTensorName(const aclmdlDesc *const modelDesc, const std::st
 
 // Bundle 子模型信息
 struct BundleSubModelInfo {
-    size_t workSize = 0U;
-    size_t weightSize = 0U;
-    size_t offset = 0U;
-    size_t modelSize = 0U;
+  size_t workSize = 0U;
+  size_t weightSize = 0U;
+  size_t offset = 0U;
+  size_t modelSize = 0U;
 };
 
 // Bundle 模型信息
 struct BundleModelInfo {
-    bool isInit = false;  // aclmdlBundleInit scene means true
-    std::shared_ptr<gert::RtSession> rtSession;
-    size_t varSize = 0U;
-    std::string fromFilePath;
-    std::shared_ptr<const uint8_t> bundleModelData;
-    size_t bundleModelSize = 0U;
-    std::vector<BundleSubModelInfo> subModelInfos;
-    std::vector<uint32_t> loadedSubModelId;  // aclmdlBundleGetModelId use this when aclmdlBundleLoadFromxx is called
-    std::set<uint32_t> loadedSubModelIdSet;
+  bool isInit = false;  // aclmdlBundleInit scene means true
+  std::shared_ptr<gert::RtSession> rtSession;
+  size_t varSize = 0U;
+  std::string fromFilePath;
+  std::shared_ptr<const uint8_t> bundleModelData;
+  size_t bundleModelSize = 0U;
+  std::vector<BundleSubModelInfo> subModelInfos;
+  std::vector<uint32_t> loadedSubModelId;  // aclmdlBundleGetModelId use this when aclmdlBundleLoadFromxx is called
+  std::set<uint32_t> loadedSubModelIdSet;
 };
 
 // Tensor name conversion constants
@@ -105,29 +105,29 @@ constexpr float32_t VR_CHN_MIN = -65504.0F;
 constexpr float32_t VR_CHN_MAX = 65504.0F;
 
 inline bool IsRoundOne(const uint64_t man, const uint16_t truncLen) {
-    const uint16_t shiftOut = truncLen - 2U;
-    uint64_t mask = 0x4U;
-    uint64_t mask1 = 0x2U;
-    uint64_t mask2;
+  const uint16_t shiftOut = truncLen - 2U;
+  uint64_t mask = 0x4U;
+  uint64_t mask1 = 0x2U;
+  uint64_t mask2;
 
-    mask = mask << static_cast<uint64_t>(shiftOut);
-    mask1 = mask1 << static_cast<uint64_t>(shiftOut);
-    mask2 = mask1 - 1U;
-    const bool lastBit = ((man & mask) > 0U);
-    const bool truncHigh = ((man & mask1) > 0U);
-    const bool truncLeft = ((man & mask2) > 0U);
-    return (truncHigh && (truncLeft || lastBit));
+  mask = mask << static_cast<uint64_t>(shiftOut);
+  mask1 = mask1 << static_cast<uint64_t>(shiftOut);
+  mask2 = mask1 - 1U;
+  const bool lastBit = ((man & mask) > 0U);
+  const bool truncHigh = ((man & mask1) > 0U);
+  const bool truncLeft = ((man & mask2) > 0U);
+  return (truncHigh && (truncLeft || lastBit));
 }
 
 inline void Fp16Normalize(int16_t &expo, uint16_t &man) {
-    if (expo >= FP16_MAX_EXP) {
-        expo = FP16_MAX_EXP - 1;
-        man = static_cast<uint16_t>(FP16_MAX_MAN);
-    }
-    if ((expo == 0) && (static_cast<int16_t>(man) == FP16_MAN_HIDE_BIT)) {
-        expo++;
-        man = 0U;
-    }
+  if (expo >= FP16_MAX_EXP) {
+    expo = FP16_MAX_EXP - 1;
+    man = static_cast<uint16_t>(FP16_MAX_MAN);
+  }
+  if ((expo == 0) && (static_cast<int16_t>(man) == FP16_MAN_HIDE_BIT)) {
+    expo++;
+    man = 0U;
+  }
 }
 }  // namespace acl
 

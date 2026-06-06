@@ -15,71 +15,71 @@
 
 namespace {
 void HandleReleaseSourceByStream(aclrtStream stream, aclrtStreamState state, void *args) {
-    acl::AclOpResourceManager::GetInstance().HandleReleaseSourceByStream(stream, state, args);
+  acl::AclOpResourceManager::GetInstance().HandleReleaseSourceByStream(stream, state, args);
 }
 }  // namespace
 
 namespace acl {
 // --------------------------------initialize----------------------------------------------------------------------
 aclError AclOpExecutorInitCallbackFunc(const char *configBuffer, size_t bufferSize, void *userData) {
-    (void)userData;
-    ACL_LOG_INFO("start to enter AclOpExecutorInitCallbackFunc");
+  (void)userData;
+  ACL_LOG_INFO("start to enter AclOpExecutorInitCallbackFunc");
 
-    if ((configBuffer != nullptr) && (bufferSize != 0UL)) {
-        // config max_opqueue_num
-        ACL_LOG_INFO("set max_opqueue_num in aclInit");
-        auto ret = acl::AclOpResourceManager::GetInstance().HandleMaxOpQueueConfig(configBuffer);
-        if (ret != ACL_SUCCESS) {
-            ACL_LOG_ERROR("[Process][QueueConfig]process HandleMaxOpQueueConfig failed");
-            return ret;
-        }
-        ACL_LOG_INFO("set HandleMaxOpQueueConfig success");
+  if ((configBuffer != nullptr) && (bufferSize != 0UL)) {
+    // config max_opqueue_num
+    ACL_LOG_INFO("set max_opqueue_num in aclInit");
+    auto ret = acl::AclOpResourceManager::GetInstance().HandleMaxOpQueueConfig(configBuffer);
+    if (ret != ACL_SUCCESS) {
+      ACL_LOG_ERROR("[Process][QueueConfig]process HandleMaxOpQueueConfig failed");
+      return ret;
     }
-    return ACL_SUCCESS;
+    ACL_LOG_INFO("set HandleMaxOpQueueConfig success");
+  }
+  return ACL_SUCCESS;
 }
 __attribute__((constructor)) aclError RegAclOpExecutorInitCallback() {
-    return aclInitCallbackRegister(ACL_REG_TYPE_ACL_OP_EXECUTOR, AclOpExecutorInitCallbackFunc, nullptr);
+  return aclInitCallbackRegister(ACL_REG_TYPE_ACL_OP_EXECUTOR, AclOpExecutorInitCallbackFunc, nullptr);
 }
 __attribute__((destructor)) aclError UnRegAclOpExecutorInitCallback() {
-    return aclInitCallbackUnRegister(ACL_REG_TYPE_ACL_OP_EXECUTOR, AclOpExecutorInitCallbackFunc);
+  return aclInitCallbackUnRegister(ACL_REG_TYPE_ACL_OP_EXECUTOR, AclOpExecutorInitCallbackFunc);
 }
 
 aclError AclOpResourceInitCallbackFunc(const char *configBuffer, size_t bufferSize, void *userData) {
-    (void)configBuffer;
-    (void)bufferSize;
-    (void)userData;
-    ACL_LOG_INFO("start to enter AclOpResourceInitCallbackFunc");
-    // register ge release function by stream
-    auto aclErr = aclrtRegStreamStateCallback("ACL_MODULE_STREAM_OP", &HandleReleaseSourceByStream, nullptr);
-    if (aclErr != ACL_SUCCESS) {
-        ACL_LOG_ERROR("register release function by stream to runtime failed, ret:%d", aclErr);
-        return aclErr;
-    }
-    return ACL_SUCCESS;
+  (void)configBuffer;
+  (void)bufferSize;
+  (void)userData;
+  ACL_LOG_INFO("start to enter AclOpResourceInitCallbackFunc");
+  // register ge release function by stream
+  auto aclErr = aclrtRegStreamStateCallback("ACL_MODULE_STREAM_OP", &HandleReleaseSourceByStream, nullptr);
+  if (aclErr != ACL_SUCCESS) {
+    ACL_LOG_ERROR("register release function by stream to runtime failed, ret:%d", aclErr);
+    return aclErr;
+  }
+  return ACL_SUCCESS;
 }
 __attribute__((constructor)) aclError RegResourceInitCallback() {
-    return aclInitCallbackRegister(ACL_REG_TYPE_OTHER, AclOpResourceInitCallbackFunc, nullptr);
+  return aclInitCallbackRegister(ACL_REG_TYPE_OTHER, AclOpResourceInitCallbackFunc, nullptr);
 }
 __attribute__((destructor)) aclError UnRegResourceInitCallback() {
-    return aclInitCallbackUnRegister(ACL_REG_TYPE_OTHER, AclOpResourceInitCallbackFunc);
+  return aclInitCallbackUnRegister(ACL_REG_TYPE_OTHER, AclOpResourceInitCallbackFunc);
 }
 
 // --------------------------- finalize --------------------------------------------------
 aclError AclOpResourceFinalizeCallbackFunc(void *userData) {
-    (void)userData;
-    ACL_LOG_INFO("start to enter AclOpResourceFinalizeCallbackFunc");
-    // unregister ge release function by stream
-    auto aclErr = aclrtRegStreamStateCallback("ACL_MODULE_STREAM_OP", nullptr, nullptr);
-    if (aclErr != ACL_SUCCESS) {
-        ACL_LOG_ERROR("unregister release function by stream to runtime failed, ret:%d", aclErr);
-        return aclErr;
-    }
-    return ACL_SUCCESS;
+  (void)userData;
+  ACL_LOG_INFO("start to enter AclOpResourceFinalizeCallbackFunc");
+  // unregister ge release function by stream
+  auto aclErr = aclrtRegStreamStateCallback("ACL_MODULE_STREAM_OP", nullptr, nullptr);
+  if (aclErr != ACL_SUCCESS) {
+    ACL_LOG_ERROR("unregister release function by stream to runtime failed, ret:%d", aclErr);
+    return aclErr;
+  }
+  return ACL_SUCCESS;
 }
 __attribute__((constructor)) aclError RegResourceFinalizeCallback() {
-    return aclFinalizeCallbackRegister(ACL_REG_TYPE_OTHER, AclOpResourceFinalizeCallbackFunc, nullptr);
+  return aclFinalizeCallbackRegister(ACL_REG_TYPE_OTHER, AclOpResourceFinalizeCallbackFunc, nullptr);
 }
 __attribute__((destructor)) aclError UnRegResourceFinalizeCallback() {
-    return aclFinalizeCallbackUnRegister(ACL_REG_TYPE_OTHER, AclOpResourceFinalizeCallbackFunc);
+  return aclFinalizeCallbackUnRegister(ACL_REG_TYPE_OTHER, AclOpResourceFinalizeCallbackFunc);
 }
 }  // namespace acl
