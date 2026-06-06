@@ -2494,4 +2494,84 @@ TEST_F(STEST_stream_allocator, dynamic_multi_stream_with_auto_multistream_parall
               std::string::npos);
   unsetenv("ENABLE_DYNAMIC_SHAPE_MULTI_STREAM");
 }
+
+/**
+ * 用例描述：MiniDAG流分配支持子图，验证子图内节点获得流ID且子图边界event同步正确
+ * 预置条件：
+ *   1. 构造包含PartitionedCall节点和子图的计算图
+ *   2. 子图内包含多个Relu节点
+ *   3. 根图中DATA和PartitionedCall之间加入RELU节点，确保有有效流ID触发event插入
+ * 测试步骤：
+ *   1. 设置ge.autoMultistreamParallelMode=LoadBalance:8
+ *   2. 通过Session编译图
+ *   3. 检查子图内节点是否获得流ID
+ *   4. 检查子图边界是否正确插入event同步
+ * 预期结果：
+ *   1. 子图内Relu节点获得有效流ID
+ *   2. 编译成功，子图边界event同步正确
+ */
+TEST_F(STEST_stream_allocator, MiniDAGStreamPass_WithSubgraph) {
+  DEF_GRAPH(sub_graph) {
+    CHAIN(NODE("sub_relu1", RELU)->NODE("sub_relu2", RELU)->NODE("sub_output", NETOUTPUT));
+  };
+
+  DEF_GRAPH(root) {
+    CHAIN(NODE("data1", DATA)->NODE("relu1", RELU)->NODE("partitionedcall", PARTITIONEDCALL, sub_graph)->NODE("output",
+      NETOUTPUT));
+  };
+
+  auto graph = ToGeGraph(root);
+  map<string, string> options = {{"ge.autoMultistreamParallelMode", "LoadBalance:8"}};
+  Session session(options);
+  auto ret = session.AddGraph(0, graph, options);
+  EXPECT_EQ(ret, SUCCESS);
+
+  std::vector<InputTensorInfo> inputs;
+  ret = session.BuildGraph(0, inputs);
+  EXPECT_EQ(ret, SUCCESS);
+
+  CHECK_GRAPH(PreRunAfterBuild) {
+    ASSERT_EQ(graph->GetAllSubgraphs().size(), 1);
+    auto subgraph = graph->GetAllSubgraphs().at(0);
+    ASSERT_NE(subgraph, nullptr);
+
+    bool sub_has_stream = false;
+    for (const auto &node : subgraph->GetAllNodes()) {
+      auto op_desc = node->GetOpDesc();
+      if (op_desc == nullptr) {
+        continue;
+      }
+      std::string type = op_desc->GetType();
+      if (type != "Data" && type != "NetOutput") {
+        auto stream_id = op_desc->GetStreamId();
+        if (stream_id >= 0) {
+          sub_has_stream = true;
+        }
+      }
+    }
+    EXPECT_TRUE(sub_has_stream);
+
+    auto relu1 = graph->FindNode("relu1");
+    ASSERT_NE(relu1, nullptr);
+    bool has_send = false;
+    for (const auto &out_node : relu1->GetOutControlNodes()) {
+      if (out_node != nullptr && out_node->GetType() == SEND) {
+        has_send = true;
+        break;
+      }
+    }
+    EXPECT_TRUE(has_send);
+
+    auto stream_active = subgraph->FindFirstNodeMatchType(STREAMACTIVE);
+    ASSERT_NE(stream_active, nullptr);
+    bool has_recv = false;
+    for (const auto &in_node : stream_active->GetInControlNodes()) {
+      if (in_node != nullptr && in_node->GetType() == RECV) {
+        has_recv = true;
+        break;
+      }
+    }
+    EXPECT_TRUE(has_recv);
+  };
+}
 }  // namespace ge
