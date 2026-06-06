@@ -39,11 +39,10 @@ cat /usr/local/Ascend/cann/<arch>-linux/ascend_ops_install.info
 
 ### 4.2 安装依赖
 
-#### 安装依赖
+以下所列为GE源码编译用到的依赖，请注意版本要求（如果遇到安装问题，请尝试切换镜像源）。
 
-  以下所列为GE源码编译用到的依赖，请注意版本要求（如果遇到安装问题，请尝试切换镜像源）。
-  > [!NOTE] 注意
-  > 如使用镜像方式进行项目体验，所有依赖已包含在[init_env.sh](../scripts/init_env.sh)中，可跳过此安装依赖步骤。
+> [!NOTE] 注意
+> 如使用镜像方式进行项目体验，所有依赖已包含在[init_env.sh](../scripts/init_env.sh)中，可跳过此安装依赖步骤。
 
 - GCC >= 7.3.x
 
@@ -78,7 +77,7 @@ cat /usr/local/Ascend/cann/<arch>-linux/ascend_ops_install.info
   pip3 install -r requirements.txt
   ```
 
-#### 检查编译环境
+### 4.3 检查编译环境
 
 安装完成后，建议执行环境检查脚本，确认当前环境是否满足编译要求。
 
@@ -97,7 +96,7 @@ bash scripts/check_env.sh
 > [!NOTE] 注意
 > 环境检查脚本中所有的检查项和版本约束严格来源于 docs/build.md 和 requirements.txt，如文档和依赖更新，请同步修改[脚本](../scripts/check_env.sh)。
 
-### 4.3 编译
+### 4.4 编译
 
 > [!NOTE] 注意
 > 若您的编译环境无法访问网络，由于无法通过`git`指令下载代码，须在联网环境中下载源码及三方库依赖后，手动上传至目标环境，参见[离线编译指导](offline_compile.md)。 
@@ -117,10 +116,10 @@ bash scripts/check_env.sh
 - `<version>`表示版本号。
 - `<arch>`表示操作系统架构，取值包括x86_64与aarch64。
 
-### 4.4 本地验证（UT/ST）
+### 4.5 本地验证（UT/ST）
 
 > [!NOTE] 注意
-> 若您的编译环境无法访问网络，请确保已经完成了[4.3 编译](#4.3-编译)章节中的[离线编译指导](offline_compile.md)。
+> 若您的编译环境无法访问网络，请确保已经完成了[4.4 编译](#4.4-编译)章节中的[离线编译指导](offline_compile.md)。
 
 编译完成后，用户可以进行开发者测试。 
 
@@ -190,7 +189,7 @@ bash scripts/check_env.sh
 > [!NOTE]说明
 > `tests/run_test.sh`脚本支持的详细命令参数可通过`bash tests/run_test.sh -h`查看。
 
-### 4.5 安装与卸载
+### 4.6 安装与卸载
 
 - 安装
 
