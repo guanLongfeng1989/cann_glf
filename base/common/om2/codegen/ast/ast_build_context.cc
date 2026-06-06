@@ -394,17 +394,17 @@ CCastExpr *AstBuildContext::CCast(const std::string &target_type, Arg expr) cons
   return CCastExpr::Create(ctx_, target_type, ResolveArg(expr, ctx_));
 }
 
-InitListExpr *AstBuildContext::InitList(std::initializer_list<Arg> items) const {
-  return InitList(std::vector<Arg>(items.begin(), items.end()));
+InitListExpr *AstBuildContext::InitList(std::initializer_list<Arg> items, bool compact) const {
+  return InitList(std::vector<Arg>(items.begin(), items.end()), compact);
 }
 
-InitListExpr *AstBuildContext::InitList(const std::vector<Arg> &items) const {
+InitListExpr *AstBuildContext::InitList(const std::vector<Arg> &items, bool compact) const {
   std::vector<Expr *> resolved;
   resolved.reserve(items.size());
   for (const auto &item : items) {
     resolved.push_back(ResolveArg(item, ctx_));
   }
-  return InitListExpr::Create(ctx_, resolved);
+  return InitListExpr::Create(ctx_, resolved, compact);
 }
 
 DesignatedInitListExpr *AstBuildContext::InitListWithDesignators(

@@ -761,18 +761,38 @@ Status CppEmitter::Emit(const CCastExpr &node, std::string &output) {
 }
 
 Status CppEmitter::Emit(const InitListExpr &node, std::string &output) {
-  (void)output.append("{");
   const auto elements = node.GetElements();
-  for (size_t i = 0; i < elements.Size(); ++i) {
-    if (i > 0) {
-      (void)output.append(", ");
+  if (node.IsCompact()) {
+    output.append("{\n");
+    if (indent_level_ < std::numeric_limits<size_t>::max()) {
+      indent_level_++;
     }
-    const auto status = elements[i]->Accept(*this, output);
-    if (status != SUCCESS) {
-      return status;
+    for (size_t i = 0; i < elements.Size(); ++i) {
+      AppendIndent(output);
+      const auto status = elements[i]->Accept(*this, output);
+      if (status != SUCCESS) {
+        return status;
+      }
+      output.append(",\n");
     }
+    if (indent_level_ > 0U) {
+      indent_level_--;
+    }
+    AppendIndent(output);
+    output.append("}");
+  } else {
+    output.append("{");
+    for (size_t i = 0; i < elements.Size(); ++i) {
+      if (i > 0) {
+        output.append(", ");
+      }
+      const auto status = elements[i]->Accept(*this, output);
+      if (status != SUCCESS) {
+        return status;
+      }
+    }
+    output.append("}");
   }
-  (void)output.append("}");
   return SUCCESS;
 }
 

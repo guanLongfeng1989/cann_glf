@@ -697,14 +697,18 @@ class CCastExpr final : public Expr {
 
 class InitListExpr final : public Expr {
  public:
-  static InitListExpr *Create(AstContext &ctx, const std::vector<Expr *> &elements);
-  explicit InitListExpr(ArrayRef<Expr *> elements) : Expr(), elements_(elements) {}
+  static InitListExpr *Create(AstContext &ctx, const std::vector<Expr *> &elements,
+                              bool compact = false);
+  explicit InitListExpr(ArrayRef<Expr *> elements, bool compact = false)
+      : Expr(), elements_(elements), compact_(compact) {}
   Status Accept(CodeEmitter &emitter, std::string &output) const override final;
 
   ArrayRef<Expr *> GetElements() const { return elements_; }
+  bool IsCompact() const { return compact_; }
 
  private:
   ArrayRef<Expr *> elements_;
+  bool compact_{false};
 };
 
 class DesignatedInitListExpr final : public Expr {

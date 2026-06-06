@@ -320,8 +320,9 @@ LambdaExpr *LambdaExpr::Create(AstContext &ctx, const std::vector<std::string> &
 
 Status LambdaExpr::Accept(CodeEmitter &emitter, std::string &output) const { return emitter.Emit(*this, output); }
 
-InitListExpr *InitListExpr::Create(AstContext &ctx, const std::vector<Expr *> &elements) {
-  return AllocateNode<InitListExpr>(ctx, CopyArray(ctx, elements));
+InitListExpr *InitListExpr::Create(AstContext &ctx, const std::vector<Expr *> &elements,
+                                   bool compact) {
+  return AllocateNode<InitListExpr>(ctx, CopyArray(ctx, elements), compact);
 }
 
 Status InitListExpr::Accept(CodeEmitter &emitter, std::string &output) const { return emitter.Emit(*this, output); }

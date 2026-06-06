@@ -256,7 +256,7 @@ std::vector<std::pair<std::string, Arg>>{
                  a.type == OP_ARG_CUSTOM_VALUE || a.type == OP_ARG_EVENT_ADDR) {
         fields.push_back({"data", ast_.InitListWithDesignators(
             std::vector<std::pair<std::string, Arg>>{
-                {"custom_value", static_cast<int64_t>(a.custom_value), true},
+                {"custom_value", static_cast<int64_t>(a.custom_value)},
             }, true)});
       } else if (a.type == OP_ARG_TILING) {
         Arg raw_data_arg(nullptr);
@@ -281,7 +281,7 @@ std::vector<std::pair<std::string, Arg>>{
 
       arg_entries.push_back(ast_.InitListWithDesignators(fields, true));
     }
-    return ast_.CCast("const OpArgInfo[]", ast_.InitList(arg_entries));
+    return ast_.CCast("const OpArgInfo[]", ast_.InitList(arg_entries, true));
   }
 
   TaskSemanticHeader header_;
