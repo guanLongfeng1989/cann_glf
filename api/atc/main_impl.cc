@@ -13,9 +13,15 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <unistd.h>
+#include <algorithm>
+#include <cctype>
 #include <cstdlib>
+#include <cstring>
+#include <fstream>
 #include <iostream>
 #include <limits>
+#include <set>
+#include <unordered_map>
 
 #include "graph_metadef/common/plugin/plugin_manager.h"
 #include "framework/common/util.h"
@@ -104,8 +110,21 @@ void SetRegOptionNameMap(json &option_name_map) {
   }
 }
 
-void SetOptionNameMap(std::map<std::string, std::string> &options) {
-  json option_name_map;
+std::map<std::string, std::string> BuildAtcGeOptionToCliNameMap() {
+  std::map<std::string, std::string> option_name_map;
+  option_name_map.emplace(ge::ir_option::INPUT_FORMAT, "--input_format");
+  option_name_map.emplace(ge::ir_option::INPUT_SHAPE, "--input_shape");
+  option_name_map.emplace(ge::INPUT_SHAPE, "--input_shape");
+  option_name_map.emplace(ge::INPUT_SHAPE_RANGE, "--input_shape_range");
+  option_name_map.emplace(ge::ir_option::OP_NAME_MAP, "--op_name_map");
+  option_name_map.emplace("target", "--target");
+  option_name_map.emplace("check_report", "--check_report");
+  option_name_map.emplace(ge::ir_option::IS_INPUT_ADJUST_HW_LAYOUT, "--is_input_adjust_hw_layout");
+  option_name_map.emplace(ge::ir_option::IS_OUTPUT_ADJUST_HW_LAYOUT, "--is_output_adjust_hw_layout");
+  option_name_map.emplace(ge::ir_option::ENABLE_SCOPE_FUSION_PASSES, "--enable_scope_fusion_passes");
+  option_name_map.emplace(ge::ir_option::DYNAMIC_BATCH_SIZE, "--dynamic_batch_size");
+  option_name_map.emplace(ge::ir_option::DYNAMIC_IMAGE_SIZE, "--dynamic_image_size");
+  option_name_map.emplace(ge::ir_option::DYNAMIC_DIMS, "--dynamic_dims");
   option_name_map.emplace(ge::OP_PRECISION_MODE, "--op_precision_mode");
   option_name_map.emplace(ge::PRECISION_MODE, "--precision_mode");
   option_name_map.emplace(ge::SOC_VERSION, "--soc_version");
@@ -120,6 +139,7 @@ void SetOptionNameMap(std::map<std::string, std::string> &options) {
   option_name_map.emplace(ge::OP_COMPILER_CACHE_MODE, "--op_compiler_cache_mode");
   option_name_map.emplace(ge::MDL_BANK_PATH_FLAG, "--mdl_bank_path");
   option_name_map.emplace(ge::OP_BANK_PATH_FLAG, "--op_bank_path");
+  option_name_map.emplace(ge::DISPLAY_MODEL_INFO, "--display_model_info");
   option_name_map.emplace(ge::TUNE_DEVICE_IDS, "--device_id");
   option_name_map.emplace(ge::MODIFY_MIXLIST, "--modify_mixlist");
   option_name_map.emplace(ge::ENABLE_SMALL_CHANNEL, "--enable_small_channel");
@@ -129,6 +149,8 @@ void SetOptionNameMap(std::map<std::string, std::string> &options) {
   option_name_map.emplace(ge::DETERMINISTIC, "--deterministic");
   option_name_map.emplace("ge.deterministicLevel", "--deterministic_level");
   option_name_map.emplace(ge::CUSTOMIZE_DTYPES, "--customize_dtypes");
+  option_name_map.emplace("keep_dtype", "--keep_dtype");
+  option_name_map.emplace("compress_weight_conf", "--compress_weight_conf");
   option_name_map.emplace(ge::FRAMEWORK_TYPE, "--framework");
   option_name_map.emplace(ge::CALIBRATION_CONF_FILE, "--cal_conf");
   option_name_map.emplace(ge::OUTPUT_NODE_NAME, "--out_nodes");
@@ -138,6 +160,7 @@ void SetOptionNameMap(std::map<std::string, std::string> &options) {
   option_name_map.emplace(ge::OUTPUT_DATATYPE, "--output_type");
   option_name_map.emplace(ge::INPUT_FP16_NODES, "--input_fp16_nodes");
   option_name_map.emplace(ge::OPTION_EXEC_DISABLE_REUSED_MEMORY, "--disable_reuse_memory");
+  option_name_map.emplace(ge::AUTO_TUNE_MODE, "--auto_tune_mode");
   option_name_map.emplace(ge::BUFFER_OPTIMIZE, "--buffer_optimize");
   option_name_map.emplace(ge::FUSION_SWITCH_FILE, "--fusion_switch_file");
   option_name_map.emplace(ge::COMPRESSION_OPTIMIZE_CONF, "--compression_optimize_conf");
@@ -147,17 +170,31 @@ void SetOptionNameMap(std::map<std::string, std::string> &options) {
   option_name_map.emplace(ge::ENABLE_SINGLE_STREAM, "--enable_single_stream");
   option_name_map.emplace(ge::AC_PARALLEL_ENABLE, "--ac_parallel_enable");
   option_name_map.emplace(ge::TILING_SCHEDULE_OPTIMIZE, "--tiling_schedule_optimize");
+  option_name_map.emplace("log", "--log");
+  option_name_map.emplace("dump_mode", "--dump_mode");
   option_name_map.emplace(ge::STATUS_CHECK, "--status_check");
   option_name_map.emplace(ge::SAVE_ORIGINAL_MODEL, "--save_original_model");
   option_name_map.emplace(ge::SHAPE_GENERALIZED_BUILD_MODE, "--shape_generalized_build_mode");
   option_name_map.emplace(ge::OPTION_HOST_ENV_OS, "--host_env_os");
   option_name_map.emplace(ge::OPTION_HOST_ENV_CPU, "--host_env_cpu");
   option_name_map.emplace(ge::QUANT_DUMPABLE, "--quant_dumpable");
+  option_name_map.emplace("ge.is_weight_clip", "--is_weight_clip");
+  option_name_map.emplace(ge::CLUSTER_CONFIG, "--cluster_config");
+  option_name_map.emplace(ge::HCCL_SUB_COMM_CONFIG, "--hccl_sub_comm_config");
   option_name_map.emplace(ge::OO_LEVEL, "--oo_level");
   option_name_map.emplace(ge::INPUT_HINT_SHAPE, "--input_hint_shape");
   option_name_map.emplace(ge::JIT_COMPILE, "--jit_compile");
   option_name_map.emplace(ge::OPTIMIZATION_SWITCH, "--optimization_switch");
   option_name_map.emplace(ge::OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "--static_model_ops_lower_limit");
+  return option_name_map;
+}
+
+void SetOptionNameMap(std::map<std::string, std::string> &options) {
+  json option_name_map;
+  const auto cli_name_map = BuildAtcGeOptionToCliNameMap();
+  for (const auto &option_name : cli_name_map) {
+    option_name_map.emplace(option_name.first, option_name.second);
+  }
   SetRegOptionNameMap(option_name_map);
   options.emplace(ge::OPTION_NAME_MAP, option_name_map.dump());
 }
@@ -270,6 +307,12 @@ DEFINE_string(optimization_switch, "",
 DEFINE_string(static_model_ops_lower_limit, "",
 "Optional; set the lower limit of static subgraph op count in dynamic shape partition. "
 "The value must be an integer greater than or equal to -1.");
+
+DEFINE_string(raw_ge_options, "",
+"Optional; raw GE options json file path. Only \"compile options\" will be parsed.");
+
+DEFINE_bool(raw_ge_options_ignore_unsupported, false,
+"Optional; ignore unsupported raw GE options. false(default): report error; true: ignore unsupported options.");
 
 DEFINE_string(soc_version, "", "The soc version.");
 DEFINE_int32(virtual_type, 0, "Optional; enable virtualization. 0(default): disable; 1: enable");
@@ -483,6 +526,278 @@ std::string ResolveUsageCommand(int32_t argc, char *argv[]) {
   return kAtcUsageCommand;
 }
 
+const char *const kRawCompileOptions = "compile options";
+const char *const kRawCompileOptionsGlobal = "global";
+const char *const kRawCompileOptionsSession = "session";
+const char *const kRawCompileOptionsGraph = "graph";
+const char *const kCliOptionPrefix = "--";
+
+std::set<std::string> &GetRawAppliedFlagNames() {
+  static std::set<std::string> raw_applied_flag_names;
+  return raw_applied_flag_names;
+}
+
+std::map<std::string, std::string> &GetRawAppliedFlagOptions() {
+  static std::map<std::string, std::string> raw_applied_flag_options;
+  return raw_applied_flag_options;
+}
+
+std::string StripCliOptionPrefix(const std::string &cli_name) {
+  if (cli_name.compare(0U, strlen(kCliOptionPrefix), kCliOptionPrefix) == 0) {
+    return cli_name.substr(strlen(kCliOptionPrefix));
+  }
+  return cli_name;
+}
+
+std::string GetRawOptionValue(const std::map<std::string, std::string> &options, const std::string &option_name) {
+  const auto iter = options.find(option_name);
+  if (iter == options.end()) {
+    return "";
+  }
+  return iter->second;
+}
+
+std::map<std::string, std::string> BuildRawGeOptionToCliNameMap() {
+  auto option_to_cli_name = BuildAtcGeOptionToCliNameMap();
+  const auto &visible_opt_table = OptionRegistry::GetInstance().GetVisibleOptions(OoEntryPoint::kAtc);
+  for (const auto &visible_opt : visible_opt_table) {
+    option_to_cli_name[visible_opt.second.name] = kCliOptionPrefix + visible_opt.first;
+  }
+  return option_to_cli_name;
+}
+
+bool IsCliOptionExplicitlySet(const std::string &ge_option, const std::map<std::string, std::string> &option_to_cli_name,
+                              const std::unordered_map<std::string, std::string> &user_options) {
+  const auto cli_name_iter = option_to_cli_name.find(ge_option);
+  if (cli_name_iter == option_to_cli_name.end()) {
+    return false;
+  }
+  return user_options.find(StripCliOptionPrefix(cli_name_iter->second)) != user_options.end();
+}
+
+std::string GetRawCliName(const std::string &ge_option, const std::map<std::string, std::string> &option_to_cli_name) {
+  const auto cli_name_iter = option_to_cli_name.find(ge_option);
+  if (cli_name_iter == option_to_cli_name.end()) {
+    return "";
+  }
+  return cli_name_iter->second;
+}
+
+Status ReadRawGeOptionsFile(const std::string &file_path, nlohmann::json &raw_json) {
+  std::ifstream raw_file(file_path);
+  if (!raw_file.is_open()) {
+    GELOGE(FAILED, "[Check][RawGeOptions]open raw_ge_options file failed. file: %s", file_path.c_str());
+    return FAILED;
+  }
+
+  raw_json = nlohmann::json::parse(raw_file, nullptr, false);
+  if (raw_json.is_discarded()) {
+    GELOGE(FAILED, "[Check][RawGeOptions]parse raw_ge_options json failed. file: %s", file_path.c_str());
+    return FAILED;
+  }
+  if (!raw_json.is_object()) {
+    GELOGE(FAILED, "[Check][RawGeOptions]raw_ge_options json must be an object. file: %s", file_path.c_str());
+    return FAILED;
+  }
+  return SUCCESS;
+}
+
+Status ParseRawCompileOptionLevel(const nlohmann::json &compile_options, const std::string &level,
+                                  std::map<std::string, std::string> &raw_options,
+                                  std::map<std::string, std::string> &raw_option_levels) {
+  const auto level_iter = compile_options.find(level);
+  if (level_iter == compile_options.end()) {
+    return SUCCESS;
+  }
+  if (!level_iter->is_object()) {
+    GELOGE(FAILED, "[Check][RawGeOptions]compile options level [%s] must be an object.", level.c_str());
+    return FAILED;
+  }
+
+  for (auto option_iter = level_iter->begin(); option_iter != level_iter->end(); ++option_iter) {
+    if (option_iter.key().empty()) {
+      GELOGE(FAILED, "[Check][RawGeOptions]option key in level [%s] must not be empty.", level.c_str());
+      return FAILED;
+    }
+    if (!option_iter.value().is_string()) {
+      GELOGE(FAILED, "[Check][RawGeOptions]option [%s] in level [%s] must be string.",
+             option_iter.key().c_str(), level.c_str());
+      return FAILED;
+    }
+    raw_options[option_iter.key()] = option_iter.value().get<std::string>();
+    raw_option_levels[option_iter.key()] = level;
+  }
+  return SUCCESS;
+}
+
+Status ParseRawCompileOptions(const nlohmann::json &raw_json, std::map<std::string, std::string> &raw_options,
+                              std::map<std::string, std::string> &raw_option_levels) {
+  const auto compile_options_iter = raw_json.find(kRawCompileOptions);
+  if ((compile_options_iter == raw_json.end()) || (!compile_options_iter->is_object())) {
+    GELOGE(FAILED, "[Check][RawGeOptions]raw_ge_options must contain object [compile options].");
+    return FAILED;
+  }
+
+  const std::set<std::string> supported_levels = {kRawCompileOptionsGlobal, kRawCompileOptionsSession,
+                                                  kRawCompileOptionsGraph};
+  for (auto level_iter = compile_options_iter->begin(); level_iter != compile_options_iter->end(); ++level_iter) {
+    if (supported_levels.find(level_iter.key()) == supported_levels.end()) {
+      GELOGE(FAILED, "[Check][RawGeOptions]unsupported compile options level [%s].", level_iter.key().c_str());
+      return FAILED;
+    }
+  }
+
+  // 根据优先级倒序解析option
+  GE_ASSERT_SUCCESS(ParseRawCompileOptionLevel(*compile_options_iter, kRawCompileOptionsGlobal, raw_options,
+                                               raw_option_levels),
+                    "[Parse][RawCompileOptionLevel]global failed.");
+  GE_ASSERT_SUCCESS(ParseRawCompileOptionLevel(*compile_options_iter, kRawCompileOptionsSession, raw_options,
+                                               raw_option_levels),
+                    "[Parse][RawCompileOptionLevel]session failed.");
+  GE_ASSERT_SUCCESS(ParseRawCompileOptionLevel(*compile_options_iter, kRawCompileOptionsGraph, raw_options,
+                                               raw_option_levels),
+                    "[Parse][RawCompileOptionLevel]graph failed.");
+  return SUCCESS;
+}
+
+Status CheckRawRegisteredOptimizationOptionValue(const std::string &option_name, const std::string &option_value) {
+  const auto &visible_opt_table = OptionRegistry::GetInstance().GetVisibleOptions(OoEntryPoint::kAtc);
+  for (const auto &visible_opt : visible_opt_table) {
+    if (visible_opt.second.name != option_name) {
+      continue;
+    }
+    if (visible_opt.second.checker == nullptr) {
+      return SUCCESS;
+    }
+    std::string reason = "Invalid optimization option value.";
+    if (visible_opt.second.checker(option_value, reason)) {
+      return SUCCESS;
+    }
+    GELOGE(PARAM_INVALID, "[Check][RawGeOptions]option [%s] value [%s] is invalid. %s",
+           option_name.c_str(), option_value.c_str(), reason.c_str());
+    return PARAM_INVALID;
+  }
+  return SUCCESS;
+}
+
+Status ValidateRawGeOptionByCliParser(const std::string &option_name, const std::string &option_value,
+                                      const std::string &cli_name) {
+  const std::string flag_name = StripCliOptionPrefix(cli_name);
+  const flgs::GfStatus ret = flgs::CheckFlagValue(flag_name, option_value);
+  if (ret == flgs::GF_FAILED) {
+    GELOGE(FAILED, "[Check][RawGeOptions]option [%s] value [%s] is invalid by cli option [%s].",
+           option_name.c_str(), option_value.c_str(), cli_name.c_str());
+    return FAILED;
+  }
+  return SUCCESS;
+}
+
+Status ValidateRawGeOptionValue(const std::string &option_name, const std::string &option_value,
+                                const std::string &cli_name) {
+  GE_ASSERT_SUCCESS(ValidateRawGeOptionByCliParser(option_name, option_value, cli_name),
+                    "[Check][RawGeOptionByCliParser]failed.");
+
+  if (option_name == OPTION_STATIC_MODEL_OPS_LOWER_LIMIT) {
+    GE_ASSERT_SUCCESS(CheckValidValueRange(cli_name, option_value, -1L,
+                                           std::numeric_limits<int64_t>::max()),
+                      "[Check][RawGeOptions]static_model_ops_lower_limit failed.");
+  }
+  GE_ASSERT_SUCCESS(CheckRawRegisteredOptimizationOptionValue(option_name, option_value),
+                    "[Check][RawGeOptions][OptimizationOption]failed.");
+  return SUCCESS;
+}
+
+Status ApplyRawGeOptionsToFlags(const std::map<std::string, std::string> &raw_options) {
+  const auto option_to_cli_name = BuildRawGeOptionToCliNameMap();
+  const auto &user_options = flgs::GetUserOptions();
+  for (const auto &raw_option : raw_options) {
+    if (IsCliOptionExplicitlySet(raw_option.first, option_to_cli_name, user_options)) {
+      continue;
+    }
+    const std::string cli_name = GetRawCliName(raw_option.first, option_to_cli_name);
+    if (cli_name.empty()) {
+      continue;
+    }
+    const std::string flag_name = StripCliOptionPrefix(cli_name);
+    if (flgs::SetFlagValue(flag_name, raw_option.second) != flgs::GF_SUCCESS) {
+      GELOGE(FAILED, "[Set][RawGeOptions]set raw option [%s] value [%s] to cli option [%s] failed.",
+             raw_option.first.c_str(), raw_option.second.c_str(), cli_name.c_str());
+      return FAILED;
+    }
+    (void)GetRawAppliedFlagNames().emplace(flag_name);
+    GetRawAppliedFlagOptions()[flag_name] = raw_option.second;
+    GELOGI("[Set][RawGeOptions]set cli option [%s] by raw option [%s].", cli_name.c_str(), raw_option.first.c_str());
+  }
+  return SUCCESS;
+}
+
+Status FilterAndValidateRawGeOptions(std::map<std::string, std::string> &raw_options,
+                                     std::map<std::string, std::string> &raw_option_levels) {
+  const auto option_to_cli_name = BuildRawGeOptionToCliNameMap();
+  for (auto option_iter = raw_options.begin(); option_iter != raw_options.end();) {
+    const auto support_iter = option_to_cli_name.find(option_iter->first);
+    if (support_iter == option_to_cli_name.end()) {
+      const auto level_iter = raw_option_levels.find(option_iter->first);
+      const std::string level = (level_iter == raw_option_levels.end()) ? "" : level_iter->second;
+      if (!FLAGS_raw_ge_options_ignore_unsupported) {
+        GELOGE(FAILED, "[Check][RawGeOptions]option [%s] in level [%s] is not supported by atc. value: %s",
+               option_iter->first.c_str(), level.c_str(), option_iter->second.c_str());
+        return FAILED;
+      }
+      GELOGW("[Check][RawGeOptions]ignore unsupported option [%s] in level [%s]. value: %s",
+             option_iter->first.c_str(), level.c_str(), option_iter->second.c_str());
+      (void)raw_option_levels.erase(option_iter->first);
+      option_iter = raw_options.erase(option_iter);
+      continue;
+    }
+
+    GE_ASSERT_SUCCESS(ValidateRawGeOptionValue(option_iter->first, option_iter->second, support_iter->second),
+                      "[Check][RawGeOptionValue]failed.");
+    ++option_iter;
+  }
+  return SUCCESS;
+}
+
+Status LoadRawGeOptions(std::map<std::string, std::string> &raw_options) {
+  if (FLAGS_raw_ge_options.empty()) {
+    return SUCCESS;
+  }
+  GE_CHK_BOOL_EXEC(CheckInputPathValid(FLAGS_raw_ge_options, "--raw_ge_options"), return FAILED,
+                   "[Check][RawGeOptions] file %s not found.", FLAGS_raw_ge_options.c_str());
+
+  nlohmann::json raw_json;
+  std::map<std::string, std::string> raw_option_levels;
+  // parser json
+  GE_ASSERT_SUCCESS(ReadRawGeOptionsFile(FLAGS_raw_ge_options, raw_json), "[Read][RawGeOptionsFile]failed.");
+  // 根据优先级倒序解析option
+  GE_ASSERT_SUCCESS(ParseRawCompileOptions(raw_json, raw_options, raw_option_levels),
+                    "[Parse][RawCompileOptions]failed.");
+  GE_ASSERT_SUCCESS(FilterAndValidateRawGeOptions(raw_options, raw_option_levels), "[Filter][RawGeOptions]failed.");
+  return SUCCESS;
+}
+
+void MergeRawGeOptions(const std::map<std::string, std::string> &raw_options,
+                       std::map<std::string, std::string> &options) {
+  const auto atc_option_to_cli_name = BuildAtcGeOptionToCliNameMap();
+  const auto option_to_cli_name = BuildRawGeOptionToCliNameMap();
+  const auto &user_options = flgs::GetUserOptions();
+  for (const auto &raw_option : raw_options) {
+    if (atc_option_to_cli_name.find(raw_option.first) != atc_option_to_cli_name.end()) {
+      GELOGI("[Merge][RawGeOptions]skip option [%s] because it is already applied through atc cli path.",
+             raw_option.first.c_str());
+      continue;
+    }
+    if (IsCliOptionExplicitlySet(raw_option.first, option_to_cli_name, user_options)) {
+      const auto cli_iter = option_to_cli_name.find(raw_option.first);
+      GELOGI("[Merge][RawGeOptions]skip option [%s] because cli option [%s] is explicitly set.",
+             raw_option.first.c_str(), cli_iter->second.c_str());
+      continue;
+    }
+    GELOGI("[Merge][RawGeOptions]set option [%s] by raw_ge_options.", raw_option.first.c_str());
+    options[raw_option.first] = raw_option.second;
+  }
+}
+
 class GFlagUtils {
  public:
   /**
@@ -519,6 +834,9 @@ class GFlagUtils {
         "                       5: convert ge dump txt file to JSON format;\n"
         "                       6: display model info;\n"
         "                       30: convert original graph to execute-om for nano(offline model)\n"
+        "  --raw_ge_options    Raw GE options json file path. Only \"compile options\" will be parsed.\n"
+        "  --raw_ge_options_ignore_unsupported    Ignore unsupported raw GE options. false(default): report error; "
+        "true: ignore unsupported options.\n"
         + oo_help_info[static_cast<size_t>(OoCategory::kGeneral)] +
         "\n[Input]\n"
         "  --model             Model file\n"
@@ -791,17 +1109,24 @@ class GFlagUtils {
     return true;
   }
 
-  static Status CheckOm2UserOptionsValid(std::unordered_map<std::string, std::string> &user_options) {
+  static Status CheckOm2OptionValid(const std::string &name, const std::string &value) {
+    GELOGI("start to check option[%s], value[%s]", name.c_str(), value.c_str());
+    if (kOm2UnsuppotedFlag.find(name) == kOm2UnsuppotedFlag.end()) {
+      return ge::SUCCESS;
+    }
+    REPORT_PREDEFINED_ERR_MSG(
+        "E10001", std::vector<const char *>({"parameter", "value", "reason"}),
+        std::vector<const char *>({name.c_str(), value.c_str(), "this option is not supported in om2 mode."}));
+    GELOGE(ge::PARAM_INVALID, "[Check][Option]option [%s] is not supported in om2 mode.", name.c_str());
+    return ge::PARAM_INVALID;
+  }
+
+  static Status CheckOm2UserOptionsValid(const std::unordered_map<std::string, std::string> &user_options) {
     for (const auto &opt : user_options) {
-      GELOGI("start to check option[%s], value[%s]", opt.first.c_str(), opt.second.c_str());
-      if (kOm2UnsuppotedFlag.find(opt.first) != kOm2UnsuppotedFlag.end()) {
-        REPORT_PREDEFINED_ERR_MSG(
-            "E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-            std::vector<const char *>({opt.first.c_str(), opt.second.c_str(),
-                                       "this option is not supported in om2 mode."}));
-        GELOGE(ge::PARAM_INVALID, "[Check][Option]option [%s] is not supported in om2 mode.", opt.first.c_str());
-        return ge::PARAM_INVALID;
-      }
+      GE_ASSERT_SUCCESS(CheckOm2OptionValid(opt.first, opt.second), "[Check][OM2][UserOption] failed!");
+    }
+    for (const auto &opt : GetRawAppliedFlagOptions()) {
+      GE_ASSERT_SUCCESS(CheckOm2OptionValid(opt.first, opt.second), "[Check][OM2][RawOption] failed!");
     }
     return ge::SUCCESS;
   }
@@ -1782,7 +2107,7 @@ static Status AppendOptimizationOptions(std::map<std::string, std::string> &opti
   return SUCCESS;
 }
 
-Status GenerateOmModel() {
+Status GenerateOmModel(const std::map<std::string, std::string> &raw_options) {
   if (!CheckInputFormat()) {
     GELOGE(FAILED, "[Check][InputFormat]failed.");
     return FAILED;
@@ -1933,6 +2258,7 @@ Status GenerateOmModel() {
     options.insert(std::pair<std::string, std::string>(ge::OPTION_STATIC_MODEL_OPS_LOWER_LIMIT,
                                                        FLAGS_static_model_ops_lower_limit));
   }
+  MergeRawGeOptions(raw_options, options);
 
   GE_ASSERT_SUCCESS(AppendOptimizationOptions(options), "Add optimization option failed");
 
@@ -2153,7 +2479,8 @@ Status CheckRet(Status ret) {
 
 Status UpdateCheckReportPath() {
   std::string ascend_work_path;
-  if (flgs::GetUserOptions().find("check_report") == flgs::GetUserOptions().end()) {
+  if ((flgs::GetUserOptions().find("check_report") == flgs::GetUserOptions().end()) &&
+      (GetRawAppliedFlagNames().find("check_report") == GetRawAppliedFlagNames().end())) {
     GE_ASSERT_SUCCESS(GetAscendWorkPath(ascend_work_path));
     if (!ascend_work_path.empty()) {
       FLAGS_check_report = ascend_work_path + "/" + FLAGS_check_report;
@@ -2173,6 +2500,12 @@ int32_t main_impl(int32_t argc, char* argv[]) {
     return 0;
   }
   if ((flag != flgs::GF_SUCCESS) || (init() != 0)) {
+    return static_cast<int32_t>(CheckRet(-1));
+  }
+  std::map<std::string, std::string> raw_options;
+  GetRawAppliedFlagNames().clear();
+  GetRawAppliedFlagOptions().clear();
+  if ((LoadRawGeOptions(raw_options) != SUCCESS) || (ApplyRawGeOptionsToFlags(raw_options) != SUCCESS)) {
     return static_cast<int32_t>(CheckRet(-1));
   }
   do {
@@ -2208,7 +2541,7 @@ int32_t main_impl(int32_t argc, char* argv[]) {
         FLAGS_mode == (static_cast<int32_t>(RunMode::ONLY_PRE_CHECK)) ||
         FLAGS_mode == (static_cast<int32_t>(RunMode::GEN_EXE_OM_FOR_NANO)) ||
         FLAGS_mode == (static_cast<int32_t>(RunMode::GEN_OM2_MODEL))) {
-      GE_IF_BOOL_EXEC(GenerateOmModel() != SUCCESS, ret = FAILED;
+      GE_IF_BOOL_EXEC(GenerateOmModel(raw_options) != SUCCESS, ret = FAILED;
           break);
     } else if (FLAGS_mode == static_cast<int32_t>(RunMode::MODEL_TO_JSON)) {  // Mode 1, transfer model to JSON
       GE_CHK_BOOL_EXEC(ConvertModelToJson() == SUCCESS, ret = FAILED;
