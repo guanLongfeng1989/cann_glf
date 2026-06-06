@@ -51,6 +51,7 @@
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "ge_runtime_stub/include/common/env_path.h"
 #include "graph/debug/ge_attr_define.h"
+#include "graph/build/input_h2d_overlap_test_utils.h"
 
 using namespace std;
 
@@ -7416,6 +7417,940 @@ TEST_F(UtestDavinciModel, NoNeedToCopyInputOutputWithemptyData) {
             SUCCESS);
   davinci_model.is_async_mode_ = true;
   EXPECT_EQ(davinci_model.CopyOutputData(data, tensor), SUCCESS);
+}
+
+namespace {
+constexpr uint32_t kOverlapPlanVersion = 1U;
+constexpr uint32_t kOverlapInputIndex = 0U;
+constexpr uint32_t kOverlapAllocationId = 0U;
+constexpr uint32_t kOverlapAllocationOffset = 16U;
+constexpr uint32_t kOverlapInputSize = 32U;
+constexpr uint32_t kOverlapWaitStreamId = 0U;
+constexpr uint32_t kOverlapCopyStreamId = 1U;
+constexpr uint32_t kOverlapEventId = 0U;
+constexpr uint32_t kOverlapWaitTaskId = 0U;
+
+struct InputH2DOverlapMemcpyCall {
+  void *dst = nullptr;
+  const void *src = nullptr;
+  size_t dst_size = 0U;
+  size_t src_size = 0U;
+  aclrtMemcpyKind kind = ACL_MEMCPY_DEVICE_TO_DEVICE;
+  aclrtStream stream = nullptr;
+};
+
+struct InputH2DOverlapRecordEventCall {
+  aclrtEvent event = nullptr;
+  aclrtStream stream = nullptr;
+};
+
+struct InputH2DOverlapExecuteCallLog {
+  std::vector<std::string> calls;
+  std::vector<InputH2DOverlapMemcpyCall> memcpy_calls;
+  std::vector<InputH2DOverlapRecordEventCall> record_event_calls;
+  std::vector<aclrtStream> synchronize_streams;
+  std::vector<InputH2DOverlapRecordEventCall> reset_event_calls;
+  aclError memcpy_ret = ACL_SUCCESS;
+  aclError record_ret = ACL_SUCCESS;
+  aclError synchronize_ret = ACL_SUCCESS;
+  aclError reset_ret = ACL_SUCCESS;
+  aclrtStream model_execute_stream = nullptr;
+};
+
+class InputH2DOverlapAclRuntimeStub : public ge::AclRuntimeStub {
+ public:
+  explicit InputH2DOverlapAclRuntimeStub(InputH2DOverlapExecuteCallLog &call_log) : call_log_(call_log) {}
+
+  aclError aclrtMemcpy(void *dst, size_t dest_max, const void *src, size_t count,
+                       aclrtMemcpyKind kind) override {
+    call_log_.calls.emplace_back("h2d");
+    call_log_.memcpy_calls.push_back({dst, src, dest_max, count, kind, nullptr});
+    if ((call_log_.memcpy_ret == ACL_SUCCESS) && (dst != nullptr) && (src != nullptr)) {
+      (void)memcpy_s(dst, dest_max, src, count);
+    }
+    return call_log_.memcpy_ret;
+  }
+
+  aclError aclrtMemcpyAsync(void *dst, size_t dest_max, const void *src, size_t src_count,
+                            aclrtMemcpyKind kind, aclrtStream stream) override {
+    call_log_.calls.emplace_back("h2d");
+    call_log_.memcpy_calls.push_back({dst, src, dest_max, src_count, kind, stream});
+    if ((call_log_.memcpy_ret == ACL_SUCCESS) && (dst != nullptr) && (src != nullptr)) {
+      (void)memcpy_s(dst, dest_max, src, src_count);
+    }
+    return call_log_.memcpy_ret;
+  }
+
+  aclError aclrtRecordEvent(aclrtEvent event, aclrtStream stream) override {
+    call_log_.calls.emplace_back("record");
+    call_log_.record_event_calls.push_back({event, stream});
+    return call_log_.record_ret;
+  }
+
+  aclError aclrtSynchronizeStream(aclrtStream stream) override {
+    call_log_.calls.emplace_back("sync");
+    call_log_.synchronize_streams.push_back(stream);
+    return call_log_.synchronize_ret;
+  }
+
+  aclError aclrtResetEvent(aclrtEvent event, aclrtStream stream) override {
+    call_log_.calls.emplace_back("reset");
+    call_log_.reset_event_calls.push_back({event, stream});
+    return call_log_.reset_ret;
+  }
+
+  aclError aclmdlRIExecuteAsync(aclmdlRI model, aclrtStream stream) override {
+    (void)model;
+    call_log_.calls.emplace_back("execute");
+    call_log_.model_execute_stream = stream;
+    return ACL_SUCCESS;
+  }
+
+ private:
+  InputH2DOverlapExecuteCallLog &call_log_;
+};
+
+class InputH2DOverlapRuntimeStub : public ge::RuntimeStub {
+ public:
+  explicit InputH2DOverlapRuntimeStub(InputH2DOverlapExecuteCallLog &call_log) : call_log_(call_log) {}
+
+  rtError_t rtModelExecute(rtModel_t model, rtStream_t stream, uint32_t flag) override {
+    (void)model;
+    (void)flag;
+    call_log_.calls.emplace_back("execute");
+    call_log_.model_execute_stream = stream;
+    return RT_ERROR_NONE;
+  }
+
+ private:
+  InputH2DOverlapExecuteCallLog &call_log_;
+};
+
+void PrepareInputH2DOverlapModel(DavinciModel &model) {
+  model.runtime_param_.stream_num = 2U;
+  model.runtime_param_.event_num = 1U;
+  model.stream_to_first_task_id_.clear();
+  model.stream_to_first_task_id_.emplace(kOverlapWaitStreamId, kOverlapWaitTaskId);
+
+  MemAllocation allocation = {};
+  allocation.id = kOverlapAllocationId;
+  allocation.data_size = 128U;
+  allocation.tensor_size = kOverlapInputSize;
+  allocation.type = MemAllocation::INPUT;
+  model.logical_mem_allocations_.clear();
+  model.logical_mem_allocations_.emplace_back(allocation);
+
+  MemAllocationSlice copy_info = {};
+  copy_info.id = kOverlapAllocationId;
+  copy_info.offset = kOverlapAllocationOffset;
+  copy_info.data_size = kOverlapInputSize;
+  model.input_indexes_to_copy_info_.clear();
+  model.input_indexes_to_copy_info_.emplace(kOverlapInputIndex, copy_info);
+}
+
+void AddInputH2DOverlapWaitTask(domi::ModelTaskDef &model_task_def, const uint32_t stream_id,
+                                const uint32_t event_id) {
+  domi::TaskDef *task_def = model_task_def.add_task();
+  task_def->set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_EVENT_WAIT));
+  task_def->set_stream_id(stream_id);
+  task_def->set_event_id(event_id);
+}
+
+InputH2DOverlapFinalPlanDraft MakeValidInputH2DOverlapPlan() {
+  InputH2DOverlapFinalPlanDraft plan;
+  plan.version = kOverlapPlanVersion;
+  plan.copy_stream_id = kOverlapCopyStreamId;
+  InputH2DOverlapFinalCopyGroupDraft group;
+  InputH2DOverlapCopyItemDraft input;
+  input.input_index = kOverlapInputIndex;
+  input.allocation_id = kOverlapAllocationId;
+  input.allocation_offset = kOverlapAllocationOffset;
+  input.size = kOverlapInputSize;
+  group.inputs.emplace_back(input);
+  InputH2DOverlapFinalWaitPointDraft wait_point;
+  wait_point.stream_id = kOverlapWaitStreamId;
+  wait_point.event_id = kOverlapEventId;
+  wait_point.wait_task_id = kOverlapWaitTaskId;
+  group.wait_points.emplace_back(wait_point);
+  plan.groups.emplace_back(group);
+  return plan;
+}
+
+InputH2DOverlapFinalPlanDraft MakeRefreshableInputH2DOverlapPlan() {
+  auto plan = MakeValidInputH2DOverlapPlan();
+  plan.groups[0].inputs[0].allocation_id = UINT32_MAX;
+  plan.groups[0].inputs[0].allocation_offset = 0U;
+  return plan;
+}
+
+Status SetInputH2DOverlapPlanAttr(DavinciModel &model, const InputH2DOverlapFinalPlanDraft &plan) {
+  Buffer plan_bytes;
+  GE_CHK_STATUS_RET(SerializeInputH2DOverlapFinalPlanDraft(plan, plan_bytes),
+                    "[Serialize][InputH2DOverlapPlan] failed.");
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  GE_CHECK_NOTNULL(ge_model);
+  if (!AttrUtils::SetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, std::move(plan_bytes))) {
+    return FAILED;
+  }
+  model.Assign(ge_model);
+  return SUCCESS;
+}
+
+Status SetRawInputH2DOverlapPlanAttr(DavinciModel &model, Buffer &&plan_bytes) {
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  GE_CHECK_NOTNULL(ge_model);
+  if (!AttrUtils::SetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, std::move(plan_bytes))) {
+    return FAILED;
+  }
+  model.Assign(ge_model);
+  return SUCCESS;
+}
+
+void FillValidInputH2DOverlapTaskDef(domi::ModelTaskDef &model_task_def) {
+  AddInputH2DOverlapWaitTask(model_task_def, kOverlapWaitStreamId, kOverlapEventId);
+}
+
+Status PrepareExecutableInputH2DOverlapModel(DavinciModel &model, std::vector<uint8_t> &device_memory,
+                                             const aclrtStream compute_stream, const aclrtStream copy_stream,
+                                             const aclrtEvent ready_event) {
+  PrepareInputH2DOverlapModel(model);
+  const Status ret = model.args_manager_.AllocKernelLaunchArgsHostMem(model.logical_mem_allocations_.size());
+  if (ret != SUCCESS) {
+    return ret;
+  }
+  model.allocation_ids_to_active_base_addr_ = model.args_manager_.GetActivateMemBaseAddrs();
+  if (model.allocation_ids_to_active_base_addr_ == nullptr) {
+    return FAILED;
+  }
+
+  model.allocation_ids_to_active_base_addr_[kOverlapAllocationId] = PtrToValue(device_memory.data());
+  model.input_index_to_allocation_ids_.emplace_back(kOverlapAllocationId);
+  model.stream_list_ = {compute_stream, copy_stream};
+  model.event_list_ = {ready_event};
+  model.task_list_.push_back(nullptr);
+
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  GE_CHK_STATUS_RET(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()),
+                    "[Set][InputH2DOverlapPlanAttr] failed.");
+  return model.InitInputH2DOverlapPlan(model_task_def);
+}
+
+Status PrepareExecutableRefreshableInputH2DOverlapModel(DavinciModel &model, std::vector<uint8_t> &device_memory,
+                                                        const aclrtStream compute_stream,
+                                                        const aclrtStream copy_stream,
+                                                        const aclrtEvent ready_event) {
+  PrepareInputH2DOverlapModel(model);
+  model.input_indexes_to_copy_info_.clear();
+  model.logical_mem_allocations_[kOverlapAllocationId].logical_addr = PtrToValue(device_memory.data());
+  model.refreshable_input_index_and_allocation_ids_.emplace_back(kOverlapInputIndex, kOverlapAllocationId);
+  const Status ret = model.args_manager_.AllocKernelLaunchArgsHostMem(model.logical_mem_allocations_.size());
+  if (ret != SUCCESS) {
+    return ret;
+  }
+  model.allocation_ids_to_active_base_addr_ = model.args_manager_.GetActivateMemBaseAddrs();
+  if (model.allocation_ids_to_active_base_addr_ == nullptr) {
+    return FAILED;
+  }
+
+  model.allocation_ids_to_active_base_addr_[kOverlapAllocationId] = PtrToValue(device_memory.data());
+  model.input_index_to_allocation_ids_.emplace_back(kOverlapAllocationId);
+  model.stream_list_ = {compute_stream, copy_stream};
+  model.event_list_ = {ready_event};
+  model.task_list_.push_back(nullptr);
+
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  GE_CHK_STATUS_RET(SetInputH2DOverlapPlanAttr(model, MakeRefreshableInputH2DOverlapPlan()),
+                    "[Set][InputH2DOverlapPlanAttr] failed.");
+  return model.InitInputH2DOverlapPlan(model_task_def);
+}
+
+Status PrepareExecutableInputH2DOverlapNoPlanModel(DavinciModel &model, std::vector<uint8_t> &device_memory) {
+  PrepareInputH2DOverlapModel(model);
+  const Status ret = model.args_manager_.AllocKernelLaunchArgsHostMem(model.logical_mem_allocations_.size());
+  if (ret != SUCCESS) {
+    return ret;
+  }
+  model.allocation_ids_to_active_base_addr_ = model.args_manager_.GetActivateMemBaseAddrs();
+  if (model.allocation_ids_to_active_base_addr_ == nullptr) {
+    return FAILED;
+  }
+
+  model.allocation_ids_to_active_base_addr_[kOverlapAllocationId] = PtrToValue(device_memory.data());
+  model.input_index_to_allocation_ids_.emplace_back(kOverlapAllocationId);
+  model.task_list_.push_back(nullptr);
+
+  domi::ModelTaskDef model_task_def;
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  GE_CHECK_NOTNULL(ge_model);
+  model.Assign(ge_model);
+  return model.InitInputH2DOverlapPlan(model_task_def);
+}
+}  // namespace
+
+TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_ValidPlanSuccess) {
+  DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
+
+  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
+  EXPECT_TRUE(model.IsInputH2DOverlapPlanEnabled());
+  EXPECT_EQ(model.GetInputH2DOverlapCopyStreamId(), kOverlapCopyStreamId);
+  EXPECT_EQ(model.GetInputH2DOverlapInputIndexCount(), 1U);
+  EXPECT_TRUE(model.HasInputH2DOverlapInputIndex(kOverlapInputIndex));
+  EXPECT_EQ(model.GetInputH2DOverlapEventIdCount(), 1U);
+  EXPECT_TRUE(model.HasInputH2DOverlapEventId(kOverlapEventId));
+  ASSERT_EQ(model.GetInputH2DOverlapGroupCount(), 1U);
+  ASSERT_EQ(model.GetInputH2DOverlapGroupInputCount(0U), 1U);
+  EXPECT_EQ(model.GetInputH2DOverlapGroupInputIndex(0U, 0U), kOverlapInputIndex);
+  ASSERT_EQ(model.GetInputH2DOverlapGroupWaitPointCount(0U), 1U);
+  EXPECT_EQ(model.GetInputH2DOverlapGroupWaitTaskId(0U, 0U), kOverlapWaitTaskId);
+}
+
+TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_MissingAttrNoop) {
+  DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  domi::ModelTaskDef model_task_def;
+  GeModelPtr ge_model = MakeShared<GeModel>();
+  ASSERT_NE(ge_model, nullptr);
+  model.Assign(ge_model);
+
+  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
+  EXPECT_FALSE(model.IsInputH2DOverlapPlanEnabled());
+}
+
+TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectMalformedPlanAttr) {
+  DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  Buffer malformed_plan(sizeof(uint32_t));
+  ASSERT_EQ(SetRawInputH2DOverlapPlanAttr(model, std::move(malformed_plan)), SUCCESS);
+
+  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
+}
+
+TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectUnsupportedPlanVersion) {
+  DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  auto plan = MakeValidInputH2DOverlapPlan();
+  plan.version = kOverlapPlanVersion + 1U;
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, plan), SUCCESS);
+
+  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
+}
+
+TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectCopyStreamWithTask) {
+  DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  model.stream_to_first_task_id_.emplace(kOverlapCopyStreamId, kOverlapWaitTaskId);
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
+
+  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
+}
+
+TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectConcretePlanWithoutCopyInfo) {
+  DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  model.input_indexes_to_copy_info_.clear();
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
+
+  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
+}
+
+TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_ResolveRefreshableInput) {
+  DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  model.input_indexes_to_copy_info_.clear();
+  model.input_index_to_allocation_ids_.emplace_back(kOverlapAllocationId);
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeRefreshableInputH2DOverlapPlan()), SUCCESS);
+
+  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
+  EXPECT_TRUE(model.IsInputH2DOverlapPlanEnabled());
+  EXPECT_EQ(model.GetInputH2DOverlapInputIndexCount(), 1U);
+  EXPECT_TRUE(model.HasInputH2DOverlapInputIndex(kOverlapInputIndex));
+}
+
+TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectUnresolvedInput) {
+  DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  model.input_indexes_to_copy_info_.clear();
+  model.input_index_to_allocation_ids_.clear();
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeRefreshableInputH2DOverlapPlan()), SUCCESS);
+
+  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
+}
+
+TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectWaitTaskMismatch) {
+  DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  model_task_def.mutable_task(kOverlapWaitTaskId)->set_event_id(kOverlapEventId + 1U);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
+
+  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
+}
+
+TEST_F(UtestDavinciModel, CopyInputForNoZeroCopy_SkipInputH2DOverlapPlannedInput) {
+  DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
+  ASSERT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
+
+  MemAllocationSlice copy_info = {};
+  copy_info.id = kOverlapAllocationId;
+  copy_info.offset = kOverlapAllocationOffset;
+  copy_info.data_size = kOverlapInputSize;
+  std::map<uint32_t, MemAllocationSlice> copy_infos;
+  copy_infos.emplace(kOverlapInputIndex, copy_info);
+
+  std::vector<DataBuffer> input_blobs = {DataBuffer()};
+  std::vector<GeTensor> input_tensors;
+  EXPECT_EQ(model.CopyInputForNoZeroCopy(input_blobs, copy_infos, input_tensors), SUCCESS);
+}
+
+TEST_F(UtestDavinciModel, CopyInputData_SkipInputH2DOverlapPlannedInput) {
+  InputH2DOverlapExecuteCallLog call_log;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> host_input(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
+  const aclrtEvent ready_event = reinterpret_cast<aclrtEvent>(0x30);
+  ASSERT_EQ(PrepareExecutableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream, ready_event),
+            SUCCESS);
+  model.input_data_info_.emplace(kOverlapInputIndex, ZeroCopyOffset());
+
+  InputData input_data;
+  input_data.blobs.emplace_back(host_input.data(), kOverlapInputSize, false, kPlacementHost);
+  EXPECT_EQ(model.CopyInputData(input_data), SUCCESS);
+  EXPECT_TRUE(call_log.memcpy_calls.empty());
+
+  model.stream_list_.clear();
+  model.event_list_.clear();
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+}
+
+TEST_F(UtestDavinciModel, CopyInputDataWithMergeH2D_InputH2DOverlapUsesPerInputCopyPath) {
+  InputH2DOverlapExecuteCallLog call_log;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> host_input0(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> host_input1(kOverlapInputSize, 0xA5);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
+  const aclrtEvent ready_event = reinterpret_cast<aclrtEvent>(0x30);
+  ASSERT_EQ(PrepareExecutableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream, ready_event),
+            SUCCESS);
+
+  ZeroCopyOffset planned_input = {};
+  planned_input.basic_addr_ = device_memory.data();
+  planned_input.data_size_ = kOverlapInputSize;
+  ZeroCopyOffset unplanned_input = {};
+  unplanned_input.basic_addr_ = device_memory.data() + kOverlapInputSize;
+  unplanned_input.data_size_ = kOverlapInputSize;
+  model.input_data_info_[kOverlapInputIndex] = planned_input;
+  model.input_data_info_[1U] = unplanned_input;
+
+  std::vector<uint8_t> merge_buffer(kOverlapInputSize * 2U, 0U);
+  model.input_merge_copy_mem_base_.reset(merge_buffer.data(), [](uint8_t *) {});
+  model.input_merge_copy_mem_size_ = merge_buffer.size();
+  model.fisrt_input_index_of_merge_copy_ = kOverlapInputIndex;
+  model.input_index_to_merge_copy_offset_[kOverlapInputIndex] = 0U;
+  model.input_index_to_merge_copy_offset_[1U] = kOverlapInputSize;
+
+  InputData input_data;
+  input_data.blobs.emplace_back(host_input0.data(), kOverlapInputSize, false, kPlacementHost);
+  input_data.blobs.emplace_back(host_input1.data(), kOverlapInputSize, false, kPlacementHost);
+  EXPECT_EQ(model.CopyInputDataWithMergeH2D(input_data), SUCCESS);
+  ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
+  const auto &memcpy_call = call_log.memcpy_calls.front();
+  EXPECT_EQ(memcpy_call.dst, device_memory.data() + kOverlapInputSize);
+  EXPECT_EQ(memcpy_call.src, host_input1.data());
+  EXPECT_EQ(memcpy_call.kind, ACL_MEMCPY_HOST_TO_DEVICE);
+
+  model.input_merge_copy_mem_base_.reset();
+  model.stream_list_.clear();
+  model.event_list_.clear();
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+}
+
+TEST_F(UtestDavinciModel, LaunchPlannedInputH2D_RejectInvalidHostInputBeforeCopy) {
+  DavinciModel model(0, nullptr);
+  PrepareInputH2DOverlapModel(model);
+  domi::ModelTaskDef model_task_def;
+  FillValidInputH2DOverlapTaskDef(model_task_def);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
+  ASSERT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
+  model.stream_list_ = {reinterpret_cast<aclrtStream>(0x1), reinterpret_cast<aclrtStream>(0x2)};
+
+  InputData input_data;
+  DataBuffer input_blob;
+  input_blob.data = nullptr;
+  input_blob.length = kOverlapInputSize;
+  input_blob.placement = kPlacementHost;
+  input_data.blobs.emplace_back(input_blob);
+
+  std::vector<GeTensor> input_tensors;
+  EXPECT_EQ(model.LaunchPlannedInputH2D(input_data, input_tensors), PARAM_INVALID);
+  model.stream_list_.clear();
+}
+
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapFeaturePlanLaunchesCopyBeforeModelExecute) {
+  InputH2DOverlapExecuteCallLog call_log;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+  ge::RuntimeStub::SetInstance(rt_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> host_input(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
+  const aclrtEvent ready_event = reinterpret_cast<aclrtEvent>(0x30);
+  ASSERT_EQ(PrepareExecutableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream, ready_event),
+            SUCCESS);
+
+  InputData input_data;
+  input_data.blobs.emplace_back(host_input.data(), kOverlapInputSize, false, kPlacementHost);
+  OutputData output_data;
+  std::vector<GeTensor> input_tensors;
+  std::vector<GeTensor> output_tensors;
+  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
+
+  const std::vector<std::string> expected_calls = {"h2d", "record", "execute"};
+  EXPECT_EQ(call_log.calls, expected_calls);
+  ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
+  const auto &memcpy_call = call_log.memcpy_calls[0];
+  EXPECT_EQ(memcpy_call.dst, static_cast<void *>(device_memory.data() + kOverlapAllocationOffset));
+  EXPECT_EQ(memcpy_call.src, static_cast<const void *>(host_input.data()));
+  EXPECT_EQ(memcpy_call.dst_size, static_cast<size_t>(kOverlapInputSize));
+  EXPECT_EQ(memcpy_call.src_size, static_cast<size_t>(kOverlapInputSize));
+  EXPECT_EQ(memcpy_call.kind, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE);
+  EXPECT_EQ(memcpy_call.stream, copy_stream);
+  EXPECT_EQ(memcmp(device_memory.data() + kOverlapAllocationOffset, host_input.data(), kOverlapInputSize), 0);
+
+  ASSERT_EQ(call_log.record_event_calls.size(), 1U);
+  EXPECT_EQ(call_log.record_event_calls[0].event, ready_event);
+  EXPECT_EQ(call_log.record_event_calls[0].stream, copy_stream);
+  EXPECT_EQ(call_log.model_execute_stream, compute_stream);
+
+  model.stream_list_.clear();
+  model.event_list_.clear();
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+  ge::RuntimeStub::Reset();
+}
+
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapFeaturePlanSyncModeUsesAsyncCopyStream) {
+  InputH2DOverlapExecuteCallLog call_log;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+  ge::RuntimeStub::SetInstance(rt_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> host_input(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
+  const aclrtEvent ready_event = reinterpret_cast<aclrtEvent>(0x30);
+  ASSERT_EQ(PrepareExecutableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream, ready_event),
+            SUCCESS);
+
+  InputData input_data;
+  input_data.blobs.emplace_back(host_input.data(), kOverlapInputSize, false, kPlacementHost);
+  OutputData output_data;
+  std::vector<GeTensor> input_tensors;
+  std::vector<GeTensor> output_tensors;
+  EXPECT_EQ(model.NnExecute(compute_stream, false, input_data, output_data, input_tensors, output_tensors), SUCCESS);
+
+  const std::vector<std::string> expected_calls = {"h2d", "record", "execute"};
+  EXPECT_EQ(call_log.calls, expected_calls);
+  ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
+  const auto &memcpy_call = call_log.memcpy_calls[0];
+  EXPECT_EQ(memcpy_call.dst, static_cast<void *>(device_memory.data() + kOverlapAllocationOffset));
+  EXPECT_EQ(memcpy_call.src, static_cast<const void *>(host_input.data()));
+  EXPECT_EQ(memcpy_call.dst_size, static_cast<size_t>(kOverlapInputSize));
+  EXPECT_EQ(memcpy_call.src_size, static_cast<size_t>(kOverlapInputSize));
+  EXPECT_EQ(memcpy_call.kind, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE);
+  EXPECT_EQ(memcpy_call.stream, copy_stream);
+  EXPECT_EQ(memcmp(device_memory.data() + kOverlapAllocationOffset, host_input.data(), kOverlapInputSize), 0);
+
+  ASSERT_EQ(call_log.record_event_calls.size(), 1U);
+  EXPECT_EQ(call_log.record_event_calls[0].event, ready_event);
+  EXPECT_EQ(call_log.record_event_calls[0].stream, copy_stream);
+  EXPECT_EQ(call_log.model_execute_stream, compute_stream);
+
+  model.stream_list_.clear();
+  model.event_list_.clear();
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+  ge::RuntimeStub::Reset();
+}
+
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRefreshableHostInputCopiesOnCopyStream) {
+  InputH2DOverlapExecuteCallLog call_log;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+  ge::RuntimeStub::SetInstance(rt_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> host_input(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
+  const aclrtEvent ready_event = reinterpret_cast<aclrtEvent>(0x30);
+  ASSERT_EQ(PrepareExecutableRefreshableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream,
+                                                             ready_event), SUCCESS);
+
+  InputData input_data;
+  input_data.blobs.emplace_back(host_input.data(), kOverlapInputSize, false, kPlacementHost);
+  OutputData output_data;
+  std::vector<GeTensor> input_tensors;
+  std::vector<GeTensor> output_tensors;
+  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
+
+  const std::vector<std::string> expected_calls = {"h2d", "record", "execute"};
+  EXPECT_EQ(call_log.calls, expected_calls);
+  ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
+  const auto &memcpy_call = call_log.memcpy_calls[0];
+  EXPECT_EQ(memcpy_call.dst, static_cast<void *>(device_memory.data()));
+  EXPECT_EQ(memcpy_call.src, static_cast<const void *>(host_input.data()));
+  EXPECT_EQ(memcpy_call.dst_size, static_cast<size_t>(kOverlapInputSize));
+  EXPECT_EQ(memcpy_call.src_size, static_cast<size_t>(kOverlapInputSize));
+  EXPECT_EQ(memcpy_call.kind, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE);
+  EXPECT_EQ(memcpy_call.stream, copy_stream);
+  EXPECT_EQ(memcmp(device_memory.data(), host_input.data(), kOverlapInputSize), 0);
+  ASSERT_EQ(call_log.record_event_calls.size(), 1U);
+  EXPECT_EQ(call_log.record_event_calls[0].event, ready_event);
+  EXPECT_EQ(call_log.record_event_calls[0].stream, copy_stream);
+  EXPECT_EQ(call_log.model_execute_stream, compute_stream);
+
+  model.stream_list_.clear();
+  model.event_list_.clear();
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+  ge::RuntimeStub::Reset();
+}
+
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRefreshableDeviceInputRecordsWithoutCopy) {
+  InputH2DOverlapExecuteCallLog call_log;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+  ge::RuntimeStub::SetInstance(rt_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> device_input(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
+  const aclrtEvent ready_event = reinterpret_cast<aclrtEvent>(0x30);
+  ASSERT_EQ(PrepareExecutableRefreshableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream,
+                                                             ready_event), SUCCESS);
+
+  InputData input_data;
+  input_data.blobs.emplace_back(device_input.data(), kOverlapInputSize, false, kPlacementDevice);
+  OutputData output_data;
+  std::vector<GeTensor> input_tensors;
+  std::vector<GeTensor> output_tensors;
+  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
+
+  const std::vector<std::string> expected_calls = {"record", "execute"};
+  EXPECT_EQ(call_log.calls, expected_calls);
+  EXPECT_TRUE(call_log.memcpy_calls.empty());
+  ASSERT_EQ(call_log.record_event_calls.size(), 1U);
+  EXPECT_EQ(call_log.record_event_calls[0].event, ready_event);
+  EXPECT_EQ(call_log.record_event_calls[0].stream, copy_stream);
+  EXPECT_EQ(call_log.model_execute_stream, compute_stream);
+
+  model.stream_list_.clear();
+  model.event_list_.clear();
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+  ge::RuntimeStub::Reset();
+}
+
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRefreshableRejectInvalidPlacement) {
+  InputH2DOverlapExecuteCallLog call_log;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+  ge::RuntimeStub::SetInstance(rt_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> input(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
+  const aclrtEvent ready_event = reinterpret_cast<aclrtEvent>(0x30);
+  ASSERT_EQ(PrepareExecutableRefreshableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream,
+                                                             ready_event), SUCCESS);
+
+  InputData input_data;
+  input_data.blobs.emplace_back(input.data(), kOverlapInputSize, false,
+                                static_cast<uint32_t>(Placement::kPlacementEnd));
+  OutputData output_data;
+  std::vector<GeTensor> input_tensors;
+  std::vector<GeTensor> output_tensors;
+  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors),
+            PARAM_INVALID);
+  EXPECT_TRUE(call_log.calls.empty());
+  EXPECT_TRUE(call_log.memcpy_calls.empty());
+  EXPECT_TRUE(call_log.record_event_calls.empty());
+
+  model.stream_list_.clear();
+  model.event_list_.clear();
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+  ge::RuntimeStub::Reset();
+}
+
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapNoPlanUsesOriginalCopyPath) {
+  InputH2DOverlapExecuteCallLog call_log;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+  ge::RuntimeStub::SetInstance(rt_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> host_input(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  ASSERT_EQ(PrepareExecutableInputH2DOverlapNoPlanModel(model, device_memory), SUCCESS);
+  ASSERT_FALSE(model.IsInputH2DOverlapPlanEnabled());
+
+  InputData input_data;
+  input_data.blobs.emplace_back(host_input.data(), kOverlapInputSize, false, kPlacementHost);
+  OutputData output_data;
+  std::vector<GeTensor> input_tensors;
+  std::vector<GeTensor> output_tensors;
+  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
+
+  const std::vector<std::string> expected_calls = {"h2d", "execute"};
+  EXPECT_EQ(call_log.calls, expected_calls);
+  ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
+  const auto &memcpy_call = call_log.memcpy_calls[0];
+  EXPECT_EQ(memcpy_call.dst, static_cast<void *>(device_memory.data() + kOverlapAllocationOffset));
+  EXPECT_EQ(memcpy_call.src, static_cast<const void *>(host_input.data()));
+  EXPECT_EQ(memcpy_call.dst_size, static_cast<size_t>(kOverlapInputSize));
+  EXPECT_EQ(memcpy_call.src_size, static_cast<size_t>(kOverlapInputSize));
+  EXPECT_EQ(memcpy_call.kind, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE);
+  EXPECT_EQ(memcpy_call.stream, compute_stream);
+  EXPECT_EQ(memcmp(device_memory.data() + kOverlapAllocationOffset, host_input.data(), kOverlapInputSize), 0);
+  EXPECT_TRUE(call_log.record_event_calls.empty());
+  EXPECT_EQ(call_log.model_execute_stream, compute_stream);
+
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+  ge::RuntimeStub::Reset();
+}
+
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapFeaturePlanRunsRepeatedly) {
+  InputH2DOverlapExecuteCallLog call_log;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+  ge::RuntimeStub::SetInstance(rt_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> host_input(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
+  const aclrtEvent ready_event = reinterpret_cast<aclrtEvent>(0x30);
+  ASSERT_EQ(PrepareExecutableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream, ready_event),
+            SUCCESS);
+
+  InputData input_data;
+  input_data.blobs.emplace_back(host_input.data(), kOverlapInputSize, false, kPlacementHost);
+  OutputData output_data;
+  std::vector<GeTensor> input_tensors;
+  std::vector<GeTensor> output_tensors;
+  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
+
+  std::fill(host_input.begin(), host_input.end(), 0xA5);
+  std::fill(device_memory.begin(), device_memory.end(), 0U);
+  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
+
+  const std::vector<std::string> expected_calls = {"h2d", "record", "execute", "h2d", "record", "execute"};
+  EXPECT_EQ(call_log.calls, expected_calls);
+  ASSERT_EQ(call_log.memcpy_calls.size(), 2U);
+  EXPECT_EQ(call_log.memcpy_calls[0].stream, copy_stream);
+  EXPECT_EQ(call_log.memcpy_calls[1].stream, copy_stream);
+  ASSERT_EQ(call_log.record_event_calls.size(), 2U);
+  EXPECT_EQ(call_log.record_event_calls[0].event, ready_event);
+  EXPECT_EQ(call_log.record_event_calls[1].event, ready_event);
+  EXPECT_EQ(memcmp(device_memory.data() + kOverlapAllocationOffset, host_input.data(), kOverlapInputSize), 0);
+  EXPECT_EQ(call_log.model_execute_stream, compute_stream);
+
+  model.stream_list_.clear();
+  model.event_list_.clear();
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+  ge::RuntimeStub::Reset();
+}
+
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapH2DFailureSkipsModelExecute) {
+  InputH2DOverlapExecuteCallLog call_log;
+  call_log.memcpy_ret = ACL_ERROR_RT_PARAM_INVALID;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+  ge::RuntimeStub::SetInstance(rt_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> host_input(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
+  const aclrtEvent ready_event = reinterpret_cast<aclrtEvent>(0x30);
+  ASSERT_EQ(PrepareExecutableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream, ready_event),
+            SUCCESS);
+
+  InputData input_data;
+  input_data.blobs.emplace_back(host_input.data(), kOverlapInputSize, false, kPlacementHost);
+  OutputData output_data;
+  std::vector<GeTensor> input_tensors;
+  std::vector<GeTensor> output_tensors;
+  EXPECT_NE(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
+
+  const std::vector<std::string> expected_calls = {"h2d", "sync", "reset"};
+  EXPECT_EQ(call_log.calls, expected_calls);
+  ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
+  EXPECT_EQ(call_log.memcpy_calls[0].stream, copy_stream);
+  EXPECT_TRUE(call_log.record_event_calls.empty());
+  ASSERT_EQ(call_log.synchronize_streams.size(), 1U);
+  EXPECT_EQ(call_log.synchronize_streams[0], copy_stream);
+  ASSERT_EQ(call_log.reset_event_calls.size(), 1U);
+  EXPECT_EQ(call_log.reset_event_calls[0].event, ready_event);
+  EXPECT_EQ(call_log.reset_event_calls[0].stream, copy_stream);
+  EXPECT_EQ(call_log.model_execute_stream, nullptr);
+
+  model.stream_list_.clear();
+  model.event_list_.clear();
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+  ge::RuntimeStub::Reset();
+}
+
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRecordFailureSkipsModelExecute) {
+  InputH2DOverlapExecuteCallLog call_log;
+  call_log.record_ret = ACL_ERROR_RT_PARAM_INVALID;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+  ge::RuntimeStub::SetInstance(rt_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> host_input(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
+  const aclrtEvent ready_event = reinterpret_cast<aclrtEvent>(0x30);
+  ASSERT_EQ(PrepareExecutableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream, ready_event),
+            SUCCESS);
+
+  InputData input_data;
+  input_data.blobs.emplace_back(host_input.data(), kOverlapInputSize, false, kPlacementHost);
+  OutputData output_data;
+  std::vector<GeTensor> input_tensors;
+  std::vector<GeTensor> output_tensors;
+  EXPECT_NE(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
+
+  const std::vector<std::string> expected_calls = {"h2d", "record", "sync", "reset"};
+  EXPECT_EQ(call_log.calls, expected_calls);
+  ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
+  EXPECT_EQ(call_log.memcpy_calls[0].stream, copy_stream);
+  ASSERT_EQ(call_log.record_event_calls.size(), 1U);
+  EXPECT_EQ(call_log.record_event_calls[0].event, ready_event);
+  EXPECT_EQ(call_log.record_event_calls[0].stream, copy_stream);
+  ASSERT_EQ(call_log.synchronize_streams.size(), 1U);
+  EXPECT_EQ(call_log.synchronize_streams[0], copy_stream);
+  ASSERT_EQ(call_log.reset_event_calls.size(), 1U);
+  EXPECT_EQ(call_log.reset_event_calls[0].event, ready_event);
+  EXPECT_EQ(call_log.reset_event_calls[0].stream, copy_stream);
+  EXPECT_EQ(call_log.model_execute_stream, nullptr);
+
+  model.stream_list_.clear();
+  model.event_list_.clear();
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+  ge::RuntimeStub::Reset();
+}
+
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRecoveryFailureMakesModelUnusable) {
+  InputH2DOverlapExecuteCallLog call_log;
+  call_log.memcpy_ret = ACL_ERROR_RT_PARAM_INVALID;
+  call_log.reset_ret = ACL_ERROR_RT_PARAM_INVALID;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+  ge::RuntimeStub::SetInstance(rt_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> host_input(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
+  const aclrtEvent ready_event = reinterpret_cast<aclrtEvent>(0x30);
+  ASSERT_EQ(PrepareExecutableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream, ready_event),
+            SUCCESS);
+
+  InputData input_data;
+  input_data.blobs.emplace_back(host_input.data(), kOverlapInputSize, false, kPlacementHost);
+  OutputData output_data;
+  std::vector<GeTensor> input_tensors;
+  std::vector<GeTensor> output_tensors;
+  EXPECT_NE(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
+
+  const std::vector<std::string> expected_first_calls = {"h2d", "sync", "reset"};
+  EXPECT_EQ(call_log.calls, expected_first_calls);
+  EXPECT_EQ(call_log.model_execute_stream, nullptr);
+
+  call_log.calls.clear();
+  call_log.memcpy_calls.clear();
+  call_log.record_event_calls.clear();
+  call_log.synchronize_streams.clear();
+  call_log.reset_event_calls.clear();
+  call_log.memcpy_ret = ACL_SUCCESS;
+  call_log.reset_ret = ACL_SUCCESS;
+  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), FAILED);
+  EXPECT_TRUE(call_log.calls.empty());
+  EXPECT_EQ(call_log.model_execute_stream, nullptr);
+
+  model.stream_list_.clear();
+  model.event_list_.clear();
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+  ge::RuntimeStub::Reset();
 }
 
 TEST_F(UtestDavinciModel, InitModelInputsMergeCopyHostMem_input_fusion_size_zero) {
