@@ -195,6 +195,7 @@ static Status CheckOptionsValid(const std::map<std::string, std::string> &option
   GE_ASSERT_SUCCESS(CheckOptionValidValues(options, ENABLE_SINGLE_STREAM, kBoolOptions));
   GE_ASSERT_SUCCESS(CheckOptionValidThreshold(options, OPTION_HOST_SCHEDULING_MAX_THRESHOLD));
   GE_ASSERT_SUCCESS(CheckOptionValidValues(options, TILING_SCHEDULE_OPTIMIZE, kStateOptions));
+  GE_ASSERT_SUCCESS(CheckOptionValidValues(options, kInputH2DOverlapOptionName, kInputH2DOverlapOptions));
   GE_ASSERT_GRAPH_SUCCESS(CheckOptimizationOptionValid(options));
   GE_ASSERT_SUCCESS(CheckAllowParallelCompile(options));
   return SUCCESS;
