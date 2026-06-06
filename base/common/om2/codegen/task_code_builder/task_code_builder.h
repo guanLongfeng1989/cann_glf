@@ -47,7 +47,7 @@ enum OpArgType : int32_t {
 
 struct OpArgBuildData {
   int32_t type{0};
-  uint32_t ptr_idx{0U};
+  uint32_t mem_src{0U};              // 内存来源（0=设备内存，0xFFFFFFFF=session，≥1=常量数组索引）
   uint64_t offset{0U};
   uint64_t size{0U};
   int32_t data_type{0};
@@ -56,7 +56,6 @@ struct OpArgBuildData {
   uint64_t custom_value{0U};
   std::vector<uint8_t> raw_data;
   std::vector<int64_t> shape_info_data;
-  bool is_session_scope{false};
   uint64_t args_offset{UINT64_MAX};  // args table 内字节偏移
 };
 
@@ -212,43 +211,75 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     }
     std::vector<Arg> arg_entries;
     for (const auto &a : args) {
-      std::vector<int64_t> padded_shape(8, 0);
-      if (a.type == 5) {
-        for (size_t i = 0; i < a.shape_info_data.size() && i < 8U; ++i) {
-          padded_shape[i] = a.shape_info_data[i];
-        }
-      } else {
+      std::vector<std::pair<std::string, Arg>> fields;
+      fields.push_back({"type", a.type});
+
+      // addr 子 struct（INPUT/OUTPUT/WORKSPACE/CONST_TENSOR 需要）
+      const bool needs_addr = (a.type == OP_ARG_INPUT || a.type == OP_ARG_OUTPUT ||
+                               a.type == OP_ARG_WORKSPACE || a.type == OP_ARG_CONST_TENSOR);
+      if (needs_addr) {
+        fields.push_back({"addr", ast_.InitListWithDesignators(
+            std::vector<std::pair<std::string, Arg>>{
+                {"mem_src", a.mem_src},
+                {"offset", static_cast<int64_t>(a.offset)},
+            })});
+      }
+
+      // data union：根据 type 选择成员
+      if (a.type == OP_ARG_INPUT || a.type == OP_ARG_OUTPUT) {
+        std::vector<int64_t> padded_shape(8, 0);
         for (size_t i = 0; i < a.shape_dims.size() && i < 8U; ++i) {
           padded_shape[i] = a.shape_dims[i];
         }
-      }
-      const uint32_t num_dims = (a.type == 5) ? static_cast<uint32_t>(a.shape_info_data.size())
-                                              : static_cast<uint32_t>(a.shape_dims.size());
-      Arg raw_data_arg(nullptr);
-      uint32_t raw_data_len = 0U;
-      if (!a.raw_data.empty()) {
-        std::ostringstream oss;
-        for (const auto byte : a.raw_data) {
-          oss << "\\" << std::oct << std::setw(3) << std::setfill('0') << static_cast<int>(byte);
+        const uint32_t num_dims = static_cast<uint32_t>(a.shape_dims.size());
+        fields.push_back({"data", ast_.InitListWithDesignators(
+            std::vector<std::pair<std::string, Arg>>{
+                {"tensor", ast_.InitListWithDesignators(
+                    std::vector<std::pair<std::string, Arg>>{
+                        {"size", static_cast<int64_t>(a.size)},
+                        {"data_type", a.data_type},
+                        {"format", a.format},
+                        {"shape", ast_.InitList(std::vector<Arg>(padded_shape.begin(), padded_shape.end()))},
+                        {"num_shape_dims", static_cast<int64_t>(num_dims)},
+                        {"args_offset", static_cast<int64_t>(a.args_offset)},
+                    })},
+            })});
+      } else if (a.type == OP_ARG_WORKSPACE) {
+        fields.push_back({"data", ast_.InitListWithDesignators(
+            std::vector<std::pair<std::string, Arg>>{
+                {"tensor", ast_.InitListWithDesignators(
+                    std::vector<std::pair<std::string, Arg>>{
+                        {"size", static_cast<int64_t>(a.size)},
+                    })},
+            })});
+      } else if (a.type == OP_ARG_LEVEL1_DESC || a.type == OP_ARG_SHAPE_INFO ||
+                 a.type == OP_ARG_CUSTOM_VALUE || a.type == OP_ARG_EVENT_ADDR) {
+        fields.push_back({"data", ast_.InitListWithDesignators(
+            std::vector<std::pair<std::string, Arg>>{
+                {"custom_value", static_cast<int64_t>(a.custom_value)},
+            })});
+      } else if (a.type == OP_ARG_TILING) {
+        Arg raw_data_arg(nullptr);
+        uint32_t raw_data_len = 0U;
+        if (!a.raw_data.empty()) {
+          std::ostringstream oss;
+          for (const auto byte : a.raw_data) {
+            oss << "\\" << std::oct << std::setw(3) << std::setfill('0') << static_cast<int>(byte);
+          }
+          raw_data_arg = ast_.ReinterpretCast("const uint8_t *", Arg::StringLiteral(oss.str()));
+          raw_data_len = static_cast<uint32_t>(a.raw_data.size());
         }
-        raw_data_arg = ast_.ReinterpretCast("const uint8_t *", Arg::StringLiteral(oss.str()));
-        raw_data_len = static_cast<uint32_t>(a.raw_data.size());
+        fields.push_back({"data", ast_.InitListWithDesignators(
+            std::vector<std::pair<std::string, Arg>>{
+                {"tiling", ast_.InitListWithDesignators(
+                    std::vector<std::pair<std::string, Arg>>{
+                        {"raw_data", raw_data_arg},
+                        {"raw_data_len", static_cast<int64_t>(raw_data_len)},
+                    })},
+            })});
       }
-      arg_entries.push_back(ast_.InitList({
-          a.type,
-          a.ptr_idx,
-          static_cast<int64_t>(a.offset),
-          static_cast<int64_t>(a.size),
-          a.data_type,
-          a.format,
-          ast_.InitList(std::vector<Arg>(padded_shape.begin(), padded_shape.end())),
-          static_cast<int64_t>(num_dims),
-          static_cast<int64_t>(a.custom_value),
-          raw_data_arg,
-          static_cast<int64_t>(raw_data_len),
-          a.is_session_scope,
-          static_cast<int64_t>(a.args_offset),
-      }));
+
+      arg_entries.push_back(ast_.InitListWithDesignators(fields));
     }
     return ast_.CCast("const OpArgDef[]", ast_.InitList(arg_entries));
   }

@@ -142,7 +142,7 @@ OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
     OpArgBuildData arg;
     switch (addr.kind) {
       case AddrValueKind::kInputInstance:
-        arg.ptr_idx = 0U;
+        arg.mem_src = 0U;
         arg.offset = static_cast<uint64_t>(addr.mem_offset);
         if (addr.tensor_info.has_value()) {
           arg.type = OP_ARG_INPUT;
@@ -156,7 +156,7 @@ OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
         }
         break;
       case AddrValueKind::kOutputInstance:
-        arg.ptr_idx = 0U;
+        arg.mem_src = 0U;
         arg.offset = static_cast<uint64_t>(addr.mem_offset);
         if (addr.tensor_info.has_value()) {
           arg.type = OP_ARG_OUTPUT;
@@ -171,13 +171,13 @@ OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
         break;
       case AddrValueKind::kWorkspace:
         arg.type = OP_ARG_WORKSPACE;
-        arg.ptr_idx = 0U;
+        arg.mem_src = 0U;
         arg.offset = static_cast<uint64_t>(addr.mem_offset);
         arg.size = addr.byte_size;
         break;
       case AddrValueKind::kConstTensor:
         arg.type = OP_ARG_CONST_TENSOR;
-        arg.ptr_idx = addr.const_index.has_value() ? static_cast<uint32_t>(*addr.const_index + 1) : 0U;
+        arg.mem_src = addr.const_index.has_value() ? static_cast<uint32_t>(*addr.const_index + 1) : 0U;
         arg.offset = 0;
         if (addr.tensor_info.has_value()) {
           arg.size = addr.tensor_info->size;
@@ -198,7 +198,7 @@ OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
             OpArgBuildData shape_arg;
             shape_arg.type = OP_ARG_SHAPE_INFO;
             shape_arg.custom_value = static_cast<uint64_t>(dim);
-            shape_arg.is_session_scope = (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+            if (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM)) { shape_arg.mem_src = 0xFFFFFFFFU; }
             shape_arg.args_offset = current_args_offset;
             current_args_offset += kAddressLen;
             data.ordered_args.push_back(std::move(shape_arg));
@@ -231,11 +231,11 @@ OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
         break;
       default:
         arg.type = OP_ARG_RAW_ADDR;
-        arg.ptr_idx = 0U;
+        arg.mem_src = 0U;
         arg.offset = static_cast<uint64_t>(addr.mem_offset);
         break;
     }
-    arg.is_session_scope = (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+    if (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM)) { arg.mem_src = 0xFFFFFFFFU; }
     arg.args_offset = current_args_offset;
     current_args_offset += kAddressLen;
     data.ordered_args.push_back(std::move(arg));
@@ -1913,22 +1913,21 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                   ast_.Assign(ast_.Var("", "_addr"),
                       ast_.ReinterpretCast("uint64_t",
                           ast_.Call("ResolveOpAddr",
-                              {ast_.Var("", "a").Attr("ptr_idx"),
-                              ast_.Var("", "a").Attr("offset"),
-                              ast_.Var("", "a").Attr("is_session_scope"),
+                              {ast_.Var("", "a").Attr("addr").Attr("mem_src"),
+                              ast_.Var("", "a").Attr("addr").Attr("offset"),
                               ctx.Attr("total_dev_mem_ptr"),
                               ctx.Attr("session_scope_mem_ptr"),
                               ctx.Attr("constants")}))),
                   ast_.Var("", "io_tensors").PushBack(ast_.Call("BuildOm2Tensor", {
                       ast_.ReinterpretCast("void *", ast_.Var("", "_addr")),
-                      ast_.Var("", "a").Attr("size"),
-                      ast_.Var("", "a").Attr("data_type"),
-                      ast_.Var("", "a").Attr("format"),
-                      ast_.Var("", "a").Attr("shape"),
-                      ast_.Var("", "a").Attr("num_shape_dims")})),
+                      ast_.Var("", "a").Attr("data").Attr("tensor").Attr("size"),
+                      ast_.Var("", "a").Attr("data").Attr("tensor").Attr("data_type"),
+                      ast_.Var("", "a").Attr("data").Attr("tensor").Attr("format"),
+                      ast_.Var("", "a").Attr("data").Attr("tensor").Attr("shape"),
+                      ast_.Var("", "a").Attr("data").Attr("tensor").Attr("num_shape_dims")})),
                   ast_.Assign(ast_.Var("", "_entry"), ast_.InitList({
                       ast_.Var("", "io_tensors").Attr("back")().Addr(),
-                      ast_.Var("", "a").Attr("args_offset")})),
+                      ast_.Var("", "a").Attr("data").Attr("tensor").Attr("args_offset")})),
                   ast_.If(
                       ast_.Var("", "a").Attr("type") == ast_.Var("", "OP_ARG_INPUT"),
                       {ast_.Var("", "report_inputs").PushBack(ast_.Var("", "_entry"))},
@@ -1938,30 +1937,28 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                   ast_.Assign(ast_.Var("", "_addr"),
                       ast_.ReinterpretCast("uint64_t",
                           ast_.Call("ResolveOpAddr",
-                              {ast_.Var("", "a").Attr("ptr_idx"),
-                              ast_.Var("", "a").Attr("offset"),
-                              ast_.Var("", "a").Attr("is_session_scope"),
+                              {ast_.Var("", "a").Attr("addr").Attr("mem_src"),
+                              ast_.Var("", "a").Attr("addr").Attr("offset"),
                               ctx.Attr("total_dev_mem_ptr"),
                               ctx.Attr("session_scope_mem_ptr"),
                               ctx.Attr("constants")}))),
                   ast_.Var("", "report_workspace_addrs").PushBack(ast_.Var("", "_addr")),
                   ast_.Var("", "report_workspace_sizes").PushBack(
-                      ast_.Var("", "a").Attr("size")),
+                      ast_.Var("", "a").Attr("data").Attr("tensor").Attr("size")),
                   ast_.Break(),
                   ast_.Case(ast_.Var("", "OP_ARG_CONST_TENSOR")),
                   ast_.Assign(ast_.Var("", "_addr"),
                       ast_.ReinterpretCast("uint64_t",
                           ast_.Call("ResolveOpAddr",
-                              {ast_.Var("", "a").Attr("ptr_idx"),
-                              ast_.Var("", "a").Attr("offset"),
-                              ast_.Var("", "a").Attr("is_session_scope"),
+                              {ast_.Var("", "a").Attr("addr").Attr("mem_src"),
+                              ast_.Var("", "a").Attr("addr").Attr("offset"),
                               ctx.Attr("total_dev_mem_ptr"),
                               ctx.Attr("session_scope_mem_ptr"),
                               ctx.Attr("constants")}))),
                   ast_.Break(),
                   ast_.Case(ast_.Var("", "OP_ARG_LEVEL1_DESC")),
                   ast_.Assign(ast_.Var("", "_desc"),
-                      ctx.Attr("args_table").Attr("GetDevArgAddr")(ast_.Var("", "a").Attr("custom_value"))),
+                      ctx.Attr("args_table").Attr("GetDevArgAddr")(ast_.Var("", "a").Attr("data").Attr("custom_value"))),
                   ChkNotNull(ast_.Var("", "_desc")),
                   ast_.Assign(ast_.Var("", "_addr"),
                       ast_.ReinterpretCast("uint64_t", ast_.Var("", "_desc"))),
@@ -1969,7 +1966,7 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                   ast_.Case(ast_.Var("", "OP_ARG_SHAPE_INFO")),
                   ast_.Case(ast_.Var("", "OP_ARG_CUSTOM_VALUE")),
                   ast_.Assign(ast_.Var("", "_addr"),
-                      ast_.Var("", "a").Attr("custom_value")),
+                      ast_.Var("", "a").Attr("data").Attr("custom_value")),
                   ast_.Break(),
                   ast_.Case(ast_.Var("", "OP_ARG_PLACEHOLDER")),
                   ast_.Case(ast_.Var("", "OP_ARG_OPTIONAL_EMPTY")),
@@ -1986,7 +1983,7 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                       {ast_.Var("", "_event"),
                       ctx.Attr("event_id_mem_map"),
                       ast_.StaticCast("uint32_t",
-                          ast_.Var("", "a").Attr("custom_value")),
+                          ast_.Var("", "a").Attr("data").Attr("custom_value")),
                       ctx.Attr("dev_dynamic_mem_ptrs")})),
                   ast_.Assign(ast_.Var("", "_addr"),
                       ast_.ReinterpretCast("uint64_t", ast_.Var("", "_event"))),
@@ -1999,14 +1996,14 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                   ast_.Case(ast_.Var("", "OP_ARG_TILING")),
                   ChkStatus(ast_.Call("MallocDeviceMemory",
                       {ast_.Var("", "_tiling"),
-                      ast_.Var("", "a").Attr("raw_data_len"),
+                      ast_.Var("", "a").Attr("data").Attr("tiling").Attr("raw_data_len"),
                       ast_.UInt(2),
                       ctx.Attr("dev_dynamic_mem_ptrs")})),
                   ChkStatus(ast_.Call("aclrtMemcpy",
                       {ast_.Var("", "_tiling"),
-                      ast_.Var("", "a").Attr("raw_data_len"),
-                      ast_.Var("", "a").Attr("raw_data"),
-                      ast_.Var("", "a").Attr("raw_data_len"),
+                      ast_.Var("", "a").Attr("data").Attr("tiling").Attr("raw_data_len"),
+                      ast_.Var("", "a").Attr("data").Attr("tiling").Attr("raw_data"),
+                      ast_.Var("", "a").Attr("data").Attr("tiling").Attr("raw_data_len"),
                       ast_.Var("", "ACL_MEMCPY_HOST_TO_DEVICE")})),
                   ast_.Assign(ast_.Var("", "_addr"),
                       ast_.ReinterpretCast("uint64_t", ast_.Var("", "_tiling"))),
