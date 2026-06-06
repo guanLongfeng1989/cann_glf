@@ -9,6 +9,7 @@
  */
 
 #include "main_impl.h"
+#include "external/ge_common/ge_common_api_types.h"
 
 #include <dirent.h>
 #include <dlfcn.h>
