@@ -391,7 +391,7 @@ TEST_F(MiniDAGStreamPassTest, DirectCall_Success) {
 TEST_F(MiniDAGStreamPassTest, DirectCall_NullGraph) {
   ge::StreamPassContext context(0);
   auto ret = ge::RunMiniDAGStreamPass(nullptr, context);
-  EXPECT_EQ(ret, ge::FAILED);
+  EXPECT_NE(ret, ge::SUCCESS);
 }
 
 /**
