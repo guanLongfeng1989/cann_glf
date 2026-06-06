@@ -19,6 +19,7 @@
 #include "macro_utils/dt_public_unscope.h"
 
 #include "graph/debug/ge_attr_define.h"
+#include "graph/build/input_h2d_overlap_plan_builder_internal.h"
 #include "graph/ge_local_context.h"
 #include "graph/utils/graph_utils.h"
 #include "ge_graph_dsl/graph_dsl.h"
@@ -636,6 +637,108 @@ TEST_F(UtestStreamAllocator, InsertSyncEvents_success) {
   EXPECT_NE(end_node, nullptr);
   (void)AttrUtils::SetBool(end_node->GetOpDesc(), ATTR_NAME_SUBGRAPH_END_NODE, true);
   EXPECT_EQ(allocator.InsertSyncEvents(EventType::kEvent), SUCCESS);
+}
+
+TEST_F(UtestStreamAllocator, InsertStandaloneWaitEventNodes_InputH2DOverlapSuccess) {
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_external_wait");
+  auto data_desc = std::make_shared<OpDesc>("data", DATA);
+  data_desc->AddOutputDesc(GeTensorDesc());
+  data_desc->SetStreamId(0);
+  auto relu_desc = std::make_shared<OpDesc>("relu", RELU);
+  relu_desc->AddInputDesc(GeTensorDesc());
+  relu_desc->AddOutputDesc(GeTensorDesc());
+  relu_desc->SetStreamId(0);
+  auto netoutput_desc = std::make_shared<OpDesc>("netoutput", NETOUTPUT);
+  netoutput_desc->AddInputDesc(GeTensorDesc());
+  netoutput_desc->SetStreamId(0);
+
+  const auto data = graph->AddNode(data_desc);
+  const auto relu = graph->AddNode(relu_desc);
+  const auto netoutput = graph->AddNode(netoutput_desc);
+  ASSERT_EQ(GraphUtils::AddEdge(data->GetOutDataAnchor(0), relu->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(relu->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
+
+  Graph2SubGraphInfoList subgraphs;
+  StreamAllocator allocator(graph, subgraphs);
+  allocator.stream_num_ = 1;
+  ASSERT_EQ(allocator.AddExternalWaitRequest(relu), SUCCESS);
+
+  int64_t stream_num = 0;
+  int64_t event_num = 0;
+  int64_t notify_num = 0;
+  ASSERT_EQ(allocator.InsertSyncNodesByLogicStream(stream_num, event_num, notify_num), SUCCESS);
+  EXPECT_EQ(event_num, 1);
+
+  const auto &wait_events = allocator.GetStandaloneWaitEvents();
+  ASSERT_EQ(wait_events.size(), 1U);
+  EXPECT_EQ(wait_events[0].event_id, 0U);
+  EXPECT_TRUE(wait_events[0].generated);
+
+  const auto recv_node = graph->FindNode("input_h2d_external_wait_Recv_0");
+  ASSERT_NE(recv_node, nullptr);
+  EXPECT_EQ(recv_node->GetType(), RECV);
+  EXPECT_EQ(recv_node->GetOpDesc()->GetStreamId(), relu->GetOpDesc()->GetStreamId());
+  int64_t event_id = -1;
+  ASSERT_TRUE(AttrUtils::GetInt(recv_node->GetOpDesc(), RECV_ATTR_EVENT_ID, event_id));
+  EXPECT_EQ(event_id, 0);
+  const auto &out_control_nodes = recv_node->GetOutControlNodes();
+  ASSERT_EQ(out_control_nodes.size(), 1U);
+  EXPECT_EQ(out_control_nodes.at(0), relu);
+  EXPECT_EQ(graph->FindNode("input_h2d_external_wait_Send_0"), nullptr);
+}
+
+TEST_F(UtestStreamAllocator, ResolveInputH2DOverlapWaitRequests_success) {
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_resolve_wait");
+  auto data_desc = std::make_shared<OpDesc>("data", DATA);
+  data_desc->AddOutputDesc(GeTensorDesc());
+  data_desc->SetStreamId(0);
+  auto relu_desc = std::make_shared<OpDesc>("relu", RELU);
+  relu_desc->AddInputDesc(GeTensorDesc());
+  relu_desc->AddOutputDesc(GeTensorDesc());
+  relu_desc->SetStreamId(0);
+  auto netoutput_desc = std::make_shared<OpDesc>("netoutput", NETOUTPUT);
+  netoutput_desc->AddInputDesc(GeTensorDesc());
+  netoutput_desc->SetStreamId(0);
+
+  const auto data = graph->AddNode(data_desc);
+  const auto relu = graph->AddNode(relu_desc);
+  const auto netoutput = graph->AddNode(netoutput_desc);
+  ASSERT_EQ(GraphUtils::AddEdge(data->GetOutDataAnchor(0), relu->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(relu->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
+
+  InputH2DOverlapPreSerializePlanDraft pre_serialize_plan;
+  InputH2DOverlapWaitRequestDraft wait_request;
+  wait_request.copy_group_index = 0U;
+  wait_request.input_index = 0U;
+  wait_request.consumer_node_name = "relu";
+  wait_request.consumer_node = relu;
+  wait_request.logical_stream_id = 0;
+  wait_request.consumer_topo_index = 1;
+  pre_serialize_plan.wait_requests.emplace_back(wait_request);
+
+  Graph2SubGraphInfoList subgraphs;
+  StreamAllocator allocator(graph, subgraphs);
+  allocator.stream_num_ = 1;
+  InputH2DOverlapWaitRequestRegistryDraft registry;
+  ASSERT_EQ(RegisterInputH2DOverlapPreSerializeWaitRequests(pre_serialize_plan, allocator, registry), SUCCESS);
+
+  int64_t stream_num = 0;
+  int64_t event_num = 0;
+  int64_t notify_num = 0;
+  ASSERT_EQ(allocator.InsertSyncNodesByLogicStream(stream_num, event_num, notify_num), SUCCESS);
+
+  InputH2DOverlapResolvedWaitPlanDraft resolved_wait_plan;
+  ASSERT_EQ(ResolveInputH2DOverlapWaitRequests(pre_serialize_plan, registry, allocator, resolved_wait_plan), SUCCESS);
+  ASSERT_EQ(resolved_wait_plan.wait_requests.size(), 1U);
+  EXPECT_EQ(resolved_wait_plan.wait_requests[0].copy_group_index, 0U);
+  EXPECT_EQ(resolved_wait_plan.wait_requests[0].input_index, 0U);
+  EXPECT_EQ(resolved_wait_plan.wait_requests[0].consumer_node_name, "relu");
+  EXPECT_EQ(resolved_wait_plan.wait_requests[0].consumer_node, relu);
+  EXPECT_EQ(resolved_wait_plan.wait_requests[0].logical_stream_id, 0);
+  EXPECT_EQ(resolved_wait_plan.wait_requests[0].consumer_topo_index, 1);
+  EXPECT_EQ(resolved_wait_plan.wait_requests[0].event_id, 0U);
 }
 
 /**

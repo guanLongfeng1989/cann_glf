@@ -1,0 +1,49 @@
+if (NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../out")
+endif ()
+
+if (DEFINED ENV{ASCEND_HOME_PATH})
+    set(ASCEND_PATH $ENV{ASCEND_HOME_PATH})
+else ()
+    set(ASCEND_PATH "/usr/local/Ascend/cann")
+endif ()
+
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" SYSTEM_PROCESSOR_LOWER)
+if (SYSTEM_PROCESSOR_LOWER MATCHES "aarch64|arm64")
+    set(ASCEND_ARCH "aarch64-linux")
+else ()
+    set(ASCEND_ARCH "x86_64-linux")
+endif ()
+
+include_directories(
+        ${ASCEND_PATH}/include
+        ${ASCEND_PATH}/${ASCEND_ARCH}/include
+)
+
+link_directories(
+        ${ASCEND_PATH}/lib64
+        ${ASCEND_PATH}/devlib
+        ${ASCEND_PATH}/fwkacllib/lib64
+        ${ASCEND_PATH}/runtime/lib64
+        ${ASCEND_PATH}/${ASCEND_ARCH}/lib64
+        ${ASCEND_PATH}/${ASCEND_ARCH}/devlib
+        ${ASCEND_PATH}/../lib64
+        ${ASCEND_PATH}/../devlib
+)
+
+set(V1_COMMON_SRC h2d_overlap_v1_common.cpp)
+set(V1_COMMON_LIBS acl_rt graph graph_base ge_runner es_all c_sec stdc++)
+
+add_executable(input_h2d_overlap_rungraph rungraph_sample.cpp ${V1_COMMON_SRC})
+target_link_options(input_h2d_overlap_rungraph PRIVATE -Wl,--no-as-needed)
+target_link_libraries(input_h2d_overlap_rungraph ${V1_COMMON_LIBS})
+
+add_executable(input_h2d_overlap_rungraph_async rungraph_async_sample.cpp ${V1_COMMON_SRC})
+target_link_options(input_h2d_overlap_rungraph_async PRIVATE -Wl,--no-as-needed)
+target_link_libraries(input_h2d_overlap_rungraph_async ${V1_COMMON_LIBS})
+
+add_executable(input_h2d_overlap_rungraph_with_stream_async
+        rungraph_with_stream_async_sample.cpp
+        ${V1_COMMON_SRC})
+target_link_options(input_h2d_overlap_rungraph_with_stream_async PRIVATE -Wl,--no-as-needed)
+target_link_libraries(input_h2d_overlap_rungraph_with_stream_async ${V1_COMMON_LIBS})
