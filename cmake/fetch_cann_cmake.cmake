@@ -14,11 +14,18 @@ if(NOT PROJECT_SOURCE_DIR)
         include(FetchContent)
 
         set(CANN_CMAKE_TAG "master-024")
+        set(CANN_CMAKE_SHA256 "03b472dab50d419d8fcd531bad2b14cb1294bf2f6ca35d6414b0d0767130885e")
         if(CANN_3RD_LIB_PATH AND EXISTS "${CANN_3RD_LIB_PATH}/cmake-${CANN_CMAKE_TAG}.tar.gz")
             FetchContent_Declare(
                 cann-cmake
                 URL "${CANN_3RD_LIB_PATH}/cmake-${CANN_CMAKE_TAG}.tar.gz"
-                URL_HASH SHA256=03b472dab50d419d8fcd531bad2b14cb1294bf2f6ca35d6414b0d0767130885e
+                URL_HASH SHA256=${CANN_CMAKE_SHA256}
+            )
+        elseif(CANN_3RD_LIB_PATH AND EXISTS "${CANN_3RD_LIB_PATH}/${CANN_CMAKE_TAG}.tar.gz")
+            FetchContent_Declare(
+                cann-cmake
+                URL "${CANN_3RD_LIB_PATH}/${CANN_CMAKE_TAG}.tar.gz"
+                URL_HASH SHA256=${CANN_CMAKE_SHA256}
             )
         else()
             FetchContent_Declare(
