@@ -19,6 +19,9 @@ KernelStatus SequentialExecute(void *arg) {
 
   for (size_t i = 0U; i < execution_data->node_num; ++i) {
     Node *node = execution_data->nodes[i];
+    if (node == NULL) {
+      continue;
+    }
     KernelStatus ret = node->func(&(node->context));
     if (ret != kStatusSuccess) {
       return ret;
