@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -26,18 +26,14 @@
 namespace acl {
 namespace {
 constexpr int32_t MAX_CACHED_NUM = 128;
-static void UpdateExecuteArgs(gert::ModelExecuteArg &arg, aclrtStream stream)
-{
+static void UpdateExecuteArgs(gert::ModelExecuteArg &arg, aclrtStream stream) {
     arg.stream = stream;
     auto external_allocator = AclResourceManager::GetInstance().GetAllocators(arg.stream);
     arg.external_allocator = external_allocator.get();
     acl::AclOpResourceManager::GetInstance().UpdateAllocatorsForOp(stream, external_allocator);
 }
 
-static void ConstructRT2Tensor(const aclTensorDesc *desc,
-                               const aclDataBuffer *buffer,
-                               gert::Tensor &rt2Tensor)
-{
+static void ConstructRT2Tensor(const aclTensorDesc *desc, const aclDataBuffer *buffer, gert::Tensor &rt2Tensor) {
     // construct gert OriginFormat and StorageFormat
     ge::Format geFormat = ge::FORMAT_RESERVED;
     if (desc->storageFormat != ACL_FORMAT_UNDEFINED) {
@@ -49,24 +45,24 @@ static void ConstructRT2Tensor(const aclTensorDesc *desc,
     }
     // construct gert OriginShape and OriginFormat
     for (const auto &dim : desc->dims) {
-        (void) rt2Tensor.MutableOriginShape().AppendDim(dim);
+        (void)rt2Tensor.MutableOriginShape().AppendDim(dim);
     }
     rt2Tensor.SetOriginFormat(geOriginFormat);
     // construct gert StorageShape and StorageFormat
     // if storage shape and storage format are not defined by user, use user defined
     if ((geFormat != ge::FORMAT_RESERVED) && (geOriginFormat != geFormat)) {
         for (const auto &storageDim : desc->storageDims) {
-            (void) rt2Tensor.MutableStorageShape().AppendDim(storageDim);
+            (void)rt2Tensor.MutableStorageShape().AppendDim(storageDim);
         }
         rt2Tensor.SetStorageFormat(geFormat);
-    } else { // if storage shape and storage format are not defined by user, use origin as storage
+    } else {  // if storage shape and storage format are not defined by user, use origin as storage
         rt2Tensor.MutableStorageShape() = rt2Tensor.GetOriginShape();
         rt2Tensor.SetStorageFormat(geOriginFormat);
     }
 
     // construct gert placement
-    const gert::TensorPlacement placement = desc->memtype == ACL_MEMTYPE_DEVICE ?
-                                            gert::TensorPlacement::kOnDeviceHbm : gert::TensorPlacement::kOnHost;
+    const gert::TensorPlacement placement =
+        desc->memtype == ACL_MEMTYPE_DEVICE ? gert::TensorPlacement::kOnDeviceHbm : gert::TensorPlacement::kOnHost;
 
     // construct gert dataType
     ge::DataType dataType = ge::DT_UNDEFINED;
@@ -80,11 +76,11 @@ static void ConstructRT2Tensor(const aclTensorDesc *desc,
     rt2Tensor.MutableTensorData().SetPlacement(placement);
 }
 
-static void ConstructInputAndOutput(const aclTensorDesc* const *desc, const aclDataBuffer* const *buffer,
-    const int32_t num, const size_t filterdNum, const bool executeWithExactModel,
+static void ConstructInputAndOutput(
+    const aclTensorDesc *const *desc, const aclDataBuffer *const *buffer, const int32_t num, const size_t filterdNum,
+    const bool executeWithExactModel,
     ge::SmallVector<gert::Tensor, static_cast<size_t>(ge::kDefaultMaxInputNum)> &tensor,
-    ge::SmallVector<gert::Tensor*, static_cast<size_t>(ge::kDefaultMaxInputNum)> &rt2Tensor)
-{
+    ge::SmallVector<gert::Tensor *, static_cast<size_t>(ge::kDefaultMaxInputNum)> &rt2Tensor) {
     size_t count = 0U;
     for (int32_t i = 0; i < num; ++i) {
         if (count >= filterdNum) {
@@ -104,10 +100,10 @@ static void ConstructInputAndOutput(const aclTensorDesc* const *desc, const aclD
     }
 }
 
-static void RefreshOutput(const AclOp &aclOp, const size_t filterOutNum,
-    const ge::SmallVector<gert::Tensor*, static_cast<size_t>(ge::kDefaultMaxOutputNum)> &outputTensorPtr,
-    const bool executeWithExactModel)
-{
+static void RefreshOutput(
+    const AclOp &aclOp, const size_t filterOutNum,
+    const ge::SmallVector<gert::Tensor *, static_cast<size_t>(ge::kDefaultMaxOutputNum)> &outputTensorPtr,
+    const bool executeWithExactModel) {
     if (aclOp.exeucteType == ACL_OP_EXECUTE_V2) {
         ACL_LOG_DEBUG("exeucteType is ACL_OP_EXECUTE_V2");
         size_t outCnt = 0U;
@@ -145,18 +141,16 @@ static void RefreshOutput(const AclOp &aclOp, const size_t filterOutNum,
             ++outCnt;
         }
     } else {
-        ACL_LOG_DEBUG("exeucteType is neither ACL_OP_EXECUTE_V2 nor ACL_OP_EXECUTE_REFRESH_OUTPUT_ORI_SHAPE,"
-                      "No need to refresh output!");
+        ACL_LOG_DEBUG(
+            "exeucteType is neither ACL_OP_EXECUTE_V2 nor ACL_OP_EXECUTE_REFRESH_OUTPUT_ORI_SHAPE,"
+            "No need to refresh output!");
     }
 }
-} // namespace
+}  // namespace
 
-aclError OpExecutor::DoExecuteAsync(ge::SingleOp *const singleOp,
-                                    const AclOp &aclOp,
-                                    const aclDataBuffer *const inputs[],
-                                    const aclDataBuffer *const outputs[],
-                                    const bool executeWithExactModel)
-{
+aclError OpExecutor::DoExecuteAsync(ge::SingleOp *const singleOp, const AclOp &aclOp,
+                                    const aclDataBuffer *const inputs[], const aclDataBuffer *const outputs[],
+                                    const bool executeWithExactModel) {
     std::vector<ge::DataBuffer> inputVec;
     std::vector<ge::DataBuffer> outputVec;
 
@@ -171,8 +165,9 @@ aclError OpExecutor::DoExecuteAsync(ge::SingleOp *const singleOp,
         ge::DataBuffer buffer;
         buffer.data = inputs[i]->data;
         buffer.length = inputs[i]->length;
-        buffer.placement = ((aclOp.inputDesc[i]->memtype == ACL_MEMTYPE_DEVICE) ?
-            static_cast<uint32_t>(aclOp.inputDesc[i]->memtype) : static_cast<uint32_t>(ACL_MEMTYPE_HOST));
+        buffer.placement =
+            ((aclOp.inputDesc[i]->memtype == ACL_MEMTYPE_DEVICE) ? static_cast<uint32_t>(aclOp.inputDesc[i]->memtype)
+                                                                 : static_cast<uint32_t>(ACL_MEMTYPE_HOST));
         inputVec.emplace_back(buffer);
     }
 
@@ -183,8 +178,9 @@ aclError OpExecutor::DoExecuteAsync(ge::SingleOp *const singleOp,
         ge::DataBuffer buffer;
         buffer.data = outputs[i]->data;
         buffer.length = outputs[i]->length;
-        buffer.placement = ((aclOp.outputDesc[i]->memtype == ACL_MEMTYPE_DEVICE) ?
-            static_cast<uint32_t>(aclOp.outputDesc[i]->memtype) : static_cast<uint32_t>(ACL_MEMTYPE_HOST));
+        buffer.placement =
+            ((aclOp.outputDesc[i]->memtype == ACL_MEMTYPE_DEVICE) ? static_cast<uint32_t>(aclOp.outputDesc[i]->memtype)
+                                                                  : static_cast<uint32_t>(ACL_MEMTYPE_HOST));
         outputVec.emplace_back(buffer);
     }
 
@@ -199,8 +195,7 @@ aclError OpExecutor::DoExecuteAsync(ge::SingleOp *const singleOp,
 }
 
 static void GetInputAndOutputNum(const AclOp &aclOp, const bool executeWithExactModel, size_t &inputNum,
-    size_t &outputNum)
-{
+                                 size_t &outputNum) {
     inputNum = 0UL;
     for (int32_t i = 0; i < aclOp.numInputs; ++i) {
         // skip optional input
@@ -222,8 +217,7 @@ static void GetInputAndOutputNum(const AclOp &aclOp, const bool executeWithExact
     }
 }
 
-static void FixGeTensorDesc(const aclTensorDesc &aclDesc, ge::GeTensorDesc &geTensorDesc)
-{
+static void FixGeTensorDesc(const aclTensorDesc &aclDesc, ge::GeTensorDesc &geTensorDesc) {
     ge::Format geFormat = ge::FORMAT_RESERVED;
     if (aclDesc.storageFormat != ACL_FORMAT_UNDEFINED) {
         geFormat = static_cast<::ge::Format>(aclDesc.storageFormat);
@@ -251,12 +245,9 @@ static void FixGeTensorDesc(const aclTensorDesc &aclDesc, ge::GeTensorDesc &geTe
     geTensorDesc.SetDataType(geDataType);
 }
 
-aclError OpExecutor::DoExecuteAsync(ge::DynamicSingleOp *const singleOp,
-                                    const AclOp &aclOp,
-                                    const aclDataBuffer *const inputs[],
-                                    const aclDataBuffer *const outputs[],
-                                    const bool executeWithExactModel)
-{
+aclError OpExecutor::DoExecuteAsync(ge::DynamicSingleOp *const singleOp, const AclOp &aclOp,
+                                    const aclDataBuffer *const inputs[], const aclDataBuffer *const outputs[],
+                                    const bool executeWithExactModel) {
     size_t inputNum = 0U;
     size_t outputNum = 0U;
     GetInputAndOutputNum(aclOp, executeWithExactModel, inputNum, outputNum);
@@ -284,7 +275,7 @@ aclError OpExecutor::DoExecuteAsync(ge::DynamicSingleOp *const singleOp,
             continue;
         }
         auto &vecDesc = *inputDesc;
-        const aclTensorDesc * const aclDesc = aclOp.inputDesc[i];
+        const aclTensorDesc *const aclDesc = aclOp.inputDesc[i];
         FixGeTensorDesc(*aclDesc, vecDesc[inCnt]);
         FixGeDataBuffer(inputs[i], aclDesc->memtype, inputVec[inCnt]);
         ++inCnt;
@@ -325,12 +316,12 @@ aclError OpExecutor::DoExecuteAsync(ge::DynamicSingleOp *const singleOp,
     }
 
     if (aclOp.exeucteType == ACL_OP_EXECUTE_REFRESH_OUTPUT_ORI_SHAPE) {
-        ACL_LOG_INFO("aclOp exeucte type is ACL_OP_EXECUTE_REFRESH_OUTPUT_ORI_SHAPE,"
-                    "refresh origin shape of output");
+        ACL_LOG_INFO(
+            "aclOp exeucte type is ACL_OP_EXECUTE_REFRESH_OUTPUT_ORI_SHAPE,"
+            "refresh origin shape of output");
         for (size_t i = 0U; i < outputDesc->size(); ++i) {
             const std::vector<int64_t> outputOriShape = (*outputDesc)[i].GetOriginShape().GetDims();
-            ACL_LOG_INFO("update outputDesc[%zu] dims is [%s]", i,
-                StringUtils::VectorToString(outputOriShape).c_str());
+            ACL_LOG_INFO("update outputDesc[%zu] dims is [%s]", i, StringUtils::VectorToString(outputOriShape).c_str());
             ConvertVecToSvec(outputOriShape, const_cast<aclTensorDesc *>(aclOp.outputDesc[i])->dims);
         }
         ACL_LOG_INFO("update outputDesc origin shape successfully");
@@ -341,32 +332,29 @@ aclError OpExecutor::DoExecuteAsync(ge::DynamicSingleOp *const singleOp,
     return ACL_SUCCESS;
 }
 
-aclError OpExecutor::DoExecuteAsync(std::shared_ptr<gert::StreamExecutor> &streamExecutor,
-                                    const AclOp &aclOp,
-                                    const aclrtStream stream,
-                                    const bool executeWithExactModel)
-{
+aclError OpExecutor::DoExecuteAsync(std::shared_ptr<gert::StreamExecutor> &streamExecutor, const AclOp &aclOp,
+                                    const aclrtStream stream, const bool executeWithExactModel) {
     size_t filterInNum = 0U;
     size_t filterOutNum = 0U;
     GetInputAndOutputNum(aclOp, executeWithExactModel, filterInNum, filterOutNum);
-    ge::SmallVector<gert::Tensor*, static_cast<size_t>(ge::kDefaultMaxInputNum)> inputTensorPtr(filterInNum);
-    ge::SmallVector<gert::Tensor*, static_cast<size_t>(ge::kDefaultMaxOutputNum)> outputTensorPtr(filterOutNum);
+    ge::SmallVector<gert::Tensor *, static_cast<size_t>(ge::kDefaultMaxInputNum)> inputTensorPtr(filterInNum);
+    ge::SmallVector<gert::Tensor *, static_cast<size_t>(ge::kDefaultMaxOutputNum)> outputTensorPtr(filterOutNum);
     ge::SmallVector<gert::Tensor, static_cast<size_t>(ge::kDefaultMaxInputNum)> inputTensor(aclOp.numInputs);
     ge::SmallVector<gert::Tensor, static_cast<size_t>(ge::kDefaultMaxOutputNum)> outputTensor(aclOp.numOutputs);
 
-    ConstructInputAndOutput(aclOp.inputDesc, aclOp.inputs, aclOp.numInputs, filterInNum,
-                            executeWithExactModel, inputTensor, inputTensorPtr);
-    ConstructInputAndOutput(aclOp.outputDesc, aclOp.outputs, aclOp.numOutputs, filterOutNum,
-                            executeWithExactModel, outputTensor, outputTensorPtr);
+    ConstructInputAndOutput(aclOp.inputDesc, aclOp.inputs, aclOp.numInputs, filterInNum, executeWithExactModel,
+                            inputTensor, inputTensorPtr);
+    ConstructInputAndOutput(aclOp.outputDesc, aclOp.outputs, aclOp.numOutputs, filterOutNum, executeWithExactModel,
+                            outputTensor, outputTensorPtr);
     gert::ModelExecuteArg arg;
     UpdateExecuteArgs(arg, stream);
     auto currentStream = acl::AclOpResourceManager::GetInstance().GetKeyByStreamOrDefaultStream(stream);
     gert::ModelV2Executor *executor = nullptr;
     const auto aclRet =
-            acl::AclOpResourceManager::GetInstance().CreateRT2Executor(streamExecutor, currentStream, arg, executor);
+        acl::AclOpResourceManager::GetInstance().CreateRT2Executor(streamExecutor, currentStream, arg, executor);
     ACL_REQUIRES_OK_WITH_INNER_MESSAGE(aclRet, "CreateRT2Executor failed, errorCode = %d.", aclRet);
-    const ge::graphStatus ret = executor->Execute(arg, inputTensorPtr.data(), filterInNum, outputTensorPtr.data(),
-                                                  filterOutNum);
+    const ge::graphStatus ret =
+        executor->Execute(arg, inputTensorPtr.data(), filterInNum, outputTensorPtr.data(), filterOutNum);
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Exec][Op]Execute op failed. op type = %s, ge result = %u", aclOp.opType.c_str(), ret);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
@@ -378,13 +366,12 @@ aclError OpExecutor::DoExecuteAsync(std::shared_ptr<gert::StreamExecutor> &strea
     return ACL_SUCCESS;
 }
 
-aclError OpExecutor::LoadSingleOp(const OpModel &modelInfo, const aclrtStream stream, ge::SingleOp **const singleOp)
-{
+aclError OpExecutor::LoadSingleOp(const OpModel &modelInfo, const aclrtStream stream, ge::SingleOp **const singleOp) {
     RT2_PROFILING_SCOPE_CONST(gert::profiling::kUnknownName, gert::profiling::kAclLoadSingleOp);
     const auto allocators = AclResourceManager::GetInstance().GetAllocators(stream);
     ACL_REQUIRES_NOT_NULL(allocators);
-    const auto allocator = allocators->GetAllocator(
-        gert::TensorPlacement::kOnDeviceHbm, static_cast<size_t>(gert::AllocatorUsage::kAllocNodeWorkspace));
+    const auto allocator = allocators->GetAllocator(gert::TensorPlacement::kOnDeviceHbm,
+                                                    static_cast<size_t>(gert::AllocatorUsage::kAllocNodeWorkspace));
     const auto ret = ge::GeExecutor::SetAllocator(stream, allocator);
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Load][Op]Set allocator failed, ge result = %u", ret);
@@ -393,11 +380,11 @@ aclError OpExecutor::LoadSingleOp(const OpModel &modelInfo, const aclrtStream st
     ge::ModelData modelData;
     modelData.model_data = modelInfo.data.get();
     modelData.model_len = modelInfo.size;
-    const auto status = ge::GeExecutor::LoadSingleOpV2(modelInfo.name, modelData,
-        stream, singleOp, modelInfo.opModelId);
+    const auto status =
+        ge::GeExecutor::LoadSingleOpV2(modelInfo.name, modelData, stream, singleOp, modelInfo.opModelId);
     if (status != ge::SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Load][Op]Load operator failed. model = %s, ge result = %u",
-            modelInfo.name.c_str(), status);
+        ACL_LOG_CALL_ERROR("[Load][Op]Load operator failed. model = %s, ge result = %u", modelInfo.name.c_str(),
+                           status);
         return ACL_GET_ERRCODE_GE(status);
     }
 
@@ -405,29 +392,25 @@ aclError OpExecutor::LoadSingleOp(const OpModel &modelInfo, const aclrtStream st
 }
 
 aclError OpExecutor::LoadDynamicSingleOp(const OpModel &modelInfo, const aclrtStream stream,
-                                         ge::DynamicSingleOp **const dynamicSingleOp)
-{
+                                         ge::DynamicSingleOp **const dynamicSingleOp) {
     RT2_PROFILING_SCOPE(gert::profiling::kUnknownName, gert::profiling::kAclLoadSingleOp);
     ge::ModelData modelData;
     modelData.model_data = modelInfo.data.get();
     modelData.model_len = modelInfo.size;
 
-    const auto status = ge::GeExecutor::LoadDynamicSingleOpV2(modelInfo.name, modelData, stream, dynamicSingleOp,
-                                                              modelInfo.opModelId);
+    const auto status =
+        ge::GeExecutor::LoadDynamicSingleOpV2(modelInfo.name, modelData, stream, dynamicSingleOp, modelInfo.opModelId);
     if (status != ge::SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Load][Op]Load dynamic operator failed. model = %s, ge result = %u",
-            modelInfo.name.c_str(), status);
+        ACL_LOG_CALL_ERROR("[Load][Op]Load dynamic operator failed. model = %s, ge result = %u", modelInfo.name.c_str(),
+                           status);
         return ACL_GET_ERRCODE_GE(status);
     }
 
     return ACL_SUCCESS;
 }
 
-aclError OpExecutor::ExecuteAsync(const AclOp &aclOp,
-                                  const aclDataBuffer *const inputs[],
-                                  aclDataBuffer *const outputs[],
-                                  const aclrtStream stream)
-{
+aclError OpExecutor::ExecuteAsync(const AclOp &aclOp, const aclDataBuffer *const inputs[],
+                                  aclDataBuffer *const outputs[], const aclrtStream stream) {
     RT2_PROFILING_SCOPE(gert::profiling::kUnknownName, gert::profiling::kAclExecuteAsync);
     if (OpKernelSelector::GetInstance().HasSelectFunc(aclOp.opType)) {
         ACL_LOG_INFO("Dynamic kernel selector is registered for %s", aclOp.opType.c_str());
@@ -453,7 +436,7 @@ aclError OpExecutor::ExecuteAsync(const AclOp &aclOp,
     }
     const bool isExactModel = (opModelPtr->isStaticModelWithFuzzCompile == 0U) ? true : false;
     if (acl::AclOpResourceManager::GetInstance().IsRuntimeV2Enable(false)) {
-         // 临时方案
+        // 临时方案
         // 单算子模型为静态模型，走rt1
         if (!isDynamic) {
             ACL_LOG_DEBUG("optype is %s, is static model, use RT1 default", aclOp.opType.c_str());
@@ -465,8 +448,7 @@ aclError OpExecutor::ExecuteAsync(const AclOp &aclOp,
     return DoExecuteRT1(aclOp, inputs, outputs, stream, opModelPtr, isDynamic, isExactModel);
 }
 
-aclError OpExecutor::PrepareRt2Execute(const AclOp &aclOp, OpModel *opModelPtr)
-{
+aclError OpExecutor::PrepareRt2Execute(const AclOp &aclOp, OpModel *opModelPtr) {
     // 首次需加载
     if (opModelPtr->executor == nullptr) {
         const auto tmpMu = AclOpResourceManager::GetInstance().GetCacheMutex(opModelPtr->opModelId);
@@ -501,21 +483,18 @@ aclError OpExecutor::PrepareRt2Execute(const AclOp &aclOp, OpModel *opModelPtr)
     return ACL_SUCCESS;
 }
 
-aclError OpExecutor::DoExecuteRT1(const AclOp &aclOp,
-                                  const aclDataBuffer *const inputs[],
-                                  aclDataBuffer *const outputs[],
-                                  const aclrtStream stream,
-                                  const OpModel *opModelPtr,
-                                  const bool isDynamic,
-                                  const bool isExactModel)
-{
+aclError OpExecutor::DoExecuteRT1(const AclOp &aclOp, const aclDataBuffer *const inputs[],
+                                  aclDataBuffer *const outputs[], const aclrtStream stream, const OpModel *opModelPtr,
+                                  const bool isDynamic, const bool isExactModel) {
     aclError ret;
     if (isDynamic) {
         ge::DynamicSingleOp *dynamicSingleOp = nullptr;
         ret = LoadDynamicSingleOp(*opModelPtr, stream, &dynamicSingleOp);
         if ((ret != ACL_SUCCESS) || (dynamicSingleOp == nullptr)) {
-            ACL_LOG_INNER_ERROR("[Load][Op]LoadDynamicSingleOp failed or dynamicSingleOp is nullptr"
-                                "ret = %d", ret);
+            ACL_LOG_INNER_ERROR(
+                "[Load][Op]LoadDynamicSingleOp failed or dynamicSingleOp is nullptr"
+                "ret = %d",
+                ret);
             return ret;
         }
         ret = DoExecuteAsync(dynamicSingleOp, aclOp, inputs, outputs, isExactModel);
@@ -523,8 +502,10 @@ aclError OpExecutor::DoExecuteRT1(const AclOp &aclOp,
         ge::SingleOp *singleOp = nullptr;
         ret = LoadSingleOp(*opModelPtr, stream, &singleOp);
         if ((ret != ACL_SUCCESS) || (singleOp == nullptr)) {
-            ACL_LOG_INNER_ERROR("[Load][Op]LoadSingleOp failed or singleOp is nullptr"
-                                "ret = %d", ret);
+            ACL_LOG_INNER_ERROR(
+                "[Load][Op]LoadSingleOp failed or singleOp is nullptr"
+                "ret = %d",
+                ret);
             return ret;
         }
         ret = DoExecuteAsync(singleOp, aclOp, inputs, outputs, isExactModel);
@@ -533,21 +514,15 @@ aclError OpExecutor::DoExecuteRT1(const AclOp &aclOp,
     return ret;
 }
 
-aclError OpExecutor::ExecuteAsync(OpHandle &opHandle,
-                                  const aclDataBuffer *const inputs[],
-                                  aclDataBuffer *const outputs[],
-                                  const aclrtStream stream)
-{
+aclError OpExecutor::ExecuteAsync(OpHandle &opHandle, const aclDataBuffer *const inputs[],
+                                  aclDataBuffer *const outputs[], const aclrtStream stream) {
     if (opHandle.kernelDesc != nullptr) {
         ACL_LOG_INFO("Get keneldesc is not null");
         aclrtContext context = nullptr;
         ACL_REQUIRES_OK(aclrtGetCurrentContext(&context));
         auto *const streamExecutor = Executors::GetOrCreate(context, stream);
         ACL_CHECK_MALLOC_RESULT(streamExecutor);
-        return streamExecutor->ExecuteAsync(*opHandle.kernelDesc,
-                                            opHandle.numInputs,
-                                            inputs,
-                                            opHandle.numOutputs,
+        return streamExecutor->ExecuteAsync(*opHandle.kernelDesc, opHandle.numInputs, inputs, opHandle.numOutputs,
                                             outputs);
     }
     aclError ret;
@@ -563,15 +538,17 @@ aclError OpExecutor::ExecuteAsync(OpHandle &opHandle,
             } else {
                 ret = LoadDynamicSingleOp(opHandle.opModel, stream, &dynamicSingleOp);
                 if ((ret != ACL_SUCCESS) || (dynamicSingleOp == nullptr)) {
-                    ACL_LOG_INNER_ERROR("[Load][Op]LoadDynamicSingleOp failed or dynamicSingleOp is nullptr,"
-                                        "ret = %d", ret);
+                    ACL_LOG_INNER_ERROR(
+                        "[Load][Op]LoadDynamicSingleOp failed or dynamicSingleOp is nullptr,"
+                        "ret = %d",
+                        ret);
                     return ret;
                 }
                 // Just for protection. Preventing from cache grows to large.
                 if (cachedExecutors.size() > static_cast<size_t>(MAX_CACHED_NUM)) {
                     std::map<aclrtStream, ge::DynamicSingleOp *>::const_iterator toErase = cachedExecutors.cbegin();
                     ACL_LOG_WARN("cache[%zu] reaches max size[%d], evict one object. stream = %p",
-                        cachedExecutors.size(), MAX_CACHED_NUM, toErase->first);
+                                 cachedExecutors.size(), MAX_CACHED_NUM, toErase->first);
                     (void)cachedExecutors.erase(toErase);
                 }
 
@@ -592,8 +569,10 @@ aclError OpExecutor::ExecuteAsync(OpHandle &opHandle,
             } else {
                 ret = LoadSingleOp(opHandle.opModel, stream, &singleOp);
                 if ((ret != ACL_SUCCESS) || (singleOp == nullptr)) {
-                    ACL_LOG_INNER_ERROR("[Load][Op]LoadSingleOp failed or singleOp is nullptr"
-                                        "ret = %d", ret);
+                    ACL_LOG_INNER_ERROR(
+                        "[Load][Op]LoadSingleOp failed or singleOp is nullptr"
+                        "ret = %d",
+                        ret);
                     return ret;
                 }
 
@@ -601,7 +580,7 @@ aclError OpExecutor::ExecuteAsync(OpHandle &opHandle,
                 if (cachedExecutors.size() > static_cast<size_t>(MAX_CACHED_NUM)) {
                     const auto toErase = cachedExecutors.begin();
                     ACL_LOG_INFO("cache[%zu] reaches max size[%d], evict one object. stream = %p",
-                        cachedExecutors.size(), MAX_CACHED_NUM, toErase->first);
+                                 cachedExecutors.size(), MAX_CACHED_NUM, toErase->first);
                     (void)cachedExecutors.erase(toErase);
                 }
 
@@ -615,9 +594,8 @@ aclError OpExecutor::ExecuteAsync(OpHandle &opHandle,
     return ret;
 }
 
-aclError OpExecutor::CreateOpHandle(const AclOp &aclOp, OpHandle **const handle)
-{
-    std::unique_ptr<OpHandle> handlePtr = std::unique_ptr<OpHandle>(new(std::nothrow) OpHandle);
+aclError OpExecutor::CreateOpHandle(const AclOp &aclOp, OpHandle **const handle) {
+    std::unique_ptr<OpHandle> handlePtr = std::unique_ptr<OpHandle>(new (std::nothrow) OpHandle);
     ACL_CHECK_MALLOC_RESULT(handlePtr);
     handlePtr->numInputs = aclOp.numInputs;
     handlePtr->numOutputs = aclOp.numOutputs;
@@ -636,10 +614,10 @@ aclError OpExecutor::CreateOpHandle(const AclOp &aclOp, OpHandle **const handle)
     if (handlePtr->kernelDesc == nullptr) {
         ACL_REQUIRES_OK(AclOpResourceManager::GetInstance().MatchOpModel(aclOp, handlePtr->opModel, isDynamic));
         ACL_LOG_INFO("Match opModel success, opType = %s, isDynamic = %d", aclOp.opType.c_str(),
-            static_cast<int32_t>(isDynamic));
+                     static_cast<int32_t>(isDynamic));
     }
     handlePtr->isDynamic = isDynamic;
     *handle = handlePtr.release();
     return ACL_SUCCESS;
 }
-}
+}  // namespace acl

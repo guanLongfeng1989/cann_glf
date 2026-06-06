@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -34,24 +34,22 @@
 #include "acl_op_executor_impl.h"
 
 namespace {
-    static bool g_aclInitFlag = false;
-    static std::mutex g_aclInitMutex;
-    bool aclLoadOpsProtoFlag = false;
-    std::mutex aclLoadOpsProtoMutex;
-}
+static bool g_aclInitFlag = false;
+static std::mutex g_aclInitMutex;
+bool aclLoadOpsProtoFlag = false;
+std::mutex aclLoadOpsProtoMutex;
+}  // namespace
 
 struct aclopHandle {
     aclopHandle() : opHandle(nullptr) {}
-    ~aclopHandle()
-    {
+    ~aclopHandle() {
         ACL_DELETE_AND_SET_NULL(opHandle);
     }
 
     acl::OpHandle *opHandle;
 };
 
-aclError aclopSetModelDirImpl(const char *modelDir)
-{
+aclError aclopSetModelDirImpl(const char *modelDir) {
     ACL_LOG_INFO("start to execute aclopSetModelDir");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelDir);
     char_t trustedPath[MMPA_MAX_PATH] = {};
@@ -59,10 +57,10 @@ aclError aclopSetModelDirImpl(const char *modelDir)
     if (checkPathRet != EN_OK) {
         const auto formatErrMsg = acl::AclGetErrorFormatMessage(mmGetErrorCode());
         ACL_LOG_ERROR("[Check][modelDir]path %s is invalid, errMessage is %s.", modelDir, formatErrMsg.c_str());
-        acl::AclErrorLogManager::ReportInputError(acl::INVALID_PATH_MSG,
-            std::vector<const char *>({"path", "reason"}),
-            std::vector<const char *>({modelDir,
-            (std::string("cannot convert to realpath: ") + formatErrMsg).c_str()}));
+        acl::AclErrorLogManager::ReportInputError(
+            acl::INVALID_PATH_MSG, std::vector<const char *>({"path", "reason"}),
+            std::vector<const char *>(
+                {modelDir, (std::string("cannot convert to realpath: ") + formatErrMsg).c_str()}));
         return ACL_ERROR_READ_MODEL_FAILURE;
     }
 
@@ -79,16 +77,15 @@ aclError aclopSetModelDirImpl(const char *modelDir)
     return ret;
 }
 
-aclError aclopLoadImpl(const void *model, size_t modelSize)
-{
+aclError aclopLoadImpl(const void *model, size_t modelSize) {
     ACL_PROFILING_REG(acl::AclProfType::AclopLoad);
 
     ACL_LOG_INFO("start to execute aclopLoad");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(model);
     if (modelSize == 0UL) {
         ACL_LOG_ERROR("[Check][ModelSize]the value of modelSize[%zu] can't be zero", modelSize);
-        acl::AclErrorLogManager::ReportInputError(acl::INVALID_PARAM_MSG,
-            std::vector<const char *>({"param", "value", "reason"}),
+        acl::AclErrorLogManager::ReportInputError(
+            acl::INVALID_PARAM_MSG, std::vector<const char *>({"param", "value", "reason"}),
             std::vector<const char *>({"modelSize", std::to_string(modelSize).c_str(), "can't be zero"}));
         return ACL_ERROR_INVALID_PARAM;
     }
@@ -102,14 +99,9 @@ aclError aclopLoadImpl(const void *model, size_t modelSize)
     return ret;
 }
 
-aclError aclopCreateHandleImpl(const char *opType,
-                           int numInputs,
-                           const aclTensorDesc *const inputDesc[],
-                           int numOutputs,
-                           const aclTensorDesc *const outputDesc[],
-                           const aclopAttr *opAttr,
-                           aclopHandle **handle)
-{
+aclError aclopCreateHandleImpl(const char *opType, int numInputs, const aclTensorDesc *const inputDesc[],
+                               int numOutputs, const aclTensorDesc *const outputDesc[], const aclopAttr *opAttr,
+                               aclopHandle **handle) {
     ACL_PROFILING_REG(acl::AclProfType::AclopCreateHandle);
     ACL_LOG_INFO("start to execute aclopCreateHandle");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(opType);
@@ -119,12 +111,14 @@ aclError aclopCreateHandleImpl(const char *opType,
     ACL_REQUIRES_OK(acl::array_utils::CheckPtrArray(numInputs, inputDesc));
     ACL_REQUIRES_OK(acl::array_utils::CheckPtrArray(numOutputs, outputDesc));
     if (acl::array_utils::IsHostMemTensorDesc(numInputs, inputDesc) != ACL_SUCCESS) {
-        ACL_LOG_INNER_ERROR("[Check][HostMemTensorDesc]aclopCreateHandle or ACL_MEMTYPE_HOST_COMPILE_INDEPENDENT "
+        ACL_LOG_INNER_ERROR(
+            "[Check][HostMemTensorDesc]aclopCreateHandle or ACL_MEMTYPE_HOST_COMPILE_INDEPENDENT "
             "placeMent in inputDesc not support");
         return ACL_ERROR_API_NOT_SUPPORT;
     }
     if (acl::array_utils::IsHostMemTensorDesc(numOutputs, outputDesc) != ACL_SUCCESS) {
-        ACL_LOG_INNER_ERROR("[Check][HostMemTensorDesc]aclopCreateHandle ACL_MEMTYPE_HOST or "
+        ACL_LOG_INNER_ERROR(
+            "[Check][HostMemTensorDesc]aclopCreateHandle ACL_MEMTYPE_HOST or "
             "ACL_MEMTYPE_HOST_COMPILE_INDEPENDENT placeMent in outputDesc not support");
         return ACL_ERROR_API_NOT_SUPPORT;
     }
@@ -141,7 +135,7 @@ aclError aclopCreateHandleImpl(const char *opType,
     acl::OpHandle *opHandle = nullptr;
     ACL_REQUIRES_OK(acl::OpExecutor::CreateOpHandle(aclOp, &opHandle));
 
-    auto* const newHandle = new(std::nothrow) aclopHandle();
+    auto *const newHandle = new (std::nothrow) aclopHandle();
     ACL_CHECK_MALLOC_RESULT(newHandle);
 
     newHandle->opHandle = opHandle;
@@ -149,19 +143,13 @@ aclError aclopCreateHandleImpl(const char *opType,
     return ACL_SUCCESS;
 }
 
-void aclopDestroyHandleImpl(aclopHandle *handle)
-{
+void aclopDestroyHandleImpl(aclopHandle *handle) {
     ACL_PROFILING_REG(acl::AclProfType::AclopDestroyHandle);
     ACL_DELETE_AND_SET_NULL(handle);
 }
 
-aclError aclopExecWithHandleImpl(aclopHandle *handle,
-                             int numInputs,
-                             const aclDataBuffer *const inputs[],
-                             int numOutputs,
-                             aclDataBuffer *const outputs[],
-                             aclrtStream stream)
-{
+aclError aclopExecWithHandleImpl(aclopHandle *handle, int numInputs, const aclDataBuffer *const inputs[],
+                                 int numOutputs, aclDataBuffer *const outputs[], aclrtStream stream) {
     ACL_PROFILING_REG(acl::AclProfType::AclopExecWithHandle);
     ACL_LOG_INFO("start to execute aclopExecWithHandle");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(handle);
@@ -179,8 +167,8 @@ aclError aclopExecWithHandleImpl(aclopHandle *handle,
         ACL_LOG_ERROR("[Check][NumInputs]input num mismatch: expect %d, but %d", opHandle.numInputs, numInputs);
         const std::string errMsg =
             acl::AclErrorLogManager::FormatStr("input num mismatch: expect %d", opHandle.numInputs);
-        acl::AclErrorLogManager::ReportInputError(acl::INVALID_PARAM_MSG,
-            std::vector<const char *>({"param", "value", "reason"}),
+        acl::AclErrorLogManager::ReportInputError(
+            acl::INVALID_PARAM_MSG, std::vector<const char *>({"param", "value", "reason"}),
             std::vector<const char *>({"input num", std::to_string(numInputs).c_str(), errMsg.c_str()}));
         return ACL_ERROR_OP_INPUT_NOT_MATCH;
     }
@@ -189,8 +177,8 @@ aclError aclopExecWithHandleImpl(aclopHandle *handle,
         ACL_LOG_ERROR("[Check][NumOutputs]output num mismatch: expect %d, but %d", opHandle.numOutputs, numOutputs);
         const std::string errMsg =
             acl::AclErrorLogManager::FormatStr("input num mismatch: expect %d", opHandle.numOutputs);
-        acl::AclErrorLogManager::ReportInputError(acl::INVALID_PARAM_MSG,
-            std::vector<const char *>({"param", "value", "reason"}),
+        acl::AclErrorLogManager::ReportInputError(
+            acl::INVALID_PARAM_MSG, std::vector<const char *>({"param", "value", "reason"}),
             std::vector<const char *>({"output num", std::to_string(numOutputs).c_str(), errMsg.c_str()}));
         return ACL_ERROR_OP_OUTPUT_NOT_MATCH;
     }
@@ -198,16 +186,9 @@ aclError aclopExecWithHandleImpl(aclopHandle *handle,
     return acl::OpExecutor::ExecuteAsync(opHandle, inputs, outputs, stream);
 }
 
-aclError aclopExecuteImpl(const char *opType,
-                      int numInputs,
-                      const aclTensorDesc *const inputDesc[],
-                      const aclDataBuffer *const inputs[],
-                      int numOutputs,
-                      const aclTensorDesc *const outputDesc[],
-                      aclDataBuffer *const outputs[],
-                      const aclopAttr *attr,
-                      aclrtStream stream)
-{
+aclError aclopExecuteImpl(const char *opType, int numInputs, const aclTensorDesc *const inputDesc[],
+                          const aclDataBuffer *const inputs[], int numOutputs, const aclTensorDesc *const outputDesc[],
+                          aclDataBuffer *const outputs[], const aclopAttr *attr, aclrtStream stream) {
     ACL_PROFILING_REG(acl::AclProfType::AclopExecute);
     ACL_LOG_INFO("start to execute aclopExecute");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(opType);
@@ -237,16 +218,9 @@ aclError aclopExecuteImpl(const char *opType,
     return acl::OpExecutor::ExecuteAsync(aclOp, inputs, outputs, stream);
 }
 
-aclError aclopExecuteV2Impl(const char *opType,
-                        int numInputs,
-                        aclTensorDesc *inputDesc[],
-                        aclDataBuffer *inputs[],
-                        int numOutputs,
-                        aclTensorDesc *outputDesc[],
-                        aclDataBuffer *outputs[],
-                        aclopAttr *attr,
-                        aclrtStream stream)
-{
+aclError aclopExecuteV2Impl(const char *opType, int numInputs, aclTensorDesc *inputDesc[], aclDataBuffer *inputs[],
+                            int numOutputs, aclTensorDesc *outputDesc[], aclDataBuffer *outputs[], aclopAttr *attr,
+                            aclrtStream stream) {
     ACL_PROFILING_REG(acl::AclProfType::AclopExecuteV2);
 
     ACL_LOG_INFO("start to execute aclopExecuteV2");
@@ -278,14 +252,8 @@ aclError aclopExecuteV2Impl(const char *opType,
     return ACL_SUCCESS;
 }
 
-aclError aclopCreateKernelImpl(const char *opType,
-                           const char *kernelId,
-                           const char *kernelName,
-                           void *binData,
-                           int binSize,
-                           aclopEngineType enginetype,
-                           aclDataDeallocator deallocator)
-{
+aclError aclopCreateKernelImpl(const char *opType, const char *kernelId, const char *kernelName, void *binData,
+                               int binSize, aclopEngineType enginetype, aclDataDeallocator deallocator) {
     ACL_PROFILING_REG(acl::AclProfType::AclopCreateKernel);
     ACL_LOG_INFO("start to execute aclopCreateKernel");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(opType);
@@ -293,7 +261,7 @@ aclError aclopCreateKernelImpl(const char *opType,
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(kernelName);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(binData);
 
-    auto *const registration = new(std::nothrow) acl::OpKernelRegistration();
+    auto *const registration = new (std::nothrow) acl::OpKernelRegistration();
     ACL_CHECK_MALLOC_RESULT(registration);
 
     registration->opType = opType;
@@ -304,20 +272,15 @@ aclError aclopCreateKernelImpl(const char *opType,
     registration->enginetype = enginetype;
     registration->deallocator = deallocator;
 
-    ACL_REQUIRES_OK(acl::OpKernelRegistry::GetInstance().Register(
-        std::unique_ptr<acl::OpKernelRegistration>(registration)));
-    ACL_LOG_DEBUG("Successfully created kernel. opType = %s, kernelId = %s, kernelName = %s", opType,
-                  kernelId, kernelName);
+    ACL_REQUIRES_OK(
+        acl::OpKernelRegistry::GetInstance().Register(std::unique_ptr<acl::OpKernelRegistration>(registration)));
+    ACL_LOG_DEBUG("Successfully created kernel. opType = %s, kernelId = %s, kernelName = %s", opType, kernelId,
+                  kernelName);
     return ACL_SUCCESS;
 }
 
-aclError aclopUpdateParamsImpl(const char *opType,
-                           int numInputs,
-                           const aclTensorDesc *const inputDesc[],
-                           int numOutputs,
-                           const aclTensorDesc *const outputDesc[],
-                           const aclopAttr *attr)
-{
+aclError aclopUpdateParamsImpl(const char *opType, int numInputs, const aclTensorDesc *const inputDesc[],
+                               int numOutputs, const aclTensorDesc *const outputDesc[], const aclopAttr *attr) {
     ACL_PROFILING_REG(acl::AclProfType::AclopUpdateParams);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(opType);
     ACL_REQUIRES_NON_NEGATIVE_WITH_INPUT_REPORT(numInputs);
@@ -337,12 +300,11 @@ aclError aclopUpdateParamsImpl(const char *opType,
     return acl::OpKernelSelector::GetInstance().SelectOpKernel(aclOp);
 }
 
-aclError aclopSetMaxOpQueueNumImpl(uint64_t maxOpNum)
-{
+aclError aclopSetMaxOpQueueNumImpl(uint64_t maxOpNum) {
     if (maxOpNum == 0UL) {
         ACL_LOG_ERROR("[Check][maxOpNum]maxOpNum must be positive, maxOpNum = %lu", maxOpNum);
-        acl::AclErrorLogManager::ReportInputError(acl::INVALID_PARAM_MSG,
-            std::vector<const char *>({"param", "value", "reason"}),
+        acl::AclErrorLogManager::ReportInputError(
+            acl::INVALID_PARAM_MSG, std::vector<const char *>({"param", "value", "reason"}),
             std::vector<const char *>({"maxOpNum", std::to_string(maxOpNum).c_str(), "must be positive"}));
         return ACL_ERROR_INVALID_PARAM;
     }
@@ -352,18 +314,14 @@ aclError aclopSetMaxOpQueueNumImpl(uint64_t maxOpNum)
     return ACL_SUCCESS;
 }
 
-aclError aclopSetKernelArgsImpl(aclopKernelDesc *kernelDesc,
-                            const char *kernelId,
-                            uint32_t blockDim,
-                            const void *args,
-                            uint32_t argSize)
-{
+aclError aclopSetKernelArgsImpl(aclopKernelDesc *kernelDesc, const char *kernelId, uint32_t blockDim, const void *args,
+                                uint32_t argSize) {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(kernelDesc);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(args);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(kernelId);
 
-    ACL_LOG_DEBUG("start to execute aclopSetKernelArgs, kernelId = %s, blockDim = %u, argSize = %u", kernelId,
-                  blockDim, argSize);
+    ACL_LOG_DEBUG("start to execute aclopSetKernelArgs, kernelId = %s, blockDim = %u, argSize = %u", kernelId, blockDim,
+                  argSize);
     kernelDesc->kernelId = std::string(kernelId);
     kernelDesc->blockDim = blockDim;
     kernelDesc->extendArgs = std::string(static_cast<const char *>(args), static_cast<size_t>(argSize));
@@ -372,13 +330,11 @@ aclError aclopSetKernelArgsImpl(aclopKernelDesc *kernelDesc,
 }
 
 namespace acl {
-void SetLoadOpsProtoFlag(const bool value)
-{
+void SetLoadOpsProtoFlag(const bool value) {
     aclLoadOpsProtoFlag = value;
 }
 
-static aclError GetOppPluginVendors(const std::string &vendorsConfig, std::vector<std::string> &vendors)
-{
+static aclError GetOppPluginVendors(const std::string &vendorsConfig, std::vector<std::string> &vendors) {
     ACL_LOG_DEBUG("Enter get opp plugin vendors schedule, config file is '%s'", vendorsConfig.c_str());
     std::ifstream config(vendorsConfig);
     if (!config.good()) {
@@ -395,17 +351,14 @@ static aclError GetOppPluginVendors(const std::string &vendorsConfig, std::vecto
     std::vector<std::string> vParts;
     acl::StringUtils::Split(content, '=', vParts);
     size_t vendorConfigPartsCount = 2U;
-    ACL_REQUIRES_TRUE(vParts.size() == vendorConfigPartsCount, ACL_ERROR_FAILURE,
-        "Format of file content is invalid!");
+    ACL_REQUIRES_TRUE(vParts.size() == vendorConfigPartsCount, ACL_ERROR_FAILURE, "Format of file content is invalid!");
     acl::StringUtils::Split(vParts[1], ',', vendors);
-    ACL_REQUIRES_TRUE(!vendors.empty(), ACL_ERROR_FAILURE,
-        "Format of file content is invalid!");
-    (void) for_each(vendors.begin(), vendors.end(), &acl::StringUtils::Trim);
+    ACL_REQUIRES_TRUE(!vendors.empty(), ACL_ERROR_FAILURE, "Format of file content is invalid!");
+    (void)for_each(vendors.begin(), vendors.end(), &acl::StringUtils::Trim);
     return ACL_SUCCESS;
 }
 
-static void GetOpsProtoPathFromCustomOppPath(std::string &opsProtoPath)
-{
+static void GetOpsProtoPathFromCustomOppPath(std::string &opsProtoPath) {
     ACL_LOG_DEBUG("Start to get ops proto path from ASCEND_CUSTOM_OPP_PATH schedule.");
     opsProtoPath = "";
     const char_t *customOppPathEnv = nullptr;
@@ -433,8 +386,7 @@ static void GetOpsProtoPathFromCustomOppPath(std::string &opsProtoPath)
     ACL_LOG_INFO("Run GetOpsProtoPathFromCustomOppPath finished, current opsProtoPath is %s.", opsProtoPath.c_str());
 }
 
-static bool GetOpsProtoPath(std::string &opsProtoPath)
-{
+static bool GetOpsProtoPath(std::string &opsProtoPath) {
     ACL_LOG_DEBUG("Start to get ops proto path schedule.");
     const char_t *pathEnv = nullptr;
     MM_SYS_GET_ENV(MM_ENV_ASCEND_OPP_PATH, pathEnv);
@@ -474,22 +426,22 @@ static bool GetOpsProtoPath(std::string &opsProtoPath)
     return false;
 }
 
-static aclError LoadOpsProto()
-{
+static aclError LoadOpsProto() {
     ACL_LOG_INFO("LoadOpsProtoLib begin");
     std::string opsprotoPath;
     if (!GetOpsProtoPath(opsprotoPath)) {
-        ACL_LOG_INNER_ERROR("[Check][ProtoPath]The environment variable(ASCEND_OPP_PATH) is not set or path is "
-                            "invalid.");
+        ACL_LOG_INNER_ERROR(
+            "[Check][ProtoPath]The environment variable(ASCEND_OPP_PATH) is not set or path is "
+            "invalid.");
         return ACL_ERROR_INVALID_OPP_PATH;
     }
-    ge::OpsProtoManager* const protoManager = ge::OpsProtoManager::Instance();
+    ge::OpsProtoManager *const protoManager = ge::OpsProtoManager::Instance();
     std::map<std::string, std::string> optionTmp;
     (void)optionTmp.emplace(std::pair<std::string, std::string>(std::string("ge.opsProtoLibPath"), opsprotoPath));
     const bool isProtoInit = protoManager->Initialize(optionTmp);
     if (!isProtoInit) {
         ACL_LOG_INNER_ERROR("[Init][Manager]Load ops_proto lib failed, ops proto path[%s] is invalid.",
-            opsprotoPath.c_str());
+                            opsprotoPath.c_str());
         return ACL_ERROR_FAILURE;
     }
     ACL_LOG_INFO("LoadOpsProtoLib success");
@@ -504,9 +456,8 @@ static aclError LoadOpsProto()
     return ACL_SUCCESS;
 }
 
-static aclError UpdateOutPutDesc(const ge::Operator &inferOp,
-    const int32_t numOutputs, aclTensorDesc *const outputDesc[])
-{
+static aclError UpdateOutPutDesc(const ge::Operator &inferOp, const int32_t numOutputs,
+                                 aclTensorDesc *const outputDesc[]) {
     ACL_LOG_INFO("Begin to update OutPutDesc, numOutputs is %d", numOutputs);
     // update outputDesc
     std::stringstream ss;
@@ -557,8 +508,7 @@ static aclError UpdateOutPutDesc(const ge::Operator &inferOp,
     return ACL_SUCCESS;
 }
 
-static void AddOpDesc(const aclTensorDesc *const tensorDesc, ge::OpDescPtr &opDesc, const bool isInput)
-{
+static void AddOpDesc(const aclTensorDesc *const tensorDesc, ge::OpDescPtr &opDesc, const bool isInput) {
     ge::Format geFormat = ge::FORMAT_RESERVED;
     if (tensorDesc->format != ACL_FORMAT_UNDEFINED) {
         geFormat = static_cast<::ge::Format>(tensorDesc->format);
@@ -569,9 +519,7 @@ static void AddOpDesc(const aclTensorDesc *const tensorDesc, ge::OpDescPtr &opDe
     }
     std::vector<int64_t> dims;
     ConvertSvecToVec(tensorDesc->dims, dims);
-    ge::GeTensorDesc geTensorDesc(ge::GeShape(dims),
-                                  geFormat,
-                                  geDataType);
+    ge::GeTensorDesc geTensorDesc(ge::GeShape(dims), geFormat, geDataType);
     geTensorDesc.SetOriginFormat(geFormat);
     ge::TensorUtils::SetRealDimCnt(geTensorDesc, static_cast<uint32_t>(tensorDesc->dims.size()));
     if (!tensorDesc->valRange.empty()) {
@@ -599,26 +547,22 @@ static void AddOpDesc(const aclTensorDesc *const tensorDesc, ge::OpDescPtr &opDe
     }
 }
 
-static aclError AddDataInput(const aclTensorDesc *const inputDesc,
-                             const aclDataBuffer *const inputs,
-                             std::unique_ptr<uint8_t[]> &constData,
-                             ge::Operator &constOp)
-{
+static aclError AddDataInput(const aclTensorDesc *const inputDesc, const aclDataBuffer *const inputs,
+                             std::unique_ptr<uint8_t[]> &constData, ge::Operator &constOp) {
     // create const operator
     std::vector<int64_t> dims;
     ConvertSvecToVec(inputDesc->dims, dims);
-    const ge::TensorDesc constDesc(ge::Shape(dims),
-                             static_cast<::ge::Format>(inputDesc->format),
-                             static_cast<::ge::DataType >(inputDesc->dataType));
+    const ge::TensorDesc constDesc(ge::Shape(dims), static_cast<::ge::Format>(inputDesc->format),
+                                   static_cast<::ge::DataType>(inputDesc->dataType));
     const size_t tensorSize = inputs->length;
     if (tensorSize == 0UL) {
         ACL_LOG_ERROR("[Check][TensorSize]tensorSize must be positive, tensorSize = %zu", tensorSize);
-        acl::AclErrorLogManager::ReportInputError(acl::INVALID_PARAM_MSG,
-            std::vector<const char *>({"param", "value", "reason"}),
+        acl::AclErrorLogManager::ReportInputError(
+            acl::INVALID_PARAM_MSG, std::vector<const char *>({"param", "value", "reason"}),
             std::vector<const char *>({"tensorSize", std::to_string(tensorSize).c_str(), "must be positive"}));
         return ACL_ERROR_INVALID_PARAM;
     }
-    auto args = std::unique_ptr<uint8_t[]>(new(std::nothrow) uint8_t[tensorSize]);
+    auto args = std::unique_ptr<uint8_t[]>(new (std::nothrow) uint8_t[tensorSize]);
     if (args == nullptr) {
         ACL_LOG_INNER_ERROR("[Allocate][Mem]Allocate memory failed.");
         return static_cast<int32_t>(ACL_ERROR_BAD_ALLOC);
@@ -638,10 +582,9 @@ static aclError AddDataInput(const aclTensorDesc *const inputDesc,
     }
     return ACL_SUCCESS;
 }
-}
+}  // namespace acl
 
-aclError aclopSetKernelWorkspaceSizesImpl(aclopKernelDesc *kernelDesc, int numWorkspaces, size_t *workspaceSizes)
-{
+aclError aclopSetKernelWorkspaceSizesImpl(aclopKernelDesc *kernelDesc, int numWorkspaces, size_t *workspaceSizes) {
     ACL_LOG_DEBUG("start to execute aclopSetKernelWorkspaceSizes");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(kernelDesc);
     ACL_REQUIRES_NON_NEGATIVE_WITH_INPUT_REPORT(numWorkspaces);
@@ -656,8 +599,7 @@ aclError aclopSetKernelWorkspaceSizesImpl(aclopKernelDesc *kernelDesc, int numWo
     return ACL_SUCCESS;
 }
 
-aclError aclopUnregisterCompileFuncImpl(const char *opType)
-{
+aclError aclopUnregisterCompileFuncImpl(const char *opType) {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(opType);
     ACL_LOG_INFO("aclopUnregisterCompileFunc in, opType = %s", opType);
     acl::OpKernelSelector::GetInstance().Unregister(opType);
@@ -665,8 +607,7 @@ aclError aclopUnregisterCompileFuncImpl(const char *opType)
     return ACL_SUCCESS;
 }
 
-aclError aclopRegisterCompileFuncImpl(const char *opType, aclopCompileFunc func)
-{
+aclError aclopRegisterCompileFuncImpl(const char *opType, aclopCompileFunc func) {
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(opType);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(func);
     const bool ret = acl::OpKernelSelector::GetInstance().Register(opType, func);
@@ -674,20 +615,16 @@ aclError aclopRegisterCompileFuncImpl(const char *opType, aclopCompileFunc func)
         ACL_LOG_INFO("Registering compile function successfully. op type = %s", opType);
         return ACL_SUCCESS;
     } else {
-        ACL_LOG_INNER_ERROR("[Register][Function]Failed to register compile function due to repeat registration. "
-            "op type = %s", opType);
+        ACL_LOG_INNER_ERROR(
+            "[Register][Function]Failed to register compile function due to repeat registration. "
+            "op type = %s",
+            opType);
         return ACL_ERROR_BIN_SELECTOR_ALREADY_REGISTERED;
     }
 }
 
-aclError aclopInferShapeImpl(const char *opType,
-                         int numInputs,
-                         aclTensorDesc *inputDesc[],
-                         aclDataBuffer *inputs[],
-                         int numOutputs,
-                         aclTensorDesc *outputDesc[],
-                         aclopAttr *attr)
-{
+aclError aclopInferShapeImpl(const char *opType, int numInputs, aclTensorDesc *inputDesc[], aclDataBuffer *inputs[],
+                             int numOutputs, aclTensorDesc *outputDesc[], aclopAttr *attr) {
     ACL_LOG_INFO("start to execute aclopInferShape");
     ACL_PROFILING_REG(acl::AclProfType::AclopInferShape);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(opType);
@@ -734,15 +671,15 @@ aclError aclopInferShapeImpl(const char *opType,
             (void)(opDesc->SetAttr(it.first, it.second));
         }
     }
-    std::unique_ptr<uint8_t[]> *constData = new(std::nothrow) std::unique_ptr<uint8_t[]>[numInputs];
+    std::unique_ptr<uint8_t[]> *constData = new (std::nothrow) std::unique_ptr<uint8_t[]>[numInputs];
     ACL_CHECK_MALLOC_RESULT(constData);
     std::vector<ge::Operator> constOps;
     for (int32_t i = 0; i < numInputs; ++i) {
         // need to update format because infershape only updte shape and dtype
         const auto desc = opDesc->MutableInputDesc(static_cast<uint32_t>(i));
         const auto &aclFormat = inputDesc[i]->format;
-        const ge::Format format = (aclFormat == ACL_FORMAT_UNDEFINED) ?
-            ge::FORMAT_RESERVED : static_cast<ge::Format>(aclFormat);
+        const ge::Format format =
+            (aclFormat == ACL_FORMAT_UNDEFINED) ? ge::FORMAT_RESERVED : static_cast<ge::Format>(aclFormat);
         desc->SetOriginFormat(format);
         desc->SetFormat(format);
         constOps.push_back(ge::OperatorFactory::CreateOperator("Const", "Const"));
@@ -761,8 +698,7 @@ aclError aclopInferShapeImpl(const char *opType,
     ACL_LOG_INFO("create constData success");
     const ge::graphStatus retInfer = inferOp.InferShapeAndType();
     if (retInfer != ge::GRAPH_SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Infer][ShapeAndType]the op:%s inferShape failed. ge result = %u",
-            opType, retInfer);
+        ACL_LOG_CALL_ERROR("[Infer][ShapeAndType]the op:%s inferShape failed. ge result = %u", opType, retInfer);
         ACL_DELETE_ARRAY_AND_SET_NULL(constData);
         return ACL_GET_ERRCODE_GE(retInfer);
     }

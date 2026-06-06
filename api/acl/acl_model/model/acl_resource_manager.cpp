@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -28,38 +28,34 @@ constexpr int32_t OM_FILE_SUFFIX_LEN = 3;
 constexpr int32_t OM_DIR_MAX_DEPTH = 3;
 constexpr int32_t DECIMAL = 10;
 const std::string ACL_MAX_OPQUEUE_NUM = "max_opqueue_num";
-}
+}  // namespace
 
 AclResourceManager::AclResourceManager() {
     GetRuntimeV2Env();
 }
 
-void AclResourceManager::AddBundleSubmodelId(const uint32_t bundleId, uint32_t modelId)
-{
-  const std::lock_guard<std::mutex> locker(mutex_);
-  bundleInfos_[bundleId].loadedSubModelIdSet.insert(modelId);
-  (void)bundleInnerIds_.insert(modelId);
-}
-
-aclError AclResourceManager::SetBundleInfo(const uint32_t bundleId, const BundleModelInfo &bundleInfos)
-{
-  const std::lock_guard<std::mutex> locker(mutex_);
-  bundleInfos_[bundleId] = bundleInfos;
-  for (const auto &modelId : bundleInfos.loadedSubModelIdSet) {
+void AclResourceManager::AddBundleSubmodelId(const uint32_t bundleId, uint32_t modelId) {
+    const std::lock_guard<std::mutex> locker(mutex_);
+    bundleInfos_[bundleId].loadedSubModelIdSet.insert(modelId);
     (void)bundleInnerIds_.insert(modelId);
-  }
-  return ACL_SUCCESS;
 }
 
-void AclResourceManager::DeleteBundleSubmodelId(const uint32_t bundleId, uint32_t modelId)
-{
-  const std::lock_guard<std::mutex> locker(mutex_);
-  bundleInfos_[bundleId].loadedSubModelIdSet.erase(modelId);
-  (void)bundleInnerIds_.erase(modelId);
+aclError AclResourceManager::SetBundleInfo(const uint32_t bundleId, const BundleModelInfo &bundleInfos) {
+    const std::lock_guard<std::mutex> locker(mutex_);
+    bundleInfos_[bundleId] = bundleInfos;
+    for (const auto &modelId : bundleInfos.loadedSubModelIdSet) {
+        (void)bundleInnerIds_.insert(modelId);
+    }
+    return ACL_SUCCESS;
 }
 
-aclError AclResourceManager::GetBundleInfo(const uint32_t bundleId, BundleModelInfo &bundleInfos)
-{
+void AclResourceManager::DeleteBundleSubmodelId(const uint32_t bundleId, uint32_t modelId) {
+    const std::lock_guard<std::mutex> locker(mutex_);
+    bundleInfos_[bundleId].loadedSubModelIdSet.erase(modelId);
+    (void)bundleInnerIds_.erase(modelId);
+}
+
+aclError AclResourceManager::GetBundleInfo(const uint32_t bundleId, BundleModelInfo &bundleInfos) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto it = bundleInfos_.find(bundleId);
     if (it == bundleInfos_.end()) {
@@ -70,14 +66,12 @@ aclError AclResourceManager::GetBundleInfo(const uint32_t bundleId, BundleModelI
     return ACL_SUCCESS;
 }
 
-bool AclResourceManager::IsBundleInnerId(const uint32_t modelId)
-{
+bool AclResourceManager::IsBundleInnerId(const uint32_t modelId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     return (bundleInnerIds_.count(modelId) > 0U);
 }
 
-void AclResourceManager::DeleteBundleInfo(const uint32_t bundleId)
-{
+void AclResourceManager::DeleteBundleInfo(const uint32_t bundleId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto it = bundleInfos_.find(bundleId);
     if (it != bundleInfos_.end()) {
@@ -89,8 +83,7 @@ void AclResourceManager::DeleteBundleInfo(const uint32_t bundleId)
 }
 
 void AclResourceManager::AddExecutor(uint32_t &modelId, std::unique_ptr<gert::ModelV2Executor> &&executor,
-                                     const std::shared_ptr<gert::RtSession> &rtSession)
-{
+                                     const std::shared_ptr<gert::RtSession> &rtSession) {
     const std::lock_guard<std::mutex> locker(mutex_);
     ++modelIdGenerator_;
     modelId = modelIdGenerator_.load();
@@ -98,8 +91,7 @@ void AclResourceManager::AddExecutor(uint32_t &modelId, std::unique_ptr<gert::Mo
     rtSessionMap_[modelId] = rtSession;
 }
 
-aclError AclResourceManager::DeleteExecutor(const uint32_t modelId)
-{
+aclError AclResourceManager::DeleteExecutor(const uint32_t modelId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto iter = executorMap_.find(modelId);
     if (iter == executorMap_.end()) {
@@ -117,16 +109,14 @@ aclError AclResourceManager::DeleteExecutor(const uint32_t modelId)
     return ACL_SUCCESS;
 }
 
-
-void AclResourceManager::GetRuntimeV2Env()
-{
+void AclResourceManager::GetRuntimeV2Env() {
     const char_t *enableRuntimeV2Flag = nullptr;
     MM_SYS_GET_ENV(MM_ENV_ENABLE_RUNTIME_V2, enableRuntimeV2Flag);
     if (enableRuntimeV2Flag != nullptr) {
-        if (enableRuntimeV2Flag[0] == '0') { // 0 both model and singleOp disable
+        if (enableRuntimeV2Flag[0] == '0') {  // 0 both model and singleOp disable
             enableRuntimeV2ForModel_ = false;
             enableRuntimeV2ForSingleOp_ = false;
-        } else if (enableRuntimeV2Flag[0] == '2') { // 2: model enable, singleOp disable
+        } else if (enableRuntimeV2Flag[0] == '2') {  // 2: model enable, singleOp disable
             enableRuntimeV2ForModel_ = true;
             enableRuntimeV2ForSingleOp_ = false;
         } else {
@@ -135,12 +125,10 @@ void AclResourceManager::GetRuntimeV2Env()
         }
     }
     ACL_LOG_EVENT("runtime v2 flag : model flag = %d, singleOp flag = %d",
-                  static_cast<int32_t>(enableRuntimeV2ForModel_),
-                  static_cast<int32_t>(enableRuntimeV2ForSingleOp_));
+                  static_cast<int32_t>(enableRuntimeV2ForModel_), static_cast<int32_t>(enableRuntimeV2ForSingleOp_));
 }
 
-std::shared_ptr<gert::ModelV2Executor> AclResourceManager::GetExecutor(const uint32_t modelId)
-{
+std::shared_ptr<gert::ModelV2Executor> AclResourceManager::GetExecutor(const uint32_t modelId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto iter = executorMap_.find(modelId);
     if (iter == executorMap_.end()) {
@@ -149,17 +137,14 @@ std::shared_ptr<gert::ModelV2Executor> AclResourceManager::GetExecutor(const uin
     return iter->second;
 }
 
-
-std::shared_ptr<gert::RtSession> AclResourceManager::CreateRtSession()
-{
+std::shared_ptr<gert::RtSession> AclResourceManager::CreateRtSession() {
     const std::lock_guard<std::mutex> locker(mutex_);
     ++sessionIdGenerator_;
     auto sessionId = sessionIdGenerator_.load();
     return std::make_shared<gert::RtSession>(sessionId);
 }
 
-std::shared_ptr<gert::RtSession> AclResourceManager::GetRtSession(const uint32_t rtSessionId)
-{
+std::shared_ptr<gert::RtSession> AclResourceManager::GetRtSession(const uint32_t rtSessionId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto iter = rtSessionMap_.find(rtSessionId);
     if (iter == rtSessionMap_.cend()) {
@@ -168,8 +153,7 @@ std::shared_ptr<gert::RtSession> AclResourceManager::GetRtSession(const uint32_t
     return iter->second;
 }
 
-void *AclResourceManager::GetKeyByStreamOrDefaultStream(const aclrtStream stream)
-{
+void *AclResourceManager::GetKeyByStreamOrDefaultStream(const aclrtStream stream) {
     if (stream != nullptr) {
         return stream;
     }
@@ -183,8 +167,8 @@ void *AclResourceManager::GetKeyByStreamOrDefaultStream(const aclrtStream stream
     return curCtxDefaultStream;
 }
 
-std::shared_ptr<gert::Allocators> AclResourceManager::GetAllocators(const aclrtStream stream, bool createDefaultAllocator)
-{
+std::shared_ptr<gert::Allocators> AclResourceManager::GetAllocators(const aclrtStream stream,
+                                                                    bool createDefaultAllocator) {
     void *cacheKey = stream;
     if (cacheKey == nullptr) {
         cacheKey = GetKeyByStreamOrDefaultStream(stream);
@@ -216,8 +200,8 @@ std::shared_ptr<gert::Allocators> AclResourceManager::GetAllocators(const aclrtS
     return CreateDefaultAllocators(cacheKey);
 }
 
-std::shared_ptr<gert::Allocators> AclResourceManager::CreateAllocators(std::shared_ptr<ge::Allocator> &deviceAllocator)
-{
+std::shared_ptr<gert::Allocators> AclResourceManager::CreateAllocators(
+    std::shared_ptr<ge::Allocator> &deviceAllocator) {
     std::shared_ptr<ge::Allocator> hostAllocator(gert::AllocatorFactory::Create(gert::kOnHost).release());
     if ((hostAllocator == nullptr)) {
         ACL_LOG_ERROR("hostAllocator is nullptr");
@@ -235,10 +219,8 @@ std::shared_ptr<gert::Allocators> AclResourceManager::CreateAllocators(std::shar
     return allocators;
 }
 
-std::shared_ptr<gert::Allocators> AclResourceManager::CreateDefaultAllocators(const void * const cacheKey)
-{
-    std::shared_ptr<ge::Allocator> deviceAllocator(
-        gert::AllocatorFactory::Create(gert::kOnDeviceHbm).release());
+std::shared_ptr<gert::Allocators> AclResourceManager::CreateDefaultAllocators(const void *const cacheKey) {
+    std::shared_ptr<ge::Allocator> deviceAllocator(gert::AllocatorFactory::Create(gert::kOnDeviceHbm).release());
     if (deviceAllocator == nullptr) {
         return nullptr;
     }
@@ -248,8 +230,8 @@ std::shared_ptr<gert::Allocators> AclResourceManager::CreateDefaultAllocators(co
     return allocators;
 }
 
-std::shared_ptr<gert::Allocators> AclResourceManager::CreateExternalAllocators(const void * const cacheKey, ExternalAllocatorDesc &allocatorDesc)
-{
+std::shared_ptr<gert::Allocators> AclResourceManager::CreateExternalAllocators(const void *const cacheKey,
+                                                                               ExternalAllocatorDesc &allocatorDesc) {
     ge::AllocatorDesc geAllocatorDesc;
     geAllocatorDesc.obj = allocatorDesc.obj;
     geAllocatorDesc.alloc_func = allocatorDesc.allocFunc;
@@ -266,8 +248,7 @@ std::shared_ptr<gert::Allocators> AclResourceManager::CreateExternalAllocators(c
     return allocators;
 }
 
-void AclResourceManager::CleanAllocators(const void * const cacheKey)
-{
+void AclResourceManager::CleanAllocators(const void *const cacheKey) {
     if (cacheKey == nullptr) {
         return;
     }
@@ -276,8 +257,7 @@ void AclResourceManager::CleanAllocators(const void * const cacheKey)
     (void)streamExternalAllocator_.erase(cacheKey);
 }
 
-std::shared_ptr<gert::Allocators> AclResourceManager::UpdateExternalAllocators(aclrtStream stream)
-{
+std::shared_ptr<gert::Allocators> AclResourceManager::UpdateExternalAllocators(aclrtStream stream) {
     void *cacheKey = stream;
     aclrtAllocatorDesc new_desc = nullptr;
     aclrtAllocator allocator = nullptr;
@@ -285,8 +265,8 @@ std::shared_ptr<gert::Allocators> AclResourceManager::UpdateExternalAllocators(a
     aclrtAllocatorFreeFunc freeFunc = nullptr;
     aclrtAllocatorAllocAdviseFunc allocAdviseFunc = nullptr;
     aclrtAllocatorGetAddrFromBlockFunc getAddrFromBlockFunc = nullptr;
-    bool new_desc_exist = aclrtAllocatorGetByStream(stream, &new_desc, &allocator, &allocFunc,
-                            &freeFunc, &allocAdviseFunc, &getAddrFromBlockFunc) == ACL_SUCCESS;
+    bool new_desc_exist = aclrtAllocatorGetByStream(stream, &new_desc, &allocator, &allocFunc, &freeFunc,
+                                                    &allocAdviseFunc, &getAddrFromBlockFunc) == ACL_SUCCESS;
     const auto iter_old_desc = streamExternalAllocator_.find(cacheKey);
     bool old_desc_exist = iter_old_desc != streamExternalAllocator_.end();
     // "old_desc_exist" indicates whether the external allocator stored by streamExternalAllocator_ exists (referred
@@ -300,7 +280,8 @@ std::shared_ptr<gert::Allocators> AclResourceManager::UpdateExternalAllocators(a
     // Situation 2: The user has newly registered an allocator desc and has never registered before. We will create an
     // external allocator for the user.
     if (!old_desc_exist && new_desc_exist) {
-        ExternalAllocatorDesc allocatorDesc = ExternalAllocatorDesc(allocator, allocFunc, freeFunc, allocAdviseFunc, getAddrFromBlockFunc);
+        ExternalAllocatorDesc allocatorDesc =
+            ExternalAllocatorDesc(allocator, allocFunc, freeFunc, allocAdviseFunc, getAddrFromBlockFunc);
         return CreateExternalAllocators(cacheKey, allocatorDesc);
     }
     // Situation 3: The user previously registered for "allocator desc", but in their most recent query, they have
@@ -316,7 +297,8 @@ std::shared_ptr<gert::Allocators> AclResourceManager::UpdateExternalAllocators(a
     // a new allocator description to replace the old one. We need to delete the old allocator and create a new one for
     // the user.
     if (old_desc_exist && new_desc_exist) {
-        ExternalAllocatorDesc allocatorDesc = ExternalAllocatorDesc(allocator, allocFunc, freeFunc, allocAdviseFunc, getAddrFromBlockFunc);
+        ExternalAllocatorDesc allocatorDesc =
+            ExternalAllocatorDesc(allocator, allocFunc, freeFunc, allocAdviseFunc, getAddrFromBlockFunc);
         if (allocatorDesc == iter_old_desc->second.first) {
             return iter_old_desc->second.second;
         }
@@ -326,15 +308,13 @@ std::shared_ptr<gert::Allocators> AclResourceManager::UpdateExternalAllocators(a
     return nullptr;
 }
 
-AclResourceManager::~AclResourceManager()
-{
+AclResourceManager::~AclResourceManager() {
     // note: op_model的executor的释放依赖allocator，所以先释放executor，再释放allocator
     streamDefaultAllocator_.clear();
     streamExternalAllocator_.clear();
 }
 
-void AclResourceManager::HandleReleaseSourceByDevice(int32_t deviceId, aclrtDeviceState state, void *args) const
-{
+void AclResourceManager::HandleReleaseSourceByDevice(int32_t deviceId, aclrtDeviceState state, void *args) const {
     (void)args;
     ACL_LOG_INFO("start to execute HandleReleaseSourceByDevice, devId:%d.", deviceId);
     if (state != ACL_RT_DEVICE_STATE_RESET_PRE) {
@@ -345,8 +325,7 @@ void AclResourceManager::HandleReleaseSourceByDevice(int32_t deviceId, aclrtDevi
     ACL_LOG_INFO("successfully execute HandleReleaseSourceByDevice, devId:%d.", deviceId);
 }
 
-void AclResourceManager::HandleReleaseSourceByStream(aclrtStream stream, aclrtStreamState state, void *args)
-{
+void AclResourceManager::HandleReleaseSourceByStream(aclrtStream stream, aclrtStreamState state, void *args) {
     (void)args;
     ACL_LOG_INFO("start to execute HandleReleaseSourceByStream.");
     if (state != ACL_RT_STREAM_STATE_DESTROY_PRE) {
@@ -357,9 +336,8 @@ void AclResourceManager::HandleReleaseSourceByStream(aclrtStream stream, aclrtSt
     ACL_LOG_INFO("successfully execute HandleReleaseSourceByStream.");
 }
 
-AclResourceManager &AclResourceManager::GetInstance()
-{
-  static AclResourceManager instance;
-  return instance;
+AclResourceManager &AclResourceManager::GetInstance() {
+    static AclResourceManager instance;
+    return instance;
 }
-}
+}  // namespace acl

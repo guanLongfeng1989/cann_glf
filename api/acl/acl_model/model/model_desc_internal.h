@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -30,13 +30,12 @@ struct aclmdlTensorDesc {
     aclFormat format;
     aclDataType dataType;
     std::vector<int64_t> dims;
-    std::vector<int64_t> dimsV2; // supported for static aipp scene
+    std::vector<int64_t> dimsV2;  // supported for static aipp scene
     std::vector<std::pair<int64_t, int64_t>> shapeRanges;
 };
 
 struct aclmdlDesc {
-    void Clear()
-    {
+    void Clear() {
         inputDesc.clear();
         outputDesc.clear();
         dynamicBatch.clear();
@@ -59,10 +58,8 @@ struct aclmdlDesc {
 
 namespace acl {
 struct AclModelTensor {
-    AclModelTensor(aclDataBuffer *const dataBufIn,
-        aclTensorDesc *const tensorDescIn) : dataBuf(dataBufIn), tensorDesc(tensorDescIn)
-    {
-    }
+    AclModelTensor(aclDataBuffer *const dataBufIn, aclTensorDesc *const tensorDescIn)
+        : dataBuf(dataBufIn), tensorDesc(tensorDescIn) {}
 
     ~AclModelTensor() = default;
     aclDataBuffer *dataBuf;
@@ -88,13 +85,9 @@ enum CceAippInputFormat {
     CCE_RESERVED = 17
 };
 
-enum AippMode : int32_t {
-    UNDEFINED = 0,
-    STATIC_AIPP = 1,
-    DYNAMIC_AIPP = 2
-};
+enum AippMode : int32_t { UNDEFINED = 0, STATIC_AIPP = 1, DYNAMIC_AIPP = 2 };
 
-} // namespace acl
+}  // namespace acl
 
 struct aclmdlDataset {
     aclmdlDataset()
@@ -167,11 +160,11 @@ struct aclmdlConfigHandle {
 
 struct aclmdlExecConfigHandle {
     int32_t streamSyncTimeout = -1; /**< stream synchronize timeout */
-    int32_t eventSyncTimeout = -1; /**< event synchronize timeout */
+    int32_t eventSyncTimeout = -1;  /**< event synchronize timeout */
 };
 
 struct aclmdlBundleQueryInfo {
-  size_t varSize = 0U;
-  std::vector<acl::BundleSubModelInfo> subModelInfos;
+    size_t varSize = 0U;
+    std::vector<acl::BundleSubModelInfo> subModelInfos;
 };
-#endif // ACL_MODEL_DESC_INTERNAL_H
+#endif  // ACL_MODEL_DESC_INTERNAL_H

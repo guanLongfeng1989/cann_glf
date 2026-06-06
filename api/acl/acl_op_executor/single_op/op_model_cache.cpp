@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -14,8 +14,7 @@
 #include "executor/ge_executor.h"
 
 namespace acl {
-aclError OpModelCache::GetOpModel(const OpModelDef &modelDef, OpModel &operModel)
-{
+aclError OpModelCache::GetOpModel(const OpModelDef &modelDef, OpModel &operModel) {
     const auto &key = modelDef.opModelId;
     {
         const std::lock_guard<std::recursive_mutex> locker(mutex_);
@@ -29,8 +28,7 @@ aclError OpModelCache::GetOpModel(const OpModelDef &modelDef, OpModel &operModel
     return ACL_ERROR_FAILURE;
 }
 
-std::shared_ptr<std::mutex> OpModelCache::GetCacheMutex(const uint64_t id)
-{
+std::shared_ptr<std::mutex> OpModelCache::GetCacheMutex(const uint64_t id) {
     const std::lock_guard<std::recursive_mutex> locker(mutex_);
     const auto &iter = cachedModels_.find(id);
     if (iter == cachedModels_.end()) {
@@ -40,8 +38,7 @@ std::shared_ptr<std::mutex> OpModelCache::GetCacheMutex(const uint64_t id)
     return iter->second.mtx;
 }
 
-aclError OpModelCache::Add(const uint64_t opId, OpModel &operModel)
-{
+aclError OpModelCache::Add(const uint64_t opId, OpModel &operModel) {
     ACL_LOG_INFO("start to execute OpModelCache::Add, opId = %lu", opId);
     operModel.opModelId = opId;
     const std::lock_guard<std::recursive_mutex> locker(mutex_);
@@ -53,8 +50,7 @@ aclError OpModelCache::Add(const uint64_t opId, OpModel &operModel)
     return ACL_SUCCESS;
 }
 
-aclError OpModelCache::Delete(const OpModelDef &modelDef, const bool isDynamic)
-{
+aclError OpModelCache::Delete(const OpModelDef &modelDef, const bool isDynamic) {
     ACL_LOG_INFO("start to execute OpModelCache::Delete, modelId = %lu", modelDef.opModelId);
     const uint64_t key = modelDef.opModelId;
     const std::lock_guard<std::recursive_mutex> locker(mutex_);
@@ -73,16 +69,14 @@ aclError OpModelCache::Delete(const OpModelDef &modelDef, const bool isDynamic)
 }
 
 aclError OpModelCache::CreateCachedExecutor(std::shared_ptr<gert::StreamExecutor> &streamExecutor, rtStream_t stream,
-                                            const gert::ModelExecuteArg &arg, gert::ModelV2Executor *&executor)
-{
+                                            const gert::ModelExecuteArg &arg, gert::ModelV2Executor *&executor) {
     const std::lock_guard<std::recursive_mutex> locker(mutex_);
     executor = streamExecutor->GetOrCreateLoaded(stream, arg);
     ACL_REQUIRES_NOT_NULL(executor);
     return ACL_SUCCESS;
 }
 
-std::shared_ptr<gert::StreamExecutor> OpModelCache::GetRT2Executor(const uint64_t id)
-{
+std::shared_ptr<gert::StreamExecutor> OpModelCache::GetRT2Executor(const uint64_t id) {
     const std::lock_guard<std::recursive_mutex> locker(mutex_);
     const auto &iter = cachedModels_.find(id);
     if (iter == cachedModels_.end()) {
@@ -92,22 +86,18 @@ std::shared_ptr<gert::StreamExecutor> OpModelCache::GetRT2Executor(const uint64_
     return iter->second.executor;
 }
 
-aclError OpModelCache::UpdateCachedExecutor(const uint64_t &id,
-                                            const std::shared_ptr<gert::StreamExecutor> &executor)
-{
+aclError OpModelCache::UpdateCachedExecutor(const uint64_t &id, const std::shared_ptr<gert::StreamExecutor> &executor) {
     const std::lock_guard<std::recursive_mutex> locker(mutex_);
     const auto &iter = cachedModels_.find(id);
     if (iter == cachedModels_.end()) {
-        ACL_LOG_INNER_ERROR("search model cache failed when update runtime v2 stream executor, key is %lu",
-                            id);
+        ACL_LOG_INNER_ERROR("search model cache failed when update runtime v2 stream executor, key is %lu", id);
         return ACL_ERROR_FAILURE;
     }
     iter->second.executor = executor;
     return ACL_SUCCESS;
 }
 
-aclError OpModelCache::CleanCachedExecutor(rtStream_t stream)
-{
+aclError OpModelCache::CleanCachedExecutor(rtStream_t stream) {
     const std::lock_guard<std::recursive_mutex> locker(mutex_);
     for (auto it = cachedModels_.begin(); it != cachedModels_.end(); ++it) {
         if (it->second.executor != nullptr) {
@@ -117,8 +107,7 @@ aclError OpModelCache::CleanCachedExecutor(rtStream_t stream)
     return ACL_SUCCESS;
 }
 
-aclError OpModelCache::UnloadCachedModelData(const uint64_t &id)
-{
+aclError OpModelCache::UnloadCachedModelData(const uint64_t &id) {
     const std::lock_guard<std::recursive_mutex> locker(mutex_);
     const auto &iter = cachedModels_.find(id);
     if (iter == cachedModels_.end()) {
@@ -130,8 +119,7 @@ aclError OpModelCache::UnloadCachedModelData(const uint64_t &id)
     return ACL_SUCCESS;
 }
 
-void OpModelCache::CleanCachedModels() noexcept
-{
+void OpModelCache::CleanCachedModels() noexcept {
     cachedModels_.clear();
 }
-} // namespace acl
+}  // namespace acl

@@ -21,8 +21,7 @@
 extern "C" {
 #endif
 
-aclError AclIsOm2ModelByDesc(const aclmdlDesc *modelDesc, bool *isOm2)
-{
+aclError AclIsOm2ModelByDesc(const aclmdlDesc *modelDesc, bool *isOm2) {
     if (modelDesc == nullptr) {
         ACL_LOG_ERROR("modelDesc is nullptr");
         return ACL_ERROR_INVALID_PARAM;
@@ -31,14 +30,12 @@ aclError AclIsOm2ModelByDesc(const aclmdlDesc *modelDesc, bool *isOm2)
     return ACL_ERROR_NONE;
 }
 
-aclError AclIsOm2ModelById(uint32_t modelId, bool *isOm2)
-{
+aclError AclIsOm2ModelById(uint32_t modelId, bool *isOm2) {
     *isOm2 = acl::AclResourceManagerOm2::GetInstance().IsOm2ModelById(modelId);
     return ACL_ERROR_NONE;
 }
 
-aclError AclIsOm2ModelByPath(const char *modelPath, bool *isOm2)
-{
+aclError AclIsOm2ModelByPath(const char *modelPath, bool *isOm2) {
     if (modelPath == nullptr) {
         ACL_LOG_ERROR("modelPath is nullptr");
         return ACL_ERROR_INVALID_PARAM;
@@ -52,8 +49,7 @@ aclError AclIsOm2ModelByPath(const char *modelPath, bool *isOm2)
     return ACL_ERROR_NONE;
 }
 
-aclError AclIsOm2ModelByData(const void *modelData, size_t modelSize, bool *isOm2)
-{
+aclError AclIsOm2ModelByData(const void *modelData, size_t modelSize, bool *isOm2) {
     if (modelData == nullptr || modelSize == 0) {
         ACL_LOG_ERROR("modelData is nullptr or modelSize is 0");
         return ACL_ERROR_INVALID_PARAM;
@@ -67,8 +63,7 @@ aclError AclIsOm2ModelByData(const void *modelData, size_t modelSize, bool *isOm
     return ACL_ERROR_NONE;
 }
 
-aclError AclIsOm2ModelByConfig(const aclmdlConfigHandle *handle, bool *isOm2)
-{
+aclError AclIsOm2ModelByConfig(const aclmdlConfigHandle *handle, bool *isOm2) {
     if (handle == nullptr) {
         ACL_LOG_ERROR("config handle is null");
         return ACL_ERROR_INVALID_PARAM;
@@ -102,8 +97,7 @@ aclError AclIsOm2ModelByConfig(const aclmdlConfigHandle *handle, bool *isOm2)
     return ACL_ERROR_INVALID_PARAM;
 }
 
-aclError AclIsOm2BundleById(uint32_t bundleId, bool *isOm2)
-{
+aclError AclIsOm2BundleById(uint32_t bundleId, bool *isOm2) {
     *isOm2 = acl::AclResourceManagerOm2::GetInstance().IsOm2BundleById(bundleId);
     return ACL_ERROR_NONE;
 }

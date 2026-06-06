@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -27,21 +27,19 @@ const std::string ATTR_KEY_INPUT_TENSOR_DESC = "ATTR_MODEL_TENSOR_INPUTS";
 const std::string ATTR_KEY_OUTPUT_TENSOR_DESC = "ATTR_MODEL_TENSOR_OUTPUTS";
 const std::string ATTR_KEY_PREFIX = "ATTR_MODEL_";
 const std::string ATTR_SUPPORT_DYNAMICSHAPE = "support_dynamicshape";
-}
+}  // namespace
 
-aclError OpModelParser::ParseOpModel(OpModel &opModel, OpModelDef &modelDef)
-{
+aclError OpModelParser::ParseOpModel(OpModel &opModel, OpModelDef &modelDef) {
     ge::Model model;
     ACL_REQUIRES_OK(DeserializeModel(opModel, model));
     ACL_REQUIRES_OK(ToModelConfig(model, modelDef));
     ACL_LOG_INFO("parse op model success, model name = %s, ModelDef = %s", opModel.name.c_str(),
-        modelDef.DebugString().c_str());
+                 modelDef.DebugString().c_str());
     opModel.isStaticModelWithFuzzCompile = modelDef.isStaticModelWithFuzzCompile;
     return ACL_SUCCESS;
 }
 
-aclError OpModelParser::DeserializeModel(const OpModel &opModel, ge::Model &model)
-{
+aclError OpModelParser::DeserializeModel(const OpModel &opModel, ge::Model &model) {
     uint8_t *modelData = nullptr;
     uint64_t modelSize;
     ACL_REQUIRES_OK(ParseModelContent(opModel, modelSize, modelData));
@@ -58,7 +56,7 @@ aclError OpModelParser::DeserializeModel(const OpModel &opModel, ge::Model &mode
     }
     if (geRet != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Init][OmFileLoadHelper]Init OmFileLoadHelper failed. modelSize = %lu, ge result = %u",
-            modelSize, geRet);
+                           modelSize, geRet);
         return ACL_ERROR_DESERIALIZE_MODEL;
     }
 
@@ -69,8 +67,8 @@ aclError OpModelParser::DeserializeModel(const OpModel &opModel, ge::Model &mode
         geRet = helper.GetModelPartition(ge::ModelPartitionType::MODEL_DEF, modelPartition);
     }
     if (geRet != ge::SUCCESS) {
-        ACL_LOG_CALL_ERROR("[Get][Model]Get MODEL_DEF Partition failed. modelSize = %lu, ge result = %u",
-            modelSize, geRet);
+        ACL_LOG_CALL_ERROR("[Get][Model]Get MODEL_DEF Partition failed. modelSize = %lu, ge result = %u", modelSize,
+                           geRet);
         return ACL_ERROR_DESERIALIZE_MODEL;
     }
 
@@ -89,19 +87,22 @@ aclError OpModelParser::DeserializeModel(const OpModel &opModel, ge::Model &mode
     return ACL_SUCCESS;
 }
 
-aclError OpModelParser::ParseModelContent(const OpModel &opModel, uint64_t &modelSize, uint8_t *&modelData)
-{
+aclError OpModelParser::ParseModelContent(const OpModel &opModel, uint64_t &modelSize, uint8_t *&modelData) {
     if (opModel.size <= sizeof(ge::ModelFileHeader)) {
-        ACL_LOG_INNER_ERROR("[Check][Size]invalid model. length[%u] is smaller than or equal to "
-            "ModelFileHeader size[%zu]", opModel.size, sizeof(ge::ModelFileHeader));
+        ACL_LOG_INNER_ERROR(
+            "[Check][Size]invalid model. length[%u] is smaller than or equal to "
+            "ModelFileHeader size[%zu]",
+            opModel.size, sizeof(ge::ModelFileHeader));
         return ACL_ERROR_PARSE_MODEL;
     }
 
     auto *const file_header = reinterpret_cast<ge::ModelFileHeader *>(opModel.data.get());
     modelSize = (file_header->model_length == 0UL) ? file_header->length : file_header->model_length;
     if ((modelSize + sizeof(ge::ModelFileHeader)) != opModel.size) {
-        ACL_LOG_INNER_ERROR("[Check][Length]invalid model. header size = %zu, model size = %lu,"
-            "file size = %u", sizeof(ge::ModelFileHeader), modelSize, opModel.size);
+        ACL_LOG_INNER_ERROR(
+            "[Check][Length]invalid model. header size = %zu, model size = %lu,"
+            "file size = %u",
+            sizeof(ge::ModelFileHeader), modelSize, opModel.size);
         return ACL_ERROR_PARSE_MODEL;
     }
 
@@ -109,10 +110,8 @@ aclError OpModelParser::ParseModelContent(const OpModel &opModel, uint64_t &mode
     return ACL_SUCCESS;
 }
 
-static void GetFuzzBuildRet(ge::Model &model,
-                            ge::GeAttrValue::LIST_NAMED_ATTRS &inputSupportAttrs,
-                            ge::GeAttrValue::LIST_NAMED_ATTRS &outputSupportAttrs)
-{
+static void GetFuzzBuildRet(ge::Model &model, ge::GeAttrValue::LIST_NAMED_ATTRS &inputSupportAttrs,
+                            ge::GeAttrValue::LIST_NAMED_ATTRS &outputSupportAttrs) {
     ge::GeAttrValue::LIST_NAMED_ATTRS fuzzBuildAttrs;
     (void)ge::AttrUtils::GetListNamedAttrs(model, ge::ATTR_NAME_FUZZ_BUILD_RES_ATTRS, fuzzBuildAttrs);
     if (fuzzBuildAttrs.empty()) {
@@ -123,15 +122,14 @@ static void GetFuzzBuildRet(ge::Model &model,
     const ge::GeAttrValue::NAMED_ATTRS fuzzBuildAttr = fuzzBuildAttrs[0U];
 
     (void)ge::AttrUtils::GetListNamedAttrs(fuzzBuildAttr, ge::ATTR_NAME_FUZZ_INPUTS_SUPPORTED_ATTRS, inputSupportAttrs);
-    (void)ge::AttrUtils::GetListNamedAttrs(fuzzBuildAttr,
-                                           ge::ATTR_NAME_FUZZ_OUTPUTS_SUPPORTED_ATTRS, outputSupportAttrs);
-    ACL_LOG_INFO("inputSupportAttrs is %zu, outputSupportAttrs is %zu",
-                 inputSupportAttrs.size(), outputSupportAttrs.size());
+    (void)ge::AttrUtils::GetListNamedAttrs(fuzzBuildAttr, ge::ATTR_NAME_FUZZ_OUTPUTS_SUPPORTED_ATTRS,
+                                           outputSupportAttrs);
+    ACL_LOG_INFO("inputSupportAttrs is %zu, outputSupportAttrs is %zu", inputSupportAttrs.size(),
+                 outputSupportAttrs.size());
 }
 
 static aclError UpdateTensorAttrs(std::vector<aclTensorDesc> &tensorDescs,
-                                  const ge::GeAttrValue::LIST_NAMED_ATTRS &tensorSupportAttrs)
-{
+                                  const ge::GeAttrValue::LIST_NAMED_ATTRS &tensorSupportAttrs) {
     size_t tensorNum = 0U;
     for (size_t i = 0U; i < tensorSupportAttrs.size(); ++i) {
         ge::GeAttrValue::LIST_NAMED_ATTRS tensorAttrs;
@@ -141,8 +139,8 @@ static aclError UpdateTensorAttrs(std::vector<aclTensorDesc> &tensorDescs,
     }
     ACL_LOG_INFO("tensorSupportAttrs size is %zu, tensorDesc size is %zu", tensorNum, tensorDescs.size());
     if (tensorNum != tensorDescs.size()) {
-        ACL_LOG_INNER_ERROR("[Check][Size]The size [%zu] of attrs is not equal to size [%zu] of inputs.",
-            tensorNum, tensorDescs.size());
+        ACL_LOG_INNER_ERROR("[Check][Size]The size [%zu] of attrs is not equal to size [%zu] of inputs.", tensorNum,
+                            tensorDescs.size());
         return ACL_ERROR_PARSE_MODEL;
     }
     size_t idx = 0U;
@@ -189,12 +187,14 @@ static aclError UpdateTensorAttrs(std::vector<aclTensorDesc> &tensorDescs,
             }
 
             if (needCheckRange && (shapeRange.size() != shape.size())) {
-                ACL_LOG_INNER_ERROR("[Check][Range]the number[%zu] of shape is not equal to number[%zu] of "
-                    "shapeRange in model.", shape.size(), shapeRange.size());
+                ACL_LOG_INNER_ERROR(
+                    "[Check][Range]the number[%zu] of shape is not equal to number[%zu] of "
+                    "shapeRange in model.",
+                    shape.size(), shapeRange.size());
                 return ACL_ERROR_PARSE_MODEL;
             }
-            ACL_LOG_INFO("the number of shape is [%zu], number of shapeRange is [%zu].",
-                         shape.size(), shapeRange.size());
+            ACL_LOG_INFO("the number of shape is [%zu], number of shapeRange is [%zu].", shape.size(),
+                         shapeRange.size());
             tensorDescs[idx].UpdateTensorShape(shapeByAttr);
             tensorDescs[idx].UpdateTensorShapeRange(rangesByAttr);
             if ((ge::AttrUtils::HasAttr(tensorAttr, "value_range")) && (ge::AttrUtils::HasAttr(tensorAttr, "value"))) {
@@ -216,8 +216,7 @@ static aclError UpdateTensorAttrs(std::vector<aclTensorDesc> &tensorDescs,
     return ACL_SUCCESS;
 }
 
-aclError OpModelParser::ToModelConfig(ge::Model &model, OpModelDef &modelDef)
-{
+aclError OpModelParser::ToModelConfig(ge::Model &model, OpModelDef &modelDef) {
     std::vector<ge::GeTensorDesc> inputTensorDescList;
     std::vector<ge::GeTensorDesc> outputTensorDescList;
     std::vector<ge::ConstGeTensorPtr> inputTensorList;
@@ -234,11 +233,10 @@ aclError OpModelParser::ToModelConfig(ge::Model &model, OpModelDef &modelDef)
     if (ge::AttrUtils::HasAttr(model, ATTR_SUPPORT_DYNAMICSHAPE)) {
         (void)ge::AttrUtils::GetBool(model, ATTR_SUPPORT_DYNAMICSHAPE, supportDynamic);
     }
-    int32_t buildMode = 0; // 0:ACL_OP_COMPILE_DEFAULT ACL_OP_COMPILE_FUZZ
+    int32_t buildMode = 0;  // 0:ACL_OP_COMPILE_DEFAULT ACL_OP_COMPILE_FUZZ
     (void)ge::AttrUtils::GetInt(model, ge::ATTR_NAME_BUILD_MODE, buildMode);
     if ((!supportDynamic) && (buildMode == 0)) {
-        ACL_LOG_INNER_ERROR("[Check][SupportDynamic]model[%s] does not support dynamic shape",
-            modelDef.opType.c_str());
+        ACL_LOG_INNER_ERROR("[Check][SupportDynamic]model[%s] does not support dynamic shape", modelDef.opType.c_str());
         return ACL_ERROR_OP_UNSUPPORTED_DYNAMIC;
     }
 
@@ -300,7 +298,7 @@ aclError OpModelParser::ToModelConfig(ge::Model &model, OpModelDef &modelDef)
 
     // parser const buffer
     ACL_CHECK_WITH_MESSAGE_AND_RETURN(attr_utils::SaveConstToAttr(modelDef), ACL_ERROR_INVALID_PARAM,
-        "[Save][ConstData]save const data buffer to attr fail");
+                                      "[Save][ConstData]save const data buffer to attr fail");
 
     // parse attr
     ParseOpAttrs(model, modelDef.opAttr);
@@ -308,8 +306,7 @@ aclError OpModelParser::ToModelConfig(ge::Model &model, OpModelDef &modelDef)
     return ACL_SUCCESS;
 }
 
-static aclError ParseConstTensor(const ge::GeTensorDesc &tensorDesc, aclTensorDesc &outputDesc)
-{
+static aclError ParseConstTensor(const ge::GeTensorDesc &tensorDesc, aclTensorDesc &outputDesc) {
     ge::ConstGeTensorPtr constTensor;
     if (!ge::AttrUtils::GetTensor(tensorDesc, ge::ATTR_NAME_WEIGHTS, constTensor)) {
         ACL_LOG_INNER_ERROR("[Get][Tensor]get const tensor failed");
@@ -330,7 +327,7 @@ static aclError ParseConstTensor(const ge::GeTensorDesc &tensorDesc, aclTensorDe
         ACL_DELETE_ARRAY_AND_SET_NULL(constData);
         return ACL_ERROR_PARSE_MODEL;
     }
-    outputDesc.constDataBuf.reset(constData, [](const char_t *const ptr){ delete[]ptr;});
+    outputDesc.constDataBuf.reset(constData, [](const char_t *const ptr) { delete[] ptr; });
 
     ACL_LOG_INFO("parse constDataLen is %zu", constDataLen);
     outputDesc.isConst = true;
@@ -339,8 +336,7 @@ static aclError ParseConstTensor(const ge::GeTensorDesc &tensorDesc, aclTensorDe
 }
 
 aclError OpModelParser::ParseGeTensorDesc(std::vector<ge::GeTensorDesc> &geTensorDescList,
-                                          std::vector<aclTensorDesc> &output, const std::string &opType)
-{
+                                          std::vector<aclTensorDesc> &output, const std::string &opType) {
     size_t tensorNum = 0U;
     for (auto &tensorDesc : geTensorDescList) {
         aclFormat format = ACL_FORMAT_UNDEFINED;
@@ -402,8 +398,7 @@ aclError OpModelParser::ParseGeTensorDesc(std::vector<ge::GeTensorDesc> &geTenso
     return ACL_SUCCESS;
 }
 
-void OpModelParser::ParseOpAttrs(const ge::Model &model, aclopAttr &attrs)
-{
+void OpModelParser::ParseOpAttrs(const ge::Model &model, aclopAttr &attrs) {
     for (auto &attr : model.GetAllAttrs()) {
         const std::string &attrName = attr.first;
         if (attrName.find(ATTR_KEY_PREFIX) == 0U) {
@@ -417,5 +412,4 @@ void OpModelParser::ParseOpAttrs(const ge::Model &model, aclopAttr &attrs)
         }
     }
 }
-} // namespace acl
-
+}  // namespace acl

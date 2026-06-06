@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -28,65 +28,59 @@ constexpr uint32_t FP16_MAN_MASK = 0x03FFU;
 constexpr uint32_t FP16_MAN_LEN = 10U;
 constexpr uint32_t FP16_EXP_BIAS = 15U;
 
-#define FP16_EXTRAC_SIGN(x)            (((x) >> 15U) & 1U)
-#define FP16_EXTRAC_EXP(x)             (((x) >> 10U) & FP16_MAX_EXP)
-#define FP16_EXTRAC_MAN(x)             ((((x) >> 0U) & 0x3FFU) |          \
-                                       ((((((x) >> 10U) & 0x1FU) > 0U) ? 1U : 0U) * 0x400U))
-#define FP32_CONSTRUCTOR(s, e, m)        (((s) << FP32_SIGN_INDEX) |      \
-                                          ((e) << FP32_MAN_LEN) |         \
-                                          ((m) & FP32_MAX_MAN))
+#define FP16_EXTRAC_SIGN(x) (((x) >> 15U) & 1U)
+#define FP16_EXTRAC_EXP(x) (((x) >> 10U) & FP16_MAX_EXP)
+#define FP16_EXTRAC_MAN(x) ((((x) >> 0U) & 0x3FFU) | ((((((x) >> 10U) & 0x1FU) > 0U) ? 1U : 0U) * 0x400U))
+#define FP32_CONSTRUCTOR(s, e, m) (((s) << FP32_SIGN_INDEX) | ((e) << FP32_MAN_LEN) | ((m)&FP32_MAX_MAN))
 
 union TypeUnion {
-  float32_t fVal;
-  uint32_t uVal;
+    float32_t fVal;
+    uint32_t uVal;
 };
 
-static void ExtractFP16(const uint16_t val, uint16_t *const s, int16_t *const e, uint16_t *const m)
-{
-  // 1.Extract
-  *s = FP16_EXTRAC_SIGN(val);
-  *e = static_cast<int16_t>(FP16_EXTRAC_EXP(val));
-  *m = FP16_EXTRAC_MAN(val);
+static void ExtractFP16(const uint16_t val, uint16_t *const s, int16_t *const e, uint16_t *const m) {
+    // 1.Extract
+    *s = FP16_EXTRAC_SIGN(val);
+    *e = static_cast<int16_t>(FP16_EXTRAC_EXP(val));
+    *m = FP16_EXTRAC_MAN(val);
 
-  // Denormal
-  if ((*e) == 0) {
-    *e = 1;
-  }
+    // Denormal
+    if ((*e) == 0) {
+        *e = 1;
+    }
 }
 
-float32_t Fp16ToFloat(const uint16_t val)
-{
-  uint16_t hfSign;
-  uint16_t hfMan;
-  int16_t hfExp;
-  ExtractFP16(val, &hfSign, &hfExp, &hfMan);
+float32_t Fp16ToFloat(const uint16_t val) {
+    uint16_t hfSign;
+    uint16_t hfMan;
+    int16_t hfExp;
+    ExtractFP16(val, &hfSign, &hfExp, &hfMan);
 
-  while ((hfMan != 0U) && ((hfMan & FP16_MAN_HIDE_BIT) == 0U)) {
-    hfMan <<= 1U;
-    hfExp--;
-  }
+    while ((hfMan != 0U) && ((hfMan & FP16_MAN_HIDE_BIT) == 0U)) {
+        hfMan <<= 1U;
+        hfExp--;
+    }
 
-  uint32_t eRet;
-  uint32_t mRet;
-  if (hfMan == 0U) {
-    eRet = 0U;
-    mRet = 0U;
-  } else {
-    eRet = static_cast<uint32_t>(hfExp + static_cast<int16_t>(FP32_EXP_BIAS - FP16_EXP_BIAS));
-    mRet = static_cast<uint32_t>(hfMan & FP16_MAN_MASK);
-    mRet = mRet << (FP32_MAN_LEN - FP16_MAN_LEN);
-  }
+    uint32_t eRet;
+    uint32_t mRet;
+    if (hfMan == 0U) {
+        eRet = 0U;
+        mRet = 0U;
+    } else {
+        eRet = static_cast<uint32_t>(hfExp + static_cast<int16_t>(FP32_EXP_BIAS - FP16_EXP_BIAS));
+        mRet = static_cast<uint32_t>(hfMan & FP16_MAN_MASK);
+        mRet = mRet << (FP32_MAN_LEN - FP16_MAN_LEN);
+    }
 
-  const uint32_t sRet = hfSign;
-  TypeUnion u;
-  u.uVal = FP32_CONSTRUCTOR(sRet, eRet, mRet);
-  const auto ret = u.fVal;
-  return ret;
+    const uint32_t sRet = hfSign;
+    TypeUnion u;
+    u.uVal = FP32_CONSTRUCTOR(sRet, eRet, mRet);
+    const auto ret = u.fVal;
+    return ret;
 }
 
 template <typename T>
-std::string ScalarAttrToString(const ge::GeAttrValue &attrVal)
-{
+std::string ScalarAttrToString(const ge::GeAttrValue &attrVal) {
     std::stringstream ss;
     T val{};
     (void)attrVal.GetValue<T>(val);
@@ -95,32 +89,28 @@ std::string ScalarAttrToString(const ge::GeAttrValue &attrVal)
 }
 
 template <>
-std::string ScalarAttrToString<std::string>(const ge::GeAttrValue &attrVal)
-{
+std::string ScalarAttrToString<std::string>(const ge::GeAttrValue &attrVal) {
     std::string val;
     (void)attrVal.GetValue<std::string>(val);
     return val;
 }
 
 template <>
-std::string ScalarAttrToString<bool>(const ge::GeAttrValue &attrVal)
-{
+std::string ScalarAttrToString<bool>(const ge::GeAttrValue &attrVal) {
     bool val = false;
     (void)attrVal.GetValue<bool>(val);
     return val ? "True" : "False";
 }
 
 template <typename T>
-std::string ListAttrToString(const ge::GeAttrValue &attrVal)
-{
+std::string ListAttrToString(const ge::GeAttrValue &attrVal) {
     std::vector<T> values;
     (void)attrVal.GetValue<std::vector<T>>(values);
     return acl::StringUtils::VectorToString(values);
 }
 
 template <>
-std::string ListAttrToString<bool>(const ge::GeAttrValue &attrVal)
-{
+std::string ListAttrToString<bool>(const ge::GeAttrValue &attrVal) {
     std::stringstream ss;
     std::vector<bool> values;
     (void)attrVal.GetValue<std::vector<bool>>(values);
@@ -141,8 +131,7 @@ std::string ListAttrToString<bool>(const ge::GeAttrValue &attrVal)
 }
 
 template <typename T>
-std::string ListListAttrToString(const ge::GeAttrValue &attrVal)
-{
+std::string ListListAttrToString(const ge::GeAttrValue &attrVal) {
     std::stringstream ss;
     ss << '[';
     std::vector<std::vector<T>> values;
@@ -151,8 +140,7 @@ std::string ListListAttrToString(const ge::GeAttrValue &attrVal)
 }
 
 template <typename T>
-void ListAttrToStringForDigest(std::string &buffer, const ge::GeAttrValue &attrVal)
-{
+void ListAttrToStringForDigest(std::string &buffer, const ge::GeAttrValue &attrVal) {
     std::vector<T> values;
     (void)attrVal.GetValue<std::vector<T>>(values);
     for (const T &str : values) {
@@ -162,8 +150,7 @@ void ListAttrToStringForDigest(std::string &buffer, const ge::GeAttrValue &attrV
 }
 
 template <typename T>
-void ListAttrToDigest(size_t &seed, const ge::GeAttrValue &attrVal)
-{
+void ListAttrToDigest(size_t &seed, const ge::GeAttrValue &attrVal) {
     std::vector<T> values;
     (void)attrVal.GetValue<std::vector<T>>(values);
     for (const T &str : values) {
@@ -172,16 +159,14 @@ void ListAttrToDigest(size_t &seed, const ge::GeAttrValue &attrVal)
 }
 
 template <typename T>
-void GetAttrValueAndGenHash(size_t &seed, const ge::GeAttrValue &val, const T &init_value)
-{
+void GetAttrValueAndGenHash(size_t &seed, const ge::GeAttrValue &val, const T &init_value) {
     T value = init_value;
     (void)val.GetValue<T>(value);
     acl::hash_utils::HashCombine(seed, value);
 }
 
-template<typename T>
-void ListListAttrToStringForDigest(std::string &buffer, const ge::GeAttrValue &attrVal)
-{
+template <typename T>
+void ListListAttrToStringForDigest(std::string &buffer, const ge::GeAttrValue &attrVal) {
     std::vector<std::vector<T>> values;
     (void)attrVal.GetValue<std::vector<std::vector<T>>>(values);
     for (auto &subVec : values) {
@@ -193,9 +178,8 @@ void ListListAttrToStringForDigest(std::string &buffer, const ge::GeAttrValue &a
     }
 }
 
-template<typename T>
-void ListListAttrToDigest(size_t &seed, const ge::GeAttrValue &attrVal)
-{
+template <typename T>
+void ListListAttrToDigest(size_t &seed, const ge::GeAttrValue &attrVal) {
     std::vector<std::vector<T>> values;
     (void)attrVal.GetValue<std::vector<std::vector<T>>>(values);
     for (auto &subVec : values) {
@@ -205,19 +189,17 @@ void ListListAttrToDigest(size_t &seed, const ge::GeAttrValue &attrVal)
     }
 }
 
-template<typename T>
-bool AttrScalarValueEquals(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs)
-{
-    T lhsValue {};
-    T rhsValue {};
+template <typename T>
+bool AttrScalarValueEquals(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs) {
+    T lhsValue{};
+    T rhsValue{};
     (void)lhs.GetValue<T>(lhsValue);
     (void)rhs.GetValue<T>(rhsValue);
     return lhsValue == rhsValue;
 }
 
-template<>
-bool AttrScalarValueEquals<float32_t>(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs)
-{
+template <>
+bool AttrScalarValueEquals<float32_t>(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs) {
     float32_t lhsValue = 0.0F;
     float32_t rhsValue = 0.0F;
     (void)lhs.GetValue<float32_t>(lhsValue);
@@ -231,9 +213,8 @@ bool AttrScalarValueEquals<float32_t>(const ge::GeAttrValue &lhs, const ge::GeAt
     return fabsf(lhsValue - rhsValue) <= FLOAT_DELTA;
 }
 
-template<typename T>
-bool AttrListValueEquals(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs)
-{
+template <typename T>
+bool AttrListValueEquals(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs) {
     std::vector<T> lhsValue;
     std::vector<T> rhsValue;
     (void)(lhs.GetValue<std::vector<T>>(lhsValue));
@@ -241,9 +222,8 @@ bool AttrListValueEquals(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs)
     return lhsValue == rhsValue;
 }
 
-template<>
-bool AttrListValueEquals<float32_t>(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs)
-{
+template <>
+bool AttrListValueEquals<float32_t>(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs) {
     std::vector<float32_t> lhsValue;
     std::vector<float32_t> rhsValue;
     (void)lhs.GetValue<std::vector<float32_t>>(lhsValue);
@@ -251,9 +231,8 @@ bool AttrListValueEquals<float32_t>(const ge::GeAttrValue &lhs, const ge::GeAttr
     return acl::attr_utils::IsListFloatEquals(lhsValue, rhsValue);
 }
 
-template<typename T>
-bool AttrListListValueEquals(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs)
-{
+template <typename T>
+bool AttrListListValueEquals(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs) {
     std::vector<std::vector<T>> lhsValue;
     std::vector<std::vector<T>> rhsValue;
     (void)lhs.GetValue<std::vector<std::vector<T>>>(lhsValue);
@@ -261,9 +240,8 @@ bool AttrListListValueEquals(const ge::GeAttrValue &lhs, const ge::GeAttrValue &
     return lhsValue == rhsValue;
 }
 
-template<typename T>
-bool CheckValExact(const std::vector<T> &valueRange, const std::vector<T> &data)
-{
+template <typename T>
+bool CheckValExact(const std::vector<T> &valueRange, const std::vector<T> &data) {
     if (valueRange.size() != data.size()) {
         ACL_LOG_DEBUG("input data size [%zu] must be equal to value range size [%zu]", data.size(), valueRange.size());
         return false;
@@ -276,18 +254,16 @@ bool CheckValExact(const std::vector<T> &valueRange, const std::vector<T> &data)
     return true;
 }
 
-template<typename T1, typename T2>
-void SetInputValue(const aclDataBuffer *const dataBuffer, std::vector<T1> &inputData)
-{
+template <typename T1, typename T2>
+void SetInputValue(const aclDataBuffer *const dataBuffer, std::vector<T1> &inputData) {
     for (size_t i = 0U; i < (dataBuffer->length / sizeof(T2)); ++i) {
         inputData.push_back(static_cast<T1>(*(reinterpret_cast<const T2 *>(dataBuffer->data) + i)));
     }
     return;
 }
 
-template<typename T>
-bool CheckValRange(const std::vector<std::vector<T>> &valueRange, const std::vector<T> &data)
-{
+template <typename T>
+bool CheckValRange(const std::vector<std::vector<T>> &valueRange, const std::vector<T> &data) {
     if (valueRange.size() != data.size()) {
         ACL_LOG_DEBUG("input data size [%zu] must be equal to value range size [%zu]", data.size(), valueRange.size());
         return false;
@@ -304,12 +280,11 @@ bool CheckValRange(const std::vector<std::vector<T>> &valueRange, const std::vec
     }
     return true;
 }
-} // namespace
+}  // namespace
 
 namespace acl {
 namespace attr_utils {
-std::string GeAttrValueToString(const ge::GeAttrValue &val)
-{
+std::string GeAttrValueToString(const ge::GeAttrValue &val) {
     switch (val.GetValueType()) {
         case ge::GeAttrValue::VT_STRING:
             return ScalarAttrToString<std::string>(val);
@@ -341,8 +316,7 @@ std::string GeAttrValueToString(const ge::GeAttrValue &val)
     }
 }
 
-void GeAttrValueToDigest(size_t &seed, const ge::GeAttrValue &val)
-{
+void GeAttrValueToDigest(size_t &seed, const ge::GeAttrValue &val) {
     switch (val.GetValueType()) {
         case ge::GeAttrValue::VT_BOOL:
             GetAttrValueAndGenHash<bool>(seed, val, false);
@@ -382,8 +356,7 @@ void GeAttrValueToDigest(size_t &seed, const ge::GeAttrValue &val)
     }
 }
 
-std::string AttrMapToString(const std::map<std::string, ge::GeAttrValue> &attrMap)
-{
+std::string AttrMapToString(const std::map<std::string, ge::GeAttrValue> &attrMap) {
     std::stringstream ss;
     ss << "{";
     const size_t size = attrMap.size();
@@ -399,8 +372,7 @@ std::string AttrMapToString(const std::map<std::string, ge::GeAttrValue> &attrMa
     return ss.str();
 }
 
-size_t AttrMapToDigest(const std::map<std::string, ge::GeAttrValue> &attrMap)
-{
+size_t AttrMapToDigest(const std::map<std::string, ge::GeAttrValue> &attrMap) {
     if (attrMap.empty()) {
         return 0U;
     }
@@ -413,8 +385,7 @@ size_t AttrMapToDigest(const std::map<std::string, ge::GeAttrValue> &attrMap)
     return digest;
 }
 
-bool IsListFloatEquals(const std::vector<float32_t> &lhsValue, const std::vector<float32_t> &rhsValue)
-{
+bool IsListFloatEquals(const std::vector<float32_t> &lhsValue, const std::vector<float32_t> &rhsValue) {
     if (lhsValue.size() != rhsValue.size()) {
         return false;
     }
@@ -436,12 +407,11 @@ bool IsListFloatEquals(const std::vector<float32_t> &lhsValue, const std::vector
     return true;
 }
 
-bool AttrValueEquals(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs)
-{
+bool AttrValueEquals(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs) {
     const auto type = lhs.GetValueType();
     if (rhs.GetValueType() != type) {
-        ACL_LOG_INFO("type mismatch, lhs type = %d, rhs type = %d",
-            static_cast<int32_t>(type), static_cast<int32_t>(rhs.GetValueType()));
+        ACL_LOG_INFO("type mismatch, lhs type = %d, rhs type = %d", static_cast<int32_t>(type),
+                     static_cast<int32_t>(rhs.GetValueType()));
         return false;
     }
 
@@ -475,16 +445,14 @@ bool AttrValueEquals(const ge::GeAttrValue &lhs, const ge::GeAttrValue &rhs)
 }
 
 static bool GetInputData(const aclDataBuffer *const dataBuffer, const aclDataType dataType,
-    std::vector<int64_t> &inputIntData, std::vector<float32_t> &inputFloatData)
-{
+                         std::vector<int64_t> &inputIntData, std::vector<float32_t> &inputFloatData) {
     switch (dataType) {
         case ACL_FLOAT:
             SetInputValue<float32_t, float32_t>(dataBuffer, inputFloatData);
             break;
         case ACL_FLOAT16:
             for (size_t i = 0U; i < (dataBuffer->length / sizeof(aclFloat16)); ++i) {
-                inputFloatData.push_back(
-                    Fp16ToFloat(*(static_cast<const aclFloat16 *>(dataBuffer->data) + i)));
+                inputFloatData.push_back(Fp16ToFloat(*(static_cast<const aclFloat16 *>(dataBuffer->data) + i)));
             }
             break;
         case ACL_INT8:
@@ -515,14 +483,13 @@ static bool GetInputData(const aclDataBuffer *const dataBuffer, const aclDataTyp
             ACL_LOG_WARN("unsupported type: %d", dataType);
             return false;
     }
-    ACL_LOG_INFO("Get input data success, dt is %d, int type size is %zu, float type size is %zu",
-                 dataType, inputIntData.size(), inputFloatData.size());
+    ACL_LOG_INFO("Get input data success, dt is %d, int type size is %zu, float type size is %zu", dataType,
+                 inputIntData.size(), inputFloatData.size());
     return true;
 }
 
 static bool CheckIntValueRange(const std::map<AttrRangeType, ge::GeAttrValue> &valueRange,
-    const std::vector<int64_t> &inputIntData)
-{
+                               const std::vector<int64_t> &inputIntData) {
     // Check range
     const auto it = valueRange.find(AttrRangeType::RANGE_TYPE);
     if (it != valueRange.end()) {
@@ -544,8 +511,7 @@ static bool CheckIntValueRange(const std::map<AttrRangeType, ge::GeAttrValue> &v
 }
 
 static bool CheckFloatValueRange(const std::map<AttrRangeType, ge::GeAttrValue> &valueRange,
-    const std::vector<float32_t> &inputFloatData)
-{
+                                 const std::vector<float32_t> &inputFloatData) {
     // Check range
     const auto it = valueRange.find(AttrRangeType::RANGE_TYPE);
     if (it != valueRange.end()) {
@@ -564,8 +530,7 @@ static bool CheckFloatValueRange(const std::map<AttrRangeType, ge::GeAttrValue> 
 }
 
 static bool CheckGeTensorValue(const std::map<AttrRangeType, ge::GeAttrValue> &valueRange,
-                               const aclDataBuffer *const dataBuffer)
-{
+                               const aclDataBuffer *const dataBuffer) {
     const auto it = valueRange.find(AttrRangeType::VALUE_TYPE);
     if (it == valueRange.end()) {
         return true;
@@ -583,8 +548,7 @@ static bool CheckGeTensorValue(const std::map<AttrRangeType, ge::GeAttrValue> &v
 }
 
 static bool IsSameRange(const std::map<AttrRangeType, ge::GeAttrValue> &value1,
-                        const std::map<AttrRangeType, ge::GeAttrValue> &value2)
-{
+                        const std::map<AttrRangeType, ge::GeAttrValue> &value2) {
     const auto it1 = value1.find(AttrRangeType::RANGE_TYPE);
     const auto it2 = value2.find(AttrRangeType::RANGE_TYPE);
     if ((it1 == value1.end()) && (it2 == value2.end())) {
@@ -603,8 +567,7 @@ static bool IsSameRange(const std::map<AttrRangeType, ge::GeAttrValue> &value1,
 }
 
 static bool IsSameValue(const std::map<AttrRangeType, ge::GeAttrValue> &value1,
-                        const std::map<AttrRangeType, ge::GeAttrValue> &value2)
-{
+                        const std::map<AttrRangeType, ge::GeAttrValue> &value2) {
     const auto it1 = value1.find(AttrRangeType::VALUE_TYPE);
     const auto it2 = value2.find(AttrRangeType::VALUE_TYPE);
     if ((it1 == value1.end()) && (it2 == value2.end())) {
@@ -627,11 +590,10 @@ static bool IsSameValue(const std::map<AttrRangeType, ge::GeAttrValue> &value1,
 }
 
 bool IsSameValueRange(const std::map<AttrRangeType, ge::GeAttrValue> &valueRange1,
-                      const std::map<AttrRangeType, ge::GeAttrValue> &valueRange2)
-{
+                      const std::map<AttrRangeType, ge::GeAttrValue> &valueRange2) {
     if (valueRange1.size() != valueRange2.size()) {
         ACL_LOG_INFO("IsSameValueRange return fasle, size of valueRange1 is %zu, ize of valueRange2 is %zu",
-            valueRange1.size(), valueRange1.size());
+                     valueRange1.size(), valueRange1.size());
         return false;
     }
 
@@ -646,9 +608,8 @@ bool IsSameValueRange(const std::map<AttrRangeType, ge::GeAttrValue> &valueRange
     return true;
 }
 
-bool ValueRangeCheck(const std::map<AttrRangeType, ge::GeAttrValue> &valueRange,
-                     const aclDataBuffer *const dataBuffer, const aclDataType dataType)
-{
+bool ValueRangeCheck(const std::map<AttrRangeType, ge::GeAttrValue> &valueRange, const aclDataBuffer *const dataBuffer,
+                     const aclDataType dataType) {
     // value is not nullptr
     if (dataBuffer->data == nullptr) {
         return true;
@@ -672,8 +633,7 @@ bool ValueRangeCheck(const std::map<AttrRangeType, ge::GeAttrValue> &valueRange,
     return true;
 }
 
-bool OpAttrEquals(const aclopAttr *const lhs, const aclopAttr *const rhs)
-{
+bool OpAttrEquals(const aclopAttr *const lhs, const aclopAttr *const rhs) {
     if (lhs == rhs) {
         return true;
     }
@@ -709,16 +669,13 @@ bool OpAttrEquals(const aclopAttr *const lhs, const aclopAttr *const rhs)
     return true;
 }
 
-uint64_t GetCurrentTimestamp()
-{
+uint64_t GetCurrentTimestamp() {
     static uint64_t timeStamp = 0UL;
     ++timeStamp;
     return timeStamp;
 }
 
-static bool ConstToAttr(const vector<aclTensorDesc> &tensorDesc,
-                        std::vector<std::string> &constStr)
-{
+static bool ConstToAttr(const vector<aclTensorDesc> &tensorDesc, std::vector<std::string> &constStr) {
     for (auto &desc : tensorDesc) {
         if (desc.isConst) {
             if ((desc.constDataBuf != nullptr) && (desc.constDataLen <= 0U)) {
@@ -737,8 +694,7 @@ static bool ConstToAttr(const vector<aclTensorDesc> &tensorDesc,
     return true;
 }
 
-bool SaveConstToAttr(OpModelDef &modelDef)
-{
+bool SaveConstToAttr(OpModelDef &modelDef) {
     std::vector<std::string> constStr;
     bool ret = ConstToAttr(modelDef.inputDescArr, constStr);
     if (!ret) {
@@ -757,10 +713,8 @@ bool SaveConstToAttr(OpModelDef &modelDef)
     return true;
 }
 
-static bool ConstToAttr(const int32_t tensorNum,
-                        const aclTensorDesc *const tensorDesc[],
-                        std::vector<std::string> &constStr)
-{
+static bool ConstToAttr(const int32_t tensorNum, const aclTensorDesc *const tensorDesc[],
+                        std::vector<std::string> &constStr) {
     for (int32_t i = 0; i < tensorNum; ++i) {
         const aclTensorDesc *const desc = tensorDesc[i];
         if (desc->isConst) {
@@ -780,8 +734,7 @@ static bool ConstToAttr(const int32_t tensorNum,
     return true;
 }
 
-bool SaveConstToAttr(const AclOp &opDesc, aclopAttr *const opAttr)
-{
+bool SaveConstToAttr(const AclOp &opDesc, aclopAttr *const opAttr) {
     std::vector<std::string> constStr;
     bool ret = ConstToAttr(opDesc.numInputs, opDesc.inputDesc, constStr);
     if (!ret) {
@@ -800,5 +753,5 @@ bool SaveConstToAttr(const AclOp &opDesc, aclopAttr *const opAttr)
     }
     return true;
 }
-} // namespace attr_utils
-} // acl
+}  // namespace attr_utils
+}  // namespace acl

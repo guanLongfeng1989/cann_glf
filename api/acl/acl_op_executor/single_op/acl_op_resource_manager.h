@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -34,18 +34,16 @@
 
 namespace acl {
 class ACL_FUNC_VISIBILITY AclOpResourceManager {
-public:
+   public:
     ~AclOpResourceManager();
 
-    static AclOpResourceManager &GetInstance()
-    {
+    static AclOpResourceManager &GetInstance() {
         static AclOpResourceManager instance;
         return instance;
     }
 
     // executor
-    bool IsRuntimeV2Enable(bool isModel) const
-    {
+    bool IsRuntimeV2Enable(bool isModel) const {
         return isModel ? enableRuntimeV2ForModel_ : enableRuntimeV2ForSingleOp_;
     }
 
@@ -54,13 +52,9 @@ public:
     // op_model
     aclError LoadAllModels(const std::string &modelDir);
 
-    aclError LoadModelFromMem(const void *const model,
-                              const size_t modelSize,
-                              const bool isStatic = false);
+    aclError LoadModelFromMem(const void *const model, const size_t modelSize, const bool isStatic = false);
 
-    aclError LoadModelFromSharedMem(const std::shared_ptr<void> &model,
-                                    const size_t modelSize,
-                                    AclOp *aclOp,
+    aclError LoadModelFromSharedMem(const std::shared_ptr<void> &model, const size_t modelSize, AclOp *aclOp,
                                     const bool isStatic = false);
 
     aclError GetOpModel(AclOp &aclOp);
@@ -87,25 +81,21 @@ public:
 
     void HandleReleaseSourceByStream(aclrtStream stream, aclrtStreamState state, void *args);
     void HandleReleaseSourceByDevice(int32_t deviceId, aclrtDeviceState state, void *args) const;
-    void UpdateAllocatorsForOp(const void * const cacheKey, std::shared_ptr<gert::Allocators> &allocators);
+    void UpdateAllocatorsForOp(const void *const cacheKey, std::shared_ptr<gert::Allocators> &allocators);
 
     aclError CreateRT2Executor(std::shared_ptr<gert::StreamExecutor> &streamExecutor, rtStream_t stream,
                                const gert::ModelExecuteArg &arg, gert::ModelV2Executor *&executor);
 
-private:
+   private:
     AclOpResourceManager();
 
     // op_model
     using ModelMap = AclOpMap<std::shared_ptr<OpModelDef>>;
 
-    aclError RegisterModel(OpModelDef &&modelConfig,
-                           ModelMap &opModelDefs,
-                           const bool isDynamic,
-                           bool &isRegistered,
+    aclError RegisterModel(OpModelDef &&modelConfig, ModelMap &opModelDefs, const bool isDynamic, bool &isRegistered,
                            const bool isStaticRegister = true);
 
-    aclError ReadModelDefs(const std::string &configPath,
-                           std::vector<OpModelDef> &configList);
+    aclError ReadModelDefs(const std::string &configPath, std::vector<OpModelDef> &configList);
 
     aclError BuildOpModel(AclOp &aclOp);
 
@@ -118,10 +108,11 @@ private:
     aclError MatchStaticOpModel(const AclOp &aclOp, OpModel &opModel, bool &isDynamic, bool &isNeedMatchDymaic);
     aclError MatchDynamicOpModel(const AclOp &aclOp, OpModel &opModel, bool &isDynamic);
 
-    void CleanAllocatorsForOp(const void * const cacheKey);
+    void CleanAllocatorsForOp(const void *const cacheKey);
 
     void GetRuntimeV2Env();
-private:
+
+   private:
     bool enableRuntimeV2ForModel_ = true;
     bool enableRuntimeV2ForSingleOp_ = true;
 
@@ -129,8 +120,8 @@ private:
     ModelMap opModels_;
     OpModelCache modelCache_;
     std::recursive_mutex streamAllocatorMutex_;
-    std::map<const void *, std::shared_ptr<gert::Allocators>> streamAllocators_; // use for extend life-cycle
+    std::map<const void *, std::shared_ptr<gert::Allocators>> streamAllocators_;  // use for extend life-cycle
 };
-}
+}  // namespace acl
 
-#endif // ASCEND_ACL_RESOURCE_MANAGER_H
+#endif  // ASCEND_ACL_RESOURCE_MANAGER_H

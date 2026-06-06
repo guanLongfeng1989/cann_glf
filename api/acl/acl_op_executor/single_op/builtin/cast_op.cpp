@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -15,20 +15,15 @@
 #include "single_op/acl_op_executor_impl.h"
 
 namespace {
-    constexpr char_t const *OP_NAME_CAST = "Cast";
-    constexpr char_t const *ATTR_NAME_TRUNCATE = "truncate";
-    constexpr char_t const *ATTR_NAME_DST_TYPE = "dst_type";
-    constexpr int32_t CAST_INPUT_NUM = 1;
-    constexpr int32_t CAST_OUTPUT_NUM = 1;
-}
+constexpr char_t const *OP_NAME_CAST = "Cast";
+constexpr char_t const *ATTR_NAME_TRUNCATE = "truncate";
+constexpr char_t const *ATTR_NAME_DST_TYPE = "dst_type";
+constexpr int32_t CAST_INPUT_NUM = 1;
+constexpr int32_t CAST_OUTPUT_NUM = 1;
+}  // namespace
 
-aclError aclopCastImpl(const aclTensorDesc *srcDesc,
-                   const aclDataBuffer *srcBuffer,
-                   const aclTensorDesc *dstDesc,
-                   aclDataBuffer *dstBuffer,
-                   uint8_t truncate,
-                   aclrtStream stream)
-{
+aclError aclopCastImpl(const aclTensorDesc *srcDesc, const aclDataBuffer *srcBuffer, const aclTensorDesc *dstDesc,
+                       aclDataBuffer *dstBuffer, uint8_t truncate, aclrtStream stream) {
     ACL_PROFILING_REG(acl::AclProfType::AclopCast);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dstDesc);
     const aclTensorDesc *inputDesc[CAST_INPUT_NUM] = {srcDesc};
@@ -41,22 +36,13 @@ aclError aclopCastImpl(const aclTensorDesc *srcDesc,
         (void)opAttr.SetAttr(ATTR_NAME_TRUNCATE, static_cast<bool>(truncate));
     }
     (void)opAttr.SetAttr(ATTR_NAME_DST_TYPE, static_cast<int64_t>(dstDesc->dataType));
-    return aclopExecuteV2Impl(OP_NAME_CAST,
-                          CAST_INPUT_NUM,
-                          const_cast<aclTensorDesc **>(inputDesc),
-                          const_cast<aclDataBuffer **>(inputs),
-                          CAST_OUTPUT_NUM,
-                          const_cast<aclTensorDesc **>(outputDesc),
-                          outputs,
-                          &opAttr,
-                          stream);
+    return aclopExecuteV2Impl(OP_NAME_CAST, CAST_INPUT_NUM, const_cast<aclTensorDesc **>(inputDesc),
+                              const_cast<aclDataBuffer **>(inputs), CAST_OUTPUT_NUM,
+                              const_cast<aclTensorDesc **>(outputDesc), outputs, &opAttr, stream);
 }
 
-aclError aclopCreateHandleForCastImpl(aclTensorDesc *srcDesc,
-                                  aclTensorDesc *dstDesc,
-                                  uint8_t truncate,
-                                  aclopHandle **handle)
-{
+aclError aclopCreateHandleForCastImpl(aclTensorDesc *srcDesc, aclTensorDesc *dstDesc, uint8_t truncate,
+                                      aclopHandle **handle) {
     ACL_PROFILING_REG(acl::AclProfType::AclopCreateHandleForCast);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(dstDesc);
     const aclTensorDesc *inputDesc[CAST_INPUT_NUM] = {srcDesc};
@@ -67,11 +53,5 @@ aclError aclopCreateHandleForCastImpl(aclTensorDesc *srcDesc,
         (void)opAttr.SetAttr(ATTR_NAME_TRUNCATE, static_cast<bool>(truncate));
     }
     (void)opAttr.SetAttr(ATTR_NAME_DST_TYPE, static_cast<int64_t>(dstDesc->dataType));
-    return aclopCreateHandleImpl(OP_NAME_CAST,
-                             CAST_INPUT_NUM,
-                             inputDesc,
-                             CAST_OUTPUT_NUM,
-                             outputDesc,
-                             &opAttr,
-                             handle);
+    return aclopCreateHandleImpl(OP_NAME_CAST, CAST_INPUT_NUM, inputDesc, CAST_OUTPUT_NUM, outputDesc, &opAttr, handle);
 }

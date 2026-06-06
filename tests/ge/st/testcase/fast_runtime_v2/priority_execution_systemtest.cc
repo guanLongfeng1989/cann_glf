@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -117,28 +117,22 @@ void CheckComputeNodeOrderEqualToExecuteNodeOrder(const ge::ComputeGraphPtr &gra
   std::vector<int64_t> execute_node_order;
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_10_AtomicClean", "AtomicLaunchKernelV2"));
-  execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_10", "LaunchKernelV2"));
+  execute_node_order.emplace_back(ess->GetExecuteIndexByNodeNameAndKernelType("transdata_10", "LaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_8_AtomicClean", "AtomicLaunchKernelV2"));
-  execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_8", "LaunchKernelV2"));
+  execute_node_order.emplace_back(ess->GetExecuteIndexByNodeNameAndKernelType("transdata_8", "LaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_4_AtomicClean", "AtomicLaunchKernelV2"));
-  execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_4", "LaunchKernelV2"));
+  execute_node_order.emplace_back(ess->GetExecuteIndexByNodeNameAndKernelType("transdata_4", "LaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_13_AtomicClean", "AtomicLaunchKernelV2"));
-  execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_13", "LaunchKernelV2"));
+  execute_node_order.emplace_back(ess->GetExecuteIndexByNodeNameAndKernelType("transdata_13", "LaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_15_AtomicClean", "AtomicLaunchKernelV2"));
-  execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_15", "LaunchKernelV2"));
+  execute_node_order.emplace_back(ess->GetExecuteIndexByNodeNameAndKernelType("transdata_15", "LaunchKernelV2"));
   execute_node_order.emplace_back(
       ess->GetExecuteIndexByNodeNameAndKernelType("transdata_17_AtomicClean", "AtomicLaunchKernelV2"));
-  execute_node_order.emplace_back(
-      ess->GetExecuteIndexByNodeNameAndKernelType("transdata_17", "LaunchKernelV2"));
+  execute_node_order.emplace_back(ess->GetExecuteIndexByNodeNameAndKernelType("transdata_17", "LaunchKernelV2"));
   auto pre_execute_node_id = execute_node_order[0];
   for (size_t i = 1; i < execute_node_order.size(); ++i) {
     ASSERT_TRUE(pre_execute_node_id < execute_node_order[i]);
@@ -419,8 +413,8 @@ TEST_F(PriorityExecutionST, Check_Priority_With_ThirdNode_success) {
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
   auto ge_root_model = builder.AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").WithHandle())
-      .AddTaskDef("NonZero", AiCoreTaskDefFaker("NonZeroStubBin").WithHandle())
-      .BuildGeRootModel();
+                           .AddTaskDef("NonZero", AiCoreTaskDefFaker("NonZeroStubBin").WithHandle())
+                           .BuildGeRootModel();
 
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);

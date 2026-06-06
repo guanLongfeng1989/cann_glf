@@ -17,28 +17,25 @@
 
 namespace acl {
 
-AclResourceManagerOm2::AclResourceManagerOm2()
-{
+AclResourceManagerOm2::AclResourceManagerOm2() {
     GetRuntimeV2Env();
 }
 
 AclResourceManagerOm2::~AclResourceManagerOm2() = default;
 
-AclResourceManagerOm2 &AclResourceManagerOm2::GetInstance()
-{
+AclResourceManagerOm2 &AclResourceManagerOm2::GetInstance() {
     static AclResourceManagerOm2 instance;
     return instance;
 }
 
-void AclResourceManagerOm2::GetRuntimeV2Env()
-{
+void AclResourceManagerOm2::GetRuntimeV2Env() {
     const char_t *enableRuntimeV2Flag = nullptr;
     MM_SYS_GET_ENV(MM_ENV_ENABLE_RUNTIME_V2, enableRuntimeV2Flag);
     if (enableRuntimeV2Flag != nullptr) {
-        if (enableRuntimeV2Flag[0] == '0') { // 0 both model and singleOp disable
+        if (enableRuntimeV2Flag[0] == '0') {  // 0 both model and singleOp disable
             enableRuntimeV2ForModel_ = false;
             enableRuntimeV2ForSingleOp_ = false;
-        } else if (enableRuntimeV2Flag[0] == '2') { // 2: model enable, singleOp disable
+        } else if (enableRuntimeV2Flag[0] == '2') {  // 2: model enable, singleOp disable
             enableRuntimeV2ForModel_ = true;
             enableRuntimeV2ForSingleOp_ = false;
         } else {
@@ -47,33 +44,27 @@ void AclResourceManagerOm2::GetRuntimeV2Env()
         }
     }
     ACL_LOG_EVENT("runtime v2 flag : model flag = %d, singleOp flag = %d",
-                  static_cast<int32_t>(enableRuntimeV2ForModel_),
-                  static_cast<int32_t>(enableRuntimeV2ForSingleOp_));
+                  static_cast<int32_t>(enableRuntimeV2ForModel_), static_cast<int32_t>(enableRuntimeV2ForSingleOp_));
 }
 
-void AclResourceManagerOm2::AddOm2Executor(uint32_t &modelId,
-                                           std::unique_ptr<gert::Om2ModelExecutor> &&executor)
-{
+void AclResourceManagerOm2::AddOm2Executor(uint32_t &modelId, std::unique_ptr<gert::Om2ModelExecutor> &&executor) {
     modelId = GenerateModelId();
     AddOm2ExecutorWithModelId(modelId, std::move(executor));
 }
 
-uint32_t AclResourceManagerOm2::GenerateModelId()
-{
+uint32_t AclResourceManagerOm2::GenerateModelId() {
     const std::lock_guard<std::mutex> locker(mutex_);
     ++modelIdGenerator_;
     return modelIdGenerator_.load();
 }
 
 void AclResourceManagerOm2::AddOm2ExecutorWithModelId(uint32_t modelId,
-                                                      std::unique_ptr<gert::Om2ModelExecutor> &&executor)
-{
+                                                      std::unique_ptr<gert::Om2ModelExecutor> &&executor) {
     const std::lock_guard<std::mutex> locker(mutex_);
     om2ExecutorMap_[modelId] = std::move(executor);
 }
 
-std::shared_ptr<gert::Om2ModelExecutor> AclResourceManagerOm2::GetOm2Executor(const uint32_t modelId)
-{
+std::shared_ptr<gert::Om2ModelExecutor> AclResourceManagerOm2::GetOm2Executor(const uint32_t modelId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto iter = om2ExecutorMap_.find(modelId);
     if (iter == om2ExecutorMap_.end()) {
@@ -82,9 +73,8 @@ std::shared_ptr<gert::Om2ModelExecutor> AclResourceManagerOm2::GetOm2Executor(co
     return iter->second;
 }
 
-aclError AclResourceManagerOm2::GetOpDescInfo(uint32_t deviceId, uint32_t streamId,
-                                              uint32_t taskId, ge::OpDescInfo &opDescInfo)
-{
+aclError AclResourceManagerOm2::GetOpDescInfo(uint32_t deviceId, uint32_t streamId, uint32_t taskId,
+                                              ge::OpDescInfo &opDescInfo) {
     std::vector<std::shared_ptr<gert::Om2ModelExecutor>> executors;
     {
         const std::lock_guard<std::mutex> locker(mutex_);
@@ -102,13 +92,12 @@ aclError AclResourceManagerOm2::GetOpDescInfo(uint32_t deviceId, uint32_t stream
             return ACL_SUCCESS;
         }
     }
-    ACL_LOG_INFO("[OM2][Get][OpDescInfo] cannot find op desc info, deviceId[%u], streamId[%u], taskId[%u]",
-                 deviceId, streamId, taskId);
+    ACL_LOG_INFO("[OM2][Get][OpDescInfo] cannot find op desc info, deviceId[%u], streamId[%u], taskId[%u]", deviceId,
+                 streamId, taskId);
     return ACL_ERROR_GE_FAILURE;
 }
 
-aclError AclResourceManagerOm2::DeleteOm2Executor(const uint32_t modelId)
-{
+aclError AclResourceManagerOm2::DeleteOm2Executor(const uint32_t modelId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto iter = om2ExecutorMap_.find(modelId);
     if (iter == om2ExecutorMap_.end()) {
@@ -119,28 +108,24 @@ aclError AclResourceManagerOm2::DeleteOm2Executor(const uint32_t modelId)
     return ACL_SUCCESS;
 }
 
-bool AclResourceManagerOm2::IsOm2ModelById(const uint32_t modelId) const
-{
+bool AclResourceManagerOm2::IsOm2ModelById(const uint32_t modelId) const {
     const std::lock_guard<std::mutex> locker(mutex_);
     return (modelId != 0U) && (om2ExecutorMap_.count(modelId) > 0U);
 }
 
-void AclResourceManagerOm2::AddBundleSubmodelId(const uint32_t bundleId, uint32_t modelId)
-{
+void AclResourceManagerOm2::AddBundleSubmodelId(const uint32_t bundleId, uint32_t modelId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     bundleInfos_[bundleId].loadedSubModelIdSet.insert(modelId);
     (void)bundleInnerIds_.insert(modelId);
 }
 
-void AclResourceManagerOm2::DeleteBundleSubmodelId(const uint32_t bundleId, uint32_t modelId)
-{
+void AclResourceManagerOm2::DeleteBundleSubmodelId(const uint32_t bundleId, uint32_t modelId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     bundleInfos_[bundleId].loadedSubModelIdSet.erase(modelId);
     (void)bundleInnerIds_.erase(modelId);
 }
 
-aclError AclResourceManagerOm2::SetBundleInfo(const uint32_t bundleId, const BundleModelInfo &bundleInfos)
-{
+aclError AclResourceManagerOm2::SetBundleInfo(const uint32_t bundleId, const BundleModelInfo &bundleInfos) {
     const std::lock_guard<std::mutex> locker(mutex_);
     bundleInfos_[bundleId] = bundleInfos;
     for (const auto &modelId : bundleInfos.loadedSubModelIdSet) {
@@ -149,8 +134,7 @@ aclError AclResourceManagerOm2::SetBundleInfo(const uint32_t bundleId, const Bun
     return ACL_SUCCESS;
 }
 
-aclError AclResourceManagerOm2::GetBundleInfo(const uint32_t bundleId, BundleModelInfo &bundleInfos)
-{
+aclError AclResourceManagerOm2::GetBundleInfo(const uint32_t bundleId, BundleModelInfo &bundleInfos) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto it = bundleInfos_.find(bundleId);
     if (it == bundleInfos_.end()) {
@@ -161,8 +145,7 @@ aclError AclResourceManagerOm2::GetBundleInfo(const uint32_t bundleId, BundleMod
     return ACL_SUCCESS;
 }
 
-void AclResourceManagerOm2::DeleteBundleInfo(const uint32_t bundleId)
-{
+void AclResourceManagerOm2::DeleteBundleInfo(const uint32_t bundleId) {
     const std::lock_guard<std::mutex> locker(mutex_);
     const auto it = bundleInfos_.find(bundleId);
     if (it != bundleInfos_.end()) {
@@ -173,16 +156,14 @@ void AclResourceManagerOm2::DeleteBundleInfo(const uint32_t bundleId)
     }
 }
 
-bool AclResourceManagerOm2::IsBundleInnerId(const uint32_t modelId) const
-{
+bool AclResourceManagerOm2::IsBundleInnerId(const uint32_t modelId) const {
     const std::lock_guard<std::mutex> locker(mutex_);
     return (bundleInnerIds_.count(modelId) > 0U);
 }
 
-bool AclResourceManagerOm2::IsOm2BundleById(const uint32_t bundleId) const
-{
+bool AclResourceManagerOm2::IsOm2BundleById(const uint32_t bundleId) const {
     const std::lock_guard<std::mutex> locker(mutex_);
     return bundleInfos_.find(bundleId) != bundleInfos_.end();
 }
 
-} // namespace acl
+}  // namespace acl

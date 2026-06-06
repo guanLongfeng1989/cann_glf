@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,25 +12,22 @@
 #include <sstream>
 
 namespace {
-    constexpr size_t MAX_ACLOP_STRING_LENGTH = 800U;
+constexpr size_t MAX_ACLOP_STRING_LENGTH = 800U;
 }
 
 namespace acl {
-AclOp::AclOp(const AclOp& aclOp)
-{
+AclOp::AclOp(const AclOp &aclOp) {
     Init(aclOp);
 }
 
-AclOp &AclOp::operator=(const AclOp &aclOp) &
-{
+AclOp &AclOp::operator=(const AclOp &aclOp) & {
     if (this != &aclOp) {
         Init(aclOp);
     }
     return *this;
 }
 
-AclOp::~AclOp()
-{
+AclOp::~AclOp() {
     if (!this->isCopyConstructor) {
         return;
     }
@@ -55,8 +52,7 @@ AclOp::~AclOp()
     ACL_DELETE_AND_SET_NULL(this->opAttr);
 }
 
-std::string AclOp::DebugString() const
-{
+std::string AclOp::DebugString() const {
     std::stringstream ss;
     ss << "OpType: " << opType << ", ";
     for (int32_t i = 0; i < numInputs; ++i) {
@@ -87,8 +83,7 @@ std::string AclOp::DebugString() const
     return ss.str();
 }
 
-void AclOp::Init(const AclOp& aclOp)
-{
+void AclOp::Init(const AclOp &aclOp) {
     this->isCopyConstructor = true;
     this->opType = aclOp.opType;
     this->numInputs = aclOp.numInputs;
@@ -97,10 +92,10 @@ void AclOp::Init(const AclOp& aclOp)
         const size_t len = static_cast<size_t>(aclOp.numInputs) * sizeof(uintptr_t);
         aclTensorDesc **desc = static_cast<aclTensorDesc **>(malloc(len));
         ACL_REQUIRES_NOT_NULL_RET_VOID(desc);
-        this->inputDesc = static_cast<const aclTensorDesc * const *>(desc);
+        this->inputDesc = static_cast<const aclTensorDesc *const *>(desc);
         for (int32_t i = 0; i < this->numInputs; ++i) {
             if (aclOp.inputDesc[i] != nullptr) {
-                desc[i] = new(std::nothrow) aclTensorDesc(*aclOp.inputDesc[i]);
+                desc[i] = new (std::nothrow) aclTensorDesc(*aclOp.inputDesc[i]);
                 ACL_REQUIRES_NOT_NULL_RET_VOID(desc[i]);
             } else {
                 desc[i] = nullptr;
@@ -112,10 +107,10 @@ void AclOp::Init(const AclOp& aclOp)
         aclTensorDesc **desc = static_cast<aclTensorDesc **>(malloc(len));
         ACL_REQUIRES_NOT_NULL_RET_VOID(desc);
 
-        this->outputDesc = static_cast<const aclTensorDesc * const *>(desc);
+        this->outputDesc = static_cast<const aclTensorDesc *const *>(desc);
         for (int32_t i = 0; i < this->numOutputs; ++i) {
             if (aclOp.outputDesc[i] != nullptr) {
-                desc[i] = new(std::nothrow) aclTensorDesc(*aclOp.outputDesc[i]);
+                desc[i] = new (std::nothrow) aclTensorDesc(*aclOp.outputDesc[i]);
                 ACL_REQUIRES_NOT_NULL_RET_VOID(desc[i]);
             } else {
                 desc[i] = nullptr;
@@ -123,7 +118,7 @@ void AclOp::Init(const AclOp& aclOp)
         }
     }
     if (aclOp.opAttr != nullptr) {
-        this->opAttr = new(std::nothrow) aclopAttr(*aclOp.opAttr);
+        this->opAttr = new (std::nothrow) aclopAttr(*aclOp.opAttr);
         ACL_REQUIRES_NOT_NULL_RET_VOID(this->opAttr);
     }
     this->inputs = aclOp.inputs;
@@ -138,8 +133,7 @@ void AclOp::Init(const AclOp& aclOp)
     this->opModel = aclOp.opModel;
 }
 
-void AclOp::BackupConst() const
-{
+void AclOp::BackupConst() const {
     for (int32_t i = 0; i < numInputs; ++i) {
         aclTensorDesc **const tmp = const_cast<aclTensorDesc **>(const_cast<aclTensorDesc *const *>(inputDesc));
         tmp[i]->BackupConst();
@@ -150,8 +144,7 @@ void AclOp::BackupConst() const
     }
 }
 
-void AclOp::RecoverConst() const
-{
+void AclOp::RecoverConst() const {
     for (int32_t i = 0; i < numInputs; ++i) {
         aclTensorDesc **const tmp = const_cast<aclTensorDesc **>(const_cast<aclTensorDesc *const *>(inputDesc));
         tmp[i]->RecoverConst();
@@ -162,8 +155,7 @@ void AclOp::RecoverConst() const
     }
 }
 
-void AclOp::BackupDimsAndShapeRanges() const
-{
+void AclOp::BackupDimsAndShapeRanges() const {
     for (int32_t i = 0; i < numInputs; ++i) {
         aclTensorDesc **const tmp = const_cast<aclTensorDesc **>(const_cast<aclTensorDesc *const *>(inputDesc));
         tmp[i]->BackupDimsAndShapeRanges();
@@ -174,8 +166,7 @@ void AclOp::BackupDimsAndShapeRanges() const
     }
 }
 
-void AclOp::RecoverDimsAndShapeRanges() const
-{
+void AclOp::RecoverDimsAndShapeRanges() const {
     for (int32_t i = 0; i < numInputs; ++i) {
         aclTensorDesc **const tmp = const_cast<aclTensorDesc **>(const_cast<aclTensorDesc *const *>(inputDesc));
         tmp[i]->RecoverDimsAndShapeRanges();
@@ -185,5 +176,4 @@ void AclOp::RecoverDimsAndShapeRanges() const
         tmp[i]->RecoverDimsAndShapeRanges();
     }
 }
-} // namespace acl
-
+}  // namespace acl
