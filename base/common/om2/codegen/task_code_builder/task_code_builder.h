@@ -161,8 +161,6 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     const auto &opdef_data = GetOpDefBuildData();
     fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(dispatch_type))});
     fields.push_back({"op_name", Arg::StringLiteral(header.op_name)});
-    fields.push_back({"op_idx", static_cast<int64_t>(header.op_index)});
-    fields.push_back({"num_args", static_cast<int64_t>(opdef_data.ordered_args.size())});
     fields.push_back({"args", BuildOpArgList(opdef_data.ordered_args)});
     return SUCCESS;
   }

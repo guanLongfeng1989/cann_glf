@@ -780,8 +780,11 @@ Status CppEmitter::Emit(const DesignatedInitListExpr &node, std::string &output)
   const auto names = node.GetNames();
   const auto values = node.GetValues();
   output.append("{\n");
+  if (indent_level_ < std::numeric_limits<size_t>::max()) {
+    indent_level_++;
+  }
   for (size_t i = 0; i < names.Size(); ++i) {
-    AppendIndentAt(indent_level_ + 1U, output);
+    AppendIndent(output);
     output.append(".");
     AppendStringRef(names[i], output);
     output.append(" = ");
@@ -791,7 +794,10 @@ Status CppEmitter::Emit(const DesignatedInitListExpr &node, std::string &output)
     }
     output.append(",\n");
   }
-  AppendIndentAt(indent_level_, output);
+  if (indent_level_ > 0U) {
+    indent_level_--;
+  }
+  AppendIndent(output);
   output.append("}");
   return SUCCESS;
 }
