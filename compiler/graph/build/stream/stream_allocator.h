@@ -11,6 +11,7 @@
 #ifndef GE_GRAPH_BUILD_STREAM_STREAM_ALLOCATOR_H_
 #define GE_GRAPH_BUILD_STREAM_STREAM_ALLOCATOR_H_
 
+#include <cstdint>
 #include <map>
 #include <set>
 #include <string>
@@ -50,6 +51,13 @@ using TaskNumInfos = std::map<int64_t, size_t>;
 using Nodes2SyncInfos = std::map<NodePtr, std::vector<uint32_t>, NodeCompareKey>;
 using Node2AttachedStreamId2EventId = std::map<NodePtr, std::map<int64_t, std::vector<uint32_t>>, NodeCompareKey>;
 using GetStreamIdFunc = std::function<int64_t(const OpDescPtr &op_desc)>;
+
+struct StandaloneWaitEvent {
+  NodePtr consumer_node;
+  uint32_t event_id = UINT32_MAX;
+  bool generated = false;
+};
+
 struct StreamSplitHelper {
   void Init(int64_t stream_num) {
     const size_t tmp_num = static_cast<size_t>(stream_num);
@@ -102,6 +110,11 @@ class StreamAllocator {
   const std::vector<int64_t> &GetHugeStreams() const { return huge_streams_; }
   const std::vector<uint32_t> &GetNotifyTypes() const {
     return notify_types_;
+  }
+
+  Status AddExternalWaitRequest(const NodePtr &consumer_node);
+  const std::vector<StandaloneWaitEvent> &GetStandaloneWaitEvents() const {
+    return external_wait_events_;
   }
 
   std::map<int64_t, int64_t> GetSplitStreamToLogicStream() {
@@ -183,6 +196,8 @@ class StreamAllocator {
       const std::map<NodePtr, std::vector<uint32_t>, NodeCompareKey> &peer_sync_info) const;
 
   Status GenerateSyncEventNodes(bool change_topo = true);
+  Status AssignStandaloneWaitEvents();
+  Status InsertStandaloneWaitEventNodes(std::unordered_map<std::string, uint32_t> &sync_event_name);
   Status InsertSyncSendEventNode(const NodePtr &node, const std::vector<uint32_t> &event_id_list, int64_t stream_id,
                                  int32_t &total_num, std::unordered_map<std::string, uint32_t> &sync_event_name);
   Status InsertSyncRecvEventNode(const NodePtr &node, const std::vector<uint32_t> &event_id_list, int64_t stream_id,
@@ -279,6 +294,8 @@ class StreamAllocator {
   // node may have multi attached stream(SuperKernel)
   Node2AttachedStreamId2EventId  attached_node_to_stream_id_to_send_event_id_;
   Node2AttachedStreamId2EventId  attached_node_to_stream_id_to_recv_event_id_;
+
+  std::vector<StandaloneWaitEvent> external_wait_events_;
 };
 }  // namespace ge
 #endif  // GE_GRAPH_BUILD_STREAM_STREAM_ALLOCATOR_H_
