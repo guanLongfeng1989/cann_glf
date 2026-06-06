@@ -160,7 +160,7 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     const auto &opdef_data = GetOpDefBuildData();
     fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(dispatch_type))});
     fields.push_back({"op_name", Arg::StringLiteral(header.op_name)});
-    fields.push_back({"args", BuildOpArgList(opdef_data.ordered_args)});
+    fields.push_back({"argsInfo", BuildOpArgList(opdef_data.ordered_args)});
     return SUCCESS;
   }
 
@@ -204,7 +204,7 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     return args;
   }
 
-  // 将 OpArgBuildData 列表转换为 OpArgDef 数组的 AST 表达式
+  // 将 OpArgBuildData 列表转换为 OpArgInfo 数组的 AST 表达式
   Arg BuildOpArgList(const std::vector<OpArgBuildData> &args) const {
     if (args.empty()) {
       return Arg(nullptr);
@@ -281,7 +281,7 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
 
       arg_entries.push_back(ast_.InitListWithDesignators(fields));
     }
-    return ast_.CCast("const OpArgDef[]", ast_.InitList(arg_entries));
+    return ast_.CCast("const OpArgInfo[]", ast_.InitList(arg_entries));
   }
 
   TaskSemanticHeader header_;

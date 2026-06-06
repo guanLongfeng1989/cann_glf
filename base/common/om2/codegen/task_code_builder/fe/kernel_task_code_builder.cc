@@ -1900,7 +1900,7 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
           ast_.Var("", "j") < op.Arrow("task_data").Attr("aicore").Attr("num_io_addrs"),
           ast_.PostInc(ast_.Var("", "j")), std::initializer_list<BodyItem>{
               ast_.VarDecl(ast_.Var("const auto &", "a"),
-                  op.Arrow("args")[ast_.Var("", "j")]),
+                  op.Arrow("argsInfo")[ast_.Var("", "j")]),
               ast_.VarDecl(ast_.Var("uint64_t", "_addr"), ast_.UInt(0)),
               ast_.VarDecl(ast_.Var("Om2TaskIoEntry", "_entry"), ast_.InitList({Arg(nullptr), ast_.UInt(0)})),
               ast_.VarDecl(ast_.Var("void *", "_desc"), Arg(nullptr)),
@@ -1925,9 +1925,10 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                       ast_.Var("", "a").Attr("data").Attr("tensor").Attr("format"),
                       ast_.Var("", "a").Attr("data").Attr("tensor").Attr("shape"),
                       ast_.Var("", "a").Attr("data").Attr("tensor").Attr("num_shape_dims")})),
-                  ast_.Assign(ast_.Var("", "_entry"), ast_.InitList({
-                      ast_.Var("", "io_tensors").Attr("back")().Addr(),
-                      ast_.Var("", "a").Attr("data").Attr("tensor").Attr("args_offset")})),
+                  ast_.Assign(ast_.Var("", "_entry"),
+                      ast_.CCast("Om2TaskIoEntry", ast_.InitList({
+                          ast_.Var("", "io_tensors").Attr("back")().Addr(),
+                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("args_offset")}))),
                   ast_.If(
                       ast_.Var("", "a").Attr("type") == ast_.Var("", "OP_ARG_INPUT"),
                       {ast_.Var("", "report_inputs").PushBack(ast_.Var("", "_entry"))},
