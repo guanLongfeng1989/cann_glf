@@ -160,7 +160,7 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     const auto &opdef_data = GetOpDefBuildData();
     fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(dispatch_type))});
     fields.push_back({"op_name", Arg::StringLiteral(header.op_name)});
-    fields.push_back({"args", BuildOpArgList(opdef_data.ordered_args)});
+    fields.push_back({"argsInfo", BuildOpArgList(opdef_data.ordered_args)});
     return SUCCESS;
   }
 
@@ -204,7 +204,7 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     return args;
   }
 
-  // 将 OpArgBuildData 列表转换为 OpArgDef 数组的 AST 表达式
+  // 将 OpArgBuildData 列表转换为 OpArgInfo 数组的 AST 表达式
   Arg BuildOpArgList(const std::vector<OpArgBuildData> &args) const {
     if (args.empty()) {
       return Arg(nullptr);
@@ -219,10 +219,10 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
                                a.type == OP_ARG_WORKSPACE || a.type == OP_ARG_CONST_TENSOR);
       if (needs_addr) {
         fields.push_back({"addr", ast_.InitListWithDesignators(
-            std::vector<std::pair<std::string, Arg>>{
+std::vector<std::pair<std::string, Arg>>{
                 {"mem_src", a.mem_src},
                 {"offset", static_cast<int64_t>(a.offset)},
-            })});
+            }, true)});
       }
 
       // data union：根据 type 选择成员
@@ -242,22 +242,22 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
                         {"shape", ast_.InitList(std::vector<Arg>(padded_shape.begin(), padded_shape.end()))},
                         {"num_shape_dims", static_cast<int64_t>(num_dims)},
                         {"args_offset", static_cast<int64_t>(a.args_offset)},
-                    })},
-            })});
+                    }, true)},
+            }, true)});
       } else if (a.type == OP_ARG_WORKSPACE) {
         fields.push_back({"data", ast_.InitListWithDesignators(
             std::vector<std::pair<std::string, Arg>>{
                 {"tensor", ast_.InitListWithDesignators(
                     std::vector<std::pair<std::string, Arg>>{
                         {"size", static_cast<int64_t>(a.size)},
-                    })},
-            })});
+                    }, true)},
+            }, true)});
       } else if (a.type == OP_ARG_LEVEL1_DESC || a.type == OP_ARG_SHAPE_INFO ||
                  a.type == OP_ARG_CUSTOM_VALUE || a.type == OP_ARG_EVENT_ADDR) {
         fields.push_back({"data", ast_.InitListWithDesignators(
             std::vector<std::pair<std::string, Arg>>{
-                {"custom_value", static_cast<int64_t>(a.custom_value)},
-            })});
+                {"custom_value", static_cast<int64_t>(a.custom_value), true},
+            }, true)});
       } else if (a.type == OP_ARG_TILING) {
         Arg raw_data_arg(nullptr);
         uint32_t raw_data_len = 0U;
@@ -275,13 +275,13 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
                     std::vector<std::pair<std::string, Arg>>{
                         {"raw_data", raw_data_arg},
                         {"raw_data_len", static_cast<int64_t>(raw_data_len)},
-                    })},
-            })});
+                    }, true)},
+            }, true)});
       }
 
-      arg_entries.push_back(ast_.InitListWithDesignators(fields));
+      arg_entries.push_back(ast_.InitListWithDesignators(fields, true));
     }
-    return ast_.CCast("const OpArgDef[]", ast_.InitList(arg_entries));
+    return ast_.CCast("const OpArgInfo[]", ast_.InitList(arg_entries));
   }
 
   TaskSemanticHeader header_;

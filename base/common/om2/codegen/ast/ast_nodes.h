@@ -711,17 +711,20 @@ class DesignatedInitListExpr final : public Expr {
  public:
   static DesignatedInitListExpr *Create(AstContext &ctx,
                                          const std::vector<std::string> &names,
-                                         const std::vector<Expr *> &values);
-  DesignatedInitListExpr(ArrayRef<StringRef> names, ArrayRef<Expr *> values)
-      : names_(names), values_(values) {}
+                                         const std::vector<Expr *> &values,
+                                         bool compact = false);
+  DesignatedInitListExpr(ArrayRef<StringRef> names, ArrayRef<Expr *> values, bool compact)
+      : names_(names), values_(values), compact_(compact) {}
   Status Accept(CodeEmitter &emitter, std::string &output) const override;
 
   ArrayRef<StringRef> GetNames() const { return names_; }
   ArrayRef<Expr *> GetValues() const { return values_; }
+  bool IsCompact() const { return compact_; }
 
  private:
   ArrayRef<StringRef> names_;
   ArrayRef<Expr *> values_;
+  bool compact_{false};
 };
 
 class CommentStmt final : public Stmt {

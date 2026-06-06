@@ -779,6 +779,23 @@ Status CppEmitter::Emit(const InitListExpr &node, std::string &output) {
 Status CppEmitter::Emit(const DesignatedInitListExpr &node, std::string &output) {
   const auto names = node.GetNames();
   const auto values = node.GetValues();
+  if (node.IsCompact()) {
+    output.append("{");
+    for (size_t i = 0; i < names.Size(); ++i) {
+      if (i > 0) {
+        output.append(", ");
+      }
+      output.append(".");
+      AppendStringRef(names[i], output);
+      output.append(" = ");
+      const auto status = values[i]->Accept(*this, output);
+      if (status != SUCCESS) {
+        return status;
+      }
+    }
+    output.append("}");
+    return SUCCESS;
+  }
   output.append("{\n");
   if (indent_level_ < std::numeric_limits<size_t>::max()) {
     indent_level_++;
