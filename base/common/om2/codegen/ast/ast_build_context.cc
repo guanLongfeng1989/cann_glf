@@ -408,7 +408,7 @@ InitListExpr *AstBuildContext::InitList(const std::vector<Arg> &items) const {
 }
 
 DesignatedInitListExpr *AstBuildContext::InitListWithDesignators(
-    const std::vector<std::pair<std::string, Arg>> &members) const {
+    const std::vector<std::pair<std::string, Arg>> &members, bool compact) const {
   std::vector<std::string> names;
   std::vector<Expr *> values;
   names.reserve(members.size());
@@ -417,7 +417,7 @@ DesignatedInitListExpr *AstBuildContext::InitListWithDesignators(
     names.push_back(member.first);
     values.push_back(ResolveArg(member.second, ctx_));
   }
-  return DesignatedInitListExpr::Create(ctx_, names, values);
+  return DesignatedInitListExpr::Create(ctx_, names, values, compact);
 }
 
 VarRef AstBuildContext::Var(const std::string &type_name, const std::string &symbol_name) const {

@@ -334,13 +334,14 @@ Status CCastExpr::Accept(CodeEmitter &emitter, std::string &output) const { retu
 
 DesignatedInitListExpr *DesignatedInitListExpr::Create(AstContext &ctx,
                                                        const std::vector<std::string> &names,
-                                                       const std::vector<Expr *> &values) {
+                                                       const std::vector<Expr *> &values,
+                                                       bool compact) {
   auto *arena = static_cast<StringRef *>(ctx.Allocate(names.size() * sizeof(StringRef)));
   for (size_t i = 0U; i < names.size(); ++i) {
     new (&arena[i]) StringRef(ctx.CopyString(names[i].c_str()));
   }
   return AllocateNode<DesignatedInitListExpr>(ctx, ArrayRef<StringRef>(arena, names.size()),
-                                              CopyArray(ctx, values));
+                                              CopyArray(ctx, values), compact);
 }
 
 Status DesignatedInitListExpr::Accept(CodeEmitter &emitter, std::string &output) const {
