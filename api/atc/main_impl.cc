@@ -531,6 +531,7 @@ const char *const kRawCompileOptionsGlobal = "global";
 const char *const kRawCompileOptionsSession = "session";
 const char *const kRawCompileOptionsGraph = "graph";
 const char *const kCliOptionPrefix = "--";
+const std::set<std::string> kRawNonReplaceableCliOptions = {"model", "output", "framework", "soc_version"};
 
 std::set<std::string> &GetRawAppliedFlagNames() {
   static std::set<std::string> raw_applied_flag_names;
@@ -549,12 +550,8 @@ std::string StripCliOptionPrefix(const std::string &cli_name) {
   return cli_name;
 }
 
-std::string GetRawOptionValue(const std::map<std::string, std::string> &options, const std::string &option_name) {
-  const auto iter = options.find(option_name);
-  if (iter == options.end()) {
-    return "";
-  }
-  return iter->second;
+bool IsRawNonReplaceableCliOption(const std::string &flag_name) {
+  return kRawNonReplaceableCliOptions.find(flag_name) != kRawNonReplaceableCliOptions.end();
 }
 
 std::map<std::string, std::string> BuildRawGeOptionToCliNameMap() {
@@ -719,6 +716,17 @@ Status ApplyRawGeOptionsToFlags(const std::map<std::string, std::string> &raw_op
       continue;
     }
     const std::string flag_name = StripCliOptionPrefix(cli_name);
+    if (IsRawNonReplaceableCliOption(flag_name)) {
+      const std::string reason = "This option must be set explicitly by command line and cannot be replaced by "
+                                 "raw_ge_options.";
+      REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"parameter", "value", "reason"}),
+                                std::vector<const char *>({cli_name.c_str(), raw_option.second.c_str(),
+                                                           reason.c_str()}));
+      GELOGE(FAILED, "[Check][RawGeOptions]raw option [%s] maps to required cli option [%s], "
+             "which must be set explicitly by command line.",
+             raw_option.first.c_str(), cli_name.c_str());
+      return FAILED;
+    }
     if (flgs::SetFlagValue(flag_name, raw_option.second) != flgs::GF_SUCCESS) {
       GELOGE(FAILED, "[Set][RawGeOptions]set raw option [%s] value [%s] to cli option [%s] failed.",
              raw_option.first.c_str(), raw_option.second.c_str(), cli_name.c_str());

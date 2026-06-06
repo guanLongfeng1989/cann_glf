@@ -73,7 +73,8 @@ class AtcCommonSTest : public AtcTest {
 
   int32_t RunAtcWithRawOptions(const std::string &output_name, const std::string &raw_options_path,
                                const std::vector<std::string> &extra_args = {},
-                               bool add_default_input_shape = true) const {
+                               bool add_default_input_shape = true, bool add_default_framework = true,
+                               bool add_default_soc_version = true) const {
     auto om_path = PathJoin(GetRunPath().c_str(), "temp");
     Mkdir(om_path.c_str());
     om_path = PathJoin(om_path.c_str(), output_name.c_str());
@@ -81,10 +82,14 @@ class AtcCommonSTest : public AtcTest {
     std::vector<std::string> args = {"atc",
                                      "--model=st_run_data/origin_model/add.pb",
                                      "--output=" + om_path,
-                                     "--framework=3",
                                      "--input_format=NCHW",
-                                     "--soc_version=Ascend310",
                                      "--raw_ge_options=" + raw_options_path};
+    if (add_default_framework) {
+      args.push_back("--framework=3");
+    }
+    if (add_default_soc_version) {
+      args.push_back("--soc_version=Ascend310");
+    }
     if (add_default_input_shape) {
       args.push_back("--input_shape=Placeholder_1:1,256,256,3");
     }
@@ -2862,6 +2867,34 @@ TEST_F(AtcCommonSTest, GeFlags_raw_ge_options_cli_overrides_raw) {
   })");
   const int32_t ret = RunAtcWithRawOptions("raw_ge_options_cli_overrides_raw", raw_path);
   EXPECT_EQ(ret, 0);
+  ReInitGe();
+}
+
+TEST_F(AtcCommonSTest, GeFlags_raw_ge_options_required_soc_version_not_replaced_failed) {
+  const auto raw_path = WriteRawOptionsJson("raw_ge_options_required_soc_version_not_replaced.json", R"({
+    "compile options": {
+      "graph": {
+        "ge.socVersion": "Ascend310"
+      }
+    }
+  })");
+  const int32_t ret = RunAtcWithRawOptions("raw_ge_options_required_soc_version_not_replaced", raw_path, {}, true,
+                                           true, false);
+  EXPECT_NE(ret, 0);
+  ReInitGe();
+}
+
+TEST_F(AtcCommonSTest, GeFlags_raw_ge_options_required_framework_not_replaced_failed) {
+  const auto raw_path = WriteRawOptionsJson("raw_ge_options_required_framework_not_replaced.json", R"({
+    "compile options": {
+      "graph": {
+        "ge.frameworkType": "3"
+      }
+    }
+  })");
+  const int32_t ret = RunAtcWithRawOptions("raw_ge_options_required_framework_not_replaced", raw_path, {}, true,
+                                           false, true);
+  EXPECT_NE(ret, 0);
   ReInitGe();
 }
 
