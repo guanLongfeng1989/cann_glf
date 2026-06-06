@@ -11,6 +11,7 @@
 #ifndef GE_GRAPH_LOAD_NEW_MODEL_MANAGER_DAVINCI_MODEL_H_
 #define GE_GRAPH_LOAD_NEW_MODEL_MANAGER_DAVINCI_MODEL_H_
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -141,6 +142,8 @@ struct CopyHostInputInfo {
   uint64_t tensor_size;
   CopyHostInputInfo() :input_index(0), host_addr(nullptr), device_addr(0u), tensor_size(0U) {}
 };
+
+struct InputH2DOverlapRuntimeState;
 
 // comments
 class DavinciModel {
@@ -1030,6 +1033,28 @@ class DavinciModel {
   Status CopyModelData(InputData &input_data, OutputData &output_data,
       const std::vector<GeTensor> &input_tensor, const std::vector<GeTensor> &output_tensor);
 
+  Status InitInputH2DOverlapPlan(const domi::ModelTaskDef &model_task_def);
+  Status LaunchPlannedInputH2D(const std::vector<gert::Tensor> &tensors);
+  Status LaunchPlannedInputH2D(const InputData &input_data, const std::vector<GeTensor> &tensors);
+  Status RecoverInputH2DOverlapCopyStream(aclrtStream copy_stream);
+  bool IsInputH2DOverlapPlanned(uint32_t input_index) const;
+  bool IsInputH2DOverlapPlanEnabled() const;
+  size_t GetInputH2DOverlapInputIndexCount() const;
+  size_t GetInputH2DOverlapEventIdCount() const;
+  size_t GetInputH2DOverlapGroupCount() const;
+  uint32_t GetInputH2DOverlapCopyStreamId() const;
+  bool HasInputH2DOverlapInputIndex(uint32_t input_index) const;
+  bool HasInputH2DOverlapEventId(uint32_t event_id) const;
+  size_t GetInputH2DOverlapGroupInputCount(size_t group_index) const;
+  uint32_t GetInputH2DOverlapGroupInputIndex(size_t group_index, size_t input_index) const;
+  size_t GetInputH2DOverlapGroupWaitPointCount(size_t group_index) const;
+  uint32_t GetInputH2DOverlapGroupWaitTaskId(size_t group_index, size_t wait_index) const;
+  Status GetPlannedInputBuffer(uint32_t input_index, const std::vector<gert::Tensor> &tensors,
+                               void *&data, uint64_t &buffer_length, uint32_t &buffer_placement) const;
+  Status GetPlannedInputBuffer(uint32_t input_index, const std::vector<DataBuffer> &blobs,
+                               const std::vector<GeTensor> &tensors,
+                               void *&data, uint64_t &buffer_length, uint32_t &buffer_placement) const;
+
   Status ConstructZeroCopyIoActiveBaseAddrs(std::vector<std::pair<uint32_t, uint32_t>> &refreshable_index_to_allocation_ids,
                                             const std::vector<DataBuffer> &blobs,
                                             const std::vector<GeTensor> &tensors,
@@ -1733,6 +1758,7 @@ class DavinciModel {
   std::vector<std::pair<uint32_t, uint32_t>> fixed_fm_index_and_allocation_ids_;
   std::map<uint32_t, MemAllocationSlice> input_indexes_to_copy_info_;
   std::map<uint32_t, MemAllocationSlice> output_indexes_to_copy_info_;
+  std::unique_ptr<InputH2DOverlapRuntimeState> input_h2d_overlap_state_;
   std::vector<uint32_t> input_index_to_allocation_ids_;  // 保存零拷贝的input index和allocation id的关系
   std::vector<uint32_t> output_index_to_allocation_ids_; // 保存零拷贝的output index和allocation id的关系
   std::vector<uint64_t> input_index_to_active_mem_base_addrs_;  // 保存零拷贝的input index和对应的active mem base的关系
