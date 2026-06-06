@@ -88,6 +88,7 @@ target_link_libraries(ge_runner_v2
         ascend_protobuf
         json
         jit_exe
+        runtime_headers
         -Wl,--no-as-needed
         -lrt
         -ldl
@@ -173,6 +174,7 @@ target_link_libraries(ge_runner
         json
         jit_exe
         ge_runner_v2
+        runtime_headers
         -Wl,--no-as-needed
         -lrt
         -ldl
