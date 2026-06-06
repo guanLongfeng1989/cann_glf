@@ -39,7 +39,7 @@ cat /usr/local/Ascend/cann/<arch>-linux/ascend_ops_install.info
 
 ### 4.2 安装依赖
 
-#### 安装依赖
+#### 安装系统依赖
 
   以下所列为GE源码编译用到的依赖，请注意版本要求（如果遇到安装问题，请尝试切换镜像源）。
   > [!NOTE] 注意
