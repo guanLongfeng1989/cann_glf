@@ -11,12 +11,74 @@
 #ifndef METADEF_CXX_INC_EXE_GRAPH_RUNTIME_EAGER_OP_EXECUTION_CONTEXT_H_
 #define METADEF_CXX_INC_EXE_GRAPH_RUNTIME_EAGER_OP_EXECUTION_CONTEXT_H_
 
+#include <cstddef>
+#include <cstdint>
 #include <type_traits>
+#include <utility>
+#include "graph/ge_error_codes.h"
 #include "graph/tensor.h"
 #include "exe_graph/runtime/extended_kernel_context.h"
 
 namespace gert {
 using rtStream = void *;
+struct KernelBin {
+  const char *kernel_name;
+  const void *data;
+  size_t size;
+};
+
+struct InputAddr {
+  uint32_t index;
+  const void *addr;
+};
+
+struct OutputAddr {
+  uint32_t index;
+  const void *addr;
+};
+
+struct WorkspaceAddr {
+  uint32_t index;
+  const void *addr;
+};
+
+class AnnotatedKernelArgs {
+ public:
+  AnnotatedKernelArgs();
+
+  template <typename... Args>
+  explicit AnnotatedKernelArgs(Args &&...args) : AnnotatedKernelArgs() {
+    AppendAll(std::forward<Args>(args)...);
+  }
+
+  AnnotatedKernelArgs(const AnnotatedKernelArgs &other);
+  AnnotatedKernelArgs(AnnotatedKernelArgs &&other) noexcept;
+  AnnotatedKernelArgs &operator=(const AnnotatedKernelArgs &other);
+  AnnotatedKernelArgs &operator=(AnnotatedKernelArgs &&other) noexcept;
+  ~AnnotatedKernelArgs();
+
+  ge::graphStatus GetStatus() const;
+
+ private:
+  void AppendAll() {}
+
+  template <typename Arg, typename... Args>
+  void AppendAll(Arg &&arg, Args &&...args) {
+    if (GetStatus() == ge::GRAPH_SUCCESS) {
+      (void)AppendArg(std::forward<Arg>(arg));
+    }
+    AppendAll(std::forward<Args>(args)...);
+  }
+
+  ge::graphStatus AppendArg(const InputAddr &addr);
+  ge::graphStatus AppendArg(const OutputAddr &addr);
+  ge::graphStatus AppendArg(const WorkspaceAddr &addr);
+  ge::graphStatus AppendArg(uint64_t value);
+
+  void *impl_;
+  friend class EagerOpExecutionContext;
+};
+
 class EagerOpExecutionContext : public ExtendedKernelContext {
  public:
   /**
@@ -101,6 +163,8 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
     return GetOutputPointer<Tensor>(index);
   }
 
+  ge::graphStatus LaunchKernel(const KernelBin &kernel_bin, uint32_t block_dim, const AnnotatedKernelArgs &args);
+
  private:
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,
@@ -109,6 +173,7 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
 
   enum class AdditionalOutputIndex : uint32_t {
     kWorkSpace,
+    kKernelLaunch,
     // add new extend output here
     kNum
   };

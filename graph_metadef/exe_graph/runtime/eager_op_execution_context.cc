@@ -9,16 +9,39 @@
  */
 
 #include "exe_graph/runtime/eager_op_execution_context.h"
+#include <cstring>
+#include <limits>
+#include <new>
+#include "exe_graph/runtime/custom_kernel_launch_info.h"
 #include "graph/utils/op_desc_utils.h"
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "common/checker.h"
 #include "graph/operator_factory.h"
 #include "graph/utils/math_util.h"
 #include "graph/op_desc.h"
+#include "graph/utils/args_format_desc_utils.h"
 
 namespace gert {
 namespace {
 constexpr size_t kMemAlignment = 512U;
+constexpr size_t kKernelArgSlotSize = sizeof(uint64_t);
+struct AnnotatedKernelArgsImpl {
+  ge::graphStatus status = ge::GRAPH_SUCCESS;
+  std::vector<uint8_t> args;
+  std::vector<ge::ArgDesc> arg_descs;
+};
+
+void AppendSlot(const uint64_t value, AnnotatedKernelArgsImpl &impl) {
+  const auto old_size = impl.args.size();
+  impl.args.resize(old_size + kKernelArgSlotSize);
+  static_assert(sizeof(value) == kKernelArgSlotSize, "kernel arg slot must be 8 bytes");
+  (void)std::memcpy(impl.args.data() + old_size, &value, sizeof(value));
+}
+
+bool IsValidIrIndex(const uint32_t index) {
+  return index <= static_cast<uint32_t>(std::numeric_limits<int32_t>::max());
+}
+
 void SetTensorDesc(const StorageShape &shape, const StorageFormat &format, ge::DataType dtype, Tensor *dst) {
   auto &storage_shape = dst->MutableStorageShape();
   storage_shape = shape.GetStorageShape();
@@ -40,6 +63,118 @@ ge::OpDescPtr GetOpDescPtr(const EagerOpExecutionContext &ctx) {
   return op_desc;
 }
 } // namespace
+
+AnnotatedKernelArgs::AnnotatedKernelArgs() : impl_(new (std::nothrow) AnnotatedKernelArgsImpl()) {}
+
+AnnotatedKernelArgs::AnnotatedKernelArgs(const AnnotatedKernelArgs &other)
+    : impl_(new (std::nothrow) AnnotatedKernelArgsImpl()) {
+  const auto *other_impl = static_cast<const AnnotatedKernelArgsImpl *>(other.impl_);
+  auto *impl = static_cast<AnnotatedKernelArgsImpl *>(impl_);
+  if ((impl != nullptr) && (other_impl != nullptr)) {
+    *impl = *other_impl;
+  } else if (impl != nullptr) {
+    impl->status = ge::GRAPH_FAILED;
+  }
+}
+
+AnnotatedKernelArgs::AnnotatedKernelArgs(AnnotatedKernelArgs &&other) noexcept : impl_(other.impl_) {
+  other.impl_ = nullptr;
+}
+
+AnnotatedKernelArgs &AnnotatedKernelArgs::operator=(const AnnotatedKernelArgs &other) {
+  if (this == &other) {
+    return *this;
+  }
+  if (impl_ == nullptr) {
+    impl_ = new (std::nothrow) AnnotatedKernelArgsImpl();
+  }
+  const auto *other_impl = static_cast<const AnnotatedKernelArgsImpl *>(other.impl_);
+  auto *impl = static_cast<AnnotatedKernelArgsImpl *>(impl_);
+  if ((impl != nullptr) && (other_impl != nullptr)) {
+    *impl = *other_impl;
+  } else if (impl != nullptr) {
+    impl->status = ge::GRAPH_FAILED;
+  }
+  return *this;
+}
+
+AnnotatedKernelArgs &AnnotatedKernelArgs::operator=(AnnotatedKernelArgs &&other) noexcept {
+  if (this == &other) {
+    return *this;
+  }
+  delete static_cast<AnnotatedKernelArgsImpl *>(impl_);
+  impl_ = other.impl_;
+  other.impl_ = nullptr;
+  return *this;
+}
+
+AnnotatedKernelArgs::~AnnotatedKernelArgs() {
+  delete static_cast<AnnotatedKernelArgsImpl *>(impl_);
+  impl_ = nullptr;
+}
+
+ge::graphStatus AnnotatedKernelArgs::GetStatus() const {
+  const auto *impl = static_cast<const AnnotatedKernelArgsImpl *>(impl_);
+  if (impl == nullptr) {
+    return ge::GRAPH_FAILED;
+  }
+  return impl->status;
+}
+
+ge::graphStatus AnnotatedKernelArgs::AppendArg(const InputAddr &addr) {
+  auto *impl = static_cast<AnnotatedKernelArgsImpl *>(impl_);
+  if (impl == nullptr) {
+    return ge::GRAPH_FAILED;
+  }
+  if (!IsValidIrIndex(addr.index)) {
+    impl->status = ge::GRAPH_FAILED;
+    return impl->status;
+  }
+  ge::ArgsFormatDescUtils::Append(impl->arg_descs, ge::AddrType::INPUT, static_cast<int32_t>(addr.index));
+  AppendSlot(reinterpret_cast<uint64_t>(addr.addr), *impl);
+  return impl->status;
+}
+
+ge::graphStatus AnnotatedKernelArgs::AppendArg(const OutputAddr &addr) {
+  auto *impl = static_cast<AnnotatedKernelArgsImpl *>(impl_);
+  if (impl == nullptr) {
+    return ge::GRAPH_FAILED;
+  }
+  if (!IsValidIrIndex(addr.index)) {
+    impl->status = ge::GRAPH_FAILED;
+    return impl->status;
+  }
+  ge::ArgsFormatDescUtils::Append(impl->arg_descs, ge::AddrType::OUTPUT, static_cast<int32_t>(addr.index));
+  AppendSlot(reinterpret_cast<uint64_t>(addr.addr), *impl);
+  return impl->status;
+}
+
+ge::graphStatus AnnotatedKernelArgs::AppendArg(const WorkspaceAddr &addr) {
+  auto *impl = static_cast<AnnotatedKernelArgsImpl *>(impl_);
+  if (impl == nullptr) {
+    return ge::GRAPH_FAILED;
+  }
+  if ((addr.index != 0U) || (!IsValidIrIndex(addr.index))) {
+    impl->status = ge::GRAPH_FAILED;
+    return impl->status;
+  }
+  ge::ArgsFormatDescUtils::Append(impl->arg_descs, ge::AddrType::WORKSPACE, static_cast<int32_t>(addr.index));
+  AppendSlot(reinterpret_cast<uint64_t>(addr.addr), *impl);
+  return impl->status;
+}
+
+ge::graphStatus AnnotatedKernelArgs::AppendArg(const uint64_t value) {
+  auto *impl = static_cast<AnnotatedKernelArgsImpl *>(impl_);
+  if (impl == nullptr) {
+    return ge::GRAPH_FAILED;
+  }
+  impl->status = ge::ArgsFormatDescUtils::InsertCustomValue(impl->arg_descs, -1, value);
+  if (impl->status != ge::GRAPH_SUCCESS) {
+    return impl->status;
+  }
+  AppendSlot(value, *impl);
+  return impl->status;
+}
 
 rtStream EagerOpExecutionContext::GetStream() const {
   auto start_index = GetAdditionalInputStartIndex();
@@ -122,6 +257,38 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
   GE_ASSERT_NOTNULL(mem_block);
   (void)memory_vec->emplace_back(mem_block);
   return mem_block->GetAddr();
+}
+
+ge::graphStatus EagerOpExecutionContext::LaunchKernel(const KernelBin &kernel_bin, const uint32_t block_dim,
+                                                       const AnnotatedKernelArgs &args) {
+  GE_ASSERT_TRUE((kernel_bin.kernel_name != nullptr) && (kernel_bin.kernel_name[0] != '\0'),
+                 "Kernel name is empty.");
+  GE_ASSERT_TRUE((kernel_bin.data != nullptr) && (kernel_bin.size > 0U), "Kernel bin is empty.");
+  GE_ASSERT_TRUE(block_dim > 0U, "Block dim should be greater than zero.");
+  GE_ASSERT_SUCCESS(args.GetStatus(), "Annotated kernel args is invalid.");
+
+  const auto *args_impl = static_cast<const AnnotatedKernelArgsImpl *>(args.impl_);
+  GE_ASSERT_NOTNULL(args_impl);
+  GE_ASSERT_TRUE(!args_impl->args.empty(), "Annotated kernel args is empty.");
+  GE_ASSERT_TRUE(args_impl->args.size() == (args_impl->arg_descs.size() * kKernelArgSlotSize),
+                 "Annotated kernel args size %zu does not match arg desc size %zu.",
+                 args_impl->args.size(), args_impl->arg_descs.size());
+
+  const auto additional_output_start = GetAdditionalOutputStartIndex();
+  GE_ASSERT_TRUE(additional_output_start >= 0);
+  auto *launch_info = GetOutputPointer<CustomKernelLaunchInfo>(
+      additional_output_start + static_cast<int64_t>(AdditionalOutputIndex::kKernelLaunch));
+  GE_ASSERT_NOTNULL(launch_info);
+  GE_ASSERT_TRUE(!launch_info->launched, "Only one LaunchKernel call is supported.");
+
+  const auto *bin_data = ge::PtrToPtr<const void, const uint8_t>(kernel_bin.data);
+  launch_info->kernel_name = kernel_bin.kernel_name;
+  launch_info->kernel_bin.assign(bin_data, bin_data + kernel_bin.size);
+  launch_info->block_dim = block_dim;
+  launch_info->args = args_impl->args;
+  launch_info->arg_descs = args_impl->arg_descs;
+  launch_info->launched = true;
+  return ge::GRAPH_SUCCESS;
 }
 
 }  // namespace gert

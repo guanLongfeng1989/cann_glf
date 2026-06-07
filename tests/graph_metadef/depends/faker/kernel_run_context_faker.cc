@@ -515,7 +515,7 @@ void OpExecuteLaunchContextFaker::UpdateOutputs() {
 }
 
 EagerOpExecutionContextFaker &EagerOpExecutionContextFaker::NodeIoNum(size_t input_num, size_t output_num) {
-  base_faker_.KernelIONum(input_num + kEnd, output_num + 1UL);
+  base_faker_.KernelIONum(input_num + kEnd, output_num + 2UL);
   base_faker_.NodeIoNum(input_num, output_num);
   return *this;
 }
@@ -532,6 +532,11 @@ EagerOpExecutionContextFaker &EagerOpExecutionContextFaker::OutputTensor(std::ve
 
 EagerOpExecutionContextFaker &EagerOpExecutionContextFaker::OutputMem(std::shared_ptr<std::vector<gert::GertMemBlock *>> &output_block_memory) {
   output_block_memory_ = output_block_memory;
+  return *this;
+}
+
+EagerOpExecutionContextFaker &EagerOpExecutionContextFaker::LaunchInfo(CustomKernelLaunchInfo *launch_info) {
+  launch_info_ = launch_info;
   return *this;
 }
 
@@ -573,6 +578,7 @@ void EagerOpExecutionContextFaker::UpdateOutputs() {
     outputs.push_back(output_tensor);
   }
   outputs.push_back(output_block_memory_.get());
+  outputs.push_back(launch_info_);
   base_faker_.Outputs(std::move(outputs));
 }
 
