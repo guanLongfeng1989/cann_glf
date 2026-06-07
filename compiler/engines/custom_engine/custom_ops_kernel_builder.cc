@@ -16,6 +16,7 @@
 #include <vector>
 #include "framework/common/ge_inner_error_codes.h"
 #include "framework/common/debug/ge_log.h"
+#include "framework/omg/omg_inner_types.h"
 #include "register/ops_kernel_builder_registry.h"
 #include "common/ge_common/ge_types.h"
 #include "common/checker.h"
@@ -33,10 +34,10 @@
 #include "graph/custom_op.h"
 #include "graph/custom_op_factory.h"
 #include "graph/debug/ge_attr_define.h"
+#include "graph/ge_context.h"
 #include "graph/op_kernel_bin.h"
 #include "graph/utils/args_format_desc_utils.h"
 #include "graph/utils/attr_utils.h"
-#include "graph/debug/ge_attr_define.h"
 #include "graph_metadef/graph/debug/ge_util.h"
 
 namespace ge {
@@ -225,6 +226,15 @@ Status CustomOpsKernelBuilder::GenerateTask(const Node &node,
   (void)context;
   const auto op_desc = node.GetOpDesc();
   GE_ASSERT_NOTNULL(op_desc);
+
+  std::string soc_version;
+  (void)ge::GetContext().GetOption(ge::SOC_VERSION, soc_version);
+  if (ge::configure_option::kMobileSocVersions.find(soc_version) == ge::configure_option::kMobileSocVersions.end()) {
+    GELOGI("Custom op %s(%s) skip GenerateTask, not OMC scenario, soc_version: %s",
+           op_desc->GetNamePtr(), op_desc->GetTypePtr(), soc_version.c_str());
+    return SUCCESS;
+  }
+
   GE_ASSERT_SUCCESS(CheckStaticShape(op_desc));
 
   auto *const base_custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(AscendString(op_desc->GetTypePtr()));
