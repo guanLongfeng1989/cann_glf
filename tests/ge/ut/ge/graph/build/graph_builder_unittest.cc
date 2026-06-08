@@ -696,8 +696,8 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapOptionOnWritesFeaturePlan) {
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
 
-  Buffer plan_attr;
-  ASSERT_TRUE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
+  NamedAttrs plan_attr;
+  ASSERT_TRUE(AttrUtils::GetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
   InputH2DOverlapFinalPlanDraft plan;
   ASSERT_TRUE(input_h2d_overlap_test::DecodePlan(plan_attr, plan));
   EXPECT_EQ(plan.version, 1U);
@@ -764,8 +764,8 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapOptionOffSkipsFeaturePlan) {
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
 
-  Buffer plan_attr;
-  EXPECT_FALSE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
+  NamedAttrs plan_attr;
+  EXPECT_FALSE(AttrUtils::GetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
 }
 
 TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupSkipsFeaturePlan) {
@@ -790,8 +790,8 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupSkipsFeaturePlan) {
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
 
-  Buffer plan_attr;
-  EXPECT_FALSE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
+  NamedAttrs plan_attr;
+  EXPECT_FALSE(AttrUtils::GetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
 }
 
 TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupCanInitDavinciModelNoPlan) {
@@ -816,8 +816,8 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupCanInitDavinciModelN
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
 
-  Buffer plan_attr;
-  ASSERT_FALSE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
+  NamedAttrs plan_attr;
+  ASSERT_FALSE(AttrUtils::GetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
 
   DavinciModel davinci_model(0U, nullptr);
   davinci_model.Assign(ge_model);
@@ -850,8 +850,8 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapForceSingleGroupWritesFeaturePlan) 
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
 
-  Buffer plan_attr;
-  ASSERT_TRUE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
+  NamedAttrs plan_attr;
+  ASSERT_TRUE(AttrUtils::GetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
   InputH2DOverlapFinalPlanDraft plan;
   ASSERT_TRUE(input_h2d_overlap_test::DecodePlan(plan_attr, plan));
   EXPECT_EQ(plan.version, 1U);
@@ -883,8 +883,8 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapForceDirectOutputSkipsFeaturePlan) 
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
 
-  Buffer plan_attr;
-  EXPECT_FALSE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
+  NamedAttrs plan_attr;
+  EXPECT_FALSE(AttrUtils::GetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
 }
 
 TEST_F(GraphBuilderTest, BuildInputH2DOverlapFeaturePlanCanInitDavinciModel) {
@@ -908,8 +908,8 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapFeaturePlanCanInitDavinciModel) {
   ASSERT_NE(ge_model, nullptr);
   const auto model_task_def = ge_model->GetModelTaskDefPtr();
   ASSERT_NE(model_task_def, nullptr);
-  Buffer plan_attr;
-  ASSERT_TRUE(AttrUtils::GetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
+  NamedAttrs plan_attr;
+  ASSERT_TRUE(AttrUtils::GetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
   InputH2DOverlapFinalPlanDraft plan;
   ASSERT_TRUE(input_h2d_overlap_test::DecodePlan(plan_attr, plan));
 
