@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -23,9 +23,7 @@ class MultiStreamL1Allocator : public DeviceMemAllocator {
  public:
   MultiStreamL1Allocator(ge::Allocator *l1_allocator, aclrtStream l2_stream,
                          TypedContinuousVector<L2MemPool *> *all_l2_mem_pool = nullptr)
-      : l1_allocator_(l1_allocator),
-        l2_stream_(l2_stream),
-        all_l2_mem_pool_(all_l2_mem_pool),
+      : l1_allocator_(l1_allocator), l2_stream_(l2_stream), all_l2_mem_pool_(all_l2_mem_pool),
         is_rt2_multi_thread_(false) {
     if (IsEnableRmLaunchFreeEdge()) {
       is_rt2_multi_thread_ = true;
@@ -63,8 +61,8 @@ class L2MemPool : public ge::Allocator, public MemSynchronizer {
     first_level_pool_.SetL1Allocator(allocator);
     const auto caching_mem_allocator = dynamic_cast<CachingMemAllocator *>(allocator);
     if ((caching_mem_allocator != nullptr) && (caching_mem_allocator->GetScalableAllocator() != nullptr)) {
-      GELOGI("set l1 allocator %s for l2 allocator %s",
-             caching_mem_allocator->GetScalableAllocator()->GetId().c_str(), memory_pool_->GetId().c_str());
+      GELOGI("set l1 allocator %s for l2 allocator %s", caching_mem_allocator->GetScalableAllocator()->GetId().c_str(),
+             memory_pool_->GetId().c_str());
     }
   }
   aclrtStream GetStream();

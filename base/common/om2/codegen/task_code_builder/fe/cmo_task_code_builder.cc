@@ -34,9 +34,8 @@ Status CmoTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
   cmo_task_info_.striderInner = cmo_task_def.strider_inner();
 
   uint64_t logical_mem_type = 0U;
-  GE_ASSERT_SUCCESS(Om2ModelUtils::GetRtAddress(context,
-                                                     static_cast<uintptr_t>(cmo_task_def.source_addr()),
-                                                     logical_mem_type, source_addr_, true, 0U));
+  GE_ASSERT_SUCCESS(Om2ModelUtils::GetRtAddress(context, static_cast<uintptr_t>(cmo_task_def.source_addr()),
+                                                logical_mem_type, source_addr_, true, 0U));
 
   GELOGI(
       "CmoTaskCodeBuilder: cmoType[%u], logicId[%u], opCode[%u], qos[%u], partId[%u], pmg[%u], "
@@ -92,8 +91,7 @@ Status CmoTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
       {ast_.VarDecl(inputs,
                     ast_.InitList({ast_.ReinterpretCast("uintptr_t", cmo_info.Addr()),
                                    ast_.ReinterpretCast("uintptr_t", stream), ast_.StaticCast("uintptr_t", flag)})),
-       ChkRt(RtGeneralCtrl(inputs[0].Addr(), ast_.StaticCast("uint32_t", 3),
-                           "RT_GNL_CTRL_TYPE_CMO_TSK")),
+       ChkRt(RtGeneralCtrl(inputs[0].Addr(), ast_.StaticCast("uint32_t", 3), "RT_GNL_CTRL_TYPE_CMO_TSK")),
        ast_.Return("ACL_SUCCESS")}));
 
   return SUCCESS;
