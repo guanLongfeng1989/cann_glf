@@ -7584,22 +7584,22 @@ InputH2DOverlapFinalPlanDraft MakeRefreshableInputH2DOverlapPlan() {
 }
 
 Status SetInputH2DOverlapPlanAttr(DavinciModel &model, const InputH2DOverlapFinalPlanDraft &plan) {
-  Buffer plan_bytes;
-  GE_CHK_STATUS_RET(SerializeInputH2DOverlapFinalPlanDraft(plan, plan_bytes),
+  NamedAttrs plan_attr;
+  GE_CHK_STATUS_RET(SerializeInputH2DOverlapFinalPlanDraft(plan, plan_attr),
                     "[Serialize][InputH2DOverlapPlan] failed.");
   GeModelPtr ge_model = MakeShared<GeModel>();
   GE_CHECK_NOTNULL(ge_model);
-  if (!AttrUtils::SetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, std::move(plan_bytes))) {
+  if (!AttrUtils::SetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr)) {
     return FAILED;
   }
   model.Assign(ge_model);
   return SUCCESS;
 }
 
-Status SetRawInputH2DOverlapPlanAttr(DavinciModel &model, Buffer &&plan_bytes) {
+Status SetRawInputH2DOverlapPlanAttr(DavinciModel &model, const NamedAttrs &plan_attr) {
   GeModelPtr ge_model = MakeShared<GeModel>();
   GE_CHECK_NOTNULL(ge_model);
-  if (!AttrUtils::SetZeroCopyBytes(ge_model, input_h2d_overlap_test::kPlanAttrName, std::move(plan_bytes))) {
+  if (!AttrUtils::SetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr)) {
     return FAILED;
   }
   model.Assign(ge_model);
@@ -7727,8 +7727,10 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectMalformedPlanAttr) {
   PrepareInputH2DOverlapModel(model);
   domi::ModelTaskDef model_task_def;
   FillValidInputH2DOverlapTaskDef(model_task_def);
-  Buffer malformed_plan(sizeof(uint32_t));
-  ASSERT_EQ(SetRawInputH2DOverlapPlanAttr(model, std::move(malformed_plan)), SUCCESS);
+  NamedAttrs malformed_plan;
+  malformed_plan.SetName("input_h2d_overlap_plan");
+  ASSERT_TRUE(AttrUtils::SetInt(malformed_plan, input_h2d_overlap_test::kPlanAttrVersion, 1));
+  ASSERT_EQ(SetRawInputH2DOverlapPlanAttr(model, malformed_plan), SUCCESS);
 
   EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
 }
