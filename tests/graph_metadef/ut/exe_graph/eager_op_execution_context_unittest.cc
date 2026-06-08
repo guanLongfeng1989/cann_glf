@@ -9,7 +9,9 @@
  */
 
 #include "exe_graph/runtime/eager_op_execution_context.h"
+#include "exe_graph/runtime/custom_kernel_launch_info.h"
 #include "graph/ge_error_codes.h"
+#include <cstring>
 #include <gtest/gtest.h>
 #include "faker/allocator_faker.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -17,6 +19,7 @@
 #include "runtime/rt.h"
 #include "faker/kernel_run_context_faker.h"
 #include "operator_reg.h"
+#include "graph/utils/args_format_desc_utils.h"
 
 namespace ge {
 REG_OP(node)
@@ -78,6 +81,7 @@ class EagerOpExecutionContextUT : public testing::Test {
  protected:
   ContextTestCaseHolder in_2_out_2_case_;
   ContextTestCaseHolder dynamic_input_case_;
+  CustomKernelLaunchInfo launch_info_;
  private:
   void BuildIn2Out2Case() {
     in_2_out_2_case_.input_tensors.resize(2);
@@ -117,6 +121,7 @@ class EagerOpExecutionContextUT : public testing::Test {
                                           .InputTensor({&in_2_out_2_case_.input_tensors[0], &in_2_out_2_case_.input_tensors[1]})
                                           .OutputTensor({&in_2_out_2_case_.output_tensors[0], &in_2_out_2_case_.output_tensors[1]})
                                           .OutputMem(in_2_out_2_case_.workspace_mems)
+                                          .LaunchInfo(&launch_info_)
                                           .Allocator(&in_2_out_2_case_.gert_allocator)
                                           .Stream(static_cast<void *>(&in_2_out_2_case_.stream_int))
                                           .Build();
@@ -159,6 +164,7 @@ class EagerOpExecutionContextUT : public testing::Test {
                                           .InputTensor({&dynamic_input_case_.input_tensors[0], &dynamic_input_case_.input_tensors[1]})
                                           .OutputTensor({&dynamic_input_case_.output_tensors[0], &dynamic_input_case_.output_tensors[1]})
                                           .OutputMem(dynamic_input_case_.workspace_mems)
+                                          .LaunchInfo(&launch_info_)
                                           .Allocator(&dynamic_input_case_.gert_allocator)
                                           .Stream(static_cast<void *>(&dynamic_input_case_.stream_int))
                                           .Build();
@@ -318,6 +324,69 @@ TEST_F(EagerOpExecutionContextUT, MakeOutputRefInputError) {
   ASSERT_EQ(output_tensor, nullptr);
 }
 
+TEST_F(EagerOpExecutionContextUT, LaunchKernelCapturesKernelBinAndAnnotatedArgs) {
+  auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
+  ASSERT_NE(context, nullptr);
 
+  const uint8_t bin[] = {0x11U, 0x22U, 0x33U, 0x44U};
+  auto input = context->GetInputTensor(0U);
+  auto output = context->GetOutputTensor(0U);
+  ASSERT_NE(input, nullptr);
+  ASSERT_NE(output, nullptr);
+  gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetAddr()},
+                                 gert::OutputAddr{0U, output->GetAddr()},
+                                 uint64_t{42U});
+
+  ASSERT_EQ(args.GetStatus(), ge::GRAPH_SUCCESS);
+  EXPECT_EQ(context->LaunchKernel(gert::KernelBin{"custom_add_kernel", bin, sizeof(bin)}, 8U, args),
+            ge::GRAPH_SUCCESS);
+
+  EXPECT_TRUE(launch_info_.launched);
+  EXPECT_EQ(launch_info_.kernel_name, "custom_add_kernel");
+  EXPECT_EQ(launch_info_.block_dim, 8U);
+  ASSERT_EQ(launch_info_.kernel_bin.size(), sizeof(bin));
+  EXPECT_EQ(std::memcmp(launch_info_.kernel_bin.data(), bin, sizeof(bin)), 0);
+  ASSERT_EQ(launch_info_.args.size(), 24U);
+
+  const auto *slots = reinterpret_cast<const uint64_t *>(launch_info_.args.data());
+  EXPECT_EQ(slots[0], reinterpret_cast<uint64_t>(input->GetAddr()));
+  EXPECT_EQ(slots[1], reinterpret_cast<uint64_t>(output->GetAddr()));
+  EXPECT_EQ(slots[2], 42U);
+
+  ASSERT_EQ(launch_info_.arg_descs.size(), 3U);
+  EXPECT_EQ(launch_info_.arg_descs[0].addr_type, ge::AddrType::INPUT);
+  EXPECT_EQ(launch_info_.arg_descs[0].ir_idx, 0);
+  EXPECT_EQ(launch_info_.arg_descs[1].addr_type, ge::AddrType::OUTPUT);
+  EXPECT_EQ(launch_info_.arg_descs[1].ir_idx, 0);
+  EXPECT_EQ(launch_info_.arg_descs[2].addr_type, ge::AddrType::CUSTOM_VALUE);
 }
 
+TEST_F(EagerOpExecutionContextUT, LaunchKernelRejectsInvalidArgsAndRepeatedLaunch) {
+  auto context = in_2_out_2_case_.context_holder.GetContext<EagerOpExecutionContext>();
+  ASSERT_NE(context, nullptr);
+
+  const uint8_t bin[] = {0x11U};
+  auto input = context->GetInputTensor(0U);
+  ASSERT_NE(input, nullptr);
+
+  gert::AnnotatedKernelArgs invalid_ws(gert::WorkspaceAddr{1U, input->GetAddr()});
+  EXPECT_NE(invalid_ws.GetStatus(), ge::GRAPH_SUCCESS);
+  EXPECT_NE(context->LaunchKernel(gert::KernelBin{"custom_add_kernel", bin, sizeof(bin)}, 8U, invalid_ws),
+            ge::GRAPH_SUCCESS);
+
+  gert::AnnotatedKernelArgs empty_args;
+  EXPECT_NE(context->LaunchKernel(gert::KernelBin{"custom_add_kernel", bin, sizeof(bin)}, 8U, empty_args),
+            ge::GRAPH_SUCCESS);
+
+  gert::AnnotatedKernelArgs valid_args(gert::InputAddr{0U, input->GetAddr()});
+  EXPECT_EQ(context->LaunchKernel(gert::KernelBin{"custom_add_kernel", bin, sizeof(bin)}, 8U, valid_args),
+            ge::GRAPH_SUCCESS);
+  EXPECT_TRUE(launch_info_.launched);
+  EXPECT_EQ(launch_info_.kernel_name, "custom_add_kernel");
+  EXPECT_NE(context->LaunchKernel(gert::KernelBin{"custom_add_kernel_v2", bin, sizeof(bin)}, 8U, valid_args),
+            ge::GRAPH_SUCCESS);
+  EXPECT_EQ(launch_info_.kernel_name, "custom_add_kernel");
+}
+
+
+}
