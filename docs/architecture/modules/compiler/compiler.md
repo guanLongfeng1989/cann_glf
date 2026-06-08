@@ -162,6 +162,8 @@ GE 的优化 Pass 分多个批次执行，分布在不同阶段。核心的 Pass
 | 3. 控制流转换 | SwitchToStreamSwitchPass, MergeToStreamMergePass, AttachStreamLabelPass | 控制流→流控制 |
 | 3. 动态批处理 | MultiBatchPass, SubgraphMultiDimsPass | 多维度动态推理 |
 
+格式转换优化中的 `TransOpWithoutReshapeFusionPass::NeedRemainNode` 和 `IsTransOpDataTypeContinuous` 仅在锚点有效期内读取 owner node，因此使用 `GetOwnerNodeBarePtr`，避免只读检查产生额外的共享指针引用计数开销。
+
 **OptimizeStage2**（合并后优化）：
 
 Stage2 的 Pass 处理的是合并后的整图，此时子图边界已消除：

@@ -322,6 +322,7 @@ InferOriginFormat  ← OriginFormat 推导
 | `CastRemovePass` | 移除不必要的 Cast |
 
 其中 `TransOpWithoutReshapeFusionPass` 只处理 shape、format 和转换算子输入 dtype 均连续的转换链；如果转换算子输入 dtype 与上游输出 dtype 不一致，则保留原链路，避免误删转换节点。
+`NeedRemainNode` 和 `IsTransOpDataTypeContinuous` 在锚点有效期内通过 `GetOwnerNodeBarePtr` 读取 owner node，避免只读检查产生额外的共享指针引用计数开销。
 
 ## 5. 关键设计决策
 
