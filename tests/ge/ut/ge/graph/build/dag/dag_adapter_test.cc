@@ -859,4 +859,19 @@ TEST_F(DAGAdapterGEIntegrationTest, FillDeviceResource_GetDeviceInfoFailed) {
   EXPECT_EQ(ret, FAILED);
 }
 
+/**
+ * 场景 9-3: FromGEGraph 在 FillDeviceResource 失败时返回 GRAPH_FAILED
+ */
+TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_FillDeviceResourceFailed) {
+  auto ge_graph = BuildGraphWithNodes();
+  ASSERT_NE(ge_graph, nullptr);
+
+  g_acl_stub_mock = "aclrtGetDeviceInfo";
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  g_acl_stub_mock.clear();
+
+  EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
 }  // namespace ge
