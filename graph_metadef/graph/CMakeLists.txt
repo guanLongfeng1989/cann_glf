@@ -273,16 +273,16 @@ target_link_libraries(graph
 target_link_libraries(graph PRIVATE graph_base error_manager runtime_headers)
 target_compile_options(graph PRIVATE ${OPTIMIZE_OPTION})
 
-add_library(custom_op_pull_registry_static STATIC
+add_library(custom_op_registry_static STATIC
     "normal_graph/custom_op_creator_register.cc"
     "normal_graph/custom_op_pull_registry.cc"
 )
 
-target_compile_options(custom_op_pull_registry_static PRIVATE
+target_compile_options(custom_op_registry_static PRIVATE
     $<$<STREQUAL:${TARGET_SYSTEM_NAME},Linux>:-fPIC -fvisibility=hidden -fvisibility-inlines-hidden>
 )
 
-target_include_directories(custom_op_pull_registry_static PRIVATE
+target_include_directories(custom_op_registry_static PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
@@ -294,7 +294,7 @@ target_include_directories(custom_op_pull_registry_static PRIVATE
     ${TOP_DIR}/runtime/include/external/acl
 )
 
-target_link_libraries(custom_op_pull_registry_static
+target_link_libraries(custom_op_registry_static
     PRIVATE intf_pub
     PUBLIC metadef_headers)
 
