@@ -33,10 +33,16 @@ RingQueue *CreateRingQueue(size_t cap) {
 }
 
 PriorityQueue *CreatePriorityQueue(size_t capacity) {
-  PriorityQueue *que = (PriorityQueue *)malloc(sizeof(PriorityQueueElementHead *) * capacity + sizeof(PriorityQueue));
+  size_t allocSize = sizeof(PriorityQueue) + sizeof(void *) * (capacity + 1U);
+  PriorityQueue *que = (PriorityQueue *)malloc(allocSize);
   if (que != NULL) {
     que->cap = capacity;
     que->size = 0U;
+    if (memset_s(que->data, sizeof(PriorityQueueElementHead *) * (capacity + 1U), 0,
+      sizeof(PriorityQueueElementHead *) * (capacity + 1U)) != EOK ) {
+      free(que);
+      return NULL;
+    }
   }
   return que;
 }
@@ -51,6 +57,9 @@ AsyncAnyValue **GetOutputs(Node *node) {
 
 Node *CreateNode(NodeIdentity node_id, size_t input_count, AsyncAnyValue **inputs, size_t output_count,
                  AsyncAnyValue **outputs) {
+  if ((input_count > 0U && inputs == NULL) || (output_count > 0U && outputs == NULL)) {
+    return NULL;
+  }
   size_t size = sizeof(Node) + sizeof(AsyncAnyValue *) * (input_count + output_count);
   Node *node = (Node *) malloc(size);
   if (node != NULL) {

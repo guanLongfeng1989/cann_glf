@@ -46,11 +46,13 @@ KernelStatus PriorityTopologicalExecute(void *arg) {
       return ret;
     }
     Watcher *watchers = execution_data->node_watchers[node->node_id];
-    for (size_t i = 0; i < watchers->watch_num; ++i) {
-      NodeIdentity node_id = watchers->node_ids[i];
-      if (--execution_data->node_indegrees[node_id] == 0) {
-        PushQueue(execution_data->ready_queue, (PriorityQueueElementHead *)(execution_data->base_ed.nodes[node_id]));
-        execution_data->node_indegrees[node_id] = execution_data->node_indegrees_backup[node_id];
+    if (watchers != NULL) {
+      for (size_t i = 0; i < watchers->watch_num; ++i) {
+        NodeIdentity node_id = watchers->node_ids[i];
+        if (--execution_data->node_indegrees[node_id] == 0) {
+          PushQueue(execution_data->ready_queue, (PriorityQueueElementHead *)(execution_data->base_ed.nodes[node_id]));
+          execution_data->node_indegrees[node_id] = execution_data->node_indegrees_backup[node_id];
+        }
       }
     }
   }
@@ -80,11 +82,13 @@ KernelStatus PriorityTopologicalExecuteWithCallback(int sub_graph_type, void *ar
     }
 
     Watcher *watchers = execution_data->node_watchers[node->node_id];
-    for (size_t i = 0U; i < watchers->watch_num; ++i) {
-      NodeIdentity node_id = watchers->node_ids[i];
-      if (--execution_data->node_indegrees[node_id] == 0) {
-        PushQueue(execution_data->ready_queue, (PriorityQueueElementHead *)(execution_data->base_ed.nodes[node_id]));
-        execution_data->node_indegrees[node_id] = execution_data->node_indegrees_backup[node_id];
+    if (watchers != NULL) {
+      for (size_t i = 0U; i < watchers->watch_num; ++i) {
+        NodeIdentity node_id = watchers->node_ids[i];
+        if (--execution_data->node_indegrees[node_id] == 0) {
+          PushQueue(execution_data->ready_queue, (PriorityQueueElementHead *)(execution_data->base_ed.nodes[node_id]));
+          execution_data->node_indegrees[node_id] = execution_data->node_indegrees_backup[node_id];
+        }
       }
     }
   }
