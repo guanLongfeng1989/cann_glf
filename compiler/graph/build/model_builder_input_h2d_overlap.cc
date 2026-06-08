@@ -494,12 +494,12 @@ Status ModelBuilder::FinalizeInputH2DOverlapPlan(Model &model) {
   if (ret != SUCCESS) {
     return ret;
   }
-  Buffer plan_bytes;
-  ret = SerializeInputH2DOverlapFinalPlanDraft(final_plan, plan_bytes);
+  NamedAttrs plan_attr;
+  ret = SerializeInputH2DOverlapFinalPlanDraft(final_plan, plan_attr);
   if (ret != SUCCESS) {
     return ret;
   }
-  if (!AttrUtils::SetZeroCopyBytes(model, kInputH2DOverlapPlanAttrName, std::move(plan_bytes))) {
+  if (!AttrUtils::SetNamedAttrs(model, kInputH2DOverlapPlanAttrName, plan_attr)) {
     REPORT_INNER_ERR_MSG("E19999", "Set attr:%s in model failed", kInputH2DOverlapPlanAttrName);
     GELOGE(INTERNAL_ERROR, "[Set][Attr] %s in model failed.", kInputH2DOverlapPlanAttrName);
     return INTERNAL_ERROR;

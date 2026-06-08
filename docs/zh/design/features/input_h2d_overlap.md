@@ -19,7 +19,7 @@
 - wait point：模型内部插入 `EventWait` 的位置，放在某个输入的 first consumer 之前，保证计算 task 真正读该输入前 H2D 已完成。
 - 一对多消费：同一个 Data/RefData 输出被多个下游节点读取。若这些下游节点最终落在多个 compute stream 上，每条 stream 都需要在本 stream 的最早读取 task 前插入 wait point。
 - feature OM：携带 `_ge_input_h2d_overlap_plan` model attr 和模型内 wait task 的 OM。没有任何输入进入优化计划时不生成 feature OM。
-- plan attr：写入 `ge::Model` 通用 attr 的二进制计划，attr 名称为 `_ge_input_h2d_overlap_plan`，通过 `AttrUtils::SetZeroCopyBytes/GetZeroCopyBytes` 传递。
+- plan attr：写入 `ge::Model` 通用 attr 的 `NamedAttrs` 计划，attr 名称为 `_ge_input_h2d_overlap_plan`，通过 `AttrUtils::SetNamedAttrs/GetNamedAttrs` 传递。
 - 目标内存 slice：一个输入在模型 device 内存中的目标区域，用 `allocation_id + allocation_offset + size` 描述；这里的 offset 是 device 侧目标内存偏移，不是用户 host buffer 偏移。
 - 目标内存连续性：只用于后续性能优化判断，不是首期正确性条件。若同一批次内多个输入的目标 device slice 属于同一 `allocation_id`，且 `allocation_offset + size` 首尾相接，则认为目标 device slice 连续；但只要 host 侧输入 buffer 不连续，仍不能合成一次普通 H2D memcpy。首期不依赖连续性做合并拷贝。
 
@@ -62,13 +62,13 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 ## 评审项
 
 1. 编译期 option 名称、是否支持 `auto|force` 策略属于接口评审项；本文暂按 `ge.compile.inputH2DOverlap` 描述。event 数、copy group 数、入队数量、字节规模等阈值由 `auto` 策略内部统一判断，不作为用户可配 option。
-2. 不新增或修改 `graph_metadef/proto/task.proto` 中的 `ModelTaskDef` 结构；plan 通过 `ge::Model` 通用 zero-copy bytes attr 承载。
+2. 不新增或修改 `graph_metadef/proto/task.proto` 中的 `ModelTaskDef` 结构；plan 通过 `ge::Model` 通用 `NamedAttrs` attr 承载。
 
 ### 当前实现切片
 
 当前代码已落地首期运行时、序列化基础、编译期 option gate、最小 plan 草案分析、copy-only 准入草案、默认/分段 feature map copy-info 桥接、相同 wait point 集合 copy group 合并、按最早 consumer topo index 排序 copy group 的初始 deadline-aware 调度、admitted plan summary 日志、pre-serialize plan、wait request 登记、copy stream 追加、最终 plan 回填、正常 known-shape 构建路径接线、`auto/1` 模式下最小 copy group 数准入、planned total bytes/non-first group bytes/first group bytes ratio/first consumer topo index 初始准入阈值，以及 event/wait count 和 copy stream enqueue 初始硬上限。不代表完整收益准入和系统级端到端验证已经完成：
 
-- `ModelTaskDef` 不新增 typed 字段；plan 使用 `_ge_input_h2d_overlap_plan` zero-copy bytes attr 承载，内部 `copy_group` 表示运行时调度批次。
+- `ModelTaskDef` 不新增 typed 字段；plan 使用 `_ge_input_h2d_overlap_plan` `NamedAttrs` attr 承载，内部 `copy_group` 表示运行时调度批次。
 - 为控制主流程文件复杂度，编译期公共常量已集中到 `compiler/graph/build/input_h2d_overlap_constants.h`；`ModelBuilder` 侧 option、policy 和 finalization 逻辑已拆到 `compiler/graph/build/model_builder_input_h2d_overlap.cc`；`DavinciModel` 侧 plan 初始化、planned input buffer 获取、planned H2D 下发和 copy stream 恢复逻辑已拆到 `runtime/v1/graph/load/model_manager/davinci_model_input_h2d_overlap.cc`。
 - `DavinciModel::Init` 已解析并校验 `_ge_input_h2d_overlap_plan`、copy stream、event wait task、copy-only 输入目标 slice，以及 refreshable 输入运行期 allocation 解析结果的一致性。
 - `NnExecute` 已在原有输入准备路径中跳过 planned 输入，并在模型执行触发前通过 `LaunchPlannedInputH2D` 下发 planned H2D 和 record event；runtime 两套 planned input buffer 获取和两套 planned H2D launch 入口已用模板 helper 去重，LLT stub 覆盖当前实际调用的 `aclmdlRIExecuteAsync` 执行路径。`RunGraphAsync` 的后台队列执行路径不走 `NnExecute`，已在 `DavinciModel::Run` 中接入 planned H2D：legacy 输入准备路径跳过 planned 输入，模型执行前下发 planned H2D 和 record event，随后同步模型 stream 后触发 callback。
@@ -515,32 +515,34 @@ struct InputH2DOverlapPlan {
 
 #### 序列化方式
 
-首版不修改 `graph_metadef/proto/task.proto`、`task_mobile.proto` 或 HCCL adaptor 私有 proto。最终 plan 通过 `ge::Model` 通用 zero-copy bytes attr 保存：
+首版不修改 `graph_metadef/proto/task.proto`、`task_mobile.proto` 或 HCCL adaptor 私有 proto。最终 plan 通过 `ge::Model` 通用 `NamedAttrs` attr 保存：
 
 - attr 名称：`_ge_input_h2d_overlap_plan`
-- 写入：`AttrUtils::SetZeroCopyBytes(model, kInputH2DOverlapPlanAttrName, plan_bytes)`
-- 读取：`AttrUtils::GetZeroCopyBytes(ge_model_, kInputH2DOverlapPlanAttrName, plan_bytes)`
+- 写入：`AttrUtils::SetNamedAttrs(model, kInputH2DOverlapPlanAttrName, plan_attr)`
+- 读取：`AttrUtils::GetNamedAttrs(ge_model_, kInputH2DOverlapPlanAttrName, plan_attr)`
 
-当前二进制布局为小端编码：
+当前 attr schema 为：
 
 ```text
-uint32 magic
-uint32 version
-uint32 copy_stream_id
-uint32 copy_group_count
-repeat copy_group_count:
-  uint32 input_count
-  uint32 wait_point_count
-  repeat input_count:
-    uint32 input_index
-    uint32 allocation_id
-    uint64 allocation_offset
-    uint64 size
-  repeat wait_point_count:
-    uint32 stream_id
-    uint32 event_id
-    uint32 wait_task_id
+NamedAttrs input_h2d_overlap_plan:
+  int64 version
+  int64 copy_stream_id
+  list<NamedAttrs> groups:
+    NamedAttrs copy_group:
+      list<NamedAttrs> inputs:
+        NamedAttrs input:
+          int64 input_index
+          int64 allocation_id
+          int64 allocation_offset
+          int64 size
+      list<NamedAttrs> wait_points:
+        NamedAttrs wait_point:
+          int64 stream_id
+          int64 event_id
+          int64 wait_task_id
 ```
+
+所有整数 attr 均写为非负 `int64`；加载期按字段语义再校验为 `uint32` 或 `uint64` 范围，其中 `allocation_offset` 和 `size` 不能超过 `int64` 正数范围。
 
 `InputH2DOverlapPlan` 至少包含：
 

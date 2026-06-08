@@ -24,7 +24,7 @@ class ModelTaskDef;
 }
 
 namespace ge {
-class Buffer;
+class NamedAttrs;
 class StreamAllocator;
 
 struct InputH2DOverlapWaitPointDraft {
@@ -231,7 +231,7 @@ Status BuildInputH2DOverlapFinalPlanDraft(const InputH2DOverlapPreSerializePlanD
                                           uint32_t copy_stream_id, const domi::ModelTaskDef &model_task_def,
                                           InputH2DOverlapFinalPlanDraft &final_plan);
 Status SerializeInputH2DOverlapFinalPlanDraft(const InputH2DOverlapFinalPlanDraft &final_plan,
-                                              Buffer &plan_bytes);
+                                              NamedAttrs &plan_attr);
 }  // namespace ge
 
 #endif  // GE_GRAPH_BUILD_INPUT_H2D_OVERLAP_PLAN_BUILDER_INTERNAL_H_
