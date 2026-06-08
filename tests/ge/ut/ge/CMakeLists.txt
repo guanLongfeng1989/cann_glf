@@ -671,7 +671,7 @@ target_link_libraries(ge_ut_common PRIVATE
 
 target_link_libraries(ge_ut_common PUBLIC
     ge_graph_dsl
-    custom_op_pull_registry_static
+    custom_op_registry_static
     ascendcl_stub)
 
 # ut binary
@@ -719,7 +719,7 @@ target_link_libraries(ut_libge_multiparts_utest
     -Wl,-z,muldefs
     symengine
     unified_dlog
-    custom_op_pull_registry_static
+    custom_op_registry_static
     graph
     graph_base
     ge_executor_shared
