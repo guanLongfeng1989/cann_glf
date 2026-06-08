@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -22,10 +22,8 @@
 namespace gert {
 GertRuntimeStub::GertRuntimeStub(std::unique_ptr<RuntimeStubImpl> rts_runtime_impl, const bool reset_slog_stub,
                                  std::unique_ptr<AclRuntimeStubImpl> acl_runtime_impl)
-    : rts_runtime_stub_(std::move(rts_runtime_impl)),
-      acl_runtime_stub_(std::move(acl_runtime_impl)),
-      need_reset_slog_stub_(reset_slog_stub),
-      slog_stub_(std::make_shared<SlogStubImpl>()) {
+    : rts_runtime_stub_(std::move(rts_runtime_impl)), acl_runtime_stub_(std::move(acl_runtime_impl)),
+      need_reset_slog_stub_(reset_slog_stub), slog_stub_(std::make_shared<SlogStubImpl>()) {
   ge::RuntimeStub::Install(rts_runtime_stub_.get());
   if (acl_runtime_stub_ != nullptr) {
     ge::AclRuntimeStub::Install(acl_runtime_stub_.get());

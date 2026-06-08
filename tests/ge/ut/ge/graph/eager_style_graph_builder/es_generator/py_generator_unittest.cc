@@ -1221,7 +1221,6 @@ def phony_2opi1i_1o(x1: Union[TensorHolder, TensorLike], x2: Union[TensorHolder,
       << "Generated python wrapper content does not match expected content";
 }
 
-
 TEST_F(GenPyImplLLT, Phony_opt_attrsOpPythonGeneration) {
   std::string expected_py_content = R"(
 #!/usr/bin/env python3
