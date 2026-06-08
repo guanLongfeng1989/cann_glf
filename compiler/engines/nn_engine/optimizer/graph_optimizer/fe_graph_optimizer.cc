@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -34,7 +34,7 @@ using StringVector = std::vector<std::string>;
 #include "framework/common/ge_types.h"
 #include "ops_store/op_kernel_info.h"
 #include "ops_store/ops_kernel_manager.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/ge_context.h"
 #include "graph/ge_local_context.h"

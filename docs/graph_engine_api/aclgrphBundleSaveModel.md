@@ -106,7 +106,7 @@ graphStatus aclgrphBundleSaveModel(const char_t *output_file, const ModelBufferD
 ```
 // 包含的头文件：
 #include "ge_ir_build.h" 
-#include "ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 
 // 1.生成Graph
 Graph origin_graph("Irorigin_graph");

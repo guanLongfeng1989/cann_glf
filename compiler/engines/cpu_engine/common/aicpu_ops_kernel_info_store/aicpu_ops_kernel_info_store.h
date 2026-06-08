@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -16,7 +16,7 @@
 
 #include "aicpu_ops_kernel_info_store/op_struct.h"
 #include "common/opskernel/ops_kernel_info_store.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 
 namespace aicpu {
 class KernelInfo;
