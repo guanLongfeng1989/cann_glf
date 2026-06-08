@@ -63,6 +63,10 @@ graphStatus InferShape4Pack(gert::InferSymbolShapeContext *context) {
   if (out_shape->IsScalar()) {
     // scalar to shape[1]
     out_shape->AppendDim(Symbol(num));
+    GELOGI("InferShape4Pack node %s[%s] scalar case, axis=%lld, N=%llu, out_shape dims: %s",
+           context->GetNodeName(), context->GetNodeType(), static_cast<long long>(axis),
+           static_cast<unsigned long long>(num),
+           SymbolicInferUtil::VectorExpressionToStr(out_shape->GetDims()).c_str());
     return GRAPH_SUCCESS;
   }
   size_t output_dim_size = out_shape->GetDimNum() + 1;
@@ -75,8 +79,9 @@ graphStatus InferShape4Pack(gert::InferSymbolShapeContext *context) {
   }
   auto dims = &out_shape->MutableDims();
   dims->insert(dims->begin() + axis, Symbol(num));
-  GELOGI("InferShape4Pack node %s[%s], axis=%ld, N=%zu, input_shape dims: %s, out_shape dims: %s",
-         context->GetNodeName(), context->GetNodeType(), axis, num,
+  GELOGI("InferShape4Pack node %s[%s], axis=%lld, N=%llu, input_shape dims: %s, out_shape dims: %s",
+         context->GetNodeName(), context->GetNodeType(), static_cast<long long>(axis),
+         static_cast<unsigned long long>(num),
          SymbolicInferUtil::VectorExpressionToStr(fst_in_shape->GetDims()).c_str(),
          SymbolicInferUtil::VectorExpressionToStr(out_shape->GetDims()).c_str());
   return GRAPH_SUCCESS;
