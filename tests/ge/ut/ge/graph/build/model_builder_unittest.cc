@@ -1412,8 +1412,8 @@ TEST_F(UtestModelBuilderTest, InputH2DOverlapOptionOnInsertsWaitAndWritesFeature
   EXPECT_EQ(saved_plan.groups.size(), 2U);
 }
 
-TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_AutoMissingWaitTaskRollsBack) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_auto_rollback");
+TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_AutoMissingWaitTaskFails) {
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_auto_missing_wait");
   auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
   auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 128);
   auto no_task = AddInputH2DOverlapOpNode(graph, "no_task", "Identity", 1U, 1U, 0, 64);
@@ -1465,19 +1465,8 @@ TEST_F(UtestModelBuilderTest, FinalizeInputH2DOverlapPlan_AutoMissingWaitTaskRol
   ASSERT_TRUE(model_task_def.SerializeToArray(serial_buff.GetData(), static_cast<int32_t>(serial_buff.GetSize())));
   ASSERT_TRUE(AttrUtils::SetZeroCopyBytes(model, MODEL_ATTR_TASKS, std::move(serial_buff)));
 
-  ASSERT_EQ(builder.FinalizeInputH2DOverlapPlan(model), SUCCESS);
-  EXPECT_TRUE(builder.IsInputH2DOverlapPlanEmpty());
-  EXPECT_EQ(builder.stream_num_, 2);
-
-  ge::Buffer saved_task_def_bytes;
-  ASSERT_TRUE(AttrUtils::GetZeroCopyBytes(model, MODEL_ATTR_TASKS, saved_task_def_bytes));
-  domi::ModelTaskDef saved_model_task_def;
-  ASSERT_TRUE(saved_model_task_def.ParseFromArray(saved_task_def_bytes.GetData(),
-                                                  static_cast<int32_t>(saved_task_def_bytes.GetSize())));
-  EXPECT_EQ(saved_model_task_def.stream_num(), 2U);
-  EXPECT_EQ(saved_model_task_def.event_num(), 0U);
-  EXPECT_EQ(saved_model_task_def.task_size(), 1);
-  EXPECT_EQ(saved_model_task_def.task(0).type(), static_cast<uint32_t>(ModelTaskType::MODEL_TASK_KERNEL));
+  EXPECT_NE(builder.FinalizeInputH2DOverlapPlan(model), SUCCESS);
+  EXPECT_FALSE(builder.IsInputH2DOverlapPlanEmpty());
   InputH2DOverlapFinalPlanDraft saved_plan;
   EXPECT_FALSE(input_h2d_overlap_test::GetPlanAttr(model, saved_plan));
 }
