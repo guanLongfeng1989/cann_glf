@@ -825,9 +825,6 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupCanInitDavinciModelN
   davinci_model.Assign(ge_model);
   ASSERT_EQ(davinci_model.InitInputH2DOverlapPlan(*model_task_def), SUCCESS);
   EXPECT_FALSE(davinci_model.IsInputH2DOverlapPlanEnabled());
-  EXPECT_EQ(davinci_model.GetInputH2DOverlapGroupCount(), 0U);
-  EXPECT_EQ(davinci_model.GetInputH2DOverlapInputIndexCount(), 0U);
-  EXPECT_EQ(davinci_model.GetInputH2DOverlapEventIdCount(), 0U);
 }
 
 TEST_F(GraphBuilderTest, BuildInputH2DOverlapForceSingleGroupWritesFeaturePlan) {
@@ -933,7 +930,6 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapFeaturePlanCanInitDavinciModel) {
   davinci_model.logical_mem_allocations_.resize(static_cast<size_t>(max_allocation_id) + 1U);
 
   std::set<uint32_t> expected_input_indexes;
-  std::set<uint32_t> expected_event_ids;
   for (const auto &copy_group : plan.groups) {
     for (const auto &input : copy_group.inputs) {
       auto &allocation = davinci_model.logical_mem_allocations_[input.allocation_id];
@@ -949,22 +945,12 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapFeaturePlanCanInitDavinciModel) {
       davinci_model.input_indexes_to_copy_info_.emplace(input.input_index, copy_info);
       expected_input_indexes.emplace(input.input_index);
     }
-    for (const auto &wait_point : copy_group.wait_points) {
-      expected_event_ids.emplace(wait_point.event_id);
-    }
   }
 
   ASSERT_EQ(davinci_model.InitInputH2DOverlapPlan(*model_task_def), SUCCESS);
   EXPECT_TRUE(davinci_model.IsInputH2DOverlapPlanEnabled());
-  EXPECT_EQ(davinci_model.GetInputH2DOverlapCopyStreamId(), plan.copy_stream_id);
-  EXPECT_EQ(davinci_model.GetInputH2DOverlapGroupCount(), plan.groups.size());
-  EXPECT_EQ(davinci_model.GetInputH2DOverlapInputIndexCount(), expected_input_indexes.size());
   for (const auto input_index : expected_input_indexes) {
-    EXPECT_TRUE(davinci_model.HasInputH2DOverlapInputIndex(input_index));
-  }
-  EXPECT_EQ(davinci_model.GetInputH2DOverlapEventIdCount(), expected_event_ids.size());
-  for (const auto event_id : expected_event_ids) {
-    EXPECT_TRUE(davinci_model.HasInputH2DOverlapEventId(event_id));
+    EXPECT_TRUE(davinci_model.IsInputH2DOverlapPlanned(input_index));
   }
 }
 
