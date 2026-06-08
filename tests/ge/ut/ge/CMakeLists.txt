@@ -1285,7 +1285,6 @@ target_include_directories(ut_libge_distinct_load_utest PRIVATE
 target_link_options(ut_libge_distinct_load_utest PRIVATE
     -Wl,--disable-new-dtags
     -Wl,-rpath,${CMAKE_CURRENT_LIST_DIR}
-    -Wl,--allow-shlib-undefined
 )
 
 target_link_libraries(ut_libge_distinct_load_utest
