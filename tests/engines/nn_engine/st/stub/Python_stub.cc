@@ -13,7 +13,6 @@
 #include <cstring>
 #include <stdarg.h>
 #include <nlohmann/json.hpp>
-#include "common/util/error_manager/error_manager.h"
 #include "ge_attr_value.h"
 #include "anchor.h"
 #include "op_desc.h"
