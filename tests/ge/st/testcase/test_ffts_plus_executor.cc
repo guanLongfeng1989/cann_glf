@@ -28,6 +28,7 @@
 #include "register/op_impl_kernel_registry.h"
 #include "register/kernel_registry.h"
 #include "common/sgt_slice_type.h"
+#include "graph/custom_op_factory.h"
 #include "faker/space_registry_faker.h"
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/utils/op_desc_utils.h"
@@ -434,6 +435,7 @@ static void RunDynamicStaticFftsPlusGraph(const ComputeGraphPtr &root_graph,
 
   GeRootModelPtr ge_root_model = MakeShared<GeRootModel>();
   ge_root_model->Initialize(root_graph);
+  ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
   ge_root_model->SetModelName(root_graph->GetName());
   GeModelPtr ge_sub_model = MakeShared<GeModel>();
   ge_sub_model->SetModelTaskDef(model_task_def);
@@ -615,7 +617,8 @@ TEST_F(FftsPlusTest, dsa_graph_set_input1_value) {
   RTS_STUB_RETURN_VALUE(rtQueryFunctionRegistered, rtError_t, 0x78000001);
 
   GeRootModelPtr ge_root_model = MakeShared<GeRootModel>();
-  ge_root_model->Initialize(root_graph);;
+  ge_root_model->Initialize(root_graph);
+  ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
   ge_root_model->SetSubgraphInstanceNameToModel(root_graph->GetName(), ge_model);
 
   GraphId graph_id = 1001;
