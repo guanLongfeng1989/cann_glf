@@ -36,6 +36,8 @@
 #include "common/opskernel/ops_kernel_info_types.h"
 
 namespace ge {
+using namespace input_h2d_overlap;
+
 namespace {
 const char *const kKernelLibName = "ops_kernel_lib";
 const char *kSessionId = "123456";
@@ -698,7 +700,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapOptionOnWritesFeaturePlan) {
 
   NamedAttrs plan_attr;
   ASSERT_TRUE(AttrUtils::GetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
-  InputH2DOverlapFinalPlanDraft plan;
+  InputH2DOverlapFinalPlan plan;
   ASSERT_TRUE(input_h2d_overlap_test::DecodePlan(plan_attr, plan));
   EXPECT_EQ(plan.version, 1U);
   EXPECT_LT(plan.copy_stream_id, model_task_def->stream_num());
@@ -852,7 +854,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapForceSingleGroupWritesFeaturePlan) 
 
   NamedAttrs plan_attr;
   ASSERT_TRUE(AttrUtils::GetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
-  InputH2DOverlapFinalPlanDraft plan;
+  InputH2DOverlapFinalPlan plan;
   ASSERT_TRUE(input_h2d_overlap_test::DecodePlan(plan_attr, plan));
   EXPECT_EQ(plan.version, 1U);
   EXPECT_LT(plan.copy_stream_id, model_task_def->stream_num());
@@ -910,7 +912,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapFeaturePlanCanInitDavinciModel) {
   ASSERT_NE(model_task_def, nullptr);
   NamedAttrs plan_attr;
   ASSERT_TRUE(AttrUtils::GetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
-  InputH2DOverlapFinalPlanDraft plan;
+  InputH2DOverlapFinalPlan plan;
   ASSERT_TRUE(input_h2d_overlap_test::DecodePlan(plan_attr, plan));
 
   DavinciModel davinci_model(0U, nullptr);

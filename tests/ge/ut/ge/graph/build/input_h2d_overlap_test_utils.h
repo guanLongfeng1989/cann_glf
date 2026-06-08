@@ -15,12 +15,14 @@
 #include <limits>
 #include <vector>
 
-#include "graph/build/input_h2d_overlap_plan_builder_internal.h"
+#include "graph/build/input_h2d_overlap_plan.h"
 #include "graph/model.h"
 #include "graph/utils/attr_utils.h"
 
 namespace ge {
 namespace input_h2d_overlap_test {
+using namespace input_h2d_overlap;
+
 constexpr char kPlanAttrName[] = "_ge_input_h2d_overlap_plan";
 constexpr const char *kPlanAttrVersion = "version";
 constexpr const char *kPlanAttrCopyStreamId = "copy_stream_id";
@@ -54,8 +56,8 @@ inline bool GetUint32Attr(const NamedAttrs &attrs, const char *const name, uint3
   return true;
 }
 
-inline bool DecodePlan(const NamedAttrs &plan_attr, InputH2DOverlapFinalPlanDraft &plan) {
-  plan = InputH2DOverlapFinalPlanDraft();
+inline bool DecodePlan(const NamedAttrs &plan_attr, InputH2DOverlapFinalPlan &plan) {
+  plan = InputH2DOverlapFinalPlan();
   std::vector<NamedAttrs> group_attrs;
   if (!GetUint32Attr(plan_attr, kPlanAttrVersion, plan.version) ||
       !GetUint32Attr(plan_attr, kPlanAttrCopyStreamId, plan.copy_stream_id) ||
@@ -64,7 +66,7 @@ inline bool DecodePlan(const NamedAttrs &plan_attr, InputH2DOverlapFinalPlanDraf
   }
   plan.groups.reserve(group_attrs.size());
   for (const auto &group_attr : group_attrs) {
-    InputH2DOverlapFinalCopyGroupDraft group;
+    InputH2DOverlapFinalCopyGroup group;
     std::vector<NamedAttrs> input_attrs;
     std::vector<NamedAttrs> wait_point_attrs;
     if (!AttrUtils::GetListNamedAttrs(group_attr, kPlanAttrInputs, input_attrs) ||
@@ -73,7 +75,7 @@ inline bool DecodePlan(const NamedAttrs &plan_attr, InputH2DOverlapFinalPlanDraf
     }
     group.inputs.reserve(input_attrs.size());
     for (const auto &input_attr : input_attrs) {
-      InputH2DOverlapCopyItemDraft input;
+      InputH2DOverlapCopyInput input;
       if (!GetUint32Attr(input_attr, kPlanAttrInputIndex, input.input_index) ||
           !GetUint32Attr(input_attr, kPlanAttrAllocationId, input.allocation_id) ||
           !GetUint64Attr(input_attr, kPlanAttrAllocationOffset, input.allocation_offset) ||
@@ -84,7 +86,7 @@ inline bool DecodePlan(const NamedAttrs &plan_attr, InputH2DOverlapFinalPlanDraf
     }
     group.wait_points.reserve(wait_point_attrs.size());
     for (const auto &wait_point_attr : wait_point_attrs) {
-      InputH2DOverlapFinalWaitPointDraft wait_point;
+      InputH2DOverlapFinalWaitPoint wait_point;
       if (!GetUint32Attr(wait_point_attr, kPlanAttrStreamId, wait_point.stream_id) ||
           !GetUint32Attr(wait_point_attr, kPlanAttrEventId, wait_point.event_id) ||
           !GetUint32Attr(wait_point_attr, kPlanAttrWaitTaskId, wait_point.wait_task_id)) {
@@ -97,7 +99,7 @@ inline bool DecodePlan(const NamedAttrs &plan_attr, InputH2DOverlapFinalPlanDraf
   return true;
 }
 
-inline bool GetPlanAttr(const Model &model, InputH2DOverlapFinalPlanDraft &plan) {
+inline bool GetPlanAttr(const Model &model, InputH2DOverlapFinalPlan &plan) {
   NamedAttrs plan_attr;
   return AttrUtils::GetNamedAttrs(model, kPlanAttrName, plan_attr) && DecodePlan(plan_attr, plan);
 }
