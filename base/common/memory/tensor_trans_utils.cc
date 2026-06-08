@@ -9,6 +9,11 @@
  */
 
 #include "tensor_trans_utils.h"
+#include <cstdio>
+#include <cstdlib>
+#include <fcntl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include "common/checker.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "common/util/mem_utils.h"
@@ -24,6 +29,37 @@ namespace ge {
 namespace {
 constexpr size_t kValAlignment = 64U;
 constexpr uint64_t kMemAlignSize = 32U;
+
+constexpr char kTensorViewDbgFile[] = "/tmp/ge_rungraph_async_dbg.log";
+
+bool IsTensorViewDbgEnabled() {
+  const char *const dbg_env = std::getenv("GE_RUNGRAPH_ASYNC_DBG");
+  const char *const clone_env = std::getenv("GE_RUNGRAPH_ASYNC_CLONE_INPUTS");
+  return ((dbg_env != nullptr) && (dbg_env[0] == '1')) || ((clone_env != nullptr) && (clone_env[0] == '1'));
+}
+
+void WriteTensorViewDbg(const char *const msg, const size_t len) {
+  const int32_t fd = ::open(kTensorViewDbgFile, O_CREAT | O_WRONLY | O_APPEND | O_CLOEXEC, 0644);
+  if (fd >= 0) {
+    (void)::write(fd, msg, len);
+    (void)::close(fd);
+  }
+}
+
+void MarkTensorViewDbg(const uint32_t stage, const size_t index, const size_t size, const void *const vec_addr,
+                       const void *const tensor_addr, const void *const view_addr, const int32_t ret) {
+  if (!IsTensorViewDbgEnabled()) {
+    return;
+  }
+  char buf[256];
+  const auto tid = static_cast<uint64_t>(::syscall(SYS_gettid));
+  const int32_t n = std::snprintf(buf, sizeof(buf),
+      "[TensorViewDbg] tid=%lu stage=%u size=%zu idx=%zu vec=%p tensor=%p view=%p ret=%d\n", tid, stage,
+      size, index, vec_addr, tensor_addr, view_addr, ret);
+  if (n > 0) {
+    WriteTensorViewDbg(buf, static_cast<size_t>(n));
+  }
+}
 
 std::string RtTensorDescToString(const gert::Tensor &rt_tensor) {
   std::stringstream ss;
@@ -499,7 +535,11 @@ Status TensorTransUtils::AsTensorsView(const std::vector<Tensor> &ge_tensors,
   std::vector<gert::Tensor> &tensors_view) {
   tensors_view.resize(ge_tensors.size());
   for (size_t i = 0U; i < ge_tensors.size(); ++i) {
-    GE_ASSERT_SUCCESS(AsTensorView(ge_tensors[i], tensors_view[i]));
+    MarkTensorViewDbg(10U, i, ge_tensors.size(), &ge_tensors, &ge_tensors[i], &tensors_view[i], 0);
+    const auto ret = AsTensorView(ge_tensors[i], tensors_view[i]);
+    MarkTensorViewDbg(11U, i, ge_tensors.size(), &ge_tensors, &ge_tensors[i], &tensors_view[i],
+                      static_cast<int32_t>(ret));
+    GE_ASSERT_SUCCESS(ret);
   }
   return SUCCESS;
 }
