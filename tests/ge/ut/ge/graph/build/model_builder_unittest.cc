@@ -1701,7 +1701,7 @@ TEST_F(UtestModelBuilderTest, BuildInputH2DOverlapFinalPlanDraft_RejectMissingWa
                                                final_plan), SUCCESS);
 }
 
-TEST_F(UtestModelBuilderTest, SerializeInputH2DOverlapFinalPlanDraft_WritesPlanBytes) {
+TEST_F(UtestModelBuilderTest, SerializeInputH2DOverlapFinalPlanDraft_WritesPlanAttr) {
   InputH2DOverlapFinalPlanDraft final_plan;
   final_plan.version = 1U;
   final_plan.copy_stream_id = 3U;
@@ -1725,10 +1725,10 @@ TEST_F(UtestModelBuilderTest, SerializeInputH2DOverlapFinalPlanDraft_WritesPlanB
   group.wait_points.emplace_back(wait_point);
   final_plan.groups.emplace_back(group);
 
-  Buffer plan_bytes;
-  ASSERT_EQ(SerializeInputH2DOverlapFinalPlanDraft(final_plan, plan_bytes), SUCCESS);
+  NamedAttrs plan_attr;
+  ASSERT_EQ(SerializeInputH2DOverlapFinalPlanDraft(final_plan, plan_attr), SUCCESS);
   InputH2DOverlapFinalPlanDraft decoded_plan;
-  ASSERT_TRUE(input_h2d_overlap_test::DecodePlan(plan_bytes, decoded_plan));
+  ASSERT_TRUE(input_h2d_overlap_test::DecodePlan(plan_attr, decoded_plan));
   EXPECT_EQ(decoded_plan.version, 1U);
   EXPECT_EQ(decoded_plan.copy_stream_id, 3U);
   ASSERT_EQ(decoded_plan.groups.size(), 1U);
@@ -1759,9 +1759,10 @@ TEST_F(UtestModelBuilderTest, SerializeInputH2DOverlapFinalPlanDraft_RejectInval
   group.inputs.emplace_back(input);
   final_plan.groups.emplace_back(group);
 
-  Buffer plan_bytes;
-  EXPECT_NE(SerializeInputH2DOverlapFinalPlanDraft(final_plan, plan_bytes), SUCCESS);
-  EXPECT_EQ(plan_bytes.GetSize(), 0U);
+  NamedAttrs plan_attr;
+  EXPECT_NE(SerializeInputH2DOverlapFinalPlanDraft(final_plan, plan_attr), SUCCESS);
+  std::vector<NamedAttrs> group_attrs;
+  EXPECT_FALSE(AttrUtils::GetListNamedAttrs(plan_attr, input_h2d_overlap_test::kPlanAttrGroups, group_attrs));
 }
 
 // when check GetMemoryRanges return fail, Assign return fail

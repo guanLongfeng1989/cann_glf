@@ -11,87 +11,95 @@
 #ifndef GE_UT_GRAPH_BUILD_INPUT_H2D_OVERLAP_TEST_UTILS_H_
 #define GE_UT_GRAPH_BUILD_INPUT_H2D_OVERLAP_TEST_UTILS_H_
 
-#include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <vector>
 
 #include "graph/build/input_h2d_overlap_plan_builder_internal.h"
-#include "graph/buffer.h"
 #include "graph/model.h"
 #include "graph/utils/attr_utils.h"
 
 namespace ge {
 namespace input_h2d_overlap_test {
 constexpr char kPlanAttrName[] = "_ge_input_h2d_overlap_plan";
-constexpr uint32_t kPlanMagic = 0x44324849U;
+constexpr const char *kPlanAttrVersion = "version";
+constexpr const char *kPlanAttrCopyStreamId = "copy_stream_id";
+constexpr const char *kPlanAttrGroups = "groups";
+constexpr const char *kPlanAttrInputs = "inputs";
+constexpr const char *kPlanAttrWaitPoints = "wait_points";
+constexpr const char *kPlanAttrInputIndex = "input_index";
+constexpr const char *kPlanAttrAllocationId = "allocation_id";
+constexpr const char *kPlanAttrAllocationOffset = "allocation_offset";
+constexpr const char *kPlanAttrSize = "size";
+constexpr const char *kPlanAttrStreamId = "stream_id";
+constexpr const char *kPlanAttrEventId = "event_id";
+constexpr const char *kPlanAttrWaitTaskId = "wait_task_id";
 
-inline bool ReadUint32(const Buffer &buffer, size_t &offset, uint32_t &value) {
-  if ((buffer.GetData() == nullptr) || (offset > buffer.GetSize()) ||
-      ((buffer.GetSize() - offset) < sizeof(uint32_t))) {
+inline bool GetUint64Attr(const NamedAttrs &attrs, const char *const name, uint64_t &value) {
+  int64_t raw_value = 0;
+  if (!AttrUtils::GetInt(attrs, name, raw_value) || (raw_value < 0)) {
     return false;
   }
-  value = 0U;
-  for (size_t i = 0U; i < sizeof(uint32_t); ++i) {
-    value |= static_cast<uint32_t>(buffer.GetData()[offset + i]) << (i * 8U);
-  }
-  offset += sizeof(uint32_t);
+  value = static_cast<uint64_t>(raw_value);
   return true;
 }
 
-inline bool ReadUint64(const Buffer &buffer, size_t &offset, uint64_t &value) {
-  if ((buffer.GetData() == nullptr) || (offset > buffer.GetSize()) ||
-      ((buffer.GetSize() - offset) < sizeof(uint64_t))) {
+inline bool GetUint32Attr(const NamedAttrs &attrs, const char *const name, uint32_t &value) {
+  uint64_t raw_value = 0U;
+  if (!GetUint64Attr(attrs, name, raw_value) ||
+      (raw_value > static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()))) {
     return false;
   }
-  value = 0U;
-  for (size_t i = 0U; i < sizeof(uint64_t); ++i) {
-    value |= static_cast<uint64_t>(buffer.GetData()[offset + i]) << (i * 8U);
-  }
-  offset += sizeof(uint64_t);
+  value = static_cast<uint32_t>(raw_value);
   return true;
 }
 
-inline bool DecodePlan(const Buffer &buffer, InputH2DOverlapFinalPlanDraft &plan) {
+inline bool DecodePlan(const NamedAttrs &plan_attr, InputH2DOverlapFinalPlanDraft &plan) {
   plan = InputH2DOverlapFinalPlanDraft();
-  size_t offset = 0U;
-  uint32_t magic = 0U;
-  uint32_t group_count = 0U;
-  if (!ReadUint32(buffer, offset, magic) || (magic != kPlanMagic) ||
-      !ReadUint32(buffer, offset, plan.version) ||
-      !ReadUint32(buffer, offset, plan.copy_stream_id) ||
-      !ReadUint32(buffer, offset, group_count)) {
+  std::vector<NamedAttrs> group_attrs;
+  if (!GetUint32Attr(plan_attr, kPlanAttrVersion, plan.version) ||
+      !GetUint32Attr(plan_attr, kPlanAttrCopyStreamId, plan.copy_stream_id) ||
+      !AttrUtils::GetListNamedAttrs(plan_attr, kPlanAttrGroups, group_attrs)) {
     return false;
   }
-  plan.groups.resize(group_count);
-  for (auto &group : plan.groups) {
-    uint32_t input_count = 0U;
-    uint32_t wait_point_count = 0U;
-    if (!ReadUint32(buffer, offset, input_count) || !ReadUint32(buffer, offset, wait_point_count)) {
+  plan.groups.reserve(group_attrs.size());
+  for (const auto &group_attr : group_attrs) {
+    InputH2DOverlapFinalCopyGroupDraft group;
+    std::vector<NamedAttrs> input_attrs;
+    std::vector<NamedAttrs> wait_point_attrs;
+    if (!AttrUtils::GetListNamedAttrs(group_attr, kPlanAttrInputs, input_attrs) ||
+        !AttrUtils::GetListNamedAttrs(group_attr, kPlanAttrWaitPoints, wait_point_attrs)) {
       return false;
     }
-    group.inputs.resize(input_count);
-    for (auto &input : group.inputs) {
-      if (!ReadUint32(buffer, offset, input.input_index) ||
-          !ReadUint32(buffer, offset, input.allocation_id) ||
-          !ReadUint64(buffer, offset, input.allocation_offset) ||
-          !ReadUint64(buffer, offset, input.size)) {
+    group.inputs.reserve(input_attrs.size());
+    for (const auto &input_attr : input_attrs) {
+      InputH2DOverlapCopyItemDraft input;
+      if (!GetUint32Attr(input_attr, kPlanAttrInputIndex, input.input_index) ||
+          !GetUint32Attr(input_attr, kPlanAttrAllocationId, input.allocation_id) ||
+          !GetUint64Attr(input_attr, kPlanAttrAllocationOffset, input.allocation_offset) ||
+          !GetUint64Attr(input_attr, kPlanAttrSize, input.size)) {
         return false;
       }
+      group.inputs.emplace_back(input);
     }
-    group.wait_points.resize(wait_point_count);
-    for (auto &wait_point : group.wait_points) {
-      if (!ReadUint32(buffer, offset, wait_point.stream_id) ||
-          !ReadUint32(buffer, offset, wait_point.event_id) ||
-          !ReadUint32(buffer, offset, wait_point.wait_task_id)) {
+    group.wait_points.reserve(wait_point_attrs.size());
+    for (const auto &wait_point_attr : wait_point_attrs) {
+      InputH2DOverlapFinalWaitPointDraft wait_point;
+      if (!GetUint32Attr(wait_point_attr, kPlanAttrStreamId, wait_point.stream_id) ||
+          !GetUint32Attr(wait_point_attr, kPlanAttrEventId, wait_point.event_id) ||
+          !GetUint32Attr(wait_point_attr, kPlanAttrWaitTaskId, wait_point.wait_task_id)) {
         return false;
       }
+      group.wait_points.emplace_back(wait_point);
     }
+    plan.groups.emplace_back(group);
   }
-  return offset == buffer.GetSize();
+  return true;
 }
 
 inline bool GetPlanAttr(const Model &model, InputH2DOverlapFinalPlanDraft &plan) {
-  Buffer buffer;
-  return AttrUtils::GetZeroCopyBytes(model, kPlanAttrName, buffer) && DecodePlan(buffer, plan);
+  NamedAttrs plan_attr;
+  return AttrUtils::GetNamedAttrs(model, kPlanAttrName, plan_attr) && DecodePlan(plan_attr, plan);
 }
 }  // namespace input_h2d_overlap_test
 }  // namespace ge
