@@ -55,7 +55,7 @@ graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
                     static_cast<int>(edges_ret));
 
   // 获取设备资源信息
-  FillDeviceResource(*dag);
+  GE_CHK_STATUS_RET(FillDeviceResource(*dag), "Failed to fill device resource info.");
 
   GELOGI("FromGEGraph done: nodes=%zu, edges=%zu",
           dag->GetNodeCount(), dag->GetEdgeCount());
@@ -233,50 +233,41 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
   return GRAPH_SUCCESS;
 }
 
-void DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
+Status DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
   minidag::DeviceResourceInfo resource;
   int64_t value = 0;
   int32_t device_id = 0;
 
-  // 获取当前设备 ID
   if (aclrtGetDevice(&device_id) != ACL_SUCCESS) {
-    GELOGW("Failed to get current device id, device resource info will be invalid");
-    dag.SetDeviceResource(resource);
-    return;
+    GELOGE(FAILED, "Failed to get current device id.");
+    return FAILED;
   }
 
-  uint32_t dev_id = static_cast<uint32_t>(device_id);
-  bool all_success = true;
-
-  if (aclrtGetDeviceInfo(dev_id, ACL_DEV_ATTR_AICPU_CORE_NUM, &value) == ACL_SUCCESS) {
-    resource.aicpu_core_num = static_cast<int32_t>(value);
-  } else {
-    all_success = false;
+  if (aclrtGetDeviceInfo(device_id, ACL_DEV_ATTR_AICPU_CORE_NUM, &value) != ACL_SUCCESS) {
+    GELOGE(FAILED, "Failed to get AICPU core count from device %d.", device_id);
+    return FAILED;
   }
+  resource.aicpu_core_num = value;
 
-  if (aclrtGetDeviceInfo(dev_id, ACL_DEV_ATTR_AICORE_CORE_NUM, &value) == ACL_SUCCESS) {
-    resource.aicore_core_num = static_cast<int32_t>(value);
-  } else {
-    all_success = false;
+  if (aclrtGetDeviceInfo(device_id, ACL_DEV_ATTR_AICORE_CORE_NUM, &value) != ACL_SUCCESS) {
+    GELOGE(FAILED, "Failed to get AICore count from device %d.", device_id);
+    return FAILED;
   }
+  resource.aicore_core_num = value;
 
-  if (aclrtGetDeviceInfo(dev_id, ACL_DEV_ATTR_CUBE_CORE_NUM, &value) == ACL_SUCCESS) {
-    resource.cube_core_num = static_cast<int32_t>(value);
-  } else {
-    all_success = false;
+  if (aclrtGetDeviceInfo(device_id, ACL_DEV_ATTR_CUBE_CORE_NUM, &value) != ACL_SUCCESS) {
+    GELOGE(FAILED, "Failed to get Cube core count from device %d.", device_id);
+    return FAILED;
   }
+  resource.cube_core_num = value;
 
-  if (aclrtGetDeviceInfo(dev_id, ACL_DEV_ATTR_VECTOR_CORE_NUM, &value) == ACL_SUCCESS) {
-    resource.vector_core_num = static_cast<int32_t>(value);
-  } else {
-    all_success = false;
+  if (aclrtGetDeviceInfo(device_id, ACL_DEV_ATTR_VECTOR_CORE_NUM, &value) != ACL_SUCCESS) {
+    GELOGE(FAILED, "Failed to get Vector core count from device %d.", device_id);
+    return FAILED;
   }
-
-  resource.is_valid = all_success;
-  if (!all_success) {
-    GELOGW("Failed to get some device resource info, device resource info will be partially valid");
-  }
+  resource.vector_core_num = value;
 
   dag.SetDeviceResource(resource);
+  return SUCCESS;
 }
 }  // namespace ge
