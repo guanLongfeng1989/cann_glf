@@ -134,20 +134,16 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     return SUCCESS;
   }
 
-  virtual Status RenderDistHelper(std::vector<DeclNode *> &items) = 0;
+  virtual Status RenderDistribution(std::vector<BodyItem> &items) = 0;
 
-  // RenderDistribution: 旧版代码生成方式，表驱动模式的 task 不需要实现
-  virtual Status RenderDistribution(std::vector<BodyItem> &items) {
-    (void)items;
-    return SUCCESS;
-  }
+  virtual Status RenderDistHelper(std::vector<DeclNode *> &items) = 0;
 
   // SupportsTableDriven: 判断当前 task 是否支持表驱动模式
   virtual bool SupportsTableDriven() const {
     return false;  // 默认不支持
   }
 
-  virtual Status RenderDispatchCase(std::vector<BodyItem> &items) {
+  virtual Status RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
     (void)items;
     return SUCCESS;
   }
@@ -204,79 +200,39 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     return args;
   }
 
-  // 将 OpArgBuildData 列表转换为 OpArgInfo 数组的 AST 表达式
+  // 将 OpArgBuildData 列表转换为 OpArgInfo 数组的 AST 表达式（表驱动优化）
   Arg BuildOpArgList(const std::vector<OpArgBuildData> &args) const {
     if (args.empty()) {
       return Arg(nullptr);
     }
+
+    using DataBuilder = Arg (TaskCodeBuilder::*)(const OpArgBuildData &) const;
+    static const std::unordered_map<int32_t, DataBuilder> kDataBuilders = {
+      {OP_ARG_INPUT,        &TaskCodeBuilder::BuildTensorDataField},
+      {OP_ARG_OUTPUT,       &TaskCodeBuilder::BuildTensorDataField},
+      {OP_ARG_WORKSPACE,    &TaskCodeBuilder::BuildWorkspaceDataField},
+      {OP_ARG_LEVEL1_DESC,  &TaskCodeBuilder::BuildCustomValueDataField},
+      {OP_ARG_SHAPE_INFO,   &TaskCodeBuilder::BuildCustomValueDataField},
+      {OP_ARG_CUSTOM_VALUE, &TaskCodeBuilder::BuildCustomValueDataField},
+      {OP_ARG_EVENT_ADDR,   &TaskCodeBuilder::BuildCustomValueDataField},
+      {OP_ARG_TILING,       &TaskCodeBuilder::BuildTilingDataField},
+    };
+
     std::vector<Arg> arg_entries;
+    arg_entries.reserve(args.size());
     for (const auto &a : args) {
       std::vector<std::pair<std::string, Arg>> fields;
       fields.push_back({"type", a.type});
 
-      // addr 子 struct（INPUT/OUTPUT/WORKSPACE/CONST_TENSOR 需要）
       const bool needs_addr = (a.type == OP_ARG_INPUT || a.type == OP_ARG_OUTPUT ||
                                a.type == OP_ARG_WORKSPACE || a.type == OP_ARG_CONST_TENSOR);
       if (needs_addr) {
-        fields.push_back({"addr", ast_.InitListWithDesignators(
-std::vector<std::pair<std::string, Arg>>{
-                {"mem_src", a.mem_src},
-                {"offset", static_cast<int64_t>(a.offset)},
-            }, true)});
+        fields.push_back({"addr", BuildAddrField(a)});
       }
 
-      // data union：根据 type 选择成员
-      if (a.type == OP_ARG_INPUT || a.type == OP_ARG_OUTPUT) {
-        std::vector<int64_t> padded_shape(8, 0);
-        for (size_t i = 0; i < a.shape_dims.size() && i < 8U; ++i) {
-          padded_shape[i] = a.shape_dims[i];
-        }
-        const uint32_t num_dims = static_cast<uint32_t>(a.shape_dims.size());
-        fields.push_back({"data", ast_.InitListWithDesignators(
-            std::vector<std::pair<std::string, Arg>>{
-                {"tensor", ast_.InitListWithDesignators(
-                    std::vector<std::pair<std::string, Arg>>{
-                        {"size", static_cast<int64_t>(a.size)},
-                        {"data_type", a.data_type},
-                        {"format", a.format},
-                        {"shape", ast_.InitList(std::vector<Arg>(padded_shape.begin(), padded_shape.end()))},
-                        {"num_shape_dims", static_cast<int64_t>(num_dims)},
-                        {"args_offset", static_cast<int64_t>(a.args_offset)},
-                    }, true)},
-            }, true)});
-      } else if (a.type == OP_ARG_WORKSPACE) {
-        fields.push_back({"data", ast_.InitListWithDesignators(
-            std::vector<std::pair<std::string, Arg>>{
-                {"tensor", ast_.InitListWithDesignators(
-                    std::vector<std::pair<std::string, Arg>>{
-                        {"size", static_cast<int64_t>(a.size)},
-                    }, true)},
-            }, true)});
-      } else if (a.type == OP_ARG_LEVEL1_DESC || a.type == OP_ARG_SHAPE_INFO ||
-                 a.type == OP_ARG_CUSTOM_VALUE || a.type == OP_ARG_EVENT_ADDR) {
-        fields.push_back({"data", ast_.InitListWithDesignators(
-            std::vector<std::pair<std::string, Arg>>{
-                {"custom_value", static_cast<int64_t>(a.custom_value)},
-            }, true)});
-      } else if (a.type == OP_ARG_TILING) {
-        Arg raw_data_arg(nullptr);
-        uint32_t raw_data_len = 0U;
-        if (!a.raw_data.empty()) {
-          std::ostringstream oss;
-          for (const auto byte : a.raw_data) {
-            oss << "\\" << std::oct << std::setw(3) << std::setfill('0') << static_cast<int>(byte);
-          }
-          raw_data_arg = ast_.ReinterpretCast("const uint8_t *", Arg::StringLiteral(oss.str()));
-          raw_data_len = static_cast<uint32_t>(a.raw_data.size());
-        }
-        fields.push_back({"data", ast_.InitListWithDesignators(
-            std::vector<std::pair<std::string, Arg>>{
-                {"tiling", ast_.InitListWithDesignators(
-                    std::vector<std::pair<std::string, Arg>>{
-                        {"raw_data", raw_data_arg},
-                        {"raw_data_len", static_cast<int64_t>(raw_data_len)},
-                    }, true)},
-            }, true)});
+      const auto it = kDataBuilders.find(a.type);
+      if (it != kDataBuilders.end()) {
+        fields.push_back({"data", (this->*(it->second))(a)});
       }
 
       arg_entries.push_back(ast_.InitListWithDesignators(fields, true));
@@ -284,6 +240,77 @@ std::vector<std::pair<std::string, Arg>>{
     return ast_.CCast("const OpArgInfo[]", ast_.InitList(arg_entries, true));
   }
 
+ private:
+  // addr 子结构：{mem_src, offset}
+  Arg BuildAddrField(const OpArgBuildData &a) const {
+    return ast_.InitListWithDesignators(std::vector<std::pair<std::string, Arg>>{
+        {"mem_src", a.mem_src},
+        {"offset", static_cast<int64_t>(a.offset)},
+    }, true);
+  }
+
+  // data.tensor（INPUT/OUTPUT）：{size, data_type, format, shape, num_shape_dims, args_offset}
+  Arg BuildTensorDataField(const OpArgBuildData &a) const {
+    std::vector<int64_t> padded_shape(8, 0);
+    for (size_t i = 0; i < a.shape_dims.size() && i < 8U; ++i) {
+      padded_shape[i] = a.shape_dims[i];
+    }
+    return ast_.InitListWithDesignators(
+        std::vector<std::pair<std::string, Arg>>{
+            {"tensor", ast_.InitListWithDesignators(
+                std::vector<std::pair<std::string, Arg>>{
+                    {"size", static_cast<int64_t>(a.size)},
+                    {"data_type", a.data_type},
+                    {"format", a.format},
+                    {"shape", ast_.InitList(std::vector<Arg>(padded_shape.begin(), padded_shape.end()))},
+                    {"num_shape_dims", static_cast<int64_t>(a.shape_dims.size())},
+                    {"args_offset", static_cast<int64_t>(a.args_offset)},
+                }, true)},
+        }, true);
+  }
+
+  // data.tensor（WORKSPACE）：{size}
+  Arg BuildWorkspaceDataField(const OpArgBuildData &a) const {
+    return ast_.InitListWithDesignators(
+        std::vector<std::pair<std::string, Arg>>{
+            {"tensor", ast_.InitListWithDesignators(
+                std::vector<std::pair<std::string, Arg>>{
+                    {"size", static_cast<int64_t>(a.size)},
+                }, true)},
+        }, true);
+  }
+
+  // data.custom_value（LEVEL1_DESC / SHAPE_INFO / CUSTOM_VALUE / EVENT_ADDR）：{custom_value}
+  Arg BuildCustomValueDataField(const OpArgBuildData &a) const {
+    return ast_.InitListWithDesignators(
+        std::vector<std::pair<std::string, Arg>>{
+            {"custom_value", static_cast<int64_t>(a.custom_value)},
+        }, true);
+  }
+
+  // data.tiling（TILING）：{raw_data, raw_data_len}
+  Arg BuildTilingDataField(const OpArgBuildData &a) const {
+    Arg raw_data_arg(nullptr);
+    uint32_t raw_data_len = 0U;
+    if (!a.raw_data.empty()) {
+      std::ostringstream oss;
+      for (const auto byte : a.raw_data) {
+        oss << "\\" << std::oct << std::setw(3) << std::setfill('0') << static_cast<int>(byte);
+      }
+      raw_data_arg = ast_.ReinterpretCast("const uint8_t *", Arg::StringLiteral(oss.str()));
+      raw_data_len = static_cast<uint32_t>(a.raw_data.size());
+    }
+    return ast_.InitListWithDesignators(
+        std::vector<std::pair<std::string, Arg>>{
+            {"tiling", ast_.InitListWithDesignators(
+                std::vector<std::pair<std::string, Arg>>{
+                    {"raw_data", raw_data_arg},
+                    {"raw_data_len", static_cast<int64_t>(raw_data_len)},
+                }, true)},
+        }, true);
+  }
+
+ protected:
   TaskSemanticHeader header_;
   const ArgsTableEntrySemantic *args_table_entry_{nullptr};
   std::vector<IoAddrRefreshRecord> io_addr_refresh_records_;
