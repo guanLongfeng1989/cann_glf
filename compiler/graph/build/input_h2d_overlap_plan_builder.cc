@@ -16,6 +16,7 @@
 #include <limits>
 #include <map>
 #include <unordered_set>
+#include <utility>
 
 #include "common/checker.h"
 #include "common/ge_common/ge_types.h"
@@ -25,8 +26,8 @@
 #include "graph/build/input_h2d_overlap_constants.h"
 #include "graph/build/stream/stream_allocator.h"
 #include "graph/anchor.h"
-#include "graph/buffer.h"
 #include "graph/debug/ge_attr_define.h"
+#include "graph/utils/attr_utils.h"
 #include "graph/utils/op_type_utils.h"
 #include "graph/utils/tensor_utils.h"
 #include "proto/task.pb.h"
@@ -40,30 +41,20 @@ constexpr size_t kSubMemInfoTypeIndex = 0U;
 constexpr size_t kSubMemInfoBaseIndex = 1U;
 constexpr size_t kSubMemInfoSizeIndex = 2U;
 constexpr size_t kSubMemInfoRequiredSize = 3U;
-constexpr uint32_t kInputH2DOverlapPlanMagic = 0x44324849U;  // "IH2D" in little-endian bytes.
+constexpr const char *kInputH2DOverlapPlanAttrVersion = "version";
+constexpr const char *kInputH2DOverlapPlanAttrCopyStreamId = "copy_stream_id";
+constexpr const char *kInputH2DOverlapPlanAttrGroups = "groups";
+constexpr const char *kInputH2DOverlapPlanAttrInputs = "inputs";
+constexpr const char *kInputH2DOverlapPlanAttrWaitPoints = "wait_points";
+constexpr const char *kInputH2DOverlapPlanAttrInputIndex = "input_index";
+constexpr const char *kInputH2DOverlapPlanAttrAllocationId = "allocation_id";
+constexpr const char *kInputH2DOverlapPlanAttrAllocationOffset = "allocation_offset";
+constexpr const char *kInputH2DOverlapPlanAttrSize = "size";
+constexpr const char *kInputH2DOverlapPlanAttrStreamId = "stream_id";
+constexpr const char *kInputH2DOverlapPlanAttrEventId = "event_id";
+constexpr const char *kInputH2DOverlapPlanAttrWaitTaskId = "wait_task_id";
 
 using NodeToTopoIndex = std::map<NodePtr, int64_t>;
-
-void AppendInputH2DOverlapUint32(std::vector<uint8_t> &plan_bytes, const uint32_t value) {
-  for (uint32_t shift = 0U; shift < 32U; shift += 8U) {
-    plan_bytes.emplace_back(static_cast<uint8_t>((value >> shift) & 0xFFU));
-  }
-}
-
-void AppendInputH2DOverlapUint64(std::vector<uint8_t> &plan_bytes, const uint64_t value) {
-  for (uint32_t shift = 0U; shift < 64U; shift += 8U) {
-    plan_bytes.emplace_back(static_cast<uint8_t>((value >> shift) & 0xFFU));
-  }
-}
-
-Status AppendInputH2DOverlapCount(std::vector<uint8_t> &plan_bytes, const size_t count, const char *const field_name) {
-  if (count > static_cast<size_t>(std::numeric_limits<uint32_t>::max())) {
-    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] %s count:%zu exceeds uint32 max.", field_name, count);
-    return PARAM_INVALID;
-  }
-  AppendInputH2DOverlapUint32(plan_bytes, static_cast<uint32_t>(count));
-  return SUCCESS;
-}
 
 NodeToTopoIndex BuildTopoIndex(const ComputeGraphPtr &compute_graph) {
   NodeToTopoIndex topo_index;
@@ -799,8 +790,52 @@ Status BuildInputH2DOverlapFinalPlanDraft(const InputH2DOverlapPreSerializePlanD
   return SUCCESS;
 }
 
-Status SerializeInputH2DOverlapFinalPlanDraft(const InputH2DOverlapFinalPlanDraft &final_plan, Buffer &plan_bytes) {
-  plan_bytes.ClearBuffer();
+Status SetInputH2DOverlapPlanIntAttr(NamedAttrs &attrs, const char *const name, const uint64_t value) {
+  if (value > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] attr:%s value:%" PRIu64 " exceeds int64 max.", name, value);
+    return PARAM_INVALID;
+  }
+  if (!AttrUtils::SetInt(attrs, name, static_cast<int64_t>(value))) {
+    GELOGE(INTERNAL_ERROR, "[Set][InputH2DOverlap] attr:%s failed.", name);
+    return INTERNAL_ERROR;
+  }
+  return SUCCESS;
+}
+
+Status BuildInputH2DOverlapInputAttr(const InputH2DOverlapCopyItemDraft &input, NamedAttrs &input_attr) {
+  input_attr.SetName("input");
+  GE_CHK_STATUS_RET(SetInputH2DOverlapPlanIntAttr(input_attr, kInputH2DOverlapPlanAttrInputIndex,
+                                                  input.input_index),
+                    "[Set][InputH2DOverlapInputIndex] failed.");
+  GE_CHK_STATUS_RET(SetInputH2DOverlapPlanIntAttr(input_attr, kInputH2DOverlapPlanAttrAllocationId,
+                                                  input.allocation_id),
+                    "[Set][InputH2DOverlapAllocationId] failed.");
+  GE_CHK_STATUS_RET(SetInputH2DOverlapPlanIntAttr(input_attr, kInputH2DOverlapPlanAttrAllocationOffset,
+                                                  input.allocation_offset),
+                    "[Set][InputH2DOverlapAllocationOffset] failed.");
+  GE_CHK_STATUS_RET(SetInputH2DOverlapPlanIntAttr(input_attr, kInputH2DOverlapPlanAttrSize, input.size),
+                    "[Set][InputH2DOverlapInputSize] failed.");
+  return SUCCESS;
+}
+
+Status BuildInputH2DOverlapWaitPointAttr(const InputH2DOverlapFinalWaitPointDraft &wait_point,
+                                         NamedAttrs &wait_point_attr) {
+  wait_point_attr.SetName("wait_point");
+  GE_CHK_STATUS_RET(SetInputH2DOverlapPlanIntAttr(wait_point_attr, kInputH2DOverlapPlanAttrStreamId,
+                                                  wait_point.stream_id),
+                    "[Set][InputH2DOverlapWaitStreamId] failed.");
+  GE_CHK_STATUS_RET(SetInputH2DOverlapPlanIntAttr(wait_point_attr, kInputH2DOverlapPlanAttrEventId,
+                                                  wait_point.event_id),
+                    "[Set][InputH2DOverlapWaitEventId] failed.");
+  GE_CHK_STATUS_RET(SetInputH2DOverlapPlanIntAttr(wait_point_attr, kInputH2DOverlapPlanAttrWaitTaskId,
+                                                  wait_point.wait_task_id),
+                    "[Set][InputH2DOverlapWaitTaskId] failed.");
+  return SUCCESS;
+}
+
+Status SerializeInputH2DOverlapFinalPlanDraft(const InputH2DOverlapFinalPlanDraft &final_plan,
+                                              NamedAttrs &plan_attr) {
+  plan_attr = NamedAttrs();
   if (final_plan.empty()) {
     GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] final plan is empty.");
     return PARAM_INVALID;
@@ -851,30 +886,50 @@ Status SerializeInputH2DOverlapFinalPlanDraft(const InputH2DOverlapFinalPlanDraf
     }
   }
 
-  std::vector<uint8_t> encoded_plan;
-  AppendInputH2DOverlapUint32(encoded_plan, kInputH2DOverlapPlanMagic);
-  AppendInputH2DOverlapUint32(encoded_plan, final_plan.version);
-  AppendInputH2DOverlapUint32(encoded_plan, final_plan.copy_stream_id);
-  GE_CHK_STATUS_RET(AppendInputH2DOverlapCount(encoded_plan, final_plan.groups.size(), "copy group"),
-                    "[Append][InputH2DOverlapCopyGroupCount] failed.");
+  plan_attr.SetName("input_h2d_overlap_plan");
+  GE_CHK_STATUS_RET(SetInputH2DOverlapPlanIntAttr(plan_attr, kInputH2DOverlapPlanAttrVersion, final_plan.version),
+                    "[Set][InputH2DOverlapPlanVersion] failed.");
+  GE_CHK_STATUS_RET(SetInputH2DOverlapPlanIntAttr(plan_attr, kInputH2DOverlapPlanAttrCopyStreamId,
+                                                  final_plan.copy_stream_id),
+                    "[Set][InputH2DOverlapCopyStreamId] failed.");
+
+  std::vector<NamedAttrs> group_attrs;
+  group_attrs.reserve(final_plan.groups.size());
   for (const auto &group : final_plan.groups) {
-    GE_CHK_STATUS_RET(AppendInputH2DOverlapCount(encoded_plan, group.inputs.size(), "input"),
-                      "[Append][InputH2DOverlapInputCount] failed.");
-    GE_CHK_STATUS_RET(AppendInputH2DOverlapCount(encoded_plan, group.wait_points.size(), "wait point"),
-                      "[Append][InputH2DOverlapWaitPointCount] failed.");
+    NamedAttrs group_attr;
+    group_attr.SetName("copy_group");
+
+    std::vector<NamedAttrs> input_attrs;
+    input_attrs.reserve(group.inputs.size());
     for (const auto &input : group.inputs) {
-      AppendInputH2DOverlapUint32(encoded_plan, input.input_index);
-      AppendInputH2DOverlapUint32(encoded_plan, input.allocation_id);
-      AppendInputH2DOverlapUint64(encoded_plan, input.allocation_offset);
-      AppendInputH2DOverlapUint64(encoded_plan, input.size);
+      NamedAttrs input_attr;
+      GE_CHK_STATUS_RET(BuildInputH2DOverlapInputAttr(input, input_attr),
+                        "[Build][InputH2DOverlapInputAttr] failed.");
+      input_attrs.emplace_back(std::move(input_attr));
     }
+    if (!AttrUtils::SetListNamedAttrs(group_attr, kInputH2DOverlapPlanAttrInputs, input_attrs)) {
+      GELOGE(INTERNAL_ERROR, "[Set][InputH2DOverlap] group inputs attr failed.");
+      return INTERNAL_ERROR;
+    }
+
+    std::vector<NamedAttrs> wait_point_attrs;
+    wait_point_attrs.reserve(group.wait_points.size());
     for (const auto &wait_point : group.wait_points) {
-      AppendInputH2DOverlapUint32(encoded_plan, wait_point.stream_id);
-      AppendInputH2DOverlapUint32(encoded_plan, wait_point.event_id);
-      AppendInputH2DOverlapUint32(encoded_plan, wait_point.wait_task_id);
+      NamedAttrs wait_point_attr;
+      GE_CHK_STATUS_RET(BuildInputH2DOverlapWaitPointAttr(wait_point, wait_point_attr),
+                        "[Build][InputH2DOverlapWaitPointAttr] failed.");
+      wait_point_attrs.emplace_back(std::move(wait_point_attr));
     }
+    if (!AttrUtils::SetListNamedAttrs(group_attr, kInputH2DOverlapPlanAttrWaitPoints, wait_point_attrs)) {
+      GELOGE(INTERNAL_ERROR, "[Set][InputH2DOverlap] group wait points attr failed.");
+      return INTERNAL_ERROR;
+    }
+    group_attrs.emplace_back(std::move(group_attr));
   }
-  plan_bytes = Buffer::CopyFrom(encoded_plan.data(), encoded_plan.size());
+  if (!AttrUtils::SetListNamedAttrs(plan_attr, kInputH2DOverlapPlanAttrGroups, group_attrs)) {
+    GELOGE(INTERNAL_ERROR, "[Set][InputH2DOverlap] plan groups attr failed.");
+    return INTERNAL_ERROR;
+  }
   return SUCCESS;
 }
 
