@@ -48,12 +48,7 @@ const uint32_t kAutoMode = 1U;
 const std::set<ge::DataType> kNotPostReuseDataType = {ge::DT_RESOURCE, ge::DT_VARIANT};
 constexpr int64_t kParentNodeDefaultStreamId = -2;
 
-bool IsCustomOpAddressRefreshable(const ge::CustomOpRegistryPtr &custom_op_registry, const ge::AscendString &op_type) {
-  return (custom_op_registry != nullptr) ? custom_op_registry->IsAddressRefreshable(op_type) :
-                                           ge::CustomOpFactory::IsAddressRefreshable(op_type);
-}
-
-bool IsNodeSupportZeroCopy(const ge::Node *const node, const ge::CustomOpRegistryPtr &custom_op_registry) {
+bool IsNodeSupportZeroCopy(const ge::Node *const node) {
   const auto op_engine = node->GetOpDesc()->GetOpKernelLibName();
   if (op_engine == ge::kEngineNameDsa) {
     GELOGD("dsa engine op[%s] not support zero copy", node->GetName().c_str());
@@ -61,7 +56,7 @@ bool IsNodeSupportZeroCopy(const ge::Node *const node, const ge::CustomOpRegistr
   }
   if (op_engine == ge::kCustomOpKernelLibName) {
     ge::AscendString op_type(node->GetOpDesc()->GetType().c_str());
-    if (!IsCustomOpAddressRefreshable(custom_op_registry, op_type)) {
+    if (!ge::CustomOpFactory::IsAddressRefreshable(op_type)) {
       GELOGD("custom engine op[%s] not support zero copy", node->GetName().c_str());
       return false;
     }
@@ -74,7 +69,7 @@ bool IsNodeSupportZeroCopy(const ge::Node *const node, const ge::CustomOpRegistr
 }
 
 // condition op, dsa op and same hccl op cannot reuse model io block which can zero copy
-bool CanReuseZeroCopyBlock(const ge::Node *const node, const ge::CustomOpRegistryPtr &custom_op_registry) {
+bool CanReuseZeroCopyBlock(const ge::Node *const node) {
   const static std::set<std::string> kConditionOps = {ge::STREAMSWITCH, ge::LABELSWITCHBYINDEX};
   if (kConditionOps.count(node->GetTypePtr()) > 0U) {
     GELOGD("Condition op[%s] cannot reuse zero copy block", node->GetName().c_str());
@@ -83,7 +78,7 @@ bool CanReuseZeroCopyBlock(const ge::Node *const node, const ge::CustomOpRegistr
   const auto op_engine = node->GetOpDesc()->GetOpKernelLibName();
   if (op_engine == ge::kCustomOpKernelLibName) {
     ge::AscendString op_type(node->GetOpDesc()->GetType().c_str());
-    if (!IsCustomOpAddressRefreshable(custom_op_registry, op_type)) {
+    if (!ge::CustomOpFactory::IsAddressRefreshable(op_type)) {
       GELOGD("custom engine op[%s] not support zero copy", node->GetName().c_str());
       return false;
     }
@@ -132,8 +127,7 @@ const std::list<ge::NodeIndexIO> &FindNodeOutputSameAnchors(const ge::NodeIndexI
 
 size_t GetOutputFlowToNetoutputNum(const ge::NodePtr &node, uint32_t output_index, const ge::ComputeGraphPtr &graph,
                                    const ge::SymbolToAnchors &symbol_to_anchors,
-                                   const ge::AnchorToSymbol &anchor_to_symbol,
-                                   const ge::CustomOpRegistryPtr &custom_op_registry) {
+                                   const ge::AnchorToSymbol &anchor_to_symbol) {
   auto out_anchor = node->GetOutDataAnchor(static_cast<int32_t>(output_index));
   if (out_anchor == nullptr) {
     return 0U;
@@ -146,7 +140,7 @@ size_t GetOutputFlowToNetoutputNum(const ge::NodePtr &node, uint32_t output_inde
     for (const auto &node_index_io : same_anchors) {
       if ((node_index_io.io_type_ != ge::kIn) && (node_index_io.node_ptr_ != nullptr) &&
           (node_index_io.node_ptr_->GetOpDescBarePtr() != nullptr)) {
-        if (!IsNodeSupportZeroCopy(node_index_io.node_ptr_, custom_op_registry)) {
+        if (!IsNodeSupportZeroCopy(node_index_io.node_ptr_)) {
           GELOGI("op[%s] not support zero copy", node_index_io.node_ptr_->GetNamePtr());
           include_not_support_zero_copy_node = true;
         }
@@ -1390,8 +1384,7 @@ std::string MemoryBlock::String() const {
 BlockMemAssigner::BlockMemAssigner(const MemAssistInfo &mem_assist_info)
     : compute_graph_(mem_assist_info.compute_graph), symbol_to_anchors_(mem_assist_info.symbol_to_anchors),
       anchor_to_symbol_(mem_assist_info.anchor_to_symbol), life_time_(0),
-      parent_nodes_to_stream_ids_(mem_assist_info.parent_nodes_to_stream_ids),
-      custom_op_registry_(mem_assist_info.custom_op_registry) {
+      parent_nodes_to_stream_ids_(mem_assist_info.parent_nodes_to_stream_ids) {
   std::string memory_optimization_policy;
   ge::GetContext().GetOption(MEMORY_OPTIMIZATION_POLICY, memory_optimization_policy);
   if (memory_optimization_policy == kMemoryPriority) {
@@ -2691,7 +2684,7 @@ bool BlockMemAssigner::IsNodeAndPeerNodeTaskSupportZeroCopy(const ge::NodePtr &n
     return true;
   }
 
-  if (!IsNodeSupportZeroCopy(node.get(), custom_op_registry_)) {
+  if (!IsNodeSupportZeroCopy(node.get())) {
     return false;
   }
 
@@ -2700,10 +2693,9 @@ bool BlockMemAssigner::IsNodeAndPeerNodeTaskSupportZeroCopy(const ge::NodePtr &n
     return false;
   }
   const auto peer_anchors = out_anchor->GetPeerInDataAnchorsPtr();
-  const bool support = std::all_of(peer_anchors.begin(), peer_anchors.end(),
-      [this](const ge::InDataAnchor *anchor) {
+  const bool support = std::all_of(peer_anchors.begin(), peer_anchors.end(), [](const ge::InDataAnchor *anchor) {
     return ((anchor != nullptr) && (anchor->GetOwnerNodeBarePtr() != nullptr) &&
-            IsNodeSupportZeroCopy(anchor->GetOwnerNodeBarePtr(), custom_op_registry_));
+            IsNodeSupportZeroCopy(anchor->GetOwnerNodeBarePtr()));
   });
 
   GELOGD("Task of node %s and peer node of output %u %s zero copy", node->GetNamePtr(), output_index,
@@ -2724,8 +2716,8 @@ bool BlockMemAssigner::IsZeroCopyBlock(const NodePtr &node, uint32_t output_inde
     if (is_static_model_addr_fixed_ && (node->GetOpDesc()->GetOpKernelLibName() == ge::kEngineNameHccl)) {
       return false;
     }
-    return (GetOutputFlowToNetoutputNum(node, output_index, compute_graph_, symbol_to_anchors_, anchor_to_symbol_,
-                                        custom_op_registry_) > 0U);
+    return (GetOutputFlowToNetoutputNum(node, output_index, compute_graph_, symbol_to_anchors_, anchor_to_symbol_) >
+            0U);
   }
 
   if (is_io_alloc_by_ge_in_run_graph_ && (output_size > input_fusion_size_)) {
@@ -2760,8 +2752,8 @@ bool BlockMemAssigner::IsZeroCopyBlock(const NodePtr &node, uint32_t output_inde
   }
 
   // Only node output that flow to sure one output maybe zero copied
-  if (GetOutputFlowToNetoutputNum(node, output_index, compute_graph_, symbol_to_anchors_, anchor_to_symbol_,
-                                  custom_op_registry_) == 1U) {  // 1U means output to only one netoutput
+  if (GetOutputFlowToNetoutputNum(node, output_index, compute_graph_, symbol_to_anchors_, anchor_to_symbol_) ==
+      1U) {  // 1U means output to only one netoutput
     // Output from unsupported task type eg. memcpy, can never zero copied
     return IsNodeAndPeerNodeTaskSupportZeroCopy(node, output_index);
   }
@@ -3246,7 +3238,7 @@ int32_t BlockMemAssigner::GetAllRefCount(const NodeIndexIO &out_node_index_io, b
       if (node_index_io.node_ptr_ == nullptr) {
         continue;
       }
-      is_reuse_zero_copy = (is_reuse_zero_copy && CanReuseZeroCopyBlock(node_index_io.node_ptr_, custom_op_registry_));
+      is_reuse_zero_copy = (is_reuse_zero_copy && CanReuseZeroCopyBlock(node_index_io.node_ptr_));
       if (node_index_io.io_type_ != kIn) {
         continue;
       }
@@ -4079,8 +4071,7 @@ Status BlockMemAssigner::AssignWorkSpaceMemoryWithReuse(const NodePtr &node, std
                               static_cast<uint32_t>(i), is_op_reuse_mem_, false, memory_type, false};
     MemoryBlock *mem_block = ApplyMemory(node, workspace_reuse_flag, param);
     GE_CHECK_NOTNULL_EXEC(mem_block, continue);
-    mem_block->is_reuse_zero_copy_ =
-        (mem_block->is_reuse_zero_copy_) && (CanReuseZeroCopyBlock(node.get(), custom_op_registry_));
+    mem_block->is_reuse_zero_copy_ = (mem_block->is_reuse_zero_copy_) && (CanReuseZeroCopyBlock(node.get()));
 
     bool is_fixed_addr_prior = false;
     (void) ge::AttrUtils::GetBool(node_op_desc, ATTR_NAME_IS_FIXED_ADDR_PRIOR, is_fixed_addr_prior);

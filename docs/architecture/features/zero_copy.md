@@ -112,7 +112,6 @@ auto streamExecutor = gert::LoadStreamExecutorFromModelData(modelData, oOption, 
 
 1. **不可合并**（`block_mem_assigner.cc`）：零拷贝块之间、零拷贝块与普通块之间，不能做内存复用合并，因为"多个用户输入地址可能不连续"（`graph_mem_assigner.h`）
 2. **独立分配偏移**（`graph_mem_assigner.cc`）：零拷贝块在 `AssignZeroCopyMemory` 中单独分配 offset，且图输入块会按大小排序后放在一起（"put graph-input-blocks together, so input data can merge H2D copy"）
-3. **自定义算子地址刷新能力**：编译期内存分配通过 `GraphBuilder -> ModelBuilder -> MemoryAssigner -> GraphMemoryAssigner -> HybridMemAssigner -> BlockMemAssigner` 透传 `CustomOpRegistry`。`IsNodeSupportZeroCopy` 和 `CanReuseZeroCopyBlock` 对 Custom 引擎算子优先查询模型持有的 registry，registry 为空时才回退到进程级 `CustomOpFactory`。
 
 #### AssignZeroCopyMemory 流程
 

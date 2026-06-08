@@ -406,8 +406,6 @@ flowchart TD
     B10 --> B11[TaskGenerator]
 ```
 
-`Build()` 创建 `GeRootModel` 后会立即绑定编译期进程级全局 `CustomOpRegistry`。已知 Shape 构建继续把该 registry 透传到 `ModelBuilder` 和后续内存规划链路，用于自定义算子的编译期能力判断；如果内存规划链路没有拿到 registry，则相关判断回退到全局 `CustomOpFactory`。
-
 ### 5.2 ModelBuilder：模型构建
 
 `ModelBuilder`（`build/model_builder.h`）负责：

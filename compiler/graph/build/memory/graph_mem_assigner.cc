@@ -275,7 +275,7 @@ Status VariableMemoryAssigner::AssignMemory2HasRefAttrNode() {
 Status GraphMemoryAssigner::AssignMemory(const bool has_assigned_var_mem) {
   GE_ASSERT_SUCCESS(SpecialNodeChecker::CheckBeforeAssign(compute_graph_), "check attrs failed, graph: %s.",
                     compute_graph_->GetName().c_str());
-  ge::HybridMemAssignerPtr mem_assigner(new(std::nothrow) HybridMemAssigner(compute_graph_, custom_op_registry_));
+  ge::HybridMemAssignerPtr mem_assigner(new(std::nothrow) HybridMemAssigner(compute_graph_));
   GE_CHECK_NOTNULL(mem_assigner);
   if (mem_assigner->Assign() != ge::SUCCESS) {
     GELOGE(ge::FAILED, "[Assign][GraphMem]graph_id:%u, graph_name:%s",

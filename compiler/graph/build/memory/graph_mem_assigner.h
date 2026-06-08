@@ -22,7 +22,6 @@
 #include "runtime/mem.h"
 #include "graph/build/memory/hybrid_mem_assigner.h"
 #include "graph/build/memory/graph_mem_splitter.h"
-#include "graph/custom_op_registry.h"
 
 namespace ge {
 struct MemoryOffset {
@@ -172,9 +171,8 @@ using GraphMemSplitterPtr = std::shared_ptr<GraphMemSplitter>;
 
 class GraphMemoryAssigner {
  public:
-  explicit GraphMemoryAssigner(ComputeGraphPtr compute_graph, CustomOpRegistryPtr custom_op_registry = nullptr)
+  explicit GraphMemoryAssigner(ComputeGraphPtr compute_graph)
       : compute_graph_(std::move(compute_graph)),
-        custom_op_registry_(std::move(custom_op_registry)),
         mem_assigner_(nullptr), graph_mem_splitter_(nullptr) {}
 
   GraphMemoryAssigner(const GraphMemoryAssigner &) = delete;
@@ -358,7 +356,6 @@ class GraphMemoryAssigner {
 
   MemoryOffsetMap memory_offset_;
   ComputeGraphPtr compute_graph_;
-  CustomOpRegistryPtr custom_op_registry_;
   HybridMemAssignerPtr mem_assigner_;
   GraphMemSplitterPtr graph_mem_splitter_;
 };

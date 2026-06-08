@@ -146,7 +146,7 @@ GenerateOfflineModel()
 
 **触发条件**：图中存在当前 `GeRootModel` 持有的 `CustomOpRegistry` 能识别的 `PortableOp` 自定义算子。
 
-**说明**：编译构建路径在 `GraphBuilder::Build()` 创建 `GeRootModel` 后立即把进程级全局 `CustomOpRegistry` 绑定到当前模型，`GraphManager::PreRun()` 保留空指针兜底。后续自定义算子 SO 收集、编译期内存分配中的地址刷新能力判断和 `CUSTOM_OPS` 分区序列化均优先通过 `ge_root_model->GetCustomOpRegistry()` 访问自定义算子，保存流程不再直接访问 `CustomOpFactory`。已有 OM 重新打包时如果模型未携带 custom op registry，则仅跳过 custom op 分区处理，不回退到进程级全局 registry。
+**说明**：`GraphManager::PreRun()` 在 `BuildModel()` 返回后会把编译期进程级全局 `CustomOpRegistry` 显式绑定到当前 `GeRootModel`。后续自定义算子 SO 收集和 `CUSTOM_OPS` 分区序列化均通过 `ge_root_model->GetCustomOpRegistry()` 访问自定义算子，保存流程不再直接访问 `CustomOpFactory`。已有 OM 重新打包时如果模型未携带 custom op registry，则仅跳过 custom op 分区处理，不回退到进程级全局 registry。
 
 ### 3.3 收集阶段：LoadAndStoreOppSo
 

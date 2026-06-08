@@ -38,7 +38,6 @@
 #include "graph/unfold/graph_unfolder.h"
 #include "graph/passes/feature/super_kernel_pass.h"
 #include "common/compile_profiling/ge_trace_wrapper.h"
-#include "graph/custom_op_factory.h"
 
 using domi::BuildMode;
 
@@ -288,7 +287,6 @@ Status GraphBuilder::Build(ComputeGraphPtr &comp_graph, GeRootModelPtr &ge_root_
   if (ge_root_model_ptr == nullptr) {
     return MEMALLOC_FAILED;
   }
-  ge_root_model_ptr->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
 
   // when Constant's memory is large, can be converted to Const,
   // because Const's memory can be released when model is unload
@@ -305,8 +303,7 @@ Status GraphBuilder::Build(ComputeGraphPtr &comp_graph, GeRootModelPtr &ge_root_
         "[Build][DynamicShapeGraph] failed, graph:%s, session id:%" PRIu64 ".", comp_graph->GetName().c_str(), session_id);
     GE_ASSERT_SUCCESS(ge_root_model_ptr->Initialize(comp_graph));
   } else {
-    GE_CHK_STATUS_RET(BuildForKnownShapeGraph(comp_graph, ge_model_ptr, session_id, true,
-                                              ge_root_model_ptr->GetCustomOpRegistry()),
+    GE_CHK_STATUS_RET(BuildForKnownShapeGraph(comp_graph, ge_model_ptr, session_id, true),
                       "[Build][KnownShapeGraph] failed, graph:%s, session id:%" PRIu64 ".",
                       comp_graph->GetName().c_str(), session_id);
     GE_ASSERT_SUCCESS(ge_root_model_ptr->Initialize(comp_graph));
@@ -319,16 +316,14 @@ Status GraphBuilder::Build(ComputeGraphPtr &comp_graph, GeRootModelPtr &ge_root_
 
 Status GraphBuilder::BuildForKnownShapeGraph(ComputeGraphPtr &comp_graph,
                                              GeModelPtr &ge_model_ptr, const uint64_t session_id,
-                                             const bool has_assigned_var_mem,
-                                             const CustomOpRegistryPtr &custom_op_registry) {
+                                             const bool has_assigned_var_mem) {
   GELOGI("Begin to build known shape graph[%s].", comp_graph->GetName().c_str());
   Status ret = SecondPartition(comp_graph);
   GE_CHK_STATUS_RET(ret, "[Call][SecondPartition] for Graph[%s] failed.", comp_graph->GetName().c_str());
   auto subgraph_map = graph_partitioner_.GetSubGraphMap();
 
   GE_TRACE_START(BuildSubgraph);
-  ge::ModelBuilder builder(session_id, comp_graph, subgraph_map, stream_max_parallel_num_, hcom_parallel_, build_mode_,
-                           custom_op_registry);
+  ge::ModelBuilder builder(session_id, comp_graph, subgraph_map, stream_max_parallel_num_, hcom_parallel_, build_mode_);
   GE_TRACE_START(PreBuildModel);
   GE_CHK_STATUS_RET(builder.PreBuildModel(), "[PreBuild][Model] failed, Graph[%s].",
                     comp_graph->GetName().c_str());
@@ -691,8 +686,7 @@ Status GraphBuilder::BuildForUnknownShapeAllGraphs(ComputeGraphPtr &comp_graph,
         }
       }
       // known shape build flow
-      GE_CHK_STATUS_RET(BuildForKnownShapeGraph(sub_graph, ge_model_ptr, session_id, has_assigned_var_mem,
-                                                ge_root_model_ptr->GetCustomOpRegistry()),
+      GE_CHK_STATUS_RET(BuildForKnownShapeGraph(sub_graph, ge_model_ptr, session_id, has_assigned_var_mem),
                         "[Build][Graph] for known shape failed, session id:%" PRIu64 ".", session_id);
     }
     const auto &model_info = ge_root_model_ptr->GetSubgraphInstanceNameToModel();

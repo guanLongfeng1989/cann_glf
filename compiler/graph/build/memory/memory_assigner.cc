@@ -17,7 +17,7 @@
 namespace ge {
 Status MemoryAssigner::AssignMemory(std::map<uint64_t, size_t> &mem_offsets,
                                     size_t &zero_copy_mem_size, const bool has_assigned_var_mem) {
-  graph_mem_assigner_ = MakeShared<GraphMemoryAssigner>(compute_graph_, custom_op_registry_);
+  graph_mem_assigner_ = MakeShared<GraphMemoryAssigner>(compute_graph_);
   GE_CHECK_NOTNULL(graph_mem_assigner_);
   if (graph_mem_assigner_->AssignMemory(has_assigned_var_mem) != ge::SUCCESS) {
     GELOGE(ge::FAILED, "[Assign][Memory] failed, graph:%s", compute_graph_->GetName().c_str());

@@ -16,7 +16,6 @@
 #include "graph/build/memory/block_mem_assigner.h"
 #include "graph/compute_graph.h"
 #include "graph/ge_local_context.h"
-#include "graph/custom_op_registry.h"
 
 #include "framework/common/framework_types_internal.h"
 #include "framework/common/util.h"
@@ -29,7 +28,7 @@ class BlockMemAssigner;
 
 class HybridMemAssigner : public MemAssigner {
  public:
-  explicit HybridMemAssigner(ge::ComputeGraphPtr compute_graph, CustomOpRegistryPtr custom_op_registry = nullptr);
+  explicit HybridMemAssigner(ge::ComputeGraphPtr compute_graph);
 
   HybridMemAssigner(const HybridMemAssigner &) = delete;
 
