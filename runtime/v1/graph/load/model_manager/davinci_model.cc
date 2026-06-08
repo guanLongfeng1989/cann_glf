@@ -356,7 +356,7 @@ DavinciModel::DavinciModel(const int32_t priority, const std::shared_ptr<ModelLi
     : listener_(listener),
       priority_(priority),
       data_dumper_(&runtime_param_),
-      input_h2d_overlap_state_(MakeUnique<InputH2DOverlapRuntimeState>()) {
+      input_h2d_overlap_plan_(MakeUnique<InputH2DOverlapRuntimePlan>()) {
   op_list_.clear();
   operator_list_.clear();
   support_extend_memory_full_ = VarManager::IsGeUseExtendSizeMemoryFull();
