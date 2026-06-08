@@ -9,7 +9,10 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstdlib>
+#include <fstream>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "graph/build/dag/dag_graph.h"
@@ -17,6 +20,10 @@
 
 namespace minidag {
 namespace test {
+namespace {
+constexpr const char *kRuntimeJsonEnv = "MINIDAG_RUNTIME_JSON";
+constexpr const char *kRuntimeJsonPath = "/tmp/minidag_stream_merger_runtime.json";
+}
 
 class StreamMergerTest : public testing::Test {
  protected:
@@ -25,6 +32,7 @@ class StreamMergerTest : public testing::Test {
     options_.physical_stream_limit = 8;
   }
   void TearDown() override {
+    (void)unsetenv(kRuntimeJsonEnv);
     dag_.reset();
   }
 
@@ -33,6 +41,14 @@ class StreamMergerTest : public testing::Test {
       auto node = dag_->AddNode("node" + std::to_string(i), "Dummy");
       node->SetTopoId(i);
     }
+  }
+
+  void SetRuntimeJson(const std::string &content) {
+    std::ofstream runtime_json(kRuntimeJsonPath);
+    ASSERT_TRUE(runtime_json.is_open());
+    runtime_json << content;
+    runtime_json.close();
+    ASSERT_EQ(setenv(kRuntimeJsonEnv, kRuntimeJsonPath, 1), 0);
   }
 
   std::shared_ptr<DAGGraph> dag_;
@@ -271,6 +287,172 @@ TEST_F(StreamMergerTest, MainStream_BasicFunctionality) {
     EXPECT_GE(idx, 0);
     EXPECT_LT(idx, 4);
   }
+}
+
+TEST_F(StreamMergerTest, WeightedCoreMainStream_BasicFunctionality) {
+  SetRuntimeJson(R"json({
+    "tasks": [
+      {"name": "node0", "dur": 3.0, "Block Num": 8, "Task Type": "AI_CORE", "Mix Block Num": 0},
+      {"name": "node1", "dur": 2.0, "Block Num": 4, "Task Type": "AI_VECTOR_CORE", "Mix Block Num": 0},
+      {"name": "node2", "dur": 1.0, "Block Num": 6, "Task Type": "MIX_AIC", "Mix Block Num": 5},
+      {"name": "node3", "dur": 1.5, "Block Num": 7, "Task Type": "MIX_AIV", "Mix Block Num": 3}
+    ]
+  })json");
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}, {2}, {3}};
+  AddNodes(4);
+  options_.strategy = StreamMergeStrategy::kWeightedCoreMainStream;
+  options_.physical_stream_limit = 2;
+  StreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 4);
+  for (auto idx : logical_to_physical) {
+    EXPECT_GE(idx, 0);
+    EXPECT_LT(idx, 2);
+  }
+}
+
+TEST_F(StreamMergerTest, WeightedCoreMainStream_MissingRuntimeJsonEnvReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{0}};
+  AddNodes(1);
+  options_.strategy = StreamMergeStrategy::kWeightedCoreMainStream;
+  StreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::FAILED);
+  EXPECT_TRUE(logical_to_physical.empty());
+}
+
+TEST_F(StreamMergerTest, WeightedCoreMainStream_MissingTaskUsesZeroResource) {
+  SetRuntimeJson(R"json([
+    {"name": "node0", "dur": 1.0, "Block Num": 8, "Task Type": "AI_CORE", "Mix Block Num": 0}
+  ])json");
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}};
+  AddNodes(2);
+  options_.strategy = StreamMergeStrategy::kWeightedCoreMainStream;
+  options_.physical_stream_limit = 2;
+  StreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 2);
+}
+
+TEST_F(StreamMergerTest, WeightedCoreMainStream_ClampsBlocksToCoreLimits) {
+  SetRuntimeJson(R"json({
+    "tasks": [
+      {"name": "node0", "dur": 2.0, "Block Num": 100, "Task Type": "MIX_AIC", "Mix Block Num": 100},
+      {"name": "node1", "dur": 2.0, "Block Num": 100, "Task Type": "MIX_AIV", "Mix Block Num": 100}
+    ]
+  })json");
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}};
+  AddNodes(2);
+  options_.strategy = StreamMergeStrategy::kWeightedCoreMainStream;
+  options_.physical_stream_limit = 2;
+  options_.aiv_core_limit = 4;
+  options_.aic_core_limit = 3;
+  StreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 2);
+}
+
+TEST_F(StreamMergerTest, WeightLoadBalance_BasicFunctionality) {
+  SetRuntimeJson(R"json({
+    "tasks": [
+      {"name": "node0", "dur": 3.0, "Block Num": 8, "Task Type": "AI_CORE", "Mix Block Num": 0,
+       "Current Stream ID": 10},
+      {"name": "node1", "dur": 2.0, "Block Num": 4, "Task Type": "AI_VECTOR_CORE", "Mix Block Num": 0,
+       "Current Stream ID": 11},
+      {"name": "node2", "dur": 1.0, "Block Num": 6, "Task Type": "MIX_AIC", "Mix Block Num": 5,
+       "Current Stream ID": 10},
+      {"name": "node3", "dur": 1.5, "Block Num": 7, "Task Type": "MIX_AIV", "Mix Block Num": 3,
+       "Current Stream ID": 11}
+    ]
+  })json");
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}, {2}, {3}};
+  AddNodes(4);
+  options_.strategy = StreamMergeStrategy::kWeightLoadBalance;
+  options_.physical_stream_limit = 2;
+  StreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 4);
+  for (auto idx : logical_to_physical) {
+    EXPECT_GE(idx, 0);
+    EXPECT_LT(idx, 2);
+  }
+}
+
+TEST_F(StreamMergerTest, WeightLoadBalance_MissingRuntimeJsonEnvReturnsFailed) {
+  std::vector<std::vector<int32_t>> logical_routes = {{0}};
+  AddNodes(1);
+  options_.strategy = StreamMergeStrategy::kWeightLoadBalance;
+  StreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::FAILED);
+  EXPECT_TRUE(logical_to_physical.empty());
+}
+
+TEST_F(StreamMergerTest, WeightLoadBalance_MissingTaskUsesZeroResource) {
+  SetRuntimeJson(R"json([
+    {"name": "node0", "dur": 1.0, "Block Num": 8, "Task Type": "AI_CORE", "Mix Block Num": 0}
+  ])json");
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}};
+  AddNodes(2);
+  options_.strategy = StreamMergeStrategy::kWeightLoadBalance;
+  options_.physical_stream_limit = 2;
+  StreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 2);
+}
+
+TEST_F(StreamMergerTest, WeightLoadBalance_ClampsBlocksToCoreLimits) {
+  SetRuntimeJson(R"json({
+    "tasks": [
+      {"name": "node0", "dur": 2.0, "Block Num": 100, "Task Type": "MIX_AIC", "Mix Block Num": 100},
+      {"name": "node1", "dur": 2.0, "Block Num": 100, "Task Type": "MIX_AIV", "Mix Block Num": 100}
+    ]
+  })json");
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}};
+  AddNodes(2);
+  options_.strategy = StreamMergeStrategy::kWeightLoadBalance;
+  options_.physical_stream_limit = 2;
+  options_.aiv_core_limit = 4;
+  options_.aic_core_limit = 3;
+  StreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 2);
 }
 
 /**

@@ -27,6 +27,12 @@ namespace {
 
 constexpr int32_t kDefaultMaxPhysicalStreams = 8;
 
+constexpr const char *kMaxRollbackThresholdEnv = "MINIDAG_MAX_ROLLBACK_THRESHOLD";
+constexpr const char *kMergeRollbackThresholdEnv = "MINIDAG_MERGE_ROLLBACK_THRESHOLD";
+
+constexpr double kDefaultMaxStreamRollbackThreshold = 0.1;    // 最大流回退到cv/单流状态的阈值
+constexpr double kDefaultMergeStreamRollbackThreshold = 0.5;  // 合并流回退到cv/单流状态的阈值
+
 using DAGNodePtr = std::shared_ptr<DAGNode>;
 
 struct SerialGraphSplit {
@@ -278,7 +284,29 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
 
   hk.MinStreamCover();
   auto routes = hk.GetRoutes();
-
+  const char *max_rollback_threshold = std::getenv(kMaxRollbackThresholdEnv);
+  MINIDAG_LOG_INFO("Env %s is %s", kMaxRollbackThresholdEnv, max_rollback_threshold);
+  double max_ratio;
+  if (max_rollback_threshold == nullptr) {
+    max_ratio = kDefaultMaxStreamRollbackThreshold;
+  } else {
+    max_ratio = std::atof(max_rollback_threshold);
+  }
+  MINIDAG_LOG_INFO("minidag max rollback threshold is %lf", max_ratio);
+  // 统计最大流拆分后最长一条流的算子数，若该流算子数占总算子数比例超出阈值，则不分流
+  int32_t max_route_node_num = 0;
+  for (auto &route : routes) {
+    int32_t size = static_cast<int32_t>(route.size());
+    if (size > max_route_node_num) {
+      max_route_node_num = size;
+    }
+  }
+  double ratio = static_cast<double>(max_route_node_num) / static_cast<double>(node_num);
+  MINIDAG_LOG_INFO("max stream node: %d, node num: %d, ratio: %lf.", max_route_node_num, node_num, ratio);
+  if (ratio > max_ratio) {
+    MINIDAG_LOG_WARN("Some stream nodes num exceed the threshold. Rollball to origin stream strategy.");
+    return graphStatus::SUCCESS;
+  }
   auto index_routes = ConvertRoutesToIndexRoutes(routes);
 
   StreamMergeOptions options;
@@ -290,6 +318,37 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
   MINIDAG_ASSERT_SUCCESS(merger.Merge(graph, index_routes, logical_to_physical),
                          "StreamMerger failed, ByPathCover abort.");
 
+  const char *merge_rollback_threshold = std::getenv(kMergeRollbackThresholdEnv);
+  MINIDAG_LOG_INFO("Env %s is %s", kMergeRollbackThresholdEnv, merge_rollback_threshold);
+  double merge_ratio;
+  if (merge_rollback_threshold == nullptr) {
+    merge_ratio = kDefaultMergeStreamRollbackThreshold;
+  } else {
+    merge_ratio = std::atof(merge_rollback_threshold);
+  }
+  MINIDAG_LOG_INFO("minidag merge rollback threshold is %lf", merge_ratio);
+  // 统计合并后最长流中算子数量，若该流算子数占总算子数比例超出阈值，则不分流
+  std::map<int32_t, int32_t> stream_node_nums;
+  for (auto stream_id : logical_to_physical) {
+    int32_t stream_node_num = static_cast<int32_t>(routes[stream_id].size());
+    if (stream_node_nums.count(stream_id) > 0) {
+      stream_node_nums[stream_id] += stream_node_num;
+    } else {
+      stream_node_nums[stream_id] = 0;
+    }
+  }
+  int32_t max_merge_stream_node_num = 0;
+  for (auto &num : stream_node_nums) {
+    if (num.second > max_merge_stream_node_num) {
+      max_merge_stream_node_num = num.second;
+    }
+  }
+  ratio = static_cast<double>(max_merge_stream_node_num) / static_cast<double>(node_num);
+  MINIDAG_LOG_INFO("max merge stream node: %d, node num: %d, ratio: %lf.", max_merge_stream_node_num, node_num, ratio);
+  if (ratio > merge_ratio) {
+    MINIDAG_LOG_WARN("Some merged stream nodes num exceed the threshold. Rollball to origin stream strategy.");
+    return graphStatus::SUCCESS;
+  }
   AssignStreamIds(routes, logical_to_physical, id_to_node, config);
   MINIDAG_LOG_INFO("Logical stream num:%zu, merged physical stream num:%ld",
          routes.size(), config.required_streams);
@@ -315,7 +374,7 @@ graphStatus ByPathCoverWithStatus(DAGGraph &graph, StreamAllocConfig &config) {
 }
 }  // namespace
 
-void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config) {
+graphStatus DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config) {
   MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld",
                    graph.GetName().c_str(), graph.GetNodeCount(),
                    config.max_stream_id, config.base_stream_id);
@@ -323,7 +382,8 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   const auto ret = ByPathCoverWithStatus(graph, config);
   if (ret != graphStatus::SUCCESS) {
     MINIDAG_LOG_ERROR("ByPathCover failed, ret=%d.", static_cast<int32_t>(ret));
-    return;
+    return ret;
   }
+  return graphStatus::SUCCESS;
 }
 }  // namespace minidag
