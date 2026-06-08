@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -17,7 +17,7 @@
 #include <unordered_map>
 #include "runtime/mem.h"
 #include "mem_block.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "ge/ge_allocator.h"
 #include "kernel/memory/allocator/scalable_allocator.h"
 #include "runtime/mem_allocator.h"

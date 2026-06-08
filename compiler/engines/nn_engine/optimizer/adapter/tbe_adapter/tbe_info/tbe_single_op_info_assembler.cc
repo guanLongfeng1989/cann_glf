@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -15,7 +15,7 @@
 #include "common/math_util.h"
 #include "common/fe_op_info_common.h"
 #include "common/string_utils.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "graph/debug/ge_attr_define.h"
 #include "register/graph_optimizer/fusion_common/unknown_shape_utils.h"
 #include "graph/ge_local_context.h"

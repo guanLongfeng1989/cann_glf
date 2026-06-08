@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -12,7 +12,7 @@
 #define AIR_RUNTIME_DEPLOY_EXECUTOR_NPU_SCHED_MODEL_LOADER_H
 
 #include <mutex>
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "executor/sched_task_info.h"
 #include "acl/acl.h"

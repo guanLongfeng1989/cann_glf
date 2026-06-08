@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -13,7 +13,7 @@
 #include "common/tbe_handle_store/tbe_handle_store.h"
 #include "graph/load/model_manager/tbe_kernel_handle.h"
 #include "graph/load/model_manager/task_info/args_format/args_format_utils.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "graph/load/model_manager/kernel/kernel_register_info_builder.h"
 
 namespace ge {
