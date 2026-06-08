@@ -12,7 +12,6 @@
 #include <iostream>
 #include <cstring>
 #include <stdarg.h>
-#include "common/util/error_manager/error_manager.h"
 #include "ge_attr_value.h"
 #include "anchor.h"
 #include "op_desc.h"
