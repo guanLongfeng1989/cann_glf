@@ -148,6 +148,18 @@ Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph
                           graph->GetName().c_str());
   SymbolicShapeInference symbolic_shape_inference;
   GE_ASSERT_SUCCESS(symbolic_shape_inference.Infer(graph));
+  for (auto &node : graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc == nullptr) {
+      continue;
+    }
+    for (auto &input_desc : op_desc->GetAllInputsDescPtr()) {
+      (void)input_desc->GetAttrsGroup<SymbolicDescAttr>();
+    }
+    for (auto &output_desc : op_desc->GetAllOutputsDescPtr()) {
+      (void)output_desc->GetAttrsGroup<SymbolicDescAttr>();
+    }
+  }
   std::vector<NodePtr> uninfered_nodes;
   for (auto &node : graph->GetDirectNode()) {
     if (IsUnInferedNode(node)) {
