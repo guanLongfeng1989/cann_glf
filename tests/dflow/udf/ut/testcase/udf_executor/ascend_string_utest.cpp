@@ -9,7 +9,7 @@
  */
 
 #include "gtest/gtest.h"
-#include "flow_func/ascend_string.h"
+#include "flow_func/flow_func_ascend_string.h"
 
 namespace FlowFunc {
 class AscendStringUTest : public testing::Test {
@@ -98,5 +98,23 @@ TEST_F(AscendStringUTest, with_terminal) {
   ASSERT_GT(with_terminal.GetLength(), without_terminal.GetLength());
   std::string re_build_str(with_terminal.GetString(), with_terminal.GetLength());
   ASSERT_EQ(re_build_str, with_terminal_str);
+}
+
+TEST_F(AscendStringUTest, constructor_nullptr_name) {
+  AscendString str(nullptr);
+  EXPECT_EQ(str.GetLength(), 0U);
+  EXPECT_STREQ(str.GetString(), "");
+}
+
+TEST_F(AscendStringUTest, constructor_nullptr_name_with_length) {
+  AscendString str(nullptr, 10U);
+  EXPECT_EQ(str.GetLength(), 0U);
+  EXPECT_STREQ(str.GetString(), "");
+}
+
+TEST_F(AscendStringUTest, default_constructor_get_string) {
+  AscendString str;
+  EXPECT_EQ(str.GetLength(), 0U);
+  EXPECT_STREQ(str.GetString(), "");
 }
 }  // namespace FlowFunc

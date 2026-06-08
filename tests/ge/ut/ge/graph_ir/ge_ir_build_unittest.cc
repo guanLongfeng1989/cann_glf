@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -22,7 +22,7 @@
 #include "ge/ge_ir_build.h"
 #include "graph/ops_stub.h"
 #include "graph/ge_global_options.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "macro_utils/dt_public_scope.h"
 #include "ge/ge_ir_build.h"
 #include "api/aclgrph/option_utils.h"

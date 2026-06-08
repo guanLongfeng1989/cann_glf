@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -11,7 +11,7 @@
 #include "graph/passes/control_flow_and_stream/merge_input_memcpy_pass.h"
 
 #include "common/plugin/ge_make_unique_util.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "common/omg_util/omg_util.h"
 
 namespace ge {

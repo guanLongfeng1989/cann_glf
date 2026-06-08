@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -13,7 +13,7 @@
 #define protected public
 #define private public
 
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #undef private
 #undef protected
 #include "ge_graph_dsl/assert/check_utils.h"

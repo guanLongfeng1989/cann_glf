@@ -11,13 +11,11 @@
 #ifndef INC_EXTERNAL_GE_GE_API_TYPES_H_
 #define INC_EXTERNAL_GE_GE_API_TYPES_H_
 
-#include <cstdint>
-#include <string>
-#include <vector>
-#include <set>
-#include <functional>
-#include <memory>
-#include "graph/tensor.h"
-#include "graph/types.h"
+#pragma message("Warning: ge_api_types.h is deprecated and will be removed after 2027-06. Include \"ge_common_api_types.h\" instead.")
 #include "external/ge_common/ge_common_api_types.h"
+/*
+ * @deprecated This compatibility header keeps old include path.
+ * Use inc/graph_metadef/external/ge_common/ge_common_api_types.h instead.
+ * Planned removal after 2027-06.
+ */
 #endif  // INC_EXTERNAL_GE_GE_API_TYPES_H_
