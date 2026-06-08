@@ -737,7 +737,7 @@ class H2CC(object):
 
         # deal with case of 'return type' and 'func_name' are not in the same line, like: 'int \n abc(int a, int b)'
         pre_line = self.input_content[start_i - 1]
-        if not pattern_visibility.search(pre_line) and re.search(r'^\s*(inline)?\s*[a-zA-Z0-9_]+\s*$', pre_line):
+        if re.search(r'^\s*(inline\s+)?(' + '|'.join(GE_ATTR.split() + [VISIBILITY_ATTR, 'FMK_FUNC_HOST_VISIBILITY', 'FMK_FUNC_DEV_VISIBILITY']) + r'\s+)?(const\s+)?[a-zA-Z0-9_]+\s*$', pre_line):
             line = pre_line + line
         line = line.lstrip()
         return "pass", line, start_i
