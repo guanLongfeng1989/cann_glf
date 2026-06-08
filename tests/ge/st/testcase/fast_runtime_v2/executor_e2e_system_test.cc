@@ -1747,6 +1747,9 @@ TEST_F(GraphExecutorWithKernelUnitTest, PriorityTopologicalExecuteFailThenSucces
   ASSERT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelV2"), 5);
   ASSERT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "LaunchKernelV2"), 5);
 
+  // 直接调用ExeGraphExecutor::Execute覆盖PriorityTopologicalExecute(不带callback)
+  ASSERT_EQ(model_executor->GetExeGraphExecutor(kMainExeGraph)->Execute(), ge::GRAPH_SUCCESS);
+
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   ASSERT_FALSE(runtime_stub.GetSlogStub().FindInfoLogRegex("TilingData: ") != -1);
   ASSERT_FALSE(runtime_stub.GetSlogStub().FindInfoLogRegex("Input/Output sizes:") != -1);
