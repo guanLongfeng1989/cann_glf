@@ -165,7 +165,7 @@ Status BuildCompileMakefileData(const Om2CodegenArtifact &makefile_artifact, con
   GE_ASSERT_SUCCESS(ReplaceMakefileVariable(compile_makefile_data, "TARGET", so_fd_path));
   GE_ASSERT_SUCCESS(ReplaceMakefileVariable(compile_makefile_data, "SRC_FILES", JoinFdPaths(cpp_files)));
   // 仅用于内存编译：fd 路径没有 .cpp 后缀，且 so fd 在 make 前已经存在。
-  compile_makefile_data += "\nCXXFLAGS += -x c++\n";
+  compile_makefile_data += "\noverride CXXFLAGS += -x c++\n";
   compile_makefile_data += ".PHONY: $(TARGET)\n";
   GE_ASSERT_TRUE(compile_makefile_data.find("TARGET := lib") == std::string::npos,
                  "[OM2] Compile Makefile target still points to package so name");
