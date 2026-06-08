@@ -16,6 +16,19 @@ else ()
     set(OPTIMIZE_OPTION "-O2")
 endif ()
 
+if(TARGET intf_pub AND NOT ENABLE_UNIFIED_BUILD)
+    add_library(ge_intf_pub ALIAS intf_pub)
+    add_library(ge_intf_pub_Os INTERFACE)
+    target_compile_options(ge_intf_pub_Os INTERFACE
+        -Os
+    )
+    target_link_libraries(ge_intf_pub_Os INTERFACE
+        $<BUILD_INTERFACE:intf_pub>
+    )
+    add_library(ge_intf_pub_cxx14 ALIAS intf_pub_cxx14)
+    return()
+endif()
+
 ########## imported intf_pub_base|intf_pub ##########
 add_cann_target_options()
 
