@@ -11,8 +11,14 @@
 #include "ge/ge_api.h"
 #include <cinttypes>
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <fcntl.h>
 #include <iostream>
+#include <memory>
 #include <malloc.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include "ge/ge_api_v2.h"
 #include "ge_is_initialize.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
@@ -73,6 +79,8 @@ constexpr size_t kGesizedouble = sizeof(double);
 constexpr size_t kGesizeuint64 = sizeof(uint64_t);
 constexpr size_t kGesizeuint16 = sizeof(uint16_t);
 constexpr size_t kGesizeuint32 = sizeof(uint32_t);
+constexpr size_t kInvalidInputIndex = static_cast<size_t>(-1);
+constexpr char kRunGraphAsyncDbgFile[] = "/tmp/ge_rungraph_async_dbg.log";
 
 std::map<ge::DataType, size_t> CONST_OPDATA_TYPE_SIZE_MAP = {
     {ge::DT_FLOAT, kGesizefloat},   {ge::DT_FLOAT16, kGesizehalffloat}, {ge::DT_INT8, kGesizeint8},
@@ -83,6 +91,92 @@ std::map<ge::DataType, size_t> CONST_OPDATA_TYPE_SIZE_MAP = {
     {ge::DT_FLOAT8_E8M0, kGesizefloat8}, {ge::DT_FLOAT6_E3M2, kGesizefloat8}, {ge::DT_FLOAT6_E2M3, kGesizefloat8},
     {ge::DT_FLOAT4_E2M1, kGesizefloat8}, {ge::DT_FLOAT4_E1M2, kGesizefloat8}, {ge::DT_HIFLOAT4, kGesizefloat8},
 };
+
+struct RunGraphAsyncDbgState {
+  uint64_t tid;
+  uint32_t graph_id;
+  uint32_t stage;
+  size_t input_size;
+  size_t index;
+  uintptr_t inputs_addr;
+  uintptr_t tensor_addr;
+  uintptr_t active_inputs_addr;
+  uintptr_t active_tensor_addr;
+  uintptr_t tensors_view_addr;
+  int32_t ret;
+};
+
+__attribute__((used)) thread_local volatile RunGraphAsyncDbgState g_run_graph_async_dbg;
+
+bool IsRunGraphAsyncDbgEnabled() {
+  const char *const env = std::getenv("GE_RUNGRAPH_ASYNC_DBG");
+  return (env != nullptr) && (env[0] == '1');
+}
+
+bool IsRunGraphAsyncCloneInputsEnabled() {
+  const char *const env = std::getenv("GE_RUNGRAPH_ASYNC_CLONE_INPUTS");
+  return (env != nullptr) && (env[0] == '1');
+}
+
+bool IsRunGraphAsyncDfxEnabled() {
+  return IsRunGraphAsyncDbgEnabled() || IsRunGraphAsyncCloneInputsEnabled();
+}
+
+void WriteRunGraphAsyncDbg(const char *const msg, const size_t len) {
+  const int32_t fd = ::open(kRunGraphAsyncDbgFile, O_CREAT | O_WRONLY | O_APPEND | O_CLOEXEC, 0644);
+  if (fd < 0) {
+    return;
+  }
+
+  size_t written = 0U;
+  while (written < len) {
+    const ssize_t write_ret = ::write(fd, msg + written, len - written);
+    if (write_ret <= 0) {
+      break;
+    }
+    written += static_cast<size_t>(write_ret);
+  }
+
+  const int32_t close_ret = ::close(fd);
+  if (close_ret != 0) {
+    return;
+  }
+}
+
+void MarkRunGraphAsyncDbg(const uint32_t stage, const uint32_t graph_id, const void *const inputs_addr,
+                          const size_t input_size, const size_t index, const void *const tensor_addr,
+                          const void *const active_inputs_addr, const void *const active_tensor_addr,
+                          const void *const tensors_view_addr, const int32_t ret) {
+  if (!IsRunGraphAsyncDfxEnabled()) {
+    return;
+  }
+
+  g_run_graph_async_dbg.tid = static_cast<uint64_t>(::syscall(SYS_gettid));
+  g_run_graph_async_dbg.graph_id = graph_id;
+  g_run_graph_async_dbg.stage = stage;
+  g_run_graph_async_dbg.input_size = input_size;
+  g_run_graph_async_dbg.index = index;
+  g_run_graph_async_dbg.inputs_addr = reinterpret_cast<uintptr_t>(inputs_addr);
+  g_run_graph_async_dbg.tensor_addr = reinterpret_cast<uintptr_t>(tensor_addr);
+  g_run_graph_async_dbg.active_inputs_addr = reinterpret_cast<uintptr_t>(active_inputs_addr);
+  g_run_graph_async_dbg.active_tensor_addr = reinterpret_cast<uintptr_t>(active_tensor_addr);
+  g_run_graph_async_dbg.tensors_view_addr = reinterpret_cast<uintptr_t>(tensors_view_addr);
+  g_run_graph_async_dbg.ret = ret;
+
+  char buf[320];
+  const int32_t n = std::snprintf(buf, sizeof(buf),
+      "[RGAsyncDbg] tid=%" PRIu64 " graph=%u stage=%u size=%zu idx=%zu inputs=%p tensor=%p "
+      "active_inputs=%p active_tensor=%p view=%p ret=%d\n",
+      g_run_graph_async_dbg.tid, graph_id, stage, input_size, index, inputs_addr, tensor_addr, active_inputs_addr,
+      active_tensor_addr, tensors_view_addr, ret);
+  if (n > 0) {
+    size_t len = static_cast<size_t>(n);
+    if (len >= sizeof(buf)) {
+      len = sizeof(buf) - 1U;
+    }
+    WriteRunGraphAsyncDbg(buf, len);
+  }
+}
 
 // dfx for RunGraphAsync, log error on error return
 void RunGraphAsyncCallback(ge::Status ret, uint64_t session_id, uint32_t graph_id, std::vector<gert::Tensor> &outputs,
@@ -826,14 +920,14 @@ Status Session::RunGraphAsync(uint32_t graph_id, const std::vector<ge::Tensor> &
   GRAPH_PROFILING_REG(gert::GeProfInfoType::kRunGraphAsync);
   GELOGI("start to run graph async, session_id: %" PRIu64 ", graph_id: %u, input size %zu",
          sessionId_, graph_id, inputs.size());
+  MarkRunGraphAsyncDbg(1U, graph_id, &inputs, inputs.size(), kInvalidInputIndex, nullptr, nullptr, nullptr,
+                       nullptr, 0);
 
   GELOGI("The callback function will not be checked. Please ensure that the implementation of the function is trusted,"
       " graph_id: %u", graph_id);
 
   const uint64_t session_id = sessionId_;
-  auto callback_wrapper = [session_id, graph_id, callback](Status ret, std::vector<gert::Tensor> &outputs) -> void {
-    RunGraphAsyncCallback(ret, session_id, graph_id, outputs, callback);
-  };
+  std::shared_ptr<std::vector<ge::Tensor>> hold_inputs;
 
   Status ret = FAILED;
   auto inner_session = g_session_manager->GetSession(sessionId_);
@@ -858,10 +952,32 @@ Status Session::RunGraphAsync(uint32_t graph_id, const std::vector<ge::Tensor> &
     return check_ret;
   }
 
+  if (IsRunGraphAsyncCloneInputsEnabled()) {
+    hold_inputs = std::make_shared<std::vector<ge::Tensor>>();
+    hold_inputs->reserve(inputs.size());
+    for (size_t i = 0U; i < inputs.size(); ++i) {
+      MarkRunGraphAsyncDbg(20U, graph_id, &inputs, inputs.size(), i, &inputs[i], hold_inputs.get(), nullptr,
+                           nullptr, 0);
+      hold_inputs->emplace_back(inputs[i].Clone());
+      MarkRunGraphAsyncDbg(21U, graph_id, &inputs, inputs.size(), i, &inputs[i], hold_inputs.get(),
+                           &hold_inputs->back(), nullptr, 0);
+    }
+  }
+
+  const auto &active_inputs = (hold_inputs == nullptr) ? inputs : *hold_inputs;
   std::vector<gert::Tensor> tensors_view;
-  ret = TensorTransUtils::AsTensorsView(inputs, tensors_view);
+  MarkRunGraphAsyncDbg(2U, graph_id, &inputs, inputs.size(), kInvalidInputIndex, nullptr, &active_inputs, nullptr,
+                       &tensors_view, 0);
+  ret = TensorTransUtils::AsTensorsView(active_inputs, tensors_view);
+  MarkRunGraphAsyncDbg(3U, graph_id, &inputs, inputs.size(), kInvalidInputIndex, nullptr, &active_inputs, nullptr,
+                       &tensors_view, static_cast<int32_t>(ret));
   GE_CHK_BOOL_RET_STATUS(ret == SUCCESS, FAILED, "Run graph async failed, convert tensors failed, error code:%u, "
                                                  "session_id:%" PRIu64 ", graph_id:%u.", ret, sessionId_, graph_id);
+
+  auto callback_wrapper = [session_id, graph_id, callback, hold_inputs](Status ret,
+      std::vector<gert::Tensor> &outputs) -> void {
+    RunGraphAsyncCallback(ret, session_id, graph_id, outputs, callback);
+  };
   ret = inner_session->RunGraphAsync(graph_id, std::move(tensors_view), callback_wrapper);
   GE_CHK_BOOL_RET_STATUS(ret == SUCCESS, FAILED, "Run graph async failed, error code:%u, session_id:%" PRIu64 ", graph_id:%u.",
                          ret, sessionId_, graph_id);
