@@ -420,7 +420,7 @@ flowchart TD
 2. **内存规划**：确定每个张量的内存偏移
 3. **权重合并**（`MergeWeights`）：将所有权重合并到一个连续内存区
 4. **构建 Model 定义**：将图结构序列化为 Model Protocol Buffer
-5. **输入 H2D overlap feature plan**：在静态 shape known-shape 构建路径中可按 `ge.compile.inputH2DOverlap` 生成 copy group、登记 external wait request、追加 copy stream，并通过 `_ge_input_h2d_overlap_plan` model attr 写入最终 plan；copy-only 输入写入具体目标 slice，refreshable 输入写入 runtime-resolved 目标并由加载期解析 allocation。当前 copy group 会按最早 consumer topo index 做轻量 deadline-aware 排序，plan 通过准入后会输出编译期 summary 日志用于观察实际排布。
+5. **输入 H2D overlap feature plan**：在静态 shape known-shape 构建路径中可按 `ge.compile.inputH2DOverlap` 生成 copy group、登记 external wait request、追加 copy stream，并通过 `_ge_input_h2d_overlap_plan` model attr 写入最终 plan；copy-only 输入写入具体目标 slice，refreshable 输入写入 runtime-resolved 目标并由加载期解析 allocation。执行期已纳入 plan 的输入必须是 host placement，非 host placement 直接失败，不做运行时 fallback。当前 copy group 会按最早 consumer topo index 做轻量 deadline-aware 排序，plan 通过准入后会输出编译期 summary 日志用于观察实际排布。
 
 ### 5.3 流分配（StreamAllocator）
 
