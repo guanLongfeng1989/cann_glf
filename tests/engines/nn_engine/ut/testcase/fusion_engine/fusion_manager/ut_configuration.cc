@@ -69,6 +69,9 @@ protected:
       config.mix_list_parser_ = std::make_shared<ModifyMixlistConfigParser>();
       config.mix_list_parser_->InitializeFromOptions(options);
     }
+    if (config.op_debug_config_parse_ == nullptr) {
+      config.op_debug_config_parse_ = std::make_shared<OpDebugConfigParser>();
+    }
   }
 
   void TearDown() {
@@ -1897,6 +1900,9 @@ TEST_F(configuration_ut, session_graph_config_params_01) {
   options.emplace(ge::MODIFY_MIXLIST, GetCodeDir() + "/tests/engines/nn_engine/config/mix_list/op_mix_list1.json");
   config.is_init_ = false;
   Status ret = config.Initialize(options);
+  if (config.op_debug_config_parse_ == nullptr) {
+    config.op_debug_config_parse_ = std::make_shared<OpDebugConfigParser>();
+  }
   ge::GetThreadLocalContext().SetGraphOption(options);
   ret = config.RefreshParameters();
   EXPECT_EQ(ret, SUCCESS);
@@ -2011,6 +2017,9 @@ TEST_F(configuration_ut, session_graph_config_params_04) {
   options.emplace(ge::MODIFY_MIXLIST, GetCodeDir() + "/tests/engines/nn_engine/config/mix_list/op_mix_list1.json");
   config.is_init_ = false;
   Status ret = config.Initialize(options);
+  if (config.op_debug_config_parse_ == nullptr) {
+    config.op_debug_config_parse_ = std::make_shared<OpDebugConfigParser>();
+  }
   ge::GetThreadLocalContext().SetGraphOption(options);
   ret = config.RefreshParameters();
   EXPECT_EQ(ret, SUCCESS);
@@ -2064,6 +2073,9 @@ TEST_F(configuration_ut, get_export_compile_stat) {
   config.is_init_ = false;
   std::map<string, string> options;
   Status ret = config.Initialize(options);
+  if (config.op_debug_config_parse_ == nullptr) {
+    config.op_debug_config_parse_ = std::make_shared<OpDebugConfigParser>();
+  }
   ge::GetThreadLocalContext().SetGraphOption(options);
   EXPECT_EQ(ret, SUCCESS);
   EXPECT_EQ(config.GetExportCompileStat(), ExportCompileStatType::AFTER_EXEC_COMPLITE);
@@ -2097,6 +2109,9 @@ TEST_F(configuration_ut, get_export_compile_stat_support_session_graph) {
   ge::GetThreadLocalContext().SetGraphOption(options);
   config.is_init_ = false;
   Status ret = config.Initialize(options);
+  if (config.op_debug_config_parse_ == nullptr) {
+    config.op_debug_config_parse_ = std::make_shared<OpDebugConfigParser>();
+  }
   EXPECT_EQ(ret, SUCCESS);
   EXPECT_EQ(config.GetExportCompileStat(), ExportCompileStatType::NONE);
 
