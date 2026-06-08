@@ -13,9 +13,12 @@
 
 #include <memory>
 
+#include <string>
+
 #include "graph/build/dag/dag_graph.h"
 #include "external/register/register_custom_pass.h"
 #include "common/ge_common/ge_types.h"
+#include "acl/acl_rt.h"
 
 namespace ge {
 class DAGAdapter {
@@ -43,6 +46,8 @@ class DAGAdapter {
       minidag::DAGGraph &dag,
       int64_t &edge_count);
   static Status FillDeviceResource(minidag::DAGGraph &dag);
+  static Status GetDeviceCoreCount(int32_t device_id, aclrtDevAttr attr,
+                                    const std::string &attr_name, int64_t &value);
 };
 }  // namespace ge
 #endif  // GE_GRAPH_BUILD_STREAM_DAG_ADAPTER_H_

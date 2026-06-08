@@ -243,31 +243,36 @@ Status DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
     return FAILED;
   }
 
-  if (aclrtGetDeviceInfo(device_id, ACL_DEV_ATTR_AICPU_CORE_NUM, &value) != ACL_SUCCESS) {
-    GELOGE(FAILED, "Failed to get AICPU core count from device %d.", device_id);
+  if (GetDeviceCoreCount(device_id, ACL_DEV_ATTR_AICPU_CORE_NUM, "AICPU", value) != SUCCESS) {
     return FAILED;
   }
   resource.aicpu_core_num = value;
 
-  if (aclrtGetDeviceInfo(device_id, ACL_DEV_ATTR_AICORE_CORE_NUM, &value) != ACL_SUCCESS) {
-    GELOGE(FAILED, "Failed to get AICore count from device %d.", device_id);
+  if (GetDeviceCoreCount(device_id, ACL_DEV_ATTR_AICORE_CORE_NUM, "AICore", value) != SUCCESS) {
     return FAILED;
   }
   resource.aicore_core_num = value;
 
-  if (aclrtGetDeviceInfo(device_id, ACL_DEV_ATTR_CUBE_CORE_NUM, &value) != ACL_SUCCESS) {
-    GELOGE(FAILED, "Failed to get Cube core count from device %d.", device_id);
+  if (GetDeviceCoreCount(device_id, ACL_DEV_ATTR_CUBE_CORE_NUM, "Cube", value) != SUCCESS) {
     return FAILED;
   }
   resource.cube_core_num = value;
 
-  if (aclrtGetDeviceInfo(device_id, ACL_DEV_ATTR_VECTOR_CORE_NUM, &value) != ACL_SUCCESS) {
-    GELOGE(FAILED, "Failed to get Vector core count from device %d.", device_id);
+  if (GetDeviceCoreCount(device_id, ACL_DEV_ATTR_VECTOR_CORE_NUM, "Vector", value) != SUCCESS) {
     return FAILED;
   }
   resource.vector_core_num = value;
 
   dag.SetDeviceResource(resource);
+  return SUCCESS;
+}
+
+Status DAGAdapter::GetDeviceCoreCount(int32_t device_id, aclrtDevAttr attr,
+                                       const std::string &attr_name, int64_t &value) {
+  if (aclrtGetDeviceInfo(device_id, attr, &value) != ACL_SUCCESS) {
+    GELOGE(FAILED, "Failed to get %s core count from device %d.", attr_name.c_str(), device_id);
+    return FAILED;
+  }
   return SUCCESS;
 }
 }  // namespace ge
