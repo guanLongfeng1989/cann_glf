@@ -92,6 +92,14 @@ TEST_F(LxFusionOptimizerUT, lx_fusion_Finalize) {
   LxFusionOptimizerPtr lx_fusion_optimizer = std::make_shared<LxFusionOptimizer>(fusion_priority_mgr, ops_kernel_info_store);
   EXPECT_EQ(lx_fusion_optimizer->Initialize(), fe::SUCCESS);
   ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test");
+  // mock lx_fusion_finalize_func_ to simulate plugin behavior
+  lx_fusion_optimizer->lx_fusion_finalize_func_ = [](ge::ComputeGraph &g) -> tune::Status {
+    bool is_failed = false;
+    if (AttrUtils::GetBool(&g, "_is_lx_fusion_finalize_failed", is_failed) && is_failed) {
+      return tune::FAILED;
+    }
+    return tune::SUCCESS;
+  };
   EXPECT_EQ(lx_fusion_optimizer->LxFusionFinalize(*graph), fe::SUCCESS);
   AttrUtils::SetBool(graph, "_is_lx_fusion_finalize_failed", true);
   EXPECT_EQ(lx_fusion_optimizer->LxFusionFinalize(*graph), fe::FAILED);
@@ -201,6 +209,12 @@ TEST_F(LxFusionOptimizerUT, l2_fusion_Func_not_init_recovery) {
 TEST_F(LxFusionOptimizerUT, l1_fusion_failed) {
   LxFusionOptimizerPtr lx_fusion_optimizer = std::make_shared<LxFusionOptimizer>(fusion_priority_mgr, ops_kernel_info_store);
   EXPECT_EQ(lx_fusion_optimizer->Initialize(), fe::SUCCESS);
+  // mock l1_fusion_optimizer_func_ to simulate plugin behavior
+  lx_fusion_optimizer->l1_fusion_optimizer_func_ = [](ge::ComputeGraph &g, AOEOption) -> tune::Status {
+    int64_t ret_val = tune::SUCCESS;
+    (void)AttrUtils::GetInt(&g, "_l1_fusion_ret", ret_val);
+    return static_cast<tune::Status>(ret_val);
+  };
   ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test");
   OpDescPtr op_desc = std::make_shared<OpDesc>("relu", "Relu");
   GeTensorDesc output_desc;
@@ -220,6 +234,12 @@ TEST_F(LxFusionOptimizerUT, l1_fusion_failed) {
 TEST_F(LxFusionOptimizerUT, l2_fusion_failed) {
   LxFusionOptimizerPtr lx_fusion_optimizer = std::make_shared<LxFusionOptimizer>(fusion_priority_mgr, ops_kernel_info_store);
   EXPECT_EQ(lx_fusion_optimizer->Initialize(), fe::SUCCESS);
+  // mock l2_fusion_optimizer_func_ to simulate plugin behavior
+  lx_fusion_optimizer->l2_fusion_optimizer_func_ = [](ge::ComputeGraph &g, AOEOption) -> tune::Status {
+    int64_t ret_val = tune::SUCCESS;
+    (void)AttrUtils::GetInt(&g, "_l2_fusion_ret", ret_val);
+    return static_cast<tune::Status>(ret_val);
+  };
   ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test");
   OpDescPtr op_desc = std::make_shared<OpDesc>("relu", "Relu");
   GeTensorDesc output_desc;
@@ -260,6 +280,17 @@ TEST_F(LxFusionOptimizerUT, lx_fusion_optimize_case_1) {
   LxFusionOptimizerPtr lx_fusion_optimizer =
       std::make_shared<LxFusionOptimizer>(fusion_priority_mgr, ops_kernel_info_store);
   EXPECT_EQ(lx_fusion_optimizer->Initialize(), fe::SUCCESS);
+  // mock plugin functions to read fusion ret from graph attrs
+  lx_fusion_optimizer->l1_fusion_optimizer_func_ = [](ge::ComputeGraph &g, AOEOption) -> tune::Status {
+    int64_t ret_val = tune::SUCCESS;
+    (void)AttrUtils::GetInt(&g, "_l1_fusion_ret", ret_val);
+    return static_cast<tune::Status>(ret_val);
+  };
+  lx_fusion_optimizer->l2_fusion_optimizer_func_ = [](ge::ComputeGraph &g, AOEOption) -> tune::Status {
+    int64_t ret_val = tune::SUCCESS;
+    (void)AttrUtils::GetInt(&g, "_l2_fusion_ret", ret_val);
+    return static_cast<tune::Status>(ret_val);
+  };
   Configuration::Instance(AI_CORE_NAME).config_param_vec_[static_cast<size_t>(CONFIG_PARAM::BufferOptimize)] =
       static_cast<int64_t>(EN_L1_OPTIMIZE);
   ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test");
@@ -292,6 +323,12 @@ TEST_F(LxFusionOptimizerUT, lx_fusion_optimize_case_2) {
   LxFusionOptimizerPtr lx_fusion_optimizer =
       std::make_shared<LxFusionOptimizer>(fusion_priority_mgr, ops_kernel_info_store);
   EXPECT_EQ(lx_fusion_optimizer->Initialize(), fe::SUCCESS);
+  // mock l1_fusion_optimizer_func_ to read fusion ret from graph attrs
+  lx_fusion_optimizer->l1_fusion_optimizer_func_ = [](ge::ComputeGraph &g, AOEOption) -> tune::Status {
+    int64_t ret_val = tune::SUCCESS;
+    (void)AttrUtils::GetInt(&g, "_l1_fusion_ret", ret_val);
+    return static_cast<tune::Status>(ret_val);
+  };
 
   Configuration::Instance(AI_CORE_NAME).config_param_vec_[static_cast<size_t>(CONFIG_PARAM::BufferOptimize)] =
       static_cast<int64_t>(EN_L1_OPTIMIZE);
@@ -323,6 +360,12 @@ TEST_F(LxFusionOptimizerUT, lx_fusion_optimize_case_3) {
   LxFusionOptimizerPtr lx_fusion_optimizer =
       std::make_shared<LxFusionOptimizer>(fusion_priority_mgr, ops_kernel_info_store);
   EXPECT_EQ(lx_fusion_optimizer->Initialize(), fe::SUCCESS);
+  // mock l2_fusion_optimizer_func_ to read fusion ret from graph attrs
+  lx_fusion_optimizer->l2_fusion_optimizer_func_ = [](ge::ComputeGraph &g, AOEOption) -> tune::Status {
+    int64_t ret_val = tune::SUCCESS;
+    (void)AttrUtils::GetInt(&g, "_l2_fusion_ret", ret_val);
+    return static_cast<tune::Status>(ret_val);
+  };
 
   Configuration::Instance(AI_CORE_NAME).config_param_vec_[static_cast<size_t>(CONFIG_PARAM::BufferOptimize)] =
       static_cast<int64_t>(EN_L2_OPTIMIZE);
@@ -403,6 +446,11 @@ TEST_F(LxFusionOptimizerUT, l1_fusion_pass_changed_case_5) {
   LxFusionOptimizerPtr lx_fusion_optimizer = std::make_shared<LxFusionOptimizer>(fusion_priority_mgr, ops_kernel_info_store);
   EXPECT_EQ(lx_fusion_optimizer->Initialize(), fe::SUCCESS);
   lx_fusion_optimizer->l2_fusion_pre_optimizer_func_ = L2FusionPreOptimizer2;
+  lx_fusion_optimizer->l2_fusion_optimizer_func_ = [](ge::ComputeGraph &g, AOEOption) -> tune::Status {
+    int64_t ret_val = tune::SUCCESS;
+    (void)AttrUtils::GetInt(&g, "_l2_fusion_ret", ret_val);
+    return static_cast<tune::Status>(ret_val);
+  };
 
   Configuration::Instance(AI_CORE_NAME).config_param_vec_[static_cast<size_t>(CONFIG_PARAM::BufferOptimize)] =
           static_cast<int64_t>(EN_L2_OPTIMIZE);
@@ -451,6 +499,11 @@ TEST_F(LxFusionOptimizerUT, l1_fusion_pass_changed_case_6) {
   LxFusionOptimizerPtr lx_fusion_optimizer = std::make_shared<LxFusionOptimizer>(fusion_priority_mgr, ops_kernel_info_store);
   EXPECT_EQ(lx_fusion_optimizer->Initialize(), fe::SUCCESS);
   lx_fusion_optimizer->l2_fusion_pre_optimizer_func_ = L2FusionPreOptimizer3;
+  lx_fusion_optimizer->l2_fusion_optimizer_func_ = [](ge::ComputeGraph &g, AOEOption) -> tune::Status {
+    int64_t ret_val = tune::SUCCESS;
+    (void)AttrUtils::GetInt(&g, "_l2_fusion_ret", ret_val);
+    return static_cast<tune::Status>(ret_val);
+  };
 
   Configuration::Instance(AI_CORE_NAME).config_param_vec_[static_cast<size_t>(CONFIG_PARAM::BufferOptimize)] =
           static_cast<int64_t>(EN_L2_OPTIMIZE);
