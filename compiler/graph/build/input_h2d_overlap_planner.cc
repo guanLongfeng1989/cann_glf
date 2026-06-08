@@ -335,10 +335,10 @@ Status BuildPendingPlanIfEnabled(
         candidate_plan, feature_map_allocation_base_id, sub_mem_offsets, copy_infos),
         "[Build][InputH2DOverlapCopyInfos] failed.");
   }
-  InputH2DOverlapAdmittedPlan admitted_plan;
-  GE_ASSERT_SUCCESS(SelectInputs(candidate_plan, copy_infos, admitted_plan),
+  InputH2DOverlapCopyGroupPlan group_plan;
+  GE_ASSERT_SUCCESS(SelectInputs(candidate_plan, copy_infos, group_plan),
                     "[Select][InputH2DOverlapInputs] failed.");
-  if (admitted_plan.empty()) {
+  if (group_plan.empty()) {
     GELOGI("[InputH2DOverlap] compiler feature gate is enabled in %s mode for graph:%s. "
            "Built candidates, input_count:%zu, wait_point_count:%zu, but no input is admitted. "
            "Keep original input copy path.",
@@ -346,8 +346,6 @@ Status BuildPendingPlanIfEnabled(
            candidate_plan.inputs.size(), candidate_plan.WaitPointCount());
     return SUCCESS;
   }
-  InputH2DOverlapCopyGroupPlan group_plan;
-  GE_ASSERT_SUCCESS(GroupCopies(admitted_plan, group_plan), "[Group][InputH2DOverlapCopies] failed.");
   if (!IsInputH2DOverlapPlanAdmittedByPolicy(selected_option, group_plan, compute_graph->GetName())) {
     return SUCCESS;
   }
@@ -443,16 +441,13 @@ Status InputH2DOverlapPlanner::SaveToModel(const StreamAllocator &stream_allocat
     return SUCCESS;
   }
 
-  InputH2DOverlapResolvedWaitPlan resolved_wait_plan;
-  GE_ASSERT_SUCCESS(input_h2d_overlap::ResolveWaits(plan_, stream_allocator, resolved_wait_plan),
-                    "[Resolve][InputH2DOverlapWaits] failed.");
   domi::ModelTaskDef model_task_def;
   GE_ASSERT_SUCCESS(LoadModelTaskDefFromModel(model, model_task_def), "[Load][InputH2DOverlapModelTaskDef] failed.");
   GE_ASSERT_SUCCESS(SetInputH2DOverlapModelTaskResourceCounts(stream_num, event_num, model_task_def),
                     "[Set][InputH2DOverlapModelTaskResourceCounts] failed.");
 
   InputH2DOverlapFinalPlan final_plan;
-  GE_ASSERT_SUCCESS(input_h2d_overlap::BuildFinalPlan(plan_, resolved_wait_plan, plan_.copy_stream_id,
+  GE_ASSERT_SUCCESS(input_h2d_overlap::BuildFinalPlan(plan_, stream_allocator, plan_.copy_stream_id,
                                                       model_task_def, final_plan),
                     "[Build][InputH2DOverlapFinalPlan] failed.");
   NamedAttrs plan_attr;
