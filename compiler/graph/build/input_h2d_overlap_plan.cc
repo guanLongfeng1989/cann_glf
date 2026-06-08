@@ -628,13 +628,8 @@ Status AddCopyStream(InputH2DOverlapPendingPlan &pending_plan, int64_t &stream_n
   return SUCCESS;
 }
 
-Status RegisterWaits(
-    const InputH2DOverlapPendingPlan &pending_plan, StreamAllocator &stream_allocator,
-    InputH2DOverlapWaitRequestRange &registry) {
-  registry = InputH2DOverlapWaitRequestRange();
+Status RegisterWaits(const InputH2DOverlapPendingPlan &pending_plan, StreamAllocator &stream_allocator) {
   GE_ASSERT_TRUE(pending_plan.empty() || (!pending_plan.wait_requests.empty()), "pending plan has no wait request.");
-  registry.begin_index = stream_allocator.GetStandaloneWaitEvents().size();
-  registry.count = pending_plan.wait_requests.size();
   for (const auto &wait_request : pending_plan.wait_requests) {
     GE_CHECK_NOTNULL(wait_request.consumer_node);
     GE_CHK_STATUS_RET(stream_allocator.AddExternalWaitRequest(wait_request.consumer_node),
@@ -642,29 +637,24 @@ Status RegisterWaits(
                       wait_request.copy_group_index, wait_request.input_index,
                       wait_request.consumer_node_name.c_str());
   }
-  const auto registered_count = stream_allocator.GetStandaloneWaitEvents().size() - registry.begin_index;
-  GE_ASSERT_TRUE(registered_count == registry.count,
-                 "registered wait request count:%zu does not match expected:%zu.", registered_count, registry.count);
+  GE_ASSERT_TRUE(stream_allocator.GetStandaloneWaitEvents().size() == pending_plan.wait_requests.size(),
+                 "registered wait request count:%zu does not match expected:%zu.",
+                 stream_allocator.GetStandaloneWaitEvents().size(), pending_plan.wait_requests.size());
   return SUCCESS;
 }
 
 Status ResolveWaits(const InputH2DOverlapPendingPlan &pending_plan,
-                    const InputH2DOverlapWaitRequestRange &registry,
                     const StreamAllocator &stream_allocator,
                     InputH2DOverlapResolvedWaitPlan &resolved_wait_plan) {
   resolved_wait_plan = InputH2DOverlapResolvedWaitPlan();
-  GE_ASSERT_TRUE(registry.count == pending_plan.wait_requests.size(),
-                 "registered wait count:%zu does not match pending count:%zu.",
-                 registry.count, pending_plan.wait_requests.size());
   const auto &wait_events = stream_allocator.GetStandaloneWaitEvents();
-  GE_ASSERT_TRUE((registry.begin_index <= wait_events.size()) &&
-                 (registry.count <= (wait_events.size() - registry.begin_index)),
-                 "wait range [%zu, %zu) exceeds registered wait event count:%zu.",
-                 registry.begin_index, registry.begin_index + registry.count, wait_events.size());
+  GE_ASSERT_TRUE(wait_events.size() == pending_plan.wait_requests.size(),
+                 "registered wait count:%zu does not match pending count:%zu.",
+                 wait_events.size(), pending_plan.wait_requests.size());
 
-  for (size_t i = 0U; i < registry.count; ++i) {
+  for (size_t i = 0U; i < pending_plan.wait_requests.size(); ++i) {
     const auto &wait_request = pending_plan.wait_requests[i];
-    const auto &wait_event = wait_events[registry.begin_index + i];
+    const auto &wait_event = wait_events[i];
     GE_CHECK_NOTNULL(wait_request.consumer_node);
     GE_CHECK_NOTNULL(wait_event.consumer_node);
     GE_ASSERT_TRUE(wait_event.consumer_node == wait_request.consumer_node,

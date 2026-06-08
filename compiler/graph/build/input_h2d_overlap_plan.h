@@ -158,11 +158,6 @@ struct InputH2DOverlapPendingPlan {
   }
 };
 
-struct InputH2DOverlapWaitRequestRange {
-  size_t begin_index = 0U;
-  size_t count = 0U;
-};
-
 struct InputH2DOverlapResolvedWaitRequest {
   uint32_t copy_group_index = 0U;
   uint32_t input_index = 0U;
@@ -215,10 +210,8 @@ Status SelectInputs(const InputH2DOverlapCandidatePlan &plan,
 Status GroupCopies(const InputH2DOverlapAdmittedPlan &admitted_plan, InputH2DOverlapCopyGroupPlan &group_plan);
 Status BuildPendingPlan(const InputH2DOverlapCopyGroupPlan &group_plan, InputH2DOverlapPendingPlan &pending_plan);
 Status AddCopyStream(InputH2DOverlapPendingPlan &pending_plan, int64_t &stream_num);
-Status RegisterWaits(const InputH2DOverlapPendingPlan &pending_plan, StreamAllocator &stream_allocator,
-                     InputH2DOverlapWaitRequestRange &wait_range);
+Status RegisterWaits(const InputH2DOverlapPendingPlan &pending_plan, StreamAllocator &stream_allocator);
 Status ResolveWaits(const InputH2DOverlapPendingPlan &pending_plan,
-                    const InputH2DOverlapWaitRequestRange &wait_range,
                     const StreamAllocator &stream_allocator,
                     InputH2DOverlapResolvedWaitPlan &resolved_wait_plan);
 Status BuildFinalPlan(const InputH2DOverlapPendingPlan &pending_plan,

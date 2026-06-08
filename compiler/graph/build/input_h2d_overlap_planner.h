@@ -33,7 +33,6 @@ class InputH2DOverlapPlanner {
 
  private:
   input_h2d_overlap::InputH2DOverlapPendingPlan plan_;
-  input_h2d_overlap::InputH2DOverlapWaitRequestRange wait_range_;
 };
 }  // namespace ge
 
