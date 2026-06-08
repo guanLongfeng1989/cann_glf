@@ -412,7 +412,6 @@ Status InputH2DOverlapPlanner::Prepare(const ComputeGraphPtr &compute_graph,
                                         const std::vector<std::vector<int64_t>> &sub_mem_offsets,
                                         StreamAllocator &stream_allocator) {
   plan_ = InputH2DOverlapPendingPlan();
-  wait_range_ = InputH2DOverlapWaitRequestRange();
 
   InputH2DOverlapOption selected_option = InputH2DOverlapOption::kDisabled;
   InputH2DOverlapPendingPlan pending_plan;
@@ -423,11 +422,9 @@ Status InputH2DOverlapPlanner::Prepare(const ComputeGraphPtr &compute_graph,
     return SUCCESS;
   }
 
-  InputH2DOverlapWaitRequestRange wait_range;
-  GE_ASSERT_SUCCESS(input_h2d_overlap::RegisterWaits(pending_plan, stream_allocator, wait_range),
+  GE_ASSERT_SUCCESS(input_h2d_overlap::RegisterWaits(pending_plan, stream_allocator),
                     "[Register][InputH2DOverlapWaits] failed.");
   plan_ = std::move(pending_plan);
-  wait_range_ = wait_range;
   return SUCCESS;
 }
 
@@ -447,7 +444,7 @@ Status InputH2DOverlapPlanner::SaveToModel(const StreamAllocator &stream_allocat
   }
 
   InputH2DOverlapResolvedWaitPlan resolved_wait_plan;
-  GE_ASSERT_SUCCESS(input_h2d_overlap::ResolveWaits(plan_, wait_range_, stream_allocator, resolved_wait_plan),
+  GE_ASSERT_SUCCESS(input_h2d_overlap::ResolveWaits(plan_, stream_allocator, resolved_wait_plan),
                     "[Resolve][InputH2DOverlapWaits] failed.");
   domi::ModelTaskDef model_task_def;
   GE_ASSERT_SUCCESS(LoadModelTaskDefFromModel(model, model_task_def), "[Load][InputH2DOverlapModelTaskDef] failed.");
