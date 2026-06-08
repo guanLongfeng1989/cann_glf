@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -19,7 +19,7 @@
 #include "ge_graph_dsl/assert/graph_assert.h"
 #include "graph/attr_value.h"
 #include "api/gelib/gelib.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "common/sgt_slice_type.h"
 #include "omg/ge_init.h"
 #include "stub/gert_runtime_stub.h"

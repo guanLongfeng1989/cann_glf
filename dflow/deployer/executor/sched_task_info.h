@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -12,7 +12,7 @@
 #define AIR_RUNTIME_DEPLOY_EXECUTOR_SCHED_TASK_INFO_H
 
 #include <cstdint>
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "framework/common/ge_types.h"
 #include "framework/common/runtime_tensor_desc.h"
 #include "acl/acl.h"

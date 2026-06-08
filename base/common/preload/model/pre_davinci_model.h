@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -13,7 +13,7 @@
 #include "common/preload/model/pre_model_types.h"
 #include "common/preload/model/pre_model_utils.h"
 #include "framework/common/util.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "proto/task.pb.h"
 #include "common/model/ge_model.h"
 

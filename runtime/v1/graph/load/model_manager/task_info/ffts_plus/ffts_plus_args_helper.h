@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -15,7 +15,7 @@
 #include <vector>
 
 #include "graph/args_format_desc.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "runtime/rt.h"
 #include "runtime/rt_ffts_plus.h"

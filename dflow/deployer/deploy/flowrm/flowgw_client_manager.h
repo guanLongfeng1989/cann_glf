@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 #include <mutex>
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "ge/ge_api_error_codes.h"
 #include "queue_schedule/dgw_client.h"
 #include "queue_schedule/qs_client.h"
