@@ -16,11 +16,6 @@
 namespace ge {
 class InputH2DOverlapBuildState {
  public:
-  void ClearPlanAndRegistry() {
-    pre_serialize_plan = InputH2DOverlapPreSerializePlanDraft();
-    wait_registry = InputH2DOverlapWaitRequestRegistryDraft();
-  }
-
   InputH2DOverlapPreSerializePlanDraft pre_serialize_plan;
   InputH2DOverlapWaitRequestRegistryDraft wait_registry;
   bool force_finalize_required = false;

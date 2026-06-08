@@ -108,8 +108,6 @@ class ModelBuilder {
 
   Status AppendInputH2DOverlapCopyStream();
 
-  void RollbackInputH2DOverlapAppendedCopyStream();
-
   bool IsInputH2DOverlapPlanEmpty() const;
 
   bool IsInputH2DOverlapForceFinalizeRequired() const;

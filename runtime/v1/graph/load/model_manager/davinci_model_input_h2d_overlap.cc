@@ -23,7 +23,6 @@
 namespace ge {
 namespace {
 constexpr uint32_t kPlaceHostData = static_cast<uint32_t>(Placement::kPlacementHost);
-constexpr uint32_t kPlaceDeviceData = static_cast<uint32_t>(Placement::kPlacementDevice);
 constexpr uint32_t kInputH2DOverlapPlanVersion = 1U;
 constexpr uint32_t kInputH2DOverlapPlanMagic = 0x44324849U;  // "IH2D" in little-endian bytes.
 constexpr uint32_t kInvalidInputH2DOverlapAllocationId = 0xFFFFFFFFU;
@@ -208,13 +207,9 @@ Status LaunchPlannedInputH2DWithGetter(InputH2DOverlapRuntimeState &state, const
       GE_CHK_STATUS_RET(get_input_buffer(item.input_index, data, buffer_length, buffer_placement),
                         "[Get][InputH2DOverlapBuffer] failed, input_index:%u, model_id:%u.",
                         item.input_index, model_id);
-      const bool is_host_input = (buffer_placement == kPlaceHostData);
-      const bool is_device_input = (buffer_placement == kPlaceDeviceData);
-      const bool is_refreshable_device_input =
-          is_device_input && (item.destination_kind == InputH2DOverlapDestinationKind::kRefreshable);
-      if ((data == nullptr) || (buffer_length == 0U) || ((!is_host_input) && (!is_refreshable_device_input))) {
+      if ((data == nullptr) || (buffer_length == 0U) || (buffer_placement != kPlaceHostData)) {
         GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] invalid user input, input:%u, data:%p, length:%" PRIu64
-               ", placement:%u, model_id:%u.",
+               ", placement:%u. Planned input H2D overlap only supports host placement, model_id:%u.",
                item.input_index, data, buffer_length, buffer_placement, model_id);
         return PARAM_INVALID;
       }
@@ -230,11 +225,9 @@ Status LaunchPlannedInputH2DWithGetter(InputH2DOverlapRuntimeState &state, const
       GE_CHK_STATUS_RET(get_input_buffer(item.input_index, data, buffer_length, buffer_placement),
                         "[Get][InputH2DOverlapBuffer] failed, input_index:%u, model_id:%u.",
                         item.input_index, model_id);
-      if (buffer_placement != kPlaceHostData) {
-        GELOGD("[InputH2DOverlap] skip H2D for refreshable device input:%u, model_id:%u.",
-               item.input_index, model_id);
-        continue;
-      }
+      GE_ASSERT_TRUE(buffer_placement == kPlaceHostData,
+                     "planned input placement changed after precheck, input:%u, placement:%u, model_id:%u",
+                     item.input_index, buffer_placement, model_id);
       GE_ASSERT_TRUE(item.allocation_id < logical_mem_allocation_count,
                      "invalid allocation id:%u, allocation size:%zu, model_id:%u",
                      item.allocation_id, logical_mem_allocation_count, model_id);
@@ -321,8 +314,8 @@ Status DavinciModel::InitInputH2DOverlapPlan(const domi::ModelTaskDef &model_tas
       uint32_t allocation_id = input_def.allocation_id;
       uint64_t allocation_offset = input_def.allocation_offset;
       const uint64_t input_size = input_def.size;
-      InputH2DOverlapDestinationKind destination_kind = InputH2DOverlapDestinationKind::kCopyOnly;
       const auto copy_info_iter = input_indexes_to_copy_info_.find(input_index);
+      const bool has_fixed_copy_only_slice = (allocation_id != kInvalidInputH2DOverlapAllocationId);
       if (allocation_id == kInvalidInputH2DOverlapAllocationId) {
         if (allocation_offset != 0U) {
           GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] invalid runtime-resolved input offset, input:%u, "
@@ -333,7 +326,6 @@ Status DavinciModel::InitInputH2DOverlapPlan(const domi::ModelTaskDef &model_tas
             (input_index_to_allocation_ids_[static_cast<size_t>(input_index)] != UINT32_MAX)) {
           allocation_id = input_index_to_allocation_ids_[static_cast<size_t>(input_index)];
           allocation_offset = 0U;
-          destination_kind = InputH2DOverlapDestinationKind::kRefreshable;
         } else if (copy_info_iter != input_indexes_to_copy_info_.cend()) {
           allocation_id = copy_info_iter->second.id;
           allocation_offset = copy_info_iter->second.offset;
@@ -363,16 +355,10 @@ Status DavinciModel::InitInputH2DOverlapPlan(const domi::ModelTaskDef &model_tas
         return PARAM_INVALID;
       }
 
-      if ((destination_kind == InputH2DOverlapDestinationKind::kCopyOnly) &&
-          (copy_info_iter == input_indexes_to_copy_info_.cend())) {
-        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] copy-only input index:%u has no copy info, model_id:%u.",
-               input_index, model_id_);
-        return PARAM_INVALID;
-      }
       const auto copy_info_matches = (copy_info_iter == input_indexes_to_copy_info_.cend()) ||
           ((copy_info_iter->second.id == allocation_id) && (copy_info_iter->second.offset == allocation_offset) &&
            (copy_info_iter->second.data_size == input_size));
-      if ((destination_kind == InputH2DOverlapDestinationKind::kCopyOnly) && (!copy_info_matches)) {
+      if (has_fixed_copy_only_slice && (!copy_info_matches)) {
         const auto &copy_info = copy_info_iter->second;
         GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] input slice does not match copy-only info, input:%u, "
                "plan:[%u, %" PRIu64 ", %" PRIu64 "], copy_info:[%u, %" PRIu64 ", %" PRIu64 "], model_id:%u.",
@@ -381,7 +367,7 @@ Status DavinciModel::InitInputH2DOverlapPlan(const domi::ModelTaskDef &model_tas
         return PARAM_INVALID;
       }
 
-      group.inputs.push_back({input_index, allocation_id, allocation_offset, input_size, destination_kind});
+      group.inputs.push_back({input_index, allocation_id, allocation_offset, input_size});
     }
 
     for (const auto &wait_def : group_def.wait_points) {
