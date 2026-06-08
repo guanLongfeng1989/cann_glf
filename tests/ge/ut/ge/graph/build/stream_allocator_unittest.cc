@@ -723,8 +723,7 @@ TEST_F(UtestStreamAllocator, ResolveWaits_success) {
   Graph2SubGraphInfoList subgraphs;
   StreamAllocator allocator(graph, subgraphs);
   allocator.stream_num_ = 1;
-  InputH2DOverlapWaitRequestRange registry;
-  ASSERT_EQ(RegisterWaits(pending_plan, allocator, registry), SUCCESS);
+  ASSERT_EQ(RegisterWaits(pending_plan, allocator), SUCCESS);
 
   int64_t stream_num = 0;
   int64_t event_num = 0;
@@ -732,7 +731,7 @@ TEST_F(UtestStreamAllocator, ResolveWaits_success) {
   ASSERT_EQ(allocator.InsertSyncNodesByLogicStream(stream_num, event_num, notify_num), SUCCESS);
 
   InputH2DOverlapResolvedWaitPlan resolved_wait_plan;
-  ASSERT_EQ(ResolveWaits(pending_plan, registry, allocator, resolved_wait_plan), SUCCESS);
+  ASSERT_EQ(ResolveWaits(pending_plan, allocator, resolved_wait_plan), SUCCESS);
   ASSERT_EQ(resolved_wait_plan.wait_requests.size(), 1U);
   EXPECT_EQ(resolved_wait_plan.wait_requests[0].copy_group_index, 0U);
   EXPECT_EQ(resolved_wait_plan.wait_requests[0].input_index, 0U);

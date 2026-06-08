@@ -1470,7 +1470,7 @@ TEST_F(UtestModelBuilderTest, SaveInputH2DOverlapPlan_ForceMissingWaitTaskFails)
   EXPECT_NE(builder.SaveInputH2DOverlapPlan(model), SUCCESS);
 }
 
-TEST_F(UtestModelBuilderTest, RegisterWaits_RecordsRegistryRange) {
+TEST_F(UtestModelBuilderTest, RegisterWaits_RecordsStandaloneWaitEvents) {
   auto graph = std::make_shared<ComputeGraph>("input_h2d_pending_register");
   auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
   auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 128);
@@ -1495,20 +1495,14 @@ TEST_F(UtestModelBuilderTest, RegisterWaits_RecordsRegistryRange) {
 
   Graph2SubGraphInfoList subgraphs;
   StreamAllocator allocator(graph, subgraphs);
-  ASSERT_EQ(allocator.AddExternalWaitRequest(add), SUCCESS);
-  InputH2DOverlapWaitRequestRange registry;
-  ASSERT_EQ(RegisterWaits(pending_plan, allocator, registry), SUCCESS);
-  EXPECT_EQ(registry.begin_index, 1U);
-  EXPECT_EQ(registry.count, 1U);
+  ASSERT_EQ(RegisterWaits(pending_plan, allocator), SUCCESS);
 
   const auto &wait_events = allocator.GetStandaloneWaitEvents();
-  ASSERT_EQ(wait_events.size(), 2U);
-  for (size_t i = registry.begin_index; i < registry.begin_index + registry.count; ++i) {
-    ASSERT_NE(wait_events[i].consumer_node, nullptr);
-    EXPECT_EQ(wait_events[i].consumer_node->GetName(), "add");
-    EXPECT_EQ(wait_events[i].event_id, UINT32_MAX);
-    EXPECT_FALSE(wait_events[i].generated);
-  }
+  ASSERT_EQ(wait_events.size(), 1U);
+  ASSERT_NE(wait_events[0].consumer_node, nullptr);
+  EXPECT_EQ(wait_events[0].consumer_node->GetName(), "add");
+  EXPECT_EQ(wait_events[0].event_id, UINT32_MAX);
+  EXPECT_FALSE(wait_events[0].generated);
   EXPECT_EQ(graph->FindNode("input_h2d_pending_register_Recv_0"), nullptr);
 }
 
@@ -1524,8 +1518,7 @@ TEST_F(UtestModelBuilderTest, RegisterWaits_RejectPlanWithoutWaitRequest) {
   Graph2SubGraphInfoList subgraphs;
   auto graph = std::make_shared<ComputeGraph>("input_h2d_pending_no_wait");
   StreamAllocator allocator(graph, subgraphs);
-  InputH2DOverlapWaitRequestRange registry;
-  EXPECT_NE(RegisterWaits(pending_plan, allocator, registry), SUCCESS);
+  EXPECT_NE(RegisterWaits(pending_plan, allocator), SUCCESS);
 }
 
 TEST_F(UtestModelBuilderTest, RegisterWaits_RejectNullConsumerNode) {
@@ -1535,8 +1528,7 @@ TEST_F(UtestModelBuilderTest, RegisterWaits_RejectNullConsumerNode) {
   Graph2SubGraphInfoList subgraphs;
   auto graph = std::make_shared<ComputeGraph>("input_h2d_pending_null_consumer");
   StreamAllocator allocator(graph, subgraphs);
-  InputH2DOverlapWaitRequestRange registry;
-  EXPECT_NE(RegisterWaits(pending_plan, allocator, registry), SUCCESS);
+  EXPECT_NE(RegisterWaits(pending_plan, allocator), SUCCESS);
 }
 
 TEST_F(UtestModelBuilderTest, ResolveWaits_RejectUnassignedEvent) {
@@ -1555,31 +1547,10 @@ TEST_F(UtestModelBuilderTest, ResolveWaits_RejectUnassignedEvent) {
 
   Graph2SubGraphInfoList subgraphs;
   StreamAllocator allocator(graph, subgraphs);
-  InputH2DOverlapWaitRequestRange registry;
-  ASSERT_EQ(RegisterWaits(pending_plan, allocator, registry), SUCCESS);
+  ASSERT_EQ(RegisterWaits(pending_plan, allocator), SUCCESS);
 
   InputH2DOverlapResolvedWaitPlan resolved_wait_plan;
-  EXPECT_NE(ResolveWaits(pending_plan, registry, allocator, resolved_wait_plan), SUCCESS);
-  EXPECT_TRUE(resolved_wait_plan.empty());
-}
-
-TEST_F(UtestModelBuilderTest, ResolveWaits_RejectMismatchedRegistry) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_resolve_bad_registry");
-  auto relu = AddInputH2DOverlapOpNode(graph, "relu", "Relu", 1U, 1U, 0, 64);
-
-  InputH2DOverlapPendingPlan pending_plan;
-  InputH2DOverlapWaitRequest wait_request;
-  wait_request.consumer_node_name = "relu";
-  wait_request.consumer_node = relu;
-  pending_plan.wait_requests.emplace_back(wait_request);
-
-  Graph2SubGraphInfoList subgraphs;
-  StreamAllocator allocator(graph, subgraphs);
-  InputH2DOverlapWaitRequestRange registry;
-  registry.count = 2U;
-
-  InputH2DOverlapResolvedWaitPlan resolved_wait_plan;
-  EXPECT_NE(ResolveWaits(pending_plan, registry, allocator, resolved_wait_plan), SUCCESS);
+  EXPECT_NE(ResolveWaits(pending_plan, allocator, resolved_wait_plan), SUCCESS);
   EXPECT_TRUE(resolved_wait_plan.empty());
 }
 
