@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -21,7 +21,7 @@
 #include "common/model/ge_model.h"
 #include "graph_metadef/common/plugin/plugin_manager.h"
 #include "common/screen_printer.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "register/register_types.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/ge_inner_error_codes.h"

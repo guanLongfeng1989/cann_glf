@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -10,7 +10,7 @@
 
 #include "stream_info.h"
 #include <sstream>
-#include "external/ge/ge_api_types.h"
+#include "external/ge_common/ge_common_api_types.h"
 #include "graph_metadef/graph/debug/ge_attr_define.h"
 #include "graph/compute_graph.h"
 #include "common/framework_types_internal.h"

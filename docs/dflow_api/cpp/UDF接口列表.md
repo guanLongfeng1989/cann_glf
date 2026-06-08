@@ -13,7 +13,7 @@ $\{INSTALL\_DIR\}请替换为CANN软件安装后文件存储路径。若安装�
 | 接口分类 | 头文件路径 | 简介 |
 | --- | --- | --- |
 | AttrValue类 | attr_value.h | 用于获取用户设置的属性值。 |
-| AscendString类 | ascend_string.h | 对String类型的封装。 |
+| AscendString类 | flow_func_ascend_string.h | 对String类型的封装。 |
 | MetaContext类 | meta_context.h | 用于UDF上下文信息相关处理，如申请tensor和获取设置的属性等操作。 |
 | FlowMsg类 | flow_msg.h | 用于处理flow func输入输出的相关操作。 |
 | Tensor类 | flow_msg.h | 用于执行Tensor的相关操作。 |
