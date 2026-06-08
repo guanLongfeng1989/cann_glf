@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -39,7 +39,7 @@
 #include "./ge_local_context.h"
 
 #include "graph_optimizer/heavy_format_propagation/heavy_format_propagation.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "common/lxfusion_json_util.h"
 #include "adapter/common/op_store_adapter_manager.h"
 
@@ -49,7 +49,7 @@
 #include "common/configuration.h"
 #include <vector>
 #include "common/fe_inner_attr_define.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/tuning_utils.h"
 #include "graph/node.h"

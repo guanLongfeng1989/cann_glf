@@ -1,4 +1,4 @@
-#include <gtest/gtest.h>
+﻿#include <gtest/gtest.h>
 
 #define protected public
 #define private public
@@ -6,7 +6,7 @@
 #include "graph/compute_graph.h"
 #include "graph/ge_context.h"
 #include "graph/debug/ge_attr_define.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 
 #include "common/util.h"
 #include "graph_optimizer/rts_graph_optimizer.h"

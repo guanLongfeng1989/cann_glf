@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -13,7 +13,7 @@
 #include "macro_utils/dt_public_scope.h"
 #include "common/dump/dump_properties.h"
 #include "ge_local_context.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "common/debug/log.h"
 #include "common/ge_inner_error_codes.h"
 #include "macro_utils/dt_public_unscope.h"

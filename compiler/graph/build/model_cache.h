@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -12,7 +12,7 @@
 #define GE_GRAPH_BUILD_MODEL_CACHE_H_
 
 #include <mutex>
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "common/model/ge_root_model.h"
 #include "nlohmann/json.hpp"
 #include "graph/manager/graph_var_manager.h"

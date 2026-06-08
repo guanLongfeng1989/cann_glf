@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -12,7 +12,7 @@
 #define AIR_RUNTIME_LLM_ENGINE_COMMON_LINK_MANAGER_H_
 
 #include <vector>
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "common/llm_inner_types.h"
 
 namespace llm {
