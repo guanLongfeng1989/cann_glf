@@ -20,6 +20,23 @@ namespace {
 constexpr size_t kOutputIndex = 0UL;
 constexpr size_t kMaxSupportDim = 8UL;
 
+std::string ExpressionsToConcreteStr(const std::vector<Expression> &exprs) {
+  std::string result = "[";
+  for (size_t i = 0UL; i < exprs.size(); i++) {
+    if (i > 0UL) {
+      result += ", ";
+    }
+    int64_t val = 0L;
+    if (exprs[i].GetConstValue(val)) {
+      result += std::to_string(val);
+    } else {
+      result += exprs[i].Str().get();
+    }
+  }
+  result += "]";
+  return result;
+}
+
 graphStatus GetInputSymbolsValue(const gert::InferSymbolComputeContext *context,
                                  std::vector<std::vector<Expression>> &input_symbols_value) {
   for (size_t i = 0UL; i < context->GetComputeNodeInputNum(); i++) {
@@ -92,6 +109,7 @@ static graphStatus PackSymbolicKernelCompute(gert::InferSymbolComputeContext *co
            context->GetNodeName(), context->GetNodeType());
     return UNSUPPORTED;
   }
+  GELOGI("[cccyt]Pack input dims: %s", SymbolicInferUtil::VectorToStr(input_dims).c_str());
   // 获取轴属性
   int64_t axis_dim = 0L;
   auto attrs = context->GetAttrs();
@@ -112,6 +130,11 @@ static graphStatus PackSymbolicKernelCompute(gert::InferSymbolComputeContext *co
            context->GetNodeName(), context->GetNodeType());
     return UNSUPPORTED;
   }
+  GELOGI("[cccyt]Pack input count: %zu, each input value count: %zu",
+         input_symbols_value.size(), input_symbols_value.empty() ? 0UL : input_symbols_value[0].size());
+  for (size_t i = 0UL; i < input_symbols_value.size(); i++) {
+    GELOGI("[cccyt]Pack input[%zu] concrete values: %s", i, ExpressionsToConcreteStr(input_symbols_value[i]).c_str());
+  }
 
   // 计算输出的symbolsValue
   auto output_symbol_tensor = context->GetOutputSymbolTensor(kOutputIndex);
@@ -119,6 +142,7 @@ static graphStatus PackSymbolicKernelCompute(gert::InferSymbolComputeContext *co
   auto output_symbols_value = output_symbol_tensor->MutableSymbolicValue();
   GE_ASSERT_NOTNULL(output_symbols_value);
   GE_ASSERT_SUCCESS(PackInputSymbolsValue(input_symbols_value, input_dims, axis_dim, *output_symbols_value));
+  GELOGI("[cccyt]Pack output concrete values: %s", ExpressionsToConcreteStr(*output_symbols_value).c_str());
 
   // 计算输出shape的symbols
   std::vector<Expression> output_symbols_shape;

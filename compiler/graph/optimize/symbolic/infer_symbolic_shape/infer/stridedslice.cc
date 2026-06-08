@@ -57,6 +57,23 @@ struct StrdedSliceIndexInputs {
   std::vector<bool> is_new_axis;
 };
 
+std::string ExpressionsToConcreteStr(const std::vector<Expression> &exprs) {
+  std::string result = "[";
+  for (size_t i = 0UL; i < exprs.size(); i++) {
+    if (i > 0UL) {
+      result += ", ";
+    }
+    int64_t val = 0L;
+    if (exprs[i].GetConstValue(val)) {
+      result += std::to_string(val);
+    } else {
+      result += exprs[i].Str().get();
+    }
+  }
+  result += "]";
+  return result;
+}
+
 // 如果begin和end是负数的时候，需要调整为正数
 Status NormalizeInput(std::vector<Expression> &input_indexes, const std::vector<Expression> &input_dims) {
   GE_ASSERT_TRUE(input_indexes.size() <= input_dims.size(),
@@ -557,6 +574,10 @@ graphStatus InferShape4StridedSlice(gert::InferSymbolShapeContext *context) {
   } else {
     retinput = GetStridedSliceIndexInput(context, index_input, kStridesInputIndex);
     retattr = GetStridedSliceMaskAttr(context, strided_slice_attr);
+    GELOGI("[cccyt]StridedSlice start: %s, end: %s, strides: %s",
+           ExpressionsToConcreteStr(index_input.start_indexes).c_str(),
+           ExpressionsToConcreteStr(index_input.end_indexes).c_str(),
+           ExpressionsToConcreteStr(index_input.strides_indexes).c_str());
   }
   if (retattr != SUCCESS || retinput != SUCCESS) {
     const auto ret = (retattr != SUCCESS) ? retattr : retinput;
@@ -568,6 +589,7 @@ graphStatus InferShape4StridedSlice(gert::InferSymbolShapeContext *context) {
   for (const auto &s : x_shape->GetDims()) {
     input_x_dims.push_back(s);
   }
+  GELOGI("[cccyt]StridedSlice input x dims: %s", ExpressionsToConcreteStr(input_x_dims).c_str());
   HandleMaskConflict(strided_slice_attr);
   const std::pair<int64_t, int64_t> ellipsis_mask_range =
       GetEllipsisMaskRange(strided_slice_attr, static_cast<int64_t>(index_input.start_indexes.size()),
@@ -582,6 +604,7 @@ graphStatus InferShape4StridedSlice(gert::InferSymbolShapeContext *context) {
   std::vector<Expression> output_symbols_shape;
   GE_ASSERT_SUCCESS(
       CalcOutputShape(strided_slice_attr.shrink_axis_mask, ellipsis_mask_range, index_input, output_symbols_shape));
+  GELOGI("[cccyt]StridedSlice output shape: %s", ExpressionsToConcreteStr(output_symbols_shape).c_str());
   shape_output->MutableDims() = output_symbols_shape;
   return SUCCESS;
 }
