@@ -111,8 +111,21 @@ ge::Status AutoTuningHcomGraphOptimizer::Initialize(const std::map<std::string, 
               ge::INTERNAL_ERROR);
   std::ofstream fileStream(gradientInfosFile.c_str(), std::ios::out | std::ios::binary);
   if (fileStream.is_open()) {
-    fileStream << "No" << "," << "gradient_size(byte)" << "," << "data_type" << "," << "graph_id" << "," << "group_name"
-               << "," << "gradient_node_name" << "," << "trace_node_name" << "," << "allreduce_node_name" << std::endl;
+    fileStream << "No"
+               << ","
+               << "gradient_size(byte)"
+               << ","
+               << "data_type"
+               << ","
+               << "graph_id"
+               << ","
+               << "group_name"
+               << ","
+               << "gradient_node_name"
+               << ","
+               << "trace_node_name"
+               << ","
+               << "allreduce_node_name" << std::endl;
     fileStream.close();
     HCCL_INFO("gradient info file name: %s", gradientInfosFile.c_str());
   } else {
@@ -150,15 +163,16 @@ HcclResult AutoTuningHcomGraphOptimizer::CheckSupportedOP(const std::string &sCo
   return (it != AUTO_TUNING_HCOM_SUPPORTED_OP_TYPE.end()) ? HCCL_SUCCESS : HCCL_E_PARA;
 }
 
-HcclResult AutoTuningHcomGraphOptimizer::CalcHCCLOutputMemSize(const std::string &sCollectiveType, int64_t &memSize, const ge::GeTensorDesc &desc_temp) {
+HcclResult AutoTuningHcomGraphOptimizer::CalcHCCLOutputMemSize(const std::string &sCollectiveType, int64_t &memSize,
+                                                               const ge::GeTensorDesc &desc_temp) {
   HCCL_DEBUG("[HcomGraphOptimizer][CalcHCCLOutputMemSize]Before sCollectiveType[%s] memSize[%lld B]",
-    sCollectiveType.c_str(), memSize);
+             sCollectiveType.c_str(), memSize);
   // 通过ge接口获取32B对齐后的memSize
   CHK_PRT_RET((ge::TensorUtilsEx::GetTensorMemorySizeInBytesWithAutoPadding(desc_temp, memSize) != ge::GRAPH_SUCCESS),
-    HCCL_ERROR("[HcomGraphOptimizer][CalcHCCLOutputMemSize]Get memSize failed"), HCCL_E_PARA);
+              HCCL_ERROR("[HcomGraphOptimizer][CalcHCCLOutputMemSize]Get memSize failed"), HCCL_E_PARA);
 
   HCCL_DEBUG("[HcomGraphOptimizer][CalcHCCLOutputMemSize]After sCollectiveType[%s] memSize[%lld B]",
-    sCollectiveType.c_str(), memSize);
+             sCollectiveType.c_str(), memSize);
   return HCCL_SUCCESS;
 }
 

@@ -200,7 +200,7 @@ float Cluster::CalculateCost(const Communication &op, float size, float divisor)
     }
     if (i < this->mTopoList_.size() - 1) {
       slices.clear();
-      if (this->mTopoNumList_[i + 1] < this->mTopoList_[i].gpuNum_ && this->mTopoList_[i + 1].gpuNum_ > 1) {
+      if (this->mTopoNumList_[i + 1]<this->mTopoList_[i].gpuNum_ &&this->mTopoList_[i + 1].gpuNum_> 1) {
         for (int j = 0; j < this->mTopoNumList_[i + 1]; j++) {
           slices.push_back(inputSize / this->mTopoNumList_[i + 1]);
         }
@@ -247,7 +247,7 @@ float Cluster::CalculateStartUpCost(const Communication &op, float size, float d
     }
     if (i < this->mTopoList_.size() - 1) {
       slices.clear();
-      if (this->mTopoNumList_[i + 1] < this->mTopoList_[i].gpuNum_ && this->mTopoList_[i + 1].gpuNum_ > 1) {
+      if (this->mTopoNumList_[i + 1]<this->mTopoList_[i].gpuNum_ &&this->mTopoList_[i + 1].gpuNum_> 1) {
         for (int j = 0; j < this->mTopoNumList_[i + 1]; j++) {
           slices.push_back(inputSize / this->mTopoNumList_[i + 1]);
         }
