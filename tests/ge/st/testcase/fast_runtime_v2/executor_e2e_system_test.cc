@@ -1754,6 +1754,54 @@ TEST_F(GraphExecutorWithKernelUnitTest, PriorityTopologicalExecuteFailThenSucces
   rtStreamDestroy(stream);
 }
 
+/**
+ * 用例描述：构造PriorityTopological执行器,直接调用ExeGraphExecutor::Execute覆盖不带callback的执行路径
+ * 预置条件：
+ * 1. 构图包含If控制算子,launch结点的数量大于等于5
+ * 2. 通过GetExeGraphExecutor直接调用不带callback的Execute,绕过IsEnable()判断
+ *
+ * 预期结果
+ * 1. 执行成功
+ */
+TEST_F(GraphExecutorWithKernelUnitTest, PriorityTopologicalExecuteWithoutCallbackSuccess) {
+  auto compute_graph = ShareGraph::IfGraph4();
+  ASSERT_NE(compute_graph, nullptr);
+  compute_graph->TopologicalSorting();
+
+  auto ge_root_model = GeModelBuilder(compute_graph).AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin")).BuildGeRootModel();
+  auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
+  ASSERT_NE(exe_graph, nullptr);
+
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetSlogStub().SetLevelInfo();
+  runtime_stub.GetKernelStub().AllKernelRegisteredAndSuccess();
+  runtime_stub.GetKernelStub().StubTiling();
+
+  auto model_executor = ModelV2Executor::Create(exe_graph, ge_root_model);
+  ASSERT_NE(model_executor, nullptr);
+  EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
+
+  auto pred_holder = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Value<int32_t>({0}).Build();
+  auto input_holder1 = TensorFaker().Placement(kOnDeviceHbm).DataType(ge::DT_FLOAT).Shape({8, 3, 224, 224}).Build();
+  auto input_holder2 = TensorFaker().Placement(kOnDeviceHbm).DataType(ge::DT_FLOAT).Shape({8, 3, 224, 224}).Build();
+  auto input_holder3 = TensorFaker().Placement(kOnDeviceHbm).DataType(ge::DT_FLOAT).Shape({8, 3, 224, 224}).Build();
+  std::vector<Tensor *> inputs{pred_holder.GetTensor(), input_holder1.GetTensor(), input_holder2.GetTensor(),
+    input_holder3.GetTensor()};
+  auto output_holder = TensorFaker().Placement(kOnDeviceHbm).DataType(ge::DT_FLOAT).Shape({8, 3, 224, 224}).Build();
+  std::vector<Tensor *> outputs{output_holder.GetTensor()};
+  rtStream_t stream;
+  ASSERT_EQ(rtStreamCreate(&stream, static_cast<int32_t>(RT_STREAM_PRIORITY_DEFAULT)), RT_ERROR_NONE);
+  auto stream_value = FakeValue<uint64_t>(reinterpret_cast<uint64_t>(stream));
+
+  ASSERT_EQ(model_executor->Execute({stream_value.value}, inputs.data(), inputs.size(), outputs.data(), outputs.size()),
+            ge::GRAPH_SUCCESS);
+
+  ASSERT_EQ(model_executor->GetExeGraphExecutor(kMainExeGraph)->Execute(), ge::GRAPH_SUCCESS);
+
+  ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
+  rtStreamDestroy(stream);
+}
+
 TEST_F(GraphExecutorWithKernelUnitTest, check_model_output_manager_not_null_success) {
   auto graph = ShareGraph::BuildAddUnSqueezeGraph();
   CheckModelOutputManagerIsNull(graph, 2);
