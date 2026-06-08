@@ -16,17 +16,11 @@
 #include <vector>
 
 namespace ge {
-enum class InputH2DOverlapDestinationKind {
-  kCopyOnly,
-  kRefreshable
-};
-
 struct InputH2DOverlapCopyItem {
   uint32_t input_index = 0U;
   uint32_t allocation_id = 0U;
   uint64_t allocation_offset = 0U;
   uint64_t size = 0U;
-  InputH2DOverlapDestinationKind destination_kind = InputH2DOverlapDestinationKind::kCopyOnly;
 };
 
 struct InputH2DOverlapWaitPoint {

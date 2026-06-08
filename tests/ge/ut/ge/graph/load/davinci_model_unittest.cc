@@ -8060,7 +8060,7 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRefreshableHostInputCopiesOnC
   ge::RuntimeStub::Reset();
 }
 
-TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRefreshableDeviceInputRecordsWithoutCopy) {
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRefreshableDeviceInputFails) {
   InputH2DOverlapExecuteCallLog call_log;
   auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
   auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
@@ -8081,15 +8081,11 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRefreshableDeviceInputRecords
   OutputData output_data;
   std::vector<GeTensor> input_tensors;
   std::vector<GeTensor> output_tensors;
-  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
-
-  const std::vector<std::string> expected_calls = {"record", "execute"};
-  EXPECT_EQ(call_log.calls, expected_calls);
+  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors),
+            PARAM_INVALID);
+  EXPECT_TRUE(call_log.calls.empty());
   EXPECT_TRUE(call_log.memcpy_calls.empty());
-  ASSERT_EQ(call_log.record_event_calls.size(), 1U);
-  EXPECT_EQ(call_log.record_event_calls[0].event, ready_event);
-  EXPECT_EQ(call_log.record_event_calls[0].stream, copy_stream);
-  EXPECT_EQ(call_log.model_execute_stream, compute_stream);
+  EXPECT_TRUE(call_log.record_event_calls.empty());
 
   model.stream_list_.clear();
   model.event_list_.clear();
