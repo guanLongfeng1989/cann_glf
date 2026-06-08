@@ -221,7 +221,7 @@ if("ge-executor" IN_LIST BUILD_COMPONENT)
     install_public_packages(ge-executor)
     if(NOT MDC_COMPILE_RUNTIME)
         install(TARGETS ge_common ge_executor_shared ge_common_base davinci_executor hybrid_executor gert om2_executor
-                register graph lowering register_static graph_base custom_op_pull_registry_static model_deployer
+                register graph lowering register_static graph_base custom_op_registry_static model_deployer
                 npu_sched_model_loader
                 data_flow_base hcom_executor
                 acl_mdl acl_mdl_impl acl_mdl_impl_om2 acl_op_executor acl_op_executor_impl acl_cblas
