@@ -115,6 +115,16 @@ Status ExecutionOrder::AddNewSlice(const ComputeGraphPtr &graph, const std::vect
   }
   GE_ASSERT_NOTNULL(partition_result.sliced_graph);
   GE_ASSERT_SUCCESS(SetOutputSizeIfNeed(partition_result.sliced_graph));
+  (void)partition_result.sliced_graph->GetDirectNode();
+  (void)partition_result.sliced_graph->GetAllNodes();
+  (void)partition_result.sliced_graph->GetInputNodes();
+  (void)partition_result.sliced_graph->GetGraphOutNodesInfo();
+  if (partition_result.remaining_graph != nullptr) {
+    (void)partition_result.remaining_graph->GetDirectNode();
+    (void)partition_result.remaining_graph->GetAllNodes();
+    (void)partition_result.remaining_graph->GetInputNodes();
+    (void)partition_result.remaining_graph->GetGraphOutNodesInfo();
+  }
   GE_DUMP(partition_result.sliced_graph, "SlicedGraph_"+std::to_string(slice_graphs_.size()));
   // use vector index as ep id
   const auto &ep_options = SelectEpOption(partition_result);

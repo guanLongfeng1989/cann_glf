@@ -367,13 +367,13 @@ graphStatus CheckOutputSymbolDimNumValid(const OpDescPtr &op_desc) {
 }
 
 graphStatus PrintSymbolShapeInfo(const OpDescPtr &op_desc, const std::string &stage, bool check_dim = true) {
-  if (!IsLogEnable(GE_MODULE_NAME, DLOG_DEBUG)) {
-    return GRAPH_SUCCESS;
-  }
+  // if (!IsLogEnable(GE_MODULE_NAME, DLOG_DEBUG)) {
+  //   return GRAPH_SUCCESS;
+  // }
   if (check_dim) {
     GE_ASSERT_SUCCESS(CheckOutputSymbolDimNumValid(op_desc));
   }
-  GELOGD("%s", DebugInOutSymbolInfo(op_desc, stage).c_str());
+  GELOGI("%s", DebugInOutSymbolInfo(op_desc, stage).c_str());
   return GRAPH_SUCCESS;
 }
 }  // namespace
