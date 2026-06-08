@@ -68,31 +68,6 @@ struct InputH2DOverlapCopyInfo {
   uint64_t size = 0U;
 };
 
-struct InputH2DOverlapAdmittedInput {
-  uint32_t input_index = 0U;
-  std::string data_node_name;
-  uint32_t allocation_id = 0U;
-  uint64_t allocation_offset = 0U;
-  uint64_t size = 0U;
-  std::vector<InputH2DOverlapWaitPoint> wait_points;
-};
-
-struct InputH2DOverlapAdmittedPlan {
-  std::vector<InputH2DOverlapAdmittedInput> inputs;
-
-  bool empty() const {
-    return inputs.empty();
-  }
-
-  size_t WaitPointCount() const {
-    size_t count = 0U;
-    for (const auto &input : inputs) {
-      count += input.wait_points.size();
-    }
-    return count;
-  }
-};
-
 struct InputH2DOverlapCopyInput {
   uint32_t input_index = 0U;
   std::string data_node_name;
@@ -158,24 +133,6 @@ struct InputH2DOverlapPendingPlan {
   }
 };
 
-struct InputH2DOverlapResolvedWaitRequest {
-  uint32_t copy_group_index = 0U;
-  uint32_t input_index = 0U;
-  std::string consumer_node_name;
-  NodePtr consumer_node;
-  int64_t logical_stream_id = -1;
-  int64_t consumer_topo_index = -1;
-  uint32_t event_id = UINT32_MAX;
-};
-
-struct InputH2DOverlapResolvedWaitPlan {
-  std::vector<InputH2DOverlapResolvedWaitRequest> wait_requests;
-
-  bool empty() const {
-    return wait_requests.empty();
-  }
-};
-
 struct InputH2DOverlapFinalWaitPoint {
   uint32_t stream_id = UINT32_MAX;
   uint32_t event_id = UINT32_MAX;
@@ -206,16 +163,12 @@ Status BuildCopyInfosFromSubMemOffsets(const InputH2DOverlapCandidatePlan &plan,
                                        std::vector<InputH2DOverlapCopyInfo> &copy_infos);
 Status SelectInputs(const InputH2DOverlapCandidatePlan &plan,
                     const std::vector<InputH2DOverlapCopyInfo> &copy_infos,
-                    InputH2DOverlapAdmittedPlan &admitted_plan);
-Status GroupCopies(const InputH2DOverlapAdmittedPlan &admitted_plan, InputH2DOverlapCopyGroupPlan &group_plan);
+                    InputH2DOverlapCopyGroupPlan &group_plan);
 Status BuildPendingPlan(const InputH2DOverlapCopyGroupPlan &group_plan, InputH2DOverlapPendingPlan &pending_plan);
 Status AddCopyStream(InputH2DOverlapPendingPlan &pending_plan, int64_t &stream_num);
 Status RegisterWaits(const InputH2DOverlapPendingPlan &pending_plan, StreamAllocator &stream_allocator);
-Status ResolveWaits(const InputH2DOverlapPendingPlan &pending_plan,
-                    const StreamAllocator &stream_allocator,
-                    InputH2DOverlapResolvedWaitPlan &resolved_wait_plan);
 Status BuildFinalPlan(const InputH2DOverlapPendingPlan &pending_plan,
-                      const InputH2DOverlapResolvedWaitPlan &resolved_wait_plan,
+                      const StreamAllocator &stream_allocator,
                       uint32_t copy_stream_id, const domi::ModelTaskDef &model_task_def,
                       InputH2DOverlapFinalPlan &final_plan);
 Status SerializePlan(const InputH2DOverlapFinalPlan &final_plan, NamedAttrs &plan_attr);
