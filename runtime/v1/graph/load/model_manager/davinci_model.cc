@@ -13,7 +13,7 @@
 #include <numeric>
 #include <regex>
 #include <sstream>
-#include "graph/load/model_manager/davinci_model_input_h2d_overlap_state.h"
+#include "graph/load/model_manager/davinci_model_input_h2d_overlap_plan.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
 #include "common/omg_util/omg_util.h"
 #include "common/profiling/profiling_manager.h"
