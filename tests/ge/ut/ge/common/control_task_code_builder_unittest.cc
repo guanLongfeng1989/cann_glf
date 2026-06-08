@@ -300,48 +300,36 @@ Status BuildControlCodegenModel(const GeModelPtr &ge_model) {
 }
 
 TEST_F(ControlTaskCodeGeneratorUt, GenerateControlTaskFiles_Ok) {
-  std::cout << "=== CONTROL_STAGE: create_model ===" << std::endl;
   const auto ge_model = CreateGeModelWithControlTasks();
   ASSERT_NE(ge_model, nullptr);
   AstContext ast_ctx;
   AstBuildContext ast(ast_ctx);
   std::vector<TaskCodeBuilderPtr> task_code_builders;
   Om2CodegenModel codegen_model;
-  std::cout << "=== CONTROL_STAGE: create_task_handlers ===" << std::endl;
   ASSERT_EQ(Om2CodegenModelBuilder::CreateTaskCodeBuilders(ge_model, ast, task_code_builders, codegen_model), SUCCESS);
 
   Om2ConstMetas const_metas;
   Om2CodegenModelBuilder builder;
-  std::cout << "=== CONTROL_STAGE: build_codegen_model ===" << std::endl;
   ASSERT_EQ(builder.Build(ge_model, task_code_builders, codegen_model, const_metas), SUCCESS);
 
   ProgramGenerator generator(ast, task_code_builders, codegen_model);
-  std::cout << "=== CONTROL_STAGE: generate_program ===" << std::endl;
   Om2CodePrinter code_printer("g1");
   ASSERT_EQ(generator.GenerateProgram(code_printer), SUCCESS);
   Om2CodegenArtifacts artifacts;
   code_printer.GetOutputFiles(artifacts);
 
-  std::cout << "=== CONTROL_STAGE: emit_interface ===" << std::endl;
   std::string header_file;
   ASSERT_EQ(ReadGeneratedArtifact(artifacts, GeneratedFileIndex::kInterfaceHeaderFile, header_file), SUCCESS);
   ASSERT_FALSE(header_file.empty());
 
-  std::cout << "=== CONTROL_STAGE: emit_resources ===" << std::endl;
   std::string resources_file;
   ASSERT_EQ(ReadGeneratedArtifact(artifacts, GeneratedFileIndex::kResourcesFile, resources_file), SUCCESS);
   ASSERT_FALSE(resources_file.empty());
 
-  std::cout << "=== CONTROL_STAGE: emit_load_and_run ===" << std::endl;
   std::string load_file;
   ASSERT_EQ(ReadGeneratedArtifact(artifacts, GeneratedFileIndex::kLoadingAndRunningFile, load_file), SUCCESS);
   ASSERT_FALSE(load_file.empty());
 
-  {
-    std::ofstream ofs("/tmp/ut_dump_ControlTask_resources.txt");
-    ofs << resources_file;
-    ofs.close();
-  }
 
   EXPECT_NE(load_file.find("KernelLabelSwitchByIndexDistribute"), std::string::npos);
   EXPECT_NE(load_file.find("OM2_CHK_STATUS(KernelLabelSwitchByIndexDistribute("),
@@ -356,7 +344,7 @@ TEST_F(ControlTaskCodeGeneratorUt, GenerateControlTaskFiles_Ok) {
   EXPECT_NE(load_file.find("if ((mem_type == RT_MEMORY_TS))"), std::string::npos);
   EXPECT_NE(load_file.find("OM2_CHK_STATUS(aclrtMemcpy"), std::string::npos);
 
-const std::string expected_header = R"OM2__(#include <iostream>
+const std::string expected_header = R"(#include <iostream>
 #include <cstddef>
 #include <ctime>
 #include <chrono>
@@ -815,8 +803,8 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle);
 #ifdef __cplusplus
 }
 #endif
-)OM2__";
-const std::string expected_resources = R"OM2__(#include "_interface.h"
+)";
+const std::string expected_resources = R"(#include "_interface.h"
 
 namespace om2 {
 Om2Model::Om2Model(const char **bin_files, const void **bin_data, size_t *bin_size, size_t bin_num, void **constants, void *work_ptr, uint64_t *session_id, uint32_t model_id, void *instance_handle)
@@ -953,7 +941,7 @@ aclError Om2Model::CreateLabelListForLabelGotoEx(uint32_t op_index, uint32_t lab
   return ACL_SUCCESS;
 }
 } // namespace om2
-)OM2__";
+)";
   ASSERT_EQ(header_file, expected_header);
   ASSERT_EQ(resources_file, expected_resources);
 }

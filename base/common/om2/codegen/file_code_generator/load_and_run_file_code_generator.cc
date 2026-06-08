@@ -297,7 +297,7 @@ Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
     switch_body.push_back(ast_.Case(ast_.UInt(dtype)));
     // case body from builder (wrap in Block to avoid cross-init of case-scoped variables)
     std::vector<BodyItem> case_body;
-    GE_ASSERT_SUCCESS(builder->RenderDispatchCase(case_body));
+    GE_ASSERT_SUCCESS(builder->RenderDispatchOpCaseBody(case_body));
     switch_body.push_back(ast_.Block(case_body));
     // break
     switch_body.push_back(ast_.Break());

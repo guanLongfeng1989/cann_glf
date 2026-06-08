@@ -1290,7 +1290,7 @@ TEST_F(ProgramGeneratorUt, GenerateInterfaceHeader_Ok) {
   auto generator = CreateProgramGenerator(ge_root_model);
   std::map<GeneratedFileIndex, std::string> outputs;
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
-  const std::string expected = R"OM2__(#include <iostream>
+  const std::string expected = R"(#include <iostream>
 #include <cstddef>
 #include <ctime>
 #include <chrono>
@@ -1746,7 +1746,7 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle);
 #ifdef __cplusplus
 }
 #endif
-)OM2__";
+)";
   ASSERT_EQ(outputs[GeneratedFileIndex::kInterfaceHeaderFile], expected);
 }
 
@@ -1919,7 +1919,7 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource_Ok) {
   std::map<GeneratedFileIndex, std::string> outputs;
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
-  const std::string expected = R"OM2__(#include "g1_interface.h"
+  const std::string expected = R"(#include "g1_interface.h"
 
 namespace om2 {
 namespace {
@@ -2383,7 +2383,7 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   delete static_cast<om2::Om2Model*>(*model_handle);
   return ACL_SUCCESS;
 }
-)OM2__";
+)";
   ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected);
 }
 
@@ -2393,7 +2393,7 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource2_Ok) {
   std::map<GeneratedFileIndex, std::string> outputs;
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
-  const std::string expected = R"OM2__(#include "g1_interface.h"
+  const std::string expected = R"(#include "g1_interface.h"
 
 namespace om2 {
 namespace {
@@ -2857,7 +2857,7 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   delete static_cast<om2::Om2Model*>(*model_handle);
   return ACL_SUCCESS;
 }
-)OM2__";
+)";
   ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected);
 }
 
@@ -2879,7 +2879,7 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForAicpu_Ok) {
   std::map<GeneratedFileIndex, std::string> outputs;
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
-  const std::string expected = R"OM2__(#include "g1_interface.h"
+  const std::string expected = R"(#include "g1_interface.h"
 
 namespace om2 {
 namespace {
@@ -3258,7 +3258,7 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   delete static_cast<om2::Om2Model*>(*model_handle);
   return ACL_SUCCESS;
 }
-)OM2__";
+)";
   ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected);
 }
 
@@ -3268,7 +3268,7 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForDynamicIo_Ok) {
   std::map<GeneratedFileIndex, std::string> outputs;
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
-  const std::string expected = R"OM2__(#include "g1_interface.h"
+  const std::string expected = R"(#include "g1_interface.h"
 
 namespace om2 {
 namespace {
@@ -3752,7 +3752,7 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   delete static_cast<om2::Om2Model*>(*model_handle);
   return ACL_SUCCESS;
 }
-)OM2__";
+)";
   ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected);
 }
 
