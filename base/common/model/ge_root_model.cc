@@ -375,10 +375,7 @@ Status GeRootModel::ResolvePortableOpSoPath(const std::string &op_type, Portable
 
 Status GeRootModel::CheckAndSetCustomOpSo() {
   GE_ASSERT_NOTNULL(root_graph_);
-  if (custom_op_registry_ == nullptr) {
-    GELOGI("[CustomOp] model custom op registry is null, skip custom op so check.");
-    return SUCCESS;
-  }
+  GE_ASSERT_NOTNULL(custom_op_registry_);
   std::string target_os;
   std::string target_cpu;
   GE_ASSERT_SUCCESS(GetTargetHostEnv(target_os, target_cpu), "Get target host env failed.");

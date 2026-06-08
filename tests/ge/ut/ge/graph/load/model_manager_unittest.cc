@@ -119,6 +119,7 @@ static GeRootModelPtr ConstructGeRootModel(
   ge::ComputeGraphPtr graph = std::make_shared<ge::ComputeGraph>("graph");
   GeRootModelPtr ge_root_model = std::make_shared<GeRootModel>();
   EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+  ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
   GeModelPtr ge_model = std::make_shared<GeModel>();
   ge_root_model->subgraph_instance_name_to_model_["graph"] = ge_model;
   ge_model->SetGraph(graph);
