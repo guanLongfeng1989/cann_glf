@@ -9,6 +9,9 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstdlib>
+#include <fstream>
+#include <string>
 
 #include "graph/build/stream/dag_stream_allocator_pass.h"
 #include "graph/build/stream/dag_adapter.h"
@@ -22,6 +25,17 @@
 namespace minidag {
 
 namespace {
+constexpr const char *kRuntimeJsonEnv = "MINIDAG_RUNTIME_JSON";
+constexpr const char *kRuntimeJsonPath = "/tmp/minidag_stream_allocator_pass_runtime.json";
+
+void SetRuntimeJson(const std::string &content) {
+  std::ofstream runtime_json(kRuntimeJsonPath);
+  ASSERT_TRUE(runtime_json.is_open());
+  runtime_json << content;
+  runtime_json.close();
+  ASSERT_EQ(setenv(kRuntimeJsonEnv, kRuntimeJsonPath, 1), 0);
+}
+
 // 测试辅助：构建简单的 Graph（仅包含节点和控制边）
 ge::ConstGraphPtr BuildGraphWithNodes() {
   auto graph = std::make_shared<ge::Graph>("test_graph");
@@ -365,6 +379,100 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_MainStream) {
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
   EXPECT_EQ(ret, ge::SUCCESS);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 C2-1: 设置 ge.autoMultistreamParallelMode="WeightedCoreMainStream:6" - strategy6解析与执行
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_WeightedCoreMainStream) {
+  SetRuntimeJson(R"json({
+    "tasks": [
+      {"name": "data1", "dur": 0.0, "Block Num": 0, "Task Type": "AI_CORE", "Mix Block Num": 0},
+      {"name": "add1", "dur": 2.0, "Block Num": 8, "Task Type": "AI_CORE", "Mix Block Num": 0},
+      {"name": "relu1", "dur": 1.0, "Block Num": 4, "Task Type": "AI_VECTOR_CORE", "Mix Block Num": 0},
+      {"name": "NetOutput", "dur": 0.0, "Block Num": 0, "Task Type": "AI_CORE", "Mix Block Num": 0}
+    ]
+  })json");
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "WeightedCoreMainStream:6";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  (void)unsetenv(kRuntimeJsonEnv);
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 C2-2: 设置 ge.autoMultistreamParallelMode="WeightLoadBalance:6" - strategy5解析与执行
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_WeightLoadBalance) {
+  SetRuntimeJson(R"json([
+    {"name": "data1", "dur": 0.0, "Block Num": 0, "Task Type": "AI_CORE", "Mix Block Num": 0,
+     "Current Stream ID": 10},
+    {"name": "add1", "dur": 2.0, "Block Num": 8, "Task Type": "AI_CORE", "Mix Block Num": 0,
+     "Current Stream ID": 11},
+    {"name": "relu1", "dur": 1.0, "Block Num": 4, "Task Type": "AI_VECTOR_CORE", "Mix Block Num": 0,
+     "Current Stream ID": 11},
+    {"name": "NetOutput", "dur": 0.0, "Block Num": 0, "Task Type": "AI_CORE", "Mix Block Num": 0,
+     "Current Stream ID": 10}
+  ])json");
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "WeightLoadBalance:6";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  (void)unsetenv(kRuntimeJsonEnv);
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 C2-3: 设置 strategy6 但未设置资源JSON环境变量，返回FAILED
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_WeightedCoreMainStreamMissingRuntimeJson) {
+  (void)unsetenv(kRuntimeJsonEnv);
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "WeightedCoreMainStream:6";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::FAILED);
+
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景 C2-4: 设置 strategy5 但未设置资源JSON环境变量，返回FAILED
+ */
+TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_WeightLoadBalanceMissingRuntimeJson) {
+  (void)unsetenv(kRuntimeJsonEnv);
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "WeightLoadBalance:6";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto graph = BuildGraphWithControlEdge();
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::FAILED);
 
   ge::GetThreadLocalContext().SetGraphOption({});
 }

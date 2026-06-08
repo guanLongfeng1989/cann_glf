@@ -26,6 +26,21 @@ namespace {
 constexpr int32_t kMaxStreamLimit = 64;
 constexpr int32_t kDefaultMaxPhysicalStreams = 8;
 
+const char_t *StrategyName(const minidag::StreamMergeStrategy strategy) {
+    switch (strategy) {
+        case minidag::StreamMergeStrategy::kLoadBalance:
+            return "LoadBalance";
+        case minidag::StreamMergeStrategy::kMainStream:
+            return "MainStream";
+        case minidag::StreamMergeStrategy::kWeightedCoreMainStream:
+            return "WeightedCoreMainStream";
+        case minidag::StreamMergeStrategy::kWeightLoadBalance:
+            return "WeightLoadBalance";
+        default:
+            return "Unknown";
+    }
+}
+
 bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_stream_id,
                        minidag::StreamMergeStrategy &out_strategy) {
   auto readable = GetContext().GetReadableName("ge.autoMultistreamParallelMode");
@@ -52,13 +67,19 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
     out_strategy = minidag::StreamMergeStrategy::kMainStream;
   } else if (algo == "LoadBalance") {
     out_strategy = minidag::StreamMergeStrategy::kLoadBalance;
+  } else if (algo == "WeightLoadBalance") {
+    out_strategy = minidag::StreamMergeStrategy::kWeightLoadBalance;
+  } else if (algo == "WeightedCoreMainStream") {
+    out_strategy = minidag::StreamMergeStrategy::kWeightedCoreMainStream;
   } else {
     (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
-                                    std::vector<const char_t *>({algo.c_str(), readable.c_str(),
-                                      "Unknown merge strategy, expected LoadBalance or MainStream."}));
-    GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s (expected LoadBalance or MainStream).",
-           readable.c_str(), algo.c_str());
-    return false;
+ 	                                  std::vector<const char_t *>({algo.c_str(), readable.c_str(),
+ 	                                  "Unknown merge strategy, expected LoadBalance, MainStream, "
+ 	                                  "WeightLoadBalance or WeightedCoreMainStream."}));
+    GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s (expected LoadBalance, MainStream, "
+          "WeightLoadBalance or WeightedCoreMainStream).",
+          readable.c_str(), algo.c_str());
+    return false
   }
 
   std::string max_str = multi_stream_mode.substr(colon_pos + 1);
@@ -75,8 +96,7 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
 
   out_max_stream_id = static_cast<int64_t>(max_val_int32) - 1;
   GELOGI("Parsed config: strategy=%s, max_stream_id=%ld.",
-         (out_strategy == minidag::StreamMergeStrategy::kMainStream ? "MainStream" : "LoadBalance"),
-         out_max_stream_id);
+         StrategyName(out_strategy), out_max_stream_id);
   return true;
 }
 
@@ -93,7 +113,12 @@ Status RunMiniDAGStreamPassForComputGraph(const ConstGraphPtr &graph, StreamPass
   // 3. 执行ByPathCover
   minidag::StreamAllocConfig config{effective_max_stream_id, 0, base_stream_id};
   config.merge_strategy = strategy;
-  minidag::DagStreamAllocator::ByPathCover(*dag, config);
+  const auto alloc_ret = minidag::DagStreamAllocator::ByPathCover(*dag, config);
+  if (alloc_ret != minidag::graphStatus::SUCCESS) {
+    GELOGE(FAILED, "MiniDAGStreamPass failed: ByPathCover returned error %d.",
+          static_cast<int32_t>(alloc_ret));
+    return FAILED;
+  }
 
   // 4. 分配物理流并更新context
   for (int64_t i = 0; i < config.required_streams; ++i) {
