@@ -21,7 +21,9 @@ namespace minidag {
 
 enum class StreamMergeStrategy {
   kLoadBalance = 0,
-  kMainStream = 1
+  kMainStream = 1,
+  kWeightedCoreMainStream = 2,
+  kWeightLoadBalance = 3
 };
 
 struct StreamMergeOptions {
@@ -36,9 +38,18 @@ struct StreamMergeOptions {
   double window_balance_weight = 4.0;
   double total_load_weight = 1.0;
   double parallel_conflict_weight = 4.0;
+  double weighted_conflict_weight = 5.0;
+  double core_overflow_weight = 8.0;
+  double aiv_overflow_weight = 1.0;
+  double aic_overflow_weight = 1.0;
   double new_flow_penalty_weight = 2.0;
   double main_stream_bonus_weight = 4.0;
+  double resource_time_load_weight = 2.0;
+  double origin_stream_hint_bonus_weight = 1.0;
   int32_t main_stream = 0;
+  int32_t aiv_core_limit = 64;
+  int32_t aic_core_limit = 32;
+  int32_t low_core_delta_limit = 3;
 };
 
 class StreamMerger {

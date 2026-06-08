@@ -371,7 +371,7 @@ graphStatus ByPathCoverWithStatus(DAGGraph &graph, StreamAllocConfig &config) {
 }
 }  // namespace
 
-void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config) {
+graphStatus DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config) {
   MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld",
                    graph.GetName().c_str(), graph.GetNodeCount(),
                    config.max_stream_id, config.base_stream_id);
@@ -379,7 +379,8 @@ void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config)
   const auto ret = ByPathCoverWithStatus(graph, config);
   if (ret != graphStatus::SUCCESS) {
     MINIDAG_LOG_ERROR("ByPathCover failed, ret=%d.", static_cast<int32_t>(ret));
-    return;
+    return ret;
   }
+  return graphStatus::SUCCESS;
 }
 }  // namespace minidag
