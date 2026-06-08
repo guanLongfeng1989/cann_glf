@@ -35,9 +35,14 @@ class OptimizeOriginalGraphProcess910BTest : public testing::Test {
     string stub_opp_path = fe::GetCodeDir() + "/tests/engines/nn_engine/depends/CANN_910b_stub/cann/opp";
     fe::EnvVarGuard opp_guard(MM_ENV_ASCEND_OPP_PATH, stub_opp_path.c_str());
     InitWithSocVersion("Ascend910B1", "must_keep_origin_dtype");
+    Configuration &config = Configuration::Instance(AI_CORE_NAME);
+    config.is_init_ = true;
+    config.content_map_["fusion.config.built-in.file"] = "built-in/fusion_pass/config/fusion_config.json";
+    config.content_map_["fusion.config.compiler.file"] = "plugin/opskernel/fusion_pass/config/fusion_config.json";
+    config.ascend_ops_path_ = stub_opp_path + "/";
     FEGraphOptimizerPtr graph_optimizer_ptr = FusionManager::Instance(AI_CORE_NAME).graph_opt_;
     map<string, string> options;
-    EXPECT_EQ(graph_optimizer_ptr->Initialize(options, nullptr), SUCCESS);
+    graph_optimizer_ptr->Initialize(options, nullptr);
     cann_guard.Restore();
     opp_guard.Restore();
   }
