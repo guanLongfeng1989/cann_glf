@@ -243,45 +243,6 @@ https://gitcode.com/cann/asc-devkit/blob/9.0.0/examples/01_simd_cpp_api/02_featu
 完成迁移，无 aclop 依赖
 ```
 
----
-
-## 4. 废弃计划
-
-### 4.1 阶段一：消费者迁移（已完成/进行中）
-
-| 模块 | 动作 | 状态 |
-|------|------|------|
-| aclblas GEMM | 内部实现迁移到 aclnnGemm | 进行中 |
-| aclblas GEMV | 内部实现迁移到 aclnnGemm(n=1) | 进行中 |
-| aclblas INT8 | 删除或保留 deprecated | 待定 |
-
-### 4.2 阶段二：aclop API 标记 deprecated
-
-| API 组 | 动作 |
-|--------|------|
-| `aclopExecute` | 已标记 deprecated |
-| `aclopExecuteV2` | 标记 deprecated，注释引导使用 aclnn |
-| `aclopCreateHandle` / `aclopExecWithHandle` | 标记 deprecated |
-| `aclopCompileAndExecute*` | 标记 deprecated |
-| `aclopInferShape` | 标记 deprecated |
-| `aclopCast` | 保留（与 `aclnnCast` 等价） |
-| `aclopCreateKernel` | 保留（自定义算子场景） |
-| `aclopRegisterCompileFunc` | 保留（自定义算子场景） |
-| `aclopSetModelDir` / `aclopLoad` | 保留（自定义算子场景） |
-| `aclSetCompileopt` 系列 | 保留（共享编译选项） |
-| `aclopSetCompileFlag` | 保留 |
-
-### 4.3 阶段三：aclop API 废弃（长期）
-
-| API | 废弃条件 |
-|-----|---------|
-| `aclopExecute` | 已 deprecated，可随时废弃 |
-| `aclopExecuteV2` | 所有消费者迁移到 aclnn 后 |
-| `aclopCreateHandle` / `aclopExecWithHandle` | 所有消费者迁移到 aclnn 后 |
-| `aclopCompileAndExecute*` | 所有消费者迁移到 aclnn 后 |
-| `aclopInferShape` | 无外部消费者后 |
-| `aclopCreateKernel` / `aclopRegisterCompileFunc` | 自定义算子全部迁移到 aclnn 后 |
-| `aclopSetModelDir` / `aclopLoad` | 自定义算子全部迁移到 aclnn 后 |
 
 ---
 
