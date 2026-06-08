@@ -10,6 +10,8 @@
 
 #include "om2_utils.h"
 #include <cctype>
+#include <cstdlib>
+#include <fstream>
 #include <regex>
 #include <sstream>
 #include <sys/syscall.h>
@@ -28,6 +30,12 @@ struct MemFdFile {
   std::string fd_path;
 };
 
+Status CheckSafePath(const std::string &path) {
+  static const std::regex kSafePathRegex(R"(^(?!.*\.{2})[A-Za-z0-9./+\-_]+$)");
+  GE_ASSERT_TRUE(std::regex_match(path, kSafePathRegex), "[OM2] Unsafe compile path: %s", path.c_str());
+  return SUCCESS;
+}
+
 void CloseMemFdFile(MemFdFile &file) {
   if (file.fd >= 0) {
     (void)close(file.fd);
@@ -38,6 +46,13 @@ void CloseMemFdFile(MemFdFile &file) {
 void CloseMemFdFiles(std::vector<MemFdFile> &files) {
   for (auto &file : files) {
     CloseMemFdFile(file);
+  }
+}
+
+void RemoveTempFile(std::string &path) {
+  if (!path.empty()) {
+    (void)unlink(path.c_str());
+    path.clear();
   }
 }
 
@@ -54,8 +69,21 @@ Status CreateMemFdFile(const std::string &name, const std::string &data, MemFdFi
   }
   (void)lseek(file.fd, 0, SEEK_SET);
   file.file_name = name;
-  file.fd_path = "/proc/self/fd/" + std::to_string(file.fd);
+  file.fd_path = "/proc/" + std::to_string(getpid()) + "/fd/" + std::to_string(file.fd);
   GE_DISMISS_GUARD(memfd_file_cleanup);
+  return SUCCESS;
+}
+
+Status CreateTempFile(const std::string &name, std::string &file_path) {
+  std::string path_template = "/tmp/.om2_" + std::to_string(getpid()) + "_" + name + "_XXXXXX";
+  GE_ASSERT_SUCCESS(CheckSafePath(path_template));
+  std::vector<char_t> path(path_template.begin(), path_template.end());
+  path.push_back('\0');
+  const int32_t fd = mkstemp(path.data());
+  GE_ASSERT_TRUE(fd >= 0, "[OM2] Failed to create temp file for %s", name.c_str());
+  (void)close(fd);
+  file_path = path.data();
+  GE_ASSERT_SUCCESS(CheckSafePath(file_path));
   return SUCCESS;
 }
 
@@ -79,25 +107,24 @@ Status FindArtifact(const Om2CodegenArtifacts &artifacts, const std::string &fil
   return FAILED;
 }
 
-Status ReadFdToString(const int32_t fd, std::string &data) {
+Status ReadFileToString(const std::string &path, std::string &data) {
   data.clear();
-  (void)lseek(fd, 0, SEEK_SET);
+  GE_ASSERT_SUCCESS(CheckSafePath(path));
+  std::ifstream input(path, std::ios::in | std::ios::binary);
+  GE_ASSERT_TRUE(input.is_open(), "[OM2] Failed to open file: %s", path.c_str());
   constexpr size_t kChunkSize = 64U * 1024U;
   std::vector<char_t> buffer(kChunkSize);
   while (true) {
-    const auto read_size = read(fd, buffer.data(), buffer.size());
-    GE_ASSERT_TRUE(read_size >= 0, "[OM2] Failed to read fd %d", fd);
-    if (read_size == 0) {
+    input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+    const auto read_size = input.gcount();
+    if (read_size > 0) {
+      data.append(buffer.data(), static_cast<size_t>(read_size));
+    }
+    if (input.eof()) {
       break;
     }
-    data.append(buffer.data(), static_cast<size_t>(read_size));
+    GE_ASSERT_TRUE(input.good(), "[OM2] Failed to read file: %s", path.c_str());
   }
-  return SUCCESS;
-}
-
-Status CheckSafePath(const std::string &path) {
-  static const std::regex kSafePathRegex(R"(^(?!.*\.{2})[A-Za-z0-9./+\-_]+$)");
-  GE_ASSERT_TRUE(std::regex_match(path, kSafePathRegex), "[OM2] Unsafe compile path: %s", path.c_str());
   return SUCCESS;
 }
 
@@ -154,18 +181,18 @@ Status ReplaceMakefileVariable(std::string &makefile_data, const std::string &va
   return FAILED;
 }
 
-Status BuildCompileMakefileData(const Om2CodegenArtifact &makefile_artifact, const std::string &so_fd_path,
+Status BuildCompileMakefileData(const Om2CodegenArtifact &makefile_artifact, const std::string &so_path,
                                 const std::vector<MemFdFile> &cpp_files, std::string &compile_makefile_data) {
-  GE_ASSERT_SUCCESS(CheckSafePath(so_fd_path));
+  GE_ASSERT_SUCCESS(CheckSafePath(so_path));
   for (const auto &cpp_file : cpp_files) {
     GE_ASSERT_SUCCESS(CheckSafePath(cpp_file.fd_path));
   }
 
   compile_makefile_data = makefile_artifact.data;
-  GE_ASSERT_SUCCESS(ReplaceMakefileVariable(compile_makefile_data, "TARGET", so_fd_path));
+  GE_ASSERT_SUCCESS(ReplaceMakefileVariable(compile_makefile_data, "TARGET", so_path));
   GE_ASSERT_SUCCESS(ReplaceMakefileVariable(compile_makefile_data, "SRC_FILES", JoinFdPaths(cpp_files)));
-  // 仅用于内存编译：fd 路径没有 .cpp 后缀，且 so fd 在 make 前已经存在。
-  compile_makefile_data += "\nCXXFLAGS += -x c++\n";
+  // 仅用于内存编译：fd 路径没有 .cpp 后缀。
+  compile_makefile_data += "\noverride CXXFLAGS += -x c++\n";
   compile_makefile_data += ".PHONY: $(TARGET)\n";
   GE_ASSERT_TRUE(compile_makefile_data.find("TARGET := lib") == std::string::npos,
                  "[OM2] Compile Makefile target still points to package so name");
@@ -201,12 +228,12 @@ Status CreateCompileCppFiles(const Om2CodegenArtifacts &artifacts, const std::st
 }
 
 Status CompileWithMemFdMakefile(const Om2CodegenArtifact &makefile_artifact, const std::vector<MemFdFile> &cpp_files,
-                                const bool is_release, Om2CodegenArtifact &so_artifact, MemFdFile &so_file,
+                                const bool is_release, Om2CodegenArtifact &so_artifact, std::string &so_path,
                                 MemFdFile &makefile_file) {
-  GE_ASSERT_SUCCESS(CreateMemFdFile(so_artifact.file_name, "", so_file));
+  GE_ASSERT_SUCCESS(CreateTempFile(so_artifact.file_name, so_path));
 
   std::string compile_makefile_data;
-  GE_ASSERT_SUCCESS(BuildCompileMakefileData(makefile_artifact, so_file.fd_path, cpp_files, compile_makefile_data));
+  GE_ASSERT_SUCCESS(BuildCompileMakefileData(makefile_artifact, so_path, cpp_files, compile_makefile_data));
   GE_ASSERT_SUCCESS(CreateMemFdFile("Makefile", compile_makefile_data, makefile_file));
   GE_ASSERT_SUCCESS(CheckSafePath(makefile_file.fd_path));
 
@@ -217,7 +244,7 @@ Status CompileWithMemFdMakefile(const Om2CodegenArtifact &makefile_artifact, con
   GELOGI("[OM2] Compile generated cpp artifacts to so by Makefile, command: %s", command.c_str());
   GE_CHK_BOOL_RET_STATUS(system(command.c_str()) == 0, FAILED, "[OM2] Failed to compile so artifact: %s",
                          so_artifact.file_name.c_str());
-  GE_ASSERT_SUCCESS(ReadFdToString(so_file.fd, so_artifact.data));
+  GE_ASSERT_SUCCESS(ReadFileToString(so_path, so_artifact.data));
   GE_ASSERT_TRUE(!so_artifact.data.empty(), "[OM2] Compiled so artifact is empty: %s", so_artifact.file_name.c_str());
   return SUCCESS;
 }
@@ -233,12 +260,12 @@ Status Om2Utils::CompileGeneratedCppToSo(const Om2CodegenArtifacts &artifacts, c
 
   MemFdFile header_file;
   std::vector<MemFdFile> cpp_files;
-  MemFdFile so_file;
+  std::string so_path;
   MemFdFile makefile_file;
-  auto memfd_cleanup_callback = [&header_file, &cpp_files, &so_file, &makefile_file]() {
+  auto memfd_cleanup_callback = [&header_file, &cpp_files, &so_path, &makefile_file]() {
     CloseMemFdFile(header_file);
     CloseMemFdFiles(cpp_files);
-    CloseMemFdFile(so_file);
+    RemoveTempFile(so_path);
     CloseMemFdFile(makefile_file);
   };
   GE_MAKE_GUARD(memfd_cleanup, memfd_cleanup_callback);
@@ -248,7 +275,7 @@ Status Om2Utils::CompileGeneratedCppToSo(const Om2CodegenArtifacts &artifacts, c
                          model_name.c_str());
 
   so_artifact.file_name = "lib" + model_name + "_om2.so";
-  GE_ASSERT_SUCCESS(CompileWithMemFdMakefile(*makefile_artifact, cpp_files, is_release, so_artifact, so_file,
+  GE_ASSERT_SUCCESS(CompileWithMemFdMakefile(*makefile_artifact, cpp_files, is_release, so_artifact, so_path,
                                              makefile_file));
   return GRAPH_SUCCESS;
 }
