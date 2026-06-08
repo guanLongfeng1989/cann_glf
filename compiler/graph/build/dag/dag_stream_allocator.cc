@@ -27,6 +27,9 @@ namespace {
 
 constexpr int32_t kDefaultMaxPhysicalStreams = 8;
 
+constexpr double defaultMaxStreamRollbackThreashold = 0.1;    // 最大流回退到cv/单流状态的阈值
+constexpr double defaultMergeStreamRollbackThreashold = 0.5;  // 合并流回退到cv/单流状态的阈值
+
 using DAGNodePtr = std::shared_ptr<DAGNode>;
 
 struct SerialGraphSplit {
@@ -278,7 +281,27 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
 
   hk.MinStreamCover();
   auto routes = hk.GetRoutes();
-
+  const char *maxThreasholdChar = std::getenv("MINIDAG_MAX_STREAM_ROLLBACK_THREASHOLD");
+  double maxThreasholdRatio;
+  if (maxThreasholdChar == nullptr) {
+    maxThreashold = defaultMaxStreamRollbackThreashold;
+  } else {
+    maxThreashold = std::atof(maxThreasholdChar);
+  }
+  // 统计最大流拆分后最长一条流的算子数，若该流算子数占总算子数比例超出阈值，则不分流
+  int32_t max_route_node_num = 0;
+  for (auto &route : routes) {
+    int32_t size = static_cast<int32_t>(route.size());
+    if (size > max_route_node_num) {
+      max_route_node_num = size;
+    }
+  }
+  double ratio = static_cast<double>(max_route_node_num) / static_cast<double>(node_num);
+  MINIDAG_LOG_INFO("max stream node: %d, node num: %d, ratio: %lf.", max_route_node_num, node_num, ratio);
+  if (ratio > maxThreasholdRatio) {
+    MINIDAG_LOG_WARN("Some stream nodes num exceed the threashold. Rollball to origin stream strategy.");
+    return graphStatus::SUCCESS;
+  }
   auto index_routes = ConvertRoutesToIndexRoutes(routes);
 
   StreamMergeOptions options;
@@ -290,6 +313,35 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
   MINIDAG_ASSERT_SUCCESS(merger.Merge(graph, index_routes, logical_to_physical),
                          "StreamMerger failed, ByPathCover abort.");
 
+  const char *mergeThreasholdChar = std::getenv("MINIDAG_MERGE_STREAM_ROLLBACK_THREASHOLD");
+  double mergeThreasholdRatio;
+  if (mergeThreasholdChar == nullptr) {
+    mergeThreasholdRatio = defaultMergeStreamRollbackThreashold;
+  } else {
+    mergeThreasholdRatio = std::atof(mergeThreasholdChar);
+  }
+  // 统计合并后最长流中算子数量，若该流算子数占总算子数比例超出阈值，则不分流
+  std::map<int32_t, int32_t> stream_node_nums;
+  for (auto stream_id : logical_to_physical) {
+    int32_t stream_node_num = static_cast<int32_t>(routes[stream_id].size());
+    if (stream_node_nums.count(stream_id) > 0) {
+      stream_node_nums[stream_id] += stream_node_num;
+    } else {
+      stream_node_nums[stream_id] = 0;
+    }
+  }
+  int32_t max_merge_stream_node_num = 0;
+  for (auto &num : stream_node_nums) {
+    if (num.second > max_merge_stream_node_num) {
+      max_merge_stream_node_num = num.second;
+    }
+  }
+  ratio = static_cast<double>(max_merge_stream_node_num) / static_cast<double>(node_num);
+  MINIDAG_LOG_INFO("max merge stream node: %d, node num: %d, ratio: %lf.", max_merge_stream_node_num, node_num, ratio);
+  if (ratio > mergeThreasholdRatio) {
+    MINIDAG_LOG_WARN("Some merged stream nodes num exceed the threashold. Rollball to origin stream strategy.");
+    return graphStatus::SUCCESS;
+  }
   AssignStreamIds(routes, logical_to_physical, id_to_node, config);
   MINIDAG_LOG_INFO("Logical stream num:%zu, merged physical stream num:%ld",
          routes.size(), config.required_streams);
