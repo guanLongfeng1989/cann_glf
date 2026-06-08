@@ -818,7 +818,11 @@ TEST_F(Om2CodegenUt, CompileGeneratedCppToSo_MakefileVariableContinuation_Ok) {
        include_line + "extern \"C\" int ContinuationTestLoadAndRun() { return CONTINUATION_TEST_VALUE; }\n"},
       {model_name + "_args_manager.cpp",
        include_line + "extern \"C\" int ContinuationTestArgsManager() { return CONTINUATION_TEST_VALUE; }\n"},
-      {"Makefile", R"(CXX := g++
+      {"Makefile", R"(ifeq ($(origin CXX),default)
+CXX := c++
+endif
+CXX ?= c++
+
 TARGET := libcontinuation_test_om2.so
 SRC_FILES := continuation_test_resources.cpp \
   \
@@ -826,13 +830,15 @@ SRC_FILES := continuation_test_resources.cpp \
   continuation_test_load_and_run.cpp \
   continuation_test_args_manager.cpp
 
-CXXFLAGS := -std=c++17 -fPIC
-LDFLAGS := -shared
+override CPPFLAGS += -DCONTINUATION_TEST_CPPFLAGS
+override CXXFLAGS += -std=c++17 -fPIC
+override LDFLAGS += -shared
+override LDLIBS +=
 
 all: $(TARGET)
 
 $(TARGET): $(SRC_FILES)
-	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
 )"},
   };
 
@@ -843,6 +849,8 @@ $(TARGET): $(SRC_FILES)
   EXPECT_EQ(so_artifact.file_name, "lib" + model_name + "_om2.so");
   EXPECT_FALSE(so_artifact.data.empty());
   EXPECT_EQ(compile_stdout.find("g++ -std=c++17 -fPIC"), std::string::npos);
+  EXPECT_EQ(compile_stdout.find("c++ -DCONTINUATION_TEST_CPPFLAGS -std=c++17 -fPIC"),
+            std::string::npos);
 }
 
 TEST_F(Om2CodegenUt, StablePartProvider_AllIds_Ok) {
