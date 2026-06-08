@@ -307,6 +307,14 @@ Status BinaryGraphBuilder::SetInputNodeDesc(const BinaryGraphIOLinkage &io_link)
     auto in_node = peer_in_anchors.at(0)->GetOwnerNodeBarePtr();
     auto in_node_desc = in_node->GetOpDesc()->GetInputDesc(static_cast<uint32_t>(peer_in_anchors.at(0)->GetIdx()));
     auto op_desc = in_data_node->GetOpDesc();
+    GELOGI("[cccyt][BREAK_GRAPH_DEBUG] SetInputNodeDesc: remaining_graph[%s] "
+           "DataNode[%s] <-- consumer[%s] inputDesc shape[%s] originShape[%s] format[%s]",
+           io_link.remaining_graph->GetName().c_str(),
+           in_data_node->GetName().c_str(),
+           in_node->GetName().c_str(),
+           in_node_desc.GetShape().ToString().c_str(),
+           in_node_desc.GetOriginShape().ToString().c_str(),
+           TypeUtils::FormatToSerialString(in_node_desc.GetFormat()).c_str());
     GE_ASSERT_SUCCESS(op_desc->UpdateInputDesc(0U, in_node_desc),
                       "SetInputNodeDesc failed: update tensor_desc for %s failed.", in_data_node->GetName().c_str());
     GE_ASSERT_SUCCESS(op_desc->UpdateOutputDesc(0U, in_node_desc),

@@ -318,6 +318,11 @@ Status UpdateOpDescOutShape(const ge::OpDescPtr &op_desc, gert::InferSymbolCompu
     GE_ASSERT_NOTNULL(attr);
     const auto symbol_tensor = infer_symbol_shape_ctx->GetOutputSymbolTensor(index);
     GE_ASSERT_NOTNULL(symbol_tensor);
+    GELOGI("[cccyt][BREAK_GRAPH_DEBUG] UpdateOpDescOutShape: node[%s:%s] output[%zu] "
+           "symbol_shape=%s storage_shape=%s",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str(), index,
+           SymbolicInferUtil::VectorExpressionToStr(symbol_tensor->GetOriginSymbolShape().GetDims()).c_str(),
+           op_desc->GetOutputDesc(index).GetShape().ToString().c_str());
     attr->symbolic_tensor = *symbol_tensor;
   }
   return ge::GRAPH_SUCCESS;
@@ -367,13 +372,13 @@ graphStatus CheckOutputSymbolDimNumValid(const OpDescPtr &op_desc) {
 }
 
 graphStatus PrintSymbolShapeInfo(const OpDescPtr &op_desc, const std::string &stage, bool check_dim = true) {
-  if (!IsLogEnable(GE_MODULE_NAME, DLOG_DEBUG)) {
-    return GRAPH_SUCCESS;
-  }
+  // if (!IsLogEnable(GE_MODULE_NAME, DLOG_DEBUG)) {
+  //   return GRAPH_SUCCESS;
+  // }
   if (check_dim) {
     GE_ASSERT_SUCCESS(CheckOutputSymbolDimNumValid(op_desc));
   }
-  GELOGD("%s", DebugInOutSymbolInfo(op_desc, stage).c_str());
+  GELOGI("%s", DebugInOutSymbolInfo(op_desc, stage).c_str());
   return GRAPH_SUCCESS;
 }
 }  // namespace
@@ -448,6 +453,11 @@ Status SymbolicShapeInference::UseStaticShapeIfWeCan(OpDescPtr &op_desc) const {
     for (const auto &dim : output_desc->GetOriginShape().GetDims()) {
       attr->symbolic_tensor.MutableOriginSymbolShape().MutableDims().push_back(ge::Symbol(dim));
     }
+    GELOGI("[cccyt][BREAK_GRAPH_DEBUG] UseStaticShape: node[%s:%s] output[%zu] "
+           "originShape=%s -> constSymbols",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str(),
+           output_desc - op_desc->GetAllOutputsDescPtr().data(),
+           output_desc->GetOriginShape().ToString().c_str());
   }
   GE_ASSERT_SUCCESS(PrintSymbolShapeInfo(op_desc, "After_Infer_Symbol"));
   return ge::GRAPH_SUCCESS;
@@ -486,6 +496,7 @@ Status SymbolicShapeInference::DoInferAndUpdate(const NodePtr &node, const OpDes
   }
   GE_ASSERT_GRAPH_SUCCESS(UpdateOpDescOutShape(op_desc, infer_symbol_shape_ctx));
   GE_ASSERT_SUCCESS(PrintSymbolShapeInfo(op_desc, "After_Infer_Symbol"));
+  GELOGI("[cccyt][BREAK_GRAPH_DEBUG] %s", DebugInOutSymbolInfo(op_desc, "After_Infer_Symbol").c_str());
   return ge::GRAPH_SUCCESS;
 }
 
@@ -542,6 +553,7 @@ Status SymbolicShapeInference::InferOneNode(NodePtr &node) const {
                    "[DoComputeAndUpdate] failed, name[%s]", op_desc->GetName().c_str());
     if (ret == SUCCESS) {
       GELOGI("symbolic compute success, name[%s]", op_desc->GetName().c_str());
+      GELOGI("[cccyt][BREAK_GRAPH_DEBUG] %s", DebugInOutSymbolInfo(op_desc, "After_Compute_Symbol").c_str());
       return ge::SUCCESS;
     }
   }
@@ -593,6 +605,14 @@ graphStatus SymbolicShapeInference::UpdateSymbolShapeAndDtypeToPeerInputs(const 
           symbolic_value = ge::MakeUnique<std::vector<Expression>>(*src_attr->symbolic_tensor.GetSymbolicValue());
         }
         dst_attr->symbolic_tensor.SetSymbolicValue(std::move(symbolic_value));
+        GELOGI("[cccyt][BREAK_GRAPH_DEBUG] UpdatePeerInput: "
+              "src[%s:%s] output[%u] -> dst[%s:%s] input[%d], "
+              "symbol_shape=%s peer_input_shape=%s peer_input_originShape=%s",
+              op_desc->GetName().c_str(), op_desc->GetType().c_str(), out_anchor->GetIdx(),
+              peer_anchor_opdesc->GetName().c_str(), peer_anchor_opdesc->GetType().c_str(), peer_anchor->GetIdx(),
+              SymbolicInferUtil::VectorExpressionToStr(src_attr->symbolic_tensor.GetOriginSymbolShape().GetDims()).c_str(),
+              peer_input_desc->GetShape().ToString().c_str(),
+              peer_input_desc->GetOriginShape().ToString().c_str());
         GELOGD(
             "UpdatePeerInputDesc from src Node: [%s], origin symbol shape %s, "
             "To dst Node [%s]: origin symbol shape %s.",

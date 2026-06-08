@@ -59,6 +59,10 @@ Status BuildDataSymbolizeInfo(const NodePtr &data_node, const std::vector<GeTens
   } else {
     info.inputShape = ge_tensor_desc.GetShape();
   }
+  GELOGI("[cccyt][BREAK_GRAPH_DEBUG] BuildDataSymbolizeInfo: node[%s] dataIndex[%d] "
+         "dataShape[%s] inputShape[%s]",
+         op_desc->GetNamePtr(), info.dataIndex,
+         info.dataShape.ToString().c_str(), info.inputShape.ToString().c_str());
   // 动态shape，未配置inputHintShape，不支持符号化
   if (info.inputShape.GetDims() == DUMMY_SHAPE) {
     GELOGI("[cccyt] Node[%s] has placeholder shape, skip symbolization. Please check ge.inputHintShape configuration.",
@@ -298,6 +302,10 @@ Status SymbolizeShape(const DataSymbolizeInfo &info, const OpDesc *op_desc, Shap
     GuardDfxContext dfx_context("node name:" + op_desc->GetName() + " index:" + to_string(i));
     auto dim_value = ge_shape.GetDim(i);
     if (dim_value >= 0) {
+      auto input_dim = input_origin_shape.GetDim(i);
+      GELOGI("[cccyt][BREAK_GRAPH_DEBUG] SymbolizeShape CONST: "
+             "data[%s] dim[%zu] dataDim=%lld inputDim=%lld -> Symbol(%lld)",
+             op_desc->GetName().c_str(), i, dim_value, input_dim, dim_value);
       origin_symbol_shape.push_back(Symbol(dim_value));
       continue;
     }
