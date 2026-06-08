@@ -7450,12 +7450,8 @@ struct InputH2DOverlapExecuteCallLog {
   std::vector<std::string> calls;
   std::vector<InputH2DOverlapMemcpyCall> memcpy_calls;
   std::vector<InputH2DOverlapRecordEventCall> record_event_calls;
-  std::vector<aclrtStream> synchronize_streams;
-  std::vector<InputH2DOverlapRecordEventCall> reset_event_calls;
   aclError memcpy_ret = ACL_SUCCESS;
   aclError record_ret = ACL_SUCCESS;
-  aclError synchronize_ret = ACL_SUCCESS;
-  aclError reset_ret = ACL_SUCCESS;
   aclrtStream model_execute_stream = nullptr;
 };
 
@@ -7487,18 +7483,6 @@ class InputH2DOverlapAclRuntimeStub : public ge::AclRuntimeStub {
     call_log_.calls.emplace_back("record");
     call_log_.record_event_calls.push_back({event, stream});
     return call_log_.record_ret;
-  }
-
-  aclError aclrtSynchronizeStream(aclrtStream stream) override {
-    call_log_.calls.emplace_back("sync");
-    call_log_.synchronize_streams.push_back(stream);
-    return call_log_.synchronize_ret;
-  }
-
-  aclError aclrtResetEvent(aclrtEvent event, aclrtStream stream) override {
-    call_log_.calls.emplace_back("reset");
-    call_log_.reset_event_calls.push_back({event, stream});
-    return call_log_.reset_ret;
   }
 
   aclError aclmdlRIExecuteAsync(aclmdlRI model, aclrtStream stream) override {
@@ -8231,16 +8215,11 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapH2DFailureSkipsModelExecute) 
   std::vector<GeTensor> output_tensors;
   EXPECT_NE(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
 
-  const std::vector<std::string> expected_calls = {"h2d", "sync", "reset"};
+  const std::vector<std::string> expected_calls = {"h2d"};
   EXPECT_EQ(call_log.calls, expected_calls);
   ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
   EXPECT_EQ(call_log.memcpy_calls[0].stream, copy_stream);
   EXPECT_TRUE(call_log.record_event_calls.empty());
-  ASSERT_EQ(call_log.synchronize_streams.size(), 1U);
-  EXPECT_EQ(call_log.synchronize_streams[0], copy_stream);
-  ASSERT_EQ(call_log.reset_event_calls.size(), 1U);
-  EXPECT_EQ(call_log.reset_event_calls[0].event, ready_event);
-  EXPECT_EQ(call_log.reset_event_calls[0].stream, copy_stream);
   EXPECT_EQ(call_log.model_execute_stream, nullptr);
 
   model.stream_list_.clear();
@@ -8274,18 +8253,13 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRecordFailureSkipsModelExecut
   std::vector<GeTensor> output_tensors;
   EXPECT_NE(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
 
-  const std::vector<std::string> expected_calls = {"h2d", "record", "sync", "reset"};
+  const std::vector<std::string> expected_calls = {"h2d", "record"};
   EXPECT_EQ(call_log.calls, expected_calls);
   ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
   EXPECT_EQ(call_log.memcpy_calls[0].stream, copy_stream);
   ASSERT_EQ(call_log.record_event_calls.size(), 1U);
   EXPECT_EQ(call_log.record_event_calls[0].event, ready_event);
   EXPECT_EQ(call_log.record_event_calls[0].stream, copy_stream);
-  ASSERT_EQ(call_log.synchronize_streams.size(), 1U);
-  EXPECT_EQ(call_log.synchronize_streams[0], copy_stream);
-  ASSERT_EQ(call_log.reset_event_calls.size(), 1U);
-  EXPECT_EQ(call_log.reset_event_calls[0].event, ready_event);
-  EXPECT_EQ(call_log.reset_event_calls[0].stream, copy_stream);
   EXPECT_EQ(call_log.model_execute_stream, nullptr);
 
   model.stream_list_.clear();
@@ -8295,10 +8269,9 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRecordFailureSkipsModelExecut
   ge::RuntimeStub::Reset();
 }
 
-TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRecoveryFailureMakesModelUnusable) {
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapFailureDoesNotPoisonNextRun) {
   InputH2DOverlapExecuteCallLog call_log;
   call_log.memcpy_ret = ACL_ERROR_RT_PARAM_INVALID;
-  call_log.reset_ret = ACL_ERROR_RT_PARAM_INVALID;
   auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
   auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
   ge::AclRuntimeStub::SetInstance(acl_runtime);
@@ -8320,20 +8293,25 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRecoveryFailureMakesModelUnus
   std::vector<GeTensor> output_tensors;
   EXPECT_NE(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
 
-  const std::vector<std::string> expected_first_calls = {"h2d", "sync", "reset"};
+  const std::vector<std::string> expected_first_calls = {"h2d"};
   EXPECT_EQ(call_log.calls, expected_first_calls);
   EXPECT_EQ(call_log.model_execute_stream, nullptr);
 
   call_log.calls.clear();
   call_log.memcpy_calls.clear();
   call_log.record_event_calls.clear();
-  call_log.synchronize_streams.clear();
-  call_log.reset_event_calls.clear();
+  call_log.model_execute_stream = nullptr;
   call_log.memcpy_ret = ACL_SUCCESS;
-  call_log.reset_ret = ACL_SUCCESS;
-  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), FAILED);
-  EXPECT_TRUE(call_log.calls.empty());
-  EXPECT_EQ(call_log.model_execute_stream, nullptr);
+  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
+
+  const std::vector<std::string> expected_second_calls = {"h2d", "record", "execute"};
+  EXPECT_EQ(call_log.calls, expected_second_calls);
+  ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
+  EXPECT_EQ(call_log.memcpy_calls[0].stream, copy_stream);
+  ASSERT_EQ(call_log.record_event_calls.size(), 1U);
+  EXPECT_EQ(call_log.record_event_calls[0].event, ready_event);
+  EXPECT_EQ(call_log.record_event_calls[0].stream, copy_stream);
+  EXPECT_EQ(call_log.model_execute_stream, compute_stream);
 
   model.stream_list_.clear();
   model.event_list_.clear();
