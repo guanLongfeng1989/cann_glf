@@ -282,12 +282,14 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
   hk.MinStreamCover();
   auto routes = hk.GetRoutes();
   const char *maxThreasholdChar = std::getenv("MINIDAG_MAX_STREAM_ROLLBACK_THREASHOLD");
+  MINIDAG_LOG_INFO("minidag MINIDAG_MAX_STREAM_ROLLBACK_THREASHOLD is %s", maxThreasholdChar);
   double maxThreasholdRatio;
   if (maxThreasholdChar == nullptr) {
     maxThreasholdRatio = defaultMaxStreamRollbackThreashold;
   } else {
     maxThreasholdRatio = std::atof(maxThreasholdChar);
   }
+  MINIDAG_LOG_INFO("minidag max threashold is %lf", maxThreasholdRatio);
   // 统计最大流拆分后最长一条流的算子数，若该流算子数占总算子数比例超出阈值，则不分流
   int32_t max_route_node_num = 0;
   for (auto &route : routes) {
@@ -314,12 +316,14 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
                          "StreamMerger failed, ByPathCover abort.");
 
   const char *mergeThreasholdChar = std::getenv("MINIDAG_MERGE_STREAM_ROLLBACK_THREASHOLD");
+  MINIDAG_LOG_INFO("minidag MINIDAG_MERGE_STREAM_ROLLBACK_THREASHOLD is %s", mergeThreasholdChar);
   double mergeThreasholdRatio;
   if (mergeThreasholdChar == nullptr) {
     mergeThreasholdRatio = defaultMergeStreamRollbackThreashold;
   } else {
     mergeThreasholdRatio = std::atof(mergeThreasholdChar);
   }
+  MINIDAG_LOG_INFO("minidag merge threashold is %lf", mergeThreasholdRatio);
   // 统计合并后最长流中算子数量，若该流算子数占总算子数比例超出阈值，则不分流
   std::map<int32_t, int32_t> stream_node_nums;
   for (auto stream_id : logical_to_physical) {
