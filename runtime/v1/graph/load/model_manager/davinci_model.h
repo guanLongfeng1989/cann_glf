@@ -1108,16 +1108,6 @@ class DavinciModel {
   Status RecoverInputH2DOverlapCopyStream(aclrtStream copy_stream);
   bool IsInputH2DOverlapPlanned(uint32_t input_index) const;
   bool IsInputH2DOverlapPlanEnabled() const;
-  size_t GetInputH2DOverlapInputIndexCount() const;
-  size_t GetInputH2DOverlapEventIdCount() const;
-  size_t GetInputH2DOverlapGroupCount() const;
-  uint32_t GetInputH2DOverlapCopyStreamId() const;
-  bool HasInputH2DOverlapInputIndex(uint32_t input_index) const;
-  bool HasInputH2DOverlapEventId(uint32_t event_id) const;
-  size_t GetInputH2DOverlapGroupInputCount(size_t group_index) const;
-  uint32_t GetInputH2DOverlapGroupInputIndex(size_t group_index, size_t input_index) const;
-  size_t GetInputH2DOverlapGroupWaitPointCount(size_t group_index) const;
-  uint32_t GetInputH2DOverlapGroupWaitTaskId(size_t group_index, size_t wait_index) const;
   Status GetPlannedInputBuffer(uint32_t input_index, const std::vector<gert::Tensor> &tensors,
                                void *&data, uint64_t &buffer_length, uint32_t &buffer_placement) const;
   Status GetPlannedInputBuffer(uint32_t input_index, const std::vector<DataBuffer> &blobs,
