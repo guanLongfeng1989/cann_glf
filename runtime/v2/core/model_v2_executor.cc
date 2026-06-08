@@ -30,6 +30,7 @@
 #include "graph/manager/session_id_manager.h"
 #include "base/common/kernel_handles_manager/aicore_kernel_handles_manager.h"
 #include "acl/acl_rt.h"
+#include "common/ge_rts_decl.h"
 
 namespace gert {
 namespace {
