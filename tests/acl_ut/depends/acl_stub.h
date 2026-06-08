@@ -40,7 +40,7 @@
 #include "common/helper/om_file_helper.h"
 #include "platform/platform_info.h"
 
-#include "runtime/kernel.h"
+#include "rt_external_kernel.h"
 
 #include "adx_datadump_server.h"
 #include "adump_api.h"

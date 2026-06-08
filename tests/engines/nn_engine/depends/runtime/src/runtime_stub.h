@@ -12,8 +12,7 @@
 #define __INC_LLT_RUNTIME_STUB_H
 
 #include <vector>
-#include "runtime/rt.h"
-#include "runtime/rts/rts_kernel.h"
+#include "rt_external.h"
 #include <memory>
 
 namespace ge {
