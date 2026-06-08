@@ -344,6 +344,28 @@ ge_api.ge_initialize(config)
 ge_api.ge_finalize()
 ```
 
+### error模块
+#### 目录结构
+```
+
+└── error.py              # GE Python API 错误类型和错误信息辅助函数
+```
+#### 类详细说明
+##### 1. GeError 类
+**文件位置**: `error.py`
+
+**功能**：GE Python API 调用底层 GE 接口失败时抛出的异常类型，继承自 `RuntimeError`，用于携带 GE 状态码、状态描述、ErrMgr 内部错误信息和接口上下文。
+
+**主要属性**:
+- `status_code` - GE 底层接口返回的状态码
+- `status_desc` - GE 状态码对应的描述信息
+- `error_message` - GE ErrMgr 上报的内部错误信息
+- `api_name` - 失败的 API 名称
+- `context` - Python 接口补充的上下文信息
+
+**关系**:
+- `ge_global`、`session`、`offline_compile` 模块在底层 GE 接口返回失败状态码时抛出 `GeError`
+
 ### offline_compile模块
 #### 目录结构
 ```

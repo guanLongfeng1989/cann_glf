@@ -61,6 +61,15 @@ class FakeRuntimeWrapper:
         self.GeApiWrapper_HasDefaultAllocator = FakeCFunc(lambda _stream: False)
         self.GeApiWrapper_IsGEInitialized = FakeCFunc(lambda: True)
 
+        self.GeApiWrapper_OfflineCompile_BuildInitialize = FakeCFunc()
+        self.GeApiWrapper_OfflineCompile_BuildFinalize = FakeCFunc()
+        self.GeApiWrapper_OfflineCompile_BuildModel = FakeCFunc()
+        self.GeApiWrapper_OfflineCompile_SaveModel = FakeCFunc()
+        self.GeApiWrapper_OfflineCompile_BundleBuildModel = FakeCFunc()
+        self.GeApiWrapper_OfflineCompile_BundleSaveModel = FakeCFunc()
+        self.GeApiWrapper_ModelBuffer_Destroy = FakeCFunc()
+        self.GeApiWrapper_ModelBuffer_GetLength = FakeCFunc(lambda _model: 0)
+
 
 class ErrorReportingTest(unittest.TestCase):
     def setUp(self):
@@ -119,8 +128,11 @@ class ErrorReportingTest(unittest.TestCase):
             "ge.ge_global.geapi",
             "ge.session",
             "ge.session.session",
+            "ge.offline_compile",
+            "ge.offline_compile.offline_compile",
             "ge._capi.pygeapi_wrapper",
             "ge._capi.pysession_wrapper",
+            "ge._capi.pyoffline_compile_wrapper",
             "ge._capi._allocator_callback_adapter",
         ):
             sys.modules.pop(module_name, None)
@@ -209,6 +221,51 @@ class ErrorReportingTest(unittest.TestCase):
 
         session = session_mod.Session()
         self.assertEqual(session.run_graph(3, []), [])
+
+    def test_offline_compile_failures_raise_ge_error(self):
+        error_mod = importlib.import_module("ge.error")
+        offline_mod = importlib.import_module("ge.offline_compile.offline_compile")
+        model = offline_mod.ModelBuffer.__new__(offline_mod.ModelBuffer)
+        model._handle = offline_mod.ModelBufferDataPtr()
+        model._owns_handle = False
+
+        cases = (
+            (
+                self.fake_lib.GeApiWrapper_OfflineCompile_BuildInitialize,
+                lambda: offline_mod.build_initialize({}),
+                "BuildInitialize",
+            ),
+            (
+                self.fake_lib.GeApiWrapper_OfflineCompile_BuildModel,
+                lambda: offline_mod.build_model(offline_mod.Graph()),
+                "BuildModel",
+            ),
+            (
+                self.fake_lib.GeApiWrapper_OfflineCompile_SaveModel,
+                lambda: offline_mod.save_model("out", model),
+                "SaveModel",
+            ),
+            (
+                self.fake_lib.GeApiWrapper_OfflineCompile_BundleBuildModel,
+                lambda: offline_mod.bundle_build_model([
+                    offline_mod.GraphWithOptions(offline_mod.Graph()),
+                    offline_mod.GraphWithOptions(offline_mod.Graph()),
+                ]),
+                "BundleBuildModel",
+            ),
+            (
+                self.fake_lib.GeApiWrapper_OfflineCompile_BundleSaveModel,
+                lambda: offline_mod.bundle_save_model("bundle", model),
+                "BundleSaveModel",
+            ),
+        )
+
+        for c_func, call, api_name in cases:
+            with self.subTest(api_name=api_name):
+                c_func.impl = lambda *_args: 145000
+                with self.assertRaisesRegex(error_mod.GeError, f"{api_name}.*E10062"):
+                    call()
+                c_func.impl = lambda *_args: 0
 
 
 if __name__ == "__main__":
