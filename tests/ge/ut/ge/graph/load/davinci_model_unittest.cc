@@ -58,6 +58,8 @@ using namespace std;
 extern std::string g_runtime_stub_mock;
 
 namespace ge {
+using namespace input_h2d_overlap;
+
 namespace {
 ModelParam default_parm;
 class MockRtExecute : public ge::RuntimeStub {
@@ -7538,18 +7540,18 @@ void AddInputH2DOverlapWaitTask(domi::ModelTaskDef &model_task_def, const uint32
   task_def->set_event_id(event_id);
 }
 
-InputH2DOverlapFinalPlanDraft MakeValidInputH2DOverlapPlan() {
-  InputH2DOverlapFinalPlanDraft plan;
+InputH2DOverlapFinalPlan MakeValidInputH2DOverlapPlan() {
+  InputH2DOverlapFinalPlan plan;
   plan.version = kOverlapPlanVersion;
   plan.copy_stream_id = kOverlapCopyStreamId;
-  InputH2DOverlapFinalCopyGroupDraft group;
-  InputH2DOverlapCopyItemDraft input;
+  InputH2DOverlapFinalCopyGroup group;
+  InputH2DOverlapCopyInput input;
   input.input_index = kOverlapInputIndex;
   input.allocation_id = kOverlapAllocationId;
   input.allocation_offset = kOverlapAllocationOffset;
   input.size = kOverlapInputSize;
   group.inputs.emplace_back(input);
-  InputH2DOverlapFinalWaitPointDraft wait_point;
+  InputH2DOverlapFinalWaitPoint wait_point;
   wait_point.stream_id = kOverlapWaitStreamId;
   wait_point.event_id = kOverlapEventId;
   wait_point.wait_task_id = kOverlapWaitTaskId;
@@ -7558,17 +7560,16 @@ InputH2DOverlapFinalPlanDraft MakeValidInputH2DOverlapPlan() {
   return plan;
 }
 
-InputH2DOverlapFinalPlanDraft MakeRefreshableInputH2DOverlapPlan() {
+InputH2DOverlapFinalPlan MakeRefreshableInputH2DOverlapPlan() {
   auto plan = MakeValidInputH2DOverlapPlan();
   plan.groups[0].inputs[0].allocation_id = UINT32_MAX;
   plan.groups[0].inputs[0].allocation_offset = 0U;
   return plan;
 }
 
-Status SetInputH2DOverlapPlanAttr(DavinciModel &model, const InputH2DOverlapFinalPlanDraft &plan) {
+Status SetInputH2DOverlapPlanAttr(DavinciModel &model, const InputH2DOverlapFinalPlan &plan) {
   NamedAttrs plan_attr;
-  GE_CHK_STATUS_RET(SerializeInputH2DOverlapFinalPlanDraft(plan, plan_attr),
-                    "[Serialize][InputH2DOverlapPlan] failed.");
+  GE_CHK_STATUS_RET(SerializePlan(plan, plan_attr), "[Serialize][InputH2DOverlapPlan] failed.");
   GeModelPtr ge_model = MakeShared<GeModel>();
   GE_CHECK_NOTNULL(ge_model);
   if (!AttrUtils::SetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr)) {

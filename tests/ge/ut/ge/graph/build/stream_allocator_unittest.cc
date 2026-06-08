@@ -19,7 +19,7 @@
 #include "macro_utils/dt_public_unscope.h"
 
 #include "graph/debug/ge_attr_define.h"
-#include "graph/build/input_h2d_overlap_plan_builder_internal.h"
+#include "graph/build/input_h2d_overlap_plan.h"
 #include "graph/ge_local_context.h"
 #include "graph/utils/graph_utils.h"
 #include "ge_graph_dsl/graph_dsl.h"
@@ -34,6 +34,8 @@
 extern std::string g_runtime_stub_mock;
 
 namespace ge {
+using namespace input_h2d_overlap;
+
 namespace {
 void AddTaskDefWithStreamId(std::vector<domi::TaskDef> &task_defs, uint32_t stream_id) {
   auto task = domi::TaskDef();
@@ -688,7 +690,7 @@ TEST_F(UtestStreamAllocator, InsertStandaloneWaitEventNodes_InputH2DOverlapSucce
   EXPECT_EQ(graph->FindNode("input_h2d_external_wait_Send_0"), nullptr);
 }
 
-TEST_F(UtestStreamAllocator, ResolveInputH2DOverlapWaitRequests_success) {
+TEST_F(UtestStreamAllocator, ResolveWaits_success) {
   auto graph = std::make_shared<ComputeGraph>("input_h2d_resolve_wait");
   auto data_desc = std::make_shared<OpDesc>("data", DATA);
   data_desc->AddOutputDesc(GeTensorDesc());
@@ -708,29 +710,29 @@ TEST_F(UtestStreamAllocator, ResolveInputH2DOverlapWaitRequests_success) {
   ASSERT_EQ(GraphUtils::AddEdge(relu->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
   ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
 
-  InputH2DOverlapPreSerializePlanDraft pre_serialize_plan;
-  InputH2DOverlapWaitRequestDraft wait_request;
+  InputH2DOverlapPendingPlan pending_plan;
+  InputH2DOverlapWaitRequest wait_request;
   wait_request.copy_group_index = 0U;
   wait_request.input_index = 0U;
   wait_request.consumer_node_name = "relu";
   wait_request.consumer_node = relu;
   wait_request.logical_stream_id = 0;
   wait_request.consumer_topo_index = 1;
-  pre_serialize_plan.wait_requests.emplace_back(wait_request);
+  pending_plan.wait_requests.emplace_back(wait_request);
 
   Graph2SubGraphInfoList subgraphs;
   StreamAllocator allocator(graph, subgraphs);
   allocator.stream_num_ = 1;
-  InputH2DOverlapWaitRequestRegistryDraft registry;
-  ASSERT_EQ(RegisterInputH2DOverlapPreSerializeWaitRequests(pre_serialize_plan, allocator, registry), SUCCESS);
+  InputH2DOverlapWaitRequestRange registry;
+  ASSERT_EQ(RegisterWaits(pending_plan, allocator, registry), SUCCESS);
 
   int64_t stream_num = 0;
   int64_t event_num = 0;
   int64_t notify_num = 0;
   ASSERT_EQ(allocator.InsertSyncNodesByLogicStream(stream_num, event_num, notify_num), SUCCESS);
 
-  InputH2DOverlapResolvedWaitPlanDraft resolved_wait_plan;
-  ASSERT_EQ(ResolveInputH2DOverlapWaitRequests(pre_serialize_plan, registry, allocator, resolved_wait_plan), SUCCESS);
+  InputH2DOverlapResolvedWaitPlan resolved_wait_plan;
+  ASSERT_EQ(ResolveWaits(pending_plan, registry, allocator, resolved_wait_plan), SUCCESS);
   ASSERT_EQ(resolved_wait_plan.wait_requests.size(), 1U);
   EXPECT_EQ(resolved_wait_plan.wait_requests[0].copy_group_index, 0U);
   EXPECT_EQ(resolved_wait_plan.wait_requests[0].input_index, 0U);
