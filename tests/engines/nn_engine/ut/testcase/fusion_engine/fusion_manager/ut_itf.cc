@@ -14,6 +14,7 @@
 #include "fe_llt_utils.h"
 #include "fusion_manager/fusion_manager.h"
 #include "itf_handler/itf_handler.h"
+#include "common/configuration.h"
 
 using namespace std;
 using namespace fe;
@@ -30,6 +31,8 @@ TEST_F(itfhandler_unittest, initialize_and_finalize) {
   Status ret = Finalize();
   EXPECT_EQ(ret, fe::SUCCESS);
   map<string, string> options;
+  Configuration::Instance(AI_CORE_NAME).lib_path_ = GetCodeDir();
+  Configuration::Instance(AI_CORE_NAME).ascend_ops_path_ = GetCodeDir();
   ret = Initialize(options);
   EXPECT_NE(ret, fe::SUCCESS);
   string stub_cann_path = fe::GetCodeDir() + "/tests/engines/nn_engine/depends/CANN_910b_stub/cann";
@@ -39,9 +42,13 @@ TEST_F(itfhandler_unittest, initialize_and_finalize) {
   options.emplace("ge.socVersion", "Ascend910B1");
   EXPECT_EQ(fe::InitPlatformInfo("Ascend910B1", true), 0);
   options["ge.bufferOptimize"] = "lx_optimize";
+  Configuration::Instance(AI_CORE_NAME).lib_path_ = GetCodeDir();
+  Configuration::Instance(AI_CORE_NAME).ascend_ops_path_ = GetCodeDir();
   ret = Initialize(options);
   EXPECT_EQ(ret, fe::SUCCESS);
   options["ge.bufferOptimize"] = "l2_optimize";
+  Configuration::Instance(AI_CORE_NAME).lib_path_ = GetCodeDir();
+  Configuration::Instance(AI_CORE_NAME).ascend_ops_path_ = GetCodeDir();
   ret = Initialize(options);
   EXPECT_EQ(ret, fe::SUCCESS);
   cann_guard.Restore();
@@ -50,6 +57,8 @@ TEST_F(itfhandler_unittest, initialize_and_finalize) {
 
 TEST_F(itfhandler_unittest, GetOpsKernelInfoStores_suc) {
   map<string, string> options;
+  Configuration::Instance(AI_CORE_NAME).lib_path_ = GetCodeDir();
+  Configuration::Instance(AI_CORE_NAME).ascend_ops_path_ = GetCodeDir();
   Status ret = Initialize(options);
   EXPECT_EQ(ret, fe::SUCCESS);
   map<string, OpsKernelInfoStorePtr> op_kern_infos;
@@ -60,6 +69,8 @@ TEST_F(itfhandler_unittest, GetOpsKernelInfoStores_suc) {
 TEST_F(itfhandler_unittest, get_graph_optimizer_objs_success)
 {
   map<string, string> options;
+  Configuration::Instance(AI_CORE_NAME).lib_path_ = GetCodeDir();
+  Configuration::Instance(AI_CORE_NAME).ascend_ops_path_ = GetCodeDir();
   Status ret = Initialize(options);
   EXPECT_EQ(ret, fe::SUCCESS);
   map<string, GraphOptimizerPtr> graph_optimizers;
