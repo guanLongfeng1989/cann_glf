@@ -14,7 +14,6 @@
 #include <cinttypes>
 #include <limits>
 #include <map>
-#include <set>
 #include <string>
 #include <utility>
 
@@ -430,35 +429,6 @@ Status SetInputH2DOverlapModelTaskResourceCounts(const int64_t stream_num, const
   return SUCCESS;
 }
 
-Status RollbackInputH2DOverlapAutoPlan(const InputH2DOverlapResolvedWaitPlanDraft &resolved_wait_plan,
-                                       domi::ModelTaskDef &model_task_def, Model &model) {
-  std::set<uint32_t> event_ids;
-  for (const auto &wait_request : resolved_wait_plan.wait_requests) {
-    event_ids.emplace(wait_request.event_id);
-  }
-
-  size_t removed_wait_task_count = 0U;
-  auto *tasks = model_task_def.mutable_task();
-  GE_CHECK_NOTNULL(tasks);
-  for (int32_t task_index = tasks->size(); task_index > 0; --task_index) {
-    const int32_t index = task_index - 1;
-    const auto &task_def = tasks->Get(index);
-    if ((task_def.type() == static_cast<uint32_t>(ModelTaskType::MODEL_TASK_EVENT_WAIT)) &&
-        (event_ids.find(task_def.event_id()) != event_ids.end())) {
-      tasks->DeleteSubrange(index, 1);
-      ++removed_wait_task_count;
-    }
-  }
-
-  (void)model.DelAttr(kInputH2DOverlapPlanAttrName);
-
-  GE_CHK_STATUS_RET(SaveModelTaskDefToModel(model_task_def, model),
-                    "[Save][InputH2DOverlapRollbackModelTaskDef] failed.");
-  GELOGI("[InputH2DOverlap] auto policy rolls back feature plan, removed wait task count:%zu, "
-         "resolved event count:%zu.",
-         removed_wait_task_count, event_ids.size());
-  return SUCCESS;
-}
 }  // namespace
 
 Status ModelBuilder::BuildInputH2DOverlapPlan() {
@@ -497,23 +467,6 @@ Status ModelBuilder::AppendInputH2DOverlapCopyStream() {
   return ge::AppendInputH2DOverlapCopyStream(state.pre_serialize_plan, stream_num_);
 }
 
-void ModelBuilder::RollbackInputH2DOverlapAppendedCopyStream() {
-  const auto &state = *input_h2d_overlap_build_state_;
-  const uint32_t copy_stream_id = state.pre_serialize_plan.copy_stream_id;
-  if (copy_stream_id == UINT32_MAX) {
-    return;
-  }
-  if ((stream_num_ > 0) && (static_cast<int64_t>(copy_stream_id) == (stream_num_ - 1))) {
-    --stream_num_;
-    GELOGI("[InputH2DOverlap] auto policy rolls back appended copy stream:%u, stream num:%" PRId64 ".",
-           copy_stream_id, stream_num_);
-    return;
-  }
-  GELOGW("[InputH2DOverlap] skip copy stream rollback because copy stream:%u is not the last stream, "
-         "stream num:%" PRId64 ".",
-         copy_stream_id, stream_num_);
-}
-
 Status ModelBuilder::FinalizeInputH2DOverlapPlan(Model &model) {
   auto &state = *input_h2d_overlap_build_state_;
   if (state.pre_serialize_plan.empty()) {
@@ -529,7 +482,6 @@ Status ModelBuilder::FinalizeInputH2DOverlapPlan(Model &model) {
   domi::ModelTaskDef model_task_def;
   GE_CHK_STATUS_RET(LoadModelTaskDefFromModel(model, model_task_def),
                     "[Load][InputH2DOverlapModelTaskDef] failed.");
-  domi::ModelTaskDef rollback_model_task_def = model_task_def;
   GE_CHK_STATUS_RET(SetInputH2DOverlapModelTaskResourceCounts(stream_num_, event_num_, model_task_def),
                     "[Set][InputH2DOverlapModelTaskResourceCounts] failed.");
 
@@ -540,33 +492,11 @@ Status ModelBuilder::FinalizeInputH2DOverlapPlan(Model &model) {
                                                 model_task_def,
                                                 final_plan);
   if (ret != SUCCESS) {
-    if (state.force_finalize_required) {
-      return ret;
-    }
-    GELOGW("[InputH2DOverlap] auto policy final plan build failed, status:%u. "
-           "Rollback to original input copy path.",
-           static_cast<uint32_t>(ret));
-    ret = RollbackInputH2DOverlapAutoPlan(resolved_wait_plan, rollback_model_task_def, model);
-    if (ret == SUCCESS) {
-      RollbackInputH2DOverlapAppendedCopyStream();
-      state.ClearPlanAndRegistry();
-    }
     return ret;
   }
   Buffer plan_bytes;
   ret = SerializeInputH2DOverlapFinalPlanDraft(final_plan, plan_bytes);
   if (ret != SUCCESS) {
-    if (state.force_finalize_required) {
-      return ret;
-    }
-    GELOGW("[InputH2DOverlap] auto policy final plan serialize failed, status:%u. "
-           "Rollback to original input copy path.",
-           static_cast<uint32_t>(ret));
-    ret = RollbackInputH2DOverlapAutoPlan(resolved_wait_plan, rollback_model_task_def, model);
-    if (ret == SUCCESS) {
-      RollbackInputH2DOverlapAppendedCopyStream();
-      state.ClearPlanAndRegistry();
-    }
     return ret;
   }
   if (!AttrUtils::SetZeroCopyBytes(model, kInputH2DOverlapPlanAttrName, std::move(plan_bytes))) {
