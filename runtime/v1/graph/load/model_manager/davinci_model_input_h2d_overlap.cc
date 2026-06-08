@@ -12,6 +12,7 @@
 
 #include <cinttypes>
 #include <limits>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -163,23 +164,16 @@ Status GetPlannedTensorInputBuffer(const uint32_t model_id, const uint32_t input
   return SUCCESS;
 }
 
-template <typename GetInputBuffer, typename CheckInputSize, typename RecoverCopyStream>
-Status LaunchPlannedInputH2DWithGetter(InputH2DOverlapRuntimeState &state, const uint32_t model_id,
+template <typename GetInputBuffer, typename CheckInputSize>
+Status LaunchPlannedInputH2DWithGetter(const InputH2DOverlapRuntimePlan &plan, const uint32_t model_id,
                                        const std::vector<aclrtStream> &stream_list,
                                        const std::vector<aclrtEvent> &event_list,
                                        const size_t logical_mem_allocation_count,
                                        const uint64_t *const allocation_ids_to_active_base_addr,
                                        const GetInputBuffer &get_input_buffer,
-                                       const CheckInputSize &check_input_size,
-                                       const RecoverCopyStream &recover_copy_stream) {
-  auto &plan = state.plan;
+                                       const CheckInputSize &check_input_size) {
   if (!plan.enabled) {
     return SUCCESS;
-  }
-  if (state.execute_failed) {
-    GELOGE(FAILED, "[Launch][InputH2DOverlap] model instance is not reusable after previous failure, model_id:%u.",
-           model_id);
-    return FAILED;
   }
   GE_ASSERT_TRUE(plan.copy_stream_id < stream_list.size(),
                  "invalid copy stream id:%u, stream size:%zu, model_id:%u",
@@ -227,8 +221,6 @@ Status LaunchPlannedInputH2DWithGetter(InputH2DOverlapRuntimeState &state, const
       if (copy_ret != ACL_SUCCESS) {
         GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] H2D failed, input:%u, ret:%d, model_id:%u.",
                item.input_index, copy_ret, model_id);
-        const Status recover_ret = recover_copy_stream(copy_stream);
-        state.execute_failed = (recover_ret != SUCCESS);
         return RT_ERROR_TO_GE_STATUS(copy_ret);
       }
     }
@@ -239,8 +231,6 @@ Status LaunchPlannedInputH2DWithGetter(InputH2DOverlapRuntimeState &state, const
       if (record_ret != ACL_SUCCESS) {
         GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] Record event failed, event:%u, ret:%d, model_id:%u.",
                wait_point.event_id, record_ret, model_id);
-        const Status recover_ret = recover_copy_stream(copy_stream);
-        state.execute_failed = (recover_ret != SUCCESS);
         return RT_ERROR_TO_GE_STATUS(record_ret);
       }
     }
@@ -250,7 +240,7 @@ Status LaunchPlannedInputH2DWithGetter(InputH2DOverlapRuntimeState &state, const
 }  // namespace
 
 Status DavinciModel::InitInputH2DOverlapPlan(const domi::ModelTaskDef &model_task_def) {
-  GE_CHECK_NOTNULL(input_h2d_overlap_state_);
+  GE_CHECK_NOTNULL(input_h2d_overlap_plan_);
   NamedAttrs plan_attr;
   if ((ge_model_ == nullptr) || !AttrUtils::GetNamedAttrs(ge_model_, kInputH2DOverlapPlanAttrName, plan_attr)) {
     return SUCCESS;
@@ -283,6 +273,7 @@ Status DavinciModel::InitInputH2DOverlapPlan(const domi::ModelTaskDef &model_tas
   InputH2DOverlapRuntimePlan runtime_plan;
   runtime_plan.enabled = true;
   runtime_plan.copy_stream_id = parsed_plan.copy_stream_id;
+  std::set<uint32_t> event_ids;
   for (const auto &group_def : parsed_plan.groups) {
     if (group_def.inputs.empty() || group_def.wait_points.empty()) {
       GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] copy group input or wait point is empty, model_id:%u.",
@@ -373,7 +364,7 @@ Status DavinciModel::InitInputH2DOverlapPlan(const domi::ModelTaskDef &model_tas
                event_id, runtime_param_.event_num, model_id_);
         return PARAM_INVALID;
       }
-      if (!runtime_plan.event_ids.emplace(event_id).second) {
+      if (!event_ids.emplace(event_id).second) {
         GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] duplicated event id:%u, model_id:%u.", event_id, model_id_);
         return PARAM_INVALID;
       }
@@ -401,22 +392,22 @@ Status DavinciModel::InitInputH2DOverlapPlan(const domi::ModelTaskDef &model_tas
     GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] planned input is empty, model_id:%u.", model_id_);
     return PARAM_INVALID;
   }
-  input_h2d_overlap_state_->plan = std::move(runtime_plan);
-  const auto &runtime_state_plan = input_h2d_overlap_state_->plan;
+  *input_h2d_overlap_plan_ = std::move(runtime_plan);
+  const auto &runtime_plan_ref = *input_h2d_overlap_plan_;
   GELOGI("[InputH2DOverlap] Init runtime plan success, model_id:%u, planned_input_num:%zu, group_num:%zu, "
          "copy_stream_id:%u, event_num:%zu.",
-         model_id_, runtime_state_plan.input_indexes.size(), runtime_state_plan.groups.size(),
-         runtime_state_plan.copy_stream_id, runtime_state_plan.event_ids.size());
+         model_id_, runtime_plan_ref.input_indexes.size(), runtime_plan_ref.groups.size(),
+         runtime_plan_ref.copy_stream_id, event_ids.size());
   return SUCCESS;
 }
 
 bool DavinciModel::IsInputH2DOverlapPlanned(const uint32_t input_index) const {
-  return (input_h2d_overlap_state_ != nullptr) && input_h2d_overlap_state_->plan.enabled &&
-         (input_h2d_overlap_state_->plan.input_indexes.count(input_index) > 0U);
+  return (input_h2d_overlap_plan_ != nullptr) && input_h2d_overlap_plan_->enabled &&
+         (input_h2d_overlap_plan_->input_indexes.count(input_index) > 0U);
 }
 
 bool DavinciModel::IsInputH2DOverlapPlanEnabled() const {
-  return (input_h2d_overlap_state_ != nullptr) && input_h2d_overlap_state_->plan.enabled;
+  return (input_h2d_overlap_plan_ != nullptr) && input_h2d_overlap_plan_->enabled;
 }
 
 Status DavinciModel::GetPlannedInputBuffer(const uint32_t input_index, const std::vector<gert::Tensor> &tensors,
@@ -459,31 +450,10 @@ Status DavinciModel::GetPlannedInputBuffer(const uint32_t input_index, const std
       data, buffer_length, buffer_placement);
 }
 
-Status DavinciModel::RecoverInputH2DOverlapCopyStream(aclrtStream copy_stream) {
-  GE_CHECK_NOTNULL(input_h2d_overlap_state_);
-  const auto sync_ret = aclrtSynchronizeStream(copy_stream);
-  if (sync_ret != ACL_SUCCESS) {
-    GELOGE(RT_FAILED, "[Recover][InputH2DOverlap] Synchronize copy stream failed, ret:%d, model_id:%u.",
-           sync_ret, model_id_);
-    return RT_ERROR_TO_GE_STATUS(sync_ret);
-  }
-  for (const auto event_id : input_h2d_overlap_state_->plan.event_ids) {
-    GE_ASSERT_TRUE(event_id < event_list_.size(), "invalid input h2d overlap event id:%u, event size:%zu, model_id:%u",
-                   event_id, event_list_.size(), model_id_);
-    const auto reset_ret = aclrtResetEvent(event_list_[event_id], copy_stream);
-    if (reset_ret != ACL_SUCCESS) {
-      GELOGE(RT_FAILED, "[Recover][InputH2DOverlap] Reset event failed, event_id:%u, ret:%d, model_id:%u.",
-             event_id, reset_ret, model_id_);
-      return RT_ERROR_TO_GE_STATUS(reset_ret);
-    }
-  }
-  return SUCCESS;
-}
-
 Status DavinciModel::LaunchPlannedInputH2D(const std::vector<gert::Tensor> &tensors) {
-  GE_CHECK_NOTNULL(input_h2d_overlap_state_);
+  GE_CHECK_NOTNULL(input_h2d_overlap_plan_);
   return LaunchPlannedInputH2DWithGetter(
-      *input_h2d_overlap_state_, model_id_, stream_list_, event_list_, logical_mem_allocations_.size(),
+      *input_h2d_overlap_plan_, model_id_, stream_list_, event_list_, logical_mem_allocations_.size(),
       allocation_ids_to_active_base_addr_,
       [this, &tensors](const uint32_t input_index, void *&data, uint64_t &buffer_length,
                        uint32_t &buffer_placement) {
@@ -491,14 +461,13 @@ Status DavinciModel::LaunchPlannedInputH2D(const std::vector<gert::Tensor> &tens
       },
       [this](const uint64_t user_size, const uint64_t model_size) {
         return CheckUserAndModelSize(static_cast<int64_t>(user_size), static_cast<int64_t>(model_size), K_INPUT);
-      },
-      [this](aclrtStream copy_stream) { return RecoverInputH2DOverlapCopyStream(copy_stream); });
+      });
 }
 
 Status DavinciModel::LaunchPlannedInputH2D(const InputData &input_data, const std::vector<GeTensor> &tensors) {
-  GE_CHECK_NOTNULL(input_h2d_overlap_state_);
+  GE_CHECK_NOTNULL(input_h2d_overlap_plan_);
   return LaunchPlannedInputH2DWithGetter(
-      *input_h2d_overlap_state_, model_id_, stream_list_, event_list_, logical_mem_allocations_.size(),
+      *input_h2d_overlap_plan_, model_id_, stream_list_, event_list_, logical_mem_allocations_.size(),
       allocation_ids_to_active_base_addr_,
       [this, &input_data, &tensors](const uint32_t input_index, void *&data, uint64_t &buffer_length,
                                     uint32_t &buffer_placement) {
@@ -506,7 +475,6 @@ Status DavinciModel::LaunchPlannedInputH2D(const InputData &input_data, const st
       },
       [this](const uint64_t user_size, const uint64_t model_size) {
         return CheckUserAndModelSize(static_cast<int64_t>(user_size), static_cast<int64_t>(model_size), K_INPUT);
-      },
-      [this](aclrtStream copy_stream) { return RecoverInputH2DOverlapCopyStream(copy_stream); });
+      });
 }
 }  // namespace ge

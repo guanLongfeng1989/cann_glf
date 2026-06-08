@@ -39,13 +39,8 @@ struct InputH2DOverlapRuntimePlan {
   uint32_t copy_stream_id = 0U;
   std::vector<InputH2DOverlapCopyGroup> groups;
   std::set<uint32_t> input_indexes;
-  std::set<uint32_t> event_ids;
 };
 
-struct InputH2DOverlapRuntimeState {
-  InputH2DOverlapRuntimePlan plan;
-  bool execute_failed = false;
-};
 }  // namespace ge
 
 #endif  // GE_GRAPH_LOAD_NEW_MODEL_MANAGER_DAVINCI_MODEL_INPUT_H2D_OVERLAP_STATE_H_
