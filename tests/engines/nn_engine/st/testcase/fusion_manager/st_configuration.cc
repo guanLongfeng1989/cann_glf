@@ -94,6 +94,7 @@ string ConfGetAscendPath() {
 TEST_F(configuration_st, init_and_finalize)
 {
   Configuration config(fe::AI_CORE_NAME);
+  config.is_init_ = true;
   map<string, string> options;
   options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
   ge::GetThreadLocalContext().SetGraphOption(options);
@@ -145,11 +146,12 @@ TEST_F(configuration_st, get_boolvalue_abnormal)
 TEST_F(configuration_st, loadconfigfile_success)
 {
   Configuration config(fe::AI_CORE_NAME);
+  config.is_init_ = true;
+  config.lib_path_ = GetCurpath();
   map<string, string> options;
   options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
   string soc_version = "Ascend910B1";
   PlatformUtils::Instance().soc_version_ = soc_version;
-  config.Initialize(options);
   config.content_map_.clear();
   Status status = config.LoadConfigFile();
   EXPECT_EQ(status, SUCCESS);
@@ -522,11 +524,11 @@ TEST_F(configuration_st, getcustomfilepath)
 TEST_F(configuration_st, get_opsstoreinfo_vectorcore)
 {
   Configuration config(fe::VECTOR_CORE_NAME);
+  config.is_init_ = true;
+  config.lib_path_ = GetCurpath();
   map<string, string> options;
   string soc_version = "Ascend910B1";
   PlatformUtils::Instance().soc_version_ = soc_version;
-  options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
-  config.Initialize(options);
   config.content_map_.clear();
   config.content_map_.emplace("op.store.tbe-builtin", "2|6|/tests/engines/nn_engine/config/fe_config|/tests/engines/nn_engine/config/fe_config|true|true");
   config.ascend_ops_path_ = GetCurpath() + "../../../../../..";
@@ -954,11 +956,10 @@ TEST_F(configuration_st, InitOpPrecisionMode_fail_002)
 TEST_F(configuration_st, init_compress_ratio)
 {
   Configuration config(fe::AI_CORE_NAME);
-  map<string, string> options;
+  config.is_init_ = true;
+  config.lib_path_ = GetCurpath();
   string soc_version = "Ascend910B1";
   PlatformUtils::Instance().soc_version_ = soc_version;
-  options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
-  config.Initialize(options);
   config.content_map_.clear();
   Status status = config.LoadConfigFile();
   config.InitCompressRatio();
@@ -1036,13 +1037,10 @@ TEST_F(configuration_st, OpCustomizeDtype_002)
 TEST_F(configuration_st, OpCustomizeDtype_003) {
   Configuration config(fe::AI_CORE_NAME);
   map<string, string> options;
-  std::string tmp = "";
-  std::string str = "gecustomizeDtypes";
   string soc_version = "Ascend910B1";
   PlatformUtils::Instance().soc_version_ = soc_version;
-  options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
   options.insert(std::make_pair("ge.customizeDtypes", GetCodeDir() + "/tests/engines/nn_engine/ut/stub/asdad"));
-  EXPECT_EQ(config.Initialize(options), fe::FAILED);
+  EXPECT_EQ(config.InitializeConfigParser(options), fe::FAILED);
 }
 
 TEST_F(configuration_st, OpCustomizeDtype_004)
@@ -1071,8 +1069,10 @@ TEST_F(configuration_st, OppNewPath_001)
 TEST_F(configuration_st, init_custom_opp_path_1)
 {
   Configuration config(fe::AI_CORE_NAME);
-  std::map<string, string> options;
-  EXPECT_EQ(config.Initialize(options), SUCCESS);
+  config.is_init_ = true;
+  config.lib_path_ = GetCurpath();
+  config.content_map_.clear();
+  EXPECT_EQ(config.LoadConfigFile(), SUCCESS);
   EXPECT_EQ(config.op_binary_path_map_.size(), 2);
   EXPECT_EQ(config.GetBinaryConfigFilePath(), "");
 
@@ -1090,8 +1090,10 @@ TEST_F(configuration_st, init_custom_opp_path_2)
   std::string path = GetCurpath() + "../../../../../../tests/engines/nn_engine/config/customize/:";
   mmSetEnv("ASCEND_CUSTOM_OPP_PATH", path.c_str(), MMPA_MAX_PATH);
   Configuration config(fe::AI_CORE_NAME);
-  std::map<string, string> options;
-  EXPECT_EQ(config.Initialize(options), SUCCESS);
+  config.is_init_ = true;
+  config.lib_path_ = GetCurpath();
+  config.content_map_.clear();
+  EXPECT_EQ(config.LoadConfigFile(), SUCCESS);
   EXPECT_EQ(config.op_binary_path_map_.size(), 2);
   EXPECT_EQ(config.GetBinaryConfigFilePath(), "");
 
@@ -1152,12 +1154,12 @@ TEST_F(configuration_st, parse_first_layer_Test)
 TEST_F(configuration_st, load_binary_config_file)
 {
   Configuration config(fe::AI_CORE_NAME);
-  map<string, string> options;
-  options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
-  ge::GetThreadLocalContext().SetGraphOption(options);
+  config.is_init_ = true;
+  config.lib_path_ = GetCurpath();
   string soc_version = "Ascend310";
   PlatformUtils::Instance().soc_version_ = soc_version;
-  Status status = config.Initialize(options);
+  config.content_map_.clear();
+  config.LoadConfigFile();
   std::string path = GetCurpath() + "../../../../../../tests/engines/nn_engine/config";
   config.ascend_ops_path_ = path;
   config.InitBinaryConfigFilePath();
