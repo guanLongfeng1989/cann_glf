@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "ascend_string.h"
+#include "flow_func_ascend_string.h"
 #include "udf_log.h"
 
 namespace FlowFunc {
