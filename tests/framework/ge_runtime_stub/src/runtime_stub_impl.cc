@@ -270,7 +270,7 @@ rtError_t RuntimeStubImpl::rtMemcpyAsyncPtr(void *memcpy_addr_info, uint64_t dst
   return RuntimeStub::rtMemcpyAsyncPtr(memcpy_addr_info, dst_max, count, kind, stream, qos_cfg);
 }
 
-rtError_t RuntimeStubImpl::rtMemGetInfoEx(rtMemInfoType_t memInfoType, size_t *free, size_t *total) {
+rtError_t RuntimeStubImpl::aclrtGetMemInfo(aclrtMemAttr memInfoType, size_t *free, size_t *total) {
   *free = 128UL * 1024UL * 1024UL;
   *total = 256UL * 1024UL * 1024UL;
   return RT_ERROR_NONE;
@@ -356,12 +356,8 @@ rtError_t RuntimeStubImpl::rtEventRecord(rtEvent_t event, rtStream_t stream) {
 }
 rtError_t RuntimeStubImpl::rtStreamWaitEvent(rtStream_t stream, rtEvent_t event) {
   stream_stub_.LaunchTaskToStream(TaskTypeOnStream::rtStreamWaitEvent, stream);
-  event_stub_.LaunchEventWaitToStream(event, stream);
-  return RT_ERROR_NONE;
-}
-rtError_t RuntimeStubImpl::rtStreamCreate(rtStream_t *stream, int32_t priority) {
-  stream_stub_.CreateStream(stream);
-  return RT_ERROR_NONE;
+   event_stub_.LaunchEventWaitToStream(event, stream);
+   return RT_ERROR_NONE;
 }
 rtError_t RuntimeStubImpl::rtStreamCreateWithFlags(rtStream_t *stream, int32_t priority, uint32_t flags) {
   stream_stub_.CreateStream(stream);
@@ -384,12 +380,8 @@ rtError_t RuntimeStubImpl::rtGetAvailStreamNum(uint32_t streamType, uint32_t *co
   return RT_ERROR_NONE;
 }
 rtError_t RuntimeStubImpl::rtStreamDestroyForce(rtStream_t stream) {
-  stream_stub_.DestoryStream(stream);
-  return RT_ERROR_NONE;
-}
-rtError_t RuntimeStubImpl::rtStreamDestroy(rtStream_t stream) {
-  stream_stub_.DestoryStream(stream);
-  return RT_ERROR_NONE;
+   stream_stub_.DestoryStream(stream);
+   return RT_ERROR_NONE;
 }
 rtError_t RuntimeStubImpl::rtEventCreateWithFlag(rtEvent_t *event, uint32_t flag) {
   return RuntimeStub::rtEventCreateWithFlag(event, flag);
