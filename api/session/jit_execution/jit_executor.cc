@@ -40,8 +40,6 @@
 
 namespace ge {
 namespace {
-const uint64_t kStopOnFailure = 1U;
-
 void PrepareOutputs(const ExecutionPoint &ep, std::vector<gert::Tensor> &outputs,
                     std::vector<GeTensor> &output_ge_tensors) {
   outputs.resize(ep.GetEpOutNum());
@@ -67,14 +65,6 @@ Status CopyHostInputsToDevice(UserGraphExecution &execution_task, Allocator *con
   bool enable_input_batch_cpy = IsEnableBatchCpy(*external_rt_inputs);
   GE_ASSERT_SUCCESS(TensorTransUtils::TransHostGertTensorsToDevice(allocator, *external_rt_inputs,
     device_gert_tensors, inputs_memblocks, enable_input_batch_cpy));
-  return SUCCESS;
-}
-
-Status FreeInputsAllocByJit(std::vector<MemBlock *> &input_blocks) {
-  for (auto &mem_block: input_blocks) {
-    GE_ASSERT_NOTNULL(mem_block);
-    mem_block->Free();
-  }
   return SUCCESS;
 }
 
@@ -239,22 +229,28 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
   }
   GELOGD("Get EP[%ld] of USER_GRAPH[%u]", ep->GetId(), task.user_graph_id);
 
-  std::vector<gert::Tensor> tensors0;
-  GE_MAKE_GUARD(free_input_mem, [&task]() { (void)FreeInputsAllocByJit(task.inputs_memblocks); });
-  JIT_ASSERT_SUCCESS(CopyHostInputsToDevice(task, device_allocator_.get(), tensors0), task);
-
-  std::vector<gert::Tensor> tensors1;
-  auto inputs = &tensors0;
-  auto outputs = &tensors1;
-
   std::vector<MemBlock *> input_mem_block;
-  auto free_mem_block_callback = [&input_mem_block] () {
+  auto free_all_mem_blocks = [&task, &input_mem_block]() {
+    for (auto &mem_block : task.inputs_memblocks) {
+      if (mem_block != nullptr) {
+        mem_block->Free();
+      }
+    }
+    task.inputs_memblocks.clear();
     for (auto &mem_block : input_mem_block) {
-      mem_block->Free();
+      if (mem_block != nullptr) {
+        mem_block->Free();
+      }
     }
     input_mem_block.clear();
   };
-  GE_MAKE_GUARD(free_mem, free_mem_block_callback);
+  GE_MAKE_GUARD(free_all_mem, free_all_mem_blocks);
+
+  std::vector<gert::Tensor> tensors0, tensors1;
+  JIT_ASSERT_SUCCESS(CopyHostInputsToDevice(task, device_allocator_.get(), tensors0), task);
+
+  auto inputs = &tensors0;
+  auto outputs = &tensors1;
 
   while (ep != nullptr) {
     PrepareOutputs(*ep, *outputs, ge_tensors);
@@ -263,7 +259,6 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
       JIT_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((*outputs)[i], ge_tensors[i]), task);
     }
     JIT_ASSERT_SUCCESS(order_.NextPoint(*ep, ge_tensors, ep), task);
-    free_mem_block_callback();
     if (ep != nullptr) {
       std::swap(inputs, outputs);
       GE_ASSERT_SUCCESS(CopyHostInputToDeviceAfterSlice(inputs, input_mem_block, device_allocator_));
