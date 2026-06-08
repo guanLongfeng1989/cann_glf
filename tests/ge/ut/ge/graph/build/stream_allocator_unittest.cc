@@ -690,7 +690,7 @@ TEST_F(UtestStreamAllocator, InsertStandaloneWaitEventNodes_InputH2DOverlapSucce
   EXPECT_EQ(graph->FindNode("input_h2d_external_wait_Send_0"), nullptr);
 }
 
-TEST_F(UtestStreamAllocator, ResolveWaits_success) {
+TEST_F(UtestStreamAllocator, InsertStandaloneWaitEventNodes_AssignsWaitEvent) {
   auto graph = std::make_shared<ComputeGraph>("input_h2d_resolve_wait");
   auto data_desc = std::make_shared<OpDesc>("data", DATA);
   data_desc->AddOutputDesc(GeTensorDesc());
@@ -730,16 +730,11 @@ TEST_F(UtestStreamAllocator, ResolveWaits_success) {
   int64_t notify_num = 0;
   ASSERT_EQ(allocator.InsertSyncNodesByLogicStream(stream_num, event_num, notify_num), SUCCESS);
 
-  InputH2DOverlapResolvedWaitPlan resolved_wait_plan;
-  ASSERT_EQ(ResolveWaits(pending_plan, allocator, resolved_wait_plan), SUCCESS);
-  ASSERT_EQ(resolved_wait_plan.wait_requests.size(), 1U);
-  EXPECT_EQ(resolved_wait_plan.wait_requests[0].copy_group_index, 0U);
-  EXPECT_EQ(resolved_wait_plan.wait_requests[0].input_index, 0U);
-  EXPECT_EQ(resolved_wait_plan.wait_requests[0].consumer_node_name, "relu");
-  EXPECT_EQ(resolved_wait_plan.wait_requests[0].consumer_node, relu);
-  EXPECT_EQ(resolved_wait_plan.wait_requests[0].logical_stream_id, 0);
-  EXPECT_EQ(resolved_wait_plan.wait_requests[0].consumer_topo_index, 1);
-  EXPECT_EQ(resolved_wait_plan.wait_requests[0].event_id, 0U);
+  const auto &wait_events = allocator.GetStandaloneWaitEvents();
+  ASSERT_EQ(wait_events.size(), 1U);
+  EXPECT_EQ(wait_events[0].consumer_node, relu);
+  EXPECT_EQ(wait_events[0].event_id, 0U);
+  EXPECT_TRUE(wait_events[0].generated);
 }
 
 /**

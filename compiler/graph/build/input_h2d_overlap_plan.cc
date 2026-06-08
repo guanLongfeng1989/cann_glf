@@ -321,6 +321,26 @@ bool IsInsideFeatureMap(const InputH2DOverlapCandidateInput &input, const uint64
   const auto size = static_cast<uint64_t>(input.size);
   return (offset <= feature_map_size) && (size <= (feature_map_size - offset));
 }
+
+Status AddInputToCopyGroup(const InputH2DOverlapCandidateInput &input,
+                           const InputH2DOverlapCopyInput &copy_item,
+                           InputH2DOverlapCopyGroupPlan &group_plan) {
+  GE_ASSERT_TRUE(!input.wait_points.empty(), "input:%u has no wait point.", input.input_index);
+
+  for (auto &group : group_plan.groups) {
+    if (!IsSameWaitPointSet(group.wait_points, input.wait_points)) {
+      continue;
+    }
+    group.inputs.emplace_back(copy_item);
+    return SUCCESS;
+  }
+
+  InputH2DOverlapCopyGroup group;
+  group.inputs.emplace_back(copy_item);
+  group.wait_points = input.wait_points;
+  group_plan.groups.emplace_back(std::move(group));
+  return SUCCESS;
+}
 }  // namespace
 
 Status AnalyzeInputs(const ComputeGraphPtr &compute_graph, InputH2DOverlapCandidatePlan &plan) {
@@ -501,85 +521,46 @@ Status BuildCopyInfosFromSubMemOffsets(
 }
 
 Status SelectInputs(const InputH2DOverlapCandidatePlan &plan,
-                                             const std::vector<InputH2DOverlapCopyInfo> &copy_infos,
-                                             InputH2DOverlapAdmittedPlan &admitted_plan) {
-  admitted_plan.inputs.clear();
+                    const std::vector<InputH2DOverlapCopyInfo> &copy_infos,
+                    InputH2DOverlapCopyGroupPlan &group_plan) {
+  group_plan.groups.clear();
   std::map<uint32_t, InputH2DOverlapCopyInfo> copy_info_map;
   GE_CHK_STATUS_RET(BuildCopyInfoMap(copy_infos, copy_info_map), "[Build][InputH2DOverlapCopyInfoMap] failed.");
 
-  std::unordered_set<uint32_t> admitted_input_indexes;
+  std::unordered_set<uint32_t> selected_input_indexes;
   for (const auto &input : plan.inputs) {
-    if (!admitted_input_indexes.emplace(input.input_index).second) {
-      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] duplicated admitted input index:%u.", input.input_index);
+    if (!selected_input_indexes.emplace(input.input_index).second) {
+      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] duplicated selected input index:%u.", input.input_index);
       return PARAM_INVALID;
     }
+    GE_ASSERT_TRUE(!input.wait_points.empty(), "selected input:%u has no wait point.", input.input_index);
 
-    InputH2DOverlapAdmittedInput admitted_input;
-    admitted_input.input_index = input.input_index;
-    admitted_input.data_node_name = input.data_node_name;
-    admitted_input.size = static_cast<uint64_t>(input.size);
-    admitted_input.wait_points = input.wait_points;
+    InputH2DOverlapCopyInput copy_item;
+    copy_item.input_index = input.input_index;
+    copy_item.data_node_name = input.data_node_name;
+    copy_item.size = static_cast<uint64_t>(input.size);
 
     const auto iter = copy_info_map.find(input.input_index);
     if (iter == copy_info_map.cend()) {
       GELOGD("[InputH2DOverlap] admit input:%u, data:%s as runtime-resolved refreshable input.",
              input.input_index, input.data_node_name.c_str());
-      admitted_input.allocation_id = UINT32_MAX;
-      admitted_input.allocation_offset = 0U;
-      admitted_plan.inputs.emplace_back(admitted_input);
+      copy_item.allocation_id = UINT32_MAX;
+      copy_item.allocation_offset = 0U;
+      GE_ASSERT_SUCCESS(AddInputToCopyGroup(input, copy_item, group_plan),
+                        "[Add][InputH2DOverlapCopyGroup] failed.");
       continue;
     }
     if (!IsCopyInfoMatched(input, iter->second)) {
       GELOGW("[InputH2DOverlap] skip input:%u, data:%s because candidate slice does not match copy-only info.",
              input.input_index, input.data_node_name.c_str());
-      admitted_input_indexes.erase(input.input_index);
       continue;
     }
 
-    admitted_input.allocation_id = iter->second.allocation_id;
-    admitted_input.allocation_offset = iter->second.allocation_offset;
-    admitted_input.size = iter->second.size;
-    admitted_plan.inputs.emplace_back(admitted_input);
-  }
-  return SUCCESS;
-}
-
-Status GroupCopies(const InputH2DOverlapAdmittedPlan &admitted_plan,
-                                              InputH2DOverlapCopyGroupPlan &group_plan) {
-  group_plan.groups.clear();
-  std::unordered_set<uint32_t> grouped_input_indexes;
-  for (const auto &input : admitted_plan.inputs) {
-    if (input.wait_points.empty()) {
-      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] admitted input:%u has no wait point.", input.input_index);
-      return PARAM_INVALID;
-    }
-    if (!grouped_input_indexes.emplace(input.input_index).second) {
-      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] duplicated grouped input index:%u.", input.input_index);
-      return PARAM_INVALID;
-    }
-
-    InputH2DOverlapCopyInput copy_item;
-    copy_item.input_index = input.input_index;
-    copy_item.data_node_name = input.data_node_name;
-    copy_item.allocation_id = input.allocation_id;
-    copy_item.allocation_offset = input.allocation_offset;
-    copy_item.size = input.size;
-
-    bool grouped = false;
-    for (auto &group : group_plan.groups) {
-      if (!IsSameWaitPointSet(group.wait_points, input.wait_points)) {
-        continue;
-      }
-      group.inputs.emplace_back(copy_item);
-      grouped = true;
-      break;
-    }
-    if (!grouped) {
-      InputH2DOverlapCopyGroup group;
-      group.inputs.emplace_back(copy_item);
-      group.wait_points = input.wait_points;
-      group_plan.groups.emplace_back(group);
-    }
+    copy_item.allocation_id = iter->second.allocation_id;
+    copy_item.allocation_offset = iter->second.allocation_offset;
+    copy_item.size = iter->second.size;
+    GE_ASSERT_SUCCESS(AddInputToCopyGroup(input, copy_item, group_plan),
+                      "[Add][InputH2DOverlapCopyGroup] failed.");
   }
   std::stable_sort(group_plan.groups.begin(), group_plan.groups.end(), IsCopyGroupBefore);
   return SUCCESS;
@@ -643,14 +624,26 @@ Status RegisterWaits(const InputH2DOverlapPendingPlan &pending_plan, StreamAlloc
   return SUCCESS;
 }
 
-Status ResolveWaits(const InputH2DOverlapPendingPlan &pending_plan,
-                    const StreamAllocator &stream_allocator,
-                    InputH2DOverlapResolvedWaitPlan &resolved_wait_plan) {
-  resolved_wait_plan = InputH2DOverlapResolvedWaitPlan();
+Status BuildFinalPlan(const InputH2DOverlapPendingPlan &pending_plan,
+                      const StreamAllocator &stream_allocator,
+                      const uint32_t copy_stream_id,
+                      const domi::ModelTaskDef &model_task_def,
+                      InputH2DOverlapFinalPlan &final_plan) {
+  final_plan = InputH2DOverlapFinalPlan();
+  GE_ASSERT_TRUE(copy_stream_id != UINT32_MAX, "copy stream id is not assigned.");
+  GE_ASSERT_TRUE(copy_stream_id < model_task_def.stream_num(), "copy stream id:%u exceeds stream num:%u.",
+                 copy_stream_id, model_task_def.stream_num());
   const auto &wait_events = stream_allocator.GetStandaloneWaitEvents();
   GE_ASSERT_TRUE(wait_events.size() == pending_plan.wait_requests.size(),
                  "registered wait count:%zu does not match pending count:%zu.",
                  wait_events.size(), pending_plan.wait_requests.size());
+
+  final_plan.version = pending_plan.version;
+  final_plan.copy_stream_id = copy_stream_id;
+  final_plan.groups.resize(pending_plan.copy_group_plan.groups.size());
+  for (size_t group_index = 0U; group_index < pending_plan.copy_group_plan.groups.size(); ++group_index) {
+    final_plan.groups[group_index].inputs = pending_plan.copy_group_plan.groups[group_index].inputs;
+  }
 
   for (size_t i = 0U; i < pending_plan.wait_requests.size(); ++i) {
     const auto &wait_request = pending_plan.wait_requests[i];
@@ -662,57 +655,22 @@ Status ResolveWaits(const InputH2DOverlapPendingPlan &pending_plan,
                    wait_event.consumer_node->GetNamePtr(), wait_request.consumer_node_name.c_str());
     GE_ASSERT_TRUE(wait_event.event_id != UINT32_MAX, "wait event for node:%s is not assigned.",
                    wait_request.consumer_node_name.c_str());
-
-    InputH2DOverlapResolvedWaitRequest resolved_wait_request;
-    resolved_wait_request.copy_group_index = wait_request.copy_group_index;
-    resolved_wait_request.input_index = wait_request.input_index;
-    resolved_wait_request.consumer_node_name = wait_request.consumer_node_name;
-    resolved_wait_request.consumer_node = wait_request.consumer_node;
-    resolved_wait_request.logical_stream_id = wait_request.logical_stream_id;
-    resolved_wait_request.consumer_topo_index = wait_request.consumer_topo_index;
-    resolved_wait_request.event_id = wait_event.event_id;
-    resolved_wait_plan.wait_requests.emplace_back(resolved_wait_request);
-  }
-  return SUCCESS;
-}
-
-Status BuildFinalPlan(const InputH2DOverlapPendingPlan &pending_plan,
-                      const InputH2DOverlapResolvedWaitPlan &resolved_wait_plan,
-                      const uint32_t copy_stream_id,
-                      const domi::ModelTaskDef &model_task_def,
-                      InputH2DOverlapFinalPlan &final_plan) {
-  final_plan = InputH2DOverlapFinalPlan();
-  GE_ASSERT_TRUE(copy_stream_id != UINT32_MAX, "copy stream id is not assigned.");
-  GE_ASSERT_TRUE(copy_stream_id < model_task_def.stream_num(), "copy stream id:%u exceeds stream num:%u.",
-                 copy_stream_id, model_task_def.stream_num());
-  GE_ASSERT_TRUE(resolved_wait_plan.wait_requests.size() == pending_plan.wait_requests.size(),
-                 "resolved wait count:%zu does not match pending count:%zu.",
-                 resolved_wait_plan.wait_requests.size(), pending_plan.wait_requests.size());
-
-  final_plan.version = pending_plan.version;
-  final_plan.copy_stream_id = copy_stream_id;
-  final_plan.groups.resize(pending_plan.copy_group_plan.groups.size());
-  for (size_t group_index = 0U; group_index < pending_plan.copy_group_plan.groups.size(); ++group_index) {
-    final_plan.groups[group_index].inputs = pending_plan.copy_group_plan.groups[group_index].inputs;
-  }
-
-  for (const auto &resolved_wait_request : resolved_wait_plan.wait_requests) {
-    GE_ASSERT_TRUE(resolved_wait_request.copy_group_index < final_plan.groups.size(),
-                   "resolved wait copy group index:%u exceeds group count:%zu.",
-                   resolved_wait_request.copy_group_index, final_plan.groups.size());
-    GE_ASSERT_TRUE(resolved_wait_request.event_id < model_task_def.event_num(),
-                   "resolved wait event id:%u exceeds event num:%u.",
-                   resolved_wait_request.event_id, model_task_def.event_num());
+    GE_ASSERT_TRUE(wait_request.copy_group_index < final_plan.groups.size(),
+                   "wait request copy group index:%u exceeds group count:%zu.",
+                   wait_request.copy_group_index, final_plan.groups.size());
+    GE_ASSERT_TRUE(wait_event.event_id < model_task_def.event_num(),
+                   "wait event id:%u exceeds event num:%u.",
+                   wait_event.event_id, model_task_def.event_num());
 
     bool found_wait_task = false;
     InputH2DOverlapFinalWaitPoint final_wait_point;
     for (int32_t task_index = 0; task_index < model_task_def.task_size(); ++task_index) {
       const auto &task_def = model_task_def.task(task_index);
       if ((task_def.type() != static_cast<uint32_t>(ModelTaskType::MODEL_TASK_EVENT_WAIT)) ||
-          (task_def.event_id() != resolved_wait_request.event_id)) {
+          (task_def.event_id() != wait_event.event_id)) {
         continue;
       }
-      GE_ASSERT_TRUE(!found_wait_task, "duplicated wait task for event id:%u.", resolved_wait_request.event_id);
+      GE_ASSERT_TRUE(!found_wait_task, "duplicated wait task for event id:%u.", wait_event.event_id);
       GE_ASSERT_TRUE(task_def.stream_id() != copy_stream_id, "wait task stream id:%u equals copy stream id.",
                      task_def.stream_id());
       final_wait_point.stream_id = task_def.stream_id();
@@ -720,9 +678,9 @@ Status BuildFinalPlan(const InputH2DOverlapPendingPlan &pending_plan,
       final_wait_point.wait_task_id = static_cast<uint32_t>(task_index);
       found_wait_task = true;
     }
-    GE_ASSERT_TRUE(found_wait_task, "wait task for event id:%u is not found.", resolved_wait_request.event_id);
+    GE_ASSERT_TRUE(found_wait_task, "wait task for event id:%u is not found.", wait_event.event_id);
 
-    final_plan.groups[resolved_wait_request.copy_group_index].wait_points.emplace_back(final_wait_point);
+    final_plan.groups[wait_request.copy_group_index].wait_points.emplace_back(final_wait_point);
   }
   return SUCCESS;
 }
