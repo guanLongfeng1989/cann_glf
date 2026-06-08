@@ -105,6 +105,13 @@ Status ExecutionOrder::NextPoint(const ExecutionPoint &ep, const std::vector<GeT
 
 Status ExecutionOrder::AddNewSlice(const ComputeGraphPtr &graph, const std::vector<GeTensor> &inputs,
                                    ExecutionPoint *&new_ep) {
+  GELOGI("[cccyt][BREAK_GRAPH_DEBUG] AddNewSlice: graph[%s] slice_idx[%zu] inputs_size[%zu]",
+         graph->GetName().c_str(), slice_graphs_.size(), inputs.size());
+  for (size_t i = 0U; i < inputs.size(); ++i) {
+    GELOGI("[cccyt][BREAK_GRAPH_DEBUG]   input[%zu] shape=%s originShape=%s", i,
+           inputs[i].GetTensorDesc().GetShape().ToString().c_str(),
+           inputs[i].GetTensorDesc().GetOriginShape().ToString().c_str());
+  }
   std::vector<NodePtr> infered_nodes;
   GE_ASSERT_SUCCESS(JitInferUtils::InferSymbolForGraph(graph, inputs, infered_nodes));
   PartionResult partition_result;

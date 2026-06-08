@@ -151,7 +151,8 @@ Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph
   std::vector<NodePtr> uninfered_nodes;
   for (auto &node : graph->GetDirectNode()) {
     if (IsUnInferedNode(node)) {
-      GELOGD("[%s][%s] add to uninfered_nodes.", node->GetNamePtr(), node->GetTypePtr());
+      GELOGI("[cccyt][BREAK_GRAPH_DEBUG] UnInferedNode: [%s][%s] add to uninfered_nodes.",
+             node->GetNamePtr(), node->GetTypePtr());
       uninfered_nodes.push_back(node);
       continue;
     }

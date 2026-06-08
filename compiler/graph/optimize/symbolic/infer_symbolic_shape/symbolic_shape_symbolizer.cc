@@ -59,9 +59,13 @@ Status BuildDataSymbolizeInfo(const NodePtr &data_node, const std::vector<GeTens
   } else {
     info.inputShape = ge_tensor_desc.GetShape();
   }
+  GELOGI("[cccyt][BREAK_GRAPH_DEBUG] BuildDataSymbolizeInfo: node[%s] dataIndex[%d] "
+         "dataShape[%s] inputShape[%s]",
+         op_desc->GetNamePtr(), info.dataIndex,
+         info.dataShape.ToString().c_str(), info.inputShape.ToString().c_str());
   // 动态shape，未配置inputHintShape，不支持符号化
   if (info.inputShape.GetDims() == DUMMY_SHAPE) {
-    GELOGI("Node[%s] has placeholder shape, skip symbolization. Please check ge.inputHintShape configuration.",
+    GELOGI("[cccyt] Node[%s] has placeholder shape, skip symbolization. Please check ge.inputHintShape configuration.",
            data_node->GetNamePtr());
     return ge::UNSUPPORTED;
   }
@@ -122,7 +126,7 @@ typename std::enable_if<std::is_integral<T>::value, std::unique_ptr<std::vector<
   GE_ASSERT_NOTNULL(value_source);
   auto symbol = shape_env_attr->CreateSymbol<T>(sum, value_source);
   result->emplace_back(symbol);
-  GELOGI("data_index %d, symbolize value %s success, hint %lld, source %s", data_index, symbol.Str().get(), static_cast<int64_t>(sum),
+  GELOGI("[cccyt] data_index %d, symbolize value %s success, hint %lld, source %s", data_index, symbol.Str().get(), static_cast<int64_t>(sum),
          value_source->GetSourceStr().c_str());
   return result;
 }
@@ -148,7 +152,7 @@ Status SymbolizeInputValueForRepeat(const GeTensor &tensor, SymbolicDescAttr *at
              TypeUtils::DataTypeToSerialString(tensor.GetTensorDesc().GetDataType()).c_str());
       return FAILED;
   }
-  GELOGI("Symbolize value success, %s",
+  GELOGI("[cccyt] Symbolize value success, %s",
          SymbolicInferUtil::VectorExpressionToStr(*attr->symbolic_tensor.GetSymbolicValue()).c_str());
   return GRAPH_SUCCESS;
 }
@@ -156,16 +160,16 @@ Status SymbolizeInputValueForRepeat(const GeTensor &tensor, SymbolicDescAttr *at
 bool SupportSymbolizeValueSum(const GeTensor &ge_tensor) {
  const auto& tensor_desc = ge_tensor.GetTensorDesc();
  if (tensor_desc.GetPlacement() != kPlacementHost) {
-    GELOGI("tensor data is on %d, Current we do not support symbolize tensor data value which is not on host",
+    GELOGI("[cccyt] tensor data is on %d, Current we do not support symbolize tensor data value which is not on host",
            static_cast<int32_t>(tensor_desc.GetPlacement()));
     return false;
   }
   if (!ge_tensor.GetData().IsTensorDataValid()) {
-    GELOGI("tensor data is invalid, will not symbolize");
+    GELOGI("[cccyt] tensor data is invalid, will not symbolize");
     return false;
   }
   if (kGeDType2CppDtype.find(tensor_desc.GetDataType()) == kGeDType2CppDtype.end()) {
-    GELOGI("symbolic value generalize and compute not support data type %s",
+    GELOGI("[cccyt] symbolic value generalize and compute not support data type %s",
            TypeUtils::DataTypeToSerialString(tensor_desc.GetDataType()).c_str());
     return false;
   }
@@ -203,11 +207,11 @@ Status GetSupportSymbolizeInputDataNodes(const ComputeGraphPtr &compute_graph,
   std::vector<NodePtr> user_input_nodes;
   for (const auto &node : GraphUtilsEx::GetUserInputDataNodes(compute_graph)) {
     if (node->GetType() == AIPPDATA) {
-      GELOGI("Node[%s] is aippdata, skip it.", node->GetNamePtr());
+      GELOGI("[cccyt] Node[%s] is aippdata, skip it.", node->GetNamePtr());
       continue;
     }
     if (AttrUtils::HasAttr(node->GetOpDesc(), REF_VAR_SRC_VAR_NAME)) {
-      GELOGI("Node[%s] is copy refdata, skip it.", node->GetNamePtr());
+      GELOGI("[cccyt] Node[%s] is copy refdata, skip it.", node->GetNamePtr());
       continue;
     }
     user_input_nodes.emplace_back(node);
@@ -268,7 +272,7 @@ Status SymbolizeMultiBatchSubGraph(const ComputeGraphPtr &graph) {
 
 Status HandleUnknownDimNum(const GeShape& input_origin_shape, const OpDesc *op_desc, ShapeEnvAttr *shape_env_attr,
                            int32_t data_index, GeShape& ge_shape) {
-  GELOGI("Start symbolize unknow rank, data node %s, index %d", op_desc->GetName().c_str(), data_index);
+  GELOGI("[cccyt] Start symbolize unknow rank, data node %s, index %d", op_desc->GetName().c_str(), data_index);
   GE_ASSERT_NOTNULL(shape_env_attr);
   const auto input_rank_source = MakeShared<InputRankSource>(data_index);
   GE_ASSERT_NOTNULL(input_rank_source);
@@ -276,7 +280,7 @@ Status HandleUnknownDimNum(const GeShape& input_origin_shape, const OpDesc *op_d
   const auto rank_symbol = shape_env_attr->CreateSymbol(rank, input_rank_source);
   EXPECT_SYMBOL_EQ(rank_symbol, Symbol(rank));     // 维度是否变化
   ge_shape.SetDimNum(rank); // SetDimNum可以初始化rank个-1
-  GELOGI("Symbolize data node %s, index %d, symbol name %s, rank source str is %s.",
+  GELOGI("[cccyt] Symbolize data node %s, index %d, symbol name %s, rank source str is %s.",
     op_desc->GetName().c_str(), data_index, SymbolicUtils::ToString(rank_symbol).c_str(),
     input_rank_source->GetSourceStr().c_str());
   return SUCCESS;
@@ -298,6 +302,10 @@ Status SymbolizeShape(const DataSymbolizeInfo &info, const OpDesc *op_desc, Shap
     GuardDfxContext dfx_context("node name:" + op_desc->GetName() + " index:" + to_string(i));
     auto dim_value = ge_shape.GetDim(i);
     if (dim_value >= 0) {
+      auto input_dim = input_origin_shape.GetDim(i);
+      GELOGI("[cccyt][BREAK_GRAPH_DEBUG] SymbolizeShape CONST: "
+             "data[%s] dim[%zu] dataDim=%lld inputDim=%lld -> Symbol(%lld)",
+             op_desc->GetName().c_str(), i, dim_value, input_dim, dim_value);
       origin_symbol_shape.push_back(Symbol(dim_value));
       continue;
     }
@@ -308,7 +316,7 @@ Status SymbolizeShape(const DataSymbolizeInfo &info, const OpDesc *op_desc, Shap
     // 需要生成符号是否是0的guard，判断输入是否是空tensor
     EXPECT_SYMBOL_EQ(symbol, Symbol(0));
     origin_symbol_shape.emplace_back(symbol);
-    GELOGI("Symbolize data node %s, index %zu, value %lld, symbol name %s, source str is %s",
+    GELOGI("[cccyt] Symbolize data node %s, index %zu, value %lld, symbol name %s, source str is %s",
       op_desc->GetName().c_str(), i, dim_value, symbol.GetName().get(), input_source->GetSourceStr().c_str());
   }
   return SUCCESS;
@@ -339,13 +347,16 @@ Status SymbolizeRootGraph(const ComputeGraphPtr &graph, const std::vector<GeTens
     }
     const auto symbolic_desc_attr = op_desc->MutableOutputDesc(0)->GetOrCreateAttrsGroup<SymbolicDescAttr>();
     GE_ASSERT_SUCCESS(SymbolizeShape(info, op_desc, shape_env_attr, symbolic_desc_attr, ge_shape));
+    GELOGI("[cccyt] Data node[%s] symbolize completed: %s",
+           op_desc->GetNamePtr(),
+           SymbolicInferUtil::DumpSymbolTensor(symbolic_desc_attr->symbolic_tensor).c_str());
 
     int64_t symbolize_value_type = SYMBOLIZE_VALUE_TYPE_NONE;
     const auto &tensor = graph_inputs.at(data_index);
     if (AttrUtils::GetInt(op_desc, kSymbolizeValueType, symbolize_value_type) &&
       symbolize_value_type == static_cast<ino64_t>(SYMBOLIZE_VALUE_TYPE_SUM) &&
       SupportSymbolizeValueSum(tensor)) {
-      GELOGI("Symbolize value sum for node %s[%s]", op_desc->GetNamePtr(), op_desc->GetTypePtr());
+      GELOGI("[cccyt] Symbolize value sum for node %s[%s]", op_desc->GetNamePtr(), op_desc->GetTypePtr());
       GE_ASSERT_SUCCESS(SymbolizeInputValueForRepeat(tensor, symbolic_desc_attr, shape_env_attr, data_index));
     }
   }
@@ -393,7 +404,7 @@ Status SymbolicShapeSymbolizer::Symbolize(const ComputeGraphPtr &graph, const st
   // 对repeat算子特殊处理，Repeat算子需要对value的sum做symbolize处理，给repeat的data节点打上标签
   MarkSymbolizeRepeatInputValue(graph);
   if (graph->DeleteAttrsGroup<ShapeEnvAttr>()) {
-    GELOGI("graph [%s] has ShapeEnv, do reset for symbolic shape symbolizer!", graph->GetName().c_str());
+    GELOGI("[cccyt] graph [%s] has ShapeEnv, do reset for symbolic shape symbolizer!", graph->GetName().c_str());
   }
   auto shape_env_attr = graph->CreateAttrsGroup<ShapeEnvAttr>();
   GE_ASSERT_NOTNULL(shape_env_attr);
@@ -401,7 +412,20 @@ Status SymbolicShapeSymbolizer::Symbolize(const ComputeGraphPtr &graph, const st
   GE_ASSERT_SUCCESS(SymbolizeRootGraph(graph, graph_inputs));
   GE_ASSERT_SUCCESS(SymbolizeMultiBatchSubGraph(graph));
 
-  GELOGD("Graph: %s finish symbolize.", graph->GetName().c_str());
+  auto all_sym = shape_env_attr->GetAllSym2Src();
+  GELOGI("[cccyt] Graph[%s] symbolize completed, total %zu symbols:", graph->GetName().c_str(), all_sym.size());
+  for (const auto &sym_src : all_sym) {
+    int64_t hint = 0;
+    if (sym_src.first.GetHint(hint)) {
+      GELOGI("[cccyt]   %s = %lld, source: %s",
+             sym_src.first.Serialize().get(), hint, sym_src.second->GetSourceStr().c_str());
+    } else {
+      GELOGI("[cccyt]   %s (no hint), source: %s",
+             sym_src.first.Serialize().get(), sym_src.second->GetSourceStr().c_str());
+    }
+  }
+
+  GELOGI("[cccyt] Graph: %s finish symbolize.", graph->GetName().c_str());
   return SUCCESS;
 }
 }  // namespace ge
