@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -32,7 +32,7 @@
 #include "v80_rank_table.h"
 #include "hcom_op_utils.h"
 #include "hcom_ops_kernel_info_store.h"
-#include "external/ge/ge_api_types.h"   // ge对内options
+#include "external/ge_common/ge_common_api_types.h"   // ge对内options
 #include "framework/common/ge_types.h"  // ge对外options
 #include "graph/ge_local_context.h"
 #include "hcom_topo_info.h"

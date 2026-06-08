@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -18,7 +18,7 @@
 #include "parser/common/op_registration_tbe.h"
 #include "parser/onnx_parser.h"
 #include "ut/parser/parser_ut_utils.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "parser/common/proto_file_parser.h"
 #include "omg/parser/parser_factory.h"
 #include "parser/caffe/caffe_parser_internal.h"

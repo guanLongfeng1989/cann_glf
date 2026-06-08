@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -44,7 +44,7 @@
 #include "common/context/ome_context.h"
 #include "graph/load/model_manager/aicpu_resources.h"
 #include "graph/load/model_manager/cpu_queue_schedule.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "base/registry/op_impl_space_registry_v2.h"
 #include "framework/runtime/subscriber/global_profiler.h"
 #include "framework/runtime/subscriber/global_dumper.h"

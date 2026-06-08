@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -15,7 +15,7 @@
 #include <limits>
 #include <atomic>
 #include "exec_task_type.h"
-#include "ge/ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 #include "runtime/subscriber/executor_subscriber_c.h"
 #include "exe_graph/runtime/extended_kernel_context.h"
 #include "kernel/memory/util/link_node.h"

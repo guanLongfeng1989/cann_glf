@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -11,10 +11,11 @@
 #ifndef INC_EXTERNAL_GE_GE_API_ERROR_CODES_H_
 #define INC_EXTERNAL_GE_GE_API_ERROR_CODES_H_
 
+#pragma message("Warning: ge_api_error_codes.h is deprecated and will be removed after 2027-06-30. Include \"api_error_codes\" instead.")
 #include <map>
 #include <string>
 #include "ge_error_codes.h"
-#include "ge_api_types.h"
+#include "ge_common/ge_common_api_types.h"
 
 #ifdef __GNUC__
 #define ATTRIBUTED_DEPRECATED(replacement) __attribute__((deprecated("Please use " #replacement " instead.")))
