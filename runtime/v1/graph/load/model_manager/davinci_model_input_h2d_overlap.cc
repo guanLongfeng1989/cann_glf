@@ -19,7 +19,7 @@
 #include "common/checker.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/util.h"
-#include "graph/load/model_manager/davinci_model_input_h2d_overlap_state.h"
+#include "graph/load/model_manager/davinci_model_input_h2d_overlap_plan.h"
 #include "rt_error_codes.h"
 
 namespace ge {
