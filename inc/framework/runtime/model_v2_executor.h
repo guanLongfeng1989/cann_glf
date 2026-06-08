@@ -30,6 +30,7 @@
 #include "framework/runtime/stream_allocator.h"
 #include "framework/runtime/event_allocator.h"
 #include "common/host_resource_center/host_resource_center.h"
+#include "graph/custom_op_registry.h"
 
 namespace ge {
 class AicoreKernelHandlesManager;
