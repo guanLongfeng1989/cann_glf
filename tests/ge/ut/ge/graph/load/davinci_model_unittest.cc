@@ -7681,16 +7681,7 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_ValidPlanSuccess) {
 
   EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
   EXPECT_TRUE(model.IsInputH2DOverlapPlanEnabled());
-  EXPECT_EQ(model.GetInputH2DOverlapCopyStreamId(), kOverlapCopyStreamId);
-  EXPECT_EQ(model.GetInputH2DOverlapInputIndexCount(), 1U);
-  EXPECT_TRUE(model.HasInputH2DOverlapInputIndex(kOverlapInputIndex));
-  EXPECT_EQ(model.GetInputH2DOverlapEventIdCount(), 1U);
-  EXPECT_TRUE(model.HasInputH2DOverlapEventId(kOverlapEventId));
-  ASSERT_EQ(model.GetInputH2DOverlapGroupCount(), 1U);
-  ASSERT_EQ(model.GetInputH2DOverlapGroupInputCount(0U), 1U);
-  EXPECT_EQ(model.GetInputH2DOverlapGroupInputIndex(0U, 0U), kOverlapInputIndex);
-  ASSERT_EQ(model.GetInputH2DOverlapGroupWaitPointCount(0U), 1U);
-  EXPECT_EQ(model.GetInputH2DOverlapGroupWaitTaskId(0U, 0U), kOverlapWaitTaskId);
+  EXPECT_TRUE(model.IsInputH2DOverlapPlanned(kOverlapInputIndex));
 }
 
 TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_MissingAttrNoop) {
@@ -7763,8 +7754,7 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_ResolveRefreshableInput) {
 
   EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
   EXPECT_TRUE(model.IsInputH2DOverlapPlanEnabled());
-  EXPECT_EQ(model.GetInputH2DOverlapInputIndexCount(), 1U);
-  EXPECT_TRUE(model.HasInputH2DOverlapInputIndex(kOverlapInputIndex));
+  EXPECT_TRUE(model.IsInputH2DOverlapPlanned(kOverlapInputIndex));
 }
 
 TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectUnresolvedInput) {

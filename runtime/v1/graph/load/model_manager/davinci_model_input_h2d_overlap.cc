@@ -419,61 +419,6 @@ bool DavinciModel::IsInputH2DOverlapPlanEnabled() const {
   return (input_h2d_overlap_state_ != nullptr) && input_h2d_overlap_state_->plan.enabled;
 }
 
-size_t DavinciModel::GetInputH2DOverlapInputIndexCount() const {
-  return input_h2d_overlap_state_ == nullptr ? 0U : input_h2d_overlap_state_->plan.input_indexes.size();
-}
-
-size_t DavinciModel::GetInputH2DOverlapEventIdCount() const {
-  return input_h2d_overlap_state_ == nullptr ? 0U : input_h2d_overlap_state_->plan.event_ids.size();
-}
-
-size_t DavinciModel::GetInputH2DOverlapGroupCount() const {
-  return input_h2d_overlap_state_ == nullptr ? 0U : input_h2d_overlap_state_->plan.groups.size();
-}
-
-uint32_t DavinciModel::GetInputH2DOverlapCopyStreamId() const {
-  return input_h2d_overlap_state_ == nullptr ? 0U : input_h2d_overlap_state_->plan.copy_stream_id;
-}
-
-bool DavinciModel::HasInputH2DOverlapInputIndex(const uint32_t input_index) const {
-  return (input_h2d_overlap_state_ != nullptr) &&
-         (input_h2d_overlap_state_->plan.input_indexes.count(input_index) > 0U);
-}
-
-bool DavinciModel::HasInputH2DOverlapEventId(const uint32_t event_id) const {
-  return (input_h2d_overlap_state_ != nullptr) && (input_h2d_overlap_state_->plan.event_ids.count(event_id) > 0U);
-}
-
-size_t DavinciModel::GetInputH2DOverlapGroupInputCount(const size_t group_index) const {
-  if ((input_h2d_overlap_state_ == nullptr) || (group_index >= input_h2d_overlap_state_->plan.groups.size())) {
-    return 0U;
-  }
-  return input_h2d_overlap_state_->plan.groups[group_index].inputs.size();
-}
-
-uint32_t DavinciModel::GetInputH2DOverlapGroupInputIndex(const size_t group_index, const size_t input_index) const {
-  if ((input_h2d_overlap_state_ == nullptr) || (group_index >= input_h2d_overlap_state_->plan.groups.size())) {
-    return 0U;
-  }
-  const auto &inputs = input_h2d_overlap_state_->plan.groups[group_index].inputs;
-  return input_index >= inputs.size() ? 0U : inputs[input_index].input_index;
-}
-
-size_t DavinciModel::GetInputH2DOverlapGroupWaitPointCount(const size_t group_index) const {
-  if ((input_h2d_overlap_state_ == nullptr) || (group_index >= input_h2d_overlap_state_->plan.groups.size())) {
-    return 0U;
-  }
-  return input_h2d_overlap_state_->plan.groups[group_index].wait_points.size();
-}
-
-uint32_t DavinciModel::GetInputH2DOverlapGroupWaitTaskId(const size_t group_index, const size_t wait_index) const {
-  if ((input_h2d_overlap_state_ == nullptr) || (group_index >= input_h2d_overlap_state_->plan.groups.size())) {
-    return 0U;
-  }
-  const auto &wait_points = input_h2d_overlap_state_->plan.groups[group_index].wait_points;
-  return wait_index >= wait_points.size() ? 0U : wait_points[wait_index].wait_task_id;
-}
-
 Status DavinciModel::GetPlannedInputBuffer(const uint32_t input_index, const std::vector<gert::Tensor> &tensors,
                                            void *&data, uint64_t &buffer_length,
                                            uint32_t &buffer_placement) const {
