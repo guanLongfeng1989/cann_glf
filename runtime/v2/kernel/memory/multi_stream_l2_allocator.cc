@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -24,26 +24,20 @@ MultiStreamL2Allocator::MultiStreamL2Allocator(
     int64_t stream_id, TensorPlacement placement,
     TypedContinuousVector<memory::MultiStreamL2Allocator *> *stream_ids_to_allocator,
     TypedContinuousVector<L2MemPool *> *all_l2_mem_pool)
-    : GertAllocator(stream_id, placement),
-      l1_allocator_{nullptr},
+    : GertAllocator(stream_id, placement), l1_allocator_{nullptr},
       // 不加nothrow，理由：由于构造函数无法返回失败，且这是关键资源申请，如果申请失败允许进程退出。
       own_allocator_(std::unique_ptr<L2MemPool>(new L2MemPool(nullptr, nullptr, all_l2_mem_pool))),
-      stream_ids_to_allocator_{stream_ids_to_allocator},
-      ms_block_pool_(),
-      ti_allocator_(*this, ms_block_pool_),
+      stream_ids_to_allocator_{stream_ids_to_allocator}, ms_block_pool_(), ti_allocator_(*this, ms_block_pool_),
       stream_(nullptr) {}
 
 MultiStreamL2Allocator::MultiStreamL2Allocator(
     ge::Allocator *allocator, TensorPlacement placement, int64_t stream_id, rtStream_t stream,
     TypedContinuousVector<memory::MultiStreamL2Allocator *> *stream_ids_to_allocator,
     TypedContinuousVector<L2MemPool *> *all_l2_mem_pool)
-    : GertAllocator(stream_id, placement),
-      l1_allocator_(allocator),
+    : GertAllocator(stream_id, placement), l1_allocator_(allocator),
       // 不加nothrow，理由：由于构造函数无法返回失败，且这是关键资源申请，如果申请失败允许进程退出。
       own_allocator_(std::unique_ptr<L2MemPool>(new L2MemPool(allocator, stream, all_l2_mem_pool))),
-      stream_ids_to_allocator_(stream_ids_to_allocator),
-      ms_block_pool_(),
-      ti_allocator_(*this, ms_block_pool_),
+      stream_ids_to_allocator_(stream_ids_to_allocator), ms_block_pool_(), ti_allocator_(*this, ms_block_pool_),
       stream_(stream) {}
 
 GertMemBlock *MultiStreamL2Allocator::Malloc(size_t size) {
@@ -59,8 +53,7 @@ GertMemBlock *MultiStreamL2Allocator::Malloc(size_t size) {
   auto gert_mem_block = borrow_allocator_.Alloc(size);
   if (gert_mem_block != nullptr) {
     if (GetPlacement() == kOnDeviceHbm) {
-      DeviceMemoryRecorder::SetRecorder(gert_mem_block->GetAddr(),
-          static_cast<int64_t>(gert_mem_block->GetSize()));
+      DeviceMemoryRecorder::SetRecorder(gert_mem_block->GetAddr(), static_cast<int64_t>(gert_mem_block->GetSize()));
     }
     gert_mem_block->NewAccessStream(GetStreamId(), GetStreamId());
   }
@@ -74,8 +67,7 @@ void MultiStreamL2Allocator::Free(GertMemBlock *block) {
     DeviceMemoryRecorder::SetRecorder(multi_stream_mem_block->GetAddr(), free_size);
   }
   bool need_recycle = false;
-  if (multi_stream_mem_block->GetCount(GetStreamId()) > 0U &&
-      multi_stream_mem_block->SubCount(GetStreamId()) == 0U) {
+  if (multi_stream_mem_block->GetCount(GetStreamId()) > 0U && multi_stream_mem_block->SubCount(GetStreamId()) == 0U) {
     need_recycle = true;
     MultiStreamMemBlockHelper::UpdateLocalRecycleMif(multi_stream_mem_block, GetStreamId());
   }

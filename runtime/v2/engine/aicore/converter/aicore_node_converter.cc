@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -93,42 +93,38 @@ struct LaunchKernelParams {
 };
 
 static std::vector<bg::DevMemValueHolderPtr> LaunchAicoreKernelAndProcess(
-    const ge::NodePtr &node,
-    const LowerInput &lower_input,
-    const AicoreProcContext &ctx,
-    std::vector<bg::ValueHolderPtr> &output_shapes,
-    ProcArgs &proc_arg,
-    const LaunchKernelParams &params) {
+    const ge::NodePtr &node, const LowerInput &lower_input, const AicoreProcContext &ctx,
+    std::vector<bg::ValueHolderPtr> &output_shapes, ProcArgs &proc_arg, const LaunchKernelParams &params) {
   DfxExeArg dfx_exe_arg = GetOpDfxExeArg(node);
   auto dfx_holder = bg::ValueHolder::CreateConst(&dfx_exe_arg, sizeof(dfx_exe_arg));
 
   auto launch_holder = bg::LaunchKernelV2(
       {
-        lower_input.global_data->GetStream(),
-        ctx.bin_handle,
-        proc_arg.tiling_ret[TilingContext::kOutputBlockDim],
-        proc_arg.tiling_ret[TilingContext::kOutputScheduleMode],
-        proc_arg.tiling_ret[TilingContext::kOutputLocalMemorySize],
-        ctx.workspaces_addr,
-        ctx.shapebuffer_addr,
-        ctx.qos_pair.first,
-        ctx.qos_pair.second,
-        lower_input.input_shapes,
-        output_shapes,
-        node,
-        lower_input.global_data,
-        dfx_holder,
-        proc_arg.tiling_ret[static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg)],
-        params.tiling_key,
-        params.kernel_name_holder,
-        params.with_handle_flag_holder,
+          lower_input.global_data->GetStream(),
+          ctx.bin_handle,
+          proc_arg.tiling_ret[TilingContext::kOutputBlockDim],
+          proc_arg.tiling_ret[TilingContext::kOutputScheduleMode],
+          proc_arg.tiling_ret[TilingContext::kOutputLocalMemorySize],
+          ctx.workspaces_addr,
+          ctx.shapebuffer_addr,
+          ctx.qos_pair.first,
+          ctx.qos_pair.second,
+          lower_input.input_shapes,
+          output_shapes,
+          node,
+          lower_input.global_data,
+          dfx_holder,
+          proc_arg.tiling_ret[static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg)],
+          params.tiling_key,
+          params.kernel_name_holder,
+          params.with_handle_flag_holder,
       },
       lower_input.input_addrs, ctx.output_addrs);
   FE_ASSERT_NOTNULL(launch_holder);
   proc_arg.ordered_holders.emplace_back(launch_holder);
 
-  auto ref_out_shapes = SetOutputShape(node, ctx.shapebuffer_addr, launch_holder, lower_input.global_data->GetStream(),
-                                       output_shapes);
+  auto ref_out_shapes =
+      SetOutputShape(node, ctx.shapebuffer_addr, launch_holder, lower_input.global_data->GetStream(), output_shapes);
   if (!ref_out_shapes.empty()) {
     output_shapes = ref_out_shapes;
     proc_arg.ordered_holders.insert(proc_arg.ordered_holders.end(), ref_out_shapes.begin(), ref_out_shapes.end());
@@ -144,8 +140,7 @@ static std::vector<bg::DevMemValueHolderPtr> LaunchAicoreKernelAndProcess(
 }
 
 static std::unique_ptr<AtomicLaunchContext> InitAtomicLaunchContext(
-    const ge::NodePtr &node,
-    const LoweringGlobalData::NodeCompileResult *compile_result,
+    const ge::NodePtr &node, const LoweringGlobalData::NodeCompileResult *compile_result,
     const bg::AtomicLoweringArg &atomic_lowering_arg) {
   if (compile_result == nullptr || compile_result->task_defs.size() < AtomicTaskdefMinNum) {
     return nullptr;
@@ -157,8 +152,8 @@ static std::unique_ptr<AtomicLaunchContext> InitAtomicLaunchContext(
   }
   auto ctx = std::make_unique<AtomicLaunchContext>();
   ctx->tmp_graph = tmp_graph;
-  ctx->atomic_node = BuildAtomicNode(node, atomic_lowering_arg, ctx->output_clean_sizes,
-                                     ctx->output_clean_addrs, tmp_graph);
+  ctx->atomic_node =
+      BuildAtomicNode(node, atomic_lowering_arg, ctx->output_clean_sizes, ctx->output_clean_addrs, tmp_graph);
   FE_ASSERT_NOTNULL(ctx->atomic_node);
   ctx->current_node_guarder = bg::ValueHolder::SetScopedCurrentComputeNode(ctx->atomic_node);
   ctx->task_def = GetTaskDef(node, compile_result, TaskDefType::kAtomicClean);
@@ -190,7 +185,8 @@ bg::ValueHolderPtr CreateWithHandleFlagHolder(uint32_t with_handle_flag) {
   return bg::ValueHolder::CreateConst(&with_handle_flag, sizeof(with_handle_flag), false);
 }
 
-std::pair<bg::ValueHolderPtr, bg::ValueHolderPtr> PrepareQosPair(const domi::TaskDef *task_def, const ge::NodePtr &node) {
+std::pair<bg::ValueHolderPtr, bg::ValueHolderPtr> PrepareQosPair(const domi::TaskDef *task_def,
+                                                                 const ge::NodePtr &node) {
   bg::ValueHolderPtr cfg_attrs = nullptr;
   size_t actual_cfg_num = GetLaunchKernelV2Attr(cfg_attrs, task_def, node);
   bg::ValueHolderPtr qos = nullptr;
@@ -245,8 +241,7 @@ bg::ValueHolderPtr CreateVectorHolder(const std::vector<int64_t> &workspaces) {
 }
 
 RunCfg CollectRunConfig(const ge::NodePtr &node, const LowerInput &lower_input, const domi::TaskDef *task_def,
-                        std::vector<bg::ValueHolderPtr> &output_shapes, std::vector<bg::ValueHolderPtr>& launch_arg)
-{
+                        std::vector<bg::ValueHolderPtr> &output_shapes, std::vector<bg::ValueHolderPtr> &launch_arg) {
   RunCfg run_cfg;
   const auto &op_desc = node->GetOpDesc();
   bool sta_tiling_depend = false;
@@ -361,7 +356,7 @@ bool IsThirdClassOp(const ge::OpDescPtr &op_desc) {
     return false;
   }
   int32_t unknown_shape_type_val = 0;
-  (void) ge::AttrUtils::GetInt(op_desc, ge::ATTR_NAME_UNKNOWN_SHAPE_TYPE, unknown_shape_type_val);
+  (void)ge::AttrUtils::GetInt(op_desc, ge::ATTR_NAME_UNKNOWN_SHAPE_TYPE, unknown_shape_type_val);
   return static_cast<ge::UnknowShapeOpType>(unknown_shape_type_val) == ge::DEPEND_SHAPE_RANGE;
 }
 
@@ -498,7 +493,7 @@ static ge::Status LoadAtomicWorkspace(const ge::OpDescPtr &op_desc) {
 }
 
 static ge::Status GetCleanIndexes(const ge::NodePtr &node, std::vector<int64_t> &clean_workspace_indexes,
-                           std::vector<int64_t> &clean_output_indexes) {
+                                  std::vector<int64_t> &clean_output_indexes) {
   const auto &op_desc = node->GetOpDesc();
   GELOGI("Begin to do atomic optiling for op[%s, %s].", op_desc->GetNamePtr(), op_desc->GetTypePtr());
   if (LoadAtomicWorkspace(op_desc) != ge::SUCCESS) {
@@ -522,7 +517,7 @@ ge::Status AddDataNodeForAtomic(ge::ComputeGraphPtr &graph, ge::NodePtr &clean_n
   // add data node for workspace
   ge::OpDescPtr workspace_data_op_desc = nullptr;
   GE_MAKE_SHARED(workspace_data_op_desc = std::make_shared<ge::OpDesc>(clean_node->GetName() + "_Data_0", "Data"),
-      return ge::FAILED);
+                 return ge::FAILED);
   FE_ASSERT_NOTNULL(workspace_data_op_desc);
   if (workspace_data_op_desc->AddOutputDesc(ge::GeTensorDesc()) != ge::SUCCESS) {
     GELOGE(ge::FAILED, "workspace_data_op_desc add output desc failed");
@@ -540,8 +535,9 @@ ge::Status AddDataNodeForAtomic(ge::ComputeGraphPtr &graph, ge::NodePtr &clean_n
   // add data node for output
   for (size_t i = 0U; i < output_size; ++i) {
     ge::OpDescPtr data_op_desc = nullptr;
-    GE_MAKE_SHARED(data_op_desc = std::make_shared<ge::OpDesc>(clean_node->GetName() + "_Data_" + std::to_string(i + 1),
-                                                               "Data"), return ge::FAILED);
+    GE_MAKE_SHARED(
+        data_op_desc = std::make_shared<ge::OpDesc>(clean_node->GetName() + "_Data_" + std::to_string(i + 1), "Data"),
+        return ge::FAILED);
     FE_ASSERT_NOTNULL(data_op_desc);
     if (data_op_desc->AddOutputDesc(ge::GeTensorDesc()) != ge::SUCCESS) {
       GELOGE(ge::FAILED, "data_op_desc add output desc failed, i = %zu", i);
@@ -580,10 +576,11 @@ ge::NodePtr BuildAtomicNode(const ge::NodePtr &origin_node, const bg::AtomicLowe
   FE_ASSERT_NOTNULL(ori_op_desc);
   if (ori_op_desc->HasAttr(kMemSetAttrKey)) {
     GE_MAKE_SHARED(atomic_op_desc = std::make_shared<ge::OpDesc>(origin_node->GetName() + "_MemSet", "MemSet"),
-                                                                 return nullptr);
+                   return nullptr);
   } else {
-    GE_MAKE_SHARED(atomic_op_desc = std::make_shared<ge::OpDesc>(origin_node->GetName() + "_AtomicClean",
-                                                                 "DynamicAtomicAddrClean"), return nullptr);
+    GE_MAKE_SHARED(atomic_op_desc =
+                       std::make_shared<ge::OpDesc>(origin_node->GetName() + "_AtomicClean", "DynamicAtomicAddrClean"),
+                   return nullptr);
   }
   if (atomic_op_desc == nullptr) {
     return nullptr;
@@ -618,7 +615,7 @@ ge::NodePtr BuildAtomicNode(const ge::NodePtr &origin_node, const bg::AtomicLowe
   (void)ge::AttrUtils::GetListInt(ori_op_desc, kTbeOpAtomicInt64Values, init_value_int64_list);
   (void)ge::AttrUtils::GetListFloat(ori_op_desc, kTbeOpAtomicFloatValues, init_value_float_list);
   GELOGD("Set attr to atomic with size:%zu %zu %zu.", dtype_list.size(), init_value_int64_list.size(),
-          init_value_float_list.size());
+         init_value_float_list.size());
   std::vector<int64_t> mem_size_vector = {-1};
   (void)ge::AttrUtils::SetListInt(atomic_op_desc, ge::ATTR_NAME_ATOMIC_MEMSET_SIZES, mem_size_vector);
   (void)ge::AttrUtils::SetListInt(atomic_op_desc, ge::ATTR_NAME_ATOMIC_MEMSET_DTYPES, dtype_list);
@@ -650,8 +647,8 @@ ge::NodePtr BuildAtomicNode(const ge::NodePtr &origin_node, const bg::AtomicLowe
 }
 
 static bg::ValueHolderPtr LaunchAtomic(const ge::NodePtr &node, const LowerInput &lower_input,
-                                 const LoweringGlobalData::NodeCompileResult *compile_result,
-                                 const bg::AtomicLoweringArg &atomic_lowering_arg) {
+                                       const LoweringGlobalData::NodeCompileResult *compile_result,
+                                       const bg::AtomicLoweringArg &atomic_lowering_arg) {
   auto ctx = InitAtomicLaunchContext(node, compile_result, atomic_lowering_arg);
   if (ctx == nullptr) {
     return nullptr;
@@ -711,24 +708,24 @@ static bg::ValueHolderPtr LaunchAtomic(const ge::NodePtr &node, const LowerInput
   auto dfx_holder = bg::ValueHolder::CreateConst(&dfx_exe_arg, sizeof(dfx_exe_arg));
   auto launch_arg = bg::AtomicLaunchKernelV2(
       {
-        lower_input.global_data->GetStream(),
-        atomic_bin_handle,
-        atomic_tiling_ret[TilingContext::kOutputBlockDim],
-        atomic_tiling_ret[TilingContext::kOutputScheduleMode],
-        atomic_tiling_ret[TilingContext::kOutputLocalMemorySize],
-        atomic_workspaces_addr,
-        shapebuffer_addr,
-        qos_pair.first,
-        qos_pair.second,
-        {},
-        {},
-        ctx->atomic_node,
-        lower_input.global_data,
-        dfx_holder,
-        atomic_tiling_ret[static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg)],
-        atomic_tiling_ret[TilingContext::kOutputTilingKey],
-        kernel_name_holder,
-        with_handle_flag_holder,
+          lower_input.global_data->GetStream(),
+          atomic_bin_handle,
+          atomic_tiling_ret[TilingContext::kOutputBlockDim],
+          atomic_tiling_ret[TilingContext::kOutputScheduleMode],
+          atomic_tiling_ret[TilingContext::kOutputLocalMemorySize],
+          atomic_workspaces_addr,
+          shapebuffer_addr,
+          qos_pair.first,
+          qos_pair.second,
+          {},
+          {},
+          ctx->atomic_node,
+          lower_input.global_data,
+          dfx_holder,
+          atomic_tiling_ret[static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg)],
+          atomic_tiling_ret[TilingContext::kOutputTilingKey],
+          kernel_name_holder,
+          with_handle_flag_holder,
       },
       CreateVectorHolder(workspace_indexes), ctx->output_clean_addrs, atomic_lowering_arg.workspaces_addrs);
   auto free_holder = bg::FreeWorkspaceMem(kOnDeviceHbm, atomic_workspaces_addr);
@@ -738,8 +735,8 @@ static bg::ValueHolderPtr LaunchAtomic(const ge::NodePtr &node, const LowerInput
 }
 
 static bg::ValueHolderPtr LaunchStaticAtomic(const ge::NodePtr &node, const LowerInput &lower_input,
-                                       const LoweringGlobalData::NodeCompileResult *compile_result,
-                                       const bg::AtomicLoweringArg &atomic_lowering_arg) {
+                                             const LoweringGlobalData::NodeCompileResult *compile_result,
+                                             const bg::AtomicLoweringArg &atomic_lowering_arg) {
   auto ctx = InitAtomicLaunchContext(node, compile_result, atomic_lowering_arg);
   if (ctx == nullptr) {
     return nullptr;
@@ -765,7 +762,9 @@ static bg::ValueHolderPtr LaunchStaticAtomic(const ge::NodePtr &node, const Lowe
   auto shapebuffer_addr = bg::ValueHolder::CreateConst(&tensor_data, sizeof(gert::GertTensorData *));
 
   auto qos_pair = PrepareQosPair(ctx->task_def, ctx->atomic_node);
-  if (qos_pair.second == nullptr) { return nullptr; }
+  if (qos_pair.second == nullptr) {
+    return nullptr;
+  }
 
   auto tiling_key_holder = CreateTilingKeyHolder();
   auto kernel_name_holder = CreateKernelNameHolder(node, kRawAtomicKernelNameKey);
@@ -776,17 +775,32 @@ static bg::ValueHolderPtr LaunchStaticAtomic(const ge::NodePtr &node, const Lowe
   const bg::ValueHolderPtr &stream = lower_input.global_data->GetStream();
   DfxExeArg dfx_exe_arg = GetOpDfxExeArg(ctx->atomic_node);
   auto dfx_holder = bg::ValueHolder::CreateConst(&dfx_exe_arg, sizeof(dfx_exe_arg));
-  auto launch_arg = bg::AtomicLaunchKernelV2({stream, atomic_bin_handle, block_dim, schedule_mode,
-    local_mem_size, workspaces_addr, shapebuffer_addr, qos_pair.first, qos_pair.second, {}, {},
-    ctx->atomic_node, lower_input.global_data, dfx_holder, rt_arg[static_cast<size_t>(AllocLaunchArgOutputs::kRtArg)],
-    tiling_key_holder, kernel_name_holder, with_handle_flag_holder},
-    CreateVectorHolder(workspace_indexes), ctx->output_clean_addrs, atomic_lowering_arg.workspaces_addrs);
+  auto launch_arg = bg::AtomicLaunchKernelV2({stream,
+                                              atomic_bin_handle,
+                                              block_dim,
+                                              schedule_mode,
+                                              local_mem_size,
+                                              workspaces_addr,
+                                              shapebuffer_addr,
+                                              qos_pair.first,
+                                              qos_pair.second,
+                                              {},
+                                              {},
+                                              ctx->atomic_node,
+                                              lower_input.global_data,
+                                              dfx_holder,
+                                              rt_arg[static_cast<size_t>(AllocLaunchArgOutputs::kRtArg)],
+                                              tiling_key_holder,
+                                              kernel_name_holder,
+                                              with_handle_flag_holder},
+                                             CreateVectorHolder(workspace_indexes), ctx->output_clean_addrs,
+                                             atomic_lowering_arg.workspaces_addrs);
   return launch_arg;
 }
 
 bg::ValueHolderPtr LaunchAtomicByType(const ge::NodePtr &node, const LowerInput &lower_input,
-                                       const LoweringGlobalData::NodeCompileResult *compile_result, 
-                                       const bg::AtomicLoweringArg &atomic_lowering_arg) {
+                                      const LoweringGlobalData::NodeCompileResult *compile_result,
+                                      const bg::AtomicLoweringArg &atomic_lowering_arg) {
   bg::ValueHolderPtr atomic_launch_holder = nullptr;
   std::shared_ptr<optiling::utils::OpRunInfo> tiling_info = nullptr;
   tiling_info = node->GetOpDesc()->TryGetExtAttr(ge::ATTR_NAME_OP_RUN_INFO, tiling_info);
@@ -800,24 +814,22 @@ bg::ValueHolderPtr LaunchAtomicByType(const ge::NodePtr &node, const LowerInput 
   return atomic_launch_holder;
 }
 
-static std::optional<AicoreProcContext> PrepareAicoreProcContext(
-    const ge::NodePtr &node,
-    const LowerInput &lower_input,
-    const domi::TaskDef *task_def,
-    std::vector<bg::ValueHolderPtr> &output_shapes,
-    ProcArgs &proc_arg) {
+static std::optional<AicoreProcContext> PrepareAicoreProcContext(const ge::NodePtr &node, const LowerInput &lower_input,
+                                                                 const domi::TaskDef *task_def,
+                                                                 std::vector<bg::ValueHolderPtr> &output_shapes,
+                                                                 ProcArgs &proc_arg) {
   AicoreProcContext ctx;
-  ctx.workspaces_addr = bg::AllocAiCoreWorkspaceMem(node, kOnDeviceHbm,
-      proc_arg.tiling_ret[TilingContext::kOutputWorkspace], *(lower_input.global_data));
+  ctx.workspaces_addr = bg::AllocAiCoreWorkspaceMem(
+      node, kOnDeviceHbm, proc_arg.tiling_ret[TilingContext::kOutputWorkspace], *(lower_input.global_data));
   ctx.shapebuffer_addr = bg::AllocShapeBufferMem(kOnDeviceHbm, node, *(lower_input.global_data));
   ctx.output_sizes = bg::CalcTensorSize(node, output_shapes);
-  ctx.output_addrs = bg::AllocOutputMemory(kOnDeviceHbm, node, ctx.output_sizes,
-                                           lower_input.input_addrs, *(lower_input.global_data));
+  ctx.output_addrs =
+      bg::AllocOutputMemory(kOnDeviceHbm, node, ctx.output_sizes, lower_input.input_addrs, *(lower_input.global_data));
 
   auto compile_result = lower_input.global_data->FindCompiledResult(node);
-  ctx.atomic_launch_holder = LaunchAtomicByType(node, lower_input, compile_result,
-                                                 {proc_arg.tiling_ret[TilingContext::kOutputWorkspace],
-                                                   ctx.workspaces_addr, ctx.output_sizes, ctx.output_addrs});
+  ctx.atomic_launch_holder = LaunchAtomicByType(
+      node, lower_input, compile_result,
+      {proc_arg.tiling_ret[TilingContext::kOutputWorkspace], ctx.workspaces_addr, ctx.output_sizes, ctx.output_addrs});
   ctx.bin_handle = ConstructAicoreBinHandle(node, false, *(lower_input.global_data));
 
   ctx.qos_pair = PrepareQosPair(task_def, node);
@@ -833,10 +845,10 @@ bg::ValueHolderPtr ReportErrInRunning(const LowerInput &lower_input) {
 }
 
 static std::vector<bg::DevMemValueHolderPtr> RollbackAiCpuProc(const ge::NodePtr &node, const LowerInput &lower_input,
-                                                        const std::vector<bg::ValueHolderPtr> &output_shapes) {
+                                                               const std::vector<bg::ValueHolderPtr> &output_shapes) {
   auto output_sizes = bg::CalcTensorSize(node, output_shapes);
-  auto output_addrs = bg::AllocOutputMemory(kOnDeviceHbm, node, output_sizes,
-                                            lower_input.input_addrs, *(lower_input.global_data));
+  auto output_addrs =
+      bg::AllocOutputMemory(kOnDeviceHbm, node, output_sizes, lower_input.input_addrs, *(lower_input.global_data));
   auto op_desc = node->GetOpDesc();
   // todo need common interface
   std::string kernel_lib_name;
@@ -862,9 +874,10 @@ static std::vector<bg::DevMemValueHolderPtr> RollbackAiCpuProc(const ge::NodePtr
   return ret;
 }
 
-static std::vector<bg::DevMemValueHolderPtr> AicoreProcWithHandle(const ge::NodePtr &node, const LowerInput &lower_input,
-                                                            std::vector<bg::ValueHolderPtr> &output_shapes,
-                                                            ProcArgs &proc_arg) {
+static std::vector<bg::DevMemValueHolderPtr> AicoreProcWithHandle(const ge::NodePtr &node,
+                                                                  const LowerInput &lower_input,
+                                                                  std::vector<bg::ValueHolderPtr> &output_shapes,
+                                                                  ProcArgs &proc_arg) {
   auto compile_result = lower_input.global_data->FindCompiledResult(node);
   const domi::TaskDef *task_def = GetTaskDef(node, compile_result, TaskDefType::kAICore);
   if (task_def == nullptr) {
@@ -883,9 +896,9 @@ static std::vector<bg::DevMemValueHolderPtr> AicoreProcWithHandle(const ge::Node
   return LaunchAicoreKernelAndProcess(node, lower_input, *ctx, output_shapes, proc_arg, params);
 }
 
-static std::vector<bg::DevMemValueHolderPtr> LoweringWithHandleProc(const ge::NodePtr &node, const LowerInput &lower_input,
-                                                              ProcArgs &proc_arg,
-                                                              std::vector<bg::ValueHolderPtr> &output_shapes) {
+static std::vector<bg::DevMemValueHolderPtr> LoweringWithHandleProc(const ge::NodePtr &node,
+                                                                    const LowerInput &lower_input, ProcArgs &proc_arg,
+                                                                    std::vector<bg::ValueHolderPtr> &output_shapes) {
   // 2. tiling
   std::vector<bg::DevMemValueHolderPtr> output_addrs;
   auto platform_info_vec = bg::AppendCoreTypeToPlatform(node, lower_input.global_data);
@@ -937,19 +950,14 @@ static std::vector<bg::DevMemValueHolderPtr> LoweringWithHandleProc(const ge::No
   return output_addrs;
 }
 
-template<typename LoweringProc>
-static LowerResult LoweringAiCoreNodeCommon(
-    const ge::NodePtr &node,
-    const LowerInput &lower_input,
-    ProcArgs &proc_arg,
-    std::vector<bg::ValueHolderPtr> &output_shapes,
-    const char* error_msg,
-    LoweringProc lowering_proc) {
+template <typename LoweringProc>
+static LowerResult LoweringAiCoreNodeCommon(const ge::NodePtr &node, const LowerInput &lower_input, ProcArgs &proc_arg,
+                                            std::vector<bg::ValueHolderPtr> &output_shapes, const char *error_msg,
+                                            LoweringProc lowering_proc) {
   if (!NeedCheckEmptyOutput(node)) {
     auto output_addrs = lowering_proc(node, lower_input, proc_arg, output_shapes);
     if (output_addrs.empty()) {
-      if (node == nullptr || node->GetOpDesc() == nullptr ||
-          node->GetOpDesc()->GetOutputsSize() != 0) {
+      if (node == nullptr || node->GetOpDesc() == nullptr || node->GetOpDesc()->GetOutputsSize() != 0) {
         return {HyperStatus::ErrorStatus(error_msg), {}, {}, {}};
       }
     }
@@ -965,8 +973,8 @@ static LowerResult LoweringAiCoreNodeCommon(
       cond,
       [&node, &output_shapes, &lower_input]() -> std::vector<bg::ValueHolderPtr> {
         auto output_sizes = bg::CalcTensorSize(node, output_shapes);
-        auto result = bg::AllocOutputMemory(kOnDeviceHbm, node, output_sizes,
-                                            lower_input.input_addrs, *(lower_input.global_data));
+        auto result = bg::AllocOutputMemory(kOnDeviceHbm, node, output_sizes, lower_input.input_addrs,
+                                            *(lower_input.global_data));
         std::vector<bg::ValueHolderPtr> ret(result.begin(), result.end());
         return ret;
       },
@@ -994,14 +1002,13 @@ static LowerResult LoweringAiCoreNodeWithHandle(const ge::NodePtr &node, const L
   proc_arg.launch_arg = bg::AllocRtArg(node, task_def->kernel_with_handle(), bg::kMaxTilingSize);
   CONVERTER_CHECK_HOLDERS_ALL_OK(proc_arg.launch_arg, static_cast<size_t>(AllocLaunchArgOutputs::kNum));
   auto output_shapes = InferAiCoreStorageShape(node, lower_input.input_shapes, *(lower_input.global_data));
-  return LoweringAiCoreNodeCommon(node, lower_input, proc_arg, output_shapes,
-                                   "Lowering with handle failed",
-                                   LoweringWithHandleProc);
+  return LoweringAiCoreNodeCommon(node, lower_input, proc_arg, output_shapes, "Lowering with handle failed",
+                                  LoweringWithHandleProc);
 }
 
 static std::vector<bg::DevMemValueHolderPtr> AicoreProcWithFlag(const ge::NodePtr &node, const LowerInput &lower_input,
-                                                         std::vector<bg::ValueHolderPtr> &output_shapes,
-                                                         ProcArgs &proc_arg) {
+                                                                std::vector<bg::ValueHolderPtr> &output_shapes,
+                                                                ProcArgs &proc_arg) {
   auto compile_result = lower_input.global_data->FindCompiledResult(node);
   const domi::TaskDef *task_def = GetTaskDef(node, compile_result, TaskDefType::kAICore);
   auto ctx = PrepareAicoreProcContext(node, lower_input, task_def, output_shapes, proc_arg);
@@ -1051,9 +1058,9 @@ static std::vector<bg::ValueHolderPtr> WithFlagTilingProc(const ge::NodePtr &nod
                      proc_arg.launch_arg[static_cast<size_t>(AllocLaunchArgOutputs::kRtArg)]});
 }
 
-static std::vector<bg::DevMemValueHolderPtr> LoweringWithFlagProc(const ge::NodePtr &node, const LowerInput &lower_input,
-                                                            ProcArgs &proc_arg,
-                                                            std::vector<bg::ValueHolderPtr> &output_shapes) {
+static std::vector<bg::DevMemValueHolderPtr> LoweringWithFlagProc(const ge::NodePtr &node,
+                                                                  const LowerInput &lower_input, ProcArgs &proc_arg,
+                                                                  std::vector<bg::ValueHolderPtr> &output_shapes) {
   // 2. tiling
   std::vector<bg::DevMemValueHolderPtr> output_addrs;
   auto platform_info_vec = bg::AppendCoreTypeToPlatform(node, lower_input.global_data);
@@ -1097,7 +1104,7 @@ static std::vector<bg::DevMemValueHolderPtr> LoweringWithFlagProc(const ge::Node
     proc_arg.ordered_holders.emplace_back(output_addrs[0]);
   }
   FE_ASSERT_TRUE(!proc_arg.tiling_ret.empty());
-  if(!node->GetOpDesc()->HasAttr(optiling::COMPILE_INFO_JSON)) {
+  if (!node->GetOpDesc()->HasAttr(optiling::COMPILE_INFO_JSON)) {
     return output_addrs;
   }
   FE_ASSERT_NOTNULL(proc_arg.tiling_ret[TilingContext::kOutputTilingData]);
@@ -1117,9 +1124,8 @@ static LowerResult LoweringAiCoreNodeWithFlag(const ge::NodePtr &node, const Low
   proc_arg.launch_arg = bg::AllocRtArg(node, task_def->kernel(), bg::kMaxTilingSize);
   CONVERTER_CHECK_HOLDERS_ALL_OK(proc_arg.launch_arg, static_cast<size_t>(AllocLaunchArgOutputs::kNum));
   auto output_shapes = InferAiCoreStorageShape(node, lower_input.input_shapes, *(lower_input.global_data));
-  return LoweringAiCoreNodeCommon(node, lower_input, proc_arg, output_shapes,
-                                   "Lowering with flag failed",
-                                   LoweringWithFlagProc);
+  return LoweringAiCoreNodeCommon(node, lower_input, proc_arg, output_shapes, "Lowering with flag failed",
+                                  LoweringWithFlagProc);
 }
 
 struct StaticAicoreContext {
@@ -1135,16 +1141,16 @@ struct StaticAicoreContext {
 };
 
 static std::optional<StaticAicoreContext> InitStaticAicoreContext(
-    const ge::NodePtr &node, const LowerInput &lower_input,
-    const domi::TaskDef *task_def, const LoweringGlobalData::NodeCompileResult *compile_result) {
+    const ge::NodePtr &node, const LowerInput &lower_input, const domi::TaskDef *task_def,
+    const LoweringGlobalData::NodeCompileResult *compile_result) {
   StaticAicoreContext ctx;
   ctx.launch_arg = bg::AllocRtArg(node, task_def->kernel(), bg::kMaxTilingSize);
   CHECK_HOLDERS_ALL_OK_RET(ctx.launch_arg, static_cast<size_t>(AllocLaunchArgOutputs::kNum), return std::nullopt);
   const auto &op_desc = node->GetOpDesc();
   ctx.output_shapes = CreateOutputShapes(op_desc);
   ctx.output_sizes = bg::CalcTensorSize(node, ctx.output_shapes);
-  ctx.output_addrs = bg::AllocOutputMemory(kOnDeviceHbm, node, ctx.output_sizes,
-                                           lower_input.input_addrs, *(lower_input.global_data));
+  ctx.output_addrs =
+      bg::AllocOutputMemory(kOnDeviceHbm, node, ctx.output_sizes, lower_input.input_addrs, *(lower_input.global_data));
   ctx.bin_handle = ConstructAicoreBinHandle(node, false, *(lower_input.global_data));
   gert::GertTensorData *tensor_data = nullptr;
   ctx.shapebuffer_addr = bg::ValueHolder::CreateConst(&tensor_data, sizeof(gert::GertTensorData *));
@@ -1153,22 +1159,22 @@ static std::optional<StaticAicoreContext> InitStaticAicoreContext(
       ctx.run_cfg.local_mem_size == nullptr || ctx.run_cfg.workspaces_size == nullptr) {
     return std::nullopt;
   }
-  ctx.workspaces_addr = bg::AllocAiCoreWorkspaceMem(node, kOnDeviceHbm, ctx.run_cfg.workspaces_size,
-                                                    *(lower_input.global_data));
+  ctx.workspaces_addr =
+      bg::AllocAiCoreWorkspaceMem(node, kOnDeviceHbm, ctx.run_cfg.workspaces_size, *(lower_input.global_data));
   if (op_desc->HasAttr(optiling::ATOMIC_COMPILE_INFO_JSON)) {
-    ctx.atomic_launch_holder = LaunchAtomic(node, lower_input, compile_result,
-                                            {ctx.run_cfg.workspaces_size, ctx.workspaces_addr,
-                                              ctx.output_sizes, ctx.output_addrs});
+    ctx.atomic_launch_holder =
+        LaunchAtomic(node, lower_input, compile_result,
+                     {ctx.run_cfg.workspaces_size, ctx.workspaces_addr, ctx.output_sizes, ctx.output_addrs});
   } else {
-    ctx.atomic_launch_holder = LaunchStaticAtomic(node, lower_input, compile_result,
-                                                   {ctx.run_cfg.workspaces_size, ctx.workspaces_addr,
-                                                    ctx.output_sizes, ctx.output_addrs});
+    ctx.atomic_launch_holder =
+        LaunchStaticAtomic(node, lower_input, compile_result,
+                           {ctx.run_cfg.workspaces_size, ctx.workspaces_addr, ctx.output_sizes, ctx.output_addrs});
   }
   return ctx;
 }
 
 static LowerResult LaunchStaticAicoreKernel(const ge::NodePtr &node, const LowerInput &lower_input,
-                                             const StaticAicoreContext &ctx, const domi::TaskDef *task_def) {
+                                            const StaticAicoreContext &ctx, const domi::TaskDef *task_def) {
   auto qos_pair = PrepareQosPair(task_def, node);
   if (qos_pair.second == nullptr) {
     return {HyperStatus::ErrorStatus(static_cast<const char *>("Get qos info failed.")), {}, {}, {}};
@@ -1176,11 +1182,11 @@ static LowerResult LaunchStaticAicoreKernel(const ge::NodePtr &node, const Lower
   DfxExeArg dfx_exe_arg = GetOpDfxExeArg(node);
   auto dfx_holder = bg::ValueHolder::CreateConst(&dfx_exe_arg, sizeof(dfx_exe_arg));
   auto launch_holder = bg::LaunchKernelV2(
-      {lower_input.global_data->GetStream(), ctx.bin_handle, ctx.run_cfg.block_dim,
-       ctx.run_cfg.schedule_mode, ctx.run_cfg.local_mem_size, ctx.workspaces_addr, ctx.shapebuffer_addr,
-       qos_pair.first, qos_pair.second, lower_input.input_shapes, ctx.output_shapes, node,
-       lower_input.global_data, dfx_holder, ctx.run_cfg.tiling_input_launch_arg,
-       CreateTilingKeyHolder(), CreateKernelNameHolder(node, kRawKernelNameKey), CreateWithHandleFlagHolder(0U)},
+      {lower_input.global_data->GetStream(), ctx.bin_handle, ctx.run_cfg.block_dim, ctx.run_cfg.schedule_mode,
+       ctx.run_cfg.local_mem_size, ctx.workspaces_addr, ctx.shapebuffer_addr, qos_pair.first, qos_pair.second,
+       lower_input.input_shapes, ctx.output_shapes, node, lower_input.global_data, dfx_holder,
+       ctx.run_cfg.tiling_input_launch_arg, CreateTilingKeyHolder(), CreateKernelNameHolder(node, kRawKernelNameKey),
+       CreateWithHandleFlagHolder(0U)},
       lower_input.input_addrs, ctx.output_addrs);
   std::vector<bg::ValueHolderPtr> order_holders = {launch_holder};
   auto free_holder = bg::FreeWorkspaceMem(kOnDeviceHbm, ctx.workspaces_addr);
@@ -1217,8 +1223,9 @@ LowerResult LoweringAiCoreNode(const ge::NodePtr &node, const LowerInput &lower_
   }
   auto compile_result = lower_input.global_data->FindCompiledResult(node);
   if (compile_result == nullptr) {
-    REPORT_PREDEFINED_ERR_MSG("E22001", std::vector<const char *>({"opname", "optype"}),
-                              std::vector<const char *>({node->GetName().c_str(), ge::NodeUtils::GetNodeType(node).c_str()}));
+    REPORT_PREDEFINED_ERR_MSG(
+        "E22001", std::vector<const char *>({"opname", "optype"}),
+        std::vector<const char *>({node->GetName().c_str(), ge::NodeUtils::GetNodeType(node).c_str()}));
     GELOGE(ge::PARAM_INVALID, "Can not find compile result for node %s type %s", node->GetName().c_str(),
            ge::NodeUtils::GetNodeType(node).c_str());
     return {HyperStatus::ErrorStatus(static_cast<const char *>("Can not find compile result")), {}, {}, {}};
