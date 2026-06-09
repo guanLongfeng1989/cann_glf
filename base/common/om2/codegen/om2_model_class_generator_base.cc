@@ -12,8 +12,7 @@
 
 namespace ge {
 Om2ModelClassGeneratorBase::Om2ModelClassGeneratorBase(AstBuildContext &ast)
-    : CodeGeneratorBase(ast),
-      constants_(ast.Var("void **", "constants_")),
+    : CodeGeneratorBase(ast), constants_(ast.Var("void **", "constants_")),
       model_handle_(ast.Var("aclmdlRI", "model_handle_")),
       bin_handles_(ast.Var("std::vector<aclrtBinHandle>", "bin_handles_")),
       func_handles_(ast.Var("std::vector<aclrtFuncHandle>", "func_handles_")),
@@ -25,10 +24,8 @@ Om2ModelClassGeneratorBase::Om2ModelClassGeneratorBase(AstBuildContext &ast)
       total_dev_mem_ptr_(ast.Var("void *", "total_dev_mem_ptr_")),
       is_stream_list_bind_(ast.Var("bool", "is_stream_list_bind_")),
       bin_info_map_(ast.Var("std::unordered_map<std::string, BinDataInfo>", "bin_info_map_")),
-      args_table_(ast.Var("Om2ArgsTable", "args_table_")),
-      session_id_(ast.Var("uint64_t *", "session_id_")),
-      model_id_(ast.Var("uint32_t", "model_id_")),
-      instance_handle_(ast.Var("void *", "instance_handle_")),
+      args_table_(ast.Var("Om2ArgsTable", "args_table_")), session_id_(ast.Var("uint64_t *", "session_id_")),
+      model_id_(ast.Var("uint32_t", "model_id_")), instance_handle_(ast.Var("void *", "instance_handle_")),
       kernel_id_(ast.Var("uint64_t", "kernel_id_")),
       dev_ext_info_mem_ptrs_(ast.Var("std::vector<void *>", "dev_ext_info_mem_ptrs_")),
       label_switch_label_list_(ast_.Var("std::map<uint32_t, aclrtLabelList>", "label_switch_label_list_")),

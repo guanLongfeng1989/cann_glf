@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -87,23 +87,12 @@ struct SubscriberExtendInfo {
                        const SymbolsToValue &out_symbols_to_value, const uint32_t out_model_id,
                        const std::string &out_model_name, const aclrtStream out_stream,
                        const std::unordered_map<std::string, TraceAttr> &out_node_names_to_attrs)
-      : executor(out_executor),
-        exe_graph(out_exe_graph),
-        root_graph(out_root_graph),
-        model_data(out_model_data),
-        root_model(out_root_model),
-        symbols_to_value(out_symbols_to_value),
-        model_id(out_model_id),
-        model_name(out_model_name),
-        stream(out_stream),
-        node_names_to_attrs(out_node_names_to_attrs) {}
+      : executor(out_executor), exe_graph(out_exe_graph), root_graph(out_root_graph), model_data(out_model_data),
+        root_model(out_root_model), symbols_to_value(out_symbols_to_value), model_id(out_model_id),
+        model_name(out_model_name), stream(out_stream), node_names_to_attrs(out_node_names_to_attrs) {}
   SubscriberExtendInfo()
-      : executor(nullptr),
-        exe_graph(nullptr),
-        root_graph(nullptr),
-        root_model(nullptr),
-        model_id(0U),
-        stream(nullptr) {}
+      : executor(nullptr), exe_graph(nullptr), root_graph(nullptr), root_model(nullptr), model_id(0U), stream(nullptr) {
+  }
   ModelV2Executor *executor;
   ge::ExecuteGraphPtr exe_graph;
   ge::ComputeGraphPtr root_graph;
