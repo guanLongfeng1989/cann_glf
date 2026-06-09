@@ -738,6 +738,11 @@ class H2CC(object):
             self.line_index += 1
             return "continue", line, start_i
 
+        # skip variable declarations (line ends with a word, not with ')')
+        if not line.rstrip().endswith(')'):
+            self.line_index += 1
+            return "continue", line, start_i
+
         # deal with case of 'return type' and 'func_name' are not in the same line, like: 'int \n abc(int a, int b)'
         pre_line = self.input_content[start_i - 1]
         visibility_keywords = GE_ATTR.split() + [VISIBILITY_ATTR, 'FMK_FUNC_HOST_VISIBILITY', 'FMK_FUNC_DEV_VISIBILITY']
