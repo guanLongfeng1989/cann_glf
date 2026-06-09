@@ -112,11 +112,8 @@ Status CopyHostInputToDeviceAfterSlice(std::vector<gert::Tensor> *inputs, std::v
 Status GetAllCondInputData(const ComputeGraphPtr &graph, std::set<size_t> &data_idx) {
   GE_ASSERT_NOTNULL(graph);
   for (const auto &node : graph->GetAllNodes()) {
-    auto cond_input = SymbolicInferUtil::GetCondInput(node);
+    auto cond_input = SymbolicInferUtil::GetCondInputData(node);
     if (cond_input == nullptr) {
-      continue;
-    }
-    if (!OpTypeUtils::IsDataNode(cond_input->GetType())) {
       continue;
     }
     int32_t data_index = -1;
@@ -439,26 +436,35 @@ Status JitExecutor::CompileAndLoad(const std::vector<gert::Tensor> &inputs, Guar
     instance_id = compile_context_.GenNewGraphId();
     GELOGI("Start to compile GEP[%u] for EP[%ld], session_id: %llu.", instance_id, gep->GetOwnerEp()->GetId(),
       session_id);
-    {
-      std::lock_guard<std::mutex> locker(mutex_);
-      GE_ASSERT_TRUE(geps_to_inner_ge_graph_id_.emplace(gep, instance_id).second);
-    }
-
-    std::map<std::string, std::string> options;
-    GE_ASSERT_SUCCESS(cmc_.CreateKeyOptionForGuardedExecutionPoint(gep, options));
-    GE_ASSERT_SUCCESS(compile_context_.Compile(instance_id, gep->GetGraph(), inputs, options, session_id),
-      "GEP:%u, EP:%ld, session_id:%llu", instance_id, gep->GetOwnerEp()->GetId(), session_id);
-    GE_ASSERT_RT_OK(SetDeviceCached(device_id_));
-    // todo 编译失败的时候，需要处理死锁问题
+    bool need_compile = true;
     {
       std::lock_guard<std::mutex> locker(mutex_);
       if (gep->Compiled()) {
-        GELOGI("GEP[%u] already compiled by another thread, discard duplicated compile result", instance_id);
-        geps_to_inner_ge_graph_id_.erase(gep);
+        // 另一线程已完成编译，跳过重复编译
+        need_compile = false;
         instance_id = gep->GetCompiledGraphId();
       } else {
-        compiled_ge_graph_id_.emplace_back(instance_id);
-        GE_ASSERT_TRUE(gep->SetCompiled(instance_id, gep->GetGraph()));
+        GE_ASSERT_TRUE(geps_to_inner_ge_graph_id_.emplace(gep, instance_id).second);
+      }
+    }
+
+    if (need_compile) {
+      std::map<std::string, std::string> options;
+      GE_ASSERT_SUCCESS(cmc_.CreateKeyOptionForGuardedExecutionPoint(gep, options));
+      GE_ASSERT_SUCCESS(compile_context_.Compile(instance_id, gep->GetGraph(), inputs, options, session_id),
+        "GEP:%u, EP:%ld, session_id:%llu", instance_id, gep->GetOwnerEp()->GetId(), session_id);
+      GE_ASSERT_RT_OK(SetDeviceCached(device_id_));
+      // todo 编译失败的时候，需要处理死锁问题
+      {
+        std::lock_guard<std::mutex> locker(mutex_);
+        if (gep->Compiled()) {
+          GELOGI("GEP[%u] already compiled by another thread, discard duplicated compile result", instance_id);
+          geps_to_inner_ge_graph_id_.erase(gep);
+          instance_id = gep->GetCompiledGraphId();
+        } else {
+          compiled_ge_graph_id_.emplace_back(instance_id);
+          GE_ASSERT_TRUE(gep->SetCompiled(instance_id, gep->GetGraph()));
+        }
       }
     }
     GE_ASSERT_SUCCESS(compile_context_.Load(instance_id, load_options, stream));
