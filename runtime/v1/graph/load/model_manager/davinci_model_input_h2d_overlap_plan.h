@@ -12,10 +12,29 @@
 #define GE_GRAPH_LOAD_NEW_MODEL_MANAGER_DAVINCI_MODEL_INPUT_H2D_OVERLAP_PLAN_H_
 
 #include <cstdint>
+#include <map>
 #include <set>
 #include <vector>
 
+#include "acl/acl_rt.h"
+#include "ge/ge_api_types.h"
+
+namespace domi {
+class ModelTaskDef;
+}
+
+namespace gert {
+class Tensor;
+}
+
 namespace ge {
+class GeModel;
+class GeTensor;
+class NamedAttrs;
+struct MemAllocation;
+struct MemAllocationSlice;
+struct RuntimeParam;
+
 struct InputH2DOverlapCopyItem {
   uint32_t input_index = 0U;
   uint32_t allocation_id = 0U;
@@ -34,11 +53,40 @@ struct InputH2DOverlapCopyGroup {
   std::vector<InputH2DOverlapWaitPoint> wait_points;
 };
 
-struct InputH2DOverlapRuntimePlan {
-  bool enabled = false;
-  uint32_t copy_stream_id = 0U;
-  std::vector<InputH2DOverlapCopyGroup> groups;
-  std::set<uint32_t> input_indexes;
+class InputH2DOverlapRuntimePlan {
+ public:
+  Status Init(const GeModel *ge_model, const domi::ModelTaskDef &model_task_def,
+              bool is_online_infer_dynamic, bool has_no_tiling_input, uint32_t model_id,
+              const RuntimeParam &runtime_param,
+              const std::map<uint32_t, uint32_t> &stream_to_first_task_id,
+              const std::vector<MemAllocation> &logical_mem_allocations,
+              const std::map<uint32_t, MemAllocationSlice> &input_indexes_to_copy_info,
+              const std::vector<uint32_t> &input_index_to_allocation_ids);
+
+  Status Launch(uint32_t model_id, const std::vector<aclrtStream> &stream_list,
+                const std::vector<aclrtEvent> &event_list,
+                const std::vector<MemAllocation> &logical_mem_allocations,
+                const uint64_t *allocation_ids_to_active_base_addr,
+                const std::vector<gert::Tensor> &tensors,
+                bool is_dynamic, bool is_dynamic_aipp, int32_t log_level) const;
+
+  Status Launch(uint32_t model_id, const std::vector<aclrtStream> &stream_list,
+                const std::vector<aclrtEvent> &event_list,
+                const std::vector<MemAllocation> &logical_mem_allocations,
+                const uint64_t *allocation_ids_to_active_base_addr,
+                const InputData &input_data, const std::vector<GeTensor> &tensors,
+                bool use_tensor_desc_placement, bool is_dynamic, bool is_dynamic_aipp, int32_t log_level) const;
+
+  bool Enabled() const;
+  bool IsPlannedInput(uint32_t input_index) const;
+
+ private:
+  Status ParseAttr(const NamedAttrs &plan_attr);
+
+  bool enabled_ = false;
+  uint32_t copy_stream_id_ = 0U;
+  std::vector<InputH2DOverlapCopyGroup> groups_;
+  std::set<uint32_t> input_indexes_;
 };
 
 }  // namespace ge

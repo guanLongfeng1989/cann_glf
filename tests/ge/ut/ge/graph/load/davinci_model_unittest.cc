@@ -24,6 +24,7 @@
 #include "common/dump/dump_manager.h"
 #include "common/opskernel/ops_kernel_info_store.h"
 #include "graph/load/model_manager/davinci_model.h"
+#include "graph/load/model_manager/davinci_model_input_h2d_overlap_plan.h"
 #include "graph/manager/graph_var_manager.h"
 #include "graph/manager/mem_manager.h"
 #include "graph/load/model_manager/task_info/ge/profiler_trace_task_info.h"
@@ -7595,6 +7596,30 @@ void FillValidInputH2DOverlapTaskDef(domi::ModelTaskDef &model_task_def) {
   AddInputH2DOverlapWaitTask(model_task_def, kOverlapWaitStreamId, kOverlapEventId);
 }
 
+Status InitRuntimePlanForTest(DavinciModel &model, const domi::ModelTaskDef &model_task_def) {
+  return model.input_h2d_overlap_plan_->Init(model.ge_model_.get(), model_task_def, model.is_online_infer_dynamic_,
+                                             model.has_no_tiling_input_, model.model_id_, model.runtime_param_,
+                                             model.stream_to_first_task_id_, model.logical_mem_allocations_,
+                                             model.input_indexes_to_copy_info_, model.input_index_to_allocation_ids_);
+}
+
+bool IsRuntimePlanEnabledForTest(const DavinciModel &model) {
+  return model.input_h2d_overlap_plan_->Enabled();
+}
+
+bool IsRuntimePlanInputForTest(const DavinciModel &model, const uint32_t input_index) {
+  return model.input_h2d_overlap_plan_->IsPlannedInput(input_index);
+}
+
+Status LaunchRuntimePlanForTest(DavinciModel &model, const InputData &input_data,
+                                    const std::vector<GeTensor> &input_tensors) {
+  return model.input_h2d_overlap_plan_->Launch(model.model_id_, model.stream_list_, model.event_list_,
+                                               model.logical_mem_allocations_,
+                                               model.allocation_ids_to_active_base_addr_, input_data, input_tensors,
+                                               !model.copy_host_input_indexes_.empty(), model.is_dynamic_,
+                                               model.is_dynamic_aipp_, model.logLevel_);
+}
+
 Status PrepareExecutableInputH2DOverlapModel(DavinciModel &model, std::vector<uint8_t> &device_memory,
                                              const aclrtStream compute_stream, const aclrtStream copy_stream,
                                              const aclrtEvent ready_event) {
@@ -7618,7 +7643,7 @@ Status PrepareExecutableInputH2DOverlapModel(DavinciModel &model, std::vector<ui
   FillValidInputH2DOverlapTaskDef(model_task_def);
   GE_CHK_STATUS_RET(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()),
                     "[Set][InputH2DOverlapPlanAttr] failed.");
-  return model.InitInputH2DOverlapPlan(model_task_def);
+  return InitRuntimePlanForTest(model, model_task_def);
 }
 
 Status PrepareExecutableRefreshableInputH2DOverlapModel(DavinciModel &model, std::vector<uint8_t> &device_memory,
@@ -7648,7 +7673,7 @@ Status PrepareExecutableRefreshableInputH2DOverlapModel(DavinciModel &model, std
   FillValidInputH2DOverlapTaskDef(model_task_def);
   GE_CHK_STATUS_RET(SetInputH2DOverlapPlanAttr(model, MakeRefreshableInputH2DOverlapPlan()),
                     "[Set][InputH2DOverlapPlanAttr] failed.");
-  return model.InitInputH2DOverlapPlan(model_task_def);
+  return InitRuntimePlanForTest(model, model_task_def);
 }
 
 Status PrepareExecutableInputH2DOverlapNoPlanModel(DavinciModel &model, std::vector<uint8_t> &device_memory) {
@@ -7670,23 +7695,23 @@ Status PrepareExecutableInputH2DOverlapNoPlanModel(DavinciModel &model, std::vec
   GeModelPtr ge_model = MakeShared<GeModel>();
   GE_CHECK_NOTNULL(ge_model);
   model.Assign(ge_model);
-  return model.InitInputH2DOverlapPlan(model_task_def);
+  return InitRuntimePlanForTest(model, model_task_def);
 }
 }  // namespace
 
-TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_ValidPlanSuccess) {
+TEST_F(UtestDavinciModel, InputH2DOverlapRuntimePlan_ValidPlanSuccess) {
   DavinciModel model(0, nullptr);
   PrepareInputH2DOverlapModel(model);
   domi::ModelTaskDef model_task_def;
   FillValidInputH2DOverlapTaskDef(model_task_def);
   ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
 
-  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
-  EXPECT_TRUE(model.IsInputH2DOverlapPlanEnabled());
-  EXPECT_TRUE(model.IsInputH2DOverlapPlanned(kOverlapInputIndex));
+  EXPECT_EQ(InitRuntimePlanForTest(model, model_task_def), SUCCESS);
+  EXPECT_TRUE(IsRuntimePlanEnabledForTest(model));
+  EXPECT_TRUE(IsRuntimePlanInputForTest(model, kOverlapInputIndex));
 }
 
-TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_MissingAttrNoop) {
+TEST_F(UtestDavinciModel, InputH2DOverlapRuntimePlan_MissingAttrNoop) {
   DavinciModel model(0, nullptr);
   PrepareInputH2DOverlapModel(model);
   domi::ModelTaskDef model_task_def;
@@ -7694,11 +7719,11 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_MissingAttrNoop) {
   ASSERT_NE(ge_model, nullptr);
   model.Assign(ge_model);
 
-  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
-  EXPECT_FALSE(model.IsInputH2DOverlapPlanEnabled());
+  EXPECT_EQ(InitRuntimePlanForTest(model, model_task_def), SUCCESS);
+  EXPECT_FALSE(IsRuntimePlanEnabledForTest(model));
 }
 
-TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectMalformedPlanAttr) {
+TEST_F(UtestDavinciModel, InputH2DOverlapRuntimePlan_RejectMalformedPlanAttr) {
   DavinciModel model(0, nullptr);
   PrepareInputH2DOverlapModel(model);
   domi::ModelTaskDef model_task_def;
@@ -7708,10 +7733,10 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectMalformedPlanAttr) {
   ASSERT_TRUE(AttrUtils::SetInt(malformed_plan, input_h2d_overlap_test::kPlanAttrVersion, 1));
   ASSERT_EQ(SetRawInputH2DOverlapPlanAttr(model, malformed_plan), SUCCESS);
 
-  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
+  EXPECT_EQ(InitRuntimePlanForTest(model, model_task_def), PARAM_INVALID);
 }
 
-TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectUnsupportedPlanVersion) {
+TEST_F(UtestDavinciModel, InputH2DOverlapRuntimePlan_RejectUnsupportedPlanVersion) {
   DavinciModel model(0, nullptr);
   PrepareInputH2DOverlapModel(model);
   domi::ModelTaskDef model_task_def;
@@ -7720,10 +7745,10 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectUnsupportedPlanVersion) 
   plan.version = kOverlapPlanVersion + 1U;
   ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, plan), SUCCESS);
 
-  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
+  EXPECT_EQ(InitRuntimePlanForTest(model, model_task_def), PARAM_INVALID);
 }
 
-TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectCopyStreamWithTask) {
+TEST_F(UtestDavinciModel, InputH2DOverlapRuntimePlan_RejectCopyStreamWithTask) {
   DavinciModel model(0, nullptr);
   PrepareInputH2DOverlapModel(model);
   model.stream_to_first_task_id_.emplace(kOverlapCopyStreamId, kOverlapWaitTaskId);
@@ -7731,10 +7756,10 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectCopyStreamWithTask) {
   FillValidInputH2DOverlapTaskDef(model_task_def);
   ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
 
-  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
+  EXPECT_EQ(InitRuntimePlanForTest(model, model_task_def), PARAM_INVALID);
 }
 
-TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectConcretePlanWithoutCopyInfo) {
+TEST_F(UtestDavinciModel, InputH2DOverlapRuntimePlan_RejectConcretePlanWithoutCopyInfo) {
   DavinciModel model(0, nullptr);
   PrepareInputH2DOverlapModel(model);
   model.input_indexes_to_copy_info_.clear();
@@ -7742,10 +7767,10 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectConcretePlanWithoutCopyI
   FillValidInputH2DOverlapTaskDef(model_task_def);
   ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
 
-  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
+  EXPECT_EQ(InitRuntimePlanForTest(model, model_task_def), PARAM_INVALID);
 }
 
-TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_ResolveRefreshableInput) {
+TEST_F(UtestDavinciModel, InputH2DOverlapRuntimePlan_ResolveRefreshableInput) {
   DavinciModel model(0, nullptr);
   PrepareInputH2DOverlapModel(model);
   model.input_indexes_to_copy_info_.clear();
@@ -7754,12 +7779,12 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_ResolveRefreshableInput) {
   FillValidInputH2DOverlapTaskDef(model_task_def);
   ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeRefreshableInputH2DOverlapPlan()), SUCCESS);
 
-  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
-  EXPECT_TRUE(model.IsInputH2DOverlapPlanEnabled());
-  EXPECT_TRUE(model.IsInputH2DOverlapPlanned(kOverlapInputIndex));
+  EXPECT_EQ(InitRuntimePlanForTest(model, model_task_def), SUCCESS);
+  EXPECT_TRUE(IsRuntimePlanEnabledForTest(model));
+  EXPECT_TRUE(IsRuntimePlanInputForTest(model, kOverlapInputIndex));
 }
 
-TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectUnresolvedInput) {
+TEST_F(UtestDavinciModel, InputH2DOverlapRuntimePlan_RejectUnresolvedInput) {
   DavinciModel model(0, nullptr);
   PrepareInputH2DOverlapModel(model);
   model.input_indexes_to_copy_info_.clear();
@@ -7768,10 +7793,10 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectUnresolvedInput) {
   FillValidInputH2DOverlapTaskDef(model_task_def);
   ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeRefreshableInputH2DOverlapPlan()), SUCCESS);
 
-  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
+  EXPECT_EQ(InitRuntimePlanForTest(model, model_task_def), PARAM_INVALID);
 }
 
-TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectWaitTaskMismatch) {
+TEST_F(UtestDavinciModel, InputH2DOverlapRuntimePlan_RejectWaitTaskMismatch) {
   DavinciModel model(0, nullptr);
   PrepareInputH2DOverlapModel(model);
   domi::ModelTaskDef model_task_def;
@@ -7779,7 +7804,7 @@ TEST_F(UtestDavinciModel, InitInputH2DOverlapPlan_RejectWaitTaskMismatch) {
   model_task_def.mutable_task(kOverlapWaitTaskId)->set_event_id(kOverlapEventId + 1U);
   ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
 
-  EXPECT_EQ(model.InitInputH2DOverlapPlan(model_task_def), PARAM_INVALID);
+  EXPECT_EQ(InitRuntimePlanForTest(model, model_task_def), PARAM_INVALID);
 }
 
 TEST_F(UtestDavinciModel, CopyInputForNoZeroCopy_SkipInputH2DOverlapPlannedInput) {
@@ -7788,7 +7813,7 @@ TEST_F(UtestDavinciModel, CopyInputForNoZeroCopy_SkipInputH2DOverlapPlannedInput
   domi::ModelTaskDef model_task_def;
   FillValidInputH2DOverlapTaskDef(model_task_def);
   ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
-  ASSERT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
+  ASSERT_EQ(InitRuntimePlanForTest(model, model_task_def), SUCCESS);
 
   MemAllocationSlice copy_info = {};
   copy_info.id = kOverlapAllocationId;
@@ -7876,13 +7901,13 @@ TEST_F(UtestDavinciModel, CopyInputDataWithMergeH2D_InputH2DOverlapUsesPerInputC
   ge::AclRuntimeStub::Reset();
 }
 
-TEST_F(UtestDavinciModel, LaunchPlannedInputH2D_RejectInvalidHostInputBeforeCopy) {
+TEST_F(UtestDavinciModel, InputH2DOverlapRuntimePlan_RejectInvalidHostInputBeforeCopy) {
   DavinciModel model(0, nullptr);
   PrepareInputH2DOverlapModel(model);
   domi::ModelTaskDef model_task_def;
   FillValidInputH2DOverlapTaskDef(model_task_def);
   ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeValidInputH2DOverlapPlan()), SUCCESS);
-  ASSERT_EQ(model.InitInputH2DOverlapPlan(model_task_def), SUCCESS);
+  ASSERT_EQ(InitRuntimePlanForTest(model, model_task_def), SUCCESS);
   model.stream_list_ = {reinterpret_cast<aclrtStream>(0x1), reinterpret_cast<aclrtStream>(0x2)};
 
   InputData input_data;
@@ -7893,7 +7918,7 @@ TEST_F(UtestDavinciModel, LaunchPlannedInputH2D_RejectInvalidHostInputBeforeCopy
   input_data.blobs.emplace_back(input_blob);
 
   std::vector<GeTensor> input_tensors;
-  EXPECT_EQ(model.LaunchPlannedInputH2D(input_data, input_tensors), PARAM_INVALID);
+  EXPECT_EQ(LaunchRuntimePlanForTest(model, input_data, input_tensors), PARAM_INVALID);
   model.stream_list_.clear();
 }
 
@@ -8118,7 +8143,7 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapNoPlanUsesOriginalCopyPath) {
   std::vector<uint8_t> device_memory(128U, 0U);
   const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
   ASSERT_EQ(PrepareExecutableInputH2DOverlapNoPlanModel(model, device_memory), SUCCESS);
-  ASSERT_FALSE(model.IsInputH2DOverlapPlanEnabled());
+  ASSERT_FALSE(IsRuntimePlanEnabledForTest(model));
 
   InputData input_data;
   input_data.blobs.emplace_back(host_input.data(), kOverlapInputSize, false, kPlacementHost);

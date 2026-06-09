@@ -17,6 +17,7 @@
 #include "graph/build/graph_builder.h"
 #include "graph/build/input_h2d_overlap_test_utils.h"
 #include "graph/load/model_manager/davinci_model.h"
+#include "graph/load/model_manager/davinci_model_input_h2d_overlap_plan.h"
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/tensor_utils_ex.h"
 #include "graph/debug/ge_attr_define.h"
@@ -42,6 +43,13 @@ namespace {
 const char *const kKernelLibName = "ops_kernel_lib";
 const char *kSessionId = "123456";
 bool need_sk_append_ws = false;
+
+Status InitRuntimePlanForTest(DavinciModel &model, const domi::ModelTaskDef &model_task_def) {
+  return model.input_h2d_overlap_plan_->Init(model.ge_model_.get(), model_task_def, model.is_online_infer_dynamic_,
+                                             model.has_no_tiling_input_, model.model_id_, model.runtime_param_,
+                                             model.stream_to_first_task_id_, model.logical_mem_allocations_,
+                                             model.input_indexes_to_copy_info_, model.input_index_to_allocation_ids_);
+}
 }  // namespace
 
 class GraphBuilderTest : public testing::Test {
@@ -823,8 +831,8 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupCanInitDavinciModelN
 
   DavinciModel davinci_model(0U, nullptr);
   davinci_model.Assign(ge_model);
-  ASSERT_EQ(davinci_model.InitInputH2DOverlapPlan(*model_task_def), SUCCESS);
-  EXPECT_FALSE(davinci_model.IsInputH2DOverlapPlanEnabled());
+  ASSERT_EQ(InitRuntimePlanForTest(davinci_model, *model_task_def), SUCCESS);
+  EXPECT_FALSE(davinci_model.input_h2d_overlap_plan_->Enabled());
 }
 
 TEST_F(GraphBuilderTest, BuildInputH2DOverlapForceSingleGroupWritesFeaturePlan) {
@@ -947,10 +955,10 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapFeaturePlanCanInitDavinciModel) {
     }
   }
 
-  ASSERT_EQ(davinci_model.InitInputH2DOverlapPlan(*model_task_def), SUCCESS);
-  EXPECT_TRUE(davinci_model.IsInputH2DOverlapPlanEnabled());
+  ASSERT_EQ(InitRuntimePlanForTest(davinci_model, *model_task_def), SUCCESS);
+  EXPECT_TRUE(davinci_model.input_h2d_overlap_plan_->Enabled());
   for (const auto input_index : expected_input_indexes) {
-    EXPECT_TRUE(davinci_model.IsInputH2DOverlapPlanned(input_index));
+    EXPECT_TRUE(davinci_model.input_h2d_overlap_plan_->IsPlannedInput(input_index));
   }
 }
 

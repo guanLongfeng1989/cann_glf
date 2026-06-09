@@ -1195,8 +1195,11 @@ Status DavinciModel::Init(const ModelParam &param, void *outer_fm_mem) {
   GE_ASSERT_SUCCESS(InitStreamInfoOfTask(compute_graph));
   const auto &model_task_def = ge_model_->GetModelTaskDefPtr();
   GE_CHECK_NOTNULL(model_task_def);
-  GE_CHK_STATUS_RET(InitInputH2DOverlapPlan(*model_task_def), "[Init][InputH2DOverlapPlan] failed, model_id:%u.",
-                    model_id_);
+  GE_CHK_STATUS_RET(input_h2d_overlap_plan_->Init(ge_model_.get(), *model_task_def, is_online_infer_dynamic_,
+                                                  has_no_tiling_input_, model_id_, runtime_param_,
+                                                  stream_to_first_task_id_, logical_mem_allocations_,
+                                                  input_indexes_to_copy_info_, input_index_to_allocation_ids_),
+                    "[Init][InputH2DOverlapPlan] failed, model_id:%u.", model_id_);
   GE_CHK_STATUS_RET_NOLOG(InitRuntimeResource());
   GE_CHK_STATUS_RET_NOLOG(InitSupplyResource());
 
@@ -4529,7 +4532,7 @@ Status DavinciModel::CopyInputData(const InputData &input_data) {
 
   for (const auto &data_info : input_data_info_) {
     const size_t data_idx = data_info.first;
-    if (IsInputH2DOverlapPlanned(static_cast<uint32_t>(data_idx))) {
+    if (input_h2d_overlap_plan_->IsPlannedInput(static_cast<uint32_t>(data_idx))) {
       GELOGD("[InputH2DOverlap] skip legacy input copy path for planned input:%zu, model_id:%u.",
              data_idx, model_id_);
       continue;
@@ -4590,7 +4593,7 @@ Status DavinciModel::CopyInputData(const InputData &input_data) {
 }
 
 Status DavinciModel::CopyInputDataWithMergeH2D(const InputData &input_data) {
-  if (IsInputH2DOverlapPlanEnabled()) {
+  if (input_h2d_overlap_plan_->Enabled()) {
     GELOGD("[InputH2DOverlap] use per-input legacy copy path instead of merge H2D path, model_id:%u.", model_id_);
     return CopyInputData(input_data);
   }
@@ -5640,7 +5643,9 @@ void DavinciModel::Run() {
       OnComputeDoneWithResultCallback(args, 0U, INTERNAL_ERROR, outputs);
       continue;
     }
-    ret = LaunchPlannedInputH2D(inputs);
+    ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
+                                          allocation_ids_to_active_base_addr_, inputs, is_dynamic_,
+                                          is_dynamic_aipp_, logLevel_);
     if (ret != SUCCESS) {
       GELOGE(ret, "[Launch][InputH2DOverlap] failed, model_id:%u.", model_id_);
       OnComputeDoneWithResultCallback(args, 0U, ret, outputs);
@@ -6730,7 +6735,7 @@ Status DavinciModel::CopyInputForNoZeroCopy(const std::vector<DataBuffer> &blobs
     isBlobsEmpty = true;
   }
   for (auto &item : copy_infos) {
-    if (IsInputH2DOverlapPlanned(item.first)) {
+    if (input_h2d_overlap_plan_->IsPlannedInput(item.first)) {
       GELOGD("[InputH2DOverlap] skip original copy-only path for planned input:%u, model_id:%u.",
              item.first, model_id_);
       continue;
@@ -6794,7 +6799,7 @@ Status DavinciModel::CopyInputForNoZeroCopy(const std::vector<DataBuffer> &blobs
     isBlobsEmpty = true;
   }
   for (auto &item : copy_infos) {
-    if (IsInputH2DOverlapPlanned(item.first)) {
+    if (input_h2d_overlap_plan_->IsPlannedInput(item.first)) {
       GELOGD("[InputH2DOverlap] skip original copy-only path for planned input:%u, model_id:%u.",
              item.first, model_id_);
       continue;
@@ -7747,7 +7752,9 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
     GELOGE(ret, "[Copy][ModelData] failed. model id: %u", model_id_);
     return ret;
   }
-  ret = LaunchPlannedInputH2D(input_tensor);
+  ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
+                                        allocation_ids_to_active_base_addr_, input_tensor, is_dynamic_,
+                                        is_dynamic_aipp_, logLevel_);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Launch][InputH2DOverlap] failed. model id: %u", model_id_);
     return ret;
@@ -7859,7 +7866,9 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
     GELOGE(ret, "[Copy][ModelData] failed. model id: %u", model_id_);
     return ret;
   }
-  ret = LaunchPlannedInputH2D(input_data, input_tensor);
+  ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
+                                        allocation_ids_to_active_base_addr_, input_data, input_tensor,
+                                        !copy_host_input_indexes_.empty(), is_dynamic_, is_dynamic_aipp_, logLevel_);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Launch][InputH2DOverlap] failed. model id: %u", model_id_);
     return ret;
