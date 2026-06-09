@@ -60,6 +60,7 @@ graphStatus PatternFusion::RunAllPatternFusion(const ComputeGraphPtr &graph) {
   GE_ASSERT_GRAPH_SUCCESS(FlattenSplitPass().Run(graph));
   GE_ASSERT_GRAPH_SUCCESS(GatherForwardFusionPass().Run(graph));
   GE_ASSERT_GRAPH_SUCCESS(DecomposeLargeConstPass::Run(graph));
+  GE_ASSERT_GRAPH_SUCCESS(CastReshapeCastPass::Run(graph));
   return graph->TopologicalSorting();
 }
 } // namespace ge
