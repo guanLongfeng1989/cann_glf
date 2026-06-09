@@ -59,7 +59,8 @@ bool IsUnInferredNode(const NodePtr &node) {
   }
   // 所有输入都有符号，但是所有输出都没有符号
   // if/case节点，且条件输入不是data，切到下一张图
-  if (SymbolicInferUtil::HasNonDataCondInput(node)) {
+  auto cond_input = SymbolicInferUtil::GetCondInput(node);
+  if (cond_input != nullptr && !OpTypeUtils::IsDataNode(cond_input->GetType())) {
     GELOGD("[%s][%s] is cond type without data input.", node->GetNamePtr(), node->GetTypePtr());
     return true;
   }

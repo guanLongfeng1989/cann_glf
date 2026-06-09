@@ -121,17 +121,4 @@ NodePtr SymbolicInferUtil::GetCondInput(const NodePtr &node) {
   return parent_input == nullptr ? cond_input : parent_input;
 }
 
-bool SymbolicInferUtil::HasNonDataCondInput(const NodePtr &node) {
-  auto cond_input = GetCondInput(node);
-  return cond_input != nullptr && !OpTypeUtils::IsDataNode(cond_input->GetType());
-}
-
-NodePtr SymbolicInferUtil::GetCondInputIfData(const NodePtr &node) {
-  auto cond_input = GetCondInput(node);
-  if (cond_input == nullptr || !OpTypeUtils::IsDataNode(cond_input->GetType())) {
-    return nullptr;
-  }
-  return cond_input;
-}
-
 }  // namespace ge
