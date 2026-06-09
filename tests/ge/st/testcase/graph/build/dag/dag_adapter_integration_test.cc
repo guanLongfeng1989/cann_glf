@@ -404,5 +404,66 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_DeviceResourcePopulated) {
   EXPECT_GT(resource.aicpu_core_num, 0);
 }
 
+/**
+ * 场景 3-4: FillDeviceResource 直接调用成功路径
+ */
+TEST_F(DAGAdapterIntegrationTest, FillDeviceResource_Success) {
+  auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
+  dag->AddNode("node1", "Conv");
+
+  auto ret = DAGAdapter::FillDeviceResource(*dag);
+  EXPECT_EQ(ret, ge::SUCCESS);
+
+  const auto& resource = dag->GetDeviceResource();
+  EXPECT_GT(resource.aicore_core_num, 0);
+  EXPECT_GT(resource.aicpu_core_num, 0);
+  EXPECT_GT(resource.cube_core_num, 0);
+}
+
+/**
+ * 场景 3-5: DeviceResourceInfo 各字段独立验证
+ */
+TEST_F(DAGAdapterIntegrationTest, DeviceResourceInfo_FieldVerification) {
+  minidag::DeviceResourceInfo resource;
+  resource.aicpu_core_num = 16;
+  resource.aicore_core_num = 32;
+  resource.cube_core_num = 8;
+  resource.vector_core_num = 64;
+
+  auto dag = std::make_shared<minidag::DAGGraph>("field_test_dag");
+  dag->SetDeviceResource(resource);
+
+  const auto& r1 = dag->GetDeviceResource();
+  EXPECT_EQ(r1.aicpu_core_num, 16);
+  EXPECT_EQ(r1.aicore_core_num, 32);
+  EXPECT_EQ(r1.cube_core_num, 8);
+  EXPECT_EQ(r1.vector_core_num, 64);
+
+  // 覆盖多次设置场景
+  resource.aicore_core_num = 48;
+  dag->SetDeviceResource(resource);
+  const auto& r2 = dag->GetDeviceResource();
+  EXPECT_EQ(r2.aicore_core_num, 48);
+}
+
+/**
+ * 场景 3-6: FillDeviceResource 后设备资源值合理性
+ */
+TEST_F(DAGAdapterIntegrationTest, FillDeviceResource_ValuesReasonable) {
+  auto compute_graph = gert::ShareGraph::BuildStaticAbsReluExpAddNodeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+
+  const auto& resource = dag->GetDeviceResource();
+  EXPECT_GT(resource.aicore_core_num, 0);
+  EXPECT_GE(resource.vector_core_num, 0);
+  EXPECT_GE(resource.cube_core_num, 0);
+}
+
 
 }  // namespace ge
