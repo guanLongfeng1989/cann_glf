@@ -235,7 +235,6 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
 
 Status DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
   minidag::DeviceResourceInfo resource;
-  int64_t value = 0;
   int32_t device_id = 0;
 
   if (aclrtGetDevice(&device_id) != ACL_SUCCESS) {
@@ -243,40 +242,25 @@ Status DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
     return FAILED;
   }
 
-  if (GetDeviceCoreCount(device_id, ACL_DEV_ATTR_AICPU_CORE_NUM, "AICPU", value) != SUCCESS) {
-    return FAILED;
-  }
-  resource.aicpu_core_num = value;
+  const struct { aclrtDevAttr attr; int64_t &count; } attrs[] = {
+    {ACL_DEV_ATTR_AICPU_CORE_NUM, resource.aicpu_core_num},
+    {ACL_DEV_ATTR_AICORE_CORE_NUM, resource.aicore_core_num},
+    {ACL_DEV_ATTR_CUBE_CORE_NUM, resource.cube_core_num},
+    {ACL_DEV_ATTR_VECTOR_CORE_NUM, resource.vector_core_num},
+  };
 
-  if (GetDeviceCoreCount(device_id, ACL_DEV_ATTR_AICORE_CORE_NUM, "AICore", value) != SUCCESS) {
-    return FAILED;
+  for (const auto &item : attrs) {
+    if (aclrtGetDeviceInfo(device_id, item.attr, &item.count) != ACL_SUCCESS) {
+      GELOGE(FAILED, "Failed to get device core count from device %d.", device_id);
+      return FAILED;
+    }
   }
-  resource.aicore_core_num = value;
-
-  if (GetDeviceCoreCount(device_id, ACL_DEV_ATTR_CUBE_CORE_NUM, "Cube", value) != SUCCESS) {
-    return FAILED;
-  }
-  resource.cube_core_num = value;
-
-  if (GetDeviceCoreCount(device_id, ACL_DEV_ATTR_VECTOR_CORE_NUM, "Vector", value) != SUCCESS) {
-    return FAILED;
-  }
-  resource.vector_core_num = value;
 
   GELOGI("DeviceResourceInfo: device_id=%d, aicpu=%ld, aicore=%ld, cube=%ld, vector=%ld",
          device_id, resource.aicpu_core_num, resource.aicore_core_num,
          resource.cube_core_num, resource.vector_core_num);
 
   dag.SetDeviceResource(resource);
-  return SUCCESS;
-}
-
-Status DAGAdapter::GetDeviceCoreCount(int32_t device_id, aclrtDevAttr attr,
-                                       const std::string &attr_name, int64_t &value) {
-  if (aclrtGetDeviceInfo(device_id, attr, &value) != ACL_SUCCESS) {
-    GELOGE(FAILED, "Failed to get %s core count from device %d.", attr_name.c_str(), device_id);
-    return FAILED;
-  }
   return SUCCESS;
 }
 }  // namespace ge
