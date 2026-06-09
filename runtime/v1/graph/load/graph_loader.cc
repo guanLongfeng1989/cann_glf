@@ -17,6 +17,7 @@
 #include "common/thread_pool/thread_pool.h"
 #include "framework/common/framework_types_internal.h"
 #include "base/err_mgr.h"
+#include "profiling/prof_api.h"
 
 namespace ge {
 Status GraphLoader::UnloadModel(const uint32_t model_id) {
