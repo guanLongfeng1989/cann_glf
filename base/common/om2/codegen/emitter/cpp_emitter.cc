@@ -25,7 +25,7 @@ void AppendTypeNameSeparator(StringRef type_spec, std::string &output) {
   if (type_spec.Empty()) {
     return;
   }
-  const char last = type_spec.Data()[type_spec.Length() - 1];
+  const char last = type_spec.Data()[type_spec.Length() - 1UL];
   if ((last != '*') && (last != '&') && (last != ' ')) {
     (void)output.push_back(' ');
   }
@@ -259,7 +259,7 @@ Status CppEmitter::EmitFunctionSignature(StringRef return_type, StringRef name,
   }
   AppendStringRef(name, output);
   (void)output.append("(");
-  auto status = EmitParamList(params, output);
+  const auto status = EmitParamList(params, output);
   if (status != SUCCESS) {
     return status;
   }
@@ -372,7 +372,7 @@ Status CppEmitter::Emit(const NamespaceDecl &node, std::string &output) {
     AppendStringRef(node.GetName(), output);
   }
   (void)output.append(" {\n");
-  auto status = EmitDeclBlock(node.GetItems(), true, output);
+  const auto status = EmitDeclBlock(node.GetItems(), true, output);
   if (status != SUCCESS) {
     return status;
   }
@@ -392,7 +392,7 @@ Status CppEmitter::Emit(const ExternBlockDecl &node, std::string &output) {
   (void)output.append("\" {\n");
   (void)output.append("#endif\n");
   (void)output.append("\n");
-  auto status = EmitDeclBlock(node.GetItems(), true, output);
+  const auto status = EmitDeclBlock(node.GetItems(), true, output);
   if (status != SUCCESS) {
     return status;
   }
@@ -412,7 +412,7 @@ Status CppEmitter::Emit(const StructDecl &node, std::string &output) {
 }
 
 Status CppEmitter::Emit(const AccessSectionDecl &node, std::string &output) {
-  const size_t access_level = indent_level_ == 0 ? 0 : indent_level_ - 1;
+  const size_t access_level = indent_level_ == 0 ? 0 : indent_level_ - 1UL;
   AppendIndentAt(access_level, output);
   (void)output.append(AccessLabel(node.GetKind()));
   (void)output.append(":\n");
@@ -437,7 +437,7 @@ Status CppEmitter::Emit(const FieldDecl &node, std::string &output) {
 
 Status CppEmitter::Emit(const MethodDecl &node, std::string &output) {
   AppendIndent(output);
-  auto status = EmitFunctionSignature(node.GetReturnType(), node.GetName(), node.GetParams(), output);
+  const auto status = EmitFunctionSignature(node.GetReturnType(), node.GetName(), node.GetParams(), output);
   if (status != SUCCESS) {
     return status;
   }
@@ -447,7 +447,7 @@ Status CppEmitter::Emit(const MethodDecl &node, std::string &output) {
 }
 
 Status CppEmitter::Emit(const FunctionDecl &node, std::string &output) {
-  auto status = EmitFunctionSignature(node.GetReturnType(), node.GetName(), node.GetParams(), output);
+  const auto status = EmitFunctionSignature(node.GetReturnType(), node.GetName(), node.GetParams(), output);
   if (status != SUCCESS) {
     return status;
   }
@@ -456,7 +456,7 @@ Status CppEmitter::Emit(const FunctionDecl &node, std::string &output) {
 }
 
 Status CppEmitter::Emit(const FunctionDef &node, std::string &output) {
-  auto status = EmitFunctionSignature(node.GetReturnType(), node.GetName(), node.GetParams(), output);
+  const auto status = EmitFunctionSignature(node.GetReturnType(), node.GetName(), node.GetParams(), output);
   if (status != SUCCESS) {
     return status;
   }
@@ -529,7 +529,7 @@ Status CppEmitter::Emit(const LiteralExpr &node, std::string &output) {
 }
 
 Status CppEmitter::Emit(const AssignExpr &node, std::string &output) {
-  auto status = node.GetLhs()->Accept(*this, output);
+  const auto status = node.GetLhs()->Accept(*this, output);
   if (status != SUCCESS) {
     return status;
   }
@@ -591,7 +591,7 @@ Status CppEmitter::Emit(const CallExpr &node, std::string &output) {
       return status;
     }
   }
-  if ((args.Size() > 0) && (dynamic_cast<const LambdaExpr *>(args[args.Size() - 1]) != nullptr) && !output.empty() &&
+  if ((args.Size() > 0) && (dynamic_cast<const LambdaExpr *>(args[args.Size() - 1UL]) != nullptr) && !output.empty() &&
       output.back() == '\n') {
     output.pop_back();
   }
@@ -708,7 +708,7 @@ Status CppEmitter::Emit(const SubscriptExpr &node, std::string &output) {
 }
 
 Status CppEmitter::Emit(const MemberExpr &node, std::string &output) {
-  auto status = node.GetObject()->Accept(*this, output);
+  const auto status = node.GetObject()->Accept(*this, output);
   if (status != SUCCESS) {
     return status;
   }
@@ -718,7 +718,7 @@ Status CppEmitter::Emit(const MemberExpr &node, std::string &output) {
 }
 
 Status CppEmitter::Emit(const CppArrowMemberExpr &node, std::string &output) {
-  auto status = node.GetObject()->Accept(*this, output);
+  const auto status = node.GetObject()->Accept(*this, output);
   if (status != SUCCESS) {
     return status;
   }
@@ -753,19 +753,89 @@ Status CppEmitter::Emit(const LambdaExpr &node, std::string &output) {
   return node.GetBody()->Accept(*this, output);
 }
 
+Status CppEmitter::Emit(const CCastExpr &node, std::string &output) {
+  output.append("(");
+  AppendStringRef(node.GetTargetType(), output);
+  output.append(")");
+  return node.GetExpr()->Accept(*this, output);
+}
+
 Status CppEmitter::Emit(const InitListExpr &node, std::string &output) {
-  (void)output.append("{");
   const auto elements = node.GetElements();
-  for (size_t i = 0; i < elements.Size(); ++i) {
-    if (i > 0) {
-      (void)output.append(", ");
+  if (node.IsCompact()) {
+    output.append("{\n");
+    if (indent_level_ < std::numeric_limits<size_t>::max()) {
+      indent_level_++;
     }
-    const auto status = elements[i]->Accept(*this, output);
+    for (size_t i = 0; i < elements.Size(); ++i) {
+      AppendIndent(output);
+      const auto status = elements[i]->Accept(*this, output);
+      if (status != SUCCESS) {
+        return status;
+      }
+      output.append(",\n");
+    }
+    if (indent_level_ > 0U) {
+      indent_level_--;
+    }
+    AppendIndent(output);
+    output.append("}");
+  } else {
+    output.append("{");
+    for (size_t i = 0; i < elements.Size(); ++i) {
+      if (i > 0) {
+        output.append(", ");
+      }
+      const auto status = elements[i]->Accept(*this, output);
+      if (status != SUCCESS) {
+        return status;
+      }
+    }
+    output.append("}");
+  }
+  return SUCCESS;
+}
+
+Status CppEmitter::Emit(const DesignatedInitListExpr &node, std::string &output) {
+  const auto names = node.GetNames();
+  const auto values = node.GetValues();
+  if (node.IsCompact()) {
+    output.append("{");
+    for (size_t i = 0; i < names.Size(); ++i) {
+      if (i > 0) {
+        output.append(", ");
+      }
+      output.append(".");
+      AppendStringRef(names[i], output);
+      output.append(" = ");
+      const auto status = values[i]->Accept(*this, output);
+      if (status != SUCCESS) {
+        return status;
+      }
+    }
+    output.append("}");
+    return SUCCESS;
+  }
+  output.append("{\n");
+  if (indent_level_ < std::numeric_limits<size_t>::max()) {
+    indent_level_++;
+  }
+  for (size_t i = 0; i < names.Size(); ++i) {
+    AppendIndent(output);
+    output.append(".");
+    AppendStringRef(names[i], output);
+    output.append(" = ");
+    const auto status = values[i]->Accept(*this, output);
     if (status != SUCCESS) {
       return status;
     }
+    output.append(",\n");
   }
-  (void)output.append("}");
+  if (indent_level_ > 0U) {
+    indent_level_--;
+  }
+  AppendIndent(output);
+  output.append("}");
   return SUCCESS;
 }
 
@@ -801,7 +871,7 @@ Status CppEmitter::Emit(const VarDeclStmt &node, std::string &output) {
 
 Status CppEmitter::Emit(const ExprStmt &node, std::string &output) {
   AppendIndent(output);
-  auto status = node.GetExpr()->Accept(*this, output);
+  const auto status = node.GetExpr()->Accept(*this, output);
   if (status != SUCCESS) {
     return status;
   }
@@ -824,6 +894,9 @@ Status CppEmitter::Emit(const ReturnStmt &node, std::string &output) {
 }
 
 Status CppEmitter::Emit(const BlockStmt &node, std::string &output) {
+  if (!output.empty() && output.back() == '\n') {
+    AppendIndent(output);
+  }
   (void)output.append("{\n");
   if (indent_level_ < std::numeric_limits<uint32_t>::max()) {
     indent_level_++;
@@ -896,11 +969,51 @@ Status CppEmitter::Emit(const RangeForStmt &node, std::string &output) {
   AppendTypeNameSeparator(node.GetTypeSpec(), output);
   AppendStringRef(node.GetName(), output);
   (void)output.append(" : ");
-  auto status = node.GetRange()->Accept(*this, output);
+  const auto status = node.GetRange()->Accept(*this, output);
   if (status != SUCCESS) {
     return status;
   }
   (void)output.append(") ");
+  return node.GetBody()->Accept(*this, output);
+}
+
+Status CppEmitter::Emit(const CaseStmt &node, std::string &output) {
+  // Remove trailing newline from previous statement for proper label formatting
+  if (!output.empty() && output.back() == '\n') {
+    output.pop_back();
+  }
+  output.append("\n");
+  AppendIndent(output);
+  if (node.GetValue() != nullptr) {
+    output.append("case ");
+    const auto status = node.GetValue()->Accept(*this, output);
+    if (status != SUCCESS) {
+      return status;
+    }
+    output.append(":");
+  } else {
+    output.append("default:");
+  }
+  output.append("\n");
+  return SUCCESS;
+}
+
+Status CppEmitter::Emit(const BreakStmt &node, std::string &output) {
+  (void)node;
+  AppendIndent(output);
+  output.append("break;\n");
+  return SUCCESS;
+}
+
+Status CppEmitter::Emit(const SwitchStmt &node, std::string &output) {
+  AppendIndent(output);
+  output.append("switch (");
+  const auto status = node.GetCond()->Accept(*this, output);
+  if (status != SUCCESS) {
+    return status;
+  }
+  // Delegate to BlockStmt which emits { ... }
+  output.append(") ");
   return node.GetBody()->Accept(*this, output);
 }
 }  // namespace ge
