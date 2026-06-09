@@ -217,3 +217,9 @@ rtError_t rtGetRunMode_Device_Normal_Invoke(rtRunMode *mode) {
   *mode = RT_RUN_MODE_OFFLINE;
   return RT_ERROR_NONE;
 }
+
+rtError_t rtPointerGetAttributes(rtPointerAttributes_t *attributes, const void *ptr) {
+  attributes->locationType = RT_MEMORY_LOC_DEVICE;
+  (void)ptr;
+  return RT_ERROR_NONE;
+}

@@ -13,6 +13,8 @@
 #include "framework/executor_c/ge_executor_types.h"
 #include "framework/executor_c/types.h"
 #include "ref_obj.h"
+#include "runtime/mem.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -35,6 +37,7 @@ typedef struct {
   void *modelDbgHandle;
   ModelFifoInfo fifoInfo;
   size_t memType;
+  rtMemLocationType locationType;
 } GeModelDesc;
 
 typedef struct {
