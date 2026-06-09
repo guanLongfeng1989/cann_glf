@@ -11,7 +11,7 @@
 #include "transfer_shape_utils.h"
 #include <mutex>
 #include "axis_constants.h"
-#include "common/ge_common/string_util.h"
+#include "common/ge_common/ge_string_util.h"
 #include "graph/ge_error_codes.h"
 #include "platform/platform_info.h"
 #include "graph/utils/type_utils.h"

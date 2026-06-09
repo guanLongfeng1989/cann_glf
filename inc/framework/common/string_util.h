@@ -10,7 +10,7 @@
 
 #ifndef INC_FRAMEWORK_COMMON_STRING_UTIL_H_
 #define INC_FRAMEWORK_COMMON_STRING_UTIL_H_
-#include "common/ge_common/string_util.h"
+#include "common/ge_common/ge_string_util.h"
 namespace ge {
 template <typename Iterator>
 static std::string StrJoin(Iterator begin, Iterator end, const std::string &separator) {

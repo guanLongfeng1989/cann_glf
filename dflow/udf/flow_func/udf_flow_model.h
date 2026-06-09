@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef FLOW_MODEL_H
-#define FLOW_MODEL_H
+#ifndef UDF_FLOW_MODEL_H
+#define UDF_FLOW_MODEL_H
 
 #include <vector>
 #include <memory>
@@ -32,4 +32,4 @@ class FLOW_FUNC_VISIBILITY FlowModel {
   virtual void DeleteExceptionTransId(uint64_t trans_id) = 0;
 };
 }  // namespace FlowFunc
-#endif  // FLOW_MODEL_H
+#endif  // UDF_FLOW_MODEL_H

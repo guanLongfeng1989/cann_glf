@@ -423,7 +423,7 @@ flowchart TD
 
 ### 5.3 流分配（StreamAllocator）
 
-`StreamAllocator`（`build/stream/stream_allocator.h`）负责：
+`StreamAllocator`（`build/stream/graph_stream_allocator.h`）负责：
 
 ```mermaid
 flowchart TD
