@@ -37,6 +37,9 @@ PriorityQueue *CreatePriorityQueue(size_t capacity) {
   if (que != NULL) {
     que->cap = capacity;
     que->size = 0U;
+    capacity += 1;
+    (void)memset_s(que->data, sizeof(PriorityQueueElementHead *) * capacity, 0,
+      sizeof(PriorityQueueElementHead *) * capacity);
   }
   return que;
 }

@@ -35,7 +35,7 @@ KernelStatus TopologicalExecute(void *arg) {
   // todo warning if the ready queue is not empty
   Clear(execution_data);
   for (size_t i = 0; i < execution_data->start_num; ++i) {
-    PushQueue(execution_data->ready_queue, execution_data->start_nodes[i]);
+    (void)PushQueue(execution_data->ready_queue, execution_data->start_nodes[i]);
   }
 
   Node *node;
@@ -49,7 +49,7 @@ KernelStatus TopologicalExecute(void *arg) {
     for (size_t i = 0; i < watchers->watch_num; ++i) {
       NodeIdentity node_id = watchers->node_ids[i];
       if (--execution_data->node_indegrees[node_id] == 0) {
-        PushQueue(execution_data->ready_queue, execution_data->base_ed.nodes[node_id]);
+        (void)PushQueue(execution_data->ready_queue, execution_data->base_ed.nodes[node_id]);
         execution_data->node_indegrees[node_id] = execution_data->node_indegrees_backup[node_id];
       }
     }
@@ -65,7 +65,7 @@ KernelStatus TopologicalExecuteWithCallback(int sub_graph_type, void *arg, Execu
   // todo warning if the ready queue is not empty
   Clear(execution_data);
   for (size_t i = 0U; i < execution_data->start_num; ++i) {
-    PushQueue(execution_data->ready_queue, execution_data->start_nodes[i]);
+    (void)PushQueue(execution_data->ready_queue, execution_data->start_nodes[i]);
   }
 
   Node *node;
@@ -83,7 +83,7 @@ KernelStatus TopologicalExecuteWithCallback(int sub_graph_type, void *arg, Execu
     for (size_t i = 0U; i < watchers->watch_num; ++i) {
       NodeIdentity node_id = watchers->node_ids[i];
       if (--execution_data->node_indegrees[node_id] == 0) {
-        PushQueue(execution_data->ready_queue, execution_data->base_ed.nodes[node_id]);
+        (void)PushQueue(execution_data->ready_queue, execution_data->base_ed.nodes[node_id]);
         execution_data->node_indegrees[node_id] = execution_data->node_indegrees_backup[node_id];
       }
     }
