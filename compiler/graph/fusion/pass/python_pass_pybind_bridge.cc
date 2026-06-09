@@ -270,7 +270,7 @@ class PythonFusionPassPybindBridge {
 
   py::object LoadPassNativeModuleUnlocked() const {
     if (native_module_path_.empty()) {
-      return py::module_::import(kPassNativeModuleName);
+      throw std::runtime_error("python pass native module path is not configured");
     }
 
     py::module_ sys = py::module_::import("sys");
