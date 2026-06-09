@@ -21,7 +21,7 @@
 #include "ge_common/ge_api_error_codes.h"
 #include "graph/def_types.h"
 #include "utils/extern_math_util.h"
-#include "common/ge_common/debug/log.h"
+#include "common/ge_common/debug/ge_common_log.h"
 #include "graph_metadef/common/ge_common/util.h"
 
 namespace ge {
