@@ -299,7 +299,7 @@ V1 采用“两层绑定”策略，而不是把所有 Python 接口一次性迁
 3. loader 仅通过环境变量 `ASCEND_GE_PY_PASS_PATH` 判断是否需要拉起 Python pass 发现链路；`options` 不再承载 `ge.py_path / py_path` 这类用户 pass 路由参数
 4. `ge_compiler.so` 内部的 bridge loader 调用 `RegisterPythonFusionBasePassesFromPlugin()`
 5. bridge loader 解析目标 Python runtime key
-6. bridge loader 按“预制 artifact、runtime fallback codegen、legacy bridge”的顺序选择并装载 `libge_python_pass_bridge.so`
+6. bridge loader 按“预制 artifact、runtime fallback codegen”的顺序选择并装载 `libge_python_pass_bridge.so`
 8. bridge loader 通过 `GeGetPythonFusionBasePassBridgeApi()` 获取 bridge 导出的稳定入口，并把 registrar 回调传给 bridge
 9. `libge_python_pass_bridge.so` 初始化或复用 Python 运行时并导入 `ge.passes._bridge`
 10. bridge 将当前进程环境中的 `ASCEND_GE_PY_PASS_PATH` 同步到 Python `os.environ`，再调用 `load_and_get_pass_descriptors()`
@@ -1187,10 +1187,10 @@ V1 的设计原则是“把生命周期和并发复杂度收敛在 bridge 内部
 - 解释器发现顺序为：显式传入的 `--python`、`PATH` 中的 `python3.9` 到 `python3.14`/`python3`/`python`、Conda 环境中的 `bin/python`；Conda 环境优先通过 `conda env list --json` 获取，失败时再扫描 `CONDA_PREFIX`/`CONDA_EXE` 推导出的 `envs` 目录以及常见 `~/miniconda3/envs`、`~/anaconda3/envs`、`~/.conda/envs`
 - matrix 构建依赖父构建先完成当前 `HI_PYTHON` 的 `ge_python_native_wheel`，并复用父构建的编译器、编译选项、include/link 元数据、已构建 GE 依赖库和 `CMAKE_CXX_COMPILER_LAUNCHER`；该流程不再重新进入 `cmake/package.cmake` 或重新计算 `BUILD_COMPONENT`
 - 主 wheel 只装配纯 Python 代码，不再内置当前构建 Python 的默认 native artifact set
-- native 子 wheel 通过标准 `bdist_wheel` 生成，承载 `ge/passes/python_pass_artifacts/<python_tag>-<platform>` 下的一套 bridge/native artifact set，并额外放置当前 tag 的 `ge/passes/_ge_pass_native.so` 兼容副本，保证默认 legacy bridge 路径仍可通过 `import ge.passes._ge_pass_native` 工作
+- native 子 wheel 通过标准 `bdist_wheel` 生成，承载 `ge/passes/python_pass_artifacts/<python_tag>-<platform>` 下的一套 bridge/native artifact set
 - ge-compiler run 包中继续安装原有 `ge_py-0.0.1-py3-none-any.whl`，并额外把 matrix 输出目录中的 `ge_py_pass_bridge-*.whl` 安装到 `ge-compiler/lib64`
 - `ge_python_pass_fallback_codegen` 目标通过 `gen_fallback_resources.py` 生成 `ge/passes/fallback_codegen/` 资源，包括 `build_config.json` 和可临时展开 `src/{bridge,native}`、`include/{bridge,native}` 的 Python 资源模块
-- 运行时选择优先级为“预制 artifact set > runtime fallback codegen > 同目录 legacy bridge”
+- 运行时选择优先级为“预制 artifact set > runtime fallback codegen”
 
 run 包安装脚本需要注意：run 包可以携带多个 `ge_py_pass_bridge` native 子 wheel，但单次安装只应安装一个与“执行安装脚本的 Python 解释器”兼容的子 wheel。推荐让 pip 基于 wheel tag 自动选择：
 
@@ -1248,9 +1248,8 @@ ge/passes/python_pass_artifacts/<python_tag>-<platform>/_ge_pass_native.so
 2. loader 根据自身 `.so` 路径推导 `ge` 包目录，并扫描 `ge/passes/python_pass_artifacts` 下的 manifest。
 3. manifest 先做 JSON 结构和 artifact 文件存在性校验，再按 `python_tag`、`platform`、`bridge_abi` 过滤。
 4. 命中的 artifact set 优先进入候选列表。
-5. 若没有命中或候选加载失败，触发 runtime fallback codegen，调用 `ge.passes.runtime.run_fallback_codegen()`。
-7. 以上均失败时，回退到同目录默认 `libge_python_pass_bridge.so` 或系统搜索路径中的 legacy bridge。
-8. bridge `dlopen` 成功后，loader 再读取当前进程实际 Python runtime key，与加载前的目标 key 做一致性校验，避免同一进程中误拉起另一套 CPython minor version。
+5. 若没有命中或候选加载失败，触发 runtime fallback codegen，调用 `ge.passes.runtime.run_fallback_codegen()`；若 fallback 产物仍不可用，loader 直接返回失败。
+6. bridge `dlopen` 成功后，loader 再读取当前进程实际 Python runtime key，与加载前的目标 key 做一致性校验，避免同一进程中误拉起另一套 CPython minor version。
 
 `kPythonFusionPassBridgeAbiVersion` 只描述 loader 与 bridge C API 的协议版本，例如函数表字段、函数语义或调用时序出现不兼容变化时才需要滚动。项目未正式发布 Python pass bridge 前，完整功能开发期间该值保持 `1`，不因内部字段补齐或阶段性开发提交频繁变更。
 
@@ -1270,12 +1269,11 @@ V1 不做安装时 codegen，也不规划单独的 `prepare` 预编译命令。�
 
 也就是说，安装阶段只负责把主 wheel 和可用的 native 子 wheel 安装到位；若当前 Python 版本没有命中预编译产物，再由运行时按需触发 fallback。
 
-对于 run 包中的 packaged default 路径，还需要满足一个固定约束：
+对于 run 包中的 packaged default 路径，还需要满足以下固定约束：
 
-- `libge_python_pass_bridge.so` 随 `ge-compiler` 组件一起安装
-- 安装目录与 `ge_compiler.so` 保持一致，落到 `ge-compiler/lib64`
-- GE 内部 loader 优先按 `ge_compiler.so` 同目录解析该 bridge `.so`
-- 后续 `_ge_pass_native.so` 进入 run 包时，也应遵循同一套 artifact set 装配约束
+- `libge_python_pass_bridge.so` 随 native artifact wheel 放置到 `ge/passes/python_pass_artifacts/<python_tag>-<platform>/`
+- GE 内部 loader 通过 manifest 解析 artifact set 中的 bridge/native 路径
+- `_ge_pass_native.so` 与 `libge_python_pass_bridge.so` 遵循同一套 artifact set 装配约束
 
 ### 10.4 fallback
 

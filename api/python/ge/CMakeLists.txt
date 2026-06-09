@@ -75,6 +75,10 @@ set(GE_PYTHON_PASS_BRIDGE_HEADERS
         ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/python_pass_adapter.h
         ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/pass_registry.h
         ${CMAKE_SOURCE_DIR}/compiler/graph/fusion/pass/python_pass_bridge_c_api.h)
+set(GE_PYTHON_PASS_BRIDGE_BUILD_META_DIR
+        ${CMAKE_BINARY_DIR}/compiler/CMakeFiles/ge_python_pass_bridge.dir)
+set(GE_PYTHON_PASS_NATIVE_BUILD_META_DIR
+        ${CMAKE_BINARY_DIR}/api/python/ge/ge/passes/CMakeFiles/_ge_pass_native.dir)
 
 add_custom_target(ge_python ALL)
 add_custom_target(ge_python_main_wheel DEPENDS ${GE_PYTHON_MAIN_WHEEL})
@@ -106,6 +110,8 @@ add_custom_command(
                 ${GE_PYTHON_PASS_FALLBACK_CODEGEN_INIT_PY}
          COMMAND ${HI_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/python_pass_native_build/gen_fallback_resources.py
             --output-dir ${GE_PYTHON_PASS_FALLBACK_CODEGEN_DIR}
+            --build-dir ${CMAKE_BINARY_DIR}
+            --cann-root ${ASCEND_INSTALL_PATH}
             --bridge-abi ${GE_PYTHON_PASS_BRIDGE_ABI_VERSION}
             --bridge-source ${GE_PYTHON_PASS_BRIDGE_SOURCES}
             --bridge-header ${GE_PYTHON_PASS_BRIDGE_HEADERS}
@@ -115,6 +121,10 @@ add_custom_command(
                  ${GE_PYTHON_PASS_BRIDGE_HEADERS}
                  ${GE_PYTHON_PASS_NATIVE_SOURCES}
                  ${GE_PYTHON_PASS_NATIVE_HEADERS}
+                 ${GE_PYTHON_PASS_BRIDGE_BUILD_META_DIR}/flags.make
+                 ${GE_PYTHON_PASS_BRIDGE_BUILD_META_DIR}/link.txt
+                 ${GE_PYTHON_PASS_NATIVE_BUILD_META_DIR}/flags.make
+                 ${GE_PYTHON_PASS_NATIVE_BUILD_META_DIR}/link.txt
                  ${CMAKE_CURRENT_SOURCE_DIR}/python_pass_native_build/gen_fallback_resources.py
          COMMAND_EXPAND_LISTS
          COMMENT "Generate GE python pass fallback codegen resources"
