@@ -112,8 +112,8 @@ Status CopyHostInputToDeviceAfterSlice(std::vector<gert::Tensor> *inputs, std::v
 Status GetAllCondInputData(const ComputeGraphPtr &graph, std::set<size_t> &data_idx) {
   GE_ASSERT_NOTNULL(graph);
   for (const auto &node : graph->GetAllNodes()) {
-    auto cond_input = SymbolicInferUtil::GetCondInput(node);
-    if (cond_input == nullptr || !OpTypeUtils::IsDataNode(cond_input->GetType())) {
+    auto cond_input = SymbolicInferUtil::GetCondInputData(node);
+    if (cond_input == nullptr) {
       continue;
     }
     int32_t data_index = -1;
