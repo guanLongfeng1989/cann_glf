@@ -298,6 +298,8 @@ def _load_target_config(build_dir: Path, relative_dir: str, target_name: str,
     cxx_includes = ["-I", f"@FALLBACK_ROOT@/{local_include_dir}"] + \
         _rewrite_include_args(_read_make_variable(flags_make, "CXX_INCLUDES"), cann_root)
     cxx_flags = _read_make_variable(flags_make, "CXX_FLAGS")
+    link_content = shlex.split(link_txt.read_text(encoding="utf-8"))
+    print(f"---------------------------------link_content: {link_content}-----------------")
     link_args = _rewrite_link_args(shlex.split(link_txt.read_text(encoding="utf-8")),
                                    build_dir / relative_dir, cann_root)
     return {
