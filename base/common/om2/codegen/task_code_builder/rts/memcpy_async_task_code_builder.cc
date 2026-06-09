@@ -52,13 +52,13 @@ Status MemcpyAsyncTaskCodeBuilder::Contribute(TaskSemanticContributeContext &con
 }
 
 void MemcpyAsyncTaskCodeBuilder::ResolveInternalIndex(TaskSemanticContributeContext &context) {
-  auto it = context.op_index_to_count_map->find(header_.op_index);
+  auto it = context.op_index_to_count_map->find(static_cast<uint32_t>(header_.op_index));
   if (it == context.op_index_to_count_map->end()) {
-    internal_index_ = 0;
-    (*context.op_index_to_count_map)[header_.op_index] = 1;
+    internal_index_ = 0U;
+    (*context.op_index_to_count_map)[static_cast<uint32_t>(header_.op_index)] = 1U;
   } else {
     internal_index_ = it->second;
-    ++(*context.op_index_to_count_map)[header_.op_index];
+    ++(*context.op_index_to_count_map)[static_cast<uint32_t>(header_.op_index)];
   }
 }
 
@@ -89,7 +89,7 @@ void MemcpyAsyncTaskCodeBuilder::SetupIoAddrRefresh(TaskSemanticContributeContex
            static_cast<uint64_t>(output_addr_node_.compile_state_io_addr_offset), addr_offset + sizeof(uint64_t));
   }
 
-  entry_.emplace();
+  (void)entry_.emplace();
   entry_->table_index = *context.next_args_table_index;
   entry_->args_size = ioAddrArgSize;
   entry_->host_offset = *context.next_host_args_offset;

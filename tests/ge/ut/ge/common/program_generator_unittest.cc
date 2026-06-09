@@ -4903,4 +4903,124 @@ TEST_F(ProgramGeneratorUt, GenerateProgram_AllKernel_Ok) {
   EXPECT_NE(kernel_reg_source.find("ACL_RT_BINARY_MAGIC_ELF_VECTOR_CORE"), std::string::npos);
 }
 
+// Creates a model with an AICore op that has a separately-clean atomic task.
+// This exercises the is_separately_clean_task_ path in KernelTaskCodeBuilder,
+// where func_handle_key is built from ATOMIC_ATTR_TBE_KERNEL_NAME + "_atomic".
+GeRootModelPtr CreateGeRootModelWithSeparatelyCleanAicoreOp() {
+  auto graph = gert::ShareGraph::AicoreStaticGraph();
+  graph->TopologicalSorting();
+  gert::GeModelBuilder builder(graph);
+  auto ge_root_model =
+      builder
+          .AddTaskDef(
+              "Add",
+              gert::AiCoreTaskDefFaker("add_stub")
+                  .AtomicStubNum("add_atomic_stub")
+                  .ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
+          .FakeTbeBin({gert::GeModelBuilder::TbeConfig("Add", true)})
+          .BuildGeRootModel();
+  auto &compute_graph = ge_root_model->GetRootGraph();
+
+  compute_graph->SetGraphUnknownFlag(false);
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc == nullptr) {
+      continue;
+    }
+    if (op_desc->GetType() == DATA) {
+      op_desc->SetOutputOffset({1024});
+    } else if (op_desc->GetType() == NETOUTPUT) {
+      op_desc->SetInputOffset({3072});
+    } else if (op_desc->GetType() == "Add") {
+      op_desc->AppendIrInput("x1", kIrInputRequired);
+      op_desc->AppendIrInput("x2", kIrInputRequired);
+      op_desc->AppendIrOutput("y", kIrOutputRequired);
+      op_desc->SetInputOffset(std::vector<int64_t>(op_desc->GetInputsSize(), 1024));
+      op_desc->SetOutputOffset(std::vector<int64_t>(op_desc->GetOutputsSize(), 1024));
+      op_desc->SetWorkspaceBytes(std::vector<int64_t>(1, 64));
+      op_desc->SetWorkspace(std::vector<int64_t>(1, 0));
+      // Enable IsNeedAtomicCleanTask -> true
+      (void)AttrUtils::SetBool(op_desc, ATTR_NAME_NEED_GENTASK_ATOMIC, true);
+    } else if (op_desc->GetType() == "Reshape") {
+      op_desc->AppendIrInput("x", kIrInputRequired);
+      op_desc->AppendIrInput("shape", kIrInputRequired);
+      op_desc->SetInputOffset(std::vector<int64_t>(op_desc->GetInputsSize(), 1024));
+      op_desc->SetOutputOffset(std::vector<int64_t>(op_desc->GetOutputsSize(), 1024));
+    }
+  }
+
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+
+  // Make <op_name>_atomic_kernelname match _kernelname so IsSeparatelyCleanTask returns true.
+  // SyncKernelNameFromOpDesc sets all task_defs' kernel_name to _kernelname,
+  // so the attribute checked by IsSeparatelyCleanTask must equal _kernelname.
+  auto sync_atomic_kernelname = [](const ComputeGraphPtr &g) {
+    for (const auto &node : g->GetDirectNode()) {
+      auto op_desc = node->GetOpDesc();
+      if ((op_desc != nullptr) && (op_desc->GetType() == "Add")) {
+        std::string kernel_name;
+        if (AttrUtils::GetStr(op_desc, "_kernelname", kernel_name)) {
+          (void)AttrUtils::SetStr(op_desc, op_desc->GetName() + "_atomic_kernelname", kernel_name);
+        }
+      }
+    }
+  };
+  sync_atomic_kernelname(compute_graph);
+  const auto model_graph = ge_model->GetGraph();
+  if (model_graph != nullptr) {
+    sync_atomic_kernelname(model_graph);
+  }
+
+  // HACK: GetMagic uses kAtomicPrefix + TVM_ATTR_NAME_MAGIC = "_atomictvm_magic"
+  // (no underscore) to look up the atomic magic attribute, but FakeTbeBinToNodes
+  // sets ATOMIC_ATTR_TVM_MAGIC = "_atomic_tvm_magic" (with underscore).
+  // Set both keys so the atomic kernel binary registration succeeds.
+  auto sync_atomic_tvm_magic = [](const ComputeGraphPtr &g) {
+    for (const auto &node : g->GetDirectNode()) {
+      auto op_desc = node->GetOpDesc();
+      if ((op_desc != nullptr) && (op_desc->GetType() == "Add")) {
+        (void)AttrUtils::SetStr(op_desc, "_atomictvm_magic", "RT_DEV_BINARY_MAGIC_ELF_AIVEC");
+      }
+    }
+  };
+  sync_atomic_tvm_magic(compute_graph);
+  if (model_graph != nullptr) {
+    sync_atomic_tvm_magic(model_graph);
+  }
+
+  std::vector<uint64_t> weights_value(64, 1024);
+  const size_t weight_size = weights_value.size() * sizeof(uint64_t);
+  ge_model->SetWeight(Buffer::CopyFrom(reinterpret_cast<uint8_t *>(weights_value.data()), weight_size));
+
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, 2048);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, weight_size);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_STREAM_NUM, 1);
+
+  return ge_root_model;
+}
+
+TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForSeparatelyCleanTask_Ok) {
+  GeRootModelPtr ge_root_model = CreateGeRootModelWithSeparatelyCleanAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  auto generator = CreateProgramGenerator(ge_root_model);
+  std::map<GeneratedFileIndex, std::string> outputs;
+  ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
+
+  // Verify all expected files are generated
+  for (const auto file_index : {GeneratedFileIndex::kKernelRegistryFile, GeneratedFileIndex::kResourcesFile,
+                                GeneratedFileIndex::kArgsManagerFile, GeneratedFileIndex::kLoadingAndRunningFile,
+                                GeneratedFileIndex::kInterfaceHeaderFile, GeneratedFileIndex::kCMakeListsFile}) {
+    ASSERT_NE(outputs.find(file_index), outputs.end());
+    ASSERT_FALSE(outputs[file_index].empty());
+  }
+
+  // The kernel registry should contain the atomic kernel entry (with "_atomic" suffix)
+  const auto &kernel_reg_source = outputs[GeneratedFileIndex::kKernelRegistryFile];
+  EXPECT_NE(kernel_reg_source.find("_atomic"), std::string::npos);
+
+  // The load_and_run source should be generated (func_handle_key resolved via ATOMIC_ATTR_TBE_KERNEL_NAME)
+  const auto &load_run = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
+  EXPECT_NE(load_run.find("KernelTaskDistribute"), std::string::npos);
+}
+
 }  // namespace ge
