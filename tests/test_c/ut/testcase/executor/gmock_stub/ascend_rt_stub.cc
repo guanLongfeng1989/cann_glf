@@ -122,3 +122,9 @@ char *dlerror(void) {
 int access(const char *name, int type) {
   return RtStubMock::GetInstance().access(name, type);
 }
+
+rtError_t rtPointerGetAttributes(rtPointerAttributes_t *attributes, const void *ptr) {
+  attributes->locationType = RT_MEMORY_LOC_DEVICE;
+  (void)ptr;
+  return RT_ERROR_NONE;
+}
