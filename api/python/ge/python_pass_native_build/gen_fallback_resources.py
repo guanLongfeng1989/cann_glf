@@ -231,8 +231,7 @@ def _rewrite_library_arg(arg: str, cwd: Path, cann_lib_dir: Path) -> Optional[Li
     return []
 
 
-def _rewrite_library_dir_arg(args: Sequence[str], index: int,
-                             cann_root: Path) -> Optional[Tuple[List[str], int]]:
+def _rewrite_library_dir_arg(args: Sequence[str], index: int, cann_root: Path) -> Optional[Tuple[List[str], int]]:
     def mapped_arg(path_arg: str) -> List[str]:
         mapped = _map_library_dir(path_arg, cann_root)
         if mapped is None:
