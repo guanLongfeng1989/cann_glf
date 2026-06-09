@@ -22,6 +22,7 @@
 
 #include "api/atc/cmd_flag_info.h"
 #include "external/ge_common/ge_common_api_types.h"
+#include "ge/ge_api_error_codes.h"
 #include "ge_running_env/atc_utils.h"
 #include "nlohmann/json.hpp"
 #include "register/optimization_option_registry.h"
@@ -156,13 +157,13 @@ TEST_F(AtcRawOptionsUTest, CmdFlagValueHelpersCheckAndSetRegisteredFlags) {
 
 TEST_F(AtcRawOptionsUTest, RawFileReaderRejectsMissingInvalidAndNonObjectJson) {
   nlohmann::json raw_json;
-  EXPECT_EQ(ReadRawGeOptionsFile("/tmp/raw_options_ut_not_exist.json", raw_json), FAILED);
+  EXPECT_EQ(ReadRawGeOptionsFile("/tmp/raw_options_ut_not_exist.json", raw_json), ge::FAILED);
 
-  EXPECT_EQ(ReadRawGeOptionsFile(WriteTempFile("invalid_raw_options", "{ invalid json"), raw_json), FAILED);
+  EXPECT_EQ(ReadRawGeOptionsFile(WriteTempFile("invalid_raw_options", "{ invalid json"), raw_json), ge::FAILED);
   EXPECT_EQ(ReadRawGeOptionsFile(WriteTempFile("array_raw_options", R"([{"compile options": {}}])"), raw_json),
-            FAILED);
+            ge::FAILED);
   EXPECT_EQ(ReadRawGeOptionsFile(WriteTempFile("object_raw_options", R"({"compile options": {}})"), raw_json),
-            SUCCESS);
+            ge::SUCCESS);
   EXPECT_TRUE(raw_json.is_object());
 }
 
@@ -175,25 +176,26 @@ TEST_F(AtcRawOptionsUTest, RawCompileOptionsMergeByLevelPriorityAndRejectInvalid
         {"session", {{"log", "warning"}}},
         {"graph", {{"log", "error"}, {"deterministic", "1"}}}}}};
 
-  EXPECT_EQ(ParseRawCompileOptions(raw_json, raw_options, raw_option_levels), SUCCESS);
+  EXPECT_EQ(ParseRawCompileOptions(raw_json, raw_options, raw_option_levels), ge::SUCCESS);
   EXPECT_EQ(raw_options["log"], "error");
   EXPECT_EQ(raw_options["deterministic"], "1");
   EXPECT_EQ(raw_options[OPTION_STATIC_MODEL_OPS_LOWER_LIMIT], "1");
   EXPECT_EQ(raw_option_levels["log"], "graph");
 
-  EXPECT_EQ(ParseRawCompileOptions(nlohmann::json::object(), raw_options, raw_option_levels), FAILED);
+  EXPECT_EQ(ParseRawCompileOptions(nlohmann::json::object(), raw_options, raw_option_levels), ge::FAILED);
   EXPECT_EQ(ParseRawCompileOptions({{"compile options", {{"process", nlohmann::json::object()}}}}, raw_options,
                                    raw_option_levels),
-            FAILED);
+            ge::FAILED);
   EXPECT_EQ(ParseRawCompileOptions({{"compile options", {{"global", "bad"}}}}, raw_options, raw_option_levels),
-            FAILED);
+            ge::FAILED);
   EXPECT_EQ(ParseRawCompileOptions({{"compile options", {{"global", {{"", "1"}}}}}}, raw_options,
                                    raw_option_levels),
-            FAILED);
+            ge::FAILED);
   EXPECT_EQ(ParseRawCompileOptions({{"compile options", {{"global", {{"log", 1}}}}}}, raw_options,
                                    raw_option_levels),
-            FAILED);
-  EXPECT_EQ(ParseRawCompileOptionLevel(nlohmann::json::object(), "graph", raw_options, raw_option_levels), SUCCESS);
+            ge::FAILED);
+  EXPECT_EQ(ParseRawCompileOptionLevel(nlohmann::json::object(), "graph", raw_options, raw_option_levels),
+            ge::SUCCESS);
 }
 
 TEST_F(AtcRawOptionsUTest, RawOptionNameHelpersMapCliAndUserOptions) {
@@ -212,20 +214,20 @@ TEST_F(AtcRawOptionsUTest, RawOptionNameHelpersMapCliAndUserOptions) {
 }
 
 TEST_F(AtcRawOptionsUTest, RawOptionValueValidationUsesCliAndRegisteredCheckers) {
-  EXPECT_EQ(ValidateRawGeOptionByCliParser("log", "info", "--log"), SUCCESS);
-  EXPECT_EQ(ValidateRawGeOptionByCliParser("log", "verbose", "--log"), FAILED);
+  EXPECT_EQ(ValidateRawGeOptionByCliParser("log", "info", "--log"), ge::SUCCESS);
+  EXPECT_EQ(ValidateRawGeOptionByCliParser("log", "verbose", "--log"), ge::FAILED);
 
   EXPECT_EQ(ValidateRawGeOptionValue(OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "-1",
                                      "--static_model_ops_lower_limit"),
-            SUCCESS);
+            ge::SUCCESS);
   EXPECT_NE(ValidateRawGeOptionValue(OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "bad",
                                      "--static_model_ops_lower_limit"),
-            SUCCESS);
+            ge::SUCCESS);
 
-  EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue(kRawUtNoCheckerOption, "any"), SUCCESS);
-  EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue(kRawUtCheckerOption, "ok"), SUCCESS);
-  EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue(kRawUtCheckerOption, "bad"), PARAM_INVALID);
-  EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue("ge.oo.raw_options_ut.not_registered", "bad"), SUCCESS);
+  EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue(kRawUtNoCheckerOption, "any"), ge::SUCCESS);
+  EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue(kRawUtCheckerOption, "ok"), ge::SUCCESS);
+  EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue(kRawUtCheckerOption, "bad"), ge::PARAM_INVALID);
+  EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue("ge.oo.raw_options_ut.not_registered", "bad"), ge::SUCCESS);
 }
 
 TEST_F(AtcRawOptionsUTest, FilterRawGeOptionsRejectsOrIgnoresUnsupportedAndValidatesSupported) {
@@ -240,29 +242,30 @@ TEST_F(AtcRawOptionsUTest, FilterRawGeOptionsRejectsOrIgnoresUnsupportedAndValid
       {"not.supported", "global"},
   };
 
-  EXPECT_EQ(FilterAndValidateRawGeOptions(raw_options, raw_option_levels), FAILED);
+  EXPECT_EQ(FilterAndValidateRawGeOptions(raw_options, raw_option_levels), ge::FAILED);
 
   raw_options = {{OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "3"}, {"log", "info"}, {"not.supported", "value"}};
   raw_option_levels = {{OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "graph"}, {"log", "session"},
                        {"not.supported", "global"}};
   FLAGS_raw_ge_options_ignore_unsupported = true;
-  EXPECT_EQ(FilterAndValidateRawGeOptions(raw_options, raw_option_levels), SUCCESS);
+  EXPECT_EQ(FilterAndValidateRawGeOptions(raw_options, raw_option_levels), ge::SUCCESS);
   EXPECT_EQ(raw_options.count("not.supported"), 0U);
   EXPECT_EQ(raw_option_levels.count("not.supported"), 0U);
 
   raw_options = {{"log", "verbose"}};
   raw_option_levels = {{"log", "graph"}};
-  EXPECT_EQ(FilterAndValidateRawGeOptions(raw_options, raw_option_levels), FAILED);
+  EXPECT_EQ(FilterAndValidateRawGeOptions(raw_options, raw_option_levels), ge::FAILED);
 }
 
 TEST_F(AtcRawOptionsUTest, ApplyRawGeOptionsSetsFlagsAndRecordsAppliedRawFlags) {
-  EXPECT_EQ(ApplyRawGeOptionsToFlags({{"not.supported", "value"}}), SUCCESS);
+  EXPECT_EQ(ApplyRawGeOptionsToFlags({{"not.supported", "value"}}), ge::SUCCESS);
 
-  EXPECT_EQ(ApplyRawGeOptionsToFlags({{"soc_version", "Ascend310"}}), FAILED);
-  EXPECT_EQ(ApplyRawGeOptionsToFlags({{"log", "verbose"}}), FAILED);
+  EXPECT_EQ(ApplyRawGeOptionsToFlags({{"soc_version", "Ascend310"}}), ge::FAILED);
+  EXPECT_EQ(ApplyRawGeOptionsToFlags({{"log", "verbose"}}), ge::FAILED);
 
   ResetRawState();
-  EXPECT_EQ(ApplyRawGeOptionsToFlags({{OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "5"}, {"log", "info"}}), SUCCESS);
+  EXPECT_EQ(ApplyRawGeOptionsToFlags({{OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "5"}, {"log", "info"}}),
+            ge::SUCCESS);
   EXPECT_EQ(FLAGS_static_model_ops_lower_limit, "5");
   EXPECT_EQ(FLAGS_log, "info");
   EXPECT_EQ(GetRawAppliedFlagNames().count("static_model_ops_lower_limit"), 1U);
@@ -270,13 +273,13 @@ TEST_F(AtcRawOptionsUTest, ApplyRawGeOptionsSetsFlagsAndRecordsAppliedRawFlags) 
 
   ResetRawState();
   flgs::GetUserOptions()["log"] = "warning";
-  EXPECT_EQ(ApplyRawGeOptionsToFlags({{"log", "info"}}), SUCCESS);
+  EXPECT_EQ(ApplyRawGeOptionsToFlags({{"log", "info"}}), ge::SUCCESS);
   EXPECT_EQ(GetRawAppliedFlagNames().count("log"), 0U);
 }
 
 TEST_F(AtcRawOptionsUTest, LoadRawGeOptionsReadsFileFiltersAndValidatesOptions) {
   std::map<std::string, std::string> raw_options;
-  EXPECT_EQ(LoadRawGeOptions(raw_options), SUCCESS);
+  EXPECT_EQ(LoadRawGeOptions(raw_options), ge::SUCCESS);
   EXPECT_TRUE(raw_options.empty());
 
   FLAGS_raw_ge_options = WriteTempFile("load_raw_options", R"({
@@ -290,11 +293,11 @@ TEST_F(AtcRawOptionsUTest, LoadRawGeOptionsReadsFileFiltersAndValidatesOptions) 
       }
     }
   })");
-  EXPECT_EQ(LoadRawGeOptions(raw_options), FAILED);
+  EXPECT_EQ(LoadRawGeOptions(raw_options), ge::FAILED);
 
   raw_options.clear();
   FLAGS_raw_ge_options_ignore_unsupported = true;
-  EXPECT_EQ(LoadRawGeOptions(raw_options), SUCCESS);
+  EXPECT_EQ(LoadRawGeOptions(raw_options), ge::SUCCESS);
   EXPECT_EQ(raw_options["log"], "info");
   EXPECT_EQ(raw_options[OPTION_STATIC_MODEL_OPS_LOWER_LIMIT], "9");
   EXPECT_EQ(raw_options.count("not.supported"), 0U);
