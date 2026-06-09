@@ -699,11 +699,11 @@ Status FusionConfigParser::CheckLastLayerFormatForPriorityPart(string type_elem,
                REPORT_FE_ERROR("[GraphOpt][FusionConfig][ChkLstLyrFmt] Priority pass [%s] is repetitive.",
                                key_inner_string.c_str()),
                return FAILED);
-      FE_LOGD("hwx1072830 start to insert key_inner_string:[%s], current set size is %zu.", key_inner_string.c_str(),
-              pass_name_set.size());
+      FE_LOGD("hwx1072830 start to insert key_inner_string:[%s], current set size is %zu, bucket_count=%zu.", key_inner_string.c_str(),
+              pass_name_set.size(), pass_name_set.bucket_count());
       pass_name_set.insert(key_inner_string);
-      FE_LOGD("hwx1072830 after insert key_inner_string:[%s], current set size is %zu.", key_inner_string.c_str(),
-              pass_name_set.size());
+      FE_LOGD("hwx1072830 after insert key_inner_string:[%s], current set size is %zu, bucket_count=%zu.", key_inner_string.c_str(),
+              pass_name_set.size(), pass_name_set.bucket_count());
       if (!StringUtils::IsInteger(value_inner_string)) {
         REPORT_FE_ERROR(
             "[GraphOpt][FusionConfig][ChkLstLyrFmt] The pass[%s] of priority[%s] value is illegal, please check it.",
