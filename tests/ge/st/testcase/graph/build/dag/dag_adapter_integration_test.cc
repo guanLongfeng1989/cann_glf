@@ -341,4 +341,68 @@ TEST_F(DAGAdapterIntegrationTest, RefreshStreamIdsToGE_VariousStreamIds) {
 }
 
 
+// --------------------
+// 场景 3：DeviceResourceInfo 测试
+// --------------------
+
+/**
+ * 场景 3-1: DeviceResourceInfo 默认值验证
+ */
+TEST_F(DAGAdapterIntegrationTest, DeviceResourceInfo_DefaultValues) {
+  minidag::DeviceResourceInfo resource;
+  EXPECT_EQ(resource.aicpu_core_num, 0);
+  EXPECT_EQ(resource.aicore_core_num, 0);
+  EXPECT_EQ(resource.cube_core_num, 0);
+  EXPECT_EQ(resource.vector_core_num, 0);
+
+  auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
+  dag->AddNode("node1", "Conv");
+  const auto& default_resource = dag->GetDeviceResource();
+  EXPECT_EQ(default_resource.aicpu_core_num, 0);
+  EXPECT_EQ(default_resource.aicore_core_num, 0);
+  EXPECT_EQ(default_resource.cube_core_num, 0);
+  EXPECT_EQ(default_resource.vector_core_num, 0);
+}
+
+/**
+ * 场景 3-2: DeviceResourceInfo 设置与获取验证
+ */
+TEST_F(DAGAdapterIntegrationTest, DeviceResourceInfo_SetAndGet) {
+  minidag::DeviceResourceInfo resource;
+  resource.aicpu_core_num = 24;
+  resource.aicore_core_num = 30;
+  resource.cube_core_num = 4;
+  resource.vector_core_num = 15;
+
+  auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
+  dag->SetDeviceResource(resource);
+
+  const auto& retrieved = dag->GetDeviceResource();
+  EXPECT_EQ(retrieved.aicpu_core_num, 24);
+  EXPECT_EQ(retrieved.aicore_core_num, 30);
+  EXPECT_EQ(retrieved.cube_core_num, 4);
+  EXPECT_EQ(retrieved.vector_core_num, 15);
+}
+
+/**
+ * 场景 3-3: FromGEGraph 后 DeviceResource 被正确填充
+ */
+TEST_F(DAGAdapterIntegrationTest, FromGEGraph_DeviceResourcePopulated) {
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  const auto& resource = dag->GetDeviceResource();
+  EXPECT_GT(resource.aicore_core_num, 0);
+  EXPECT_GT(resource.aicpu_core_num, 0);
+}
+
+
 }  // namespace ge
