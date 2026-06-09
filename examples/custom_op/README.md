@@ -10,6 +10,7 @@
 | `triton_add_custom` | Triton 算子通过 GE 入图           | TensorFlow    | Triton | 预编译为 `npubin` | 不涉及 | [README](./triton_add_custom/README.md) |
 | `compilable_add_custom` | Ascend C 算子通过 GE 入图并生成 om离线模型 | GE + ATC离线编译 | Ascend C | RTC算子运行时编译    | 支持模型下沉到 om离线模型 | [README](./compilable_add_custom/README.md) |
 | `data_dependent_shape_custom` | 数据依赖 shape 算子             | GE | Ascend C | CMake编译       | 不涉及 | [README](data_dependent_shape_custom/README.md) |
+| `args_refresh_add_custom` | ArgsUpdater 地址刷新 + MallocReadOnlyDevArgs + 性能对比 | GE + ATC离线编译 | Triton | 预编译为 `npubin` | 支持 OM 下沉 + 在线地址刷新性能对比 | [README](./args_refresh_add_custom/README.md) |
 
 ## 通用开发流程
 
@@ -37,6 +38,7 @@ GE 原生构图场景还需要提供 `REG_OP` proto 头文件，描述算子的�
 | 动态图在线执行                | `EagerExecuteOp` + `ShapeInferOp(可选)`                                 |
 | 动态图在线执行 + 算子在线编译       | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp(可选)`                |
 | 静态图离线下沉OM模型执行 + 算子在线编译 | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp(可选)` + `PortableOp` |
+| 地址刷新 + 在线执行 + OM 下沉 | `EagerExecuteOp` + `ArgsUpdater` + `ShapeInferOp` + `PortableOp` |
 
 交付件命名可以按样例自行选择，但需要保证算子类型、注册类名和构图侧使用的 op type 对齐。
 
