@@ -16,6 +16,7 @@ enum class ExecTaskType {
   NORMAL,
   MEMORY,
   LAUNCH,
+  FREE,
   MAX,
 };
 

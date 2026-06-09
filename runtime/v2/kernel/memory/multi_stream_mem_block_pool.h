@@ -31,6 +31,12 @@ class MultiStreamMemBlockPool {
     pool_.Release(block);
   }
 
+  void ReleaseWrapper(MultiStreamMemBlock *block) {
+    MultiStreamMemBlockHelper::PlusVersion(block);
+    MultiStreamMemBlockHelper::ClearMemBlock(block);
+    pool_.Release(block);
+  }
+
   std::set<MultiStreamMemBlock *> GetFreeSet() {
     return pool_.GetFreeElements();
   }

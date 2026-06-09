@@ -12,6 +12,7 @@
 #define H8C7822C4_3060_4C00_BD99_9E8DF5C8D2A6
 
 #include <set>
+#include <mutex>
 #include "kernel/memory/util/link.h"
 #include "kernel/memory/span/span_layer_id.h"
 #include "kernel/memory/span/span_allocator.h"
@@ -25,14 +26,17 @@ class SpanLayer : public LinkNode<SpanLayer> {
   }
 
   void PushSpan(PageSpan &span) {
+    const std::lock_guard<std::mutex> lock(spinlock_);
     free_link_.push_front(span);
   }
 
   PageSpan *PopSpan() {
+    const std::lock_guard<std::mutex> lock(spinlock_);
     return free_link_.pop_front();
   }
 
   void Remove(PageSpan &span) {
+    const std::lock_guard<std::mutex> lock(spinlock_);
     free_link_.remove(span);
   }
 
@@ -40,6 +44,7 @@ class SpanLayer : public LinkNode<SpanLayer> {
   void Release(SpanAllocator &span_allocator, DeviceAllocator &device);
 
   bool IsEmpty() const {
+    const std::lock_guard<std::mutex> lock(spinlock_);
     return free_link_.size() == 0U;
   }
 
@@ -48,6 +53,7 @@ class SpanLayer : public LinkNode<SpanLayer> {
   }
 
   size_t GetSize() const {
+    const std::lock_guard<std::mutex> lock(spinlock_);
     return free_link_.size();
   }
 
@@ -56,13 +62,18 @@ class SpanLayer : public LinkNode<SpanLayer> {
   }
 
   size_t GetPageSize() const {
-    return GetSize() * layer_id_;
+    const std::lock_guard<std::mutex> lock(spinlock_);
+    return free_link_.size() * layer_id_;
+  }
+
+  std::mutex &GetSpinlock() {
+    return spinlock_;
   }
 
  private:
   SpanLayerId layer_id_;
   size_t span_capacity_;
-
+  mutable std::mutex spinlock_;
   Link<PageSpan> free_link_;
 };
 }

@@ -45,7 +45,7 @@
 
 **具体原则：**
 
-- 新增kernel实现时，需要支持多线程调用。如果涉及处理临界资源（如内存相关kernel），需要给该kernel打上标记（通过kernel注册时注册ConcurrentCriticalSectionKey接口），以避免多线程执行场景下的资源竞争和异常。
+- 新增kernel实现时，需要支持多线程调用。内存相关kernel（alloc/free）的底层分配器（SingleStreamL2Allocator + CachingMemAllocator + ScalableAllocator）已支持多线程并发，但 Alloc 类 kernel 仍默认标记 `ConcurrentCriticalSectionKey(kKernelUseMemory)` 并运行在 Memory 线程上；Free 类节点可由调度层识别后分流到 Free 线程，降低高频释放对 Memory 线程的阻塞。
 
 ---
 
@@ -59,4 +59,3 @@
 - 建议通过注册KernelTrace函数来打印执行时Kernel的维测信息。设计必要且有效的定位信息，以提高调试的效率和准确性。
 
 ---
-
