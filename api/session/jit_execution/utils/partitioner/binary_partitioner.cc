@@ -63,8 +63,7 @@ std::vector<NodePtr> BinaryPartitioner::GetRemainingNodes(const ComputeGraphPtr 
                                                           const std::vector<NodePtr> &infered_nodes) {
   std::vector<NodePtr> uninfer_nodes;
   for (const auto &node : graph->GetDirectNode()) {
-    const auto num = std::count(infered_nodes.begin(), infered_nodes.end(), node);
-    if (num == 0) {
+    if (std::find(infered_nodes.begin(), infered_nodes.end(), node) == infered_nodes.end()) {
       GE_ASSERT_TRUE(!ge::OpTypeUtils::IsDataNode(node->GetType()), "graph:%s data node:%s is not symbolize",
                      graph->GetName().c_str(), node->GetName().c_str());
       uninfer_nodes.push_back(node);
@@ -80,14 +79,14 @@ bool BinaryPartitioner::CheckNodesContainsCycle(const std::vector<NodePtr> &infe
   for (const auto &node : infered_nodes) {
     GELOGD("infered node:%s", node->GetName().c_str());
     for (auto &out_data_node : node->GetInDataNodes()) {
-      if (std::count(uninfer_nodes.begin(), uninfer_nodes.end(), out_data_node) != 0) {
+      if (std::find(uninfer_nodes.begin(), uninfer_nodes.end(), out_data_node) != uninfer_nodes.end()) {
         GELOGE(ge::FAILED, "CheckNodesContainsCycle node:%s is uninfered, but it is infered node:%s input",
                out_data_node->GetName().c_str(), node->GetName().c_str());
         return true;
       }
     }
     for (auto &out_control_node : node->GetInControlNodes()) {
-      if (std::count(uninfer_nodes.begin(), uninfer_nodes.end(), out_control_node) != 0) {
+      if (std::find(uninfer_nodes.begin(), uninfer_nodes.end(), out_control_node) != uninfer_nodes.end()) {
         GELOGE(ge::FAILED, "CheckNodesContainsCycle node:%s is uninfered, but it is infered node:%s input",
                out_control_node->GetName().c_str(), node->GetName().c_str());
         return true;
