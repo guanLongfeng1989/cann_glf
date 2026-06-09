@@ -79,7 +79,7 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
     GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s (expected LoadBalance, MainStream, "
           "WeightLoadBalance or WeightedCoreMainStream).",
           readable.c_str(), algo.c_str());
-    return false
+    return false;
   }
 
   std::string max_str = multi_stream_mode.substr(colon_pos + 1);
