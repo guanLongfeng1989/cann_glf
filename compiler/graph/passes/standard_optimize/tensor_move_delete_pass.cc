@@ -613,6 +613,14 @@ bool CanDeleteWhenSiblingOverwritesSource(const NodePtr &tensor_move_node, const
 
 /**
  * @brief 处理一个 sibling 相对全部 TM 后继的约束，必要时登记 sibling -> tm_succ 的待建控制边
+ *
+ * 按 (sibling 读/写) × (后继 读/写) 分情况：
+ *   - sibling 覆写 source：走 CanDeleteWhenSiblingOverwritesSource，只认外部已有的 tm_succ -> sibling 直接控制边。
+ *   - sibling 纯读、后继覆写 source：删 TM 后后继会直接改写 source，必须补 sibling -> tm_succ，
+ *     保证旁路先读完源内存，再让后继覆写（read-before-write 保序）。
+ *   - sibling 纯读、后继也纯读：两个纯读之间没有任何读写冒险，删 TM 后 source 的生命周期已由
+ *     source -> tm_succ 这条数据边保证，补控制边对正确性零贡献，只会收窄调度并发，因此不补边。
+ *
  * @return true 该 sibling 结构上允许删除 TM；false 必须保留 TM
  */
 bool CheckSiblingAgainstSuccessors(const NodePtr &tensor_move_node, const InDataAnchor *sibling_in_anchor,
@@ -628,13 +636,21 @@ bool CheckSiblingAgainstSuccessors(const NodePtr &tensor_move_node, const InData
     GE_WARN_ASSERT(tensor_move_succ_in_anchor != nullptr);
     const auto tensor_move_succ = tensor_move_succ_in_anchor->GetOwnerNode();
     GE_WARN_ASSERT((tensor_move_succ) != nullptr);
+    const auto tm_succ_input_idx = tensor_move_succ_in_anchor->GetIdx();
 
     if (sibling_overwrites_source) {
-      const auto tm_succ_input_idx = tensor_move_succ_in_anchor->GetIdx();
       if (!CanDeleteWhenSiblingOverwritesSource(tensor_move_node, sibling_node, tensor_move_succ,
                                                 tm_succ_input_idx)) {
         return false;
       }
+      continue;
+    }
+
+    // sibling 纯读：只有后继会覆写 source 时才需要补 sibling -> tm_succ 保序；后继同为纯读则无需控制边。
+    if (!WillNodeOverwriteSourceMemory(tensor_move_succ, tm_succ_input_idx)) {
+      GELOGI("Delete TM %s: sibling %s and successor %s both pure-read source, no ctrl edge needed.",
+             tensor_move_node->GetName().c_str(), sibling_node->GetName().c_str(),
+             tensor_move_succ->GetName().c_str());
       continue;
     }
 
@@ -657,7 +673,9 @@ bool CheckSiblingAgainstSuccessors(const NodePtr &tensor_move_node, const InData
  *   2. 对每个 sibling 调用 CheckSiblingAgainstSuccessors：
  *      - 检查 sibling 本身类型/同图性/是否输出复用输入等硬约束；
  *      - 对 "sibling 覆写 source" 的情形要求外部已有 tm_succ -> sibling 的直接控制边；
- *      - 其余情形登记 sibling -> tm_succ 的 pending 控制边（延迟在 ApplyPendingControlEdges 落地）。
+ *      - 对 "sibling 纯读 + tm_succ 覆写 source" 的情形登记 sibling -> tm_succ 的 pending 控制边
+ *        （延迟在 ApplyPendingControlEdges 落地）；
+ *      - 对 "sibling 纯读 + tm_succ 纯读" 的情形不补控制边，直接放行。
  *
  * 任一 sibling 不通过即整体放弃删除 TM。
  *
