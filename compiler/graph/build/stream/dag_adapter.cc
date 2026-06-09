@@ -243,8 +243,6 @@ Status DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
   }
 
   const struct { aclrtDevAttr attr; int64_t &count; } attrs[] = {
-    {ACL_DEV_ATTR_AICPU_CORE_NUM, resource.aicpu_core_num},
-    {ACL_DEV_ATTR_AICORE_CORE_NUM, resource.aicore_core_num},
     {ACL_DEV_ATTR_CUBE_CORE_NUM, resource.cube_core_num},
     {ACL_DEV_ATTR_VECTOR_CORE_NUM, resource.vector_core_num},
   };
@@ -256,9 +254,8 @@ Status DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
     }
   }
 
-  GELOGI("DeviceResourceInfo: device_id=%d, aicpu=%ld, aicore=%ld, cube=%ld, vector=%ld",
-         device_id, resource.aicpu_core_num, resource.aicore_core_num,
-         resource.cube_core_num, resource.vector_core_num);
+  GELOGI("DeviceResourceInfo: device_id=%d, cube=%ld, vector=%ld",
+         device_id, resource.cube_core_num, resource.vector_core_num);
 
   dag.SetDeviceResource(resource);
   return SUCCESS;

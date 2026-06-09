@@ -24,8 +24,6 @@ enum class graphStatus {
 };
 
 struct DeviceResourceInfo {
-  int64_t aicpu_core_num = 0;        // ACL_DEV_ATTR_AICPU_CORE_NUM
-  int64_t aicore_core_num = 0;       // ACL_DEV_ATTR_AICORE_CORE_NUM
   int64_t cube_core_num = 0;         // ACL_DEV_ATTR_CUBE_CORE_NUM
   int64_t vector_core_num = 0;       // ACL_DEV_ATTR_VECTOR_CORE_NUM
 };
