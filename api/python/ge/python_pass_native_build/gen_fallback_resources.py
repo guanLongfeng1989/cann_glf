@@ -182,11 +182,13 @@ def _is_libpython_arg(arg: str) -> bool:
 def _library_file_info(arg: str, cwd: Path) -> Optional[Tuple[str, Path]]:
     if arg.startswith("-"):
         return None
+    print(f"*******link_content arg: {arg}************")
     path = Path(arg)
     if not path.is_absolute():
         path = cwd / path
     path = _normalized(path)
     name = path.name
+    print(f"*******link_content name: {name}************")
     if not name.startswith("lib"):
         return None
     for suffix in (".so", ".a"):
@@ -226,7 +228,11 @@ def _rewrite_library_arg(arg: str, cwd: Path, cann_lib_dir: Path) -> Optional[Li
     if library_info is None:
         return None
     library_name, library_path = library_info
+    print(f"*******link_content library_name: {library_name}************")
+    print(f"*******link_content library_path.name: {library_path.name}************")
+    print(f"*******link_content cann_lib_dir: {cann_lib_dir}************")
     if not (cann_lib_dir / library_path.name).exists():
+        print(f"*******link_content library_path.name: {library_path.name}************")
         return []
     return [f"-l{library_name}"]
 
