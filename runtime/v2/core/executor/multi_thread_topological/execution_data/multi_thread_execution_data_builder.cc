@@ -61,6 +61,10 @@ ResourceGuardPtr MultiThreadExecutionDataBuilder::Build(GraphNode &graph_nodes) 
     cfg.AddWorkers(1, ExecTaskType::LAUNCH, TaskThreadMode::URGENT, 1);
     thread_num--;
   }
+  if (thread_num > kLeastThreadNumber) {
+    cfg.AddWorkers(1, ExecTaskType::FREE, TaskThreadMode::URGENT, 1);
+    thread_num--;
+  }
   cfg.AddWorkers(1, ExecTaskType::NORMAL, TaskThreadMode::URGENT, thread_num - 1); // one for memory worker
 
   execution_data->scheduler = resource_guard->ResetTaskScheduler(

@@ -10,9 +10,11 @@
 
 #ifndef AIR_CXX_RUNTIME_V2_KERNEL_MEMORY_SINGLE_STREAM_L_2_ALLOCATOR_H_
 #define AIR_CXX_RUNTIME_V2_KERNEL_MEMORY_SINGLE_STREAM_L_2_ALLOCATOR_H_
+#include <unordered_map>
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "caching_mem_allocator.h"
 #include "ti_block_allocator.h"
+#include "thread_cache.h"
 
 namespace gert {
 namespace memory {
@@ -33,6 +35,26 @@ class SingleStreamL2Allocator : public GertAllocator {
   int64_t GetStreamNum() override;
   ge::graphStatus ShareFromTensorData(const TensorData &td, GertTensorData &gtd) override;
   void BirthRecycle(MultiStreamMemBlock *block);
+
+  ThreadCache *GetOrCreateThreadCache() {
+    auto *cma = dynamic_cast<CachingMemAllocator *>(l1_allocator_);
+    if (cma == nullptr) {
+      return nullptr;
+    }
+    thread_local std::unordered_map<CachingMemAllocator *, std::unique_ptr<ThreadCache>> tls_caches;
+    auto it = tls_caches.find(cma);
+    if (it != tls_caches.end()) {
+      if (!it->second->IsForAllocator(cma)) {
+        tls_caches.erase(it);
+      } else {
+        return it->second.get();
+      }
+    }
+    auto cache = std::make_unique<ThreadCache>(cma);
+    auto *ptr = cache.get();
+    tls_caches.emplace(cma, std::move(cache));
+    return ptr;
+  }
 
  protected:
   ge::Allocator *l1_allocator_;

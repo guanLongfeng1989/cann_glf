@@ -65,12 +65,12 @@
 - v1层：`runtime/v1/graph/manager/active_memory_allocator.h`（ActiveMemoryAllocator、ExpandableActiveMemoryAllocator、PhysicalMemoryAllocator）
 - 桥接层：`runtime/v2/kernel/memory/device/device_allocator.h`（DeviceAllocator）
 
-## 约束1：ScalableAllocator不支持多线程并发
+## 约束1：ScalableAllocator 支持多线程并发
 
 - **代码位置：** `runtime/v2/kernel/memory/allocator/scalable_allocator.h`
-- **无锁设计依据：** 类内部无`std::mutex`或`std::recursive_mutex`，仅有 `static std::atomic_size_t global_allocator_id_` 用于生成唯一ID（`scalable_allocator.h`）
-- **安全性保证方式：** 由 `aclmdlExecute` 的调用约束保证单线程调用（详见 `docs/graph_engine_api/aclmdlExecute.md`），底层allocator通过recursive_mutex保证线程安全
-- **底层有锁保护：** v1层的PhysicalMemoryAllocator使用 `std::recursive_mutex`（`active_memory_allocator.h`），ExpandableActiveMemoryAllocatorImp同样使用 `std::recursive_mutex`（`active_memory_allocator.h`）
+- **并发机制：** ScalableAllocator 内部使用 `allocator_mutex_`（std::mutex）保护所有 Alloc/Free/Recycle/Finalize 操作。每个 SpanLayer 额外有独立 mutex 保护其 free_link_。ObjectAllocator（span 元数据池）也有 mutex 保护。
+- **上层缓存减少竞争：** L2 层的 ThreadCache（per-thread 缓存）减少了到达 ScalableAllocator 的请求频率，使得全局 mutex 竞争较低。
+- **跨线程 Free：** 通过 ThreadCache 的 TransferQueue（spinlock 保护的 vector）实现跨线程 Free，owner 线程在下次 Alloc 时 drain；当 CachingMemAllocator 进入 OOM 重试回收路径时，会先定向 flush 对应 allocator 的所有 ThreadCache，再执行底层 MemoryPool 回收，确保 per-thread cache 中的空闲块也参与 OOM 回收。
 
 ## 约束2：ActiveMemoryAllocator/ExpandableActiveMemoryAllocator/PhysicalMemoryAllocator支持多线程
 
@@ -90,7 +90,7 @@
 ## 约束2：内存释放时序
 
 - **顺序：** 先流同步 → 再释放内存 → 最后销毁device
-- **代码关联：** `caching_mem_allocator.cc`，`AllocateWithTryRecycle`方法确保同步后再释放
+- **代码关联：** `caching_mem_allocator.cc`，`AllocateWithTryRecycle`方法确保同步后先 flush ThreadCache，再释放底层内存池缓存
 
 ## 约束3：虚拟内存兼容性设计
 

@@ -34,25 +34,13 @@ struct CachingMemAllocator : public ge::Allocator, public MemSynchronizer {
   CachingMemAllocator(const std::string &graph_name, const uint32_t device_id, const rtMemType_t memory_type);
   CachingMemAllocator(const uint32_t device_id, const rtMemType_t memory_type, ScalableConfig &config);
   explicit CachingMemAllocator(const uint32_t device_id);
-  ~CachingMemAllocator() override {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    for (size_t i = 0U; i < same_thread_allocators_.size(); ++i) {
-      if (same_thread_allocators_[i] == this) {
-        same_thread_allocators_.erase(same_thread_allocators_.begin() + i);
-        break;
-      }
-    }
-    for (size_t i = 0U; i < all_caching_mem_allocators_.size(); ++i) {
-      if (all_caching_mem_allocators_[i] == this) {
-        all_caching_mem_allocators_.erase(all_caching_mem_allocators_.begin() + i);
-        break;
-      }
-    }
-    (void)Finalize(true);
-  }
+  ~CachingMemAllocator() override;
   ge::MemBlock *Malloc(size_t size) override;
   void Free(ge::MemBlock *block) override {
     DeviceMemoryRecorder::ReduceTotalAllocateMemory(static_cast<uint64_t>(block->GetSize()));
+    memory_pool_->Free(dynamic_cast<PageSpan *>(block));
+  }
+  void FreeToPool(ge::MemBlock *block) {
     memory_pool_->Free(dynamic_cast<PageSpan *>(block));
   }
   ge::Status Finalize(bool no_log = false);

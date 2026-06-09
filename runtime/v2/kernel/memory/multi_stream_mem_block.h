@@ -13,6 +13,8 @@
 #include <cstdint>
 #include <vector>
 #include <list>
+#include <atomic>
+#include <thread>
 #include "exe_graph/runtime/gert_mem_block.h"
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "exe_graph/runtime/continuous_vector.h"
@@ -121,6 +123,18 @@ class MultiStreamMemBlock : public GertMemBlock {
     return alloc_type_;
   }
 
+  void SetOwnerThread(uint64_t tid) {
+    owner_thread_.store(tid, std::memory_order_relaxed);
+  }
+
+  uint64_t GetOwnerThread() const {
+    return owner_thread_.load(std::memory_order_relaxed);
+  }
+
+  static uint64_t CurrentThreadId() {
+    return static_cast<uint64_t>(std::hash<std::thread::id>{}(std::this_thread::get_id()));
+  }
+
  private:
   bool IsStreamIdValid(int64_t stream_id) const {
     return static_cast<size_t>(stream_id) < stream_ids_to_occupy_count_.size();
@@ -152,6 +166,7 @@ class MultiStreamMemBlock : public GertMemBlock {
   BlockAllocType alloc_type_;
   Mif occupy_mif_;
   ge::SmallVector<size_t, kDefaultMaxStreamNum> stream_ids_to_occupy_count_;
+  std::atomic<uint64_t> owner_thread_{0ULL};
   friend class MultiStreamMemBlockHelper;
 };
 }  // namespace memory

@@ -24,6 +24,7 @@ SingleStreamL2Allocator::SingleStreamL2Allocator(TensorPlacement placement, ge::
 }
 
 SingleStreamL2Allocator::~SingleStreamL2Allocator() noexcept {
+  ThreadCache::FlushAllocator(dynamic_cast<CachingMemAllocator *>(l1_allocator_));
   auto free_set = ms_block_pool_.GetFreeSet();
   auto all_blocks = ms_block_pool_.GetAll();
   for (auto block : all_blocks) {
@@ -45,27 +46,49 @@ GertTensorData SingleStreamL2Allocator::MallocTensorData(size_t size) {
 
 GertMemBlock *SingleStreamL2Allocator::Malloc(size_t size) {
   GE_ASSERT_NOTNULL(l1_allocator_);
-  auto block = l1_allocator_->Malloc(size);
+  auto *tc = GetOrCreateThreadCache();
+  const size_t aligned_size = (size < (1ULL << 16U)) ? (1ULL << 16U) : ((size + (1ULL << 16U) - 1U) & ~((1ULL << 16U) - 1U));
+  const SpanLayerId layer_id = static_cast<SpanLayerId>(aligned_size >> 16U);
+  ge::MemBlock *block = (tc != nullptr) ? tc->TryAlloc(layer_id) : nullptr;
+  if (block == nullptr) {
+    block = l1_allocator_->Malloc(size);
+  }
   if (block != nullptr) {
     if (GetPlacement() == kOnDeviceHbm) {
-      // 记录开启的内存信息
       DeviceMemoryRecorder::SetRecorder(block->GetAddr(), static_cast<int64_t>(block->GetSize()));
     }
-    return ms_block_pool_.Acquire(this, block, BlockAllocType(BlockAllocType::kNorm, 0U));
+    auto *ms_block = ms_block_pool_.Acquire(this, block, BlockAllocType(BlockAllocType::kNorm, 0U));
+    ms_block->SetOwnerThread(MultiStreamMemBlock::CurrentThreadId());
+    return ms_block;
   }
   return nullptr;
 }
 
 void SingleStreamL2Allocator::Free(GertMemBlock *gert_mem_block) {
   if (gert_mem_block != nullptr) {
-    auto multi_stream_mem_block = dynamic_cast<MultiStreamMemBlock *>(gert_mem_block);
-    if (GetPlacement() == kOnDeviceHbm) {
-      const int64_t free_size = static_cast<int64_t>(multi_stream_mem_block->GetSize()) * (-1);
-      DeviceMemoryRecorder::SetRecorder(multi_stream_mem_block->GetAddr(), free_size);
-    }
+    auto multi_stream_mem_block = static_cast<MultiStreamMemBlock *>(gert_mem_block);
     if (multi_stream_mem_block->GetCount(GetStreamId()) > 0U &&
         multi_stream_mem_block->SubCount(GetStreamId()) == 0U) {
-      BirthRecycle(multi_stream_mem_block);
+      ge::MemBlock *mem_block = multi_stream_mem_block->GetMemBlock();
+      if (mem_block != nullptr) {
+        const uint64_t owner_tid = multi_stream_mem_block->GetOwnerThread();
+        const uint64_t current_tid = MultiStreamMemBlock::CurrentThreadId();
+        auto *tc = GetOrCreateThreadCache();
+        const size_t block_size = mem_block->GetSize();
+        const SpanLayerId layer_id = static_cast<SpanLayerId>(
+            (block_size < (1ULL << 16U)) ? 1U : (block_size >> 16U));
+        if (tc == nullptr) {
+          BirthRecycle(multi_stream_mem_block);
+          return;
+        }
+        if (owner_tid == current_tid) {
+          tc->Push(mem_block, layer_id);
+        } else {
+          auto *cma = dynamic_cast<CachingMemAllocator *>(l1_allocator_);
+          ThreadCache::PushTransferToOwner(owner_tid, cma, mem_block);
+        }
+        ms_block_pool_.ReleaseWrapper(multi_stream_mem_block);
+      }
     }
   }
 }

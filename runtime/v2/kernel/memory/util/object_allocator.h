@@ -12,6 +12,7 @@
 #define HBE3027D7_9FBA_4069_867F_47C2F2822015
 
 #include <new>
+#include <mutex>
 #include "kernel/memory/util/link.h"
 #include "common/checker.h"
 
@@ -37,8 +38,8 @@ class ObjectAllocator {
     }
   }
 
-  // Alloc memory but do not construct !!!
   T *AllocMem() {
+    const std::lock_guard<std::mutex> lock(spinlock_);
     Element *elem = reinterpret_cast<Element *>(elems.pop_front());
     if (!elem) {
       elem = new (std::nothrow) Element();
@@ -47,19 +48,18 @@ class ObjectAllocator {
     return reinterpret_cast<T *>(elem->buff);
   }
 
-  // Free memory but do not destruct !!!
   void FreeMem(T &elem) {
+    const std::lock_guard<std::mutex> lock(spinlock_);
     elems.push_front(*(reinterpret_cast<ElemNode *>(&elem)));
   }
 
-  // Alloc memory and construct with args!!!
   template <class... Args>
   T *New(Args &&... args) {
     return new (AllocMem()) T(std::forward<Args>(args)...);
   }
 
-  // Alloc memory and construct without args!!!
   T *Alloc() {
+    const std::lock_guard<std::mutex> lock(spinlock_);
     auto elem = elems.pop_front();
     if (elem != nullptr) {
       return reinterpret_cast<T *>(elem);
@@ -67,13 +67,13 @@ class ObjectAllocator {
     return reinterpret_cast<T *>(new(std::nothrow) Element());
   }
 
-  // Free memory and destruct !!!
   void Free(T &elem) {
     elem.~T();
     FreeMem(elem);
   }
 
   size_t GetAvailableSize() const {
+    const std::lock_guard<std::mutex> lock(spinlock_);
     return elems.size();
   }
 
@@ -88,6 +88,7 @@ class ObjectAllocator {
   };
 
  private:
+  mutable std::mutex spinlock_;
   Link<ElemNode> elems;
 };
 }
