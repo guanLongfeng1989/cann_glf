@@ -442,6 +442,12 @@ const PythonFusionPassBridgeApi *LoadBridgeApiForUt() {
   return api;
 }
 
+bool IsPythonInterpreterInitializedForUt() {
+  using PyIsInitializedFn = int (*)();
+  auto *py_is_initialized = reinterpret_cast<PyIsInitializedFn>(dlsym(RTLD_DEFAULT, "Py_IsInitialized"));
+  return (py_is_initialized != nullptr) && (py_is_initialized() != 0);
+}
+
 void RunPythonSnippetForUt(const char *snippet) {
   using PyIsInitializedFn = int (*)();
   using PyGILStateEnsureFn = int (*)();
@@ -1439,6 +1445,35 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_ConfiguredNativeModulePathF
   EXPECT_EQ(api->register_passes(&registrar), FAILED);
   EXPECT_EQ(g_direct_bridge_registered_count, 0);
   ForgetNativeModuleForUt();
+}
+
+TEST_F(UtestFusionPassExecutor, PythonPassPybindBridge_InterpreterInitializationFailed) {
+  EnsureSharedPybindPassFile();
+  ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
+  const auto *api = LoadBridgeApiForUt();
+  ASSERT_NE(api, nullptr);
+  ASSERT_NE(api->shutdown_bridge, nullptr);
+  ASSERT_NE(api->register_passes, nullptr);
+
+  ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  ASSERT_TRUE(IsPythonInterpreterInitializedForUt());
+  UnloadPythonPasses();
+  api->shutdown_bridge();
+  EXPECT_FALSE(IsPythonInterpreterInitializedForUt());
+
+  ScopedTempDir temp_dir;
+  const auto invalid_python_home = temp_dir.FilePath("invalid_python_home");
+  ScopedEnvVar scoped_python_home("PYTHONHOME", invalid_python_home);
+
+  PythonFusionPassRegistrar registrar = {&RecordPythonPassFromDirectBridge};
+  g_direct_bridge_registered_count = 0;
+  EXPECT_EQ(api->register_passes(&registrar), FAILED);
+  EXPECT_EQ(g_direct_bridge_registered_count, 0);
+
+  UnloadPythonPasses();
+  ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  EXPECT_TRUE(IsPythonInterpreterInitializedForUt());
+  UnloadPythonPasses();
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModulePath) {
