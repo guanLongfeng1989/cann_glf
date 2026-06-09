@@ -195,9 +195,13 @@ class Session:
         output_tensors = ctypes.POINTER(ctypes.c_void_p)()
         ret = session_lib.GeApiWrapper_Session_RunGraph(self._handle, ctypes.c_uint32(graph_id), arr, len(inputs),
                                                         ctypes.byref(output_tensors), ctypes.byref(tensor_num))
-        if ret != 0:
-            raise_ge_error("RunGraph", ret, graph_id=graph_id)
-        return [Tensor._create_from(output_tensors[i]) for i in range(tensor_num.value)]
+        try:
+            if ret != 0:
+                raise_ge_error("RunGraph", ret, graph_id=graph_id)
+            return [Tensor._create_from(output_tensors[i]) for i in range(tensor_num.value)]
+        finally:
+            if output_tensors:
+                session_lib.GeApiWrapper_Session_FreeTensorArray(output_tensors)
 
     def run_graph_with_stream_async(self, graph_id: int, stream: int, inputs: List[Tensor]) -> List[Tensor]:
         """Run the graph asynchronously on the given stream and return output tensors.
@@ -231,9 +235,13 @@ class Session:
             self._handle, ctypes.c_uint32(graph_id), ctypes.c_void_p(stream), arr, len(inputs),
             ctypes.byref(output_tensors), ctypes.byref(tensor_num)
         )
-        if ret != 0:
-            raise_ge_error("RunGraphWithStreamAsync", ret, graph_id=graph_id, stream=f"0x{stream:x}")
-        return [Tensor._create_from(output_tensors[i]) for i in range(tensor_num.value)]
+        try:
+            if ret != 0:
+                raise_ge_error("RunGraphWithStreamAsync", ret, graph_id=graph_id, stream=f"0x{stream:x}")
+            return [Tensor._create_from(output_tensors[i]) for i in range(tensor_num.value)]
+        finally:
+            if output_tensors:
+                session_lib.GeApiWrapper_Session_FreeTensorArray(output_tensors)
 
     def _ensure_default_allocator(self, stream: int) -> None:
         """Register a default allocator if none exists."""

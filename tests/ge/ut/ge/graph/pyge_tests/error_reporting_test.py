@@ -52,6 +52,7 @@ class FakeRuntimeWrapper:
         self.GeApiWrapper_Session_RemoveGraph = FakeCFunc()
         self.GeApiWrapper_Session_RunGraph = FakeCFunc()
         self.GeApiWrapper_Session_RunGraphWithStreamAsync = FakeCFunc()
+        self.GeApiWrapper_Session_FreeTensorArray = FakeCFunc()
         self.GeApiWrapper_Session_DestroySession = FakeCFunc()
         self.GeApiWrapper_Session_RegisterDefaultAllocator = FakeCFunc()
         self.GeApiWrapper_Session_RegisterExternalAllocator = FakeCFunc()
@@ -229,6 +230,28 @@ def test_run_graph_success_accepts_empty_output_list(fake_runtime_wrapper):
 
     session = session_mod.Session()
     assert session.run_graph(3, []) == []
+    assert fake_runtime_wrapper.GeApiWrapper_Session_FreeTensorArray.calls == []
+
+
+def test_run_graph_success_frees_output_tensor_array(fake_runtime_wrapper):
+    output_array = (ctypes.c_void_p * 2)(0x111, 0x222)
+
+    def run_graph_success(_session, _graph_id, _inputs, _input_num, outputs, tensor_num):
+        output_ptr = ctypes.cast(outputs, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))
+        output_ptr[0] = ctypes.cast(output_array, ctypes.POINTER(ctypes.c_void_p))
+        tensor_num._obj.value = 2
+        return 0
+
+    fake_runtime_wrapper.GeApiWrapper_Session_RunGraph.impl = run_graph_success
+    session_mod = importlib.import_module("ge.session.session")
+
+    session = session_mod.Session()
+    outputs = session.run_graph(3, [])
+
+    assert [tensor._handle.value for tensor in outputs] == [0x111, 0x222]
+    assert len(fake_runtime_wrapper.GeApiWrapper_Session_FreeTensorArray.calls) == 1
+    freed_array = fake_runtime_wrapper.GeApiWrapper_Session_FreeTensorArray.calls[0][0]
+    assert [freed_array[i] for i in range(2)] == [0x111, 0x222]
 
 
 def test_offline_compile_failures_raise_ge_error(fake_runtime_wrapper):

@@ -212,6 +212,10 @@ Status GeApiWrapper_Session_RunGraphWithStreamAsync(Session *session, uint32_t g
   return SUCCESS;
 }
 
+void GeApiWrapper_Session_FreeTensorArray(Tensor **tensors) {
+  delete[] tensors;
+}
+
 void GeApiWrapper_Session_DestroySession(const Session *session) {
   delete session;
 }
