@@ -176,7 +176,7 @@ ge::graphStatus CheckConv2DGroups(const gert::InferSymbolShapeContext *context, 
 
   Expression ex_groups = Symbol(groups);
   const auto *node_type = context->GetNodeType();
-  const bool is_conv2dv2 = (node_type != nullptr) && (std::string(node_type) == "Conv2DV2");
+  const bool is_conv2dv2 = (node_type != nullptr) && (std::string(node_type) == "Conv2DV2" || std::string(node_type) == "ExtendConv2D");
   if (!is_conv2dv2) {
     // Conv2D：保持历史逻辑，避免 UT/现网行为回归。
     // 当 groups == 1 且 kc != 0，尝试按 ic/kc 推导有效 groups。
@@ -431,7 +431,7 @@ ge::graphStatus GetConv2DPads(const gert::InferSymbolShapeContext *context, cons
     const char *padding_ptr = attrs->GetAttrPointer<char>(kPaddingIdxConv2d);
     GE_ASSERT_NOTNULL(padding_ptr);
     const auto *node_type = context->GetNodeType();
-    const bool is_conv2dv2 = (node_type != nullptr) && (std::string(node_type) == "Conv2DV2");
+    const bool is_conv2dv2 = (node_type != nullptr) && (std::string(node_type) == "Conv2DV2" || std::string(node_type) == "ExtendConv2D");
     GE_ASSERT_GRAPH_SUCCESS(InferConv2DPadsWithPadding(pads_size, x_shapes, w_shapes, padding_ptr, is_conv2dv2,
                                                        conv2d_attrs));
   }
@@ -590,5 +590,6 @@ IMPL_OP_INFER_SYMBOL_SHAPE_INNER(Conv2D).InferSymbolShape(InferShape4Conv2D);
 // Conv2DV2 与 Conv2D 复用同一套几何公式，
 // 语义差异在上面的 attr/groups 分支中处理。
 IMPL_OP_INFER_SYMBOL_SHAPE_INNER(Conv2DV2).InferSymbolShape(InferShape4Conv2D);
+IMPL_OP_INFER_SYMBOL_SHAPE_INNER(ExtendConv2D).InferSymbolShape(InferShape4Conv2D);
 }  // namespace
 }  // namespace ge
