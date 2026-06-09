@@ -66,6 +66,7 @@ target_include_directories(fusion_pass PRIVATE
         ${AIR_CODE_DIR}/compiler/graph/fusion/pass)
 
 target_compile_options(fusion_pass PRIVATE
+        -g
         -Wfloat-equal
         -Werror
         -fno-common
