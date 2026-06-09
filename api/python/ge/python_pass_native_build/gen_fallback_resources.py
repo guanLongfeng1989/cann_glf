@@ -182,13 +182,11 @@ def _is_libpython_arg(arg: str) -> bool:
 def _library_file_info(arg: str, cwd: Path) -> Optional[Tuple[str, Path]]:
     if arg.startswith("-"):
         return None
-    print(f"*******link_content arg: {arg}************")
     path = Path(arg)
     if not path.is_absolute():
         path = cwd / path
     path = _normalized(path)
     name = path.name
-    print(f"*******link_content name: {name}************")
     if not name.startswith("lib"):
         return None
     for suffix in (".so", ".a"):
@@ -228,13 +226,9 @@ def _rewrite_library_arg(arg: str, cwd: Path, cann_lib_dir: Path) -> Optional[Li
     if library_info is None:
         return None
     library_name, library_path = library_info
-    print(f"*******link_content library_name: {library_name}************")
-    print(f"*******link_content library_path.name: {library_path.name}************")
-    print(f"*******link_content cann_lib_dir: {cann_lib_dir}************")
-    if not (cann_lib_dir / library_path.name).exists():
-        print(f"*******link_content library_path.name: {library_path.name}************")
-        return []
-    return [f"-l{library_name}"]
+    if (cann_lib_dir / library_path.name).exists() or "/tests/depends/" not in library_path.as_posix():
+        return [f"-l{library_name}"]
+    return []
 
 
 def _rewrite_library_dir_arg(args: Sequence[str], index: int,
@@ -304,8 +298,6 @@ def _load_target_config(build_dir: Path, relative_dir: str, target_name: str,
     cxx_includes = ["-I", f"@FALLBACK_ROOT@/{local_include_dir}"] + \
         _rewrite_include_args(_read_make_variable(flags_make, "CXX_INCLUDES"), cann_root)
     cxx_flags = _read_make_variable(flags_make, "CXX_FLAGS")
-    link_content = shlex.split(link_txt.read_text(encoding="utf-8"))
-    print(f"---------------------------------link_content: {link_content}-----------------")
     link_args = _rewrite_link_args(shlex.split(link_txt.read_text(encoding="utf-8")),
                                    build_dir / relative_dir, cann_root)
     return {
