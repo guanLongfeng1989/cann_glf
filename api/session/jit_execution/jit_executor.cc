@@ -267,9 +267,9 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
     if (ep != nullptr) {
       std::swap(inputs, outputs);
       GE_ASSERT_SUCCESS(CopyHostInputToDeviceAfterSlice(inputs, input_mem_block, device_allocator_));
+      JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
     }
   }
-  JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
   GE_CHECK_NOTNULL(task.callback);
   std::vector<gert::Tensor> host_tensors;
   GE_ASSERT_SUCCESS(TensorTransUtils::TransGertTensorsToHost(*outputs, host_tensors));
