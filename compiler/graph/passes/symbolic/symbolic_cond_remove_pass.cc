@@ -142,17 +142,9 @@ Status SymbolicCondRemovePass::GetCondIndexSymbol(const NodePtr &cond_input, Exp
 
 Status SymbolicCondRemovePass::Run(NodePtr &node) {
   GE_ASSERT_NOTNULL(node);
-  // 不是if/case节点直接返回
-  if (!SymbolicInferUtil::IsSupportCondNode(node)) {
-    return SUCCESS;
-  }
-  // 获取if/case条件输入的节点
-  auto cond_input_node = SymbolicInferUtil::GetCondInput(node);
-  GE_ASSERT_NOTNULL(cond_input_node);
-  GELOGD("Get cond[%s] input[%s] success.", node->GetNamePtr(), cond_input_node->GetNamePtr());
-  // 条件输入的节点不是DATA不需要处理
-  if (!OpTypeUtils::IsDataNode(cond_input_node->GetType())) {
-    GELOGI("CondNode[%s] input[%s] is not Data.", node->GetNamePtr(), cond_input_node->GetNamePtr());
+  auto cond_input_node = SymbolicInferUtil::GetCondInputData(node);
+  if (cond_input_node == nullptr) {
+    GELOGI("CondNode[%s] cond input is not Data, skip.", node->GetNamePtr());
     return SUCCESS;
   }
   const auto &node_type = node->GetType();
