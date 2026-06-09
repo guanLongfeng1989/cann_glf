@@ -19,11 +19,9 @@ from ge._capi.pygeapi_wrapper import geapi_lib
 class GeError(RuntimeError):
     """Runtime error raised for GE C API failures."""
 
-    def __init__(self, message: str, status_code: int = None, status_desc: str = None,
-                 error_message: str = None, api_name: str = None, context: dict = None) -> None:
+    def __init__(self, message: str, error_message: str = None, api_name: str = None,
+                 context: dict = None) -> None:
         super().__init__(message)
-        self.status_code = status_code
-        self.status_desc = status_desc
         self.error_message = error_message
         self.api_name = api_name
         self.context = context or {}
@@ -39,27 +37,15 @@ def get_ge_error_msg() -> str:
     return _decode_c_string(geapi_lib.GeApiWrapper_GEGetErrorMsg())
 
 
-def get_ge_status_desc(status: int) -> str:
-    if status is None:
-        return ""
-    return _decode_c_string(geapi_lib.GeApiWrapper_GEGetStatusDesc(status))
-
-
 def raise_ge_error(api_name: str, status: int = None, **context) -> None:
-    status_code = int(status) if status is not None else None
-    status_desc = get_ge_status_desc(status_code) if status_code is not None else ""
+    del status
     error_message = get_ge_error_msg()
     context_text = ", ".join(f"{key}={value}" for key, value in context.items())
 
     message_parts = [f"{api_name} failed"]
-    if status_code is not None:
-        message_parts.append(f"status={status_code}")
-    if status_desc:
-        message_parts.append(f"status_desc={status_desc}")
     if context_text:
         message_parts.append(context_text)
     if error_message:
         message_parts.append(error_message)
 
-    raise GeError("; ".join(message_parts), status_code=status_code, status_desc=status_desc,
-                  error_message=error_message, api_name=api_name, context=context)
+    raise GeError("; ".join(message_parts), error_message=error_message, api_name=api_name, context=context)

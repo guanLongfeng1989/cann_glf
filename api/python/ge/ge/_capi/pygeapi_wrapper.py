@@ -35,9 +35,6 @@ geapi_lib.GeApiWrapper_GEFinalize.restype = c_uint32
 geapi_lib.GeApiWrapper_GEGetErrorMsg.argtypes = []
 geapi_lib.GeApiWrapper_GEGetErrorMsg.restype = c_char_p
 
-geapi_lib.GeApiWrapper_GEGetStatusDesc.argtypes = [c_uint32]
-geapi_lib.GeApiWrapper_GEGetStatusDesc.restype = c_char_p
-
 
 def get_geapi_lib():
     """Get the GE API wrapper library handle.

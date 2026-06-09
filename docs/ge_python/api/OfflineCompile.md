@@ -27,7 +27,7 @@ from ge.error import GeError
 
 `build_options` 中的配置优先级高于 `build_initialize` 中的 `global_options`。
 
-当 GE 底层接口执行失败时，`build_initialize`、`build_model`、`save_model`、`bundle_build_model`、`bundle_save_model` 将抛出 `GeError`。`GeError` 继承自 `RuntimeError`，异常信息包含 GE 状态码、状态描述和内部错误信息。
+当 GE 底层接口执行失败时，`build_initialize`、`build_model`、`save_model`、`bundle_build_model`、`bundle_save_model` 将抛出 `GeError`。`GeError` 继承自 `RuntimeError`，异常信息包含 GE 内部错误信息和接口上下文。
 
 ## 数据类
 
@@ -169,7 +169,7 @@ def bundle_save_model(output_file: str, model: ModelBuffer) -> None
 - `ModelBuffer` 对象不支持拷贝（copy）和深拷贝（deepcopy），也不支持直接实例化。
 - `save_model` 和 `bundle_save_model` 的 `output_file` 参数为输出文件的基础名称，系统会自动添加 `.om` 后缀。
 - `build_options` 中的配置优先级高于 `build_initialize` 中的 `global_options`。
-- GE 底层接口执行失败时将抛出 GeError，异常信息包含 GE 状态码、状态描述和内部错误信息。
+- GE 底层接口执行失败时将抛出 GeError，异常信息包含 GE 内部错误信息和接口上下文。
 
 ## 使用示例
 

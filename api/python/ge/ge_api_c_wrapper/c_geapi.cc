@@ -54,13 +54,6 @@ const char *GeApiWrapper_GEGetErrorMsg() {
   return error_msg.c_str();
 }
 
-const char *GeApiWrapper_GEGetStatusDesc(uint32_t status) {
-  // Keep the returned C string valid after this function returns.
-  thread_local std::string status_desc{};
-  status_desc = ge::StatusFactory::Instance()->GetErrDesc(status);
-  return status_desc.c_str();
-}
-
 #ifdef __cplusplus
 }
 #endif

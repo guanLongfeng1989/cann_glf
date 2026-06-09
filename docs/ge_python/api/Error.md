@@ -14,8 +14,6 @@ from ge.error import GeError
 
 ```python
 class GeError(RuntimeError):
-    status_code: Optional[int]
-    status_desc: Optional[str]
     error_message: Optional[str]
     api_name: Optional[str]
     context: Dict[str, Any]
@@ -25,8 +23,6 @@ class GeError(RuntimeError):
 
 | 属性 | 类型 | 说明 |
 | :--- | :--- | :--- |
-| status_code | Optional[int] | GE 底层接口返回的状态码 |
-| status_desc | Optional[str] | GE 状态码对应的描述信息 |
 | error_message | Optional[str] | GE ErrMgr 上报的内部错误信息 |
 | api_name | Optional[str] | 失败的 Python API 或底层 GE API 名称 |
 | context | Dict[str, Any] | Python 接口补充的上下文信息，例如 graph_id、stream、output_file |
@@ -41,7 +37,5 @@ try:
     session = Session()
     outputs = session.run_graph(0, [])
 except GeError as err:
-    print(err.status_code)
-    print(err.status_desc)
     print(err.error_message)
 ```

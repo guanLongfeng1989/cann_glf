@@ -9,7 +9,7 @@ GE-PY 模块包含以下核心组件：
 - **graph 模块** - 图基础操作模块，提供 Graph、Node、Tensor、TensorDesc 等核心类
 - **passes 模块** - 自定义 Fusion Pass 开发模块，提供 Python 级别的图融合 Pass 开发能力
 - **ge_global 模块** - GE 全局初始化和析构接口
-- **error 模块** - GE Python API 失败时抛出的错误类型，携带 GE 状态码和内部错误信息
+- **error 模块** - GE Python API 失败时抛出的错误类型，携带 GE 内部错误信息和接口上下文
 - **offline_compile 模块** - 离线图编译接口
 - **session 模块** - 图编译执行接口
 - **allocator 模块** - 内存分配器抽象，供异步执行场景注册外置 allocator
@@ -68,7 +68,7 @@ GE-PY 模块包含以下核心组件：
 - **utils 模块** - 面向 graph 模块对象提供公共工具能力，供 Python pass 等场景对 replacement graph 执行 Shape 推导和节点支持性校验
 - **session 模块** - 使用 graph 模块构建的图进行编译和执行，编译过程中会加载并执行 passes 模块注册的 Pass
 - **ge_global 模块** - 提供全局初始化和资源管理
-- **error 模块** - 提供 GE Python API 统一错误类型，失败异常中包含 GE 状态码、状态描述和内部错误信息
+- **error 模块** - 提供 GE Python API 统一错误类型，失败异常中包含 GE 内部错误信息和接口上下文
 - **offline_compile 模块** - 提供离线模型构建、导出能力
 - **pyatc 模块** - 提供与 `atc` 等价的命令行入口，便于指定 ATC 进程内的 python 解释器
 

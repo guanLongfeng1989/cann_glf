@@ -44,7 +44,6 @@ class FakeRuntimeWrapper:
         self.GeApiWrapper_GEInitialize = FakeCFunc()
         self.GeApiWrapper_GEFinalize = FakeCFunc()
         self.GeApiWrapper_GEGetErrorMsg = FakeCFunc(lambda: b"E10062: invalid input")
-        self.GeApiWrapper_GEGetStatusDesc = FakeCFunc(lambda _status: b"Parameter invalid")
 
         self.GeApiWrapper_Session_CreateSession = FakeCFunc(lambda: ctypes.c_void_p(0x1234))
         self.GeApiWrapper_Session_CreateSessionWithOptions = FakeCFunc(lambda *_args: ctypes.c_void_p(0x1234))
@@ -156,17 +155,14 @@ def fake_runtime_wrapper(monkeypatch):
     return fake_lib
 
 
-def test_raise_ge_error_contains_status_and_errmgr_message(fake_runtime_wrapper):
+def test_raise_ge_error_contains_context_and_errmgr_message(fake_runtime_wrapper):
     del fake_runtime_wrapper
     error_mod = importlib.import_module("ge.error")
 
     with pytest.raises(error_mod.GeError) as err:
         error_mod.raise_ge_error("RunGraph", 145000, graph_id=7)
 
-    assert err.value.status_code == 145000
-    assert err.value.status_desc == "Parameter invalid"
     assert "RunGraph failed" in str(err.value)
-    assert "status=145000" in str(err.value)
     assert "graph_id=7" in str(err.value)
     assert "E10062: invalid input" in str(err.value)
 
