@@ -14,7 +14,7 @@ import os
 import re
 import sys
 
-PATTERN_FUNCTION = re.compile(r'ACL_FUNC_VISIBILITY\s+\n+.+\w+\([^();]*\);|.+\w+\([^();]*\);')
+PATTERN_FUNCTION = re.compile(r'ACL_FUNC_VISIBILITY(?:\s+[^\n]+)?\s*\n+.+\w+\([^();]*\);|.+\w+\([^();]*\);')
 PATTERN_RETURN = re.compile(r'([^ ]+[ *])\w+\([^;]+;')
 
 RETURN_STATEMENTS = {
