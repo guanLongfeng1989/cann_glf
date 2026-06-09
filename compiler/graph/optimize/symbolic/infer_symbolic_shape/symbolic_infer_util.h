@@ -141,6 +141,7 @@ class SymbolicInferUtil {
   static bool IsSupportCondNode(const NodePtr &node);
   static NodePtr GetCondInput(const NodePtr &node);
   static bool HasNonDataCondInput(const NodePtr &node);
+  static NodePtr GetCondInputIfData(const NodePtr &node);
 };
 }  // namespace ge
 
