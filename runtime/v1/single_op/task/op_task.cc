@@ -19,7 +19,7 @@
 #include "common/runtime_api_wrapper.h"
 #include "common/utils/executor_utils.h"
 #include "common/op_tiling/op_tiling_rt2.h"
-#include "graph/load/model_manager/task_info/ffts_plus/ffts_plus_proto_transfer.h"
+#include "graph/load/model_manager/task_info/ffts_plus/v1_ffts_plus_proto_transfer.h"
 #include "graph/utils/tensor_utils_ex.h"
 #include "single_op/task/build_task_utils.h"
 #include "framework/common/profiling_definitions.h"
