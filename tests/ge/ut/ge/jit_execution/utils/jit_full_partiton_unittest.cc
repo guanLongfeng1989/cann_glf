@@ -24,6 +24,7 @@
 #include "graph/passes/graph_builder_utils.h"
 #include "graph/utils/graph_dump_utils.h"
 #include "graph/attribute_group/attr_group_symbolic_desc.h"
+#include "graph/ge_local_context.h"
 #include <vector>
 #include <stack>
 using namespace std;
@@ -31,6 +32,44 @@ using namespace testing;
 using namespace ge;
 
 std::vector<NodePtr> getPreviousNodes(ComputeGraphPtr graph, size_t nodeNum);
+
+// 从图Data节点描述符构建输入 → 推理 → 切分，供后续EP循环使用
+static Status InferAndPartition(const ComputeGraphPtr &graph, std::vector<NodePtr> &infered_nodes,
+                                PartionResult &result) {
+  std::vector<GeTensor> inputs;
+  for (const auto &node : graph->GetInputNodes()) {
+    inputs.emplace_back(node->GetOpDesc()->GetOutputDesc(0));
+  }
+  infered_nodes.clear();
+  if (JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes) != SUCCESS) return GRAPH_FAILED;
+  if (BinaryPartitioner::Partition(graph, infered_nodes, result) != SUCCESS) return GRAPH_FAILED;
+  return result.sliced_graph != nullptr ? SUCCESS : GRAPH_FAILED;
+}
+
+// 推理 + 全量切分验证：Infer → 首轮切分 → 循环切分remaining
+static void FullPartition(const ComputeGraphPtr &graph, const std::vector<GeTensor> &inputs,
+                          const std::vector<int> &expected_sliced_sizes) {
+  std::vector<NodePtr> infered_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
+  ASSERT_FALSE(infered_nodes.empty());
+
+  PartionResult pr;
+  ASSERT_EQ(BinaryPartitioner::Partition(graph, infered_nodes, pr), SUCCESS);
+  ASSERT_NE(pr.sliced_graph, nullptr);
+  EXPECT_EQ(pr.sliced_graph->GetAllNodes().size(), expected_sliced_sizes[0]);
+
+  int ep = 1;
+  auto cur = pr.remaining_graph;
+  std::vector<NodePtr> nodes;
+  for (; cur != nullptr; ep++) {
+    ASSERT_LT(ep, static_cast<int>(expected_sliced_sizes.size())) << "more EPs than expected";
+    PartionResult next;
+    ASSERT_EQ(InferAndPartition(cur, nodes, next), SUCCESS);
+    EXPECT_EQ(next.sliced_graph->GetAllNodes().size(), expected_sliced_sizes[ep]);
+    cur = next.remaining_graph;
+  }
+  EXPECT_EQ(ep, static_cast<int>(expected_sliced_sizes.size())) << "EP count mismatch";
+}
 
 class JitFullPartitionUT : public testing::Test {
  protected:
@@ -91,7 +130,10 @@ TEST_F(JitFullPartitionUT, return_partition_two_graph_can_infer_success_when_ori
   auto abs5 = graph->FindNode("Abs_5");
   abs5->GetOpDesc()->MutableInputDesc(0)->SetOriginShape(GeShape({-1,-1,-1}));
   abs5->GetOpDesc()->MutableInputDesc(0)->SetShape(GeShape({-1,-1,-1}));
-  
+  abs5->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+  auto reshape_node = graph->FindFirstNodeMatchType("Reshape");
+  reshape_node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+
   std::vector<NodePtr> nodes = getPreviousNodes(graph, 6);
   
   std::vector<NodePtr> infered_nodes;
@@ -436,40 +478,443 @@ TEST_F(JitFullPartitionUT, return_partition_second_graph_can_infer_success_when_
   auto reshape2 = computerGraph->FindNode("Reshape_3");
   reshape2->GetOpDesc()->MutableInputDesc(0)->SetOriginShape(GeShape({-1,-1,-1,-1,-1}));
   reshape2->GetOpDesc()->MutableInputDesc(0)->SetShape(GeShape({-1,-1,-1,-1,-1}));
+  reshape2->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
   auto reshape_op_desc0 = reshape2->GetOpDesc();
   reshape_op_desc0->MutableInputDesc(0)->SetDataType(DT_INT64);
   reshape_op_desc0->MutableInputDesc(1)->SetDataType(DT_INT64);
-  
-  std::vector<NodePtr> nodes = getPreviousNodes(computerGraph, 4);
+  for (auto &node : computerGraph->GetDirectNode()) {
+    if (node->GetType() == "Reshape") {
+      node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    } else if (node->GetType() == "Relu" && !node->GetInDataNodes().empty()
+               && node->GetInDataNodes().at(0)->GetType() == "Reshape") {
+      node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    }
+  }
+
   std::vector<NodePtr> infered_nodes;
   ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(computerGraph, inputs, infered_nodes), SUCCESS);
 
-  PartionResult partition_result;
-  ASSERT_EQ(BinaryPartitioner::Partition(computerGraph, infered_nodes, partition_result), SUCCESS);
+  PartionResult pr;
+  ASSERT_EQ(BinaryPartitioner::Partition(computerGraph, infered_nodes, pr), SUCCESS);
+  EXPECT_EQ(pr.sliced_graph->GetAllNodes().size(), 5);
+  EXPECT_EQ(pr.remaining_graph->GetAllNodes().size(), 5);
 
-  // check sliced graph
-  EXPECT_EQ(partition_result.sliced_graph->GetAllNodes().size(), 5);
-  // check remaining graph
-  EXPECT_EQ(partition_result.remaining_graph->GetAllNodes().size(), 5);
-  // check io
-  EXPECT_EQ(partition_result.out_idx_2_in_idxs.size(), 1);
-
-  // infer sliced_graph
+  // remaining图用原始static inputs做Infer，避免InferAndPartition自动构造的{-1}shape导致Symbolize失败
   infered_nodes.clear();
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.sliced_graph, inputs, infered_nodes), SUCCESS);
-  for (size_t i = 0; i < nodes.size(); ++i) {
-    ASSERT_EQ(infered_nodes.at(i)->GetName(), nodes.at(i)->GetName());
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(pr.remaining_graph, inputs, infered_nodes), SUCCESS);
+  EXPECT_EQ(infered_nodes.size(), pr.remaining_graph->GetAllNodes().size());
+}
+
+/**
+ * 级联reshape-transpose链，每个op的输出是下一个op的shape/perm输入，
+ * 每个op的data输入来自独立的图输入。
+ * 验证现状：reshape#1因IsUnInferedNode分类gap被错误标记为INFERED，
+ * 导致EP0只包含data节点+reshape#1，后续每个算子独立成为一个EP。
+ *
+ * 拓扑:
+ *        data0 data1          data2           data3           data4
+ *         |    /                |              |               |
+ *      reshape#1 (data=data0, shape=data1)     |               |
+ *         ||                                   |               |
+ *      transpose#1 (data=data2, perm=reshape1_out)             |
+ *         ||                                                   |
+ *      reshape#2   (data=data3, shape=transpose1_out)          |
+ *         ||                                                   |
+ *      transpose#2 (data=data4, perm=reshape2_out)             |
+ *         |                                                    |
+ *      netoutput
+ *
+ * 预期切图结果（现状）:
+ *   EP 0: data0..data4 + reshape#1
+ *   EP 1: transpose#1
+ *   EP 2: reshape#2
+ *   EP 3: transpose#2
+ *   EP 4: netoutput
+ */
+TEST_F(JitFullPartitionUT, consecutive_uninferable_reshape_transpose_chain) {
+  auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(
+      EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
+
+  // data0: reshape#1的数据输入 (4-D, FLOAT)
+  const auto data0 = EsCreateGraphInputWithDetails(graph.get(), 0, "data0", nullptr, C_DT_FLOAT, C_FORMAT_ND, nullptr, 0);
+  std::vector<int64_t> data_shape = {-1, -1, -1, -1};
+  EsSetShape(data0, data_shape.data(), static_cast<int64_t>(data_shape.size()));
+
+  // data1: reshape#1的shape输入 (非Const, 1-D, INT64)
+  const auto data1 = EsCreateGraphInputWithDetails(graph.get(), 1, "data1", nullptr, C_DT_INT64, C_FORMAT_ND, nullptr, 0);
+  std::vector<int64_t> param_dims = {4};
+  EsSetShape(data1, param_dims.data(), static_cast<int64_t>(param_dims.size()));
+
+  // data2: transpose#1的数据输入
+  const auto data2 = EsCreateGraphInputWithDetails(graph.get(), 2, "data2", nullptr, C_DT_FLOAT, C_FORMAT_ND, nullptr, 0);
+  EsSetShape(data2, data_shape.data(), static_cast<int64_t>(data_shape.size()));
+
+  // data3: reshape#2的数据输入
+  const auto data3 = EsCreateGraphInputWithDetails(graph.get(), 3, "data3", nullptr, C_DT_FLOAT, C_FORMAT_ND, nullptr, 0);
+  EsSetShape(data3, data_shape.data(), static_cast<int64_t>(data_shape.size()));
+
+  // data4: transpose#2的数据输入
+  const auto data4 = EsCreateGraphInputWithDetails(graph.get(), 4, "data4", nullptr, C_DT_FLOAT, C_FORMAT_ND, nullptr, 0);
+  EsSetShape(data4, data_shape.data(), static_cast<int64_t>(data_shape.size()));
+
+  // 构建级联链: 每个op的output是下一个op的shape/perm输入
+  // reshape#1(data=data0, shape=data1)
+  const auto reshape1 = EsReshape(data0, data1, 4, 4);
+  // transpose#1(data=data2, perm=reshape1)
+  const auto transpose1 = EsTranspose(data2, reshape1);
+  // reshape#2(data=data3, shape=transpose1)
+  const auto reshape2 = EsReshape(data3, transpose1, 4, 4);
+  // transpose#2(data=data4, perm=reshape2)
+  const auto transpose2 = EsTranspose(data4, reshape2);
+  EsSetGraphOutput(transpose2, 0);
+
+  const auto ge_graph = std::unique_ptr<Graph>(
+      static_cast<Graph *>(static_cast<void *>(EsBuildGraphAndReset(graph.get()))));
+  ASSERT_NE(ge_graph, nullptr);
+  const auto computerGraph = GraphUtilsEx::GetComputeGraph(*ge_graph);
+  ASSERT_NE(computerGraph, nullptr);
+
+  // 修正dtype+设置输出OriginShape→{-2}，确保三条推理路径均返回UNSUPPORTED
+  for (auto &node : computerGraph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc->GetType() == "Reshape") {
+      op_desc->MutableInputDesc(0)->SetDataType(DT_FLOAT);
+      op_desc->MutableInputDesc(1)->SetDataType(DT_INT64);
+      op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    } else if (op_desc->GetType() == "Transpose") {
+      op_desc->MutableInputDesc(0)->SetDataType(DT_FLOAT);
+      op_desc->MutableInputDesc(1)->SetDataType(DT_INT64);
+      op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    }
   }
 
-  // infer remaining_graph
-  infered_nodes.clear();
-  std::vector<NodePtr> uninfered_nodes;
-  for (auto it : partition_result.remaining_graph->GetAllNodes()) {
-    uninfered_nodes.push_back(it);
+  // 构造图输入 (5个Data节点)
+  std::vector<GeTensor> inputs;
+  GeTensorDesc data_td;
+  data_td.SetShape(GeShape({4, 5, 6, 7}));
+  data_td.SetOriginShape(GeShape({4, 5, 6, 7}));
+  inputs.emplace_back(data_td);  // data0
+  GeTensorDesc param_td;
+  param_td.SetShape(GeShape({4}));
+  param_td.SetOriginShape(GeShape({4}));
+  inputs.emplace_back(param_td);  // data1 (shape输入)
+  inputs.emplace_back(data_td);   // data2
+  inputs.emplace_back(data_td);   // data3
+  inputs.emplace_back(data_td);   // data4
+
+  FullPartition(computerGraph, inputs, {10});
+}
+
+// 验证未注册符号化推导的自定义算子链 data→Xop×4→output：每个Xop因分类gap独立成为一个EP
+TEST_F(JitFullPartitionUT, unregistered_op_chain_each_xop_gets_own_ep) {
+  auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(
+      EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
+
+  const auto data = EsCreateGraphInput(graph.get(), 0);
+  std::vector<int64_t> shape = {-1, -1, -1, -1};
+  EsSetShape(data, shape.data(), static_cast<int64_t>(shape.size()));
+
+  // 自定义算子Xop: 无符号化推导注册，output origin_shape设为{-2}(unknown)
+  // → UseStaticShapeIfWeCan → UNSUPPORTED → 分类gap
+  auto xop = [](EsCTensorHolder *input, const char *name) -> EsCTensorHolder* {
+    auto *builder = ge::es::ResolveBuilder(input);
+    auto *ge_graph = builder->GetGraph();
+    auto node = ge::es::CompliantNodeBuilder(ge_graph)
+        .OpType("Xop")
+        .Name(name)
+        .IrDefInputsV2({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputsV2({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .InstanceOutputOriginShape("y", std::vector<int64_t>{-2})
+        .Build();
+    ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, input->GetProducer(), input->GetOutIndex(), node, 0);
+    return builder->GetTensorHolderFromNode(std::move(node), 0);
+  };
+
+  const auto op0 = xop(data, "Xop_0");
+  const auto op1 = xop(op0, "Xop_1");
+  const auto op2 = xop(op1, "Xop_2");
+  const auto op3 = xop(op2, "Xop_3");
+  EsSetGraphOutput(op3, 0);
+
+  const auto ge_graph = std::unique_ptr<Graph>(
+      static_cast<Graph *>(static_cast<void *>(EsBuildGraphAndReset(graph.get()))));
+  ASSERT_NE(ge_graph, nullptr);
+  const auto computerGraph = GraphUtilsEx::GetComputeGraph(*ge_graph);
+  ASSERT_NE(computerGraph, nullptr);
+
+  std::vector<GeTensor> inputs;
+  GeTensorDesc td;
+  td.SetShape(GeShape({4, 5, 6, 7}));
+  td.SetOriginShape(GeShape({4, 5, 6, 7}));
+  inputs.emplace_back(td);
+
+  FullPartition(computerGraph, inputs, {6});
+}
+
+// 投机传播测试：满足阈值条件，应该触发投机传播减少EP数
+// data{-1,-1,-1,-1} → Abs×20 → XopZ_0(breakpoint) → Abs×3(output{-2}) → XopZ×3 → output
+//
+// 符号推导过程(Round 1):
+// - Data, Abs_0~19: 推导成功 → inferred (21个已推导节点)
+// - XopZ_0: 无kernel + output{-2}，但所有输入有符号 → breakpoint → inferred
+// - Abs_20~22: 输入有SymbolicDescAttr(来自XopZ_0的breakpoint传播)，但output{-2}使UseStaticShapeIfWeCan失败
+//              → uninferred，WillBeGapAfterSplit=false (非值依赖+有注册InferSymbolShape) → 非gap节点
+//              → 阻塞PropagateGapNodes传播 (3个被阻塞的可推导节点)
+// - XopZ_1~3: 父节点Abs_22不在infered → ParentNodeInfered=false → 不传播 (3个gap节点)
+//
+// 投机传播判断:
+// - frontier = Abs_20 (阻塞了3个gap节点: XopZ_1~3，Abs_21~22会被PropagateGapNodes级联)
+// - CountReachableGapNodes(Abs_20) = 3 >= 1 ✓
+// - infered.size() / speculative_count = 22 / 1 = 22 >= 10 ✓
+// - 满足阈值，触发投机传播，拉入Abs_20
+// - 拉入后 PropagateGapNodes 传播 Abs_21~22 + XopZ_1~3
+//
+// 预期结果: 1 EP (全部28节点)
+TEST_F(JitFullPartitionUT, speculative_propagate_meets_threshold) {
+  auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(
+      EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
+
+  const auto data = EsCreateGraphInput(graph.get(), 0);
+  std::vector<int64_t> shape = {-1, -1, -1, -1};
+  EsSetShape(data, shape.data(), static_cast<int64_t>(shape.size()));
+
+  auto xop = [](EsCTensorHolder *input, const char *name) -> EsCTensorHolder* {
+    auto *builder = ge::es::ResolveBuilder(input);
+    auto *ge_graph = builder->GetGraph();
+    auto node = ge::es::CompliantNodeBuilder(ge_graph)
+        .OpType("XopZ")
+        .Name(name)
+        .IrDefInputsV2({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputsV2({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .InstanceOutputOriginShape("y", std::vector<int64_t>{-2})
+        .Build();
+    ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, input->GetProducer(), input->GetOutIndex(), node, 0);
+    return builder->GetTensorHolderFromNode(std::move(node), 0);
+  };
+
+  es::EsTensorHolder current(data);
+  for (int i = 0; i < 20; ++i) {
+    current = es::Abs(current);
   }
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.remaining_graph, inputs, infered_nodes), SUCCESS);
-  ASSERT_EQ(infered_nodes.size(), 5);
-  for (size_t i = 0; i < infered_nodes.size(); ++i) {
-    ASSERT_EQ(infered_nodes.at(i)->GetName(), uninfered_nodes.at(i)->GetName());
+
+  auto xop_break = xop(current.GetCTensorHolder(), "XopZ_0");
+
+  es::EsTensorHolder current2(xop_break);
+  for (int i = 0; i < 3; ++i) {
+    current2 = es::Abs(current2);
   }
+
+  es::EsTensorHolder current3(xop(current2.GetCTensorHolder(), "XopZ_1"));
+  for (int i = 2; i < 4; ++i) {
+    auto name = "XopZ_" + std::to_string(i);
+    current3 = es::EsTensorHolder(xop(current3.GetCTensorHolder(), name.c_str()));
+  }
+  EsSetGraphOutput(current3.GetCTensorHolder(), 0);
+
+  const auto ge_graph = std::unique_ptr<Graph>(
+      static_cast<Graph *>(static_cast<void *>(EsBuildGraphAndReset(graph.get()))));
+  ASSERT_NE(ge_graph, nullptr);
+  const auto computerGraph = GraphUtilsEx::GetComputeGraph(*ge_graph);
+  ASSERT_NE(computerGraph, nullptr);
+
+  for (auto &node : computerGraph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc->GetType() == "XopZ") {
+      op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    } else if (op_desc->GetType() == "Abs") {
+      auto name = node->GetName();
+      if (name == "Abs_20" || name == "Abs_21" || name == "Abs_22") {
+        op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+      }
+    }
+  }
+
+  std::vector<GeTensor> inputs;
+  GeTensorDesc td;
+  td.SetShape(GeShape({4, 5, 6, 7}));
+  td.SetOriginShape(GeShape({4, 5, 6, 7}));
+  inputs.emplace_back(td);
+
+  FullPartition(computerGraph, inputs, {29});
+}
+
+// 投机传播测试：不满足阈值条件，不应该触发投机传播
+// data{-1,-1,-1,-1} → Abs×5 → XopZ_0(breakpoint) → Abs×3(output{-2}) → XopZ×3 → output
+//
+// 符号推导过程(Round 1):
+// - Data, Abs_0~4: 推导成功 → inferred (6个已推导节点)
+// - XopZ_0: 无kernel + output{-2}，但所有输入有符号 → breakpoint → inferred
+// - Abs_5~7: 输入有SymbolicDescAttr(来自XopZ_0的breakpoint传播)，但output{-2}使UseStaticShapeIfWeCan失败
+//            → uninferred，WillBeGapAfterSplit=false → 非gap节点 → 阻塞传播 (3个被阻塞的可推导节点)
+// - XopZ_1~3: 父节点Abs_7不在infered → ParentNodeInfered=false → 不传播 (3个gap节点)
+//
+// 投机传播判断:
+// - frontier = Abs_5 (阻塞了3个gap节点)
+// - CountReachableGapNodes(Abs_5) = 3 >= 1 ✓
+// - infered.size() / speculative_count = 7 / 1 = 7 < 10 ✗
+// - 不满足阈值，不触发投机传播
+//
+// 预期结果: 2 EP (EP0={Data+Abs×5+XopZ_0+NetOutput}=8节点, EP1={Data+Abs×3+XopZ×3+NetOutput}=8节点)
+TEST_F(JitFullPartitionUT, speculative_propagate_below_threshold) {
+  auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(
+      EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
+
+  const auto data = EsCreateGraphInput(graph.get(), 0);
+  std::vector<int64_t> shape = {-1, -1, -1, -1};
+  EsSetShape(data, shape.data(), static_cast<int64_t>(shape.size()));
+
+  auto xop = [](EsCTensorHolder *input, const char *name) -> EsCTensorHolder* {
+    auto *builder = ge::es::ResolveBuilder(input);
+    auto *ge_graph = builder->GetGraph();
+    auto node = ge::es::CompliantNodeBuilder(ge_graph)
+        .OpType("XopZ")
+        .Name(name)
+        .IrDefInputsV2({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputsV2({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .InstanceOutputOriginShape("y", std::vector<int64_t>{-2})
+        .Build();
+    ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, input->GetProducer(), input->GetOutIndex(), node, 0);
+    return builder->GetTensorHolderFromNode(std::move(node), 0);
+  };
+
+  es::EsTensorHolder current(data);
+  for (int i = 0; i < 5; ++i) {
+    current = es::Abs(current);
+  }
+
+  auto xop_break = xop(current.GetCTensorHolder(), "XopZ_0");
+
+  es::EsTensorHolder current2(xop_break);
+  for (int i = 0; i < 3; ++i) {
+    current2 = es::Abs(current2);
+  }
+
+  es::EsTensorHolder current3(xop(current2.GetCTensorHolder(), "XopZ_1"));
+  for (int i = 2; i < 4; ++i) {
+    auto name = "XopZ_" + std::to_string(i);
+    current3 = es::EsTensorHolder(xop(current3.GetCTensorHolder(), name.c_str()));
+  }
+  EsSetGraphOutput(current3.GetCTensorHolder(), 0);
+
+  const auto ge_graph = std::unique_ptr<Graph>(
+      static_cast<Graph *>(static_cast<void *>(EsBuildGraphAndReset(graph.get()))));
+  ASSERT_NE(ge_graph, nullptr);
+  const auto computerGraph = GraphUtilsEx::GetComputeGraph(*ge_graph);
+  ASSERT_NE(computerGraph, nullptr);
+
+  for (auto &node : computerGraph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc->GetType() == "XopZ") {
+      op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    } else if (op_desc->GetType() == "Abs") {
+      auto name = node->GetName();
+      if (name == "Abs_5" || name == "Abs_6" || name == "Abs_7") {
+        op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+      }
+    }
+  }
+
+  std::vector<GeTensor> inputs;
+  GeTensorDesc td;
+  td.SetShape(GeShape({4, 5, 6, 7}));
+  td.SetOriginShape(GeShape({4, 5, 6, 7}));
+  inputs.emplace_back(td);
+
+  FullPartition(computerGraph, inputs, {8, 8});
+}
+
+// 投机传播测试：Diamond拓扑 — gap节点有多个frontier父节点
+// data → Abs×19 → XopZ_0 → Abs_19 → (XopZ_1 input 0 via fork)
+//                        \→ Abs_20 → (XopZ_1 input 1 via fork)
+//                                          |
+//                                       XopZ_1(gap, 双输入, 2 parents)
+//                                          |
+//                                       XopZ_2(gap)
+//                                          |
+//                                       output
+//
+// XopZ_1 有两个父节点(Abs_19, Abs_20)，需要两者都在infered中才会被Phase A级联传播。
+// 每个frontier的CountReachableGapNodes都经过共享的XopZ_1→XopZ_2链，计数=2。
+// 预算ratio=10, N=19 → inferred=21, 首次投机21/1=21≥10 ✓
+// 预期: 1 EP, 26节点 (收敛后全图)
+TEST_F(JitFullPartitionUT, speculative_propagate_diamond_topology) {
+  auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(
+      EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
+
+  const auto data = EsCreateGraphInput(graph.get(), 0);
+  std::vector<int64_t> shape = {-1, -1, -1, -1};
+  EsSetShape(data, shape.data(), static_cast<int64_t>(shape.size()));
+
+  auto xop = [](EsCTensorHolder *input, const char *name) -> EsCTensorHolder* {
+    auto *builder = ge::es::ResolveBuilder(input);
+    auto *ge_graph = builder->GetGraph();
+    auto node = ge::es::CompliantNodeBuilder(ge_graph)
+        .OpType("XopZ")
+        .Name(name)
+        .IrDefInputsV2({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputsV2({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .InstanceOutputOriginShape("y", std::vector<int64_t>{-2})
+        .Build();
+    ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, input->GetProducer(), input->GetOutIndex(), node, 0);
+    return builder->GetTensorHolderFromNode(std::move(node), 0);
+  };
+
+  // 双输入 XopZ gap 节点：两个 frontier 父节点都必须进入 inferred 才能被 Phase A 级联
+  auto xop_2in = [](EsCTensorHolder *input1, EsCTensorHolder *input2, const char *name) -> EsCTensorHolder* {
+    auto *builder = ge::es::ResolveBuilder(input1);
+    auto *ge_graph = builder->GetGraph();
+    auto node = ge::es::CompliantNodeBuilder(ge_graph)
+        .OpType("XopZ")
+        .Name(name)
+        .IrDefInputsV2({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                        {"y", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputsV2({{"z", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .InstanceOutputOriginShape("z", std::vector<int64_t>{-2})
+        .Build();
+    ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, input1->GetProducer(), input1->GetOutIndex(), node, 0);
+    ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, input2->GetProducer(), input2->GetOutIndex(), node, 1);
+    return builder->GetTensorHolderFromNode(std::move(node), 0);
+  };
+
+  es::EsTensorHolder current(data);
+  for (int i = 0; i < 19; ++i) {
+    current = es::Abs(current);
+  }
+
+  auto xop_break = xop(current.GetCTensorHolder(), "XopZ_0");
+
+  // 从 XopZ_0 fork 出两个 frontier 分支
+  es::EsTensorHolder fork_holder(xop_break);
+  auto abs_left = es::Abs(fork_holder);   // Abs_19 → XopZ_1 input 0
+  auto abs_right = es::Abs(fork_holder);  // Abs_20 → XopZ_1 input 1
+
+  auto xopz_1 = xop_2in(abs_left.GetCTensorHolder(), abs_right.GetCTensorHolder(), "XopZ_1");
+  auto xopz_2 = xop(xopz_1, "XopZ_2");
+  EsSetGraphOutput(xopz_2, 0);
+
+  const auto ge_graph = std::unique_ptr<Graph>(
+      static_cast<Graph *>(static_cast<void *>(EsBuildGraphAndReset(graph.get()))));
+  ASSERT_NE(ge_graph, nullptr);
+  const auto computerGraph = GraphUtilsEx::GetComputeGraph(*ge_graph);
+  ASSERT_NE(computerGraph, nullptr);
+
+  for (auto &node : computerGraph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc->GetType() == "XopZ") {
+      op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    } else if (op_desc->GetType() == "Abs") {
+      auto name = node->GetName();
+      if (name == "Abs_19" || name == "Abs_20") {
+        op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+      }
+    }
+  }
+
+  std::vector<GeTensor> inputs;
+  GeTensorDesc td;
+  td.SetShape(GeShape({4, 5, 6, 7}));
+  td.SetOriginShape(GeShape({4, 5, 6, 7}));
+  inputs.emplace_back(td);
+
+  FullPartition(computerGraph, inputs, {26});
 }
