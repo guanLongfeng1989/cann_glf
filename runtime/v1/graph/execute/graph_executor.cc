@@ -17,7 +17,7 @@
 #include "common/profiling/profiling_manager.h"
 #include "common/thread_pool/thread_pool.h"
 #include "common/memory/tensor_trans_utils.h"
-#include "profiling/aprof_pub.h"
+#include "profiling/prof_api.h"
 
 namespace {
 constexpr size_t kMemAlignment = 64U;

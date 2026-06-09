@@ -28,7 +28,7 @@
 #include "common/checker.h"
 #include "ge/ge_allocator.h"
 #include "acl/acl_rt.h"
-#include "profiling/aprof_pub.h"
+#include "profiling/prof_api.h"
 
 namespace ge {
 constexpr int64_t kOverflowSize = 512;
