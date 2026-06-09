@@ -8,17 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef AIR_CXX_SHAPE_UTILS_H
-#define AIR_CXX_SHAPE_UTILS_H
+#ifndef LLM_ENGINE_INC_COMMON_LLM_DATADIST_COMMON_H
+#define LLM_ENGINE_INC_COMMON_LLM_DATADIST_COMMON_H
 
-#include "ge/ge_api_error_codes.h"
+#include "ge/ge_api_types.h"
 
-namespace ge {
-class GeTensorDesc;
-namespace hybrid {
-  struct ShapeUtils{
-    static Status CopyShapeAndTensorSize(const GeTensorDesc &from, GeTensorDesc &to);
-  };
-}
-} // namespace ge
-#endif  // AIR_CXX_SHAPE_UTILS_H
+namespace llm {
+ge::Status TransRetToLlmCodes(const ge::Status &ret);
+}  // namespace llm
+#endif  // LLM_ENGINE_INC_COMMON_LLM_DATADIST_COMMON_H

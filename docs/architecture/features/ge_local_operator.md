@@ -207,7 +207,7 @@ PhonyConcat/PhonySplit 的设计体现了"编译期规划、运行期零开销"�
 | `compiler/engines/local_engine/ops_kernel_store/ge_local_ops_kernel_builder.h/.cc` | 算子构建器，计算运行参数和生成任务 |
 | `compiler/engines/local_engine/ops_kernel_store/ge_local_ops_kernel_calc_op_param.h/.cc` | PhonyConcat/Split 偏移量计算和 ReuseInput 标记 |
 | `compiler/engines/local_engine/ops_kernel_store/op/op_factory.h/.cc` | 算子工厂，注册式创建算子实例 |
-| `compiler/engines/local_engine/ops_kernel_store/op/op.h/.cc` | 算子基类 |
+| `compiler/engines/local_engine/ops_kernel_store/op/ge_local_op.h/.cc` | 算子基类 |
 | `compiler/engines/local_engine/ops_kernel_store/op/no_op.h/.cc` | NoOp 空操作算子，注册所有 NoOp 类算子 |
 | `compiler/engines/local_engine/ops_kernel_store/op/ge_deleted_op.h/.cc` | 应删除算子，注册所有应在优化阶段被消除的算子 |
 | `compiler/engines/local_engine/common/constant/constant.h` | 引擎名和算子库名常量定义 |
