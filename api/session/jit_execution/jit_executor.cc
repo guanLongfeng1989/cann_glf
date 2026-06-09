@@ -259,6 +259,7 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
   while (ep != nullptr) {
     PrepareOutputs(*ep, *outputs, ge_tensors);
     GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream_, *inputs, *outputs, ep));
+    JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
       JIT_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((*outputs)[i], ge_tensors[i]), task);
     }
@@ -269,7 +270,6 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
       GE_ASSERT_SUCCESS(CopyHostInputToDeviceAfterSlice(inputs, input_mem_block, device_allocator_));
     }
   }
-  JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
   GE_CHECK_NOTNULL(task.callback);
   std::vector<gert::Tensor> host_tensors;
   GE_ASSERT_SUCCESS(TensorTransUtils::TransGertTensorsToHost(*outputs, host_tensors));
@@ -316,6 +316,7 @@ Status JitExecutor::Execute(UserGraphExecution &&task) {
     outputs = (ep->IsLast()) ? task.rt_outputs : outputs;
     const bool need_malloc_outputs_local = (!has_allocator && !ep->IsLast());
     GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream, *inputs, *outputs, ep, need_malloc_outputs_local));
+    GE_ASSERT_RT_OK(aclrtSynchronizeStream(stream));
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
       GE_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((*outputs)[i], ge_tensors[i]));
     }
@@ -332,6 +333,7 @@ Status JitExecutor::ExecuteFirstPoint(UserGraphExecution &task, rtStream_t const
                                       ExecutionPoint *&ep, bool need_malloc_output) {
   auto external_inputs = task.external_rt_inputs;
   GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream, *external_inputs, outputs, ep, need_malloc_output));
+  GE_ASSERT_RT_OK(aclrtSynchronizeStream(stream));
   for (size_t i = 0U; i < ge_tensors.size(); ++i) {
     GE_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((outputs)[i], ge_tensors[i]));
   }
