@@ -308,7 +308,7 @@ class H2CC(object):
         (line, match) = pattern_func.subn(r'\2\n', line)
         logging.info("line[%s]", line)
         # deal with case of 'return type' and 'func_name' are not in the same line, like: 'int \n abc(int a, int b)'
-        if re.search(r'^\s*(inline)?\s*[a-zA-Z0-9_]+\s*$', self.input_content[start_i - 1]):
+        if re.search(r'^\s*(inline\s+)?((' + '|'.join(GE_ATTR.split()) + r')\s+)?(const\s+)?[a-zA-Z0-9_]+\s*$', self.input_content[start_i - 1]):
             line = self.input_content[start_i - 1] + line
         line = line.lstrip()
         if not match:
