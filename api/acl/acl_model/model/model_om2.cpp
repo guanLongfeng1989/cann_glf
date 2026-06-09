@@ -776,37 +776,41 @@ aclError aclmdlGetDescImplOm2(aclmdlDesc* modelDesc, uint32_t modelId) {
     // Fill aclmdlDesc using common helper
     ACL_REQUIRES_OK(FillModelDescFromTensorDescs(modelDesc, *inputDesc, *outputDesc, *inputDescV2, *outputDescV2));
 
-    // Populate dynamic bucketing metadata (for backward compatibility, failures are warnings)
+    // Populate dynamic bucketing metadata
     {
         std::vector<std::vector<int64_t>> batchInfo;
         int32_t dynamicType = 0;
         ge::Status dynRet = executor->GetDynamicBatchInfo(batchInfo, dynamicType);
         if (dynRet != ge::SUCCESS) {
-            ACL_LOG_WARN("[OM2] GetDynamicBatchInfo failed, ret=%u, modelId=%u", dynRet, modelId);
-        } else {
-            std::vector<std::string> userDesignateShapeOrder;
-            dynRet = executor->GetUserDesignateShapeOrder(userDesignateShapeOrder);
-            if (dynRet != ge::SUCCESS) {
-                ACL_LOG_WARN("[OM2] GetUserDesignateShapeOrder failed, ret=%u, modelId=%u", dynRet, modelId);
-            } else {
-                modelDesc->dataNameOrder = userDesignateShapeOrder;
-            }
+            ACL_LOG_CALL_ERROR("[Get][DynamicBatchInfo] failed, ge result[%u], modelId[%u]", dynRet, modelId);
+            return ACL_GET_ERRCODE_GE(static_cast<int32_t>(dynRet));
+        }
 
-            const aclError aclRet = acl::GetDynamicTensorInfoHelp(modelDesc, dynamicType, batchInfo);
-            if (aclRet != ACL_SUCCESS) {
-                ACL_LOG_WARN("[OM2] GetDynamicTensorInfoHelp failed, ret=%d, modelId=%u", aclRet, modelId);
-            }
+        std::vector<std::string> userDesignateShapeOrder;
+        dynRet = executor->GetUserDesignateShapeOrder(userDesignateShapeOrder);
+        if (dynRet != ge::SUCCESS) {
+            ACL_LOG_CALL_ERROR("[Get][UserDesignateShapeOrder] failed, ge result[%u], modelId[%u]", dynRet, modelId);
+            return ACL_GET_ERRCODE_GE(static_cast<int32_t>(dynRet));
+        }
+        modelDesc->dataNameOrder = userDesignateShapeOrder;
+
+        const aclError aclRet = acl::GetDynamicTensorInfoHelp(modelDesc, dynamicType, batchInfo);
+        if (aclRet != ACL_SUCCESS) {
+            ACL_LOG_CALL_ERROR("[Get][DynamicTensorInfoHelp] failed, ret=%d, modelId[%u]", aclRet, modelId);
+            return aclRet;
         }
 
         std::vector<std::string> geDynamicOutputShape;
         dynRet = executor->GetModelAttrs(geDynamicOutputShape);
         if (dynRet != ge::SUCCESS) {
-            ACL_LOG_WARN("[OM2] GetModelAttrs failed, ret=%u, modelId=%u", dynRet, modelId);
-        } else {
-            const aclError aclRet = acl::GetModelOutputShapeInfoHelp(modelDesc, geDynamicOutputShape);
-            if (aclRet != ACL_SUCCESS) {
-                ACL_LOG_WARN("[OM2] GetModelOutputShapeInfoHelp failed, ret=%d, modelId=%u", aclRet, modelId);
-            }
+            ACL_LOG_CALL_ERROR("[Get][ModelAttrs] failed, ge result[%u], modelId[%u]", dynRet, modelId);
+            return ACL_GET_ERRCODE_GE(static_cast<int32_t>(dynRet));
+        }
+
+        const aclError aclRet2 = acl::GetModelOutputShapeInfoHelp(modelDesc, geDynamicOutputShape);
+        if (aclRet2 != ACL_SUCCESS) {
+            ACL_LOG_CALL_ERROR("[Get][ModelOutputShapeInfoHelp] failed, ret=%d, modelId[%u]", aclRet2, modelId);
+            return aclRet2;
         }
     }
 
@@ -1354,7 +1358,7 @@ aclError aclmdlSetDynamicBatchSizeImplOm2(uint32_t modelId, aclmdlDataset* datas
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Set][DynamicSize] set dynamic batch size failed, ge result[%u], modelId[%u]",
                            ret, modelId);
-        return ACL_ERROR_GE_DYNAMIC_BATCH_SIZE_INVALID;
+        return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
     }
 
     // Auto-detect element size: OM1 compares buffer size to detect uint32_t vs uint64_t
