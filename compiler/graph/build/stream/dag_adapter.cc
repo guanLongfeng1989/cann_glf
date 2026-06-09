@@ -263,6 +263,10 @@ Status DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
   }
   resource.vector_core_num = value;
 
+  GELOGI("DeviceResourceInfo: device_id=%d, aicpu=%ld, aicore=%ld, cube=%ld, vector=%ld",
+         device_id, resource.aicpu_core_num, resource.aicore_core_num,
+         resource.cube_core_num, resource.vector_core_num);
+
   dag.SetDeviceResource(resource);
   return SUCCESS;
 }
