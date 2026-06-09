@@ -26,7 +26,7 @@
 #include "graph/utils/node_adapter.h"
 #include "register/custom_pass_context_impl.h"
 
-extern std::string g_acl_stub_mock;
+#include "depends/ascendcl/src/ascendcl_stub.h"
 
 namespace ge {
 
