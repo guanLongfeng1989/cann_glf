@@ -12,7 +12,7 @@
 #include <regex>
 #include <sys/types.h>
 #include <netinet/in.h>
-#include "common/ge_common/debug/log.h"
+#include "common/ge_common/debug/ge_common_log.h"
 #include "base/err_msg.h"
 
 namespace ge {
