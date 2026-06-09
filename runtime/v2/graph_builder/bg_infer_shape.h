@@ -27,7 +27,7 @@ std::vector<ValueHolderPtr> InferStorageShape(const ge::NodePtr &node, const std
 std::vector<ValueHolderPtr> InferCustomOpShape(const ge::NodePtr &node,
                                                 const std::vector<ValueHolderPtr> &input_shapes,
                                                 LoweringGlobalData &global_data);
-ge::ShapeInferOp *FindShapeInferOpForLowering(const ge::AscendString &op_type,
+ge::ShapeInferOp *FindShapeInferOpInCustomOpRegistry(const ge::AscendString &op_type,
                                               const LoweringGlobalData &global_data);
 std::vector<ValueHolderPtr> InferUbGraphShape(const ge::ComputeGraphPtr &compute_graph,
                                               const std::vector<ValueHolderPtr> &input_shapes,

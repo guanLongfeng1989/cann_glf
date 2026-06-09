@@ -36,7 +36,7 @@
 
 namespace gert {
 namespace bg {
-ge::ShapeInferOp *FindShapeInferOpForLowering(const ge::AscendString &op_type,
+ge::ShapeInferOp *FindShapeInferOpInCustomOpRegistry(const ge::AscendString &op_type,
                                               const LoweringGlobalData &global_data) {
   ge::BaseCustomOp *custom_op = nullptr;
   const auto &custom_op_registry = global_data.GetCustomOpRegistry();
@@ -278,7 +278,7 @@ std::vector<ValueHolderPtr> InferCustomOpShape(const ge::NodePtr &node,
   }
   const auto op_desc = node->GetOpDesc();
   GE_ASSERT_NOTNULL(op_desc);
-  if (FindShapeInferOpForLowering(node->GetTypePtr(), global_data) != nullptr) {
+  if (FindShapeInferOpInCustomOpRegistry(node->GetTypePtr(), global_data) != nullptr) {
     return BuildCustomOpInferShapeGraph(node, input_shapes, global_data);
   }
   const std::string infer_rule = ge::InferenceRule::GetInferenceRule(op_desc);

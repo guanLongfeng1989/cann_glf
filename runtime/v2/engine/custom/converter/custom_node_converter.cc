@@ -27,7 +27,7 @@ bool NeedCustomOpInferShape(const ge::NodePtr &node, const LoweringGlobalData &g
   GE_ASSERT_NOTNULL(node);
   const auto op_desc = node->GetOpDesc();
   GE_ASSERT_NOTNULL(op_desc);
-  if (bg::FindShapeInferOpForLowering(node->GetTypePtr(), global_data) != nullptr) {
+  if (bg::FindShapeInferOpInCustomOpRegistry(node->GetTypePtr(), global_data) != nullptr) {
     return true;
   }
   const std::string infer_rule = ge::InferenceRule::GetInferenceRule(op_desc);
