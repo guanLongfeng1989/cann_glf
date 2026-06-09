@@ -142,7 +142,8 @@ Status GeApiWrapper_Session_AddGraph(Session *session, uint32_t graph_id, Graph 
   return session->AddGraph(graph_id, *graph);
 }
 
-Status GeApiWrapper_Session_AddGraphWithOptions(Session *session, uint32_t graph_id, Graph *graph, char **keys, char **values, int size) {
+Status GeApiWrapper_Session_AddGraphWithOptions(Session *session, uint32_t graph_id, Graph *graph, char **keys,
+                                                char **values, int size) {
   GE_ASSERT_NOTNULL(session);
   GE_ASSERT_NOTNULL(graph);
   GE_ASSERT_NOTNULL(keys);

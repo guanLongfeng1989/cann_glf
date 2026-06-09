@@ -485,7 +485,8 @@ GeApi.ge_finalize()
 └── _bridge.py       # Bridge 运行时辅助（Pass 实例管理，供 C++ bridge .so 回调）
 ```
 注：下划线开头的为 Python 风格下的对内模块
-注：`PassContext`、`MatchResult`、`Pattern`、`PatternMatcherConfig` 等对象由 `_ge_pass_native.so` 提供 native-backed 实现，`base.py` / `pattern.py` 负责对外导出与少量 Python 辅助封装。
+注：`PassContext`、`MatchResult`、`Pattern`、`PatternMatcherConfig` 等对象由 `_ge_pass_native.so` 提供
+native-backed 实现，`base.py` / `pattern.py` 负责对外导出与少量 Python 辅助封装。
 
 #### 运行时 native artifact 选择
 
@@ -497,11 +498,20 @@ ge/passes/python_pass_artifacts/<python_tag>-<platform>/_ge_pass_native.so
 ge/passes/python_pass_artifacts/<python_tag>-<platform>/libge_python_pass_bridge.so
 ```
 
-主 wheel 保持一份纯 Python 接口，不再内置当前 Python 的默认 native artifact set。native 子 wheel 按 `cp39` 到 `cp314` 的 Python minor 版本矩阵分别承载预制 artifact set，并额外提供 `ge/passes/_ge_pass_native.so` 兼容副本，用于默认 bridge 路径下的 `import ge.passes._ge_pass_native`。native 子 wheel 通过标准 `bdist_wheel` 生成。仓内提供矩阵 builder 入口用于自动嗅探 PATH 中可用的 Python minor 版本并分别构建；如果某个 Python 可执行文件存在但开发头文件或 libpython 不完整，builder 会跳过该版本并继续构建其他可用版本。
-run 包可携带多个 `ge_py_pass_bridge` native 子 wheel，但安装脚本只应安装与当前执行安装脚本的 Python 解释器兼容的一个子 wheel；推荐使用 `pip install --no-index --find-links <ge-compiler/lib64> <ge_py wheel> ge-py-pass-bridge`，由 pip 按 wheel tag 自动选择。运行时选择顺序为：
+主 wheel 保持一份纯 Python 接口，不再内置当前 Python 的默认 native artifact set。native 子 wheel 按
+`cp39` 到 `cp314` 的 Python minor 版本矩阵分别承载预制 artifact set，并额外提供
+`ge/passes/_ge_pass_native.so` 兼容副本，用于默认 bridge 路径下的 `import ge.passes._ge_pass_native`。
+native 子 wheel 通过标准 `bdist_wheel` 生成。仓内提供矩阵 builder 入口用于自动嗅探 PATH 中可用的
+Python minor 版本并分别构建；如果某个 Python 可执行文件存在但开发头文件或 libpython 不完整，
+builder 会跳过该版本并继续构建其他可用版本。
+run 包可携带多个 `ge_py_pass_bridge` native 子 wheel，但安装脚本只应安装与当前执行安装脚本的
+Python 解释器兼容的一个子 wheel；推荐使用
+`pip install --no-index --find-links <ge-compiler/lib64> <ge_py wheel> ge-py-pass-bridge`，
+由 pip 按 wheel tag 自动选择。运行时选择顺序为：
 
 1. 与当前进程 Python tag、平台 tag、bridge ABI 匹配的预制 artifact。
-2. runtime fallback codegen 新生成到 `ge/passes/python_pass_artifacts/<python_tag>-<platform>/`，且与当前进程 Python tag、平台 tag、bridge ABI 匹配的 artifact。
+2. runtime fallback codegen 新生成到 `ge/passes/python_pass_artifacts/<python_tag>-<platform>/`，
+   且与当前进程 Python tag、平台 tag、bridge ABI 匹配的 artifact。
 3. 同目录或系统搜索路径中的 legacy bridge。
 
 #### 类详细说明
@@ -609,7 +619,9 @@ run 包可携带多个 `ge_py_pass_bridge` native 子 wheel，但安装脚本只
 - `matcher_config` - `PatternMatcherConfig`，用于控制常量值匹配、IR 属性匹配等 matcher 选项
 
 **设计约束**:
-- **不支持用户自定义 `run()` 方法**：`PatternFusionPass` 复用 C++ 的 `Run()` 实现来执行标准的 pattern-match-replacement 流程。Python 侧只需实现 `patterns()`、`meet_requirements()` 和 `replacement()` 三个 hook 即可。
+- **不支持用户自定义 `run()` 方法**：`PatternFusionPass` 复用 C++ 的 `Run()` 实现来执行标准的
+  pattern-match-replacement 流程。Python 侧只需实现 `patterns()`、`meet_requirements()` 和
+  `replacement()` 三个 hook 即可。
 - **若子类覆写 `run()` 会在类定义阶段直接抛出 `TypeError`**：避免用户误以为 `run()` 会在 `PatternFusionPass` 路径中被调用。
 - **不支持在 `replacement()` 中返回 `None` 表示跳过**：若希望放弃当前匹配，需在 `meet_requirements()` 中返回 `False`。
 - **需要完全自定义 `run()` 逻辑的场景**：请直接使用 `FusionBasePass` 基类。
@@ -632,7 +644,8 @@ run 包可携带多个 `ge_py_pass_bridge` native 子 wheel，但安装脚本只
 - `replacement(node)` - 将节点分解为多个子节点，必须返回 `Graph`
 
 **设计约束**:
-- **不支持用户自定义 `run()` 方法**：`DecomposePass` 复用 C++ 的 `Run()` 实现来执行标准的 node-filter-replacement 流程。Python 侧只需实现 `meet_requirements()` 和 `replacement()` 两个 hook 即可。
+- **不支持用户自定义 `run()` 方法**：`DecomposePass` 复用 C++ 的 `Run()` 实现来执行标准的
+  node-filter-replacement 流程。Python 侧只需实现 `meet_requirements()` 和 `replacement()` 两个 hook 即可。
 - **若子类覆写 `run()` 会在类定义阶段直接抛出 `TypeError`**：避免用户误以为 `run()` 会在 `DecomposePass` 路径中被调用。
 - **不支持在 `replacement()` 中返回 `None` 表示跳过**：若希望放弃当前节点，需在 `meet_requirements()` 中返回 `False`。
 - **`op_types` 由 `register_decompose_pass(..., op_types=[...])` 声明并固化到 descriptor**：Python 基类不再自行维护另一套构造参数。

@@ -16,7 +16,9 @@ from ge.error import GeError
 
 ## 功能说明
 
-Session 类用于管理图的编译和执行会话。支持同步执行（run_graph）和异步执行（run_graph_with_stream_async）。异步执行场景下，可通过 register_external_allocator 注册自定义内存分配器。不支持拷贝和深拷贝。
+Session 类用于管理图的编译和执行会话。支持同步执行（run_graph）和异步执行
+（run_graph_with_stream_async）。异步执行场景下，可通过 register_external_allocator 注册自定义内存分配器。
+不支持拷贝和深拷贝。
 
 ## 类定义
 
@@ -130,7 +132,8 @@ def run_graph(self, graph_id: int, inputs: List[Tensor]) -> List[Tensor]
 def run_graph_with_stream_async(self, graph_id: int, stream: int, inputs: List[Tensor]) -> List[Tensor]
 ```
 
-**功能说明**：在指定 stream 上异步执行图，传入输入张量列表，返回输出张量列表。输出张量的内存分配优先使用通过 register_external_allocator 注册的外部分配器；若未注册外部分配器，GE 将自动使用内置分配器。
+**功能说明**：在指定 stream 上异步执行图，传入输入张量列表，返回输出张量列表。输出张量的内存分配优先使用
+通过 register_external_allocator 注册的外部分配器；若未注册外部分配器，GE 将自动使用内置分配器。
 
 **参数说明**：
 

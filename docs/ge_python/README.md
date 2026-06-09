@@ -49,7 +49,8 @@ GE-PY 模块包含以下核心组件：
 ### API 参考
 
 - **[API 参考文档](api/)** - 各模块的接口参考文档
-  - [Graph](api/Graph.md)、[Node](api/Node.md)、[Tensor](api/Tensor.md)、[TensorDesc](api/TensorDesc.md)、[Shape](api/Shape.md)、[DataType](api/DataType.md)
+  - [Graph](api/Graph.md)、[Node](api/Node.md)、[Tensor](api/Tensor.md)、[TensorDesc](api/TensorDesc.md)、
+    [Shape](api/Shape.md)、[DataType](api/DataType.md)
   - [Session](api/Session.md)、[Allocator](api/Allocator.md)、[GeApi](api/GeApi.md)、[Error](api/Error.md)
   - [GraphBuilder](api/GraphBuilder.md)、[TensorHolder](api/TensorHolder.md)
   - [OfflineCompile](api/OfflineCompile.md)、[GeUtils](api/GeUtils.md)
@@ -90,7 +91,8 @@ GE-PY 模块包含以下核心组件：
 
 ## 开发路线图
 
-我们在2025年首次推出了`ge-python`的模块，目标是提供 Python 语言的构图、编译图、执行图的能力， 2026Q1 我们主要工作是重点完成 es api 集成，让用户安装好 ops 包后使用 Python 的 es api 构图能力：
+我们在2025年首次推出了`ge-python`的模块，目标是提供 Python 语言的构图、编译图、执行图的能力。
+2026Q1 我们主要工作是重点完成 es api 集成，让用户安装好 ops 包后使用 Python 的 es api 构图能力：
 
 ---
 
