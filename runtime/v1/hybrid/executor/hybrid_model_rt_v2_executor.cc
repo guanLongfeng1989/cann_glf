@@ -22,7 +22,7 @@
 #include "common/checker.h"
 #include "graph/ge_context.h"
 #include "graph/manager/mem_manager.h"
-#include "graph/manager/host_mem_allocator.h"
+#include "graph/manager/v1_host_mem_allocator.h"
 #include "graph/manager/host_mem_manager.h"
 #include "graph/utils/type_utils.h"
 #include "graph/utils/tensor_utils_ex.h"
