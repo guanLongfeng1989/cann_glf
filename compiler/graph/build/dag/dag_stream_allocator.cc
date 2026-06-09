@@ -326,13 +326,15 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
   } else {
     merge_ratio = std::atof(merge_rollback_threshold);
   }
-  MINIDAG_LOG_INFO("minidag merge rollback threshold is %lf", merge_ratio);
+  MINIDAG_LOG_INFO("minidag merge rollback threshold is %lf, route.size %d, logical_to_physical.size%d", 
+                  merge_ratio, static_cast<int32_t>(routes.size()), static_cast<int32_t>(logical_to_physical.size()));
   // 统计合并后最长流中算子数量，若该流算子数占总算子数比例超出阈值，则不分流
   std::map<int32_t, int32_t> stream_node_nums;
-  for (auto stream_id : logical_to_physical) {
-    int32_t stream_node_num = static_cast<int32_t>(routes[stream_id].size());
+  for (int32_t i = 0; i < static_cast<int32_t>(logical_to_physical.size()); i++) {
+    int32_t stream_id = logical_to_physical[i];
+    int32_t tmp_node_num = static_cast<int32_t>(routes[i].size());
     if (stream_node_nums.count(stream_id) > 0) {
-      stream_node_nums[stream_id] += stream_node_num;
+      stream_node_nums[stream_id] += tmp_node_num;
     } else {
       stream_node_nums[stream_id] = 0;
     }
