@@ -10,7 +10,7 @@
 
 #include "heavy_format_selector.h"
 #include <sstream>
-#include "common/math_util.h"
+#include "common/nn_engine_math_util.h"
 
 namespace fe {
 namespace {
