@@ -293,7 +293,7 @@ REGISTER_NODE_CONVERTER_PLACEMENT(ge::kEngineNameHostCpu.c_str(), kOnHost, Lower
 | `GetCompositeEngineName()` | 查找子图是否全部属于同一组合引擎 |
 | `IsStreamAssignSkip()` | 根据引擎配置决定是否跳过流分配 |
 
-**OpsKernelManager**（`compiler/engines/manager/opskernel_manager/ops_kernel_manager.h`）连接引擎和算子内核库：
+**OpsKernelManager**（`compiler/engines/manager/opskernel_manager/dnn_ops_kernel_manager.h`）连接引擎和算子内核库：
 
 | 核心方法 | 职责 |
 |---------|------|

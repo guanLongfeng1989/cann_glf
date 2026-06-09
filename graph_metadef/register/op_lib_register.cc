@@ -13,7 +13,7 @@
 
 #include "mmpa/mmpa_api.h"
 #include "framework/common/debug/ge_log.h"
-#include "common/ge_common/string_util.h"
+#include "common/ge_common/ge_string_util.h"
 #include "common/checker.h"
 #include "graph_metadef/common/plugin/plugin_manager.h"
 #include "graph_metadef/graph/utils/file_utils.h"

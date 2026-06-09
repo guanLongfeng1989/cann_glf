@@ -13,7 +13,7 @@
 #include "register/register_utils.h"
 #include "graph_metadef/register/graph_register.h"
 #include "framework/common/debug/ge_log.h"
-#include "common/ge_common/string_util.h"
+#include "common/ge_common/ge_string_util.h"
 #include "graph_metadef/graph/debug/ge_util.h"
 #include "graph/ge_tensor.h"
 #include "graph/utils/op_desc_utils.h"
