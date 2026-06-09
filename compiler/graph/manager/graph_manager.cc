@@ -80,7 +80,7 @@
 #include "graph/passes/variable_optimize/ref_identity_delete_op_pass.h"
 #include "graph/passes/standard_optimize/remove_same_const_pass.h"
 #include "graph/passes/shape_optimize/reshape_recovery_pass.h"
-#include "engines/manager/opskernel_manager/ops_kernel_manager.h"
+#include "engines/manager/opskernel_manager/dnn_ops_kernel_manager.h"
 #include "graph/passes/shape_optimize/reshape_remove_pass.h"
 #include "graph/passes/standard_optimize/same_transdata_breadth_fusion_pass.h"
 #include "graph/passes/memory_conflict/subgraph_pass.h"

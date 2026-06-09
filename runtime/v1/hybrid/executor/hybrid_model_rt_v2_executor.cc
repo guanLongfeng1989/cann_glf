@@ -23,7 +23,7 @@
 #include "graph/ge_context.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/manager/mem_manager.h"
-#include "graph/manager/host_mem_allocator.h"
+#include "graph/manager/v1_host_mem_allocator.h"
 #include "graph/manager/host_mem_manager.h"
 #include "graph/utils/op_type_utils.h"
 #include "graph/utils/type_utils.h"

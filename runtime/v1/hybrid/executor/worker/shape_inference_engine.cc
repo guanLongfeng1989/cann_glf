@@ -18,7 +18,7 @@
 #include "common/profiling/profiling_manager.h"
 #include "common/profiling_definitions.h"
 #include "hybrid/node_executor/node_executor.h"
-#include "hybrid/model/infer/shape_utils.h"
+#include "hybrid/model/infer/hybrid_shape_utils.h"
 
 namespace ge {
 namespace {
