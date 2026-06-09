@@ -18,6 +18,7 @@ import gzip
 import json
 import shlex
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -285,22 +286,30 @@ def _rewrite_link_args(link_args: Sequence[str], cwd: Path, cann_root: Path) -> 
     return rewritten
 
 
-def _load_target_config(build_dir: Path, relative_dir: str, target_name: str,
-                        output_name: str, local_include_dir: str, cann_root: Path) -> dict:
-    target_dir = build_dir / relative_dir / "CMakeFiles" / f"{target_name}.dir"
+@dataclass(frozen=True)
+class _FallbackTargetSpec:
+    relative_dir: str
+    target_name: str
+    output_name: str
+    local_include_dir: str
+
+
+def _load_target_config(build_dir: Path, cann_root: Path, spec: _FallbackTargetSpec) -> dict:
+    target_dir = build_dir / spec.relative_dir / "CMakeFiles" / f"{spec.target_name}.dir"
     flags_make = target_dir / "flags.make"
     link_txt = target_dir / "link.txt"
     if not flags_make.is_file() or not link_txt.is_file():
-        raise RuntimeError(f"Cannot find generated build metadata for target {target_name} under {target_dir}")
+        raise RuntimeError(
+            f"Cannot find generated build metadata for target {spec.target_name} under {target_dir}")
 
     cxx_defines = _read_make_variable(flags_make, "CXX_DEFINES")
-    cxx_includes = ["-I", f"@FALLBACK_ROOT@/{local_include_dir}"] + \
+    cxx_includes = ["-I", f"@FALLBACK_ROOT@/{spec.local_include_dir}"] + \
         _rewrite_include_args(_read_make_variable(flags_make, "CXX_INCLUDES"), cann_root)
     cxx_flags = _read_make_variable(flags_make, "CXX_FLAGS")
     link_args = _rewrite_link_args(shlex.split(link_txt.read_text(encoding="utf-8")),
-                                   build_dir / relative_dir, cann_root)
+                                   build_dir / spec.relative_dir, cann_root)
     return {
-        "output": output_name,
+        "output": spec.output_name,
         "cxx_defines": cxx_defines,
         "cxx_includes": cxx_includes,
         "cxx_flags": cxx_flags,
@@ -314,11 +323,14 @@ def _build_config(args: argparse.Namespace) -> dict:
     return {
         "bridge_abi": args.bridge_abi,
         "targets": {
-            "bridge": _load_target_config(build_dir, "compiler", "ge_python_pass_bridge",
-                                          "libge_python_pass_bridge.so", "include/bridge",
-                                          cann_root),
-            "native": _load_target_config(build_dir, "api/python/ge/ge/passes", "_ge_pass_native",
-                                          "_ge_pass_native.so", "include/native", cann_root),
+            "bridge": _load_target_config(
+                build_dir, cann_root,
+                _FallbackTargetSpec("compiler", "ge_python_pass_bridge",
+                                    "libge_python_pass_bridge.so", "include/bridge")),
+            "native": _load_target_config(
+                build_dir, cann_root,
+                _FallbackTargetSpec("api/python/ge/ge/passes", "_ge_pass_native",
+                                    "_ge_pass_native.so", "include/native")),
         },
     }
 
