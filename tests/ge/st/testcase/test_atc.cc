@@ -32,8 +32,11 @@
 #include <vector>
 
 DECLARE_bool(help);
+DECLARE_bool(raw_ge_options_ignore_unsupported);
 DECLARE_int32(virtual_type);
 DECLARE_string(model);
+DECLARE_string(save_original_model);
+DECLARE_string(static_model_ops_lower_limit);
 
 namespace ge {
 class AtcCommonSTest : public AtcTest {
@@ -101,6 +104,10 @@ class AtcCommonSTest : public AtcTest {
       argv.push_back(const_cast<char *>(arg.c_str()));
     }
     return main_impl(static_cast<int32_t>(argv.size()), argv.data());
+  }
+
+  void ResetAtcFlagsForTest() {
+    AtcTest::TearDown();
   }
 
   std::string test_case_name;
@@ -2611,6 +2618,31 @@ TEST_F(AtcCommonSTest, GeFlags_param_raw_ge_options_ignore_unsupported_ok) {
   int32_t ret = ge::flgs::ParseCommandLine(sizeof(argv) / sizeof(argv[0]), argv);
   EXPECT_EQ(ret, 0);
   EXPECT_EQ(ge::flgs::GetUserOptions()["raw_ge_options_ignore_unsupported"], "true");
+}
+
+TEST_F(AtcCommonSTest, GeFlags_teardown_resets_raw_ge_options_flag_state) {
+  char *argv[] = {"atc",
+                  "--raw_ge_options=/tmp/options.json",
+                  "--raw_ge_options_ignore_unsupported=true"};
+  int32_t ret = ge::flgs::ParseCommandLine(sizeof(argv) / sizeof(argv[0]), argv);
+  EXPECT_EQ(ret, 0);
+  EXPECT_TRUE(FLAGS_raw_ge_options_ignore_unsupported);
+
+  EXPECT_EQ(ge::flgs::SetFlagValue("save_original_model", "yes"), ge::flgs::GF_SUCCESS);
+  EXPECT_EQ(ge::flgs::SetFlagValue("static_model_ops_lower_limit", "-2"), ge::flgs::GF_SUCCESS);
+  EXPECT_EQ(FLAGS_save_original_model, "yes");
+  EXPECT_EQ(FLAGS_static_model_ops_lower_limit, "-2");
+
+  ResetAtcFlagsForTest();
+
+  EXPECT_FALSE(FLAGS_raw_ge_options_ignore_unsupported);
+  EXPECT_TRUE(FLAGS_save_original_model.empty());
+  EXPECT_TRUE(FLAGS_static_model_ops_lower_limit.empty());
+  EXPECT_TRUE(FLAGS_raw_ge_options.empty());
+  EXPECT_EQ(ge::flgs::GetUserOptions().count("raw_ge_options_ignore_unsupported"), 0U);
+  EXPECT_EQ(ge::flgs::GetUserOptions().count("raw_ge_options"), 0U);
+  EXPECT_EQ(ge::flgs::GetUserOptions().count("save_original_model"), 0U);
+  EXPECT_EQ(ge::flgs::GetUserOptions().count("static_model_ops_lower_limit"), 0U);
 }
 
 TEST_F(AtcCommonSTest, GeFlags_raw_ge_options_unsupported_failed) {
