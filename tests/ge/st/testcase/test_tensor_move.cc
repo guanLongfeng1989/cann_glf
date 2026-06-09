@@ -44,24 +44,27 @@ using namespace ge;
 
 namespace {
 REG_OP(Cast)
-.INPUT(x, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64,
-                      DT_UINT64, DT_INT16, DT_UINT16, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128,
-                      DT_QINT8, DT_QUINT8, DT_QINT16, DT_QUINT16, DT_QINT32})) /* input tensor */
-.OUTPUT(y, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64,
-                       DT_UINT64, DT_INT16, DT_UINT16, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128,
-                       DT_QINT8, DT_QUINT8, DT_QINT16, DT_QUINT16, DT_QINT32})) /* output tensor */
-.ATTR(dst_type, Int, 0)
-.ATTR(truncate, Bool, false)
-.OP_END_FACTORY_REG(Cast)
+    .INPUT(x, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64, DT_UINT64,
+                          DT_INT16, DT_UINT16, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QUINT8, DT_QINT16,
+                          DT_QUINT16, DT_QINT32})) /* input tensor */
+    .OUTPUT(y, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64, DT_UINT64,
+                           DT_INT16, DT_UINT16, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QUINT8, DT_QINT16,
+                           DT_QUINT16, DT_QINT32})) /* output tensor */
+    .ATTR(dst_type, Int, 0)
+    .ATTR(truncate, Bool, false)
+    .OP_END_FACTORY_REG(Cast)
 
-REG_OP(TensorMove)
+        REG_OP(TensorMove)
     .INPUT(x, TensorType({DT_DOUBLE, DT_FLOAT16, DT_FLOAT, DT_INT32, DT_UINT32, DT_INT16, DT_UINT16, DT_INT8, DT_UINT8,
-                          DT_UINT64, DT_INT64, DT_BOOL, DT_BF16, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_COMPLEX32, DT_COMPLEX64}))
+                          DT_UINT64, DT_INT64, DT_BOOL, DT_BF16, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN,
+                          DT_COMPLEX32, DT_COMPLEX64}))
     .OUTPUT(y, TensorType({DT_DOUBLE, DT_FLOAT16, DT_FLOAT, DT_INT32, DT_UINT32, DT_INT16, DT_UINT16, DT_INT8, DT_UINT8,
-                           DT_UINT64, DT_INT64, DT_BOOL, DT_BF16, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_COMPLEX32, DT_COMPLEX64}))
+                           DT_UINT64, DT_INT64, DT_BOOL, DT_BF16, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN,
+                           DT_COMPLEX32, DT_COMPLEX64}))
     .OP_END_FACTORY_REG(TensorMove)
 
-bool SetTransDataTensorDesc(const ComputeGraphPtr &root_graph, const std::vector<std::string> &node_names, Format format = FORMAT_NCL) {
+        bool SetTransDataTensorDesc(const ComputeGraphPtr &root_graph, const std::vector<std::string> &node_names,
+                                    Format format = FORMAT_NCL) {
   GeTensorDesc tensor_desc{GeShape{{2022, 2023}}, format, DT_FLOAT16};
   std::map<std::string, NodePtr> all_transdata_map;
   for (auto &node : root_graph->GetAllNodes()) {
@@ -145,8 +148,8 @@ Status RunTensorMoveDeletePass(const ComputeGraphPtr &graph) {
   return pass.Run(names_to_pass);
 }
 
-NodePtr AddTestNode(const ComputeGraphPtr &graph, const std::string &name, const std::string &type, int in_cnt, int out_cnt,
-                    Format format = FORMAT_NCHW, DataType data_type = DT_FLOAT,
+NodePtr AddTestNode(const ComputeGraphPtr &graph, const std::string &name, const std::string &type, int in_cnt,
+                    int out_cnt, Format format = FORMAT_NCHW, DataType data_type = DT_FLOAT,
                     const std::vector<int64_t> &shape = {1, 1, 224, 224}) {
   auto tensor_desc = std::make_shared<GeTensorDesc>();
   tensor_desc->SetShape(GeShape(shape));
@@ -178,7 +181,7 @@ void SetWeightForConstNode(NodePtr &const_node) {
 const char *AddNYes = "AddNYes";
 const char *ShapeNo = "ShapeNo";
 class TestAddNKernel : public Kernel {
-public:
+ public:
   Status Compute(const ge::OpDescPtr op_desc_ptr, const std::vector<ge::ConstGeTensorPtr> &input,
                  std::vector<ge::GeTensorPtr> &v_output) override {
     auto output = std::make_shared<GeTensor>();
@@ -193,17 +196,19 @@ public:
 };
 
 REGISTER_COMPUTE_NODE_KERNEL(AddNYes, TestAddNKernel);
-}
+}  // namespace
 
 class TensorMoveTest : public Test {
-  protected:
+ protected:
   void SetUp() {
     dlog_setlevel(0, 0, 0);
     std::map<std::string, std::string> options = {{"ge.oo.level", "O3"}};
     GetThreadLocalContext().SetGraphOption(options);
     GetThreadLocalContext().GetOo().Initialize({}, OptionRegistry::GetInstance().GetRegisteredOptTable());
 
-    GeRunningEnvFaker().Reset().InstallDefault()
+    GeRunningEnvFaker()
+        .Reset()
+        .InstallDefault()
         .Install(FakeOp(AddNYes).InfoStoreAndBuilder("DNN_VM_GE_LOCAL_OP_STORE"))
         .Install(FakeOp(ShapeNo).InfoStoreAndBuilder("DNN_VM_GE_LOCAL_OP_STORE"))
         .Install(FakeEngine("DNN_VM_AICPU_ASCEND").KernelInfoStore("aicpu_ascend_kernel"));
@@ -247,17 +252,17 @@ TEST_F(TensorMoveTest, TensorMoveInSubgraph_FromParentData_Deleted) {
   // sub_Data 的 ParentNodeIndex(0) 代表它对应父图中 PartitionedCall 的第 0 个 Input
   const auto sub_data_cfg = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(sub_1) {
-    CHAIN(NODE("sub_data", sub_data_cfg)
-          ->NODE("sub_tensormove", TENSORMOVE)
-          ->NODE("sub_netoutput", NETOUTPUT));
+    CHAIN(NODE("sub_data", sub_data_cfg)->NODE("sub_tensormove", TENSORMOVE)->NODE("sub_netoutput", NETOUTPUT));
   };
 
   // 3. 构造父图 g1
   const auto data_cfg = OP_CFG(DATA).Attr(ATTR_NAME_INDEX, 0);
   DEF_GRAPH(g1) {
     CHAIN(NODE("data", data_cfg)
-          ->EDGE(0, 0)->NODE("partitioned_call", PARTITIONEDCALL, sub_1)
-          ->EDGE(0, 0)->NODE("netoutput", NETOUTPUT));
+              ->EDGE(0, 0)
+              ->NODE("partitioned_call", PARTITIONEDCALL, sub_1)
+              ->EDGE(0, 0)
+              ->NODE("netoutput", NETOUTPUT));
   };
 
   // 4. 将子图挂载到父图
@@ -271,8 +276,7 @@ TEST_F(TensorMoveTest, TensorMoveInSubgraph_FromParentData_Deleted) {
   // 设置父子图关联属性
   sub_graph_1->SetParentGraph(compute_graph);
   sub_graph_1->SetParentNode(p_call_node);
-  NetoutputParentIndexes indexes{{"netoutput", {0}},
-                                 {"sub_netoutput", {0}}};
+  NetoutputParentIndexes indexes{{"netoutput", {0}}, {"sub_netoutput", {0}}};
   ASSERT_TRUE(AddParentIndexForNetoutput(compute_graph, indexes));
 
   // 6. 执行 Pass
@@ -300,12 +304,13 @@ TEST_F(TensorMoveTest, TensorMoveInSubgraph_FromParentData_Deleted) {
  * 说明：
  * - 基本单输出多引用场景
  * - Add 只读取 Relu 输出，不透传也不 inplace
+ * - TensorMove 后继 NetOutput 也是纯读
  *
  * 预期：
  * - 删除 TensorMove
- * - Add 到 NetOutput 新增控制边
+ * - 旁路与后继均为纯读，二者间无读写冒险，不新增 Add 到 NetOutput 的控制边
  */
-TEST_F(TensorMoveTest, TensorMove_BasicMultiRefBranch_DeletedAndAddControlEdge) {
+TEST_F(TensorMoveTest, TensorMove_BasicMultiRefBranch_DeletedWithoutControlEdge) {
   auto graph = std::make_shared<ComputeGraph>("g1");
   auto relu_node = AddTestNode(graph, "Relu", RELU, 1, 1);
   auto add_node = AddTestNode(graph, "Add", ADD, 1, 1);
@@ -326,7 +331,7 @@ TEST_F(TensorMoveTest, TensorMove_BasicMultiRefBranch_DeletedAndAddControlEdge) 
 
   EXPECT_EQ(graph->FindNode("TensorMove"), nullptr);
   EXPECT_TRUE(relu_node->GetOutDataAnchor(0)->IsLinkedWith(netoutput_node->GetInDataAnchor(0)));
-  EXPECT_TRUE(add_node->GetOutControlAnchor()->IsLinkedWith(netoutput_node->GetInControlAnchor()));
+  EXPECT_FALSE(add_node->GetOutControlAnchor()->IsLinkedWith(netoutput_node->GetInControlAnchor()));
 }
 
 /**
@@ -338,12 +343,13 @@ TEST_F(TensorMoveTest, TensorMove_BasicMultiRefBranch_DeletedAndAddControlEdge) 
  *
  * 说明：
  * - Relu 单输出被多个普通读分支和 TensorMove 同时引用
+ * - TensorMove 后继 NetOutput 也是纯读
  *
  * 预期：
  * - 删除 TensorMove
- * - 两个普通读分支都向 NetOutput 补控制边
+ * - 旁路与后继均为纯读，不向 NetOutput 补控制边
  */
-TEST_F(TensorMoveTest, TensorMove_MultipleBasicMultiRefBranches_DeletedAndAddControlEdges) {
+TEST_F(TensorMoveTest, TensorMove_MultipleBasicMultiRefBranches_DeletedWithoutControlEdges) {
   auto graph = std::make_shared<ComputeGraph>("g1");
   auto relu_node = AddTestNode(graph, "Relu", RELU, 1, 1);
   auto add0_node = AddTestNode(graph, "Add0", ADD, 1, 1);
@@ -367,8 +373,8 @@ TEST_F(TensorMoveTest, TensorMove_MultipleBasicMultiRefBranches_DeletedAndAddCon
 
   EXPECT_EQ(graph->FindNode("TensorMove"), nullptr);
   EXPECT_TRUE(relu_node->GetOutDataAnchor(0)->IsLinkedWith(netoutput_node->GetInDataAnchor(0)));
-  EXPECT_TRUE(add0_node->GetOutControlAnchor()->IsLinkedWith(netoutput_node->GetInControlAnchor()));
-  EXPECT_TRUE(add1_node->GetOutControlAnchor()->IsLinkedWith(netoutput_node->GetInControlAnchor()));
+  EXPECT_FALSE(add0_node->GetOutControlAnchor()->IsLinkedWith(netoutput_node->GetInControlAnchor()));
+  EXPECT_FALSE(add1_node->GetOutControlAnchor()->IsLinkedWith(netoutput_node->GetInControlAnchor()));
 }
 
 /**
@@ -388,11 +394,12 @@ TEST_F(TensorMoveTest, TensorMove_MultipleBasicMultiRefBranches_DeletedAndAddCon
  * - 待删节点是 TensorMove1
  * - 分叉点位于 TensorMove1 的直接源节点 ScatterNDUpdate0，不是根 Data
  * - 上游 TensorMove0 通过保留属性固定不删除
+ * - TensorMove1 后继 ScatterNDUpdate1 通过 INPLACE_SUPPORT_INPUT_INDEX 覆写源内存
  *
  * 预期：
  * - 删除 TensorMove1
  * - ScatterNDUpdate0 直连 ScatterNDUpdate1
- * - MlpLightningIndexer0 到 ScatterNDUpdate1 新增控制边
+ * - 旁路 MlpLightningIndexer0 纯读、后继 ScatterNDUpdate1 覆写，新增 MlpLightningIndexer0 到 ScatterNDUpdate1 控制边
  * - TensorMove0 保留
  */
 TEST_F(TensorMoveTest, TensorMove_FromIntermediateSource_WithScatterBranch_DeletedAndAddControlEdge) {
@@ -408,6 +415,7 @@ TEST_F(TensorMoveTest, TensorMove_FromIntermediateSource_WithScatterBranch_Delet
   auto netoutput_node = AddTestNode(graph, "NetOutput", NETOUTPUT, 3, 1);
 
   AttrUtils::SetBool(tensor_move0_node->GetOpDesc(), ATTR_NAME_CANNOT_BE_DELETED, true);
+  SetInplaceOutput(scatter1_node, 0, 0);
 
   GraphUtils::AddEdge(data_node->GetOutDataAnchor(0), tensor_move0_node->GetInDataAnchor(0));
   GraphUtils::AddEdge(tensor_move0_node->GetOutDataAnchor(0), scatter0_node->GetInDataAnchor(0));
@@ -482,11 +490,9 @@ TEST_F(TensorMoveTest, TensorMove_BasicMultiRefWithInplaceBranch_Kept) {
  *   arg11_1 ──► TensorMove    ──┐
  *                               ├──► MlaPrologV3[9]/[10]
  *   arg12_1 ──► TensorMove_1  ──┘          │
- *                                          ├─:2─► Reshape_60 ─► Reshape_61 ─► Reshape_62 ──┬─► TensorMove_2    ─► ScatterNdUpdate[0]
- *                                          │                                               └─► IndexByTensor_2 ─► ScatterNdUpdate[2]
- *                                          │
- *                                          └─:3─► Squeeze_19 ─► Reshape_63 ─┬─► TensorMove_3    ─► ScatterNdUpdate_1[0]
- *                                                                           └─► IndexByTensor_3 ─► ScatterNdUpdate_1[2]
+ *                                          ├─:2─► Reshape_60 ─► Reshape_61 ─► Reshape_62 ──┬─► TensorMove_2    ─►
+ * ScatterNdUpdate[0] │                                               └─► IndexByTensor_2 ─► ScatterNdUpdate[2] │ └─:3─►
+ * Squeeze_19 ─► Reshape_63 ─┬─► TensorMove_3    ─► ScatterNdUpdate_1[0] └─► IndexByTensor_3 ─► ScatterNdUpdate_1[2]
  *
  *   arg19_1 ──► IndexByTensor_2[1]、IndexByTensor_3[1]
  *   arg25_1 ──► ScatterNdUpdate[1]、ScatterNdUpdate_1[1]
@@ -536,6 +542,10 @@ TEST_F(TensorMoveTest, TensorMove_MlaDump46ThreeReshapeAndSqueezeBranches_Delete
   GraphUtils::AddEdge(mla->GetOutDataAnchor(2), reshape0->GetInDataAnchor(0));
   GraphUtils::AddEdge(reshape0->GetOutDataAnchor(0), reshape1->GetInDataAnchor(0));
   GraphUtils::AddEdge(reshape1->GetOutDataAnchor(0), reshape2->GetInDataAnchor(0));
+  // ScatterNdUpdate 原地写回 input0 对应的源内存，旁路 IndexByTensor 纯读，需补 reader-before-writer 控制边
+  SetInplaceOutput(scatter0, 0, 0);
+  SetInplaceOutput(scatter1, 0, 0);
+
   GraphUtils::AddEdge(reshape2->GetOutDataAnchor(0), index_by_tensor0->GetInDataAnchor(0));
   GraphUtils::AddEdge(indices->GetOutDataAnchor(0), index_by_tensor0->GetInDataAnchor(1));
   GraphUtils::AddEdge(index_by_tensor0->GetOutDataAnchor(0), scatter0->GetInDataAnchor(2));
@@ -621,6 +631,9 @@ TEST_F(TensorMoveTest, TensorMove_MlaDump70LeftTmP3P4_Deleted) {
   GraphUtils::AddEdge(tensor_move_kv->GetOutDataAnchor(0), mla->GetInDataAnchor(9));
 
   GraphUtils::AddEdge(mla->GetOutDataAnchor(2), reshape_p4->GetInDataAnchor(0));
+  // ScatterNdUpdate 原地写回 input0 对应的源内存，旁路 IndexByTensor_2 纯读，需补 reader-before-writer 控制边
+  SetInplaceOutput(scatter0, 0, 0);
+
   GraphUtils::AddEdge(reshape_p4->GetOutDataAnchor(0), index_by_tensor0->GetInDataAnchor(0));
   GraphUtils::AddEdge(indices->GetOutDataAnchor(0), index_by_tensor0->GetInDataAnchor(1));
   GraphUtils::AddEdge(index_by_tensor0->GetOutDataAnchor(0), scatter0->GetInDataAnchor(2));
@@ -662,11 +675,10 @@ TEST_F(TensorMoveTest, TensorMove_MlaDump70LeftTmP3P4_Deleted) {
  *   arg11_1 ──► TensorMove    ──┐
  *                               ├──► MlaPrologV3[9]/[10]
  *   arg12_1 ──► TensorMove_1  ──┘          │
- *                                          ├─:2─► Reshape_60 ─► Reshape_61 ─► Reshape_62 ──┬─► Identity_28     ─► TensorMove_2 ─► ScatterNdUpdate[0]
- *                                          │                                               └─► IndexByTensor_2                  ─► ScatterNdUpdate[2]
- *                                          │
- *                                          └─:3─► Squeeze_19 ─► Reshape_63 ─┬─► Identity_29     ─► TensorMove_3 ─► ScatterNdUpdate_1[0]
- *                                                                           └─► IndexByTensor_3                  ─► ScatterNdUpdate_1[2]
+ *                                          ├─:2─► Reshape_60 ─► Reshape_61 ─► Reshape_62 ──┬─► Identity_28     ─►
+ * TensorMove_2 ─► ScatterNdUpdate[0] │                                               └─► IndexByTensor_2 ─►
+ * ScatterNdUpdate[2] │ └─:3─► Squeeze_19 ─► Reshape_63 ─┬─► Identity_29     ─► TensorMove_3 ─► ScatterNdUpdate_1[0] └─►
+ * IndexByTensor_3                  ─► ScatterNdUpdate_1[2]
  *
  *   arg19_1 ──► IndexByTensor_2[1]、IndexByTensor_3[1]
  *   arg25_1 ──► ScatterNdUpdate[1]、ScatterNdUpdate_1[1]
@@ -766,11 +778,10 @@ TEST_F(TensorMoveTest, TensorMove_MlaDump46CtrlIdentityBranches_Deleted) {
  *   arg11_1 ──► TensorMove    ──┐
  *                               ├──► MlaPrologV3[9]/[10]
  *   arg12_1 ──► TensorMove_1  ──┘          │
- *                                          ├─:2─► Reshape_23 ──┬─► Identity_28     ─► TensorMove_2 ─► ScatterNdUpdate[0]
- *                                          │                   └─► IndexByTensor_2                  ─► ScatterNdUpdate[2]
- *                                          │
- *                                          └─:3─► Squeeze_19 ─► Reshape_24 ─┬─► Identity_29     ─► TensorMove_3 ─► ScatterNdUpdate_1[0]
- *                                                                           └─► IndexByTensor_3                  ─► ScatterNdUpdate_1[2]
+ *                                          ├─:2─► Reshape_23 ──┬─► Identity_28     ─► TensorMove_2 ─►
+ * ScatterNdUpdate[0] │                   └─► IndexByTensor_2                  ─► ScatterNdUpdate[2] │ └─:3─► Squeeze_19
+ * ─► Reshape_24 ─┬─► Identity_29     ─► TensorMove_3 ─► ScatterNdUpdate_1[0] └─► IndexByTensor_3                  ─►
+ * ScatterNdUpdate_1[2]
  *
  *   arg19_1 ──► IndexByTensor_2[1]、IndexByTensor_3[1]
  *   arg25_1 ──► ScatterNdUpdate[1]、ScatterNdUpdate_1[1]
@@ -923,6 +934,7 @@ TEST_F(TensorMoveTest, TensorMove_InplaceBranchWithoutReaderCtrl_Kept) {
 /**
  * atomic 输出分支（ATOMIC_ATTR_OUTPUT_INDEX 存在）但输出不复用输入时，
  * 不代表旁路会覆写 source 内存，可按普通旁路分支删除 TM。
+ * 旁路 AtomicBranch 与 TM 后继 Reader 均为纯读，二者间无读写冒险，不补控制边。
  */
 TEST_F(TensorMoveTest, TensorMove_AtomicIndependentOutputBranch_Deleted) {
   auto graph = std::make_shared<ComputeGraph>("g1");
@@ -944,7 +956,7 @@ TEST_F(TensorMoveTest, TensorMove_AtomicIndependentOutputBranch_Deleted) {
   EXPECT_EQ(CountNodesByType(graph, TENSORMOVE), 0U);
   EXPECT_TRUE(relu->GetOutDataAnchor(0)->IsLinkedWith(reader->GetInDataAnchor(0)));
   EXPECT_TRUE(relu->GetOutDataAnchor(0)->IsLinkedWith(atomic_branch->GetInDataAnchor(0)));
-  EXPECT_TRUE(atomic_branch->GetOutControlAnchor()->IsLinkedWith(reader->GetInControlAnchor()));
+  EXPECT_FALSE(atomic_branch->GetOutControlAnchor()->IsLinkedWith(reader->GetInControlAnchor()));
 }
 
 /**
@@ -1009,7 +1021,8 @@ TEST_F(TensorMoveTest, TensorMove_BothTmSuccAndSiblingOverwriteSource_Kept) {
  *
  *
  * 预期行为：
- * - 删除 TensorMove,sub_sub_NetOutput两个输出，一个空悬，一个给到TensorMove，但是任意一个的输入都是计算节点(TransData或Add)
+ * - 删除
+ * TensorMove,sub_sub_NetOutput两个输出，一个空悬，一个给到TensorMove，但是任意一个的输入都是计算节点(TransData或Add)
  */
 TEST_F(TensorMoveTest, TensorMove_NestedPCall_FromAdd_Deleted) {
   dlog_setlevel(0, 0, 0);
@@ -1020,25 +1033,32 @@ TEST_F(TensorMoveTest, TensorMove_NestedPCall_FromAdd_Deleted) {
   ge::GetThreadLocalContext().SetGraphOption(options);
   const auto sub_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(sub_sub_1) {
-                         CHAIN(NODE("sub_sub_data", sub_sub_data)->NODE("sub_sub_cast", CAST)
-                                   ->NODE("sub_sub_transdata", TRANSDATA)
-                                   ->NODE("sub_sub_add0", ADD)->NODE("sub_sub_netoutput", NETOUTPUT));
-                         CHAIN(NODE("sub_sub_data", sub_sub_data)->EDGE(0, 0)->NODE("sub_sub_add1", ADD)
-                                   ->NODE("sub_sub_netoutput", NETOUTPUT));
-                   };
+    CHAIN(NODE("sub_sub_data", sub_sub_data)
+              ->NODE("sub_sub_cast", CAST)
+              ->NODE("sub_sub_transdata", TRANSDATA)
+              ->NODE("sub_sub_add0", ADD)
+              ->NODE("sub_sub_netoutput", NETOUTPUT));
+    CHAIN(NODE("sub_sub_data", sub_sub_data)
+              ->EDGE(0, 0)
+              ->NODE("sub_sub_add1", ADD)
+              ->NODE("sub_sub_netoutput", NETOUTPUT));
+  };
   const auto sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(sub_1) {
-                     CHAIN(NODE("sub_data", sub_data)->NODE("sub_partitioned_call", PARTITIONEDCALL, sub_sub_1)
-                               ->NODE("sub_tensor_move", TENSORMOVE)
-                               ->NODE("sub_netoutput", NETOUTPUT));
-                   };
+    CHAIN(NODE("sub_data", sub_data)
+              ->NODE("sub_partitioned_call", PARTITIONEDCALL, sub_sub_1)
+              ->NODE("sub_tensor_move", TENSORMOVE)
+              ->NODE("sub_netoutput", NETOUTPUT));
+  };
   DEF_GRAPH(g1) {
-                  CHAIN(NODE("data", DATA)->EDGE(0, 0)->NODE("cast", CAST)->NODE("transdata", TRANSDATA)
-                            ->NODE("netoutput", NETOUTPUT));
-                  CHAIN(NODE("data", DATA)
-                    ->EDGE(0, 0)->NODE("partitioned_call", PARTITIONEDCALL, sub_1)
-                    ->EDGE(0, 0)->NODE("netoutput", NETOUTPUT));
-                };
+    CHAIN(
+        NODE("data", DATA)->EDGE(0, 0)->NODE("cast", CAST)->NODE("transdata", TRANSDATA)->NODE("netoutput", NETOUTPUT));
+    CHAIN(NODE("data", DATA)
+              ->EDGE(0, 0)
+              ->NODE("partitioned_call", PARTITIONEDCALL, sub_1)
+              ->EDGE(0, 0)
+              ->NODE("netoutput", NETOUTPUT));
+  };
   auto sub_sub_1_graph = ToComputeGraph(sub_sub_1);
   sub_1.Layout();
   auto compute_graph = ToComputeGraph(g1);
@@ -1056,8 +1076,7 @@ TEST_F(TensorMoveTest, TensorMove_NestedPCall_FromAdd_Deleted) {
 
   ASSERT_TRUE(SetTransDataTensorDesc(compute_graph, {"transdata", "sub_sub_transdata"}));
 
-  NetoutputParentIndexes indexes{{"sub_netoutput", {0}},
-                                 {"sub_sub_netoutput", {0, 1}}};
+  NetoutputParentIndexes indexes{{"sub_netoutput", {0}}, {"sub_sub_netoutput", {0, 1}}};
   ASSERT_TRUE(AddParentIndexForNetoutput(compute_graph, indexes));
 
   ge::GEPass pass(compute_graph);
@@ -1112,23 +1131,30 @@ TEST_F(TensorMoveTest, TensorMoveInSub_FromSubSubAdd_Deleted) {
   ge::GetThreadLocalContext().SetGraphOption(options);
   const auto sub_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(sub_sub_1) {
-                         CHAIN(NODE("sub_sub_data", sub_sub_data)->NODE("sub_sub_cast", CAST)
-                                   ->NODE("sub_sub_transdata", TRANSDATA)
-                                   ->NODE("sub_sub_add0", ADD)->NODE("sub_sub_netoutput", NETOUTPUT));
-                         CHAIN(NODE("sub_sub_data", sub_sub_data)->EDGE(0, 0)->NODE("sub_sub_add1", ADD)
-                                   ->NODE("sub_sub_netoutput", NETOUTPUT));
-                   };
+    CHAIN(NODE("sub_sub_data", sub_sub_data)
+              ->NODE("sub_sub_cast", CAST)
+              ->NODE("sub_sub_transdata", TRANSDATA)
+              ->NODE("sub_sub_add0", ADD)
+              ->NODE("sub_sub_netoutput", NETOUTPUT));
+    CHAIN(NODE("sub_sub_data", sub_sub_data)
+              ->EDGE(0, 0)
+              ->NODE("sub_sub_add1", ADD)
+              ->NODE("sub_sub_netoutput", NETOUTPUT));
+  };
   const auto sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(sub_1) {
-                     CHAIN(NODE("sub_data", sub_data)->NODE("sub_partitioned_call", PARTITIONEDCALL, sub_sub_1)
-                               ->NODE("sub_tensor_move", TENSORMOVE)
-                               ->NODE("sub_netoutput", NETOUTPUT));
-                   };
+    CHAIN(NODE("sub_data", sub_data)
+              ->NODE("sub_partitioned_call", PARTITIONEDCALL, sub_sub_1)
+              ->NODE("sub_tensor_move", TENSORMOVE)
+              ->NODE("sub_netoutput", NETOUTPUT));
+  };
   DEF_GRAPH(g1) {
-                  CHAIN(NODE("data", DATA)
-                    ->EDGE(0, 0)->NODE("partitioned_call", PARTITIONEDCALL, sub_1)
-                    ->EDGE(0, 0)->NODE("netoutput", NETOUTPUT));
-                };
+    CHAIN(NODE("data", DATA)
+              ->EDGE(0, 0)
+              ->NODE("partitioned_call", PARTITIONEDCALL, sub_1)
+              ->EDGE(0, 0)
+              ->NODE("netoutput", NETOUTPUT));
+  };
   auto sub_sub_1_graph = ToComputeGraph(sub_sub_1);
   sub_1.Layout();
   auto compute_graph = ToComputeGraph(g1);
@@ -1141,16 +1167,13 @@ TEST_F(TensorMoveTest, TensorMoveInSub_FromSubSubAdd_Deleted) {
   sub_sub_1_graph->SetParentNode(sub_partitioned_call_node);
   compute_graph->AddSubGraph(sub_sub_1_graph);  // 嵌套子图
 
-
   const auto sub_sub_graph_1 = compute_graph->GetSubgraph("sub_sub_1");
   ASSERT_NE(sub_sub_graph_1, nullptr);
 
   ASSERT_TRUE(SetTransDataTensorDesc(compute_graph, {"sub_sub_transdata"}));
 
-  NetoutputParentIndexes indexes{{"sub_netoutput", {0}},
-                                 {"sub_sub_netoutput", {0, 1}}};
+  NetoutputParentIndexes indexes{{"sub_netoutput", {0}}, {"sub_sub_netoutput", {0, 1}}};
   ASSERT_TRUE(AddParentIndexForNetoutput(compute_graph, indexes));
-
 
   ge::GEPass pass(compute_graph);
   TensorMoveDeletePass tensor_move_delete_pass;
@@ -1211,24 +1234,32 @@ TEST_F(TensorMoveTest, TensorMoveInRootAndSub_FromSubSubAdd_Deleted) {
   ge::GetThreadLocalContext().SetGraphOption(options);
   const auto sub_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(sub_sub_1) {
-                         CHAIN(NODE("sub_sub_data", sub_sub_data)->NODE("sub_sub_cast", CAST)
-                                   ->NODE("sub_sub_transdata", TRANSDATA)
-                                   ->NODE("sub_sub_add0", ADD)->NODE("sub_sub_netoutput", NETOUTPUT));
-                         CHAIN(NODE("sub_sub_data", sub_sub_data)->EDGE(0, 0)->NODE("sub_sub_add1", ADD)
-                                   ->NODE("sub_sub_netoutput", NETOUTPUT));
-                   };
+    CHAIN(NODE("sub_sub_data", sub_sub_data)
+              ->NODE("sub_sub_cast", CAST)
+              ->NODE("sub_sub_transdata", TRANSDATA)
+              ->NODE("sub_sub_add0", ADD)
+              ->NODE("sub_sub_netoutput", NETOUTPUT));
+    CHAIN(NODE("sub_sub_data", sub_sub_data)
+              ->EDGE(0, 0)
+              ->NODE("sub_sub_add1", ADD)
+              ->NODE("sub_sub_netoutput", NETOUTPUT));
+  };
   const auto sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(sub_1) {
-                     CHAIN(NODE("sub_data", sub_data)->NODE("sub_partitioned_call", PARTITIONEDCALL, sub_sub_1)
-                               ->NODE("sub_tensormove", TENSORMOVE)
-                               ->NODE("sub_netoutput", NETOUTPUT));
-                   };
+    CHAIN(NODE("sub_data", sub_data)
+              ->NODE("sub_partitioned_call", PARTITIONEDCALL, sub_sub_1)
+              ->NODE("sub_tensormove", TENSORMOVE)
+              ->NODE("sub_netoutput", NETOUTPUT));
+  };
   DEF_GRAPH(g1) {
-                  CHAIN(NODE("data", DATA)
-                    ->EDGE(0, 0)->NODE("partitioned_call", PARTITIONEDCALL, sub_1)
-                    ->EDGE(0, 0)->NODE("tensormove", TENSORMOVE)
-                    ->EDGE(0, 0)->NODE("netoutput", NETOUTPUT));
-                };
+    CHAIN(NODE("data", DATA)
+              ->EDGE(0, 0)
+              ->NODE("partitioned_call", PARTITIONEDCALL, sub_1)
+              ->EDGE(0, 0)
+              ->NODE("tensormove", TENSORMOVE)
+              ->EDGE(0, 0)
+              ->NODE("netoutput", NETOUTPUT));
+  };
   auto sub_sub_1_graph = ToComputeGraph(sub_sub_1);
   sub_1.Layout();
   auto compute_graph = ToComputeGraph(g1);
@@ -1247,8 +1278,7 @@ TEST_F(TensorMoveTest, TensorMoveInRootAndSub_FromSubSubAdd_Deleted) {
 
   ASSERT_TRUE(SetTransDataTensorDesc(compute_graph, {"sub_sub_transdata"}));
 
-  NetoutputParentIndexes indexes{{"sub_netoutput", {0}},
-                                 {"sub_sub_netoutput", {0, 1}}};
+  NetoutputParentIndexes indexes{{"sub_netoutput", {0}}, {"sub_sub_netoutput", {0, 1}}};
   ASSERT_TRUE(AddParentIndexForNetoutput(compute_graph, indexes));
 
   ge::GEPass pass(compute_graph);
@@ -1306,21 +1336,26 @@ TEST_F(TensorMoveTest, TensorMoveInRootAndIfSub_ViaTransData_Deleted) {
   dlog_setlevel(0, 0, 0);
   const auto if_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(if_sub) {
-    CHAIN(NODE("if_sub_data", if_sub_data)->EDGE(0, 0)
-              ->NODE("if_sub_netoutput", NETOUTPUT));
+    CHAIN(NODE("if_sub_data", if_sub_data)->EDGE(0, 0)->NODE("if_sub_netoutput", NETOUTPUT));
     CHAIN(NODE("if_sub_data", if_sub_data)
-              ->EDGE(0, 0)->NODE("if_transdata", TRANSDATA)
+              ->EDGE(0, 0)
+              ->NODE("if_transdata", TRANSDATA)
               ->NODE("if_tensormove", TENSORMOVE)
               ->NODE("if_relu", RELU)
-              ->Ctrl()->NODE("if_sub_netoutput", NETOUTPUT));
+              ->Ctrl()
+              ->NODE("if_sub_netoutput", NETOUTPUT));
   };
   const auto then_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(then_sub) {
     CHAIN(NODE("then_sub_data", then_sub_data)->NODE("then_relu", RELU)->NODE("then_sub_netoutput", NETOUTPUT));
   };
   DEF_GRAPH(g1) {
-    CHAIN(NODE("data", DATA)->NODE("relu", RELU)->NODE("if", IF, if_sub, then_sub)->NODE("transdata", TRANSDATA)
-              ->NODE("tensormove", TENSORMOVE)->NODE("netoutput", NETOUTPUT));
+    CHAIN(NODE("data", DATA)
+              ->NODE("relu", RELU)
+              ->NODE("if", IF, if_sub, then_sub)
+              ->NODE("transdata", TRANSDATA)
+              ->NODE("tensormove", TENSORMOVE)
+              ->NODE("netoutput", NETOUTPUT));
   };
 
   auto compute_graph = ToComputeGraph(g1);
@@ -1343,7 +1378,6 @@ TEST_F(TensorMoveTest, TensorMoveInRootAndIfSub_ViaTransData_Deleted) {
   EXPECT_EQ(pass.Run(names_to_pass), SUCCESS);
   EXPECT_EQ(compute_graph->FindNode("tensormove"), nullptr);
   EXPECT_EQ(if_sub_graph->FindNode("if_tensormove"), nullptr);
-
 }
 
 /**
@@ -1388,20 +1422,26 @@ TEST_F(TensorMoveTest, TensorMove_RootDeleted_SubKept_DueToSourceBranching) {
   dlog_setlevel(0, 0, 0);
   const auto if_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(if_sub) {
-    CHAIN(NODE("if_sub_data", if_sub_data)->EDGE(0, 0)
-              ->NODE("if_sub_netoutput", NETOUTPUT));
+    CHAIN(NODE("if_sub_data", if_sub_data)->EDGE(0, 0)->NODE("if_sub_netoutput", NETOUTPUT));
     CHAIN(NODE("if_sub_data", if_sub_data)
-              ->EDGE(0, 0)->NODE("if_tensormove", TENSORMOVE)
-              ->EDGE(0, 0)->NODE("if_relu", RELU)
-              ->EDGE(0, 0)->NODE("if_sub_netoutput", NETOUTPUT));
+              ->EDGE(0, 0)
+              ->NODE("if_tensormove", TENSORMOVE)
+              ->EDGE(0, 0)
+              ->NODE("if_relu", RELU)
+              ->EDGE(0, 0)
+              ->NODE("if_sub_netoutput", NETOUTPUT));
   };
   const auto then_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(then_sub) {
     CHAIN(NODE("then_sub_data", then_sub_data)->NODE("then_relu", RELU)->NODE("then_sub_netoutput", NETOUTPUT));
   };
   DEF_GRAPH(g1) {
-    CHAIN(NODE("data", DATA)->NODE("relu", RELU)->NODE("if", IF, if_sub, then_sub)->NODE("transdata", TRANSDATA)
-              ->NODE("tensormove", TENSORMOVE)->NODE("netoutput", NETOUTPUT));
+    CHAIN(NODE("data", DATA)
+              ->NODE("relu", RELU)
+              ->NODE("if", IF, if_sub, then_sub)
+              ->NODE("transdata", TRANSDATA)
+              ->NODE("tensormove", TENSORMOVE)
+              ->NODE("netoutput", NETOUTPUT));
   };
 
   auto compute_graph = ToComputeGraph(g1);
@@ -1467,16 +1507,23 @@ TEST_F(TensorMoveTest, TensorMove_RootDeleted_SubInIfKept_DueToIfOp) {
   dlog_setlevel(0, 0, 0);
   const auto if_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(if_sub) {
-    CHAIN(NODE("if_sub_data", if_sub_data)->EDGE(0, 0)->NODE("if_tensormove", TENSORMOVE)
-              ->EDGE(0, 0)->NODE("if_sub_netoutput", NETOUTPUT));
+    CHAIN(NODE("if_sub_data", if_sub_data)
+              ->EDGE(0, 0)
+              ->NODE("if_tensormove", TENSORMOVE)
+              ->EDGE(0, 0)
+              ->NODE("if_sub_netoutput", NETOUTPUT));
   };
   const auto then_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(then_sub) {
     CHAIN(NODE("then_sub_data", then_sub_data)->NODE("then_relu", RELU)->NODE("then_sub_netoutput", NETOUTPUT));
   };
   DEF_GRAPH(g1) {
-    CHAIN(NODE("data", DATA)->NODE("relu", RELU)->NODE("if", IF, if_sub, then_sub)->NODE("transdata", TRANSDATA)
-              ->NODE("tensormove", TENSORMOVE)->NODE("netoutput", NETOUTPUT));
+    CHAIN(NODE("data", DATA)
+              ->NODE("relu", RELU)
+              ->NODE("if", IF, if_sub, then_sub)
+              ->NODE("transdata", TRANSDATA)
+              ->NODE("tensormove", TENSORMOVE)
+              ->NODE("netoutput", NETOUTPUT));
   };
 
   auto compute_graph = ToComputeGraph(g1);
@@ -1540,19 +1587,22 @@ TEST_F(TensorMoveTest, TensorMove_InRootAndSub_ConnectedToIf_Kept) {
   ge::GetThreadLocalContext().SetGraphOption(options);
   const auto if_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(if_sub) {
+    CHAIN(NODE("if_sub_data", if_sub_data)->EDGE(0, 1)->NODE("if_sub_netoutput", NETOUTPUT));
     CHAIN(NODE("if_sub_data", if_sub_data)
-              ->EDGE(0, 1)->NODE("if_sub_netoutput", NETOUTPUT));
-    CHAIN(NODE("if_sub_data", if_sub_data)
-              ->EDGE(0, 0)->NODE("if_tensormove", TENSORMOVE)
-              ->EDGE(0, 0)->NODE("if_sub_netoutput", NETOUTPUT));
+              ->EDGE(0, 0)
+              ->NODE("if_tensormove", TENSORMOVE)
+              ->EDGE(0, 0)
+              ->NODE("if_sub_netoutput", NETOUTPUT));
   };
   const auto then_sub_data = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(then_sub) {
     CHAIN(NODE("then_sub_data", then_sub_data)->NODE("then_relu", RELU)->NODE("then_sub_netoutput", NETOUTPUT));
   };
   DEF_GRAPH(g1) {
-    CHAIN(NODE("data", DATA)->NODE("if", IF, if_sub, then_sub)
-              ->NODE("tensormove", TENSORMOVE)->NODE("netoutput", NETOUTPUT));
+    CHAIN(NODE("data", DATA)
+              ->NODE("if", IF, if_sub, then_sub)
+              ->NODE("tensormove", TENSORMOVE)
+              ->NODE("netoutput", NETOUTPUT));
   };
 
   auto compute_graph = ToComputeGraph(g1);
@@ -1609,17 +1659,17 @@ TEST_F(TensorMoveTest, TensorMoveInSubgraph_FromParentData_Deleted2) {
   // sub_Data 的 ParentNodeIndex(0) 代表它对应父图中 PartitionedCall 的第 0 个 Input
   const auto sub_data_cfg = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(sub_1) {
-    CHAIN(NODE("sub_data", sub_data_cfg)
-          ->NODE("sub_tensormove", TENSORMOVE)
-          ->NODE("sub_netoutput", NETOUTPUT));
+    CHAIN(NODE("sub_data", sub_data_cfg)->NODE("sub_tensormove", TENSORMOVE)->NODE("sub_netoutput", NETOUTPUT));
   };
 
   // 3. 构造父图 g1
   const auto data_cfg = OP_CFG(DATA).Attr(ATTR_NAME_INDEX, 0);
   DEF_GRAPH(g1) {
     CHAIN(NODE("data", data_cfg)
-          ->EDGE(0, 0)->NODE("partitioned_call", PARTITIONEDCALL, sub_1)
-          ->EDGE(0, 0)->NODE("netoutput", NETOUTPUT));
+              ->EDGE(0, 0)
+              ->NODE("partitioned_call", PARTITIONEDCALL, sub_1)
+              ->EDGE(0, 0)
+              ->NODE("netoutput", NETOUTPUT));
   };
 
   // 4. 将子图挂载到父图
@@ -1633,8 +1683,7 @@ TEST_F(TensorMoveTest, TensorMoveInSubgraph_FromParentData_Deleted2) {
   // 设置父子图关联属性
   sub_graph_1->SetParentGraph(compute_graph);
   sub_graph_1->SetParentNode(p_call_node);
-  NetoutputParentIndexes indexes{{"netoutput", {0}},
-                                 {"sub_netoutput", {0}}};
+  NetoutputParentIndexes indexes{{"netoutput", {0}}, {"sub_netoutput", {0}}};
   ASSERT_TRUE(AddParentIndexForNetoutput(compute_graph, indexes));
 
   // 6. 执行 Pass
@@ -1662,17 +1711,17 @@ TEST_F(TensorMoveTest, TensorMoveInSubgraph_FromParentData_NotDeleted) {
   // sub_Data 的 ParentNodeIndex(0) 代表它对应父图中 PartitionedCall 的第 0 个 Input
   const auto sub_data_cfg = OP_CFG(DATA).ParentNodeIndex(0);
   DEF_GRAPH(sub_1) {
-    CHAIN(NODE("sub_data", sub_data_cfg)
-          ->NODE("sub_tensormove", TENSORMOVE)
-          ->NODE("sub_netoutput", NETOUTPUT));
+    CHAIN(NODE("sub_data", sub_data_cfg)->NODE("sub_tensormove", TENSORMOVE)->NODE("sub_netoutput", NETOUTPUT));
   };
 
   // 3. 构造父图 g1
   const auto data_cfg = OP_CFG(DATA).Attr(ATTR_NAME_INDEX, 0);
   DEF_GRAPH(g1) {
     CHAIN(NODE("data", data_cfg)
-          ->EDGE(0, 0)->NODE("partitioned_call", PARTITIONEDCALL, sub_1)
-          ->EDGE(0, 0)->NODE("netoutput", NETOUTPUT));
+              ->EDGE(0, 0)
+              ->NODE("partitioned_call", PARTITIONEDCALL, sub_1)
+              ->EDGE(0, 0)
+              ->NODE("netoutput", NETOUTPUT));
   };
 
   // 4. 将子图挂载到父图
@@ -1686,8 +1735,7 @@ TEST_F(TensorMoveTest, TensorMoveInSubgraph_FromParentData_NotDeleted) {
   // 设置父子图关联属性
   sub_graph_1->SetParentGraph(compute_graph);
   sub_graph_1->SetParentNode(p_call_node);
-  NetoutputParentIndexes indexes{{"netoutput", {0}},
-                                 {"sub_netoutput", {0}}};
+  NetoutputParentIndexes indexes{{"netoutput", {0}}, {"sub_netoutput", {0}}};
   ASSERT_TRUE(AddParentIndexForNetoutput(compute_graph, indexes));
 
   // 6. 执行 Pass
@@ -1719,8 +1767,8 @@ TEST_F(TensorMoveTest, Add_InnerIdentity1) {
     CHAIN(NODE("data1")->EDGE(0, 1)->NODE("add1"));
     CHAIN(NODE("add1")->EDGE(0, 0)->NODE("add3"));
     CHAIN(NODE("data2", DATA)->EDGE(0, 1)->NODE(assign));
-    CHAIN(NODE("data1")->EDGE(0,0)->NODE("add2", ADD)->EDGE(0, 1)->NODE("add3"));
-    CHAIN(NODE("data1")->EDGE(0,1)->NODE("add2"));
+    CHAIN(NODE("data1")->EDGE(0, 0)->NODE("add2", ADD)->EDGE(0, 1)->NODE("add3"));
+    CHAIN(NODE("data1")->EDGE(0, 1)->NODE("add2"));
   };
 
   auto graph = ToGeGraph(g1);
@@ -1769,7 +1817,7 @@ TEST_F(TensorMoveTest, Add_InnerIdentity2) {
     CHAIN(NODE("const1", CONSTANT)->NODE("addn", AddNYes)->NODE(assign)->CTRL_EDGE()->NODE("shape1", ShapeNo));
     CHAIN(NODE("const2", CONSTANT)->EDGE(0, 1)->NODE("addn"));
     CHAIN(NODE("data", DATA)->EDGE(0, 1)->NODE(assign));
-    CHAIN(NODE("addn")->EDGE(0, 0)->NODE("shape1")->NODE("net_output",NETOUTPUT));
+    CHAIN(NODE("addn")->EDGE(0, 0)->NODE("shape1")->NODE("net_output", NETOUTPUT));
   };
   auto graph = ToGeGraph(g1);
   auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
@@ -1804,20 +1852,20 @@ TEST_F(TensorMoveTest, Add_InnerIdentity2) {
 TEST_F(TensorMoveTest, Add_InnerIdentity3) {
   DEF_GRAPH(g1) {
     auto assign1 = OP_CFG(ASSIGN)
-                      .TensorDesc(FORMAT_ND, DT_FLOAT, {2, 2})
-                      .InCnt(2)
-                      .OutCnt(1)
-                      .InNames({"ref", "value"})
-                      .OutNames({"ref"})
-                      .Build("assign1");
+                       .TensorDesc(FORMAT_ND, DT_FLOAT, {2, 2})
+                       .InCnt(2)
+                       .OutCnt(1)
+                       .InNames({"ref", "value"})
+                       .OutNames({"ref"})
+                       .Build("assign1");
     auto assign2 = OP_CFG(ASSIGN)
-                      .TensorDesc(FORMAT_ND, DT_FLOAT, {2, 2})
-                      .InCnt(2)
-                      .OutCnt(1)
-                      .InNames({"ref", "value"})
-                      .OutNames({"ref"})
-                      .Build("assign2");
-    CHAIN(NODE("data",DATA)->NODE("relu", RELU)->NODE(assign1));
+                       .TensorDesc(FORMAT_ND, DT_FLOAT, {2, 2})
+                       .InCnt(2)
+                       .OutCnt(1)
+                       .InNames({"ref", "value"})
+                       .OutNames({"ref"})
+                       .Build("assign2");
+    CHAIN(NODE("data", DATA)->NODE("relu", RELU)->NODE(assign1));
     CHAIN(NODE("data")->EDGE(0, 1)->NODE(assign1));
     CHAIN(NODE("relu")->EDGE(0, 0)->NODE(assign2));
     CHAIN(NODE("data")->EDGE(0, 1)->NODE(assign2));
