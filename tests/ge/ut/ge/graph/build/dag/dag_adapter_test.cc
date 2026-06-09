@@ -26,6 +26,8 @@
 #include "graph/utils/node_adapter.h"
 #include "register/custom_pass_context_impl.h"
 
+#include "depends/ascendcl/src/ascendcl_stub.h"
+
 namespace ge {
 
 // 测试辅助函数
@@ -442,6 +444,41 @@ TEST_F(DAGAdapterGEIntegrationTest, NodeCostSetGet) {
   EXPECT_EQ(retrieved_cost.memory_usage, 1024);
 }
 
+/**
+ * 场景 5-4: DeviceResourceInfo 默认值
+ */
+TEST_F(DAGAdapterGEIntegrationTest, DAGGraph_DeviceResourceDefault) {
+  auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
+  dag->AddNode("node1", "Conv");
+
+  const auto& resource = dag->GetDeviceResource();
+  EXPECT_EQ(resource.aicpu_core_num, 0);
+  EXPECT_EQ(resource.aicore_core_num, 0);
+  EXPECT_EQ(resource.cube_core_num, 0);
+  EXPECT_EQ(resource.vector_core_num, 0);
+}
+
+/**
+ * 场景 5-5: DeviceResourceInfo 设置验证
+ */
+TEST_F(DAGAdapterGEIntegrationTest, DAGGraph_DeviceResourceSetGet) {
+  auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
+
+  minidag::DeviceResourceInfo resource;
+  resource.aicpu_core_num = 16;
+  resource.aicore_core_num = 8;
+  resource.cube_core_num = 4;
+  resource.vector_core_num = 8;
+
+  dag->SetDeviceResource(resource);
+
+  const auto& retrieved = dag->GetDeviceResource();
+  EXPECT_EQ(retrieved.aicpu_core_num, 16);
+  EXPECT_EQ(retrieved.aicore_core_num, 8);
+  EXPECT_EQ(retrieved.cube_core_num, 4);
+  EXPECT_EQ(retrieved.vector_core_num, 8);
+}
+
 // --------------------
 // 场景 6：RefreshStreamIdsToGE 测试
 // --------------------
@@ -788,6 +825,53 @@ TEST_F(DAGAdapterDataEdgeTest, FromGEGraph_DataEdgeCount) {
   ASSERT_NE(dag, nullptr);
 
   EXPECT_EQ(dag->GetEdgeCount(), original_data_edges);
+}
+
+// --------------------
+// 场景 9：FillDeviceResource 错误路径测试
+// --------------------
+
+/**
+ * 场景 9-1: aclrtGetDevice 失败时返回 FAILED
+ */
+TEST_F(DAGAdapterGEIntegrationTest, FillDeviceResource_GetDeviceFailed) {
+  auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
+  dag->AddNode("node1", "Conv");
+
+  g_acl_stub_mock = "aclrtGetDevice";
+  auto ret = DAGAdapter::FillDeviceResource(*dag);
+  g_acl_stub_mock.clear();
+
+  EXPECT_EQ(ret, FAILED);
+}
+
+/**
+ * 场景 9-2: aclrtGetDeviceInfo 失败时返回 FAILED
+ */
+TEST_F(DAGAdapterGEIntegrationTest, FillDeviceResource_GetDeviceInfoFailed) {
+  auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
+  dag->AddNode("node1", "Conv");
+
+  g_acl_stub_mock = "aclrtGetDeviceInfo";
+  auto ret = DAGAdapter::FillDeviceResource(*dag);
+  g_acl_stub_mock.clear();
+
+  EXPECT_EQ(ret, FAILED);
+}
+
+/**
+ * 场景 9-3: FromGEGraph 在 FillDeviceResource 失败时返回 GRAPH_FAILED
+ */
+TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_FillDeviceResourceFailed) {
+  auto ge_graph = BuildGraphWithNodes();
+  ASSERT_NE(ge_graph, nullptr);
+
+  g_acl_stub_mock = "aclrtGetDeviceInfo";
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  g_acl_stub_mock.clear();
+
+  EXPECT_EQ(ret, ge::GRAPH_FAILED);
 }
 
 }  // namespace ge
