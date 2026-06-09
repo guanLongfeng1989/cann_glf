@@ -300,12 +300,13 @@ TEST_F(TensorMoveTest, TensorMoveInSubgraph_FromParentData_Deleted) {
  * 说明：
  * - 基本单输出多引用场景
  * - Add 只读取 Relu 输出，不透传也不 inplace
+ * - TensorMove 后继 NetOutput 也是纯读
  *
  * 预期：
  * - 删除 TensorMove
- * - Add 到 NetOutput 新增控制边
+ * - 旁路与后继均为纯读，二者间无读写冒险，不新增 Add 到 NetOutput 的控制边
  */
-TEST_F(TensorMoveTest, TensorMove_BasicMultiRefBranch_DeletedAndAddControlEdge) {
+TEST_F(TensorMoveTest, TensorMove_BasicMultiRefBranch_DeletedWithoutControlEdge) {
   auto graph = std::make_shared<ComputeGraph>("g1");
   auto relu_node = AddTestNode(graph, "Relu", RELU, 1, 1);
   auto add_node = AddTestNode(graph, "Add", ADD, 1, 1);
@@ -326,7 +327,7 @@ TEST_F(TensorMoveTest, TensorMove_BasicMultiRefBranch_DeletedAndAddControlEdge) 
 
   EXPECT_EQ(graph->FindNode("TensorMove"), nullptr);
   EXPECT_TRUE(relu_node->GetOutDataAnchor(0)->IsLinkedWith(netoutput_node->GetInDataAnchor(0)));
-  EXPECT_TRUE(add_node->GetOutControlAnchor()->IsLinkedWith(netoutput_node->GetInControlAnchor()));
+  EXPECT_FALSE(add_node->GetOutControlAnchor()->IsLinkedWith(netoutput_node->GetInControlAnchor()));
 }
 
 /**
@@ -338,12 +339,13 @@ TEST_F(TensorMoveTest, TensorMove_BasicMultiRefBranch_DeletedAndAddControlEdge) 
  *
  * 说明：
  * - Relu 单输出被多个普通读分支和 TensorMove 同时引用
+ * - TensorMove 后继 NetOutput 也是纯读
  *
  * 预期：
  * - 删除 TensorMove
- * - 两个普通读分支都向 NetOutput 补控制边
+ * - 旁路与后继均为纯读，不向 NetOutput 补控制边
  */
-TEST_F(TensorMoveTest, TensorMove_MultipleBasicMultiRefBranches_DeletedAndAddControlEdges) {
+TEST_F(TensorMoveTest, TensorMove_MultipleBasicMultiRefBranches_DeletedWithoutControlEdges) {
   auto graph = std::make_shared<ComputeGraph>("g1");
   auto relu_node = AddTestNode(graph, "Relu", RELU, 1, 1);
   auto add0_node = AddTestNode(graph, "Add0", ADD, 1, 1);
@@ -367,8 +369,8 @@ TEST_F(TensorMoveTest, TensorMove_MultipleBasicMultiRefBranches_DeletedAndAddCon
 
   EXPECT_EQ(graph->FindNode("TensorMove"), nullptr);
   EXPECT_TRUE(relu_node->GetOutDataAnchor(0)->IsLinkedWith(netoutput_node->GetInDataAnchor(0)));
-  EXPECT_TRUE(add0_node->GetOutControlAnchor()->IsLinkedWith(netoutput_node->GetInControlAnchor()));
-  EXPECT_TRUE(add1_node->GetOutControlAnchor()->IsLinkedWith(netoutput_node->GetInControlAnchor()));
+  EXPECT_FALSE(add0_node->GetOutControlAnchor()->IsLinkedWith(netoutput_node->GetInControlAnchor()));
+  EXPECT_FALSE(add1_node->GetOutControlAnchor()->IsLinkedWith(netoutput_node->GetInControlAnchor()));
 }
 
 /**
@@ -388,11 +390,12 @@ TEST_F(TensorMoveTest, TensorMove_MultipleBasicMultiRefBranches_DeletedAndAddCon
  * - 待删节点是 TensorMove1
  * - 分叉点位于 TensorMove1 的直接源节点 ScatterNDUpdate0，不是根 Data
  * - 上游 TensorMove0 通过保留属性固定不删除
+ * - TensorMove1 后继 ScatterNDUpdate1 通过 INPLACE_SUPPORT_INPUT_INDEX 覆写源内存
  *
  * 预期：
  * - 删除 TensorMove1
  * - ScatterNDUpdate0 直连 ScatterNDUpdate1
- * - MlpLightningIndexer0 到 ScatterNDUpdate1 新增控制边
+ * - 旁路 MlpLightningIndexer0 纯读、后继 ScatterNDUpdate1 覆写，新增 MlpLightningIndexer0 到 ScatterNDUpdate1 控制边
  * - TensorMove0 保留
  */
 TEST_F(TensorMoveTest, TensorMove_FromIntermediateSource_WithScatterBranch_DeletedAndAddControlEdge) {
@@ -408,6 +411,7 @@ TEST_F(TensorMoveTest, TensorMove_FromIntermediateSource_WithScatterBranch_Delet
   auto netoutput_node = AddTestNode(graph, "NetOutput", NETOUTPUT, 3, 1);
 
   AttrUtils::SetBool(tensor_move0_node->GetOpDesc(), ATTR_NAME_CANNOT_BE_DELETED, true);
+  SetInplaceOutput(scatter1_node, 0, 0);
 
   GraphUtils::AddEdge(data_node->GetOutDataAnchor(0), tensor_move0_node->GetInDataAnchor(0));
   GraphUtils::AddEdge(tensor_move0_node->GetOutDataAnchor(0), scatter0_node->GetInDataAnchor(0));
@@ -536,6 +540,10 @@ TEST_F(TensorMoveTest, TensorMove_MlaDump46ThreeReshapeAndSqueezeBranches_Delete
   GraphUtils::AddEdge(mla->GetOutDataAnchor(2), reshape0->GetInDataAnchor(0));
   GraphUtils::AddEdge(reshape0->GetOutDataAnchor(0), reshape1->GetInDataAnchor(0));
   GraphUtils::AddEdge(reshape1->GetOutDataAnchor(0), reshape2->GetInDataAnchor(0));
+  // ScatterNdUpdate 原地写回 input0 对应的源内存，旁路 IndexByTensor 纯读，需补 reader-before-writer 控制边
+  SetInplaceOutput(scatter0, 0, 0);
+  SetInplaceOutput(scatter1, 0, 0);
+
   GraphUtils::AddEdge(reshape2->GetOutDataAnchor(0), index_by_tensor0->GetInDataAnchor(0));
   GraphUtils::AddEdge(indices->GetOutDataAnchor(0), index_by_tensor0->GetInDataAnchor(1));
   GraphUtils::AddEdge(index_by_tensor0->GetOutDataAnchor(0), scatter0->GetInDataAnchor(2));
@@ -621,6 +629,9 @@ TEST_F(TensorMoveTest, TensorMove_MlaDump70LeftTmP3P4_Deleted) {
   GraphUtils::AddEdge(tensor_move_kv->GetOutDataAnchor(0), mla->GetInDataAnchor(9));
 
   GraphUtils::AddEdge(mla->GetOutDataAnchor(2), reshape_p4->GetInDataAnchor(0));
+  // ScatterNdUpdate 原地写回 input0 对应的源内存，旁路 IndexByTensor_2 纯读，需补 reader-before-writer 控制边
+  SetInplaceOutput(scatter0, 0, 0);
+
   GraphUtils::AddEdge(reshape_p4->GetOutDataAnchor(0), index_by_tensor0->GetInDataAnchor(0));
   GraphUtils::AddEdge(indices->GetOutDataAnchor(0), index_by_tensor0->GetInDataAnchor(1));
   GraphUtils::AddEdge(index_by_tensor0->GetOutDataAnchor(0), scatter0->GetInDataAnchor(2));
@@ -923,6 +934,7 @@ TEST_F(TensorMoveTest, TensorMove_InplaceBranchWithoutReaderCtrl_Kept) {
 /**
  * atomic 输出分支（ATOMIC_ATTR_OUTPUT_INDEX 存在）但输出不复用输入时，
  * 不代表旁路会覆写 source 内存，可按普通旁路分支删除 TM。
+ * 旁路 AtomicBranch 与 TM 后继 Reader 均为纯读，二者间无读写冒险，不补控制边。
  */
 TEST_F(TensorMoveTest, TensorMove_AtomicIndependentOutputBranch_Deleted) {
   auto graph = std::make_shared<ComputeGraph>("g1");
@@ -944,7 +956,7 @@ TEST_F(TensorMoveTest, TensorMove_AtomicIndependentOutputBranch_Deleted) {
   EXPECT_EQ(CountNodesByType(graph, TENSORMOVE), 0U);
   EXPECT_TRUE(relu->GetOutDataAnchor(0)->IsLinkedWith(reader->GetInDataAnchor(0)));
   EXPECT_TRUE(relu->GetOutDataAnchor(0)->IsLinkedWith(atomic_branch->GetInDataAnchor(0)));
-  EXPECT_TRUE(atomic_branch->GetOutControlAnchor()->IsLinkedWith(reader->GetInControlAnchor()));
+  EXPECT_FALSE(atomic_branch->GetOutControlAnchor()->IsLinkedWith(reader->GetInControlAnchor()));
 }
 
 /**
