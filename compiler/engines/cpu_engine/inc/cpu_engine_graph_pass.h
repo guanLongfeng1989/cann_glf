@@ -8,21 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef AIR_CXX_RUNTIME_V2_UTILS_H
-#define AIR_CXX_RUNTIME_V2_UTILS_H
+#ifndef INC_GRAPH_OPTIMIZER_GRAPH_PASS_H
+#define INC_GRAPH_OPTIMIZER_GRAPH_PASS_H
 
-#include "ge/ge_api_types.h"
-#include "acl/acl_rt.h"
-#include "core/executor/executor_base_def.h"
+#include "cpu_engine_pass.h"
+#include "graph/compute_graph.h"
 
-namespace gert {
-ge::Status DoRtStreamSyncWithTimeout(aclrtStream stream);
+namespace aicpu {
+class GraphPass : public Pass<ge::ComputeGraph> {
+ public:
+  virtual Status Run(ge::ComputeGraph &graph) override = 0;
+};
+}  // namespace aicpu
 
-ge::Status GetKernelStream(const Node *node, aclrtStream &stream);
-
-bool IsInputPlacementOnDeviceHbm();
-
-bool IsEnableRmLaunchFreeEdge();
-}  // namespace gert
-
-#endif  // AIR_CXX_RUNTIME_V2_UTILS_H
+#endif  // INC_GRAPH_OPTIMIZER_GRAPH_PASS_H

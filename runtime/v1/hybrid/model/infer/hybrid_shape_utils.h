@@ -8,17 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef INC_GRAPH_OPTIMIZER_GRAPH_PASS_H
-#define INC_GRAPH_OPTIMIZER_GRAPH_PASS_H
+#ifndef AIR_CXX_HYBRID_SHAPE_UTILS_H
+#define AIR_CXX_HYBRID_SHAPE_UTILS_H
 
-#include "pass.h"
-#include "graph/compute_graph.h"
+#include "ge/ge_api_error_codes.h"
 
-namespace aicpu {
-class GraphPass : public Pass<ge::ComputeGraph> {
- public:
-  virtual Status Run(ge::ComputeGraph &graph) override = 0;
+namespace ge {
+class GeTensorDesc;
+namespace hybrid {
+struct ShapeUtils {
+  static Status CopyShapeAndTensorSize(const GeTensorDesc &from, GeTensorDesc &to);
 };
-}  // namespace aicpu
-
-#endif  // INC_GRAPH_OPTIMIZER_GRAPH_PASS_H
+}  // namespace hybrid
+}  // namespace ge
+#endif  // AIR_CXX_HYBRID_SHAPE_UTILS_H
