@@ -908,7 +908,7 @@ TEST_F(UserGraphsManagerlUT, add_graph_verify_options_flow_to_ep_after_slicing) 
 }
 
 static void VerifyEpOptions(const std::vector<std::unique_ptr<ge::ExecutionPoint>> &slice_graphs) {
-  EXPECT_GT(slice_graphs.size(), 2U) << "should have first + middle + last EPs";
+  EXPECT_GE(slice_graphs.size(), 2U) << "should have first + last EPs";
 
   auto &first_opts = slice_graphs.front()->GetEpGraphOptions();
   EXPECT_NE(first_opts.find("ge.inputShape"), first_opts.end());

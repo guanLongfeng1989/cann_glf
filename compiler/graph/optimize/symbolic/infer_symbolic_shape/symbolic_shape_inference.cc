@@ -441,6 +441,12 @@ Status SymbolicShapeInference::UseStaticShapeIfWeCan(OpDescPtr &op_desc) const {
       GELOGW("op[%s] is dynamic shape.", op_desc->GetName().c_str());
       return ge::UNSUPPORTED;
     }
+    if (output_desc->GetOriginShape().GetDims().empty() &&
+        !OpTypeUtils::IsConstNode(op_desc->GetType()) &&
+        !OpTypeUtils::IsVariableNode(op_desc->GetType())) {
+      GELOGW("op[%s] has empty origin shape but is not a value node.", op_desc->GetName().c_str());
+      return ge::UNSUPPORTED;
+    }
     auto attr = output_desc->GetOrCreateAttrsGroup<SymbolicDescAttr>();
     GE_ASSERT_NOTNULL(attr);
     attr->symbolic_tensor = gert::SymbolTensor();
