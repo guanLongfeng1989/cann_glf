@@ -23,6 +23,7 @@
 #include "api/atc/cmd_flag_info.h"
 #include "external/ge_common/ge_common_api_types.h"
 #include "ge/ge_api_error_codes.h"
+#include "common/ge_common/ge_inner_error_codes.h"
 #include "ge_running_env/atc_utils.h"
 #include "nlohmann/json.hpp"
 #include "register/optimization_option_registry.h"
