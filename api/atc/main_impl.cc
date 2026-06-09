@@ -749,6 +749,9 @@ Status FilterAndValidateRawGeOptions(std::map<std::string, std::string> &raw_opt
       const auto level_iter = raw_option_levels.find(option_iter->first);
       const std::string level = (level_iter == raw_option_levels.end()) ? "" : level_iter->second;
       if (!FLAGS_raw_ge_options_ignore_unsupported) {
+        const std::string reason = "RawGeOptions[" + option_iter->first + ":" + 
+          option_iter->second + "] in level [" + level + "] is not supported in ATC. Please do not set it.";
+        REPORT_PREDEFINED_ERR_MSG("E10055", std::vector({"reason"}), std::vector({reason.c_str()}));
         GELOGE(FAILED, "[Check][RawGeOptions]option [%s] in level [%s] is not supported by atc. value: %s",
                option_iter->first.c_str(), level.c_str(), option_iter->second.c_str());
         return FAILED;
@@ -781,8 +784,7 @@ Status LoadRawGeOptions(std::map<std::string, std::string> &raw_options) {
   // 根据优先级倒序解析option
   GE_ASSERT_SUCCESS(ParseRawCompileOptions(raw_json, raw_options, raw_option_levels),
                     "[Parse][RawCompileOptions]failed.");
-  GE_ASSERT_SUCCESS(FilterAndValidateRawGeOptions(raw_options, raw_option_levels), "[Filter][RawGeOptions]failed.");
-  return SUCCESS;
+  return FilterAndValidateRawGeOptions(raw_options, raw_option_levels);
 }
 
 void MergeRawGeOptions(const std::map<std::string, std::string> &raw_options,
