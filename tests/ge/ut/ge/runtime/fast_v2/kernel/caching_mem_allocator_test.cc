@@ -256,7 +256,7 @@ TEST_F(CacheMemoryAllocatorTest, test_allocate_mem_block_try_recycle_other_then_
   ge::AclRuntimeStub::Reset();
 }
 
-TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_cross_thread_free_reused_by_owner_thread) {
+TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_free_thread_return_reused_by_memory_thread) {
   CachingMemAllocator allocator(0, RT_MEMORY_HBM);
   SingleStreamL2Allocator l2_allocator(&allocator);
   auto mem_block = l2_allocator.Malloc(1024UL);
@@ -264,25 +264,10 @@ TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_cross_thread_free_reused_
   const auto mem_addr = mem_block->GetAddr();
   ASSERT_NE(mem_addr, nullptr);
 
-  std::mutex mutex;
-  std::condition_variable cv;
-  bool freed = false;
-  bool exit_thread = false;
   std::thread free_thread([&]() {
     mem_block->Free(0);
-    {
-      const std::lock_guard<std::mutex> lock(mutex);
-      freed = true;
-    }
-    cv.notify_one();
-    std::unique_lock<std::mutex> lock(mutex);
-    cv.wait(lock, [&]() { return exit_thread; });
   });
-
-  {
-    std::unique_lock<std::mutex> lock(mutex);
-    cv.wait(lock, [&]() { return freed; });
-  }
+  free_thread.join();
 
   class MockAclRuntime : public ge::AclRuntimeStub {
     aclError aclrtMalloc(void **dev_ptr, size_t size, aclrtMemMallocPolicy policy) override {
@@ -301,17 +286,10 @@ TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_cross_thread_free_reused_
   }
 
   ge::AclRuntimeStub::Reset();
-  {
-    const std::lock_guard<std::mutex> lock(mutex);
-    exit_thread = true;
-  }
-  cv.notify_one();
-  free_thread.join();
-
   ASSERT_EQ(ge::GRAPH_SUCCESS, allocator.Finalize());
 }
 
-TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_flushes_thread_cache_before_oom_retry) {
+TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_flushes_return_cache_before_oom_retry) {
   static uint8_t malloc_count = 0U;
   malloc_count = 0U;
   class MockAclRuntime : public ge::AclRuntimeStub {
@@ -346,6 +324,33 @@ TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_flushes_thread_cache_befo
   }
 
   ASSERT_EQ(ge::GRAPH_SUCCESS, allocator.Finalize());
+  ge::AclRuntimeStub::Reset();
+}
+
+TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_finalize_flushes_return_cache) {
+  class MockAclRuntime : public ge::AclRuntimeStub {
+   public:
+    aclError aclrtMalloc(void **dev_ptr, size_t size, aclrtMemMallocPolicy policy) override {
+      *dev_ptr = new uint8_t[1];
+      return ACL_SUCCESS;
+    }
+    aclError aclrtFree(void *dev_ptr) override {
+      delete[](uint8_t *) dev_ptr;
+      return ACL_SUCCESS;
+    }
+  };
+  auto mock_acl_runtime = std::make_shared<MockAclRuntime>();
+  ge::AclRuntimeStub::SetInstance(mock_acl_runtime);
+
+  CachingMemAllocator allocator(0, RT_MEMORY_HBM);
+  {
+    SingleStreamL2Allocator l2_allocator(&allocator);
+    auto mem_block = l2_allocator.Malloc(1024UL);
+    ASSERT_NE(mem_block, nullptr);
+    mem_block->Free(0);
+    ASSERT_EQ(ge::GRAPH_SUCCESS, allocator.Finalize());
+  }
+
   ge::AclRuntimeStub::Reset();
 }
 }  // namespace memory

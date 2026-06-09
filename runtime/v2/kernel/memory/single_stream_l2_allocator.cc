@@ -21,10 +21,13 @@ SingleStreamL2Allocator::SingleStreamL2Allocator(TensorPlacement placement, ge::
       l1_allocator_(caching_mem_allocator),
       ms_block_pool_(),
       ti_allocator_(*this, ms_block_pool_) {
+  cached_blocks_.fill({});
+  RegisterAllocator();
 }
 
 SingleStreamL2Allocator::~SingleStreamL2Allocator() noexcept {
-  ThreadCache::FlushAllocator(dynamic_cast<CachingMemAllocator *>(l1_allocator_));
+  FlushCachedBlocks();
+  UnregisterAllocator();
   auto free_set = ms_block_pool_.GetFreeSet();
   auto all_blocks = ms_block_pool_.GetAll();
   for (auto block : all_blocks) {
@@ -46,10 +49,8 @@ GertTensorData SingleStreamL2Allocator::MallocTensorData(size_t size) {
 
 GertMemBlock *SingleStreamL2Allocator::Malloc(size_t size) {
   GE_ASSERT_NOTNULL(l1_allocator_);
-  auto *tc = GetOrCreateThreadCache();
-  const size_t aligned_size = (size < (1ULL << 16U)) ? (1ULL << 16U) : ((size + (1ULL << 16U) - 1U) & ~((1ULL << 16U) - 1U));
-  const SpanLayerId layer_id = static_cast<SpanLayerId>(aligned_size >> 16U);
-  ge::MemBlock *block = (tc != nullptr) ? tc->TryAlloc(layer_id) : nullptr;
+  const SpanLayerId layer_id = GetLayerId(size);
+  ge::MemBlock *block = (GetCachingMemAllocator() != nullptr) ? TryAllocFromCache(layer_id) : nullptr;
   if (block == nullptr) {
     block = l1_allocator_->Malloc(size);
   }
@@ -58,40 +59,155 @@ GertMemBlock *SingleStreamL2Allocator::Malloc(size_t size) {
       DeviceMemoryRecorder::SetRecorder(block->GetAddr(), static_cast<int64_t>(block->GetSize()));
     }
     auto *ms_block = ms_block_pool_.Acquire(this, block, BlockAllocType(BlockAllocType::kNorm, 0U));
-    ms_block->SetOwnerThread(MultiStreamMemBlock::CurrentThreadId());
     return ms_block;
   }
   return nullptr;
 }
 
 void SingleStreamL2Allocator::Free(GertMemBlock *gert_mem_block) {
-  if (gert_mem_block != nullptr) {
-    auto multi_stream_mem_block = static_cast<MultiStreamMemBlock *>(gert_mem_block);
-    if (multi_stream_mem_block->GetCount(GetStreamId()) > 0U &&
-        multi_stream_mem_block->SubCount(GetStreamId()) == 0U) {
-      ge::MemBlock *mem_block = multi_stream_mem_block->GetMemBlock();
-      if (mem_block != nullptr) {
-        const uint64_t owner_tid = multi_stream_mem_block->GetOwnerThread();
-        const uint64_t current_tid = MultiStreamMemBlock::CurrentThreadId();
-        auto *tc = GetOrCreateThreadCache();
-        const size_t block_size = mem_block->GetSize();
-        const SpanLayerId layer_id = static_cast<SpanLayerId>(
-            (block_size < (1ULL << 16U)) ? 1U : (block_size >> 16U));
-        if (tc == nullptr) {
-          BirthRecycle(multi_stream_mem_block);
-          return;
-        }
-        if (owner_tid == current_tid) {
-          tc->Push(mem_block, layer_id);
-        } else {
-          auto *cma = dynamic_cast<CachingMemAllocator *>(l1_allocator_);
-          ThreadCache::PushTransferToOwner(owner_tid, cma, mem_block);
-        }
-        ms_block_pool_.ReleaseWrapper(multi_stream_mem_block);
+  if (gert_mem_block == nullptr) {
+    return;
+  }
+  auto *multi_stream_mem_block = static_cast<MultiStreamMemBlock *>(gert_mem_block);
+  if ((multi_stream_mem_block->GetCount(GetStreamId()) == 0U) ||
+      (multi_stream_mem_block->SubCount(GetStreamId()) != 0U)) {
+    return;
+  }
+  ge::MemBlock *mem_block = multi_stream_mem_block->GetMemBlock();
+  if (mem_block == nullptr) {
+    return;
+  }
+  if (GetCachingMemAllocator() == nullptr) {
+    BirthRecycle(multi_stream_mem_block);
+    return;
+  }
+  PushReturnedBlock(mem_block);
+  ms_block_pool_.ReleaseWrapper(multi_stream_mem_block);
+}
+
+CachingMemAllocator *SingleStreamL2Allocator::GetCachingMemAllocator() const {
+  return dynamic_cast<CachingMemAllocator *>(l1_allocator_);
+}
+
+SpanLayerId SingleStreamL2Allocator::GetLayerId(size_t size) const {
+  const size_t aligned_size = (size < (1ULL << kPageShift))
+      ? (1ULL << kPageShift)
+      : ((size + (1ULL << kPageShift) - 1U) & ~((1ULL << kPageShift) - 1U));
+  return static_cast<SpanLayerId>(aligned_size >> kPageShift);
+}
+
+void SingleStreamL2Allocator::DrainReturnedBlocksLocked() {
+  auto *cma = GetCachingMemAllocator();
+  for (auto *block : returned_blocks_) {
+    if (block == nullptr) {
+      continue;
+    }
+    const SpanLayerId layer_id = GetLayerId(block->GetSize());
+    if (layer_id > kMaxCachedLayer) {
+      if (cma != nullptr) {
+        cma->FreeToPool(block);
       }
+      continue;
+    }
+    auto &blocks = cached_blocks_[layer_id];
+    if (blocks.size() >= kMaxCacheSize) {
+      if (cma != nullptr) {
+        FlushLayerLocked(layer_id, *cma);
+      } else {
+        blocks.clear();
+      }
+    }
+    blocks.push_back(block);
+  }
+  returned_blocks_.clear();
+}
+
+ge::MemBlock *SingleStreamL2Allocator::TryAllocFromCache(SpanLayerId layer_id) {
+  const std::lock_guard<std::mutex> lock(cache_mutex_);
+  DrainReturnedBlocksLocked();
+  if (layer_id > kMaxCachedLayer) {
+    return nullptr;
+  }
+  auto &blocks = cached_blocks_[layer_id];
+  if (blocks.empty()) {
+    return nullptr;
+  }
+  auto *block = blocks.back();
+  blocks.pop_back();
+  return block;
+}
+
+void SingleStreamL2Allocator::PushReturnedBlock(ge::MemBlock *block) {
+  if (block == nullptr) {
+    return;
+  }
+  const std::lock_guard<std::mutex> lock(cache_mutex_);
+  returned_blocks_.push_back(block);
+}
+
+void SingleStreamL2Allocator::FlushLayerLocked(SpanLayerId layer_id, CachingMemAllocator &l1_allocator) {
+  auto &blocks = cached_blocks_[layer_id];
+  for (auto *block : blocks) {
+    l1_allocator.FreeToPool(block);
+  }
+  blocks.clear();
+}
+
+void SingleStreamL2Allocator::FlushCachedBlocks() {
+  auto *cma = GetCachingMemAllocator();
+  if (cma == nullptr) {
+    return;
+  }
+  const std::lock_guard<std::mutex> lock(cache_mutex_);
+  DrainReturnedBlocksLocked();
+  for (size_t i = 1U; i <= kMaxCachedLayer; ++i) {
+    if (!cached_blocks_[i].empty()) {
+      FlushLayerLocked(static_cast<SpanLayerId>(i), *cma);
     }
   }
 }
+
+std::mutex &SingleStreamL2Allocator::RegistryMutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
+std::set<SingleStreamL2Allocator *> &SingleStreamL2Allocator::Registry() {
+  static std::set<SingleStreamL2Allocator *> allocators;
+  return allocators;
+}
+
+void SingleStreamL2Allocator::RegisterAllocator() {
+  if (GetCachingMemAllocator() == nullptr) {
+    return;
+  }
+  const std::lock_guard<std::mutex> lock(RegistryMutex());
+  Registry().insert(this);
+}
+
+void SingleStreamL2Allocator::UnregisterAllocator() {
+  const std::lock_guard<std::mutex> lock(RegistryMutex());
+  Registry().erase(this);
+}
+
+void SingleStreamL2Allocator::FlushAllocatorCaches(CachingMemAllocator *l1_allocator) {
+  if (l1_allocator == nullptr) {
+    return;
+  }
+  std::vector<SingleStreamL2Allocator *> allocators;
+  {
+    const std::lock_guard<std::mutex> lock(RegistryMutex());
+    for (auto *allocator : Registry()) {
+      if ((allocator != nullptr) && (allocator->GetCachingMemAllocator() == l1_allocator)) {
+        allocators.emplace_back(allocator);
+      }
+    }
+  }
+  for (auto *allocator : allocators) {
+    allocator->FlushCachedBlocks();
+  }
+}
+
 void SingleStreamL2Allocator::BirthRecycle(MultiStreamMemBlock *block) {
   KERNEL_TRACE_NO_CTX("[MEM]Recycle memory at stream %" PRId64 ", address %p", GetStreamId(), block->GetAddr());
   ms_block_pool_.Release(block);
@@ -99,7 +215,10 @@ void SingleStreamL2Allocator::BirthRecycle(MultiStreamMemBlock *block) {
 
 ge::graphStatus SingleStreamL2Allocator::SetL1Allocator(ge::Allocator *allocator) {
   GE_ASSERT_NOTNULL(allocator);
+  UnregisterAllocator();
+  FlushCachedBlocks();
   l1_allocator_ = allocator;
+  RegisterAllocator();
   return ge::GRAPH_SUCCESS;
 }
 
