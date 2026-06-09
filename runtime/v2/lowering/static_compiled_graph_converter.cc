@@ -293,7 +293,6 @@ std::vector<bg::ValueHolderPtr> CreateDavinciModelOnInitRoot(const ge::ComputeGr
   */
   auto init_outputs = CreateWorkspaceMemFromInit(global_data);
   davinci_model_inputs.emplace_back(bg::HolderOnInit(init_outputs[0U]));
-  AppendCustomOpRegistryInputs(davinci_model_inputs, global_data);
   return bg::ValueHolder::CreateDataOutput("DavinciModelCreateV2", davinci_model_inputs, 1U);
 }
 

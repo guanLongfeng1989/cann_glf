@@ -39,7 +39,6 @@ namespace gert {
 namespace kernel {
 namespace {
 constexpr size_t kDavinciModelCreateV2OuterFmMemIndex = 8U;
-constexpr size_t kDavinciModelCreateV2CustomOpRegistryIndex = 9U;
 
 uintptr_t GetRunMemory(const ge::DavinciModel &davinci_model, const MemoryBaseTypeOffset &type_offset_pair) {
   const ge::RuntimeParam &param = davinci_model.GetRuntimeParam();
@@ -73,19 +72,12 @@ ge::GeModelPtr GetGeModel(const KernelContext *const context) {
   return ge_model_holder->shared_from_this();
 }
 
-void SetCustomOpRegistryFromInput(KernelContext *context, const size_t input_index, ge::DavinciModel &davinci_model) {
-  const auto custom_op_registry = context->GetInputValue<ge::CustomOpRegistry *>(input_index);
-  davinci_model.SetCustomOpRegistryRaw(custom_op_registry);
-}
-
 ge::graphStatus InitDavinciModelCommon(KernelContext *context, const ge::GeModelPtr &ge_model,
-                                       const size_t custom_op_registry_index,
                                        ge::DavinciModel &davinci_model) {
   GE_CHECK_NOTNULL(context);
   GE_CHECK_NOTNULL(ge_model);
   davinci_model.Assign(ge_model);
   SetDaviciModel(davinci_model, ge_model);
-  SetCustomOpRegistryFromInput(context, custom_op_registry_index, davinci_model);
 
   const size_t session_id_index = 1U;
   const auto session_id_ptr = context->GetInputPointer<uint64_t>(session_id_index);
@@ -253,9 +245,10 @@ ge::graphStatus DavinciModelCreate(KernelContext *context) {
 
   auto davinci_model_ptr = ge::MakeUnique<ge::DavinciModel>(0, nullptr);
   GE_CHECK_NOTNULL(davinci_model_ptr);
-  GE_ASSERT_SUCCESS(InitDavinciModelCommon(context, ge_model,
-                                           static_cast<size_t>(DavinciModelCreateInput::kCustomOpRegistry),
-                                           *davinci_model_ptr));
+  GE_ASSERT_SUCCESS(InitDavinciModelCommon(context, ge_model, *davinci_model_ptr));
+  const auto custom_op_registry =
+    context->GetInputValue<ge::CustomOpRegistry *>(static_cast<size_t>(DavinciModelCreateInput::kCustomOpRegistry));
+  davinci_model_ptr->SetCustomOpRegistryRaw(custom_op_registry);
 
   const auto &file_constant_names_and_mems =
       context->GetInputPointer<ContinuousVector>(static_cast<size_t>(DavinciModelCreateInput::kFileConstantUserMem));
@@ -486,8 +479,7 @@ ge::graphStatus DavinciModelCreateV2(KernelContext *context) {
 
   auto davinci_model_ptr = ge::MakeUnique<ge::DavinciModel>(0, nullptr);
   GE_CHECK_NOTNULL(davinci_model_ptr);
-  GE_ASSERT_SUCCESS(InitDavinciModelCommon(context, ge_model, kDavinciModelCreateV2CustomOpRegistryIndex,
-                                           *davinci_model_ptr));
+  GE_ASSERT_SUCCESS(InitDavinciModelCommon(context, ge_model, *davinci_model_ptr));
 
   GE_ASSERT_SUCCESS(davinci_model_ptr->InitVariableMem());
   SetInferDumpPropertiesIfNeed(*davinci_model_ptr);
