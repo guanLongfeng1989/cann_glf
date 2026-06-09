@@ -435,11 +435,10 @@ Status SymbolicShapeInference::Infer(const ComputeGraphPtr &graph) const {
 }
 
 Status SymbolicShapeInference::UseStaticShapeIfWeCan(OpDescPtr &op_desc) const {
-  GELOGW("We did not find infer symbol shape for op[%s].", op_desc->GetName().c_str());
   for (const auto &output_desc : op_desc->GetAllOutputsDescPtr()) {
     GE_ASSERT_NOTNULL(output_desc);
     if (output_desc->GetOriginShape().IsUnknownShape()) {
-      GELOGW("Only support static shape while no infer symbol shape for op[%s].", op_desc->GetName().c_str());
+      GELOGW("op[%s] is dynamic shape.", op_desc->GetName().c_str());
       return ge::UNSUPPORTED;
     }
     auto attr = output_desc->GetOrCreateAttrsGroup<SymbolicDescAttr>();
@@ -526,8 +525,6 @@ Status SymbolicShapeInference::InferOneNode(NodePtr &node) const {
   }
 
   if (!IsSupportInfer(op_desc)) {
-    REPORT_INNER_ERR_MSG("W18888", "op %s[%s] Check support infer symbol shape failed.",
-                         node->GetNamePtr(), node->GetTypePtr());
     GELOGW("op %s[%s] Check support infer symbol shape failed.", node->GetNamePtr(), node->GetTypePtr());
     return ge::UNSUPPORTED;
   }
@@ -535,31 +532,42 @@ Status SymbolicShapeInference::InferOneNode(NodePtr &node) const {
   // 推导前清理残留shape
   GE_ASSERT_SUCCESS(ClearOutputSymbol(*op_desc.get()));
   GE_ASSERT_SUCCESS(RecoverOpDescIrDefinition(op_desc, op_desc->GetType()));
+
+  // 1. 优先kernel计算推导
+  Status ret;
   auto kernel_func = SymbolicKernelFactory::GetInstance().Create(op_desc->GetType());
   if (kernel_func != nullptr) {
-    auto ret = DoComputeAndUpdate(node, op_desc, kernel_func);
-    GE_ASSERT_TRUE(ret == SUCCESS || ret == UNSUPPORTED,
-                   "[DoComputeAndUpdate] failed, name[%s]", op_desc->GetName().c_str());
-    if (ret == SUCCESS) {
-      GELOGI("symbolic compute success, name[%s]", op_desc->GetName().c_str());
-      return ge::SUCCESS;
+    ret = DoComputeAndUpdate(node, op_desc, kernel_func);
+    if (ret != UNSUPPORTED) {
+      return ret;
     }
   }
-  auto functions = gert::OpImplInferSymbolShapeRegistry::GetInstance().GetOpImpl(op_desc->GetType().c_str());
-  if (functions == nullptr || functions->infer_symbol_shape == nullptr) {
-    return UseStaticShapeIfWeCan(op_desc);
+
+  // 2. 其次静态shape推导
+  ret = UseStaticShapeIfWeCan(op_desc);
+  if (ret != UNSUPPORTED) {
+    return ret;
   }
 
-  auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
-  GE_ASSERT_NOTNULL(space_registry);
-  auto function_new = const_cast<gert::OpImplKernelRegistry::OpImplFunctionsV2 *>(
-      space_registry->GetOpImpl(op_desc->GetType().c_str()));
-  if (function_new != nullptr) {
-    function_new->infer_symbol_shape = functions->infer_symbol_shape;
+  // 3. 最后shape推导
+  auto functions = gert::OpImplInferSymbolShapeRegistry::GetInstance().GetOpImpl(op_desc->GetType().c_str());
+  if (functions != nullptr && functions->infer_symbol_shape != nullptr) {
+    auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
+    GE_ASSERT_NOTNULL(space_registry);
+    auto function_new = const_cast<gert::OpImplKernelRegistry::OpImplFunctionsV2 *>(
+        space_registry->GetOpImpl(op_desc->GetType().c_str()));
+    if (function_new != nullptr) {
+      function_new->infer_symbol_shape = functions->infer_symbol_shape;
+    } else {
+      function_new = const_cast<gert::OpImplKernelRegistry::OpImplFunctionsV2 *>(functions);
+    }
+    ret = DoInferAndUpdate(node, op_desc, function_new);
   } else {
-    function_new = const_cast<gert::OpImplKernelRegistry::OpImplFunctionsV2 *>(functions);
+    GELOGW("Symbolic infershape callback for node %s[%s] is not implemented.",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str());
   }
-  return DoInferAndUpdate(node, op_desc, function_new);
+
+  return ret;
 }
 
 // todo: 暂时无需考虑某个节点更新后影响其他pass场景，后续迁移到NodePass时需要考虑
