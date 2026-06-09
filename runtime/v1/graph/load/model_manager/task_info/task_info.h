@@ -23,6 +23,7 @@
 #include "proto/task.pb.h"
 #include "runtime/rt_dfx.h"
 #include "acl/acl_rt.h"
+#include "profiling/prof_api.h"
 
 namespace ge {
 class DavinciModel;
