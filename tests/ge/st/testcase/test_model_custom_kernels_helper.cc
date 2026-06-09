@@ -158,10 +158,8 @@ static NodePtr AddNodeWithType(const ComputeGraphPtr &graph, const std::string &
   return graph->AddNode(op_desc);
 }
 
-static GeRootModelPtr CreateRootModelForCustomOps(const std::string &root_op_type,
-                                                       const std::string &sub_op_type,
-                                                       const bool with_null_sub_model,
-                                                       const bool with_null_sub_graph) {
+static GeRootModelPtr CreateRootModelForCustomOps(const std::string &root_op_type, const std::string &sub_op_type,
+                                                  const bool with_null_sub_model, const bool with_null_sub_graph) {
   auto root_graph = std::make_shared<ComputeGraph>("st_root_graph_for_custom_kernels_helper");
   if (!root_op_type.empty()) {
     (void)AddNodeWithType(root_graph, "root_custom_node", root_op_type);
@@ -278,11 +276,14 @@ static std::string BuildTmpDirForSt(const std::string &dir_suffix) {
 }
 
 static bool FindReadableSystemSoPathForSt(std::string &so_path) {
-  const std::vector<std::string> so_dirs = {
-      "/lib/aarch64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/lib/x86_64-linux-gnu",
-      "/usr/lib/x86_64-linux-gnu", "/lib64", "/usr/lib64"};
-  const std::vector<std::string> so_names = {"libz.so.1", "liblzma.so.5", "libbz2.so.1.0",
-                                             "libuuid.so.1", "libffi.so.8", "libcrypt.so.1"};
+  const std::vector<std::string> so_dirs = {"/lib/aarch64-linux-gnu",
+                                            "/usr/lib/aarch64-linux-gnu",
+                                            "/lib/x86_64-linux-gnu",
+                                            "/usr/lib/x86_64-linux-gnu",
+                                            "/lib64",
+                                            "/usr/lib64"};
+  const std::vector<std::string> so_names = {"libz.so.1",    "liblzma.so.5", "libbz2.so.1.0",
+                                             "libuuid.so.1", "libffi.so.8",  "libcrypt.so.1"};
   for (const auto &so_dir : so_dirs) {
     for (const auto &so_name : so_names) {
       const std::string candidate = so_dir + "/" + so_name;
@@ -398,7 +399,8 @@ TEST_F(TestModelCustomOpsHelper, serialize_custom_op_kernel_covers_all_target_br
   TestableModelHelper model_helper;
 
   std::vector<uint8_t> create_fail_merged_kernels = {0xA1U};
-  EXPECT_EQ(model_helper.SerializeCustomOpKernel(nullptr, "StModelHelperSerializeCreateFailPortableOp", create_fail_merged_kernels),
+  EXPECT_EQ(model_helper.SerializeCustomOpKernel(nullptr, "StModelHelperSerializeCreateFailPortableOp",
+                                                 create_fail_merged_kernels),
             FAILED);
   EXPECT_EQ(create_fail_merged_kernels, std::vector<uint8_t>({0xA1U}));
 
@@ -410,13 +412,15 @@ TEST_F(TestModelCustomOpsHelper, serialize_custom_op_kernel_covers_all_target_br
 
   std::vector<uint8_t> empty_bin_merged_kernels = {0xD4U};
   PortableOpForSerializeEmpty portable_op_empty;
-  EXPECT_EQ(model_helper.SerializeCustomOpKernel(&portable_op_empty, kSerializeEmptyType, empty_bin_merged_kernels), SUCCESS);
+  EXPECT_EQ(model_helper.SerializeCustomOpKernel(&portable_op_empty, kSerializeEmptyType, empty_bin_merged_kernels),
+            SUCCESS);
   EXPECT_EQ(empty_bin_merged_kernels, std::vector<uint8_t>({0xD4U}));
 
   std::vector<uint8_t> success_merged_kernels = {0xE5U};
   const auto old_size = success_merged_kernels.size();
   PortableOpForSerializeSuccess portable_op_success;
-  EXPECT_EQ(model_helper.SerializeCustomOpKernel(&portable_op_success, kSerializeSuccessType, success_merged_kernels), SUCCESS);
+  EXPECT_EQ(model_helper.SerializeCustomOpKernel(&portable_op_success, kSerializeSuccessType, success_merged_kernels),
+            SUCCESS);
 
   const auto expected_size =
       old_size + sizeof(CustomKernelItemHeader) + strlen(kSerializeSuccessType) + kPortableKernelBin.size();
@@ -514,8 +518,8 @@ TEST_F(TestModelCustomOpsHelper, custom_op_so_loader_load_success_repeat_and_con
 
   std::vector<char_t> modified_so_data = so_data;
   modified_so_data[0U] = static_cast<char_t>(modified_so_data[0U] ^ 0x1);
-  const auto modified_so_bin = BuildCustomOpSoBinForSt("libst_custom_loader_conflict.so", "st_vendor",
-                                                        modified_so_data);
+  const auto modified_so_bin =
+      BuildCustomOpSoBinForSt("libst_custom_loader_conflict.so", "st_vendor", modified_so_data);
   ASSERT_NE(modified_so_bin, nullptr);
   EXPECT_NE(loader.LoadCustomOpSoBins({modified_so_bin}), SUCCESS);
   EXPECT_EQ(loader.loaded_states_.size(), 1U);

@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -18,8 +18,7 @@ namespace gert {
 namespace memory {
 L2MemPool::L2MemPool(ge::Allocator *allocator, aclrtStream stream, TypedContinuousVector<L2MemPool *> *all_l2_mem_pool)
     : first_level_pool_(allocator, stream, all_l2_mem_pool),
-      memory_pool_(new ScalableAllocator(span_allocator_, first_level_pool_, ScalableConfig())),
-      stream_(stream) {
+      memory_pool_(new ScalableAllocator(span_allocator_, first_level_pool_, ScalableConfig())), stream_(stream) {
   GELOGI("create l2 allocator:%s", memory_pool_->GetId().c_str());
 }
 
@@ -76,9 +75,9 @@ ge::MemBlock *L2MemPool::MoveL2ToL1(ge::MemBlock *block) {
     l1_block = first_level_pool_.Alloc(size);
     GE_ASSERT_NOTNULL(l1_block);
     GE_ASSERT_RT_OK(aclrtMemcpyAsync(l1_block->GetAddr(), size, block->GetAddr(), block->GetSize(),
-        ACL_MEMCPY_DEVICE_TO_DEVICE, stream_));
-    GELOGI("l2 block %p addr %p is split, it has been moved to L1 block %p addr %p", block, block->GetAddr(),
-           l1_block, l1_block->GetAddr());
+                                     ACL_MEMCPY_DEVICE_TO_DEVICE, stream_));
+    GELOGI("l2 block %p addr %p is split, it has been moved to L1 block %p addr %p", block, block->GetAddr(), l1_block,
+           l1_block->GetAddr());
     block->Free();
   }
   return l1_block;

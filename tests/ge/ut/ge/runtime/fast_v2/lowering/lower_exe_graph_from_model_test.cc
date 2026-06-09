@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -127,56 +127,60 @@ TEST_F(LowerExeGraphFromModelUT, LowerFromGeModel) {
   auto de_init_graph = ge::FastNodeUtils::GetSubgraphFromNode(
       ge::ExecuteGraphUtils::FindFirstNodeMatchType(exe_graph.get(), "DeInit"), 0);
 
-  std::map<std::string, size_t> expect_init_graph_nodes{{"AllocLaunchArg", 7},
-                                                        {"AppendCoreTypeToPlatform", 1},
-                                                        {"AssignWeightMemory", 3},
-                                                        {"BuildTensor", 2},
-                                                        {"Const", 234},
-                                                        {"ConstData", 3},
-                                                        {"CreateInitL2Allocator", 1},
-                                                        {"CreateL1Allocator", 1},
-                                                        {"CreateL2Allocators", 1},
-                                                        {"CreateMemAssigner", 1},
-                                                        {"Data", 4},
-                                                        {"FindInferShapeFunc", 3},
-                                                        {"FindTilingFunc", 2},
-                                                        {"GetOrCreateWeightMem", 1},
-                                                        {"GetPlatformInfo", 1},
-                                                        {"GetSpaceRegistry", 5},
-                                                        {"InnerNetOutput", 1},
-                                                        {"NoOp", 1},
-                                                        {"PrepareCacheableTilingFwkData", 7},
-                                                        {"SelectL1Allocator", 1},
-                                                        {"SinkWeightData", 3},
-                                                        {"SplitConstTensor", 5},
-                                                        {"SplitRtStreams", 1},
-                                                        {"TilingParse", 7},};
+  std::map<std::string, size_t> expect_init_graph_nodes{
+      {"AllocLaunchArg", 7},
+      {"AppendCoreTypeToPlatform", 1},
+      {"AssignWeightMemory", 3},
+      {"BuildTensor", 2},
+      {"Const", 234},
+      {"ConstData", 3},
+      {"CreateInitL2Allocator", 1},
+      {"CreateL1Allocator", 1},
+      {"CreateL2Allocators", 1},
+      {"CreateMemAssigner", 1},
+      {"Data", 4},
+      {"FindInferShapeFunc", 3},
+      {"FindTilingFunc", 2},
+      {"GetOrCreateWeightMem", 1},
+      {"GetPlatformInfo", 1},
+      {"GetSpaceRegistry", 5},
+      {"InnerNetOutput", 1},
+      {"NoOp", 1},
+      {"PrepareCacheableTilingFwkData", 7},
+      {"SelectL1Allocator", 1},
+      {"SinkWeightData", 3},
+      {"SplitConstTensor", 5},
+      {"SplitRtStreams", 1},
+      {"TilingParse", 7},
+  };
   EXPECT_EQ(GetNodeTypesToNum(init_graph), expect_init_graph_nodes)
-            << PrintNodesDetail("Check init graph failed: ", GetNodeTypesToNum(init_graph), expect_init_graph_nodes);
+      << PrintNodesDetail("Check init graph failed: ", GetNodeTypesToNum(init_graph), expect_init_graph_nodes);
 
-  std::map<std::string, size_t> expect_main_graph_nodes{{"AllocBatchHbm", 7},
-                                                        {"AllocMemHbm", 11},
-                                                        {"AllocModelOutTensor", 3},
-                                                        {"CacheableTiling", 7},
-                                                        {"CalcTensorSizeFromStorage", 31},
-                                                        {"CopyFlowLaunch", 3},
-                                                        {"Data", 7},
-                                                        {"EnsureTensorAtOutMemory", 3},
-                                                        {"FreeBatchHbm", 7},
-                                                        {"FreeMemory", 17},
-                                                        {"InferShape", 9},
-                                                        {"InnerData", 179},
-                                                        {"LaunchKernelV2", 7},
-                                                        {"NetOutput", 1},
-                                                        {"OutputData", 1},
-                                                        {"SelectL1Allocator", 1},
-                                                        {"SelectL2Allocator", 1},
-                                                        {"SplitDataTensor", 3},
-                                                        {"SplitRtStreams", 1},
-                                                        {"TilingAppendDfxInfo", 7},
-                                                        {"TilingAppendWorkspace", 7},};
+  std::map<std::string, size_t> expect_main_graph_nodes{
+      {"AllocBatchHbm", 7},
+      {"AllocMemHbm", 11},
+      {"AllocModelOutTensor", 3},
+      {"CacheableTiling", 7},
+      {"CalcTensorSizeFromStorage", 31},
+      {"CopyFlowLaunch", 3},
+      {"Data", 7},
+      {"EnsureTensorAtOutMemory", 3},
+      {"FreeBatchHbm", 7},
+      {"FreeMemory", 17},
+      {"InferShape", 9},
+      {"InnerData", 179},
+      {"LaunchKernelV2", 7},
+      {"NetOutput", 1},
+      {"OutputData", 1},
+      {"SelectL1Allocator", 1},
+      {"SelectL2Allocator", 1},
+      {"SplitDataTensor", 3},
+      {"SplitRtStreams", 1},
+      {"TilingAppendDfxInfo", 7},
+      {"TilingAppendWorkspace", 7},
+  };
   EXPECT_EQ(GetNodeTypesToNum(main_graph), expect_main_graph_nodes)
-            << PrintNodesDetail("Check main graph failed: ", GetNodeTypesToNum(main_graph), expect_main_graph_nodes);
+      << PrintNodesDetail("Check main graph failed: ", GetNodeTypesToNum(main_graph), expect_main_graph_nodes);
 
   memory::CachingMemAllocator::GetAllocator()->Finalize();
 }
@@ -219,50 +223,54 @@ TEST_F(LowerExeGraphFromModelUT, LowerStaticGeModel) {
   auto de_init_graph = ge::FastNodeUtils::GetSubgraphFromNode(
       ge::ExecuteGraphUtils::FindFirstNodeMatchType(exe_graph.get(), "DeInit"), 0);
 
-std::map<std::string, size_t> expect_init_graph_nodes{{"AllocLaunchArg", 1},
-                                                      {"CalcTensorSizeFromStorage", 2},
-                                                      {"Const", 33},
-                                                      {"ConstData", 3},
-                                                      {"CreateHostL2Allocator", 1},
-                                                      {"CreateInitL2Allocator", 1},
-                                                      {"CreateL1Allocator", 2},
-                                                      {"CreateL2Allocators", 1},
-                                                      {"Data", 4},
-                                                      {"FindInferShapeFunc", 1},
-                                                      {"GetSpaceRegistry", 1},
-                                                      {"InnerNetOutput", 1},
-                                                      {"NoOp", 1},
-                                                      {"SelectL1Allocator", 2},
-                                                      {"SplitRtStreams", 1},};
+  std::map<std::string, size_t> expect_init_graph_nodes{
+      {"AllocLaunchArg", 1},
+      {"CalcTensorSizeFromStorage", 2},
+      {"Const", 33},
+      {"ConstData", 3},
+      {"CreateHostL2Allocator", 1},
+      {"CreateInitL2Allocator", 1},
+      {"CreateL1Allocator", 2},
+      {"CreateL2Allocators", 1},
+      {"Data", 4},
+      {"FindInferShapeFunc", 1},
+      {"GetSpaceRegistry", 1},
+      {"InnerNetOutput", 1},
+      {"NoOp", 1},
+      {"SelectL1Allocator", 2},
+      {"SplitRtStreams", 1},
+  };
 
   EXPECT_EQ(GetNodeTypesToNum(init_graph), expect_init_graph_nodes)
-            << PrintNodesDetail("Check init graph failed: ", GetNodeTypesToNum(init_graph), expect_init_graph_nodes);
+      << PrintNodesDetail("Check init graph failed: ", GetNodeTypesToNum(init_graph), expect_init_graph_nodes);
 
-std::map<std::string, size_t> expect_main_graph_nodes{{"AllocBatchHbm", 1},
-                                                      {"AllocMemHbm", 1},
-                                                      {"BuildTensor", 1},
-                                                      {"CalcTensorSizeFromStorage", 2},
-                                                      {"CopyD2H", 1},
-                                                      {"CopyFlowLaunch", 1},
-                                                      {"CreateHostL2Allocator", 1},
-                                                      {"Data", 6},
-                                                      {"EnsureTensorAtOutMemory", 1},
-                                                      {"FreeBatchHbm", 1},
-                                                      {"FreeMemory", 4},
-                                                      {"FreeTensorMemory", 1},
-                                                      {"InferShape", 1},
-                                                      {"InnerData", 32},
-                                                      {"LaunchKernelV2", 1},
-                                                      {"NetOutput", 1},
-                                                      {"OutputData", 1},
-                                                      {"SelectL1Allocator", 2},
-                                                      {"SelectL2Allocator", 1},
-                                                      {"SplitDataTensor", 2},
-                                                      {"SplitRtStreams", 1},
-                                                      {"SyncStream", 1},};
+  std::map<std::string, size_t> expect_main_graph_nodes{
+      {"AllocBatchHbm", 1},
+      {"AllocMemHbm", 1},
+      {"BuildTensor", 1},
+      {"CalcTensorSizeFromStorage", 2},
+      {"CopyD2H", 1},
+      {"CopyFlowLaunch", 1},
+      {"CreateHostL2Allocator", 1},
+      {"Data", 6},
+      {"EnsureTensorAtOutMemory", 1},
+      {"FreeBatchHbm", 1},
+      {"FreeMemory", 4},
+      {"FreeTensorMemory", 1},
+      {"InferShape", 1},
+      {"InnerData", 32},
+      {"LaunchKernelV2", 1},
+      {"NetOutput", 1},
+      {"OutputData", 1},
+      {"SelectL1Allocator", 2},
+      {"SelectL2Allocator", 1},
+      {"SplitDataTensor", 2},
+      {"SplitRtStreams", 1},
+      {"SyncStream", 1},
+  };
 
   EXPECT_EQ(GetNodeTypesToNum(main_graph), expect_main_graph_nodes)
-            << PrintNodesDetail("Check main graph failed: ", GetNodeTypesToNum(main_graph), expect_main_graph_nodes);
+      << PrintNodesDetail("Check main graph failed: ", GetNodeTypesToNum(main_graph), expect_main_graph_nodes);
   memory::CachingMemAllocator::GetAllocator()->Finalize();
 }
 
@@ -273,8 +281,7 @@ TEST_F(LowerExeGraphFromModelUT, lower_from_static_model_file) {
   ge::ModelBufferData model_buffer;
   ge::ModelHelper model_helper;
   model_helper.SetSaveMode(true);  // Save to buffer.
-  ASSERT_EQ(model_helper.SaveToOmRootModel(ge_root_model, save_om_file_name, model_buffer, true),
-            ge::SUCCESS);
+  ASSERT_EQ(model_helper.SaveToOmRootModel(ge_root_model, save_om_file_name, model_buffer, true), ge::SUCCESS);
 
   ge::graphStatus error_code;
   auto executor_model = gert::LoadExecutorFromFile(save_om_file_name.c_str(), error_code);
@@ -289,8 +296,7 @@ TEST_F(LowerExeGraphFromModelUT, check_is_dynamic_model) {
   ge::ModelBufferData model_buffer;
   ge::ModelHelper model_helper;
   model_helper.SetSaveMode(true);  // Save to buffer.
-  ASSERT_EQ(model_helper.SaveToOmRootModel(ge_root_model, save_om_file_name, model_buffer, true),
-            ge::SUCCESS);
+  ASSERT_EQ(model_helper.SaveToOmRootModel(ge_root_model, save_om_file_name, model_buffer, true), ge::SUCCESS);
   bool is_dynamic_model = true;
   ASSERT_EQ(IsDynamicModel(save_om_file_name.c_str(), is_dynamic_model), ge::GRAPH_SUCCESS);
   EXPECT_TRUE(is_dynamic_model == true);
@@ -316,15 +322,13 @@ TEST_F(LowerExeGraphFromModelUT, LowerExeGraphSucc) {
   ASSERT_NE(exe_graph, nullptr);
 }
 
-TEST_F(LowerExeGraphFromModelUT, check_is_dynamic_model_with_model)
-{
+TEST_F(LowerExeGraphFromModelUT, check_is_dynamic_model_with_model) {
   GeModelBuilder builder(ShareGraph::LstmpGraph());
   auto ge_root_model = builder.AddTaskDefForAll(AiCoreTaskDefFaker("stub_func")).AddWeight().BuildGeRootModel();
   ge::ModelBufferData model_buffer;
   ge::ModelHelper model_helper;
   model_helper.SetSaveMode(true);  // Save to buffer.
-  ASSERT_EQ(model_helper.SaveToOmRootModel(ge_root_model, save_om_file_name, model_buffer, true),
-            ge::SUCCESS);
+  ASSERT_EQ(model_helper.SaveToOmRootModel(ge_root_model, save_om_file_name, model_buffer, true), ge::SUCCESS);
   ge::ModelData model_data;
   ge::graphStatus error_code = ge::ModelParserBase::LoadFromFile(save_om_file_name.c_str(), -1, model_data);
   ASSERT_EQ(error_code, ge::SUCCESS);
@@ -340,8 +344,7 @@ TEST_F(LowerExeGraphFromModelUT, check_is_dynamic_model_with_model)
   ASSERT_EQ(IsDynamicModel(model_data.model_data, 0UL, is_dynamic_model), ACL_ERROR_GE_EXEC_MODEL_DATA_SIZE_INVALID);
 }
 
-TEST_F(LowerExeGraphFromModelUT, check_cust_aicpu_kernel_bin_ok)
-{
+TEST_F(LowerExeGraphFromModelUT, check_cust_aicpu_kernel_bin_ok) {
   auto graph = ShareGraph::ThirdAicpuOpGraph();
   auto add_op_desc = graph->FindNode("add1")->GetOpDesc();
   graph->TopologicalSorting();
@@ -349,15 +352,16 @@ TEST_F(LowerExeGraphFromModelUT, check_cust_aicpu_kernel_bin_ok)
   GeModelBuilder builder(graph);
   AiCpuTfTaskDefFaker aicpu_task_def_faker;
   auto ge_root_model = builder.AddTaskDef("Add", aicpu_task_def_faker.SetNeedMemcpy(true))
-      .AddTaskDef("NonZero", aicpu_task_def_faker.SetNeedMemcpy(true))
-      .BuildGeRootModel();
+                           .AddTaskDef("NonZero", aicpu_task_def_faker.SetNeedMemcpy(true))
+                           .BuildGeRootModel();
 
   builder.AddCustAicpuKernelStore("add1");
   bg::ValueHolder::PopGraphFrame();  // 不需要BgTest自带的Frame
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model);
   ASSERT_NE(exe_graph, nullptr);
 
-  const ge::OpKernelBinPtr bin_ptr = add_op_desc->TryGetExtAttr<ge::OpKernelBinPtr>(ge::OP_EXTATTR_CUSTAICPU_KERNEL, nullptr);
+  const ge::OpKernelBinPtr bin_ptr =
+      add_op_desc->TryGetExtAttr<ge::OpKernelBinPtr>(ge::OP_EXTATTR_CUSTAICPU_KERNEL, nullptr);
   ASSERT_NE(bin_ptr, nullptr);
 }
 
