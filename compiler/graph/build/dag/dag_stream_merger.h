@@ -47,8 +47,8 @@ struct StreamMergeOptions {
   double resource_time_load_weight = 2.0;
   double origin_stream_hint_bonus_weight = 1.0;
   int32_t main_stream = 0;
-  int32_t aiv_core_limit = 64;
-  int32_t aic_core_limit = 32;
+  int32_t aiv_core_limit = 72;
+  int32_t aic_core_limit = 36;
   int32_t low_core_delta_limit = 3;
 };
 
