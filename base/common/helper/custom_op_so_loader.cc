@@ -72,7 +72,7 @@ int32_t CreateMemFdBySyscall(const std::string &name) {
 ReleaseOpsRegInfoFunc GetReleaseOpsRegInfoFunc() {
   return reinterpret_cast<ReleaseOpsRegInfoFunc>(mmDlsym(RTLD_DEFAULT, kReleaseOpsRegInfoSymbol));
 }
-}
+}  // namespace
 
 CustomOpSoLoader &CustomOpSoLoader::GetInstance() {
   static CustomOpSoLoader instance;
@@ -96,8 +96,7 @@ Status CustomOpSoLoader::GetSoKey(const OpSoBinPtr &op_so_bin, std::string &so_k
   return SUCCESS;
 }
 
-Status CustomOpSoLoader::CalculateSoBinFingerprint(const OpSoBinPtr &op_so_bin,
-                                                   SoBinFingerprint &fingerprint) const {
+Status CustomOpSoLoader::CalculateSoBinFingerprint(const OpSoBinPtr &op_so_bin, SoBinFingerprint &fingerprint) const {
   GE_ASSERT_NOTNULL(op_so_bin);
   GE_ASSERT_TRUE(op_so_bin->GetBinData() != nullptr, "so[%s] bin data is null.", op_so_bin->GetSoName().c_str());
   GE_ASSERT_TRUE(op_so_bin->GetBinDataSize() > 0U, "so[%s] bin data size is zero.", op_so_bin->GetSoName().c_str());
@@ -111,13 +110,11 @@ Status CustomOpSoLoader::CalculateSoBinFingerprint(const OpSoBinPtr &op_so_bin,
 Status CustomOpSoLoader::CreateSoMemFd(const std::string &so_key, int32_t &mem_fd) const {
   GE_ASSERT_TRUE(!so_key.empty(), "custom op so key is empty.");
   const int32_t fd = CreateMemFdBySyscall(so_key);
-  GE_ASSERT_TRUE(fd != kInvalidFd,
-                 "[CustomOpSoLoader] create memfd for custom op so[%s] failed, errno:%d, %s",
+  GE_ASSERT_TRUE(fd != kInvalidFd, "[CustomOpSoLoader] create memfd for custom op so[%s] failed, errno:%d, %s",
                  so_key.c_str(), errno, kNoDiskFallbackHint);
   const std::string proc_fd_path = std::string(kProcFdPrefix) + std::to_string(fd);
   if (mmAccess2(proc_fd_path.c_str(), M_R_OK) != EN_OK) {
-    GELOGE(FAILED,
-           "[CustomOpSoLoader] proc fd path[%s] is not readable for custom op so[%s], errno:%d, %s",
+    GELOGE(FAILED, "[CustomOpSoLoader] proc fd path[%s] is not readable for custom op so[%s], errno:%d, %s",
            proc_fd_path.c_str(), so_key.c_str(), errno, kNoDiskFallbackHint);
     (void)mmClose(fd);
     return FAILED;
@@ -136,14 +133,13 @@ Status CustomOpSoLoader::WriteSoBinToFd(const OpSoBinPtr &op_so_bin, const int32
   const size_t bin_size = static_cast<size_t>(op_so_bin->GetBinDataSize());
   while (written_len < bin_size) {
     const ssize_t current_write_len = write(mem_fd, bin_data + written_len, bin_size - written_len);
-    GE_ASSERT_TRUE(current_write_len > 0,
-                   "[CustomOpSoLoader] write memfd for custom op so[%s] failed, errno:%d",
+    GE_ASSERT_TRUE(current_write_len > 0, "[CustomOpSoLoader] write memfd for custom op so[%s] failed, errno:%d",
                    op_so_bin->GetSoName().c_str(), errno);
     written_len += static_cast<size_t>(current_write_len);
   }
   GE_ASSERT_TRUE(lseek(mem_fd, 0, SEEK_SET) != -1,
-                 "[CustomOpSoLoader] reset memfd for custom op so[%s] failed, errno:%d",
-                 op_so_bin->GetSoName().c_str(), errno);
+                 "[CustomOpSoLoader] reset memfd for custom op so[%s] failed, errno:%d", op_so_bin->GetSoName().c_str(),
+                 errno);
   return SUCCESS;
 }
 
@@ -175,8 +171,7 @@ Status CustomOpSoLoader::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custo
                so_key.c_str());
         continue;
       }
-      GELOGE(FAILED, "[CustomOpSoLoader] custom op so key[%s] already loaded with different content.",
-             so_key.c_str());
+      GELOGE(FAILED, "[CustomOpSoLoader] custom op so key[%s] already loaded with different content.", so_key.c_str());
       return FAILED;
     }
     int32_t mem_fd = kInvalidFd;
@@ -207,12 +202,12 @@ void CustomOpSoLoader::Cleanup() {
   std::lock_guard<std::mutex> lock(mutex_);
   for (const auto &loaded_state : loaded_states_) {
     if ((loaded_state.second.handle != nullptr) && (mmDlclose(loaded_state.second.handle) != 0)) {
-      GELOGW("[CustomOpSoLoader] dlclose custom op so key[%s] failed, errmsg:%s",
-             loaded_state.first.c_str(), mmDlerror());
+      GELOGW("[CustomOpSoLoader] dlclose custom op so key[%s] failed, errmsg:%s", loaded_state.first.c_str(),
+             mmDlerror());
     }
     if ((loaded_state.second.mem_fd != kInvalidFd) && (mmClose(loaded_state.second.mem_fd) != EN_OK)) {
-      GELOGW("[CustomOpSoLoader] close mem fd for custom op so key[%s] failed, errno:%d",
-             loaded_state.first.c_str(), errno);
+      GELOGW("[CustomOpSoLoader] close mem fd for custom op so key[%s] failed, errno:%d", loaded_state.first.c_str(),
+             errno);
     }
   }
   loaded_states_.clear();

@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -158,8 +158,7 @@ struct NodeCmp {
 template <class NODE_T>
 struct NodeOutInfo {
   NodeOutInfo(NODE_T *node, std::vector<NodeStatus> *reverse_dfs_nodes_info)
-      : num_out_data_nodes(node->GetAllOutEdgesSize()),
-        output_size(GetNodeOutputSize(node, *reverse_dfs_nodes_info)),
+      : num_out_data_nodes(node->GetAllOutEdgesSize()), output_size(GetNodeOutputSize(node, *reverse_dfs_nodes_info)),
         node_name(node->GetName()) {}
 
   bool operator<(const NodeOutInfo &rhs) const {
@@ -188,9 +187,7 @@ class TopoSortStack {
  public:
   explicit TopoSortStack(std::vector<NodeStatus> *reverse_dfs_nodes_info, const bool is_mem_priority = false,
                          const bool is_dfs = false, const bool is_reverse_dfs = false)
-      : is_mem_priority_(is_mem_priority),
-        is_dfs_(is_dfs),
-        is_reverse_dfs_(is_reverse_dfs),
+      : is_mem_priority_(is_mem_priority), is_dfs_(is_dfs), is_reverse_dfs_(is_reverse_dfs),
         reverse_dfs_nodes_info_(reverse_dfs_nodes_info) {}
 
   NODE_T *Pop() {
